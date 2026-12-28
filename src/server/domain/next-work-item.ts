@@ -1,10 +1,10 @@
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
-/** 次に着手する項目を選ぶときの、1項目分の材料。 */
+/** 次に着手するタスクを選ぶときの、1タスク分の材料。 */
 export type StartCandidate = {
   readonly id: string;
   readonly position: number;
-  /** 種別。初期設定の項目は、着手の確かめが違う(`start-next-work-item.ts`)。 */
+  /** 種別。初期設定のタスクは、着手の確かめが違う(`start-next-work-item.ts`)。 */
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   /** 実際に使うリポジトリ。決まっていなければ null。 */
@@ -12,13 +12,13 @@ export type StartCandidate = {
 };
 
 /**
- * 次に着手する作業項目を選ぶ。
+ * 次に着手するタスクを選ぶ。
  *
- * 着手待ちで、リポジトリが決まっていて、`blocked` にない項目のうち、並び順が一番上のものを選ぶ。
+ * 着手待ちで、リポジトリが決まっていて、`blocked` にないタスクのうち、並び順が一番上のものを選ぶ。
  *
- * @param candidates 選ぶ元の項目。並びは問わない。
- * @param blocked 着手してはいけない項目の ID。
- * @returns 選んだ項目の ID。着手できる項目がなければ undefined。
+ * @param candidates 選ぶ元のタスク。並びは問わない。
+ * @param blocked 着手してはいけないタスクの ID。
+ * @returns 選んだタスクの ID。着手できるタスクがなければ undefined。
  */
 export function nextWorkItem(
   candidates: readonly StartCandidate[],

@@ -344,7 +344,7 @@ async function askReader(
   const { head, measure, patchPath, verifiedChecks } = target;
   const { aspects, extra, others } = reader;
   const { acceptanceCriteria: criteria, constraints } = measure;
-  // ほかのサブ項目の変更と、生き残った変異は、いつもの読み手だけに渡す。
+  // ほかのサブタスクの変更と、生き残った変異は、いつもの読み手だけに渡す。
   const combined = extra ? null : target.combined;
   // 画面の見本は、設計した人か、使う人の立場を受け持つ読み手だけに渡す。
   const mockupFile = aspects.some((one) => one === "design" || one === "ui")

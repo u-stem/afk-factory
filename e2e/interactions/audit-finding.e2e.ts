@@ -1,8 +1,8 @@
 /**
- * 監査の指摘の「不具合の項目を足す」が、用意した入力で、追加のダイアログを開くことを確かめる。
+ * 監査の指摘の「不具合のタスクを足す」が、用意した入力で、追加のダイアログを開くことを確かめる。
  *
  * 追加の要求は、サーバーに届けず、テストが答える。サーバーの状態を変えないので、共有のサーバーで流せる。
- * 決まりの SSOT は docs/ui/detail.md の「不具合の項目を足す」にある。
+ * 決まりの SSOT は docs/ui/detail.md の「不具合のタスクを足す」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -20,18 +20,18 @@ test("the action under a finding about the product code opens the add dialog for
     "マージ済みの PR の監査: acme/store-web#105",
   );
   // 指摘は3件あり、直す所がファクトリーの仕組みだけの1件を除いて、ボタンは2つである。
-  const actions = page.getByRole("button", { name: "不具合の項目を足す" });
+  const actions = page.getByRole("button", { name: "不具合のタスクを足す" });
   await expect(actions).toHaveCount(2);
   const action = actions.last();
 
   await action.press("Enter");
 
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await expect(dialog.getByRole("radio", { name: "不具合" })).toBeChecked();
-  // 原因は、監査した PR を作った項目(見本の postMergeFailed)である。
-  await expect(dialog.getByRole("combobox", { name: /原因の項目/ })).toHaveText(
-    /AFK-\d+カートの合計を、割引のあとの額で出す/,
-  );
+  // 原因は、監査した PR を作ったタスク(見本の postMergeFailed)である。
+  await expect(
+    dialog.getByRole("combobox", { name: /原因のタスク/ }),
+  ).toHaveText(/AFK-\d+カートの合計を、割引のあとの額で出す/);
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
     "割引後の小計が5,000円ちょうどのとき、送料が付く",
   );
@@ -58,9 +58,9 @@ test("reopening the dialog while an item with an image is being added closes it 
     "マージ済みの PR の監査: acme/store-web#105",
   );
   const action = page
-    .getByRole("button", { name: "不具合の項目を足す" })
+    .getByRole("button", { name: "不具合のタスクを足す" })
     .last();
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   const images = dialog.getByRole("img", { name: /^画像\d$/ });
   await action.press("Enter");
   await chooseFiles(page, [pngFile("a.png")]);
@@ -77,7 +77,7 @@ test("reopening the dialog while an item with an image is being added closes it 
 
   release();
 
-  // 開いたままだと、同じ項目をもう1つ足せてしまう。
+  // 開いたままだと、同じタスクをもう1つ足せてしまう。
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/を追加しました/).first()).toBeVisible();
 });

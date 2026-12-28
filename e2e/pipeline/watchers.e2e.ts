@@ -6,7 +6,7 @@
  * 取り出した表の小さなテストでは、取り違えを見つけられないので、本物のサーバーの、偽の gh への問い合わせで確かめる。
  * - 起動の直後: PR の取り込み、マージ後の見張り、改善の提案、指示の見直しの回が、間隔(60秒、24時間、1時間)を待たずに動く
  * - 設定の切り替えの直後: Issue の取り込み、PR のレビュー、マージした PR の監査が、それぞれの回を、間隔(5分、1時間)を待たずに流す
- * - 作業項目の一覧の上の帯の「同期」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
+ * - タスクの一覧の上の帯の「同期」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
  * どの行も、その行だけが出す問い合わせか、記録で確かめる。別の行の問い合わせが、まぎれ込んでも通らない。
  */
 
@@ -62,12 +62,12 @@ async function waitForQuiet(server: IsolatedServer): Promise<void> {
     .toBe(true);
 }
 
-// 作業項目を、追加元ごとに数える。
+// タスクを、追加元ごとに数える。
 async function countBySource(url: string, source: string): Promise<number> {
   return (await listItems(url)).filter((item) => item.source === source).length;
 }
 
-// 追加元が `improvement` の項目のうち、題がこの文で始まるものを数える。改善の提案と指示の見直しは、追加元が同じなので、題で見分ける。
+// 追加元が `improvement` のタスクのうち、題がこの文で始まるものを数える。改善の提案と指示の見直しは、追加元が同じなので、題で見分ける。
 async function countImprovements(url: string, title: string): Promise<number> {
   return (await listItems(url)).filter(
     (item) => item.source === "improvement" && item.title.startsWith(title),
@@ -141,13 +141,13 @@ test("the rounds of the watchers run right after boot and right after their sett
   });
 
   await test.step("three items fail in the same way", async () => {
-    // 同じ失敗が3回繰り返されると、改善案の回が、保留の項目を足す。足すのは、次の起動の直後の回である。
+    // 同じ失敗が3回繰り返されると、改善案の回が、保留のタスクを足す。足すのは、次の起動の直後の回である。
     await patchSettings(factory.url, { autoRun: true });
     const ids: string[] = [];
     for (const description of ["The first.", "The second.", "The third."]) {
       ids.push(
         await addWorkItem(factory.url, {
-          // この題の項目は、偽の claude が、直しを始める前に、検証が通らない失敗で止まる。
+          // この題のタスクは、偽の claude が、直しを始める前に、検証が通らない失敗で止まる。
           title: CHECKS_REPEAT.title,
           kind: "feature",
           description,

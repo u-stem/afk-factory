@@ -329,7 +329,7 @@ type Case = {
   readonly mcp: z.ZodObject;
   /** MCP の入口に出さない項目と、その理由。 */
   readonly hidden: Readonly<Record<string, string>>;
-  /** MCP の入口が、API の項目から作って、別の名前で出す項目と、元の API の項目。元の項目は、`hidden` に入れる。 */
+  /** MCP の入口が、API の項目から作って、別の名前で出す項目と、元の API の項目。元のタスクは、`hidden` に入れる。 */
   readonly derived?: Readonly<Record<string, string>>;
 };
 

@@ -36,7 +36,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。run-1 は PUSHED を push した。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク item-a。run-1 は PUSHED を push した。
 function inReview() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -109,7 +109,7 @@ function build(options: { readonly autoRun?: boolean } = {}) {
   };
 }
 
-// 自動の解消の依頼で、修正の実行 run-2 を始め、`pushed` のコミットを push して(または push せずに)終える。項目は確認待ちに戻る。
+// 自動の解消の依頼で、修正の実行 run-2 を始め、`pushed` のコミットを push して(または push せずに)終える。タスクは確認待ちに戻る。
 function startAndEndAutoRun(
   parts: ReturnType<typeof inReview>,
   pushed: string | null,
@@ -441,7 +441,7 @@ describe("the comments of a failed run", () => {
     body: "Rename the helper.",
   } as const;
 
-  // GitHub のコメントだけの依頼で修正の実行を始め、失敗させる。項目は確認待ちに戻る。
+  // GitHub のコメントだけの依頼で修正の実行を始め、失敗させる。タスクは確認待ちに戻る。
   function failCommentRun(parts: ReturnType<typeof inReview>) {
     parts.requests.add({
       id: "request-comment",

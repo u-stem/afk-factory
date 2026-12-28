@@ -62,7 +62,7 @@ export const intakeCommand: CommandSpec = {
   positionals: [],
   options: { json: JSON_OPTION },
   examples: [
-    ["afkctl intake", "ラベルを付けた直後に、作業項目として足させる"],
+    ["afkctl intake", "ラベルを付けた直後に、タスクとして足させる"],
     ["afkctl intake --json", "頼んだ直後の様子を JSON で読む"],
   ],
   run,

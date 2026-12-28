@@ -95,7 +95,7 @@ describe("excerptReviewFindings", () => {
 
   test("says that the finding was handed off and that no reply is recorded", () => {
     expect(textOf([finding()])).toContain(
-      "扱い: 元の項目の修正に渡した（修正の実行の返信は、記録にない）",
+      "扱い: 元のタスクの修正に渡した（修正の実行の返信は、記録にない）",
     );
   });
 
@@ -111,7 +111,7 @@ describe("excerptReviewFindings", () => {
         }),
       ]),
     ).toContain(
-      `扱い: 元の項目の修正に渡した（修正の実行の返信: ${word}）\n返信:`,
+      `扱い: 元のタスクの修正に渡した（修正の実行の返信: ${word}）\n返信:`,
     );
   });
 
@@ -153,7 +153,7 @@ describe("excerptReviewFindings", () => {
         finding({ handling: { kind: "not_handed_off", reason: "minor_only" } }),
       ]),
     ).toContain(
-      "扱い: 元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに must の指摘がなかった",
+      "扱い: 元のタスクの修正に渡さず、人の確認を待った。理由: 再レビューに must の指摘がなかった",
     );
   });
 
@@ -163,7 +163,7 @@ describe("excerptReviewFindings", () => {
         finding({ handling: { kind: "not_handed_off", reason: "head_moved" } }),
       ]),
     ).toContain(
-      "扱い: 元の項目の修正に渡さなかった。理由: PR の先頭がレビューした版から動いていた",
+      "扱い: 元のタスクの修正に渡さなかった。理由: PR の先頭がレビューした版から動いていた",
     );
   });
 

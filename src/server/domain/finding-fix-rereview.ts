@@ -40,9 +40,9 @@ import {
  *
  * - `before_fix_rereview`: 修正の後の再レビューを始める機能の前に、指摘を渡したレビューである
  * - `setting_off`: 設定の「指摘の自動修正」が切れている
- * - `review_closed`: レビューの項目が、完了か中止になった
- * - `review_superseded`: 指摘を書いたレビューが、レビューの項目のいちばん新しい実行でなくなったか、PR の今のレビューの項目でなくなった
- * - `origin_ended`: 元の項目が、完了、中止、失敗になったか、消えた
+ * - `review_closed`: レビューのタスクが、完了か中止になった
+ * - `review_superseded`: 指摘を書いたレビューが、レビューのタスクのいちばん新しい実行でなくなったか、PR の今のレビューのタスクでなくなった
+ * - `origin_ended`: 元のタスクが、完了、中止、失敗になったか、消えた
  * - `window_expired`: 修正の実行が終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎた
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `pull_request_closed`: PR が、閉じられたか、マージされた
@@ -54,7 +54,7 @@ import {
  *
  * 次の場合は、理由を書かずに、次の回にもう一度判断する(`window_expired` までの間)。
  * - 「PR のレビュー」が切れている
- * - レビューの項目が、確認待ちになっていない(実行中、着手待ち、失敗など)
+ * - レビューのタスクが、確認待ちになっていない(実行中、着手待ち、失敗など)
  * - ラベルを付けた人を、確かめられない
  * - PR の承認と自動マージを、読めない
  * - PR を、GitHub から読めなかった
@@ -90,11 +90,11 @@ export type FixRereviewWaitReason = "label_unverified" | "state_unreadable";
 export type FixRereviewWait = "wait" | `wait_${FixRereviewWaitReason}`;
 
 /**
- * 修正の後の再レビューの判断。始めたとき(`started`)、始めなかった理由、再レビューを省いてレビューの項目を完了にしたとき(`nits_fixed`)。
+ * 修正の後の再レビューの判断。始めたとき(`started`)、始めなかった理由、再レビューを省いてレビューのタスクを完了にしたとき(`nits_fixed`)。
  *
  * `nits_fixed` という名前は、指摘が `nits` だけのときに省いていた頃のものである。今は、直しが軽いときに書く(`canSkipFixRereview`)。保存した値なので、名前を変えない。
  *
- * `nits_fixed` は、始められたのに省いたことなので、始めなかった理由(`FixRereviewRefusal`)とは分ける。項目が人の確認に残らないためである。
+ * `nits_fixed` は、始められたのに省いたことなので、始めなかった理由(`FixRereviewRefusal`)とは分ける。タスクが人の確認に残らないためである。
  */
 export type FixRereviewOutcome = "started" | "nits_fixed" | FixRereviewRefusal;
 
@@ -116,11 +116,11 @@ export function isFixRereviewOutcome(
 /** 記録だけから決める、再レビューを始めるかの判断の材料。GitHub は読まない。 */
 export type FixRereviewRecordFacts = {
   readonly settings: { readonly reviewFindingFix: boolean };
-  /** レビューの項目(R)の状態。 */
+  /** レビューのタスク(R)の状態。 */
   readonly reviewStatus: WorkItemStatus;
-  /** 指摘を書いたレビューが、Rのいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  /** 指摘を書いたレビューが、Rのいちばん新しい実行で、PR の今のレビューのタスクの実行か。 */
   readonly currentReview: boolean;
-  /** 修正の実行を持つ、元の項目(O)の状態。消えていれば null。 */
+  /** 修正の実行を持つ、元のタスク(O)の状態。消えていれば null。 */
   readonly originStatus: WorkItemStatus | null;
   /** 修正の実行が終わってから、今までの時間(ミリ秒)。 */
   readonly ageMs: number;
@@ -139,12 +139,12 @@ export type FixRereviewVerdict =
  *
  * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
  * 1. 設定の「指摘の自動修正」が入っている
- * 2. レビューの項目が、完了も中止もしていない
+ * 2. レビューのタスクが、完了も中止もしていない
  * 3. 指摘を書いたレビューが、今のレビューの実行である
- * 4. 元の項目が、完了、中止、失敗の終わりでなく、消えてもいない
+ * 4. 元のタスクが、完了、中止、失敗の終わりでなく、消えてもいない
  * 5. 修正の実行が終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎていない
- * 6. 元の項目が、確認待ちである。実行中、着手待ち、保留、一時停止、入力待ちの間は、待つ(次の修正が PR の先頭を動かすため)
- * 7. レビューの項目が、確認待ちである。ほかの状態の間は、待つ
+ * 6. 元のタスクが、確認待ちである。実行中、着手待ち、保留、一時停止、入力待ちの間は、待つ(次の修正が PR の先頭を動かすため)
+ * 7. レビューのタスクが、確認待ちである。ほかの状態の間は、待つ
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
  *
  * @param facts 記録から読んだ材料。
@@ -171,7 +171,7 @@ export function judgeFixRereviewFromRecords(
   if (facts.ageMs > POST_WINDOW_MS) {
     return { kind: "refuse", reason: "window_expired" };
   }
-  // 元の項目が次の修正を動かしている間に始めると、PR の先頭が動いて、読むだけの方式になる。確認待ちに戻るまで待つ。
+  // 元のタスクが次の修正を動かしている間に始めると、PR の先頭が動いて、読むだけの方式になる。確認待ちに戻るまで待つ。
   if (facts.originStatus !== "in_review") return { kind: "wait" };
   if (facts.reviewStatus !== "reported") return { kind: "wait" };
   return { kind: "read_pull_request" };
@@ -373,15 +373,15 @@ export type SkippedRereviewFacts = {
     readonly reviewFindingFix: boolean;
     readonly pullRequestReview: boolean;
   };
-  /** 省いたレビューが、項目のいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  /** 省いたレビューが、タスクのいちばん新しい実行で、PR の今のレビューのタスクの実行か。 */
   readonly currentReview: boolean;
 };
 
 /**
  * 省いて完了にした再レビュー(`nits_fixed`)を、人が頼めるかを、保存した記録から決める。
  *
- * 項目が、省いたために完了になったままかは、呼ぶ側が、材料を読むときに確かめる。
- * 自動の再レビュー(`judgeFixRereviewFromRecords`)と違い、修正からの期間と、元の項目の状態は見ない。人が押すことが、この1回の頼みだからである。
+ * タスクが、省いたために完了になったままかは、呼ぶ側が、材料を読むときに確かめる。
+ * 自動の再レビュー(`judgeFixRereviewFromRecords`)と違い、修正からの期間と、元のタスクの状態は見ない。人が押すことが、この1回の頼みだからである。
  * 省いてよいか(`canSkipFixRereview`)も見ない。見ると、頼んだ再レビューを、同じ記録でまた省いてしまう。
  *
  * @param facts 記録から読んだ材料。

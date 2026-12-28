@@ -36,7 +36,7 @@ describe("auditCommandOf", () => {
     expect(auditCommandOf({ audit: null, auditRequestable: true })).toEqual({
       kind: "request",
       menuLabel: "監査する",
-      paletteLabel: "この項目を監査する",
+      paletteLabel: "このタスクを監査する",
     });
   });
 

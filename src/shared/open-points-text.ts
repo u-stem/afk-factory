@@ -10,7 +10,7 @@ export const OPEN_POINTS_ADVICE =
  * 点の中身は出さない。本文と同じことを、2か所に出さないためである。
  * 「本文に」と言うのは、レビューの投稿が数える点(質問と、確かめていないこと)と、別の数だからである。
  *
- * @param item 作業項目の状態と、本文から数えた点の数(詳細の応答の `openPointCount`)。欄を持たない古いサーバーでは undefined で、ないものとする。
+ * @param item タスクの状態と、本文から数えた点の数(詳細の応答の `openPointCount`)。欄を持たない古いサーバーでは undefined で、ないものとする。
  * @returns 文。PR の確認待ちでないか、点がなければ undefined。
  */
 export function openPointsText(item: {

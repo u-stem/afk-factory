@@ -9,7 +9,7 @@ import {
 export type CheckLeftoverIssues = () => Promise<void>;
 
 /**
- * マージで完了した項目の、元の Issue が開いたまま残っていないかを確かめるユースケースを作る。
+ * マージで完了したタスクの、元の Issue が開いたまま残っていないかを確かめるユースケースを作る。
  *
  * 対象(`IssueLeftoverStore.listTargets`)の Issue の状態を、まとめて読み、開いているか、閉じているか、読めなかったかを記録する。
  * 記録するだけで、GitHub には何も書かない。Issue を閉じるのは、人が選んだときだけである。

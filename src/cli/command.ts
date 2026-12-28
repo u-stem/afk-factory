@@ -16,8 +16,8 @@ export type Choice = {
 /**
  * サーバーから引く候補の種類。
  *
- * `item` は終わっていない項目の番号、`canceled-item` は中止した項目の番号、
- * `retryable-item` はやり直せる(失敗か中止の)項目の番号、`in-review-item` は確認待ちの項目の番号、`awaiting-input-item` は入力待ちの項目の番号、`done-item` は完了した項目の番号、`product` はプロダクトの名前である。
+ * `item` は終わっていないタスクの番号、`canceled-item` は中止したタスクの番号、
+ * `retryable-item` はやり直せる(失敗か中止の)タスクの番号、`in-review-item` は確認待ちのタスクの番号、`awaiting-input-item` は入力待ちのタスクの番号、`done-item` は完了したタスクの番号、`product` はプロダクトの名前である。
  */
 export type DynamicKind =
   | "item"
@@ -70,13 +70,13 @@ export type HelpSource = Pick<
 
 /** 引数に位置で渡す値1つの定義。 */
 type PositionalSpec = {
-  /** ヘルプと誤りの文に出す名前。例: `項目`。 */
+  /** ヘルプと誤りの文に出す名前。例: `タスク`。 */
   readonly name: string;
   /** 複数の語を、空白で1つにつなぐか(`add` のタイトル)。 */
   readonly joined?: boolean;
   /** 1つ以上の値を取るか(`hold 3 4 7`)。最後の値だけが持てる。 */
   readonly many?: boolean;
-  /** 省けるか(`open` の項目)。 */
+  /** 省けるか(`open` のタスク)。 */
   readonly optional?: boolean;
   /** 補完で出す値の候補。 */
   readonly candidates?: Candidates;

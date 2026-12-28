@@ -78,8 +78,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const openCommand: CommandSpec = {
   name: "open",
   group: "見る",
-  summary: "作業項目の画面をブラウザで開く",
-  positionals: [{ name: "項目", optional: true, candidates: "item" }],
+  summary: "タスクの画面をブラウザで開く",
+  positionals: [{ name: "タスク", optional: true, candidates: "item" }],
   options: {
     "no-browser": {
       type: "boolean",
@@ -87,7 +87,7 @@ export const openCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl open 16", "項目の画面を既定のブラウザで開く"],
+    ["afkctl open 16", "タスクの画面を既定のブラウザで開く"],
     ["afkctl open", "画面の入口を開く"],
     ["afkctl open --no-browser", "ほかのブラウザで開く URL を出す"],
   ],

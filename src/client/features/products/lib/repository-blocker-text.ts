@@ -51,9 +51,9 @@ export const CONFIG_FIX_GUIDANCE: readonly TextPart[] = [
 /**
  * 使えない理由の帯の見出し。何が悪いかを言う。
  *
- * 作業項目の側の、着手できない理由の文と同じものである(`START_BLOCKER_LABELS`)。項目と行が、同じ原因を違う言葉で言わないため。
+ * タスクの側の、着手できない理由の文と同じものである(`START_BLOCKER_LABELS`)。タスクと行が、同じ原因を違う言葉で言わないため。
  *
- * @param blocker リポジトリを使う作業項目のすべてを着手できなくしている理由。
+ * @param blocker リポジトリを使うタスクのすべてを着手できなくしている理由。
  */
 export function repositoryBlockerTitle(blocker: Blocker): string {
   return START_BLOCKER_LABELS[
@@ -66,7 +66,7 @@ export function repositoryBlockerTitle(blocker: Blocker): string {
  *
  * リポジトリを使えないときは、直し方を理由ごとに1つの文にする。どの文も、案内の通りに直して、「再確認」を押し直せば通る。
  *
- * @param blocker リポジトリを使う作業項目のすべてを着手できなくしている理由。
+ * @param blocker リポジトリを使うタスクのすべてを着手できなくしている理由。
  */
 export function repositoryBlockerGuidance(
   blocker: Blocker,

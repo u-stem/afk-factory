@@ -16,7 +16,7 @@ import { UNDECIDED_TEXT } from "@/shared/work-item-labels";
 const UNASSIGNED = "unassigned";
 
 /**
- * 作業項目のプロダクトを、生きているプロダクトと「未定」から1つ選ぶ。
+ * タスクのプロダクトを、生きているプロダクトと「未定」から1つ選ぶ。
  *
  * 数と名前の長さに上限がないので、種別のようなボタンの並びにせず、選択欄にする。
  * 「未定」は先頭に置き、区切りでプロダクトと分ける。「未定」という名前のプロダクトがあっても見分けられるようにするため。
@@ -68,7 +68,7 @@ export function ProductSelect({
         // 無効にしてもフォーカスは受けたままにする。開いている間に着手されても、フォーカスが行き場を失わないため。
         aria-disabled={locked || undefined}
         // 長い名前を選んだときに、引き金が名前の幅まで広がって、ダイアログの本文ごと横にはみ出さないようにする。
-        // 2つの欄に分けた広い幅では、右の欄の幅いっぱいに広げ、原因の項目の欄の幅と揃える。1列のときは、上限のままにする。
+        // 2つの欄に分けた広い幅では、右の欄の幅いっぱいに広げ、原因のタスクの欄の幅と揃える。1列のときは、上限のままにする。
         className="w-full min-w-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:max-w-72 lg:group-data-[two-pane]/fields:max-w-none"
       >
         <SelectValue />

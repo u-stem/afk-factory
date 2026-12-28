@@ -39,12 +39,12 @@ export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 /**
  * 一覧の行が、高さ 0 から伸びて入る動きと、縮んで出る動き。
  *
- * 作業項目の一覧の行、`RowList` の行(リポジトリの一覧)、サイドバーのプロダクトの項目、状況のタブの回、作業ログのタブの行で使う。
+ * タスクの一覧の行、`RowList` の行(リポジトリの一覧)、サイドバーのプロダクトの項目、状況のタブの回、作業ログのタブの行で使う。
  * 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
  */
 export const ROW_PRESENCE: Transition = { duration: 0.3, ease: EASE_OUT };
 
-/** 入ったばかりの行の淡い地が、入り終えた後に消えていく動き。作業項目の一覧の行と、`RowList` の行で使う。 */
+/** 入ったばかりの行の淡い地が、入り終えた後に消えていく動き。タスクの一覧の行と、`RowList` の行で使う。 */
 export const ROW_HIGHLIGHT_FADE: Transition = {
   delay: 0.3,
   duration: 1.2,

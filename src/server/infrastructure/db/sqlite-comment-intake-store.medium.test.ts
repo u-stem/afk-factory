@@ -273,7 +273,7 @@ describe("receive", () => {
     expect(db.values(sql`SELECT * FROM github_comments`)).toEqual([]);
   });
 
-  // 並んでいた依頼が、待っている間に実行を始めた。足さず、新しい依頼も作らない(項目は確認待ちでなくなっている)。
+  // 並んでいた依頼が、待っている間に実行を始めた。足さず、新しい依頼も作らない(タスクは確認待ちでなくなっている)。
   test("does not append to a request that started a run in the meantime", () => {
     receive();
     db.update(changeRequests)
@@ -304,7 +304,7 @@ describe("receive", () => {
   });
 
   describe("a queued request of an item that left review", () => {
-    // 並んでいる依頼が残ったまま、項目が確認待ちを離れた(PR がマージされたなど)。足さない。
+    // 並んでいる依頼が残ったまま、タスクが確認待ちを離れた(PR がマージされたなど)。足さない。
     test.each([
       ["moved on", "UPDATE work_items SET status = 'done' WHERE id = 'item-a'"],
       [

@@ -13,12 +13,12 @@
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
  * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
- * PR の本文の主張の判定の形(`claims` を持つ形)なら、主張を1つも挙げない。題が `CLAIM_CONTRADICTED.title` の項目の本文だけは、足された文を引いて1件挙げる(`claimJudgeOutput`)。
+ * PR の本文の主張の判定の形(`claims` を持つ形)なら、主張を1つも挙げない。題が `CLAIM_CONTRADICTED.title` のタスクの本文だけは、足された文を引いて1件挙げる(`claimJudgeOutput`)。
  * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
  * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
  * 要件と設計を考える頼み(`requirementsPrompt` と `designPrompt`)も、読むだけなので、コミットしない。
  * 要件の形(`acceptanceCriteria` を持つ形)と設計の形(`approach` を持つ形)と、その文の答えには、決まった要件と設計を返す。
- * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。
+ * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` のタスクだけを、大きいと答える。
  * CI の失敗の原因を分ける形(`jobs` を持つ形)には、頼みの文にある番号のジョブを、どれも決められないと答える(`ciDiagnosisOutput`)。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
@@ -402,7 +402,7 @@ const TITLE_BLOCK =
   /<work-item-title-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-title-\1>/;
 
 /**
- * 実装を頼むプロンプトから、作業項目の題を取り出す。
+ * 実装を頼むプロンプトから、タスクの題を取り出す。
  *
  * @param prompt 渡されたプロンプト。
  * @returns 題の区切りの中身。区切りがないか、空なら null。
@@ -543,7 +543,7 @@ export function nextSession(
   // 題は、最初のプロンプトから取ったものを持ち続ける。費用は、題ごとに変わることがある。
   const title =
     previous?.title ??
-    // レビューの頼みは、PR を作った作業項目の題を、区切りに入れて持つことがある。レビューの項目の題は、PR の番号から引く。
+    // レビューの頼みは、PR を作ったタスクの題を、区切りに入れて持つことがある。レビューのタスクの題は、PR の番号から引く。
     (REVIEW_PROMPT.test(call.prompt)
       ? reviewTitleOf(call.prompt)
       : workItemTitle(call.prompt));
@@ -590,7 +590,7 @@ export function nextSession(
  *
  * 形は、PR の文を頼む文(`prTextPrompt`)が決めた、題と本文を分ける行である。
  *
- * @param title 作業項目の題。分からなければ null。
+ * @param title タスクの題。分からなければ null。
  */
 export function prTextAnswer(title: string | null): string {
   const text = prText(title);
@@ -619,9 +619,9 @@ const REVIEW_REPORT_ASKED =
 
 // サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)と、設計を反証させる頼みの文(`refutationPrompt`)と、画面の見本の材料を読ませる頼みの文(`mockupPrompt`)の、最初の文。
 const DOCUMENT_READ_STARTS = [
-  "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。",
-  "次の作業項目を実装する前に、何をどう変えるかを設計してください。",
-  "別のエージェントが、次の作業項目の設計を書きました。",
+  "次のタスクを実装する前に、この変更が満たすべきことを、要件として書いてください。",
+  "次のタスクを実装する前に、何をどう変えるかを設計してください。",
+  "別のエージェントが、次のタスクの設計を書きました。",
   "設計は記録しました。",
 ] as const;
 
@@ -659,7 +659,7 @@ export const FAKE_COORDINATION = {
 /** 偽の claude が書く要件。形は `infrastructure/requirements-format.ts` に合わせる。 */
 export const FAKE_REQUIREMENTS = {
   summary: "偽の claude が書いた要件です。",
-  acceptanceCriteria: ["画面を開くと、足した項目が一覧に出る"],
+  acceptanceCriteria: ["画面を開くと、足したタスクが一覧に出る"],
   constraints: [],
   outOfScope: [],
   openQuestions: [],
@@ -668,7 +668,7 @@ export const FAKE_REQUIREMENTS = {
 /**
  * 偽の claude が書く設計。形は `infrastructure/design-format.ts` に合わせる。
  *
- * 決まっていない点を1つ持つので、要件と設計の門をまとめた流れも、設計の後で止まる。サブ項目には分けない。
+ * 決まっていない点を1つ持つので、要件と設計の門をまとめた流れも、設計の後で止まる。サブタスクには分けない。
  */
 export const FAKE_DESIGN = {
   summary: "偽の claude が書いた設計です。",
@@ -691,13 +691,13 @@ export const FAKE_DESIGN = {
   split: { children: [], noSplitReason: "1つの PR に収まる変更です。" },
 } as const;
 
-/** 偽の claude が、大きいと判断する作業項目の題。 */
+/** 偽の claude が、大きいと判断するタスクの題。 */
 export const LARGE_CHANGE_TITLE = "在庫の数を、店ごとに分けて出す";
 
 /**
  * パターンの判断の答えを作る。形は `infrastructure/agent/pattern-routing.ts` の JSON Schema に合わせる。
  *
- * 題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。ほかの所見は、いつもないと答える。
+ * 題が `LARGE_CHANGE_TITLE` のタスクだけを、大きいと答える。ほかの所見は、いつもないと答える。
  *
  * @param prompt 頼みの文。題を読む。
  */
@@ -790,7 +790,7 @@ export function textAnswer(
 /**
  * PR の題と本文を作る。形は `infrastructure/agent/pr-text.ts` の JSON Schema に合わせる。
  *
- * @param title 作業項目の題。分からなければ null。
+ * @param title タスクの題。分からなければ null。
  * @returns 題がなければ、決まった題にする。
  */
 export function prText(title: string | null): { title: string; body: string } {
@@ -840,7 +840,7 @@ export function isPrBodySchema(jsonSchema: string): boolean {
 /**
  * 渡された形が、PR の文のものかを答える。`title` と `body` を持ち、`reviewPoints` を持たなければそうとみなす。
  *
- * `reviewPoints` を持つのは、初期設定の項目の PR の文である。偽の claude は、それには答えない。
+ * `reviewPoints` を持つのは、初期設定のタスクの PR の文である。偽の claude は、それには答えない。
  *
  * @param jsonSchema `--json-schema` の値。
  */
@@ -866,7 +866,7 @@ const DESCRIPTION_BLOCK =
   /<work-item-description-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-description-\1>/;
 
 /**
- * 頼みの文から、作業項目の説明を取り出す。
+ * 頼みの文から、タスクの説明を取り出す。
  *
  * @param prompt 渡されたプロンプト。
  * @returns 説明の区切りの中身。区切りがなければ null。空の説明は空文字。
@@ -956,7 +956,7 @@ const REPLY_BODIES = {
   answer:
     "読んで確かめたところ、意図したとおりの動きです(前の版との違いは、`git log -p` で見ました)。コードは変えていません。",
   decline:
-    "この作業項目の範囲を超える大きな変更なので、見送りました。別の作業項目に分けると、安全に進められます。",
+    "このタスクの範囲を超える大きな変更なので、見送りました。別のタスクに分けると、安全に進められます。",
 } as const satisfies Record<ReplyKind, string>;
 
 // 手元のメモのパスを案内する答え。ユーザー名をパスの1区切りに含み、macOS でも Linux でもホームのフォルダの外なので、書き換えられず、ファクトリーは返信を止める。
@@ -969,7 +969,7 @@ function localPathBodies(): {
   const user = userInfo().username;
   return {
     answer: `桁数の上限は、手元のメモにまとめてあります。/srv/${user}/notes/orders.md を見てください。コードは変えていません。`,
-    decline: `移行の方針は、手元のメモにまとめてあります。/srv/${user}/notes/migration.md を見てください。この項目では見送ります。`,
+    decline: `移行の方針は、手元のメモにまとめてあります。/srv/${user}/notes/migration.md を見てください。このタスクでは見送ります。`,
   };
 }
 
@@ -1000,16 +1000,16 @@ export function isReviewTriageSchema(jsonSchema: string): boolean {
 }
 
 // サーバーのレビューの頼みの文(`run-work-item-review-prompts.ts` の `reviewPrompt`)の、最初の文。
-const REVIEW_PROMPT = /^次の作業項目は、PR #(\d+) のレビューです。/;
+const REVIEW_PROMPT = /^次のタスクは、PR #(\d+) のレビューです。/;
 
 // サーバーの、コードを動かして確かめる頼みの文(`reviewExecutePrompt`)の、最初の文。
 const REVIEW_EXECUTE_START =
   "コードを動かして、読んで見つけた点を確かめてください。";
 
 /**
- * レビューの頼みの文から、見本の項目の題を取り出す。
+ * レビューの頼みの文から、見本のタスクの題を取り出す。
  *
- * レビューの頼みの文は、PR の番号を持ち、項目の題を持たない。番号で、見本の項目を引く。
+ * レビューの頼みの文は、PR の番号を持ち、タスクの題を持たない。番号で、見本のタスクを引く。
  *
  * @param prompt 渡されたプロンプト。
  * @returns レビューの頼みでなければ、見本にない番号なら null。

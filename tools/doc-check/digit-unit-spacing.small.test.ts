@@ -81,7 +81,7 @@ describe("digitUnitViolations", () => {
   });
 
   test("accepts the number of a numbered list", () => {
-    expect(digitUnitViolations("2. 項目を中止にする。")).toEqual([]);
+    expect(digitUnitViolations("2. タスクを中止にする。")).toEqual([]);
   });
 
   test("accepts a space before a date", () => {

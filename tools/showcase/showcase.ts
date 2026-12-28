@@ -2,7 +2,7 @@
  * 画面の状態を、DB に直に書いて作る「見本」。
  *
  * パイプラインを流さずに、サーバーの保存先を通して行を書くので、数秒で終わる。
- * 見本を開くサーバーは、自動実行を切にして起動する。そのため、見本の項目に着手しない。
+ * 見本を開くサーバーは、自動実行を切にして起動する。そのため、見本のタスクに着手しない。
  * `bun preview` が開いて画面を見るのに使う。
  *
  * 見本で作れない状態は、`docs/development/preview.md` の「見せられないもの」にある。
@@ -69,7 +69,7 @@ export function showcasePlaces(root: string): ShowcasePlaces {
 }
 
 /**
- * 見本を作る。DB にマイグレーションを当て、プロダクトと作業項目と実行を足し、実行の出力のファイルを書く。
+ * 見本を作る。DB にマイグレーションを当て、プロダクトとタスクと実行を足し、実行の出力のファイルを書く。
  *
  * 時刻は、すべて `now` から遡って決める。サーバーが起動のときに、削除から30日を過ぎた行を消すため、
  * 今の時刻を渡す。
@@ -108,14 +108,14 @@ export async function buildShowcase(
     seedSkippedRereview(context);
     seedFindingFixWait(context);
     seedFailedCi(context);
-    // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。
+    // 画面を開くたびに複製から差分を読むタスクなので、データの置き場の複製も作る。
     await seedCiFiles(context, join(places.dataDir, "repos"));
     seedScheduledChecks(context);
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
     // 内部エラーと、サーバーの起動の記録。統計の「失敗」のタブに出す。
     seedFailures(context.db, now);
-    // 終えた離席。離れていた間に進んだ項目を足すので、ほかの見本が足し終えた後に書く。
+    // 終えた離席。離れていた間に進んだタスクを足すので、ほかの見本が足し終えた後に書く。
     seedAway(context);
     return { places, ids: context.ids, paths: showcasePaths(context) };
   } finally {

@@ -133,7 +133,7 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
       />
       <SwitchSettingRow
         title="指摘の自動修正"
-        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直し、直した後にもう一度レビューします。レビューの投稿が切れていても直します。"
+        description="ファクトリーが作った PR のレビューの指摘を元のタスクに渡して直し、直した後にもう一度レビューします。レビューの投稿が切れていても直します。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
       />
@@ -175,13 +175,13 @@ function GitHubSettingRows({
       {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
       <SwitchSettingRow
         title="Issue からの追加"
-        description="ラベルを付けた Issue から作業項目を足します。"
+        description="ラベルを付けた Issue からタスクを足します。"
         checked={issueIntake.checked}
         onCheckedChange={(next) => void issueIntake.setChecked(next)}
       />
       <CountLimitRow
         field="issueOpenItemLimit"
-        description="Issue から足した終わっていない項目がこの数に達したら、減るまで足しません。"
+        description="Issue から足した終わっていないタスクがこの数に達したら、減るまで足しません。"
         factory={factory}
       />
       <IssueLabelRow
@@ -222,7 +222,7 @@ function GitHubSettingRows({
       {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="PR 前のレビュー"
-        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。危険度が高い変更と、要件を承認した項目は、切れていてもレビューします。"
+        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。危険度が高い変更と、要件を承認したタスクは、切れていてもレビューします。"
         checked={prePrReview.checked}
         onCheckedChange={(next) => void prePrReview.setChecked(next)}
       />
@@ -243,7 +243,7 @@ function GitHubSettingRows({
         description="危険度が高くない PR から、1日に選ぶ数です。"
         factory={factory}
       />
-      {/* 「改善案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、監査の数の行の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
+      {/* 「改善案のタスクの行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、監査の数の行の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
       <AuditItemDestinationRow
         destination={settings.auditItemDestination}
         products={products}
@@ -258,11 +258,11 @@ function GitHubSettingRows({
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先と、それぞれの回数と件数の上限の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、PR 前のレビュー、マージした PR の監査、改善案のタスクの行き先と、それぞれの回数と件数の上限の行を置く。
  *
  * ラベルの欄(`useSavedTextField`)と、回数と件数の上限の欄(`CountLimitRow`)は、「保存」で保存する。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * PR から足せる数、レビューの投稿と書き方、再レビューの回数、指摘の自動修正とその回数の行は、「PR のレビュー」が入っている間だけ出す。
- * 改善案の作業項目の行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
+ * 改善案のタスクの行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。`products` は、行き先の選択肢にする、生きているプロダクト。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。

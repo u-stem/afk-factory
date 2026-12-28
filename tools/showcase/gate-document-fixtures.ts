@@ -1,23 +1,23 @@
 /**
  * 要件と設計の見本。
  *
- * 見本の項目(`STORE_WORK_ITEMS.designFirst`)は、設計から始めるパターンの実装の項目で、実装の前に、設計を書かされる。
+ * 見本のタスク(`STORE_WORK_ITEMS.designFirst`)は、設計から始めるパターンの実装のタスクで、実装の前に、設計を書かされる。
  * 設計は、要約、方針(Markdown とコードの囲み)、変える見込みのファイル、決まっていない点を持つ。
  * 中身は、画面で設計をどう出すかを見せるための見本で、実際の設計に近い、信じられる日本語にしてある。
  *
- * 要件の見本の項目(`STORE_WORK_ITEMS.prePrReviewed`、`requirementsGate`)は、要件から始めるパターンの実装の項目である。
+ * 要件の見本のタスク(`STORE_WORK_ITEMS.prePrReviewed`、`requirementsGate`)は、要件から始めるパターンの実装のタスクである。
  * 要件は、要約、受け入れ条件、守る条件、対象外、決まっていない点を持つ。
  */
 
 /**
- * 要件の確認を待つ見本の項目(`STORE_WORK_ITEMS.requirementsGate`)の題。
- * この項目の要件は、人が承認しないまま、項目が終わるまで、要件の確認の節に出る。
+ * 要件の確認を待つ見本のタスク(`STORE_WORK_ITEMS.requirementsGate`)の題。
+ * このタスクの要件は、人が承認しないまま、タスクが終わるまで、要件の確認の節に出る。
  */
 export const REQUIREMENTS_GATE_TITLE =
   "注文の確認メールに、配達の予定日を載せる";
 
 // 形は src/server/infrastructure/requirements-format.ts の入力と同じ。
-// 項目の題ごとに持つ。要件が、項目の題と説明に合うようにするため。
+// タスクの題ごとに持つ。要件が、タスクの題と説明に合うようにするため。
 const PRICE_SORT_OUTPUT = {
   summary:
     "商品の一覧で、価格の安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
@@ -56,7 +56,7 @@ const DELIVERY_DATE_OUTPUT = {
   ],
 } as const;
 
-// 要件と設計の両方を書く項目(`DESIGN_GATE_TITLE`)の要件。設計を書くセッションが、人の承認した要件として読む。
+// 要件と設計の両方を書くタスク(`DESIGN_GATE_TITLE`)の要件。設計を書くセッションが、人の承認した要件として読む。
 const ORDER_COUNT_OUTPUT = {
   summary: "注文の件数を、期間を決めて数えて、画面で見られるようにする。",
   acceptanceCriteria: [
@@ -74,7 +74,7 @@ const ORDER_COUNT_OUTPUT = {
 /**
  * 要件の見本。
  *
- * @param title 項目の題。要件の確認を待つ項目(`REQUIREMENTS_GATE_TITLE`)と、要件と設計の両方を書く項目(`DESIGN_GATE_TITLE`)は、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
+ * @param title タスクの題。要件の確認を待つタスク(`REQUIREMENTS_GATE_TITLE`)と、要件と設計の両方を書くタスク(`DESIGN_GATE_TITLE`)は、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
  * @returns 要約、受け入れ条件、守る条件、対象外、決まっていない点の要件。
  */
 export function requirementsOutput(title?: string | null) {
@@ -88,25 +88,25 @@ export function requirementsOutput(title?: string | null) {
   }
 }
 
-/** 見本の項目の題。 */
+/** 見本のタスクの題。 */
 export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せるようにする";
 
 /**
- * 設計の確認を待つ見本の項目(`STORE_WORK_ITEMS.designGate`)の題。
- * この項目は、要件と設計の両方を書くパターンで、要件を承認した後に、設計を書いて、設計の門で止まる。
- * 設計は、人が承認しないまま、項目が終わるまで、設計の確認の節に出る。
+ * 設計の確認を待つ見本のタスク(`STORE_WORK_ITEMS.designGate`)の題。
+ * このタスクは、要件と設計の両方を書くパターンで、要件を承認した後に、設計を書いて、設計の門で止まる。
+ * 設計は、人が承認しないまま、タスクが終わるまで、設計の確認の節に出る。
  */
 export const DESIGN_GATE_TITLE =
   "注文の件数を、期間ごとに数えて見られるようにする";
 
 /**
- * 設計をやり直した見本の項目(`STORE_WORK_ITEMS.designRedone`)の題。
- * この項目は、最初の設計を、人が注文を添えて書き直させ、書き直した設計が、設計の確認の節に出る。
+ * 設計をやり直した見本のタスク(`STORE_WORK_ITEMS.designRedone`)の題。
+ * このタスクは、最初の設計を、人が注文を添えて書き直させ、書き直した設計が、設計の確認の節に出る。
  */
 export const DESIGN_REDONE_TITLE =
   "注文の履歴を、お客さんの名前で絞り込めるようにする";
 
-/** 見本の項目に、人が添える注文。画面の回に、人が書いた文として出る。 */
+/** 見本のタスクに、人が添える注文。画面の回に、人が書いた文として出る。 */
 export const DESIGN_REDO_NOTE =
   "名前の絞り込みは、画面の側だけで足したい。サーバーの入口は変えないでほしい。\n一覧の読み込みは、今のままにする。";
 
@@ -247,8 +247,8 @@ export function redoneDesignOutput() {
 }
 
 /**
- * 要件と設計の門をまとめた確認を待つ見本の項目(`combined-gate`)の題。
- * この項目は、Issue から足して、ファクトリーが要件と設計の両方を選んだ項目で、要件の後で止まらず、設計の門で止まる。
+ * 要件と設計の門をまとめた確認を待つ見本のタスク(`combined-gate`)の題。
+ * このタスクは、Issue から足して、ファクトリーが要件と設計の両方を選んだタスクで、要件の後で止まらず、設計の門で止まる。
  */
 export const COMBINED_GATE_TITLE =
   "在庫が少なくなった商品を、店の人にメールで知らせる";

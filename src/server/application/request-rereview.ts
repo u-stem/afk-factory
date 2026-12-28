@@ -19,8 +19,8 @@ import {
 /**
  * 「もう一度レビューする」を断った理由。どれも、何も変えていない。
  *
- * - `not_found`: 項目がない(削除した項目を含む)
- * - `not_rereviewable`: 今は頼めない。再レビューを省いて完了にしたままの項目でないか、PR の今のレビューでない
+ * - `not_found`: タスクがない(削除したタスクを含む)
+ * - `not_rereviewable`: 今は頼めない。再レビューを省いて完了にしたままのタスクでないか、PR の今のレビューでない
  * - `rereview_settings_off`: 「PR のレビュー」か「指摘の自動修正」が切れている
  * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
  * - `head_moved`: PR の先頭が、修正の実行が push したコミットから、ファクトリーの衝突の解消のほかで動いた
@@ -78,13 +78,13 @@ const REFUSALS: Readonly<
  * 始まる再レビューは、省かなかったときに自動で始まるもの(きっかけ `fix`)と同じである。同意の延ばし方と方式は、再レビューの準備が、同じ記録から決める。
  *
  * 次の順に確かめる。外れたら、何も書かずに理由を返す。
- * 1. 項目が、再レビューを省いて完了にしたままで、PR の今のレビューで、2つの設定が入っている(`judgeSkippedRereview`)
+ * 1. タスクが、再レビューを省いて完了にしたままで、PR の今のレビューで、2つの設定が入っている(`judgeSkippedRereview`)
  * 2. GitHub で PR を読み直し、読む間に動いたかもしれないので、1 をもう一度確かめる。ここから書き込みまで、await を挟まない
  * 3. 読み直した PR が、自動の再レビューと同じ確かめを通る(`judgeRereviewPullRequest`)
- * 重ねて頼んでも、始まるのは1回だけである。先の頼みが項目を着手待ちに戻すので、後の頼みは 2 で断られる。
+ * 重ねて頼んでも、始まるのは1回だけである。先の頼みがタスクを着手待ちに戻すので、後の頼みは 2 で断られる。
  *
- * @param deps 設定、再レビューの判断の保存先、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻。`onMayStart` は、始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。
- * @returns 項目の ID を受けて、再レビューを始めたら成功を、始めなければ理由を返す関数。GitHub に問い合わせるので、数秒かかることがある。
+ * @param deps 設定、再レビューの判断の保存先、タスク、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻。`onMayStart` は、始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。
+ * @returns タスクの ID を受けて、再レビューを始めたら成功を、始めなければ理由を返す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createRequestRereview(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -119,7 +119,7 @@ export function createRequestRereview(deps: {
     const judged = await judgeRereviewPullRequest(deps, first);
 
     // ここから書き込みまで、await を挟まない。
-    // 記録の理由を先に返す。待つ間に消えた項目は、プロダクトを引けず、ラベルがないと答えてしまうためである。
+    // 記録の理由を先に返す。待つ間に消えたタスクは、プロダクトを引けず、ラベルがないと答えてしまうためである。
     const fresh = check(id);
     if (typeof fresh === "string") return { ok: false, reason: fresh };
     if (judged.kind !== "judged") {

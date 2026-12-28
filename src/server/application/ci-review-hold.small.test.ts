@@ -47,7 +47,7 @@ type Options = {
   readonly undecided?: string;
   readonly reviewStatus?: WorkItem["status"];
   readonly reviewOn?: boolean;
-  /** レビューの項目ごとの、実行。省くと、レビューの項目がない。 */
+  /** レビューのタスクごとの、実行。省くと、レビューのタスクがない。 */
   readonly reviews?: readonly (readonly Run[])[];
   readonly elapsedMs?: number;
   readonly unreadable?: boolean;

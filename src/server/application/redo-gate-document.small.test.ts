@@ -172,13 +172,13 @@ function setUpFor(
     readonly requirementsAttempt?: number;
     readonly designRedoAttempts?: readonly number[];
     readonly settings?: Partial<FactorySettings>;
-    /** 項目のプロダクトの、実行の上限の上書き。省くと、プロダクトの行がない。 */
+    /** タスクのプロダクトの、実行の上限の上書き。省くと、プロダクトの行がない。 */
     readonly runLimits?: ProductRunLimits;
-    /** 項目のプロダクトの ID。省くと、プロダクトが決まっていない。 */
+    /** タスクのプロダクトの ID。省くと、プロダクトが決まっていない。 */
     readonly productId?: string;
-    /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
+    /** タスクのプロダクトを消してあるか。消してあると、タスクの効いているプロダクトは未定になる。 */
     readonly productDeleted?: boolean;
-    /** 項目のパターンを選んだもの。省くと、誰も選んでいない。 */
+    /** タスクのパターンを選んだもの。省くと、誰も選んでいない。 */
     readonly chooser?: PatternChooser;
     readonly worktree?: boolean;
     readonly written?: boolean;

@@ -80,7 +80,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl add — 作業項目を足す",
+      "afkctl add — タスクを足す",
     ]);
   });
 
@@ -421,7 +421,7 @@ describe("runCli", () => {
       2,
       [
         "afkctl: 接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
-        "  作業項目のタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
+        "  タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
       ],
     ]);
   });

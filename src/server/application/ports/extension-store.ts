@@ -40,7 +40,7 @@ export type ExtensionSource = {
  */
 export type ExtensionSources = {
   readonly git: GitWorkspace;
-  /** プロダクトの拡張リポジトリの、着手のときに決めたコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
+  /** プロダクトの拡張リポジトリの、着手のときに決めたコミット。結んでいないプロダクトと、プロダクトのないタスクは null。 */
   readonly product: ExtensionSource | null;
   /** 作業するリポジトリの、着手のコミット。 */
   readonly repository: ExtensionSource;

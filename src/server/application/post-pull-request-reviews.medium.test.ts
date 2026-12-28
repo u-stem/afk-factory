@@ -141,7 +141,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
   };
 }
 
-// 項目 `item-<n>`(PR_<n>、番号 <n>)に、成功で終わった実行と、そのレビューの記録を足す。項目は確認待ち。
+// タスク `item-<n>`(PR_<n>、番号 <n>)に、成功で終わった実行と、そのレビューの記録を足す。タスクは確認待ち。
 function addReview(
   suffix = "1",
   options: {
@@ -291,13 +291,13 @@ type World = {
   scanned: string[];
   throwOnCreate: boolean;
   ids: number;
-  /** 完了にする関数に渡された、項目の ID。 */
+  /** 完了にする関数に渡された、タスクの ID。 */
   completions: string[];
-  /** 渡された項目の ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
+  /** 渡されたタスクの ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
   alsoComplete: ((workItemId: string) => void) | undefined;
-  /** 元の項目の修正に渡さずに残る指摘の答え。 */
+  /** 元のタスクの修正に渡さずに残る指摘の答え。 */
   unhanded: () => UnhandedFindings | null;
-  /** 前のレビューを隠す段が、呼ばれたときに受けた値と、そのときの項目 1 の投稿の状態と、スレッドを解決する段が呼ばれた数。 */
+  /** 前のレビューを隠す段が、呼ばれたときに受けた値と、そのときのタスク 1 の投稿の状態と、スレッドを解決する段が呼ばれた数。 */
   hideCalls: {
     readonly writes: number;
     readonly state: string | undefined;
@@ -305,7 +305,7 @@ type World = {
   }[];
   hideNext: "go" | "backoff" | "full";
   hideThrows: boolean;
-  /** 前の指摘のスレッドを解決する段が、呼ばれたときに受けた、回の値と、そのときの項目 1 の投稿の状態。 */
+  /** 前の指摘のスレッドを解決する段が、呼ばれたときに受けた、回の値と、そのときのタスク 1 の投稿の状態。 */
   resolveCalls: {
     readonly writes: number;
     readonly onlyRequested: boolean;

@@ -30,7 +30,7 @@ export const DONE_VIEWS = ["work", "all"] as const;
 
 export type DoneView = (typeof DONE_VIEWS)[number];
 
-/** 履歴に、初めに並べるもの。ファクトリーが足した項目で、頼んだ仕事の結果が埋もれないようにするため。 */
+/** 履歴に、初めに並べるもの。ファクトリーが足したタスクで、頼んだ仕事の結果が埋もれないようにするため。 */
 export const DEFAULT_DONE_VIEW = "work" as const satisfies DoneView;
 
 /** 並べるものの、選択欄での名前。 */
@@ -75,7 +75,7 @@ export type DoneListEnd = "more" | "capped" | "none";
  * 上限まで読んだら、続きがあっても「さらに表示」を出さない。サーバーが、それより多くは一度に返さないため。
  * そのときは、続きがあることを隠さず、文で伝える。
  *
- * @param hasMore 読んだ件数の後に、続きの項目があるか。
+ * @param hasMore 読んだ件数の後に、続きのタスクがあるか。
  * @param limit 今読んでいる件数。
  * @returns 一覧の下に置くもの。
  */

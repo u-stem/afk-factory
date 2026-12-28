@@ -6,10 +6,10 @@ import type { WorkItemSummary } from "@/shared/api-types";
 import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 import { workItemDigits, workItemRef } from "@/shared/work-item-ref";
 
-// 終わった項目を読む件数。API が受け付ける上限である。
+// 終わったタスクを読む件数。API が受け付ける上限である。
 const FINISHED_LIMIT = LIST_MAX_LIMIT;
 
-// 先頭から指す ID の最小の長さ。UUID の先頭は時刻なので、短すぎると近い時刻の項目に当たりすぎる。
+// 先頭から指す ID の最小の長さ。UUID の先頭は時刻なので、短すぎると近い時刻のタスクに当たりすぎる。
 const MIN_PREFIX_LENGTH = 4;
 
 // 候補の一覧に出すタイトルの幅。
@@ -20,7 +20,7 @@ const FULL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * 項目の指定そのものの誤り。読めない、見つからない、複数に当たる。
+ * タスクの指定そのものの誤り。読めない、見つからない、複数に当たる。
  *
  * つながらない、答えが遅い、想定外の応答といった、指定のせいではない失敗(`CliError`)と見分けるために使う。
  */
@@ -29,7 +29,7 @@ export class RefFailure extends CliError {}
 const REF_HINT =
   "番号（16 や AFK-16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
 
-/** 指された項目。操作に使う欄だけを持つ。 */
+/** 指されたタスク。操作に使う欄だけを持つ。 */
 export type ResolvedItem = Safe<
   Pick<WorkItemSummary, "id" | "number" | "title" | "status">
 >;
@@ -47,7 +47,7 @@ function parseItemRef(text: string): ItemRef {
   if (ID_PREFIX_REF.test(text) && compact.length >= MIN_PREFIX_LENGTH) {
     return { kind: "prefix", prefix: compact };
   }
-  throw new RefFailure(`作業項目の指定を読めません: ${text}`, 2, REF_HINT);
+  throw new RefFailure(`タスクの指定を読めません: ${text}`, 2, REF_HINT);
 }
 
 // 一覧から探す指定(番号と、ID の先頭)。完全な ID は、一覧を読まずに引く。
@@ -67,7 +67,7 @@ function candidateLine(item: ResolvedItem): string {
   return `  ${workItemRef(item.number)}  ${item.id}  ${truncate(toOneLine(item.title), CANDIDATE_TITLE_WIDTH)}`;
 }
 
-// 指された項目の、操作に使う欄。
+// 指されたタスクの、操作に使う欄。
 function pick(item: ResolvedItem): ResolvedItem {
   return {
     id: item.id,
@@ -77,14 +77,14 @@ function pick(item: ResolvedItem): ResolvedItem {
   };
 }
 
-/** 作業項目を、利用者が書いた指定から ID に引く道具。 */
+/** タスクを、利用者が書いた指定から ID に引く道具。 */
 export type ItemResolver = {
   /**
-   * 番号か ID の先頭から、作業項目を1件に決める。
+   * 番号か ID の先頭から、タスクを1件に決める。
    *
-   * 番号は、終わっていない項目から、なければ終わった項目から探す。ID の先頭は、両方から探し、複数に当たれば止まる。
-   * 終わった項目は、新しい1000件までしか読まない。完全な ID(UUID)で指すと、古い項目も、1件を直に引く。
-   * 消した項目は、一覧に出ないので引けない(`afkctl restore` は完全な ID を受ける)。
+   * 番号は、終わっていないタスクから、なければ終わったタスクから探す。ID の先頭は、両方から探し、複数に当たれば止まる。
+   * 終わったタスクは、新しい1000件までしか読まない。完全な ID(UUID)で指すと、古いタスクも、1件を直に引く。
+   * 消したタスクは、一覧に出ないので引けない(`afkctl restore` は完全な ID を受ける)。
    *
    * @param text 利用者が書いた指定。
    * @throws {CliError} 指定を読めないとき(2)、見つからないとき、複数に当たったとき(1)。
@@ -93,7 +93,7 @@ export type ItemResolver = {
 };
 
 /**
- * 作業項目の指定を解く道具を作る。一覧は、1回の呼び出しの中で、必要になったときに1度だけ読む。
+ * タスクの指定を解く道具を作る。一覧は、1回の呼び出しの中で、必要になったときに1度だけ読む。
  *
  * @param api 一覧と1件を読む操作。
  */
@@ -114,18 +114,18 @@ export function createItemResolver(
         hasMore: page.hasMore,
       })));
 
-  // 見つからなかったときの失敗。終わった項目を新しい1000件までしか読んでいないときは、そのことを添える。
+  // 見つからなかったときの失敗。終わったタスクを新しい1000件までしか読んでいないときは、そのことを添える。
   function notFound(ref: ItemRef, text: string, truncated: boolean) {
     const lines = [
-      "一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
+      "一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
     ];
     if (truncated) {
       lines.push(
-        `見つからなかった項目は終わった項目の新しい${FINISHED_LIMIT}件より古いのかもしれません。完全な ID（UUID）で指してください。`,
+        `見つからなかったタスクは終わったタスクの新しい${FINISHED_LIMIT}件より古いのかもしれません。完全な ID（UUID）で指してください。`,
       );
     }
     return new RefFailure(
-      `${describeRef(ref, text)} の作業項目は見つかりません。`,
+      `${describeRef(ref, text)} のタスクは見つかりません。`,
       1,
       lines.join("\n"),
     );
@@ -143,7 +143,7 @@ export function createItemResolver(
       }
       let found = (await readUnfinished()).filter((item) => matches(item, ref));
       let truncated = false;
-      // 番号は一意なので、終わっていない項目で見つかれば、終わった項目は読まない。
+      // 番号は一意なので、終わっていないタスクで見つかれば、終わったタスクは読まない。
       if (ref.kind === "prefix" || found.length === 0) {
         const page = await readFinished();
         truncated = page.hasMore;
@@ -153,7 +153,7 @@ export function createItemResolver(
       if (only === undefined) throw notFound(ref, trimmed, truncated);
       if (others.length > 0) {
         throw new RefFailure(
-          `${describeRef(ref, trimmed)} に当たる作業項目が${found.length}件あります。`,
+          `${describeRef(ref, trimmed)} に当たるタスクが${found.length}件あります。`,
           1,
           `番号か、もっと長い ID で指してください。\n${found.map(candidateLine).join("\n")}`,
         );
@@ -170,7 +170,7 @@ function unresolved(
   const hints = problems.flatMap(({ error }) =>
     (error.hint ?? "").split("\n").filter((line) => line !== ""),
   );
-  const message = "指定を解けない項目があるので何も変えていません。";
+  const message = "指定を解けないタスクがあるので何も変えていません。";
   const lines = [
     ...problems.map(({ text, error }) => `${excerpt(text)}: ${error.message}`),
     ...new Set(hints),
@@ -186,12 +186,12 @@ function unresolved(
 /**
  * 複数の指定を、先にすべて解く。1つでも解けなければ、何も操作させずに止める。
  *
- * 1つだけの指定は、その失敗をそのまま投げる。同じ項目を指していれば、1件にまとめる。
+ * 1つだけの指定は、その失敗をそのまま投げる。同じタスクを指していれば、1件にまとめる。
  * 指定そのものの誤り(`RefFailure`)だけを、解けない指定として集める。つながらないなどの失敗は、最初の1回で、そのまま投げる。
  *
- * @param resolver 項目の指定を解く道具。
+ * @param resolver タスクの指定を解く道具。
  * @param texts 利用者が書いた指定。
- * @returns 指された項目。指定の順で、重複を除く。
+ * @returns 指されたタスク。指定の順で、重複を除く。
  * @throws {CliError} 解けない指定があるとき。サーバーとの通信の失敗のときは、その失敗。
  */
 export async function resolveItems(
@@ -225,7 +225,7 @@ export function isFullId(text: string): boolean {
   return FULL_ID.test(text);
 }
 
-/** 項目を指す文字列を、`作業項目の名前` の文にする。 */
+/** タスクを指す文字列を、`タスクの名前` の文にする。 */
 export function nameOf(item: {
   readonly number: number;
   readonly title: SafeText;

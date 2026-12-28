@@ -11,11 +11,11 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { CloseReason } from "@/server/domain/run";
 
 /**
- * PR を閉じて項目を中止にできなかった理由。
+ * PR を閉じてタスクを中止にできなかった理由。
  *
  * - `close_failed`: gh が終わりを返し、PR を閉じなかった。何も変えていない
- * - `close_unconfirmed`: gh が終わりを返さなかった。GitHub が閉じた後かもしれない。項目は変えていない
- * - `closed_not_finished`: PR は閉じたが、項目を中止にできなかった。項目は、次の PR の取り込みが追いつく
+ * - `close_unconfirmed`: gh が終わりを返さなかった。GitHub が閉じた後かもしれない。タスクは変えていない
+ * - `closed_not_finished`: PR は閉じたが、タスクを中止にできなかった。タスクは、次の PR の取り込みが追いつく
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も変えず、PR も閉じない
  */
 export type CloseRefusal =
@@ -33,7 +33,7 @@ type CloseWorkItemPullRequestResult =
       readonly ok: true;
       readonly origin: InReviewRun;
       /**
-       * 項目を中止にしたのが、このユースケース自身か。
+       * タスクを中止にしたのが、このユースケース自身か。
        *
        * 偽なら、PR の取り込みが先に中止にした。取り込みが、作業のフォルダの片付けも行う。
        */
@@ -59,7 +59,7 @@ const CLOSED_NOT_FINISHED = {
 const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
 
 /**
- * 確認待ちの作業項目の PR を閉じ、項目を中止にするユースケースを作る。
+ * 確認待ちのタスクの PR を閉じ、タスクを中止にするユースケースを作る。
  *
  * 「中止」(`createCloseAndCancelWorkItem`)と「やり直す」(`createCloseAndRetryWorkItem`)が、どちらも使う。
  * ファクトリーが PR を閉じる、この2つの場面の、共通の前半である。人が選んだときだけ動く。マージも、コメントも、ブランチの削除もしない。
@@ -67,30 +67,30 @@ const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
  * 前のやり直しの後に、新しい実行が開いた PR(確かめていない PR)を、古い画面や繰り返した呼び出しが閉じないため。
  * 次の2つを、この順に行う。
  * 1. PR が開いていることを確かめ、`close` で閉じる。閉じられなければ、何も変えず `close_failed` を返す。
- *    gh が終わりを返さなかったとき(時間切れなど)は、GitHub が閉じた後かもしれないので、`close_unconfirmed` を返す。項目は変えない。
- * 2. 項目を中止にする。PR を閉じた人の操作なので、履歴の行は、同期の取り込みと同じ理由(`pr_closed`)で、人(`human`)が移したものとして残す。
+ *    gh が終わりを返さなかったとき(時間切れなど)は、GitHub が閉じた後かもしれないので、`close_unconfirmed` を返す。タスクは変えない。
+ * 2. タスクを中止にする。PR を閉じた人の操作なので、履歴の行は、同期の取り込みと同じ理由(`pr_closed`)で、人(`human`)が移したものとして残す。
  *    PR を作った実行に、閉じた理由を書く。並んでいる修正依頼を取り下げる。どれも1つのトランザクションで書く(`finish`)。
- * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、項目は確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
- * 項目を中止にしたら、閉じた PR のレビューの項目も、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
- * 「やり直す」でも同じである。閉じた PR のレビューの項目は終わり、やり直しで作る新しい PR とは結ばない。
+ * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、タスクは確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
+ * タスクを中止にしたら、閉じた PR のレビューのタスクも、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
+ * 「やり直す」でも同じである。閉じた PR のレビューのタスクは終わり、やり直しで作る新しい PR とは結ばない。
  * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も変えず、PR も閉じずに `factory_held` を返す。
  * PR を閉じるのは、GitHub への書き込みだからである。更新の前の確かめが、書き込みの途中を見落とさないよう、閉じる直前にも確かめる。
- * 項目の種別は問わない。
- * 状態の読みと、閉じるのと、それぞれの await に、項目の状態が動き得る。並んでいた修正依頼が自動で始まると、項目は確認待ちを離れる。
- * - PR を閉じる直前に、PR を作った実行が同じで、項目が確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
+ * タスクの種別は問わない。
+ * 状態の読みと、閉じるのと、それぞれの await に、タスクの状態が動き得る。並んでいた修正依頼が自動で始まると、タスクは確認待ちを離れる。
+ * - PR を閉じる直前に、PR を作った実行が同じで、タスクが確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
  * - 閉じた後にも、同じ読み直しをする。同じなら中止にする(`finish`)。
- * - 閉じた後に、項目が、同期の取り込みによって、この PR の終わり(`pr_closed`)で中止になっていたときは、人が選んだ閉じた理由を、その実行に書く。
+ * - 閉じた後に、タスクが、同期の取り込みによって、この PR の終わり(`pr_closed`)で中止になっていたときは、人が選んだ閉じた理由を、その実行に書く。
  *   すでに理由があれば、上書きしない。そのあと、通常の流れと同じく、成功を返す。
- * - 閉じた後に、それ以外の形で項目が終わっていない(修正の実行が始まって進行中か一時停止、など)ときは、`closed_not_finished` を返す。
- *   PR は閉じている。項目は、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。
+ * - 閉じた後に、それ以外の形でタスクが終わっていない(修正の実行が始まって進行中か一時停止、など)ときは、`closed_not_finished` を返す。
+ *   PR は閉じている。タスクは、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 負けた側は、作業のフォルダも、ブランチも消さない。
  * 作業のフォルダの片付けは、呼んだ側が行う。ただし、取り込みが先に中止にしたとき(`finishedByThis` が偽)は、取り込みが片付けるので、行わない。
  *
- * @param deps 作業項目と実行の保存先、PR の ports、時刻の ports、失敗を記録する関数。
+ * @param deps タスクと実行の保存先、PR の ports、時刻の ports、失敗を記録する関数。
  *   `onError` は、PR を閉じられなかった理由を記録する。
- * @returns 新しい作業の開始を止めていれば `factory_held` を、項目がなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前に項目が動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後に項目を終えられなければ `closed_not_finished` を返す関数。
- *   項目が中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
+ * @returns 新しい作業の開始を止めていれば `factory_held` を、タスクがなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前にタスクが動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後にタスクを終えられなければ `closed_not_finished` を返す関数。
+ *   タスクが中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
  */
 export function createCloseWorkItemPullRequest(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
@@ -101,12 +101,12 @@ export function createCloseWorkItemPullRequest(deps: {
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
   /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない。 */
   readonly hold: Pick<FactoryHold, "active">;
-  /** 項目を中止にした直後に、閉じた PR のレビューの項目を終わらせる。 */
+  /** タスクを中止にした直後に、閉じた PR のレビューのタスクを終わらせる。 */
   readonly finishReviews: FinishReviewItemsOfPullRequest;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): CloseWorkItemPullRequest {
-  // 新しい順に並ぶので、項目ごとに最初の実行が、PR を作った実行である(修正依頼と同じ)。
+  // 新しい順に並ぶので、タスクごとに最初の実行が、PR を作った実行である(修正依頼と同じ)。
   const originOf = (id: string) =>
     deps.runs.listInReview().find((run) => run.workItemId === id);
 
@@ -138,7 +138,7 @@ export function createCloseWorkItemPullRequest(deps: {
       return closeFailed(deps, id, prNumber, closed.detail, closed.unconfirmed);
     }
 
-    // ここから書き終えるまで、await を挟まない。閉じている間に、取り込みが先に終えたか、項目が動いたときは、中止にしない。
+    // ここから書き終えるまで、await を挟まない。閉じている間に、取り込みが先に終えたか、タスクが動いたときは、中止にしない。
     if (originOf(id)?.id === origin.id) {
       const finished = deps.workItems.finish(id, "in_review", "canceled", {
         at: deps.clock.now(),
@@ -149,12 +149,12 @@ export function createCloseWorkItemPullRequest(deps: {
         withdrawRequests: true,
       });
       if (finished) {
-        // 閉じた PR のレビューの項目も、見張りの回を待たずに終わらせる。取り込みが先に中止にしたときは、取り込みが終わらせる。
+        // 閉じた PR のレビューのタスクも、見張りの回を待たずに終わらせる。取り込みが先に中止にしたときは、取り込みが終わらせる。
         deps.finishReviews(origin, "closed");
         return { ok: true, origin, finishedByThis: true };
       }
     }
-    // 取り込みが、閉じている間に、この PR の終わりとして項目を中止にしていれば、人が選んだ理由を足して、成功とする。
+    // 取り込みが、閉じている間に、この PR の終わりとしてタスクを中止にしていれば、人が選んだ理由を足して、成功とする。
     if (!canceledByPullRequestOf(deps, id, origin.id)) {
       return CLOSED_NOT_FINISHED;
     }
@@ -166,7 +166,7 @@ export function createCloseWorkItemPullRequest(deps: {
   };
 }
 
-// 項目が、`runId` の PR の終わり(`pr_closed`)で、中止になっているか。
+// タスクが、`runId` の PR の終わり(`pr_closed`)で、中止になっているか。
 function canceledByPullRequestOf(
   deps: {
     readonly workItems: Pick<WorkItemRepository, "findById">;

@@ -25,8 +25,8 @@ import {
 } from "@/server/domain/product-run-limits";
 
 /**
- * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、終わっていない初期設定の項目があるか(`setupInProgress`)と、使えない理由(`blocker`)を持つ。
- * 拡張リポジトリは、そのプロダクトの作業項目のすべてを着手できなくしている理由(`blocker`)を持つ。
+ * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、終わっていない初期設定のタスクがあるか(`setupInProgress`)と、使えない理由(`blocker`)を持つ。
+ * 拡張リポジトリは、そのプロダクトのタスクのすべてを着手できなくしている理由(`blocker`)を持つ。
  */
 export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
   /** Issue のラベルの設定と、同じラベルでリポジトリを分け合うほかのプロダクト。画面は、この値をそのまま出す。 */
@@ -42,7 +42,7 @@ export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
   };
   /** 1回の実行の上限。画面は、上書きと、全体に従うときに効く値を並べて出す。 */
   readonly runLimits: {
-    /** プロダクトの上書き。null の項目は、全体の設定に従う。 */
+    /** プロダクトの上書き。null のタスクは、全体の設定に従う。 */
     readonly product: ProductRunLimits;
     /** ファクトリー全体の設定の今の値。 */
     readonly factory: RunLimits;
@@ -59,9 +59,9 @@ export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
      * 使ってはいけない理由が出ているときは偽にする。同じ原因を、1つの行に2度出さないため。
      */
     readonly configMissing: boolean;
-    /** 同じリポジトリを使う、終わっていない初期設定の項目があるか。追加のダイアログと同じ決まりで決める(`createListRepositorySetups`)。 */
+    /** 同じリポジトリを使う、終わっていない初期設定のタスクがあるか。追加のダイアログと同じ決まりで決める(`createListRepositorySetups`)。 */
     readonly setupInProgress: boolean;
-    /** リポジトリを使う作業項目のすべてを着手できなくしている理由。なければ null。 */
+    /** リポジトリを使うタスクのすべてを着手できなくしている理由。なければ null。 */
     readonly blocker: RepositoryBlocker | null;
   })[];
 };
@@ -71,8 +71,8 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
 /**
  * プロダクトを1件返すユースケースを作る。
  *
- * 各リポジトリに、設定のファイルがないと分かっているかと、終わっていない初期設定の項目があるかと、使えない理由を添える。
- * 初期設定の項目があるかは、追加のダイアログが読むものと同じ決まりで決める。ここに写さず、`setups` から引く。
+ * 各リポジトリに、設定のファイルがないと分かっているかと、終わっていない初期設定のタスクがあるかと、使えない理由を添える。
+ * 初期設定のタスクがあるかは、追加のダイアログが読むものと同じ決まりで決める。ここに写さず、`setups` から引く。
  * 使えない理由は、新しく GitHub に問い合わせず、保存した最後の確かめの結果と、設定のファイルの確かめの記憶から決める(`repositoryBlocker`)。
  * 拡張リポジトリの理由は、拡張リポジトリの確かめの記憶から決める(`extensionBlocker`)。
  * Issue のラベルは、プロダクトの接頭辞とファクトリー全体の接頭辞から決め、同じラベルを分け合うプロダクトを添える(`sharedLabelProducts`)。

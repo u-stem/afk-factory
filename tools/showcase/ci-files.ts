@@ -1,5 +1,5 @@
 /**
- * CI のファイルの変更で止まった項目の見本。
+ * CI のファイルの変更で止まったタスクの見本。
  *
  * 状況のタブの「ワークフローの変更」の節は、画面を開くたびに、サーバーが複製(bare)から差分を読んで出す。
  * そのため、行を書くだけでなく、データの置き場の `repos/` に、2つのコミットを持つ複製を作る。
@@ -16,7 +16,7 @@ import { cloneDir } from "@/server/infrastructure/git/clone-path";
 
 import type { ShowcaseContext } from "./context";
 
-/** 止まった項目のリポジトリ。「ブログ」が登録している。 */
+/** 止まったタスクのリポジトリ。「ブログ」が登録している。 */
 const REPOSITORY = "acme/blog-worker";
 
 // コミットの日時。作者と中身が決まっているので、日時も決めると、SHA が作るたびに変わらない。
@@ -128,7 +128,7 @@ async function createClone(
 }
 
 /**
- * CI のファイルの変更で止まった項目と、その差分を読む複製を足す。
+ * CI のファイルの変更で止まったタスクと、その差分を読む複製を足す。
  *
  * @param context 見本を書く道具。
  * @param reposDir 複製を置くフォルダ(サーバーの `repos`)。

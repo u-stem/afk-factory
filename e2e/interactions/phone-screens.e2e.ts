@@ -35,7 +35,7 @@ test("no screen on a phone asks the server for what it refuses", async ({
     browser,
   );
   try {
-    // 項目の画面と文書は、どれも同じ API だけを読むので、全部は開かない。
+    // タスクの画面と文書は、どれも同じ API だけを読むので、全部は開かない。
     const paths = factory.paths.filter(
       ({ template }) => !/^\/(items|docs)\//.test(template),
     );
@@ -96,7 +96,7 @@ test("a phone is not offered what only the Mac may change", async ({
       await phone.keyboard.press("Control+k");
       const palette = phone.getByRole("dialog");
       await expect(
-        palette.getByRole("option", { name: "項目を追加" }),
+        palette.getByRole("option", { name: "タスクを追加" }),
       ).toBeVisible();
       await expect(
         palette.getByRole("option", { name: /自動進行/ }),
@@ -133,7 +133,7 @@ test("a phone is not offered what only the Mac may change", async ({
       await phone.keyboard.press("Control+k");
       const palette = phone.getByRole("dialog");
       await expect(
-        palette.getByRole("option", { name: "項目を追加" }),
+        palette.getByRole("option", { name: "タスクを追加" }),
       ).toBeVisible();
       await expect(
         palette.getByRole("option", { name: /名前を変更|プロダクトを削除/ }),
@@ -142,7 +142,7 @@ test("a phone is not offered what only the Mac may change", async ({
     });
 
     await test.step("an item that waits for a setting says to fix it on the Mac", async () => {
-      const title = "リポジトリのないプロダクトの項目";
+      const title = "リポジトリのないプロダクトのタスク";
       const api = apiOf(factory.url);
       const productId = await registerProduct(factory.url, "倉庫", []);
       await expectStatus(
@@ -158,7 +158,7 @@ test("a phone is not offered what only the Mac may change", async ({
         201,
         "POST work-items",
       );
-      await open("/", "作業項目");
+      await open("/", "タスク");
       const row = main.getByRole("listitem").filter({ hasText: title });
       await expect(row.getByText("Mac で直す")).toBeVisible();
       await expect(row.getByRole("link")).toHaveCount(1);

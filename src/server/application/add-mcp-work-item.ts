@@ -6,7 +6,7 @@ import {
   type WorkItem,
 } from "@/server/domain/work-item";
 
-/** MCP の入口から足した、終わっていない項目が上限に達していて、足さなかったこと。 */
+/** MCP の入口から足した、終わっていないタスクが上限に達していて、足さなかったこと。 */
 type OpenItemLimitReached = {
   readonly ok: false;
   readonly reason: "too_many_open_items";
@@ -14,7 +14,7 @@ type OpenItemLimitReached = {
   readonly limit: number;
 };
 
-/** 足した項目。番号と状態は、呼んだ側が、読み直さずに次の操作に使う。 */
+/** 足したタスク。番号と状態は、呼んだ側が、読み直さずに次の操作に使う。 */
 type AddedItem = Pick<WorkItem, "id" | "number" | "status">;
 
 export type AddMcpWorkItem = (
@@ -26,16 +26,16 @@ export type AddMcpWorkItem = (
   | OpenItemLimitReached;
 
 /**
- * MCP の入口から作業項目を足すユースケースを作る。
+ * MCP の入口からタスクを足すユースケースを作る。
  *
- * 入口を `mcp` に決め、MCP の入口から足した、終わっていない項目が上限(設定の `mcpOpenItemLimit`)に達していたら、足さない。
+ * 入口を `mcp` に決め、MCP の入口から足した、終わっていないタスクが上限(設定の `mcpOpenItemLimit`)に達していたら、足さない。
  * 上限を読んで、数えてから足すまでの間に await を挟まない。保存先の `bun:sqlite` は同期で、サーバーは1つのプロセスなので、
  * 同時の呼び出しも1つずつ順に通り、数えた後に別の呼び出しが足すことはない。上限を超えて足せない。
  * 画面の入口は、この上限を受けない。
  *
- * @param deps 足すユースケースと、上限を読む設定の保存先と、終わっていない項目を数え、足した項目を読む保存先。
+ * @param deps 足すユースケースと、上限を読む設定の保存先と、終わっていないタスクを数え、足したタスクを読む保存先。
  * @returns 足したら ID と番号と状態を、決まりに合わなければ理由を、上限に達していたら `too_many_open_items` と上限を返す関数。
- *   足した項目が読めなければ、例外を投げる。
+ *   足したタスクが読めなければ、例外を投げる。
  */
 export function createAddMcpWorkItem(deps: {
   readonly add: AddWorkItem;

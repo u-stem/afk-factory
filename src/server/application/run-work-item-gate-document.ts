@@ -162,7 +162,7 @@ export function assertDocumentAffordable(
  * 要件と設計の門をまとめた流れの要件は、承認がないまま引き継ぐ。
  * 修正の実行と、入力待ちから続けた実行は、文書を書かない。
  *
- * @param context 実行の種類と、実行と、作業項目。
+ * @param context 実行の種類と、実行と、タスク。
  */
 export function documentsWrittenBy(
   context: Pick<RunContext, "runKind" | "run" | "item">,
@@ -443,7 +443,7 @@ function requirementsToDesignFrom(
  *
  * 要件か設計のパターンの、新しく着手した実行と、文書のやり直しで足した実行(修正の実行と、入力待ちから続けた実行を除く)だけが通る。
  * 文書のやり直しで足した実行は、前の文書と人の注文を渡して、文書を書き直させる。
- * 実行の段階を文書の段階(`defining_requirements`、`designing`)にして、リポジトリと作業項目のタイトルと説明を読ませる。
+ * 実行の段階を文書の段階(`defining_requirements`、`designing`)にして、リポジトリとタスクのタイトルと説明を読ませる。
  * 続けて、決まった形の文書を書かせる。形に沿わなければ、1回だけ頼み直す。
  * 文書は、読む起動のキャッシュを読めるときは、同じ読む道具のまま、呼び出しを断り、文の中の JSON で書かせる。読めないときは、道具を渡さずに書かせる(`askInForm`)。
  * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
@@ -619,7 +619,7 @@ function exceededDetail(exceeded: {
   return `${exceeded.field}${at} (limit ${exceeded.limit})`;
 }
 
-// 門をまとめたパターンで、設計の後に人に見せる必要があるかを、項目と記録から読む(`holdsAtGate`)。
+// 門をまとめたパターンで、設計の後に人に見せる必要があるかを、タスクと記録から読む(`holdsAtGate`)。
 // 要件は、流れのいちばん新しい要件である。設計のやり直しの実行は、前の実行の要件を引き継ぐため。
 function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
   const { deps, run, item } = context;
@@ -649,7 +649,7 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
  *
  * 実装を始める前に呼ぶ。文書が記録してあり、人の承認が、今の文書の指紋と合っていれば、何もしない。
  * 記録した文書を読み戻せなければ、確かめる文書がないので、文書の段階の失敗(`no_requirements`、`no_design`)を投げる。
- * どの門で止まるかは、パターンと、項目のパターンを選んだものと、書いた中身で決まる(`holdsAtGate`)。
+ * どの門で止まるかは、パターンと、タスクのパターンを選んだものと、書いた中身で決まる(`holdsAtGate`)。
  * 止まる門なら、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は文書のまま、作業のフォルダは残す)。
  * 止まらない門なら、文書を承認のないまま残して、次の工程へ進む。人が承認したことにはしない。
  * 再開した実行も、ここを通る。文書の記録があれば、新しい文書を書かせず(費用もかけず)、承認と、止まる門かだけを確かめる。

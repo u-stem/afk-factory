@@ -194,13 +194,13 @@ describe("hidesResume", () => {
 
 describe("itemActionFailureOf", () => {
   test.each([
-    ["hold", "この項目はいま保留にできません。"],
-    ["release", "この項目はいま保留を解けません。"],
-    ["pause", "この項目はいま一時停止できません。"],
-    ["resume", "この項目はいま再開できません。"],
-    ["cancel", "この項目はいま中止できません。"],
-    ["retry", "この項目はいまやり直せません。"],
-    ["withdraw", "この項目はいま修正の依頼を取り消せません。"],
+    ["hold", "このタスクはいま保留にできません。"],
+    ["release", "このタスクはいま保留を解けません。"],
+    ["pause", "このタスクはいま一時停止できません。"],
+    ["resume", "このタスクはいま再開できません。"],
+    ["cancel", "このタスクはいま中止できません。"],
+    ["retry", "このタスクはいまやり直せません。"],
+    ["withdraw", "このタスクはいま修正の依頼を取り消せません。"],
   ] as const)("reloads when the state changed (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "conflict")).toEqual({
       reload: true,
@@ -215,7 +215,7 @@ describe("itemActionFailureOf", () => {
   test("tells, as afkctl does, that an item split into children cannot be retried", () => {
     expect(itemActionFailureOf("retry", "split_not_retryable")).toEqual({
       reload: true,
-      message: "サブ項目に分けた項目はやり直せません。",
+      message: "サブタスクに分けたタスクはやり直せません。",
     });
   });
 
@@ -336,14 +336,14 @@ describe("uncancelFailureOf", () => {
   test.each([
     [
       "not_found",
-      { reload: true, retry: false, message: "この項目は見つかりません。" },
+      { reload: true, retry: false, message: "このタスクは見つかりません。" },
     ],
     [
       "conflict",
       {
         reload: true,
         retry: false,
-        message: "この項目はもう元に戻せません。",
+        message: "このタスクはもう元に戻せません。",
       },
     ],
     [
@@ -351,7 +351,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "この項目はもう元に戻せません。",
+        message: "このタスクはもう元に戻せません。",
       },
     ],
     [
@@ -419,13 +419,13 @@ describe("confirmFailureOf", () => {
         reason: "conflict",
         conflict: "not_confirmable",
       }),
-    ).toEqual({ reload: true, message: "この項目はいま完了にできません。" });
+    ).toEqual({ reload: true, message: "このタスクはいま完了にできません。" });
   });
 
   test("reloads and says the item cannot be completed when it is gone", () => {
     expect(confirmFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
-      message: "この項目はいま完了にできません。",
+      message: "このタスクはいま完了にできません。",
     });
   });
 

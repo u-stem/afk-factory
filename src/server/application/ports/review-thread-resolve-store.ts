@@ -42,7 +42,7 @@ export interface ReviewThreadResolveStore {
    * - 再レビューの報告が、前のレビューの結果を持ち、その結果が、片づいたと言っている(`settledPreviousFindings`)
    * - 再レビューが、GitHub に送った状態(`posted`)である。未送信の下書きは、あなたが送ったと読み戻すまで、含めない
    * - 前の指摘が、前のレビューの、行のコメントに結べている(`pull_request_review_comments.finding_index`)。前のレビューは、同じ PR のレビューである
-   * - 作業項目が消されておらず、PR のリポジトリが、生きているプロダクトに登録されている
+   * - タスクが消されておらず、PR のリポジトリが、生きているプロダクトに登録されている
    * - 再レビューを送った時刻が、`sinceMs` 以降である
    * - 解決の記録がないか、解決できなかった(`failed`)記録である。試し直してよいかは、呼ぶ側が決める(`canRetryResolve`)
    *
@@ -124,12 +124,12 @@ export interface ReviewThreadResolveStore {
   ): ReadonlySet<string>;
 
   /**
-   * 作業項目の、再レビューの実行ごとの、解決の記録を返す。画面と CLI が、結果を出すために使う。
+   * タスクの、再レビューの実行ごとの、解決の記録を返す。画面と CLI が、結果を出すために使う。
    *
    * 解決の記録を持つ再レビューの実行だけを返す。並びは、前のレビューの報告の中での、指摘の位置の順にする。
    * 行に正しくない値があれば、行の ID を付けた例外を投げる。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID から、解決の記録の並びへの写し。
    */
   listByWorkItem(

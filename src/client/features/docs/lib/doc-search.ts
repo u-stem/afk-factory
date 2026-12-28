@@ -2,7 +2,7 @@
 import type { DocPage } from "@/client/features/docs/lib/doc-pages";
 import type { DocHeading } from "@/client/features/docs/lib/doc-text";
 
-/** 検索の結果として出す件数の上限。下に並ぶ作業項目を、画面の外へ押し出さない数にする。 */
+/** 検索の結果として出す件数の上限。下に並ぶタスクを、画面の外へ押し出さない数にする。 */
 export const DOC_SEARCH_LIMIT = 5;
 
 /** 当たったページか、ページの中の見出し。 */

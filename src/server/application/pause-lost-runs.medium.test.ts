@@ -34,7 +34,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 進行中の項目 item-a と、その実行 run-1。準備は、複製を最新にできずに失敗する。
+// 進行中のタスク item-a と、その実行 run-1。準備は、複製を最新にできずに失敗する。
 // 失敗を書く最後の `setStatus` は、`failures` 回まで投げる。
 function world(failures: number) {
   const items = createSqliteWorkItemRepository(db);

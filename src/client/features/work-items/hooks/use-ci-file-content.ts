@@ -16,7 +16,7 @@ import { createSingleFlight } from "@/client/lib/single-flight";
  * 止めたコミットが替わっていたとき(`stale`)は、読み直してから、エラーのトーストで知らせる。
  * 通信かサーバーの失敗は、接続の失敗のトーストで知らせる。続けて押されても、1回だけ読む。
  *
- * @param input 作業項目、止めた実行、止めたコミット、パス、前もって読んだ中身と、読めたときに呼ぶ `onLoaded`。
+ * @param input タスク、止めた実行、止めたコミット、パス、前もって読んだ中身と、読めたときに呼ぶ `onLoaded`。
  * @returns 今の中身 `content`、読む `load`、読んでいる間か `loading`、それが少し続いたか `pending`。
  */
 export function useCiFileContent(input: {

@@ -47,20 +47,20 @@ type SyncPullRequestsDeps = {
   /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
   readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
   readonly workItems: Pick<WorkItemRepository, "finish" | "setStatus">;
-  /** 項目が PR の終わりで完了か中止になった直後に、その PR のレビューの項目を終わらせる。 */
+  /** タスクが PR の終わりで完了か中止になった直後に、その PR のレビューのタスクを終わらせる。 */
   readonly finishReviews: FinishReviewItemsOfPullRequest;
   /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
   readonly configs: Pick<RepositoryConfigs, "forget">;
   /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
   readonly blocks: Pick<StartBlocks, "clearConfig">;
-  /** 初期設定の PR がマージされた後に呼ぶ。設定のファイルを待っていた作業項目に、次の間隔を待たずに着手するため。 */
+  /** 初期設定の PR がマージされた後に呼ぶ。設定のファイルを待っていたタスクに、次の間隔を待たずに着手するため。 */
   readonly onMayStart: () => void;
   readonly pullRequests: Pick<PullRequestHost, "states">;
-  /** 衝突している PR の印の置き場。確認待ちの項目の PR を読むたびに、付け外しする。 */
+  /** 衝突している PR の印の置き場。確認待ちのタスクの PR を読むたびに、付け外しする。 */
   readonly conflicts: Pick<PullRequestConflicts, "set" | "retain">;
-  /** 確認待ちの PR の先頭のコミットと、その CI の進み具合の置き場。確認待ちの項目の PR を読むたびに書く。 */
+  /** 確認待ちの PR の先頭のコミットと、その CI の進み具合の置き場。確認待ちのタスクの PR を読むたびに書く。 */
   readonly ci: Pick<PullRequestCi, "set" | "retain">;
-  /** 衝突の印を付けた確認待ちの項目に、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
+  /** 衝突の印を付けた確認待ちのタスクに、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
   readonly autoResolution: QueueAutoConflictResolution;
   /** 確認待ちの PR の先頭のコミットの、CI の失敗か、通ったことを記録する。進み具合を書いた直後に、同じ回の中で呼ぶ。 */
   readonly recordCi: RecordCiResult;
@@ -84,46 +84,46 @@ type SyncPullRequestsDeps = {
 /**
  * 確認待ちの PR の状態を取り込むユースケースを作る。
  *
- * マージされた PR の作業項目は、実装の流れで、マージのコミットを記録できたものは、そのコミットの CI を待つ状態(`merge_checking`)に、ほかは完了にする。
- * マージせずに閉じた PR の作業項目は中止にする。どちらでも worktree を片付ける。
- * CI を待つ項目は、マージの後の見張り(`createWatchMergedPullRequests`)が、CI が決まったときに完了にする。初期設定の項目と、マージのコミットを記録できなかったマージは、待てないので、すぐ完了にする。
+ * マージされた PR のタスクは、実装の流れで、マージのコミットを記録できたものは、そのコミットの CI を待つ状態(`merge_checking`)に、ほかは完了にする。
+ * マージせずに閉じた PR のタスクは中止にする。どちらでも worktree を片付ける。
+ * CI を待つタスクは、マージの後の見張り(`createWatchMergedPullRequests`)が、CI が決まったときに完了にする。初期設定のタスクと、マージのコミットを記録できなかったマージは、待てないので、すぐ完了にする。
  * マージされた PR は、完了にする前に、origin の PR の参照を読んで、人が足したコミットの数を数える(`countHumanCommits`)。
  * 数は、完了への移り変わりと同じトランザクションで、実行に書く。複製に触るので、git の順番待ち(`gitTurn`)の中で読む。
- * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
+ * 数えられなければ、数を書かずに完了にする。PR の結果をタスクに出すことを優先するため。
  * 閉じた PR では数えない。
  * マージのコミットの SHA も、同じトランザクションで、実行に書く。マージの後の見張りが読む。gh が答えなければ、書かず、完了にする。
- * 修正の実行が進行中か一時停止の項目も、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
- * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、項目を完了か中止にする。
+ * 修正の実行が進行中か一時停止のタスクも、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
+ * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、タスクを完了か中止にする。
  * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
  * 修正の実行が止められない区間(push の途中)にいれば、何も変えない。確認待ちへ戻った後の、次の回に扱う。
- * 項目が完了か中止になったとき、CI を待つ状態に移ったときは、並んでいる修正依頼も取り下げる。始められないため。
- * 同じ PR のレビューの項目も、すぐ終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
- * 項目を終えられなかったとき(読んだ後に、項目が動いている)は、worktree もブランチも消さない。
- * 確認待ちの「やり直す」(`createCloseAndRetryWorkItem`)が、PR を閉じて先に項目を終え、やり直した後でも、新しい実行の worktree を消さないため。
- * 確認待ちの「中止」(`createCloseAndCancelWorkItem`)が先に項目を終えたときも、同じように何もしない。
+ * タスクが完了か中止になったとき、CI を待つ状態に移ったときは、並んでいる修正依頼も取り下げる。始められないため。
+ * 同じ PR のレビューのタスクも、すぐ終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
+ * タスクを終えられなかったとき(読んだ後に、タスクが動いている)は、worktree もブランチも消さない。
+ * 確認待ちの「やり直す」(`createCloseAndRetryWorkItem`)が、PR を閉じて先にタスクを終え、やり直した後でも、新しい実行の worktree を消さないため。
+ * 確認待ちの「中止」(`createCloseAndCancelWorkItem`)が先にタスクを終えたときも、同じように何もしない。
  * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
- * 初期設定の項目の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
- * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの着手待ちの項目を始められるようにするため。
+ * 初期設定のタスクの PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
+ * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの着手待ちのタスクを始められるようにするため。
  * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。CI を待つ状態に移った時刻は、マージを取り込んだ時刻として、状態の履歴に残る。
- * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
- * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は30日の間は元に戻せるため。
- * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
+ * 開いている PR と、読めなかった PR のタスクは変えない。読めなかった PR は、次の回にまた読む。
+ * 削除の印を付けたタスクの PR も読む。PR は GitHub に残っていて、タスクは30日の間は元に戻せるため。
+ * 確認待ちのタスクの開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
  * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
- * 確認待ちの項目の開いている PR は、印を付け外しした直後に、同じ回の中で、衝突の解消の依頼を並べるかを決める(`autoResolution`)。
+ * 確認待ちのタスクの開いている PR は、印を付け外しした直後に、同じ回の中で、衝突の解消の依頼を並べるかを決める(`autoResolution`)。
  * 印を付けてから並べるまでの間に、await を挟まない。印が付いて、並べる依頼がまだない時が、画面に見えないようにするため。
- * 修正の実行が動いている項目には、並べない。
- * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
+ * 修正の実行が動いているタスクには、並べない。
+ * 印は、PR を作った実行に付ける。PR を閉じてやり直したタスクは、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
  * 修正の実行が動いている間も、同じ PR の印は残す。衝突の解消も載せなかった修正は、既定のブランチを取り込まず、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
- * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
- * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。記録には、読む PR を決めた時刻を書く。控える間と、取り込みの間隔の間に修正が終わったときは、ファクトリーの状態が、この時刻と修正の実行の開始を比べて、記録を使わない。
+ * 回の終わりに、PR が終わったタスクと、確認待ちでも修正の最中でもなくなったタスクと、PR が替わったタスクの印を外す。
+ * 確認待ちのタスクの開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いているタスクの記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。記録には、読む PR を決めた時刻を書く。控える間と、取り込みの間隔の間に修正が終わったときは、ファクトリーの状態が、この時刻と修正の実行の開始を比べて、記録を使わない。
  * CI が終わっていれば、その先頭の失敗か、通ったことも記録する(`recordCi`)。
- * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
+ * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、そのタスクを取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
- * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。控える時刻は、CI の失敗の見張りと共有する(`backoff`)。
+ * 回数の上限に当たったら、読めた分のタスクを取り込み、残りのタスクとリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。控える時刻は、CI の失敗の見張りと共有する(`backoff`)。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
- * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
+ * @returns 確認待ちと、修正の実行が動いているタスクの実行を順に調べ、終わるまで待つ関数。
  */
 export function createSyncPullRequests(
   deps: SyncPullRequestsDeps,
@@ -138,8 +138,8 @@ export function createSyncPullRequests(
     // CI の記録を残す、PR を作った実行。修正の最中の実行は含めない。修正が push すると先頭が変わるので、前の先頭の記録で、確かめられる PR に挙げないため。
     const ciRetained = new Set<string>();
     let limited = false;
-    // リポジトリを1つ読んだら、そのリポジトリの項目を取り込み、次のリポジトリを読む。
-    // 先にすべてを読むと、前の項目の取り込み(git の順番待ち、worktree の片付け)の間に、後の項目の状態が古くなるため。
+    // リポジトリを1つ読んだら、そのリポジトリのタスクを取り込み、次のリポジトリを読む。
+    // 先にすべてを読むと、前のタスクの取り込み(git の順番待ち、worktree の片付け)の間に、後のタスクの状態が古くなるため。
     for (const [repository, group] of groupByRepository(
       pullRequestsToSync(deps),
     )) {
@@ -164,24 +164,24 @@ export function createSyncPullRequests(
         }
       }
     }
-    // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
+    // PR が終わったか替わったタスクと、確認待ちにも修正の最中にもないタスクの印を外す。
     deps.conflicts.retain(retained);
     deps.ci.retain(ciRetained);
   };
 }
 
-// 取り込む PR の実行。`run` は PR を作った実行で、`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
+// 取り込む PR の実行。`run` は PR を作った実行で、`revision` は、タスクが進行中か一時停止のときに動いている、修正の実行。
 type SyncTarget = {
   readonly run: InReviewRun;
   readonly revision: RevisingRun | undefined;
 };
 
-// この回に取り込む実行を、確認待ちの項目、修正の実行が動いている項目の順に集める。
+// この回に取り込む実行を、確認待ちのタスク、修正の実行が動いているタスクの順に集める。
 function pullRequestsToSync(deps: SyncPullRequestsDeps): SyncTarget[] {
   const targets: SyncTarget[] = [];
   const seen = new Set<string>();
   for (const run of deps.runs.listInReview()) {
-    // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
+    // 新しい順に並ぶので、タスクごとに最新の実行だけを見る。
     // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
     if (seen.has(run.workItemId)) continue;
     seen.add(run.workItemId);
@@ -246,7 +246,7 @@ function canceledRevision(now: Date): RunChanges {
   };
 }
 
-// `run` は PR を作った実行。`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
+// `run` は PR を作った実行。`revision` は、タスクが進行中か一時停止のときに動いている、修正の実行。
 // `status` は、まとめて読んだ PR の状態。読めなかったときは undefined。
 // PR がまだ終わっていないか、読めなかったときは true を返す。PR がないか、終わっているときは false を返す。
 async function syncRun(
@@ -258,7 +258,7 @@ async function syncRun(
 ): Promise<boolean> {
   const { prNumber } = run;
   if (prNumber === null) return false;
-  // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
+  // 修正の実行だけが動いているタスクは、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
     if (status.headSha !== null) {
@@ -283,7 +283,7 @@ function markConflict(
   conflicts.set(originRunId, mergeable === "conflicting");
 }
 
-// 終わった PR を、作業項目の完了か中止に取り込み、worktree を片付ける。
+// 終わった PR を、タスクの完了か中止に取り込み、worktree を片付ける。
 async function finishEndedRun(
   deps: SyncPullRequestsDeps,
   run: InReviewRun,
@@ -291,7 +291,7 @@ async function finishEndedRun(
   prNumber: number,
   status: Exclude<PullRequestStatus, { readonly state: "open" }>,
 ): Promise<void> {
-  // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
+  // push の途中は止められない。ここで書くと、push した後に、タスクを完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
   if (revision !== undefined && !deps.control.canStop(revision.id)) return;
   const merged = status.state === "merged";
   // マージのコミットは、マージの後の監視のために残す。読めなかったマージは、書かず、監視しない。
@@ -331,7 +331,7 @@ async function finishEndedRun(
       : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
     withdrawRequests: true,
   };
-  // マージのコミットの CI を待つ項目は、完了にせず、待つ状態に移す。完了にするのは、マージの後の見張りである。
+  // マージのコミットの CI を待つタスクは、完了にせず、待つ状態に移す。完了にするのは、マージの後の見張りである。
   const finished = waitsForPostMergeCi(run.workItemKind, mergeCommitSha)
     ? deps.workItems.setStatus(run.workItemId, from, "merge_checking", change)
     : deps.workItems.finish(
@@ -341,13 +341,13 @@ async function finishEndedRun(
         change,
       );
   // 状態を移せなかったときは、worktree もブランチも消さない。
-  // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
+  // 読んでから移すまでの間に、タスクが動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
   if (!finished) return;
-  // この PR のレビューの項目も、見張りの回を待たずに終わらせる。失敗しても、項目の完了と中止は戻さない。
+  // この PR のレビューのタスクも、見張りの回を待たずに終わらせる。失敗しても、タスクの完了と中止は戻さない。
   deps.finishReviews(run, status.state);
   if (revision !== undefined) deps.control.stop(revision.id);
-  // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
-  // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
+  // 初期設定の PR がマージされて、設定のファイルが入った。待っていたタスクが、すぐ着手できるようにする。
+  // タスクが消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
   if (merged && isSetupKind(run.workItemKind)) {
     deps.blocks.clearConfig(run.repository);
     deps.configs.forget(run.repository);
@@ -364,7 +364,7 @@ async function finishEndedRun(
     });
     return;
   }
-  // 状態は先に移す。worktree を消せなくても、PR の結果は作業項目に出すため。
+  // 状態は先に移す。worktree を消せなくても、PR の結果はタスクに出すため。
   try {
     await deps.git.removeWorktree(
       run.repository,
@@ -383,7 +383,7 @@ async function finishEndedRun(
   }
 }
 
-// 動いている修正の実行がいるときの、項目の状態。実行の結果と同じトランザクションで移しているので、一致する。
+// 動いている修正の実行がいるときの、タスクの状態。実行の結果と同じトランザクションで移しているので、一致する。
 function statusOf(revision: Run): "running" | "paused" {
   return revision.result === "paused" ? "paused" : "running";
 }
@@ -411,7 +411,7 @@ async function countOnPullRequest(
       );
       return null;
     }
-    // 設定の署名は、実行のたびに変わりうる。前の実行のコミットを人のものに数えないよう、項目のすべての実行の署名で見分ける。
+    // 設定の署名は、実行のたびに変わりうる。前の実行のコミットを人のものに数えないよう、タスクのすべての実行の署名で見分ける。
     const signatures = deps.runs
       .listByWorkItem(run.workItemId)
       .map(commitSignatureOf);

@@ -117,7 +117,7 @@ export function createSqliteReviewReplyStore(
         .all();
       const targets: ReplyTarget[] = [];
       for (const item of items) {
-        // この PR の、すべてのレビューを新しい順に。きっかけの連なりは、項目をまたいで数える。
+        // この PR の、すべてのレビューを新しい順に。きっかけの連なりは、タスクをまたいで数える。
         const reviews = db
           .select({
             id: pullRequestReviews.id,
@@ -246,7 +246,7 @@ export function createSqliteReviewReplyStore(
     },
 
     record({ pullRequestId, workItemId, decisions, start, at }) {
-      // 項目を移すのと、返信を書くのは、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+      // タスクを移すのと、返信を書くのは、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
       // 移せなければ、何も書かない。書くと、数えた返信が、次の実行に結ばれてしまう。
       return db.transaction(
         (tx) => {

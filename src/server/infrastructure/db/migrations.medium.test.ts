@@ -46,7 +46,7 @@ function migrationFiles(): string[] {
     .sort();
 }
 
-// 作業項目の番号を空にしたまま、この番号のマイグレーションの直前まで流す。
+// タスクの番号を空にしたまま、この番号のマイグレーションの直前まで流す。
 function migrateBefore(file: string): void {
   for (const name of migrationFiles()) {
     if (name === file) return;
@@ -113,7 +113,7 @@ const finishedAtRows = z.array(
 );
 
 describe("0016_fill_work_item_finished_at", () => {
-  // 状態と更新日時を決めた項目を足す。番号は足した順に振る。
+  // 状態と更新日時を決めたタスクを足す。番号は足した順に振る。
   function insertWithStatus(id: string, status: string, updatedAt: number) {
     db.run(
       `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)

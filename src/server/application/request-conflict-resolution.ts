@@ -31,7 +31,7 @@ export type RequestConflictResolution = (
 ) => RequestConflictResolutionResult;
 
 /**
- * 確認待ちの作業項目の PR の、既定のブランチとの衝突を、ファクトリーに解消してもらう依頼を出すユースケースを作る。
+ * 確認待ちのタスクの PR の、既定のブランチとの衝突を、ファクトリーに解消してもらう依頼を出すユースケースを作る。
  *
  * 依頼の中身は、衝突の解消の依頼(`conflict`)の1件で、文は決まっている(`CONFLICT_ENTRY_BODY`)。
  * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
@@ -41,11 +41,11 @@ export type RequestConflictResolution = (
  * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)があるときは、その中身を、人が頼んだ中身(`conflict`)に替える。2件目は足さない。人が頼んだ依頼になり、自動進行が切れていても始まる。
  * 替えるときは、新しく並べる人の依頼と同じ中身を持ち越して、その依頼の先頭に足す(`carriedEntries`)。ファクトリーが並べた依頼は何も持ち越さないので、そのまま人の依頼になると、前に失敗したコメントの依頼のコメントが、失われるため。
  * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
- * 実行が動いている間は、項目が確認待ちでないので、断る。
+ * 実行が動いている間は、タスクが確認待ちでないので、断る。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
- * @param deps 作業項目、実行、修正依頼の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
- * @returns 項目がないか消してあれば `not_found` を、受けられなければ `ChangeRequestRefusal` の理由を、衝突していなければ `not_conflicting` を、並べたか、もう並んでいれば成功を返す関数。
+ * @param deps タスク、実行、修正依頼の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @returns タスクがないか消してあれば `not_found` を、受けられなければ `ChangeRequestRefusal` の理由を、衝突していなければ `not_conflicting` を、並べたか、もう並んでいれば成功を返す関数。
  */
 export function createRequestConflictResolution(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -73,7 +73,7 @@ export function createRequestConflictResolution(deps: {
     if (item === undefined) return { ok: false, reason: "not_found" };
     const refusal = judgeChangeRequest(item);
     if (!refusal.ok) return refusal;
-    // 新しい順に並ぶので、項目ごとに最初の実行が、PR を作った実行である。
+    // 新しい順に並ぶので、タスクごとに最初の実行が、PR を作った実行である。
     const origin = deps.runs
       .listInReview()
       .find((run) => run.workItemId === workItemId);

@@ -125,11 +125,11 @@ type Input = Parameters<typeof listAttention>[0];
 
 function attentionOf(
   input: Partial<Omit<Input, "workItems">> & {
-    /** 存在する作業項目。既定は、実行が指す `item-1` と `item-2`。 */
+    /** 存在するタスク。既定は、実行が指す `item-1` と `item-2`。 */
     items?: readonly WorkItem[];
     /** 入力待ちの止まりで止まった実行の ID。既定は、なし。 */
     stoppedRunIds?: readonly string[];
-    /** 項目ごとの、状態の履歴の最後の1行。既定は、履歴なし。 */
+    /** タスクごとの、状態の履歴の最後の1行。既定は、履歴なし。 */
     lastChanges?: Readonly<
       Record<string, { reason: StatusChangeReason; runId: string | null }>
     >;

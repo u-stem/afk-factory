@@ -236,7 +236,7 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
     productId: "web",
     repository: null,
     status: "todo",
-    // パターンの判断は済んでいる。判断を待つ項目は、着手しないため。
+    // パターンの判断は済んでいる。判断を待つタスクは、着手しないため。
     patternJudgedAt: NOW,
     createdAt: NOW,
     updatedAt: NOW,
@@ -248,13 +248,13 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
 
 type Options = {
   settings?: Partial<FactorySettings>;
-  /** 設計で分けたサブ項目。既定は、分けたサブ項目がない。 */
+  /** 設計で分けたサブタスク。既定は、分けたサブタスクがない。 */
   splitChildren?: readonly SplitChild[];
-  /** 親を答えるのに、サブ項目の行が親のサブ項目に見つからない項目の、親の ID。既定は、ない。 */
+  /** 親を答えるのに、サブタスクの行が親のサブタスクに見つからないタスクの、親の ID。既定は、ない。 */
   orphanedChildren?: Readonly<Record<string, string>>;
   /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
   findingLabel?: "present" | "gone" | "unchecked";
-  /** PR のレビューの指摘の扱いが決まっていない、項目の ID。 */
+  /** PR のレビューの指摘の扱いが決まっていない、タスクの ID。 */
   reviewHeld?: readonly string[];
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
@@ -265,7 +265,7 @@ type Options = {
   alsoRunning?: readonly Run[];
   /** 止めた後も流れが残っている実行。行は、止まった状態で残っている。 */
   draining?: readonly Run[];
-  /** レビューの項目が読む PR。項目の ID ごと。 */
+  /** レビューのタスクが読む PR。タスクの ID ごと。 */
   pullRequests?: Readonly<Record<string, PullRequestTarget>>;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
@@ -283,9 +283,9 @@ type Options = {
   syncs?: Readonly<Record<string, SyncResult>>;
   /** リポジトリごとの、設定のファイルの中身。ないリポジトリには、ファイルがない。 */
   configs?: Readonly<Record<string, string>>;
-  /** 消してある作業項目の ID。 */
+  /** 消してあるタスクの ID。 */
   deleted?: readonly string[];
-  /** 状態を移せない作業項目の ID。 */
+  /** 状態を移せないタスクの ID。 */
   unmovable?: readonly string[];
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、確かめの途中で止める頼みが来たことになる。 */
   hold?: { active: boolean };
@@ -297,13 +297,13 @@ type Options = {
   updateRun?: Pick<UpdateRun, "reserveAutomatic" | "canReserveAutomatic">;
   /** ブランチの空きを確かめたときに呼ぶ。確かめの途中で、止める頼みが来るなどを起こす。 */
   onBranchCheck?: () => void;
-  /** 項目の読み直しに返す、候補の元の値からの変更。 */
+  /** タスクの読み直しに返す、候補の元の値からの変更。 */
   changed?: Partial<WorkItem>;
-  /** ブランチの空きを確かめた後の読み直しに返す、項目の変更。 */
+  /** ブランチの空きを確かめた後の読み直しに返す、タスクの変更。 */
   changedAfterBranchCheck?: Partial<WorkItem>;
-  /** ブランチの空きを確かめた後に、消してある作業項目の ID。 */
+  /** ブランチの空きを確かめた後に、消してあるタスクの ID。 */
   deletedAfterBranchCheck?: readonly string[];
-  /** 複製を最新にした後に、消してある作業項目の ID。 */
+  /** 複製を最新にした後に、消してあるタスクの ID。 */
   deletedAfterSync?: readonly string[];
   /** 複製を最新にするのにかかる時間(ミリ秒)。その分、時計を進める。 */
   syncTakesMs?: number;
@@ -328,7 +328,7 @@ type Options = {
   renamedTo?: Readonly<Record<string, string>>;
   /** GitHub で確かめた後に返す、一時停止の実行。確かめを待つ間に、中止して元に戻されたとき。 */
   pausedAfterCheck?: readonly Run[];
-  /** 状態ごとの項目の数。確認待ちの調査の上限を確かめるときに渡す。 */
+  /** 状態ごとのタスクの数。確認待ちの調査の上限を確かめるときに渡す。 */
   statusCounts?: Partial<Record<WorkItemStatus, number>>;
   /** GitHub での確かめを差し替える。`access` と `renamedTo` より先に効く。 */
   checkRepository?: CheckRepository;
@@ -340,17 +340,17 @@ type Options = {
   requests?: readonly ChangeRequest[];
   /** ブランチの空きを確かめた後に返す、並んでいる修正依頼。確かめの途中で依頼が出されたとき。 */
   requestsAfterBranchCheck?: readonly ChangeRequest[];
-  /** 確認待ちの項目の、今の PR を作った実行。新しい順。 */
+  /** 確認待ちのタスクの、今の PR を作った実行。新しい順。 */
   origins?: readonly InReviewRun[];
-  /** レビューの CI の終わりを待つ項目の ID。 */
+  /** レビューの CI の終わりを待つタスクの ID。 */
   waitsForCi?: readonly string[];
-  /** パターンの判断の途中の項目の ID。 */
+  /** パターンの判断の途中のタスクの ID。 */
   judging?: readonly string[];
-  /** ブランチの空きを確かめた後に、パターンの判断の途中になった項目の ID。 */
+  /** ブランチの空きを確かめた後に、パターンの判断の途中になったタスクの ID。 */
   judgingAfterBranchCheck?: readonly string[];
-  /** 項目の読み直しに返す値の、項目ごとの上書き。 */
+  /** タスクの読み直しに返す値の、タスクごとの上書き。 */
   items?: Readonly<Record<string, Partial<WorkItem>>>;
-  /** 修正の実行を始められない(依頼が取り下げられたか、項目が確認待ちでなくなった)。 */
+  /** 修正の実行を始められない(依頼が取り下げられたか、タスクが確認待ちでなくなった)。 */
   revisionUnstartable?: boolean;
   /** プロダクトの ID ごとの、結んである拡張リポジトリの正式な表記。ないプロダクトは、結んでいない。 */
   extensions?: Readonly<Record<string, string>>;
@@ -378,9 +378,9 @@ type Options = {
   answeredAfterBranchCheck?: readonly InputRequest[];
   /** GitHub で確かめた後に返す、答えた止まり。確かめを待つ間に、中止かやり直しで、答えが消えたとき。 */
   answeredAfterCheck?: readonly InputRequest[];
-  /** 項目ごとの実行。新しい順。 */
+  /** タスクごとの実行。新しい順。 */
   itemRuns?: Readonly<Record<string, readonly Run[]>>;
-  /** 続きの実行を始められない(止まりが答え済みで開いていないか、項目が入力待ちでなくなった)。 */
+  /** 続きの実行を始められない(止まりが答え済みで開いていないか、タスクが入力待ちでなくなった)。 */
   continuationUnstartable?: boolean;
 };
 
@@ -404,7 +404,7 @@ const EMPTY_EXTENSION: ProductStageRead = {
   },
 };
 
-// 初期設定の項目に渡す本体の、予約した名前だけを持つ偽物。
+// 初期設定のタスクに渡す本体の、予約した名前だけを持つ偽物。
 const FACTORY_SETUP_STAGE: StageExtensions = {
   ...EMPTY_EXTENSION.stage,
   stage: "factory",
@@ -467,7 +467,7 @@ function setUp(options: Options = {}) {
         };
   };
   const hold = options.hold ?? { active: false };
-  // レビューの CI の待ちに尋ねた項目と、待ちを終えた項目と、残した候補。
+  // レビューの CI の待ちに尋ねたタスクと、待ちを終えたタスクと、残した候補。
   const ciWaits: string[] = [];
   const ciSettled: string[] = [];
   const ciKept: string[][] = [];
@@ -484,7 +484,7 @@ function setUp(options: Options = {}) {
   const lookedUp: string[] = [];
   // 確かめを頼んだときの、覚えた結果を使ってよいかの指定。
   const checkOptions: unknown[] = [];
-  // 実行の名前を引いたときに、一時停止の項目(item-p)に付いていた印。印がちらつかないかを見るため。
+  // 実行の名前を引いたときに、一時停止のタスク(item-p)に付いていた印。印がちらつかないかを見るため。
   const marksAtLookup: unknown[] = [];
   // テストが書き換える、実行の名前を引いた答え。
   const runNameAnswer = { current: options.runNameAnswer };
@@ -588,7 +588,7 @@ function setUp(options: Options = {}) {
       findParentOf: (id) =>
         options.orphanedChildren?.[id] ??
         splitChildren.find((child) => child.childId === id)?.parentId,
-      // ごみ箱のサブ項目は、削除したとする項目(`deleted`)である。状態は、候補を決めたときの値と `items` から読む。
+      // ごみ箱のサブタスクは、削除したとするタスク(`deleted`)である。状態は、候補を決めたときの値と `items` から読む。
       listChildStates: (parentId) =>
         splitChildren
           .filter((child) => child.parentId === parentId)
@@ -3560,7 +3560,7 @@ describe("createStartNextWorkItem", () => {
   });
 
   describe("an Issue item that awaits the pattern judgement", () => {
-    // item-a は、判断を待つ Issue の項目。item-b は、ふつうの項目。
+    // item-a は、判断を待つ Issue のタスク。item-b は、ふつうのタスク。
     const AWAITING = candidate("item-a", 0, { awaitsPatternJudgement: true });
     const ISSUE = { source: "github_issue", patternJudgedAt: null } as const;
 
@@ -4284,7 +4284,7 @@ describe("GitHub checks before start", () => {
     ]).toEqual([null, null]);
   });
 
-  // 監査は、作る側の設定から独立に見直すので、プロダクトの拡張を実行に写さない。着手の前の確かめは、ほかの項目と同じである。
+  // 監査は、作る側の設定から独立に見直すので、プロダクトの拡張を実行に写さない。着手の前の確かめは、ほかのタスクと同じである。
   test("adds the run of an audit without the extension repository of the product", async () => {
     const world = setUp({
       extensions: { web: "acme/kit" },
@@ -4323,7 +4323,7 @@ describe("GitHub checks before start", () => {
 });
 
 describe("GitHub checks before resume", () => {
-  // 一時停止の項目は、別のプロダクトの acme/gone を使い、そのリポジトリは使ってはいけない。
+  // 一時停止のタスクは、別のプロダクトの acme/gone を使い、そのリポジトリは使ってはいけない。
   const DENIED_PAUSED: Options = {
     paused: [{ ...PAUSED, repository: "acme/gone" }],
     candidates: [
@@ -4824,7 +4824,7 @@ describe("setup items", () => {
 });
 
 describe("one setup item at a time for a repository", () => {
-  // 先に進んでいる初期設定の項目(item-a)と、後から積んだ同じリポジトリの初期設定の項目(item-c)。
+  // 先に進んでいる初期設定のタスク(item-a)と、後から積んだ同じリポジトリの初期設定のタスク(item-c)。
   function behind(earlierStatus: Candidate["status"]): Candidate[] {
     return [
       candidate("item-a", 0, { kind: "setup", status: earlierStatus }),
@@ -4973,7 +4973,7 @@ describe("one setup item at a time for a repository", () => {
 });
 
 describe("change requests", () => {
-  // 確認待ちの項目 item-r の、PR を作った実行。着手のコミットと PR の番号を持つ。
+  // 確認待ちのタスク item-r の、PR を作った実行。着手のコミットと PR の番号を持つ。
   const ORIGIN: InReviewRun = {
     ...RUNNING,
     id: "run-o",
@@ -6471,7 +6471,7 @@ describe("investigation items", () => {
     });
 
     test("starts the item once the earlier child is purged", async () => {
-      // 完全に消したサブ項目は、分割のサブ項目の行も消えるので、兄弟に出てこない。
+      // 完全に消したサブタスクは、分割のサブタスクの行も消えるので、兄弟に出てこない。
       const world = setUp({
         candidates: [ITEM_A],
         splitChildren: children.filter((child) => child.childId === "item-a"),
@@ -6772,7 +6772,7 @@ describe("review items", () => {
 });
 
 describe("continuing a stop that a person answered", () => {
-  // 入力待ちの項目 item-s の、止まった実行。準備を終え、検証が通らずに止まった。
+  // 入力待ちのタスク item-s の、止まった実行。準備を終え、検証が通らずに止まった。
   const STOPPED: Run = {
     ...RUNNING,
     id: "run-s",
@@ -7577,14 +7577,14 @@ describe("the automatic update, in the gap between two works", () => {
     expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
-  // 自動進行が切れていても、人が頼んだ作業は更新を待つ。着手待ちの項目がなくても、そのことを出す。
+  // 自動進行が切れていても、人が頼んだ作業は更新を待つ。着手待ちのタスクがなくても、そのことを出す。
   test("says the update waits while only human work waits and auto run is off", async () => {
     const world = setUp({
       settings: { autoRun: false },
       running: RUNNING,
       automaticUpdate: true,
       paused: [PAUSED],
-      // 着手待ちの項目には並べず、止まりの項目だけを読めるようにする。
+      // 着手待ちのタスクには並べず、止まりのタスクだけを読めるようにする。
       items: { "item-p": { status: "paused" } },
       candidates: [],
     });
@@ -7784,7 +7784,7 @@ describe("running several runs at once", () => {
   const WEB_TODO = candidate("item-a", 0);
   const API_TODO = candidate("item-b", 1, { productId: "api" });
 
-  // 同じリポジトリの、PR #7 を作った実行(確認待ちの項目 item-q の)。
+  // 同じリポジトリの、PR #7 を作った実行(確認待ちのタスク item-q の)。
   const ORIGIN: InReviewRun = {
     ...RUNNING,
     id: "run-o",
@@ -7822,7 +7822,7 @@ describe("running several runs at once", () => {
     origins: [ORIGIN],
     items: { "item-q": { status: "in_review" } },
   };
-  // PR #7 を読むレビューの項目 item-r。
+  // PR #7 を読むレビューのタスク item-r。
   const TARGET_SEVEN: PullRequestTarget = {
     id: "PR_7",
     repository: "acme/web",
@@ -7846,7 +7846,7 @@ describe("running several runs at once", () => {
     originRunId: "run-o",
     continuesRunId: "run-o",
   };
-  // 人が補足を渡した、入力待ちの項目 item-s の止まり。acme/web を使う。
+  // 人が補足を渡した、入力待ちのタスク item-s の止まり。acme/web を使う。
   const STOPPED: Run = {
     ...RUNNING,
     id: "run-s",
@@ -9053,7 +9053,7 @@ describe("running several runs at once", () => {
       criteria: [1],
     };
 
-    // 3つの項目に、前の回が付けた、結果を待つ印を付ける。
+    // 3つのタスクに、前の回が付けた、結果を待つ印を付ける。
     function marked(options: Options) {
       const world = setUp(options);
       world.blocks.setWait("item-r", "ci_running");
@@ -9118,7 +9118,7 @@ describe("running several runs at once", () => {
       expect(world.blocks.reasonOf("item-s")).toBe("config_present");
     });
 
-    // 3つの項目が、CI、前のサブ項目のマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
+    // 3つのタスクが、CI、前のサブタスクのマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
     const WAITING: Options = {
       ...FULL,
       candidates: [
@@ -9261,7 +9261,7 @@ describe("running several runs at once", () => {
     test("are not added for an earlier child that is merged while the CI is read", async () => {
       const options: Options = {
         ...WAITING,
-        // CI を読んでいる間に、前のサブ項目の PR がマージされる。
+        // CI を読んでいる間に、前のサブタスクの PR がマージされる。
         get waitsForCi() {
           options.items = { "item-0": { status: "done" } };
           return ["item-r"];

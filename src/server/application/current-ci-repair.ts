@@ -16,7 +16,7 @@ export type CiRepairsOf = (originRunId: string) => readonly CiRepair[];
 /**
  * PR の、CI の失敗を読む関数を作る。
  *
- * 値が正しくない行は、`onError` に渡して、ないものとする。1行の誤りで、項目の詳細と状態の読み出し全体を止めないため。
+ * 値が正しくない行は、`onError` に渡して、ないものとする。1行の誤りで、タスクの詳細と状態の読み出し全体を止めないため。
  *
  * @param deps 失敗の保存先と、例外の渡し先。
  */

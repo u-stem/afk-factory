@@ -49,7 +49,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。run-1 が push したコミットは PUSHED である。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク item-a。run-1 が push したコミットは PUSHED である。
 function inReview() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -86,7 +86,7 @@ function inReview() {
   });
 }
 
-// PR のレビューの項目 review。`running` は実行中、`reported` は指摘を持つ報告が出た後、`todo` は着手の前である。
+// PR のレビューのタスク review。`running` は実行中、`reported` は指摘を持つ報告が出た後、`todo` は着手の前である。
 function addReview(status: "todo" | "running" | "reported") {
   createSqlitePullRequestIntakeStore(db).addItem({
     item: {

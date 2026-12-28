@@ -241,7 +241,7 @@ const coordinated = (over: object = {}): Act => ({
   answers: [{ summary: "All in all.", merged: [], dropped: [], ...over }],
 });
 
-// 最後に着いたサブ項目に渡す、ほかのサブ項目の変更。
+// 最後に着いたサブタスクに渡す、ほかのサブタスクの変更。
 const COMBINED: CombinedChanges = {
   siblings: [
     { order: 2, title: "List", file: "/data/sibling.patch", lines: 3 },
@@ -829,7 +829,7 @@ describe("what readChange hands to each reader", () => {
       [
         "Filter the list.",
         "<surviving-mutants-",
-        "レビューに着いた最後のサブ項目です。",
+        "レビューに着いた最後のサブタスクです。",
       ].map((part) =>
         [0, 2, 4].map((index) => world.prompts[index]?.includes(part)),
       ),

@@ -31,7 +31,7 @@ export const AUDIT_TREATMENT_LABELS = {
 } as const satisfies Record<AuditProposalTreatment, string>;
 
 /**
- * 結んだ作業項目が完了した後に、案が再び挙がったことを示す、控えめな文字。
+ * 結んだタスクが完了した後に、案が再び挙がったことを示す、控えめな文字。
  * 画面と `afkctl audits` が、同じ語で伝える。
  */
 export const AUDIT_RECURRED_TEXT = "完了後に再発";

@@ -17,9 +17,9 @@ export type ReviewFacts = {
    */
   readonly dependencyUpdates: DependencyUpdateCheck | null;
   /**
-   * PR を作った作業項目の、元の依頼。
+   * PR を作ったタスクの、元の依頼。
    *
-   * ファクトリーの記録で、PR を作った作業項目が決まらないときは null である。
+   * ファクトリーの記録で、PR を作ったタスクが決まらないときは null である。
    */
   readonly originRequest: OriginRequest | null;
   /**

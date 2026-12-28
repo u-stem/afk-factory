@@ -17,7 +17,7 @@ import {
   workStateOf,
 } from "@/shared/work-state";
 
-/** 行に出す状態。終わっていない項目の状態(`WorkState`)に、終わったサブ項目の「完了」と、中止を足したもの。 */
+/** 行に出す状態。終わっていないタスクの状態(`WorkState`)に、終わったサブタスクの「完了」と、中止を足したもの。 */
 export type RowState = {
   readonly mark: WorkStateMark | "done" | "canceled";
   readonly label: string;
@@ -25,18 +25,18 @@ export type RowState = {
 
 /** 一覧と履歴の行に出すもの。部品は、これを描くだけである。 */
 export type RowView = {
-  /** 行を見分ける ID。項目の ID である。 */
+  /** 行を見分ける ID。タスクの ID である。 */
   readonly id: string;
   readonly number: number;
   readonly title: string;
   readonly productId: string | null;
   readonly link: LinkOptions;
-  /** 行が指す項目の ID。行の項目と、リンクが別の項目を開くなら、その項目。詳細から戻ったときに、行を見つけるのに使う。 */
+  /** 行が指すタスクの ID。行のタスクと、リンクが別のタスクを開くなら、そのタスク。詳細から戻ったときに、行を見つけるのに使う。 */
   readonly itemIds: readonly string[];
-  /** 自分の行を持つサブ項目の、親の題。題の前の印に添える。 */
+  /** 自分の行を持つサブタスクの、親の題。題の前の印に添える。 */
   readonly parentTitle: string | undefined;
   readonly state: RowState | undefined;
-  /** 親の、サブ項目の進み具合。進んでいる親では、状態の代わりに出す。`ended` は、親が終わったか。終わった親では、数だけを、状態(中止)の隣に出す。 */
+  /** 親の、サブタスクの進み具合。進んでいる親では、状態の代わりに出す。`ended` は、親が終わったか。終わった親では、数だけを、状態(中止)の隣に出す。 */
   readonly progress: {
     readonly done: number;
     readonly total: number;
@@ -46,9 +46,9 @@ export type RowView = {
   /** これから来る開始日時の文。 */
   readonly starts: string | undefined;
   readonly action: NextAction | undefined;
-  /** 親の下に、初めから出すサブ項目。 */
+  /** 親の下に、初めから出すサブタスク。 */
   readonly children: readonly RowView[];
-  /** 親を開いたときに出す、サブ項目のすべて。親でなければ空。 */
+  /** 親を開いたときに出す、サブタスクのすべて。親でなければ空。 */
   readonly allChildren: readonly RowView[];
 };
 
@@ -74,16 +74,16 @@ const EMPTY_PARTS = {
   allChildren: [],
 } as const satisfies Partial<RowView>;
 
-/** 行を決めるのに使う、終わっていないほかの項目と時刻。 */
+/** 行を決めるのに使う、終わっていないほかのタスクと時刻。 */
 export type RowContext = {
-  /** 終わっていない項目を、ID から引く表。親を開いたときの、サブ項目の状態に使う。 */
+  /** 終わっていないタスクを、ID から引く表。親を開いたときの、サブタスクの状態に使う。 */
   readonly items: ReadonlyMap<string, WorkItemSummary>;
   readonly now: number;
   /** 直しの上限(`直し 1/2` の分母)。分からなければ undefined。 */
   readonly fixLimit: number | undefined;
 };
 
-// 親の下に並べるサブ項目の行。どの項目の一部かは、並びが言う。
+// 親の下に並べるサブタスクの行。どのタスクの一部かは、並びが言う。
 function childView(child: WorkItemSummary, context: RowContext): RowView {
   const state: WorkState | undefined = workStateOf(child, {
     fixLimit: context.fixLimit,
@@ -122,7 +122,7 @@ function reasonParts(
   return { reason: reasonText(text, issueChanged), starts };
 }
 
-// 親を開いたときの、サブ項目のすべて。終わったものは一覧にないので、親が持つリンクから作る。
+// 親を開いたときの、サブタスクのすべて。終わったものは一覧にないので、親が持つリンクから作る。
 function allChildrenOf(
   parent: WorkItemSummary,
   context: RowContext,
@@ -151,7 +151,7 @@ function allChildrenOf(
  *
  * @param row 仕事の行(`workListOf`)。
  * @param section 行が並ぶ区切り。監査が動いている、終わった仕事なら `finished`。
- * @param context 一覧のほかの項目と時刻。
+ * @param context 一覧のほかのタスクと時刻。
  */
 export function openRowView(
   { work, item, parent, issueChanged, children }: WorkRow<WorkItemSummary>,
@@ -170,7 +170,7 @@ export function openRowView(
     itemIds: [
       work.id,
       ...(attached ? [item.id] : []),
-      // 終わったサブ項目は、一覧に自分の行を持たない。閉じたまま詳細から戻ったときは、親の行がフォーカスを受ける。
+      // 終わったサブタスクは、一覧に自分の行を持たない。閉じたまま詳細から戻ったときは、親の行がフォーカスを受ける。
       ...allChildren
         .filter(({ id }) => !context.items.has(id))
         .map(({ id }) => id),
@@ -178,7 +178,7 @@ export function openRowView(
     parentTitle: parent?.title,
     state: workStateOf(item, { fixLimit: context.fixLimit, attached }),
     progress: progress === null ? null : pickProgress(progress),
-    // 待つだけの親の、失敗したサブ項目は、要対応に並ぶ。親の行では、もう一度言わない。
+    // 待つだけの親の、失敗したサブタスクは、要対応に並ぶ。親の行では、もう一度言わない。
     ...(progress !== null && section !== "turn"
       ? { reason: reasonText(undefined, issueChanged), starts: undefined }
       : reasonParts(item, issueChanged, context)),
@@ -199,7 +199,7 @@ function pickProgress({
   return { done, total, ended: false };
 }
 
-// 終わった親の、サブ項目の数。開けるサブ項目だけを数える。1つもなければ、開くものがない。
+// 終わった親の、サブタスクの数。開けるサブタスクだけを数える。1つもなければ、開くものがない。
 function endedProgress(
   children: readonly RowView[],
   done: number,
@@ -213,10 +213,10 @@ function endedProgress(
  * 終わった仕事の行に出すものを決める。
  *
  * 中止だけを、状態として出す。完了は、いつもの終わり方なので言わない。
- * サブ項目に分けた親は、サブ項目を閉じて持つ。親がまだ終わっていなければ、進み具合を出す。
+ * サブタスクに分けた親は、サブタスクを閉じて持つ。親がまだ終わっていなければ、進み具合を出す。
  *
- * @param item 終わった仕事の項目。サブ項目をまとめた仕事では、親である。
- * @param context 終わっていないほかの項目と時刻。終わっていない親を開いたときの、サブ項目の状態に使う。
+ * @param item 終わった仕事のタスク。サブタスクをまとめた仕事では、親である。
+ * @param context 終わっていないほかのタスクと時刻。終わっていない親を開いたときの、サブタスクの状態に使う。
  */
 export function finishedRowView(
   item: WorkItemSummary,
@@ -246,7 +246,7 @@ export function finishedRowView(
     title: item.title,
     productId: item.productId,
     link: rowTarget(item),
-    // 閉じたサブ項目の詳細から戻ったときは、親の行がフォーカスを受ける。
+    // 閉じたサブタスクの詳細から戻ったときは、親の行がフォーカスを受ける。
     itemIds: [item.id, ...children.map(({ id }) => id)],
     parentTitle: item.parent?.title,
     state:
@@ -255,9 +255,9 @@ export function finishedRowView(
 }
 
 /**
- * 元の Issue が残っている、終わった項目の行に出すものを決める。要対応の末尾に並べる。
+ * 元の Issue が残っている、終わったタスクの行に出すものを決める。要対応の末尾に並べる。
  *
- * @param item 元の Issue が残っている項目。
+ * @param item 元の Issue が残っているタスク。
  */
 export function leftoverRowView(item: LeftoverIssue): RowView {
   return {

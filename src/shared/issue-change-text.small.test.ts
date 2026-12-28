@@ -95,19 +95,19 @@ describe("issueChangeNotice", () => {
 
   test("tells that the description is not updated, and to edit it", () => {
     expect(issueChangeNotice(EDIT, "edit").detail).toBe(
-      "作業項目の説明は自動では変わりません。取り込むときは、説明を編集してください。",
+      "タスクの説明は自動では変わりません。取り込むときは、説明を編集してください。",
     );
   });
 
   test("tells to send a request for an item in review", () => {
     expect(issueChangeNotice(EDIT, "request").detail).toBe(
-      "作業項目の説明は自動では変わりません。取り込むときは、「修正依頼・質問」で伝えてください。",
+      "タスクの説明は自動では変わりません。取り込むときは、「修正依頼・質問」で伝えてください。",
     );
   });
 
   test("tells to redo the item before editing it", () => {
     expect(issueChangeNotice(EDIT, "redo").detail).toBe(
-      "作業項目の説明は自動では変わりません。取り込むときは、やり直してから説明を編集してください。",
+      "タスクの説明は自動では変わりません。取り込むときは、やり直してから説明を編集してください。",
     );
   });
 });

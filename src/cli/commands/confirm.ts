@@ -34,7 +34,7 @@ export const confirmCommand: CommandSpec = {
   name: "confirm",
   group: "状態を変える",
   summary: "調査とマージ後の CI の問題を、確かめて完了にする",
-  positionals: [{ name: "項目", candidates: "item" }],
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: {
     run: RUN_OPTION,
   },

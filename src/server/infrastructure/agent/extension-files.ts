@@ -255,7 +255,7 @@ async function readBundledMethods(dir: string): Promise<MethodFile[]> {
  * 本体のファイルを読む。
  *
  * @param stageDir 本体のフォルダ。skill は、その下の `skills/<名前>/SKILL.md` に置く。
- * @returns 初期設定でない作業項目に渡す本体、初期設定の項目に渡す本体、PR のテンプレート。
+ * @returns 初期設定でないタスクに渡す本体、初期設定のタスクに渡す本体、PR のテンプレート。
  * @throws 読めないファイルか、書き方を誤った理由のコメントがあるとき。
  */
 export async function loadFactoryFiles(stageDir: string): Promise<{
@@ -303,7 +303,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
   };
   return {
     ordinary,
-    // 初期設定の項目にだけ、初期設定の skill を足す。名前は予約するので、後の段は置き換えられない。
+    // 初期設定のタスクにだけ、初期設定の skill を足す。名前は予約するので、後の段は置き換えられない。
     setup: {
       ...ordinary,
       skills: [setupSkill],
@@ -317,12 +317,12 @@ const FACTORY_FILES = await loadFactoryFiles(FACTORY_STAGE_DIR);
 
 /**
  * ファクトリーの本体。AFK Factory に同梱したファイルから作る。
- * 初期設定でない作業項目に渡す。skill は持たない。
+ * 初期設定でないタスクに渡す。skill は持たない。
  */
 export const FACTORY_STAGE: StageExtensions = FACTORY_FILES.ordinary;
 
 /**
- * 初期設定の項目に渡す本体。`FACTORY_STAGE` に、本体の初期設定の skill を足し、その名前を予約したもの。
+ * 初期設定のタスクに渡す本体。`FACTORY_STAGE` に、本体の初期設定の skill を足し、その名前を予約したもの。
  */
 export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_FILES.setup;
 

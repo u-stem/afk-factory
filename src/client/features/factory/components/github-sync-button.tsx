@@ -12,7 +12,7 @@ import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
- * 作業項目の全体の一覧の上の帯に置く「同期」。ラベルを付けた Issue と PR を、次の間隔を待たずに読む。
+ * タスクの全体の一覧の上の帯に置く「同期」。ラベルを付けた Issue と PR を、次の間隔を待たずに読む。
  *
  * 押してから読み終えるまで、アイコンを回し、押せない見た目(`aria-disabled`)にする。動きを減らす設定では回さない。
  * フォーカスは受けたままにし、ツールチップと読み上げの説明で「同期しています」を伝える。押しても、`sync.sync` が何もしない。

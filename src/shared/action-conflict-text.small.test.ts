@@ -33,16 +33,16 @@ import {
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
-  ["hold", "この項目はいま保留にできません。", "いま保留にできません。"],
-  ["release", "この項目はいま保留を解けません。", "いま保留を解けません。"],
-  ["pause", "この項目はいま一時停止できません。", "いま一時停止できません。"],
-  ["resume", "この項目はいま再開できません。", "いま再開できません。"],
-  ["cancel", "この項目はいま中止できません。", "いま中止できません。"],
-  ["retry", "この項目はいまやり直せません。", "いまやり直せません。"],
-  ["uncancel", "この項目はもう元に戻せません。", "もう元に戻せません。"],
+  ["hold", "このタスクはいま保留にできません。", "いま保留にできません。"],
+  ["release", "このタスクはいま保留を解けません。", "いま保留を解けません。"],
+  ["pause", "このタスクはいま一時停止できません。", "いま一時停止できません。"],
+  ["resume", "このタスクはいま再開できません。", "いま再開できません。"],
+  ["cancel", "このタスクはいま中止できません。", "いま中止できません。"],
+  ["retry", "このタスクはいまやり直せません。", "いまやり直せません。"],
+  ["uncancel", "このタスクはもう元に戻せません。", "もう元に戻せません。"],
   [
     "withdraw",
-    "この項目はいま修正の依頼を取り消せません。",
+    "このタスクはいま修正の依頼を取り消せません。",
     "いま修正の依頼を取り消せません。",
   ],
 ];
@@ -61,10 +61,10 @@ describe("conflictReason", () => {
 
 describe("requestConflictText", () => {
   test.each([
-    ["not_change_requestable", "この項目はいま修正を依頼できません。"],
+    ["not_change_requestable", "このタスクはいま修正を依頼できません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には修正を依頼できません。",
+      "初期設定のタスクには修正を依頼できません。",
     ],
     [
       "change_request_full",
@@ -76,7 +76,7 @@ describe("requestConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(requestConflictText(undefined)).toBe(
-      "この項目はいま修正を依頼できません。",
+      "このタスクはいま修正を依頼できません。",
     );
   });
 });
@@ -108,10 +108,10 @@ describe("requestConflictReasonOf", () => {
 describe("resolutionConflictText", () => {
   test.each([
     ["not_conflicting", "PR は既定のブランチと衝突していません。"],
-    ["not_change_requestable", "この項目はいま衝突の解消を頼めません。"],
+    ["not_change_requestable", "このタスクはいま衝突の解消を頼めません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には衝突の解消を頼めません。",
+      "初期設定のタスクには衝突の解消を頼めません。",
     ],
     [
       "change_request_full",
@@ -123,7 +123,7 @@ describe("resolutionConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(resolutionConflictText(undefined)).toBe(
-      "この項目はいま衝突の解消を頼めません。",
+      "このタスクはいま衝突の解消を頼めません。",
     );
   });
 });
@@ -153,22 +153,22 @@ describe("resolutionConflictReasonOf", () => {
 
 describe("CLOSE_AND_RETRY_TEXTS", () => {
   test.each([
-    ["refused", "この項目はいま PR を閉じてやり直せません。"],
-    ["prChanged", "この項目の PR は確かめたものから変わっています。"],
+    ["refused", "このタスクはいま PR を閉じてやり直せません。"],
+    ["prChanged", "このタスクの PR は確かめたものから変わっています。"],
     ["closed", "PR は閉じましたが、やり直せませんでした。"],
     [
       "closedNotFinished",
-      "PR は閉じましたが、項目はまだ中止になっていません。",
+      "PR は閉じましたが、タスクはまだ中止になっていません。",
     ],
     [
       "closedNotFinishedNext",
-      "項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
+      "タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
     ],
     ["closeFailed", "PR を閉じられませんでした。"],
     ["closeUnconfirmed", "PR を閉じられたか確かめられませんでした。"],
     [
       "closeUnconfirmedNext",
-      "GitHub で PR を確かめてください。項目は変えていません。",
+      "GitHub で PR を確かめてください。タスクは変えていません。",
     ],
   ] as const)("says what happened (%s)", (key, text) => {
     expect(CLOSE_AND_RETRY_TEXTS[key]).toBe(text);
@@ -178,7 +178,7 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
 describe("CLOSE_AND_CANCEL_TEXTS", () => {
   test("says that the item cannot be canceled now", () => {
     expect(CLOSE_AND_CANCEL_TEXTS.refused).toBe(
-      "この項目はいま PR を閉じて中止にできません。",
+      "このタスクはいま PR を閉じて中止にできません。",
     );
   });
 
@@ -289,7 +289,7 @@ describe("confirmConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
-      not_confirmable: "この項目はいま完了にできません。",
+      not_confirmable: "このタスクはいま完了にできません。",
       run_changed: "確かめた結果から、今の結果が変わっています。",
     });
   });
@@ -316,8 +316,8 @@ describe("auditRequestConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(AUDIT_REQUEST_CONFLICT_TEXTS).toEqual({
-      not_auditable: "この項目の PR はいま監査できません。",
-      already_audited: "この項目の PR はもう監査しています。",
+      not_auditable: "このタスクの PR はいま監査できません。",
+      already_audited: "このタスクの PR はもう監査しています。",
       repository_not_registered:
         "PR のリポジトリの登録先を1つに決められないので監査できません。",
       records_unreadable:
@@ -379,7 +379,7 @@ describe("continueConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONTINUE_CONFLICT_TEXTS).toEqual({
-      not_continuable: "この項目はいま続けられません。",
+      not_continuable: "このタスクはいま続けられません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
     });
@@ -432,7 +432,7 @@ describe("completeNoChangeConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(COMPLETE_NO_CHANGE_CONFLICT_TEXTS).toEqual({
-      not_completable: "この項目はいま変更不要で完了にできません。",
+      not_completable: "このタスクはいま変更不要で完了にできません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
       work_changed:

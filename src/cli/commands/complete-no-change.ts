@@ -34,7 +34,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       inputReceivedHint(detail),
     );
   }
-  // 元が Issue の項目は、既定で元の Issue も閉じる。`--keep-issue` で閉じない。
+  // 元が Issue のタスクは、既定で元の Issue も閉じる。`--keep-issue` で閉じない。
   const closeIssue = detail.issue !== null && !flagOption(args, "keep-issue");
   const result = await context.api.completeNoChange(
     item.id,
@@ -74,12 +74,12 @@ function conflictHint(
   }
 }
 
-/** 手つかずで止まった入力待ちの項目を、変更不要で完了にするコマンド。 */
+/** 手つかずで止まった入力待ちのタスクを、変更不要で完了にするコマンド。 */
 export const completeNoChangeCommand: CommandSpec = {
   name: "complete-no-change",
   group: "状態を変える",
-  summary: "入力待ちの項目を変更不要で完了にする",
-  positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
+  summary: "入力待ちのタスクを変更不要で完了にする",
+  positionals: [{ name: "タスク", candidates: "awaiting-input-item" }],
   options: {
     "keep-issue": {
       type: "boolean",
@@ -89,7 +89,7 @@ export const completeNoChangeCommand: CommandSpec = {
   examples: [
     [
       "afkctl complete-no-change 16",
-      "エージェントがすでに解消済みと結論して止まった項目を完了にする",
+      "エージェントがすでに解消済みと結論して止まったタスクを完了にする",
     ],
     [
       "afkctl complete-no-change 16 --keep-issue",

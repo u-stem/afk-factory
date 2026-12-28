@@ -142,7 +142,7 @@ const PAUSED_FOR_LIMIT: Run = {
 const PAUSED_ITEM: WorkItem = {
   id: "item-0",
   number: 1,
-  title: "止まった項目",
+  title: "止まったタスク",
   kind: "feature",
   description: "",
   productId: null,

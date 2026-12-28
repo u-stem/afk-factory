@@ -389,7 +389,7 @@ export const ReviewResultView = memo(
     onToggleFinding: (index: number) => void;
     /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
     postAction: ReactNode;
-    /** 読む人が、項目を「やり直す」で、やり直せるか。止まった投稿の文に、「やり直す」でやり直せることを添えるかを決める。 */
+    /** 読む人が、タスクを「やり直す」で、やり直せるか。止まった投稿の文に、「やり直す」でやり直せることを添えるかを決める。 */
     canRetry: boolean;
   }) {
     const post =

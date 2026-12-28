@@ -166,12 +166,12 @@ function toDesignResponse(run: ListedRun) {
             : null,
         // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
         redoable: run.designRedoable,
-        // 設計の分ける案。サブ項目(題、説明、受け持つ受け入れ条件の番号、順番、ブロック元の順番)と、分けない理由。サブ項目の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることとサブ項目の数だけを出す。
+        // 設計の分ける案。サブタスク(題、説明、受け持つ受け入れ条件の番号、順番、ブロック元の順番)と、分けない理由。サブタスクの題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることとサブタスクの数だけを出す。
         split:
           design.split === undefined
             ? null
             : {
-                // サブ項目は、domain の `DesignChild` の欄だけを持つので、そのまま渡す。
+                // サブタスクは、domain の `DesignChild` の欄だけを持つので、そのまま渡す。
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
@@ -184,7 +184,7 @@ function toDesignResponse(run: ListedRun) {
 }
 
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
-// 作業項目の ID は、パスで指したものなので返さない。
+// タスクの ID は、パスで指したものなので返さない。
 export function toRunResponse(run: ListedRun) {
   return {
     id: run.id,
@@ -265,7 +265,7 @@ export function toRunResponse(run: ListedRun) {
               reason: autoReviewReasonLabel(code),
             })),
           },
-    // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
+    // レビューの実行の、指摘を元のタスクの修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
     handoff:
       run.handoff === null
         ? null

@@ -15,7 +15,7 @@ type PositionChange = {
 /**
  * 並べ替えの計画。
  *
- * `not_found` は動かす項目がないか消してあること、`anchor_not_found` は直前に置く項目がないか消してあることを表す。
+ * `not_found` は動かすタスクがないか消してあること、`anchor_not_found` は直前に置くタスクがないか消してあることを表す。
  */
 export type MovePlan =
   | { readonly ok: true; readonly changes: readonly PositionChange[] }
@@ -52,18 +52,18 @@ function slotAfter(
 }
 
 /**
- * 項目を `afterId` の項目の直後へ動かし、全件の並び順を 0 から振り直す計画を立てる。
+ * タスクを `afterId` のタスクの直後へ動かし、全件の並び順を 0 から振り直す計画を立てる。
  *
  * 消した行は、すぐ上にある生きている行に付いて、一緒に動く。
  * そのため、動かしても、どの消した行も付いている先が変わらない。
  * 消した行を戻すと、付いていた生きている行の直後に入る。
  * 先頭へ動かすときは、先頭の消した行の塊の直後に入る。
- * 動かす項目がないか消してあれば `not_found`、直前に置く項目がないか消してあれば `anchor_not_found` を返す。
+ * 動かすタスクがないか消してあれば `not_found`、直前に置くタスクがないか消してあれば `anchor_not_found` を返す。
  * 両方に当たるときは `not_found` を優先する。
  *
  * @param rows 消した行も含む全件。並び順、ID の順に並べる。
- * @param id 動かす項目の ID。
- * @param afterId 直前に置く項目の ID。null なら先頭へ動かす。
+ * @param id 動かすタスクの ID。
+ * @param afterId 直前に置くタスクの ID。null なら先頭へ動かす。
  * @returns 並び順が変わる行だけを、新しい順に並べた計画か、動かせない理由。
  */
 export function planMove(

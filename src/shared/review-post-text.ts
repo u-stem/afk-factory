@@ -158,12 +158,12 @@ function failedSentence(post: ReviewPostRecord): string {
  * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
  * 画面の結果のタブには「投稿」のラベルがないので、最初の文は、どれも GitHub か投稿を名指しする。
  * 止まった投稿は、やり直せる(`canRetry`)ときだけ、最初の文の次の行に、「やり直す」でやり直せることを添える。
- * やり直せない画面(完了の項目)に、ないボタンを教えないためである。
+ * やり直せない画面(完了のタスク)に、ないボタンを教えないためである。
  * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
  * `url` は、書いたレビューへのリンク。記録に残せる URL だけを持つ(`trustedReviewUrl`)。
  *
  * @param view 実行の、投稿の状態。
- * @param canRetry 読む人が、項目を「やり直す」で、やり直せるか。
+ * @param canRetry 読む人が、タスクを「やり直す」で、やり直せるか。
  * @returns 文の並びと、書いたレビューへのリンク。リンクがなければ null。
  */
 export function reviewPostFacts(
@@ -267,7 +267,7 @@ export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
  * `afkctl show` は、`reviewPostFacts` で、すべての文を出す。
  *
  * @param view 実行の、投稿の状態。
- * @param canRetry 読む人が、項目を「やり直す」で、やり直せるか(`reviewPostFacts`)。
+ * @param canRetry 読む人が、タスクを「やり直す」で、やり直せるか(`reviewPostFacts`)。
  * @returns 文の並びと、リンク。出すものがなければ、文は空で、リンクは null。
  */
 export function reviewPostLine(

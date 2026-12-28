@@ -24,7 +24,7 @@ export type WaitEvent = (typeof WAIT_EVENTS)[number];
 
 type Status = WorkItemDetail["status"];
 
-/** 作業項目。`title` は利用者が書いた値で、そのまま持つ。 */
+/** タスク。`title` は利用者が書いた値で、そのまま持つ。 */
 export type WaitItem = {
   readonly number: number;
   readonly id: string;
@@ -43,7 +43,7 @@ export type WaitRun = {
   readonly to: Run["result"];
 };
 
-/** 確かめられるようになった PR か、できた PR か、待つのをやめた項目(`stalled`)の PR。 */
+/** 確かめられるようになった PR か、できた PR か、待つのをやめたタスク(`stalled`)の PR。 */
 export type WaitPullRequest = {
   readonly number: number;
   /** `owner/name` の形。欄を返さない古いサーバーでは null。 */
@@ -53,9 +53,9 @@ export type WaitPullRequest = {
 
 type Fields = {
   readonly item: WaitItem | null;
-  /** 項目を指したときの、前に読んだ状態。 */
+  /** タスクを指したときの、前に読んだ状態。 */
   readonly from: Status | null;
-  /** 項目を指したときの、今の状態。 */
+  /** タスクを指したときの、今の状態。 */
   readonly to: Status | null;
   readonly run: WaitRun | null;
   readonly attention: AttentionEntry | null;

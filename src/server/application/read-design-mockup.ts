@@ -11,10 +11,10 @@ export type ReadDesignMockup = (
 /**
  * 画面の見本の HTML を返すユースケースを作る。
  *
- * 作業項目がないか削除してある、実行がないかほかの作業項目のものである、作った見本がない、のどれかなら、ないものとして扱う。
+ * タスクがないか削除してある、実行がないかほかのタスクのものである、作った見本がない、のどれかなら、ないものとして扱う。
  *
- * @param deps 作業項目、実行、見本の保存先。
- * @returns 作業項目と実行の ID を受け取り、HTML を返す関数。
+ * @param deps タスク、実行、見本の保存先。
+ * @returns タスクと実行の ID を受け取り、HTML を返す関数。
  */
 export function createReadDesignMockup(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;

@@ -158,8 +158,8 @@ describe("how a check went", () => {
 
   test.each([
     ["passed", null, "前：12月6日 9:05、問題なし"],
-    ["item_added", null, "前：12月6日 9:05、作業項目を足した"],
-    ["previous_open", null, "前：12月6日 9:05、前の項目が終わっていない"],
+    ["item_added", null, "前：12月6日 9:05、タスクを足した"],
+    ["previous_open", null, "前：12月6日 9:05、前のタスクが終わっていない"],
     ["same_as_declined", null, "前：12月6日 9:05、前に見送った問題と同じ"],
     ["problem", null, "前：12月6日 9:05、問題あり"],
     ["unverified", null, "前：12月6日 9:05、確かめられなかった"],
@@ -199,7 +199,7 @@ describe("how a check went", () => {
             outcome: "item_added",
             workItem: { id: "w1", number: 128 },
           },
-          // 項目は、もう消えている。
+          // タスクは、もう消えている。
           { ...base, id: 2, outcome: "item_added" },
           { ...base, id: 1, outcome: "cannot_run", reason: "setup_failed" },
         ],
@@ -209,10 +209,10 @@ describe("how a check went", () => {
       {
         id: 3,
         at: "12月6日 9:05",
-        text: "作業項目を足した",
+        text: "タスクを足した",
         workItem: { id: "w1", text: "AFK-128" },
       },
-      { id: 2, at: "12月6日 9:05", text: "作業項目を足した", workItem: null },
+      { id: 2, at: "12月6日 9:05", text: "タスクを足した", workItem: null },
       {
         id: 1,
         at: "12月6日 9:05",
@@ -283,7 +283,7 @@ describe("how a check went", () => {
       "この確認は切になっています。入にすると流せます。",
     );
     expect(runScheduledCheckFailureMessage("previous_item_open")).toBe(
-      "前に足した作業項目が終わっていないので、流せません。完了か中止にすると流せます。",
+      "前に足したタスクが終わっていないので、流せません。完了か中止にすると流せます。",
     );
   });
 });

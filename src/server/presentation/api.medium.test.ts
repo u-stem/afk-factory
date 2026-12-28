@@ -197,7 +197,7 @@ let readinessAgent: {
   outcome: Promise<AgentOutcome>;
 };
 
-// PR が衝突している項目の印。取り込みが付け外しするものを、テストが直に付け外しする。
+// PR が衝突しているタスクの印。取り込みが付け外しするものを、テストが直に付け外しする。
 let pullRequestConflicts: PullRequestConflicts;
 
 // 偽の GitHub に、作るよう頼まれたリポジトリの引数と、ひな形を push した先。実物の gh と git には出ない。
@@ -247,7 +247,7 @@ const HELD_GIT = {
   hasWorktree: async () => true,
 };
 
-// 手つかずで止まった入力待ちの項目の、作業のフォルダの今の状態の代わり。テストごとに戻す。
+// 手つかずで止まった入力待ちのタスクの、作業のフォルダの今の状態の代わり。テストごとに戻す。
 const COMPLETE_START = "c".repeat(40);
 const workTree: {
   head: string | undefined;
@@ -1126,7 +1126,7 @@ async function addItem(): Promise<string> {
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
 
-// 進行中の実行を持つ、進行中の作業項目を足す。
+// 進行中の実行を持つ、進行中のタスクを足す。
 async function addRunningItem(): Promise<string> {
   const id = await addItem();
   createSqliteRunRepository(db).add({
@@ -2566,7 +2566,7 @@ describe("assembled work item product API", () => {
   });
 });
 
-// 原因の項目の列を読む。
+// 原因のタスクの列を読む。
 function causeOf(id: string): string | null | undefined {
   return db
     .select({ causedBy: workItems.causedByWorkItemId })
@@ -3068,7 +3068,7 @@ describe("assembled factory API", () => {
 });
 
 describe("assembled close-and-retry API", () => {
-  // PR を作った実行を持つ、確認待ちの作業項目を足す。
+  // PR を作った実行を持つ、確認待ちのタスクを足す。
   async function addInReviewItem(): Promise<string> {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
@@ -3196,7 +3196,7 @@ describe("assembled close-and-retry API", () => {
 });
 
 describe("assembled close-and-cancel API", () => {
-  // PR を作った実行を持つ、確認待ちの作業項目を足す。
+  // PR を作った実行を持つ、確認待ちのタスクを足す。
   async function addInReviewItem(): Promise<string> {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
@@ -3309,7 +3309,7 @@ describe("assembled close-and-cancel API", () => {
 });
 
 describe("assembled CI files API", () => {
-  // 作業項目を足し、CI のファイルの変更で止めた実行を持つ一時停止にする。
+  // タスクを足し、CI のファイルの変更で止めた実行を持つ一時停止にする。
   async function addHeldItem(): Promise<string> {
     const id = await addItem();
     const at = new Date("2026-12-06T09:00:00.000Z");
@@ -3405,7 +3405,7 @@ describe("assembled design approval API", () => {
     createdAt: new Date("2026-12-06T09:05:00.000Z"),
   };
 
-  // 作業項目を足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
+  // タスクを足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
   async function addWaitingItem(): Promise<string> {
     const id = await addItem();
     const at = new Date("2026-12-06T09:00:00.000Z");
@@ -3531,7 +3531,7 @@ describe("assembled design redo API", () => {
     createdAt: new Date("2026-12-06T09:05:00.000Z"),
   };
 
-  // 作業項目を足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
+  // タスクを足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
   async function addWaitingItem(): Promise<string> {
     const id = await addItem();
     const at = new Date("2026-12-06T09:00:00.000Z");
@@ -3764,7 +3764,7 @@ describe("assembled design redo API", () => {
 });
 
 describe("assembled setup API", () => {
-  // 登録したリポジトリごとに、初期設定の項目が終わっていないかを返す。
+  // 登録したリポジトリごとに、初期設定のタスクが終わっていないかを返す。
   async function setupInProgressOf(productId: string) {
     return z
       .object({
@@ -3834,7 +3834,7 @@ describe("assembled setup API", () => {
 });
 
 describe("assembled change request API", () => {
-  // 作業項目を足し、PR を作った実行を持つ確認待ちにする。
+  // タスクを足し、PR を作った実行を持つ確認待ちにする。
   async function addInReviewItem(): Promise<string> {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
@@ -4080,7 +4080,7 @@ describe("assembled change request API", () => {
 });
 
 describe("assembled revision run API", () => {
-  // PR を作った実行 run-1 と、その依頼で始めた修正の実行 run-2 を持つ項目。修正の実行は、確認待ちから始まる。
+  // PR を作った実行 run-1 と、その依頼で始めた修正の実行 run-2 を持つタスク。修正の実行は、確認待ちから始まる。
   async function addRevisedItem(): Promise<string> {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
@@ -4171,7 +4171,7 @@ describe("assembled revision run API", () => {
     });
   });
 
-  // 項目を指す、本文が空の操作を送る。
+  // タスクを指す、本文が空の操作を送る。
   function act(id: string, action: string) {
     return api.request(`/api/work-items/${id}/${action}`, {
       method: "POST",
@@ -4234,7 +4234,7 @@ describe("assembled revision run API", () => {
 });
 
 describe("assembled API of the Issues left after the merge", () => {
-  // PR のマージで完了し、元の Issue が開いていると読めた項目。
+  // PR のマージで完了し、元の Issue が開いていると読めたタスク。
   async function addLeftoverItem(): Promise<string> {
     const id = await addRunningItem();
     createSqliteRunRepository(db).update("run-1", {
@@ -4482,7 +4482,7 @@ describe("assembled API of the Issues left after the merge", () => {
 });
 
 describe("assembled pull request conflict API", () => {
-  // 作業項目を足し、PR を作った実行を持つ確認待ちにする。
+  // タスクを足し、PR を作った実行を持つ確認待ちにする。
   async function addInReviewItem(): Promise<string> {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
@@ -4542,7 +4542,7 @@ describe("assembled pull request conflict API", () => {
   });
 
   describe("after the pull request was closed and made again", () => {
-    // 閉じた PR の実行(run-1)に印が付いたまま、同じ項目の新しい実行(run-2)が PR を作って確認待ちにいる。
+    // 閉じた PR の実行(run-1)に印が付いたまま、同じタスクの新しい実行(run-2)が PR を作って確認待ちにいる。
     async function addRetriedItem(): Promise<string> {
       const id = await addInReviewItem();
       const runs = createSqliteRunRepository(db);
@@ -4598,7 +4598,7 @@ describe("assembled pull request conflict API", () => {
 });
 
 describe("assembled continue API", () => {
-  // 入力待ちの項目と、その開いた止まりを作る。
+  // 入力待ちのタスクと、その開いた止まりを作る。
   async function addParkedItem(): Promise<{ id: string; requestId: string }> {
     const id = await addRunningItem();
     const requestId = crypto.randomUUID();
@@ -4747,7 +4747,7 @@ describe("assembled continue API", () => {
     });
   });
 
-  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない。画面は、帯の理由と、やり直す、中止の操作を、それでも出せる。
+  // やり直しの途中で落ちると、入力待ちのタスクに、開いた止まりが残らない。画面は、帯の理由と、やり直す、中止の操作を、それでも出せる。
   describe("an item that waits for input with no open stop", () => {
     async function addStopless() {
       const { id, requestId } = await addParkedItem();
@@ -4868,7 +4868,7 @@ describe("assembled complete-no-change API", () => {
     workTree.currentBranch = "feature/afk-1";
   });
 
-  // 入力待ちの項目。止まった実行は、着手のコミットから動かず、コミットしていない変更もなかった。
+  // 入力待ちのタスク。止まった実行は、着手のコミットから動かず、コミットしていない変更もなかった。
   async function addUntouchedItem(): Promise<{
     id: string;
     requestId: string;
@@ -4926,7 +4926,7 @@ describe("assembled complete-no-change API", () => {
     });
   }
 
-  // 元が GitHub の Issue である印を、項目に付ける。Issue から足した項目と同じ行である。
+  // 元が GitHub の Issue である印を、タスクに付ける。Issue から足したタスクと同じ行である。
   function linkToIssue(id: string) {
     db.update(workItems)
       .set({ source: "github_issue" })
@@ -5210,7 +5210,7 @@ describe("assembled issue changes API", () => {
   const EDITED = new Date("2026-12-10T09:00:00.000Z");
   const COMMENTED = new Date("2026-12-10T10:00:00.000Z");
 
-  // Issue から足した項目と同じ行を、項目に結ぶ。
+  // Issue から足したタスクと同じ行を、タスクに結ぶ。
   async function addIssueItem(): Promise<string> {
     const id = await addItem();
     db.update(workItems)
@@ -5298,7 +5298,7 @@ describe("assembled issue changes API", () => {
 });
 
 describe("assembled metrics series API", () => {
-  // 項目を足し、実行が作った PR を、その時刻にマージしたことにする。
+  // タスクを足し、実行が作った PR を、その時刻にマージしたことにする。
   async function addMergedPullRequest(runId: string, mergedAt: Date) {
     const id = await addItem();
     createSqliteRunRepository(db).add({
@@ -5645,7 +5645,7 @@ describe("assembled audit proposals API", () => {
     ).toEqual({ id, number: 2, status: "todo" });
   });
 
-  // 案を挙げた時刻(2026-12-04)の前後に、項目を完了にして、再発を読む。
+  // 案を挙げた時刻(2026-12-04)の前後に、タスクを完了にして、再発を読む。
   async function recurredAfterDoneAt(finishedAt: string): Promise<unknown> {
     raiseProposal();
     await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
@@ -5914,7 +5914,7 @@ describe("assembled audit proposals API", () => {
 });
 
 describe("assembled audit request API", () => {
-  // 完了して、マージした PR を持つ項目を、プロダクトの中に足す。項目の ID を返す。
+  // 完了して、マージした PR を持つタスクを、プロダクトの中に足す。タスクの ID を返す。
   async function addMergedItem(): Promise<string> {
     return (await addMergedItemIn()).id;
   }
@@ -6096,7 +6096,7 @@ describe("assembled start time API", () => {
     return z.object({ id: z.uuid() }).parse(await added.json()).id;
   }
 
-  // 過ぎた開始日時を持つ項目。過ぎた日時は API が受けないので、保存先に直に書く。
+  // 過ぎた開始日時を持つタスク。過ぎた日時は API が受けないので、保存先に直に書く。
   function passStartTime(id: string): string {
     const past = daysAhead(-1);
     db.update(workItems)
@@ -6258,7 +6258,7 @@ describe("assembled design mockup API", () => {
   const RUN = "0190d1c2-aaaa-7bbb-8ccc-00000000000b";
   const AT = new Date("2026-12-25T09:00:00.000Z");
 
-  // 設計と見本の記録を持つ実行のある項目を足す。
+  // 設計と見本の記録を持つ実行のあるタスクを足す。
   async function addDesigned(result: MockupResult): Promise<string> {
     const id = await addItem();
     createSqliteRunRepository(db).add({
@@ -6335,7 +6335,7 @@ describe("assembled run recording API", () => {
     rmSync(recordingDirs.runs, { recursive: true, force: true });
   });
 
-  // 録れた記録を持つ実行のある項目を足す。
+  // 録れた記録を持つ実行のあるタスクを足す。
   async function addRecordedItem(): Promise<string> {
     const id = await addItem();
     const at = new Date("2026-12-06T09:00:00.000Z");

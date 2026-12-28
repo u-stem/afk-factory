@@ -43,7 +43,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "PR の確認待ちが3件あるため待っています",
-      "PR を確認すると次の項目に着手します",
+      "PR を確認すると次のタスクに着手します",
     ],
     [
       "full review backlog with a stop that waits for input",
@@ -55,7 +55,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "PR の確認待ちが2件、入力待ちが1件あるため待っています",
-      "PR を確認するか、入力待ちに答えると次の項目に着手します",
+      "PR を確認するか、入力待ちに答えると次のタスクに着手します",
     ],
     [
       "full review backlog of stops only",
@@ -67,7 +67,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "入力待ちが3件あるため待っています",
-      "入力待ちに答えると次の項目に着手します",
+      "入力待ちに答えると次のタスクに着手します",
     ],
     [
       "full review backlog of designs that wait for a check",
@@ -79,7 +79,7 @@ describe("attentionText", () => {
         gateReviewCount: 2,
       },
       "要件と設計の確認待ちが2件あるため待っています",
-      "要件と設計を確認すると次の項目に着手します",
+      "要件と設計を確認すると次のタスクに着手します",
     ],
     [
       "full review backlog of the three things",
@@ -91,7 +91,7 @@ describe("attentionText", () => {
         gateReviewCount: 1,
       },
       "PR の確認待ちが1件、入力待ちが1件、要件と設計の確認待ちが1件あるため待っています",
-      "PR を確認するか、入力待ちに答えるか、要件と設計を確認すると次の項目に着手します",
+      "PR を確認するか、入力待ちに答えるか、要件と設計を確認すると次のタスクに着手します",
     ],
     [
       "nothing counted",
@@ -103,7 +103,7 @@ describe("attentionText", () => {
         gateReviewCount: 0,
       },
       "PR の確認待ちが0件あるため待っています",
-      "PR を確認すると次の項目に着手します",
+      "PR を確認すると次のタスクに着手します",
     ],
     [
       "a stop that waits for input",
@@ -428,7 +428,7 @@ describe("ATTENTION_CONDITIONS", () => {
 
   test("tells in the condition that the Issue changed after the item was added", () => {
     expect(ATTENTION_CONDITIONS.issue_changed).toBe(
-      "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
+      "足したタスクの元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
     );
   });
 

@@ -45,7 +45,7 @@ import {
  * 「キャンセル」と Esc で閉じたときは、開く前の要素へ戻す。
  *
  * @param mode ダイアログの種類。`retry` は閉じてやり直し、`cancel` は閉じて中止にする。
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param prNumber 今の PR の番号。開いたときの値を見せて送る。なければ null で、実行のボタンは押せない。
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
  * @param focusActions 状態の操作の、今ある最初のボタンへフォーカスを移す関数。閉じるのに成功して閉じたときに使う。

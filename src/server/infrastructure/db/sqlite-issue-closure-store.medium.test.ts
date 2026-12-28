@@ -48,7 +48,7 @@ function newItem(id: string, source: NewWorkItem["source"]): NewWorkItem {
   };
 }
 
-// Issue から足した項目を、入力待ちにしておく。完了にするのは、各テストである。
+// Issue から足したタスクを、入力待ちにしておく。完了にするのは、各テストである。
 function addIssueItem(id = "item-1", issueId = "I_1") {
   intake.addItem({
     issue: {

@@ -159,7 +159,7 @@ const FAILED_REQUEST: ChangeRequest = {
 };
 
 type Options = {
-  /** null なら項目がない。 */
+  /** null ならタスクがない。 */
   readonly stored?: WorkItem | null;
   readonly inReview?: readonly InReviewRun[];
   /** 並んでいる依頼があるか。あれば、中身を足す。 */

@@ -19,7 +19,7 @@ import {
 import { metricsQuery } from "@/server/presentation/schemas/metrics";
 
 /**
- * 監査の改善案のルート。読む操作(一覧と、作業項目の下書き)と、扱いを選ぶ操作がある。
+ * 監査の改善案のルート。読む操作(一覧と、タスクの下書き)と、扱いを選ぶ操作がある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -36,7 +36,7 @@ export function auditProposalRoutes(useCases: ApiUseCases) {
           200,
         );
       })
-      // 画面の「作業項目を足す」が、足すダイアログの初めの入力にする下書き。読むだけで、何も書かない。
+      // 画面の「タスクを足す」が、足すダイアログの初めの入力にする下書き。読むだけで、何も書かない。
       // 本文は、監査のエージェントが書いた文を引用に含む。MCP の入口には出さない。
       .get(
         "/audit-proposals/:number/draft",
@@ -65,7 +65,7 @@ export function auditProposalRoutes(useCases: ApiUseCases) {
             { source: source ?? "ui" },
           );
           if (result.ok) {
-            // 項目を作らなかったときは、本文がない。作ったときは、足した項目を返す。
+            // タスクを作らなかったときは、本文がない。作ったときは、足したタスクを返す。
             return result.workItem === undefined
               ? c.body(null, 204)
               : c.json({ workItem: result.workItem }, 200);

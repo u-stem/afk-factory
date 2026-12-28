@@ -77,13 +77,13 @@ function proposalOfTitle(
 }
 
 /**
- * 監査の項目の、指摘が改善案に当たった記録を、書き直す。状態を移すのと同じトランザクションの中で呼ぶ。
+ * 監査のタスクの、指摘が改善案に当たった記録を、書き直す。状態を移すのと同じトランザクションの中で呼ぶ。
  *
- * 項目の前の記録を、すべて消してから書く。案は、消さない。記録が0件になった案も残す。
+ * タスクの前の記録を、すべて消してから書く。案は、消さない。記録が0件になった案も残す。
  * 案の番号を、監査のエージェントも人も覚えているので、番号を変えず、同じ案を再び挙げられるようにするため。
  *
  * @param tx 状態を書いたトランザクション。
- * @param input `workItemId` は監査の項目。`at` は記録の時刻。`sightings` は書く記録。`unreadable` は、読めなかった指摘の数で、監査の行に書き直す。
+ * @param input `workItemId` は監査のタスク。`at` は記録の時刻。`sightings` は書く記録。`unreadable` は、読めなかった指摘の数で、監査の行に書き直す。
  */
 export function recordAuditSightings(
   tx: Transaction,
@@ -143,16 +143,16 @@ function checkedProposal(row: {
   return { stage, treatment };
 }
 
-// 結んだ作業項目が、生きている条件。削除の印がなく、中止でないこと。値は domain が決める(`WorkItemStatus`)。
+// 結んだタスクが、生きている条件。削除の印がなく、中止でないこと。値は domain が決める(`WorkItemStatus`)。
 const LIVE_WORK_ITEM = and(
   isNull(workItems.deletedAt),
   ne(workItems.status, CANCELED),
 );
 
 /**
- * 案に、生きている作業項目が結んであるかを答える。
+ * 案に、生きているタスクが結んであるかを答える。
  *
- * 生きているとは、`read` の `links` と同じ意味である。案の行が、項目へのリンクを出す条件と同じ。
+ * 生きているとは、`read` の `links` と同じ意味である。案の行が、タスクへのリンクを出す条件と同じ。
  *
  * @param source 接続か、トランザクション。
  * @param proposalNumber 案の番号。
@@ -232,9 +232,9 @@ function proposalAspects(db: AppDatabase): ReadonlyMap<number, ReviewAspect> {
   return aspects;
 }
 
-// 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
+// 案ごとに、結んだ、生きているタスクのうち、いちばん新しく結んだ1件を返す。
 // 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
-// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
+// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
 function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
   const newest = new Map<number, AuditProposalLink>();
   const seen = sightingTotals(db);
@@ -423,7 +423,7 @@ export function createSqliteAuditProposalStore(
         .where(eq(auditProposals.number, number))
         .get();
       if (proposal === undefined) return undefined;
-      // `read` と同じ結合で、監査の項目と見直した PR を引く。
+      // `read` と同じ結合で、監査のタスクと見直した PR を引く。
       const sightings = db
         .select({
           workItemId: auditProposalSightings.workItemId,
@@ -479,7 +479,7 @@ export function createSqliteAuditProposalStore(
     },
 
     findingTexts(refs) {
-      // 監査の項目ごとに、報告を1回だけ読む。
+      // 監査のタスクごとに、報告を1回だけ読む。
       const reports = new Map<string, ReturnType<typeof parseStoredReport>>();
       return refs.map((ref) => {
         let stored = reports.get(ref.workItemId);

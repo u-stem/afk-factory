@@ -37,7 +37,7 @@ const OLD = summary({
 });
 
 // 終わっていない2件と、終わった1件を返す偽のサーバーから、解く道具を作る。
-// `hasMore` は、終わった項目の一覧が、新しい1000件で切れているか。
+// `hasMore` は、終わったタスクの一覧が、新しい1000件で切れているか。
 function resolverWith(hasMore = false) {
   const server = fakeServer({
     "GET /api/work-items/0192ce07-aaaa-7000-8000-0000000000ff": json(
@@ -48,7 +48,7 @@ function resolverWith(hasMore = false) {
       detail({ id: FIRST.id, number: 16, title: "ログイン画面を直す" }),
     ),
     [`GET /api/work-items/${OLD.id}`]: json(
-      detail({ id: OLD.id, number: 3, title: "古い項目", status: "done" }),
+      detail({ id: OLD.id, number: 3, title: "古いタスク", status: "done" }),
     ),
     "GET /api/work-items": json({
       items: [FIRST, SECOND],
@@ -101,7 +101,7 @@ describe("createItemResolver", () => {
   test("finds a finished item by its full id", async () => {
     const { resolver } = resolverWith();
 
-    expect<string>((await resolver.resolve(OLD.id)).title).toBe("古い項目");
+    expect<string>((await resolver.resolve(OLD.id)).title).toBe("古いタスク");
   });
 
   test("reports a full id that no item has", async () => {
@@ -112,7 +112,7 @@ describe("createItemResolver", () => {
     );
 
     expect([error.message, error.hint?.includes("1000")]).toEqual([
-      "ID 0192ce07-aaaa-7000-8000-0000000000ff の作業項目は見つかりません。",
+      "ID 0192ce07-aaaa-7000-8000-0000000000ff のタスクは見つかりません。",
       false,
     ]);
   });
@@ -152,7 +152,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("99"));
 
     expect([error.message, error.exitCode]).toEqual([
-      "AFK-99 の作業項目は見つかりません。",
+      "AFK-99 のタスクは見つかりません。",
       1,
     ]);
   });
@@ -163,7 +163,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("99"));
 
     expect(error.hint).toContain(
-      "終わった項目の新しい1000件より古いのかもしれません。完全な ID（UUID）で指してください。",
+      "終わったタスクの新しい1000件より古いのかもしれません。完全な ID（UUID）で指してください。",
     );
   });
 
@@ -191,7 +191,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("0192c"));
 
     expect([error.message, error.exitCode]).toEqual([
-      "ID 0192c に当たる作業項目が2件あります。",
+      "ID 0192c に当たるタスクが2件あります。",
       1,
     ]);
   });
@@ -235,7 +235,7 @@ describe("resolveItems", () => {
 
     const error = await errorOf(resolveItems(resolver, ["99"]));
 
-    expect(error.message).toBe("AFK-99 の作業項目は見つかりません。");
+    expect(error.message).toBe("AFK-99 のタスクは見つかりません。");
   });
 
   test("names each reference that cannot be resolved among several", async () => {
@@ -244,11 +244,11 @@ describe("resolveItems", () => {
     const error = await errorOf(resolveItems(resolver, ["16", "98", "99"]));
 
     expect([error.message, error.hint]).toEqual([
-      "指定を解けない項目があるので何も変えていません。",
+      "指定を解けないタスクがあるので何も変えていません。",
       [
-        "98: AFK-98 の作業項目は見つかりません。",
-        "99: AFK-99 の作業項目は見つかりません。",
-        "一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
+        "98: AFK-98 のタスクは見つかりません。",
+        "99: AFK-99 のタスクは見つかりません。",
+        "一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
       ].join("\n"),
     ]);
   });

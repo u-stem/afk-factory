@@ -50,9 +50,9 @@ import {
 type Router = ReturnType<typeof useRouter>;
 
 /**
- * 操作する作業項目。中止のトーストの文に、タイトルを使う。
+ * 操作するタスク。中止のトーストの文に、タイトルを使う。
  *
- * `revising` は、今の実行が修正の実行か。修正の実行を中止すると、項目は確認待ちに戻り、元に戻す操作はない。
+ * `revising` は、今の実行が修正の実行か。修正の実行を中止すると、タスクは確認待ちに戻り、元に戻す操作はない。
  */
 type Item = {
   readonly id: string;
@@ -73,7 +73,7 @@ const CALLS = {
   (id: string) => Promise<ItemActionResult>
 >;
 
-// 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、失敗のトーストから押されうるので、モジュールで持つ。
+// 戻している途中のタスクは、重ねて戻さない。「元に戻す」は、トーストが消えた後も、失敗のトーストから押されうるので、モジュールで持つ。
 const uncancelOnce = createKeyedSingleFlight<string>();
 
 function uncancel(router: Router, item: Item): Promise<void> {
@@ -83,7 +83,7 @@ function uncancel(router: Router, item: Item): Promise<void> {
       // 戻したことは、状態が中止の前の状態に替わることで伝わるので、トーストは出さない。
       await router.invalidate().catch(() => undefined);
       // 押した「元に戻す」はトーストと一緒に消える。
-      // その項目の詳細の画面では、操作の組が入れ替わり、フォーカスを新しい組へ移す(ActionButtons)。
+      // そのタスクの詳細の画面では、操作の組が入れ替わり、フォーカスを新しい組へ移す(ActionButtons)。
       // ほかの画面では、入れ替わるものがないので、行き場を失ったフォーカスを見出しへ移す。
       const { pathname } = router.state.location;
       if (!isScreenOrTabOf(pathname, `/items/${item.id}`)) {
@@ -122,7 +122,7 @@ async function perform(
   // 読み直しに失敗しても、操作はできている。
   await router.invalidate().catch(() => undefined);
   // 結果は、状態の表示とボタンの組が替わることで伝わる。中止だけは、戻す入口として「元に戻す」を持つトーストを出す。
-  // 修正の実行の中止は、元に戻せない。項目は確認待ちに戻り、PR は依頼の前のままなので、やめたことだけを伝える。
+  // 修正の実行の中止は、元に戻せない。タスクは確認待ちに戻り、PR は依頼の前のままなので、やめたことだけを伝える。
   if (action === "cancel") {
     if (item.revising) {
       notifyDone(CANCELED_REVISION_MESSAGE);
@@ -144,7 +144,7 @@ export type ActionControl = {
 // 送っている途中の状態と、重ねて送らない仕組み。
 // 始める関数は、送っている途中に呼ばれたら、新しくは送らず、途中の Promise を返す(ボタンとコマンドパレットが、本当に終わるまで待つため)。
 function useSerializedAction(send: () => Promise<void>): ActionControl {
-  // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
+  // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、タスクが変わっても持ち続ける。
   const [once] = useState(() => createSingleFlight<void>());
   const [saving, setSaving] = useState(false);
   const pending = usePendingDelay(saving);
@@ -161,12 +161,12 @@ function useSerializedAction(send: () => Promise<void>): ActionControl {
 }
 
 /**
- * 作業項目の状態を変える操作を返す。上の帯のボタンと ⌘K が使う。
+ * タスクの状態を変える操作を返す。上の帯のボタンと ⌘K が使う。
  *
  * 成功したら、読み直しを待って終える。中止だけは、「元に戻す」を持つトーストを出す(修正の実行の中止は、やめたことだけを知らせる)。
  * 失敗したら、エラーのトーストで知らせる。今の状態ではできなかったときは、読み直してから知らせる。
  *
- * @param item 操作する作業項目。
+ * @param item 操作するタスク。
  * @param action 操作。
  * @returns 送っている途中か、保存中の表示を出すか、始める関数。
  *   始める関数は、送っている途中に呼ばれたら、新しくは送らず、途中の Promise を返す(ボタンとコマンドパレットが、本当に終わるまで待つため)。
@@ -208,7 +208,7 @@ async function performConfirm(
  * 人が読んだ結果の実行の ID(`runId`)を送る。やり直した後の新しい結果を、読まずに完了にしないため。
  * 断られたときは、読み直して、サーバーの今の状態を出してから、エラーのトーストで知らせる。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 完了にできる結果の実行の ID(`confirmRunId`)。完了にできなければ null。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
@@ -224,7 +224,7 @@ export function useConfirmAction(
   return useSerializedAction(send);
 }
 
-// 頼んでいる途中の項目は、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
+// 頼んでいる途中のタスクは、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
 const resolveConflictOnce = createKeyedSingleFlight<string>();
 
 // 衝突の解消を頼む。失敗は、エラーのトーストで知らせる。
@@ -260,7 +260,7 @@ function resolveConflict(router: Router, id: string): Promise<void> {
  * 成功したら、読み直しを待って終える。トーストは出さない。知らせの文が「頼んであります」に替わり、ボタンが消えることで伝わるため。
  * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
 export function useResolveConflictAction(id: string): ActionControl {
@@ -269,7 +269,7 @@ export function useResolveConflictAction(id: string): ActionControl {
   return useSerializedAction(send);
 }
 
-// 投稿を頼んでいる途中の項目は、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
+// 投稿を頼んでいる途中のタスクは、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
 const requestReviewPostOnce = createKeyedSingleFlight<string>();
 
 // 投稿していないレビューを、あとから GitHub に投稿するよう頼む。失敗は、エラーのトーストで知らせる。
@@ -312,7 +312,7 @@ function askReviewPost(
  * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
  * GitHub で PR を読めなかったときと、通信かサーバーの失敗は、トーストに「もう一度試す」を置く。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 人が読んだ結果の実行の ID。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
@@ -328,7 +328,7 @@ export function useRequestReviewPostAction(
   return useSerializedAction(send);
 }
 
-// 再レビューを頼んでいる途中の項目は、重ねて頼まない。
+// 再レビューを頼んでいる途中のタスクは、重ねて頼まない。
 const requestRereviewOnce = createKeyedSingleFlight<string>();
 
 // 省いて完了にした再レビューを頼む。失敗は、エラーのトーストで知らせる。
@@ -365,7 +365,7 @@ function askRereview(router: Router, id: string): Promise<void> {
  * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
  * GitHub で PR を読めなかったときと、通信かサーバーの失敗は、トーストに「もう一度試す」を置く。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
 export function useRequestRereviewAction(id: string): ActionControl {
@@ -374,10 +374,10 @@ export function useRequestRereviewAction(id: string): ActionControl {
   return useSerializedAction(send);
 }
 
-// 監査を頼んでいる途中の項目は、重ねて頼まない。
+// 監査を頼んでいる途中のタスクは、重ねて頼まない。
 const requestAuditOnce = createKeyedSingleFlight<string>();
 
-// 完了した項目の、マージした PR の監査を頼む。失敗は、エラーのトーストで知らせる。
+// 完了したタスクの、マージした PR の監査を頼む。失敗は、エラーのトーストで知らせる。
 // 足したことは、トーストで知らせる。画面に出る変化が、閉じている「…」のメニューの中だけなため。
 function askAudit(router: Router, id: string): Promise<void> {
   return requestAuditOnce(id, async () => {
@@ -400,13 +400,13 @@ function askAudit(router: Router, id: string): Promise<void> {
 }
 
 /**
- * 完了した項目の、マージした PR の監査を頼む操作を返す。`useAuditCommand` が使う。
+ * 完了したタスクの、マージした PR の監査を頼む操作を返す。`useAuditCommand` が使う。
  *
  * 成功したら、読み直しを待ってから、足したことをトーストで知らせる。
  * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
  * 頼んでいる途中に呼ばれたら、新しくは頼まず、途中の Promise を返す。押し直しで、監査を2つ足さないため。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
 export function useRequestAuditAction(id: string): ActionControl {
@@ -415,7 +415,7 @@ export function useRequestAuditAction(id: string): ActionControl {
   return useSerializedAction(send);
 }
 
-// 確認済みにしている途中の項目は、重ねて送らない。
+// 確認済みにしている途中のタスクは、重ねて送らない。
 const acknowledgeOnce = createKeyedSingleFlight<string>();
 
 // 元の Issue の変更の知らせを、確認済みにする。失敗は、エラーのトーストで知らせる。
@@ -449,9 +449,9 @@ function acknowledge(
  *
  * 画面が見せた変化の、いちばん新しい時刻を送る。それより後に見つかった変化は、消えない。
  * 成功したら、読み直しを待って終える。トーストは出さない。知らせが消えることで伝わるため。
- * 失敗したら、エラーのトーストで知らせる。項目がなかったときは、読み直してから知らせる。
+ * 失敗したら、エラーのトーストで知らせる。タスクがなかったときは、読み直してから知らせる。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param latestAt 画面が見せている変化の、いちばん新しい時刻(`issue.changes.latestAt`)。変化がなければ null。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
@@ -467,7 +467,7 @@ export function useAcknowledgeIssueChangesAction(
   return useSerializedAction(send);
 }
 
-// 選んでいる途中の項目は、重ねて送らない。「閉じる」と「残す」の両方を続けて押したときも、先に押したほうだけを送る。
+// 選んでいる途中のタスクは、重ねて送らない。「閉じる」と「残す」の両方を続けて押したときも、先に押したほうだけを送る。
 const decideLeftoverOnce = createKeyedSingleFlight<string>();
 
 // マージの後に残った元の Issue を、閉じるか残すかを選ぶ。失敗は、エラーのトーストで知らせる。
@@ -507,7 +507,7 @@ function decideLeftover(
  * 成功したら、読み直しを待って終える。トーストは出さない。閉じるほうは知らせの文が替わり、残すほうは知らせが消えることで伝わるため。
  * 失敗したら、エラーのトーストで知らせる。今の状態では選べなかったときは、読み直してから知らせる。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param action `close` はファクトリーが閉じる。`keep` は残し、もう知らせない。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */

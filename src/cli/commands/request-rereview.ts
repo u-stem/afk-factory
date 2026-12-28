@@ -38,12 +38,12 @@ export const requestRereviewCommand: CommandSpec = {
   name: "request-rereview",
   group: "状態を変える",
   summary: "直しが軽くて省いた再レビューを始める",
-  positionals: [{ name: "項目", candidates: "done-item" }],
+  positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [
     [
       "afkctl request-rereview 16",
-      "16 番のレビューの項目を、もう一度レビューする",
+      "16 番のレビューのタスクを、もう一度レビューする",
     ],
   ],
   run,

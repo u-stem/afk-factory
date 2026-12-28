@@ -13,7 +13,7 @@ import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
 
 // プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
-// 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わった項目は、決める読みをしないので、欄ごと返さない)。
+// 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わったタスクは、決める読みをしないので、欄ごと返さない)。
 // 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
 // 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
 export function toSummaryResponse(item: ListedWorkItem) {
@@ -58,43 +58,43 @@ export function toSummaryResponse(item: ListedWorkItem) {
     startAfter: toIsoOrNull(item.startAfter),
     // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
     changeRequestQueued: item.changeRequestQueued,
-    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
+    // 確認待ちのタスクの PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
-    // 確認待ちの項目の PR の CI が落ちていて、人が動く番か。原因は、詳細と人の出番が言う。MCP の入口には出さない(人の出番の `pull_request_ci_failed` で知らせる)。
+    // 確認待ちのタスクの PR の CI が落ちていて、人が動く番か。原因は、詳細と人の出番が言う。MCP の入口には出さない(人の出番の `pull_request_ci_failed` で知らせる)。
     pullRequestCiFailed: item.pullRequestCiFailed,
-    // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
+    // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、タスクを開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
     issueChanged: item.issueChanged,
-    // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、タスクを開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMergeProblem: item.postMergeProblem,
-    // サブ項目に分けた親の、サブ項目の進み具合(完了の数、サブ項目の数、失敗か中止のサブ項目があるか、ごみ箱のサブ項目があるか)。完了待ちの親と、終わった仕事の一覧の親だけが持つ。一覧の行の状態と、項目を置く区切りを決める。MCP の入口には出さない(状態で見分けられる)。
+    // サブタスクに分けた親の、サブタスクの進み具合(完了の数、サブタスクの数、失敗か中止のサブタスクがあるか、ごみ箱のサブタスクがあるか)。完了待ちの親と、終わった仕事の一覧の親だけが持つ。一覧の行の状態と、タスクを置く区切りを決める。MCP の入口には出さない(状態で見分けられる)。
     childrenProgress: item.childrenProgress,
-    // サブ項目に分けた親の、サブ項目へのリンク。持つ項目は、上の進み具合と同じ。一覧と履歴が、親の行の下に並べる。終わった項目を1件ずつ返す一覧は、欄ごと返さない。MCP の入口には出さない(詳細で読める)。
+    // サブタスクに分けた親の、サブタスクへのリンク。持つタスクは、上の進み具合と同じ。一覧と履歴が、親の行の下に並べる。終わったタスクを1件ずつ返す一覧は、欄ごと返さない。MCP の入口には出さない(詳細で読める)。
     children: item.children?.map(toLinkResponse) ?? item.children,
-    // 設計でサブ項目に分けた親か。中止にした親も含む。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
+    // 設計でサブタスクに分けた親か。中止にした親も含む。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
     splitParent: item.splitParent,
-    // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の状態が使う。MCP の入口には出さない。
+    // 入力待ちのタスクの、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の状態が使う。MCP の入口には出さない。
     inputState: item.inputState,
     // 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由。枠を待つだけなら null。一覧の行の理由が使う。MCP の入口には出さない。
     continuationWait: item.continuationWait,
-    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決める。MCP の入口には出さない。
+    // 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、タスクを置く区切りと、行の状態を決める。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
-    // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。`afkctl` が、相手の番号を出す。MCP の入口には出さない。
+    // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元のタスク。`afkctl` が、相手の番号を出す。MCP の入口には出さない。
     findingFixOrigin: item.findingFixOrigin,
-    // 前のサブ項目の PR のマージを待つサブ項目を、今止めている項目の番号。一覧の行の理由が、どの項目を待っているかを言う。MCP の入口には出さない。
+    // 前のサブタスクの PR のマージを待つサブタスクを、今止めているタスクの番号。一覧の行の理由が、どのタスクを待っているかを言う。MCP の入口には出さない。
     blockedBy: item.blockedBy,
-    // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決める。MCP の入口には出さない。
+    // PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。待っている間は、人の出番ではない。一覧が、タスクを置く区切りと、行の状態を決める。MCP の入口には出さない。
     factoryWait: item.factoryWait,
-    // PR の確認待ちの項目の、今の PR の危険度の段階。記録がない項目と、ほかの状態の項目は null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
+    // PR の確認待ちのタスクの、今の PR の危険度の段階。記録がないタスクと、ほかの状態のタスクは null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
     riskTier: item.riskTier,
-    // 今、人の番か。人の番なら、その種類。一覧が、項目を「要対応」に置くかを決める。終わった項目は決めないので、欄ごと返さない。MCP の入口には出さない(人の出番の `attention` で知らせる)。
+    // 今、人の番か。人の番なら、その種類。一覧が、タスクを「要対応」に置くかを決める。終わったタスクは決めないので、欄ごと返さない。MCP の入口には出さない(人の出番の `attention` で知らせる)。
     turn: item.turn,
-    // サブ項目の親と、レビューと監査の元の項目。一覧が、サブ項目を親の下に並べ、レビューと監査を元の項目の行にまとめる。終わった項目は、元の項目を引かないので、`origin` を欄ごと返さない。MCP の入口には出さない(詳細で読める)。
+    // サブタスクの親と、レビューと監査の元のタスク。一覧が、サブタスクを親の下に並べ、レビューと監査を元のタスクの行にまとめる。終わったタスクは、元のタスクを引かないので、`origin` を欄ごと返さない。MCP の入口には出さない(詳細で読める)。
     parent: item.parent == null ? item.parent : toLinkResponse(item.parent),
     origin: item.origin == null ? item.origin : toOriginResponse(item.origin),
   };
 }
 
-// レビューと監査の元の項目へのリンク。元の項目がサブ項目なら、その親へのリンクも持つ。
+// レビューと監査の元のタスクへのリンク。元のタスクがサブタスクなら、その親へのリンクも持つ。
 function toOriginResponse(origin: OriginLink) {
   return {
     ...toLinkResponse(origin),
@@ -103,7 +103,7 @@ function toOriginResponse(origin: OriginLink) {
   };
 }
 
-// 原因の項目と不具合の項目が、互いを指すリンク。
+// 原因のタスクと不具合のタスクが、互いを指すリンク。
 function toLinkResponse(link: WorkItemLink) {
   return {
     id: link.id,
@@ -113,7 +113,7 @@ function toLinkResponse(link: WorkItemLink) {
   };
 }
 
-// 分けたサブ項目を今止めている項目と、このサブ項目が止めている項目へのリンク。
+// 分けたサブタスクを今止めているタスクと、このサブタスクが止めているタスクへのリンク。
 function toSiblingBlocksResponse(blocks: WorkItemDetail["siblingBlocks"]) {
   return blocks === null
     ? null
@@ -138,7 +138,7 @@ function toLeftoverResponse(leftover: IssueLeftover) {
 }
 
 /**
- * 元の Issue が残っている項目の1行を、API の応答の形にする。
+ * 元の Issue が残っているタスクの1行を、API の応答の形にする。
  *
  * @param item ユースケースの答えの1行。
  */
@@ -147,7 +147,7 @@ export function toLeftoverIssueResponse(item: LeftoverIssueItem) {
     id: item.workItemId,
     number: item.workItemNumber,
     title: item.title,
-    // プロダクトのページが、そのプロダクトの項目だけに絞る。
+    // プロダクトのページが、そのプロダクトのタスクだけに絞る。
     productId: item.productId,
     mergedAt: item.mergedAt.toISOString(),
     issue: {
@@ -165,7 +165,7 @@ function isoOfMsOrNull(ms: number | null): string | null {
 }
 
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
-// 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
+// 外したリポジトリを選んだままのタスクを、決まらない値(null)として見せるため。
 export function toDetailResponse(item: WorkItemDetail) {
   return {
     id: item.id,
@@ -186,9 +186,9 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
-    // まだ始まっておらず、ファクトリーによるパターンの判断を待っているか。判断を試みて選べなかった項目は偽になる。画面が、ファクトリーに任せる欄を入れて開くかを決める。MCP の入口には出さない。
+    // まだ始まっておらず、ファクトリーによるパターンの判断を待っているか。判断を試みて選べなかったタスクは偽になる。画面が、ファクトリーに任せる欄を入れて開くかを決める。MCP の入口には出さない。
     patternJudgementPending: item.patternJudgementPending,
-    // 設計から分けたサブ項目か。画面が、ファクトリーに任せる欄を出さないのに使う。親を削除したサブ項目は `parent` を持たないので、別に返す。MCP の入口には出さない。
+    // 設計から分けたサブタスクか。画面が、ファクトリーに任せる欄を出さないのに使う。親を削除したサブタスクは `parent` を持たないので、別に返す。MCP の入口には出さない。
     splitChild: item.splitChild === true,
     // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
     pattern: item.pattern ?? null,
@@ -223,9 +223,9 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
     // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
     confirmRunId: item.confirmRunId,
-    // 設計でサブ項目に分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
+    // 設計でサブタスクに分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
     splitParent: item.splitParent,
-    // 設計でサブ項目に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときの設計の指紋。画面と CLI が、承認したことを出す。分けていなければ null。MCP の入口には、時刻とサブ項目の番号だけを出す。
+    // 設計でサブタスクに分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときの設計の指紋。画面と CLI が、承認したことを出す。分けていなければ null。MCP の入口には、時刻とサブタスクの番号だけを出す。
     split:
       item.split === null
         ? null
@@ -234,7 +234,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             approvedAt: item.split.approvedAt.toISOString(),
             approvedDigest: item.split.approvedDigest,
           },
-    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番。画面と CLI が、親へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
+    // 設計で分けたサブタスクの、親へのリンクと、このサブタスクの順番。画面と CLI が、親へたどるのに使う。分けたサブタスクでなければ null。MCP の入口には、親の番号だけを出す。
     parent:
       item.parent === null
         ? null
@@ -242,9 +242,9 @@ export function toDetailResponse(item: WorkItemDetail) {
             ...toLinkResponse(item.parent),
             order: item.parent.order,
           },
-    // 設計で分けたサブ項目を、今止めている前のサブ項目と、このサブ項目が止めているサブ項目。画面と CLI が、何を待っているかを出し、その項目へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には出さない。
+    // 設計で分けたサブタスクを、今止めている前のサブタスクと、このサブタスクが止めているサブタスク。画面と CLI が、何を待っているかを出し、そのタスクへたどるのに使う。分けたサブタスクでなければ null。MCP の入口には出さない。
     siblingBlocks: toSiblingBlocksResponse(item.siblingBlocks),
-    // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番と費用の合計を出し、サブ項目へたどるのに使う。分けていなければ空。
+    // 設計でサブタスクに分けた親のサブタスク。順番の順で、ごみ箱のサブタスクも含む(`deleted`)。画面と CLI が、サブタスクの状態と順番と費用の合計を出し、サブタスクへたどるのに使う。分けていなければ空。
     children: item.children.map((child) => ({
       ...toLinkResponse(child),
       order: child.order,
@@ -252,11 +252,11 @@ export function toDetailResponse(item: WorkItemDetail) {
       deleted: child.deleted,
       costUsd: child.costUsd,
     })),
-    // 設計でサブ項目に分けた親の、サブ項目の進み具合。ごみ箱のサブ項目は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
+    // 設計でサブタスクに分けた親の、サブタスクの進み具合。ごみ箱のサブタスクは、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
     childrenProgress: item.childrenProgress,
-    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
+    // 確認待ちのタスクの PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
-    // 確認待ちの項目の PR の、CI の失敗。先頭のコミットごとに1つで、新しい順。値だけで、CI のログの文を持たない。画面と CLI が、原因とファクトリーがしたことを出す。MCP の入口には出さない。
+    // 確認待ちのタスクの PR の、CI の失敗。先頭のコミットごとに1つで、新しい順。値だけで、CI のログの文を持たない。画面と CLI が、原因とファクトリーがしたことを出す。MCP の入口には出さない。
     ciRepairs: item.ciRepairs.map(
       ({ headSha, state, cause, reason, rerun }) => ({
         headSha,
@@ -267,9 +267,9 @@ export function toDetailResponse(item: WorkItemDetail) {
         rerun: rerun !== null,
       }),
     ),
-    // 確認待ちの項目の PR の本文に並ぶ、人が決める点の数。画面と CLI が、マージの前に答えを決めるよう伝える。MCP の入口には出さない。
+    // 確認待ちのタスクの PR の本文に並ぶ、人が決める点の数。画面と CLI が、マージの前に答えを決めるよう伝える。MCP の入口には出さない。
     openPointCount: item.openPointCount,
-    // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
+    // タスクの元になった GitHub の Issue。Issue から足したタスクだけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
     issue:
       item.issue === null
         ? null
@@ -287,7 +287,7 @@ export function toDetailResponse(item: WorkItemDetail) {
                     latestAt: item.issue.changes.latestAt.toISOString(),
                   },
           },
-    // レビューの項目がレビューする PR か、監査の項目が見直した PR。ほかの項目は null。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
+    // レビューのタスクがレビューする PR か、監査のタスクが見直した PR。ほかのタスクは null。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
     pullRequest:
       item.pullRequest === null
         ? null
@@ -296,30 +296,30 @@ export function toDetailResponse(item: WorkItemDetail) {
             number: item.pullRequest.number,
             url: item.pullRequest.url,
           },
-    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
+    // 中止のタスクの、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
-    // 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
+    // 着手待ちのレビューのタスクが、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
     rereviewPending: item.rereviewPending,
-    // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
+    // 確認待ちのレビューのタスクに、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
     relabelKept: item.relabelKept,
-    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。値の意味は、`FindingFixWait` の定義にある。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    // 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているときの、待っているもの。値の意味は、`FindingFixWait` の定義にある。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
     // 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由。枠を待つだけのときと、ほかは null。画面と CLI が、いつ始まるかの文を選ぶ。MCP の入口には出さない。
     continuationWait: item.continuationWait,
-    // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。ほかは null。画面が、詳細の状態のラベルの強さを、一覧の区切りにそろえる。MCP の入口には出さない。
+    // PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。ほかは null。画面が、詳細の状態のラベルの強さを、一覧の区切りにそろえる。MCP の入口には出さない。
     factoryWait: item.factoryWait,
-    // PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
+    // PR の確認待ちのタスクの PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
     pullRequestWait: item.pullRequestWait,
-    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了のタスクの、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューのタスクの `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
-    // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
+    // 変更不要で完了にしたタスクの、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でないタスクと、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
-    // PR のマージで完了した項目の、元の Issue が残っていることの知らせ。知らせるものがなければ null。CLI が出す。MCP の入口には出さない。
+    // PR のマージで完了したタスクの、元の Issue が残っていることの知らせ。知らせるものがなければ null。CLI が出す。MCP の入口には出さない。
     issueLeftover:
       item.issueLeftover === null
         ? null
         : toLeftoverResponse(item.issueLeftover),
-    // ファクトリーが作った PR の項目が持つ、その PR のレビューの項目へのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
+    // ファクトリーが作った PR のタスクが持つ、その PR のレビューのタスクへのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
     review:
       item.review === null
         ? null
@@ -331,7 +331,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             rereviewPending: item.review.rereviewPending,
             findingFixWait: item.review.findingFixWait,
           },
-    // ファクトリーが作った PR の項目が持つ、マージした PR の監査の項目へのリンク(番号と状態)。ほかは null。画面と CLI が、監査へのリンクと状態を出す。MCP の入口には出さない(監査の結果を返さないため)。
+    // ファクトリーが作った PR のタスクが持つ、マージした PR の監査のタスクへのリンク(番号と状態)。ほかは null。画面と CLI が、監査へのリンクと状態を出す。MCP の入口には出さない(監査の結果を返さないため)。
     audit:
       item.audit === null
         ? null
@@ -344,7 +344,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     auditRequestable: item.auditRequestable,
     // 「もう一度レビューする」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
     rereviewRequestable: item.rereviewRequestable,
-    // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
+    // レビューのタスクが持つ、レビューする PR を作ったタスクへのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元のタスクへのリンクを出す。MCP の入口には出さない。
     originItem:
       item.originItem === null
         ? null
@@ -353,9 +353,9 @@ export function toDetailResponse(item: WorkItemDetail) {
             number: item.originItem.number,
             title: item.originItem.title,
           },
-    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面が「原因の項目」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
+    // 不具合のタスクが結んだ、原因のタスクへのリンク。結んでいなければ null。画面が「原因のタスク」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
     cause: item.cause === null ? null : toLinkResponse(item.cause),
-    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面が「見つかった不具合」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
+    // このタスクを原因として結んだ不具合のタスクへのリンク。古い順。画面が「見つかった不具合」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
     // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面が知らせの帯と状態のラベルを決め、CLI が「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMerge: item.postMerge,

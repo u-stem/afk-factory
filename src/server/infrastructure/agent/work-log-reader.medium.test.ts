@@ -61,7 +61,7 @@ describe("createWorkLogReader", () => {
     );
   });
 
-  // 大きさを読んだ後に、ファイルが消える(作業項目を完全に消す)場面。
+  // 大きさを読んだ後に、ファイルが消える(タスクを完全に消す)場面。
   function vanishing(error: unknown) {
     return createWorkLogReader({
       dirs: { runs: runsDir },

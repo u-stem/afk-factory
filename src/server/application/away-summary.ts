@@ -42,7 +42,7 @@ import {
 } from "@/server/domain/scheduled-check-round";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
-/** 要約の1行になる作業項目。 */
+/** 要約の1行になるタスク。 */
 export type AwayItemRow = {
   readonly workItemId: string;
   readonly number: number;
@@ -62,13 +62,13 @@ export type AwayItemRow = {
   readonly risk: RiskAssessment | null;
   /** PR の本文に、記録と合わない主張があるか。 */
   readonly contradicted: boolean;
-  /** 失敗の項目の、最後の実行の失敗の種類。 */
+  /** 失敗のタスクの、最後の実行の失敗の種類。 */
   readonly failureKind: FailureKind | null;
-  /** 一時停止の項目の、最後の実行の理由。 */
+  /** 一時停止のタスクの、最後の実行の理由。 */
   readonly pauseReason: PauseReason | null;
-  /** マージの後の CI を待つ項目の、人に知らせる問題。問題がなければ null。 */
+  /** マージの後の CI を待つタスクの、人に知らせる問題。問題がなければ null。 */
   readonly postMergeProblem: PostMergeProblem | null;
-  /** 設計でサブ項目に分けた親か。画面が、行の行き先を決めるのに使う。 */
+  /** 設計でサブタスクに分けた親か。画面が、行の行き先を決めるのに使う。 */
   readonly splitParent: boolean;
   /** 人の番になった時刻、または終わった時刻。記録から分からなければ null。 */
   readonly at: Date | null;
@@ -113,7 +113,7 @@ export type AwaySummary = {
     readonly workMs: number;
     readonly costUsd: number;
   } | null;
-  /** 離席の間の、作業項目の状態の移り変わりの数。 */
+  /** 離席の間の、タスクの状態の移り変わりの数。 */
   readonly transitions: number;
 };
 
@@ -132,7 +132,7 @@ export type AwayView = {
 
 /** 離席の要約を読む操作。 */
 export type AwayReader = {
-  /** 今、人の番の項目の ID。離席を始めるときに記録する。 */
+  /** 今、人の番のタスクの ID。離席を始めるときに記録する。 */
   humanTurnIds(): readonly string[];
   /** 続いている離席の、今の様子を返す。 */
   view(period: AwayPeriod): AwayView;
@@ -142,7 +142,7 @@ export type AwayReader = {
   summary(period: EndedAwayPeriod): AwaySummary;
 };
 
-// 人の番の項目と、番の種類。
+// 人の番のタスクと、番の種類。
 type TurnEntry = {
   readonly workItemId: string;
   readonly status: WorkItemStatus;
@@ -155,7 +155,7 @@ function riskRankOf(kind: HumanTurnKind, risk: RiskAssessment | null): number {
   return kind === "pull_request" ? riskRank(risk) : 0;
 }
 
-// 危険度の高い順の位置。記録のない項目は、最後に置く。PR 以外の項目は、記録がないので、同じ位置に並ぶ。
+// 危険度の高い順の位置。記録のないタスクは、最後に置く。PR 以外のタスクは、記録がないので、同じ位置に並ぶ。
 function riskRank(risk: RiskAssessment | null): number {
   return risk === null
     ? RISK_TIERS.length
@@ -187,8 +187,8 @@ function pullRequestFacts(
   };
 }
 
-// 件数にも要約にも載せる「進んだこと」か。今も完了かマージ後の CI 待ちの項目だけを載せる。
-// 中止した項目、削除した項目(状態がない)、再レビューを頼んで完了から戻した項目は、載せない。
+// 件数にも要約にも載せる「進んだこと」か。今も完了かマージ後の CI 待ちのタスクだけを載せる。
+// 中止したタスク、削除したタスク(状態がない)、再レビューを頼んで完了から戻したタスクは、載せない。
 function isProgressVisible(status: WorkItemStatus | undefined): boolean {
   return status === "done" || status === "merge_checking";
 }
@@ -207,16 +207,16 @@ const NOT_MEASURED: {
  * 離席の要約を読む操作を作る。
  *
  * 幕の件数と、終えたときの要約は、同じ計算で決める。
- * 項目は、離席の記録に ID だけを持つので、読むたびにまとめて引く。完全に消えた項目は、要約から落とす。
+ * タスクは、離席の記録に ID だけを持つので、読むたびにまとめて引く。完全に消えたタスクは、要約から落とす。
  * 読みが失敗しても、離席を続けることと終えることは止めない。
  * 計算できない値は、空か 0 にして、例外を `onError` に渡す。幕の件数が読めなくても、離席は続いているものとして返す。
- * 開き直した要約は、項目の今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用、定期の確認の件数は、終えたときに記録した値である。
+ * 開き直した要約は、タスクの今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用、定期の確認の件数は、終えたときに記録した値である。
  *
- * @param deps `listWorkItems` は、今の項目と、人の番の材料。
- *   `splits` は、サブ項目に分けた親を見分けるのに使う。
- *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案と定期の確認の結果の読み出し。`version` は、動いているサーバーの版。
+ * @param deps `listWorkItems` は、今のタスクと、人の番の材料。
+ *   `splits` は、サブタスクに分けた親を見分けるのに使う。
+ *   `history` は、状態の履歴とタスクと費用と設定の履歴と改善案と定期の確認の結果の読み出し。`version` は、動いているサーバーの版。
  *   `onError` は、読みの失敗の記録の出し先。
- * @returns 人の番の項目の ID、幕の様子、終わりの記録、要約を返す操作。
+ * @returns 人の番のタスクの ID、幕の様子、終わりの記録、要約を返す操作。
  */
 export function createAwayReader(deps: {
   readonly listWorkItems: ListWorkItems;
@@ -238,7 +238,7 @@ export function createAwayReader(deps: {
     }
   }
 
-  // 今の項目のうち、人の番のもの。番かは、一覧が決めている(`ListedWorkItem.turn`)。
+  // 今のタスクのうち、人の番のもの。番かは、一覧が決めている(`ListedWorkItem.turn`)。
   function currentTurns(items: readonly ListedWorkItem[]): TurnEntry[] {
     return items.flatMap((item) =>
       item.turn == null
@@ -254,7 +254,7 @@ export function createAwayReader(deps: {
     );
   }
 
-  // 離席の間の移り変わりと、その間に番になった項目。
+  // 離席の間の移り変わりと、その間に番になったタスク。
   function duringAway(
     period: AwayPeriod,
     lastChangeId: number,
@@ -274,7 +274,7 @@ export function createAwayReader(deps: {
     };
   }
 
-  // 「進んだこと」の元。番の項目を除く。今は進み終わっていない項目と削除済みの項目を除くのは、呼び出し側が、項目を引いてからである。
+  // 「進んだこと」の元。番のタスクを除く。今は進み終わっていないタスクと削除済みのタスクを除くのは、呼び出し側が、タスクを引いてからである。
   function progressCandidates(
     changes: readonly AwayStatusChange[],
     turnIds: ReadonlySet<string>,
@@ -332,7 +332,7 @@ export function createAwayReader(deps: {
     );
   }
 
-  // 一覧の項目を、行の材料にする。
+  // 一覧のタスクを、行の材料にする。
   function awayItemOf(item: ListedWorkItem): AwayItem {
     return {
       id: item.id,
@@ -344,7 +344,7 @@ export function createAwayReader(deps: {
     };
   }
 
-  // 人の番の項目を、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順、それも同じなら番号の順。
+  // 人の番のタスクを、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順、それも同じなら番号の順。
   function sortedTurns(
     turns: readonly (TurnEntry & { readonly at: Date | null })[],
   ) {
@@ -376,7 +376,7 @@ export function createAwayReader(deps: {
 
   // 幕の件数が読んだ、状態の履歴。履歴は足すだけなので、前に読んだ行は、読み直さずに使い、足された行だけを読む。
   // 履歴の行は、読み直しのたびに数千行になりうるので、読み直しの費用の大半を占めるため。
-  // 離席ごとに1つだけ持つ。作業項目を完全に消して、履歴の行が消えても、件数は消えた項目を数えないので、前に読んだ行が残っていても、件数は変わらない。
+  // 離席ごとに1つだけ持つ。タスクを完全に消して、履歴の行が消えても、件数は消えたタスクを数えないので、前に読んだ行が残っていても、件数は変わらない。
   let seen: {
     readonly periodId: string;
     readonly lastChangeId: number;
@@ -525,8 +525,8 @@ export function createAwayReader(deps: {
           ]),
         new Map<string, AwayItem>(),
       );
-      // 終えた後に人が対応した項目は、番から落とす。今の番を読めないときは、落とさずに、終えたときの番をすべて出す。
-      // マージ後の CI の問題も、今の項目から読む。読めないときは、問題を添えない。
+      // 終えた後に人が対応したタスクは、番から落とす。今の番を読めないときは、落とさずに、終えたときの番をすべて出す。
+      // マージ後の CI の問題も、今のタスクから読む。読めないときは、問題を添えない。
       const current = attempt(
         () => {
           const listed = deps.listWorkItems().items;

@@ -4,10 +4,10 @@ import { workItemRef } from "@/shared/work-item-ref";
 /** 省いて完了にした再レビューを、人が始めるボタンの名前。`afkctl show` の案内も同じ語で始める。 */
 export const REREVIEW_ASK_LABEL = "もう一度レビューする";
 
-/** レビューの実行の、指摘を元の項目の修正に渡す判断。API の実行の `handoff` である。 */
+/** レビューの実行の、指摘を元のタスクの修正に渡す判断。API の実行の `handoff` である。 */
 export type ReviewHandoffView = NonNullable<Run["handoff"]>;
 
-// 渡さなかった理由ごとの文。件数と元の項目の番号は、文の中に入れる。
+// 渡さなかった理由ごとの文。件数と元のタスクの番号は、文の中に入れる。
 // 渡す指摘がない理由(`no_findings`、`before_handoff`)は、文を持たない(null)。
 // `minor_only` の文は、回数に触れない。前の決まりは、渡した回数が1の再レビューでも `minor_only` を記録していたため。
 const REFUSAL_SENTENCES: Readonly<
@@ -68,7 +68,7 @@ const REFUSAL_SENTENCES: Readonly<
 /** レビューの実行の、渡した指摘を直す修正が push した後の、再レビューの状態。API の実行の `fixRereview` である。 */
 export type FixRereviewView = NonNullable<Run["fixRereview"]>;
 
-// 修正の後の再レビューを始めなかった理由ごとの、理由の句。「ので」の前までを書く。元の項目の番号は、句の中に入れる。
+// 修正の後の再レビューを始めなかった理由ごとの、理由の句。「ので」の前までを書く。元のタスクの番号は、句の中に入れる。
 // 機能の前に渡した指摘(`before_fix_rereview`)は、句を持たない(null)。
 const FIX_REREVIEW_REASONS: Readonly<
   Record<
@@ -125,7 +125,7 @@ function fixRereviewSentence(
   }
 }
 
-// 指摘を渡したかの文。渡したときは件数と元の項目、渡さなかったときは記録した理由。書くことがなければ null。
+// 指摘を渡したかの文。渡したときは件数と元のタスク、渡さなかったときは記録した理由。書くことがなければ null。
 // コードを動かさずに止まったレビューの指摘を渡したときは、止まったことを先に書く。
 function handoffSentence(
   handoff: ReviewHandoffView,
@@ -146,17 +146,17 @@ function handoffSentence(
 }
 
 /**
- * レビューの実行の下に出す、指摘を元の項目に渡したかの1行を決める。
+ * レビューの実行の下に出す、指摘を元のタスクに渡したかの1行を決める。
  *
  * 渡したときは「指摘3件を #18 の修正に渡しました」、渡さなかったときは、記録した理由を1文で書く。
  * 指摘がなかったレビューと、指摘を渡す機能の前のレビューは、書くことがないので、行を出さない。
  * ただし、渡した指摘を直す修正の後の再レビュー(`afterFix`)に指摘がなかったときは、「修正の後の再レビューで指摘はありませんでした」と書く。指摘を直す流れが、ここで終わるため。
  * コードを動かさずに止まったレビュー(`stopped`)の指摘を渡したときは、「レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました」と書く。
  * 渡した指摘を直す修正が push した後の、再レビューの状態(`fixRereview`)があれば、「。」を挟んで、同じ行に続ける。
- * ファクトリーが作った PR のレビューだけが、元の項目を持つ。持たないレビューには、呼ぶ側が、この行を出さない。
+ * ファクトリーが作った PR のレビューだけが、元のタスクを持つ。持たないレビューには、呼ぶ側が、この行を出さない。
  *
  * @param handoff 実行の `handoff`。判断していない実行は null。
- * @param origin 元の項目の番号。
+ * @param origin 元のタスクの番号。
  * @param rereview `fixRereview` は、実行の `fixRereview`。`afterFix` は、この実行が、修正の後の再レビューか。`stopped` は、報告の `outcome` が `stopped` か。省くと、どれもない。
  * @returns 1行の文。出さないときは null。
  */
@@ -185,12 +185,12 @@ export function reviewHandoffLine(
 }
 
 /**
- * レビューの実行から、指摘を元の項目に渡したかの1行を決める(`reviewHandoffLine`)。
+ * レビューの実行から、指摘を元のタスクに渡したかの1行を決める(`reviewHandoffLine`)。
  *
  * 画面と CLI が、実行の判断、修正の後の再レビューの状態、修正の後の再レビューか、コードを動かさずに止まったかを、同じ決まりで読むためにある。
  *
  * @param run 実行。報告(`reviewReport`)を読み戻せなければ null で、止まったとは書かない。
- * @param origin 元の項目の番号。
+ * @param origin 元のタスクの番号。
  * @returns 1行の文。出さないときは null。
  */
 export function runHandoffLine(

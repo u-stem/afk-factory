@@ -25,12 +25,12 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const CONFLICT = { ok: false, reason: "conflict" } as const;
 
 /**
- * 作業項目の、CI のファイルの変更で止めた実行を引く。
+ * タスクの、CI のファイルの変更で止めた実行を引く。
  *
  * @param runs 実行の保存先。
- * @param workItemId パスの作業項目の ID。
+ * @param workItemId パスのタスクの ID。
  * @param runId パスの実行の ID。
- * @returns 止めた実行。実行がないか、ほかの作業項目のものなら `not_found`、
+ * @returns 止めた実行。実行がないか、ほかのタスクのものなら `not_found`、
  *   理由 `ci_files_changed` の一時停止でないか、着手のコミットか止めたコミットがなければ `conflict`。
  */
 export function heldRunOf(

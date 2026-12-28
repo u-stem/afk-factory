@@ -38,7 +38,7 @@ type Options = {
   readError?: Error;
 };
 
-// 偽の ports で1回分を組み立て、足した項目を記録する。
+// 偽の ports で1回分を組み立て、足したタスクを記録する。
 function setUp(options: Options = {}) {
   const added: { item: NewWorkItem; model: string }[] = [];
   const logs: string[] = [];

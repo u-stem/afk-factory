@@ -11,7 +11,7 @@ import { openScreen } from "./screen";
 test("the sidebar opens the first page and the list of pages moves to another", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page
     .getByRole("navigation", { name: "メイン" })
     .getByRole("link", { name: "ドキュメント" })
@@ -19,15 +19,15 @@ test("the sidebar opens the first page and the list of pages moves to another", 
   await expect(page).toHaveURL(/\/docs\/overview$/);
 
   const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
-  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+  await pages.getByRole("link", { name: "タスクの流れ" }).click();
 
   const heading = page.getByRole("heading", {
     level: 1,
-    name: "作業項目の流れ",
+    name: "タスクの流れ",
   });
   await expect(heading).toBeFocused();
   await expect(
-    pages.getByRole("link", { name: "作業項目の流れ" }),
+    pages.getByRole("link", { name: "タスクの流れ" }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -37,7 +37,7 @@ test("a link with a heading opens the page at the heading", async ({
   await openScreen(
     page,
     `/docs/work-items#${encodeURIComponent("入力待ちになったら")}`,
-    "作業項目の流れ",
+    "タスクの流れ",
   );
 
   await expect(
@@ -46,7 +46,7 @@ test("a link with a heading opens the page at the heading", async ({
 });
 
 test("the palette opens the docs", async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "検索と操作" });
   await palette.getByRole("combobox").fill("ドキュメント");
@@ -75,7 +75,7 @@ test("the palette finds a heading and opens the page at it", async ({
 test("the link of a heading changes the URL without adding to the history", async ({
   page,
 }) => {
-  await openScreen(page, "/docs/work-items", "作業項目の流れ");
+  await openScreen(page, "/docs/work-items", "タスクの流れ");
   const before = await page.evaluate(() => history.length);
 
   await page.getByRole("link", { name: "「状態の意味」へのリンク" }).click();
@@ -124,7 +124,7 @@ test("the list of pages shows the headings of the open page at the usual width",
   await openScreen(page, "/docs/overview", "概要");
   const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
 
-  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+  await pages.getByRole("link", { name: "タスクの流れ" }).click();
   await pages.getByRole("button", { name: "入力待ちになったら" }).click();
 
   await expect(

@@ -40,7 +40,7 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
 
 /**
- * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
+ * タスクを編集するダイアログ。詳細の画面の「編集」から開く。
  *
  * 形と動きは、追加のダイアログと同じにする。保存に成功したら、画面の読み直しを待ってから閉じる。
  * 「不足を確かめる」も同じで、今の入力で、足りないものを確かめる。保存は、確かめに止められない。
@@ -69,8 +69,8 @@ export function EditWorkItemDialog({
   const { values, errors, elements } = form;
   const locked = locksPlacement(item.status, item.canceledMidRun);
   const questionLocked = locksQuestion(item.kind, item.status);
-  // 説明の欄がない項目は、2つの欄に分ける中身がないので、広げない。
-  // 開いている間に項目の状態が変わっても、枠の大きさと欄の並びが跳ばないよう、開き方ごとに値を固定する。
+  // 説明の欄がないタスクは、2つの欄に分ける中身がないので、広げない。
+  // 開いている間にタスクの状態が変わっても、枠の大きさと欄の並びが跳ばないよう、開き方ごとに値を固定する。
   const [fixedWide, setFixedWide] = useState({
     session: form.session,
     wide: !questionLocked,
@@ -79,7 +79,7 @@ export function EditWorkItemDialog({
     setFixedWide({ session: form.session, wide: !questionLocked });
   }
   const { wide } = fixedWide;
-  // レビューの項目は、元の PR のリポジトリを登録したプロダクトだけを選べる。保存の検査は、フック(`products`)の全体の一覧で行う。
+  // レビューのタスクは、元の PR のリポジトリを登録したプロダクトだけを選べる。保存の検査は、フック(`products`)の全体の一覧で行う。
   const offeredProducts =
     item.kind === "review" && item.pullRequest !== null
       ? productsForPullRequest(products, item.pullRequest.repository)
@@ -106,7 +106,7 @@ export function EditWorkItemDialog({
     <FormDialog
       open={open}
       onOpenChange={setOpen}
-      title="作業項目を編集"
+      title="タスクを編集"
       description="質問されなくても進められるように書きます。"
       {...dialogProps}
       onSubmit={() => {
@@ -134,7 +134,7 @@ export function EditWorkItemDialog({
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            {/* タイトルと説明を変えられない項目(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。 */}
+            {/* タイトルと説明を変えられないタスク(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。 */}
             {!questionLocked && (
               <ReadinessCheckButton
                 checking={readiness.checking}
@@ -163,7 +163,7 @@ export function EditWorkItemDialog({
         onProductChange={form.setProduct}
         repository={form.repository}
         onRepositoryChange={form.setRepository}
-        // 保存したプロダクトのまま、使うリポジトリが決まらない項目(選んだリポジトリを外された項目)では、欄を出して選び直せるようにする。
+        // 保存したプロダクトのまま、使うリポジトリが決まらないタスク(選んだリポジトリを外されたタスク)では、欄を出して選び直せるようにする。
         // 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。
         needsRepositoryChoice={
           !locked &&

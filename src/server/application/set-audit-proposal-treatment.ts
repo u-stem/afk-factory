@@ -11,13 +11,13 @@ import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItemSource } from "@/server/domain/work-item";
 
-/** 作った作業項目。画面と CLI が、項目を開くのに使う。 */
+/** 作ったタスク。画面と CLI が、タスクを開くのに使う。 */
 type CreatedWorkItem = { readonly id: string; readonly number: number };
 
 type SetAuditProposalTreatmentResult =
   | {
       readonly ok: true;
-      /** 扱いを変えるときに作った項目。作らなかったときは undefined。 */
+      /** 扱いを変えるときに作ったタスク。作らなかったときは undefined。 */
       readonly workItem: CreatedWorkItem | undefined;
     }
   | { readonly ok: false; readonly reason: "not_found" }
@@ -27,7 +27,7 @@ type SetAuditProposalTreatmentResult =
       readonly errors: readonly FieldError[];
     };
 
-/** 扱いを変える入口。作る項目の追加元になる。人の入口だけである(MCP の入口は、扱いを変えられない)。 */
+/** 扱いを変える入口。作るタスクの追加元になる。人の入口だけである(MCP の入口は、扱いを変えられない)。 */
 type TreatmentEntry = {
   readonly source: Extract<WorkItemSource, "ui" | "cli">;
 };
@@ -47,18 +47,18 @@ export type SetAuditProposalTreatment = (
  * 今の扱いと同じ扱いを選んでも、成功する。
  * 人が選ぶ操作で、MCP の入口には渡さない(docs/development/entries.md)。
  *
- * 「対応する」を選んだときは、次の3つがそろえば、作業項目も足す。
+ * 「対応する」を選んだときは、次の3つがそろえば、タスクも足す。
  * - 設定の行き先(`auditItemDestination`)が、いま使える(`resolveAuditItemDestination`)
- * - 案に、生きている結んだ項目がない
- * - 案の下書き(`GetAuditProposalDraft`)が、作業項目の決まりに合う
- * 足す項目は、種別が chore、状態が着手待ちで、プロダクトとリポジトリは行き先である。タイトルと説明は、案の下書きである。
- * 扱いを書く、結んだ項目を確かめる、項目と結びを書く、は1つのトランザクションで行う。
- * 「対応する」から未決に戻して、また「対応する」にしても、生きている項目があれば、重ねて足さない。
- * 項目が決まりに合わなければ、扱いを変えずに、理由を返す。
- * 扱いを「対応する」から変えても、足した項目は、消さず、中止にもしない。
+ * - 案に、生きている結んだタスクがない
+ * - 案の下書き(`GetAuditProposalDraft`)が、タスクの決まりに合う
+ * 足すタスクは、種別が chore、状態が着手待ちで、プロダクトとリポジトリは行き先である。タイトルと説明は、案の下書きである。
+ * 扱いを書く、結んだタスクを確かめる、タスクと結びを書く、は1つのトランザクションで行う。
+ * 「対応する」から未決に戻して、また「対応する」にしても、生きているタスクがあれば、重ねて足さない。
+ * タスクが決まりに合わなければ、扱いを変えずに、理由を返す。
+ * 扱いを「対応する」から変えても、足したタスクは、消さず、中止にもしない。
  *
- * @param deps 案の台帳(`proposals`)、案との結びの保存先(`links`)、案の下書き(`draft`)、設定(`settings`)、プロダクトの保存先(`products`)、時刻と ID の ports、項目を足したときの知らせ(`onJudgementWaiting`)。
- * @returns 案の番号と新しい扱いと入口を受け取り、案がなければ `not_found`、項目が決まりに合わなければ `invalid` を返す関数。成功したときは、足した項目を返す。
+ * @param deps 案の台帳(`proposals`)、案との結びの保存先(`links`)、案の下書き(`draft`)、設定(`settings`)、プロダクトの保存先(`products`)、時刻と ID の ports、タスクを足したときの知らせ(`onJudgementWaiting`)。
+ * @returns 案の番号と新しい扱いと入口を受け取り、案がなければ `not_found`、タスクが決まりに合わなければ `invalid` を返す関数。成功したときは、足したタスクを返す。
  */
 export function createSetAuditProposalTreatment(deps: {
   readonly proposals: Pick<AuditProposalStore, "setTreatment">;
@@ -71,7 +71,7 @@ export function createSetAuditProposalTreatment(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
-  /** 作業項目を足したときに呼ぶ。足した項目は、誰もパターンを選んでいないので、判断を急がせる。省くと、呼ばない。 */
+  /** タスクを足したときに呼ぶ。足したタスクは、誰もパターンを選んでいないので、判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): SetAuditProposalTreatment {
   const assembler = createWorkItemAssembler(deps);
@@ -93,8 +93,8 @@ export function createSetAuditProposalTreatment(deps: {
       deps.settings.get().auditItemDestination,
       deps.products,
     );
-    // 行き先がなければ、作らない。人が、案の行から足す。結んだ項目があれば、足さない。
-    // 結んだ項目の確かめは、トランザクションの中でもう一度行う。ここの確かめは、下書きを作る手間を省くためである。
+    // 行き先がなければ、作らない。人が、案の行から足す。結んだタスクがあれば、足さない。
+    // 結んだタスクの確かめは、トランザクションの中でもう一度行う。ここの確かめは、下書きを作る手間を省くためである。
     if (destination === undefined || deps.links.hasLiveWorkItem(number)) {
       return setOnly(number, treatment);
     }

@@ -31,9 +31,9 @@ import {
 
 /** 一覧の並べ替えの状態と操作。 */
 export type WorkItemOrder = {
-  /** 画面に並べる順の、終わっていない項目のすべて。絞らない。行を組み立てるとき、親と元の項目を引くため。 */
+  /** 画面に並べる順の、終わっていないタスクのすべて。絞らない。行を組み立てるとき、親と元のタスクを引くため。 */
   readonly items: readonly WorkItemSummary[];
-  /** 並べ替えられる項目(画面に並べる着手待ちの項目)の ID。画面に並べる順。 */
+  /** 並べ替えられるタスク(画面に並べる着手待ちのタスク)の ID。画面に並べる順。 */
   readonly reorderableIds: readonly string[];
   /** つかんでいる行の ID。 */
   readonly liftedId: string | undefined;
@@ -64,7 +64,7 @@ export type WorkItemOrder = {
   };
 };
 
-// 行のリンクの目印(work-row-content.tsx の `data-work-item-link`)から、リンクを探す。目印は、項目の ID を空白で区切って並べたものである。
+// 行のリンクの目印(work-row-content.tsx の `data-work-item-link`)から、リンクを探す。目印は、タスクの ID を空白で区切って並べたものである。
 function findLink(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(
     `[data-work-item-link~="${CSS.escape(id)}"]`,
@@ -72,20 +72,20 @@ function findLink(id: string): HTMLElement | null {
 }
 
 /**
- * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りに自分の行を持つ項目だけである(`reorderableIds`)。
+ * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りに自分の行を持つタスクだけである(`reorderableIds`)。
  *
  * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
  * 全部送り終えたら、1回だけ読み直す。
  * つかんでいる間と、保存して読み直すまでの間は、loader の順を画面に当てない。
  * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
  * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
- * 並べ替えの状態は、絞らずに、着手待ちでない項目も含めた全件で持ち、描くときに絞る。
- * 着手待ちの項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。読み上げは、見えている着手待ちの中の位置で言う。
+ * 並べ替えの状態は、絞らずに、着手待ちでないタスクも含めた全件で持ち、描くときに絞る。
+ * 着手待ちのタスクの中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。読み上げは、見えている着手待ちの中の位置で言う。
  *
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
- * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つ項目を、並べ替えから除くのに使う。
- * @returns 画面に並べる順の項目と、並べ替えの操作。
+ * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つタスクを、並べ替えから除くのに使う。
+ * @returns 画面に並べる順のタスクと、並べ替えの操作。
  */
 export function useWorkItemOrder(
   items: readonly WorkItemSummary[],
@@ -126,7 +126,7 @@ export function useWorkItemOrder(
   const shadowShown = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
-  // ほかで消された項目は、画面の順にあっても描かない。
+  // ほかで消されたタスクは、画面の順にあっても描かない。
   const ordered = (localOrder ?? items.map((item) => item.id)).flatMap((id) => {
     const item = byId.get(id);
     return item === undefined ? [] : [item];
@@ -134,7 +134,7 @@ export function useWorkItemOrder(
   const orderIds = ordered.map((item) => item.id);
   const inScope = (id: string) =>
     productId === undefined || byId.get(id)?.productId === productId;
-  // 全体の順から、並べ替えられる項目(着手待ちで、見えている項目)の ID を取り出す。
+  // 全体の順から、並べ替えられるタスク(着手待ちで、見えているタスク)の ID を取り出す。
   const visibleOf = (order: readonly string[]) =>
     reorderableIds(order, byId, productId, now);
   const movableIds = visibleOf(orderIds);
@@ -249,8 +249,8 @@ export function useWorkItemOrder(
     setAnnouncement((previous) => (previous === text ? `${text} ` : text));
   }
 
-  // 全体の順から直前の項目を決める。
-  // 直前の項目は、着手待ちでない項目のこともある。並び順は全体で1本のため。
+  // 全体の順から直前のタスクを決める。
+  // 直前のタスクは、着手待ちでないタスクのこともある。並び順は全体で1本のため。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
     announce(visibleOf(order).indexOf(id) + 1);

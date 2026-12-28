@@ -52,7 +52,7 @@ export const STATUS_LABELS = {
   in_review: "確認待ち",
   reported: "確認待ち",
   merge_checking: "マージ後の CI 待ち",
-  awaiting_children: "サブ項目の完了待ち",
+  awaiting_children: "サブタスクの完了待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",
@@ -73,7 +73,7 @@ export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
 
 /**
  * 画面、`afkctl`、MCP から足せる種別。`WORK_ITEM_KINDS` から、レビューを除いたもの。
- * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。
+ * レビューのタスクは、ラベルを付けた PR から、ファクトリーだけが足す。
  * サーバーの `ADDABLE_KINDS`(src/server/domain/work-item.ts)と同じ並びである。層の向きで import できないので、同じ並びかを、テストで確かめる。
  */
 export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
@@ -108,7 +108,7 @@ export const FIELD_LABELS = {
   patternChosenBy: "実装の前に",
   productId: "プロダクト",
   repository: "リポジトリ",
-  causedBy: "原因の項目",
+  causedBy: "原因のタスク",
   startAfter: "開始日時",
   recording: "録画を残す",
   description: "説明",
@@ -133,9 +133,9 @@ export const ATTRIBUTE_LABELS = {
   postMerge: "マージ後",
   review: "レビュー",
   audit: "監査",
-  originItem: "元の項目",
+  originItem: "元のタスク",
   parent: "親",
-  children: "サブ項目",
+  children: "サブタスク",
   blockedBy: BLOCKED_BY_LABEL,
   blocking: "ブロック先",
   cause: FIELD_LABELS.causedBy,

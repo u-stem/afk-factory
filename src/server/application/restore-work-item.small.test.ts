@@ -5,7 +5,7 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 
 const NOW = new Date("2026-12-21T09:00:00.000Z");
 
-// 項目があるかを決めた保存先で組み立て、渡された ID と時刻を記録する。
+// タスクがあるかを決めた保存先で組み立て、渡された ID と時刻を記録する。
 function setUp(found: boolean) {
   const ids: string[] = [];
   const times: Date[] = [];

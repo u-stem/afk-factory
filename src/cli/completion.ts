@@ -112,21 +112,21 @@ function choiceValues(choices: readonly Choice[]): string[] {
 const DYNAMIC: Readonly<
   Record<DynamicKind, { readonly name: string; readonly message: string }>
 > = {
-  item: { name: "items", message: "作業項目" },
-  "canceled-item": { name: "canceled_items", message: "中止した作業項目" },
+  item: { name: "items", message: "タスク" },
+  "canceled-item": { name: "canceled_items", message: "中止したタスク" },
   "retryable-item": {
     name: "retryable_items",
-    message: "やり直せる作業項目",
+    message: "やり直せるタスク",
   },
   "in-review-item": {
     name: "in_review_items",
-    message: "PR の確認待ちの作業項目",
+    message: "PR の確認待ちのタスク",
   },
   "awaiting-input-item": {
     name: "awaiting_input_items",
-    message: "入力待ちの作業項目",
+    message: "入力待ちのタスク",
   },
-  "done-item": { name: "done_items", message: "完了した作業項目" },
+  "done-item": { name: "done_items", message: "完了したタスク" },
   product: { name: "products", message: "プロダクト" },
 };
 
@@ -419,7 +419,7 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
  * シェルの補完のスクリプトを作る。
  *
  * コマンドの定義(名前、説明、オプションの短い名前と長い名前、値の候補)から作るので、ヘルプと食い違わない。
- * 作業項目の番号とプロダクトの名前は、`afkctl __complete` が、補完のたびにサーバーから引く。
+ * タスクの番号とプロダクトの名前は、`afkctl __complete` が、補完のたびにサーバーから引く。
  *
  * @param shell 出すシェル。
  * @param commands コマンドの定義。ヘルプに出る順。

@@ -38,9 +38,7 @@ describe("deleteConfirmationTitle", () => {
 
 describe("unassignedWorkItemsMessage", () => {
   test("tells how many work items become undecided", () => {
-    expect(unassignedWorkItemsMessage(3)).toBe(
-      "3件の作業項目が未定になります。",
-    );
+    expect(unassignedWorkItemsMessage(3)).toBe("3件のタスクが未定になります。");
   });
 });
 
@@ -170,13 +168,13 @@ describe("repository removal texts", () => {
 
   test("tells how many items need a repository again", () => {
     expect(removeRepositoryConfirmationMessage(2)).toBe(
-      "着手待ち、失敗、マージ後の CI 待ちの2件の作業項目がこのリポジトリを選んでいます。外すと、着手待ちと失敗の項目はリポジトリを選び直すまで始まりません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。",
+      "着手待ち、失敗、マージ後の CI 待ちの2件のタスクがこのリポジトリを選んでいます。外すと、着手待ちと失敗のタスクはリポジトリを選び直すまで始まりません。マージ後の CI 待ちのタスクは、CI を待たずに完了になります。",
     );
   });
 
   test("tells why it cannot be removed", () => {
     expect(REPOSITORY_IN_USE_MESSAGE).toBe(
-      "作業の途中の項目が使っているので外せません。",
+      "作業の途中のタスクが使っているので外せません。",
     );
   });
 });

@@ -33,8 +33,8 @@ import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
-// 保存先は本物(SQLite)、GitHub と git は偽で、元の項目が PR の終わりを取り込んだとき、
-// その PR のレビューの項目が、5分ごとの見張りの回と同じ形で終わるかを確かめる。
+// 保存先は本物(SQLite)、GitHub と git は偽で、元のタスクが PR の終わりを取り込んだとき、
+// その PR のレビューのタスクが、5分ごとの見張りの回と同じ形で終わるかを確かめる。
 
 const AT = new Date("2026-12-09T09:00:00.000Z");
 const ROUND_AT = new Date("2026-12-09T09:05:00.000Z");
@@ -103,7 +103,7 @@ function workItem(
   };
 }
 
-// ファクトリーが PR を作った、確認待ちの項目 origin。PR を作った実行は run-origin。
+// ファクトリーが PR を作った、確認待ちのタスク origin。PR を作った実行は run-origin。
 function addOrigin(
   options: {
     prNumber?: number;
@@ -155,7 +155,7 @@ function pullRequest(
   };
 }
 
-// ラベルを付けた PR を、レビューの項目にする。`status` が確認待ちか、着手待ちで結果が出ているなら、報告のある実行を足す。
+// ラベルを付けた PR を、レビューのタスクにする。`status` が確認待ちか、着手待ちで結果が出ているなら、報告のある実行を足す。
 function addReview(
   id: string,
   options: {
@@ -200,7 +200,7 @@ function addReview(
 
 function build(
   overrides: {
-    /** 真を返した項目を終わらせるとき、保存先が投げる。 */
+    /** 真を返したタスクを終わらせるとき、保存先が投げる。 */
     readonly failFinish?: (id: string) => boolean;
     readonly resolveFails?: boolean;
   } = {},
@@ -253,7 +253,7 @@ function originRun() {
   return run;
 }
 
-// 削除の印のある項目も読むので、保存先を直に引く。
+// 削除の印のあるタスクも読むので、保存先を直に引く。
 function statusOf(id: string) {
   return db.values(sql`SELECT status FROM work_items WHERE id = ${id}`)[0]?.[0];
 }
@@ -444,7 +444,7 @@ describe("the review items of a pull request that ended", () => {
   });
 
   test("leaves a review item that no repository ID can verify", () => {
-    // 実行も、Issue の記録も、プロダクトの登録も、リポジトリの ID を持たない。表記と番号だけでは、作り直したリポジトリの項目と区別できない。
+    // 実行も、Issue の記録も、プロダクトの登録も、リポジトリの ID を持たない。表記と番号だけでは、作り直したリポジトリのタスクと区別できない。
     addOrigin({ repositoryId: null, productId: null });
     // 作り直したリポジトリは、別のプロダクトに、同じ表記で登録されている。
     const products = createSqliteProductRepository(db, {
@@ -657,7 +657,7 @@ describe("the round that comes after", () => {
   });
 });
 
-// 元の項目が PR の終わりを取り込む、3つの道。どれも、同じ項目を、レビューの項目と一緒に終える。
+// 元のタスクが PR の終わりを取り込む、3つの道。どれも、同じタスクを、レビューのタスクと一緒に終える。
 describe("the paths that learn the end of the pull request", () => {
   const START_AT = new Date("2026-12-09T09:00:00.000Z");
 

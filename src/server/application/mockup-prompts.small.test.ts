@@ -39,7 +39,7 @@ test.each(["implementation", "review"] as const)(
   "the lines for the %s put the description and the design before the mockup",
   (reader) => {
     expect(linesOf[reader](FILE).join("\n")).toContain(
-      "作業項目の説明か設計の文と食い違うときは",
+      "タスクの説明か設計の文と食い違うときは",
     );
   },
 );

@@ -65,7 +65,7 @@ const REPLACEMENTS: readonly (readonly [RegExp, string])[] = [
     ),
     REMOVED,
   ],
-  // `(image: 住所)` は、Issue の本文から項目を作るときに、ファクトリーが画像の代わりに置く印である。
+  // `(image: 住所)` は、Issue の本文からタスクを作るときに、ファクトリーが画像の代わりに置く印である。
   [
     new RegExp(
       String.raw`[(（][ \t]*(?:image:[ \t]*)?${REFERENCE}[ \t]*[)）]`,
@@ -111,7 +111,7 @@ function tidied(line: string): string[] {
 }
 
 /**
- * 文から、作業項目の画像への参照を除く。公開する文を、GitHub に書く前に通す。
+ * 文から、タスクの画像への参照を除く。公開する文を、GitHub に書く前に通す。
  *
  * 除くのは、GitHub に添付した画像の住所(置き場は3つ)と、実行の `images/` のパスである。
  * Markdown と HTML の画像は消し、リンクは文字だけを残し、地の文とコードに書いた住所とパスは消す。

@@ -2,7 +2,7 @@
  * 見本の DB に書くための、共通の道具。
  *
  * 見本は、パイプラインを流さずに、サーバーの保存先(リポジトリとストア)へ直に行を書いて作る。
- * 項目は、サーバーが通る状態の移り変わり(`setStatus` と `finish`)を通して動かすので、
+ * タスクは、サーバーが通る状態の移り変わり(`setStatus` と `finish`)を通して動かすので、
  * 状態の履歴は、サーバーが書くものと同じ形になる。
  */
 
@@ -64,7 +64,7 @@ export function stableId(kind: string, key: string): string {
   ].join("-");
 }
 
-/** 項目を足すときの値。 */
+/** タスクを足すときの値。 */
 export type ItemSpec = {
   readonly title: string;
   readonly kind: WorkItemKind;
@@ -81,20 +81,20 @@ export type ItemSpec = {
   readonly patternReason?: string | null;
   /** ファクトリーが、パターンの判断を試みた印を持つか。 */
   readonly patternJudged?: boolean;
-  /** 不具合の項目が、原因として結ぶ項目の鍵。 */
+  /** 不具合のタスクが、原因として結ぶタスクの鍵。 */
   readonly causedBy?: string;
   /** 登録したのは、今から何分前か。 */
   readonly createdAgoMinutes: number;
   /** 開始日時は、今から何分後か。省くと、付けない。 */
   readonly startsInMinutes?: number;
-  /** 「録画を残す」の入切。省くと切。項目の実行にも写す。 */
+  /** 「録画を残す」の入切。省くと切。タスクの実行にも写す。 */
   readonly recording?: boolean;
 };
 
 /** 実行を足すときの値。時刻は、今から遡る分で書く。 */
 export type RunSpec = {
   readonly repository: string;
-  /** 省くと、`showcase/<項目の鍵>` にする。 */
+  /** 省くと、`showcase/<タスクの鍵>` にする。 */
   readonly branch?: string;
   readonly attempt?: number;
   readonly startedAgoMinutes: number;
@@ -127,15 +127,15 @@ export type ShowcaseContext = {
   readonly products: ReturnType<typeof createSqliteProductRepository>;
   /** 今から `minutes` 分前の時刻。 */
   readonly ago: (minutes: number) => Date;
-  /** 項目を着手待ちで足し、鍵に結ぶ。 */
+  /** タスクを着手待ちで足し、鍵に結ぶ。 */
   readonly addItem: (key: string, spec: ItemSpec) => string;
-  /** 項目の足す値を作る。保存先が違う入口(GitHub の Issue など)が、足すときに使う。 */
+  /** タスクの足す値を作る。保存先が違う入口(GitHub の Issue など)が、足すときに使う。 */
   readonly newItem: (key: string, spec: ItemSpec) => NewWorkItem;
-  /** 保存先が違う入口で足した項目を、鍵に結ぶ。 */
+  /** 保存先が違う入口で足したタスクを、鍵に結ぶ。 */
   readonly register: (key: string, id: string) => void;
-  /** 項目の実行を足し、鍵に結ぶ。`runKey` は、見本の中で一意にする。 */
+  /** タスクの実行を足し、鍵に結ぶ。`runKey` は、見本の中で一意にする。 */
   readonly addRun: (itemKey: string, runKey: string, spec: RunSpec) => string;
-  /** 項目の状態を移す。終わった状態(完了と中止)へは `finish` で移す。 */
+  /** タスクの状態を移す。終わった状態(完了と中止)へは `finish` で移す。 */
   readonly move: (
     itemKey: string,
     from: WorkItemStatus,
@@ -146,7 +146,7 @@ export type ShowcaseContext = {
       readonly runKey?: string;
     },
   ) => void;
-  /** 項目の ID を引く。足していなければ投げる。 */
+  /** タスクの ID を引く。足していなければ投げる。 */
   readonly itemId: (key: string) => string;
   /** 実行の ID を引く。足していなければ投げる。 */
   readonly runId: (key: string) => string;

@@ -16,8 +16,8 @@ export type WithdrawChangeRequest = (
  * 取り下げられるのは、実行を始めていない依頼だけである。
  * 取り下げた依頼は消さず、取り下げた時刻を書く。
  *
- * @param deps 作業項目と修正依頼の保存先と、時刻の ports。
- * @returns 項目がないか消してあれば `not_found` を、取り下げる依頼がなければ `not_withdrawable` を、取り下げたら成功を返す関数。
+ * @param deps タスクと修正依頼の保存先と、時刻の ports。
+ * @returns タスクがないか消してあれば `not_found` を、取り下げる依頼がなければ `not_withdrawable` を、取り下げたら成功を返す関数。
  */
 export function createWithdrawChangeRequest(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;

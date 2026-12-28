@@ -114,8 +114,8 @@ export function createSqliteCommentIntakeStore(
           ) {
             return { kind: "refused" };
           }
-          // 依頼を作るのも、足すのも、確認待ちの項目だけである。項目は、待っている間に動いたかもしれない。
-          // 並んでいる依頼が残ったまま、項目が確認待ちを離れることがある(PR がマージされたなど)。
+          // 依頼を作るのも、足すのも、確認待ちのタスクだけである。タスクは、待っている間に動いたかもしれない。
+          // 並んでいる依頼が残ったまま、タスクが確認待ちを離れることがある(PR がマージされたなど)。
           const inReview = tx
             .select({ id: workItems.id })
             .from(workItems)

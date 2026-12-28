@@ -19,7 +19,7 @@ import { logRunOptions } from "@/client/features/work-items/lib/work-log";
  * 名前は、値の要素(`SelectValue`)を `aria-labelledby` で指して付ける。
  * Radix の引き金は `role="combobox"` のボタンで、内容から名前を作る保証がないため。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param value 選んでいる実行の ID。
  * @param onSelect 回を選んだときに、実行の ID を渡す。
  */

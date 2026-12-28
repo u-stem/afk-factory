@@ -910,7 +910,7 @@ describe("the MCP entry with a real database", () => {
 
   // クライアントは、答えを受け取る前に接続が切れると、同じ操作を呼び直す。
   describe("a call that is repeated", () => {
-    // 進行中の実行を持つ項目を作る。実行が書く移り変わりと同じ値を、保存先に書く。
+    // 進行中の実行を持つタスクを作る。実行が書く移り変わりと同じ値を、保存先に書く。
     async function addRunning() {
       const id = await addItem();
       createSqliteRunRepository(db).add({
@@ -1097,7 +1097,7 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  // 監査は、ファクトリーが調査の項目として足す。頼みの文は決まった文なので、MCP の入口からは変えられない。
+  // 監査は、ファクトリーが調査のタスクとして足す。頼みの文は決まった文なので、MCP の入口からは変えられない。
   describe("an audit that the factory added for a merged pull request", () => {
     function addAudit() {
       const now = new Date();
@@ -1234,7 +1234,7 @@ describe("the MCP entry with a real database", () => {
   });
 
   describe("an item that waits for input", () => {
-    // 進行中の実行が止まって、入力待ちになった項目を作る。実行が書く移り変わりと同じ値を、保存先に書く。
+    // 進行中の実行が止まって、入力待ちになったタスクを作る。実行が書く移り変わりと同じ値を、保存先に書く。
     async function addWaiting() {
       const id = await addItem();
       const now = new Date();

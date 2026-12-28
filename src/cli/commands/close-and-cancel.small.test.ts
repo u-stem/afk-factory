@@ -94,7 +94,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("afkctl close-and-cancel", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        "afkctl: この項目はいま PR を閉じて中止にできません。\n  今の状態: 確認待ち\n",
+        "afkctl: このタスクはいま PR を閉じて中止にできません。\n  今の状態: 確認待ち\n",
       ]);
     },
   );
@@ -121,7 +121,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目の PR は確かめたものから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
+      "afkctl: このタスクの PR は確かめたものから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
     ]);
   });
 
@@ -145,7 +145,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR は閉じましたが、項目はまだ中止になっていません。\n  項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。\n",
+      "afkctl: PR は閉じましたが、タスクはまだ中止になっていません。\n  タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。\n",
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられたか確かめられませんでした。\n  GitHub で PR を確かめてください。項目は変えていません。\n",
+      "afkctl: PR を閉じられたか確かめられませんでした。\n  GitHub で PR を確かめてください。タスクは変えていません。\n",
     ]);
   });
 

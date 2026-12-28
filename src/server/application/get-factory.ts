@@ -93,7 +93,7 @@ type Factory = {
    */
   readonly usageBlockingWindow: UsageWindow | null;
   /**
-   * 実行が進行中か、実行の流れが動いているか。項目が消えていれば、実行はないものとする。
+   * 実行が進行中か、実行の流れが動いているか。タスクが消えていれば、実行はないものとする。
    * 画面が、読み直しを続けるかを決めるのに使う。
    */
   readonly running: boolean;
@@ -114,9 +114,9 @@ type Factory = {
   readonly holdUntilMs: number | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
-  /** 開いた PR が人の確認を待っている作業項目の数。確認待ちと、修正の実行が動いている項目を数える。 */
+  /** 開いた PR が人の確認を待っているタスクの数。確認待ちと、修正の実行が動いているタスクを数える。 */
   readonly inReviewCount: number;
-  /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
+  /** 一時停止のタスクの数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
   /** 人の答えを待っている入力待ちの止まりの数。PR の確認待ちと一緒に、着手の上限に数える。 */
   readonly awaitingInputCount: number;
@@ -139,14 +139,14 @@ type Factory = {
   readonly usageLimitEndsAtMs: number | null;
   /** エージェントに検証の失敗を直させる回数の上限。 */
   readonly fixLimit: number;
-  /** 着手できない印のある作業項目。 */
+  /** 着手できない印のあるタスク。 */
   readonly blocked: ReturnType<StartBlocks["list"]>;
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
   /**
-   * 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
+   * 確認待ちのタスクの PR のうち、人が確かめられるようになったもの。`afkctl wait` が、タスクを指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
    * 確かめられるのは、PR の先頭のコミットの CI が終わって落ちておらず(`PullRequestCi`、`CurrentCiRepair`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
-   * 修正の実行が動いている項目は、確認待ちでないので含まれない。
+   * 修正の実行が動いているタスクは、確認待ちでないので含まれない。
    */
   readonly checkablePullRequests: readonly CheckablePullRequest[];
   /** 動いているサーバーの版。起動のときに決めた値で、動いている間は変わらない。 */
@@ -171,14 +171,14 @@ type Factory = {
 };
 
 /**
- * 人が確かめられるようになった、確認待ちの項目の PR。
+ * 人が確かめられるようになった、確認待ちのタスクの PR。
  *
  * `key` は、PR を作った実行と、PR の先頭のコミットで決める。修正で先頭が動けば、別の鍵になる。
  */
 type CheckablePullRequest = {
   readonly key: string;
   readonly workItemId: string;
-  /** 項目の番号。`afkctl` が項目を指す番号である。 */
+  /** タスクの番号。`afkctl` がタスクを指す番号である。 */
   readonly workItemNumber: number;
   readonly title: string;
   readonly prNumber: number;
@@ -194,7 +194,7 @@ export type GetFactory = () => Promise<Factory>;
 // 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
 const UNREAD_CONFIG_POLLING_MS = 60 * 1000;
 
-// マージのコミットの CI を待つ項目から、人に知らせる問題を持つものを選ぶ。
+// マージのコミットの CI を待つタスクから、人に知らせる問題を持つものを選ぶ。
 function mergeProblems(
   checks: ReturnType<PostMergeWatchStore["listChecking"]>,
   now: Date,
@@ -224,7 +224,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
- * @param deps 動いているサーバーの版、新しいリリースの見張り、Issue と PR の読み込みの様子、設定と実行と作業項目と修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
+ * @param deps 動いているサーバーの版、新しいリリースの見張り、Issue と PR の読み込みの様子、設定と実行とタスクと修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
  * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、サーバーの版、新しいリリースの状態、Issue と PR の読み込みの様子を返す関数。
  */
@@ -266,7 +266,7 @@ export function createGetFactory(deps: {
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
-  /** 確認待ちの PR が、レビューと修正依頼の何を待っているかの読み。待つ間は、PR を確かめられるとしない。項目の詳細と同じものを渡す。 */
+  /** 確認待ちの PR が、レビューと修正依頼の何を待っているかの読み。待つ間は、PR を確かめられるとしない。タスクの詳細と同じものを渡す。 */
   readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf" | "requestWaitOf">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
@@ -292,13 +292,13 @@ export function createGetFactory(deps: {
     ProductExtensionChecks,
     "last" | "requestedAt"
   >;
-  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
+  /** 確認待ちのレビューのタスクが、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
-  /** 確認待ちのレビューの項目が、指摘がなく、GitHub への投稿が片づくのを待っているかを決める読み。待っている間は、人の出番にしない。 */
+  /** 確認待ちのレビューのタスクが、指摘がなく、GitHub への投稿が片づくのを待っているかを決める読み。待っている間は、人の出番にしない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
-  /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
+  /** 元の Issue の変化。知らせる変化を持つタスクを、人の出番にするために、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
-  /** マージのコミットの CI を待つ項目。CI の失敗と、終わらないまま長さが過ぎたものを、人の出番にするために読む。 */
+  /** マージのコミットの CI を待つタスク。CI の失敗と、終わらないまま長さが過ぎたものを、人の出番にするために読む。 */
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   /** 入になっている定期の確認と、流している回。 */
   readonly scheduledChecks: Pick<
@@ -408,7 +408,7 @@ export function createGetFactory(deps: {
       );
   }
 
-  // GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。
+  // GitHub のコメントの受け取りを、上限のために止めている、確認待ちのタスクの PR。
   // 先頭が違うための止めは、ここに含めない。ほかの人が push したことは、人の出番ではないため。
   function pausedIntakes() {
     return inReviewPullRequests(deps.runs.listInReview())
@@ -449,17 +449,17 @@ export function createGetFactory(deps: {
       });
   }
 
-  // 既定のブランチと衝突している、確認待ちの項目の PR。
+  // 既定のブランチと衝突している、確認待ちのタスクの PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
   // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない。決めは `conflictNeedsPerson` にある。
-  // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
-  // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
+  // 初期設定のタスクも含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
+  // `listInReview` は確認待ちのタスクだけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れたタスクを、ここで外す。
   function conflictingPullRequests(
     automatedIdle: ReturnType<typeof automatedWorkIdle>,
   ) {
     const seen = new Set<string>();
     return deps.runs.listInReview().flatMap((run) => {
-      // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+      // 新しい順に並ぶので、タスクごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
       return conflictNeedsPerson(
@@ -472,13 +472,13 @@ export function createGetFactory(deps: {
     });
   }
 
-  // 人が動かないと進まない、CI の失敗を持つ、確認待ちの項目の PR。人に渡した失敗でも、CI が動いている間は含めない。
+  // 人が動かないと進まない、CI の失敗を持つ、確認待ちのタスクの PR。人に渡した失敗でも、CI が動いている間は含めない。
   // 修正依頼が並んでいて、ひとりでに始まるときは含めない。修正が先頭を替え、CI が動き直すため。PR の待ち(`judgePullRequestWait`)と同じ決まりである。
-  // 初期設定の項目も含める。
+  // 初期設定のタスクも含める。
   function failedCis() {
     const seen = new Set<string>();
     return deps.runs.listInReview().flatMap((run) => {
-      // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+      // 新しい順に並ぶので、タスクごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
       const repair = deps.ciRepair(run.id);
@@ -491,8 +491,8 @@ export function createGetFactory(deps: {
     });
   }
 
-  // 確認待ちの項目の PR のうち、人が確かめられるようになったもの(`Factory["checkablePullRequests"]`)。
-  // CI の終わりを先に確かめ、終わっていない PR では、項目とレビューを引かない。
+  // 確認待ちのタスクの PR のうち、人が確かめられるようになったもの(`Factory["checkablePullRequests"]`)。
+  // CI の終わりを先に確かめ、終わっていない PR では、タスクとレビューを引かない。
   function checkablePullRequests(
     findById: (id: string) => ReturnType<typeof deps.workItems.findById>,
   ): CheckablePullRequest[] {
@@ -547,14 +547,14 @@ export function createGetFactory(deps: {
       runs: deps.runs,
       workItems: deps.workItems,
     });
-    // 人の出番を集める間に、同じ項目を2度は引かない。元の Issue の変化は、状態と名前の両方に、同じ項目を使う。
+    // 人の出番を集める間に、同じタスクを2度は引かない。元の Issue の変化は、状態と名前の両方に、同じタスクを使う。
     const found = new Map<string, ReturnType<typeof deps.workItems.findById>>();
     const findById = (id: string) => {
       if (!found.has(id)) found.set(id, deps.workItems.findById(id));
       return found.get(id);
     };
     const idleReason = deps.state.lastIdleReason();
-    // 修正の実行が動いている項目も、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
+    // 修正の実行が動いているタスクも、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
     const awaitingInputCount = deps.inputRequests.countUnanswered();
     const gateReviewCount = countGateReviews(paused);
@@ -610,9 +610,9 @@ export function createGetFactory(deps: {
         answeredRevisions: answeredRevisions(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
-        // 指摘の修正かその後の再レビューを待っているレビューの項目は、人の出番ではない。
-        // 指摘がなく、GitHub への投稿が片づくのを待っているレビューの項目も、片づけばファクトリーが完了にするので、人の出番ではない。
-        // 投稿を待つ読みを先に流す。その読みは、軽い確かめ(レビューの項目か、報告に指摘がないか)から行い、指摘の修正の待ちは、最後に1回だけ読む。
+        // 指摘の修正かその後の再レビューを待っているレビューのタスクは、人の出番ではない。
+        // 指摘がなく、GitHub への投稿が片づくのを待っているレビューのタスクも、片づけばファクトリーが完了にするので、人の出番ではない。
+        // 投稿を待つ読みを先に流す。その読みは、軽い確かめ(レビューのタスクか、報告に指摘がないか)から行い、指摘の修正の待ちは、最後に1回だけ読む。
         reportedRuns: deps.runs.listReported().filter(
           (run) =>
             !deps.cleanReviews.awaitsPost(run.workItemId) &&
@@ -631,7 +631,7 @@ export function createGetFactory(deps: {
             now: deps.clock.now(),
           }),
         ),
-        // 知らせるかの決めは、詳細と一覧と同じ関数にある。終わった項目は含まれない。
+        // 知らせるかの決めは、詳細と一覧と同じ関数にある。終わったタスクは含まれない。
         issueChanges: listPendingChangeItems(
           deps.issues,
           (id) => findById(id)?.status,

@@ -179,7 +179,7 @@ type World = {
   /** 前に始めた、CI の修正の数。 */
   fixed: number;
   ciFixLimit: number;
-  /** 項目に、修正の依頼が並んでいるか。 */
+  /** タスクに、修正の依頼が並んでいるか。 */
   queued: boolean;
   /** 修正の依頼を並べた失敗。 */
   fixes: readonly CiFix[] | "throw";
@@ -605,7 +605,7 @@ describe("a failed CI that is not looked into", () => {
     ["it was given up", { repair: { ...REPAIR, state: "gave_up" } }],
     ["it has no pull request", { runs: [{ ...ORIGIN, prNumber: null }] }],
     ["the head changed", { seen: { ...OPEN, headSha: MAIN } }],
-    // 人が作った PR は、確認待ちの項目の実行に入らない。
+    // 人が作った PR は、確認待ちのタスクの実行に入らない。
     ["the factory made no pull request", { runs: [] }],
   ])("writes and reads nothing when %s", async (_name, change) => {
     const { round, writes, reads } = setUp(change);

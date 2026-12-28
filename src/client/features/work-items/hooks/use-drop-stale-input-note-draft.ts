@@ -6,13 +6,13 @@ import {
 } from "@/client/features/work-items/lib/input-request";
 
 /**
- * 項目がもう入力を待っていないときと、別の止まりに書いた補足の下書きを捨てる(`isInputNoteDraftStale`)。
+ * タスクがもう入力を待っていないときと、別の止まりに書いた補足の下書きを捨てる(`isInputNoteDraftStale`)。
  *
- * 詳細の画面が、項目の状態を見るたびに確かめる。カードは、入力を待っている間しか開けないので、ここで捨てる。
+ * 詳細の画面が、タスクの状態を見るたびに確かめる。カードは、入力を待っている間しか開けないので、ここで捨てる。
  * 子の部品の効果の後に動くので、開いたときに読み戻した下書きの書き直しも、ここで消える。
  * ただし、開いている間に止まりが替わったときは、カードが新しい止まりの下書きとして書き直すので、残る。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param stopId 今、入力を待っている止まりの ID。待っていなければ null。
  */
 export function useDropStaleInputNoteDraft(

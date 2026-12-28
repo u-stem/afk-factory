@@ -1,4 +1,4 @@
-// 画面の当て方(終わっていない項目と、届く前の答えの絞り込み)と、サーバーの当て方(終わった項目の SQL)が、同じ項目に当たることを確かめる。
+// 画面の当て方(終わっていないタスクと、届く前の答えの絞り込み)と、サーバーの当て方(終わったタスクの SQL)が、同じタスクに当たることを確かめる。
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { matchesSearch } from "@/client/features/work-items/lib/work-item-search";

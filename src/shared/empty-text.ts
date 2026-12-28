@@ -1,10 +1,10 @@
 /**
- * 終わっていない項目がないときの文を決める。画面の一覧と `afkctl list` が使う。
+ * 終わっていないタスクがないときの文を決める。画面の一覧と `afkctl list` が使う。
  *
- * 終わった項目があれば、項目がないのではなく、終わっていない項目がないことを伝える。
+ * 終わったタスクがあれば、タスクがないのではなく、終わっていないタスクがないことを伝える。
  *
  * @param inProduct プロダクトのページか。
- * @param doneCount 同じ範囲(全体か、そのプロダクト)の、終わった項目の数。
+ * @param doneCount 同じ範囲(全体か、そのプロダクト)の、終わったタスクの数。
  * @returns 空の表示の文。
  */
 export function unfinishedEmptyText(
@@ -13,15 +13,15 @@ export function unfinishedEmptyText(
 ): string {
   const scope = inProduct ? "このプロダクトの" : "";
   return doneCount === 0
-    ? `${scope}作業項目はまだありません。`
-    : `${scope}終わっていない作業項目はありません。`;
+    ? `${scope}タスクはまだありません。`
+    : `${scope}終わっていないタスクはありません。`;
 }
 
-// 終わった項目がないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
-const DONE_EMPTY_TEXT = "終了した作業項目はまだありません。";
+// 終わったタスクがないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
+const DONE_EMPTY_TEXT = "終了したタスクはまだありません。";
 
 /**
- * 終わった項目がないときの文を決める。画面の履歴と `afkctl list --done` が使う。
+ * 終わったタスクがないときの文を決める。画面の履歴と `afkctl list --done` が使う。
  *
  * @param inProduct プロダクトのページか。
  * @returns 空の表示の文。

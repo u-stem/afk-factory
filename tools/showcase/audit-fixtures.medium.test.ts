@@ -22,7 +22,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行を、`count` 件足す。実行は、PR を作った項目に属する。
+// PR を作った実行を、`count` 件足す。実行は、PR を作ったタスクに属する。
 function addPullRequests(count: number): void {
   const items = createSqliteWorkItemRepository(db);
   const runRepository = createSqliteRunRepository(db);

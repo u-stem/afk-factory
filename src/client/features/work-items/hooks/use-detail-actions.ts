@@ -65,7 +65,7 @@ function useOpensDialog(setOpen: (open: boolean) => void): ActionControl {
 /**
  * 詳細の画面の、状態の操作。上の帯のボタン、「…」のメニュー、⌘K のコマンドが、同じ操作を共有する。
  *
- * @param item 操作する作業項目。
+ * @param item 操作するタスク。
  * @param run 今の実行。着手待ちは undefined。
  * @param dialogs 操作が開くダイアログ。
  * @returns 操作ごとの状態(`controls`)と始める関数(`starts`)、今できる操作(`actions`)、
@@ -86,7 +86,7 @@ export function useDetailActions(
   run: Run | undefined,
   dialogs: DetailDialogSet,
 ) {
-  // 今の実行が修正の実行なら、中止しても元に戻せない(項目は確認待ちに戻る)。
+  // 今の実行が修正の実行なら、中止しても元に戻せない(タスクは確認待ちに戻る)。
   const actionTarget = {
     id: item.id,
     title: item.title,
@@ -152,7 +152,7 @@ export function useDetailActions(
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
-  // サブ項目に分けた親は、やり直せないので、「やり直す」を置かない。
+  // サブタスクに分けた親は、やり直せないので、「やり直す」を置かない。
   const actions = useMemo(
     () =>
       withoutSplitRetry(

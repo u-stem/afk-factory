@@ -35,7 +35,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。依頼 request-1 が並んでいる。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク item-a。依頼 request-1 が並んでいる。
 function inReviewWithRequest() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -364,7 +364,7 @@ describe("the automatic resolution in one round of the sync", () => {
     return { sync, conflicts };
   }
 
-  // PR を作った実行が push したコミットと、既定のブランチを持つ、確認待ちの項目。並んでいる依頼はない。
+  // PR を作った実行が push したコミットと、既定のブランチを持つ、確認待ちのタスク。並んでいる依頼はない。
   function inReviewWithoutRequest() {
     const { requests, runs } = inReviewWithRequest();
     requests.withdrawQueued("item-a", AT);

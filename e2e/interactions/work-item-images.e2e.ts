@@ -102,7 +102,7 @@ test("the readiness check from the edit dialog is told how many images the item 
   const sent = page.waitForRequest(/\/api\/work-items\/readiness$/);
 
   await page
-    .getByRole("dialog", { name: "作業項目を編集" })
+    .getByRole("dialog", { name: "タスクを編集" })
     .getByRole("button", { name: "不足を確かめる" })
     .press("Enter");
 

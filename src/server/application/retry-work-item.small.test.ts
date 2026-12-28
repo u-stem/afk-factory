@@ -81,21 +81,21 @@ function run(id: string, branch: string): Run {
 }
 
 type Options = {
-  /** null なら、作業項目はない。 */
+  /** null なら、タスクはない。 */
   status?: WorkItemStatus | null;
-  /** 項目の追加元。既定は画面。 */
+  /** タスクの追加元。既定は画面。 */
   source?: WorkItemSource;
   runs?: readonly Run[];
   moved?: boolean;
-  /** 項目の実行の流れが、止めた後もまだ動いている。 */
+  /** タスクの実行の流れが、止めた後もまだ動いている。 */
   active?: boolean;
   /** worktree を消すと投げる例外。 */
   removeError?: Error;
-  /** 項目に開いた止まりがあるか。既定は、入力待ちと中止の項目にだけある。 */
+  /** タスクに開いた止まりがあるか。既定は、入力待ちと中止のタスクにだけある。 */
   openStop?: boolean;
   /** 止まりを閉じようとしたときに返す値。既定は true。 */
   closes?: boolean;
-  /** 項目が、設計でサブ項目に分けた親か。 */
+  /** タスクが、設計でサブタスクに分けた親か。 */
   split?: boolean;
 };
 
@@ -108,7 +108,7 @@ const CLEANUP: RunCleanup = {
   dueAtMs: NOW.getTime() + 1000,
 };
 
-// 項目の開いた止まり。中身は、やり直すが見ない。
+// タスクの開いた止まり。中身は、やり直すが見ない。
 const STOP = {
   id: "stop-1",
   workItemId: "item-1",

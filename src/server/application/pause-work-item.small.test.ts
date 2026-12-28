@@ -75,14 +75,14 @@ const RUN: Run = {
 };
 
 type Options = {
-  /** null なら、作業項目はない。 */
+  /** null なら、タスクはない。 */
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
   runResult?: RunResult | null;
   /** 実行が、確認待ちの PR を直す修正の実行か。 */
   revision?: boolean;
   canStop?: boolean;
-  /** 状態を書く前に、作業項目がほかの状態へ移っていたとき。 */
+  /** 状態を書く前に、タスクがほかの状態へ移っていたとき。 */
   moved?: boolean;
 };
 

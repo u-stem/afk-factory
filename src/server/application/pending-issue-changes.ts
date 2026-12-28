@@ -20,9 +20,9 @@ export type PendingIssueChanges = {
  * 元の Issue の変化を、知らせるものとして数えるかを決める。
  *
  * 詳細の知らせ(`issue.changes`)、一覧の行の印、人の出番(`issue_changed`)が、この1つの決めを使う。
- * 終わった項目(完了と中止)と、マージ後の CI 待ちの項目は、知らせない。時刻のない変化も、見せられないので知らせない。
+ * 終わったタスク(完了と中止)と、マージ後の CI 待ちのタスクは、知らせない。時刻のない変化も、見せられないので知らせない。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  * @param changes 保存先が持つ変化(`IssueIntakeStore.findChanges`)。なければ null。
  * @returns 知らせる変化。知らせないときは null。
  */
@@ -44,13 +44,13 @@ export function pendingIssueChanges(
 }
 
 /**
- * 知らせる変化を持つ作業項目を、まとめて返す。1回の読みで済ませ、項目ごとには読まない。
+ * 知らせる変化を持つタスクを、まとめて返す。1回の読みで済ませ、タスクごとには読まない。
  *
  * 知らせるかは、1件の読み(`pendingIssueChanges`)と同じ決めで選ぶ。
  *
  * @param issues 変化をまとめて読む保存先。
- * @param statusOf 作業項目の状態を引く関数。項目がなければ undefined を返す。
- * @returns 項目の ID と、知らせる変化と、見張りの起点(`since`)。保存先が返した順(作業項目の通し番号の順)。
+ * @param statusOf タスクの状態を引く関数。タスクがなければ undefined を返す。
+ * @returns タスクの ID と、知らせる変化と、見張りの起点(`since`)。保存先が返した順(タスクの通し番号の順)。
  */
 export function listPendingChangeItems(
   issues: Pick<IssueIntakeStore, "listChanges">,

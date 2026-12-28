@@ -20,8 +20,8 @@ const FIELD_ORDER = ["note"] as const satisfies readonly RedoErrorField[];
 /** やり直しのダイアログに出すエラー。 */
 export type RedoFormErrors = SharedFormErrors<RedoErrorField>;
 
-/** 項目か実行がないときの、ダイアログのエラーの文。 */
-export const REDO_NOT_FOUND_MESSAGE = "この項目は見つかりません。";
+/** タスクか実行がないときの、ダイアログのエラーの文。 */
+export const REDO_NOT_FOUND_MESSAGE = "このタスクは見つかりません。";
 
 /**
  * 注文が、何も書いていないのと同じか。送れるかを決めるのに使う。
@@ -86,7 +86,7 @@ export function redoFailureErrors(
 /**
  * 設計のやり直しを頼めなかったときに、画面を読み直すか。
  *
- * 見せた文書が今と違うときと、項目がないときは、画面が古いので、読み直して今の状態を出す。
+ * 見せた文書が今と違うときと、タスクがないときは、画面が古いので、読み直して今の状態を出す。
  *
  * @param failure やり直しを頼んだ結果のうち、失敗のもの。
  */

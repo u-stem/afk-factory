@@ -70,20 +70,20 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * 止まっているのは、その文書の門か、パターンでその後の文書の門である。要件のやり直しは、設計の門でも頼める。
  * その文書の門では、実行の文書を、人がまだ承認していないこと。後の文書の門では、流れのいちばん新しい文書を、人が承認してあること。
  * 門をまとめた流れ(`combinesGates`)の設計の門では、承認していない要件のやり直しも受ける。
- * 作業項目が一時停止でないか、実行が止まる理由の一時停止でないか、文書の記録がないか、「再開」を押してあるか、
+ * タスクが一時停止でないか、実行が止まる理由の一時停止でないか、文書の記録がないか、「再開」を押してあるか、
  * この流れで頼めるやり直しの上限(設定の `gateRedoLimit`)に達しているか、作業のフォルダがなければ `conflict` にする。
  * 上限は、前の文書を書き直した後は、その新しい版の後に頼んだ分だけを数える(`currentRedosOf`)。
  * 作業のフォルダがないときは `worktree_missing` にする。やり直しの実行が、同じ名前の失敗になるため。
- * 今の設定の金額か時間の上限(項目の効いているプロダクトが上書きしていれば、その値)が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
+ * 今の設定の金額か時間の上限(タスクの効いているプロダクトが上書きしていれば、その値)が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
  * 新しい実行は、パターンでその後の文書も書くので、その後の文書の予備も合わせて確かめる(`limitsWhileWriting`)。
  * どちらも、前の実行には触れない。人は、承認するか、設定を直してやり直すか、中止できる。
- * 作業のフォルダを確かめた後に、項目と実行と文書を読み直してから書く(`approve-gate-document.ts` と同じ形)。待つ間に承認、中止、ほかのやり直しがあれば `conflict`。
+ * 作業のフォルダを確かめた後に、タスクと実行と文書を読み直してから書く(`approve-gate-document.ts` と同じ形)。待つ間に承認、中止、ほかのやり直しがあれば `conflict`。
  * 文書は実行ごとに1件で書き換えないので、やり直しは新しい実行を足し、前の実行を終える(`WorkItemRepository.redoGate`)。
  * 新しい実行は、前の実行の作業のフォルダとブランチを使い、文書の段階から始める。「再開」を押した一時停止として足すので、
  * 着手の確かめが、ほかの再開と同じに、枠が空いたら始める。書いた後に、着手を確かめさせる(`onMayStart`)。
  *
- * @param deps 作業項目、実行、要件と設計、やり直しの保存先、git の ports、実行の場所の置き場、時刻と ID の ports、着手を確かめさせる関数。
- * @returns 文書、作業項目と実行の ID、見せた文書の指紋と注文を受け取り、成功か理由を返す関数。
+ * @param deps タスク、実行、要件と設計、やり直しの保存先、git の ports、実行の場所の置き場、時刻と ID の ports、着手を確かめさせる関数。
+ * @returns 文書、タスクと実行の ID、見せた文書の指紋と注文を受け取り、成功か理由を返す関数。
  */
 export function createRedoGateDocument(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "redoGate">;
@@ -99,7 +99,7 @@ export function createRedoGateDocument(deps: {
   readonly designRedos: Pick<GateRedoRepository, "listInFlow">;
   readonly requirementsRedos: Pick<GateRedoRepository, "listInFlow">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
-  /** 項目のプロダクトの、実行の上限の上書きを読む。 */
+  /** タスクのプロダクトの、実行の上限の上書きを読む。 */
   readonly products: Pick<ProductRepository, "findRunLimits">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
@@ -108,7 +108,7 @@ export function createRedoGateDocument(deps: {
   readonly ids: IdGenerator;
   readonly onMayStart: () => void;
 }): RedoGateDocument {
-  // 作業項目と止めた実行と文書を読み、やり直せるかを決める。やり直せるなら、実行と、着手のコミットを返す。
+  // タスクと止めた実行と文書を読み、やり直せるかを決める。やり直せるなら、実行と、着手のコミットを返す。
   function redoable(
     document: GateDocument,
     workItemId: string,
@@ -161,10 +161,10 @@ export function createRedoGateDocument(deps: {
     const first = redoable(document, workItemId, runId, input.digest);
     if (!first.ok) return first;
     // 新しい実行は、費用と時間を0から数える。今の設定が、文書の上限と予備を払えなければ、前の実行に触れずに断る。
-    // 払えないまま書くと、新しい実行が失敗にして、承認できる文書と注文が、項目の失敗の中に消えるため。
+    // 払えないまま書くと、新しい実行が失敗にして、承認できる文書と注文が、タスクの失敗の中に消えるため。
     // やり直しの実行は、やり直す文書と、パターンでその後の文書を書く(`documentsWrittenBy`)ので、その後の文書の予備も払えるかを見る。
     const [, ...after] = documentsFrom(first.pattern, document);
-    // 上限は、新しい実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる(`readRunSettings`)。
+    // 上限は、新しい実行が始めるときに読む値と同じく、タスクのプロダクトの上書きを重ねる(`readRunSettings`)。
     const settings = readRunSettings(deps, first.productId);
     const own = stageLimitsOf(settings)[document];
     const cap = documentCap(limitsWhileWriting(document, after, own), {

@@ -87,7 +87,7 @@ function jsonOf(text: string): unknown {
   }
 }
 
-// 初期設定の項目の PR の文の、頼む形。`--json-schema` は、この形から作る。
+// 初期設定のタスクの PR の文の、頼む形。`--json-schema` は、この形から作る。
 // 長さの上限(`SETUP_PR_LIMITS`と、本文の`PR_BODY_LIMIT`)は、頼む形に書く。上限を超えた答えは、決まった形でないものとして扱う。PR の本文が、GitHub の上限を超えないようにするため。
 const setupPrTextAsked = z.object({
   title: z.string().max(SETUP_PR_LIMITS.title),
@@ -111,7 +111,7 @@ const setupPrTextSchema = setupPrTextAsked.extend({
 });
 
 /**
- * 初期設定の項目の PR の文の形。題と本文に、見てほしい点と、入れなかったコマンドを足す。
+ * 初期設定のタスクの PR の文の形。題と本文に、見てほしい点と、入れなかったコマンドを足す。
  */
 export const SETUP_PR_TEXT_FORMAT: SetupPrTextFormat = {
   jsonSchema: toAgentJsonSchema(setupPrTextAsked),

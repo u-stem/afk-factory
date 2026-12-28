@@ -153,7 +153,7 @@ const TARGET: PullRequestTarget = {
   relabelKept: false,
 };
 
-// 保存先の偽物。項目の実行は、項目の ID ごとに新しい順で渡す。
+// 保存先の偽物。タスクの実行は、タスクの ID ごとに新しい順で渡す。
 function setUp(
   options: {
     items?: readonly WorkItem[];

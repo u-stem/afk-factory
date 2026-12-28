@@ -200,9 +200,9 @@ const MAYBE_SENT: readonly GhFailure[] = [
 /**
  * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更か、取り込み先の新しい変更との組み合わせが原因の失敗に、修正の依頼を並べるユースケースを作る。
  *
- * PR の取り込みが記録した失敗(`detected` と `rerun`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
+ * PR の取り込みが記録した失敗(`detected` と `rerun`)のうち、確認待ちのタスクの、ファクトリーが作った PR のものだけを扱う。
  * 失敗ごとの流れは、次のとおり。
- * 1. 始めてよいかを確かめる(`judgeCiRepair`)。始めなければ、理由を書く。理由は、項目の画面と、人の出番に出る
+ * 1. 始めてよいかを確かめる(`judgeCiRepair`)。始めなければ、理由を書く。理由は、タスクの画面と、人の出番に出る
  * 2. 失敗したチェックとログを、GitHub から読む
  * 3. 依存の取得の失敗だけのジョブを、決まった形の行から見分ける(`isFetchFailureOnly`)
  * 4. 残りのジョブの原因を、道具を渡さないエージェントに、1回だけ答えさせる(`judgeWithoutTools`)
@@ -305,7 +305,7 @@ function followFix(deps: Deps, fix: CiFix): void {
 function isStaleFix(deps: Deps, { originRunId, headSha }: CiFix): boolean {
   const run = deps.runs.listInReview().find(({ id }) => id === originRunId);
   const pullRequest = deps.ci.seen(originRunId);
-  // 確認待ちでない項目の依頼は、項目が動くときに取り下げられる。まだ読んでいない PR は、取り込みを待つ。
+  // 確認待ちでないタスクの依頼は、タスクが動くときに取り下げられる。まだ読んでいない PR は、取り込みを待つ。
   if (run === undefined || pullRequest === undefined) return false;
   // CI を読めなかった回(`ci` がない)は、落ちたままとして扱う。
   if (
@@ -351,11 +351,11 @@ function backOff(deps: Deps, { repository }: PullRequestRun): Outcome {
   return LATER;
 }
 
-// 確認待ちの項目ごとの、今の PR の、見つけたままか、流し直した失敗。初期設定の項目の PR も含める。始めない理由を書くため。
+// 確認待ちのタスクごとの、今の PR の、見つけたままか、流し直した失敗。初期設定のタスクの PR も含める。始めない理由を書くため。
 function targetsOf(deps: Deps): readonly Target[] {
   const seen = new Set<string>();
   return deps.runs.listInReview().flatMap((run) => {
-    // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+    // 新しい順に並ぶので、タスクごとに最新の実行を、今の PR を作った実行とする。
     if (seen.has(run.workItemId)) return [];
     seen.add(run.workItemId);
     const { prNumber } = run;
@@ -483,7 +483,7 @@ async function followRerun(
   if (reason !== null) giveUpRerun(deps, repair, reason);
 }
 
-// 始めない理由。始めてよければ null。項目が削除されていれば `item_gone`。
+// 始めない理由。始めてよければ null。タスクが削除されていれば `item_gone`。
 // 確かめに使う記録を読めなければ、始めない。
 function holdOf(
   deps: Deps,

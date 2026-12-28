@@ -6,7 +6,7 @@ describe("acknowledgeFailureOf", () => {
   test("reloads and says so when the item is gone", () => {
     expect(acknowledgeFailureOf("not_found")).toEqual({
       reload: true,
-      message: "確認済みにできませんでした。項目が見つかりません。",
+      message: "確認済みにできませんでした。タスクが見つかりません。",
     });
   });
 

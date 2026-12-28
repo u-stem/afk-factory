@@ -10,7 +10,7 @@ export type PendingClosure = {
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
-  /** 画面に出る、作業項目の通し番号。閉じた後のコメントに書く。作業項目を完全に消した予定は、読めないので null。 */
+  /** 画面に出る、タスクの通し番号。閉じた後のコメントに書く。タスクを完全に消した予定は、読めないので null。 */
   readonly workItemNumber: number | null;
   /** 予定を足した時刻。期限の起点になる(`isClosureExpired`)。 */
   readonly requestedAt: Date;
@@ -20,22 +20,22 @@ export type PendingClosure = {
   readonly commentedAt: Date | null;
   /** 閉じる理由。閉じた後のコメントの文を決める。 */
   readonly reason: IssueClosureReason;
-  /** 作業項目がごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
+  /** タスクがごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
   readonly inTrash: boolean;
 };
 
 /**
- * 変更不要で完了にした項目と、サブ項目がすべて完了した親と、マージの後に残っていて人が閉じると選んだ項目の、元の Issue を閉じる予定の保存先。
+ * 変更不要で完了にしたタスクと、サブタスクがすべて完了した親と、マージの後に残っていて人が閉じると選んだタスクの、元の Issue を閉じる予定の保存先。
  *
  * 完了と一緒に閉じる予定は、完了と同じトランザクションで足す(`WorkItemRepository.finish` の `closeIssue`)。
  * ここは、完了した後に選んだ予定を足すこと(`request`)と、読むことと、済んだ記録を書くことを受け持つ。
- * 人が閉じないと選んだ項目は、予定を持たない。
+ * 人が閉じないと選んだタスクは、予定を持たない。
  */
 export interface IssueClosureStore {
   /**
-   * 作業項目の元の Issue を閉じる予定を返す。予定がなければ(閉じないと選んだ、元が Issue でない)undefined を返す。
+   * タスクの元の Issue を閉じる予定を返す。予定がなければ(閉じないと選んだ、元が Issue でない)undefined を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    */
   findByWorkItem(workItemId: string): IssueClosureRecord | undefined;
 
@@ -55,8 +55,8 @@ export interface IssueClosureStore {
    * まだ済んでいない予定を、足した時刻の古い順に返す。時刻が同じなら、Issue の ID の順にする。
    *
    * 済んだ予定(閉じて、コメントも済んだ。あきらめた)は含めない。
-   * ごみ箱にある作業項目の予定は、含めて、印(`inTrash`)を付ける。期限を過ぎた予定を、あきらめるためである。
-   * 作業項目を完全に消した予定も、含める。作業項目を指さないので、番号(`workItemNumber`)は null である。同じく、期限を過ぎた予定を、あきらめるためである。
+   * ごみ箱にあるタスクの予定は、含めて、印(`inTrash`)を付ける。期限を過ぎた予定を、あきらめるためである。
+   * タスクを完全に消した予定も、含める。タスクを指さないので、番号(`workItemNumber`)は null である。同じく、期限を過ぎた予定を、あきらめるためである。
    * 設定の「Issue からの追加」が切れていても、外したリポジトリでも、含める。設定は、ファクトリーが Issue を足すかを決めるもので、閉じるかは、予定を足すときに決まっているためである。
    */
   listPending(): readonly PendingClosure[];

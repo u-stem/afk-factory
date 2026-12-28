@@ -165,10 +165,10 @@ import { workItemRef } from "@/shared/work-item-ref";
 // 属性の見出し。画面の詳細と同じ言葉である(`shared/work-item-labels`)。画面が行にしないものも、端末では1行ずつ出す。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 
-// ごみ箱のサブ項目に添える文字。サブ項目の進み具合では、完了していないサブ項目として数える。
+// ごみ箱のサブタスクに添える文字。サブタスクの進み具合では、完了していないサブタスクとして数える。
 const TRASHED_CHILD_TEXT = "ごみ箱";
 
-// 原因の項目と、見つかった不具合の行に出すタイトルの幅。長いタイトルは、端末で折り返さないよう、省略記号で切る。
+// 原因のタスクと、見つかった不具合の行に出すタイトルの幅。長いタイトルは、端末で折り返さないよう、省略記号で切る。
 const LINK_TITLE_WIDTH = 40;
 
 // 説明の左に引く線。説明の1行ごとに付けるので、説明の中の文字では、線の外に出て、次の節を偽れない。
@@ -236,13 +236,13 @@ function recordingText(detail: Detail): string | undefined {
   return detail.recording ? RECORDING_ON_TEXT : undefined;
 }
 
-// 原因の項目と、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
+// 原因のタスクと、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
 function linkText(link: NonNullable<Detail["cause"]>): string {
   return `${workItemRef(link.number)} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
 }
 
-// 設計で分けたサブ項目の、親と、今止めている項目と、このサブ項目が止めている項目の行。同じ見出しの2つ目からは、見出しを空にして並べる。
-// 親を削除していても、止めている項目は出す。`siblingBlocks` の欄を持たない古いサーバーでは、親だけを出す。
+// 設計で分けたサブタスクの、親と、今止めているタスクと、このサブタスクが止めているタスクの行。同じ見出しの2つ目からは、見出しを空にして並べる。
+// 親を削除していても、止めているタスクは出す。`siblingBlocks` の欄を持たない古いサーバーでは、親だけを出す。
 function splitChildRows({
   parent,
   siblingBlocks: blocks,
@@ -289,7 +289,7 @@ function attributes(
     }
   };
   add(LABELS.kind, KIND_LABELS[detail.kind]);
-  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「実装の前に」の行と同じ語である。
+  // 種別の既定と違うパターンを選んだタスクだけに出す。画面の「実装の前に」の行と同じ語である。
   if (
     detail.pattern !== null &&
     detail.pattern !== defaultPatternOf(detail.kind)
@@ -354,10 +354,10 @@ function attributes(
       },
     ]);
   }
-  // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
+  // 要件か設計の確認を待っているタスクには、承認は画面でするとだけ添える。CLI に承認の操作はない。
   // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。
   // 承認が要件も通すか(要件と設計をまとめた確認か)も、画面と同じ判断(`unapprovedRequirementsOf`)で決める。
-  // 項目が一時停止であることも要る。サーバーの承認が、これも確かめるためである。
+  // タスクが一時停止であることも要る。サーバーの承認が、これも確かめるためである。
   const gate = detail.status === "paused" ? gateOf(runs) : undefined;
   if (gate !== undefined) {
     pairs.push([
@@ -405,14 +405,14 @@ function attributes(
       ]);
     }
   }
-  // ファクトリーが作った PR のレビューの項目。番号と状態を出す。画面の「レビュー」の行は、番号だけでは困るときだけ、文を添える(`reviewNoteOf`)。
+  // ファクトリーが作った PR のレビューのタスク。番号と状態を出す。画面の「レビュー」の行は、番号だけでは困るときだけ、文を添える(`reviewNoteOf`)。
   if (detail.review !== null) {
     add(
       LABELS.review,
       `${workItemRef(detail.review.number)} ${reviewStateText(detail.review)}`,
     );
   }
-  // ファクトリーが作った PR の監査の項目。番号と状態を出す。足した理由(自動か、人が頼んだか)は出さない。
+  // ファクトリーが作った PR の監査のタスク。番号と状態を出す。足した理由(自動か、人が頼んだか)は出さない。
   if (detail.audit !== null) {
     add(
       LABELS.audit,
@@ -431,7 +431,7 @@ function attributes(
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
-  // Issue か PR から足した項目と監査は、入口の名前に、元の Issue か、レビューか監査が見る PR の表記と URL を添える。PR の行と同じ書き方にする。
+  // Issue か PR から足したタスクと監査は、入口の名前に、元の Issue か、レビューか監査が見る PR の表記と URL を添える。PR の行と同じ書き方にする。
   const origin = sourceLabel(detail.source) ?? undefined;
   const from = detail.issue ?? detail.pullRequest;
   add(
@@ -453,7 +453,7 @@ function attributes(
       },
     ]);
   }
-  // 設計で分けたサブ項目の親と、サブ項目に分けた親のサブ項目(順番の順)。「追加元」の後、「元の項目」の前に置く。2つ目のサブ項目からは、見出しを空にして並べる。
+  // 設計で分けたサブタスクの親と、サブタスクに分けた親のサブタスク(順番の順)。「追加元」の後、「元のタスク」の前に置く。2つ目のサブタスクからは、見出しを空にして並べる。
   for (const [label, text] of splitChildRows(detail)) {
     add(label, text);
   }
@@ -481,11 +481,11 @@ function attributes(
       );
     }
   }
-  // レビューの項目が、レビューする PR を作った項目。
+  // レビューのタスクが、レビューする PR を作ったタスク。
   if (detail.originItem !== null) {
     add(LABELS.originItem, workItemRef(detail.originItem.number));
   }
-  // 不具合の項目が結んだ原因の項目と、この項目を原因として結んだ不具合の項目(古い順)。2つ目からは、見出しを空にして並べる。
+  // 不具合のタスクが結んだ原因のタスクと、このタスクを原因として結んだ不具合のタスク(古い順)。2つ目からは、見出しを空にして並べる。
   if (detail.cause !== null) add(LABELS.cause, linkText(detail.cause));
   detail.defects.forEach((defect, index) =>
     add(index === 0 ? LABELS.defects : "", linkText(defect)),
@@ -597,7 +597,7 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
 /**
  * GitHub のコメントの受け取りを止めているときと、待っているときの節。止めた理由と戻し方、待つ理由と再開の時刻を出す。
  *
- * 受け取っていて、問い合わせを控えてもいないとき(`active`)と、対象でない項目は、何も出さない。
+ * 受け取っていて、問い合わせを控えてもいないとき(`active`)と、対象でないタスクは、何も出さない。
  */
 function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
   const notice = commentIntakeNotice(
@@ -614,7 +614,7 @@ function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
  * PR が既定のブランチと衝突しているときの節。何が起きていて、どう直すかを出す。
  *
  * 確認待ちでないときと、衝突していないときと、衝突の解消を頼んである間は、何も出さない(頼んだ依頼は、「修正依頼」の節にある)。画面の詳細の知らせと同じ文である。
- * 頼める項目には、頼むコマンドを添える。画面は、同じところにボタンの名前を書く。
+ * 頼めるタスクには、頼むコマンドを添える。画面は、同じところにボタンの名前を書く。
  */
 function pullRequestConflictLines(
   detail: Detail,
@@ -747,7 +747,7 @@ function inputRequestTail(
 }
 
 /**
- * 入力待ちの項目の節。止まりの事実、エージェントが最後に書いた文、人の補足を出す。
+ * 入力待ちのタスクの節。止まりの事実、エージェントが最後に書いた文、人の補足を出す。
  *
  * 事実の言葉は、画面のカードと同じ(`inputFactRows`)。カードが、帯と回の行に重なるので省く行も、ここでは全部出す。
  * 最後の文と補足は、書いた人の言葉なので、1行ごとに線を付けて出す(`bordered`)。後ろの「実行」の節を偽れない。
@@ -1056,7 +1056,7 @@ function designDetailsLines(
 }
 
 /**
- * 設計の分ける案の行。サブ項目ごとに、順番、題、受け持つ受け入れ条件、ブロック元、説明を、順番の順に並べる。
+ * 設計の分ける案の行。サブタスクごとに、順番、題、受け持つ受け入れ条件、ブロック元、説明を、順番の順に並べる。
  *
  * 題と説明と、分けない理由は、エージェントが書いた文なので、端末の外(`showText` が偽)では出さない。
  * 番号(順番、受け持つ受け入れ条件、ブロック元)は、ファクトリーが確かめた値なので、端末の外でも出す。
@@ -1184,7 +1184,7 @@ function runReason(
   return pauseText(run, env, continuationHoldOf(detail));
 }
 
-// 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
+// 回の下に添える、指摘を元のタスクの修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元のタスクを持つタスク)だけが持つ。
 function handoffNote(
   run: Safe<Run>,
   originItem: Detail["originItem"],
@@ -1633,7 +1633,7 @@ function reviewLines(
  *
  * ファクトリーが決めた文だけなので、結果を出さない出力にも、添える。
  * 書いたレビューのリンクがあれば、最後に出す。
- * 項目をやり直せるとき(`canRetry`)だけ、止まった投稿の文に、「やり直す」でやり直せることが添わる(`reviewPostFacts`)。
+ * タスクをやり直せるとき(`canRetry`)だけ、止まった投稿の文に、「やり直す」でやり直せることが添わる(`reviewPostFacts`)。
  */
 function postLines(
   post: Safe<Run>["reviewPost"],
@@ -1683,7 +1683,7 @@ function resultLines(
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
   if (detail.kind === "review") {
-    // やり直せるのは、確認待ちの項目である(画面の帯の「やり直す」と同じ。`itemActionsOf`)。
+    // やり直せるのは、確認待ちのタスクである(画面の帯の「やり直す」と同じ。`itemActionsOf`)。
     const canRetry = detail.status === "reported";
     const heading = style.bold(REVIEW_RESULT_LABEL);
     const when = `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`;
@@ -1765,7 +1765,7 @@ function resultLines(
   ];
 }
 
-/** 「PR のレビュー」の節に渡す、レビューの項目の実行。新しい順。`unreadable` は、サーバーから読めなかったこと。 */
+/** 「PR のレビュー」の節に渡す、レビューのタスクの実行。新しい順。`unreadable` は、サーバーから読めなかったこと。 */
 export type ReviewRuns = Runs | "unreadable";
 
 // レビューの実行を、サーバーから読めなかったときの文。
@@ -1780,7 +1780,7 @@ const ENDED_REVIEW_STATUSES: readonly Detail["status"][] = [
   "canceled",
 ];
 
-// 「PR のレビュー」の節の見出し。属性の「レビュー」の行が指す、レビューの項目の最新の結果を出す。
+// 「PR のレビュー」の節の見出し。属性の「レビュー」の行が指す、レビューのタスクの最新の結果を出す。
 const PR_REVIEW_HEADING = "PR のレビュー";
 
 // 総評の見出しを切る幅。端末の幅が決まっていないときも、説明を折る幅(`READING_WIDTH`)で切る。
@@ -1816,11 +1816,11 @@ function findingCountsText(report: ReviewReport): string {
 }
 
 /**
- * 「PR のレビュー」の節。PR のレビューの項目を持つ項目(属性の「レビュー」の行がある項目)だけに出す。
+ * 「PR のレビュー」の節。PR のレビューのタスクを持つタスク(属性の「レビュー」の行があるタスク)だけに出す。
  *
- * レビューの項目の今の回(`currentRunOf`)を読む。今の回が報告を持たなければ、結果がないことを書く。
+ * レビューのタスクの今の回(`currentRunOf`)を読む。今の回が報告を持たなければ、結果がないことを書く。
  * 実行を読めなかったとき(`unreadable`)は、そのことを1行で書く。
- * 項目の番号と状態、回と時刻、指摘の件数(重さごと)、指摘を修正に渡したか、総評の見出し、全文を読むコマンドの順に出す。
+ * タスクの番号と状態、回と時刻、指摘の件数(重さごと)、指摘を修正に渡したか、総評の見出し、全文を読むコマンドの順に出す。
  * 総評の見出しは、エージェントが書いた文なので、線を付けて出し、結果の節と同じく、端末に出すときと `--result` を付けたときだけ出す。
  * 件数と、渡したかの行は、ファクトリーが決めた事実なので、いつも出す。
  */
@@ -1837,7 +1837,7 @@ function prReviewLines(
   if (reviewRuns === "unreadable") {
     return [heading, ...sentence(PR_REVIEW_UNREADABLE_TEXT, env), ""];
   }
-  // 選ぶ回は、レビューの項目の `afkctl show --result` と同じ、今の回である(`currentRunOf`)。案内するコマンドの中身と食い違わないようにするため。
+  // 選ぶ回は、レビューのタスクの `afkctl show --result` と同じ、今の回である(`currentRunOf`)。案内するコマンドの中身と食い違わないようにするため。
   const current = currentRunOf(review.status, reviewRuns);
   const run =
     current !== undefined &&
@@ -1902,7 +1902,7 @@ function prReviewLines(
 // 次の見出し。折った行は、`flowLines` が見出しの幅で字下げして、文の頭に揃える。
 const NEXT_STEP_LABEL = "次に";
 
-// 題の下に出す、項目で次に起きることの1文(`nextStepText`)。当たる決まりがなければ、行を出さない。
+// 題の下に出す、タスクで次に起きることの1文(`nextStepText`)。当たる決まりがなければ、行を出さない。
 function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
   const text = nextStepText(detail, runs);
   if (text === null) return [];
@@ -1990,20 +1990,20 @@ function issueLeftoverLines(
 }
 
 /**
- * 作業項目1件の説明と、実行の履歴を、読む形にする。
+ * タスク1件の説明と、実行の履歴を、読む形にする。
  *
- * 属性は画面の詳細と同じ言葉で、「追加元」は画面以外から足した項目だけに出す。
+ * 属性は画面の詳細と同じ言葉で、「追加元」は画面以外から足したタスクだけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
- * 調査とレビューの項目は、説明の後ろに、結果を出す(`resultLines`)。
+ * 調査とレビューのタスクは、説明の後ろに、結果を出す(`resultLines`)。
  * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
- * @param detail 作業項目。
+ * @param detail タスク。
  * @param runs 実行の記録。新しい順。
  * @param products 生きているプロダクト。名前を引く。
  * @param env 端末の状態と時刻。
- * @param screen この項目の画面の URL。属性の最後の行に出す。
+ * @param screen このタスクの画面の URL。属性の最後の行に出す。
  * @param showReview レビューの結果と、その指摘への答えの中身を出すか。出さないときは、読み方を1行で出す。
- * @param reviewRuns 属性の「レビュー」の行が指す、PR のレビューの項目の実行の記録。新しい順。`unreadable` は、読めなかったこと。省くと、「PR のレビュー」の節を出さない。
+ * @param reviewRuns 属性の「レビュー」の行が指す、PR のレビューのタスクの実行の記録。新しい順。`unreadable` は、読めなかったこと。省くと、「PR のレビュー」の節を出さない。
  * @returns 出力する行。
  */
 export function renderDetail(

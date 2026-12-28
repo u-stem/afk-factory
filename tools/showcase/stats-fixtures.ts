@@ -4,15 +4,15 @@
  * 見本が先に足した活動は、すべて今日の区切りに入る。そのままでは、折れ線も、大きな数字の下の小さな推移も、描けない。
  * 今から1日から26日前の、終わった PR と、始めた実行と、レビューを、見本の DB に直に書く。数字を読む表と列は、
  * 統計の読み出し(`sqlite-metrics-source.ts`)が読むものと同じである。
- * - 終わった PR: 実装の項目と、その実行と、状態の履歴(確認待ちへ、マージか閉じるへ)。費用は実行に、確認待ちの時間は履歴の間に書く
- * - 止まった実行: 失敗した実行を持つ項目
- * - レビュー: レビューの項目と、報告を残した実行
+ * - 終わった PR: 実装のタスクと、その実行と、状態の履歴(確認待ちへ、マージか閉じるへ)。費用は実行に、確認待ちの時間は履歴の間に書く
+ * - 止まった実行: 失敗した実行を持つタスク
+ * - レビュー: レビューのタスクと、報告を残した実行
  * - モデルの呼び出し: マージした PR の実行の起動と、その呼び出しの記録。effort の違う行と、effort の記録がない行と、記録が届かない起動を持つ
  * - 渡した指摘: レビューの指摘を、マージした PR に渡した依頼と、直した実行
  *
  * 足す日には、わざと空きを作る。値のない区切りが、線を切って、0 にならないことを見せるため。
  * 直近の7日は、6、4、3、1日前に PR を足し、5日前と2日前を空ける。
- * 足した項目は、削除の印を付けて、一覧と履歴には並べない。数字は、削除した項目も数える。
+ * 足したタスクは、削除の印を付けて、一覧と履歴には並べない。数字は、削除したタスクも数える。
  * 「変更」のタブは、足した PR と、レビューを、「記録なし」の行に数える。
  */
 
@@ -48,7 +48,7 @@ type SeededPullRequest = {
   readonly outcome: "merged" | "closed";
   /** 確認待ちの時間(分)。 */
   readonly reviewMinutes: number;
-  /** 実行の費用(米ドル)。マージ1件あたりの費用は、マージした項目の実行の合計を、マージの数で割る。 */
+  /** 実行の費用(米ドル)。マージ1件あたりの費用は、マージしたタスクの実行の合計を、マージの数で割る。 */
   readonly costUsd: number;
   /** 人が足したコミットの数。0 なら、人の手を入れずにマージした数に入る。 */
   readonly humanCommits: number;
@@ -197,14 +197,14 @@ const REVIEWS: readonly SeededReview[] = [
   { daysAgo: 3, executed: false, costUsd: 0.3, findings: ["must"] },
 ];
 
-/** 元の項目に渡す指摘1件と、その結果。`review` は `REVIEWS` の、`finding` はそのレビューの指摘の、番号。 */
+/** 元のタスクに渡す指摘1件と、その結果。`review` は `REVIEWS` の、`finding` はそのレビューの指摘の、番号。 */
 type SeededHandoff = {
   readonly review: number;
   readonly finding: number;
   readonly outcome: "fixed" | "declined" | "answered" | "failed";
 };
 
-// 指摘の結果を、4通りに分ける。修正中の指摘は足さない。足した項目は削除の印を持ち、削除した項目の依頼は「修正中」に数えない。
+// 指摘の結果を、4通りに分ける。修正中の指摘は足さない。足したタスクは削除の印を持ち、削除したタスクの依頼は「修正中」に数えない。
 // 指摘の結果の棒を、長さを変えて見せるため。渡した指摘は8件で、修正済み4件、見送り2件、回答済み1件、失敗1件になる。
 const HANDOFFS: readonly SeededHandoff[] = [
   { review: 1, finding: 0, outcome: "fixed" },
@@ -335,18 +335,18 @@ function reportOf(review: SeededReview): ReviewReport {
   };
 }
 
-// 見本が先に足した項目の、確認待ちの時間(分)。
+// 見本が先に足したタスクの、確認待ちの時間(分)。
 const PINNED_REVIEW_WAIT_MS = 3 * MINUTE_MS;
 
 /**
- * 見本が先に足した項目の、確認待ちの時間を、決まった長さに書き換える。
+ * 見本が先に足したタスクの、確認待ちの時間を、決まった長さに書き換える。
  *
  * 確認待ちの時間の中央値は、日ごとの小さな推移に、今日の点として描かれる。
- * 項目を足してから今までの時間は、見本を作るたびに少し変わるので、点の高さが動く。
+ * タスクを足してから今までの時間は、見本を作るたびに少し変わるので、点の高さが動く。
  * 確認待ちに入った時刻は残し、そこから出た時刻を、決まった長さだけ後にする。
  * 確認待ちに入った時刻を動かすと、登録から PR までの時間が動いてしまうため。
  * 足す履歴の項目(`stats-history-item-`)は、元から決まった長さなので、触らない。
- * 書き換えた時刻は、今と、同じ項目の次の移り変わりの時刻を、越えない。越えると、未来の時刻や、順の入れ替わりを作るため。
+ * 書き換えた時刻は、今と、同じタスクの次の移り変わりの時刻を、越えない。越えると、未来の時刻や、順の入れ替わりを作るため。
  * 確認待ちに入ってから3分たっていないときは、決まった長さにならない。
  *
  * @param db 見本の DB の接続。
@@ -361,7 +361,7 @@ export function pinReviewWaits(db: AppDatabase, now: Date): void {
       AND p.id < work_item_status_changes.id
     ORDER BY p.id DESC LIMIT 1
   )`;
-  // 同じ項目の次の移り変わり。なければ、今で代える。
+  // 同じタスクの次の移り変わり。なければ、今で代える。
   const next = sql`COALESCE((
     SELECT n.changed_at FROM work_item_status_changes AS n
     WHERE n.work_item_id = work_item_status_changes.work_item_id
@@ -400,7 +400,7 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
   }[] = [];
   const reviewRunIds: string[] = [];
 
-  // 項目と、その1回目の実行を足す。項目は、足した後に削除の印を付ける。
+  // タスクと、その1回目の実行を足す。タスクは、足した後に削除の印を付ける。
   const addItem = (
     kind: "feature" | "review",
     status: "done" | "canceled" | "failed",

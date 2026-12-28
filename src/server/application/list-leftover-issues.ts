@@ -6,7 +6,7 @@ import {
   readIssueLeftover,
 } from "@/server/application/read-issue-leftover";
 
-/** 元の Issue が残っている項目の1行。 */
+/** 元の Issue が残っているタスクの1行。 */
 export type LeftoverIssueItem = Pick<
   IssueLeftoverTarget,
   "workItemId" | "workItemNumber" | "title" | "mergedAt" | "issue"
@@ -19,7 +19,7 @@ export type LeftoverIssueItem = Pick<
 export type ListLeftoverIssues = () => readonly LeftoverIssueItem[];
 
 /**
- * マージで完了した後に、元の Issue が残っている項目を並べるユースケースを作る。
+ * マージで完了した後に、元の Issue が残っているタスクを並べるユースケースを作る。
  *
  * 保存した記録だけを読む。GitHub には問い合わせない。
  * 人の出番(`listAttention`)には数えない。

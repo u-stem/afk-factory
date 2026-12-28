@@ -64,10 +64,10 @@ const BLOG_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
  * 「ストア」のリポジトリの origin。
  *
  * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る。定期の確認の登録も持つ
- * - store-api: 検証が通らない。着手した項目は、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
+ * - store-api: 検証が通らない。着手したタスクは、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
- * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定の項目は足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
- * - store-site: 設定のファイルがない。初期設定の項目の見本が使う
+ * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定のタスクは足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
+ * - store-site: 設定のファイルがない。初期設定のタスクの見本が使う
  * - store-mobile: 登録の後に、偽の gh の置き場で権限を外す。push できない印が付く
  * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
@@ -122,10 +122,10 @@ export const FIRST_EXTENSION = "acme/afk-kit";
 /**
  * 「ブログ」のリポジトリの origin。どれも検証が通る。
  *
- * - blog-web、blog-api: 見本は、着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
+ * - blog-web、blog-api: 見本は、着手しない。上にある store-admin のタスクが、止められるまで動き続けるため。
  *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
  *   blog-web は、定期の確認の登録を1つ持つ
- * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。CI のファイルの変更で止まった項目の見本は、`tools/showcase/ci-files.ts` が作る
+ * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。CI のファイルの変更で止まったタスクの見本は、`tools/showcase/ci-files.ts` が作る
  * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく(指示、skill、PR のテンプレート、フック)、「ブログ」の実行に、プロダクトの拡張として渡る
  *   置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため
  */
@@ -179,7 +179,7 @@ const BLOG_ORIGINS: readonly Origin[] = [
 ];
 
 /**
- * 最初のプロダクト(リポジトリも作業項目もない)の拡張リポジトリの origin。
+ * 最初のプロダクト(リポジトリもタスクもない)の拡張リポジトリの origin。
  *
  * 中身が正しくない。`mcp.json` が JSON として読めず、`skills/lint` に `SKILL.md` がない。
  * 設定の画面の拡張リポジトリの行に、中身が正しくない理由の帯と、悪いファイルの並びが写る。

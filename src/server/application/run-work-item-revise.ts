@@ -884,7 +884,7 @@ export function startsAtVerification(context: RunContext): boolean {
  *
  * 次の順に進める。
  * 1. すべての中身に、決まった文の `answer` を保存する(`unmergedReplyOf`)。GitHub の判断を確かめられなかったときは、衝突していなかったとは言わない
- * 2. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `request_answered`
+ * 2. 1つのトランザクションで、実行を成功にし、タスクを確認待ちへ戻す。理由は `request_answered`
  *
  * 費用も、動いた時間も、書かない(エージェントを起こしていない)。人の修正依頼には数えない(`request_answered`)。
  * 衝突の印は、準備が、取り込まないと決めたときに外している。
@@ -1062,7 +1062,7 @@ async function entryDeclinesOf(
  * @param context 準備を終えた、修正の実行。
  * @param originRunId PR を作った実行の ID。本文の控えがあるかを見て、PR 前の指摘を確かめさせるかを決める。
  * @param ask 直さずに見送る理由と、落ちた CI のログ(`revisionAskOf`)。省くと、見送らせず、ログも渡さない。
- * @returns 作業項目と、始めた修正依頼を区切って渡す文。
+ * @returns タスクと、始めた修正依頼を区切って渡す文。
  */
 export async function revisionTask(
   context: RunContext,
@@ -1087,7 +1087,7 @@ export async function revisionTask(
   );
 }
 
-// PR を作った流れの、人が承認した要件の、守る条件。設計で分けたサブ項目なら、親の守る条件も足す。要件がないか、承認していなければ空。
+// PR を作った流れの、人が承認した要件の、守る条件。設計で分けたサブタスクなら、親の守る条件も足す。要件がないか、承認していなければ空。
 function approvedConstraintsOf({
   deps,
   run,
@@ -1375,10 +1375,10 @@ async function untouched(context: RunContext): Promise<boolean> {
  * 次の順に進める。
  * 1. 依頼の中身ごとの答えを書かせて、保存する(`recordEntryReplies`)。形に沿った答えが得られなければ、`no_commits` で失敗にする。実行の上限に達したら、その失敗を投げる
  * 2. 答えの種類から、終わり方を決める(`judgeNoCommitEnding`)。直したと答えた中身があれば、コミットがないのは食い違いなので、`no_commits` で失敗にする
- * 3. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は、すべて質問への答えなら `request_answered`、直さない中身があれば `request_declined`
+ * 3. 1つのトランザクションで、実行を成功にし、タスクを確認待ちへ戻す。理由は、すべて質問への答えなら `request_answered`、直さない中身があれば `request_declined`
  *
  * 秘密の値の走査も、push も、ファクトリーの記録の書き換えもしない。push するものがないため。
- * 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
+ * タスクが先に進行中から動かされていれば、実行だけを成功にする。
  *
  * @param context 作業を終えた、修正の実行。コミットも、コミットしていない変更もない。
  */
@@ -1395,8 +1395,8 @@ async function finishWithoutCommits(context: RunContext): Promise<void> {
   finishAnswered(context, reason);
 }
 
-// 答えだけで終えた実行を、成功にして、作業項目を確認待ちへ戻す。書き終えるまで await を挟まない。止めた後に、成功を書かないため。
-// 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
+// 答えだけで終えた実行を、成功にして、タスクを確認待ちへ戻す。書き終えるまで await を挟まない。止めた後に、成功を書かないため。
+// タスクが先に進行中から動かされていれば、実行だけを成功にする。
 function finishAnswered(
   context: RunContext,
   reason: "request_answered" | "request_declined",
@@ -1440,7 +1440,7 @@ type ProseDecision =
       readonly note: string;
     };
 
-// 書き直した本文を使うか決める。使うなら、走査にかけ、作業項目の画像への参照を除き、閉じる語を包んだ文を返す(`publicText`)。
+// 書き直した本文を使うか決める。使うなら、走査にかけ、タスクの画像への参照を除き、閉じる語を包んだ文を返す(`publicText`)。
 // 使えない理由は、取り込みだけを push する、控えがない、エージェントが返さなかった、上限を超えた、画像への参照を除くと空になった、の5つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
 // 走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。`enterCritical` より前なので、走査の間も一時停止と中止を受ける。
 async function readyProse(
@@ -1475,7 +1475,7 @@ async function readyProse(
   }
   await scanPrText(context, { title: "", body: prBody });
   const prose = publicText(prBody);
-  // 作業項目の画像への参照だけの本文は、除くと空になる。今の本文を、空の文で置き換えない。
+  // タスクの画像への参照だけの本文は、除くと空になる。今の本文を、空の文で置き換えない。
   if (prose.trim() === "") {
     return { kind: "keep", notice: "only_images", note: ONLY_IMAGES_NOTE };
   }
@@ -1568,9 +1568,9 @@ async function tryReadRangeChanges(
  * 7. 本文を書き換える。記録は、`changesBaseOf` から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
  *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
- * 8. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `pr_updated` で、頼まれていない衝突の解消だけを push したときは、答えの終わり方である(`publishedReason`)
+ * 8. 1つのトランザクションで、実行を成功にし、タスクを確認待ちへ戻す。理由は `pr_updated` で、頼まれていない衝突の解消だけを push したときは、答えの終わり方である(`publishedReason`)
  *
- * 本文の書き換え(7)は、作業項目を確認待ちへ戻す(8)より前に済む。確認待ちへ戻った後に始まる再レビューが、書き換えた後の本文を読むため。
+ * 本文の書き換え(7)は、タスクを確認待ちへ戻す(8)より前に済む。確認待ちへ戻った後に始まる再レビューが、書き換えた後の本文を読むため。
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
@@ -1669,7 +1669,7 @@ async function publishRevision(
   // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する(`prePrFixRecord`)。
   const fix = await prePrFixRecord(context, verified.head, body.resolutions);
   const missingTemplate = await missingTemplatePath(context);
-  // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
+  // ここからタスクを確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
@@ -1785,7 +1785,7 @@ async function publishRevision(
     ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
-  // PR は更新したので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
+  // PR は更新したので、タスクが先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(
     context,
     publishedReason(context, request),
@@ -1954,10 +1954,10 @@ async function moveToPushed(context: RunContext, sha: string): Promise<void> {
  * 次の順に進める。
  * 1. 作業のフォルダがあれば、範囲の起点からの差分を patch に残す
  * 2. patch を書けたら、作業のフォルダを範囲の起点に戻す。次の修正の実行の準備が、改めて揃えるので、戻せなくてもよい
- * 3. 実行を失敗にし、作業項目を確認待ちへ戻す。失敗の種類を、履歴の理由にする。作業項目は、失敗にしない
+ * 3. 実行を失敗にし、タスクを確認待ちへ戻す。失敗の種類を、履歴の理由にする。タスクは、失敗にしない
  *
  * patch を書けなければ、作業を失わないよう、作業のフォルダは戻さない。
- * 作業項目が進行中でなければ(ほかの状態へ移った)、実行だけを失敗にする。
+ * タスクが進行中でなければ(ほかの状態へ移った)、実行だけを失敗にする。
  *
  * @param deps ports。
  * @param run 失敗した、修正の実行。

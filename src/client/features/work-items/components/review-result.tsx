@@ -15,7 +15,7 @@ import { reviewIsOnGithub } from "@/shared/review-post-text";
  * 開いている状態と、縮めるかは、保存しない。タブを離れるか、見せる実行が替わるときは、呼ぶ側が `key` を替えて、決め直す。
  * ボタンは、サーバーが頼めると言ったとき(`reviewPost.requestable`)だけ出す。
  *
- * @param props `itemId` は項目の ID。`runId` は、見せる結果の実行の ID。`canRetry` は、項目に「やり直す」の操作があるか。
+ * @param props `itemId` はタスクの ID。`runId` は、見せる結果の実行の ID。`canRetry` は、タスクに「やり直す」の操作があるか。
  */
 export function ReviewResult({
   itemId,

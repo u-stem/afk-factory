@@ -597,30 +597,30 @@ const UPDATE_START_TIMEOUT_MS = 30 * 1000;
 // 更新の準備が、動いている処理の終わりを待つ間(最長30秒)に、長く掛からないよう、これより長くしない。
 const RELEASE_CHECK_TIMEOUT_MS = 2 * 60 * 1000;
 
-// 次の作業項目に着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
+// 次のタスクに着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
 const START_INTERVAL_MS = 15 * 1000;
 
 // 確認待ちの PR の状態を、gh で調べる間隔。
 // `gh event listen` は試験中の機能なので使わず、間隔ごとに調べる。
-// 人がマージしてから、項目が次の状態(マージ後の CI 待ちか完了)に移るまでの待ちは、この間隔で決まるので、短くする。
+// 人がマージしてから、タスクが次の状態(マージ後の CI 待ちか完了)に移るまでの待ちは、この間隔で決まるので、短くする。
 // 1回の回は、待つ PR のあるリポジトリごとに、GraphQL の問い合わせが1回である(`PullRequestHost.states`)。1時間では、リポジトリ1つにつき60回になる。
-// 修正の実行が進行中か一時停止の項目の PR も、同じ問い合わせに入れる(`sync-pull-requests.ts` の `listRevising`)。費用は、項目の数ではなく、リポジトリの数で決まる。
+// 修正の実行が進行中か一時停止のタスクの PR も、同じ問い合わせに入れる(`sync-pull-requests.ts` の `listRevising`)。費用は、タスクの数ではなく、リポジトリの数で決まる。
 const PULL_REQUEST_INTERVAL_MS = 60 * 1000;
 
 // GitHub のコメントを、修正依頼として受け取る間隔。
 // 受け取るのは、コメントを書いてから静かな時間(2分)が過ぎた後なので、短くしすぎても、その前には動かない。
 const COMMENT_INTAKE_INTERVAL_MS = 60 * 1000;
 
-// ラベルを付けた GitHub の Issue を、作業項目として足す間隔。
+// ラベルを付けた GitHub の Issue を、タスクとして足す間隔。
 // Webhook は使わず、`gh search` も使わない(索引の遅れで、付けたばかりのラベルを見落とすため)。間隔ごとに、登録したリポジトリを読む。
 const ISSUE_INTAKE_INTERVAL_MS = 5 * 60 * 1000;
 
-// ラベルを付けた GitHub の PR を、レビューの作業項目として足す間隔。Issue と同じ考え方で、間隔ごとに読む。
+// ラベルを付けた GitHub の PR を、レビューのタスクとして足す間隔。Issue と同じ考え方で、間隔ごとに読む。
 const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 
-// マージのコミットの CI を待つ項目を、見張る間隔。
-// 項目は、CI が決まるまで完了にならないので、短くする。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
-// 待つ項目がある間は、リポジトリごとに、1分に1回の問い合わせである。
+// マージのコミットの CI を待つタスクを、見張る間隔。
+// タスクは、CI が決まるまで完了にならないので、短くする。待つタスクがなければ、保存先を読むだけで、GitHub には問い合わせない。
+// 待つタスクがある間は、リポジトリごとに、1分に1回の問い合わせである。
 const POST_MERGE_INTERVAL_MS = 60 * 1000;
 
 // 繰り返している失敗に、改善の提案を足すかを調べる間隔。
@@ -628,13 +628,13 @@ const POST_MERGE_INTERVAL_MS = 60 * 1000;
 // 起動のときにも、1回流す。
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// マージされた PR に、監査の調査の項目を足すかを調べる間隔。
+// マージされた PR に、監査の調査のタスクを足すかを調べる間隔。
 // 危険度が高い PR の監査は、1日の数を限らずに足すので、短い間隔で調べる。
 // 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日の数の上限(`auditDailySampleLimit`)に抑える。
 // 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
 const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 
-// 初めて動いたモデルに、指示を見直す項目を足すかを調べる間隔。
+// 初めて動いたモデルに、指示を見直すタスクを足すかを調べる間隔。
 // 保存先を読むだけで、新しいモデルは急がないので、1時間に1回で足りる。
 // 起動のときにも、1回流す。知らせ済みの名前は保存先に残るので、起こし直しても、同じモデルでは増えない。
 const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
@@ -990,7 +990,7 @@ try {
 }
 
 // 実行が終わるまで、直近に終わった実行を読み直さない。状態の API が、5秒ごとに実行の表を調べないため。
-// 実行が終わる書き込みは、実行の保存先と作業項目の保存先のどちらからも起きるので、両方を包む。
+// 実行が終わる書き込みは、実行の保存先とタスクの保存先のどちらからも起きるので、両方を包む。
 const rawRunRepository = createSqliteRunRepository(db);
 const finishedRuns = createRecentFinishedRuns({ runs: rawRunRepository });
 const repository = finishedRuns.trackWorkItems(
@@ -1023,33 +1023,33 @@ const settingsRepository = createSqliteFactorySettingsRepository(db, {
 });
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
-// Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
+// Issue の扱いの保存先。足す回と、タスクの詳細(元の Issue のリンク)が使う。
 const issueIntakeStore = createSqliteIssueIntakeStore(db, logLine);
-// マージの後の見張りの保存先。見張る回と、人の出番と、作業項目の詳細(マージの後の問題)と、確認済みにする操作が使う。
+// マージの後の見張りの保存先。見張る回と、人の出番と、タスクの詳細(マージの後の問題)と、確認済みにする操作が使う。
 const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
-// 元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)と、マージの後に残った Issue を閉じると選ぶ操作が使う。
+// 元の Issue を閉じる予定の保存先。閉じる回と、タスクの詳細(完了の理由の2文目)と、マージの後に残った Issue を閉じると選ぶ操作が使う。
 const issueClosureStore = createSqliteIssueClosureStore(db);
-// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細と、閉じるか残すかを選ぶ操作が使う。
+// マージで完了したタスクの、元の Issue が残っていないかの記録。確かめる回と、一覧と、タスクの詳細と、閉じるか残すかを選ぶ操作が使う。
 const issueLeftoverStore = createSqliteIssueLeftoverStore(db);
-// PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
+// PR の扱いの保存先。レビューのタスクを足す回と、タスクの詳細(元の PR のリンク)が使う。
 const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
 // レビューの実行ごとの記録の保存先。レビューの準備が、PR の先頭と方式を書く。
 const pullRequestReviewStore = createSqlitePullRequestReviewStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
-// レビューの GitHub への投稿の記録の保存先。レビューを書く回と、作業項目の詳細と、修正依頼の受け取りが使う。
+// レビューの GitHub への投稿の記録の保存先。レビューを書く回と、タスクの詳細と、修正依頼の受け取りが使う。
 const reviewPostStore = createSqliteReviewPostStore(db);
 // ファクトリーの指摘への返信の記録の保存先。再レビューを始める回が使う。
 const reviewReplyStore = createSqliteReviewReplyStore(db);
 const reviewThreadResolveStore = createSqliteReviewThreadResolveStore(db);
-// レビューの指摘を、元の項目の修正に渡す判断の記録の保存先。渡す回と、作業項目の詳細が使う。
+// レビューの指摘を、元のタスクの修正に渡す判断の記録の保存先。渡す回と、タスクの詳細が使う。
 const reviewHandoffStore = createSqliteReviewHandoffStore(db);
-// 渡した指摘を直す修正の実行が push した後の、再レビューの判断と書き込みの保存先。再レビューを始める回と、作業項目の詳細が使う。
+// 渡した指摘を直す修正の実行が push した後の、再レビューの判断と書き込みの保存先。再レビューを始める回と、タスクの詳細が使う。
 const fixRereviewStore = createSqliteFixRereviewStore(db);
 // 修正の後の再レビューを、決めずに待っている理由。再レビューを始める回が書き、実行の一覧が読む。サーバーを起こし直すと消える。
 const fixRereviewWaits = createFixRereviewWaits();
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
-// 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
+// 開いている PR が、取り込み先のブランチと衝突している確認待ちのタスクの印。PR の取り込みが付け外しする。
 const pullRequestConflicts = createPullRequestConflicts();
 // 確認待ちの PR の先頭のコミットと、その CI の進み具合。PR の取り込みが書き、ファクトリーの状態が読む。
 const pullRequestCi = createPullRequestCi(() => systemClock.now().getTime());
@@ -1092,7 +1092,7 @@ const {
   reactions: githubReactions,
   // GitHub にコメントを書き、レビューのスレッドを解決する。返信の投稿と、前の指摘のスレッドの解決が使う。
   replies: githubReplies,
-  // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
+  // ラベルを付けた Issue を読む。タスクにした Issue と断った Issue の記録も、ここで持つ。
   issues: githubIssues,
   mergeChecks: githubMergeChecks,
   // CI が落ちた、ファクトリーの PR のチェックを読み、PR に関わらない失敗のジョブを流し直す。
@@ -1159,7 +1159,7 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
-// 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、作業項目の詳細が読む。
+// 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、タスクの詳細が読む。
 const findingFixHolds = createFindingFixHolds({
   clock: systemClock,
   maxAgeMs: 2 * PULL_REQUEST_REVIEW_INTERVAL_MS,
@@ -1288,24 +1288,24 @@ const updateRun = createUpdateRun({
 function startSoon() {
   if (!stopped) watchStart.request();
 }
-// 判断を待つ項目のパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
-// パターンを選ばずに項目を足したときと、やり直して着手待ちに戻したときに呼ぶ。
+// 判断を待つタスクのパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+// パターンを選ばずにタスクを足したときと、やり直して着手待ちに戻したときに呼ぶ。
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
-// Issue か定期の確認から項目を足したら、パターンの判断を流し、着手も確かめる。判断を待つ項目は、判断が済むまで着手しない。
+// Issue か定期の確認からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
 function issueItemsAdded() {
   routePatternsSoon();
   startSoon();
 }
 // Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したとき、
-// 元の Issue も閉じる選びで、項目を変更不要で完了にしたとき、マージの後に残った元の Issue を閉じると選んだときに呼ぶ(閉じる段が、同じ回の中にあるため)。
+// 元の Issue も閉じる選びで、タスクを変更不要で完了にしたとき、マージの後に残った元の Issue を閉じると選んだときに呼ぶ(閉じる段が、同じ回の中にあるため)。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
 // 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function issueIntakeSoon() {
   if (!stopped) issueIntakeWatcher.request();
 }
-// ラベルを付けた PR を、レビューの項目として、次の間隔を待たずに流す。`issueIntakeSoon` と同じ考え方で、設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
+// ラベルを付けた PR を、レビューのタスクとして、次の間隔を待たずに流す。`issueIntakeSoon` と同じ考え方で、設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
@@ -1363,7 +1363,7 @@ const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   github: githubRepositories,
 });
-// 作業項目の検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
+// タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
@@ -1424,7 +1424,7 @@ const local = localNamesOf(
 );
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
-// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューの項目に伝えるのと、レビューに元の依頼を渡すのに使う。
+// ファクトリーが作った PR のタスクと、その PR のレビューのタスクを、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューのタスクに伝えるのと、レビューに元の依頼を渡すのに使う。
 const reviewLinks = createResolveReviewOrigin({
   repository,
   runs: runRepository,
@@ -1507,9 +1507,9 @@ const runWorkItem = createRunWorkItem({
   parseYaml: (text) => Bun.YAML.parse(text),
   dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),
   checkPushTarget,
-  // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
+  // Issue から足したタスクの PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
   issues: issueIntakeStore,
-  // 設計で分けたサブ項目の PR の本文に、親の Issue を参照する行を足すために、サブ項目の親を読む。
+  // 設計で分けたサブタスクの PR の本文に、親の Issue を参照する行を足すために、サブタスクの親を読む。
   splits: workItemSplitRepository,
   products: productRepository,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
@@ -1588,7 +1588,7 @@ const runWorkItem = createRunWorkItem({
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewCoordination: REVIEW_COORDINATION_FORMAT,
   reviewTriage: REVIEW_TRIAGE_FORMAT,
-  // レビューの項目の、元の PR と、準備で読み直す PR の姿と、実行ごとの記録。
+  // レビューのタスクの、元の PR と、準備で読み直す PR の姿と、実行ごとの記録。
   pullRequestIntake: pullRequestIntakeStore,
   reviewPullRequests: githubReviewPullRequests,
   readOriginRequest: createReadOriginRequest({
@@ -1628,7 +1628,7 @@ const productExtensionChecks = createProductExtensionChecks({
   onError: logRunnerError,
   countError: errorLogOf("work_start").countError,
 });
-// 着手の前の、パターンの判断。誰もパターンを選んでいない項目を、項目の文から選んだパターンで着手させる。
+// 着手の前の、パターンの判断。誰もパターンを選んでいないタスクを、タスクの文から選んだパターンで着手させる。
 // 見張り(`routePatternsWatcher`)が流す。git には触れないので、着手の確かめの錠(`gitTurn`)は取らない。
 // 登録の前の確かめとは、別の印で流す。互いを断らない。
 const routeWorkItemPatterns = createRouteWorkItemPatterns({
@@ -1652,7 +1652,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   images: workItemImageRepository,
   log: logLine,
   logError: errorLogOf("pattern_routing").logError,
-  // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
+  // 判断を終えたタスクが、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
 });
 const startNextWorkItem = createStartNextWorkItem({
@@ -1690,7 +1690,7 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   changeRequests: changeRequestRepository,
   blocks,
-  // レビューの項目は、PR の先頭のコミットの CI が終わるまで着手しない。
+  // レビューのタスクは、PR の先頭のコミットの CI が終わるまで着手しない。
   reviewCiWait: createReviewCiWait({
     clock: systemClock,
     read: createReadHeadChecks({
@@ -1707,7 +1707,7 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
-// ファクトリーが作った PR が終わったとき、その PR のレビューの項目を、見張りの回を待たずに終わらせる。同期の取り込みと、閉じる操作が呼ぶ。
+// ファクトリーが作った PR が終わったとき、その PR のレビューのタスクを、見張りの回を待たずに終わらせる。同期の取り込みと、閉じる操作が呼ぶ。
 const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({
   workItems: repository,
   pullRequests: pullRequestIntakeStore,
@@ -1736,7 +1736,7 @@ const syncPullRequests = createSyncPullRequests({
     ),
   }),
   backoff: pullRequestBackoff,
-  // 衝突の印を付けた確認待ちの項目に、自動進行が入っていれば、衝突の解消の依頼を並べる。
+  // 衝突の印を付けた確認待ちのタスクに、自動進行が入っていれば、衝突の解消の依頼を並べる。
   autoResolution: createQueueAutoConflictResolution({
     workItems: repository,
     runs: runRepository,
@@ -1785,8 +1785,8 @@ const githubIntakeStatus = createGithubIntakeStatus({
   // 見張りの口(`WATCH_UNLESS_HELD`)と同じ。止めている間の頼みは、見張りが覚えるだけで、回を始めないため。
   held: () => factoryHold.active(),
 });
-// ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
-// Issue の本文の画像は、項目と一緒に保存するために、足す前に取る。
+// ラベルを付けた Issue を、タスクとして足す。足した後の着手は、着手の確かめが始める。
+// Issue の本文の画像は、タスクと一緒に保存するために、足す前に取る。
 const addGithubIssues = createAddGithubIssues({
   settings: settingsRepository,
   products: productRepository,
@@ -1808,7 +1808,7 @@ const addGithubIssues = createAddGithubIssues({
   log: logLine,
   onError: errorLogOf("issue_intake").errorLogger("Error in the Issue intake:"),
 });
-// Issue が閉じられた、着手していない作業項目を、中止にする。Issue を足す回の後に流す。
+// Issue が閉じられた、着手していないタスクを、中止にする。Issue を足す回の後に流す。
 const cancelClosedIssueItems = createCancelClosedIssueItems({
   settings: settingsRepository,
   store: issueIntakeStore,
@@ -1818,7 +1818,7 @@ const cancelClosedIssueItems = createCancelClosedIssueItems({
   log: logLine,
   onError: errorLogOf("issue_intake").errorLogger("Error in the Issue cancel:"),
 });
-// 足した後の、元の Issue の本文の編集とコメントの追加を確かめる。作業項目には取り込まず、時刻と数だけを記録する。
+// 足した後の、元の Issue の本文の編集とコメントの追加を確かめる。タスクには取り込まず、時刻と数だけを記録する。
 const checkIssueChanges = createCheckIssueChanges({
   settings: settingsRepository,
   store: issueIntakeStore,
@@ -1828,7 +1828,7 @@ const checkIssueChanges = createCheckIssueChanges({
     "Error in the Issue change check:",
   ),
 });
-// ラベルを付けた PR を、レビューの作業項目として足す。足した後の着手は、着手の確かめが始める。
+// ラベルを付けた PR を、レビューのタスクとして足す。足した後の着手は、着手の確かめが始める。
 const addGithubPullRequests = createAddGithubPullRequests({
   settings: settingsRepository,
   products: productRepository,
@@ -1844,7 +1844,7 @@ const addGithubPullRequests = createAddGithubPullRequests({
     "Error in the pull request review intake:",
   ),
 });
-// PR が閉じられた、着手していないレビューの項目を、中止にする。PR を足す回の後に流す。
+// PR が閉じられた、着手していないレビューのタスクを、中止にする。PR を足す回の後に流す。
 const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
   settings: settingsRepository,
   store: pullRequestIntakeStore,
@@ -1856,7 +1856,7 @@ const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
     "Error in the pull request review cancel:",
   ),
 });
-// 結果が出た、PR がマージされたか閉じられたレビューの項目を、完了にする。PR を足す回の前に流す。
+// 結果が出た、PR がマージされたか閉じられたレビューのタスクを、完了にする。PR を足す回の前に流す。
 const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
   settings: settingsRepository,
   store: pullRequestIntakeStore,
@@ -1891,7 +1891,7 @@ const closeIssues = createCloseIssues({
     "Error in closing the Issues:",
   ),
 });
-// マージで完了した項目の、元の Issue が開いたまま残っていないかを確かめる。GitHub には何も書かない。設定の「Issue からの追加」が切れていても動く。Issue を閉じる回の後に流す。
+// マージで完了したタスクの、元の Issue が開いたまま残っていないかを確かめる。GitHub には何も書かない。設定の「Issue からの追加」が切れていても動く。Issue を閉じる回の後に流す。
 const checkLeftoverIssues = createCheckLeftoverIssues({
   store: issueLeftoverStore,
   github: githubIssues,
@@ -1916,7 +1916,7 @@ const postGithubReplies = createPostGithubReplies({
   log: logLine,
   onFailure: errorLogOf("github_replies").countError,
 });
-// ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
+// ファクトリーの指摘への返信を受けて、レビューのタスクを、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
 const startPullRequestRereviews = createStartPullRequestRereviews({
   settings: settingsRepository,
   store: reviewReplyStore,
@@ -1932,21 +1932,21 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
     "Error in the pull request re-review:",
   ),
 });
-// 案から作る項目の結びの保存先。「作業項目を足す」の追加と、「対応する」の扱いの変更が、同じものを使う。
+// 案から作るタスクの結びの保存先。「タスクを足す」の追加と、「対応する」の扱いの変更が、同じものを使う。
 const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
-// 案から、作業項目の下書きを作る。画面の「作業項目を足す」と、「対応する」で足す項目が、同じ下書きを使う。
+// 案から、タスクの下書きを作る。画面の「タスクを足す」と、「対応する」で足すタスクが、同じ下書きを使う。
 const getAuditProposalDraft = createGetAuditProposalDraft({
   proposals: auditProposalStore,
 });
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
-// MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
+// MCP の入口の追加は、入口を `mcp` に決め、終わっていないタスクの数に上限を掛ける。画面の入口は、上限を受けない。
 const addWorkItem = createAddWorkItem({
   repository,
   products: productRepository,
   links: auditProposalLinks,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
-  // パターンを選ばずに足した項目を、次の間隔を待たずに判断する。
+  // パターンを選ばずに足したタスクを、次の間隔を待たずに判断する。
   onJudgementWaiting: routePatternsSoon,
 });
 // 登録の前の確かめ。画面の API と MCP の入口が、同じものを使う。登録の前の確かめどうしは、サーバーで1つずつ流れる。
@@ -2009,7 +2009,7 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
-  // やり直して着手待ちに戻った項目は、判断をやり直す。次の間隔を待たずに流す。
+  // やり直して着手待ちに戻ったタスクは、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
 // 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。
@@ -2066,7 +2066,7 @@ const findingFixProgress = createFindingFixProgress({
     "Error in the fix state of the review findings:",
   ),
 });
-// 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
+// 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つタスクを除くのにも使う。
 // 指摘の修正を待っているかは、人の出番から外す判断と同じ読みで決める。
 const cleanReviews = createCleanReviewCompletion({
   workItems: repository,
@@ -2081,7 +2081,7 @@ const cleanReviews = createCleanReviewCompletion({
     "Error in finishing a review item that found nothing:",
   ),
 });
-// 確認待ちの PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。確かめられる PR の一覧と、項目の一覧と、項目の詳細が、同じ読みを使う。
+// 確認待ちの PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。確かめられる PR の一覧と、タスクの一覧と、タスクの詳細が、同じ読みを使う。
 const pullRequestWaits = createPullRequestWaits({
   workItems: repository,
   products: productRepository,
@@ -2227,7 +2227,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
   log: logLine,
   onFailure: errorLogOf("pull_request_review").countError,
 });
-// ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
+// ファクトリーが作った PR のレビューの指摘を、元のタスクの修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
   holds: findingFixHolds,
@@ -2263,7 +2263,7 @@ const handOffReviewFindings = createHandOffReviewFindings({
   ),
   countError: errorLogOf("review_fix").countError,
 });
-// 渡した指摘を直す修正の実行が push した後に、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの、指摘を渡す段の後で流す。
+// 渡した指摘を直す修正の実行が push した後に、レビューのタスクを、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの、指摘を渡す段の後で流す。
 const startFixRereviews = createStartFixRereviews({
   settings: settingsRepository,
   store: fixRereviewStore,
@@ -2292,7 +2292,7 @@ const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
   clock: systemClock,
   entry: "api",
 });
-// 定期の確認が見つけた問題と、足した作業項目。
+// 定期の確認が見つけた問題と、足したタスク。
 const scheduledCheckProblems = createSqliteScheduledCheckProblemStore(db);
 const listScheduledChecks = createListScheduledChecks({
   products: productRepository,
@@ -2323,7 +2323,7 @@ const stopResumes = createStopResumes({
 const onLineageError = errorLogOf("pull_request_review").errorNameLogger(
   "Error in finding the work that an item belongs to:",
 );
-// サブ項目の親。終わっていない項目の一覧と、終わった項目の一覧が、同じ読みを使う。
+// サブタスクの親。終わっていないタスクの一覧と、終わったタスクの一覧が、同じ読みを使う。
 const parentOfWorkItem = createParentOf({
   repository,
   splits: workItemSplitRepository,
@@ -2451,7 +2451,7 @@ const getFactory = createGetFactory({
 });
 // 動いているチェックアウトの文書。アシスタントに渡すページと、道具が引く節を、同じものから読む。
 const documentLibrary = createDocumentLibrary(join(REPOSITORY_ROOT, "docs"));
-// アシスタントが読む作業項目。見ている項目と、道具が読む項目で、同じものを使う。
+// アシスタントが読むタスク。見ているタスクと、道具が読むタスクで、同じものを使う。
 const assistantWorkItems = {
   findIdByNumber: (number: number) => repository.findIdByNumber(number),
   getWorkItem,
@@ -2551,7 +2551,7 @@ const apiUseCases: ApiUseCases = {
     splits: workItemSplitRepository,
     parentOf: parentOfWorkItem,
   }),
-  // 終わった項目を、サブ項目を親にまとめて、仕事ごとに読む。画面の履歴と「最近終了したもの」だけが使う。
+  // 終わったタスクを、サブタスクを親にまとめて、仕事ごとに読む。画面の履歴と「最近終了したもの」だけが使う。
   listFinishedWorks: createListFinishedWorks({
     works: createSqliteFinishedWorkSource(db),
     repository,
@@ -2559,7 +2559,7 @@ const apiUseCases: ApiUseCases = {
     splits: workItemSplitRepository,
     parentOf: parentOfWorkItem,
   }),
-  // マージで完了した後に、元の Issue が残っている項目。MCP の入口には渡さない。
+  // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には渡さない。
   listLeftoverIssues: createListLeftoverIssues({
     leftovers: issueLeftoverStore,
     runs: runRepository,
@@ -2576,7 +2576,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     inputRequests: inputRequestRepository,
     clock: systemClock,
-    // 人が、ファクトリーがパターンを選ぶ項目の文を直したら、次の間隔を待たずに、パターンを判断し直す。
+    // 人が、ファクトリーがパターンを選ぶタスクの文を直したら、次の間隔を待たずに、パターンを判断し直す。
     onJudgementWaiting: routePatternsSoon,
   }),
   deleteWorkItem: createDeleteWorkItem({
@@ -2729,9 +2729,9 @@ const apiUseCases: ApiUseCases = {
   }),
   // 監査の改善案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
-  // 案から、作業項目の下書きを作る。画面の「作業項目を足す」だけが呼ぶ。MCP の入口には渡さない。
+  // 案から、タスクの下書きを作る。画面の「タスクを足す」だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposalDraft,
-  // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」で作業項目も足す。MCP の入口には渡さない。
+  // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」でタスクも足す。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({
     proposals: auditProposalStore,
     links: auditProposalLinks,
@@ -2855,7 +2855,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
   }),
-  // 人が選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらない項目を、完了にする。MCP の入口には渡さない。
+  // 人が選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらないタスクを、完了にする。MCP の入口には渡さない。
   confirmWorkItem: createConfirmWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -2869,7 +2869,7 @@ const apiUseCases: ApiUseCases = {
     requestIssues: issueIntakeSoon,
     requestPullRequests: pullRequestReviewSoon,
   }),
-  // 人が「監査する」を押したときだけ、完了した項目の、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
+  // 人が「監査する」を押したときだけ、完了したタスクの、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
   requestMergedAudit: createRequestMergedAudit({
     workItems: repository,
     postMerge: postMergeWatchStore,
@@ -2908,7 +2908,7 @@ const apiUseCases: ApiUseCases = {
     // 人が見ていない変化を残したとき、見張りの回をすぐ流して、数を直す。
     requestRound: issueIntakeSoon,
   }),
-  // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
+  // 人が補足を渡したときだけ、入力待ちのタスクを続ける。MCP の入口には渡さない。
   continueWorkItem: createContinueWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -2918,7 +2918,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onMayStart: startSoon,
   }),
-  // 人が選んだときだけ、手つかずで止まった入力待ちの項目を、変更不要で完了にする。MCP の入口には渡さない。
+  // 人が選んだときだけ、手つかずで止まった入力待ちのタスクを、変更不要で完了にする。MCP の入口には渡さない。
   completeNoChange: createCompleteNoChange({
     workItems: repository,
     runs: runRepository,
@@ -3208,7 +3208,7 @@ const agentMcp = createAgentMcp(
     logError: errorLogOf("agent_mcp").logError,
   },
 );
-// アシスタントのエージェントが、文書と作業項目を読む入口。読む道具だけを持つ。
+// アシスタントのエージェントが、文書とタスクを読む入口。読む道具だけを持つ。
 const assistantMcp = createAssistantMcp(
   createUseAssistantTools({
     sessions: assistantSessions,
@@ -3274,7 +3274,7 @@ function serveOrExit() {
         [AGENT_GITHUB_PATH]: bodyLimit.limit((request) =>
           agentMcp.fetch(request),
         ),
-        // アシスタントのエージェントが、文書と作業項目を読む入口。これも、完全に一致するパスだけで受ける。
+        // アシスタントのエージェントが、文書とタスクを読む入口。これも、完全に一致するパスだけで受ける。
         [ASSISTANT_MCP_PATH]: bodyLimit.limit((request) =>
           assistantMcp.fetch(request),
         ),
@@ -3522,8 +3522,8 @@ function tryPurge(label: string, purgeExpired: () => number) {
   }
 }
 
-// 作業項目、プロダクト、内部エラーの件数、サーバーの起動、内部エラーの急増は別々に試す。1つの失敗で、ほかを止めないため。
-// 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
+// タスク、プロダクト、内部エラーの件数、サーバーの起動、内部エラーの急増は別々に試す。1つの失敗で、ほかを止めないため。
+// 消した後に、片付けの予定を流す。完全に消したタスクの実行も、ここで片付ける。
 function purge() {
   tryPurge("deleted work item", purgeDeletedWorkItems);
   tryPurge("deleted product", purgeDeletedProducts);
@@ -3614,8 +3614,8 @@ const watchComments = createWatcher(
 
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
-// 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、閉じる予定のある Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
+// 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue からタスクを2つ作らない。
+// 足した後に、閉じられた Issue のタスクの中止と、元の Issue の変化の確かめと、Issue へのコメントと、閉じる予定のある Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
@@ -3639,7 +3639,7 @@ const issueIntakeWatcher = createRequestableWatcher(
 
 // パターンの判断の見張り。着手の見張りと同じ間隔で流し、頼みも受ける(`routePatternsSoon`)。
 // 錠(`gitTurn`)は取らない。判断は git にも複製にも触れず、錠を持つ着手の確かめを、エージェントの待ちで止めないため。
-// 登録の前の確かめとは、別の印で流す。止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次の項目に進まない。
+// 登録の前の確かめとは、別の印で流す。止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次のタスクに進まない。
 const routePatternsAbort = new AbortController();
 const routePatternsWatcher = createRequestableWatcher(
   "route the work item patterns",
@@ -3663,12 +3663,12 @@ const watchFailedCi = createWatcher(
 );
 
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
-// 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
-// 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
+// 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR からタスクを2つ作らない。
+// 先に、閉じられた PR のタスクの中止と、結果が出たタスクの完了を流し、その後で足す。閉じられた PR のタスクが、足せる数の上限を塞がないため。
 // その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
-// 続けて、ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、項目が確認待ちを離れるため。
-// 次に、渡した指摘を直す修正の実行が push していれば、項目をもう一度レビューにする。GitHub には、何も書かない。
-// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub に書くのは、数えた返信への目のリアクションだけである。
+// 続けて、ファクトリーが作った PR のレビューの指摘を、元のタスクの修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、タスクが確認待ちを離れるため。
+// 次に、渡した指摘を直す修正の実行が push していれば、タスクをもう一度レビューにする。GitHub には、何も書かない。
+// 最後に、書いたレビューの指摘への返信を読み、返信があれば、タスクをもう一度レビューにする。GitHub に書くのは、数えた返信への目のリアクションだけである。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({
@@ -3690,7 +3690,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// マージのコミットの CI を待つ項目を見張り、CI が決まれば完了にする。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
+// マージのコミットの CI を待つタスクを見張り、CI が決まれば完了にする。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchMergedPullRequests = createWatcher(
   "watch the merged pull requests",
@@ -3709,8 +3709,8 @@ const watchMergedPullRequests = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 繰り返している失敗に、改善の提案を、保留の項目として足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
-// 自動進行の入切は見ない。足すのは保留の項目で、何も始めないため。
+// 繰り返している失敗に、改善の提案を、保留のタスクとして足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 自動進行の入切は見ない。足すのは保留のタスクで、何も始めないため。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchImprovementProposals = createWatcher(
   "propose the improvements",
@@ -3732,8 +3732,8 @@ const watchImprovementProposals = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// マージされた、ファクトリー自身の PR を1件選び、見直す調査の項目として足す。設定の「マージした PR の監査」が入っているときだけ動く。
-// 記録だけを読み、GitHub には何も書かず、この回ではエージェントを起こさない。足した項目の着手は、ふつうの調査と同じに、着手の確かめが決める。
+// マージされた、ファクトリー自身の PR を1件選び、見直す調査のタスクとして足す。設定の「マージした PR の監査」が入っているときだけ動く。
+// 記録だけを読み、GitHub には何も書かず、この回ではエージェントを起こさない。足したタスクの着手は、ふつうの調査と同じに、着手の確かめが決める。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchMergedAudit = createWatcher(
   "audit the merged pull requests",
@@ -3756,9 +3756,9 @@ const watchMergedAudit = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 初めて動いたモデルごとに、指示を見直す項目を、保留で足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
-// 行き先は、設定の「改善案の作業項目の行き先」である。使えない間は、何も記録しない。
-// 自動進行の入切は見ない。足すのは保留の項目で、何も始めないため。
+// 初めて動いたモデルごとに、指示を見直すタスクを、保留で足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 行き先は、設定の「改善案のタスクの行き先」である。使えない間は、何も記録しない。
+// 自動進行の入切は見ない。足すのは保留のタスクで、何も始めないため。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchModelReview = createWatcher(
   "ask to review the instructions for a new model",
@@ -3778,7 +3778,7 @@ const watchModelReview = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 人が認めた定期の確認を、決めた時刻に1つずつ流し、見つけた問題を作業項目として足す。エージェントは起こさず、GitHub には何も書かない。
+// 人が認めた定期の確認を、決めた時刻に1つずつ流し、見つけた問題をタスクとして足す。エージェントは起こさず、GitHub には何も書かない。
 // 自動進行の入切は見ない。流すことは、人が、確認ごとに決めているため。
 // 流している間は、動いているものとして数える(`WATCH_COUNTED`)。止めている間は、回を始めず、回の途中でも次の確認を始めない。
 // 錠(`gitTurn`)は、取り込みと、作業のフォルダを作って消す間だけ取る。コマンドを流す間は、着手を止めない。

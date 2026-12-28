@@ -27,10 +27,10 @@ export type RecordCiResult = (
  * PR の取り込みが、CI の進み具合を書いた直後に呼ぶ。すべてのチェックが終わったとき(`PullRequestCi.finishedHead`)だけ、結果を書く。
  * 先頭が替わっていれば、結果を待たずに、前の先頭の失敗を終わらせる。
  * 今の回に CI を読めなければ、結果を書かない。前の回の進み具合だけで、通ったとしないため。
- * 削除の印を付けた項目には、何も書かない。
+ * 削除の印を付けたタスクには、何も書かない。
  * 記録できなくても、PR の取り込みは続ける。例外は `onError` に渡す。
  *
- * @param deps 失敗の保存先、作業項目、CI の進み具合の置き場、時刻と ID の ports、例外の渡し先。
+ * @param deps 失敗の保存先、タスク、CI の進み具合の置き場、時刻と ID の ports、例外の渡し先。
  */
 export function createRecordCiResult(deps: {
   readonly ciRepairs: Pick<
@@ -48,7 +48,7 @@ export function createRecordCiResult(deps: {
     headSha,
     { ci, ciFailed, ciFailedAt },
   ) => {
-    // 削除の印を付けた項目は、引けない。
+    // 削除の印を付けたタスクは、引けない。
     if (deps.workItems.findById(workItemId) === undefined) return;
     const key = { originRunId, headSha, at: deps.clock.now() };
     deps.ciRepairs.supersedeOthers(key);

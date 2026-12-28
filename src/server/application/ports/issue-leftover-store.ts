@@ -4,10 +4,10 @@ import type {
   LeftoverObservation,
 } from "@/server/domain/issue-leftover";
 
-/** マージで完了した項目と、その PR と、元の Issue。元の Issue が残っていないかを確かめる対象である。 */
+/** マージで完了したタスクと、その PR と、元の Issue。元の Issue が残っていないかを確かめる対象である。 */
 export type IssueLeftoverTarget = {
   readonly workItemId: string;
-  /** 画面に出る、作業項目の通し番号。 */
+  /** 画面に出る、タスクの通し番号。 */
   readonly workItemNumber: number;
   readonly title: string;
   /** PR を作った実行の ID。PR の本文の控えを引くのに使う。 */
@@ -36,21 +36,21 @@ export type IssueLeftoverTarget = {
 };
 
 /**
- * マージで完了した項目の、元の Issue が開いたまま残っていないかの記録の保存先。
+ * マージで完了したタスクの、元の Issue が開いたまま残っていないかの記録の保存先。
  *
- * 対象は、次をすべて満たす項目である。
+ * 対象は、次をすべて満たすタスクである。
  * - 完了で、削除の印がなく、種別がレビューでない
  * - PR のマージを取り込んだ履歴(`pr_merged`)がある。いちばん新しい行が結ぶ実行を、PR を作った実行とする
- * - 元の Issue の記録が結ばれている。設計で分けたサブ項目は、記録を持たないので、対象にならない
+ * - 元の Issue の記録が結ばれている。設計で分けたサブタスクは、記録を持たないので、対象にならない
  */
 export interface IssueLeftoverStore {
-  /** 対象のうち、閉じたとも、残すと決めたとも記録していないものを、マージの新しい順に返す。マージの時刻が同じなら、項目の番号の大きい順にする。 */
+  /** 対象のうち、閉じたとも、残すと決めたとも記録していないものを、マージの新しい順に返す。マージの時刻が同じなら、タスクの番号の大きい順にする。 */
   listTargets(): readonly IssueLeftoverTarget[];
 
   /**
-   * 作業項目の対象を返す。対象でないか、閉じたか、残すと決めたと記録していれば undefined。
+   * タスクの対象を返す。対象でないか、閉じたか、残すと決めたと記録していれば undefined。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    */
   findTarget(workItemId: string): IssueLeftoverTarget | undefined;
 

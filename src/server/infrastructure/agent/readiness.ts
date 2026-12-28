@@ -34,7 +34,7 @@ const readinessSchema = answerOf(
 );
 
 /**
- * 作業項目の文の足りない点の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
+ * タスクの文の足りない点の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  */
 export const READINESS_FORMAT: ReadinessFormat = {
   jsonSchema: toAgentJsonSchema(readinessAsked),

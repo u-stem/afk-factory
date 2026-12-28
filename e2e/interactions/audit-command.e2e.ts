@@ -2,7 +2,7 @@
  * 詳細の「…」のメニューから監査を頼み、同じ場所から、足した監査を開けることを確かめる。
  *
  * 監査は右の欄に出ないので、頼んだ結果はトーストで、開く入口はメニューの名前の入れ替わりで伝わる。
- * 項目を足すので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
+ * タスクを足すので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
  * 決まりの SSOT は docs/ui/detail.md の「状態の操作」にある。
  */
 
@@ -36,9 +36,9 @@ test("the menu asks for an audit, then opens the audit from the same place", asy
   ).toBeVisible();
   // 足したばかりの監査は、結果がまだないので、状況のタブを開く。監査は、説明のタブを持たない。
   await expect(page).toHaveURL(/\/runs$/);
-  // 監査の見出しの上から、元の項目へ戻れる。画面に出すのは番号だけで、監査の番号の前に置く。
+  // 監査の見出しの上から、元のタスクへ戻れる。画面に出すのは番号だけで、監査の番号の前に置く。
   const origin = page.getByRole("link", {
-    name: new RegExp(`^元の項目 AFK-\\d+ ${TITLE}$`),
+    name: new RegExp(`^元のタスク AFK-\\d+ ${TITLE}$`),
   });
   await expect(origin).toHaveText(/^AFK-\d+$/);
   await expect(origin.locator("..")).toHaveText(/^AFK-\d+AFK-\d+$/);

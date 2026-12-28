@@ -210,7 +210,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
       [ROUTE]: noContent(),
     });
 
-    expect(result.stderr).toContain("作業項目は、この操作では作っていません");
+    expect(result.stderr).toContain("タスクは、この操作では作っていません");
   });
 
   test("says the number of the work item that accepting made", async () => {
@@ -219,7 +219,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     });
 
     expect(result.stdout).toBe(
-      "案 #3 の扱いを「対応する」にしました。\n案 #3 の作業項目 AFK-94 を作りました。\n",
+      "案 #3 の扱いを「対応する」にしました。\n案 #3 のタスク AFK-94 を作りました。\n",
     );
   });
 
@@ -228,9 +228,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
       [ROUTE]: json({ workItem: { id: "item-94", number: 94 } }),
     });
 
-    expect(result.stderr).not.toContain(
-      "作業項目は、この操作では作っていません",
-    );
+    expect(result.stderr).not.toContain("タスクは、この操作では作っていません");
   });
 
   test("carries the made work item with --json", async () => {

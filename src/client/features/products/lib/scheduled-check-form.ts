@@ -142,7 +142,7 @@ const RUN_REFUSED_MESSAGES = {
   config_unreadable:
     "設定のファイルを読めないので、流せません。リポジトリの状態を確かめてください。",
   previous_item_open:
-    "前に足した作業項目が終わっていないので、流せません。完了か中止にすると流せます。",
+    "前に足したタスクが終わっていないので、流せません。完了か中止にすると流せます。",
 } as const;
 
 /**
@@ -328,7 +328,7 @@ function resultText({ outcome, reason }: Result): string {
  *
  * @param results 最近の結果。新しい順。
  * @param now 今の時刻。
- * @returns 渡した順の、時刻と結果の文。`workItem` は、足した作業項目へのリンクに使う ID と番号の文で、項目がなければ null。
+ * @returns 渡した順の、時刻と結果の文。`workItem` は、足したタスクへのリンクに使う ID と番号の文で、タスクがなければ null。
  */
 export function scheduledCheckResultTexts(
   results: ScheduledCheckRow["results"],

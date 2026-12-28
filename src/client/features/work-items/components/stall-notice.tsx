@@ -55,18 +55,18 @@ function SettingsWay({ target }: { target: SettingsTarget }) {
 }
 
 /**
- * 作業項目の詳細の、知らせの帯。項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)と、変更不要で完了にした理由を、状態のアイコンと文で出す。
+ * タスクの詳細の、知らせの帯。タスクが進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)と、変更不要で完了にした理由を、状態のアイコンと文で出す。
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
- * 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目では、完了の理由の文(`doneReasonText`)を出す。
- * 再レビューを待つ項目では、待っていることの文(`rereviewPendingText`)を出す。
+ * 変更不要で完了にしたタスクと、PR が終わって完了にしたレビューのタスクでは、完了の理由の文(`doneReasonText`)を出す。
+ * 再レビューを待つタスクでは、待っていることの文(`rereviewPendingText`)を出す。
  * 読み上げの名前(`label`)は、文の種類で変える。「進まない理由」「完了の理由」「再レビューの待ち」のどれかである。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
  * `target` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面の、リポジトリの行へ移る。設定の画面で解く印のときだけ渡す(`settingsTarget`)。
  * スマホでは、その代わりに、Mac の画面で開くことを文で伝える。
- * `rereviewItemId` があれば、同じ場所に「もう一度レビューする」を置き、その項目の再レビューを頼む。サーバーが頼めると決めたときだけ渡す(`rereviewRequestable`)。
+ * `rereviewItemId` があれば、同じ場所に「もう一度レビューする」を置き、そのタスクの再レビューを頼む。サーバーが頼めると決めたときだけ渡す(`rereviewRequestable`)。
  * 状況のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文の行の数が変わるときも、高さを動かす(`HeightReveal`)。
@@ -108,7 +108,7 @@ export function StallNotice({
                 swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""} ${rereviewItemId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
-                {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
+                {/* 狭い幅では、文とタスクの並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
                 <div className="min-w-0 flex-1 max-sm:basis-full">
                   <p className="flex items-start gap-2.5 text-pretty">
                     <StatusIcon
@@ -143,7 +143,7 @@ export function StallNotice({
                   )}
                 </div>
                 {rereviewItemId !== null && (
-                  // 置き場所は、下の「プロダクトの設定を開く」と同じである。完了の項目は設定の画面で解く印を持たないので、2つは並ばない。
+                  // 置き場所は、下の「プロダクトの設定を開く」と同じである。完了のタスクは設定の画面で解く印を持たないので、2つは並ばない。
                   <div className="max-sm:ml-6.5">
                     <RereviewButton itemId={rereviewItemId} />
                   </div>

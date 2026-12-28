@@ -105,7 +105,7 @@ describe("afkctl mark-issue-seen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: AFK-16 「検索を足す」は、GitHub の Issue から足した項目ではありません。\n  元の Issue の変更を確認できるのは、Issue から足した項目だけです。\n",
+      "afkctl: AFK-16 「検索を足す」は、GitHub の Issue から足したタスクではありません。\n  元の Issue の変更を確認できるのは、Issue から足したタスクだけです。\n",
     ]);
   });
 

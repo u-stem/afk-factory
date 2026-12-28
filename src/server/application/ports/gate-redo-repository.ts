@@ -3,8 +3,8 @@ import type { GateRedo, InFlow } from "@/server/domain/gate-document";
 /**
  * 文書のやり直しの保存先。
  *
- * やり直しを足すのは、作業項目の保存先(`WorkItemRepository.redoGate`)である。
- * 前の実行を終えることと、新しい実行と、作業項目の履歴を、同じトランザクションで書くため。
+ * やり直しを足すのは、タスクの保存先(`WorkItemRepository.redoGate`)である。
+ * 前の実行を終えることと、新しい実行と、タスクの履歴を、同じトランザクションで書くため。
  */
 export interface GateRedoRepository {
   /**
@@ -16,10 +16,10 @@ export interface GateRedoRepository {
   findByRun(runId: string): GateRedo | undefined;
 
   /**
-   * 作業項目のやり直しを、新しい実行の ID ごとに返す。
+   * タスクのやり直しを、新しい実行の ID ごとに返す。
    *
-   * @param workItemId 作業項目の ID。
-   * @returns 新しい実行の ID ごとのやり直し。やり直しのない項目は空。
+   * @param workItemId タスクの ID。
+   * @returns 新しい実行の ID ごとのやり直し。やり直しのないタスクは空。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, GateRedo>;
 

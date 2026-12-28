@@ -50,7 +50,7 @@ function nextId(prefix: string): string {
   return `${prefix}-${seq}`;
 }
 
-// 作業項目ごとに、別の ID を振る。
+// タスクごとに、別の ID を振る。
 function seed(
   options: Omit<Parameters<typeof seedReplyRequest>[1], "item"> & {
     readonly item?: string;
@@ -399,7 +399,7 @@ describe("beginAll with one target", () => {
     ]).toEqual([true, false]);
   });
 
-  // 一覧を読んだ後、書く前に、項目が消された場合である。
+  // 一覧を読んだ後、書く前に、タスクが消された場合である。
   test("refuses the target of a deleted work item", () => {
     const { request } = seed({ deleted: true });
 

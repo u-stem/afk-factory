@@ -126,7 +126,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま完了にできません。\n  今の状態: 確認待ち\n",
+      "afkctl: このタスクはいま完了にできません。\n  今の状態: 確認待ち\n",
     ]);
   });
 });

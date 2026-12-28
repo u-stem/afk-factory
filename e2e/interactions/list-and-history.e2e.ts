@@ -1,9 +1,9 @@
 /**
- * 作業項目の一覧と履歴の操作を、キーボードで確かめる。
+ * タスクの一覧と履歴の操作を、キーボードで確かめる。
  *
  * 履歴との行き来、履歴に並べるものを選ぶ操作、前にタブだったパスの転送、親と「止めているもの」の開閉である。
  * 残った元の Issue の行が、プロダクトで絞られることと、読めなくても一覧を隠さないことも確かめる。
- * 並べ替えは、項目を書き換えるので、list-reorder.e2e.ts にある。
+ * 並べ替えは、タスクを書き換えるので、list-reorder.e2e.ts にある。
  *
  * 決まりの SSOT は docs/ui/list.md にある。
  */
@@ -24,7 +24,7 @@ function historyLink(page: Page) {
 test("the list leads to the history, and going back returns to the link", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
 
   await historyLink(page).press("Enter");
   await expect(page).toHaveURL(/\/history$/);
@@ -33,7 +33,7 @@ test("the list leads to the history, and going back returns to the link", async 
   ).toBeFocused();
 
   await page
-    .getByRole("link", { name: /作業項目$/ })
+    .getByRole("link", { name: /タスク$/ })
     .last()
     .press("Enter");
   await expect(page).toHaveURL(LIST_URL);
@@ -54,16 +54,16 @@ test("going back from an item opened directly climbs to the list and never turns
 
   await page.getByRole("link", { name: "履歴に戻る" }).click();
   await expect(page).toHaveURL(/\/history$/);
-  await page.getByRole("link", { name: "作業項目に戻る" }).click();
+  await page.getByRole("link", { name: "タスクに戻る" }).click();
   await expect(page).toHaveURL(LIST_URL);
 });
 
 test("the select of the history adds the reviews without adding history", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await historyLink(page).press("Enter");
-  const select = page.getByRole("combobox", { name: "並べる項目" });
+  const select = page.getByRole("combobox", { name: "並べるタスク" });
   const review = page.getByRole("link", { name: /store-web#77 のレビュー/ });
   await expect(select).toHaveText("作業");
   await expect(review).toBeHidden();
@@ -93,7 +93,7 @@ test("the history keeps the sub-items inside the row of their parent", async ({
     name: "注文の履歴を、CSV で書き出せるようにする",
   });
   const toggle = main.getByRole("button", {
-    name: "注文の履歴を、CSV で書き出せるようにする のサブ項目4件",
+    name: "注文の履歴を、CSV で書き出せるようにする のサブタスク4件",
   });
   const child = main.getByRole("link", {
     name: "商品の詳細に、レビューの一覧を出す",
@@ -117,9 +117,9 @@ test("the history keeps the sub-items inside the row of their parent", async ({
 });
 
 for (const [old, now, title] of [
-  ["/attention", LIST_URL, "作業項目"],
-  ["/auto", LIST_URL, "作業項目"],
-  ["/held", LIST_URL, "作業項目"],
+  ["/attention", LIST_URL, "タスク"],
+  ["/auto", LIST_URL, "タスク"],
+  ["/held", LIST_URL, "タスク"],
   ["/done?show=all", /\/history\?show=all$/, "履歴"],
   ["/products/:store/auto", /\/products\/[^/]+$/, "ストア"],
   ["/products/:store/done", /\/products\/[^/]+\/history$/, "ストアの履歴"],
@@ -142,9 +142,9 @@ for (const [old, now, title] of [
 test("a parent opens all its sub-items, with the finished ones, and closes them", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const toggle = page.getByRole("button", {
-    name: "商品のページに、お客さんのレビューを出す のサブ項目 1 / 4 完了",
+    name: "商品のページに、お客さんのレビューを出す のサブタスク 1 / 4 完了",
   });
   const section = page.getByRole("region", { name: /^進行中/ });
   const finished = section.getByRole("link", {
@@ -165,8 +165,8 @@ test("a parent opens all its sub-items, with the finished ones, and closes them"
 test("a sub-item on a row of its own has a mark that names its parent", async ({
   page,
 }) => {
-  const note = "「商品のページに、お客さんのレビューを出す」のサブ項目";
-  await openScreen(page, "/", "作業項目");
+  const note = "「商品のページに、お客さんのレビューを出す」のサブタスク";
+  await openScreen(page, "/", "タスク");
   const row = page.getByRole("link", {
     name: "商品の詳細に、レビューの一覧を出す",
   });
@@ -187,7 +187,7 @@ test("a sub-item on a row of its own has a mark that names its parent", async ({
 test("the held work shows only its heading until it is opened", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const held = page.getByRole("region", { name: /^止めているもの/ });
   const toggle = held.getByRole("button", { name: /^止めているもの/ });
   await expect(held.getByRole("listitem")).toHaveCount(0);
@@ -201,7 +201,7 @@ test("the held work shows only its heading until it is opened", async ({
 test("a row tells why it waits and what to do next with its link", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const turns = page.getByRole("region", { name: /^要対応/ });
 
   await expect(
@@ -211,7 +211,7 @@ test("a row tells why it waits and what to do next with its link", async ({
   );
 });
 
-// 元の Issue が残っている項目の行。
+// 元の Issue が残っているタスクの行。
 function leftoverRow(page: Page) {
   return page
     .getByRole("region", { name: /^要対応/ })
@@ -240,7 +240,7 @@ test.describe("when the issues left open cannot be read", () => {
       LEFTOVER_API.test(request.url()),
     );
 
-    await openScreen(page, "/", "作業項目");
+    await openScreen(page, "/", "タスク");
 
     await failed;
     await expect(historyLink(page)).toBeVisible();

@@ -59,7 +59,7 @@ const REREVIEW: StatusChangeReason = "rereview";
 const NITS_FIXED: FixRereviewOutcome = "nits_fixed";
 const REVIEW_NITS_FIXED: StatusChangeReason = "review_nits_fixed";
 const REREVIEW_REQUESTED: StatusChangeReason = "rereview_requested";
-// 元の項目の履歴で、PR の終わりを取り込んだことを表す理由。
+// 元のタスクの履歴で、PR の終わりを取り込んだことを表す理由。
 const PULL_REQUEST_ENDED: readonly StatusChangeReason[] = [
   "pr_merged",
   "pr_closed",
@@ -162,7 +162,7 @@ export function createSqliteFixRereviewStore(
       }));
   }
 
-  // レビューの項目の、いちばん新しい実行。開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。
+  // レビューのタスクの、いちばん新しい実行。開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。
   function latestRunId(workItemId: string): string | undefined {
     return db
       .select({ id: runs.id })
@@ -295,8 +295,8 @@ export function createSqliteFixRereviewStore(
       .run();
   }
 
-  // 判断を書き、レビューの項目を移す。1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
-  // 判断が `move.from` のものでないか、項目を移せなければ、何も書かない。
+  // 判断を書き、レビューのタスクを移す。1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+  // 判断が `move.from` のものでないか、タスクを移せなければ、何も書かない。
   function decideAndMove(
     input: {
       readonly reviewRunId: string;
@@ -305,7 +305,7 @@ export function createSqliteFixRereviewStore(
       readonly at: Date;
     },
     move: {
-      /** 今の判断と項目の状態。判断が null なら、まだ判断していない。 */
+      /** 今の判断とタスクの状態。判断が null なら、まだ判断していない。 */
       readonly from: {
         readonly outcome: FixRereviewOutcome | null;
         readonly status: "reported" | "done";
@@ -464,7 +464,7 @@ export function createSqliteFixRereviewStore(
         )
         .orderBy(desc(reviewHandoffs.fixRereviewDecidedAt))
         .get();
-      // 元の項目を完全に消すと、修正の実行も消える。push したコミットが分からないので、頼めない。
+      // 元のタスクを完全に消すと、修正の実行も消える。push したコミットが分からないので、頼めない。
       if (row === undefined || row.fixRunId === null) return undefined;
       const fix = db
         .select({
@@ -476,7 +476,7 @@ export function createSqliteFixRereviewStore(
         .where(eq(runs.id, row.fixRunId))
         .get();
       if (fix === undefined || fix.pushedSha === null) return undefined;
-      // 修正の実行は、元の項目の今の PR に push した。その後に取り込んだ PR の終わりは、この PR のものである。
+      // 修正の実行は、元のタスクの今の PR に push した。その後に取り込んだ PR の終わりは、この PR のものである。
       const ended =
         fix.finishedAt !== null &&
         db

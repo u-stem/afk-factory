@@ -87,15 +87,15 @@ export type PullRequestOutcome = {
   /** この実行が作った PR まで続く連なりで、人が補足を渡して続きを始めた入力待ちの止まりの数。答えただけで続きを始めていない止まりは数えない。 */
   readonly humanInputCount: number;
   readonly fixCount: number;
-  /** 作業項目を登録した時刻。 */
+  /** タスクを登録した時刻。 */
   readonly createdAt: number;
-  /** その実行で、作業項目が確認待ちに移った最初の時刻。履歴がなければ null。 */
+  /** その実行で、タスクが確認待ちに移った最初の時刻。履歴がなければ null。 */
   readonly reviewedAt: number | null;
   /** 確認待ちの状態で、PR が人を待った時間(ミリ秒)。確認待ちの履歴がなければ null。 */
   readonly inReviewMs: number | null;
   /** マージの後の CI の結果。まだ決まっていないか、見張っていなければ null。 */
   readonly postMergeCi: PostMergeCi | null;
-  /** この PR の作業項目を原因として結んだ不具合の項目があるか。削除した不具合の項目も数える。完全に消えた項目は、結びも消えるので数えない。 */
+  /** この PR のタスクを原因として結んだ不具合のタスクがあるか。削除した不具合のタスクも数える。完全に消えたタスクは、結びも消えるので数えない。 */
   readonly hasLaterDefect: boolean;
   /** この PR の、変更の要約。PR を push した実行(PR を作った実行と修正の実行)のうち、要約を持つ最新の実行のもの。1つもなければ null。 */
   readonly changeSummary: ChangeSummary | null;
@@ -103,7 +103,7 @@ export type PullRequestOutcome = {
   readonly riskTier: RiskTier | null;
 };
 
-/** 作業項目の状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
+/** タスクの状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
 export type StatusStep = {
   readonly id: number;
   readonly toStatus: string;
@@ -215,7 +215,7 @@ export function reviewOutcomeOf(
 /**
  * 指摘の結果の分け方。指摘の直し方の状態(`FindingFixStatus`)に、状態を言えないもの(`undetermined`)を足す。
  *
- * 状態を言えないのは、人が取り下げた依頼、答えのない成功、上限に達して書けなかった返事、コミットのない `fix`、実行が消えた依頼、元の項目が消えた「修正中」である(`judgeFindingFixOfOrigin`)。
+ * 状態を言えないのは、人が取り下げた依頼、答えのない成功、上限に達して書けなかった返事、コミットのない `fix`、実行が消えた依頼、元のタスクが消えた「修正中」である(`judgeFindingFixOfOrigin`)。
  * 足すことで、結果の件数の合計が、渡した指摘の件数と必ず一致する。
  * 並びは、画面と `afkctl metrics` が出す順である。
  */
@@ -232,7 +232,7 @@ export const FINDING_OUTCOMES = [
 type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
 /**
- * 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの1件。
+ * 期間の中に始めたレビューの実行の指摘のうち、元のタスクに渡したもの1件。
  *
  * 状態は、ここでは決めない。記録から読んだ材料だけを持ち、数えるときに決める(`computeMetrics`)。
  */
@@ -240,7 +240,7 @@ export type HandedOffFinding = {
   readonly label: FindingLabel;
   /** 指摘を運んだ依頼の中身。持ち越した指摘は、持ち越した先の中身も含む。 */
   readonly entries: readonly FindingEntryFacts[];
-  /** 依頼を受けた元の項目が、削除されずに残っているか。 */
+  /** 依頼を受けた元のタスクが、削除されずに残っているか。 */
   readonly originExists: boolean;
 };
 
@@ -433,13 +433,13 @@ export type MetricsInput = {
   readonly startedRuns: readonly StartedRun[];
   /** 期間の中の、利用者の「やり直す」の数。 */
   readonly retryCount: number;
-  /** 期間の中でマージされた作業項目の、すべての実行(失敗した回を含む)。 */
+  /** 期間の中でマージされたタスクの、すべての実行(失敗した回を含む)。 */
   readonly mergedItemRuns: readonly RunCost[];
-  /** 期間の中に始めた、レビューの流れの項目の実行のうち、報告を残したもの。失敗した実行と、中止した実行と、動いている実行は入らない。 */
+  /** 期間の中に始めた、レビューの流れのタスクの実行のうち、報告を残したもの。失敗した実行と、中止した実行と、動いている実行は入らない。 */
   readonly reviews: readonly ReviewOutcome[];
   /**
-   * 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの。
-   * 渡していない指摘と、レビューの項目を完全に消して実行が分からなくなった指摘は入らない。
+   * 期間の中に始めたレビューの実行の指摘のうち、元のタスクに渡したもの。
+   * 渡していない指摘と、レビューのタスクを完全に消して実行が分からなくなった指摘は入らない。
    */
   readonly handedOffFindings: readonly HandedOffFinding[];
   /** PR 前のレビュー。 */
@@ -459,7 +459,7 @@ export type MetricsInput = {
 /** 渡した指摘の、結果ごとの件数。 */
 type FindingOutcomeCounts = Readonly<Record<FindingOutcome, number>>;
 
-/** 元の項目に渡した指摘のその後の数字。 */
+/** 元のタスクに渡した指摘のその後の数字。 */
 type FindingOutcomeMetrics = {
   /** 渡した指摘の件数。 */
   readonly handedOffCount: number;
@@ -492,7 +492,7 @@ type ReviewMetrics = {
   readonly withoutFindings: Ratio;
   /** `must` の指摘が1件以上あったレビューの割合。分母は、指摘について何か言えるレビュー。 */
   readonly withMust: Ratio;
-  /** 元の項目に渡した指摘のその後。指摘は、書いたレビューの実行を始めた時刻で期間に入れる。 */
+  /** 元のタスクに渡した指摘のその後。指摘は、書いたレビューの実行を始めた時刻で期間に入れる。 */
   readonly findingOutcomes: FindingOutcomeMetrics;
 };
 
@@ -505,7 +505,7 @@ type PullRequestGroupMetrics = {
   readonly mergedCount: number;
   /** 人がコミットも修正依頼も足さずにマージされた PR の割合。 */
   readonly mergedUntouched: Ratio;
-  /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。 */
+  /** マージした PR のうち、そのタスクを原因のタスクとして結んだ不具合のタスクがあるものの割合。 */
   readonly laterDefects: Ratio;
   /** 終わった PR の、人の修正依頼の合計。1件あたりは、`pullRequestCount` で割る。 */
   readonly humanChangeRequestTotal: number;
@@ -693,7 +693,7 @@ export type Metrics = {
   readonly mergedWithoutHumanCommits: Ratio;
   /** マージの後の CI の結果が決まったマージ(`passed` か `failed`)の中で、失敗したものの割合。CI がないもの(`none`)と、まだ決まっていないものは入れない。 */
   readonly postMergeCiFailures: Ratio;
-  /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。結んだ人とエージェントが足した分だけで、結んでいない不具合は数えない。 */
+  /** マージした PR のうち、そのタスクを原因のタスクとして結んだ不具合のタスクがあるものの割合。結んだ人とエージェントが足した分だけで、結んでいない不具合は数えない。 */
   readonly laterDefects: Ratio;
   /** 数えたマージの、人のコミットの合計。 */
   readonly humanCommitTotal: number;
@@ -784,7 +784,7 @@ function closeReasonCounts(
  * 修正の実行の途中で PR が終わったときは、最後の区間が離れた行で閉じていて、終わりまでの分は足さない。
  * 窓の端は、時刻ではなく行で決める。同じ時刻の、ほかの PR の行を入れないため。
  *
- * @param history 作業項目の状態の履歴。古い順(時刻、通し番号)に並べたもの。
+ * @param history タスクの状態の履歴。古い順(時刻、通し番号)に並べたもの。
  * @param reviewedId その PR で、確認待ちに移った最初の行の通し番号。
  * @param endId PR がマージされたか閉じられた行の通し番号。
  * @returns 確認待ちだった時間。どちらかの行が履歴にないか、順が逆なら null。
@@ -1102,9 +1102,9 @@ function computePrePrReviewMetrics(
  * マージ後の CI が失敗した割合(`postMergeCiFailures`)は、CI の結果が `passed` か `failed` のマージを分母にし、`failed` を分子にする。
  * 失敗の後に CI を流し直して通ったマージは、見張りが `passed` に書き換えるので、成功に数える。
  * 見張りが結果を書くたびに、期間の数字が変わりうる。
- * 後から不具合が見つかった割合(`laterDefects`)は、マージした PR を分母にし、不具合の項目が結んである作業項目のマージを分子にする。不具合の項目を結ぶたびに、期間の数字が変わる。
+ * 後から不具合が見つかった割合(`laterDefects`)は、マージした PR を分母にし、不具合のタスクが結んであるタスクのマージを分子にする。不具合のタスクを結ぶたびに、期間の数字が変わる。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
- * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
+ * マージ1件あたりの費用と時間は、マージされたタスクのすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
  * 期間だけの欄(`PeriodOnlyMetric`)は、ここでは数えない(`computeMetrics`)。

@@ -64,7 +64,7 @@ const SECTION: Variants = {
   },
 };
 
-// 行が、高さごと入る動き(作業項目の一覧の行と同じ)。
+// 行が、高さごと入る動き(タスクの一覧の行と同じ)。
 const ROW_GROW = {
   initial: { height: 0, opacity: 0 },
   animate: { height: "auto", opacity: 1 },
@@ -74,7 +74,7 @@ const ROW_GROW = {
 const NOTE_CLASS_NAME =
   "pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums";
 
-// 行の枠。区切り線は疑似要素で引く。行を押せるときだけ、乗せた色と押した色を出す(作業項目の一覧の行と同じ)。
+// 行の枠。区切り線は疑似要素で引く。行を押せるときだけ、乗せた色と押した色を出す(タスクの一覧の行と同じ)。
 const ROW_CLASS_NAME =
   "group/row relative isolate overflow-hidden select-none transition-colors not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border";
 
@@ -82,7 +82,7 @@ const ROW_CLASS_NAME =
 const LINK_RING_CORNERS =
   "group-first/row:after:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:after:rounded-b-[calc(var(--radius-xl)-1px)]";
 
-// 項目の詳細の、開くタブ。
+// タスクの詳細の、開くタブ。
 function itemLink(id: string, tab: AwayItemTab) {
   switch (tab) {
     case "runs":
@@ -108,7 +108,7 @@ function noticeLink(target: AwayNoticeData["target"]) {
   }
 }
 
-// 区切りの見出しの件数。作業項目の一覧の区切りと同じ。
+// 区切りの見出しの件数。タスクの一覧の区切りと同じ。
 function CountBadge({ count }: { count: number }) {
   return (
     <span className="rounded-full bg-muted px-2 py-px text-xs font-medium tabular-nums">
@@ -185,10 +185,10 @@ const TIME_COLUMN_WIDTHS = {
 type RowLink = ReturnType<typeof itemLink> | ReturnType<typeof noticeLink>;
 
 /**
- * 1つの行。作業項目の一覧の行と同じ作りで、行全体が行き先へのリンクになる。
+ * 1つの行。タスクの一覧の行と同じ作りで、行全体が行き先へのリンクになる。
  *
  * 左から、状態(狭い幅ではタイトルの下)、タイトルと添える文、番号、プロダクト、時刻を並べる。
- * 番号、プロダクト、時刻の欄は、作業項目の行だけが置く。置かない欄は、場所も取らない。
+ * 番号、プロダクト、時刻の欄は、タスクの行だけが置く。置かない欄は、場所も取らない。
  * 置く欄は、プロダクトや時刻が分からない行でも、場所を取る。列がずれないようにするため。
  * 行き先のない行は、乗せた色も出さない。
  */
@@ -287,8 +287,8 @@ function Row({
   );
 }
 
-// 作業項目の行の、タイトルの下に添える文。PR と変更の大きさ、危険度と記録と合わない主張、状態の文を、それぞれ1行にする。
-// 進んだことの行は、もう人がすることのない項目なので、PR の番号だけにする。大きさ、危険度、主張の確かめは、確認する側の行(あなたの番)だけが持つ。
+// タスクの行の、タイトルの下に添える文。PR と変更の大きさ、危険度と記録と合わない主張、状態の文を、それぞれ1行にする。
+// 進んだことの行は、もう人がすることのないタスクなので、PR の番号だけにする。大きさ、危険度、主張の確かめは、確認する側の行(あなたの番)だけが持つ。
 function itemNotes(row: AwayRowData, detailed: boolean): ReactNode {
   const { pullRequest, note } = row;
   const size = detailed ? row.size : null;
@@ -472,7 +472,7 @@ function ProgressList({
  * 離れている間に起きたことを、あなたの番、進んだこと、お知らせの3つの節で並べる。0件の節は出さない。
  * 離席は、この画面へ移る前に終わっている。読むだけの画面で、閉じる操作は持たない。
  * 何も起きなかったときは、この画面へ移らない(`returnOutcomeOf`)。⌘K の「前回の離席」からは、いつでも開き直せる。
- * 開き直した行は、項目の今の状態で出し直すので、終えた後に人が対応した項目は、あなたの番から落ちる。
+ * 開き直した行は、タスクの今の状態で出し直すので、終えた後に人が対応したタスクは、あなたの番から落ちる。
  *
  * @param summary ルートの loader が読んだ、最後に終えた離席の要約。
  */

@@ -28,9 +28,9 @@ type RemovalRequest = {
   readonly repository: RepositorySummary;
   /** 定期の確認の流し方を持つか。外すと一緒に消え、「元に戻す」でも戻らない。 */
   readonly hasScheduledChecks: boolean;
-  /** 着手待ちか失敗の項目が使うことを、利用者が確かめたか。 */
+  /** 着手待ちか失敗のタスクが使うことを、利用者が確かめたか。 */
   readonly confirmed: boolean;
-  /** サーバーが確かめを求めたときに、使う項目の数で呼ぶ。 */
+  /** サーバーが確かめを求めたときに、使うタスクの数で呼ぶ。 */
   readonly onConfirmRequired: (workItemCount: number) => void;
 };
 
@@ -85,15 +85,15 @@ const removeWithUndo = createUndoableRemoval<
  * リポジトリを外す関数と、外す前の確認のダイアログの状態を返す。
  *
  * まず確かめずに外す。外すかはサーバーが決める。
- * 進行中、一時停止、確認待ちの項目が使うときは、外さずにエラーのトーストで理由を出す。
- * 着手待ちか失敗の項目だけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
+ * 進行中、一時停止、確認待ちのタスクが使うときは、外さずにエラーのトーストで理由を出す。
+ * 着手待ちか失敗のタスクだけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
  * 外したら、「元に戻す」を持つトーストを出す。「元に戻す」は、同じリポジトリを、GitHub で確かめ直してから登録し直す。
  * 戻したら、戻した行のリンクへフォーカスを移す。
  *
  * @param productId リポジトリが属するプロダクトの ID。
  * @param scheduledChecks プロダクトの定期の確認の行。流し方も消えたことを、トーストで伝えるのに使う。
  * @returns 外す `remove`、ダイアログの開閉 `dialog`、
- *   開いているダイアログが確かめるリポジトリの名前と使う項目の数 `confirmation`(まだ求められていなければ null)、
+ *   開いているダイアログが確かめるリポジトリの名前と使うタスクの数 `confirmation`(まだ求められていなければ null)、
  *   ダイアログの「外す」で呼ぶ `confirm`。
  */
 export function useRemoveRepository(

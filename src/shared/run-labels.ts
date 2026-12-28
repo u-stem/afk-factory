@@ -152,7 +152,7 @@ function withPlace(reason: string, run: LimitStoppedRun): string {
   return place === undefined ? reason : `${reason}。${place}`;
 }
 
-// 失敗か入力待ちの項目の、止まった理由。帯では、直しの上限に達したこと(`stop` を渡したとき)と、上限を変えられる場所も言う。
+// 失敗か入力待ちのタスクの、止まった理由。帯では、直しの上限に達したこと(`stop` を渡したとき)と、上限を変えられる場所も言う。
 function failedRunText(
   run: WorkItemRunSummary | null,
   surface: "row" | "band",
@@ -189,11 +189,11 @@ const PAUSE_LABELS = {
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /**
- * 項目に着手できない理由と、一時停止の項目を再開できない理由の文。
+ * タスクに着手できない理由と、一時停止のタスクを再開できない理由の文。
  *
  * リポジトリの単位の理由(設定のファイルの形、リポジトリを使えないこと)は、設定の画面のリポジトリの行も、同じ文を見出しに使う。
  * 拡張リポジトリの理由のうち、取り込めないことと、中身が正しくないことは、設定の画面の拡張リポジトリの行が、同じ文を見出しに使う。
- * 使ってはいけないこと(`extension_denied`)は、項目では1つの文にまとめ、どの理由かは行が言う。
+ * 使ってはいけないこと(`extension_denied`)は、タスクでは1つの文にまとめ、どの理由かは行が言う。
  */
 export const START_BLOCKER_LABELS = {
   no_product: "プロダクトを選んでください",
@@ -209,7 +209,7 @@ export const START_BLOCKER_LABELS = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
-  predecessor_unmerged: "前のサブ項目の PR がマージされるのを待っています",
+  predecessor_unmerged: "前のサブタスクの PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
@@ -320,7 +320,7 @@ export function revisionMarkOf(run: {
 export const REVISION_QUEUED_RESULT = "修正待ち";
 
 /**
- * 確認待ちの項目の、修正依頼に関わる状態。
+ * 確認待ちのタスクの、修正依頼に関わる状態。
  *
  * - `queued`: 実行を始めていない依頼がある
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。人が頼んだ中身を持たない依頼である
@@ -357,7 +357,7 @@ export type RevisionState =
   | "waiting_update"
   | "failed";
 
-// 確認待ちの項目に付け足す行で、PR の番号の後ろへ添える文。
+// 確認待ちのタスクに付け足す行で、PR の番号の後ろへ添える文。
 const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
   waiting_auto_run: REVISION_QUEUED_RESULT,
@@ -423,19 +423,19 @@ export function isRevisionRun(
 /**
  * 修正依頼に関わる状態の、詳細の知らせの帯の文。
  *
- * @param state 確認待ちの項目の、修正依頼に関わる状態(`revisionStateOf`)。
+ * @param state 確認待ちのタスクの、修正依頼に関わる状態(`revisionStateOf`)。
  */
 export function revisionNoticeText(state: RevisionState): string {
   return REVISION_NOTICE_TEXTS[state];
 }
 
 /**
- * 確認待ちの項目の、修正依頼に関わる状態を決める。
+ * 確認待ちのタスクの、修正依頼に関わる状態を決める。
  *
  * 実行を始めていない依頼があれば、一番新しい実行の結果によらず `queued` にする。次の依頼がもう並んでいるため。
  * 中止した修正の実行は、何も出さない。利用者が自分でやめたため。
  *
- * @param item 作業項目の状態と、実行を始めていない依頼があるか。
+ * @param item タスクの状態と、実行を始めていない依頼があるか。
  *   `changeRequestWait` は、その依頼が待っているもの(`changeRequestWaitOf`)。一覧は、この印を持たない。
  * @param run 一番新しい実行。修正の実行かは、PR を作った実行への参照で決める。
  * @returns 確認待ちでなければ、依頼も失敗もなければ undefined。
@@ -488,7 +488,7 @@ export function changeRequestWaitText(wait: ChangeRequestWait): string {
  * @param phase 今の段階。
  * @param fixCount 直しに入った回数。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない(`直し 1`)。
- * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。レビューなら、実装と検証の段階を「レビュー」と書く。省くと、実装の流れの名前で書く。
+ * @param kind タスクの種別。調査なら、実装の段階を「調査」と書く。レビューなら、実装と検証の段階を「レビュー」と書く。省くと、実装の流れの名前で書く。
  * @returns 書いた文字列。
  */
 export function phaseText(
@@ -521,7 +521,7 @@ export function phaseText(
 /**
  * 実行が何回目かを書く(`1回目`)。画面の実行の回の見出しと、`afkctl` の表と節が、同じ書き方を使う。
  *
- * @param attempt 同じ作業項目の何回目の実行か。1 から数える。
+ * @param attempt 同じタスクの何回目の実行か。1 から数える。
  * @returns 書いた文字列。
  */
 export function attemptText(attempt: number): string {
@@ -539,18 +539,18 @@ export type ContinuationWait = NonNullable<WorkItemSummary["continuationWait"]>;
 /** 続きを止めているもの。ファクトリー全体の理由か、リポジトリを使えないこと(`repository_denied`)。 */
 export type ContinuationHold = ContinuationWait | "repository_denied";
 
-/** 続きを待つ項目の文を決めるのに使う欄。欄を持たない古いサーバーと、枠を待つだけのときは、待ちを言わない。 */
+/** 続きを待つタスクの文を決めるのに使う欄。欄を持たない古いサーバーと、枠を待つだけのときは、待ちを言わない。 */
 type ContinuationWaitField = {
   readonly continuationWait?: ContinuationWait | null | undefined;
 };
 
-/** 前のサブ項目を待つサブ項目の文を決めるのに使う欄。止めている項目の番号。省くか空なら、どの項目かを言わない。 */
+/** 前のサブタスクを待つサブタスクの文を決めるのに使う欄。止めているタスクの番号。省くか空なら、どのタスクかを言わない。 */
 type BlockedByField = {
   readonly blockedBy?: readonly number[] | undefined;
 };
 
 /**
- * 続きを待つ項目の、続きを止めているものを決める。
+ * 続きを待つタスクの、続きを止めているものを決める。
  *
  * リポジトリを使えない間は、枠が空いても、更新が終わっても始まらないので、ファクトリー全体の理由より先に答える。
  * 知らせの帯と一覧の行は、着手できない理由を先に言うので、これを使わない。それより後に続きのことを言う、回の下の文と `afkctl` が使う。
@@ -601,10 +601,10 @@ export function continuationWaitText(
 /**
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
- * 着手待ちの項目と、リポジトリを使えずに再開できない一時停止の項目と、リポジトリを使えずに続けられない入力待ちの項目に出す。
+ * 着手待ちのタスクと、リポジトリを使えずに再開できない一時停止のタスクと、リポジトリを使えずに続けられない入力待ちのタスクに出す。
  * 続きがファクトリー全体の理由で始まらない間は、ほかの実行との重なりを言わない(`overlapYieldsToWait`)。
  *
- * @param item 作業項目の状態と、着手できない理由と、続きを止めている理由と、今の実行。
+ * @param item タスクの状態と、着手できない理由と、続きを止めている理由と、今の実行。
  * @returns 理由の文。着手待ち、一時停止、入力待ちのどれでもないか、理由がなければ undefined。
  */
 function startBlockerText(
@@ -714,7 +714,7 @@ export function pauseText(
     : `${reason} · ${formatReleaseTime(new Date(run.resumesAt), new Date(now), timeZone)} に解除`;
 }
 
-/** 進行中の項目の、段階の文と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す。 */
+/** 進行中のタスクの、段階の文と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す。 */
 export type RunProgressNote = {
   /** 修正の実行か。そうなら、段階の前に「修正」を添える。 */
   readonly revision: boolean;
@@ -724,10 +724,10 @@ export type RunProgressNote = {
 };
 
 /**
- * 進行中の項目の、段階と経った時間を決める。詳細の見出しの上と、`afkctl` に出す(`実装 · 12分`)。
+ * 進行中のタスクの、段階と経った時間を決める。詳細の見出しの上と、`afkctl` に出す(`実装 · 12分`)。
  * 修正の実行では、段階の前に「修正」を添える(`修正 · 実装 · 12分`)。
  *
- * @param item 作業項目の状態と、今の実行の要約。
+ * @param item タスクの状態と、今の実行の要約。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を出さない。
  * @returns 段階の文と、経った時間を数え始める時刻。進行中でないか、実行がなければ undefined。
  */
@@ -747,27 +747,27 @@ export function progressNoteOf(
 }
 
 /**
- * 着手する前に、元の Issue が閉じられて、ファクトリーが中止にした項目の、理由の文。
+ * 着手する前に、元の Issue が閉じられて、ファクトリーが中止にしたタスクの、理由の文。
  * 詳細の知らせの帯(`stallBandTextOf`)と、`afkctl show` の「状態」の下に出す。
  */
 export const ISSUE_CLOSED_CANCEL_TEXT = "Issue が閉じられたので中止しました。";
 
 /**
- * 着手する前に、レビューの対象の PR が閉じられて、ファクトリーが中止にした項目の、理由の文。
+ * 着手する前に、レビューの対象の PR が閉じられて、ファクトリーが中止にしたタスクの、理由の文。
  * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
  */
 export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので中止しました。";
 
 /**
- * 新しいレビューの項目が同じ PR をレビューしていて、ファクトリーが中止にした項目の、理由の文。
+ * 新しいレビューのタスクが同じ PR をレビューしていて、ファクトリーが中止にしたタスクの、理由の文。
  * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
  */
 export const PR_TAKEN_CANCEL_TEXT =
-  "新しい項目がこの PR をレビューしているので中止しました。";
+  "新しいタスクがこの PR をレビューしているので中止しました。";
 
 /**
- * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
- * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。`pr_taken` は、新しい項目が同じ PR をレビューしていること。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
+ * 中止のタスクの、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
+ * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。`pr_taken` は、新しいタスクが同じ PR をレビューしていること。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でないタスクは、null か省く。
  */
 export type CancelReasonField = {
   readonly cancelReason?:
@@ -818,8 +818,8 @@ function fixStopText(
 }
 
 /**
- * マージのコミットの CI を待つ項目の、人に知らせる問題。一覧の行と詳細が持つ。
- * `ci_failed` は CI の失敗、`ci_pending` は終わらないまま長さが過ぎたこと。待っている間と、待つ項目でない項目は、null か省く。
+ * マージのコミットの CI を待つタスクの、人に知らせる問題。一覧の行と詳細が持つ。
+ * `ci_failed` は CI の失敗、`ci_pending` は終わらないまま長さが過ぎたこと。待っている間と、待つタスクでないタスクは、null か省く。
  */
 export type PostMergeProblemField = {
   readonly postMergeProblem?: PostMergeProblemText | null | undefined;
@@ -828,49 +828,49 @@ export type PostMergeProblemField = {
 };
 
 /**
- * 入力待ちから「変更不要で完了にする」で完了にした項目の、理由の文。
+ * 入力待ちから「変更不要で完了にする」で完了にしたタスクの、理由の文。
  * 詳細の知らせの帯(`doneReasonText`)と、`afkctl show` の「状態」の下に出す。
  */
 export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました。";
 
 /**
- * レビューの対象の PR がマージされて、ファクトリーが完了にした項目の、理由の文。
+ * レビューの対象の PR がマージされて、ファクトリーが完了にしたタスクの、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const PR_MERGED_DONE_TEXT = "PR がマージされたので完了にしました。";
 
 /**
- * レビューの対象の PR がマージされずに閉じられて、ファクトリーが完了にした項目の、理由の文。
+ * レビューの対象の PR がマージされずに閉じられて、ファクトリーが完了にしたタスクの、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので完了にしました。";
 
 /**
- * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にした項目の、理由の文。
+ * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたタスクの、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const REVIEW_CLEAN_DONE_TEXT = "指摘がなかったので完了にしました。";
 
-/** 直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたレビューの項目の文。条件は、サーバーの `canSkipFixRereview` が決める。 */
+/** 直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたレビューのタスクの文。条件は、サーバーの `canSkipFixRereview` が決める。 */
 export const REVIEW_NITS_FIXED_DONE_TEXT =
   "軽い直しだけだったので、直した後の再レビューを省いて完了にしました。";
 
 /**
- * 「問題なし」の監査を、ファクトリーが完了にした項目の、理由の文。人が完了にしたのではないことを言う。
+ * 「問題なし」の監査を、ファクトリーが完了にしたタスクの、理由の文。人が完了にしたのではないことを言う。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const AUDIT_CLEAN_DONE_TEXT =
   "問題なしだったので、ファクトリーが完了にしました。";
 
 /**
- * ファクトリー側の指摘だけの監査を、改善案に記録して、ファクトリーが完了にした項目の、理由の文。人が完了にしたのではないことと、指摘が案に残っていることを言う。
+ * ファクトリー側の指摘だけの監査を、改善案に記録して、ファクトリーが完了にしたタスクの、理由の文。人が完了にしたのではないことと、指摘が案に残っていることを言う。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const AUDIT_RECORDED_DONE_TEXT =
   "ファクトリー側の指摘だけだったので、改善案に記録して、ファクトリーが完了にしました。";
 
 /**
- * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
+ * 変更不要で完了にしたタスクが、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
  * 人が閉じないと選んだときは、人が閉じるまで開いたままであることを伝える。
  */
 export const ISSUE_LEFT_OPEN_TEXT = "元の Issue は開いたままです。";
@@ -894,15 +894,15 @@ const ISSUE_CLOSE_TEXTS = {
 } as const satisfies Record<IssueClose, string>;
 
 /**
- * 完了の項目の、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
+ * 完了のタスクの、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
  * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
  * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
  * `review_clean` は、レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたこと。
  * `review_nits_fixed` は、直しが軽かったので、再レビューを省いて、ファクトリーが完了にしたこと。
  * `audit_clean` は、監査が「問題なし」で、確認待ちを通さずに、ファクトリーが完了にしたこと。
  * `audit_recorded` は、監査の指摘がファクトリー側だけで、すべてを改善案に記録して、確認待ちを通さずに、ファクトリーが完了にしたこと。
- * ほかの完了(ファクトリーが作った PR のマージ、人による調査の確認)と、完了でない項目は、null か省く。
- * `issueClose` は、変更不要で完了にした項目の、元の Issue の扱い。元が Issue でない項目は、null か省く。
+ * ほかの完了(ファクトリーが作った PR のマージ、人による調査の確認)と、完了でないタスクは、null か省く。
+ * `issueClose` は、変更不要で完了にしたタスクの、元の Issue の扱い。元が Issue でないタスクは、null か省く。
  */
 export type DoneReasonField = {
   readonly doneReason?:
@@ -918,23 +918,23 @@ export type DoneReasonField = {
   readonly issueClose?: IssueClose | null | undefined;
 };
 
-/** 変更不要で完了にした項目の、元の Issue の扱い。人が閉じないと選んだ、閉じる予定、閉じた、閉じられなかった。 */
+/** 変更不要で完了にしたタスクの、元の Issue の扱い。人が閉じないと選んだ、閉じる予定、閉じた、閉じられなかった。 */
 type IssueClose = "keep_open" | "pending" | "closed" | "failed";
 
 /**
- * 完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ * 完了にしたタスクの、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
- * レビューの対象の PR が終わって完了にした項目は、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
- * レビューが何も見つけず、ファクトリーが完了にした項目は、指摘がなかったことを言う(`REVIEW_CLEAN_DONE_TEXT`)。
- * 直しが軽かったので再レビューを省いて、ファクトリーが完了にした項目は、そのことを言う(`REVIEW_NITS_FIXED_DONE_TEXT`)。
- * 「問題なし」の監査を、ファクトリーが完了にした項目は、人が完了にしたのではないことを言う(`AUDIT_CLEAN_DONE_TEXT`)。
- * ファクトリー側の指摘だけの監査を、改善案に記録して、ファクトリーが完了にした項目は、そのことを言う(`AUDIT_RECORDED_DONE_TEXT`)。
+ * レビューの対象の PR が終わって完了にしたタスクは、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
+ * レビューが何も見つけず、ファクトリーが完了にしたタスクは、指摘がなかったことを言う(`REVIEW_CLEAN_DONE_TEXT`)。
+ * 直しが軽かったので再レビューを省いて、ファクトリーが完了にしたタスクは、そのことを言う(`REVIEW_NITS_FIXED_DONE_TEXT`)。
+ * 「問題なし」の監査を、ファクトリーが完了にしたタスクは、人が完了にしたのではないことを言う(`AUDIT_CLEAN_DONE_TEXT`)。
+ * ファクトリー側の指摘だけの監査を、改善案に記録して、ファクトリーが完了にしたタスクは、そのことを言う(`AUDIT_RECORDED_DONE_TEXT`)。
  * 元が GitHub の Issue なら、元の Issue の扱い(`issueClose`)を言う2文目を添える。人が閉じないと選んだときは、開いたままであること。閉じる予定のときは、これから閉じること。
  * 閉じたとき(すでに閉じていたときを含む)は、閉じたこと。期限を過ぎて閉じられなかったときは、GitHub で閉じること。
- * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了の項目を当てないため。
+ * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了のタスクを当てないため。
  *
- * @param item 作業項目の状態、完了の理由、元の Issue の扱い。
- * @returns 理由の文。理由を持つ完了の項目でなければ undefined。
+ * @param item タスクの状態、完了の理由、元の Issue の扱い。
+ * @returns 理由の文。理由を持つ完了のタスクでなければ undefined。
  */
 export function doneReasonText(
   item: Pick<WorkItemSummary, "status"> & DoneReasonField,
@@ -964,39 +964,39 @@ export function doneReasonText(
 }
 
 /**
- * 指摘への返信を受けて、レビューの項目が、再レビューを待っているときの文。
+ * 指摘への返信を受けて、レビューのタスクが、再レビューを待っているときの文。
  * 置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_REPLY_PENDING_TEXT =
   "指摘への返信を受けてもう一度レビューします。";
 
 /**
- * ラベルが付け直されて、レビューの項目が、再レビューを待っているときの文。
+ * ラベルが付け直されて、レビューのタスクが、再レビューを待っているときの文。
  * 置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_RELABEL_PENDING_TEXT =
   "ラベルが付け直されたのでもう一度レビューします。";
 
 /**
- * 渡した指摘を直す修正が push されて、レビューの項目が、再レビューを待っているときの文。
+ * 渡した指摘を直す修正が push されて、レビューのタスクが、再レビューを待っているときの文。
  * 置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_FIX_PENDING_TEXT =
   "指摘を直す修正が push されたのでもう一度レビューします。";
 
 /**
- * 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
- * `reply` は指摘への返信、`relabel` はラベルの付け直し、`fix` は指摘を直す修正の push。待っていない項目は、null か省く。
+ * 着手待ちのレビューのタスクが、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
+ * `reply` は指摘への返信、`relabel` はラベルの付け直し、`fix` は指摘を直す修正の push。待っていないタスクは、null か省く。
  */
 export type RereviewPendingField = {
   readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
-  /** 確認待ちの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
+  /** 確認待ちのタスクに、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
   readonly relabelKept?: boolean | undefined;
-  /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
+  /** 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait?: FindingFixWait | null | undefined;
 };
 
-// 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、項目に付け足す行の文。人の出番でないことと、何を待っているかを、短く言う。
+// 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているときの、タスクに付け足す行の文。人の出番でないことと、何を待っているかを、短く言う。
 const FINDING_FIX_WAIT_ROW_TEXTS = {
   handoff_pending: "指摘を修正に渡すのを待っています",
   fix_queued: "指摘の修正を待っています",
@@ -1012,8 +1012,8 @@ function originFixWaitText(origin: number): string {
   return `${workItemRef(origin)} の修正を待っています`;
 }
 
-// 待っている相手の元の項目が分かるときの、同じ行の文。相手の番号を入れて、どの作業項目を待っているかを言う。
-// 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューの項目自身の待ちなので、相手を言わない。
+// 待っている相手の元のタスクが分かるときの、同じ行の文。相手の番号を入れて、どのタスクを待っているかを言う。
+// 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューのタスク自身の待ちなので、相手を言わない。
 // 更新の待ちは短いので、行の文は替えず、枠の待ちと同じにする。更新を待つことは、詳細の知らせの帯が言う。
 const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
   handoff_pending: (origin) =>
@@ -1056,10 +1056,10 @@ function rereviewWaitText(review: number): string {
   return `${workItemRef(review)} の再レビューを待っています`;
 }
 
-// PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、PR の番号の後ろに添える文。
+// PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、PR の番号の後ろに添える文。
 // 修正依頼を待つときの文は、並んでいる依頼の文(`REVISION_ROW_TEXTS`)で、CI の失敗の扱いを待つときの文は `CI_REPAIRING_ROW_TEXT` である(`factoryWaitRowText`)。
-// レビューの項目の行と言い回しをそろえ、番号は、レビューの項目のものを言う。
-// 指摘の修正の段階は、この項目自身の修正なので、番号を言わない。
+// レビューのタスクの行と言い回しをそろえ、番号は、レビューのタスクのものを言う。
+// 指摘の修正の段階は、このタスク自身の修正なので、番号を言わない。
 const REVIEW_WAIT_ROW_TEXTS = {
   reviewing: (review) => `${workItemRef(review)} でレビューしています`,
   review_queued: reviewWaitText,
@@ -1106,7 +1106,7 @@ function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
 
 // 同じ待ちの、詳細の知らせの帯の文。再レビューを待つ文は、着手待ちのレビューと同じ文である(`REREVIEW_FIX_PENDING_TEXT`)。
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
-  handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
+  handoff_pending: "指摘を元のタスクの修正に渡すのを待っています。",
   fix_queued: "指摘を直す修正を、実行の枠が空いたら始めます。",
   fix_update_hold:
     "更新の準備のため指摘を直す修正はまだ始めません。終わると始めます。",
@@ -1119,20 +1119,20 @@ const FINDING_FIX_WAIT_NOTICE_TEXTS = {
 } as const satisfies Record<FindingFixWait, string>;
 
 /**
- * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っているときの文。
+ * 確認待ちのレビューのタスクに、実行の間に受けたラベルの付け直しが残っているときの文。
  * レビューの投稿が片づいたら、再レビューを始めることを言う。置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_KEPT_TEXT =
   "ラベルが付け直されました。レビューの投稿が片づいたらもう一度レビューします。";
 
 /**
- * 着手待ちのレビューの項目が、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ * 着手待ちのレビューのタスクが、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
- * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めた項目は、実行の枠が空けば、ひとりでに始まる。
+ * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めたタスクは、実行の枠が空けば、ひとりでに始まる。
  * 着手できない理由(`startBlocker`)があるときは、その理由を先に出すので、この文は出さない。
- * 確認待ちの項目は、指摘の修正かその後の再レビューを待っているときは、その文を出す。待っていなくて、付け直しが残っていて、投稿が片づくのを待っているときは、その文を出す(`REREVIEW_KEPT_TEXT`)。
+ * 確認待ちのタスクは、指摘の修正かその後の再レビューを待っているときは、その文を出す。待っていなくて、付け直しが残っていて、投稿が片づくのを待っているときは、その文を出す(`REREVIEW_KEPT_TEXT`)。
  *
- * @param item 作業項目の状態、再レビューを待っているきっかけ、付け直しが残っているか、指摘の修正を待っているか、着手できない理由。
+ * @param item タスクの状態、再レビューを待っているきっかけ、付け直しが残っているか、指摘の修正を待っているか、着手できない理由。
  * @returns 文。着手待ちと確認待ちのどちらでもないとき、再レビューを待っていないとき、着手できないときは undefined。
  */
 export function rereviewPendingText(
@@ -1160,7 +1160,7 @@ export function rereviewPendingText(
   }
 }
 
-// 入力待ちの項目の文が、何を言うか。リポジトリを使えない理由が先、次に、答えた後の続きの待ち、次に、止まった実行の理由。
+// 入力待ちのタスクの文が、何を言うか。リポジトリを使えない理由が先、次に、答えた後の続きの待ち、次に、止まった実行の理由。
 // 文を決める関数(`stallReasonText`)と、帯が止まった理由を言うかの答え(`bandShowsStopReason`)が、同じ決め方を使う。
 function awaitingInputPart(
   item: Pick<
@@ -1180,7 +1180,7 @@ function awaitingInputPart(
  * リポジトリを使えない理由と、人が答えた後の続きの待ちが、帯を占めているときは、言っていない。
  * 失敗の詳細にある、ファクトリーの最初の文(`failureOutput`)を省いてよいかの決めに使う。帯が言うときだけ、同じことを詳細で重ねない。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
+ * @param item タスクの状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
  * @returns 入力待ちで、帯が止まった理由(と、直しをめぐる文)を言っていれば true。
  */
 export function bandShowsStopReason(
@@ -1213,17 +1213,17 @@ export function inputQueuedText(
 }
 
 /**
- * 項目が進まない理由の文を決める。一覧の行の題の下と、詳細の知らせの帯に出す。
+ * タスクが進まない理由の文を決める。一覧の行の題の下と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、着手待ちは着手できない理由、一時停止は一時停止の理由である。
- * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
+ * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止したタスクは、本人が分かっているので、文を持たない。
  * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
  * 答えた後の入力待ちと、「再開」か承認の後の一時停止は、ファクトリー全体の理由で始まらない間、どちらの場所でも、その理由を言う(`continuationWaitText`)。ほかの実行との重なりより先に言う。
  * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixStopText`)。一覧の行と通知は、短いままである。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態、直しの上限(帯だけが読む)。
+ * @param item タスクの状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態、直しの上限(帯だけが読む)。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @param surface 文を出す場所。入力待ちの文だけが、場所で変わる。省くと、一覧の行。
@@ -1282,7 +1282,7 @@ export function stallReasonText(
       return item.postMergeProblem == null
         ? undefined
         : postMergeBandText(item.postMergeProblem, item.postMergeUnwatched);
-    // 失敗か中止のサブ項目か、ごみ箱のサブ項目があるときは、人が決める。サブ項目が進んでいる間は、進まない理由ではない。
+    // 失敗か中止のサブタスクか、ごみ箱のサブタスクがあるときは、人が決める。サブタスクが進んでいる間は、進まない理由ではない。
     case "awaiting_children":
       return item.childrenProgress == null
         ? undefined
@@ -1302,7 +1302,7 @@ export function stallReasonText(
  * 進まない理由の文(`stallReasonText`)を先に出し、なければ、確認待ちの修正依頼に関わる文(`revisionNoticeText`)を出す。
  * 帯を出すかの決め(`hasStallReason`)と、帯の文を、この関数1つにそろえるため。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
+ * @param item タスクの状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 帯の文。帯を出さないときは undefined。
@@ -1330,14 +1330,14 @@ export function stallBandTextOf(
 }
 
 /**
- * 項目が進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まない項目かを決める。
+ * タスクが進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まないタスクかを決める。
  *
  * 確認待ちで、修正依頼が並んでいるか、一番新しい修正の実行が失敗しているときも持つ(`stallBandTextOf`)。
  * 確認待ちで、PR が既定のブランチと衝突しているときも持つ。知らせは帯ではなく、「状況」のタブの知らせの枠にある(`pullRequestConflictNotice`)。
- * 一覧の行は、持つ項目を詳細の「状況」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力、衝突の知らせは、「状況」のタブにだけあるため。
+ * 一覧の行は、持つタスクを詳細の「状況」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力、衝突の知らせは、「状況」のタブにだけあるため。
  * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか、PR が衝突しているか。
+ * @param item タスクの状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか、PR が衝突しているか。
  * @returns 失敗、入力待ち、一時停止、始められない着手待ちのどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときと、PR が衝突しているときも true。
  */
 export function hasStallReason(
@@ -1403,7 +1403,7 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちの項目の PR の名前と URL。人の番の PR の危険度が高ければ、その文(`risk`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
+ * - `pull_request`: 確認待ちのタスクの PR の名前と URL。人の番の PR の危険度が高ければ、その文(`risk`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)。元の Issue が変わったことだけを言うときも、この形である
  *
  * `text` は、`starts` を持つことがある。進まない理由と並べて言う、これから来る開始日時の文(`startAfterText`)である。
@@ -1425,23 +1425,23 @@ export type RowNote = (
 /**
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
- * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
+ * 元の Issue が変わったタスク(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
- * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
- * 確認待ちの PR の項目は、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
+ * タスクの状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
+ * 確認待ちの PR のタスクは、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
- * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文か、なければ CI を待っていることの文を添える。
- * サブ項目の完了待ちの親は、サブ項目の進み具合(`childrenProgress`)を出す。失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことも言う。
- * 着手待ちと保留の項目は、これから来る開始日時(`startAfterText`)を出す。日時を待つだけの項目(`scheduled`)には、待っていることの文を重ねない。
+ * マージのコミットの CI を待つタスクは、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文か、なければ CI を待っていることの文を添える。
+ * サブタスクの完了待ちの親は、サブタスクの進み具合(`childrenProgress`)を出す。失敗か中止のサブタスクか、ごみ箱のサブタスクがあれば、そのことも言う。
+ * 着手待ちと保留のタスクは、これから来る開始日時(`startAfterText`)を出す。日時を待つだけのタスク(`scheduled`)には、待っていることの文を重ねない。
  *
- * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
+ * @param item 行のタスク。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
- *   `blockedBy` は、前のサブ項目を待つサブ項目を、今止めている項目の番号。省くか空なら、どの項目かを言わない。
- *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
- *   `factoryWait` は、PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
- *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
- *   `pullRequestCiFailed` は、PR の確認待ちの項目の PR の CI が落ちていて、人が動く番か。省くと、偽とする。
+ *   `blockedBy` は、前のサブタスクを待つサブタスクを、今止めているタスクの番号。省くか空なら、どのタスクかを言わない。
+ *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元のタスク。省くか null なら、相手を言わない。
+ *   `factoryWait` は、PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
+ *   `riskTier` は、PR の確認待ちのタスクの、今の PR の危険度の段階。省くか null なら、記録がない。
+ *   `pullRequestCiFailed` は、PR の確認待ちのタスクの PR の CI が落ちていて、人が動く番か。省くと、偽とする。
  *   `startAfter` は、開始日時(ISO 8601)。省くか null なら、待たない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
@@ -1479,7 +1479,7 @@ export function rowNoteOf(
 ): RowNote | undefined {
   const note = withStarts(
     stateRowNoteOf(
-      // 開始日時を持つ項目の `scheduled` は、日時が言う。日時が過ぎた後は、読み直すまで古い印が残るので、待っているとは言わない。
+      // 開始日時を持つタスクの `scheduled` は、日時が言う。日時が過ぎた後は、読み直すまで古い印が残るので、待っているとは言わない。
       item.startBlocker === "scheduled" && item.startAfter != null
         ? { ...item, startBlocker: null }
         : item,
@@ -1507,7 +1507,7 @@ function withStarts(
     : { kind: "text", text: starts };
 }
 
-// 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化と、マージの後の問題は含めない(`rowNoteOf`)。
+// タスクの状態から決める、タイトルの下に付け足すもの。元の Issue の変化と、マージの後の問題は含めない(`rowNoteOf`)。
 function stateRowNoteOf(
   item: Pick<
     WorkItemSummary,
@@ -1535,7 +1535,7 @@ function stateRowNoteOf(
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
-  // サブ項目の完了待ちの親の行には、サブ項目の進み具合を出す。失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことも言う。
+  // サブタスクの完了待ちの親の行には、サブタスクの進み具合を出す。失敗か中止のサブタスクか、ごみ箱のサブタスクがあれば、そのことも言う。
   if (item.status === "awaiting_children") {
     return item.childrenProgress == null
       ? undefined
@@ -1572,7 +1572,7 @@ function stateRowNoteOf(
   }
   // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。
   if (item.status === "reported") {
-    // 指摘の修正かその後の再レビューを待つ間は、人の出番ではない。待っているものと、分かれば待っている相手の項目を言う。
+    // 指摘の修正かその後の再レビューを待つ間は、人の出番ではない。待っているものと、分かれば待っている相手のタスクを言う。
     if (item.findingFixWait != null) {
       return {
         kind: "text",
@@ -1594,7 +1594,7 @@ function stateRowNoteOf(
 
 // マージのコミットの CI を待つ行に付け足すもの。
 // PR も付ける。CI が失敗したか終わらないときに、GitHub へ行ける近道になる。待っている間も、同じ形にする。
-// 問題がない項目でも、PR があるかによらず、待っているものを言う。
+// 問題がないタスクでも、PR があるかによらず、待っているものを言う。
 function mergeCheckingNoteOf(
   run: WorkItemRunSummary | null,
   problem: PostMergeProblemText | null | undefined,
@@ -1629,8 +1629,8 @@ const ROW_FIRST_STATES: readonly RevisionState[] = [
 ];
 
 // 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。
-// ファクトリーが進めるのを待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正を待つのでなければ、「修正待ち」を出す。
-// 人が動かす衝突がある項目は、サーバーが待っているとしない(人が頼んだ依頼が始まるときを除く)ので、次の順に決まる。
+// ファクトリーが進めるのを待つタスクは、待っているものを言う。ただし、依頼が並んでいて、指摘の修正を待つのでなければ、「修正待ち」を出す。
+// 人が動かす衝突があるタスクは、サーバーが待っているとしない(人が頼んだ依頼が始まるときを除く)ので、次の順に決まる。
 // 待っていないときの優先は、次の順である。
 // 1. 修正待ち。並んでいる依頼は、これから起きることで、PR の先頭を動かす。衝突は、その後に決まり直す
 // 2. 衝突している。マージを止める事実なので、前の修正の失敗より先に出す

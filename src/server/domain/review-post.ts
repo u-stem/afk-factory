@@ -318,7 +318,7 @@ export type ReviewPostRequestStanding =
  * - 投稿しなかった理由が、投稿が入る前に終わった(`before_enabled`)か、期間を過ぎた(`window_expired`、`waiting_expired`)
  * 試して断られたか、結果が分からないか、関所が止めたか、PR の側の理由で投稿しなかったものは、今までの扱いのままにする。
  * 記録がなく、すでに頼んであるレビューは、`requested` である。頼み直しは、何も変えない。
- * 項目の状態、PR の今の姿は、ここでは見ない。呼ぶ側が確かめる。
+ * タスクの状態、PR の今の姿は、ここでは見ない。呼ぶ側が確かめる。
  *
  * @param input `post` は投稿の記録。`requested` は、頼んだ印があるか。`postingOn` は、「レビューの投稿」が入っているか。
  */
@@ -755,7 +755,7 @@ type TextFinding = {
   readonly checked: readonly string[];
 };
 
-/** 元の項目の修正に渡さずに、PR に残る指摘。 */
+/** 元のタスクの修正に渡さずに、PR に残る指摘。 */
 export type UnhandedFindings = {
   readonly count: number;
   readonly reason: HandoffRefusal;

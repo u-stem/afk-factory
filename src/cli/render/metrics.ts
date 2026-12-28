@@ -188,7 +188,7 @@ function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-// 元の項目に渡した指摘の、印ごとの、結果ごとの件数の表。最後の行と最後の列は、合計である。
+// 元のタスクに渡した指摘の、印ごとの、結果ごとの件数の表。最後の行と最後の列は、合計である。
 // 結果の見出しは、画面の指摘の横の印と同じ名前を使う(`FINDING_OUTCOME_LABELS`)。
 function findingOutcomeTable(
   outcomes: Metrics["reviews"]["findingOutcomes"],
@@ -819,7 +819,7 @@ function failureLines(metrics: Metrics, env: RenderEnv): string[] {
  * - マージの後: CI の失敗と、後から見つかった不具合
  * - 失敗: 作業の失敗か停止、内部エラー、予期しない停止の件数と、理由の表と、場所と種類の表
  * - 流れ: 登録から PR までの時間、直しの回数、やり直した回数、動いていた時間
- * - レビュー: 回数、費用、指摘、元の項目に渡した指摘と、その結果の表
+ * - レビュー: 回数、費用、指摘、元のタスクに渡した指摘と、その結果の表
  * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
  * - PR 前のレビュー: 数字と、PR 前と PR 後のレビューの突き合わせ
  * - 差し戻し: 文書のやり直しの表と、PR の確認待ちからの戻りの表。画面の統計にはない節である

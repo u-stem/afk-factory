@@ -22,7 +22,7 @@ export type CompleteNoChange = (
   id: string,
   input: {
     readonly inputRequestId: string;
-    /** 元の Issue も閉じるか。人が選ぶ。元が Issue でない項目では、予定を足さない。 */
+    /** 元の Issue も閉じるか。人が選ぶ。元が Issue でないタスクでは、予定を足さない。 */
     readonly closeIssue: boolean;
   },
 ) => Promise<CompleteNoChangeResult>;
@@ -31,17 +31,17 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const NOT_COMPLETABLE = { ok: false, reason: "not_completable" } as const;
 
 /**
- * 入力待ちの項目を、人が「変更不要で完了にする」ユースケースを作る。
+ * 入力待ちのタスクを、人が「変更不要で完了にする」ユースケースを作る。
  *
- * エージェントが、すでに解消済みで変更は要らないと結論し、何も変えずに止まった項目を、人が完了にする。
+ * エージェントが、すでに解消済みで変更は要らないと結論し、何も変えずに止まったタスクを、人が完了にする。
  * 完了にしてよい条件は、すべて満たすこと。
- * - 項目が入力待ちで、開いた止まりがあり、まだ答えていない(`judgeComplete`)
+ * - タスクが入力待ちで、開いた止まりがあり、まだ答えていない(`judgeComplete`)
  * - 画面が見せた止まり(`inputRequestId`)が、今の開いた止まりと同じ
  * - 作業のフォルダがあり、git の今の状態で、HEAD が実行のブランチにいて、ブランチの先頭が着手のコミットのままで、コミットしていない変更がない(`isUntouchedWork`)
  * 止まりの事実(`facts`)は止まったときの写しなので、使わない。git が読めなければ、`not_completable` で断る。
  * 着手のコミットとブランチは、止まった実行が持つ。続きの実行は、連なりの最初の実行から写しているので、同じ値である。
  *
- * 作業のフォルダを読んで待つ間に、中止、やり直し、「続ける」が入りうる。待った後に、項目と止まりを読み直してから書く(`continue-work-item.ts` と同じ形)。
+ * 作業のフォルダを読んで待つ間に、中止、やり直し、「続ける」が入りうる。待った後に、タスクと止まりを読み直してから書く(`continue-work-item.ts` と同じ形)。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 書き込みは1つのトランザクションで、状態、履歴、止まりを閉じること、並んでいる修正依頼の取り下げ、作業のフォルダの片付けの予定を書く。
  * 人が「元の Issue も閉じる」を選んだとき(`closeIssue`)は、元の Issue を閉じる予定も、同じトランザクションで書く。GitHub には、ここでは書かない。背景の回が行う(`close-issues.ts`)。
@@ -49,8 +49,8 @@ const NOT_COMPLETABLE = { ok: false, reason: "not_completable" } as const;
  * 手つかずなので、片付けはすぐ予定する。実行は、失敗のまま残す。
  * 履歴の行は、人(`human`)が理由 `no_change_needed` で移したものとして残す。
  *
- * @param deps 作業項目、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、閉じる回を流させる関数。
- * @returns 項目がなければ `not_found` を、完了にしてよい状態でなければ `not_completable` を、見せた止まりが今の止まりと違えば `input_request_changed` を、作業のフォルダに変更が残っていれば `work_changed` を、完了にしたら成功を返す関数。
+ * @param deps タスク、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、閉じる回を流させる関数。
+ * @returns タスクがなければ `not_found` を、完了にしてよい状態でなければ `not_completable` を、見せた止まりが今の止まりと違えば `input_request_changed` を、作業のフォルダに変更が残っていれば `work_changed` を、完了にしたら成功を返す関数。
  */
 export function createCompleteNoChange(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
@@ -65,7 +65,7 @@ export function createCompleteNoChange(deps: {
   readonly clock: Clock;
   readonly onMayClose: () => void;
 }): CompleteNoChange {
-  // 項目と開いた止まりを読み、完了にしてよいかを決める。よければ、開いた止まりを返す。
+  // タスクと開いた止まりを読み、完了にしてよいかを決める。よければ、開いた止まりを返す。
   function judged(id: string, requestId: string) {
     const item = deps.workItems.findById(id);
     if (item === undefined) return NOT_FOUND;

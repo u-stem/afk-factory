@@ -21,7 +21,7 @@ const ITEM = summary({
 const CAUSE = summary({
   id: "0192ce07-0000-7000-8000-000000000012",
   number: 12,
-  title: "原因の項目",
+  title: "原因のタスク",
   status: "done",
 });
 
@@ -37,7 +37,7 @@ const ROUTES = {
   [`PATCH /api/work-items/${ITEM.id}`]: noContent(),
 };
 
-// 更新の後に読み戻す項目を、サーバーが記録した値で返す。
+// 更新の後に読み戻すタスクを、サーバーが記録した値で返す。
 function recorded(over: Parameters<typeof detail>[0]) {
   return {
     ...ROUTES,
@@ -482,7 +482,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(
-        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、定期の確認から足した、機能、不具合、改善の項目だけです。",
+        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、定期の確認から足した、機能、不具合、改善のタスクだけです。",
       ),
     ]);
   });
@@ -622,7 +622,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       expect.not.stringContaining("開始日時"),
-      "項目を読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+      "タスクを読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
     ]);
   });
 
@@ -672,7 +672,7 @@ describe("afkctl edit", () => {
       ),
     });
 
-    expect(result.stderr).toContain("原因の項目: ");
+    expect(result.stderr).toContain("原因のタスク: ");
   });
 
   test("tells how to remove the cause when the kind leaves a bug with it", async () => {
@@ -685,7 +685,7 @@ describe("afkctl edit", () => {
     });
 
     expect(result.stderr).toContain(
-      "原因の項目: 原因の項目を外してから、種別を変えてください。（--no-caused-by で外せます）",
+      "原因のタスク: 原因のタスクを外してから、種別を変えてください。（--no-caused-by で外せます）",
     );
   });
 
@@ -844,7 +844,7 @@ describe("afkctl edit --recording", () => {
     );
 
     expect(result.stderr).toBe(
-      "項目を読み戻せなかったので、開始日時と「録画を残す」が変わったかは確かめていません。afkctl show で確かめてください。\n",
+      "タスクを読み戻せなかったので、開始日時と「録画を残す」が変わったかは確かめていません。afkctl show で確かめてください。\n",
     );
   });
 

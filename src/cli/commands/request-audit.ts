@@ -26,13 +26,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 完了した項目の、マージした PR の監査を、人が頼むコマンド。 */
+/** 完了したタスクの、マージした PR の監査を、人が頼むコマンド。 */
 export const requestAuditCommand: CommandSpec = {
   name: "request-audit",
   group: "状態を変える",
-  summary: "完了した項目の、マージした PR の監査を頼む",
-  positionals: [{ name: "項目", candidates: "done-item" }],
+  summary: "完了したタスクの、マージした PR の監査を頼む",
+  positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
-  examples: [["afkctl request-audit 16", "16 番の項目の PR を監査する"]],
+  examples: [["afkctl request-audit 16", "16 番のタスクの PR を監査する"]],
   run,
 };

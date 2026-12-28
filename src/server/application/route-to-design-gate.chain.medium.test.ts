@@ -119,7 +119,7 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
-  /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
+  /** 人がパターンを選んだタスクにする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
   readonly findings?: Partial<PatternFindings>;
@@ -399,7 +399,7 @@ function world(setup: Setup = {}) {
     });
     await runWorld.runWorkItem(run.id);
   };
-  // 分けたサブ項目の、初めのサブ項目に着手して流す。
+  // 分けたサブタスクの、初めのサブタスクに着手して流す。
   const startChild = async () => {
     const [child] = splits.listChildLinks("item-1");
     if (child === undefined) throw new Error("no child");

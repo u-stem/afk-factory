@@ -16,7 +16,7 @@ export function NotFoundPage() {
       // 移動や検索はサイドバーにある。ここには、スマホでサイドバーが隠れていても戻れる1つだけを置く。
       actions={
         <Button asChild>
-          <Link to="/">作業項目の一覧へ</Link>
+          <Link to="/">タスクの一覧へ</Link>
         </Button>
       }
     />

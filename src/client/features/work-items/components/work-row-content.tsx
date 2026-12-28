@@ -21,7 +21,7 @@ const GRID = cn(
   "grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-y-1.5 [grid-template-areas:'title_title_title_title'_'number_mark_state_action']",
   "@xl:gap-y-0",
 );
-// 広い幅の列。左に、どの項目かを、右に、今どうで次に何をするかをまとめる。
+// 広い幅の列。左に、どのタスクかを、右に、今どうで次に何をするかをまとめる。
 // 印は番号の隣に置く。右に置くと、状態のない行で、印だけが浮く。
 // 印を出さないときは、列ごと除く。空の列を残すと、番号と題の間が、間隔の分だけ広がるため。
 const WIDE_COLUMNS = {
@@ -47,7 +47,7 @@ export type RowLinkProps = {
   readonly onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
-// 親の、サブ項目の進み具合。終わった分と残りを、濃さの違う印で並べる。終わった親では、数だけを言う。押すと、サブ項目のすべてを開く。
+// 親の、サブタスクの進み具合。終わった分と残りを、濃さの違う印で並べる。終わった親では、数だけを言う。押すと、サブタスクのすべてを開く。
 function ProgressToggle({
   progress,
   title,
@@ -98,11 +98,11 @@ function ProgressToggle({
   );
 }
 
-// サブ項目の進み具合を、文で言う。
+// サブタスクの進み具合を、文で言う。
 function progressText(progress: NonNullable<RowView["progress"]>): string {
   return progress.ended
-    ? `サブ項目${progress.total}件`
-    : `サブ項目 ${childrenCountText(progress)}`;
+    ? `サブタスク${progress.total}件`
+    : `サブタスク ${childrenCountText(progress)}`;
 }
 
 // 題のリンクの説明に結ぶ、進み具合の文。終わった親では、状態(中止)も言う。
@@ -142,7 +142,7 @@ const TITLE_WEIGHTS = {
   quiet: "text-foreground/80",
 } as const satisfies Record<RowWeight, string>;
 
-// 自分の行を持つサブ項目の印。親の下に並ぶ行には出さない。字下げで分かるためである。
+// 自分の行を持つサブタスクの印。親の下に並ぶ行には出さない。字下げで分かるためである。
 function ChildMark({ note }: { note: string }) {
   return (
     <QuietTooltip content={note} enabled side="bottom">
@@ -157,7 +157,7 @@ function ChildMark({ note }: { note: string }) {
   );
 }
 
-// 題と、サブ項目の印と、理由。
+// 題と、サブタスクの印と、理由。
 function TitleCell({
   view,
   ids,
@@ -173,7 +173,7 @@ function TitleCell({
 }) {
   const { parentTitle, reason } = view;
   const parentNote =
-    parentTitle === undefined ? undefined : `「${parentTitle}」のサブ項目`;
+    parentTitle === undefined ? undefined : `「${parentTitle}」のサブタスク`;
   // 題のリンクを聞いた人が、開く前に、状態と理由と次にすることを聞けるように、説明に結ぶ。
   const describedBy = [
     ids.parent,
@@ -254,7 +254,7 @@ function StateCell({
       id={view.progress === null ? id : undefined}
       className={cn(
         "flex min-w-0 items-center gap-2 [grid-row:state]",
-        // 開始日時と、終わった親のサブ項目の数は長いので、次にすることがなければ、その欄まで使う。
+        // 開始日時と、終わった親のサブタスクの数は長いので、次にすることがなければ、その欄まで使う。
         (starts !== undefined || ended) && action === undefined
           ? "[grid-column:state-start/action-end]"
           : "[grid-column:state]",
@@ -276,14 +276,14 @@ function StateCell({
   );
 }
 
-// 行の高さ。サブ項目の行は、上の行に寄せて、同じ仕事だと分かるようにする。
+// 行の高さ。サブタスクの行は、上の行に寄せて、同じ仕事だと分かるようにする。
 function spacingOf(nested: boolean, weight: RowWeight): string {
   if (nested) return "py-1.5 @max-xl:pl-7";
   return weight === "quiet" ? "min-h-10 py-2" : "min-h-12 py-2.5";
 }
 
-// 行の1段。親の行と、その下に並ぶサブ項目の行が、同じ列を使う。
-// サブ項目のプロダクトは、親の行が言うので、印を出さない。
+// 行の1段。親の行と、その下に並ぶサブタスクの行が、同じ列を使う。
+// サブタスクのプロダクトは、親の行が言うので、印を出さない。
 function RowLine({
   view,
   products,
@@ -313,7 +313,7 @@ function RowLine({
         spacingOf(nested, weight),
         !nested && TOP_CORNERS,
         !nested && progress === undefined && BOTTOM_CORNERS,
-        // 押す先が行ごとに違うので、ポインターを乗せた色も、親とサブ項目で分ける。
+        // 押す先が行ごとに違うので、ポインターを乗せた色も、親とサブタスクで分ける。
         !quietPointer &&
           "transition-colors hover:bg-accent/60 active:bg-accent",
       )}
@@ -348,7 +348,7 @@ function RowLine({
 }
 
 /**
- * 一覧と履歴の行の中身。親の行は、動いているサブ項目を下に並べ、進み具合を押すと、サブ項目のすべてに替える。
+ * 一覧と履歴の行の中身。親の行は、動いているサブタスクを下に並べ、進み具合を押すと、サブタスクのすべてに替える。
  *
  * 行の枠(`li`)と、出入りの動きと、並べ替えは、置く側が持つ。
  * `quietPointer` なら、ポインターを乗せたときと押したときの色を出さない。
@@ -373,7 +373,7 @@ export function WorkRowContent({
   const { progress, children, allChildren } = view;
   const shown = open ? allChildren : children;
   const shownIds = new Set(shown.map(({ id }) => id));
-  // 開け閉めで、残る行は動かさず、増える行だけを伸ばす。並びは、いつもサブ項目の順にする。
+  // 開け閉めで、残る行は動かさず、増える行だけを伸ばす。並びは、いつもサブタスクの順にする。
   const lines = allChildren.length === 0 ? children : allChildren;
   return (
     <>

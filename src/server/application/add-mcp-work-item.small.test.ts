@@ -18,7 +18,7 @@ const INPUT = {
 
 type Deps = Parameters<typeof createAddMcpWorkItem>[0];
 
-// 入口ごとの、終わっていない項目の数を決めて、足した呼び出しを残す。
+// 入口ごとの、終わっていないタスクの数を決めて、足した呼び出しを残す。
 function setUp(
   open: number,
   added: AddWorkItem = () => ({ ok: true, value: { id: "id-1" } }),

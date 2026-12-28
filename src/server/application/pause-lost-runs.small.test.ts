@@ -24,7 +24,7 @@ function world(
   options: {
     readonly running?: readonly Run[];
     readonly control?: RunControl;
-    /** 作業項目が、進行中でなくなっているか。 */
+    /** タスクが、進行中でなくなっているか。 */
     readonly moved?: boolean;
   } = {},
 ) {

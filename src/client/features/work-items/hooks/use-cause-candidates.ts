@@ -10,7 +10,7 @@ import {
   causeCandidates,
 } from "@/client/features/work-items/lib/work-item-cause";
 
-/** 原因の項目の候補を読む状態。`hasMore` は、終わった項目に、読まなかったものがあるか。 */
+/** 原因のタスクの候補を読む状態。`hasMore` は、終わったタスクに、読まなかったものがあるか。 */
 export type CauseCandidateState =
   | { readonly kind: "loading" }
   | {
@@ -21,15 +21,15 @@ export type CauseCandidateState =
   | { readonly kind: "failed" };
 
 /**
- * 原因の項目の候補を読む。選ぶ欄を開くときだけ読み、開いている間に、裏で読み直さない。
+ * 原因のタスクの候補を読む。選ぶ欄を開くときだけ読み、開いている間に、裏で読み直さない。
  *
- * 終わっていない項目と、終わった新しい項目(`CAUSE_FINISHED_LIMIT` 件まで)を読み、選びやすい順に並べる(`causeCandidates`)。
+ * 終わっていないタスクと、終わった新しいタスク(`CAUSE_FINISHED_LIMIT` 件まで)を読み、選びやすい順に並べる(`causeCandidates`)。
  * 開き直したときは、前に読んだ一覧を出したまま読み直し、読み終えたら入れ替える。読めなかったときも、前の一覧は残す。
  * 選ぼうとしている行が、途中で動かないようにするため。
  * 入れ替えても、選んだ行は動かさない。選んだ行を決めるのは、欄を開いたときの1度だけである(`CausePicker`)。
  * 重ねて読んだときは、最後に頼んだ答えだけを使う。
  *
- * @param selfId 編集している項目の ID。候補から除く。追加のときは undefined。
+ * @param selfId 編集しているタスクの ID。候補から除く。追加のときは undefined。
  * @returns 読む状態 `state`と、開くときに呼ぶ `load`。`load` は、描画をまたいでも同じ関数を返す。
  */
 export function useCauseCandidates(selfId: string | undefined) {

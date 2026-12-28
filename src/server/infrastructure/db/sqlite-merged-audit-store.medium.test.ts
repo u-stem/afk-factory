@@ -77,7 +77,7 @@ function newItem(
   };
 }
 
-// 作業項目と、PR を作った実行を足す。`merged` の時刻を渡すと、その時刻に PR のマージを取り込んだ履歴も足す。
+// タスクと、PR を作った実行を足す。`merged` の時刻を渡すと、その時刻に PR のマージを取り込んだ履歴も足す。
 function addMerge(
   id: string,
   options: {
@@ -86,7 +86,7 @@ function addMerge(
     item?: Partial<NewWorkItem>;
   } = {},
 ) {
-  // 見直すのは、完了した項目である。
+  // 見直すのは、完了したタスクである。
   createSqliteWorkItemRepository(db).add(
     newItem(`item-${id}`, { status: "done", ...options.item }),
   );
@@ -145,7 +145,7 @@ function addStatusChange(runId: string, reason: string, at: Date) {
     .run();
 }
 
-// 監査の項目を足す。見直す PR は、実行の ID で指す。
+// 監査のタスクを足す。見直す PR は、実行の ID で指す。
 function addAudit(
   id: string,
   runId: string,
@@ -168,7 +168,7 @@ function addAudit(
   });
 }
 
-// 監査の項目を、完了にする。
+// 監査のタスクを、完了にする。
 function finishAudit(id: string) {
   createSqliteWorkItemRepository(db).finish(id, "todo", "done", {
     at: MERGED_AT,
@@ -1641,7 +1641,7 @@ describe("add", () => {
     try {
       addAudit("audit-1", "run-1");
     } catch {
-      // 書けなかったことは、上のテストが確かめる。ここでは、項目が残らないことだけを見る。
+      // 書けなかったことは、上のテストが確かめる。ここでは、タスクが残らないことだけを見る。
     }
 
     expect(

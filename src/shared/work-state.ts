@@ -74,7 +74,7 @@ const REVIEW_WAITING: WorkState = { mark: "waiting", label: REVIEW };
 const FIX_WAITING: WorkState = { mark: "waiting", label: REVISION_MARK };
 const REREVIEW_WAITING: WorkState = { mark: "waiting", label: "再レビュー" };
 
-// 確認待ちの項目が待っているものの状態。何が止めているかは、題の下の文が言う。
+// 確認待ちのタスクが待っているものの状態。何が止めているかは、題の下の文が言う。
 const WAIT_STATES = {
   reviewing: REVIEW_RUNNING,
   review_queued: REVIEW_WAITING,
@@ -96,7 +96,7 @@ const WAIT_STATES = {
   ci_repairing: { mark: "running", label: "CI の修正" },
 } as const satisfies Record<FactoryWait["reason"] | FindingFixWait, WorkState>;
 
-// 待っているものがあれば、その状態。待つのは、PR の確認待ちの項目と、結果の出たレビューだけである。
+// 待っているものがあれば、その状態。待つのは、PR の確認待ちのタスクと、結果の出たレビューだけである。
 // 結果が出ていて、指摘の修正も人も待っていないレビューは、指摘がなく、投稿が片づくのを待っている。
 function waitState({
   status,
@@ -133,7 +133,7 @@ function runningState(
  * 優先の順は、並んでいる依頼、衝突、CI の失敗、修正の失敗である。
  * 並んでいる依頼は、これから PR の先頭を動かすので、衝突と CI は、その後に決まり直す。
  *
- * @param item PR の確認待ちの項目。
+ * @param item PR の確認待ちのタスク。
  * @returns 状態。ふつうに確かめられる PR なら undefined。
  */
 export function pullRequestStateOf(
@@ -179,7 +179,7 @@ function pausedState({ run, turn }: WorkStateItem): WorkState | undefined {
     : { mark: "paused", label: STATUS_LABELS.paused };
 }
 
-// レビューか監査が、元の項目の行に出ているときの状態。何の状態かが分かるよう、名前を添える。
+// レビューか監査が、元のタスクの行に出ているときの状態。何の状態かが分かるよう、名前を添える。
 // ほかの状態は、名前がなくても分かるか、名前を含んでいる。
 function attachedState({ kind, status }: WorkStateItem): WorkState | undefined {
   const name = kind === "review" ? REVIEW : AUDIT;
@@ -195,9 +195,9 @@ function attachedState({ kind, status }: WorkStateItem): WorkState | undefined {
  *
  * 出すのは、動いているときと、いつもと違うときだけである。読めば済む PR、承認、着手待ちには出さない。区切りの見出しと、次にすることが言うため。
  *
- * @param item 行の状態を決める項目。
+ * @param item 行の状態を決めるタスク。
  * @param options `fixLimit` は、直しの上限(`直し 1/2` の分母)。分からなければ省く。
- *   `attached` は、レビューか監査が、元の項目の行に出ているか。
+ *   `attached` は、レビューか監査が、元のタスクの行に出ているか。
  * @returns 状態。言うことがなければ undefined。
  */
 export function workStateOf(

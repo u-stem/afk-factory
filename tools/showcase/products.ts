@@ -90,7 +90,7 @@ type SeededItem = {
   readonly canceled: boolean;
 };
 
-/** 見本の1回分の結果。作業項目を足した回は `item`、ほかの回は `end` を持つ。 */
+/** 見本の1回分の結果。タスクを足した回は `item`、ほかの回は `end` を持つ。 */
 type SeededRound = { readonly hoursAgo: number } & (
   | { readonly item: SeededItem }
   | { readonly end: Exclude<ScheduledCheckEnd, { kind: "item_added" }> }
@@ -109,7 +109,7 @@ const SCHEDULED_CHECKS: readonly (Omit<
   /** 流した結果。古い順。省くと、まだ流していない。 */
   readonly rounds?: readonly SeededRound[];
 })[] = [
-  // 前の回で作業項目を足し、その項目が終わっていない行。「すぐに流す」は断られる。
+  // 前の回でタスクを足し、そのタスクが終わっていない行。「すぐに流す」は断られる。
   {
     name: "依存の脆弱性",
     enabled: true,
@@ -136,7 +136,7 @@ const SCHEDULED_CHECKS: readonly (Omit<
       },
     ],
   },
-  // 前の回で足した作業項目を、人が中止した行。コマンドは、見本でもすぐに成功する。
+  // 前の回で足したタスクを、人が中止した行。コマンドは、見本でもすぐに成功する。
   {
     name: "行末の空白",
     enabled: true,
@@ -188,7 +188,7 @@ const SCHEDULED_CHECKS: readonly (Omit<
   },
 ];
 
-// 動いている回が見つけた問題を、流すユースケースと同じ保存先で、作業項目として足し、その ID を返す。
+// 動いている回が見つけた問題を、流すユースケースと同じ保存先で、タスクとして足し、その ID を返す。
 function seedFoundProblem(
   context: ShowcaseContext,
   check: { readonly name: string; readonly approvedCommand: string },
@@ -229,7 +229,7 @@ function seedFoundProblem(
 }
 
 /**
- * 「ストア」の store-web と「ブログ」の blog-web に、定期の確認の流し方と、見つけた問題の作業項目を足す。
+ * 「ストア」の store-web と「ブログ」の blog-web に、定期の確認の流し方と、見つけた問題のタスクを足す。
  *
  * 次に流す時刻は、結果のある行だけに置く。見本を開いている間に来れば、サーバーが本当に流す。
  * ほかの行は、時刻を持たないので、「すぐに流す」を押すまで流れない。
@@ -300,7 +300,7 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
  *
  * 自動実行は切のままにする。設定の画面が、切の状態で出る。
  * PR 前のレビューを入れ、確認待ちの上限を広げ、同時に進める実行を2つにする。ほかの設定は、既定のままにする。
- * 監査(`mergedAudit`)も切のままである。入れると、サーバーが監査の項目を足してしまう。
+ * 監査(`mergedAudit`)も切のままである。入れると、サーバーが監査のタスクを足してしまう。
  *
  * @param context 見本を書く道具。
  */

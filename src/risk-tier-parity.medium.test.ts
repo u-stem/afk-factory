@@ -46,7 +46,7 @@ function shownRiskLine(
     .find((line) => line !== undefined);
 }
 
-// 並びごとに項目を1つ足し、一覧の読みと、詳細の決め方の答えを返す。
+// 並びごとにタスクを1つ足し、一覧の読みと、詳細の決め方の答えを返す。
 function answers() {
   const db = openTestDatabase();
   try {

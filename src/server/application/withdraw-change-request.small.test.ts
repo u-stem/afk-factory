@@ -23,7 +23,7 @@ const ITEM: WorkItem = {
 
 type Withdrawn = { workItemId: string; at: Date };
 
-/** exists が false なら項目がない。withdrawn が false なら、取り下げる依頼がない。 */
+/** exists が false ならタスクがない。withdrawn が false なら、取り下げる依頼がない。 */
 function setup(exists = true, withdraws = true) {
   const withdrawn: Withdrawn[] = [];
   const withdraw = createWithdrawChangeRequest({

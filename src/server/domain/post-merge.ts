@@ -48,7 +48,7 @@ export function canReplacePostMergeCi(
 }
 
 /**
- * マージの後の CI を待つ項目の、様子。画面の知らせの帯と、`afkctl show` の「マージ後」の行が使う。
+ * マージの後の CI を待つタスクの、様子。画面の知らせの帯と、`afkctl show` の「マージ後」の行が使う。
  *
  * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない
  * - `pending`: 結果が出ないまま、知らせるまでの長さが過ぎた
@@ -68,12 +68,12 @@ export const POST_MERGE_PROBLEMS = ["ci_failed", "ci_pending"] as const;
 export type PostMergeProblem = (typeof POST_MERGE_PROBLEMS)[number];
 
 /**
- * マージの後の CI を待つ項目の、様子を決める。
+ * マージの後の CI を待つタスクの、様子を決める。
  *
  * 結果が決まっていれば、その結果である。決まっていなければ、マージを取り込んでからの長さで、待っているか(`waiting`)、終わらないか(`pending`)を決める。
- * 結果が決まっていなくて、マージの後の CI を待つ状態でもない項目(完了にした後など)は、見せる様子がない。
+ * 結果が決まっていなくて、マージの後の CI を待つ状態でもないタスク(完了にした後など)は、見せる様子がない。
  *
- * @param input `status` は項目の状態。`ci` は結果。まだ決まっていなければ null。`mergedAt` はマージを取り込んだ時刻。
+ * @param input `status` はタスクの状態。`ci` は結果。まだ決まっていなければ null。`mergedAt` はマージを取り込んだ時刻。
  * @param now 今の時刻。
  * @returns 様子。見せるものがなければ null。
  */
@@ -96,7 +96,7 @@ export function postMergeStateOf(
 /**
  * 詳細が見せる、マージの後の CI の様子。
  *
- * `failed_unwatched` は、失敗が決まったまま待つ項目のリポジトリを、プロダクトから外したことである。
+ * `failed_unwatched` は、失敗が決まったまま待つタスクのリポジトリを、プロダクトから外したことである。
  * 見張らないので、後で CI が通っても、自動では完了にならない。画面と `afkctl show` が、人のすることを言い分けるのに使う。
  */
 export type PostMergeDetailState = PostMergeState | "failed_unwatched";
@@ -104,9 +104,9 @@ export type PostMergeDetailState = PostMergeState | "failed_unwatched";
 /**
  * 詳細が見せる、マージの後の CI の様子を決める。
  *
- * `postMergeStateOf` の様子のうち、失敗のまま待つ項目だけを、見張っているかで分ける。完了にした項目は分けない。
+ * `postMergeStateOf` の様子のうち、失敗のまま待つタスクだけを、見張っているかで分ける。完了にしたタスクは分けない。
  *
- * @param input 項目の状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。`watched` は、実行のリポジトリを、今も登録しているか。
+ * @param input タスクの状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。`watched` は、実行のリポジトリを、今も登録しているか。
  * @param now 今の時刻。
  * @returns 様子。見せるものがなければ null。
  */
@@ -123,11 +123,11 @@ export function postMergeDetailStateOf(
 }
 
 /**
- * マージの後の CI を待つ項目の、人に知らせる問題を決める。
+ * マージの後の CI を待つタスクの、人に知らせる問題を決める。
  *
  * 知らせるのは、CI の失敗と、CI が終わらないまま長さが過ぎたことだけである。待っている間と、完了にした後は、問題にしない。
  *
- * @param input 項目の状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。
+ * @param input タスクの状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。
  * @param now 今の時刻。
  * @returns 問題。知らせることがなければ null。
  */
@@ -150,11 +150,11 @@ export function postMergeProblemOf(
 }
 
 /**
- * マージの後の CI を待ってから完了にする項目かを答える。
+ * マージの後の CI を待ってから完了にするタスクかを答える。
  *
- * 実装の流れの項目で、マージのコミットを記録したものだけである。初期設定の項目と、マージのコミットを記録できなかったマージは、待たずに完了にする。
+ * 実装の流れのタスクで、マージのコミットを記録したものだけである。初期設定のタスクと、マージのコミットを記録できなかったマージは、待たずに完了にする。
  *
- * @param kind 項目の種別。
+ * @param kind タスクの種別。
  * @param mergeCommitSha 記録したマージのコミットの SHA。記録できなければ undefined。
  */
 export function waitsForPostMergeCi(

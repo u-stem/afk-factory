@@ -148,7 +148,7 @@ export function leftMustObjections(
   );
 }
 
-// 結果の1行を決める項目。
+// 結果の1行を決めるタスク。
 type RefutationResultView = Pick<
   DesignRefutationView,
   "outcome" | "reason" | "objections" | "dropped" | "answerStop"

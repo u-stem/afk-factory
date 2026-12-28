@@ -40,27 +40,27 @@ import { workItemRef } from "@/shared/work-item-ref";
 
 type ActionCopy = {
   readonly summary: string;
-  /** 項目の名前の後ろに続ける、成功の文。 */
+  /** タスクの名前の後ろに続ける、成功の文。 */
   readonly done: string;
-  /** 成功の後に添える、次の手。できた項目の番号を受ける。 */
+  /** 成功の後に添える、次の手。できたタスクの番号を受ける。 */
   readonly next?: (numbers: string) => string;
   readonly examples: CommandSpec["examples"];
-  /** 補完で出す項目の候補。省くと、終わっていない項目。 */
+  /** 補完で出すタスクの候補。省くと、終わっていないタスク。 */
   readonly candidates?: DynamicKind;
 };
 
 const COPY = {
   retry: {
-    summary: "失敗か中止の項目と、確認待ちの調査をやり直す",
+    summary: "失敗か中止のタスクと、確認待ちの調査をやり直す",
     done: "をやり直します。着手待ちに戻しました。",
     candidates: "retryable-item",
     examples: [
-      ["afkctl retry 16", "失敗した項目を最初からやり直す"],
+      ["afkctl retry 16", "失敗したタスクを最初からやり直す"],
       ["afkctl retry 16 17", "いくつかをまとめてやり直す"],
     ],
   },
   hold: {
-    summary: "着手待ちの項目を保留にする",
+    summary: "着手待ちのタスクを保留にする",
     done: "を保留にしました。",
     next: (numbers) => `保留を解くには: afkctl release ${numbers}`,
     examples: [
@@ -69,29 +69,29 @@ const COPY = {
     ],
   },
   release: {
-    summary: "保留の項目を着手待ちに戻す",
+    summary: "保留のタスクを着手待ちに戻す",
     done: "の保留を解きました。",
     examples: [["afkctl release 16", "保留を解いて着手待ちに戻す"]],
   },
   pause: {
-    summary: "進行中の項目を一時停止にする",
+    summary: "進行中のタスクを一時停止にする",
     done: "を一時停止しました。",
     next: (numbers) => `続けるには: afkctl resume ${numbers}`,
     examples: [["afkctl pause 16", "動いているエージェントを止める"]],
   },
   resume: {
-    summary: "一時停止の項目の「再開」を受け付ける",
+    summary: "一時停止のタスクの「再開」を受け付ける",
     done: "の再開を受け付けました。",
     examples: [["afkctl resume 16", "枠が空いたら続きから進む"]],
   },
   cancel: {
-    summary: "進行中、一時停止、失敗の項目を中止する",
+    summary: "進行中、一時停止、失敗のタスクを中止する",
     done: "を中止しました。",
     next: (numbers) => `元に戻すには: afkctl uncancel ${numbers}`,
     examples: [["afkctl cancel 16", "動いているエージェントを止めて中止する"]],
   },
   uncancel: {
-    summary: "中止した項目を中止の前に戻す",
+    summary: "中止したタスクを中止の前に戻す",
     done: "の中止を元に戻しました。",
     candidates: "canceled-item",
     examples: [["afkctl uncancel 16", "中止を取り消す"]],
@@ -101,7 +101,7 @@ const COPY = {
 // 人の承認を待つ止まりを、`afkctl` が言う文と、承認の仕方にしたもの。
 type Waiting = { readonly text: string; readonly hint: string };
 
-// 一時停止の項目が、人の承認を待つ要件か設計の門か、CI のファイルの変更で止まっているとき、その文と承認の仕方を返す。止まりの理由は、実行が持つ。
+// 一時停止のタスクが、人の承認を待つ要件か設計の門か、CI のファイルの変更で止まっているとき、その文と承認の仕方を返す。止まりの理由は、実行が持つ。
 async function waitingApproval(
   context: Context,
   item: ResolvedItem,
@@ -136,7 +136,7 @@ function actionCommand(
     group,
     summary: copy.summary,
     positionals: [
-      { name: "項目", many: true, candidates: copy.candidates ?? "item" },
+      { name: "タスク", many: true, candidates: copy.candidates ?? "item" },
     ],
     options: {},
     examples: copy.examples,
@@ -145,7 +145,7 @@ function actionCommand(
         createItemResolver(context.api),
         takePositionals(spec, args.positionals),
       );
-      // 項目が複数なら、できなかった行の頭に項目の名前が付く。名前と重なる「この項目は」は、書かない。
+      // タスクが複数なら、できなかった行の頭にタスクの名前が付く。名前と重なる「このタスクは」は、書かない。
       const named = items.length > 1;
       await applyAll(
         context,
@@ -156,7 +156,7 @@ function actionCommand(
           if (result.kind === "not_found") {
             return { kind: "rejected", label, error: itemNotFound(named) };
           }
-          // サブ項目に分けた項目は、やり直せない。サブ項目をやり直すか、新しい項目を足すことを伝える。
+          // サブタスクに分けたタスクは、やり直せない。サブタスクをやり直すか、新しいタスクを足すことを伝える。
           if (
             result.kind === "conflict" &&
             result.reason === "split_not_retryable"
@@ -171,7 +171,7 @@ function actionCommand(
             };
           }
           if (result.kind === "conflict") {
-            // 承認のない要件か設計の門と、CI のファイルの変更で止めた項目は、「再開」を受け付けない。承認は画面でするので、それを伝える。
+            // 承認のない要件か設計の門と、CI のファイルの変更で止めたタスクは、「再開」を受け付けない。承認は画面でするので、それを伝える。
             const waiting =
               action === "resume"
                 ? await waitingApproval(context, item)
@@ -181,7 +181,7 @@ function actionCommand(
                 kind: "rejected",
                 label,
                 error: failure(
-                  `${named ? "" : "この項目は"}${waiting.text}。`,
+                  `${named ? "" : "このタスクは"}${waiting.text}。`,
                   waiting.hint,
                 ),
               };
@@ -233,7 +233,7 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
             error: itemNotFound(items.length > 1),
           };
     },
-    // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
+    // 削除したタスクは一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
       `30日の間は戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
   );
@@ -242,8 +242,8 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
 export const deleteCommand: CommandSpec = {
   name: "delete",
   group: "状態を変える",
-  summary: "作業項目を削除する（30日の間は戻せる）",
-  positionals: [{ name: "項目", many: true, candidates: "item" }],
+  summary: "タスクを削除する（30日の間は戻せる）",
+  positionals: [{ name: "タスク", many: true, candidates: "item" }],
   options: {},
   examples: [
     ["afkctl delete 16", "削除する。戻すコマンドが出る"],
@@ -258,10 +258,10 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
   if (others.length > 0) {
     throw usageError(
       `完全な ID ではない指定があります: ${others.map((text) => excerpt(text)).join("、")}`,
-      "削除した項目は完全な ID で指してください。一覧に出ないので番号では指せません。afkctl delete が出した元に戻すコマンドをそのまま使ってください。",
+      "削除したタスクは完全な ID で指してください。一覧に出ないので番号では指せません。afkctl delete が出した元に戻すコマンドをそのまま使ってください。",
     );
   }
-  // 大文字と小文字だけが違う ID は、同じ項目なので、小文字にそろえてから重複を除く。
+  // 大文字と小文字だけが違う ID は、同じタスクなので、小文字にそろえてから重複を除く。
   const ids = [...new Set(texts.map((text) => text.toLowerCase()))];
   await applyAll(context, ids, async (id): Promise<Outcome> => {
     const result = await context.api.restoreWorkItem(id);
@@ -271,11 +271,11 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
         label: id,
         error: failure(
           itemNotFoundText(ids.length > 1),
-          "削除してから30日が過ぎたか、もとから削除していない項目です。",
+          "削除してから30日が過ぎたか、もとから削除していないタスクです。",
         ),
       };
     }
-    // 戻した項目の名前を添える。読めなければ ID のままにする。
+    // 戻したタスクの名前を添える。読めなければ ID のままにする。
     const restored = await context.api.getWorkItem(id);
     return {
       kind: "done",
@@ -287,13 +287,13 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
 export const restoreCommand: CommandSpec = {
   name: "restore",
   group: "状態を変える",
-  summary: "削除した作業項目を戻す",
+  summary: "削除したタスクを戻す",
   positionals: [{ name: "ID", many: true }],
   options: {},
   examples: [
     [
       "afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c",
-      "削除した項目をもとの位置に戻す",
+      "削除したタスクをもとの位置に戻す",
     ],
   ],
   run: runRestore,
@@ -305,7 +305,7 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
   const top = flagOption(args, "top");
   if ([after !== undefined, top].filter(Boolean).length !== 1) {
     throw usageError(
-      "--after <項目> か --top の、どちらか一方を付けてください。",
+      "--after <タスク> か --top の、どちらか一方を付けてください。",
     );
   }
   const resolver = createItemResolver(context.api);
@@ -313,13 +313,13 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
   const anchor =
     after === undefined ? undefined : await resolver.resolve(after);
   if (anchor !== undefined && anchor.id === item.id) {
-    throw usageError("同じ項目の後ろには動かせません。");
+    throw usageError("同じタスクの後ろには動かせません。");
   }
   const result = await context.api.moveWorkItem(item.id, anchor?.id ?? null);
   if (result.kind === "not_found") throw itemNotFound();
   if (result.kind === "conflict") {
     throw failure(
-      "動かせませんでした。後ろに置く項目がもうありません。",
+      "動かせませんでした。後ろに置くタスクがもうありません。",
       "一覧を確かめてもう一度試してください。",
     );
   }
@@ -334,13 +334,13 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
 export const moveCommand: CommandSpec = {
   name: "move",
   group: "足す・直す",
-  summary: "並び順を変える（上の項目から着手される）",
-  positionals: [{ name: "項目", candidates: "item" }],
+  summary: "並び順を変える（上のタスクから着手される）",
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: {
     after: {
       type: "string",
-      value: "項目",
-      description: "この項目のすぐ後ろに置く",
+      value: "タスク",
+      description: "このタスクのすぐ後ろに置く",
       candidates: "item",
     },
     top: { type: "boolean", description: "先頭に置く" },

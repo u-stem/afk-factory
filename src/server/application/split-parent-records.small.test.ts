@@ -63,7 +63,7 @@ type Options = {
   readonly design?: RunDesign | null;
   readonly requirements?: null;
   readonly approvedDigest?: string;
-  /** サブ項目の行の順番。省くと、2番目のサブ項目。 */
+  /** サブタスクの行の順番。省くと、2番目のサブタスク。 */
   readonly order?: number;
   readonly unsplit?: boolean;
 };

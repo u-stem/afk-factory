@@ -7,11 +7,11 @@ import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /**
- * 作業項目が実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを決める。
+ * タスクが実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを決める。
  *
  * 一覧と詳細で、同じ決め方にするために1か所に置く。
  *
- * @param item 作業項目。
+ * @param item タスク。
  * @param productRepositories 効いているプロダクトのリポジトリの正式な表記。プロダクトがないか、消されていれば undefined。
  * @param blocks 着手の確かめが付けた印の置き場。出す理由は、調査の上限の印を先にした `reasonOf` で決める。設定のファイルと拡張リポジトリの悪い場所は、確かめの印(`get`)から読む。
  * @param now 今の時刻。開始日時が来たかを決めるのに使う。
@@ -42,7 +42,7 @@ export function resolveWorkItemStart(
   return {
     effectiveRepository: repository,
     startBlocker: blocker,
-    // 印が効いていないとき(一時停止の項目など)は、場所も出さない。
+    // 印が効いていないとき(一時停止のタスクなど)は、場所も出さない。
     configIssues:
       block?.reason === "invalid_config" && blocker === "invalid_config"
         ? block.issues

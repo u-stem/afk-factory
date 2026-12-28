@@ -121,7 +121,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
-/** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
+/** タスクを進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
 export type RunWorkItemDeps = {
   readonly runs: Pick<
     RunRepository,
@@ -175,7 +175,7 @@ export type RunWorkItemDeps = {
   >;
   /** PR の本文の確かめが、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。 */
   readonly workLog: Pick<WorkLogReader, "read">;
-  /** PR の本文の確かめが、起動したのに作業ログが空の実行を見つけるために、作業項目の起動の記録を読む。 */
+  /** PR の本文の確かめが、起動したのに作業ログが空の実行を見つけるために、タスクの起動の記録を読む。 */
   readonly launchRecords: Pick<RunLaunchRepository, "listByWorkItem">;
   /**
    * 実行ごとの要件を、要件の段階が書き、再開と実装の頼みが読む。
@@ -200,7 +200,7 @@ export type RunWorkItemDeps = {
   >;
   /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
   readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
-  /** 作業項目に付けた画像と、取り込めなかった枚数を、エージェントに渡すために読む。 */
+  /** タスクに付けた画像と、取り込めなかった枚数を、エージェントに渡すために読む。 */
   readonly images: Pick<
     WorkItemImageRepository,
     "list" | "listFailures" | "find"
@@ -273,9 +273,9 @@ export type RunWorkItemDeps = {
   readonly dependencyDeadline: () => AbortSignal;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
   readonly checkPushTarget: CheckPushTarget;
-  /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
+  /** Issue から足したタスクの PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
-  /** 設計で分けたサブ項目の、親と兄弟を読む。レビューに着いたことも書く。 */
+  /** 設計で分けたサブタスクの、親と兄弟を読む。レビューに着いたことも書く。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "findParentOf" | "findByParent" | "listChildren" | "recordArrival"
@@ -294,7 +294,7 @@ export type RunWorkItemDeps = {
   readonly cleanups: Pick<RunCleanupRepository, "schedule" | "take">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
-  /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちの項目の知らせを消すため。 */
+  /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちのタスクの知らせを消すため。 */
   readonly pullRequestConflicts: Pick<PullRequestConflicts, "set">;
   /** 修正の実行の準備が、頼まれていない衝突の解消も載せてよいかを決める。 */
   readonly joinableStatus: JoinableStatus;
@@ -320,7 +320,7 @@ export type RunWorkItemDeps = {
   readonly auditProposals: Pick<AuditProposalStore, "numbers">;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
-  /** 監査の項目が、どのマージのコミットを見直すかを読む。 */
+  /** 監査のタスクが、どのマージのコミットを見直すかを読む。 */
   readonly mergedAudits: Pick<MergedAuditStore, "findAuditedMergeCommit">;
   /** リポジトリの拡張を、`configSha` のコミットの時点から読む。 */
   readonly readRepositoryStage: (
@@ -328,9 +328,9 @@ export type RunWorkItemDeps = {
     fullName: string,
     sha: string,
   ) => Promise<StageExtensions>;
-  /** 本体。初期設定でない作業項目に渡す。 */
+  /** 本体。初期設定でないタスクに渡す。 */
   readonly factoryStage: StageExtensions;
-  /** 初期設定の項目に渡す本体。`factoryStage` に、本体の初期設定の skill を足し、その名前を予約したもの。 */
+  /** 初期設定のタスクに渡す本体。`factoryStage` に、本体の初期設定の skill を足し、その名前を予約したもの。 */
   readonly factorySetupStage: StageExtensions;
   /**
    * 本体が、実行ごとに渡す MCP サーバー。
@@ -357,7 +357,7 @@ export type RunWorkItemDeps = {
   readonly entryReplies: EntryRepliesFormat;
   /** PR 前のレビューの指摘ごとの答えを、エージェントに書かせる形。 */
   readonly findingAnswers: FindingAnswersFormat;
-  /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
+  /** 初期設定のタスクの PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
   /** 要件の段階の要件を、エージェントに書かせる形。 */
   readonly requirementsFormat: RequirementsFormat;
@@ -366,15 +366,15 @@ export type RunWorkItemDeps = {
   /** 設計への反論と、その答えを、エージェントに書かせる形。 */
   readonly designRefutationFormat: DesignRefutationFormat;
   readonly designMockupFormat: DesignMockupFormat;
-  /** 調査の項目の報告を、エージェントに書かせる形。 */
+  /** 調査のタスクの報告を、エージェントに書かせる形。 */
   readonly investigationReport: InvestigationReportFormat;
-  /** レビューの項目の報告を、エージェントに書かせる形。 */
+  /** レビューのタスクの報告を、エージェントに書かせる形。 */
   readonly reviewReport: ReviewReportFormat;
   /** PR 前のレビューのまとめ役の答えを、エージェントに書かせる形。 */
   readonly reviewCoordination: ReviewCoordinationFormat;
-  /** レビューの項目で、コードを動かしてよいかを、エージェントに答えさせる形。 */
+  /** レビューのタスクで、コードを動かしてよいかを、エージェントに答えさせる形。 */
   readonly reviewTriage: ReviewTriageFormat;
-  /** レビューの項目の、元の PR を読む。 */
+  /** レビューのタスクの、元の PR を読む。 */
   readonly pullRequestIntake: Pick<
     PullRequestIntakeStore,
     "findByWorkItem" | "adoptKeptRelabel"
@@ -384,7 +384,7 @@ export type RunWorkItemDeps = {
     GithubReviewPullRequests,
     "readPullRequest" | "readHeadChecks" | "readJobLog"
   >;
-  /** レビューの準備と再開が、PR を作った作業項目の、元の依頼を読む。 */
+  /** レビューの準備と再開が、PR を作ったタスクの、元の依頼を読む。 */
   readonly readOriginRequest: ReadOriginRequest;
   /** レビューの実行ごとの記録を、準備で書き、再開で読み、コードを動かしたかを書く。 */
   readonly reviews: PullRequestReviewStore;
@@ -475,7 +475,7 @@ export function limitStopOf(error: unknown): LimitStopReason | undefined {
 
 /**
  * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
- * 実行を失敗にせず、作業項目を中止か完了にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
+ * 実行を失敗にせず、タスクを中止か完了にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
  */
 export class PullRequestClosed extends Error {
   /** マージされたか、マージされずに閉じられたか。 */
@@ -489,9 +489,9 @@ export class PullRequestClosed extends Error {
 }
 
 /**
- * レビューする PR を、新しいレビューの項目がレビューしていることを知らせる例外。
- * ラベルの付け直しで、完了した項目の代わりに新しい項目ができた後に、前の項目を、削除から戻して着手したときに使う。
- * 実行を失敗にせず、作業項目を中止にするために使う。失敗にしても、やり直しが同じ結果を繰り返すだけで、利用者にできることがないため。
+ * レビューする PR を、新しいレビューのタスクがレビューしていることを知らせる例外。
+ * ラベルの付け直しで、完了したタスクの代わりに新しいタスクができた後に、前のタスクを、削除から戻して着手したときに使う。
+ * 実行を失敗にせず、タスクを中止にするために使う。失敗にしても、やり直しが同じ結果を繰り返すだけで、利用者にできることがないため。
  */
 export class PullRequestTaken extends Error {
   constructor(detail: string) {
@@ -765,7 +765,7 @@ export type StageCap = GrantedCap;
 
 /** 実行が読む、プロダクトの拡張リポジトリと、準備のときに決めたコミット。 */
 export type PinnedExtension = {
-  /** 拡張リポジトリの正式な表記(`owner/name`)。着手のときに、作業項目のプロダクトに結んであったもの。 */
+  /** 拡張リポジトリの正式な表記(`owner/name`)。着手のときに、タスクのプロダクトに結んであったもの。 */
   readonly repository: string;
   /** 準備のときに読んだ、既定のブランチの先頭。この実行は、このコミットだけを読む。 */
   readonly sha: string;
@@ -819,7 +819,7 @@ export function changesBaseOf(
   return context.resolution?.targetSha ?? context.configSha;
 }
 
-/** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。 */
+/** レビューの実行の、準備で決まった値。レビューのタスクの実行だけが持つ。 */
 export type ReviewContext = {
   /** 方式。準備のときに、PR を読み直して決めた。再開のときは、記録から読む。 */
   readonly mode: ReviewMode;
@@ -887,16 +887,16 @@ export type RunContext = {
   /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;
-  /** `configSha` のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
+  /** `configSha` のコミットから読んだ設定。初期設定のタスクは、まだないので null。 */
   readonly config: RepoConfig | null;
-  /** プロダクトの拡張リポジトリと、そのコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
+  /** プロダクトの拡張リポジトリと、そのコミット。結んでいないプロダクトと、プロダクトのないタスクは null。 */
   readonly extension: PinnedExtension | null;
   /**
    * 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にする実行の、マージの材料。
    * このとき、範囲の起点(`base`)は、そのマージのコミットである。ほかの実行は null。
    */
   readonly resolution: ConflictResolutionContext | null;
-  /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
+  /** レビューの実行の、準備で決まった値。レビューのタスクの実行だけが持つ。ほかは null。 */
   readonly review: ReviewContext | null;
   /**
    * 既定のブランチを取り込む前に読んだ、落ちた CI の、失敗したチェックごとのログ。
@@ -1089,16 +1089,16 @@ export function setPhase(
 }
 
 /**
- * 実行の結果を書き、作業項目を進行中から確認待ちへ戻す。
+ * 実行の結果を書き、タスクを進行中から確認待ちへ戻す。
  *
- * 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
+ * 実行とタスクは、1つのトランザクションで移す。間で止まると、実行だけが終わり、タスクが進行中のまま残るため。
  * 書き終えるまで await を挟まない。止めた後に、結果を書かないため。
  *
  * @param context 実行と、その保存先。
  * @param reason 履歴に残す理由。
  * @param at 終わった時刻。履歴と、実行の `finishedAt` に、同じ値を書く。
  * @param changes 実行に書く結果。`finishedAt` は、`at` で上書きする。
- * @returns 移したら true。作業項目が先に進行中から動かされていれば、何も書かずに false。
+ * @returns 移したら true。タスクが先に進行中から動かされていれば、何も書かずに false。
  */
 export function moveToInReview(
   context: Pick<RunContext, "deps" | "run">,
@@ -1117,16 +1117,16 @@ export function moveToInReview(
 }
 
 /**
- * 成功した実行を終え、作業項目を確認待ちへ戻す(`moveToInReview`)。
+ * 成功した実行を終え、タスクを確認待ちへ戻す(`moveToInReview`)。
  *
- * 作業項目が先に動かされていれば、実行だけを成功にし、そのことを失敗の詳細に残す。
+ * タスクが先に動かされていれば、実行だけを成功にし、そのことを失敗の詳細に残す。
  * 成功は、すでに終えた作業(PR の作成と更新、答え)の結果なので、取り消さない。
  *
  * @param context 実行と、その保存先。
  * @param reason 履歴に残す理由。
  * @param at 終わった時刻。
  * @param succeeded 実行に書く成功の結果。`finishedAt` は、`at` で上書きする。
- * @param notes 失敗の詳細に先に並べる文。作業項目が先に動かされたときの文は、この後に足す。
+ * @param notes 失敗の詳細に先に並べる文。タスクが先に動かされたときの文は、この後に足す。
  */
 export function finishInReview(
   context: Pick<RunContext, "deps" | "run">,

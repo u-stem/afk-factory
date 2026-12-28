@@ -43,7 +43,7 @@ export type QueuedReviewHold = (origin: Run, forCi: boolean) => boolean;
  * 着手の前に依頼を選ぶ確かめ(`start-next-work-item.ts` の `revisionCandidates`)と、API の待ちの理由が、どちらもこの関数を使う。始めない依頼と、待っていると答える依頼を、食い違わせないため。
  *
  * @param request 並んでいる依頼。
- * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
+ * @param origin タスクの、PR を作る側の最新の実行。なければ undefined。
  * @param reviewHold 依頼を待たせるかを答える関数。
  */
 export function isHeldByReview(
@@ -63,8 +63,8 @@ export function isHeldByReview(
  *
  * 解消が先頭を進めると、前の先頭を読んだレビューの指摘が、修正に渡らなくなる(`head_moved`)ため。
  * 次のどちらかのときに待つ。
- * - レビューの項目が進行中である
- * - レビューの項目が確認待ちで、いちばん新しい実行の指摘を渡すかの判断がまだなく、記録から断るとも決まらない
+ * - レビューのタスクが進行中である
+ * - レビューのタスクが確認待ちで、いちばん新しい実行の指摘を渡すかの判断がまだなく、記録から断るとも決まらない
  * 人が片づける下書きと未送信のレビューがある間も待つ。`FindingFixProgress.handoffUndecided` は、これを待たない。
  * 指摘を渡せる期間(`POST_WINDOW_MS`)を過ぎれば、記録から断ると決まるので、待ちは終わる。
  * 着手待ち(CI 待ち、順番待ち)と一時停止中のレビューは待たない。着手待ちのレビューは、始まるときに、解消した後の先頭を読む。
@@ -72,7 +72,7 @@ export function isHeldByReview(
  * 「PR のレビュー」が切れている間は、指摘を渡さないので待たない。
  * 記録の値が正しくなくて例外が出たら、`onError` に渡し、待たない。1行の誤りで、解消を止め続けないため。
  *
- * @param deps 設定、作業項目、レビューの項目と元の項目を引く関数、実行、判断の保存先、PR の記録、時刻、例外の渡し先。
+ * @param deps 設定、タスク、レビューのタスクと元のタスクを引く関数、実行、判断の保存先、PR の記録、時刻、例外の渡し先。
  * @returns 待たせるなら真を返す関数。
  */
 export function createReviewResolutionHold(deps: {

@@ -91,7 +91,7 @@ export type PostTarget = {
  *
  * - `ok`: 書く権利を取った。`attempts` は、GitHub を呼ぶ回数(今の分を含む)
  * - `taken`: 記録があって、試し直せない。何も書かなかった
- * - `item_deleted`: 作業項目が消されている。何も書かなかった
+ * - `item_deleted`: タスクが消されている。何も書かなかった
  * - `repository_unregistered`: リポジトリが、生きているプロダクトに登録されていない。何も書かなかった
  */
 type BeginResult =
@@ -144,7 +144,7 @@ type StatusDue = {
 /** 見張る下書き。あなたが送ったか、捨てたかを、読み戻して確かめる。 */
 type WatchedDraft = {
   readonly postId: string;
-  /** レビューの項目の ID。 */
+  /** レビューのタスクの ID。 */
   readonly workItemId: string;
   /** PR の ID(GraphQL のノードの ID)。 */
   readonly pullRequestId: string;
@@ -192,8 +192,8 @@ export interface ReviewPostStore {
    *
    * 次をすべて満たすレビューだけを返す。
    * - 実行が成功で終わり、報告を読み戻せる
-   * - その実行が、作業項目の最新の実行である。やり直した項目の、前のレビューは返さない
-   * - 作業項目が消されておらず、確認待ちか完了である。ただし、人が頼んだ投稿(`requestedAt`)は、確認待ちの間だけである。完了にした項目の頼みは、取り下げたものとして返さない
+   * - その実行が、タスクの最新の実行である。やり直したタスクの、前のレビューは返さない
+   * - タスクが消されておらず、確認待ちか完了である。ただし、人が頼んだ投稿(`requestedAt`)は、確認待ちの間だけである。完了にしたタスクの頼みは、取り下げたものとして返さない
    * - 投稿の記録がないか、まだ試せる状態である(待ち、呼ぶ前の失敗、結果が分からないもの)
    *
    * 並びは、実行が終わった古い順にする。
@@ -206,16 +206,16 @@ export interface ReviewPostStore {
   ): readonly PostableReview[];
 
   /**
-   * 人が「GitHub に投稿する」を頼めるレビューを返す。作業項目の、いちばん新しい実行のレビューだけである。
+   * 人が「GitHub に投稿する」を頼めるレビューを返す。タスクの、いちばん新しい実行のレビューだけである。
    *
    * 次をすべて満たすときだけ返す。
    * - 実行が成功で終わり、報告を読み戻せる
-   * - その実行が、作業項目の最新の実行である
-   * - 作業項目が消されておらず、確認待ちである。完了した項目は、頼めない
+   * - その実行が、タスクの最新の実行である
+   * - タスクが消されておらず、確認待ちである。完了したタスクは、頼めない
    * - 投稿の記録がないか、投稿しなかった(`skipped`)記録である
    * 頼めるかの決めは、呼ぶ側が行う(`reviewPostRequestStanding`)。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 該当するレビュー。なければ undefined。
    */
   findRequestable(workItemId: string): PostableReview | undefined;
@@ -240,7 +240,7 @@ export interface ReviewPostStore {
    * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。
    *
    * 確かめと書き込みは、1つのトランザクションで行う。
-   * - 作業項目が消えていれば、何も書かない
+   * - タスクが消えていれば、何も書かない
    * - リポジトリが、生きているプロダクトに登録されていなければ、何も書かない
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
    * - 待っている記録と、確かに書かれていない(`rejected`、`rate_limited`)記録を、書く権利を渡してよいとき(`canBeginReviewPost`)は、`posting` に戻し、回数を 1 足す
@@ -446,11 +446,11 @@ export interface ReviewPostStore {
   abandonStale(beforeMs: number, at: Date): number;
 
   /**
-   * 作業項目の、レビューの実行ごとの、投稿の状態を返す。画面と CLI が、投稿の状態を出すために使う。
+   * タスクの、レビューの実行ごとの、投稿の状態を返す。画面と CLI が、投稿の状態を出すために使う。
    *
    * レビューの記録(`pull_request_reviews`)を持つ実行だけを返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID から、投稿の状態への写し。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, ReviewPostView>;

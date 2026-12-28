@@ -101,7 +101,7 @@ function workItem(
   };
 }
 
-// ファクトリーが PR を作った、確認待ちの項目と、その実行を足す。`pushedSha` は、push したコミット。
+// ファクトリーが PR を作った、確認待ちのタスクと、その実行を足す。`pushedSha` は、push したコミット。
 function addOrigin(id = "origin", pushedSha: string | null = HEAD) {
   createSqliteWorkItemRepository(db).add(workItem(id));
   const runs = createSqliteRunRepository(db);
@@ -136,7 +136,7 @@ type ReviewOptions = {
   readonly postRequestedAt?: Date;
 };
 
-// レビューの項目と、その実行と、実行の記録を足す。同じ項目に、続けて足せる(`attempt` を変える)。
+// レビューのタスクと、その実行と、実行の記録を足す。同じタスクに、続けて足せる(`attempt` を変える)。
 function addReview(id: string, options: ReviewOptions = {}) {
   const runs = createSqliteRunRepository(db);
   const items = createSqliteWorkItemRepository(db);

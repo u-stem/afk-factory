@@ -49,7 +49,7 @@ function withShownSuggestions(text: string): string {
   }
 }
 
-// 作業項目の画像への参照を除く。
+// タスクの画像への参照を除く。
 // `suggestion` の囲みの中身は、「変更を確定する」で、そのままコミットされる。一部だけを除くと、ファイルの画像を消す提案になる。
 // 参照を含む囲みは、囲みごと文に替える。含まない囲みは、囲みの外の定義で中身が変わらないよう、外して守る。
 function withoutImages(written: string): string {
@@ -78,7 +78,7 @@ function withoutImages(written: string): string {
  * エージェントが書いた Markdown を、GitHub に書く文にする。
  *
  * 1. 行の区切りを `\n` にそろえ、見えない文字を取り除く(`stripHidden`)。見えない文字で、語やパスを割られないため、読む前に行う
- * 2. 作業項目の画像への参照を取り除く(`withoutImageReferences`)。3 で、画像がリンクに変わり、パスが短い名前に変わるので、その前に行う
+ * 2. タスクの画像への参照を取り除く(`withoutImageReferences`)。3 で、画像がリンクに変わり、パスが短い名前に変わるので、その前に行う
  *    参照を含む `suggestion` の囲みは、囲みごと、省いたことを伝える1行に替える。1行の文(`inline`)では、囲みにならないので、分けない
  * 3. 木に読んで書き換える(`rewriteMarkdown`)
  * 長さは切らない。長さの上限は、報告を作るとき(`toReviewReport`)と、答えを受け取るときに決める。

@@ -27,9 +27,9 @@ export interface RunRequirementsRepository {
    */
   findByRun(runId: string): RunRequirements | undefined;
   /**
-   * 作業項目の実行ごとの要件を返す。
+   * タスクの実行ごとの要件を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの要件。要件のない実行は持たない。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, RunRequirements>;

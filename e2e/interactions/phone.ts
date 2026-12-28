@@ -66,7 +66,7 @@ export async function startOnBoth(
 }
 
 /**
- * スマホを登録して、作業項目の一覧まで進める。
+ * スマホを登録して、タスクの一覧まで進める。
  *
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
@@ -81,7 +81,7 @@ export async function openRegisteredPhone(
   const screen = await startOnBoth(factory, mac, browser);
   await mac.getByRole("button", { name: /^\d{4} を許可$/ }).click();
   await expect(
-    screen.phone.getByRole("heading", { level: 1, name: "作業項目" }),
+    screen.phone.getByRole("heading", { level: 1, name: "タスク" }),
   ).toBeVisible();
   return screen;
 }

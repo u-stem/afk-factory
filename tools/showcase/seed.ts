@@ -22,7 +22,7 @@ const STORE_PRODUCT = "ストア";
 const SHARED_BLOG_REPOSITORY = "acme/blog-api";
 
 /**
- * 見本の作業項目。
+ * 見本のタスク。
  *
  * `product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。
  * `repository` は、選ぶリポジトリの `owner/name`。省くと選ばない(null)にする。
@@ -33,13 +33,13 @@ export type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
 };
 
 /**
- * 見本の作業項目の素の行。
+ * 見本のタスクの素の行。
  *
- * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、色分けした囲みコード、リンク)、説明のない項目を含む。
- * 最初と最後の項目に「ブログ」を付け、間の項目は未定にする。
+ * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、色分けした囲みコード、リンク)、説明のないタスクを含む。
+ * 最初と最後のタスクに「ブログ」を付け、間のタスクは未定にする。
  * 行のプロダクト名と詳細の属性が出て、プロダクトのページで全体の順位が飛ぶ(1、3)ようにするため。
- * 最初の項目では、「ブログ」の2つのリポジトリから1つを選ぶ。詳細の画面に、リポジトリの属性が出るようにするため。
- * 「afk-factory」には付けない。そのプロダクトのページで、作業項目が0件の表示を見せるため。
+ * 最初のタスクでは、「ブログ」の2つのリポジトリから1つを選ぶ。詳細の画面に、リポジトリの属性が出るようにするため。
+ * 「afk-factory」には付けない。そのプロダクトのページで、タスクが0件の表示を見せるため。
  */
 export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
@@ -84,9 +84,9 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
     title: "一覧の登録日が、日付の変わり目で前の日になる",
     kind: "bug",
     description: [
-      "日本時間の0時から9時に登録した項目で起きる。",
+      "日本時間の0時から9時に登録したタスクで起きる。",
       "",
-      "1. 0時から9時の間に項目を登録する",
+      "1. 0時から9時の間にタスクを登録する",
       "2. 一覧の登録日を見る",
       "",
       "| 登録した時刻 | 一覧の日付 |",
@@ -106,9 +106,9 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
 /**
  * 見本のプロダクト。作った順にサイドバーへ並ぶ。
  *
- * 最初のプロダクトは、リポジトリも作業項目もない。
+ * 最初のプロダクトは、リポジトリもタスクもない。
  * 最初のプロダクトの拡張リポジトリは、中身が正しくない(`FIRST_EXTENSION_ORIGIN`)。設定の画面に、その理由の帯が出る。
- * 2つ目の「ブログ」は、3つのリポジトリと作業項目と、拡張リポジトリを持つ。
+ * 2つ目の「ブログ」は、3つのリポジトリとタスクと、拡張リポジトリを持つ。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持つ。拡張リポジトリは結ばない。設定の画面に、結んでいない状態が出る。
  * 最初のプロダクトは、Issue のラベルの接頭辞を決めている。設定の画面に、決めた状態が出る。
  * 「ブログ」と「ストア」は、blog-api を同じラベルで分け合う。「Issue と PR のラベル」の節に、知らせが出る。
@@ -139,7 +139,7 @@ export const SEED_PRODUCTS: readonly {
   {
     name: STORE_PRODUCT,
     // 「ブログ」の blog-api も登録する。2つのプロダクトが同じリポジトリを、同じラベルで分け合う状態を、設定の画面の「Issue と PR のラベル」の節に写すため。
-    // 作業項目は付けず、実行も流さない。ほかの画面に写るのは、追加のダイアログのリポジトリの選択肢だけである。
+    // タスクは付けず、実行も流さない。ほかの画面に写るのは、追加のダイアログのリポジトリの選択肢だけである。
     repositories: [
       ...STORE_ORIGINS.map((origin) => origin.fullName),
       SHARED_BLOG_REPOSITORY,
@@ -148,7 +148,7 @@ export const SEED_PRODUCTS: readonly {
 ];
 
 /**
- * MCP の入口(`add_work_item`)から、保留で足す見本の作業項目。
+ * MCP の入口(`add_work_item`)から、保留で足す見本のタスク。
  *
  * 入口の名前は、詳細の画面には出ない。`afkctl show` の「追加元」の行で見せる。
  * プロダクトは付けない。プロダクトのページの件数と順位に、手を触れないため。
@@ -162,9 +162,9 @@ export const MCP_WORK_ITEM = {
 /**
  * ラベルを付けた Issue の見本。見本の行は、Issue の記録と一緒に足す(`issues.ts`)。
  *
- * - `decided`: 「ブログ」だけが登録した blog-web の Issue。プロダクトとリポジトリが決まった項目になる
- * - `undecided`: 「ブログ」と「ストア」が、同じラベルで分け合う blog-api の Issue。プロダクトを未定にした項目になる
- * - `closed`: 「ブログ」だけが登録した blog-worker の Issue。足した後に閉じ、着手する前に、ファクトリーが中止にした項目になる
+ * - `decided`: 「ブログ」だけが登録した blog-web の Issue。プロダクトとリポジトリが決まったタスクになる
+ * - `undecided`: 「ブログ」と「ストア」が、同じラベルで分け合う blog-api の Issue。プロダクトを未定にしたタスクになる
+ * - `closed`: 「ブログ」だけが登録した blog-worker の Issue。足した後に閉じ、着手する前に、ファクトリーが中止にしたタスクになる
  *
  * ラベルを付けた時刻は、見本を作るより前の固定の時刻にする。
  */
@@ -221,7 +221,7 @@ export const ISSUE_CHANGES = {
     {
       id: "IC_blog_web_14_notice",
       author: "viewer",
-      body: `${FACTORY_POST_MARKER}\nAFK Factory がこの Issue を作業項目として足しました。`,
+      body: `${FACTORY_POST_MARKER}\nAFK Factory がこの Issue をタスクとして足しました。`,
     },
     {
       id: "IC_blog_web_14_other",
@@ -268,11 +268,11 @@ export const ISSUE_STOP_ITEMS = {
 /**
  * 実装の前に書かせる流れを、誰が選んだかを見せる、GitHub の Issue の見本。5件とも store-api の Issue で、保留で足して、着手させない。
  *
- * - `chosen`: ファクトリーが、要件から始める流れを、80字ほどの理由つきで選んだ項目。詳細の「実装の前に」の行の下に、理由が出る
- * - `noReason`: ファクトリーが、要件から始める流れを、理由なしで選んだ項目。「ファクトリーが選びました」だけが出る
- * - `unjudged`: 誰も選んでいない項目。編集のダイアログの「ファクトリーに任せる」が、入った形で出る
- * - `human`: 人が、設計から始める流れを選んだ項目。編集のダイアログの「ファクトリーに任せる」が、切れた形で出る
- * - `judgedNothing`: ファクトリーが判断を試みて、何も選べなかった項目。判断し直されないので、「ファクトリーに任せる」は切れた形で出る
+ * - `chosen`: ファクトリーが、要件から始める流れを、80字ほどの理由つきで選んだタスク。詳細の「実装の前に」の行の下に、理由が出る
+ * - `noReason`: ファクトリーが、要件から始める流れを、理由なしで選んだタスク。「ファクトリーが選びました」だけが出る
+ * - `unjudged`: 誰も選んでいないタスク。編集のダイアログの「ファクトリーに任せる」が、入った形で出る
+ * - `human`: 人が、設計から始める流れを選んだタスク。編集のダイアログの「ファクトリーに任せる」が、切れた形で出る
+ * - `judgedNothing`: ファクトリーが判断を試みて、何も選べなかったタスク。判断し直されないので、「ファクトリーに任せる」は切れた形で出る
  */
 export const ISSUE_FLOW_ITEMS = {
   chosen: {
@@ -335,13 +335,13 @@ export const ISSUE_FLOW_ITEMS = {
 } as const;
 
 /**
- * PR をマージした後も、元の Issue が開いたまま残った項目の見本。PR は、どれも store-web にある。
+ * PR をマージした後も、元の Issue が開いたまま残ったタスクの見本。PR は、どれも store-web にある。
  *
- * - `open`: エージェントと人が外した部分が1つずつある項目。「閉じる」と「残す」を選べる
- * - `closing`: 「閉じる」を選んだ後の、閉じている途中の項目
- * - `closeFailed`: 「閉じる」を選んだが、閉じられなかった項目
- * - `otherRepository`: Issue が、PR と違うリポジトリ(store-api)にある項目。「閉じる」を選べない
- * - `unknownOmissions`: 入れなかった部分の一覧を読めなかった項目
+ * - `open`: エージェントと人が外した部分が1つずつあるタスク。「閉じる」と「残す」を選べる
+ * - `closing`: 「閉じる」を選んだ後の、閉じている途中のタスク
+ * - `closeFailed`: 「閉じる」を選んだが、閉じられなかったタスク
+ * - `otherRepository`: Issue が、PR と違うリポジトリ(store-api)にあるタスク。「閉じる」を選べない
+ * - `unknownOmissions`: 入れなかった部分の一覧を読めなかったタスク
  *
  * `closing` のほかは、偽の gh の置き場にも書く(`leftover-github.ts`)。
  */
@@ -404,14 +404,14 @@ export const LEFTOVER_ISSUE_ITEMS = {
 } as const;
 
 /**
- * 「ストア」の見本の作業項目のうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)が、題と説明を共有するもの。
+ * 「ストア」の見本のタスクのうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)が、題と説明を共有するもの。
  *
- * - `review`、`merged`、`defect`: store-web の項目。変更の危険度は、`review` が高、`merged` が中になる(`risk-fixtures.ts`)。`defect` は、`merged` を原因の項目として結ぶ
- * - `paused`、`canceled`: store-admin の項目。エージェントが動き出した後に、利用者が一時停止と中止にした形で足す
- * - `postMergeWaiting`、`postMergeFailed`: store-web の項目。マージのコミットのチェックが、終わらないものと失敗したもの
+ * - `review`、`merged`、`defect`: store-web のタスク。変更の危険度は、`review` が高、`merged` が中になる(`risk-fixtures.ts`)。`defect` は、`merged` を原因のタスクとして結ぶ
+ * - `paused`、`canceled`: store-admin のタスク。エージェントが動き出した後に、利用者が一時停止と中止にした形で足す
+ * - `postMergeWaiting`、`postMergeFailed`: store-web のタスク。マージのコミットのチェックが、終わらないものと失敗したもの
  * - `setup`: store-site の初期設定
- * - `revised`、`failedRevision`: store-web の項目。修正の依頼の答えを持つ(`REVISION_REQUESTS`)
- * - `prePrReviewed`、`prePrNotFixed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`: 実装の前に書かせる流れの項目と、PR の前のレビューの項目(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
+ * - `revised`、`failedRevision`: store-web のタスク。修正の依頼の答えを持つ(`REVISION_REQUESTS`)
+ * - `prePrReviewed`、`prePrNotFixed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`: 実装の前に書かせる流れのタスクと、PR の前のレビューのタスク(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
  */
 export const STORE_WORK_ITEMS = {
   review: {
@@ -444,7 +444,7 @@ export const STORE_WORK_ITEMS = {
     description: [
       "## 目的",
       "",
-      "store-site で、作業項目を進められるようにする。",
+      "store-site で、タスクを進められるようにする。",
       "",
       "## 変えないこと",
       "",
@@ -545,12 +545,12 @@ export const STORE_WORK_ITEMS = {
 } as const satisfies Record<string, SeedWorkItem>;
 
 /**
- * 「ストア」の項目に出す、修正の依頼の内容。
+ * 「ストア」のタスクに出す、修正の依頼の内容。
  *
  * - `revised`: 3回続けて出す依頼。そのつど直して、確認待ちに戻る
  * - `failedRevision`: ブランチの履歴が書き換わった後に出した依頼。失敗する
- * - `answered`: `merged` の項目に出す質問。末尾が「?」なので、コミットせずに「回答」で答えた形になる
- * - `declined`: `closed` の項目に出す頼み。「書き直」を含むので、コミットせずに「見送り」で答えた形になる
+ * - `answered`: `merged` のタスクに出す質問。末尾が「?」なので、コミットせずに「回答」で答えた形になる
+ * - `declined`: `closed` のタスクに出す頼み。「書き直」を含むので、コミットせずに「見送り」で答えた形になる
  */
 export const REVISION_REQUESTS = {
   revised: [

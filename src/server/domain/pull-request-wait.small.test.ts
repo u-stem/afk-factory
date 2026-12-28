@@ -20,7 +20,7 @@ type Facts = Parameters<typeof judgePullRequestWait>[0];
 
 /** 記録から読める材料の、1つの組み合わせ。 */
 type Records = {
-  /** レビューの項目の状態。レビューがなければ null。 */
+  /** レビューのタスクの状態。レビューがなければ null。 */
   readonly status: WorkItemStatus | null;
   /** レビューを止めているもの。なければ null。 */
   readonly cause: PullRequestWaitCause | null;

@@ -182,7 +182,7 @@ describe("continueFailureOf", () => {
   });
 
   test.each([
-    ["not_continuable", "この項目はいま続けられません。"],
+    ["not_continuable", "このタスクはいま続けられません。"],
     [
       "input_request_changed",
       "入力待ちの中身が変わりました。もう一度確かめてください。",
@@ -203,7 +203,7 @@ describe("continueFailureOf", () => {
   test("reads again and says the item cannot be continued when it is gone", () => {
     expect(continueFailureOf({ ok: false, reason: "not_found" })).toEqual({
       errors: { fields: {}, form: undefined },
-      notice: "この項目はいま続けられません。",
+      notice: "このタスクはいま続けられません。",
       reload: true,
     });
   });
@@ -281,7 +281,7 @@ describe("startingInputNote", () => {
 
 describe("completeNoChangeFailureOf", () => {
   test.each([
-    ["not_completable", "この項目はいま変更不要で完了にできません。"],
+    ["not_completable", "このタスクはいま変更不要で完了にできません。"],
     [
       "input_request_changed",
       "入力待ちの中身が変わりました。もう一度確かめてください。",
@@ -308,7 +308,7 @@ describe("completeNoChangeFailureOf", () => {
       completeNoChangeFailureOf({ ok: false, reason: "not_found" }),
     ).toEqual({
       errors: { fields: {}, form: undefined },
-      notice: "この項目はいま変更不要で完了にできません。",
+      notice: "このタスクはいま変更不要で完了にできません。",
       reload: true,
     });
   });

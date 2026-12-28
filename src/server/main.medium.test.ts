@@ -936,7 +936,7 @@ describe("a start on a file that is not a database", () => {
   });
 });
 
-// 待ち受けの後に、進行中の項目と実行を DB に直に書く。起動時の手当ては終わっていて、流れもないので、
+// 待ち受けの後に、進行中のタスクと実行を DB に直に書く。起動時の手当ては終わっていて、流れもないので、
 // 一時停止になるのは、着手の見張りが、流れのない実行を立て直すときだけである。
 function addRunningRun(path: string): () => string | undefined {
   const db = openDatabase(path, { backup: false });

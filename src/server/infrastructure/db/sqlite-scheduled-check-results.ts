@@ -63,10 +63,10 @@ export function removeResultsOfRepositories(
 }
 
 /**
- * 作業項目を完全に消す前に、定期の確認の結果から、項目への結びを外す。結果の行は残す。
+ * タスクを完全に消す前に、定期の確認の結果から、タスクへの結びを外す。結果の行は残す。
  *
  * @param tx トランザクション。
- * @param itemIds 消す作業項目の ID。
+ * @param itemIds 消すタスクの ID。
  */
 export function unlinkResultsOfItems(
   tx: Pick<AppDatabase, "update">,

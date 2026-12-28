@@ -17,7 +17,7 @@ type RunOrigin = {
  * 今の PR は、PR を作る側の実行のうち、一番新しいものが作った(`originRunId` が null の実行)。
  * その実行を指す修正の実行を、結果によらず数える。PR を閉じてやり直した後は、前の PR への修正は数えない。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @returns 修正の実行の数。PR を作った実行がなければ 0。
  */
 export function revisionStreak(runs: readonly RunOrigin[]): number {
@@ -31,7 +31,7 @@ export function revisionStreak(runs: readonly RunOrigin[]): number {
  *
  * 数を禁じる上限ではない。やり直すと最初から作り直せることを、静かに添える。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @returns 修正の実行が `REVISION_STREAK_FROM` 以上のときの文。そうでなければ undefined。
  */
 export function revisionStreakNotice(
@@ -44,9 +44,9 @@ export function revisionStreakNotice(
 }
 
 /**
- * 実行を始めていない依頼が、始まったときに何回目になるかを返す。回数は、作業項目の実行の回数に続く。
+ * 実行を始めていない依頼が、始まったときに何回目になるかを返す。回数は、タスクの実行の回数に続く。
  *
- * @param runs 作業項目の実行。
+ * @param runs タスクの実行。
  * @returns 一番大きい回数の次の数。実行がなければ 1。
  */
 export function queuedAttemptNumber(

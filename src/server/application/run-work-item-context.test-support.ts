@@ -558,7 +558,7 @@ export function createFakeDesignMockups(
   };
 }
 
-/** 画像の付いていない作業項目。 */
+/** 画像の付いていないタスク。 */
 export const NO_IMAGES: Pick<RunWorkItemDeps, "images" | "imageFiles"> = {
   images: { list: () => [], listFailures: () => [], find: unused },
   imageFiles: { write: unused, clear: async () => undefined },
@@ -567,10 +567,10 @@ export const NO_IMAGES: Pick<RunWorkItemDeps, "images" | "imageFiles"> = {
 type FakeImage = StoredWorkItemImage & { readonly id: string };
 
 /**
- * 項目ごとの画像と、書き出し先のファイルを、メモリに持つ偽。
+ * タスクごとの画像と、書き出し先のファイルを、メモリに持つ偽。
  *
- * @param byItem 項目の ID ごとの画像。
- * @param failures 項目の ID ごとの、取り込めなかった画像。
+ * @param byItem タスクの ID ごとの画像。
+ * @param failures タスクの ID ごとの、取り込めなかった画像。
  * @returns `files` は、今あるファイル。消すと、ここからも消える。`written` は、書いたパスを、消した後も残した並び。
  */
 export function createFakeRunImages(
@@ -782,7 +782,7 @@ function itemAt(now: Date): WorkItem {
  * 着手のコミット(`sha`)と範囲の起点(`base`)は、違う値にしてある。
  * ports は、使うものだけを `deps` で差し替える。ほかは、呼ばれると失敗する。
  *
- * @param now 実行と作業項目に書く時刻と、偽の時計の答え。`Date` は、この層では使えないので、テストが渡す。
+ * @param now 実行とタスクに書く時刻と、偽の時計の答え。`Date` は、この層では使えないので、テストが渡す。
  * @param overrides 差し替える欄。`deps` は、欄ごとではなく、まるごと差し替える。
  * @returns 準備を終えた実行の文脈。
  */

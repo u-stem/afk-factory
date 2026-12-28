@@ -1,11 +1,11 @@
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
-/** 通知に出す内容。Mac の画面のブラウザの通知と、スマホへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どの項目か、いつから起きているかを出す。 */
+/** 通知に出す内容。Mac の画面のブラウザの通知と、スマホへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どのタスクか、いつから起きているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
-  /** 何が止まっているか、どの項目か、いつから起きているかなど、題に添えるもの。 */
+  /** 何が止まっているか、どのタスクか、いつから起きているかなど、題に添えるもの。 */
   readonly body: string;
   /** 同じ条件の通知を、重ねずに置き換えるための名前。`attention` の `key` と同じ。 */
   readonly tag: string;
@@ -19,12 +19,12 @@ export type NotificationContent = {
  */
 export const ENABLED_TAG = "enabled";
 
-// 作業項目の状況のタブ。ワークフローの変更の承認も、失敗の理由も、ここにある。
+// タスクの状況のタブ。ワークフローの変更の承認も、失敗の理由も、ここにある。
 function itemRunsPath(workItemId: string): string {
   return `/items/${encodeURIComponent(workItemId)}/runs`;
 }
 
-// 調査かレビューの項目の結果のタブ。人の出番は、結果を読むことである。
+// 調査かレビューのタスクの結果のタブ。人の出番は、結果を読むことである。
 function itemResultPath(workItemId: string): string {
   return `/items/${encodeURIComponent(workItemId)}/result`;
 }
@@ -33,8 +33,8 @@ function itemResultPath(workItemId: string): string {
  * 人の出番から、通知に出す内容を決める。
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
- * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化とマージの後の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
- * PR の確認待ちの上限なら作業項目の一覧、止まった定期の確認なら定期の確認の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
+ * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、タスクの問題と元の Issue の変化とマージの後の問題ならタスクの状況のタブ、調査かレビューの結果ならタスクの結果のタブ、
+ * PR の確認待ちの上限ならタスクの一覧、止まった定期の確認なら定期の確認の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -58,7 +58,7 @@ function urlOf(entry: AttentionEntry): string {
   }
   if (entry.kind === "phone_registered") return "/settings/phones";
   if (entry.kind === "internal_error_surge") return "/stats/failures";
-  // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
+  // 残りの種類は、どれも1つのタスクを指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||
     entry.kind === "review_reported"
     ? itemResultPath(entry.workItemId)

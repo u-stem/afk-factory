@@ -85,7 +85,7 @@ function IssueLeftoverSection({
   );
 }
 
-// 状況のタブの本文。進まない理由の帯と、止まった項目への知らせ、文書の確認、サブ項目、実行の回を、上から並べる。
+// 状況のタブの本文。進まない理由の帯と、止まったタスクへの知らせ、文書の確認、サブタスク、実行の回を、上から並べる。
 export function DetailRunsTab({
   item,
   runs,
@@ -139,7 +139,7 @@ export function DetailRunsTab({
   const target = settingsTarget(item);
   return (
     <>
-      {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
+      {/* タスクが進まない理由。説明のタブはタスクの中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
       <StallNotice
         status={item.status}
         text={stallText}
@@ -149,7 +149,7 @@ export function DetailRunsTab({
         target={target}
         rereviewItemId={item.rereviewRequestable ? item.id : null}
       />
-      {/* 入力待ちのカード。止まった項目の、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
+      {/* 入力待ちのカード。止まったタスクの、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
       <InputRequestCard
         itemId={item.id}
         status={item.status}
@@ -173,7 +173,7 @@ export function DetailRunsTab({
           new Date(now),
         )}
       />
-      {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼める項目には「衝突の解消を頼む」を置く。帯には出さない。 */}
+      {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼めるタスクには「衝突の解消を頼む」を置く。帯には出さない。 */}
       <ConflictNotice
         itemId={item.id}
         notice={pullRequestConflictNotice(
@@ -208,7 +208,7 @@ export function DetailRunsTab({
           </HeightReveal>
         )}
       </AnimatePresence>
-      {/* 分けたサブ項目の今。分けた親は、自分の実行がもう進まないので、終わった回より先に見せる。 */}
+      {/* 分けたサブタスクの今。分けた親は、自分の実行がもう進まないので、終わった回より先に見せる。 */}
       <ChildrenSection items={item.children} progress={item.childrenProgress} />
       <RunAttempts
         itemId={item.id}

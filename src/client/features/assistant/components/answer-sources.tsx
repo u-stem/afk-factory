@@ -45,7 +45,7 @@ function SourceLink({
   );
 }
 
-/** 答えの下の根拠。ドキュメントのページと、作業項目へのリンクを並べる。出すものがなければ、何も描かない。 */
+/** 答えの下の根拠。ドキュメントのページと、タスクへのリンクを並べる。出すものがなければ、何も描かない。 */
 export function AnswerSources({
   sources,
   docLabel,

@@ -10,34 +10,34 @@ import {
 import { workItemRef } from "@/server/domain/work-item-ref";
 
 /**
- * Issue を作業項目にしたことを、Issue に知らせるコメントの全文。
+ * Issue をタスクにしたことを、Issue に知らせるコメントの全文。
  *
  * 1行目は、ファクトリーの書いたコメントの印(`FACTORY_POST_MARKER`)にする。PR への返信と同じ決まりで、
  * ファクトリー自身のコメントが、依頼として読み戻されないようにするため。
  * この Mac の場所(URL やホスト名)は書かない。Issue を読む人に、見せる必要がないため。
- * 足した後の編集とコメントは、ファクトリーの利用者に知らせると書く。直しても無駄だと読まれないため。変わった中身は、作業項目に写さないので、自動では反映しないと添える。
+ * 足した後の編集とコメントは、ファクトリーの利用者に知らせると書く。直しても無駄だと読まれないため。変わった中身は、タスクに写さないので、自動では反映しないと添える。
  *
- * @param workItemNumber 画面に出る、作業項目の通し番号。
+ * @param workItemNumber 画面に出る、タスクの通し番号。
  */
 export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
-    `AFK Factory がこの Issue を作業項目 ${workItemRef(workItemNumber)} として足しました。`,
+    `AFK Factory がこの Issue をタスク ${workItemRef(workItemNumber)} として足しました。`,
     "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
-    "作業項目には自動では反映しません。",
+    "タスクには自動では反映しません。",
   ].join("\n");
 }
 
 const SETTLE_MINUTES = ISSUE_SETTLE_WINDOW_MS / 60_000;
 
 // 断ったことを書く行。理由の行と、やり直し方の行が続く。
-const NOT_ADDED = "AFK Factory はこの Issue を作業項目として足しませんでした。";
+const NOT_ADDED = "AFK Factory はこの Issue をタスクとして足しませんでした。";
 
 // ラベルを付け直す書き方。ラベルを付けた時刻が新しくなったときだけ、確かめ直すため(`shouldJudgeIssue`)。
 const RELABEL = "ラベルをいったん外して付け直してください。";
 
 /**
- * Issue を作業項目にしなかった理由を、ラベルを付けた本人に知らせるコメントの全文。
+ * Issue をタスクにしなかった理由を、ラベルを付けた本人に知らせるコメントの全文。
  *
  * 知らせる理由は、ラベルを付けた本人が、直して付け直せるものだけである。
  * `labeled_by_other` と `label_missing` には、文を持たない。ほかの人が付けたラベルに、ファクトリーは答えない。

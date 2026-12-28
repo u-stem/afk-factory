@@ -504,7 +504,7 @@ type EntryRowProps = {
   entry: SectionEntry;
   /** 開閉の状態の鍵。実行をまたいで重ならない(`logEntryKey`)。 */
   entryKey: string;
-  /** 作業項目の ID。リンクの行き先に使う。 */
+  /** タスクの ID。リンクの行き先に使う。 */
   itemId: string;
   /** 全文を状況のタブに出していて、リンクの1行に替えるか(`linkedStatementId`)。 */
   linked: boolean;
@@ -789,11 +789,11 @@ function SectionView({
  *
  * 入力待ちのカードが、最後の文を全文で見せているときは、作業ログのその文を、状況のタブへのリンクの1行に替える(`linkedStatementId`)。
  *
- * @param itemId 作業項目の ID。状況のタブへのリンクの行き先に使う。
+ * @param itemId タスクの ID。状況のタブへのリンクの行き先に使う。
  * @param stop 状況のタブの入力待ちのカードが見せている止まり(`shownInputRequest`)。カードが出ていなければ null。
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param run 見せている実行。実行がなければ null。
- * @param kind 作業項目の種別。区切りの起動の名前を、項目の流れに合わせて書く。
+ * @param kind タスクの種別。区切りの起動の名前を、タスクの流れに合わせて書く。
  * @param log 見せている実行の作業ログ。実行がなければ null。
  * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
  * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。

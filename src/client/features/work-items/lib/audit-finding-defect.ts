@@ -1,5 +1,5 @@
 /**
- * 監査の指摘から、不具合の項目を足すための読み取りと文。
+ * 監査の指摘から、不具合のタスクを足すための読み取りと文。
  *
  * 指摘の本文の先頭の行(防げた段、直す所、改善案、観点)と、見出しの重さの印は、サーバーの `attributionInstructions`
  * (`src/server/domain/audit-attribution.ts`)が書かせる形である。
@@ -34,7 +34,7 @@ const STAGES: ReadonlySet<string> = new Set([
   "該当なし",
 ]);
 
-// 不具合の項目を足せるのは、直す所に、プロダクトのコードを含む指摘である。ファクトリーの側だけの指摘は、改善案で扱う。
+// 不具合のタスクを足せるのは、直す所に、プロダクトのコードを含む指摘である。ファクトリーの側だけの指摘は、改善案で扱う。
 const PRODUCT_TARGETS: ReadonlySet<string> = new Set([
   "プロダクトのコード",
   "両方",
@@ -69,24 +69,24 @@ const QUOTE_WARNING =
 const CUT_NOTE =
   "指摘に、閉じていない HTML の構文があったので、そこから後ろを除いています。";
 
-/** 不具合の項目を足せる監査の、足すときに使う値。 */
+/** 不具合のタスクを足せる監査の、足すときに使う値。 */
 export type AuditDefectSource = {
-  /** 監査が見直した PR を作った項目の ID。 */
+  /** 監査が見直した PR を作ったタスクの ID。 */
   readonly originId: string;
-  /** 監査の項目の番号。 */
+  /** 監査のタスクの番号。 */
   readonly auditNumber: number;
-  /** 監査の項目のプロダクト。消したプロダクトは null。 */
+  /** 監査のタスクのプロダクト。消したプロダクトは null。 */
   readonly productId: string | null;
-  /** 監査の項目のリポジトリ。 */
+  /** 監査のタスクのリポジトリ。 */
   readonly repository: string | null;
 };
 
 /**
- * 項目の調査結果から、不具合の項目を足せるかを決める。
+ * タスクの調査結果から、不具合のタスクを足せるかを決める。
  *
- * 足せるのは、元の項目を指せる監査だけである。監査でない調査には、足す操作を出さない。
+ * 足せるのは、元のタスクを指せる監査だけである。監査でない調査には、足す操作を出さない。
  *
- * @param item 作業項目の詳細。
+ * @param item タスクの詳細。
  * @returns 足すときに使う値。足せなければ undefined。
  */
 export function auditDefectSourceOf(
@@ -198,7 +198,7 @@ function bodyAfterHead(body: string): string | undefined {
  * 読めないのは、見出しの先頭に重さの印がないか、本文の先頭の行が決まった形でない指摘である。
  *
  * @param finding 報告の調査内容の1件。
- * @returns 不具合の項目に使う指摘。プロダクトのコードの指摘でないか、読めなければ undefined。
+ * @returns 不具合のタスクに使う指摘。プロダクトのコードの指摘でないか、読めなければ undefined。
  */
 export function productFindingOf(finding: {
   readonly title: string;
@@ -224,10 +224,10 @@ export function productFindingOf(finding: {
 }
 
 /**
- * 元の項目を、不具合の項目の原因にする。
+ * 元のタスクを、不具合のタスクの原因にする。
  *
- * @param origin 監査が見直した PR を作った項目。
- * @returns 原因の項目の欄の値。原因にできない種別(初期設定など)なら null。
+ * @param origin 監査が見直した PR を作ったタスク。
+ * @returns 原因のタスクの欄の値。原因にできない種別(初期設定など)なら null。
  */
 export function defectCauseOf(
   origin: Pick<WorkItemDetail, "id" | "number" | "title" | "kind">,
@@ -259,12 +259,12 @@ function fillTemplate(
 }
 
 /**
- * 指摘から、不具合の項目のタイトルと説明を作る。
+ * 指摘から、不具合のタスクのタイトルと説明を作る。
  *
  * タイトルは、重さの印を除いた見出しで、タイトルの上限で切る。
  * 説明は、不具合のテンプレートに沿わせる。指摘の見出しと本文と参照は、エージェントが書いた文なので、引用に入れる。
  *
- * @param auditNumber 監査の項目の番号。
+ * @param auditNumber 監査のタスクの番号。
  * @param findingNumber 調査内容の中の、何件目の指摘か。1 から。
  * @param finding 指摘。
  */

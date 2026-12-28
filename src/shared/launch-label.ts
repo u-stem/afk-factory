@@ -28,7 +28,7 @@ function isPhase(label: NonNullable<LaunchLabel>): label is RunPhase {
 /**
  * 起動の名前を、人に見せる工程名にする。起動した時点の実行の段階を、状況のタブと同じ言葉で書く。
  *
- * 調査とレビューの項目は、状況のタブと同じく、実装の段階を「調査」「レビュー」と書く(`phaseText`)。
+ * 調査とレビューのタスクは、状況のタブと同じく、実装の段階を「調査」「レビュー」と書く(`phaseText`)。
  * 直しは、何回目かを書かない(直しの回数は、起動の印に持たない)。
  * 依頼の中身への答えを書く起動は、段階ではなく「回答」と書く。答えの種類の「回答」(`REPLY_KIND_LABELS`)と同じ言葉である。
  * PR を作る前に、新しいセッションでレビューさせる起動は、「PR 前のレビュー」と書く。主のセッションの起動と見分けるため。
@@ -39,7 +39,7 @@ function isPhase(label: NonNullable<LaunchLabel>): label is RunPhase {
  * 段階の名前では、何のための起動かが伝わらず、同じ名前の区切りが並んでしまうため。
  *
  * @param label 起動の名前。印を書く前の出力は null。
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @returns 名前がなければ「起動」。
  */
 export function launchLabelOf(label: LaunchLabel, kind: WorkItemKind): string {

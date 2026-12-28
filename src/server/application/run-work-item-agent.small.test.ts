@@ -80,7 +80,7 @@ function scenario(
     readonly sharing?: { readonly unchanged?: readonly boolean[] };
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
-    /** 作業項目の画像。省くと、画像のない項目。 */
+    /** タスクの画像。省くと、画像のないタスク。 */
     readonly images?: RunImages;
     /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
     readonly listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];

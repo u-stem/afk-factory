@@ -22,31 +22,31 @@ import {
  *   - 指摘がないとは言えない報告は、長さで省いた報告と、コードを動かさずに止まった(`stopped`)報告である
  *   - ファクトリーが作っていない PR の、止まった報告も、これである
  * - `setting_off`: 設定の「指摘の自動修正」が切れている
- * - `review_closed`: レビューの項目が、完了か中止になった
+ * - `review_closed`: レビューのタスクが、完了か中止になった
  * - `not_factory_pull_request`: ファクトリーが作った PR でない
- * - `origin_unverified`: 元の項目の PR が、レビューした PR と同じリポジトリのものだと、GitHub の ID で確かめられない
- * - `not_current_pull_request`: レビューした PR が、元の項目の今の PR でないか、このレビューが、その PR のいちばん新しいレビューでない
+ * - `origin_unverified`: 元のタスクの PR が、レビューした PR と同じリポジトリのものだと、GitHub の ID で確かめられない
+ * - `not_current_pull_request`: レビューした PR が、元のタスクの今の PR でないか、このレビューが、その PR のいちばん新しいレビューでない
  * - `untrusted_chain`: レビューの結果に、ほかの人の文が混ざりうる(読むだけの方式か、ほかの人の返信を受けた連なり)
  * - `post_discarded`: 下書きで書いたレビューを、利用者が捨てた
  * - `post_held`: レビューの投稿を、関所が止めた(秘密の値、この Mac のパス、通知の印、読んだ場所)
  * - `mention_found`、`local_path`、`leak_found`: 「レビューの投稿」が切れていて、投稿の関所が走っていないので、渡す前に同じ関所にかけたところ、止める理由に当たった
  * - `window_expired`: レビューが終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎた
- * - `origin_not_in_review`: 元の項目が、修正依頼を受けられない終わりの状態(完了、中止、失敗)になった。実行中、一時停止、入力待ちなどの間は、判断せずに待つ
+ * - `origin_not_in_review`: 元のタスクが、修正依頼を受けられない終わりの状態(完了、中止、失敗)になった。実行中、一時停止、入力待ちなどの間は、判断せずに待つ
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `pull_request_closed`: PR が、閉じられたか、マージされた
  * - `label_missing`: レビューを頼んだラベルが、PR から外された
  * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
  * - `head_moved`: PR の先頭が、レビューした版と違う
  * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
- * - `minor_only`: 指摘を渡した回が2回以上ある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
- * - `questions_only`: 指摘を渡した回が1回だけある PR の再レビューの指摘が、`q` だけである。問いへの答えは人が読むので、渡さない。レビューの項目は確認待ちのまま、人が決める
+ * - `minor_only`: 指摘を渡した回が2回以上ある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューのタスクは確認待ちのまま、人が決める
+ * - `questions_only`: 指摘を渡した回が1回だけある PR の再レビューの指摘が、`q` だけである。問いへの答えは人が読むので、渡さない。レビューのタスクは確認待ちのまま、人が決める
  * - `limit_reached`: PR の自動の修正が、上限(設定の `findingFixLimit`)に達している
  * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
  *
  * 次の場合は、理由を書かずに、次の回にもう一度判断する(`window_expired` までの間)。
  * - 投稿が片付いていない
- * - 元の項目が、実行中、一時停止、入力待ちなどである
- * - 元の項目に並んでいる依頼に、指摘の数だけの空きがない
+ * - 元のタスクが、実行中、一時停止、入力待ちなどである
+ * - 元のタスクに並んでいる依頼に、指摘の数だけの空きがない
  * - ラベルを付けた人を、確かめられない(利用者以外と確かめられたときは `label_not_yours`)
  * - 投稿の関所のうち、秘密の値の走査が、終えられなかった
  */
@@ -87,7 +87,7 @@ export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
 /**
  * 渡さなかった理由ごとの、理由の句。文の終わりの「。」は付けない。
  *
- * 監査の頼みの扱いの文と、GitHub に投稿するレビューの本文が使う。公開の PR にも載るので、項目の番号やこの Mac の値は入れず、「元の項目」のような、PR だけを読む人に通じない言葉も使わない。
+ * 監査の頼みの扱いの文と、GitHub に投稿するレビューの本文が使う。公開の PR にも載るので、タスクの番号やこの Mac の値は入れず、「元のタスク」のような、PR だけを読む人に通じない言葉も使わない。
  * 画面と CLI の文(`src/shared/review-handoff-text.ts`)は、同じ理由を別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
  * 理由を足すときは、両方に足す(網羅は、型が確かめる)。
  */
@@ -96,11 +96,11 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     no_findings: "渡す指摘がないと記録した",
     incomplete_report: "最後まで終えたレビューの報告ではなかった",
     setting_off: "「指摘の自動修正」が切れていた",
-    review_closed: "レビューの項目が完了か中止になっていた",
+    review_closed: "レビューのタスクが完了か中止になっていた",
     not_factory_pull_request: "ファクトリーが作った PR のレビューではなかった",
     origin_unverified: "PR のリポジトリを GitHub の ID で確かめられなかった",
     not_current_pull_request:
-      "この PR を作った作業項目の、今の PR のいちばん新しいレビューではなかった",
+      "この PR を作ったタスクの、今の PR のいちばん新しいレビューではなかった",
     untrusted_chain:
       "読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
     post_discarded: "下書きのレビューを人が捨てた",
@@ -109,7 +109,7 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     local_path: "この Mac のパスかユーザー名を含んでいた",
     leak_found: "秘密の値を含んでいた",
     window_expired: "レビューが終わってから期間を過ぎた",
-    origin_not_in_review: "この PR を作った作業項目が完了か中止か失敗になった",
+    origin_not_in_review: "この PR を作ったタスクが完了か中止か失敗になった",
     pull_request_unreadable: "PR を GitHub から読めなかった",
     pull_request_closed: "PR が閉じられていた",
     label_missing: "レビューを頼んだラベルが外されていた",
@@ -183,9 +183,9 @@ export type HandoffRecordFacts = {
     FactorySettings,
     "reviewFindingFix" | "findingFixLimit"
   >;
-  /** レビューの項目(R)の状態。 */
+  /** レビューのタスク(R)の状態。 */
   readonly reviewStatus: WorkItemStatus;
-  /** レビューした PR を作った項目。結べなければ null。 */
+  /** レビューした PR を作ったタスク。結べなければ null。 */
   readonly origin: OriginFacts | null;
   /** レビューの連なりに、ほかの人の文が混ざらないと言えるか(`PreviousReview.trusted` と同じ決まり)。 */
   readonly trusted: boolean;
@@ -199,11 +199,11 @@ export type HandoffRecordFacts = {
   readonly lastPushedSha: string | null;
 };
 
-/** 元の項目(O)についての材料。 */
+/** 元のタスク(O)についての材料。 */
 type OriginFacts = {
   /** PR の GitHub の ID で、リポジトリを確かめられたか。 */
   readonly verified: boolean;
-  /** レビューした PR が、元の項目の今の PR で、このレビューが、その PR のいちばん新しいレビューか。 */
+  /** レビューした PR が、元のタスクの今の PR で、このレビューが、その PR のいちばん新しいレビューか。 */
   readonly current: boolean;
   readonly status: WorkItemStatus;
   readonly kind: WorkItemKind;
@@ -212,7 +212,7 @@ type OriginFacts = {
 /** 判断の結果。 */
 export type HandoffVerdict =
   | { readonly kind: "refuse"; readonly reason: HandoffRefusal }
-  /** まだ決められない。投稿や元の項目が片付くのを待つ。何も書かない。 */
+  /** まだ決められない。投稿や元のタスクが片付くのを待つ。何も書かない。 */
   | { readonly kind: "wait" }
   /**
    * 記録からは渡してよい。GitHub で PR を読んで、続きを確かめる。`report` は、渡す指摘を持つ報告。
@@ -225,7 +225,7 @@ export type HandoffVerdict =
     };
 
 /**
- * ファクトリーが作った PR のレビューの指摘を、元の項目に渡すかを、保存した記録から決める。
+ * ファクトリーが作った PR のレビューの指摘を、元のタスクに渡すかを、保存した記録から決める。
  *
  * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
  * 1. 報告が、決まった形で、指摘を持つ。長さで省いた報告と、コードを動かさずに止まった報告は、指摘が残っていれば持つと数え、残っていなければ、指摘がないとは言えない
@@ -233,16 +233,16 @@ export type HandoffVerdict =
  *     - 止まった報告の指摘も、2から後の確かめは、最後まで終えた報告と同じに当てる
  * 2. 設定の「指摘の自動修正」が入っている
  * 3. レビューが終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎていない
- * 4. レビューの項目が、確認待ちである(完了と中止は渡さない)
- * 5. 元の項目が結べて、PR の GitHub の ID で確かめられ、元の項目の今の PR のいちばん新しいレビューである
+ * 4. レビューのタスクが、確認待ちである(完了と中止は渡さない)
+ * 5. 元のタスクが結べて、PR の GitHub の ID で確かめられ、元のタスクの今の PR のいちばん新しいレビューである
  * 6. レビューの連なりが、信頼できる(`trusted`)
  * 7. 投稿が、止められても捨てられてもいない。書き込みの途中や下書きは待つ
- * 8. 元の項目が、完了、中止、失敗の終わりでない
+ * 8. 元のタスクが、完了、中止、失敗の終わりでない
  * 9. ファクトリーが最後に push したコミットが、レビューした版である
- * 10. 指摘を渡した回が、すでにあるときは、報告の指摘の印が、渡す条件に合う。`must` が1件でもあれば、全件を渡す。1回目のレビューは、この確かめをしない。待っても変わらないので、元の項目の状態を待つ前に断る。上限に達していても、先に当たるので、この理由になる
+ * 10. 指摘を渡した回が、すでにあるときは、報告の指摘の印が、渡す条件に合う。`must` が1件でもあれば、全件を渡す。1回目のレビューは、この確かめをしない。待っても変わらないので、元のタスクの状態を待つ前に断る。上限に達していても、先に当たるので、この理由になる
  *     - 渡した回が1回だけのとき(渡さなかった再レビューを挟んでもよい)は、`nits` か `imo` が1件でもあれば、`q` も含めて全件を渡す。`q` だけなら渡さない(`questions_only`)
  *     - 渡した回が2回以上のときは、`nits`、`imo`、`q` だけなら、渡さない(`minor_only`)
- * 11. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
+ * 11. 元のタスクが、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
  * 12. PR の自動の修正が、上限(設定の `findingFixLimit`)に達していない
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
  *
@@ -300,7 +300,7 @@ export function judgeHandoffFromRecords(
   if (facts.post === "held") return { kind: "refuse", reason: "post_held" };
   if (facts.post === "waiting") return { kind: "wait" };
   const acceptsRequests = judgeChangeRequest(origin).ok;
-  // 確認待ちなのに受けないのは、依頼を受けない種別の項目である。待っても受けない。
+  // 確認待ちなのに受けないのは、依頼を受けない種別のタスクである。待っても受けない。
   if (
     !acceptsRequests &&
     (origin.status === "in_review" ||
@@ -308,14 +308,14 @@ export function judgeHandoffFromRecords(
   ) {
     return { kind: "refuse", reason: "origin_not_in_review" };
   }
-  // 元の項目が実行中でも、先頭が動いたかは言える。動いていれば、待っても渡せない。
+  // 元のタスクが実行中でも、先頭が動いたかは言える。動いていれば、待っても渡せない。
   if (facts.lastPushedSha === null) {
     return { kind: "refuse", reason: "head_unknown" };
   }
   if (facts.lastPushedSha !== report.headSha) {
     return { kind: "refuse", reason: "head_moved" };
   }
-  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ、渡した回数が1の再レビューの NITS と IMO のほかは渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
+  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ、渡した回数が1の再レビューの NITS と IMO のほかは渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元のタスクを待たずに断る。
   if (
     facts.rounds >= 1 &&
     report.findings.every((finding) => finding.label !== "must")

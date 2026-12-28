@@ -68,7 +68,7 @@ async function dependencyUpdatesOf(
   return result;
 }
 
-// PR を作った作業項目の、元の依頼を読む。記録の行が読み戻せないときは、ログに残して、依頼なしで頼む。
+// PR を作ったタスクの、元の依頼を読む。記録の行が読み戻せないときは、ログに残して、依頼なしで頼む。
 function originRequestOf(
   { deps, run, item }: RunFlow,
   { location }: Source,

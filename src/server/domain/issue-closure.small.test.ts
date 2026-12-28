@@ -50,7 +50,7 @@ describe("issueClosingNoticeText", () => {
   });
 
   test("names the work item in the form of the screen", () => {
-    expect(issueClosingNoticeText(7)).toContain("作業項目 AFK-7 を");
+    expect(issueClosingNoticeText(7)).toContain("タスク AFK-7 を");
   });
 
   test("says that the Issue was closed, as the comment is written after the close", () => {
@@ -64,8 +64,8 @@ describe("issueClosingNoticeText", () => {
 
     expect(text).toEqual([
       FACTORY_POST_MARKER,
-      "AFK Factory がこの Issue の作業項目 AFK-7 を完了にしました。",
-      "作業項目を分けたサブ項目が、すべて完了したためです。この Issue を閉じました。",
+      "AFK Factory がこの Issue のタスク AFK-7 を完了にしました。",
+      "タスクを分けたサブタスクが、すべて完了したためです。この Issue を閉じました。",
     ]);
   });
 
@@ -79,7 +79,7 @@ describe("issueClosingNoticeText", () => {
     test("says that the merge completed the item and that the user chose to close the Issue", () => {
       expect(text.split("\n")).toEqual([
         FACTORY_POST_MARKER,
-        "AFK Factory がこの Issue の作業項目 AFK-7 を、PR のマージで完了にしました。",
+        "AFK Factory がこの Issue のタスク AFK-7 を、PR のマージで完了にしました。",
         "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
       ]);
     });

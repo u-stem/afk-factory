@@ -33,7 +33,7 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
-// 連鎖: ファクトリーが作った PR のレビューを投稿する -> 指摘を元の項目の修正に渡す -> 修正の実行が直して push する
+// 連鎖: ファクトリーが作った PR のレビューを投稿する -> 指摘を元のタスクの修正に渡す -> 修正の実行が直して push する
 //   -> 指摘ごとの返信を書き、直したものの行のスレッドを解決する。
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
 // 偽の GitHub は、レビューを書いたときに決めた行のコメントの ID を持ち、返信とスレッドの解決の宛先は、その ID から決まる。
@@ -41,7 +41,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 //
 // ここで確かめるのは、次のとおりである。
 // - 行の指摘への返信がスレッドに書かれて解決され、PR 全体への指摘への返信が、答えの枠の行を持つ会話のコメントに書かれる。本文に引用の行がない
-// - 指摘が元の項目の修正に渡って直されること
+// - 指摘が元のタスクの修正に渡って直されること
 // 別のテストが持つもの:
 // - 修正の後の再レビューの判断が `head_moved` になることは、start-fix-rereviews.medium.test.ts の "the head is not the commit the fix run pushed" が持つ
 // 各段の単独の振る舞いは、post-pull-request-reviews、hand-off-review-findings、post-github-replies の medium が持つ。
@@ -121,7 +121,7 @@ const REPORT: ReviewReport = {
   truncated: false,
 };
 
-// ファクトリーが PR(番号 1)を作った、確認待ちの項目と、その実行。
+// ファクトリーが PR(番号 1)を作った、確認待ちのタスクと、その実行。
 function addOrigin() {
   createSqliteWorkItemRepository(db).add({
     id: "origin",
@@ -158,7 +158,7 @@ function addOrigin() {
   });
 }
 
-// その PR のレビューの項目。レビューの実行は、報告を書いて終わっている(ここから先の段が、報告を読む)。
+// その PR のレビューのタスク。レビューの実行は、報告を書いて終わっている(ここから先の段が、報告を読む)。
 function addReview() {
   createSqlitePullRequestIntakeStore(db).addItem({
     item: {

@@ -9,8 +9,8 @@ import { configMissingText } from "@/client/features/products/lib/row-state";
 /**
  * 登録済みのリポジトリの行の下に、設定のファイルがないと分かっているときだけ出す、1行の小さな文。
  *
- * 操作は置かない。足すのは、初期設定の作業項目である。
- * 文は、終わっていない初期設定の項目があるかで替わる(`configMissingText`)。
+ * 操作は置かない。足すのは、初期設定のタスクである。
+ * 文は、終わっていない初期設定のタスクがあるかで替わる(`configMissingText`)。
  * 出入りは高さごと動かす(`HeightReveal`)。画面を開いたときと読み直したときは、変わっていない表示を動かさない。
  */
 export function ConfigMissingStatus({

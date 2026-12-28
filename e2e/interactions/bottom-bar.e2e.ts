@@ -18,8 +18,8 @@ const scrollTop = (page: Page) => page.evaluate(() => window.scrollY);
 test("the bar moves between the screens and marks the shown one", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
-  const items = bar(page).getByRole("link", { name: "作業項目" });
+  await openScreen(page, "/", "タスク");
+  const items = bar(page).getByRole("link", { name: "タスク" });
   const proposals = bar(page).getByRole("link", { name: "改善案" });
   await expect(items).toHaveAttribute("aria-current", "page");
 
@@ -35,7 +35,7 @@ test("the bar moves between the screens and marks the shown one", async ({
 test("the mark of the shown screen slides inside the bar, also from a scrolled screen", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(500);
   // 選ばれた地の上端を、動き終わるまで1フレームずつ記録する。
@@ -61,11 +61,11 @@ test("the mark of the shown screen slides inside the bar, also from a scrolled s
 });
 
 test("pressing the shown screen goes back to its top", async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(500);
 
-  await bar(page).getByRole("link", { name: "作業項目" }).click();
+  await bar(page).getByRole("link", { name: "タスク" }).click();
 
   await expect.poll(() => scrollTop(page)).toBe(0);
 });
@@ -75,10 +75,10 @@ test("adding from another screen opens the dialog over the list", async ({
 }) => {
   await openScreen(page, "/stats", "統計");
 
-  await page.getByRole("button", { name: "項目を追加" }).click();
+  await page.getByRole("button", { name: "タスクを追加" }).click();
 
   await expect(
-    page.getByRole("dialog", { name: "作業項目を追加" }),
+    page.getByRole("dialog", { name: "タスクを追加" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -86,7 +86,7 @@ test("adding from another screen opens the dialog over the list", async ({
 test("the menu holds what the bar does not, and gives the focus back", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const open = bar(page).getByRole("button", { name: "メニュー" });
   await open.click();
   const menu = page.getByRole("dialog", { name: "メニュー" });
@@ -94,7 +94,7 @@ test("the menu holds what the bar does not, and gives the focus back", async ({
   await expect(menu.getByRole("link", { name: "設定" })).toBeInViewport({
     ratio: 1,
   });
-  await expect(menu.getByRole("link", { name: "作業項目" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "タスク" })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -111,21 +111,21 @@ test("the menu holds what the bar does not, and gives the focus back", async ({
 test("widening the window under the open menu leaves the focus on the heading", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await bar(page).getByRole("button", { name: "メニュー" }).click();
   await expect(page.getByRole("dialog", { name: "メニュー" })).toBeVisible();
 
   await page.setViewportSize({ width: 1024, height: 768 });
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "作業項目" }),
+    page.getByRole("heading", { level: 1, name: "タスク" }),
   ).toBeFocused();
 });
 
 test("asking covers the bar, and closing gives the focus back", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const ask = page.getByRole("button", { name: "アシスタントに聞く" });
   await ask.click();
   const panel = page.getByRole("dialog", { name: "アシスタント" });
@@ -139,7 +139,7 @@ test("asking covers the bar, and closing gives the focus back", async ({
 });
 
 test("the end of a screen comes out above the bar", async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page.evaluate(() =>
     window.scrollTo({
       top: document.documentElement.scrollHeight,
@@ -158,7 +158,7 @@ test("the end of a screen comes out above the bar", async ({ page }) => {
 
 test("a wide screen keeps the sidebar instead", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
 
   await expect(bar(page)).toHaveCount(1);
   await expect(bar(page).getByRole("button", { name: "メニュー" })).toHaveCount(

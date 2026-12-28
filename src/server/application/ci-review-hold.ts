@@ -20,7 +20,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 /**
  * CI の失敗を直し始める前に、PR のレビューが片づいているかを答える。
  *
- * @param item PR の項目。確認待ちのもの。
+ * @param item PR のタスク。確認待ちのもの。
  * @param origin PR を作った実行。
  * @param headSha 失敗を見つけた、先頭のコミット。
  * @returns `pending` は、ファクトリーが、レビューかその指摘の扱いを進めるのを待つこと。`unsent` は、人が片づける下書きか未送信のレビューだけを待つこと。`not_fixed` は、この先頭の指摘が、修正されないまま残ること。`unreadable` は、記録を読めないこと。
@@ -39,10 +39,10 @@ export type CiReviewHold = (
  * - 確認待ちの PR の待ち(`PullRequestWaits.reviewWaitOf`)がある。着手待ち、実行中、一時停止、入力待ちのレビューと、指摘の修正の待ちを含む
  * - 衝突の自動の解消が待つ、指摘の扱い待ちがある(`ReviewResolutionHold`)
  *   - 人が片づける下書きと未送信のレビューも含む。それだけを待つときは、待てば進むように見せないよう、`unsent` と答える
- * - 自動で頼んだレビューの項目が、まだできていない。`CI_REVIEW_GRACE_MS` まで待つ
+ * - 自動で頼んだレビューのタスクが、まだできていない。`CI_REVIEW_GRACE_MS` まで待つ
  * 待つものがないのに、今の先頭を読んだレビューに指摘があれば、その指摘は修正に渡らなかったか、直らなかったものである。
  *
- * @param deps PR の待ちと、指摘を渡すかの判断の待ちと、レビューの項目を読む関数、実行と設定の保存先、時刻、例外の渡し先。
+ * @param deps PR の待ちと、指摘を渡すかの判断の待ちと、レビューのタスクを読む関数、実行と設定の保存先、時刻、例外の渡し先。
  */
 export function createCiReviewHold(deps: {
   readonly waits: Pick<PullRequestWaits, "reviewWaitOf">;
@@ -54,7 +54,7 @@ export function createCiReviewHold(deps: {
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): CiReviewHold {
-  // 自動で頼んだレビューの項目が、これからできるかもしれないか。
+  // 自動で頼んだレビューのタスクが、これからできるかもしれないか。
   const awaitsItem = ({ autoReviewReasons, finishedAt }: Run): boolean =>
     deps.settings.get().pullRequestReview &&
     autoReviewReasons !== null &&
@@ -62,7 +62,7 @@ export function createCiReviewHold(deps: {
     finishedAt !== null &&
     deps.clock.now().getTime() - finishedAt.getTime() < CI_REVIEW_GRACE_MS;
 
-  // レビューの項目の、いちばん新しい報告が、今の先頭に指摘を残しているか。
+  // レビューのタスクの、いちばん新しい報告が、今の先頭に指摘を残しているか。
   const findingsOf = (
     reviewItemId: string,
     headSha: string,
@@ -79,7 +79,7 @@ export function createCiReviewHold(deps: {
       : "settled";
   };
 
-  // レビューの項目を、ファクトリーが進めているか。
+  // レビューのタスクを、ファクトリーが進めているか。
   const movesByFactory = ({ id, status }: WorkItem): boolean => {
     if (status === "running") return true;
     const latest = deps.runs.listByWorkItem(id)[0];
@@ -122,7 +122,7 @@ export function createCiReviewHold(deps: {
  * 落ちた CI の修正だけの依頼は、直し始める前の確かめ(`CiReviewHold`)と同じに、レビューがすべて片づくまで待たせる。
  * 並べた後にレビューが始まると、同じ失敗を、指摘の修正と二重に直すため。片づいても指摘が残る依頼は、見張り(`repair-failed-ci.ts`)が取り下げる。
  *
- * @param deps 衝突の解消を待たせるかの答え、CI の修正の前のレビューの様子、作業項目と実行の保存先。
+ * @param deps 衝突の解消を待たせるかの答え、CI の修正の前のレビューの様子、タスクと実行の保存先。
  */
 export function createQueuedReviewHold(deps: {
   readonly reviewHold: ReviewResolutionHold;

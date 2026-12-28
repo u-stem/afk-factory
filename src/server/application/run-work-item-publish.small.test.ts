@@ -95,13 +95,13 @@ type Options = {
   readonly startFiles?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   readonly blobs?: Readonly<Record<string, string>>;
-  /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
+  /** タスクの元の Issue。省くと、Issue から足したタスクではない。 */
   readonly issue?: IssueLocation;
-  /** 項目が設計で分けたサブ項目なら、親の元の Issue。 */
+  /** タスクが設計で分けたサブタスクなら、親の元の Issue。 */
   readonly parentIssue?: IssueLocation;
-  /** true なら、項目は設計で分けたサブ項目である。`parentIssue` を渡したときも、サブ項目である。 */
+  /** true なら、タスクは設計で分けたサブタスクである。`parentIssue` を渡したときも、サブタスクである。 */
   readonly splitChild?: boolean;
-  /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
+  /** true なら、タスクはプロダクトを持たない(プロダクトの行を引けない)。 */
   readonly noProduct?: boolean;
   /** PR のリポジトリの、登録した GitHub の ID。省くと、登録した行がない。 */
   readonly repositoryId?: string;
@@ -115,7 +115,7 @@ type Options = {
   readonly claimRows?: Readonly<Record<string, ClaimCheck>>;
   /** 実行ごとの作業ログ。省くと、空のログ。Error なら、読めない。 */
   readonly workLogs?: Readonly<Record<string, WorkLogSource | Error>>;
-  /** 作業項目の、今の実行のほかの実行。 */
+  /** タスクの、今の実行のほかの実行。 */
   readonly others?: readonly Run[];
   /** 今の実行が、作業のフォルダを借りる実行の ID。続きの実行にする。 */
   readonly continues?: string;
@@ -135,7 +135,7 @@ type Options = {
   readonly reusedBody?: string;
   /** 範囲のコミットのメッセージ。省くと、署名のあるコミット1つ。 */
   readonly messages?: readonly string[];
-  /** true なら、作業項目は初期設定の項目。 */
+  /** true なら、タスクは初期設定のタスク。 */
   readonly setup?: true;
   /** PR 前のレビューを入れる。レビューのセッションの起動と、パッチの書き込みは、`order` に残す。 */
   readonly review?: true;
@@ -149,7 +149,7 @@ type Options = {
   ) => Promise<PackageLookup>;
   /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
   readonly deadline?: AbortSignal;
-  /** 設定の「PR のレビュー」。渡すと、入れても切っても、項目のプロダクトを、ラベルを読めるプロダクトにする。省くと、切って、プロダクトも読めない。 */
+  /** 設定の「PR のレビュー」。渡すと、入れても切っても、タスクのプロダクトを、ラベルを読めるプロダクトにする。省くと、切って、プロダクトも読めない。 */
   readonly pullRequestReview?: boolean;
   /** PR にラベルを足したときの答え。省くと、足せる。 */
   readonly labelAnswer?: { readonly ok: boolean; readonly detail: string };
@@ -170,7 +170,7 @@ function setUp(options: Options = {}) {
   const labels: { fullName: string; number: number; label: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
   const lookups: string[] = [];
-  // 元の Issue を読んだ作業項目の ID。
+  // 元の Issue を読んだタスクの ID。
   const issueReads: string[] = [];
   const claimPrompts: string[] = [];
   // 判定の起動と、push と、PR の作成の順。

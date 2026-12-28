@@ -55,7 +55,7 @@ function addProposal(id: string, overrides: Partial<NewWorkItem> = {}) {
   });
 }
 
-// 作業項目を、確認待ちで足して、PR のマージで完了にする。
+// タスクを、確認待ちで足して、PR のマージで完了にする。
 function addMerged(id: string, at: Date, overrides: Partial<NewWorkItem> = {}) {
   const repository = createSqliteWorkItemRepository(db);
   repository.add(
@@ -122,7 +122,7 @@ describe("createSqliteImprovementProposalStore", () => {
       try {
         addProposal("item-a");
       } catch {
-        // 書けなかったことは、上のテストが確かめる。ここでは、項目が残らないことだけを見る。
+        // 書けなかったことは、上のテストが確かめる。ここでは、タスクが残らないことだけを見る。
       }
 
       expect(db.values(sql`SELECT id FROM work_items`)).toEqual([]);

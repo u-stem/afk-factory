@@ -19,7 +19,7 @@ export const LIST_DEFAULT_LIMIT: typeof ServerListDefaultLimit = 50;
 /** 一覧の API が一度に返す件数の上限。 */
 export const LIST_MAX_LIMIT: typeof ServerListMaxLimit = 1000;
 
-/** 作業項目を探す文の、長さの上限。 */
+/** タスクを探す文の、長さの上限。 */
 export const SEARCH_MAX_LENGTH: typeof ServerSearchMaxLength = 200;
 
 /** サーバーが受け取れる、要求の本文の上限(バイト)。 */

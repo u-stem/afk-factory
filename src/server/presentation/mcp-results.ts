@@ -80,7 +80,7 @@ import {
 } from "@/server/domain/work-item-readiness";
 
 // MCP の入口がツールの結果として返す形。`tools/list` の `outputSchema` と、結果を作るときの検査に、同じ定義を使う。
-// 結果は、ここに書いた項目だけを返す。ユースケースが項目を足しても、ここに足すまでは、ツールの結果に出ない。
+// 結果は、ここに書いた項目だけを返す。ユースケースがタスクを足しても、ここに足すまでは、ツールの結果に出ない。
 // リポジトリやエージェントが書いた文(失敗の詳細、拡張の名前、セッション)は、ここに持たない(docs/reference/mcp.md の「返さないもの」)。
 
 const isoTime = z.string();
@@ -102,7 +102,7 @@ const runSummary = z.object({
   stopResume: z.enum(STOP_RESUME_STATES),
 });
 
-/** 作業項目の一覧の1行。 */
+/** タスクの一覧の1行。 */
 export const workItemSummary = z.object({
   id: z.string(),
   number: z.int().positive(),
@@ -114,7 +114,7 @@ export const workItemSummary = z.object({
   createdAt: isoTime,
   finishedAt: isoTime.nullable(),
   run: runSummary.nullable(),
-  // 実際に使うリポジトリ。決まらなければ null。終わった項目は、決める読みをしないので、欄ごと持たない。
+  // 実際に使うリポジトリ。決まらなければ null。終わったタスクは、決める読みをしないので、欄ごと持たない。
   repository: z.string().nullable().optional(),
   startBlocker: z.string().nullable(),
   // 開始日時。来るまで着手しない。待たないなら null。
@@ -133,14 +133,14 @@ const configIssue = z.discriminatedUnion("kind", [
 // 拡張リポジトリの誤りは、種類だけを返す。悪いファイルのパスは、拡張リポジトリが決めた名前なので、返さない。
 const extensionIssue = z.object({ problem: z.enum(EXTENSION_PROBLEMS) });
 
-// 原因の項目と、見つかった不具合へのリンク。ID と番号と状態だけを返す。タイトルは、そのリンク先の項目を読めば、ほかの項目と同じく返る。
+// 原因のタスクと、見つかった不具合へのリンク。ID と番号と状態だけを返す。タイトルは、そのリンク先のタスクを読めば、ほかのタスクと同じく返る。
 const workItemLink = z.object({
   id: z.string(),
   number: z.int().positive(),
   status: z.enum(WORK_ITEM_STATUSES),
 });
 
-/** 作業項目1件の全体。 */
+/** タスク1件の全体。 */
 export const workItemDetail = z.object({
   id: z.string(),
   number: z.int().positive(),
@@ -167,12 +167,12 @@ export const workItemDetail = z.object({
   pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
   // パターンを選んだもの。ファクトリーが決めた語(`human` か `factory`)だけで、文はない。選んだ理由の文(`patternReason`)は、エージェントが書いた文なので、返さない。
   patternChosenBy: z.enum(PATTERN_CHOOSERS).nullable(),
-  // 不具合の項目が結んだ、原因の項目。結んでいなければ null。
+  // 不具合のタスクが結んだ、原因のタスク。結んでいなければ null。
   cause: workItemLink.nullable(),
-  // この項目を原因として結んだ不具合の項目。古い順。
+  // このタスクを原因として結んだ不具合のタスク。古い順。
   defects: z.array(workItemLink),
-  // 設計でサブ項目に分けた親の、人が承認した時刻と、足したサブ項目の番号(順番の順で、ごみ箱のサブ項目は除く)と、ごみ箱のサブ項目の数。指紋と、分ける案の文は返さない。分けていなければ null。
-  // ごみ箱のサブ項目は引けないので、数だけを返す。サブ項目の本当の数と、親が自動では完了にならない理由を、呼ぶ側が読めるようにするため。
+  // 設計でサブタスクに分けた親の、人が承認した時刻と、足したサブタスクの番号(順番の順で、ごみ箱のサブタスクは除く)と、ごみ箱のサブタスクの数。指紋と、分ける案の文は返さない。分けていなければ null。
+  // ごみ箱のサブタスクは引けないので、数だけを返す。サブタスクの本当の数と、親が自動では完了にならない理由を、呼ぶ側が読めるようにするため。
   split: z
     .object({
       approvedAt: isoTime,
@@ -180,7 +180,7 @@ export const workItemDetail = z.object({
       trashedChildCount: count,
     })
     .nullable(),
-  // 設計で分けたサブ項目の、親の番号。分けたサブ項目でなければ null。
+  // 設計で分けたサブタスクの、親の番号。分けたサブタスクでなければ null。
   parentNumber: z.int().positive().nullable(),
   createdAt: isoTime,
   updatedAt: isoTime,
@@ -244,7 +244,7 @@ export const runRecord = z.object({
     .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
     .nullable(),
   // 設計の段階の設計があることと、その費用と時間だけを返す。設計の文(要約、方針、影響の範囲、節、ファイル、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。設計のない実行は null。
-  // 分ける案は、サブ項目に分ける案があるか(`proposed`)と、サブ項目の数だけを返す。サブ項目の題と説明と、分けない理由は、エージェントが書いた文なので、返さない。案の欄のない設計は null。
+  // 分ける案は、サブタスクに分ける案があるか(`proposed`)と、サブタスクの数だけを返す。サブタスクの題と説明と、分けない理由は、エージェントが書いた文なので、返さない。案の欄のない設計は null。
   design: z
     .object({
       costUsd: z.number(),
@@ -463,14 +463,14 @@ export const productList = z.object({
   ),
 });
 
-/** 終わっていない項目の一覧。 */
+/** 終わっていないタスクの一覧。 */
 export const workItemList = z.object({
   items: z.array(workItemSummary),
   doneCount: count,
   doneCountByProduct: z.record(z.string(), count),
 });
 
-/** 終わった項目の一覧の1回分。`nextCursor` は、続きがあるときだけ持つ。 */
+/** 終わったタスクの一覧の1回分。`nextCursor` は、続きがあるときだけ持つ。 */
 export const finishedList = z.object({
   items: z.array(workItemSummary),
   hasMore: z.boolean(),
@@ -675,7 +675,7 @@ export const metrics = z.object({
     findingTotal: count,
     withoutFindings: ratio,
     withMust: ratio,
-    // 元の項目に渡した指摘のその後。結果の合計は、渡した件数と一致する。
+    // 元のタスクに渡した指摘のその後。結果の合計は、渡した件数と一致する。
     findingOutcomes: z.object({
       handedOffCount: count,
       counts: findingOutcomeCounts,
@@ -730,7 +730,7 @@ export const metricsSeries = z.object({
 /**
  * 繰り返している失敗の報告。
  *
- * 持つのは、ID と、決まった値の種類と、時刻と、数と、claude の版だけである。版は、ファクトリーが形を確かめた値で、エージェントの文ではない。失敗の詳細、エージェントの文、作業項目のタイトルは、持たない。
+ * 持つのは、ID と、決まった値の種類と、時刻と、数と、claude の版だけである。版は、ファクトリーが形を確かめた値で、エージェントの文ではない。失敗の詳細、エージェントの文、タスクのタイトルは、持たない。
  * 失敗した検証の名前も持たない(リポジトリが書いた名前なので)。グループは、リポジトリと失敗の種類で分ける。
  */
 export const repeatedFailures = z.object({
@@ -755,7 +755,7 @@ export const repeatedFailures = z.object({
   ),
 });
 
-/** 足した項目の ID と番号と状態。 */
+/** 足したタスクの ID と番号と状態。 */
 export const addedItem = z.object({
   id: z.string(),
   number: z.int().positive(),

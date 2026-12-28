@@ -4,7 +4,7 @@ export type RunCleanup = {
   /** worktree を作った複製の、リポジトリの正式な表記(owner/name)。 */
   readonly repository: string;
   readonly branch: string;
-  /** 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消した作業項目の実行だけが true。 */
+  /** 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消したタスクの実行だけが true。 */
   readonly removeRunFolder: boolean;
   /** 片付けてよくなる時刻(UTC のミリ秒)。 */
   readonly dueAtMs: number;

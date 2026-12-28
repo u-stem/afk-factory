@@ -45,7 +45,7 @@ describe("showsPatternField", () => {
 });
 
 describe("locksPattern", () => {
-  // 進行中か一時停止から中止した項目だけが、続きのある中止になる。ほかの状態では、起きない組である。
+  // 進行中か一時停止から中止したタスクだけが、続きのある中止になる。ほかの状態では、起きない組である。
   const CASES: [WorkItemStatus, boolean][] = [
     ...WORK_ITEM_STATUSES.map((status): [WorkItemStatus, boolean] => [
       status,

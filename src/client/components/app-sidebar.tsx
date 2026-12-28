@@ -314,7 +314,7 @@ function WorkItemsLink() {
     <SidebarNavLink
       to="/"
       icon={ListTodoIcon}
-      label="作業項目"
+      label="タスク"
       isActive={isActive}
       onClick={stayOnList}
     />
@@ -657,7 +657,7 @@ function ProductsSection({
 /**
  * アプリのサイドバー。スマホの幅では、下の帯の「メニュー」が開く、下からの引き出しになる。
  *
- * 引き出しには、下の帯にある「作業項目」と「改善案」を並べない。同じ行き先を2か所に置かないためである。
+ * 引き出しには、下の帯にある「タスク」と「改善案」を並べない。同じ行き先を2か所に置かないためである。
  *
  * プロダクトの一覧と、追加と読み直しの関数は、app が渡す。サイドバーは機能を import できないため。
  *
@@ -742,7 +742,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「作業項目」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「タスク」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             {!isMobile && (
               <Reveal>

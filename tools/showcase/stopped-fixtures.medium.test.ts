@@ -21,7 +21,7 @@ let db: AppDatabase;
 
 beforeEach(() => {
   db = openTestDatabase();
-  // 項目を置く先のプロダクトと、そのリポジトリ。
+  // タスクを置く先のプロダクトと、そのリポジトリ。
   const products = createSqliteProductRepository(db, {
     clock: systemClock,
     entry: "api",

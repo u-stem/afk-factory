@@ -26,7 +26,7 @@ async function columnWidth(page: Page): Promise<number> {
 }
 
 const SCREENS = [
-  ["/", "作業項目"],
+  ["/", "タスク"],
   ["/history", "履歴"],
   ["/stats", "統計"],
   ["/proposals", "改善案"],
@@ -60,7 +60,7 @@ for (const width of [1280, 1440, 1920]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openScreen(page, "/", "作業項目");
+    await openScreen(page, "/", "タスク");
     const listLeft = await headingLeft(page);
 
     await openScreen(page, showcasePath("/items/:ci-files/runs"), /./);

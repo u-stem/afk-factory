@@ -41,7 +41,7 @@ function documentOfStage(stageId: string): GateDocument | null {
  * 行の高さが選びで変わらないよう、行は除かず、`flowRowViewOf` で、跳ばす行を決める。
  * 全部の文書を書くパターンがない種別(選べるパターンが1つの種別)は、欄を出さないので、行を持たない。
  *
- * @param kind 作業項目の種別。段階の名前を決める。
+ * @param kind タスクの種別。段階の名前を決める。
  */
 export function flowRowsOf(kind: WorkItemKind): readonly FlowRow[] {
   const widest = patternForChoice(kind, { requirements: true, design: true });

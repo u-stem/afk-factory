@@ -13,7 +13,7 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-// 結んだ項目の番号のリンクの見た目。作業項目の詳細の、属性の行のリンクと同じにする(`detail-properties.tsx`)。
+// 結んだタスクの番号のリンクの見た目。タスクの詳細の、属性の行のリンクと同じにする(`detail-properties.tsx`)。
 // 機能は、ほかの機能を import できないので、同じ class を、ここにも持つ。
 const ITEM_LINK_CLASS_NAME =
   "min-w-0 rounded-sm font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -21,7 +21,7 @@ const ITEM_LINK_CLASS_NAME =
 // 選択欄(`AuditTreatmentSelect`)と同じ幅と左の余白。選択欄の下に、そろえて置くため。
 const COLUMN_CLASS_NAME = "w-[8.5rem] px-3";
 
-// 「作業項目を足す」のボタン。選択欄より控えめにするため、枠も地もない小さなボタンにする。
+// 「タスクを足す」のボタン。選択欄より控えめにするため、枠も地もない小さなボタンにする。
 // 下書きを読んでいる間は、押せない見た目と読み上げ(`aria-disabled`、`aria-busy`)にして、フォーカスは受けたまま残す。
 function AddButton({ number }: { number: number }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -58,12 +58,12 @@ function AddButton({ number }: { number: number }) {
 }
 
 /**
- * 案の行の、作業項目の操作。扱いの選択欄の下に置く。
+ * 案の行の、タスクの操作。扱いの選択欄の下に置く。
  *
- * 出すものは、`proposalAction` が決める。結んだ項目があればリンク(番号と状態)、対応する案は「作業項目を足す」のボタンを出す。
- * 結んだ項目が完了した後に再発した案は、リンクとボタンを、リンクを上にして並べる。
+ * 出すものは、`proposalAction` が決める。結んだタスクがあればリンク(番号と状態)、対応する案は「タスクを足す」のボタンを出す。
+ * 結んだタスクが完了した後に再発した案は、リンクとボタンを、リンクを上にして並べる。
  * ボタンを押すと、案から作った下書きで、足すダイアログを開く(`useAddFromProposal`)。
- * 足した項目は、案を「作業項目にした案」の区画へ移すので、ボタンは同じ行のままリンクに替わらない。
+ * 足したタスクは、案を「タスクにした案」の区画へ移すので、ボタンは同じ行のままリンクに替わらない。
  * ボタンが消えたときのフォーカスは、区画を移る行と同じ規則で移す(`useAuditFocusAfterMove`)。
  *
  * @param props.number 案の番号。

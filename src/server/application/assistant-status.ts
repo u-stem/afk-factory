@@ -75,7 +75,7 @@ export type AssistantListedItem = Pick<
   readonly run: Pick<Run, "phase" | "pauseReason" | "failureKind"> | null;
 };
 
-/** 状況を作るのに読む、項目の詳細。 */
+/** 状況を作るのに読む、タスクの詳細。 */
 export type AssistantWorkItem = Pick<
   WorkItemDetail,
   | "number"
@@ -148,7 +148,7 @@ function usageWords(
 
 function attentionLine(entry: Attention): string {
   const words = attentionWords(entry);
-  // 失敗の繰り返しは、比べた2回が別の項目のことがあるので、項目を指さない。
+  // 失敗の繰り返しは、比べた2回が別のタスクのことがあるので、タスクを指さない。
   return "workItemNumber" in entry && entry.kind !== "repeated_failure"
     ? `  - ${titleWords({ number: entry.workItemNumber, title: entry.title })}: ${words}`
     : `  - ${words}`;
@@ -260,9 +260,9 @@ function listedLine(item: AssistantListedItem): string {
 }
 
 /**
- * 終わっていない項目の一覧を作る。
+ * 終わっていないタスクの一覧を作る。
  *
- * @param items 一覧の項目。並び順の順。
+ * @param items 一覧のタスク。並び順の順。
  * @returns `ASSISTANT_LIMITS.listedItems` 件までの行。超えた分は、数だけを書く。
  */
 export function openWorkItemsPart(
@@ -271,14 +271,14 @@ export function openWorkItemsPart(
   const shown = items.slice(0, ASSISTANT_LIMITS.listedItems);
   const rest = items.length - shown.length;
   const lines = [
-    ...(items.length === 0 ? ["終わっていない項目はありません"] : []),
+    ...(items.length === 0 ? ["終わっていないタスクはありません"] : []),
     ...shown.map(listedLine),
     ...(rest === 0 ? [] : [`ほか${rest}件`]),
   ];
   return { label: "open-work-items", text: lines.join("\n") };
 }
 
-const LIST_SCREEN = "作業項目の一覧";
+const LIST_SCREEN = "タスクの一覧";
 
 // パスの最初の部分ごとの、画面の呼び名。サイドバーと画面の見出しの言葉である。
 const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
@@ -287,7 +287,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
   ["auto", LIST_SCREEN],
   ["held", LIST_SCREEN],
   ["done", LIST_SCREEN],
-  ["items", "作業項目の詳細"],
+  ["items", "タスクの詳細"],
   ["products", "プロダクト"],
   ["stats", "統計"],
   ["proposals", "改善案"],
@@ -301,7 +301,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
  * 見ている画面を伝える。
  *
  * @param path 画面のパス。知らないパスは、そのまま渡さず「ほかの画面」にする。
- * @param number 見ている項目の番号。項目の詳細でないか、項目がなければ undefined。
+ * @param number 見ているタスクの番号。タスクの詳細でないか、タスクがなければ undefined。
  */
 export function viewPart(
   path: string,
@@ -382,10 +382,10 @@ function endPart(label: string, text: string, max: number): UntrustedPart {
 }
 
 /**
- * 項目1件の詳細を作る。見ている項目に添えるときと、道具(`read_work_item`)が返すときに、同じ形で使う。
+ * タスク1件の詳細を作る。見ているタスクに添えるときと、道具(`read_work_item`)が返すときに、同じ形で使う。
  *
- * @param item 項目の詳細。
- * @param runs 項目の実行。新しい順。
+ * @param item タスクの詳細。
+ * @param runs タスクの実行。新しい順。
  * @returns 事実、説明の頭、最後の実行の出力の終わり、入力待ちの最後の文。ないものは含めない。切ったものには、切ったことを添える。
  */
 export function workItemParts(
@@ -394,7 +394,7 @@ export function workItemParts(
 ): readonly UntrustedPart[] {
   const latest = runs[0];
   const facts = [
-    `- 項目: ${titleWords(item)}`,
+    `- タスク: ${titleWords(item)}`,
     `- 種別: ${KIND_WORDS[item.kind]}`,
     `- 状態: ${STATUS_WORDS[item.status]}`,
     `- リポジトリ: ${toSingleLine(item.effectiveRepository ?? "未定", TEXT_LIMITS.title)}`,

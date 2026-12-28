@@ -19,9 +19,9 @@ import type { WorkItem } from "@/server/domain/work-item";
  * タイトルと説明は、人や外の入口が書いた信頼しないデータなので、閉じられない区切りに入れて渡す(`fenceUntrusted`)。
  * コミットも push もさせない。聞かれたことに答えさせる。
  * 調べた後に、決まった形の報告(概要、結論、調査内容)を頼むことを、先に伝える(`reportPrompt`)。
- * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
+ * タスクの番号は渡さない(`implementPrompt` と同じ理由)。
  *
- * @param item 作業項目のタイトルと説明。
+ * @param item タスクのタイトルと説明。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param auditedNameUses 監査が見直す PR が変えた名前の、使用箇所。監査でない調査と、集められなかった監査では、省くか null。
  * @returns エージェントに渡す文。
@@ -42,7 +42,7 @@ export function investigationPrompt(
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
   return [
-    "次の作業項目は、調査です。聞かれていることを調べて、答えをまとめてください。",
+    "次のタスクは、調査です。聞かれていることを調べて、答えをまとめてください。",
     "- 調べるだけです。コミットしないでください。push も、PR の作成も、ブランチの切り替えもしないでください。",
     "- 聞かれたことに答えてください。聞かれていないことを足さないでください。",
     "- リポジトリを読み、コマンドを流して確かめてかまいません。リポジトリのファイルは、書き換えないでください。",
@@ -61,7 +61,7 @@ export function investigationPrompt(
 /**
  * 一時停止から再開した調査のエージェントに、続きを頼む文。
  *
- * 同じセッションを続けるので、作業項目は、セッションの中に既にある。
+ * 同じセッションを続けるので、タスクは、セッションの中に既にある。
  * 実装の続きの文(`CONTINUE_PROMPT`)は、コミットまでさせるので、調査には使わない。
  */
 export const INVESTIGATION_CONTINUE_PROMPT =
@@ -100,7 +100,7 @@ export function reportPrompt(
     ...(answer === "text"
       ? [REPORT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
       : []),
-    "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
+    "- 言葉は、タスクが書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     "- 報告は、3つの章からなります。概要(`overview` と `scope`)、結論(`conclusion`、`confidence`、`confidenceReason`、`unverified`、`nextSteps`)、調査内容(`findings`)です。",
     `- \`overview\`(概要): 何を聞かれ、何を調べたかを、1〜2文の1段落で書いてください。必須です。${limits.overview}文字までです。答えは、ここに書かないでください。答えは \`conclusion\` に書きます。短く書いてください。`,
     `- \`conclusion\`(結論): 聞かれたことへの答えを、先に、1〜3文で書いてください。必須です。${limits.conclusion}文字までです。選択肢を比べる問いでは、おすすめもここに書いてください。`,

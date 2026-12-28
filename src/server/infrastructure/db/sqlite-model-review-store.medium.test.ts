@@ -65,7 +65,7 @@ describe("add", () => {
     try {
       add("item-a", "claude-fable-5-2");
     } catch {
-      // 同じ ID の項目は書けない。ここでは、名前が残らないことだけを見る。
+      // 同じ ID のタスクは書けない。ここでは、名前が残らないことだけを見る。
     }
 
     expect(createSqliteModelReviewStore(db).listReviewed()).toEqual([MODEL]);

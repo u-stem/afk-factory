@@ -30,7 +30,7 @@ import {
  * 決め方は、並んでいる依頼が始まるか(`queuedRequestWillStart`)と同じである。
  *
  * @param deps 衝突の印の置き場、並んでいる依頼の保存先、設定、依頼のラベルの確かめ、着手できない印の置き場、人が頼んでいない作業を今は始められない理由。理由は、要るときだけ読む。
- * @param workItemId PR の作業項目の ID。
+ * @param workItemId PR のタスクの ID。
  * @param originRunId PR を作った実行の ID。
  */
 export function conflictAwaitsReview(
@@ -78,7 +78,7 @@ export function conflictAwaitsReview(
  * 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からないので、真にする。
  *
  * @param deps `conflictAwaitsReview` と同じ。
- * @param workItemId PR の作業項目の ID。
+ * @param workItemId PR のタスクの ID。
  * @param originRunId PR を作った実行の ID。
  */
 export function conflictNeedsPerson(

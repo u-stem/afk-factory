@@ -57,8 +57,8 @@
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
     - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
     - ひな形の `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
-  - 定期の確認の登録と流し方、失敗の見分け方、作業項目を足す条件: [docs/reference/scheduled-checks.md](./reference/scheduled-checks.md)
-  - ラベルを付けた GitHub の Issue から、作業項目を足す設定と、ラベルの決め方、足す条件: [docs/reference/issues.md](./reference/issues.md)
+  - 定期の確認の登録と流し方、失敗の見分け方、タスクを足す条件: [docs/reference/scheduled-checks.md](./reference/scheduled-checks.md)
+  - ラベルを付けた GitHub の Issue から、タスクを足す設定と、ラベルの決め方、足す条件: [docs/reference/issues.md](./reference/issues.md)
   - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/reference/pull-request-reviews.md](./reference/pull-request-reviews.md)
   - 自動進行の入れ方と、設定の変え方: [docs/reference/auto-run.md](./reference/auto-run.md)
     - 入れ方と変え方は、画面と API の操作である
@@ -70,14 +70,14 @@
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/reference/investigation.md](./reference/investigation.md)
   - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは抜き取り）: [docs/reference/audit.md](./reference/audit.md)
     - 入れ方、選び方、結果の読み方、改善案の読み方、限界がある
-    - 新しいモデルが動いたときに足す、指示の見直しの項目も、同じ文書にある
+    - 新しいモデルが動いたときに足す、指示の見直しのタスクも、同じ文書にある
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/reference/safety.md](./reference/safety.md)
     - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/reference/upgrading.md](./reference/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/reference/metrics.md](./reference/metrics.md)
   - 繰り返している失敗の報告の出し方と、数え方: [docs/reference/repeated-failures.md](./reference/repeated-failures.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
-  - 作業項目の状態と、実行の段階、失敗、入力待ち、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
+  - タスクの状態と、実行の段階、失敗、入力待ち、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
   - 離席の状態、始め方と終え方、戻ったときの要約の中身: [docs/factory/away.md](./factory/away.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、モデルの呼び出しの記録、安全の境界: [docs/factory/agent.md](./factory/agent.md)
@@ -104,8 +104,8 @@
 - 画面の決まり: [docs/ui/](./ui/)
   - 2つ以上の画面やダイアログにまたがる決まり: [docs/ui/principles.md](./ui/principles.md)
   - サイドバーとコマンドパレット: [docs/ui/sidebar.md](./ui/sidebar.md)
-  - 作業項目の一覧: [docs/ui/list.md](./ui/list.md)
-  - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
+  - タスクの一覧: [docs/ui/list.md](./ui/list.md)
+  - タスクの詳細: [docs/ui/detail.md](./ui/detail.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)

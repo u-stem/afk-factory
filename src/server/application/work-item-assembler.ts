@@ -19,11 +19,11 @@ type WorkItemEntry = Parameters<typeof createWorkItem>[2];
 
 export type WorkItemAssembler = {
   /**
-   * 入力が、作業項目の決まりに合うかを確かめる。
+   * 入力が、タスクの決まりに合うかを確かめる。
    *
    * ID は使わない。合わない入力で ID を使い切らないため。時刻は、開始日時を確かめるときだけ読む。
    * プロダクトとリポジトリは、プロダクトの保存先で確かめる。
-   * 原因の項目は、作業項目の保存先で確かめる。保存先を渡さないときは、原因の項目を結べない。
+   * 原因のタスクは、タスクの保存先で確かめる。保存先を渡さないときは、原因のタスクを結べない。
    *
    * @param input 確かめる入力。
    * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
@@ -35,7 +35,7 @@ export type WorkItemAssembler = {
   ) => Result<ValidWorkItemInput>;
 
   /**
-   * 決まりに合う入力から、新しい作業項目を作る。ID と時刻を、1回ずつ使う。
+   * 決まりに合う入力から、新しいタスクを作る。ID と時刻を、1回ずつ使う。
    *
    * @param fields `validate` が返した入力。
    * @param entry 作った入口と、作った直後の状態。
@@ -47,13 +47,13 @@ export type WorkItemAssembler = {
 };
 
 /**
- * 新しい作業項目を、入口によらずに同じ決まりで作る道具を作る。
+ * 新しいタスクを、入口によらずに同じ決まりで作る道具を作る。
  *
  * 確かめる(`validate`)と作る(`assemble`)を、分けて渡す。
  * 入口によっては、確かめた後、作る前に、足してよいかを決めるため(Issue からの追加の上限)。
  * 保存はしない。保存は、入口ごとに決める。
  *
- * @param deps プロダクトの保存先、時刻と ID の ports。作業項目の保存先は、原因の項目を引くのに使う。
+ * @param deps プロダクトの保存先、時刻と ID の ports。タスクの保存先は、原因のタスクを引くのに使う。
  */
 export function createWorkItemAssembler(deps: {
   readonly products: Pick<ProductRepository, "findById">;

@@ -90,7 +90,7 @@ function newItem(id: string): NewWorkItem {
   };
 }
 
-// 生きているプロダクトを1つ足す。作業項目の外部キーの先にするため。
+// 生きているプロダクトを1つ足す。タスクの外部キーの先にするため。
 function addProduct(id: string) {
   createSqliteProductRepository(db, { clock: systemClock, entry: "api" }).add({
     id,
@@ -123,7 +123,7 @@ function totalChanges(): number {
   return row.n;
 }
 
-// 作業項目 item-a と、その実行 run-1 を足す。
+// タスク item-a と、その実行 run-1 を足す。
 function withRun() {
   const repository = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -1737,7 +1737,7 @@ describe("number", () => {
     ]);
   });
 
-  // 依頼は作業項目と実行の両方を指す。PR を作った実行と、依頼で始めた実行の2つを持つ項目に、依頼を足す。
+  // 依頼はタスクと実行の両方を指す。PR を作った実行と、依頼で始めた実行の2つを持つタスクに、依頼を足す。
   function addChangeRequestFor(id: string) {
     const runRepository = createSqliteRunRepository(db);
     for (const suffix of ["origin", "revision"]) {
@@ -1822,7 +1822,7 @@ describe("number", () => {
     ]);
   });
 
-  // 改善の提案の元の失敗は作業項目を指すので、作業項目より先に消さないと、外部キーが作業項目の削除を止める。
+  // 改善の提案の元の失敗はタスクを指すので、タスクより先に消さないと、外部キーがタスクの削除を止める。
   test("purges the improvement proposals of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
@@ -1844,7 +1844,7 @@ describe("number", () => {
     ).toEqual([["alive"]]);
   });
 
-  // 監査が見直す PR の記録は作業項目を指すので、作業項目より先に消さないと、外部キーが作業項目の削除を止める。
+  // 監査が見直す PR の記録はタスクを指すので、タスクより先に消さないと、外部キーがタスクの削除を止める。
   test("purges the audits of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
@@ -1865,7 +1865,7 @@ describe("number", () => {
     ]);
   });
 
-  // 監査の指摘が案に当たった記録も作業項目を指すので、作業項目より先に消す。案そのものは、消えた監査のものでも残す。
+  // 監査の指摘が案に当たった記録もタスクを指すので、タスクより先に消す。案そのものは、消えた監査のものでも残す。
   test("purges the sightings of the purged audits and keeps the others", () => {
     const repository = deletedAroundThreshold();
     db.insert(auditProposals)
@@ -1896,7 +1896,7 @@ describe("number", () => {
     ).toEqual([["alive"]]);
   });
 
-  // 案から足した作業項目の結びも、作業項目を指すので、作業項目より先に消す。案そのものは残す。
+  // 案から足したタスクの結びも、タスクを指すので、タスクより先に消す。案そのものは残す。
   test("purges the links to the proposals of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     db.insert(auditProposals)
@@ -1946,7 +1946,7 @@ describe("number", () => {
     expect(db.values(sql`SELECT number FROM audit_proposals`)).toEqual([[1]]);
   });
 
-  // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。
+  // 原因のタスクを指す不具合のタスクが残っていると、外部キーが原因のタスクの削除を止める。指す先を外し、不具合のタスクは残す。
   test("clears the cause of a surviving item when the cause is purged", () => {
     const repository = deletedAroundThreshold();
     repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
@@ -1987,7 +1987,7 @@ describe("number", () => {
     ]);
   });
 
-  // Issue の記録は、作業項目を指すので、指す先を外さないと、外部キーが作業項目の削除を止める。行は、その Issue を二度と足さないために残す。
+  // Issue の記録は、タスクを指すので、指す先を外さないと、外部キーがタスクの削除を止める。行は、その Issue を二度と足さないために残す。
   test("keeps the Issue records of the purged items and clears what they point to", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
@@ -2194,7 +2194,7 @@ describe("number", () => {
 });
 
 describe("finished items", () => {
-  // 確認待ちまで進めてから、確認待ちを元の状態として、終わった状態にする。PR の結果で終わるのは、確認待ちの項目であるため。
+  // 確認待ちまで進めてから、確認待ちを元の状態として、終わった状態にする。PR の結果で終わるのは、確認待ちのタスクであるため。
   function addInReview(
     id: string,
     options: {
@@ -2218,7 +2218,7 @@ describe("finished items", () => {
     return new Date(Date.UTC(2026, 11, 4, 9, minute));
   }
 
-  // 終わった項目を足す。足した順に番号が 1 から振られる。
+  // 終わったタスクを足す。足した順に番号が 1 から振られる。
   function addFinished(
     id: string,
     finishedAt: Date,
@@ -2900,7 +2900,7 @@ describe("the transition table at a status write", () => {
     expect(statusChanges()).toEqual([]);
   });
 
-  // 確認待ち(調査の結果)の項目を作る。確認待ちからは、中止へ移れない。
+  // 確認待ち(調査の結果)のタスクを作る。確認待ちからは、中止へ移れない。
   function addReported() {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
@@ -3056,7 +3056,7 @@ describe("startRevision", () => {
   const PR_URL = "https://github.com/acme/web/pull/7";
   const START = "a".repeat(40);
 
-  // PR を作った実行 run-1 と、並んでいる依頼 request-1 を持つ、確認待ちの項目。
+  // PR を作った実行 run-1 と、並んでいる依頼 request-1 を持つ、確認待ちのタスク。
   function inReviewWithRequest() {
     const { repository, runs, cleanups } = withRun();
     repository.setStatus("item-a", "todo", "running", {
@@ -3321,7 +3321,7 @@ describe("the end of a pull request while a revision run is going", () => {
   const PR_URL = "https://github.com/acme/web/pull/7";
   const START = "a".repeat(40);
 
-  // PR を作った実行 run-1 を持つ、確認待ちの項目。
+  // PR を作った実行 run-1 を持つ、確認待ちのタスク。
   function inReview() {
     const { repository, runs } = withRun();
     repository.setStatus("item-a", "todo", "running", {
@@ -3610,7 +3610,7 @@ describe("the end of a pull request while a revision run is going", () => {
 describe("countOpenPullRequests", () => {
   const START = "a".repeat(40);
 
-  // 項目 `id` に、PR を作った実行と、修正の実行を足す。
+  // タスク `id` に、PR を作った実行と、修正の実行を足す。
   function addRevising(
     id: string,
     status: "running" | "paused",
@@ -3786,7 +3786,7 @@ describe("the stops that wait for input", () => {
     runId: "run-2",
   };
 
-  // 進行中の項目 item-a と、その実行 run-1。
+  // 進行中のタスク item-a と、その実行 run-1。
   function running() {
     const world = withRun();
     world.repository.setStatus("item-a", "todo", "running", {
@@ -3799,14 +3799,14 @@ describe("the stops that wait for input", () => {
     };
   }
 
-  // 止まって入力待ちになった項目。
+  // 止まって入力待ちになったタスク。
   function parked() {
     const world = running();
     world.repository.parkForInput({ request: REQUEST, change: PARK });
     return world;
   }
 
-  // 人が答えて、続きの実行を始められる項目。
+  // 人が答えて、続きの実行を始められるタスク。
   function answered() {
     const world = parked();
     world.inputs.answer("input-1", "Use the second.", CHANGED_AT);
@@ -4201,7 +4201,7 @@ describe("the stops that wait for input", () => {
 });
 
 describe("purging the replies to the reviews", () => {
-  // 項目 `before`(消してある)と `alive` に、PR の記録、レビューの記録、返信の記録を足す。
+  // タスク `before`(消してある)と `alive` に、PR の記録、レビューの記録、返信の記録を足す。
   function addReviewsWithReplies() {
     const runRepository = createSqliteRunRepository(db);
     for (const id of ["before", "alive"]) {

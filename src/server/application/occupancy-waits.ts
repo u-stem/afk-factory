@@ -22,14 +22,14 @@ export type PlacedWork = {
   readonly block: PlacementBlock | undefined;
 };
 
-/** 重なりの待ちとして、項目に付ける印。 */
+/** 重なりの待ちとして、タスクに付ける印。 */
 export type OccupancyWait = Extract<
   StartBlockReason,
   "repository_busy" | "pull_request_busy"
 >;
 
 /**
- * 重なりの理由を、項目に付ける待ちの印にする。
+ * 重なりの理由を、タスクに付ける待ちの印にする。
  *
  * 同じ worktree の持ち主の実行が動いているときも、同じリポジトリの作業を待っているので、`repository_busy` にする。
  *
@@ -45,7 +45,7 @@ export function waitOf(block: PlacementBlock): OccupancyWait {
  * 今、始められる作業だけを返す。並びは変えない。
  *
  * 枠を使っている実行のせいで始められない作業は除く。除いた作業は、人が頼んだ作業として数えない。
- * 着手待ちの項目が、それに止められないようにするため。
+ * 着手待ちのタスクが、それに止められないようにするため。
  *
  * @param works 人が頼んだ作業。
  * @param scope `human_asked` なら、人が今頼んだ作業だけ。`all` なら、人が頼んでいない修正依頼も含める。
@@ -77,14 +77,14 @@ export function blockedPullRequests(
 }
 
 /**
- * 人が頼んだ作業の項目に、重なりの待ちの印を付け外しする。
+ * 人が頼んだ作業のタスクに、重なりの待ちの印を付け外しする。
  *
  * 始められない作業には、理由の印を付け、`kept` に入れる。始められる作業からは、重なりの印だけを外し、`kept` から除く。
  * 確かめの印と、ほかの待ちの印は、変えない。
  *
  * @param blocks 着手できない印の置き場。
  * @param works 人が頼んだ作業。
- * @param kept この回に、重なりで始められないと確かめた項目の ID。印を付けたものを足し、外したものを除く。
+ * @param kept この回に、重なりで始められないと確かめたタスクの ID。印を付けたものを足し、外したものを除く。
  */
 export function applyOccupancyMarks(
   blocks: StartBlocks,
@@ -106,14 +106,14 @@ export function applyOccupancyMarks(
 }
 
 /**
- * 重なりの待ちの印のうち、この回に確かめていない項目のものを外す。
+ * 重なりの待ちの印のうち、この回に確かめていないタスクのものを外す。
  *
- * 回の終わりに呼ぶ。印は、今、重なりだけで始められない項目にだけ残す。
- * 回が門で終わったとき(枠が全部使われている、自動進行が切れている、更新で止めている)、項目が一覧から消えたとき、
- * 上限で飛ばした項目は、重なりのせいだけでは待っていないので、前の回の印を残さない。
+ * 回の終わりに呼ぶ。印は、今、重なりだけで始められないタスクにだけ残す。
+ * 回が門で終わったとき(枠が全部使われている、自動進行が切れている、更新で止めている)、タスクが一覧から消えたとき、
+ * 上限で飛ばしたタスクは、重なりのせいだけでは待っていないので、前の回の印を残さない。
  *
  * @param blocks 着手できない印の置き場。
- * @param kept この回に、重なりで始められないと確かめた項目の ID。
+ * @param kept この回に、重なりで始められないと確かめたタスクの ID。
  */
 export function dropStaleOccupancyMarks(
   blocks: StartBlocks,
@@ -130,13 +130,13 @@ export function dropStaleOccupancyMarks(
 }
 
 /**
- * 着手待ちの項目が、枠を使っている実行を待つ印を答える。枠の数は見ない。
+ * 着手待ちのタスクが、枠を使っている実行を待つ印を答える。枠の数は見ない。
  *
  * 枠を使っている実行と重なれば、その理由の印を返す。
  * レビューは、同じ PR を直す作業が、枠のせいで始められずに待っていても、待つ(`blockedPullRequests`)。
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
- * @param input `candidate` は項目の材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
+ * @param input `candidate` はタスクの材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
  *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
  * @returns 付ける印。待たなければ undefined。
  */

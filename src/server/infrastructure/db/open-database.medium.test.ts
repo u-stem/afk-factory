@@ -135,7 +135,7 @@ function keepMigrations(folder: string, count: number): void {
   );
 }
 
-// 最初のマイグレーションだけを当てた DB に、受け入れ基準のある作業項目を入れて閉じる。
+// 最初のマイグレーションだけを当てた DB に、受け入れ基準のあるタスクを入れて閉じる。
 function databaseWithAcceptanceCriteria(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("first-only");
@@ -151,7 +151,7 @@ function databaseWithAcceptanceCriteria(): string {
   return path;
 }
 
-// 更新日時を足す前(0001 まで)の DB に、登録日時が 1234 の作業項目を入れて閉じる。
+// 更新日時を足す前(0001 まで)の DB に、登録日時が 1234 のタスクを入れて閉じる。
 function databaseBeforeUpdatedAt(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("before-updated-at");
@@ -164,7 +164,7 @@ function databaseBeforeUpdatedAt(): string {
   return path;
 }
 
-// 削除の印を足す前(0004 まで)の DB に、作業項目を入れて閉じる。
+// 削除の印を足す前(0004 まで)の DB に、タスクを入れて閉じる。
 function databaseBeforeDeletedAt(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("before-deleted-at");
@@ -177,7 +177,7 @@ function databaseBeforeDeletedAt(): string {
   return path;
 }
 
-// 「録画を残す」を足す前(0144 まで)の DB に、作業項目と実行を入れて閉じる。
+// 「録画を残す」を足す前(0144 まで)の DB に、タスクと実行を入れて閉じる。
 function databaseBeforeRecording(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("before-recording");
@@ -227,10 +227,10 @@ function databaseBeforeCheckResults(): string {
   addCheck("added", { outcome: "item_added", at: 100_000 });
   addProblem("added", "w-old", 50_000);
   addProblem("added", "w-new", 99_990);
-  // 最後に足した項目は完全に消え、前の項目の問題の行だけが残っている。
+  // 最後に足したタスクは完全に消え、前のタスクの問題の行だけが残っている。
   addCheck("purged", { outcome: "item_added", at: 100_001 });
   addProblem("purged", "w-old", 90_000);
-  // 項目を足した回の後に、成功した。
+  // タスクを足した回の後に、成功した。
   addCheck("passed", { outcome: "passed", at: 100_002 });
   addProblem("passed", "w-old", 100_000);
   addCheck("stuck", {

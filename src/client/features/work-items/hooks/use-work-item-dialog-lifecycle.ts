@@ -9,7 +9,7 @@ import {
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 
 /**
- * 作業項目の入力のダイアログで、開閉に合わせて欄を扱う。追加と編集のダイアログが使う。
+ * タスクの入力のダイアログで、開閉に合わせて欄を扱う。追加と編集のダイアログが使う。
  *
  * 開閉とフォーカスは `useFormDialogLifecycle` に任せ、説明のタブを足す。
  * 閉じる動きが終わったときと、その途中に開き直したときに、説明を「書く」へ戻す。

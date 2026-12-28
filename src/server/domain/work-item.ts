@@ -35,7 +35,7 @@ export const WORK_ITEM_KINDS = [
 /**
  * 画面、CLI、MCP の入口から足せる種別。
  *
- * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。人の入口は、レビューを足せない。
+ * レビューのタスクは、ラベルを付けた PR から、ファクトリーだけが足す。人の入口は、レビューを足せない。
  * 画面と CLI が使う同じ並び(src/shared/work-item-labels.ts の `ADDABLE_KINDS`)は、層の向きで import できないので、テストで揃いを確かめる。
  */
 export const ADDABLE_KINDS = [
@@ -65,15 +65,15 @@ export const WORK_ITEM_STATUSES = [
 ] as const;
 
 /**
- * 作業項目を作った入口。
+ * タスクを作った入口。
  *
  * - `ui`: 画面
  * - `mcp`: MCP の入口
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
- * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
- * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しの項目も含む(`model-review.ts`)
- * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査の項目として足した(`merged-audit.ts`)
+ * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューのタスクとして足した
+ * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留のタスクとして足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しのタスクも含む(`model-review.ts`)
+ * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査のタスクとして足した(`merged-audit.ts`)
  * - `scheduled_check`: 定期の確認。人が認めたコマンドが見つけた問題を、ファクトリーが足した(`scheduled-check-item.ts`)
  */
 export const WORK_ITEM_SOURCES = [
@@ -97,7 +97,7 @@ export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
 export const REVIEW_KIND = "review" as const satisfies WorkItemKind;
 
 /**
- * 作業項目の流れ。種別ごとに、実行の進み方と終わり方が違う。
+ * タスクの流れ。種別ごとに、実行の進み方と終わり方が違う。
  *
  * - `implementation`: 実装して PR を出し、人の確認を待つ(機能、バグ、改善)
  * - `setup`: 設定のファイルを書く PR を出す(初期設定)
@@ -119,7 +119,7 @@ export type WorkItemFlow = (typeof WORK_ITEM_FLOWS)[number];
  * 種別で振る舞いを分ける所は、`isSetupKind` ではなく、この関数の答えを漏れなく分ける。
  * そうすれば、新しい流れが、実装の流れに黙って落ちない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function flowOf(kind: WorkItemKind): WorkItemFlow {
   switch (kind) {
@@ -137,10 +137,10 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
 }
 
 /**
- * ファクトリーが、着手の前にパターンを選ぶ項目の入口。
+ * ファクトリーが、着手の前にパターンを選ぶタスクの入口。
  *
- * 項目の文を外から受け取る入口である。定期の確認の項目も、頼みはリポジトリの登録から、出力はコマンドから受け取る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
- * レビューの項目(`github_pull_request`)と、ファクトリーが決まった文で足す項目(`improvement`、`audit`)は、含まない。
+ * タスクの文を外から受け取る入口である。定期の確認のタスクも、頼みはリポジトリの登録から、出力はコマンドから受け取る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
+ * レビューのタスク(`github_pull_request`)と、ファクトリーが決まった文で足すタスク(`improvement`、`audit`)は、含まない。
  */
 export const ROUTED_SOURCES = [
   "ui",
@@ -151,13 +151,13 @@ export const ROUTED_SOURCES = [
 ] as const satisfies readonly WorkItemSource[];
 
 /**
- * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ * タスクが、ファクトリーにパターンを選ばせられるタスクかを答える。
  *
- * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れで、設計から分けたサブ項目ではない。状態と、選んだものは問わない。
- * サブ項目を除くのは、親で承認した要件と設計を引き継ぎ、実装から始めると決まっているため。サブ項目の追加元は画面なので、入口では見分けられない。
- * 人の選びを、ファクトリーに戻せる項目の範囲でもある(`validateWorkItemChanges`)。
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れで、設計から分けたサブタスクではない。状態と、選んだものは問わない。
+ * サブタスクを除くのは、親で承認した要件と設計を引き継ぎ、実装から始めると決まっているため。サブタスクの追加元は画面なので、入口では見分けられない。
+ * 人の選びを、ファクトリーに戻せるタスクの範囲でもある(`validateWorkItemChanges`)。
  *
- * @param item 項目の入口と種別と、設計から分けたサブ項目か。
+ * @param item タスクの入口と種別と、設計から分けたサブタスクか。
  */
 export function routesPattern(
   item: Pick<WorkItem, "source" | "kind" | "splitChild">,
@@ -174,7 +174,7 @@ export function routesPattern(
  *
  * 流れごとに数えるときに使う(確認待ちの調査の数など)。種別を足したときに、数える種別の一覧を書き直さないため。
  *
- * @param flow 作業項目の流れ。
+ * @param flow タスクの流れ。
  */
 export function kindsOfFlow(flow: WorkItemFlow): readonly WorkItemKind[] {
   return WORK_ITEM_KINDS.filter((kind) => flowOf(kind) === flow);
@@ -183,10 +183,10 @@ export function kindsOfFlow(flow: WorkItemFlow): readonly WorkItemKind[] {
 /**
  * 初期設定の種別かを答える。
  *
- * 振る舞いを分けるためではなく、初期設定そのものを指すときだけ使う(初期設定の項目の一覧など)。
+ * 振る舞いを分けるためではなく、初期設定そのものを指すときだけ使う(初期設定のタスクの一覧など)。
  * 振る舞いを分けるときは、`flowOf` の答えを漏れなく分ける。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function isSetupKind(kind: WorkItemKind): kind is typeof SETUP_KIND {
   return kind === SETUP_KIND;
@@ -197,7 +197,7 @@ export function isSetupKind(kind: WorkItemKind): kind is typeof SETUP_KIND {
  *
  * またぐ変更は、どの状態でも断る。
  * 実行の流れが、再開のたびに種別を読み直しても、同じ流れで続くようにするため。
- * 調査の結果が、実装の項目に付いたままにならないようにするためでもある。
+ * 調査の結果が、実装のタスクに付いたままにならないようにするためでもある。
  *
  * @param from 今の種別。
  * @param to 変更後の種別。
@@ -210,11 +210,11 @@ export function crossesFlowBoundary(
 }
 
 /**
- * 項目が、PR を作る流れに乗っていて、PR への修正依頼と GitHub のコメントの受け取りの対象になりうるかを答える。
+ * タスクが、PR を作る流れに乗っていて、PR への修正依頼と GitHub のコメントの受け取りの対象になりうるかを答える。
  *
  * 初期設定と調査とレビューは、対象にしない。調査とレビューは、PR を作らない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function followsPullRequest(kind: WorkItemKind): boolean {
   switch (flowOf(kind)) {
@@ -233,7 +233,7 @@ export function followsPullRequest(kind: WorkItemKind): boolean {
  * 書く流れの実行は、リポジトリの複製に、ブランチと worktree を作って push する。同じリポジトリで同時に進める数は、設定(`parallelWrites`)で決まる。
  * 調査とレビューは、何も push しないので、書く流れではない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function writesPullRequest(kind: WorkItemKind): boolean {
   switch (flowOf(kind)) {
@@ -247,11 +247,11 @@ export function writesPullRequest(kind: WorkItemKind): boolean {
 }
 
 /**
- * 項目が、PR を作らずに結果の文を残す流れ(調査かレビュー)に乗っているかを答える。
+ * タスクが、PR を作らずに結果の文を残す流れ(調査かレビュー)に乗っているかを答える。
  *
- * この流れの項目は、PR の確認待ちの上限の外にある。着手の確かめと、確認待ちの数え方が、実装の流れと違う。
+ * この流れのタスクは、PR の確認待ちの上限の外にある。着手の確かめと、確認待ちの数え方が、実装の流れと違う。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function leavesResultText(kind: WorkItemKind): boolean {
   switch (flowOf(kind)) {
@@ -277,13 +277,13 @@ function hasResult(item: {
 }
 
 /**
- * 項目の、タイトルと説明が、今は変えられないかを答える。
+ * タスクの、タイトルと説明が、今は変えられないかを答える。
  *
  * 調査の結果を出した後(確認待ちと完了)は、問いと結果が食い違わないよう変えない。
  * やり直して着手待ちに戻ると、また変えられる。
  * レビューは、いつも変えない。タイトルは、ファクトリーが決めた文(`reviewTitle`)で、説明は持たない。
  *
- * @param item 項目の種別と状態。
+ * @param item タスクの種別と状態。
  */
 export function locksQuestion(item: {
   readonly kind: WorkItemKind;
@@ -301,13 +301,13 @@ export function locksQuestion(item: {
 }
 
 /**
- * 項目の、パターンが今は変えられないかを答える。
+ * タスクの、パターンが今は変えられないかを答える。
  *
- * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、サブ項目の完了待ち、完了)と、進行中か一時停止から中止した項目は、変えない。
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、サブタスクの完了待ち、完了)と、進行中か一時停止から中止したタスクは、変えない。
  * 実行の流れが、再開のたびにパターンを読み直しても、同じ工程で続くようにするため。
- * 着手待ち、保留、失敗、続きのない中止の項目は、変えられる。次の実行が、新しいパターンで始まる。
+ * 着手待ち、保留、失敗、続きのない中止のタスクは、変えられる。次の実行が、新しいパターンで始まる。
  *
- * @param item 項目の状態と、進行中か一時停止から中止したか。
+ * @param item タスクの状態と、進行中か一時停止から中止したか。
  */
 export function locksPattern(item: {
   readonly status: WorkItemStatus;
@@ -325,9 +325,9 @@ export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
 /**
- * MCP の入口から足した、終わっていない作業項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。
+ * MCP の入口から足した、終わっていないタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
- * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
+ * 失敗したタスクは確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
  * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
  * 変えられるのは、画面からだけである。MCP の入口からは変えられない。
  */
@@ -337,23 +337,23 @@ export const MCP_OPEN_ITEM_LIMIT = 20;
 export type InitialWorkItemStatus = Extract<WorkItemStatus, "todo" | "on_hold">;
 
 /**
- * 終わった項目の状態。完了と中止をまとめて、終わっていない項目の一覧とは別の一覧に並べる。
+ * 終わったタスクの状態。完了と中止をまとめて、終わっていないタスクの一覧とは別の一覧に並べる。
  *
- * 中止はやり直せば着手待ちに戻るが、戻すまでは人の手を離れているので、終わった項目に含める。
+ * 中止はやり直せば着手待ちに戻るが、戻すまでは人の手を離れているので、終わったタスクに含める。
  */
 export const FINISHED_WORK_ITEM_STATUSES = [
   "done",
   "canceled",
 ] as const satisfies readonly WorkItemStatus[];
 
-/** 終わった項目の状態(完了か中止)。 */
+/** 終わったタスクの状態(完了か中止)。 */
 export type FinishedWorkItemStatus =
   (typeof FINISHED_WORK_ITEM_STATUSES)[number];
 
 /**
  * 元の Issue の変化を、知らせない状態。終わった状態に、マージ後の CI 待ちを足したもの。
  *
- * マージ後の CI 待ちの項目は、変更がもうマージされているので、Issue に後から付いたコメントは、この項目には効かない。
+ * マージ後の CI 待ちのタスクは、変更がもうマージされているので、Issue に後から付いたコメントは、このタスクには効かない。
  */
 export const ISSUE_CHANGES_IGNORED_STATUSES = [
   ...FINISHED_WORK_ITEM_STATUSES,
@@ -361,11 +361,11 @@ export const ISSUE_CHANGES_IGNORED_STATUSES = [
 ] as const satisfies readonly WorkItemStatus[];
 
 /**
- * レビューの元の項目が、指摘の修正依頼を受けず、修正の後の再レビューも待たない状態。
+ * レビューの元のタスクが、指摘の修正依頼を受けず、修正の後の再レビューも待たない状態。
  *
- * 終わった項目(`FINISHED_WORK_ITEM_STATUSES`)に、マージ後の CI 待ちと、失敗を足したもの。
- * 失敗は、終わっていない項目(`UnfinishedWorkItemStatus`)でもあるが、この判断では待っても受けない。
- * マージ後の CI 待ちの項目は、PR がマージされているので、この状態として扱う。
+ * 終わったタスク(`FINISHED_WORK_ITEM_STATUSES`)に、マージ後の CI 待ちと、失敗を足したもの。
+ * 失敗は、終わっていないタスク(`UnfinishedWorkItemStatus`)でもあるが、この判断では待っても受けない。
+ * マージ後の CI 待ちのタスクは、PR がマージされているので、この状態として扱う。
  * 実行中、一時停止、入力待ちなどは含めない。待てば修正依頼を受ける。
  */
 export const ENDED_ORIGIN_STATUSES = [
@@ -373,13 +373,13 @@ export const ENDED_ORIGIN_STATUSES = [
   "failed",
 ] as const satisfies readonly WorkItemStatus[];
 
-/** 終わっていない項目の状態。 */
+/** 終わっていないタスクの状態。 */
 export type UnfinishedWorkItemStatus = Exclude<
   WorkItemStatus,
   FinishedWorkItemStatus
 >;
 
-/** 終わっていない項目の状態の一覧。`WORK_ITEM_STATUSES` から、終わった状態を除いたもの。 */
+/** 終わっていないタスクの状態の一覧。`WORK_ITEM_STATUSES` から、終わった状態を除いたもの。 */
 export const UNFINISHED_WORK_ITEM_STATUSES = [
   "todo",
   "on_hold",
@@ -402,19 +402,19 @@ const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
 ]);
 
 /**
- * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、入力待ち、確認待ち)かを答える。
+ * タスクが、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、入力待ち、確認待ち)かを答える。
  *
- * 持っている間は、使うリポジトリを変えない。リポジトリを外すことも(`judgeRepositoryRemoval`)、項目のプロダクトとリポジトリを変えることも断る。
+ * 持っている間は、使うリポジトリを変えない。リポジトリを外すことも(`judgeRepositoryRemoval`)、タスクのプロダクトとリポジトリを変えることも断る。
  * 続きは、着手したときのリポジトリで進むため。変えると、再開の前の確かめが、続きを進めるのとは別のリポジトリを見る。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  */
 export function holdsRepository(status: WorkItemStatus): boolean {
   return HOLDING_STATUSES.has(status);
 }
 
-// 作業項目のプロダクトとリポジトリを、今は変えられないかを答える。
-// worktree か PR を持っている間(`holdsRepository`)に加え、進行中か一時停止から中止した項目(`isCanceledMidRun`)も変えない。
+// タスクのプロダクトとリポジトリを、今は変えられないかを答える。
+// worktree か PR を持っている間(`holdsRepository`)に加え、進行中か一時停止から中止したタスク(`isCanceledMidRun`)も変えない。
 // その中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めるため。
 function locksPlacement(
   status: WorkItemStatus,
@@ -424,7 +424,7 @@ function locksPlacement(
 }
 
 /**
- * 新しく作った作業項目。
+ * 新しく作ったタスク。
  *
  * 並び順は持たない。リポジトリが、追加と同時に末尾の値を振るため。
  */
@@ -437,7 +437,7 @@ export type NewWorkItem = {
   /**
    * 属するプロダクトの ID。null なら未定。
    *
-   * 生の値で、消したプロダクトの ID のこともある。プロダクトを戻したときに、作業項目も戻るようにするため。
+   * 生の値で、消したプロダクトの ID のこともある。プロダクトを戻したときに、タスクも戻るようにするため。
    */
   readonly productId: string | null;
   /**
@@ -451,34 +451,34 @@ export type NewWorkItem = {
   readonly source: WorkItemSource;
   readonly status: WorkItemStatus;
   /**
-   * 不具合の項目が、原因として結んだ項目の ID。結んでいなければ null。
+   * 不具合のタスクが、原因として結んだタスクの ID。結んでいなければ null。
    *
-   * 持てるのは、種別が不具合の項目だけである(`causeErrors`)。結んだ後に原因の項目を削除しても、完全に消えるまでは残す。
+   * 持てるのは、種別が不具合のタスクだけである(`causeErrors`)。結んだ後に原因のタスクを削除しても、完全に消えるまでは残す。
    * 完全に消えるときに、保存先が null に戻す。
-   * 省くと、null と同じ(結んでいない)。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ(結んでいない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly causedBy?: string | null;
   /**
    * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
-   * ファクトリーが選ぶのは、`routesPattern` の項目だけである。GitHub の PR、改善の提案、監査から足した項目と、設計から分けたサブ項目は、選ばれない。
-   * MCP の入口、GitHub の Issue と PR、改善の提案、定期の確認から足した項目と、人が選ばずに足した項目は、足した時点では null である。
-   * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
+   * ファクトリーが選ぶのは、`routesPattern` のタスクだけである。GitHub の PR、改善の提案、監査から足したタスクと、設計から分けたサブタスクは、選ばれない。
+   * MCP の入口、GitHub の Issue と PR、改善の提案、定期の確認から足したタスクと、人が選ばずに足したタスクは、足した時点では null である。
+   * 省くと、null と同じ(選んでいない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly pattern?: FlowPattern | null;
   /**
    * パターンを選んだもの。誰も選んでいなければ null。
    *
    * 人の入口が `pattern` を送ると、既定のパターンを選んだときも `human` になる。人の選びは、ファクトリーの判断に勝つ。
-   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly patternChosenBy?: PatternChooser | null;
   /**
    * ファクトリーがパターンを選んだ理由の文。ファクトリーが書く。選んだものが `factory` でなければ null。
    *
    * エージェントが書いた文なので、MCP の結果には載せない。
-   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly patternReason?: string | null;
   /**
@@ -486,7 +486,7 @@ export type NewWorkItem = {
    *
    * 真なら、門をまとめた流れでも、設計の後で、いつも人の承認を待つ(`holdsAtGate`)。
    * 理由の文(`patternReason`)と一緒に書き、一緒に消える。
-   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly patternHardToUndo?: boolean | null;
   /**
@@ -494,32 +494,32 @@ export type NewWorkItem = {
    *
    * 判断の結果ではなく、試みたことの印である。文が変わると `updatedAt` が進み、この値と食い違って、また判断の対象になる(`needsPatternJudgement`)。
    * 人が選んだときと、やり直しで着手待ちに戻したときは、null に戻す。
-   * 省くと、null と同じ(試みていない)。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ(試みていない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly patternJudgedAt?: Date | null;
   /**
    * タイトルか説明を最後に変えた時刻。変えたことがなければ null。
    *
-   * `updatedAt` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進む。文が変わったかは、この値で決める。
-   * 省くと、null と同じ(変えていない)。保存先が読み戻す項目は、いつも持つ。
+   * `updatedAt` は、種別、プロダクト、リポジトリ、原因のタスク、開始日時、「録画を残す」を変えても進む。文が変わったかは、この値で決める。
+   * 省くと、null と同じ(変えていない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly textUpdatedAt?: Date | null;
   /**
-   * 開始日時。この時刻が来るまで、着手待ちの項目を始めない(`waitsForStartAfter`)。null なら待たない。
+   * 開始日時。この時刻が来るまで、着手待ちのタスクを始めない(`waitsForStartAfter`)。null なら待たない。
    *
    * 過ぎた後も消さない。過ぎた開始日時は、着手に影響しない。
-   * 省くと、null と同じ(待たない)。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ(待たない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly startAfter?: Date | null;
   /**
    * 「録画を残す」の入切。着手のときに、実行に写す。種別やリポジトリの設定によらず持てる。
    *
-   * 省くと、偽と同じ(切)。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、偽と同じ(切)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly recording?: boolean;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」)を最後に変えた時刻。
+   * タスク自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因のタスク、開始日時、「録画を残す」)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -527,29 +527,29 @@ export type NewWorkItem = {
 };
 
 /**
- * DB から読み戻した作業項目。読み戻したものだけが並び順を持つ。
+ * DB から読み戻したタスク。読み戻したものだけが並び順を持つ。
  *
- * 作業項目は、ファクトリーが受け取る作業の単位で、スクラムの PBI にあたる。
- * 着手後も完了後も、同じ作業項目として扱う。
- * 「タスク」の名前は、後で作業項目を分けたものに使うので、ここでは使わない。
+ * タスクは、ファクトリーが受け取る作業の単位で、スクラムの PBI にあたる。
+ * 着手後も完了後も、同じタスクとして扱う。
+ * 画面と文書では「タスク」、コードと API では `work item` と書く。
  */
 export type WorkItem = NewWorkItem & {
   /**
-   * 作った順の通し番号。1 以上の整数で、項目ごとに一意。
+   * 作った順の通し番号。1 以上の整数で、タスクごとに一意。
    *
-   * 消した項目の番号を、新しい項目が再び使うことはない。
+   * 消したタスクの番号を、新しいタスクが再び使うことはない。
    */
   readonly number: number;
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
   /**
-   * 設計から分けたサブ項目か。分割の記録(サブ項目の表)から、保存先が読む。作るときは持たない。
-   * 省くと、偽と同じ。保存先が読み戻す項目は、いつも持つ。
+   * 設計から分けたサブタスクか。分割の記録(サブタスクの表)から、保存先が読む。作るときは持たない。
+   * 省くと、偽と同じ。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly splitChild?: boolean;
   /**
    * 完了か中止になった時刻。終わっていなければ null。保存先が、状態の移り変わりと一緒に書く。作るときは持たない。
-   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   * 省くと、null と同じ。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly finishedAt?: Date | null;
   /**
@@ -561,14 +561,14 @@ export type WorkItem = NewWorkItem & {
 };
 
 /**
- * 原因の項目と不具合の項目が、互いを指すときの、相手へのリンク。
+ * 原因のタスクと不具合のタスクが、互いを指すときの、相手へのリンク。
  *
  * タイトルは、画面と `afkctl show` が、相手を見分けるために出す。
  */
 export type WorkItemLink = Pick<WorkItem, "id" | "number" | "title" | "status">;
 
 /**
- * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
+ * 一覧に並べるタスク。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
  * プロダクトは効いている値だけを持つ。生の値は、変更の比べにだけ使うため。
  * リポジトリは、着手できない理由を決めるために生の値を持つ。API の一覧には出さない。
  */
@@ -591,14 +591,14 @@ export type WorkItemSummary = Omit<
   readonly finishedAt: Date | null;
 };
 
-/** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
+/** タスクにする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
 type WorkItemInput = {
   readonly title: string;
   readonly kind: string;
   readonly description: string;
   readonly productId: string | null;
   readonly repository: string | null;
-  /** 原因の項目の ID。省くか null なら、結ばない。 */
+  /** 原因のタスクの ID。省くか null なら、結ばない。 */
   readonly causedBy?: string | null | undefined;
   /** パターン。省くか null なら、種別の既定のパターンを使う。 */
   readonly pattern?: string | null | undefined;
@@ -610,7 +610,7 @@ type WorkItemInput = {
 
 /**
  * 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。プロダクトは、生きているか確かめてある。
- * リポジトリは、そのプロダクトにあるか確かめてある。原因の項目は、結べるか確かめてある。
+ * リポジトリは、そのプロダクトにあるか確かめてある。原因のタスクは、結べるか確かめてある。
  */
 export type ValidWorkItemInput = {
   readonly title: string;
@@ -630,7 +630,7 @@ export type ValidWorkItemInput = {
 };
 
 /**
- * 変更を当てた後の、項目自身の値。書き換える値になる。
+ * 変更を当てた後の、タスク自身の値。書き換える値になる。
  *
  * パターンの理由と、戻しにくい変更かと、判断の印は、変更の入力にはなく、今の値から引き継ぐか、選び手が変わるときに消える。
  */
@@ -641,7 +641,7 @@ export type ChangedWorkItemValues = ValidWorkItemInput & {
 };
 
 /**
- * 作業項目を作るときだけ呼ぶ、ID と時刻の取り出し口。
+ * タスクを作るときだけ呼ぶ、ID と時刻の取り出し口。
  *
  * 値でなく関数で受けるのは、決まりに合わない入力のために ID を使い切らないため。
  */
@@ -650,7 +650,7 @@ type WorkItemSupply = {
   readonly now: () => Date;
 };
 
-/** 作業項目を作る入口と、作った直後の状態。 */
+/** タスクを作る入口と、作った直後の状態。 */
 type WorkItemEntry = {
   readonly source: WorkItemSource;
   readonly status: InitialWorkItemStatus;
@@ -752,20 +752,20 @@ function productErrors(
   return repositories === undefined ? invalidValue("productId") : [];
 }
 
-/** 原因にしたい項目を引く関数。生きている(削除していない)項目の種別を答え、なければ undefined。ユースケースが保存先から作って渡す。 */
+/** 原因にしたいタスクを引く関数。生きている(削除していない)タスクの種別を答え、なければ undefined。ユースケースが保存先から作って渡す。 */
 export type CauseLookup = (id: string) => Pick<WorkItem, "kind"> | undefined;
 
 /**
- * 原因の項目を結んでよいかを確かめる。
+ * 原因のタスクを結んでよいかを確かめる。
  *
- * 結べるのは、種別が不具合の項目だけである。結ぶ先は、生きている実装の流れの項目で、自分自身ではない。
- * 削除した項目は、完全に消えるまで残るが、結べない。保存先が、生きている項目だけを答えるため。
- * 結ぶ先の項目の種別も、状態も、プロダクトも、リポジトリも問わない。別のリポジトリで、不具合が見つかることがある。
- * 不具合の項目を原因にしてもよい。つながりをたどる深さは、決めない。
+ * 結べるのは、種別が不具合のタスクだけである。結ぶ先は、生きている実装の流れのタスクで、自分自身ではない。
+ * 削除したタスクは、完全に消えるまで残るが、結べない。保存先が、生きているタスクだけを答えるため。
+ * 結ぶ先のタスクの種別も、状態も、プロダクトも、リポジトリも問わない。別のリポジトリで、不具合が見つかることがある。
+ * 不具合のタスクを原因にしてもよい。つながりをたどる深さは、決めない。
  *
- * @param input 結ぼうとする項目の、種別と、原因の項目の ID。
- * @param findCause 原因にしたい項目を引く関数。
- * @param own 今の項目の ID と原因の項目。まだない項目(追加)は undefined。今と同じ原因は、引かずに受ける。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
+ * @param input 結ぼうとするタスクの、種別と、原因のタスクの ID。
+ * @param findCause 原因にしたいタスクを引く関数。
+ * @param own 今のタスクの ID と原因のタスク。まだないタスク(追加)は undefined。今と同じ原因は、引かずに受ける。結んだ後に原因のタスクが削除されても、ほかの値の変更を妨げないため。
  * @returns 結べなければ、欄 `causedBy` の誤り。
  */
 function causeErrors(
@@ -807,23 +807,23 @@ function sameStartAfter(
 }
 
 /**
- * 項目の、着手の前にだけ効く値(開始日時と「録画を残す」)が、今は変えられないかを答える。
+ * タスクの、着手の前にだけ効く値(開始日時と「録画を残す」)が、今は変えられないかを答える。
  *
  * 変えられるのは、着手待ちと保留の間だけである。着手した後は、開始日時を待つものがなく、録画は着手したときの値を実行が使う。
- * やり直しで着手待ちに戻った項目は、また変えられる。
+ * やり直しで着手待ちに戻ったタスクは、また変えられる。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  */
 function locksPreStartFields(status: WorkItemStatus): boolean {
   return status !== "todo" && status !== "on_hold";
 }
 
-// 種別の項目が選べるパターンかを答える。
+// 種別のタスクが選べるパターンかを答える。
 function allowsPattern(kind: WorkItemKind, pattern: FlowPattern): boolean {
   return patternChoicesOf(kind).some((choice) => choice === pattern);
 }
 
-// 送られたパターンが、種別の項目の選べるものかを確かめる。null(既定を使う)と、送らなかった値は確かめない。
+// 送られたパターンが、種別のタスクの選べるものかを確かめる。null(既定を使う)と、送らなかった値は確かめない。
 // 返す値は、保存する値で、種別の既定のパターンは、選ばなかったことにして null にする。
 function patternChoice(
   kind: WorkItemKind,
@@ -842,11 +842,11 @@ function patternChoice(
 }
 
 /**
- * 項目に選ぶパターンを、保存する値にする。
+ * タスクに選ぶパターンを、保存する値にする。
  *
  * 種別の既定のパターンは、選ばなかったことにして null にする(人が選ぶときと同じ)。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param pattern 選ぶパターン。
  * @returns 保存する値。種別が選べないパターンなら undefined。
  */
@@ -859,7 +859,7 @@ export function storedPatternOf(
 }
 
 /**
- * 作業項目にする入力が、決まりに合うかを確かめる。
+ * タスクにする入力が、決まりに合うかを確かめる。
  *
  * タイトルは、前後の空白を除いてから数える。
  * 説明は、書かれたとおりに残す。Markdown では空白にも意味があるので、除かず、整形もしない。
@@ -867,7 +867,7 @@ export function storedPatternOf(
  * @param input 確かめる入力。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
- * @param findCause 原因にしたい項目を引く関数。原因の項目が送られたときだけ呼ぶ。省くと、どの項目も引けない。
+ * @param findCause 原因にしたいタスクを引く関数。原因のタスクが送られたときだけ呼ぶ。省くと、どのタスクも引けない。
  * @param now 今の時刻を答える関数。開始日時が送られたときだけ呼ぶ。省くと、どの開始日時も受けない。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
@@ -925,14 +925,14 @@ export function validateWorkItemInput(
   };
 }
 
-/** 作業項目への変更の入力。値の形は検査済み。省いた項目は変えない。 */
+/** タスクへの変更の入力。値の形は検査済み。省いた項目は変えない。 */
 type WorkItemChangesInput = {
   readonly title?: string | undefined;
   readonly kind?: string | undefined;
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
   readonly repository?: string | null | undefined;
-  /** 原因の項目の ID。null なら、結びを外す。 */
+  /** 原因のタスクの ID。null なら、結びを外す。 */
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンに戻す。 */
   readonly pattern?: string | null | undefined;
@@ -958,20 +958,20 @@ export type ValidWorkItemChanges = {
    * 保存するパターンの選び手。省くと、今の選び手を残す。
    *
    * 人の入口がパターンを送ると、今と同じ値でも `human` にする。
-   * ファクトリーが選んだパターンを持つ項目の、タイトルか説明を変えると、パターンと一緒に null にする(選び直すため)。
+   * ファクトリーが選んだパターンを持つタスクの、タイトルか説明を変えると、パターンと一緒に null にする(選び直すため)。
    */
   readonly patternChosenBy?: PatternChooser | null;
   /**
    * 判断の印を、null に戻す。省くと、今の印を残す(`applyWorkItemChanges`)。
    *
-   * ファクトリーに選び直させるときだけ、`pattern` と `patternChosenBy` と一緒に null で持つ。印が残ると、判断を試みた項目に見えて、選び直さないため。
+   * ファクトリーに選び直させるときだけ、`pattern` と `patternChosenBy` と一緒に null で持つ。印が残ると、判断を試みたタスクに見えて、選び直さないため。
    */
   readonly patternJudgedAt?: null;
   readonly startAfter?: Date | null;
   readonly recording?: boolean;
 };
 
-/** 変更を確かめるときに見る、今の作業項目。 */
+/** 変更を確かめるときに見る、今のタスク。 */
 type EditedWorkItem = Pick<
   WorkItem,
   | "id"
@@ -991,7 +991,7 @@ type EditedWorkItem = Pick<
   | "recording"
 > & {
   readonly canceledMidRun: boolean;
-  /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
+  /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止したタスクを、見分けるのに使う。 */
   readonly hasOpenInputRequest?: boolean;
   /** 変更を求めた入口。省くと、画面と CLI の入口と同じ。 */
   readonly entry?: "human" | "mcp";
@@ -999,7 +999,7 @@ type EditedWorkItem = Pick<
 
 // 改善の提案(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
 // 人が読んで承認する文と、監査の見方を決める文を、呼んだ Claude に書き換えさせないため。
-// `returnPatternToFactory` は、どの項目でも `returnPatternErrors` が断る。
+// `returnPatternToFactory` は、どのタスクでも `returnPatternErrors` が断る。
 function mcpFactoryItemRefusals(
   changes: WorkItemChangesInput,
   item: EditedWorkItem,
@@ -1023,9 +1023,9 @@ function mcpFactoryItemRefusals(
 }
 
 // `locksQuestion` に、MCP の入口だけの決まりを足したもの。
-// MCP の入口は、入力待ちの項目のタイトルと説明も変えられない。続きの実行は、始まるときに文を読む。
+// MCP の入口は、入力待ちのタスクのタイトルと説明も変えられない。続きの実行は、始まるときに文を読む。
 // 人が「続ける」を押した後に、呼んだ Claude が、別の頼みにすり替えられないようにするため。
-// 入力待ちから中止した項目も同じ。中止を元に戻すと、同じ止まりに答えられるため。
+// 入力待ちから中止したタスクも同じ。中止を元に戻すと、同じ止まりに答えられるため。
 function locksText(item: EditedWorkItem): boolean {
   if (locksQuestion(item)) return true;
   if (item.entry !== "mcp") return false;
@@ -1073,9 +1073,9 @@ function nextKindOf(
   return isWorkItemKind(kind) ? kind : undefined;
 }
 
-// 原因の項目の確かめと、書く値。
+// 原因のタスクの確かめと、書く値。
 // 原因を送らずに不具合から別の種別へ変えるときは、結びを外してから変えるよう断る。
-// 結んだ項目が削除されていれば、画面に出ず、外す手段がないので、断らずに一緒に外す。
+// 結んだタスクが削除されていれば、画面に出ず、外す手段がないので、断らずに一緒に外す。
 function causeChange(
   causedBy: string | null | undefined,
   nextKind: WorkItemKind,
@@ -1185,7 +1185,7 @@ function patternValue(
   "pattern" | "patternChosenBy" | "patternJudgedAt"
 > {
   const { title, description, pattern, returnPatternToFactory } = changes;
-  // 判断の印も消す。残ると、判断を試みた項目に見えて、選び直さない。
+  // 判断の印も消す。残ると、判断を試みたタスクに見えて、選び直さない。
   if (returnPatternToFactory === true) {
     return { pattern: null, patternChosenBy: null, patternJudgedAt: null };
   }
@@ -1234,16 +1234,16 @@ function recordingChangeErrors(
 }
 
 /**
- * 作業項目への変更が、決まりに合うかを確かめる。
+ * タスクへの変更が、決まりに合うかを確かめる。
  *
  * 送られた項目だけを確かめる。後で上限を狭めても、送らない古い値が、変更を妨げないようにするため。
- * ただし、不具合から別の種別へ変えるときは、送らない原因の項目も見る(`causeChange`)。
+ * ただし、不具合から別の種別へ変えるときは、送らない原因のタスクも見る(`causeChange`)。
  * 今は変えられない項目は `locked` で断る。項目ごとの決まりは、上の `titleErrors` などの関数にある。
  *
  * @param input 確かめる変更。
- * @param item 今の作業項目。
+ * @param item 今のタスク。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
- * @param findCause 原因にしたい項目を引く関数。原因の項目を今と違う値で送ったときと、送らずに不具合から別の種別へ変えるときだけ呼ぶ。
+ * @param findCause 原因にしたいタスクを引く関数。原因のタスクを今と違う値で送ったときと、送らずに不具合から別の種別へ変えるときだけ呼ぶ。
  * @param now 今の時刻を答える関数。開始日時を、今と違う値で送ったときだけ呼ぶ。省くと、どの新しい開始日時も受けない。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
@@ -1295,9 +1295,9 @@ export function validateWorkItemChanges(
 }
 
 /**
- * 「録画を残す」が入かを答える。値を持たない項目と実行は、切とみなす。
+ * 「録画を残す」が入かを答える。値を持たないタスクと実行は、切とみなす。
  *
- * @param source 作業項目か、実行の記録。
+ * @param source タスクか、実行の記録。
  */
 export function keepsRecording(source: {
   readonly recording?: boolean | undefined;
@@ -1378,9 +1378,9 @@ function nextPattern(
 }
 
 /**
- * 今の作業項目に変更を当てる。
+ * 今のタスクに変更を当てる。
  *
- * @param item 今の作業項目。
+ * @param item 今のタスク。
  * @param changes `validateWorkItemChanges` が確かめた変更。
  * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
  * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
@@ -1389,7 +1389,7 @@ function nextPattern(
  * 判断の印を null で持つ変更(ファクトリーに選び直させる変更)は、判断の印も null にする。
  * 選び手を持たない変更は、選び手と理由と判断の印を、今の値のまま残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印、開始日時、「録画を残す」。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因のタスク、パターン、パターンの選び手と理由と判断の印、開始日時、「録画を残す」。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -1449,14 +1449,14 @@ export function applyWorkItemChanges(
 }
 
 /**
- * 決まりに合う入力から、新しい作業項目を作る。
+ * 決まりに合う入力から、新しいタスクを作る。
  *
- * 項目の ID、登録日時の順に、`supply` から1度ずつ取り出す。
+ * タスクの ID、登録日時の順に、`supply` から1度ずつ取り出す。
  *
  * @param input `validateWorkItemInput` が確かめた入力。
  * @param supply ID と登録日時を取り出す関数。呼び出し側が ports から作って渡す。
  * @param entry 作った入口と、作った直後の状態。保留で作るのは、作ってから保留にする間に、自動の着手が始めないようにするため。
- * @returns `entry` の入口と状態を持つ作業項目。
+ * @returns `entry` の入口と状態を持つタスク。
  */
 export function createWorkItem(
   input: ValidWorkItemInput,
@@ -1522,10 +1522,10 @@ function restore<T extends StoredFields>(
 }
 
 /**
- * DB から読み戻した値を、作業項目に戻す。
+ * DB から読み戻した値を、タスクに戻す。
  *
  * @param stored DB の1行。
- * @returns 通し番号、種別、状態、入口、登録日時、更新日時、開始日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、更新日時、開始日時が正しければタスクを、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
@@ -1581,10 +1581,10 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
 }
 
 /**
- * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
+ * DB から読み戻した一覧用の値を、一覧のタスクに戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 通し番号、種別、状態、入口、登録日時、終わった時刻、開始日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、終わった時刻、開始日時が正しければ一覧のタスクを、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,

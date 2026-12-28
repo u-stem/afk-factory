@@ -47,7 +47,7 @@ describe("patternRoutingPrompt", () => {
     expect(
       patternRoutingPrompt({ ...subject, imageCount: 2 }, nextNonce),
     ).toContain(
-      "この作業項目には、画像が2枚付いています。この判断では、画像を開けません。",
+      "このタスクには、画像が2枚付いています。この判断では、画像を開けません。",
     );
   });
 
@@ -127,7 +127,7 @@ describe("patternRoutingPrompt", () => {
 
   test("tells the agent to answer from the title and the description only", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
-      "作業項目のタイトルと説明だけを読んで答えてください。",
+      "タスクのタイトルと説明だけを読んで答えてください。",
     );
   });
 

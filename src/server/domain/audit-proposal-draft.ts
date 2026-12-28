@@ -15,7 +15,7 @@ import { workItemRef } from "@/server/domain/work-item-ref";
 
 /** 案を挙げた指摘1件の、所在。指摘の文は持たない。 */
 export type AuditDraftSighting = {
-  /** 指摘を挙げた監査の項目の ID。 */
+  /** 指摘を挙げた監査のタスクの ID。 */
   readonly workItemId: string;
   readonly workItemNumber: number;
   /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
@@ -140,7 +140,7 @@ function findingSection(
 }
 
 /**
- * 改善案から、作業項目のタイトルと説明の下書きを作る。ファクトリーの決まった文の型に、記録を入れる。
+ * 改善案から、タスクのタイトルと説明の下書きを作る。ファクトリーの決まった文の型に、記録を入れる。
  *
  * タイトルは、案の題である。
  * 説明は、公式のテンプレートの見出し(`## 目的`、`## 手がかり`)に合わせる。
@@ -151,7 +151,7 @@ function findingSection(
  * 指摘の文を読めなかったときは、読めなかったことを書く。
  *
  * @param input `source` は案と、案を挙げた指摘の所在。`findings` は、載せる指摘(`selectDraftSightings`)と、報告から読んだ文。読めなければ undefined。
- * @returns 作業項目のタイトルと説明。
+ * @returns タスクのタイトルと説明。
  */
 export function auditProposalDraft(input: {
   readonly source: AuditProposalDraftSource;

@@ -20,9 +20,9 @@ export type ConfirmWorkItem = (
 ) => ConfirmWorkItemResult;
 
 /**
- * 確認待ちの調査とレビューの結果と、マージのコミットの CI を待つ実装の項目を、人が完了にするユースケースを作る。
+ * 確認待ちの調査とレビューの結果と、マージのコミットの CI を待つ実装のタスクを、人が完了にするユースケースを作る。
  *
- * 実装の項目は、CI が失敗したか、終わらないまま長さが過ぎたときだけ、完了にできる(`postMergeProblemOf`)。CI が決まれば、ファクトリーが完了にするので、待つ間は、人は押せない。
+ * 実装のタスクは、CI が失敗したか、終わらないまま長さが過ぎたときだけ、完了にできる(`postMergeProblemOf`)。CI が決まれば、ファクトリーが完了にするので、待つ間は、人は押せない。
  * 人が見た実行(`runId`)は、PR を作った最新の実行である。
  * 人が見た実行の ID(`runId`)を受け取り、最新の実行と違えば、何も書かずに `run_changed` を返す。
  * やり直した後の新しい結果を、古い画面や繰り返した呼び出しが、読まないまま完了にしないため。
@@ -30,8 +30,8 @@ export type ConfirmWorkItem = (
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 履歴の行は、人(`human`)が理由 `confirmed` で移したものとして残す。
  *
- * @param deps 作業項目と実行の保存先、マージの後の CI の記録の保存先、時刻の ports。
- * @returns 項目がなければ `not_found` を、完了にしてよい項目でなければ `not_confirmable` を、人が見た実行が最新でなければ `run_changed` を、書く直前に状態が変わっていれば `conflict` を、完了にしたら成功を返す関数。
+ * @param deps タスクと実行の保存先、マージの後の CI の記録の保存先、時刻の ports。
+ * @returns タスクがなければ `not_found` を、完了にしてよいタスクでなければ `not_confirmable` を、人が見た実行が最新でなければ `run_changed` を、書く直前に状態が変わっていれば `conflict` を、完了にしたら成功を返す関数。
  */
 export function createConfirmWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;

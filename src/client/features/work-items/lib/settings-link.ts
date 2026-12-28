@@ -9,13 +9,13 @@ export type SettingsTarget = {
   readonly repository: string | null;
 };
 
-/** 行き先を決めるのに使う、作業項目の値。 */
+/** 行き先を決めるのに使う、タスクの値。 */
 export type SettingsTargetItem = {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
   /** 効いているプロダクトの ID。消したプロダクトなら null。 */
   readonly productId: string | null;
-  /** 実際に使うリポジトリ。決まらなければ null。終わった項目は持たない(undefined)。 */
+  /** 実際に使うリポジトリ。決まらなければ null。終わったタスクは持たない(undefined)。 */
   readonly repository?: string | null | undefined;
 };
 
@@ -35,7 +35,7 @@ function resolvedInSettings(item: SettingsTargetItem): boolean {
     case "no_push":
     case "archived":
       return true;
-    // 一時停止の項目の `not_found` は、別のリポジトリが実行の名前を取ったことでも付く。その理由は、行が出さない。
+    // 一時停止のタスクの `not_found` は、別のリポジトリが実行の名前を取ったことでも付く。その理由は、行が出さない。
     case "not_found":
       return item.status === "todo";
     // 行は、設定のファイルがないことと、初期設定で足せることを言う。
@@ -49,15 +49,15 @@ function resolvedInSettings(item: SettingsTargetItem): boolean {
 /**
  * 印の文から移る、設定の画面の行き先を決める。
  *
- * 印の文を出す項目(着手待ちか一時停止)で、プロダクトが決まっていて、設定の画面で解く印のときだけ移れる。
+ * 印の文を出すタスク(着手待ちか一時停止)で、プロダクトが決まっていて、設定の画面で解く印のときだけ移れる。
  * 設定の画面で解くのは、設定のファイルがないこと、プロダクトにリポジトリがないこと、
  * 設定のファイルの形が正しくないこと、リポジトリを使えないこと(見つからない、owner が違う、push できない、アーカイブ)、
  * 拡張リポジトリを使ってはいけないこと、取り込めないこと、その中身が正しくないことである。
  * 拡張リポジトリの理由は、行き先のリポジトリの行を持たない(`repository` は null で、着いたときに、どの行にもフォーカスを移さない)。
- * プロダクトやリポジトリを選ぶ印(`no_product`、`repository_not_chosen`)は、項目の編集で直すので移らない。
+ * プロダクトやリポジトリを選ぶ印(`no_product`、`repository_not_chosen`)は、タスクの編集で直すので移らない。
  * 状態の条件は、印の文を出す条件(`run-labels.ts` の `startBlockerText`)と揃える。
  *
- * @param item 作業項目の状態、着手できない理由、効いているプロダクトの ID と使うリポジトリ。
+ * @param item タスクの状態、着手できない理由、効いているプロダクトの ID と使うリポジトリ。
  * @returns 移る先のプロダクトと、フォーカスを受ける行のリポジトリ。移れなければ null。
  */
 export function settingsTarget(

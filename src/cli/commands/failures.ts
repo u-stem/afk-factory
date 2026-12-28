@@ -57,7 +57,7 @@ export const failuresCommand: CommandSpec = {
     ["afkctl failures", "同じ失敗が繰り返していないかを見る"],
     [
       "afkctl failures --since 2026-12-01 --until 2026-12-06",
-      "期間を決めて見る。作業項目の ID は afkctl show に渡せる",
+      "期間を決めて見る。タスクの ID は afkctl show に渡せる",
     ],
     [
       "afkctl failures --claude-code-version 2.1.348",

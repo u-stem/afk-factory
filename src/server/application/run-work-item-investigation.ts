@@ -20,10 +20,10 @@ import { proseOrNothing } from "@/server/domain/pr-text-answer";
 import type { FailureKind } from "@/server/domain/run";
 
 /**
- * 調査の項目の、設定のファイルを読む。
+ * 調査のタスクの、設定のファイルを読む。
  *
  * 調査は、設定のファイルを求めない。ないか、壊れていれば、設定なし(`setup` を流さない)で進める。
- * あれば、実装の項目と同じく、`setup` を流す。調査は、コードを動かして確かめることがあるため。
+ * あれば、実装のタスクと同じく、`setup` を流す。調査は、コードを動かして確かめることがあるため。
  *
  * @param flow 実行の流れ。
  * @param sha 設定を読むコミット。

@@ -39,7 +39,7 @@ async function expectLastStatementUnderBar(page: Page): Promise<void> {
 test("the link to the parent opens it from the top, and going back returns to the link", async ({
   page,
 }) => {
-  // サブ項目の並びが、画面の外にある高さにする。
+  // サブタスクの並びが、画面の外にある高さにする。
   await page.setViewportSize({ width: 1280, height: 320 });
   await openScreen(
     page,
@@ -127,7 +127,7 @@ test("going back to the last statement returns to the link that was opened", asy
 }) => {
   await page.setViewportSize({ width: 1280, height: 240 });
   const origin = showcasePath("/items/:merged").split("/").at(-1) ?? "";
-  // 作業ログと、別の項目へのリンクを、両方持つ見本はない。応答に、元の項目を足す。
+  // 作業ログと、別のタスクへのリンクを、両方持つ見本はない。応答に、元のタスクを足す。
   await page.route(/\/api\/work-items\/[^/]+$/, async (route) => {
     const response = await route.fetch();
     const item: Record<string, unknown> = await response.json();
@@ -146,7 +146,7 @@ test("going back to the last statement returns to the link that was opened", asy
   );
   const link = page
     .getByRole("main")
-    .getByRole("link", { name: /^元の項目 AFK-1\b/ });
+    .getByRole("link", { name: /^元のタスク AFK-1\b/ });
 
   await link.press("Enter");
   await expect(page).toHaveURL(new RegExp(origin));

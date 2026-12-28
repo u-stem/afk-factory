@@ -9,7 +9,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 
 type Entries = readonly { readonly kind: ChangeRequestEntryKind }[];
 
-/** 見通しを決めるのに読む、PR のレビューの項目。 */
+/** 見通しを決めるのに読む、PR のレビューのタスク。 */
 type ReviewFacts = {
   readonly status: WorkItemStatus;
   /** 確認待ちのレビューが、指摘を渡すことか、その修正か、再レビューを待っているもの(`FindingFixProgress.waitOf`)。 */
@@ -41,7 +41,7 @@ function awaitsFindingFix(review: ReviewFacts): boolean {
  *   - 指摘を渡す前の待ち(`handoff_pending`)は、当てない。解消の push で先頭が動くと、その指摘は渡らず(`head_moved`)、再レビューも始まらないため
  *
  * @param entries 修正の依頼の中身。
- * @param review PR のレビューの項目。なければ null。
+ * @param review PR のレビューのタスク。なければ null。
  */
 export function reviewMayRunAfterFix(
   entries: Entries,
@@ -65,7 +65,7 @@ export function reviewMayRunAfterFix(
  * 止まっているレビューも、依頼が始まる前にまた進むと、指摘に差し替えうる。
  *
  * @param entries 並んでいる依頼の中身。
- * @param review PR のレビューの項目。なければ null。
+ * @param review PR のレビューのタスク。なければ null。
  * @param undecided 指摘の扱いが決まるのを、依頼が待っているか(`isHeldByReview`)。
  */
 export function findingsMayReplace(
@@ -84,11 +84,11 @@ export function findingsMayReplace(
 }
 
 /**
- * 項目の PR がマージ済みかを答える。マージの後は、並んだまま残った依頼を始めない。
+ * タスクの PR がマージ済みかを答える。マージの後は、並んだまま残った依頼を始めない。
  *
  * 理由のある完了(変更不要など)と、最新の実行が PR を持たない完了は、マージではない。
  *
- * @param item 項目の状態と、完了の理由(PR のマージで完了にした項目は null)と、最新の実行の PR の番号(なければ null)。
+ * @param item タスクの状態と、完了の理由(PR のマージで完了にしたタスクは null)と、最新の実行の PR の番号(なければ null)。
  */
 export function isPullRequestMerged(item: {
   readonly status: WorkItemStatus;

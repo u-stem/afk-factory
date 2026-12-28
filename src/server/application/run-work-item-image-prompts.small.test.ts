@@ -50,7 +50,7 @@ describe("runImagesPrompt", () => {
     expect(
       linesOf({ files: [{ ...PASTED, fromParent: true }], missing: [] }),
     ).toContain(
-      "- 画像1（親の作業項目の画像）: /data/runs/run-1/images/image-1.png",
+      "- 画像1（親のタスクの画像）: /data/runs/run-1/images/image-1.png",
     );
   });
 

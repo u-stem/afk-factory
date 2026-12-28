@@ -57,13 +57,13 @@ import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED = "pr_merged";
 
-// 監査の作業項目の、追加元。値は domain が決める(`WorkItemSource`)。
+// 監査のタスクの、追加元。値は domain が決める(`WorkItemSource`)。
 const AUDIT = "audit";
 
 // 抜き取りの監査を足した理由。値は domain が決める(`AuditBasis`)。
 const SAMPLE = "sample";
 
-// 指摘を、元の項目の修正に渡した判断。値は domain が決める(`HandoffOutcome`)。
+// 指摘を、元のタスクの修正に渡した判断。値は domain が決める(`HandoffOutcome`)。
 const HANDED_OFF = "handed_off";
 
 // ある時刻より後に足した、抜き取りの監査の数。足した理由が、決めた値にない行があれば、行の ID を付けた例外を投げる(CHECK を付けないため)。
@@ -279,7 +279,7 @@ export function createSqliteMergedAuditStore(
       .innerJoin(workItems, eq(workItems.id, runs.workItemId))
       .where(
         and(
-          // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了した項目を見直す。
+          // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了したタスクを見直す。
           eq(workItems.status, "done"),
           isNotNull(runs.mergeCommitSha),
           isNotNull(runs.prNumber),
@@ -435,7 +435,7 @@ export function createSqliteMergedAuditStore(
     },
 
     add({ item, audit }) {
-      // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、抜き取りの1日の数と、同じ PR を2度見ないことの確かめが、効かなくなるため。
+      // タスクと記録は、1つのトランザクションで書く。記録のない監査のタスクが残ると、抜き取りの1日の数と、同じ PR を2度見ないことの確かめが、効かなくなるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       // 同じ実行の監査の有無と、終わっていない監査の数と、1日の間に足した抜き取りの数は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えず、同じ PR の監査が2つにならないため。
       return db.transaction(

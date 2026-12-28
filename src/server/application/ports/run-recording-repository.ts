@@ -22,9 +22,9 @@ export interface RunRecordingRepository {
    */
   findByRun(runId: string): RunRecording | undefined;
   /**
-   * 作業項目の実行の記録を返す。
+   * タスクの実行の記録を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの記録。記録のない実行は持たない。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, RunRecording>;

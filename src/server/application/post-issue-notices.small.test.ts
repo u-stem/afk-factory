@@ -342,7 +342,7 @@ describe("createPostIssueNotices", () => {
 
     await round()();
 
-    expect(logs.join("\n")).not.toContain("作業項目");
+    expect(logs.join("\n")).not.toContain("タスク");
   });
 });
 

@@ -382,9 +382,9 @@ export function revealTargetOf(input: {
 /**
  * 作業ログを見せる実行を決める。
  *
- * 指定がなければ、いちばん新しい実行にする。指定が、この項目の実行にないときは `unknown` で、画面は「見つかりません」にする。
+ * 指定がなければ、いちばん新しい実行にする。指定が、このタスクの実行にないときは `unknown` で、画面は「見つかりません」にする。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param requested 問い合わせで指定された実行の ID。指定なしなら undefined。
  * @returns 選んだ実行。実行がなければ `none`。
  */
@@ -411,7 +411,7 @@ export type LogRunOption = {
 /**
  * 回を選ぶ欄の選択肢を、回の見出しと同じ言葉で作る(「3回目 · 失敗」)。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @returns 新しい順の選択肢。
  */
 export function logRunOptions(runs: readonly LogRun[]): LogRunOption[] {
@@ -424,7 +424,7 @@ export function logRunOptions(runs: readonly LogRun[]): LogRunOption[] {
 /**
  * 回を選ぶ欄を出すか。選べる回が2つ以上あるときだけ。
  *
- * @param runs 作業項目の実行。
+ * @param runs タスクの実行。
  */
 export function showsRunPicker(runs: readonly unknown[]): boolean {
   return runs.length >= 2;

@@ -114,7 +114,7 @@ describe("leftoverDecisionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "この項目の元の Issue は、いま閉じるか残すかを選べません。",
+      message: "このタスクの元の Issue は、いま閉じるか残すかを選べません。",
     });
   });
 

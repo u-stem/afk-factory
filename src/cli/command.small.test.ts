@@ -16,7 +16,7 @@ const SPEC: CommandSpec = {
   name: "demo",
   group: "見る",
   summary: "demo",
-  positionals: [{ name: "項目" }, { name: "タイトル", joined: true }],
+  positionals: [{ name: "タスク" }, { name: "タイトル", joined: true }],
   options: {
     kind: { type: "string", short: "k", value: "種別", description: "kind" },
     done: { type: "boolean", description: "done" },
@@ -26,7 +26,7 @@ const SPEC: CommandSpec = {
   run: async () => {},
 };
 
-const ONE: CommandSpec = { ...SPEC, positionals: [{ name: "項目" }] };
+const ONE: CommandSpec = { ...SPEC, positionals: [{ name: "タスク" }] };
 
 describe("closest", () => {
   test.each([
@@ -126,7 +126,7 @@ describe("parseCommandArgs", () => {
 
   test("asks for a missing positional", () => {
     expect(() => parseCommandArgs(SPEC, ["--done"])).toThrow(
-      "<項目> を指定してください。",
+      "<タスク> を指定してください。",
     );
   });
 
@@ -165,7 +165,7 @@ describe("takePositionals", () => {
 describe("takePositionals for a value that takes one or more", () => {
   const MANY: CommandSpec = {
     ...SPEC,
-    positionals: [{ name: "項目", many: true }],
+    positionals: [{ name: "タスク", many: true }],
   };
 
   test("keeps each value apart", () => {
@@ -178,7 +178,7 @@ describe("takePositionals for a value that takes one or more", () => {
 
   test("asks for at least one", () => {
     expect(() => takePositionals(MANY, [])).toThrow(
-      "<項目> を指定してください。",
+      "<タスク> を指定してください。",
     );
   });
 });
@@ -186,7 +186,7 @@ describe("takePositionals for a value that takes one or more", () => {
 describe("takeOptional", () => {
   const OPTIONAL: CommandSpec = {
     ...SPEC,
-    positionals: [{ name: "項目", optional: true }],
+    positionals: [{ name: "タスク", optional: true }],
   };
 
   test("returns the value that is given", () => {
@@ -232,7 +232,7 @@ describe("stringOption and flagOption", () => {
 
 const SPEC_WITHOUT_TITLE: CommandSpec = {
   ...SPEC,
-  positionals: [{ name: "項目" }],
+  positionals: [{ name: "タスク" }],
 };
 const SPEC_WITHOUT_VALUE: CommandSpec = {
   ...SPEC,

@@ -4,13 +4,13 @@ import { historyEmptyText } from "@/client/features/work-items/lib/history-empty
 
 describe("historyEmptyText", () => {
   test.each([
-    ["nothing is finished", 0, "work", "終了した作業項目はまだありません。"],
-    ["everything is shown", 3, "all", "終了した作業項目はまだありません。"],
+    ["nothing is finished", 0, "work", "終了したタスクはまだありません。"],
+    ["everything is shown", 3, "all", "終了したタスクはまだありません。"],
     [
       "only reviews and audits are finished",
       3,
       "work",
-      "終了した作業項目は、レビューと監査のほかにありません。",
+      "終了したタスクは、レビューと監査のほかにありません。",
     ],
   ] as const)("tells that %s", (_case, finishedCount, view, text) => {
     expect(historyEmptyText({ inProduct: false, finishedCount, view })).toBe(
@@ -23,7 +23,7 @@ describe("historyEmptyText", () => {
     (view) => {
       expect(
         historyEmptyText({ inProduct: true, finishedCount: 3, view }),
-      ).toStartWith("このプロダクトの終了した作業項目");
+      ).toStartWith("このプロダクトの終了したタスク");
     },
   );
 });

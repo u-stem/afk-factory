@@ -16,7 +16,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 /**
  * 結果の文(調査報告かレビュー報告)を書いて終える。調査とレビューの流れが共に使う。次の順に行う。
  * 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない。読むだけのレビュー(`read_only`)は、書く道具を持たないので、確かめず、残さない
- * 2. 実行の成功と、報告と、作業項目の進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、次のどちらかなら、確認待ちでなく、進行中から完了へ移す
+ * 2. 実行の成功と、報告と、タスクの進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、次のどちらかなら、確認待ちでなく、進行中から完了へ移す
  *    - 報告が「問題なし」(`isCleanAudit`)。理由は `audit_clean`
  *    - 報告の指摘が、ファクトリーの側だけで、すべて改善案に結び付いた(`isFactoryOnlyAudit`)。理由は `audit_recorded`
  *    追加元が `audit` の報告は、指摘が改善案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直す。確認待ちに回る監査も、完了になる監査も、同じ所を通る
@@ -52,7 +52,7 @@ export async function concludeReported(
       );
     }
   }
-  // ここから書き終えるまで、一時停止と中止を受けない。報告を書いた後に、作業項目を止めないため。
+  // ここから書き終えるまで、一時停止と中止を受けない。報告を書いた後に、タスクを止めないため。
   stop.enterCritical();
   const finishedAt = deps.clock.now();
   // 状態と同じトランザクションで書く。状態を移した後、消す前に落ちても、作業のフォルダとブランチが、片付けの回で消えるようにするため。
@@ -73,9 +73,9 @@ export async function concludeReported(
   // 監査の報告は、指摘が当たった改善案を読む。読めない指摘は、数えず、数だけをログに残す。
   // 案の番号を読んでから書くまでの間に、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、読んだ番号は書くときも実在する。
   const auditReading = readSightings(context, result);
-  // 実行と作業項目は、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、作業項目が進行中のまま残るため。
+  // 実行とタスクは、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、タスクが進行中のまま残るため。
   // 「問題なし」の監査と、ファクトリーの側だけの指摘を案に記録した監査は、確認待ちを通さず、同じトランザクションで完了にする。確認待ちを通すと、人の出番に出てから消えるため。
-  // 作業項目が先に動かされていれば、報告は実行に残し、そのことだけを書く。
+  // タスクが先に動かされていれば、報告は実行に残し、そのことだけを書く。
   const change: Omit<StatusChange, "reason"> = {
     at: finishedAt,
     actor: "factory",
@@ -110,7 +110,7 @@ export async function concludeReported(
     // 状態が移らなかったので、予定は書かれていない。ここで足す。
     deps.cleanups.schedule(cleanup);
   }
-  // 読めなかった指摘の数は、記録が書かれたときだけ、ログに残す。項目が先に動かされていれば、何も書いていない。
+  // 読めなかった指摘の数は、記録が書かれたときだけ、ログに残す。タスクが先に動かされていれば、何も書いていない。
   if (moved && auditReading !== undefined && auditReading.unreadable > 0) {
     deps.log(
       `Could not read the improvement proposal of ${auditReading.unreadable} finding(s) in the report of run ${run.id}`,

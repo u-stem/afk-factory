@@ -1,7 +1,7 @@
 import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
 
 /**
- * 作業項目の画面が受け取る、生きているプロダクト。作った順に並ぶ。
+ * タスクの画面が受け取る、生きているプロダクト。作った順に並ぶ。
  *
  * app が、ルートの loader が読む一覧から props で渡す。機能どうしの import を避けるため、形はこの機能が持つ。
  */
@@ -12,19 +12,19 @@ export type ProductOption = {
   readonly repositories: readonly string[];
 };
 
-/** 作業項目のプロダクトとして、画面に出すもの。 */
+/** タスクのプロダクトとして、画面に出すもの。 */
 export type ProductAttribute =
   | { readonly kind: "hidden" }
   | { readonly kind: "unassigned" }
   | { readonly kind: "product"; readonly product: ProductOption };
 
 /**
- * 作業項目のプロダクトを、画面に出す形にする。
+ * タスクのプロダクトを、画面に出す形にする。
  *
  * 生きているプロダクトが1つもなければ出さない。選択欄と行のプロダクト名と揃えるため。
  * ID が一覧にないのは、一覧が古いか読めなかったときだけで、未定と偽らずに出さない。
  *
- * @param productId 作業項目の効いているプロダクトの ID。null なら未定。
+ * @param productId タスクの効いているプロダクトの ID。null なら未定。
  * @param products 生きているプロダクトの一覧。
  * @returns 出さない(`hidden`)、未定(`unassigned`)、プロダクト(`product`)のどれか。
  */
@@ -59,7 +59,7 @@ export function initialProductId(
 }
 
 /**
- * 作業項目のプロダクトとして、今も選べる値かを判定する。未定はいつも選べる。
+ * タスクのプロダクトとして、今も選べる値かを判定する。未定はいつも選べる。
  *
  * @param productId 選んだプロダクトの ID。null なら未定。
  * @param aliveProductIds 生きているプロダクトの ID。

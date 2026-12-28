@@ -147,7 +147,7 @@ type Setup = {
   readonly logs?: Readonly<Record<string, WorkLogSource | Error>>;
   /** 起動の記録を持つ実行の ID。 */
   readonly launched?: readonly string[];
-  /** 作業項目の、今の実行のほかの実行。新しい順。 */
+  /** タスクの、今の実行のほかの実行。新しい順。 */
   readonly others?: readonly Partial<Run>[];
   /** 保存の失敗。 */
   readonly saveFails?: true;

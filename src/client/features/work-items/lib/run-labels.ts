@@ -95,9 +95,9 @@ export function hasClockText(
 /**
  * 一覧の行に、時刻とともに変わるものがあるか。あれば、分の境目ごとに描き直す。
  *
- * 実行の表示(`hasClockText`)のほか、開始日時を持つ着手待ちと保留の項目も含む。時刻が来たら、読み直さなくても、予約から着手待ちへ移すため。
+ * 実行の表示(`hasClockText`)のほか、開始日時を持つ着手待ちと保留のタスクも含む。時刻が来たら、読み直さなくても、予約から着手待ちへ移すため。
  *
- * @param item 行の作業項目。
+ * @param item 行のタスク。
  */
 export function hasClockRow(
   item: Pick<WorkItemSummary, "status" | "run" | "startAfter">,

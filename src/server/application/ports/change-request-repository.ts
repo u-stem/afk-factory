@@ -82,12 +82,12 @@ export interface ChangeRequestRepository {
   add(request: NewChangeRequest): void;
 
   /**
-   * 作業項目の、並んでいる依頼の末尾に、中身を足す。足せなければ、何も書かない。
+   * タスクの、並んでいる依頼の末尾に、中身を足す。足せなければ、何も書かない。
    *
    * 確かめと書き込みは、1つのトランザクションで行う。実行を始めた依頼の中身は、変えない。
    * 並び順は、今の最後の次から、渡した順に振る。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @param entries 足す中身。空なら何も書かず `none` を返す。
    * @param maxEntries 1つの依頼が持てる中身の数。今ある数に足すと超えるときは、足さない。
    * @returns 足したら `appended`。並んでいる依頼がないか、足す中身がなければ `none`。超えるなら `full`。
@@ -99,9 +99,9 @@ export interface ChangeRequestRepository {
   ): AppendResult;
 
   /**
-   * 作業項目の、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。
+   * タスクの、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。
    *
-   * 並んでいる依頼は、作業項目ごとに1件までである。DB の一意の制約が、2件目の追加を断る。
+   * 並んでいる依頼は、タスクごとに1件までである。DB の一意の制約が、2件目の追加を断る。
    */
   findQueued(workItemId: string): ChangeRequest | undefined;
 
@@ -116,9 +116,9 @@ export interface ChangeRequestRepository {
   findByRunId(runId: string): ChangeRequest | undefined;
 
   /**
-   * すべての作業項目の、実行を始めていない、取り下げていない依頼を、依頼した時刻の古い順に返す。
+   * すべてのタスクの、実行を始めていない、取り下げていない依頼を、依頼した時刻の古い順に返す。
    *
-   * 依頼した時刻が同じなら、ID の順にする。実行を始めるかどうかは、呼ぶ側が項目の状態から決める。
+   * 依頼した時刻が同じなら、ID の順にする。実行を始めるかどうかは、呼ぶ側がタスクの状態から決める。
    */
   listQueued(): readonly ChangeRequest[];
 
@@ -143,18 +143,18 @@ export interface ChangeRequestRepository {
   clearReplies(entryIds: readonly string[]): void;
 
   /**
-   * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。状況のタブが、実行ごとの依頼を読むのに使う。
+   * タスクの、実行を始めた依頼を返す。取り下げた依頼も含む。状況のタブが、実行ごとの依頼を読むのに使う。
    *
    * 順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
    */
   listStartedByWorkItem(workItemId: string): readonly ChangeRequest[];
 
   /**
-   * 作業項目の、1つの PR への依頼すべての印を返す。実行を始めた依頼、並んでいる依頼、取り下げた依頼を含む。
+   * タスクの、1つの PR への依頼すべての印を返す。実行を始めた依頼、並んでいる依頼、取り下げた依頼を含む。
    *
    * 中身は読まない。順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
    */
   listMarksByPullRequest(
@@ -177,14 +177,14 @@ export interface ChangeRequestRepository {
   lastAutomaticAttempt(originRunId: string): AutomaticAttempt | undefined;
 
   /**
-   * 作業項目の、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
+   * タスクの、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
    *
    * 種別と文だけを書き換え、ID と並び順は変えない。
    * 持ち越す中身があれば、その依頼の先頭に足し、今ある中身は、その後ろに続ける。
    * 替えるのも足すのも、1つのトランザクションで行うので、途中の状態は読まれない。
    * 実行を始めた依頼と、取り下げた依頼は、替えない。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @param entry 替える先の種別(`conflict`)と、決まった文。
    * @param carried 依頼の先頭に足す、持ち越した中身。ない(空)ときは、何も足さない。
    * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false(このときは何も足さない)。
@@ -196,11 +196,11 @@ export interface ChangeRequestRepository {
   ): boolean;
 
   /**
-   * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。
+   * タスクの、実行を始めていない、取り下げていない依頼を、取り下げる。
    *
    * 確かめと書き込みは、1つの文で行う。実行を始めた依頼を、取り下げないため。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @param at 取り下げた時刻。
    * @returns 取り下げたら true。取り下げる依頼がなければ false。
    */

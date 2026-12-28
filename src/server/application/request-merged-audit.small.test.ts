@@ -74,7 +74,7 @@ type Options = {
   registered?: readonly string[];
   /** 書く直前に、別の監査が先に足されていた。 */
   refused?: boolean;
-  /** 足した項目を読み戻せない。 */
+  /** 足したタスクを読み戻せない。 */
   lost?: boolean;
   proposals?: readonly KnownAuditProposal[];
   /** 置き先のプロダクトを読めない。 */

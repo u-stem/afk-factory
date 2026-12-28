@@ -208,7 +208,7 @@ describe("the dearu config", () => {
     );
 
     expect(findings.map(({ message }) => message).join("\n")).toContain(
-      "ワークアイテム => 作業項目",
+      "ワークアイテム => タスク",
     );
   });
 

@@ -10,10 +10,10 @@ import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
- * 監査の指摘の後の「不具合の項目を足す」。押すと、指摘をもとにした入力で、足すダイアログを開く(`useAddDefectFromFinding`)。
+ * 監査の指摘の後の「不具合のタスクを足す」。押すと、指摘をもとにした入力で、足すダイアログを開く(`useAddDefectFromFinding`)。
  *
- * 見た目は、改善案の「作業項目を足す」と同じく、枠も地もない小さなボタンにする。
- * 元の項目を読んでいる間は、押せない見た目と読み上げ(`aria-disabled`、`aria-busy`)にして、フォーカスは受けたまま残す。
+ * 見た目は、改善案の「タスクを足す」と同じく、枠も地もない小さなボタンにする。
+ * 元のタスクを読んでいる間は、押せない見た目と読み上げ(`aria-disabled`、`aria-busy`)にして、フォーカスは受けたまま残す。
  * 同じ名前のボタンが指摘ごとに並ぶので、読み上げには、指摘の見出し(`describedBy`)を添える。
  */
 export function AddDefectButton({
@@ -47,7 +47,7 @@ export function AddDefectButton({
       >
         <PendingLabel pending={add.pending} pendingText="読み込み中">
           <PlusIcon aria-hidden="true" />
-          不具合の項目を足す
+          不具合のタスクを足す
         </PendingLabel>
       </m.button>
     </Button>

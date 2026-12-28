@@ -51,7 +51,7 @@ type ApiExtensionFieldError = ExtensionFieldError | InvalidType;
 type ApiExtensionRepositoryFieldError =
   ExtensionRepositoryFieldError | InvalidType;
 
-// 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
+// 使うタスクがあってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
 const REPOSITORY_IN_USE = { code: "in_use" } as const;
 
 // 拡張リポジトリの結び直しと外す操作が、前提とぶつかったときの答え。`code` を文字列の型に広げないため、`as const` にする。
@@ -208,7 +208,7 @@ export function productRoutes(useCases: ApiUseCases) {
           c.req.valid("json"),
         );
         if (result.ok) return c.body(null, 204);
-        // 使う項目があって外さないのは、今の状態とのぶつかりなので 409 にする。画面は `code` で、断りか確かめかを見分ける。
+        // 使うタスクがあって外さないのは、今の状態とのぶつかりなので 409 にする。画面は `code` で、断りか確かめかを見分ける。
         // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
         switch (result.reason) {
           case "confirm_required":

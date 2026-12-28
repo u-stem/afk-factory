@@ -10,7 +10,7 @@ import {
 } from "@/server/domain/closing-reference";
 import type { RepositoryOwner } from "@/server/domain/repository-identity";
 
-/** 閉じる語を調べるのに使う、元の Issue を読む保存先と、分けたサブ項目の親を読む保存先と、リポジトリの行を読む保存先と、git。 */
+/** 閉じる語を調べるのに使う、元の Issue を読む保存先と、分けたサブタスクの親を読む保存先と、リポジトリの行を読む保存先と、git。 */
 export type ClosingDeps = {
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   readonly splits: Pick<WorkItemSplitRepository, "findParentOf">;
@@ -19,16 +19,16 @@ export type ClosingDeps = {
 };
 
 /**
- * 作業項目の元の Issue と、PR を作るリポジトリを読む。
+ * タスクの元の Issue と、PR を作るリポジトリを読む。
  *
  * PR のリポジトリの ID は、プロダクトに登録した行から読む。ID を持たない行は、名前で見分ける(`factoryClosedIssue`)。
- * 項目に元の Issue がなく、設計で分けたサブ項目なら、親の元の Issue を、閉じない(`closes` が false)で返す。
- * サブ項目の PR は、親の Issue を参照するだけで閉じない。親の Issue は、サブ項目がすべて完了したときに、ファクトリーが閉じる。
+ * タスクに元の Issue がなく、設計で分けたサブタスクなら、親の元の Issue を、閉じない(`closes` が false)で返す。
+ * サブタスクの PR は、親の Issue を参照するだけで閉じない。親の Issue は、サブタスクがすべて完了したときに、ファクトリーが閉じる。
  *
- * @param deps 元の Issue と、分けたサブ項目の親と、リポジトリの行を読む保存先。
- * @param run 作業項目の ID と、PR を作るリポジトリの名前。
- * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。
- * @returns Issue から足した項目か、Issue から足した親のサブ項目なら、その Issue と PR のリポジトリと、閉じるか。そうでなければ undefined。
+ * @param deps 元の Issue と、分けたサブタスクの親と、リポジトリの行を読む保存先。
+ * @param run タスクの ID と、PR を作るリポジトリの名前。
+ * @param productId タスクが今使うプロダクトの ID。決まっていなければ null。
+ * @returns Issue から足したタスクか、Issue から足した親のサブタスクなら、その Issue と PR のリポジトリと、閉じるか。そうでなければ undefined。
  */
 export function closingTarget(
   deps: Pick<ClosingDeps, "issues" | "splits" | "products">,
@@ -68,8 +68,8 @@ export function closingTarget(
  * ファクトリーが PR の本文で閉じる Issue は、閉じるのが決まりなので、数えない。
  *
  * @param deps 元の Issue と、リポジトリの行を読む保存先と、git。
- * @param run 作業項目の ID と、PR を作るリポジトリの名前。
- * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。
+ * @param run タスクの ID と、PR を作るリポジトリの名前。
+ * @param productId タスクが今使うプロダクトの ID。決まっていなければ null。
  * @param from 範囲の起点のコミット。含めない。PR ぜんたいの起点を渡す。
  * @param to 範囲の終わりのコミット。含める。
  * @returns 参照の表記(`#12`、`acme/api#3`。出てきた順)と、長すぎて最後まで読めなかったコミット。閉じる語がなければ、どちらも空。
@@ -93,8 +93,8 @@ export async function readCommitClosingReferences(
  * その Issue を閉じるのは、コミットのメッセージの閉じる語だけになるため。
  *
  * @param deps 元の Issue と、リポジトリの行を読む保存先と、git。
- * @param run 作業項目の ID と、PR を作るリポジトリの名前。
- * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。
+ * @param run タスクの ID と、PR を作るリポジトリの名前。
+ * @param productId タスクが今使うプロダクトの ID。決まっていなければ null。
  * @param from 範囲の起点のコミット。含めない。PR ぜんたいの起点を渡す。
  * @param to 範囲の終わりのコミット。含める。
  * @returns `closing` は、ファクトリーの行が Issue を閉じるときの参照。`keepingOpen` は、閉じないときの参照。
@@ -114,7 +114,7 @@ export async function readCommitClosingReadings(
   return {
     closing: commitClosingReferences(
       commits,
-      // サブ項目の PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、人の確認が要る印に数える。
+      // サブタスクの PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、人の確認が要る印に数える。
       target === undefined || !target.closes
         ? undefined
         : factoryClosedIssue(target.issue, target.pullRequest),

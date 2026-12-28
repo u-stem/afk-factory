@@ -22,7 +22,7 @@ export type WorkflowChanges = (typeof WORKFLOW_CHANGES)[number];
  * CI のファイルの変更を、push の前に止めるかを答える。
  *
  * 設定のファイルは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)から読んだものを使う。エージェントが書き換えても、その実行の決まりは変わらない。
- * 初期設定の項目は、設定のファイルがまだないので null で、止める。
+ * 初期設定のタスクは、設定のファイルがまだないので null で、止める。
  *
  * @param config 準備で決めたコミットから読んだ設定。なければ null。
  */
@@ -48,7 +48,7 @@ export type CheckKind = (typeof CHECK_KINDS)[number];
 
 /**
  * 設定のファイルの形の上限。
- * 初期設定の項目の検証(`configViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
+ * 初期設定のタスクの検証(`configViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */
 export const CONFIG_LIMITS = {
   setupCommands: 10,

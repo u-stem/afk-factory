@@ -72,7 +72,7 @@ describe("ISSUE_LABEL_DESCRIPTION", () => {
   test("says what the label is for and what an empty field means", () => {
     expect(ISSUE_LABEL_DESCRIPTION).toEqual([
       plain(
-        "作業項目として足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
+        "タスクとして足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
       ),
       quotedLabel("Issue と PR のラベル"),
       plain("を使います。"),

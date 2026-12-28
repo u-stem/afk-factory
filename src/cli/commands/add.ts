@@ -58,8 +58,8 @@ type Requested = {
   readonly recording: boolean;
 };
 
-// 古いサーバーは、知らない `hold` と `source` と `startAfter` と `recording` を黙って捨て、着手待ちの項目を作る。
-// 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
+// 古いサーバーは、知らない `hold` と `source` と `startAfter` と `recording` を黙って捨て、着手待ちのタスクを作る。
+// 頼んだとおりに足せたかを、読み戻したタスクで確かめ、食い違いを失敗の文にする。
 function mismatch(
   added: Safe<WorkItemDetail>,
   { hold: holdRequested, startAfter, recording }: Requested,
@@ -100,15 +100,15 @@ function mismatch(
   const [first, ...others] = problems;
   if (first === undefined) return undefined;
   hints.unshift(...others);
-  // `--json` は、失敗では何も出さない。足した項目は残るので、手を打てるよう、ID は失敗の文に添える。
-  if (json) hints.push(`足した項目の ID: ${added.id}`);
+  // `--json` は、失敗では何も出さない。足したタスクは残るので、手を打てるよう、ID は失敗の文に添える。
+  if (json) hints.push(`足したタスクの ID: ${added.id}`);
   hints.push(
     "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
   );
   return failure(first, hints.join("\n"));
 }
 
-// 足した項目の画面の URL。端末では、押して開ける。
+// 足したタスクの画面の URL。端末では、押して開ける。
 function printScreen(context: Context, id: string): void {
   printDetail(
     context,
@@ -116,7 +116,7 @@ function printScreen(context: Context, id: string): void {
   );
 }
 
-// 足した項目を読み戻せなかったときに、確かめられなかった指定を、1行ずつ書く。
+// 足したタスクを読み戻せなかったときに、確かめられなかった指定を、1行ずつ書く。
 function warnUnverified(
   context: Context,
   id: string,
@@ -124,18 +124,18 @@ function warnUnverified(
 ): void {
   if (hold) {
     context.io.err(
-      "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+      "保留で足すよう頼みましたが、足したタスクを読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
     );
   }
   if (startAfter !== undefined) {
     context.io.err(
-      "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      "足したタスクを読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
     );
   }
   // 一覧には出さない値なので、詳細で確かめてもらう。
   if (recording) {
     context.io.err(
-      `足した項目を読み戻せなかったので、「${FIELD_LABELS.recording}」が入になったかは確かめていません。afkctl show ${toSafe(id)} で確かめてください。\n`,
+      `足したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が入になったかは確かめていません。afkctl show ${toSafe(id)} で確かめてください。\n`,
     );
   }
 }
@@ -156,7 +156,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const patternText = stringOption(args, "pattern");
   const pattern =
     patternText === undefined ? undefined : parsePattern(patternText);
-  // 原因の項目は、ほかの指定を確かめた後に引く。指定が読めなければ、何も足さない。
+  // 原因のタスクは、ほかの指定を確かめた後に引く。指定が読めなければ、何も足さない。
   const cause =
     causeText === undefined
       ? undefined
@@ -250,7 +250,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const addCommand: CommandSpec = {
   name: "add",
   group: "足す・直す",
-  summary: "作業項目を足す",
+  summary: "タスクを足す",
   positionals: [{ name: "タイトル", joined: true }],
   options: {
     ...ITEM_FIELD_OPTIONS,
@@ -269,7 +269,7 @@ export const addCommand: CommandSpec = {
     ["afkctl add ログインのエラーを直す --kind bug", "種別を選んで足す"],
     [
       "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
-      "原因の項目（不具合だけが持てる）を結んで足す",
+      "原因のタスク（不具合だけが持てる）を結んで足す",
     ],
     [
       "afkctl add 依存を上げる --start-after '12-24 17:00'",

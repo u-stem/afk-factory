@@ -1,10 +1,10 @@
 /**
  * 指摘の修正を待つレビューの見本。一覧の進行中に並ぶ。
  *
- * ファクトリーが作った PR のレビューが指摘を書き、元の項目が、その修正の実行を始めた後の形で足す。
+ * ファクトリーが作った PR のレビューが指摘を書き、元のタスクが、その修正の実行を始めた後の形で足す。
  *
  * 修正の実行は、利用者が一時停止した形にする。進行中の実行は、サーバーが起動のときに一時停止にするので、見本に書けないため。
- * 一時停止の修正の実行も、サーバーは「直している」とみなすので、自動進行と「PR のレビュー」が切でも、レビューの項目は待ちになる。
+ * 一時停止の修正の実行も、サーバーは「直している」とみなすので、自動進行と「PR のレビュー」が切でも、レビューのタスクは待ちになる。
  */
 
 import type { ShowcaseContext } from "./context";
@@ -12,16 +12,16 @@ import { seedFindingFixStart } from "./skipped-rereview";
 
 const ORIGIN_KEY = "fix-paused";
 
-/** 指摘の修正を待つ、レビューの項目の鍵。 */
+/** 指摘の修正を待つ、レビューのタスクの鍵。 */
 export const FIX_WAITING_REVIEW_KEY = "review-fix-waiting";
 
 const CREATED_AGO_MINUTES = 300;
 const FIX_ACTIVE_MINUTES = 4;
-// 修正の実行は、元の項目を登録した45分後に始まる(`seedFindingFixStart`)。
+// 修正の実行は、元のタスクを登録した45分後に始まる(`seedFindingFixStart`)。
 const PAUSED_AGO_MINUTES = CREATED_AGO_MINUTES - 45 - FIX_ACTIVE_MINUTES;
 
 /**
- * 修正の途中で一時停止した元の項目と、その修正を待つレビューの項目を足す。
+ * 修正の途中で一時停止した元のタスクと、その修正を待つレビューのタスクを足す。
  *
  * @param context 見本を書く道具。
  */

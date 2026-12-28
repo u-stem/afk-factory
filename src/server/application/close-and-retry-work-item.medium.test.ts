@@ -24,7 +24,7 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、PR を閉じてやり直す流れを通す。
 // 閉じた理由、履歴、片付けが、段ごとに失敗したときも、期待どおりに残るかを確かめる。
-// 同じ項目を、PR の取り込みと同時に終えようとしたときの、順番ごとの結果も確かめる。
+// 同じタスクを、PR の取り込みと同時に終えようとしたときの、順番ごとの結果も確かめる。
 
 const AT = new Date("2026-12-09T09:00:00.000Z");
 const CLOSED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -41,7 +41,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。依頼 request-1 が並んでいる。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク item-a。依頼 request-1 が並んでいる。
 function inReview() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -399,7 +399,7 @@ describe("closing a pull request and starting over", () => {
   });
 
   describe("when a queued change request starts while gh reads the state", () => {
-    // 並んでいた依頼が自動で始まり、項目が進行中になる。
+    // 並んでいた依頼が自動で始まり、タスクが進行中になる。
     function startRevision() {
       createSqliteWorkItemRepository(db).startRevision({
         requestId: "request-1",
@@ -527,7 +527,7 @@ describe("closing a pull request and starting over", () => {
   });
 
   describe("when the pull request sync races with it", () => {
-    // 取り込みが、閉じている間に、PR が閉じたことを見つけて、項目を終える。
+    // 取り込みが、閉じている間に、PR が閉じたことを見つけて、タスクを終える。
     const syncFinishesFirst = (syncWith: SyncWith) => syncWith("closed")();
 
     test("finishes the start over when the sync finishes the item while gh closes the pull request", async () => {
@@ -593,7 +593,7 @@ describe("closing a pull request and starting over", () => {
     test("does not touch the item again when the sync answers after the retry", async () => {
       const { closeAndRetry, syncWith, items } = build();
       inReview();
-      // 取り込みが、確認待ちの項目を読んだ後、PR の状態の答えを待つ間に、閉じてやり直すが終わる。
+      // 取り込みが、確認待ちのタスクを読んだ後、PR の状態の答えを待つ間に、閉じてやり直すが終わる。
       const sync = syncWith("closed", async () => {
         await closeAndRetry("item-a", { closeReason: "approach", prNumber: 7 });
       });

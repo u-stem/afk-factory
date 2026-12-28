@@ -17,7 +17,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-views";
 
 /**
- * 履歴に並べる項目を選ぶ選択欄。枠を付けずに控えめに置く。
+ * 履歴に並べるタスクを選ぶ選択欄。枠を付けずに控えめに置く。
  *
  * 選んだ値は URL が持つ。読み終えるのを待たずに見た目を替えるため、履歴にいる間は、移り先を含む今の URL から読む。
  * ほかの画面へ移る間は、前の画面が出たままになるので、読んだ一覧の値(`shown`)を出し続ける。見た目が一瞬替わらないようにするため。
@@ -44,7 +44,7 @@ export function DoneFilterSelect({
     >
       <SelectTrigger
         size="sm"
-        aria-label="並べる項目"
+        aria-label="並べるタスク"
         className="border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-accent/60 hover:text-foreground dark:bg-transparent dark:hover:bg-accent/60"
       >
         <ListFilterIcon aria-hidden="true" />

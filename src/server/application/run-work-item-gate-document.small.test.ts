@@ -140,7 +140,7 @@ const LONG_CRITERIA = Array.from(
   () => "c".repeat(REQUIREMENTS_FIELD_LIMITS.acceptanceCriterion),
 );
 
-// 1件目のサブ項目の説明が、欄の上限の内側でも、受け持つ受け入れ条件(`LONG_CRITERIA`)を足すと、作業項目の説明の上限を超える設計。
+// 1件目のサブタスクの説明が、欄の上限の内側でも、受け持つ受け入れ条件(`LONG_CRITERIA`)を足すと、タスクの説明の上限を超える設計。
 const DESIGN_WITH_LONG_CHILD: Design = {
   ...CASES.design.content,
   split: {
@@ -1167,7 +1167,7 @@ describe("the design after the requirements, in the pattern that has both", () =
 
     await world.run();
 
-    expect(world.prompts[0]).toContain("この作業項目は、2件です");
+    expect(world.prompts[0]).toContain("このタスクは、2件です");
   });
 
   test("asks for a reason and no children in a pattern without requirements", async () => {
@@ -1176,7 +1176,7 @@ describe("the design after the requirements, in the pattern that has both", () =
     await world.run();
 
     expect(world.prompts[1]).toContain(
-      "この作業項目は、サブ項目に分けられません。",
+      "このタスクは、サブタスクに分けられません。",
     );
   });
 

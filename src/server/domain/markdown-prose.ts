@@ -167,7 +167,7 @@ function plainText(text: string): string[] {
  * @returns 1行の Markdown。空の文は空文字を返す。
  */
 export function proseText(text: string): string {
-  // 作業項目の画像への参照は、コードの範囲を作る前に除く。後で除くと、範囲が壊れるため。
+  // タスクの画像への参照は、コードの範囲を作る前に除く。後で除くと、範囲が壊れるため。
   const flat = withoutImageReferences(
     text.replaceAll(WHITESPACE, " ").replaceAll(INVISIBLE, ""),
   )

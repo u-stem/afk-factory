@@ -21,7 +21,7 @@ type AddWorkItemInput = {
   readonly productId: string | null;
   /** 選んだリポジトリの正式な表記。null なら選んでいない。 */
   readonly repository: string | null;
-  /** 原因の項目の ID。省くか null なら、結ばない。種別が不具合のときだけ結べる。 */
+  /** 原因のタスクの ID。省くか null なら、結ばない。種別が不具合のときだけ結べる。 */
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンを選んだことにする。省くと、誰も選んでいないことになり、着手の前にファクトリーが選ぶ(`needsPatternJudgement`)。選べるのは、種別が選べるパターンだけ。 */
   readonly pattern?: string | null | undefined;
@@ -30,8 +30,8 @@ type AddWorkItemInput = {
   /** 「録画を残す」の入切。省くと、切。種別やリポジトリの設定によらず受ける。 */
   readonly recording?: boolean | undefined;
   /**
-   * 足す項目を結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
-   * 案の行の「作業項目を足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
+   * 足すタスクを結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
+   * 案の行の「タスクを足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
    */
   readonly auditProposal?: number | undefined;
   /** 付ける画像。並びは、付ける順。省くと付けない。決まりに合うと確かめたもの(`readWorkItemImages`)だけを渡す。 */
@@ -54,19 +54,19 @@ export type AddWorkItem = (
 ) => Result<{ readonly id: string }>;
 
 /**
- * 作業項目を追加するユースケースを作る。
+ * タスクを追加するユースケースを作る。
  *
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
  * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は選べない)だけである。
  *
- * 改善案の番号(`auditProposal`)を渡されたときは、項目と案との結びを、1つのトランザクションで書く。案の扱いは変えない。
+ * 改善案の番号(`auditProposal`)を渡されたときは、タスクと案との結びを、1つのトランザクションで書く。案の扱いは変えない。
  * 案がなければ、何も書かず、`auditProposal` の `invalid_value` で断る。
  *
- * 画像(`images`)も、項目と同じトランザクションで書く。画像の欠けた項目を残さないため。
+ * 画像(`images`)も、タスクと同じトランザクションで書く。画像の欠けたタスクを残さないため。
  *
- * 足した項目が、パターンの判断を待つなら、`onJudgementWaiting` を呼ぶ。
+ * 足したタスクが、パターンの判断を待つなら、`onJudgementWaiting` を呼ぶ。
  *
- * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。`links` は、案との結びを書く保存先。
+ * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因のタスクを引くのにも使う。`links` は、案との結びを書く保存先。
  * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
  */
 export function createAddWorkItem(deps: {
@@ -75,7 +75,7 @@ export function createAddWorkItem(deps: {
   readonly links: Pick<AuditProposalLinkStore, "addLinkedWorkItem">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
-  /** 足した項目が、パターンの判断を待つときに呼ぶ。判断を急がせる。省くと、呼ばない。 */
+  /** 足したタスクが、パターンの判断を待つときに呼ぶ。判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): AddWorkItem {
   const assembler = createWorkItemAssembler(deps);
@@ -115,7 +115,7 @@ export function createAddWorkItem(deps: {
       deps.repository.add(item, images);
       return added(item);
     }
-    // 案があるかの確かめと、項目と結びの書き込みは、保存先が1つのトランザクションで行う。確かめてから書くまでに、案は消えない(案は消さない)。
+    // 案があるかの確かめと、タスクと結びの書き込みは、保存先が1つのトランザクションで行う。確かめてから書くまでに、案は消えない(案は消さない)。
     const linked = deps.links.addLinkedWorkItem({
       item,
       images,

@@ -67,7 +67,7 @@ function RegistrationGuide({ none }: { none: boolean }) {
     <div className="grid gap-3 pt-9 text-sm text-pretty text-muted-foreground">
       {none && <p>定期の確認はまだありません。</p>}
       <p>
-        <Phrases text="リポジトリに登録した確認を、決めた間隔で流します。問題が見つかると、作業項目を足します。" />
+        <Phrases text="リポジトリに登録した確認を、決めた間隔で流します。問題が見つかると、タスクを足します。" />
       </p>
       <p>
         リポジトリの{" "}

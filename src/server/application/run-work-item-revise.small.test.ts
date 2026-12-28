@@ -337,9 +337,9 @@ function countedChange(
 
 type Options = {
   run?: Run;
-  /** 作業項目の今の状態。省くと進行中。 */
+  /** タスクの今の状態。省くと進行中。 */
   itemStatus?: WorkItemStatus;
-  /** この状態へ移そうとしたときに、作業項目が先に動かされていたことにする。 */
+  /** この状態へ移そうとしたときに、タスクが先に動かされていたことにする。 */
   movedBefore?: WorkItemStatus;
   sync?: Awaited<ReturnType<GitWorkspace["sync"]>>;
   /** origin の PR のブランチの先頭。null なら、ブランチがない。省くと `REMOTE_HEAD`。 */
@@ -371,15 +371,15 @@ type Options = {
   merge?: MergeForResolution | Error;
   /** 頼まれていない衝突の解消も載せてよいとしたときに、返す PR の状態。省くと、載せない。 */
   joinable?: OpenPullRequestStatus;
-  /** 作業項目の種別。省くと、`fakeContext` の種別。 */
+  /** タスクの種別。省くと、`fakeContext` の種別。 */
   itemKind?: WorkItemKind;
-  /** この作業項目の、これより前の実行。新しい順。省くと、なし。 */
+  /** このタスクの、これより前の実行。新しい順。省くと、なし。 */
   earlierRuns?: readonly Run[];
   /** はじめから持つ、実行ごとの設計。省くと、なし。 */
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、なし。 */
   requirements?: readonly RunRequirements[];
-  /** 設計で分けたサブ項目にする。 */
+  /** 設計で分けたサブタスクにする。 */
   splitChild?: boolean;
   /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1回目である。 */
   attempts?: Readonly<Record<string, number>>;
@@ -484,7 +484,7 @@ type Options = {
   priorMutationTest?: MutationTest;
   /** 書き直した本文を走査した結果。省くと、見つからない。 */
   bodyScan?: LeakScanResult<PrTextLeakFinding>;
-  /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
+  /** タスクの元の Issue。省くと、Issue から足したタスクではない。 */
   issue?: IssueLocation;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
@@ -604,7 +604,7 @@ function setUp(options: Options = {}) {
   const objectReads: string[] = [];
   const objectScans: LeakTextInput[] = [];
   const rewritten: { number: number; body: string }[] = [];
-  // 本文の走査、push、PR の本文の書き換え、作業項目を確認待ちへ戻す書き込みが起きた順。
+  // 本文の走査、push、PR の本文の書き換え、タスクを確認待ちへ戻す書き込みが起きた順。
   const publishOrder: string[] = [];
   // 書き直した本文の走査。
   const bodyScans: LeakTextInput[] = [];
@@ -3288,7 +3288,7 @@ describe("a revision run", () => {
   });
 
   describe("when it cannot finish", () => {
-    // 失敗の種類と、作業項目が確認待ちへ戻ること、作業のフォルダを残すこと。
+    // 失敗の種類と、タスクが確認待ちへ戻ること、作業のフォルダを残すこと。
     test.each<[string, Options, string]>([
       [
         "the branch is gone from origin",
@@ -9488,7 +9488,7 @@ describe("the material that a revision run hands to the agent", () => {
   });
 
   const OVERRULED =
-    "作業項目の説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
+    "タスクの説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
 
   test("has the conditions of the requirements that a person approved, which the description cannot overrule", async () => {
     const world = setUp({ requirements: [APPROVED] });

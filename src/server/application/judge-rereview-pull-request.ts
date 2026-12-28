@@ -66,8 +66,8 @@ function pullRequestFacts(
  * 衝突の解消の記録は、GitHub を読んだ後に読む。読む間に終わった解消も、拾うためである。
  * 答えは、読んだ時点のものである。呼ぶ側は、書く前に、記録だけの確かめをもう一度行う。
  *
- * @param deps 設定、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports。
- * @param target レビューの項目と、読む PR と、修正の実行が push したコミット。
+ * @param deps 設定、タスク、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports。
+ * @param target レビューのタスクと、読む PR と、修正の実行が push したコミット。
  * @returns 判断の結果。GitHub に2回まで問い合わせるので、数秒かかることがある。
  */
 export async function judgeRereviewPullRequest(

@@ -301,7 +301,7 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
   }
 }
 
-// 分けたサブ項目の説明。
+// 分けたサブタスクの説明。
 function childItems({ word }: Sample): readonly string[] {
   return [
     itemText({
@@ -314,7 +314,7 @@ function childItems({ word }: Sample): readonly string[] {
   ];
 }
 
-// 分けたサブ項目の説明の後ろに、実行のたびに足す文。ブロック元のないときと、あるとき。
+// 分けたサブタスクの説明の後ろに、実行のたびに足す文。ブロック元のないときと、あるとき。
 function childBackgrounds({ word }: Sample): readonly string[] {
   const first: DesignChild = {
     title: word,
@@ -334,7 +334,7 @@ function childBackgrounds({ word }: Sample): readonly string[] {
   );
 }
 
-/** 測る、作業項目の説明としてエージェントに渡る文。鍵は、文を作る関数の名前である。 */
+/** 測る、タスクの説明としてエージェントに渡る文。鍵は、文を作る関数の名前である。 */
 export const TEXT_TARGETS = {
   mergedAuditText: audits,
   auditProposalDraft: proposalDrafts,

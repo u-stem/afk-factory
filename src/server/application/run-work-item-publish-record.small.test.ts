@@ -478,18 +478,18 @@ describe("factoryRecord with a review that did not finish", () => {
       const lineOf = (revision: boolean) =>
         recordWith(missing, { revision, lastChild: true })
           .split("\n")
-          .find((line) => line.startsWith("ほかのサブ項目"));
+          .find((line) => line.startsWith("ほかのサブタスク"));
 
       expect([lineOf(false), lineOf(true)]).toEqual([
-        "ほかのサブ項目の変更と合わせた確かめは、行っていません",
-        "ほかのサブ項目の変更と合わせた確かめは、PR を作ったとき、行いませんでした",
+        "ほかのサブタスクの変更と合わせた確かめは、行っていません",
+        "ほかのサブタスクの変更と合わせた確かめは、PR を作ったとき、行いませんでした",
       ]);
     },
   );
 
   test("says nothing about the others when the review of the last child finished", () => {
     expect(recordWith([REVIEWED], { lastChild: true })).not.toContain(
-      "ほかのサブ項目",
+      "ほかのサブタスク",
     );
   });
 

@@ -33,7 +33,7 @@ export type AuditTreatmentState = {
   readonly value: AuditProposalTreatment;
   /** 扱いを変える。保存と読み直しが終わると解決する。 */
   readonly choose: (next: AuditProposalTreatment) => Promise<void>;
-  /** 保存か読み直しの途中か。サーバーが項目を作る間の、ボタンの出し方を決めるのに使う。 */
+  /** 保存か読み直しの途中か。サーバーがタスクを作る間の、ボタンの出し方を決めるのに使う。 */
   readonly saving: boolean;
 };
 
@@ -43,10 +43,10 @@ export type AuditTreatmentState = {
  * 保存の扱いは、設定の選択肢(`useFactoryChoice`)と同じである。判断は `lib/audit-treatment.ts` にある。
  * 成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(選択欄の見た目が結果)。
  * 失敗したら、一覧を読み直し、見た目を読み直した値へ合わせて、エラーのトーストを出す。
- * サーバーが保存を終えた後で、応答を読めなかったときも、行にサーバーの今の扱いと、作った項目が出る。
+ * サーバーが保存を終えた後で、応答を読めなかったときも、行にサーバーの今の扱いと、作ったタスクが出る。
  * 続けて選んだときは、同じ案への保存を順に送り、保存の途中の分が残る間は、読み直した値で見た目を上書きしない。
  *
- * 「対応する」にして、サーバーが作業項目を作ったときは、読み直しの後に、「開く」を持つトーストを出す。
+ * 「対応する」にして、サーバーがタスクを作ったときは、読み直しの後に、「開く」を持つトーストを出す。
  * 設定に行き先がなければ、作らない。
  *
  * 見送ったときだけは、読み直しの後に、「元に戻す」を持つトーストを出す。
@@ -86,9 +86,9 @@ export function useAuditTreatment(
   const reload = () => router.invalidate().catch(() => undefined);
 
   // 保存して、読み直す。保存は、同じ案の前の保存の後ろに並べる。
-  // 失敗したときも読み直す。サーバーが保存を終えてから、応答を読めなかったときに、サーバーの今の扱いと、作った項目を、行に出すため。
+  // 失敗したときも読み直す。サーバーが保存を終えてから、応答を読めなかったときに、サーバーの今の扱いと、作ったタスクを、行に出すため。
   const save = async (treatment: AuditProposalTreatment) => {
-    // 順に送る保存の中で受けた、サーバーが作った項目。クロージャの代入は、型の絞り込みに載らないので、箱に入れる。
+    // 順に送る保存の中で受けた、サーバーが作ったタスク。クロージャの代入は、型の絞り込みに載らないので、箱に入れる。
     const outcome: { created?: { id: string; number: number } } = {};
     const saved = await enqueueSave(number, async () => {
       const result = await updateAuditTreatment(number, treatment);

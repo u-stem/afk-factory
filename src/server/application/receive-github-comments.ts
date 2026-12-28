@@ -50,10 +50,10 @@ export type ReceiveGithubComments = () => Promise<void>;
 /**
  * GitHub のコメントを、修正依頼として受け取るユースケースを作る。
  *
- * 確認待ちの項目ごとに、PR のコメントを GitHub から読み、受け取ってよいものだけを依頼にする。
+ * 確認待ちのタスクごとに、PR のコメントを GitHub から読み、受け取ってよいものだけを依頼にする。
  * 受け取ってよいかは、ファクトリーが決める(`judgeComment`、`judgePullRequest`、`judgeBody`)。エージェントには決めさせない。
  *
- * 1つの項目は、次の順に進める。
+ * 1つのタスクは、次の順に進める。
  * 1. 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせず、止める
  * 2. PR の印とコメントの印を読む。本文は読まない。読めない、回数の上限に当たった、のどちらかなら、この回は見送る
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットで、読み切れているときだけ進む。先頭が違うか、読み切れていなければ、その印を付けて止める(画面が理由を出す)
@@ -67,14 +67,14 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 7. 本文が空か、ファクトリーの投稿の印で始まるなら、見送ったと記録する。引用の行を含む本文は、そのまま受け取る。見送った本文は、保存もログにも書かない
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
- * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
+ * 修正の実行が動いているタスクは、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
  * 新しい依頼を作ったときと、ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときは、前の修正の実行が失敗したか中止された依頼のコメントを、先頭に持ち越す(`carriedEntries`)。
  * 回数の上限に当たったときは、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  * 新しい依頼を作ったときは、着手の確かめを促す。
  * 依頼にしたコメントには、目(`EYES`)のリアクションをつける(`addEyesReactions`)。受け取ったことを、書いた人に伝えるためである。
  * 依頼を書いて、着手の確かめを促した後に、1回だけ試す。つけられなくても、受け取りは止めない。回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  *
- * @param deps 実行、作業項目、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、リアクションをつける ports、止めている項目の置き場、設定、問い合わせを控える時刻の置き場、時刻と ID の ports、着手の確かめを促す関数。
+ * @param deps 実行、タスク、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、リアクションをつける ports、止めているタスクの置き場、設定、問い合わせを控える時刻の置き場、時刻と ID の ports、着手の確かめを促す関数。
  *   `pause` は、続けてリアクションをつける2つの間の待ち(ミリ秒を渡す)。テストは、眠らずに長さだけを控える。
  *   `log` は、見送った理由の記録。英語の1行を渡す。
  * @returns 1回分の受け取りを流す関数。GitHub に問い合わせるので、数秒かかることがある。
@@ -98,7 +98,7 @@ export function createReceiveGithubComments(deps: {
   readonly holds: CommentIntakeHolds;
   /** 人の依頼を挟まない修正の回数の上限を読む。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
-  /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
+  /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。タスクの詳細が、受け取りを再開する時刻を出すのに読む。 */
   readonly backoff: QueryBackoff;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
@@ -109,7 +109,7 @@ export function createReceiveGithubComments(deps: {
   readonly log: (message: string) => void;
 }): ReceiveGithubComments {
   const refusedReads = createRefusedReads();
-  // 1つの PR を受け取る。回数の上限に当たったら `backoff` を返し、残りの項目も控える。
+  // 1つの PR を受け取る。回数の上限に当たったら `backoff` を返し、残りのタスクも控える。
   async function receiveFor(
     origin: InReviewRun,
     prNumber: number,

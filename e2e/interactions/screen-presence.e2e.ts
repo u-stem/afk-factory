@@ -18,7 +18,7 @@ test("the screen of the Mac tells the server only when someone touches it", asyn
       answers.push(response.status());
     }
   });
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   // 席を離れた画面も、版が替わると自分で読み込み直す。開いただけでは、使っていることにならない。
   expect(answers).toEqual([]);
 

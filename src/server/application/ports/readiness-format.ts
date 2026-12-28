@@ -1,4 +1,4 @@
-/** エージェントに、作業項目の文の足りない点を挙げさせるときの、結果の形。 */
+/** エージェントに、タスクの文の足りない点を挙げさせるときの、結果の形。 */
 export type ReadinessFormat = {
   /** エージェントに渡す JSON Schema の文字列。 */
   readonly jsonSchema: string;

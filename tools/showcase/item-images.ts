@@ -1,7 +1,7 @@
 /**
- * 作業項目に付けた画像の見本。
+ * タスクに付けた画像の見本。
  *
- * 画像を2枚付けた項目と、Issue の画像を1枚も取り込めなかった項目を1つずつ足す。
+ * 画像を2枚付けたタスクと、Issue の画像を1枚も取り込めなかったタスクを1つずつ足す。
  * 画像のファイル(`item-image-wide.png` と `item-image-tall.png`)は、作り物のカートの画面を写した、小さい PNG である。
  */
 
@@ -14,13 +14,13 @@ import {
 
 import { type ShowcaseContext, stableId } from "./context";
 
-/** 画像を付けた見本の項目の題。 */
+/** 画像を付けた見本のタスクの題。 */
 export const IMAGES_TITLE = "カートの合計からクーポンの分が引かれない";
 
 const IMAGE_FILES = ["item-image-wide.png", "item-image-tall.png"] as const;
 
 /**
- * 画像の見本の項目を足す。
+ * 画像の見本のタスクを足す。
  *
  * @param context 見本を書く道具。
  */

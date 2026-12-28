@@ -63,7 +63,7 @@ export type PullRequestCi = {
    * その先頭の CI を一度も読めていなければ false。サーバーを起こし直した直後に、止まっている失敗を、動いているとしないため。
    */
   isRunning(originRunId: string, headSha: string): boolean;
-  /** `originRunIds` にない実行の記録を、すべて捨てる。確認待ちでなくなった項目と、PR が替わった項目の記録を残さないため。 */
+  /** `originRunIds` にない実行の記録を、すべて捨てる。確認待ちでなくなったタスクと、PR が替わったタスクの記録を残さないため。 */
   retain(originRunIds: ReadonlySet<string>): void;
 };
 

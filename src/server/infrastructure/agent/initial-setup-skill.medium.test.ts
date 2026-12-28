@@ -62,7 +62,7 @@ describe("the frontmatter of the setup skill", () => {
 
   test("describes when to use the skill", () => {
     expect(fields).toMatchObject({
-      description: expect.stringContaining("初期設定の作業項目を頼まれたら"),
+      description: expect.stringContaining("初期設定のタスクを頼まれたら"),
     });
   });
 });

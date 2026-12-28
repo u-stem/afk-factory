@@ -5,9 +5,9 @@ import { purgeThreshold } from "@/server/domain/retention";
 export type PurgeDeletedWorkItems = () => number;
 
 /**
- * 削除から30日を過ぎた作業項目を、完全に消すユースケースを作る。
+ * 削除から30日を過ぎたタスクを、完全に消すユースケースを作る。
  *
- * 消した作業項目の実行は、今の時刻に片付ける予定にする。片付けるのは `createCleanUpRuns` である。
+ * 消したタスクの実行は、今の時刻に片付ける予定にする。片付けるのは `createCleanUpRuns` である。
  *
  * @param deps 保存先と、時刻の ports。
  * @returns 消した数を返す関数。

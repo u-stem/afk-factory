@@ -53,7 +53,7 @@ const DECLINED: IssueDisposition = "declined";
 // 記録に書くきっかけ。値は domain が決める(`ReviewTrigger`)。
 const LABEL_TRIGGER: ReviewTrigger = "label";
 
-// PR が閉じられたための中止と、新しい項目が同じ PR をレビューしているための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+// PR が閉じられたための中止と、新しいタスクが同じ PR をレビューしているための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_CLOSED: StatusChangeReason = "pr_closed";
 
 // 再レビューを始めた、履歴の理由と、受け取り待ちの印。値は domain が決める(`StatusChangeReason`、`ReviewTrigger`)。
@@ -61,7 +61,7 @@ const REREVIEW: StatusChangeReason = "rereview";
 const RELABEL_TRIGGER: ReviewTrigger = "relabel";
 const FIX_TRIGGER: ReviewTrigger = "fix";
 
-// 同意を書き換えてよい項目の状態。値は domain が決める(`WorkItemStatus`)。
+// 同意を書き換えてよいタスクの状態。値は domain が決める(`WorkItemStatus`)。
 const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
   "todo",
   "on_hold",
@@ -118,7 +118,7 @@ export function registeredRepository(db: AppDatabase) {
   );
 }
 
-// 項目の、最も新しいレビューの投稿が、片付いているか。記録がなければ、書くものがないので、片付いている。
+// タスクの、最も新しいレビューの投稿が、片付いているか。記録がなければ、書くものがないので、片付いている。
 // 保存した報告を読み戻せないレビューも、片付いている。投稿の候補にならず、投稿の記録が、いつまでもできないため。
 function isPostSettled(
   tx: Pick<AppDatabase, "select">,
@@ -219,7 +219,7 @@ export function createSqlitePullRequestIntakeStore(
           relabelKept: relabelPendingAt !== null,
         };
       }
-      // 記録が別の項目に結び直された(ラベルの付け直しで、新しい項目ができた)ときは、この項目のレビューの記録をたどる。
+      // 記録が別のタスクに結び直された(ラベルの付け直しで、新しいタスクができた)ときは、このタスクのレビューの記録をたどる。
       const reviewed = db
         .select(columns)
         .from(githubPullRequests)
@@ -234,7 +234,7 @@ export function createSqlitePullRequestIntakeStore(
           ),
         )
         .get();
-      // 別の項目が結ばれた PR の、再レビューの待ちは、その項目のものである。この項目は、待たない。
+      // 別のタスクが結ばれた PR の、再レビューの待ちは、そのタスクのものである。このタスクは、待たない。
       return reviewed === undefined
         ? undefined
         : {
@@ -266,14 +266,14 @@ export function createSqlitePullRequestIntakeStore(
         .all();
       const items = new Map<string, ReviewItemOfPullRequest>();
       for (const row of rows) {
-        // 記録が今結んでいる項目。
+        // 記録が今結んでいるタスク。
         if (row.workItemId !== null) {
           items.set(row.workItemId, {
             workItemId: row.workItemId,
             repositoryId: row.repositoryId,
           });
         }
-        // 記録が別の項目に結び直される前に、この PR をレビューした項目。レビューした実行の項目である。
+        // 記録が別のタスクに結び直される前に、この PR をレビューしたタスク。レビューした実行のタスクである。
         const reviewed = db
           .selectDistinct({ workItemId: runs.workItemId })
           .from(pullRequestReviews)
@@ -301,7 +301,7 @@ export function createSqlitePullRequestIntakeStore(
         workItemId: null,
         decidedAt: decision.at,
       };
-      // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
+      // タスクにした記録は、書き換えない。書き換えるのは、断った記録だけである。
       db.insert(githubPullRequests)
         .values({ githubNodeId: pullRequest.id, ...values })
         .onConflictDoUpdate({
@@ -359,7 +359,7 @@ export function createSqlitePullRequestIntakeStore(
             position,
             item: { ...row, status } satisfies UnstartedReviewItem,
           }));
-      // 作業項目の並び順に返す。並び順の値は、作業項目ごとに別の値である。
+      // タスクの並び順に返す。並び順の値は、タスクごとに別の値である。
       return [...unstarted("todo"), ...unstarted("on_hold")]
         .sort((a, b) => a.position - b.position)
         .map(({ item }) => item);
@@ -427,7 +427,7 @@ export function createSqlitePullRequestIntakeStore(
               .where(eq(githubPullRequests.githubNodeId, pullRequestId))
               .run();
           };
-          // 項目が、完了か削除か、完全に消えていれば、新しい項目が要る。
+          // タスクが、完了か削除か、完全に消えていれば、新しいタスクが要る。
           if (
             workItemId === null ||
             status === null ||
@@ -436,7 +436,7 @@ export function createSqlitePullRequestIntakeStore(
           ) {
             if (replacement === null) return "needs_replacement";
             insertWorkItem(tx, replacement);
-            // 前の項目の再レビューの受け取り待ちと、まだ結んでいない返信は、新しい項目に持ち越さない。
+            // 前のタスクの再レビューの受け取り待ちと、まだ結んでいない返信は、新しいタスクに持ち越さない。
             tx.update(githubPullRequests)
               .set({
                 ...renewal,
@@ -449,7 +449,7 @@ export function createSqlitePullRequestIntakeStore(
             return "replaced";
           }
           if (RENEWABLE_STATUSES.some((candidate) => candidate === status)) {
-            // 指摘を直す修正の後の再レビューを待っていた項目は、付け直しの再レビューを待つことにする。
+            // 指摘を直す修正の後の再レビューを待っていたタスクは、付け直しの再レビューを待つことにする。
             // 同意が新しい先頭に動くので、修正の後の再レビューの数え方(`fix`)のままにせず、数え直す。
             rewrite(
               rereviewTrigger === FIX_TRIGGER
@@ -475,7 +475,7 @@ export function createSqlitePullRequestIntakeStore(
             dropUntiedReviewReplies(tx, pullRequestId);
             return "rereview";
           }
-          // 進行中と一時停止の項目は、同意を書き換えない。走っている実行は、始めたときの同意で進む。
+          // 進行中と一時停止のタスクは、同意を書き換えない。走っている実行は、始めたときの同意で進む。
           // 付け直しは捨てず、実行が終わった後に再レビューを始めるために残す(`startPendingRelabels`)。
           tx.update(githubPullRequests)
             .set({
@@ -607,7 +607,7 @@ export function createSqlitePullRequestIntakeStore(
               isNull(workItems.deletedAt),
               eq(workItems.status, status),
               registered(),
-              // 確認待ちでない項目は、結果が出た実行がすでにあるものだけである。
+              // 確認待ちでないタスクは、結果が出た実行がすでにあるものだけである。
               status === "reported"
                 ? undefined
                 : exists(
@@ -638,7 +638,7 @@ export function createSqlitePullRequestIntakeStore(
     },
 
     addItem({ item, pullRequest, triggeredAt, headSha, at }) {
-      // 作業項目と記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ PR から、作業項目がもう1つできるため。
+      // タスクと記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ PR から、タスクがもう1つできるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
         (tx) => {

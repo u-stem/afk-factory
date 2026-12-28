@@ -101,7 +101,7 @@ export function isCarriableReview(
   return unconfinedReads(mode, readsOf(row)) === null;
 }
 
-// 同じ作業項目の、ほかの実行のうち、最も新しいレビューの記録。報告がなければ(失敗か中止で終わった実行)、それを返す。
+// 同じタスクの、ほかの実行のうち、最も新しいレビューの記録。報告がなければ(失敗か中止で終わった実行)、それを返す。
 // 失敗した再レビューを、人が試し直したときに、きっかけと返信を引き継ぐために読む。
 function failedRereview(
   db: Pick<AppDatabase, "select">,

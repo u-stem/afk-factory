@@ -24,7 +24,7 @@ function conflictFailure(
     case "closed_not_retryable":
       return failure(
         CLOSE_AND_RETRY_TEXTS.closed,
-        `項目は中止になっています。やり直すには: afkctl retry ${itemNumber}`,
+        `タスクは中止になっています。やり直すには: afkctl retry ${itemNumber}`,
       );
     case "closed_not_finished":
       return failure(
@@ -72,12 +72,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** PR の確認待ちの項目の PR を閉じて、最初からやり直すコマンド。 */
+/** PR の確認待ちのタスクの PR を閉じて、最初からやり直すコマンド。 */
 export const closeAndRetryCommand: CommandSpec = {
   name: "close-and-retry",
   group: "状態を変える",
   summary: "確認待ちの PR を閉じて最初からやり直す",
-  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  positionals: [{ name: "タスク", candidates: "in-review-item" }],
   options: CLOSE_PULL_REQUEST_OPTIONS,
   examples: [
     [

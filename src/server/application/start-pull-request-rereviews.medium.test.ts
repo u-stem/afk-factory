@@ -81,7 +81,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 項目の PR ごとに、項目と、実行、レビューの記録、投稿(送った)、行のコメントを足す。項目は確認待ち。
+// タスクの PR ごとに、タスクと、実行、レビューの記録、投稿(送った)、行のコメントを足す。タスクは確認待ち。
 function addReview(
   suffix: string,
   options: {
@@ -1263,7 +1263,7 @@ describe("the text of a reply", () => {
       fakes({
         scans,
         refused,
-        // 空の本文は数えないので、読めた回にも、項目は確認待ちのまま残る。
+        // 空の本文は数えないので、読めた回にも、タスクは確認待ちのまま残る。
         contents: (ids) => ({
           ok: true,
           value: ids

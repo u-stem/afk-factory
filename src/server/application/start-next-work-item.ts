@@ -161,7 +161,7 @@ type StartNextDeps = {
     | "add"
     | "update"
   >;
-  /** 分けたサブ項目の親と、兄弟のサブ項目を読む。前のサブ項目のマージを待つかを決める(`predecessorsMerged`)。 */
+  /** 分けたサブタスクの親と、兄弟のサブタスクを読む。前のサブタスクのマージを待つかを決める(`predecessorsMerged`)。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "findParentOf" | "listChildStates"
@@ -184,7 +184,7 @@ type StartNextDeps = {
     "listAnswered" | "countUnanswered"
   >;
   readonly products: Pick<ProductRepository, "list" | "findById">;
-  /** レビューの項目が読む PR。重なりを決めるときに使う。 */
+  /** レビューのタスクが読む PR。重なりを決めるときに使う。 */
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
@@ -205,9 +205,9 @@ type StartNextDeps = {
   /** 生きているプロダクトが結んだ全拡張リポジトリの確かめ。`extensionChecks` と同じ回を渡す。 */
   readonly checkExtensions: CheckRegisteredExtensions;
   readonly blocks: StartBlocks;
-  /** レビューの項目が、PR の CI の終わりを待つかを決める。待つ間は、着手しない。 */
+  /** レビューのタスクが、PR の CI の終わりを待つかを決める。待つ間は、着手しない。 */
   readonly reviewCiWait: ReviewCiWait;
-  /** パターンの判断の途中の項目を引く。印を書いた後でも、選びを書くまでは着手しない。 */
+  /** パターンの判断の途中のタスクを引く。印を書いた後でも、選びを書くまでは着手しない。 */
   readonly patternJudging: Pick<RouteWorkItemPatterns, "isJudging">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
@@ -241,12 +241,12 @@ type StartNextDeps = {
 type ReadyCandidate = StartCandidate & {
   readonly productId: string;
   readonly repository: string;
-  /** ファクトリーによるパターンの判断を、まだ待っているか。待っている項目は、着手しない。 */
+  /** ファクトリーによるパターンの判断を、まだ待っているか。待っているタスクは、着手しない。 */
   readonly awaitsPatternJudgement: boolean;
 };
 
 /**
- * GitHub で確かめるリポジトリと、印を付ける作業項目。
+ * GitHub で確かめるリポジトリと、印を付けるタスク。
  *
  */
 type AccessTarget = {
@@ -264,7 +264,7 @@ type TargetCheck =
   | Exclude<RepositoryCheckOutcome, { readonly kind: "denied" }>
   | { readonly kind: "denied"; readonly block: AccessBlock };
 
-/** 同じ回で使い回す確かめの答えと、問い合わせたときの作業項目。使ってはいけない答えなら、その項目に印を付けてある。 */
+/** 同じ回で使い回す確かめの答えと、問い合わせたときのタスク。使ってはいけない答えなら、そのタスクに印を付けてある。 */
 type RoundCheck = {
   readonly checked: TargetCheck;
   readonly workItemId: string;
@@ -305,8 +305,8 @@ type Memory = {
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
   /**
-   * この回に、枠を使っている実行との重なりだけで始められないと確かめた項目。回の始めに空にする。
-   * 回の終わりに、ここにない項目の重なりの印を外す(`dropStaleOccupancyMarks`)。
+   * この回に、枠を使っている実行との重なりだけで始められないと確かめたタスク。回の始めに空にする。
+   * 回の終わりに、ここにないタスクの重なりの印を外す(`dropStaleOccupancyMarks`)。
    */
   readonly occupancyMarked: Set<string>;
 };
@@ -318,41 +318,41 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
 const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
 
 /**
- * 次の作業項目に着手するユースケースを作る。
+ * 次のタスクに着手するユースケースを作る。
  *
  * ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、betterleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
  * 自動進行が切れていれば、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
- * 続けて、再開、入力待ちの続き、並んでいる修正依頼、作業項目の着手の順に、1つだけ始める。
+ * 続けて、再開、入力待ちの続き、並んでいる修正依頼、タスクの着手の順に、1つだけ始める。
  * 修正依頼と入力待ちの続きは、人が頼んだ作業なので、再開と同じ扱いにする。自動進行が切れていても始め、PR の確認待ちの上限と新しく着手しない使用率では控えない。
  * 入力待ちの続きは、人が補足を渡して「続ける」を押した止まり(`listAnswered`)を、答えた順に、止まった実行の作業のフォルダで始める。
- * 止まった実行が、項目の PR を作る側の最新の実行でなければ、始めない。項目が入力待ちでなくなったか、答えが消えたときも、始めない。
- * 始める前に、再開と同じく、作業項目が使うリポジトリと、実行の名前を、GitHub で確かめる。使ってはいけなければ、印を付けて始めない。印は、続きを待つ間も残す。
+ * 止まった実行が、タスクの PR を作る側の最新の実行でなければ、始めない。タスクが入力待ちでなくなったか、答えが消えたときも、始めない。
+ * 始める前に、再開と同じく、タスクが使うリポジトリと、実行の名前を、GitHub で確かめる。使ってはいけなければ、印を付けて始めない。印は、続きを待つ間も残す。
  * 枠が全部使われているとき、ログインがないとき、利用の上限に達しているときは、再開と同じく控える。
  * ファクトリーが並べた衝突の解消か CI の修正だけの依頼は、PR のレビューの指摘の扱いが決まるまで始めない(`reviewHold`)。
- * 修正依頼で始めるときも、再開と同じく、作業項目が使うリポジトリを GitHub で確かめる。
- * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
- * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
- * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
- * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
- * 調査には、確認待ちの調査の数の上限がある(設定の `reportedInvestigationLimit`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
- * 設計で分けたサブ項目は、ブロック元のサブ項目がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブ項目も、マージされていないとみなす。完全に消した前のサブ項目は、待たない。
+ * 修正依頼で始めるときも、再開と同じく、タスクが使うリポジトリを GitHub で確かめる。
+ * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなったタスクの依頼は、始めない。
+ * 修正の実行の行を足すことと、依頼が実行を指すことと、タスクを確認待ちから進行中にすることは、1つのトランザクションで行う。
+ * タスクの着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
+ * 調査とレビューのタスクは、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
+ * 調査には、確認待ちの調査の数の上限がある(設定の `reportedInvestigationLimit`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューのタスクは数えず、ほかの種別には効かない。
+ * 設計で分けたサブタスクは、ブロック元のサブタスクがすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブタスクも、マージされていないとみなす。完全に消した前のサブタスクは、待たない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
  * gh のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
- * 候補は、並び順の上から、リポジトリが決まった着手待ちの項目を選ぶ。
- * ファクトリーによるパターンの判断を待つ項目(`needsPatternJudgement`)と、判断の途中の項目(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
- * 開始日時がまだ来ていない項目は、候補に入れない(`waitsForStartAfter`)。後ろの項目は、そのまま着手する。来た後の回から、並び順のとおりに着手する。
- * 判断を試みた印のある項目と、パターンを選んだ項目は、今までどおり着手する。判断の失敗で、項目を止め続けないため。
- * 着手する直前にも、項目を読み直して同じことを確かめる。この確かめを通るのは、着手待ちの項目を始めるときだけである。人が頼んだ作業(再開、入力待ちの続き、修正依頼)は、着手待ちの項目ではないので、パターンの判断には止められない。
- * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
+ * 候補は、並び順の上から、リポジトリが決まった着手待ちのタスクを選ぶ。
+ * ファクトリーによるパターンの判断を待つタスク(`needsPatternJudgement`)と、判断の途中のタスク(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
+ * 開始日時がまだ来ていないタスクは、候補に入れない(`waitsForStartAfter`)。後ろのタスクは、そのまま着手する。来た後の回から、並び順のとおりに着手する。
+ * 判断を試みた印のあるタスクと、パターンを選んだタスクは、今までどおり着手する。判断の失敗で、タスクを止め続けないため。
+ * 着手する直前にも、タスクを読み直して同じことを確かめる。この確かめを通るのは、着手待ちのタスクを始めるときだけである。人が頼んだ作業(再開、入力待ちの続き、修正依頼)は、着手待ちのタスクではないので、パターンの判断には止められない。
+ * 選んだタスクのリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
  * 同じ回の中では、リポジトリごとに1回だけ確かめる。
  * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
  * 再開の前も同じく確かめ、使ってはいけなければ、再開せずに印を付ける。
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
- * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
- * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
- * 選んだ項目のリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
+ * 着手できない印のあるタスクのリポジトリは、確かめてから3分の間、確かめ直さない。
+ * 再開の前にも、タスクが今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
+ * 選んだタスクのリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
@@ -361,24 +361,24 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * GitHub に問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 名前が変わっていれば、今の名前を保存先に書き戻し、実行には今の名前を写す。
  * 確かめと間隔は `product-extension-checks.ts` が受け持つ。結んだ全拡張リポジトリも、設定のファイルと同じ回に確かめる(`checkExtensions`)。
- * 着手では、確かめた拡張リポジトリを、実行に写す。確かめた後に結び直されていたら、その項目には着手しない。
- * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * 着手では、確かめた拡張リポジトリを、実行に写す。確かめた後に結び直されていたら、そのタスクには着手しない。
+ * 着手では、ブランチを選び、実行を足し、タスクを進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
- * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
- * 「再開」を押された一時停止の実行を、押した順に、着手待ちのどの項目よりも先に再開する。
+ * 選ぶ間に、タスクのリポジトリや種別が変わっていれば、そのタスクには着手しない。
+ * 「再開」を押された一時停止の実行を、押した順に、着手待ちのどのタスクよりも先に再開する。
  * 再開は、自動進行が切れていても行い、PR の確認待ちの上限と新しく着手しない使用率では控えない。
  * 再開しても、自動進行は入れない。
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
  * CI のファイルの変更で止めた実行は、ファクトリーが再開を試さない。人が承認して進めるか、中止するまで待つ。
- * 確かめの途中で「再開」を押されたら、着手待ちの項目を始めず、その回で再開する。始められる項目がなかったときも、その回で再開する。
+ * 確かめの途中で「再開」を押されたら、着手待ちのタスクを始めず、その回で再開する。始められるタスクがなかったときも、その回で再開する。
  * 枠を使うのは、進行中の実行と、止めた後も流れが終わっていない実行である。数は設定(`parallelRuns`)で決める。
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
- * 重なりで始められない作業は、飛ばして残りから選び、項目に待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
- * ただし、着手待ちの項目が、前のサブ項目のマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
- * この3つの印は、回の終わりに、着手待ちのすべての項目で今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上の項目を始めて、下の項目を確かめなかった回のためである。
- * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちの項目を止めないため。
+ * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
+ * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
+ * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちのタスクを止めないため。
  * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
  * 動いている実行がなければ、自動の更新を先に予約する。動いている間は、予約できる間(`canReserveAutomatic`)、何も始めず、合間をつくる。
  * 何かが動いている間は、着手しない理由に、自動進行の理由か、`busy` か、更新を待つ `update_pending` だけを出す(`idleWhileRunning`)。
@@ -386,7 +386,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
- * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
+ * @returns 着手したタスクの ID か、着手しなかった理由を返す関数。
  */
 export function createStartNextWorkItem(
   deps: StartNextDeps,
@@ -456,9 +456,9 @@ function cachedFailure(
   };
 }
 
-// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめた項目だけにする。
+// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめたタスクだけにする。
 // 門で終わった回(枠が全部使われている、自動進行が切れている、更新で止めている)も、投げた回も、同じである。
-// 印は、今、重なりだけで始められない項目にだけ残す。ほかの理由で待つ項目に、古い理由を出さないため。
+// 印は、今、重なりだけで始められないタスクにだけ残す。ほかの理由で待つタスクに、古い理由を出さないため。
 // 結果を待つ印は、始めた回でも、始めなかった回でも、今の待ちに揃える(`syncResultWaits`)。止めている回(`held`)では、何も読まないので揃えない。
 // 揃えるのは、始めると決めた作業を動かした後である。CI の読み出しで、その開始を遅らせないため。
 async function startNext(
@@ -484,7 +484,7 @@ async function decideNext(
   // 止めている間は、何も読まず、何も始めない。複製の取り込みと GitHub への問い合わせも、控える。
   if (deps.hold.active()) return { idle: "held" };
   // 枠を使っている実行がなければ、合間なので、着手より先に、自動の更新を予約する。
-  // 着手待ちの項目が続くと、合間は、実行が終わってから次を始めるまでの間にしかない。見張りは、その間を捉えられない。
+  // 着手待ちのタスクが続くと、合間は、実行が終わってから次を始めるまでの間にしかない。見張りは、その間を捉えられない。
   // 動いている実行があるときは、予約しない。予約すると、人の操作で着手を頼んでも、更新が終わるまで断られる。
   // 同時に進める実行が2つ以上でも、枠を埋め続けると合間が来ない。予約できる間は、新しい作業を始めない(`startRound`)。
   // 自動進行が切れていても、予約する。自動の更新は、自動進行とは別の設定である。
@@ -519,7 +519,7 @@ async function decideNext(
   return result;
 }
 
-// 枠が空いているときだけ、新しい作業を始める。人が頼んだ作業を先に、続けて着手待ちの項目を選ぶ。
+// 枠が空いているときだけ、新しい作業を始める。人が頼んだ作業を先に、続けて着手待ちのタスクを選ぶ。
 async function startRound(
   deps: StartNextDeps,
   memory: Memory,
@@ -532,7 +532,7 @@ async function startRound(
   const { settings, paused, works } = start;
   // 人が頼んだ作業。「再開」を押された実行と、補足を渡して続けると決めた入力待ちの止まりと、画面か CLI で打った中身を持つ、並んでいる修正依頼。
   // 打った中身を持たない依頼(GitHub のコメントだけ)は、人が今頼んだ作業ではないので、含めない。
-  // 枠を使っている実行のせいで始められない作業は、人が頼んだ作業として数えない。着手待ちの項目を止めないため。
+  // 枠を使っている実行のせいで始められない作業は、人が頼んだ作業として数えない。着手待ちのタスクを止めないため。
   const asked = works.filter((work) => work.humanAsked);
   const human = startableWork(asked, "human_asked").length > 0;
   // ファクトリー全体の理由は、2回読む。ログインの確かめと設定の読み出しに時間がかかり、その間に利用の知らせが変わるため。
@@ -545,7 +545,7 @@ async function startRound(
     return { idle: gate };
   }
   // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。画面と追加のダイアログが、いつも読んだ結果を使えるようにするため。
-  // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
+  // タスクの着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const configRound = deps.configs.beginRound();
   await deps.checkConfigs(configRound);
   // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、使ってはいけないこと、取り込めないこと、中身の誤りを言えるようにするため。
@@ -598,7 +598,7 @@ type StartRound = {
   readonly extensionRound: ExtensionRound;
 };
 
-// 人が頼んだ作業がないときに、着手待ちの項目へ進むか、PR の確認待ちの上限と利用の理由で見送るかを決める。
+// 人が頼んだ作業がないときに、着手待ちのタスクへ進むか、PR の確認待ちの上限と利用の理由で見送るかを決める。
 // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
 // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
 // 調査とレビューは PR を作らないので、上限の外にある。上限に達していても、着手する調査かレビューがあれば、先へ進む。
@@ -624,7 +624,7 @@ async function startAutomatic(
   }
 }
 
-// 着手待ちの項目を、並び順に1つずつ確かめ、始められる最初の1つを始める。
+// 着手待ちのタスクを、並び順に1つずつ確かめ、始められる最初の1つを始める。
 async function startFromCandidates(
   deps: StartNextDeps,
   memory: Memory,
@@ -659,7 +659,7 @@ async function startFromCandidates(
     candidates,
   );
   // PR の確認待ちの上限に達しているときは、調査とレビューだけを着手の候補にする。
-  // パターンの判断を待つ項目と、判断の途中の項目は、この回は着手しない。ほかの候補は、そのまま着手する。
+  // パターンの判断を待つタスクと、判断の途中のタスクは、この回は着手しない。ほかの候補は、そのまま着手する。
   const skipped = new Set<string>([
     ...(backlogFull
       ? candidates
@@ -687,11 +687,11 @@ async function startFromCandidates(
     if (deps.hold.active()) return { idle: "held" };
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
-    // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
+    // 着手できるタスクがなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
     // 押したときの確かめの催促は、この回の直後に流れるが、もう1回分の確かめを待たせないため。
     if (candidate === undefined) return nothingToStart();
     skipped.add(candidate.id);
-    // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
+    // 初期設定のタスクは、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
     // GitHub に問い合わせる前に決められるので、先に確かめる。
     if (setupInProgress(deps, candidates, candidate)) {
       markSetupInProgress(deps.blocks, candidate);
@@ -700,7 +700,7 @@ async function startFromCandidates(
     if (deps.blocks.get(candidate.id)?.reason === "setup_in_progress") {
       deps.blocks.delete(candidate.id);
     }
-    // 枠を使っている実行と重なる項目は、その実行が終わるまで着手しない。待つ間は、次の候補へ進む。
+    // 枠を使っている実行と重なるタスクは、その実行が終わるまで着手しない。待つ間は、次の候補へ進む。
     // 同じリポジトリを書く実行と、同じ PR を取り合う実行が、重なるものである。
     // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     const occupancyWait = occupancyWaitOf({
@@ -718,7 +718,7 @@ async function startFromCandidates(
       deps.blocks.setWait(candidate.id, "investigation_backlog");
       continue;
     }
-    // 前のサブ項目のマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
+    // 前のサブタスクのマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
     // 重なりは、枠の空きと一緒に短い間隔で変わる。重なりを先に言うと、一覧の行の理由が、短い間隔で出たり消えたりするため。
     const resultWait = await resultWaitOf(deps, candidate);
     if (resultWait !== undefined) {
@@ -750,7 +750,7 @@ async function startFromCandidates(
     // 改名していれば、新しい名前で複製し、実行を足す。保存先は、確かめと同じトランザクションで名前を書き戻している。
     const ready = { ...candidate, repository: access.repository };
     // 書き戻したとは決めつけず、保存先から読み直した名前と突き合わせる。
-    // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、項目は古い名前のまま残る。
+    // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、タスクは古い名前のまま残る。
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
     if (!(await hasConfig(deps, configRound, ready, unthrottled))) continue;
@@ -794,8 +794,8 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
     );
 }
 
-// 着手待ちの項目が、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
-// 分けたサブ項目は、ブロック元のサブ項目の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
+// 着手待ちのタスクが、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
+// 分けたサブタスクは、ブロック元のサブタスクの PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
 // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
 async function resultWaitOf(
   deps: StartNextDeps,
@@ -808,8 +808,8 @@ async function resultWaitOf(
     : undefined;
 }
 
-// 前のサブ項目のマージ、CI、先に進んでいる初期設定を待つ印を、着手待ちのすべての項目で、今の待ちに揃える。待っていれば付け、片づいていれば外す。
-// 候補を選ぶ段(`startFromCandidates`)は、枠が埋まっている間は流れず、流れても、始めた項目より下を確かめない。それだけに任せると、待つ項目が、着手の順を待っているように見えるため。
+// 前のサブタスクのマージ、CI、先に進んでいる初期設定を待つ印を、着手待ちのすべてのタスクで、今の待ちに揃える。待っていれば付け、片づいていれば外す。
+// 候補を選ぶ段(`startFromCandidates`)は、枠が埋まっている間は流れず、流れても、始めたタスクより下を確かめない。それだけに任せると、待つタスクが、着手の順を待っているように見えるため。
 // 自動進行が切れている間は、待っているものが片づいても始まらないので、揃えない。
 async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   const inactive = () => deps.hold.active() || !deps.settings.get().autoRun;
@@ -817,7 +817,7 @@ async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   const before = readyCandidates(deps);
   deps.reviewCiWait.keepOnly(new Set(before.map((ready) => ready.id)));
   // この回が終わるまで、次の着手の確かめは始まらない。長引かせないため、まとめて読む。
-  // 項目ごとの間隔は、`reviewCiWait` が守る。
+  // タスクごとの間隔は、`reviewCiWait` が守る。
   const waitingForCi = new Set<string>();
   await Promise.all(
     before
@@ -830,7 +830,7 @@ async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   );
   // 読んでいる間に、止める頼みが来たか、自動進行が切られたら、印に触れない。
   if (inactive()) return;
-  // 読んでいる間に、項目や前のサブ項目の状態が変わりうるので、候補を読み直してから決める。
+  // 読んでいる間に、タスクや前のサブタスクの状態が変わりうるので、候補を読み直してから決める。
   const candidates = readyCandidates(deps);
   for (const candidate of candidates) {
     if (candidate.status === "todo") {
@@ -839,7 +839,7 @@ async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   }
 }
 
-// 1つの項目の、結果を待つ印を、今の待ちに揃える。ほかの理由の印は、待つものがなければ変えない。
+// 1つのタスクの、結果を待つ印を、今の待ちに揃える。ほかの理由の印は、待つものがなければ変えない。
 function syncResultWait(
   deps: StartNextDeps,
   candidates: readonly ReadyCandidate[],
@@ -877,11 +877,11 @@ function markSetupInProgress(
   });
 }
 
-// 設計で分けたサブ項目の候補が、ブロック元のサブ項目の PR のマージを済ませたかを答える。分けたサブ項目でない候補は、待たない。
+// 設計で分けたサブタスクの候補が、ブロック元のサブタスクの PR のマージを済ませたかを答える。分けたサブタスクでない候補は、待たない。
 function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   const parentId = deps.splits.findParentOf(id);
   if (parentId === undefined) return true;
-  // ごみ箱の兄弟も読む。ごみ箱の前のサブ項目は、マージされていないサブ項目として、後ろのサブ項目を待たせる。
+  // ごみ箱の兄弟も読む。ごみ箱の前のサブタスクは、マージされていないサブタスクとして、後ろのサブタスクを待たせる。
   const siblings = deps.splits.listChildStates(parentId);
   const child = siblings.find((sibling) => sibling.childId === id);
   if (child === undefined) return true;
@@ -901,9 +901,9 @@ function investigationBacklogFull(
   );
 }
 
-// 初期設定の着手待ちの項目が、同じリポジトリの別の初期設定に、先を越されているかを答える。
-// 先を越すのは、進行中、一時停止、確認待ちの初期設定の項目である。完了、中止、失敗の項目は、設定のファイルがまだなければ、足し直せるので数えない。
-// 着手待ちの項目どうしは、並び順の先のものが先に始まるので、後の着手待ちの項目は、先の項目を止めない。
+// 初期設定の着手待ちのタスクが、同じリポジトリの別の初期設定に、先を越されているかを答える。
+// 先を越すのは、進行中、一時停止、確認待ちの初期設定のタスクである。完了、中止、失敗のタスクは、設定のファイルがまだなければ、足し直せるので数えない。
+// 着手待ちのタスクどうしは、並び順の先のものが先に始まるので、後の着手待ちのタスクは、先のタスクを止めない。
 // 同じリポジトリかは、GitHub の ID、なければ大文字と小文字を区別しない名前で見分ける(`isSameRepository`)。
 function setupInProgress(
   deps: StartNextDeps,
@@ -922,7 +922,7 @@ function setupInProgress(
   return others.some((other) => isSameRepository(owner, ownerOf(deps, other)));
 }
 
-// 初期設定の項目が先を越される状態。
+// 初期設定のタスクが先を越される状態。
 const SETUP_IN_PROGRESS_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
   "running",
   "paused",
@@ -963,7 +963,7 @@ async function pushToolsIdle(
   return undefined;
 }
 
-// 作業項目を始めない、ファクトリー全体の理由のうち、読むものを読んで決める。
+// タスクを始めない、ファクトリー全体の理由のうち、読むものを読んで決める。
 // 自動進行と枠の理由は、読まずに決まるので、先に `factoryStopsOf` が決めている。
 async function loginAndToolsIdle(
   deps: StartNextDeps,
@@ -976,7 +976,7 @@ async function loginAndToolsIdle(
 }
 
 // 再開する実行を、再開する順に選ぶ。
-// 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。着手待ちの項目を止めないため。
+// 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。着手待ちのタスクを止めないため。
 // 枠を使っている実行との重なりは、ここでは見ない(`readyHumanWork`)。
 function resumeCandidates(
   deps: StartNextDeps,
@@ -1026,9 +1026,9 @@ type RevisionCandidate = {
 // 人が今頼んだ中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)も選び、`humanAsked` で見分ける。人が今頼んだ作業ではないため。
 // 指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
 // ファクトリーが並べた衝突の解消か CI の修正だけの依頼は、PR のレビューの実行中と、その指摘を渡すかが決まるまでの間は選ばない(`reviewHold`)。並べた後にレビューが再開したときのため。人が頼んだ解消は、ここでは飛ばさず、レビューとの重なり(`pull_request_busy`)で待つ。
-// 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
-// 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
-// 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
+// タスクが確認待ちで、依頼が、そのタスクの今の PR を作った実行を指すときだけ選ぶ。
+// 確認待ちでなくなったタスク(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
+// 再開の前の確かめで使ってはいけないと分かったタスクは、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
 function revisionCandidates(
   deps: StartNextDeps,
   memory: Memory,
@@ -1039,7 +1039,7 @@ function revisionCandidates(
     settings: deps.settings.get(),
     findingHolds: deps.findingHolds,
   };
-  // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
+  // 新しい順に並ぶので、タスクごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
   const found: RevisionCandidate[] = [];
   for (const request of queued) {
@@ -1110,7 +1110,7 @@ function placeWork(
  * 人が頼んだ作業を、再開、入力待ちの続き、修正依頼の順に、すべて読む。
  *
  * 人が頼んでいない修正依頼(`humanAsked` が偽)も含める。始められるかは、`startableWork` で絞る。
- * 枠を使っている実行のせいで始められない作業には、理由を添え、項目に待ちの印を付ける。始められる作業からは、その印を外す。
+ * 枠を使っている実行のせいで始められない作業には、理由を添え、タスクに待ちの印を付ける。始められる作業からは、その印を外す。
  * 待つかどうかは、GitHub に問い合わせる前に決まる。
  *
  * @param paused 生きている一時停止の実行。
@@ -1207,7 +1207,7 @@ function startableRevision(
     ?.candidate;
 }
 
-// 着手待ちの項目の、重なりを決める材料。新しい worktree を作るので、持ち主の実行は持たない。
+// 着手待ちのタスクの、重なりを決める材料。新しい worktree を作るので、持ち主の実行は持たない。
 function candidatePlacement(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
@@ -1256,9 +1256,9 @@ type ContinuationCandidate = {
 };
 
 // 今始められる入力待ちの続きを、答えた順にすべて選ぶ。
-// 項目が入力待ちで、止まりが、その項目の PR を作る側の最新の実行の止まりであるときだけ選ぶ。
+// タスクが入力待ちで、止まりが、そのタスクの PR を作る側の最新の実行の止まりであるときだけ選ぶ。
 // 止まった実行が、着手のコミットを持たなければ(準備を終えていない)、続けられないので選ばない。
-// 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
+// 再開の前の確かめで使ってはいけないと分かったタスクは、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
 function continuationCandidates(
   deps: StartNextDeps,
   memory: Memory,
@@ -1286,8 +1286,8 @@ function continuationCandidates(
 }
 
 // 答えた止まりで、続きの実行を始める。
-// 始める前に、再開と同じく、作業項目が今使うリポジトリと、実行の名前を、GitHub で確かめる。
-// 確かめる間に、中止かやり直しで答えが消えたか、項目が入力待ちでなくなったときは、始めない。
+// 始める前に、再開と同じく、タスクが今使うリポジトリと、実行の名前を、GitHub で確かめる。
+// 確かめる間に、中止かやり直しで答えが消えたか、タスクが入力待ちでなくなったときは、始めない。
 async function continueOrIdle(
   deps: StartNextDeps,
   memory: Memory,
@@ -1324,8 +1324,8 @@ async function continueOrIdle(
 }
 
 // 続きの実行を足して始める。止まった実行から、リポジトリ、ブランチ、着手のコミット、PR の向き先、拡張リポジトリとそのコミットを写す。
-// 作業のフォルダは、連なりの最初の実行のものを使う(`continuesRunId`)。セッションは写さない。回数は、項目の実行の数に続ける。
-// 実行の行と、止まりが実行を指すことと、作業項目の進行中は、1つのトランザクションで書く。書けなければ(読み直す間に状態が変わったなど)、何も書かない。
+// 作業のフォルダは、連なりの最初の実行のものを使う(`continuesRunId`)。セッションは写さない。回数は、タスクの実行の数に続ける。
+// 実行の行と、止まりが実行を指すことと、タスクの進行中は、1つのトランザクションで書く。書けなければ(読み直す間に状態が変わったなど)、何も書かない。
 function continueRun(
   deps: StartNextDeps,
   candidate: ContinuationCandidate,
@@ -1367,8 +1367,8 @@ function continueRun(
 }
 
 // 並んでいる修正依頼で、修正の実行を始める。
-// 始める前に、再開と同じく、作業項目が今使うリポジトリと、実行の名前を、GitHub で確かめる。
-// 確かめる間に、依頼が取り下げられたか、項目が確認待ちでなくなったときは、始めない。
+// 始める前に、再開と同じく、タスクが今使うリポジトリと、実行の名前を、GitHub で確かめる。
+// 確かめる間に、依頼が取り下げられたか、タスクが確認待ちでなくなったときは、始めない。
 async function reviseOrIdle(
   deps: StartNextDeps,
   memory: Memory,
@@ -1406,8 +1406,8 @@ async function reviseOrIdle(
 }
 
 // 修正の実行を足して始める。PR を作った実行から、リポジトリ、ブランチ、着手のコミット、PR、PR の向き先を写す。
-// セッションは写さない。回数は、項目の実行の数に続ける。
-// 実行の行と、依頼が実行を指すことと、作業項目の進行中は、1つのトランザクションで書く。書けなければ(読み直す間に状態が変わったなど)、何も書かない。
+// セッションは写さない。回数は、タスクの実行の数に続ける。
+// 実行の行と、依頼が実行を指すことと、タスクの進行中は、1つのトランザクションで書く。書けなければ(読み直す間に状態が変わったなど)、何も書かない。
 function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
   const { request, origin } = candidate;
   const { startSha, prNumber, prUrl } = origin;
@@ -1496,7 +1496,7 @@ async function resumeOrIdle(
 
 // 再開の前に確かめるリポジトリを決める(`runRepositoryTarget`。push の直前の確かめと同じ決め方)。
 // 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
-// 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
+// 呼ぶのは `livePausedRuns` が返した実行だけで、タスクは必ずある。
 function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
   return { workItemId: run.workItemId, ...runRepositoryTarget(deps, run) };
 }
@@ -1541,7 +1541,7 @@ async function checkRunName(
 }
 
 // 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
-// 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
+// タスクと実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
 function resumeRun(deps: StartNextDeps, run: Run): boolean {
   const now = deps.clock.now();
   // 「再開」を押された実行は人の、ファクトリーが自分で再開した実行はファクトリーの移り変わりとして残す。
@@ -1587,8 +1587,8 @@ function launch(deps: StartNextDeps, runId: string): void {
     });
 }
 
-// 実際に使うリポジトリを当て、決まらない項目を除く。
-// 開始日時がまだ来ていない着手待ちの項目も除く。確かめをしないので、ほかの項目の確かめの間隔(`syncedAnyway`)にも効かせないため。
+// 実際に使うリポジトリを当て、決まらないタスクを除く。
+// 開始日時がまだ来ていない着手待ちのタスクも除く。確かめをしないので、ほかのタスクの確かめの間隔(`syncedAnyway`)にも効かせないため。
 function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
   const repositories = new Map(
     deps.products
@@ -1613,10 +1613,10 @@ function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
   });
 }
 
-// 消えた項目や、リポジトリが決まらなくなった項目や、開始日時を待つ項目の印を外す。画面に古い理由を出さないため。
-// 一時停止の項目の印は残す。再開の前の確かめが付けた印で、再開できない理由を画面に出すため。
-// 修正依頼が並んでいる項目の印も残す。依頼を始める前の確かめが付けた印で、同じ理由による。
-// 人が答えて、続きの実行を待つ入力待ちの項目の印も残す。続きを始める前の確かめが付けた印で、同じ理由による。
+// 消えたタスクや、リポジトリが決まらなくなったタスクや、開始日時を待つタスクの印を外す。画面に古い理由を出さないため。
+// 一時停止のタスクの印は残す。再開の前の確かめが付けた印で、再開できない理由を画面に出すため。
+// 修正依頼が並んでいるタスクの印も残す。依頼を始める前の確かめが付けた印で、同じ理由による。
+// 人が答えて、続きの実行を待つ入力待ちのタスクの印も残す。続きを始める前の確かめが付けた印で、同じ理由による。
 function forgetStaleBlocks(
   blocks: StartBlocks,
   candidates: readonly ReadyCandidate[],
@@ -1662,7 +1662,7 @@ function recordCheck(
   }
 }
 
-// リポジトリを使ってはいけない印のある項目は、使うリポジトリを確かめてから `BLOCKED_RECHECK_MS` の間、確かめ直さない。
+// リポジトリを使ってはいけない印のあるタスクは、使うリポジトリを確かめてから `BLOCKED_RECHECK_MS` の間、確かめ直さない。
 // 設定のファイルと拡張リポジトリの印は、別の確かめが間隔を持つので、ここでは見ない。
 // ただし、この回にどのみち確かめるリポジトリ(`unthrottled`)は待たない。
 function recentlyBlocked(
@@ -1682,7 +1682,7 @@ function recentlyBlocked(
 }
 
 // 使うリポジトリを確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
-// 問い合わせた項目の印は、答えを受け取ったのと同じ続きで付ける(`checkTarget`)。
+// 問い合わせたタスクの印は、答えを受け取ったのと同じ続きで付ける(`checkTarget`)。
 // ここで付けると、`checkTarget` から戻るのを待つ間に確かめ直しが外した印を、古い答えで付け直してしまうため。
 // 同じ回で使い回した答えでは、ここで付ける。使い回せるかは、`roundAnswer` が決める。
 // 着手(`start`)では、使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
@@ -1717,7 +1717,7 @@ async function checkAccess(
 }
 
 // 同じ回の答えを、使い回せるときだけ返す。
-// 使ってはいけない答えは、問い合わせた項目の印が、そのとき付けたままの間だけ使い回す。
+// 使ってはいけない答えは、問い合わせたタスクの印が、そのとき付けたままの間だけ使い回す。
 // 印が変わっていれば、待つ間に人が確かめ直したので、問い合わせ直して、その結果を映す。
 function roundAnswer(
   deps: StartNextDeps,
@@ -1734,7 +1734,7 @@ function roundAnswer(
   return checked;
 }
 
-// 使うリポジトリを GitHub で確かめる。使ってはいけなければ、項目に印を付ける。
+// 使うリポジトリを GitHub で確かめる。使ってはいけなければ、タスクに印を付ける。
 // 再開(`resume`)では、覚えた結果を使わない。
 async function checkTarget(
   deps: StartNextDeps,
@@ -1755,7 +1755,7 @@ async function checkTarget(
   return checked;
 }
 
-// 項目に印を付け、使ってはいけない答えにする。答えを受け取った続きの中で、await を挟まずに呼ぶ。
+// タスクに印を付け、使ってはいけない答えにする。答えを受け取った続きの中で、await を挟まずに呼ぶ。
 function deny(
   deps: StartNextDeps,
   target: AccessTarget,
@@ -1778,7 +1778,7 @@ function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
   }
 }
 
-// 項目に、`kind` の印があるか。
+// タスクに、`kind` の印があるか。
 function hasBlockOf(
   blocks: StartBlocks,
   workItemId: string,
@@ -1802,7 +1802,7 @@ function clearExtensionBlock(deps: StartNextDeps, workItemId: string): void {
   }
 }
 
-// `kind` の印のない着手待ちの項目が使うリポジトリ。この回に、どのみちその確かめをする。
+// `kind` の印のない着手待ちのタスクが使うリポジトリ。この回に、どのみちその確かめをする。
 function syncedAnyway(
   blocks: StartBlocks,
   candidates: readonly ReadyCandidate[],
@@ -1820,9 +1820,9 @@ function syncedAnyway(
 }
 
 // リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
-// 印のある項目のリポジトリは、最近取り込んだなら、取り込まずに、着手できないものとして答える。
+// 印のあるタスクのリポジトリは、最近取り込んだなら、取り込まずに、着手できないものとして答える。
 // ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
-// 待つと、下にある印のない項目だけが新しい設定を見て、上にある印のある項目より先に着手してしまうため。
+// 待つと、下にある印のないタスクだけが新しい設定を見て、上にある印のあるタスクより先に着手してしまうため。
 async function hasConfig(
   deps: StartNextDeps,
   round: ConfigRound,
@@ -1844,7 +1844,7 @@ async function hasConfig(
   // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (outcome.kind !== "checked") return false;
   const { read } = outcome;
-  // 初期設定の項目は、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
+  // 初期設定のタスクは、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
   // 1本目の PR がマージされるまでは、設定のファイルは既定のブランチにない。その間の2本目は、ここでは止まらず、`setupInProgress` が止める。
   if (flow === "setup") {
     if (read.kind === "present") {
@@ -1872,7 +1872,7 @@ async function hasConfig(
   return true;
 }
 
-// 拡張リポジトリの印のない着手待ちの項目のプロダクトが結んだ拡張リポジトリ(GitHub の ID)。この回に、どのみち取り込む。
+// 拡張リポジトリの印のない着手待ちのタスクのプロダクトが結んだ拡張リポジトリ(GitHub の ID)。この回に、どのみち取り込む。
 function extensionsSyncedAnyway(
   deps: StartNextDeps,
   blocks: StartBlocks,
@@ -1908,8 +1908,8 @@ type ExtensionGate =
 // 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、正しくなければ `extension_invalid` の印を付ける。
 // 確かめている間に外されたか、別のものへ結び直されていたら、印は付けない。
 // 結んでいなければ、拡張リポジトリの印を外して、着手してよいと答える。
-// 印のある項目の拡張リポジトリは、最近確かめたなら、確かめずに、最後の答えを使う。
-// ただし、この回にどのみち確かめる拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
+// 印のあるタスクの拡張リポジトリは、最近確かめたなら、確かめずに、最後の答えを使う。
+// ただし、この回にどのみち確かめる拡張リポジトリ(`unthrottled`)は待たない。印のないタスクだけが新しい中身を見て、上にある印のあるタスクより先に着手しないため。
 async function hasExtension(
   deps: StartNextDeps,
   round: ExtensionRound,
@@ -1930,7 +1930,7 @@ async function hasExtension(
   if (outcome.kind === "unverified") {
     return { kind: "failed", failure: outcome.failure };
   }
-  // 待ちのために、この確かめが届かない項目の印も、同じ答えに揃える。
+  // 待ちのために、この確かめが届かないタスクの印も、同じ答えに揃える。
   refreshExtensionMarks(deps.blocks, link.githubId, outcome);
   const checked = extensionStartOf(outcome, link.githubId);
   if (checked.ok) {
@@ -1944,7 +1944,7 @@ async function hasExtension(
       },
     };
   }
-  // 確かめている間に外されたか、別の拡張リポジトリへ結び直されていたら、答えは前のもので、この項目には当たらない。
+  // 確かめている間に外されたか、別の拡張リポジトリへ結び直されていたら、答えは前のもので、このタスクには当たらない。
   // 付けると、後で結んだ拡張リポジトリの答えでは揃わない印が残る。印を付けずに、次の確かめに任せる。
   if (sameExtension(link, extensionOf(deps, candidate.productId))) {
     deps.blocks.set(id, checked.block);
@@ -1952,8 +1952,8 @@ async function hasExtension(
   return { kind: "blocked" };
 }
 
-// 着手の材料を、項目を読み直して集める。
-// 項目が消えているか、実際に使うリポジトリが調べた候補と変わっていれば、undefined を返す。
+// 着手の材料を、タスクを読み直して集める。
+// タスクが消えているか、実際に使うリポジトリが調べた候補と変わっていれば、undefined を返す。
 // 設定を調べたのは候補のリポジトリなので、変わったリポジトリでは着手しない。
 // 拡張リポジトリは、着手のときにプロダクトに結んであるものを、実行に写す。
 function snapshot(
@@ -2038,9 +2038,9 @@ function sameExtension(
   return checked?.githubId === current?.githubId;
 }
 
-// 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
+// 調べている間に、タスクが消されるか、リポジトリや状態が変わっていれば、着手しない。
 // ブランチを選ぶ間も待つので、その間に変わっていないかを、読み直して確かめる。
-// 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
+// 実行を先に足してから、タスクを進行中にする。足せずに投げても、タスクを進行中のまま残さないため。
 async function start(
   deps: StartNextDeps,
   memory: Memory,
@@ -2049,7 +2049,7 @@ async function start(
   settings: StartSettings,
 ): Promise<"started" | "skipped" | "resume"> {
   // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
-  // その間に、項目が消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。
+  // その間に、タスクが消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。
   const first = snapshot(deps, candidate);
   if (first === undefined) return "skipped";
   // 回数以上の接尾辞だけを試す。残っている origin のブランチと同じ名前では、push が断られ、エージェントの作業を払った後に失敗するため。
@@ -2064,10 +2064,10 @@ async function start(
   if (now?.item.kind !== first.item.kind || now.attempt !== first.attempt) {
     return "skipped";
   }
-  // 確かめの途中で「再開」を押されたら、着手待ちの項目より先に、この回で再開する。
-  // 押したときの確かめの催促は、この回の直後に流れるので、それを待つと、着手待ちの項目に枠を取られるため。
-  // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、着手待ちの項目より先に始める。
-  // 枠を使っている実行のせいで始められない作業は、着手待ちの項目を止めない。
+  // 確かめの途中で「再開」を押されたら、着手待ちのタスクより先に、この回で再開する。
+  // 押したときの確かめの催促は、この回の直後に流れるので、それを待つと、着手待ちのタスクに枠を取られるため。
+  // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、着手待ちのタスクより先に始める。
+  // 枠を使っている実行のせいで始められない作業は、着手待ちのタスクを止めない。
   const works = readyHumanWork(deps, memory, livePausedRuns(deps), settings);
   if (startableWork(works, "all").length > 0) return "resume";
   // レビューは、同じ PR を直す作業が、重なりのせいで待っている間は、始めない。
@@ -2081,12 +2081,12 @@ async function start(
     return "skipped";
   }
   const { item, attempt } = now;
-  // 確かめる間に、文が直されて判断を待つ状態に戻ったか、判断が始まった項目は、着手しない。
-  // 項目を読み直してから実行を足すまでに await はないので、この答えは、実行を足すときにも変わらない。
+  // 確かめる間に、文が直されて判断を待つ状態に戻ったか、判断が始まったタスクは、着手しない。
+  // タスクを読み直してから実行を足すまでに await はないので、この答えは、実行を足すときにも変わらない。
   if (needsPatternJudgement(item) || deps.patternJudging.isJudging(item.id)) {
     return "skipped";
   }
-  // 確かめる間に、先の開始日時が付いた項目も、着手しない。
+  // 確かめる間に、先の開始日時が付いたタスクも、着手しない。
   if (waitsForStartAfter(item.startAfter, deps.clock.now())) return "skipped";
   // 確かめた拡張リポジトリと、今結んであるものが違えば、確かめ直すまで着手しない。結び直しは、確かめの途中でもありうる。
   if (!sameExtension(checked, now.extension)) return "skipped";
@@ -2111,11 +2111,11 @@ async function start(
     extensionRepository:
       item.source === "audit" ? null : (checked?.fullName ?? null),
     extensionSha: item.source === "audit" ? null : (checked?.sha ?? null),
-    // 項目のパターンは、実行の間に選び直せるので、始めるときの値を実行に写す。実行の工程は、実行のパターンで決まる。
+    // タスクのパターンは、実行の間に選び直せるので、始めるときの値を実行に写す。実行の工程は、実行のパターンで決まる。
     pattern: patternOf(item),
     // 署名の設定は、実行の間に変えられるので、始めるときの値を実行に写す。
     commitSignature: deps.settings.get().commitSignature,
-    // 確かめる間に変わっていても、着手するときの項目の値を写す。
+    // 確かめる間に変わっていても、着手するときのタスクの値を写す。
     recording: keepsRecording(item),
   });
   if (

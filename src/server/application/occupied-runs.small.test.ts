@@ -19,9 +19,9 @@ type World = {
   readonly draining?: readonly Run[];
   /** 流れが残っているが、行のない実行の ID。 */
   readonly orphans?: readonly string[];
-  /** 項目の ID ごとの種別。ない項目は、消えている。 */
+  /** タスクの ID ごとの種別。ないタスクは、消えている。 */
   readonly kinds?: Readonly<Record<string, WorkItemKind>>;
-  /** 項目の ID ごとの、レビューが読む PR。 */
+  /** タスクの ID ごとの、レビューが読む PR。 */
   readonly pullRequests?: Readonly<Record<string, PullRequestTarget>>;
 };
 

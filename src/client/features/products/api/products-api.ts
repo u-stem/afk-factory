@@ -322,7 +322,7 @@ export async function addRepository(
   return { ok: false, reason: "server" };
 }
 
-/** リポジトリを外した結果。`in_use` は使う項目があって断られたこと、`confirm_required` は確かめを求められたこと。 */
+/** リポジトリを外した結果。`in_use` は使うタスクがあって断られたこと、`confirm_required` は確かめを求められたこと。 */
 export type RepositoryRemoveResult =
   | ActionResult
   | { readonly ok: false; readonly reason: "in_use" }
@@ -339,8 +339,8 @@ export type RepositoryRemoveResult =
  *
  * @param productId プロダクトの ID。
  * @param repositoryId リポジトリの ID。
- * @param confirmed 着手待ちか失敗の項目が使うことを、利用者が確かめたか。
- * @returns 成功か、失敗の理由。`confirm_required` は、選び直しが要る作業項目の数を持つ。
+ * @param confirmed 着手待ちか失敗のタスクが使うことを、利用者が確かめたか。
+ * @returns 成功か、失敗の理由。`confirm_required` は、選び直しが要るタスクの数を持つ。
  */
 export async function removeRepository(
   productId: string,

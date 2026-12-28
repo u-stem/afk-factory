@@ -39,7 +39,7 @@ const NOTE_PLACEHOLDER = "例: 既存の API の形は変えず、画面の側�
  * 閉じると、「要件の確認」「設計の確認」の節が消え、回の一覧に、書き直す新しい回が出ているため。
  * 開いたボタンは節ごと消えるので、成功して閉じたときは、開く前の要素へは戻さず、本文の見出しへフォーカスを移す。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param target やり直しの対象(`redoTargetOf`、`requirementsRedoTargetOf`)。頼めないときは undefined。
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
  */

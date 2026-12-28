@@ -66,10 +66,10 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 // 設定の行の `id`。1行だけを持つので、常にこの値にする。
 const POSTING_ID = 1;
 
-// 投稿の候補にする作業項目の状態。結果が出た項目と、完了にした項目。
+// 投稿の候補にするタスクの状態。結果が出たタスクと、完了にしたタスク。
 const POSTABLE_STATUSES = ["reported", "done"] as const;
 
-// 人が頼める作業項目の状態。結果を読んでいる確認待ちだけである。完了にした項目は、頼めない。
+// 人が頼めるタスクの状態。結果を読んでいる確認待ちだけである。完了にしたタスクは、頼めない。
 const REQUESTABLE_STATUSES = ["reported"] as const;
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
@@ -231,7 +231,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           isNull(workItems.deletedAt),
           inArray(workItems.status, [...where.statuses]),
           isLatestRunOfItem(db),
-          // 人が頼んだ投稿は、確認待ちの間だけ書く。項目を完了にしたら、頼みは取り下げたものとして書かない。
+          // 人が頼んだ投稿は、確認待ちの間だけ書く。タスクを完了にしたら、頼みは取り下げたものとして書かない。
           or(
             isNull(pullRequestReviews.postRequestedAt),
             eq(workItems.status, "reported"),

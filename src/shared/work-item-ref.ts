@@ -4,12 +4,12 @@ const WORK_ITEM_KEY = "AFK";
 const WORK_ITEM_REF = new RegExp(`^(?:#|${WORK_ITEM_KEY}-)?(\\d+)$`, "i");
 
 /**
- * 作業項目の番号を、人に見せる形にする。
+ * タスクの番号を、人に見せる形にする。
  *
  * `#` は付けない。GitHub の Issue と PR の番号と、見分けられなくなるため。
  * サーバーは、`server/domain/work-item-ref.ts` に同じものを持つ。揃っていることは、`src/work-item-ref-parity.small.test.ts` が確かめる。
  *
- * @param number 作業項目の通し番号。
+ * @param number タスクの通し番号。
  * @returns `AFK-12` の形の表記。
  */
 export function workItemRef(number: number): string {
@@ -17,7 +17,7 @@ export function workItemRef(number: number): string {
 }
 
 /**
- * 打った語を、作業項目の番号として読む。`12`、`#12`、`AFK-12` のどれも受け、大文字と小文字は区別しない。
+ * 打った語を、タスクの番号として読む。`12`、`#12`、`AFK-12` のどれも受け、大文字と小文字は区別しない。
  *
  * @param text 打った語。前後の空白は除いておく。
  * @returns 番号の数字。番号の形でなければ undefined。

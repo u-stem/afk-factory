@@ -80,7 +80,7 @@ function endInput(overrides: Partial<EndAway> = {}): EndAway {
   };
 }
 
-// 外部キーの先の作業項目を足す。
+// 外部キーの先のタスクを足す。
 function addWorkItem(id: string) {
   createSqliteWorkItemRepository(db).add({
     id,

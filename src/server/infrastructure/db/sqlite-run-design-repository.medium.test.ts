@@ -157,11 +157,11 @@ describe("createSqliteRunDesignRepository", () => {
     expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
   });
 
-  // 承認は、作業項目の状態の変更と同じトランザクションで書く(`StatusChange.designApproval`)。
+  // 承認は、タスクの状態の変更と同じトランザクションで書く(`StatusChange.designApproval`)。
   describe("the approval", () => {
     const AT = new Date("2026-12-01T02:00:00.000Z");
 
-    // 承認は、門で一時停止している項目に書く(一時停止から一時停止へ)。
+    // 承認は、門で一時停止しているタスクに書く(一時停止から一時停止へ)。
     beforeEach(() => {
       const items = createSqliteWorkItemRepository(db);
       const start = { at: AT, actor: "factory", runId: null } as const;

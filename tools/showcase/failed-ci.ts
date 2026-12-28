@@ -32,7 +32,7 @@ const MERGED_HEAD = "4".repeat(40);
 const FIXING_HEAD = "2".repeat(40);
 
 /**
- * CI が落ちた、確認待ちの項目を足す。
+ * CI が落ちた、確認待ちのタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -167,7 +167,7 @@ function mergedHeadOf({ cause, startSha }: FixStart): string | null {
   return cause === "base_combination" ? startSha : null;
 }
 
-// 落ちた CI を直して push し、項目を確認待ちへ戻す。
+// 落ちた CI を直して push し、タスクを確認待ちへ戻す。
 function fixOnce(
   context: ShowcaseContext,
   fix: FixStart & { readonly pushedSha: string },
@@ -263,7 +263,7 @@ function startFix(
   return runKey;
 }
 
-// 確認待ちの項目と、その PR を作った実行を足す。`fail` は、CI の失敗を記録して、その ID を返す。
+// 確認待ちのタスクと、その PR を作った実行を足す。`fail` は、CI の失敗を記録して、その ID を返す。
 function seedPullRequest(
   { addItem, addRun, ago, db, itemId, move, runId }: ShowcaseContext,
   {

@@ -72,7 +72,7 @@ function repositoryAnswer(fullName: string): {
   };
 }
 
-// 製品 p1 に、2つのリポジトリと、A、R、B、C の順の項目を足す。
+// 製品 p1 に、2つのリポジトリと、A、R、B、C の順のタスクを足す。
 // `thirdWriter` なら、C の後に、acme/web の3つ目の実装 D も足す。
 function fill(thirdWriter: boolean) {
   const products = createSqliteProductRepository(db, {
@@ -92,7 +92,7 @@ function fill(thirdWriter: boolean) {
   const items = createSqliteWorkItemRepository(db);
   const base = {
     source: "ui",
-    // パターンの判断は済んでいる。判断を待つ項目は、着手しないため。
+    // パターンの判断は済んでいる。判断を待つタスクは、着手しないため。
     patternJudgedAt: AT,
     description: "",
     productId: "p1",
@@ -107,7 +107,7 @@ function fill(thirdWriter: boolean) {
     kind: "feature",
     repository: "acme/web",
   });
-  // A が作る PR(番号 7)を読むレビューの項目。
+  // A が作る PR(番号 7)を読むレビューのタスク。
   createSqlitePullRequestIntakeStore(db).addItem({
     item: {
       id: "item-r",
@@ -169,7 +169,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
     autoRun: true,
     ...settings,
   };
-  // 始めた順に並べた、項目の ID と、終わりを待つ約束。
+  // 始めた順に並べた、タスクの ID と、終わりを待つ約束。
   const started: string[] = [];
   const endings = new Map<string, () => void>();
   let nextId = 0;
@@ -241,7 +241,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
       const run = runs.findById(runId);
       if (run === undefined) throw new Error(`no run ${runId}`);
       started.push(run.workItemId);
-      // A は、始めてすぐ PR を作ったものとする。レビューの項目が読む PR である。
+      // A は、始めてすぐ PR を作ったものとする。レビューのタスクが読む PR である。
       if (run.workItemId === "item-a") {
         runs.update(runId, { prNumber: 7, prUrl: PR_URL });
       }
@@ -257,7 +257,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
       throw error;
     },
   });
-  // 実行を成功で終え、項目を確認待ちか、レビューの結果待ちへ移す。
+  // 実行を成功で終え、タスクを確認待ちか、レビューの結果待ちへ移す。
   const finish = (itemId: string) => {
     const run = runs.listRunning().find((found) => found.workItemId === itemId);
     if (run === undefined) throw new Error(`${itemId} is not running`);
@@ -275,7 +275,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
     );
     endings.get(itemId)?.();
   };
-  // 着手の確かめを、始められなくなるまで流し、始めた項目の ID を順に返す。
+  // 着手の確かめを、始められなくなるまで流し、始めたタスクの ID を順に返す。
   const fillSlots = async () => {
     const order: string[] = [];
     for (;;) {
@@ -288,7 +288,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
   const change = (changes: Partial<FactorySettings>) => {
     current = { ...current, ...changes };
   };
-  // 動いている実行の項目の ID を、始めた順に返す。
+  // 動いている実行のタスクの ID を、始めた順に返す。
   const running = () =>
     started.filter((itemId) =>
       runs.listRunning().some((run) => run.workItemId === itemId),

@@ -1,7 +1,7 @@
 /**
  * レビューの見本。偽の gh に置く PR と、偽の claude が返すレビューの結果。
  *
- * 偽の claude は、項目の題で、返す結果を選ぶ(reviewOutputFor)。項目の題は、PR の場所から決まる(reviewTitle)。
+ * 偽の claude は、タスクの題で、返す結果を選ぶ(reviewOutputFor)。タスクの題は、PR の場所から決まる(reviewTitle)。
  * - findings: ログインしているユーザー自身が、同じリポジトリのブランチから出した PR。方式は「動かしてよい」で、偽の claude は、動かしてよいと答える。差分の行への指摘が2件(1件は `suggestion` の囲みを持つ)と、PR 全体への指摘が1件ある
  * - readOnly: ほかの人が、フォークから出した PR。方式は「読むだけ」になる。指摘がない
  *
@@ -34,8 +34,8 @@ export type ReviewPullRequestFixture = {
  * 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。
  *
  * - findings: 自分の PR で、投稿は、すぐに送る。差分に出るファイルへの指摘が2件と、PR 全体への指摘が1件ある
- *   - ファクトリーが作った PR なので、先頭は、ファクトリーが push したコミットのままである。指摘3件は、元の項目の修正依頼に渡る
- *   - 番号は、「ストア」の最初の項目(`STORE_WORK_ITEMS.review`)が作る PR と同じである。ファクトリーが作った PR を、ファクトリーがレビューする組になり、2つの項目が互いにリンクする
+ *   - ファクトリーが作った PR なので、先頭は、ファクトリーが push したコミットのままである。指摘3件は、元のタスクの修正依頼に渡る
+ *   - 番号は、「ストア」の最初のタスク(`STORE_WORK_ITEMS.review`)が作る PR と同じである。ファクトリーが作った PR を、ファクトリーがレビューする組になり、2つのタスクが互いにリンクする
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
  * - held: ほかの人の PR で、見本が、作業のフォルダの外を読んだ止まり(`reads_outside`)を書く。投稿は、止まっている
@@ -157,7 +157,7 @@ export const REVIEW_FIXTURE_KEYS = [
   "clean",
 ] as const;
 
-/** 見本の項目の題。ファクトリーが PR から足す項目の題と同じ。 */
+/** 見本のタスクの題。ファクトリーが PR から足すタスクの題と同じ。 */
 export const REVIEW_ITEM_TITLES = {
   findings: reviewTitle(REVIEW_PULL_REQUESTS.findings),
   readOnly: reviewTitle(REVIEW_PULL_REQUESTS.readOnly),
@@ -173,12 +173,12 @@ export const REVIEW_ITEM_TITLES = {
 } as const;
 
 /**
- * レビューの頼みの文が指す PR の番号から、見本の項目の題を引く。
+ * レビューの頼みの文が指す PR の番号から、見本のタスクの題を引く。
  *
- * レビューの頼みの文は、項目の題を含まない。偽の claude は、PR の番号で、返す結果を選ぶ。
+ * レビューの頼みの文は、タスクの題を含まない。偽の claude は、PR の番号で、返す結果を選ぶ。
  *
  * @param number PR の番号。
- * @returns 見本の PR の番号と一致すれば、その項目の題。ほかは null。
+ * @returns 見本の PR の番号と一致すれば、そのタスクの題。ほかは null。
  */
 export function reviewItemTitleOf(number: number): string | null {
   for (const key of REVIEW_FIXTURE_KEYS) {
@@ -204,9 +204,9 @@ const REVIEW_TRIAGE_REFUSAL = {
 } as const;
 
 /**
- * 偽の claude が、動かしてよいかを尋ねられたときの答えを、項目の題で決める。
+ * 偽の claude が、動かしてよいかを尋ねられたときの答えを、タスクの題で決める。
  *
- * @param title 作業項目の題。分からなければ null。
+ * @param title タスクの題。分からなければ null。
  * @returns `stopped` の題には、動かさないと答える。ほかは、動かしてよいと答える。
  */
 export function reviewTriageFor(title: string | null) {
@@ -326,7 +326,7 @@ const STOPPED_OUTPUT: ReviewOutput = {
   checked: [],
 };
 
-// 指摘がない結果。送った後に、ファクトリーが項目を完了にする。
+// 指摘がない結果。送った後に、ファクトリーがタスクを完了にする。
 const CLEAN_OUTPUT: ReviewOutput = {
   summary: "マージを止める欠陥はない。",
   findings: [],
@@ -342,9 +342,9 @@ const READ_ONLY_OUTPUT: ReviewOutput = {
 };
 
 /**
- * 項目の題から、偽の claude が返すレビューの結果を決める。
+ * タスクの題から、偽の claude が返すレビューの結果を決める。
  *
- * @param title 作業項目の題。分からなければ null。
+ * @param title タスクの題。分からなければ null。
  * @param replyRereview 指摘への返信を受けた再レビューか。そうなら、題によらず、返信で片づいた指摘の結果を返す。
  * @returns 見本の題と一致すればその結果。ほかは、指摘のない短い結果を返す。
  */

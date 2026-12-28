@@ -70,7 +70,7 @@ describe("renderUnfinished", () => {
     doneCountByProduct: {},
   });
 
-  // 番号と題を持つ、親か元の項目へのリンク。
+  // 番号と題を持つ、親か元のタスクへのリンク。
   const linkTo = (
     { id, number, title }: WorkItemList["items"][number],
     status: WorkItemStatus,
@@ -99,35 +99,35 @@ describe("renderUnfinished", () => {
 
   test("groups the work by whose turn it is in the order of the screen", () => {
     const list = listed(
-      summary({ number: 3, title: "待つ項目" }),
+      summary({ number: 3, title: "待つタスク" }),
       summary({
         number: 1,
-        title: "壊れた項目",
+        title: "壊れたタスク",
         status: "failed",
         run: run({ result: "failed", failureKind: "checks_failed" }),
       }),
       summary({
         number: 7,
-        title: "動く項目",
+        title: "動くタスク",
         status: "running",
         run: run({}),
       }),
-      summary({ number: 12, title: "保留の項目", status: "on_hold" }),
+      summary({ number: 12, title: "保留のタスク", status: "on_hold" }),
     );
 
     expect(unfinished(list, [], PLAIN)).toEqual([
       "要対応 1",
-      "   AFK-1  壊れた項目  失敗",
+      "   AFK-1  壊れたタスク  失敗",
       "          検証が通りませんでした",
       "",
       "進行中 1",
-      "   AFK-7  動く項目    検証",
+      "   AFK-7  動くタスク    検証",
       "",
       "着手待ち 1  上から順に着手します",
-      "   AFK-3  待つ項目",
+      "   AFK-3  待つタスク",
       "",
       "止めているもの 1",
-      "  AFK-12  保留の項目  保留",
+      "  AFK-12  保留のタスク  保留",
     ]);
   });
 
@@ -135,14 +135,14 @@ describe("renderUnfinished", () => {
     const list = listed(
       summary({
         number: 4,
-        title: "後の項目",
+        title: "後のタスク",
         startAfter: "2026-12-24T08:00:00.000Z",
         startBlocker: "scheduled",
       }),
-      summary({ number: 3, title: "待つ項目" }),
+      summary({ number: 3, title: "待つタスク" }),
       summary({
         number: 5,
-        title: "先の項目",
+        title: "先のタスク",
         startAfter: "2026-12-23T00:00:00.000Z",
         startBlocker: "scheduled",
       }),
@@ -150,10 +150,10 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [], PLAIN)).toEqual([
       "着手待ち 3  上から順に着手します",
-      "  AFK-3  待つ項目",
-      "  AFK-5  先の項目",
+      "  AFK-3  待つタスク",
+      "  AFK-5  先のタスク",
       "         12月23日 9:00 から",
-      "  AFK-4  後の項目",
+      "  AFK-4  後のタスク",
       "         12月24日 17:00 から",
     ]);
   });
@@ -239,7 +239,7 @@ describe("renderUnfinished", () => {
     const list = listed(
       summary({
         number: 1,
-        title: "動く項目",
+        title: "動くタスク",
         status: "running",
         run: run({}),
         issueChanged: true,
@@ -350,7 +350,7 @@ describe("renderUnfinished", () => {
     expect(unfinished(list, [], PLAIN)).toEqual([
       "要対応 1",
       "  AFK-3  壊れた分  失敗",
-      "         AFK-1 のサブ項目 · 検証が通りませんでした",
+      "         AFK-1 のサブタスク · 検証が通りませんでした",
       "",
       "進行中 1",
       "  AFK-1  分けた親  1 / 2 完了",
@@ -370,7 +370,7 @@ describe("renderUnfinished", () => {
     expect(unfinished(list, [], PLAIN)).toEqual([
       "要対応 1",
       "  AFK-1  分けた親  1 / 2 完了",
-      "         失敗か中止のサブ項目があるため、自動では完了にしません",
+      "         失敗か中止のサブタスクがあるため、自動では完了にしません",
     ]);
   });
 
@@ -433,7 +433,7 @@ describe("renderUnfinished", () => {
       }),
       summary({
         number: 3,
-        title: "動く項目",
+        title: "動くタスク",
         status: "running",
         run: run({}),
       }),
@@ -441,8 +441,8 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [], PLAIN)).toEqual([
       "進行中 2",
-      "  AFK-3  動く項目  検証",
-      "  AFK-1  直した    監査",
+      "  AFK-3  動くタスク  検証",
+      "  AFK-1  直した      監査",
       "         監査 AFK-2",
     ]);
   });
@@ -510,14 +510,14 @@ describe("renderUnfinished", () => {
 
   test("marks the headings and the states on a terminal", () => {
     const list = listed(
-      summary({ number: 4, title: "待つ項目" }),
+      summary({ number: 4, title: "待つタスク" }),
       summary({
         number: 1,
         title: "直した",
         status: "in_review",
         pullRequestConflicting: true,
       }),
-      summary({ number: 6, title: "動く項目", status: "running" }),
+      summary({ number: 6, title: "動くタスク", status: "running" }),
       summary({ number: 3, title: "マージした", status: "merge_checking" }),
       summary({ number: 9, title: "保留", status: "on_hold" }),
     );
@@ -527,12 +527,12 @@ describe("renderUnfinished", () => {
       "  AFK-1  直した      ! 衝突",
       "",
       "› 進行中 2",
-      "  AFK-6  動く項目    › 進行中",
+      "  AFK-6  動くタスク  › 進行中",
       "  AFK-3  マージした  - マージ後の CI",
       "         マージの後の CI を待っています",
       "",
       "- 着手待ち 1  上から順に着手します",
-      "  AFK-4  待つ項目",
+      "  AFK-4  待つタスク",
       "",
       "- 止めているもの 1",
       "  AFK-9  保留        - 保留",
@@ -623,7 +623,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), toSafe(STORE))).toBe(
-      "終わった項目2件（afkctl list --done）",
+      "終わったタスク2件（afkctl list --done）",
     );
   });
 
@@ -638,12 +638,12 @@ describe("renderUnfinished", () => {
   });
 
   test.each<[string, WorkItemStatus | undefined, boolean, string]>([
-    ["a status", "failed", false, "失敗の作業項目はありません。"],
+    ["a status", "failed", false, "失敗のタスクはありません。"],
     [
       "a status of a product",
       "paused",
       true,
-      "このプロダクトの一時停止の作業項目はありません。",
+      "このプロダクトの一時停止のタスクはありません。",
     ],
   ])(
     "tells that no item has the status although others exist (%s)",
@@ -667,7 +667,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), undefined)).toBe(
-      "終わった項目7件（afkctl list --done）",
+      "終わったタスク7件（afkctl list --done）",
     );
   });
 
@@ -697,16 +697,14 @@ describe("renderUnfinished", () => {
   test("tells that there are no items", () => {
     const empty = { items: [], doneCount: 0, doneCountByProduct: {} };
 
-    expect(unfinished(empty, [], PLAIN)).toEqual([
-      "作業項目はまだありません。",
-    ]);
+    expect(unfinished(empty, [], PLAIN)).toEqual(["タスクはまだありません。"]);
   });
 
   test("tells that only the finished items remain", () => {
     const empty = { items: [], doneCount: 4, doneCountByProduct: {} };
 
     expect(unfinished(empty, [], PLAIN)).toEqual([
-      "終わっていない作業項目はありません。",
+      "終わっていないタスクはありません。",
     ]);
   });
 
@@ -714,7 +712,7 @@ describe("renderUnfinished", () => {
     const empty = { items: [], doneCount: 0, doneCountByProduct: {} };
 
     expect(unfinished(empty, [STORE], PLAIN, { product: STORE })).toEqual([
-      "このプロダクトの作業項目はまだありません。",
+      "このプロダクトのタスクはまだありません。",
     ]);
   });
 
@@ -783,13 +781,13 @@ describe("renderFinished", () => {
 
   test("says that --limit can show older items", () => {
     expect(finishedNotice("limit", 1000)).toBe(
-      "さらに古い項目があります。--limit で件数を増やせます。",
+      "さらに古いタスクがあります。--limit で件数を増やせます。",
     );
   });
 
   test("says what the ceiling is when --limit cannot show older items", () => {
     expect(finishedNotice("ceiling", 1000)).toBe(
-      "新しい1000件までを読みました。それより古い項目は一覧に出せません。",
+      "新しい1000件までを読みました。それより古いタスクは一覧に出せません。",
     );
   });
 
@@ -800,12 +798,12 @@ describe("renderFinished", () => {
   test("tells that nothing is finished", () => {
     expect(
       finished({ items: [], hasMore: false }, [], PLAIN, { inProduct: true }),
-    ).toEqual(["このプロダクトの終了した作業項目はまだありません。"]);
+    ).toEqual(["このプロダクトの終了したタスクはまだありません。"]);
   });
 
   test("tells that no finished item has the status", () => {
     expect(
       finished({ items: [], hasMore: false }, [], PLAIN, { status: "done" }),
-    ).toEqual(["完了の作業項目はありません。"]);
+    ).toEqual(["完了のタスクはありません。"]);
   });
 });

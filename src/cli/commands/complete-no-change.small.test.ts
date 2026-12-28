@@ -30,7 +30,7 @@ const LISTS: Record<string, Route> = {
 const DETAIL = `GET /api/work-items/${ITEM.id}`;
 const COMPLETE = `POST /api/work-items/${ITEM.id}/complete-no-change`;
 
-// 入力待ちで、人の答えを待っている項目の詳細。
+// 入力待ちで、人の答えを待っているタスクの詳細。
 const WAITING: Record<string, Route> = {
   ...LISTS,
   [DETAIL]: json(
@@ -136,7 +136,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 
@@ -148,7 +148,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 
@@ -167,7 +167,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま変更不要で完了にできません。\n  今の状態: 失敗\n",
+      "afkctl: このタスクはいま変更不要で完了にできません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
+      "afkctl: このタスクはいま変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -221,7 +221,7 @@ describe("afkctl complete-no-change", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: この項目はいま変更不要で完了にできません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+      "afkctl: このタスクはいま変更不要で完了にできません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
     );
   });
 
@@ -233,7 +233,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま変更不要で完了にできません。\n  今の状態: 入力待ち\n",
+      "afkctl: このタスクはいま変更不要で完了にできません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("afkctl complete-no-change", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目はいま変更不要で完了にできません。",
+      "afkctl: このタスクはいま変更不要で完了にできません。",
     );
   });
 });

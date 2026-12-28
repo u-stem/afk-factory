@@ -28,12 +28,12 @@ const CLEAR: PushTargetOutcome = { kind: "clear" };
  * push の直前に、push の向かう先が、正しいリポジトリかを確かめるユースケースを作る。
  *
  * 実行は、改名の後も、動き始めたときの名前(`run.repository`)で push と PR の作成をする。
- * 作業項目が今使うリポジトリの名前(`runRepositoryTarget`)が、その名前と同じなら、確かめずに通す。
+ * タスクが今使うリポジトリの名前(`runRepositoryTarget`)が、その名前と同じなら、確かめずに通す。
  * 違えば(改名の後)、保存したリポジトリの行の GitHub の ID で、実行の名前が同じリポジトリを指すかを確かめる(`checkPushNameRepository`)。
  * 改名の後に古い名前で別のリポジトリが作られると、GitHub は転送せず、push がその別のリポジトリに向かうため。
  * 別のリポジトリを指すか、保存した行がないか、gh で引けなければ、push させない。
  *
- * @param deps 作業項目とプロダクトの保存先、GitHub のリポジトリの問い合わせ。
+ * @param deps タスクとプロダクトの保存先、GitHub のリポジトリの問い合わせ。
  * @returns 実行を受け取り、答えを返す関数。
  */
 export function createCheckPushTarget(deps: {

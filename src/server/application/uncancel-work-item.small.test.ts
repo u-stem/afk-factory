@@ -76,7 +76,7 @@ const RUN: Run = {
 };
 
 type Options = {
-  /** null なら、作業項目はない。 */
+  /** null なら、タスクはない。 */
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
   runResult?: RunResult | null;
@@ -104,7 +104,7 @@ type Options = {
   requirementsWritten?: boolean;
   /** 最新の実行の ID。省くと `run-1`。 */
   runId?: string;
-  /** 作業のフォルダを確かめて待つ間に、項目が動いて中止に戻ったあとの様子。上の欄を上書きする。 */
+  /** 作業のフォルダを確かめて待つ間に、タスクが動いて中止に戻ったあとの様子。上の欄を上書きする。 */
   afterWait?: Omit<Options, "afterWait">;
 };
 
@@ -541,8 +541,8 @@ describe("createUncancelWorkItem", () => {
     });
   });
 
-  // 作業のフォルダを確かめて待つ間に、項目が動いて、また中止に戻ったとき。
-  // 項目は中止のままなので、状態の守りは通る。確かめる前に読んだ実行と履歴では、書かない。
+  // 作業のフォルダを確かめて待つ間に、タスクが動いて、また中止に戻ったとき。
+  // タスクは中止のままなので、状態の守りは通る。確かめる前に読んだ実行と履歴では、書かない。
   describe.each<[string, Options]>([
     [
       "an undo that chose to go back to awaiting input while a continuation run started and was canceled",

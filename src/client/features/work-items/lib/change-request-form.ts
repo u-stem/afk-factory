@@ -20,9 +20,9 @@ const FIELD_ORDER = ["content"] as const satisfies readonly RequestErrorField[];
 export type RequestFormErrors = SharedFormErrors<RequestErrorField>;
 
 /**
- * 修正依頼の下書きを置く localStorage のキー。項目ごとに分ける。
+ * 修正依頼の下書きを置く localStorage のキー。タスクごとに分ける。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns localStorage のキー。
  */
 export function changeRequestDraftKey(id: string): string {
@@ -80,7 +80,7 @@ export function requestFailureErrors(
     case "conflict":
       return { ...NO_ERRORS, form: requestConflictText(failure.conflict) };
     case "not_found":
-      return { ...NO_ERRORS, form: "この項目は見つかりません。" };
+      return { ...NO_ERRORS, form: "このタスクは見つかりません。" };
     case "network":
     case "server":
       return {
@@ -93,8 +93,8 @@ export function requestFailureErrors(
 /**
  * 修正依頼を出せなかったときに、画面を読み直すか。
  *
- * 項目がないときと、確認待ちでなくなったときは、画面が古いので、読み直して今の状態を出す。
- * 初期設定の項目は、あとから変わらないので、読み直さない。
+ * タスクがないときと、確認待ちでなくなったときは、画面が古いので、読み直して今の状態を出す。
+ * 初期設定のタスクは、あとから変わらないので、読み直さない。
  *
  * @param failure 修正依頼を出した結果のうち、失敗のもの。
  */
@@ -111,7 +111,7 @@ export function reloadsAfterRequestFailure(
 /**
  * 修正依頼を出せなかったときに、書きかけの下書きを捨てるか。
  *
- * 項目がないときと、確認待ちでなくなったとき、初期設定の項目のときは、この項目にもう依頼を出せないので、捨てる。
+ * タスクがないときと、確認待ちでなくなったとき、初期設定のタスクのときは、このタスクにもう依頼を出せないので、捨てる。
  * 通信やサーバーの失敗と、知らない理由は、依頼を出せるかが分からないので、残す。
  *
  * @param failure 修正依頼を出した結果のうち、失敗のもの。
@@ -135,13 +135,13 @@ export function dropsDraftAfterRequestFailure(
 }
 
 /**
- * 項目の状態から、修正依頼の下書きが、もう使われないか。
+ * タスクの状態から、修正依頼の下書きが、もう使われないか。
  *
- * 完了と中止の項目と、マージ後の CI 待ちの項目(PR はもうマージされている)には、もう依頼を出せないので、残った下書きは捨てる。
+ * 完了と中止のタスクと、マージ後の CI 待ちのタスク(PR はもうマージされている)には、もう依頼を出せないので、残った下書きは捨てる。
  * ほかの状態は、確認待ちに戻って依頼を出せるようになるかもしれないので、残す。
  * 例えば、別の入口(CLI など)で出した依頼で、修正の実行が動いている間である。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  */
 export function isChangeRequestDraftStale(status: WorkItemStatus): boolean {
   return (

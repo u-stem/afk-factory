@@ -52,8 +52,8 @@ test("the bar keeps what it shows while the page scrolls", async ({ page }) => {
     LONG_REPORT,
   );
   const opened = await bar(page).innerText();
-  const back = bar(page).getByRole("link", { name: "作業項目に戻る" });
-  await expect(back).toHaveText("作業項目");
+  const back = bar(page).getByRole("link", { name: "タスクに戻る" });
+  await expect(back).toHaveText("タスク");
 
   await scrollToEnd(page);
   await expect(
@@ -297,7 +297,7 @@ test("a narrow bar keeps the main action and moves the rest into the menu", asyn
   ]);
 
   await page.getByRole("menuitem", { name: "編集" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を編集" });
+  const dialog = page.getByRole("dialog", { name: "タスクを編集" });
   await expect(dialog).toBeVisible();
   // ダイアログを閉じると、開く前にいた「…」へ戻る。
   await page.keyboard.press("Escape");
@@ -317,7 +317,7 @@ test.describe("while the server does not answer", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openScreen(page, showcasePath("/items/:stopped"), /./);
-    // 共有のサーバーの項目を変えないよう、要求は届けずに、待たせてから落とす。
+    // 共有のサーバーのタスクを変えないよう、要求は届けずに、待たせてから落とす。
     const answer = Promise.withResolvers<void>();
     await page.route("**/api/work-items/*/cancel", async (route) => {
       await answer.promise;

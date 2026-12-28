@@ -14,13 +14,13 @@ const RECENT_LIMIT = 10;
  * 状態の API(`GET /api/factory`)は、画面が5秒ごとに読む。そのたびに、実行の表を調べないため。
  * 実行が終わる(終わった時刻を書く)たびに、持っている分を捨てる。次に読まれたときに、もう一度読む。
  * 起動した直後は何も持たないので、最初に読まれたときに読む。起こし直しても、保存した実行から同じ答えになる。
- * 作業項目が消えたかは、ここでは見ない。消えた項目の実行は、読む側が、項目を引けないことで除く。
- * 項目を完全に消す(`purgeDeletedBefore`)ときは、実行の行も消えるので、捨てる。
+ * タスクが消えたかは、ここでは見ない。消えたタスクの実行は、読む側が、タスクを引けないことで除く。
+ * タスクを完全に消す(`purgeDeletedBefore`)ときは、実行の行も消えるので、捨てる。
  *
  * @param deps 実行の保存先。
  * @returns `recent` は、直近に終わった実行(新しい順)。`invalidate` は、持っている分を捨てる。
  *   `trackRuns` と `trackWorkItems` は、保存先を包み、実行が終わる書き込みで `invalidate` を呼ぶようにして返す。
- *   実行は、実行の保存先の `update` と、作業項目の状態を移す `setStatus`、`finish`、`parkForInput` のどれからでも終わる。
+ *   実行は、実行の保存先の `update` と、タスクの状態を移す `setStatus`、`finish`、`parkForInput` のどれからでも終わる。
  */
 export function createRecentFinishedRuns(deps: {
   readonly runs: Pick<RunRepository, "listRecentlyFinished">;

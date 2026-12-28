@@ -210,7 +210,7 @@ function manifestWith(range: string): string {
   });
 }
 
-// PR を作った作業項目の、元の依頼。
+// PR を作ったタスクの、元の依頼。
 const ORIGIN_REQUEST: OriginRequest = {
   title: "Add search",
   description: "Find posts by title",
@@ -426,7 +426,7 @@ type Options = {
     | { readonly ok: true; readonly sha: string }
     | { readonly ok: false; readonly detail: string }
   )[];
-  /** 項目の PR の場所。省くと `LOCATION`。null なら、PR の記録がない。 */
+  /** タスクの PR の場所。省くと `LOCATION`。null なら、PR の記録がない。 */
   location?: PullRequestTarget | null;
   /** 実行の記録。準備を終えた実行を開き直すときの値。省くと、ない。 */
   record?: PullRequestReviewRecord;
@@ -438,9 +438,9 @@ type Options = {
   worktreeFails?: boolean;
   /** `setup` のコマンドが通るか。 */
   commandsFail?: boolean;
-  /** 作業項目が、先に中止などへ動かされているか。状態の移し替えが断られる。 */
+  /** タスクが、先に中止などへ動かされているか。状態の移し替えが断られる。 */
   workItemMoved?: boolean;
-  /** 項目の、ほかの実行。省くと、ない。 */
+  /** タスクの、ほかの実行。省くと、ない。 */
   otherRuns?: readonly Run[];
   /** PR の先頭の木の、追跡しているパス。省くと、空。 */
   paths?: readonly string[];
@@ -448,15 +448,15 @@ type Options = {
   listPathsFails?: boolean;
   /** 実行が始まったときの設定。省くと、既定の設定。 */
   settings?: Partial<FactorySettings>;
-  /** コードを動かす前の読み直しで、項目の PR の場所がなくなるか。準備の読み出しまでは、ある。 */
+  /** コードを動かす前の読み直しで、タスクの PR の場所がなくなるか。準備の読み出しまでは、ある。 */
   locationVanishes?: boolean;
-  /** コードを動かす前の読み直しで、項目のプロダクトが見つからないか。 */
+  /** コードを動かす前の読み直しで、タスクのプロダクトが見つからないか。 */
   productIsGone?: boolean;
   /** プロダクトのラベルの接頭辞。省くと、ファクトリー全体の接頭辞を使う。 */
   labelPrefix?: string | null;
   /** 登録した行の GitHub の ID。省くと、行がない。 */
   registeredId?: string | null;
-  /** 項目の、使うプロダクト。省くと `product-1`。null なら、決まっていない。 */
+  /** タスクの、使うプロダクト。省くと `product-1`。null なら、決まっていない。 */
   effectiveProductId?: string | null;
   /** プロダクトの拡張リポジトリの段。省くと、使わない。 */
   productStage?: StageExtensions;
@@ -494,7 +494,7 @@ type Options = {
   stopsWhileReadingChangedFiles?: boolean;
   /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
   stopsWhileReading?: boolean;
-  /** PR を作った作業項目の、元の依頼の読み出し。省くと、記録で決まらない PR。 */
+  /** PR を作ったタスクの、元の依頼の読み出し。省くと、記録で決まらない PR。 */
   readOriginRequest?: RunWorkItemDeps["readOriginRequest"];
   textDiff?: (from: string, to: string) => string;
   /** 実行の作業ログの読み出し。省くと、空のログ。 */

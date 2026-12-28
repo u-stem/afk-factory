@@ -112,21 +112,21 @@ const OPEN_STOP: InputRequest = {
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。
-// 項目がない保存先は `null` で表す。`undefined` を渡すと既定値の ITEM になってしまうため。
-// `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+// タスクがない保存先は `null` で表す。`undefined` を渡すと既定値の ITEM になってしまうため。
+// `latestRunResult` は、タスクの最新の実行の結果。null なら、実行はない。
 function setUp(
   stored: WorkItem | null = ITEM,
   latestRunResult: RunResult | null = null,
   newer: readonly Run[] = [],
-  /** 項目に、開いた入力待ちの止まりがあるか。 */
+  /** タスクに、開いた入力待ちの止まりがあるか。 */
   openStop = false,
-  /** 項目の元の PR。省くと、PR から足した項目ではない。 */
+  /** タスクの元の PR。省くと、PR から足したタスクではない。 */
   origin?: PullRequestTarget,
   /** 保存先にあるプロダクト。 */
   product: Product = PRODUCT,
   /** 最後の中止の、元の PR のための理由。PR のためでなければ、null。 */
   pullRequestCancelReason: "pr_closed" | "pr_taken" | null = null,
-  /** ID で引ける、ほかの項目。原因の項目を引くのに使う。 */
+  /** ID で引ける、ほかのタスク。原因のタスクを引くのに使う。 */
   others: readonly WorkItem[] = [],
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
@@ -1104,7 +1104,7 @@ describe("createUpdateWorkItem for the cause of a bug", () => {
 });
 
 describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
-  // 判断を試みた Issue の項目。印は、今の更新日時に合っている。
+  // 判断を試みた Issue のタスク。印は、今の更新日時に合っている。
   const MARKED: WorkItem = {
     ...ITEM,
     source: "github_issue",
@@ -1292,7 +1292,7 @@ describe("createUpdateWorkItem and the notice of the pattern judgement", () => {
 });
 
 describe("createUpdateWorkItem and returning the pattern to the factory", () => {
-  // 人が選んだ項目と、判断を試みた項目。どちらも、印は今の更新日時に合っている。
+  // 人が選んだタスクと、判断を試みたタスク。どちらも、印は今の更新日時に合っている。
   const HUMAN_CHOSE: WorkItem = {
     ...ITEM,
     source: "github_issue",

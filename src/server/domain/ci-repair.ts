@@ -68,7 +68,7 @@ export function isCiFailureCause(value: unknown): value is CiFailureCause {
 /**
  * 直し始めない理由のうち、人が動くもの。並びは、言う順である。
  *
- * - `setup_item`: 初期設定の項目である
+ * - `setup_item`: 初期設定のタスクである
  * - `auto_run_off`: 自動進行が切れている
  * - `base_not_default`: PR の取り込み先が、既定のブランチだと確かめられない
  * - `head_unverified`: PR の先頭が、ファクトリーが最後に push したコミットだと確かめられない

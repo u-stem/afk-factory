@@ -252,14 +252,14 @@ const TURN_OF_STATUS: Partial<
   reported: "report",
 };
 
-// 見本の項目が人の番か。サーバーの決め(`humanTurnOf`)のうち、見本が使う分だけである。一時停止は、番でないとする。
+// 見本のタスクが人の番か。サーバーの決め(`humanTurnOf`)のうち、見本が使う分だけである。一時停止は、番でないとする。
 function turnOf(item: Partial<WorkItemSummary>): WorkItemSummary["turn"] {
   if (item.postMergeProblem != null) return "post_merge";
   if (item.factoryWait != null || item.findingFixWait != null) return null;
   return TURN_OF_STATUS[item.status ?? "todo"] ?? null;
 }
 
-/** 作業項目の一覧の1件の見本。人の番かは、渡した値から決める。 */
+/** タスクの一覧の1件の見本。人の番かは、渡した値から決める。 */
 export function summary(
   overrides: Partial<WorkItemSummary> = {},
 ): WorkItemSummary {
@@ -268,7 +268,7 @@ export function summary(
     id: `0192ce07-0000-7000-8000-${String(sequence).padStart(12, "0")}`,
     number: sequence,
     kind: "feature",
-    title: `作業項目 ${sequence}`,
+    title: `タスク ${sequence}`,
     source: "ui",
     status: "todo",
     productId: null,
@@ -314,7 +314,7 @@ export const REQUEST_ANSWERS: Pick<
   askedWait: null,
 };
 
-/** 作業項目1件の見本。 */
+/** タスク1件の見本。 */
 export function detail(
   overrides: Partial<WorkItemDetail> = {},
 ): WorkItemDetail {
@@ -322,7 +322,7 @@ export function detail(
     id: "0192ce07-0000-7000-8000-000000000001",
     number: 1,
     kind: "feature",
-    title: "作業項目 1",
+    title: "タスク 1",
     description: "",
     source: "ui",
     status: "todo",
@@ -1340,7 +1340,7 @@ export function settingChanges(
   };
 }
 
-/** マージの後に元の Issue が残っている項目の見本。入れなかった部分を2つ持つ。 */
+/** マージの後に元の Issue が残っているタスクの見本。入れなかった部分を2つ持つ。 */
 export function leftoverIssue(
   overrides: Partial<LeftoverIssue> = {},
 ): LeftoverIssue {

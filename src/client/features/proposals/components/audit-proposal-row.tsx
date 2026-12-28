@@ -64,14 +64,14 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
  * 改善案の画面の、案1つの行。
  *
  * 左に回数、真ん中に題と、番号、重さ、防げた段、最後に挙がった日、右に扱いの選択欄を置く。
- * 選択欄の下に、作業項目の操作を置く(`AuditProposalWorkItem`)。
+ * 選択欄の下に、タスクの操作を置く(`AuditProposalWorkItem`)。
  * 狭い幅では、選択欄と、その下の操作を、題の下へ移す。
  * 根拠(案を挙げた監査と、見直した PR)は、題の下の開閉の見出しで開く。見出しの位置は、右の操作の高さで変わらない。
  * 扱いは、選んだらすぐ見た目を変える(`useAuditTreatment`)。
  *
  * @param props.proposal 案。
  * @param props.now 今の時刻。年を書くかを決めるのに使う。
- * @param props.section 行を置く区画。見送った案の区画の行は、作業項目の操作を出さない。
+ * @param props.section 行を置く区画。見送った案の区画の行は、タスクの操作を出さない。
  */
 export function AuditProposalRow({
   proposal,

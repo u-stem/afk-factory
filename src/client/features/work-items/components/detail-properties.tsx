@@ -100,10 +100,10 @@ type SiblingLink = Omit<
   "deleted" | "merged"
 > & { readonly deleted?: boolean };
 
-// 今このサブ項目を止めている項目か、このサブ項目が止めている項目。1行に1件ずつ、状態の印と番号を並べる。
-// 止めている項目のうち、もうマージされたものは、印が完了かマージ後の CI 待ちになるので、どれを待っているかを見分けられる。
+// 今このサブタスクを止めているタスクか、このサブタスクが止めているタスク。1行に1件ずつ、状態の印と番号を並べる。
+// 止めているタスクのうち、もうマージされたものは、印が完了かマージ後の CI 待ちになるので、どれを待っているかを見分けられる。
 // タイトルは、番号に乗せたときと、読み上げで伝える。見出しの上の、親の番号と同じにするため。
-// ごみ箱の項目は、詳細を開けないので、リンクにしない。
+// ごみ箱のタスクは、詳細を開けないので、リンクにしない。
 // 戻ったときは、そのリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function SiblingsProperty({
   label,
@@ -154,7 +154,7 @@ function SiblingsProperty({
   );
 }
 
-// 分けたサブ項目を、今止めている項目と、このサブ項目が止めている項目の行。それぞれ、なければ出さない。
+// 分けたサブタスクを、今止めているタスクと、このサブタスクが止めているタスクの行。それぞれ、なければ出さない。
 // マージが進むと読み直しで消えるので、行は高さごと動かす。
 function BlockProperties({
   siblingBlocks,
@@ -181,7 +181,7 @@ function BlockProperties({
   );
 }
 
-// PR へのリンク。どの種別の項目でも、番号だけを出す。リポジトリは、見出しか「リポジトリ」の行で分かるため。
+// PR へのリンク。どの種別のタスクでも、番号だけを出す。リポジトリは、見出しか「リポジトリ」の行で分かるため。
 function PullRequestLink({ number, url }: CurrentPullRequest) {
   return (
     <ExternalLink href={url} quietArrow>
@@ -190,7 +190,7 @@ function PullRequestLink({ number, url }: CurrentPullRequest) {
   );
 }
 
-// 項目の今の PR。
+// タスクの今の PR。
 // 本文に、人が決める点があるときは、数を下に添える(`openPointsText`)。どのタブでも、PR を開いてマージする前に目に入る場所だからである。
 function PullRequestProperty({
   pullRequest,
@@ -214,7 +214,7 @@ function PullRequestProperty({
   );
 }
 
-// 項目の元になった Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// タスクの元になった Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
 function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
@@ -232,7 +232,7 @@ function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
   );
 }
 
-// ファクトリーが作った PR の、レビューの項目へのリンク。番号の右には、見る理由があるときだけ文字を添える(`reviewNoteOf`)。
+// ファクトリーが作った PR の、レビューのタスクへのリンク。番号の右には、見る理由があるときだけ文字を添える(`reviewNoteOf`)。
 // 結果を読める状態(確認待ちと完了)では、結果のタブを開く。ほかは、状況のタブを開く。
 // レビューから戻ったときは、このリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function ReviewProperty({
@@ -285,7 +285,7 @@ function LinkProperties({
           <IssueLink issue={item.issue} />
         </Property>
       )}
-      {/* レビューか監査が見る PR。どちらの項目も自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
+      {/* レビューか監査が見る PR。どちらのタスクも自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
       {item.pullRequest !== null && (
         <Property label={ATTRIBUTE_LABELS.pullRequest}>
           <PullRequestLink {...item.pullRequest} />
@@ -308,11 +308,11 @@ function LinkProperties({
 }
 
 /**
- * 詳細の右の欄に出す、項目の属性。
+ * 詳細の右の欄に出す、タスクの属性。
  *
- * 「この項目は何か」「今止まっている理由と、止めている相手」「次に開くもの」「いつのことか」の順に、同じ間で並べる。行が少ないので、まとまりには分けない。1行だけのまとまりが、浮いて見えるため。
- * 今の判断に使わないものは出さない。状態と番号は見出しの上(`DetailTitleNote`)、危険度は状況のタブの回、原因の項目と見つかった不具合は説明のタブの下、サブ項目は状況のタブにある。
- * 値は文字だけにし、左端をそろえる。種別にも、アイコンを付けない。項目が1つなので、見比べる手がかりは要らないため。
+ * 「このタスクは何か」「今止まっている理由と、止めている相手」「次に開くもの」「いつのことか」の順に、同じ間で並べる。行が少ないので、まとまりには分けない。1行だけのまとまりが、浮いて見えるため。
+ * 今の判断に使わないものは出さない。状態と番号は見出しの上(`DetailTitleNote`)、危険度は状況のタブの回、原因のタスクと見つかった不具合は説明のタブの下、サブタスクは状況のタブにある。
+ * 値は文字だけにし、左端をそろえる。種別にも、アイコンを付けない。タスクが1つなので、見比べる手がかりは要らないため。
  */
 export function DetailProperties({
   item,
@@ -335,7 +335,7 @@ export function DetailProperties({
         {KIND_LABELS[item.kind]}
       </Property>
       <ProductProperty productId={item.productId} products={products} />
-      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
+      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらないタスクでは出す。入力の欄と揃える。 */}
       {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
       {showsRepositoryField(
         item.productId,

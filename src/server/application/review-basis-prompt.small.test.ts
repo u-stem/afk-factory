@@ -28,7 +28,7 @@ const ALL: ReviewBasis = {
 };
 
 const NOT_PUBLIC = "要件と設計の文は公開されていない";
-const SHARED = "このサブ項目が受け持たない分は、抜けにしないでください";
+const SHARED = "このサブタスクが受け持たない分は、抜けにしないでください";
 
 describe("basisParts", () => {
   test("fences the fields that have a text", () => {
@@ -115,7 +115,7 @@ describe("basisLines", () => {
   });
 
   test("does not speak of a parent for the own design", () => {
-    expect(basisLines(ALL, "n1").join("\n")).not.toContain("サブ項目");
+    expect(basisLines(ALL, "n1").join("\n")).not.toContain("サブタスク");
   });
 
   test("adds nothing without requirements and a design", () => {

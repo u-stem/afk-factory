@@ -156,7 +156,7 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
-// 初期設定の項目にだけ渡す本体。本体の初期設定の skill を持ち、その名前を予約する。
+// 初期設定のタスクにだけ渡す本体。本体の初期設定の skill を持ち、その名前を予約する。
 const SETUP_FACTORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
@@ -606,7 +606,7 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parseText: () => undefined,
     },
-    // 初期設定の項目は、修正の実行ではないので、答えを書かせない。
+    // 初期設定のタスクは、修正の実行ではないので、答えを書かせない。
     entryReplies: {
       jsonSchema: '{"type":"object"}',
       prBodyJsonSchema: '{"type":"object"}',
@@ -624,7 +624,7 @@ function setUp(options: Options = {}) {
       parseText: () =>
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
-    // 初期設定の項目は、調査の報告を使わない。
+    // 初期設定のタスクは、調査の報告を使わない。
     requirementsFormat: {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),
@@ -634,7 +634,7 @@ function setUp(options: Options = {}) {
       jsonSchema: '{"type":"object"}',
       parse: () => undefined,
     },
-    // この項目の流れは、レビューを使わない。
+    // このタスクの流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },
     reviewCoordination: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
@@ -2133,7 +2133,7 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は作業の最後の文です。\n\nWrote the config.",
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題はタスクの題で、本文は作業の最後の文です。\n\nWrote the config.",
         );
       });
 
@@ -2240,7 +2240,7 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
+          "> 題はタスクの題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
         );
       });
 

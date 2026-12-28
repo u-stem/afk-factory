@@ -40,7 +40,7 @@ import { workStateOf } from "@/shared/work-state";
  * 状態で絞った一覧が空のときの文を決める。
  *
  * 絞っていないときは、画面の空の表示と同じ文である(`shared/empty-text.ts`)。
- * 絞ったときは、項目がないのではなく、その状態の項目がないことを伝える。画面の状態の名前で書く。
+ * 絞ったときは、タスクがないのではなく、その状態のタスクがないことを伝える。画面の状態の名前で書く。
  *
  * @param status 絞った状態。絞っていなければ undefined。
  * @param inProduct プロダクトで絞っているか。
@@ -52,7 +52,7 @@ function emptyText(
   otherwise: string,
 ): string {
   if (status === undefined) return otherwise;
-  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}の作業項目はありません。`;
+  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}のタスクはありません。`;
 }
 
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
@@ -83,12 +83,12 @@ function noteOf(text: string | undefined, env: RenderEnv): Pick<Row, "note"> {
     : { note: { text, paint: env.style.dim } };
 }
 
-// 終わった項目の状態の列。端末では、完了に `✓`、中止に `-` を、ラベルの前に付ける。
+// 終わったタスクの状態の列。端末では、完了に `✓`、中止に `-` を、ラベルの前に付ける。
 function finishedCell(status: WorkItemStatus, env: RenderEnv): Cell {
   return markedCell(env.style, statusMarkOf({ status }), STATUS_LABELS[status]);
 }
 
-// 終わった項目の数。プロダクトで絞っていれば、そのプロダクトの数である。
+// 終わったタスクの数。プロダクトで絞っていれば、そのプロダクトの数である。
 function doneCountOf(
   list: Safe<WorkItemList>,
   product: Safe<Product> | undefined,
@@ -100,12 +100,12 @@ function doneCountOf(
 
 type ListRow = WorkRow<Safe<WorkItemSummary>>;
 
-// レビューか監査が、元の項目の行を引き受けているか。
+// レビューか監査が、元のタスクの行を引き受けているか。
 function isAttached({ work, item }: ListRow): boolean {
   return work.id !== item.id;
 }
 
-// 項目がレビューか監査のときの名前。元の項目を持つのは、この2つだけである。
+// タスクがレビューか監査のときの名前。元のタスクを持つのは、この2つだけである。
 function checkName({ kind }: Pick<WorkItemSummary, "kind">): string {
   return kind === "review" ? KIND_LABELS.review : "監査";
 }
@@ -123,7 +123,7 @@ function stateCell(row: ListRow, section: WorkSectionId, env: RenderEnv): Cell {
   return { text: section === "turn" ? STATUS_LABELS[item.status] : "" };
 }
 
-// 行がどの項目につながるか。`afkctl show` に渡せるよう、番号で言う。
+// 行がどのタスクにつながるか。`afkctl show` に渡せるよう、番号で言う。
 function linkText(row: ListRow): string | undefined {
   const { item, parent } = row;
   if (isAttached(row)) return `${checkName(item)} ${workItemRef(item.number)}`;
@@ -132,7 +132,7 @@ function linkText(row: ListRow): string | undefined {
   }
   return parent === null
     ? undefined
-    : `${workItemRef(parent.number)} のサブ項目`;
+    : `${workItemRef(parent.number)} のサブタスク`;
 }
 
 // 行の下の文のうち、状態の列で足りるものを除いた残り。
@@ -172,7 +172,7 @@ function toRow(
     cells: [
       { text: workItemRef(work.number), paint: env.style.dim },
       { text: nested ? `└ ${work.title}` : work.title },
-      // サブ項目のプロダクトは、親の行が言う。
+      // サブタスクのプロダクトは、親の行が言う。
       ...productCells(nested ? null : work.productId, names, withProduct, env),
       stateCell(row, section, env),
     ],
@@ -181,15 +181,15 @@ function toRow(
 }
 
 /**
- * 終わっていない項目の一覧を、仕事ごとの行にして、区切りに分けた表にする。区切りと並びは、画面の一覧と同じ関数(`workListOf`)で決める。
+ * 終わっていないタスクの一覧を、仕事ごとの行にして、区切りに分けた表にする。区切りと並びは、画面の一覧と同じ関数(`workListOf`)で決める。
  *
  * 監査が動いている終わった仕事は、進行中の末尾に並べる。終わった仕事を並べる区切りを持たないためである。
  *
- * @param list 終わっていない項目の一覧。絞る前のすべてを渡す。親と元の項目を引くためである。
+ * @param list 終わっていないタスクの一覧。絞る前のすべてを渡す。親と元のタスクを引くためである。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
  * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
- *   状態で絞っていれば、仕事にまとめず、どの項目も1行にする。
+ *   状態で絞っていれば、仕事にまとめず、どのタスクも1行にする。
  *   入切は、見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
  * @returns 出力する行。
  */
@@ -283,13 +283,13 @@ function sectionsOf(
 }
 
 /**
- * 終わっていない項目の一覧の後に添える、終わった項目への案内を決める。
+ * 終わっていないタスクの一覧の後に添える、終わったタスクへの案内を決める。
  *
  * 一覧の表には含めない。結果ではなく助言なので、標準エラーに書く。
  *
- * @param list 絞り込んだ後の、終わっていない項目の一覧。
+ * @param list 絞り込んだ後の、終わっていないタスクの一覧。
  * @param product 絞ったプロダクト。絞っていなければ undefined。
- * @returns 案内の文。終わった項目がなく、空の一覧でもなければ undefined。
+ * @returns 案内の文。終わったタスクがなく、空の一覧でもなければ undefined。
  */
 export function unfinishedNotice(
   list: Safe<WorkItemList>,
@@ -298,14 +298,14 @@ export function unfinishedNotice(
   if (list.items.length === 0) return undefined;
   const doneCount = doneCountOf(list, product);
   return doneCount > 0
-    ? `終わった項目${doneCount}件（afkctl list --done）`
+    ? `終わったタスク${doneCount}件（afkctl list --done）`
     : undefined;
 }
 
 /**
- * 終わった項目(完了と中止)の一覧を、表にする。新しい順で、区切らずに1本に並べる。
+ * 終わったタスク(完了と中止)の一覧を、表にする。新しい順で、区切らずに1本に並べる。
  *
- * @param page 絞り込んだ後の、終わった項目の一覧。
+ * @param page 絞り込んだ後の、終わったタスクの一覧。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
  * @param filter 絞った条件。プロダクトで絞っているかと、状態。空の文を決める。
@@ -357,11 +357,11 @@ export function renderFinished(
   });
 }
 
-/** 終わった項目の一覧の、続きの種類。`limit` は `--limit` で増やせる続き、`ceiling` は読める上限より古い続き。 */
+/** 終わったタスクの一覧の、続きの種類。`limit` は `--limit` で増やせる続き、`ceiling` は読める上限より古い続き。 */
 export type MoreFinished = "limit" | "ceiling";
 
 /**
- * 終わった項目の一覧の後に添える、続きがあることの案内を決める。
+ * 終わったタスクの一覧の後に添える、続きがあることの案内を決める。
  *
  * 表には含めない。結果ではなく助言なので、標準エラーに書く。
  *
@@ -375,9 +375,9 @@ export function finishedNotice(
 ): string | undefined {
   switch (more) {
     case "limit":
-      return "さらに古い項目があります。--limit で件数を増やせます。";
+      return "さらに古いタスクがあります。--limit で件数を増やせます。";
     case "ceiling":
-      return `新しい${ceiling}件までを読みました。それより古い項目は一覧に出せません。`;
+      return `新しい${ceiling}件までを読みました。それより古いタスクは一覧に出せません。`;
     case undefined:
       return undefined;
   }

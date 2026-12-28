@@ -51,7 +51,7 @@ test("the failures of the stats are reached and chosen with the keyboard on a ph
 test("a surge of internal errors leads to the failures of the stats", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   const link = page.getByRole("link", { name: "内訳を開く" });
 
   await link.press("Enter");

@@ -67,7 +67,7 @@ export function DataLocationRow({
     <SettingRow
       labelId={titleId}
       title="データの場所"
-      description="作業項目と設定はデータベースに、リポジトリの複製と実行の記録はデータのフォルダにあります。"
+      description="タスクと設定はデータベースに、リポジトリの複製と実行の記録はデータのフォルダにあります。"
     >
       <div className="min-w-0 space-y-5">
         <Place

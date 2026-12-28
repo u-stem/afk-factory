@@ -17,7 +17,7 @@ import type { AuditProposal } from "@/shared/api-types";
  *
  * @param props.proposals 並べる案。
  * @param props.now 今の時刻。年を書くかを決めるのに使う。
- * @param props.section 並べる区画。見送った案の区画の行は、作業項目の操作を出さない。
+ * @param props.section 並べる区画。見送った案の区画の行は、タスクの操作を出さない。
  */
 export function ProposalList({
   proposals,
@@ -45,9 +45,9 @@ export function ProposalList({
 /**
  * 畳んだ区画。既定では畳んで、一覧の下に置く。開くと、同じ行で、扱いを選び直せる。
  *
- * 作業項目にした案の区画と、見送った案の区画が使う。
+ * タスクにした案の区画と、見送った案の区画が使う。
  *
- * @param props.section 区画。行の作業項目の操作と、フォーカスの移し先が、これで決まる。
+ * @param props.section 区画。行のタスクの操作と、フォーカスの移し先が、これで決まる。
  * @param props.heading 区画の見出し(開閉のボタンの名前)。
  * @param props.proposals 区画の案。
  * @param props.now 今の時刻。

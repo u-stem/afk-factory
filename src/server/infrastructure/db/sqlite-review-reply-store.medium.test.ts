@@ -23,7 +23,7 @@ const HEAD = "a".repeat(40);
 let db: AppDatabase;
 let store: ReviewReplyStore;
 
-// 項目 `item-1`(PR_1)に、レビューの実行を足す。`posted` なら、レビューを GitHub に書いた記録と、行のコメント `comment-<番号>` を足す。
+// タスク `item-1`(PR_1)に、レビューの実行を足す。`posted` なら、レビューを GitHub に書いた記録と、行のコメント `comment-<番号>` を足す。
 function addReview(
   suffix: string,
   options: {

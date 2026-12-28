@@ -1,4 +1,4 @@
-// ⌘K のドキュメントと作業項目の検索を、パレットに渡す形にする。パレットは機能を import できないので、ここで組み立てる。
+// ⌘K のドキュメントとタスクの検索を、パレットに渡す形にする。パレットは機能を import できないので、ここで組み立てる。
 import type { PaletteDocSearch } from "@/client/components/palette-docs";
 import type { PaletteWorkItemSearch } from "@/client/components/palette-work-items";
 import { DOC_CHAPTERS } from "@/client/features/docs/lib/doc-pages";
@@ -20,7 +20,7 @@ const DOC_PAGES = DOC_CHAPTERS.flatMap((chapter) => chapter.pages);
 export const searchPaletteDocs: PaletteDocSearch = (query) =>
   searchDocPages(DOC_PAGES, query);
 
-// 終わった項目は、プロダクトで絞らず、レビューと監査も含めて探す。
+// 終わったタスクは、プロダクトで絞らず、レビューと監査も含めて探す。
 const findWorkItems = createWorkItemSearch<WorkItemSummary>({
   unfinished: async (signal) => (await fetchWorkItems(signal)).items,
   finished: async (query, signal) =>

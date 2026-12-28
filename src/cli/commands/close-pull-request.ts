@@ -45,19 +45,19 @@ function parsePrNumber(text: string): number {
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
       `PR の番号は 1 以上の整数にしてください: ${excerpt(text)}`,
-      "番号は afkctl show <項目> の「PR」の行にあります。",
+      "番号は afkctl show <タスク> の「PR」の行にあります。",
     );
   }
   return number;
 }
 
 /**
- * 項目の指定と、`--reason` と `--pr` を読む。
+ * タスクの指定と、`--reason` と `--pr` を読む。
  *
- * @param command 読むコマンド。項目の指定の名前に使う。
+ * @param command 読むコマンド。タスクの指定の名前に使う。
  * @param args 解いた引数。
- * @returns 項目の指定と、閉じた理由と、PR の番号。
- * @throws {CliError} 項目の指定がないとき、理由か番号を渡していないか読めないとき(使い方の誤り)。
+ * @returns タスクの指定と、閉じた理由と、PR の番号。
+ * @throws {CliError} タスクの指定がないとき、理由か番号を渡していないか読めないとき(使い方の誤り)。
  */
 export function readClosingArguments(
   command: CommandSpec,
@@ -87,9 +87,9 @@ export function readClosingArguments(
 }
 
 /**
- * PR を閉じられなかった結果と、項目がなかった結果を、失敗にする。2つのコマンドが、同じ文で終える。
+ * PR を閉じられなかった結果と、タスクがなかった結果を、失敗にする。2つのコマンドが、同じ文で終える。
  *
- * @param kind 結果の種類。`not_found` は項目がないこと、`close_failed` は gh が PR を閉じさせなかったこと、`close_unconfirmed` は gh が終わりを返さず、閉じたか分からないこと。
+ * @param kind 結果の種類。`not_found` はタスクがないこと、`close_failed` は gh が PR を閉じさせなかったこと、`close_unconfirmed` は gh が終わりを返さず、閉じたか分からないこと。
  * @returns 投げる失敗。
  */
 export function closeFailureOf(

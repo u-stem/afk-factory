@@ -64,7 +64,7 @@ describe("createDeleteWorkItem", () => {
     });
   });
 
-  // 判断の途中の項目を、続けて2回削除したとき。2回目は、もう項目を読めない。
+  // 判断の途中のタスクを、続けて2回削除したとき。2回目は、もうタスクを読めない。
   test("returns not_found for an item that is being judged but already deleted", () => {
     const { deleteWorkItem } = setUp(false, true);
 

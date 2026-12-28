@@ -83,12 +83,12 @@ describe("requestFailureErrors", () => {
     [
       "an item that left review",
       "not_change_requestable",
-      "この項目はいま修正を依頼できません。",
+      "このタスクはいま修正を依頼できません。",
     ],
     [
       "a setup item",
       "setup_not_change_requestable",
-      "初期設定の項目には修正を依頼できません。",
+      "初期設定のタスクには修正を依頼できません。",
     ],
     [
       "a queued request that holds the most entries",
@@ -98,7 +98,7 @@ describe("requestFailureErrors", () => {
     [
       "a reason that the screen does not know",
       undefined,
-      "この項目はいま修正を依頼できません。",
+      "このタスクはいま修正を依頼できません。",
     ],
   ] as const)(
     "says why a conflict was refused (%s)",
@@ -116,7 +116,7 @@ describe("requestFailureErrors", () => {
   test.each([
     ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
     ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
-    ["not_found", "この項目は見つかりません。"],
+    ["not_found", "このタスクは見つかりません。"],
   ] as const)("says what went wrong (%s)", (reason, text) => {
     expect(requestFailureErrors({ ok: false, reason }).form).toBe(text);
   });

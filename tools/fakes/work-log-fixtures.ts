@@ -127,7 +127,7 @@ function reportText(subject: string): string {
  * 問いを書く題(`question`)の、終わる並びは、問いを最後の文に足す。
  * 本物の実行では、`result` の行の文が、最後の文と同じになるため。入力待ちのカードの文と、作業ログの最後の文が、同じ文として写る。
  *
- * @param input `title` は作業項目の題。`folder` は作業のフォルダの絶対パスで、ファイルの道具が、本物と同じく絶対パスで指すのに使う。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`question` は最後の文に書く問い(書かないなら null)。`now` は最初の行の時刻。
+ * @param input `title` はタスクの題。`folder` は作業のフォルダの絶対パスで、ファイルの道具が、本物と同じく絶対パスで指すのに使う。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`question` は最後の文に書く問い(書かないなら null)。`now` は最初の行の時刻。
  * @returns 書く順の行。
  */
 export function workLines(input: {
@@ -196,7 +196,7 @@ function baseWorkLines(input: {
         text:
           input.flavor === "revision"
             ? "修正の依頼を読みました。依頼の内容に合わせて、該当の部品を直します。"
-            : "作業項目の内容を確かめました。関係する部品を探して、変更する場所を決めます。",
+            : "タスクの内容を確かめました。関係する部品を探して、変更する場所を決めます。",
       },
       null,
     ),

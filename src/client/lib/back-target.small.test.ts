@@ -19,7 +19,7 @@ const SETTINGS: PreviousScreen = {
   href: "/settings",
   steps: 1,
 };
-const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
+const WORK_ITEMS: ScreenLink = { title: "タスク", href: "/" };
 
 describe("linkPreviousScreen", () => {
   test("links the next entry to the screen being left", () => {
@@ -27,13 +27,13 @@ describe("linkPreviousScreen", () => {
       linkPreviousScreen(
         LIST,
         { ...DETAIL, traversal: false },
-        "作業項目",
+        "タスク",
         undefined,
         false,
       ),
     ).toEqual({
       key: "detail",
-      previous: { title: "作業項目", href: "/", steps: 1 },
+      previous: { title: "タスク", href: "/", steps: 1 },
     });
   });
 
@@ -44,13 +44,13 @@ describe("linkPreviousScreen", () => {
       DETAIL,
       { ...runsTab, traversal: false },
       "注文の API",
-      { title: "作業項目", href: "/", steps: 1 },
+      { title: "タスク", href: "/", steps: 1 },
       true,
     );
 
     expect(update).toEqual({
       key: "runs",
-      previous: { title: "作業項目", href: "/", steps: 2 },
+      previous: { title: "タスク", href: "/", steps: 2 },
     });
   });
 
@@ -105,7 +105,7 @@ describe("linkPreviousScreen", () => {
     };
 
     expect(
-      linkPreviousScreen(LIST, settings, "作業項目", undefined, false),
+      linkPreviousScreen(LIST, settings, "タスク", undefined, false),
     ).toEqual({ key: "settings", previous: undefined });
   });
 
@@ -129,13 +129,7 @@ describe("linkPreviousScreen", () => {
     ],
   ])("changes nothing (%s)", (_case, from, to, traversal) => {
     expect(
-      linkPreviousScreen(
-        from,
-        { ...to, traversal },
-        "作業項目",
-        SETTINGS,
-        false,
-      ),
+      linkPreviousScreen(from, { ...to, traversal }, "タスク", SETTINGS, false),
     ).toBeUndefined();
   });
 });
@@ -194,7 +188,7 @@ describe("resolveBackTarget", () => {
 
   test("moves up to the parent when the previous screen is unknown", () => {
     expect(resolveBackTarget(undefined, WORK_ITEMS)).toEqual({
-      title: "作業項目",
+      title: "タスク",
       href: "/",
       historySteps: undefined,
     });
@@ -297,7 +291,7 @@ describe("recordNavigationStart", () => {
       to,
       toPathname: to.href,
       traversal: overrides.traversal ?? false,
-      fromTitle: "作業項目",
+      fromTitle: "タスク",
       sameScreen: false,
     };
   }
@@ -313,7 +307,7 @@ describe("recordNavigationStart", () => {
     redirectingMove(screens);
 
     expect(screens.get("target")).toEqual({
-      title: "作業項目",
+      title: "タスク",
       href: "/",
       steps: 1,
     });
@@ -342,7 +336,7 @@ describe("recordNavigationStart", () => {
     recordNavigationStart(screens, undefined, move(TARGET));
 
     expect(screens.get("target")).toEqual({
-      title: "作業項目",
+      title: "タスク",
       href: "/",
       steps: 1,
     });

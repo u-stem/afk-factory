@@ -614,7 +614,7 @@ describe("postPending", () => {
     expect(completion.postPending("item-1", [run()])).toBe(true);
   });
 
-  // 呼ぶ側が受ける。ここで「待っていない」に変えると、読めない項目が、続く材料で別の待ちになりうる。
+  // 呼ぶ側が受ける。ここで「待っていない」に変えると、読めないタスクが、続く材料で別の待ちになりうる。
   test("throws the error when something throws", () => {
     const { completion, errors } = setUp({ post: null, throws: true });
 

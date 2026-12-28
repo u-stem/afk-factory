@@ -115,7 +115,7 @@ async function probeServer(): Promise<ServerProbe> {
   return { commit, assets };
 }
 
-// 開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。詳細のどのタブでも同じ。
+// 開いている詳細のタスクが、マージの後に残った元の Issue を閉じている途中か。詳細のどのタブでも同じ。
 function useIssueClosing(): boolean {
   return (
     useMatch<typeof appRouter, "/items/$id", true, false, boolean>({
@@ -186,7 +186,7 @@ export function AppShell() {
   const issueClosing = useIssueClosing();
   const stale = useStaleData();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
-  // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
+  // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足されたタスクを出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
   useLivePolling(
     livePollingInterval(factory, { issueClosing, stale }),
@@ -401,7 +401,7 @@ export function AppShell() {
               pageProductId={pageProductId}
               setups={setups}
             />
-            {/* 改善案の行の「作業項目を足す」と、監査の指摘の「不具合の項目を足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
+            {/* 改善案の行の「タスクを足す」と、監査の指摘の「不具合のタスクを足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
             {/* 改善案からは、設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
             <SeededAddWorkItemDialog
               destination={liveDestination(

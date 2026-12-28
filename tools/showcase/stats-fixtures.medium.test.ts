@@ -174,7 +174,7 @@ describe("seedStatsHistory", () => {
 describe("pinReviewWaits", () => {
   const WAIT_MS = 3 * 60 * 1000;
 
-  // `startedAt` に確認待ちに入り、`gapMs` 後に完了になる項目を足す。`laterMs` があれば、その後(入った時刻から数える)に、次の移り変わりも足す。
+  // `startedAt` に確認待ちに入り、`gapMs` 後に完了になるタスクを足す。`laterMs` があれば、その後(入った時刻から数える)に、次の移り変わりも足す。
   function addItemWithReview(
     id: string,
     gapMs: number,
@@ -219,7 +219,7 @@ describe("pinReviewWaits", () => {
     }
   }
 
-  // 項目が `toStatus` に移った時刻(UTC のミリ秒)。
+  // タスクが `toStatus` に移った時刻(UTC のミリ秒)。
   function movedTo(id: string, toStatus: string): number | undefined {
     return db
       .select({ changedAt: workItemStatusChanges.changedAt })

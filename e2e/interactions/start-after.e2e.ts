@@ -1,7 +1,7 @@
 /**
- * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が、着手待ちの末尾から元の位置へ移ることを確かめる。
+ * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来たタスクが、着手待ちの末尾から元の位置へ移ることを確かめる。
  *
- * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * タスクをサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
  * 決まりの SSOT は docs/ui/principles.md の「開始日時の欄」と、docs/ui/list.md の「区切り」にある。
  */
@@ -119,11 +119,11 @@ test("a start time is set, changed and removed with the keyboard", async ({
 }) => {
   const first = daysFromNow(2);
   const second = daysFromNow(3);
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
 
   await test.step("set it while adding an item", async () => {
-    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-    const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+    await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "タスクを追加" });
     await page.keyboard.type(TITLE);
     const open = dialog.getByRole("button", { name: "開始日時を付ける" });
     await openPicker(page, open);
@@ -163,7 +163,7 @@ test("a start time is set, changed and removed with the keyboard", async ({
     page.getByRole("definition").filter({ hasText: written(first) }),
   ).toBeVisible();
   const edit = page.getByRole("button", { name: "編集" });
-  const dialog = page.getByRole("dialog", { name: "作業項目を編集" });
+  const dialog = page.getByRole("dialog", { name: "タスクを編集" });
   const trigger = dialog.getByLabel(FIELD, { exact: true });
   const refused = dialog.getByText(
     "今より後で、366日以内の日時にしてください。",
@@ -281,9 +281,9 @@ test("two presses of Enter set tomorrow morning", async ({ factory, page }) => {
   const late = new Date();
   late.setHours(22, 0, 0, 0);
   await page.clock.setFixedTime(late);
-  await openScreen(page, factory.url, "作業項目");
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await openScreen(page, factory.url, "タスク");
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
 
   await dialog.getByRole("button", { name: "開始日時を付ける" }).press("Enter");
@@ -313,9 +313,9 @@ test("saving right after picking a choice keeps its time", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await openScreen(page, factory.url, "タスク");
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
   await focusTomorrow(
     page,
@@ -336,9 +336,9 @@ test("the save shortcut on a choice only picks it", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await openScreen(page, factory.url, "タスク");
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
   await focusTomorrow(
     page,
@@ -358,14 +358,14 @@ test("a save refused while the picker closes keeps the focus on the field with t
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   // 断りの応答が、閉じる動きの間に必ず届くよう、動きを長くする。
   await page.addStyleTag({
     content:
       '[data-slot="popover-content"][data-state="closed"] { animation-duration: 2s !important; }',
   });
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await focusTomorrow(
     page,
     dialog.getByRole("button", { name: "開始日時を付ける" }),
@@ -388,9 +388,9 @@ test("the calendar and the time field keep to the days and times that can be pic
 }) => {
   // 月の終わりの午後にする。保存はしないので、サーバーの時計とずれてよい。
   await page.clock.setFixedTime(new Date(2026, 11, 30, 14, 30));
-  await openScreen(page, factory.url, "作業項目");
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await openScreen(page, factory.url, "タスク");
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   const trigger = dialog.getByLabel(FIELD, { exact: true });
   await openPicker(
     page,
@@ -500,12 +500,12 @@ test("an item moves from the end of the queue to its place at its start time, wi
       201,
       "POST work-items",
     );
-  await add("先の項目", null);
+  await add("先のタスク", null);
   await add(TITLE, new Date(Date.now() + 60 * 60 * 1000).toISOString());
-  await add("後の項目", null);
+  await add("後のタスク", null);
   // ページの時計だけを進める。サーバーの時計は進まないので、移すのは、読み直しではなく画面である。
   await page.clock.install();
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const queued = section(page, /^着手待ち/).getByRole("listitem");
   await expect(queued).toHaveCount(3);
   await expect(queued.nth(2)).toContainText(TITLE);
@@ -520,9 +520,9 @@ test("the field goes back to its button for the next item when adding continues"
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await openScreen(page, factory.url, "タスク");
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await dialog.getByRole("switch", { name: "続けて追加" }).press("Space");
   await title.fill(TITLE);

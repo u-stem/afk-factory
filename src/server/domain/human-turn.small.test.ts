@@ -9,7 +9,7 @@ import {
 import type { PauseReason } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
-// 人の番になる条件を、1つずつ外した、何もない項目。
+// 人の番になる条件を、1つずつ外した、何もないタスク。
 function source(overrides: Partial<HumanTurnSource> = {}): HumanTurnSource {
   return {
     status: "todo",

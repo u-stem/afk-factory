@@ -96,7 +96,7 @@ function titleMarkOf(run: Run) {
 }
 
 // 中止した回に、やり直すと最初から進めることを伝えるか。
-// 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、伝えない。
+// 修正の実行を中止すると、タスクは確認待ちに戻る。やり直す操作はないので、伝えない。
 // 要件か設計のやり直しで終えた回は、次の回が文書を書き直しているので、伝えない。
 function restartsFromBeginning(run: Run): boolean {
   return (
@@ -195,7 +195,7 @@ export function Attempt({
     attemptVersionLine(runs, run.id),
     attemptModelLine(run),
   ].filter((line) => line !== undefined);
-  // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
+  // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元のタスクを持つタスク)だけに出す。
   const handoffNote =
     originNumber === null
       ? null

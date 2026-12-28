@@ -326,7 +326,7 @@ describe("rowNoteOf", () => {
     expect([
       rowNoteOf(parent, 3, NOW_MS),
       rowNoteOf(item("awaiting_children"), 3, NOW_MS),
-    ]).toEqual([{ kind: "text", text: "サブ項目 2 / 4 完了" }, undefined]);
+    ]).toEqual([{ kind: "text", text: "サブタスク 2 / 4 完了" }, undefined]);
   });
 
   test("shows the phase and the start of a running item", () => {
@@ -617,7 +617,7 @@ describe("rowNoteOf", () => {
     },
   );
 
-  // 確認待ちの PR の項目。最後の実行は、PR を作って成功した。
+  // 確認待ちの PR のタスク。最後の実行は、PR を作って成功した。
   const pullRequest = (overrides: {
     readonly stage: FactoryWait["reason"];
     readonly changeRequestQueued?: boolean;
@@ -705,7 +705,7 @@ describe("rowNoteOf", () => {
     expect(note).toMatchObject({ after: "AFK-125 でレビューしています" });
   });
 
-  // 危険度を持つ、確認待ちの PR の項目。
+  // 危険度を持つ、確認待ちの PR のタスク。
   const riskyPullRequest = (overrides: Partial<WorkItemSummary> = {}) => ({
     ...item("in_review", {
       run: {
@@ -1281,8 +1281,8 @@ describe("stallReasonText", () => {
       stallReasonText(parent(false), NOW_MS),
       stallReasonText(item("awaiting_children"), NOW_MS),
     ]).toEqual([
-      "失敗か中止のサブ項目があるため、自動では完了にしません",
-      "ごみ箱のサブ項目があるため、自動では完了にしません",
+      "失敗か中止のサブタスクがあるため、自動では完了にしません",
+      "ごみ箱のサブタスクがあるため、自動では完了にしません",
       undefined,
       undefined,
     ]);
@@ -1414,11 +1414,11 @@ describe("stallReasonText", () => {
   test.each<[string, readonly number[] | undefined, string]>([
     ["one item", [602], "AFK-602 のマージを待っています"],
     ["every item", [602, 603], "AFK-602、AFK-603 のマージを待っています"],
-    ["no item", [], "前のサブ項目の PR がマージされるのを待っています"],
+    ["no item", [], "前のサブタスクの PR がマージされるのを待っています"],
     [
       "nothing from an older server",
       undefined,
-      "前のサブ項目の PR がマージされるのを待っています",
+      "前のサブタスクの PR がマージされるのを待っています",
     ],
   ])("names %s that blocks a todo child", (_case, blockedBy, text) => {
     const blocked = {
@@ -1923,7 +1923,7 @@ describe("the reason of an item that the factory canceled", () => {
 
   test("says that a newer item reviews the pull request", () => {
     expect(PR_TAKEN_CANCEL_TEXT).toBe(
-      "新しい項目がこの PR をレビューしているので中止しました。",
+      "新しいタスクがこの PR をレビューしているので中止しました。",
     );
   });
 
@@ -2538,7 +2538,7 @@ describe("an item that waits for input", () => {
     ).toBe(true);
   });
 
-  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない(`inputState` が null)。帯は、止まった実行の理由を、それでも言う。
+  // やり直しの途中で落ちると、入力待ちのタスクに、開いた止まりが残らない(`inputState` が null)。帯は、止まった実行の理由を、それでも言う。
   test("gives the failure of the stopped run to the band when no stop is open", () => {
     expect(
       stallBandTextOf(

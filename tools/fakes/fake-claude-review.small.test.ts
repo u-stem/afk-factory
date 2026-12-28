@@ -21,7 +21,7 @@ import {
 
 describe("isReviewPrompt", () => {
   test("takes the prompt that asks to read a pull request", () => {
-    expect(isReviewPrompt("次の作業項目は、PR #31 のレビューです。読む")).toBe(
+    expect(isReviewPrompt("次のタスクは、PR #31 のレビューです。読む")).toBe(
       true,
     );
   });
@@ -81,13 +81,13 @@ describe("isReviewPrompt", () => {
   );
 
   test("leaves the prompt of an implementation", () => {
-    expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
+    expect(isReviewPrompt("次のタスクを実装してください。")).toBe(false);
   });
 });
 
 describe("reviewTitleOf", () => {
   test("names the item of the pull request that the prompt points at", () => {
-    expect(reviewTitleOf("次の作業項目は、PR #1 のレビューです。読む")).toBe(
+    expect(reviewTitleOf("次のタスクは、PR #1 のレビューです。読む")).toBe(
       REVIEW_ITEM_TITLES.findings,
     );
   });
@@ -99,18 +99,16 @@ describe("reviewTitleOf", () => {
     ["off", 72],
   ] as const)("names the item of the fixture %s", (key, number) => {
     expect(
-      reviewTitleOf(`次の作業項目は、PR #${number} のレビューです。読む`),
+      reviewTitleOf(`次のタスクは、PR #${number} のレビューです。読む`),
     ).toBe(REVIEW_ITEM_TITLES[key]);
   });
 
   test("has no title for a pull request that is not in the fixtures", () => {
-    expect(reviewTitleOf("次の作業項目は、PR #999 のレビューです。")).toBe(
-      null,
-    );
+    expect(reviewTitleOf("次のタスクは、PR #999 のレビューです。")).toBe(null);
   });
 
   test("has no title for a prompt that is not a review", () => {
-    expect(reviewTitleOf("次の作業項目を実装してください。")).toBe(null);
+    expect(reviewTitleOf("次のタスクを実装してください。")).toBe(null);
   });
 });
 
@@ -121,7 +119,7 @@ describe("nextSession", () => {
         jsonSchema: null,
         resume: null,
         prompt:
-          "次の作業項目は、PR #1 のレビューです。\n\n<work-item-title-n1>\nAdd search\n</work-item-title-n1>",
+          "次のタスクは、PR #1 のレビューです。\n\n<work-item-title-n1>\nAdd search\n</work-item-title-n1>",
       }).title,
     ).toBe(REVIEW_ITEM_TITLES.findings);
   });

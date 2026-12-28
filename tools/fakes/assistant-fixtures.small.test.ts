@@ -35,7 +35,7 @@ describe("the script of the fake claude for a question", () => {
   });
 
   test("reads the item that the screen shows", () => {
-    expect(toolsOf("この項目は、今どうなっていますか？", 9)).toEqual([
+    expect(toolsOf("このタスクは、今どうなっていますか？", 9)).toEqual([
       { type: "tool", tool: "read_work_item", number: 9 },
     ]);
   });

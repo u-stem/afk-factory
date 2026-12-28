@@ -88,7 +88,7 @@ function run(
   };
 }
 
-// 初期設定の項目の、確認待ちの実行。
+// 初期設定のタスクの、確認待ちの実行。
 function setupRun(
   id: string,
   workItemId: string,
@@ -129,7 +129,7 @@ const HUMAN_COMMIT: BranchCommit = {
 
 type Options = {
   runs?: readonly InReviewRun[];
-  /** 修正の実行が動いている項目の、修正の実行。 */
+  /** 修正の実行が動いているタスクの、修正の実行。 */
   revising?: readonly RevisingRun[];
   /** 修正の実行を引いた結果。鍵は ID。PR を作った実行と、読み直した修正の実行。 */
   byId?: Readonly<Record<string, Run>>;
@@ -154,11 +154,11 @@ type Options = {
   /** 取り込みの前から、衝突の印が付いている、PR を作った実行の ID。 */
   marked?: readonly string[];
   removeWorktree?: () => Promise<void>;
-  /** 作業項目を完了にできたか。省くとできる。 */
+  /** タスクを完了にできたか。省くとできる。 */
   finished?: boolean;
   /** PR の参照を読んだ結果。`throw` なら例外を投げる。省くとエージェントのコミットだけ。 */
   read?: PullRequestCommits | "throw";
-  /** 作業項目の実行の署名。省くと、記録のない実行が1つ。 */
+  /** タスクの実行の署名。省くと、記録のない実行が1つ。 */
   signatures?: readonly (string | null)[];
 };
 
@@ -181,7 +181,7 @@ function setUp(options: Options = {}) {
   // まとめて読む問い合わせ。リポジトリと、番号の並び。
   const queries: [string, readonly number[]][] = [];
   const logs: string[] = [];
-  // 問い合わせた時に、すでに状態を移した項目の数。
+  // 問い合わせた時に、すでに状態を移したタスクの数。
   const finishedBeforeQuery: number[] = [];
   let now = SYNCED_AT;
   const errors: unknown[] = [];
@@ -203,7 +203,7 @@ function setUp(options: Options = {}) {
       recordedCi.push([origin.id, headSha, progress, ciFailed]);
     },
     backoff,
-    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
+    // レビューのタスクを終わらせる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
     finishReviews: (origin, state) => {
       reviewed.push([origin.workItemId, state]);
     },
@@ -1257,7 +1257,7 @@ describe("createSyncPullRequests", () => {
     const RUNNING = revision("run-2", ORIGIN);
     const PAUSED = revision("run-2", ORIGIN, "paused");
 
-    // 項目が確認待ちにない。修正の実行だけが、項目の PR を指す。
+    // タスクが確認待ちにない。修正の実行だけが、タスクの PR を指す。
     function revising(
       current: RevisingRun,
       options: Options = {},

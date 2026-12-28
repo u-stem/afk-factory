@@ -155,7 +155,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
 
 // MCP の入口のツール。足すと、下のテストが、ここに足すまで落ちる。
 const TOOL_PLACES: Readonly<Record<string, Place>> = {
-  add_work_item: written("mcp", "作業項目を足し"),
+  add_work_item: written("mcp", "タスクを足し"),
   update_work_item: written("mcp", "直し、並べ替える"),
   move_work_item: written("mcp", "並べ替える"),
   list_work_items: written("mcp", "一覧と"),
@@ -173,7 +173,7 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   retry_work_item: written("mcp", "やり直しをする"),
   read_github_now: written("mcp", "すぐに読ませる"),
   stop_auto_run: written("mcp", "自動進行を止める"),
-  delete_work_item: written("mcp", "作業項目を消す"),
+  delete_work_item: written("mcp", "タスクを消す"),
   restore_work_item: "reference",
   check_work_item: "reference",
   list_products: "reference",

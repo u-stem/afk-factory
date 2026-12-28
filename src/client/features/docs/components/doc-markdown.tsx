@@ -182,7 +182,7 @@ const DOC_PROSE = cn(
  * ガイドのページの本文を、Markdown として出す。
  *
  * 出すのは、リポジトリにコミットした文書だけで、利用者とエージェントの文は渡さない。
- * 字組みは、作業項目の説明と同じものに、ガイドだけの整え(`DOC_PROSE`)を足す。
+ * 字組みは、タスクの説明と同じものに、ガイドだけの整え(`DOC_PROSE`)を足す。
  */
 export function DocMarkdown({ source }: { source: string }) {
   return (

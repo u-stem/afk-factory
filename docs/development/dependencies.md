@@ -61,7 +61,7 @@
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-  - 確認方法: `bun preview` を Chrome で開き、項目の詳細の説明に `prose` が効くこと
+  - 確認方法: `bun preview` を Chrome で開き、タスクの詳細の説明に `prose` が効くこと
 
 ## glob
 

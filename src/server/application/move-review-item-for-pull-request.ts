@@ -12,15 +12,15 @@ type MoveDeps = {
 };
 
 /**
- * PR が閉じられたか、マージされた、着手していないレビューの項目を、中止にする。
+ * PR が閉じられたか、マージされた、着手していないレビューのタスクを、中止にする。
  *
- * PR の見張りの回(`createCancelClosedPullRequestItems`)と、元の項目が PR の終わりを取り込んだとき(`createFinishReviewItemsOfPullRequest`)が、同じ移し方を使う。
+ * PR の見張りの回(`createCancelClosedPullRequestItems`)と、元のタスクが PR の終わりを取り込んだとき(`createFinishReviewItemsOfPullRequest`)が、同じ移し方を使う。
  * 状態を `item.status` に決めて書く。状態が変わっていれば、書かない。
  * 履歴の理由は `pr_closed` で、ファクトリーが移したものとして残す。マージされていても、同じ理由である。
  *
- * @param deps 作業項目の保存先、時刻の ports、記録の出し先。
- * @param item 中止にする項目。
- * @returns 中止にしたら true。項目が動いていて書かなかったら false。
+ * @param deps タスクの保存先、時刻の ports、記録の出し先。
+ * @param item 中止にするタスク。
+ * @returns 中止にしたら true。タスクが動いていて書かなかったら false。
  */
 export function cancelUnstartedReviewItem(
   deps: MoveDeps,
@@ -46,16 +46,16 @@ export function cancelUnstartedReviewItem(
 }
 
 /**
- * PR が閉じられたか、マージされた、結果が出たレビューの項目を、完了にする。
+ * PR が閉じられたか、マージされた、結果が出たレビューのタスクを、完了にする。
  *
- * 見張りの回(`createFinishClosedPullRequestItems`)と、元の項目が PR の終わりを取り込んだとき(`createFinishReviewItemsOfPullRequest`)が、同じ移し方を使う。
+ * 見張りの回(`createFinishClosedPullRequestItems`)と、元のタスクが PR の終わりを取り込んだとき(`createFinishReviewItemsOfPullRequest`)が、同じ移し方を使う。
  * 状態を `item.status` に決めて書く。状態が変わっていれば、書かない。
  * 履歴の理由は、マージされていれば `pr_merged`、閉じられていれば `pr_closed` で、ファクトリーが移したものとして残す。
  *
- * @param deps 作業項目の保存先、時刻の ports、記録の出し先。
- * @param item 完了にする項目。
+ * @param deps タスクの保存先、時刻の ports、記録の出し先。
+ * @param item 完了にするタスク。
  * @param state PR の状態。
- * @returns 完了にしたら true。項目が動いていて書かなかったら false。
+ * @returns 完了にしたら true。タスクが動いていて書かなかったら false。
  */
 export function finishReportedReviewItem(
   deps: MoveDeps,

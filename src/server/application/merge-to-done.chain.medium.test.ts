@@ -22,12 +22,12 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
-// 連鎖: PR の取り込みがマージのコミットを書く -> マージ後の見張りがそれを読む -> 項目が完了になる。
+// 連鎖: PR の取り込みがマージのコミットを書く -> マージ後の見張りがそれを読む -> タスクが完了になる。
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
 //
 // ここで確かめるのは、次のとおりである。
-// - マージ後の CI で、完了になる項目と、待ち続ける項目と、失敗が指標に数えられること
-// - 失敗の後に CI が通ると、項目が完了になり、指標では成功に数えられること
+// - マージ後の CI で、完了になるタスクと、待ち続けるタスクと、失敗が指標に数えられること
+// - 失敗の後に CI が通ると、タスクが完了になり、指標では成功に数えられること
 // 別のテストが持つもの:
 // - 複数の PR の失敗の割合は、domain/metrics.small.test.ts の "rates the merges whose CI failed among the merges whose CI passed or failed" が持つ
 // 各段の単独の振る舞いは、sync-pull-requests と watch-merged-pull-requests の small / medium が持つ。
@@ -50,7 +50,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 登録したリポジトリ acme/web を持つプロダクトと、PR を作った実行 run-1 を持つ確認待ちの項目 item-a。
+// 登録したリポジトリ acme/web を持つプロダクトと、PR を作った実行 run-1 を持つ確認待ちのタスク item-a。
 function inReview() {
   const products = createSqliteProductRepository(db, {
     clock: systemClock,

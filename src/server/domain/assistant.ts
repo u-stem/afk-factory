@@ -21,7 +21,7 @@ export const ASSISTANT_LIMITS = {
   turns: 6,
   /** 今までの会話の、1つの文の長さ(UTF-16 の単位)。 */
   turnText: 8000,
-  /** 状況に載せる、終わっていない項目の数。 */
+  /** 状況に載せる、終わっていないタスクの数。 */
   listedItems: 50,
   /** 1問で引ける道具の回数。 */
   toolCalls: 10,
@@ -54,7 +54,7 @@ export type AssistantToolUse =
   | {
       readonly type: "tool";
       readonly tool: "read_work_item";
-      /** 読んでいる項目の番号。エージェントが渡した番号を読めなければ null。 */
+      /** 読んでいるタスクの番号。エージェントが渡した番号を読めなければ null。 */
       readonly number: number | null;
     };
 
@@ -174,7 +174,7 @@ const DOC_REFERENCE = /^(?:docs\/)?guide\/([\w-]+)\.md(?:#(.+))?$/;
 const REFERENCE_SEPARATOR =
   /[,、](?=[\s*_`]*(?:(?:docs\/)?guide\/|(?:#|AFK-)\d))/i;
 
-// 番号の桁の上限。これより長い数字は、項目の番号ではない。
+// 番号の桁の上限。これより長い数字は、タスクの番号ではない。
 const ITEM_DIGITS_MAX = 9;
 
 function referenceOf(text: string): SourceReference | undefined {
@@ -196,7 +196,7 @@ function referenceOf(text: string): SourceReference | undefined {
  *
  * @param line 根拠の行の、印の後ろ(`AnswerFilter.sources`)。エージェントが書いた、信頼しない文である。
  * @param guide 使い方のページ。
- * @param findWorkItem 番号の項目を引く関数。削除した項目は返さない。
+ * @param findWorkItem 番号のタスクを引く関数。削除したタスクは返さない。
  * @returns 書かれた順で、重ねない。`ASSISTANT_LIMITS.sources` 件まで。
  */
 export function resolveSources(

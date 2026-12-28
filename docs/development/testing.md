@@ -378,11 +378,11 @@ NODE_ENV=production PORT=23999 \
 - 確かめる値は、次のとおりである
   - 足す前の確かめの上限（`READINESS_LIMITS` と `READINESS_MCP_LIMIT`）
   - アシスタントの上限（`ASSISTANT_LIMITS`）
-  - MCP と Issue から足せる、終わっていない項目の上限
+  - MCP と Issue から足せる、終わっていないタスクの上限
   - サーバーのポート（`src/server/infrastructure/listen-port.ts`）
     - `src/cli/client.ts` の `DEFAULT_URL` が、本番のポートを指すことも確かめる
   - 設定のファイルの上限（`CONFIG_LIMITS`）の、`docs/factory/pipeline.md` の写し
-  - 作業項目の画像の上限（`WORK_ITEM_IMAGE_LIMITS`）
+  - タスクの画像の上限（`WORK_ITEM_IMAGE_LIMITS`）
   - Issue の画像を取る時間の上限（`ISSUE_IMAGE_TIME_LIMITS`）
   - レビューの行のコメントと、1回に数える返信の上限
   - レビューが CI の終わりを待つ長さと、読み直す間隔
@@ -645,7 +645,7 @@ NODE_ENV=production PORT=23999 \
   - 頼みの文を、`prompt` でも、`Prompt` で終わる名前でもない欄で渡していること
   - 起動を挟む関数を足し、頼みの文を引数で渡していること
     - 足したら、`registration.ts` の `LAUNCH_WRAPPERS` に書く
-  - 作業項目の説明を作る関数が、対象にあること
+  - タスクの説明を作る関数が、対象にあること
   - 頼みの関数に足した条件が、見本の組み合わせにあること
   - `CLAUDE.md` の長さ
 

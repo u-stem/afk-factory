@@ -95,9 +95,9 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
 }
 
 type Options = {
-  /** null なら項目がない。 */
+  /** null ならタスクがない。 */
   readonly stored?: WorkItem | null;
-  /** PR を閉じた後に読む項目。省くと `stored` のまま。 */
+  /** PR を閉じた後に読むタスク。省くと `stored` のまま。 */
   readonly storedAfterClose?: WorkItem | null;
   /** 確認待ちの実行。最初の読みと、状態を読んだ後の読み直し。 */
   readonly inReview?: readonly InReviewRun[];
@@ -132,7 +132,7 @@ function setUp(options: Options = {}) {
   let phase: "start" | "stated" | "closed" = "start";
   const reviewed: string[] = [];
   const closeAndRetry = createCloseAndRetryWorkItem({
-    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
+    // レビューのタスクを終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
     finishReviews: (origin, state) => {
       reviewed.push(`${origin.workItemId} ${state}`);
     },
@@ -537,7 +537,7 @@ describe("createCloseAndRetryWorkItem", () => {
   });
 
   describe("when the item moved while gh read the state of the pull request", () => {
-    // 並んでいた修正依頼が自動で始まり、項目が確認待ちを離れる。
+    // 並んでいた修正依頼が自動で始まり、タスクが確認待ちを離れる。
     test("answers conflict when a revision started", async () => {
       const { closeAndRetry } = setUp({ inReviewAfterState: [] });
 
@@ -670,7 +670,7 @@ describe("createCloseAndRetryWorkItem", () => {
   });
 
   describe("when the item was not finished after gh closed the pull request", () => {
-    // 修正の実行が始まって、項目が進行中か一時停止になっている。
+    // 修正の実行が始まって、タスクが進行中か一時停止になっている。
     const revising = {
       storedAfterClose: item("running"),
       inReviewAfterClose: [],

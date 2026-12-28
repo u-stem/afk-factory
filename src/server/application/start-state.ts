@@ -24,12 +24,12 @@ export type StartIdleReason =
   | Exclude<GhFailure, "gh_unauthenticated">
   | "nothing_to_start";
 
-/** 着手の結果。`started` は着手した作業項目の ID。 */
+/** 着手の結果。`started` は着手したタスクの ID。 */
 export type StartNextResult =
   { readonly started: string } | { readonly idle: StartIdleReason };
 
 /**
- * 着手の確かめが、作業項目を始めたかを答える。
+ * 着手の確かめが、タスクを始めたかを答える。
  *
  * 1回の確かめで始めるのは1件だけである。始めたら、空いた枠をすぐ埋めるため、続けてもう1回確かめる。
  * 始めなかった確かめの後は続けない。続けても、同じ理由で終わるだけである。

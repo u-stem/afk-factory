@@ -32,7 +32,7 @@ export function settingErrorMessage(
   return `${lead}${error.min} から ${error.max} の${kind}で入れてください。`;
 }
 
-// 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵と署名のコードは、数と作業項目とコミットの署名の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
+// 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵と署名のコードは、数とタスクとコミットの署名の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
 function describeIssueLabelError(error: SettingsFieldError): string {
   switch (error.code) {
     case "out_of_range":

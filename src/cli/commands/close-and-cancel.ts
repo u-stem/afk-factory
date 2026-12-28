@@ -67,17 +67,17 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** PR の確認待ちの項目の PR を閉じて、項目を中止にするコマンド。 */
+/** PR の確認待ちのタスクの PR を閉じて、タスクを中止にするコマンド。 */
 export const closeAndCancelCommand: CommandSpec = {
   name: "close-and-cancel",
   group: "状態を変える",
-  summary: "確認待ちの PR を閉じて項目を中止にする",
-  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  summary: "確認待ちの PR を閉じてタスクを中止にする",
+  positionals: [{ name: "タスク", candidates: "in-review-item" }],
   options: CLOSE_PULL_REQUEST_OPTIONS,
   examples: [
     [
       "afkctl close-and-cancel 16 --pr 42 --reason approach",
-      "PR を閉じて項目を中止にする",
+      "PR を閉じてタスクを中止にする",
     ],
   ],
   run,

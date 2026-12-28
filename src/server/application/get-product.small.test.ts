@@ -56,7 +56,7 @@ function settingsOf(
   return { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, issueLabelPrefix }) };
 }
 
-// 登録したリポジトリごとの、終わっていない初期設定の項目の有無。
+// 登録したリポジトリごとの、終わっていない初期設定のタスクの有無。
 function setupsOf(inProgress: readonly string[]): ListRepositorySetups {
   return () =>
     PRODUCT.repositories.map((repository) => ({

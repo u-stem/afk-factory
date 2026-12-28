@@ -80,7 +80,7 @@ function addHistory(
     .run();
 }
 
-// Issue から足して、PR のマージで完了した項目。`changes` で、対象の条件を1つずつ外す。
+// Issue から足して、PR のマージで完了したタスク。`changes` で、対象の条件を1つずつ外す。
 function addMerged(
   id: string,
   changes: Partial<typeof workItems.$inferInsert> & {
@@ -264,7 +264,7 @@ describe("record", () => {
     expect(listedIds()).toEqual([]);
   });
 
-  // 閉じた項目は一覧に出ないので、行を直に読む。
+  // 閉じたタスクは一覧に出ないので、行を直に読む。
   test.each(["open", "unreadable", "closed"] as const)(
     "does not rewrite the record of a closed Issue (%s)",
     (observation) => {

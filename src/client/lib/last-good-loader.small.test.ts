@@ -97,7 +97,7 @@ type Report = { routeId: string; stale: boolean };
 
 type Row = { id: string; name: string };
 
-// 読み方を、入力ごとの結果の列で決める。`"fail"` の番では、要求の失敗を投げる。`"missing"` は、ない項目の答え(null)。
+// 読み方を、入力ごとの結果の列で決める。`"fail"` の番では、要求の失敗を投げる。`"missing"` は、ないタスクの答え(null)。
 // `"down"` の番では、サーバーに届かなかった失敗を投げる。`waits` は、つながるのを待った回数。
 function reloadSafe(
   results: readonly (Row | "fail" | "down" | "missing" | Error)[],
@@ -369,7 +369,7 @@ describe("createReloadSafeLoader", () => {
     });
 
     test("forgets what a later load could not read", async () => {
-      // 形が合わなくなった項目を、前の内容で隠さない。
+      // 形が合わなくなったタスクを、前の内容で隠さない。
       const { load } = reloadSafe([A, new SyntaxError("bad"), "down", "down"]);
       await load("a", ENTER);
       await load("a", STAY).catch(() => undefined);

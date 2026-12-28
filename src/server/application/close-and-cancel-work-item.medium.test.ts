@@ -20,7 +20,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、PR を閉じて中止にする流れを通す。
-// 同じ項目を PR の取り込みが終えたときと、同じ形で残るかを確かめる。
+// 同じタスクを PR の取り込みが終えたときと、同じ形で残るかを確かめる。
 
 const AT = new Date("2026-12-09T09:00:00.000Z");
 const CLOSED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -37,7 +37,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。依頼 request-1 が並んでいる。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク item-a。依頼 request-1 が並んでいる。
 function inReview() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);

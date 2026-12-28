@@ -20,7 +20,7 @@ import { notificationContent } from "@/shared/notification-content";
 const ROOT = join(import.meta.dir, "..");
 const TIMEOUT_MS = 60_000;
 
-// 項目の題と本文、パス、秘密の値に当たる目印。例外の名前、文、code、原因に入れる。
+// タスクの題と本文、パス、秘密の値に当たる目印。例外の名前、文、code、原因に入れる。
 const MARKS = [
   "MARKTITLE",
   "MARKBODY",

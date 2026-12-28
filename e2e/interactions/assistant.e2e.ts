@@ -17,7 +17,7 @@ const test = pipelineTest({});
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 60_000 });
 
-// 見本(`tools/showcase/`)の、着手待ちの項目の題。
+// 見本(`tools/showcase/`)の、着手待ちのタスクの題。
 const WAITING_TITLE =
   "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする";
 
@@ -36,7 +36,7 @@ test("an example asks at once, and its source opens a page while the conversatio
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const assistant = assistantOf(page);
   await assistant.button.click();
   await expect(assistant.input).toBeFocused();
@@ -55,7 +55,7 @@ test("on an item, the example asks about that item and links to it", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   await page.getByRole("link", { name: WAITING_TITLE }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: WAITING_TITLE }),
@@ -64,7 +64,7 @@ test("on an item, the example asks about that item and links to it", async ({
   await assistant.button.click();
 
   await assistant.panel
-    .getByRole("button", { name: "この項目は、今どうなっていますか？" })
+    .getByRole("button", { name: "このタスクは、今どうなっていますか？" })
     .click();
 
   await expect(
@@ -76,7 +76,7 @@ test("stopping keeps what arrived, and Escape closes the panel and returns to th
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const assistant = assistantOf(page);
   await assistant.button.click();
   await assistant.input.fill("止まるまで考えて");
@@ -97,7 +97,7 @@ test("a diagram stays the written text until the answer ends", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const assistant = assistantOf(page);
   const diagram = assistant.log.getByRole("img", { name: "図", exact: true });
   await assistant.button.click();
@@ -116,7 +116,7 @@ test("asking again starts over, clearing brings the examples back, and the butto
   factory,
   page,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const assistant = assistantOf(page);
   const stop = assistant.panel.getByRole("button", { name: "止める" });
   await assistant.button.click();
@@ -145,14 +145,14 @@ test("a question while another is being answered is refused", async ({
   page,
   context,
 }) => {
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const first = assistantOf(page);
   await first.button.click();
   await first.input.fill("止まるまで考えて");
   await first.input.press("Enter");
   await expect(first.log).toContainText("考えています。");
   const other = await context.newPage();
-  await openScreen(other, factory.url, "作業項目");
+  await openScreen(other, factory.url, "タスク");
   const second = assistantOf(other);
   await second.button.click();
 
@@ -167,7 +167,7 @@ test("on a narrow screen, the palette opens the panel and moving closes it witho
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const assistant = assistantOf(page);
   await page.keyboard.press("Control+k");
   await page
@@ -192,7 +192,7 @@ test("on a narrow screen, a link to the shown item uncovers it, and the panel ha
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   await page.getByRole("link", { name: WAITING_TITLE }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: WAITING_TITLE }),
@@ -200,7 +200,7 @@ test("on a narrow screen, a link to the shown item uncovers it, and the panel ha
   const assistant = assistantOf(page);
   await assistant.button.click();
   await assistant.panel
-    .getByRole("button", { name: "この項目は、今どうなっていますか？" })
+    .getByRole("button", { name: "このタスクは、今どうなっていますか？" })
     .click();
 
   await assistant.sources.getByRole("link", { name: /パスワード/ }).click();

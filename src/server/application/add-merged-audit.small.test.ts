@@ -77,7 +77,7 @@ type Options = {
   proposals?: readonly KnownAuditProposal[];
 };
 
-// 偽の ports で1回分を組み立て、読んだ条件と、足した項目を記録する。
+// 偽の ports で1回分を組み立て、読んだ条件と、足したタスクを記録する。
 function setUp(options: Options = {}) {
   const added: { item: NewWorkItem; audit: unknown }[] = [];
   const sinceRead: number[] = [];

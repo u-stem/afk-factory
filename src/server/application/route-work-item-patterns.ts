@@ -37,7 +37,7 @@ import { effectiveRepository } from "@/server/domain/work-item-repository-choice
 
 /** パターンの判断が使う、保存先とポート。 */
 type Deps = ToollessJudgementDeps & {
-  /** 待つ項目を、着手と同じ並びで読む。項目と実行は、判断の前に読み直す。 */
+  /** 待つタスクを、着手と同じ並びで読む。タスクと実行は、判断の前に読み直す。 */
   readonly workItems: Pick<
     WorkItemRepository,
     | "listStartCandidates"
@@ -46,35 +46,35 @@ type Deps = ToollessJudgementDeps & {
     | "clearPatternJudged"
     | "chooseRoutedPattern"
   >;
-  /** 利用の上限で一時停止した実行と、項目の最新の実行を読む。 */
+  /** 利用の上限で一時停止した実行と、タスクの最新の実行を読む。 */
   readonly runs: Pick<RunRepository, "listPaused" | "listByWorkItem">;
-  /** リポジトリが決まる項目だけを判断するためにリポジトリを、選ぶパターンを払えるかを見るために実行の上限の上書きを読む。 */
+  /** リポジトリが決まるタスクだけを判断するためにリポジトリを、選ぶパターンを払えるかを見るために実行の上限の上書きを読む。 */
   readonly products: Pick<ProductRepository, "list" | "findRunLimits">;
   /** 付いている画像の枚数を数える。 */
   readonly images: Pick<WorkItemImageRepository, "list" | "listFailures">;
   readonly format: PatternRoutingFormat;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
-  /** 判断ごとの診断の1行を、ログに残す。項目の文も、エージェントの文も渡さない。 */
+  /** 判断ごとの診断の1行を、ログに残す。タスクの文も、エージェントの文も渡さない。 */
   readonly log: (message: string) => void;
-  /** 判断を終えたとき(印を書いた項目が、判断を待たずに着手できるようになったとき)に呼ぶ。着手の確かめを急がせる。 */
+  /** 判断を終えたとき(印を書いたタスクが、判断を待たずに着手できるようになったとき)に呼ぶ。着手の確かめを急がせる。 */
   readonly onSettled: () => void;
 };
 
 /** パターンの判断のユースケース。 */
 export type RouteWorkItemPatterns = {
   /**
-   * 1回分の判断を流す。待つ項目を、着手と同じ並びで、1つずつ判断する。
+   * 1回分の判断を流す。待つタスクを、着手と同じ並びで、1つずつ判断する。
    *
-   * @param signal 止める合図。出たら、次の項目に進まず、動いているエージェントを止める。
+   * @param signal 止める合図。出たら、次のタスクに進まず、動いているエージェントを止める。
    */
   round(signal: AbortSignal): Promise<void>;
   /**
-   * 項目が、今、判断の途中かを答える。
+   * タスクが、今、判断の途中かを答える。
    *
-   * 判断の途中の項目は、印を書いた後でも、選びを書くまで着手しない。着手の確かめが読む。
+   * 判断の途中のタスクは、印を書いた後でも、選びを書くまで着手しない。着手の確かめが読む。
    *
-   * @param id 項目の ID。
+   * @param id タスクの ID。
    */
   isJudging(id: string): boolean;
 };
@@ -85,28 +85,28 @@ const LABEL = "pattern judgement";
 /**
  * 着手の前の、パターンの判断のユースケースを作る。
  *
- * ファクトリーがパターンを選ぶ項目(`routesPattern`)のうち、着手待ちで、パターンを誰も選んでいないものを、着手の前に1つずつ判断する。
- * 判断は、項目のタイトルと説明と、画像の枚数だけを読む、道具を渡さないエージェントが答える(`judgeWithoutTools`)。リポジトリは読ませない。
+ * ファクトリーがパターンを選ぶタスク(`routesPattern`)のうち、着手待ちで、パターンを誰も選んでいないものを、着手の前に1つずつ判断する。
+ * 判断は、タスクのタイトルと説明と、画像の枚数だけを読む、道具を渡さないエージェントが答える(`judgeWithoutTools`)。リポジトリは読ませない。
  * 起こす前の条件は、着手と同じ読み出しで、副作用なしに見る。自動進行が入っていて、ログインがあり、利用の上限と使用率の上限に当たっていないときだけ流す。
  * 新しい作業の開始を止めている間(`FactoryHold`)も、流さない。動いている判断は、止めない。
  * 1つでも外れていれば、何も書かずに戻る。着手の確かめも、同じ理由で何も始めない。
- * 候補は、着手の確かめが取る並びで、リポジトリが決まる項目だけを取る。決まらない項目は、着手できないので判断しない。
+ * 候補は、着手の確かめが取る並びで、リポジトリが決まるタスクだけを取る。決まらないタスクは、着手できないので判断しない。
  *
- * 項目ごとの流れは、次のとおり。
+ * タスクごとの流れは、次のとおり。
  * - 実装の段階で、コミットなしの失敗(`no_commits`)をした実行が、今の文より後に始まっていれば、起こさずに要件から始めるパターンを選ぶ。
  *   やり直す前に、実装から始めて詰まった証拠があるので、同じ文を判断し直さない。理由は書かない
  * - そうでなければ、起こす前に、判断を試みた印を書く(`markPatternJudged`)。使えない理由(ログインと利用の上限)で断った判断には、印を書かない。
  *   起こした後の失敗(時間切れ、金額の上限、エージェントの失敗、読めない答え、拡張の食い違い)は、印を書いた後の失敗になる。
  *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときと、起こす前に新しい作業の開始を止める頼みが来たときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
- *   印が書けなければ(文が変わった)、その項目は飛ばす。印を書いた項目は、選びを書かなくても、既定のパターンで着手する。判断し直す場合は、docs/factory/pipeline.md の「着手の前のパターンの判断」にある。
- * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に人が文を変えたか、選んだ)、答えを捨てる。
- *   判断の間の更新が印を移したとき(開始日時の変更など)は、今の版に書く(`judgedVersionOf`)。判断の間に保留にされた項目にも書く
+ *   印が書けなければ(文が変わった)、そのタスクは飛ばす。印を書いたタスクは、選びを書かなくても、既定のパターンで着手する。判断し直す場合は、docs/factory/pipeline.md の「着手の前のパターンの判断」にある。
+ * - 答えを読めたら、所見と、タスクの実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に人が文を変えたか、選んだ)、答えを捨てる。
+ *   判断の間の更新が印を移したとき(開始日時の変更など)は、今の版に書く(`judgedVersionOf`)。判断の間に保留にされたタスクにも書く
  *
  * 判断は、サーバーで1つずつ流す。登録の前の確かめとは、別の印で流し、互いに断らない。
- * 判断の途中の項目は、`isJudging` で答える。判断を終えたら、`onSettled` で着手の確かめを急がせる。
- * 診断の1行は、判断ごとに残す。項目の文も理由も書かない。
+ * 判断の途中のタスクは、`isJudging` で答える。判断を終えたら、`onSettled` で着手の確かめを急がせる。
+ * 診断の1行は、判断ごとに残す。タスクの文も理由も書かない。
  *
- * @param deps 項目と実行とプロダクトの保存先、ログインと利用の上限、エージェント、拡張の書き込み、使い捨ての場所、ログ。
+ * @param deps タスクと実行とプロダクトの保存先、ログインと利用の上限、エージェント、拡張の書き込み、使い捨ての場所、ログ。
  * @returns 判断の1回分を流す関数と、判断の途中かを答える関数。
  */
 export function createRouteWorkItemPatterns(deps: Deps): RouteWorkItemPatterns {
@@ -131,18 +131,18 @@ export function createRouteWorkItemPatterns(deps: Deps): RouteWorkItemPatterns {
 type RoundState = {
   /** 回が流れているか。 */
   running: boolean;
-  /** 今、判断している項目。判断は1つずつなので、1つだけ持つ。 */
+  /** 今、判断しているタスク。判断は1つずつなので、1つだけ持つ。 */
   judging: string | undefined;
 };
 
-// 待つ項目を、1つずつ判断する。前の項目の判断の間に、状態は変わるので、項目ごとに候補を読み直す。
+// 待つタスクを、1つずつ判断する。前のタスクの判断の間に、状態は変わるので、タスクごとに候補を読み直す。
 async function route(
   deps: Deps,
   signal: AbortSignal,
   state: RoundState,
 ): Promise<void> {
   const tried = new Set<string>();
-  // 待つ項目がなければ、ログインを読まずに戻る。15秒ごとの回で、何もないのに読まないため。
+  // 待つタスクがなければ、ログインを読まずに戻る。15秒ごとの回で、何もないのに読まないため。
   if (nextCandidate(deps, tried) === undefined) return;
   if (!(await available(deps))) return;
   for (;;) {
@@ -155,7 +155,7 @@ async function route(
     state.judging = id;
     const outcome = await routeOneSafely(deps, id, signal);
     state.judging = undefined;
-    // 使えない理由で断られたら、次の項目も断られる。ここで戻る。
+    // 使えない理由で断られたら、次のタスクも断られる。ここで戻る。
     if (outcome === "unavailable") return;
     if (outcome === "settled") deps.onSettled();
   }
@@ -179,8 +179,8 @@ async function available(deps: Deps): Promise<boolean> {
   return loginIdle({ login, now: deps.clock.now() }) === undefined;
 }
 
-// 判断を待つ項目のうち、着手の確かめが取る並びで、まだ試していない最初のものの ID。
-// リポジトリが決まらない項目は、着手できないので取らない。
+// 判断を待つタスクのうち、着手の確かめが取る並びで、まだ試していない最初のものの ID。
+// リポジトリが決まらないタスクは、着手できないので取らない。
 function nextCandidate(
   deps: Deps,
   tried: ReadonlySet<string>,
@@ -204,7 +204,7 @@ function nextCandidate(
     )?.id;
 }
 
-// 印を書く前に投げられた例外(項目の読み出しなど)は、ここで記録して、次の項目へ進む。
+// 印を書く前に投げられた例外(タスクの読み出しなど)は、ここで記録して、次のタスクへ進む。
 // 印を書いた後の例外は、`routeOne` が受ける。
 async function routeOneSafely(
   deps: Deps,
@@ -220,11 +220,11 @@ async function routeOneSafely(
 }
 
 /**
- * 1つの項目の判断の終わり方。
+ * 1つのタスクの判断の終わり方。
  *
  * - `unavailable`: 判断を終えられず、回を止める。使えない理由(ログインと利用の上限)で起こさずに断られたか、新しい作業の開始を止めていて起こさなかったか、動かした後に、利用の上限に当たったか、止める合図が出た。印は、書いていないか、書いて消した(`clearPatternJudged`)
  * - `settled`: 選びを書いたか、書こうとして断られたか、印を書いて失敗した。着手の確かめを急がせる
- * - `skipped`: 項目が変わっていて、何も書かずに飛ばした
+ * - `skipped`: タスクが変わっていて、何も書かずに飛ばした
  */
 type Outcome = "unavailable" | "settled" | "skipped";
 
@@ -273,7 +273,7 @@ async function routeOne(
     const { result, trace } = await judgeWithoutTools(deps, spec, signal);
     deps.log(diagnosis(LABEL, trace, deps.clock.now().getTime() - startedAt));
     // 印を書いた後に、利用の上限に当たったか、止める合図が出て、答えを得られなかったときは、印を消す。
-    // 項目の失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
+    // タスクの失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
     // 止める合図が出ても、答えを読めていれば、選びを書く。
     // 新しい作業の開始を止める頼みが来て、起こさなかったときも、印を消す。更新の後に、判断し直すため。
     const held = result.kind === "held";
@@ -302,7 +302,7 @@ async function routeOne(
       const judged = judgedVersionOf(deps, item);
       deps.workItems.chooseRoutedPattern(id, judged.updatedAt, {
         kind: judgedKindOf(judged, result.answer.defectReport),
-        // 上限は、実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる。
+        // 上限は、実行が始めるときに読む値と同じく、タスクのプロダクトの上書きを重ねる。
         pattern: routeOf(
           result.answer.findings,
           readRunSettings(deps, judged.effectiveProductId),
@@ -326,14 +326,14 @@ async function routeOne(
   }
 }
 
-// 判断の結果を書く先の、項目の版。
+// 判断の結果を書く先の、タスクの版。
 // 判断の間の更新が、印を新しい更新日時へ移していれば(`patternMarkAfterUpdate`)、今の版を返す。
 // 印を移した更新は、判断をやり直させない。読んだときの版にだけ書くと、1回の判断が、結果を残さずに終わるため。
 // 人が文を変えたときは、印が移らないので、読んだときの版を返す。保存先が書き込みを断り、次の回に判断し直す。
-// Issue の項目は、MCP の入口が文を変えたときも、印が新しい更新日時になる。その答えは別の文のものなので、読んだときの版を返して、捨てる。
+// Issue のタスクは、MCP の入口が文を変えたときも、印が新しい更新日時になる。その答えは別の文のものなので、読んだときの版を返して、捨てる。
 function judgedVersionOf(deps: Deps, item: WorkItem): WorkItem {
   const current = deps.workItems.findById(item.id);
-  // 判断の間に削除された項目は、読めない。
+  // 判断の間に削除されたタスクは、読めない。
   if (current === undefined) return item;
   if (
     item.source === "github_issue" &&

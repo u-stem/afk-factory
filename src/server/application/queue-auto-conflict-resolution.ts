@@ -25,7 +25,7 @@ import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
 /**
  * 衝突している PR に、衝突の解消の依頼を、ファクトリーが並べるかを決めて、並べる。
  *
- * @param origin PR を作った実行。確認待ちの項目の、最新の実行。
+ * @param origin PR を作った実行。確認待ちのタスクの、最新の実行。
  * @param pullRequest GitHub から読んだ、開いている PR の取り込み先と先頭と、承認済みか、自動マージがあるか。
  */
 export type QueueAutoConflictResolution = (
@@ -105,7 +105,7 @@ export function pullRequestResolutionFacts(
  * 並べたら、着手の確かめを促す(`queueEntry`)。実行を始めるのは、着手の確かめである。
  * 実行は、人が頼んだ依頼ではないので、自動進行が切れていれば始まらず、使用率が高ければ始まらず、先頭がファクトリーの push と違えば `head_changed` で終わる。
  *
- * @param deps 作業項目、実行、修正依頼、設定の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @param deps タスク、実行、修正依頼、設定の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
  * @returns PR の取り込みが、衝突の印を付けた直後に呼ぶ関数。
  */
 export function createQueueAutoConflictResolution(
@@ -122,7 +122,7 @@ export function createQueueAutoConflictResolution(
     readonly onMayStart: () => void;
   },
 ): QueueAutoConflictResolution {
-  // 並べなければ、その理由を返す。並べたときと、項目を引けないときは undefined。
+  // 並べなければ、その理由を返す。並べたときと、タスクを引けないときは undefined。
   const queueOrRefuse = (
     ...[origin, pullRequest]: Parameters<QueueAutoConflictResolution>
   ): AutoResolutionRefusal | undefined => {
@@ -133,7 +133,7 @@ export function createQueueAutoConflictResolution(
     if (!autoRun) return "auto_run_off";
     const queued = deps.changeRequests.findQueued(origin.workItemId);
     if (queued !== undefined) return "already_queued";
-    // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
+    // 削除の印を付けたタスクは、引けない。PR は読むが、衝突の解消は並べない。
     const item = deps.workItems.findById(origin.workItemId);
     if (item === undefined) return undefined;
     const verdict = judgeAutoResolution({

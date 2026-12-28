@@ -232,7 +232,7 @@ function extensionValue(
     : { fullName: extension.fullName, githubId: extension.githubId };
 }
 
-// プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果、開いた入力待ちの止まりがあるかを読む。登録と外す操作が、トランザクションの中で使う。
+// プロダクトの生きているタスクの、状態、選んだリポジトリ、最新の実行の結果、開いた入力待ちの止まりがあるかを読む。登録と外す操作が、トランザクションの中で使う。
 // 最新の実行は、`sqlite-run-repository.ts` の `listByWorkItem` と同じく、開始の新しい順、回数の大きい順の先頭である。
 // ただし、修正の実行は数えない。中止の分け方(`isCanceledMidRun`)は、PR を作る側の最新の実行と、開いた止まりで決めるため。
 // 開いた止まりは、続きの実行も閉じた時刻もない止まりである。
@@ -256,7 +256,7 @@ function liveWorkItemsOf(
       latestRunResult: sql<
         string | null
       >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" AND "runs"."origin_run_id" IS NULL ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
-      // 最後に中止へ移った行の理由が、PR が閉じられたこと(`pr_closed`)か、新しい項目が同じ PR をレビューしていること(`pr_taken`)か。続きから進める中止ではない。
+      // 最後に中止へ移った行の理由が、PR が閉じられたこと(`pr_closed`)か、新しいタスクが同じ PR をレビューしていること(`pr_taken`)か。続きから進める中止ではない。
       canceledForClosedPullRequest:
         sql<boolean>`(SELECT "work_item_status_changes"."reason" FROM "work_item_status_changes" WHERE "work_item_status_changes"."work_item_id" = "work_items"."id" AND "work_item_status_changes"."to_status" = 'canceled' ORDER BY "work_item_status_changes"."id" DESC LIMIT 1) IN ('pr_closed', 'pr_taken')`.mapWith(
           Boolean,
@@ -457,7 +457,7 @@ export function createSqliteProductRepository(
           updatedAt: products.updatedAt,
           extensionFullName: products.extensionFullName,
           extensionGithubId: products.extensionGithubId,
-          // 画面に見えている(消していない)作業項目だけを数える。
+          // 画面に見えている(消していない)タスクだけを数える。
           workItemCount: db.$count(
             workItems,
             and(
@@ -582,8 +582,8 @@ export function createSqliteProductRepository(
     },
 
     purgeDeletedBefore(thresholdMs, by) {
-      // 外部キーが、作業項目とリポジトリの残るプロダクトの削除を止める。
-      // 作業項目を未定にし、定期の確認の流し方、リポジトリ、プロダクトの順に消す。
+      // 外部キーが、タスクとリポジトリの残るプロダクトの削除を止める。
+      // タスクを未定にし、定期の確認の流し方、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
@@ -598,8 +598,8 @@ export function createSqliteProductRepository(
             .from(products)
             .where(expired)
             .all();
-          // 論理削除した作業項目も未定にする。残すと、外部キーがプロダクトの削除を止めるため。
-          // 掃除は項目自身の値の変更ではないので、updated_at は変えない。
+          // 論理削除したタスクも未定にする。残すと、外部キーがプロダクトの削除を止めるため。
+          // 掃除はタスク自身の値の変更ではないので、updated_at は変えない。
           tx.update(workItems)
             .set({ productId: null })
             .where(inArray(workItems.productId, expiredIds()))
@@ -672,8 +672,8 @@ export function createSqliteProductRepository(
             repositoryChange(repository, "registered", owner, "in"),
             repository.createdAt,
           );
-          // 選ばずに前のリポジトリを使っていた項目に、その名前を残す。書く項目は `judgeRepositoryAddition` が決める。
-          // 項目自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
+          // 選ばずに前のリポジトリを使っていたタスクに、その名前を残す。書くタスクは `judgeRepositoryAddition` が決める。
+          // タスク自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
           const pin = judgeRepositoryAddition({
             productRepositories: before,
             workItems: liveWorkItemsOf(tx, repository.productId),
@@ -691,7 +691,7 @@ export function createSqliteProductRepository(
     },
 
     removeRepository(productId, repositoryId, confirmed) {
-      // 使う作業項目を数えてから消すまでの間に、着手や状態の変化が入らないよう、IMMEDIATE で始める。
+      // 使うタスクを数えてから消すまでの間に、着手や状態の変化が入らないよう、IMMEDIATE で始める。
       return db.transaction(
         (tx): RepositoryRemoval => {
           const owner = aliveProduct(tx, productId).get();
@@ -725,8 +725,8 @@ export function createSqliteProductRepository(
             .where(eq(repositories.id, repositoryId))
             .run();
           record(tx, entry, repositoryChange(target, "removed", owner, "out"));
-          // 選ばずに使っていた項目に、外したリポジトリの名前を残す。ほかのリポジトリへ黙って移らないため。
-          // 元に戻せば、同じ名前のリポジトリが戻るので、そのまま使える。項目自身の値の変更ではないので、updated_at は変えない。
+          // 選ばずに使っていたタスクに、外したリポジトリの名前を残す。ほかのリポジトリへ黙って移らないため。
+          // 元に戻せば、同じ名前のリポジトリが戻るので、そのまま使える。タスク自身の値の変更ではないので、updated_at は変えない。
           if (decision.pin.length > 0) {
             tx.update(workItems)
               .set({ repository: target.fullName })
@@ -997,7 +997,7 @@ export function createSqliteProductRepository(
                 .where(eq(repositories.id, update.id))
                 .run();
             }
-            // 作業項目の名前の書き換えは、項目自身の値の変更ではないので、updated_at は変えない。
+            // タスクの名前の書き換えは、タスク自身の値の変更ではないので、updated_at は変えない。
             for (const rename of plan.renames) {
               tx.update(workItems)
                 .set({ repository: rename.to })

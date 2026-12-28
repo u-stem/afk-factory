@@ -14,23 +14,23 @@ import {
 import type { GateDocument } from "@/shared/gate-document-text";
 
 /**
- * 種別の項目が、パターンを選べるかを答える。
+ * 種別のタスクが、パターンを選べるかを答える。
  *
  * 選べるパターンが2つ以上の種別(機能、不具合、改善)だけが、選ぶ欄を持つ。初期設定と調査は、パターンが1つなので、欄を出さない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function showsPatternField(kind: WorkItemKind): boolean {
   return patternChoicesOf(kind).length > 1;
 }
 
 /**
- * 項目のパターンが、今の状態では変えられないかを答える。
+ * タスクのパターンが、今の状態では変えられないかを答える。
  *
- * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、サブ項目の完了待ち、完了、続きのある中止)は変えられない。
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、サブタスクの完了待ち、完了、続きのある中止)は変えられない。
  * 分け方は、サーバーの `locksPattern`(src/server/domain/work-item.ts)と揃える。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  * @param canceledMidRun 進行中か一時停止から中止したか。詳細の API が返す値。
  */
 export function locksPattern(
@@ -59,12 +59,12 @@ export const ROUTED_SOURCES: readonly WorkItemSource[] = [
 ];
 
 /**
- * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ * タスクが、ファクトリーにパターンを選ばせられるタスクかを答える。
  *
- * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が選べるパターンを持ち(実装の流れ)、設計から分けたサブ項目ではない。
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が選べるパターンを持ち(実装の流れ)、設計から分けたサブタスクではない。
  * 分け方は、サーバーの `routesPattern`(src/server/domain/work-item.ts)と揃える。
  *
- * @param item 項目の入口と種別と、設計から分けたサブ項目か。
+ * @param item タスクの入口と種別と、設計から分けたサブタスクか。
  */
 export function routesPattern(item: {
   readonly source: WorkItemSource;
@@ -81,9 +81,9 @@ export function routesPattern(item: {
 /**
  * 編集のダイアログが、「ファクトリーに任せる」を出すかを答える。
  *
- * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)項目だけに出す。
+ * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)タスクだけに出す。
  *
- * @param item 項目の入口、設計から分けたサブ項目か、種別、状態と、進行中か一時停止から中止したか。
+ * @param item タスクの入口、設計から分けたサブタスクか、種別、状態と、進行中か一時停止から中止したか。
  */
 export function showsFactoryChoice(item: {
   readonly source: WorkItemSource;
@@ -96,14 +96,14 @@ export function showsFactoryChoice(item: {
 }
 
 /**
- * 保存した項目の、「ファクトリーに任せる」の状態を答える。
+ * 保存したタスクの、「ファクトリーに任せる」の状態を答える。
  *
- * 欄を出す項目(`showsFactoryChoice`)のうち、ファクトリーが選んだ項目と、ファクトリーの判断を待っている項目が、入っている。
- * 判断を試みて何も選べなかった項目は、入れない。その項目は、判断し直されず、既定のパターンで着手するため。
+ * 欄を出すタスク(`showsFactoryChoice`)のうち、ファクトリーが選んだタスクと、ファクトリーの判断を待っているタスクが、入っている。
+ * 判断を試みて何も選べなかったタスクは、入れない。そのタスクは、判断し直されず、既定のパターンで着手するため。
  * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)も、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
- * 欄を出さない項目は、いつも false である。
+ * 欄を出さないタスクは、いつも false である。
  *
- * @param item 項目の入口、設計から分けたサブ項目か、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
+ * @param item タスクの入口、設計から分けたサブタスクか、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
  */
 export function factoryChoosesPattern(item: {
   readonly source: WorkItemSource;
@@ -123,13 +123,13 @@ export function factoryChoosesPattern(item: {
 /**
  * 「ファクトリーに任せる」の横に、「まだ選んでいない」ことの添え書きを出すかを答える。
  *
- * 入っている間で、見せるファクトリーの選びがない(保存した項目の選び手が `factory` でない)ときに出す。
- * 誰も選んでいない項目と、人が選んだ項目に、今入れたときである。後者は、入れると2つの文書のチェックボックスが空になり、保存すると、着手の前にファクトリーが選ぶ。
+ * 入っている間で、見せるファクトリーの選びがない(保存したタスクの選び手が `factory` でない)ときに出す。
+ * 誰も選んでいないタスクと、人が選んだタスクに、今入れたときである。後者は、入れると2つの文書のチェックボックスが空になり、保存すると、着手の前にファクトリーが選ぶ。
  * ファクトリーが選んだ後は、2つの文書のチェックボックスが、その選びを見せる。切れている間は、人が選ぶ。
  * 2つのチェックボックスが、どちらも空のままでも、「実装だけ」と読まれないようにするため。
  *
  * @param checked 「ファクトリーに任せる」が入っているか。
- * @param chosenBy 保存した項目の、パターンを選んだもの。まだ保存していない項目(追加のダイアログ)は null。
+ * @param chosenBy 保存したタスクの、パターンを選んだもの。まだ保存していないタスク(追加のダイアログ)は null。
  */
 export function factoryChoicePending(
   checked: boolean,
@@ -153,10 +153,10 @@ export function factoryChoiceToggleHandler(
 /**
  * 詳細の「実装の前に」の行の下に出す、ファクトリーが選んだことと理由の1行を決める。
  *
- * 出すのは、ファクトリーが、既定と違うパターンを選んだ項目だけである。理由は、エージェントが書いた文なので、文字として出す。
+ * 出すのは、ファクトリーが、既定と違うパターンを選んだタスクだけである。理由は、エージェントが書いた文なので、文字として出す。
  * 理由がない(空白だけの文も含む)ときは、「ファクトリーが選びました」だけにする。理由がない原因は、選んだ道すじで違い、1つの原因を言えないため。
  *
- * @param item 項目の種別、パターンと、それを選んだもの、理由。
+ * @param item タスクの種別、パターンと、それを選んだもの、理由。
  * @returns 1行の文。出さないときは undefined。
  */
 export function factoryChoiceNote(item: {
@@ -181,7 +181,7 @@ export function factoryChoiceNote(item: {
 /**
  * 選ぶ欄が選んで見せるパターン。選んでいなければ、種別の既定のパターンである。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param pattern 入力が持つ、選んだパターン。種別の既定を選んだとき(と選んでいないとき)は null。
  */
 export function shownPatternOf(
@@ -194,7 +194,7 @@ export function shownPatternOf(
 /**
  * 選ぶ欄で選んだパターンを、入力が持つ値にする。種別の既定を選んだときは、選んでいないこと(null)にする。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param picked 選ぶ欄で選んだパターン。
  */
 export function patternChoiceOf(
@@ -209,7 +209,7 @@ export function patternChoiceOf(
  *
  * 選べない種別(初期設定、調査)にした間は、選びを残したまま、選んでいないものとして扱う。選べる種別に戻せば、選びが戻る。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param pattern 入力が持つ、選んだパターン。
  */
 export function patternOfKind(
@@ -225,7 +225,7 @@ export function patternOfKind(
  * 見せているパターンが書く文書のうち、押した文書だけを入れ替えた選びに当たるパターンを、`onChange` に渡す。
  * 種別が選べるパターンに当たりがなければ、何も渡さない。選べるパターンと選びが結べることは、テストが確かめる。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param shown 今見せているパターン(`shownPatternOf`)。
  * @param document 押したチェックボックスの文書。
  * @param onChange 選んだパターンを受け取る関数。

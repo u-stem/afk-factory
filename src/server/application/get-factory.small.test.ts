@@ -178,10 +178,10 @@ type Options = {
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
-  /** 開いた PR が人の確認を待っている項目の数。確認待ちと、修正の実行が動いている項目。 */
+  /** 開いた PR が人の確認を待っているタスクの数。確認待ちと、修正の実行が動いているタスク。 */
   inReview?: number;
   paused?: number;
-  /** 最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行。 */
+  /** 最新の実行が失敗した修正の実行である、確認待ちのタスクの、その実行。 */
   failedRevisions?: readonly Run[];
   answeredRevisions?: readonly AnsweredRevision[];
   reportedRuns?: readonly Run[];
@@ -194,9 +194,9 @@ type Options = {
     FindingFixProgress,
     "waitOf" | "readWaitOf" | "handoffUndecided"
   >;
-  /** 指摘がなく、GitHub への投稿が片づくのを待っている、レビューの項目の ID。 */
+  /** 指摘がなく、GitHub への投稿が片づくのを待っている、レビューのタスクの ID。 */
   cleanReviewsAwaitingPost?: readonly string[];
-  /** 確認待ちの項目の、PR を作った実行。新しい順。 */
+  /** 確認待ちのタスクの、PR を作った実行。新しい順。 */
   inReviewRuns?: readonly InReviewRun[];
   /** 実行を始めた依頼。新しい順。 */
   started?: readonly ChangeRequest[];
@@ -206,13 +206,13 @@ type Options = {
   inputQueued?: number;
   /** 人の答えを待っている、開いた止まり。 */
   stops?: readonly InputRequest[];
-  /** 一時停止の実行。作業項目も一時停止にある。 */
+  /** 一時停止の実行。タスクも一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
   /** PR を作った実行の ID ごとの、片づいていない CI の失敗。 */
   ciRepairs?: Readonly<Record<string, CurrentCiFailure>>;
-  /** PR が衝突している印を持つ作業項目の ID。 */
+  /** PR が衝突している印を持つタスクの ID。 */
   conflicting?: readonly string[];
   /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
   awaitingReview?: readonly string[];
@@ -222,9 +222,9 @@ type Options = {
   findingLabel?: "present" | "gone";
   /** 自動進行が入っているか。省くと、設定の既定。 */
   autoRun?: boolean;
-  /** リポジトリを使ってはいけない印を付けた作業項目の ID。 */
+  /** リポジトリを使ってはいけない印を付けたタスクの ID。 */
   accessBlocked?: readonly string[];
-  /** 項目がないか、消えているとき。 */
+  /** タスクがないか、消えているとき。 */
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
   active?: boolean;
@@ -248,11 +248,11 @@ type Options = {
   extensionRequestedAt?: Readonly<Record<string, number>>;
   /** リポジトリの行の登録した時刻。鍵は行の ID。省いた行は、サーバーを起こした時刻より前に登録したものとする。 */
   registeredAt?: Readonly<Record<string, Date>>;
-  /** 保存先が持つ、元の Issue の変化。鍵は作業項目の ID。 */
+  /** 保存先が持つ、元の Issue の変化。鍵はタスクの ID。 */
   issueChanges?: Readonly<Record<string, IssueChanges & { since: Date }>>;
-  /** 保存先が持つ、マージのコミットの CI を待つ項目。 */
+  /** 保存先が持つ、マージのコミットの CI を待つタスク。 */
   mergeChecks?: readonly PostMergeCheck[];
-  /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
+  /** タスクの状態。省いたタスクは、一時停止の実行があれば一時停止、なければ進行中。 */
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
   /** 新しいリリースの見張りが答える状態。省くと、確認中。 */
   update?: UpdateView;
@@ -266,11 +266,11 @@ type Options = {
   ciFinished?: Readonly<Record<string, string>>;
   /** CI の記録を最後に読んだ時刻。省けば `NOW`。 */
   ciReadAt?: Date;
-  /** 作業項目ごとの実行(新しい順)。省いた項目は、`inReviewRuns` のその項目の実行だけを持つ。 */
+  /** タスクごとの実行(新しい順)。省いたタスクは、`inReviewRuns` のそのタスクの実行だけを持つ。 */
   itemRuns?: Readonly<Record<string, readonly Run[]>>;
-  /** 元の項目ごとの、PR 後のレビューの項目の状態。省いた項目は、レビューの項目を持たない。 */
+  /** 元のタスクごとの、PR 後のレビューのタスクの状態。省いたタスクは、レビューのタスクを持たない。 */
   reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
-  /** 修正の後の再レビューの判断を待っている、レビューの項目の ID。 */
+  /** 修正の後の再レビューの判断を待っている、レビューのタスクの ID。 */
   pendingRereviews?: readonly string[];
   /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
   rereviewError?: Error;
@@ -284,11 +284,11 @@ type Options = {
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
   const logs: string[] = [];
-  // 指摘の修正の待ちを読んだ、項目の ID。
+  // 指摘の修正の待ちを読んだ、タスクの ID。
   const waitOfReads: string[] = [];
   // PR の待ちを読めなかったときの例外。
   const waitErrors: unknown[] = [];
-  // 実行の並びを読んだ、項目の ID。
+  // 実行の並びを読んだ、タスクの ID。
   const itemRunReads: string[] = [];
   // 投稿の待ちの読みに渡した、レビューの実行の並び。
   const postPendingRuns: (readonly Run[])[] = [];
@@ -332,7 +332,7 @@ function setUp(options: Options = {}) {
     listReported: () => options.reportedRuns ?? [],
     listByWorkItem: (id) => {
       itemRunReads.push(id);
-      // 確認待ちの項目は、PR を作った実行を持つ。
+      // 確認待ちのタスクは、PR を作った実行を持つ。
       return (
         options.itemRuns?.[id] ??
         (options.inReviewRuns ?? []).filter((run) => run.workItemId === id)
@@ -378,7 +378,7 @@ function setUp(options: Options = {}) {
     handoffUndecided: (runId) =>
       options.undecidedHandoffs?.includes(runId) ?? false,
   };
-  // 投稿を待つ PR は、項目の ID で決める。止めているものは、挙げるかを変えないので、どれも止めない。
+  // 投稿を待つ PR は、タスクの ID で決める。止めているものは、挙げるかを変えないので、どれも止めない。
   const pullRequestWaits = createPullRequestWaits({
     ciRepair: (runId) => options.ciRepairs?.[runId],
     workItems,
@@ -2615,7 +2615,7 @@ describe("the pull requests that a person can check", () => {
     withdrawnAt: null,
   };
 
-  // 確認待ちの項目で、CI が終わった PR。ほかの決まりは、上書きで変える。
+  // 確認待ちのタスクで、CI が終わった PR。ほかの決まりは、上書きで変える。
   function checkable(options: Options = {}) {
     return setUp({
       inReviewRuns: [IN_REVIEW],
@@ -2680,7 +2680,7 @@ describe("the pull requests that a person can check", () => {
     },
   );
 
-  // 修正が push した後、再レビューを始めるかを決める前は、レビューの項目が確認待ちのまま残る。
+  // 修正が push した後、再レビューを始めるかを決める前は、レビューのタスクが確認待ちのまま残る。
   test.each<WorkItemStatus>(["in_review", "reported"])(
     "leaves out a pull request whose %s review awaits a re-review after a fix",
     async (status) => {
@@ -2762,7 +2762,7 @@ describe("the pull requests that a person can check", () => {
     expect(waitOfReads).toEqual([]);
   });
 
-  // 読めない項目は、待っていないとする。読めれば再レビューの判断を待つ PR も、この間は挙がるので、知らせが早く出うる。
+  // 読めないタスクは、待っていないとする。読めれば再レビューの判断を待つ PR も、この間は挙がるので、知らせが早く出うる。
   test("lists a pull request whose wait cannot be read, and tells the error", async () => {
     const reviewed: Options = {
       reviewStatuses: { "item-1": "reported" },

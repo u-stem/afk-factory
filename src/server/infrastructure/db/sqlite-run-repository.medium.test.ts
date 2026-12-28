@@ -26,7 +26,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 外部キーの先の作業項目を足す。
+// 外部キーの先のタスクを足す。
 function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
   createSqliteWorkItemRepository(db).add({
     id,
@@ -694,7 +694,7 @@ describe("createSqliteRunRepository", () => {
     // 成功だが PR がない。
     repository.add(newRun("no-pr", { workItemId: "item-b" }));
     repository.update("no-pr", { result: "succeeded" });
-    // 作業項目が確認待ちでない。
+    // タスクが確認待ちでない。
     addSucceededRun("done", "item-c");
     // PR があっても失敗した実行。
     repository.add(newRun("failed", { workItemId: "item-d" }));
@@ -1324,7 +1324,7 @@ describe("pause", () => {
   describe("the count of automatic resumes", () => {
     const AT = new Date("2026-12-04T09:00:00.000Z");
 
-    // 一時停止の実行と項目を作り、理由を指して、再開と再度の一時停止を1往復させる。
+    // 一時停止の実行とタスクを作り、理由を指して、再開と再度の一時停止を1往復させる。
     function cycle(
       runId: string,
       reason: "factory_stopped_resume" | "resume",
@@ -1405,7 +1405,7 @@ describe("pause", () => {
 describe("closedPullRequestRunIds", () => {
   const CHANGED_AT = new Date("2026-12-02T09:00:00.000Z");
 
-  // 確認待ちの作業項目の実行を、PR の結果で終わらせる。
+  // 確認待ちのタスクの実行を、PR の結果で終わらせる。
   function finishInReview(
     workItemId: string,
     runId: string,

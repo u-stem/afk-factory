@@ -8,7 +8,7 @@ import { runsTotalCostText } from "@/shared/total-cost-text";
 /**
  * 回の並びの見出し。横に、すべての回の費用の合計を添える。
  *
- * 合計を出すときだけ、見出しごと置く(`runsTotalCostText`)。1回だけの項目では、すぐ下の回の金額が合計であり、見出しの名前も、回が言うことを繰り返すため。
+ * 合計を出すときだけ、見出しごと置く(`runsTotalCostText`)。1回だけのタスクでは、すぐ下の回の金額が合計であり、見出しの名前も、回が言うことを繰り返すため。
  * 2回目の実行に費用がかかると、読み直しで現れるので、高さごと動かす。
  */
 export function RunsHeading({

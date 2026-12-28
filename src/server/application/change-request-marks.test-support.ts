@@ -9,7 +9,7 @@ import {
 /**
  * 依頼から、保存先の `listMarksByPullRequest` が返す印を作る。テストの偽の保存先が使う。
  *
- * @param requests 1つの項目の依頼。新しい順に渡す。
+ * @param requests 1つのタスクの依頼。新しい順に渡す。
  * @param originRunId PR を作った実行の ID。ほかの PR の依頼は、印にしない。
  */
 export function marksOf(

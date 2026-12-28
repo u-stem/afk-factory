@@ -47,9 +47,9 @@ export function isLoaded(answer: CiFileContentAnswer): answer is LoadedContent {
 /**
  * 詳細の画面の loader が、止めた実行の CI のファイルを読むものを作る。
  *
- * 作業項目の今の実行(新しい順の先頭)が、理由 `ci_files_changed` の一時停止で、「承認して進める」をまだ押していないときだけ読む。
+ * タスクの今の実行(新しい順の先頭)が、理由 `ci_files_changed` の一時停止で、「承認して進める」をまだ押していないときだけ読む。
  * 押した後は節を出さないので、読まない。
- * 読めなかったときは、例外を投げずに `failed` を返す。投げると詳細の画面ごとエラーの画面に替わり、止めた項目を「中止」できなくなるため。
+ * 読めなかったときは、例外を投げずに `failed` を返す。投げると詳細の画面ごとエラーの画面に替わり、止めたタスクを「中止」できなくなるため。
  * ただし、同じ止めた実行で、前に一覧を読めていれば、その一覧を返す。読み直しの失敗で、読めていた一覧が「読み込めませんでした」に替わらないようにするため。
  * 止めた実行でなくなったとき(null を返すとき)は、前の一覧を捨てる。
  * 差分を開いて出すファイルは、中身も前もって読む。選び方は `preloadedFiles` が決める。
@@ -58,7 +58,7 @@ export function isLoaded(answer: CiFileContentAnswer): answer is LoadedContent {
  * 読めなかった中身は覚えず、その差分には「差分を表示」を出す。
  *
  * @param api 一覧を読む関数(`fetchCiFiles`)と、中身を読む関数(`fetchCiFileContent`)。テストは偽の関数を渡す。
- * @returns 作業項目の ID と実行(新しい順)を受け取り、節に出すものを返す `load`。出さないときは null。
+ * @returns タスクの ID と実行(新しい順)を受け取り、節に出すものを返す `load`。出さないときは null。
  */
 export function createCiFilesLoader(api: {
   readonly list: (id: string, runId: string) => Promise<CiFileList | undefined>;

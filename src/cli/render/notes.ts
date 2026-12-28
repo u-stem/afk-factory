@@ -19,7 +19,7 @@ import {
  * ファクトリーの状態を読まないので、直しの上限(`直し 1/2` の分母)は書かない。
  *
  * @param run 実行の段階と、直しに入った回数。
- * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。
+ * @param kind タスクの種別。調査なら、実装の段階を「調査」と書く。
  */
 export function phaseText(
   run: Pick<Run, "phase" | "fixCount">,
@@ -45,11 +45,11 @@ export function pauseText(
 }
 
 /**
- * 項目の状態に添える1行を決める。`afkctl show` と、終わった項目の一覧が使う。終わっていない項目の一覧は `listNote` を使う。
+ * タスクの状態に添える1行を決める。`afkctl show` と、終わったタスクの一覧が使う。終わっていないタスクの一覧は `listNote` を使う。
  *
  * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態か PR の衝突があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
- * 開始日時を待つ項目には、その日時を出す。ほかに着手できない理由があるか、保留なら、その日時も並べる。
- * 元の Issue が変わった項目には、最後に、そのことを添える。
+ * 開始日時を待つタスクには、その日時を出す。ほかに着手できない理由があるか、保留なら、その日時も並べる。
+ * 元の Issue が変わったタスクには、最後に、そのことを添える。
  * 内容は、画面と同じ `shared/run-labels` の `rowNoteOf` が決める。
  *
  * @param item 一覧の1件。
@@ -70,23 +70,23 @@ export function rowNote(
     CancelReasonField & {
       /** 開始日時。待たないなら null。 */
       readonly startAfter: WorkItemSummary["startAfter"];
-      /** 前のサブ項目を待つサブ項目を、今止めている項目の番号。あれば、行は、どの項目を待っているかを言う。 */
+      /** 前のサブタスクを待つサブタスクを、今止めているタスクの番号。あれば、行は、どのタスクを待っているかを言う。 */
       readonly blockedBy?: WorkItemSummary["blockedBy"] | undefined;
       /** 続きを止めているファクトリー全体の理由。あれば、行は、枠のことではなく、その理由を言う。 */
       readonly continuationWait?: WorkItemSummary["continuationWait"];
       /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
-      /** 確認待ちのレビューが待っている相手の元の項目。分かれば、行の文に番号を入れる。 */
+      /** 確認待ちのレビューが待っている相手の元のタスク。分かれば、行の文に番号を入れる。 */
       readonly findingFixOrigin?: WorkItemSummary["findingFixOrigin"];
-      /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているか。待っていれば、PR の番号の後ろに、待っているものを添える。 */
+      /** PR の確認待ちのタスクが、ファクトリーが進めるのを待っているか。待っていれば、PR の番号の後ろに、待っているものを添える。 */
       readonly factoryWait?: WorkItemSummary["factoryWait"];
-      /** PR の確認待ちの項目の、今の PR の危険度の段階。高ければ、人の番の行の PR の番号の後ろに添える。 */
+      /** PR の確認待ちのタスクの、今の PR の危険度の段階。高ければ、人の番の行の PR の番号の後ろに添える。 */
       readonly riskTier?: WorkItemSummary["riskTier"];
-      /** PR の確認待ちの項目の PR の CI が落ちていて、人が動く番か。真なら、PR の番号の後ろに、落ちていることを添える。 */
+      /** PR の確認待ちのタスクの PR の CI が落ちていて、人が動く番か。真なら、PR の番号の後ろに、落ちていることを添える。 */
       readonly pullRequestCiFailed?: WorkItemSummary["pullRequestCiFailed"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
       readonly issueChanged?: WorkItemSummary["issueChanged"];
-      /** マージのコミットの CI を待つ項目の、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */
+      /** マージのコミットの CI を待つタスクの、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */
       readonly postMergeProblem?: WorkItemSummary["postMergeProblem"];
     },
   env: Pick<RenderEnv, "now" | "timeZone">,
@@ -100,7 +100,7 @@ export function rowNote(
 }
 
 /**
- * 終わっていない項目の一覧の、行の下に添える1行を決める。
+ * 終わっていないタスクの一覧の、行の下に添える1行を決める。
  *
  * 状態の列が言うこと(動いている段階、PR の衝突、CI の失敗など)は書かない。経った時間も書かない。一覧で次にすることを変えないためである。
  * PR の危険度も書かない。多くの PR が「高」になり、行を見分ける役に立たないためである。どちらも `afkctl show` で読める。

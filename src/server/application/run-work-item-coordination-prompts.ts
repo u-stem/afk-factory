@@ -36,7 +36,7 @@ const findingLine = (finding: ReviewFinding, index: number): string =>
  * 新しいセッションで頼む。読み手の会話は渡さず、報告だけを渡す。
  * 起動では、ファイルを読む道具だけを渡している。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` と `constraints` は、人が承認した要件の、受け入れ条件と守る条件。`reports` は、終えた読み手の報告。`findings` は、その指摘を順に並べたもので、番号は 1 から数えた位置である。
+ * @param input `item` はタスク。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` と `constraints` は、人が承認した要件の、受け入れ条件と守る条件。`reports` は、終えた読み手の報告。`findings` は、その指摘を順に並べたもので、番号は 1 から数えた位置である。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -75,7 +75,7 @@ export function coordinationPrompt(
     [
       "- 読むだけです。結果は、ファクトリーが記録します。",
       `- 変更は、パッチのファイル(${input.patchPath})にあります。作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。Read、Grep、Glob で読めます。`,
-      `- 作業項目のタイトルは ${tag("work-item-title")} の区切りの中に、説明は ${tag("work-item-description")} の区切りの中にあります。`,
+      `- タスクのタイトルは ${tag("work-item-title")} の区切りの中に、説明は ${tag("work-item-description")} の区切りの中にあります。`,
       ...(criteria.length === 0
         ? []
         : [
@@ -131,7 +131,7 @@ export function coordinationReportPrompt(
           NO_TOOL_CALLS_LINE,
         ]
       : []),
-    "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
+    "- 言葉は、タスクが書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`(概要): ${summary}文字までで書いてください。必須です。`,
     "  - 1、2文で、結論を書いてください。まとめた後に、PR を止める欠陥が残っているかと、そう言える理由です。",
     ...(withCriteria

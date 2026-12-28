@@ -33,17 +33,17 @@ export function sameReport(
   return before === after || JSON.stringify(before) === JSON.stringify(after);
 }
 
-/** 作業項目の詳細のタブ。`result` は調査とレビューの項目だけが持つ。 */
+/** タスクの詳細のタブ。`result` は調査とレビューのタスクだけが持つ。 */
 export type DetailTab = "description" | "result" | "runs" | "log";
 
 /**
- * 項目が持つ、詳細のタブ。並べる順。
+ * タスクが持つ、詳細のタブ。並べる順。
  *
- * 調査の項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
- * レビューと監査の項目は、説明の代わりに、結果を先頭に置く。説明を持たないため(`hasDescription`)。
+ * 調査のタスクは、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
+ * レビューと監査のタスクは、説明の代わりに、結果を先頭に置く。説明を持たないため(`hasDescription`)。
  * 作業ログは、どの種別も、いちばん後ろに持つ。
  *
- * @param item 項目の種別と追加元。
+ * @param item タスクの種別と追加元。
  */
 export function detailTabsOf(item: DescribedItem): readonly DetailTab[] {
   if (!hasDescription(item)) return ["result", "runs", "log"];
@@ -52,16 +52,16 @@ export function detailTabsOf(item: DescribedItem): readonly DetailTab[] {
     : ["description", "runs", "log"];
 }
 
-/** 説明を持つかを決める、項目の種別と追加元。 */
+/** 説明を持つかを決める、タスクの種別と追加元。 */
 type DescribedItem = Pick<WorkItemSummary, "kind" | "source">;
 
 /**
- * 人が読む説明を持つ項目か。レビューと監査のほかのすべて。
+ * 人が読む説明を持つタスクか。レビューと監査のほかのすべて。
  *
- * - レビューの項目は、ファクトリーがいつも空の説明で足し、後からも変えられない(サーバーの `locksQuestion`)
- * - 監査の項目の説明は、ファクトリーが書いた、エージェントへの長い頼みである(サーバーの `mergedAuditText`)。人が要る PR は、属性の欄に出す
+ * - レビューのタスクは、ファクトリーがいつも空の説明で足し、後からも変えられない(サーバーの `locksQuestion`)
+ * - 監査のタスクの説明は、ファクトリーが書いた、エージェントへの長い頼みである(サーバーの `mergedAuditText`)。人が要る PR は、属性の欄に出す
  *
- * @param item 項目の種別と追加元。
+ * @param item タスクの種別と追加元。
  */
 export function hasDescription(item: DescribedItem): boolean {
   return item.kind !== "review" && item.source !== "audit";
@@ -70,16 +70,16 @@ export function hasDescription(item: DescribedItem): boolean {
 /**
  * 結果の文を残す種別か。調査とレビュー。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function leavesResult(kind: WorkItemKind): boolean {
   return kind === "investigation" || kind === "review";
 }
 
 /**
- * 項目の結果が、読める状態か。調査かレビューの項目が、確認待ちか完了のとき。
+ * タスクの結果が、読める状態か。調査かレビューのタスクが、確認待ちか完了のとき。
  *
- * @param item 項目の種別と状態。
+ * @param item タスクの種別と状態。
  */
 export function isReportEntry(item: {
   readonly kind: WorkItemKind;
@@ -94,10 +94,10 @@ export function isReportEntry(item: {
 /**
  * 結果のタブが、報告を出せる状態か。
  *
- * 結果を読める状態(`isReportEntry`)に加えて、着手待ちで再レビューを待つレビューの項目も、前の回の報告を出す。
+ * 結果を読める状態(`isReportEntry`)に加えて、着手待ちで再レビューを待つレビューのタスクも、前の回の報告を出す。
  * 待っている間も、人が前の結果を読めるようにするため。
  *
- * @param item 項目の種別と状態と、再レビューを待っているきっかけ。
+ * @param item タスクの種別と状態と、再レビューを待っているきっかけ。
  */
 function showsResult(item: {
   readonly kind: WorkItemKind;
@@ -116,11 +116,11 @@ function showsResult(item: {
  * 結果のタブが出す報告を持つ実行を選ぶ。
  *
  * 結果を読める状態と、着手待ちで再レビューを待つ状態(`showsResult`)では、いちばん新しい実行である。
- * 失敗したレビューの項目では、報告を持つ、いちばん新しい実行である。再レビューが失敗しても、前の結果を読めるようにするため。
+ * 失敗したレビューのタスクでは、報告を持つ、いちばん新しい実行である。再レビューが失敗しても、前の結果を読めるようにするため。
  * 失敗の理由は、「状況」のタブに、いつものとおり出る。
  *
- * @param item 項目の種別と状態と、再レビューを待っているきっかけ。
- * @param runs 作業項目の実行。新しい順。
+ * @param item タスクの種別と状態と、再レビューを待っているきっかけ。
+ * @param runs タスクの実行。新しい順。
  * @returns 実行。出さないときは undefined。
  */
 function shownRunOf<Run extends { readonly reviewReport: unknown }>(
@@ -140,16 +140,16 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
 /**
  * 一覧の行が開く、詳細のタブを決める。
  *
- * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
- * 元の Issue が変わった項目(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
- * マージのコミットの CI が失敗したか終わらない項目(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
- * サブ項目に分けた親は、終わった後も、「状況」のタブを開く。サブ項目が、そこに並ぶため。
+ * 進まない理由を持つタスクは、その理由と直し方がある「状況」のタブを開く。
+ * 元の Issue が変わったタスク(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読めるタスクも、同じである。
+ * マージのコミットの CI が失敗したか終わらないタスク(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
+ * サブタスクに分けた親は、終わった後も、「状況」のタブを開く。サブタスクが、そこに並ぶため。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * まだ結果を読めないレビューと監査は、「状況」のタブを開く。説明を持たないため(`hasDescription`)。
- * ほかは、項目の中身がある「説明」のタブを開く。
+ * ほかは、タスクの中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、「説明」のタブである。レビューと監査だけは、結果か状況へ移る(`resultOrRunsTab`)。
  *
- * @param item 行の項目。
+ * @param item 行のタスク。
  */
 export function detailEntryOf(
   item: Pick<
@@ -207,14 +207,14 @@ export type ResultView =
  * 「調査結果」のタブが出すものを選ぶ。
  *
  * 結果を読める状態(`isReportEntry`、確認待ちと完了)と、着手待ちで再レビューを待つ状態で、いちばん新しい実行が報告を持つときだけ、その報告を出す。
- * 失敗したレビューの項目は、報告を持つ、いちばん新しい実行の報告を出す(`shownRunOf`)。
+ * 失敗したレビューのタスクは、報告を持つ、いちばん新しい実行の報告を出す(`shownRunOf`)。
  * ほかの状態(やり直した後の、着手待ち、進行中など)では、前の回の報告を出さない。
  * 説明を直せる状態で、前の問いへの答えを、今の問いの答えと読み違えないため。
  * 結果を読める状態で、報告が読み戻せなかったときは、「まだありません」ではなく、読めなかったことを伝える。
- * その項目は、「やり直す」で、もう一度調べられる。
+ * そのタスクは、「やり直す」で、もう一度調べられる。
  *
- * @param item 作業項目の種別と状態。
- * @param runs 作業項目の実行。新しい順。
+ * @param item タスクの種別と状態。
+ * @param runs タスクの実行。新しい順。
  */
 export function resultViewOf(
   item: {
@@ -264,8 +264,8 @@ export function resultViewOf(
  *
  * 報告の全文は、回の中に出さない。同じ文を2か所に出さないため。
  *
- * @param item 作業項目の種別と状態。
- * @param runs 作業項目の実行。新しい順。
+ * @param item タスクの種別と状態。
+ * @param runs タスクの実行。新しい順。
  * @param runId 調べる回の実行の ID。
  * @returns 出す一行の種類。報告を持たない回は undefined。
  */

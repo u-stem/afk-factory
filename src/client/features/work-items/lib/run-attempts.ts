@@ -33,7 +33,7 @@ export const QUEUED_ATTEMPT_ID = "queued";
  *
  * 実行を始めていない修正依頼があれば、その回が一番新しい。なければ、一番新しい実行の回である。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param queuedWaiting 実行を始めていない修正依頼があるか。
  * @returns 一番新しい回の ID。回が何もなければ空の文字列。
  */
@@ -83,7 +83,7 @@ export function isAttemptOpen(
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function isAttemptExpandable(
   run: Pick<
@@ -200,7 +200,7 @@ export function attemptFigures(
  * 前の回は、版を持つ回のうち、時間でいちばん近いものである(版を知らせる前に終わった回は、飛ばす)。
  * 前の回が版を2つ以上使ったときは、どれとも違うときだけ、変わったとみなす。最後に使った版を言えないので、添え書きは付けない。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param runId 1行を作る回の実行の ID。
  * @returns 「Claude Code 2.1.349（2.1.348 から変更）」の形の文。版が変わっていない回と、版を持たない回は undefined。
  */
@@ -253,7 +253,7 @@ export function attemptModelLine(
  * PR を作った回と、同じ PR で危険度が変わった回にだけ出す。同じ危険度を回ごとに繰り返すと、変わった回が埋もれるため(`attemptVersionLine` と同じ考え方)。
  * 危険度を決めなかった回(差分を読めなかった修正など)は、飛ばして比べる。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param runId 1行を作る回の実行の ID。
  * @returns 「危険度: 高（マイグレーション）」の形の文(`riskLine`)。この回が危険度を決めていないか、同じ PR の前の回と同じなら undefined。
  */
@@ -399,12 +399,12 @@ export type AttemptFailure = {
 /**
  * 失敗した回の中身に出すものを決める。
  *
- * 項目が失敗か入力待ちのとき、一番新しい回の理由は、知らせの帯か入力待ちのカードに出ているので、回の中では省く。
+ * タスクが失敗か入力待ちのとき、一番新しい回の理由は、知らせの帯か入力待ちのカードに出ているので、回の中では省く。
  * 前の回の理由は、ほかの場所に出ないので、その回に残す。
  *
  * @param run 回の実行の結果、失敗の種類、通らなかった検証、失敗の詳細。
  * @param newest 一番新しい回か。
- * @param itemStatus 作業項目の状態。
+ * @param itemStatus タスクの状態。
  * @param stopReasonInBand 知らせの帯が、入力待ちの止まった理由を言っているか(`bandShowsStopReason`)。一番新しい回の詳細から、ファクトリーの最初の文を省いてよいかを決める。
  * @returns 出すもの。失敗していない回と、出すものが何もない回は undefined(中身の箱ごと出さず、空の余白を残さないため)。
  */

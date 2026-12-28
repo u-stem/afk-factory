@@ -38,7 +38,7 @@ function hasOpenItem(
   );
 }
 
-// 同じ問題を、人が見送っているか。終わっていない項目がないことを、先に確かめてから呼ぶ。
+// 同じ問題を、人が見送っているか。終わっていないタスクがないことを、先に確かめてから呼ぶ。
 function isDeclined(
   tx: Pick<AppDatabase, "select">,
   registration: Registration,
@@ -54,7 +54,7 @@ function isDeclined(
           ofRegistration(registration),
           eq(scheduledCheckProblems.fingerprint, fingerprint),
           isNull(scheduledCheckProblems.resolvedAt),
-          // 項目を完全に消した後に残る行は、見送った問題だけである(`detachChecksOfItems`)。
+          // タスクを完全に消した後に残る行は、見送った問題だけである(`detachChecksOfItems`)。
           or(isNull(scheduledCheckProblems.workItemId), DECLINED),
         ),
       )

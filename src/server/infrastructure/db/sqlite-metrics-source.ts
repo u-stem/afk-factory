@@ -91,7 +91,7 @@ import { parseStoredReport } from "@/server/infrastructure/investigation-report"
 import { parseStoredDroppedFindings } from "@/server/infrastructure/review-coordination";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
-// 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
+// 実行ごとに、タスクが確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
 function reviewTimes(
   db: AppDatabase,
   runIds: readonly string[],
@@ -127,8 +127,8 @@ function reviewTimes(
   return times;
 }
 
-// 作業項目ごとの、状態の履歴。古い順(時刻、通し番号)に並べる。
-// 修正の実行の移り変わりは、PR を作った実行ではなく、修正の実行の ID を持つので、作業項目で読む。
+// タスクごとの、状態の履歴。古い順(時刻、通し番号)に並べる。
+// 修正の実行の移り変わりは、PR を作った実行ではなく、修正の実行の ID を持つので、タスクで読む。
 function statusHistories(
   db: AppDatabase,
   workItemIds: readonly string[],
@@ -274,7 +274,7 @@ function humanInputCounts(
   return counts;
 }
 
-// 不具合の項目が、原因として結んだ作業項目の ID。結んでいる項目は、削除したものも含む(完全に消えた項目は、結びも消える)。
+// 不具合のタスクが、原因として結んだタスクの ID。結んでいるタスクは、削除したものも含む(完全に消えたタスクは、結びも消える)。
 function itemsWithDefects(
   db: AppDatabase,
   workItemIds: readonly string[],
@@ -389,7 +389,7 @@ function readPullRequests(
       );
     }
     const review = reviewed.get(row.runId);
-    // 終わりの行は、作業項目の履歴にあるので、`history` が undefined になるのは型の上だけ。
+    // 終わりの行は、タスクの履歴にあるので、`history` が undefined になるのは型の上だけ。
     const history = histories.get(row.workItemId);
     return {
       runId: row.runId,
@@ -526,7 +526,7 @@ function readFailures(
   };
 }
 
-// レビューの流れの項目の実行のうち、期間の中に始めて、報告を残したもの。
+// レビューの流れのタスクの実行のうち、期間の中に始めて、報告を残したもの。
 // 報告を残していない実行(失敗、中止、動いている実行)は、費用も数えない。
 // 報告を読み戻せない実行も入れない。動かしたかも、指摘も分からないため。ほかの実行と数字を読めなくしないよう、投げない。
 // 動かしたかは、報告の事実を使う。報告は、レビューの記録(`pull_request_reviews`)の事実を書き写したもので、記録のない実行は報告を持たない。
@@ -569,9 +569,9 @@ function readReviews(
     });
 }
 
-// 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの。
+// 期間の中に始めたレビューの実行の指摘のうち、元のタスクに渡したもの。
 // 指摘は、書いたレビューの実行を始めた時刻で期間に入れる(`readReviews` と同じ)。
-// レビューの項目を完全に消した後の指摘は、実行の列が NULL なので、結びに当たらず、入らない。
+// レビューのタスクを完全に消した後の指摘は、実行の列が NULL なので、結びに当たらず、入らない。
 // 状態はここで決めない。指摘ごとに、運んだ依頼の中身をすべて集める。同じ指摘は持ち越しで複数の中身を持ち、いちばん新しい中身で決める(`judgeFindingFixOfOrigin`)。
 function readHandedOffFindings(
   db: AppDatabase,
@@ -603,7 +603,7 @@ function readHandedOffFindings(
         `Invalid finding entry row ${row.entryId}: label invalid_value`,
       );
     }
-    // 同じ指摘の中身は、同じ印と同じ元の項目を持つ。最初の行から取る。
+    // 同じ指摘の中身は、同じ印と同じ元のタスクを持つ。最初の行から取る。
     const key = `${row.reviewRunId}:${row.findingIndex}`;
     const facts = findingEntryFactsOf(row);
     const found = findings.get(key);
@@ -628,7 +628,7 @@ function recordOf(row: typeof prePrReviews.$inferSelect) {
 }
 
 // 期間の中に記録した、PR 前のレビュー。記録した時刻で期間に入れる。
-// 実装の流れの項目の実行だけを数える(PR の数字と同じ)。
+// 実装の流れのタスクの実行だけを数える(PR の数字と同じ)。
 function readPrePrRecords(
   db: AppDatabase,
   period: MetricsPeriod,
@@ -675,7 +675,7 @@ function readPrePrRecordsOfRuns(
 // 指摘を直してから push した実行は、PR 後のレビューが読むコミットが、PR 前のレビューが読んだコミットの後になる。
 // PR 後のレビューは、PR を作った実行が push したコミットを読んだ、最初に報告を残した実行である。
 // 同じ先頭のコミットの再レビューは、返信を受けて始めるので、突き合わせに入れない。
-// レビューの項目から PR を作った実行への結びは、元の項目の探し方(`resolve-review-origin`)と同じ決まりである。
+// レビューのタスクから PR を作った実行への結びは、元のタスクの探し方(`resolve-review-origin`)と同じ決まりである。
 // - リポジトリの表記(大文字と小文字を区別しない)と PR の番号が同じ
 // - PR を作った実行(`origin_run_id` がない実行)で、実行が GitHub の ID を持てば、PR の記録の ID と同じ
 //   ID を持たない実行は、元の Issue の記録とプロダクトの登録の ID を照らさず、表記と番号だけで結ぶ
@@ -781,7 +781,7 @@ function readPrePrPairs(
 // 期間の中に始めた起動の数と、そのうち記録を持つ起動の数と、モデル名ごとの記録の合計と、モデルと effort の組ごとの記録の合計と、全体の合計。
 // 起動を始めた時刻(`system/init` を受けた時刻。ファクトリーの時計)で期間に入れる。送り手が書いた時刻は使わない。
 // 起動の記録と、記録の結びは、鍵と実行が同じであること。起動の記録を持たない記録は数えない。
-// 初期設定の項目は、ほかの数字と同じく数えない。実装、レビュー、調査、監査の起動は、どれも数える。
+// 初期設定のタスクは、ほかの数字と同じく数えない。実装、レビュー、調査、監査の起動は、どれも数える。
 // 数える記録の種類は、`request` と `error` だけである。ほかの種類の行は、読み戻せないものとして数えない。
 // 行は、SQL で集計して受け取る。モデル名と effort は、送り手が決めるので、数千の名前がありうる。
 // そのため、行は、並びの先頭から `MODEL_CALL_GROUPS_READ` までしか読まない。全体の合計は、別の集計で数える。

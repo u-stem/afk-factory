@@ -1,5 +1,5 @@
 /**
- * 結果の文を持つ項目の見本。調査と、マージされた PR の監査。
+ * 結果の文を持つタスクの見本。調査と、マージされた PR の監査。
  *
  * 報告の中身は、調査の見本(`investigation-fixtures.ts`)の報告を、
  * サーバーが報告を整える関数(`toInvestigationReport`)に通して、実行に書く。
@@ -44,7 +44,7 @@ function reportFor(title: string): InvestigationReport {
   return report;
 }
 
-/** 調査の項目の、足し方。 */
+/** 調査のタスクの、足し方。 */
 type InvestigationSeed = {
   readonly key: string;
   readonly title: string;
@@ -98,7 +98,7 @@ const INVESTIGATIONS: readonly InvestigationSeed[] = [
   },
 ];
 
-/** 調査の項目を足す。調査は PR を作らず、結果を残して確認待ち(`reported`)になる。 */
+/** 調査のタスクを足す。調査は PR を作らず、結果を残して確認待ち(`reported`)になる。 */
 function seedInvestigations(context: ShowcaseContext): void {
   const { addItem, addRun, move } = context;
   for (const seed of INVESTIGATIONS) {
@@ -154,7 +154,7 @@ function seedInvestigations(context: ShowcaseContext): void {
   }
 }
 
-/** 監査の項目の、足し方。 */
+/** 監査のタスクの、足し方。 */
 type AuditSeed = {
   readonly key: string;
   readonly title: string;
@@ -285,14 +285,14 @@ function seedAudits(context: ShowcaseContext): void {
 }
 
 /**
- * 調査と監査を足す。監査の後には、過去の監査と、監査を頼める項目も足す。
+ * 調査と監査を足す。監査の後には、過去の監査と、監査を頼めるタスクも足す。
  *
  * @param context 見本を書く道具。
  */
 export function seedResults(context: ShowcaseContext): void {
   seedInvestigations(context);
   seedAudits(context);
-  // 過去の監査3件と、案の扱いと、案から足した作業項目。見直す PR は、PR を作った実行のうち、監査のないものを使う。
+  // 過去の監査3件と、案の扱いと、案から足したタスク。見直す PR は、PR を作った実行のうち、監査のないものを使う。
   seedAuditHistory(context.db, context.now);
   context.register(
     "auditable",

@@ -35,14 +35,14 @@ function keyOf(notice: PendingNotice): string {
  * ファクトリーが Issue に書くコメントを、書くユースケースを作る。
  *
  * 書くのは、次の2つである。本文は、決まった文で、Issue の文を写さない。
- * - Issue を作業項目にしたことの知らせ
- * - ラベルを付けた本人に、Issue を作業項目にしなかった理由と、付け直し方を伝える知らせ。ほかの人が付けたラベルには、書かない
+ * - Issue をタスクにしたことの知らせ
+ * - ラベルを付けた本人に、Issue をタスクにしなかった理由と、付け直し方を伝える知らせ。ほかの人が付けたラベルには、書かない
  *   同じ理由は、1つの Issue に1回までである(`IssueIntakeStore`)
  * Issue からの追加が切れていれば、何もしない。
  * 書き終えていない知らせは、保存先が覚えている(`IssueIntakeStore.listPendingNotices`)。回ごとに、1つの知らせを、1回までだけ試す。
  * 次の知らせは、書かずに、もう試さないことにする(`IssueIntakeStore.markSkipped`)。足したことの知らせは、書き終えたことにする。断った理由は、知らせ終えた理由にしない。付け直して、また知らせると決めれば、知らせる。
  * - 足すか断るかを決めてから、`NOTICE_EXPIRY_MS` を過ぎたもの。書けないまま何週間も過ぎた後に、書かない
- * - 足したことの知らせで、Issue が閉じられたために、作業項目が中止になったもの
+ * - 足したことの知らせで、Issue が閉じられたために、タスクが中止になったもの
  * 書いた後に、記録を書く前に、サーバーが止まると、記録が残らず、起動し直した後に、同じコメントをもう一度書くことがある。受け入れている。
  * - 書けたときと、書けたか分からないとき(`unknown`)は、書き終えたと記録する。分からないものを試し直すと、二重に書くため
  * - 確かに断られたとき(`rejected`)は、記録せず、次の回に試し直す。ログは、同じ知らせについて1回だけ書く
@@ -96,7 +96,7 @@ export function createPostIssueNotices(deps: {
 
   // 書かずに、書き終えたことにする知らせか。書かない理由を返す。書くなら undefined。
   // - 古くなった知らせ(`isNoticeExpired`)。何週間も後に、突然書かない
-  // - 足したことの知らせで、Issue が閉じられたために、作業項目が中止になったもの。閉じた Issue に、足したと書かない
+  // - 足したことの知らせで、Issue が閉じられたために、タスクが中止になったもの。閉じた Issue に、足したと書かない
   function skipReason(notice: PendingNotice): string | undefined {
     if (isNoticeExpired(notice.decidedAt, deps.clock.now())) {
       return "it is older than a day";
