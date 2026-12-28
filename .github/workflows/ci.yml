@@ -90,7 +90,8 @@ jobs:
   # サーバーは使い捨ての DB で隔離して起動し、偽の claude、gh と git の包みを使う。
   # check と並べて動かす。
   # 1台では上限に近づくので、テストを分けて流す。まとめは、下の e2e が答える。
-  # 3つにすると、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
+  # Playwright は、テストの数で等しく分ける。操作のテストは、画面を開くだけのテストより長く、始めの組に集まる。
+  # 6つにすると、いちばん長い組も、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
   e2e-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -98,7 +99,7 @@ jobs:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
