@@ -230,38 +230,63 @@ export function itemActionsOf(
 // 帯に並べる操作の数の上限。
 const BAR_CAPACITY = 2;
 
-/**
- * 帯の操作を詰める幅(Tailwind の `sm` 未満)のメディアクエリ。
- *
- * メニューの中身が変わるので、CSS で隠さずに、描く操作を替える。
- */
-export const COMPACT_BAR_QUERY = "(width < 40rem)";
+/** 操作を、目立つ所に置く分と、「…」のメニューへ移す分に分けたもの。 */
+type SplitActions = {
+  readonly bar: readonly ItemAction[];
+  readonly overflow: readonly ItemAction[];
+};
 
 /**
- * 操作の並びを、帯に置く分と、「…」のメニューへ移す分に分ける。
+ * 操作の並びを、上の帯に置く分と、「…」のメニューへ移す分に分ける。
  *
  * 帯には、並びの先頭から2つまでを置く。「中止」が並びにあるときは、2つのうちの右端になる(`itemActionsOf`)。
- * 狭い幅では、先頭の1つだけを置く。先頭が「中止」なら、それも置かない。進める操作だけが、文字で目に入るようにするため。
  * 収まらない分は、並びの順のまま、メニューに置く。
  *
  * @param actions 操作。並べる順(`itemActionsOf`)。
- * @param compact 狭い幅か(`COMPACT_BAR_QUERY`)。
- * @returns 帯に置く操作と、メニューに置く操作。
  */
 export function splitActionsForBar(
   actions: readonly ItemAction[],
-  compact: boolean,
-): {
-  readonly bar: readonly ItemAction[];
-  readonly overflow: readonly ItemAction[];
-} {
-  const capacity = compact
-    ? actions.slice(0, 1).filter((action) => !isCancelAction(action)).length
-    : BAR_CAPACITY;
+): SplitActions {
   return {
-    bar: actions.slice(0, capacity),
-    overflow: actions.slice(capacity),
+    bar: actions.slice(0, BAR_CAPACITY),
+    overflow: actions.slice(BAR_CAPACITY),
   };
+}
+
+// スマホで、画面の下に塗ったボタンで浮かせてよい操作。タスクを先へ進めるものだけである。
+// 止める操作(中止、保留、一時停止)と、PR を閉じる操作は、親指の下で目立たせない。
+const PHONE_MAIN_ACTIONS: ReadonlySet<ItemAction> = new Set([
+  "confirm",
+  "requestChanges",
+  "resume",
+  "release",
+  "retry",
+]);
+
+// 進める操作があっても、浮かせない状態。
+// 入力待ちで人がすることは、「状況」のタブのカードで答えることである。中止は、もう終わっている。
+const NO_PHONE_MAIN: ReadonlySet<WorkItemStatus> = new Set([
+  "awaiting_input",
+  "canceled",
+]);
+
+/**
+ * スマホの幅で、操作の並びを、下に浮かせる主な操作(1つまで)と、「…」のメニューへ移す分に分ける。
+ *
+ * @param status タスクの状態。
+ * @param actions 操作。並べる順(`itemActionsOf`)。
+ * @returns 浮かせる操作は、`bar` に入れる。
+ */
+export function splitActionsForPhone(
+  status: WorkItemStatus,
+  actions: readonly ItemAction[],
+): SplitActions {
+  const bar = actions
+    .slice(0, 1)
+    .filter(
+      (action) => PHONE_MAIN_ACTIONS.has(action) && !NO_PHONE_MAIN.has(status),
+    );
+  return { bar, overflow: actions.slice(bar.length) };
 }
 
 /** 帯に並べる操作の組の形。 */

@@ -10,14 +10,14 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import {
-  COMPACT_BAR_QUERY,
   hidesResume,
   itemActionsOf,
   requestAvailabilityOf,
   splitActionsForBar,
+  splitActionsForPhone,
   withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
-import { useMediaQuery } from "@/client/hooks/use-media-query";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { hasGithubEntry } from "@/shared/request-entry-text";
 import { isRevisionRun } from "@/shared/run-labels";
@@ -166,11 +166,14 @@ export function useDetailActions(
       ),
     [item.status, resumeHidden, request, item.confirmRunId, item.splitParent],
   );
-  // 帯には2つまで、狭い幅では1つだけを置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
-  const compact = useMediaQuery(COMPACT_BAR_QUERY);
+  // 上の帯には2つまで、スマホの幅では、下に浮かせる1つだけを置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
+  const onPhone = usePhoneWidth();
   const { bar, overflow } = useMemo(
-    () => splitActionsForBar(actions, compact),
-    [actions, compact],
+    () =>
+      onPhone
+        ? splitActionsForPhone(item.status, actions)
+        : splitActionsForBar(actions),
+    [actions, onPhone, item.status],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   // `controls` と同じ鍵を、同じ順に持つ。`controls` は保存中の表示が替わるたびに作り直され、ここは作り直されない。
@@ -212,7 +215,6 @@ export function useDetailActions(
     actions,
     bar,
     overflow,
-    compact,
     confirmWithdraw,
   };
 }

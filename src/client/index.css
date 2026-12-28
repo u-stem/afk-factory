@@ -23,9 +23,33 @@
     );
     /* 下の帯が、画面の下端からふさぐ高さ。本文の下の余白、トースト、決める操作の帯、キーボードで選んだ要素が、これを避ける。 */
     --bottom-bar-space: calc(
-      var(--bottom-bar-height) + var(--bottom-bar-inset)
+      var(--bottom-bar-height) + var(--bottom-bar-inset) +
+        var(--floating-actions-space)
     );
+    /* 帯の上に浮かせる操作(`FloatingActions`)の、画面の下端からの位置と、出ている間に帯の上へ足す高さ。 */
+    --floating-actions-bottom: calc(
+      var(--bottom-bar-height) + var(--bottom-bar-inset) + 0.625rem
+    );
+    --floating-actions-space: 0px;
     scroll-padding-bottom: calc(var(--bottom-bar-space) + 0.5rem);
+  }
+
+  /* 3.5rem は、操作の高さ(2.875rem)と、帯との間(0.625rem)である。 */
+  /* 決める操作の帯が出ている間は、操作を隠すので、足さない。 */
+  :root:has([data-floating-actions]):not(:has([data-decision-bar])) {
+    --floating-actions-space: 3.5rem;
+  }
+
+  /* スマホの幅では、流している位置を示す右の線を出さない。帯や丸い操作の横に線が重なって、アプリらしく見えないため。 */
+  /* 指で流せるので、線がなくても動かせる。iOS は、版によって読む書き方が違うので、両方を書く。 */
+  @media (width < 48rem) {
+    :root {
+      scrollbar-width: none;
+    }
+
+    :root::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。下の帯は出ない。 */

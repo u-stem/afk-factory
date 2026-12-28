@@ -67,3 +67,10 @@ export const CHECK_SPRING: Transition = {
   stiffness: 500,
   damping: 24,
 };
+
+/** 下からせり上がる面(`BottomSheet`)の動き。iOS の面に合わせ、行き過ぎずに収まるばねにする。 */
+export const SHEET_SPRING: Transition = {
+  type: "spring",
+  stiffness: 420,
+  damping: 42,
+};

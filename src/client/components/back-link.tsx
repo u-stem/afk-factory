@@ -10,6 +10,7 @@ import {
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { isPlainClick } from "@/client/lib/click";
+import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -20,30 +21,23 @@ import { cn } from "@/client/lib/utils";
  * 同じページのタブを移ってきたときは、タブの分も戻り、ページを開く前の画面へ着く。
  * わからなければ、`parent`(上の階層)へ移る。着いた画面の「戻る」は、ここではなく、さらに上の階層を指す。
  * 行き先が文字で見えるので、ツールチップは付けない。新しいタブで開くなどのクリックは、ブラウザに任せる。
- * `compact` では、狭い幅(sm 未満)で行き先の文字を隠し、矢印だけにする。読み上げの名前は変えない。
+ * スマホの幅では、行き先の文字を隠し、指で押せる大きさの丸い面に、矢印だけを置く(iOS と同じ)。読み上げの名前は変えない。
  */
-export function BackLink({
-  parent,
-  compact = false,
-}: {
-  parent: ScreenLink;
-  compact?: boolean;
-}) {
+export function BackLink({ parent }: { parent: ScreenLink }) {
   const router = useRouter();
   const reduceMotion = usePrefersReducedMotion();
   const target = useBackTarget(parent);
 
   return (
     // 右の「編集」と同じ、控えめなボタンの形と重さにする。
-    // スマホの幅では、指で押せる高さ(44px)にする。長い見出しは1行で切る。
+    // 長い見出しは1行で切る。
     <Button
       asChild
       variant="ghost"
       size="sm"
       className={cn(
-        "max-w-[min(20rem,50vw)] text-[13px] max-md:h-11",
-        // 矢印だけのときは、幅を 36px に詰める。高さは指で押せる 44px のまま保つ。
-        compact && "max-sm:w-9 max-sm:has-[>svg]:px-0",
+        "max-w-[min(20rem,50vw)] text-[13px]",
+        ROUND_ON_PHONE,
         MOTION_BUTTON_TRANSITION,
       )}
     >
@@ -64,10 +58,8 @@ export function BackLink({
         }}
         {...tapMotion(reduceMotion)}
       >
-        <ChevronLeftIcon className="size-3.5 text-muted-foreground" />
-        <span className={cn("truncate", compact && "max-sm:sr-only")}>
-          {target.title}
-        </span>
+        <ChevronLeftIcon className="size-3.5 text-muted-foreground max-md:size-5 max-md:text-foreground" />
+        <span className="truncate max-md:sr-only">{target.title}</span>
       </m.a>
     </Button>
   );

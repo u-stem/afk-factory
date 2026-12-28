@@ -13,6 +13,7 @@ import { cn } from "@/client/lib/utils";
  * 右上への矢印と、読み上げだけの「(新しいタブで開く)」を添える。
  * `quietArrow` では、矢印を、ポインターを乗せたときと、キーボードで選んだときだけ見せる。場所は空けておくので、文字は動かない。
  * 行き先がラベルで分かり、矢印のないリンクと縦に並ぶ所(詳細の右の欄)で使う。
+ * 下から出る面(`BottomSheet`)の中では、いつも見せる。指では乗せられず、右端に空きだけが残るため。
  * `data-*` などの属性は、そのまま `a` に渡す。
  */
 export function ExternalLink({
@@ -38,7 +39,7 @@ export function ExternalLink({
         className={cn(
           "size-3 shrink-0 text-muted-foreground",
           quietArrow &&
-            "opacity-0 transition-opacity group-hover/external:opacity-100 group-focus-visible/external:opacity-100",
+            "opacity-0 transition-opacity group-hover/external:opacity-100 group-focus-visible/external:opacity-100 in-data-sheet:opacity-100",
         )}
       />
       <span className="sr-only">(新しいタブで開く)</span>

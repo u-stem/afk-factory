@@ -56,6 +56,7 @@ const SLOT_CLASS: Record<HeaderSlotSide, string> = {
  * ふだんは、本文と一緒に流れる。`Page` の `pinsHeader` を渡した画面でだけ、画面の上に留まる(`data-pins-header`)。
  * 留まる位置(`--header-top`)は、開いたときの位置と同じにする。上端まで動かしてから留めると、流し始めに帯ががくつくため。
  * 留まるときは、下を流れる本文が透けないよう、地を塗る。画面の倍率が端数だと、枠の線との境の行が、どちらの塗りでも埋まりきらずに透けるので、上へ2px はみ出す地(`before`)を重ねる。角は、本文の領域の角丸に合わせ、四角く塗りつぶさない。帯より上は `PinnedFrame` が覆う。
+ * スマホの幅では、地も線も引かず、上から下へ地の色を薄くする。流れる本文が、時計と丸い操作の下で、溶けるように消える(iOS と同じ)。
  * 留まる帯の下の線は、本文を流している間だけ現れる(`header-edge`、index.css)。本文が帯の下で切れて見えるため。開いたときは、見出しとひと続きに見せるので、引かない。
  */
 export function HeaderBar({ children }: { children: ReactNode }) {
@@ -65,6 +66,7 @@ export function HeaderBar({ children }: { children: ReactNode }) {
         "relative flex h-14 shrink-0 items-center px-3 md:rounded-t-xl",
         "has-data-pins-header:sticky has-data-pins-header:top-(--header-top) has-data-pins-header:z-20 has-data-pins-header:bg-background",
         "has-data-pins-header:before:absolute has-data-pins-header:before:inset-x-0 has-data-pins-header:before:-top-0.5 has-data-pins-header:before:-z-1 has-data-pins-header:before:h-4 has-data-pins-header:before:bg-background md:has-data-pins-header:before:rounded-t-xl",
+        "max-md:has-data-pins-header:bg-transparent max-md:has-data-pins-header:before:-top-(--header-top) max-md:has-data-pins-header:before:h-[calc(var(--header-top)+4.5rem)] max-md:has-data-pins-header:before:bg-transparent max-md:has-data-pins-header:before:bg-linear-to-b max-md:has-data-pins-header:before:from-background max-md:has-data-pins-header:before:from-50% max-md:has-data-pins-header:before:to-transparent max-md:after:hidden",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0",
       )}
     >

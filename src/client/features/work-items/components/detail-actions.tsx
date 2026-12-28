@@ -78,11 +78,13 @@ const ACTION_VARIANTS = {
 function ActionButton({
   action,
   control,
+  floating,
   opened,
   groupPresent,
 }: {
   action: ItemAction;
   control: ActionControl;
+  floating: boolean;
   /** 組を置いた画面が、最初の描画を終えたか。終えた後に現れたボタンだけを、現れた時刻から守る。 */
   opened: RefObject<boolean>;
   /** 外側の組が残っているか。左の操作は内側の出し入れの中にあり、外側の組が消えていくことを自分では知れないため。 */
@@ -100,10 +102,12 @@ function ActionButton({
   return (
     <Button
       asChild
-      variant={ACTION_VARIANTS[action]}
+      variant={floating ? "default" : ACTION_VARIANTS[action]}
       size="sm"
       className={cn(
         "relative text-[13px]",
+        floating &&
+          "h-[2.875rem] gap-2 rounded-full px-[1.125rem] text-[15px] font-semibold shadow-lg has-[>svg]:px-[1.125rem]",
         MOTION_BUTTON_TRANSITION,
         !isPresent && "pointer-events-none",
       )}
@@ -123,8 +127,11 @@ function ActionButton({
         {...tapMotion(reduceMotion)}
       >
         <PendingLabel pending={control.pending} pendingText="処理中">
-          {/* 375px 未満では、アイコンを隠して文字を残す。「修正依頼・質問」の長い名前を、320px の帯に、「戻る」と「…」と並べて収めるため。 */}
-          <Icon className="hidden size-3.5 text-muted-foreground min-[375px]:block" />
+          <Icon
+            className={
+              floating ? "size-[18px]" : "size-3.5 text-muted-foreground"
+            }
+          />
           {ITEM_ACTION_LABELS[action]}
         </PendingLabel>
       </m.button>
@@ -181,11 +188,13 @@ function FadingGroup({ children }: { children: ReactNode }) {
 function ActionGroup({
   layout,
   controls,
+  floating,
   opened,
   onLeadExitComplete,
 }: {
   layout: ActionLayout;
   controls: Readonly<Record<ItemAction, ActionControl>>;
+  floating: boolean;
   opened: RefObject<boolean>;
   onLeadExitComplete: () => void;
 }) {
@@ -201,6 +210,7 @@ function ActionGroup({
                   key={action}
                   action={action}
                   control={controls[action]}
+                  floating={floating}
                   opened={opened}
                   groupPresent={groupPresent}
                 />
@@ -213,6 +223,7 @@ function ActionGroup({
         <ActionButton
           action={layout.cancel}
           control={controls[layout.cancel]}
+          floating={floating}
           opened={opened}
           groupPresent={groupPresent}
         />
@@ -227,10 +238,13 @@ function ActionGroup({
 export function ActionButtons({
   actions,
   controls,
+  floating = false,
   groupRef,
 }: {
   actions: readonly ItemAction[];
   controls: Readonly<Record<ItemAction, ActionControl>>;
+  /** スマホの幅で、画面の下に浮かせるか。指で押せる大きさの、塗ったボタンにする。 */
+  floating?: boolean;
   /** 組を囲む要素。ダイアログが閉じたときに、今ある操作へフォーカスを移すため、画面が持つ。 */
   groupRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -249,6 +263,7 @@ export function ActionButtons({
             key={layout.key}
             layout={layout}
             controls={controls}
+            floating={floating}
             opened={opened}
             onLeadExitComplete={focusIfLost}
           />

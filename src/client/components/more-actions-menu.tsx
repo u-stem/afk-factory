@@ -9,6 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
+import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
+import { cn } from "@/client/lib/utils";
 
 /** 「…」のメニューに並べる操作。 */
 type MoreAction = {
@@ -46,15 +48,18 @@ type MoreAction = {
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
+ * @param roundOnPhone スマホの幅で、丸い面に載せるか。上の帯の右端に置くときに使う。
  * @param pending メニューから始めた操作を待っているか。選んだ項目はもう見えないので、「…」に回る印を出す。
  */
 export function MoreActionsMenu({
   label,
   actions,
+  roundOnPhone = false,
   pending = false,
 }: {
   label: string;
   actions: readonly MoreAction[];
+  roundOnPhone?: boolean;
   pending?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -76,7 +81,10 @@ export function MoreActionsMenu({
           // 名前は `aria-label` が決めるので、待っていることも、ここで足す。
           aria-label={pending ? `${label} 処理中` : label}
           aria-busy={pending || undefined}
-          className="relative text-muted-foreground"
+          className={cn(
+            "relative text-muted-foreground",
+            roundOnPhone && ROUND_ON_PHONE,
+          )}
         >
           <PendingLabel pending={pending} pendingText="処理中">
             <EllipsisIcon />
