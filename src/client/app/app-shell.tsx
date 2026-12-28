@@ -134,10 +134,7 @@ export function AppShell() {
     select: (state) => state.resolvedLocation?.pathname,
   });
   // 画面を移ったときだけ、移った先の画面へフォーカスを移す(移す先は useFocusOnNavigation が決める)。
-  const historyIndex = useRouterState({
-    select: (state) => state.resolvedLocation?.state.__TSR_index,
-  });
-  useFocusOnNavigation(pathname, historyIndex);
+  useFocusOnNavigation();
   // 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける(「戻る」の行き先と名前)。
   useTrackPreviousScreens();
   const navigate = useNavigate();

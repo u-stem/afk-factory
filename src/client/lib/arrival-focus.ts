@@ -10,14 +10,11 @@ export const ANY_ARRIVAL = "";
  *
  * タスクの詳細どうしのように、互いにリンクする画面では、直前の画面のパスだけでは、戻ったのか進んだのかを見分けられない。
  *
- * @param before 移る前の画面の、履歴の中の位置。まだ解決していなければ undefined。
+ * @param before 移る前の画面の、履歴の中の位置。
  * @param after 移った後の画面の、履歴の中の位置。
  */
-export function wentBack(
-  before: number | undefined,
-  after: number | undefined,
-): boolean {
-  return before !== undefined && after !== undefined && after < before;
+export function wentBack(before: number, after: number): boolean {
+  return after < before;
 }
 
 /** 画面を移った後に、フォーカスをどこへ移すか。`marked` の `index` は、印の付いた要素の文書の順の位置。 */
@@ -35,19 +32,18 @@ export type ArrivalFocus =
  * 受ける要素がいくつもあれば、文書の順で最初のものにする。なければ見出しへ移す。
  * パスは、末尾の `/` を除いて比べる。
  *
- * @param before 移る前の解決済みのパス。最初の読み込みが終わる前は undefined。
- * @param after 移った後の解決済みのパス。同じパスのままの更新かを見分けるためだけに使う。undefined なら動かさない。
+ * @param before 移る前の画面のパス。
+ * @param after 移った後の画面のパス。同じ画面に着いたかを見分けるためだけに使う。
  * @param marks 本文の中で印の付いた要素の、印の値。文書の順に並べる。
- * @returns 移る前か後のパスがないか、パスが変わらないときは `keep`(動かさない)。
+ * @returns パスが変わらないときは `keep`(動かさない)。
  *   受ける要素があれば `marked`。`index` は `marks` の位置で、受ける要素のうち文書の順で最初のもの。
  *   受ける要素がなければ `heading`(見出しへ移す)。
  */
 export function decideArrivalFocus(
-  before: string | undefined,
-  after: string | undefined,
+  before: string,
+  after: string,
   marks: readonly string[],
 ): ArrivalFocus {
-  if (before === undefined || after === undefined) return { kind: "keep" };
   if (!movedToAnotherScreen(before, after)) return { kind: "keep" };
   const index = marks.findIndex((mark) =>
     mark

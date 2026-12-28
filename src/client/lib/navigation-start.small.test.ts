@@ -108,16 +108,11 @@ describe("subscribeNavigationStart", () => {
     });
   });
 
-  // 開いた画面の読み込みは済み、着いた位置(`resolvedLocation`)は、まだ記録されていない間。
+  // 画面は出たが、着いた位置(`resolvedLocation`)が、まだ記録されていない間。
   describe("着いたと記録される前", () => {
-    async function openUnsettled() {
+    test("直接開いた画面を、移る前の画面として知らせる", async () => {
       const router = createTestRouter();
       await router.load();
-      return router;
-    }
-
-    test("開いた画面のパスを、移る前の画面として知らせる", async () => {
-      const router = await openUnsettled();
       const events = collectEvents(router);
 
       await go(router, "/plain");
@@ -127,13 +122,45 @@ describe("subscribeNavigationStart", () => {
       ]);
     });
 
-    test("開いた画面の読み直しでは、移る前の画面を知らせない", async () => {
-      const router = await openUnsettled();
+    test("移った先からすぐ戻るときは、移った先を、移る前の画面として知らせる", async () => {
+      const router = await startRouter();
+      const events = collectEvents(router);
+      await router.navigate({ href: "/plain" });
+
+      await router.navigate({ href: "/" });
+
+      expect(events.map((event) => event.fromLocation?.pathname)).toEqual([
+        "/",
+        "/plain",
+      ]);
+    });
+
+    test("移った先の読み直しは、パスが変わらないことを知らせる", async () => {
+      const router = await startRouter();
+      await router.navigate({ href: "/plain" });
       const events = collectEvents(router);
 
       await router.invalidate();
 
+      expect(events.map((event) => event.pathChanged)).toEqual([false]);
+    });
+
+    test("最初の読み込みでは、移る前の画面がない", async () => {
+      const router = createTestRouter();
+      const events = collectEvents(router);
+
+      await router.load();
+
       expect(events.map((event) => event.fromLocation)).toEqual([undefined]);
+    });
+
+    test("最初の読み込みは、パスが変わることを知らせる", async () => {
+      const router = createTestRouter();
+      const events = collectEvents(router);
+
+      await router.load();
+
+      expect(events.map((event) => event.pathChanged)).toEqual([true]);
     });
   });
 
