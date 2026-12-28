@@ -4,7 +4,7 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 
 // 最悪の大きさの文で、長さの2乗の時間がかからないことを確かめる。
 // 長さの2乗の実装は、この大きさで、数十秒から数分かかる。線形の実装は、数秒で終わる。
-// 上限は、並行して流す他のテストで遅くなっても超えない、ゆるい値にする。
+// 測るのは、経過時間ではなく、CPU を使った時間である。経過時間は、並行して流す他のテストで、数倍に延びるため。
 
 const NAMES = { folders: [], userName: "" };
 const LIMIT_MS = 10_000;
@@ -51,10 +51,14 @@ function worst(size: number): readonly (readonly [string, string])[] {
   ];
 }
 
-function seconds(input: string, mode: "block" | "inline" = "block"): number {
-  const start = performance.now();
+function cpuMilliseconds(
+  input: string,
+  mode: "block" | "inline" = "block",
+): number {
+  const start = process.cpuUsage();
   preparePostText(input, NAMES, mode);
-  return performance.now() - start;
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1000;
 }
 
 describe("preparePostText: the time for the worst texts at the limit", () => {
@@ -68,18 +72,18 @@ describe("preparePostText: the time for the worst texts at the limit", () => {
       "**_*@a*_** ".repeat(LIMIT_SIZE / 11),
     ] as const,
   ])("%s", (_name, input) => {
-    expect(seconds(input)).toBeLessThan(LIMIT_MS);
+    expect(cpuMilliseconds(input)).toBeLessThan(LIMIT_MS);
   });
 
   test("one line mode takes a short time too", () => {
-    expect(seconds("@a ".repeat(LIMIT_SIZE / 3), "inline")).toBeLessThan(
-      LIMIT_MS,
-    );
+    expect(
+      cpuMilliseconds("@a ".repeat(LIMIT_SIZE / 3), "inline"),
+    ).toBeLessThan(LIMIT_MS);
   });
 });
 
 describe("preparePostText: the time for the worst texts far over the limit", () => {
   test.each(worst(LARGE_SIZE))("%s", (_name, input) => {
-    expect(seconds(input)).toBeLessThan(LIMIT_MS);
+    expect(cpuMilliseconds(input)).toBeLessThan(LIMIT_MS);
   });
 });
