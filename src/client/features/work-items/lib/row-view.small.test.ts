@@ -115,6 +115,37 @@ describe("openRowView", () => {
     );
   });
 
+  test.each(["todo", "live", "held"] as const)(
+    "asks to look at the change of the Issue when nothing else is to do in %s",
+    (section) => {
+      const item = summary("work", { issueChanged: true });
+
+      expect(view({ item }, section).action).toEqual({
+        label: "変更を確かめる",
+        target: { kind: "item" },
+      });
+    },
+  );
+
+  test("asks for what the work needs first when its Issue changed too", () => {
+    const item = summary("work", {
+      startBlocker: "no_product",
+      issueChanged: true,
+    });
+
+    expect(view({ item }, "todo").action?.label).toBe("編集する");
+  });
+
+  test("opens the work, which tells the change, and not the review that runs", () => {
+    const item = summary("review", { kind: "review", status: "running" });
+    const work = { id: "work", number: 9, title: "The work", productId: null };
+
+    expect(view({ item, work, issueChanged: true }, "live")).toMatchObject({
+      link: { to: "/items/$id/runs", params: { id: "work" } },
+      action: { label: "変更を確かめる" },
+    });
+  });
+
   test("tells that the Issue of a waiting parent changed, and not why it cannot end", () => {
     const item = { ...PARENT, issueChanged: true };
 

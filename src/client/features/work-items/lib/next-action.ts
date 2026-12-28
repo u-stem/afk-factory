@@ -42,6 +42,16 @@ export type NextActionItem = SettingsTargetItem &
 
 const ITEM = { kind: "item" } as const;
 
+/**
+ * 元の Issue が変わったときの、次にすること。ほかにすることがない行に出す。
+ *
+ * することは、詳細の「状況」のタブの知らせ(`IssueChangeNotice`)にある。
+ */
+export const ISSUE_CHANGE_ACTION: NextAction = {
+  label: "変更を確かめる",
+  target: ITEM,
+};
+
 const APPROVAL_LABELS: ReadonlyMap<string | null | undefined, string> = new Map(
   [
     ["requirements_review", "要件を確かめる"],
