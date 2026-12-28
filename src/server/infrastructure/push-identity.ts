@@ -44,6 +44,7 @@ const encode = (value: object) =>
  *
  * @param privateKey 32バイトの乱数(base64url)。P-256 の秘密鍵として使う。
  * @param now 今の時刻(ミリ秒)を返す関数。
+ * @returns 公開鍵と、送る要求に付ける値を作る関数。
  */
 export function createPushIdentity(
   privateKey: string,
@@ -71,7 +72,10 @@ export function createPushIdentity(
       const { origin } = new URL(endpoint);
       const at = now();
       const last = made.get(origin);
-      if (last !== undefined && at - last.at < RENEW_MS) return last.value;
+      // 時計が戻ったときも作り直す。先の時刻で作ったものは、終わりが1日より先になり、断られる。
+      if (last !== undefined && Math.abs(at - last.at) < RENEW_MS) {
+        return last.value;
+      }
       const unsigned = `${encode({ typ: "JWT", alg: "ES256" })}.${encode({
         aud: origin,
         exp: Math.floor(at / 1000) + LIFETIME_SECONDS,

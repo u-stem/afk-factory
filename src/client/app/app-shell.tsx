@@ -198,10 +198,7 @@ export function AppShell() {
     readReloadActivity,
   );
   // Mac の画面を使っている間に起きたことは、スマホに通知しない。
-  useScreenPresence(reportScreenUse, readReloadActivity, {
-    onPhone,
-    away: awayNow,
-  });
+  useScreenPresence(reportScreenUse, { onPhone, away: awayNow });
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
     "autoRun",

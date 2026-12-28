@@ -8,7 +8,11 @@ import type {
   PhonePushStore,
   PhonePushSubscription,
 } from "@/server/application/ports/phone-push-store";
-import { PHONE_PUSH_RETRY_MS, planPhonePush } from "@/server/domain/phone-push";
+import {
+  PHONE_PUSH_RETRY_MS,
+  PHONE_PUSH_SETTLE_MS,
+  planPhonePush,
+} from "@/server/domain/phone-push";
 
 /** スマホに知らせる1件。`tag` は人の出番の `key` で、`url` は画面の中のパスである。 */
 type PhoneNotice = PhonePushMessage;
@@ -44,7 +48,7 @@ type Dependencies = {
   readonly notices: () => Promise<readonly PhoneNotice[]>;
   /** 通知を入れた直後の、試しの通知。 */
   readonly enabledNotice: PhoneNotice;
-  /** スマホの入口の、`https://` から始まる名前。まだ開いていなければ null。 */
+  /** スマホの入口の、`https://` から始まる名前。登録を始めたことがなければ null。 */
   readonly origin: () => string | null;
   /** Mac の画面を、人が見ているか。 */
   readonly watched: () => boolean;
@@ -70,6 +74,7 @@ export function createPhonePush({
   watched,
   log,
 }: Dependencies): PhonePush {
+  const startedAt = clock.now().getTime();
   // 失敗したスマホごとの、次に送ってよい時刻と、最後に書いた理由。起こし直すと忘れ、すぐに試す。
   const failures = new Map<string, { until: number; reason: string }>();
 
@@ -111,13 +116,20 @@ export function createPhonePush({
       current.map(({ tag }) => tag),
       before,
     );
+    const now = clock.now().getTime();
+    // 起こした直後は、消えたように見えても、印を残す(`PHONE_PUSH_SETTLE_MS`)。
+    const kept = now - startedAt < PHONE_PUSH_SETTLE_MS ? before : told;
     if (watched()) {
-      subscriptions.setTold(phoneId, endpoint, [...told, ...fresh]);
+      if (fresh.length > 0 || kept.length < before.length) {
+        subscriptions.setTold(phoneId, endpoint, [...kept, ...fresh]);
+      }
       return;
     }
-    if (clock.now().getTime() < (failures.get(phoneId)?.until ?? 0)) return;
-    const done = [...told];
-    subscriptions.setTold(phoneId, endpoint, done);
+    if (now < (failures.get(phoneId)?.until ?? 0)) return;
+    if (kept.length < before.length) {
+      subscriptions.setTold(phoneId, endpoint, kept);
+    }
+    const done = [...kept];
     for (const notice of current.filter(({ tag }) => fresh.includes(tag))) {
       // 送っている間に、通知を切ったか、登録を外したか、送り先を替えたかもしれない。
       if (subscriptions.find(phoneId)?.endpoint !== endpoint) return;
@@ -147,7 +159,7 @@ export function createPhonePush({
       if (base === null || listening.length === 0) return;
       const current = await notices();
       for (const { phoneId, endpoint } of listening) {
-        // 出番を読んでいる間に通知を入れたスマホは、次の回に回す。読んだ出番のほうが、知らせ済みの印より古いためである。
+        // 出番を読んでいる間に、入れたか送り先を替えたスマホは、次の回に回す。読んだ出番のほうが、知らせ済みの印より古いためである。
         const subscription = subscriptions.find(phoneId);
         if (subscription?.endpoint === endpoint) {
           await deliverTo(subscription, current, base);

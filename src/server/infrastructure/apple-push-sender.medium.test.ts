@@ -62,6 +62,8 @@ function setUp(
   // スマホの側で、本文を元に戻す。
   const open = (body: Buffer): unknown => {
     const salt = body.subarray(0, 16);
+    const [records, keyLength] = [body.readUInt32BE(16), body[20]];
+    if (records !== 4096 || keyLength !== 65) throw new Error("wrong header");
     const senderPublic = body.subarray(21, 86);
     const derive = (key: Uint8Array, by: Buffer, info: Buffer, size: number) =>
       new Uint8Array(hkdfSync("sha256", key, by, info, size));
@@ -85,7 +87,7 @@ function setUp(
       decipher.update(body.subarray(86, -16)),
       decipher.final(),
     ]);
-    // 終わりの印を除く。
+    if (text.at(-1) !== 2) throw new Error("no end mark");
     return JSON.parse(text.subarray(0, -1).toString());
   };
   return { sender, target, received, addresses, open };
@@ -159,8 +161,8 @@ describe("a notification for a phone", () => {
 });
 
 describe("the answer of Apple", () => {
-  test("tells that it was taken", async () => {
-    const { sender, target } = setUp();
+  test.each([200, 201])("tells that it was taken (%d)", async (status) => {
+    const { sender, target } = setUp(() => new Response(null, { status }));
 
     expect(await sender.send(target, MESSAGE)).toEqual({ kind: "sent" });
   });
@@ -212,15 +214,17 @@ describe("the answer of Apple", () => {
   });
 
   test("is not followed to another place", async () => {
-    const { sender, target, addresses } = setUp(() =>
-      Response.redirect("https://example.com/", 302),
-    );
+    let answered = 0;
+    const { sender, target } = setUp(() => {
+      answered += 1;
+      // 同じ偽物へ戻す。たどれば、2回目が届く。
+      return answered > 1
+        ? new Response(null, { status: 201 })
+        : new Response(null, { status: 302, headers: { Location: "/" } });
+    });
     const result = await sender.send(target, MESSAGE);
 
-    expect([result, addresses]).toEqual([
-      { kind: "failed", reason: "302" },
-      [ENDPOINT],
-    ]);
+    expect([result, answered]).toEqual([{ kind: "failed", reason: "302" }, 1]);
   });
 
   test("is not waited for without end", async () => {
@@ -253,6 +257,21 @@ describe("an address that must not be used", () => {
     const result = await sender.send({ ...target, p256dh }, MESSAGE);
 
     expect([result, addresses]).toEqual([{ kind: "gone" }, []]);
+  });
+});
+
+test("tells it apart when the key of this Mac cannot be read", async () => {
+  const { target } = setUp();
+  const sender = createApplePushSender({
+    identity: () => {
+      throw new Error("The lock file cannot be used");
+    },
+    timeoutMs: 1_000,
+  });
+
+  expect(await sender.send(target, MESSAGE)).toEqual({
+    kind: "failed",
+    reason: "no key of this Mac",
   });
 });
 

@@ -100,6 +100,14 @@ describe("the identity of this Mac", () => {
     expect(identity.authorization(`${APPLE}/a`)).not.toBe(first);
   });
 
+  test("is made anew when the clock was far ahead and is set right", () => {
+    const { identity, advance } = setUp();
+    const first = identity.authorization(`${APPLE}/a`);
+    advance(-48 * HOUR_MS);
+
+    expect(identity.authorization(`${APPLE}/a`)).not.toBe(first);
+  });
+
   test("is made for each host of Apple", () => {
     const { claims, decode } = read(
       setUp().identity.authorization("https://other.push.apple.com/a"),

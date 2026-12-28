@@ -15,6 +15,7 @@ type ScreenPresence = {
  * 離席中は、直前まで触っていても、見ていないとする。
  *
  * @param deps 時計と、離席中かを読む関数。
+ * @returns 使ったことを覚える口と、見ているかを答える口。
  */
 export function createScreenPresence({
   clock,

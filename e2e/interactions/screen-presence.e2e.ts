@@ -7,13 +7,21 @@
 
 import { expect, test } from "@e2e/fixtures";
 
-test("the screen of the Mac tells the server that someone uses it", async ({
+import { openScreen } from "./screen";
+
+test("the screen of the Mac tells the server only when someone touches it", async ({
   page,
 }) => {
-  const told = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/presence",
-  );
-  await page.goto("/");
+  const answers: number[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/presence") {
+      answers.push(response.status());
+    }
+  });
+  await openScreen(page, "/", "作業項目");
+  // 席を離れた画面も、版が替わると自分で読み込み直す。開いただけでは、使っていることにならない。
+  expect(answers).toEqual([]);
 
-  expect((await told).status()).toBe(204);
+  await page.mouse.move(200, 200);
+  await expect.poll(() => answers).toEqual([204]);
 });

@@ -6,7 +6,10 @@ import type {
   PhonePushResult,
 } from "@/server/application/ports/phone-push-sender";
 import type { PhonePushSubscription } from "@/server/application/ports/phone-push-store";
-import { PHONE_PUSH_RETRY_MS } from "@/server/domain/phone-push";
+import {
+  PHONE_PUSH_RETRY_MS,
+  PHONE_PUSH_SETTLE_MS,
+} from "@/server/domain/phone-push";
 
 const TARGET = {
   endpoint: "https://web.push.apple.com/a",
@@ -22,7 +25,7 @@ const notice = (tag: string) => ({
   url: `/items/${tag}/runs`,
 });
 
-function setUp() {
+function setUp({ justStarted = false } = {}) {
   let now = 1_000_000;
   const state: {
     tags: readonly string[];
@@ -44,6 +47,7 @@ function setUp() {
   const rows = new Map<string, PhonePushSubscription>();
   const sent: { endpoint: string; message: PhonePushMessage }[] = [];
   const logged: string[] = [];
+  const writes: string[] = [];
   const push = createPhonePush({
     clock: { now: () => new Date(now) },
     subscriptions: {
@@ -53,6 +57,7 @@ function setUp() {
         rows.set(row.phoneId, row);
       },
       setTold: (phoneId, endpoint, told) => {
+        writes.push(phoneId);
         const row = rows.get(phoneId);
         if (row?.endpoint === endpoint) rows.set(phoneId, { ...row, told });
       },
@@ -80,12 +85,15 @@ function setUp() {
     watched: () => state.watched,
     log: (message) => logged.push(message),
   });
+  // 起こした直後の決まりは、それを確かめるテストだけに掛ける。
+  if (!justStarted) now += PHONE_PUSH_SETTLE_MS;
   return {
     push,
     state,
     rows,
     sent,
     logged,
+    writes,
     tags: () => sent.map(({ message }) => message.tag),
     advance: (ms: number) => {
       now += ms;
@@ -253,19 +261,59 @@ describe("the delivery", () => {
     expect([early, tags()]).toEqual([["new"], ["new", "new", "next"]]);
   });
 
-  test("goes on right away after a success", async () => {
-    const { push, state, tags, advance } = setUp();
+  test("goes on right away once Apple took something again", async () => {
+    const { push, state, tags } = setUp();
     await push.subscribe("a", TARGET, { trial: false });
     state.tags = ["new"];
     state.answer = { kind: "failed", reason: "unreachable" };
     await push.deliver();
     state.answer = { kind: "sent" };
-    advance(PHONE_PUSH_RETRY_MS);
-    await push.deliver();
-    state.tags = ["new", "next"];
+    await push.subscribe("a", TARGET, { trial: true });
     await push.deliver();
 
-    expect(tags()).toEqual(["new", "new", "next"]);
+    expect(tags()).toEqual(["new", "enabled", "new"]);
+  });
+
+  test("does not repeat what was sent before a failure", async () => {
+    const { push, state, tags, advance } = setUp();
+    await push.subscribe("a", TARGET, { trial: false });
+    state.tags = ["first", "second"];
+    state.whileSending = () => {
+      if (tags().length === 2) {
+        state.answer = { kind: "failed", reason: "unreachable" };
+      }
+    };
+    await push.deliver();
+    state.whileSending = () => undefined;
+    state.answer = { kind: "sent" };
+    advance(PHONE_PUSH_RETRY_MS);
+    await push.deliver();
+
+    expect(tags()).toEqual(["first", "second", "second"]);
+  });
+
+  test("forgets what was seen on the Mac while a failure is waited out", async () => {
+    const { push, state, tags, advance } = setUp();
+    await push.subscribe("a", TARGET, { trial: false });
+    state.tags = ["new"];
+    state.answer = { kind: "failed", reason: "unreachable" };
+    await push.deliver();
+    state.watched = true;
+    await push.deliver();
+    state.watched = false;
+    state.answer = { kind: "sent" };
+    advance(PHONE_PUSH_RETRY_MS);
+    await push.deliver();
+
+    expect(tags()).toEqual(["new"]);
+  });
+
+  test("writes nothing when nothing changed", async () => {
+    const { push, writes } = setUp();
+    await push.subscribe("a", TARGET, { trial: false });
+    await push.deliver();
+
+    expect(writes).toEqual([]);
   });
 
   test("writes the same failure only once", async () => {
@@ -306,13 +354,14 @@ describe("the delivery", () => {
   });
 
   test("leaves a phone that turned them on during the reading to the next round", async () => {
-    const { push, state, rows } = setUp();
+    const { push, state, rows, tags } = setUp();
     await push.subscribe("a", TARGET, { trial: false });
+    state.tags = ["old", "new"];
     const late = { phoneId: "a", ...MOVED, told: ["old", "newer"] };
     state.whileReading = () => rows.set("a", late);
     await push.deliver();
 
-    expect(rows.get("a")).toEqual(late);
+    expect([rows.get("a"), tags()]).toEqual([late, []]);
   });
 
   test("stops when the phone was removed in the meantime", async () => {
@@ -337,6 +386,40 @@ describe("the delivery", () => {
       TARGET.endpoint,
       MOVED.endpoint,
     ]);
+  });
+});
+
+describe("right after the server started", () => {
+  test("what the server has not found again yet is not told twice", async () => {
+    const { push, state, rows, tags } = setUp({ justStarted: true });
+    rows.set("a", { phoneId: "a", ...TARGET, told: ["old"] });
+    state.tags = [];
+    await push.deliver();
+    state.tags = ["old"];
+    await push.deliver();
+
+    expect(tags()).toEqual([]);
+  });
+
+  test("something new is told all the same", async () => {
+    const { push, state, rows, tags } = setUp({ justStarted: true });
+    rows.set("a", { phoneId: "a", ...TARGET, told: ["old"] });
+    state.tags = ["new"];
+    await push.deliver();
+
+    expect(tags()).toEqual(["new"]);
+  });
+
+  test("a condition that is still gone later is told again when it comes back", async () => {
+    const { push, state, rows, tags, advance } = setUp({ justStarted: true });
+    rows.set("a", { phoneId: "a", ...TARGET, told: ["old"] });
+    state.tags = [];
+    advance(PHONE_PUSH_SETTLE_MS);
+    await push.deliver();
+    state.tags = ["old"];
+    await push.deliver();
+
+    expect(tags()).toEqual(["old"]);
   });
 });
 

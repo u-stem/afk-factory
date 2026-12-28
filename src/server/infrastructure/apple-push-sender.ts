@@ -24,12 +24,8 @@ const TEXT_LIMIT = 200;
 // Apple の答えの、断った理由。決まった英語の名前だけを読む。
 const refusal = z.object({ reason: z.string().regex(/^[A-Za-z]{1,64}$/) });
 
-// 答えの番号の意味。404 と 410 は、送り先がもうないことを表す。ほかは、間を空けて送り直す。
-const KNOWN_ANSWERS: ReadonlyMap<number, "sent" | "gone"> = new Map([
-  [201, "sent"],
-  [404, "gone"],
-  [410, "gone"],
-]);
+// 送り先がもうないことを表す答え。ほかの失敗は、間を空けて送り直す。
+const GONE: ReadonlySet<number> = new Set([404, 410]);
 
 function shorten(text: string): string {
   const letters = Array.from(text);
@@ -96,9 +92,12 @@ export function createApplePushSender(options: {
         ? encrypted(target, message)
         : undefined;
       if (body === undefined) return { kind: "gone" };
-      const authorization = options.identity().authorization(endpoint);
+      let reason = "no key of this Mac";
       try {
-        const response = await transport(endpoint, {
+        const authorization = options.identity().authorization(endpoint);
+        reason = "unreachable";
+        // 確かめた形(`isPushEndpoint`)のまま送る。
+        const response = await transport(new URL(endpoint).href, {
           method: "POST",
           headers: {
             Authorization: authorization,
@@ -111,14 +110,13 @@ export function createApplePushSender(options: {
           redirect: "manual",
           signal: AbortSignal.timeout(options.timeoutMs),
         });
-        const kind = KNOWN_ANSWERS.get(response.status);
-        if (kind === undefined) {
+        if (!response.ok && !GONE.has(response.status)) {
           return { kind: "failed", reason: await reasonOf(response) };
         }
         await response.body?.cancel();
-        return { kind };
+        return { kind: response.ok ? "sent" : "gone" };
       } catch {
-        return { kind: "failed", reason: "unreachable" };
+        return { kind: "failed", reason };
       }
     },
   };
