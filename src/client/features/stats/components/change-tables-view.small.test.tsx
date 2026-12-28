@@ -144,7 +144,7 @@ describe("ChangeTables", () => {
 
   test("puts the explanation right after the table, with nothing between", () => {
     expect(render()).toMatch(
-      /<\/table><\/div><\/div><\/section><p class="mt-4 text-\[13px\] text-muted-foreground">「記録なし」には/,
+      /<\/table><\/div><\/div><\/section><p class="mt-4 text-note text-muted-foreground">「記録なし」には/,
     );
   });
 

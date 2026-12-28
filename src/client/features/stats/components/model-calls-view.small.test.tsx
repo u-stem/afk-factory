@@ -77,7 +77,7 @@ describe("ModelCalls with records", () => {
 
   test("puts the count of the launches under the table with nothing between", () => {
     expect(render()).toMatch(
-      /<\/table><\/div><\/div><\/section><p class="mt-4 text-\[13px\] text-muted-foreground">記録が届いた起動 34 \/ 39<\/p>/,
+      /<\/table><\/div><\/div><\/section><p class="mt-4 text-note text-muted-foreground">記録が届いた起動 34 \/ 39<\/p>/,
     );
   });
 

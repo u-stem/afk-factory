@@ -123,7 +123,7 @@ describe("StatTiles", () => {
 
   test("keeps the line of a unit from growing the line of the value", () => {
     expect(render([WITH_DETAIL])).toContain(
-      '<span class="mr-1.5 ml-0.5 text-[15px] leading-none',
+      '<span class="mr-1.5 ml-0.5 text-read leading-none',
     );
   });
 

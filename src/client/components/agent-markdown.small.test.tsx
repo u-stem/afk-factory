@@ -184,7 +184,7 @@ describe("AgentMarkdown body", () => {
   });
 
   test("sets the body at the size of the description", () => {
-    expect(render("text")).toContain("text-[15px]/relaxed");
+    expect(render("text")).toContain("text-read/relaxed");
   });
 
   test("sets a card at the size of the text in the card", () => {
@@ -192,7 +192,7 @@ describe("AgentMarkdown body", () => {
       <AgentMarkdown source="text" headingBase={4} size="card" />,
     );
 
-    expect(html).toContain("text-[13px]/relaxed");
+    expect(html).toContain("text-note/relaxed");
   });
 });
 
