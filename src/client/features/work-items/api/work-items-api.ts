@@ -1623,6 +1623,12 @@ export async function fetchFinishedWorkItems(
   return response.json();
 }
 
+// 並べる範囲ごとの、絞る条件。
+const SCOPE_FILTERS = {
+  work: [{ field: "routine", is: false }],
+  all: [],
+} as const;
+
 /**
  * 終わったタスクを持つ仕事を、最後に終わった新しい順に読む。サブタスクは、親の1件にまとまっている。
  *
@@ -1641,7 +1647,7 @@ export async function fetchFinishedWorks(query: {
     workItems["finished-works"].$get({
       query: {
         limit: String(query.limit),
-        scope: query.scope,
+        filter: JSON.stringify(SCOPE_FILTERS[query.scope]),
         ...(query.productId === undefined
           ? {}
           : { productId: query.productId }),

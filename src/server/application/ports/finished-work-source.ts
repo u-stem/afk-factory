@@ -1,4 +1,4 @@
-import type { FinishedScope } from "@/server/domain/finished-scope";
+import type { WorkFilter } from "@/server/domain/work-filter";
 
 /** 終わったタスクを、仕事ごとに読む口。 */
 export interface FinishedWorkSource {
@@ -10,11 +10,13 @@ export interface FinishedWorkSource {
    * 時刻が同じなら、番号の大きい順にする。
    *
    * @param query.productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
-   * @param query.scope 数えるタスクの範囲(`FINISHED_SCOPES`)。
+   * @param query.filter 絞る条件。親かサブタスクのどれか1件が、すべての条件に当たる仕事を返す。
+   * @param query.now 今の時刻。条件の「N日以内」を決めるのに使う。
    */
   listFinishedWorkIds(query: {
     readonly limit: number;
     readonly productId: string | undefined;
-    readonly scope: FinishedScope;
+    readonly filter: WorkFilter;
+    readonly now: Date;
   }): readonly string[];
 }

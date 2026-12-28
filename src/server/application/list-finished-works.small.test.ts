@@ -4,6 +4,10 @@ import { createListFinishedWorks } from "@/server/application/list-finished-work
 import type { FinishedWorkSource } from "@/server/application/ports/finished-work-source";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
+const NOW = new Date("2026-12-20T09:00:00.000Z");
+
+const NO_ROUTINE = [{ field: "routine", is: false }] as const;
+
 function item(id: string, status: WorkItemStatus = "done"): WorkItem {
   return {
     id,
@@ -60,6 +64,7 @@ function setUp(
       id === "moved"
         ? { id: "parent", number: 9, title: "The parent", status: "done" }
         : null,
+    clock: { now: () => NOW },
   });
   return { listFinishedWorks, queries };
 }
@@ -71,11 +76,11 @@ describe("createListFinishedWorks", () => {
     const page = listFinishedWorks({
       limit: 1,
       productId: "p",
-      scope: "work",
+      filter: NO_ROUTINE,
     });
 
     expect([queries, page.works.map(({ id }) => id), page.hasMore]).toEqual([
-      [{ limit: 2, productId: "p", scope: "work" }],
+      [{ limit: 2, productId: "p", filter: NO_ROUTINE, now: NOW }],
       ["a"],
       true,
     ]);
@@ -85,8 +90,7 @@ describe("createListFinishedWorks", () => {
     const { listFinishedWorks } = setUp([item("a")]);
 
     expect(
-      listFinishedWorks({ limit: 1, productId: undefined, scope: "all" })
-        .hasMore,
+      listFinishedWorks({ limit: 1, productId: undefined, filter: [] }).hasMore,
     ).toBe(false);
   });
 
@@ -102,7 +106,7 @@ describe("createListFinishedWorks", () => {
     const [work] = listFinishedWorks({
       limit: 50,
       productId: undefined,
-      scope: "all",
+      filter: [],
     }).works;
 
     expect([
@@ -125,7 +129,7 @@ describe("createListFinishedWorks", () => {
     const [work] = listFinishedWorks({
       limit: 50,
       productId: undefined,
-      scope: "all",
+      filter: [],
     }).works;
 
     expect([work?.splitParent, work?.children, work?.childrenProgress]).toEqual(
@@ -137,7 +141,7 @@ describe("createListFinishedWorks", () => {
     const { listFinishedWorks } = setUp([item("moved")]);
 
     expect(
-      listFinishedWorks({ limit: 50, productId: undefined, scope: "all" })
+      listFinishedWorks({ limit: 50, productId: undefined, filter: [] })
         .works[0]?.parent?.title,
     ).toBe("The parent");
   });
@@ -151,10 +155,11 @@ describe("createListFinishedWorks", () => {
       runs: { listLatest: () => new Map() },
       splits: { listChildLinks: () => [] },
       parentOf: () => null,
+      clock: { now: () => NOW },
     });
 
     expect(
-      works({ limit: 50, productId: undefined, scope: "all" }).works,
+      works({ limit: 50, productId: undefined, filter: [] }).works,
     ).toEqual([]);
   });
 });

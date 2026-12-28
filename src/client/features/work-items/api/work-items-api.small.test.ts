@@ -1014,17 +1014,22 @@ describe("fetchCiFileContent", () => {
 });
 
 test.each([
-  [undefined, "?limit=10&scope=work"],
-  ["p-1", "?limit=10&scope=work&productId=p-1"],
-])("asks for the finished works (%p)", async (productId, expected) => {
-  const fetch = stubFetch(answerOf(200, { works: [], hasMore: false }));
+  [undefined, "work", { filter: '[{"field":"routine","is":false}]' }],
+  ["p-1", "all", { filter: "[]", productId: "p-1" }],
+] as const)(
+  "asks for the finished works (%p, %s)",
+  async (productId, scope, expected) => {
+    const fetch = stubFetch(answerOf(200, { works: [], hasMore: false }));
 
-  await fetchFinishedWorks({ limit: 10, productId, scope: "work" });
+    await fetchFinishedWorks({ limit: 10, productId, scope });
 
-  const sent = fetch.mock.calls[0]?.[0];
-  if (typeof sent !== "string") throw new Error("No URL was sent");
-  expect(new URL(sent, "http://localhost").search).toBe(expected);
-});
+    const sent = fetch.mock.calls[0]?.[0];
+    if (typeof sent !== "string") throw new Error("No URL was sent");
+    expect(
+      Object.fromEntries(new URL(sent, "http://localhost").searchParams),
+    ).toEqual({ limit: "10", ...expected });
+  },
+);
 
 describe("searching the finished items", () => {
   test("sends the words", async () => {

@@ -13,6 +13,15 @@ export const LIST_MAX_LIMIT = 1000;
 /** タスクを探す文の、長さの上限(UTF-16 の単位)。題の長さの上限と同じにする。 */
 export const SEARCH_MAX_LENGTH = 200;
 
+/** タスクを絞る条件の、JSON の文字数の上限。URL の問い合わせに載せて送るので、URL が長くなりすぎないようにする。 */
+export const FILTER_TEXT_MAX_LENGTH = 8000;
+
+/** タスクを絞る条件の1つに並べる、値の数の上限。 */
+export const FILTER_VALUES_MAX = 100;
+
+/** タスクを絞る「N日以内」の、日数の上限。約10年である。 */
+export const FILTER_DAYS_MAX = 3650;
+
 /**
  * 画像を受けない要求の、本文の上限(バイト)。512 KiB である。`createBodyLimit` が掛ける。
  *
