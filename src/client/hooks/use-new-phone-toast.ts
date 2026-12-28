@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
+import { useOnPhone } from "@/client/components/phone-mode";
 import { notifySuccess } from "@/client/components/toaster";
-import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { createSeenPhones } from "@/client/lib/seen-phones";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
@@ -20,15 +20,14 @@ export function useNewPhoneToast(
   attention: readonly AttentionEntry[] | undefined,
 ): void {
   const navigate = useNavigate();
+  const onPhone = useOnPhone();
   useEffect(() => {
-    if (attention === undefined || isPhoneEntry(window.location.hostname)) {
-      return;
-    }
+    if (attention === undefined || onPhone) return;
     for (const entry of seen.takeNew(attention)) {
       notifySuccess(attentionText(entry).title, {
         label: "確かめる",
         onClick: () => void navigate({ to: "/settings/phones" }),
       });
     }
-  }, [attention, navigate]);
+  }, [attention, navigate, onPhone]);
 }

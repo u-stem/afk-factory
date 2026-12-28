@@ -114,7 +114,7 @@
   - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
-  - 設定の「スマホ」と、登録していないスマホの画面: [docs/ui/phones.md](./ui/phones.md)
+  - 設定の「スマホ」と、スマホだけの画面: [docs/ui/phones.md](./ui/phones.md)
   - 右下のアシスタントのボタンと枠: [docs/ui/assistant.md](./ui/assistant.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

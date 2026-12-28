@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 
+import { useOnPhone } from "@/client/components/phone-mode";
 import type { NextAction } from "@/client/features/work-items/lib/next-action";
 import { cn } from "@/client/lib/utils";
 
@@ -12,11 +13,21 @@ const SHAPE =
 const ABOVE_ROW =
   "relative z-10 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
+// 行を押した先でするもの。行のリンクの中の文字で、押す先を増やさない。
+function InsideRow({ id, label }: { id: string | undefined; label: string }) {
+  return (
+    <span id={id} className={SHAPE}>
+      {label}
+      <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
+    </span>
+  );
+}
+
 /**
  * 一覧の行の、次にすること。
  *
  * GitHub へ行くものだけを、地のあるボタンにする。行を押したときの行き先と違うためである。
- * 項目の詳細でするものは、行のリンクの中の文字で、押す先を増やさない。
+ * 設定を直すものは、スマホでは、行を押した先の知らせ(`StallNotice`)に任せる。設定を変えられるのは、Mac の画面だけのため。
  * `id` は、題のリンクの説明に結ぶ。
  */
 export function RowAction({
@@ -26,6 +37,7 @@ export function RowAction({
   id: string | undefined;
   action: NextAction;
 }) {
+  const onPhone = useOnPhone();
   const { label, target } = action;
   switch (target.kind) {
     case "github":
@@ -48,7 +60,9 @@ export function RowAction({
         </a>
       );
     case "settings":
-      return (
+      return onPhone ? (
+        <InsideRow id={id} label="Mac で直す" />
+      ) : (
         <Link
           id={id}
           to="/products/$id/settings"
@@ -63,11 +77,6 @@ export function RowAction({
         </Link>
       );
     case "item":
-      return (
-        <span id={id} className={SHAPE}>
-          {label}
-          <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        </span>
-      );
+      return <InsideRow id={id} label={label} />;
   }
 }

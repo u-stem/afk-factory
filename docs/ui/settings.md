@@ -9,6 +9,8 @@
   - `/settings/mcp`
   - `/settings/phones`
 - 「スマホ」のページの中身は [phones.md](./phones.md) にある
+- 登録したスマホに出すのは、「全般」の一部だけである
+  - 決まりは、[phones.md](./phones.md) の「登録したスマホの画面」にある
 - 2つ以上の画面やダイアログにまたがる決まりは [principles.md](./principles.md) にある
 
 ## ページ

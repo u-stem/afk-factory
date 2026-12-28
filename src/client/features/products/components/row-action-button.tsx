@@ -3,6 +3,7 @@ import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -18,6 +19,7 @@ const ICON_SIZE = { sm: "size-3.5", xs: "size-3" } as const;
  * 文の形にしないのは、ボタンと分からないため。
  * `icon` は、文の前に控えめな色で置く。待ちの表示(`PendingLabel`)は、アイコンと文の両方に重ねる。
  * 待ちを示すボタンは、`pending` と一緒に、読み上げに足す文 `pendingText`(「確かめ中」など)を渡す。待たないボタンは、どちらも渡さない。
+ * スマホの画面では、何も出さない。プロダクトと定期の確認の設定を変える操作は、どれも、スマホの入口が断るためである。
  * `data-*` の属性は、そのまま `button` に渡す(フォーカスを移す先の目印など)。
  */
 export function RowActionButton({
@@ -44,6 +46,7 @@ export function RowActionButton({
   | { pending: boolean; pendingText: string }
 )) {
   const reduceMotion = usePrefersReducedMotion();
+  if (useOnPhone()) return null;
   return (
     // 包む側の控えめな文字の色を受け継がないよう、文字の色を決める。
     <Button

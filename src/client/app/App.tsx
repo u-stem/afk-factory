@@ -8,7 +8,9 @@ import { startSignIn } from "@/client/app/start-sign-in";
 import { Diagram } from "@/client/components/diagram";
 import { DiagramProvider } from "@/client/components/diagram-slot";
 import { NavigationProgress } from "@/client/components/navigation-progress";
+import { PhoneModeProvider } from "@/client/components/phone-mode";
 import { useAccentIcons } from "@/client/hooks/use-accent-icons";
+import { isPhoneEntry } from "@/client/lib/phone-entry";
 
 // ほかのページの `<iframe>` に埋め込まれているか。
 // 埋め込まれた画面からの要求は同じオリジンになるので、重ねて押させる攻撃(クリックジャッキング)を、サーバーの検査では断れない。
@@ -31,13 +33,15 @@ export function App() {
     // strict にして、全体を読み込む `motion.*` を使えないようにする。軽い `m.*` だけを使う。
     <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">
-        <SignInGate>
-          <DiagramProvider value={Diagram}>
-            <RouterProvider router={router} />
-          </DiagramProvider>
-          {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
-          <NavigationProgress router={router} />
-        </SignInGate>
+        <PhoneModeProvider value={isPhoneEntry(window.location.hostname)}>
+          <SignInGate>
+            <DiagramProvider value={Diagram}>
+              <RouterProvider router={router} />
+            </DiagramProvider>
+            {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
+            <NavigationProgress router={router} />
+          </SignInGate>
+        </PhoneModeProvider>
       </MotionConfig>
     </LazyMotion>
   );

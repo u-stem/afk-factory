@@ -3,6 +3,8 @@ import { m, useIsPresent } from "motion/react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
+import { useOnPhone } from "@/client/components/phone-mode";
+import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
@@ -45,6 +47,7 @@ function LoadedBody({
   present: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const onPhone = useOnPhone();
   const push = usePushApproval(itemId, runId, list.head, present);
   // 現れ終わった一覧の、止めたコミット。今の一覧と違う間は、置き換えた一覧が現れている途中である。
   const [shownHead, setShownHead] = useState(list.head);
@@ -78,19 +81,25 @@ function LoadedBody({
             {omittedText(list.omitted)}
           </p>
         )}
-        <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
-          <m.button
-            type="button"
-            onClick={settling ? undefined : push.approve}
-            aria-disabled={settling || undefined}
-            aria-busy={push.approving || undefined}
-            {...tapMotion(reduceMotion || settling)}
-          >
-            <PendingLabel pending={push.pending} pendingText="承認中">
-              {PUSH_APPROVAL_TEXT}
-            </PendingLabel>
-          </m.button>
-        </Button>
+        {onPhone ? (
+          <p className="text-sm">
+            <Phrases text="承認は、Mac の画面で行ってください。" />
+          </p>
+        ) : (
+          <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
+            <m.button
+              type="button"
+              onClick={settling ? undefined : push.approve}
+              aria-disabled={settling || undefined}
+              aria-busy={push.approving || undefined}
+              {...tapMotion(reduceMotion || settling)}
+            >
+              <PendingLabel pending={push.pending} pendingText="承認中">
+                {PUSH_APPROVAL_TEXT}
+              </PendingLabel>
+            </m.button>
+          </Button>
+        )}
       </DecisionBar>
     </>
   );

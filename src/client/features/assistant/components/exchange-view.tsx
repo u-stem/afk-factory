@@ -4,6 +4,7 @@ import { memo } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { DiagramPause } from "@/client/components/diagram-slot";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -29,6 +30,7 @@ function OutcomeLine({
   outcome: Outcome;
   onRetry: (() => void) | undefined;
 }) {
+  const onPhone = useOnPhone();
   const note = outcomeNote(outcome, new Date());
   if (note === null) return null;
   return (
@@ -36,7 +38,7 @@ function OutcomeLine({
       <p className="text-pretty">
         <Phrases text={note.text} />
       </p>
-      {note.link === "agent_settings" && (
+      {note.link === "agent_settings" && !onPhone && (
         <Link
           to="/settings/agent"
           className={cn("font-medium", TEXT_LINK_CLASS_NAME)}

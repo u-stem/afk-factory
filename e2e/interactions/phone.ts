@@ -1,0 +1,87 @@
+/**
+ * スマホの画面のテストが使う道具。登録は、本物と同じ手順で行う。
+ *
+ * Tailscale は偽物で、スマホからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
+ */
+
+import { expect } from "@e2e/fixtures";
+import type { IsolatedServer } from "@e2e/isolated-server";
+import { startPhoneRelay } from "@e2e/phone-relay";
+import type { Browser, Page } from "@playwright/test";
+import { FAKE_TAILSCALE } from "@tools/fakes/fakes";
+
+import { openScreen } from "./screen";
+
+const PHONE = { width: 390, height: 844 };
+
+// 画面に出たコマンドを、利用者の代わりに流す。管理者の権限は、偽の tailscale には要らない。
+async function connectTailscale(page: Page): Promise<string> {
+  const shown = page.getByText(/^sudo .* serve --bg unix:/);
+  const [, command = "", ...args] = ((await shown.textContent()) ?? "").split(
+    " ",
+  );
+  expect(Bun.spawnSync([command, ...args]).exitCode).toBe(0);
+  return (args.at(-1) ?? "").replace(/^unix:/, "");
+}
+
+/** Mac の設定で登録を始めた後の、スマホの画面。 */
+type PhoneScreen = {
+  readonly phone: Page;
+  /** スマホの入口の URL。 */
+  readonly url: string;
+  readonly close: () => Promise<void>;
+};
+
+/**
+ * Mac の設定で登録を始めて、スマホの画面を開く。スマホには、番号が出る。
+ *
+ * @param factory テストが起こしたサーバー。
+ * @param mac Mac の画面。
+ * @param browser スマホの画面を開くブラウザ。Mac とは別の保管場所で開く。
+ * @returns 番号を出しているスマホの画面。使い終えたら `close` を呼ぶ。
+ */
+export async function startOnBoth(
+  factory: IsolatedServer,
+  mac: Page,
+  browser: Browser,
+): Promise<PhoneScreen> {
+  await openScreen(mac, `${factory.url}/settings/phones`, "設定");
+  const socket = await connectTailscale(mac);
+  const relay = startPhoneRelay(socket, FAKE_TAILSCALE);
+  await mac.getByRole("button", { name: "登録を始める" }).click();
+  await expect(
+    mac.getByRole("img", { name: "スマホで開く画面の QR コード" }),
+  ).toBeVisible();
+  const context = await browser.newContext({ viewport: PHONE });
+  const phone = await context.newPage();
+  await phone.goto(relay.url);
+  return {
+    phone,
+    url: relay.url,
+    close: async () => {
+      await context.close();
+      await relay.stop();
+    },
+  };
+}
+
+/**
+ * スマホを登録して、作業項目の一覧まで進める。
+ *
+ * @param factory テストが起こしたサーバー。
+ * @param mac Mac の画面。
+ * @param browser スマホの画面を開くブラウザ。
+ * @returns 一覧を出しているスマホの画面。使い終えたら `close` を呼ぶ。
+ */
+export async function openRegisteredPhone(
+  factory: IsolatedServer,
+  mac: Page,
+  browser: Browser,
+): Promise<PhoneScreen> {
+  const screen = await startOnBoth(factory, mac, browser);
+  await mac.getByRole("button", { name: /^\d{4} を許可$/ }).click();
+  await expect(
+    screen.phone.getByRole("heading", { level: 1, name: "作業項目" }),
+  ).toBeVisible();
+  return screen;
+}

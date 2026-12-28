@@ -1,8 +1,8 @@
 import { type ReactNode, useSyncExternalStore } from "react";
 
+import { useOnPhone } from "@/client/components/phone-mode";
 import { PhoneSignInPage } from "@/client/features/sign-in/components/phone-sign-in-page";
 import { SignInPage } from "@/client/features/sign-in/components/sign-in-page";
-import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { signInState } from "@/client/lib/sign-in-state";
 
 /**
@@ -13,11 +13,8 @@ import { signInState } from "@/client/lib/sign-in-state";
  */
 export function SignInGate({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(signInState.subscribe, signInState.get);
+  const onPhone = useOnPhone();
   if (state === "checking") return null;
   if (state === "signed-in") return children;
-  return isPhoneEntry(window.location.hostname) ? (
-    <PhoneSignInPage />
-  ) : (
-    <SignInPage />
-  );
+  return onPhone ? <PhoneSignInPage /> : <SignInPage />;
 }

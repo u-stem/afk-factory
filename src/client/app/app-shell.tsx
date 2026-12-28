@@ -25,6 +25,7 @@ import {
   PinnedFrame,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { Assistant } from "@/client/features/assistant/components/assistant";
@@ -166,9 +167,13 @@ export function AppShell() {
   }, [awayOpen]);
   // 離席中かは、サーバーの状態で決める。戻る操作の間(幕は出たまま)は、戻ると決めたので、離席中に数えない。
   const awayNow = factory !== null && factory.away !== null;
+  // スマホの入口が断る操作は、スマホに出さない。
+  const onPhone = useOnPhone();
+  const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
+  // 通知は、開いている画面が出すので、閉じたスマホには届かない。届くように見えないよう、スマホでは入切も通知も出さない。
   const attention = factory?.attention;
-  const notifications = useNotifications(attention, awayNow);
+  const notifications = macOnly(useNotifications(macOnly(attention), awayNow));
   useNewPhoneToast(attention);
   const issueClosing = useIssueClosing();
   const stale = useStaleData();
@@ -328,7 +333,7 @@ export function AppShell() {
               serverVersion={
                 factory === null ? null : serverVersionText(factory.version)
               }
-              onAddProduct={addProduct}
+              onAddProduct={macOnly(addProduct)}
               onRetryProducts={retryProducts}
             />
             <SidebarInset
@@ -360,7 +365,7 @@ export function AppShell() {
             />
             <CommandPalette
               onAddWorkItem={addWorkItem}
-              onAddProduct={addProduct}
+              onAddProduct={macOnly(addProduct)}
               onOpenAssistant={assistant.show}
               products={loadedItems(products)}
               onStartAway={away.start}
@@ -371,11 +376,11 @@ export function AppShell() {
                   : undefined
               }
               autoRun={factory === null ? undefined : autoRun}
-              issueIntake={factory === null ? undefined : issueIntake}
+              issueIntake={factory === null ? undefined : macOnly(issueIntake)}
               pullRequestReview={
-                factory === null ? undefined : pullRequestReview
+                factory === null ? undefined : macOnly(pullRequestReview)
               }
-              keepAwake={factory === null ? undefined : keepAwake}
+              keepAwake={factory === null ? undefined : macOnly(keepAwake)}
               notifications={notifications}
               searchDocs={searchPaletteDocs}
               searchWorkItems={searchPaletteWorkItems}
