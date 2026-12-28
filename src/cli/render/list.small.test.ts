@@ -704,7 +704,7 @@ describe("renderUnfinished", () => {
     const empty = { items: [], doneCount: 4, doneCountByProduct: {} };
 
     expect(unfinished(empty, [], PLAIN)).toEqual([
-      "タスクはすべて終わっています。",
+      "タスクはすべて終了しています。",
     ]);
   });
 

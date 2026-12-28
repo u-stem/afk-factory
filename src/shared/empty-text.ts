@@ -14,7 +14,7 @@ export function unfinishedEmptyText(
   const scope = inProduct ? "このプロダクトの" : "";
   return doneCount === 0
     ? `${scope}タスクはまだありません。`
-    : `${scope}タスクはすべて終わっています。`;
+    : `${scope}タスクはすべて終了しています。`;
 }
 
 // 終わったタスクがないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
