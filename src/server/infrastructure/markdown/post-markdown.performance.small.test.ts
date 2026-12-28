@@ -7,6 +7,8 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 // 測るのは、経過時間ではなく、CPU を使った時間である。経過時間は、並行して流す他のテストで、数倍に延びるため。
 
 const NAMES = { folders: [], userName: "" };
+
+// CPU を使った時間も、混むと少し延びる。一番遅い文は、CI の4コアに8つ並べると、5秒ほどかかる。その倍を上限にする。
 const LIMIT_MS = 10_000;
 
 // 1つのテストの上限。この物差しの上限(`LIMIT_MS`)に届く前に、既定の5秒で、テストが落ちないようにする。
