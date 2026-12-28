@@ -91,10 +91,11 @@ jobs:
   # check と並べて動かす。
   # 1台では上限に近づくので、テストを分けて流す。まとめは、下の e2e が答える。
   # Playwright は、テストの数で等しく分ける。操作のテストは、画面を開くだけのテストより長く、始めの組に集まる。
-  # 6つにすると、いちばん長い組も、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
+  # 6つにすると、いちばん長い組も、並んで動く check と同じくらいの時間で終わる(変えたテストの繰り返しは除く)。分ける数は、matrix だけで変える。
   e2e-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # 最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
+    timeout-minutes: ${{ matrix.shard == strategy.job-total && 30 || 12 }}
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
@@ -103,6 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # pull request では、main と合わせたコミットを取る。その1つ目の親(main)と比べて、変えたテストを選ぶため。
+          fetch-depth: 2
           persist-credentials: false
 
       # mise.toml で固定したバージョンの Bun を使うために入れる。gh も入るが、このジョブでは使わない(偽の gh を使う)。
@@ -147,6 +150,24 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
+
+      # 足したか変えたテストのファイルを繰り返し、揺れを、マージの前に見つける(docs/development/e2e.md の「変えたテストの繰り返し」)。
+      # 最後の組で流すのは、いちばん早く終わるためである。
+      # 差分は、先にファイルへ書く。git が失敗したときに、変えたものがないと読まず、ここで落とすため。
+      - name: Repeat the changed screen tests
+        if: github.event_name == 'pull_request' && matrix.shard == strategy.job-total
+        run: |
+          git diff -z --name-only --diff-filter=AMR HEAD^1 HEAD -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/changed-tests"
+          mapfile -d '' -t files < "$RUNNER_TEMP/changed-tests"
+          echo "Changed test files: ${#files[@]}"
+          if ((${#files[@]} == 0)); then exit 0; fi
+          if ((${#files[@]} > MAX_FILES)); then
+            echo "::notice::The changed screen tests were not repeated: ${#files[@]} files changed, and the limit is $MAX_FILES."
+            exit 0
+          fi
+          bun run e2e --repeat-each=5 "${files[@]}"
+        env:
+          MAX_FILES: 10
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()
