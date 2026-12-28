@@ -67,6 +67,18 @@ describe("conditionsPrompt", () => {
     expect(conditionsPrompt(ITEM, NO_MEASURE, nonce)).not.toContain("要件");
   });
 
+  test.each([
+    ["an item that has no requirements", NO_MEASURE],
+    ["an item that has requirements", MEASURE],
+  ])(
+    "puts what a person asked to change later first for %s",
+    (_name, measure) => {
+      expect(conditionsPrompt(ITEM, measure, nonce)).toContain(
+        "はっきり変えるよう頼んだ条件は、そちらに従ってください",
+      );
+    },
+  );
+
   test("leaves out an empty field", () => {
     expect(
       conditionsPrompt(ITEM, { ...MEASURE, outOfScope: [] }, nonce),
