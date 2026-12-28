@@ -142,14 +142,18 @@ const TITLE_WEIGHTS = {
   quiet: "text-foreground/80",
 } as const satisfies Record<RowWeight, string>;
 
-// 自分の行を持つサブタスクの印。親の下に並ぶ行には出さない。字下げで分かるためである。
+// 題と理由の、印の右に取る字下げ。印の幅(size-3.5)と、文字との隙間(mr-1.5)を足した幅である。
+// 2行目も文字の頭に揃え、印の下へ回り込ませないため。
+const BESIDE_MARK = "pl-5";
+
+// 自分の行を持つサブタスクの印。題の字下げの中に置く。親の下に並ぶ行には出さない。字下げで分かるためである。
 function ChildMark({ note }: { note: string }) {
   return (
     <QuietTooltip content={note} enabled side="bottom">
       {/* 題のリンクは、行の全体を覆う。印に乗せられるよう、その上に出す。リンクの中にあるので、押すと、題と同じく開く。 */}
       <span
         aria-hidden="true"
-        className="relative z-10 mr-1.5 inline-block align-[-2px] text-muted-foreground"
+        className="relative z-10 mr-1.5 -ml-5 inline-block align-[-2px] text-muted-foreground"
       >
         <ListTreeIcon className="size-3.5" />
       </span>
@@ -174,6 +178,7 @@ function TitleCell({
   const { parentTitle, reason } = view;
   const parentNote =
     parentTitle === undefined ? undefined : `「${parentTitle}」のサブタスク`;
+  const marked = parentNote !== undefined;
   // 題のリンクを聞いた人が、開く前に、状態と理由と次にすることを聞けるように、説明に結ぶ。
   const describedBy = [
     ids.parent,
@@ -199,6 +204,7 @@ function TitleCell({
         className={cn(
           "line-clamp-2 text-sm text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
           TITLE_WEIGHTS[weight],
+          marked && BESIDE_MARK,
         )}
       >
         {parentNote !== undefined && <ChildMark note={parentNote} />}
@@ -211,7 +217,13 @@ function TitleCell({
       )}
       {/* 読み直しで理由が出入りしたら、高さごと動かす。 */}
       <BelowFieldReveal show={reason !== undefined}>
-        <p id={ids.reason} className="pt-0.5 text-pretty text-muted-foreground">
+        <p
+          id={ids.reason}
+          className={cn(
+            "pt-0.5 text-pretty text-muted-foreground",
+            marked && BESIDE_MARK,
+          )}
+        >
           <Phrases text={reason ?? ""} />
         </p>
       </BelowFieldReveal>
