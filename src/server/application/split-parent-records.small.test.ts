@@ -6,6 +6,7 @@ import {
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
 import {
+  findApprovedMeasure,
   findSplitParentRecords,
   NO_MEASURE,
   withParentMeasure,
@@ -180,5 +181,53 @@ describe("withParentMeasure", () => {
     const splits = { ...deps.splits, findParentOf: () => undefined };
 
     expect(withParentMeasure({ ...deps, splits }, item.id, OWN)).toEqual(OWN);
+  });
+});
+
+describe("findApprovedMeasure", () => {
+  const { run, item, deps } = fakeContext(NOW);
+  const find = (
+    requirements: readonly RunRequirements[],
+    of: typeof run | undefined = run,
+  ) =>
+    findApprovedMeasure(
+      {
+        ...deps,
+        splits: { ...deps.splits, findParentOf: () => undefined },
+        runRequirements: createFakeRunRequirements(requirements),
+      },
+      of,
+      item.id,
+    );
+
+  test("has the approved requirements of the flow", () => {
+    expect(find([{ ...REQUIREMENTS, runId: run.id }])).toMatchObject({
+      acceptanceCriteria: ["The list narrows by title"],
+    });
+  });
+
+  test("leaves out requirements that nobody approved", () => {
+    expect(
+      find([
+        {
+          ...REQUIREMENTS,
+          runId: run.id,
+          approvedAt: null,
+          approvedDigest: null,
+        },
+      ]),
+    ).toEqual(NO_MEASURE);
+  });
+
+  test("is empty for a flow without requirements", () => {
+    expect(find([])).toEqual(NO_MEASURE);
+  });
+
+  test("still has the part of the parent when the run is gone", () => {
+    const child = createFakeSplitChild({ run });
+
+    expect(findApprovedMeasure(child.deps, undefined, item.id)).toMatchObject({
+      constraints: ["Keep the order of the parent"],
+    });
   });
 });

@@ -814,7 +814,7 @@ export function fakeContext(
       prePrReviews: createFakePrePrReviews(),
       reviewReaders: createFakeReviewReaders(),
       claimChecks: createFakeClaimChecks(),
-      workLog: { read: unused },
+      workLog: { read: unused, countSummaries: unused },
       launchRecords: { listByWorkItem: () => new Map() },
       mergedAudits: { findAuditedMergeCommit: () => undefined },
       runRequirements: createFakeRunRequirements(),

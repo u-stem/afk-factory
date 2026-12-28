@@ -173,8 +173,11 @@ export type RunWorkItemDeps = {
     PrClaimCheckRepository,
     "save" | "find" | "remove"
   >;
-  /** PR の本文の確かめが、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。 */
-  readonly workLog: Pick<WorkLogReader, "read">;
+  /**
+   * PR の本文の確かめが、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。
+   * 主のセッションに条件を渡し直すかを決めるのに、会話が要約に置き換えられた回数も読む。
+   */
+  readonly workLog: Pick<WorkLogReader, "read" | "countSummaries">;
   /** PR の本文の確かめが、起動したのに作業ログが空の実行を見つけるために、タスクの起動の記録を読む。 */
   readonly launchRecords: Pick<RunLaunchRepository, "listByWorkItem">;
   /**

@@ -54,6 +54,63 @@ function reader(maxBytes?: number) {
   return createWorkLogReader({ dirs: { runs: runsDir }, maxBytes });
 }
 
+// 会話の古い部分を、要約に置き換えた印の行(claude 2.1.358 の出力から、要らない欄を除いたもの)。
+function summaryMarker(sessionId: string): string {
+  return line({
+    type: "system",
+    subtype: "compact_boundary",
+    compact_metadata: { trigger: "auto", pre_tokens: 373653 },
+    session_id: sessionId,
+  });
+}
+
+describe("countSummaries of createWorkLogReader", () => {
+  test("is zero for a run without an output file", async () => {
+    expect(
+      await reader().countSummaries(
+        "0190a3b4-0000-7000-8000-000000000000",
+        "main",
+      ),
+    ).toBe(0);
+  });
+
+  test("is zero when the session was not summarised", async () => {
+    write(assistantText("one"));
+
+    expect(await reader().countSummaries(RUN_ID, "main")).toBe(0);
+  });
+
+  test("counts every summary of the session", async () => {
+    write(summaryMarker("main") + assistantText("one") + summaryMarker("main"));
+
+    expect(await reader().countSummaries(RUN_ID, "main")).toBe(2);
+  });
+
+  test("leaves out the summaries of the other sessions of the run", async () => {
+    write(summaryMarker("design") + summaryMarker("main"));
+
+    expect(await reader().countSummaries(RUN_ID, "main")).toBe(1);
+  });
+
+  test("leaves out a line that only quotes the marker", async () => {
+    write(assistantText(summaryMarker("main")));
+
+    expect(await reader().countSummaries(RUN_ID, "main")).toBe(0);
+  });
+
+  test("leaves out a marker that is cut off", async () => {
+    write(summaryMarker("main").slice(0, 60));
+
+    expect(await reader().countSummaries(RUN_ID, "main")).toBe(0);
+  });
+
+  test("counts a summary before the part that the work log reads", async () => {
+    write(summaryMarker("main") + assistantText("x".repeat(500)));
+
+    expect(await reader(100).countSummaries(RUN_ID, "main")).toBe(1);
+  });
+});
+
 describe("createWorkLogReader", () => {
   test("returns nothing for a run without an output file", async () => {
     expect(await reader().read("0190a3b4-0000-7000-8000-000000000000")).toEqual(
