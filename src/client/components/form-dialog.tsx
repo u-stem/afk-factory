@@ -12,7 +12,11 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { useVisualViewport } from "@/client/hooks/use-visual-viewport";
+import {
+  keyboardStyle,
+  useVisualViewport,
+} from "@/client/hooks/use-visual-viewport";
+import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
 import { isComposing } from "@/client/lib/keyboard";
 import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -38,7 +42,91 @@ const WIDE_CONTENT =
 // 本文の行を、中身の高さを下限に、枠の高さいっぱいまで伸ばす。中身が高ければ、本文がスクロールする。
 const WIDE_BODY = "lg:grid-rows-[minmax(min-content,1fr)]";
 
+// 書くことだけに使う画面。見えている範囲いっぱいに広げ、角も枠も持たない。
+// 上と左右は、時計とノッチの裏を避ける。下は、キーボードの有無で変わるので、下端の行が避ける。
+const COMPOSER_CONTENT =
+  "fixed inset-x-0 top-[var(--viewport-top,0px)] z-50 flex h-[var(--viewport-height,100dvh)] flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] outline-none";
+
 type ViewportStyle = Record<`--${string}`, string>;
+
+/** 書くことだけに使う画面(スマホの幅)の、上の帯。 */
+type Composer = {
+  /** 帯の右に並べる操作。右端に、主な操作(保存)を置く。 */
+  readonly actions: ReactNode;
+  /** 見出しの下の説明を、帯の下に見せるか。見せなければ、読み上げだけに残す。 */
+  readonly showsDescription: boolean;
+};
+
+function Heading({
+  title,
+  description,
+}: {
+  title: string;
+  description: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3 px-6 pt-5 pb-4">
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        {/* 見出しは、文節の切れ目でだけ改行する(docs/ui/principles.md の「日本語の改行」)。 */}
+        <DialogTitle className="text-lg leading-tight font-semibold">
+          <Phrases text={title} />
+        </DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </div>
+      <DialogClose asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="閉じる"
+          className="-mt-1 -mr-2 shrink-0 text-muted-foreground"
+        >
+          <XIcon />
+        </Button>
+      </DialogClose>
+    </div>
+  );
+}
+
+function ComposerBar({
+  title,
+  description,
+  composer,
+}: {
+  title: string;
+  description: ReactNode;
+  composer: Composer;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="閉じる"
+            className={cn("mr-auto", ROUND_ON_PHONE)}
+          >
+            <XIcon className="size-5" />
+          </Button>
+        </DialogClose>
+        {composer.actions}
+      </div>
+      {/* 何の画面かは、開いた操作と、空の題の「タイトル」で分かる。見出しは、読み上げだけに残す。 */}
+      <DialogTitle className="sr-only">{title}</DialogTitle>
+      <DialogDescription
+        className={
+          composer.showsDescription
+            ? "px-5 pt-1 text-[13px] text-pretty"
+            : "sr-only"
+        }
+      >
+        {description}
+      </DialogDescription>
+    </>
+  );
+}
 
 /**
  * 入力のダイアログの枠。
@@ -50,6 +138,9 @@ type ViewportStyle = Record<`--${string}`, string>;
  * `wide` のときは、広い幅(`lg` 以上)で、枠を広げ、高さを固定する。
  * 本文を2つの欄に分けて並べ、説明の欄に残りの高さを使わせるため。高さが中身で決まらないので、エラーが出入りしても、枠の大きさは動かない。
  * 本文の行は、枠の高さいっぱいに伸ばす。伸ばした行の中で、使う側が高さを分ける。
+ *
+ * `composer` を渡すと、書くことだけに使う画面にする(スマホの幅の、タスクの追加と編集)。
+ * 保存を上の帯に置き、キーボードに隠れないようにする。下端の行には、選ぶ操作を置く。
  */
 export function FormDialog({
   open,
@@ -63,6 +154,7 @@ export function FormDialog({
   onSubmit,
   onKeyDown,
   wide = false,
+  composer,
   children,
   footer,
 }: {
@@ -78,6 +170,8 @@ export function FormDialog({
   onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => void;
   /** 広い幅で、枠を広げ、本文を2つの欄に分けて並べるか。使う側の本文が、2つの欄の並びを持つときだけ渡す。 */
   wide?: boolean;
+  /** 書くことだけに使う画面にするときの、上の帯。ふつうのダイアログでは省く。 */
+  composer?: Composer | undefined;
   children: ReactNode;
   footer: ReactNode;
 }) {
@@ -91,6 +185,7 @@ export function FormDialog({
       : {
           "--viewport-height": `${viewport.height}px`,
           "--viewport-top": `${viewport.top}px`,
+          ...keyboardStyle(viewport),
         };
 
   return (
@@ -129,11 +224,15 @@ export function FormDialog({
                 // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
                 // スマホの幅では、見えている範囲いっぱいに広げる。下端の操作は、ホームの線に重ねない。
                 // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
-                className={cn(
-                  DIALOG_CONTENT_BASE,
-                  wide && WIDE_CONTENT,
-                  "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]",
-                )}
+                className={
+                  composer !== undefined
+                    ? COMPOSER_CONTENT
+                    : cn(
+                        DIALOG_CONTENT_BASE,
+                        wide && WIDE_CONTENT,
+                        "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]",
+                      )
+                }
                 // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
                 // すると、乗せて色が変わった項目だけが描き直されて、持ち上がったように見える。
                 initial={{ opacity: 0, y: 8 }}
@@ -159,38 +258,37 @@ export function FormDialog({
                   onKeyDown={onKeyDown}
                   className="flex min-h-0 flex-1 flex-col"
                 >
-                  <div className="flex items-start gap-3 px-6 pt-5 pb-4">
-                    <div className="grid min-w-0 flex-1 gap-1.5">
-                      {/* 見出しは、文節の切れ目でだけ改行する(docs/ui/principles.md の「日本語の改行」)。 */}
-                      <DialogTitle className="text-lg leading-tight font-semibold">
-                        <Phrases text={title} />
-                      </DialogTitle>
-                      <DialogDescription>{description}</DialogDescription>
-                    </div>
-                    <DialogClose asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="閉じる"
-                        className="-mt-1 -mr-2 shrink-0 text-muted-foreground"
-                      >
-                        <XIcon />
-                      </Button>
-                    </DialogClose>
-                  </div>
+                  {composer === undefined ? (
+                    <Heading title={title} description={description} />
+                  ) : (
+                    <ComposerBar
+                      title={title}
+                      description={description}
+                      composer={composer}
+                    />
+                  )}
 
                   <div
-                    className={cn(
-                      "grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6",
-                      wide && WIDE_BODY,
-                    )}
+                    className={
+                      composer === undefined
+                        ? cn(
+                            "grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6",
+                            wide && WIDE_BODY,
+                          )
+                        : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3 pb-4"
+                    }
                   >
                     {children}
                   </div>
 
                   {/* 下端の操作の行。狭い幅では折り返せるようにし、行の間は空けない。どれを1行目に置くかは、渡す中身が決める。 */}
-                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0">
+                  <div
+                    className={
+                      composer === undefined
+                        ? "relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0"
+                        : "border-t border-border pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]"
+                    }
+                  >
                     {footer}
                   </div>
                 </form>

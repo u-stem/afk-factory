@@ -30,8 +30,19 @@ const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
 const DESCRIPTION_HEIGHT =
   "max-h-[min(28rem,45dvh)] min-h-40 lg:h-full! lg:max-h-none lg:min-h-56";
 
+/** 説明のプレビューの中身。詳細の画面と同じ `MarkdownBody` で描く。 */
+export function DescriptionPreviewBody({ source }: { source: string }) {
+  return source.trim() === "" ? (
+    <p className="text-sm text-muted-foreground">
+      <Phrases text="プレビューする内容がありません。" />
+    </p>
+  ) : (
+    <MarkdownBody source={source} />
+  );
+}
+
 /**
- * 説明のプレビュー。詳細の画面と同じ `MarkdownBody` で描く。
+ * 説明の欄の中の、プレビューの枠。
  *
  * 消える動きの間は inert にして、読み上げに出るタブの中身を1つにする。
  */
@@ -70,13 +81,7 @@ function DescriptionPreview({
         exit={{ opacity: 0 }}
         transition={SELECTION_FADE}
       >
-        {shown.trim() === "" ? (
-          <p className="text-sm text-muted-foreground">
-            <Phrases text="プレビューする内容がありません。" />
-          </p>
-        ) : (
-          <MarkdownBody source={shown} />
-        )}
+        <DescriptionPreviewBody source={shown} />
       </m.div>
     </TabsContent>
   );

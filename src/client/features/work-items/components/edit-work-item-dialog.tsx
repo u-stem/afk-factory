@@ -1,21 +1,11 @@
 import { useState } from "react";
 
-import { DiscardButton } from "@/client/components/discard-button";
-import { FormDialog } from "@/client/components/form-dialog";
-import {
-  FooterMessageRow,
-  FormAlert,
-  SaveButton,
-} from "@/client/components/form-feedback";
 import type {
   RepositorySetup,
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
-import { ReadinessCheckButton } from "@/client/features/work-items/components/readiness-check-button";
-import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
-import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
+import { WorkItemDialog } from "@/client/features/work-items/components/work-item-dialog";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
-import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import { kindChoices } from "@/client/features/work-items/lib/kind-availability";
@@ -90,7 +80,7 @@ export function EditWorkItemDialog({
     onValid: form.clearErrors,
     onFailure: form.showCheckFailure,
   });
-  const { tabs, dialogProps } = useWorkItemDialogLifecycle({
+  const lifecycle = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
@@ -98,118 +88,83 @@ export function EditWorkItemDialog({
     // 結果は、閉じ終えてから消す。閉じる動きの途中で消すと、中身が消えるちらつきになる。
     onRestart: readiness.reset,
   });
-  const handleKeyDown = useFormShortcuts(tabs, () => {
-    void form.save();
-  });
 
   return (
-    <FormDialog
+    <WorkItemDialog
       open={open}
       onOpenChange={setOpen}
       title="タスクを編集"
       description="質問されなくても進められるように書きます。"
-      {...dialogProps}
-      onSubmit={() => {
+      lifecycle={lifecycle}
+      onSave={() => {
         void form.save();
       }}
-      onKeyDown={handleKeyDown}
       wide={wide}
-      footer={
-        <>
-          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
-          <DiscardButton
-            key={`discard-${form.session}`}
-            visible={form.changed}
-            disabled={form.saving}
-            onClick={() => {
-              // 入力は、閉じる動きが終わってから保存した値に戻る(onCloseAutoFocus)。
-              form.discard();
-              setOpen(false);
-            }}
-          />
-          <FooterMessageRow
-            key={`message-${form.session}`}
-            visible={errors.form !== undefined}
-          >
-            <FormAlert message={errors.form} failures={form.failures} />
-          </FooterMessageRow>
-          <div className="ml-auto flex shrink-0 items-center gap-3">
-            {/* タイトルと説明を変えられないタスク(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。 */}
-            {!questionLocked && (
-              <ReadinessCheckButton
-                checking={readiness.checking}
-                pending={readiness.pending}
-                onCheck={readiness.check}
-              />
-            )}
-            <SaveButton
-              label="保存"
-              saving={form.saving}
-              pending={form.pending}
-            />
-          </div>
-        </>
-      }
-    >
-      <WorkItemFields
-        values={values}
-        errors={errors}
-        elements={elements}
-        tabs={tabs}
-        session={form.session}
-        twoPane={wide}
-        products={offeredProducts}
-        productId={values.productId}
-        onProductChange={form.setProduct}
-        repository={form.repository}
-        onRepositoryChange={form.setRepository}
+      controls={{
+        save: { label: "保存", saving: form.saving, pending: form.pending },
+        discard: {
+          visible: form.changed,
+          onDiscard: () => {
+            // 入力は、閉じる動きが終わってから保存した値に戻る(onCloseAutoFocus)。
+            form.discard();
+            setOpen(false);
+          },
+        },
+        // タイトルと説明を変えられないタスク(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。
+        readiness: questionLocked ? undefined : readiness,
+        keepAdding: undefined,
+        // 保存した説明を、そのまま比べて、そのまま保存する。案内の行を取り除かないので、見出しは入れない。
+        offersTemplate: false,
+        notice: undefined,
+        formError: errors.form,
+        failures: form.failures,
+      }}
+      inputs={{
+        values,
+        errors,
+        elements,
+        session: form.session,
+        products: offeredProducts,
+        productId: values.productId,
+        onProductChange: form.setProduct,
+        repository: form.repository,
+        onRepositoryChange: form.setRepository,
         // 保存したプロダクトのまま、使うリポジトリが決まらないタスク(選んだリポジトリを外されたタスク)では、欄を出して選び直せるようにする。
         // 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。
-        needsRepositoryChoice={
+        needsRepositoryChoice:
           !locked &&
           item.repository === null &&
-          values.productId === item.productId
-        }
-        placementLockedNote={
-          locked ? placementLockedNote(item.status) : undefined
-        }
-        questionLockedNote={
-          questionLocked ? questionLockedNote(item.kind) : undefined
-        }
-        kindChoices={
-          kindFieldMode(values.kind) === "fixed" ? null : EDIT_CHOICES
-        }
-        onTitleChange={form.setTitle}
-        onKindChange={form.setKind}
-        patternLocked={form.patternLocked}
-        onPatternChange={form.setPattern}
-        factoryChoice={
-          form.showsFactoryChoice
-            ? {
-                checked: values.factoryChooses,
-                onChange: form.setFactoryChooses,
-                pending: factoryChoicePending(
-                  values.factoryChooses,
-                  item.patternChosenBy,
-                ),
-              }
-            : undefined
-        }
-        onCausedByChange={form.setCausedBy}
-        causedByOwnerId={item.id}
-        onDescriptionChange={form.setDescription}
-        showsRecording={form.showsRecording}
-        onRecordingChange={form.setRecording}
-        startAfterLocked={form.startAfterLocked}
-        onStartAfterChange={form.setStartAfter}
-        afterDescription={
-          <ReadinessResult
-            regionRef={readiness.regionRef}
-            view={readiness.view}
-            stale={readiness.stale}
-          />
-        }
-      />
-    </FormDialog>
+          values.productId === item.productId,
+        placementLockedNote: locked
+          ? placementLockedNote(item.status)
+          : undefined,
+        questionLockedNote: questionLocked
+          ? questionLockedNote(item.kind)
+          : undefined,
+        kindChoices:
+          kindFieldMode(values.kind) === "fixed" ? null : EDIT_CHOICES,
+        onTitleChange: form.setTitle,
+        onKindChange: form.setKind,
+        patternLocked: form.patternLocked,
+        onPatternChange: form.setPattern,
+        factoryChoice: form.showsFactoryChoice
+          ? {
+              checked: values.factoryChooses,
+              onChange: form.setFactoryChooses,
+              pending: factoryChoicePending(
+                values.factoryChooses,
+                item.patternChosenBy,
+              ),
+            }
+          : undefined,
+        onCausedByChange: form.setCausedBy,
+        causedByOwnerId: item.id,
+        onDescriptionChange: form.setDescription,
+        showsRecording: form.showsRecording,
+        onRecordingChange: form.setRecording,
+        startAfterLocked: form.startAfterLocked,
+        onStartAfterChange: form.setStartAfter,
+      }}
+    />
   );
 }

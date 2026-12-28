@@ -36,3 +36,19 @@ export function useVisualViewport(enabled: boolean): Viewport | undefined {
 
   return viewport;
 }
+
+/**
+ * 見えている範囲の下で、スマホのキーボードが占める高さを、CSS の変数 `--keyboard` にする。
+ *
+ * @param viewport 見えている範囲(`useVisualViewport`)。取れない環境では undefined で、キーボードはないものとする。
+ * @returns 要素の `style` に渡す値。
+ */
+export function keyboardStyle(
+  viewport: Viewport | undefined,
+): Record<`--${string}`, string> {
+  const covered =
+    viewport === undefined
+      ? 0
+      : window.innerHeight - viewport.height - viewport.top;
+  return { "--keyboard": `${Math.max(0, covered)}px` };
+}

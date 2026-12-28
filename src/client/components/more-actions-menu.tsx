@@ -1,4 +1,4 @@
-import { EllipsisIcon, type LucideIcon } from "lucide-react";
+import { CheckIcon, EllipsisIcon, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
@@ -20,15 +20,17 @@ type MoreAction = {
   readonly icon: LucideIcon;
   /** 消すなど、対象を失う操作なら true。危険の色で出す。 */
   readonly destructive?: boolean;
+  /** 入れるか切るかを選ぶ項目なら、今入っているか。右端に印を出す。操作の項目では省く。 */
+  readonly checked?: boolean;
   readonly onSelect: () => void;
   /**
-   * ダイアログを開く操作なら true。選ぶと、メニューが閉じ終えて、フォーカスが「…」へ戻ってから、`onSelect` を呼ぶ。
+   * ダイアログを開くか、「…」を置いたダイアログを閉じる操作なら true。選ぶと、メニューが閉じ終えて、フォーカスが「…」へ戻ってから、`onSelect` を呼ぶ。
    *
-   * 閉じる動きの間にダイアログを開くと、メニューとダイアログが重なる。
-   * 開く前の要素が「…」になるので、ダイアログを閉じると、「…」へ戻れる。
+   * メニューが閉じる動きの間にダイアログを開け閉めすると、2つの動きが重なる。
+   * 開く前の要素が「…」になるので、開いたダイアログを閉じると、「…」へ戻れる。
    * `focusAfterClose` とは、同時に使わない。
    */
-  readonly opensDialog?: boolean;
+  readonly afterClose?: boolean;
   /**
    * 選んだ後、メニューが閉じ終えたときにフォーカスを移す関数。省くと、「…」へ戻す(Radix の既定)。
    *
@@ -44,7 +46,7 @@ type MoreAction = {
  * 中身が1つでもメニューにする。確認を出さない操作で、誤って押さないための1手になるため。
  * 閉じる動きの間に選ばれた操作は、無視する。
  * 選んだ操作が `focusAfterClose` を持てば、閉じ終えたときに「…」へ戻さず、その関数でフォーカスを移す。
- * 選んだ操作が `opensDialog` を持てば、閉じ終えて「…」へフォーカスが戻ってから、操作を行う。
+ * 選んだ操作が `afterClose` を持てば、閉じ終えて「…」へフォーカスが戻ってから、操作を行う。
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
@@ -96,7 +98,7 @@ export function MoreActionsMenu({
         onCloseAutoFocus={(event) => {
           const action = selected.current;
           selected.current = undefined;
-          if (action?.opensDialog === true) {
+          if (action?.afterClose === true) {
             // 開く前の要素を「…」にするため、フォーカスを戻してから開く。
             event.preventDefault();
             trigger.current?.focus();
@@ -113,16 +115,22 @@ export function MoreActionsMenu({
           <DropdownMenuItem
             key={action.id}
             variant={action.destructive === true ? "destructive" : "default"}
+            {...(action.checked === undefined
+              ? {}
+              : { role: "menuitemcheckbox", "aria-checked": action.checked })}
             onSelect={() => {
               // 閉じる動き(約 150 ms)の間も項目はフォーカスを持ち、Esc の直後の Space や Enter でも選ばれてしまう。
               // 確認を出さない操作があるので、閉じ始めてからの選択は無視する。
               if (!open) return;
               selected.current = action;
-              if (action.opensDialog !== true) action.onSelect();
+              if (action.afterClose !== true) action.onSelect();
             }}
           >
             <action.icon />
             {action.label}
+            {action.checked === true && (
+              <CheckIcon aria-hidden="true" className="ml-auto" />
+            )}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

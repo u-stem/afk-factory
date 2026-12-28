@@ -97,7 +97,7 @@ export function DetailToolbar({
                   id: "facts",
                   label: FACTS_LABEL,
                   icon: InfoIcon,
-                  opensDialog: true,
+                  afterClose: true,
                   onSelect: onShowFacts,
                 },
               ]
@@ -108,7 +108,7 @@ export function DetailToolbar({
                   id: "edit",
                   label: EDIT_LABEL,
                   icon: PencilIcon,
-                  opensDialog: true,
+                  afterClose: true,
                   onSelect: onEdit,
                 },
               ]
@@ -118,7 +118,7 @@ export function DetailToolbar({
             label: ITEM_ACTION_LABELS[action],
             icon: ACTION_ICONS[action],
             // 「依頼の取り消し」は、GitHub のコメントを含む依頼のときだけ、確かめのダイアログを開く。開かないときも、閉じ終えてから始めてよい。
-            opensDialog: OPENS_DIALOG.has(action) || action === "withdraw",
+            afterClose: OPENS_DIALOG.has(action) || action === "withdraw",
             onSelect: starts[action],
           })),
           ...(audit === undefined

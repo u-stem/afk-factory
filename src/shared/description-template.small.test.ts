@@ -5,6 +5,8 @@ import {
   descriptionTemplate,
   finishDescription,
   isBlankDescription,
+  usesTemplate,
+  withTemplate,
 } from "@/shared/description-template";
 import { WORK_ITEM_KINDS } from "@/shared/work-item-labels";
 
@@ -216,5 +218,31 @@ describe("isBlankDescription", () => {
     ["free text", "a", false],
   ])("judges whether nothing is written (%s)", (_case, text, expected) => {
     expect(isBlankDescription(text)).toBe(expected);
+  });
+});
+
+describe("withTemplate", () => {
+  test.each<[string, string]>([
+    ["nothing", ""],
+    ["blank lines", " \n"],
+  ])("starts from the template when there is %s", (_case, text) => {
+    expect(withTemplate("feature", text)).toBe(TEMPLATE_LINES.join("\n"));
+  });
+
+  test("moves the written text under the first heading", () => {
+    expect(withTemplate("feature", "ログインを直す。\n\n")).toBe(
+      withPurpose("ログインを直す。"),
+    );
+  });
+});
+
+describe("usesTemplate", () => {
+  test.each<[string, string, boolean]>([
+    ["the template", descriptionTemplate("bug"), true],
+    ["one of its headings", "前の文\n## 手がかり \na", true],
+    ["other headings", "## 仕様\na", false],
+    ["no heading", "目的を書く", false],
+  ])("tells whether the text has %s", (_case, text, expected) => {
+    expect(usesTemplate(text)).toBe(expected);
   });
 });

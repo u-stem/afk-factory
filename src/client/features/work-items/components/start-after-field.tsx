@@ -23,9 +23,9 @@ import { FIELD_LABELS } from "@/shared/work-item-labels";
  * 値は、この端末の時間帯の日時(`startAfterInputOf`)で、空の文字列は、付けていないことを表す。
  * 引き金は、付けても消しても、同じ要素のまま見た目だけを替える。開いたまま日を選んでも、フォーカスの戻り先を失わないため。
  * ポップオーバーの位置は、引き金ではなく、欄の行に合わせる。日を選んで欄の名前が現れても、ポップオーバーが横へ動かないようにするため。
- * 狭い幅では、本文の最後の欄なので、引き金の下に、エラーの文が入る余白を持つ(`pb-6` と `scroll-mb-12`)。
+ * 1列のときは、本文の最後の欄なので、引き金の下に、エラーの文が入る余白を持つ(`pb-6` と `scroll-mb-12`)。
  * エラーの文はフォーカスを移した後に伸びるので、余白がないと、固定したフッターの下に隠れる。
- * 引き金の幅と、狭い幅での詰めた余白は、いちばん長い日時(`2027年12月23日（木） 21:00`)が省かれずに入る大きさにする。
+ * 引き金の幅は、いちばん長い日時(`2027年12月23日（木） 21:00`)が省かれずに入る大きさにする。
  */
 export function StartAfterField({
   id,
@@ -64,7 +64,7 @@ export function StartAfterField({
     <div className={cn("pt-4", isSet && "max-lg:pb-6")}>
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverAnchor asChild>
-          <div className="flex items-center gap-2 max-sm:gap-1">
+          <div className="flex items-center gap-2">
             {isSet && (
               <Label htmlFor={id} className="mr-1 shrink-0">
                 {FIELD_LABELS.startAfter}
@@ -83,10 +83,7 @@ export function StartAfterField({
                 aria-describedby={invalid ? errorId : undefined}
                 className={
                   isSet
-                    ? cn(
-                        SELECT_TRIGGER_CLASS,
-                        "w-64 scroll-mb-12 tabular-nums max-sm:flex-1 max-sm:px-2",
-                      )
+                    ? cn(SELECT_TRIGGER_CLASS, "w-64 scroll-mb-12 tabular-nums")
                     : cn(
                         buttonVariants({ variant: "ghost", size: "sm" }),
                         "-ml-2.5 h-9 text-muted-foreground",

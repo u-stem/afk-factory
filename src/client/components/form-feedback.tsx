@@ -201,6 +201,7 @@ export function SaveButton({
   disabled = false,
   quiet = false,
   describedBy,
+  className,
 }: {
   label: string;
   saving: boolean;
@@ -211,6 +212,7 @@ export function SaveButton({
   disabled?: boolean;
   quiet?: boolean;
   describedBy?: string;
+  className?: string;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -224,6 +226,7 @@ export function SaveButton({
         // 控えめな見た目(`quiet`)の枠線の分を、主な見た目でも取り、替わったときに幅を変えない。
         !quiet && "border border-transparent",
         MOTION_BUTTON_TRANSITION,
+        className,
       )}
     >
       <m.button

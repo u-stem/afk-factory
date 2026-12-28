@@ -77,24 +77,43 @@ function Thumbnails({
 }
 
 /**
- * 追加のダイアログの、画像を付ける欄。説明の下に置く。
+ * 画像のファイルを選ぶ、見えない欄。付けるボタンが、`inputRef` を通して押す。
  *
- * ボタンからファイルを選べる。貼り付けと、落とすことは、ダイアログの全体で受ける(`useFileIntake`)。
+ * @param attached 付けている画像と、付ける関数。
+ */
+export function ImageFileInput({
+  inputRef,
+  attached,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  attached: AttachedImages;
+}) {
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      multiple
+      hidden
+      accept={IMAGE_ACCEPT}
+      onChange={(event) => {
+        const { files } = event.currentTarget;
+        attached.attach([...(files ?? [])]);
+        // 外した後に、同じファイルを選び直せるようにする。
+        event.currentTarget.value = "";
+      }}
+    />
+  );
+}
+
+/**
+ * 付けた画像の並びと、付けられなかった画像の知らせ。何もない間は、場所を取らない。
+ *
  * 付けた画像は小さく並べ、1枚ずつ外せる。
  * 付けられなかった画像は、1枚1行で、名前と理由を出す。ほかの画像は付けたままにする。
  *
- * @param attached 付けている画像と、付ける、外す関数。
- * @param dragging ファイルを、画面の上に運んでいる途中か。落とせることを、枠で示す。
+ * @param attached 付けている画像と、外す関数。
  */
-export function AttachedImagesField({
-  attached,
-  dragging,
-}: {
-  attached: AttachedImages;
-  dragging: boolean;
-}) {
-  const noteId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+export function AttachedImagesList({ attached }: { attached: AttachedImages }) {
   const thumbnailsRef = useRef<HTMLDivElement>(null);
   const refusalsRef = useRef<HTMLDivElement>(null);
   const reduceMotion = usePrefersReducedMotion();
@@ -122,6 +141,62 @@ export function AttachedImagesField({
   }, [count, refused, refusalRound, reduceMotion]);
 
   return (
+    <>
+      <div ref={thumbnailsRef} className="scroll-mb-4">
+        <Thumbnails
+          images={images}
+          onRemove={attached.remove}
+          buttonRef={buttonRef}
+        />
+      </div>
+      {/* 貼り付けても、フォーカスは動かない。付いたことを、読み上げに伝える。 */}
+      <p role="status" className="sr-only">
+        {images.length > 0 && `画像を${images.length}枚付けています`}
+      </p>
+      <BelowFieldReveal show={lostCount > 0}>
+        <p className="pt-3 text-[13px] text-pretty text-destructive">
+          <Phrases text={lostImagesText(lostCount)} />
+        </p>
+      </BelowFieldReveal>
+      {/* 読み上げに伝える領域は、断る前から置いておく。 */}
+      <div ref={refusalsRef} role="alert" className="scroll-mb-4">
+        <BelowFieldReveal show={refused}>
+          <ul
+            key={refusalRound}
+            className="grid gap-1 pt-3 text-[13px] text-pretty wrap-anywhere text-destructive"
+          >
+            {refusals.map((refusal, index) => (
+              // 同じ名前のファイルが並ぶことがある。並びは、断るたびに作り直す。
+              // oxlint-disable-next-line react/no-array-index-key -- 並びは途中で変わらない
+              <li key={index}>
+                <Phrases text={imageRefusalText(refusal)} />
+              </li>
+            ))}
+          </ul>
+        </BelowFieldReveal>
+      </div>
+    </>
+  );
+}
+
+/**
+ * 追加のダイアログの、画像を付ける欄。説明の下に置く。
+ *
+ * ボタンからファイルを選べる。貼り付けと、落とすことは、ダイアログの全体で受ける(`useFileIntake`)。
+ *
+ * @param attached 付けている画像と、付ける、外す関数。
+ * @param dragging ファイルを、画面の上に運んでいる途中か。落とせることを、枠で示す。
+ */
+export function AttachedImagesField({
+  attached,
+  dragging,
+}: {
+  attached: AttachedImages;
+  dragging: boolean;
+}) {
+  const noteId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
     <div className="pt-4">
       <div
         className={cn(
@@ -131,7 +206,7 @@ export function AttachedImagesField({
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Button
-            ref={buttonRef}
+            ref={attached.buttonRef}
             type="button"
             variant="outline"
             size="sm"
@@ -147,53 +222,9 @@ export function AttachedImagesField({
           >
             <Phrases text={IMAGE_FIELD_NOTE} />
           </p>
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            hidden
-            accept={IMAGE_ACCEPT}
-            onChange={(event) => {
-              const { files } = event.currentTarget;
-              attached.attach([...(files ?? [])]);
-              // 外した後に、同じファイルを選び直せるようにする。
-              event.currentTarget.value = "";
-            }}
-          />
+          <ImageFileInput inputRef={inputRef} attached={attached} />
         </div>
-        <div ref={thumbnailsRef} className="scroll-mb-4">
-          <Thumbnails
-            images={images}
-            onRemove={attached.remove}
-            buttonRef={buttonRef}
-          />
-        </div>
-        {/* 貼り付けても、フォーカスは動かない。付いたことを、読み上げに伝える。 */}
-        <p role="status" className="sr-only">
-          {images.length > 0 && `画像を${images.length}枚付けています`}
-        </p>
-        <BelowFieldReveal show={lostCount > 0}>
-          <p className="pt-3 text-[13px] text-pretty text-destructive">
-            <Phrases text={lostImagesText(lostCount)} />
-          </p>
-        </BelowFieldReveal>
-        {/* 読み上げに伝える領域は、断る前から置いておく。 */}
-        <div ref={refusalsRef} role="alert" className="scroll-mb-4">
-          <BelowFieldReveal show={refused}>
-            <ul
-              key={refusalRound}
-              className="grid gap-1 pt-3 text-[13px] text-pretty wrap-anywhere text-destructive"
-            >
-              {refusals.map((refusal, index) => (
-                // 同じ名前のファイルが並ぶことがある。並びは、断るたびに作り直す。
-                // oxlint-disable-next-line react/no-array-index-key -- 並びは途中で変わらない
-                <li key={index}>
-                  <Phrases text={imageRefusalText(refusal)} />
-                </li>
-              ))}
-            </ul>
-          </BelowFieldReveal>
-        </div>
+        <AttachedImagesList attached={attached} />
       </div>
     </div>
   );
