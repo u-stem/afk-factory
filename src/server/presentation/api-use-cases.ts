@@ -38,6 +38,7 @@ import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListAllScheduledChecks } from "@/server/application/list-all-scheduled-checks";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import type { ListFinishedWorks } from "@/server/application/list-finished-works";
 import type { ListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -103,6 +104,7 @@ export type ApiUseCases = {
   readonly checkWorkItemReadiness: CheckWorkItemReadiness;
   readonly listWorkItems: ListWorkItems;
   readonly listFinishedWorkItems: ListFinishedWorkItems;
+  readonly listFinishedWorks: ListFinishedWorks;
   readonly listLeftoverIssues: ListLeftoverIssues;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;

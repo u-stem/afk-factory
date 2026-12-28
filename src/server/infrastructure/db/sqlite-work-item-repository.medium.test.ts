@@ -6,7 +6,6 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import type { FinishedGroup } from "@/server/domain/finished-group";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -2243,7 +2242,6 @@ describe("finished items", () => {
     query: {
       limit?: number;
       productId?: string;
-      group?: FinishedGroup;
       search?: string;
     } = {},
   ): string[] {
@@ -2425,44 +2423,15 @@ describe("finished items", () => {
     expect(finishedIds({ productId: "p" })).toEqual(["in-p"]);
   });
 
-  function addFinishedOfEachOrigin() {
+  test("lists the reviews and the audits too", () => {
     addFinished("feature", at(1));
-    addFinished("investigation", at(2), { kind: "investigation" });
-    addFinished("review", at(3), {
+    addFinished("review", at(2), {
       kind: "review",
       source: "github_pull_request",
     });
-    addFinished("audit", at(4), { kind: "investigation", source: "audit" });
-  }
+    addFinished("audit", at(3), { kind: "investigation", source: "audit" });
 
-  test.each([
-    ["work", ["investigation", "feature"]],
-    ["reviews", ["review"]],
-    ["audits", ["audit"]],
-  ] as const)("lists only the %s when asked to", (group, expected) => {
-    addFinishedOfEachOrigin();
-
-    expect(finishedIds({ group })).toEqual([...expected]);
-  });
-
-  test("lists every group unless asked for one", () => {
-    addFinishedOfEachOrigin();
-
-    expect(finishedIds()).toEqual([
-      "audit",
-      "review",
-      "investigation",
-      "feature",
-    ]);
-  });
-
-  test("applies the limit within the group", () => {
-    addFinishedOfEachOrigin();
-
-    expect(finishedIds({ limit: 2, group: "work" })).toEqual([
-      "investigation",
-      "feature",
-    ]);
+    expect(finishedIds()).toEqual(["audit", "review", "feature"]);
   });
 
   // 足した順に番号が振られるので、`first` は 1、`second` は 2 になる。

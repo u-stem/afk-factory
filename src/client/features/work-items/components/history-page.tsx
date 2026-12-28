@@ -12,32 +12,36 @@ import { useDoneShowMore } from "@/client/features/work-items/hooks/use-done-sho
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { historyEmptyText } from "@/client/features/work-items/lib/history-empty-text";
 import { finishedRowView } from "@/client/features/work-items/lib/row-view";
+import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   DONE_CAPPED_TEXT,
   doneListEnd,
   type DoneView,
 } from "@/client/features/work-items/lib/work-item-views";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import type { ScreenLink } from "@/client/lib/back-target";
 
 /**
- * 履歴の画面。終わった(完了か中止の)項目を、終わった新しい順に並べる。
+ * 履歴の画面。終わった(完了か中止の)仕事を、最後に終わった新しい順に並べる。サブ項目は、親の行の中に入れる。
  *
  * `back` は、直前の画面がわからないときに「戻る」で移る、一覧の行き先と名前である。
- * `items` は、サーバーが終わった新しい順に返したまま渡す。
+ * `works` は、サーバーが新しい順に返したまま渡す。`openItems` は、終わっていない項目で、まだ終わっていない親を開いたときの、サブ項目の状態に使う。
  * `products` は生きているプロダクトの一覧で、行の印に使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページか。`finishedCount` は、同じ範囲の終わった項目の数(レビューと監査も数える)。どちらも、空の表示の文を決めるのに使う。
- * `view` は、`items` に並べたもの(`DONE_VIEWS`)。`onViewChange` は、選び直したものを受け取って読み直す関数。
+ * `view` は、`works` に並べたもの(`DONE_VIEWS`)。`onViewChange` は、選び直したものを受け取って読み直す関数。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
  * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */
 export function HistoryPage({
   title,
   back,
-  items,
+  works,
+  openItems,
   products,
   inProduct,
   finishedCount,
+  fixLimit,
   view,
   onViewChange,
   limit,
@@ -46,18 +50,25 @@ export function HistoryPage({
 }: {
   title: string;
   back: ScreenLink;
-  items: readonly WorkItemSummary[];
+  works: readonly WorkItemSummary[];
+  openItems: readonly WorkItemSummary[];
   products: readonly ProductOption[];
   inProduct: boolean;
   finishedCount: number;
+  fixLimit: number | undefined;
   view: DoneView;
   onViewChange: (next: DoneView) => void;
   limit: number;
   hasMore: boolean;
   onShowMore: (limit: number) => void;
 }) {
-  const hasBeenEmpty = useHasBeenEmpty(items.length);
-  const { showMore, forget } = useDoneShowMore(items, limit, onShowMore);
+  const hasBeenEmpty = useHasBeenEmpty(works.length);
+  const { showMore, forget } = useDoneShowMore(works, limit, onShowMore);
+  const context = {
+    items: new Map(openItems.map((item) => [item.id, item])),
+    now: useMinuteClock(openItems.some(hasClockRow)),
+    fixLimit,
+  };
   const end = doneListEnd(hasMore, limit);
   return (
     <Page back={back} title={title}>
@@ -73,7 +84,7 @@ export function HistoryPage({
         )}
       </div>
       <ListOrEmpty
-        empty={items.length === 0}
+        empty={works.length === 0}
         emptyState={
           <EmptyState
             text={historyEmptyText({ inProduct, finishedCount, view })}
@@ -83,7 +94,7 @@ export function HistoryPage({
           <div className="pt-1.5">
             {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
             <PlainList
-              views={items.map(finishedRowView)}
+              views={works.map((work) => finishedRowView(work, context))}
               shared={{
                 products,
                 showMark: products.length >= 2,

@@ -36,8 +36,12 @@ export type RowView = {
   /** サブ項目だけの行に添える、親の題。 */
   readonly parentTitle: string | undefined;
   readonly state: RowState | undefined;
-  /** 親の、サブ項目の進み具合。あれば、状態の代わりに出す。 */
-  readonly progress: { readonly done: number; readonly total: number } | null;
+  /** 親の、サブ項目の進み具合。進んでいる親では、状態の代わりに出す。`ended` は、親が終わったか。終わった親では、数だけを、状態(中止)の隣に出す。 */
+  readonly progress: {
+    readonly done: number;
+    readonly total: number;
+    readonly ended: boolean;
+  } | null;
   readonly reason: string | undefined;
   /** これから来る開始日時の文。 */
   readonly starts: string | undefined;
@@ -70,8 +74,8 @@ const EMPTY_PARTS = {
   allChildren: [],
 } as const satisfies Partial<RowView>;
 
-/** 終わっていない項目の行を決めるのに使う、一覧のほかの項目と時刻。 */
-type RowContext = {
+/** 行を決めるのに使う、終わっていないほかの項目と時刻。 */
+export type RowContext = {
   /** 終わっていない項目を、ID から引く表。親を開いたときの、サブ項目の状態に使う。 */
   readonly items: ReadonlyMap<string, WorkItemSummary>;
   readonly now: number;
@@ -156,13 +160,21 @@ export function openRowView(
 ): RowView {
   const attached = work.id !== item.id;
   const { childrenProgress: progress } = item;
+  const allChildren = allChildrenOf(item, context);
   return {
     id: work.id,
     number: work.number,
     title: work.title,
     productId: work.productId,
     link: section === "finished" ? runsLink(work.id) : rowTarget(item),
-    itemIds: attached ? [work.id, item.id] : [work.id],
+    itemIds: [
+      work.id,
+      ...(attached ? [item.id] : []),
+      // 終わったサブ項目は、一覧に自分の行を持たない。閉じたまま詳細から戻ったときは、親の行がフォーカスを受ける。
+      ...allChildren
+        .filter(({ id }) => !context.items.has(id))
+        .map(({ id }) => id),
+    ],
     parentTitle: parent?.title,
     state: workStateOf(item, { fixLimit: context.fixLimit, attached }),
     progress: progress === null ? null : pickProgress(progress),
@@ -173,7 +185,7 @@ export function openRowView(
     action:
       section === "turn" || section === "todo" ? nextActionOf(item) : undefined,
     children: children.map((child) => childView(child.item, context)),
-    allChildren: allChildrenOf(item, context),
+    allChildren,
   };
 }
 
@@ -184,23 +196,58 @@ function pickProgress({
   readonly done: number;
   readonly total: number;
 }): RowView["progress"] {
-  return { done, total };
+  return { done, total, ended: false };
+}
+
+// 終わった親の、サブ項目の数。開けるサブ項目だけを数える。1つもなければ、開くものがない。
+function endedProgress(
+  children: readonly RowView[],
+  done: number,
+): RowView["progress"] {
+  return children.length === 0
+    ? null
+    : { done, total: children.length, ended: true };
 }
 
 /**
- * 終わった項目の行に出すものを決める。
+ * 終わった仕事の行に出すものを決める。
  *
- * @param item 終わった項目。中止だけを、状態として出す。完了は、いつもの終わり方なので言わない。
+ * 中止だけを、状態として出す。完了は、いつもの終わり方なので言わない。
+ * サブ項目に分けた親は、サブ項目を閉じて持つ。親がまだ終わっていなければ、進み具合を出す。
+ *
+ * @param item 終わった仕事の項目。サブ項目をまとめた仕事では、親である。
+ * @param context 終わっていないほかの項目と時刻。終わっていない親を開いたときの、サブ項目の状態に使う。
  */
-export function finishedRowView(item: WorkItemSummary): RowView {
+export function finishedRowView(
+  item: WorkItemSummary,
+  context: RowContext,
+): RowView {
+  const ended = item.status === "done" || item.status === "canceled";
+  const { childrenProgress: progress } = item;
+  const children = allChildrenOf(item, context);
+  const familyParts =
+    progress === null
+      ? {}
+      : ended
+        ? {
+            progress: endedProgress(children, progress.done),
+            allChildren: children.map((child) =>
+              child.state?.mark === "done"
+                ? { ...child, state: undefined }
+                : child,
+            ),
+          }
+        : { progress: pickProgress(progress), allChildren: children };
   return {
     ...EMPTY_PARTS,
+    ...familyParts,
     id: item.id,
     number: item.number,
     title: item.title,
     productId: item.productId,
     link: rowTarget(item),
-    itemIds: [item.id],
+    // 閉じたサブ項目の詳細から戻ったときは、親の行がフォーカスを受ける。
+    itemIds: [item.id, ...children.map(({ id }) => id)],
     parentTitle: item.parent?.title,
     state:
       item.status === "canceled" ? FINISHED_STATES.get("canceled") : undefined,

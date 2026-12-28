@@ -11,7 +11,6 @@ import {
   isNull,
   lt,
   lte,
-  ne,
   notInArray,
   or,
   sql,
@@ -23,7 +22,6 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import type { FinishedGroup } from "@/server/domain/finished-group";
 import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -41,8 +39,6 @@ import {
   storedPatternOf,
   UNFINISHED_WORK_ITEM_STATUSES,
   WORK_ITEM_SOURCES,
-  type WorkItemKind,
-  type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import type {
@@ -136,9 +132,12 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid work item row ${id}: ${reasons}`);
 }
 
-// 作業項目に、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
-// 効いているプロダクト(effectiveProductId)は、この条件で結んだ `products.id` からだけ作る(list と findById)。
-const ALIVE_PRODUCT = and(
+/**
+ * 作業項目に、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
+ *
+ * 効いているプロダクト(`effectiveProductId`)は、この条件で結んだ `products.id` からだけ作る。
+ */
+export const ALIVE_PRODUCT = and(
   eq(products.id, workItems.productId),
   isNull(products.deletedAt),
 );
@@ -215,17 +214,8 @@ const PATTERN_SETTLEABLE = and(
   PATTERN_UNCHOSEN,
 );
 
-// 終わった(完了か中止の)行。
-const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
-
-// 終わった項目の、組ごとの条件。
-const REVIEW: WorkItemKind = "review";
-const AUDIT: WorkItemSource = "audit";
-const IN_GROUP = {
-  work: and(ne(workItems.kind, REVIEW), ne(workItems.source, AUDIT)),
-  reviews: eq(workItems.kind, REVIEW),
-  audits: eq(workItems.source, AUDIT),
-} as const satisfies Record<FinishedGroup, unknown>;
+/** 終わった(完了か中止の)作業項目の条件。 */
+export const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
 
 /** 終わっていない(完了でも中止でもない)作業項目の条件。 */
 export const UNFINISHED = notInArray(workItems.status, [
@@ -642,7 +632,7 @@ export function createSqliteWorkItemRepository(
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
     },
 
-    listFinished({ limit, productId, after, group, search }) {
+    listFinished({ limit, productId, after, search }) {
       const terms = searchTermsOf(search ?? "");
       const numbers = terms.flatMap((term) => term.digits ?? []);
       return db
@@ -654,7 +644,6 @@ export function createSqliteWorkItemRepository(
             ALIVE,
             FINISHED,
             productId === undefined ? undefined : eq(products.id, productId),
-            group === undefined ? undefined : IN_GROUP[group],
             // 並びと同じ順(終わった時刻、番号の降順)で、位置より後ろの行。
             after === undefined
               ? undefined

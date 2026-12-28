@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { FINISHED_GROUPS } from "@/server/domain/finished-group";
+import { FINISHED_SCOPES } from "@/server/domain/finished-scope";
 import { entityId } from "@/server/presentation/entity-id";
 import {
   MAX_REQUEST_BODY_BYTES,
@@ -147,15 +147,17 @@ export const updateWorkItemApiBody = z
   );
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
-// `group` は、並べる組を絞るときだけ送る。
 // `search` は、題と番号で探す文。空か空白だけなら、省いたのと同じに全件を返す。
-// どちらも省くと全件なので、送らない入口(CLI と MCP)の動きは変わらない。
 export const finishedWorkItemsQuery = z.object({
   limit: pageLimit,
   productId: entityId.optional(),
-  group: z.enum(FINISHED_GROUPS).optional(),
   search: z.string().max(SEARCH_MAX_LENGTH).optional(),
 });
+
+// 終わった項目を仕事ごとに読む一覧の問い合わせ。画面の履歴と「最近終了したもの」だけが使い、文では探さない。
+export const finishedWorksQuery = finishedWorkItemsQuery
+  .omit({ search: true })
+  .extend({ scope: z.enum(FINISHED_SCOPES) });
 
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。

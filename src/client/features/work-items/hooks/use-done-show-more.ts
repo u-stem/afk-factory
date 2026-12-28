@@ -1,20 +1,19 @@
 import { useEffect, useRef } from "react";
 
-import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { nextDoneLimit } from "@/client/features/work-items/lib/work-item-views";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
  * 履歴の「さらに表示」を押したときの動き。読み終えた描画で、足した最初の行のリンクへフォーカスを移す。
  *
- * @param items 今出している、終わった項目の一覧。
+ * @param items 今出している、終わった仕事の一覧。画面に並ぶ順。
  * @param limit URL にある、読んだ件数。
  * @param onShowMore 読む件数を受け取って読み直す関数。
  * @returns `showMore` は、「さらに表示」を押したときに呼ぶ関数。
  *   `forget` は、読み終えるのを待つのをやめる関数。並べるものを切り替えると、頼んだ件数は届かないので、切り替えるときに呼ぶ。
  */
 export function useDoneShowMore(
-  items: readonly WorkItemSummary[],
+  items: readonly { readonly id: string }[],
   limit: number,
   onShowMore: (limit: number) => void,
 ): { showMore: () => void; forget: () => void } {

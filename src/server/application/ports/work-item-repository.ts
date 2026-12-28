@@ -6,7 +6,6 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
-import type { FinishedGroup } from "@/server/domain/finished-group";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
@@ -165,7 +164,6 @@ export interface WorkItemRepository {
    * 終わった時刻は、完了か中止になった時刻(`finish` が書いた値)である。
    * 終わった時刻が同じなら、番号の大きい順にする。
    * `productId` を渡すと、効いているプロダクトがそのプロダクトの項目だけにする。
-   * `group` を渡すと、その組(`FINISHED_GROUPS`)の項目だけにする。
    * `search` を渡すと、その文のすべての語(`searchTermsOf`)に当たる項目だけにする。語は、題の部分(半角の英字は大文字と小文字を区別しない)か、番号の前方に当てる。
    * 探すときは、番号がちょうど合う項目を、ほかより先にする。`limit` で切れないようにするため。
    * `limit` は、絞った後の件数に当てる。
@@ -176,7 +174,6 @@ export interface WorkItemRepository {
     readonly limit: number;
     readonly productId: string | undefined;
     readonly after?: FinishedPosition;
-    readonly group?: FinishedGroup;
     readonly search?: string;
   }): WorkItemSummary[];
 

@@ -34,6 +34,7 @@ import {
   addWorkItemWithImagesBody,
   changeRequestBody,
   finishedWorkItemsQuery,
+  finishedWorksQuery,
   moveWorkItemBody,
   updateWorkItemApiBody,
   withStartAfter,
@@ -85,15 +86,26 @@ export function workItemRoutes(
     })
     .get("/work-items/done", queryParams(finishedWorkItemsQuery), (c) => {
       // このルートは `/work-items/:id` より先に置く。後に置くと、`done` を ID として読み、404 を返すため。
-      const { limit, productId, group, search } = c.req.valid("query");
+      const { limit, productId, search } = c.req.valid("query");
       const page = useCases.listFinishedWorkItems({
         limit,
         productId,
-        ...(group === undefined ? {} : { group }),
         ...(search === undefined ? {} : { search }),
       });
       return c.json(
         { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },
+        200,
+      );
+    })
+    .get("/work-items/finished-works", queryParams(finishedWorksQuery), (c) => {
+      // このルートも、`/work-items/:id` より先に置く。後に置くと、名前を ID として読むため。
+      const { limit, productId, scope } = c.req.valid("query");
+      const page = useCases.listFinishedWorks({ limit, productId, scope });
+      return c.json(
+        {
+          works: page.works.map(toSummaryResponse),
+          hasMore: page.hasMore,
+        },
         200,
       );
     })

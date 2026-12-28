@@ -58,6 +58,7 @@ import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -138,6 +139,7 @@ import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sql
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
+import { createSqliteFinishedWorkSource } from "@/server/infrastructure/db/sqlite-finished-work-source";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
@@ -505,6 +507,13 @@ beforeEach(() => {
       lineageOf: () => ({ parent: null, origin: null }),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
+      repository,
+      runs: runRepository,
+      splits: createSqliteWorkItemSplitRepository(db),
+      parentOf: () => null,
+    }),
+    listFinishedWorks: createListFinishedWorks({
+      works: createSqliteFinishedWorkSource(db),
       repository,
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),

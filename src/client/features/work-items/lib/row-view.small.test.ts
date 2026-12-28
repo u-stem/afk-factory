@@ -14,6 +14,14 @@ import type { WorkRow, WorkSectionId } from "@/shared/work-rows";
 
 const NOW = Date.parse("2026-12-22T00:00:00.000Z");
 
+function context(items: readonly WorkItemSummary[] = []) {
+  return {
+    items: new Map(items.map((item) => [item.id, item])),
+    now: NOW,
+    fixLimit: 2,
+  };
+}
+
 function view(
   row: Partial<WorkRow<WorkItemSummary>> & { readonly item: WorkItemSummary },
   section: WorkSectionId | "finished",
@@ -28,11 +36,7 @@ function view(
       ...row,
     },
     section,
-    {
-      items: new Map(items.map((item) => [item.id, item])),
-      now: NOW,
-      fixLimit: 2,
-    },
+    context(items),
   );
 }
 
@@ -204,6 +208,15 @@ describe("openRowView", () => {
     ]);
   });
 
+  test("takes the focus for the finished sub-items, which have no row of their own", () => {
+    const row = view({ item: PARENT }, "live", [
+      summary("second", { status: "running" }),
+      summary("fourth", { status: "in_review" }),
+    ]);
+
+    expect(row.itemIds).toEqual(["parent", "first", "third"]);
+  });
+
   test("tells why a parent waits for the person", () => {
     expect(view({ item: PARENT }, "turn")).toMatchObject({
       reason: "失敗か中止のサブ項目があるため、自動では完了にしません",
@@ -253,10 +266,68 @@ describe("openRowView", () => {
 describe("finishedRowView", () => {
   test("names only the ending that is not the usual one", () => {
     const views = (["done", "canceled"] as const).map((status) =>
-      finishedRowView(summary("work", { status })),
+      finishedRowView(summary("work", { status }), context()),
     );
 
     expect(views.map(({ state }) => state?.label)).toEqual([undefined, "中止"]);
+  });
+
+  test("folds the sub-items into the parent that ended, and names only the ones that did not end as usual", () => {
+    const view = finishedRowView(
+      {
+        ...PARENT,
+        status: "done",
+        children: [
+          { id: "first", number: 2, title: "Title of first", status: "done" },
+          { id: "last", number: 3, title: "Title of last", status: "canceled" },
+        ],
+      },
+      context(),
+    );
+
+    expect([
+      view.itemIds,
+      view.progress,
+      view.children,
+      view.allChildren.map(({ id, state }) => [id, state?.label]),
+    ]).toEqual([
+      ["parent", "first", "last"],
+      { done: 1, total: 2, ended: true },
+      [],
+      [
+        ["first", undefined],
+        ["last", "中止"],
+      ],
+    ]);
+  });
+
+  test("does not offer to open a parent whose sub-items are all in the trash", () => {
+    const view = finishedRowView(
+      { ...PARENT, status: "canceled", children: [] },
+      context(),
+    );
+
+    expect(view.progress).toBeNull();
+  });
+
+  test("shows how far a parent that is still open has come, and the state of each sub-item", () => {
+    const view = finishedRowView(
+      PARENT,
+      context([summary("second", { status: "running" }), summary("fourth")]),
+    );
+
+    expect([
+      view.progress,
+      view.allChildren.map(({ id, state }) => [id, state?.label]),
+    ]).toEqual([
+      { done: 1, total: 3, ended: false },
+      [
+        ["first", "完了"],
+        ["second", "進行中"],
+        ["third", "中止"],
+        ["fourth", "着手待ち"],
+      ],
+    ]);
   });
 });
 

@@ -24,9 +24,9 @@ export function parseDoneLimit(value: unknown): number | undefined {
 /**
  * 履歴に並べるもの。選択欄に、この順で並べる。
  *
- * `all` のほかは、サーバーの組(`src/server/domain/finished-group.ts` の `FINISHED_GROUPS`)である。
+ * サーバーに頼む範囲(`src/server/domain/finished-scope.ts` の `FINISHED_SCOPES`)と、同じ値である。
  */
-export const DONE_VIEWS = ["work", "reviews", "audits", "all"] as const;
+export const DONE_VIEWS = ["work", "all"] as const;
 
 export type DoneView = (typeof DONE_VIEWS)[number];
 
@@ -36,8 +36,6 @@ export const DEFAULT_DONE_VIEW = "work" as const satisfies DoneView;
 /** 並べるものの、選択欄での名前。 */
 export const DONE_VIEW_LABELS = {
   work: "作業",
-  reviews: "レビュー",
-  audits: "監査",
   all: "すべて",
 } as const satisfies Record<DoneView, string>;
 

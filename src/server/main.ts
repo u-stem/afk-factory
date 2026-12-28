@@ -104,6 +104,7 @@ import { createJoinableStatus } from "@/server/application/join-conflict-resolut
 import { createListAllScheduledChecks } from "@/server/application/list-all-scheduled-checks";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -315,6 +316,7 @@ import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sql
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
+import { createSqliteFinishedWorkSource } from "@/server/infrastructure/db/sqlite-finished-work-source";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
@@ -2483,6 +2485,14 @@ const apiUseCases: ApiUseCases = {
   checkWorkItemReadiness,
   listWorkItems,
   listFinishedWorkItems: createListFinishedWorkItems({
+    repository,
+    runs: runRepository,
+    splits: workItemSplitRepository,
+    parentOf: parentOfWorkItem,
+  }),
+  // 終わった項目を、サブ項目を親にまとめて、仕事ごとに読む。画面の履歴と「最近終了したもの」だけが使う。
+  listFinishedWorks: createListFinishedWorks({
+    works: createSqliteFinishedWorkSource(db),
     repository,
     runs: runRepository,
     splits: workItemSplitRepository,

@@ -12,13 +12,6 @@ describe("historyEmptyText", () => {
       "work",
       "終了した作業項目は、レビューと監査のほかにありません。",
     ],
-    [
-      "no review is finished",
-      3,
-      "reviews",
-      "終了したレビューはまだありません。",
-    ],
-    ["no audit is finished", 3, "audits", "終了した監査はまだありません。"],
   ] as const)("tells that %s", (_case, finishedCount, view, text) => {
     expect(historyEmptyText({ inProduct: false, finishedCount, view })).toBe(
       text,

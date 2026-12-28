@@ -138,20 +138,6 @@ describe("createListFinishedWorkItems", () => {
     expect(page.items.map((item) => item.parent)).toEqual([null, parent]);
   });
 
-  test("asks the repository for one group", () => {
-    const { listFinishedWorkItems, queries } = setUp([]);
-
-    listFinishedWorkItems({
-      limit: 50,
-      productId: undefined,
-      group: "reviews",
-    });
-
-    expect(queries).toEqual([
-      { limit: 51, productId: undefined, group: "reviews" },
-    ]);
-  });
-
   test("passes the position to continue from to the repository", () => {
     const { listFinishedWorkItems, queries } = setUp([]);
     const after = { finishedAt: new Date(0), number: 4 };

@@ -58,7 +58,7 @@ test("going back from an item opened directly climbs to the list and never turns
   await expect(page).toHaveURL(LIST_URL);
 });
 
-test("the select of the history lists only reviews without adding history", async ({
+test("the select of the history adds the reviews without adding history", async ({
   page,
 }) => {
   await openScreen(page, "/", "作業項目");
@@ -69,10 +69,10 @@ test("the select of the history lists only reviews without adding history", asyn
   await expect(review).toBeHidden();
 
   await select.press("Enter");
-  await page.getByRole("option", { name: "レビュー" }).press("Enter");
-  await expect(page).toHaveURL(/\/history\?show=reviews$/);
+  await page.getByRole("option", { name: "すべて" }).press("Enter");
+  await expect(page).toHaveURL(/\/history\?show=all$/);
   await expect(review).toBeVisible();
-  await expect(select).toHaveText("レビュー");
+  await expect(select).toHaveText("すべて");
   await expect(select).toBeFocused();
 
   await select.press("Enter");
@@ -84,11 +84,43 @@ test("the select of the history lists only reviews without adding history", asyn
   await expect(page).toHaveURL(LIST_URL);
 });
 
+test("the history keeps the sub-items inside the row of their parent", async ({
+  page,
+}) => {
+  await openScreen(page, "/history", "履歴");
+  const main = page.getByRole("main");
+  const parent = main.getByRole("link", {
+    name: "注文の履歴を、CSV で書き出せるようにする",
+  });
+  const toggle = main.getByRole("button", {
+    name: "注文の履歴を、CSV で書き出せるようにする のサブ項目4件",
+  });
+  const child = main.getByRole("link", {
+    name: "商品の詳細に、レビューの一覧を出す",
+  });
+  await expect(parent).toHaveCount(1);
+  await expect(child).toHaveCount(0);
+
+  await toggle.press("Enter");
+  await child.press("Enter");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "商品の詳細に、レビューの一覧を出す",
+    }),
+  ).toBeFocused();
+
+  // 戻ると行は閉じているが、親の行から続けられる。
+  await page.getByRole("link", { name: "履歴に戻る" }).press("Enter");
+  await expect(parent).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
 for (const [old, now, title] of [
   ["/attention", LIST_URL, "作業項目"],
   ["/auto", LIST_URL, "作業項目"],
   ["/held", LIST_URL, "作業項目"],
-  ["/done?show=reviews", /\/history\?show=reviews$/, "履歴"],
+  ["/done?show=all", /\/history\?show=all$/, "履歴"],
   ["/products/:store/auto", /\/products\/[^/]+$/, "ストア"],
   ["/products/:store/done", /\/products\/[^/]+\/history$/, "ストアの履歴"],
 ] as const) {
