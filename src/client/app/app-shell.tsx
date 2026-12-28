@@ -52,6 +52,7 @@ import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { useMediaQuery } from "@/client/hooks/use-media-query";
+import { useNewPhoneToast } from "@/client/hooks/use-new-phone-toast";
 import { useNotifications } from "@/client/hooks/use-notifications";
 import {
   type ServerProbe,
@@ -164,7 +165,9 @@ export function AppShell() {
   // 離席中かは、サーバーの状態で決める。戻る操作の間(幕は出たまま)は、戻ると決めたので、離席中に数えない。
   const awayNow = factory !== null && factory.away !== null;
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
-  const notifications = useNotifications(factory?.attention, awayNow);
+  const attention = factory?.attention;
+  const notifications = useNotifications(attention, awayNow);
+  useNewPhoneToast(attention);
   const issueClosing = useIssueClosing();
   const stale = useStaleData();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。

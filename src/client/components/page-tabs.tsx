@@ -1,6 +1,6 @@
 import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -39,13 +39,29 @@ export function PageTabs({
   const router = useRouter();
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
   const layoutGroupId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  // 横へ流れているとき、選ばれているタブを見える所に置く。
+  // `scrollIntoView` は使わない。タブの並びが画面の外にあると、ページも縦に動かすため。
+  useEffect(() => {
+    const row = list.current;
+    const tab = row?.children[current];
+    if (row === null || tab === undefined) return;
+    const shown = row.getBoundingClientRect();
+    const { left, right } = tab.getBoundingClientRect();
+    row.scrollLeft +=
+      Math.max(0, right - shown.right) - Math.max(0, shown.left - left);
+  }, [current]);
 
   return (
     <LayoutGroup id={layoutGroupId}>
       <nav aria-label={label} className="border-b border-border">
         {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
         {/* 狭い幅では、タブの間を空けない。統計の6つのタブを、幅 375 の1行に収めるため。 */}
-        <ul className="-mb-px -ml-3 flex sm:gap-1">
+        {/* それでも収まらなければ、折り返さずに横へ流す。流せることは、端で切れた文字で分かるので、スクロールバーは出さない。 */}
+        <ul
+          ref={list}
+          className="-mb-px -ml-3 flex overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:gap-1"
+        >
           {tabs.map((tab, index) => {
             const selected = index === current;
             // 選ばれているタブがフォーカスを受ける、移る前の画面。ほかのタブすべてで、空白で区切る(`decideArrivalFocus`)。
@@ -66,7 +82,7 @@ export function PageTabs({
                   aria-current={selected ? "page" : undefined}
                   data-arrival-focus={arrivalFrom}
                   className={cn(
-                    "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
+                    "group relative inline-flex h-10 items-center text-sm font-medium whitespace-nowrap outline-none transition-colors",
                     selected
                       ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",

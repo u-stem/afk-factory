@@ -13,22 +13,35 @@ import { emptyBody } from "@/server/presentation/schemas/common";
  */
 export function phoneRoutes(useCases: Pick<ApiUseCases, "phones">) {
   return new Hono()
-    .get("/phones", (c) => {
-      const { phones, registration } = useCases.phones.view();
-      return c.json({
-        phones: phones.map((phone) => ({
-          id: phone.id,
-          name: phone.name,
-          registeredAt: phone.registeredAt.toISOString(),
-          lastUsedAt: phone.lastUsedAt?.toISOString() ?? null,
-        })),
-        registration,
-      });
+    .get("/phones", async (c) => {
+      const { phones, registration, tunnel } = await useCases.phones.view();
+      return c.json(
+        {
+          phones: phones.map((phone) => ({
+            id: phone.id,
+            name: phone.name,
+            registeredAt: phone.registeredAt.toISOString(),
+            lastUsedAt: phone.lastUsedAt?.toISOString() ?? null,
+          })),
+          registration,
+          // ログイン名は、画面に要らないので返さない。
+          tunnel: {
+            kind: tunnel.kind,
+            host: "host" in tunnel ? tunnel.host : null,
+            command:
+              tunnel.kind === "moved"
+                ? null
+                : useCases.phones.tunnelCommand(tunnel.kind),
+          },
+        },
+        200,
+      );
     })
-    .post("/phones/registration", jsonBody(emptyBody), (c) => {
-      useCases.phones.start();
-      return c.body(null, 204);
-    })
+    .post("/phones/registration", jsonBody(emptyBody), async (c) =>
+      (await useCases.phones.start())
+        ? c.body(null, 204)
+        : c.json({ error: "not_ready" }, 409),
+    )
     .delete("/phones/registration", (c) => {
       useCases.phones.stop();
       return c.body(null, 204);

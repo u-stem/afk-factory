@@ -3,6 +3,7 @@ import type { StopResumes } from "@/server/application/paused-runs";
 import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { Phone } from "@/server/application/ports/phone-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -283,6 +284,16 @@ export type Attention =
       readonly kind: "internal_error_surge";
       /** 急増と決めた時刻(ISO 8601)。文に書く。 */
       readonly startedAt: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * スマホが、少し前に登録された(`PHONE_NOTICE_MS`)。何も止まっていない。
+       * 登録すると、この Mac の外から操作できる端末が増えるので、知らないうちに増えたことに気づけるようにする。
+       */
+      readonly kind: "phone_registered";
+      /** スマホの側が書いた名前。信頼しない文として扱う。 */
+      readonly name: string;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -412,6 +423,7 @@ function isAcceptedStop(
  *   `scheduledChecks` は、入になっている定期の確認。知らせる理由があるものだけを知らせる。
  *   `mergeProblems` は、マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
  *   `surge` は、続いている内部エラーの急増。なければ null。
+ *   `newPhones` は、少し前に登録したスマホ(`recentPhones`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
  * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、止まった定期の確認、内部エラーの急増、マージの後の問題、元の Issue の変化の順。
@@ -455,6 +467,7 @@ export function listAttention(input: {
   readonly surge: Pick<InternalErrorSurge, "startedAt"> | null;
   readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
+  readonly newPhones: readonly Pick<Phone, "id" | "name">[];
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
     const item = input.workItems.findById(run.workItemId);
@@ -717,6 +730,12 @@ export function listAttention(input: {
           },
         ];
 
+  const phones = input.newPhones.map(({ id, name }): Attention => ({
+    key: `phone_registered:${id}`,
+    kind: "phone_registered",
+    name,
+  }));
+
   return [
     ...idleAttention(
       input.idleReason,
@@ -735,6 +754,7 @@ export function listAttention(input: {
     ...failedCis,
     ...reported,
     ...stoppedChecks,
+    ...phones,
     ...surges,
     ...mergeProblems,
     ...issueChanged,

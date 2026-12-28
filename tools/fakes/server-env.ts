@@ -4,6 +4,7 @@ import { AFKCTL_PATH_VARIABLE } from "@/server/infrastructure/afkctl/release-wat
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
 import { OPENER_PATH_VARIABLE } from "@/server/infrastructure/system-browser-config";
+import { TAILSCALE_PATH_VARIABLE } from "@/server/infrastructure/tailscale-command";
 
 // サーバーに写す、呼び出し側の環境の変数。
 // ほかの変数(利用者のトークンや、AFK Factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
@@ -58,6 +59,8 @@ export function serverEnv(
     [AFKCTL_PATH_VARIABLE]: join(fakesBin, "afkctl"),
     // サインインで画面を開くのは、偽の `open` である。利用者のブラウザは、開かない。
     [OPENER_PATH_VARIABLE]: join(fakesBin, "open"),
+    // スマホの入口は、偽の Tailscale で確かめる。利用者の Tailscale の名前とログイン名は、読まない。
+    [TAILSCALE_PATH_VARIABLE]: join(fakesBin, "tailscale"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
     // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。

@@ -4,6 +4,7 @@ import type { WorkItemSource } from "@/shared/api-types";
 // 項目の大半は画面から作るので、毎回「画面」と出すと、ほかの行より目立つ情報にならないため。
 const LABELS: Record<WorkItemSource, string | null> = {
   ui: null,
+  phone: "スマホ",
   mcp: "MCP",
   cli: "CLI",
   github_issue: "GitHub の Issue",

@@ -564,6 +564,7 @@ function setUp(options: Options = {}) {
       listAttempts: () => options.scheduledAttempts ?? [],
     },
     surges: { open: () => options.surge ?? null },
+    phones: { list: () => [] },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     hold: { untilMs: () => options.holdUntilMs ?? null },

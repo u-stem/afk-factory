@@ -27,6 +27,7 @@ const LABEL_TONES = {
  * @param label 見出しの上に置く、状態の短い表示(「404」など)。省くと置かず、見出しをアイコンの下に置く。
  * @param tone `label` の色。`accent` はアクセント色、`destructive` は失敗を表す赤。`label` と一緒に渡す。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。
+ * @param figure 見出しと説明の間に、大きく置くもの(スマホの登録の番号)。
  * @param description 見出しの下に置く説明。
  * @param actions 説明の下に並べるボタン。最初のものを主な操作にする。省くと、待てば進む画面として、何も置かない。
  * @param children ボタンの下に置く補足(エラーの詳細など)。
@@ -36,12 +37,14 @@ export function StatusPage({
   label,
   tone,
   title,
+  figure,
   description,
   actions,
   children,
 }: {
   icon: ReactNode;
   title: string;
+  figure?: ReactNode;
   description: string;
   actions?: ReactNode;
   children?: ReactNode;
@@ -79,6 +82,7 @@ export function StatusPage({
         >
           <Phrases text={title} />
         </h1>
+        {figure}
         <EmptyDescription className="mt-3 text-[15px]/relaxed text-pretty">
           <Phrases text={description} />
         </EmptyDescription>

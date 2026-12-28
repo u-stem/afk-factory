@@ -428,6 +428,8 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("internal_error_surge"),
     startedAt: isoTime,
   }),
+  // 登録したスマホは、名前を返さない。スマホの側が書いた文であるため。
+  z.object({ key: z.string(), kind: z.literal("phone_registered") }),
 ]);
 
 /** ファクトリーの今の状態。 */

@@ -14,6 +14,7 @@ export const INTERNAL_ERROR_SOURCES = [
   "agent_mcp",
   "assistant_mcp",
   "agent_telemetry",
+  "phone",
   "diagram",
   // 入口のどれも受け止めず、`Bun.serve()` の `error` に届いた例外。
   "route",

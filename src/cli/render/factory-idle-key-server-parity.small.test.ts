@@ -43,6 +43,7 @@ function serverAttention(reason: StartIdleReason) {
     mergeProblems: [],
     scheduledChecks: [],
     surge: null,
+    newPhones: [],
     stops: { findByRunId: () => undefined },
     workItems: { findById: () => undefined, lastStatusChange: () => undefined },
   });

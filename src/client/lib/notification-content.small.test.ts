@@ -218,6 +218,21 @@ describe("notificationContent", () => {
     });
   });
 
+  test("tells a new phone and opens the page where it can be removed", () => {
+    expect(
+      notificationContent({
+        key: "phone_registered:p1",
+        kind: "phone_registered",
+        name: "iPhone",
+      }),
+    ).toEqual({
+      title: "スマホ「iPhone」を登録しました",
+      body: "心当たりがなければ、設定の「スマホ」で外してください。",
+      tag: "phone_registered:p1",
+      url: "/settings/phones",
+    });
+  });
+
   test("tells a surge of internal errors with its start and opens the failures of the stats", () => {
     // 今年かどうかで年を書くので、今の時刻から作る。
     const startedAt = new Date();

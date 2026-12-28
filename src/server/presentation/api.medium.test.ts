@@ -690,6 +690,7 @@ beforeEach(() => {
       onFailure: () => {},
       scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       surges: { open: () => null },
+      phones: { list: () => [] },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
@@ -814,8 +815,13 @@ beforeEach(() => {
       exchange: () => ({ kind: "invalid" }),
     },
     phones: {
-      view: () => ({ phones: [], registration: null }),
-      start: () => undefined,
+      view: async () => ({
+        phones: [],
+        registration: null,
+        tunnel: { kind: "missing" },
+      }),
+      start: async () => false,
+      tunnelCommand: () => null,
       stop: () => undefined,
       allow: () => false,
       refuse: () => undefined,

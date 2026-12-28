@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   PHONE_NAME_FALLBACK,
   PHONE_NAME_LIMIT,
+  PHONE_NOTICE_MS,
   phoneNameOf,
+  recentPhones,
 } from "@/server/domain/phone";
 
 describe("phoneNameOf", () => {
@@ -27,5 +29,23 @@ describe("phoneNameOf", () => {
 
   test.each(["", "   ", "\u200b"])("names a phone without a name", (raw) => {
     expect(phoneNameOf(raw)).toBe(PHONE_NAME_FALLBACK);
+  });
+});
+
+describe("recentPhones", () => {
+  // Mac を離れてスマホだけを使う間に消えると、Mac の画面で気づけない。
+  test("keeps a phone for a week", () => {
+    expect(PHONE_NOTICE_MS).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  test("keeps the phones of the last day", () => {
+    const now = new Date(10 * PHONE_NOTICE_MS);
+    const at = (age: number) => ({
+      registeredAt: new Date(now.getTime() - age),
+    });
+
+    expect(
+      recentPhones([at(0), at(PHONE_NOTICE_MS - 1), at(PHONE_NOTICE_MS)], now),
+    ).toEqual([at(0), at(PHONE_NOTICE_MS - 1)]);
   });
 });

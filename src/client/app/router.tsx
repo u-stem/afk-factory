@@ -33,6 +33,8 @@ import { GithubSyncButton } from "@/client/features/factory/components/github-sy
 import { McpOpenItemLimitRow } from "@/client/features/factory/components/mcp-open-item-limit-row";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
+import { fetchPhones } from "@/client/features/phones/api/phones-api";
+import { PhoneSettings } from "@/client/features/phones/components/phone-settings";
 import {
   fetchAllScheduledChecks,
   fetchProduct,
@@ -53,7 +55,11 @@ import { ProposalsPage } from "@/client/features/proposals/components/proposals-
 import { GeneralSettings } from "@/client/features/settings/components/general-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
-import { SettingsPage } from "@/client/features/settings/components/settings-page";
+import {
+  SETTINGS_VIEWS,
+  SettingsPage,
+  type SettingsView,
+} from "@/client/features/settings/components/settings-page";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { AuditTab } from "@/client/features/stats/components/audit-tab";
@@ -879,29 +885,26 @@ const settingsRoute = createRoute({
 
 function SettingsRoute() {
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
-  const onAgent = useIsDrawn(settingsAgentRoute.id);
-  const onGitHub = useIsDrawn(settingsGitHubRoute.id);
-  const onNotifications = useIsDrawn(settingsNotificationsRoute.id);
-  const onMcp = useIsDrawn(settingsMcpRoute.id);
+  const drawn: Readonly<Record<Exclude<SettingsView, "general">, boolean>> = {
+    agent: useIsDrawn(settingsAgentRoute.id),
+    github: useIsDrawn(settingsGitHubRoute.id),
+    notifications: useIsDrawn(settingsNotificationsRoute.id),
+    mcp: useIsDrawn(settingsMcpRoute.id),
+    phones: useIsDrawn(settingsPhonesRoute.id),
+  };
+  const view =
+    SETTINGS_VIEWS.find((each) => each !== "general" && drawn[each]) ??
+    "general";
   return (
     <SettingsPage
-      view={
-        onAgent
-          ? "agent"
-          : onGitHub
-            ? "github"
-            : onNotifications
-              ? "notifications"
-              : onMcp
-                ? "mcp"
-                : "general"
-      }
+      view={view}
       links={{
         general: linkOptions({ to: "/settings" }),
         agent: linkOptions({ to: "/settings/agent" }),
         github: linkOptions({ to: "/settings/github" }),
         notifications: linkOptions({ to: "/settings/notifications" }),
         mcp: linkOptions({ to: "/settings/mcp" }),
+        phones: linkOptions({ to: "/settings/phones" }),
       }}
     >
       <Outlet />
@@ -1021,6 +1024,19 @@ function SettingsMcpRoute() {
       />
     </>
   );
+}
+
+const settingsPhonesRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "phones",
+  // 読めなくても投げず、ページを開く。続けて、ページが自分で読み直す。
+  loader: async () => ({ phones: await fetchPhones() }),
+  component: SettingsPhonesRoute,
+});
+
+function SettingsPhonesRoute() {
+  const { phones } = settingsPhonesRoute.useLoaderData<typeof router>();
+  return <PhoneSettings initial={phones} />;
 }
 
 // 離席から戻ったときの「おかえり」の画面。最後に終えた離席の要約を、画面を開くたびと、読み直しのたびに読む。
@@ -1293,6 +1309,7 @@ const routeTree = rootRoute.addChildren([
     settingsGitHubRoute,
     settingsNotificationsRoute,
     settingsMcpRoute,
+    settingsPhonesRoute,
   ]),
   productRoute,
   productHistoryRoute,

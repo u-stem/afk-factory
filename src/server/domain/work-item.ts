@@ -78,6 +78,7 @@ export const WORK_ITEM_STATUSES = [
  */
 export const WORK_ITEM_SOURCES = [
   "ui",
+  "phone",
   "mcp",
   "cli",
   "github_issue",
