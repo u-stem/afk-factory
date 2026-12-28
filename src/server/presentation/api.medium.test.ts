@@ -67,6 +67,7 @@ import { createListRepositorySetups } from "@/server/application/list-repository
 import { createListRuns } from "@/server/application/list-runs";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type {
@@ -166,6 +167,7 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -176,6 +178,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
 import { jstPeriod } from "@/server/presentation/jst-date";
+import { workFilter } from "@/server/presentation/schemas/work-filter";
 
 const HEADERS = { Host: "127.0.0.1:3000" };
 
@@ -525,6 +528,14 @@ beforeEach(() => {
     listOpenMatches: createListOpenMatches({
       matches: createSqliteOpenMatchSource(db),
       clock: systemClock,
+    }),
+    savedFilters: createSavedFilters({
+      store: createSqliteSavedFilterStore(
+        db,
+        (value) => workFilter.safeParse(value).data,
+      ),
+      clock: systemClock,
+      idGenerator: uuidV7IdGenerator,
     }),
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),

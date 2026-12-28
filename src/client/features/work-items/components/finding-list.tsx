@@ -6,6 +6,10 @@ import { PathText } from "@/client/components/path-text";
 import { FileLocation } from "@/client/features/work-items/components/file-location";
 import { FINDING_FIX_ICONS } from "@/client/features/work-items/components/finding-fix-icon";
 import {
+  MetaLine,
+  MetaPart,
+} from "@/client/features/work-items/components/meta-line";
+import {
   SHOWN_FIX_LABELS,
   type ShownFixStatus,
 } from "@/client/features/work-items/lib/finding-list";
@@ -61,32 +65,9 @@ function Place({ location, open }: { location: string; open: boolean }) {
   );
 }
 
-// 題の下の行の、1つの項目。頭に、項目の間の点を置く。読み上げでは「、」にする(`MetaItem` と同じ)。
-function MetaPart({
-  first = false,
-  grow = false,
-  children,
-}: {
-  first?: boolean;
-  /** 残りの幅をすべて使うか。残りが場所の頭と行を読める幅(20文字)より狭ければ、次の行に送る。 */
-  grow?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <span className={cn("flex min-w-0", grow && "grow basis-[20ch]")}>
-      <span aria-hidden="true" className="w-4 shrink-0 text-center">
-        ·
-      </span>
-      {!first && <span className="sr-only">、</span>}
-      {children}
-    </span>
-  );
-}
-
 const STRONG = "font-medium text-foreground";
 
 // 題の下の行。重さ、確かめた深さ、直し方の状態、場所を、点で区切って並べる。
-// 点は、どの項目の頭にも置き、行の頭の点は、枠の外へ出して隠す。折り返した行の頭や終わりに、点だけが残らないようにするため。
 // 状態の文字を見せるかは、`says` が決める(`FindingList`)。
 // 見せないときも、読み上げには残す。アイコンは、読み上げに出ないため。
 function FindingMeta({
@@ -102,8 +83,8 @@ function FindingMeta({
 }) {
   const { label, depth, status, location } = item;
   return (
-    <span className="mt-0.5 block overflow-x-clip text-xs/[18px] text-muted-foreground">
-      <span className="-ml-4 flex flex-wrap">
+    <span className="mt-0.5 block text-xs/[18px] text-muted-foreground">
+      <MetaLine>
         <MetaPart first>
           <span className={cn(label === "must" && STRONG)}>
             {REVIEW_FINDING_LABEL_TEXT[label]}
@@ -129,7 +110,7 @@ function FindingMeta({
             </span>
           )}
         </MetaPart>
-      </span>
+      </MetaLine>
     </span>
   );
 }

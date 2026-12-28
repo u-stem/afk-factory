@@ -14,6 +14,10 @@ import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { FINDING_FIX_ICONS } from "@/client/features/work-items/components/finding-fix-icon";
 import {
+  MetaLine,
+  MetaPart,
+} from "@/client/features/work-items/components/meta-line";
+import {
   SHOWN_FIX_LABELS,
   type ShownFixStatus,
 } from "@/client/features/work-items/lib/finding-list";
@@ -58,19 +62,6 @@ function FindingFixLabel({ status }: { status: ShownFixStatus }) {
         className="mr-1 inline size-3.5 align-[-0.2em]"
       />
       {SHOWN_FIX_LABELS[status]}
-    </span>
-  );
-}
-
-// 場所の行の項目。前の項目との区切りの点を、後ろの項目と1つにして、折り返しても、点だけが行の端に残らないようにする。
-export function MetaItem({ children }: { children: ReactNode }) {
-  return (
-    <span className="whitespace-nowrap">
-      <span aria-hidden="true" className="px-1.5">
-        ·
-      </span>
-      <span className="sr-only">、</span>
-      {children}
     </span>
   );
 }
@@ -144,30 +135,34 @@ function FindingMeta({
   fix: FindingFix | undefined;
 }) {
   return (
-    <>
-      {finding.path === null ? (
-        <span className="font-sans">{findingLocationText(finding)}</span>
-      ) : (
-        <PathText text={findingLocationText(finding)} />
-      )}
-      <MetaItem>
+    <MetaLine>
+      <MetaPart first>
+        {finding.path === null ? (
+          <span className="font-sans">{findingLocationText(finding)}</span>
+        ) : (
+          <span className="min-w-0 wrap-anywhere">
+            <PathText text={findingLocationText(finding)} />
+          </span>
+        )}
+      </MetaPart>
+      <MetaPart>
         <span className="font-sans font-medium text-foreground">
           {REVIEW_FINDING_LABEL_TEXT[finding.label]}
         </span>
-      </MetaItem>
+      </MetaPart>
       {finding.depth !== null && (
-        <MetaItem>
+        <MetaPart>
           <span className="font-sans">
             {REVIEW_FINDING_DEPTH_TEXT[finding.depth]}
           </span>
-        </MetaItem>
+        </MetaPart>
       )}
       {fix !== undefined && (
-        <MetaItem>
+        <MetaPart>
           <FindingFixLabel status={fix.status} />
-        </MetaItem>
+        </MetaPart>
       )}
-    </>
+    </MetaLine>
   );
 }
 
