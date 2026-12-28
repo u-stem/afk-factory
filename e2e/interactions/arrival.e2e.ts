@@ -44,13 +44,17 @@ async function pressEachAsSoonAsShown(
 ): Promise<void> {
   await page.addInitScript((hrefs) => {
     const rest = [...hrefs];
+    let pressed: HTMLElement | undefined;
     const watch = new MutationObserver(() => {
+      // 押したリンクのある画面が残っている間は、次を探さない。同じ行き先の、その画面のタブを押してしまうため。
+      if (pressed?.isConnected === true) return;
       const link = document.querySelector<HTMLElement>(
         `main a[href^="${rest[0]}"]`,
       );
       if (link === null) return;
       rest.shift();
       if (rest.length === 0) watch.disconnect();
+      pressed = link;
       link.focus();
       link.click();
     });
