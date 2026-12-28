@@ -1,10 +1,10 @@
+import { planNotifications } from "@/client/lib/notification-plan";
+import type { AttentionEntry } from "@/shared/attention-text";
 import {
   ENABLED_TAG,
   enabledNotificationContent,
   notificationContent,
-} from "@/client/lib/notification-content";
-import { planNotifications } from "@/client/lib/notification-plan";
-import type { AttentionEntry } from "@/shared/attention-text";
+} from "@/shared/notification-content";
 
 /** 通知を出すサービスワーカーの登録のうち、使うもの。`ServiceWorkerRegistration` が満たす。 */
 export type NotificationWorker = {

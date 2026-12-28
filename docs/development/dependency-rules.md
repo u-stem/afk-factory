@@ -60,7 +60,7 @@
 | `server/application/`    | ユースケース、ports          | `server/application`、`server/domain`                          | 禁止           |
 | `server/infrastructure/` | ports の実装                 | `server/infrastructure`、`server/application`、`server/domain` | 許可           |
 | `server/presentation/`   | HTTP と MCP の入口           | `server/presentation`、`server/application`、`server/domain`   | 許可           |
-| `server/main.ts`         | 組み立ての起点               | サーバーの4つの層、`client/index.html`                         | 許可           |
+| `server/main.ts`         | 組み立ての起点               | サーバーの4つの層、`client/index.html`、`shared`               | 許可           |
 
 ### サーバーで禁止する global
 
@@ -112,9 +112,12 @@
     - それぞれに写さない
   - 片方だけが使うものは、置かない
     - 端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
-- `server` から、`shared` は import しない
-  - サーバーは、画面や端末向けの言葉を持たない
-    - 必要が生じたら、そのとき規則を変える
+- `server` の4つの層から、`shared` は import しない
+  - サーバーの層は、画面や端末向けの言葉を持たない
+  - `server/main.ts` だけは import でき、文を作る関数を層に渡す
+    - 例: スマホへの通知の文
+      - 画面が閉じていても届くので、サーバーが文を作る
+      - Mac の画面の通知と、同じ文にする
 - API の応答の型は、`shared/` が Hono RPC の `AppType` から導く
   - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない
   - その機能や端末だけが使う型は、それぞれに置く

@@ -104,6 +104,8 @@ const REASONS = {
     "It mints a one-time code that becomes the access key. afkctl open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
   phones:
     "Allowing a phone gives a device outside this Mac the power to add and approve work. The user compares the number on the phone with the number on the screen, so only the screen has it. An agent that could allow a phone would open a way in from outside.",
+  screen_presence:
+    "It says that a person is using the screen of the Mac right now, so that the phone stays quiet. Only the screen knows that. An agent or a command that said so would keep the notifications away from the user.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -320,6 +322,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /phones/registration/requests/:id/allow": screenOnly("phones"),
   "DELETE /phones/registration/requests/:id": screenOnly("phones"),
   "DELETE /phones/:id": screenOnly("phones"),
+  "POST /presence": screenOnly("screen_presence"),
 };
 
 // スマホの入口に出さない訳。
@@ -371,6 +374,7 @@ const KEPT_FROM_PHONES: Readonly<Record<string, keyof typeof PHONE_REASONS>> = {
   "POST /phones/registration/requests/:id/allow": "key",
   "DELETE /phones/registration/requests/:id": "key",
   "DELETE /phones/:id": "key",
+  "POST /presence": "this_mac",
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
@@ -447,6 +451,7 @@ const API_USE_CASES: ApiUseCases = {
   },
   readGithubNow: unused,
   startAway: unused,
+  noteScreenUse: unused,
   returnFromAway: unused,
   getLastAway: unused,
   getDataLocation: unused,
@@ -960,6 +965,7 @@ describe("the entry for phones", () => {
       access: () => "phone",
       registration: { ask: unused, collect: unused },
       remove: unused,
+      push: { publicKey: unused, subscribe: unused, unsubscribe: unused },
       streams: { follow: (_id, response) => response },
       // 届いた操作は、`unused` が投げて 500 になる。
       logError: () => undefined,

@@ -36,11 +36,11 @@ import { EmptyState } from "@/client/features/work-items/components/work-item-li
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT, ROW_PRESENCE } from "@/client/lib/motion";
-import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { cn } from "@/client/lib/utils";
 import type { AwaySummary } from "@/shared/api-types";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { riskLine } from "@/shared/risk-tier-text";
+import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 import { workItemRef } from "@/shared/work-item-ref";
 
 // 「進んだこと」を、広げる前に出す件数。

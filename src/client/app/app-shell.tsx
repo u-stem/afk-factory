@@ -33,7 +33,10 @@ import { useAssistantPanel } from "@/client/features/assistant/hooks/use-assista
 import { AwayRow } from "@/client/features/away/components/away-row";
 import { useAway } from "@/client/features/away/hooks/use-away";
 import { docLinkLabel } from "@/client/features/docs/lib/doc-pages";
-import { fetchFactory } from "@/client/features/factory/api/factory-api";
+import {
+  fetchFactory,
+  reportScreenUse,
+} from "@/client/features/factory/api/factory-api";
 import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
@@ -60,6 +63,7 @@ import {
   useOutdatedScreen,
 } from "@/client/hooks/use-outdated-screen";
 import { useScreenActivity } from "@/client/hooks/use-screen-activity";
+import { useScreenPresence } from "@/client/hooks/use-screen-presence";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { useStaleData } from "@/client/hooks/use-stale-data";
 import { isOnScreen } from "@/client/lib/arrival-focus";
@@ -193,6 +197,8 @@ export function AppShell() {
     awayOpen,
     readReloadActivity,
   );
+  // Mac の画面を使っている間に起きたことは、スマホに通知しない。
+  useScreenPresence(reportScreenUse, { onPhone, away: awayNow });
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
     "autoRun",

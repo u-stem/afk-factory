@@ -125,10 +125,10 @@ import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
 import {
   parseScheduledChecksSearch,
-  SCHEDULED_CHECKS_PATH,
   scheduledCheckTargetOf,
 } from "@/client/lib/scheduled-checks-path";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
+import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 import { sectionFactory } from "@/shared/work-item-sections";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。

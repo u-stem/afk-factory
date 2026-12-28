@@ -23,8 +23,8 @@ import type {
   ProductScheduledCheckRow,
   ScheduledCheckRow,
 } from "@/client/features/products/api/products-api";
-import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
 import type { ProductSummary } from "@/shared/api-types";
+import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
 import { openScreen } from "./screen";
 

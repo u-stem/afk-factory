@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
+import type { AttentionEntry } from "@/shared/attention-text";
+import { formatDateTime } from "@/shared/date-format";
 import {
   enabledNotificationContent,
   notificationContent,
-} from "@/client/lib/notification-content";
-import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
-import type { AttentionEntry } from "@/shared/attention-text";
-import { formatDateTime } from "@/shared/date-format";
+  phoneNotificationContent,
+} from "@/shared/notification-content";
 import { FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
 describe("notificationContent", () => {
   test.each([
@@ -247,7 +249,7 @@ describe("notificationContent", () => {
       title: "内部エラーが急に増えています",
       body: `${formatDateTime(startedAt, startedAt)} から増えています。統計の「失敗」で内訳を見られます。`,
       tag: "internal_error_surge:1",
-      url: "/stats/failures",
+      url: STATS_TAB_PATHS.failures,
     });
   });
 
@@ -327,5 +329,47 @@ describe("enabledNotificationContent", () => {
       tag: "enabled",
       url: "/items/item-1/runs?x=1",
     });
+  });
+});
+
+describe("phoneNotificationContent", () => {
+  test("opens the list for a login, because phones have no screen for it", () => {
+    const entry: AttentionEntry = {
+      key: "idle:not_logged_in",
+      kind: "start_blocked",
+      reason: "not_logged_in",
+    };
+
+    expect(phoneNotificationContent(entry)).toEqual({
+      ...notificationContent(entry),
+      url: "/",
+    });
+  });
+
+  test("says that another phone is removed on the screen of the Mac", () => {
+    const entry: AttentionEntry = {
+      key: "phone_registered:p1",
+      kind: "phone_registered",
+      name: "iPad",
+    };
+
+    expect(phoneNotificationContent(entry)).toEqual({
+      title: "スマホ「iPad」を登録しました",
+      body: "心当たりがなければ、Mac の画面で外してください。",
+      tag: "phone_registered:p1",
+      url: "/",
+    });
+  });
+
+  test("opens the same screen as on the Mac for a work item", () => {
+    const entry: AttentionEntry = {
+      key: "input:input-1",
+      kind: "input_needed",
+      workItemId: "item-1",
+      title: "ログイン画面を直す",
+      workItemNumber: 12,
+    };
+
+    expect(phoneNotificationContent(entry)).toEqual(notificationContent(entry));
   });
 });

@@ -1,9 +1,7 @@
-import { listPath } from "@/client/lib/list-paths";
-import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
-import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
+import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
-/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どの項目か、いつから起きているかを出す。 */
+/** 通知に出す内容。Mac の画面のブラウザの通知と、スマホへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どの項目か、いつから起きているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
@@ -32,7 +30,7 @@ function itemResultPath(workItemId: string): string {
 }
 
 /**
- * 人の出番から、ブラウザの通知に出す内容を決める。
+ * 人の出番から、通知に出す内容を決める。
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化とマージの後の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
@@ -54,12 +52,12 @@ function urlOf(entry: AttentionEntry): string {
       ? "/settings/agent"
       : "/";
   }
-  if (entry.kind === "review_backlog") return listPath("open");
+  if (entry.kind === "review_backlog") return "/";
   if (entry.kind === "scheduled_check_stopped") {
     return scheduledCheckPath(entry);
   }
   if (entry.kind === "phone_registered") return "/settings/phones";
-  if (entry.kind === "internal_error_surge") return STATS_TAB_PATHS.failures;
+  if (entry.kind === "internal_error_surge") return "/stats/failures";
   // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||
     entry.kind === "review_reported"
@@ -68,9 +66,32 @@ function urlOf(entry: AttentionEntry): string {
 }
 
 /**
+ * 人の出番から、スマホへの通知に出す内容を決める。
+ *
+ * スマホの画面は、設定のうち「全般」しか持たない(`MacOnlyPage`)。設定の中を開く通知は、代わりに一覧を開く。
+ *
+ * @param entry 人の出番の1件。
+ * @returns 通知の文、添える内容、`tag`、行き先。
+ */
+export function phoneNotificationContent(
+  entry: AttentionEntry,
+): NotificationContent {
+  const content = notificationContent(entry);
+  if (!content.url.startsWith("/settings/")) return content;
+  return {
+    ...content,
+    ...(entry.kind === "phone_registered" && {
+      body: "心当たりがなければ、Mac の画面で外してください。",
+    }),
+    url: "/",
+  };
+}
+
+/**
  * 通知を入れた直後に出す、試しの通知の内容。
  *
- * macOS の設定で Chrome の通知が止められていても、ページからは分からない。入れた直後に1つ出して、届くかを、利用者に見てもらう。
+ * macOS の設定で Chrome の通知が止められていても、ページからは分からない。スマホへの通知も、届いたかは Mac から分からない。
+ * 入れた直後に1つ出して、届くかを、利用者に見てもらう。
  * 人の出番ではないので、`attention` にも、知らせ済みの印にも入れない。
  *
  * @param path 今開いているパス。通知を押すと、ここへ戻る。

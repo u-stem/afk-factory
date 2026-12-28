@@ -37,6 +37,8 @@ function setUp(
   const used: string[] = [];
   const removed: string[] = [];
   const followed: string[] = [];
+  const subscribed: unknown[] = [];
+  const unsubscribed: string[] = [];
   const api = createPhoneApi(recordingUseCases(used, answers), {
     entry: () => ({ host: HOST, login: LOGIN }),
     access: (key) => (registered && key === KEY ? "phone-1" : null),
@@ -52,6 +54,14 @@ function setUp(
     },
     ...(routes !== undefined && { routes }),
     remove: (id) => removed.push(id),
+    push: {
+      publicKey: () => "server-key",
+      subscribe: async (id, target, { trial }) => {
+        subscribed.push([id, target, trial]);
+        return !trial;
+      },
+      unsubscribe: (id) => unsubscribed.push(id),
+    },
     streams: {
       follow: (id, response) => {
         followed.push(id);
@@ -86,7 +96,16 @@ function setUp(
   const unregister = () => {
     registered = false;
   };
-  return { api, send, used, removed, followed, unregister };
+  return {
+    api,
+    send,
+    used,
+    removed,
+    followed,
+    subscribed,
+    unsubscribed,
+    unregister,
+  };
 }
 
 describe("a phone that is not registered", () => {
@@ -343,4 +362,77 @@ describe("a registered phone", () => {
 
     expect(followed).toEqual(["phone-1"]);
   });
+});
+
+describe("the notifications of a phone", () => {
+  const TARGET = {
+    endpoint: "https://web.push.apple.com/device-1",
+    p256dh: "p".repeat(87),
+    auth: "a".repeat(22),
+  };
+
+  test("need the key of this Mac to be turned on", async () => {
+    const { send } = setUp();
+    const { status, body } = await send("GET", "/phone/notifications");
+
+    expect([status, body]).toEqual([200, { publicKey: "server-key" }]);
+  });
+
+  test("are turned on for the phone that asks", async () => {
+    const { send, subscribed } = setUp();
+    const { status, body } = await send("PUT", "/phone/notifications", {
+      body: { ...TARGET, trial: false },
+    });
+
+    expect([status, body, subscribed]).toEqual([
+      200,
+      { delivered: true },
+      [["phone-1", TARGET, false]],
+    ]);
+  });
+
+  test("tell when the trial was not taken", async () => {
+    const { send } = setUp();
+    const { body } = await send("PUT", "/phone/notifications", {
+      body: { ...TARGET, trial: true },
+    });
+
+    expect(body).toEqual({ delivered: false });
+  });
+
+  test("are turned off for the phone that asks", async () => {
+    const { send, unsubscribed } = setUp();
+    const { status } = await send("DELETE", "/phone/notifications");
+
+    expect([status, unsubscribed]).toEqual([204, ["phone-1"]]);
+  });
+
+  test.each([
+    ["an address outside Apple", { endpoint: "https://example.com/push" }],
+    ["an address on this Mac", { endpoint: "http://127.0.0.1:23500/api" }],
+    ["a public key of another length", { p256dh: "p".repeat(86) }],
+    ["a public key with other letters", { p256dh: "+".repeat(87) }],
+    ["a shared value of another length", { auth: "a".repeat(23) }],
+    ["a phone of its own choice", { phoneId: "phone-2" }],
+  ])("are not turned on for %s", async (_name, change) => {
+    const { send, subscribed } = setUp();
+    const { status } = await send("PUT", "/phone/notifications", {
+      body: { ...TARGET, trial: false, ...change },
+    });
+
+    expect([status, subscribed]).toEqual([400, []]);
+  });
+
+  test.each(["GET", "PUT", "DELETE"])(
+    "cannot be touched without a key (%s)",
+    async (method) => {
+      const { send, subscribed, unsubscribed } = setUp();
+      const { status } = await send(method, "/phone/notifications", {
+        key: null,
+        ...(method === "PUT" && { body: { ...TARGET, trial: false } }),
+      });
+
+      expect([status, subscribed, unsubscribed]).toEqual([401, [], []]);
+    },
+  );
 });

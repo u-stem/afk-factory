@@ -2,7 +2,10 @@ import { desc, eq } from "drizzle-orm";
 
 import type { PhoneStore } from "@/server/application/ports/phone-store";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { phones } from "@/server/infrastructure/db/schema";
+import {
+  phonePushSubscriptions,
+  phones,
+} from "@/server/infrastructure/db/schema";
 
 /**
  * SQLite に保存する `PhoneStore` を作る。
@@ -36,10 +39,18 @@ export function createSqlitePhoneStore(db: AppDatabase): PhoneStore {
       db.update(phones).set({ lastUsedAt: at }).where(eq(phones.id, id)).run();
     },
     remove: (id) =>
-      db
-        .delete(phones)
-        .where(eq(phones.id, id))
-        .returning({ id: phones.id })
-        .all().length > 0,
+      db.transaction((tx) => {
+        // 通知の送り先は、スマホの行を参照しているので、先に消す。
+        tx.delete(phonePushSubscriptions)
+          .where(eq(phonePushSubscriptions.phoneId, id))
+          .run();
+        return (
+          tx
+            .delete(phones)
+            .where(eq(phones.id, id))
+            .returning({ id: phones.id })
+            .all().length > 0
+        );
+      }),
   };
 }

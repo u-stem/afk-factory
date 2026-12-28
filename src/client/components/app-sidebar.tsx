@@ -60,11 +60,11 @@ import {
   tapMotion,
 } from "@/client/lib/motion";
 import { subscribeNavigationStart } from "@/client/lib/navigation-start";
-import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 import { staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
+import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 
 /** サイドバーに並べるプロダクト。サイドバーは機能を import できないので、受け取る形を自前で持つ。 */
 type SidebarProduct = { readonly id: string; readonly name: string };

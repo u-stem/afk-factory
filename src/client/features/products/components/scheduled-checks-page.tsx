@@ -24,8 +24,8 @@ import {
   hasNoScheduledChecks,
 } from "@/client/features/products/lib/scheduled-check-list";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
-import type { ScheduledCheckTarget } from "@/client/lib/scheduled-checks-path";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
+import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
 // 並びが替わると読み直しが走るので、同じものを渡し続ける。
 const NO_PRODUCTS: readonly {

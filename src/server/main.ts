@@ -125,6 +125,7 @@ import {
 } from "@/server/application/paused-runs";
 import { createPhoneAccess } from "@/server/application/phone-access";
 import { createPhoneEntry } from "@/server/application/phone-entry";
+import { createPhonePush } from "@/server/application/phone-push";
 import { createPhoneRegistration } from "@/server/application/phone-registration";
 import type { PhoneTunnel } from "@/server/application/ports/phone-tunnel";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
@@ -189,6 +190,7 @@ import { createRunControl, runFlowsIn } from "@/server/application/run-control";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSaveScheduledCheck } from "@/server/application/save-scheduled-check";
+import { createScreenPresence } from "@/server/application/screen-presence";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -275,6 +277,7 @@ import {
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
+import { createApplePushSender } from "@/server/infrastructure/apple-push-sender";
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
@@ -330,6 +333,7 @@ import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-met
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePhoneOwnerStore } from "@/server/infrastructure/db/sqlite-phone-owner-store";
+import { createSqlitePhonePushStore } from "@/server/infrastructure/db/sqlite-phone-push-store";
 import { createSqlitePhoneStore } from "@/server/infrastructure/db/sqlite-phone-store";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
@@ -418,6 +422,11 @@ import {
 } from "@/server/infrastructure/phone-socket";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import {
+  createPushIdentity,
+  type PushIdentity,
+  pushKeyPath,
+} from "@/server/infrastructure/push-identity";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { replaceFile } from "@/server/infrastructure/replace-file";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -485,6 +494,10 @@ import { createPhoneApi } from "@/server/presentation/phone-api";
 import { createPhoneStreams } from "@/server/presentation/phone-streams";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
+import {
+  enabledNotificationContent,
+  phoneNotificationContent,
+} from "@/shared/notification-content";
 
 // ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
 // これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
@@ -633,6 +646,12 @@ const CALL_TOTALS_INTERVAL_MS = 60 * 1000;
 
 // 内部エラーの急増を見る間隔。保存先を読むだけで、外には問い合わせない。
 const INTERNAL_ERROR_SURGE_INTERVAL_MS = 60 * 1000;
+
+// スマホに送る人の出番を見る間隔。通知を入れたスマホがなければ、保存先を1回読むだけで終わる。
+const PHONE_PUSH_INTERVAL_MS = 15 * 1000;
+
+// スマホへの通知を1つ送り終えるまでの時間の上限。
+const PHONE_PUSH_TIMEOUT_MS = 10 * 1000;
 
 // 時刻の来た定期の確認を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
 // 時刻の来たものがなければ、保存先を読むだけで終わる。
@@ -924,12 +943,28 @@ function prepareAccessKeyOrExit(listeningPort: number): void {
     );
     process.exit(1);
   }
-  // `PORT=0` のポートは起動のたびに変わるので、鍵は終わるときに消す。
-  if (port === 0) {
-    removeAccessKeyOnExit(globalThis, path, (listener) => {
-      process.on("exit", listener);
-    });
-  }
+  if (port === 0) removeKeyOnExit(path);
+}
+
+// `PORT=0` のポートは起動のたびに変わるので、鍵は終わるときに消す。
+function removeKeyOnExit(path: string): void {
+  removeAccessKeyOnExit(globalThis, path, (listener) => {
+    process.on("exit", listener);
+  });
+}
+
+let pushIdentity: PushIdentity | undefined;
+
+// スマホに通知を送る、この Mac の名乗り。鍵のファイルがなければ作る。形と権限は、アクセスキーと同じである。
+function pushIdentityOf(listeningPort: number): PushIdentity {
+  if (pushIdentity !== undefined) return pushIdentity;
+  const path = pushKeyPath(
+    resolveDataHome(process.env, homedir()),
+    listeningPort,
+  );
+  pushIdentity = createPushIdentity(ensureAccessKey(path), Date.now);
+  if (port === 0) removeKeyOnExit(path);
+  return pushIdentity;
 }
 
 // ポートが決まっていれば、DB を開く前に用意する。失敗した起動が、マイグレーションを当てないようにするため。
@@ -2479,8 +2514,34 @@ const phoneRegistration = createPhoneRegistration({
   matches: sameToken,
   phones: phoneStore,
 });
+// Mac の画面を、人が使っているか。使っている間に起きたことは、スマホに送らない。
+const screenPresence = createScreenPresence({
+  clock: systemClock,
+  away: () => awayPeriods.findOpen() !== undefined,
+});
+// スマホへの通知。鍵は、初めて使うときに作る。スマホを使わない人の Mac に、使わない鍵を残さないためである。
+const phonePush = createPhonePush({
+  clock: systemClock,
+  subscriptions: createSqlitePhonePushStore(db),
+  sender: createApplePushSender({
+    identity: () => pushIdentityOf(server.port ?? port),
+    timeoutMs: PHONE_PUSH_TIMEOUT_MS,
+  }),
+  notices: async () =>
+    (await getFactory()).attention.map((entry) =>
+      phoneNotificationContent(entry),
+    ),
+  enabledNotice: enabledNotificationContent("/"),
+  origin: () => {
+    const owner = phoneEntry.owner();
+    return owner === null ? null : `https://${owner.host}`;
+  },
+  watched: () => screenPresence.watched(),
+  log: logLine,
+});
 const apiUseCases: ApiUseCases = {
   answerQuestion,
+  noteScreenUse: () => screenPresence.used(),
   addWorkItem,
   checkWorkItemReadiness,
   listWorkItems,
@@ -3259,6 +3320,7 @@ const phoneApi = createPhoneApi(apiUseCases, {
   remove: (id) => {
     apiUseCases.phones.remove(id);
   },
+  push: phonePush,
   streams: phoneStreams,
   liftIdleTimeout: (request) => {
     if (phoneServer !== undefined)
@@ -3817,6 +3879,15 @@ const watchInternalErrorSurge = createWatcher(
   errorLogOf("internal_error_surge").logError,
 );
 
+// 新しい人の出番を、通知を入れたスマホに送る。前の回が終わっていなければ飛ばす。
+// 更新の準備の止めている間も流す。更新を待つ間に起きたことも、知らせるため。
+// 動いているものとして数えない。途中で止まっても、次の起動が、知らせていない分から続ける。
+const watchPhonePush = createWatcher(
+  "send the notifications to the phones",
+  () => (stopped ? Promise.resolve() : phonePush.deliver()),
+  errorLogOf("phone").logError,
+);
+
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
 createPauseInterruptedRuns({
@@ -3849,6 +3920,7 @@ const runnerWatchers = [
   { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
   { run: watchCallTotals, everyMs: CALL_TOTALS_INTERVAL_MS },
   { run: watchInternalErrorSurge, everyMs: INTERNAL_ERROR_SURGE_INTERVAL_MS },
+  { run: watchPhonePush, everyMs: PHONE_PUSH_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];

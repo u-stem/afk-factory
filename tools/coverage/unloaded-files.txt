@@ -122,6 +122,7 @@ src/client/hooks/use-reduced-motion.ts
 src/client/hooks/use-save-state.ts
 src/client/hooks/use-saved-text-field.ts
 src/client/hooks/use-screen-activity.ts
+src/client/hooks/use-screen-presence.ts
 src/client/hooks/use-scroll-spy.ts
 src/client/hooks/use-seeded-add-dialog.ts
 src/client/hooks/use-shared-dialog.ts

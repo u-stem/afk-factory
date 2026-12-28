@@ -1194,7 +1194,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
     - PR の確認待ちと入力待ちと、要件と設計の確認待ちの上限なら、作業項目の一覧
     - 内部エラーの急増なら、統計の「失敗」のタブ
     - ほかは、ホーム
-  - 決める関数は `src/client/lib/notification-content.ts` の `notificationContent` である
+  - 決める関数は `src/shared/notification-content.ts` の `notificationContent` である
 - 通知の文は、ファクトリーの知らせと、一覧の行が使う文と同じにする
   - 同じ文を2か所に書かない
 - 通知の題には、してほしいことか、起きたことを出す

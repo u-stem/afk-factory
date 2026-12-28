@@ -26,9 +26,9 @@ import {
 } from "@/client/features/products/lib/scheduled-check-form";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
-import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { createSingleFlight } from "@/client/lib/single-flight";
 import { createUndoableRemoval } from "@/client/lib/undoable-removal";
+import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 
 type Setting = NonNullable<ProductScheduledCheckRow["setting"]>;
 /** ダイアログを開かずに保存する操作。`approve` は今のコマンドを認める。`switch_off` は、認めたコマンドを変えずに切にする。 */

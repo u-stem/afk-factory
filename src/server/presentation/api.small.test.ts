@@ -716,6 +716,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         ],
       },
     }),
+    noteScreenUse: () => undefined,
     startAway: () => AWAY_VIEW,
     returnFromAway: () => ({ ok: false, reason: "not_found" }),
     getLastAway: () => null,

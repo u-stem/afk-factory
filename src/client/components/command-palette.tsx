@@ -61,11 +61,11 @@ import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen, isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
 import { paletteFilter } from "@/client/lib/palette-search";
-import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import { isStatsPath } from "@/client/lib/stats-path";
 import type { SwitchState } from "@/client/lib/switch-state";
 import type { ThemePreference } from "@/client/lib/theme";
+import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 
 /** ⌘K に並べるプロダクト。パレットは機能を import できないので、受け取る形を自前で持つ。 */
 type PaletteProduct = { readonly id: string; readonly name: string };
