@@ -15,6 +15,7 @@ import type { AssistantPanelControl } from "@/client/features/assistant/hooks/us
 import { useConversation } from "@/client/features/assistant/hooks/use-conversation";
 import { losesOnReload } from "@/client/features/assistant/lib/conversation";
 import { isDismissKey } from "@/client/features/assistant/lib/keys";
+import { isFocusLost } from "@/client/lib/main-content";
 
 /**
  * 右下のボタンと、アシスタントの枠。アプリの枠に1つだけ置く。
@@ -55,13 +56,19 @@ export function Assistant({
   const focusedRequest = useRef(0);
   const { open, show, hide, focusRequest } = panel;
 
-  // 枠の中の操作で閉じたら、出ているほうのボタンへフォーカスを戻す。狭い幅のボタンは、閉じた描画の後に見えるので、ここで移す。
+  // 枠の中の操作で閉じたら、開いたボタンへフォーカスを戻す。スマホの幅のボタンは、閉じる動きが終わるまで枠に覆われているので、`returnToNarrowButton` が戻す。
   useEffect(() => {
-    if (open || !returnsFocus.current) return;
-    returnsFocus.current = false;
     const wide = button.current;
-    (wide?.checkVisibility() ? wide : narrowButton.current)?.focus();
-  }, [open, narrowButton]);
+    if (!open && !(returnsFocus.current && wide?.checkVisibility())) return;
+    returnsFocus.current = false;
+    if (!open) wide?.focus();
+  }, [open]);
+  const returnToNarrowButton = () => {
+    if (!returnsFocus.current) return;
+    returnsFocus.current = false;
+    // リンクで画面を移ったときは、移った先の見出しがもう受け取っている。
+    if (isFocusLost(document.activeElement)) narrowButton.current?.focus();
+  };
 
   const { conversation } = chat;
   const working = losesOnReload({ open, draft, conversation });
@@ -99,6 +106,7 @@ export function Assistant({
             focusRequest={focusRequest}
             focusedRequest={focusedRequest}
             onDismiss={dismiss}
+            onScreenClosed={returnToNarrowButton}
             onKeyDown={onKeyDown}
             isOverUsage={isOverUsage}
             docLabel={docLabel}

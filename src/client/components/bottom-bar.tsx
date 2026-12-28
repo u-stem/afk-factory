@@ -71,16 +71,13 @@ function BarLink({
  * 高さと下の余白は、`index.css` の `--bottom-bar-*` にある。本文の余白、トースト、決める操作の帯が、同じ値を使う。
  *
  * @param askButton 質問のボタン。閉じたときに、ここへフォーカスを戻す。
- * @param asking アシスタントの枠を開いているか。枠が下から全幅で出て帯を覆うので、開いている間は帯を見えなくする。
  * @param onAsk アシスタントを開く関数。
  */
 export function BottomBar({
   askButton,
-  asking,
   onAsk,
 }: {
   askButton: Ref<HTMLButtonElement>;
-  asking: boolean;
   onAsk: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -119,7 +116,6 @@ export function BottomBar({
           "fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
           // 帯の周りで本文が切れて見えないよう、下へ向かって地の色に溶かす。
           "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:to-transparent",
-          asking && "invisible",
         )}
       >
         <div className="mx-auto flex max-w-md items-center gap-2.5">

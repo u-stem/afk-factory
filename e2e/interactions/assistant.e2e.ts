@@ -9,6 +9,11 @@
 import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
 import type { Page } from "@playwright/test";
 
+import {
+  coversBehindKeyboard,
+  KEYBOARD_HEIGHT,
+  raiseKeyboard,
+} from "./keyboard";
 import { openScreen } from "./screen";
 
 const test = pipelineTest({});
@@ -210,4 +215,86 @@ test("on a narrow screen, a link to the shown item uncovers it, and the panel ha
 
   await expect(assistant.panel).toBeHidden();
   await expect(assistant.button).toBeFocused();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the assistant uses the whole screen, and nothing behind it can be reached", async ({
+    factory,
+    page,
+  }) => {
+    await openScreen(page, factory.url, "タスク");
+    const assistant = assistantOf(page);
+
+    await assistant.button.click();
+
+    await expect(assistant.input).toBeFocused();
+    await expect
+      .poll(() => assistant.panel.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    await expect(
+      page.getByRole("heading", { level: 1, name: "タスク" }),
+    ).toHaveCount(0);
+    for (const name of ["閉じる", "送る"]) {
+      const box = await assistant.panel
+        .getByRole("button", { name })
+        .boundingBox();
+      expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBe(44);
+    }
+  });
+
+  test("the question stays above the keyboard, and the screen covers behind it", async ({
+    factory,
+    page,
+  }) => {
+    await openScreen(page, factory.url, "タスク");
+    const assistant = assistantOf(page);
+    await assistant.button.click();
+    await expect(assistant.input).toBeFocused();
+
+    await raiseKeyboard(page);
+
+    await expect
+      .poll(async () => {
+        const box = await assistant.input.boundingBox();
+        return box === null ? undefined : 844 - box.y - box.height;
+      })
+      .toBeGreaterThan(KEYBOARD_HEIGHT);
+    expect(await coversBehindKeyboard(assistant.panel)).toBe(true);
+  });
+
+  test("the end of the conversation stays in sight when the keyboard comes up", async ({
+    factory,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openScreen(page, factory.url, "タスク");
+    const assistant = assistantOf(page);
+    await assistant.button.click();
+    for (const count of [1, 2]) {
+      await assistant.input.fill("通知を受け取りたい");
+      await assistant.input.press("Enter");
+      await expect(assistant.sources).toHaveCount(count);
+    }
+
+    await raiseKeyboard(page);
+
+    await expect(assistant.sources.last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("Escape closes the assistant and returns to the button", async ({
+    factory,
+    page,
+  }) => {
+    await openScreen(page, factory.url, "タスク");
+    const assistant = assistantOf(page);
+    await assistant.button.click();
+    await expect(assistant.input).toBeFocused();
+
+    await page.keyboard.press("Escape");
+
+    await expect(assistant.panel).toHaveCount(0);
+    await expect(assistant.button).toBeFocused();
+  });
 });

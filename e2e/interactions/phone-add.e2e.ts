@@ -11,6 +11,11 @@ import type { Locator, Page } from "@playwright/test";
 import { READINESS_MISSING_TEXTS } from "@tools/fakes/fake-claude";
 
 import { chooseFiles, pngFile } from "./image-input";
+import {
+  coversBehindKeyboard,
+  KEYBOARD_HEIGHT,
+  raiseKeyboard,
+} from "./keyboard";
 import { openScreen } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
@@ -29,34 +34,6 @@ const titleOf = (composer: Locator) =>
   composer.getByRole("textbox", { name: "タイトル" });
 const descriptionOf = (composer: Locator) =>
   composer.getByRole("textbox", { name: "説明" });
-
-const KEYBOARD_HEIGHT = 336;
-
-// スマホのキーボードが出たときの知らせを起こす。見えている範囲だけが縮み、レイアウトの範囲は変わらない。
-async function raiseKeyboard(page: Page): Promise<void> {
-  await page.evaluate((keyboard) => {
-    const viewport = window.visualViewport;
-    if (viewport === null) throw new Error("no visual viewport");
-    Object.defineProperty(viewport, "height", {
-      configurable: true,
-      value: window.innerHeight - keyboard,
-    });
-    viewport.dispatchEvent(new Event("resize"));
-  }, KEYBOARD_HEIGHT);
-}
-
-// キーボードが占める所の、まん中にある要素が、画面の中のものか。違えば、後ろの一覧が透けて見える。
-const coversBehindKeyboard = (dialog: Locator) =>
-  dialog.evaluate(
-    (element, keyboard) =>
-      element.contains(
-        document.elementFromPoint(
-          window.innerWidth / 2,
-          window.innerHeight - keyboard / 2,
-        ),
-      ),
-    KEYBOARD_HEIGHT,
-  );
 
 async function chooseFromMenu(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "その他の操作" }).press("Enter");
