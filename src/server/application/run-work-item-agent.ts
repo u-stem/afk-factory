@@ -8,6 +8,12 @@ import type {
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
 import type { RunStop } from "@/server/application/run-control";
 import {
+  createConditionsReminder,
+  REMIND_NOTHING,
+  type RemindConditions,
+  type TaskConditions,
+} from "@/server/application/run-work-item-conditions";
+import {
   type AgentSession,
   type RunContext,
   RunFailure,
@@ -225,6 +231,7 @@ function withImages<
  * 呼び出しを断る起動は、ファイルを読まないので、読んだ場所の確かめ(`reads`)を行わない。
  * タスクの画像(`input.images`)があれば、セッションごとに、道具を使える最初の起動の頼みの後ろに、画像の文を足す(`runImagesPrompt`)。流れを始め直した後の最初の起動にも足す。
  * 頼みごとに足さず、ここで足すのは、足し漏れを防ぐためである。読む起動には、読んでよいファイル(`readableFiles`)としても渡す。
+ * 会話が要約に置き換えられたセッションには、次の起動の頼みの前に、タスクの条件を足す(`input.remind`)。ここで足す理由は、画像と同じである。
  *
  * @param deps エージェントと、エージェントの版の読み出しと、利用の上限の記録先と、起動の記録の保存先と、モデルを呼んだ記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
@@ -264,6 +271,8 @@ function createAgentSession(
      * 流れを始めるたびに空から始めるので、再開の後にも、もう一度渡す。書き出したファイルの場所を、伝え直すため。
      */
     readonly imagesTold: Set<string>;
+    /** 会話が要約に置き換えられたセッションの頼みに、タスクの条件を足す。段だけの上限を重ねたセッションは、主のセッションと同じものを使う。 */
+    readonly remind: RemindConditions;
     readonly phase: () => RunPhase;
     readonly stop: RunStop;
     /** モデルと effort を選ぶ設定。実行が写したものを渡し、起動のたびに読み直さない。 */
@@ -324,8 +333,10 @@ function createAgentSession(
     }
     // 呼び出しをすべて断る起動は、何も読まないので、確かめる場所がない。
     const auditsReads = request.readOnly && request.denyToolCalls !== true;
+    const reminder = await input.remind(request, usage.sessionId());
+    input.stop.check();
     const { asked, tellsImages } = withImages(
-      request,
+      reminder.asked,
       input,
       usage.sessionId(),
     );
@@ -360,6 +371,7 @@ function createAgentSession(
         // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
         onInit: ({ sessionId, claudeCodeVersion, model }) => {
           usage.recordSession(sessionId);
+          reminder.told();
           if (tellsImages) input.imagesTold.add(sessionId);
           if (launchId !== undefined) return;
           launchId = deps.runLaunches.add(
@@ -587,19 +599,23 @@ export function createAgentSessions(
   >,
   input: Omit<
     Parameters<typeof createAgentSession>[1],
-    "usage" | "imagesTold"
+    "usage" | "imagesTold" | "remind"
   > & {
     readonly usage: RunUsage;
+    /** 主のセッションの会話が要約に置き換えられたときに、渡し直す条件。渡し直さない実行は null。 */
+    readonly conditions: TaskConditions | null;
   },
 ): Pick<RunContext, "session" | "secondarySession" | "cappedSession"> {
   const imagesTold = new Set<string>();
+  const remind = createConditionsReminder(deps, input);
   return {
-    session: createAgentSession(deps, { ...input, imagesTold }),
+    session: createAgentSession(deps, { ...input, imagesTold, remind }),
     // 主のセッションを続けたまま、段だけの上限を重ねる。最後の文は、主のセッションの最後の文として残す。
     cappedSession: (cap) =>
       createAgentSession(deps, {
         ...input,
         imagesTold,
+        remind,
         usage: input.usage.capMain(cap),
       }),
     secondarySession: (
@@ -609,6 +625,8 @@ export function createAgentSessions(
       createAgentSession(deps, {
         ...input,
         imagesTold,
+        // 役割を持つセッションは、頼みのたびに要る材料を受け取るので、条件を渡し直さない。
+        remind: REMIND_NOTHING,
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
         // どの役割も、読む道具だけか、道具なしで動く。MCP サーバーも渡さない。

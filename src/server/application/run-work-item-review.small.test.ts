@@ -650,6 +650,7 @@ function setUp(options: Options = {}) {
     runRecordings: createFakeRunRecordings(),
     claimChecks: createFakeClaimChecks(),
     workLog: {
+      countSummaries: async () => 0,
       read: async () =>
         (await options.readWorkLog?.(() => control.stop(RUN.id))) ?? {
           lines: [],

@@ -3,6 +3,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { RunDesign } from "@/server/domain/design";
+import { documentApproved } from "@/server/domain/gate-document";
 import type {
   Requirements,
   RunRequirements,
@@ -138,4 +139,33 @@ export function withParentMeasure(
     openQuestions: [...requirements.openQuestions, ...own.openQuestions],
     inherited: true,
   };
+}
+
+/**
+ * タスクの変更を照らす物差しを、保存した記録から読む。
+ *
+ * 実行の流れのいちばん新しい要件のうち、人が承認したものに、分けたサブタスクなら、親の要件の分を足す(`withParentMeasure`)。
+ * 承認していない要件は、物差しにしない。
+ *
+ * @param deps 分割、実行、要件、設計の保存先。
+ * @param run タスクを進めた実行。消えていれば undefined で、親の分だけを読む。
+ * @param itemId タスクの ID。
+ * @returns 物差し。承認した要件も、親もなければ、どの欄も空。
+ */
+export function findApprovedMeasure(
+  deps: SplitParentDeps,
+  run: Parameters<typeof workTreeOwnerId>[0] | undefined,
+  itemId: string,
+): ApprovedMeasure {
+  const requirements =
+    run === undefined
+      ? undefined
+      : deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run));
+  return withParentMeasure(
+    deps,
+    itemId,
+    requirements !== undefined && documentApproved(requirements)
+      ? requirements
+      : NO_MEASURE,
+  );
 }

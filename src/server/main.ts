@@ -106,13 +106,13 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
+import { createListOpenMatches } from "@/server/application/list-open-matches";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
-import { createListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createManagePhones } from "@/server/application/manage-phones";
 import { createSavedFilters } from "@/server/application/manage-saved-filters";
@@ -334,6 +334,7 @@ import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
+import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePhoneOwnerStore } from "@/server/infrastructure/db/sqlite-phone-owner-store";
 import { createSqlitePhonePushStore } from "@/server/infrastructure/db/sqlite-phone-push-store";
 import { createSqlitePhoneStore } from "@/server/infrastructure/db/sqlite-phone-store";
@@ -367,7 +368,6 @@ import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteStageUsageSource } from "@/server/infrastructure/db/sqlite-stage-usage-source";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
-import { createSqliteUnfinishedMatchSource } from "@/server/infrastructure/db/sqlite-unfinished-match-source";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -2565,8 +2565,8 @@ const apiUseCases: ApiUseCases = {
     parentOf: parentOfWorkItem,
     clock: systemClock,
   }),
-  listUnfinishedMatches: createListUnfinishedMatches({
-    matches: createSqliteUnfinishedMatchSource(db),
+  listOpenMatches: createListOpenMatches({
+    matches: createSqliteOpenMatchSource(db),
     clock: systemClock,
   }),
   savedFilters: createSavedFilters({

@@ -290,6 +290,7 @@ function setUp(options: Setup = {}) {
           ),
       },
       workLog: {
+        countSummaries: async () => 0,
         read: async (runId) => {
           reads.push(runId);
           const found = options.logs?.[runId] ?? EMPTY_LOG;
@@ -683,6 +684,7 @@ describe("checkBodyClaims", () => {
         deps: {
           ...context.deps,
           workLog: {
+            countSummaries: async () => 0,
             read: async (): Promise<WorkLogSource> => {
               control.stopAll();
               return EMPTY_LOG;

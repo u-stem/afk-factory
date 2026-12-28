@@ -159,8 +159,8 @@ export const finishedWorksQuery = finishedWorkItemsQuery
   .omit({ search: true })
   .extend({ filter: workFilterText });
 
-// 終わっていないタスクのうち、条件に当たるものの問い合わせ。
-export const unfinishedMatchesQuery = z.object({ filter: workFilterText });
+// タスクの一覧に並びうるタスクのうち、条件に当たるものの問い合わせ。
+export const openMatchesQuery = z.object({ filter: workFilterText });
 
 // 並べ替えの本文。`afterId` は直前に来るタスクの ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。

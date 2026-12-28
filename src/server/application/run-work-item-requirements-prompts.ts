@@ -175,8 +175,8 @@ function exceededText(exceeded: ExceededLimit): string {
   return `${name}${at}が${exceeded.limit}文字を超えていました。`;
 }
 
-// 要件の欄ごとの、区切りの名前。
-const REQUIREMENTS_FIELD_LABELS = {
+/** 要件の欄ごとの、区切りの名前。 */
+export const REQUIREMENTS_FIELD_LABELS = {
   summary: "requirements-summary",
   acceptanceCriteria: "requirements-acceptance-criteria",
   constraints: "requirements-constraints",

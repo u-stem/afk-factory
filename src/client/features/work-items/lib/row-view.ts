@@ -1,6 +1,7 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
 import {
+  ISSUE_CHANGE_ACTION,
   type NextAction,
   nextActionOf,
 } from "@/client/features/work-items/lib/next-action";
@@ -98,8 +99,16 @@ function childView(child: WorkItemSummary, context: RowContext): RowView {
     itemIds: [child.id],
     state: state ?? (child.status === "todo" ? NEXT_CHILD : undefined),
     ...reasonParts(child, child.issueChanged, context),
-    action: nextActionOf(child),
+    action: actionOr(nextActionOf(child), child.issueChanged),
   };
+}
+
+// 元の Issue の変化は、タスクを止めないので、ほかにすることがないときだけ、次にすることにする。
+function actionOr(
+  action: NextAction | undefined,
+  issueChanged: boolean,
+): NextAction | undefined {
+  return action ?? (issueChanged ? ISSUE_CHANGE_ACTION : undefined);
 }
 
 // 進まない理由に、元の Issue が変わったことを続ける。状態とは別の事実なので、ほかの文があっても言う。
@@ -159,6 +168,12 @@ export function openRowView(
   context: RowContext,
 ): RowView {
   const attached = work.id !== item.id;
+  const needed =
+    section === "turn" || section === "todo" ? nextActionOf(item) : undefined;
+  // 元の Issue の変化は、仕事の詳細が伝える。動いているレビューの詳細には、出ない。
+  const opensWork =
+    section === "finished" ||
+    (attached && needed === undefined && issueChanged);
   const { childrenProgress: progress } = item;
   const allChildren = allChildrenOf(item, context);
   return {
@@ -166,7 +181,7 @@ export function openRowView(
     number: work.number,
     title: work.title,
     productId: work.productId,
-    link: section === "finished" ? runsLink(work.id) : rowTarget(item),
+    link: opensWork ? runsLink(work.id) : rowTarget(item),
     itemIds: [
       work.id,
       ...(attached ? [item.id] : []),
@@ -182,8 +197,7 @@ export function openRowView(
     ...(progress !== null && section !== "turn"
       ? { reason: reasonText(undefined, issueChanged), starts: undefined }
       : reasonParts(item, issueChanged, context)),
-    action:
-      section === "turn" || section === "todo" ? nextActionOf(item) : undefined,
+    action: actionOr(needed, issueChanged),
     children: children.map((child) => childView(child.item, context)),
     allChildren,
   };

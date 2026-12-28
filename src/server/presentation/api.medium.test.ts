@@ -60,12 +60,12 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
+import { createListOpenMatches } from "@/server/application/list-open-matches";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
-import { createListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -149,6 +149,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -168,7 +169,6 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
-import { createSqliteUnfinishedMatchSource } from "@/server/infrastructure/db/sqlite-unfinished-match-source";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
@@ -525,8 +525,8 @@ beforeEach(() => {
       parentOf: () => null,
       clock: systemClock,
     }),
-    listUnfinishedMatches: createListUnfinishedMatches({
-      matches: createSqliteUnfinishedMatchSource(db),
+    listOpenMatches: createListOpenMatches({
+      matches: createSqliteOpenMatchSource(db),
       clock: systemClock,
     }),
     savedFilters: createSavedFilters({

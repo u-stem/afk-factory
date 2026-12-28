@@ -61,7 +61,7 @@ const REASONS = {
   finished_works:
     "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. afkctl and MCP clients read the items one by one, so that each of them can be pointed at.",
   filter_matches:
-    "It returns only the ids of the unfinished items that match the filter of the screen. The screen already holds the items and picks its rows by the ids. afkctl and MCP clients read the items themselves, and can pick by their fields.",
+    "It returns only the ids of the items on the list of the screen that match its filter. The screen already holds the items and picks its rows by the ids. afkctl and MCP clients read the items themselves, and can pick by their fields.",
   saved_filters:
     "A saved filter is a name for the conditions that the lists of the screen use. No other entry has those lists, and afkctl and MCP clients read the items themselves.",
   leftover_issues:
@@ -140,7 +140,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items": both("list_work_items"),
   "GET /work-items/done": both("list_finished_work_items"),
   "GET /work-items/finished-works": screenOnly("finished_works"),
-  "GET /work-items/unfinished-matches": screenOnly("filter_matches"),
+  "GET /work-items/open-matches": screenOnly("filter_matches"),
   "GET /saved-filters": screenOnly("saved_filters"),
   "POST /saved-filters": screenOnly("saved_filters"),
   "PATCH /saved-filters/:id": screenOnly("saved_filters"),
@@ -401,7 +401,7 @@ const API_USE_CASES: ApiUseCases = {
   listWorkItems: unused,
   listFinishedWorkItems: unused,
   listFinishedWorks: unused,
-  listUnfinishedMatches: unused,
+  listOpenMatches: unused,
   savedFilters: { list: unused, add: unused, update: unused, remove: unused },
   listLeftoverIssues: unused,
   getWorkItem: unused,

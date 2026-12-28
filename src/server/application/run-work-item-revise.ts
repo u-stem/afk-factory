@@ -101,10 +101,7 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
-import {
-  NO_MEASURE,
-  withParentMeasure,
-} from "@/server/application/split-parent-records";
+import { findApprovedMeasure } from "@/server/application/split-parent-records";
 import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
@@ -125,7 +122,6 @@ import { ciDeclineReason } from "@/server/domain/ci-repair";
 import { type CommitClosingRead } from "@/server/domain/closing-reference";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { findingDeclineReason } from "@/server/domain/finding-fix-eligibility";
-import { documentApproved } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
@@ -1093,15 +1089,10 @@ function approvedConstraintsOf({
   run,
   item,
 }: RunContext): Pick<RevisionMaterial, "constraints" | "inherited"> {
-  const requirements = deps.runRequirements.findLatestOfFlow(
-    workTreeOwnerId(run),
-  );
-  const { constraints, inherited = false } = withParentMeasure(
+  const { constraints, inherited = false } = findApprovedMeasure(
     deps,
+    run,
     item.id,
-    requirements !== undefined && documentApproved(requirements)
-      ? requirements
-      : NO_MEASURE,
   );
   return { constraints, inherited };
 }

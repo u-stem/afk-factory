@@ -82,6 +82,8 @@ function scenario(
     readonly telemetryFails?: "keys" | "open" | "close";
     /** タスクの画像。省くと、画像のないタスク。 */
     readonly images?: RunImages;
+    /** セッションの会話が要約された回数を、起動の前に読むたびに、順に返す答え。例外なら投げる。省くと、条件を渡し直さない実行。 */
+    readonly summaries?: readonly (number | Error)[];
     /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
     readonly listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
   } = {},
@@ -163,6 +165,9 @@ function scenario(
     },
   };
   const unchanged = [...(options.sharing?.unchanged ?? [])];
+  const summaries = [...(options.summaries ?? [])];
+  // 回数を尋ねられたセッション。順に並べる。
+  const summaryQueries: string[] = [];
   // 起動の前に読む claude の版。流れの途中で変えられる。
   const claude: { version: string | null } = { version: "2.1.354" };
   const versionReads: string[] = [];
@@ -226,6 +231,18 @@ function scenario(
         audience: "work",
         logFile: "/data/runs/run-1/agent.jsonl",
         images: options.images ?? { files: [], missing: [] },
+        conditions:
+          options.summaries === undefined
+            ? null
+            : {
+                countSummaries: async (sessionId) => {
+                  summaryQueries.push(sessionId);
+                  const count = summaries.shift() ?? 0;
+                  if (count instanceof Error) throw count;
+                  return count;
+                },
+                text: () => "the conditions",
+              },
         phase: () => "implementing",
         stop,
         onWorkCompleted: (resultText) => completed.push(resultText),
@@ -257,6 +274,7 @@ function scenario(
     logged,
     claude,
     versionReads,
+    summaryQueries,
     run: () => run,
   };
 }
@@ -2051,5 +2069,139 @@ describe("the images of the item in createAgentSessions", () => {
     await world.open().session.work("implement", "build");
 
     expect(world.requests[0]?.prompt).toContain("大きすぎる2");
+  });
+});
+
+describe("the conditions of the item in createAgentSessions", () => {
+  const prompts = (world: ReturnType<typeof scenario>) =>
+    world.requests.map(({ prompt }) => prompt);
+
+  test("are not read before the session began", async () => {
+    const world = scenario([MAIN], { summaries: [1] });
+
+    await world.open().session.work("implement", "build");
+
+    expect([prompts(world), world.summaryQueries]).toEqual([["implement"], []]);
+  });
+
+  test("leave the prompt as it is while the session was not summarised", async () => {
+    const world = scenario([MAIN, MAIN], { summaries: [0] });
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.work("fix", "build");
+
+    expect(prompts(world)).toEqual(["implement", "fix"]);
+  });
+
+  test("come before the prompt of the first launch after a summary", async () => {
+    const world = scenario([MAIN, MAIN], { summaries: [1] });
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.work("fix", "build");
+
+    expect(prompts(world)).toEqual(["implement", "the conditions\n\nfix"]);
+  });
+
+  test("are given once for one summary", async () => {
+    const world = scenario([MAIN, MAIN, MAIN], { summaries: [1, 1] });
+    const { session } = world.open();
+    await session.work("implement", "build");
+    await session.work("fix", "build");
+
+    await session.work("fix again", "build");
+
+    expect(prompts(world).at(-1)).toBe("fix again");
+  });
+
+  test("are given again after another summary", async () => {
+    const world = scenario([MAIN, MAIN, MAIN], { summaries: [1, 2] });
+    const { session } = world.open();
+    await session.work("implement", "build");
+    await session.work("fix", "build");
+
+    await session.work("fix again", "build");
+
+    expect(prompts(world).at(-1)).toBe("the conditions\n\nfix again");
+  });
+
+  test("are given again when the launch ended before the session went on", async () => {
+    const world = scenario(
+      [MAIN, { ...MAIN, beforeInit: true, crash: true }, MAIN],
+      { summaries: [1, 1] },
+    );
+    const { session } = world.open();
+    await session.work("implement", "build");
+    await caught(session.work("fix", "build"));
+
+    await session.work("fix", "build");
+
+    expect(prompts(world).at(-1)).toBe("the conditions\n\nfix");
+  });
+
+  test("are given once to the main session and the capped one that continues it", async () => {
+    const world = scenario([MAIN, MAIN, ANSWER], { summaries: [1, 1] });
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+    await cappedSession({ budgetUsd: 1, timeMs: MS_PER_MINUTE }).work(
+      "fix the findings",
+      "build",
+    );
+
+    await session.answerKeepingCache("write the text", "text");
+
+    expect(prompts(world)).toEqual([
+      "implement",
+      "the conditions\n\nfix the findings",
+      "write the text",
+    ]);
+  });
+
+  test("reach a launch that only answers", async () => {
+    const world = scenario([MAIN, ANSWER], { summaries: [1] });
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write the text", "text");
+
+    expect(prompts(world).at(-1)).toBe("the conditions\n\nwrite the text");
+  });
+
+  test("are given after the run was paused and resumed", async () => {
+    const world = scenario([MAIN, MAIN], { summaries: [1] });
+    await world.open().session.work("implement", "build");
+
+    await world.open().session.work("continue", "build");
+
+    expect(prompts(world).at(-1)).toBe("the conditions\n\ncontinue");
+  });
+
+  test("are not given to a secondary session", async () => {
+    const world = scenario([REVIEW, REVIEW], { summaries: [1] });
+    const session = world.open().secondarySession("pre_review");
+    await session.read("review", "review");
+
+    await session.read("review again", "review");
+
+    expect(prompts(world)).toEqual(["review", "review again"]);
+  });
+
+  test("do not stop the launch when the summaries cannot be counted", async () => {
+    const world = scenario([MAIN, MAIN], {
+      summaries: [new Error("unreadable log")],
+    });
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.work("fix", "build");
+
+    expect([
+      prompts(world).at(-1),
+      world.logged.map((one) => one.message),
+    ]).toEqual([
+      "fix",
+      ["Failed to give the conditions of run run-1 again after a summary:"],
+    ]);
   });
 });

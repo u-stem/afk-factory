@@ -5,9 +5,9 @@ import { sql } from "drizzle-orm";
 import type { FilterCondition } from "@/server/domain/work-filter";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
-import { createSqliteUnfinishedMatchSource } from "@/server/infrastructure/db/sqlite-unfinished-match-source";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -88,14 +88,14 @@ function addRepository(productId: string, fullName: string) {
 // 条件に当たるタスク。並びの順は決まっていないので、名前の順にする。
 function matches(...filter: readonly FilterCondition[]): readonly string[] {
   return [
-    ...createSqliteUnfinishedMatchSource(db).listUnfinishedMatchIds({
+    ...createSqliteOpenMatchSource(db).listOpenMatchIds({
       filter,
       now: NOW,
     }),
   ].toSorted();
 }
 
-describe("listUnfinishedMatchIds", () => {
+describe("listOpenMatchIds", () => {
   test("keeps every unfinished item without a condition", () => {
     add("open");
     add("ended");
@@ -104,6 +104,27 @@ describe("listUnfinishedMatchIds", () => {
     db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'gone'`);
 
     expect(matches()).toEqual(["open"]);
+  });
+
+  test("keeps a finished item while its source issue is still open", () => {
+    for (const id of ["left", "closed", "kept"]) {
+      add(id);
+      db.run(
+        sql`INSERT INTO github_issues (github_node_id, repository_full_name, repository_github_id, number, url, disposition, work_item_id, decided_at) VALUES (${id}, 'acme/shop', 'R', 1, 'https://github.com/acme/shop/issues/1', 'added', ${id}, ${NOW.getTime()})`,
+      );
+      db.run(
+        sql`INSERT INTO github_issue_leftovers (github_node_id, open_seen_at) VALUES (${id}, 1)`,
+      );
+    }
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+    db.run(
+      sql`UPDATE github_issue_leftovers SET closed_seen_at = 2 WHERE github_node_id = 'closed'`,
+    );
+    db.run(
+      sql`UPDATE github_issue_leftovers SET kept_at = 2 WHERE github_node_id = 'kept'`,
+    );
+
+    expect(matches()).toEqual(["left"]);
   });
 
   test("keeps only what meets every condition", () => {

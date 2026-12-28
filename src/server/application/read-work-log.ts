@@ -62,7 +62,7 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 export function createReadWorkLog(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly runs: Pick<RunRepository, "findById">;
-  readonly logs: WorkLogReader;
+  readonly logs: Pick<WorkLogReader, "read">;
   readonly dirs: { readonly runs: string };
   readonly calls: Pick<AgentApiCallRepository, "listByRun">;
   readonly logError: (message: string, error: unknown) => void;

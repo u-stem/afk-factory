@@ -36,7 +36,7 @@ import {
   finishedWorkItemsQuery,
   finishedWorksQuery,
   moveWorkItemBody,
-  unfinishedMatchesQuery,
+  openMatchesQuery,
   updateWorkItemApiBody,
   withStartAfter,
   workItemReadinessBody,
@@ -110,15 +110,11 @@ export function workItemRoutes(
         200,
       );
     })
-    .get(
-      "/work-items/unfinished-matches",
-      queryParams(unfinishedMatchesQuery),
-      (c) => {
-        // このルートも、`/work-items/:id` より先に置く。後に置くと、名前を ID として読むため。
-        const ids = useCases.listUnfinishedMatches(c.req.valid("query").filter);
-        return c.json({ ids: [...ids] }, 200);
-      },
-    )
+    .get("/work-items/open-matches", queryParams(openMatchesQuery), (c) => {
+      // このルートも、`/work-items/:id` より先に置く。後に置くと、名前を ID として読むため。
+      const ids = useCases.listOpenMatches(c.req.valid("query").filter);
+      return c.json({ ids: [...ids] }, 200);
+    })
     .get("/work-items/leftover-issues", (c) => {
       // このルートも、`/work-items/:id` より先に置く。後に置くと、名前を ID として読むため。
       const items = useCases.listLeftoverIssues();
