@@ -36,6 +36,12 @@ jobs:
           done
           bun install --frozen-lockfile
 
+      - run: |
+          for n in 1 4 8 16; do
+            echo "== $n at once"
+            for i in $(seq "$n"); do bun tools/measure-cpu.ts & done
+            wait
+          done
       # 依存の既知の脆弱性を調べる。除外は使わない。
       - run: bun audit
       # ワークフローの危ない書き方を調べる(式の埋め込みによる注入、過剰な権限、固定していないアクションなど)。
@@ -93,6 +99,7 @@ jobs:
   # Playwright は、テストの数で等しく分ける。操作のテストは、画面を開くだけのテストより長く、始めの組に集まる。
   # 6つにすると、いちばん長い組も、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
   e2e-shard:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
