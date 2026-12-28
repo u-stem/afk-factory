@@ -114,7 +114,7 @@ export function AssistantPanel({
       }}
       transition={OPEN_TRANSITION}
       style={{ transformOrigin: "bottom right" }}
-      className="fixed right-6 bottom-21 z-40 flex h-[min(70dvh,40rem)] w-100 flex-col overflow-hidden rounded-xl outline-none border bg-popover text-popover-foreground shadow-lg max-md:inset-x-0 max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-b-none"
+      className="fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-21 z-40 flex h-[min(70dvh,40rem)] w-100 flex-col overflow-hidden rounded-xl outline-none border bg-popover text-popover-foreground shadow-lg max-md:inset-x-0 max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
         <h2 id={titleId} className="mr-auto text-sm font-semibold">

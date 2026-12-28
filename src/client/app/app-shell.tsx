@@ -16,6 +16,7 @@ import {
 import type { router as appRouter } from "@/client/app/router";
 import { ShellSwitchesProvider } from "@/client/app/shell-switches";
 import { AppSidebar } from "@/client/components/app-sidebar";
+import { BottomBar } from "@/client/components/bottom-bar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {
   HeaderBar,
@@ -24,7 +25,6 @@ import {
   PinnedFrame,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
-import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { Assistant } from "@/client/features/assistant/components/assistant";
@@ -138,7 +138,9 @@ export function AppShell() {
   const { setOpen: setSeededAddDialogOpen } = useSeededAddDialog();
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
+  // スマホの幅で、下の帯が持つボタン。閉じたときに、フォーカスを戻す。
   const drawerTrigger = useRef<HTMLButtonElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
   // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
   const { products, factory, setups } =
     rootApi.useLoaderData<typeof appRouter>();
@@ -311,7 +313,11 @@ export function AppShell() {
             githubSync,
           }}
         >
-          <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
+          <SidebarProvider
+            defaultOpen={readSidebarOpen(document.cookie)}
+            // 画面の端まで使う(index.html の `viewport-fit=cover`)ので、ノッチと時計の裏に、中身を入れない。下は、下の帯の余白が受け持つ。
+            className="pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+          >
             <AppSidebar
               drawerTrigger={drawerTrigger}
               products={products}
@@ -329,8 +335,8 @@ export function AppShell() {
               // スキップリンクで移ったフォーカスを受け取るため。
               id={MAIN_CONTENT_ID}
               tabIndex={-1}
-              // 下の余白は、右下のアシスタントのボタンに、画面の一番下の内容が隠れないようにするためである。
-              className="pb-8 duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
+              // 下の余白は、右下のアシスタントのボタンとスマホの下の帯に、画面の一番下の内容が隠れないようにするためである。
+              className="pb-[calc(2rem+var(--bottom-bar-space))] duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
             >
               <PinnedFrame />
               {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
@@ -339,17 +345,19 @@ export function AppShell() {
               <HeaderSlotProvider>
                 <HeaderBar>
                   <HeaderSlot side="start" />
-                  {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
-                  <SidebarOpenButton
-                    ref={drawerTrigger}
-                    className="hidden max-md:peer-empty/header-start:inline-flex"
-                  />
                   <HeaderSlot side="end" />
                 </HeaderBar>
                 {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
                 <Outlet />
               </HeaderSlotProvider>
             </SidebarInset>
+            <BottomBar
+              menuButton={drawerTrigger}
+              askButton={askButton}
+              asking={assistant.open}
+              onAdd={addWorkItem}
+              onAsk={assistant.show}
+            />
             <CommandPalette
               onAddWorkItem={addWorkItem}
               onAddProduct={addProduct}
@@ -402,6 +410,7 @@ export function AppShell() {
             {/* 会話は、ここに置いた部品が持つ。画面を移っても残る。離席中は、出さずに残す。 */}
             <Assistant
               panel={assistant}
+              narrowButton={askButton}
               hidden={awayOpen}
               path={pathname}
               isOverUsage={(now) => isOverUsageThreshold(factory, now)}

@@ -11,7 +11,6 @@ import { Separator } from "@/client/components/ui/separator";
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/client/components/ui/sheet";
@@ -28,7 +27,6 @@ import { cn } from "@/client/lib/utils";
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
@@ -164,9 +162,11 @@ function Sidebar({
   className,
   children,
   onCloseAutoFocus,
+  mobileTitle = "Sidebar",
   ...props
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right";
+  mobileTitle?: string;
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
   onCloseAutoFocus?: React.ComponentProps<
@@ -197,18 +197,19 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-          style={styleWithVariables({
-            "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-          })}
-          side={side}
+          // 下からせり上がる。親指の届く所に並べ、指で押せる高さにする。
+          className="max-h-[85dvh] gap-0 rounded-t-2xl bg-sidebar p-0 pb-[env(safe-area-inset-bottom)] text-sidebar-foreground [&_[data-sidebar=menu-button]]:min-h-11 [&_[data-sidebar=menu-button]]:text-[15px] [&>button]:hidden"
+          side="bottom"
+          aria-describedby={undefined}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+            <SheetTitle>{mobileTitle}</SheetTitle>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* 背の低い画面では、真ん中だけでなく、全体を流す。真ん中だけだと、プロダクトの並びが見えなくなる。 */}
+          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain [&_[data-slot=sidebar-content]]:flex-none [&_[data-slot=sidebar-content]]:overflow-visible [&_[data-slot=sidebar-footer]]:gap-1">
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     );

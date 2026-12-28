@@ -11,20 +11,16 @@ import { cn } from "@/client/lib/utils";
  * 作業項目の追加のダイアログを開くボタン。作業項目の一覧の、上の帯の右に置く。
  *
  * 全体の一覧(`/`)と、プロダクトのページの両方で使う。帯のほかのボタンと高さを揃え、主な操作として塗る。
+ * スマホの幅では出さない。下の帯の「追加」(`bottom-bar.tsx`)が代わりになる。
  */
 export function AddWorkItemButton() {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
   return (
-    // 狭い幅(sm 未満)では、アイコンだけにする。
-    // 名前は sr-only の文字で保ち、aria-label は重ねない。
     <Button
       asChild
       size="sm"
-      className={cn(
-        "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
-        MOTION_BUTTON_TRANSITION,
-      )}
+      className={cn("text-[13px] max-md:hidden", MOTION_BUTTON_TRANSITION)}
     >
       <m.button
         type="button"
@@ -32,7 +28,7 @@ export function AddWorkItemButton() {
         {...tapMotion(reduceMotion)}
       >
         <PlusIcon className="size-3.5" />
-        <span className="max-sm:sr-only">項目を追加</span>
+        項目を追加
       </m.button>
     </Button>
   );

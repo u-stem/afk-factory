@@ -127,12 +127,12 @@ export function FormDialog({
                 ref={contentRef}
                 style={style}
                 // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
-                // スマホの幅では、見えている範囲いっぱいに広げる。
+                // スマホの幅では、見えている範囲いっぱいに広げる。下端の操作は、ホームの線に重ねない。
                 // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
                 className={cn(
                   DIALOG_CONTENT_BASE,
                   wide && WIDE_CONTENT,
-                  "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
+                  "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]",
                 )}
                 // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
                 // すると、乗せて色が変わった項目だけが描き直されて、持ち上がったように見える。

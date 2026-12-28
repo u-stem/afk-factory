@@ -1,4 +1,4 @@
-import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
 import type { ReactNode, Ref } from "react";
 
@@ -53,7 +53,7 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
             "pointer-events-auto absolute top-2 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
             // 開いたときの行の右端(行の幅は --sidebar-width から、枠と SidebarHeader の左右の余白 2rem を引いた幅)。
             // --sidebar-width は開閉で変わらないので、幅が動く間も位置は変わらない。
-            // 引き出しは幅が動かず、--sidebar-width も引き出しの値になるので、行の右端に置く。
+            // 引き出しは幅が動かないので、行の右端に置く。
             isMobile ? "right-1" : "left-[calc(var(--sidebar-width)-4rem)]",
             MOTION_BUTTON_TRANSITION,
           )}
@@ -61,7 +61,7 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
           <m.button
             ref={ref}
             type="button"
-            aria-label="サイドバーを閉じる"
+            aria-label={isMobile ? "メニューを閉じる" : "サイドバーを閉じる"}
             aria-expanded={isMobile ? openMobile : open}
             inert={hidden}
             initial={false}
@@ -70,7 +70,7 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
             onClick={toggleSidebar}
             {...tapMotion(reduceMotion)}
           >
-            <PanelLeftCloseIcon />
+            {isMobile ? <XIcon /> : <PanelLeftCloseIcon />}
           </m.button>
         </Button>
       </SidebarTooltip>
@@ -145,46 +145,5 @@ export function SidebarLogoButton({
         </m.button>
       </SidebarMenuButton>
     </SidebarTooltip>
-  );
-}
-
-/**
- * スマホの幅で、本文の上端の帯の左に置く、サイドバー(引き出し)を開くボタン。
- *
- * 出すかどうかは、渡す `className` で決める(戻る先のない画面だけ)。指で押せるよう、44px 四方にする。
- * 引き出しを閉じ終えたら、`AppSidebar` が `ref` のこのボタンへフォーカスを戻す。
- */
-export function SidebarOpenButton({
-  ref,
-  className,
-}: {
-  ref: Ref<HTMLButtonElement>;
-  className: string;
-}) {
-  const { openMobile, setOpenMobile } = useSidebar();
-  const reduceMotion = usePrefersReducedMotion();
-
-  return (
-    <Button
-      asChild
-      variant="ghost"
-      size="icon"
-      className={cn(
-        "size-11 text-muted-foreground hover:text-foreground",
-        MOTION_BUTTON_TRANSITION,
-        className,
-      )}
-    >
-      <m.button
-        ref={ref}
-        type="button"
-        aria-label="サイドバーを開く"
-        aria-expanded={openMobile}
-        onClick={() => setOpenMobile(true)}
-        {...tapMotion(reduceMotion)}
-      >
-        <PanelLeftOpenIcon />
-      </m.button>
-    </Button>
   );
 }

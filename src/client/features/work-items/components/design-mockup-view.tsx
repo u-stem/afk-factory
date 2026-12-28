@@ -100,7 +100,7 @@ function EnlargeDialog({
               aria-describedby={undefined}
             >
               <m.div
-                className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-lg border bg-background shadow-lg outline-none max-sm:inset-0 max-sm:rounded-none max-sm:border-0"
+                className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-lg border bg-background shadow-lg outline-none max-sm:inset-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{
                   opacity: 1,
