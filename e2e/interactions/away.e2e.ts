@@ -204,6 +204,8 @@ test("an away in which only a scheduled check ran leads to its count and result"
     page.getByText("離れている間に、変わったことはありません"),
   ).toHaveCount(0);
 
+  // 見出しへフォーカスが移る前に押すと、キーが見出しに届き、リンクが動かない。
+  await expect(welcome).toBeFocused();
   await notice.press("Enter");
   await expect(
     page.getByRole("heading", { level: 1, name: "定期の確認" }),
