@@ -43,6 +43,7 @@ import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-sw
 import { useGithubSync } from "@/client/features/factory/hooks/use-github-sync";
 import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
 import { isOverUsageThreshold } from "@/client/features/factory/lib/usage";
+import { useRenewPhoneNotifications } from "@/client/features/phones/hooks/use-phone-notifications";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
@@ -175,9 +176,12 @@ export function AppShell() {
   const onPhone = useOnPhone();
   const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
-  // 通知は、開いている画面が出すので、閉じたスマホには届かない。届くように見えないよう、スマホでは入切も通知も出さない。
+  // スマホの通知は、Mac のサーバーが送る。入切は、スマホの設定の画面だけに置く(`usePhoneNotifications`)。
   const attention = factory?.attention;
-  const notifications = macOnly(useNotifications(macOnly(attention), awayNow));
+  const notifications = macOnly(
+    useNotifications(attention, { away: awayNow, onPhone }),
+  );
+  useRenewPhoneNotifications(onPhone);
   useNewPhoneToast(attention);
   const issueClosing = useIssueClosing();
   const stale = useStaleData();

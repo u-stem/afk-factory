@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { BlankEnv, ExtractSchema, MergeSchemaPath } from "hono/types";
 
 import type { PhonePush } from "@/server/application/phone-push";
 import { jsonBody } from "@/server/presentation/routes/validators";
@@ -38,3 +39,13 @@ export function phoneNotificationRoutes(
       return c.body(null, 204);
     });
 }
+
+/** 上のルートの、Hono RPC の型。登録したスマホの画面だけが使う。 */
+export type PhoneNotificationsAppType = Hono<
+  BlankEnv,
+  MergeSchemaPath<
+    ExtractSchema<ReturnType<typeof phoneNotificationRoutes>>,
+    "/api"
+  >,
+  "/api"
+>;
