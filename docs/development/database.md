@@ -3283,6 +3283,24 @@
 - 始まりと終わりの決め方は、[limits.md](../factory/limits.md) の「人の出番になるもの」にある
 - 古い行を消す時期は、「削除」にある
 
+### saved_filters
+
+| 列           | 型      | 意味                                 |
+| ------------ | ------- | ------------------------------------ |
+| `id`         | text    | 主キー。NOT NULL                     |
+| `name`       | text    | NOT NULL。一意。利用者が付けた名前   |
+| `filter`     | text    | NOT NULL。絞る条件の並びの JSON      |
+| `created_at` | integer | NOT NULL。保存した時刻。UTC のミリ秒 |
+
+- 名前を付けて保存した、タスクを絞る条件ごとに1行を持つ
+  - 画面のブラウザではなく DB に持つ
+    - Mac とスマホで、同じものを使うためである
+- 消したら、行を消す
+- `filter` の形は、API が受ける形と同じである
+  - 決まりは、次の `workFilter` にある
+    - `src/server/presentation/schemas/work-filter.ts`
+  - 読み戻したときに形が合わない行は、一覧から外して、ログに書く
+
 ## 列と制約の決まり
 
 - 種別と状態の列に CHECK 制約を付けない
