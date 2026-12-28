@@ -29,6 +29,7 @@
     - リポジトリの登録と、設定のファイルの用意: [docs/guide/repositories.md](./guide/repositories.md)
     - 1件足して、PR をマージするまでの案内: [docs/guide/first-work-item.md](./guide/first-work-item.md)
     - 状態の意味と、利用者がすること: [docs/guide/work-items.md](./guide/work-items.md)
+    - 一覧と履歴を絞る方法: [docs/guide/filter.md](./guide/filter.md)
     - 自動進行、上限、モデル、離席の使い方: [docs/guide/auto-run.md](./guide/auto-run.md)
     - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
     - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)

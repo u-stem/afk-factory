@@ -14,6 +14,10 @@ import {
   type WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  isInScope,
+  type ListScope,
+} from "@/client/features/work-items/lib/list-scope";
+import {
   afterIdOf,
   EMPTY_SAVE_QUEUE,
   hasDragMoved,
@@ -83,13 +87,13 @@ function findLink(id: string): HTMLElement | null {
  * 着手待ちのタスクの中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。読み上げは、見えている着手待ちの中の位置で言う。
  *
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
- * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
+ * @param scope 一覧に並べる範囲。並べ替えの順と読み上げの位置は、見えている行の中で数える。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つタスクを、並べ替えから除くのに使う。
  * @returns 画面に並べる順のタスクと、並べ替えの操作。
  */
 export function useWorkItemOrder(
   items: readonly WorkItemSummary[],
-  productId: string | undefined,
+  scope: ListScope,
   now: number,
 ): WorkItemOrder {
   const router = useRouter();
@@ -132,11 +136,13 @@ export function useWorkItemOrder(
     return item === undefined ? [] : [item];
   });
   const orderIds = ordered.map((item) => item.id);
-  const inScope = (id: string) =>
-    productId === undefined || byId.get(id)?.productId === productId;
+  const inScope = (id: string) => {
+    const item = byId.get(id);
+    return item !== undefined && isInScope(item, scope);
+  };
   // 全体の順から、並べ替えられるタスク(着手待ちで、見えているタスク)の ID を取り出す。
   const visibleOf = (order: readonly string[]) =>
-    reorderableIds(order, byId, productId, now);
+    reorderableIds(order, byId, scope, now);
   const movableIds = visibleOf(orderIds);
   // 一覧から消えた行と、絞って描かない行と、着手待ちでなくなった行は、影も外へ描かない。
   const raisedIds = new Set(

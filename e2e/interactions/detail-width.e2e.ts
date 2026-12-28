@@ -43,12 +43,12 @@ for (const width of [1280, 1920]) {
     for (const [path, title] of SCREENS) {
       await openScreen(page, path, title);
       const main = await page.getByRole("main").boundingBox();
-      const box = await heading(page).boundingBox();
+      const box = await page.locator("[data-page-heading]").boundingBox();
       const left = (box?.x ?? 0) - (main?.x ?? 0);
       const right = (main?.width ?? 0) - left - (box?.width ?? 0);
-      // 見出しは、枠の幅いっぱいに置かれる。スクロールバーの分だけ、差が出ることがある。
+      // 見出しの行は、枠の幅いっぱいに置かれる。スクロールバーの分だけ、差が出ることがある。
       expect(Math.abs(left - right), path).toBeLessThanOrEqual(2);
-      lefts.push(Math.round(box?.x ?? 0));
+      lefts.push(Math.round(await headingLeft(page)));
     }
 
     expect(new Set(lefts).size).toBe(1);

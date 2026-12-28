@@ -1,3 +1,4 @@
+import type { ListScope } from "@/client/features/work-items/lib/list-scope";
 import {
   finishedRowView,
   leftoverRowView,
@@ -41,15 +42,17 @@ export type ListSection = {
  * 監査が動いている終わった仕事は、最近終了したものに並べる。新しいものに入っていなければ、末尾に足す。
  * 上の区切りに並ぶ仕事は、最近終了したものに重ねない。
  *
- * @param input `items` は、終わっていないタスクのすべて(画面の並び順)。プロダクトで絞るのは、行を組み立てた後である。
+ * フィルターは、仕事ごとに当てる。親かサブタスクか、行に入れたレビューか監査のどれかが当たれば、その行を並べる。
+ *
+ * @param input `items` は、終わっていないタスクのすべて(画面の並び順)。絞るのは、行を組み立てた後である。
  *   `recent` は、絞った範囲の、終わった新しい順の仕事。並べる数(`RECENT_COUNT`)より多く渡すと、上の区切りに並ぶ分を埋める。`leftovers` は、絞った範囲の、元の Issue が残っているタスク。
- *   `productId` は、絞るプロダクトの ID。undefined なら絞らない。
+ *   `scope` は、一覧に並べる範囲。`scope.matches` は、残っている元の Issue のタスクも含む。
  */
 export function listSectionsOf({
   items,
   recent,
   leftovers,
-  productId,
+  scope: { productId, matches },
   now,
   fixLimit,
   factory,
@@ -57,7 +60,7 @@ export function listSectionsOf({
   readonly items: readonly WorkItemSummary[];
   readonly recent: readonly WorkItemSummary[];
   readonly leftovers: readonly LeftoverIssue[];
-  readonly productId: string | undefined;
+  readonly scope: ListScope;
   readonly now: number;
   readonly fixLimit: number | undefined;
   readonly factory: SectionFactory | undefined;
@@ -67,8 +70,18 @@ export function listSectionsOf({
     now,
     fixLimit,
   };
-  const inScope = (view: Pick<RowView, "productId">) =>
-    productId === undefined || view.productId === productId;
+  const inProduct = (one: { readonly productId: string | null }) =>
+    productId === undefined || one.productId === productId;
+  // レビューと監査は、元のタスクの行に入るので、行の ID からは引けない。
+  const attached = Map.groupBy(items, ({ origin }) => origin?.id);
+  const inScope = (view: RowView) =>
+    inProduct(view) &&
+    (matches === undefined ||
+      [
+        ...view.itemIds,
+        ...view.allChildren.map(({ id }) => id),
+        ...(attached.get(view.id) ?? []).map(({ id }) => id),
+      ].some((id) => matches.has(id)));
   // ファクトリーが閉じている途中の Issue には、人が選ぶことがない。
   const asking = leftovers.filter(
     ({ issueLeftover }) => issueLeftover.state !== "closing",
@@ -89,11 +102,13 @@ export function listSectionsOf({
   const auditing = new Map(
     list.auditing
       .map((row) => openRowView(row, "finished", context))
-      .filter(inScope)
       .map((view) => [view.id, view]),
   );
   const above = {
-    turn: [...(open.get("turn") ?? []), ...asking.map(leftoverRowView)],
+    turn: [
+      ...(open.get("turn") ?? []),
+      ...asking.map(leftoverRowView).filter(inScope),
+    ],
     live: open.get("live") ?? [],
     todo: open.get("todo") ?? [],
     held: open.get("held") ?? [],
@@ -112,7 +127,8 @@ export function listSectionsOf({
     recent: [
       ...finished,
       ...[...auditing.values()].filter(
-        ({ id }) => !listed.has(id) && !aboveIds.has(id),
+        (view) =>
+          inScope(view) && !listed.has(view.id) && !aboveIds.has(view.id),
       ),
     ],
   };
@@ -123,7 +139,7 @@ export function listSectionsOf({
     ...ids.map((id) => ({
       id,
       views: views[id],
-      note: workSectionNote(ids, id, items.filter(inScope), factory),
+      note: workSectionNote(ids, id, items.filter(inProduct), factory),
     })),
     ...(views.recent.length === 0
       ? []

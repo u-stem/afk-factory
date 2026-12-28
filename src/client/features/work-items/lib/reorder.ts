@@ -1,3 +1,7 @@
+import {
+  isInScope,
+  type ListScope,
+} from "@/client/features/work-items/lib/list-scope";
 import { waitsForStart } from "@/shared/start-after-text";
 import { type WorkListItem, workListOf } from "@/shared/work-rows";
 
@@ -89,14 +93,14 @@ export function stepSaveQueue(
  *
  * @param order 全体の順の ID。
  * @param items ID から引く、終わっていないタスクのすべて。ないもの(ほかで消されたタスク)は除く。
- * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
+ * @param scope 一覧に並べる範囲。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
  * @returns 並べ替えられるタスクの ID。全体の順のまま。
  */
 export function reorderableIds(
   order: readonly string[],
   items: ReadonlyMap<string, WorkListItem>,
-  productId: string | undefined,
+  scope: ListScope,
   now: number,
 ): string[] {
   const ordered = order.flatMap((id) => {
@@ -107,10 +111,7 @@ export function reorderableIds(
   return sections.flatMap(({ id, rows }) =>
     id === "todo"
       ? rows.flatMap(({ work, item }) =>
-          !waitsForStart(item, now) &&
-          (productId === undefined || work.productId === productId)
-            ? [work.id]
-            : [],
+          !waitsForStart(item, now) && isInScope(work, scope) ? [work.id] : [],
         )
       : [],
   );

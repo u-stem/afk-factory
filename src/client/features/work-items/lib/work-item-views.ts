@@ -22,35 +22,6 @@ export function parseDoneLimit(value: unknown): number | undefined {
 }
 
 /**
- * 履歴に並べるもの。選択欄に、この順で並べる。
- *
- * サーバーに頼む条件は、`fetchFinishedWorks` が決める。
- */
-export const DONE_VIEWS = ["work", "all"] as const;
-
-export type DoneView = (typeof DONE_VIEWS)[number];
-
-/** 履歴に、初めに並べるもの。ファクトリーが足したタスクで、頼んだ仕事の結果が埋もれないようにするため。 */
-export const DEFAULT_DONE_VIEW = "work" as const satisfies DoneView;
-
-/** 並べるものの、選択欄での名前。 */
-export const DONE_VIEW_LABELS = {
-  work: "作業",
-  all: "すべて",
-} as const satisfies Record<DoneView, string>;
-
-/**
- * 値を、履歴に並べるものとして読む。
- *
- * @param value URL の `show` か、選択欄の値。
- * @returns 並べるもの。読めない値と、既定のものは undefined。既定の値を URL に残さないため。
- */
-export function parseDoneView(value: unknown): DoneView | undefined {
-  const view = DONE_VIEWS.find((candidate) => candidate === value);
-  return view === DEFAULT_DONE_VIEW ? undefined : view;
-}
-
-/**
  * 「さらに表示」で次に読む件数を決める。
  *
  * @param limit 今読んでいる件数。

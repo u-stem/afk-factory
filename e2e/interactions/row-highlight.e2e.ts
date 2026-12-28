@@ -109,9 +109,22 @@ test("choosing what the history lists lights no row", async ({ page }) => {
   await expect(rows(page).first()).toBeVisible();
   const before = await rows(page).count();
 
-  await page.getByRole("combobox").click();
-  await page.getByRole("option", { name: "すべて" }).click();
+  await page.getByRole("button", { name: /^フィルター/ }).click();
+  await page.getByRole("menuitemradio", { name: "すべて" }).click();
   // 行が増えなければ、光る行もないので、増えたことを確かめておく。
+  await expect(rows(page).nth(before)).toBeVisible();
+
+  expect(await litRowsAfterFade(page)).toEqual([]);
+});
+
+test("clearing the filter of the list lights no row", async ({ page }) => {
+  const filter = JSON.stringify([{ field: "kind", values: ["bug"] }]);
+  await watchLitRows(page);
+  await openScreen(page, `/?filter=${encodeURIComponent(filter)}`, "タスク");
+  await expect(rows(page).first()).toBeVisible();
+  const before = await rows(page).count();
+
+  await page.getByRole("button", { name: "クリア" }).click();
   await expect(rows(page).nth(before)).toBeVisible();
 
   expect(await litRowsAfterFade(page)).toEqual([]);

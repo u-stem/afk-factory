@@ -22,6 +22,7 @@ import {
   fetchFinishedWorkItems,
   fetchFinishedWorks,
   fetchLeftoverIssues,
+  fetchOpenMatches,
   fetchRecording,
   fetchRepositorySetups,
   fetchRunLog,
@@ -825,9 +826,15 @@ describe("the reads that throw", () => {
     ],
     [
       "fetchFinishedWorks",
-      () => fetchFinishedWorks({ limit: 10, productId: "p-1", scope: "all" }),
+      () => fetchFinishedWorks({ limit: 10, productId: "p-1", filter: [] }),
       { works: [], hasMore: false },
       { works: [], hasMore: false },
+    ],
+    [
+      "fetchOpenMatches",
+      () => fetchOpenMatches([]),
+      { ids: ["a"] },
+      new Set(["a"]),
     ],
     ["fetchCiFiles", () => fetchCiFiles(ID, RUN), { files: [] }, { files: [] }],
     [
@@ -943,9 +950,9 @@ describe("the reads that throw", () => {
     ],
     [
       "fetchFinishedWorks",
-      () =>
-        fetchFinishedWorks({ limit: 10, productId: undefined, scope: "work" }),
+      () => fetchFinishedWorks({ limit: 10, productId: undefined, filter: [] }),
     ],
+    ["fetchOpenMatches", () => fetchOpenMatches([])],
   ])("%s throws a RequestFailure for a 500", async (_name, call) => {
     stubFetch(answerOf(500));
 
@@ -1014,14 +1021,18 @@ describe("fetchCiFileContent", () => {
 });
 
 test.each([
-  [undefined, "work", { filter: '[{"field":"routine","is":false}]' }],
-  ["p-1", "all", { filter: "[]", productId: "p-1" }],
+  [
+    undefined,
+    [{ field: "routine", is: false }],
+    { filter: '[{"field":"routine","is":false}]' },
+  ],
+  ["p-1", [], { filter: "[]", productId: "p-1" }],
 ] as const)(
-  "asks for the finished works (%p, %s)",
-  async (productId, scope, expected) => {
+  "asks for the finished works (%p, %j)",
+  async (productId, filter, expected) => {
     const fetch = stubFetch(answerOf(200, { works: [], hasMore: false }));
 
-    await fetchFinishedWorks({ limit: 10, productId, scope });
+    await fetchFinishedWorks({ limit: 10, productId, filter });
 
     const sent = fetch.mock.calls[0]?.[0];
     if (typeof sent !== "string") throw new Error("No URL was sent");
@@ -1030,6 +1041,18 @@ test.each([
     ).toEqual({ limit: "10", ...expected });
   },
 );
+
+test("asks for the open items that match", async () => {
+  const fetch = stubFetch(answerOf(200, { ids: [] }));
+
+  await fetchOpenMatches([{ field: "issue", is: true }]);
+
+  const sent = fetch.mock.calls[0]?.[0];
+  if (typeof sent !== "string") throw new Error("No URL was sent");
+  expect(
+    Object.fromEntries(new URL(sent, "http://localhost").searchParams),
+  ).toEqual({ filter: '[{"field":"issue","is":true}]' });
+});
 
 describe("searching the finished items", () => {
   test("sends the words", async () => {

@@ -74,3 +74,10 @@ export const SHEET_SPRING: Transition = {
   stiffness: 420,
   damping: 42,
 };
+
+/** 下から出る面が下がる動き。見えなくなったら終える。終わるまで、後ろの画面を押せないためである。 */
+export const SHEET_EXIT: Transition = {
+  ...SHEET_SPRING,
+  restDelta: 1,
+  restSpeed: 100,
+};
