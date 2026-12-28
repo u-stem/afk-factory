@@ -17,7 +17,7 @@ import { workItemRef } from "@/shared/work-item-ref";
 /** 札で選ぶ欄。画像のほかは、エラーを結ぶ欄(`ErrorField`)と同じ名前である。 */
 export type ComposerField = keyof ShownFields | "kind" | "images";
 
-/** スマホの入力の画面の、キーボードのすぐ上に並べる札。 */
+/** 説明の下に並べる札。スマホでは、キーボードのすぐ上になる。 */
 export type ComposerChip = {
   readonly field: ComposerField;
   /** 札に出す文。選んでいない欄は、短い名前を出す。 */
@@ -28,7 +28,7 @@ export type ComposerChip = {
   readonly chosen: boolean;
 };
 
-/** 種別ごとの面の見出しにもなる、欄の名前。 */
+/** 欄の名前。スマホの面の見出しにもなる。 */
 export const COMPOSER_FIELD_LABELS = {
   productId: FIELD_LABELS.productId,
   repository: FIELD_LABELS.repository,
@@ -53,7 +53,7 @@ type ChipInput = {
   readonly product: ProductOption | undefined;
   /** 選んだリポジトリの `owner/name`。未定なら null。 */
   readonly repository: string | null;
-  /** 付けている画像の枚数。画像を付けられない画面(編集)では undefined。 */
+  /** 付けている画像の枚数。画像の札を出さない画面では undefined。 */
   readonly imageCount: number | undefined;
   /** 今の時刻。開始日時の年を省くかを決める。 */
   readonly now: Date;
@@ -144,14 +144,6 @@ function extraChips({
           chosen: true,
         },
     {
-      field: "recording",
-      text: recording ? COMPOSER_FIELD_LABELS.recording : "録画",
-      name: recording
-        ? nameOf("recording", RECORDING_ON_TEXT)
-        : COMPOSER_FIELD_LABELS.recording,
-      chosen: recording,
-    },
-    {
       field: "startAfter",
       text: starts ?? COMPOSER_FIELD_LABELS.startAfter,
       name:
@@ -160,11 +152,22 @@ function extraChips({
           : nameOf("startAfter", starts),
       chosen: starts !== undefined,
     },
+    {
+      field: "recording",
+      text: recording ? COMPOSER_FIELD_LABELS.recording : "録画",
+      name: recording
+        ? nameOf("recording", RECORDING_ON_TEXT)
+        : COMPOSER_FIELD_LABELS.recording,
+      chosen: recording,
+    },
   ];
 }
 
 /**
- * スマホの入力の画面に並べる札を作る。並びは、パソコンの欄の順と同じにする。
+ * 説明の下に並べる札を作る。
+ *
+ * 並びは、エラーのある最初の欄を決める順(`FIELD_ORDER`)と同じにする。
+ * 録画は、リポジトリによって出入りするので、最後に置く。
  *
  * @param input 今の入力と、欄を出す条件。
  * @returns 出す札。種別は、いつも出す。

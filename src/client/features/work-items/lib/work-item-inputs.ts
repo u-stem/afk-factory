@@ -7,7 +7,7 @@ import type { ProductOption } from "@/client/features/work-items/lib/work-item-p
 import type { TextPart } from "@/client/lib/text-parts";
 import type { FlowPattern } from "@/shared/flow-pattern";
 
-/** タスクの入力の値と、それを変える関数。パソコンの欄(`WorkItemFields`)と、スマホの入力の画面(`WorkItemComposer`)が受ける。 */
+/** タスクの入力の値と、それを変える関数。窓の紙(`WorkItemPaper`)と、スマホの入力の画面(`WorkItemComposer`)と、札が受ける。 */
 export type WorkItemInputs = {
   values: WorkItemFormValues;
   errors: FormErrors;

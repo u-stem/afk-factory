@@ -23,8 +23,6 @@ const SAVED = {
   description: "Body",
 };
 
-const TEMPLATE = descriptionTemplate("feature");
-
 const { title: _title, ...withoutTitle } = SAVED;
 const { kind: _kind, ...withoutKind } = SAVED;
 
@@ -235,7 +233,7 @@ describe("serializeDraft", () => {
   test("saves the title, kind and description without a product that was not chosen", () => {
     const values = { ...createEmptyForm(), title: "Title" };
     expect(serializeDraft(values)).toBe(
-      draftOf({ title: "Title", kind: "feature", description: TEMPLATE }),
+      draftOf({ title: "Title", kind: "feature", description: "" }),
     );
   });
 
@@ -260,7 +258,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: TEMPLATE,
+        description: "",
         productId: null,
       }),
     );
@@ -277,7 +275,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: TEMPLATE,
+        description: "",
         repository: "acme/web",
       }),
     );
@@ -291,7 +289,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: TEMPLATE,
+        description: "",
         causedBy,
       }),
     );
@@ -310,7 +308,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: TEMPLATE,
+        description: "",
         causedBy: { id: "item-16", number: 16, title: "Login" },
       }),
     );

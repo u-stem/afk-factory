@@ -1,94 +1,41 @@
 import type { ReactNode } from "react";
 
-import { FieldError, FieldHint } from "@/client/components/form-feedback";
-import { PlainTextarea } from "@/client/components/plain-textarea";
+import { FieldError } from "@/client/components/form-feedback";
+import { DescriptionField } from "@/client/features/work-items/components/description-field";
+import { TitleField } from "@/client/features/work-items/components/title-field";
+import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
-import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemInputs } from "@/client/features/work-items/lib/work-item-inputs";
-import { isComposing } from "@/client/lib/keyboard";
-import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 /**
  * スマホの入力の画面の本文。題と説明を、枠なしで、1枚の紙のように書く。
  *
  * ほかの欄は、下に並ぶ札(`ComposerChips`)から選ぶ。
- * 説明の欄は、残りの高さを使う。空いている所のどこを押しても、書き始められるようにするため。
- * 題は折り返して、終わりまで見せる。改行は入れさせない。
+ * 題も、説明と一緒に流す。キーボードが出ている間は、見える高さが足りないため。
  *
- * @param description 説明の欄に見せる文(`useComposer`)。
- * @param hint 説明が空の間に、薄く出す案内。
  * @param errorId 欄のエラーの文の ID を作る関数。
  * @param children 説明の下に置くもの(画像の並び)。
  */
 export function WorkItemComposer({
   inputs,
-  description,
-  hint,
   errorId,
   children,
 }: {
   inputs: WorkItemInputs;
-  description: string;
-  hint: string;
   errorId: (field: ErrorField) => string;
   children: ReactNode;
 }) {
-  const { values, errors, elements, session, questionLockedNote } = inputs;
-  const locked = questionLockedNote !== undefined;
-  const noteId = `${errorId("title")}-note`;
-  const invalid = (field: ErrorField) =>
-    errors.fields[field] === undefined
-      ? {}
-      : { "aria-invalid": true, "aria-describedby": errorId(field) };
+  const { errors, elements, session, questionLockedNote } = inputs;
   return (
     <div className="flex min-h-full flex-col">
-      <PlainTextarea
-        ref={(textarea) => {
-          elements.title = textarea;
-        }}
-        rows={1}
-        aria-label={FIELD_LABELS.title}
-        placeholder={FIELD_LABELS.title}
-        value={values.title}
-        readOnly={locked}
-        // 貼り付けた文の改行は、空白にする。題は1行の文である。
-        onChange={(event) =>
-          inputs.onTitleChange(event.target.value.replaceAll(/\s*\n\s*/g, " "))
-        }
-        onKeyDown={(event) => {
-          const native = event.nativeEvent;
-          if (event.key !== "Enter" || isComposing(native)) return;
-          event.preventDefault();
-          if (isPlainEnter(native)) elements.description?.focus();
-        }}
-        {...invalid("title")}
-        {...(locked ? { "aria-describedby": noteId } : {})}
-        enterKeyHint="next"
-        autoComplete="off"
+      <TitleField
+        inputs={inputs}
+        errorId={errorId}
+        onEnter={() => focusInput(elements.description)}
         className="text-2xl leading-snug font-bold"
       />
-      <FieldError
-        key={session}
-        id={errorId("title")}
-        message={errors.fields.title}
-      />
-      <FieldHint
-        key={`question-${session}`}
-        id={noteId}
-        message={questionLockedNote}
-      />
-      {!locked && (
-        <PlainTextarea
-          ref={(textarea) => {
-            elements.description = textarea;
-          }}
-          aria-label={FIELD_LABELS.description}
-          placeholder={hint}
-          value={description}
-          onChange={(event) => inputs.onDescriptionChange(event.target.value)}
-          {...invalid("description")}
-          className="mt-3 min-h-24 shrink-0 grow basis-auto text-[17px] leading-relaxed"
-        />
+      {questionLockedNote === undefined && (
+        <DescriptionField inputs={inputs} errorId={errorId} className="mt-3" />
       )}
       <FieldError
         key={`description-${session}`}

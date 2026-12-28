@@ -21,7 +21,11 @@ import {
   useSeededAddDialog,
 } from "@/client/hooks/use-seeded-add-dialog";
 import type { Destination } from "@/client/lib/audit-item-destination";
-import { finishDescription } from "@/shared/description-template";
+import {
+  finishDescription,
+  usesTemplate,
+  withTemplate,
+} from "@/shared/description-template";
 
 type DialogProps = {
   products: readonly ProductOption[];
@@ -35,7 +39,7 @@ type DialogProps = {
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次のタスクを書けるようにする。
  * 「続けて追加」は、開くたびにオフから始める。
  * 画像は、選ぶ、貼り付ける、落とす、のどれでも付けられる。閉じても、ページを開いている間は残る。
- * 幅ごとの形は、`WorkItemDialog` が決める。
+ * 形は、`WorkItemDialog` が決める。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
  * `pageProductId` は、開いている画面がプロダクトのページなら、そのプロダクトの ID。プロダクトの初期値に使う。
  * `setups` は、登録したリポジトリごとの状態。選んだリポジトリに合う種別だけを選べるようにすることと、録画の欄を出すかを決めることに使う。
@@ -143,13 +147,12 @@ function AddDialog({
           ? seedNote(origin.seed)
           : "質問されなくても進められるように書きます。"
       }
-      showsDescriptionOnPhone={seeded}
+      showsDescription={seeded}
       lifecycle={lifecycle}
       onSave={() => {
         void form.save(continuous);
       }}
       emptied={form.emptied}
-      wide
       images={{ attached: form.attached, dragging }}
       controls={{
         save: { label: "追加", saving: form.saving, pending: form.pending },
@@ -164,7 +167,12 @@ function AddDialog({
         keepAdding: seeded
           ? undefined
           : { checked: continuous, onChange: setContinuous },
-        offersTemplate: true,
+        insertHeadings: usesTemplate(values.description)
+          ? undefined
+          : () =>
+              form.setDescription(
+                withTemplate(values.kind, values.description),
+              ),
         notice,
         formError: errors.form,
         failures: form.failures,
@@ -196,7 +204,7 @@ function AddDialog({
         showsRecording: form.showsRecording,
         onRecordingChange: form.setRecording,
         onStartAfterChange: form.setStartAfter,
-        // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
+        // プレビューには、保存される説明を出す。見出しを入れただけなら、空の表示になる。
         previewOf: finishDescription,
       }}
     />

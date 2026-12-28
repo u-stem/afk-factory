@@ -2,13 +2,11 @@
 // 日と時刻は、どれもこの端末の時間帯で読む。
 
 import { startAfterInputOf } from "@/client/features/work-items/lib/start-after-input";
-import { formatDate } from "@/shared/date-format";
+import { formatDateTime } from "@/shared/date-format";
 import { START_AFTER_MAX_DAYS } from "@/shared/start-after-text";
 
 // 初めて日を選んだときの時刻。候補の「明日の朝」と同じにする。
 const DEFAULT_HOUR = 9;
-
-const weekdayFormat = new Intl.DateTimeFormat("ja-JP", { weekday: "short" });
 
 function dayOf(date: Date, daysLater = 0): Date {
   return new Date(
@@ -40,7 +38,7 @@ export function startAfterDate(value: string): Date | undefined {
 }
 
 /**
- * 付けた開始日時を、引き金に出す文にする(`12月23日（水） 9:00`)。
+ * 付けた開始日時を、札に出す文にする(`12月23日 9:00 から`)。一覧の行と、同じ言い方にする。
  *
  * @param value 開始日時の値。
  * @param now 今の時刻。今年でなければ、年を添える。
@@ -48,9 +46,7 @@ export function startAfterDate(value: string): Date | undefined {
  */
 export function startAfterLabel(value: string, now: Date): string {
   const date = startAfterDate(value);
-  if (date === undefined) return value;
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${formatDate(date, now)}（${weekdayFormat.format(date)}） ${date.getHours()}:${minutes}`;
+  return date === undefined ? value : `${formatDateTime(date, now)} から`;
 }
 
 /**

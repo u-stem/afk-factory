@@ -24,7 +24,7 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { cn } from "@/client/lib/utils";
-import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。
@@ -83,11 +83,6 @@ export function KindIcon({
 }) {
   const Icon = KIND_ICONS[kind];
   return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
-}
-
-/** 種別を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
-export function KindLabel({ kind }: { kind: WorkItemKind }) {
-  return <IconLabel icon={KIND_ICONS[kind]} text={KIND_LABELS[kind]} />;
 }
 
 /** 状態を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */

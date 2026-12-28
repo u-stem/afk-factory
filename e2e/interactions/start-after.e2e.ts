@@ -19,6 +19,8 @@ const TITLE = "セールの案内を出す";
 const RENAMED = "セールの案内を早めに出す";
 const ADDED_PRODUCT = "閉じている間に足したプロダクト";
 const FIELD = "開始日時";
+// 付ける前は欄の名前だけ、付けた後は日時も、名前に入る。
+const CHIP = { name: /^開始日時/ };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // 今から指定した日数だけ離れた日の、17:00。
@@ -70,15 +72,15 @@ function tomorrowMorning(): Date {
   return at;
 }
 
-// 引き金に出る日時。年は、明日が来年になる大晦日だけ付く。
-function triggerText(at: Date): RegExp {
+// 札に出る日時。年は、明日が来年になる大晦日だけ付く。
+function chipText(at: Date): RegExp {
   const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
   return new RegExp(
-    `^(?:\\d+年)?${at.getMonth() + 1}月${at.getDate()}日（.）\\s*${time}$`,
+    `^(?:\\d+年)?${at.getMonth() + 1}月${at.getDate()}日 ${time} から$`,
   );
 }
 
-// 「開始日時を付ける」を押し、先頭の候補にフォーカスが移るまで待つ。
+// まだ付けていない「開始日時」の札を押し、先頭の候補にフォーカスが移るまで待つ。
 async function openPicker(page: Page, open: Locator): Promise<void> {
   await open.press("Enter");
   await expect(
@@ -124,17 +126,16 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "タスクを追加" });
     await page.keyboard.type(TITLE);
-    const open = dialog.getByRole("button", { name: "開始日時を付ける" });
-    await openPicker(page, open);
+    const trigger = dialog.getByRole("button", CHIP);
+    await openPicker(page, trigger);
     await tabTo(page, currentDay(page));
     await pickDaysFromToday(page, 2);
     // 日を選んでも閉じず、選んだ日にフォーカスが残る。
-    const trigger = dialog.getByLabel(FIELD, { exact: true });
     await expect(timeOf(page)).toHaveValue("09:00");
     await expect(currentDay(page)).toBeFocused();
     await tabTo(page, timeOf(page));
     await page.keyboard.type("0500PM");
-    await expect(trigger).toHaveText(triggerText(first));
+    await expect(trigger).toHaveText(chipText(first));
 
     // Esc は、ポップオーバーだけを閉じる。
     await page.keyboard.press("Escape");
@@ -163,12 +164,23 @@ test("a start time is set, changed and removed with the keyboard", async ({
   ).toBeVisible();
   const edit = page.getByRole("button", { name: "編集" });
   const dialog = page.getByRole("dialog", { name: "タスクを編集" });
-  const trigger = dialog.getByLabel(FIELD, { exact: true });
+  const trigger = dialog.getByRole("button", CHIP);
   const refused = dialog.getByText(
     "今より後で、366日以内の日時にしてください。",
   );
+  const removeStart = async () => {
+    await trigger.press("Enter");
+    await tabTo(
+      page,
+      pickerOf(page).getByRole("button", { name: "開始日時を消す" }),
+    );
+    await page.keyboard.press("Enter");
+    await expect(pickerOf(page)).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveText(FIELD);
+  };
 
-  await test.step("a time that passed is refused under the field, and the item stays as it was", async () => {
+  await test.step("a time that passed is refused above the chips, and the item stays as it was", async () => {
     await edit.press("Enter");
     await trigger.press("Enter");
     // 付いているときは、選んである日から始まる。
@@ -198,7 +210,7 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await tabTo(page, timeOf(page));
     await page.keyboard.type("0500PM");
     await page.keyboard.press("Escape");
-    await expect(trigger).toHaveText(triggerText(second));
+    await expect(trigger).toHaveText(chipText(second));
     await page.keyboard.press("Control+Enter");
     await expect(dialog).toBeHidden();
 
@@ -242,24 +254,19 @@ test("a start time is set, changed and removed with the keyboard", async ({
 
   await test.step("a removal is kept in the draft", async () => {
     await edit.press("Enter");
-    await dialog.getByRole("button", { name: "開始日時を消す" }).press("Enter");
-    await expect(
-      dialog.getByRole("button", { name: "開始日時を付ける" }),
-    ).toBeFocused();
+    await removeStart();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
     await edit.press("Enter");
-    await expect(
-      dialog.getByRole("button", { name: "開始日時を付ける" }),
-    ).toBeVisible();
+    await expect(trigger).toHaveText(FIELD);
     await dialog.getByRole("button", { name: "破棄" }).press("Enter");
     await expect(dialog).toBeHidden();
   });
 
   await test.step("remove it", async () => {
     await edit.press("Enter");
-    await dialog.getByRole("button", { name: "開始日時を消す" }).press("Enter");
+    await removeStart();
     await page.keyboard.press("Control+Enter");
     await expect(dialog).toBeHidden();
 
@@ -278,7 +285,7 @@ test("two presses of Enter set tomorrow morning", async ({ factory, page }) => {
   const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
 
-  await dialog.getByRole("button", { name: "開始日時を付ける" }).press("Enter");
+  await dialog.getByRole("button", CHIP).press("Enter");
   // 年は、明日が来年になる大晦日だけ付く。
   await expect(
     pickerOf(page).getByRole("button", {
@@ -290,10 +297,10 @@ test("two presses of Enter set tomorrow morning", async ({ factory, page }) => {
   ).toHaveCount(0);
   await page.keyboard.press("Enter");
 
-  const trigger = dialog.getByLabel(FIELD, { exact: true });
+  const trigger = dialog.getByRole("button", CHIP);
   await expect(pickerOf(page)).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveText(triggerText(tomorrowMorning()));
+  await expect(trigger).toHaveText(chipText(tomorrowMorning()));
   await page.keyboard.press("Control+Enter");
   await expect(dialog).toBeHidden();
   expect((await onlyItem(factory.url)).startAfter).toBe(
@@ -309,10 +316,7 @@ test("saving right after picking a choice keeps its time", async ({
   await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
-  await focusTomorrow(
-    page,
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  );
+  await focusTomorrow(page, dialog.getByRole("button", CHIP));
 
   // ポップオーバーが閉じる動きを待たずに保存する。
   await page.keyboard.press("Enter");
@@ -332,17 +336,14 @@ test("the save shortcut on a choice only picks it", async ({
   await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await page.keyboard.type(TITLE);
-  await focusTomorrow(
-    page,
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  );
+  await focusTomorrow(page, dialog.getByRole("button", CHIP));
 
   await page.keyboard.press("Control+Enter");
 
-  const trigger = dialog.getByLabel(FIELD, { exact: true });
+  const trigger = dialog.getByRole("button", CHIP);
   await expect(pickerOf(page)).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveText(triggerText(tomorrowMorning()));
+  await expect(trigger).toHaveText(chipText(tomorrowMorning()));
   expect(await listItems(factory.url)).toHaveLength(0);
 });
 
@@ -358,10 +359,7 @@ test("a save refused while the picker closes keeps the focus on the field with t
   });
   await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-  await focusTomorrow(
-    page,
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  );
+  await focusTomorrow(page, dialog.getByRole("button", CHIP));
   await page.keyboard.press("Enter");
 
   await page.keyboard.press("Control+Enter");
@@ -383,11 +381,8 @@ test("the calendar and the time field keep to the days and times that can be pic
   await openScreen(page, factory.url, "タスク");
   await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-  const trigger = dialog.getByLabel(FIELD, { exact: true });
-  await openPicker(
-    page,
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  );
+  const trigger = dialog.getByRole("button", CHIP);
+  await openPicker(page, dialog.getByRole("button", CHIP));
   const picker = pickerOf(page);
   // 開く動きの拡大に左右されない高さで比べる。
   const height = () =>
@@ -408,11 +403,11 @@ test("the calendar and the time field keep to the days and times that can be pic
   await expect(picker.getByText(timeNote)).toBeVisible();
   await page.keyboard.type("0500PM");
   await expect(timeOf(page)).toHaveValue("");
-  await expect(trigger).toBeHidden();
+  await expect(trigger).toHaveText(FIELD);
 
   // 9:00 を過ぎた今日は、次の正時から始める。
   await dayButton(page, "12月30日").press("Enter");
-  await expect(trigger).toHaveText("12月30日（水） 15:00");
+  await expect(trigger).toHaveText("12月30日 15:00 から");
   await expect(picker.getByText(timeNote)).toBeHidden();
   await expect(timeOf(page)).toHaveAccessibleDescription("");
   expect(await height()).toBe(opened);
@@ -421,7 +416,7 @@ test("the calendar and the time field keep to the days and times that can be pic
   await tabTo(page, timeOf(page));
   await page.keyboard.press("Backspace");
   await expect(timeOf(page)).toHaveValue("");
-  await expect(trigger).toHaveText("12月30日（水） 15:00");
+  await expect(trigger).toHaveText("12月30日 15:00 から");
   await page.keyboard.press("Shift+Tab");
   await expect(timeOf(page)).toHaveValue("15:00");
 
@@ -429,7 +424,7 @@ test("the calendar and the time field keep to the days and times that can be pic
   await tabTo(page, currentDay(page));
   await pickDaysFromToday(page, 2);
   await expect(caption).toHaveText("2027年1月");
-  await expect(trigger).toHaveText("2027年1月1日（金） 15:00");
+  await expect(trigger).toHaveText("2027年1月1日 15:00 から");
   await expect(currentDay(page)).toBeFocused();
   expect(await height()).toBe(opened);
 
@@ -457,13 +452,13 @@ test("the calendar and the time field keep to the days and times that can be pic
   await expect(dayButton(page, "12月31日")).toBeDisabled();
   expect(await height()).toBe(opened);
 
-  // いちばん長い日時も、2つの欄に分けた幅でも、1列の幅でも、省かずに出す。
+  // いちばん長い日時も、どの幅でも、省かずに出す。
   await dayButton(page, "12月30日").press("Enter");
   await tabTo(page, timeOf(page));
   await page.keyboard.type("0900PM");
   await page.keyboard.press("Enter");
   await expect(picker).toBeHidden();
-  const label = trigger.getByText("2027年12月30日（木） 21:00");
+  const label = trigger.getByText("2027年12月30日 21:00 から");
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(label).toBeVisible();
@@ -508,7 +503,7 @@ test("an item moves from the end of the queue to its place at its start time, wi
   await expect(queued).toHaveCount(3);
 });
 
-test("the field goes back to its button for the next item when adding continues", async ({
+test("the start time is not carried over to the next item when adding continues", async ({
   factory,
   page,
 }) => {
@@ -518,10 +513,7 @@ test("the field goes back to its button for the next item when adding continues"
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await dialog.getByRole("switch", { name: "続けて追加" }).press("Space");
   await title.fill(TITLE);
-  await focusTomorrow(
-    page,
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  );
+  await focusTomorrow(page, dialog.getByRole("button", CHIP));
   await page.keyboard.press("Enter");
   await expect(pickerOf(page)).toBeHidden();
 
@@ -529,8 +521,5 @@ test("the field goes back to its button for the next item when adding continues"
 
   await expect(title).toHaveValue("");
   await expect(title).toBeFocused();
-  await expect(dialog.getByLabel(FIELD, { exact: true })).toBeHidden();
-  await expect(
-    dialog.getByRole("button", { name: "開始日時を付ける" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", CHIP)).toHaveText(FIELD);
 });

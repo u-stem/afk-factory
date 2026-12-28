@@ -1,13 +1,12 @@
 import { useRef } from "react";
 
 import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
-import { focusPatternField } from "@/client/features/work-items/lib/pattern-focus";
 
 /** フォーカスを移す先の要素。ダイアログの部品が、描画のたびに ref で登録する。 */
 export type FormElements = {
-  title: HTMLInputElement | HTMLTextAreaElement | null;
-  kind: HTMLElement | null;
-  pattern: HTMLElement | null;
+  title: HTMLTextAreaElement | null;
+  kind: HTMLButtonElement | null;
+  pattern: HTMLButtonElement | null;
   product: HTMLButtonElement | null;
   repository: HTMLButtonElement | null;
   causedBy: HTMLButtonElement | null;
@@ -21,48 +20,32 @@ export type FormElements = {
  *
  * @param input 移す先の入力欄。null なら何もしない。
  */
-export function focusInput(
-  input: HTMLInputElement | HTMLTextAreaElement | null,
-) {
+export function focusInput(input: HTMLTextAreaElement | null) {
   if (input === null) return;
   input.focus();
   const end = input.value.length;
   input.setSelectionRange(end, end);
 }
 
-// 要素へそのままフォーカスを移す欄と、その要素。ほかの欄は、`focusField` が移す所を決める。
-const PLAIN_FOCUS = {
+/** 札から選ぶ欄と、その札を登録する名前。 */
+export const CHIP_ELEMENTS = {
   productId: "product",
   repository: "repository",
+  kind: "kind",
   causedBy: "causedBy",
+  pattern: "pattern",
   recording: "recording",
   startAfter: "startAfter",
 } as const satisfies Record<
-  Exclude<ErrorField, "title" | "kind" | "pattern" | "description">,
+  Exclude<ErrorField, "title" | "description">,
   keyof FormElements
 >;
 
 function focusField(field: ErrorField, elements: FormElements) {
-  switch (field) {
-    case "title":
-      focusInput(elements.title);
-      return;
-    case "kind": {
-      const chosen = elements.kind?.querySelector<HTMLElement>(
-        '[role="radio"][data-state="checked"]',
-      );
-      // スマホの札は、中に選択肢を持たない。札そのものへ移す。
-      (chosen ?? elements.kind)?.focus();
-      return;
-    }
-    case "pattern":
-      focusPatternField(elements.pattern);
-      return;
-    case "description":
-      focusInput(elements.description);
-      return;
-    default:
-      elements[PLAIN_FOCUS[field]]?.focus();
+  if (field === "title" || field === "description") {
+    focusInput(elements[field]);
+  } else {
+    elements[CHIP_ELEMENTS[field]]?.focus();
   }
 }
 
@@ -70,8 +53,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * タスクの入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
- *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ(なければ欄そのものへ)、パターンでは最初のチェックボックスへ(なければ欄の箱へ)移す。
- *   プロダクトとリポジトリと原因のタスクでは選択欄の引き金へ、録画ではチェックボックスへ、開始日時では日時を選ぶボタンへ移す。
+ *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、ほかの欄では、その欄の札へ移す。
  */
 export function useFormElements() {
   const elements = useRef<FormElements>({

@@ -1,5 +1,5 @@
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { type Ref, useId, useState } from "react";
+import { CheckIcon } from "lucide-react";
+import { useState } from "react";
 
 import {
   Command,
@@ -8,17 +8,8 @@ import {
   CommandItem,
   CommandList,
 } from "@/client/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/client/components/ui/popover";
 import { Skeleton } from "@/client/components/ui/skeleton";
-import {
-  type CauseCandidateState,
-  useCauseCandidates,
-} from "@/client/features/work-items/hooks/use-cause-candidates";
-import { SELECT_TRIGGER_CLASS } from "@/client/features/work-items/lib/select-trigger-class";
+import type { CauseCandidateState } from "@/client/features/work-items/hooks/use-cause-candidates";
 import {
   CAUSE_FINISHED_LIMIT,
   type CauseChoice,
@@ -29,17 +20,12 @@ import {
   withChosenCause,
 } from "@/client/features/work-items/lib/work-item-cause";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
-import { isComposing } from "@/client/lib/keyboard";
 import { cn } from "@/client/lib/utils";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
 // 選ばないことを表す、一覧の行の値。「なし」と打つと、この行が当たる。
 const NONE_VALUE = "なし";
-
-// 一覧の高さの上限。行は 2rem なので、8行と、続きがあると分かるよう、9行目の半分を見せる。
-// 引き金が画面の下の方にあると、一覧は上に開く。高くすると、上の欄を覆ってしまう。
-const LIST_MAX_HEIGHT = "max-h-[17.25rem]";
 
 // 候補の行。スマホの面では、指で押せる高さ(44px)にする。
 const ROW = "gap-2 max-md:min-h-11 max-md:px-3 max-md:text-read";
@@ -68,7 +54,9 @@ function ChoiceText({ choice }: { choice: CauseChoice }) {
 }
 
 /**
- * 原因のタスクを選ぶ、検索の欄と一覧。選択欄のポップオーバー(`CausePicker`)と、スマホの面が使う。
+ * 原因のタスクを選ぶ、検索の欄と一覧。札の隣に開く面(`FieldMenu`)と、スマホの面が使う。
+ *
+ * 数が増えるので、種別のような、検索のない並びにはしない。
  *
  * 打った文字は、番号とタイトルと状態に部分一致する(`matchesCauseSearch`)。↑ と ↓ で候補を移り、Enter で選ぶ(cmdk)。
  * 終わった新しいタスクを先に出し、先頭に「なし」を置く。「なし」は、打った文字で絞ると隠れる。選ぶと結びを外す。
@@ -187,100 +175,5 @@ export function CauseList({
         </p>
       )}
     </Command>
-  );
-}
-
-/**
- * 不具合のタスクの原因のタスクを、実装のタスク(機能、不具合、改善)から1つ選ぶ。
- *
- * 数が増えるので、種別のようなボタンの並びにも、検索のない選択欄にもしない。押すと、検索の欄のある一覧(`CauseList`)が、引き金の下に開く。
- * Esc で閉じる。一覧は、開くたびに読む(`useCauseCandidates`)。一覧の高さには上限があり、越えた分は流す。
- * 引き金は、選んだタスクの番号とタイトルを出す。長いタイトルは、引き金の幅で切る。
- *
- * @param ref 引き金。エラーのときに、フォーカスを移す先。
- * @param id 引き金の ID。欄の名前の `label` が指す。
- * @param value 選んでいるタスク。選んでいなければ null。
- * @param onChange 選んだときに呼ぶ。「なし」を選んだときは null を渡す。
- * @param selfId 編集しているタスクの ID。候補から除く。追加のときは undefined。
- * @param errorId 欄のエラーの文の ID。
- */
-export function CausePicker({
-  ref,
-  id,
-  value,
-  onChange,
-  selfId,
-  errorId,
-}: {
-  ref: Ref<HTMLButtonElement>;
-  id: string;
-  value: CauseChoice | null;
-  onChange: (cause: CauseChoice | null) => void;
-  selfId: string | undefined;
-  errorId: string | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  const candidates = useCauseCandidates(selfId);
-  // 開いた回数。一覧を、開くたびに作り直す鍵に使う。
-  const [round, setRound] = useState(0);
-
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setRound((count) => count + 1);
-          candidates.load();
-        }
-      }}
-    >
-      <PopoverTrigger asChild>
-        <button
-          ref={ref}
-          id={id}
-          type="button"
-          role="combobox"
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
-          aria-describedby={errorId}
-          aria-invalid={errorId !== undefined || undefined}
-          className={SELECT_TRIGGER_CLASS}
-        >
-          {value === null ? (
-            <span className="text-muted-foreground">なし</span>
-          ) : (
-            <ChoiceText choice={value} />
-          )}
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground opacity-50"
-          />
-        </button>
-      </PopoverTrigger>
-      {/* 一覧は、ダイアログの外に描かれる。ダイアログの流れの固定には、Radix が、入れ子のポップオーバーを例外として扱うので、一覧の中をホイールで流せる(react-dialog 1.3 の `branchNodes`)。 */}
-      <PopoverContent
-        align="start"
-        className="w-(--radix-popover-trigger-width) p-0"
-        onEscapeKeyDown={(event) => {
-          // 変換を取り消す Esc で、一覧を閉じない。
-          if (isComposing(event)) event.preventDefault();
-        }}
-      >
-        <CauseList
-          key={round}
-          id={listId}
-          state={candidates.state}
-          value={value}
-          onChoose={(cause) => {
-            onChange(cause);
-            setOpen(false);
-          }}
-          listClassName={LIST_MAX_HEIGHT}
-        />
-      </PopoverContent>
-    </Popover>
   );
 }

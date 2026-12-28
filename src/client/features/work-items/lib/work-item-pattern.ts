@@ -139,18 +139,6 @@ export function factoryChoicePending(
 }
 
 /**
- * 「ファクトリーに任せる」のチェックボックスを入れ替えたときに呼ぶ関数を作る。
- *
- * @param onChange 入っているかを受け取る関数。
- * @returns Radix のチェックボックスが、状態を変えたときに呼ぶ関数。途中の状態(`indeterminate`)は、入っていないものとして渡す。
- */
-export function factoryChoiceToggleHandler(
-  onChange: (checked: boolean) => void,
-): (checked: boolean | "indeterminate") => void {
-  return (checked) => onChange(checked === true);
-}
-
-/**
  * 詳細の「実装の前に」の行の下に出す、ファクトリーが選んだことと理由の1行を決める。
  *
  * 出すのは、ファクトリーが、既定と違うパターンを選んだタスクだけである。理由は、エージェントが書いた文なので、文字として出す。
@@ -220,28 +208,18 @@ export function patternOfKind(
 }
 
 /**
- * 「流れ」のチェックボックスを押したときに呼ぶ関数を作る。
- *
- * 見せているパターンが書く文書のうち、押した文書だけを入れ替えた選びに当たるパターンを、`onChange` に渡す。
- * 種別が選べるパターンに当たりがなければ、何も渡さない。選べるパターンと選びが結べることは、テストが確かめる。
+ * 流れの欄で、実装の前に書く文書を1つ入れ替えた選びに当たるパターンを返す。
  *
  * @param kind タスクの種別。
  * @param shown 今見せているパターン(`shownPatternOf`)。
- * @param document 押したチェックボックスの文書。
- * @param onChange 選んだパターンを受け取る関数。
- * @returns Radix のチェックボックスが、状態を変えたときに呼ぶ関数。
+ * @param document 入れ替える文書。
+ * @returns 種別が選べるパターン。当たりがなければ undefined。選べるパターンと選びが結べることは、テストが確かめる。
  */
-export function documentToggleHandler(
+export function withDocumentToggled(
   kind: WorkItemKind,
   shown: FlowPattern,
   document: GateDocument,
-  onChange: (pattern: FlowPattern) => void,
-): (checked: boolean | "indeterminate") => void {
-  return (checked) => {
-    const picked = patternForChoice(kind, {
-      ...documentChoiceOf(shown),
-      [document]: checked === true,
-    });
-    if (picked !== undefined) onChange(picked);
-  };
+): FlowPattern | undefined {
+  const choice = documentChoiceOf(shown);
+  return patternForChoice(kind, { ...choice, [document]: !choice[document] });
 }

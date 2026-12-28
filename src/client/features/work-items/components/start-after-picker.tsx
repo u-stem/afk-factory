@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { ja } from "react-day-picker/locale/ja";
 
+import { Button } from "@/client/components/ui/button";
 import { Calendar } from "@/client/components/ui/calendar";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
@@ -28,6 +29,7 @@ function opensTimeList(event: KeyboardEvent): boolean {
 /**
  * 時刻の欄。日を選ぶまでは直せず、その理由を欄の右に添える。
  *
+ * 日を選んだ後は、同じ所に、開始日時を消すボタンを出す。
  * 理由は、欄の下ではなく右に置く。日を選んで文が消えても、ポップオーバーの高さが変わらず、空きも残らないようにするため。
  * 途中まで消すと、ブラウザは値を空にする。前の時刻を保ち、欄を離れたときに、その時刻を欄へ戻す。
  * 打っている途中の欄を書き換えないよう、値は React に持たせず、外から変わったときだけ欄へ書く。
@@ -37,12 +39,16 @@ function TimeInput({
   time,
   onChange,
   onDone,
+  onRemove,
 }: {
   id: string;
   time: string;
   onChange: (time: string) => void;
   onDone: () => void;
+  onRemove: () => void;
 }) {
+  // 消した後、閉じる動きの間に、日を選ぶ案内へ入れ替わって見えないようにする。
+  const [removed, setRemoved] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const noteId = useId();
   const locked = time === "";
@@ -75,19 +81,33 @@ function TimeInput({
           onDone();
         }}
       />
-      {locked && (
+      {locked && !removed ? (
         <p id={noteId} className="text-note text-muted-foreground">
           先に日を選択
         </p>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="開始日時を消す"
+          className="ml-auto text-muted-foreground max-md:h-11 max-md:px-4 max-md:text-base"
+          onClick={() => {
+            setRemoved(true);
+            onRemove();
+          }}
+        >
+          消す
+        </Button>
       )}
     </div>
   );
 }
 
 /**
- * 開始日時を選ぶ中身。ポップオーバー(`StartAfterField`)と、スマホの面が使う。上から、候補と、1か月のカレンダーと、時刻の欄を積む。
+ * 開始日時を選ぶ中身。札の隣に開く面(`FieldMenu`)と、スマホの面が使う。上から、候補と、1か月のカレンダーと、時刻の欄を積む。
  *
- * 候補は、選ぶと付けて閉じる(`onDone`)。日と時刻は、選ぶたびに付け、閉じない。
+ * 候補は、選ぶと付けて閉じる(`onDone`)。日と時刻は、選ぶたびに付け、閉じない。消したときも閉じる。
  *
  * @param value 今の開始日時の値。付けていなければ空の文字列。
  * @param now 開いた時の時刻。候補と、選べる日は、開いている間は変えない。
@@ -171,6 +191,10 @@ export function StartAfterPicker({
           if (time !== "") onChange(withTime(value, time));
         }}
         onDone={onDone}
+        onRemove={() => {
+          onChange("");
+          onDone();
+        }}
       />
     </div>
   );

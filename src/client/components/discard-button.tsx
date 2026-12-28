@@ -10,7 +10,7 @@ import {
 import { cn } from "@/client/lib/utils";
 
 /**
- * 入力を捨てる「破棄」のボタン。下端の行の左端に、保存の操作から離して置く。
+ * 入力を捨てる「破棄」のボタン。下端の行に、保存の操作から離して置く。
  *
  * `visible` が false の間は出さない。出入りは、大きさと不透明度で動かす。
  */
@@ -18,10 +18,12 @@ export function DiscardButton({
   visible,
   disabled,
   onClick,
+  className,
 }: {
   visible: boolean;
   disabled: boolean;
   onClick: () => void;
+  className?: string;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -35,8 +37,9 @@ export function DiscardButton({
           disabled={disabled}
           onClick={onClick}
           className={cn(
-            "-ml-4 shrink-0 text-muted-foreground",
+            "shrink-0 text-muted-foreground",
             MOTION_BUTTON_TRANSITION,
+            className,
           )}
         >
           <m.button

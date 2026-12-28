@@ -120,7 +120,9 @@ test("a start time is set and removed from its sheet", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: "開始日時" });
   await sheet.getByRole("button", { name: /^明日の朝/ }).press("Enter");
   await expect(sheet).toBeHidden();
-  const chip = composer.getByRole("button", { name: /^開始日時: .+ 9:00$/ });
+  const chip = composer.getByRole("button", {
+    name: /^開始日時: .+ 9:00 から$/,
+  });
 
   await chip.press("Enter");
   await sheet.getByRole("button", { name: "開始日時を消す" }).press("Enter");

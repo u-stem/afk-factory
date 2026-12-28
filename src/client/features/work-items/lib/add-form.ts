@@ -33,16 +33,16 @@ export type AddFormValues = WorkItemFormValues & {
 };
 
 /**
- * 空の入力を作る。種別は `DEFAULT_KIND` にし、説明はその種別のテンプレートから始める。
+ * 空の入力を作る。種別は `DEFAULT_KIND` にする。説明は空にし、見出しは、人が入れたときだけ入れる(`withTemplate`)。
  * プロダクトとリポジトリは選んでいない状態にし、「ファクトリーに任せる」は入れておく。
  *
- * @returns 空の入力。テンプレートのままの説明は、何も書いていないものとして扱う(`isBlankForm`)。
+ * @returns 空の入力。
  */
 export function createEmptyForm(): AddFormValues {
   return {
     title: "",
     kind: DEFAULT_KIND,
-    description: descriptionTemplate(DEFAULT_KIND),
+    description: "",
     causedBy: null,
     pattern: null,
     factoryChooses: true,
@@ -155,7 +155,7 @@ export function seededDescription(auditProposal: number): string {
 
 /**
  * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因のタスクは見ない。
- * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
+ * 見出しを入れただけの説明も、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
  * 開始日時と「録画を残す」は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときのタスクに付かないよう、「破棄」を出すため。
  *
@@ -192,19 +192,20 @@ export function setupTitle(repository: string): string {
 }
 
 /**
- * 種別を変える。説明がまだ空なら(テンプレートのままか、空)、新しい種別のテンプレートに替える。
- * 何か書いていれば、説明には触れない。
+ * 種別を変える。見出しを入れて、まだ何も書いていない説明は、新しい種別の見出しに替える。
+ * 空の説明と、何か書いた説明には触れない。
  *
  * @param values 今の入力。
  * @param kind 新しい種別。
- * @returns 変えた入力。種別が同じなら `values` そのもの。選び直しで、消した説明にテンプレートを戻さないため。
+ * @returns 変えた入力。種別が同じなら `values` そのもの。
  */
 export function withKind(
   values: AddFormValues,
   kind: WorkItemKind,
 ): AddFormValues {
   if (kind === values.kind) return values;
-  return isBlankDescription(values.description)
+  const { description } = values;
+  return description.trim() !== "" && isBlankDescription(description)
     ? { ...values, kind, description: descriptionTemplate(kind) }
     : { ...values, kind };
 }
@@ -212,7 +213,7 @@ export function withKind(
 /**
  * 人が選んだ種別に変える。説明とタイトルも、新しい種別に合わせる。
  *
- * 説明は `withKind` と同じく、まだ空なら新しい種別のテンプレートに替える。
+ * 説明は、`withKind` と同じに扱う。
  * 初期設定に変えるとき、タイトルが空で、リポジトリが決まっていれば、初めの文を入れる。人が書いたタイトルは残す。
  * 初期設定から変えるとき、タイトルが初めの文のまま(`titlePrefilled`)なら、空に戻す。
  *

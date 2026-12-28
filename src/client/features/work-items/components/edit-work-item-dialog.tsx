@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type {
   RepositorySetup,
   WorkItemDetail,
@@ -57,16 +55,6 @@ export function EditWorkItemDialog({
   const { values, errors, elements } = form;
   const locked = locksPlacement(item.status, item.canceledMidRun);
   const questionLocked = locksQuestion(item.kind, item.status);
-  // 説明の欄がないタスクは、2つの欄に分ける中身がないので、広げない。
-  // 開いている間にタスクの状態が変わっても、枠の大きさと欄の並びが跳ばないよう、開き方ごとに値を固定する。
-  const [fixedWide, setFixedWide] = useState({
-    session: form.session,
-    wide: !questionLocked,
-  });
-  if (fixedWide.session !== form.session) {
-    setFixedWide({ session: form.session, wide: !questionLocked });
-  }
-  const { wide } = fixedWide;
   // レビューのタスクは、元の PR のリポジトリを登録したプロダクトだけを選べる。保存の検査は、フック(`products`)の全体の一覧で行う。
   const offeredProducts =
     item.kind === "review" && item.pullRequest !== null
@@ -89,7 +77,6 @@ export function EditWorkItemDialog({
       onSave={() => {
         void form.save();
       }}
-      wide={wide}
       controls={{
         save: { label: "保存", saving: form.saving, pending: form.pending },
         discard: {
@@ -102,7 +89,7 @@ export function EditWorkItemDialog({
         },
         keepAdding: undefined,
         // 保存した説明を、そのまま比べて、そのまま保存する。案内の行を取り除かないので、見出しは入れない。
-        offersTemplate: false,
+        insertHeadings: undefined,
         notice: undefined,
         formError: errors.form,
         failures: form.failures,

@@ -135,7 +135,7 @@ describe("firstErrorField", () => {
 
   test("picks the field highest on the screen", () => {
     const errors = errorsWith({ fields: { description: "x", kind: "x" } });
-    expect(firstErrorField(errors)).toBe("kind");
+    expect(firstErrorField(errors)).toBe("description");
   });
 
   test("puts the product and the repository above the kind", () => {
