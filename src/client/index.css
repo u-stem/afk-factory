@@ -130,6 +130,98 @@
   mix-blend-mode: normal;
 }
 
+/* スマホの画面の切り替わり。向きは、screen-moves.ts が種類として渡す。決まりは docs/ui/principles.md の「スマホの画面の切り替わり」にある。 */
+/* 画面を1枚の絵として動かす。部品ごとに動かすと、流した後の画面で、始まりの位置がずれる(WebKit の bug 285400)。 */
+:root:active-view-transition-type(screen-forward, screen-back) {
+  /* 下の帯とトーストは、画面と一緒に動かさない。どの画面でも、同じ所にあるため。 */
+  [data-bottom-bar] {
+    view-transition-name: bottom-bar;
+  }
+
+  [data-sonner-toaster] {
+    view-transition-name: toaster;
+  }
+
+  &::view-transition {
+    background: var(--background);
+  }
+
+  /* 帯は、前の姿を消し、着いた画面のものだけを出す。重ねて薄れさせると、半透明の面が、一瞬濃く見える。 */
+  &::view-transition-group(bottom-bar),
+  &::view-transition-group(toaster) {
+    z-index: 1;
+    animation: none;
+  }
+
+  &::view-transition-old(bottom-bar),
+  &::view-transition-old(toaster) {
+    display: none;
+  }
+
+  &::view-transition-new(bottom-bar),
+  &::view-transition-new(toaster) {
+    animation: none;
+  }
+
+  /* 終わりの姿を保つ(both)。保たないと、外れるまでの1コマだけ、前の画面が元の位置に見える。 */
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: 350ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+}
+
+/* 奥へ進むときは、着いた画面が右から重なり、前の画面は少し左へ退いて暗くなる。 */
+:root:active-view-transition-type(screen-forward) {
+  &::view-transition-old(root) {
+    animation-name: screen-recede;
+  }
+
+  &::view-transition-new(root) {
+    animation-name: screen-cover;
+    box-shadow: 0 0 1.5rem rgb(0 0 0 / 0.12);
+  }
+}
+
+/* 戻るときは、その逆である。前の画面を上に置いたまま、右へ抜く。 */
+:root:active-view-transition-type(screen-back) {
+  &::view-transition-old(root) {
+    z-index: 1;
+    animation-name: screen-uncover;
+    box-shadow: 0 0 1.5rem rgb(0 0 0 / 0.12);
+  }
+
+  &::view-transition-new(root) {
+    animation-name: screen-return;
+  }
+}
+
+/* 逆向きの動きも、別に書く。同じ動きを逆に流すと、速さの曲線も逆になり、終わりが急に止まる。 */
+@keyframes screen-cover {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes screen-uncover {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes screen-recede {
+  to {
+    filter: brightness(0.9);
+    transform: translateX(-30%);
+  }
+}
+
+@keyframes screen-return {
+  from {
+    filter: brightness(0.9);
+    transform: translateX(-30%);
+  }
+}
+
 /* サイドバーの開閉を、部品の既定の linear より滑らかな曲線で動かす。 */
 [data-slot="sidebar-gap"],
 [data-slot="sidebar-container"],

@@ -138,6 +138,7 @@ import {
   parseScheduledChecksSearch,
   scheduledCheckTargetOf,
 } from "@/client/lib/scheduled-checks-path";
+import { createScreenMoves } from "@/client/lib/screen-moves";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
 import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 import { serverVersionText } from "@/shared/version-text";
@@ -1502,6 +1503,8 @@ const routeTree = rootRoute.addChildren([
   productSettingsRoute,
 ]);
 
+const screenMoves = createScreenMoves();
+
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
 export const router = createRouter({
   routeTree,
@@ -1512,12 +1515,15 @@ export const router = createRouter({
   // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui/principles.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
+  // スマホの幅では、画面が切り替わるときに動かす(docs/ui/principles.md の「スマホの画面の切り替わり」)。
+  defaultViewTransition: screenMoves.viewTransition,
   // 読み直した中身が前と同じなら、前の値をそのまま使う。値が変わらないので、画面は描き直されない。
   // 切ると、変わらない説明や一覧まで5秒ごとに組み立て直し、その間、スクロールが引っかかる(docs/development/frontend.md)。
   defaultStructuralSharing: true,
 });
 // どの画面の `router.invalidate()` も、変えた後のデータを読むようにする。
 router.invalidate = createFreshInvalidate(router);
+screenMoves.watch(router);
 
 declare module "@tanstack/react-router" {
   interface Register {
