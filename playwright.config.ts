@@ -20,7 +20,7 @@ export default defineConfig<TestOptions>({
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
   // 必須の check でも、やり直さない。画面の不具合が、揺れとして見つかることがあり、やり直すと隠れるため。
-  // 揺れるテストは、CI が、変えたファイルを繰り返して、マージの前に見つける(docs/development/e2e.md の「変えたテストの繰り返し」)。
+  // 揺れるテストは、CI が、変えたファイルを繰り返して、マージの前に探す。見逃すこともある(docs/development/e2e.md の「変えたテストの繰り返し」)。
   retries: 0,
   reporter: process.env["CI"]
     ? [["list"], ["html", { open: "never" }]]

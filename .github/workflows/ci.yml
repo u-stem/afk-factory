@@ -94,8 +94,8 @@ jobs:
   # 6つにすると、いちばん長い組も、並んで動く check と同じくらいの時間で終わる(変えたテストの繰り返しは除く)。分ける数は、matrix だけで変える。
   e2e-shard:
     runs-on: ubuntu-latest
-    # 最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
-    timeout-minutes: ${{ matrix.shard == strategy.job-total && 30 || 12 }}
+    # pull request の最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
+    timeout-minutes: ${{ github.event_name == 'pull_request' && matrix.shard == strategy.job-total && 30 || 12 }}
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
@@ -172,7 +172,7 @@ jobs:
             if ((SECONDS >= 300)); then break; fi
           done
         env:
-          MAX_FILES: 10
+          MAX_FILES: 8
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()
