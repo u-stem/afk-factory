@@ -1,5 +1,6 @@
 import { accessKeyReader, withAccessKey } from "@/cli/access-key";
 import type { Transport } from "@/cli/client";
+import { runAttached } from "@/cli/service/attached-process";
 import type { ServiceBackend } from "@/cli/service/backend";
 import { resolveBun } from "@/cli/service/bun-path";
 import { isProcessAlive, probeDataLock } from "@/cli/service/data-lock";
@@ -8,6 +9,7 @@ import type { ServiceFiles, ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
 import { createLaunchdBackend } from "@/cli/service/launchd";
 import { OPEN } from "@/cli/service/notifier-app";
+import { readPhones } from "@/cli/service/phones-probe";
 import { isPortHeld } from "@/cli/service/port-probe";
 import { holdServer, releaseServer } from "@/cli/service/server-hold";
 import { probeServer } from "@/cli/service/server-probe";
@@ -95,6 +97,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     probeServer: (port) => probeServer(port, transport, { isHeld: isPortHeld }),
     holdServer: (port, seconds) => holdServer(port, seconds, transport),
     releaseServer: (port) => releaseServer(port, transport),
+    readPhones: (port) => readPhones(port, transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
     runTool: (command, toolOptions) =>
       runTool(
@@ -103,6 +106,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
         ),
         toolOptions,
       ),
+    runAttached: (command) => runAttached(command, options.env),
     sleep: pause,
     now: () => Date.now(),
   };

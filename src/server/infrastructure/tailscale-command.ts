@@ -59,6 +59,7 @@ const START_SERVICE = "sudo brew services start tailscale";
  * - `shared`: 今の設定を見る。何を外すかは、利用者が決める
  *
  * 設定を変えることには、管理者の権限が要る。サーバーは、権限を求めず、代わりに流すこともしない。
+ * `afkctl setup` は、`missing`、`not_running`、`signed_out`、`not_served` の写し(`src/cli/setup/phone-commands.ts`)を、利用者の端末で動かす。
  *
  * @param kind 今の様子。
  * @param command `resolveTailscaleCommand` が見つけたコマンド。見つからなければ undefined。

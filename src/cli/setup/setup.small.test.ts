@@ -13,13 +13,15 @@ import {
   UNIT,
   USER,
 } from "@/cli/service/service.test-support";
-import type { LinePrompt } from "@/cli/setup/notify-step";
+import type { LinePrompt } from "@/cli/setup/prompt";
 import { runSetup } from "@/cli/setup/setup";
 
 const LAUNCHER = `${ROOT}/bin/afkctl`;
 const LOCAL = `${HOME}/.local/bin`;
 const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
 const PATH = `${LOCAL}:${TOOLS_DIR}:/usr/bin:/bin`;
+// 画面を開かない。
+const noScreen = async () => {};
 const NO_FLAGS: InstallFlags = {
   database: undefined,
   dataDir: undefined,
@@ -53,15 +55,17 @@ async function setup(
 ) {
   const fake = machine(options, { file: run.loginFile ?? true });
   const said = fakeSay();
+  const opened: string[] = [];
   const result = await runSetup(
     { host: fake.host, say: said.say },
     {
       flags: { ...NO_FLAGS, ...run.flags },
       check: run.check ?? false,
       prompt: run.prompt,
+      openScreen: async (url) => opened.push(url),
     },
   );
-  return { ...fake, ...said, result };
+  return { ...fake, ...said, result, opened };
 }
 
 describe("runSetup", () => {
@@ -77,7 +81,7 @@ describe("runSetup", () => {
     expect(run.out).toContain("準備ができました。");
   });
 
-  test("goes through the five items in order", async () => {
+  test("goes through the six items in order", async () => {
     const run = await setup();
 
     expect(
@@ -85,7 +89,7 @@ describe("runSetup", () => {
         const name = /^ {2}\[[^\]]+\] +(\S+)/.exec(line)?.[1];
         return name === undefined ? [] : [name];
       }),
-    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知"]);
+    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知", "スマホ"]);
   });
 
   test("tells the name and the checkout in the first lines", async () => {
@@ -164,13 +168,23 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
     const written = fake.memory.log.length;
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
 
     expect(fake.memory.log).toHaveLength(written);
@@ -180,13 +194,23 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
     const before = fake.launchd.calls.length;
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
 
     expect(fake.launchd.calls.slice(before)).toEqual([
@@ -198,12 +222,22 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
 
     const second = await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     );
 
     expect(second).toEqual({ needs: 0 });
@@ -418,7 +452,7 @@ describe("runSetup when the definition cannot be read", () => {
     const said = fakeSay();
     const result = await runSetup(
       { host, say: said.say },
-      { flags: NO_FLAGS, check, prompt: undefined },
+      { flags: NO_FLAGS, check, prompt: undefined, openScreen: noScreen },
     );
     return { ...fake, ...said, result };
   }
@@ -465,7 +499,12 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false, prompt: undefined },
+        {
+          flags: NO_FLAGS,
+          check: false,
+          prompt: undefined,
+          openScreen: noScreen,
+        },
       ),
     );
 
@@ -478,7 +517,12 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false, prompt: undefined },
+        {
+          flags: NO_FLAGS,
+          check: false,
+          prompt: undefined,
+          openScreen: noScreen,
+        },
       ),
     );
 
@@ -491,7 +535,12 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false, prompt: undefined },
+        {
+          flags: NO_FLAGS,
+          check: false,
+          prompt: undefined,
+          openScreen: noScreen,
+        },
       ),
     );
 
@@ -505,7 +554,12 @@ describe("runSetup refuses", () => {
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false, prompt: undefined },
+      {
+        flags: NO_FLAGS,
+        check: false,
+        prompt: undefined,
+        openScreen: noScreen,
+      },
     ).catch(() => {});
 
     expect(fake.memory.log).toEqual([]);
@@ -521,10 +575,90 @@ describe("runSetup refuses", () => {
           flags: { ...NO_FLAGS, database: "/Users/example/a.db" },
           check: false,
           prompt: undefined,
+          openScreen: noScreen,
         },
       ),
     );
 
     expect([error.exitCode, fake.memory.log]).toEqual([2, []]);
+  });
+});
+
+describe("the phone at the end of runSetup", () => {
+  // 答えを順に返す端末。通知の質問には、いつも「n」と答える。
+  const answering = (...answers: readonly string[]): LinePrompt => {
+    const left = ["n", ...answers];
+    return { readLine: async () => left.shift() };
+  };
+
+  test("asks once every other item is ready", async () => {
+    const run = await setup({}, { prompt: answering("n") });
+
+    expect(run.out).toContain("  準備を始めますか？ [y/N] ");
+  });
+
+  test("does not ask while a login is missing", async () => {
+    const run = await setup(
+      { gh: "logged-out" },
+      { prompt: answering("y", "y") },
+    );
+
+    expect([
+      run.out.includes("  準備を始めますか？ [y/N] "),
+      run.attached,
+    ]).toEqual([false, []]);
+  });
+
+  test("does not ask while the server has not answered yet", async () => {
+    const run = await setup(
+      { afterStart: { kind: "none" } },
+      { prompt: answering("y", "y") },
+    );
+
+    expect(run.attached).toEqual([]);
+  });
+
+  test("never counts as something that needs the user", async () => {
+    const run = await setup(
+      { attachedCode: () => 1, extraExecutables: [`${TOOLS_DIR}/brew`] },
+      { prompt: answering("y", "y") },
+    );
+
+    expect([run.attached.length, run.result]).toEqual([1, { needs: 0 }]);
+  });
+
+  test("uses the place and the port of the service", async () => {
+    const tailscale = "/opt/homebrew/bin/tailscale";
+    const run = await setup(
+      {
+        env: { PATH, HOME, USER, XDG_DATA_HOME: "/Volumes/data" },
+        directories: [LOCAL, "/Volumes/data/afk-factory/claude"],
+        texts: { "/Volumes/data/afk-factory/claude/.claude.json": "{}" },
+        serverPort: 23999,
+        extraExecutables: [tailscale],
+        phones: (attached) => ({
+          kind: attached.length === 0 ? "not_served" : "ready",
+          host: "mac.example.ts.net",
+          registered: 0,
+        }),
+      },
+      {
+        flags: { port: "23999" },
+        prompt: answering("y", "y"),
+      },
+    );
+
+    expect([run.attached, run.opened]).toEqual([
+      [
+        [
+          "sudo",
+          tailscale,
+          "serve",
+          "--bg",
+          "unix:/Volumes/data/afk-factory/phone/23999.sock",
+        ],
+      ],
+      ["http://127.0.0.1:23999/settings/phones"],
+    ]);
   });
 });

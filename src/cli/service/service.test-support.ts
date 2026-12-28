@@ -5,6 +5,7 @@ import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
   HoldResult,
+  PhonesAnswer,
   ServerAnswer,
   ServiceFiles,
   ServiceHost,
@@ -562,6 +563,13 @@ export const FACTORY_IDLE: ServerAnswer = {
   commit: undefined,
 };
 
+/** Tailscale が入っていない Mac の、スマホをつなぐ様子。 */
+export const NO_TAILSCALE: PhonesAnswer = {
+  kind: "missing",
+  host: null,
+  registered: 0,
+};
+
 /** 偽の道具の、ログインの答え。`unverified` は、`gh` が GitHub に問い合わせられなかった答え。 */
 export type FakeLogin =
   "logged-in" | "logged-out" | "unverified" | "garbled" | "unavailable";
@@ -709,6 +717,15 @@ export function fakeHost(
     readonly holdResult?: HoldResult;
     /** DB の鍵の状態。既定は、鍵を持つサーバーがいない。 */
     readonly databaseLock?: DataLockState;
+    /**
+     * スマホをつなぐ様子の答え。既定は、サーバーが答えていれば Tailscale が入っていない様子で、答えていなければ undefined。
+     * 端末につないだ道具の呼び出しを受けて、その時点の答えを返す。undefined は、答えないサーバーである。
+     */
+    readonly phones?: (
+      attached: readonly (readonly string[])[],
+    ) => PhonesAnswer | undefined;
+    /** 端末につないで動かす道具の終了コード。既定は 0。undefined は、起動できない道具である。 */
+    readonly attachedCode?: (command: readonly string[]) => number | undefined;
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
     readonly slowProbeMs?: number;
     readonly supported?: boolean;
@@ -800,6 +817,7 @@ export function fakeHost(
   let afterHoldProbes = 0;
   const holds: number[] = [];
   const locks: string[] = [];
+  const attached: (readonly string[])[] = [];
   const sleeps: number[] = [];
   let clock = 0;
   const serverPort = options.serverPort ?? 23500;
@@ -853,6 +871,19 @@ export function fakeHost(
       locks.push(databasePath);
       return options.databaseLock ?? { kind: "free" };
     },
+    readPhones: async () => {
+      if (options.phones !== undefined) return options.phones(attached);
+      const { kind } = launchd.state.started
+        ? (options.afterStart ?? FACTORY_IDLE)
+        : (options.server ?? { kind: "none" });
+      return kind === "factory" ? NO_TAILSCALE : undefined;
+    },
+    runAttached: async (command) => {
+      attached.push(command);
+      return options.attachedCode === undefined
+        ? 0
+        : options.attachedCode(command);
+    },
     // 待った時間は、時計を進めるだけで、実際には待たない。ただし、1周だけ、本物の時計を回す。
     // 合図で終わった待ちは、数えない。
     runTool: async (command, toolOptions) => {
@@ -888,6 +919,7 @@ export function fakeHost(
     releases,
     holds,
     locks,
+    attached,
     sleeps,
     events,
     toolCalls,
