@@ -55,7 +55,10 @@ export const REVIEW_PULL_REQUESTS = {
     labeledAt: "2026-12-02T09:00:00.000Z",
     labeledNow: true,
     madeByFactory: true,
-    files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
+    files: [
+      "src/search/filter-products-by-category-and-stock.ts",
+      "src/search/search-box.tsx",
+    ],
   },
   readOnly: {
     repository: "acme/store-docs",
@@ -131,7 +134,10 @@ export const REVIEW_PULL_REQUESTS = {
     number: 74,
     labeledAt: "2026-12-02T10:50:00.000Z",
     labeledNow: true,
-    files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
+    files: [
+      "src/search/filter-products-by-category-and-stock.ts",
+      "src/search/search-box.tsx",
+    ],
   },
   clean: {
     repository: "acme/store-web",
@@ -222,6 +228,8 @@ type ReviewOutput = {
     readonly path: string | null;
     readonly line: number | null;
     readonly label: "must" | "imo" | "nits" | "q";
+    /** `must` の指摘を、どこまで確かめたか。ほかの印では省く。 */
+    readonly depth?: "reproduced" | "traced" | "guessed";
     readonly aspect: "acceptance" | "impact" | "ui";
     readonly title: string;
     readonly body: string;
@@ -246,9 +254,11 @@ const FINDINGS_OUTPUT: ReviewOutput = {
   summary: "空白だけの語で全件が並ぶので、このままではマージできない。",
   findings: [
     {
-      path: "src/search/filter-products.ts",
+      // スマホの幅では、場所と印と深さが1行に入らない長さにする。横にはみ出さないことを、画面のテストが確かめる。
+      path: "src/search/filter-products-by-category-and-stock.ts",
       line: 24,
       label: "must",
+      depth: "reproduced",
       aspect: "acceptance",
       title: "空の語で、全件を返してしまう",
       body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n\n**直し方の案**\n\n空白だけの語は、検索なしとして扱い、URL から q を外す。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
@@ -307,7 +317,7 @@ const SHORT_OUTPUT: ReviewOutput = {
 // 前のレビューが1件だけの指摘を持つときは、最初の結果だけが読まれる。
 const REPLIED_OUTPUT: ReviewOutput = {
   summary:
-    "マージを止める欠陥は、残っていない。\n\n- `src/search/filter-products.ts:24`: 呼び出し側で空白だけの語が除かれているので、取り下げる\n- `src/search/search-box.tsx:41`: 直っていない\n- PR 全体への質問: 返信で答えが出たので、質問が解けた",
+    "マージを止める欠陥は、残っていない。\n\n- `src/search/filter-products-by-category-and-stock.ts:24`: 呼び出し側で空白だけの語が除かれているので、取り下げる\n- `src/search/search-box.tsx:41`: 直っていない\n- PR 全体への質問: 返信で答えが出たので、質問が解けた",
   findings: FINDINGS_OUTPUT.findings.slice(1, 2),
   unverified: [],
   checked: [],

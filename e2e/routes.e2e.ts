@@ -9,11 +9,12 @@
  * - 404 の画面でも、エラーの画面でもない
  * - 見出し(h1)が1つ見える
  * - ページの `console.error`、`pageerror`、5xx がない(`browserErrors`)
- * - `checkOverflow` のプロジェクトでは、ページ自体が横にはみ出さない
+ * - `checkOverflow` のプロジェクトでは、ページ自体が横にはみ出さず、文字が本文の枠の外へ出ない
  */
 
 import { findViolations } from "./accessibility";
 import { expect, test } from "./fixtures";
+import { textsOutsidePage } from "./overflow";
 import { readServer } from "./server-handoff";
 
 // 見本が、404 の画面を見せるために置いた、存在しないパス(`FIXED_PATHS`)。ここだけは、404 の画面が出るのが正しい。
@@ -54,6 +55,10 @@ for (const { template, path } of readServer().paths) {
         overflow,
         `horizontal overflow of the page at ${path}`,
       ).toBeLessThanOrEqual(0);
+      expect(
+        await textsOutsidePage(page),
+        `texts outside the page at ${path}`,
+      ).toEqual([]);
     }
   });
 }
