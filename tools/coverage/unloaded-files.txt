@@ -22,6 +22,7 @@ src/client/features/factory/hooks/use-on-factory-read.ts
 src/client/features/factory/hooks/use-setting-form.ts
 src/client/features/factory/hooks/use-update-control.ts
 src/client/features/factory/hooks/use-update-outage.ts
+src/client/features/phones/hooks/use-phone-notifications.ts
 src/client/features/phones/hooks/use-phones.ts
 src/client/features/products/api/products-api.ts
 src/client/features/products/hooks/use-add-product-dialog.ts
