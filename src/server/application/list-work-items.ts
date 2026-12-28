@@ -80,13 +80,13 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly postMergeProblem: PostMergeProblem | null;
   /**
-   * サブ項目の完了待ちの親の、サブ項目の進み具合。ほかの項目は null。
+   * サブ項目の完了待ちの親の、サブ項目の進み具合。ほかの項目は null。終わった仕事の一覧(`createListFinishedWorks`)では、終わった親も持つ。
    * 一覧が、進み具合を出すのと、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応へ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
-   * サブ項目の完了待ちの親の、サブ項目へのリンク。順番(`order`)の順で、ごみ箱のサブ項目は入れない。ほかの項目は null。
-   * 一覧が、親の行の下に、終わったものも含めたサブ項目を並べるのに使う。終わった項目の一覧は、この欄を持たない。
+   * サブ項目の完了待ちの親の、サブ項目へのリンク。順番(`order`)の順で、ごみ箱のサブ項目は入れない。ほかの項目は null。終わった仕事の一覧では、終わった親も持つ。
+   * 一覧と履歴が、親の行の下に、終わったものも含めたサブ項目を並べるのに使う。終わった項目を1件ずつ返す一覧(`createListFinishedWorkItems`)は、この欄を持たない。
    */
   readonly children?: readonly WorkItemLink[] | null;
   /**

@@ -9,15 +9,16 @@ import {
 } from "@/client/features/work-items/lib/work-item-views";
 
 describe("parseDoneView", () => {
-  test.each(["reviews", "audits", "all"] as const)("reads %s", (value) => {
-    expect(parseDoneView(value)).toBe(value);
+  test("reads the view of everything", () => {
+    expect(parseDoneView("all")).toBe("all");
   });
 
   test("leaves the default view out of the URL", () => {
     expect(parseDoneView("work")).toBeUndefined();
   });
 
-  test.each(["other", true, 1, undefined])(
+  // `reviews` は、前にあった選び。しおりから開いても、初めの選びで出す。
+  test.each(["other", "reviews", true, 1, undefined])(
     "ignores a view it does not know (%j)",
     (value) => {
       expect(parseDoneView(value)).toBeUndefined();

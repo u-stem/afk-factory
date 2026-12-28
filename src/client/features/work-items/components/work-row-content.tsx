@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, CornerDownRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
@@ -46,7 +46,7 @@ export type RowLinkProps = {
   readonly onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
-// 親の、サブ項目の進み具合。終わった分と残りを、濃さの違う印で並べる。押すと、サブ項目のすべてを開く。
+// 親の、サブ項目の進み具合。終わった分と残りを、濃さの違う印で並べる。終わった親では、数だけを言う。押すと、サブ項目のすべてを開く。
 function ProgressToggle({
   progress,
   title,
@@ -60,18 +60,19 @@ function ProgressToggle({
   controls: string;
   onToggle: () => void;
 }) {
-  const { done, total } = progress;
+  const { done, total, ended } = progress;
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`${title} のサブ項目 ${childrenCountText(progress)}`}
+      aria-label={`${title} の${progressText(progress)}`}
       onClick={onToggle}
-      className="relative z-10 -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 whitespace-nowrap text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      // 押せる広さの分(py-1)を、外の余白で打ち消す。ボタンのない行と、高さを揃えるため。
+      className="relative z-10 -mx-1.5 -my-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 whitespace-nowrap text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {/* 数が多いと欄に収まらないので、印は6つまでのときだけ並べる。 */}
-      {total <= 6 && (
+      {!ended && total <= 6 && (
         <span aria-hidden="true" className="inline-flex gap-[3px]">
           {Array.from({ length: total }, (_, index) => (
             <span
@@ -84,7 +85,7 @@ function ProgressToggle({
           ))}
         </span>
       )}
-      {done} / {total}
+      {ended ? progressText(progress) : `${done} / ${total}`}
       <ChevronDownIcon
         aria-hidden="true"
         className={cn(
@@ -94,6 +95,24 @@ function ProgressToggle({
       />
     </button>
   );
+}
+
+// サブ項目の進み具合を、文で言う。
+function progressText(progress: NonNullable<RowView["progress"]>): string {
+  return progress.ended
+    ? `サブ項目${progress.total}件`
+    : `サブ項目 ${childrenCountText(progress)}`;
+}
+
+// 題のリンクの説明に結ぶ、進み具合の文。終わった親では、状態(中止)も言う。
+function progressNoteOf(
+  progress: NonNullable<RowView["progress"]>,
+  state: RowView["state"],
+): string {
+  const text = progressText(progress);
+  return progress.ended && state !== undefined
+    ? `${state.label} ${text}`
+    : text;
 }
 
 // 題のリンクの説明に結ぶ、行のほかの部分の ID。出していないものは undefined。
@@ -122,7 +141,7 @@ const TITLE_WEIGHTS = {
   quiet: "text-foreground/80",
 } as const satisfies Record<RowWeight, string>;
 
-// 題と、親の題と、理由。
+// 親の題と、題と、理由。
 function TitleCell({
   view,
   ids,
@@ -149,6 +168,17 @@ function TitleCell({
     .join(" ");
   return (
     <div className={cn("min-w-0 [grid-area:title]", nested && "@xl:pl-5")}>
+      {/* 親は、題の上に置く。下に置くと、親のほうがサブ項目に見える。詳細の番号の並び(親 › サブ項目)と、同じ向きにする。 */}
+      {parentTitle !== undefined && (
+        <p
+          id={ids.parent}
+          className="flex min-w-0 items-center gap-1 pb-0.5 text-muted-foreground"
+        >
+          <span className="sr-only">サブ項目の親: </span>
+          <span className="truncate">{parentTitle}</span>
+          <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0" />
+        </p>
+      )}
       {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
       {/* 行の詳細から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
       {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
@@ -166,16 +196,6 @@ function TitleCell({
       >
         <Phrases text={view.title} />
       </Link>
-      {parentTitle !== undefined && (
-        <p
-          id={ids.parent}
-          className="flex min-w-0 items-center gap-1 pt-0.5 text-muted-foreground"
-        >
-          <CornerDownRightIcon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">サブ項目の親: </span>
-          <span className="truncate">{parentTitle}</span>
-        </p>
-      )}
       {/* 読み直しで理由が出入りしたら、高さごと動かす。 */}
       <BelowFieldReveal show={reason !== undefined}>
         <p id={ids.reason} className="pt-0.5 text-pretty text-muted-foreground">
@@ -200,7 +220,7 @@ function MarkCell({ product }: { product: ProductOption | undefined }) {
   );
 }
 
-// 状態か、親の進み具合と、これから来る開始日時。
+// 状態か、親の進み具合と、これから来る開始日時。終わった親は、状態(中止)と進み具合の両方を出す。
 function StateCell({
   view,
   id,
@@ -214,22 +234,26 @@ function StateCell({
   if (state === undefined && starts === undefined && progress === undefined) {
     return null;
   }
+  const ended = view.progress?.ended === true;
   return (
     <span
       // 進み具合は、開閉のボタンの名前が題を含むので、説明には、数だけの文(下)を結ぶ。
       id={view.progress === null ? id : undefined}
       className={cn(
         "flex min-w-0 items-center gap-2 [grid-row:state]",
-        // 開始日時は長いので、次にすることがなければ、その欄まで使う。
-        starts !== undefined && action === undefined
+        // 開始日時と、終わった親のサブ項目の数は長いので、次にすることがなければ、その欄まで使う。
+        (starts !== undefined || ended) && action === undefined
           ? "[grid-column:state-start/action-end]"
           : "[grid-column:state]",
       )}
     >
-      {progress ?? (state !== undefined && <RowStateLabel state={state} />)}
+      {state !== undefined && (progress === undefined || ended) && (
+        <RowStateLabel state={state} />
+      )}
+      {progress}
       {view.progress !== null && (
         <span id={id} hidden>
-          サブ項目 {childrenCountText(view.progress)}
+          {progressNoteOf(view.progress, state)}
         </span>
       )}
       {starts !== undefined && (
@@ -372,6 +396,7 @@ export function WorkRowContent({
                   products={products}
                   showMark={showMark}
                   weight={
+                    progress.ended ||
                     child.state?.mark === "done" ||
                     child.state?.mark === "canceled"
                       ? "quiet"

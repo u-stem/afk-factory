@@ -22,6 +22,7 @@ import type {
   SettingChangeListQuery,
 } from "@/server/application/list-setting-changes";
 import { failedQuery } from "@/server/application/loggable-error.test-support";
+import { NOTHING_PENDING } from "@/server/application/nothing-pending";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
@@ -585,6 +586,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       doneCountByProduct: new Map(),
     }),
     listFinishedWorkItems: () => ({ items: [], hasMore: false }),
+    listFinishedWorks: () => ({ works: [], hasMore: false }),
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -1401,6 +1403,84 @@ describe("GET /api/work-items counts", () => {
   });
 });
 
+describe("GET /api/work-items/finished-works", () => {
+  test("lists the works with their sub-items", async () => {
+    const queries: Parameters<ApiUseCases["listFinishedWorks"]>[0][] = [];
+    const useCases = fakeUseCases({
+      listFinishedWorks: (query) => {
+        queries.push(query);
+        return {
+          works: [
+            {
+              ...NOTHING_PENDING,
+              id: ID,
+              source: "ui",
+              number: 12,
+              title: "The parent",
+              kind: "feature",
+              status: "awaiting_children",
+              position: 0,
+              createdAt: CREATED_AT,
+              effectiveProductId: ID,
+              finishedAt: null,
+              repository: null,
+              run: null,
+              splitParent: true,
+              parent: null,
+              childrenProgress: {
+                done: 1,
+                total: 2,
+                stalled: false,
+                trashed: false,
+              },
+              children: [
+                { id: "child", number: 13, title: "A child", status: "done" },
+              ],
+            },
+          ],
+          hasMore: true,
+        };
+      },
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/finished-works?limit=5&productId=${ID}&scope=work`,
+    );
+
+    expect([queries, result]).toEqual([
+      [{ limit: 5, productId: ID, scope: "work" }],
+      {
+        status: 200,
+        body: {
+          works: [
+            expect.objectContaining({
+              id: ID,
+              status: "awaiting_children",
+              children: [
+                { id: "child", number: 13, title: "A child", status: "done" },
+              ],
+            }),
+          ],
+          hasMore: true,
+        },
+      },
+    ]);
+  });
+
+  test.each(["?limit=50", "?limit=50&scope=reviews"])(
+    "refuses a query that does not say what to list (%s)",
+    async (query) => {
+      const result = await send(
+        fakeUseCases({}),
+        `/api/work-items/finished-works${query}`,
+      );
+
+      expect(result.status).toBe(400);
+    },
+  );
+});
+
 describe("GET /api/work-items/done", () => {
   // 受けた問い合わせを記録し、1件の終わった項目を返す。
   function setUp() {
@@ -1507,17 +1587,6 @@ describe("GET /api/work-items/done", () => {
     expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
   });
 
-  test.each(["work", "reviews", "audits"])(
-    "passes the group (%s)",
-    async (group) => {
-      const { useCases, queries } = setUp();
-
-      await send(useCases, `/api/work-items/done?group=${group}`);
-
-      expect(queries).toEqual([expect.objectContaining({ limit: 50, group })]);
-    },
-  );
-
   test("passes the search words", async () => {
     const { useCases, queries } = setUp();
 
@@ -1544,7 +1613,6 @@ describe("GET /api/work-items/done", () => {
     ["not a number", "limit=many", "limit"],
     ["over the maximum", "limit=1001", "limit"],
     ["product not an id", "productId=store", "productId"],
-    ["group not known", "group=all", "group"],
   ])("rejects a malformed query (%s)", async (_case, query, field) => {
     const { useCases } = setUp();
 

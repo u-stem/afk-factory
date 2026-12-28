@@ -1,12 +1,8 @@
 import type { DoneView } from "@/client/features/work-items/lib/work-item-views";
 import { doneEmptyText } from "@/shared/empty-text";
 
-// 終わった項目はあるが、選んだものがないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
-const VIEW_EMPTY_TEXTS = {
-  work: "終了した作業項目は、レビューと監査のほかにありません。",
-  reviews: "終了したレビューはまだありません。",
-  audits: "終了した監査はまだありません。",
-} as const satisfies Record<Exclude<DoneView, "all">, string>;
+// 終わったものが、レビューと監査だけのときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
+const NO_WORK_TEXT = "終了した作業項目は、レビューと監査のほかにありません。";
 
 /**
  * 履歴が空のときの文を決める。
@@ -28,5 +24,5 @@ export function historyEmptyText({
   view: DoneView;
 }): string {
   if (view === "all" || finishedCount === 0) return doneEmptyText(inProduct);
-  return `${inProduct ? "このプロダクトの" : ""}${VIEW_EMPTY_TEXTS[view]}`;
+  return `${inProduct ? "このプロダクトの" : ""}${NO_WORK_TEXT}`;
 }

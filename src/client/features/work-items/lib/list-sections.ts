@@ -42,7 +42,7 @@ export type ListSection = {
  * 上の区切りに並ぶ仕事は、最近終了したものに重ねない。
  *
  * @param input `items` は、終わっていない項目のすべて(画面の並び順)。プロダクトで絞るのは、行を組み立てた後である。
- *   `recent` は、絞った範囲の、終わった新しい順の項目。並べる数(`RECENT_COUNT`)より多く渡すと、上の区切りに並ぶ分を埋める。`leftovers` は、絞った範囲の、元の Issue が残っている項目。
+ *   `recent` は、絞った範囲の、終わった新しい順の仕事。並べる数(`RECENT_COUNT`)より多く渡すと、上の区切りに並ぶ分を埋める。`leftovers` は、絞った範囲の、元の Issue が残っている項目。
  *   `productId` は、絞るプロダクトの ID。undefined なら絞らない。
  */
 export function listSectionsOf({
@@ -105,7 +105,7 @@ export function listSectionsOf({
   // どれも上に並んでいるときは、重ねて並べる。履歴への道が、この区切りにしかないためである。
   const finished = (rest.length === 0 ? recent : rest)
     .slice(0, RECENT_COUNT)
-    .map((item) => auditing.get(item.id) ?? finishedRowView(item));
+    .map((item) => auditing.get(item.id) ?? finishedRowView(item, context));
   const listed = new Set(finished.map(({ id }) => id));
   const views = {
     ...above,

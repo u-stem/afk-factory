@@ -78,6 +78,12 @@ export type {
   WorkLogEntry,
 };
 
+/** 終わった仕事の一覧の1回分。サブ項目に分けた仕事は、親の項目が、サブ項目を持つ。`hasMore` は、続きの仕事があるか。 */
+type FinishedWorkPage = {
+  readonly works: readonly WorkItemSummary[];
+  readonly hasMore: boolean;
+};
+
 /** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
 export type FinishedWorkItemPage = FinishedList;
 
@@ -1581,7 +1587,6 @@ export async function fetchLeftoverIssues(): Promise<readonly LeftoverIssue[]> {
  *
  * @param query.limit 読む件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
- * @param query.group 並べる組。省くと絞らない。
  * @param query.search 題と番号で探す文。省くと絞らない。渡すと、番号がちょうど合う項目が先に来る。
  * @param signal 要求を中断する合図。
  * @returns 終わった新しい順の項目と、続きがあるか。
@@ -1591,7 +1596,6 @@ export async function fetchFinishedWorkItems(
   query: {
     readonly limit: number;
     readonly productId: string | undefined;
-    readonly group?: "work" | "reviews" | "audits";
     readonly search?: string;
   },
   signal?: AbortSignal,
@@ -1604,7 +1608,6 @@ export async function fetchFinishedWorkItems(
           ...(query.productId === undefined
             ? {}
             : { productId: query.productId }),
-          ...(query.group === undefined ? {} : { group: query.group }),
           ...(query.search === undefined ? {} : { search: query.search }),
         },
       },
@@ -1616,6 +1619,39 @@ export async function fetchFinishedWorkItems(
   const status: number = response.status;
   if (response.status !== 200) {
     throw new RequestFailure(`Failed to load finished work items: ${status}`);
+  }
+  return response.json();
+}
+
+/**
+ * 終わった項目を持つ仕事を、最後に終わった新しい順に読む。サブ項目は、親の1件にまとまっている。
+ *
+ * @param query.limit 読む仕事の件数の上限。
+ * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
+ * @param query.scope 並べる範囲。`work` は、レビューと監査を除く。
+ * @returns 仕事と、続きがあるか。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchFinishedWorks(query: {
+  readonly limit: number;
+  readonly productId: string | undefined;
+  readonly scope: "work" | "all";
+}): Promise<FinishedWorkPage> {
+  const response = await sendRequest(() =>
+    workItems["finished-works"].$get({
+      query: {
+        limit: String(query.limit),
+        scope: query.scope,
+        ...(query.productId === undefined
+          ? {}
+          : { productId: query.productId }),
+      },
+    }),
+  );
+  // RPC の型には 200 と 400 しかないが、500 も届きうる。`fetchFinishedWorkItems` と同じく、数値として取っておく。
+  const status: number = response.status;
+  if (response.status !== 200) {
+    throw new RequestFailure(`Failed to load finished works: ${status}`);
   }
   return response.json();
 }

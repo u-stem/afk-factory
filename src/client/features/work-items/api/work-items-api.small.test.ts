@@ -20,6 +20,7 @@ import {
   fetchCiFiles,
   fetchDesignMockup,
   fetchFinishedWorkItems,
+  fetchFinishedWorks,
   fetchLeftoverIssues,
   fetchRecording,
   fetchRepositorySetups,
@@ -822,6 +823,12 @@ describe("the reads that throw", () => {
       { items: [], hasMore: false },
       { items: [], hasMore: false },
     ],
+    [
+      "fetchFinishedWorks",
+      () => fetchFinishedWorks({ limit: 10, productId: "p-1", scope: "all" }),
+      { works: [], hasMore: false },
+      { works: [], hasMore: false },
+    ],
     ["fetchCiFiles", () => fetchCiFiles(ID, RUN), { files: [] }, { files: [] }],
     [
       "fetchDesignMockup",
@@ -934,6 +941,11 @@ describe("the reads that throw", () => {
       "fetchFinishedWorkItems",
       () => fetchFinishedWorkItems({ limit: 10, productId: undefined }),
     ],
+    [
+      "fetchFinishedWorks",
+      () =>
+        fetchFinishedWorks({ limit: 10, productId: undefined, scope: "work" }),
+    ],
   ])("%s throws a RequestFailure for a 500", async (_name, call) => {
     stubFetch(answerOf(500));
 
@@ -1001,31 +1013,17 @@ describe("fetchCiFileContent", () => {
   });
 });
 
-describe("the query of fetchFinishedWorkItems", () => {
-  // 送った要求の URL の、問い合わせの部分を返す。
-  async function sentQuery(
-    group: "work" | "reviews" | "audits" | undefined,
-  ): Promise<string> {
-    const fetch = stubFetch(answerOf(200, { items: [], hasMore: false }));
+test.each([
+  [undefined, "?limit=10&scope=work"],
+  ["p-1", "?limit=10&scope=work&productId=p-1"],
+])("asks for the finished works (%p)", async (productId, expected) => {
+  const fetch = stubFetch(answerOf(200, { works: [], hasMore: false }));
 
-    await fetchFinishedWorkItems({
-      limit: 10,
-      productId: undefined,
-      ...(group === undefined ? {} : { group }),
-    });
+  await fetchFinishedWorks({ limit: 10, productId, scope: "work" });
 
-    const sent = fetch.mock.calls[0]?.[0];
-    if (typeof sent !== "string") throw new Error("No URL was sent");
-    return new URL(sent, "http://localhost").search;
-  }
-
-  test("asks for one group", async () => {
-    expect(await sentQuery("audits")).toBe("?limit=10&group=audits");
-  });
-
-  test("sends no group when everything is wanted", async () => {
-    expect(await sentQuery(undefined)).toBe("?limit=10");
-  });
+  const sent = fetch.mock.calls[0]?.[0];
+  if (typeof sent !== "string") throw new Error("No URL was sent");
+  expect(new URL(sent, "http://localhost").search).toBe(expected);
 });
 
 describe("searching the finished items", () => {

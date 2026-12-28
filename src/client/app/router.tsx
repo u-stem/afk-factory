@@ -84,7 +84,7 @@ import {
 import {
   fetchCiFileContent,
   fetchCiFiles,
-  fetchFinishedWorkItems,
+  fetchFinishedWorks,
   fetchLeftoverIssues,
   fetchRepositorySetups,
   fetchRunLog,
@@ -232,12 +232,12 @@ const HISTORY_OPTIONS = {
 // 履歴の中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
-function fetchRecentWorkItems(productId: string | undefined) {
-  return fetchFinishedWorkItems({
-    // 要対応にも並ぶ仕事は除いて並べる(`listSectionsOf`)ので、多めに読む。
+function fetchRecentWorks(productId: string | undefined) {
+  return fetchFinishedWorks({
+    // 上の区切りにも並ぶ仕事は除いて並べる(`listSectionsOf`)ので、多めに読む。
     limit: RECENT_COUNT * 2,
     productId,
-    group: "work",
+    scope: "work",
   });
 }
 
@@ -262,8 +262,8 @@ const loadWorkItems = reloadSafe(
   undefined,
   workItemsStale("items"),
 );
-const loadRecentWorkItems = reloadSafe(
-  () => fetchRecentWorkItems(undefined),
+const loadRecentWorks = reloadSafe(
+  () => fetchRecentWorks(undefined),
   undefined,
   undefined,
   workItemsStale("recent"),
@@ -275,10 +275,10 @@ const workItemsRoute = createRoute({
   loader: async (context) => {
     const [list, recent, leftovers] = await Promise.all([
       loadWorkItems(undefined, context),
-      loadRecentWorkItems(undefined, context),
+      loadRecentWorks(undefined, context),
       loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
     ]);
-    return { ...list, recent: recent.items, leftovers };
+    return { ...list, recent: recent.works, leftovers };
   },
   component: WorkItemsRoute,
 });
@@ -312,19 +312,19 @@ function WorkItemsRoute() {
   );
 }
 
-const loadHistoryItems = reloadSafe(
+const loadHistoryWorks = reloadSafe(
   (query: { limit: number; view: DoneView }) =>
-    fetchFinishedWorkItems({
+    fetchFinishedWorks({
       limit: query.limit,
       productId: undefined,
-      ...(query.view === "all" ? {} : { group: query.view }),
+      scope: query.view,
     }),
   (query) => `${query.limit} ${query.view}`,
   undefined,
   workItemsStale("history"),
 );
 
-// 終わった項目の数は、一覧の応答だけが持つので、履歴も一覧を読む。空のときの文を決めるのに使う。
+// 終わった項目の数と、終わっていないサブ項目の状態は、一覧の応答だけが持つので、履歴も一覧を読む。
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/history",
@@ -332,25 +332,27 @@ const historyRoute = createRoute({
   loader: async ({ deps, ...context }) => {
     const [list, page] = await Promise.all([
       loadWorkItems(undefined, context),
-      loadHistoryItems(deps, context),
+      loadHistoryWorks(deps, context),
     ]);
-    return { ...page, finishedCount: list.doneCount };
+    return { ...page, openItems: list.items, finishedCount: list.doneCount };
   },
   component: HistoryRoute,
 });
 
 function HistoryRoute() {
-  const { items, hasMore, finishedCount } =
+  const { works, openItems, hasMore, finishedCount } =
     historyRoute.useLoaderData<typeof router>();
-  const { products } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
   const { limit, view } = historyRoute.useLoaderDeps<typeof router>();
   const navigate = historyRoute.useNavigate();
   return (
     <HistoryPage
       title="履歴"
       back={WORK_ITEMS_SCREEN}
-      items={items}
+      works={works}
+      openItems={openItems}
       finishedCount={finishedCount}
+      fixLimit={factory?.fixLimit}
       products={loadedItems(products)}
       inProduct={false}
       view={view}
@@ -1098,7 +1100,7 @@ const loadProductWorkItems = reloadSafe(
   productStale("items"),
 );
 const loadRecentProductItems = reloadSafe(
-  (productId: string) => fetchRecentWorkItems(productId),
+  (productId: string) => fetchRecentWorks(productId),
   (productId) => productId,
   undefined,
   productStale("recent"),
@@ -1119,7 +1121,7 @@ const productRoute = createRoute({
     return {
       product,
       items: list.items,
-      recent: recent.items,
+      recent: recent.works,
       leftovers: leftoverIssuesOf(leftovers, product.id),
       // 終わった項目の数。一覧が空のときの文を決めるのに使う。
       doneCount: list.doneCountByProduct[product.id] ?? 0,
@@ -1170,12 +1172,12 @@ function ProductPage() {
   );
 }
 
-const loadProductHistoryItems = reloadSafe(
+const loadProductHistoryWorks = reloadSafe(
   (query: { limit: number; view: DoneView; productId: string }) =>
-    fetchFinishedWorkItems({
+    fetchFinishedWorks({
       limit: query.limit,
       productId: query.productId,
-      ...(query.view === "all" ? {} : { group: query.view }),
+      scope: query.view,
     }),
   (query) => `${query.productId} ${query.limit} ${query.view}`,
   undefined,
@@ -1190,11 +1192,12 @@ const productHistoryRoute = createRoute({
     const [product, list, page] = await Promise.all([
       loadProduct(params.id, context),
       loadProductWorkItems(undefined, context),
-      loadProductHistoryItems({ ...deps, productId: params.id }, context),
+      loadProductHistoryWorks({ ...deps, productId: params.id }, context),
     ]);
     if (product === undefined) throw notFound();
     return {
       ...page,
+      openItems: list.items,
       product,
       finishedCount: list.doneCountByProduct[product.id] ?? 0,
     };
@@ -1203,8 +1206,9 @@ const productHistoryRoute = createRoute({
 });
 
 function ProductHistoryRoute() {
-  const { product, items, hasMore, finishedCount } =
+  const { product, works, openItems, hasMore, finishedCount } =
     productHistoryRoute.useLoaderData<typeof router>();
+  const { factory } = rootRoute.useLoaderData<typeof router>();
   const { limit, view } = productHistoryRoute.useLoaderDeps<typeof router>();
   const navigate = productHistoryRoute.useNavigate();
   return (
@@ -1213,8 +1217,10 @@ function ProductHistoryRoute() {
       key={product.id}
       title={productHistoryTitle(product.name)}
       back={{ title: product.name, href: `/products/${product.id}` }}
-      items={items}
+      works={works}
+      openItems={openItems}
       finishedCount={finishedCount}
+      fixLimit={factory?.fixLimit}
       products={[]}
       inProduct
       view={view}

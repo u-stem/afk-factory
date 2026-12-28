@@ -58,6 +58,8 @@ const REASONS = {
     "Asking for an audit of a merged pull request starts one more run of the agent that the user did not otherwise start. The press of the user is the consent for that one run, and an agent that could ask would spend the money and the time of the user on audits that no setting allows, and could pick the pull requests that it wants looked at or not looked at.",
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
+  finished_works:
+    "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. afkctl and MCP clients read the items one by one, so that each of them can be pointed at.",
   leftover_issues:
     "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
   human_issue_decision:
@@ -131,6 +133,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 作業項目
   "GET /work-items": both("list_work_items"),
   "GET /work-items/done": both("list_finished_work_items"),
+  "GET /work-items/finished-works": screenOnly("finished_works"),
   // マージで完了した後に、元の Issue が残っている項目。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
   "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
@@ -384,6 +387,7 @@ const API_USE_CASES: ApiUseCases = {
   checkWorkItemReadiness: unused,
   listWorkItems: unused,
   listFinishedWorkItems: unused,
+  listFinishedWorks: unused,
   listLeftoverIssues: unused,
   getWorkItem: unused,
   updateWorkItem: unused,
