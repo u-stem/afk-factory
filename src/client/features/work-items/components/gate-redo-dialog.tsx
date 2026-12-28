@@ -1,16 +1,6 @@
-import { useId, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
-import { FormDialog } from "@/client/components/form-dialog";
-import {
-  FieldError,
-  FooterMessageRow,
-  FormAlert,
-  SaveButton,
-} from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
-import { Label } from "@/client/components/ui/label";
-import { Textarea } from "@/client/components/ui/textarea";
-import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useGateRedoForm } from "@/client/features/work-items/hooks/use-gate-redo-form";
 import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
@@ -84,81 +74,38 @@ export function GateRedoDialog({
       restoreFocusOr(form.takeRedone() ? focusMainHeading : undefined),
     discardFocusReturn,
   });
-  const handleKeyDown = useFormShortcuts(undefined, () => {
-    void form.submit();
-  });
-  const id = useId();
-  const fieldId = `${id}-note`;
-  const errorId = `${id}-note-error`;
-  const { errors } = form;
   // 閉じる動きの間も、題が変わらないよう、開いたときの文書の言葉を使う。
   const texts = GATE_DOCUMENT_TEXTS[target?.document ?? "design"];
+  const fromRequirements =
+    target !== undefined && target.gate !== target.document;
 
   return (
-    <FormDialog
+    <NoteFormDialog
       open={open}
       onOpenChange={setOpen}
       title={texts.redoLabel}
-      // 説明は、文節の切れ目でだけ改行する。
       description={
-        <Phrases
-          text={
-            target !== undefined && target.gate !== target.document
-              ? target.combined === true
-                ? REDO_FROM_REQUIREMENTS_TEXTS.combinedDescription
-                : REDO_FROM_REQUIREMENTS_TEXTS.description
-              : texts.redoDescription
-          }
-        />
+        fromRequirements
+          ? target.combined === true
+            ? REDO_FROM_REQUIREMENTS_TEXTS.combinedDescription
+            : REDO_FROM_REQUIREMENTS_TEXTS.description
+          : texts.redoDescription
       }
-      {...dialogProps}
-      onSubmit={() => {
-        void form.submit();
+      dialogProps={dialogProps}
+      form={form}
+      field={{
+        label: GATE_REDO_NOTE_LABEL,
+        placeholder: NOTE_PLACEHOLDER,
+        value: form.note,
+        onChange: form.setNote,
+        error: form.errors.fields.note,
       }}
-      onKeyDown={handleKeyDown}
-      footer={
-        <>
-          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
-          <FooterMessageRow
-            key={`message-${form.session}`}
-            visible={errors.form !== undefined}
-          >
-            <FormAlert message={errors.form} failures={form.failures} />
-          </FooterMessageRow>
-          <div className="ml-auto flex shrink-0 items-center">
-            <SaveButton
-              label={GATE_REDO_SUBMIT_LABEL}
-              pendingText={GATE_REDO_PENDING_TEXT}
-              saving={form.saving}
-              pending={form.pending}
-              disabled={form.blank || target === undefined}
-            />
-          </div>
-        </>
-      }
-    >
-      <div>
-        <div className="grid gap-2">
-          <Label htmlFor={fieldId}>{GATE_REDO_NOTE_LABEL}</Label>
-          <Textarea
-            id={fieldId}
-            ref={form.textarea}
-            value={form.note}
-            onChange={(event) => form.setNote(event.target.value)}
-            aria-invalid={errors.fields.note !== undefined || undefined}
-            aria-describedby={
-              errors.fields.note === undefined ? undefined : errorId
-            }
-            placeholder={NOTE_PLACEHOLDER}
-            className="max-h-[min(24rem,45dvh)] min-h-36"
-          />
-        </div>
-        <FieldError
-          key={form.session}
-          id={errorId}
-          message={errors.fields.note}
-        />
-      </div>
-    </FormDialog>
+      submit={{
+        label: GATE_REDO_SUBMIT_LABEL,
+        pendingText: GATE_REDO_PENDING_TEXT,
+        disabled: form.blank || target === undefined,
+      }}
+      formError={form.errors.form}
+    />
   );
 }

@@ -149,7 +149,7 @@ function ComposerBar({
  * 本文の行は、枠の高さいっぱいに伸ばす。伸ばした行の中で、使う側が高さを分ける。
  *
  * `composer` を渡すと、書くことだけに使う画面にする(スマホの幅の、タスクの追加と編集)。
- * 保存を上の帯に置き、キーボードに隠れないようにする。下端の行には、選ぶ操作を置く。
+ * 保存を上の帯に置き、キーボードに隠れないようにする。下端の行には、選ぶ操作を置く。行の上の線は、渡す中身が引く。
  */
 export function FormDialog({
   open,
@@ -304,7 +304,7 @@ export function FormDialog({
                     className={
                       composer === undefined
                         ? "relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0"
-                        : "border-t border-border pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]"
+                        : "pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]"
                     }
                   >
                     {footer}

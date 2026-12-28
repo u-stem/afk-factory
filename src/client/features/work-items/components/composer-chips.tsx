@@ -166,7 +166,7 @@ export function ComposerChips({
   };
 
   return (
-    <>
+    <div className="border-t border-border">
       <div className="px-5 text-sm">
         {children}
         {chips.map(
@@ -194,6 +194,6 @@ export function ComposerChips({
       {attached !== undefined && (
         <ImageFileInput inputRef={fileInput} attached={attached} />
       )}
-    </>
+    </div>
   );
 }

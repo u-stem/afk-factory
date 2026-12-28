@@ -1,20 +1,9 @@
 import { InfoIcon } from "lucide-react";
-import { useId } from "react";
 
-import { DiscardButton } from "@/client/components/discard-button";
-import { FormDialog } from "@/client/components/form-dialog";
-import {
-  FieldError,
-  FooterMessageRow,
-  FormAlert,
-  SaveButton,
-} from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
-import { Label } from "@/client/components/ui/label";
-import { Textarea } from "@/client/components/ui/textarea";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
+import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useChangeRequestForm } from "@/client/features/work-items/hooks/use-change-request-form";
-import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import {
   REQUEST_CONTENT_LABEL,
   revisionStreakNotice,
@@ -75,94 +64,47 @@ export function RequestChangesDialog({
       restoreFocusOr(form.takeRequested() ? focusActions : undefined),
     discardFocusReturn,
   });
-  const handleKeyDown = useFormShortcuts(undefined, () => {
-    void form.submit();
-  });
-  const id = useId();
-  const fieldId = `${id}-content`;
-  const errorId = `${id}-content-error`;
   const streak = revisionStreakNotice(runs);
-  const { errors } = form;
 
   return (
-    <FormDialog
+    <NoteFormDialog
       open={open}
       onOpenChange={setOpen}
       title="修正依頼・質問"
-      // 説明は、文節の切れ目でだけ改行する。
-      description={<Phrases text={queued ? QUEUED_DESCRIPTION : DESCRIPTION} />}
-      {...dialogProps}
-      onSubmit={() => {
-        void form.submit();
+      description={queued ? QUEUED_DESCRIPTION : DESCRIPTION}
+      dialogProps={dialogProps}
+      form={form}
+      field={{
+        label: REQUEST_CONTENT_LABEL,
+        placeholder: REQUEST_PLACEHOLDER,
+        value: form.content,
+        onChange: form.setContent,
+        error: form.errors.fields.content,
       }}
-      onKeyDown={handleKeyDown}
-      footer={
-        <>
-          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
-          <DiscardButton
-            key={`discard-${form.session}`}
-            visible={!form.blank}
-            disabled={form.saving}
-            onClick={() => {
-              // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
-              form.discard();
-              setOpen(false);
-            }}
-          />
-          <FooterMessageRow
-            key={`message-${form.session}`}
-            visible={errors.form !== undefined}
-          >
-            <FormAlert message={errors.form} failures={form.failures} />
-          </FooterMessageRow>
-          <div className="ml-auto flex shrink-0 items-center">
-            <SaveButton
-              label="依頼する"
-              pendingText="依頼中"
-              saving={form.saving}
-              pending={form.pending}
-            />
-          </div>
-        </>
-      }
-    >
-      {streak !== undefined && (
+      submit={{ label: "依頼する", pendingText: "依頼中", disabled: false }}
+      formError={form.errors.form}
+      onDiscard={() => {
+        // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
+        form.discard();
+        setOpen(false);
+      }}
+      notice={
         // 上限ではなく、静かな添え書き。知らせの帯と同じ控えめなトークンにする。
-        <div
-          role="note"
-          className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-note"
-        >
-          <InfoIcon
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-          />
-          <p className="min-w-0 text-pretty">
-            <Phrases text={streak} />
-          </p>
-        </div>
-      )}
-      <div>
-        <div className="grid gap-2">
-          <Label htmlFor={fieldId}>{REQUEST_CONTENT_LABEL}</Label>
-          <Textarea
-            id={fieldId}
-            ref={form.textarea}
-            value={form.content}
-            onChange={(event) => form.setContent(event.target.value)}
-            aria-invalid={errors.fields.content !== undefined || undefined}
-            aria-describedby={
-              errors.fields.content === undefined ? undefined : errorId
-            }
-            placeholder={REQUEST_PLACEHOLDER}
-            className="max-h-[min(24rem,45dvh)] min-h-36"
-          />
-        </div>
-        <FieldError
-          key={form.session}
-          id={errorId}
-          message={errors.fields.content}
-        />
-      </div>
-    </FormDialog>
+        streak === undefined ? undefined : (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-note"
+          >
+            <InfoIcon
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            />
+            <p className="min-w-0 text-pretty">
+              <Phrases text={streak} />
+            </p>
+          </div>
+        )
+      }
+    />
   );
 }

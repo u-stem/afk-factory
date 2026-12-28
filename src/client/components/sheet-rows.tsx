@@ -7,16 +7,22 @@ import { cn } from "@/client/lib/utils";
 export const SHEET_ROW =
   "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-base outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-/** 面の中の、行のまとまり。`label` は、まとまりの上に出す見出しで、読み上げの名前にもなる。 */
+/**
+ * 面の中の、行のまとまり。`label` は、まとまりの上に出す見出しで、読み上げの名前にもなる。
+ *
+ * 1つだけを選ぶ並びでは、`role` を `radiogroup` にする。
+ */
 export function SheetRows({
+  role = "group",
   label,
   children,
 }: {
+  role?: "group" | "radiogroup";
   label?: string;
   children: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="grid py-1.5">
+    <div role={role} aria-label={label} className="grid py-1.5">
       {label !== undefined && (
         <p
           aria-hidden="true"

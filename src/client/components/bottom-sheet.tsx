@@ -3,10 +3,12 @@ import { AnimatePresence, m, useDragControls } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type ReactNode, useRef } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
   DialogClose,
+  DialogDescription,
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -32,19 +34,28 @@ const CLOSE_VELOCITY = 500;
  * 中身に入力欄があるときも使えるよう、スマホのキーボードが開いたら、その上へ上げる。
  *
  * @param title 面の見出し。読み上げの名前になる。
+ * @param description 見出しの下に添える文。読み上げの説明にもなる。
+ * @param role 面の役割。答えを求める確かめ(`ConfirmDialog`)では `alertdialog` にする。
  * @param onBack 面の中で、前の段へ戻る関数。渡すと、見出しの左に「戻る」を置く。
+ * @param onClosed 閉じる動きが終わったときに呼ぶ。フォーカスを移すのも、呼ばれた側に任せる。省くと、開く前の要素へ戻す。
  */
 export function BottomSheet({
   open,
   onOpenChange,
   title,
+  description,
+  role = "dialog",
   onBack,
+  onClosed,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  description?: string;
+  role?: "dialog" | "alertdialog";
   onBack?: (() => void) | undefined;
+  onClosed?: () => void;
   children: ReactNode;
 }) {
   const viewport = useVisualViewport(open);
@@ -77,7 +88,11 @@ export function BottomSheet({
             <DialogPrimitive.Content
               forceMount
               asChild
-              aria-describedby={undefined}
+              role={role}
+              // 説明がないときは、Radix が結ぶ先のない `aria-describedby` を付けないよう、外す。
+              {...(description === undefined
+                ? { "aria-describedby": undefined }
+                : {})}
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
                 opener.current = document.activeElement;
@@ -85,6 +100,10 @@ export function BottomSheet({
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
+                if (onClosed !== undefined) {
+                  onClosed();
+                  return;
+                }
                 // 面のリンクで画面を移ったときは、開いた要素がもうないので、移った先の見出しへ移る。
                 focusOrMainHeading(opener.current);
               }}
@@ -116,8 +135,11 @@ export function BottomSheet({
                     aria-hidden="true"
                     className="mx-auto h-[5px] w-9 rounded-full bg-muted-foreground/40"
                   />
-                  <DialogTitle className="flex h-11 items-center justify-center px-14 text-[17px] font-semibold">
-                    {title}
+                  {/* 長い見出しは、文節の切れ目で折り返し、面を高くする。 */}
+                  <DialogTitle className="flex min-h-11 items-center justify-center px-14 py-2 text-center text-[17px]/6 font-semibold">
+                    <span className="min-w-0 text-pretty">
+                      <Phrases text={title} />
+                    </span>
                   </DialogTitle>
                 </div>
                 {/* 引く所の外に置く。中に置くと、押した指が、引き始めと取り合う。 */}
@@ -144,7 +166,15 @@ export function BottomSheet({
                     <XIcon className="size-5" />
                   </Button>
                 </DialogClose>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
+                <div
+                  data-sheet-body
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5"
+                >
+                  {description !== undefined && (
+                    <DialogDescription className="px-3 pt-0.5 text-center text-note text-pretty">
+                      <Phrases text={description} />
+                    </DialogDescription>
+                  )}
                   {children}
                 </div>
               </m.div>

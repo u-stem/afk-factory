@@ -1,9 +1,6 @@
 import { XIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import {
-  AlertDialog as AlertDialogPrimitive,
-  Dialog as DialogPrimitive,
-} from "radix-ui";
+import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   type RefObject,
   useId,
@@ -12,15 +9,11 @@ import {
   useState,
 } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/client/components/ui/alert-dialog";
+  ConfirmButton,
+  ConfirmDialog,
+} from "@/client/components/confirm-dialog";
+import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
@@ -175,7 +168,7 @@ function LargeImageDialog({
   );
 }
 
-// 外す前の確認。開くと「キャンセル」にフォーカスを置く(Radix の AlertDialog の既定)。外す操作を、Enter の押し間違えで選ばないため。
+// 外す前の確認。
 function RemoveImageDialog({
   name,
   open,
@@ -189,57 +182,17 @@ function RemoveImageDialog({
   onConfirm: () => void;
   onClosed: () => void;
 }) {
-  const reduceMotion = usePrefersReducedMotion();
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
-    >
-      <AlertDialogContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onClosed();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-pretty">
-            <Phrases text={`${name}を外しますか？`} />
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-pretty">
-            <Phrases text="外した画像は元に戻せません。" />
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogPrimitive.Cancel asChild>
-            <Button
-              asChild
-              variant="outline"
-              className={MOTION_BUTTON_TRANSITION}
-            >
-              <m.button type="button" {...tapMotion(reduceMotion)}>
-                キャンセル
-              </m.button>
-            </Button>
-          </AlertDialogPrimitive.Cancel>
-          {/* `Action` は使わない。押すと `onOpenChange` も呼び、キャンセルと見分けられないため。 */}
-          <Button
-            asChild
-            variant="destructive"
-            className={MOTION_BUTTON_TRANSITION}
-          >
-            <m.button
-              type="button"
-              onClick={onConfirm}
-              {...tapMotion(reduceMotion)}
-            >
-              外す
-            </m.button>
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={`${name}を外しますか？`}
+      description="外した画像は元に戻せません。"
+      action={<ConfirmButton label="外す" onPress={onConfirm} />}
+      onClosed={onClosed}
+    />
   );
 }
 

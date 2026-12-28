@@ -1,16 +1,12 @@
 import type { ReactNode } from "react";
 
 import { FieldError, FieldHint } from "@/client/components/form-feedback";
+import { PlainTextarea } from "@/client/components/plain-textarea";
 import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemInputs } from "@/client/features/work-items/lib/work-item-inputs";
 import { isComposing } from "@/client/lib/keyboard";
-import { cn } from "@/client/lib/utils";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
-
-// 枠のない入力欄。高さは、中身に合わせて伸びる。
-const PLAIN_TEXT =
-  "field-sizing-content block w-full resize-none bg-transparent wrap-anywhere outline-none placeholder:text-muted-foreground/80";
 
 /**
  * スマホの入力の画面の本文。題と説明を、枠なしで、1枚の紙のように書く。
@@ -46,7 +42,7 @@ export function WorkItemComposer({
       : { "aria-invalid": true, "aria-describedby": errorId(field) };
   return (
     <div className="flex min-h-full flex-col">
-      <textarea
+      <PlainTextarea
         ref={(textarea) => {
           elements.title = textarea;
         }}
@@ -69,7 +65,7 @@ export function WorkItemComposer({
         {...(locked ? { "aria-describedby": noteId } : {})}
         enterKeyHint="next"
         autoComplete="off"
-        className={cn(PLAIN_TEXT, "text-2xl leading-snug font-bold")}
+        className="text-2xl leading-snug font-bold"
       />
       <FieldError
         key={session}
@@ -82,7 +78,7 @@ export function WorkItemComposer({
         message={questionLockedNote}
       />
       {!locked && (
-        <textarea
+        <PlainTextarea
           ref={(textarea) => {
             elements.description = textarea;
           }}
@@ -91,10 +87,7 @@ export function WorkItemComposer({
           value={description}
           onChange={(event) => inputs.onDescriptionChange(event.target.value)}
           {...invalid("description")}
-          className={cn(
-            PLAIN_TEXT,
-            "mt-3 min-h-24 shrink-0 grow basis-auto text-[17px] leading-relaxed",
-          )}
+          className="mt-3 min-h-24 shrink-0 grow basis-auto text-[17px] leading-relaxed"
         />
       )}
       <FieldError

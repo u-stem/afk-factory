@@ -849,6 +849,11 @@ NODE_ENV=production PORT=23999 \
   - 作業のフォルダによらないので、どの worktree からも同じ鍵になる
   - 環境変数 `AFK_FACTORY_RUN_QUEUE_DIR` で置き場を替えられる
     - 置き場を替えるのは、テストが本物の鍵に触れないためである
+- 同じ worktree では、`bun run e2e` を流している間に、次の `bun run e2e` を始めない
+  - Playwright は、鍵を待つ前に `test-results/` を空にする
+  - 先に流れている実行は、書きかけのファイルを消されて、偽の失敗を出す
+    - 失敗の文は `ENOENT` で、パスに `.playwright-artifacts-` を含む
+  - 別々に流したいときは、1つのコマンドの中で、続けて流す
 - 持つプロセスが死ぬと、OS が鍵を外す
   - kill -9 や、端末を閉じたときも同じである
   - 手で片付ける必要はない
