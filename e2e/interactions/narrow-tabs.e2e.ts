@@ -32,8 +32,14 @@ test("the next tab peeks out at the edge of a phone", async ({ page }) => {
   // 続きのタブの名前が、途中まで見えていること。見えないと、流せることが分からない。
   const shown = await last.evaluate((link) => {
     const text = document.createRange();
-    text.selectNodeContents(link);
-    return window.innerWidth - text.getBoundingClientRect().left;
+    // 文字だけを測る。リンクの中には、地と下線の要素もあり、文字より広い。
+    const words = document
+      .createTreeWalker(link, NodeFilter.SHOW_TEXT)
+      .nextNode();
+    if (words === null) throw new Error("the tab has no text");
+    text.selectNodeContents(words);
+    const row = link.closest("ul")?.getBoundingClientRect();
+    return (row?.right ?? 0) - text.getBoundingClientRect().left;
   });
 
   expect(shown).toBeGreaterThan(8);
