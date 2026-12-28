@@ -589,6 +589,12 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listFinishedWorkItems: () => ({ items: [], hasMore: false }),
     listFinishedWorks: () => ({ works: [], hasMore: false }),
     listOpenMatches: () => [],
+    savedFilters: {
+      list: () => [],
+      add: () => ({ ok: true, id: ID }),
+      update: () => ({ ok: true }),
+      remove: () => true,
+    },
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -1506,6 +1512,136 @@ describe("GET /api/work-items/open-matches", () => {
       [[{ field: "kind", values: ["bug"] }]],
       { status: 200, body: { ids: [ID] } },
     ]);
+  });
+});
+
+describe("the saved filters", () => {
+  const FILTER: WorkFilter = [{ field: "failed", is: true }];
+  const PATH = `/api/saved-filters/${ID}`;
+  const TAKEN = {
+    ok: false,
+    reason: "conflict",
+    errors: [{ field: "name", code: "name_taken" }],
+  } as const;
+  const BLANK = {
+    ok: false,
+    reason: "invalid",
+    errors: [{ field: "name", code: "required" }],
+  } as const;
+
+  function setUp(answers: Partial<ApiUseCases["savedFilters"]> = {}) {
+    const base = fakeUseCases();
+    return fakeUseCases({ savedFilters: { ...base.savedFilters, ...answers } });
+  }
+
+  // 本文のない答えの状態。
+  async function statusOf(useCases: ApiUseCases, init: Init): Promise<number> {
+    const response = await createApi(useCases).request(PATH, {
+      ...init,
+      headers: { ...HOST, ...init.headers },
+    });
+    return response.status;
+  }
+
+  test("lists the names with their conditions", async () => {
+    const saved = { id: ID, name: "失敗", filter: FILTER };
+
+    expect(
+      await send(setUp({ list: () => [saved] }), "/api/saved-filters"),
+    ).toEqual({ status: 200, body: { filters: [saved] } });
+  });
+
+  test("saves a name with its conditions", async () => {
+    const inputs: unknown[] = [];
+    const useCases = setUp({
+      add: (input) => {
+        inputs.push(input);
+        return { ok: true, id: ID };
+      },
+    });
+
+    const result = await send(
+      useCases,
+      "/api/saved-filters",
+      post(JSON.stringify({ name: "失敗", filter: FILTER })),
+    );
+
+    expect([inputs, result]).toEqual([
+      [{ name: "失敗", filter: FILTER }],
+      { status: 201, body: { id: ID } },
+    ]);
+  });
+
+  test.each([
+    ["the name of another filter", TAKEN, 409],
+    ["a blank name", BLANK, 400],
+  ] as const)("does not save %s", async (_name, answer, status) => {
+    const result = await send(
+      setUp({ add: () => answer }),
+      "/api/saved-filters",
+      post(JSON.stringify({ name: "失敗", filter: FILTER })),
+    );
+
+    expect(result).toEqual({ status, body: { errors: answer.errors } });
+  });
+
+  test("changes only what was sent", async () => {
+    const changes: unknown[] = [];
+    const useCases = setUp({
+      update: (id, change) => {
+        changes.push([id, change]);
+        return { ok: true };
+      },
+    });
+
+    const status = await statusOf(
+      useCases,
+      patch(JSON.stringify({ name: "失敗" })),
+    );
+
+    expect([changes, status]).toEqual([[[ID, { name: "失敗" }]], 204]);
+  });
+
+  test.each([
+    ["the name of another filter", TAKEN, 409],
+    ["a blank name", BLANK, 400],
+  ] as const)("does not change to %s", async (_name, answer, status) => {
+    const result = await send(
+      setUp({ update: () => answer }),
+      PATH,
+      patch(JSON.stringify({ name: "失敗" })),
+    );
+
+    expect(result).toEqual({ status, body: { errors: answer.errors } });
+  });
+
+  test("refuses a change that changes nothing", async () => {
+    const result = await send(setUp(), PATH, patch(JSON.stringify({})));
+
+    expect(result.status).toBe(400);
+  });
+
+  test("tells that the filter to change is gone", async () => {
+    const useCases = setUp({
+      update: () => ({ ok: false, reason: "not_found", errors: [] }),
+    });
+
+    const result = await send(
+      useCases,
+      PATH,
+      patch(JSON.stringify({ filter: [] })),
+    );
+
+    expect(result.status).toBe(404);
+  });
+
+  test.each([
+    [true, 204],
+    [false, 404],
+  ])("removes a filter (%p)", async (removed, status) => {
+    expect(await statusOf(setUp({ remove: () => removed }), remove())).toBe(
+      status,
+    );
   });
 });
 

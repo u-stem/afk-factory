@@ -192,7 +192,7 @@ describe("reviewOutputFor", () => {
         (finding) => finding.path,
       ),
     ).toEqual([
-      "src/search/filter-products.ts",
+      "src/search/filter-products-by-category-and-stock.ts",
       "src/search/search-box.tsx",
       null,
     ]);

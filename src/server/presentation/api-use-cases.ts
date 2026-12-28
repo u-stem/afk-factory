@@ -49,6 +49,7 @@ import type { ListScheduledChecks } from "@/server/application/list-scheduled-ch
 import type { ListSettingChanges } from "@/server/application/list-setting-changes";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { PhoneUseCases } from "@/server/application/manage-phones";
+import type { SavedFilters } from "@/server/application/manage-saved-filters";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
@@ -107,6 +108,7 @@ export type ApiUseCases = {
   readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly listFinishedWorks: ListFinishedWorks;
   readonly listOpenMatches: ListOpenMatches;
+  readonly savedFilters: SavedFilters;
   readonly listLeftoverIssues: ListLeftoverIssues;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;
