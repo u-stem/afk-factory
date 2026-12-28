@@ -5,9 +5,9 @@ import { focusPatternField } from "@/client/features/work-items/lib/pattern-focu
 
 /** フォーカスを移す先の要素。ダイアログの部品が、描画のたびに ref で登録する。 */
 export type FormElements = {
-  title: HTMLInputElement | null;
-  kind: HTMLDivElement | null;
-  pattern: HTMLDivElement | null;
+  title: HTMLInputElement | HTMLTextAreaElement | null;
+  kind: HTMLElement | null;
+  pattern: HTMLElement | null;
   product: HTMLButtonElement | null;
   repository: HTMLButtonElement | null;
   causedBy: HTMLButtonElement | null;
@@ -47,11 +47,14 @@ function focusField(field: ErrorField, elements: FormElements) {
     case "title":
       focusInput(elements.title);
       return;
-    case "kind":
-      elements.kind
-        ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
-        ?.focus();
+    case "kind": {
+      const chosen = elements.kind?.querySelector<HTMLElement>(
+        '[role="radio"][data-state="checked"]',
+      );
+      // スマホの札は、中に選択肢を持たない。札そのものへ移す。
+      (chosen ?? elements.kind)?.focus();
       return;
+    }
     case "pattern":
       focusPatternField(elements.pattern);
       return;
@@ -67,7 +70,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * タスクの入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
- *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ、パターンでは最初のチェックボックスへ(なければ欄の箱へ)移す。
+ *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ(なければ欄そのものへ)、パターンでは最初のチェックボックスへ(なければ欄の箱へ)移す。
  *   プロダクトとリポジトリと原因のタスクでは選択欄の引き金へ、録画ではチェックボックスへ、開始日時では日時を選ぶボタンへ移す。
  */
 export function useFormElements() {

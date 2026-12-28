@@ -73,6 +73,18 @@ function IconLabel({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   );
 }
 
+/** 種別のアイコンだけを出す。飾りなので、読み上げから外す。大きさと色は、置く場所が `className` で決める。 */
+export function KindIcon({
+  kind,
+  className,
+}: {
+  kind: WorkItemKind;
+  className: string;
+}) {
+  const Icon = KIND_ICONS[kind];
+  return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
+}
+
 /** 種別を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
 export function KindLabel({ kind }: { kind: WorkItemKind }) {
   return <IconLabel icon={KIND_ICONS[kind]} text={KIND_LABELS[kind]} />;

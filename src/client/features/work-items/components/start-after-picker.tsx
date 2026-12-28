@@ -85,7 +85,7 @@ function TimeInput({
 }
 
 /**
- * 開始日時を選ぶポップオーバーの中身。上から、候補と、1か月のカレンダーと、時刻の欄を積む。
+ * 開始日時を選ぶ中身。ポップオーバー(`StartAfterField`)と、スマホの面が使う。上から、候補と、1か月のカレンダーと、時刻の欄を積む。
  *
  * 候補は、選ぶと付けて閉じる(`onDone`)。日と時刻は、選ぶたびに付け、閉じない。
  *
@@ -121,7 +121,7 @@ export function StartAfterPicker({
             className={cn(
               "flex items-center justify-between gap-4 rounded-sm px-2 py-1.5 text-left text-sm outline-hidden",
               "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground",
-              "max-sm:min-h-11",
+              "max-md:min-h-12 max-md:rounded-xl max-md:px-3 max-md:text-base",
             )}
             onClick={() => {
               onChange(startAfterInputOf(at.toISOString()));
@@ -152,7 +152,8 @@ export function StartAfterPicker({
         disabled={[{ before: first }, { after: last }]}
         // 月を替えても高さを変えないよう、いつも6週を出す。
         fixedWeeks
-        className="tabular-nums [--cell-size:--spacing(9)] max-sm:[--cell-size:--spacing(11)]"
+        // 地は、置く面(ポップオーバーか、スマホの面)の色にする。スマホの幅では、面の幅に入る範囲で、指で押せる大きさ(44px)にする。
+        className="bg-transparent tabular-nums [--cell-size:--spacing(9)] max-md:mx-auto max-md:[--cell-size:min(--spacing(11),calc((100vw-3.75rem)/7))]"
         classNames={{
           week: "mt-0.5 flex w-full",
           // 選んだ日は、ポインターを重ねても塗りを保つ。ダークでは、ボタンの重ねた色が勝つため。

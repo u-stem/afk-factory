@@ -209,7 +209,7 @@ test("an attached image cannot be dragged, so it is not dropped back as a file",
 test("a pasted image is brought into view on a small screen", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 500 });
+  await page.setViewportSize({ width: 800, height: 500 });
   const dialog = await openDialog(page);
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await expect(

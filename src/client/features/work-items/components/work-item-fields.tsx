@@ -17,28 +17,13 @@ import { RecordingField } from "@/client/features/work-items/components/recordin
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
 import { StartAfterField } from "@/client/features/work-items/components/start-after-field";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
-import type { FormElements } from "@/client/features/work-items/hooks/use-form-elements";
-import type {
-  ErrorField,
-  FormErrors,
-} from "@/client/features/work-items/lib/form-errors";
+import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
-import type { KindChoice } from "@/client/features/work-items/lib/kind-availability";
-import {
-  type CauseChoice,
-  showsCauseField,
-} from "@/client/features/work-items/lib/work-item-cause";
-import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
-import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
-import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
-import {
-  repositoriesOf,
-  showsRepositoryField,
-} from "@/client/features/work-items/lib/work-item-repository";
+import { shownFieldsOf } from "@/client/features/work-items/lib/shown-fields";
+import type { WorkItemInputs } from "@/client/features/work-items/lib/work-item-inputs";
+import { repositoriesOf } from "@/client/features/work-items/lib/work-item-repository";
 import { isComposing } from "@/client/lib/keyboard";
-import type { TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
-import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   FACTORY_CHOICE_PENDING_TEXT,
   FIELD_LABELS,
@@ -59,6 +44,19 @@ const DESCRIPTION_AREA =
   "lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col";
 const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
 
+type WorkItemFieldsProps = WorkItemInputs & {
+  tabs: DescriptionTabs;
+  /** 開いたまま、入力を空に戻した回数。開始日時の欄を、付けるボタンだけに戻すのに使う。 */
+  emptied?: number;
+  /**
+   * 広い幅で、2つの欄に分けるか。枠(`FormDialog` の `wide`)と同じ値を渡す。
+   * 開いている間に変わると、枠と欄の並びが跳ぶので、使う側が、開き方ごとに値を固定する。
+   */
+  twoPane: boolean;
+  /** 説明の欄の下に置くもの(画像の欄と、足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
+  afterDescription?: ReactNode;
+};
+
 /**
  * タスクの入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因のタスク、流れ(パターン)、説明、録画、開始日時と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
@@ -69,10 +67,7 @@ const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
  * 原因のタスクは、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
  * 流れの欄は、右の欄の最後に置く。下の行が、ファクトリーだけで進む段階の情報なので、低い画面で下にはみ出すのは、入力の欄でなく、その行になる。
  * 録画と開始日時は、付けない人が多いので、最後に置く。右の欄に足すと、低い画面で流れの一覧がはみ出すので、残りの高さを使う説明の下に置く。
- * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
- * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
- * 原因のタスクは、不具合の種別を選んでいるとき、または原因のタスクの欄にエラーがあるときだけ出す。
- * 録画は、使う側が決めた条件(`showsRecording`)に当たるときだけ出す。録画の欄にエラーがあるときに出すことも、その条件が決める。
+ * 条件で出入りする欄は、`shownFieldsOf` が決める。
  * 開いている間に出入りするときは、エラーの文と同じく高さごと動かす。
  *
  * 追加と編集のダイアログが、枠の本文に置く。
@@ -114,72 +109,7 @@ export function WorkItemFields({
   onRecordingChange,
   startAfterLocked = false,
   onStartAfterChange,
-}: {
-  values: WorkItemFormValues;
-  errors: FormErrors;
-  elements: FormElements;
-  tabs: DescriptionTabs;
-  session: number;
-  /** 開いたまま、入力を空に戻した回数。開始日時の欄を、付けるボタンだけに戻すのに使う。 */
-  emptied?: number;
-  /**
-   * 広い幅で、2つの欄に分けるか。枠(`FormDialog` の `wide`)と同じ値を渡す。
-   * 開いている間に変わると、枠と欄の並びが跳ぶので、使う側が、開き方ごとに値を固定する。
-   */
-  twoPane: boolean;
-  products: readonly ProductOption[];
-  productId: string | null;
-  onProductChange: (productId: string | null) => void;
-  repository: string | null;
-  onRepositoryChange: (repository: string | null) => void;
-  /** 保存したタスクが、選んだリポジトリを外されて、使うリポジトリが決まらないか。リポジトリが1つのプロダクトでも、欄を出す。 */
-  needsRepositoryChoice?: boolean;
-  /** プロダクトとリポジトリを、タスクの今の状態では変えられないときの理由。あれば2つの欄を押せない見た目にし、理由を下に添える。 */
-  placementLockedNote?: string | undefined;
-  /**
-   * タイトルと説明を、タスクの今の状態では変えられないときの理由。
-   * あれば、タイトルを読むだけの欄にして、理由を下に添える。説明の欄は出さない。
-   */
-  questionLockedNote?: string | undefined;
-  /** 種別の選択欄に並べる種別。null なら、選べない値として出す(編集の初期設定のタスク)。 */
-  kindChoices: readonly KindChoice[] | null;
-  /** 種別を絞っている理由の文。あれば、選択欄の下に1文だけ出し、選択欄と結ぶ。 */
-  kindNote?: readonly TextPart[] | undefined;
-  onTitleChange: (title: string) => void;
-  onKindChange: (kind: string) => void;
-  /** パターンを、タスクの今の状態では変えられないか。変えられなければ、欄を出さない。 */
-  patternLocked?: boolean;
-  /** パターンを選んだときに呼ぶ。 */
-  onPatternChange: (pattern: FlowPattern) => void;
-  /**
-   * 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。流れの欄に置く。置かないタスク(着手した後のタスクなど)は省く。
-   * `pending` は、ファクトリーがまだ選んでいないか。真の間、チェックボックスの下に、短い添え書きを出す。
-   */
-  factoryChoice?:
-    | {
-        readonly checked: boolean;
-        readonly onChange: (checked: boolean) => void;
-        readonly pending: boolean;
-      }
-    | undefined;
-  /** 原因のタスクを選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
-  onCausedByChange: (cause: CauseChoice | null) => void;
-  /** 編集しているタスクの ID。原因の候補から除く。追加のときは undefined。 */
-  causedByOwnerId?: string | undefined;
-  onDescriptionChange: (description: string) => void;
-  /** 説明のプレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。 */
-  previewOf?: ((description: string) => string) | undefined;
-  /** 説明の欄の下に置くもの(画像の欄と、足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
-  afterDescription?: ReactNode;
-  /** 「録画を残す」の欄を出すか。出さない間も、`values.recording` は変えない。 */
-  showsRecording: boolean;
-  /** 「録画を残す」を入れ替えたときに呼ぶ。 */
-  onRecordingChange: (recording: boolean) => void;
-  /** 開始日時を、タスクの今の状態では変えられないか。変えられなければ、欄を出さない。 */
-  startAfterLocked?: boolean;
-  /** 開始日時を変えたときに呼ぶ。消したときは、空の文字列を渡す。 */
-  onStartAfterChange: (startAfter: string) => void;
-}) {
+}: WorkItemFieldsProps) {
   const id = useId();
   const ids = {
     title: `${id}-title`,
@@ -203,13 +133,21 @@ export function WorkItemFields({
     [kindNote === undefined ? undefined : ids.kindNote, describedBy("kind")]
       .filter((value) => value !== undefined)
       .join(" ") || undefined;
-  const showsProduct =
-    products.length > 0 || errors.fields.productId !== undefined;
+  const shown = shownFieldsOf({
+    kind: values.kind,
+    productId,
+    products,
+    needsRepositoryChoice,
+    patternLocked,
+    showsRecording,
+    startAfterLocked,
+    errors,
+  });
   // 理由は、プロダクトの欄があるときだけ添える。2つの欄のどちらかにエラーが出ている間も添えない。エラーの文が同じことを伝えるため。
   const placementLocked = placementLockedNote !== undefined;
   const placementNote =
     placementLocked &&
-    showsProduct &&
+    shown.productId &&
     errors.fields.productId === undefined &&
     errors.fields.repository === undefined
       ? placementLockedNote
@@ -217,19 +155,11 @@ export function WorkItemFields({
   const placementNoteId =
     placementNote === undefined ? undefined : ids.placementNote;
   const questionLocked = questionLockedNote !== undefined;
-  // パターンは、選べるパターンが2つ以上の種別(機能、不具合、改善)で、変えられる間だけ出す。
-  // エラーの文が行き場をなくさないよう、欄にエラーがあるときは、種別によらず出す。
-  const showsPattern =
-    (showsPatternField(values.kind) && !patternLocked) ||
-    errors.fields.pattern !== undefined;
-  const showsCause =
-    showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
-
   const recordingField = (
     <RecordingField
       key={`recording-${session}`}
       id={ids.recording}
-      show={showsRecording}
+      show={shown.recording}
       checked={values.recording}
       onChange={onRecordingChange}
       elementRef={(element) => {
@@ -239,9 +169,7 @@ export function WorkItemFields({
       errorId={ids.error("recording")}
     />
   );
-  // 変えられなくなった後に断られたときも、エラーの文が行き場をなくさないよう、欄を出す。
-  const startAfterField = (!startAfterLocked ||
-    errors.fields.startAfter !== undefined) && (
+  const startAfterField = shown.startAfter && (
     <StartAfterField
       key={`start-after-${session}-${emptied}`}
       id={ids.startAfter}
@@ -314,7 +242,7 @@ export function WorkItemFields({
         {/* 欄の間の隙間は、箱が高さ 0 でも残るので、隙間は動く箱の中に持たせる(下の pt-6)。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "product-" を付ける。 */}
         {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
-        <BelowFieldReveal key={`product-${session}`} show={showsProduct}>
+        <BelowFieldReveal key={`product-${session}`} show={shown.productId}>
           {/* 上の欄との隙間は、動く箱の中に持たせる。 */}
           <div className="pt-6">
             <div className="grid gap-2">
@@ -341,13 +269,7 @@ export function WorkItemFields({
         </BelowFieldReveal>
         {/* リポジトリの欄も、同じ箱の中で、プロダクトの欄の下に出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
         {/* エラーでも出すのは、選んだリポジトリが外されて1つだけになったときに、文の行き場をなくさないため。 */}
-        <BelowFieldReveal
-          key={`repository-${session}`}
-          show={
-            showsRepositoryField(productId, products, needsRepositoryChoice) ||
-            errors.fields.repository !== undefined
-          }
-        >
+        <BelowFieldReveal key={`repository-${session}`} show={shown.repository}>
           <div className="pt-6">
             <div className="grid gap-2">
               <Label htmlFor={ids.repository}>{FIELD_LABELS.repository}</Label>
@@ -413,7 +335,7 @@ export function WorkItemFields({
           />
           {/* 原因のタスクは、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
           {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
-          <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
+          <BelowFieldReveal key={`cause-${session}`} show={shown.causedBy}>
             <div className="pt-6">
               <div className="grid gap-2">
                 <Label htmlFor={ids.causedBy}>
@@ -442,7 +364,7 @@ export function WorkItemFields({
           </BelowFieldReveal>
           {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
           {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
-          <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
+          <BelowFieldReveal key={`pattern-${session}`} show={shown.pattern}>
             <div className="pt-6">
               <div className="grid gap-2">
                 <span

@@ -124,3 +124,26 @@ export function finishDescription(text: string): string {
 export function isBlankDescription(text: string): boolean {
   return finishDescription(text) === "";
 }
+
+/**
+ * 説明に、テンプレートの見出しがあるかを判定する。見出しをもう一度入れないようにするのに使う。
+ *
+ * @param text 説明。
+ */
+export function usesTemplate(text: string): boolean {
+  return text.split("\n").some((line) => HEADINGS.has(line.trim()));
+}
+
+/**
+ * 書いた説明に、種別のテンプレートの見出しを入れる。書いた文は、最初の見出しの下に、案内の行の代わりに置く。
+ *
+ * @param kind タスクの種別。
+ * @param text 見出しのない説明。
+ * @returns 見出しを入れた説明。何も書いていなければ、テンプレートそのもの。
+ */
+export function withTemplate(kind: WorkItemKind, text: string): string {
+  const template = descriptionTemplate(kind);
+  if (text.trim() === "") return template;
+  const [heading, _hint, ...rest] = template.split("\n");
+  return [heading, text.trimEnd(), ...rest].join("\n");
+}

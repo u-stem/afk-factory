@@ -1,5 +1,4 @@
 import {
-  CheckIcon,
   ChevronRightIcon,
   EllipsisIcon,
   PencilIcon,
@@ -9,6 +8,11 @@ import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { BottomSheet } from "@/client/components/bottom-sheet";
+import {
+  SHEET_ROW,
+  SheetCheckRow,
+  SheetRows,
+} from "@/client/components/sheet-rows";
 import { WorkFilterForm } from "@/client/features/work-items/components/work-filter-form";
 import type { WorkFilterControl } from "@/client/features/work-items/hooks/use-work-filter";
 import { savedActionsLabel } from "@/client/features/work-items/lib/saved-filter";
@@ -50,60 +54,6 @@ import {
 import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-const ROW =
-  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-base outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50";
-
-function Rows({ label, children }: { label?: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="grid py-1.5">
-      {label !== undefined && (
-        <p
-          aria-hidden="true"
-          className="px-3 pb-1 text-[13px] text-muted-foreground"
-        >
-          {label}
-        </p>
-      )}
-      {children}
-    </div>
-  );
-}
-
-// 選べる行。印は、右端に出す(iOS の、選ぶ一覧と同じ)。
-function CheckRow({
-  role,
-  checked,
-  disabled = false,
-  onPress,
-  children,
-}: {
-  role: "checkbox" | "radio";
-  checked: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role={role}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={onPress}
-      className={cn(ROW, "justify-between disabled:opacity-50")}
-    >
-      <span className="min-w-0 truncate">{children}</span>
-      <CheckIcon
-        aria-hidden="true"
-        className={cn(
-          "size-5 shrink-0 text-primary-text",
-          !checked && "invisible",
-        )}
-      />
-    </button>
-  );
-}
-
 // 次の段へ進む行。右に、今選んであるものを添える。
 function PageRow({
   text,
@@ -115,7 +65,7 @@ function PageRow({
   children: ReactNode;
 }) {
   return (
-    <button type="button" onClick={onPress} className={ROW}>
+    <button type="button" onClick={onPress} className={SHEET_ROW}>
       <span className="shrink-0">{children}</span>
       <span className="ml-auto min-w-0 truncate text-[15px] text-muted-foreground">
         {text}
@@ -153,14 +103,14 @@ function RootPage({ control }: { control: WorkFilterControl }) {
   const { pick, saved, sheet } = control;
   return (
     <>
-      <Rows label={SAVED_FILTERS_TEXT}>
+      <SheetRows label={SAVED_FILTERS_TEXT}>
         {(
           [
             ["work", WORK_FILTER_NAME, WORK_ONLY],
             ["all", ALL_FILTER_NAME, []],
           ] as const
         ).map(([key, name, filter]) => (
-          <CheckRow
+          <SheetCheckRow
             key={key}
             role="radio"
             checked={saved.chosen === key}
@@ -170,11 +120,11 @@ function RootPage({ control }: { control: WorkFilterControl }) {
             }}
           >
             {name}
-          </CheckRow>
+          </SheetCheckRow>
         ))}
         {saved.all.map((one) => (
           <div key={one.id} className="flex items-center">
-            <CheckRow
+            <SheetCheckRow
               role="radio"
               checked={saved.chosen === one.id}
               onPress={() => {
@@ -183,7 +133,7 @@ function RootPage({ control }: { control: WorkFilterControl }) {
               }}
             >
               {one.name}
-            </CheckRow>
+            </SheetCheckRow>
             <button
               type="button"
               aria-label={savedActionsLabel(one.name)}
@@ -197,13 +147,13 @@ function RootPage({ control }: { control: WorkFilterControl }) {
             </button>
           </div>
         ))}
-      </Rows>
-      <Rows label={CONDITIONS_TEXT}>
+      </SheetRows>
+      <SheetRows label={CONDITIONS_TEXT}>
         {filterMenuOf(control).first.map((field) => (
           <FieldRow key={field} field={field} control={control} />
         ))}
         <PageRow onPress={() => sheet.enter("more")}>その他</PageRow>
-      </Rows>
+      </SheetRows>
     </>
   );
 }
@@ -215,11 +165,11 @@ function ManagePage({
   control: WorkFilterControl;
 }) {
   return (
-    <Rows>
+    <SheetRows>
       <button
         type="button"
         onClick={() => sheet.enter("rename")}
-        className={ROW}
+        className={SHEET_ROW}
       >
         <PencilIcon
           aria-hidden="true"
@@ -233,12 +183,12 @@ function ManagePage({
           if (saved.managed !== undefined) saved.discard(saved.managed);
           sheet.close();
         }}
-        className={cn(ROW, "text-destructive")}
+        className={cn(SHEET_ROW, "text-destructive")}
       >
         <Trash2Icon aria-hidden="true" className="size-5" />
         削除
       </button>
-    </Rows>
+    </SheetRows>
   );
 }
 
@@ -246,17 +196,17 @@ function MorePage({ control }: { control: WorkFilterControl }) {
   const { filter, change } = control;
   return (
     <>
-      <Rows>
+      <SheetRows>
         {filterMenuOf(control).more.map((field) => (
           <FieldRow key={field} field={field} control={control} />
         ))}
-      </Rows>
-      <Rows>
+      </SheetRows>
+      <SheetRows>
         {FILTER_MENU_FLAGS.map((field) => {
           const offered = offeredFlag(field);
           const checked = flagIn(filter, field) === offered;
           return (
-            <CheckRow
+            <SheetCheckRow
               key={field}
               role="checkbox"
               checked={checked}
@@ -269,10 +219,10 @@ function MorePage({ control }: { control: WorkFilterControl }) {
               }
             >
               {FILTER_FLAG_TEXTS[field][offered ? "yes" : "no"]}
-            </CheckRow>
+            </SheetCheckRow>
           );
         })}
-      </Rows>
+      </SheetRows>
     </>
   );
 }
@@ -288,28 +238,28 @@ function ChoicePage({
   const { values, not } = choiceIn(filter, field);
   return (
     <>
-      <Rows>
+      <SheetRows>
         {filterOptionsOf(field, control).map((option) => (
-          <CheckRow
+          <SheetCheckRow
             key={option.label}
             role="checkbox"
             checked={option.values.every((value) => values.includes(value))}
             onPress={() => change(toggleChoice(filter, field, option.values))}
           >
             {option.label}
-          </CheckRow>
+          </SheetCheckRow>
         ))}
-      </Rows>
-      <Rows>
-        <CheckRow
+      </SheetRows>
+      <SheetRows>
+        <SheetCheckRow
           role="checkbox"
           checked={not}
           disabled={values.length === 0}
           onPress={() => change(withChoice(filter, field, values, !not))}
         >
           {FILTER_EXCEPT_TEXT}
-        </CheckRow>
-      </Rows>
+        </SheetCheckRow>
+      </SheetRows>
     </>
   );
 }
@@ -325,9 +275,9 @@ function DayPage({
   const chosen = filter.find((one) => one.field === field);
   return (
     <>
-      <Rows>
+      <SheetRows>
         {FILTER_WITHIN_DAYS.map((days) => (
-          <CheckRow
+          <SheetCheckRow
             key={days}
             role="radio"
             checked={
@@ -341,10 +291,10 @@ function DayPage({
             }}
           >
             {withinText(days)}
-          </CheckRow>
+          </SheetCheckRow>
         ))}
-      </Rows>
-      <Rows>
+      </SheetRows>
+      <SheetRows>
         <PageRow
           text={
             chosen !== undefined && !("within" in chosen)
@@ -355,7 +305,7 @@ function DayPage({
         >
           {FILTER_PERIOD_TEXT}
         </PageRow>
-      </Rows>
+      </SheetRows>
     </>
   );
 }
@@ -369,9 +319,9 @@ function FlagPage({
 }) {
   const { yes, no } = FILTER_FLAG_TEXTS[field];
   return (
-    <Rows>
+    <SheetRows>
       {([true, false] as const).map((is) => (
-        <CheckRow
+        <SheetCheckRow
           key={String(is)}
           role="radio"
           checked={flagIn(filter, field) === is}
@@ -381,9 +331,9 @@ function FlagPage({
           }}
         >
           {is ? yes : no}
-        </CheckRow>
+        </SheetCheckRow>
       ))}
-    </Rows>
+    </SheetRows>
   );
 }
 

@@ -10,26 +10,16 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { useVisualViewport } from "@/client/hooks/use-visual-viewport";
+import {
+  keyboardStyle,
+  useVisualViewport,
+} from "@/client/hooks/use-visual-viewport";
 import { focusOrMainHeading } from "@/client/lib/main-content";
 import { EASE_OUT, SHEET_EXIT, SHEET_SPRING } from "@/client/lib/motion";
 
 // 指を離したときに閉じる、引いた長さ(px)と、払った速さ(px/秒)。
 const CLOSE_DISTANCE = 96;
 const CLOSE_VELOCITY = 500;
-
-type KeyboardStyle = Record<`--${string}`, string>;
-
-// 見えている範囲の下で、キーボードが占める高さ。CSS が、面の位置と高さを決めるのに使う。
-function keyboardStyle(
-  viewport: ReturnType<typeof useVisualViewport>,
-): KeyboardStyle {
-  const covered =
-    viewport === undefined
-      ? 0
-      : window.innerHeight - viewport.height - viewport.top;
-  return { "--keyboard": `${Math.max(0, covered)}px` };
-}
 
 /**
  * スマホの幅で、画面の下からせり上がる面。画面を離れずに、短い中身を見せる。
