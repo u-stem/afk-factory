@@ -95,7 +95,7 @@ jobs:
   e2e-shard:
     runs-on: ubuntu-latest
     # 最後の組は、変えたテストの繰り返しも流す。その分を見込む。
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
@@ -146,7 +146,13 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard="$SHARD/$SHARDS"
+      # 試し: 1 から 3 は揺れていた形、4 から 6 は直した形(main)。ワーカーは 4、8、12。
+      - run: |
+          if ((SHARD > 3)); then
+            git show HEAD^1:e2e/interactions/away.e2e.ts > e2e/interactions/away.e2e.ts
+            git show HEAD^1:e2e/interactions/opening-while-down.e2e.ts > e2e/interactions/opening-while-down.e2e.ts
+          fi
+          bun run e2e --repeat-each=20 --workers=$((((SHARD - 1) % 3 + 1) * 4)) e2e/interactions/away.e2e.ts e2e/interactions/opening-while-down.e2e.ts
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
@@ -155,7 +161,7 @@ jobs:
       # 最後の組で流すのは、いちばん早く終わるためである。
       # 差分は、先にファイルへ書く。git が失敗したときに、変えたものがないと読まず、ここで落とすため。
       - name: Repeat the changed screen tests
-        if: github.event_name == 'pull_request' && matrix.shard == strategy.job-total
+        if: github.event_name == 'pull_request' && false
         run: |
           git diff -z --name-only --diff-filter=AMR HEAD^1 HEAD -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/changed-tests"
           mapfile -d '' -t files < "$RUNNER_TEMP/changed-tests"
