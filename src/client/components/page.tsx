@@ -109,7 +109,7 @@ export function Page({
         {/* 画面の操作は、見出しの行ではなく、上の帯の右(`toolbar`)に置く。 */}
         <div data-page-heading>
           <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col-reverse gap-2.5">
+            <div className="flex min-w-0 flex-1 flex-col-reverse gap-2.5">
               <h1
                 tabIndex={-1}
                 className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"

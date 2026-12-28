@@ -1,6 +1,6 @@
 import type { LinkOptions } from "@tanstack/react-router";
 import { AnimatePresence, m } from "motion/react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
@@ -107,39 +107,45 @@ export function WorkListPage({
       }
       commands={commands}
     >
-      {/* 終わっていない仕事がなければ、そのことを言い、最近終了したものは、その下に残す。 */}
-      {/* 下の区切りが跳ばないよう、高さごと出入りさせる。 */}
-      <AnimatePresence initial={false}>
-        {!filled && (
-          <m.div
-            key="empty"
-            {...HEIGHT_PRESENCE}
-            transition={ROW_PRESENCE}
-            className="overflow-clip"
-          >
-            <EmptyState
-              text={
-                matches === undefined
-                  ? unfinishedEmptyText(productId !== undefined, finishedCount)
-                  : NO_MATCH_TEXT
-              }
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
-      <WorkSectionList
-        sections={sections}
-        order={order}
-        shared={{
-          products,
-          // 1つしかなければ、どの行も同じ印になる。
-          showMark: products.length >= 2,
-          // つかんだ行は、置いて収まり、影が消えるまで raisedIds に残る。
-          reordering: order.raisedIds.size > 0,
-        }}
-        history={history}
-        reduceMotion={reduceMotion}
-      />
+      {/* 絞り直したら、並びを作り直して一度に替える。替わっただけの行を、入ってきた行と見分けるためである。 */}
+      <Fragment key={JSON.stringify(filtering.shown)}>
+        {/* 終わっていない仕事がなければ、そのことを言い、最近終了したものは、その下に残す。 */}
+        {/* 下の区切りが跳ばないよう、高さごと出入りさせる。 */}
+        <AnimatePresence initial={false}>
+          {!filled && (
+            <m.div
+              key="empty"
+              {...HEIGHT_PRESENCE}
+              transition={ROW_PRESENCE}
+              className="overflow-clip"
+            >
+              <EmptyState
+                text={
+                  matches === undefined
+                    ? unfinishedEmptyText(
+                        productId !== undefined,
+                        finishedCount,
+                      )
+                    : NO_MATCH_TEXT
+                }
+              />
+            </m.div>
+          )}
+        </AnimatePresence>
+        <WorkSectionList
+          sections={sections}
+          order={order}
+          shared={{
+            products,
+            // 1つしかなければ、どの行も同じ印になる。
+            showMark: products.length >= 2,
+            // つかんだ行は、置いて収まり、影が消えるまで raisedIds に残る。
+            reordering: order.raisedIds.size > 0,
+          }}
+          history={history}
+          reduceMotion={reduceMotion}
+        />
+      </Fragment>
     </Page>
   );
 }
