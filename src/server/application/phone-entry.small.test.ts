@@ -94,6 +94,7 @@ describe("open", () => {
 
   test.each<PhoneTunnelState>([
     { kind: "missing" },
+    { kind: "not_running" },
     { kind: "signed_out" },
     { kind: "no_owner" },
     { kind: "no_https" },

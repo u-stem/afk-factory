@@ -2453,9 +2453,10 @@ const answerQuestion = createAnswerQuestion({
 // スマホの入口。ソケットの名前はポートで分けるので、待ち受けを始めた後に決まる(`PORT=0`)。`server` は、呼ばれた時点で読む。
 const phoneSocket = () =>
   phoneSocketPath(resolveDataHome(process.env, homedir()), server.port ?? port);
-const tailscaleCommand = resolveTailscaleCommand(process.env, existsSync);
+// サーバーを起こした後に入れても見つかるよう、使うたびに探す。
+const tailscaleCommand = () => resolveTailscaleCommand(process.env, existsSync);
 const phoneTunnel: PhoneTunnel = {
-  read: () => createTailscaleTunnel(tailscaleCommand, phoneSocket()).read(),
+  read: () => createTailscaleTunnel(tailscaleCommand(), phoneSocket()).read(),
 };
 const phoneEntry = createPhoneEntry({
   owners: createSqlitePhoneOwnerStore(db),
@@ -3032,9 +3033,7 @@ const apiUseCases: ApiUseCases = {
       },
     }),
     tunnelCommand: (kind) =>
-      tailscaleCommand === undefined
-        ? null
-        : phoneTunnelCommand(kind, tailscaleCommand, phoneSocket()),
+      phoneTunnelCommand(kind, tailscaleCommand(), phoneSocket()),
   },
 };
 // 鍵をまだ読めていなければ、どの値も断る。

@@ -8,7 +8,8 @@ export type PhoneTunnelOwner = {
  * この Mac と、スマホをつなぐ Tailscale の様子。
  *
  * - `missing`: Tailscale が入っていない
- * - `signed_out`: 入っているが、ログインしていないか、止まっている
+ * - `not_running`: 入っているが、サービスが答えない
+ * - `signed_out`: 動いているが、ログインしていないか、つながりを切っている。ログインの期限が切れたときも同じである
  * - `no_owner`: ログインしているが、持ち主が分からない(タグを付けた端末)
  * - `no_https`: HTTPS の証明書を使えない設定である
  * - `not_served`: 使えるが、まだスマホの入口につながっていない
@@ -20,6 +21,7 @@ export type PhoneTunnelState =
   | {
       readonly kind:
         | "missing"
+        | "not_running"
         | "signed_out"
         | "no_owner"
         | "no_https"

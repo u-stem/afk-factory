@@ -22,6 +22,8 @@
       media="(prefers-color-scheme: dark)"
     />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <!-- iOS は、ホーム画面のアイコンに、manifest のアイコンではなくこれを使う。角は iOS が丸めるので、丸めていない絵にする。 -->
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
     <script>
       // 描画前にテーマとアクセント色を当てて、読み込み時の色のちらつきを防ぐ。
       // キーと値は src/client/lib/theme.ts と src/client/lib/accent.ts に揃える。
