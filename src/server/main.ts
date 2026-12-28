@@ -112,6 +112,7 @@ import { createListRepositorySetups } from "@/server/application/list-repository
 import { createListRuns } from "@/server/application/list-runs";
 import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
+import { createListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createManagePhones } from "@/server/application/manage-phones";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -364,6 +365,7 @@ import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteStageUsageSource } from "@/server/infrastructure/db/sqlite-stage-usage-source";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
+import { createSqliteUnfinishedMatchSource } from "@/server/infrastructure/db/sqlite-unfinished-match-source";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -2558,6 +2560,11 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     splits: workItemSplitRepository,
     parentOf: parentOfWorkItem,
+    clock: systemClock,
+  }),
+  listUnfinishedMatches: createListUnfinishedMatches({
+    matches: createSqliteUnfinishedMatchSource(db),
+    clock: systemClock,
   }),
   // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には渡さない。
   listLeftoverIssues: createListLeftoverIssues({

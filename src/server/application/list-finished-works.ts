@@ -1,11 +1,12 @@
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { NOTHING_PENDING } from "@/server/application/nothing-pending";
+import type { Clock } from "@/server/application/ports/clock";
 import type { FinishedWorkSource } from "@/server/application/ports/finished-work-source";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { ParentOf } from "@/server/application/work-item-lineage";
-import type { FinishedScope } from "@/server/domain/finished-scope";
+import type { WorkFilter } from "@/server/domain/work-filter";
 import { childrenProgressOf } from "@/server/domain/work-item-split";
 
 /** 終わった仕事の一覧の1回分。 */
@@ -21,8 +22,8 @@ export type ListFinishedWorks = (query: {
   readonly limit: number;
   /** 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。 */
   readonly productId: string | undefined;
-  /** 並べる範囲。 */
-  readonly scope: FinishedScope;
+  /** 絞る条件。親かサブタスクのどれか1件が、すべての条件に当たる仕事を並べる。 */
+  readonly filter: WorkFilter;
 }) => FinishedWorkPage;
 
 /**
@@ -31,7 +32,7 @@ export type ListFinishedWorks = (query: {
  * サブタスクは、親の1件にまとめる(`FinishedWorkSource`)。親がまだ終わっていなければ、親の状態は終わっていないままである。
  * タスクごとに読む一覧(`createListFinishedWorkItems`)は、CLI と MCP の入口と、⌘K が使う。
  *
- * @param deps 仕事ごとの読み口、タスクと実行と分割の保存先と、サブタスクの親を引く関数。
+ * @param deps 仕事ごとの読み口、タスクと実行と分割の保存先と、サブタスクの親を引く関数と、時計。
  * @returns 仕事と、続きがあるかを返す関数。続きがあるかは、上限より1件多く読んで決める。
  */
 export function createListFinishedWorks(deps: {
@@ -40,11 +41,13 @@ export function createListFinishedWorks(deps: {
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly splits: Pick<WorkItemSplitRepository, "listChildLinks">;
   readonly parentOf: ParentOf;
+  readonly clock: Clock;
 }): ListFinishedWorks {
   return (query) => {
     const found = deps.works.listFinishedWorkIds({
       ...query,
       limit: query.limit + 1,
+      now: deps.clock.now(),
     });
     const page = found.slice(0, query.limit);
     const latestRuns = deps.runs.listLatest(page);

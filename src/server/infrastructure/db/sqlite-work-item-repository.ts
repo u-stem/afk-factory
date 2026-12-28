@@ -595,8 +595,14 @@ export function insertWorkItem(
 
 const NUMBER_TEXT = sql<string>`CAST(${workItems.number} AS TEXT)`;
 
-// 探す語の1つに当たる行。`instr` は、`%` と `_` をただの文字として比べる。`lower` は、半角の英字だけを小文字にする。
-function matchesTerm({ text, digits }: SearchTerm) {
+/**
+ * 探す語の1つに当たるタスクの条件を作る。
+ *
+ * `instr` は、`%` と `_` をただの文字として比べる。`lower` は、半角の英字だけを小文字にする。
+ *
+ * @param term 探す語。
+ */
+export function matchesTerm({ text, digits }: SearchTerm) {
   const inTitle = sql`instr(lower(${workItems.title}), lower(${text})) > 0`;
   return digits === null
     ? inTitle

@@ -46,6 +46,7 @@ import type { ListRepositorySetups } from "@/server/application/list-repository-
 import type { ListRuns } from "@/server/application/list-runs";
 import type { ListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import type { ListSettingChanges } from "@/server/application/list-setting-changes";
+import type { ListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { PhoneUseCases } from "@/server/application/manage-phones";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
@@ -105,6 +106,7 @@ export type ApiUseCases = {
   readonly listWorkItems: ListWorkItems;
   readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly listFinishedWorks: ListFinishedWorks;
+  readonly listUnfinishedMatches: ListUnfinishedMatches;
   readonly listLeftoverIssues: ListLeftoverIssues;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;

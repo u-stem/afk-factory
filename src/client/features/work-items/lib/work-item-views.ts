@@ -24,7 +24,7 @@ export function parseDoneLimit(value: unknown): number | undefined {
 /**
  * 履歴に並べるもの。選択欄に、この順で並べる。
  *
- * サーバーに頼む範囲(`src/server/domain/finished-scope.ts` の `FINISHED_SCOPES`)と、同じ値である。
+ * サーバーに頼む条件は、`fetchFinishedWorks` が決める。
  */
 export const DONE_VIEWS = ["work", "all"] as const;
 

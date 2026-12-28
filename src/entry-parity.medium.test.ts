@@ -60,6 +60,8 @@ const REASONS = {
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   finished_works:
     "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. afkctl and MCP clients read the items one by one, so that each of them can be pointed at.",
+  filter_matches:
+    "It returns only the ids of the unfinished items that match the filter of the screen. The screen already holds the items and picks its rows by the ids. afkctl and MCP clients read the items themselves, and can pick by their fields.",
   leftover_issues:
     "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
   human_issue_decision:
@@ -136,6 +138,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items": both("list_work_items"),
   "GET /work-items/done": both("list_finished_work_items"),
   "GET /work-items/finished-works": screenOnly("finished_works"),
+  "GET /work-items/unfinished-matches": screenOnly("filter_matches"),
   // マージで完了した後に、元の Issue が残っているタスク。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
   "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
@@ -392,6 +395,7 @@ const API_USE_CASES: ApiUseCases = {
   listWorkItems: unused,
   listFinishedWorkItems: unused,
   listFinishedWorks: unused,
+  listUnfinishedMatches: unused,
   listLeftoverIssues: unused,
   getWorkItem: unused,
   updateWorkItem: unused,

@@ -94,7 +94,8 @@ function works(
   return createSqliteFinishedWorkSource(db).listFinishedWorkIds({
     limit: 50,
     productId: undefined,
-    scope: "all",
+    filter: [],
+    now: at(0),
     ...query,
   });
 }
@@ -194,15 +195,24 @@ describe("listFinishedWorkIds", () => {
     expect(works({ productId: "shop" })).toEqual(["here"]);
   });
 
-  test("leaves the reviews and the audits out of the work", () => {
+  test("counts the limit after what the filter leaves out", () => {
     add("asked", { hour: 1 });
     add("review", { hour: 2, kind: "review" });
     add("audit", { hour: 3, source: "audit" });
 
-    // 上限は、外した後に数える。
-    expect([works({ scope: "work", limit: 1 }), works().length]).toEqual([
-      ["asked"],
-      3,
+    expect(
+      works({ filter: [{ field: "routine", is: false }], limit: 1 }),
+    ).toEqual(["asked"]);
+  });
+
+  test("lists a work when one of its sub-items matches the filter", () => {
+    add("parent", { hour: 3 });
+    add("child-1", { hour: 1, kind: "bug" });
+    add("other", { hour: 2 });
+    split("parent", ["child-1"]);
+
+    expect(works({ filter: [{ field: "kind", values: ["bug"] }] })).toEqual([
+      "parent",
     ]);
   });
 

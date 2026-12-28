@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { FINISHED_SCOPES } from "@/server/domain/finished-scope";
 import { entityId } from "@/server/presentation/entity-id";
 import {
   MAX_REQUEST_BODY_BYTES,
   SEARCH_MAX_LENGTH,
 } from "@/server/presentation/request-limits";
 import { pageLimit } from "@/server/presentation/schemas/common";
+import { workFilterText } from "@/server/presentation/schemas/work-filter";
 
 // 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
@@ -154,10 +154,13 @@ export const finishedWorkItemsQuery = z.object({
   search: z.string().max(SEARCH_MAX_LENGTH).optional(),
 });
 
-// 終わったタスクを仕事ごとに読む一覧の問い合わせ。画面の履歴と「最近終了したもの」だけが使い、文では探さない。
+// 終わったタスクを仕事ごとに読む一覧の問い合わせ。画面の履歴と「最近終了したもの」だけが使う。題の語は、絞る条件(`filter`)に入れる。
 export const finishedWorksQuery = finishedWorkItemsQuery
   .omit({ search: true })
-  .extend({ scope: z.enum(FINISHED_SCOPES) });
+  .extend({ filter: workFilterText });
+
+// 終わっていないタスクのうち、条件に当たるものの問い合わせ。
+export const unfinishedMatchesQuery = z.object({ filter: workFilterText });
 
 // 並べ替えの本文。`afterId` は直前に来るタスクの ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。

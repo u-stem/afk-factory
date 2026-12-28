@@ -65,6 +65,7 @@ import { createListRepositoryCandidates } from "@/server/application/list-reposi
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
+import { createListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
@@ -165,6 +166,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { createSqliteUnfinishedMatchSource } from "@/server/infrastructure/db/sqlite-unfinished-match-source";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
@@ -518,6 +520,11 @@ beforeEach(() => {
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),
       parentOf: () => null,
+      clock: systemClock,
+    }),
+    listUnfinishedMatches: createListUnfinishedMatches({
+      matches: createSqliteUnfinishedMatchSource(db),
+      clock: systemClock,
     }),
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),
