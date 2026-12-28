@@ -108,6 +108,35 @@ describe("subscribeNavigationStart", () => {
     });
   });
 
+  // 開いた画面の読み込みは済み、着いた位置(`resolvedLocation`)は、まだ記録されていない間。
+  describe("着いたと記録される前", () => {
+    async function openUnsettled() {
+      const router = createTestRouter();
+      await router.load();
+      return router;
+    }
+
+    test("開いた画面のパスを、移る前の画面として知らせる", async () => {
+      const router = await openUnsettled();
+      const events = collectEvents(router);
+
+      await go(router, "/plain");
+
+      expect(events.map((event) => event.fromLocation?.pathname)).toEqual([
+        "/",
+      ]);
+    });
+
+    test("開いた画面の読み直しでは、移る前の画面を知らせない", async () => {
+      const router = await openUnsettled();
+      const events = collectEvents(router);
+
+      await router.invalidate();
+
+      expect(events.map((event) => event.fromLocation)).toEqual([undefined]);
+    });
+  });
+
   describe("置き換えが起きる移動", () => {
     test("置き換える前の先と、置き換えた後の先を、順に知らせる", async () => {
       const router = await startRouter();

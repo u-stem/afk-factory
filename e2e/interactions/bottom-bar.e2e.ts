@@ -187,7 +187,7 @@ test("the menu switches the automatic run", async ({ page }) => {
   const sent = Promise.withResolvers<unknown>();
   await page.route("**/api/factory/settings", async (route) => {
     sent.resolve(route.request().postDataJSON());
-    await route.fulfill({ status: 500 });
+    await route.fulfill({ status: 204 });
   });
 
   await autoRun.click();

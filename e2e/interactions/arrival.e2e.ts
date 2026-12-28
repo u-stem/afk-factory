@@ -36,6 +36,47 @@ async function expectLastStatementUnderBar(page: Page): Promise<void> {
     .toBe(true);
 }
 
+// サブタスクを直接開き、親へのリンクが現れた瞬間に押す。
+// 画面が出てから、ルーターが着いたことを記録するまでの、短い間に押すため。遅いマシンでは、人の操作もこの間に入る。
+async function pressParentAsSoonAsShown(page: Page): Promise<void> {
+  await page.addInitScript((parent) => {
+    const watch = new MutationObserver(() => {
+      const link = document.querySelector<HTMLElement>(
+        `main a[href^="${parent}"]`,
+      );
+      if (link === null) return;
+      watch.disconnect();
+      link.focus();
+      link.click();
+    });
+    watch.observe(document, { childList: true, subtree: true });
+  }, showcasePath("/items/:awaiting-children"));
+  await page.goto(showcasePath("/items/:awaiting-children-child-1"));
+}
+
+test("a link pressed before the opened screen has settled still moves the focus", async ({
+  page,
+}) => {
+  await pressParentAsSoonAsShown(page);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: PARENT }),
+  ).toBeFocused();
+});
+
+test("a link pressed before the opened screen has settled still leads back to it", async ({
+  page,
+}) => {
+  await pressParentAsSoonAsShown(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: PARENT }),
+  ).toBeVisible();
+
+  await expect(
+    page.getByRole("link", { name: `${CHILD}に戻る` }),
+  ).toBeVisible();
+});
+
 test("the link to the parent opens it from the top, and going back returns to the link", async ({
   page,
 }) => {
