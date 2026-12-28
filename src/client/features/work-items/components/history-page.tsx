@@ -97,13 +97,13 @@ export function HistoryPage({
     >
       {/* 選び直したら、並びを作り直して一度に替える。替わっただけの行を、終わったばかりの行と見分けるためである。 */}
       <HistoryList
-        key={JSON.stringify(shown)}
+        key={JSON.stringify(shown.filter)}
         views={works.map((work) => finishedRowView(work, context))}
         products={products}
         emptyText={historyEmptyText({
           inProduct: productId !== undefined,
           finishedCount,
-          filter: shown,
+          filter: shown.filter,
         })}
         limit={limit}
         end={end}

@@ -1,7 +1,8 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ja } from "react-day-picker/locale/ja";
 
-import { FieldError } from "@/client/components/form-feedback";
+import { FieldError, FormAlert } from "@/client/components/form-feedback";
+import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { Calendar } from "@/client/components/ui/calendar";
 import {
@@ -12,10 +13,11 @@ import {
 } from "@/client/components/ui/dialog";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import type { SavedFilterFailure } from "@/client/features/work-items/api/saved-filters-api";
 import type { WorkFilterControl } from "@/client/features/work-items/hooks/use-work-filter";
+import { savedFilterFailureMessages } from "@/client/features/work-items/lib/saved-filter";
 import {
   type FilterDayField,
-  type FilterFormField,
   readCondition,
   withCondition,
   withoutField,
@@ -26,8 +28,13 @@ import {
   periodIn,
   readCost,
 } from "@/client/features/work-items/lib/work-filter-form";
-import { FILTER_FIELD_LABELS } from "@/client/features/work-items/lib/work-filter-text";
+import {
+  type FilterFormPage,
+  filterFormTitle,
+} from "@/client/features/work-items/lib/work-filter-menu";
 import { useDialogFocusLifecycle } from "@/client/hooks/use-dialog-focus-lifecycle";
+import { useSaveState } from "@/client/hooks/use-save-state";
+import type { SingleFieldMessages } from "@/client/lib/form-errors";
 
 type FormProps = {
   control: WorkFilterControl;
@@ -40,10 +47,13 @@ type FormProps = {
 function FormFrame({
   onSubmit,
   cancel,
+  submit = "絞り込む",
   children,
 }: {
   onSubmit: () => void;
   cancel: ReactNode;
+  /** 決めるボタンの中身。 */
+  submit?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -59,7 +69,7 @@ function FormFrame({
       <div className="flex justify-end gap-2">
         {cancel}
         <Button type="submit" className="max-md:h-11 max-md:flex-1">
-          絞り込む
+          {submit}
         </Button>
       </div>
     </form>
@@ -196,26 +206,124 @@ function PeriodForm({
   );
 }
 
-/** 値を打つか、日を選んで決める条件の欄。広い幅のダイアログと、スマホの幅の面が使う。 */
+// 保存したフィルターの名前の欄。保存を終えてから閉じ、断られたら、入力を残したまま理由を出す。
+function NameForm({
+  initial,
+  save,
+  onDone,
+  cancel,
+}: {
+  initial: string;
+  save: (name: string) => Promise<SavedFilterFailure | undefined>;
+  onDone: () => void;
+  cancel: ReactNode;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(initial);
+  const [messages, setMessages] = useState<SingleFieldMessages>({
+    field: undefined,
+    form: undefined,
+  });
+  const state = useSaveState(true);
+  // 保存の途中に閉じられたら、開き直した後の面を閉じないよう、終わりを伝えない。
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const submit = async () => {
+    if (state.isSaving()) return;
+    state.startSaving();
+    const failure = await save(name);
+    state.stopSaving();
+    if (!mounted.current) return;
+    if (failure === undefined) {
+      onDone();
+      return;
+    }
+    setMessages(savedFilterFailureMessages(failure));
+    state.countFailure();
+    input.current?.focus();
+  };
+  const errorId = `${id}-error`;
+  const invalid = messages.field !== undefined;
+  return (
+    <FormFrame
+      cancel={cancel}
+      submit={
+        <PendingLabel pending={state.pending} pendingText="保存中">
+          保存
+        </PendingLabel>
+      }
+      onSubmit={() => {
+        void submit();
+      }}
+    >
+      <div>
+        <div className="grid gap-2">
+          <Label htmlFor={id}>名前</Label>
+          <Input
+            id={id}
+            ref={input}
+            value={name}
+            autoComplete="off"
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errorId : undefined}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <FieldError id={errorId} message={messages.field} />
+        <div className="text-[13px]">
+          <FormAlert message={messages.form} failures={state.failures} />
+        </div>
+      </div>
+    </FormFrame>
+  );
+}
+
+/** 値か名前を打つか、日を選んで決める段の欄。広い幅のダイアログと、スマホの幅の面が使う。 */
 export function WorkFilterForm({
-  field,
+  page,
   ...props
-}: FormProps & { field: FilterFormField }) {
-  switch (field) {
+}: FormProps & { page: FilterFormPage }) {
+  const { saved } = props.control;
+  switch (page) {
     case "title":
       return <TitleForm {...props} />;
     case "cost":
       return <CostForm {...props} />;
-    case "finished":
-    case "created":
-      return <PeriodForm field={field} {...props} />;
+    case "finished-period":
+      return <PeriodForm field="finished" {...props} />;
+    case "created-period":
+      return <PeriodForm field="created" {...props} />;
+    case "save":
+      return (
+        <NameForm
+          initial=""
+          save={saved.saveAs}
+          onDone={props.onDone}
+          cancel={props.cancel}
+        />
+      );
+    case "rename":
+      return (
+        <NameForm
+          initial={saved.managed?.name ?? ""}
+          save={saved.rename}
+          onDone={props.onDone}
+          cancel={props.cancel}
+        />
+      );
   }
 }
 
-/** 値を打つ条件のダイアログ。広い幅の、メニューと札から開く。 */
+/** 値か名前を打つダイアログ。広い幅の、メニューと札から開く。 */
 export function WorkFilterDialog({ control }: { control: WorkFilterControl }) {
   const {
-    field,
+    page,
     dialog: { open, setOpen, restoreFocus, discardFocusReturn },
   } = control.form;
   const { markUnmounted, returnFocusAfterClose } = useDialogFocusLifecycle({
@@ -236,9 +344,9 @@ export function WorkFilterDialog({ control }: { control: WorkFilterControl }) {
           returnFocusAfterClose();
         }}
       >
-        <DialogTitle>{FILTER_FIELD_LABELS[field]}で絞り込む</DialogTitle>
+        <DialogTitle>{filterFormTitle(page)}</DialogTitle>
         <WorkFilterForm
-          field={field}
+          page={page}
           control={control}
           onDone={() => setOpen(false)}
           cancel={

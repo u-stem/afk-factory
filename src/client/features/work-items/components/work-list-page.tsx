@@ -108,7 +108,7 @@ export function WorkListPage({
       commands={commands}
     >
       {/* 絞り直したら、並びを作り直して一度に替える。替わっただけの行を、入ってきた行と見分けるためである。 */}
-      <Fragment key={JSON.stringify(filtering.shown)}>
+      <Fragment key={JSON.stringify(filtering.shown.filter)}>
         {/* 終わっていない仕事がなければ、そのことを言い、最近終了したものは、その下に残す。 */}
         {/* 下の区切りが跳ばないよう、高さごと出入りさせる。 */}
         <AnimatePresence initial={false}>

@@ -30,7 +30,10 @@ export function savedFilterRoutes(useCases: Pick<ApiUseCases, "savedFilters">) {
       const result = useCases.savedFilters.add(c.req.valid("json"));
       if (result.ok) return c.json({ id: result.id }, 201);
       const errors: readonly ApiSavedFilterError[] = result.errors;
-      return c.json({ errors }, result.reason === "conflict" ? 409 : 400);
+      // 状態ごとに分けて返す。まとめると、クライアントの型が、状態と本文を結べない。
+      return result.reason === "conflict"
+        ? c.json({ errors }, 409)
+        : c.json({ errors }, 400);
     })
     .patch(
       "/saved-filters/:id",
@@ -44,7 +47,9 @@ export function savedFilterRoutes(useCases: Pick<ApiUseCases, "savedFilters">) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiSavedFilterError[] = result.errors;
-        return c.json({ errors }, result.reason === "conflict" ? 409 : 400);
+        return result.reason === "conflict"
+          ? c.json({ errors }, 409)
+          : c.json({ errors }, 400);
       },
     )
     .delete("/saved-filters/:id", pathParams(idPath), (c) =>

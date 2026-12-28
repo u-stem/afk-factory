@@ -132,7 +132,11 @@ test.each([
   ["open", WORK_ONLY, "作業"],
   ["history", [{ field: "issue", is: true }], "絞り込み中"],
 ] as const)("names the button of %s for %o", (view, filter, expected) => {
-  expect(filterButtonText(filter, view)).toBe(expected);
+  expect(filterButtonText(filter, view, undefined)).toBe(expected);
+});
+
+test("names the button after the saved filter", () => {
+  expect(filterButtonText(WORK_ONLY, "history", "Bugs")).toBe("Bugs");
 });
 
 test.each([

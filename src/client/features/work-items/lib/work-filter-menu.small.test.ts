@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { FILTER_FLAGS } from "@/client/features/work-items/lib/work-filter";
 import {
   FILTER_MENU_FLAGS,
+  filterFormTitle,
   filterMenuOf,
   filterPageTitle,
   offeredFlag,
@@ -73,7 +74,17 @@ test.each([
   ["more", "その他"],
   ["kind", "種別"],
   ["created-period", "登録日"],
+  ["manage", "保存したフィルター"],
   ["issue", "条件"],
 ] as const)("titles the page %s", (page, expected) => {
   expect(filterPageTitle(page)).toBe(expected);
+});
+
+test.each([
+  ["title", "タイトルで絞り込む"],
+  ["finished-period", "終了日で絞り込む"],
+  ["save", "フィルターを保存"],
+  ["rename", "名前を変更"],
+] as const)("titles the dialog of %s", (page, expected) => {
+  expect(filterFormTitle(page)).toBe(expected);
 });

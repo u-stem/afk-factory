@@ -12,7 +12,10 @@ import {
   FilterMenuItems,
 } from "@/client/features/work-items/components/work-filter-menu";
 import { WorkFilterSheet } from "@/client/features/work-items/components/work-filter-sheet";
-import type { WorkFilterControl } from "@/client/features/work-items/hooks/use-work-filter";
+import {
+  FILTER_BUTTON_MARK,
+  type WorkFilterControl,
+} from "@/client/features/work-items/hooks/use-work-filter";
 import {
   defaultFilterOf,
   type FilterCondition,
@@ -32,7 +35,7 @@ import { cn } from "@/client/lib/utils";
  * 初めの絞り方のままなら控えめな色にし、変えてあればアクセント色にする。並んでいるものがすべてでないことを、見落とさないようにするため。
  */
 export function WorkFilterButton({ control }: { control: WorkFilterControl }) {
-  const { filter, view, buttonRef, sheet } = control;
+  const { filter, view, buttonRef, saved, sheet } = control;
   const narrowed =
     filter.length > 0 && !isSameFilter(filter, defaultFilterOf(view));
   return (
@@ -45,6 +48,7 @@ export function WorkFilterButton({ control }: { control: WorkFilterControl }) {
           <Button
             ref={buttonRef}
             type="button"
+            {...{ [FILTER_BUTTON_MARK]: "" }}
             variant="ghost"
             size="sm"
             className={cn(
@@ -57,7 +61,13 @@ export function WorkFilterButton({ control }: { control: WorkFilterControl }) {
             <ListFilterIcon aria-hidden="true" />
             {/* 「作業」や「すべて」だけでは、押すと何が起きるか分からないので、読み上げでは、フィルターであることも言う。 */}
             <span className="sr-only">フィルター: </span>
-            {filterButtonText(filter, view)}
+            <span className="max-w-48 truncate">
+              {filterButtonText(
+                filter,
+                view,
+                saved.changed ? undefined : saved.current?.name,
+              )}
+            </span>
             <ChevronDownIcon aria-hidden="true" className="opacity-60" />
           </Button>
         }
@@ -143,6 +153,57 @@ function ConditionChip({
   );
 }
 
+function TextAction({
+  main = false,
+  ...props
+}: ComponentProps<"button"> & {
+  /** 保存など、進める操作か。アクセント色にする。 */
+  main?: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      {...props}
+      className={cn(
+        "h-7 px-2 text-[13px] font-normal max-md:h-9 max-md:text-[15px]",
+        main
+          ? "text-primary-text hover:text-primary-text"
+          : "text-muted-foreground",
+      )}
+    />
+  );
+}
+
+// 条件の保存。保存したフィルターを選んだまま変えたときは、上書きか、別の名前かを選べる。
+function SaveActions({ control }: { control: WorkFilterControl }) {
+  const { saved, sheet } = control;
+  if (saved.current !== undefined && !saved.changed) return null;
+  return (
+    <>
+      {saved.current !== undefined && (
+        <TextAction main onClick={saved.overwrite}>
+          上書き保存
+        </TextAction>
+      )}
+      <FilterEntry
+        control={control}
+        align="end"
+        openSheet={() => sheet.show("save")}
+        form="save"
+        trigger={
+          <TextAction main>
+            {saved.current === undefined ? "保存" : "別名で保存"}
+          </TextAction>
+        }
+      >
+        {() => null}
+      </FilterEntry>
+    </>
+  );
+}
+
 /**
  * 絞っている条件の並び。見出しの下に置く。
  *
@@ -185,15 +246,10 @@ export function WorkFilterChips({ control }: { control: WorkFilterControl }) {
             >
               {(ask) => <FilterConditionItems control={control} ask={ask} />}
             </FilterEntry>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={control.clear}
-              className="-mr-2 ml-auto h-7 px-2 text-[13px] font-normal text-muted-foreground max-md:h-9 max-md:text-[15px]"
-            >
-              クリア
-            </Button>
+            <div className="-mr-2 ml-auto flex flex-wrap items-center justify-end">
+              <TextAction onClick={control.clear}>クリア</TextAction>
+              <SaveActions control={control} />
+            </div>
           </m.div>
         </HeightReveal>
       )}

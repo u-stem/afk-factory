@@ -3,7 +3,6 @@ import type {
   FilterDayField,
   FilterField,
   FilterFlagField,
-  FilterFormField,
   WorkFilter,
 } from "@/client/features/work-items/lib/work-filter";
 import {
@@ -21,6 +20,12 @@ export type FilterMenu = {
   /** 「その他」に入れる条件。 */
   readonly more: readonly FilterNamedField[];
 };
+
+/** メニューと面の、保存したフィルターの並びの見出し。 */
+export const SAVED_FILTERS_TEXT = "保存したフィルター";
+
+/** メニューと面の、条件の並びの見出し。 */
+export const CONDITIONS_TEXT = "条件で絞り込む";
 
 /** 「その他」に並べる、はいかいいえの条件。 */
 export const FILTER_MENU_FLAGS = [
@@ -92,17 +97,28 @@ export function filterMenuOf({
 
 /** フィルターの面の、段の中身。 */
 export type FilterPageBody =
-  | { readonly kind: "root" | "more" }
+  | { readonly kind: "root" | "more" | "manage" }
   | { readonly kind: "choice"; readonly field: FilterChoiceField }
   | { readonly kind: "days"; readonly field: FilterDayField }
-  | { readonly kind: "form"; readonly field: FilterFormField }
+  | { readonly kind: "form"; readonly page: FilterFormPage }
   | { readonly kind: "flag"; readonly field: FilterFlagField };
+
+/**
+ * 広い幅で、欄を出すダイアログの見出し。面と違い、前の段が見えないので、何をするかまで言う。
+ *
+ * @param page 出す段。
+ */
+export function filterFormTitle(page: FilterFormPage): string {
+  const title = filterPageTitle(page);
+  return page === "save" || page === "rename" ? title : `${title}で絞り込む`;
+}
 
 /** 段ごとの中身。 */
 export const FILTER_PAGE_BODIES: Readonly<Record<FilterPage, FilterPageBody>> =
   {
     root: { kind: "root" },
     more: { kind: "more" },
+    manage: { kind: "manage" },
     kind: { kind: "choice", field: "kind" },
     product: { kind: "choice", field: "product" },
     status: { kind: "choice", field: "status" },
@@ -112,10 +128,12 @@ export const FILTER_PAGE_BODIES: Readonly<Record<FilterPage, FilterPageBody>> =
     repository: { kind: "choice", field: "repository" },
     finished: { kind: "days", field: "finished" },
     created: { kind: "days", field: "created" },
-    "finished-period": { kind: "form", field: "finished" },
-    "created-period": { kind: "form", field: "created" },
-    title: { kind: "form", field: "title" },
-    cost: { kind: "form", field: "cost" },
+    "finished-period": { kind: "form", page: "finished-period" },
+    "created-period": { kind: "form", page: "created-period" },
+    title: { kind: "form", page: "title" },
+    cost: { kind: "form", page: "cost" },
+    save: { kind: "form", page: "save" },
+    rename: { kind: "form", page: "rename" },
     routine: { kind: "flag", field: "routine" },
     issue: { kind: "flag", field: "issue" },
     split: { kind: "flag", field: "split" },
@@ -129,6 +147,9 @@ const PAGE_TITLES: ReadonlyMap<string, string> = new Map([
   ...Object.entries(FILTER_FIELD_LABELS),
   ["root", "絞り込む"],
   ["more", "その他"],
+  ["manage", SAVED_FILTERS_TEXT],
+  ["save", "フィルターを保存"],
+  ["rename", "名前を変更"],
   ["finished-period", FILTER_FIELD_LABELS.finished],
   ["created-period", FILTER_FIELD_LABELS.created],
 ]);
@@ -143,6 +164,16 @@ export function filterPageTitle(page: FilterPage): string {
   return PAGE_TITLES.get(page) ?? "条件";
 }
 
-/** フィルターの面で、開いている段。`root` は最初の段、`more` は「その他」、`…-period` は、期間を選ぶカレンダー。 */
+/**
+ * 欄で決める段。広い幅では、ダイアログに出す。
+ *
+ * - `…-period`: 期間を選ぶカレンダー
+ * - `save`: 今の条件に名前を付けて保存する
+ * - `rename`: 保存したフィルターの名前を変える
+ */
+export type FilterFormPage =
+  "title" | "cost" | "finished-period" | "created-period" | "save" | "rename";
+
+/** フィルターの面で、開いている段。`root` は最初の段、`more` は「その他」、`manage` は、保存したフィルターの操作。 */
 export type FilterPage =
-  "root" | "more" | "finished-period" | "created-period" | FilterField;
+  "root" | "more" | "manage" | FilterFormPage | FilterField;
