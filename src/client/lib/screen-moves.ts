@@ -14,6 +14,9 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 // 移るときに閉じる、浮いた部品。閉じる動きが切り替わりと重なると、部品ごと横へ滑って見える。
 const CLOSING_LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
+// 移り始めと、画面が替わる直前の、どちらでも確かめる。
+// 移り始めにあった部品は、読み込みの間に閉じ終わることがある。直前だけで決めると、読み込みの長さで、動いたり動かなかったりする。
+// 読み込みの間に開いた部品は、移り始めだけでは分からない。
 function canMove(): boolean {
   return (
     window.matchMedia(PHONE_WIDTH_QUERY).matches &&
@@ -67,7 +70,7 @@ export function createScreenMoves() {
       // ルーターが `types` に渡す移る前の位置は使わない。着いたと記録した位置で、読み直しが重なると遅れるため(`subscribeNavigationStart`)。
       subscribeNavigationStart(router, ({ fromLocation, toLocation }) => {
         next =
-          fromLocation === undefined || movedByBrowser
+          fromLocation === undefined || movedByBrowser || !canMove()
             ? undefined
             : screenTransition(placeOf(fromLocation), placeOf(toLocation));
         movedByBrowser = false;

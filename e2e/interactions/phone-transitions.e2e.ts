@@ -194,6 +194,11 @@ test("a dialog that closes on the way does not ride on the move", async ({
   await openScreen(page, "/menu", "メニュー");
   await page.getByRole("button", { name: "検索と操作" }).click();
   await page.keyboard.type("統計");
+  // 移る先の読み込みを遅らせ、その間にダイアログを閉じ終わらせる。閉じ終わっていても、動かさない。
+  await page.route(/\/api\/metrics/, async (route) => {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await route.continue();
+  });
 
   await page.getByRole("option", { name: /^統計/ }).first().click();
   await expect(
