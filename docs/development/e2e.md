@@ -11,6 +11,10 @@
   - 手元の `node_modules` に固定した版を使う
 - 共有のサーバーは、隔離して、1つだけ起こす
   - パイプラインのテストと、画面からの書き込みの通しは、これを使わず、自分のサーバーを起こす
+    - 画面だけは、共有のサーバーが作ったものを受け取る（`e2e/shared-client.ts`）
+      - 理由: テストごとに画面を作ると、CI のコアを取り合い、ほかのテストの待ちが足りなくなるため
+    - `phone-notifications.e2e.ts` だけは、サーバーに自分で画面を作らせる
+      - 理由: スマホの入口が、画面を作って配れることを確かめるため
   - 使い捨ての DB、データの置き場、ログインのフォルダを使う
     - 普段使う DB と、claude のログインのフォルダには触れない
   - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
@@ -448,7 +452,7 @@
     - テストごとの新しいブラウザの文脈に閉じるので、ほかへ移らない
 - サーバーに送る、1つの操作の動きを確かめるときは、そのファイルだけ別のサーバーを起こす
   - 共有のサーバーには、書かない
-  - 起こし方は、`e2e/isolated-server.ts` の `startIsolatedServer` である
+  - 起こし方は、`e2e/pipeline/fixtures.ts` の `pipelineTest` である
   - そのようなテストは、「パイプラインの配線のテスト」にある
   - 画面も開くテストの例が、`update.e2e.ts` と `away.e2e.ts` である
     - どちらも、見本は書かない
@@ -538,7 +542,7 @@
   - 理由: テストが、サーバーの状態を変えるため
   - 共有のサーバーには、書かない
   - 見本は書かない
-  - 起こすのは `startIsolatedServer({ showcase: false, startsWork: true })` である
+  - 起こすのは `pipelineTest({ showcase: false, startsWork: true })` である
   - サーバーのプロセスは、同じ DB のまま、止めて起こし直せる
     - `stopProcess`、`startProcess`、`restart` である
     - `stopProcess("SIGKILL")` は、後片付けをさせずに落とす

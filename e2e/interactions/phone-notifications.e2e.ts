@@ -14,7 +14,8 @@ import type { Page } from "@playwright/test";
 
 import { openRegisteredPhone } from "./phone";
 
-const test = pipelineTest({ showcase: true });
+// スマホの入口が、自分で画面を作って配れることも、ここで確かめる。ほかのテストは、作り終えた画面を受け取るため。
+const test = pipelineTest({ showcase: true, buildsClient: true });
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
 

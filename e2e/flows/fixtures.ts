@@ -6,8 +6,11 @@
  */
 
 import { watchBrowserErrors } from "@e2e/browser-errors";
-import type { IsolatedServerOptions } from "@e2e/isolated-server";
-import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import {
+  expect,
+  type PipelineOptions,
+  pipelineTest,
+} from "@e2e/pipeline/fixtures";
 
 /**
  * テストごとに自分のサーバーを起こし、ページのエラーを失敗にする `test` を作る。
@@ -15,7 +18,7 @@ import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
  * @param options サーバーの起動のしかた。
  * @returns `factory` で、起こしたサーバーを渡す `test`。`page` は、サインインした状態で開く。
  */
-export function flowTest(options: IsolatedServerOptions) {
+export function flowTest(options: PipelineOptions) {
   return pipelineTest(options).extend<{ browserErrors: void }>({
     browserErrors: [
       async ({ page }, use) => {

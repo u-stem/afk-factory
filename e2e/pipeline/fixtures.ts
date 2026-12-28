@@ -6,6 +6,7 @@
  *
  * サーバーは、共有のものを使わず、テストごとに自分のものを起こして、終わりに片付ける(`factory`)。
  * テストが、サーバーの状態を変えるため。片付けは、外へ出ようとした通信があれば、テストを失敗にする。
+ * 画面だけは、共有のサーバーが作ったものを受け取る(`e2e/shared-client.ts`)。
  */
 
 import {
@@ -13,6 +14,7 @@ import {
   type IsolatedServerOptions,
   startIsolatedServer,
 } from "@e2e/isolated-server";
+import { readServer } from "@e2e/server-handoff";
 import { expect, type Page, test as base } from "@playwright/test";
 import { signedInState } from "@tools/e2e-support/access-key";
 
@@ -21,6 +23,12 @@ import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
 /** サーバーの起動と片付けに許す時間。見本のあるサーバーより、betterleaks と origin の用意の分、長い。 */
 const SERVER_SETUP_MS = 60_000;
 
+/** `pipelineTest` のサーバーの起動のしかた。 */
+export type PipelineOptions = Omit<IsolatedServerOptions, "clientFrom"> & {
+  /** 画面を、サーバーに自分で作らせるか。省くと、共有のサーバーから受け取る。 */
+  readonly buildsClient?: boolean;
+};
+
 /**
  * テストごとに、自分のサーバーを起こす `test` を作る。
  *
@@ -28,12 +36,16 @@ const SERVER_SETUP_MS = 60_000;
  * @returns `factory` で、起こしたサーバーを渡す `test`。`page` は、そのサーバーにサインインした状態で開く。
  *   サーバーを起こし直すと、ポートと鍵が替わるので、起こし直した後に画面を開くテストは、`signInPage` を呼ぶ。
  */
-export function pipelineTest(options: IsolatedServerOptions) {
+export function pipelineTest({ buildsClient, ...options }: PipelineOptions) {
   return base.extend<{ factory: IsolatedServer }>({
     factory: [
       // oxlint-disable-next-line no-empty-pattern -- Playwright は、第1引数を分割代入で読み、使う依存を決める
       async ({}, use) => {
-        const server = await startIsolatedServer(options);
+        const server = await startIsolatedServer(
+          buildsClient === true
+            ? options
+            : { ...options, clientFrom: readServer().url },
+        );
         let failure: unknown;
         try {
           await use(server);

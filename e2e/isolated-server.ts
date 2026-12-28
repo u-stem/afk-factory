@@ -40,7 +40,10 @@ import { accessKeyPath } from "@/server/infrastructure/access-key";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
+import { assertSharedClient, SHARED_CLIENT_VARIABLE } from "./shared-client";
+
 const REPO_ROOT = join(import.meta.dir, "..");
+const SHARED_CLIENT_PRELOAD = join(import.meta.dir, "shared-client.ts");
 
 /** 起動のしかた。 */
 export type IsolatedServerOptions = {
@@ -54,6 +57,11 @@ export type IsolatedServerOptions = {
    * true なら、サーバーが着手の前に動かす betterleaks が、見つかることを、起こす前に確かめる。
    */
   readonly startsWork?: boolean;
+  /**
+   * 画面を取りに行くサーバーの URL。省くと、起こしたサーバーが、自分で画面を作る。
+   * 理由は、`e2e/shared-client.ts` にある。
+   */
+  readonly clientFrom?: string;
 };
 
 /** サーバーのプロセスを止める合図。SIGKILL は、後片付けをさせずに落とす。 */
@@ -98,7 +106,11 @@ export type IsolatedServer = {
 export async function startIsolatedServer(
   options: IsolatedServerOptions = {},
 ): Promise<IsolatedServer> {
-  const { showcase: writesShowcase = true, startsWork = false } = options;
+  const {
+    showcase: writesShowcase = true,
+    startsWork = false,
+    clientFrom,
+  } = options;
   const root = await mkdtemp(join(tmpdir(), "afk-e2e-"));
   const stops: Array<() => Promise<void>> = [];
   // 外への通信の見張り。片付けの後に確かめる。
@@ -160,6 +172,7 @@ export async function startIsolatedServer(
       registryUrl: registry.url,
       guardUrl: guard.url,
     });
+    if (clientFrom !== undefined) env[SHARED_CLIENT_VARIABLE] = clientFrom;
     // サーバーは betterleaks が見つからなければ着手しない。待ちきれずに時間切れになる前に、理由を出して止める。サーバーと同じ探し方をする。
     if (
       startsWork &&
@@ -184,13 +197,20 @@ export async function startIsolatedServer(
         throw new Error("The server is already running");
       }
       try {
-        current = await startServerProcess(env, REPO_ROOT, (started) => {
-          spawned = started;
-        });
+        current = await startServerProcess(
+          env,
+          REPO_ROOT,
+          (started) => {
+            spawned = started;
+          },
+          undefined,
+          clientFrom === undefined ? undefined : SHARED_CLIENT_PRELOAD,
+        );
       } catch (error) {
         spawned = undefined;
         throw error;
       }
+      if (clientFrom !== undefined) await assertSharedClient(current.url);
       // 鍵は、使い捨ての置き場にある。利用者の置き場は読まない。
       const keyFile = accessKeyPath(
         resolveDataHome(env, homedir()),
