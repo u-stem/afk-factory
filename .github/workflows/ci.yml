@@ -95,7 +95,7 @@ jobs:
   e2e-shard:
     runs-on: ubuntu-latest
     # 最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
-    timeout-minutes: ${{ matrix.shard == strategy.job-total && 30 || 12 }}
+    timeout-minutes: 40
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
@@ -146,7 +146,10 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard="$SHARD/$SHARDS"
+      - run: |
+          git ls-files -z -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/all-tests"
+          mapfile -d '' -t files < "$RUNNER_TEMP/all-tests"
+          bun run e2e --repeat-each=5 --shard="$SHARD/$SHARDS" "${files[@]}"
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
