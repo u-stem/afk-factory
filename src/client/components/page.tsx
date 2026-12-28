@@ -39,9 +39,9 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
- * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
+ * @param underTitle 見出しのすぐ下に添える行。スマホの幅で、属性の欄(`aside`)の代わりに置く、短い事実の並びなど。
  * @param pinsHeader 上の帯を、画面の上に留めるか。`back` のある画面だけで使う。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
@@ -50,9 +50,9 @@ import type { ScreenLink } from "@/client/lib/back-target";
  */
 export function Page({
   back,
-  compactBack = false,
   title,
   titleNote,
+  underTitle,
   pinsHeader = false,
   aside,
   toolbar,
@@ -61,9 +61,9 @@ export function Page({
   children,
 }: {
   back?: ScreenLink;
-  compactBack?: boolean;
   title: string;
   titleNote?: ReactNode;
+  underTitle?: ReactNode;
   pinsHeader?: boolean;
   aside?: ReactNode;
   toolbar?: ReactNode;
@@ -86,7 +86,7 @@ export function Page({
         createPortal(
           // 印があると、上の帯が画面の上に留まる(`HeaderBar`)。
           <div data-pins-header={pinsHeader ? "" : undefined}>
-            <BackLink parent={back} compact={compactBack} />
+            <BackLink parent={back} />
           </div>,
           startSlot,
         )}
@@ -104,14 +104,17 @@ export function Page({
         }
       >
         {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
-        <div data-page-heading className="flex flex-col-reverse gap-2.5">
-          <h1
-            tabIndex={-1}
-            className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-          >
-            <Phrases text={title} />
-          </h1>
-          {titleNote}
+        <div data-page-heading>
+          <div className="flex flex-col-reverse gap-2.5">
+            <h1
+              tabIndex={-1}
+              className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+            >
+              <Phrases text={title} />
+            </h1>
+            {titleNote}
+          </div>
+          {underTitle}
         </div>
         {aside !== undefined && (
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。

@@ -5,7 +5,9 @@ import { HEIGHT_REVEAL } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
-const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
+// 下から出る面(`BottomSheet`、`data-sheet`)の中では、行を線で区切り、値を右へ寄せる。
+const PROPERTY_ROW =
+  "col-span-2 grid grid-cols-subgrid items-start in-data-sheet:border-t in-data-sheet:first:border-t-0";
 
 /**
  * 属性の行の並び。`dl` を1つ描く。行は `Property` か `RevealedProperty` にする。
@@ -15,7 +17,7 @@ const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
  */
 export function PropertyList({ children }: { children: ReactNode }) {
   return (
-    <dl className="-mt-1 grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-[13px]">
+    <dl className="-mt-1 grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-[13px] in-data-sheet:mt-0 in-data-sheet:text-base">
       {children}
     </dl>
   );
@@ -37,14 +39,14 @@ function PropertyTerms({
 }) {
   return (
     <>
-      <dt className="flex min-h-8 items-center pt-1 whitespace-nowrap text-muted-foreground">
+      <dt className="flex min-h-8 items-center pt-1 whitespace-nowrap text-muted-foreground in-data-sheet:min-h-12 in-data-sheet:pt-0">
         {label}
       </dt>
       <dd
         className={
           stacked
-            ? "flex min-h-8 min-w-0 flex-col pt-1"
-            : "flex min-h-8 items-center pt-1"
+            ? "flex min-h-8 min-w-0 flex-col pt-1 in-data-sheet:min-h-12 in-data-sheet:items-end in-data-sheet:justify-center in-data-sheet:pt-0 in-data-sheet:text-right"
+            : "flex min-h-8 items-center pt-1 in-data-sheet:min-h-12 in-data-sheet:justify-end in-data-sheet:pt-0 in-data-sheet:text-right"
         }
       >
         {children}

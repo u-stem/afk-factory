@@ -14,8 +14,11 @@ import {
   focusCurrentAction,
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
+import { DetailAside } from "@/client/features/work-items/components/detail-aside";
+import { DetailChips } from "@/client/features/work-items/components/detail-chips";
 import { DefectSections } from "@/client/features/work-items/components/detail-defect-sections";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
+import { DetailPhoneActions } from "@/client/features/work-items/components/detail-phone-actions";
 import { DetailProperties } from "@/client/features/work-items/components/detail-properties";
 import { DetailResult } from "@/client/features/work-items/components/detail-result";
 import { DetailRunsTab } from "@/client/features/work-items/components/detail-runs-tab";
@@ -38,6 +41,7 @@ import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/u
 import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
+import { showsDecisionBar } from "@/client/features/work-items/lib/detail-facts";
 import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
@@ -58,6 +62,7 @@ import { currentPullRequestOf } from "@/client/features/work-items/lib/run-summa
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { listPath, listViewOfStatus } from "@/client/lib/list-paths";
 import { currentRunOf } from "@/shared/current-run";
@@ -225,8 +230,19 @@ function WorkItemDetailView({
     view: listView,
     backHref: back.href,
   });
-  const { controls, starts, actions, bar, overflow, compact, confirmWithdraw } =
+  const { controls, starts, actions, bar, overflow, confirmWithdraw } =
     useDetailActions(item, run, dialogs);
+  const onPhone = usePhoneWidth();
+  // スマホの幅で、属性の一覧を、下から出る面に開いているか。
+  const [factsOpen, setFactsOpen] = useState(false);
+  const properties = (
+    <DetailProperties
+      item={item}
+      products={products}
+      pullRequest={pullRequest}
+      now={now}
+    />
+  );
   // 監査の操作。「…」のメニューと ⌘K が共有する。
   const audit = useAuditCommand(item);
   const commands = useMemo<PageCommandGroup>(
@@ -272,33 +288,24 @@ function WorkItemDetailView({
     <>
       <Page
         back={parent}
-        // 状態の操作と「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
-        compactBack
         title={item.title}
         titleNote={
           <DetailTitleNote item={item} progress={progress} now={now} />
         }
+        underTitle={
+          <DetailChips
+            item={item}
+            products={products}
+            pullRequest={pullRequest}
+            now={now}
+          />
+        }
         pinsHeader
+        // スマホの幅では、見出しの下の札(`DetailChips`)と、下から出る面に替える。
         aside={
-          // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄が右下のアシスタントのボタンの上までに収まらないときは、目次だけを欄の中で流す。
-          <div className="flex flex-col @3xl:max-h-[calc(100svh-var(--header-top)-9.25rem)]">
-            <div className="shrink-0">
-              <DetailProperties
-                item={item}
-                products={products}
-                pullRequest={pullRequest}
-                now={now}
-              />
-            </div>
-            {/* 広い幅だけ、ここに出す。狭い幅の目次は、タブの下にある。属性の下に置くと、タブより先に長い並びが来るため。 */}
-            {outlineEntries.length > 0 && (
-              <ReportOutline
-                variant="side"
-                entries={outlineEntries}
-                className="mt-7 -mr-1 -mb-1 -ml-3 hidden min-h-0 overflow-y-auto py-1 pr-1 pl-3 @3xl:block"
-              />
-            )}
-          </div>
+          onPhone ? undefined : (
+            <DetailAside properties={properties} outline={outlineEntries} />
+          )
         }
         commands={commands}
         tabs={<DetailTabs tab={tab} item={item} />}
@@ -306,7 +313,8 @@ function WorkItemDetailView({
           <DetailToolbar
             bar={bar}
             overflow={overflow}
-            compact={compact}
+            deciding={showsDecisionBar(tab, gate, ciFiles)}
+            onShowFacts={() => setFactsOpen(true)}
             controls={controls}
             starts={starts}
             groupRef={actionsGroup}
@@ -388,6 +396,14 @@ function WorkItemDetailView({
           )}
         </div>
       </Page>
+      <DetailPhoneActions
+        actions={bar}
+        controls={controls}
+        groupRef={actionsGroup}
+        properties={properties}
+        factsOpen={factsOpen}
+        onFactsOpenChange={setFactsOpen}
+      />
       <DetailDialogs
         item={item}
         products={products}
