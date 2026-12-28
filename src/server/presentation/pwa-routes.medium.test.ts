@@ -115,6 +115,15 @@ describe("index.html", () => {
     expect(html).toContain('link.href = "/manifest.webmanifest";');
   });
 
+  // iOS は、ホーム画面に足したアプリのアイコンに、これだけを使う。ないと、題名の1文字目になる。
+  test("gives the Home Screen of a phone an icon of its size", async () => {
+    const html = await Bun.file(INDEX_HTML).text();
+    const href = /rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1] ?? "";
+    const icon = Bun.file(new URL(href, INDEX_HTML));
+
+    expect(pngSize(new Uint8Array(await icon.arrayBuffer()))).toBe("180x180");
+  });
+
   // 画面の見本の枠が、リンクで外へ移るのを止める(`mockupDocument`)。
   test("lets no frame of the page go anywhere", async () => {
     const html = await Bun.file(INDEX_HTML).text();

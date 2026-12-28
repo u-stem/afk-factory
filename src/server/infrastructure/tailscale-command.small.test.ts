@@ -44,6 +44,9 @@ describe("phoneTunnelCommand", () => {
   const SOCKET = "/data/phone/23500.sock";
 
   test.each([
+    ["not_running", "sudo brew services start tailscale"],
+    ["signed_out", `sudo ${HOMEBREW} up`],
+    ["no_owner", `sudo ${HOMEBREW} logout`],
     ["not_served", `sudo ${HOMEBREW} serve --bg unix:${SOCKET}`],
     ["public", `sudo ${HOMEBREW} funnel reset`],
     ["shared", `${HOMEBREW} serve status`],
@@ -51,14 +54,30 @@ describe("phoneTunnelCommand", () => {
     expect(phoneTunnelCommand(kind, HOMEBREW, SOCKET)).toBe(command);
   });
 
-  test.each([
-    "missing",
-    "signed_out",
-    "no_owner",
-    "no_https",
-    "ready",
-  ] as const)("is nothing when it is %s, which no command helps", (kind) => {
-    expect(phoneTunnelCommand(kind, HOMEBREW, SOCKET)).toBeNull();
+  test("installs it when it is missing", () => {
+    expect(phoneTunnelCommand("missing", undefined, SOCKET)).toBe(
+      "brew install tailscale && sudo brew services start tailscale",
+    );
+  });
+
+  test("opens the app when that is the one that is installed", () => {
+    const app = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+
+    expect(phoneTunnelCommand("not_running", app, SOCKET)).toBe(
+      "open -a Tailscale",
+    );
+  });
+
+  test.each(["no_https", "ready"] as const)(
+    "is nothing when it is %s, which no command helps",
+    (kind) => {
+      expect(phoneTunnelCommand(kind, HOMEBREW, SOCKET)).toBeNull();
+    },
+  );
+
+  // 様子を読んだ直後に、コマンドが消えたとき。
+  test("is nothing when the command is gone", () => {
+    expect(phoneTunnelCommand("signed_out", undefined, SOCKET)).toBeNull();
   });
 
   test("quotes a path that a shell would split", () => {

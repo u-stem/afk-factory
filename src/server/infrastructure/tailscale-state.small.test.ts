@@ -120,12 +120,19 @@ describe("tailscaleState", () => {
     });
   });
 
+  // サービスが動いていないと、`tailscale` は標準出力に何も書かない。
   test.each([
-    ["the status", "not json", "{}"],
-    ["the services", JSON.stringify(STATUS), "not json"],
-  ])("is signed out when %s cannot be read", (_case, status, serve) => {
+    ["the status", "", "{}"],
+    ["the services", JSON.stringify(STATUS), ""],
+  ])("is not running when %s cannot be read", (_case, status, serve) => {
     expect(tailscaleState(status, serve, SOCKET)).toEqual({
-      kind: "signed_out",
+      kind: "not_running",
     });
+  });
+
+  test("is signed out even when the services cannot be read yet", () => {
+    const status = JSON.stringify({ BackendState: "NeedsLogin" });
+
+    expect(tailscaleState(status, "", SOCKET)).toEqual({ kind: "signed_out" });
   });
 });

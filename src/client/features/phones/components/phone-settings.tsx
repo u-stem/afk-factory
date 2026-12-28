@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { CopyableCode } from "@/client/components/copyable-code";
+import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
 import { Button } from "@/client/components/ui/button";
@@ -64,7 +65,7 @@ function PhoneList({
 /** 「つながり」の行。Tailscale の様子と、次にすることを1つだけ出す。 */
 function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
   const titleId = useId();
-  const { state, next, code } = tunnelGuide(tunnel);
+  const { state, next, code, link } = tunnelGuide(tunnel);
   return (
     <SettingRow
       labelId={titleId}
@@ -80,6 +81,11 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
         </p>
         {code !== null && (
           <CopyableCode key={code} code={code} className="pt-2" />
+        )}
+        {link !== null && (
+          <p className="pt-2">
+            <ExternalLink href={link.href}>{link.label}</ExternalLink>
+          </p>
         )}
       </div>
     </SettingRow>

@@ -70,6 +70,6 @@ describe("createTailscaleTunnel", () => {
     const command = fakeTailscale("exec sleep 30");
     const tunnel = createTailscaleTunnel(command, SOCKET, { timeoutMs: 100 });
 
-    expect(await tunnel.read()).toEqual({ kind: "signed_out" });
+    expect(await tunnel.read()).toEqual({ kind: "not_running" });
   });
 });

@@ -8,6 +8,8 @@ export type TunnelGuide = {
   readonly next: string;
   /** 流すコマンド。なければ null。 */
   readonly code: string | null;
+  /** 設定を変えるページ。なければ null。 */
+  readonly link: { readonly label: string; readonly href: string } | null;
   /** スマホで開く URL。登録を始められない様子なら null。 */
   readonly url: string | null;
 };
@@ -40,6 +42,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
         state: "この Mac の Tailscale につながっています",
         next: url,
         code: null,
+        link: null,
         url,
       };
     case "moved":
@@ -47,6 +50,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
         state: "Tailscale のアカウントか、この Mac の名前が変わりました",
         next: "登録したスマホは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
         code: null,
+        link: null,
         url,
       };
     case "not_served":
@@ -54,6 +58,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
         state: "あと1つで使えます",
         next: "ターミナルで、次のコマンドを1回だけ実行してください。Mac のパスワードを聞かれます。",
         code: tunnel.command,
+        link: null,
         url: null,
       };
     case "public":
@@ -61,6 +66,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
         state: "Tailscale が、この Mac をインターネットに公開しています",
         next: "公開をやめるまで、スマホは登録できません。次のコマンドは、Tailscale の Serve と Funnel の設定をすべて消して、公開をやめます。",
         code: tunnel.command,
+        link: null,
         url: null,
       };
     case "shared":
@@ -68,34 +74,50 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
         state: "同じ入口を、ほかのものも使っています",
         next: "スマホの鍵を守るため、ほかのものを外すか、別のポートに移してください。今の設定は、次のコマンドで見られます。",
         code: tunnel.command,
+        link: null,
         url: null,
       };
     case "missing":
       return {
         state: "Tailscale が入っていません",
-        next: "この Mac に Tailscale を入れて、ログインしてください。",
-        code: null,
+        next: "ターミナルで、次のコマンドを実行してください。Homebrew で Tailscale を入れて、動かします。",
+        code: tunnel.command,
+        link: null,
+        url: null,
+      };
+    case "not_running":
+      return {
+        state: "Tailscale が動いていません",
+        next: "ターミナルで、次のコマンドを実行してください。",
+        code: tunnel.command,
+        link: null,
         url: null,
       };
     case "signed_out":
       return {
         state: "Tailscale にログインしていません",
-        next: "この Mac の Tailscale を動かして、ログインしてください。",
-        code: null,
+        next: "ターミナルで、次のコマンドを実行してください。URL が出たら、ブラウザで開いてログインします。",
+        code: tunnel.command,
+        link: null,
         url: null,
       };
     case "no_owner":
       return {
         state: "この Mac の持ち主が分かりません",
-        next: "タグを付けずに、あなたのアカウントで Tailscale にログインし直してください。",
-        code: null,
+        next: "タグを付けてログインしているためです。次のコマンドでログアウトしてから、あなたのアカウントでログインし直してください。",
+        code: tunnel.command,
+        link: null,
         url: null,
       };
     case "no_https":
       return {
         state: "Tailscale の HTTPS が切れています",
-        next: "Tailscale の管理画面の「DNS」で、HTTPS の証明書を有効にしてください。",
+        next: "管理画面の「DNS」で、MagicDNS と HTTPS の証明書を有効にしてください。",
         code: null,
+        link: {
+          label: "Tailscale の管理画面を開く",
+          href: "https://login.tailscale.com/admin/dns",
+        },
         url: null,
       };
   }

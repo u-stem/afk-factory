@@ -14,10 +14,11 @@ export const TAILSCALE_PATH_VARIABLE = "AFK_FACTORY_TAILSCALE_PATH";
 
 // サービスの PATH は、入れたときのシェルのものなので、後から入れた Tailscale が見えない。よく入る場所を、絶対パスで見る。
 // Homebrew(Apple シリコンと Intel)と、Mac のアプリの順である。
+const APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 const CANDIDATES = [
   "/opt/homebrew/bin/tailscale",
   "/usr/local/bin/tailscale",
-  "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+  APP,
 ] as const;
 
 /**
@@ -44,36 +45,47 @@ export function resolveTailscaleCommand(
 const quoted = (value: string) =>
   /^[\w./:-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 
+const START_SERVICE = "sudo brew services start tailscale";
+
 /**
  * Tailscale の様子を次へ進めるために、利用者がターミナルで流すコマンド。
  *
+ * - `missing`: Homebrew で入れて、動かす
+ * - `not_running`: 動かす。Homebrew の Tailscale は、Mac を起動し直しても動くよう、サービスとして動かす
+ * - `signed_out`: ログインする。ログインの URL は、ターミナルに出る
+ * - `no_owner`: ログアウトする。タグは、ログインし直すまで外れない。次は `signed_out` になり、ログインのコマンドを出す
  * - `not_served`: 入口を Tailscale につなぐ。1回だけ流す
  * - `public`: 公開をやめる。Serve と Funnel の設定は、すべて消える
  * - `shared`: 今の設定を見る。何を外すかは、利用者が決める
  *
- * ソケットへつなぐ設定と、設定を消すことには、管理者の権限が要る。サーバーは、権限を求めず、代わりに流すこともしない。
+ * 設定を変えることには、管理者の権限が要る。サーバーは、権限を求めず、代わりに流すこともしない。
  *
  * @param kind 今の様子。
- * @param command `resolveTailscaleCommand` が見つけたコマンド。
+ * @param command `resolveTailscaleCommand` が見つけたコマンド。見つからなければ undefined。
  * @param socketPath スマホの入口のソケットの絶対パス。
  * @returns コマンドで進められない様子なら null。
  */
 export function phoneTunnelCommand(
   kind: PhoneTunnelState["kind"],
-  command: string,
+  command: string | undefined,
   socketPath: string,
 ): string | null {
+  if (kind === "missing") return `brew install tailscale && ${START_SERVICE}`;
+  if (command === undefined) return null;
   const tailscale = quoted(command);
   switch (kind) {
+    case "not_running":
+      return command === APP ? "open -a Tailscale" : START_SERVICE;
+    case "signed_out":
+      return `sudo ${tailscale} up`;
+    case "no_owner":
+      return `sudo ${tailscale} logout`;
     case "not_served":
       return `sudo ${tailscale} serve --bg ${quoted(`unix:${socketPath}`)}`;
     case "public":
       return `sudo ${tailscale} funnel reset`;
     case "shared":
       return `${tailscale} serve status`;
-    case "missing":
-    case "signed_out":
-    case "no_owner":
     case "no_https":
     case "ready":
       return null;

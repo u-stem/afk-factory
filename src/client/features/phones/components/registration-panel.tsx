@@ -29,7 +29,10 @@ function Invitation({
       <QrCode text={url} label="スマホで開く画面の QR コード" />
       <div className="min-w-0 text-sm">
         <p>
-          <Phrases text="iPhone のカメラで読んでください。" />
+          <Phrases text="スマホのカメラで読んでください。" />
+        </p>
+        <p className="pt-1 text-[13px] text-pretty text-muted-foreground">
+          <Phrases text="先に、スマホにも Tailscale のアプリを入れて、同じアカウントでログインしておきます。" />
         </p>
         {/* 残りは分ごとに替わるので、読み上げない。 */}
         <p aria-live="off" className="pt-1 text-[13px] text-muted-foreground">

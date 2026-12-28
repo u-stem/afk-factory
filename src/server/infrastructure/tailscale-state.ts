@@ -91,7 +91,7 @@ function servedAs(serve: Serve, host: string, socketPath: string) {
 /**
  * Tailscale が答えた JSON から、スマホをつなげる様子かを決める。
  *
- * 読めない答えは、ログインしていないものとして扱う。分からないまま、つなげるとは答えない。
+ * 読めない答えは、サービスが動いていないものとして扱う。動いていないと、標準出力には何も出ないためである。
  *
  * @param statusText `tailscale status --json` の出力。
  * @param serveText `tailscale serve status --json` の出力。
@@ -103,9 +103,10 @@ export function tailscaleState(
   socketPath: string,
 ): PhoneTunnelState {
   const status = statusShape.safeParse(parseJson(statusText));
-  const serve = serveShape.safeParse(parseJson(serveText));
-  if (!status.success || !serve.success) return { kind: "signed_out" };
+  if (!status.success) return { kind: "not_running" };
   if (status.data.BackendState !== "Running") return { kind: "signed_out" };
+  const serve = serveShape.safeParse(parseJson(serveText));
+  if (!serve.success) return { kind: "not_running" };
   // 公開は、ほかの設定が足りないときも、先に伝える。
   if (isPublic(serve.data)) return { kind: "public" };
   const login = loginOf(status.data);
