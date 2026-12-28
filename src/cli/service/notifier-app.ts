@@ -148,7 +148,7 @@ async function leftovers(host: ServiceHost, folder: string): Promise<string[]> {
 
 // アイコンの元の画像。チェックアウトにある。
 async function readIcon(host: ServiceHost): Promise<Uint8Array> {
-  const path = join(host.root, "src", "client", "pwa", "icon-512.png");
+  const path = join(host.root, "src/client/pwa/icons/blue/icon-512.png");
   const icon = await host.files.readBytes(path);
   if (icon === undefined) {
     throw new Error(`アイコンの画像がありません: ${path}`);

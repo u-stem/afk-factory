@@ -2,7 +2,9 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { notifyError } from "@/client/components/toaster";
+import { useAccent } from "@/client/hooks/use-accent";
 import { useOnLoaded } from "@/client/hooks/use-on-loaded";
+import { inAccent } from "@/client/lib/accent-icons";
 import {
   ACTIVITY_EVENTS,
   ACTIVITY_WINDOW_MS,
@@ -42,7 +44,7 @@ const SERVICE_WORKER_URL = "/sw.js";
 // サービスワーカーが動き出すのを待つ長さ。インストールが終わらないと、待ちは終わらないため。
 const WORKER_READY_TIMEOUT_MS = 10 * 1000;
 const NOTIFICATIONS_LOCK_NAME = "afk-factory-notifications";
-const ICON_URL = "/icon-192.png";
+const ICON_PATH = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定でこのサイトの通知を許可してから、もう一度お試しください。";
 
@@ -170,6 +172,7 @@ export function useNotifications(
   attention: readonly AttentionEntry[] | undefined,
   away: boolean,
 ): NotificationsSwitch | undefined {
+  const { accent } = useAccent();
   const router = useRouter();
   const supported = notificationsSupported();
   const wanted = useSyncExternalStore(
@@ -227,7 +230,7 @@ export function useNotifications(
           readHandled: readHandledKeys,
           saveHandled: saveHandledKeys,
           looking: () => looking(away),
-          iconUrl: ICON_URL,
+          iconUrl: inAccent(ICON_PATH, accent),
         },
         attention,
       ),
@@ -263,7 +266,7 @@ export function useNotifications(
     // 試しの通知は、人の出番の出し入れが閉じる相手に入らない(`ENABLED_TAG`)。
     void notifyEnabled({
       worker: worker.get,
-      iconUrl: ICON_URL,
+      iconUrl: inAccent(ICON_PATH, accent),
       path: `${location.pathname}${location.search}${location.hash}`,
     });
   };
