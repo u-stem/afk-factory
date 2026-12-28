@@ -34,7 +34,7 @@ export function Composer({
   const empty = draft.trim() === "";
 
   return (
-    <div className="shrink-0 border-t p-3">
+    <div className="shrink-0 border-t p-3 max-md:relative max-md:z-10 max-md:border-t-0 max-md:px-4 max-md:pt-1.5 max-md:before:pointer-events-none max-md:before:absolute max-md:before:inset-x-0 max-md:before:bottom-full max-md:before:h-4 max-md:before:bg-linear-to-t max-md:before:from-background max-md:before:to-transparent max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-var(--keyboard,0px)))]">
       <div className="flex items-end gap-2">
         <Textarea
           ref={ref}
@@ -49,14 +49,14 @@ export function Composer({
             event.preventDefault();
             onSubmit();
           }}
-          className="max-h-32 min-h-9 resize-none py-1.5"
+          className="max-h-32 min-h-9 resize-none py-1.5 max-md:min-h-11 max-md:rounded-[22px] max-md:px-4 max-md:py-2 max-md:focus-visible:ring-0"
         />
         <Button
           type="button"
           size="icon"
           aria-label={answering ? "止める" : "送る"}
           aria-disabled={(!answering && empty) || undefined}
-          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-md:size-11 max-md:rounded-full"
           onClick={answering ? onStop : onSubmit}
         >
           <SwapIcon

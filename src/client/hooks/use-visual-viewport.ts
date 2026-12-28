@@ -52,3 +52,20 @@ export function keyboardStyle(
       : window.innerHeight - viewport.height - viewport.top;
   return { "--keyboard": `${Math.max(0, covered)}px` };
 }
+
+/**
+ * 見えている範囲の高さと位置を、CSS の変数 `--viewport-height` と `--viewport-top` にする。`--keyboard` も添える。
+ *
+ * @param viewport 見えている範囲(`useVisualViewport`)。取れない環境では undefined で、CSS の既定の値(画面のすべて)に任せる。
+ * @returns 要素の `style` に渡す値。
+ */
+export function visibleRangeStyle(
+  viewport: Viewport | undefined,
+): Record<`--${string}`, string> {
+  if (viewport === undefined) return {};
+  return {
+    "--viewport-height": `${viewport.height}px`,
+    "--viewport-top": `${viewport.top}px`,
+    ...keyboardStyle(viewport),
+  };
+}

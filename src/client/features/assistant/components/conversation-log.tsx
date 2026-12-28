@@ -28,7 +28,7 @@ function Suggestions({
           type="button"
           variant="outline"
           size="sm"
-          className="h-auto min-h-8 py-1.5 text-left whitespace-normal"
+          className="h-auto min-h-8 py-1.5 text-left whitespace-normal max-md:min-h-11 max-md:rounded-2xl max-md:px-4"
           onClick={() => onAsk(question)}
         >
           <Phrases text={question} />
@@ -66,7 +66,7 @@ export function ConversationLog({
       role="log"
       aria-live="off"
       aria-label="会話"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-3"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-3 max-md:px-5 max-md:py-4"
     >
       {conversation.length === 0 ? (
         <Suggestions path={path} onAsk={onAsk} />

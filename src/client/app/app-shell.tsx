@@ -370,11 +370,7 @@ export function AppShell() {
                 <Outlet />
               </HeaderSlotProvider>
             </SidebarInset>
-            <BottomBar
-              askButton={askButton}
-              asking={assistant.open}
-              onAsk={assistant.show}
-            />
+            <BottomBar askButton={askButton} onAsk={assistant.show} />
             <CommandPalette
               onAddWorkItem={addWorkItem}
               onAddProduct={macOnly(addProduct)}

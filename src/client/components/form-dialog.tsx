@@ -13,10 +13,11 @@ import {
 } from "@/client/components/ui/dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
-  keyboardStyle,
   useVisualViewport,
+  visibleRangeStyle,
 } from "@/client/hooks/use-visual-viewport";
 import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
+import { FULL_SCREEN, FULL_SCREEN_RANGE } from "@/client/lib/full-screen";
 import { isComposing } from "@/client/lib/keyboard";
 import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -47,16 +48,6 @@ const WIDE_BODY = "lg:grid-rows-[minmax(min-content,1fr)]";
 // ブラウザが見えている範囲の変化を知らせる時機は、キーボードの動きとそろわないため。
 const VISIBLE_RANGE =
   "max-sm:absolute max-sm:inset-x-0 max-sm:top-[var(--viewport-top,0px)] max-sm:h-[var(--viewport-height,100dvh)]";
-
-// 書くことだけに使う画面の枠。角も線も持たない。
-const COMPOSER_CONTENT = "fixed inset-0 z-50 bg-background outline-none";
-
-// 書くことだけに使う画面の中身。`max-sm` より広い幅(768px 未満)でも使うので、幅の条件を付けずに、見えている範囲に並べる。
-// 上と左右は、時計とノッチの裏を避ける。下は、キーボードの有無で変わるので、下端の行が避ける。
-const COMPOSER_RANGE =
-  "absolute inset-x-0 top-[var(--viewport-top,0px)] h-[var(--viewport-height,100dvh)] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]";
-
-type ViewportStyle = Record<`--${string}`, string>;
 
 /** 書くことだけに使う画面(スマホの幅)の、上の帯。 */
 type Composer = {
@@ -187,16 +178,6 @@ export function FormDialog({
   const viewport = useVisualViewport(open);
   const reduceMotion = usePrefersReducedMotion();
 
-  // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
-  const style: ViewportStyle =
-    viewport === undefined
-      ? {}
-      : {
-          "--viewport-height": `${viewport.height}px`,
-          "--viewport-top": `${viewport.top}px`,
-          ...keyboardStyle(viewport),
-        };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* 閉じたときは、AnimatePresence が閉じる動きを終えてから外す。Radix の onCloseAutoFocus は外れたときに呼ばれる。 */}
@@ -229,13 +210,14 @@ export function FormDialog({
             >
               <m.div
                 ref={contentRef}
-                style={style}
+                // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
+                style={visibleRangeStyle(viewport)}
                 // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
                 // スマホの幅では、画面いっぱいに広げる。
                 // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
                 className={
                   composer !== undefined
-                    ? COMPOSER_CONTENT
+                    ? FULL_SCREEN
                     : cn(
                         DIALOG_CONTENT_BASE,
                         wide && WIDE_CONTENT,
@@ -273,7 +255,7 @@ export function FormDialog({
                           VISIBLE_RANGE,
                           "max-sm:pb-[env(safe-area-inset-bottom)]",
                         ]
-                      : COMPOSER_RANGE,
+                      : FULL_SCREEN_RANGE,
                   )}
                 >
                   {composer === undefined ? (

@@ -66,7 +66,10 @@ export function AnswerSources({
       <p id={labelId} className="text-xs font-medium text-muted-foreground">
         根拠
       </p>
-      <ul aria-labelledby={labelId} className="mt-1 flex flex-col gap-1">
+      <ul
+        aria-labelledby={labelId}
+        className="mt-1 flex flex-col gap-1 max-md:gap-0 max-md:*:py-2"
+      >
         {shown.map((source) => (
           <li key={JSON.stringify(source)}>
             <SourceLink source={source} docLabel={docLabel} />
