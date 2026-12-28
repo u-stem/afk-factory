@@ -588,7 +588,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listFinishedWorkItems: () => ({ items: [], hasMore: false }),
     listFinishedWorks: () => ({ works: [], hasMore: false }),
-    listUnfinishedMatches: () => [],
+    listOpenMatches: () => [],
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -1487,11 +1487,11 @@ describe("GET /api/work-items/finished-works", () => {
   });
 });
 
-describe("GET /api/work-items/unfinished-matches", () => {
+describe("GET /api/work-items/open-matches", () => {
   test("tells the ids of the items that match", async () => {
     const filters: WorkFilter[] = [];
     const useCases = fakeUseCases({
-      listUnfinishedMatches: (filter) => {
+      listOpenMatches: (filter) => {
         filters.push(filter);
         return [ID];
       },
@@ -1499,7 +1499,7 @@ describe("GET /api/work-items/unfinished-matches", () => {
 
     const result = await send(
       useCases,
-      `/api/work-items/unfinished-matches?filter=${encodeURIComponent('[{"field":"kind","values":["bug"]}]')}`,
+      `/api/work-items/open-matches?filter=${encodeURIComponent('[{"field":"kind","values":["bug"]}]')}`,
     );
 
     expect([filters, result]).toEqual([
