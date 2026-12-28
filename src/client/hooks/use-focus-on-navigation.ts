@@ -1,5 +1,5 @@
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { type ParsedLocation, useRouter } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
 import {
   ANY_ARRIVAL,
@@ -11,11 +11,11 @@ import {
   focusMainHeading,
   MAIN_CONTENT_ID,
 } from "@/client/lib/main-content";
-import { openedIfLeft } from "@/client/lib/navigation-start";
+import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
 
 /**
- * 解決済みのパスが変わったとき、移った先の画面へフォーカスを移す。画面を移ったことを、読み上げソフトに伝えるために使う。
+ * 別の画面へ移り終えたとき、移った先の画面へフォーカスを移す。画面を移ったことを、読み上げソフトに伝えるために使う。
  *
  * 移す先は、本文の中で `data-arrival-focus` を付けた要素から選ぶ(決め方は `decideArrivalFocus`)。
  * 例: 一覧の行のリンクは、その行の詳細から戻ったときにフォーカスを受ける。
@@ -31,34 +31,43 @@ import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
  * 待つ間にフォーカスが動いたときと、待ちすぎたときは移さない。
  *
  * 最初の描画と、直接開いたときの最初の読み込みでは動かさない。404 の画面は子のマッチを持たず `onRendered` が起きないので、
- * 解決済みのパスを見ている。
- * 直接開いた画面を、解決済みになる前に離れたときは、開いた画面から移ったとみなす(`openedIfLeft`)。
- *
- * @param pathname 解決済みのパス。まだ解決していなければ undefined。
- * @param historyIndex 解決済みの画面の、履歴の中の位置。まだ解決していなければ undefined。
+ * 着いたことは、どの画面でも起きる `onResolved` で知る。何も変わらない読み直しでも起きるので、画面を移ったときだけ描き直す。
+ * どこから移ったかは、ルーターが着いたと記録した位置では決めず、移り始めに出ていた画面で決める(`subscribeNavigationStart`)。
+ * 記録される前に次へ移ると、その画面は、記録に一度も残らないため。
  */
-export function useFocusOnNavigation(
-  pathname: string | undefined,
-  historyIndex: number | undefined,
-) {
+export function useFocusOnNavigation() {
   const router = useRouter();
-  const opened = useRef(router.latestLocation);
-  const previous = useRef<{ pathname: string; historyIndex: number }>(
-    undefined,
-  );
+  const [moved, setMoved] = useState<{
+    readonly from: ParsedLocation;
+    readonly to: ParsedLocation;
+  }>();
 
   useEffect(() => {
-    if (pathname === undefined || historyIndex === undefined) return;
-    const left = openedIfLeft(opened.current, historyIndex);
-    const before =
-      previous.current ??
-      (left && {
-        pathname: left.pathname,
-        historyIndex: left.state.__TSR_index,
-      });
-    // パスが変わらない移動(問い合わせだけの変化)でも、位置は覚え直す。次に移るときに、戻ったかを見分けるため。
-    previous.current = { pathname, historyIndex };
-    const marks = wentBack(before?.historyIndex, historyIndex)
+    let left: ParsedLocation | undefined;
+    const stopWatchingStart = subscribeNavigationStart(
+      router,
+      ({ fromLocation, pathChanged }) => {
+        if (pathChanged) left = fromLocation;
+      },
+    );
+    const stopWatchingArrival = router.subscribe(
+      "onResolved",
+      ({ toLocation }) => {
+        if (left === undefined) return;
+        setMoved({ from: left, to: toLocation });
+        left = undefined;
+      },
+    );
+    return () => {
+      stopWatchingStart();
+      stopWatchingArrival();
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (moved === undefined) return;
+    const { from, to } = moved;
+    const marks = wentBack(from.state.__TSR_index, to.state.__TSR_index)
       ? "[data-arrival-focus], [data-return-focus]"
       : "[data-arrival-focus]";
     const marked = Array.from(
@@ -67,8 +76,8 @@ export function useFocusOnNavigation(
       ),
     );
     const focus = decideArrivalFocus(
-      before?.pathname,
-      pathname,
+      from.pathname,
+      to.pathname,
       // セレクターで印のある要素だけを選ぶので、値は必ずある(値なしの印は空の文字列として読まれる)。
       marked.map(
         ({ dataset }) =>
@@ -92,5 +101,5 @@ export function useFocusOnNavigation(
         ? () => target.focus({ preventScroll })
         : focusMainHeading;
     return whenShownToScreenReaders(target, move);
-  }, [pathname, historyIndex]);
+  }, [moved]);
 }

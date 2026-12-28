@@ -36,23 +36,57 @@ async function expectLastStatementUnderBar(page: Page): Promise<void> {
     .toBe(true);
 }
 
-// サブタスクを直接開き、親へのリンクが現れた瞬間に押す。
-// 画面が出てから、ルーターが着いたことを記録するまでの、短い間に押すため。遅いマシンでは、人の操作もこの間に入る。
-async function pressParentAsSoonAsShown(page: Page): Promise<void> {
-  await page.addInitScript((parent) => {
+// 画面が出てから、ルーターが着いたことを記録するまでの、短い間に次へ移る。遅いマシンでは、人の操作もこの間に入る。
+// `targets` のリンクを、上から順に、現れた瞬間に押す。ページの中で押すのは、この間に確実に入れるため。
+async function pressEachAsSoonAsShown(
+  page: Page,
+  targets: readonly string[],
+): Promise<void> {
+  await page.addInitScript((hrefs) => {
+    const rest = [...hrefs];
+    let pressed: HTMLElement | undefined;
     const watch = new MutationObserver(() => {
+      // 押したリンクのある画面が残っている間は、次を探さない。同じ行き先の、その画面のタブを押してしまうため。
+      if (pressed?.isConnected === true) return;
       const link = document.querySelector<HTMLElement>(
-        `main a[href^="${parent}"]`,
+        `main a[href^="${rest[0]}"]`,
       );
       if (link === null) return;
-      watch.disconnect();
+      rest.shift();
+      if (rest.length === 0) watch.disconnect();
+      pressed = link;
       link.focus();
       link.click();
     });
     watch.observe(document, { childList: true, subtree: true });
-  }, showcasePath("/items/:awaiting-children"));
+  }, targets);
+}
+
+async function pressParentAsSoonAsShown(page: Page): Promise<void> {
+  await pressEachAsSoonAsShown(page, [
+    showcasePath("/items/:awaiting-children"),
+  ]);
   await page.goto(showcasePath("/items/:awaiting-children-child-1"));
 }
+
+test("leaving a screen for the one before it, before it has settled, still moves the focus", async ({
+  page,
+}) => {
+  // サブタスクを開き、親へ、またサブタスクへ、続けて移る。着いたと記録されるパスは、開いたときと同じになる。
+  await pressEachAsSoonAsShown(page, [
+    showcasePath("/items/:awaiting-children"),
+    showcasePath("/items/:awaiting-children-child-1"),
+  ]);
+
+  await page.goto(showcasePath("/items/:awaiting-children-child-1"));
+
+  await expect(
+    page.getByRole("link", { name: `${PARENT}に戻る` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: CHILD }),
+  ).toBeFocused();
+});
 
 test("a link pressed before the opened screen has settled still moves the focus", async ({
   page,

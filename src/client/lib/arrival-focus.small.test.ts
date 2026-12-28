@@ -28,11 +28,9 @@ describe("wentBack", () => {
     expect(wentBack(3, 2)).toBe(true);
   });
 
-  test.each<[string, number | undefined, number | undefined]>([
+  test.each<[string, number, number]>([
     ["a link or going forward", 2, 3],
     ["the same place", 2, 2],
-    ["the first screen", undefined, 0],
-    ["the screen is not resolved yet", 2, undefined],
   ])("reports no going back (%s)", (_case, before, after) => {
     expect(wentBack(before, after)).toBe(false);
   });
@@ -69,11 +67,9 @@ describe("isScreenOrTabOf", () => {
 });
 
 describe("decideArrivalFocus", () => {
-  test.each<[string, string | undefined, string | undefined]>([
-    ["first resolution", undefined, "/"],
+  test.each<[string, string, string]>([
     ["same path", "/", "/"],
     ["same path with a trailing slash", "/items/a/", "/items/a"],
-    ["path no longer resolved", "/", undefined],
   ])("keeps focus where it is (%s)", (_case, before, after) => {
     expect(decideArrivalFocus(before, after, ["/items/a"])).toEqual({
       kind: "keep",
