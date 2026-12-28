@@ -13,7 +13,7 @@
     @apply font-sans;
     overscroll-behavior: none;
     /* 留まる上の帯の、画面の上端からの位置。開いたときの位置と同じにし、流し始めても帯が動かないようにする。 */
-    /* スマホの幅では、本文の領域が画面の端まで広がるので 0。 */
+    /* スマホの幅では、本文の領域が画面の端まで広がるので、時計の分だけ下げる。 */
     --header-top: env(safe-area-inset-top);
     /* スマホの下の帯(`bottom-bar.tsx`)の高さと、画面の下端からの余白。ホームの線のある iPhone では、線に重ならない高さまで上げる。 */
     --bottom-bar-height: 3.625rem;

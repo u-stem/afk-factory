@@ -37,16 +37,23 @@ export function toastPlaceOf(state: {
   return state.roomBeside ? "beside-panel" : "top";
 }
 
+// ボタンと枠の右の余白。スマホを横にしたときは、ノッチを避けて広がる。
+const RIGHT = "max(24px, env(safe-area-inset-right))";
 // ボタンの上端(端から 24px の余白に、ボタンの 48px)との間に、12px を空ける。
-const ABOVE_BUTTON = { bottom: 84, right: 24, top: 24, left: 24 } as const;
+const ABOVE_BUTTON = { bottom: 84, right: RIGHT, top: 24, left: 24 } as const;
 const ABOVE_BUTTON_NARROW = {
   bottom: "calc(var(--bottom-bar-space) + 0.75rem)",
   right: 16,
   top: 16,
   left: 16,
 } as const;
-// 右の余白 24px、枠 400px、間 16px。
-const BESIDE_PANEL = { bottom: 24, right: 440, top: 24, left: 24 } as const;
+// 右の余白に、枠 400px と、間 16px を足す。
+const BESIDE_PANEL = {
+  bottom: 24,
+  right: `calc(${RIGHT} + 416px)`,
+  top: 24,
+  left: 24,
+} as const;
 
 /**
  * 置き場所を、sonner の `Toaster` に渡す値にする。

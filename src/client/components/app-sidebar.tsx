@@ -51,7 +51,7 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { isFocusLost } from "@/client/lib/main-content";
+import { focusOrMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
@@ -706,7 +706,8 @@ export function AppSidebar({
     if (movedToAnotherScreen(openedPath.current, window.location.pathname)) {
       return;
     }
-    drawerTrigger.current?.focus();
+    // 開いたまま窓を広げて閉じたときは、「メニュー」がもうないので、見出しへ移す。
+    focusOrMainHeading(drawerTrigger.current);
   };
 
   return (
@@ -715,8 +716,8 @@ export function AppSidebar({
       collapsible="icon"
       onCloseAutoFocus={returnFocusAfterDrawer}
       mobileTitle="メニュー"
-      // ノッチのあるスマホを横にしたとき、ノッチの裏に入らないようにする。
-      className="left-[env(safe-area-inset-left)]"
+      // スマホを横にしたとき、ノッチの裏と、ホームの線の上に、項目が入らないようにする。
+      className="left-[env(safe-area-inset-left)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <m.nav
         aria-label="メイン"

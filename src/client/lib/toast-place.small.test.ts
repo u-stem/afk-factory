@@ -33,7 +33,7 @@ describe("toasterPlacement", () => {
 
   test("moves the toasts to the left of the panel", () => {
     expect(toasterPlacement("beside-panel")).toMatchObject({
-      offset: { right: 440 },
+      offset: { right: "calc(max(24px, env(safe-area-inset-right)) + 416px)" },
     });
   });
 

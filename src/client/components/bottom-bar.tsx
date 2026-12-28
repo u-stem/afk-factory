@@ -72,14 +72,12 @@ function BarButton({
   icon: Icon,
   label,
   name = label,
-  expanded,
   onClick,
 }: {
   ref?: Ref<HTMLButtonElement>;
   icon: LucideIcon;
   label: string;
   name?: string;
-  expanded?: boolean;
   onClick: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -89,7 +87,6 @@ function BarButton({
       type="button"
       aria-label={name}
       aria-haspopup="dialog"
-      aria-expanded={expanded}
       onClick={onClick}
       className={ITEM_CLASS}
       {...tapMotion(reduceMotion)}
@@ -126,7 +123,7 @@ export function BottomBar({
   onAdd: () => void;
   onAsk: () => void;
 }) {
-  const { openMobile, setOpenMobile } = useSidebar();
+  const { setOpenMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
   const layoutGroupId = useId();
   // 移る先の読み込みを待つ間は、前の画面が出ているので、解決済みの位置を読む。
@@ -146,17 +143,19 @@ export function BottomBar({
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <nav
+      <m.nav
+        // 地の位置を、ページではなく画面を基準に測らせる。固定した箱に付けないと、本文を流した分だけ、地が縦に飛ぶ。
+        layoutScroll
         aria-label="メイン"
         data-bottom-bar
         className={cn(
-          "pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
+          "fixed inset-x-0 bottom-0 z-30 px-4 pb-(--bottom-bar-inset) md:hidden",
           // 帯の周りで本文が切れて見えないよう、下へ向かって地の色に溶かす。
-          "before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:to-transparent",
+          "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:to-transparent",
           asking && "invisible",
         )}
       >
-        <ul className="pointer-events-auto mx-auto flex h-(--bottom-bar-height) max-w-md items-center gap-0.5 rounded-full border border-border bg-popover/80 p-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 *:min-w-0 *:flex-1">
+        <ul className="mx-auto flex h-(--bottom-bar-height) max-w-md items-center gap-0.5 rounded-full border border-border bg-popover/80 p-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 *:min-w-0 *:flex-1">
           <li>
             <BarLink
               to="/"
@@ -189,7 +188,6 @@ export function BottomBar({
               icon={MessageCircleIcon}
               label="聞く"
               name="アシスタントに聞く"
-              expanded={asking}
               onClick={onAsk}
             />
           </li>
@@ -198,12 +196,11 @@ export function BottomBar({
               ref={menuButton}
               icon={MenuIcon}
               label="メニュー"
-              expanded={openMobile}
               onClick={() => setOpenMobile(true)}
             />
           </li>
         </ul>
-      </nav>
+      </m.nav>
     </LayoutGroup>
   );
 }

@@ -32,6 +32,34 @@ test("the bar moves between the screens and marks the shown one", async ({
   await expect(items).not.toHaveAttribute("aria-current");
 });
 
+test("the mark of the shown screen slides inside the bar, also from a scrolled screen", async ({
+  page,
+}) => {
+  await openScreen(page, "/", "作業項目");
+  await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(500);
+  // 選ばれた地の上端を、動き終わるまで1フレームずつ記録する。
+  const tops = bar(page).evaluate(
+    (element) =>
+      new Promise<number[]>((resolve) => {
+        const seen: number[] = [];
+        const start = performance.now();
+        const step = () => {
+          const mark = element.querySelector("a[aria-current] > span");
+          if (mark !== null) seen.push(mark.getBoundingClientRect().top);
+          if (performance.now() - start < 900) requestAnimationFrame(step);
+          else resolve(seen);
+        };
+        step();
+      }),
+  );
+
+  await bar(page).getByRole("link", { name: "改善案" }).click();
+
+  const seen = await tops;
+  expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(8);
+});
+
 test("pressing the shown screen goes back to its top", async ({ page }) => {
   await openScreen(page, "/", "作業項目");
   await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
@@ -77,6 +105,20 @@ test("the menu holds what the bar does not, and gives the focus back", async ({
   await expect(menu).toHaveCount(0);
   await expect(
     page.getByRole("heading", { level: 1, name: "設定" }),
+  ).toBeFocused();
+});
+
+test("widening the window under the open menu leaves the focus on the heading", async ({
+  page,
+}) => {
+  await openScreen(page, "/", "作業項目");
+  await bar(page).getByRole("button", { name: "メニュー" }).click();
+  await expect(page.getByRole("dialog", { name: "メニュー" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "作業項目" }),
   ).toBeFocused();
 });
 

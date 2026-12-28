@@ -53,7 +53,7 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
             "pointer-events-auto absolute top-2 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
             // 開いたときの行の右端(行の幅は --sidebar-width から、枠と SidebarHeader の左右の余白 2rem を引いた幅)。
             // --sidebar-width は開閉で変わらないので、幅が動く間も位置は変わらない。
-            // 引き出しは幅が動かず、--sidebar-width も引き出しの値になるので、行の右端に置く。
+            // 引き出しは幅が動かないので、行の右端に置く。
             isMobile ? "right-1" : "left-[calc(var(--sidebar-width)-4rem)]",
             MOTION_BUTTON_TRANSITION,
           )}
