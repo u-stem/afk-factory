@@ -1,6 +1,7 @@
 import { shellWord } from "@/cli/lib/shell";
 import { padEnd } from "@/cli/lib/text";
 import {
+  dataHomeOf,
   type InstallFlags,
   type Locations,
   locationsOf,
@@ -12,7 +13,7 @@ import {
   type ServiceDeps,
 } from "@/cli/service/service";
 import { checkClaudeLogin, checkGhLogin } from "@/cli/setup/logins";
-import { checkNotifier, type LinePrompt } from "@/cli/setup/notify-step";
+import { checkNotifier } from "@/cli/setup/notify-step";
 import {
   type Outcome,
   type OutcomeEnv,
@@ -20,6 +21,8 @@ import {
   type Prompter,
 } from "@/cli/setup/outcome";
 import { launcherPath, placeAfkctl } from "@/cli/setup/path-link";
+import { checkPhone } from "@/cli/setup/phone-step";
+import type { LinePrompt } from "@/cli/setup/prompt";
 import {
   checkService,
   readInstalledDefinition,
@@ -32,6 +35,8 @@ export type SetupOptions = {
   readonly check: boolean;
   /** 利用者に1行の答えを聞く口。標準入力か標準出力が端末でなければ、聞けないので undefined。 */
   readonly prompt: LinePrompt | undefined;
+  /** 画面の URL を、既定のブラウザで開く。開けなくても投げない。 */
+  readonly openScreen: (url: string) => Promise<unknown>;
 };
 
 /** `runSetup` の結果。 */
@@ -48,17 +53,18 @@ const NAME_WIDTH = 12;
 /**
  * 初めての準備を、順に確かめて、整える。
  *
- * 項目は、次の5つで、1項目が1行である。確かめている間は、その行で回す。
+ * 項目は、次の6つで、1項目が1行である。確かめている間は、その行で回す。
  *
  * 1. `afkctl` を PATH に置く
  * 2. `gh` のログインを確かめる
  * 3. `claude` のログインを確かめる
  * 4. サービスを確かめて、なければ入れる(macOS だけ)
  * 5. 更新が止まったときの通知を確かめて、端末なら、聞いてから設定する(macOS だけ)
+ * 6. スマホから使う準備を確かめて、ほかが整っていて端末なら、聞いてから、Tailscale を入れてつなぐ(macOS だけ)
  *
  * 何度実行しても、2度目は何も変えない。`check` なら、1度目も何も変えない。
  * 手が要る項目があっても、後の確かめは続ける。
- * 5つ目は、設定しなくても、知らせは届くので、手が要る項目に数えない。
+ * 5つ目は、設定しなくても、知らせは届くので、手が要る項目に数えない。6つ目も、使わない人がいるので、数えない。
  *
  * @param deps 環境と、出力の先。
  * @param options オプション。
@@ -154,6 +160,21 @@ export async function runSetup(
     checkNotifier(
       deps,
       { check: options.check, prompt: options.prompt },
+      prompter,
+    ),
+  );
+
+  await item("スマホ", (prompter) =>
+    checkPhone(
+      deps,
+      {
+        check: options.check,
+        prompt: options.prompt,
+        ready: needs === 0 && !unconfirmed,
+        port: locations.port,
+        dataHome: dataHomeOf(environment, host.home),
+        openScreen: options.openScreen,
+      },
       prompter,
     ),
   );

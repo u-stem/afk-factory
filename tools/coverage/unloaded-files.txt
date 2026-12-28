@@ -3,7 +3,6 @@
 # 決まりは docs/development/testing.md の「テストが読み込まないファイル」にある。
 src/cli/lib/step-host.ts
 src/cli/main.ts
-src/cli/service/host.ts
 src/client/app/start-sign-in.ts
 src/client/diagram/worker.ts
 src/client/features/assistant/hooks/use-assistant-panel.ts

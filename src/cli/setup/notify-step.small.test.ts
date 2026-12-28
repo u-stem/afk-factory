@@ -9,7 +9,8 @@ import {
   HOME,
   ROOT,
 } from "@/cli/service/service.test-support";
-import { checkNotifier, type LinePrompt } from "@/cli/setup/notify-step";
+import { checkNotifier } from "@/cli/setup/notify-step";
+import type { LinePrompt } from "@/cli/setup/prompt";
 
 // 通知の確かめと設定。道具(`osacompile`、`open` など)と、利用者の答えは、偽物である。本物は動かさない。
 

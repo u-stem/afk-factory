@@ -108,6 +108,8 @@ const REASONS = {
     "It mints a one-time code that becomes the access key. afkctl open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
   phones:
     "Allowing a phone gives a device outside this Mac the power to add and approve work. The user compares the number on the phone with the number on the screen, so only the screen has it. An agent that could allow a phone would open a way in from outside.",
+  phone_state_cli:
+    "Only afkctl setup reads it, to learn how far the connection of this Mac to phones has come before it offers the next step in the terminal. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it. It cannot allow a phone: the user still does that on the screen.",
   screen_presence:
     "It says that a person is using the screen of the Mac right now, so that the phone stays quiet. Only the screen knows that. An agent or a command that said so would keep the notifications away from the user.",
 } as const;
@@ -325,7 +327,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /sign-in/codes": { cli: true, mcp: "sign_in_code" },
 
   // 登録したスマホ。許可すると、この Mac の外から操作できる端末が増えるので、画面だけに出す。
-  "GET /phones": screenOnly("phones"),
+  "GET /phones": { cli: "phone_state_cli", mcp: "phones" },
   "POST /phones/registration": screenOnly("phones"),
   "DELETE /phones/registration": screenOnly("phones"),
   "POST /phones/registration/requests/:id/allow": screenOnly("phones"),

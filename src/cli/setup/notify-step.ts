@@ -10,13 +10,8 @@ import {
 } from "@/cli/service/notifier-app";
 import type { ServiceDeps } from "@/cli/service/service";
 import type { Outcome, Prompter } from "@/cli/setup/outcome";
+import { isYes, type LinePrompt } from "@/cli/setup/prompt";
 import { qualifiedOutcome } from "@/cli/setup/service-step";
-
-/** 利用者に、1行の答えを聞く口。端末のときだけ持つ。 */
-export type LinePrompt = {
-  /** 次の1行を読む。入力が閉じていれば undefined。 */
-  readonly readLine: () => Promise<string | undefined>;
-};
 
 /** 通知の確かめと設定のオプション。 */
 export type NotifyStepOptions = {
@@ -42,14 +37,6 @@ const FALLBACK = "スクリプトエディタのアイコンで出ます";
 
 // 今までの通知のままであることを伝える行。
 const UNCHANGED = `更新が止まったときの通知は、今までのまま、${FALLBACK}。`;
-
-// 聞いた答えが、「はい」か。`fallback` は、何も入力せずに Enter を押したときの答え。
-function isYes(answer: string | undefined, fallback: boolean): boolean {
-  if (answer === undefined) return false;
-  const text = answer.trim().toLowerCase();
-  if (text === "") return fallback;
-  return text === "y" || text === "yes";
-}
 
 // 組み立てか起動に失敗したことを、1行の理由とともに伝える。通知は、どちらでも届くので、要対応にしない。
 function failed(text: string, error: unknown, next: string): Outcome {

@@ -32,8 +32,15 @@
     - MCP の入口には、出さない
       - 利用者の Mac のサービスとチェックアウトを、エージェントに更新させないため
   - `afkctl setup` は、この Mac の PATH とサービスを整える、ローカルのコマンドである
-    - サーバーの API は、呼ばない
-      - 画面の URL を出すために、サービスのポートへの問い合わせだけを使う
+    - サーバーの API は、次の2つのために読むだけである
+      - 画面の URL を出すために、`GET /api/factory` を読む
+      - スマホの準備がどこまで進んだかを知るために、`GET /api/phones` を読む
+      - 呼ぶのは、サービスのポートへ直にである
+      - `AfkApi`（`src/cli/client.ts`）は通らない
+    - `GET /api/phones` が答えるコマンドは、使わない
+      - 管理者の権限で動かすものを、サーバーの答えから作らないため
+      - コマンドは、`src/cli/setup/phone-commands.ts` の表から組み立てる
+      - サーバーの表との食い違いは、`phone-commands-server-parity.small.test.ts` が見つける
     - サービスの操作は、`afkctl service install` と同じ処理を通す
     - MCP の入口には、出さない
       - PATH にリンクを置くことと、サービスを入れることは、エージェントに任せないため

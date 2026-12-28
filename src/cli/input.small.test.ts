@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { createLineReader, readStreamLimited } from "@/cli/input";
+import {
+  createLineReader,
+  readStreamLimited,
+  streamOnDemand,
+} from "@/cli/input";
 
 const ENCODER = new TextEncoder();
 
@@ -165,5 +169,49 @@ describe("createLineReader", () => {
     await lines.close();
 
     expect(opened).toBe(0);
+  });
+});
+
+describe("streamOnDemand", () => {
+  // 端末の代わり。1回の読み取りで、1行を渡す。
+  function terminal(...typed: readonly string[]) {
+    const left = [...typed];
+    let reads = 0;
+    return {
+      reads: () => reads,
+      read: async (chunk: Uint8Array) => {
+        reads += 1;
+        return ENCODER.encodeInto(left.shift() ?? "", chunk).written;
+      },
+    };
+  }
+
+  test("reads once for one line, and leaves the next line to others", async () => {
+    const keyboard = terminal("yes\n", "password\n");
+    const { read } = createLineReader(() => streamOnDemand(keyboard.read));
+
+    expect([await read(), keyboard.reads()]).toEqual(["yes", 1]);
+  });
+
+  test("reads on when the next line is asked for", async () => {
+    const { read } = createLineReader(() =>
+      streamOnDemand(terminal("a\n", "b\n").read),
+    );
+
+    expect([await read(), await read()]).toEqual(["a", "b"]);
+  });
+
+  test("ends when the terminal is closed", async () => {
+    const { read } = createLineReader(() => streamOnDemand(terminal().read));
+
+    expect(await read()).toBeUndefined();
+  });
+
+  test("passes on a failure to read", async () => {
+    const { read } = createLineReader(() =>
+      streamOnDemand(() => Promise.reject(new Error("no terminal"))),
+    );
+
+    await expect(read()).rejects.toThrow("no terminal");
   });
 });

@@ -135,3 +135,30 @@ export function createLineReader(
     },
   };
 }
+
+// 1回に読む大きさ(バイト)。端末は、1回の読み取りで、打ち終えた1行を渡す。
+const CHUNK_BYTES = 4096;
+
+/**
+ * 頼まれたときだけ読む流れを作る。先読みをしない。
+ *
+ * 端末の入力に使う。先読みすると、次に動かすコマンド(`sudo` など)が受け取るはずの打鍵を、横取りするためである。
+ * `Bun.stdin.stream()` は、1行を渡した後も、次の読み取りを始めている(Bun 1.5.0 で確かめた)。
+ *
+ * @param read 入力を `chunk` に読み、読んだバイト数を返す関数。閉じていれば 0 を返す。
+ */
+export function streamOnDemand(
+  read: (chunk: Uint8Array) => Promise<number>,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream(
+    {
+      pull: async (controller) => {
+        const chunk = new Uint8Array(CHUNK_BYTES);
+        const count = await read(chunk);
+        if (count === 0) controller.close();
+        else controller.enqueue(chunk.subarray(0, count));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}

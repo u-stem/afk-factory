@@ -52,6 +52,9 @@ describe("afkctl setup", () => {
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [省略]   スマホ      使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -105,6 +108,9 @@ describe("afkctl setup", () => {
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [省略]   スマホ      使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -156,6 +162,7 @@ describe("afkctl setup", () => {
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [省略]   スマホ      サーバーが答えないので、確かめていません",
         "あと2件で準備ができます。",
         "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup",
         "手で済ませる項目は、各項目の下に書いてあります。",
@@ -208,7 +215,7 @@ describe("afkctl setup", () => {
       server: FACTORY_IDLE,
     });
 
-    expect([result.code, result.stdout.split("\n").slice(-10)]).toEqual([
+    expect([result.code, result.stdout.split("\n").slice(-13)]).toEqual([
       0,
       [
         "確かめるだけで、何も変えません",
@@ -218,6 +225,9 @@ describe("afkctl setup", () => {
         "  [済み]   サービス    動いています  http://127.0.0.1:23500",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [省略]   スマホ      使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afkctl setup",
         "すべて整っています。",
         "",
@@ -393,10 +403,13 @@ describe("afkctl service install and the PATH", () => {
       return { ...result, asked };
     }
 
-    test("asks on a terminal", async () => {
-      const { asked } = await ask({ inIsTty: true, outIsTty: true }, ["n"]);
+    test("asks about the notification and the phone on a terminal", async () => {
+      const { asked } = await ask({ inIsTty: true, outIsTty: true }, [
+        "n",
+        "n",
+      ]);
 
-      expect(asked).toEqual(["read"]);
+      expect(asked).toEqual(["read", "read"]);
     });
 
     test("skips the question on a terminal that says no", async () => {
@@ -479,6 +492,8 @@ describe("afkctl setup in a terminal", () => {
         "                AFK Factory のアイコンに変えるには、ターミナルで、次を実行してく",
         "                ださい。",
         "                /Users/example/afk-factory/bin/afkctl setup",
+        "  - スマホ      使う準備をしていません",
+        "                ほかの項目が整ったら、始めるかを聞きます。",
         "",
         "  あと1件で準備ができます。",
         "  済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",

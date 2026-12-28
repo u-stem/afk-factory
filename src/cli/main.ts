@@ -4,8 +4,10 @@
  * 判断は `run.ts` 以下に置き、ここには置かない。テストが読み込まないファイルなので、ここの行は短く保つ。
  * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
  */
+import { read } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { createConnections } from "@/cli/connections";
 import type { Io } from "@/cli/context";
@@ -14,6 +16,7 @@ import {
   createLineReader,
   readFileLimited,
   readStreamLimited,
+  streamOnDemand,
 } from "@/cli/input";
 import { guardCursor, realClock } from "@/cli/lib/step-host";
 import { quietWriter, tolerateOutputErrors } from "@/cli/lib/stream-errors";
@@ -38,7 +41,16 @@ tolerateOutputErrors(
 const root = join(import.meta.dir, "..", "..");
 
 // 標準入力を1行ずつ読む口。読んだ後は、開いた流れを、終わりに手放す。
-const lines = createLineReader(() => Bun.stdin.stream());
+// 端末では、先読みをしない。続けて動かすコマンドの入力を、横取りしないため。
+const readStdin = promisify(read);
+const lines = createLineReader(() =>
+  process.stdin.isTTY === true
+    ? streamOnDemand(
+        async (chunk) =>
+          (await readStdin(0, chunk, 0, chunk.length, null)).bytesRead,
+      )
+    : Bun.stdin.stream(),
+);
 
 // サーバーと話す道。アクセスキーは、`createConnections` が添える。
 const connections = createConnections({
