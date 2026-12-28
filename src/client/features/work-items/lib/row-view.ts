@@ -33,7 +33,7 @@ export type RowView = {
   readonly link: LinkOptions;
   /** 行が指す項目の ID。行の項目と、リンクが別の項目を開くなら、その項目。詳細から戻ったときに、行を見つけるのに使う。 */
   readonly itemIds: readonly string[];
-  /** サブ項目だけの行に添える、親の題。 */
+  /** 自分の行を持つサブ項目の、親の題。題の前の印に添える。 */
   readonly parentTitle: string | undefined;
   readonly state: RowState | undefined;
   /** 親の、サブ項目の進み具合。進んでいる親では、状態の代わりに出す。`ended` は、親が終わったか。終わった親では、数だけを、状態(中止)の隣に出す。 */
