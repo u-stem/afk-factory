@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ListTreeIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
+import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import { RowAction } from "@/client/features/work-items/components/row-action";
 import { RowStateLabel } from "@/client/features/work-items/components/row-state-label";
 import type { RowView } from "@/client/features/work-items/lib/row-view";
@@ -141,7 +142,22 @@ const TITLE_WEIGHTS = {
   quiet: "text-foreground/80",
 } as const satisfies Record<RowWeight, string>;
 
-// 親の題と、題と、理由。
+// 自分の行を持つサブ項目の印。親の下に並ぶ行には出さない。字下げで分かるためである。
+function ChildMark({ note }: { note: string }) {
+  return (
+    <QuietTooltip content={note} enabled side="bottom">
+      {/* 題のリンクは、行の全体を覆う。印に乗せられるよう、その上に出す。リンクの中にあるので、押すと、題と同じく開く。 */}
+      <span
+        aria-hidden="true"
+        className="relative z-10 mr-1.5 inline-block align-[-2px] text-muted-foreground"
+      >
+        <ListTreeIcon className="size-3.5" />
+      </span>
+    </QuietTooltip>
+  );
+}
+
+// 題と、サブ項目の印と、理由。
 function TitleCell({
   view,
   ids,
@@ -156,6 +172,8 @@ function TitleCell({
   link: RowLinkProps;
 }) {
   const { parentTitle, reason } = view;
+  const parentNote =
+    parentTitle === undefined ? undefined : `「${parentTitle}」のサブ項目`;
   // 題のリンクを聞いた人が、開く前に、状態と理由と次にすることを聞けるように、説明に結ぶ。
   const describedBy = [
     ids.parent,
@@ -168,17 +186,6 @@ function TitleCell({
     .join(" ");
   return (
     <div className={cn("min-w-0 [grid-area:title]", nested && "@xl:pl-5")}>
-      {/* 親は、題の上に置く。下に置くと、親のほうがサブ項目に見える。詳細の番号の並び(親 › サブ項目)と、同じ向きにする。 */}
-      {parentTitle !== undefined && (
-        <p
-          id={ids.parent}
-          className="flex min-w-0 items-center gap-1 pb-0.5 text-muted-foreground"
-        >
-          <span className="sr-only">サブ項目の親: </span>
-          <span className="truncate">{parentTitle}</span>
-          <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0" />
-        </p>
-      )}
       {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
       {/* 行の詳細から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
       {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
@@ -194,8 +201,14 @@ function TitleCell({
           TITLE_WEIGHTS[weight],
         )}
       >
+        {parentNote !== undefined && <ChildMark note={parentNote} />}
         <Phrases text={view.title} />
       </Link>
+      {parentNote !== undefined && (
+        <span id={ids.parent} hidden>
+          {parentNote}
+        </span>
+      )}
       {/* 読み直しで理由が出入りしたら、高さごと動かす。 */}
       <BelowFieldReveal show={reason !== undefined}>
         <p id={ids.reason} className="pt-0.5 text-pretty text-muted-foreground">

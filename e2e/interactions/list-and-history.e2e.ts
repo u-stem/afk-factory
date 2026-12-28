@@ -162,6 +162,28 @@ test("a parent opens all its sub-items, with the finished ones, and closes them"
   await expect(toggle).toBeFocused();
 });
 
+test("a sub-item on a row of its own has a mark that names its parent", async ({
+  page,
+}) => {
+  const note = "「商品のページに、お客さんのレビューを出す」のサブ項目";
+  await openScreen(page, "/", "作業項目");
+  const row = page.getByRole("link", {
+    name: "商品の詳細に、レビューの一覧を出す",
+  });
+
+  await expect(row).toHaveAccessibleDescription(new RegExp(`^${note}`));
+  await row.locator("svg").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(note);
+
+  await row.locator("svg").click();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "商品の詳細に、レビューの一覧を出す",
+    }),
+  ).toBeVisible();
+});
+
 test("the held work shows only its heading until it is opened", async ({
   page,
 }) => {
