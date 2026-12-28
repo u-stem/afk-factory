@@ -120,10 +120,11 @@ module.exports = {
       },
     },
     { from: { path: server("presentation") }, to: EXTERNAL },
+    // スマホへの通知の文を、画面と同じものにするため、起動の起点だけは shared も読む。
     {
       from: { path: "^src/server/main\\.ts$" },
       to: {
-        path: "^src/server/(domain|application|infrastructure|presentation)/|^src/client/index\\.html$",
+        path: `^src/server/(domain|application|infrastructure|presentation)/|^src/client/index\\.html$|${COMMON}`,
       },
     },
     { from: { path: "^src/server/main\\.ts$" }, to: EXTERNAL },

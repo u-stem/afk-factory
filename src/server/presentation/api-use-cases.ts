@@ -189,5 +189,7 @@ export type ApiUseCases = {
   readonly withdrawChangeRequest: WithdrawChangeRequest;
   readonly signIn: SignIn;
   readonly phones: PhoneUseCases;
+  /** Mac の画面を、人が使ったことを覚える。 */
+  readonly noteScreenUse: () => void;
   readonly answerQuestion: AnswerQuestion;
 };

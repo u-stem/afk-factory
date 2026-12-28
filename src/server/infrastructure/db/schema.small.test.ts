@@ -24,6 +24,7 @@ import {
   inputRequests,
   internalErrorCounts,
   internalErrorSurges,
+  phonePushSubscriptions,
   prClaimChecks,
   prePrLaterResolutions,
   prePrReviewCoordinations,
@@ -234,6 +235,14 @@ describe("schema", () => {
         ),
       ),
     ).toEqual([["parent_id"]]);
+  });
+
+  test("refers to the phones from their subscriptions to the notifications", () => {
+    const { foreignKeys } = getTableConfig(phonePushSubscriptions);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["phones"]);
   });
 
   test("refers to the work items and the runs from the runs", () => {

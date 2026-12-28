@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import type { InFlightWork } from "@/server/application/in-flight-work";
 import type { PhoneAccess } from "@/server/application/phone-access";
+import type { PhonePush } from "@/server/application/phone-push";
 import type { PhoneRegistration } from "@/server/application/phone-registration";
 import { unauthorized } from "@/server/presentation/access-key-guard";
 import { apiErrorHandler, createApi } from "@/server/presentation/api";
@@ -12,6 +13,10 @@ import { type PhoneEntry, phoneGuard } from "@/server/presentation/phone-guard";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 import type { PhoneStreams } from "@/server/presentation/phone-streams";
 import { NOT_FOUND } from "@/server/presentation/responses/errors";
+import {
+  type PhoneEnv,
+  phoneNotificationRoutes,
+} from "@/server/presentation/routes/phone-notifications";
 import { phoneSignInRoutes } from "@/server/presentation/routes/phone-sign-in";
 import { jsonBody } from "@/server/presentation/routes/validators";
 import { phoneSettingsBody } from "@/server/presentation/schemas/phones";
@@ -23,6 +28,8 @@ type PhoneApiOptions = {
   readonly registration: Pick<PhoneRegistration, "ask" | "collect">;
   /** この端末の登録を消す。流れている答えも切る。 */
   readonly remove: (id: string) => void;
+  /** この端末の通知の入切。 */
+  readonly push: Pick<PhonePush, "publicKey" | "subscribe" | "unsubscribe">;
   readonly streams: Pick<PhoneStreams, "follow">;
   /** 出す操作。省くと `PHONE_ROUTES` である。テストだけが渡す。 */
   readonly routes?: ReadonlySet<string>;
@@ -31,9 +38,6 @@ type PhoneApiOptions = {
   /** 想定外の例外を書く口。 */
   readonly logError: LogEntryError;
 };
-
-// 鍵の確かめを通った要求が持つ、登録したスマホの ID。
-type PhoneEnv = { Variables: { phoneId: string } };
 
 const API_PREFIX = "/api";
 
@@ -60,7 +64,7 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
  * 鍵の確かめの外にあるのは、登録を求める操作と、許可されたかを聞く操作の2つだけである。
  *
  * @param useCases 中の API の各ルートが呼ぶユースケース。
- * @param options 相手の確かめ、登録、取り外し、流れの切り方。
+ * @param options 相手の確かめ、登録、取り外し、通知の入切、流れの切り方。
  * @returns スマホの待ち受けの `/api` から `fetch` を呼ぶアプリ。
  */
 export function createPhoneApi(
@@ -102,6 +106,7 @@ export function createPhoneApi(
     return undefined;
   });
 
+  app.route("/", phoneNotificationRoutes(options.push));
   app.delete("/phone", (c) => {
     options.remove(c.get("phoneId"));
     return c.body(null, 204);

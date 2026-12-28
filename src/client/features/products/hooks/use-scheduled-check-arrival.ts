@@ -5,8 +5,8 @@ import { findScheduledCheckGroup } from "@/client/features/products/lib/schedule
 import { scheduledCheckKey } from "@/client/features/products/lib/scheduled-check-form";
 import { findScheduledCheck } from "@/client/features/products/lib/scheduled-check-list";
 import { findMainHeading } from "@/client/lib/main-content";
-import type { ScheduledCheckTarget } from "@/client/lib/scheduled-checks-path";
 import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
+import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
 /**
  * 開いている行を覚え、通知などが指す行へ着いたときに、その行を開いてフォーカスを移す。

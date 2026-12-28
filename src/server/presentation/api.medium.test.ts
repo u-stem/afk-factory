@@ -836,6 +836,7 @@ beforeEach(() => {
       refuse: () => undefined,
       remove: () => false,
     },
+    noteScreenUse: () => undefined,
     startAway: () => {
       throw new Error("The away is not under test here.");
     },

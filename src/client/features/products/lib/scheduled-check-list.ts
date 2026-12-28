@@ -1,6 +1,6 @@
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { scheduledCheckAttentionText } from "@/client/features/products/lib/scheduled-check-form";
-import type { ScheduledCheckTarget } from "@/client/lib/scheduled-checks-path";
+import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
 /** 定期の確認の画面の、行のまとまり。どれも、サーバーが返した順(プロダクト、リポジトリ、ファイルの順)のまま並べる。 */
 export type ScheduledCheckGroups = {

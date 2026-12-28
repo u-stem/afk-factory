@@ -34,7 +34,8 @@
   - 例: `/scheduled-checks?product=<ID>&repository=acme%2Fweb&name=%22audit%22`
   - `name` は、JSON の文字列にする
     - ルーターが、`123` のような名前を、数にしてしまわないため
-  - 読み書きの SSOT は、`src/client/lib/scheduled-checks-path.ts` である
+  - 書く側の SSOT は、`src/shared/scheduled-check-path.ts` である
+  - 読む側の SSOT は、`src/client/lib/scheduled-checks-path.ts` である
 - 着いたら、指した行を開き、行の全体へフォーカスを移す
   - もうこの画面にいるときと、直接開いたときも、同じである
 - 指した行がなければ、見出しへフォーカスを移す

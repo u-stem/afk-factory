@@ -14,8 +14,8 @@ import { renderStatus } from "@/cli/render/factory";
 import { renderMetrics } from "@/cli/render/metrics";
 import { statsRange } from "@/client/features/stats/lib/stats-period";
 import { statsTabView } from "@/client/features/stats/lib/stats-tabs";
-import { notificationContent } from "@/client/lib/notification-content";
 import type { Factory, Metrics, MetricsSeries } from "@/shared/api-types";
+import { notificationContent } from "@/shared/notification-content";
 
 const ROOT = join(import.meta.dir, "..");
 const TIMEOUT_MS = 60_000;

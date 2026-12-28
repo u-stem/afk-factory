@@ -411,6 +411,7 @@ describe("openDatabase", () => {
       ["internal_error_surges"],
       ["last_update_start"],
       ["phone_owner"],
+      ["phone_push_subscriptions"],
       ["phones"],
       ["pr_claim_checks"],
       ["pre_pr_later_resolutions"],

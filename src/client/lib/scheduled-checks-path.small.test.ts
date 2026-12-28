@@ -4,10 +4,12 @@ import { defaultParseSearch } from "@tanstack/react-router";
 
 import {
   parseScheduledChecksSearch,
-  SCHEDULED_CHECKS_PATH,
-  scheduledCheckPath,
   scheduledCheckTargetOf,
 } from "@/client/lib/scheduled-checks-path";
+import {
+  SCHEDULED_CHECKS_PATH,
+  scheduledCheckPath,
+} from "@/shared/scheduled-check-path";
 
 const PRODUCT_ID = "0192ce07-0000-7000-8000-000000000001";
 

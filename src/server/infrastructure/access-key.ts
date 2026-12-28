@@ -5,6 +5,8 @@
  * 置き場は `resolveDataHome` で、`NODE_ENV` と `AFK_FACTORY_DATA_DIR` では変わらない(Claude のログインと同じ)。
  * `afkctl` が同じ場所を読む(`src/cli/access-key.ts`)。食い違いは `src/cli/access-key-parity.medium.test.ts` が見つける。
  * 鍵の値は、ログにも、エラーの文にも書かない。
+ *
+ * スマホへの通知の鍵(`pushKeyPath`)も、同じ形と権限のファイルなので、`ensureAccessKey` で作る。
  */
 
 import { Database } from "bun:sqlite";
@@ -44,7 +46,7 @@ function isExistingFile(path: string): boolean {
   if (info === undefined) return false;
   if (!info.isFile()) {
     throw new Error(
-      `The access key path is not a regular file: ${path}. Delete it and start again.`,
+      `The key path is not a regular file: ${path}. Delete it and start again.`,
     );
   }
   return true;
@@ -99,7 +101,7 @@ function takeLock(lockPath: string, waitMs: number): Database {
  * 読んでから書くまでを、フォルダの鍵のファイル(`.lock`)の排他ロックの中で行う。
  * 同時に始まったサーバーが、互いの鍵を上書きしないためである。
  *
- * @param path `accessKeyPath` が決めた場所。
+ * @param path `accessKeyPath` か `pushKeyPath` が決めた場所。
  * @param options `lockWaitMs` は、鍵のファイルを待つ時間の上限(ミリ秒)。テストが縮める。
  * @returns ファイルにある鍵。
  * @throws {Error} 通常のファイルとフォルダでないものがあるとき、鍵のファイルを使えないとき、作れないとき。
@@ -113,7 +115,7 @@ export function ensureAccessKey(
   // リンクの先のフォルダの権限を、書き換えない。
   if (!lstatSync(folder).isDirectory()) {
     throw new Error(
-      `The access key folder is not a folder: ${folder}. Delete it and start again.`,
+      `The key folder is not a folder: ${folder}. Delete it and start again.`,
     );
   }
   chmodSync(folder, 0o700);

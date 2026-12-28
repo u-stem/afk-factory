@@ -134,3 +134,12 @@ export async function readGithubNow(): Promise<GithubIntake | undefined> {
   if (response === undefined || response.status !== 200) return undefined;
   return response.json().catch(() => undefined);
 }
+
+/**
+ * この画面を、人が使っていることを知らせる。見ている人のスマホに、同じことを通知しないために使う。
+ *
+ * 届かなくても、画面の操作には関わらない。次の回でまた送るので、失敗は捨てる。
+ */
+export function reportScreenUse(): void {
+  void api.presence.$post({ json: {} }).catch(() => undefined);
+}
