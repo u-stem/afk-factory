@@ -4,7 +4,7 @@
  * Tailscale は偽物で、スマホからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
  */
 
-import { expect } from "@e2e/fixtures";
+import { expect as baseExpect } from "@e2e/fixtures";
 import type { IsolatedServer } from "@e2e/isolated-server";
 import { startPhoneRelay } from "@e2e/phone-relay";
 import type { Browser, Page } from "@playwright/test";
@@ -13,6 +13,10 @@ import { FAKE_TAILSCALE } from "@tools/fakes/fakes";
 import { openScreen } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
+
+// 許可してから一覧が出るまでに、鍵を聞きに行く間隔(2秒)と、画面の読み込み直しが入る。
+// 遅い機械では、既定の5秒を超えるので、スマホのテストと同じ長さだけ待つ。
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 // 画面に出たコマンドを、利用者の代わりに流す。管理者の権限は、偽の tailscale には要らない。
 async function connectTailscale(page: Page): Promise<string> {
