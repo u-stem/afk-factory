@@ -93,6 +93,15 @@ async function expectSettled(page: Page) {
   await expect(page.getByRole("progressbar")).toHaveCount(0);
 }
 
+// サーバーが戻った後、待つ画面が、次の読み直しで開くこと。
+// 時計を進めたときに、前の読み直しが終わっていないと、その回は飛ばされる。次は5秒後なので、開くまで進め直す。
+async function expectOpensByItself(page: Page) {
+  await expect(async () => {
+    await page.clock.fastForward(RELOAD_MS);
+    await expect(heading(page)).not.toHaveText(WAITING, { timeout: 1000 });
+  }).toPass();
+}
+
 async function openList(page: Page) {
   // 長い待ちを、時計を進めて確かめるため。進めない間は、ふつうに進む。
   await page.clock.install();
@@ -157,9 +166,8 @@ test.describe("while an update stops the server", () => {
     await page.clock.fastForward(GIVES_UP_MS);
     await expect(heading(page)).toHaveText(WAITING);
     server.start();
-    await page.clock.fastForward(RELOAD_MS);
 
-    await expect(heading(page)).not.toHaveText(WAITING);
+    await expectOpensByItself(page);
     await expect(heading(page)).toBeFocused();
     await neverFails();
   });
@@ -200,7 +208,8 @@ test.describe("while an update stops the server", () => {
 
     await expect(heading(page)).toHaveText(WAITING);
     server.start();
-    await page.clock.fastForward(RELOAD_MS);
+
+    await expectOpensByItself(page);
     await expect(heading(page)).toHaveText(title);
   });
 
