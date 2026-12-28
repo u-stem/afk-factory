@@ -3,6 +3,7 @@
  *
  * 履歴との行き来、履歴に並べるものを選ぶ操作、前にタブだったパスの転送、親と「止めているもの」の開閉である。
  * 残った元の Issue の行が、プロダクトで絞られることと、読めなくても一覧を隠さないことも確かめる。
+ * 空の文が消えるときの、下の行の動きだけは、キーボードを使わず、位置を記録して確かめる。
  * 並べ替えは、タスクを書き換えるので、list-reorder.e2e.ts にある。
  *
  * 決まりの SSOT は docs/ui/list.md にある。
@@ -13,9 +14,8 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 import { LEFTOVER_ISSUE_ITEMS } from "@tools/showcase/seed";
 
-import type { WorkItemList } from "@/shared/api-types";
-
 import { openScreen } from "./screen";
+import { keepUnfinished } from "./unfinished-items";
 
 const LIST_URL = /:\d+\/$/;
 
@@ -256,25 +256,19 @@ test("the rows below the empty text come up without a jump at the end", async ({
 }) => {
   let unfinished = 0;
   let readAgain = false;
-  await page.route(
-    ({ pathname }) => pathname === "/api/work-items",
-    async (route) => {
-      readAgain = unfinished > 0;
-      const response = await route.fetch();
-      const body: WorkItemList = await response.json();
-      const items = body.items.slice(0, unfinished);
-      await route.fulfill({ response, json: { ...body, items } });
-    },
-  );
-  await page.route(/\/api\/work-items\/leftover-issues$/, (route) =>
-    route.fulfill({ json: { items: [] } }),
-  );
+  await keepUnfinished(page, () => {
+    readAgain = unfinished > 0;
+    return unfinished;
+  });
   await page.clock.install();
   await openScreen(page, "/", "タスク");
   const empty = page.getByText("タスクはすべて終了しています。");
   await expect(empty).toBeVisible();
   const below = page.getByRole("heading", { name: /^最近終了したもの/ });
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  // 止める時刻は、今より後しか選べない。読んでから止めるまでに過ぎたら、読み直す。
+  await expect(async () => {
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  }).toPass();
 
   unfinished = 1;
   // 読み直しが始まったら、時計を進めない。進めると、行が描かれた後の動きを、見る前に終わらせてしまう。

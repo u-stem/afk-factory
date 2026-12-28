@@ -9,9 +9,10 @@
 import { expect, test } from "@e2e/fixtures";
 import type { Page } from "@playwright/test";
 
-import type { WorkItemList, WorkItemSummary } from "@/shared/api-types";
+import type { WorkItemSummary } from "@/shared/api-types";
 
 import { openScreen } from "./screen";
+import { keepUnfinished } from "./unfinished-items";
 
 declare global {
   interface Window {
@@ -50,22 +51,6 @@ async function litRowsAfterFade(page: Page): Promise<readonly string[]> {
 }
 
 const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
-
-// 終わっていないタスクを、`visible` が答える分だけにする。残った元の Issue も出さない。
-async function keepUnfinished(page: Page, visible: () => number) {
-  await page.route(
-    ({ pathname }) => pathname === "/api/work-items",
-    async (route) => {
-      const response = await route.fetch();
-      const body: WorkItemList = await response.json();
-      const items = body.items.slice(0, visible());
-      await route.fulfill({ response, json: { ...body, items } });
-    },
-  );
-  await page.route(/\/api\/work-items\/leftover-issues$/, (route) =>
-    route.fulfill({ json: { items: [] } }),
-  );
-}
 
 test("moving to a list with nothing in progress lights no finished row", async ({
   page,
