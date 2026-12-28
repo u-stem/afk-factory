@@ -710,7 +710,7 @@ describe("the review that is on GitHub", () => {
 
   test("makes the row of a finding a heading with a button in it", () => {
     expect(headingsOf(render(REPORT, POSTED))).toContain(
-      "h3:src/cache.ts:12·、IMOReads the cache twice",
+      "h3:·src/cache.ts:12·、IMOReads the cache twice",
     );
   });
 
