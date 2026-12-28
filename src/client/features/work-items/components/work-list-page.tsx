@@ -22,6 +22,7 @@ import { HEIGHT_PRESENCE } from "@/client/features/work-items/lib/row-presence";
 import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import { NO_MATCH_TEXT } from "@/client/features/work-items/lib/work-filter-text";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -76,6 +77,7 @@ export function WorkListPage({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const onPhone = usePhoneWidth();
+  const menuFrame = useMenuFrame();
   // 時刻とともに変わるもの(一時停止の解除の時刻、開始日時の待ち)を持つ行があるときだけ、分の境目ごとに描き直す。
   const now = useMinuteClock(items.some(hasClockRow));
   const scope = { productId, matches };
@@ -97,6 +99,8 @@ export function WorkListPage({
       : sections.length > 0;
   return (
     <Page
+      // プロダクトの一覧は、「メニュー」から開く。全体の一覧は、下の帯から開くので、戻る先がない。
+      {...(productId === undefined ? {} : menuFrame)}
       title={title}
       // スマホの幅では、流しても「追加」に指が届くようにする(iOS の上の帯と同じ)。
       pinsHeader={onPhone}

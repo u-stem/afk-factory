@@ -84,14 +84,11 @@ test("a phone is not offered what only the Mac may change", async ({
   const main = phone.getByRole("main");
   try {
     await test.step("the menu and the command palette", async () => {
-      await phone.getByRole("button", { name: "メニュー" }).click();
-      const menu = phone.getByRole("dialog");
-      await expect(menu.getByRole("link", { name: "設定" })).toBeVisible();
+      await open("/menu", "メニュー");
+      await expect(main.getByRole("link", { name: "設定" })).toBeVisible();
       await expect(
-        menu.getByRole("button", { name: "プロダクトを追加" }),
+        main.getByRole("button", { name: "プロダクトを追加" }),
       ).toHaveCount(0);
-      await phone.keyboard.press("Escape");
-      await expect(menu).toHaveCount(0);
 
       await phone.keyboard.press("Control+k");
       const palette = phone.getByRole("dialog");

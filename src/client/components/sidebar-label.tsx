@@ -4,10 +4,8 @@ import type { ReactNode } from "react";
 import { useSidebar } from "@/client/components/ui/sidebar";
 import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 
-// 畳んだサイドバーか。スマホの幅の引き出しは、畳まない。
 function useCollapsed(): boolean {
-  const { state, isMobile } = useSidebar();
-  return state === "collapsed" && !isMobile;
+  return useSidebar().state === "collapsed";
 }
 
 /** サイドバーを畳むと消え、開くと現れる文字。 */

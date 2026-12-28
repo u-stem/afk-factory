@@ -9,6 +9,7 @@ import {
   STATS_TABS,
   type StatsTab,
 } from "@/client/features/stats/lib/stats-tabs";
+import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 
 /**
  * 統計の画面の枠。見出し、期間の選択欄、タブを持ち、開いているタブの本文を `children` に描く。
@@ -31,8 +32,10 @@ export function StatsPage({
   onChangePeriod: (period: StatsPeriod) => void;
   children: ReactNode;
 }) {
+  const frame = useMenuFrame();
   return (
     <Page
+      {...frame}
       title="統計"
       toolbar={<PeriodSelect period={period} onChange={onChangePeriod} />}
       tabs={

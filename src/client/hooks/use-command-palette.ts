@@ -123,7 +123,7 @@ function settleFocus(
     openedPath: from,
     currentPath: window.location.pathname,
   });
-  // 開く前の要素がもうなければ(閉じる途中の引き出しの中にあったときなど)、見出しへ移す。body に落としたままにしないため。
+  // 開く前の要素がもうなければ(閉じる途中のダイアログの中にあったときなど)、見出しへ移す。body に落としたままにしないため。
   if (focus === "restore") focusOrMainHeading(target);
   if (focus !== "wait" || command === undefined) return;
   // closeAndRun が先に登録した後片付けが先に動き、決め直すときには runningCommand が空になっている。

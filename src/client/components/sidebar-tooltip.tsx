@@ -8,7 +8,6 @@ import { useSidebar } from "@/client/components/ui/sidebar";
  *
  * 既定では畳んだときだけ、右に出す。`visibleWhen="expanded"` では開いているときだけ、下に出す。
  * 右に出すと、本文の帯の左端の「戻る」を覆うため。
- * スマホの幅(引き出し)では出さない。
  * `SidebarMenuButton` の `tooltip` は使わない。出さない間も開いたまま `hidden` で隠すだけなので、開閉をまたいで開いたままになるため。
  * 出方は `QuietTooltip` に従う。
  */
@@ -21,11 +20,11 @@ export function SidebarTooltip({
   visibleWhen?: "collapsed" | "expanded";
   children: ReactNode;
 }) {
-  const { state, isMobile } = useSidebar();
+  const { state } = useSidebar();
   return (
     <QuietTooltip
       content={content}
-      enabled={state === visibleWhen && !isMobile}
+      enabled={state === visibleWhen}
       side={visibleWhen === "collapsed" ? "right" : "bottom"}
     >
       {children}

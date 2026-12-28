@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Page } from "@/client/components/page";
 import { PageTabs } from "@/client/components/page-tabs";
 import { MacOnlyNote, useOnPhone } from "@/client/components/phone-mode";
+import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 
 /** 設定の画面のページ。タブの並びも、この順である。 */
 export const SETTINGS_VIEWS = [
@@ -46,8 +47,10 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const onPhone = useOnPhone();
+  const frame = useMenuFrame();
   return (
     <Page
+      {...frame}
       title="設定"
       tabs={
         onPhone ? undefined : (

@@ -47,7 +47,7 @@ function restoreById(router: Router, id: string): Promise<void> {
     await router.invalidate().catch(() => undefined);
     // サイドバーはどの画面にもあるので、今いる画面にかかわらず、戻したタスクへ移す。
     // 項目の目印は、app-sidebar.tsx の `data-product-link`。
-    // スマホの幅で引き出しが閉じていれば項目がないので、見出しへ移る(focusRestoredElement)。
+    // スマホの幅では、「メニュー」の画面にいなければ項目がないので、見出しへ移る(focusRestoredElement)。
     focusRestoredElement(`[data-product-link="${CSS.escape(id)}"]`);
   });
 }
