@@ -80,8 +80,10 @@ const REASONS = {
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   human_audit_decision:
     "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
+  proposal_findings:
+    "Only the page of one proposal reads it, to show the problems that the audits found. At the terminal, afkctl audits <number> lists the audits that raised the proposal, and afkctl show prints what each audit found.",
   proposal_draft:
-    "Only the add dialog reads it, to start from a proposal when a person presses the button of its row. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
+    "Only the add dialog reads it, to start from a proposal when a person presses the button of its page. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   update_hold_cli:
@@ -287,7 +289,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /repeated-failures": both("get_repeated_failures"),
   // 監査の改善案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
   "GET /audit-proposals": { cli: true, mcp: "audit_proposals" },
-  // 案から足すタスクの下書き。画面の「タスクを足す」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
+  // 案1つと、案を挙げた指摘の文。画面の詳細だけが読む。CLI は、案を挙げた監査を `audits <番号>` で並べ、指摘の文は `show` で読む。
+  "GET /audit-proposals/:number": {
+    cli: "proposal_findings",
+    mcp: "audit_proposals",
+  },
+  // 案から足すタスクの下書き。画面の「タスクにする」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
   "GET /audit-proposals/:number/draft": {
     cli: "proposal_draft",
     mcp: "audit_proposals",
@@ -443,6 +450,7 @@ const API_USE_CASES: ApiUseCases = {
   getMetricsSeries: unused,
   getRepeatedFailures: unused,
   getAuditProposals: unused,
+  getAuditProposal: unused,
   getAuditProposalDraft: unused,
   setAuditProposalTreatment: unused,
   listSettingChanges: unused,

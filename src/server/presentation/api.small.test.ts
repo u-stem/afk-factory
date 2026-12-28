@@ -24,7 +24,10 @@ import type {
 import { failedQuery } from "@/server/application/loggable-error.test-support";
 import { NOTHING_PENDING } from "@/server/application/nothing-pending";
 import type { Run } from "@/server/application/ports/run-repository";
-import type { AuditProposalReport } from "@/server/domain/audit-proposal";
+import type {
+  AuditProposalDetail,
+  AuditProposalReport,
+} from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
@@ -496,7 +499,41 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
         },
       ],
       workItem: { id: "item-90", number: 90, status: "todo", finishedAt: null },
-      recurred: false,
+      recurrences: 0,
+    },
+  ],
+};
+
+const AUDIT_PROPOSAL: AuditProposalDetail = {
+  number: 3,
+  title: "Show the diff to the review",
+  stage: "レビュー",
+  treatment: "accepted",
+  count: 2,
+  severity: "moderate",
+  workItem: {
+    id: "item-90",
+    number: 90,
+    status: "done",
+    finishedAt: new Date("2026-12-02T01:00:00.000Z"),
+  },
+  recurrences: 1,
+  findings: [
+    {
+      workItemId: "audit-41",
+      workItemNumber: 41,
+      pullRequest: "acme/web#7",
+      severity: "moderate",
+      at: new Date("2026-12-03T01:00:00.000Z"),
+      text: { title: "The diff is missing", body: "Nobody read it." },
+    },
+    {
+      workItemId: "audit-40",
+      workItemNumber: 40,
+      pullRequest: null,
+      severity: "minor",
+      at: new Date("2026-12-01T01:00:00.000Z"),
+      text: null,
     },
   ],
 };
@@ -792,6 +829,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
+    getAuditProposal: () => AUDIT_PROPOSAL,
     getAuditProposalDraft: () => ({
       ok: true,
       value: { title: "Show the diff to the review", description: "Body" },
@@ -11651,7 +11689,7 @@ describe("GET /api/audit-proposals", () => {
               },
             ],
             workItem: { id: "item-90", number: 90, status: "todo" },
-            recurred: false,
+            recurrences: 0,
           },
         ],
       },
@@ -11693,6 +11731,97 @@ describe("GET /api/audit-proposals", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("GET /api/audit-proposals/:number", () => {
+  test("returns the proposal with the text of its findings, with the times as ISO strings", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals/3");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        number: 3,
+        title: "Show the diff to the review",
+        stage: "レビュー",
+        treatment: "accepted",
+        count: 2,
+        severity: "moderate",
+        workItem: {
+          id: "item-90",
+          number: 90,
+          status: "done",
+          finishedAt: "2026-12-02T01:00:00.000Z",
+        },
+        recurrences: 1,
+        findings: [
+          {
+            workItemId: "audit-41",
+            workItemNumber: 41,
+            pullRequest: "acme/web#7",
+            severity: "moderate",
+            at: "2026-12-03T01:00:00.000Z",
+            text: { title: "The diff is missing", body: "Nobody read it." },
+          },
+          {
+            workItemId: "audit-40",
+            workItemNumber: 40,
+            pullRequest: null,
+            severity: "minor",
+            at: "2026-12-01T01:00:00.000Z",
+            text: null,
+          },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ["no item", null, null],
+    [
+      "an item that is not finished",
+      { id: "item-90", number: 90, status: "todo", finishedAt: null },
+      { id: "item-90", number: 90, status: "todo", finishedAt: null },
+    ],
+  ] as const)(
+    "returns a proposal with %s",
+    async (_case, workItem, expected) => {
+      const useCases = fakeUseCases({
+        getAuditProposal: () => ({ ...AUDIT_PROPOSAL, workItem }),
+      });
+
+      const result = await send(useCases, "/api/audit-proposals/3");
+
+      expect(result.body).toMatchObject({ workItem: expected });
+    },
+  );
+
+  test("passes the number to the use case", async () => {
+    const numbers: number[] = [];
+    const useCases = fakeUseCases({
+      getAuditProposal: (number) => {
+        numbers.push(number);
+        return AUDIT_PROPOSAL;
+      },
+    });
+
+    await send(useCases, "/api/audit-proposals/12");
+
+    expect(numbers).toEqual([12]);
+  });
+
+  test("returns 404 for a proposal that does not exist", async () => {
+    const useCases = fakeUseCases({ getAuditProposal: () => undefined });
+
+    const result = await send(useCases, "/api/audit-proposals/9");
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 404 for a number that is not a proposal number", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals/03");
+
+    expect(result.status).toBe(404);
   });
 });
 

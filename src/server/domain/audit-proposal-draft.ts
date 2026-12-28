@@ -1,6 +1,5 @@
 import {
   AUDIT_SEVERITIES,
-  type AuditPreventableStage,
   type AuditSeverity,
   normalizeProposalTitle,
 } from "@/server/domain/audit-attribution";
@@ -9,38 +8,12 @@ import {
   AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
   AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX,
   AUDIT_PROPOSAL_DRAFT_MAX,
+  type AuditFindingText,
+  type AuditProposalSource,
+  type AuditSightingPlace,
 } from "@/server/domain/audit-proposal";
 import { cleanUntrustedText } from "@/server/domain/untrusted-text";
 import { workItemRef } from "@/server/domain/work-item-ref";
-
-/** 案を挙げた指摘1件の、所在。指摘の文は持たない。 */
-export type AuditDraftSighting = {
-  /** 指摘を挙げた監査のタスクの ID。 */
-  readonly workItemId: string;
-  readonly workItemNumber: number;
-  /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
-  readonly pullRequest: string | null;
-  /** 報告の指摘の、並びの中の位置。0 から。 */
-  readonly findingIndex: number;
-  readonly severity: AuditSeverity;
-  /** 報告が確定した時刻。 */
-  readonly at: Date;
-};
-
-/** 下書きの元になる、案と、案を挙げた指摘の所在。 */
-export type AuditProposalDraftSource = {
-  readonly number: number;
-  readonly title: string;
-  readonly stage: AuditPreventableStage;
-  /** 案を挙げた指摘すべて。並びは決めない。 */
-  readonly sightings: readonly AuditDraftSighting[];
-};
-
-/** 報告から読んだ、指摘の見出しと本文。 */
-export type AuditFindingText = {
-  readonly title: string;
-  readonly body: string;
-};
 
 // 重さの高さ。小さいほど重い。
 function weight(severity: AuditSeverity): number {
@@ -57,9 +30,9 @@ function weight(severity: AuditSeverity): number {
  * @returns 載せる指摘。新しい順。
  */
 export function selectDraftSightings(
-  sightings: readonly AuditDraftSighting[],
-): readonly AuditDraftSighting[] {
-  const perAudit = new Map<string, AuditDraftSighting>();
+  sightings: readonly AuditSightingPlace[],
+): readonly AuditSightingPlace[] {
+  const perAudit = new Map<string, AuditSightingPlace>();
   for (const sighting of sightings) {
     const same = perAudit.get(sighting.workItemId);
     if (
@@ -89,7 +62,7 @@ export const SEVERITY_WORDS = {
 
 // 指摘1件の節。見出しの下に、エージェントが書いた文を引用で置く。引用の外の文は、ファクトリーが書く。
 function findingSection(
-  sighting: AuditDraftSighting,
+  sighting: AuditSightingPlace,
   text: AuditFindingText | undefined,
 ): string {
   const heading = `### 監査 ${workItemRef(sighting.workItemNumber)}${
@@ -154,9 +127,9 @@ function findingSection(
  * @returns タスクのタイトルと説明。
  */
 export function auditProposalDraft(input: {
-  readonly source: AuditProposalDraftSource;
+  readonly source: AuditProposalSource;
   readonly findings: readonly {
-    readonly sighting: AuditDraftSighting;
+    readonly sighting: AuditSightingPlace;
     readonly text: AuditFindingText | undefined;
   }[];
 }): { readonly title: string; readonly description: string } {

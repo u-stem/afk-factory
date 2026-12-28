@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
-import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
+import {
+  toAuditProposalResponse,
+  toAuditProposalsResponse,
+} from "@/server/presentation/audit-proposals-response";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import {
   type ApiFieldError,
@@ -19,7 +22,7 @@ import {
 import { metricsQuery } from "@/server/presentation/schemas/metrics";
 
 /**
- * 監査の改善案のルート。読む操作(一覧と、タスクの下書き)と、扱いを選ぶ操作がある。
+ * 監査の改善案のルート。読む操作(一覧、詳細、タスクの下書き)と、扱いを選ぶ操作がある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -36,7 +39,14 @@ export function auditProposalRoutes(useCases: ApiUseCases) {
           200,
         );
       })
-      // 画面の「タスクを足す」が、足すダイアログの初めの入力にする下書き。読むだけで、何も書かない。
+      // 画面の詳細が読む。指摘の文は、監査のエージェントが書いた文である。MCP の入口には出さない。
+      .get("/audit-proposals/:number", pathParams(auditProposalPath), (c) => {
+        const proposal = useCases.getAuditProposal(c.req.valid("param").number);
+        return proposal === undefined
+          ? c.json(NOT_FOUND, 404)
+          : c.json(toAuditProposalResponse(proposal), 200);
+      })
+      // 画面の「タスクにする」が、足すダイアログの初めの入力にする下書き。読むだけで、何も書かない。
       // 本文は、監査のエージェントが書いた文を引用に含む。MCP の入口には出さない。
       .get(
         "/audit-proposals/:number/draft",

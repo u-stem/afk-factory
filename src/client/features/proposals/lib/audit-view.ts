@@ -1,10 +1,10 @@
 import type { AuditProposal, AuditProposalTreatment } from "@/shared/api-types";
 import {
   AUDIT_OFF_TEXT,
-  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENTS,
   NO_AUDIT_PROPOSALS_TEXT,
+  recurrencesText,
 } from "@/shared/audit-proposal-text";
 import { formatDate, formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
@@ -50,7 +50,7 @@ export type CollapsedSection = Exclude<ProposalSection, "live">;
  */
 export function proposalSection(proposal: AuditProposal): ProposalSection {
   if (proposal.treatment === "dismissed") return "dismissed";
-  if (proposal.workItem !== null && !proposal.recurred) return "linked";
+  if (proposal.workItem !== null && proposal.recurrences === 0) return "linked";
   return "live";
 }
 
@@ -78,7 +78,7 @@ export function proposalGroups(
 /**
  * 案の行の、題の下に並べる事実を作る。
  *
- * 一覧に置く案が、結んだタスクの完了の後に再発していれば、最後に「完了後に再発」を足す。
+ * 一覧に置く案が、結んだタスクの完了の後に再発していれば、最後に、その回数を足す。
  * 見送った案には足さない。リンクを出さない区画で、再発だけを言うと、何の再発か読めないため。
  *
  * @param proposal 案。
@@ -97,8 +97,8 @@ export function proposalFacts(
       `重さ ${AUDIT_SEVERITY_LABELS[proposal.severity]}`,
       `防げた段 ${proposal.stage}`,
       `最後 ${formatDate(new Date(proposal.lastAt), now, timeZone)}`,
-      ...(proposal.recurred && proposalSection(proposal) === "live"
-        ? [AUDIT_RECURRED_TEXT]
+      ...(proposal.recurrences > 0 && proposalSection(proposal) === "live"
+        ? [recurrencesText(proposal.recurrences)]
         : []),
     ],
   };

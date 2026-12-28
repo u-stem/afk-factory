@@ -194,11 +194,11 @@ describe("renderAuditProposalEvidence", () => {
     const proposal = auditProposals().proposals[1];
     if (proposal === undefined) throw new Error("no such proposal");
     const lines = renderAuditProposalEvidence(
-      toSafe({ ...proposal, recurred: true }),
+      toSafe({ ...proposal, recurrences: 2 }),
       PLAIN,
     );
 
-    expect(lines[2]).toBe("タスク: AFK-93 着手待ち　完了後に再発");
+    expect(lines[2]).toBe("タスク: AFK-93 着手待ち　修正後に2回");
   });
 
   test("leaves out the line of the work item when none was added", () => {

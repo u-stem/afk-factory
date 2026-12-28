@@ -74,6 +74,7 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetDataLocation } from "@/server/application/get-data-location";
@@ -1937,9 +1938,9 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
     "Error in the pull request re-review:",
   ),
 });
-// 案から作るタスクの結びの保存先。「タスクを足す」の追加と、「対応する」の扱いの変更が、同じものを使う。
+// 案から作るタスクの結びの保存先。「タスクにする」の追加と、「対応する」の扱いの変更が、同じものを使う。
 const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
-// 案から、タスクの下書きを作る。画面の「タスクを足す」と、「対応する」で足すタスクが、同じ下書きを使う。
+// 案から、タスクの下書きを作る。画面の「タスクにする」と、「対応する」で足すタスクが、同じ下書きを使う。
 const getAuditProposalDraft = createGetAuditProposalDraft({
   proposals: auditProposalStore,
 });
@@ -2747,7 +2748,9 @@ const apiUseCases: ApiUseCases = {
   }),
   // 監査の改善案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
-  // 案から、タスクの下書きを作る。画面の「タスクを足す」だけが呼ぶ。MCP の入口には渡さない。
+  // 案1つと、案を挙げた指摘の文を読む。画面の詳細だけが呼ぶ。MCP の入口には渡さない。
+  getAuditProposal: createGetAuditProposal({ proposals: auditProposalStore }),
+  // 案から、タスクの下書きを作る。画面の「タスクにする」だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposalDraft,
   // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」でタスクも足す。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({

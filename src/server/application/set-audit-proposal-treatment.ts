@@ -7,7 +7,10 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
-import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
+import {
+  type AuditProposalTreatment,
+  isEntrusted,
+} from "@/server/domain/audit-proposal";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItemSource } from "@/server/domain/work-item";
 
@@ -49,11 +52,11 @@ export type SetAuditProposalTreatment = (
  *
  * 「対応する」を選んだときは、次の3つがそろえば、タスクも足す。
  * - 設定の行き先(`auditItemDestination`)が、いま使える(`resolveAuditItemDestination`)
- * - 案に、生きている結んだタスクがない
+ * - 案に、いま任せているタスクがない(`isEntrusted`)。直した後にまた挙がった案では、完了したタスクは数えない
  * - 案の下書き(`GetAuditProposalDraft`)が、タスクの決まりに合う
  * 足すタスクは、種別が chore、状態が着手待ちで、プロダクトとリポジトリは行き先である。タイトルと説明は、案の下書きである。
  * 扱いを書く、結んだタスクを確かめる、タスクと結びを書く、は1つのトランザクションで行う。
- * 「対応する」から未決に戻して、また「対応する」にしても、生きているタスクがあれば、重ねて足さない。
+ * 「対応する」から未決に戻して、また「対応する」にしても、任せているタスクがあれば、重ねて足さない。
  * タスクが決まりに合わなければ、扱いを変えずに、理由を返す。
  * 扱いを「対応する」から変えても、足したタスクは、消さず、中止にもしない。
  *
@@ -61,11 +64,8 @@ export type SetAuditProposalTreatment = (
  * @returns 案の番号と新しい扱いと入口を受け取り、案がなければ `not_found`、タスクが決まりに合わなければ `invalid` を返す関数。成功したときは、足したタスクを返す。
  */
 export function createSetAuditProposalTreatment(deps: {
-  readonly proposals: Pick<AuditProposalStore, "setTreatment">;
-  readonly links: Pick<
-    AuditProposalLinkStore,
-    "hasLiveWorkItem" | "acceptWithWorkItem"
-  >;
+  readonly proposals: Pick<AuditProposalStore, "link" | "setTreatment">;
+  readonly links: Pick<AuditProposalLinkStore, "acceptWithWorkItem">;
   readonly draft: GetAuditProposalDraft;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly products: Pick<ProductRepository, "findById">;
@@ -93,9 +93,9 @@ export function createSetAuditProposalTreatment(deps: {
       deps.settings.get().auditItemDestination,
       deps.products,
     );
-    // 行き先がなければ、作らない。人が、案の行から足す。結んだタスクがあれば、足さない。
-    // 結んだタスクの確かめは、トランザクションの中でもう一度行う。ここの確かめは、下書きを作る手間を省くためである。
-    if (destination === undefined || deps.links.hasLiveWorkItem(number)) {
+    // 行き先がなければ、作らない。人が、案の詳細から足す。任せているタスクがあれば、足さない。
+    // タスクの確かめは、トランザクションの中でもう一度行う。ここの確かめは、下書きを作る手間を省くためである。
+    if (destination === undefined || isEntrusted(deps.proposals.link(number))) {
       return setOnly(number, treatment);
     }
     const draft = deps.draft(number);

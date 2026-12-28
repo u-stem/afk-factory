@@ -11,12 +11,12 @@ import {
 } from "@/server/domain/audit-attribution";
 import {
   type AuditProposalLink,
+  type AuditSightingPlace,
   type AuditSightingRow,
   isAuditProposalTreatment,
   isFixedProposal,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
-import type { AuditDraftSighting } from "@/server/domain/audit-proposal-draft";
 import {
   isReviewAspect,
   type ReviewAspect,
@@ -149,55 +149,31 @@ const LIVE_WORK_ITEM = and(
   ne(workItems.status, CANCELED),
 );
 
-/**
- * 案に、生きているタスクが結んであるかを答える。
- *
- * 生きているとは、`read` の `links` と同じ意味である。案の行が、タスクへのリンクを出す条件と同じ。
- *
- * @param source 接続か、トランザクション。
- * @param proposalNumber 案の番号。
- */
-export function hasLiveWorkItem(
-  source: Pick<AppDatabase, "select">,
-  proposalNumber: number,
-): boolean {
-  return (
-    source
-      .select({ id: workItems.id })
-      .from(auditProposalWorkItems)
-      .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
-      .where(
-        and(
-          eq(auditProposalWorkItems.proposalNumber, proposalNumber),
-          LIVE_WORK_ITEM,
-        ),
-      )
-      .limit(1)
-      .get() !== undefined
-  );
-}
+// 接続か、トランザクション。読むだけの関数が受ける。
+type Source = Pick<AppDatabase, "select">;
 
-// 案ごとの、挙がった回数と、最後に挙がった時刻。期間で絞らず、すべての記録から数える。
-// 回数は、案を挙げた監査の数(同じ監査の2件は1つ)である。
-// `known()` の最後の時刻と、再発の決まりが読む最後の時刻(`liveLinks`)は、この関数だけから得る。2つが食い違わないため。
-function sightingTotals(
-  db: AppDatabase,
-): ReadonlyMap<number, { readonly count: number; readonly lastSeenAt: Date }> {
-  return new Map(
-    db
-      .select({
-        number: auditProposalSightings.proposalNumber,
-        count: sql<number>`count(distinct ${auditProposalSightings.workItemId})`,
-        lastAt: sql<number>`max(${auditProposalSightings.createdAt})`,
-      })
-      .from(auditProposalSightings)
-      .groupBy(auditProposalSightings.proposalNumber)
-      .all()
-      .map((row) => [
-        row.number,
-        { count: row.count, lastSeenAt: new Date(row.lastAt) },
-      ]),
-  );
+// 案ごとの、案を挙げた監査ごとの時刻。古い順。期間で絞らず、すべての記録から読む。同じ監査の2件は、1つにする。
+// `known()` の回数と最後の時刻も、完了の後に挙がった回数(`liveLinks`)も、この関数だけから得る。2つが食い違わないため。
+function sightingTimes(source: Source): ReadonlyMap<number, readonly Date[]> {
+  const times = new Map<number, Date[]>();
+  const rows = source
+    .select({
+      number: auditProposalSightings.proposalNumber,
+      at: sql<number>`max(${auditProposalSightings.createdAt})`.as("at"),
+    })
+    .from(auditProposalSightings)
+    .groupBy(
+      auditProposalSightings.proposalNumber,
+      auditProposalSightings.workItemId,
+    )
+    .orderBy(sql`at`)
+    .all();
+  for (const { number, at } of rows) {
+    const same = times.get(number);
+    if (same === undefined) times.set(number, [new Date(at)]);
+    else same.push(new Date(at));
+  }
+  return times;
 }
 
 // 案ごとの観点。いちばん多くの監査が答えたもので、同じ数なら、後に挙がったもの。観点の記録がない案は、入れない。
@@ -232,13 +208,17 @@ function proposalAspects(db: AppDatabase): ReadonlyMap<number, ReviewAspect> {
   return aspects;
 }
 
-// 案ごとに、結んだ、生きているタスクのうち、いちばん新しく結んだ1件を返す。
-// 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
-// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
-function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
+/**
+ * 案ごとに、結んだ、生きているタスクのうち、いちばん新しく結んだ1件を返す。
+ *
+ * 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きいタスクを選ぶ。
+ *
+ * @param source 接続か、トランザクション。
+ */
+export function liveLinks(source: Source): readonly AuditProposalLink[] {
   const newest = new Map<number, AuditProposalLink>();
-  const seen = sightingTotals(db);
-  const rows = db
+  const seen = sightingTimes(source);
+  const rows = source
     .select({
       proposalNumber: auditProposalWorkItems.proposalNumber,
       id: workItems.id,
@@ -267,7 +247,7 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
         status,
         finishedAt: row.finishedAt,
       },
-      lastSeenAt: seen.get(row.proposalNumber)?.lastSeenAt ?? null,
+      seenAt: seen.get(row.proposalNumber) ?? [],
     });
   }
   return [...newest.values()];
@@ -294,7 +274,7 @@ export function createSqliteAuditProposalStore(
     },
 
     known() {
-      const seen = sightingTotals(db);
+      const seen = sightingTimes(db);
       const aspects = proposalAspects(db);
       const links = liveLinks(db);
       return db
@@ -302,14 +282,14 @@ export function createSqliteAuditProposalStore(
         .from(auditProposals)
         .all()
         .map((row): KnownAuditProposal => {
-          const seenRow = seen.get(row.number);
+          const times = seen.get(row.number) ?? [];
           return {
             number: row.number,
             title: row.title,
             ...checkedProposal(row),
             aspect: aspects.get(row.number) ?? null,
-            count: seenRow?.count ?? 0,
-            lastSeenAt: seenRow?.lastSeenAt ?? null,
+            count: times.length,
+            lastSeenAt: times.at(-1) ?? null,
             createdAt: row.createdAt,
             fixed: isFixedProposal(
               links.find((link) => link.proposalNumber === row.number),
@@ -416,7 +396,11 @@ export function createSqliteAuditProposalStore(
       };
     },
 
-    draftSource(number) {
+    link(number) {
+      return liveLinks(db).find((link) => link.proposalNumber === number);
+    },
+
+    source(number) {
       const proposal = db
         .select()
         .from(auditProposals)
@@ -451,7 +435,7 @@ export function createSqliteAuditProposalStore(
           asc(auditProposalSightings.findingIndex),
         )
         .all()
-        .map((row): AuditDraftSighting => {
+        .map((row): AuditSightingPlace => {
           const { severity } = row;
           if (!isAuditSeverity(severity)) {
             throw new Error(

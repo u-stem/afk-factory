@@ -59,28 +59,28 @@ function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
       },
     ],
     workItem: null,
-    recurred: false,
+    recurrences: 0,
     ...overrides,
   };
 }
 
 describe("proposalSection", () => {
   test.each([
-    ["open", null, false, "live"],
-    ["accepted", null, false, "live"],
-    ["dismissed", null, false, "dismissed"],
-    ["open", LINKED_ITEM, false, "linked"],
-    ["accepted", LINKED_ITEM, false, "linked"],
-    ["dismissed", LINKED_ITEM, false, "dismissed"],
-    ["open", LINKED_ITEM, true, "live"],
-    ["accepted", LINKED_ITEM, true, "live"],
-    ["dismissed", LINKED_ITEM, true, "dismissed"],
+    ["open", null, 0, "live"],
+    ["accepted", null, 0, "live"],
+    ["dismissed", null, 0, "dismissed"],
+    ["open", LINKED_ITEM, 0, "linked"],
+    ["accepted", LINKED_ITEM, 0, "linked"],
+    ["dismissed", LINKED_ITEM, 0, "dismissed"],
+    ["open", LINKED_ITEM, 2, "live"],
+    ["accepted", LINKED_ITEM, 2, "live"],
+    ["dismissed", LINKED_ITEM, 2, "dismissed"],
   ] as const)(
-    "puts a %s proposal with item %p and recurred %p in %p",
-    (treatment, workItem, recurred, section) => {
-      expect(proposalSection(proposal({ treatment, workItem, recurred }))).toBe(
-        section,
-      );
+    "puts a %s proposal with item %p and %p later audits in %p",
+    (treatment, workItem, recurrences, section) => {
+      expect(
+        proposalSection(proposal({ treatment, workItem, recurrences })),
+      ).toBe(section);
     },
   );
 });
@@ -107,7 +107,7 @@ describe("proposalGroups", () => {
     const groups = proposalGroups([
       proposal({ number: 1 }),
       proposal({ number: 2, workItem: LINKED_ITEM }),
-      proposal({ number: 3, workItem: LINKED_ITEM, recurred: true }),
+      proposal({ number: 3, workItem: LINKED_ITEM, recurrences: 2 }),
     ]);
 
     expect([
@@ -157,11 +157,11 @@ describe("proposalFacts", () => {
 });
 
 describe("the mark of a recurrence in proposalFacts", () => {
-  const recurred = proposal({ workItem: LINKED_ITEM, recurred: true });
+  const recurred = proposal({ workItem: LINKED_ITEM, recurrences: 2 });
 
   test("adds the mark to the end of the details of a listed proposal", () => {
     expect(proposalFacts(recurred, NOW, TIME_ZONE).details.at(-1)).toBe(
-      "完了後に再発",
+      "修正後に2回",
     );
   });
 
@@ -458,7 +458,7 @@ describe("proposalsModel", () => {
   test("keeps a recurred proposal in the list and out of the linked group", () => {
     expect(
       proposalsModel({
-        proposals: [proposal({ workItem: LINKED_ITEM, recurred: true })],
+        proposals: [proposal({ workItem: LINKED_ITEM, recurrences: 2 })],
         enabled: true,
       }).collapsed,
     ).toEqual([]);
@@ -583,7 +583,7 @@ describe("focusCandidatesAfterReload", () => {
     expect(
       candidates({
         before: [linked(1)],
-        after: [proposal({ number: 1, workItem: LINKED_ITEM, recurred: true })],
+        after: [proposal({ number: 1, workItem: LINKED_ITEM, recurrences: 2 })],
         focusedRow: 1,
       })[0],
     ).toEqual({ kind: "row", number: 1 });

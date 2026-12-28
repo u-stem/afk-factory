@@ -31,10 +31,13 @@ export const AUDIT_TREATMENT_LABELS = {
 } as const satisfies Record<AuditProposalTreatment, string>;
 
 /**
- * 結んだタスクが完了した後に、案が再び挙がったことを示す、控えめな文字。
- * 画面と `afkctl audits` が、同じ語で伝える。
+ * 結んだタスクが完了した後にも、案が挙がったことを伝える文字。画面と `afkctl audits` が、同じ語で伝える。
+ *
+ * @param recurrences 完了の後に、案が挙がった回数。1以上。
  */
-export const AUDIT_RECURRED_TEXT = "完了後に再発";
+export function recurrencesText(recurrences: number): string {
+  return `修正後に${recurrences}回`;
+}
 
 /** 期間の監査の数の呼び名。画面と `afkctl audits` が、同じ語で呼ぶ。 */
 export const AUDIT_COUNT_LABELS = {
