@@ -40,7 +40,7 @@ import { accessKeyPath } from "@/server/infrastructure/access-key";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
-import { SHARED_CLIENT_VARIABLE } from "./shared-client";
+import { assertSharedClient, SHARED_CLIENT_VARIABLE } from "./shared-client";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 const SHARED_CLIENT_PRELOAD = join(import.meta.dir, "shared-client.ts");
@@ -210,6 +210,7 @@ export async function startIsolatedServer(
         spawned = undefined;
         throw error;
       }
+      if (clientFrom !== undefined) await assertSharedClient(current.url);
       // 鍵は、使い捨ての置き場にある。利用者の置き場は読まない。
       const keyFile = accessKeyPath(
         resolveDataHome(env, homedir()),

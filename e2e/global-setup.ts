@@ -25,8 +25,18 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const lease = await enterHeavyRun({ label: "e2e", cwd: REPO_ROOT });
   try {
     const server = await startIsolatedServer();
-    // 画面を、テストの前に作らせておく。テストが起こすサーバーは、これを受け取る(`shared-client.ts`)。
-    await fetch(server.url);
+    try {
+      // 画面を、テストの前に作らせておく。テストが起こすサーバーは、これを受け取る(`shared-client.ts`)。
+      const { ok, status } = await fetch(server.url);
+      if (!ok) {
+        throw new Error(
+          `The shared server did not build the client: HTTP ${status}`,
+        );
+      }
+    } catch (error) {
+      await server.stop().catch(() => {});
+      throw error;
+    }
     publishServer(server);
     return async () => {
       try {

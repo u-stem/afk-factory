@@ -24,7 +24,7 @@ import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
 const SERVER_SETUP_MS = 60_000;
 
 /** `pipelineTest` のサーバーの起動のしかた。 */
-type PipelineOptions = Omit<IsolatedServerOptions, "clientFrom"> & {
+export type PipelineOptions = Omit<IsolatedServerOptions, "clientFrom"> & {
   /** 画面を、サーバーに自分で作らせるか。省くと、共有のサーバーから受け取る。 */
   readonly buildsClient?: boolean;
 };
