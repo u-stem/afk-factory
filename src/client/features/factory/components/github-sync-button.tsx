@@ -8,6 +8,7 @@ import type { GithubSync } from "@/client/features/factory/hooks/use-github-sync
 import { githubSyncTooltip } from "@/client/features/factory/lib/github-sync";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -37,14 +38,15 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
         <p key={line}>{line}</p>
       ))}
     >
-      {/* 狭い幅(sm 未満)では、帯のほかのボタンと同じく、アイコンだけにする。名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+      {/* スマホの幅では、帯のほかのボタンと同じく、丸い面にアイコンだけを置く。名前は sr-only の文字で保ち、aria-label は重ねない。 */}
       {/* アイコンを点と一緒に包むので、アイコンだけのときの余白(`has-[>svg]`)が効かない。同じ余白を直に付ける。 */}
       <Button
         asChild
         variant="ghost"
         size="sm"
         className={cn(
-          "px-2.5 text-[13px] max-sm:size-8 max-sm:px-0",
+          "px-2.5 text-[13px]",
+          ROUND_ON_PHONE,
           // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
           "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent",
           MOTION_BUTTON_TRANSITION,
@@ -61,7 +63,7 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
           <span className="relative inline-flex">
             <RefreshCwIcon
               className={cn(
-                "size-3.5 text-muted-foreground",
+                "size-3.5 text-muted-foreground max-md:size-5 max-md:text-foreground",
                 sync.syncing && !reduceMotion && "animate-spin",
               )}
             />
@@ -72,7 +74,7 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
               />
             )}
           </span>
-          <span className="max-sm:sr-only">同期</span>
+          <span className="max-md:sr-only">同期</span>
           <span id={statusId} hidden>
             {lines.join(" ")}
           </span>

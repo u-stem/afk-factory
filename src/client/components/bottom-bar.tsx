@@ -5,7 +5,6 @@ import {
   type LucideIcon,
   MenuIcon,
   MessageCircleIcon,
-  PlusIcon,
 } from "lucide-react";
 import { LayoutGroup, m } from "motion/react";
 import { type MouseEvent, type Ref, useId } from "react";
@@ -14,6 +13,7 @@ import { useSidebar } from "@/client/components/ui/sidebar";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
+import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
 import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
@@ -66,61 +66,28 @@ function BarLink({
   );
 }
 
-/** その場で何かを開く項目。`name` は読み上げの名前で、見える文字を含める。 */
-function BarButton({
-  ref,
-  icon: Icon,
-  label,
-  name = label,
-  onClick,
-}: {
-  ref?: Ref<HTMLButtonElement>;
-  icon: LucideIcon;
-  label: string;
-  name?: string;
-  onClick: () => void;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-  return (
-    <m.button
-      ref={ref}
-      type="button"
-      aria-label={name}
-      aria-haspopup="dialog"
-      onClick={onClick}
-      className={ITEM_CLASS}
-      {...tapMotion(reduceMotion)}
-    >
-      <Icon />
-      {label}
-    </m.button>
-  );
-}
-
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。
  *
- * よく使う2つの画面と、追加と、質問を、親指の届く所に置く。ほかは「メニュー」にまとめる(`AppSidebar`)。
+ * 帯には、よく使う2つの画面と、ほかの画面への入口の「メニュー」(`AppSidebar`)だけを置く。
+ * 質問は、帯の右隣の丸いボタンから開く。タスクの追加は、一覧の上の帯にある(`AddWorkItemButton`)。
  * 出すかどうかは CSS の幅だけで決める。スクリプトで決めると、開いた直後に一瞬遅れて出るため。
  * 高さと下の余白は、`index.css` の `--bottom-bar-*` にある。本文の余白、トースト、決める操作の帯が、同じ値を使う。
  *
  * @param menuButton 「メニュー」のボタン。閉じたときに、ここへフォーカスを戻す。
- * @param askButton 「聞く」のボタン。閉じたときに、ここへフォーカスを戻す。
+ * @param askButton 質問のボタン。閉じたときに、ここへフォーカスを戻す。
  * @param asking アシスタントの枠を開いているか。枠が下から全幅で出て帯を覆うので、開いている間は帯を見えなくする。
- * @param onAdd タスクの追加を開く関数。
  * @param onAsk アシスタントを開く関数。
  */
 export function BottomBar({
   menuButton,
   askButton,
   asking,
-  onAdd,
   onAsk,
 }: {
   menuButton: Ref<HTMLButtonElement>;
   askButton: Ref<HTMLButtonElement>;
   asking: boolean;
-  onAdd: () => void;
   onAsk: () => void;
 }) {
   const { setOpenMobile } = useSidebar();
@@ -155,51 +122,61 @@ export function BottomBar({
           asking && "invisible",
         )}
       >
-        <ul className="mx-auto flex h-(--bottom-bar-height) max-w-md items-center gap-0.5 rounded-full border border-border bg-popover/80 p-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 *:min-w-0 *:flex-1">
-          <li>
-            <BarLink
-              to="/"
-              icon={ListTodoIcon}
-              label="タスク"
-              isActive={onWorkItems}
-              onClick={stayOnList}
-            />
-          </li>
-          <li>
-            <BarLink
-              to="/proposals"
-              icon={LightbulbIcon}
-              label="改善案"
-              isActive={onProposals}
-              onClick={stayOnProposals}
-            />
-          </li>
-          <li>
-            <BarButton
-              icon={PlusIcon}
-              label="追加"
-              name="タスクを追加"
-              onClick={onAdd}
-            />
-          </li>
-          <li>
-            <BarButton
-              ref={askButton}
-              icon={MessageCircleIcon}
-              label="聞く"
-              name="アシスタントに聞く"
-              onClick={onAsk}
-            />
-          </li>
-          <li>
-            <BarButton
-              ref={menuButton}
-              icon={MenuIcon}
-              label="メニュー"
-              onClick={() => setOpenMobile(true)}
-            />
-          </li>
-        </ul>
+        <div className="mx-auto flex max-w-md items-center gap-2.5">
+          <ul
+            className={cn(
+              FLOATING_SURFACE,
+              "flex h-(--bottom-bar-height) min-w-0 flex-1 items-center gap-0.5 p-1 *:min-w-0 *:flex-1",
+            )}
+          >
+            <li>
+              <BarLink
+                to="/"
+                icon={ListTodoIcon}
+                label="タスク"
+                isActive={onWorkItems}
+                onClick={stayOnList}
+              />
+            </li>
+            <li>
+              <BarLink
+                to="/proposals"
+                icon={LightbulbIcon}
+                label="改善案"
+                isActive={onProposals}
+                onClick={stayOnProposals}
+              />
+            </li>
+            <li>
+              <m.button
+                ref={menuButton}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setOpenMobile(true)}
+                className={ITEM_CLASS}
+                {...tapMotion(reduceMotion)}
+              >
+                <MenuIcon />
+                メニュー
+              </m.button>
+            </li>
+          </ul>
+          {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}
+          <m.button
+            ref={askButton}
+            type="button"
+            aria-label="アシスタントに聞く"
+            aria-haspopup="dialog"
+            onClick={onAsk}
+            className={cn(
+              FLOATING_SURFACE,
+              "grid size-(--bottom-bar-height) shrink-0 place-items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            )}
+            {...tapMotion(reduceMotion)}
+          >
+            <MessageCircleIcon className="size-[22px] stroke-[1.9]" />
+          </m.button>
+        </div>
       </m.nav>
     </LayoutGroup>
   );

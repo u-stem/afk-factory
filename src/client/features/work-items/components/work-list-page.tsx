@@ -23,6 +23,7 @@ import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import { NO_MATCH_TEXT } from "@/client/features/work-items/lib/work-filter-text";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import type { LeftoverIssue } from "@/shared/api-types";
@@ -74,6 +75,7 @@ export function WorkListPage({
   factory: SectionFactory | undefined;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const onPhone = usePhoneWidth();
   // 時刻とともに変わるもの(一時停止の解除の時刻、開始日時の待ち)を持つ行があるときだけ、分の境目ごとに描き直す。
   const now = useMinuteClock(items.some(hasClockRow));
   const scope = { productId, matches };
@@ -96,11 +98,13 @@ export function WorkListPage({
   return (
     <Page
       title={title}
+      // スマホの幅では、流しても「追加」に指が届くようにする(iOS の上の帯と同じ)。
+      pinsHeader={onPhone}
       titleEnd={<WorkFilterButton control={filter} />}
       underTitle={<WorkFilterChips control={filter} />}
       toolbar={
         // 主な操作(塗った追加のボタン)を右端に置き、補う操作をその左に並べる。
-        <div className="flex items-center gap-1 max-sm:gap-0.5">
+        <div className="flex items-center gap-1 max-md:gap-2">
           {toolbar}
           <AddWorkItemButton />
         </div>
