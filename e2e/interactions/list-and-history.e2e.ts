@@ -40,6 +40,24 @@ test("the list leads to the history, and going back returns to the link", async 
   await expect(historyLink(page)).toBeFocused();
 });
 
+// 直接開くか読み込み直すと、直前の画面を覚えていない。そのときの「戻る」は、上の階層へ上がり続ける。
+test("going back from an item opened directly climbs to the list and never turns around", async ({
+  page,
+}) => {
+  await openScreen(page, "/history", "履歴");
+  const item = await page
+    .getByRole("main")
+    .locator('a[href^="/items/"]')
+    .first()
+    .getAttribute("href");
+  await openScreen(page, item ?? "", /.+/);
+
+  await page.getByRole("link", { name: "履歴に戻る" }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await page.getByRole("link", { name: "作業項目に戻る" }).click();
+  await expect(page).toHaveURL(LIST_URL);
+});
+
 test("the select of the history lists only reviews without adding history", async ({
   page,
 }) => {

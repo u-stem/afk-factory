@@ -3,7 +3,10 @@ import { ChevronLeftIcon } from "lucide-react";
 import { m } from "motion/react";
 
 import { Button } from "@/client/components/ui/button";
-import { useBackTarget } from "@/client/hooks/use-back-target";
+import {
+  unlinkNextScreen,
+  useBackTarget,
+} from "@/client/hooks/use-back-target";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { isPlainClick } from "@/client/lib/click";
@@ -15,7 +18,7 @@ import { cn } from "@/client/lib/utils";
  *
  * アプリの中の直前の画面から来ていれば、ブラウザの「戻る」と同じく履歴を戻り、その画面の見出しを名前にする。
  * 同じページのタブを移ってきたときは、タブの分も戻り、ページを開く前の画面へ着く。
- * わからなければ、`parent`(上の階層)へ移る。
+ * わからなければ、`parent`(上の階層)へ移る。着いた画面の「戻る」は、ここではなく、さらに上の階層を指す。
  * 行き先が文字で見えるので、ツールチップは付けない。新しいタブで開くなどのクリックは、ブラウザに任せる。
  * `compact` では、狭い幅(sm 未満)で行き先の文字を隠し、矢印だけにする。読み上げの名前は変えない。
  */
@@ -55,6 +58,8 @@ export function BackLink({
             router.history.go(-target.historySteps);
             return;
           }
+          // 今の画面を結び付けると、着いた画面の「戻る」がここを指し、2つの画面を行き来するだけになる。
+          unlinkNextScreen(new URL(target.href, window.location.href).pathname);
           router.history.push(target.href);
         }}
         {...tapMotion(reduceMotion)}
