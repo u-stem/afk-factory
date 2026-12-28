@@ -4,6 +4,7 @@
  * - `baseURL`: `globalSetup` が起こした、隔離したサーバーを指す。
  * - `storageState`: そのサーバーのアクセスキーを持たせる。画面は、サインインした状態で開く。
  * - `checkOverflow`: プロジェクトの設定で決める。true なら、ページ自体が横にはみ出さないことも確かめる。
+ * - `page`: 終わるときに、`page.route` の差し替えを外す。
  * - `browserErrors`: どのテストにも自動で付く。ページで起きた `console.error`、`pageerror`、5xx の応答があれば、テストを失敗にする。
  * - `allowedErrors`: `browserErrors` が見逃す `console.error`。サーバーに断られる入力を、わざと送るテストだけが使う。
  *   文(`text`)と、断られた要求の URL(`url`)の両方に合うものだけを許す。関係のない要求の失敗は、見逃さない。
@@ -39,6 +40,13 @@ export const test = base.extend<TestOptions & TestFixtures>({
   storageState: async ({}, use) => {
     const { url, accessKey } = readServer();
     await use(signedInState(url, accessKey));
+  },
+
+  // 確かめ終えた後も、`page.route` で差し替える途中の応答が残ることがある。
+  // 外さずにページを閉じると、応答を読めずに、通ったテストが失敗になる。
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   },
 
   browserErrors: [
