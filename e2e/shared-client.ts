@@ -19,8 +19,12 @@ if (source !== undefined) {
       build.onLoad({ filter: /\/src\/client\/index\.html$/ }, () => ({
         loader: "object",
         exports: {
-          default: (request: Request) =>
-            fetch(new URL(new URL(request.url).pathname, source)),
+          default: (request: Request) => {
+            // パスだけを移す。`//` で始まるパスは、`new URL(パス, 元)` に渡すと、ホストの名前と読まれるため。
+            const url = new URL(source);
+            url.pathname = new URL(request.url).pathname;
+            return fetch(url);
+          },
         },
       }));
     },
