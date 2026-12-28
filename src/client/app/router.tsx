@@ -15,6 +15,7 @@ import { ScreenErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
+import { MacOnlyPage, useOnPhone } from "@/client/components/phone-mode";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
 import { LiveDataLocationRow } from "@/client/features/data-location/components/live-data-location-row";
@@ -119,6 +120,7 @@ import {
   createLastGoodLoader,
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
+import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
 import {
@@ -884,6 +886,7 @@ const settingsRoute = createRoute({
 });
 
 function SettingsRoute() {
+  const onPhone = useOnPhone();
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
   const drawn: Readonly<Record<Exclude<SettingsView, "general">, boolean>> = {
     agent: useIsDrawn(settingsAgentRoute.id),
@@ -895,6 +898,7 @@ function SettingsRoute() {
   const view =
     SETTINGS_VIEWS.find((each) => each !== "general" && drawn[each]) ??
     "general";
+  if (onPhone && view !== "general") return <MacOnlyPage />;
   return (
     <SettingsPage
       view={view}
@@ -912,11 +916,18 @@ function SettingsRoute() {
   );
 }
 
+// スマホの入口が断る読み出しを、スマホの画面からは頼まない。loader は部品ではないので、`useOnPhone` は使えない。
+function readOnMac<Value>(read: () => Promise<Value>): Promise<Value | null> {
+  return isPhoneEntry(window.location.hostname)
+    ? Promise.resolve(null)
+    : read();
+}
+
 const settingsGeneralRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/",
   // データの場所は、このページだけが使うので、このページの loader が読む。読めなければ null にして、行を置かない。
-  loader: async () => ({ dataLocation: await fetchDataLocation() }),
+  loader: async () => ({ dataLocation: await readOnMac(fetchDataLocation) }),
   component: SettingsGeneralRoute,
 });
 
@@ -924,10 +935,11 @@ function SettingsGeneralRoute() {
   // 機能どうしは import しないので、「データの場所の行」と、ファクトリーの状態から作る「版の行」は、app が渡す。読めていないときは、行を置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
   const { dataLocation } = settingsGeneralRoute.useLoaderData<typeof router>();
+  const onPhone = useOnPhone();
   return (
     <GeneralSettings>
       {dataLocation !== null && <LiveDataLocationRow location={dataLocation} />}
-      {factory !== null && (
+      {factory !== null && !onPhone && (
         <UpdateVersionRow
           version={factory.version}
           update={factory.update}
@@ -1030,7 +1042,7 @@ const settingsPhonesRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "phones",
   // 読めなくても投げず、ページを開く。続けて、ページが自分で読み直す。
-  loader: async () => ({ phones: await fetchPhones() }),
+  loader: async () => ({ phones: await readOnMac(fetchPhones) }),
   component: SettingsPhonesRoute,
 });
 
@@ -1133,12 +1145,13 @@ function ProductPage() {
     productRoute.useLoaderData<typeof router>();
   const { factory } = rootRoute.useLoaderData<typeof router>();
   const actions = useProductActions(product);
+  const onPhone = useOnPhone();
   return (
     <>
       <WorkListPage
         title={product.name}
-        toolbar={<ProductSettingsLink productId={product.id} />}
-        commands={actions.commands}
+        toolbar={!onPhone && <ProductSettingsLink productId={product.id} />}
+        {...(onPhone ? {} : { commands: actions.commands })}
         history={linkOptions({
           to: "/products/$id/history",
           params: { id: product.id },
@@ -1267,12 +1280,14 @@ function ProductSettingsRoute() {
   const { product, scheduledChecks } =
     productSettingsRoute.useLoaderData<typeof router>();
   const { repository } = productSettingsRoute.useSearch();
+  const { factory } = rootRoute.useLoaderData<typeof router>();
+  if (useOnPhone()) return <MacOnlyPage />;
   // ほかのプロダクトの設定へ移ったときに、入力中の値とダイアログの状態を持ち越さないよう、作り直す。
   return (
     <ProductSettingsPage
       key={product.id}
       product={product}
-      factory={rootRoute.useLoaderData<typeof router>().factory}
+      factory={factory}
       scheduledChecks={scheduledChecks}
       focusRepository={repository}
     />

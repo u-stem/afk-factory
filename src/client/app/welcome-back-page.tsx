@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { Page } from "@/client/components/page";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import { emptySummaryTextOf } from "@/client/features/away/lib/away-return";
@@ -374,9 +375,15 @@ function ItemRow({
 }
 
 function NoticeRow({ row }: { row: AwayNoticeData }) {
+  // 設定が行き先になるのは、更新の知らせだけである。版の行は、スマホの設定には出ない。
+  const onPhone = useOnPhone();
   return (
     <Row
-      link={noticeLink(row.target)}
+      link={
+        onPhone && row.target === "settings"
+          ? undefined
+          : noticeLink(row.target)
+      }
       lead={<NoticeLead kind={row.kind} />}
       title={row.title}
       notes={

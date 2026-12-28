@@ -4,6 +4,7 @@ import { AnimatePresence, m } from "motion/react";
 
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { HeightReveal } from "@/client/components/height-reveal";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { TextParts } from "@/client/components/text-parts";
@@ -19,6 +20,40 @@ import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
 
+// プロダクトの設定への行き方。スマホの入口は設定を変える操作を断るので、スマホでは、Mac の画面で開くことを伝える。
+// 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
+function SettingsWay({ target }: { target: SettingsTarget }) {
+  const reduceMotion = usePrefersReducedMotion();
+  if (useOnPhone()) {
+    return (
+      <p className="font-medium max-sm:ml-6.5">
+        <Phrases text="Mac の画面で、プロダクトの設定を開いてください。" />
+      </p>
+    );
+  }
+  // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+  // 着いた設定の画面では、`repository` の行がフォーカスを受ける。
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className={cn("max-sm:ml-6.5", MOTION_BUTTON_TRANSITION)}
+    >
+      <MotionLink
+        to="/products/$id/settings"
+        params={{ id: target.productId }}
+        search={{ repository: target.repository ?? undefined }}
+        data-arrival-focus={`/products/${target.productId}/settings`}
+        {...tapMotion(reduceMotion)}
+      >
+        <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
+        プロダクトの設定を開く
+      </MotionLink>
+    </Button>
+  );
+}
+
 /**
  * 作業項目の詳細の、知らせの帯。項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)と、変更不要で完了にした理由を、状態のアイコンと文で出す。
  *
@@ -30,6 +65,7 @@ const MotionLink = createLink(m.a);
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
  * `target` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面の、リポジトリの行へ移る。設定の画面で解く印のときだけ渡す(`settingsTarget`)。
+ * スマホでは、その代わりに、Mac の画面で開くことを文で伝える。
  * `rereviewItemId` があれば、同じ場所に「もう一度レビューする」を置き、その項目の再レビューを頼む。サーバーが頼めると決めたときだけ渡す(`rereviewRequestable`)。
  * 状況のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -54,7 +90,6 @@ export function StallNotice({
   target: SettingsTarget | null;
   rereviewItemId: string | null;
 }) {
-  const reduceMotion = usePrefersReducedMotion();
   return (
     <AnimatePresence initial={false}>
       {text !== undefined && (
@@ -113,28 +148,7 @@ export function StallNotice({
                     <RereviewButton itemId={rereviewItemId} />
                   </div>
                 )}
-                {target !== null && (
-                  // 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
-                  // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
-                  // 着いた設定の画面では、`repository` の行がフォーカスを受ける。
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className={cn("max-sm:ml-6.5", MOTION_BUTTON_TRANSITION)}
-                  >
-                    <MotionLink
-                      to="/products/$id/settings"
-                      params={{ id: target.productId }}
-                      search={{ repository: target.repository ?? undefined }}
-                      data-arrival-focus={`/products/${target.productId}/settings`}
-                      {...tapMotion(reduceMotion)}
-                    >
-                      <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                      プロダクトの設定を開く
-                    </MotionLink>
-                  </Button>
-                )}
+                {target !== null && <SettingsWay target={target} />}
               </StateSwap>
             </div>
           </div>

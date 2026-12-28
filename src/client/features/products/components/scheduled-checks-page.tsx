@@ -6,6 +6,7 @@ import {
   FieldError,
 } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
+import { MacOnlyNote, useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { RowList } from "@/client/components/row-list";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
@@ -25,6 +26,12 @@ import {
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScheduledCheckTarget } from "@/client/lib/scheduled-checks-path";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
+
+// 並びが替わると読み直しが走るので、同じものを渡し続ける。
+const NO_PRODUCTS: readonly {
+  readonly id: string;
+  readonly repositories: readonly string[];
+}[] = [];
 
 // 行のまとまり1つ。行がなければ、見出しごと出さない。
 // 最後の行が出ていく間は、見出しも一緒に縮む。下の一覧を飛ばさず、出ていく行が、自分が出ていくことを知れるよう、枠は残す。
@@ -110,7 +117,11 @@ export function ScheduledChecksPage({
   /** 着いたときに呼ぶ。URL の問い合わせを消す。 */
   onArrived: () => void;
 }) {
-  const { refresh, busy, failures } = useRefreshScheduledChecks(products);
+  const onPhone = useOnPhone();
+  // 読み直しも、スマホの入口が断る。
+  const { refresh, busy, failures } = useRefreshScheduledChecks(
+    onPhone ? NO_PRODUCTS : products,
+  );
   const { isOpen, toggle, arrivalKey, pointed } = useScheduledCheckArrival(
     rows,
     target,
@@ -146,6 +157,7 @@ export function ScheduledChecksPage({
   };
   return (
     <Page title="定期の確認">
+      <MacOnlyNote text="流し方を変えられるのは、Mac の画面だけです。" />
       <BelowFieldReveal show={attention.length + others.length === 0}>
         <RegistrationGuide none={hasNoScheduledChecks(rows, failed)} />
       </BelowFieldReveal>

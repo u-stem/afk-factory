@@ -7,6 +7,7 @@
   - 人が画面で決めるのは、流し方（入切、間隔、時刻、gh のログインを渡すか）だけである
   - 流れ方と、結果の意味は、[reference/scheduled-checks.md](../reference/scheduled-checks.md) にある
 - 2つ以上の画面にまたがる決まりは [principles.md](./principles.md) にある
+- 登録したスマホでは、読むだけの画面になる（[phones.md](./phones.md) の「登録したスマホの画面」）
 - 文の SSOT は、`src/client/features/products/lib/scheduled-check-form.ts` である
   - 結果の語だけは、「おかえり」の画面も使うので、`src/shared/scheduled-check-text.ts` に置く
 

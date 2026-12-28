@@ -545,7 +545,7 @@ function ProductsSection({
   onRetry,
 }: {
   products: SidebarProducts;
-  onAddProduct: () => void;
+  onAddProduct: (() => void) | undefined;
   onRetry: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -565,7 +565,7 @@ function ProductsSection({
       {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
       <div className="grid grid-cols-1">
         <AnimatePresence initial={false}>
-          {empty ? (
+          {empty && onAddProduct !== undefined ? (
             // 伸びて入るときも切るので、切ってもフォーカスの輪が欠けないよう、四方に輪の分だけはみ出させ、内側の余白で戻す。
             <ProductsSectionPart
               key="add"
@@ -591,16 +591,21 @@ function ProductsSection({
               </SidebarGroupLabel>
               {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
               {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加」は、いつでも使える。 */}
-              <SidebarGroupAction asChild className={MOTION_BUTTON_TRANSITION}>
-                <m.button
-                  type="button"
-                  aria-label="プロダクトを追加"
-                  onClick={onAddProduct}
-                  {...tapMotion(reduceMotion)}
+              {onAddProduct !== undefined && (
+                <SidebarGroupAction
+                  asChild
+                  className={MOTION_BUTTON_TRANSITION}
                 >
-                  <PlusIcon />
-                </m.button>
-              </SidebarGroupAction>
+                  <m.button
+                    type="button"
+                    aria-label="プロダクトを追加"
+                    onClick={onAddProduct}
+                    {...tapMotion(reduceMotion)}
+                  >
+                    <PlusIcon />
+                  </m.button>
+                </SidebarGroupAction>
+              )}
             </ProductsSectionPart>
           )}
         </AnimatePresence>
@@ -662,7 +667,7 @@ function ProductsSection({
  * @param awayRow フッターの先頭に置く、「離席する」の行。
  * @param autoRunSwitch フッターに置く、「自動進行」の入切の行。
  * @param serverVersion 上端の行に出す、動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
- * @param onAddProduct プロダクトを追加するダイアログを開く関数。
+ * @param onAddProduct プロダクトを追加するダイアログを開く関数。追加できない画面(スマホ)では undefined にし、入口を出さない。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
 export function AppSidebar({
@@ -679,7 +684,7 @@ export function AppSidebar({
   awayRow: ReactNode;
   autoRunSwitch: ReactNode;
   serverVersion: string | null;
-  onAddProduct: () => void;
+  onAddProduct: (() => void) | undefined;
   onRetryProducts: () => void;
 }) {
   const { isMobile, openMobile, setOpenMobile } = useSidebar();

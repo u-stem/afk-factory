@@ -25,6 +25,7 @@ import {
   PinnedFrame,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { Assistant } from "@/client/features/assistant/components/assistant";
@@ -276,6 +277,9 @@ export function AppShell() {
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。
   const addProduct = () => setAddProductOpen(true);
+  // スマホの入口が断る操作は、スマホに出さない。
+  const onPhone = useOnPhone();
+  const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
 
   // 一度も読めなかった一覧を、読み直す。押したボタンは一覧に替わって消えるので、行き場を失ったフォーカスを見出しへ移す。
   const retryProducts = () => {
@@ -328,7 +332,7 @@ export function AppShell() {
               serverVersion={
                 factory === null ? null : serverVersionText(factory.version)
               }
-              onAddProduct={addProduct}
+              onAddProduct={macOnly(addProduct)}
               onRetryProducts={retryProducts}
             />
             <SidebarInset
@@ -360,7 +364,7 @@ export function AppShell() {
             />
             <CommandPalette
               onAddWorkItem={addWorkItem}
-              onAddProduct={addProduct}
+              onAddProduct={macOnly(addProduct)}
               onOpenAssistant={assistant.show}
               products={loadedItems(products)}
               onStartAway={away.start}
@@ -371,12 +375,12 @@ export function AppShell() {
                   : undefined
               }
               autoRun={factory === null ? undefined : autoRun}
-              issueIntake={factory === null ? undefined : issueIntake}
+              issueIntake={factory === null ? undefined : macOnly(issueIntake)}
               pullRequestReview={
-                factory === null ? undefined : pullRequestReview
+                factory === null ? undefined : macOnly(pullRequestReview)
               }
-              keepAwake={factory === null ? undefined : keepAwake}
-              notifications={notifications}
+              keepAwake={factory === null ? undefined : macOnly(keepAwake)}
+              notifications={macOnly(notifications)}
               searchDocs={searchPaletteDocs}
               searchWorkItems={searchPaletteWorkItems}
             />

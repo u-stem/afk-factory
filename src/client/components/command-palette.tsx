@@ -96,6 +96,26 @@ const THEMES: readonly {
   },
 ];
 
+// 「プロダクトを追加」。`run` は、パレットを閉じてから呼ぶ関数。追加できない画面(スマホ)では、並べない。
+function AddProductItem({
+  onAdd,
+  run,
+}: {
+  onAdd: (() => void) | undefined;
+  run: (command: () => void) => void;
+}) {
+  if (onAdd === undefined) return null;
+  return (
+    <CommandItem
+      keywords={["add", "new", "product", "プロダクト", "追加"]}
+      onSelect={() => run(onAdd)}
+    >
+      <PlusIcon />
+      プロダクトを追加
+    </CommandItem>
+  );
+}
+
 /**
  * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントと作業項目の検索のパレット。
  *
@@ -109,6 +129,7 @@ const THEMES: readonly {
  * 終えた離席がなければ、アプリの枠が `onOpenLastAway` を渡さないので、並べない。
  * 「自動進行」と「Issue からの追加」と「PR のレビュー」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
  * 「自動進行」と「スリープの防止」は、ファクトリーを読めていなければ並べない。
+ * スマホの入口が断る操作は、アプリの枠が渡さないので、スマホでは並べない。
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
@@ -132,7 +153,7 @@ export function CommandPalette({
   searchWorkItems,
 }: {
   onAddWorkItem: () => void;
-  onAddProduct: () => void;
+  onAddProduct: (() => void) | undefined;
   onOpenAssistant: () => void;
   products: readonly PaletteProduct[];
   onStartAway: () => void;
@@ -265,13 +286,7 @@ export function CommandPalette({
                 <PlusIcon />
                 項目を追加
               </CommandItem>
-              <CommandItem
-                keywords={["add", "new", "product", "プロダクト", "追加"]}
-                onSelect={() => handOffFocus(onAddProduct)}
-              >
-                <PlusIcon />
-                プロダクトを追加
-              </CommandItem>
+              <AddProductItem onAdd={onAddProduct} run={handOffFocus} />
               <CommandItem
                 keywords={["assistant", "chat", "ai", "質問", "アシスタント"]}
                 onSelect={() => handOffFocus(onOpenAssistant)}
