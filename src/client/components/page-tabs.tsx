@@ -56,13 +56,17 @@ export function PageTabs({
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <nav aria-label={label} className="border-b border-border">
+      <nav
+        aria-label={label}
+        // スマホの幅では、画面の右端まで伸ばす。続きのタブが端で切れて見え、流せることが分かる。本文の余白と同じだけ、はみ出す。並びは、左の端にも伸ばす。
+        className="border-b border-border max-md:-mr-5"
+      >
         {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
         {/* 狭い幅では、タブの間を空けない。統計の6つのタブを、幅 375 の1行に収めるため。 */}
         {/* それでも収まらなければ、折り返さずに横へ流す。流せることは、端で切れた文字で分かるので、スクロールバーは出さない。 */}
         <ul
           ref={list}
-          className="-mb-px -ml-3 flex overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:gap-1"
+          className="-mb-px -ml-3 flex overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-md:-ml-5 max-md:pr-5 max-md:pl-2 sm:gap-1"
         >
           {tabs.map((tab, index) => {
             const selected = index === current;
