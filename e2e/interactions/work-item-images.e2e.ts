@@ -94,21 +94,6 @@ test("an image is removed only after the confirmation, from the keyboard", async
   expect(removal.dialogs).toBe(0);
 });
 
-test("the readiness check from the edit dialog is told how many images the item has", async ({
-  page,
-}) => {
-  await openItem(page);
-  await page.getByRole("button", { name: "編集" }).press("Enter");
-  const sent = page.waitForRequest(/\/api\/work-items\/readiness$/);
-
-  await page
-    .getByRole("dialog", { name: "タスクを編集" })
-    .getByRole("button", { name: "不足を確かめる" })
-    .press("Enter");
-
-  expect((await sent).postDataJSON()).toMatchObject({ imageCount: 2 });
-});
-
 test("a small image is not stretched when it opens large", async ({ page }) => {
   await openItem(page);
 

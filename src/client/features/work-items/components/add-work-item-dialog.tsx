@@ -8,7 +8,6 @@ import {
   useAddWorkItemForm,
 } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useFileIntake } from "@/client/features/work-items/hooks/use-file-intake";
-import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   findingSeedDescription,
@@ -34,8 +33,6 @@ type DialogProps = {
  * タスクを追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
  *
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次のタスクを書けるようにする。
- * 「不足を確かめる」は、押したときだけ、足す前に、足りないものを確かめる。結果は説明の下に出す。保存を待たせず、止めない。
- * 閉じるときと、「続けて追加」で次のタスクへ移るときは、動いている確かめをやめ、結果を消す。
  * 「続けて追加」は、開くたびにオフから始める。
  * 画像は、選ぶ、貼り付ける、落とす、のどれでも付けられる。閉じても、ページを開いている間は残る。
  * 幅ごとの形は、`WorkItemDialog` が決める。
@@ -124,28 +121,16 @@ function AddDialog({
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
   // 「続けて追加」。覚えずに、開くたびにオフから始める。用意した入力から開いたときは、置かず、いつもオフである。
   const [continuous, setContinuous] = useState(false);
-  const readiness = useReadinessCheck({
-    open,
-    body: form.readinessBody,
-    onValid: form.clearErrors,
-    onFailure: form.showCheckFailure,
-  });
   const lifecycle = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
     discardFocusReturn,
-    // 結果は、閉じ終えてから消す。閉じる動きの途中で消すと、中身が消えるちらつきになる。
-    onRestart: () => {
-      setContinuous(false);
-      readiness.reset();
-    },
+    onRestart: () => setContinuous(false),
   });
-  // 保存に成功したら、次のタスクを「書く」から始める。前のタスクの確かめの結果は、次のタスクのものではないので、消す。
+  // 保存に成功したら、次のタスクを「書く」から始める。
   useLayoutEffect(() => {
-    if (notice === undefined) return;
-    lifecycle.tabs.setTab("write");
-    readiness.reset();
+    if (notice !== undefined) lifecycle.tabs.setTab("write");
   }, [notice]);
 
   return (
@@ -176,7 +161,6 @@ function AddDialog({
             setOpen(false);
           },
         },
-        readiness,
         keepAdding: seeded
           ? undefined
           : { checked: continuous, onChange: setContinuous },

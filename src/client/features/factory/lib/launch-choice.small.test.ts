@@ -36,7 +36,6 @@ const NOTHING: LaunchChoices = {
 
 const BASE = MODEL_ROWS[0];
 const REVIEW = MODEL_ROWS[2];
-const READINESS = MODEL_ROWS[4];
 
 describe("the choices of the screen", () => {
   test("list the models of the server in its order", () => {
@@ -78,7 +77,7 @@ describe("MODEL_ROWS", () => {
       "要件と設計",
       "レビュー",
       "PR の本文と回答",
-      "不足を確かめる",
+      "進め方の判断",
     ]);
   });
 
@@ -158,10 +157,6 @@ describe("selectName", () => {
   test("saves the effort in its own setting", () => {
     expect(EFFORT_LINE.key).toBe("agentEffort");
   });
-
-  test("names the model of the check before registering with the launch", () => {
-    expect(selectName(READINESS)).toBe("不足を確かめる起動のモデル");
-  });
 });
 
 describe("selectValue", () => {
@@ -195,7 +190,7 @@ describe("shownRows", () => {
       "要件と設計",
       "レビュー",
       "PR の本文と回答",
-      "不足を確かめる",
+      "進め方の判断",
     ]);
   });
 

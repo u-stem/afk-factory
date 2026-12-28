@@ -25,10 +25,8 @@ import {
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
 
-/** 確かめるタスクの入力。追加の入力に、付いている画像の枚数(`imageCount`)を足した形である。省くと0枚。 */
-export type CheckWorkItemReadinessInput = Parameters<AddWorkItem>[0] & {
-  readonly imageCount?: number | undefined;
-};
+/** 確かめるタスクの入力。追加の入力と同じ形である。 */
+export type CheckWorkItemReadinessInput = Parameters<AddWorkItem>[0];
 
 /**
  * 登録の前の確かめの結果。
@@ -130,7 +128,7 @@ export function createCheckWorkItemReadiness(
       });
       const judgement = await judge(
         deps,
-        { ...fields.value, product, imageCount: input.imageCount ?? 0 },
+        { ...fields.value, product },
         {
           ...READINESS_LIMITS,
           ...(timeLimitMs === undefined

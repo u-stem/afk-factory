@@ -1,5 +1,5 @@
 /**
- * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像の欄と、足す前の確かめの答えを確かめる。
+ * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像の欄を確かめる。
  *
  * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
  * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と「下書きと破棄」にある。
@@ -7,7 +7,6 @@
 
 import { expect, test } from "@e2e/fixtures";
 import type { Locator, Page } from "@playwright/test";
-import { READINESS_MISSING_TEXTS } from "@tools/fakes/fake-claude";
 
 import { chooseFiles, pngFile, sendFiles } from "./image-input";
 import { openScreen } from "./screen";
@@ -81,21 +80,6 @@ test("a typed title is kept as a draft after the dialog is closed and the page r
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
     "下書きのタイトル",
   );
-});
-
-// 確かめは、タスクを保存しない。確かめの答えは、偽の claude が作る。
-test("the readiness check shows what the fake claude found missing", async ({
-  page,
-}) => {
-  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-  await dialog
-    .getByRole("textbox", { name: "タイトル" })
-    .fill("検索を速くする");
-
-  await dialog.getByRole("button", { name: "不足を確かめる" }).click();
-
-  await expect(dialog.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
 });
 
 test("the factory chooses the flow until a document is picked", async ({
@@ -292,19 +276,4 @@ test("images stay while the page is open, and their loss on a reload is told", a
   ).toBeVisible();
   await expect(images).toHaveCount(0);
   await expect(dialog.getByText(/付けていた画像/)).toHaveCount(0);
-});
-
-test("the readiness check is told only how many images there are", async ({
-  page,
-}) => {
-  const dialog = await openDialog(page);
-  await dialog.getByRole("textbox", { name: "タイトル" }).fill("崩れを直す");
-  await chooseFiles(page, [pngFile("a.png"), pngFile("b.png")]);
-  await expect(dialog.getByRole("img", { name: "画像2" })).toBeVisible();
-  const sent = page.waitForRequest(/\/api\/work-items\/readiness$/);
-
-  await dialog.getByRole("button", { name: "不足を確かめる" }).click();
-
-  expect((await sent).postDataJSON()).toMatchObject({ imageCount: 2 });
-  await expect(dialog.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
 });

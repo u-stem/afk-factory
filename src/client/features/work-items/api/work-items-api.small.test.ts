@@ -8,7 +8,6 @@ import {
   approveGateDocument,
   approvePush,
   cancelWorkItem,
-  checkWorkItemReadiness,
   closeAndCancelWorkItem,
   closeAndRetryWorkItem,
   completeNoChange,
@@ -266,10 +265,6 @@ const BODY: AddWorkItemBody = {
 describe("operations that read the field errors of a 400", () => {
   const operations = [
     ["addWorkItem", () => addWorkItem(BODY)],
-    [
-      "checkWorkItemReadiness",
-      () => checkWorkItemReadiness(BODY, new AbortController().signal),
-    ],
     ["updateWorkItem", () => updateWorkItem(ID, { title: "x" })],
     ["requestChanges", () => requestChanges(ID, "x")],
     ["continueWorkItem", () => continueWorkItem(ID, "input-1", "")],
@@ -391,34 +386,6 @@ describe("addWorkItemWithImages", () => {
       );
     },
   );
-});
-
-describe("checkWorkItemReadiness", () => {
-  const signal = new AbortController().signal;
-
-  test("returns the readiness", async () => {
-    stubFetch(answerOf(200, { items: [] }));
-
-    expect<unknown>(await checkWorkItemReadiness(BODY, signal)).toEqual({
-      ok: true,
-      readiness: { items: [] },
-    });
-  });
-
-  test("answers a 200 whose body is not JSON with server", async () => {
-    stubFetch(answerOf(200, NOT_JSON));
-
-    expect<unknown>(await checkWorkItemReadiness(BODY, signal)).toEqual(SERVER);
-  });
-
-  test("answers a 409 with busy", async () => {
-    stubFetch(answerOf(409));
-
-    expect<unknown>(await checkWorkItemReadiness(BODY, signal)).toEqual({
-      ok: false,
-      reason: "busy",
-    });
-  });
 });
 
 describe("updateWorkItem", () => {

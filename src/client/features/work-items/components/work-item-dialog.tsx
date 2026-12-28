@@ -8,7 +8,6 @@ import {
 import { ComposerActions } from "@/client/features/work-items/components/composer-actions";
 import { ComposerChips } from "@/client/features/work-items/components/composer-chips";
 import { ComposerSheets } from "@/client/features/work-items/components/composer-sheet";
-import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemComposer } from "@/client/features/work-items/components/work-item-composer";
 import { WorkItemDialogFooter } from "@/client/features/work-items/components/work-item-dialog-footer";
 import { WorkItemDialogMessages } from "@/client/features/work-items/components/work-item-dialog-messages";
@@ -71,14 +70,6 @@ export function WorkItemDialog({
   const onKeyDown = useFormShortcuts(onPhone ? undefined : tabs, onSave);
   const id = useId();
   const errorId = (field: ErrorField) => `${id}-${field}-error`;
-  const { readiness } = controls;
-  const result = readiness !== undefined && (
-    <ReadinessResult
-      regionRef={readiness.regionRef}
-      view={readiness.view}
-      stale={readiness.stale}
-    />
-  );
   // 幅が変わっても枠を作り直さないよう、枠は1つだけ置き、渡すものを替える。
   return (
     <>
@@ -139,7 +130,6 @@ export function WorkItemDialog({
                 attached={images.attached}
               />
             )}
-            {result}
           </WorkItemComposer>
         ) : (
           <WorkItemFields
@@ -148,12 +138,9 @@ export function WorkItemDialog({
             emptied={emptied}
             twoPane={wide}
             afterDescription={
-              <>
-                {images !== undefined && (
-                  <AttachedImagesField key={`images-${session}`} {...images} />
-                )}
-                {result}
-              </>
+              images !== undefined && (
+                <AttachedImagesField key={`images-${session}`} {...images} />
+              )
             }
           />
         )}

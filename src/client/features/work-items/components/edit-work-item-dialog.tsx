@@ -6,7 +6,6 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { WorkItemDialog } from "@/client/features/work-items/components/work-item-dialog";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
-import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import { kindChoices } from "@/client/features/work-items/lib/kind-availability";
 import {
@@ -33,7 +32,6 @@ const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
  * タスクを編集するダイアログ。詳細の画面の「編集」から開く。
  *
  * 形と動きは、追加のダイアログと同じにする。保存に成功したら、画面の読み直しを待ってから閉じる。
- * 「不足を確かめる」も同じで、今の入力で、足りないものを確かめる。保存は、確かめに止められない。
  * `setups` は、登録したリポジトリごとの状態。録画の欄を出すかを決めるのに使う。読めていない(null)ときは、欄を出さない。
  * 成功はトーストで知らせない。閉じると、新しい値が後ろの画面に見えるため。
  */
@@ -74,19 +72,11 @@ export function EditWorkItemDialog({
     item.kind === "review" && item.pullRequest !== null
       ? productsForPullRequest(products, item.pullRequest.repository)
       : products;
-  const readiness = useReadinessCheck({
-    open,
-    body: form.readinessBody,
-    onValid: form.clearErrors,
-    onFailure: form.showCheckFailure,
-  });
   const lifecycle = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
     discardFocusReturn,
-    // 結果は、閉じ終えてから消す。閉じる動きの途中で消すと、中身が消えるちらつきになる。
-    onRestart: readiness.reset,
   });
 
   return (
@@ -110,8 +100,6 @@ export function EditWorkItemDialog({
             setOpen(false);
           },
         },
-        // タイトルと説明を変えられないタスク(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。
-        readiness: questionLocked ? undefined : readiness,
         keepAdding: undefined,
         // 保存した説明を、そのまま比べて、そのまま保存する。案内の行を取り除かないので、見出しは入れない。
         offersTemplate: false,

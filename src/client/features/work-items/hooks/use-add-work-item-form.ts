@@ -6,7 +6,6 @@ import {
   addWorkItem,
   type AddWorkItemBody,
   addWorkItemWithImages,
-  type ReadinessBody,
   type RepositorySetup,
 } from "@/client/features/work-items/api/work-items-api";
 import { useAttachedImages } from "@/client/features/work-items/hooks/use-attached-images";
@@ -38,8 +37,6 @@ import {
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  keepUncheckedErrors,
-  type SaveFailure,
   saveFailureErrors,
   splitImageErrors,
 } from "@/client/features/work-items/lib/form-errors";
@@ -165,8 +162,6 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `emptied` は、「続けて追加」で入力を空に戻した回数。開いたまま次のタスクへ移ったときに、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
- *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時と録画のエラーは残す。
  *   `attached` は、付けている画像と、付ける、外す関数。`blank` は、画像も含めて、まだ何も入れていないか。
  */
 export function useAddWorkItemForm(
@@ -536,23 +531,6 @@ export function useAddWorkItemForm(
     }
   };
 
-  // 足す前の確かめに送る本文。保存に送る本文と同じ決まりで作る。画像は、枚数だけを送る。
-  const imageCount = attached.images.length;
-  const readinessBody: ReadinessBody = {
-    title: values.title,
-    kind: values.kind,
-    description: finishDescription(values.description),
-    productId,
-    repository,
-    ...(imageCount === 0 ? {} : { imageCount }),
-  };
-
-  // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
-  // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
-  const showCheckFailure = (failure: SaveFailure) => {
-    showErrors(saveFailureErrors(failure));
-  };
-
   return {
     // 「ファクトリーに任せる」が入っている間は、2つの文書のチェックボックスを空で見せる。入力が持つ選びは、切ったときに戻るよう残す。
     values: shownWithFactoryChoice(values),
@@ -560,11 +538,7 @@ export function useAddWorkItemForm(
     repository,
     errors,
     attached,
-    blank: isBlankAdd(values, imageCount),
-    readinessBody,
-    showCheckFailure,
-    // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(keepUncheckedErrors),
+    blank: isBlankAdd(values, attached.images.length),
     notice,
     failures: saveState.failures,
     session: saveState.session,

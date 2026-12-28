@@ -1,5 +1,4 @@
 import type { AddedNotice } from "@/client/features/work-items/hooks/use-add-work-item-form";
-import type { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 
 /** 追加と編集のダイアログの、入力のほかの状態と操作。パソコンの下端の行と、スマホの上の帯が、同じものを受ける。 */
 export type WorkItemDialogControls = {
@@ -13,8 +12,6 @@ export type WorkItemDialogControls = {
     readonly visible: boolean;
     readonly onDiscard: () => void;
   };
-  /** 足す前の確かめ。確かめる相手の文がないタスクの編集では undefined。 */
-  readonly readiness: ReturnType<typeof useReadinessCheck> | undefined;
   /** 「続けて追加」。置かないダイアログでは undefined。 */
   readonly keepAdding:
     | {

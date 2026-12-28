@@ -18,7 +18,7 @@ import { FIELD_LABELS } from "@/shared/work-item-labels";
  * @param description 説明の欄に見せる文(`useComposer`)。
  * @param hint 説明が空の間に、薄く出す案内。
  * @param errorId 欄のエラーの文の ID を作る関数。
- * @param children 説明の下に置くもの(画像の並びと、足す前の確かめの結果)。
+ * @param children 説明の下に置くもの(画像の並び)。
  */
 export function WorkItemComposer({
   inputs,

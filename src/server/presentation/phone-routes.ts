@@ -47,7 +47,6 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   // タスクを足す、直す
   "POST /work-items",
   "POST /work-items/with-images",
-  "POST /work-items/readiness",
   "PATCH /work-items/:id",
   "DELETE /work-items/:id",
   "DELETE /work-items/:id/images/:imageId",

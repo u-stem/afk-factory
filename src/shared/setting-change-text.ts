@@ -37,7 +37,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   planModel: "モデル（要件と設計）",
   reviewModel: "モデル（レビュー）",
   textModel: "モデル（PR の本文と回答）",
-  readinessModel: "モデル（不足を確かめる）",
+  readinessModel: "モデル（進め方の判断）",
   commitSignature: "コミットの署名",
   ...stageLimitHistoryLabels(),
   ...countLimitHistoryLabels(),

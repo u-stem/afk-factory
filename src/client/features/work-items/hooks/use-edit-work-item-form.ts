@@ -2,7 +2,6 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
-  type ReadinessBody,
   type RepositorySetup,
   updateWorkItem,
   type WorkItemDetail,
@@ -27,8 +26,6 @@ import {
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  keepUncheckedErrors,
-  type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
@@ -117,8 +114,6 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `showsRecording` は、「録画を残す」の欄を出すか。出さない間も、入力の値は変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
- *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時と録画のエラーは残す。
  */
 export function useEditWorkItemForm(
   item: WorkItemDetail,
@@ -379,31 +374,9 @@ export function useEditWorkItemForm(
     products,
   );
 
-  // 足す前の確かめに送る本文。変えた項目だけでなく、今の入力のすべてを送る。確かめは、タスクを足す前の文を見る。
-  // 画像は、タスクに付いている枚数だけを送る。
-  const imageCount = item.images.length;
-  const readinessBody: ReadinessBody = {
-    title: shown.title,
-    kind: shown.kind,
-    description: shown.description,
-    productId: shown.productId,
-    repository,
-    ...(imageCount === 0 ? {} : { imageCount }),
-  };
-
-  // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
-  // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
-  const showCheckFailure = (failure: SaveFailure) => {
-    showErrors(saveFailureErrors(failure));
-  };
-
   return {
     values: shownWithFactoryChoice(shown, baseline),
     repository,
-    readinessBody,
-    showCheckFailure,
-    // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(keepUncheckedErrors),
     errors,
     failures: saveState.failures,
     session: saveState.session,

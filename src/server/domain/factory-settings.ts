@@ -170,7 +170,7 @@ export type FactorySettings = LimitSettings & {
   readonly reviewModel: AgentModelAlias | null;
   /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly textModel: AgentModelAlias | null;
-  /** 不足を確かめる起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  /** 進め方の判断の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly readinessModel: AgentModelAlias | null;
   /**
    * すべての起動に渡す effort。null なら渡さない。
