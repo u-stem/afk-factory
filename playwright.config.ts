@@ -19,7 +19,8 @@ export default defineConfig<TestOptions>({
   // ファイル単位ではなく、テスト単位で配る。パスごとのテストが1つのファイルに並ぶため。
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
-  // 揺れに早く気づくため、やり直さない。必須にするときに見直す。
+  // 必須の check でも、やり直さない。画面の不具合が、揺れとして見つかることがあり、やり直すと隠れるため。
+  // 揺れるテストは、CI が、変えたファイルを繰り返して、マージの前に見つける(docs/development/e2e.md の「変えたテストの繰り返し」)。
   retries: 0,
   reporter: process.env["CI"]
     ? [["list"], ["html", { open: "never" }]]
