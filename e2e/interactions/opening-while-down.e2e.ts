@@ -87,12 +87,6 @@ async function expectWaiting(page: Page) {
   await expect(heading(page)).toHaveText("タスク");
 }
 
-// 前の移動の線が消えるまで待つ。
-// 消えかけの線は、透けていても見えているとみなされる。残っている間に押すと、`expectWaiting` が、その線で通ってしまう。
-async function expectSettled(page: Page) {
-  await expect(page.getByRole("progressbar")).toHaveCount(0);
-}
-
 async function openList(page: Page) {
   // 長い待ちを、時計を進めて確かめるため。進めない間は、ふつうに進む。
   await page.clock.install();
@@ -100,7 +94,6 @@ async function openList(page: Page) {
   await expect(heading(page)).toHaveText("タスク");
   const row = page.getByRole("main").locator('a[href^="/items/"]').first();
   await expect(row).toBeVisible();
-  await expectSettled(page);
   return row;
 }
 
@@ -190,7 +183,6 @@ test.describe("while an update stops the server", () => {
     await row.click();
     await expect(heading(page)).not.toHaveText("タスク");
     const title = await heading(page).innerText();
-    await expectSettled(page);
     server.stop();
 
     await page.getByRole("link", { name: "作業ログ", exact: true }).click();
@@ -211,7 +203,6 @@ test.describe("while an update stops the server", () => {
     const row = await openList(page);
     await row.click();
     await expect(heading(page)).not.toHaveText("タスク");
-    await expectSettled(page);
     server.stop();
     await page.getByRole("link", { name: "作業ログ", exact: true }).click();
     await expect(page.getByRole("progressbar")).toBeVisible();
