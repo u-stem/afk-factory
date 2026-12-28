@@ -114,14 +114,14 @@ export function WorkListPage({
       {/* 絞り直したら、並びを作り直して一度に替える。替わっただけの行を、入ってきた行と見分けるためである。 */}
       <Fragment key={JSON.stringify(filtering.shown.filter)}>
         {/* 終わっていない仕事がなければ、そのことを言い、最近終了したものは、その下に残す。 */}
-        {/* 下の区切りが跳ばないよう、高さごと出入りさせる。 */}
+        {/* 下の区切りが跳ばないよう、高さごと出入りさせる。文の上の余白も、枠の中に閉じ込めて(flow-root)、一緒に縮める。 */}
         <AnimatePresence initial={false}>
           {!filled && (
             <m.div
               key="empty"
               {...HEIGHT_PRESENCE}
               transition={ROW_PRESENCE}
-              className="overflow-clip"
+              className="flow-root overflow-clip"
             >
               <EmptyState
                 text={
