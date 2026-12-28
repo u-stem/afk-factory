@@ -462,6 +462,8 @@ type Options = {
   listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
   /** エージェントを起動するたびに、動かす前に呼ぶ。 */
   beforeAgent?: () => void;
+  /** セッションの会話が、要約に置き換えられた回数。省くと 0。 */
+  summaries?: number;
   run?: Run | null;
   /** null なら、タスクは消してある。 */
   itemStatus?: WorkItemStatus | null;
@@ -804,7 +806,10 @@ function setUp(options: Options = {}) {
     },
     runRecordings,
     claimChecks,
-    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    workLog: {
+      read: async () => ({ lines: [], headCut: false }),
+      countSummaries: async () => options.summaries ?? 0,
+    },
     launchRecords: { listByWorkItem: () => new Map() },
     mergedAudits: { findAuditedMergeCommit: () => undefined },
     runRequirements:
@@ -7199,6 +7204,45 @@ describe("createRunWorkItem", () => {
       expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
         declaredPhases("requirements_first", ["fixing"]).slice(2),
       );
+    });
+
+    // 頼みが、要約の後に渡し直した条件で始まるか。起動の順に並べる。
+    const givesConditionsAgain = (world: ReturnType<typeof setUp>) =>
+      world.requests.map(({ prompt }) =>
+        prompt.startsWith("この会話は、長くなったので"),
+      );
+
+    test("gives the conditions again to the fix after a summary, and not to the text that follows", async () => {
+      const world = setUp({
+        ...AFTER_APPROVAL,
+        summaries: 1,
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+        outcomes: [1, 1.5, 2].map((totalCostUsd) =>
+          completed({ sessionId: "session-1", totalCostUsd }),
+        ),
+      });
+
+      await world.start();
+
+      expect(givesConditionsAgain(world)).toEqual([false, true, false]);
+    });
+
+    test("gives the approved requirements again to the pull request text after a summary", async () => {
+      const world = setUp({ ...AFTER_APPROVAL, summaries: 1 });
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.prompt).toContain(
+        APPROVED.acceptanceCriteria.join("\n"),
+      );
+    });
+
+    test("does not give the conditions again to a run that was not summarised", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(givesConditionsAgain(world)).toEqual([false, false]);
     });
 
     test("asks the agent for the requirements, and for nothing else, before the approval", async () => {

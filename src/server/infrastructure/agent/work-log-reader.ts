@@ -1,8 +1,14 @@
-import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
+import type {
+  WorkLogReader,
+  WorkLogSource,
+} from "@/server/application/ports/work-log-reader";
 import { agentLogPath } from "@/server/application/run-paths";
-import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
+import {
+  parseWorkLogLine,
+  summarisedSessionOf,
+} from "@/server/infrastructure/agent/work-log-lines";
 
-/** 読む大きさの上限(バイト)。ファイルがこれより大きければ、末尾からこの大きさまでを読む。 */
+/** 作業ログとして読む大きさの上限(バイト)。ファイルがこれより大きければ、末尾からこの大きさまでを読む。 */
 const WORK_LOG_MAX_BYTES = 8 * 1024 * 1024;
 
 const NEWLINE = 0x0a;
@@ -53,6 +59,7 @@ function* linesOf(
  * 大きさ 0 は、ないファイルと空のファイルを合わせて、空の素材にする。
  * 大きさを読んだ後、中身を読む前に、ファイルが消されたとき(タスクを完全に消すとき)だけは、読みが ENOENT で失敗する。
  * その失敗も、空の素材にする。ほかの失敗は、隠さずに投げる。
+ * 要約の回数(`countSummaries`)は、`maxBytes` で切らずに、ファイルの全体から数える。
  *
  * @param options `dirs.runs` は、実行の場所を置くフォルダの絶対パス。`maxBytes` は、読む大きさの上限で、既定は `WORK_LOG_MAX_BYTES`。
  *   `openFile` は、パスからファイルを開く関数で、既定は `Bun.file`。
@@ -65,31 +72,54 @@ export function createWorkLogReader(options: {
 }): WorkLogReader {
   const maxBytes = options.maxBytes ?? WORK_LOG_MAX_BYTES;
   const openFile = options.openFile ?? ((path: string) => Bun.file(path));
+  // 実行の出力を開いて読む。ファイルがなければ `missing` を返す。
+  const readOutput = async <T>(
+    runId: string,
+    missing: T,
+    read: (file: FileAccess) => Promise<T>,
+  ): Promise<T> => {
+    const file = openFile(agentLogPath(options.dirs, runId));
+    try {
+      return file.size === 0 ? missing : await read(file);
+    } catch (error) {
+      if (isMissingFile(error)) return missing;
+      throw error;
+    }
+  };
   return {
-    async read(runId) {
-      const file = openFile(agentLogPath(options.dirs, runId));
-      try {
-        const { size } = file;
-        if (size === 0) return { lines: [], headCut: false };
-        const headCut = size > maxBytes;
-        // 切るときは、1バイト前から読む。直前が改行なら、先頭の行は欠けていないと分かるため。
-        const from = headCut ? size - maxBytes - 1 : 0;
+    read: (runId) =>
+      readOutput<WorkLogSource>(
+        runId,
+        { lines: [], headCut: false },
+        async (file) => {
+          const { size } = file;
+          const headCut = size > maxBytes;
+          // 切るときは、1バイト前から読む。直前が改行なら、先頭の行は欠けていないと分かるため。
+          const from = headCut ? size - maxBytes - 1 : 0;
+          const bytes = new Uint8Array(
+            await file.slice(from, size).arrayBuffer(),
+          );
+          // 改行がなければ、読んだ範囲はすべて欠けた行の一部なので、何も残さない。
+          const skipped = headCut ? firstLineEnd(bytes) : 0;
+          const lines = [...linesOf(bytes.subarray(skipped), from + skipped)];
+          return {
+            lines: lines.flatMap(({ offset, text }) =>
+              parseWorkLogLine(text, offset),
+            ),
+            headCut,
+          };
+        },
+      ),
+    countSummaries: (runId, sessionId) =>
+      readOutput(runId, 0, async (file) => {
         const bytes = new Uint8Array(
-          await file.slice(from, size).arrayBuffer(),
+          await file.slice(0, file.size).arrayBuffer(),
         );
-        // 改行がなければ、読んだ範囲はすべて欠けた行の一部なので、何も残さない。
-        const skipped = headCut ? firstLineEnd(bytes) : 0;
-        const lines = [...linesOf(bytes.subarray(skipped), from + skipped)];
-        return {
-          lines: lines.flatMap(({ offset, text }) =>
-            parseWorkLogLine(text, offset),
-          ),
-          headCut,
-        };
-      } catch (error) {
-        if (isMissingFile(error)) return { lines: [], headCut: false };
-        throw error;
-      }
-    },
+        let count = 0;
+        for (const { text } of linesOf(bytes, 0)) {
+          if (summarisedSessionOf(text) === sessionId) count += 1;
+        }
+        return count;
+      }),
   };
 }

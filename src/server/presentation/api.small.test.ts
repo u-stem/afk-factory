@@ -52,6 +52,7 @@ import {
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { FieldError } from "@/server/domain/validation";
+import type { WorkFilter } from "@/server/domain/work-filter";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
@@ -587,6 +588,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listFinishedWorkItems: () => ({ items: [], hasMore: false }),
     listFinishedWorks: () => ({ works: [], hasMore: false }),
+    listOpenMatches: () => [],
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -1446,11 +1448,17 @@ describe("GET /api/work-items/finished-works", () => {
 
     const result = await send(
       useCases,
-      `/api/work-items/finished-works?limit=5&productId=${ID}&scope=work`,
+      `/api/work-items/finished-works?limit=5&productId=${ID}&filter=${encodeURIComponent('[{"field":"routine","is":false}]')}`,
     );
 
     expect([queries, result]).toEqual([
-      [{ limit: 5, productId: ID, scope: "work" }],
+      [
+        {
+          limit: 5,
+          productId: ID,
+          filter: [{ field: "routine", is: false }],
+        },
+      ],
       {
         status: 200,
         body: {
@@ -1469,17 +1477,36 @@ describe("GET /api/work-items/finished-works", () => {
     ]);
   });
 
-  test.each(["?limit=50", "?limit=50&scope=reviews"])(
-    "refuses a query that does not say what to list (%s)",
-    async (query) => {
-      const result = await send(
-        fakeUseCases({}),
-        `/api/work-items/finished-works${query}`,
-      );
+  test("refuses a filter that it cannot read", async () => {
+    const result = await send(
+      fakeUseCases({}),
+      "/api/work-items/finished-works?filter=work",
+    );
 
-      expect(result.status).toBe(400);
-    },
-  );
+    expect(result.status).toBe(400);
+  });
+});
+
+describe("GET /api/work-items/open-matches", () => {
+  test("tells the ids of the items that match", async () => {
+    const filters: WorkFilter[] = [];
+    const useCases = fakeUseCases({
+      listOpenMatches: (filter) => {
+        filters.push(filter);
+        return [ID];
+      },
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/open-matches?filter=${encodeURIComponent('[{"field":"kind","values":["bug"]}]')}`,
+    );
+
+    expect([filters, result]).toEqual([
+      [[{ field: "kind", values: ["bug"] }]],
+      { status: 200, body: { ids: [ID] } },
+    ]);
+  });
 });
 
 describe("GET /api/work-items/done", () => {

@@ -18,6 +18,7 @@ import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
+import { taskConditionsOf } from "@/server/application/run-work-item-conditions";
 import {
   type ConflictResolutionContext,
   currentPhase,
@@ -779,6 +780,7 @@ async function openSession(
       audience: prepared.review?.mode === "read_only" ? "github" : "work",
       logFile: agentLogPath(deps.dirs, run.id),
       images,
+      conditions: taskConditionsOf({ deps, run, runKind, item }),
       phase: () => currentPhase({ deps, run }),
       stop,
       onWorkCompleted: (resultText) => {

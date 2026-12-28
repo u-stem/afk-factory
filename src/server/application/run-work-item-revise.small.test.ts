@@ -835,6 +835,7 @@ function setUp(options: Options = {}) {
         : [options.priorMutationTest],
     ),
     workLog: {
+      countSummaries: async () => 0,
       read: async (runId: string): Promise<WorkLogSource> => {
         const found = options.workLogs?.[runId] ?? {
           lines: [],

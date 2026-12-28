@@ -4,16 +4,13 @@ import type { RunDesignRepository } from "@/server/application/ports/run-design-
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import { reviewDesignOf } from "@/server/application/review-design";
 import {
-  NO_MEASURE,
+  findApprovedMeasure,
   type SplitParentDeps,
-  withParentMeasure,
 } from "@/server/application/split-parent-records";
-import { documentApproved } from "@/server/domain/gate-document";
 import {
   humanRequestsOf,
   type OriginRequest,
 } from "@/server/domain/origin-request";
-import { workTreeOwnerId } from "@/server/domain/run";
 
 /**
  * レビューする PR を作ったタスクの、元の依頼を読む関数。
@@ -33,7 +30,7 @@ export type ReadOriginRequest = (
  * どのタスクが作った PR かは、保存した記録だけで決める(`originForHandoff`)。PR の題と本文は見ない。
  * リポジトリの GitHub の ID で確かめられない結びは、使わない。作り直したリポジトリの、無関係なタスクの依頼を、物差しにしないためである。
  * 受け入れ条件と守る条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
- * 設計で分けたサブタスクなら、親の要件の分を足す(`withParentMeasure`)。設計も渡す(`reviewDesignOf`)。
+ * 設計で分けたサブタスクなら、親の要件の分を足す(`findApprovedMeasure`)。設計も渡す(`reviewDesignOf`)。
  *
  * @param deps PR を作ったタスクを引く関数と、分割、実行、要件、設計、修正依頼の保存先。
  * @returns 元の依頼を読む関数。
@@ -56,17 +53,7 @@ export function createReadOriginRequest(
     if (origin === null || !origin.verified) return null;
     const { item, originRunId } = origin;
     const run = deps.runs.findById(originRunId);
-    const requirements =
-      run === undefined
-        ? undefined
-        : deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run));
-    const measure = withParentMeasure(
-      deps,
-      item.id,
-      requirements !== undefined && documentApproved(requirements)
-        ? requirements
-        : NO_MEASURE,
-    );
+    const measure = findApprovedMeasure(deps, run, item.id);
     return {
       title: item.title,
       description: item.description,

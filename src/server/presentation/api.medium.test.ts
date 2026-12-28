@@ -60,6 +60,7 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
+import { createListOpenMatches } from "@/server/application/list-open-matches";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
@@ -147,6 +148,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -518,6 +520,11 @@ beforeEach(() => {
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),
       parentOf: () => null,
+      clock: systemClock,
+    }),
+    listOpenMatches: createListOpenMatches({
+      matches: createSqliteOpenMatchSource(db),
+      clock: systemClock,
     }),
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),

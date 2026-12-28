@@ -40,6 +40,7 @@ import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListFinishedWorks } from "@/server/application/list-finished-works";
 import type { ListLeftoverIssues } from "@/server/application/list-leftover-issues";
+import type { ListOpenMatches } from "@/server/application/list-open-matches";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
@@ -105,6 +106,7 @@ export type ApiUseCases = {
   readonly listWorkItems: ListWorkItems;
   readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly listFinishedWorks: ListFinishedWorks;
+  readonly listOpenMatches: ListOpenMatches;
   readonly listLeftoverIssues: ListLeftoverIssues;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;

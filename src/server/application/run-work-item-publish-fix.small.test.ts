@@ -216,7 +216,10 @@ function setUp(options: Options = {}) {
         find: () => undefined,
         remove: () => {},
       },
-      workLog: { read: async () => ({ lines: [], headCut: false }) },
+      workLog: {
+        read: async () => ({ lines: [], headCut: false }),
+        countSummaries: async () => 0,
+      },
       launchRecords: { listByWorkItem: () => new Map() },
       runs: {
         ...fakeContext(NOW).deps.runs,

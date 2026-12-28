@@ -345,7 +345,10 @@ function setUp(options: Options = {}) {
     },
     runRecordings: createFakeRunRecordings(),
     claimChecks: createFakeClaimChecks(),
-    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    workLog: {
+      read: async () => ({ lines: [], headCut: false }),
+      countSummaries: async () => 0,
+    },
     launchRecords: { listByWorkItem: () => new Map() },
     mergedAudits: { findAuditedMergeCommit: () => undefined },
     runRequirements: createFakeRunRequirements(),

@@ -106,6 +106,7 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListFinishedWorks } from "@/server/application/list-finished-works";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
+import { createListOpenMatches } from "@/server/application/list-open-matches";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
@@ -332,6 +333,7 @@ import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
+import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePhoneOwnerStore } from "@/server/infrastructure/db/sqlite-phone-owner-store";
 import { createSqlitePhonePushStore } from "@/server/infrastructure/db/sqlite-phone-push-store";
 import { createSqlitePhoneStore } from "@/server/infrastructure/db/sqlite-phone-store";
@@ -2558,6 +2560,11 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     splits: workItemSplitRepository,
     parentOf: parentOfWorkItem,
+    clock: systemClock,
+  }),
+  listOpenMatches: createListOpenMatches({
+    matches: createSqliteOpenMatchSource(db),
+    clock: systemClock,
   }),
   // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には渡さない。
   listLeftoverIssues: createListLeftoverIssues({
