@@ -30,6 +30,34 @@ const titleOf = (composer: Locator) =>
 const descriptionOf = (composer: Locator) =>
   composer.getByRole("textbox", { name: "説明" });
 
+const KEYBOARD_HEIGHT = 336;
+
+// スマホのキーボードが出たときの知らせを起こす。見えている範囲だけが縮み、レイアウトの範囲は変わらない。
+async function raiseKeyboard(page: Page): Promise<void> {
+  await page.evaluate((keyboard) => {
+    const viewport = window.visualViewport;
+    if (viewport === null) throw new Error("no visual viewport");
+    Object.defineProperty(viewport, "height", {
+      configurable: true,
+      value: window.innerHeight - keyboard,
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  }, KEYBOARD_HEIGHT);
+}
+
+// キーボードが占める所の、まん中にある要素が、画面の中のものか。違えば、後ろの一覧が透けて見える。
+const coversBehindKeyboard = (dialog: Locator) =>
+  dialog.evaluate(
+    (element, keyboard) =>
+      element.contains(
+        document.elementFromPoint(
+          window.innerWidth / 2,
+          window.innerHeight - keyboard / 2,
+        ),
+      ),
+    KEYBOARD_HEIGHT,
+  );
+
 async function chooseFromMenu(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "その他の操作" }).press("Enter");
   await page.getByRole("menuitem", { name }).press("Enter");
@@ -243,6 +271,46 @@ test.describe("sending an empty title", () => {
     await expect(titleOf(composer)).toBeFocused();
     await expect(titleOf(composer)).toHaveAttribute("aria-invalid", "true");
   });
+});
+
+test("the chips sit right above the keyboard, and the list never shows behind it", async ({
+  page,
+}) => {
+  const composer = await openComposer(page);
+
+  await raiseKeyboard(page);
+
+  await expect
+    .poll(async () => {
+      const chips = await composer
+        .getByRole("button", { name: /^種別/ })
+        .boundingBox();
+      const bottom = (chips?.y ?? 0) + (chips?.height ?? 0);
+      return PHONE.height - KEYBOARD_HEIGHT - bottom;
+    })
+    .toBeLessThan(16);
+  expect(await coversBehindKeyboard(composer)).toBe(true);
+});
+
+test("a dialog that fills the phone covers what is behind the keyboard too", async ({
+  page,
+}) => {
+  await openScreen(page, "/menu", "メニュー");
+  await page.getByRole("button", { name: "プロダクトを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "プロダクトを追加" });
+  await expect(dialog.getByRole("textbox").first()).toBeFocused();
+
+  await raiseKeyboard(page);
+
+  await expect
+    .poll(async () => {
+      const add = await dialog
+        .getByRole("button", { name: /^追加/ })
+        .boundingBox();
+      return (add?.y ?? PHONE.height) + (add?.height ?? 0);
+    })
+    .toBeLessThanOrEqual(PHONE.height - KEYBOARD_HEIGHT);
+  expect(await coversBehindKeyboard(dialog)).toBe(true);
 });
 
 test("nothing runs over the sides on the narrowest phone", async ({ page }) => {

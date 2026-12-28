@@ -42,10 +42,19 @@ const WIDE_CONTENT =
 // 本文の行を、中身の高さを下限に、枠の高さいっぱいまで伸ばす。中身が高ければ、本文がスクロールする。
 const WIDE_BODY = "lg:grid-rows-[minmax(min-content,1fr)]";
 
-// 書くことだけに使う画面。見えている範囲いっぱいに広げ、角も枠も持たない。
+// スマホの幅では、枠と中身の範囲を分ける。枠は、キーボードの裏まで、画面のすべてを覆う。中身は、見えている範囲に並べる。
+// 枠まで見えている範囲に合わせると、キーボードが上下に動く間、その隙間に、後ろの画面が透けて見える。
+// ブラウザが見えている範囲の変化を知らせる時機は、キーボードの動きとそろわないため。
+const VISIBLE_RANGE =
+  "max-sm:absolute max-sm:inset-x-0 max-sm:top-[var(--viewport-top,0px)] max-sm:h-[var(--viewport-height,100dvh)]";
+
+// 書くことだけに使う画面の枠。角も線も持たない。
+const COMPOSER_CONTENT = "fixed inset-0 z-50 bg-background outline-none";
+
+// 書くことだけに使う画面の中身。`max-sm` より広い幅(768px 未満)でも使うので、幅の条件を付けずに、見えている範囲に並べる。
 // 上と左右は、時計とノッチの裏を避ける。下は、キーボードの有無で変わるので、下端の行が避ける。
-const COMPOSER_CONTENT =
-  "fixed inset-x-0 top-[var(--viewport-top,0px)] z-50 flex h-[var(--viewport-height,100dvh)] flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] outline-none";
+const COMPOSER_RANGE =
+  "absolute inset-x-0 top-[var(--viewport-top,0px)] h-[var(--viewport-height,100dvh)] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]";
 
 type ViewportStyle = Record<`--${string}`, string>;
 
@@ -133,7 +142,7 @@ function ComposerBar({
  *
  * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
  * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
- * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。
+ * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。キーボードの裏も覆い、後ろの画面を見せない。
  *
  * `wide` のときは、広い幅(`lg` 以上)で、枠を広げ、高さを固定する。
  * 本文を2つの欄に分けて並べ、説明の欄に残りの高さを使わせるため。高さが中身で決まらないので、エラーが出入りしても、枠の大きさは動かない。
@@ -222,7 +231,7 @@ export function FormDialog({
                 ref={contentRef}
                 style={style}
                 // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
-                // スマホの幅では、見えている範囲いっぱいに広げる。下端の操作は、ホームの線に重ねない。
+                // スマホの幅では、画面いっぱいに広げる。
                 // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
                 className={
                   composer !== undefined
@@ -230,7 +239,7 @@ export function FormDialog({
                     : cn(
                         DIALOG_CONTENT_BASE,
                         wide && WIDE_CONTENT,
-                        "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]",
+                        "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:inset-0 max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
                       )
                 }
                 // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
@@ -256,7 +265,16 @@ export function FormDialog({
                     onSubmit();
                   }}
                   onKeyDown={onKeyDown}
-                  className="flex min-h-0 flex-1 flex-col"
+                  // 下端の操作は、ホームの線に重ねない。
+                  className={cn(
+                    "flex min-h-0 flex-1 flex-col",
+                    composer === undefined
+                      ? [
+                          VISIBLE_RANGE,
+                          "max-sm:pb-[env(safe-area-inset-bottom)]",
+                        ]
+                      : COMPOSER_RANGE,
+                  )}
                 >
                   {composer === undefined ? (
                     <Heading title={title} description={description} />
