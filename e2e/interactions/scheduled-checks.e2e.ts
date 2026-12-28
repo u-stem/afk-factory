@@ -937,8 +937,9 @@ test("deleting a product tells its name and that its checks were switched off", 
     .getByRole("button", { name: "削除" })
     .click();
 
+  // 知らせは、削除、一覧への移動、全体の読み直しを順に終えてから出る。混んだ CI では、合わせて既定の5秒を超える。
   const toast = toastWith(page, "定期の確認は切になりました。");
-  await expect(toast).toBeVisible();
+  await expect(toast).toBeVisible({ timeout: 15_000 });
   await expect(toast).toContainText("「ストア」を削除しました");
   expect(await cutTexts(toast)).toEqual([]);
 });
