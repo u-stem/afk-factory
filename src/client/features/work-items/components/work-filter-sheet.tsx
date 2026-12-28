@@ -1,17 +1,23 @@
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { BottomSheet } from "@/client/components/bottom-sheet";
 import { WorkFilterForm } from "@/client/features/work-items/components/work-filter-form";
 import type { WorkFilterControl } from "@/client/features/work-items/hooks/use-work-filter";
+import { savedActionsLabel } from "@/client/features/work-items/lib/saved-filter";
 import {
   choiceIn,
   type FilterChoiceField,
   type FilterDayField,
   type FilterFlagField,
   flagIn,
-  isSameFilter,
   toggleChoice,
   withChoice,
   withCondition,
@@ -19,12 +25,14 @@ import {
   WORK_ONLY,
 } from "@/client/features/work-items/lib/work-filter";
 import {
+  CONDITIONS_TEXT,
   FILTER_MENU_FLAGS,
   FILTER_PAGE_BODIES,
   filterMenuOf,
   type FilterPageBody,
   filterPageTitle,
   offeredFlag,
+  SAVED_FILTERS_TEXT,
 } from "@/client/features/work-items/lib/work-filter-menu";
 import {
   ALL_FILTER_NAME,
@@ -142,36 +150,95 @@ function FieldRow({
 }
 
 function RootPage({ control }: { control: WorkFilterControl }) {
-  const { filter, change, sheet } = control;
-  const pick = (next: typeof filter) => {
-    change(next);
-    sheet.close();
-  };
+  const { pick, saved, sheet } = control;
   return (
     <>
-      <Rows>
-        <CheckRow
-          role="radio"
-          checked={isSameFilter(filter, WORK_ONLY)}
-          onPress={() => pick(WORK_ONLY)}
-        >
-          {WORK_FILTER_NAME}
-        </CheckRow>
-        <CheckRow
-          role="radio"
-          checked={filter.length === 0}
-          onPress={() => pick([])}
-        >
-          {ALL_FILTER_NAME}
-        </CheckRow>
+      <Rows label={SAVED_FILTERS_TEXT}>
+        {(
+          [
+            ["work", WORK_FILTER_NAME, WORK_ONLY],
+            ["all", ALL_FILTER_NAME, []],
+          ] as const
+        ).map(([key, name, filter]) => (
+          <CheckRow
+            key={key}
+            role="radio"
+            checked={saved.chosen === key}
+            onPress={() => {
+              pick(filter);
+              sheet.close();
+            }}
+          >
+            {name}
+          </CheckRow>
+        ))}
+        {saved.all.map((one) => (
+          <div key={one.id} className="flex items-center">
+            <CheckRow
+              role="radio"
+              checked={saved.chosen === one.id}
+              onPress={() => {
+                saved.apply(one);
+                sheet.close();
+              }}
+            >
+              {one.name}
+            </CheckRow>
+            <button
+              type="button"
+              aria-label={savedActionsLabel(one.name)}
+              onClick={() => {
+                saved.manage(one);
+                sheet.enter("manage");
+              }}
+              className="grid size-12 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
+            >
+              <EllipsisIcon aria-hidden="true" className="size-5" />
+            </button>
+          </div>
+        ))}
       </Rows>
-      <Rows label="条件で絞り込む">
+      <Rows label={CONDITIONS_TEXT}>
         {filterMenuOf(control).first.map((field) => (
           <FieldRow key={field} field={field} control={control} />
         ))}
         <PageRow onPress={() => sheet.enter("more")}>その他</PageRow>
       </Rows>
     </>
+  );
+}
+
+// 保存したフィルターの、名前の変更と削除。
+function ManagePage({
+  control: { saved, sheet },
+}: {
+  control: WorkFilterControl;
+}) {
+  return (
+    <Rows>
+      <button
+        type="button"
+        onClick={() => sheet.enter("rename")}
+        className={ROW}
+      >
+        <PencilIcon
+          aria-hidden="true"
+          className="size-5 text-muted-foreground"
+        />
+        {filterPageTitle("rename")}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (saved.managed !== undefined) saved.discard(saved.managed);
+          sheet.close();
+        }}
+        className={cn(ROW, "text-destructive")}
+      >
+        <Trash2Icon aria-hidden="true" className="size-5" />
+        削除
+      </button>
+    </Rows>
   );
 }
 
@@ -332,6 +399,8 @@ function PageBody({
       return <RootPage control={control} />;
     case "more":
       return <MorePage control={control} />;
+    case "manage":
+      return <ManagePage control={control} />;
     case "choice":
       return <ChoicePage field={body.field} control={control} />;
     case "days":
@@ -342,7 +411,7 @@ function PageBody({
       return (
         <div className="px-3 pt-2">
           <WorkFilterForm
-            field={body.field}
+            page={body.page}
             control={control}
             onDone={control.sheet.close}
           />
@@ -360,13 +429,14 @@ function PageBody({
 export function WorkFilterSheet({ control }: { control: WorkFilterControl }) {
   const { open, pages, back, close } = control.sheet;
   const page = pages.at(-1) ?? "root";
+  const managed = page === "manage" ? control.saved.managed : undefined;
   return (
     <BottomSheet
       open={open}
       onOpenChange={(next) => {
         if (!next) close();
       }}
-      title={filterPageTitle(page)}
+      title={managed?.name ?? filterPageTitle(page)}
       onBack={pages.length > 1 ? back : undefined}
     >
       <m.div

@@ -291,8 +291,14 @@ export const WORK_FILTER_NAME = "作業";
  *
  * @param filter 今の条件。
  * @param view 画面。
+ * @param savedName 今の条件のままの、保存したフィルターの名前。なければ undefined。
  */
-export function filterButtonText(filter: WorkFilter, view: ListView): string {
+export function filterButtonText(
+  filter: WorkFilter,
+  view: ListView,
+  savedName: string | undefined,
+): string {
+  if (savedName !== undefined) return savedName;
   if (filter.length === 0)
     return view === "history" ? ALL_FILTER_NAME : "絞り込む";
   return isSameFilter(filter, WORK_ONLY) ? WORK_FILTER_NAME : "絞り込み中";

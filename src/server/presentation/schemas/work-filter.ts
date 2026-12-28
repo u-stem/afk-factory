@@ -26,7 +26,7 @@ function choice<Field extends string, Value extends z.ZodType>(
 ) {
   return z.strictObject({
     field: z.literal(field),
-    values: z.array(value).min(1).max(FILTER_VALUES_MAX),
+    values: z.array(value).min(1).max(FILTER_VALUES_MAX).readonly(),
     not: z.literal(true).optional(),
   });
 }
@@ -85,7 +85,8 @@ export const workFilter = z
   .refine(
     (filter) =>
       new Set(filter.map(({ field }) => field)).size === filter.length,
-  );
+  )
+  .readonly();
 
 /** 問い合わせの `filter`。条件の並び(`workFilter`)の JSON の文字列。省くと絞らない。 */
 export const workFilterText = z

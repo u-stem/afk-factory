@@ -1,3 +1,4 @@
+import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Slot } from "radix-ui";
 import { type ReactElement, type ReactNode, useRef } from "react";
 
@@ -17,15 +18,14 @@ import {
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
 import type { WorkFilterControl } from "@/client/features/work-items/hooks/use-work-filter";
+import { savedActionsLabel } from "@/client/features/work-items/lib/saved-filter";
 import {
   choiceIn,
   type FilterChoiceField,
   type FilterDayField,
   type FilterField,
   type FilterFlagField,
-  type FilterFormField,
   flagIn,
-  isSameFilter,
   toggleChoice,
   withChoice,
   withCondition,
@@ -33,9 +33,13 @@ import {
   WORK_ONLY,
 } from "@/client/features/work-items/lib/work-filter";
 import {
+  CONDITIONS_TEXT,
   FILTER_MENU_FLAGS,
+  type FilterFormPage,
   filterMenuOf,
+  filterPageTitle,
   offeredFlag,
+  SAVED_FILTERS_TEXT,
 } from "@/client/features/work-items/lib/work-filter-menu";
 import {
   ALL_FILTER_NAME,
@@ -52,7 +56,7 @@ import {
 } from "@/client/features/work-items/lib/work-filter-text";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 
-type Ask = (field: FilterFormField) => void;
+type Ask = (page: FilterFormPage) => void;
 
 // 続けて選べるよう、選んでもメニューを閉じない。
 function keepOpen(event: Event): void {
@@ -125,7 +129,7 @@ function DayItems({
         ))}
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuItem inset onSelect={() => ask(field)}>
+      <DropdownMenuItem inset onSelect={() => ask(`${field}-period`)}>
         {FILTER_PERIOD_TEXT}
       </DropdownMenuItem>
     </>
@@ -273,28 +277,63 @@ export function FilterConditionItems({
   );
 }
 
-// 「作業」と「すべて」。
-function PresetItems({
-  control: { filter, change },
+// 「作業」と「すべて」と、保存したフィルター。
+function SavedItems({
+  control: { pick, saved },
+  ask,
 }: {
   control: WorkFilterControl;
+  ask: Ask;
 }) {
   return (
-    <DropdownMenuRadioGroup
-      value={
-        filter.length === 0
-          ? "all"
-          : isSameFilter(filter, WORK_ONLY)
-            ? "work"
-            : ""
-      }
-    >
-      <DropdownMenuRadioItem value="work" onSelect={() => change(WORK_ONLY)}>
+    <DropdownMenuRadioGroup value={saved.chosen}>
+      <DropdownMenuRadioItem value="work" onSelect={() => pick(WORK_ONLY)}>
         {WORK_FILTER_NAME}
       </DropdownMenuRadioItem>
-      <DropdownMenuRadioItem value="all" onSelect={() => change([])}>
+      <DropdownMenuRadioItem value="all" onSelect={() => pick([])}>
         {ALL_FILTER_NAME}
       </DropdownMenuRadioItem>
+      {saved.all.map((one) => (
+        <div key={one.id} className="flex items-center">
+          <DropdownMenuRadioItem
+            value={one.id}
+            className="min-w-0 flex-1"
+            onSelect={() => saved.apply(one)}
+          >
+            <span className="truncate">{one.name}</span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger
+              aria-label={savedActionsLabel(one.name)}
+              // 名前を打って探すときに、この行の選択肢と取り合わないようにする。
+              textValue=""
+              className="shrink-0 [&>svg:last-child]:hidden"
+            >
+              <EllipsisIcon />
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    saved.manage(one);
+                    ask("rename");
+                  }}
+                >
+                  <PencilIcon />
+                  {filterPageTitle("rename")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => saved.discard(one)}
+                >
+                  <Trash2Icon />
+                  削除
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        </div>
+      ))}
     </DropdownMenuRadioGroup>
   );
 }
@@ -307,7 +346,7 @@ function PresetItems({
  *
  * @param trigger 入口のボタン。
  * @param openSheet スマホの幅で、面を開く関数。
- * @param form 広い幅で、メニューの代わりに欄を開くなら、その条件。
+ * @param form 広い幅で、メニューの代わりに欄を開くなら、その段。
  * @param children メニューの中身。
  */
 export function FilterEntry({
@@ -322,11 +361,11 @@ export function FilterEntry({
   trigger: ReactElement;
   openSheet: () => void;
   align: "start" | "end";
-  form?: FilterFormField | undefined;
+  form?: FilterFormPage | undefined;
   children: (ask: Ask) => ReactNode;
 }) {
   const onPhone = usePhoneWidth();
-  const asked = useRef<FilterFormField>(undefined);
+  const asked = useRef<FilterFormPage>(undefined);
   const button = useRef<HTMLButtonElement>(null);
   if (onPhone || form !== undefined) {
     return (
@@ -351,20 +390,28 @@ export function FilterEntry({
         align={align}
         className="min-w-60"
         onCloseAutoFocus={(event) => {
-          const field = asked.current;
+          const page = asked.current;
           asked.current = undefined;
-          if (field === undefined) return;
+          if (page === undefined) return;
           // 開く前の要素を入口にするため、フォーカスを戻してから開く。
           event.preventDefault();
           button.current?.focus();
-          control.form.show(field);
+          control.form.show(page);
         }}
       >
-        {children((field) => {
-          asked.current = field;
+        {children((page) => {
+          asked.current = page;
         })}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function MenuLabel({ children }: { children: string }) {
+  return (
+    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+      {children}
+    </DropdownMenuLabel>
   );
 }
 
@@ -378,11 +425,10 @@ export function FilterMenuItems({
 }) {
   return (
     <>
-      <PresetItems control={control} />
+      <MenuLabel>{SAVED_FILTERS_TEXT}</MenuLabel>
+      <SavedItems control={control} ask={ask} />
       <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-        条件で絞り込む
-      </DropdownMenuLabel>
+      <MenuLabel>{CONDITIONS_TEXT}</MenuLabel>
       <FilterConditionItems control={control} ask={ask} />
     </>
   );

@@ -82,6 +82,7 @@ import {
   type StatsTab,
   statsTabLink,
 } from "@/client/features/stats/lib/stats-tabs";
+import { fetchSavedFilters } from "@/client/features/work-items/api/saved-filters-api";
 import {
   fetchCiFileContent,
   fetchCiFiles,
@@ -105,6 +106,7 @@ import {
 import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
 import { RECENT_COUNT } from "@/client/features/work-items/lib/list-sections";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
+import type { FilterChoice } from "@/client/features/work-items/lib/saved-filter";
 import {
   defaultFilterOf,
   filterInUrl,
@@ -127,6 +129,7 @@ import {
   createLastGoodLoader,
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
+import type { ListView } from "@/client/lib/list-paths";
 import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
@@ -148,6 +151,8 @@ const loadFactory = createLastGoodLoader(fetchFactory);
 // 追加のダイアログが種別を絞り、追加と編集のダイアログが録画の欄を出すかを決めるのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
 // 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も録画の欄も出さない(止めるのは、サーバーの着手の側)。
 const loadSetups = createLastGoodLoader(fetchRepositorySetups);
+// 保存したフィルター。4つの一覧の画面が使う。読めなくても、一覧はそのまま出す。
+const loadSavedFilters = createLastGoodLoader(fetchSavedFilters);
 
 const retryUntilReachable = createReachableRetry({
   now: Date.now,
@@ -181,18 +186,20 @@ function reloadSafe<I, T>(
 
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの3つも読み直す(docs/ui/principles.md の「画面のデータ」)。
+  // 画面のデータを変えたら、`router.invalidate()` でこの4つも読み直す(docs/ui/principles.md の「画面のデータ」)。
   loader: async ({ route }) => {
-    const [products, factory, setups] = await Promise.all([
+    const [products, factory, setups, savedFilters] = await Promise.all([
       loadProducts(),
       loadFactory(),
       loadSetups(),
+      loadSavedFilters(),
     ]);
-    markStale(route.id, products.stale || factory.stale);
+    markStale(route.id, products.stale || factory.stale || savedFilters.stale);
     return {
       products: toProductList(products.value),
       factory: factory.value,
       setups: setups.value,
+      savedFilters: savedFilters.value ?? [],
     };
   },
   component: AppShell,
@@ -209,11 +216,34 @@ function useIsDrawn(routeId: string): boolean {
   });
 }
 
-// タスクの一覧の、URL の問い合わせ。`filter` はフィルターの条件で、省くと絞らない。
-function validateListSearch(search: Record<string, unknown>): {
+// フィルターの、URL の問い合わせ。`filter` は条件で、省くと画面の初めの絞り方(`defaultFilterOf`)になる。
+// `saved` は、選んだ、保存したフィルターの ID。条件を変えても残し、上書きできるようにする。
+type FilterSearch = {
   filter?: WorkFilter | undefined;
-} {
-  return { filter: filterInUrl(readFilter(search["filter"]), "open") };
+  saved?: string | undefined;
+};
+
+function filterSearchOf(
+  { filter, savedId }: FilterChoice,
+  view: ListView,
+): FilterSearch {
+  return { filter: filterInUrl(filter, view), saved: savedId };
+}
+
+function readFilterSearch(
+  search: Record<string, unknown>,
+  view: ListView,
+): FilterSearch {
+  const { filter, saved } = search;
+  return {
+    filter: filterInUrl(readFilter(filter), view),
+    saved: typeof saved === "string" ? saved : undefined,
+  };
+}
+
+// タスクの一覧の、URL の問い合わせ。
+function validateListSearch(search: Record<string, unknown>): FilterSearch {
+  return readFilterSearch(search, "open");
 }
 
 // タスクの一覧のルートの、全体とプロダクトで同じ設定。
@@ -227,16 +257,14 @@ const LIST_OPTIONS = {
 } as const;
 
 // 履歴の、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
-// `filter` はフィルターの条件で、省くと「作業」を並べる。
-// どちらも URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じものを読む。
+// 件数も、フィルターも URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じものを読む。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
-function validateHistorySearch(search: Record<string, unknown>): {
-  limit?: number | undefined;
-  filter?: WorkFilter | undefined;
-} {
+function validateHistorySearch(
+  search: Record<string, unknown>,
+): FilterSearch & { limit?: number | undefined } {
   return {
     limit: parseDoneLimit(search["limit"]),
-    filter: filterInUrl(readFilter(search["filter"]), "history"),
+    ...readFilterSearch(search, "history"),
   };
 }
 
@@ -335,8 +363,10 @@ const workItemsRoute = createRoute({
 function WorkItemsRoute() {
   const { items, recent, leftovers, matches, doneCount } =
     workItemsRoute.useLoaderData<typeof router>();
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory, savedFilters } =
+    rootRoute.useLoaderData<typeof router>();
   const { filter } = workItemsRoute.useLoaderDeps<typeof router>();
+  const { saved: savedId } = workItemsRoute.useSearch<typeof router>();
   const navigate = workItemsRoute.useNavigate();
   const { githubSync } = useShellSwitches();
   return (
@@ -359,12 +389,13 @@ function WorkItemsRoute() {
       productId={undefined}
       matches={matches}
       filtering={{
-        shown: filter,
+        shown: { filter, savedId },
+        saved: savedFilters,
         products: loadedItems(products),
         onChange: (next) => {
           void navigate({
             ...IN_PLACE_NAVIGATION,
-            search: { filter: filterInUrl(next, "open") },
+            search: filterSearchOf(next, "open"),
           });
         },
       }}
@@ -405,8 +436,10 @@ const historyRoute = createRoute({
 function HistoryRoute() {
   const { works, openItems, hasMore, finishedCount } =
     historyRoute.useLoaderData<typeof router>();
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory, savedFilters } =
+    rootRoute.useLoaderData<typeof router>();
   const { limit, filter } = historyRoute.useLoaderDeps<typeof router>();
+  const { saved: savedId } = historyRoute.useSearch<typeof router>();
   const navigate = historyRoute.useNavigate();
   return (
     <HistoryPage
@@ -419,13 +452,14 @@ function HistoryRoute() {
       products={loadedItems(products)}
       productId={undefined}
       filtering={{
-        shown: filter,
+        shown: { filter, savedId },
+        saved: savedFilters,
         products: loadedItems(products),
         onChange: (next) => {
           // 件数は、最初の件数に戻す。
           void navigate({
             ...IN_PLACE_NAVIGATION,
-            search: { filter: filterInUrl(next, "history") },
+            search: filterSearchOf(next, "history"),
           });
         },
       }}
@@ -1221,8 +1255,10 @@ function ProductRoute() {
 function ProductPage() {
   const { product, items, recent, leftovers, matches, doneCount } =
     productRoute.useLoaderData<typeof router>();
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory, savedFilters } =
+    rootRoute.useLoaderData<typeof router>();
   const { filter } = productRoute.useLoaderDeps<typeof router>();
+  const { saved: savedId } = productRoute.useSearch<typeof router>();
   const navigate = productRoute.useNavigate();
   const actions = useProductActions(product);
   const onPhone = useOnPhone();
@@ -1245,12 +1281,13 @@ function ProductPage() {
         productId={product.id}
         matches={matches}
         filtering={{
-          shown: filter,
+          shown: { filter, savedId },
+          saved: savedFilters,
           products: onlyProduct(loadedItems(products), product.id),
           onChange: (next) => {
             void navigate({
               ...IN_PLACE_NAVIGATION,
-              search: { filter: filterInUrl(next, "open") },
+              search: filterSearchOf(next, "open"),
             });
           },
         }}
@@ -1300,8 +1337,10 @@ const productHistoryRoute = createRoute({
 function ProductHistoryRoute() {
   const { product, works, openItems, hasMore, finishedCount } =
     productHistoryRoute.useLoaderData<typeof router>();
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory, savedFilters } =
+    rootRoute.useLoaderData<typeof router>();
   const { limit, filter } = productHistoryRoute.useLoaderDeps<typeof router>();
+  const { saved: savedId } = productHistoryRoute.useSearch<typeof router>();
   const navigate = productHistoryRoute.useNavigate();
   return (
     <HistoryPage
@@ -1316,12 +1355,13 @@ function ProductHistoryRoute() {
       products={[]}
       productId={product.id}
       filtering={{
-        shown: filter,
+        shown: { filter, savedId },
+        saved: savedFilters,
         products: onlyProduct(loadedItems(products), product.id),
         onChange: (next) => {
           void navigate({
             ...IN_PLACE_NAVIGATION,
-            search: { filter: filterInUrl(next, "history") },
+            search: filterSearchOf(next, "history"),
           });
         },
       }}

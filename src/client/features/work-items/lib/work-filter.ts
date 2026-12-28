@@ -151,9 +151,6 @@ export type FilterChoiceField = Extract<
 /** 日で絞る条件の名前。 */
 export type FilterDayField = (typeof FILTER_DAYS)[number];
 
-/** 値を打つか、カレンダーから選んで決める条件。メニューの中では選べないので、欄を出す。 */
-export type FilterFormField = "title" | "cost" | FilterDayField;
-
 /** はいかいいえの条件の名前。 */
 export type FilterFlagField = (typeof FILTER_FLAGS)[number];
 
