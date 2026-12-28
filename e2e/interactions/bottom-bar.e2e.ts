@@ -200,7 +200,10 @@ test("the menu opens the search", async ({ page }) => {
 
   await page.getByRole("button", { name: "検索と操作" }).click();
 
-  await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
+  const field = page.getByRole("dialog").getByRole("combobox");
+  await expect(field).toBeFocused();
+  // 案内の文が、欄に収まる短さであること。
+  await expect(field).toHaveAttribute("placeholder", "検索");
 });
 
 test("asking covers the bar, and closing gives the focus back", async ({

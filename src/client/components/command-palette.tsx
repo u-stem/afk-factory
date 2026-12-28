@@ -56,6 +56,7 @@ import {
 } from "@/client/components/ui/dialog";
 import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen, isScreenOrTabOf } from "@/client/lib/arrival-focus";
@@ -113,6 +114,17 @@ function AddProductItem({
       <PlusIcon />
       プロダクトを追加
     </CommandItem>
+  );
+}
+
+// 検索の欄。スマホの幅では、長い案内の文が途中で切れるので、短くする。
+function PaletteInput() {
+  return (
+    <CommandInput
+      placeholder={
+        usePhoneWidth() ? "検索" : "操作や画面、ドキュメント、タスクを検索…"
+      }
+    />
   );
 }
 
@@ -275,11 +287,7 @@ export function CommandPalette({
           filter={paletteFilter}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
-          <CommandInput
-            placeholder="操作や画面、ドキュメント、タスクを検索…"
-            // 狭い幅で収まらない案内の文を、途中で切れたままにしない。
-            className="text-ellipsis"
-          />
+          <PaletteInput />
           <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">
