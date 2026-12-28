@@ -140,6 +140,7 @@ src/client/hooks/use-visual-viewport.ts
 src/client/lib/draft-storage.ts
 src/client/lib/floating-surface.ts
 src/client/lib/main-content.ts
+src/client/lib/screen-moves.ts
 src/client/lib/screen-reader-wait.ts
 src/client/lib/tooltip-open-guard.ts
 src/client/lib/undo-focus.ts
