@@ -103,7 +103,7 @@ jobs:
       # 試し: 揺れが集まっていた2つの組だけを、20回ずつ流す。
       max-parallel: 8
       matrix:
-        shard: [1, 2]
+        shard: [2]
         round:
           [
             1,
