@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
   AUDIT_OFF_TEXT,
-  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
   AUDIT_TREATMENTS,
   NO_AUDIT_PROPOSALS_TEXT,
   NO_AUDITS_IN_PERIOD_TEXT,
   noAuditProposalsText,
+  recurrencesText,
 } from "@/shared/audit-proposal-text";
 
 describe("AUDIT_TREATMENTS", () => {
@@ -63,8 +63,8 @@ describe("the sentences of an empty result", () => {
   });
 });
 
-describe("AUDIT_RECURRED_TEXT", () => {
-  test("says that the proposal came again after the item was done", () => {
-    expect(AUDIT_RECURRED_TEXT).toBe("完了後に再発");
+describe("recurrencesText", () => {
+  test("says how often the proposal came after the item was done", () => {
+    expect(recurrencesText(4)).toBe("修正後に4回");
   });
 });

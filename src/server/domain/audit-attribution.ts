@@ -156,13 +156,15 @@ export function attributionInstructions(): string[] {
     "同じ問題を直す案が、背景の「いまある改善案」にあるときは、その番号を書きます。",
     `${AUDIT_PROPOSAL_LINE_LABEL}: #3`,
     `同じ問題を直す案が、まだないときは、「${AUDIT_PROPOSAL_NEW_WORD}」に続けて、ファクトリーの直し方を1行で、${AUDIT_PROPOSAL_TITLE_MAX}字まで書きます。`,
-    `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NEW_WORD}: レビューに差分を渡す`,
+    `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NEW_WORD}: レビューの担当に差分を渡す`,
     `直す所が「プロダクトのコード」だけのときは、「${AUDIT_PROPOSAL_NONE_WORD}」と書きます。`,
     `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NONE_WORD}`,
     "",
     `「${AUDIT_PROPOSAL_NEW_WORD}」は、1つの監査で${AUDIT_NEW_PROPOSALS_MAX}件までです。超えた指摘の改善案は、数えません。`,
     "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
-    "新規の題は、この PR の名前や、ファイルの名前を入れず、ほかの PR にも通じる、ファクトリーの直し方として書いてください。",
+    // 理由: 書かないと、「…を全て検索させる」のような題になり、誰にさせるのかも、起きた問題なのか直し方なのかも、題だけでは分からないため。
+    // 消してよい条件: この行を外した監査の新しい題10件が、どれも、誰に何をさせるか、仕組みのどこを変えるかを言うことを確かめたとき。
+    "新規の題には、誰(レビューの担当など)に何をさせるか、仕組みのどこを変えるかを、ほかの PR にも通じるように書いてください。起きた問題と、この PR やファイルの名前は、書かないでください。",
     "",
     // 理由: 書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増えるため。
     // 消してよい条件: 観点ごとの数を出すのと、改善案を観点ごとに並べるのを、どちらもやめたとき。
@@ -384,6 +386,45 @@ function readHeadLines(body: string):
     aspect: aspect === "none" ? null : aspect,
     laterLabeled,
   };
+}
+
+/**
+ * 監査の指摘の文から、集計のための印を外し、人が読む文だけを残す。
+ *
+ * 見出しからは、先頭の重さの印(`【中】` など)を外す。本文からは、先頭の決まった行(「防げた段」など)を外す。
+ * どちらも、画面が別の欄で見せる値である。
+ * 先頭の決まった行がそろっていなければ、本文は、どの行も外さない。外すと、指摘の文を消すおそれがあるため。
+ * 見出しが印だけなら、見出しも、そのまま返す。
+ *
+ * @param finding 報告の指摘。
+ */
+export function auditFindingProse(finding: {
+  readonly title: string;
+  readonly body: string;
+}): { readonly title: string; readonly body: string } {
+  const heading = stripInvisibleCharacters(finding.title).trim();
+  const mark = AUDIT_SEVERITY_MARKS.find((each) => heading.startsWith(each));
+  const title = heading.slice(mark?.length ?? 0).trim();
+  const body = stripInvisibleCharacters(finding.body);
+  return {
+    title: title === "" ? heading : title,
+    body: (readHeadLines(finding.body) === undefined
+      ? body
+      : withoutFirstLines(body, headOf(finding.body).length)
+    ).trim(),
+  };
+}
+
+// 先頭から、空でない行を `count` 行だけ外す。
+function withoutFirstLines(text: string, count: number): string {
+  const lines = text.split("\n");
+  let left = count;
+  const start = lines.findIndex((line) => {
+    if (left === 0) return true;
+    if (line.trim() !== "") left -= 1;
+    return false;
+  });
+  return start < 0 ? "" : lines.slice(start).join("\n");
 }
 
 /**

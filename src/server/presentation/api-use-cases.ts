@@ -21,6 +21,7 @@ import type { DecideLeftoverIssue } from "@/server/application/decide-leftover-i
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteScheduledCheck } from "@/server/application/delete-scheduled-check";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetAuditProposal } from "@/server/application/get-audit-proposal";
 import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
 import type { GetDataLocation } from "@/server/application/get-data-location";
@@ -144,6 +145,7 @@ export type ApiUseCases = {
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly getAuditProposals: GetAuditProposals;
+  readonly getAuditProposal: GetAuditProposal;
   readonly getAuditProposalDraft: GetAuditProposalDraft;
   readonly setAuditProposalTreatment: SetAuditProposalTreatment;
   readonly listSettingChanges: ListSettingChanges;

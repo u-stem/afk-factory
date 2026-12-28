@@ -194,7 +194,9 @@ describe("seedAuditHistory", () => {
 
   function recurredTitles(): string[] {
     const proposals = summarizeAuditProposals(report()).proposals;
-    return proposals.filter((entry) => entry.recurred).map((e) => e.title);
+    return proposals
+      .filter((entry) => entry.recurrences > 0)
+      .map((e) => e.title);
   }
 
   test("makes only the proposal about the failed checks come again after its work item was done", () => {
@@ -213,14 +215,14 @@ describe("seedAuditHistory", () => {
       (found) => found.title === "実装の前に、近くのコードの書き方を読ませる",
     );
 
-    expect([entry?.workItem?.status, entry?.recurred]).toEqual(["done", false]);
+    expect([entry?.workItem?.status, entry?.recurrences]).toEqual(["done", 0]);
   });
 
   test("writes the report of each audit, so that the draft reads the findings from it", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
-    const draft = createSqliteAuditProposalStore(db).draftSource(
+    const draft = createSqliteAuditProposalStore(db).source(
       proposalOf("PR の本文に、変更の理由を書かせる")?.proposalNumber ?? 0,
     );
     const texts = createSqliteAuditProposalStore(db).findingTexts(

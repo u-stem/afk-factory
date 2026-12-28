@@ -1094,7 +1094,7 @@ describe("the work item that is linked to a proposal", () => {
     expect(linkOf(1)?.workItem.status).toBe("done");
   });
 
-  test("reads the last sighting of the proposal in every period", () => {
+  test("reads when each audit raised the proposal, in every period", () => {
     addAudit("a1");
     addAudit("a2");
     report("a1", [sighting()], T1);
@@ -1104,11 +1104,11 @@ describe("the work item that is linked to a proposal", () => {
     expect(
       store()
         .read({ since: null, until: T2 })
-        .links.find((found) => found.proposalNumber === 1)?.lastSeenAt,
-    ).toEqual(T3);
+        .links.find((found) => found.proposalNumber === 1)?.seenAt,
+    ).toEqual([T1, T3]);
   });
 
-  test("summarizes a proposal as recurred in a period that leaves out the later sighting", () => {
+  test("counts the later audits of a proposal in a period that leaves out the later sighting", () => {
     addAudit("a1");
     addAudit("a2");
     report("a1", [sighting()], T1);
@@ -1120,17 +1120,17 @@ describe("the work item that is linked to a proposal", () => {
 
     expect(
       summarizeAuditProposals(store().read({ since: null, until: T2 }))
-        .proposals[0]?.recurred,
-    ).toBe(true);
+        .proposals[0]?.recurrences,
+    ).toBe(1);
   });
 
-  test("reads no last sighting for a linked proposal that no audit raised", () => {
+  test("reads no time for a linked proposal that no audit raised", () => {
     db.run(
       sql`INSERT INTO audit_proposals (title, stage, treatment, created_at) VALUES ('Never raised', 'レビュー', 'open', ${T1.getTime()})`,
     );
     link("w1", 1, T2);
 
-    expect(linkOf(1)?.lastSeenAt).toBeNull();
+    expect(linkOf(1)?.seenAt).toEqual([]);
   });
 
   test("reads the time a done item finished", () => {
@@ -1189,66 +1189,24 @@ function accept(id: string, proposalNumber: number, createdAt: Date) {
   });
 }
 
-function hasLive(proposalNumber: number) {
-  return createSqliteAuditProposalLinkStore(db).hasLiveWorkItem(proposalNumber);
-}
-
 // 案が1つある状態を作る。
 function raiseOne() {
   addAudit("a1");
   report("a1", [sighting()]);
 }
 
-describe("hasLiveWorkItem", () => {
-  test("answers no for a proposal that nobody linked", () => {
-    raiseOne();
-
-    expect(hasLive(1)).toBe(false);
-  });
-
-  test("answers yes for a proposal that has a linked item", () => {
+describe("link", () => {
+  test("reads the live item of the given proposal", () => {
     raiseOne();
     link("w1", 1, T2);
 
-    expect(hasLive(1)).toBe(true);
+    expect(store().link(1)?.workItem.id).toBe("w1");
   });
 
-  test("answers yes for a linked item that is done", () => {
+  test("answers nothing for a proposal that nobody linked", () => {
     raiseOne();
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
 
-    expect(hasLive(1)).toBe(true);
-  });
-
-  test("answers no when the linked item was marked as deleted", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    items().markDeleted("w1", T3);
-
-    expect(hasLive(1)).toBe(false);
-  });
-
-  test("answers no when the linked item was canceled", () => {
-    raiseOne();
-    link("w1", 1, T2);
-    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
-
-    expect(hasLive(1)).toBe(false);
-  });
-
-  test("answers about the given proposal only", () => {
-    addAudit("a1");
-    report("a1", [
-      sighting(),
-      sighting({
-        index: 1,
-        proposal: { kind: "new", title: "Another proposal" },
-      }),
-    ]);
-    link("w1", 2, T2);
-
-    expect(hasLive(1)).toBe(false);
+    expect(store().link(1)).toBeUndefined();
   });
 });
 
@@ -1317,6 +1275,26 @@ describe("acceptWithWorkItem", () => {
     expect(accept("w2", 1, T3).kind).toBe("created");
   });
 
+  test("adds an item again when an audit raised the proposal after the item was done", () => {
+    raiseOne();
+    link("w1", 1, T1);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T1.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(accept("w2", 1, T3).kind).toBe("created");
+  });
+
+  test("adds no item when no audit raised the proposal after the item was done", () => {
+    raiseOne();
+    link("w1", 1, T1);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T3.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(accept("w2", 1, T3).kind).toBe("already_linked");
+  });
+
   test("adds the item for a proposal that was accepted before it had an item", () => {
     raiseOne();
     store().setTreatment({ number: 1, treatment: "accepted" });
@@ -1346,6 +1324,7 @@ describe("acceptWithWorkItem", () => {
     raiseOne();
     link("w1", 1, T2);
     db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+    store().setTreatment({ number: 1, treatment: "open" });
     try {
       accept("w1", 1, T3);
     } catch {
@@ -1386,12 +1365,12 @@ describe("addLinkedWorkItem", () => {
     expect(items().findById("w1")).toBeUndefined();
   });
 
-  test("does not change the treatment of the proposal", () => {
+  test("sets the treatment to accepted", () => {
     addAudit("a1");
     report("a1", [sighting()]);
     link("w1", 1, T2);
 
-    expect(proposalRows()[0]?.[3]).toBe("open");
+    expect(proposalRows()[0]?.[3]).toBe("accepted");
   });
 
   test("writes the images of the item with the item", () => {
@@ -1589,19 +1568,20 @@ describe("findingTexts", () => {
   });
 });
 
-describe("draftSource", () => {
+describe("source", () => {
   test("returns undefined for a proposal that does not exist", () => {
-    expect(store().draftSource(1)).toBeUndefined();
+    expect(store().source(1)).toBeUndefined();
   });
 
-  test("reads the title and the stage of the proposal", () => {
+  test("reads the title, the stage and the treatment of the proposal", () => {
     addAudit("a1");
     report("a1", [sighting()]);
 
-    expect(store().draftSource(1)).toMatchObject({
+    expect(store().source(1)).toMatchObject({
       number: 1,
       title: "Show the diff to the review",
       stage: "レビュー",
+      treatment: "open",
     });
   });
 
@@ -1609,7 +1589,7 @@ describe("draftSource", () => {
     addAudit("a1");
     report("a1", [sighting({ index: 2 })]);
 
-    expect(store().draftSource(1)?.sightings).toEqual([
+    expect(store().source(1)?.sightings).toEqual([
       {
         workItemId: "a1",
         workItemNumber: 1,
@@ -1626,7 +1606,7 @@ describe("draftSource", () => {
     report("a1", [sighting()]);
     items().markDeleted("a1", T3);
 
-    expect(store().draftSource(1)?.sightings).toHaveLength(1);
+    expect(store().source(1)?.sightings).toHaveLength(1);
   });
 
   test("reads only the findings of the proposal", () => {
@@ -1641,7 +1621,7 @@ describe("draftSource", () => {
 
     expect(
       store()
-        .draftSource(2)
+        .source(2)
         ?.sightings.map((found) => found.findingIndex),
     ).toEqual([1]);
   });
@@ -1650,7 +1630,7 @@ describe("draftSource", () => {
     addAudit("a1", { pullRequest: false });
     report("a1", [sighting()]);
 
-    expect(store().draftSource(1)?.sightings[0]?.pullRequest).toBeNull();
+    expect(store().source(1)?.sightings[0]?.pullRequest).toBeNull();
   });
 
   test("refuses a stored weight that is not a word of the list", () => {
@@ -1658,7 +1638,7 @@ describe("draftSource", () => {
     report("a1", [sighting()]);
     db.update(auditProposalSightings).set({ severity: "heavy" }).run();
 
-    expect(() => store().draftSource(1)).toThrow(
+    expect(() => store().source(1)).toThrow(
       "Invalid audit sighting row a1: severity invalid_value",
     );
   });
@@ -1668,7 +1648,7 @@ describe("draftSource", () => {
     report("a1", [sighting()]);
     db.update(auditProposals).set({ stage: "どこか" }).run();
 
-    expect(() => store().draftSource(1)).toThrow(
+    expect(() => store().source(1)).toThrow(
       "Invalid audit proposal row 1: stage invalid_value",
     );
   });

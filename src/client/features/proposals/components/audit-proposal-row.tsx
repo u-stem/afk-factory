@@ -92,7 +92,7 @@ export function AuditProposalRow({
     section,
     treatment: treatment.value,
     workItem: proposal.workItem,
-    recurred: proposal.recurred,
+    recurred: proposal.recurrences > 0,
     saving: treatment.saving,
   });
   return (

@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
-import type { AuditDraftSighting } from "@/server/domain/audit-proposal-draft";
+import type { AuditSightingPlace } from "@/server/domain/audit-proposal";
 
 type AskedRef = Parameters<AuditProposalStore["findingTexts"]>[0][number];
 
-function sighting(overrides: Partial<AuditDraftSighting>): AuditDraftSighting {
+function sighting(overrides: Partial<AuditSightingPlace>): AuditSightingPlace {
   return {
     workItemId: "audit-a",
     workItemNumber: 41,
@@ -18,12 +18,18 @@ function sighting(overrides: Partial<AuditDraftSighting>): AuditDraftSighting {
   };
 }
 
-function setUp(sightings: readonly AuditDraftSighting[]) {
+function setUp(sightings: readonly AuditSightingPlace[]) {
   const asked: AskedRef[][] = [];
-  const proposals: Pick<AuditProposalStore, "draftSource" | "findingTexts"> = {
-    draftSource: (number) =>
+  const proposals: Pick<AuditProposalStore, "source" | "findingTexts"> = {
+    source: (number) =>
       number === 3
-        ? { number: 3, title: "題", stage: "レビュー", sightings }
+        ? {
+            number: 3,
+            title: "題",
+            stage: "レビュー",
+            treatment: "open",
+            sightings,
+          }
         : undefined,
     findingTexts: (refs) => {
       asked.push([...refs]);

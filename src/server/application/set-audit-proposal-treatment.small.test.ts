@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { AcceptWithWorkItemResult } from "@/server/application/ports/audit-proposal-link-store";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
-import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
+import type {
+  AuditProposalLink,
+  AuditProposalTreatment,
+} from "@/server/domain/audit-proposal";
 import {
   type AuditItemDestination,
   DEFAULT_FACTORY_SETTINGS,
@@ -31,6 +34,12 @@ const DESTINATION: AuditItemDestination = {
 
 const FROM_SCREEN = { source: "ui" } as const;
 
+const IN_PROGRESS: AuditProposalLink = {
+  proposalNumber: 3,
+  workItem: { id: "item-90", number: 90, status: "running", finishedAt: null },
+  seenAt: [NOW],
+};
+
 type Draft = ReturnType<
   Parameters<typeof createSetAuditProposalTreatment>[0]["draft"]
 >;
@@ -39,7 +48,7 @@ function setUp(
   options: {
     exists?: boolean;
     destination?: AuditItemDestination | null;
-    hasLive?: boolean;
+    link?: AuditProposalLink;
     transaction?: AcceptWithWorkItemResult;
     draft?: Draft;
   } = {},
@@ -54,13 +63,13 @@ function setUp(
   let hurried = 0;
   const set = createSetAuditProposalTreatment({
     proposals: {
+      link: () => options.link,
       setTreatment: (input) => {
         writes.push(input);
         return options.exists !== false;
       },
     },
     links: {
-      hasLiveWorkItem: () => options.hasLive === true,
       acceptWithWorkItem: (input) => {
         accepted.push(input);
         return options.transaction ?? { kind: "created", number: 94 };
@@ -266,7 +275,7 @@ describe("createSetAuditProposalTreatment", () => {
   });
 
   test("sets the treatment only when a live item is already linked", () => {
-    const { set, writes } = setUp({ hasLive: true });
+    const { set, writes } = setUp({ link: IN_PROGRESS });
 
     set(3, "accepted", FROM_SCREEN);
 
@@ -274,7 +283,7 @@ describe("createSetAuditProposalTreatment", () => {
   });
 
   test("does not read the draft when a live item is already linked", () => {
-    const { set, drafted } = setUp({ hasLive: true });
+    const { set, drafted } = setUp({ link: IN_PROGRESS });
 
     set(3, "accepted", FROM_SCREEN);
 
@@ -282,11 +291,28 @@ describe("createSetAuditProposalTreatment", () => {
   });
 
   test("does not use an id when a live item is already linked", () => {
-    const { set, issuedCount } = setUp({ hasLive: true });
+    const { set, issuedCount } = setUp({ link: IN_PROGRESS });
 
     set(3, "accepted", FROM_SCREEN);
 
     expect(issuedCount()).toBe(0);
+  });
+
+  test("makes an item again when the proposal came after the linked item was done", () => {
+    const { set, accepted } = setUp({
+      link: {
+        ...IN_PROGRESS,
+        workItem: {
+          ...IN_PROGRESS.workItem,
+          status: "done",
+          finishedAt: new Date(NOW.getTime() - 1),
+        },
+      },
+    });
+
+    set(3, "accepted", FROM_SCREEN);
+
+    expect(accepted).toHaveLength(1);
   });
 
   test("returns no item when the transaction finds a live item that appeared meanwhile", () => {

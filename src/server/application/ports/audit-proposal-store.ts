@@ -1,15 +1,13 @@
 import type { AuditSeverity } from "@/server/domain/audit-attribution";
 import type {
   AuditCounts,
+  AuditFindingText,
   AuditProposalLink,
+  AuditProposalSource,
   AuditProposalTreatment,
   AuditSightingRow,
   KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
-import type {
-  AuditFindingText,
-  AuditProposalDraftSource,
-} from "@/server/domain/audit-proposal-draft";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 
 /**
@@ -48,7 +46,15 @@ export interface AuditProposalStore {
   };
 
   /**
-   * 案からタスクの下書きを作る元を読む。
+   * 案に結んだ、生きているタスクを読む。`read` の `links` の、案1つの分である。
+   *
+   * @param number 案の番号。
+   * @returns 結び。生きているタスクが結ばれていなければ undefined。
+   */
+  link(number: number): AuditProposalLink | undefined;
+
+  /**
+   * 案1つと、案を挙げた指摘の所在を読む。
    *
    * 案を挙げた指摘すべての所在を、期間で絞らずに返す。削除の印を付けた監査のタスクの指摘も含める(`read` と同じ)。
    * 指摘の文は返さない(`findingTexts`)。
@@ -56,7 +62,7 @@ export interface AuditProposalStore {
    * @param number 案の番号。
    * @returns 案と指摘の所在。その番号の案がなければ undefined。
    */
-  draftSource(number: number): AuditProposalDraftSource | undefined;
+  source(number: number): AuditProposalSource | undefined;
 
   /**
    * 監査の報告から、指摘の見出しと本文を読む。

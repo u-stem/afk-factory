@@ -39,6 +39,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -786,6 +787,9 @@ beforeEach(() => {
       grouping: { byCheck: true },
     }),
     getAuditProposals: createGetAuditProposals({
+      proposals: createSqliteAuditProposalStore(db),
+    }),
+    getAuditProposal: createGetAuditProposal({
       proposals: createSqliteAuditProposalStore(db),
     }),
     getAuditProposalDraft: createGetAuditProposalDraft({
@@ -5589,7 +5593,7 @@ describe("assembled audit proposals API", () => {
             },
           ],
           workItem: null,
-          recurred: false,
+          recurrences: 0,
         },
       ],
     });
@@ -5664,26 +5668,26 @@ describe("assembled audit proposals API", () => {
   });
 
   // 案を挙げた時刻(2026-12-04)の前後に、タスクを完了にして、再発を読む。
-  async function recurredAfterDoneAt(finishedAt: string): Promise<unknown> {
+  async function recurrencesAfterDoneAt(finishedAt: string): Promise<unknown> {
     raiseProposal();
     await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
     db.run(
       sql`UPDATE work_items SET status = 'done', finished_at = ${Date.parse(finishedAt)} WHERE number = 2`,
     );
     return z
-      .object({ proposals: z.array(z.object({ recurred: z.unknown() })) })
-      .parse(await get("/api/audit-proposals")).proposals[0]?.recurred;
+      .object({ proposals: z.array(z.object({ recurrences: z.unknown() })) })
+      .parse(await get("/api/audit-proposals")).proposals[0]?.recurrences;
   }
 
-  test("marks a proposal as recurred when it was raised after its item was done", async () => {
-    expect(await recurredAfterDoneAt("2026-12-01T00:00:00.000Z")).toBe(true);
+  test("counts the audits that raised a proposal after its item was done", async () => {
+    expect(await recurrencesAfterDoneAt("2026-12-01T00:00:00.000Z")).toBe(1);
   });
 
-  test("does not mark a proposal as recurred when its item was done after the last time it was raised", async () => {
-    expect(await recurredAfterDoneAt("2026-12-10T00:00:00.000Z")).toBe(false);
+  test("counts none when the item was done after the last time the proposal was raised", async () => {
+    expect(await recurrencesAfterDoneAt("2026-12-10T00:00:00.000Z")).toBe(0);
   });
 
-  test("does not change the treatment of a proposal that an item was added from", async () => {
+  test("accepts a proposal that an item was added from", async () => {
     raiseProposal();
 
     await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
@@ -5692,7 +5696,7 @@ describe("assembled audit proposals API", () => {
       z
         .object({ proposals: z.array(z.object({ treatment: z.string() })) })
         .parse(await get("/api/audit-proposals")).proposals,
-    ).toEqual([{ treatment: "open" }]);
+    ).toEqual([{ treatment: "accepted" }]);
   });
 
   test("rejects an item that names a proposal that does not exist, and adds nothing", async () => {

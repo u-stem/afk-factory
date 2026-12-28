@@ -11,13 +11,11 @@ import {
   AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
   AUDIT_PROPOSAL_DRAFT_MAX,
   AUDIT_PROPOSALS_PROMPT_MAX,
+  type AuditFindingText,
+  type AuditSightingPlace,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
-import {
-  type AuditDraftSighting,
-  type AuditFindingText,
-  auditProposalDraft,
-} from "@/server/domain/audit-proposal-draft";
+import { auditProposalDraft } from "@/server/domain/audit-proposal-draft";
 import {
   AUDIT_REVIEW_FINDING_MAX_LENGTH,
   AUDIT_REVIEW_FINDINGS_MAX,
@@ -263,7 +261,7 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
     unreadable,
     ...readable.flatMap((text) => [[text], [text, undefined]]),
   ];
-  const sighting: AuditDraftSighting = {
+  const sighting: AuditSightingPlace = {
     workItemId: word,
     workItemNumber: number,
     pullRequest: word,
@@ -289,7 +287,13 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
             for (const findings of [shown, [...shown, oversized]]) {
               yield itemText(
                 auditProposalDraft({
-                  source: { number, title, stage, sightings: [one] },
+                  source: {
+                    number,
+                    title,
+                    stage,
+                    treatment: "open",
+                    sightings: [one],
+                  },
                   findings,
                 }),
               );

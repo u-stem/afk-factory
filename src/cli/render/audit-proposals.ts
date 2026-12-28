@@ -10,10 +10,10 @@ import type {
 } from "@/shared/api-types";
 import {
   AUDIT_COUNT_LABELS,
-  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
   noAuditProposalsText,
+  recurrencesText,
 } from "@/shared/audit-proposal-text";
 import { formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
@@ -106,7 +106,7 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
  *
  * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
  * 案から足したタスクが、生きていれば、見出しの次の行に、番号と状態を書く。
- * そのタスクが完了した後に案が再発していれば、同じ行の終わりに「完了後に再発」と書く。
+ * そのタスクが完了した後に案が再発していれば、同じ行の終わりに「修正後に2回」のように書く。
  * 監査の番号とタスクの番号は、`afkctl show` に渡せる。
  *
  * @param proposal 改善案。
@@ -134,7 +134,7 @@ export function renderAuditProposalEvidence(
     ...(proposal.workItem === null
       ? []
       : line(
-          `タスク: ${workItemRef(proposal.workItem.number)} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurred ? `　${AUDIT_RECURRED_TEXT}` : ""}`,
+          `タスク: ${workItemRef(proposal.workItem.number)} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurrences > 0 ? `　${recurrencesText(proposal.recurrences)}` : ""}`,
         )),
     "",
     ...formatTable(

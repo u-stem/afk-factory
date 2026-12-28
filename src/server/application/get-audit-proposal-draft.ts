@@ -29,10 +29,10 @@ export type GetAuditProposalDraft = (
  * @returns 案の番号を受け取り、下書きを返す関数。案がなければ `not_found` を返す。
  */
 export function createGetAuditProposalDraft(deps: {
-  readonly proposals: Pick<AuditProposalStore, "draftSource" | "findingTexts">;
+  readonly proposals: Pick<AuditProposalStore, "source" | "findingTexts">;
 }): GetAuditProposalDraft {
   return (number) => {
-    const source = deps.proposals.draftSource(number);
+    const source = deps.proposals.source(number);
     if (source === undefined) return { ok: false, reason: "not_found" };
     const selected = selectDraftSightings(source.sightings);
     const texts = deps.proposals.findingTexts(

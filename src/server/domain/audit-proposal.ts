@@ -174,13 +174,43 @@ type AuditProposalLinkedItem = {
  * 改善案に結んだ、生きているタスク。案ごとに1つで、いちばん新しく結んだもの。
  *
  * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
- * `lastSeenAt` は、案を最後に挙げた時刻で、期間では絞らない。再発かどうかは、期間によらず決めるため。
+ * `seenAt` は、期間では絞らない。完了の後に挙がった回数は、期間によらず決めるため。
  */
 export type AuditProposalLink = {
   readonly proposalNumber: number;
   readonly workItem: AuditProposalLinkedItem;
-  /** すべての期間で、案を最後に挙げた時刻。1回も挙がっていなければ null。 */
-  readonly lastSeenAt: Date | null;
+  /** 案を挙げた監査ごとの、挙げた時刻。並びは決めない。1回も挙がっていなければ空。 */
+  readonly seenAt: readonly Date[];
+};
+
+/** 案を挙げた指摘1件の、所在。指摘の文は持たない。 */
+export type AuditSightingPlace = {
+  /** 指摘を挙げた監査のタスクの ID。 */
+  readonly workItemId: string;
+  readonly workItemNumber: number;
+  /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
+  readonly pullRequest: string | null;
+  /** 報告の指摘の、並びの中の位置。0 から。 */
+  readonly findingIndex: number;
+  readonly severity: AuditSeverity;
+  /** 報告が確定した時刻。 */
+  readonly at: Date;
+};
+
+/** 案1つと、案を挙げた指摘の所在。タスクの下書きと、案の詳細の元である。 */
+export type AuditProposalSource = {
+  readonly number: number;
+  readonly title: string;
+  readonly stage: AuditPreventableStage;
+  readonly treatment: AuditProposalTreatment;
+  /** 案を挙げた指摘すべて。並びは決めない。 */
+  readonly sightings: readonly AuditSightingPlace[];
+};
+
+/** 報告から読んだ、指摘の見出しと本文。 */
+export type AuditFindingText = {
+  readonly title: string;
+  readonly body: string;
 };
 
 /** 期間の中の、監査の数。 */
@@ -224,8 +254,8 @@ type AuditProposalEntry = {
   readonly evidence: readonly AuditProposalEvidence[];
   /** 結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。 */
   readonly workItem: AuditProposalLinkedItem | null;
-  /** 結んだタスクが完了した後に、案が再び挙がったか。`hasRecurred` が決める。 */
-  readonly recurred: boolean;
+  /** 結んだタスクが完了した後に、案が挙がった回数。`recurrencesOf` が数える。 */
+  readonly recurrences: number;
 };
 
 /** 期間の、監査の数と、改善案の一覧。 */
@@ -246,25 +276,31 @@ function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
 }
 
 /**
- * 案に結んだタスクが完了した後に、案が再び挙がったかを答える。
+ * 案に結んだタスクが完了した後に、案を挙げた監査の数を数える。
  *
- * 結んだタスクが完了で、案を最後に挙げた時刻が、そのタスクの完了より後なら、再発である。
- * 進行中のタスクと、中止のタスク(結びは生きていない)は、日付によらず再発にしない。
+ * 0 でなければ、直した後に、同じ案がまた挙がっている。
+ * 進行中のタスクと、中止のタスク(結びは生きていない)では、日付によらず 0 である。
  * 案を挙げた時刻は、古い監査の結論を出し直すと、書き直される(`recordAuditSightings`)。
  * 出し直した古い監査も、新しい挙がりに見える。この制約は直さない。
  *
- * 案を挙げた時刻は、一覧の期間で絞らない。期間を絞った一覧でも、画面と同じ答えにするため。
- *
- * @param workItem 案に結んだ、生きているタスク。なければ null。
- * @param lastSeenAt すべての期間で、案を最後に挙げた時刻。なければ null。
+ * @param link 案の結び。なければ undefined。
  */
-export function hasRecurred(
-  workItem: AuditProposalLinkedItem | null,
-  lastSeenAt: Date | null,
-): boolean {
-  if (workItem === null || workItem.status !== "done") return false;
-  if (workItem.finishedAt === null || lastSeenAt === null) return false;
-  return lastSeenAt > workItem.finishedAt;
+export function recurrencesOf(link: AuditProposalLink | undefined): number {
+  if (link?.workItem.status !== "done") return 0;
+  const { finishedAt } = link.workItem;
+  if (finishedAt === null) return 0;
+  return link.seenAt.filter((at) => at > finishedAt).length;
+}
+
+/**
+ * 案に、いま任せているタスクがあるかを答える。あれば、案からタスクを重ねて足さない。
+ *
+ * 結んだタスクが完了した後に、案がまた挙がっていれば、そのタスクでは直っていないので、任せていないとみなす。
+ *
+ * @param link 案の結び。なければ undefined。
+ */
+export function isEntrusted(link: AuditProposalLink | undefined): boolean {
+  return link !== undefined && recurrencesOf(link) === 0;
 }
 
 /**
@@ -275,10 +311,7 @@ export function hasRecurred(
  * @param link 案の結び。なければ undefined。
  */
 export function isFixedProposal(link: AuditProposalLink | undefined): boolean {
-  return (
-    link?.workItem.status === "done" &&
-    !hasRecurred(link.workItem, link.lastSeenAt)
-  );
+  return link?.workItem.status === "done" && recurrencesOf(link) === 0;
 }
 
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
@@ -286,7 +319,6 @@ function toEntry(
   rows: readonly [AuditSightingRow, ...AuditSightingRow[]],
   link: AuditProposalLink | undefined,
 ): AuditProposalEntry {
-  const workItem = link?.workItem ?? null;
   const [first] = rows;
   const perAudit = new Map<string, AuditSightingRow>();
   for (const row of rows) {
@@ -325,8 +357,89 @@ function toEntry(
     firstAt,
     lastAt,
     evidence,
-    workItem,
-    recurred: hasRecurred(workItem, link?.lastSeenAt ?? null),
+    workItem: link?.workItem ?? null,
+    recurrences: recurrencesOf(link),
+  };
+}
+
+/** 改善案を挙げた指摘1件。`text` は、人が読む文で、報告から読めなければ null。 */
+type AuditProposalFinding = Omit<AuditSightingPlace, "findingIndex"> & {
+  readonly text: AuditFindingText | null;
+};
+
+/** 改善案1つの詳細。 */
+export type AuditProposalDetail = Pick<
+  AuditProposalEntry,
+  | "number"
+  | "title"
+  | "stage"
+  | "treatment"
+  | "count"
+  | "severity"
+  | "workItem"
+  | "recurrences"
+> & {
+  /** 案を挙げた指摘すべて。新しい監査から並べ、同じ監査では、重い順にする。 */
+  readonly findings: readonly AuditProposalFinding[];
+};
+
+/**
+ * 案を挙げた指摘を、読む順に並べる。新しい監査が先で、同じ監査では、重いもの、報告で先のものが先である。
+ *
+ * @param sightings 案を挙げた指摘すべて。
+ */
+export function inReadingOrder(
+  sightings: readonly AuditSightingPlace[],
+): readonly AuditSightingPlace[] {
+  return sightings.toSorted(
+    (a, b) =>
+      b.at.getTime() - a.at.getTime() ||
+      b.workItemNumber - a.workItemNumber ||
+      weight(a.severity) - weight(b.severity) ||
+      a.findingIndex - b.findingIndex,
+  );
+}
+
+/**
+ * 改善案1つの詳細を作る。
+ *
+ * 回数は、一覧と同じく、案を挙げた監査の数である。指摘は、同じ監査の2件も、別々に並べる。
+ *
+ * @param input `source` は案。`findings` は、案を挙げた指摘と、その文(読めなければ undefined)で、並びを保つ。`link` は案の結び。
+ * @returns 詳細。指摘が1件も残っていなければ undefined。一覧にも出ない案である。
+ */
+export function auditProposalDetail(input: {
+  readonly source: AuditProposalSource;
+  readonly findings: readonly {
+    readonly place: AuditSightingPlace;
+    readonly text: AuditFindingText | undefined;
+  }[];
+  readonly link: AuditProposalLink | undefined;
+}): AuditProposalDetail | undefined {
+  const { source, findings, link } = input;
+  const [first, ...rest] = findings.map(({ place }) => place);
+  if (first === undefined) return undefined;
+  return {
+    number: source.number,
+    title: source.title,
+    stage: source.stage,
+    treatment: source.treatment,
+    count: new Set(findings.map(({ place }) => place.workItemId)).size,
+    severity: rest.reduce(
+      (heaviest, { severity }) =>
+        weight(severity) < weight(heaviest) ? severity : heaviest,
+      first.severity,
+    ),
+    workItem: link?.workItem ?? null,
+    recurrences: recurrencesOf(link),
+    findings: findings.map(({ place, text }) => ({
+      workItemId: place.workItemId,
+      workItemNumber: place.workItemNumber,
+      pullRequest: place.pullRequest,
+      severity: place.severity,
+      at: place.at,
+      text: text ?? null,
+    })),
   };
 }
 
@@ -337,7 +450,7 @@ function toEntry(
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
  *
  * 結んだタスク(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
- * 再発(`recurred`)も、結びが持つ、すべての期間で最後に挙げた時刻から決める。`lastAt` は、期間の中の時刻なので、使わない。
+ * 完了の後に挙がった回数(`recurrences`)も、期間では絞らず、結びが持つ時刻から数える。
  *
  * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きているタスク。
  */

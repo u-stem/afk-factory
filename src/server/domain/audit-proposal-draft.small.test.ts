@@ -6,12 +6,12 @@ import {
   AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
   AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX,
   AUDIT_PROPOSAL_DRAFT_MAX,
+  type AuditFindingText,
+  type AuditProposalSource,
+  type AuditSightingPlace,
 } from "@/server/domain/audit-proposal";
 import {
-  type AuditDraftSighting,
-  type AuditFindingText,
   auditProposalDraft,
-  type AuditProposalDraftSource,
   selectDraftSightings,
   SEVERITY_WORDS,
 } from "@/server/domain/audit-proposal-draft";
@@ -19,8 +19,8 @@ import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
 import { DESCRIPTION_MAX_LENGTH } from "@/server/domain/work-item";
 
 function sighting(
-  overrides: Partial<AuditDraftSighting> = {},
-): AuditDraftSighting {
+  overrides: Partial<AuditSightingPlace> = {},
+): AuditSightingPlace {
   return {
     workItemId: "audit-a",
     workItemNumber: 41,
@@ -33,13 +33,14 @@ function sighting(
 }
 
 function source(
-  sightings: readonly AuditDraftSighting[],
-  overrides: Partial<AuditProposalDraftSource> = {},
-): AuditProposalDraftSource {
+  sightings: readonly AuditSightingPlace[],
+  overrides: Partial<AuditProposalSource> = {},
+): AuditProposalSource {
   return {
     number: 3,
     title: "レビューに差分を渡す",
     stage: "レビュー",
+    treatment: "open",
     sightings,
     ...overrides,
   };
@@ -57,7 +58,7 @@ const LONG: AuditFindingText = {
 };
 
 function draftOf(
-  sightings: readonly AuditDraftSighting[],
+  sightings: readonly AuditSightingPlace[],
   text: AuditFindingText | null = TEXT,
 ) {
   return auditProposalDraft({

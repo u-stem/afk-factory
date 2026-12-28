@@ -14,6 +14,7 @@ import {
   AUDIT_TARGET_LINE_LABEL,
   type AuditFindingAspect,
   auditFindingAspectOf,
+  auditFindingProse,
   isAuditFixTarget,
   isAuditPreventableStage,
   isAuditSeverity,
@@ -98,7 +99,7 @@ describe("attributionInstructions", () => {
   });
 
   test("shows an example of a new proposal", () => {
-    expect(lines).toContain("改善案: 新規: レビューに差分を渡す");
+    expect(lines).toContain("改善案: 新規: レビューの担当に差分を渡す");
   });
 
   test("shows an example of no proposal", () => {
@@ -702,5 +703,53 @@ describe("auditFindingAspectOf", () => {
 
   test("reads the aspect of a finding whose other lines cannot be read", () => {
     expect(auditFindingAspectOf("観点: impact\n\n本文")).toBe("impact");
+  });
+});
+
+describe("auditFindingProse", () => {
+  const HEAD = "防げた段: 実装\n直す所: 両方\n改善案: #3\n観点: 記録";
+
+  test("takes the mark of the weight off the title", () => {
+    expect(
+      auditFindingProse({ title: "【軽微】 A copy was left", body: "" }).title,
+    ).toBe("A copy was left");
+  });
+
+  test("keeps a title without a mark", () => {
+    expect(auditFindingProse({ title: "A copy", body: "" }).title).toBe(
+      "A copy",
+    );
+  });
+
+  test("keeps a title that is only a mark", () => {
+    expect(auditFindingProse({ title: "【中】", body: "" }).title).toBe(
+      "【中】",
+    );
+  });
+
+  test.each([
+    ["the four lines", `${HEAD}\n\nFirst.\n\nSecond.`],
+    [
+      "the three lines of an older audit",
+      "防げた段: 実装\n直す所: 両方\n改善案: なし\n\nFirst.\n\nSecond.",
+    ],
+    [
+      "the lines with blank lines between them",
+      `\n${HEAD.replaceAll("\n", "\n\n")}\nFirst.\n\nSecond.\n`,
+    ],
+  ])("takes %s off the body", (_case, body) => {
+    expect(auditFindingProse({ title: "T", body }).body).toBe(
+      "First.\n\nSecond.",
+    );
+  });
+
+  test("answers an empty body when nothing follows the lines", () => {
+    expect(auditFindingProse({ title: "T", body: HEAD }).body).toBe("");
+  });
+
+  test("keeps the whole body when a line is missing", () => {
+    const body = "防げた段: 実装\n直す所: 両方\n\nFirst.";
+
+    expect(auditFindingProse({ title: "T", body }).body).toBe(body);
   });
 });
