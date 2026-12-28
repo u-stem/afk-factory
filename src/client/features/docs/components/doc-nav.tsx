@@ -1,7 +1,18 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useEffectEvent, useId, useRef } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
+import { BottomSheet } from "@/client/components/bottom-sheet";
+import { SHEET_ROW, SheetRows } from "@/client/components/sheet-rows";
+import { Button } from "@/client/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -14,12 +25,19 @@ import {
 import { DocOutline } from "@/client/features/docs/components/doc-outline";
 import { DOC_CHAPTERS } from "@/client/features/docs/lib/doc-pages";
 import { scrollTopToShow } from "@/client/features/docs/lib/nav-scroll";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { focusMainHeading } from "@/client/lib/main-content";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 追って見せる行の、上下に空ける余白(px)。端に貼り付かず、前後の行も少し見えるようにする。
 const FOLLOW_MARGIN_PX = 24;
+
+// 下から出る面で、開いているページの行の上下に空ける余白(px)。前後の2行ほどと、章の名前が見える。
+const SHEET_MARGIN_PX = 120;
+
+const NAV_LABEL = "ドキュメントのページ";
 
 /**
  * ページの一覧。章ごとに分けて、左の列に置く。
@@ -72,7 +90,7 @@ export function DocNav({
   useEffect(() => showOnOpen(), []);
 
   return (
-    <nav ref={nav} aria-label="ドキュメントのページ" className={className}>
+    <nav ref={nav} aria-label={NAV_LABEL} className={className}>
       {DOC_CHAPTERS.map((chapter, index) => (
         <div key={chapter.title} className="not-first:mt-6">
           {/* 見出しの要素にはしない。ページの題(h1)より前に、段の低い見出しが並ぶのを避けるため。 */}
@@ -140,8 +158,106 @@ export function DocNav({
   );
 }
 
+// スマホの幅の、ページの一覧。ページが多いので、選択欄ではなく、下から出る面に、章ごとに並べる。
+function DocNavSheet({ current }: { current: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  // 面のリンクでページを移ったか。閉じ終えたときの、フォーカスの移し先を決めるのに使う。
+  const moved = useRef(false);
+  const title = DOC_CHAPTERS.flatMap(({ pages }) => pages).find(
+    ({ slug }) => slug === current,
+  )?.title;
+  return (
+    <>
+      <Button
+        ref={opener}
+        type="button"
+        variant="outline"
+        aria-label={`${NAV_LABEL} ${title ?? ""}`.trimEnd()}
+        aria-haspopup="dialog"
+        onClick={() => {
+          moved.current = false;
+          setOpen(true);
+        }}
+        className="h-11 w-full justify-between rounded-xl px-4 text-base font-normal"
+      >
+        <span className="truncate">{title ?? NAV_LABEL}</span>
+        <ChevronDownIcon className="text-muted-foreground" />
+      </Button>
+      <BottomSheet
+        open={open}
+        onOpenChange={setOpen}
+        title={NAV_LABEL}
+        onClosed={() => {
+          // ページを移っても、開いたボタンは残る。移ったときは、読み始める所へ移す。
+          if (moved.current) focusMainHeading();
+          else opener.current?.focus();
+        }}
+      >
+        <DocNavRows
+          current={current}
+          onMove={(slug) => {
+            moved.current = slug !== current;
+            setOpen(false);
+          }}
+        />
+      </BottomSheet>
+    </>
+  );
+}
+
+function DocNavRows({
+  current,
+  onMove,
+}: {
+  current: string | undefined;
+  onMove: (slug: string) => void;
+}) {
+  const currentRow = useRef<HTMLAnchorElement>(null);
+  // 開いているページの行から見せる。面は、ページの全部が収まるほど高くないため。
+  useLayoutEffect(() => {
+    const row = currentRow.current;
+    const body = row?.closest("[data-sheet-body]");
+    if (row === null || body === null || body === undefined) return;
+    const { top, height } = row.getBoundingClientRect();
+    body.scrollTop = scrollTopToShow(
+      { scrollTop: body.scrollTop, height: body.clientHeight },
+      { top: top - body.getBoundingClientRect().top + body.scrollTop, height },
+      SHEET_MARGIN_PX,
+    );
+  }, []);
+  return DOC_CHAPTERS.map((chapter) => (
+    <SheetRows key={chapter.title} label={chapter.title}>
+      {chapter.pages.map(({ slug, title }) => {
+        const selected = slug === current;
+        return (
+          <Link
+            key={slug}
+            ref={selected ? currentRow : undefined}
+            to="/docs/$page"
+            params={{ page: slug }}
+            aria-current={selected ? "page" : undefined}
+            onClick={() => onMove(slug)}
+            className={cn(SHEET_ROW, "justify-between")}
+          >
+            <span className="min-w-0">{title}</span>
+            {selected && (
+              <CheckIcon
+                aria-hidden="true"
+                className="size-5 shrink-0 text-primary-text"
+              />
+            )}
+          </Link>
+        );
+      })}
+    </SheetRows>
+  ));
+}
+
 /**
- * 狭い幅の、ページの一覧。左の列の代わりに、本文の上に置く選択欄。
+ * 左の列が出ない幅の、ページの一覧。本文の上に置く。
+ *
+ * スマホの幅では、下から出る面を開くボタンにする。それより広い幅では、選択欄にする。
  *
  * @param current 開いているページの、URL の名前。
  */
@@ -152,31 +268,36 @@ export function DocNavSelect({
   current: string | undefined;
   className?: string;
 }) {
+  const onPhone = usePhoneWidth();
   const navigate = useNavigate();
   return (
     <div className={className}>
-      <Select
-        value={current ?? ""}
-        onValueChange={(page) => {
-          void navigate({ to: "/docs/$page", params: { page } });
-        }}
-      >
-        <SelectTrigger aria-label="ドキュメントのページ" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {DOC_CHAPTERS.map((chapter) => (
-            <SelectGroup key={chapter.title}>
-              <SelectLabel>{chapter.title}</SelectLabel>
-              {chapter.pages.map((page) => (
-                <SelectItem key={page.slug} value={page.slug}>
-                  {page.title}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ))}
-        </SelectContent>
-      </Select>
+      {onPhone ? (
+        <DocNavSheet current={current} />
+      ) : (
+        <Select
+          value={current ?? ""}
+          onValueChange={(page) => {
+            void navigate({ to: "/docs/$page", params: { page } });
+          }}
+        >
+          <SelectTrigger aria-label={NAV_LABEL} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DOC_CHAPTERS.map((chapter) => (
+              <SelectGroup key={chapter.title}>
+                <SelectLabel>{chapter.title}</SelectLabel>
+                {chapter.pages.map((page) => (
+                  <SelectItem key={page.slug} value={page.slug}>
+                    {page.title}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </div>
   );
 }

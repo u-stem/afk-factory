@@ -89,10 +89,10 @@ test("the link of a heading changes the URL without adding to the history", asyn
   expect(await page.evaluate(() => history.length)).toBe(before);
 });
 
-test("the select moves to another page on a narrow screen", async ({
+test("the select moves to another page on a narrow window", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 800, height: 844 });
   await openScreen(page, "/docs/overview", "概要");
 
   await page.getByRole("combobox", { name: "ドキュメントのページ" }).click();
