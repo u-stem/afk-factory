@@ -308,12 +308,29 @@ describe("the delivery", () => {
     expect(tags()).toEqual(["new"]);
   });
 
-  test("writes nothing when nothing changed", async () => {
-    const { push, writes } = setUp();
+  test.each([true, false])(
+    "writes nothing when nothing changed (watched: %p)",
+    async (watched) => {
+      const { push, state, writes } = setUp();
+      await push.subscribe("a", TARGET, { trial: false });
+      state.watched = watched;
+      await push.deliver();
+
+      expect(writes).toEqual([]);
+    },
+  );
+
+  test("tells it again when it went away while the Mac was watched", async () => {
+    const { push, state, tags } = setUp();
     await push.subscribe("a", TARGET, { trial: false });
+    state.watched = true;
+    state.tags = [];
+    await push.deliver();
+    state.watched = false;
+    state.tags = ["old"];
     await push.deliver();
 
-    expect(writes).toEqual([]);
+    expect(tags()).toEqual(["old"]);
   });
 
   test("writes the same failure only once", async () => {
