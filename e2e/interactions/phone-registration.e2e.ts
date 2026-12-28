@@ -8,11 +8,13 @@
 
 import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
 
-import { startOnBoth } from "./phone";
+import { IPHONE_USER_AGENT, openRegisteredPhone, startOnBoth } from "./phone";
 
 const test = pipelineTest({});
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
+
+const HANDOVER = (url: string) => new URL("/api/phone/handover", url).href;
 
 test("a phone gets in after the Mac allowed its number, and is out at once when it is removed", async ({
   factory,
@@ -48,6 +50,47 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
       phone.getByRole("heading", { name: "このスマホは登録されていません" }),
     ).toBeVisible();
   } finally {
+    await close();
+  }
+});
+
+// iPhone は、ホーム画面に足すときに、cookie だけを写す。ここでは、cookie だけを写した別のブラウザを開いて、同じことをする。
+test("an app put on the home screen after the registration opens without registering again", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, url, close } = await openRegisteredPhone(
+    factory,
+    page,
+    browser,
+    IPHONE_USER_AGENT,
+  );
+  const app = await browser.newContext();
+  try {
+    await expect(async () => {
+      expect(await phone.context().cookies(HANDOVER(url))).toHaveLength(1);
+    }).toPass();
+    await app.addCookies(await phone.context().cookies(HANDOVER(url)));
+    const screen = await app.newPage();
+    await screen.goto(url);
+
+    await expect(
+      screen.getByRole("heading", { level: 1, name: "タスク" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "登録したスマホ" }).getByRole("listitem"),
+    ).toHaveCount(1);
+    // 使った cookie は残さない。画面のコードからも読めない。
+    expect(
+      (await app.cookies(HANDOVER(url))).map(({ httpOnly }) => httpOnly),
+    ).not.toContain(false);
+    await screen.reload();
+    await expect(
+      screen.getByRole("heading", { level: 1, name: "タスク" }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
     await close();
   }
 });

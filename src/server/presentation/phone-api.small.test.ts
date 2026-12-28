@@ -74,9 +74,14 @@ function setUp(
   const send = async (
     method: string,
     path: string,
-    options: { key?: string | null; body?: unknown; login?: string } = {},
+    options: {
+      key?: string | null;
+      body?: unknown;
+      login?: string;
+      cookie?: string;
+    } = {},
   ) => {
-    const { key = KEY, body, login = LOGIN } = options;
+    const { key = KEY, body, login = LOGIN, cookie } = options;
     const response = await api.request(`/api${path}`, {
       method,
       headers: {
@@ -85,6 +90,7 @@ function setUp(
         "Tailscale-User-Login": login,
         Origin: `https://${HOST}`,
         ...(key !== null && { Authorization: `Bearer ${key}` }),
+        ...(cookie !== undefined && { Cookie: cookie }),
         ...(body !== undefined && { "Content-Type": "application/json" }),
       },
       ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -209,6 +215,91 @@ describe("a phone that is not registered", () => {
     });
 
     expect(status).toBe(400);
+  });
+});
+
+// ホーム画面に足したアプリは、Safari の cookie だけを写して始まる。
+describe("handing the registration over to the app on the home screen", () => {
+  const HANDED = `__Secure-phone-handover=${KEY}`;
+
+  test("a registered phone leaves its key in a cookie that only the way of taking it over gets", async () => {
+    const { status, headers } = await setUp().send("PUT", "/phone/handover", {
+      body: {},
+    });
+
+    expect([status, headers.get("Set-Cookie")]).toEqual([
+      204,
+      `${HANDED}; Max-Age=86400; Path=/api/phone/handover; HttpOnly; Secure; SameSite=Strict`,
+    ]);
+  });
+
+  test("a phone without a registration leaves nothing", async () => {
+    const { status, headers } = await setUp().send("PUT", "/phone/handover", {
+      key: null,
+      body: {},
+      cookie: HANDED,
+    });
+
+    expect([status, headers.get("Set-Cookie")]).toEqual([401, null]);
+  });
+
+  test("the app takes the key over, and no cache keeps it", async () => {
+    const { status, body, headers } = await setUp().send(
+      "POST",
+      "/phone/handover",
+      { key: null, body: {}, cookie: HANDED },
+    );
+
+    expect([status, body, headers.get("Cache-Control")]).toEqual([
+      200,
+      { key: KEY },
+      "no-store",
+    ]);
+  });
+
+  test("the cookie is gone once it was used", async () => {
+    const { headers } = await setUp().send("POST", "/phone/handover", {
+      key: null,
+      body: {},
+      cookie: HANDED,
+    });
+
+    expect(headers.get("Set-Cookie")).toBe(
+      "__Secure-phone-handover=; Max-Age=0; Path=/api/phone/handover; Secure",
+    );
+  });
+
+  test.each([
+    ["no cookie", undefined],
+    ["the key of a removed phone", "__Secure-phone-handover=old"],
+  ])("there is nothing to take over with %s", async (_case, cookie) => {
+    const { status, body } = await setUp().send("POST", "/phone/handover", {
+      key: null,
+      body: {},
+      ...(cookie !== undefined && { cookie }),
+    });
+
+    expect([status, body]).toEqual([200, { key: null }]);
+  });
+
+  test("the cookie opens nothing else", async () => {
+    const { status } = await setUp().send("GET", "/work-items", {
+      key: null,
+      cookie: HANDED,
+    });
+
+    expect(status).toBe(401);
+  });
+
+  test("another user of the tailnet cannot take it over", async () => {
+    const { status } = await setUp().send("POST", "/phone/handover", {
+      key: null,
+      body: {},
+      login: "guest@example.com",
+      cookie: HANDED,
+    });
+
+    expect(status).toBe(403);
   });
 });
 

@@ -14,6 +14,10 @@ import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 import type { PhoneStreams } from "@/server/presentation/phone-streams";
 import { NOT_FOUND } from "@/server/presentation/responses/errors";
 import {
+  phoneHandoverOfferRoutes,
+  phoneHandoverRoutes,
+} from "@/server/presentation/routes/phone-handover";
+import {
   type PhoneEnv,
   phoneNotificationRoutes,
 } from "@/server/presentation/routes/phone-notifications";
@@ -61,7 +65,7 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
  * Mac の画面の API(`createApi`)を中に持ち、`PHONE_ROUTES` にある操作だけを渡す。ほかの操作は、鍵があっても 404 になる。
  * 中の API にも同じ検査と鍵の確かめを掛け、この外側の表だけに頼らない。
  *
- * 鍵の確かめの外にあるのは、登録を求める操作と、許可されたかを聞く操作の2つだけである。
+ * 鍵の確かめの外にあるのは、登録を求める操作、許可されたかを聞く操作、引き継いだ鍵を受け取る操作の3つだけである。
  *
  * @param useCases 中の API の各ルートが呼ぶユースケース。
  * @param options 相手の確かめ、登録、取り外し、通知の入切、流れの切り方。
@@ -86,11 +90,13 @@ export function createPhoneApi(
 
   // 鍵の確かめより前に載せる。先に答えるルートには、後の middleware が掛からない。
   app.route("/", phoneSignInRoutes(registration));
+  app.route("/", phoneHandoverRoutes(access));
   app.use(async (c, next) => {
     const key = bearerToken(c.req.header("Authorization"));
     const id = key === null ? null : access(key);
     if (key === null || id === null) return unauthorized(c);
     c.set("phoneId", id);
+    c.set("phoneKey", key);
     await next();
     const answer = c.res;
     if (answer.body !== null) {
@@ -107,6 +113,7 @@ export function createPhoneApi(
   });
 
   app.route("/", phoneNotificationRoutes(options.push));
+  app.route("/", phoneHandoverOfferRoutes());
   app.delete("/phone", (c) => {
     options.remove(c.get("phoneId"));
     return c.body(null, 204);

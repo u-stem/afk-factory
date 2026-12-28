@@ -7,6 +7,7 @@ import {
   askForRegistration,
   collectKey,
   type PhoneRequest,
+  takeOverKey,
 } from "@/client/features/sign-in/api/phone-sign-in-api";
 import {
   PHONE_SIGN_IN_TEXTS,
@@ -52,10 +53,19 @@ function useCollect(
   }, [request, onEnded]);
 }
 
+// 引き継げる登録があれば、鍵を残す。残せなければ、読み込み直しても同じ画面に戻るので、引き継がない。
+async function takeOver(): Promise<boolean> {
+  const key = await takeOverKey();
+  if (key === null) return false;
+  accessKeyStore.save(key);
+  return accessKeyStore.read() === key;
+}
+
 /**
  * 登録していないスマホに、アプリの代わりに出す画面。
  *
- * 開くとすぐ登録を求め、番号を出す。Mac の画面で同じ番号を許可すると、押さずにアプリへ替わる。
+ * Safari で登録した後にホーム画面に足したアプリなら、その登録を引き継いで、何も出さずにアプリへ替わる。
+ * 引き継ぐものがなければ、すぐ登録を求め、番号を出す。Mac の画面で同じ番号を許可すると、押さずにアプリへ替わる。
  * 鍵も番号も、人に打たせない。ルーターの外に出すので、リンクは置かない。
  */
 export function PhoneSignInPage() {
@@ -66,14 +76,21 @@ export function PhoneSignInPage() {
 
   useEffect(() => {
     let stale = false;
-    void askForRegistration(deviceNameOf(navigator)).then((asked) => {
+    const start = async () => {
+      if (await takeOver()) {
+        window.location.reload();
+        return;
+      }
+      if (stale) return;
+      const asked = await askForRegistration(deviceNameOf(navigator));
       if (stale) return;
       setState(
         typeof asked === "string"
           ? { scene: asked }
           : { scene: "waiting", request: asked },
       );
-    });
+    };
+    void start();
     return () => {
       stale = true;
     };

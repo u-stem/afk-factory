@@ -24,6 +24,10 @@ async function connectTailscale(page: Page): Promise<string> {
   return (args.at(-1) ?? "").replace(/^unix:/, "");
 }
 
+/** iPhone の Safari の名乗り。iPhone だけの動きを確かめるときに渡す。 */
+export const IPHONE_USER_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+
 /** Mac の設定で登録を始めた後の、スマホの画面。 */
 type PhoneScreen = {
   readonly phone: Page;
@@ -38,12 +42,14 @@ type PhoneScreen = {
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
  * @param browser スマホの画面を開くブラウザ。Mac とは別の保管場所で開く。
+ * @param userAgent スマホの名乗り。省くと、ブラウザの既定のままである。
  * @returns 番号を出しているスマホの画面。使い終えたら `close` を呼ぶ。
  */
 export async function startOnBoth(
   factory: IsolatedServer,
   mac: Page,
   browser: Browser,
+  userAgent?: string,
 ): Promise<PhoneScreen> {
   await openScreen(mac, `${factory.url}/settings/phones`, "設定");
   const socket = await connectTailscale(mac);
@@ -52,7 +58,10 @@ export async function startOnBoth(
   await expect(
     mac.getByRole("img", { name: "スマホで開く画面の QR コード" }),
   ).toBeVisible();
-  const context = await browser.newContext({ viewport: PHONE });
+  const context = await browser.newContext({
+    viewport: PHONE,
+    ...(userAgent !== undefined && { userAgent }),
+  });
   const phone = await context.newPage();
   await phone.goto(relay.url);
   return {
@@ -71,14 +80,16 @@ export async function startOnBoth(
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
  * @param browser スマホの画面を開くブラウザ。
+ * @param userAgent スマホの名乗り。省くと、ブラウザの既定のままである。
  * @returns 一覧を出しているスマホの画面。使い終えたら `close` を呼ぶ。
  */
 export async function openRegisteredPhone(
   factory: IsolatedServer,
   mac: Page,
   browser: Browser,
+  userAgent?: string,
 ): Promise<PhoneScreen> {
-  const screen = await startOnBoth(factory, mac, browser);
+  const screen = await startOnBoth(factory, mac, browser, userAgent);
   await mac.getByRole("button", { name: /^\d{4} を許可$/ }).click();
   await expect(
     screen.phone.getByRole("heading", { level: 1, name: "タスク" }),

@@ -153,17 +153,31 @@
 - 要求の検査は、`src/server/presentation/phone-guard.ts` にある
   - Tailscale が付けるヘッダーは、断る条件にだけ使う
     - 同じアカウントで動くプログラムは、ヘッダーを自由に書けるためである
-- スマホだけが呼ぶ経路が、鍵の確かめの後に2つある
+- スマホだけが呼ぶ経路が、鍵の確かめの後に3つある
   - 自分の登録を消す `DELETE /api/phone`
   - 自分の通知を入れて切る `/api/phone/notifications`
+  - 登録をホーム画面のアプリへ引き継げるようにする `PUT /api/phone/handover`
   - どのスマホかは、鍵から決める
     - 本文では受けないので、ほかのスマホの分は変えられない
 - 通知の送り先は、Apple の配信の住所（`https://*.push.apple.com`）だけを受ける
   - 送り先は、スマホの側が書く
   - どこでも受けると、この Mac から、好きな相手に要求を送らせる道具になる
-- 鍵の確かめの外にあるのは、次の2つの経路だけである
+- 鍵の確かめの外にあるのは、次の3つの経路だけである
   - 登録を求める `POST /api/phone/requests`
   - 許可されたかを聞く `POST /api/phone/key`
+  - 引き継いだ鍵を受け取る `POST /api/phone/handover`
+- 登録は、cookie で、ホーム画面のアプリへ引き継ぐ
+  - 作り方は `src/server/presentation/routes/phone-handover.ts` にある
+  - 用意するのは、iPhone と iPad のブラウザだけである（`useOfferHandover`）
+  - iPhone は、ホーム画面に足すときに、Safari の cookie だけをアプリへ写すためである
+    - `localStorage` に残した鍵は、写されない
+  - cookie が効くのは、鍵を受け取る経路だけである
+    - ほかの操作は、これまでどおり `Authorization` の鍵だけを見る
+  - cookie を送る先も、その経路だけに絞る
+    - cookie はポートを分けないので、同じ名前の別のポートに載せたアプリへも、送られるためである
+  - 画面のコードからは読めず、最後に Safari で見てから、1日で消える
+    - 足したアプリへ写された分は、使うと、その場で消える
+    - 長さの SSOT は `src/server/domain/phone.ts` の `PHONE_HANDOVER_MS` である
 - 鍵は、登録を求めた相手だけが持つ秘密の値と引き換えに、1回だけ渡す
   - 画面に出す番号は、人が見比べるためだけに使う
   - 番号で渡すと、番号を当てた別の相手が、許可の直後に受け取れるためである
