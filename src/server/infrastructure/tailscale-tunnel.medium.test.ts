@@ -33,7 +33,7 @@ function fakeTailscale(script: string): string {
 describe("createTailscaleTunnel", () => {
   test("asks for the status and for the services", async () => {
     const command = fakeTailscale(
-      `case "$*" in "status --json --peers=false") echo '${STATUS}';; "serve status --json") echo '{}';; *) exit 9;; esac`,
+      `case "$*" in "status --json") echo '${STATUS}';; "serve status --json") echo '{}';; *) exit 9;; esac`,
     );
 
     expect(await createTailscaleTunnel(command, SOCKET).read()).toEqual({

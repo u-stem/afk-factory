@@ -23,7 +23,8 @@ function setUp(overrides: Partial<PhoneUseCases> = {}) {
       calls.push("start");
       return true;
     },
-    serveCommand: () => "sudo tailscale serve",
+    tunnelCommand: (kind) =>
+      kind === "not_served" ? "sudo tailscale serve" : null,
     stop: () => {
       calls.push("stop");
     },
@@ -97,7 +98,7 @@ describe("GET /phones", () => {
           remainingMs: 1000,
           requests: [{ id: "r1", number: "4821", name: "iPhone" }],
         },
-        tunnel: { kind: "ready", host: "mac.ts.net", serveCommand: null },
+        tunnel: { kind: "ready", host: "mac.ts.net", command: null },
       },
     });
   });
@@ -115,14 +116,28 @@ describe("GET /phones", () => {
       tunnel: {
         kind: "not_served",
         host: "mac.ts.net",
-        serveCommand: "sudo tailscale serve",
+        command: "sudo tailscale serve",
       },
+    });
+  });
+
+  test("tells the new name when the phones know another one", async () => {
+    const { send } = setUp({
+      view: async () => ({
+        phones: [],
+        registration: null,
+        tunnel: { kind: "moved", host: "mac.ts.net", login: "o" },
+      }),
+    });
+
+    expect((await send("/phones")).body).toMatchObject({
+      tunnel: { kind: "moved", host: "mac.ts.net", command: null },
     });
   });
 
   test("tells no name while there is none", async () => {
     expect((await setUp().send("/phones")).body).toMatchObject({
-      tunnel: { kind: "missing", host: null, serveCommand: null },
+      tunnel: { kind: "missing", host: null, command: null },
     });
   });
 });

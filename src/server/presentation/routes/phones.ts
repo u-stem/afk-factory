@@ -28,10 +28,10 @@ export function phoneRoutes(useCases: Pick<ApiUseCases, "phones">) {
           tunnel: {
             kind: tunnel.kind,
             host: "host" in tunnel ? tunnel.host : null,
-            serveCommand:
-              tunnel.kind === "not_served"
-                ? useCases.phones.serveCommand()
-                : null,
+            command:
+              tunnel.kind === "moved"
+                ? null
+                : useCases.phones.tunnelCommand(tunnel.kind),
           },
         },
         200,

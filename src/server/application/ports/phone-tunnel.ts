@@ -13,12 +13,18 @@ export type PhoneTunnelOwner = {
  * - `no_https`: HTTPS の証明書を使えない設定である
  * - `not_served`: 使えるが、まだスマホの入口につながっていない
  * - `public`: 入口が、インターネットに公開されている(Funnel)。スマホは登録させない
+ * - `shared`: 同じ名前とポートに、ほかのものも載っている。スマホは登録させない
  * - `ready`: 持ち主の端末だけがつながる
  */
 export type PhoneTunnelState =
   | {
       readonly kind:
-        "missing" | "signed_out" | "no_owner" | "no_https" | "public";
+        | "missing"
+        | "signed_out"
+        | "no_owner"
+        | "no_https"
+        | "public"
+        | "shared";
     }
   | ({ readonly kind: "not_served" | "ready" } & PhoneTunnelOwner);
 

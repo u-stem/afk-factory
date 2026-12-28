@@ -341,7 +341,7 @@ describe("fake tailscale", () => {
   const SOCKET = "/data/phone/1.sock";
   const stateNow = async () => {
     const [status, serve] = await Promise.all([
-      run("tailscale", ["status", "--json", "--peers=false"]),
+      run("tailscale", ["status", "--json"]),
       run("tailscale", ["serve", "status", "--json"]),
     ]);
     return tailscaleState(status, serve, SOCKET);

@@ -125,9 +125,9 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
               }}
             />
           )}
-          {guide.ready ? (
+          {guide.url !== null ? (
             <RegistrationPanel
-              url={guide.next}
+              url={guide.url}
               registration={view.registration}
               hasPhones={view.phones.length > 0}
               run={run}

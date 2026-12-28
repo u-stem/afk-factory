@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { createManagePhones } from "@/server/application/manage-phones";
+import type {
+  PhoneTunnelOwner,
+  PhoneTunnelState,
+} from "@/server/application/ports/phone-tunnel";
 
 const PHONE = {
   id: "a",
@@ -9,11 +13,23 @@ const PHONE = {
   lastUsedAt: null,
 };
 
-function setUp({ opens = true }: { opens?: boolean } = {}) {
+const OWNER = { host: "my-mac.example.ts.net", login: "owner@example.com" };
+
+function setUp({
+  opens = true,
+  tunnel = { kind: "missing" },
+  owner = null,
+  phones = [PHONE],
+}: {
+  opens?: boolean;
+  tunnel?: PhoneTunnelState;
+  owner?: PhoneTunnelOwner | null;
+  phones?: readonly (typeof PHONE)[];
+} = {}) {
   const events: string[] = [];
   const manage = createManagePhones({
     phones: {
-      list: () => [PHONE],
+      list: () => phones,
       remove: (id) => {
         events.push(`remove ${id}`);
         return id === "a";
@@ -26,12 +42,13 @@ function setUp({ opens = true }: { opens?: boolean } = {}) {
       },
     },
     entry: {
+      owner: () => owner,
       open: async () => {
         events.push("open");
         return opens;
       },
     },
-    tunnel: { read: async () => ({ kind: "missing" }) },
+    tunnel: { read: async () => tunnel },
     onRemoved: (id) => events.push(`cut ${id}`),
   });
   return { manage, events };
@@ -44,6 +61,29 @@ describe("manage phones", () => {
       registration: null,
       tunnel: { kind: "missing" },
     });
+  });
+
+  // 登録したスマホは、前の名前とログイン名でしか通らない。つながっているとは伝えない。
+  test.each([
+    ["name", { ...OWNER, host: "old.example.ts.net" }],
+    ["account", { ...OWNER, login: "other@example.com" }],
+  ])("tells that the %s is not the one of the phones", async (_case, owner) => {
+    const { manage } = setUp({ tunnel: { kind: "ready", ...OWNER }, owner });
+
+    expect((await manage.view()).tunnel).toEqual({ kind: "moved", ...OWNER });
+  });
+
+  test.each([
+    ["nothing changed", { owner: OWNER }],
+    ["there is no phone that it would stop", { owner: null, phones: [] }],
+    [
+      "the phones that it stopped are gone",
+      { owner: { ...OWNER, host: "old.example.ts.net" }, phones: [] },
+    ],
+  ])("is ready when %s", async (_case, given) => {
+    const { manage } = setUp({ tunnel: { kind: "ready", ...OWNER }, ...given });
+
+    expect((await manage.view()).tunnel.kind).toBe("ready");
   });
 
   test("opens the entry before it takes requests", async () => {

@@ -821,7 +821,7 @@ beforeEach(() => {
         tunnel: { kind: "missing" },
       }),
       start: async () => false,
-      serveCommand: () => null,
+      tunnelCommand: () => null,
       stop: () => undefined,
       allow: () => false,
       refuse: () => undefined,

@@ -40,7 +40,13 @@ describe("askForRegistration", () => {
   });
 
   test.each<[string, Response | "network", string]>([
-    ["is closed", Response.json({}, { status: 409 }), "closed"],
+    [
+      "is closed",
+      Response.json({ error: "closed" }, { status: 409 }),
+      "closed",
+    ],
+    ["is full", Response.json({ error: "full" }, { status: 409 }), "full"],
+    ["tells no reason", new Response("not json", { status: 409 }), "closed"],
     ["does not arrive", "network", "unreachable"],
     [
       "has a broken body",

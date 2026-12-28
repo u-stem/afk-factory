@@ -439,7 +439,7 @@ const API_USE_CASES: ApiUseCases = {
     allow: unused,
     refuse: unused,
     remove: unused,
-    serveCommand: unused,
+    tunnelCommand: unused,
   },
   readGithubNow: unused,
   startAway: unused,

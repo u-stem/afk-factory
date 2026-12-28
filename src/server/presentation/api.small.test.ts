@@ -688,7 +688,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         tunnel: { kind: "missing" },
       }),
       start: async () => false,
-      serveCommand: () => null,
+      tunnelCommand: () => null,
       stop: () => undefined,
       allow: () => true,
       refuse: () => undefined,

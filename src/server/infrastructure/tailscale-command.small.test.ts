@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import {
-  phoneServeCommand,
+  phoneTunnelCommand,
   resolveTailscaleCommand,
   TAILSCALE_PATH_VARIABLE,
 } from "@/server/infrastructure/tailscale-command";
@@ -40,16 +40,30 @@ describe("resolveTailscaleCommand", () => {
   });
 });
 
-describe("phoneServeCommand", () => {
-  test("is what the owner runs once in a terminal", () => {
-    expect(phoneServeCommand(HOMEBREW, "/data/phone/23500.sock")).toBe(
-      `sudo ${HOMEBREW} serve --bg unix:/data/phone/23500.sock`,
-    );
+describe("phoneTunnelCommand", () => {
+  const SOCKET = "/data/phone/23500.sock";
+
+  test.each([
+    ["not_served", `sudo ${HOMEBREW} serve --bg unix:${SOCKET}`],
+    ["public", `sudo ${HOMEBREW} funnel reset`],
+    ["shared", `${HOMEBREW} serve status`],
+  ] as const)("is what the owner runs next when it is %s", (kind, command) => {
+    expect(phoneTunnelCommand(kind, HOMEBREW, SOCKET)).toBe(command);
+  });
+
+  test.each([
+    "missing",
+    "signed_out",
+    "no_owner",
+    "no_https",
+    "ready",
+  ] as const)("is nothing when it is %s, which no command helps", (kind) => {
+    expect(phoneTunnelCommand(kind, HOMEBREW, SOCKET)).toBeNull();
   });
 
   test("quotes a path that a shell would split", () => {
-    expect(phoneServeCommand(HOMEBREW, "/my data/it's.sock")).toBe(
-      `sudo ${HOMEBREW} serve --bg 'unix:/my data/it'\\''s.sock'`,
-    );
+    expect(
+      phoneTunnelCommand("not_served", HOMEBREW, "/my data/it's.sock"),
+    ).toBe(`sudo ${HOMEBREW} serve --bg 'unix:/my data/it'\\''s.sock'`);
   });
 });

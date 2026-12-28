@@ -22,6 +22,12 @@ describe("deviceNameOf", () => {
     ["an iPhone", IPHONE, 5, "iPhone"],
     // iPad の Safari は、Mac と同じ名前を名乗る。指で触れる数だけが違う。
     ["an iPad", MAC, 5, "iPad"],
+    [
+      "an older iPad",
+      "Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X)",
+      5,
+      "iPad",
+    ],
     ["a Mac", MAC, 0, "Mac"],
     ["an Android phone", ANDROID, 5, "Android"],
     ["anything else", "curl/8", 0, "スマホ"],

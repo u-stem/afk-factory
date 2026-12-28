@@ -32,29 +32,44 @@ describe("tailscaleState", () => {
     expect(stateOf(STATUS, {})).toEqual({ kind: "not_served", ...OWNER });
   });
 
-  test("does not take another service for this one", () => {
-    const other = {
-      ...SERVED,
-      Web: {
-        [`${HOST}:443`]: {
-          Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } },
-        },
+  // 同じ名前とポートに載るものは、ブラウザから見て同じオリジンなので、スマホの鍵を読める。
+  test.each([
+    ["in the place of this one", { "/": { Proxy: "http://127.0.0.1:3000" } }],
+    [
+      "under this one",
+      {
+        "/": { Proxy: `unix:${SOCKET}` },
+        "/other": { Proxy: "http://127.0.0.1:3000" },
       },
-    };
+    ],
+    [
+      "that is only a text",
+      { "/": { Proxy: `unix:${SOCKET}` }, "/hello": { Text: "hello" } },
+    ],
+    ["that has this one under it", { "/factory": { Proxy: `unix:${SOCKET}` } }],
+  ])("is shared with another service %s", (_case, Handlers) => {
+    const serve = { Web: { [`${HOST}:443`]: { Handlers } } };
 
-    expect(stateOf(STATUS, other).kind).toBe("not_served");
+    expect(stateOf(STATUS, serve)).toEqual({ kind: "shared" });
   });
 
-  test("does not take a path under another service for this one", () => {
-    const under = {
-      Web: {
-        [`${HOST}:443`]: {
-          Handlers: { "/factory": { Proxy: `unix:${SOCKET}` } },
-        },
-      },
+  test("is shared with a command that still runs in a terminal", () => {
+    const other = {
+      Handlers: { "/other": { Proxy: "http://127.0.0.1:3000" } },
+    };
+    const serve = {
+      ...SERVED,
+      Foreground: { session: { Web: { [`${HOST}:443`]: other } } },
     };
 
-    expect(stateOf(STATUS, under).kind).toBe("not_served");
+    expect(stateOf(STATUS, serve)).toEqual({ kind: "shared" });
+  });
+
+  test("is not shared with a service on another port", () => {
+    const other = { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } };
+    const serve = { Web: { ...SERVED.Web, [`${HOST}:8443`]: other } };
+
+    expect(stateOf(STATUS, serve).kind).toBe("ready");
   });
 
   test("is public as soon as Funnel is on, whatever else is right", () => {

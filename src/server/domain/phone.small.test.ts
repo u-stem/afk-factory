@@ -33,6 +33,11 @@ describe("phoneNameOf", () => {
 });
 
 describe("recentPhones", () => {
+  // Mac を離れてスマホだけを使う間に消えると、Mac の画面で気づけない。
+  test("keeps a phone for a week", () => {
+    expect(PHONE_NOTICE_MS).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
   test("keeps the phones of the last day", () => {
     const now = new Date(10 * PHONE_NOTICE_MS);
     const at = (age: number) => ({

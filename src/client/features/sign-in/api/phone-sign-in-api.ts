@@ -26,8 +26,17 @@ export async function askForRegistration(
   const response = await phone.requests
     .$post({ json: { name } })
     .catch(() => undefined);
-  if (response?.status !== 201) return askFailure(response?.status);
-  return response.json().catch(() => "unreachable" as const);
+  if (response?.status === 201) {
+    return response.json().catch(() => "unreachable" as const);
+  }
+  const reason =
+    response?.status === 409
+      ? await response.json().then(
+          (body) => body.error,
+          () => undefined,
+        )
+      : undefined;
+  return askFailure(response?.status, reason);
 }
 
 /**

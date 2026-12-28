@@ -1,3 +1,4 @@
+import type { PhoneTunnelState } from "@/server/application/ports/phone-tunnel";
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 
 /**
@@ -44,13 +45,37 @@ const quoted = (value: string) =>
   /^[\w./:-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
- * 入口を Tailscale につなぐために、利用者がターミナルで1回だけ流すコマンド。
+ * Tailscale の様子を次へ進めるために、利用者がターミナルで流すコマンド。
  *
- * ソケットへつなぐ設定には、管理者の権限が要る。サーバーは、権限を求めず、代わりに流すこともしない。
+ * - `not_served`: 入口を Tailscale につなぐ。1回だけ流す
+ * - `public`: 公開をやめる。Serve と Funnel の設定は、すべて消える
+ * - `shared`: 今の設定を見る。何を外すかは、利用者が決める
  *
+ * ソケットへつなぐ設定と、設定を消すことには、管理者の権限が要る。サーバーは、権限を求めず、代わりに流すこともしない。
+ *
+ * @param kind 今の様子。
  * @param command `resolveTailscaleCommand` が見つけたコマンド。
  * @param socketPath スマホの入口のソケットの絶対パス。
+ * @returns コマンドで進められない様子なら null。
  */
-export function phoneServeCommand(command: string, socketPath: string): string {
-  return `sudo ${quoted(command)} serve --bg ${quoted(`unix:${socketPath}`)}`;
+export function phoneTunnelCommand(
+  kind: PhoneTunnelState["kind"],
+  command: string,
+  socketPath: string,
+): string | null {
+  const tailscale = quoted(command);
+  switch (kind) {
+    case "not_served":
+      return `sudo ${tailscale} serve --bg ${quoted(`unix:${socketPath}`)}`;
+    case "public":
+      return `sudo ${tailscale} funnel reset`;
+    case "shared":
+      return `${tailscale} serve status`;
+    case "missing":
+    case "signed_out":
+    case "no_owner":
+    case "no_https":
+    case "ready":
+      return null;
+  }
 }

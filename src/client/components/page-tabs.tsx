@@ -40,12 +40,16 @@ export function PageTabs({
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
   const layoutGroupId = useId();
   const list = useRef<HTMLUListElement>(null);
-  // 横へ流れているとき、選ばれているタブを見える所に置く。縦には動かさない。
+  // 横へ流れているとき、選ばれているタブを見える所に置く。
+  // `scrollIntoView` は使わない。タブの並びが画面の外にあると、ページも縦に動かすため。
   useEffect(() => {
-    list.current?.children[current]?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-    });
+    const row = list.current;
+    const tab = row?.children[current];
+    if (row === null || tab === undefined) return;
+    const shown = row.getBoundingClientRect();
+    const { left, right } = tab.getBoundingClientRect();
+    row.scrollLeft +=
+      Math.max(0, right - shown.right) - Math.max(0, shown.left - left);
   }, [current]);
 
   return (

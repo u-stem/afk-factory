@@ -444,7 +444,7 @@ import {
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import {
-  phoneServeCommand,
+  phoneTunnelCommand,
   resolveTailscaleCommand,
 } from "@/server/infrastructure/tailscale-command";
 import { createTailscaleTunnel } from "@/server/infrastructure/tailscale-tunnel";
@@ -2459,6 +2459,7 @@ const phoneTunnel: PhoneTunnel = {
 };
 const phoneEntry = createPhoneEntry({
   owners: createSqlitePhoneOwnerStore(db),
+  phones: phoneStore,
   tunnel: phoneTunnel,
   // 鍵を求めない見本の画面では、開かない。画面だけを見られるよう、開いたことにする。
   listen: openAccess ? async () => undefined : () => listenForPhones(),
@@ -3030,10 +3031,10 @@ const apiUseCases: ApiUseCases = {
         phoneStreams.cut(id);
       },
     }),
-    serveCommand: () =>
+    tunnelCommand: (kind) =>
       tailscaleCommand === undefined
         ? null
-        : phoneServeCommand(tailscaleCommand, phoneSocket()),
+        : phoneTunnelCommand(kind, tailscaleCommand, phoneSocket()),
   },
 };
 // 鍵をまだ読めていなければ、どの値も断る。

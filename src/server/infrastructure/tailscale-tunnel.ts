@@ -8,7 +8,7 @@ const TIMEOUT_MS = 3000;
  * この Mac の Tailscale の様子を読む口を作る。
  *
  * 読むだけで、設定は変えない。Serve の設定には管理者の権限が要るので、利用者がターミナルで行う。
- * ほかの端末の一覧は要らないので、頼まない(`--peers=false`)。
+ * ほかの端末の一覧は要らないが、省かない。省くと(`--peers=false`)、1.100 より前の Tailscale は、持ち主のログイン名も答えない。
  *
  * @param command `tailscale` の絶対パス。undefined なら、入っていない。
  * @param socketPath スマホの入口のソケットの絶対パス。
@@ -34,7 +34,7 @@ export function createTailscaleTunnel(
       if (command === undefined) return { kind: "missing" };
       try {
         const [status, serve] = await Promise.all([
-          outputOf(command, ["status", "--json", "--peers=false"]),
+          outputOf(command, ["status", "--json"]),
           outputOf(command, ["serve", "status", "--json"]),
         ]);
         return tailscaleState(status, serve, socketPath);

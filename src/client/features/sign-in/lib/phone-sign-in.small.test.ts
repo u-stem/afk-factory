@@ -8,14 +8,16 @@ import {
 
 describe("askFailure", () => {
   test.each([
-    ["nothing arrived", undefined, "unreachable"],
-    ["the registration is closed", 409, "closed"],
-    ["the account is another one", 403, "refused_account"],
-    ["the server broke", 500, "unreachable"],
+    ["nothing arrived", undefined, undefined, "unreachable"],
+    ["the registration is closed", 409, "closed", "closed"],
+    ["too many phones wait", 409, "full", "full"],
+    ["the reason cannot be read", 409, undefined, "closed"],
+    ["the account is another one", 403, undefined, "refused_account"],
+    ["the server broke", 500, undefined, "unreachable"],
     // Mac のサーバーが止まっていると、Tailscale が 502 を返す。
-    ["the server is stopped", 502, "unreachable"],
-  ] as const)("when %s", (_case, status, expected) => {
-    expect(askFailure(status)).toBe(expected);
+    ["the server is stopped", 502, undefined, "unreachable"],
+  ] as const)("when %s", (_case, status, reason, expected) => {
+    expect(askFailure(status, reason)).toBe(expected);
   });
 });
 
@@ -28,8 +30,12 @@ describe("collectOutcome", () => {
     expect(collectOutcome(200, null)).toEqual({ kind: "waiting" });
   });
 
-  test("ends when the Mac refused it or the time is over", () => {
-    expect(collectOutcome(400, undefined)).toEqual({ kind: "ended" });
+  // 403 は、待っている間に、Mac の Tailscale のアカウントか名前が変わったときに返る。待っても、許可は届かない。
+  test.each([
+    ["the Mac refused it or the time is over", 400],
+    ["the Mac no longer takes this account", 403],
+  ])("ends when %s", (_case, status) => {
+    expect(collectOutcome(status, undefined)).toEqual({ kind: "ended" });
   });
 
   // 電波が切れた、Mac が少し止まった、などでは、番号を出したまま待つ。

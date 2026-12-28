@@ -1,4 +1,4 @@
-import type { PhoneEntry } from "@/server/application/phone-entry";
+import { isSameOwner, type PhoneEntry } from "@/server/application/phone-entry";
 import type {
   PhoneRegistration,
   PhoneRegistrationView,
@@ -6,8 +6,18 @@ import type {
 import type { Phone, PhoneStore } from "@/server/application/ports/phone-store";
 import type {
   PhoneTunnel,
+  PhoneTunnelOwner,
   PhoneTunnelState,
 } from "@/server/application/ports/phone-tunnel";
+
+/**
+ * Mac の画面に出す、Tailscale の様子。
+ *
+ * `moved` は、つながるが、Mac の名前かアカウントが、スマホを登録したときと違うことを表す。
+ * 登録したスマホは、登録を始め直して合わせるまで、断られる。
+ */
+type ShownTunnelState =
+  PhoneTunnelState | ({ readonly kind: "moved" } & PhoneTunnelOwner);
 
 /** Mac の画面に出す、登録したスマホと、受け付けの様子。 */
 type PhonesView = {
@@ -15,7 +25,7 @@ type PhonesView = {
   /** 受け付けていなければ null。 */
   readonly registration: PhoneRegistrationView | null;
   /** スマホをつなぐ Tailscale の様子。 */
-  readonly tunnel: PhoneTunnelState;
+  readonly tunnel: ShownTunnelState;
 };
 
 /** 登録したスマホの一覧と取り外しと、受け付けの始まり。Mac の画面だけが使う。 */
@@ -39,7 +49,7 @@ type ManagePhones = {
 type Dependencies = {
   readonly phones: Pick<PhoneStore, "list" | "remove">;
   readonly registration: Pick<PhoneRegistration, "view" | "start">;
-  readonly entry: Pick<PhoneEntry, "open">;
+  readonly entry: Pick<PhoneEntry, "owner" | "open">;
   readonly tunnel: PhoneTunnel;
   /** 消した後に呼ぶ。流れている途中の答えを切るために使う。 */
   readonly onRemoved: (id: string) => void;
@@ -61,10 +71,15 @@ export function createManagePhones({
   return {
     async view() {
       const state = await tunnel.read();
+      const registered = phones.list();
+      const moved =
+        state.kind === "ready" &&
+        registered.length > 0 &&
+        !isSameOwner(entry.owner(), state);
       return {
-        phones: phones.list(),
+        phones: registered,
         registration: registration.view(),
-        tunnel: state,
+        tunnel: moved ? { ...state, kind: "moved" } : state,
       };
     },
     async start() {
@@ -84,6 +99,11 @@ export function createManagePhones({
 /** Mac の画面が使う、スマホの操作のまとまり。 */
 export type PhoneUseCases = ManagePhones &
   Pick<PhoneRegistration, "stop" | "allow" | "refuse"> & {
-    /** 入口を Tailscale につなぐために、利用者がターミナルで1回だけ流すコマンド。 */
-    serveCommand(): string | null;
+    /**
+     * Tailscale の様子を次へ進めるために、利用者がターミナルで流すコマンド。
+     *
+     * @param kind 今の様子。
+     * @returns コマンドで進められない様子なら null。
+     */
+    tunnelCommand(kind: PhoneTunnelState["kind"]): string | null;
   };

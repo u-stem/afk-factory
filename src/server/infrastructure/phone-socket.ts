@@ -10,6 +10,9 @@ import { chmodSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 
+// macOS でつなげるソケットのパスの長さの上限(バイト)。`sockaddr_un` の104バイトから、終わりの印の分を引いたものである。
+const PATH_LIMIT_BYTES = 103;
+
 /**
  * ソケットの場所。
  *
@@ -36,9 +39,13 @@ function isAnswered(path: string): Promise<boolean> {
  * 待ち受ける前に、フォルダを持ち主だけのものにし、前のサーバーが残したソケットを消す。
  *
  * @param path `phoneSocketPath` が決めた場所。
- * @throws {Error} フォルダがフォルダでないとき、場所にソケットでないものがあるとき、ほかのサーバーが待ち受けているとき。
+ * @throws {Error} 場所が長すぎて、ほかのプログラムがつなげないとき、フォルダがフォルダでないとき、場所にソケットでないものがあるとき、ほかのサーバーが待ち受けているとき。
  */
 export async function preparePhoneSocket(path: string): Promise<void> {
+  // Bun は長いパスでも待ち受けるので、ここで断らないと、スマホがつなぐときまで分からない。
+  if (Buffer.byteLength(path) > PATH_LIMIT_BYTES) {
+    throw new Error(`The phone socket path is too long: ${path}.`);
+  }
   const folder = dirname(path);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // リンクの先のフォルダの権限を、書き換えない。

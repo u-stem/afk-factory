@@ -7,16 +7,24 @@ import type {
 } from "@/server/application/ports/phone-tunnel";
 
 const OWNER = { host: "my-mac.example.ts.net", login: "owner@example.com" };
+const PHONE = {
+  id: "p1",
+  name: "iPhone",
+  registeredAt: new Date(1),
+  lastUsedAt: null,
+};
 const READY = { kind: "ready", ...OWNER } as const;
 
 function setUp({
   state = READY,
   owner = null,
   fails = false,
+  phones = 1,
 }: {
   state?: PhoneTunnelState;
   owner?: PhoneTunnelOwner | null;
   fails?: boolean;
+  phones?: number;
 } = {}) {
   let stored = owner;
   const events: string[] = [];
@@ -28,6 +36,7 @@ function setUp({
         events.push(`store ${next.host}`);
       },
     },
+    phones: { list: () => Array.from({ length: phones }, () => PHONE) },
     tunnel: { read: async () => state },
     listen: async () => {
       events.push("listen");
@@ -89,6 +98,7 @@ describe("open", () => {
     { kind: "no_owner" },
     { kind: "no_https" },
     { kind: "public" },
+    { kind: "shared" },
     { kind: "not_served", ...OWNER },
   ])("stays closed while the tunnel is $kind", async (state) => {
     const { entry, events } = setUp({ state });
@@ -115,8 +125,15 @@ describe("resume", () => {
     expect(events).toEqual(["listen"]);
   });
 
-  test("opens nothing when no phone was ever registered", async () => {
+  test("opens nothing before a registration was started", async () => {
     const { entry, events } = setUp();
+    await entry.resume();
+
+    expect(events).toEqual([]);
+  });
+
+  test("opens nothing when no phone is left", async () => {
+    const { entry, events } = setUp({ owner: OWNER, phones: 0 });
     await entry.resume();
 
     expect(events).toEqual([]);

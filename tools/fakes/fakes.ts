@@ -250,7 +250,7 @@ function tailscaleScript(stateDir: string): string {
   return [
     "#!/bin/sh",
     'case "$*" in',
-    `  "status --json --peers=false") exec cat ${status} ;;`,
+    `  "status --json") exec cat ${status} ;;`,
     `  "serve status --json") exec cat ${serve} ;;`,
     `  "serve --bg unix:"*) printf ${shellQuote(served)} "$3" > ${serve} ;;`,
     '  *) echo "fake tailscale: unexpected arguments: $*" >&2; exit 2 ;;',

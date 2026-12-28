@@ -17,7 +17,7 @@ afterEach(() => {
 const VIEW: PhonesView = {
   phones: [],
   registration: null,
-  tunnel: { kind: "missing", host: null, serveCommand: null },
+  tunnel: { kind: "missing", host: null, command: null },
 };
 
 // `fetch` を、決まった答えを返すものに替え、呼ばれた方法とパスを記録する。"network" は、通信が届かなかったことを表す。

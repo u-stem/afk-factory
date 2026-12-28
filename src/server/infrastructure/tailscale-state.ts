@@ -48,9 +48,14 @@ function parseJson(text: string): unknown {
   }
 }
 
+const configsOf = (serve: Serve) => [
+  serve,
+  ...Object.values(serve.Foreground ?? {}),
+];
+
 // どれか1つでも公開していれば、公開しているとみなす。どの名前の分かは問わない。
 function isPublic(serve: Serve): boolean {
-  return [serve, ...Object.values(serve.Foreground ?? {})].some((config) =>
+  return configsOf(serve).some((config) =>
     Object.values(config.AllowFunnel ?? {}).includes(true),
   );
 }
@@ -69,9 +74,18 @@ function certifiedHostOf({ Self, CertDomains }: Status): string | undefined {
   return (CertDomains ?? []).find((name) => name === host);
 }
 
-function servesSocket(serve: Serve, host: string, socketPath: string) {
-  const handlers = serve.Web?.[`${host}:443`]?.Handlers;
-  return handlers?.["/"]?.Proxy === `unix:${socketPath}`;
+// 同じ名前とポートに載るものは、パスが違っても、ブラウザから見て同じオリジンである。
+// そこのページは、スマホの画面が残した鍵を読めるので、ほかのものが1つでもあれば、つながったとはみなさない。
+// 空いている場所だけに載せるので、利用者が別の用途で使っている入口を、上書きもしない。
+function servedAs(serve: Serve, host: string, socketPath: string) {
+  const handlers = configsOf(serve).flatMap((config) =>
+    Object.entries(config.Web?.[`${host}:443`]?.Handlers ?? {}),
+  );
+  if (handlers.length === 0) return "not_served";
+  const alone = handlers.every(
+    ([path, { Proxy }]) => path === "/" && Proxy === `unix:${socketPath}`,
+  );
+  return alone ? "ready" : "shared";
 }
 
 /**
@@ -98,6 +112,6 @@ export function tailscaleState(
   if (login === undefined) return { kind: "no_owner" };
   const host = certifiedHostOf(status.data);
   if (host === undefined) return { kind: "no_https" };
-  const served = servesSocket(serve.data, host, socketPath);
-  return { kind: served ? "ready" : "not_served", host, login };
+  const kind = servedAs(serve.data, host, socketPath);
+  return kind === "shared" ? { kind } : { kind, host, login };
 }
