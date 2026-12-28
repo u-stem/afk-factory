@@ -26,19 +26,18 @@ export type ErrorField =
   | "recording"
   | "startAfter";
 
-// 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
-// 原因のタスクは、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
-// 録画と開始日時は、付けない人が多い欄なので、説明の下に置く。
+// 画面の上から並べた欄。題と説明の下に、ほかの欄の札を並べる(`composerChipsOf`)。
+// 選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より先に置く。
 const FIELD_ORDER = [
   "title",
+  "description",
   "productId",
   "repository",
   "kind",
   "causedBy",
   "pattern",
-  "description",
-  "recording",
   "startAfter",
+  "recording",
 ] as const satisfies readonly ErrorField[];
 
 // 流れの欄の誤りとして出す、API の欄の名前。

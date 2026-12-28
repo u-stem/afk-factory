@@ -1,5 +1,5 @@
 /**
- * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像の欄を確かめる。
+ * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像を確かめる。題と説明と札は、add-item-paper.e2e.ts にある。
  *
  * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
  * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と「下書きと破棄」にある。
@@ -49,7 +49,10 @@ test.describe("sending an empty title", () => {
     await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "タスクを追加" });
 
-    await dialog.getByRole("button", { name: "追加", exact: true }).click();
+    // 押せない見た目でも、押すと理由が出る。
+    await dialog
+      .getByRole("button", { name: "追加", exact: true })
+      .press("Enter");
 
     await expect(dialog.getByText("入力してください。")).toBeVisible();
     await expect(
@@ -80,42 +83,6 @@ test("a typed title is kept as a draft after the dialog is closed and the page r
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
     "下書きのタイトル",
   );
-});
-
-test("the factory chooses the flow until a document is picked", async ({
-  page,
-}) => {
-  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-  const factory = dialog.getByRole("checkbox", {
-    name: "ファクトリーに任せる",
-  });
-  const requirements = dialog.getByRole("checkbox", { name: "要件を決める" });
-  await expect(factory).toBeChecked();
-  await expect(factory).toHaveAccessibleDescription("着手の前に選びます");
-
-  await requirements.press("Space");
-  await expect(requirements).toBeChecked();
-  await expect(factory).not.toBeChecked();
-
-  // 入れ直すと、選びは空で見え、切ると、切る前の選びに戻る。
-  await factory.press("Space");
-  await expect(requirements).not.toBeChecked();
-  await factory.press("Space");
-  await expect(requirements).toBeChecked();
-});
-
-test("the dialog hides the choice of the factory for an investigation", async ({
-  page,
-}) => {
-  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-
-  await dialog.getByRole("radio", { name: "調査" }).click();
-
-  await expect(
-    dialog.getByRole("checkbox", { name: "ファクトリーに任せる" }),
-  ).toBeHidden();
 });
 
 // 追加のダイアログを開く。
@@ -196,9 +163,13 @@ test("a pasted image is brought into view on a small screen", async ({
   await page.setViewportSize({ width: 800, height: 500 });
   const dialog = await openDialog(page);
   const title = dialog.getByRole("textbox", { name: "タイトル" });
-  await expect(
-    dialog.getByRole("button", { name: "画像を付ける" }),
-  ).not.toBeInViewport();
+  // 説明が長いと、画像の並びは、見える範囲の外にできる。
+  await dialog
+    .getByRole("textbox", { name: "説明" })
+    .fill("長い説明。\n".repeat(60));
+  await dialog.evaluate((element) => {
+    for (const box of element.querySelectorAll("div")) box.scrollTop = 0;
+  });
 
   await sendFiles(title, "paste", [pngFile("image.png")]);
 

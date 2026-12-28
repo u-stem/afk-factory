@@ -41,11 +41,31 @@ async function chooseRepository(
   dialog: Locator,
   repository: string,
 ): Promise<void> {
-  const select = dialog.getByRole("combobox", { name: "リポジトリ" });
-  await select.press("Enter");
-  await page.getByRole("option", { name: repository }).press("Enter");
-  // フォーカスは、閉じた後に遅れて戻る。待たないと、次のキーが選択欄に届き、開き直す。
-  await expect(select).toBeFocused();
+  await dialog.getByRole("button", { name: /^リポジトリ/ }).press("Enter");
+  await page.getByRole("menuitemradio", { name: repository }).press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: `リポジトリ: ${repository}` }),
+  ).toBeFocused();
+}
+
+async function chooseKind(
+  page: Page,
+  dialog: Locator,
+  kind: string,
+): Promise<void> {
+  await dialog.getByRole("button", { name: /^種別/ }).press("Enter");
+  await page.getByRole("menuitemradio", { name: kind }).press("Enter");
+}
+
+// 録画の札のメニューで、入切を替える。続けて選べるメニューなので、Esc で閉じる。
+async function toggleRecording(page: Page, chip: Locator): Promise<void> {
+  await chip.press("Enter");
+  const box = page.getByRole("menuitemcheckbox", { name: "録画を残す" });
+  await expect(box).toContainText("画面を変えたときだけ録ります");
+  await box.press("Space");
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  await expect(chip).toBeFocused();
 }
 
 test("an item added with the recording turned on keeps it, also while the field is hidden", async ({
@@ -66,7 +86,10 @@ test("an item added with the recording turned on keeps it, also while the field 
   const add = page.getByRole("dialog", { name: "タスクを追加" });
   const edit = page.getByRole("dialog", { name: "タスクを編集" });
   const fieldOf = (dialog: Locator) =>
-    dialog.getByRole("checkbox", { name: "録画を残す" });
+    dialog.getByRole("button", { name: /^録画を残す/ });
+  // 入れると、札の名前に「入」が付く。
+  const ON = "録画を残す";
+  const OFF = "録画";
 
   await test.step("the field follows the repository and the kind, and keeps its value", async () => {
     await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
@@ -74,17 +97,14 @@ test("an item added with the recording turned on keeps it, also while the field 
     await chooseRepository(page, add, DOES_NOT_RECORD);
     await expect(fieldOf(add)).toBeHidden();
     await chooseRepository(page, add, RECORDS);
-    await expect(fieldOf(add)).not.toBeChecked();
-    await expect(fieldOf(add)).toHaveAccessibleDescription(
-      "画面を変えたときだけ録ります",
-    );
-    await fieldOf(add).press("Space");
-    await expect(fieldOf(add)).toBeChecked();
+    await expect(fieldOf(add)).toHaveText(OFF);
+    await toggleRecording(page, fieldOf(add));
+    await expect(fieldOf(add)).toHaveText(ON);
 
-    await add.getByRole("radio", { name: "調査" }).click();
+    await chooseKind(page, add, "調査");
     await expect(fieldOf(add)).toBeHidden();
-    await add.getByRole("radio", { name: "改善" }).click();
-    await expect(fieldOf(add)).toBeChecked();
+    await chooseKind(page, add, "改善");
+    await expect(fieldOf(add)).toHaveText(ON);
   });
 
   await test.step("the added item is still on after a reload", async () => {
@@ -96,7 +116,7 @@ test("an item added with the recording turned on keeps it, also while the field 
 
     await page.getByRole("button", { name: "編集" }).press("Enter");
 
-    await expect(fieldOf(edit)).toBeChecked();
+    await expect(fieldOf(edit)).toHaveText(ON);
   });
 
   const [added] = await listItems(factory.url);
@@ -120,8 +140,8 @@ test("an item added with the recording turned on keeps it, also while the field 
   await test.step("the field comes back with the repository, and can be turned off", async () => {
     await page.getByRole("button", { name: "編集" }).press("Enter");
     await chooseRepository(page, edit, RECORDS);
-    await expect(fieldOf(edit)).toBeChecked();
-    await fieldOf(edit).press("Space");
+    await expect(fieldOf(edit)).toHaveText(ON);
+    await toggleRecording(page, fieldOf(edit));
     await page.keyboard.press("Control+Enter");
     await expect(edit).toBeHidden();
 
@@ -133,8 +153,8 @@ test("an item added with the recording turned on keeps it, also while the field 
     await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
     await add.getByRole("textbox", { name: "タイトル" }).fill(HIDDEN);
     await chooseRepository(page, add, RECORDS);
-    await fieldOf(add).press("Space");
-    await expect(fieldOf(add)).toBeChecked();
+    await toggleRecording(page, fieldOf(add));
+    await expect(fieldOf(add)).toHaveText(ON);
     await chooseRepository(page, add, DOES_NOT_RECORD);
     await expect(fieldOf(add)).toBeHidden();
     await page.keyboard.press("Control+Enter");

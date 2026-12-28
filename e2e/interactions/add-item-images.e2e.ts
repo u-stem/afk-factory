@@ -36,6 +36,10 @@ async function openDialog(page: Page): Promise<Locator> {
 const thumbnails = (dialog: Locator) =>
   dialog.getByRole("img", { name: /^画像\d$/ });
 
+// 足したことの知らせ。長い題は切って見せるので、読み上げに伝える文で確かめる。
+const noticeOf = (dialog: Locator, title: string) =>
+  dialog.getByRole("status").filter({ hasText: `「${title}」を追加しました` });
+
 // タスクごとの、題と、付いている画像の大きさ。
 async function savedItems(url: string) {
   const items = await Promise.all(
@@ -111,13 +115,11 @@ test("only the images left in the dialog are saved, and adding on starts without
 
   await page.keyboard.press("Control+Enter");
 
-  await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
+  await expect(noticeOf(dialog, TITLE)).toBeVisible();
   await expect(thumbnails(dialog)).toHaveCount(0);
   await page.keyboard.type("画像のないタスク");
   await page.keyboard.press("Control+Enter");
-  await expect(
-    dialog.getByText("「画像のないタスク」を追加しました"),
-  ).toBeVisible();
+  await expect(noticeOf(dialog, "画像のないタスク")).toBeVisible();
   expect(await savedItems(factory.url)).toEqual([
     [TITLE, [sizeOf(first), sizeOf(third)]],
     ["画像のないタスク", []],
@@ -211,7 +213,7 @@ test("an item added before the dialog was reopened does not leave its images beh
 
   release();
 
-  await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
+  await expect(noticeOf(dialog, TITLE)).toBeVisible();
   await expect(thumbnails(dialog)).toHaveCount(0);
   expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
 });

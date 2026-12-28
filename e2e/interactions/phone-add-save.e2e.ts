@@ -57,7 +57,9 @@ test("items are added one after another, and one is edited", async ({
     await composer.getByRole("button", { name: "追加", exact: true }).click();
 
     await expect(
-      composer.getByText(`「${TITLE}」を追加しました`),
+      composer
+        .getByRole("status")
+        .filter({ hasText: `「${TITLE}」を追加しました` }),
     ).toBeVisible();
     await expect(
       composer.getByRole("textbox", { name: "タイトル" }),

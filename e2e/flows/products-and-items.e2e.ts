@@ -66,12 +66,13 @@ test("a product, a work item and an edit are written from the screen", async ({
     await page.getByRole("button", { name: "タスクを追加" }).click();
     const dialog = page.getByRole("dialog", { name: "タスクを追加" });
     await dialog.getByRole("textbox", { name: "タイトル" }).fill(TITLE);
-    await dialog.getByRole("combobox", { name: "プロダクト" }).click();
-    await page.getByRole("option", { name: PRODUCT }).click();
-    await dialog.getByRole("combobox", { name: "リポジトリ" }).click();
-    await page.getByRole("option", { name: "acme/store-admin" }).click();
-    await dialog.getByRole("radio", { name: "不具合" }).click();
-    await dialog.getByRole("textbox", { name: /^説明/ }).fill(DESCRIPTION);
+    await dialog.getByRole("button", { name: /^プロダクト/ }).click();
+    await page.getByRole("menuitemradio", { name: PRODUCT }).click();
+    await dialog.getByRole("button", { name: /^リポジトリ/ }).click();
+    await page.getByRole("menuitemradio", { name: "acme/store-admin" }).click();
+    await dialog.getByRole("button", { name: /^種別/ }).click();
+    await page.getByRole("menuitemradio", { name: "不具合" }).click();
+    await dialog.getByRole("textbox", { name: "説明" }).fill(DESCRIPTION);
     await dialog.getByRole("button", { name: "追加", exact: true }).click();
     await expect(dialog).toBeHidden();
 

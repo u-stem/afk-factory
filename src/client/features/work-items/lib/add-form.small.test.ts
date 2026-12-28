@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addedMessage,
-  addedToastMessage,
   type AddFormValues,
   changeKind,
   createDefectForm,
@@ -25,11 +24,11 @@ function formWith(overrides: Partial<AddFormValues>): AddFormValues {
 }
 
 describe("createEmptyForm", () => {
-  test("starts with the feature template and no product or repository chosen", () => {
+  test("starts with an empty description and no product or repository chosen", () => {
     expect(createEmptyForm()).toEqual({
       title: "",
       kind: "feature",
-      description: descriptionTemplate("feature"),
+      description: "",
       causedBy: null,
       pattern: null,
       factoryChooses: true,
@@ -244,15 +243,16 @@ describe("isBlankAdd", () => {
 });
 
 describe("withKind", () => {
-  test.each<[string, string]>([
-    ["untouched template", descriptionTemplate("feature")],
-    ["empty description", ""],
-  ])("swaps in the template of the new kind (%s)", (_case, description) => {
-    const values = formWith({ description });
+  test("swaps headings that nothing is written under for those of the new kind", () => {
+    const values = formWith({ description: descriptionTemplate("feature") });
 
     expect(withKind(values, "bug").description).toBe(
       descriptionTemplate("bug"),
     );
+  });
+
+  test("keeps an empty description empty", () => {
+    expect(withKind(createEmptyForm(), "bug").description).toBe("");
   });
 
   test("changes the kind", () => {
@@ -305,12 +305,6 @@ describe("changeKind", () => {
     });
   });
 
-  test("swaps in the setup template for a blank description", () => {
-    const values = changeKind(createEmptyForm(), "setup", "acme/web");
-
-    expect(values.description).toBe(descriptionTemplate("setup"));
-  });
-
   test("keeps a title the person typed", () => {
     const values = changeKind(formWith({ title: "mine" }), "setup", "acme/web");
 
@@ -338,14 +332,6 @@ describe("changeKind", () => {
 
     expect(changeKind(edited, "feature", "acme/web").title).toBe(
       "acme/web 設定",
-    );
-  });
-
-  test("restores the feature template when leaving setup with a blank description", () => {
-    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
-
-    expect(changeKind(setup, "feature", "acme/web").description).toBe(
-      descriptionTemplate("feature"),
     );
   });
 
@@ -540,19 +526,11 @@ describe("settleProductOnOpen", () => {
   });
 });
 
-describe("addedToastMessage", () => {
+describe("addedMessage", () => {
   test("quotes the title and keeps the verb apart", () => {
-    expect(addedToastMessage("Reset password")).toEqual({
+    expect(addedMessage("Reset password")).toEqual({
       quoted: "Reset password",
       after: "を追加しました",
     });
-  });
-});
-
-describe("addedMessage", () => {
-  test("quotes the title in the added message", () => {
-    expect(addedMessage("Reset password")).toBe(
-      "「Reset password」を追加しました",
-    );
   });
 });

@@ -5,10 +5,8 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  documentToggleHandler,
   factoryChoiceNote,
   factoryChoicePending,
-  factoryChoiceToggleHandler,
   factoryChoosesPattern,
   locksPattern,
   patternChoiceOf,
@@ -18,6 +16,7 @@ import {
   shownPatternOf,
   showsFactoryChoice,
   showsPatternField,
+  withDocumentToggled,
 } from "@/client/features/work-items/lib/work-item-pattern";
 import {
   locksPattern as serverLocksPattern,
@@ -28,8 +27,6 @@ import {
   WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
 import type { WorkItemSource } from "@/shared/api-types";
-import type { FlowPattern } from "@/shared/flow-pattern";
-import type { GateDocument } from "@/shared/gate-document-text";
 
 describe("showsPatternField", () => {
   test.each<[WorkItemKind, boolean]>([
@@ -179,26 +176,6 @@ describe("factoryChoosesPattern", () => {
   });
 });
 
-describe("factoryChoiceToggleHandler", () => {
-  const passed = (checked: boolean | "indeterminate"): readonly boolean[] => {
-    const received: boolean[] = [];
-    factoryChoiceToggleHandler((next) => received.push(next))(checked);
-    return received;
-  };
-
-  test("passes true when the box is checked", () => {
-    expect(passed(true)).toEqual([true]);
-  });
-
-  test("passes false when the box is cleared", () => {
-    expect(passed(false)).toEqual([false]);
-  });
-
-  test("does not treat an indeterminate box as checked", () => {
-    expect(passed("indeterminate")).toEqual([false]);
-  });
-});
-
 describe("factoryChoicePending", () => {
   test("is true while the box is on and nobody has chosen", () => {
     expect(factoryChoicePending(true, null)).toBe(true);
@@ -300,51 +277,20 @@ describe("patternOfKind", () => {
   });
 });
 
-describe("documentToggleHandler", () => {
-  const pickedBy = (
-    kind: WorkItemKind,
-    shown: FlowPattern,
-    document: GateDocument,
-    checked: boolean | "indeterminate",
-  ): readonly FlowPattern[] => {
-    const picked: FlowPattern[] = [];
-    documentToggleHandler(kind, shown, document, (pattern) =>
-      picked.push(pattern),
-    )(checked);
-    return picked;
-  };
+describe("withDocumentToggled", () => {
+  test.each([
+    ["implementation", "requirements", "requirements_first"],
+    ["requirements_first", "design", "requirements_design_first"],
+    ["requirements_design_first", "requirements", "design_first"],
+    ["design_first", "design", "implementation"],
+  ] as const)(
+    "turns %s into another pattern when the %s is toggled",
+    (shown, document, expected) => {
+      expect(withDocumentToggled("feature", shown, document)).toBe(expected);
+    },
+  );
 
-  test("picks the pattern of the requirements when the box of the requirements is checked first", () => {
-    expect(pickedBy("feature", "implementation", "requirements", true)).toEqual(
-      ["requirements_first"],
-    );
-  });
-
-  test("picks the pattern of both when the box of the design is checked next", () => {
-    expect(pickedBy("feature", "requirements_first", "design", true)).toEqual([
-      "requirements_design_first",
-    ]);
-  });
-
-  test("picks the pattern of the design alone when the box of the requirements is cleared", () => {
-    expect(
-      pickedBy("feature", "requirements_design_first", "requirements", false),
-    ).toEqual(["design_first"]);
-  });
-
-  test("picks the default pattern when the last box is cleared", () => {
-    expect(pickedBy("feature", "design_first", "design", false)).toEqual([
-      "implementation",
-    ]);
-  });
-
-  test("does not treat an indeterminate box as checked", () => {
-    expect(
-      pickedBy("feature", "implementation", "design", "indeterminate"),
-    ).toEqual(["implementation"]);
-  });
-
-  test("picks nothing when the kind has no pattern for the combination", () => {
-    expect(pickedBy("setup", "setup", "design", true)).toEqual([]);
+  test("finds nothing when the kind has no pattern for the combination", () => {
+    expect(withDocumentToggled("setup", "setup", "design")).toBeUndefined();
   });
 });

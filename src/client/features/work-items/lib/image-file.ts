@@ -28,9 +28,6 @@ function megabytes(bytes: number): string {
   return `${bytes / (1024 * 1024)} MB`;
 }
 
-/** 画像を付けるボタンに添える文。 */
-export const IMAGE_FIELD_NOTE = `貼り付けるか、ここに落としても付けられます。${MEDIA_TYPE_LIST} を${IMAGE_LIMITS.count}枚まで、1枚 ${megabytes(IMAGE_LIMITS.bytes)} まで。`;
-
 /** 画像を付けられない理由。コードと `max` は、サーバーの画像の誤りと同じである。 */
 type ImageRefusalReason =
   | { readonly code: "unsupported_type" }

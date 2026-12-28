@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   IMAGE_ACCEPT,
-  IMAGE_FIELD_NOTE,
   IMAGE_LIMITS,
   imageMediaTypeOf,
   imageRefusalText,
@@ -148,13 +147,7 @@ describe("readImageFiles", () => {
   });
 });
 
-describe("the texts of the image field", () => {
-  test("states the types and the limits", () => {
-    expect(IMAGE_FIELD_NOTE).toBe(
-      "貼り付けるか、ここに落としても付けられます。PNG、JPEG、GIF、WebP を5枚まで、1枚 5 MB まで。",
-    );
-  });
-
+describe("the reasons an image is refused", () => {
   test.each([
     [
       { code: "unsupported_type" } as const,

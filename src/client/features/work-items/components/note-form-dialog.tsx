@@ -170,6 +170,8 @@ export function NoteFormDialog({
                 visible={!form.blank}
                 disabled={form.saving}
                 onClick={onDiscard}
+                // 文字の左端を、上の欄と揃える。
+                className="-ml-4"
               />
             )}
             <FooterMessageRow
