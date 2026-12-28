@@ -138,7 +138,8 @@ test("the bar and the side column do not move when the page starts to scroll", a
 // 画面の倍率が端数のとき、枠の線と帯の境にすき間ができ、流れる本文が透けることがある。
 for (const deviceScaleFactor of [1.8, 2, 2.2]) {
   test.describe(`at ${deviceScaleFactor} pixels per point`, () => {
-    test.use({ deviceScaleFactor });
+    // 本文の列の左に、比べる余白が 80px より広く空く幅にする。
+    test.use({ deviceScaleFactor, viewport: { width: 1440, height: 900 } });
 
     test("the text that runs under the bar does not show above it", async ({
       page,

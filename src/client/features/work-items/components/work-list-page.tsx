@@ -77,7 +77,6 @@ export function WorkListPage({
   const hasBeenEmpty = useHasBeenEmpty(open ? 1 : 0);
   return (
     <Page
-      wide
       title={title}
       toolbar={
         // 主な操作(塗った追加のボタン)を右端に置き、補う操作をその左に並べる。

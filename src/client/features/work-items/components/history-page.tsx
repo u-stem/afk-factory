@@ -60,7 +60,7 @@ export function HistoryPage({
   const { showMore, forget } = useDoneShowMore(items, limit, onShowMore);
   const end = doneListEnd(hasMore, limit);
   return (
-    <Page wide back={back} title={title}>
+    <Page back={back} title={title}>
       <div className="flex h-9 items-end justify-end">
         {finishedCount > 0 && (
           <DoneFilterSelect
