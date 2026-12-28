@@ -20,6 +20,7 @@ import {
   CLAIM_FILES_MAX,
   claimJudgePrompt,
 } from "@/server/application/run-work-item-claim-prompts";
+import { conditionsPrompt } from "@/server/application/run-work-item-conditions-prompts";
 import {
   coordinationPrompt,
   coordinationReportPrompt,
@@ -104,6 +105,7 @@ import {
   setupPrTextPrompt,
 } from "@/server/application/run-work-item-setup-prompts";
 import type { CombinedChanges } from "@/server/application/run-work-item-siblings";
+import { NO_MEASURE } from "@/server/application/split-parent-records";
 import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import {
@@ -1444,6 +1446,22 @@ export const PROMPT_TARGETS = {
   patternRoutingPrompt: (sample) => [
     patternRoutingPrompt(
       { ...itemOf(sample), imageCount: sample.number },
+      sampleNonce,
+    ),
+  ],
+  // 要件のないタスクと、親の要件を引き継いだサブタスク。
+  conditionsPrompt: (sample) => [
+    conditionsPrompt(itemOf(sample), NO_MEASURE, sampleNonce),
+    conditionsPrompt(
+      itemOf(sample),
+      {
+        summary: sample.word,
+        acceptanceCriteria: [sample.word],
+        constraints: [sample.word],
+        outOfScope: [sample.word],
+        openQuestions: [sample.word],
+        inherited: true,
+      },
       sampleNonce,
     ),
   ],

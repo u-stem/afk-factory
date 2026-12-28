@@ -90,6 +90,32 @@ function entryIdOf(offset: number, index: number): string {
   return `${offset}:${index}`;
 }
 
+// 会話の古い部分を、自動で要約に置き換えた印。形は claude 2.1.358 の出力で確かめた。
+const SUMMARY_SUBTYPE = "compact_boundary";
+const summarySchema = z.object({
+  type: z.literal("system"),
+  subtype: z.literal(SUMMARY_SUBTYPE),
+  session_id: z.string(),
+});
+
+/**
+ * stream-json の1行が、会話を要約に置き換えた印なら、そのセッションの ID を読む。
+ *
+ * 出力の全体を調べるときに使うので、印の語を含まない行は、JSON として読まない。
+ *
+ * @param line 改行を除いた1行。
+ * @returns セッションの ID。印でない行と、壊れた行は undefined。
+ */
+export function summarisedSessionOf(line: string): string | undefined {
+  if (!line.includes(SUMMARY_SUBTYPE)) return undefined;
+  try {
+    const parsed = summarySchema.safeParse(JSON.parse(line));
+    return parsed.success ? parsed.data.session_id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * stream-json の1行から、作業ログの素材を読む。
  *

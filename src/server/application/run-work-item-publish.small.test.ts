@@ -227,6 +227,7 @@ function setUp(options: Options = {}) {
       prePrReviews,
       claimChecks,
       workLog: {
+        countSummaries: async () => 0,
         read: async (runId) => {
           options.onLogRead?.();
           const found = options.workLogs?.[runId] ?? {
