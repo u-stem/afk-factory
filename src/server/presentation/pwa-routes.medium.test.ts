@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 import { z } from "zod";
 
+import { ACCENT_IDS } from "@/client/lib/accent";
+import { ACCENT_LINKS, inAccent } from "@/client/lib/accent-icons";
 import { parseNavigateMessage } from "@/client/lib/notification-message";
 import { THEME_COLORS } from "@/client/lib/theme";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
@@ -12,9 +15,18 @@ const PWA_DIR = new URL("../../client/pwa/", import.meta.url);
 const INDEX_HTML = new URL("../../client/index.html", import.meta.url);
 
 const routes = createPwaRoutes(PWA_DIR);
-const routeByPath = new Map<string, () => Promise<Response>>(
-  Object.entries(routes),
-);
+type Path = keyof typeof routes;
+const isPath = (path: string): path is Path => Object.hasOwn(routes, path);
+
+// 画面が指す URL(パスと問い合わせ)で、ルートを呼ぶ。
+async function get(url: string): Promise<Response> {
+  const { pathname } = new URL(url, ORIGIN);
+  if (!isPath(pathname)) throw new Error(`No route: ${pathname}`);
+  return routes[pathname](new Request(new URL(url, ORIGIN)));
+}
+
+const bytesOf = async (body: Blob | Response) =>
+  Buffer.from(await body.arrayBuffer()).toString("base64");
 
 const manifestSchema = z.object({
   name: z.string(),
@@ -40,11 +52,12 @@ describe("the routes of the service worker, the manifest and the icons", () => {
   test.each([
     ["/sw.js", "text/javascript; charset=utf-8"],
     ["/manifest.webmanifest", "application/manifest+json"],
+    ["/apple-touch-icon.png", "image/png"],
     ["/icon-192.png", "image/png"],
     ["/icon-512.png", "image/png"],
     ["/icon-maskable-512.png", "image/png"],
   ] as const)("serves %s with its content type", async (path, type) => {
-    const response = await routes[path]();
+    const response = await get(path);
 
     expect(response.headers.get("Content-Type")).toBe(type);
   });
@@ -52,19 +65,51 @@ describe("the routes of the service worker, the manifest and the icons", () => {
   test.each([
     "/sw.js",
     "/manifest.webmanifest",
+    "/apple-touch-icon.png",
     "/icon-192.png",
     "/icon-512.png",
     "/icon-maskable-512.png",
   ] as const)("asks the browser to check %s every time", async (path) => {
-    const response = await routes[path]();
+    const response = await get(path);
 
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
   });
 });
 
+describe("the images in the accent", () => {
+  test("exist for every accent", () => {
+    const folders = readdirSync(new URL("icons/", PWA_DIR), {
+      withFileTypes: true,
+    }).filter((entry) => entry.isDirectory());
+
+    expect(folders.map(({ name }) => name).sort()).toEqual(
+      [...ACCENT_IDS].sort(),
+    );
+  });
+
+  test("are the ones of the asked accent", async () => {
+    const pink = Bun.file(new URL("icons/pink/icon-192.png", PWA_DIR));
+
+    expect(await bytesOf(await get("/icon-192.png?accent=pink"))).toBe(
+      await bytesOf(pink),
+    );
+  });
+
+  test.each(["", "?accent=", "?accent=black", "?accent=../blue", "?accent=."])(
+    "are the default ones for %p",
+    async (query) => {
+      const blue = Bun.file(new URL("icons/blue/icon-192.png", PWA_DIR));
+
+      expect(await bytesOf(await get(`/icon-192.png${query}`))).toBe(
+        await bytesOf(blue),
+      );
+    },
+  );
+});
+
 describe("the manifest", () => {
-  async function readManifest() {
-    const response = await routes["/manifest.webmanifest"]();
+  async function readManifest(query = "") {
+    const response = await get(`/manifest.webmanifest${query}`);
     return manifestSchema.parse(await response.json());
   }
 
@@ -91,14 +136,22 @@ describe("the manifest", () => {
     const declared: string[] = [];
     const actual: string[] = [];
     for (const icon of manifest.icons) {
-      const response = await routeByPath.get(icon.src)?.();
+      const response = await get(icon.src);
       declared.push(icon.sizes);
-      actual.push(
-        pngSize(new Uint8Array((await response?.arrayBuffer()) ?? [])),
-      );
+      actual.push(pngSize(new Uint8Array(await response.arrayBuffer())));
     }
 
     expect(declared).toEqual(actual);
+  });
+
+  test("points to the icons of the accent it was asked in", async () => {
+    const { icons } = await readManifest("?accent=pink");
+
+    expect(icons.map(({ src }) => src)).toEqual([
+      "/icon-192.png?accent=pink",
+      "/icon-512.png?accent=pink",
+      "/icon-maskable-512.png?accent=pink",
+    ]);
   });
 
   test("offers a maskable icon", async () => {
@@ -109,19 +162,39 @@ describe("the manifest", () => {
 });
 
 describe("index.html", () => {
-  test("adds the manifest before the page renders", async () => {
+  // 色を替えたときに指し直す側(`use-accent-icons.ts`)と、同じリンクを足す。
+  test("adds the links that follow the accent, before the page renders", async () => {
     const html = await Bun.file(INDEX_HTML).text();
+    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+      .map(([, body = ""]) => body)
+      .find((body) => body.includes('createElement("link")'));
+    const added: Record<string, string> = {};
+    runInNewContext(script ?? "", {
+      document: {
+        documentElement: { dataset: { accent: "pink" } },
+        createElement: () => ({ rel: "", href: "" }),
+        head: {
+          append: (link: { rel: string; href: string }) => {
+            added[link.rel] = link.href;
+          },
+        },
+      },
+    });
 
-    expect(html).toContain('link.href = "/manifest.webmanifest";');
+    expect(added).toEqual(
+      Object.fromEntries(
+        ACCENT_LINKS.map(({ rel, path }) => [rel, inAccent(path, "pink")]),
+      ),
+    );
   });
 
-  // iOS は、ホーム画面に足したアプリのアイコンに、これだけを使う。ないと、題名の1文字目になる。
+  // iOS は、ホーム画面のアイコンに、これだけを使う。ないと、題名の1文字目になる。
   test("gives the Home Screen of a phone an icon of its size", async () => {
-    const html = await Bun.file(INDEX_HTML).text();
-    const href = /rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1] ?? "";
-    const icon = Bun.file(new URL(href, INDEX_HTML));
+    const response = await get("/apple-touch-icon.png?accent=pink");
 
-    expect(pngSize(new Uint8Array(await icon.arrayBuffer()))).toBe("180x180");
+    expect(pngSize(new Uint8Array(await response.arrayBuffer()))).toBe(
+      "180x180",
+    );
   });
 
   // 画面の見本の枠が、リンクで外へ移るのを止める(`mockupDocument`)。
@@ -166,7 +239,7 @@ async function runServiceWorker(options: {
       listeners.set(type, listener);
     },
   };
-  const source = await (await routes["/sw.js"]()).text();
+  const source = await (await get("/sw.js")).text();
   runInNewContext(source, { self, URL });
 
   const waits: Promise<unknown>[] = [];
@@ -190,7 +263,7 @@ async function runServiceWorker(options: {
 
 describe("the service worker", () => {
   test("is plain JavaScript", async () => {
-    const source = await (await routes["/sw.js"]()).text();
+    const source = await (await get("/sw.js")).text();
 
     expect(source).not.toContain("declare");
   });

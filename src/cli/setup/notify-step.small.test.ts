@@ -553,7 +553,7 @@ describe("on a terminal", () => {
       });
 
       expect(outcomes.map((outcome) => outcome.next?.[0])).toEqual([
-        `アイコンの画像がありません: ${ROOT}/src/client/pwa/icon-512.png`,
+        `アイコンの画像がありません: ${ROOT}/src/client/pwa/icons/blue/icon-512.png`,
       ]);
     });
 

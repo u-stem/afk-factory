@@ -2,10 +2,24 @@ import { useEffect } from "react";
 
 import { useAccent } from "@/client/hooks/use-accent";
 import { faviconSvg } from "@/client/lib/accent-favicon";
+import { ACCENT_LINKS, inAccent } from "@/client/lib/accent-icons";
 
-/** favicon の月を、今のアクセント色に合わせる。アプリに1つだけ置く。 */
-export function useAccentFavicon() {
+/**
+ * アイコンの月を、今のアクセント色に合わせる。アプリに1つだけ置く。
+ *
+ * favicon は、その場で描き直す。アプリとして足すときのアイコンは、その色の画像を指し直す。
+ */
+export function useAccentIcons() {
   const { accent } = useAccent();
+
+  useEffect(() => {
+    for (const { rel, path } of ACCENT_LINKS) {
+      const link = document.querySelector<HTMLLinkElement>(
+        `link[rel="${rel}"]`,
+      );
+      if (link !== null) link.href = inAccent(path, accent);
+    }
+  }, [accent]);
 
   useEffect(() => {
     const apply = () => {

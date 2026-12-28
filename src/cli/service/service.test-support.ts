@@ -38,7 +38,7 @@ export const BUN = "/Users/example/.mise/bin/bun";
 export const TOOLS_DIR = "/Users/example/bin";
 
 /** 偽のチェックアウトにある、アイコンの画像の場所。 */
-export const ICON = `${ROOT}/src/client/pwa/icon-512.png`;
+export const ICON = `${ROOT}/src/client/pwa/icons/blue/icon-512.png`;
 
 /** 偽のアイコンの画像の中身。 */
 const ICON_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]);

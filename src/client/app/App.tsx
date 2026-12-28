@@ -8,7 +8,7 @@ import { startSignIn } from "@/client/app/start-sign-in";
 import { Diagram } from "@/client/components/diagram";
 import { DiagramProvider } from "@/client/components/diagram-slot";
 import { NavigationProgress } from "@/client/components/navigation-progress";
-import { useAccentFavicon } from "@/client/hooks/use-accent-favicon";
+import { useAccentIcons } from "@/client/hooks/use-accent-icons";
 
 // ほかのページの `<iframe>` に埋め込まれているか。
 // 埋め込まれた画面からの要求は同じオリジンになるので、重ねて押させる攻撃(クリックジャッキング)を、サーバーの検査では断れない。
@@ -22,7 +22,7 @@ const isFramed = window.top !== window.self;
 if (!isFramed) startSignIn();
 
 export function App() {
-  useAccentFavicon();
+  useAccentIcons();
 
   if (isFramed) return <FramedPage />;
 

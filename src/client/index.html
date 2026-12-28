@@ -25,8 +25,6 @@
       media="(prefers-color-scheme: dark)"
     />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
-    <!-- iOS は、ホーム画面のアイコンに、manifest のアイコンではなくこれを使う。角は iOS が丸めるので、丸めていない絵にする。 -->
-    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
     <script>
       // 描画前にテーマとアクセント色を当てて、読み込み時の色のちらつきを防ぐ。
       // キーと値は src/client/lib/theme.ts と src/client/lib/accent.ts に揃える。
@@ -73,13 +71,21 @@
     </script>
     <script>
       // 通知をアプリの名前とアイコンで出すため、manifest を足して、Chrome からインストールできるようにする。
+      // iOS は、ホーム画面のアイコンに、manifest のアイコンではなく apple-touch-icon を使う。
+      // どちらも、選ばれたアクセント色のものを指す。色を替えたときは、use-accent-icons.ts が指し直す。
       // `<link>` には書かない。Bun の HTML の取り込みが、href をファイルとして解決しようとして、ビルドが失敗するため。
       // 配る道は src/server/presentation/pwa-routes.ts で、ハッシュのない決まったパスで返す。
       {
-        const link = document.createElement("link");
-        link.rel = "manifest";
-        link.href = "/manifest.webmanifest";
-        document.head.append(link);
+        const { accent } = document.documentElement.dataset;
+        for (const [rel, path] of [
+          ["manifest", "/manifest.webmanifest"],
+          ["apple-touch-icon", "/apple-touch-icon.png"],
+        ]) {
+          const link = document.createElement("link");
+          link.rel = rel;
+          link.href = `${path}?accent=${accent}`;
+          document.head.append(link);
+        }
       }
     </script>
     <script type="module" src="./main.tsx" async></script>
