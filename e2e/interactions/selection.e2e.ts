@@ -1,8 +1,8 @@
 /**
- * 選ぶ部品(テーマの選択、改善案の扱いの選択欄)を、キーボードで確かめる。
+ * 選ぶ部品(テーマの選択、設定の選択欄)を、キーボードで確かめる。
  *
  * テーマはこのブラウザだけの設定で、サーバーに送らない。
- * 扱いの選択欄は、開いて閉じるだけで、値は変えない。送ると、共有のサーバーの状態が変わるため。
+ * 選択欄は、開いて閉じるだけで、値は変えない。送ると、共有のサーバーの状態が変わるため。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -38,19 +38,15 @@ test("the theme is chosen with arrow keys, and is kept after a reload", async ({
 test("a select opens with Enter, lists its options and Escape keeps the value and focus", async ({
   page,
 }) => {
-  await openScreen(page, "/proposals", "改善案");
-  const select = page.getByRole("combobox", { name: "案 #1 の扱い" });
-  await expect(select).toHaveText("未決");
+  await openScreen(page, "/settings/agent", "設定");
+  const select = page.getByRole("combobox", { name: "同時に進める数" });
+  const shown = await select.textContent();
 
   await select.press("Enter");
-  await expect(page.getByRole("option")).toHaveText([
-    "未決",
-    "対応する",
-    "見送る",
-  ]);
+  await expect(page.getByRole("option", { name: "1件" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   await expect(page.getByRole("listbox")).toBeHidden();
   await expect(select).toBeFocused();
-  await expect(select).toHaveText("未決");
+  await expect(select).toHaveText(shown ?? "");
 });

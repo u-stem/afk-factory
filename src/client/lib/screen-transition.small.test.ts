@@ -16,7 +16,12 @@ describe("screenTransition", () => {
     ["the list to a task", at("/", 0), at("/items/a", 1)],
     ["the menu to the settings", at("/menu", 3), at("/settings", 4)],
     ["a task to its parent", at("/items/a", 1), at("/items/b", 2)],
-    ["a proposal to its task", at("/proposals", 1), at("/items/a", 2)],
+    [
+      "the proposals to one of them",
+      at("/proposals", 1),
+      at("/proposals/3", 2),
+    ],
+    ["a proposal to its task", at("/proposals/3", 1), at("/items/a", 2)],
     ["forward in the history", at("/", 0), at("/history", 1)],
     [
       "a product to its settings",
@@ -44,6 +49,11 @@ describe("screenTransition", () => {
       "up to the menu from a screen behind it",
       at("/settings/agent", 0),
       at("/menu", 1),
+    ],
+    [
+      "up to the proposals from one opened directly",
+      at("/proposals/3", 0),
+      at("/proposals", 1),
     ],
     [
       "up to the product from its settings opened directly",

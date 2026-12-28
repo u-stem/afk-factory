@@ -91,7 +91,7 @@ export function BottomBar({
     },
   });
   const onProposals = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/proposals" }) !== false,
+    (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
   );
   const toTop = () => scrollToTop(reduceMotion);
   const stayOnList = useStayOnList("", toTop);

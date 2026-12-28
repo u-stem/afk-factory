@@ -11,19 +11,7 @@ export const AUDIT_SEVERITY_LABELS = {
   minor: "軽微",
 } as const satisfies Record<AuditSeverity, string>;
 
-/**
- * 案の扱いの並び。画面の選択肢の順である。
- *
- * サーバーの `AUDIT_PROPOSAL_TREATMENTS`(`src/server/domain/audit-proposal.ts`)を写したものである。
- * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。
- */
-export const AUDIT_TREATMENTS: readonly AuditProposalTreatment[] = [
-  "open",
-  "accepted",
-  "dismissed",
-];
-
-/** 案の扱いの呼び名。画面の選択肢と、`afkctl audits` が、同じ語で呼ぶ。 */
+/** 案の扱いの呼び名。`afkctl audits` が使う。 */
 export const AUDIT_TREATMENT_LABELS = {
   open: "未決",
   accepted: "対応する",

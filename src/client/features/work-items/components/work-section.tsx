@@ -1,5 +1,4 @@
 import {
-  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -12,9 +11,9 @@ import { Reorder } from "motion/react-m";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
+import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
 import { Phrases } from "@/client/components/phrases";
 import {
-  LIST_BOX,
   PlainList,
   type RowShared,
   TodoRow,
@@ -44,30 +43,6 @@ const WEIGHTS = {
   held: "plain",
   recent: "quiet",
 } as const;
-
-// 見出しの中身。アクセント色は、人が動く要対応にだけ付ける。
-function HeadingLabel({ id, count }: { id: ListSectionId; count: number }) {
-  const Icon = ICONS[id];
-  return (
-    <>
-      <Icon
-        aria-hidden="true"
-        className={cn(
-          "size-[15px] shrink-0",
-          id === "turn" && "text-primary-text",
-        )}
-      />
-      {LIST_SECTION_LABELS[id]}
-      {/* 最近終了したものは、いつも新しい分だけを並べるので、数を言わない。 */}
-      {id !== "recent" && (
-        <span className="font-medium text-muted-foreground tabular-nums">
-          {count}
-          <span className="sr-only">件</span>
-        </span>
-      )}
-    </>
-  );
-}
 
 /**
  * 一覧の1つの区切り。見出しと、行の並びからなる。
@@ -163,39 +138,27 @@ export function WorkSection({
       className={cn(!shared.reordering && "overflow-clip")}
     >
       <div className="pt-7">
-        <div className="flex items-center gap-2.5 pb-2 text-note">
-          <h2 id={headingId} className="flex shrink-0 font-semibold">
-            {folds ? (
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={bodyId}
-                onClick={() => setOpen((value) => !value)}
-                className="-mx-1.5 flex items-center gap-[7px] rounded-md px-1.5 py-0.5 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                <HeadingLabel id={id} count={views.length} />
-                <ChevronRightIcon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                    open && "rotate-90",
-                  )}
-                />
-              </button>
-            ) : (
-              <span className="flex items-center gap-[7px]">
-                <HeadingLabel id={id} count={views.length} />
-              </span>
-            )}
-          </h2>
-          {/* 見出しの名前に混ざらないよう、h2 の外に置く。 */}
+        <ListSectionHeading
+          id={headingId}
+          icon={ICONS[id]}
+          label={LIST_SECTION_LABELS[id]}
+          // アクセント色は、人が動く要対応にだけ付ける。
+          accent={id === "turn"}
+          // 最近終了したものは、いつも新しい分だけを並べるので、数を言わない。
+          count={id === "recent" ? undefined : views.length}
+          fold={
+            folds
+              ? { open, bodyId, onToggle: () => setOpen((value) => !value) }
+              : undefined
+          }
+        >
           {note !== undefined && (
             <p className="min-w-0 text-row-note text-muted-foreground">
               <Phrases text={note} />
             </p>
           )}
           {aside}
-        </div>
+        </ListSectionHeading>
         {folds ? (
           <div id={bodyId}>
             <BelowFieldReveal show={open}>{rows}</BelowFieldReveal>

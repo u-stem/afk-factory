@@ -57,7 +57,7 @@ export function AddWorkItemDialog(props: DialogProps) {
 }
 
 /**
- * 用意した入力から開く、タスクを追加するダイアログ。改善案の行の「タスクを足す」と、監査の指摘の「不具合のタスクを足す」が開く。
+ * 用意した入力から開く、タスクを追加するダイアログ。改善案の詳細の「タスクにする」と、監査の指摘の「不具合のタスクを足す」が開く。
  *
  * 通常のダイアログと同じ入力欄と保存の動きで、次が違う。
  * - 開くたびに、用意した入力(`AddSeed`)から始める
@@ -106,7 +106,7 @@ function AddDialog({
 }) {
   const { open, setOpen, discardFocusReturn, focusRequests } = dialog;
   const seeded = origin.kind === "seed";
-  // 用意した入力から開いたときは、押した要素がもうなければ(案の行が、区画を移ったときなど)、開いた画面が決めた先へ移す。
+  // 用意した入力から開いたときは、押した要素がもうなければ(タスクにした案の詳細から、一覧へ戻ったときなど)、開いた画面が決めた先へ移す。
   const restoreFocus = () =>
     seeded
       ? dialog.restoreFocusOr(origin.seed?.returnFocus)

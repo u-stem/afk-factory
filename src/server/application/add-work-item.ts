@@ -31,7 +31,7 @@ type AddWorkItemInput = {
   readonly recording?: boolean | undefined;
   /**
    * 足すタスクを結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
-   * 案の行の「タスクを足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
+   * 案の詳細の「タスクにする」が開くダイアログから足すときだけ、画面が渡す。MCP の入口は渡せない。
    */
   readonly auditProposal?: number | undefined;
   /** 付ける画像。並びは、付ける順。省くと付けない。決まりに合うと確かめたもの(`readWorkItemImages`)だけを渡す。 */
@@ -89,7 +89,7 @@ export function createAddWorkItem(deps: {
     if (entry.source === "mcp" && input.pattern !== undefined) {
       return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
     }
-    // 改善案との結びも、MCP の入口は持てない。人が案の行から足す操作なので、エージェントが自分で結べないようにする。
+    // 改善案との結びも、MCP の入口は持てない。人が案の詳細から足す操作なので、エージェントが自分で結べないようにする。
     if (entry.source === "mcp" && input.auditProposal !== undefined) {
       return {
         ok: false,

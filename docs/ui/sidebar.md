@@ -127,8 +127,8 @@
     - 判定の SSOT は `src/client/lib/stats-path.ts` の `staysOnStats` である
   - 畳んだサイドバーでも、同じように置く
 - 「改善案」は、「統計」の直下、プロダクトの上に置く
-  - 画面は `/proposals` で、タブを持たない（[proposals.md](./proposals.md) の「場所」）
-  - 項目は1つで、`/proposals` にいるとき、選ばれた状態にする
+  - 画面は `/proposals` と、その下の詳細である（[proposals.md](./proposals.md) の「場所」）
+  - 項目は1つで、一覧でも詳細でも、選ばれた状態にする
   - アイコンは、電球（`LightbulbIcon`）にする
     - ほかの項目のアイコンと、重ならない
   - 畳んだサイドバーでも、「統計」と同じように置く

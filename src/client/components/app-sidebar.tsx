@@ -322,8 +322,9 @@ function StatsLink() {
 }
 
 function ProposalsLink() {
+  // 改善案の詳細でも、選ばれた状態にする。
   const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/proposals" }) !== false,
+    (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
   );
 
   return <SidebarNavLink {...NAV_SCREENS.proposals} isActive={isActive} />;

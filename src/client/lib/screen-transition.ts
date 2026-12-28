@@ -29,6 +29,7 @@ const TOP_SCREENS: ReadonlySet<string> = new Set([
 // 下の帯の、どの項目に属するか。どれにも属さない画面は、それぞれが1つの組になる。
 function sectionOf(pathname: string): string {
   if (isWorkItemsPath(pathname)) return "work-items";
+  if (isScreenOrTabOf(pathname, "/proposals")) return "/proposals";
   return isMenuPath(pathname) ? "menu" : pathname;
 }
 
