@@ -99,8 +99,8 @@ export type ProductExtensionChecks = {
  * 問い合わせられなければ、取り込まず、答えも覚えない(`unverified`)。確かめられない拡張リポジトリの中身は、使わせない。
  * 判定は、拡張リポジトリごとに、読んだ既定のブランチの先頭の SHA と一緒に覚える。SHA が同じなら、読み直さない。
  * ただし、コミットにあるのに読めないファイルがあった判定は、読み出しの一時的な失敗かもしれないので、覚えない。
- * 判定は、拡張を読めるか(`readStage`)と、初期設定の項目の本体に重ねて名前がぶつからないかで決める。
- * 初期設定の項目の本体を使うのは、初期設定の skill の名前を、プロダクトの拡張が使えないようにするため。
+ * 判定は、拡張を読めるか(`readStage`)と、初期設定のタスクの本体に重ねて名前がぶつからないかで決める。
+ * 初期設定のタスクの本体を使うのは、初期設定の skill の名前を、プロダクトの拡張が使えないようにするため。
  * 取り込めなかったことと、問い合わせられなかったことは、同じ拡張リポジトリでは `BLOCKED_RECHECK_MS` に1回だけ知らせる。
  *
  * @param deps 複製の取り込み、GitHub の問い合わせ、名前の書き戻し、拡張の読み方、本体、時刻、知らせる先。
@@ -115,7 +115,7 @@ export function createProductExtensionChecks(deps: {
     fullName: string,
     sha: string,
   ) => Promise<ProductStageRead>;
-  /** 初期設定の項目に渡す本体。予約した名前を、プロダクトの拡張が使っていないかを調べるために重ねる。 */
+  /** 初期設定のタスクに渡す本体。予約した名前を、プロダクトの拡張が使っていないかを調べるために重ねる。 */
   readonly factorySetupStage: StageExtensions;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;

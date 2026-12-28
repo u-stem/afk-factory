@@ -47,7 +47,7 @@ export function createSqliteModelReviewStore(
     },
 
     add({ item, model }) {
-      // 名前と作業項目は、1つのトランザクションで書く。名前だけが残ると、知らせないまま、知らせ済みになるため。
+      // 名前とタスクは、1つのトランザクションで書く。名前だけが残ると、知らせないまま、知らせ済みになるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
         (tx) => {

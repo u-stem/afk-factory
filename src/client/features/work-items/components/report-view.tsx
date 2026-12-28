@@ -128,7 +128,7 @@ function Confidence({
   );
 }
 
-/** 指摘の後に置く、不具合の項目を足す操作に渡す値。 */
+/** 指摘の後に置く、不具合のタスクを足す操作に渡す値。 */
 export type DefectButtonProps = {
   readonly source: AuditDefectSource;
   readonly finding: ProductFinding;
@@ -138,7 +138,7 @@ export type DefectButtonProps = {
   readonly describedBy: string;
 };
 
-/** 元の項目を指せる監査の調査結果に、指摘ごとに置く操作。 */
+/** 元のタスクを指せる監査の調査結果に、指摘ごとに置く操作。 */
 export type DefectAction = {
   readonly source: AuditDefectSource;
   // ボタンは呼ぶ側が渡す。ここから読み込むと、トーストなど、画面の状態まで読み込むことになる。
@@ -205,7 +205,7 @@ function ListSection({
  * - 結論: 答え。すぐ下に、確信度と理由を1行で添える(`Confidence`)。その下に、確かめていないこと(h3)と、次の一手(h3)を置く
  * - 調査内容: 1件ごとに、題(h3)、本文(Markdown)、参照の並びを置く。題が空の件は、題の見出しを付けず、本文と参照だけを置く。件がなければ、章ごと出さない
  * - 項目のない節は、見出しごと出さない
- * - `defect` があれば(元の項目を指せる監査)、直す所がプロダクトのコードの指摘の後に、「不具合の項目を足す」を置く
+ * - `defect` があれば(元のタスクを指せる監査)、直す所がプロダクトのコードの指摘の後に、「不具合のタスクを足す」を置く
  * - 決まった形で書けなかった報告(`unstructured`): 結論の欄の平文を、本文として出す。章の見出しは付けない
  *
  * 見出しの `id` は、目次の移動先と現在地の印に使う(`REPORT_IDS`、`findingId`)。

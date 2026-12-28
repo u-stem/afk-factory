@@ -77,7 +77,7 @@ describe("continuationWaitOf", () => {
 });
 
 describe("continuationBlocksOf", () => {
-  // 重なりの印と、渡した確かめの印を持つ項目の、出す理由。
+  // 重なりの印と、渡した確かめの印を持つタスクの、出す理由。
   function reasonOf(
     check: "no_push" | "missing_config" | null,
     wait: ContinuationWait | null,

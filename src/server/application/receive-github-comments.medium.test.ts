@@ -77,7 +77,7 @@ function content(meta: GithubCommentMeta): GithubCommentContent {
   };
 }
 
-// 確認待ちで、PR(7番)を作った実行 run-1 が、`HEAD` を push した項目を足す。
+// 確認待ちで、PR(7番)を作った実行 run-1 が、`HEAD` を push したタスクを足す。
 function inReviewItem() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);

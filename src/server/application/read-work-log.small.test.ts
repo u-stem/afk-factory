@@ -106,7 +106,7 @@ function readWorkLog(
     readonly errors?: unknown[];
   } = {},
 ) {
-  // 展開は、`undefined` を明示した項目も上書きする。項目も実行もない場合を渡すため。
+  // 展開は、`undefined` を明示した項目も上書きする。タスクも実行もない場合を渡すため。
   const given = {
     item: ITEM,
     run: RUN,

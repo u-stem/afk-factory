@@ -15,7 +15,7 @@ import type { CloseReason } from "@/server/domain/run";
  * 閉じてやり直せなかった理由。
  *
  * `not_retryable` 以外は、PR を閉じて中止にするまでの理由で、`CloseRefusal` にある。
- * `not_retryable` は、PR を閉じて項目を中止にした後に、やり直せなかった。項目は中止のまま残る。
+ * `not_retryable` は、PR を閉じてタスクを中止にした後に、やり直せなかった。タスクは中止のまま残る。
  */
 type CloseAndRetryRefusal = CloseRefusal | "not_retryable";
 
@@ -31,16 +31,16 @@ export type CloseAndRetryWorkItem = (
 const NOT_RETRYABLE = { ok: false, reason: "not_retryable" } as const;
 
 /**
- * 確認待ちの作業項目の PR を閉じ、最初からやり直すユースケースを作る。
+ * 確認待ちのタスクの PR を閉じ、最初からやり直すユースケースを作る。
  *
  * 次の2つを、この順に行う。
- * 1. PR を閉じ、項目を中止にする(`createCloseWorkItemPullRequest`)。守る条件と、競合したときの扱いは、そちらにある。
- * 2. 中止の項目に対する「やり直す」(`retry`)を行う。作業のフォルダの片付けと、着手待ちに戻すのは、そちらが行う。
- * 2 が失敗しても、項目は中止のまま、閉じた理由とともに残る。普通の「やり直す」で、続きを行える。この失敗は `not_retryable` で知らせる。
- * 項目の種別は問わない。やり直し(`retry`)が、初期設定の項目も受けるため。
- * 項目を中止にした後の await は、`retry` の中の worktree の片付けだけである。
+ * 1. PR を閉じ、タスクを中止にする(`createCloseWorkItemPullRequest`)。守る条件と、競合したときの扱いは、そちらにある。
+ * 2. 中止のタスクに対する「やり直す」(`retry`)を行う。作業のフォルダの片付けと、着手待ちに戻すのは、そちらが行う。
+ * 2 が失敗しても、タスクは中止のまま、閉じた理由とともに残る。普通の「やり直す」で、続きを行える。この失敗は `not_retryable` で知らせる。
+ * タスクの種別は問わない。やり直し(`retry`)が、初期設定のタスクも受けるため。
+ * タスクを中止にした後の await は、`retry` の中の worktree の片付けだけである。
  *
- * @param deps 作業項目と実行の保存先、PR の ports、やり直す関数、時刻の ports、失敗を記録する関数。
+ * @param deps タスクと実行の保存先、PR の ports、やり直す関数、時刻の ports、失敗を記録する関数。
  *   `retry` は、`createRetryWorkItem` が作ったもの。重ねて書かず、そのまま使う。
  *   `onError` は、PR を閉じられなかった理由と、やり直しが投げた例外を記録する。
  * @returns 閉じて中止にするまでに断られれば、その理由を、閉じた後にやり直せなければ `not_retryable` を、できたら成功を返す関数。
@@ -61,12 +61,12 @@ export function createCloseAndRetryWorkItem(deps: {
 }): CloseAndRetryWorkItem {
   const closeWorkItemPullRequest = createCloseWorkItemPullRequest(deps);
 
-  // 中止にした後は、やり直せなくても、項目も閉じた理由も残す。人が、普通の「やり直す」で続ける。
+  // 中止にした後は、やり直せなくても、タスクも閉じた理由も残す。人が、普通の「やり直す」で続ける。
   const retryAfterFinish = async (id: string) => {
     try {
       const retried = await deps.retry(id, "human");
       if (retried.ok) return { ok: true } as const;
-      // 確認待ちの項目は、サブ項目に分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
+      // 確認待ちのタスクは、サブタスクに分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
       return retried.reason === "split_not_retryable"
         ? NOT_RETRYABLE
         : ({ ok: false, reason: retried.reason } as const);

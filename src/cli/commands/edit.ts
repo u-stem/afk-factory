@@ -38,7 +38,7 @@ import {
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
-// 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
+// 同じタスクを、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
 function exclusive(args: ParsedArgs, choose: string, clear: string): void {
   if (args.values[choose] !== undefined && flagOption(args, clear)) {
     throw usageError(
@@ -107,7 +107,7 @@ const labelsOf = (fields: readonly Confirmed[]): string =>
   fields.map((field) => field.label).join("と");
 
 // 古いサーバーは、知らない `startAfter` と `recording` を黙って捨て、ほかの欄だけを直す。
-// 頼んだとおりに記録されたかを、読み戻した項目で確かめ、記録された値を出す。違っていれば失敗にする。
+// 頼んだとおりに記録されたかを、読み戻したタスクで確かめ、記録された値を出す。違っていれば失敗にする。
 async function confirmRecorded(
   context: Context,
   id: string,
@@ -118,7 +118,7 @@ async function confirmRecorded(
   const updated = await readBack(context, id);
   if (updated === undefined) {
     context.io.err(
-      `項目を読み戻せなかったので、${labelsOf(fields)}が変わったかは確かめていません。afkctl show で確かめてください。\n`,
+      `タスクを読み戻せなかったので、${labelsOf(fields)}が変わったかは確かめていません。afkctl show で確かめてください。\n`,
     );
     return;
   }
@@ -183,7 +183,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
   if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
-      "変える項目を指定してください。",
+      "変えるタスクを指定してください。",
       "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by、--start-after などで指定できます。",
     );
   }
@@ -222,8 +222,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const editCommand: CommandSpec = {
   name: "edit",
   group: "足す・直す",
-  summary: "作業項目のタイトル、種別、パターン、説明などを直す",
-  positionals: [{ name: "項目", candidates: "item" }],
+  summary: "タスクのタイトル、種別、パターン、説明などを直す",
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: {
     title: {
       type: "string",
@@ -272,7 +272,10 @@ export const editCommand: CommandSpec = {
     },
     "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
     "caused-by": CAUSED_BY_OPTION,
-    "no-caused-by": { type: "boolean", description: "原因の項目の結びを外す" },
+    "no-caused-by": {
+      type: "boolean",
+      description: "原因のタスクの結びを外す",
+    },
     "start-after": START_AFTER_OPTION,
     "no-start-after": { type: "boolean", description: "開始日時を消す" },
     recording: RECORDING_OPTION,
@@ -307,7 +310,7 @@ export const editCommand: CommandSpec = {
       "afkctl edit 16 --no-start-after",
       "開始日時を消し、すぐ始められるようにする",
     ],
-    ["afkctl edit 31 --caused-by 16", "不具合 31 の原因を項目 16 にする"],
+    ["afkctl edit 31 --caused-by 16", "不具合 31 の原因をタスク 16 にする"],
     [
       "afkctl edit 31 --kind feature --no-caused-by",
       "種別を変えるときは、原因の結びを外す",

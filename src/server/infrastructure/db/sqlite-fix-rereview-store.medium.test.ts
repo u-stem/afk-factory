@@ -100,7 +100,7 @@ function workItem(
   };
 }
 
-// 元の項目(確認待ち)と、PR を作った実行と、指摘を運んだ修正の実行を足す。
+// 元のタスク(確認待ち)と、PR を作った実行と、指摘を運んだ修正の実行を足す。
 function addOrigin() {
   createSqliteWorkItemRepository(db).add(workItem("origin"));
   const runs = createSqliteRunRepository(db);
@@ -122,7 +122,7 @@ function addOrigin() {
   });
 }
 
-// 確認待ちのレビューの項目と、成功で終わった実行と、実行の記録を足す。PR の記録は、この項目を指す。
+// 確認待ちのレビューのタスクと、成功で終わった実行と、実行の記録を足す。PR の記録は、このタスクを指す。
 function addReview(attempt = 1, status = "reported") {
   const items = createSqliteWorkItemRepository(db);
   if (items.findById("review") === undefined) {
@@ -955,7 +955,7 @@ describe("finishWithoutRereview", () => {
   });
 });
 
-// 指摘を直した後に、再レビューを省いて完了にした項目を足す。
+// 指摘を直した後に、再レビューを省いて完了にしたタスクを足す。
 function skipRereview(): string {
   addOrigin();
   const reviewRunId = addReview();

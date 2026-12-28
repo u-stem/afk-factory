@@ -24,7 +24,7 @@ AFK Factory を使い始めるまでの手順です。
     - 書かないと、GitHub が `GH007` で push を断ることがあります
     - 拡張リポジトリを新しく作るときは、作った後の最初の push が断られます
 - GitHub のアカウント
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントで作業項目を進めるときだけ）
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントでタスクを進めるときだけ）
 
 ## インストール
 
@@ -103,7 +103,7 @@ mise trust <リポジトリ>/mise.toml
 - `gh auth login` でブラウザからログインしたときは、そのまま使えます
 - `GH_TOKEN` などで fine-grained のトークンを使うときは、Actions の「Read and write」を付けます
 - 権限がなければ、流し直さずに、CI が落ちたことを通知します
-  - 項目の画面と `afkctl show` は、権限を確かめるよう案内します
+  - タスクの画面と `afkctl show` は、権限を確かめるよう案内します
 
 GitHub の認証は `gh` に任せ、ファクトリーは GitHub の認証情報を持ちません。
 
@@ -112,11 +112,11 @@ GitHub の認証は `gh` に任せ、ファクトリーは GitHub の認証情�
 
 `betterleaks` も、`mise install` で入ります。
 push の前の秘密の値の走査に使います（[safety.md](./safety.md)）。
-`betterleaks` が見つからないか、版が違うと、作業項目に着手しません。
+`betterleaks` が見つからないか、版が違うと、タスクに着手しません。
 
 ## ログイン
 
-エージェントで作業項目を進めるときは、ファクトリー専用の Claude のログインを、最初に一度だけ行います。
+エージェントでタスクを進めるときは、ファクトリー専用の Claude のログインを、最初に一度だけ行います。
 ふだんの Claude のログインと分ける理由は、[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」にあります。
 ファクトリーがこのログインをどう使うかも、同じ節にあります。
 

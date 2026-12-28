@@ -1,19 +1,19 @@
 import type { InReviewRun } from "@/server/application/ports/run-repository";
 import { followsPullRequest } from "@/server/domain/work-item";
 
-/** 確認待ちの項目の PR。PR を作った実行と、その PR の番号。 */
+/** 確認待ちのタスクの PR。PR を作った実行と、その PR の番号。 */
 export type InReviewPullRequest = {
   readonly run: InReviewRun;
   readonly number: number;
 };
 
 /**
- * 確認待ちの項目の、今の PR を選ぶ。
+ * 確認待ちのタスクの、今の PR を選ぶ。
  *
- * 項目ごとに、新しい順で最初の実行を、今の PR を作った実行とする。PR を作る流れでない項目(初期設定と調査)と、PR の番号のない実行は含めない。
+ * タスクごとに、新しい順で最初の実行を、今の PR を作った実行とする。PR を作る流れでないタスク(初期設定と調査)と、PR の番号のない実行は含めない。
  * GitHub のコメントの受け取りが対象にする PR と、その止まりを知らせる対象が、同じ PR になるようにするため。
  *
- * @param runs 確認待ちの項目の、PR を作った実行。新しい順(`RunRepository.listInReview`)。
+ * @param runs 確認待ちのタスクの、PR を作った実行。新しい順(`RunRepository.listInReview`)。
  */
 export function inReviewPullRequests(
   runs: readonly InReviewRun[],

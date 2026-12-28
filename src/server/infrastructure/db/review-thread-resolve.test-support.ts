@@ -70,7 +70,7 @@ function rereviewReport(overrides: Partial<ReviewReport> = {}): ReviewReport {
 }
 
 /**
- * 製品と PR の項目(`item-1`、`PR_1`、`acme/blog#7`)と、前のレビュー(`review-1`、送った状態)と、再レビュー(`review-2`)を足す。
+ * 製品と PR のタスク(`item-1`、`PR_1`、`acme/blog#7`)と、前のレビュー(`review-1`、送った状態)と、再レビュー(`review-2`)を足す。
  *
  * @param db `openDatabase` で開いた接続。
  * @param options 足す内容。

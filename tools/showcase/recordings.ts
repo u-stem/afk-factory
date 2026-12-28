@@ -16,13 +16,13 @@ import { prRunChanges } from "./implementation";
 
 const STORE_WEB = "acme/store-web";
 
-/** 録画の見本の項目の題。 */
+/** 録画の見本のタスクの題。 */
 export const RECORDED_TITLE = "商品の一覧に、並べ替えのボタンを置く";
 
 const VIDEO = join(import.meta.dir, "recording.webm");
 
 /**
- * 操作の録画の見本の項目を足す。
+ * 操作の録画の見本のタスクを足す。
  *
  * @param context 見本を書く道具。
  */

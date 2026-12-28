@@ -178,7 +178,7 @@ export interface ReplyPostStore {
    *
    * 次をすべて満たす依頼だけを返す。
    * - 実行を始めていて、その実行が `sinceMs` 以降に、成功、失敗、中止のどれかで終わった
-   * - 作業項目が消えておらず、実行が PR を持つ
+   * - タスクが消えておらず、実行が PR を持つ
    * - GitHub のコメントから受け取った中身か、スレッドを持つレビューの指摘(`PostableFinding`)か、レビューの本文に書いた指摘(`PostableBodyFinding`)を、1つ以上持つ
    *
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
@@ -198,7 +198,7 @@ export interface ReplyPostStore {
    * 1つのコメントに書く、1つ以上の対象の、投稿を始める印を書き、GitHub を呼ぶ権利を取る。
    *
    * 確かめと書き込みは、すべての対象について、1つのトランザクションで行う。
-   * - 作業項目が消されている(依頼がない場合を含む)対象が1つでもあれば、何も書かない
+   * - タスクが消されている(依頼がない場合を含む)対象が1つでもあれば、何も書かない
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
    * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、書く権利を渡してよいとき(`canBeginReplyPost`)は、`posting` に戻し、回数を 1 足す
    * - 1つでも、記録があって試し直せない対象があれば、何も書かない
@@ -331,17 +331,17 @@ export interface ReplyPostStore {
   abandonStale(beforeMs: number, at: Date): number;
 
   /**
-   * 作業項目の、投稿の記録をすべて返す。画面が、返信の下の1行にするために使う。
+   * タスクの、投稿の記録をすべて返す。画面が、返信の下の1行にするために使う。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    */
   listByWorkItem(workItemId: string): readonly RecordedPost[];
 
   /**
    * 返信を止めた依頼を返す。人の出番になる。
    *
-   * 作業項目が確認待ちで、その依頼で始めた実行が、項目の最新の実行であるものだけ。
-   * 新しい実行が始まるか、項目が確認待ちを離れると、返さなくなる。
+   * タスクが確認待ちで、その依頼で始めた実行が、タスクの最新の実行であるものだけ。
+   * 新しい実行が始まるか、タスクが確認待ちを離れると、返さなくなる。
    */
   listHeld(): readonly HeldRequest[];
 }

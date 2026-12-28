@@ -1,7 +1,7 @@
 import type { WorkItemSource } from "@/shared/api-types";
 
-// null は、画面から作った項目。`afkctl show` は、「追加元」の行を出さない。
-// 項目の大半は画面から作るので、毎回「画面」と出すと、ほかの行より目立つ情報にならないため。
+// null は、画面から作ったタスク。`afkctl show` は、「追加元」の行を出さない。
+// タスクの大半は画面から作るので、毎回「画面」と出すと、ほかの行より目立つ情報にならないため。
 const LABELS: Record<WorkItemSource, string | null> = {
   ui: null,
   phone: "スマホ",
@@ -17,8 +17,8 @@ const LABELS: Record<WorkItemSource, string | null> = {
 /**
  * `afkctl show` の「追加元」に出す文字を決める。画面の詳細は、元の Issue か PR へのリンクだけを出す。
  *
- * @param source 項目を作った入口。
- * @returns 画面以外から作った項目の入口の名前。画面から作った項目は、行を出さないので null。
+ * @param source タスクを作った入口。
+ * @returns 画面以外から作ったタスクの入口の名前。画面から作ったタスクは、行を出さないので null。
  */
 export function sourceLabel(source: WorkItemSource): string | null {
   return LABELS[source];

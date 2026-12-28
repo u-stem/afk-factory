@@ -334,7 +334,7 @@ function assessments(): unknown {
   );
 }
 
-// 作業項目への依頼の中身。並んでいるものと、実行を始めたもの。
+// タスクへの依頼の中身。並んでいるものと、実行を始めたもの。
 function entries(): unknown {
   return db.values(
     sql`SELECT e.kind, r.run_id IS NULL FROM change_request_entries e JOIN change_requests r ON r.id = e.change_request_id ORDER BY e.rowid`,

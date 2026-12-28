@@ -57,7 +57,7 @@ function input(overrides: Partial<Input> = {}): Input {
   };
 }
 
-// 変更を確かめる項目。`canceledMidRun` は、使う側が最新の実行から決める値。
+// 変更を確かめるタスク。`canceledMidRun` は、使う側が最新の実行から決める値。
 type EditableItem = WorkItem & { readonly canceledMidRun: boolean };
 
 function workItem(): EditableItem {
@@ -79,7 +79,7 @@ function workItem(): EditableItem {
   };
 }
 
-// ALIVE_PRODUCT の WEB を選んだ、指定の状態の作業項目。
+// ALIVE_PRODUCT の WEB を選んだ、指定の状態のタスク。
 function placedItem(status: WorkItemStatus): EditableItem {
   return {
     ...workItem(),
@@ -815,7 +815,7 @@ describe("validateWorkItemChanges", () => {
   });
 
   test("judges the lock by the product the item uses, not the deleted one", () => {
-    // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、項目が使うものとみなさない。
+    // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、タスクが使うものとみなさない。
     const item = {
       ...placedItem("running"),
       productId: "product-gone",
@@ -1525,7 +1525,7 @@ describe("applyWorkItemChanges", () => {
     ).toBeUndefined();
   });
 
-  // プロダクト ALIVE_PRODUCT で、リポジトリ WEB を選んだ作業項目。
+  // プロダクト ALIVE_PRODUCT で、リポジトリ WEB を選んだタスク。
   function itemWithRepository(): WorkItem {
     return { ...workItem(), productId: ALIVE_PRODUCT, repository: WEB };
   }
@@ -1572,7 +1572,7 @@ describe("applyWorkItemChanges", () => {
   });
 });
 
-// 原因にできる項目。生きている項目だけを引ける。
+// 原因にできるタスク。生きているタスクだけを引ける。
 const CAUSE_ID = "0192ce07-0000-7000-8000-00000000c001";
 const REVIEW_ID = "0192ce07-0000-7000-8000-00000000c002";
 const GONE_ID = "0192ce07-0000-7000-8000-00000000c003";

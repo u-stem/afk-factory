@@ -143,8 +143,8 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   await expect(palette).toBeHidden();
 
   // 追加のダイアログに入力した途中で、⌘K から離席を始める。ダイアログは閉じず、幕がその上に重なる。
-  await page.getByRole("button", { name: "項目を追加" }).click();
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).click();
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await title.fill("Keep this draft");
   // ダイアログの中身を描き直し続ける。フォーカスが行き場を失った一瞬に描き直しが重なると、ダイアログの部品が外枠へフォーカスを移すため。

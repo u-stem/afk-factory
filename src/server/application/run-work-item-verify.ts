@@ -53,7 +53,7 @@ export type Verified = {
   readonly commits: string;
   /** 検証を通ったときの HEAD のコミットの SHA。push するのは、このコミット。 */
   readonly head: string;
-  /** 検証に使った設定。初期設定の項目は、エージェントが書いて、このとき読んだもの。 */
+  /** 検証に使った設定。初期設定のタスクは、エージェントが書いて、このとき読んだもの。 */
   readonly config: VerifiedConfig;
 };
 
@@ -94,7 +94,7 @@ export type VerifyOptions = {
   readonly label?: LaunchLabel;
   /**
    * 主のセッションがまだないときだけ、直しの文の前に添える文を作る。
-   * エージェントを起こさずに検証へ来た実行(`mergedCleanly`)は、直しが最初の起動になり、作業項目も依頼も知らないためである。
+   * エージェントを起こさずに検証へ来た実行(`mergedCleanly`)は、直しが最初の起動になり、タスクも依頼も知らないためである。
    */
   readonly introduction?: () => string | Promise<string>;
   /** 直させる直前に、毎回呼ぶ。 */
@@ -116,7 +116,7 @@ export type VerifyOptions = {
  * ほかの実行は、コミットがなければ、直させずに失敗にする。段階は、検証に進める前に確かめるので、そのときの実装(直しの後なら直し)のまま残す。
  * 修正の実行は、範囲の起点が HEAD の祖先でなければ(履歴を書き換えた)、検証のコマンドを流さずに、書き換える前へ戻らせる。
  *
- * 初期設定の項目は、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
+ * 初期設定のタスクは、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
  *
  * @param context 準備を終えた実行。
  * @returns 直させた回数と、検証を通ったコミットと、検証に使った設定。
@@ -182,7 +182,7 @@ export async function verifyWithFixes(
   }
 }
 
-// 直させる前の用意(`VerifyOptions.beforeFix`)をして、直しの文を作る。主のセッションがまだなければ、作業項目と依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
+// 直させる前の用意(`VerifyOptions.beforeFix`)をして、直しの文を作る。主のセッションがまだなければ、タスクと依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
 async function fixTask(
   context: RunContext,
   { introduction, beforeFix }: VerifyOptions,
@@ -428,7 +428,7 @@ async function findProblems(
       detail: "the worktree has uncommitted changes",
     });
   }
-  // 初期設定の項目は、エージェントが書いた設定を読み、その `setup` と `checks` を流す。
+  // 初期設定のタスクは、エージェントが書いた設定を読み、その `setup` と `checks` を流す。
   let config: VerifiedConfig;
   if (context.config === null) {
     const setup = await findSetupProblems(context, head, clean, (found) =>

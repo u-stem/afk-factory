@@ -115,10 +115,10 @@ import {
 } from "@/server/infrastructure/db/sqlite-run-repository";
 import { detachChecksOfItems } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 
-// 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
+// タスクの通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
 
-// 新しい項目を末尾に置く。空の表では 0 になる。
+// 新しいタスクを末尾に置く。空の表では 0 になる。
 // INSERT の文の中で読むので、読んでから書くまでの間に、他の書き込みは入らない。
 // 削除の印を付けた行も数える。消した行の並び順を新しい行が使うと、戻したときに同じ並び順が2つできるため。
 const NEXT_POSITION = sql<number>`(SELECT COALESCE(MAX(${workItems.position}), -1) + 1 FROM ${workItems})`;
@@ -133,7 +133,7 @@ function unwrap<T>(result: Result<T>, id: string): T {
 }
 
 /**
- * 作業項目に、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
+ * タスクに、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
  *
  * 効いているプロダクト(`effectiveProductId`)は、この条件で結んだ `products.id` からだけ作る。
  */
@@ -142,14 +142,14 @@ export const ALIVE_PRODUCT = and(
   isNull(products.deletedAt),
 );
 
-// 設計から分けたサブ項目か。サブ項目の表に行があるかで決める。
-// 親を完全に消すとサブ項目の行も消えるので(`purgeDeletedBefore`)、残ったサブ項目は偽になり、ふつうの項目として扱う。
+// 設計から分けたサブタスクか。サブタスクの表に行があるかで決める。
+// 親を完全に消すとサブタスクの行も消えるので(`purgeDeletedBefore`)、残ったサブタスクは偽になり、ふつうのタスクとして扱う。
 const IS_SPLIT_CHILD =
   sql`EXISTS (SELECT 1 FROM ${workItemSplitChildren} WHERE ${workItemSplitChildren.childId} = ${workItems.id})`.mapWith(
     Boolean,
   );
 
-// 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
+// 詳細で読む列。`deleted_at` をタスクの値に混ぜないよう、名指しで読む。
 // `products.id` を読むので、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。結ばずに使うと、効いているプロダクトが壊れる。
 const ITEM_COLUMNS = {
   id: workItems.id,
@@ -195,7 +195,7 @@ const SUMMARY_COLUMNS = {
   finishedAt: workItems.finishedAt,
 };
 
-/** 生きている(削除の印のない)作業項目の条件。 */
+/** 生きている(削除の印のない)タスクの条件。 */
 export const ALIVE = isNull(workItems.deletedAt);
 
 // パターンを、誰も選んでいない行。
@@ -214,10 +214,10 @@ const PATTERN_SETTLEABLE = and(
   PATTERN_UNCHOSEN,
 );
 
-/** 終わった(完了か中止の)作業項目の条件。 */
+/** 終わった(完了か中止の)タスクの条件。 */
 export const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
 
-/** 終わっていない(完了でも中止でもない)作業項目の条件。 */
+/** 終わっていない(完了でも中止でもない)タスクの条件。 */
 export const UNFINISHED = notInArray(workItems.status, [
   ...FINISHED_WORK_ITEM_STATUSES,
 ]);
@@ -320,7 +320,7 @@ export function recordStatusChange(
         .run();
     }
   }
-  // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
+  // タスクが、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
   if (change.withdrawRequests === true) {
     tx.update(changeRequests)
       .set({ withdrawnAt: change.at })
@@ -333,7 +333,7 @@ export function recordStatusChange(
       )
       .run();
   }
-  // 監査の報告が確定したときは、項目の、指摘が改善案に当たった記録を書き直す。
+  // 監査の報告が確定したときは、タスクの、指摘が改善案に当たった記録を書き直す。
   if (change.auditSightings !== undefined) {
     recordAuditSightings(tx, {
       workItemId: id,
@@ -342,7 +342,7 @@ export function recordStatusChange(
       unreadable: change.auditUnreadable ?? 0,
     });
   }
-  // 項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。
+  // タスクの開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。
   if (change.inputRequests !== undefined) {
     tx.update(inputRequests)
       .set(
@@ -381,7 +381,7 @@ export function recordStatusChange(
       )
       .run();
   }
-  // 元の Issue を閉じる予定を足す。元が Issue でない項目は、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
+  // 元の Issue を閉じる予定を足す。元が Issue でないタスクは、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
   // 閉じた理由は、状態の履歴の理由と同じ値で、予定の行に書く。閉じた後のコメントが、理由を書き分けるため。
   if (change.closeIssue === true) {
     const reason = change.reason;
@@ -422,8 +422,8 @@ export function recordStatusChange(
   if (to === "done") finishParentIfChildrenDone(tx, id, change.at);
 }
 
-// 分けたサブ項目が完了へ移ったときに、親を確かめる。
-// サブ項目の状態は、呼ぶ側が書いた後なので、今のサブ項目の状態が完了として読める。サブ項目は、さらに分けない(`isSplittable`)ので、確かめは1段で足りる。
+// 分けたサブタスクが完了へ移ったときに、親を確かめる。
+// サブタスクの状態は、呼ぶ側が書いた後なので、今のサブタスクの状態が完了として読める。サブタスクは、さらに分けない(`isSplittable`)ので、確かめは1段で足りる。
 function finishParentIfChildrenDone(
   tx: Transaction,
   childId: string,
@@ -437,9 +437,9 @@ function finishParentIfChildrenDone(
   if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
 }
 
-// まだ完全には消せない親。終わっていないサブ項目の実行が、親の要件と設計を読むため(`findSplitParentRecords`)。
-// ごみ箱のサブ項目も、この回で消えないなら数える。人が戻せるためである。
-// 失敗のサブ項目は、やり直せるので数える。中止のサブ項目は数えない。数えると、中止のサブ項目を消すまで、親を消せないためである。
+// まだ完全には消せない親。終わっていないサブタスクの実行が、親の要件と設計を読むため(`findSplitParentRecords`)。
+// ごみ箱のサブタスクも、この回で消えないなら数える。人が戻せるためである。
+// 失敗のサブタスクは、やり直せるので数える。中止のサブタスクは数えない。数えると、中止のサブタスクを消すまで、親を消せないためである。
 function parentsStillNeeded(tx: Transaction, threshold: Date) {
   const child = alias(workItems, "child");
   return tx
@@ -454,24 +454,24 @@ function parentsStillNeeded(tx: Transaction, threshold: Date) {
     );
 }
 
-// 親がサブ項目の完了待ちで、サブ項目がすべて完了なら、同じトランザクションで親を完了にする。サブ項目でも、分けていない項目でも、何もしない。
+// 親がサブタスクの完了待ちで、サブタスクがすべて完了なら、同じトランザクションで親を完了にする。サブタスクでも、分けていないタスクでも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
-// 中止か失敗のサブ項目か、ごみ箱のサブ項目が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
-// サブ項目が完了へ移るときのほかに、親かサブ項目をごみ箱から戻すときと、サブ項目を完全に消したときにも呼ぶ。
-// どれも、サブ項目はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
+// 中止か失敗のサブタスクか、ごみ箱のサブタスクが1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// サブタスクが完了へ移るときのほかに、親かサブタスクをごみ箱から戻すときと、サブタスクを完全に消したときにも呼ぶ。
+// どれも、サブタスクはもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
 function finishParentWhenChildrenDone(
   tx: Transaction,
   parentId: string,
   at: Date,
 ): void {
-  // ごみ箱のサブ項目も読む。ごみ箱のサブ項目は、完了していても、完了とみなさない(`allChildrenDone`)。
+  // ごみ箱のサブタスクも読む。ごみ箱のサブタスクは、完了していても、完了とみなさない(`allChildrenDone`)。
   const rows = tx
     .select({ status: workItems.status, deletedAt: workItems.deletedAt })
     .from(workItemSplitChildren)
     .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
     .where(eq(workItemSplitChildren.parentId, parentId))
     .all();
-  // 読めない状態のサブ項目は、完了とみなさない。黙って数から外すと、残りのサブ項目だけで親を完了にしてしまうため。
+  // 読めない状態のサブタスクは、完了とみなさない。黙って数から外すと、残りのサブタスクだけで親を完了にしてしまうため。
   const children = rows.flatMap((row) =>
     isWorkItemStatus(row.status)
       ? [{ status: row.status, deleted: row.deletedAt !== null }]
@@ -515,14 +515,14 @@ function lostCleanup(tx: Transaction, change: StatusChange): boolean {
 }
 
 /**
- * 作業項目を1行足す。並び順は末尾の値を、通し番号は次の値を振る。
+ * タスクを1行足す。並び順は末尾の値を、通し番号は次の値を振る。
  *
- * 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、呼ぶ側のトランザクションの中で呼ぶ。
- * 項目と一緒に書くものがあるときは、そのトランザクションに含める(Issue から足す項目と、その記録など)。
+ * 番号を進めてからタスクを書くまでの間に、別の書き込みが入らないよう、呼ぶ側のトランザクションの中で呼ぶ。
+ * タスクと一緒に書くものがあるときは、そのトランザクションに含める(Issue から足すタスクと、その記録など)。
  *
  * @param tx 呼ぶ側のトランザクション。
- * @param item 足す項目。
- * @param images 項目に付ける画像。並びは、付ける順。
+ * @param item 足すタスク。
+ * @param images タスクに付ける画像。並びは、付ける順。
  * @param imageFailures Issue から取り込めなかった画像の、理由ごとの枚数。理由は重ならない。
  * @returns 振った通し番号。
  */
@@ -532,7 +532,7 @@ export function insertWorkItem(
   images: readonly NewWorkItemImage[] = [],
   imageFailures: readonly WorkItemImageFailure[] = [],
 ): number {
-  // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
+  // 最後に振った番号を1つ進め、進めた値をこのタスクの番号にする。
   const counter = tx
     .insert(counters)
     .values({ name: WORK_ITEM_NUMBER, lastValue: 1 })
@@ -607,14 +607,14 @@ function matchesTerm({ text, digits }: SearchTerm) {
  * SQLite に保存する `WorkItemRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 作業項目の保存先。
+ * @returns タスクの保存先。
  */
 export function createSqliteWorkItemRepository(
   db: AppDatabase,
 ): WorkItemRepository {
   return {
     add(item, images) {
-      // 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      // 番号を進めてからタスクを書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は `move` と同じ。
       db.transaction((tx) => insertWorkItem(tx, item, images), {
         behavior: "immediate",
@@ -851,9 +851,9 @@ export function createSqliteWorkItemRepository(
             .returning({ id: workItems.id })
             .all();
           if (found.length === 0) return false;
-          // ごみ箱にある間にサブ項目がすべて完了した親は、ここで完了にする。
+          // ごみ箱にある間にサブタスクがすべて完了した親は、ここで完了にする。
           finishParentWhenChildrenDone(tx, id, restoredAt);
-          // 完了のサブ項目を戻して、残りのサブ項目もすべて完了なら、その親を完了にする。ごみ箱のサブ項目は、完了とみなさないため。
+          // 完了のサブタスクを戻して、残りのサブタスクもすべて完了なら、その親を完了にする。ごみ箱のサブタスクは、完了とみなさないため。
           finishParentIfChildrenDone(tx, id, restoredAt);
           return true;
         },
@@ -865,12 +865,12 @@ export function createSqliteWorkItemRepository(
       // 印のない行は、NULL との比べが偽になるので消えない。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
-      // 外部キーが項目の削除を止めるので、先にその項目の履歴と修正依頼と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
+      // 外部キーがタスクの削除を止めるので、先にそのタスクの履歴と修正依頼と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
       // 実行の片付けの予定も、同じトランザクションで足す。実行の行だけが消え、worktree が残ったままにならないため。
       // IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
-          // 消す項目は、初めに1回だけ決める。下で親を完了にすると、残すと決めた親の条件が変わり、途中から消す側に入るため。
+          // 消すタスクは、初めに1回だけ決める。下で親を完了にすると、残すと決めた親の条件が変わり、途中から消す側に入るため。
           const expiredIds = tx
             .select({ id: workItems.id })
             .from(workItems)
@@ -907,21 +907,21 @@ export function createSqliteWorkItemRepository(
               dueAtMs: ownsWorkTree(run) ? nowMs : nowMs + 1,
             });
           }
-          // 画像と、取り込めなかった画像の記録は、作業項目を指すので、先に消す。
+          // 画像と、取り込めなかった画像の記録は、タスクを指すので、先に消す。
           tx.delete(workItemImages)
             .where(inArray(workItemImages.workItemId, expiredIds))
             .run();
           tx.delete(workItemImageFailures)
             .where(inArray(workItemImageFailures.workItemId, expiredIds))
             .run();
-          // 入力待ちの止まりは、実行と作業項目を指すので、先に消す。
+          // 入力待ちの止まりは、実行とタスクを指すので、先に消す。
           tx.delete(inputRequests)
             .where(inArray(inputRequests.workItemId, expiredIds))
             .run();
-          // 分割のサブ項目の行は、サブ項目と親の分割を指すので、分割より先に消す。消す項目がサブ項目でも親でも消す。
-          // 親だけを消すと、残ったサブ項目は親への結びを失う。サブ項目は、ふつうの項目として残る。
+          // 分割のサブタスクの行は、サブタスクと親の分割を指すので、分割より先に消す。消すタスクがサブタスクでも親でも消す。
+          // 親だけを消すと、残ったサブタスクは親への結びを失う。サブタスクは、ふつうのタスクとして残る。
           // 分割の行は、親と、設計を書いた実行を指すので、実行より先に消す。
-          // 消えるサブ項目の親のうち、消えずに残る親は、サブ項目の行を消した後に確かめ直す。残りのサブ項目がすべて完了なら、親を完了にするため。
+          // 消えるサブタスクの親のうち、消えずに残る親は、サブタスクの行を消した後に確かめ直す。残りのサブタスクがすべて完了なら、親を完了にするため。
           const waitingParents = tx
             .selectDistinct({ id: workItemSplitChildren.parentId })
             .from(workItemSplitChildren)
@@ -946,9 +946,9 @@ export function createSqliteWorkItemRepository(
           tx.delete(workItemSplits)
             .where(inArray(workItemSplits.parentId, expiredIds))
             .run();
-          // 定期の確認が見つけた問題と結果は、作業項目を指す。問題の行を残すかを、状態の履歴から決めるので、履歴より先に外す。
+          // 定期の確認が見つけた問題と結果は、タスクを指す。問題の行を残すかを、状態の履歴から決めるので、履歴より先に外す。
           detachChecksOfItems(tx, expiredIds);
-          // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
+          // 履歴と修正依頼は、実行とタスクを指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
           // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。
           tx.delete(workItemStatusChanges)
             .where(inArray(workItemStatusChanges.workItemId, expiredIds))
@@ -1048,7 +1048,7 @@ export function createSqliteWorkItemRepository(
             )
             .run();
           // 指摘を渡す判断の記録は、レビューの実行を指すので、実行より先に消す。
-          // ほかの項目の依頼の中身が持つ、指摘の出どころは、消えるレビューの実行を指す列だけを NULL にする。指摘の写しは、依頼に残る。
+          // ほかのタスクの依頼の中身が持つ、指摘の出どころは、消えるレビューの実行を指す列だけを NULL にする。指摘の写しは、依頼に残る。
           const purgedRunIds = tx
             .select({ id: runs.id })
             .from(runs)
@@ -1056,7 +1056,7 @@ export function createSqliteWorkItemRepository(
           tx.delete(reviewHandoffs)
             .where(inArray(reviewHandoffs.runId, purgedRunIds))
             .run();
-          // ほかの項目のレビューの実行が持つ、修正の後の再レビューの判断は、消える修正の実行を指す列だけを NULL にする。判断は残す。
+          // ほかのタスクのレビューの実行が持つ、修正の後の再レビューの判断は、消える修正の実行を指す列だけを NULL にする。判断は残す。
           tx.update(reviewHandoffs)
             .set({ fixRereviewRunId: null })
             .where(inArray(reviewHandoffs.fixRereviewRunId, purgedRunIds))
@@ -1131,21 +1131,21 @@ export function createSqliteWorkItemRepository(
             .where(inArray(runRequirements.runId, purgedRunIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
-          // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
+          // 改善の提案の元になった失敗の行は、タスクを指すので、タスクより先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
             .run();
-          // 改善案から足した作業項目の結びも、作業項目を指すので、先に消す。案は消さない。
+          // 改善案から足したタスクの結びも、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalWorkItems)
             .where(inArray(auditProposalWorkItems.workItemId, expiredIds))
             .run();
-          // 監査の指摘が改善案に当たった記録も、作業項目を指すので、先に消す。案は消さない。
+          // 監査の指摘が改善案に当たった記録も、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalSightings)
             .where(inArray(auditProposalSightings.workItemId, expiredIds))
             .run();
-          // 監査が見直す PR の記録も、作業項目を指すので、作業項目より先に消す。
+          // 監査が見直す PR の記録も、タスクを指すので、タスクより先に消す。
           tx.delete(audits).where(inArray(audits.workItemId, expiredIds)).run();
-          // Issue と PR の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue と PR を二度と足さないため。
+          // Issue と PR の記録は、タスクを指す。行は消さず、指す先だけを外す。タスクを消した後も、その Issue と PR を二度と足さないため。
           tx.update(githubIssues)
             .set({ workItemId: null })
             .where(inArray(githubIssues.workItemId, expiredIds))
@@ -1154,8 +1154,8 @@ export function createSqliteWorkItemRepository(
             .set({ workItemId: null })
             .where(inArray(githubPullRequests.workItemId, expiredIds))
             .run();
-          // 不具合の項目が結んだ原因の項目も、作業項目を指す。行は残し、指す先だけを外す。消える項目を原因にしていた不具合の項目が、消えた ID を指したままにならないため。
-          // 消える項目どうしで指していても、外してから消す。更新日時は変えない。掃除は、項目自身の値の変更ではないため。
+          // 不具合のタスクが結んだ原因のタスクも、タスクを指す。行は残し、指す先だけを外す。消えるタスクを原因にしていた不具合のタスクが、消えた ID を指したままにならないため。
+          // 消えるタスクどうしで指していても、外してから消す。更新日時は変えない。掃除は、タスク自身の値の変更ではないため。
           tx.update(workItems)
             .set({ causedByWorkItemId: null })
             .where(inArray(workItems.causedByWorkItemId, expiredIds))
@@ -1211,7 +1211,7 @@ export function createSqliteWorkItemRepository(
 
     setStatus(id, from, to, change) {
       // 状態と履歴は、同じトランザクションで書く。履歴の欠けた移り変わりを残さないため。IMMEDIATE で始める理由は `move` と同じ。
-      // 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
+      // 更新日時は変えない。状態はタスク自身の値ではなく、ファクトリーの進み具合であるため。
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
       // 表にない組は、今の状態に関わらず、先に例外にする。
       assertTransition(id, from, to, change.reason);
@@ -1225,7 +1225,7 @@ export function createSqliteWorkItemRepository(
             .returning({ id: workItems.id })
             .all();
           if (changed.length === 0) return false;
-          // 着手待ちに戻したサブ項目は、変更を作り直す。着いた記録を残すと、捨てた変更を、ほかのサブ項目のレビューに見せるため。
+          // 着手待ちに戻したサブタスクは、変更を作り直す。着いた記録を残すと、捨てた変更を、ほかのサブタスクのレビューに見せるため。
           if (to === "todo") {
             tx.update(workItemSplitChildren)
               .set({ arrivedBaseSha: null, arrivedHeadSha: null })
@@ -1260,7 +1260,7 @@ export function createSqliteWorkItemRepository(
     },
 
     startRevision({ requestId, run, change }) {
-      // 依頼がまだ並んでいて、項目が確認待ちのときだけ、3つを書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、取り下げは入らない。
+      // 依頼がまだ並んでいて、タスクが確認待ちのときだけ、3つを書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、取り下げは入らない。
       // 実行を先に足してから、依頼が実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
         (tx) => {
@@ -1308,8 +1308,8 @@ export function createSqliteWorkItemRepository(
     },
 
     parkForInput({ request, change }) {
-      // 進行中の項目だけを入力待ちにし、実行の失敗と止まりの行と履歴を、同じトランザクションで書く。IMMEDIATE で始める理由は `move` と同じ。
-      // 開いた止まりが項目にもう残っていれば、止まりの行を足すところで一意の制約に当たり、例外でトランザクション全体が戻る。
+      // 進行中のタスクだけを入力待ちにし、実行の失敗と止まりの行と履歴を、同じトランザクションで書く。IMMEDIATE で始める理由は `move` と同じ。
+      // 開いた止まりがタスクにもう残っていれば、止まりの行を足すところで一意の制約に当たり、例外でトランザクション全体が戻る。
       return db.transaction(
         (tx) => {
           const moved = tx
@@ -1344,7 +1344,7 @@ export function createSqliteWorkItemRepository(
     },
 
     startContinuation({ requestId, run, change }) {
-      // 止まりが答え済みで開いていて、項目が入力待ちのときだけ書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、やり直しも中止も入らない。
+      // 止まりが答え済みで開いていて、タスクが入力待ちのときだけ書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、やり直しも中止も入らない。
       // 実行を先に足してから、止まりが実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
         (tx) => {
@@ -1664,8 +1664,8 @@ export function createSqliteWorkItemRepository(
     },
 
     countOpenPullRequests() {
-      // 確認待ちの項目と、修正の実行が進行中か一時停止の項目。修正の実行の間も、PR は開いたままである。
-      // 項目の状態と実行の結果は、同じトランザクションで移すので、動いている修正の実行は、進行中か一時停止の項目にしかない。
+      // 確認待ちのタスクと、修正の実行が進行中か一時停止のタスク。修正の実行の間も、PR は開いたままである。
+      // タスクの状態と実行の結果は、同じトランザクションで移すので、動いている修正の実行は、進行中か一時停止のタスクにしかない。
       const revising = db
         .select({ id: runs.id })
         .from(runs)

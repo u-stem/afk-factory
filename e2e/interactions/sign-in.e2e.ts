@@ -19,7 +19,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const signInHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "サインインしてください" });
 const appHeading = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: "作業項目" });
+  page.getByRole("heading", { level: 1, name: "タスク" });
 const storedKey = (page: Page) =>
   page.evaluate((name) => localStorage.getItem(name), ACCESS_KEY_STORAGE_KEY);
 

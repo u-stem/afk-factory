@@ -1,5 +1,5 @@
 /**
- * 説明を持たない、レビューと監査の項目が持つタブと、項目の URL を開いたときに着くタブを確かめる。
+ * 説明を持たない、レビューと監査のタスクが持つタブと、タスクの URL を開いたときに着くタブを確かめる。
  *
  * 決まりの SSOT は docs/ui/detail.md の「詳細の実行の情報」と「レビュー結果のタブ」にある。
  */
@@ -17,7 +17,7 @@ test("the URL of a review whose result can be read opens the result, and there i
 
   await expect(page).toHaveURL(new RegExp(`${path}/result$`));
   await expect(
-    page.getByRole("navigation", { name: "作業項目" }).getByRole("link"),
+    page.getByRole("navigation", { name: "タスク" }).getByRole("link"),
   ).toHaveText(["レビュー結果", "状況", "作業ログ"]);
 });
 
@@ -38,7 +38,7 @@ test("the URL of an audit opens the result, and the pull request it looks at is 
 
   await expect(page).toHaveURL(new RegExp(`${path}/result$`));
   await expect(
-    page.getByRole("navigation", { name: "作業項目" }).getByRole("link"),
+    page.getByRole("navigation", { name: "タスク" }).getByRole("link"),
   ).toHaveText(["調査結果", "状況", "作業ログ"]);
   await expect(page.getByRole("link", { name: /^#105/ })).toHaveAttribute(
     "href",
@@ -49,7 +49,7 @@ test("the URL of an audit opens the result, and the pull request it looks at is 
 test("a review opened from the list goes back to the list", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   // 結果がまだないレビュー(見本の `:review-pending`)。
   const name = "acme/store-web#76 のレビュー";
   const row = page.getByRole("link", { name: new RegExp(name) });
@@ -63,7 +63,7 @@ test("a review opened from the list goes back to the list", async ({
 });
 
 test("the URL of a review does not stay in the history", async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await openScreen(page, showcasePath("/items/:review-result"), /のレビュー$/);
   await expect(page).toHaveURL(/\/result$/);
 
@@ -92,7 +92,7 @@ for (const [tab, template] of [
     await page.getByRole("menuitem", { name: "削除" }).click();
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "作業項目" }),
+      page.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
     await expect(page).not.toHaveURL(/\/items\//);
   });

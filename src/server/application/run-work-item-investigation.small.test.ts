@@ -258,9 +258,9 @@ type Options = {
   removeFails?: boolean;
   /** patch を書くときに投げる。 */
   patchFails?: boolean;
-  /** 作業項目を確認待ちか完了へ移せるか。省くと、移せる。 */
+  /** タスクを確認待ちか完了へ移せるか。省くと、移せる。 */
   moved?: boolean;
-  /** 作業項目。省くと、`ITEM`。 */
+  /** タスク。省くと、`ITEM`。 */
   item?: WorkItem;
   /** 作業のフォルダが、残っているか。 */
   hasWorktree?: boolean;
@@ -275,7 +275,7 @@ type Options = {
   proposalNumbers?: ReadonlySet<number>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
-  /** 監査の項目が見直す、マージのコミット。省くと、監査でない調査。 */
+  /** 監査のタスクが見直す、マージのコミット。省くと、監査でない調査。 */
   auditedMerge?: string;
 };
 
@@ -638,7 +638,7 @@ function setUp(options: Options = {}) {
     },
     designFormat: { jsonSchema: "{}", parse: () => ({ kind: "invalid" }) },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
-    // この項目の流れは、レビューを使わない。
+    // このタスクの流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },
     reviewCoordination: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
@@ -2213,7 +2213,7 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toContain("次の作業項目は、調査です");
+      expect(world.requests[0]?.prompt).toContain("次のタスクは、調査です");
     });
 
     test("asks only for the report when it stopped in the reporting phase", async () => {

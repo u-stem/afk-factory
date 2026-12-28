@@ -50,9 +50,9 @@ export function withStartAfter<
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/reference/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと着手待ちにする。
-// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`workItemReadinessBody`)には持たせない。確かめは、原因の項目を使わないため。
+// `causedBy` は、原因のタスクの ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`workItemReadinessBody`)には持たせない。確かめは、原因のタスクを使わないため。
 // `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
-// `auditProposal` は、改善案の番号で、省くと結ばない。案の行の「作業項目を足す」から足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
+// `auditProposal` は、改善案の番号で、省くと結ばない。案の行の「タスクを足す」から足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。
 // `recording` は、「録画を残す」の入切で、省くと切にする。足す前の確かめには持たせない。確かめは、録画を使わないため。
 export const addWorkItemApiBody = addWorkItemBody.extend({
@@ -91,7 +91,7 @@ export const addWorkItemWithImagesBody = z.object({
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
-// 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
+// 原因のタスク(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
 // 開始日時(`startAfter`)の null は「待たない」で、省くと今の値を残す。
 // 「録画を残す」(`recording`)は真偽値で、省くと今の値を残す。
 // 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
@@ -127,7 +127,7 @@ export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
 
 // API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
 // `returnPatternToFactory` は、パターンの選びを外して、ファクトリーに選び直させる。真だけを受け、偽は受けない(省くのと同じ意味になるため)。
-// 受けられる項目かは domain が見る。MCP の入口は、これを持たない。
+// 受けられるタスクかは domain が見る。MCP の入口は、これを持たない。
 export const updateWorkItemApiBody = z
   .object({
     ...updateWorkItemFields,
@@ -146,7 +146,7 @@ export const updateWorkItemApiBody = z
     },
   );
 
-// 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
+// 終わったタスクの一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // `search` は、題と番号で探す文。空か空白だけなら、省いたのと同じに全件を返す。
 export const finishedWorkItemsQuery = z.object({
   limit: pageLimit,
@@ -154,12 +154,12 @@ export const finishedWorkItemsQuery = z.object({
   search: z.string().max(SEARCH_MAX_LENGTH).optional(),
 });
 
-// 終わった項目を仕事ごとに読む一覧の問い合わせ。画面の履歴と「最近終了したもの」だけが使い、文では探さない。
+// 終わったタスクを仕事ごとに読む一覧の問い合わせ。画面の履歴と「最近終了したもの」だけが使い、文では探さない。
 export const finishedWorksQuery = finishedWorkItemsQuery
   .omit({ search: true })
   .extend({ scope: z.enum(FINISHED_SCOPES) });
 
-// 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
+// 並べ替えの本文。`afterId` は直前に来るタスクの ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
 // 400 の判定は、ここだけに置く。
 export function moveWorkItemBody(id: string) {

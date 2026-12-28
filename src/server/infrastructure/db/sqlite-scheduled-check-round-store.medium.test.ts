@@ -368,7 +368,7 @@ describe("the history of the results", () => {
 
   const rowCount = () => db.select().from(scheduledCheckResults).all().length;
 
-  // 外部キーの先の作業項目を足し、それを足した回を流す。
+  // 外部キーの先のタスクを足し、それを足した回を流す。
   function addItemRound({ round }: ReturnType<typeof setUpRounds>) {
     const items = createSqliteWorkItemRepository(db);
     items.add({

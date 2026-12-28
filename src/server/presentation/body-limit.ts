@@ -1,6 +1,6 @@
 import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
-/** 画像つきで作業項目を足すルートの、`/api` を除いたパス。 */
+/** 画像つきでタスクを足すルートの、`/api` を除いたパス。 */
 export const WITH_IMAGES_PATH = "/work-items/with-images";
 
 /**

@@ -29,7 +29,7 @@ describe("describeFieldError", () => {
     [
       "cause that cannot be chosen",
       { field: "causedBy", code: "invalid_value" },
-      "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。",
+      "原因に選べません。不具合のタスクに、削除していない機能、不具合、改善のタスクだけを結べます。",
     ],
     [
       "start time that is past or too far ahead",
@@ -64,7 +64,7 @@ describe("describeFieldError", () => {
     [
       "item that the factory cannot choose the pattern for",
       { field: "returnPatternToFactory", code: "invalid_value" },
-      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、定期の確認から足した、機能、不具合、改善の項目だけです。設計から分けたサブ項目は、選ばせられません。",
+      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、定期の確認から足した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。",
     ],
     [
       "a pattern chosen together with the return to the factory",
@@ -89,7 +89,7 @@ describe("describeFieldError", () => {
     [
       "locked cause",
       { field: "causedBy", code: "locked" },
-      "原因の項目を外してから、種別を変えてください。",
+      "原因のタスクを外してから、種別を変えてください。",
     ],
     [
       "locked title",

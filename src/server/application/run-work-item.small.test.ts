@@ -242,7 +242,7 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
-// 初期設定の項目にだけ渡す本体。ふつうの作業項目には渡さない。
+// 初期設定のタスクにだけ渡す本体。ふつうのタスクには渡さない。
 const SETUP_FACTORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
@@ -463,19 +463,19 @@ type Options = {
   /** エージェントを起動するたびに、動かす前に呼ぶ。 */
   beforeAgent?: () => void;
   run?: Run | null;
-  /** null なら、作業項目は消してある。 */
+  /** null なら、タスクは消してある。 */
   itemStatus?: WorkItemStatus | null;
   /** コマンド1つにかかるミリ秒。偽の時計を、その分だけ進める。 */
   commandMs?: number;
   /** コマンドごとの、かかった時間(ミリ秒)。`commandMs` に足す。省くと、足さない。 */
   slowCommands?: Readonly<Record<string, number>>;
-  /** この状態へ移そうとしたときに、作業項目が先に動かされていたことにする。 */
+  /** この状態へ移そうとしたときに、タスクが先に動かされていたことにする。 */
   movedBefore?: "in_review" | "paused";
   writePatch?: () => Promise<void>;
   settings?: Partial<FactorySettings>;
-  /** 項目のプロダクトの、実行の上限の上書き。渡すと、項目が `product-1` に属する。 */
+  /** タスクのプロダクトの、実行の上限の上書き。渡すと、タスクが `product-1` に属する。 */
   productLimits?: ProductRunLimits;
-  /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
+  /** タスクのプロダクトを消してあるか。消してあると、タスクの効いているプロダクトは未定になる。 */
   productDeleted?: boolean;
   sync?: SyncResult;
   files?: Readonly<Record<string, string>>;
@@ -513,13 +513,13 @@ type Options = {
   removeWorktree?: () => Promise<void>;
   /** 作業のフォルダがあるかの確かめが投げる。 */
   worktreeCheckThrows?: boolean;
-  /** 作業項目の種別。省くと、`ITEM` の種別。 */
+  /** タスクの種別。省くと、`ITEM` の種別。 */
   kind?: WorkItemKind;
   /** 止まりの事実を集めるときに、複製から読む、コミットした差分。省くと、空。 */
   diff?: readonly TreeDiffEntry[];
   /** 止まりの事実を集めるときに、作業のフォルダから読む、コミットしていない変更のパス。省くと、なし。 */
   uncommitted?: readonly string[];
-  /** 入力待ちにしようとしたときに、保存先が断る(作業項目が先に動かされていた)ことにする。 */
+  /** 入力待ちにしようとしたときに、保存先が断る(タスクが先に動かされていた)ことにする。 */
   parkRefused?: boolean;
   /** 入力待ちにしようとしたときに、保存先が書けず、例外を投げることにする(開いた止まりが残っていた、など)。 */
   parkThrows?: boolean;
@@ -545,17 +545,17 @@ type Options = {
   descendant?: boolean;
   /** はじめから持つ、実行ごとの、本文の主張の確かめの結果。省くと、ない。 */
   claimRows?: Readonly<Record<string, ClaimCheck>>;
-  /** 作業項目の画像と、書き出し先。省くと、画像のない項目。 */
+  /** タスクの画像と、書き出し先。省くと、画像のないタスク。 */
   images?: Pick<RunWorkItemDeps, "images" | "imageFiles">;
-  /** 作業項目の題。省くと、`ITEM` の題。 */
+  /** タスクの題。省くと、`ITEM` の題。 */
   itemTitle?: string;
   /** エージェントが返した、PR の題と本文を読んだ結果。省くと、`PR_OUTPUT`。 */
   prText?: Pick<ImplementationPrText, "title" | "body">;
-  /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
+  /** タスクが選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
-  /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
+  /** 実行が始めたときに決めたパターン。タスクのパターンが選び直された後を表す。省くと、タスクのパターンと同じ。null なら、記録がない。 */
   runPattern?: FlowPattern | null;
-  /** 項目のパターンを選んだもの。省くと、誰も選んでいない。 */
+  /** タスクのパターンを選んだもの。省くと、誰も選んでいない。 */
   patternChosenBy?: PatternChooser;
   /** はじめから持つ、実行ごとの設計。省くと、ない。 */
   designs?: readonly RunDesign[];
@@ -593,7 +593,7 @@ type Options = {
     | ((input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>);
   /** push の直前の、向き先の確かめの答え。省くと、push してよい。 */
   pushTarget?: PushTargetOutcome;
-  /** 設計から分けたサブ項目の実行にする。親の記録は、消えている。 */
+  /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
@@ -692,7 +692,7 @@ function setUp(options: Options = {}) {
     path: undefined,
   });
   const startedRun = options.run === undefined ? RUN : options.run;
-  // 実行のパターンは、省くと、項目のパターンと同じ。実行の工程は、実行のパターンで決まる。
+  // 実行のパターンは、省くと、タスクのパターンと同じ。実行の工程は、実行のパターンで決まる。
   const run =
     startedRun === null
       ? null
@@ -1204,7 +1204,7 @@ function setUp(options: Options = {}) {
           ? { ...PR_OUTPUT, ...options.prText }
           : undefined,
     },
-    // 実装の項目は、修正の実行ではないので、答えを書かせない。
+    // 実装のタスクは、修正の実行ではないので、答えを書かせない。
     entryReplies: {
       jsonSchema: SCHEMA,
       prBodyJsonSchema: SCHEMA,
@@ -1229,7 +1229,7 @@ function setUp(options: Options = {}) {
     },
     // PR の本文の主張の判定は、主張を1つも挙げない。
     claimJudge: { jsonSchema: SCHEMA, parse: () => [] },
-    // 実装の項目は、初期設定の PR の文を使わない。
+    // 実装のタスクは、初期設定の PR の文を使わない。
     setupPrText: {
       jsonSchema: SCHEMA,
       parse: () => undefined,
@@ -1251,7 +1251,7 @@ function setUp(options: Options = {}) {
           ? { kind: "read", design: DESIGN }
           : { kind: "invalid" },
     },
-    // 実装の項目は、調査の報告を使わない。
+    // 実装のタスクは、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
     // PR 前のレビューが使う。形に沿った報告は、`REVIEW_OUTPUT` と同じ値だけである。
     reviewReport: {
@@ -1841,7 +1841,7 @@ describe("createRunWorkItem", () => {
   test.each<[string, Run | null]>([
     ["missing run", null],
     ["finished run", { ...RUN, result: "failed" }],
-    // 着手が作業項目と実行を進行中にしてから、流れが始まるまでの間に、一時停止されたとき。
+    // 着手がタスクと実行を進行中にしてから、流れが始まるまでの間に、一時停止されたとき。
     ["run paused before its flow began", { ...RUN, result: "paused" }],
   ])("does nothing (%s)", async (_case, run) => {
     const world = setUp({ run });
@@ -4006,7 +4006,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toStartWith(
-          "> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は作業の最後の文です。\n\n",
+          "> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題はタスクの題で、本文は作業の最後の文です。\n\n",
         );
       });
 
@@ -4121,7 +4121,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
+          "> 題はタスクの題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
         );
       });
 
@@ -4284,7 +4284,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "> 題は作業項目の題です。作業の最後の文は残っていません。",
+          "> 題はタスクの題です。作業の最後の文は残っていません。",
         );
       });
 
@@ -4984,7 +4984,7 @@ describe("createRunWorkItem", () => {
   });
 
   describe("on failure", () => {
-    // 入力待ちにならない失敗。作業のフォルダを片付け、項目を失敗にする。
+    // 入力待ちにならない失敗。作業のフォルダを片付け、タスクを失敗にする。
     const failing: Options = { outcomes: [stopped("error")] };
 
     test("writes a patch and then removes the worktree", async () => {
@@ -6826,7 +6826,7 @@ describe("createRunWorkItem", () => {
           outcome: "recorded",
           reason: null,
         });
-        // PR の作り方と、実行と作業項目の結果。録画の成否で変わってはいけないもの。
+        // PR の作り方と、実行とタスクの結果。録画の成否で変わってはいけないもの。
         const outcomeOf = (world: ReturnType<typeof setUp>) => ({
           statuses: world.statuses,
           pushes: world.pushes,

@@ -47,7 +47,7 @@ export type RepeatedFailureGroup = {
   /** 通らなかった検証の名前。失敗の種類が `checks_failed` のときだけ入る。 */
   readonly failedCheck: string | null;
   readonly runCount: number;
-  /** 失敗した作業項目の数。同じ項目の失敗は1つに数える。 */
+  /** 失敗したタスクの数。同じタスクの失敗は1つに数える。 */
   readonly workItemCount: number;
   readonly lastFailedAt: Date;
   /**

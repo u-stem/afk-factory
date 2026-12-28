@@ -107,7 +107,7 @@ function BarButton({
  * @param menuButton 「メニュー」のボタン。閉じたときに、ここへフォーカスを戻す。
  * @param askButton 「聞く」のボタン。閉じたときに、ここへフォーカスを戻す。
  * @param asking アシスタントの枠を開いているか。枠が下から全幅で出て帯を覆うので、開いている間は帯を見えなくする。
- * @param onAdd 作業項目の追加を開く関数。
+ * @param onAdd タスクの追加を開く関数。
  * @param onAsk アシスタントを開く関数。
  */
 export function BottomBar({
@@ -160,7 +160,7 @@ export function BottomBar({
             <BarLink
               to="/"
               icon={ListTodoIcon}
-              label="作業項目"
+              label="タスク"
               isActive={onWorkItems}
               onClick={stayOnList}
             />
@@ -178,7 +178,7 @@ export function BottomBar({
             <BarButton
               icon={PlusIcon}
               label="追加"
-              name="項目を追加"
+              name="タスクを追加"
               onClick={onAdd}
             />
           </li>

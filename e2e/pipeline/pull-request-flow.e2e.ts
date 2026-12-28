@@ -5,13 +5,13 @@
  * 各段は、下の層のテスト(`*.medium.test.ts`)が単独で確かめている。
  * ここで守るのは、前の段の本物の出力を、次の段が受け取って動くことと、プロセスとしての配線である。
  * - 着手: 本物の worktree で動き、本物の push が origin に届き、偽の `gh pr create` が PR を作る
- * - レビュー: ファクトリー自身の PR がレビューの項目になり、CI が終わるまで待ち、その後、レビューが GitHub に送られる
+ * - レビュー: ファクトリー自身の PR がレビューのタスクになり、CI が終わるまで待ち、その後、レビューが GitHub に送られる
  * - コメント: 手元のパスを含む返信は止まり(書き込みが0件)、ほかの返信は印と末尾の1行を付けて書かれる
  * - 再レビュー: 送ったレビューへの返信が、2回目のレビューを始め、それも送られる
- * - マージ: マージを取り込み、マージのコミットの CI が通って、項目が完了になる
+ * - マージ: マージを取り込み、マージのコミットの CI が通って、タスクが完了になる
  * 終わりに、外への通信がなく、眠る偽物が残らないことも確かめる。
  *
- * 指摘を元の項目の修正に渡す段(`reviewFindingFix`)は通さない。渡すと、指摘のスレッドが解決され、返信が再レビューを始めなくなる。
+ * 指摘を元のタスクの修正に渡す段(`reviewFindingFix`)は通さない。渡すと、指摘のスレッドが解決され、返信が再レビューを始めなくなる。
  * その段は、つながりの medium テストが確かめる。
  */
 
@@ -128,7 +128,7 @@ async function labelPullRequest(
   );
 }
 
-// 元の項目の状態と、修正の実行の数と、いちばん新しい修正の実行の結果と、実行ごとの返信の投稿の状態を並べる。
+// 元のタスクの状態と、修正の実行の数と、いちばん新しい修正の実行の結果と、実行ごとの返信の投稿の状態を並べる。
 async function originSummary(url: string, id: string): Promise<string> {
   const revisions = (await readRuns(url, id)).filter(
     (run) => run.originRunId !== null,
@@ -162,7 +162,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
   let review = "";
 
   await test.step("register a product from the repository candidates and add an item", async () => {
-    // 着手を促すのは、自動進行を入れたときと、リポジトリの登録である。項目の追加は促さない。
+    // 着手を促すのは、自動進行を入れたときと、リポジトリの登録である。タスクの追加は促さない。
     // 追加がその回に間に合わなければ、15秒ごとの回で着手する。
     await patchSettings(factory.url, { autoRun: true });
     const productId = await registerProduct(factory.url, "Wiring", [
@@ -203,7 +203,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
       pullRequestReviewPosting: true,
       reviewFindingFix: false,
     });
-    // 項目は足されるが、CI が終わるまで、着手待ちのまま始まらない。
+    // タスクは足されるが、CI が終わるまで、着手待ちのまま始まらない。
     await expect
       .poll(
         async () => {
@@ -219,7 +219,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
       )
       .toBe("todo,ci_running");
     expect(await readRuns(factory.url, review)).toEqual([]);
-    // 待つ間も、自分の行は持たず、画面と `afkctl list` では、元の項目の行に入る。
+    // 待つ間も、自分の行は持たず、画面と `afkctl list` では、元のタスクの行に入る。
     const { sections } = workListOf(await listItems(factory.url), Date.now());
     expect(
       sections.flatMap(({ rows }) => rows.map(({ work }) => work.id)),
@@ -333,7 +333,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
     await labelPullRequest(factory, labeledAt, "MERGED", "success");
     await Bun.write(github(`pr-${PR_NUMBER}`), "MERGED");
     // マージの取り込みは、起動の直後の回で行う。マージのコミットの確かめは、取り込みが書いた後の、次の起動の直後の回で行う。
-    // 起こす前の回は、読む項目がないので、60秒の間隔を待たずに済ませるため、2回起こす。
+    // 起こす前の回は、読むタスクがないので、60秒の間隔を待たずに済ませるため、2回起こす。
     await factory.restart();
     await expect
       .poll(async () => (await readItem(factory.url, item)).status, {

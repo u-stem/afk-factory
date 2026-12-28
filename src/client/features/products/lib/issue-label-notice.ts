@@ -15,7 +15,7 @@ import {
  */
 export const ISSUE_LABEL_DESCRIPTION: readonly TextPart[] = [
   plain(
-    "作業項目として足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
+    "タスクとして足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
   ),
   quotedLabel("Issue と PR のラベル"),
   plain("を使います。"),

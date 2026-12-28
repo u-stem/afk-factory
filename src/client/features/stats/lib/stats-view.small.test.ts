@@ -489,7 +489,7 @@ describe("reviewDetails of the outcomes of the findings", () => {
     expect(
       outcomeRows(outcomes()).map((row) => [row.label, row.value]),
     ).toEqual([
-      ["元の項目に渡した指摘", "12"],
+      ["元のタスクに渡した指摘", "12"],
       ["修正済みの指摘", "58%（7 / 12）"],
       ["見送りの指摘", "17%（2 / 12）"],
       ["回答済みの指摘", "8%（1 / 12）"],

@@ -34,7 +34,7 @@ export const FOLLOW_FACTORY_RUN_LIMITS: ProductRunLimits = {
  * 項目ごとに、プロダクトが上書きしていればその値を、していなければ全体の設定の値を使う。
  *
  * @param factory ファクトリー全体の設定。
- * @param product プロダクトの上書き。プロダクトが決まっていない項目では null。
+ * @param product プロダクトの上書き。プロダクトが決まっていないタスクでは null。
  * @returns 項目ごとに効く値。
  */
 export function resolveRunLimits(

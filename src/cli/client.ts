@@ -92,14 +92,14 @@ type CheckInput = Omit<AddInput, "causedBy" | "startAfter" | "recording">;
 /** 変更の入力。送った項目だけを変える。 */
 export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];
 
-/** 項目の状態を変える操作。 */
+/** タスクの状態を変える操作。 */
 export type ItemAction =
   "retry" | "hold" | "release" | "pause" | "resume" | "cancel" | "uncancel";
 
 /**
- * 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。
+ * タスクを指す操作の結果。`conflict` は、今の状態ではできないこと。
  *
- * `reason` は、サブ項目に分けた項目のやり直しを断ったときだけ持つ(`split_not_retryable`)。
+ * `reason` は、サブタスクに分けたタスクのやり直しを断ったときだけ持つ(`split_not_retryable`)。
  */
 type ActionResult =
   | { readonly kind: "ok" }
@@ -139,8 +139,8 @@ type AddResult =
 /**
  * 改善案の扱いを変えた結果。
  *
- * - `ok`: 変えた。`workItem` は、そのとき作った作業項目。作らなかったときは undefined
- * - `invalid`: 案から作る作業項目が決まりに合わず、扱いを変えなかったこと
+ * - `ok`: 変えた。`workItem` は、そのとき作ったタスク。作らなかったときは undefined
+ * - `invalid`: 案から作るタスクが決まりに合わず、扱いを変えなかったこと
  */
 type SetAuditProposalTreatmentResult =
   | {
@@ -227,7 +227,7 @@ type RequestReviewPostResult =
 /**
  * 省いて完了にした再レビューを頼んだ結果。
  *
- * - `not_found`: 項目がない(削除した項目を含む)
+ * - `not_found`: タスクがない(削除したタスクを含む)
  * - `conflict`: 今の状態では頼めないこと。`reason` で、どの条件を外れたかが分かる
  * - `read_failed`: GitHub で PR を読めなかった。何も変わっていない
  */
@@ -238,9 +238,9 @@ type RequestRereviewResult =
   | { readonly kind: "read_failed" };
 
 /**
- * 完了した項目の、マージした PR の監査を頼んだ結果。
+ * 完了したタスクの、マージした PR の監査を頼んだ結果。
  *
- * - `ok`: 監査を足した。`id` と `number` は、足した監査の作業項目
+ * - `ok`: 監査を足した。`id` と `number` は、足した監査のタスク
  * - `conflict`: 今の状態では頼めないこと。`reason` で、完了でないか、もう監査してあるか、リポジトリの登録先を決められないか、記録を読めないかが分かる
  */
 type RequestAuditResult =
@@ -252,14 +252,14 @@ type RequestAuditResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: AuditRequestConflict };
 
-/** 入力待ちの項目を続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
+/** 入力待ちのタスクを続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
 type ContinueResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid"; readonly errors: FieldErrors }
   | { readonly kind: "conflict"; readonly reason: ContinueConflict };
 
-/** 入力待ちの項目を、変更不要で完了にした結果。`conflict` の `reason` で、今は完了にできないか、見せた止まりから変わっていたか、作業のフォルダに変更が残っているかが分かる。 */
+/** 入力待ちのタスクを、変更不要で完了にした結果。`conflict` の `reason` で、今は完了にできないか、見せた止まりから変わっていたか、作業のフォルダに変更が残っているかが分かる。 */
 type CompleteNoChangeResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
@@ -283,12 +283,12 @@ export type AfkApi = {
     readonly limit: number;
     readonly productId: string | undefined;
   }) => Promise<FinishedList>;
-  /** ない項目なら undefined。 */
+  /** ないタスクなら undefined。 */
   readonly getWorkItem: (id: string) => Promise<WorkItemDetail | undefined>;
-  /** ない項目なら undefined。新しい順。 */
+  /** ないタスクなら undefined。新しい順。 */
   readonly listRuns: (id: string) => Promise<readonly Run[] | undefined>;
   readonly addWorkItem: (input: AddInput, hold: boolean) => Promise<AddResult>;
-  /** 項目を足す前に、人に質問せずに最後までやり遂げられるかを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる。 */
+  /** タスクを足す前に、人に質問せずに最後までやり遂げられるかを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる。 */
   readonly checkWorkItemReadiness: (input: CheckInput) => Promise<CheckResult>;
   readonly updateWorkItem: (
     id: string,
@@ -301,20 +301,20 @@ export type AfkApi = {
   readonly deleteWorkItem: (id: string) => Promise<ActionResult>;
   readonly restoreWorkItem: (id: string) => Promise<ActionResult>;
   readonly act: (action: ItemAction, id: string) => Promise<ActionResult>;
-  /** 確認待ちの項目に、修正依頼を出す。出どころは、サーバーが人に決める。 */
+  /** 確認待ちのタスクに、修正依頼を出す。出どころは、サーバーが人に決める。 */
   readonly requestChanges: (
     id: string,
     content: string,
   ) => Promise<RequestChangesResult>;
-  /** 確認待ちの項目の PR の、既定のブランチとの衝突を解消する依頼を並べる。修正依頼の1つで、出どころは、サーバーが人に決める。 */
+  /** 確認待ちのタスクの PR の、既定のブランチとの衝突を解消する依頼を並べる。修正依頼の1つで、出どころは、サーバーが人に決める。 */
   readonly resolveConflict: (id: string) => Promise<ResolveConflictResult>;
-  /** 確認待ちの項目の PR を閉じ、最初からやり直す。閉じた理由と、人が確かめた PR の番号は必須。 */
+  /** 確認待ちのタスクの PR を閉じ、最初からやり直す。閉じた理由と、人が確かめた PR の番号は必須。 */
   readonly closeAndRetry: (
     id: string,
     reason: CloseReason,
     prNumber: number,
   ) => Promise<CloseAndRetryResult>;
-  /** 確認待ちの項目の PR を閉じ、項目を中止にする。閉じた理由と、人が確かめた PR の番号は必須。 */
+  /** 確認待ちのタスクの PR を閉じ、タスクを中止にする。閉じた理由と、人が確かめた PR の番号は必須。 */
   readonly closeAndCancel: (
     id: string,
     reason: CloseReason,
@@ -327,17 +327,17 @@ export type AfkApi = {
     id: string,
     runId: string,
   ) => Promise<RequestReviewPostResult>;
-  /** 細かい指摘だけだったので省いた再レビューを頼む。頼めたら、同じ項目が着手待ちに戻る。 */
+  /** 細かい指摘だけだったので省いた再レビューを頼む。頼めたら、同じタスクが着手待ちに戻る。 */
   readonly requestRereview: (id: string) => Promise<RequestRereviewResult>;
-  /** 完了した項目の、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査の項目で、着手は調査と同じ決まりに従う。 */
+  /** 完了したタスクの、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査のタスクで、着手は調査と同じ決まりに従う。 */
   readonly requestAudit: (id: string) => Promise<RequestAuditResult>;
-  /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
+  /** 入力待ちのタスクに、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
   readonly continueWorkItem: (
     id: string,
     inputRequestId: string,
     note: string,
   ) => Promise<ContinueResult>;
-  /** 手つかずで止まった入力待ちの項目を、変更不要で完了にする。人が見た止まりの ID は必須。`closeIssue` は、元の Issue も閉じるか。 */
+  /** 手つかずで止まった入力待ちのタスクを、変更不要で完了にする。人が見た止まりの ID は必須。`closeIssue` は、元の Issue も閉じるか。 */
   readonly completeNoChange: (
     id: string,
     inputRequestId: string,
@@ -375,7 +375,7 @@ export type AfkApi = {
     readonly until: string | undefined;
     readonly claudeCodeVersion: string | undefined;
   }) => Promise<RepeatedFailuresResult>;
-  /** PR のマージで完了した後に、元の Issue が残っている項目。マージの新しい順。 */
+  /** PR のマージで完了した後に、元の Issue が残っているタスク。マージの新しい順。 */
   readonly listLeftoverIssues: () => Promise<readonly LeftoverIssue[]>;
   /** 期間の、監査の改善案の一覧。日付の決まりは `getMetrics` と同じである。 */
   readonly getAuditProposals: (period: {
@@ -384,7 +384,7 @@ export type AfkApi = {
   }) => Promise<AuditProposals>;
   /**
    * 監査の改善案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。
-   * 「対応する」にしたとき、設定に行き先があれば、サーバーが作業項目も足す。足した項目は `workItem` で返る。
+   * 「対応する」にしたとき、設定に行き先があれば、サーバーがタスクも足す。足したタスクは `workItem` で返る。
    */
   readonly setAuditProposalTreatment: (
     number: number,
@@ -411,7 +411,7 @@ const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
 export type Timeouts = {
   /** 読むだけの要求。サーバーは、処理中の要求を10秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
   readonly read: number;
-  /** 項目を足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
+  /** タスクを足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
   readonly write: number;
   /**
    * 時間のかかる変更(やり直し、PR を閉じてやり直す、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
@@ -473,7 +473,7 @@ const OK = noBody({ kind: "ok" } as const);
 const NOT_FOUND = noBody({ kind: "not_found" } as const);
 const CONFLICT = noBody({ kind: "conflict" } as const);
 
-// 項目を指す操作の表の土台。204 は成功、404 は項目なし。
+// タスクを指す操作の表の土台。204 は成功、404 はタスクなし。
 // 表には、ルートが返さない状態を書けない。ルートごとに、足す状態を選ぶ。
 const FOUND_RULES = { 204: OK, 404: NOT_FOUND };
 
@@ -504,7 +504,7 @@ const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書�
 /**
  * 接続先の URL を確かめる。
  *
- * 作業項目のタイトルや説明を、この Mac の外に出さないよう、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけを受ける。
+ * タスクのタイトルや説明を、この Mac の外に出さないよう、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけを受ける。
  * サーバーも、それ以外の宛先を断る(`server/presentation/request-guard.ts`)。
  *
  * @param text `AFK_FACTORY_URL` の値。
@@ -527,7 +527,7 @@ export function parseBaseUrl(text: string): string {
   if (!LOOPBACK_HOSTS.includes(url.hostname)) {
     throw usageError(
       `接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: ${excerpt(text)}`,
-      "作業項目のタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
+      "タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
     );
   }
   // `localhost` は `::1` にも解決されうる。サーバーは 127.0.0.1 だけで待ち受けるので、
@@ -573,7 +573,7 @@ function transportFailure(
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
       `AFK Factory の接続先が別の宛先へ移そうとしました（${base}）。`,
-      "移し先には従いません。作業項目の内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
+      "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
     );
   }
   // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。
@@ -594,8 +594,8 @@ function transportFailure(
  * サーバーの API を呼ぶクライアントを作る。
  *
  * 失敗は、つながらないとき、答えが遅いとき、リダイレクトされたとき、想定外の応答のときに `CliError` を投げる。
- * 項目がないことと、今の状態ではできないことは、結果の値で返す。
- * リダイレクトには従わない。作業項目の内容を、接続先と別の宛先に送らないため。
+ * タスクがないことと、今の状態ではできないことは、結果の値で返す。
+ * リダイレクトには従わない。タスクの内容を、接続先と別の宛先に送らないため。
  *
  * @param base 接続先の URL(`parseBaseUrl` を通したもの)。
  * @param transport HTTP を送る関数。
@@ -787,7 +787,7 @@ export function createClient(
       );
       return resultOf(response, {
         ...ACTION_RULES,
-        // サブ項目に分けた項目のやり直しは、理由を添えて断られる。ほかの 409 は、理由を読まない。
+        // サブタスクに分けたタスクのやり直しは、理由を添えて断られる。ほかの 409 は、理由を読まない。
         409: tolerant((body) =>
           isSplitNotRetryable(body)
             ? ({ kind: "conflict", reason: "split_not_retryable" } as const)

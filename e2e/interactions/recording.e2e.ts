@@ -1,8 +1,8 @@
 /**
  * 「録画を残す」の欄が、録画のコマンドを持つリポジトリの、機能、不具合、改善だけに出ることと、
- * 入れて足した項目が、読み込み直しても、欄が隠れても、入のままであることを確かめる。
+ * 入れて足したタスクが、読み込み直しても、欄が隠れても、入のままであることを確かめる。
  *
- * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * タスクをサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
  * 決まりの SSOT は docs/ui/principles.md の「録画の欄」にある。
  */
@@ -62,14 +62,14 @@ test("an item added with the recording turned on keeps it, also while the field 
         { repository: DOES_NOT_RECORD, config: "present", recording: false },
       ]),
     );
-  await openScreen(page, factory.url, "作業項目");
-  const add = page.getByRole("dialog", { name: "作業項目を追加" });
-  const edit = page.getByRole("dialog", { name: "作業項目を編集" });
+  await openScreen(page, factory.url, "タスク");
+  const add = page.getByRole("dialog", { name: "タスクを追加" });
+  const edit = page.getByRole("dialog", { name: "タスクを編集" });
   const fieldOf = (dialog: Locator) =>
     dialog.getByRole("checkbox", { name: "録画を残す" });
 
   await test.step("the field follows the repository and the kind, and keeps its value", async () => {
-    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+    await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
     await add.getByRole("textbox", { name: "タイトル" }).fill(TITLE);
     await chooseRepository(page, add, DOES_NOT_RECORD);
     await expect(fieldOf(add)).toBeHidden();
@@ -129,8 +129,8 @@ test("an item added with the recording turned on keeps it, also while the field 
   });
 
   await test.step("adding while the field is hidden keeps the value that was turned on", async () => {
-    await openScreen(page, factory.url, "作業項目");
-    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+    await openScreen(page, factory.url, "タスク");
+    await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
     await add.getByRole("textbox", { name: "タイトル" }).fill(HIDDEN);
     await chooseRepository(page, add, RECORDS);
     await fieldOf(add).press("Space");

@@ -21,9 +21,9 @@ export interface PrePrReviewRepository {
    */
   listByRun(runId: string): readonly PrePrReview[];
   /**
-   * 作業項目の実行ごとの記録を返す。
+   * タスクの実行ごとの記録を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの、記録した順の記録。記録のない実行は持たない。
    */
   listByWorkItem(
@@ -93,9 +93,9 @@ export interface PrePrReviewRepository {
     headSha: string,
   ): readonly LaterResolution[];
   /**
-   * 作業項目の実行ごとの直しの記録を返す。
+   * タスクの実行ごとの直しの記録を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの、始めた順の記録。記録のない実行は持たない。
    */
   listFixesByWorkItem(

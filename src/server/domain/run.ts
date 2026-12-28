@@ -206,16 +206,16 @@ export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
 }
 
 /**
- * 作業項目が、進行中、一時停止、入力待ちから中止されたかを答える。
+ * タスクが、進行中、一時停止、入力待ちから中止されたかを答える。
  *
  * 進行中か一時停止からの中止は、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
  * レビューの準備が、PR が閉じられているのを見つけた中止も、実行は中止で終わるが、続きがないので、この中止ではない(`canceledForClosedPullRequest`)。
  * 入力待ちからの中止は、最新の実行が失敗のまま残る。止まりの行が、開いたまま(続きの実行も、閉じた時刻もない)残るので、それで見分ける。
  * この中止は「元に戻す」で一時停止か入力待ちに戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
  *
- * @param status 作業項目の状態。
- * @param latestRunResult 作業項目の最新の実行の結果。実行がなければ undefined。
- * @param hasOpenInputRequest 作業項目に、開いた入力待ちの止まりがあるか。
+ * @param status タスクの状態。
+ * @param latestRunResult タスクの最新の実行の結果。実行がなければ undefined。
+ * @param hasOpenInputRequest タスクに、開いた入力待ちの止まりがあるか。
  * @param canceledForClosedPullRequest 最後の中止が、PR が閉じられたためか(履歴の理由 `pr_closed`)。そうなら、続きから進める中止ではない。
  */
 export function isCanceledMidRun(
@@ -346,8 +346,8 @@ export const AGENT_BRANCH_PREFIXES: readonly string[] = [
 /**
  * 実行が使うブランチの名前を決める。
  *
- * @param kind 作業項目の種別。
- * @param number 作業項目の通し番号。
+ * @param kind タスクの種別。
+ * @param number タスクの通し番号。
  * @param attempt 何回目の実行か。1 から数え、1回目には接尾辞を付けない。
  */
 export function branchName(
@@ -452,9 +452,9 @@ export function pullRequestRunId(run: {
 /**
  * 新しい順の実行から、PR を作る側の実行のうち、最新のものを返す。
  *
- * 作業項目の状態を決めるのは、PR を作る実行である。修正の実行は、確認待ちのまま、PR を直すだけであるため。
+ * タスクの状態を決めるのは、PR を作る実行である。修正の実行は、確認待ちのまま、PR を直すだけであるため。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @returns 修正の実行を除いた先頭。なければ undefined。
  */
 export function latestImplementationRun<

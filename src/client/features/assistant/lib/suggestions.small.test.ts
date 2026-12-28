@@ -7,7 +7,7 @@ describe("suggestedQuestions", () => {
     "asks about the item on its screen (%s)",
     (path) => {
       expect(suggestedQuestions(path)).toContain(
-        "この項目は、今どうなっていますか？",
+        "このタスクは、今どうなっていますか？",
       );
     },
   );

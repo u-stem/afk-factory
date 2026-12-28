@@ -1,8 +1,8 @@
 /**
- * 要件と設計を書かせる流れ(パターン)の項目の見本。
+ * 要件と設計を書かせる流れ(パターン)のタスクの見本。
  *
- * 人が確かめる門で止まった項目(承認待ちの一時停止)と、要件と設計をまとめて確かめる項目、承認して PR まで進んだ項目、設計を書き直させた項目、
- * PR の前にレビューを受けた項目を足す。要件と設計は、サーバーが書くのと同じ保存先の書き込みで足す。
+ * 人が確かめる門で止まったタスク(承認待ちの一時停止)と、要件と設計をまとめて確かめるタスク、承認して PR まで進んだタスク、設計を書き直させたタスク、
+ * PR の前にレビューを受けたタスクを足す。要件と設計は、サーバーが書くのと同じ保存先の書き込みで足す。
  */
 
 import {
@@ -83,7 +83,7 @@ function designOf(
   };
 }
 
-/** 門の項目を足す。 */
+/** 門のタスクを足す。 */
 function addGateItem(
   context: ShowcaseContext,
   input: {
@@ -174,7 +174,7 @@ function recordMockup(
 }
 
 /**
- * 門の項目を足す。
+ * 門のタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -183,7 +183,7 @@ export function seedGates(context: ShowcaseContext): void {
   const requirements = createSqliteRunRequirementsRepository(db);
   const designs = createSqliteRunDesignRepository(db);
 
-  // 要件の確認を待つ項目。要件を書いて、人の承認を待つ。
+  // 要件の確認を待つタスク。要件を書いて、人の承認を待つ。
   addGateItem(context, {
     key: "requirements-gate",
     title: REQUIREMENTS_GATE_TITLE,
@@ -221,7 +221,7 @@ export function seedGates(context: ShowcaseContext): void {
     },
   });
 
-  // 設計から始める項目。設計を承認して、PR まで進み、確認待ちになる。
+  // 設計から始めるタスク。設計を承認して、PR まで進み、確認待ちになる。
   addGateItem(context, {
     key: "design-first",
     title: DESIGN_FIRST_TITLE,
@@ -291,7 +291,7 @@ export function seedGates(context: ShowcaseContext): void {
     run: { result: "succeeded" },
   });
 
-  // 要件と設計の両方を書く項目。要件は承認済みで、設計の承認を待つ。
+  // 要件と設計の両方を書くタスク。要件は承認済みで、設計の承認を待つ。
   addGateItem(context, {
     key: "design-gate",
     title: DESIGN_GATE_TITLE,
@@ -372,7 +372,7 @@ export function seedGates(context: ShowcaseContext): void {
 
   seedCombinedGate(context);
 
-  // 設計を、人が注文を添えて書き直させた項目。前の実行は終わり、書き直しの実行が新しい設計の承認を待つ。
+  // 設計を、人が注文を添えて書き直させたタスク。前の実行は終わり、書き直しの実行が新しい設計の承認を待つ。
   addGateItem(context, {
     key: "design-redone",
     title: DESIGN_REDONE_TITLE,
@@ -466,7 +466,7 @@ export function seedGates(context: ShowcaseContext): void {
     },
   );
 
-  // PR の前に、変更をレビューされた項目。レビューの記録は、サーバーが書くのと同じ保存先に足す。
+  // PR の前に、変更をレビューされたタスク。レビューの記録は、サーバーが書くのと同じ保存先に足す。
   addGateItem(context, {
     key: "pre-pr-reviewed",
     title: PRE_PR_REVIEWED_TITLE,
@@ -511,7 +511,7 @@ export function seedGates(context: ShowcaseContext): void {
     reviewedAgoMinutes: 60 * 7 - 20,
   });
 
-  // 直そうとして、検証が通らなかったために、直しを残さなかった項目。
+  // 直そうとして、検証が通らなかったために、直しを残さなかったタスク。
   addGateItem(context, {
     key: "pre-pr-not-fixed",
     title: PRE_PR_NOT_FIXED_TITLE,
@@ -557,7 +557,7 @@ export function seedGates(context: ShowcaseContext): void {
 }
 
 /**
- * ファクトリーが要件と設計の両方を選んだ項目が、まとめた門(設計の後)で止まった見本を足す。
+ * ファクトリーが要件と設計の両方を選んだタスクが、まとめた門(設計の後)で止まった見本を足す。
  *
  * 要件の後では止まらないので、要件も設計も、承認がない。
  */

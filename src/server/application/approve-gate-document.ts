@@ -60,19 +60,19 @@ function approvalOf<D extends GateDocument>(
   };
 }
 
-// 分けたサブ項目のパターンを選んだ理由。ファクトリーが決めた固定の文である。
+// 分けたサブタスクのパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
-  "設計で分けたサブ項目は、親で承認した要件と設計を引き継ぐので、実装から始めます。";
+  "設計で分けたサブタスクは、親で承認した要件と設計を引き継ぐので、実装から始めます。";
 
 /**
  * 人が、要件か設計の門で止めた実行の「この要件で進める」「この設計で進める」を押すユースケースを作る。
  *
  * 文書は、引数で選ぶ(`GateDocument`)。承認の決まりは、要件と設計で同じである。
  * 画面が見せた文書の指紋(`digest`)が、今の文書の指紋と違えば `conflict` にする。見ていない文書を承認させないため。
- * 作業項目が一時停止でないか、実行が文書の門の理由(`requirements_review`、`design_review`)の一時停止でないか、文書の記録がなければ `conflict` にする。
+ * タスクが一時停止でないか、実行が文書の門の理由(`requirements_review`、`design_review`)の一時停止でないか、文書の記録がなければ `conflict` にする。
  * 作業のフォルダがなければ `conflict` にする。再開しても `worktree_missing` で失敗するため。
  * 承認と「再開」を押した時刻がすでにあれば、何もせずに成功にする(2回押しても同じ)。
- * 作業のフォルダを確かめた後に、作業項目と実行と文書を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`。
+ * 作業のフォルダを確かめた後に、タスクと実行と文書を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`。
  * 承認したら、承認した指紋と時刻を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
  * 同じトランザクションで「再開」を押した時刻も書く(押してあれば残す)。着手の確かめが、ほかの再開と同じく再開する。
  * 要件と設計の門をまとめた流れでは、設計の門に着いたときに、要件の承認がまだない。
@@ -81,15 +81,15 @@ const SPLIT_PATTERN_REASON =
  * 要件は、設計を書き直した実行では、前の実行の行にある。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
- * 設計の分ける案にサブ項目があれば、実装へ進まずに、サブ項目に分ける(`approveSplit`)。
- * 承認、サブ項目、分割の行、親の実行の成功での終わり、親のサブ項目の完了待ちへの移りを、1つのトランザクションで書く。PR は作らない。
- * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。サブ項目の説明は、承認した要件と、分ける案から作る(`childDescription`)。
- * サブ項目に分けた後に同じ設計をもう一度押したときは、何もせずに成功にする(2回押しても同じ)。
- * 流れに承認した要件がなければ、サブ項目の受け持つ条件を書けないので、`conflict` にする。
- * サブ項目の一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
+ * 設計の分ける案にサブタスクがあれば、実装へ進まずに、サブタスクに分ける(`approveSplit`)。
+ * 承認、サブタスク、分割の行、親の実行の成功での終わり、親のサブタスクの完了待ちへの移りを、1つのトランザクションで書く。PR は作らない。
+ * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。サブタスクの説明は、承認した要件と、分ける案から作る(`childDescription`)。
+ * サブタスクに分けた後に同じ設計をもう一度押したときは、何もせずに成功にする(2回押しても同じ)。
+ * 流れに承認した要件がなければ、サブタスクの受け持つ条件を書けないので、`conflict` にする。
+ * サブタスクの一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
  *
- * @param deps 作業項目、実行、要件と設計と分割の保存先、git の ports、実行の場所の置き場、ID と時刻の ports、着手を確かめさせる関数。
- * @returns 文書、作業項目と実行の ID、見せた文書の指紋(と、まとめた門の要件の指紋)を受け取り、成功か理由を返す関数。
+ * @param deps タスク、実行、要件と設計と分割の保存先、git の ports、実行の場所の置き場、ID と時刻の ports、着手を確かめさせる関数。
+ * @returns 文書、タスクと実行の ID、見せた文書の指紋(と、まとめた門の要件の指紋)を受け取り、成功か理由を返す関数。
  */
 export function createApproveGateDocument(deps: {
   readonly workItems: Pick<
@@ -128,7 +128,7 @@ export function createApproveGateDocument(deps: {
       : { ok: true, pending: { runId: latest.runId, digest } };
   }
 
-  // 作業項目と止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
+  // タスクと止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
   function approvable(
     document: GateDocument,
     workItemId: string,
@@ -167,7 +167,7 @@ export function createApproveGateDocument(deps: {
       : CONFLICT;
   }
 
-  // 分ける案のある設計を承認して、サブ項目に分ける。読んでから書くまで await を挟まない。
+  // 分ける案のある設計を承認して、サブタスクに分ける。読んでから書くまで await を挟まない。
   function approveSplit(
     item: WorkItem,
     run: Run,
@@ -194,14 +194,14 @@ export function createApproveGateDocument(deps: {
           }),
           productId: item.productId,
           repository: item.repository,
-          // サブ項目は、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
+          // サブタスクは、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
           source: "ui",
           status: "todo",
           causedBy: null,
           startAfter: null,
-          // 画面を変えるのはサブ項目なので、親で選んだ値を引き継ぐ。
+          // 画面を変えるのはサブタスクなので、親で選んだ値を引き継ぐ。
           recording: keepsRecording(item),
-          // サブ項目は、親で承認した要件と設計を引き継ぐので、実装から始める。判断の印も書き、判断し直させない。
+          // サブタスクは、親で承認した要件と設計を引き継ぐので、実装から始める。判断の印も書き、判断し直させない。
           pattern: "implementation",
           patternChosenBy: "factory",
           patternReason: SPLIT_PATTERN_REASON,
@@ -246,7 +246,7 @@ export function createApproveGateDocument(deps: {
     return OK;
   }
 
-  // サブ項目に分けた後に、同じ設計を、同じ指紋でもう一度押したか。
+  // サブタスクに分けた後に、同じ設計を、同じ指紋でもう一度押したか。
   function alreadySplit(workItemId: string, runId: string, digest: string) {
     const split = deps.splits.findByParent(workItemId);
     return (

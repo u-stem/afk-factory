@@ -22,7 +22,7 @@ type UpdateWorkItemInput = {
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
   readonly repository?: string | null | undefined;
-  /** 原因の項目の ID。null なら、結びを外す。 */
+  /** 原因のタスクの ID。null なら、結びを外す。 */
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンに戻す。 */
   readonly pattern?: string | null | undefined;
@@ -43,7 +43,7 @@ type UpdateWorkItemResult =
     }
   | { readonly ok: false; readonly reason: "not_found" };
 
-/** 変更を求めた入口。MCP の入口だけ、入力待ちの項目の、タイトルと説明を変えられない。 */
+/** 変更を求めた入口。MCP の入口だけ、入力待ちのタスクの、タイトルと説明を変えられない。 */
 type UpdateEntry = "human" | "mcp";
 
 export type UpdateWorkItem = (
@@ -53,44 +53,44 @@ export type UpdateWorkItem = (
 ) => UpdateWorkItemResult;
 
 /**
- * 作業項目の値を変えるユースケースを作る。
+ * タスクの値を変えるユースケースを作る。
  *
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
- * 原因の項目は、送ったときだけ変える。結べるかは、削除していない実装の項目かで決める(`validateWorkItemChanges`)。
+ * 原因のタスクは、送ったときだけ変える。結べるかは、削除していない実装のタスクかで決める(`validateWorkItemChanges`)。
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
- * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられる項目で、作業を始める前のものだけである(`validateWorkItemChanges`)。
+ * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられるタスクで、作業を始める前のものだけである(`validateWorkItemChanges`)。
  * 開始日時は、着手待ちと保留の間だけ変えられる。今と違う値にするときだけ、過ぎていないかと、先すぎないかを確かめる(`validateWorkItemChanges`)。
  * 「録画を残す」の入切も、着手待ちと保留の間だけ変えられる。今と同じ値は、状態によらず受ける(`validateWorkItemChanges`)。
- * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
- * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
+ * 選んだものと理由と判断の印が変わるだけの変更も、タスク自身の値の変更として、更新日時を進める。
+ * 画面か CLI の入口の更新で、タスクが判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
  * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、新しい判断を起こさないように印を書く(`patternMarkAfterUpdate`)。
  *
- * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
- * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
- * 進行中、一時停止、入力待ちから中止した項目かは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
+ * レビューのタスクは、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
+ * MCP の入口(`entry` が `mcp`)は、入力待ちのタスクの、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
+ * 進行中、一時停止、入力待ちから中止したタスクかは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
  * @param deps 保存先、プロダクトの保存先、実行の保存先、入力待ちの止まりの保存先、時刻の ports。
- * @returns 変えたら成功を、決まりに合わなければ理由を、項目がなければ `not_found` を返す関数。
+ * @returns 変えたら成功を、決まりに合わなければ理由を、タスクがなければ `not_found` を返す関数。
  */
 export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
-  /** レビューの項目の、元の PR のリポジトリを読む。 */
+  /** レビューのタスクの、元の PR のリポジトリを読む。 */
   readonly pullRequests: Pick<
     PullRequestIntakeStore,
     "findByWorkItem" | "pullRequestCancelReason"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
-  /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
+  /** 入力待ちから中止したタスクを、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly clock: Clock;
-  /** 画面か CLI の入口の更新で、項目が判断を待つ状態になったときに呼ぶ。パターンの判断を急がせる。省くと、呼ばない。 */
+  /** 画面か CLI の入口の更新で、タスクが判断を待つ状態になったときに呼ぶ。パターンの判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): UpdateWorkItem {
   return (id, input, entry = "human") => {
-    // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今の項目を読む。
+    // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今のタスクを読む。
     const current = deps.repository.findById(id);
     if (current === undefined) return { ok: false, reason: "not_found" };
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。
@@ -124,7 +124,7 @@ export function createUpdateWorkItem(deps: {
     }
     const next = applyWorkItemChanges(current, changes.value);
     if (next === undefined) return { ok: true };
-    // レビューの項目は、行き先を変えるときだけ、元の PR のリポジトリかを確かめる。
+    // レビューのタスクは、行き先を変えるときだけ、元の PR のリポジトリかを確かめる。
     const origin =
       current.kind === "review" &&
       (input.productId !== undefined || input.repository !== undefined)

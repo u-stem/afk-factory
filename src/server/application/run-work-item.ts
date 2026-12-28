@@ -160,19 +160,19 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
- * 調査の項目は、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-investigation.ts`)。
- * レビューの項目も、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-review.ts`)。PR の先頭のコミットを取り出して読む。GitHub への投稿は、この実行の後に、別の見張りが行う(`post-pull-request-reviews.ts`)。
- * 初期設定の項目も同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
+ * 調査のタスクは、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-investigation.ts`)。
+ * レビューのタスクも、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-review.ts`)。PR の先頭のコミットを取り出して読む。GitHub への投稿は、この実行の後に、別の見張りが行う(`post-pull-request-reviews.ts`)。
+ * 初期設定のタスクも同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
  * - 検証が、エージェントの書いた設定を読んで、その `setup` と `checks` を流す
  * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。例外は、レビューの実行が、CI の結果を読み直すときである(`reopenReview`)。
- * 時間と金額の上限は、流れを始めるたびに、項目のプロダクトの上書きと全体の設定から読む。再開の前に上限を変えれば、再開した流れに効く。
- * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
+ * 時間と金額の上限は、流れを始めるたびに、タスクのプロダクトの上書きと全体の設定から読む。再開の前に上限を変えれば、再開した流れに効く。
+ * どの手順で失敗しても、差分を patch に残して worktree を消し、実行とタスクを失敗にする。
  * patch を書けた後に worktree を消せなければ、片付けの予定に残す。
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
- * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
+ * 失敗は例外にせず、実行に書く。例外を投げるのは、実行とタスクの保存先が投げたときだけ。
  * 利用者が止めた(一時停止か中止の)流れは、何も書かずに抜ける。止めた側が、状態を書いてある。
  * 利用の上限に達したら、失敗にせず一時停止にし、知らされた解除の時刻を残す。
  * push の直前の確かめで止めたときも、失敗にせず一時停止にする(`publish`)。
@@ -184,19 +184,19 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 検証、走査、CI のファイルの検出は、始めたときの PR の先頭の後から行う
  * - PR を作らず、同じ PR のブランチに push し、ファクトリーの記録だけを書き換える
  * - 検証を通った後に、依頼の中身ごとの答えを書かせる。コミットがなく、作業ツリーが手つかずなら、答えだけで成功にできる
- * - どの失敗でも、開いた PR と worktree を残し、作業項目を確認待ちへ戻す。作業項目を失敗にしない
+ * - どの失敗でも、開いた PR と worktree を残し、タスクを確認待ちへ戻す。タスクを失敗にしない
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
  * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
- *   作業項目が進行中でないか、消してあれば、実行を `agent_error` の失敗にする。
+ *   タスクが進行中でないか、消してあれば、実行を `agent_error` の失敗にする。
  */
 export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   return async (runId) => {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
     // 実行が使う設定。実行を始めたときに1回だけ読む。設定は途中で変わりうるが、実行は始めの値で数える。金額の上限も、この値を止まりに残す。
-    // 時間と金額の上限は、項目の効いているプロダクトが上書きしていれば、その値である(`readRunSettings`)。
-    // 消したプロダクトの上書きは使わない。画面と API は、その項目のプロダクトを未定と見せるため。
+    // 時間と金額の上限は、タスクの効いているプロダクトが上書きしていれば、その値である(`readRunSettings`)。
+    // 消したプロダクトの上書きは使わない。画面と API は、そのタスクのプロダクトを未定と見せるため。
     const item = deps.workItems.findById(run.workItemId);
     const settings = readRunSettings(deps, item?.effectiveProductId ?? null);
     const stop = deps.control.begin(run.id);
@@ -224,9 +224,9 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         : await prepareFromScratch(flow);
       await work(context);
     } catch (error) {
-      // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
+      // 止めた側(一時停止と中止)が、実行とタスクの状態を書いてある。worktree は、再開できるよう残す。
       if (stop.signal.aborted) return;
-      // 失敗を書き終えるまで、一時停止と中止を受けない。片付けの途中で止められると、実行は失敗、作業項目は一時停止か中止のまま残るため。
+      // 失敗を書き終えるまで、一時停止と中止を受けない。片付けの途中で止められると、実行は失敗、タスクは一時停止か中止のまま残るため。
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
       // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
@@ -266,7 +266,7 @@ async function prepareFromScratch(flow: RunFlow): Promise<RunContext> {
 }
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
-  // レビューの項目は、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
+  // レビューのタスクは、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
   if (patternOfRun(flow.run, flow.item.kind) === "review") {
     return openSession(flow, await prepareReview(flow));
   }
@@ -501,9 +501,9 @@ async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
 }
 
 // 設定のファイルを、流れごとに扱う。
-// 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。
+// 初期設定のタスクは、設定のファイルがまだない。読まず、`setup` も流さない。
 // 準備のときは、着手の前に調べてあるので、あるのは、読み出しの失敗で「ない」と取り違えたときか、その後に足されたとき。人が書いた設定を、書き換えさせない。
-// 調査とレビューの項目は、あれば読み、なければ(壊れていても)設定なしで進める。
+// 調査とレビューのタスクは、あれば読み、なければ(壊れていても)設定なしで進める。
 async function configOf(
   flow: RunFlow,
   sha: string,
@@ -525,7 +525,7 @@ async function configOf(
 }
 
 // 流れごとに、本体として渡す拡張を選ぶ。
-// 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
+// 初期設定の skill は、初期設定のタスクにだけ渡す。ふつうのタスクの記録と指示を、ふやさないため。
 // 調査とレビューは、ふつうの本体を渡す。本体の指示は、push、PR、ブランチの切り替えを止め、最後に要約を書かせるだけで、コミットを求めない。
 // コミットしないことは、調査の頼み(`investigationPrompt`)とレビューの頼み(`reviewPrompt`)が伝える。
 function factoryStageOf(
@@ -718,7 +718,7 @@ async function layerStages(
   return [factory, narrow(product.stage), narrow(repository)];
 }
 
-// 拡張を組み立てて書き、作業項目の画像を書き出し、セッションを開く。再開のときも書き直す。
+// 拡張を組み立てて書き、タスクの画像を書き出し、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを `configSha` のコミットの時点に戻すため。
 async function openSession(
   flow: RunFlow,
@@ -916,7 +916,7 @@ async function work(context: RunContext): Promise<void> {
 // PR を作るパターン(実装、要件か設計から始める実装、初期設定)の実行を、止まった段階から進める。
 // 要件か設計の段階を持つパターンの、新しく着手した実行は、準備か、その文書の段階から始まると、実装の前に、文書を通る順に書かせる。
 // 文書を2つ持つパターンは、要件を書いて、人が承認した後に、同じ実行が設計へ進む。承認の後に再開した実行は、承認した文書を飛ばして、続きの文書から進む。
-// 門で止まるかは `holdForReview` が決める。ファクトリーがパターンを選んだ項目は、要件の後で止まらず、設計の後も、見るべきことがなければ止まらない。
+// 門で止まるかは `holdForReview` が決める。ファクトリーがパターンを選んだタスクは、要件の後で止まらず、設計の後も、見るべきことがなければ止まらない。
 // 文書は、実行ごとに1件で、記録があれば書き直さない。文書の段階で止まった実行は、記録がなければ、その文書から書き直す。
 // 文書のやり直しで足した実行は、やり直す文書から書く。それより前の文書は、流れのいちばん新しい文書を引き継ぐ(`documentsWrittenBy`)。
 // 実装の段階以降で止まった実行は、実装のパターンと同じに進む。
@@ -1036,7 +1036,7 @@ async function continuationTask(context: RunContext): Promise<string> {
 }
 
 // 実装の頼みに渡す、要件と設計。パターンが通る順に並べる。
-// 要件か設計の段階を持つパターンの実行は、自分の流れの文書を持つ。設計で分けたサブ項目の実行は、親の要件と設計を引き継ぐ。人がサブ項目のパターンを変えていれば、自分の流れの文書も持つ。
+// 要件か設計の段階を持つパターンの実行は、自分の流れの文書を持つ。設計で分けたサブタスクの実行は、親の要件と設計を引き継ぐ。人がサブタスクのパターンを変えていれば、自分の流れの文書も持つ。
 // 自分で書いた文書は、自分の文書を使う。
 // 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
 // やり直しの後は、やり直しの文書である。要件を書き直した後は、古い要件に合わせた設計を使わない(`findCurrentDesignOfFlow`)。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
@@ -1059,7 +1059,7 @@ async function plannedOf(
   ];
 }
 
-// 設計で分けたサブ項目が、親から引き継ぐ要件と設計。分けたサブ項目でなければ空。
+// 設計で分けたサブタスクが、親から引き継ぐ要件と設計。分けたサブタスクでなければ空。
 // 親の記録を読めなくても、実行は止めない。読めなかったことを、ログと、頼みの文に残す。
 function inheritedPlansOf({
   deps,
@@ -1129,7 +1129,7 @@ function plannedDocument(
   });
 }
 
-// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
+// 最初に頼む仕事の文。初期設定のタスクは、設定のファイルを書く仕事を、調査のタスクは、調べる仕事を、レビューのタスクは、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
 // 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
 async function taskPrompt(
   context: RunContext,
@@ -1175,7 +1175,7 @@ async function patternTask(context: RunContext): Promise<string> {
   }
 }
 
-// レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
+// レビューのタスクの、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
 // 再レビュー(返信を受けたもの、ラベルを付け直したもの、修正の後のもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
 async function reviewTask(context: RunContext): Promise<string> {
   const target = reviewTargetOf(context);
@@ -1228,7 +1228,7 @@ async function reviewTask(context: RunContext): Promise<string> {
 }
 
 // 例外が `raised` なら、実行を一時停止にする。例外が別のものなら undefined。
-// 一時停止にできたら true、作業項目が進行中でなく、できなかったら false を返す。
+// 一時停止にできたら true、タスクが進行中でなく、できなかったら false を返す。
 function pauseOn<E extends Error>(
   raised: abstract new (...args: never[]) => E,
   pause: (deps: RunWorkItemDeps, run: Run, error: E) => boolean,
@@ -1266,7 +1266,7 @@ async function settle(
     const paused = pause(deps, run, error);
     if (paused === undefined) continue;
     if (paused) return;
-    // 一時停止にできなければ、作業項目は進行中でない。始めの確かめと同じ失敗にする。
+    // 一時停止にできなければ、タスクは進行中でない。始めの確かめと同じ失敗にする。
     await fail(
       deps,
       run,
@@ -1299,9 +1299,9 @@ async function settle(
 }
 
 // レビューする PR が閉じられていた実行を、中止にする。失敗にしない。閉じた PR は、レビューする意味がなく、利用者のやり直しも要らないため。
-// 結果が出たレビューの実行がすでにある項目(再レビューを待っていた項目)は、中止にせず、完了にする。人が読める結果が残っているため。
+// 結果が出たレビューの実行がすでにあるタスク(再レビューを待っていたタスク)は、中止にせず、完了にする。人が読める結果が残っているため。
 // 準備のときに見つかるので、作業のフォルダは、まだない。
-// 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
+// タスクが進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
 function endForClosedPullRequest(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1341,9 +1341,9 @@ function endForClosedPullRequest(
   }
 }
 
-// レビューする PR を、新しい項目がレビューしていた実行を、中止にする。失敗にしない。やり直しても、同じ結果になるため。
+// レビューする PR を、新しいタスクがレビューしていた実行を、中止にする。失敗にしない。やり直しても、同じ結果になるため。
 // 準備のときに見つかるので、作業のフォルダは、まだない。
-// 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
+// タスクが進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
 function cancelForTakenPullRequest(deps: RunWorkItemDeps, run: Run): void {
   const finishedAt = deps.clock.now();
   const canceled: RunChanges = {
@@ -1368,11 +1368,11 @@ function cancelForTakenPullRequest(deps: RunWorkItemDeps, run: Run): void {
 }
 
 // 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。
-// 入力待ちにするのは、実装の項目(初期設定と調査と修正の実行は除く)の、作業の段階で止まったときだけ(`isParkableStop`)。
-// `run` は流れを始めた時の行で、段階が古い。止まったときの行と項目を読み直して決める。
-// 項目が進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
+// 入力待ちにするのは、実装のタスク(初期設定と調査と修正の実行は除く)の、作業の段階で止まったときだけ(`isParkableStop`)。
+// `run` は流れを始めた時の行で、段階が古い。止まったときの行とタスクを読み直して決める。
+// タスクが進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
 // 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。
-// 入力待ちを書けなかった(断られた、例外を投げた)ときも false を返す。失敗にして、項目を進行中のまま残さない。
+// 入力待ちを書けなかった(断られた、例外を投げた)ときも false を返す。失敗にして、タスクを進行中のまま残さない。
 async function park(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1439,7 +1439,7 @@ async function park(
     });
   } catch (error) {
     // 書けなかったとき(開いた止まりが残っていて、一意の制約に当たったなど)は、書き込みが全体ごと戻っている。
-    // 例外を流すと、実行も項目も進行中のまま、流れだけが終わる。失敗にして、人の手が届く状態にする。
+    // 例外を流すと、実行もタスクも進行中のまま、流れだけが終わる。失敗にして、人の手が届く状態にする。
     // 例外の文は、保存先の値(エージェントの文)を含みうるので、名前と code だけを残す。
     deps.logError(
       `Failed to write the input request of run ${run.id}; failing the run:`,
@@ -1462,8 +1462,8 @@ async function hasWorktreeOf(
 }
 
 // 利用の上限に達した実行を、一時停止にする。worktree とセッションは残し、解除の後に続きから進める。
-// 作業項目と実行は、1つのトランザクションで一時停止にする。
-// 作業項目が進行中でなく、一時停止にできなければ false を返す。呼ぶ側が失敗にする。実行を進行中のまま残さないため。
+// タスクと実行は、1つのトランザクションで一時停止にする。
+// タスクが進行中でなく、一時停止にできなければ false を返す。呼ぶ側が失敗にする。実行を進行中のまま残さないため。
 function pauseForUsageLimit(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1488,7 +1488,7 @@ function pauseForUsageLimit(
 // CI のファイルの変更で止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
 // 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
 // 止めたコミットと時刻を書き、承認した記録を消す。前もって書き込まれた承認を効かせないため。
-// 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
+// タスクと実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForCiFiles(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1523,7 +1523,7 @@ function pauseForCiFiles(
 // 1つは、文書を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。
 // もう1つは、文書を続けて書くパターンで、要件の後に設計を書き終えて、2つ目の門に着いた実行である。
 // どちらも、この一時停止が、実行がその門に初めて着いたときである。
-// 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
+// タスクと実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForGate(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1555,9 +1555,9 @@ function scheduleCleanup(deps: RunWorkItemDeps, run: Run): void {
   });
 }
 
-// 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。
+// 後始末に失敗しても、実行とタスクは失敗にする。進行中のまま残さないため。
 // patch を書けなければ、作業を失わないよう worktree を残し、片付けの予定にもしない。やり直すときに消す。
-// 修正の実行は、開いた PR と作業のフォルダを残し、作業項目を確認待ちへ戻す(`failRevision`)。
+// 修正の実行は、開いた PR と作業のフォルダを残し、タスクを確認待ちへ戻す(`failRevision`)。
 async function fail(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1597,8 +1597,8 @@ async function fail(
     ...failureChanges(failure, detail, finishedAt),
     ...(limitStop === null ? {} : { limitStop }),
   };
-  // 実行と作業項目は、1つのトランザクションで失敗にする。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
-  // 作業項目が進行中でなければ(消してあるか、ほかの状態へ移った)、実行だけを失敗にする。
+  // 実行とタスクは、1つのトランザクションで失敗にする。間で止まると、実行だけが終わり、タスクが進行中のまま残るため。
+  // タスクが進行中でなければ(消してあるか、ほかの状態へ移った)、実行だけを失敗にする。
   if (
     !deps.workItems.setStatus(run.workItemId, "running", "failed", {
       at: finishedAt,

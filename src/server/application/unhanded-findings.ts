@@ -15,7 +15,7 @@ import {
 import type { UnhandedFindings } from "@/server/domain/review-post";
 
 /**
- * これから投稿するレビューの、元の項目の修正に渡さずに残る指摘を答える関数。
+ * これから投稿するレビューの、元のタスクの修正に渡さずに残る指摘を答える関数。
  *
  * 渡すとき、まだ決まらないとき、指摘がないとき、ファクトリーが作った PR でないときは null。
  */
@@ -30,9 +30,9 @@ export type FindUnhandedFindings = (
  *
  * 指摘を渡す段(`createHandOffReviewFindings`)は、投稿が片付いてから判断するので、投稿の時点では、判断の記録がないのがふつうである。
  * 投稿が送れたものとして、その段と同じ判断を求める。すでに判断した実行(あとから人が投稿を頼んだレビュー)は、記録を使う。
- * 投稿の後に変わること(元の項目の実行中に先頭が動いたなど)は、ここでは分からない。
+ * 投稿の後に変わること(元のタスクの実行中に先頭が動いたなど)は、ここでは分からない。
  *
- * @param deps 判断の保存先、作業項目、PR の記録、元の項目を引く関数、実行、時刻。
+ * @param deps 判断の保存先、タスク、PR の記録、元のタスクを引く関数、実行、時刻。
  * @returns 渡さずに残る指摘を答える関数。`snapshot` は、投稿の直前に読み、ラベルを確かめた PR。`settings` は、今の設定。
  */
 export function createFindUnhandedFindings(deps: {
@@ -44,7 +44,7 @@ export function createFindUnhandedFindings(deps: {
   readonly clock: Clock;
 }): FindUnhandedFindings {
   return (review, snapshot, settings) => {
-    // 元の項目がない PR には、渡す先がない。ほかの人の PR に、ファクトリーの中の事情を書かない。
+    // 元のタスクがない PR には、渡す先がない。ほかの人の PR に、ファクトリーの中の事情を書かない。
     const origin = deps.origins.originForHandoff(
       deps.pullRequests.findByWorkItem(review.workItemId),
       review.workItemId,
@@ -72,14 +72,14 @@ export function createFindUnhandedFindings(deps: {
     if (verdict.kind === "refuse") {
       return unhanded(candidate.findingCount, verdict.reason);
     }
-    // 元の項目を待つ判断は、上限の確かめより先に返る。渡した回数は減らないので、上限に達していれば、待っても渡せない。
+    // 元のタスクを待つ判断は、上限の確かめより先に返る。渡した回数は減らないので、上限に達していれば、待っても渡せない。
     if (
       verdict.kind === "wait" &&
       candidate.rounds >= settings.findingFixLimit
     ) {
       return unhanded(candidate.findingCount, "limit_reached");
     }
-    // 元の項目を待つ間でも、GitHub の先頭がすでに動いていれば、待っても渡せない。
+    // 元のタスクを待つ間でも、GitHub の先頭がすでに動いていれば、待っても渡せない。
     const refusal = judgeHandoffFromPullRequest({
       pullRequest: snapshot,
       label: "trusted",

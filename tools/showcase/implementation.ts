@@ -1,5 +1,5 @@
 /**
- * 実装の流れの項目の見本。着手待ちから完了までの、画面が区別する状態を1つずつ足す。
+ * 実装の流れのタスクの見本。着手待ちから完了までの、画面が区別する状態を1つずつ足す。
  *
  * 流れは、パイプラインを動かさず、保存先を通して行を書く。実行は、終わった形で足す。
  * 進行中(`running`)の実行は足さない。サーバーが起動のときに、一時停止にするため。
@@ -67,7 +67,7 @@ export function prRunChanges(input: {
 }
 
 /**
- * 実装の流れの項目を足す。
+ * 実装の流れのタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -80,7 +80,7 @@ export async function seedImplementation(
     throw new Error("The seed work items are missing");
   }
 
-  // 着手待ちの項目。説明の見出し、チェックリスト、表、コードの囲みが写る。
+  // 着手待ちのタスク。説明の見出し、チェックリスト、表、コードの囲みが写る。
   addItem("detail", {
     title: detailSeed.title,
     kind: "feature",
@@ -105,7 +105,7 @@ export async function seedImplementation(
     });
   }
 
-  // 開始日時を待つ項目。足した順と逆の日時にして、着手待ちの末尾に、日時の早い順に並ぶことを見せる。
+  // 開始日時を待つタスク。足した順と逆の日時にして、着手待ちの末尾に、日時の早い順に並ぶことを見せる。
   addItem("scheduled-later", {
     title: "年明けのセールの案内を、トップページから外す",
     kind: "chore",
@@ -124,7 +124,7 @@ export async function seedImplementation(
     startsInMinutes: 60 * 24 * 2,
   });
 
-  // 保留の項目。人が戻すまで、着手の順に流れない。開始日時を付けても、止めているものに並ぶことを見せる。
+  // 保留のタスク。人が戻すまで、着手の順に流れない。開始日時を付けても、止めているものに並ぶことを見せる。
   addItem("held", {
     title: "管理画面の表示を、英語にも切り替えられるようにする",
     kind: "feature",
@@ -380,7 +380,7 @@ export async function seedImplementation(
   });
   context.recordPostMergeCi("merged-1", "passed", 60 * 30 - 10);
 
-  // マージ後の CI を待つ項目と、CI が失敗した項目。
+  // マージ後の CI を待つタスクと、CI が失敗したタスク。
   for (const [key, title, number, description] of [
     [
       "post-merge-waiting",
@@ -430,10 +430,10 @@ export async function seedImplementation(
       runKey: `${key}-1`,
     });
   }
-  // 失敗の記録は、項目を完了にしない。後で CI が通るか、人が「完了にする」を押すまで、マージ後の CI の失敗として残る。
+  // 失敗の記録は、タスクを完了にしない。後で CI が通るか、人が「完了にする」を押すまで、マージ後の CI の失敗として残る。
   context.recordPostMergeCi("post-merge-failed-1", "failed", 90);
 
-  // 初期設定の項目。普通の項目と同じ段階の並びで出る。
+  // 初期設定のタスク。普通のタスクと同じ段階の並びで出る。
   addItem("setup", {
     title: STORE_WORK_ITEMS.setup.title,
     kind: "setup",
@@ -465,7 +465,7 @@ export async function seedImplementation(
     runKey: "setup-1",
   });
 
-  // ファクトリーが止まって一時停止になった項目。足した後に、サーバーが起動のときに回復しても変わらない形にする。
+  // ファクトリーが止まって一時停止になったタスク。足した後に、サーバーが起動のときに回復しても変わらない形にする。
   const stoppedId = stableId("item", "stopped");
   seedStoppedItem(context.db, context.ago(30), {
     id: stoppedId,
@@ -474,7 +474,7 @@ export async function seedImplementation(
   });
   context.ids.items["stopped"] = stoppedId;
 
-  // 作業ログのタブ。確認待ちの項目は、実装と直しの2つの起動を持つ。
+  // 作業ログのタブ。確認待ちのタスクは、実装と直しの2つの起動を持つ。
   await context.writeRunLog("review-1", (folder) =>
     runLogLines({
       folder,

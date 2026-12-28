@@ -32,7 +32,7 @@ type DetailItem = Parameters<typeof detailSectionItemOf>[0];
 
 const NO_WAIT = { findingFixWait: null, factoryWait: null } as const;
 
-// 同じマージの記録から、一覧と詳細が受け取る項目を作る。
+// 同じマージの記録から、一覧と詳細が受け取るタスクを作る。
 function mergedItem(
   status: WorkItemStatus,
   ci: Parameters<typeof postMergeProblemOf>[0]["ci"],
@@ -50,7 +50,7 @@ function mergedItem(
   };
 }
 
-// 同じサブ項目から、一覧と詳細が受け取る親を作る。一覧は、サブ項目の完了待ちの親だけが、進み具合を持つ。
+// 同じサブタスクから、一覧と詳細が受け取る親を作る。一覧は、サブタスクの完了待ちの親だけが、進み具合を持つ。
 function parentItem(
   status: WorkItemStatus,
   children: readonly ChildState[],

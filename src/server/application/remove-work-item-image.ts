@@ -1,7 +1,7 @@
 import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 
-/** 作業項目の画像を1枚外す。 */
+/** タスクの画像を1枚外す。 */
 export type RemoveWorkItemImage = (
   workItemId: string,
   imageId: string,
@@ -9,12 +9,12 @@ export type RemoveWorkItemImage = (
   { readonly ok: true } | { readonly ok: false; readonly reason: "not_found" };
 
 /**
- * 作業項目の画像を1枚外すユースケースを作る。
+ * タスクの画像を1枚外すユースケースを作る。
  *
- * 秘密の値が写った画像を、項目ごと消さずに除けるように、どの状態の項目でも受ける。ごみ箱の項目は、ないものとして扱う。外した画像は戻せない。
+ * 秘密の値が写った画像を、タスクごと消さずに除けるように、どの状態のタスクでも受ける。ごみ箱のタスクは、ないものとして扱う。外した画像は戻せない。
  *
- * @param deps 作業項目と画像の保存先。
- * @returns 外したら成功を、項目がないか削除してあるか、その項目の画像でなければ `not_found` を返す関数。
+ * @param deps タスクと画像の保存先。
+ * @returns 外したら成功を、タスクがないか削除してあるか、そのタスクの画像でなければ `not_found` を返す関数。
  */
 export function createRemoveWorkItemImage(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;

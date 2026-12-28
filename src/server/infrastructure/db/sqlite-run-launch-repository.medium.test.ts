@@ -39,7 +39,7 @@ function launch(overrides: Partial<RunLaunch> = {}): RunLaunch {
 
 let db: AppDatabase;
 
-// 実行の起動の記録を、作業項目ごとの読み出しから取り出す。run-1 と run-2 は、item-1 の実行である。
+// 実行の起動の記録を、タスクごとの読み出しから取り出す。run-1 と run-2 は、item-1 の実行である。
 function launchesOf(
   repository: ReturnType<typeof createSqliteRunLaunchRepository>,
   runId: string,

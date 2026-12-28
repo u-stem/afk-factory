@@ -64,7 +64,7 @@ import {
 } from "@/server/infrastructure/db/sqlite-run-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
-// 指摘を渡す判断に進めるレビューの項目の状態。完了と中止は、渡さない理由(`review_closed`)を書くために含める。
+// 指摘を渡す判断に進めるレビューのタスクの状態。完了と中止は、渡さない理由(`review_closed`)を書くために含める。
 const CANDIDATE_STATUSES = ["reported", "done", "canceled"] as const;
 
 const HANDED_OFF = "handed_off";
@@ -262,7 +262,7 @@ export function createSqliteReviewHandoffStore(
     },
 
     handOff(input) {
-      // 確かめと書き込みを、1つのトランザクションにする。待つ間に、元の項目や依頼が動いたかもしれない。
+      // 確かめと書き込みを、1つのトランザクションにする。待つ間に、元のタスクや依頼が動いたかもしれない。
       return db.transaction(
         (tx): HandOffResult => {
           const decided = tx
@@ -293,7 +293,7 @@ export function createSqliteReviewHandoffStore(
             )
             .get();
           if (origin === undefined) return refuse("origin_not_in_review");
-          // 確認待ちでない間は待つ。終わった項目は、待っても受けないので、理由を書く。
+          // 確認待ちでない間は待つ。終わったタスクは、待っても受けないので、理由を書く。
           if (origin.status !== "in_review") {
             return isOneOf(ENDED_ORIGIN_STATUSES, origin.status)
               ? refuse("origin_not_in_review")

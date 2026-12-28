@@ -5,13 +5,13 @@ import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failu
  * 定期の確認の1回の結果の一覧。
  *
  * - `passed`: コマンドが 0 で終わった
- * - `item_added`: コマンドが、新しいフォルダで流し直しても失敗したので、作業項目を足した
- * - `previous_open`: 前に足した作業項目が終わっていないので、流さなかったか、足さなかった
+ * - `item_added`: コマンドが、新しいフォルダで流し直しても失敗したので、タスクを足した
+ * - `previous_open`: 前に足したタスクが終わっていないので、流さなかったか、足さなかった
  * - `same_as_declined`: 流し直しても失敗したが、人が前に見送った問題と同じなので、足さなかった
  * - `unverified`: つながらないなどで、確かめられなかった。確認の結果ではない
  * - `cannot_run`: コマンドを終わりまで動かせなかった。訳は `ScheduledCheckReason` で添える
  * - `interrupted`: Mac のスリープかサーバーの停止で、途中で途切れた。確認の結果ではない
- * - `problem`: 作業項目を足さなかった前の版が書いた、流し直しても失敗した結果。今は書かない
+ * - `problem`: タスクを足さなかった前の版が書いた、流し直しても失敗した結果。今は書かない
  * - `failed`: 失敗を分けていなかった前の版が書いた結果。今は書かない
  *
  * 語は、足すだけで消さない。前の版が保存した結果を、後の版も読むため。
@@ -105,7 +105,7 @@ export type ScheduledCheckResult = NonNullable<
 > & {
   /** 通し番号。大きいほど新しい。 */
   readonly id: number;
-  /** 足した作業項目。足していないか、項目を消していれば null。 */
+  /** 足したタスク。足していないか、タスクを消していれば null。 */
   readonly workItem: { readonly id: string; readonly number: number } | null;
 };
 
@@ -119,8 +119,8 @@ export type ScheduledCheckCount = {
 /**
  * 流れた定期の確認を、結果ごとに数える。
  *
- * 前の項目を待った回(`previous_open`)は、ふつうはコマンドを流していないので、数えない。
- * 流した後に、前の項目が開き直されて足さなかった回も、同じ語で残り、見分けられないので、数えない。
+ * 前のタスクを待った回(`previous_open`)は、ふつうはコマンドを流していないので、数えない。
+ * 流した後に、前のタスクが開き直されて足さなかった回も、同じ語で残り、見分けられないので、数えない。
  *
  * @param outcomes 1つの予定につき1つの結果。
  * @returns 1件以上ある結果の件数。見せる順は、`src/shared/scheduled-check-text.ts` が決める。
@@ -201,7 +201,7 @@ export type ScheduledCheckSettlement = ScheduledCheckStreaks & {
   /** 履歴に書く結果。null なら、書かない。 */
   readonly last:
     | (Omit<NonNullable<ScheduledCheckProgress["last"]>, "finishedAt"> & {
-        /** 足した作業項目の ID。`item_added` のほかは null。 */
+        /** 足したタスクの ID。`item_added` のほかは null。 */
         readonly workItemId: string | null;
       })
     | null;
@@ -243,7 +243,7 @@ export function settleInterrupted(
  *
  * - 途切れた回の決まりは、`settleInterrupted` にある
  * - 確かめられなかった回は、`SCHEDULED_CHECK_RETRY_DELAYS_MS` の間を空けて流し直す。使い切ったら、確かめられない予定の数を1つ増やす
- * - 前の項目を待つ回は、確かめていないので、確かめられない予定の数を変えない
+ * - 前のタスクを待つ回は、確かめていないので、確かめられない予定の数を変えない
  * - 知らせる理由は、確かめられるまで残す。確かめられない1回では、前の理由が解けたか分からないため
  *
  * @param end 回の終わり方。

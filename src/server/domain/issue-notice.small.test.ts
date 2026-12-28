@@ -23,7 +23,7 @@ describe("addedNoticeText", () => {
   });
 
   test("tells the number of the work item", () => {
-    expect(addedNoticeText(27)).toContain("作業項目 AFK-27 として");
+    expect(addedNoticeText(27)).toContain("タスク AFK-27 として");
   });
 
   test("does not write the number with a hash that GitHub would link", () => {
@@ -38,16 +38,16 @@ describe("addedNoticeText", () => {
 
   test("tells that the work item is not updated by itself, on its own line at the end", () => {
     expect(
-      addedNoticeText(27).endsWith("\n作業項目には自動では反映しません。"),
+      addedNoticeText(27).endsWith("\nタスクには自動では反映しません。"),
     ).toBe(true);
   });
 
   test("is the marker and three lines", () => {
     expect(addedNoticeText(27).split("\n")).toEqual([
       FACTORY_POST_MARKER,
-      "AFK Factory がこの Issue を作業項目 AFK-27 として足しました。",
+      "AFK Factory がこの Issue をタスク AFK-27 として足しました。",
       "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
-      "作業項目には自動では反映しません。",
+      "タスクには自動では反映しません。",
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("declineNoticeText", () => {
     "tells that the Issue was not added (%s)",
     (reason) => {
       expect(declineNoticeText(reason)).toContain(
-        "この Issue を作業項目として足しませんでした",
+        "この Issue をタスクとして足しませんでした",
       );
     },
   );

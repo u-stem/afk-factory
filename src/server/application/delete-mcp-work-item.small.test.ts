@@ -24,8 +24,8 @@ function item(status: WorkItemStatus): WorkItem {
   };
 }
 
-// 項目の状態を決めて、消す呼び出しを残す。null なら、項目がない。
-// `parentId` を渡すと、項目は、その親から分けたサブ項目である。
+// タスクの状態を決めて、消す呼び出しを残す。null なら、タスクがない。
+// `parentId` を渡すと、タスクは、その親から分けたサブタスクである。
 function setUp(
   status: WorkItemStatus | null,
   deleted: ReturnType<DeleteWorkItem> = { ok: true },

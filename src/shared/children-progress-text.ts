@@ -3,12 +3,12 @@ import { totalCostText } from "@/shared/total-cost-text";
 import { workItemRef } from "@/shared/work-item-ref";
 
 /**
- * サブ項目の完了待ちの親の、サブ項目の進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
+ * サブタスクの完了待ちの親の、サブタスクの進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
  *
- * - `done`: 完了のサブ項目の数。ごみ箱のサブ項目は数えない
- * - `total`: サブ項目の数。ごみ箱のサブ項目も数える
- * - `stalled`: ごみ箱にない、失敗か中止のサブ項目があるか
- * - `trashed`: ごみ箱のサブ項目があるか
+ * - `done`: 完了のサブタスクの数。ごみ箱のサブタスクは数えない
+ * - `total`: サブタスクの数。ごみ箱のサブタスクも数える
+ * - `stalled`: ごみ箱にない、失敗か中止のサブタスクがあるか
+ * - `trashed`: ごみ箱のサブタスクがあるか
  */
 export type ChildrenProgressText = {
   readonly done: number;
@@ -17,23 +17,23 @@ export type ChildrenProgressText = {
   readonly trashed: boolean;
 };
 
-/** サブ項目の進み具合を持つ項目。サブ項目の完了待ちの親だけが持つ。ほかの項目と、持たない場所では null か undefined。 */
+/** サブタスクの進み具合を持つタスク。サブタスクの完了待ちの親だけが持つ。ほかのタスクと、持たない場所では null か undefined。 */
 export type ChildrenProgressField = {
   readonly childrenProgress?: ChildrenProgressText | null | undefined;
 };
 
 // 自動では親を完了にしない理由ごとの、補足の文。人が決めることを言う。
 const HOLD_TEXTS = {
-  stalled: "失敗か中止のサブ項目があるため、自動では完了にしません",
-  trashed: "ごみ箱のサブ項目があるため、自動では完了にしません",
-  both: "失敗か中止のサブ項目と、ごみ箱のサブ項目があるため、自動では完了にしません",
+  stalled: "失敗か中止のサブタスクがあるため、自動では完了にしません",
+  trashed: "ごみ箱のサブタスクがあるため、自動では完了にしません",
+  both: "失敗か中止のサブタスクと、ごみ箱のサブタスクがあるため、自動では完了にしません",
 } as const;
 
 /**
- * 自動では親を完了にしない理由の文。失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに出す。
+ * 自動では親を完了にしない理由の文。失敗か中止のサブタスクか、ごみ箱のサブタスクがあるときに出す。
  *
- * @param progress サブ項目の進み具合。
- * @returns 1文。どちらのサブ項目もなければ undefined。
+ * @param progress サブタスクの進み具合。
+ * @returns 1文。どちらのサブタスクもなければ undefined。
  */
 export function childrenHoldText(
   progress: ChildrenProgressText,
@@ -45,25 +45,25 @@ export function childrenHoldText(
 }
 
 /**
- * サブ項目の完了待ちの親の行の補足に出す、サブ項目の進み具合の文。
+ * サブタスクの完了待ちの親の行の補足に出す、サブタスクの進み具合の文。
  *
- * 失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことを続ける(`childrenHoldText`)。
+ * 失敗か中止のサブタスクか、ごみ箱のサブタスクがあれば、そのことを続ける(`childrenHoldText`)。
  *
- * @param progress サブ項目の進み具合。
- * @returns 「サブ項目 2 / 4 完了」の形の文。
+ * @param progress サブタスクの進み具合。
+ * @returns 「サブタスク 2 / 4 完了」の形の文。
  */
 export function childrenProgressText(progress: ChildrenProgressText): string {
-  const counted = `サブ項目 ${childrenCountText(progress)}`;
+  const counted = `サブタスク ${childrenCountText(progress)}`;
   const hold = childrenHoldText(progress);
   return hold === undefined ? counted : `${counted}。${hold}`;
 }
 
 /**
- * サブ項目の完了待ちの親が、人に知らせる問題(失敗か中止のサブ項目か、ごみ箱のサブ項目)を持つかを答える。
+ * サブタスクの完了待ちの親が、人に知らせる問題(失敗か中止のサブタスクか、ごみ箱のサブタスク)を持つかを答える。
  *
  * 持つ親だけが、一覧の要対応に並ぶ。
  *
- * @param item 項目の状態と、サブ項目の進み具合。
+ * @param item タスクの状態と、サブタスクの進み具合。
  */
 export function childrenStalled(
   item: { readonly status: string } & ChildrenProgressField,
@@ -76,9 +76,9 @@ export function childrenStalled(
 }
 
 /**
- * サブ項目の完了の数と、サブ項目の数の文。
+ * サブタスクの完了の数と、サブタスクの数の文。
  *
- * @param progress サブ項目の進み具合。
+ * @param progress サブタスクの進み具合。
  * @returns 「2 / 4 完了」の形の文。
  */
 export function childrenCountText({
@@ -89,12 +89,12 @@ export function childrenCountText({
 }
 
 /**
- * 親の詳細の「サブ項目」の見出しに添える文。サブ項目の進み具合に、サブ項目にかかった費用の合計を続ける。
+ * 親の詳細の「サブタスク」の見出しに添える文。サブタスクの進み具合に、サブタスクにかかった費用の合計を続ける。
  *
- * 費用を添えるのは、親の実行の金額が、分ける前の分だけだからである。ないと、サブ項目を1つずつ開いて足すことになる。
+ * 費用を添えるのは、親の実行の金額が、分ける前の分だけだからである。ないと、サブタスクを1つずつ開いて足すことになる。
  *
- * @param progress サブ項目の進み具合。
- * @param children サブ項目のすべて。ごみ箱のサブ項目も含む。
+ * @param progress サブタスクの進み具合。
+ * @param children サブタスクのすべて。ごみ箱のサブタスクも含む。
  * @returns 「2 / 4 完了 · 合計 $56.43」の形の文。費用がまだなければ、進み具合だけの文。
  */
 export function childrenHeadingText(
@@ -107,10 +107,10 @@ export function childrenHeadingText(
 }
 
 /**
- * サブ項目を止めている項目のうち、PR がまだマージされていない項目の番号を選ぶ。
+ * サブタスクを止めているタスクのうち、PR がまだマージされていないタスクの番号を選ぶ。
  *
- * @param blocks 詳細の応答の `siblingBlocks`。分けたサブ項目でなければ null。欄を持たない古いサーバーでは undefined である。
- * @returns 順番の順の番号。止めている項目が分からなければ undefined。
+ * @param blocks 詳細の応答の `siblingBlocks`。分けたサブタスクでなければ null。欄を持たない古いサーバーでは undefined である。
+ * @returns 順番の順の番号。止めているタスクが分からなければ undefined。
  */
 export function unmergedBlockerNumbers(
   blocks:
@@ -129,9 +129,9 @@ export function unmergedBlockerNumbers(
 }
 
 /**
- * 前のサブ項目の PR のマージを待って、止まっていることの文。どの項目が止めているかを、番号で言う。
+ * 前のサブタスクの PR のマージを待って、止まっていることの文。どのタスクが止めているかを、番号で言う。
  *
- * @param blockedBy 止めている項目の番号。順番の順。
+ * @param blockedBy 止めているタスクの番号。順番の順。
  * @returns 「AFK-21、AFK-22 のマージを待っています」の形の文。番号が分からなければ undefined。
  */
 export function blockedByText(
@@ -143,9 +143,9 @@ export function blockedByText(
 }
 
 /**
- * 親のサブ項目の行に添える、今このサブ項目を止めている項目の文。
+ * 親のサブタスクの行に添える、今このサブタスクを止めているタスクの文。
  *
- * @param blockedBy 止めている項目の番号。順番の順。欄を持たない古いサーバーでは undefined である。
+ * @param blockedBy 止めているタスクの番号。順番の順。欄を持たない古いサーバーでは undefined である。
  * @returns 「ブロック元: AFK-21、AFK-22」の形の文。止まっていないか、番号が分からなければ undefined。
  */
 export function childBlockedByText(

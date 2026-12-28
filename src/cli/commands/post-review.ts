@@ -44,7 +44,7 @@ export const postReviewCommand: CommandSpec = {
   name: "post-review",
   group: "状態を変える",
   summary: "投稿していないレビューを GitHub に投稿する",
-  positionals: [{ name: "項目", candidates: "item" }],
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: { run: RUN_OPTION },
   examples: [
     [

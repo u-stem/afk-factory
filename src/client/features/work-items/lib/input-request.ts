@@ -30,7 +30,7 @@ export type InputFormErrors = SharedFormErrors<InputErrorField>;
  *
  * カードを描くかと、作業ログが「カードに同じ文がある」と言えるかが、同じ条件で決まるように、1か所に置く。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  * @param stop 開いた止まり。なければ null。
  * @returns 入力待ちで、止まりがあるときだけ、その止まり。ほかは null。
  */
@@ -45,12 +45,12 @@ export function shownInputRequest<T>(
 export const CONTINUATION_MARK = "入力を受けて続行";
 
 /**
- * 補足の下書きを置く localStorage のキー。項目ごとに分ける。
+ * 補足の下書きを置く localStorage のキー。タスクごとに分ける。
  *
- * 項目を消して戻すときに、下書きを一緒に取り出せるよう、止まりの ID ではなく項目の ID で分ける(`itemDraftKeys`)。
+ * タスクを消して戻すときに、下書きを一緒に取り出せるよう、止まりの ID ではなくタスクの ID で分ける(`itemDraftKeys`)。
  * 下書きが、どの止まりに書いたものかは、保存する値が持つ(`serializeInputNoteDraft`)。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns localStorage のキー。
  */
 export function inputNoteDraftKey(id: string): string {
@@ -145,7 +145,7 @@ export function initialInputNote(
  * 今の止まりの下書き、サーバーが持つ補足、空の順に選ぶ(`initialInputNote`)。
  * 別の止まりに書いた下書きは読まない(`parseInputNoteDraft`)。保存が使えないときは、下書きなしとして扱う。
  *
- * @param itemId 作業項目の ID。下書きのキーを決める。
+ * @param itemId タスクの ID。下書きのキーを決める。
  * @param stop 今の止まりの ID と、サーバーが持つ補足。
  * @param readSaved localStorage の値を読む関数。キーを渡すと、保存した文字列か、なければ null を返す。保存が使えなければ例外を投げてよい。
  */
@@ -200,7 +200,7 @@ export const CONTINUE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
  * 続ける操作の失敗を、画面の扱いにする。
  *
  * - 補足が決まりに合わなければ、欄の下に出す
- * - 今の状態では続けられなかったときと、項目がないときは、読み直してから、エラーのトーストで知らせる(`notice`)。文は `afkctl` と同じ
+ * - 今の状態では続けられなかったときと、タスクがないときは、読み直してから、エラーのトーストで知らせる(`notice`)。文は `afkctl` と同じ
  * - 通信やサーバーの失敗は、ボタンの近くに出す。読み直さない。もう一度押せば通りうるため
  *
  * @param failure 続ける操作の結果のうち、失敗のもの。
@@ -262,7 +262,7 @@ export const COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
 /**
  * 変更不要で完了にする操作の失敗を、画面の扱いにする。
  *
- * - 今の状態では完了にできなかったとき(作業のフォルダに変更が残っているときを含む)と、項目がないときは、読み直してから、エラーのトーストで知らせる(`notice`)。文は `afkctl` と同じ
+ * - 今の状態では完了にできなかったとき(作業のフォルダに変更が残っているときを含む)と、タスクがないときは、読み直してから、エラーのトーストで知らせる(`notice`)。文は `afkctl` と同じ
  * - 通信やサーバーの失敗は、ボタンの近くに出す。読み直さない。もう一度押せば通りうるため
  *
  * @param failure 変更不要で完了にする操作の結果のうち、失敗のもの。

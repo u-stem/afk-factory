@@ -10,8 +10,9 @@ import { CLOSE_REASON_SETTLE_MS } from "@/client/features/work-items/lib/close-r
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { createSettledChoice } from "@/client/lib/settled-choice";
 
-// 断られたとき(409)と、項目か実行がもうないとき(404)の文。状態の操作の文と同じ形にする。
-const UNAVAILABLE_MESSAGE = "この項目はいま PR を閉じた理由を記録できません。";
+// 断られたとき(409)と、タスクか実行がもうないとき(404)の文。状態の操作の文と同じ形にする。
+const UNAVAILABLE_MESSAGE =
+  "このタスクはいま PR を閉じた理由を記録できません。";
 
 /**
  * PR を閉じた理由を記録する関数と、画面に出す理由を返す。
@@ -22,12 +23,12 @@ const UNAVAILABLE_MESSAGE = "この項目はいま PR を閉じた理由を記�
  * 送った回が重なったときは、押した順に1つずつ送る。サーバーに残るのを、最後に押した理由にするため。
  * 最後に押した理由を送り終えたら、読み直してから、押した理由の見た目を下ろす。
  * 下ろすのは transition にして、読み直しの描画に乗せる。先に下ろすと、前の理由が一瞬戻って見えるため。
- * 断られたか(409)、項目か実行がもうなければ(404)、読み直してからエラーのトーストで知らせる。
+ * 断られたか(409)、タスクか実行がもうなければ(404)、読み直してからエラーのトーストで知らせる。
  * 通信かサーバーの失敗は、接続の失敗のトーストで知らせ、読み直してから、記録してある理由の見た目に戻す。
  * 読み直すのは、前に押した理由がサーバーに残っていることがあるため。
  * 成功してもトーストは出さない。選んだ見た目が結果であるため。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param runId PR を閉じた実行の ID。
  * @param recorded 記録してある理由。まだ選んでいなければ null。
  * @returns 画面に出す理由 `shown`(まだなければ null)と、理由を選ぶ `choose`。
@@ -43,7 +44,7 @@ export function useCloseReason(
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef(0);
 
-  // 項目か実行が替わったときは、入れ物も作り直す。待っている理由は、替わる前の ID のまま送る。
+  // タスクか実行が替わったときは、入れ物も作り直す。待っている理由は、替わる前の ID のまま送る。
   const settled = useMemo(
     () =>
       createSettledChoice<{ reason: CloseReason; turn: number }>(

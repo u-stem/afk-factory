@@ -19,7 +19,7 @@ export type AutoResolutionFacts = {
   };
   /** 自動進行が入っているか。 */
   readonly autoRun: boolean;
-  /** その項目に、実行を始めていない、取り下げていない依頼があるか。 */
+  /** そのタスクに、実行を始めていない、取り下げていない依頼があるか。 */
   readonly queued: boolean;
   /** PR を作った実行の、既定のブランチの名前。分からなければ null。 */
   readonly defaultBranch: string | null;
@@ -58,7 +58,7 @@ export type AutoResolutionFacts = {
  * 並べない理由。
  *
  * - `not_conflicting`: 衝突の印がない
- * - `not_change_requestable`、`setup_not_change_requestable`: 確認待ちでないか、初期設定の項目で、修正依頼を受けられない(`judgeChangeRequest`)
+ * - `not_change_requestable`、`setup_not_change_requestable`: 確認待ちでないか、初期設定のタスクで、修正依頼を受けられない(`judgeChangeRequest`)
  * - `auto_run_off`: 自動進行が切れている
  * - `already_queued`: 並んでいる依頼がある
  * - `base_not_default`: PR の取り込み先が、PR を作った実行の既定のブランチと同じとは確かめられない
@@ -84,7 +84,7 @@ export type AutoResolutionRefusal =
  * 衝突している確認待ちの PR に、衝突の解消の依頼(`auto_conflict`)を、ファクトリーが自分で並べてよいかを決める。
  *
  * 次をすべて満たすときだけ、並べてよい。見る順に、最初に外れた条件を理由にする。
- * - 衝突の印があり、項目が修正依頼を受けられる(`judgeChangeRequest`。初期設定の項目は受けられない)
+ * - 衝突の印があり、タスクが修正依頼を受けられる(`judgeChangeRequest`。初期設定のタスクは受けられない)
  * - 自動進行が入っている。切れていれば、何も並べない
  * - 並んでいる依頼がない。並んでいる依頼には、足さない
  * - PR の取り込み先が、PR を作った実行の既定のブランチである

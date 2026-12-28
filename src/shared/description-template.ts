@@ -69,7 +69,7 @@ const SECTION_START = /^#{1,2} /;
 /**
  * 種別の公式のテンプレートを返す。追加のとき、説明の書き出しにする。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @returns テンプレート。末尾に改行はない。
  */
 export function descriptionTemplate(kind: WorkItemKind): string {

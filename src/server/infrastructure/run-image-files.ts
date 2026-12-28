@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { RunImageFiles } from "@/server/application/ports/run-image-files";
 
 /**
- * 作業項目の画像を、実行のフォルダに書き、消す口を作る。
+ * タスクの画像を、実行のフォルダに書き、消す口を作る。
  *
  * @returns 画像のファイルの ports。
  */

@@ -8,7 +8,7 @@ import { SectionHeading } from "@/client/features/work-items/components/section-
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-/** 並べる項目。 */
+/** 並べるタスク。 */
 type LinkedItem = {
   readonly id: string;
   readonly number: number;
@@ -19,7 +19,7 @@ type LinkedItem = {
 const ROW =
   "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none";
 
-// 1行の中身。状態の印、題、番号の順に並べ、添える文字は題の下に置く。題のすぐ後ろに置くと、右の番号と並んで、どれがこの項目の番号か分からなくなるため。状態の文字は、印の読み上げの名前にする。
+// 1行の中身。状態の印、題、番号の順に並べ、添える文字は題の下に置く。題のすぐ後ろに置くと、右の番号と並んで、どれがこのタスクの番号か分からなくなるため。状態の文字は、印の読み上げの名前にする。
 function RowContent({
   item,
   note,
@@ -52,11 +52,11 @@ function RowContent({
 }
 
 /**
- * 項目を指す1行。行の全体が、その項目の説明のタブへのリンクである。
+ * タスクを指す1行。行の全体が、そのタスクの説明のタブへのリンクである。
  *
  * 戻ったときは、その行がフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
  *
- * @param props `item` は指す項目。`note` は題の下に淡く添える文字。`linked` を false にすると、リンクにしない(詳細を開けない、ごみ箱の項目)。
+ * @param props `item` は指すタスク。`note` は題の下に淡く添える文字。`linked` を false にすると、リンクにしない(詳細を開けない、ごみ箱のタスク)。
  */
 export function ItemLinkRow({
   item,
@@ -84,9 +84,9 @@ export function ItemLinkRow({
 }
 
 /**
- * つながる項目のまとまり。見出しと、項目の行の並びを持つ。上下の余白は、置く側が決める。
+ * つながるタスクのまとまり。見出しと、タスクの行の並びを持つ。上下の余白は、置く側が決める。
  *
- * サブ項目、原因の項目、見つかった不具合が使う。右の欄には並べない。件数に上限がなく、題が長いと、欄が長くなりすぎるため。
+ * サブタスク、原因のタスク、見つかった不具合が使う。右の欄には並べない。件数に上限がなく、題が長いと、欄が長くなりすぎるため。
  *
  * @param props `label` は見出し。`aside` は見出しの横に淡く添える文字。`children` は `li` の並び。
  */

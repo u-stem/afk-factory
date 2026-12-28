@@ -34,7 +34,7 @@ export const AUDIT_REVIEW_FINDING_MAX_LENGTH = 600;
 /**
  * 載せる指摘の文の長さの合計の上限(UTF-16 の単位の数)。
  *
- * 合計の最大である。実際の上限は、元の項目の説明などが長いとき、作業項目の説明の上限(10,000)に収まるよう、これより小さくなる(`mergedAuditText`)。
+ * 合計の最大である。実際の上限は、元のタスクの説明などが長いとき、タスクの説明の上限(10,000)に収まるよう、これより小さくなる(`mergedAuditText`)。
  * 件数の上限より先に、この合計に当たることが多い。
  */
 export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
@@ -44,8 +44,8 @@ export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
  *
  * いまある改善案は、この枠を残した後の余りに載せ、入らない分は後ろから落とす(`mergedAuditText`)。
  * 案の一覧が、レビューの指摘を押し出して、監査がレビューの指摘の扱いを見直せなくなることを防ぐため。
- * 元の項目の説明などが、枠より前の文を長くしても、案を載せなければ、この枠を割らない。
- * 値は、いちばん長い指摘(`AUDIT_REVIEW_FINDING_MAX_LENGTH`)が2件入る大きさである。上げると、元の項目の説明が長い監査で、載る改善案が減る。
+ * 元のタスクの説明などが、枠より前の文を長くしても、案を載せなければ、この枠を割らない。
+ * 値は、いちばん長い指摘(`AUDIT_REVIEW_FINDING_MAX_LENGTH`)が2件入る大きさである。上げると、元のタスクの説明が長い監査で、載る改善案が減る。
  */
 export const AUDIT_REVIEW_FINDINGS_FLOOR = 1800;
 
@@ -65,7 +65,7 @@ type AuditFindingReply = {
  * 指摘の扱い。記録から分かる範囲だけを持つ。
  *
  * - `unrecorded`: そのレビューの、渡すかの判断の記録がない
- * - `handed_off`: 元の項目の修正に渡した。修正の実行の答えが記録にあれば `reply` に持つ
+ * - `handed_off`: 元のタスクの修正に渡した。修正の実行の答えが記録にあれば `reply` に持つ
  * - `not_handed_off`: 渡さなかった。理由は判断の記録の値である
  */
 type AuditFindingHandling =
@@ -86,7 +86,7 @@ type PullRequestAuditFinding = Omit<ReviewFinding, "checked" | "aspect"> & {
 /**
  * 監査の頼みに載せる、レビューの指摘1件。
  *
- * どのレビューの指摘かを `review` で持つ。PR を作った後のレビュー(`pull_request`)の指摘は、元の項目の修正に渡したかの扱いを持つ。
+ * どのレビューの指摘かを `review` で持つ。PR を作った後のレビュー(`pull_request`)の指摘は、元のタスクの修正に渡したかの扱いを持つ。
  * PR 前のレビュー(`pre_pr`)の指摘は、PR を作る前の直しの扱いを持つ。渡す扱いは、PR 前のレビューにはない。
  */
 export type AuditReviewFinding = PullRequestAuditFinding | PrePrAuditFinding;
@@ -99,8 +99,8 @@ function refusalText(reason: HandoffRefusal): string {
   }
   const handled =
     reason === "minor_only" || reason === "questions_only"
-      ? "元の項目の修正に渡さず、人の確認を待った"
-      : "元の項目の修正に渡さなかった";
+      ? "元のタスクの修正に渡さず、人の確認を待った"
+      : "元のタスクの修正に渡さなかった";
   return `${handled}。理由: ${HANDOFF_REFUSAL_REASONS[reason]}`;
 }
 
@@ -136,8 +136,8 @@ function handlingText(handling: AuditFindingHandling): string {
       return "記録にない（渡すかの判断が記録されていない）";
     case "handed_off":
       return handling.reply === null
-        ? "元の項目の修正に渡した（修正の実行の返信は、記録にない）"
-        : `元の項目の修正に渡した（修正の実行の返信: ${isUnwrittenReply(handling.reply) ? UNWRITTEN_REPLY_NAME : REPLY_WORDS[handling.reply.kind]}）`;
+        ? "元のタスクの修正に渡した（修正の実行の返信は、記録にない）"
+        : `元のタスクの修正に渡した（修正の実行の返信: ${isUnwrittenReply(handling.reply) ? UNWRITTEN_REPLY_NAME : REPLY_WORDS[handling.reply.kind]}）`;
     case "not_handed_off":
       return refusalText(handling.reason);
   }

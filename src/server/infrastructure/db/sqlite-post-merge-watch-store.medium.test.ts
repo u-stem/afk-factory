@@ -28,7 +28,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 作業項目と、PR を作った実行を足す。`status` を渡すと、項目をその状態にして、`merged` の時刻に PR のマージを取り込んだ履歴も足す。
+// タスクと、PR を作った実行を足す。`status` を渡すと、タスクをその状態にして、`merged` の時刻に PR のマージを取り込んだ履歴も足す。
 function addMerge(
   id: string,
   options: {

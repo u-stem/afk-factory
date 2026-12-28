@@ -104,10 +104,10 @@ export function createSeededForm(
  * 用意した入力(監査の指摘)から、入力を作る。
  *
  * 種別は、選べるなら「不具合」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
- * プロダクトとリポジトリは、監査の項目と同じにし、原因の項目は、監査した PR を作った項目にする。どれも人が選び直せる。
+ * プロダクトとリポジトリは、監査のタスクと同じにし、原因のタスクは、監査した PR を作ったタスクにする。どれも人が選び直せる。
  *
- * @param seed 用意した、タイトルと説明と、原因の項目と、監査の項目のプロダクトとリポジトリ。
- * @param choosable 監査の項目のリポジトリで選べる種別。
+ * @param seed 用意した、タイトルと説明と、原因のタスクと、監査のタスクのプロダクトとリポジトリ。
+ * @param choosable 監査のタスクのリポジトリで選べる種別。
  * @returns 入力。
  */
 export function createDefectForm(
@@ -136,7 +136,7 @@ export function createDefectForm(
  *
  * 説明の引用は、監査のエージェントが書いた文である。読んでから足すことを、ここで伝える。
  *
- * @param auditNumber 指摘を挙げた監査の項目の番号。
+ * @param auditNumber 指摘を挙げた監査のタスクの番号。
  */
 export function findingSeedDescription(auditNumber: number): string {
   return `監査 ${workItemRef(auditNumber)} の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
@@ -154,10 +154,10 @@ export function seededDescription(auditProposal: number): string {
 }
 
 /**
- * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因の項目は見ない。
+ * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因のタスクは見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
- * 開始日時と「録画を残す」は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときの項目に付かないよう、「破棄」を出すため。
+ * 開始日時と「録画を残す」は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときのタスクに付かないよう、「破棄」を出すため。
  *
  * @param values 調べる入力。
  */
@@ -183,7 +183,7 @@ export function isBlankAdd(values: AddFormValues, imageCount: number): boolean {
 }
 
 /**
- * 初期設定の項目のタイトルの初めの文。
+ * 初期設定のタスクのタイトルの初めの文。
  *
  * @param repository 設定のファイルを足すリポジトリの `owner/name`。
  */
@@ -305,7 +305,7 @@ export function settleProductOnOpen(
  * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「追加しました」を残せるようにするため。
  * ダイアログの知らせの文(`addedMessage`)も、ここから作る。2つの言い回しがずれないようにするため。
  *
- * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
+ * @param title 追加したタスクのタイトル。前後の空白は呼び出し側で落とす。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
 export function addedToastMessage(title: string): QuotedMessage {
@@ -315,7 +315,7 @@ export function addedToastMessage(title: string): QuotedMessage {
 /**
  * 追加できたことを伝える文。ダイアログの知らせが使う。
  *
- * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
+ * @param title 追加したタスクのタイトル。前後の空白は呼び出し側で落とす。
  */
 export function addedMessage(title: string): string {
   return quotedText(addedToastMessage(title));

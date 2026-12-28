@@ -22,7 +22,7 @@ import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
  * @param requestNameFocus 設定の画面で、名前の欄へフォーカスを移すよう求める関数。
  *   省くと(プロダクトのページ)、「名前を変更」は設定の画面へ移り、着いた画面で名前の欄がフォーカスを受ける。
  * @returns `commands` は ⌘K の「このプロダクト」の項目。どちらの画面にも置く。
- *   `requestDelete` は、消す関数。属する作業項目があれば確認のダイアログを開き、なければすぐ消す。
+ *   `requestDelete` は、消す関数。属するタスクがあれば確認のダイアログを開き、なければすぐ消す。
  *   返す Promise は、消し終えて一覧へ移るか、失敗を知らせるか、確認のダイアログを開いたら解決する。
  *   `dialogs` は、削除の確認のダイアログ。`Page` の外に置く。
  */
@@ -38,7 +38,7 @@ export function useProductActions(
   const deleteProduct = useDeleteProduct(product);
   const confirmDelete = useScreenDialog();
   const { setOpen: setConfirmOpen } = confirmDelete;
-  // 属する作業項目があれば、消すとそれらが未定になるので、確かめてから消す。
+  // 属するタスクがあれば、消すとそれらが未定になるので、確かめてから消す。
   const confirms = confirmsDeletion(product.workItemCount);
   // コマンドパレットは、返した Promise が解決するまで、閉じた後のフォーカスを決めずに待つ。
   const requestDelete = useCallback((): Promise<void> => {

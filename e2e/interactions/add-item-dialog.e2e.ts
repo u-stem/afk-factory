@@ -1,5 +1,5 @@
 /**
- * 作業項目の追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像の欄と、足す前の確かめの答えを確かめる。
+ * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像の欄と、足す前の確かめの答えを確かめる。
  *
  * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
  * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と「下書きと破棄」にある。
@@ -13,15 +13,15 @@ import { chooseFiles, pngFile, sendFiles } from "./image-input";
 import { openScreen } from "./screen";
 
 test.beforeEach(async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
 });
 
 test("Tab stays inside the dialog and Escape returns focus to the button", async ({
   page,
 }) => {
-  const trigger = page.getByRole("button", { name: "項目を追加" });
+  const trigger = page.getByRole("button", { name: "タスクを追加" });
   await trigger.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toBeFocused();
 
   // 欄の数より多く押して、一周しても、外へ出ないことを確かめる。
@@ -47,8 +47,8 @@ test.describe("sending an empty title", () => {
   test("shows the required message and keeps the dialog open", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-    const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+    await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "タスクを追加" });
 
     await dialog.getByRole("button", { name: "追加", exact: true }).click();
 
@@ -62,9 +62,9 @@ test.describe("sending an empty title", () => {
 test("a typed title is kept as a draft after the dialog is closed and the page reloaded", async ({
   page,
 }) => {
-  const trigger = page.getByRole("button", { name: "項目を追加" });
+  const trigger = page.getByRole("button", { name: "タスクを追加" });
   await trigger.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await dialog
     .getByRole("textbox", { name: "タイトル" })
     .fill("下書きのタイトル");
@@ -73,7 +73,7 @@ test("a typed title is kept as a draft after the dialog is closed and the page r
   // 再読み込みを挟み、メモリではなく、localStorage から戻ることを確かめる。
   await page.reload();
   await expect(
-    page.getByRole("heading", { level: 1, name: "作業項目" }),
+    page.getByRole("heading", { level: 1, name: "タスク" }),
   ).toBeVisible();
 
   await trigger.press("Enter");
@@ -83,12 +83,12 @@ test("a typed title is kept as a draft after the dialog is closed and the page r
   );
 });
 
-// 確かめは、項目を保存しない。確かめの答えは、偽の claude が作る。
+// 確かめは、タスクを保存しない。確かめの答えは、偽の claude が作る。
 test("the readiness check shows what the fake claude found missing", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await dialog
     .getByRole("textbox", { name: "タイトル" })
     .fill("検索を速くする");
@@ -101,8 +101,8 @@ test("the readiness check shows what the fake claude found missing", async ({
 test("the factory chooses the flow until a document is picked", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   const factory = dialog.getByRole("checkbox", {
     name: "ファクトリーに任せる",
   });
@@ -124,8 +124,8 @@ test("the factory chooses the flow until a document is picked", async ({
 test("the dialog hides the choice of the factory for an investigation", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
 
   await dialog.getByRole("radio", { name: "調査" }).click();
 
@@ -136,8 +136,8 @@ test("the dialog hides the choice of the factory for an investigation", async ({
 
 // 追加のダイアログを開く。
 async function openDialog(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  return page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  return page.getByRole("dialog", { name: "タスクを追加" });
 }
 
 test("images are attached by choosing, pasting and dropping, and removed from the keyboard", async ({

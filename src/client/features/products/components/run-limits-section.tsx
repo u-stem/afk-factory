@@ -168,7 +168,7 @@ export function RunLimitsSection({
           id={descriptionId}
           className="text-sm text-pretty text-muted-foreground"
         >
-          このプロダクトの項目の、1回の実行に使える時間と金額です。空のときは設定の値を使います。変えた値は、次に始めるか再開した実行から効きます。
+          このプロダクトのタスクの、1回の実行に使える時間と金額です。空のときは設定の値を使います。変えた値は、次に始めるか再開した実行から効きます。
         </p>
         <form
           noValidate

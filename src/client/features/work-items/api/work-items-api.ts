@@ -78,13 +78,13 @@ export type {
   WorkLogEntry,
 };
 
-/** 終わった仕事の一覧の1回分。サブ項目に分けた仕事は、親の項目が、サブ項目を持つ。`hasMore` は、続きの仕事があるか。 */
+/** 終わった仕事の一覧の1回分。サブタスクに分けた仕事は、親のタスクが、サブタスクを持つ。`hasMore` は、続きの仕事があるか。 */
 type FinishedWorkPage = {
   readonly works: readonly WorkItemSummary[];
   readonly hasMore: boolean;
 };
 
-/** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+/** 終わったタスクの一覧の1回分。`hasMore` は、続きのタスクがあるか。 */
 export type FinishedWorkItemPage = FinishedList;
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
@@ -135,10 +135,10 @@ type ImageError = Extract<
 >;
 
 /**
- * 作業項目を1件読む。
+ * タスクを1件読む。
  *
- * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
- * @returns 作業項目。ない ID なら undefined。
+ * @param id タスクの ID。URL から来た値で、UUID の形とは限らない。
+ * @returns タスク。ない ID なら undefined。
  * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
  */
 export async function fetchWorkItem(
@@ -156,9 +156,9 @@ export async function fetchWorkItem(
 }
 
 /**
- * 作業項目の実行を、新しい順に読む。
+ * タスクの実行を、新しい順に読む。
  *
- * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @param id タスクの ID。URL から来た値で、UUID の形とは限らない。
  * @returns 実行の記録。ない ID なら undefined。
  * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
  */
@@ -179,9 +179,9 @@ export async function fetchRuns(
 /**
  * 実行の作業ログを読む。
  *
- * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @param id タスクの ID。URL から来た値で、UUID の形とは限らない。
  * @param runId 実行の ID。URL から来た値で、UUID の形とは限らない。
- * @returns 作業ログ。項目か実行がない ID なら undefined。
+ * @returns 作業ログ。タスクか実行がない ID なら undefined。
  * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
  */
 export async function fetchRunLog(
@@ -206,7 +206,7 @@ export async function fetchRunLog(
  *
  * `video` の `src` に API のパスを書くと、アクセスキーを添えられない。鍵を URL に入れないよう、ここで読んでから渡す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param signal 読むのをやめる合図。
  * @returns 録画。録画がなければ undefined。
@@ -235,7 +235,7 @@ export async function fetchRecording(
 /**
  * 実行の設計に添えた、画面の見本の HTML を読む。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param signal 読むのをやめる合図。
  * @returns HTML。見本がなければ undefined。
@@ -262,11 +262,11 @@ export async function fetchDesignMockup(
 }
 
 /**
- * 作業項目に付けた画像を、丸ごと読む。
+ * タスクに付けた画像を、丸ごと読む。
  *
  * `img` の `src` に API のパスを書くと、アクセスキーを添えられない。鍵を URL に入れないよう、ここで読んでから渡す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param imageId 画像の ID。
  * @param signal 読むのをやめる合図。
  * @returns 画像。画像がなければ undefined。
@@ -307,7 +307,7 @@ export type CiFileEntry = CiFileList["files"][number];
 /**
  * CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧を読む。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @returns 一覧。止めた実行でなくなった(409)か、なくなった(404)ときは undefined。
  * @throws 通信に失敗したときと、ほかの応答のとき。
@@ -343,7 +343,7 @@ export type ApprovalResult =
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param head 画面が見せた、止めたコミット。
  * @returns 成功か、失敗の理由。
@@ -369,7 +369,7 @@ export async function approvePush(
  * 失敗しても例外は投げず、理由を返す。
  *
  * @param document 承認する文書。
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param digest 画面が見せた文書の指紋。
  * @param requirementsDigest 設計の確認で、一緒に承認する要件の指紋。要件を一緒に見せていなければ省く。
@@ -410,7 +410,7 @@ export async function approveGateDocument(
  *
  * `invalid` は注文が決まりに合わないこと(400)、`stale` は画面が見せた文書が今と違うか、もうやり直せない(409)こと。
  * `worktree_missing` は作業のフォルダがないこと、`unaffordable` は今の設定の上限が、もう1つの文書を書くには低いこと(どちらも 409)。
- * `not_found` は項目か実行がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクか実行がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RedoGateResult =
   | { readonly ok: true }
@@ -430,7 +430,7 @@ export type RedoGateResult =
  * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
  *
  * @param document やり直す文書。
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param digest 画面が見せた文書の指紋。今の文書と違えば、サーバーは何も変えない。
  * @param note 人の注文。
@@ -488,7 +488,7 @@ export type CiFileContentAnswer =
  *
  * 失敗しても例外は投げず、答えの種類で返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param path 一覧のファイルのパス。
  * @param head 画面が見せた、止めたコミット。
@@ -536,12 +536,12 @@ export type AddWorkItemResult =
   | { readonly ok: false; readonly reason: "network" | "server" };
 
 /**
- * 作業項目を追加する。
+ * タスクを追加する。
  *
  * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
  *
  * @param body 送る本文。
- * @returns 追加した項目の ID か、失敗の理由。
+ * @returns 追加したタスクの ID か、失敗の理由。
  */
 export async function addWorkItem(
   body: AddWorkItemBody,
@@ -563,13 +563,13 @@ export type AddWorkItemWithImagesResult =
     };
 
 /**
- * 画像を付けて、作業項目を追加する。画像を1枚でも保存できなければ、項目も足されない。
+ * 画像を付けて、タスクを追加する。画像を1枚でも保存できなければ、タスクも足されない。
  *
  * 失敗しても例外は投げず、理由を返す。理由は `addWorkItem` と同じである。
  *
  * @param body 送る本文。画像のない追加と同じ。
  * @param images 画像。1枚以上で、並びは付ける順。
- * @returns 追加した項目の ID か、失敗の理由。
+ * @returns 追加したタスクの ID か、失敗の理由。
  */
 export async function addWorkItemWithImages(
   body: AddWorkItemBody,
@@ -602,7 +602,7 @@ export type ReadinessCheckResult =
   | { readonly ok: false; readonly reason: "busy" | "network" | "server" };
 
 /**
- * 作業項目を足す前に、エージェントが人に質問せずに最後まで進められるかを確かめる。何も足さない。
+ * タスクを足す前に、エージェントが人に質問せずに最後まで進められるかを確かめる。何も足さない。
  *
  * エージェントを1回起こすので、答えまで時間がかかる(サーバーは `READINESS_LIMITS.timeoutMs` で止める)。
  * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
@@ -635,7 +635,7 @@ export type UpdateWorkItemBody = InferRequestType<
 /**
  * 更新の結果。
  *
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` は 400 と 404 以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` は 400 と 404 以外の失敗の応答を表す。
  */
 export type UpdateWorkItemResult =
   | { readonly ok: true }
@@ -647,12 +647,12 @@ export type UpdateWorkItemResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 作業項目の値を変える。送った項目だけを変える。
+ * タスクの値を変える。送った項目だけを変える。
  *
  * 失敗しても例外は投げず、理由を返す。編集のフォームが、入力を残したまま理由を出すため。
  *
- * @param id 作業項目の ID。
- * @param body 変える項目。
+ * @param id タスクの ID。
+ * @param body 変えるタスク。
  * @returns 成功か、失敗の理由。
  */
 export async function updateWorkItem(
@@ -672,13 +672,13 @@ export async function updateWorkItem(
 /**
  * 削除と、その取り消しの結果。
  *
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` は 204 と 404 以外の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` は 204 と 404 以外の応答を表す。
  */
 export type DeletionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
-// 項目を指す、本文を読まない操作の表の土台。204 は成功、404 は項目なし。
+// タスクを指す、本文を読まない操作の表の土台。204 は成功、404 はタスクなし。
 // 表には、ルートが返さない状態を書けない。ルートごとに、足す状態を選ぶ。
 const FOUND_RULES = { 204: DONE, 404: NOT_FOUND };
 
@@ -686,11 +686,11 @@ const FOUND_RULES = { 204: DONE, 404: NOT_FOUND };
 const BODY_SENT_RULES = { ...FOUND_RULES, 400: unexpectedStatus };
 
 /**
- * 作業項目に削除の印を付ける。
+ * タスクに削除の印を付ける。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function deleteWorkItem(id: string): Promise<DeletionResult> {
@@ -702,13 +702,13 @@ export async function deleteWorkItem(id: string): Promise<DeletionResult> {
 }
 
 /**
- * 作業項目に付けた画像を1枚外す。外した画像は戻せない。
+ * タスクに付けた画像を1枚外す。外した画像は戻せない。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param imageId 画像の ID。
- * @returns 成功か、失敗の理由。`not_found` は、項目か画像がもうないこと。
+ * @returns 成功か、失敗の理由。`not_found` は、タスクか画像がもうないこと。
  */
 export async function removeWorkItemImage(
   id: string,
@@ -727,12 +727,12 @@ export async function removeWorkItemImage(
 }
 
 /**
- * 作業項目の削除の印を外す。印のない項目でも成功を返す。
+ * タスクの削除の印を外す。印のないタスクでも成功を返す。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
- * @returns 成功か、失敗の理由。`not_found` は、項目を完全に消してあること。
+ * @param id タスクの ID。
+ * @returns 成功か、失敗の理由。`not_found` は、タスクを完全に消してあること。
  */
 export async function restoreWorkItem(id: string): Promise<DeletionResult> {
   // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
@@ -748,7 +748,7 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
 /**
  * 状態を変える操作(一時停止、再開、中止、中止を元に戻す、やり直す)が失敗した理由。
  *
- * `not_found` は項目がないこと、`conflict` は今の状態ではできないこと(409)を表す。
+ * `not_found` はタスクがないこと、`conflict` は今の状態ではできないこと(409)を表す。
  * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type ItemActionFailure =
@@ -766,11 +766,11 @@ const ITEM_ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
 
 /**
- * 着手待ちの作業項目を保留にする。保留の項目は、ファクトリーが着手しない。
+ * 着手待ちのタスクを保留にする。保留のタスクは、ファクトリーが着手しない。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function holdWorkItem(id: string): Promise<ItemActionResult> {
@@ -784,11 +784,11 @@ export async function holdWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 保留の作業項目を、着手待ちに戻す。並びは、保留にする前の位置のまま。
+ * 保留のタスクを、着手待ちに戻す。並びは、保留にする前の位置のまま。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function releaseWorkItem(id: string): Promise<ItemActionResult> {
@@ -802,11 +802,11 @@ export async function releaseWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 進行中の作業項目を一時停止にする。
+ * 進行中のタスクを一時停止にする。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function pauseWorkItem(id: string): Promise<ItemActionResult> {
@@ -820,11 +820,11 @@ export async function pauseWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 一時停止の作業項目の再開を頼む。ファクトリーが、枠が空いたときに再開する。
+ * 一時停止のタスクの再開を頼む。ファクトリーが、枠が空いたときに再開する。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function resumeWorkItem(id: string): Promise<ItemActionResult> {
@@ -838,11 +838,11 @@ export async function resumeWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 進行中、一時停止、失敗の作業項目を中止する。
+ * 進行中、一時停止、失敗のタスクを中止する。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function cancelWorkItem(id: string): Promise<ItemActionResult> {
@@ -856,11 +856,11 @@ export async function cancelWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 中止した作業項目を、中止の前の状態に戻す。進行中か一時停止からの中止は一時停止に、失敗からの中止は失敗に戻る。
+ * 中止したタスクを、中止の前の状態に戻す。進行中か一時停止からの中止は一時停止に、失敗からの中止は失敗に戻る。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。`conflict` は、もう戻せないこと(PR を閉じての中止、片付けた後など)。
  */
 export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
@@ -874,11 +874,11 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 失敗か中止の作業項目を、着手待ちに戻す。並び順は変えない。
+ * 失敗か中止のタスクを、着手待ちに戻す。並び順は変えない。
  *
- * 失敗しても例外は投げず、理由を返す。サブ項目に分けた親を断られたときは `split_not_retryable` を返す。
+ * 失敗しても例外は投げず、理由を返す。サブタスクに分けた親を断られたときは `split_not_retryable` を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function retryWorkItem(id: string): Promise<ItemActionResult> {
@@ -889,7 +889,7 @@ export async function retryWorkItem(id: string): Promise<ItemActionResult> {
     }),
     {
       ...BODY_SENT_RULES,
-      // サブ項目に分けた親は、どの状態でもやり直せない。古い画面のまま押したときに、理由を伝える。本文が読めなければ、ほかの 409 と同じに扱う。
+      // サブタスクに分けた親は、どの状態でもやり直せない。古い画面のまま押したときに、理由を伝える。本文が読めなければ、ほかの 409 と同じに扱う。
       409: tolerant(
         (payload: unknown) =>
           ({
@@ -908,7 +908,7 @@ export async function retryWorkItem(id: string): Promise<ItemActionResult> {
  *
  * `invalid` は内容が決まりに合わないこと(400)、`conflict` は今の状態では出せないこと(409)。
  * `conflict` の `reason` は、サーバーが返した理由。知らない理由(新しいサーバーが足したもの)は undefined。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RequestChangesResult =
   | { readonly ok: true }
@@ -925,11 +925,11 @@ export type RequestChangesResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 確認待ちの作業項目に、修正依頼を出す。依頼は、実行の枠が空いたときに、ファクトリーが始める。
+ * 確認待ちのタスクに、修正依頼を出す。依頼は、実行の枠が空いたときに、ファクトリーが始める。
  *
  * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param content 依頼の内容。
  * @returns 成功か、失敗の理由。
  */
@@ -957,7 +957,7 @@ export async function requestChanges(
  * 衝突の解消を頼んだ結果。
  *
  * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。知らない理由(新しいサーバーが足したもの)は undefined。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RequestConflictResolutionResult =
   | { readonly ok: true }
@@ -969,11 +969,11 @@ export type RequestConflictResolutionResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 確認待ちの作業項目の PR の、既定のブランチとの衝突を解消する依頼を並べる。依頼は、実行の枠が空いたときに、ファクトリーが始める。
+ * 確認待ちのタスクの PR の、既定のブランチとの衝突を解消する依頼を並べる。依頼は、実行の枠が空いたときに、ファクトリーが始める。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function requestConflictResolution(
@@ -1001,7 +1001,7 @@ export async function requestConflictResolution(
  * `conflict` は今の状態ではできないこと(409)で、断られ方を持つ。
  * `close_failed` は、gh が終わりを返し、PR を閉じさせなかったこと(503)で、何も変わっていない。
  * `close_unconfirmed` は、gh が終わりを返さなかったこと(503)で、PR が閉じたかは分からない。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 type ClosePullRequestResult<Conflict> =
   | { readonly ok: true }
@@ -1050,11 +1050,11 @@ function closeRules<Conflict>(readConflict: (payload: unknown) => Conflict) {
 }
 
 /**
- * 確認待ちの作業項目の PR を閉じ、最初からやり直す。
+ * 確認待ちのタスクの PR を閉じ、最初からやり直す。
  *
  * 失敗しても例外は投げず、理由を返す。ダイアログが、選んだ理由を残したまま、エラーを出すため。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param reason PR を閉じた理由。
  * @param prNumber 人が確かめた PR の番号。ダイアログが開いたときに見せた番号である。今の PR と違えば、サーバーは何も閉じない。
  * @returns 成功か、失敗の理由。
@@ -1074,11 +1074,11 @@ export async function closeAndRetryWorkItem(
 }
 
 /**
- * 確認待ちの作業項目の PR を閉じ、項目を中止にする。
+ * 確認待ちのタスクの PR を閉じ、タスクを中止にする。
  *
  * 失敗しても例外は投げず、理由を返す。ダイアログが、選んだ理由を残したまま、エラーを出すため。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param reason PR を閉じた理由。
  * @param prNumber 人が確かめた PR の番号。ダイアログが開いたときに見せた番号である。今の PR と違えば、サーバーは何も閉じない。
  * @returns 成功か、失敗の理由。
@@ -1101,7 +1101,7 @@ export async function closeAndCancelWorkItem(
  * 調査の結果を完了にした結果。
  *
  * `conflict` は今の状態ではできないこと(409)で、断られ方(`ConfirmConflict`)を持つ。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type ConfirmResult =
   | { readonly ok: true }
@@ -1117,8 +1117,8 @@ export type ConfirmResult =
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
- * @param runId 人が結果を読んだ実行の ID。項目の今の結果と違えば、サーバーは何も変えない。
+ * @param id タスクの ID。
+ * @param runId 人が結果を読んだ実行の ID。タスクの今の結果と違えば、サーバーは何も変えない。
  * @returns 成功か、失敗の理由。
  */
 export async function confirmWorkItem(
@@ -1145,7 +1145,7 @@ export async function confirmWorkItem(
  *
  * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
  * `read_failed` は、GitHub で PR を読めなかったこと(503)で、何も変わっていない。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RequestReviewPostResult =
   | { readonly ok: true }
@@ -1164,8 +1164,8 @@ export type RequestReviewPostResult =
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
- * @param runId 人が読んだ結果の実行の ID。項目の今の結果と違えば、サーバーは何も変えない。
+ * @param id タスクの ID。
+ * @param runId 人が読んだ結果の実行の ID。タスクの今の結果と違えば、サーバーは何も変えない。
  * @returns 成功か、失敗の理由。
  */
 export async function requestReviewPost(
@@ -1199,7 +1199,7 @@ export async function requestReviewPost(
  * 省いて完了にした再レビューを頼んだ結果。
  *
  * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
- * `not_found` は項目がないこと、`read_failed` は GitHub で PR を読めなかったこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`read_failed` は GitHub で PR を読めなかったこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RequestRereviewResult =
   | { readonly ok: true }
@@ -1214,11 +1214,11 @@ export type RequestRereviewResult =
     };
 
 /**
- * 省いて完了にした再レビューを頼む。頼めたら、同じ項目が着手待ちに戻る。
+ * 省いて完了にした再レビューを頼む。頼めたら、同じタスクが着手待ちに戻る。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function requestRereview(
@@ -1246,10 +1246,10 @@ export async function requestRereview(
 }
 
 /**
- * 完了した項目の、マージした PR の監査を頼んだ結果。
+ * 完了したタスクの、マージした PR の監査を頼んだ結果。
  *
  * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RequestAuditResult =
   | { readonly ok: true }
@@ -1261,11 +1261,11 @@ export type RequestAuditResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 完了した項目の、マージした PR の監査を頼む。足した監査の項目は、読み直した詳細の `audit` に載り、「…」のメニューから開ける。
+ * 完了したタスクの、マージした PR の監査を頼む。足した監査のタスクは、読み直した詳細の `audit` に載り、「…」のメニューから開ける。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function requestMergedAudit(
@@ -1277,7 +1277,7 @@ export async function requestMergedAudit(
       json: {},
     }),
     {
-      // 足した項目の ID と番号は、画面では使わない。
+      // 足したタスクの ID と番号は、画面では使わない。
       201: () => ({ ok: true }) as const,
       400: unexpectedStatus,
       404: NOT_FOUND,
@@ -1288,10 +1288,10 @@ export async function requestMergedAudit(
 }
 
 /**
- * 入力待ちの項目を続ける操作の結果。
+ * 入力待ちのタスクを続ける操作の結果。
  *
  * `invalid` は補足が決まりに合わないこと(400)、`conflict` は今の状態では続けられないこと(409)で、`conflict` の値は、サーバーが返した理由。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type ContinueResult =
   | { readonly ok: true }
@@ -1308,11 +1308,11 @@ export type ContinueResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 入力待ちの項目に、補足を渡して続ける。続きの実行は、実行の枠が空いたときに、ファクトリーが始める。
+ * 入力待ちのタスクに、補足を渡して続ける。続きの実行は、実行の枠が空いたときに、ファクトリーが始める。
  *
  * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param inputRequestId 画面が見せた止まりの ID。今の止まりと違えば、サーバーは何も変えない。
  * @param note 補足。補足なしで続けるときは空の文字列。
  * @returns 成功か、失敗の理由。
@@ -1339,10 +1339,10 @@ export async function continueWorkItem(
 }
 
 /**
- * 入力待ちの項目を、変更不要で完了にした結果。
+ * 入力待ちのタスクを、変更不要で完了にした結果。
  *
  * `conflict` は今の状態ではできないこと(409)で、断られ方(`CompleteNoChangeConflict`)を持つ。
- * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `not_found` はタスクがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type CompleteNoChangeResult =
   | { readonly ok: true }
@@ -1354,11 +1354,11 @@ export type CompleteNoChangeResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 手つかずで止まった入力待ちの項目を、変更不要で完了にする。
+ * 手つかずで止まった入力待ちのタスクを、変更不要で完了にする。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param inputRequestId 画面が見せた止まりの ID。今の止まりと違えば、サーバーは何も変えない。
  * @param closeIssue 元の Issue も閉じるか。人が選ぶ。
  * @returns 成功か、失敗の理由。
@@ -1403,7 +1403,7 @@ export type DecideLeftoverIssueResult =
  * 閉じるほうの成功は、頼みを受けたことだけを表す。GitHub で閉じるのは、サーバーの見張りである。
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param action `close` はファクトリーが閉じる。`keep` は残し、もう知らせない。
  * @returns 成功か、失敗の理由。
  */
@@ -1431,7 +1431,7 @@ export async function decideLeftoverIssue(
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns 成功か、失敗の理由。`conflict` は、取り消せる依頼がないこと。
  */
 export async function withdrawChangeRequest(
@@ -1450,7 +1450,7 @@ export async function withdrawChangeRequest(
  *
  * 知らせがなくても成功する。失敗しても例外は投げず、理由を返す。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param latestAt 画面が見せた変化の、いちばん新しい時刻(`issue.changes.latestAt`)。これより新しい変化は、消えない。
  * @returns 成功か、失敗の理由。
  */
@@ -1472,7 +1472,7 @@ export async function acknowledgeIssueChanges(
  *
  * 失敗しても例外は投げず、理由を返す。閉じた PR を持たない実行では `conflict` になる。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param reason 選んだ理由。
  * @returns 成功か、失敗の理由。
@@ -1494,7 +1494,7 @@ export async function recordCloseReason(
 /**
  * 並べ替えの結果。
  *
- * `conflict` は、動かした項目か直前の項目が、ほかで消されていたこと(404 と 409)。
+ * `conflict` は、動かしたタスクか直前のタスクが、ほかで消されていたこと(404 と 409)。
  * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type MoveWorkItemResult =
@@ -1502,12 +1502,12 @@ export type MoveWorkItemResult =
   | { readonly ok: false; readonly reason: "conflict" | "network" | "server" };
 
 /**
- * 作業項目を、`afterId` の項目の直後へ動かす。
+ * タスクを、`afterId` のタスクの直後へ動かす。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
- * @param id 動かす作業項目の ID。
- * @param afterId 直前に来る作業項目の ID。先頭へ動かすときは null。
+ * @param id 動かすタスクの ID。
+ * @param afterId 直前に来るタスクの ID。先頭へ動かすときは null。
  * @returns 成功か、失敗の理由。
  */
 export async function moveWorkItem(
@@ -1526,10 +1526,10 @@ export async function moveWorkItem(
 }
 
 /**
- * 終わっていない作業項目の一覧を、並び順のとおりに読む。終わった項目は、数だけを読む。
+ * 終わっていないタスクの一覧を、並び順のとおりに読む。終わったタスクは、数だけを読む。
  *
  * @param signal 要求を中断する合図。
- * @returns 並び順の一覧と、終わった項目の全体とプロダクトごとの数。
+ * @returns 並び順の一覧と、終わったタスクの全体とプロダクトごとの数。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchWorkItems(
@@ -1547,7 +1547,7 @@ export async function fetchWorkItems(
 }
 
 /**
- * 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無と、録画のコマンドの有無を読む。
+ * 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定のタスクの有無と、録画のコマンドの有無を読む。
  *
  * 追加のダイアログが、リポジトリに合う種別を案内することと、追加と編集のダイアログが、録画の欄を出すかを決めることに使う。
  *
@@ -1567,9 +1567,9 @@ export async function fetchRepositorySetups(): Promise<
 }
 
 /**
- * PR をマージした後も、元の Issue が残っている項目を、マージの新しい順に読む。
+ * PR をマージした後も、元の Issue が残っているタスクを、マージの新しい順に読む。
  *
- * @returns 残っている項目。プロダクトでは絞らない。
+ * @returns 残っているタスク。プロダクトでは絞らない。
  * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
  */
 export async function fetchLeftoverIssues(): Promise<readonly LeftoverIssue[]> {
@@ -1583,13 +1583,13 @@ export async function fetchLeftoverIssues(): Promise<readonly LeftoverIssue[]> {
 }
 
 /**
- * 終わった(完了か中止の)作業項目を、終わった新しい順に読む。
+ * 終わった(完了か中止の)タスクを、終わった新しい順に読む。
  *
  * @param query.limit 読む件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
- * @param query.search 題と番号で探す文。省くと絞らない。渡すと、番号がちょうど合う項目が先に来る。
+ * @param query.search 題と番号で探す文。省くと絞らない。渡すと、番号がちょうど合うタスクが先に来る。
  * @param signal 要求を中断する合図。
- * @returns 終わった新しい順の項目と、続きがあるか。
+ * @returns 終わった新しい順のタスクと、続きがあるか。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchFinishedWorkItems(
@@ -1624,7 +1624,7 @@ export async function fetchFinishedWorkItems(
 }
 
 /**
- * 終わった項目を持つ仕事を、最後に終わった新しい順に読む。サブ項目は、親の1件にまとまっている。
+ * 終わったタスクを持つ仕事を、最後に終わった新しい順に読む。サブタスクは、親の1件にまとまっている。
  *
  * @param query.limit 読む仕事の件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。

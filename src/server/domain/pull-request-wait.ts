@@ -58,7 +58,7 @@ const OWN_CAUSES = [
  * レビューか修正依頼を、止めているもの。
  *
  * - `StartBlocker` の値: 着手待ちのレビューに着手できない理由。`repository_busy` と `pull_request_busy` は、修正依頼も止める
- * - `repository_unavailable`: 修正依頼の項目に、リポジトリを使ってはいけない印がある
+ * - `repository_unavailable`: 修正依頼のタスクに、リポジトリを使ってはいけない印がある
  * - `finding_off`、`finding_review_off`: 指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label_gone`: 指摘だけの依頼の、レビューを頼んだラベルが外されたなどで、付いていない
  * - `finding_label_unverified`: 指摘だけの依頼の、ラベルの確かめが、まだ済んでいない
@@ -125,7 +125,7 @@ export type PullRequestWaitStop = {
  *
  * `cause` は、止めているもの。枠か結果を待つだけなら null。
  * `actor` は、次に動くはずの側で、必ず進むことは約束しない。
- * `factory` でも、`handoff_undecided` は、判断を書けない間、進まない。その間は、レビューの項目が人の出番になる。
+ * `factory` でも、`handoff_undecided` は、判断を書けない間、進まない。その間は、レビューのタスクが人の出番になる。
  */
 export type PullRequestWait = {
   readonly reason: PullRequestWaitReason;
@@ -145,7 +145,7 @@ type ReviewSideReason = Exclude<
 /**
  * 確認待ちの PR が、人が何もしなくてもファクトリーが進めるので、人の出番でないときの、待っているもの。
  *
- * `reviewNumber` は、待っているレビューの項目の番号。修正依頼か、CI の失敗の扱いを待つときは null。
+ * `reviewNumber` は、待っているレビューのタスクの番号。修正依頼か、CI の失敗の扱いを待つときは null。
  */
 export type FactoryWait =
   | { readonly reason: ReviewSideReason; readonly reviewNumber: number }
@@ -189,24 +189,24 @@ const FIX_WAIT_CAUSES: Partial<Record<FindingFixWait, PullRequestWaitCause>> = {
 };
 
 /**
- * PR のいちばん新しいレビューの項目の材料。
+ * PR のいちばん新しいレビューのタスクの材料。
  *
  * 関数の材料は、`judgePullRequestWait` が、答えに要るときだけ呼ぶ。記録の読みを増やさないため。
  */
 type ReviewWaitFacts = {
   readonly status: WorkItemStatus;
   /**
-   * 着手待ち、一時停止、入力待ちの項目を、止めているもの。枠を待つだけなら空。
+   * 着手待ち、一時停止、入力待ちのタスクを、止めているもの。枠を待つだけなら空。
    */
   readonly causes: () => readonly PullRequestWaitCause[];
-  /** 着手待ちの項目の材料。 */
+  /** 着手待ちのタスクの材料。 */
   readonly queue: {
     /** 止めているものがないか、着手の確かめが解けるのを待つだけか。待てば始まっても、長く待つことのあるもの(開始日時など)は偽にする。 */
     readonly startsByItself: () => boolean;
     /** 再レビューを待っているか。 */
     readonly rereview: () => boolean;
   };
-  /** 確認待ちの項目の、いちばん新しい実行の指摘が待っているもの(`FindingFixProgress.waitOf`)。 */
+  /** 確認待ちのタスクの、いちばん新しい実行の指摘が待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: () => FindingFixWait | null;
   /**
    * `findingFixWait` で言えない、ファクトリーがまだ片づけていないもの。
@@ -214,7 +214,7 @@ type ReviewWaitFacts = {
    * 判断の2つは `findingFixWait` より広いので、1つにまとめない。
    */
   readonly unsettled: {
-    /** 修正の後の再レビューの判断を、項目のどれかの実行が待っているか。 */
+    /** 修正の後の再レビューの判断を、タスクのどれかの実行が待っているか。 */
     readonly rereview: () => boolean;
     /** いちばん新しい実行の指摘を渡すかの判断を、待っているか(`FindingFixProgress.handoffUndecided`)。 */
     readonly handoff: () => boolean;
@@ -225,10 +225,10 @@ type ReviewWaitFacts = {
 
 /** `judgePullRequestWait` の材料。 */
 type PullRequestWaitFacts = {
-  /** その PR のレビューの項目。なければ null。 */
+  /** その PR のレビューのタスク。なければ null。 */
   readonly review: ReviewWaitFacts | null;
   /**
-   * PR の項目に並んでいる修正依頼。並んでいなければ null。
+   * PR のタスクに並んでいる修正依頼。並んでいなければ null。
    *
    * `stop` は、止めているもの(`waitStopOf`)。枠を待つだけなら null。
    */
@@ -271,7 +271,7 @@ function unsettledWait({ unsettled }: ReviewWaitFacts): PullRequestWait | null {
   return unsettled.post() ? waitFor("review_post_pending") : null;
 }
 
-// レビューの項目が待っているもの。
+// レビューのタスクが待っているもの。
 // 保留と失敗の間は、人が動かすまでレビューも判断も進まないので、待たずに PR を確かめてもらう。
 function reviewWait(review: ReviewWaitFacts): PullRequestWait | null {
   switch (review.status) {
@@ -324,7 +324,7 @@ function changeRequestWait({
  * 確認待ちの PR が、レビューと修正依頼と CI の失敗の扱いの何を待ち、何が止めていて、誰が動けば進むかを決める。
  *
  * 次の2つの読みが、この1つの判定を使う。
- * - PR の待ち(`PullRequestWaits.waitOf`): 項目の詳細の `pullRequestWait` と、人が確かめられる PR の一覧(`get-factory.ts` の `checkablePullRequests`)。一覧は、待つものがあれば、理由と動く側によらず挙げない
+ * - PR の待ち(`PullRequestWaits.waitOf`): タスクの詳細の `pullRequestWait` と、人が確かめられる PR の一覧(`get-factory.ts` の `checkablePullRequests`)。一覧は、待つものがあれば、理由と動く側によらず挙げない
  * - 人の出番から外す待ち(`PullRequestWaits.factoryWaitOf`): この答えから、`factoryWaitOf` が決める
  *
  * いくつも待っているときは、人が動くものを先に言う。ファクトリーの待ちを先に言うと、人が動くまで進まないことが隠れるため。
@@ -373,7 +373,7 @@ function workWait(facts: PullRequestWaitFacts): PullRequestWait | null {
  * CI の終わりだけを待つ PR は、待つものがない(`judgePullRequestWait`)ので、人の出番に残る。
  *
  * @param wait `judgePullRequestWait` の答え。
- * @param facts `reviewNumber` は、待ちを決めたレビューの項目の番号。レビューがなければ null。
+ * @param facts `reviewNumber` は、待ちを決めたレビューのタスクの番号。レビューがなければ null。
  *   `heldByConflict` は、人が動かす衝突があり、ひとりでに始まる人の修正依頼がないか。答えに要るときだけ呼ぶ。
  * @returns 待っているものとレビューの番号。人の出番なら null。
  */

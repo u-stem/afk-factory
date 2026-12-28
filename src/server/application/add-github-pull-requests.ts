@@ -41,14 +41,14 @@ type Candidate = {
   readonly repository: { readonly id: string; readonly fullName: string };
 };
 
-// 足すレビューの項目は、この種別だけを受ける。
+// 足すレビューのタスクは、この種別だけを受ける。
 const REVIEW_KINDS = [REVIEW_KIND];
 
 /**
- * ラベルを付けた GitHub の PR を、レビューの作業項目として足すユースケースを作る。
+ * ラベルを付けた GitHub の PR を、レビューのタスクとして足すユースケースを作る。
  *
  * 1回分の流れは、次のとおりである。
- * 1. 設定で PR のレビューが切れていれば、GitHub に問い合わせずに終える。入っていれば、実行が進んでいる間に付け直されたラベルを、実行が終わった項目から、再レビューにする(`startPendingRelabels`)
+ * 1. 設定で PR のレビューが切れていれば、GitHub に問い合わせずに終える。入っていれば、実行が進んでいる間に付け直されたラベルを、実行が終わったタスクから、再レビューにする(`startPendingRelabels`)
  * 2. 生きているプロダクトの、登録したリポジトリと使うラベルから、読む組を決める(`issueRoutes`)。どのプロダクトにも登録していないリポジトリは、読まない
  *    接頭辞が決まりを外れているプロダクトは、飛ばして記録し、読めなかったものに数える。ほかのプロダクトは止めない
  * 3. リポジトリごとに、使うラベルを1つずつ読む。読めなければ、そのリポジトリを飛ばして記録する。回数の上限に当たったときは、残りのリポジトリも、この回は読まない
@@ -56,28 +56,28 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * 4. 読んだ PR のうち、まだ決めていない PR と、断って、その後にラベルを付け直した PR(`shouldJudgeIssue`)だけを、確かめる
  * 5. PR ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgePullRequest`)。足せるラベルがなければ、断った理由を記録する
  *    断った PR には、何も書かない。記録だけを残す
- * 6. 題を、`owner/name#番号 のレビュー` にし(`reviewTitle`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。説明は空にする。PR の本文は写さない
+ * 6. 題を、`owner/name#番号 のレビュー` にし(`reviewTitle`)、タスクの決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。説明は空にする。PR の本文は写さない
  *    決まりに合わないのは、プロダクトが消えたか、リポジトリが外れたときだけである。断らず、次の回に決め直す
- * 7. 終わっていない、PR から足した作業項目が上限(設定の `pullRequestOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
- * 8. 作業項目と記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
+ * 7. 終わっていない、PR から足したタスクが上限(設定の `pullRequestOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
+ * 8. タスクと記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
  *
  * 同意した先頭のコミットは、信頼できたラベルの時刻から `REVIEW_CONSENT_WINDOW_MS` 以内に読んだときだけ記録する(`consentedHead`)。超えたときは、記録せず、読むだけの方式になる。
- * 作業項目にした PR は、信頼できたラベルが記録より新しいときに、項目の状態に合わせて扱う(`relabel`)。
- * - 着手待ち、保留、失敗、中止の項目は、同意を書き換える
- * - 確認待ちの項目は、同意を書き換え、着手待ちに戻して、再レビューを始める
- * - 進行中と一時停止の項目は、同意を書き換えず、付け直しを残す。実行が終わって確認待ちになった項目は、次の回の初めに、再レビューを始める(`startPendingRelabels`)
- * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(設定の `pullRequestOpenItemLimit`)を数える
+ * タスクにした PR は、信頼できたラベルが記録より新しいときに、タスクの状態に合わせて扱う(`relabel`)。
+ * - 着手待ち、保留、失敗、中止のタスクは、同意を書き換える
+ * - 確認待ちのタスクは、同意を書き換え、着手待ちに戻して、再レビューを始める
+ * - 進行中と一時停止のタスクは、同意を書き換えず、付け直しを残す。実行が終わって確認待ちになったタスクは、次の回の初めに、再レビューを始める(`startPendingRelabels`)
+ * - 完了したタスクと、削除したタスクは、新しいタスクを足す。このときも、足せる数の上限(設定の `pullRequestOpenItemLimit`)を数える
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、着手待ちの末尾に並ぶ。
- * 足した作業項目は、着手待ちで、種別はレビューにし、入口は `github_pull_request` にする。
+ * 足したタスクは、着手待ちで、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
  * PR を書いた人と、フォークかは、ここでは読まない。レビューの方式は、着手の準備で、PR を読み直して決める。
- * 足したときは、着手の確かめを促す。着手待ちの項目が、次の間隔を待たずに始まるため。
+ * 足したときは、着手の確かめを促す。着手待ちのタスクが、次の間隔を待たずに始まるため。
  * 待つ間に設定が切れたときは、その先を足さない。
  * 記録に書くログは、英語の1行である。題と本文は書かない。
  * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、置けなかった PR)は、前の回と同じ間は出さない。
  *
- * @param deps 設定、プロダクト、作業項目の保存先、GitHub の PR を読む ports、ラベルを作る ports、PR の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、プロダクト、タスクの保存先、GitHub の PR を読む ports、ラベルを作る ports、PR の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off` である。読めなかったリポジトリとプロダクトは、理由と一緒に `failures` に並べる。
@@ -92,7 +92,7 @@ export function createAddGithubPullRequests(deps: {
   readonly store: PullRequestIntakeStore;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
-  /** 作業項目を足した後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  /** タスクを足した後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
   readonly log: (message: string) => void;
   readonly onError: (error: unknown) => void;
@@ -119,12 +119,12 @@ export function createAddGithubPullRequests(deps: {
     }
   };
 
-  // 作業項目にした PR に、ラベルが付け直されていれば、項目の状態に合わせて、新しい同意として扱う。
+  // タスクにした PR に、ラベルが付け直されていれば、タスクの状態に合わせて、新しい同意として扱う。
   // 付け直しは、信頼できたラベル(ログインしているユーザーが付けたもの)の時刻が、記録した時刻より新しいことで見分ける。
   // ほかの人が付けたラベルの時刻は、数えない。
   // ラベルから読むまでが長いときは、同意した先頭を持たせない(`consentedHead`)。
-  // 項目の状態ごとの扱いは、`PullRequestIntakeStore.relabel` が決める。完了した項目と、消した項目には、新しい項目を足す。
-  // 戻り値の `started` は、再レビューか新しい項目を始めたこと、`left` は、足せる数の上限のために、新しい項目を見送ったこと。
+  // タスクの状態ごとの扱いは、`PullRequestIntakeStore.relabel` が決める。完了したタスクと、消したタスクには、新しいタスクを足す。
+  // 戻り値の `started` は、再レビューか新しいタスクを始めたこと、`left` は、足せる数の上限のために、新しいタスクを見送ったこと。
   function relabel(
     pullRequest: GithubPullRequest,
     record: PullRequestRecord,
@@ -300,7 +300,7 @@ export function createAddGithubPullRequests(deps: {
       const { pullRequest, viewerId, repository } = candidate;
       const newest = timeOf(candidate);
       const record = records.get(pullRequest.id);
-      // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、項目の状態に合わせて、新しい同意として扱う(`relabel`)。
+      // タスクにした PR は、足し直さない。ただし、ラベルを付け直したなら、タスクの状態に合わせて、新しい同意として扱う(`relabel`)。
       if (record?.disposition === "added") {
         if (pullRequest.readable) {
           const outcome = relabel(
@@ -357,7 +357,7 @@ export function createAddGithubPullRequests(deps: {
         decline(verdict.reason, verdict.labeledAt);
         continue;
       }
-      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。題は決まった文なので、合わないのは、プロダクトとリポジトリだけである。
+      // タスクの決まりは、画面や MCP の入口と同じ道具で確かめる。題は決まった文なので、合わないのは、プロダクトとリポジトリだけである。
       const fields = assembler.validate(
         {
           title: reviewTitle({
@@ -440,7 +440,7 @@ export function createAddGithubPullRequests(deps: {
 
   return async () => {
     if (!enabled()) return { kind: "off" };
-    // 実行が進んでいる間に受けた付け直しは、実行が終わった項目から、再レビューを始める。
+    // 実行が進んでいる間に受けた付け直しは、実行が終わったタスクから、再レビューを始める。
     // 終わったレビューの投稿が片付くまでは、待つ。次の実行が、そのレビューを「最新の実行」でなくしてしまうため。
     const resumed = deps.store.startPendingRelabels(deps.clock.now(), {
       postingEnabled: deps.settings.get().pullRequestReviewPosting,

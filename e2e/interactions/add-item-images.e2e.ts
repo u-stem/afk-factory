@@ -1,7 +1,7 @@
 /**
- * 画像を付けて足した項目に、付けた画像だけが、付けた順に付くことと、保存に失敗しても、項目が1つだけできることを確かめる。
+ * 画像を付けて足したタスクに、付けた画像だけが、付けた順に付くことと、保存に失敗しても、タスクが1つだけできることを確かめる。
  *
- * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * タスクをサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
  * 決まりの SSOT は docs/ui/principles.md の「画像の欄」にある。
  */
@@ -27,8 +27,8 @@ function sizedPng(extra: number): TestFile {
 const sizeOf = (file: TestFile) => file.buffer.byteLength;
 
 async function openDialog(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.getByRole("button", { name: "タスクを追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toBeFocused();
   return dialog;
 }
@@ -36,7 +36,7 @@ async function openDialog(page: Page): Promise<Locator> {
 const thumbnails = (dialog: Locator) =>
   dialog.getByRole("img", { name: /^画像\d$/ });
 
-// 項目ごとの、題と、付いている画像の大きさ。
+// タスクごとの、題と、付いている画像の大きさ。
 async function savedItems(url: string) {
   const items = await Promise.all(
     (await listItems(url)).map(({ id }) => readItem(url, id)),
@@ -83,7 +83,7 @@ async function reopenWhileSaving(page: Page, url: string, image: TestFile) {
     await held;
     await route.continue();
   });
-  await openScreen(page, url, "作業項目");
+  await openScreen(page, url, "タスク");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [image]);
@@ -101,7 +101,7 @@ test("only the images left in the dialog are saved, and adding on starts without
   page,
 }) => {
   const [first, second, third] = [sizedPng(1), sizedPng(2), sizedPng(3)];
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [first, second, third]);
@@ -113,14 +113,14 @@ test("only the images left in the dialog are saved, and adding on starts without
 
   await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
   await expect(thumbnails(dialog)).toHaveCount(0);
-  await page.keyboard.type("画像のない項目");
+  await page.keyboard.type("画像のないタスク");
   await page.keyboard.press("Control+Enter");
   await expect(
-    dialog.getByText("「画像のない項目」を追加しました"),
+    dialog.getByText("「画像のないタスク」を追加しました"),
   ).toBeVisible();
   expect(await savedItems(factory.url)).toEqual([
     [TITLE, [sizeOf(first), sizeOf(third)]],
-    ["画像のない項目", []],
+    ["画像のないタスク", []],
   ]);
 });
 
@@ -129,7 +129,7 @@ test("saving right after choosing an image waits until the image is read", async
   page,
 }) => {
   const image = sizedPng(1);
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   const release = await holdImageReads(page);
@@ -148,7 +148,7 @@ test("a failed save keeps the images, and trying again adds one item", async ({
 }) => {
   const image = sizedPng(1);
   await page.route(WITH_IMAGES, (route) => route.abort(), { times: 1 });
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [image]);
@@ -185,7 +185,7 @@ test("an image the server refuses is named in the dialog", async ({
       },
     }),
   );
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [pngFile("a.png"), pngFile("b.png")]);
@@ -227,7 +227,7 @@ test("an item added after the reopened dialog was closed again does not leave it
 
   release();
 
-  // 足した項目が一覧に出るまで待つ。先に開くと、開き直したままの場合の確かめになる。
+  // 足したタスクが一覧に出るまで待つ。先に開くと、開き直したままの場合の確かめになる。
   await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
   await openDialog(page);
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(

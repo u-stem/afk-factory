@@ -140,7 +140,7 @@ function started(
 }
 
 type Options = {
-  /** 項目。null なら、削除の印を付けた項目のように、引けない。 */
+  /** タスク。null なら、削除の印を付けたタスクのように、引けない。 */
   readonly stored?: WorkItem | null;
   /** PR を作った実行に、衝突の印が付いているか。省くと付いている。 */
   readonly conflicting?: boolean;

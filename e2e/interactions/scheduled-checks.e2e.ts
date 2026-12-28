@@ -2,7 +2,7 @@
  * 定期の確認の画面で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
  *
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
- * 開いた行の最近の結果から、足した作業項目へ移れること、項目を削除すると結果だけが残ることも確かめる。
+ * 開いた行の最近の結果から、足したタスクへ移れること、タスクを削除すると結果だけが残ることも確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
  * まとまりの最後の行が移ったとき、行の理由の文が消えたとき、結果の一覧が出入りしたときに、下の一覧が飛ばないことも確かめる。
  * 「すぐに流す」のボタンと、コマンドが変わった帯の出入りでも、同じことを確かめる。
@@ -73,7 +73,7 @@ async function openRow(page: Page, url: string, name: string) {
   return row;
 }
 
-// 結果のリンクから、作業項目の画面へ移り終えるのを待つ。URL は、項目を読み終える前に変わるため。
+// 結果のリンクから、タスクの画面へ移り終えるのを待つ。URL は、タスクを読み終える前に変わるため。
 async function expectItemScreen(page: Page, row: Locator): Promise<void> {
   await expect(page).toHaveURL(/\/items\/[^/]+$/);
   await expect(toggleOf(row)).toHaveCount(0);
@@ -277,7 +277,7 @@ test("running a check at once from the closed row shows its result and adds no w
   await openList(page, factory.url);
   const row = rowOf(page, "行末の空白");
   const last = lastResult(row);
-  await expect(last).toContainText("作業項目を足した");
+  await expect(last).toContainText("タスクを足した");
   const before = await listItems(factory.url);
 
   await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
@@ -295,15 +295,15 @@ test("a check whose item is not finished tells why it does not run at once", asy
 }) => {
   const row = await openRow(page, factory.url, "依存の脆弱性");
   const last = lastResult(row);
-  await expect(last).toContainText("作業項目を足した");
+  await expect(last).toContainText("タスクを足した");
   const before = await listItems(factory.url);
 
   await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
 
   await expect(
-    toastWith(page, "前に足した作業項目が終わっていないので、流せません。"),
+    toastWith(page, "前に足したタスクが終わっていないので、流せません。"),
   ).toBeVisible();
-  await expect(last).toContainText("作業項目を足した");
+  await expect(last).toContainText("タスクを足した");
   expect(await listItems(factory.url)).toHaveLength(before.length);
 });
 
@@ -314,7 +314,7 @@ test("the results of an open row lead to the item that a round added, until the 
   const row = await openRow(page, factory.url, "依存の脆弱性");
   const results = row.getByRole("listitem");
   await expect(results).toHaveText([
-    /作業項目を足した AFK-\d+$/,
+    /タスクを足した AFK-\d+$/,
     /問題なし$/,
     /動かせない（setup が失敗した）$/,
     /問題なし$/,
@@ -323,9 +323,7 @@ test("the results of an open row lead to the item that a round added, until the 
   // Chromium は、印を消した一覧も一覧と数えるので、WebKit のための role を、属性で確かめる。
   await expect(row.locator("ol")).toHaveAttribute("role", "list");
 
-  await results
-    .getByRole("link", { name: /^作業項目 AFK-\d+$/ })
-    .press("Enter");
+  await results.getByRole("link", { name: /^タスク AFK-\d+$/ }).press("Enter");
 
   await expectItemScreen(page, row);
   // 戻ると行は閉じているが、その行の名前から続けられる。
@@ -338,7 +336,7 @@ test("the results of an open row lead to the item that a round added, until the 
   await deleteItem(factory.url, id);
 
   await openRow(page, factory.url, "依存の脆弱性");
-  await expect(results.first()).toHaveText(/作業項目を足した$/);
+  await expect(results.first()).toHaveText(/タスクを足した$/);
   await expect(results.getByRole("link")).toHaveCount(0);
 });
 
@@ -637,7 +635,7 @@ test("a notification opened on a work item does not pass through the row that ad
   const added = await openRow(page, factory.url, "依存の脆弱性");
   await added
     .getByRole("listitem")
-    .getByRole("link", { name: /^作業項目 AFK-\d+$/ })
+    .getByRole("link", { name: /^タスク AFK-\d+$/ })
     .press("Enter");
   await expectItemScreen(page, added);
   const itemUrl = page.url();

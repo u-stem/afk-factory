@@ -49,7 +49,7 @@ function LoadingRows() {
   );
 }
 
-// 番号とタイトルで、項目を指す。番号を先に置き、長いタイトルは切る。
+// 番号とタイトルで、タスクを指す。番号を先に置き、長いタイトルは切る。
 function ChoiceText({ choice }: { choice: CauseChoice }) {
   return (
     <span className="flex min-w-0 items-baseline gap-2">
@@ -62,22 +62,22 @@ function ChoiceText({ choice }: { choice: CauseChoice }) {
 }
 
 /**
- * 不具合の項目の原因の項目を、実装の項目(機能、不具合、改善)から1つ選ぶ。
+ * 不具合のタスクの原因のタスクを、実装のタスク(機能、不具合、改善)から1つ選ぶ。
  *
  * 数が増えるので、種別のようなボタンの並びにも、検索のない選択欄にもしない。押すと、検索の欄のある一覧が、引き金の下に開く。
  * 打った文字は、番号とタイトルと状態に部分一致する(`matchesCauseSearch`)。↑ と ↓ で候補を移り、Enter で選び、Esc で閉じる(cmdk)。
- * 一覧は、開くたびに読む(`useCauseCandidates`)。終わった新しい項目を先に出し、先頭に「なし」を置く。
+ * 一覧は、開くたびに読む(`useCauseCandidates`)。終わった新しいタスクを先に出し、先頭に「なし」を置く。
  * 「なし」は、打った文字で絞ると隠れる。選ぶと結びを外す。
- * 選んでいる項目が一覧にないとき(古い終わった項目)は、その行を「なし」の次に足す。状態は知らないので、状態は出さない。
+ * 選んでいるタスクが一覧にないとき(古い終わったタスク)は、その行を「なし」の次に足す。状態は知らないので、状態は出さない。
  * 一覧の高さには上限があり、越えた分は流す。
  * 一覧が読めるまでの間は、速く読めたときに何も出ないよう、少し待ってから読んでいる表示を出す(`usePendingDelay`)。
- * 引き金は、選んだ項目の番号とタイトルを出す。長いタイトルは、引き金の幅で切る。
+ * 引き金は、選んだタスクの番号とタイトルを出す。長いタイトルは、引き金の幅で切る。
  *
  * @param ref 引き金。エラーのときに、フォーカスを移す先。
  * @param id 引き金の ID。欄の名前の `label` が指す。
- * @param value 選んでいる項目。選んでいなければ null。
+ * @param value 選んでいるタスク。選んでいなければ null。
  * @param onChange 選んだときに呼ぶ。「なし」を選んだときは null を渡す。
- * @param selfId 編集している項目の ID。候補から除く。追加のときは undefined。
+ * @param selfId 編集しているタスクの ID。候補から除く。追加のときは undefined。
  * @param errorId 欄のエラーの文の ID。
  */
 export function CausePicker({
@@ -100,10 +100,10 @@ export function CausePicker({
   const candidates = useCauseCandidates(selfId);
   const { state } = candidates;
   const waitedLong = usePendingDelay(open && state.kind === "loading");
-  // 選んでいる項目が一覧にないときは、その行を足す(`withChosenCause`)。
+  // 選んでいるタスクが一覧にないときは、その行を足す(`withChosenCause`)。
   const rows =
     state.kind === "loaded" ? withChosenCause(state.items, value) : undefined;
-  // cmdk の選んだ行。開いたときに、選んでいる項目の行か、選んでいなければ「なし」の行にする(`initialCauseRow`)。
+  // cmdk の選んだ行。開いたときに、選んでいるタスクの行か、選んでいなければ「なし」の行にする(`initialCauseRow`)。
   // 決めるのは、開くたびに1度だけである。開いたとき、前の一覧が残っていればその場で、なければ最初の読み込みが終わったときに決める。
   // 裏の読み直しで一覧が入れ替わっても、選んだ行は動かさない。打った文字で隠れた行も、選んだ行にしない。
   const [active, setActive] = useState("");
@@ -181,7 +181,7 @@ export function CausePicker({
           />
           <CommandList
             id={listId}
-            label="原因の項目の候補"
+            label="原因のタスクの候補"
             className={LIST_MAX_HEIGHT}
           >
             {state.kind === "loading" && waitedLong && <LoadingRows />}
@@ -195,7 +195,7 @@ export function CausePicker({
             )}
             {rows !== undefined && (
               <>
-                <CommandEmpty>該当する項目がありません。</CommandEmpty>
+                <CommandEmpty>該当するタスクがありません。</CommandEmpty>
                 <CommandItem
                   value={NONE_VALUE}
                   onSelect={() => choose(null)}
@@ -240,7 +240,7 @@ export function CausePicker({
           </CommandList>
           {state.kind === "loaded" && state.hasMore && (
             <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-              終わった項目は、新しい{CAUSE_FINISHED_LIMIT}件まで出します。
+              終わったタスクは、新しい{CAUSE_FINISHED_LIMIT}件まで出します。
             </p>
           )}
         </Command>

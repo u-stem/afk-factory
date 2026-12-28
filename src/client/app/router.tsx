@@ -155,8 +155,8 @@ const retryUntilReachable = createReachableRetry({
 // 画面を出したままの読み直し(5秒ごとの読み直しを含む)が失敗したら、エラーの画面に替えず、最後に読めた値を出し続ける。
 // サーバーにつながらないときは、前に開いた画面なら、そのとき読めた値で開き、初めて開く画面なら、前の画面を出したまま、つながるのを待つ。
 // 前の値を出している間は、ファクトリーの知らせがそれを伝える(`useStaleData`)。
-// サーバーが答えた失敗で画面を開けないときと、項目やプロダクトがない(404)ときは、エラーの画面と「見つかりません」の画面にする。
-// `isMissing` は、読めた値が「項目がない」(404)の答えかを決める。ない答えは、覚えた値を捨てる。
+// サーバーが答えた失敗で画面を開けないときと、タスクやプロダクトがない(404)ときは、エラーの画面と「見つかりません」の画面にする。
+// `isMissing` は、読めた値が「タスクがない」(404)の答えかを決める。ない答えは、覚えた値を捨てる。
 // `report` は、知らせの出し先。1つのルートの loader が読む元を2つ持つときは、元ごとの出し先(`createSourceStale`)を渡す。
 function reloadSafe<I, T>(
   read: (input: I) => Promise<T>,
@@ -230,7 +230,7 @@ const HISTORY_OPTIONS = {
   }),
 } as const;
 
-// 履歴の中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
+// 履歴の中で、読むものを変える移動(「さらに表示」と、並べるタスクの選択)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
 function fetchRecentWorks(productId: string | undefined) {
@@ -242,8 +242,8 @@ function fetchRecentWorks(productId: string | undefined) {
   });
 }
 
-// 元の Issue が残っている項目。補う知らせなので、読めなくても投げず、一覧はそのまま出す。
-// 読めなければ、最後に読めた値を出し、それを知らせる。一度も読めていなければ、残っている項目がないときと同じ見た目になる。
+// 元の Issue が残っているタスク。補う知らせなので、読めなくても投げず、一覧はそのまま出す。
+// 読めなければ、最後に読めた値を出し、それを知らせる。一度も読めていなければ、残っているタスクがないときと同じ見た目になる。
 const loadLastLeftoverIssues = createLastGoodLoader(fetchLeftoverIssues);
 async function loadLeftoverIssues(
   routeId: string,
@@ -254,7 +254,7 @@ async function loadLeftoverIssues(
   return value ?? [];
 }
 
-// 作業項目の一覧。終わっていない項目と、最近終了した項目と、元の Issue が残っている項目を読む。
+// タスクの一覧。終わっていないタスクと、最近終了したタスクと、元の Issue が残っているタスクを読む。
 // 履歴とは別の画面にし、ルートの直下に並べる。「戻る」が、2つの画面を見分けられるようにするため(`screenKey`)。
 const workItemsStale = createSourceStale(markStale);
 const loadWorkItems = reloadSafe(
@@ -294,7 +294,7 @@ function WorkItemsRoute() {
   const { githubSync } = useShellSwitches();
   return (
     <WorkListPage
-      title="作業項目"
+      title="タスク"
       toolbar={
         githubSync.available ? (
           <GithubSyncButton sync={githubSync} />
@@ -325,7 +325,7 @@ const loadHistoryWorks = reloadSafe(
   workItemsStale("history"),
 );
 
-// 終わった項目の数と、終わっていないサブ項目の状態は、一覧の応答だけが持つので、履歴も一覧を読む。
+// 終わったタスクの数と、終わっていないサブタスクの状態は、一覧の応答だけが持つので、履歴も一覧を読む。
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/history",
@@ -376,7 +376,7 @@ function HistoryRoute() {
   );
 }
 
-const WORK_ITEMS_SCREEN = { title: "作業項目", href: "/" } as const;
+const WORK_ITEMS_SCREEN = { title: "タスク", href: "/" } as const;
 
 // 前にタブだった4つのパス。しおりと、入れたままの通知が開くので、今の画面へ、履歴を置き換えて移す。
 const OLD_LIST_PATHS = ["attention", "auto", "held"] as const;
@@ -420,19 +420,19 @@ const oldProductHistoryRoute = createRoute({
   },
 });
 
-// 止めた実行の CI のファイルと、開いて出す差分の中身を読む。項目の詳細の loader が、項目と実行を読んだ後に使う。
+// 止めた実行の CI のファイルと、開いて出す差分の中身を読む。タスクの詳細の loader が、タスクと実行を読んだ後に使う。
 const ciFilesLoader = createCiFilesLoader({
   list: fetchCiFiles,
   content: fetchCiFileContent,
 });
 
-// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、状況、作業ログ)の本文も描く。
+// タスクの詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、状況、作業ログ)の本文も描く。
 // タブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
-// 結果のタブは、調査とレビューの項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
-// 説明のタブは、レビューと監査の項目だけが持たない。開いたときは、別のタブへ移る(`workItemDescriptionRoute`)。
-// 子のルートは、どのタブかを URL で表すだけで、描くものは持たない。説明、結果、状況のタブは、この枠が読んだ項目と実行を使うため、読むものも持たない。
+// 結果のタブは、調査とレビューのタスクだけが持つ。ほかの種別のタスクで開いたときは、存在しないパスと同じ 404 の画面にする。
+// 説明のタブは、レビューと監査のタスクだけが持たない。開いたときは、別のタブへ移る(`workItemDescriptionRoute`)。
+// 子のルートは、どのタブかを URL で表すだけで、描くものは持たない。説明、結果、状況のタブは、この枠が読んだタスクと実行を使うため、読むものも持たない。
 // 作業ログのタブだけは、実行1つ分のログを、自分の loader で読む(`workItemLogRoute`)。ほかのタブを開いたときは、読まない。
-// 項目と実行は、並べて読む。
+// タスクと実行は、並べて読む。
 const loadItemAndRuns = reloadSafe(
   (id: string) => Promise.all([fetchWorkItem(id), fetchRuns(id)]),
   (id) => id,
@@ -513,8 +513,8 @@ function WorkItemRoute() {
   );
 }
 
-// レビューと監査の項目は、説明を持たないので、結果か状況のタブへ、履歴を置き換えて移る。
-// 項目は、親の loader が読んだものを使う。親が読めていないときは、親のエラーの画面が出るので、移らない。
+// レビューと監査のタスクは、説明を持たないので、結果か状況のタブへ、履歴を置き換えて移る。
+// タスクは、親の loader が読んだものを使う。親が読めていないときは、親のエラーの画面が出るので、移らない。
 const workItemDescriptionRoute = createRoute({
   getParentRoute: () => workItemRoute,
   path: "/",
@@ -555,7 +555,7 @@ function validateLogSearch(search: Record<string, unknown>): {
 }
 
 // 実行1つ分の作業ログ。5秒ごとの読み直しで、進行中の実行のログが伸びる。
-// 項目と実行は、親の loader が読んだものを使う。ない実行(`run` が、この項目の実行にないとき)は、存在しないパスと同じ 404 の画面にする。
+// タスクと実行は、親の loader が読んだものを使う。ない実行(`run` が、このタスクの実行にないとき)は、存在しないパスと同じ 404 の画面にする。
 const loadWorkLog = reloadSafe(
   (input: { id: string; runId: string }) => fetchRunLog(input.id, input.runId),
   (input) => `${input.id} ${input.runId}`,
@@ -580,7 +580,7 @@ const workItemLogRoute = createRoute({
       { id: params.id, runId: selection.run.id },
       context,
     );
-    // 読む間に、項目か実行が消されたときも、同じにする。
+    // 読む間に、タスクか実行が消されたときも、同じにする。
     if (log === undefined) throw notFound();
     return { runId: selection.run.id, log };
   },
@@ -1056,7 +1056,7 @@ function SettingsPhonesRoute() {
 }
 
 // 離席から戻ったときの「おかえり」の画面。最後に終えた離席の要約を、画面を開くたびと、読み直しのたびに読む。
-// 開き直した要約は、項目の今の状態で出し直されるので、使い回さない。
+// 開き直した要約は、タスクの今の状態で出し直されるので、使い回さない。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 終えた離席がないとき(答えが null)は、覚えた値を捨てる。
 const loadLastAway = reloadSafe(
@@ -1065,7 +1065,7 @@ const loadLastAway = reloadSafe(
   (summary) => summary === null,
 );
 
-// 終えた離席がなければ、作業項目へ移る。
+// 終えた離席がなければ、タスクへ移る。
 const welcomeBackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/welcome-back",
@@ -1085,7 +1085,7 @@ function WelcomeBackRoute() {
   );
 }
 
-// プロダクトのページ。`/` と同じ形で、見出しをプロダクトの名前にし、そのプロダクトの項目だけを並べる。
+// プロダクトのページ。`/` と同じ形で、見出しをプロダクトの名前にし、そのプロダクトのタスクだけを並べる。
 // 一覧は、並べ替えの状態を全件で持つので、絞らずに全件を読む(useWorkItemOrder)。プロダクトとは、並べて読む。
 // 読み込みはどれも同じルートの知らせを出すので、まとめて1つにする。読めなかった一覧が、読めたプロダクトに隠れないため。
 const productStale = createSourceStale(markStale);
@@ -1125,7 +1125,7 @@ const productRoute = createRoute({
       items: list.items,
       recent: recent.works,
       leftovers: leftoverIssuesOf(leftovers, product.id),
-      // 終わった項目の数。一覧が空のときの文を決めるのに使う。
+      // 終わったタスクの数。一覧が空のときの文を決めるのに使う。
       doneCount: list.doneCountByProduct[product.id] ?? 0,
     };
   },

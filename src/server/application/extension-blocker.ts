@@ -12,10 +12,10 @@ import type { RepositoryDenial } from "@/server/domain/repository-access";
 type ExtensionUnavailableCause = "sync" | "empty" | RepositoryDenial;
 
 /**
- * 拡張リポジトリの単位で、それを結んだプロダクトの作業項目のすべてを着手できなくしているもの。
+ * 拡張リポジトリの単位で、それを結んだプロダクトのタスクのすべてを着手できなくしているもの。
  *
- * 作業項目の側の着手できない理由(`start-blocker.ts` の `extension_denied`、`extension_unavailable`、`extension_invalid`)と、同じ原因を指す。
- * 設定の画面の拡張リポジトリの行は、それを作業項目より先に出す。
+ * タスクの側の着手できない理由(`start-blocker.ts` の `extension_denied`、`extension_unavailable`、`extension_invalid`)と、同じ原因を指す。
+ * 設定の画面の拡張リポジトリの行は、それをタスクより先に出す。
  */
 export type ExtensionBlocker =
   /** 拡張リポジトリを使えない。`cause` が理由。 */

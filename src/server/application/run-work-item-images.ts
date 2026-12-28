@@ -38,7 +38,7 @@ export async function clearRunImages(
 }
 
 /**
- * 項目と、設計で分けた親の項目の画像を、実行のフォルダに書き出す。
+ * タスクと、設計で分けた親のタスクの画像を、実行のフォルダに書き出す。
  *
  * 流れを始めるたびに、前の残りを消してから書き直す。外した画像を、渡し続けないため。
  * 書けなくても、実行は止めない。書けなかった枚数を、渡せなかった画像に数える。
@@ -96,7 +96,7 @@ export async function writeRunImages({
   };
 }
 
-// 項目と親の枚数を、理由ごとに足す。
+// タスクと親の枚数を、理由ごとに足す。
 function addedUp(
   failures: readonly WorkItemImageFailure[],
 ): WorkItemImageFailure[] {

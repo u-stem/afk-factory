@@ -46,7 +46,7 @@ export const START_BLOCKED_CONSEQUENCE = "自動進行が止まっています";
  * 入力待ちは、人の答えを待っている止まりだけを数える。要件と設計の確認待ちは、要件か設計の門で人の承認を待っている実行を数える。0件の側は、文に書かない。
  * どれも0件なら、PR の確認待ちを書く。
  *
- * @param inReviewCount 確認待ちの項目の数。
+ * @param inReviewCount 確認待ちのタスクの数。
  * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
  * @param gateReviewCount 要件か設計の門で、人の承認を待っている実行の数。
  */
@@ -70,7 +70,7 @@ export function reviewBacklogText(
  *
  * 数えているものに合わせて、してほしいことを書く。
  *
- * @param inReviewCount 確認待ちの項目の数。
+ * @param inReviewCount 確認待ちのタスクの数。
  * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
  * @param gateReviewCount 要件か設計の門で、人の承認を待っている実行の数。
  */
@@ -88,5 +88,5 @@ export function reviewBacklogConsequence(
   const actions = wanted.length === 0 ? ["PR を確認する"] : wanted;
   const last = actions.slice(-1);
   const earlier = actions.slice(0, -1).map((action) => `${action}か、`);
-  return `${earlier.join("")}${last.join("")}と次の項目に着手します`;
+  return `${earlier.join("")}${last.join("")}と次のタスクに着手します`;
 }

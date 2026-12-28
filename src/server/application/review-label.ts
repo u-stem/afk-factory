@@ -11,10 +11,10 @@ import {
 } from "@/server/domain/pull-request-intake";
 
 /**
- * 読み直した PR で、項目のプロダクトのラベルを、ログインしているユーザーが付けたと言えるかの答え。
+ * 読み直した PR で、タスクのプロダクトのラベルを、ログインしているユーザーが付けたと言えるかの答え。
  *
  * - `trusted`: 言える
- * - `product_missing`: 項目のプロダクトが、生きていない。ラベルの名前を決められない
+ * - `product_missing`: タスクのプロダクトが、生きていない。ラベルの名前を決められない
  * - `untrusted`: 言えない。`reason` は、足すときと同じ決まり(`judgePullRequestTrust`)の理由
  */
 export type ReviewLabelVerdict =
@@ -26,12 +26,12 @@ export type ReviewLabelVerdict =
     };
 
 /**
- * 項目のプロダクトが、PR 後のレビューを頼むのに使うラベルの名前の答え。
+ * タスクのプロダクトが、PR 後のレビューを頼むのに使うラベルの名前の答え。
  *
  * - `named`: 決まった。`label` はラベルの名前
- * - `no_product`: 項目に、使うプロダクトがない
- * - `product_deleted`: 項目のプロダクトが、消されている
- * - `prefix_unreadable`: 項目のプロダクトの接頭辞が、決まりを外れていて読めない
+ * - `no_product`: タスクに、使うプロダクトがない
+ * - `product_deleted`: タスクのプロダクトが、消されている
+ * - `prefix_unreadable`: タスクのプロダクトの接頭辞が、決まりを外れていて読めない
  */
 export type ReviewLabelName =
   | { readonly kind: "named"; readonly label: string }
@@ -40,12 +40,12 @@ export type ReviewLabelName =
   | { readonly kind: "prefix_unreadable" };
 
 /**
- * 項目のプロダクトが、PR 後のレビューを頼むのに使うラベルの名前を決める。
+ * タスクのプロダクトが、PR 後のレビューを頼むのに使うラベルの名前を決める。
  *
  * プロダクトの接頭辞か、決まっていなければ、ファクトリー全体の接頭辞で決める。
  *
  * @param deps プロダクトと、設定の読み出し。
- * @param productId 項目の、使うプロダクト。
+ * @param productId タスクの、使うプロダクト。
  * @returns ラベルの名前か、決められなかった理由。
  */
 export function reviewLabelName(
@@ -80,11 +80,11 @@ export function reviewLabelName(
  * 読み直した PR で、レビューを頼んだ印のラベルが、今も信頼できるかを確かめる。
  *
  * 足したときと同じ決まり(`judgePullRequestTrust`)で、読み直した PR を確かめる。
- * ラベルの名前は、項目のプロダクトの接頭辞か、決まっていなければ、ファクトリー全体の接頭辞で決める。
+ * ラベルの名前は、タスクのプロダクトの接頭辞か、決まっていなければ、ファクトリー全体の接頭辞で決める。
  * コードを動かす前と、レビューを GitHub に書く前に使う。
  *
  * @param deps プロダクトと、設定の読み出し。
- * @param input `productId` は項目の、使うプロダクト。`snapshot` は読み直した PR。`number` と `url` は、PR の番号と URL。
+ * @param input `productId` はタスクの、使うプロダクト。`snapshot` は読み直した PR。`number` と `url` は、PR の番号と URL。
  */
 export function judgeReviewLabel(
   deps: {

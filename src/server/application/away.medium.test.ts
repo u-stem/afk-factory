@@ -71,7 +71,7 @@ const clock = { now: () => now };
 const items = () => createSqliteWorkItemRepository(db);
 const settings = () => createSqliteFactorySettingsRepository(db, { clock });
 
-// 一覧の項目は、DB の項目に、人の番の材料を足したもの。材料は、テストが差し替える。
+// 一覧のタスクは、DB のタスクに、人の番の材料を足したもの。材料は、テストが差し替える。
 const overrides = new Map<string, Partial<ListedWorkItem>>();
 
 function listed(): ListedWorkItem[] {
@@ -116,7 +116,7 @@ function listed(): ListedWorkItem[] {
 // 読みの失敗と、読めない行の記録。
 let errors: unknown[] = [];
 let unreadable: string[] = [];
-// 投稿が片づくのを待つレビューの項目。
+// 投稿が片づくのを待つレビューのタスク。
 const awaitingPost = new Set<string>();
 
 type BuildOptions = {
@@ -207,7 +207,7 @@ function addItem(id: string, number: number, status: WorkItemStatus = "todo") {
   db.update(workItems).set({ number }).where(eq(workItems.id, id)).run();
 }
 
-// 項目を、履歴に行を足して、別の状態へ移す。
+// タスクを、履歴に行を足して、別の状態へ移す。
 function move(
   id: string,
   from: WorkItemStatus,
@@ -824,7 +824,7 @@ describe("the order of the turns", () => {
     const away = build();
     const view = away.start();
     move("dated", "running", "failed", 10, "checks_failed");
-    // 離席の間に足されて、状態の履歴を持たない項目。
+    // 離席の間に足されて、状態の履歴を持たないタスク。
     addItem("later-b", 9, "failed");
     addItem("later-a", 8, "failed");
 
@@ -1237,7 +1237,7 @@ describe("a read that fails", () => {
     });
     const view = away.start();
     addItem("item-a", 1, "running");
-    // 始めの後に足した項目の状態が移っても、読めない。
+    // 始めの後に足したタスクの状態が移っても、読めない。
     move("item-a", "running", "failed", 10, "checks_failed");
 
     const result = away.end(view.id);

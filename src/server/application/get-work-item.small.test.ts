@@ -182,7 +182,7 @@ const QUEUED_REQUEST: ChangeRequest = {
   withdrawnAt: null,
 };
 
-// 指摘を持つ、確認待ちのレビューの項目へのリンク。
+// 指摘を持つ、確認待ちのレビューのタスクへのリンク。
 const REVIEW_LINK: ReviewLink = {
   id: "review-1",
   number: 2,
@@ -208,8 +208,8 @@ const OPEN_STOP: InputRequest = {
   closedAt: null,
 };
 
-// `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
-// `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
+// `mark` は、着手の確かめがタスクに付けた印。`latestRunResult` は、タスクの最新の実行の結果。null なら、実行はない。
+// `queued` は、タスクに並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 // `intake` は、GitHub のコメントの受け取りを決める、実行を始めた依頼(新しい順)と、先頭が違うための止めの印。
 // `conflictingRunIds` は、PR が衝突している印を持つ、PR を作った実行の ID。
 function setUp(
@@ -236,14 +236,14 @@ function setUp(
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
     issueChanges?: IssueChanges;
-    /** 項目が最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
+    /** タスクが最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
     pullRequest?: PullRequestTarget;
-    /** 元の項目とレビューの項目を引く関数が返す、レビューへのリンクと元の項目へのリンク。省くと、どちらもない。 */
+    /** 元のタスクとレビューのタスクを引く関数が返す、レビューへのリンクと元のタスクへのリンク。省くと、どちらもない。 */
     review?: ReviewLink;
     originItem?: OriginItemLink;
-    /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
+    /** タスクが最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
     pullRequestCancelReason?: "pr_closed" | "pr_taken";
     /** 設定の「指摘の自動修正」が入っているか。省くと、入っている。 */
     findingFix?: boolean;
@@ -261,13 +261,13 @@ function setUp(
     factoryStops?: readonly FactoryStop[];
     /** 印の置き場。確かめの印と待ちの印を、両方付けるときに渡す。省くと、1つの印だけを返す。 */
     blocks?: StartBlocks;
-    /** 項目に、開いた入力待ちの止まりがあるか。 */
+    /** タスクに、開いた入力待ちの止まりがあるか。 */
     openStop?: boolean;
-    /** 項目が、設計でサブ項目に分けた親か。省くと、分けていない。 */
+    /** タスクが、設計でサブタスクに分けた親か。省くと、分けていない。 */
     splitParent?: boolean;
-    /** 分けた親のサブ項目のリンク。省くと、サブ項目はない。 */
+    /** 分けた親のサブタスクのリンク。省くと、サブタスクはない。 */
     childLinks?: readonly SplitChildLink[];
-    /** 項目が分けたサブ項目のときの、親の ID と、このサブ項目の分割の行。省くと、分けたサブ項目でない。 */
+    /** タスクが分けたサブタスクのときの、親の ID と、このサブタスクの分割の行。省くと、分けたサブタスクでない。 */
     splitChild?: SplitChild;
     /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
     answeredAt?: Date;
@@ -283,9 +283,9 @@ function setUp(
     leftover?: IssueLeftoverTarget;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
-    /** ID で引ける、ほかの項目。原因の項目を引くのに使う。 */
+    /** ID で引ける、ほかのタスク。原因のタスクを引くのに使う。 */
     others?: readonly WorkItem[];
-    /** 項目を原因として結んだ、不具合の項目へのリンク。省くと、ない。 */
+    /** タスクを原因として結んだ、不具合のタスクへのリンク。省くと、ない。 */
     defects?: readonly WorkItemLink[];
     /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
     findingFixWait?: FindingFixWait;
@@ -301,7 +301,7 @@ function setUp(
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
     auditLookup?: AuditLookup;
-    /** 監査の保存先が返す、監査が見直した PR と、それを作った項目。省くと、監査の記録がない。 */
+    /** 監査の保存先が返す、監査が見直した PR と、それを作ったタスク。省くと、監査の記録がない。 */
     audited?: Audited;
     /** 省いて完了にした再レビューの記録。省くと、ない。 */
     skippedRereview?: Partial<SkippedRereview> | undefined;
@@ -1517,7 +1517,7 @@ describe("createGetWorkItem", () => {
       ["the run is not the one of a request", "running", { ...FIX, id: "x" }],
       ["the item is paused and the run is not", "paused", FIX],
       ["the item is in review", "in_review", { ...FIX, result: "succeeded" }],
-      // 項目と実行の結果は、終わった後も同じ値になりうる。
+      // タスクと実行の結果は、終わった後も同じ値になりうる。
       [
         "the item and the run are canceled",
         "canceled",
@@ -2413,8 +2413,8 @@ describe("an investigation", () => {
       deleted: false,
       costUsd: 0,
     });
-    // 3つに分けたうちの、2つ目のサブ項目。前のサブ項目を待ち、後ろのサブ項目を待たせている。
-    // 保存先の `findById` は、ごみ箱の項目も返さないので、親を渡さなければ、ごみ箱の親と同じに読む。
+    // 3つに分けたうちの、2つ目のサブタスク。前のサブタスクを待ち、後ろのサブタスクを待たせている。
+    // 保存先の `findById` は、ごみ箱のタスクも返さないので、親を渡さなければ、ごみ箱の親と同じに読む。
     const child = (others: readonly WorkItem[]) =>
       setUp(ITEM, undefined, null, undefined, [], {
         others,

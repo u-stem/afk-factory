@@ -17,9 +17,9 @@ import {
 } from "@/server/domain/work-item";
 
 /**
- * Issue から足した、終わっていない作業項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。
+ * Issue から足した、終わっていないタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
- * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
+ * 失敗したタスクは確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
  * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
  * 上限に達している間は、Issue を断らず、見送る。次の回に、また足せるか確かめる。
  * 変えられるのは、画面からだけである。ラベルを付けた人は、上限を外せない。
@@ -38,7 +38,7 @@ export const ISSUE_OPEN_ITEM_LIMIT = 20;
 export const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * Issue を作業項目にしなかった理由。`github_issues.decline_reason` に、この値で書く。
+ * Issue をタスクにしなかった理由。`github_issues.decline_reason` に、この値で書く。
  *
  * - `label_missing`: 読んだ Issue に、探したラベルが付いていなかった
  * - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
@@ -80,7 +80,7 @@ export function isIssueDeclineReason(
   return isOneOf(ISSUE_DECLINE_REASONS, value);
 }
 
-/** ファクトリーが決めた、Issue の扱い。`added` は作業項目にした、`declined` は断った。 */
+/** ファクトリーが決めた、Issue の扱い。`added` はタスクにした、`declined` は断った。 */
 const ISSUE_DISPOSITIONS = ["added", "declined"] as const;
 
 export type IssueDisposition = (typeof ISSUE_DISPOSITIONS)[number];
@@ -121,7 +121,7 @@ export type IssueEdit = {
   readonly editor: GithubActor | null;
 };
 
-/** GitHub から読めた Issue。確かめと足す作業項目に要る値を、1回の問い合わせの答えのまま持つ。 */
+/** GitHub から読めた Issue。確かめと足すタスクに要る値を、1回の問い合わせの答えのまま持つ。 */
 export type GithubIssue = {
   readonly readable: true;
   /** Issue の ID(GraphQL のノードの ID)。 */
@@ -182,10 +182,10 @@ function sameLabel(a: string, b: string): boolean {
 const BUG_LABEL = "bug";
 
 /**
- * Issue から足す作業項目の種別を決める。
+ * Issue から足すタスクの種別を決める。
  *
- * 不具合にするのは、後から見つかった不具合を、原因の項目に結べるようにするため。結べるのは、種別が不具合の項目だけである。
- * ラベルを付けた人は確かめない。種別は、項目の扱いを広げず、詳細の画面で変えられるため。
+ * 不具合にするのは、後から見つかった不具合を、原因のタスクに結べるようにするため。結べるのは、種別が不具合のタスクだけである。
+ * ラベルを付けた人は確かめない。種別は、タスクの扱いを広げず、詳細の画面で変えられるため。
  *
  * @param issue Issue に付いているラベル。
  * @returns `bug` のラベルがあれば不具合。なければ、省いたときの種別。
@@ -420,7 +420,7 @@ export function judgeIssueTrust(
  * Issue の記録を読み直して、もう一度確かめるかを決める。
  *
  * - 記録がなければ、確かめる
- * - 作業項目にした Issue は、確かめない。ラベルを外して付け直しても、作業項目を消しても、二度と足さない
+ * - タスクにした Issue は、確かめない。ラベルを外して付け直しても、タスクを消しても、二度と足さない
  * - 断った Issue は、ラベルを付け直したときだけ、確かめ直す。今のラベルの出来事が、記録した時刻より新しいときである
  *   - 記録した時刻が分からないときは、出来事が読めれば確かめ直す
  *   - 今のラベルの出来事が読めないときは、確かめ直さない
@@ -465,7 +465,7 @@ export type CleanedIssueText = {
  * 本文からは、描画されない HTML(コメントなど。`stripHiddenHtml`)も除く。タイトルは、これらを描画しないので、その形の文も、そのまま残す。
  * 見えない文字を、先に除く。文字を挟んで、コメントの開きを偽る書き方も、コメントとして除くため。
  * 閉じていない構文のために、本文を末尾まで除いたときは、本文の末尾に、そのことを書いた一文を、段落として足す。
- * 足した一文も、本文の長さに数える。作業項目の決まりは、足した後の本文で確かめる。
+ * 足した一文も、本文の長さに数える。タスクの決まりは、足した後の本文で確かめる。
  * タイトルの改行とタブは、空白にする。
  * このほかに、GitHub の描画で見えなくなる書き方(リンクの参照定義など)は除かない。
  * そのため、本文をこの整え方で使うのは、ログインしているユーザーだけが本文を書いた Issue に限る(`issueTextFor`)。
@@ -507,7 +507,7 @@ function isWrittenOnlyBy(issue: GithubIssue, viewerId: string): boolean {
 }
 
 /**
- * 作業項目にする、Issue のタイトルと説明の文を決める。
+ * タスクにする、Issue のタイトルと説明の文を決める。
  *
  * ラベルを付けた人が読んだのは、GitHub が描いた Issue である。Markdown には、描くと見えない文を書く方法が多いので、
  * ほかの人が書いた本文は、GitHub の描画を正とする。
@@ -540,9 +540,9 @@ export function issueTextFor(
 }
 
 /**
- * 作業項目にする入力の誤りを、Issue を断る理由に変える。
+ * タスクにする入力の誤りを、Issue を断る理由に変える。
  *
- * @param errors 作業項目の入力の確かめが返した理由。
+ * @param errors タスクの入力の確かめが返した理由。
  * @returns 理由。Issue の文に由来しない誤り(プロダクトとリポジトリ)だけなら undefined。
  */
 export function declineReasonOfErrors(
@@ -645,11 +645,11 @@ export function issueRoutes(
 }
 
 /**
- * 足す作業項目の行き先を決める。
+ * 足すタスクの行き先を決める。
  *
  * プロダクトが1つに決まるときは、そのプロダクトと、そのプロダクトが登録した表記のリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトを決めず、未定にする。
- * 未定の項目は着手されず、人が選ぶ。リポジトリも決めない。リポジトリはプロダクトのものから選ぶため。
+ * 未定のタスクは着手されず、人が選ぶ。リポジトリも決めない。リポジトリはプロダクトのものから選ぶため。
  *
  * @param targets 行き先になりうるプロダクト。
  */

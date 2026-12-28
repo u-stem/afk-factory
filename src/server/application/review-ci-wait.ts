@@ -9,19 +9,19 @@ import {
   type HeadChecks,
 } from "@/server/domain/commit-checks";
 
-/** レビューの項目の PR の、先頭のコミットのチェックを読む。読めなかったときは undefined。 */
+/** レビューのタスクの PR の、先頭のコミットのチェックを読む。読めなかったときは undefined。 */
 export type ReadHeadChecks = (
   workItemId: string,
 ) => Promise<HeadChecks | undefined>;
 
 /**
- * レビューの項目の PR の、先頭のコミットのチェックを読む関数を作る。
+ * レビューのタスクの PR の、先頭のコミットのチェックを読む関数を作る。
  *
- * 項目が結んだ PR を、保存した記録から引き、GitHub で読む。
- * PR の記録がないときと、記録が別の項目に結び直されているときと、PR が読めないときは、読めなかったものとして undefined を返す。
+ * タスクが結んだ PR を、保存した記録から引き、GitHub で読む。
+ * PR の記録がないときと、記録が別のタスクに結び直されているときと、PR が読めないときは、読めなかったものとして undefined を返す。
  * そのとき、着手の確かめは待たずに、準備が失敗か中止にする。
  *
- * @param deps `pullRequestIntake` は項目が結んだ PR の記録。`reviewPullRequests` は GitHub の読み出し。
+ * @param deps `pullRequestIntake` はタスクが結んだ PR の記録。`reviewPullRequests` は GitHub の読み出し。
  * @returns チェックを読む関数。
  */
 export function createReadHeadChecks(deps: {
@@ -36,10 +36,10 @@ export function createReadHeadChecks(deps: {
   };
 }
 
-/** レビューの項目が、PR の CI の終わりを待つ状態を持つもの。 */
+/** レビューのタスクが、PR の CI の終わりを待つ状態を持つもの。 */
 export type ReviewCiWait = {
   /**
-   * レビューの項目が、CI の終わりを待つべきかを答える。
+   * レビューのタスクが、CI の終わりを待つべきかを答える。
    *
    * PR の先頭のコミットのチェックに、終わっていないものがあれば、待つ。
    * チェックが1つも報告されていなくても、先頭のコミットを初めて見てから、短い間(`CI_REGISTER_GRACE_MS`)は待つ。push の数秒後に、チェックが付くため。
@@ -52,28 +52,28 @@ export type ReviewCiWait = {
    * 待ち始めた時刻は、先頭のコミットごとに数える。新しい push で先頭が変われば、数え直す。
    * 終わって、また動き出したチェックも、同じ先頭のコミットなら、待ち始めた時刻から数える。上限は、延びない。
    * 待つ間は、`CI_RECHECK_MS` に1回だけ読む。どの答えも、その間は使い回す。それより短い間隔の呼び出しは、前の答えを使う。
-   * 上限が過ぎた項目は、先頭が変わらない限り、待ち直さない。着手できなかった回の後に、待ち直さないため。
+   * 上限が過ぎたタスクは、先頭が変わらない限り、待ち直さない。着手できなかった回の後に、待ち直さないため。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    * @returns 待つべきなら true。
    */
   waits(workItemId: string): Promise<boolean>;
   /**
-   * 項目の待ちの記録を捨てる。項目に着手したときに呼ぶ。
+   * タスクの待ちの記録を捨てる。タスクに着手したときに呼ぶ。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    */
   settle(workItemId: string): void;
   /**
-   * 項目の待ちの記録のうち、`workItemIds` にない項目のものを捨てる。
-   * 着手の候補でなくなった項目の記録を、残さないため。
+   * タスクの待ちの記録のうち、`workItemIds` にないタスクのものを捨てる。
+   * 着手の候補でなくなったタスクの記録を、残さないため。
    *
    * @param workItemIds 今の着手の候補の ID。
    */
   keepOnly(workItemIds: ReadonlySet<string>): void;
 };
 
-// 項目ごとに覚える、待ちの様子。
+// タスクごとに覚える、待ちの様子。
 // `limitMs` は、最後に読んだときの待つ長さの上限。チェックが動いているときは `CI_WAIT_CAP_MS`、まだ付いていないときは `CI_REGISTER_GRACE_MS`、終わっているか読めなかったときは 0。
 // `capped` は、動いているチェックを待つ上限(`CI_WAIT_CAP_MS`)が過ぎたこと。先頭が変わるまで、戻らない。
 // `headSha` は、まだ読めていないとき null。
@@ -124,7 +124,7 @@ function nextEntry(
 }
 
 /**
- * レビューの項目が、CI の終わりを待つかを決める記録を作る。
+ * レビューのタスクが、CI の終わりを待つかを決める記録を作る。
  *
  * 待ちの記録は、メモリにだけ持つ。サーバーを起こし直すと消えるので、待ちは、見張りが先頭のコミットを見つけた時刻から数え直す。
  *

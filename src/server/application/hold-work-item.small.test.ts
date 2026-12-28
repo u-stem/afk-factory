@@ -31,7 +31,7 @@ type Written = {
   change: StatusChange;
 };
 
-/** status が null なら項目がない。written に setStatus の呼び出しを記録する。 */
+/** status が null ならタスクがない。written に setStatus の呼び出しを記録する。 */
 function setup(status: WorkItemStatus | null, applies = true) {
   const written: Written[] = [];
   const hold = createHoldWorkItem({

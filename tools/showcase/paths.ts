@@ -1,8 +1,8 @@
 /**
  * 見本で開ける画面のパス。
  *
- * 足した項目とプロダクトから導く。項目ごとに、説明と状況のタブを開き、実行があれば作業ログのタブ、
- * 調査とレビューなら結果のタブも開く。表を別に持たないので、見本に項目を足すと、開く画面も増える。
+ * 足したタスクとプロダクトから導く。タスクごとに、説明と状況のタブを開き、実行があれば作業ログのタブ、
+ * 調査とレビューなら結果のタブも開く。表を別に持たないので、見本にタスクを足すと、開く画面も増える。
  */
 
 import { basename, join } from "node:path";
@@ -13,13 +13,13 @@ import type { ShowcaseContext } from "./context";
 
 /** 置き場のパスと、見本の ID に差し替えたパス。 */
 export type ShowcasePath = {
-  /** 項目やプロダクトの鍵を使った置き場のパス(`/items/:review/runs`)。 */
+  /** タスクやプロダクトの鍵を使った置き場のパス(`/items/:review/runs`)。 */
   readonly template: string;
   /** ID に差し替えたパス。 */
   readonly path: string;
 };
 
-// 項目やプロダクトによらず開く画面。
+// タスクやプロダクトによらず開く画面。
 const FIXED_PATHS = [
   "/",
   "/history",
@@ -57,7 +57,7 @@ const PRODUCT_SUFFIXES = ["", "/history", "/settings"] as const;
 /**
  * 見本で開ける画面のパスを、足したものから導く。
  *
- * @param context 見本を書いた道具。足した項目とプロダクトを持つ。
+ * @param context 見本を書いた道具。足したタスクとプロダクトを持つ。
  * @returns 置き場のパスと、ID に差し替えたパスの並び。
  */
 export function showcasePaths(context: ShowcaseContext): ShowcasePath[] {

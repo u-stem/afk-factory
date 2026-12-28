@@ -350,7 +350,7 @@ export function ScheduledCheckRow({
   onToggle: () => void;
   /** 着いたときに、行の全体がフォーカスを受けるか。 */
   arrival: boolean;
-  /** この行が足した作業項目から戻ったときに、行の名前がフォーカスを受けるか。通知などが指す確認へ着くときは、先に受けないよう偽にする。 */
+  /** この行が足したタスクから戻ったときに、行の名前がフォーカスを受けるか。通知などが指す確認へ着くときは、先に受けないよう偽にする。 */
   returnable: boolean;
   refresh: RowRefresh;
   onEdit: () => void;
@@ -359,7 +359,7 @@ export function ScheduledCheckRow({
   const { rowRef, present } = useLeavingScheduledCheck(scheduledCheckKey(row));
   const actions = useScheduledCheckActions(row);
   const changed = row.state === "command_changed";
-  // 結果のリンクから作業項目へ移って戻ると、行は閉じていてリンクがない。代わりに、行の名前がフォーカスを受ける。
+  // 結果のリンクからタスクへ移って戻ると、行は閉じていてリンクがない。代わりに、行の名前がフォーカスを受ける。
   const itemPaths = row.results.flatMap(({ workItem }) =>
     workItem === null ? [] : [`/items/${workItem.id}`],
   );
@@ -407,7 +407,7 @@ export function ScheduledCheckRow({
               data-scheduled-check={
                 present ? scheduledCheckKey(row) : undefined
               }
-              // 空の値は、どこから来ても受ける印になるので、項目がなければ付けない。
+              // 空の値は、どこから来ても受ける印になるので、タスクがなければ付けない。
               data-arrival-focus={
                 returnable && itemPaths.length > 0
                   ? itemPaths.join(" ")

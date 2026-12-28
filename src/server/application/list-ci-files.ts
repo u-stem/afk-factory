@@ -169,7 +169,7 @@ async function describeEntry(
  * バイナリかは、git が行を数えなかったかで決める(目安)。中身に NUL があるかで決めるのは、中身の API である。
  *
  * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
- * @returns 作業項目と実行の ID を受け取り、一覧か理由を返す関数。
+ * @returns タスクと実行の ID を受け取り、一覧か理由を返す関数。
  */
 export function createListCiFiles(deps: {
   readonly runs: Pick<RunRepository, "findById">;

@@ -12,7 +12,7 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
  * 定期の確認の、開いた行の中の「最近の結果」。新しい順に、時刻と結果を並べる。
  *
  * 流し方を決めていない行では、項目ごと出さない。設定を削除した確認は、流したことがあっても、結果を読めないため。
- * 作業項目を足した回には、その項目へのリンクを添える。項目を消していれば、結果だけを出す。
+ * タスクを足した回には、そのタスクへのリンクを添える。タスクを消していれば、結果だけを出す。
  * 開いている間の出入りは、高さごと動かして、下の操作と行を飛ばさない。
  * 上の項目との間(8px)は、中に持つ。外に持つと、高さ 0 でも間が残る。並べる側は、`gap-2` の flex の縦並びにする。
  */
@@ -75,7 +75,7 @@ function ResultList({ results }: Pick<ScheduledCheckRow, "results">) {
                       to="/items/$id"
                       params={{ id: workItem.id }}
                       // リンクだけを順に読むと、番号だけでは、何の番号かが分からないため。
-                      aria-label={`作業項目 ${workItem.text}`}
+                      aria-label={`タスク ${workItem.text}`}
                       className={TEXT_LINK_CLASS_NAME}
                     >
                       {workItem.text}

@@ -3,10 +3,10 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import { isFinished } from "@/shared/work-item-sections";
 
 /**
- * 作業項目を並べる画面。
+ * タスクを並べる画面。
  *
- * - `open`: 作業項目の一覧。終わっていない項目と、最近終了したもの
- * - `history`: 履歴。終わった項目
+ * - `open`: タスクの一覧。終わっていないタスクと、最近終了したもの
+ * - `history`: 履歴。終わったタスク
  */
 export type ListView = "open" | "history";
 
@@ -16,7 +16,7 @@ const VIEW_PATHS = {
 } as const satisfies Record<ListView, string>;
 
 /**
- * 作業項目を並べる画面のパスを作る。
+ * タスクを並べる画面のパスを作る。
  *
  * @param view 画面。
  * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
@@ -26,9 +26,9 @@ export function listPath(view: ListView, base = ""): string {
 }
 
 /**
- * 項目が並ぶ画面を決める。終わった項目は履歴、ほかは一覧である。
+ * タスクが並ぶ画面を決める。終わったタスクは履歴、ほかは一覧である。
  *
- * @param status 項目の状態。
+ * @param status タスクの状態。
  */
 export function listViewOfStatus(status: WorkItemStatus): ListView {
   return isFinished(status) ? "history" : "open";

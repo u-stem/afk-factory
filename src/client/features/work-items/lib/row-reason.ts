@@ -29,7 +29,7 @@ const HOLDING_WAITS: ReadonlySet<
   "fix_usage_limit",
 ]);
 
-// 枠が空けば続く項目か。状態の「続き」と「再開」が、同じことを言う。
+// 枠が空けば続くタスクか。状態の「続き」と「再開」が、同じことを言う。
 function continuesSoon(item: RowReasonItem): boolean {
   return (
     item.continuationWait == null &&
@@ -86,7 +86,7 @@ function textOf(
  *
  * 状態の列(`workStateOf`)と、次にすること(`nextActionOf`)が言うことは、書かない。経った時間と、PR の番号と危険度も書かない。
  *
- * @param item 行の状態を決める項目。
+ * @param item 行の状態を決めるタスク。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  */

@@ -106,7 +106,7 @@ export function combinesGates(
   return chooser === "factory" && FLOW_PATTERN_GATES[pattern].length > 1;
 }
 
-// 実装の流れのパターンが、実行の後に続けて通る工程。実行は PR を出して終わるが、項目は、人の確認とマージ後の CI を待って完了になる。
+// 実装の流れのパターンが、実行の後に続けて通る工程。実行は PR を出して終わるが、タスクは、人の確認とマージ後の CI を待って完了になる。
 const IMPLEMENTATION_AFTER_RUN = ["人の確認", "マージ後の CI"] as const;
 
 /**
@@ -152,19 +152,19 @@ const PATTERN_CHOICES = {
  *
  * サーバーの `defaultPatternOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function defaultPatternOf(kind: WorkItemKind): FlowPattern {
   return PATTERN_CHOICES[kind][0];
 }
 
 /**
- * 種別の項目が選べるパターンを、既定を先頭にして答える。
+ * 種別のタスクが選べるパターンを、既定を先頭にして答える。
  *
  * サーバーの `patternChoicesOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
  * 1つだけなら、選ぶ欄を出さない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function patternChoicesOf(kind: WorkItemKind): readonly FlowPattern[] {
   return PATTERN_CHOICES[kind];
@@ -180,11 +180,11 @@ export function isFlowPattern(value: string): value is FlowPattern {
 }
 
 /**
- * 項目が使うパターンを答える。
+ * タスクが使うパターンを答える。
  *
  * サーバーの `patternOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
  *
- * @param item 作業項目の種別と、人が選んだパターン。選んでいなければ null。
+ * @param item タスクの種別と、人が選んだパターン。選んでいなければ null。
  */
 export function patternOf(item: {
   readonly kind: WorkItemKind;
@@ -235,7 +235,7 @@ export function documentChoiceOf(pattern: FlowPattern): DocumentChoice {
  * 選びが、パターンが書く文書と同じものを、当たるとする。
  * 選べるパターンのどれにも当たらなければ undefined。選べるパターンと選びが1対1で結べることは、テストが確かめる。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param choice 文書ごとの選び。
  */
 export function patternForChoice(

@@ -63,7 +63,7 @@ export function DetailResult({
   kind: WorkItemKind;
   /** 帯に、「やり直す」の操作があるか。レビューの結果の文が、「やり直す」でやり直せることを添えるかを決める。 */
   canRetry: boolean;
-  /** 元の項目を指せる監査だけが持つ(`auditDefectSourceOf`)。指摘に「不具合の項目を足す」を置くのに使う。 */
+  /** 元のタスクを指せる監査だけが持つ(`auditDefectSourceOf`)。指摘に「不具合のタスクを足す」を置くのに使う。 */
   defectSource: AuditDefectSource | undefined;
   onFail: (runId: string) => void;
 }) {

@@ -20,9 +20,9 @@ export interface DesignRefutationRepository {
    */
   findByRun(runId: string): DesignRefutation | undefined;
   /**
-   * 作業項目の実行ごとの、終えた反証の記録を返す。
+   * タスクの実行ごとの、終えた反証の記録を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの記録。途中の記録と、記録のない実行は持たない。
    */
   listByWorkItem(

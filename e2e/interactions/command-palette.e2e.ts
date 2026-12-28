@@ -10,7 +10,7 @@ import { expect, test } from "@e2e/fixtures";
 import { openScreen } from "./screen";
 
 test.beforeEach(async ({ page }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
 });
 
 test("typing filters the palette and Enter moves to the screen", async ({
@@ -48,7 +48,7 @@ test("Escape closes the palette and returns focus to the previous element", asyn
   await expect(link).toBeFocused();
 });
 
-// 見本(`tools/showcase/`)の、完了した項目と、着手待ちの項目の題。
+// 見本(`tools/showcase/`)の、完了したタスクと、着手待ちのタスクの題。
 const FINISHED_TITLE = "商品の詳細に、レビューの件数を出す";
 const WAITING_TITLE =
   "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする";
@@ -60,7 +60,7 @@ test("a finished item is found by its number and opened with Enter", async ({
   const palette = page.getByRole("dialog", { name: "検索と操作" });
   const input = palette.getByRole("combobox");
   const found = palette
-    .getByRole("group", { name: "作業項目" })
+    .getByRole("group", { name: "タスク" })
     .getByRole("option");
   // 番号は見本を足す順で決まるので、題で引いた行から読む。
   await input.fill(FINISHED_TITLE);

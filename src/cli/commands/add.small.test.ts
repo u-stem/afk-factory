@@ -20,7 +20,7 @@ const STORE = product({ id: "p-store", name: "ストア" });
 const CAUSE_ID = "0192ce07-0000-7000-8000-000000000012";
 const BLOG = product({ id: "p-blog", name: "Blog" });
 
-// 足した項目を読み戻したときの答えは、頼んだとおりに足せたサーバーのものにする。`added` で、食い違うサーバーを作る。
+// 足したタスクを読み戻したときの答えは、頼んだとおりに足せたサーバーのものにする。`added` で、食い違うサーバーを作る。
 function routes(
   products = [STORE, BLOG],
   added: Partial<WorkItemDetail> = {},
@@ -228,7 +228,7 @@ describe("afkctl add", () => {
       ),
     });
 
-    expect(result.stderr).toContain("原因の項目: ");
+    expect(result.stderr).toContain("原因のタスク: ");
   });
 
   test("leaves the cause out of the body when it is not given", async () => {
@@ -780,13 +780,13 @@ describe("afkctl add reading back what the server recorded", () => {
   test("names the id of the added item in the failure with --json", async () => {
     const result = await cli(["add", "t", "--hold", "--json"], routes());
 
-    expect(result.stderr).toContain(`足した項目の ID: ${NEW_ID}`);
+    expect(result.stderr).toContain(`足したタスクの ID: ${NEW_ID}`);
   });
 
   test("does not repeat the id in the failure without --json", async () => {
     const result = await cli(["add", "t", "--hold"], routes());
 
-    expect(result.stderr).not.toContain("足した項目の ID");
+    expect(result.stderr).not.toContain("足したタスクの ID");
   });
 
   test.each([
@@ -816,7 +816,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+      "保留で足すよう頼みましたが、足したタスクを読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
     ]);
   });
 
@@ -828,7 +828,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      "足したタスクを読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
     ]);
   });
 
@@ -1004,7 +1004,7 @@ describe("afkctl add --recording", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      `足した項目を読み戻せなかったので、「録画を残す」が入になったかは確かめていません。afkctl show ${NEW_ID} で確かめてください。\n`,
+      `足したタスクを読み戻せなかったので、「録画を残す」が入になったかは確かめていません。afkctl show ${NEW_ID} で確かめてください。\n`,
     ]);
   });
 });

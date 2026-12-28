@@ -1,8 +1,8 @@
 /**
- * ほかの入口から足した項目の見本。GitHub の Issue、MCP の入口、改善の提案。
+ * ほかの入口から足したタスクの見本。GitHub の Issue、MCP の入口、改善の提案。
  *
- * Issue から足した項目は、サーバーが足すのと同じ保存先の書き込み(`addItem`)で、作業項目と Issue の記録を一緒に足す。
- * 足したことの知らせ(Issue へのコメント)は、書き終えた形にする。サーバーが、見本の項目のために、GitHub へ書かないため。
+ * Issue から足したタスクは、サーバーが足すのと同じ保存先の書き込み(`addItem`)で、タスクと Issue の記録を一緒に足す。
+ * 足したことの知らせ(Issue へのコメント)は、書き終えた形にする。サーバーが、見本のタスクのために、GitHub へ書かないため。
  */
 
 import { fakeNodeId } from "@tools/fakes/fake-gh";
@@ -36,13 +36,13 @@ type IssueSeed = {
 };
 
 /**
- * GitHub の Issue から、項目を足す。
+ * GitHub の Issue から、タスクを足す。
  *
  * @param context 見本を書く道具。
- * @param key 項目の鍵。
+ * @param key タスクの鍵。
  * @param repository Issue があるリポジトリの `owner/name`。
  * @param issue Issue の ID、番号、題、本文、ラベルを付けた時刻。
- * @param spec 項目の値のうち、題と説明以外。説明は Issue の本文にする。
+ * @param spec タスクの値のうち、題と説明以外。説明は Issue の本文にする。
  */
 export function addIssueItem(
   context: ShowcaseContext,
@@ -201,7 +201,7 @@ function seedLeftoverIssues(context: ShowcaseContext): void {
 }
 
 /**
- * GitHub の Issue と、MCP の入口と、改善の提案から足した項目を足す。
+ * GitHub の Issue と、MCP の入口と、改善の提案から足したタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -236,7 +236,7 @@ export function seedIntake(context: ShowcaseContext): void {
     { kind: "bug", createdAgoMinutes: 60 * 29 },
   );
 
-  // 足した後に Issue が閉じられて、着手する前に中止にした項目。
+  // 足した後に Issue が閉じられて、着手する前に中止にしたタスク。
   addIssueItem(
     context,
     "issue-closed",
@@ -249,7 +249,7 @@ export function seedIntake(context: ShowcaseContext): void {
     agoMinutes: 60 * 20,
   });
 
-  // 実装の前に書かせる流れを、誰が選んだかを示す Issue の項目。保留にして、着手させない。
+  // 実装の前に書かせる流れを、誰が選んだかを示す Issue のタスク。保留にして、着手させない。
   const flows = ISSUE_FLOW_ITEMS;
   const flowItems = [
     {
@@ -303,7 +303,7 @@ export function seedIntake(context: ShowcaseContext): void {
 
   seedLeftoverIssues(context);
 
-  // MCP の入口から、保留で足した項目。
+  // MCP の入口から、保留で足したタスク。
   addItem("mcp", {
     title: MCP_WORK_ITEM.title,
     kind: MCP_WORK_ITEM.kind,
@@ -322,7 +322,7 @@ export function seedIntake(context: ShowcaseContext): void {
     title: "検証 test の失敗が、acme/store-api で繰り返されている",
     kind: "chore",
     description:
-      "同じ検証の失敗が、3つの項目で続いている。原因を調べて、検証を直す。",
+      "同じ検証の失敗が、3つのタスクで続いている。原因を調べて、検証を直す。",
     product: "store",
     repository: "acme/store-api",
     source: "improvement",

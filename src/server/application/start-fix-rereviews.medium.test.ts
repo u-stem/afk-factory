@@ -119,14 +119,14 @@ function workItem(
   };
 }
 
-// ファクトリーが PR を作った確認待ちの項目と、確認待ちのレビューの項目と、指摘を運んで push した修正の実行を足す。
-// 項目の ID は `origin` と `review`。レビューの実行は `run-review-1`、修正の実行は `run-fix`。
+// ファクトリーが PR を作った確認待ちのタスクと、確認待ちのレビューのタスクと、指摘を運んで push した修正の実行を足す。
+// タスクの ID は `origin` と `review`。レビューの実行は `run-review-1`、修正の実行は `run-fix`。
 function seed(
   options: {
     readonly reviewId?: string;
     readonly pullRequestId?: string;
     readonly number?: number;
-    /** 指摘がレビューした先頭。元の項目が最後に push したコミットと同じでなければ、渡せない。 */
+    /** 指摘がレビューした先頭。元のタスクが最後に push したコミットと同じでなければ、渡せない。 */
     readonly reviewedHead?: string;
   } = {},
 ) {
@@ -350,7 +350,7 @@ function fileChange(path: string): TreeDiffEntry {
 function setUp(
   overrides: {
     readonly store?: Partial<FixRereviewStore>;
-    /** 作業項目の読み出しを、偽物にする。 */
+    /** タスクの読み出しを、偽物にする。 */
     readonly workItems?: { readonly findById: () => undefined };
     /** 衝突の解消の記録の読み出しを、偽物にする。 */
     readonly runs?: Pick<RunRepository, "listConflictResolutions">;
@@ -750,7 +750,7 @@ describe("skipping the re-review after a light fix", () => {
     });
 
     const asked = await ask("review");
-    // 再レビューの実行が、着手待ちの項目を確認待ちまで進めた後の回でも、同じ記録で省かない。
+    // 再レビューの実行が、着手待ちのタスクを確認待ちまで進めた後の回でも、同じ記録で省かない。
     db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
     await run();
 
@@ -997,7 +997,7 @@ describe("refusing to start a re-review after a fix", () => {
 });
 
 describe("the review item finished because the pull request of the origin item ended", () => {
-  // 元の項目が PR の終わりを取り込んだ直後に、レビューの項目を終わらせる(5分ごとの回を待たない)。
+  // 元のタスクが PR の終わりを取り込んだ直後に、レビューのタスクを終わらせる(5分ごとの回を待たない)。
   function finishReviewItems(state: "closed" | "merged") {
     const items = createSqliteWorkItemRepository(db);
     const runs = createSqliteRunRepository(db);

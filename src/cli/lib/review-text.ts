@@ -74,7 +74,7 @@ export const RUN_TEXT: Readonly<
     why: "The reason and the answer that a fix run wrote for a finding of the review result.",
   },
   fixRereview: { kind: "shown", why: FACTORY },
-  // 実行の止まりは、ID、状態、行き先と、最後の文があるかだけを持つ。文は、作業項目の `inputRequest` にある。
+  // 実行の止まりは、ID、状態、行き先と、最後の文があるかだけを持つ。文は、タスクの `inputRequest` にある。
   inputRequest: { kind: "shown", why: FACTORY },
   continuesInputRequest: {
     kind: "shown",
@@ -184,7 +184,7 @@ export const DESIGN_TEXT: Readonly<
   redoable: { kind: "shown", why: FACTORY },
 };
 
-/** 作業項目の項目のうち、MCP の入口が返さないもの。 */
+/** タスクの項目のうち、MCP の入口が返さないもの。 */
 export const DETAIL_TEXT: Readonly<
   Record<Exclude<keyof WorkItemDetail, keyof McpDetail>, TextClass>
 > = {
@@ -205,7 +205,7 @@ export const DETAIL_TEXT: Readonly<
   splitParent: { kind: "shown", why: FACTORY },
   splitChild: { kind: "shown", why: FACTORY },
   childrenProgress: { kind: "shown", why: FACTORY },
-  // サブ項目の題は、エージェントが分ける案に書いた文だが、足した後は作業項目の題である。作業項目の題は、MCP の入口も一覧で返す。
+  // サブタスクの題は、エージェントが分ける案に書いた文だが、足した後はタスクの題である。タスクの題は、MCP の入口も一覧で返す。
   parent: {
     kind: "shown",
     why: "A link to the parent work item: its id, number, title, state and the order of this child. MCP returns the titles of work items in the lists.",
@@ -314,7 +314,7 @@ function withoutReviewTextOfRun(run: Run): Run {
               run.design.mockup?.outcome === "not_needed"
                 ? { ...run.design.mockup, reason: "" }
                 : run.design.mockup,
-            // 分ける案は、サブ項目の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、ブロック元)は残す。
+            // 分ける案は、サブタスクの題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、ブロック元)は残す。
             split:
               run.design.split === null
                 ? null
@@ -396,13 +396,13 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 }
 
 /**
- * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
+ * タスクと実行の記録から、レビューの結果の文を外す。形は変えない。
  *
  * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文と、反証の反論と答えの文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由、PR に入れなかった部分と理由である。
  * 文は、報告とパターンを選んだ理由は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
- * @param value 項目と、その実行の記録。
- * @returns 文を外した項目と実行の記録。渡した値は変えない。
+ * @param value タスクと、その実行の記録。
+ * @returns 文を外したタスクと実行の記録。渡した値は変えない。
  */
 export function withoutReviewText(value: {
   readonly item: WorkItemDetail;

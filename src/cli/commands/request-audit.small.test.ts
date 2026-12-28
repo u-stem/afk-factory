@@ -12,7 +12,7 @@ const ITEM = summary({
 
 const AUDIT_ID = "0192ce07-0000-7000-8000-000000000021";
 
-// 完了した項目は、終わった項目の一覧から見つかる。
+// 完了したタスクは、終わったタスクの一覧から見つかる。
 const ROUTES: Record<string, Route> = {
   "GET /api/work-items": json({
     items: [],
@@ -69,8 +69,8 @@ describe("afkctl request-audit", () => {
   });
 
   test.each([
-    ["not_auditable", "この項目の PR はいま監査できません。"],
-    ["already_audited", "この項目の PR はもう監査しています。"],
+    ["not_auditable", "このタスクの PR はいま監査できません。"],
+    ["already_audited", "このタスクの PR はもう監査しています。"],
     [
       "repository_not_registered",
       "PR のリポジトリの登録先を1つに決められないので監査できません。",

@@ -22,7 +22,7 @@ describe("rereviewFailureOf", () => {
     expect(rereviewFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
       retry: false,
-      message: "この項目はいま再レビューを頼めません。",
+      message: "このタスクはいま再レビューを頼めません。",
     });
   });
 

@@ -23,9 +23,9 @@ function render(env: RenderEnv = PLAIN): string[] {
 describe("renderRepeatedFailures", () => {
   test("lists a failure on a row of the table with its counts and its last time", () => {
     expect(render().slice(0, 3)).toEqual([
-      "リポジトリ  失敗の種類                        失敗した検証  回数  作業項目  最後の失敗",
-      "acme/web    検証が通りませんでした            lint             4         2  12月3日 10:00",
-      "acme/api    準備のコマンドが通りませんでした  —                3         3  12月2日 19:00",
+      "リポジトリ  失敗の種類                        失敗した検証  回数  タスク  最後の失敗",
+      "acme/web    検証が通りませんでした            lint             4       2  12月3日 10:00",
+      "acme/api    準備のコマンドが通りませんでした  —                3       3  12月2日 19:00",
     ]);
   });
 
@@ -57,9 +57,9 @@ describe("renderRepeatedFailures", () => {
   test("folds the counts under the kind of the failure when the width is short", () => {
     expect(render({ ...PLAIN, width: 60 }).slice(0, 5)).toEqual([
       "リポジトリ  失敗の種類                        失敗した検証",
-      "            回数  作業項目  最後の失敗",
+      "            回数  タスク  最後の失敗",
       "acme/web    検証が通りませんでした            lint",
-      "               4         2  12月3日 10:00",
+      "               4       2  12月3日 10:00",
       "acme/api    準備のコマンドが通りませんでした  —",
     ]);
   });
@@ -68,7 +68,7 @@ describe("renderRepeatedFailures", () => {
     expect(render({ ...PLAIN, width: 30 }).slice(2, 5)).toEqual([
       "acme/web    検証が通りま  lint",
       "            せんでした",
-      "               4         2  12月3日 10:00",
+      "               4       2  12月3日 10:00",
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("renderRepeatedFailures", () => {
     const lines = render({ ...PLAIN, style: createStyle(true) });
 
     expect(lines[1]).toBe(
-      "\u001b[1macme/web\u001b[22m    \u001b[31m✗\u001b[39m 検証が通りませんでした            lint             4         \u001b[2m2\u001b[22m  \u001b[2m12月3日 10:00\u001b[22m",
+      "\u001b[1macme/web\u001b[22m    \u001b[31m✗\u001b[39m 検証が通りませんでした            lint             4       \u001b[2m2\u001b[22m  \u001b[2m12月3日 10:00\u001b[22m",
     );
   });
 

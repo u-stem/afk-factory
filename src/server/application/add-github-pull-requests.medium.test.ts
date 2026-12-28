@@ -243,7 +243,7 @@ function headsAtLabel(): unknown[][] {
 
 const BLOG = { fullName: "acme/blog", githubId: "R_1" };
 
-// PR から足した、終わっていない作業項目を、`count` 件置く。
+// PR から足した、終わっていないタスクを、`count` 件置く。
 function fill(count: number, source = "github_pull_request" as const) {
   const workItems = createSqliteWorkItemRepository(db);
   for (let n = 0; n < count; n += 1) {

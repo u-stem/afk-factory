@@ -8,13 +8,13 @@ type HoldWorkItemResult =
 export type HoldWorkItem = (id: string) => HoldWorkItemResult;
 
 /**
- * 着手待ちの作業項目を、利用者の操作で保留にするユースケースを作る。
+ * 着手待ちのタスクを、利用者の操作で保留にするユースケースを作る。
  *
  * 並び順は変えない。保留を解くと、元の位置の着手待ちに戻るため。
- * 保留の項目は、着手の対象にならない。
+ * 保留のタスクは、着手の対象にならない。
  *
- * @param deps 作業項目の保存先と時刻の ports。
- * @returns 保留にしたら成功を、項目がないか消してあれば `not_found` を、着手待ちでないか、書く前に状態が変わっていれば `not_holdable` を返す関数。
+ * @param deps タスクの保存先と時刻の ports。
+ * @returns 保留にしたら成功を、タスクがないか消してあれば `not_found` を、着手待ちでないか、書く前に状態が変わっていれば `not_holdable` を返す関数。
  */
 export function createHoldWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;

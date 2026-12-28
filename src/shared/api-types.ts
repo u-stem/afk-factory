@@ -11,19 +11,19 @@ import type { AppType } from "@/server/presentation/api";
 type Client = ReturnType<typeof hc<AppType>>;
 type WorkItemsRoute = Client["api"]["work-items"];
 
-/** 一覧に並べる作業項目。説明は持たない。 */
+/** 一覧に並べるタスク。説明は持たない。 */
 export type WorkItemSummary = InferResponseType<
   WorkItemsRoute["$get"],
   200
 >["items"][number];
 
-/** 作業項目の種別。 */
+/** タスクの種別。 */
 export type WorkItemKind = WorkItemSummary["kind"];
 
-/** 作業項目の状態。 */
+/** タスクの状態。 */
 export type WorkItemStatus = WorkItemSummary["status"];
 
-/** 作業項目を作った入口。 */
+/** タスクを作った入口。 */
 export type WorkItemSource = WorkItemSummary["source"];
 
 /** 一覧の行に出す、最新の実行の要約。 */
@@ -55,7 +55,7 @@ export type ReviewReport = NonNullable<Run["reviewReport"]>;
 /** レビュー報告の指摘1件。 */
 export type ReviewFinding = ReviewReport["findings"][number];
 
-/** 項目に、ファクトリーが着手できない理由。 */
+/** タスクに、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
 /** `.afk-factory/config.json` の、誤りの1か所。 */
@@ -68,34 +68,34 @@ export type ExtensionIssue = NonNullable<
   WorkItemDetail["extensionIssues"]
 >["items"][number];
 
-/** 終わっていない項目の一覧と、終わった項目の数。 */
+/** 終わっていないタスクの一覧と、終わったタスクの数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
 
-/** 終わった(完了か中止の)項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+/** 終わった(完了か中止の)タスクの一覧の1回分。`hasMore` は、続きのタスクがあるか。 */
 export type FinishedList = InferResponseType<
   WorkItemsRoute["done"]["$get"],
   200
 >;
 
-/** 作業項目1件の全体。説明を含む。 */
+/** タスク1件の全体。説明を含む。 */
 export type WorkItemDetail = InferResponseType<
   WorkItemsRoute[":id"]["$get"],
   200
 >;
 
-/** PR のマージで完了した項目の、元の Issue が残っていることの知らせ。 */
+/** PR のマージで完了したタスクの、元の Issue が残っていることの知らせ。 */
 export type IssueLeftover = NonNullable<WorkItemDetail["issueLeftover"]>;
 
-/** 元の Issue が残っている項目の、一覧の1行。 */
+/** 元の Issue が残っているタスクの、一覧の1行。 */
 export type LeftoverIssue = InferResponseType<
   WorkItemsRoute["leftover-issues"]["$get"],
   200
 >["items"][number];
 
-/** 確認待ちの項目の PR の、CI の失敗1つ。先頭のコミットごとに1つある。 */
+/** 確認待ちのタスクの PR の、CI の失敗1つ。先頭のコミットごとに1つある。 */
 export type CiRepair = WorkItemDetail["ciRepairs"][number];
 
-/** 確認待ちの項目の PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。理由、止めているもの、次に動く側を持つ。 */
+/** 確認待ちのタスクの PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。理由、止めているもの、次に動く側を持つ。 */
 export type PullRequestWait = NonNullable<WorkItemDetail["pullRequestWait"]>;
 
 /** 並んでいる修正依頼を止めているものと、それを解く側。 */
@@ -103,7 +103,7 @@ export type ChangeRequestStop = NonNullable<
   NonNullable<WorkItemDetail["changeRequest"]>["wait"]
 >;
 
-/** 作業項目の実行1回の記録。 */
+/** タスクの実行1回の記録。 */
 export type Run = InferResponseType<
   WorkItemsRoute[":id"]["runs"]["$get"],
   200
@@ -209,7 +209,7 @@ export type AwaySummary = NonNullable<
   InferResponseType<Client["api"]["away"]["last"]["$get"], 200>
 >;
 
-/** 離席の要約の1行(作業項目)。 */
+/** 離席の要約の1行(タスク)。 */
 export type AwayItemRow = AwaySummary["turns"][number];
 
 /** 離席の要約の「お知らせ」の1件。 */

@@ -33,17 +33,17 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const NOT_CONTINUABLE = { ok: false, reason: "not_continuable" } as const;
 
 /**
- * 入力待ちの項目に、人が補足を渡して「続ける」を押すユースケースを作る。
+ * 入力待ちのタスクに、人が補足を渡して「続ける」を押すユースケースを作る。
  *
  * 補足は前後の空白を除き、空なら null にして残す(補足なしで続ける)。上限を超えたら `invalid` を返す。
  * 画面が見せた止まり(`inputRequestId`)が、今の開いた止まりと違えば `input_request_changed` を返す。見ていない止まりに答えさせないため。
- * 項目が入力待ちでないか、開いた止まりがないか、もう答えたか、止まった実行の作業のフォルダがなければ `not_continuable` を返す。続けても `worktree_missing` で失敗するため。
- * 作業のフォルダを確かめた後に、項目と止まりを読み直してから書く(`approve-push.ts` と同じ形)。待つ間の中止、やり直し、ほかの「続ける」は、読み直した結果の理由で断る。
- * 書くのは、補足と答えた時刻だけである。項目の状態は動かさない。続きの実行を始めるのは、着手の確かめ(`start-next-work-item.ts`)である。
+ * タスクが入力待ちでないか、開いた止まりがないか、もう答えたか、止まった実行の作業のフォルダがなければ `not_continuable` を返す。続けても `worktree_missing` で失敗するため。
+ * 作業のフォルダを確かめた後に、タスクと止まりを読み直してから書く(`approve-push.ts` と同じ形)。待つ間の中止、やり直し、ほかの「続ける」は、読み直した結果の理由で断る。
+ * 書くのは、補足と答えた時刻だけである。タスクの状態は動かさない。続きの実行を始めるのは、着手の確かめ(`start-next-work-item.ts`)である。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
- * @param deps 作業項目、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、着手を確かめさせる関数。
- * @returns 項目の ID と、画面が見せた止まりの ID と補足を受け取り、成功か理由を返す関数。
+ * @param deps タスク、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、着手を確かめさせる関数。
+ * @returns タスクの ID と、画面が見せた止まりの ID と補足を受け取り、成功か理由を返す関数。
  */
 export function createContinueWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -55,7 +55,7 @@ export function createContinueWorkItem(deps: {
   readonly clock: Clock;
   readonly onMayStart: () => void;
 }): ContinueWorkItem {
-  // 項目と開いた止まりを読み、続けてよいかを決める。続けてよければ、開いた止まりを返す。
+  // タスクと開いた止まりを読み、続けてよいかを決める。続けてよければ、開いた止まりを返す。
   function judged(id: string, requestId: string) {
     const item = deps.workItems.findById(id);
     if (item === undefined) return NOT_FOUND;

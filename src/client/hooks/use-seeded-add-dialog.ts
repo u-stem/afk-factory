@@ -4,7 +4,7 @@ import { createSharedDialog } from "@/client/hooks/use-shared-dialog";
 import { createValueStore } from "@/client/lib/value-store";
 
 /**
- * 作業項目の追加のダイアログを、ほかの画面が用意した入力から開くための、初めの入力。
+ * タスクの追加のダイアログを、ほかの画面が用意した入力から開くための、初めの入力。
  *
  * 通常の追加のダイアログの下書き(localStorage)には、読みも書きもしない。入力は、このダイアログが開いている間だけ、メモリに持つ。
  */
@@ -15,25 +15,25 @@ export type AddSeed = {
   readonly returnFocus: () => void;
 } & (
   | {
-      /** 改善案の行の「作業項目を足す」から開いた。 */
+      /** 改善案の行の「タスクを足す」から開いた。 */
       readonly from: "proposal";
-      /** 足す項目を結ぶ、改善案の番号。 */
+      /** 足すタスクを結ぶ、改善案の番号。 */
       readonly auditProposal: number;
     }
   | {
-      /** 監査の指摘の「不具合の項目を足す」から開いた。改善案には結ばない。 */
+      /** 監査の指摘の「不具合のタスクを足す」から開いた。改善案には結ばない。 */
       readonly from: "audit_finding";
-      /** 指摘を挙げた監査の項目の番号。 */
+      /** 指摘を挙げた監査のタスクの番号。 */
       readonly auditNumber: number;
-      /** 原因の項目。監査した項目が原因にできない種別なら null。 */
+      /** 原因のタスク。監査したタスクが原因にできない種別なら null。 */
       readonly cause: {
         readonly id: string;
         readonly number: number;
         readonly title: string;
       } | null;
-      /** 監査の項目のプロダクト。消したプロダクトは null(未定)。 */
+      /** 監査のタスクのプロダクト。消したプロダクトは null(未定)。 */
       readonly productId: string | null;
-      /** 監査の項目のリポジトリ。 */
+      /** 監査のタスクのリポジトリ。 */
       readonly repository: string | null;
     }
 );
@@ -43,7 +43,7 @@ const useSeededDialog = createSharedDialog();
 const seedStore = createValueStore<AddSeed>();
 
 /**
- * 用意した入力から作業項目を追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
+ * 用意した入力からタスクを追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
  * 改善案の画面と監査の調査結果は、このフックで入力を渡して開き、追加のダイアログが同じフックで受け取る。
  * 機能は、ほかの機能を import できないので、この置き場を通して渡す。

@@ -24,7 +24,7 @@ function item(source: WorkItemSource): WorkItem {
   };
 }
 
-// 項目の追加元を決めて、解く呼び出しを残す。null なら、項目がない。
+// タスクの追加元を決めて、解く呼び出しを残す。null なら、タスクがない。
 function setUp(
   source: WorkItemSource | null,
   released: ReturnType<ReleaseWorkItem> = { ok: true },

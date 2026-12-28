@@ -7,7 +7,7 @@ import { placeFakeCommand } from "@tools/test-support/fake-command.test-support"
 
 // 本物のサーバーを、使い捨ての置き場で起動し、`src/cli/main.ts` を子のプロセスで動かして、終了コードと出力を確かめる。
 // サーバーは本番モードで、空いているポート(PORT=0)で待ち受ける。普段使う DB とデータの置き場には触れない。
-// サーバーは1つを使い回すが、項目は、各テストが自分で足して使う。
+// サーバーは1つを使い回すが、タスクは、各テストが自分で足して使う。
 
 const ROOT = join(import.meta.dir, "..", "..");
 const SERVER_START_MS = 30_000;
@@ -68,7 +68,7 @@ beforeAll(async () => {
     stderr: "pipe",
   });
   url = await waitForUrl(server.stdout);
-  // 自動進行を止めておく。足した項目が、テストの間に着手されないようにする。
+  // 自動進行を止めておく。足したタスクが、テストの間に着手されないようにする。
   await run(["auto", "off"]);
 }, SERVER_START_MS + 5000);
 
@@ -112,7 +112,7 @@ const run = (args: readonly string[], stdin?: string) =>
     ...(stdin === undefined ? {} : { stdin }),
   });
 
-// 項目を足して、その番号を返す。
+// タスクを足して、その番号を返す。
 async function addItem(title: string, ...options: string[]): Promise<number> {
   const added = await run(["add", title, ...options]);
   const number = /^AFK-(\d+) /.exec(added.stdout)?.[1];
@@ -122,7 +122,7 @@ async function addItem(title: string, ...options: string[]): Promise<number> {
   return Number(number);
 }
 
-// 項目を JSON で読む。
+// タスクを JSON で読む。
 async function itemOf(number: number) {
   const shown = await run(["show", String(number), "--json"]);
   return JSON.parse(shown.stdout).item;
@@ -141,15 +141,15 @@ describe("afkctl against a real server", () => {
   });
 
   test("shows an item that was added", async () => {
-    const number = await addItem("見せる項目");
+    const number = await addItem("見せるタスク");
 
     const shown = await run(["show", String(number)]);
 
-    expect(shown.stdout.split("\n")[0]).toBe(`AFK-${number}  見せる項目`);
+    expect(shown.stdout.split("\n")[0]).toBe(`AFK-${number}  見せるタスク`);
   });
 
   test("lists an item that was added", async () => {
-    const number = await addItem("並べる項目");
+    const number = await addItem("並べるタスク");
 
     const listed = await run(["list", "--json"]);
 
@@ -161,19 +161,19 @@ describe("afkctl against a real server", () => {
   });
 
   test("marks an item added from the CLI as one from the CLI", async () => {
-    const number = await addItem("入口を見る項目");
+    const number = await addItem("入口を見るタスク");
 
     expect((await itemOf(number)).source).toBe("cli");
   });
 
   test("really holds an item added with --hold", async () => {
-    const number = await addItem("保留で足す項目", "--hold");
+    const number = await addItem("保留で足すタスク", "--hold");
 
     expect((await itemOf(number)).status).toBe("on_hold");
   });
 
   test("says that the item was held", async () => {
-    const added = await run(["add", "保留と伝える項目", "--hold"]);
+    const added = await run(["add", "保留と伝えるタスク", "--hold"]);
 
     expect(added.stdout).toMatch(
       /（機能、保留）。\n実装の前に: .+\n画面: http\S+\n$/,
@@ -181,7 +181,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("releases an item", async () => {
-    const number = await addItem("解く項目", "--hold");
+    const number = await addItem("解くタスク", "--hold");
 
     const released = await run(["release", String(number)]);
 
@@ -189,7 +189,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("refuses a change request for an item that is not in review", async () => {
-    const number = await addItem("確認待ちでない項目");
+    const number = await addItem("確認待ちでないタスク");
 
     const requested = await run([
       "request-changes",
@@ -200,23 +200,23 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま修正を依頼できません。\n  今の状態: 着手待ち\n",
+      "afkctl: このタスクはいま修正を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
   test("refuses a conflict resolution for an item that is not in review", async () => {
-    const number = await addItem("確認待ちでない項目");
+    const number = await addItem("確認待ちでないタスク");
 
     const requested = await run(["resolve-conflict", String(number)]);
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま衝突の解消を頼めません。\n  今の状態: 着手待ち\n",
+      "afkctl: このタスクはいま衝突の解消を頼めません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
   test("reads the change request from the standard input", async () => {
-    const number = await addItem("標準入力で依頼する項目");
+    const number = await addItem("標準入力で依頼するタスク");
 
     const requested = await run(
       ["request-changes", String(number), "--content-file", "-"],
@@ -227,7 +227,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("says that there is no change request to withdraw", async () => {
-    const number = await addItem("取り下げる依頼のない項目");
+    const number = await addItem("取り下げる依頼のないタスク");
 
     const withdrawn = await run(["withdraw-change-request", String(number)]);
 
@@ -238,7 +238,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("deletes an item and restores it from the command it prints", async () => {
-    const number = await addItem("消して戻す項目");
+    const number = await addItem("消して戻すタスク");
     const deleted = await run(["delete", String(number)]);
     const id = /afkctl restore (\S+)/.exec(deleted.stderr)?.[1] ?? "";
 
@@ -246,12 +246,12 @@ describe("afkctl against a real server", () => {
 
     expect([restored.code, restored.stdout]).toEqual([
       0,
-      `AFK-${number} 「消して戻す項目」を元に戻しました。\n`,
+      `AFK-${number} 「消して戻すタスク」を元に戻しました。\n`,
     ]);
   });
 
   test("refuses to open the editor when the output is not a terminal", async () => {
-    const result = await run(["add", "エディタを開かない項目", "--edit"]);
+    const result = await run(["add", "エディタを開かないタスク", "--edit"]);
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,

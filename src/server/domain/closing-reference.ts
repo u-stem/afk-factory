@@ -331,7 +331,7 @@ export function commitClosingReferences(
  * 違うリポジトリの Issue は閉じない。閉じる行を書くと、そのリポジトリの名前が PR の本文に載り、改名や名前の再利用で、別のリポジトリを指すことがあるため。
  * 番号は、正の整数のときだけ使う。
  *
- * @param issue 作業項目の元の Issue。
+ * @param issue タスクの元の Issue。
  * @param pullRequest PR を作るリポジトリ。名前と、登録した GitHub の ID(なければ null)。
  * @returns 閉じる Issue。閉じないときは undefined。
  */

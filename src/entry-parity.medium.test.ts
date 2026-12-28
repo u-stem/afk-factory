@@ -132,19 +132,19 @@ function screenOnly(reason: Reason): Row {
 }
 
 const OPERATIONS: Readonly<Record<string, Row>> = {
-  // 作業項目
+  // タスク
   "GET /work-items": both("list_work_items"),
   "GET /work-items/done": both("list_finished_work_items"),
   "GET /work-items/finished-works": screenOnly("finished_works"),
-  // マージで完了した後に、元の Issue が残っている項目。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
+  // マージで完了した後に、元の Issue が残っているタスク。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
   "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
-  // `get_work_item` は、項目と実行の記録を、1つの結果で返す。
+  // `get_work_item` は、タスクと実行の記録を、1つの結果で返す。
   "GET /work-items/:id/runs": both("get_work_item"),
   "POST /work-items": both("add_work_item"),
-  // 項目を足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
+  // タスクを足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
   "POST /work-items/readiness": both("check_work_item"),
-  // 作業項目の画像。端末では見せられず、MCP の入口は画像を受け渡さないので、画面だけに出す。
+  // タスクの画像。端末では見せられず、MCP の入口は画像を受け渡さないので、画面だけに出す。
   "POST /work-items/with-images": screenOnly("item_images"),
   "GET /work-items/:id/images/:imageId": screenOnly("item_images"),
   "DELETE /work-items/:id/images/:imageId": screenOnly("item_images"),
@@ -193,10 +193,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 調査とレビューの結果と、CI が失敗したか終わらないマージを、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/confirm": { cli: true, mcp: "human_confirmation" },
 
-  // 入力待ちの項目に、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  // 入力待ちのタスクに、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/continue": { cli: true, mcp: "human_input" },
 
-  // 入力待ちの項目を、変更不要で完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  // 入力待ちのタスクを、変更不要で完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/complete-no-change": {
     cli: true,
     mcp: "human_completion",
@@ -272,11 +272,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /factory": both("get_factory_status"),
   "GET /metrics": both("get_metrics"),
   "GET /metrics/series": both("get_metrics_series"),
-  // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
+  // 失敗の繰り返しの報告。読むだけで、何も書かず、タスクも作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
   // 監査の改善案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
   "GET /audit-proposals": { cli: true, mcp: "audit_proposals" },
-  // 案から足す作業項目の下書き。画面の「作業項目を足す」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
+  // 案から足すタスクの下書き。画面の「タスクを足す」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
   "GET /audit-proposals/:number/draft": {
     cli: "proposal_draft",
     mcp: "audit_proposals",

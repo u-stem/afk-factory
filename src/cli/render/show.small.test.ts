@@ -406,7 +406,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  元の項目  AFK-18");
+    expect(lines).toContain("  元のタスク  AFK-18");
   });
 
   describe("the pattern of the item", () => {
@@ -1596,7 +1596,7 @@ describe("renderDetail", () => {
     test("names the item that caused a bug with its number, title and state", () => {
       const lines = show(detail({ kind: "bug", cause: LINK }), [], [], PLAIN);
 
-      expect(lines).toContain("  原因の項目  AFK-16 「ログインを直す」 完了");
+      expect(lines).toContain("  原因のタスク  AFK-16 「ログインを直す」 完了");
     });
 
     test("names the parent of a child with its number, title and state", () => {
@@ -1614,7 +1614,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  親        AFK-16 「ログインを直す」 サブ項目の完了待ち",
+        "  親        AFK-16 「ログインを直す」 サブタスクの完了待ち",
       );
     });
 
@@ -1623,7 +1623,7 @@ describe("renderDetail", () => {
         ...LINK,
         id: `child-${number}`,
         number,
-        title: `サブ項目 ${number}`,
+        title: `サブタスク ${number}`,
         status: "in_review" as const,
       });
       const waiting = detail({
@@ -1646,10 +1646,10 @@ describe("renderDetail", () => {
         const from = lines.findIndex((line) => line.includes("ブロック元"));
 
         expect(lines.slice(from, from + 4)).toEqual([
-          "  ブロック元  AFK-21 「サブ項目 21」 完了",
-          "              AFK-22 「サブ項目 22」 確認待ち · ごみ箱",
-          "  ブロック先  AFK-24 「サブ項目 24」 着手待ち",
-          "              AFK-25 「サブ項目 25」 保留",
+          "  ブロック元  AFK-21 「サブタスク 21」 完了",
+          "              AFK-22 「サブタスク 22」 確認待ち · ごみ箱",
+          "  ブロック先  AFK-24 「サブタスク 24」 着手待ち",
+          "              AFK-25 「サブタスク 25」 保留",
         ]);
       });
 
@@ -1665,7 +1665,7 @@ describe("renderDetail", () => {
         Reflect.deleteProperty(old, "siblingBlocks");
 
         expect(show(old, [], [], PLAIN).map((line) => line.trim())).toContain(
-          "前のサブ項目の PR がマージされるのを待っています",
+          "前のサブタスクの PR がマージされるのを待っています",
         );
       });
     });
@@ -1675,7 +1675,7 @@ describe("renderDetail", () => {
         ...LINK,
         id: `child-${number}`,
         number,
-        title: `サブ項目 ${order}`,
+        title: `サブタスク ${order}`,
         status: "todo" as const,
         order,
         blockedBy,
@@ -1706,15 +1706,15 @@ describe("renderDetail", () => {
         [],
         PLAIN,
       );
-      const start = lines.findIndex((line) => /^ {2}サブ項目 /.test(line));
+      const start = lines.findIndex((line) => /^ {2}サブタスク /.test(line));
 
       expect(lines.slice(start, start + 4).map((line) => line.trim())).toEqual([
         expect.stringMatching(
-          /^サブ項目 +1 \/ 3 完了 · 合計 \$6\.00 · .+ に承認$/,
+          /^サブタスク +1 \/ 3 完了 · 合計 \$6\.00 · .+ に承認$/,
         ),
-        "1. AFK-21 「サブ項目 1」 完了",
-        "2. AFK-22 「サブ項目 2」 着手待ち · ごみ箱",
-        "3. AFK-23 「サブ項目 3」 着手待ち · ブロック元: AFK-22",
+        "1. AFK-21 「サブタスク 1」 完了",
+        "2. AFK-22 「サブタスク 2」 着手待ち · ごみ箱",
+        "3. AFK-23 「サブタスク 3」 着手待ち · ブロック元: AFK-22",
       ]);
     });
 
@@ -1736,7 +1736,7 @@ describe("renderDetail", () => {
       const index = (label: string) =>
         lines.findIndex((line) => line.trim().startsWith(label));
 
-      expect(index("親")).toBeLessThan(index("元の項目"));
+      expect(index("親")).toBeLessThan(index("元のタスク"));
     });
 
     test("shows the approval of a split without the progress when it is not read", () => {
@@ -1754,7 +1754,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.find((line) => /^ {2}サブ項目 /.test(line))).toMatch(
+      expect(lines.find((line) => /^ {2}サブタスク /.test(line))).toMatch(
         / に承認$/,
       );
     });
@@ -1762,13 +1762,15 @@ describe("renderDetail", () => {
     test("does not show the rows of a split for an item that was not split", () => {
       const lines = show(detail(), [], [], PLAIN);
 
-      expect(lines.some((line) => /サブ項目|^ {2}親 /.test(line))).toBe(false);
+      expect(lines.some((line) => /サブタスク|^ {2}親 /.test(line))).toBe(
+        false,
+      );
     });
 
     test("does not show a cause row for a bug that has no cause", () => {
       const lines = show(detail({ kind: "bug", cause: null }), [], [], PLAIN);
 
-      expect(lines.some((line) => line.includes("原因の項目"))).toBe(false);
+      expect(lines.some((line) => line.includes("原因のタスク"))).toBe(false);
     });
 
     test("names the bug that was found in an item", () => {
@@ -1818,8 +1820,8 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.find((line) => line.includes("原因の項目"))).toBe(
-        `  原因の項目  AFK-16 「${"あ".repeat(19)}…」 完了`,
+      expect(lines.find((line) => line.includes("原因のタスク"))).toBe(
+        `  原因のタスク  AFK-16 「${"あ".repeat(19)}…」 完了`,
       );
     });
 
@@ -1831,7 +1833,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.find((line) => line.includes("原因の項目"))).not.toContain(
+      expect(lines.find((line) => line.includes("原因のタスク"))).not.toContain(
         "\u001b",
       );
     });
@@ -1845,7 +1847,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines.some((line) => line.includes("元の項目"))).toBe(false);
+    expect(lines.some((line) => line.includes("元のタスク"))).toBe(false);
   });
 
   test("does not show the entry of an item added on the screen", () => {
@@ -4572,7 +4574,7 @@ describe("the next step of an item", () => {
     const lines = show(REVIEWED, [run({ prNumber: 12 })], [], PLAIN);
 
     expect(lines.slice(0, 5)).toEqual([
-      "AFK-1  作業項目 1",
+      "AFK-1  タスク 1",
       "",
       `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
       "",

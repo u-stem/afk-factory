@@ -13,18 +13,18 @@ export const START_AFTER_MAX_DAYS = 366;
  *
  * 分け方は、サーバーの `locksPreStartFields`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  */
 export function takesStartAfter(status: WorkItemStatus): boolean {
   return status === "todo" || status === "on_hold";
 }
 
 /**
- * まだ始まっていない項目(着手待ちと保留)の、開始日時がまだ来ていないかを答える。
+ * まだ始まっていないタスク(着手待ちと保留)の、開始日時がまだ来ていないかを答える。
  *
  * 開始日時ちょうどは、来たものとして扱う。比べ方は、サーバーの `waitsForStartAfter`(src/server/domain/start-after.ts)と揃える。
  *
- * @param item 作業項目の状態と、開始日時(ISO 8601)。古いサーバーの応答には、開始日時の欄がない。待たないことと同じに扱う。
+ * @param item タスクの状態と、開始日時(ISO 8601)。古いサーバーの応答には、開始日時の欄がない。待たないことと同じに扱う。
  * @param now 今の時刻(エポックからのミリ秒)。
  */
 export function waitsForStart(
@@ -44,9 +44,9 @@ export function waitsForStart(
 /**
  * 開始日時を待つことを言う文を作る(`12月24日 17:00 から`)。
  *
- * まだ始まっていない項目(着手待ちと保留)の、これから来る開始日時だけを言う。過ぎた開始日時は、着手に影響しないため。
+ * まだ始まっていないタスク(着手待ちと保留)の、これから来る開始日時だけを言う。過ぎた開始日時は、着手に影響しないため。
  *
- * @param item 作業項目の状態と、開始日時(ISO 8601)。
+ * @param item タスクの状態と、開始日時(ISO 8601)。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 文。言うことがなければ undefined。

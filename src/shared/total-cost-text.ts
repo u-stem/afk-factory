@@ -21,9 +21,9 @@ export function totalCostText(items: readonly Costed[]): string | undefined {
 /**
  * 実行の並びの見出しに添える、費用の合計。
  *
- * どれかの実行の金額と同じなら出さない。実行の行がもう出しているので、同じ金額が2か所に並ぶため。実行が1回だけの項目が、これに当たる。
+ * どれかの実行の金額と同じなら出さない。実行の行がもう出しているので、同じ金額が2か所に並ぶため。実行が1回だけのタスクが、これに当たる。
  *
- * @param runs 作業項目の実行のすべて。
+ * @param runs タスクの実行のすべて。
  * @returns 「合計 $18.14」の形の文。出さないときは undefined。
  */
 export function runsTotalCostText(

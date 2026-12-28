@@ -120,7 +120,7 @@ function setUp() {
   const rounds = createSqliteScheduledCheckRoundStore(db);
   const problems = createSqliteScheduledCheckProblemStore(db);
   const workItems = createSqliteWorkItemRepository(db);
-  /** 作業項目を足したと知らせた回数。 */
+  /** タスクを足したと知らせた回数。 */
   const added = { times: 0 };
   products.add({
     id: "p1",
@@ -252,7 +252,7 @@ function setUp() {
     workItems
       .listUnfinished()
       .flatMap(({ id }) => workItems.findById(id) ?? []);
-  // 終わっていない項目を、すべて終える。
+  // 終わっていないタスクを、すべて終える。
   const finishItems = (
     to: Extract<WorkItemStatus, "done" | "canceled">,
     reason: StatusChangeReason,
@@ -1100,7 +1100,7 @@ describe("a check that is not connected", () => {
     for (const result of [REFUSED, REFUSED, BROKEN, REFUSED, REFUSED]) {
       world.result = result;
       await useUp(context, round);
-      // 残すと、次からの回は、前の項目を待って流れない。
+      // 残すと、次からの回は、前のタスクを待って流れない。
       finishItems("done", "pr_merged");
     }
 

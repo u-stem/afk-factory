@@ -7,11 +7,11 @@
 export const START_AFTER_MAX_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
 
 /**
- * 開始日時が、まだ来ていないかを答える。来ていなければ、着手待ちの項目を始めない。
+ * 開始日時が、まだ来ていないかを答える。来ていなければ、着手待ちのタスクを始めない。
  *
  * 開始日時ちょうどは、来たものとして扱う。
  *
- * @param startAfter 項目の開始日時。null か undefined なら、待たない。
+ * @param startAfter タスクの開始日時。null か undefined なら、待たない。
  * @param now 今の時刻。
  */
 export function waitsForStartAfter(

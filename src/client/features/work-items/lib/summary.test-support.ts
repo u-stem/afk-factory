@@ -3,7 +3,7 @@ import type { LeftoverIssue, WorkItemSummary } from "@/shared/api-types";
 /**
  * 一覧の1件の見本。題は ID から作る。
  *
- * @param id 項目の ID。
+ * @param id タスクの ID。
  * @param overrides 見たい欄。
  */
 export function summary(
@@ -47,9 +47,9 @@ export function summary(
 }
 
 /**
- * 元の Issue が残っている項目の見本。
+ * 元の Issue が残っているタスクの見本。
  *
- * @param id 項目の ID。
+ * @param id タスクの ID。
  * @param state 元の Issue の状態。
  */
 export function leftover(

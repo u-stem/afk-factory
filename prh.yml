@@ -4,11 +4,17 @@
 # 語を足すときは、先に docs/glossary.md に書く。見出しとの対応は tools/doc-check/prh.medium.test.ts が確かめる。
 version: 1
 rules:
-  - expected: 作業項目
+  - expected: タスク
     patterns:
       - ワークアイテム
       - 作業アイテム
-    prh: 利用者が積む仕事の単位は「作業項目」と書く。
+      - 作業項目
+    prh: 利用者が積む仕事の単位は「タスク」と書く。
+  - expected: サブタスク
+    patterns:
+      - サブ項目
+      - 子タスク
+    prh: 設計で分けたタスクは「サブタスク」と書く。
   - expected: リポジトリ
     patterns:
       - リポジトリー

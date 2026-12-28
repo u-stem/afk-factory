@@ -2,7 +2,7 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
-/** 元の項目の「レビュー」の行が、レビューの項目の状態を言うのに使う値。 */
+/** 元のタスクの「レビュー」の行が、レビューのタスクの状態を言うのに使う値。 */
 type ReviewState = {
   readonly status: WorkItemStatus;
   /** 最新の報告の指摘の件数。報告がないか、決まった形で書けなかったときは null。 */
@@ -38,7 +38,7 @@ export function findingsText(count: number | null): string | undefined {
 }
 
 /**
- * 元の項目の「レビュー」の行が出す、レビューの項目の状態を、短い1つの文字列で言う。
+ * 元のタスクの「レビュー」の行が出す、レビューのタスクの状態を、短い1つの文字列で言う。
  *
  * 確認待ちは、状態の文字(`STATUS_LABELS`)に、分かっているときは指摘の件数を、「・」でつなぐ。
  * ほかの状態は、状態の文字だけを言う。
@@ -47,7 +47,7 @@ export function findingsText(count: number | null): string | undefined {
  * 完了したレビューは、状態の文字より指摘の件数が知りたいので、件数だけを言う。
  * 指摘の中身は、含めない(エージェントが書いた文のため)。
  *
- * @param review レビューの項目の状態と、指摘の件数と、再レビューを待っているか。
+ * @param review レビューのタスクの状態と、指摘の件数と、再レビューを待っているか。
  * @returns 例: 「確認待ち・指摘5件」「レビュー中」「再レビュー待ち」「指摘なし」。
  */
 export function reviewStateText(review: ReviewState): string {

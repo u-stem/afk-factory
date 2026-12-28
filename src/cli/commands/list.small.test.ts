@@ -203,7 +203,7 @@ describe("afkctl list", () => {
   test("points to the finished items on the standard error", async () => {
     const result = await cli(["list"], ROUTES);
 
-    expect(result.stderr).toBe("終わった項目3件（afkctl list --done）\n");
+    expect(result.stderr).toBe("終わったタスク3件（afkctl list --done）\n");
   });
 
   test("prints the response as it is with --json", async () => {
@@ -229,7 +229,7 @@ describe("afkctl list", () => {
 
     expect([result.stdout, result.stderr]).toEqual([
       "要対応 1\n  AFK-1  壊れた  ストア  失敗\n",
-      "終わった項目1件（afkctl list --done）\n",
+      "終わったタスク1件（afkctl list --done）\n",
     ]);
   });
 
@@ -319,7 +319,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toBe(
-      "このプロダクトの終了した作業項目はまだありません。\n",
+      "このプロダクトの終了したタスクはまだありません。\n",
     );
   });
 
@@ -356,7 +356,7 @@ describe("afkctl list", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "一時停止の作業項目はありません。\n",
+      "一時停止のタスクはありません。\n",
     ]);
   });
 
@@ -367,7 +367,7 @@ describe("afkctl list", () => {
     );
 
     expect(result.stdout).toBe(
-      "このプロダクトの着手待ちの作業項目はありません。\n",
+      "このプロダクトの着手待ちのタスクはありません。\n",
     );
   });
 
@@ -401,10 +401,10 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toBe("中止の作業項目はありません。\n");
+    expect(result.stdout).toBe("中止のタスクはありません。\n");
   });
 
-  // 完了と中止が混ざった、終わった項目。新しい順。
+  // 完了と中止が混ざった、終わったタスク。新しい順。
   const MIXED = [
     summary({ number: 9, title: "a", status: "canceled" }),
     summary({ number: 8, title: "b", status: "canceled" }),
@@ -442,7 +442,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "さらに古い項目があります。--limit で件数を増やせます。\n",
+      "さらに古いタスクがあります。--limit で件数を増やせます。\n",
     );
   });
 
@@ -471,7 +471,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい1000件までを読みました。それより古い項目は一覧に出せません。\n",
+      "新しい1000件までを読みました。それより古いタスクは一覧に出せません。\n",
     );
   });
 
@@ -485,7 +485,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい1000件までを読みました。それより古い項目は一覧に出せません。\n",
+      "新しい1000件までを読みました。それより古いタスクは一覧に出せません。\n",
     );
   });
 
@@ -499,7 +499,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "さらに古い項目があります。--limit で件数を増やせます。\n",
+      "さらに古いタスクがあります。--limit で件数を増やせます。\n",
     );
   });
 
@@ -521,7 +521,7 @@ describe("afkctl list", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 1)]).toEqual([
       2,
       [
-        "afkctl: --done の一覧には完了と中止の項目だけが出ます。失敗の項目は --done を付けずに出せます。",
+        "afkctl: --done の一覧には完了と中止のタスクだけが出ます。失敗のタスクは --done を付けずに出せます。",
       ],
     ]);
   });

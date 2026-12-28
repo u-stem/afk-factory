@@ -11,7 +11,7 @@ export const OMISSION_DECIDERS = ["human", "agent"] as const;
 /** 頼まれた部分を、誰が外したか(`OMISSION_DECIDERS`)。 */
 type OmissionDecider = (typeof OMISSION_DECIDERS)[number];
 
-/** 作業項目で頼まれたが、PR に入れなかった部分。文は、エージェントが書いた信頼しない文である。 */
+/** タスクで頼まれたが、PR に入れなかった部分。文は、エージェントが書いた信頼しない文である。 */
 export type PrOmission = {
   readonly part: string;
   readonly reason: string;

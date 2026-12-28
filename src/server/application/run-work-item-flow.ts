@@ -56,13 +56,13 @@ export type PreparedRun = {
   /** `default_branch` を足す前に準備した実行を再開したときは null。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;
-  /** `configSha` のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
+  /** `configSha` のコミットから読んだ設定。初期設定のタスクは、まだないので null。 */
   readonly config: RepoConfig | null;
   /** プロダクトの拡張リポジトリと、準備のときに決めたコミット。結んでいなければ null。 */
   readonly extension: PinnedExtension | null;
   /** 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にするときの、マージの材料。ほかは null。 */
   readonly resolution: ConflictResolutionContext | null;
-  /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
+  /** レビューの実行の、準備で決まった値。レビューのタスクの実行だけが持つ。ほかは null。 */
   readonly review: ReviewContext | null;
   /** 既定のブランチを取り込む前に読んだ、落ちた CI のログ(`RunContext.ciLogs`)。 */
   readonly ciLogs?: readonly FailedCheckLog[] | undefined;

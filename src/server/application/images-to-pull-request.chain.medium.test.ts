@@ -17,7 +17,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
 
-// 連鎖: 自分の Issue から来た項目の画像 -> 修正の実行が書き出したファイル -> エージェントが返した PR の本文 -> 控えと GitHub の本文 -> 次の修正の実行。
+// 連鎖: 自分の Issue から来たタスクの画像 -> 修正の実行が書き出したファイル -> エージェントが返した PR の本文 -> 控えと GitHub の本文 -> 次の修正の実行。
 // 保存先と画像のファイルは本物で、git と GitHub とエージェントは偽にする。
 // ここで確かめるのは、2回続けた修正で、同じ画像が渡り、2回とも本文が置き換わり、画像の住所が載らないことである。
 // 除いた後の控えと、GitHub の本文が食い違うと、2回目が、人の書き換えと取り違えて、文を残してしまう。

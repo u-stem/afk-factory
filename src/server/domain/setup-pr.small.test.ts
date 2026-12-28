@@ -30,7 +30,7 @@ describe("setupPrNotice", () => {
 
   test("says that merging runs the commands on this machine for every work item", () => {
     expect(setupPrNotice(false).split("\n")[2]).toBe(
-      "- マージするとファクトリーがこの設定のコマンドを作業項目ごとにこのマシンで流します。",
+      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで流します。",
     );
   });
 

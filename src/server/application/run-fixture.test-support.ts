@@ -4,7 +4,7 @@ import type { Run } from "@/server/application/ports/run-repository";
  * テストが渡す、進行中の実行を作る関数を作る。
  *
  * @param startedAt 実行を始めた時刻。
- * @returns 変える項目を受けて、進行中の実行1つを返す関数。
+ * @returns 変えるタスクを受けて、進行中の実行1つを返す関数。
  */
 export function createRunFixture(
   startedAt: Date,

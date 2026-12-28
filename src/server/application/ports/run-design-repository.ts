@@ -24,9 +24,9 @@ export interface RunDesignRepository {
    */
   findByRun(runId: string): RunDesign | undefined;
   /**
-   * 作業項目の実行ごとの設計を返す。
+   * タスクの実行ごとの設計を返す。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 実行の ID ごとの設計。設計のない実行は持たない。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, RunDesign>;

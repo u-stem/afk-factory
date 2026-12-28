@@ -61,7 +61,7 @@ function auditItem(id: string, createdAt: Date = T1): NewWorkItem {
   };
 }
 
-// 監査の項目を足す。見直す PR を作った実行も、足してよい。
+// 監査のタスクを足す。見直す PR を作った実行も、足してよい。
 function addAudit(
   id: string,
   options: { createdAt?: Date; pullRequest?: boolean } = {},
@@ -965,7 +965,7 @@ describe("setTreatment", () => {
   });
 });
 
-// 案から足した項目。結びと一緒に書く。
+// 案から足したタスク。結びと一緒に書く。
 function linkedItem(id: string, createdAt: Date): NewWorkItem {
   return {
     id,
@@ -1349,7 +1349,7 @@ describe("acceptWithWorkItem", () => {
     try {
       accept("w1", 1, T3);
     } catch {
-      // 同じ ID の項目は書けない。トランザクションが、扱いの書き込みも戻す。
+      // 同じ ID のタスクは書けない。トランザクションが、扱いの書き込みも戻す。
     }
 
     expect(proposalRows()[0]?.[3]).toBe("open");
@@ -1437,7 +1437,7 @@ function reportOf(
   };
 }
 
-// 監査の項目の実行に、報告を書く。
+// 監査のタスクの実行に、報告を書く。
 function writeReport(
   id: string,
   written: InvestigationReport | string,

@@ -18,7 +18,7 @@ let db: AppDatabase;
 
 beforeEach(() => {
   db = openTestDatabase();
-  // 項目を置く先のプロダクトと、そのリポジトリ。
+  // タスクを置く先のプロダクトと、そのリポジトリ。
   const products = createSqliteProductRepository(db, {
     clock: systemClock,
     entry: "api",
@@ -42,7 +42,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 項目のマージの実行の ID。
+// タスクのマージの実行の ID。
 function runIdOf(itemId: string): string {
   const record = createSqlitePostMergeWatchStore(db).findRecord(itemId);
   if (record === null) throw new Error("No merge record");

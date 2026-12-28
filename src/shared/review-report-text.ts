@@ -65,7 +65,7 @@ export function mustDepthRows(
   }));
 }
 
-/** レビューの項目の、結果のタブの名前。 */
+/** レビューのタスクの、結果のタブの名前。 */
 export const REVIEW_RESULT_LABEL = "レビュー結果";
 
 /** レビューの結果が、保存されているのに読み戻せなかったときの文。 */

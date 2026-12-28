@@ -28,8 +28,8 @@ export type ProductListItem = ProductSummary & {
 /**
  * リポジトリを外した結果。
  *
- * `not_found` はプロダクトかリポジトリがないこと。`in_use` は、使う項目があって断ったこと。
- * `confirm_required` は、着手待ち、失敗、マージ後の CI 待ちの項目が使うので、確かめを求めたこと。`workItemCount` はその数。
+ * `not_found` はプロダクトかリポジトリがないこと。`in_use` は、使うタスクがあって断ったこと。
+ * `confirm_required` は、着手待ち、失敗、マージ後の CI 待ちのタスクが使うので、確かめを求めたこと。`workItemCount` はその数。
  */
 export type RepositoryRemoval =
   | { readonly kind: "removed" }
@@ -59,7 +59,7 @@ export interface ProductRepository {
   /** 生きているプロダクトを、作った順に返す。同じ時刻なら ID の順にする。 */
   list(): ProductListItem[];
 
-  /** 生きているプロダクトを、リポジトリと、属する生きている作業項目の数と一緒に返す。なければ undefined を返す。 */
+  /** 生きているプロダクトを、リポジトリと、属する生きているタスクの数と一緒に返す。なければ undefined を返す。 */
   findById(id: string): Product | undefined;
 
   /** 生きているプロダクトの名前と更新日時を書き換える。ほかの生きているプロダクトと名前がぶつかれば、書かずに `name_taken` を返す。 */
@@ -80,7 +80,7 @@ export interface ProductRepository {
   restore(id: string): "restored" | "not_found" | "name_taken";
 
   /**
-   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。
+   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属するタスク(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。
    *
    * @param entry 消した入口。設定の履歴に書く。
    */
@@ -93,7 +93,7 @@ export interface ProductRepository {
    * 同じプロダクトに同じ `fullName` か同じ `githubId` があれば、書かずに `already_registered` を返す。
    * どれかのプロダクトの拡張リポジトリと同じリポジトリなら、書かずに `registered_as_extension` を返す。
    * 拡張リポジトリは、消したプロダクトのものも数える。見分け方は domain の `isSameRepository` と同じ。
-   * 足すときは、同じトランザクションで、前のリポジトリの名前を作業項目に書く。書く項目は domain の `judgeRepositoryAddition` が決める。
+   * 足すときは、同じトランザクションで、前のリポジトリの名前をタスクに書く。書くタスクは domain の `judgeRepositoryAddition` が決める。
    */
   addRepository(
     repository: NewRepository,
@@ -157,10 +157,10 @@ export interface ProductRepository {
   /**
    * 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。
    *
-   * 使う作業項目を数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
+   * 使うタスクを数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
    * 確かめのダイアログを開いている間に状況が変わっても、この判断が勝つ。
    *
-   * @param confirmed 利用者が、着手待ち、失敗、マージ後の CI 待ちの項目が使うことを確かめたか。
+   * @param confirmed 利用者が、着手待ち、失敗、マージ後の CI 待ちのタスクが使うことを確かめたか。
    */
   removeRepository(
     productId: string,
@@ -191,8 +191,8 @@ export interface ProductRepository {
    * ただし、使ってよいという結果は、今の名前に書き戻せた行にだけ書き、古い名前のまま残った行の結果は消す。
    * `identity` があれば(使ってよいと分かったとき)、同じトランザクションで、ID と今の名前を書き戻す。
    * 手順は domain の `planRepositoryIdentity` が決める。ID を埋め、同じ ID の行の名前を書き換え、重なった行を消し、
-   * そのプロダクトの作業項目(消したものも含む)のうち、古い名前を選んだものを新しい名前にする。
-   * 作業項目の更新日時は変えない。過去の実行と後片付けの予定は、動いたときの名前のまま残す。
+   * そのプロダクトのタスク(消したものも含む)のうち、古い名前を選んだものを新しい名前にする。
+   * タスクの更新日時は変えない。過去の実行と後片付けの予定は、動いたときの名前のまま残す。
    */
   recordRepositoryCheck(
     repositoryId: string,
@@ -214,7 +214,7 @@ export interface ProductRepository {
   /**
    * プロダクトの、1回の実行の上限の上書きを返す。プロダクトの行がなければ undefined を返す。
    *
-   * 消したプロダクトの行も読む。呼ぶ側は、項目の効いているプロダクト(`effectiveProductId`)の ID を渡す。
+   * 消したプロダクトの行も読む。呼ぶ側は、タスクの効いているプロダクト(`effectiveProductId`)の ID を渡す。
    */
   findRunLimits(productId: string): ProductRunLimits | undefined;
 
@@ -235,7 +235,7 @@ export interface ProductRepository {
 
   /**
    * 生きているプロダクトを、`listLabeledProducts` と同じ形で返す。ただし、接頭辞が決まりを外れているプロダクトは、`products` に入れずに、`unreadable` に並べる。
-   * Issue から作業項目を足す回が、壊れた1つの行で、ほかのプロダクトの Issue を止めないために使う。
+   * Issue からタスクを足す回が、壊れた1つの行で、ほかのプロダクトの Issue を止めないために使う。
    * `name` は、プロダクトの名前で、読めなかったことを画面と端末に出すために使う。
    * `reason` は、読めなかった理由の文で、プロダクトの ID を含む。ログにだけ書く。
    */

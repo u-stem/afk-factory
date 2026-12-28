@@ -35,7 +35,7 @@ export function createSqliteRepeatedFailureSource(
         eq(runs.result, "failed"),
         within(runs.startedAt, period),
         IMPLEMENTATION_ONLY,
-        // 作業項目を作った入口で除くときは、その項目の実行を、数えない。
+        // タスクを作った入口で除くときは、そのタスクの実行を、数えない。
         filter.excludeSource === undefined
           ? undefined
           : ne(workItems.source, filter.excludeSource),

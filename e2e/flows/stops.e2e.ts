@@ -1,8 +1,8 @@
 /**
- * 止まった項目を、画面から進める操作を通す。
+ * 止まったタスクを、画面から進める操作を通す。
  *
- * 入力待ちの項目に、補足を渡して続け、続きの実行が確認待ちまで進む。
- * 失敗した項目は、「やり直す」で着手待ちに戻る。
+ * 入力待ちのタスクに、補足を渡して続け、続きの実行が確認待ちまで進む。
+ * 失敗したタスクは、「やり直す」で着手待ちに戻る。
  * どちらの止まり方も、origin のリポジトリの設定を書き換えて作る。
  * 状態を変えるので、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  */
@@ -99,13 +99,13 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
   });
 
   await test.step("retry the failed item on the screen, and it is queued again", async () => {
-    // やり直した項目に着手しないよう、先に自動進行を切る。
+    // やり直したタスクに着手しないよう、先に自動進行を切る。
     await patchSettings(factory.url, { autoRun: false });
     await page.goto(`${factory.url}items/${failed}/runs`);
 
     await page.getByRole("button", { name: "やり直す" }).click();
 
-    // 着手待ちの項目の操作は、「保留」だけである。
+    // 着手待ちのタスクの操作は、「保留」だけである。
     await expect(page.getByRole("button", { name: "保留" })).toBeVisible();
     expect((await readItem(factory.url, failed)).status).toBe("todo");
   });

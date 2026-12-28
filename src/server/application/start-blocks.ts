@@ -8,7 +8,7 @@ import type {
 } from "@/server/domain/start-blocker";
 
 /**
- * リポジトリを使ってはいけない印。着手待ちの項目と、一時停止の項目に付く。
+ * リポジトリを使ってはいけない印。着手待ちのタスクと、一時停止のタスクに付く。
  *
  * 確かめたリポジトリの名前(`repository`)を持つ。画面の「再確認」で使えると分かったときに、そのリポジトリの印をまとめて外すため。
  */
@@ -37,7 +37,7 @@ export type ExtensionBlock =
  *
  * 設定のファイルの印は、読んだリポジトリの名前(`repository`)を持つ。設定の PR がマージされたときに、そのリポジトリの印をまとめて外すため。
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
- * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
+ * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定のタスクだけが持つ。
  * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが付け外しし、回の終わりにも、今の待ちに揃える。
  * 拡張リポジトリの印は、拡張リポジトリの GitHub の ID(`githubId`)を持つ。作業するリポジトリのものではない。
  * 拡張リポジトリを結び直したときに、その拡張リポジトリの印をまとめて外し、確かめ直したときに、まとめて今の答えに揃えるため。
@@ -67,11 +67,11 @@ const START_WAITS = [
 ] as const satisfies readonly StartBlockReason[];
 
 /**
- * 項目が、着手を待つ理由。リポジトリを持たない印である。
- * 着手待ちの項目では、`predecessor_unmerged` と `ci_running` を、重なりの待ち(`repository_busy`、`pull_request_busy`)より先に付ける。
+ * タスクが、着手を待つ理由。リポジトリを持たない印である。
+ * 着手待ちのタスクでは、`predecessor_unmerged` と `ci_running` を、重なりの待ち(`repository_busy`、`pull_request_busy`)より先に付ける。
  *
  * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
- * - `predecessor_unmerged`: 設計で分けたサブ項目が、ブロック元のサブ項目の PR のマージを待っていて、着手しない。前のサブ項目がすべてマージ後の CI 待ちか完了になると外れる
+ * - `predecessor_unmerged`: 設計で分けたサブタスクが、ブロック元のサブタスクの PR のマージを待っていて、着手しない。前のサブタスクがすべてマージ後の CI 待ちか完了になると外れる
  * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
  * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
  * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる
@@ -81,7 +81,7 @@ type StartWait = (typeof START_WAITS)[number];
 /**
  * 着手できない理由が、待ちの印のものかを答える。
  *
- * レビューの項目に付く待ちの印は、CI と重なりの待ちだけで、どれも人が何もしなくても外れる。
+ * レビューのタスクに付く待ちの印は、CI と重なりの待ちだけで、どれも人が何もしなくても外れる。
  * 開始日時の待ち(`scheduled`)は、入れない。待てば外れるが、1年近く先のこともあり、その間、レビューの元の PR を人の出番から外さないため。
  *
  * @param blocker 着手できない理由。
@@ -91,38 +91,38 @@ export function isStartWait(blocker: StartBlocker): boolean {
 }
 
 /**
- * 着手できない作業項目の印を、メモリに持つ。
+ * 着手できないタスクの印を、メモリに持つ。
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブ項目のマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`)。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブタスクのマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`)。リポジトリを持たない
  *
  * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
- * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印の項目の確かめを、飛ばすため。
+ * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印のタスクの確かめを、飛ばすため。
  *
  * 着手のユースケースが付け外しし、ファクトリーの状態のユースケースが読む。
  * 設定の PR の取り込みは、マージされたリポジトリの設定のファイルの印を外す。
  * サーバーを起こし直すと消える。次の着手で調べ直すので、持ち越さなくてよい。
  */
 export type StartBlocks = {
-  /** 作業項目の確かめの印を返す。なければ undefined。待ちの印は返さない(`reasonOf`)。 */
+  /** タスクの確かめの印を返す。なければ undefined。待ちの印は返さない(`reasonOf`)。 */
   get(workItemId: string): StartBlock | undefined;
-  /** 作業項目に確かめの印を付ける。前の確かめの印は置き換える。待ちの印は変えない。 */
+  /** タスクに確かめの印を付ける。前の確かめの印は置き換える。待ちの印は変えない。 */
   set(workItemId: string, block: StartBlock): void;
-  /** 作業項目に、待ちの印を付ける。前の待ちの印は置き換える。確かめの印は変えない。 */
+  /** タスクに、待ちの印を付ける。前の待ちの印は置き換える。確かめの印は変えない。 */
   setWait(workItemId: string, wait: StartWait): void;
-  /** 作業項目の、待ちの印を外す。確かめの印は変えない。 */
+  /** タスクの、待ちの印を外す。確かめの印は変えない。 */
   clearWait(workItemId: string): void;
-  /** 作業項目の印を、確かめの印も待ちの印も、すべて外す。 */
+  /** タスクの印を、確かめの印も待ちの印も、すべて外す。 */
   delete(workItemId: string): void;
-  /** 作業項目に出す、着手できない理由。待ちの印があればそれ、なければ確かめの印の理由。印がなければ undefined。 */
+  /** タスクに出す、着手できない理由。待ちの印があればそれ、なければ確かめの印の理由。印がなければ undefined。 */
   reasonOf(workItemId: string): StartBlockReason | undefined;
   /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルと拡張リポジトリの印は外さない。名前は大文字と小文字を区別しない。 */
   clearAccess(repository: string): void;
   /**
    * 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。
    *
-   * 初期設定の項目の、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
+   * 初期設定のタスクの、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
    */
   clearConfig(repository: string): void;
   /** 拡張リポジトリの印(使ってはいけないもの、取り込めないもの、壊れているもの)のうち、GitHub の ID が `githubId` のものを、すべて外す。 */
@@ -130,10 +130,10 @@ export type StartBlocks = {
   /**
    * 拡張リポジトリの印のうち、GitHub の ID が `githubId` のものを、すべて `block` に置き換える。null なら外す。
    *
-   * 印のない項目には付けない。待ちの印は変えない。
+   * 印のないタスクには付けない。待ちの印は変えない。
    */
   replaceExtension(githubId: string, block: ExtensionBlock | null): void;
-  /** 印のある作業項目と、出す理由(`reasonOf`)を、最初に印を付けた順に返す。 */
+  /** 印のあるタスクと、出す理由(`reasonOf`)を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
     readonly reason: StartBlockReason;
@@ -183,15 +183,15 @@ export function isAccessBlocked(
  */
 export function createStartBlocks(): StartBlocks {
   // 印を付けた順に並べるため、確かめの印と待ちの印を、1つの表にまとめる。
-  // 待ちの印がなければ、確かめの印は必ずある。どちらの印も外れた項目は、表から除く。
-  // 項目の組は、書き換えずに、置き換える。型が、2つの印の組み合わせを見分けるため。
+  // 待ちの印がなければ、確かめの印は必ずある。どちらの印も外れたタスクは、表から除く。
+  // タスクの組は、書き換えずに、置き換える。型が、2つの印の組み合わせを見分けるため。
   type Entry =
     | { readonly wait: StartWait; readonly check: StartBlock | undefined }
     | { readonly wait: null; readonly check: StartBlock };
   const entries = new Map<string, Entry>();
   const reasonOfEntry = (entry: Entry): StartBlockReason =>
     entry.wait ?? entry.check.reason;
-  // 確かめの印だけを外す。待ちの印があれば残し、なければ項目ごと除く。
+  // 確かめの印だけを外す。待ちの印があれば残し、なければタスクごと除く。
   const dropCheck = (workItemId: string, entry: Entry) => {
     if (entry.wait === null) {
       entries.delete(workItemId);

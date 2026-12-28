@@ -1,7 +1,7 @@
 /**
  * 画面からの書き込みのうち、着手の要らないものを、1本で通す。
  *
- * プロダクトを足してリポジトリを登録し、追加のダイアログから項目を足し、編集の下書きを残してから保存する。
+ * プロダクトを足してリポジトリを登録し、追加のダイアログからタスクを足し、編集の下書きを残してから保存する。
  * 画面に出るものと、書かれたサーバーの状態を、流れごとに確かめる。
  * 状態を変えるので、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。着手はしない。
  */
@@ -63,8 +63,8 @@ test("a product, a work item and an edit are written from the screen", async ({
 
   await test.step("add a work item from the dialog, and it is listed among the queued ones", async () => {
     await page.goto(factory.url);
-    await page.getByRole("button", { name: "項目を追加" }).click();
-    const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+    await page.getByRole("button", { name: "タスクを追加" }).click();
+    const dialog = page.getByRole("dialog", { name: "タスクを追加" });
     await dialog.getByRole("textbox", { name: "タイトル" }).fill(TITLE);
     await dialog.getByRole("combobox", { name: "プロダクト" }).click();
     await page.getByRole("option", { name: PRODUCT }).click();
@@ -75,7 +75,7 @@ test("a product, a work item and an edit are written from the screen", async ({
     await dialog.getByRole("button", { name: "追加", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    // 着手していない項目は、一覧の着手待ちに並ぶ。
+    // 着手していないタスクは、一覧の着手待ちに並ぶ。
     await expect(
       page
         .getByRole("region", { name: /^着手待ち/ })
@@ -98,7 +98,7 @@ test("a product, a work item and an edit are written from the screen", async ({
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toHaveText(TITLE);
     const edit = page.getByRole("button", { name: "編集" });
-    const dialog = page.getByRole("dialog", { name: "作業項目を編集" });
+    const dialog = page.getByRole("dialog", { name: "タスクを編集" });
     const title = dialog.getByRole("textbox", { name: "タイトル" });
 
     await edit.click();

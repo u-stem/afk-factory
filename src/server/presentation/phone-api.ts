@@ -41,7 +41,7 @@ type PhoneApiOptions = {
 
 const API_PREFIX = "/api";
 
-// 作業項目の追加元を「スマホ」にする。本文の名乗り(`source`)は使わない。なくしたスマホから足されたものを、後から見分けるためである。
+// タスクの追加元を「スマホ」にする。本文の名乗り(`source`)は使わない。なくしたスマホから足されたものを、後から見分けるためである。
 function fromPhone(useCases: ApiUseCases): ApiUseCases {
   return {
     ...useCases,

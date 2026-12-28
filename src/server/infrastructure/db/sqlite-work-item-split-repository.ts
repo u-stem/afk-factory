@@ -15,7 +15,7 @@ import {
   workItemSplits,
 } from "@/server/infrastructure/db/schema";
 
-// サブ項目の行の、順番の並びの列(`depends_on` と `criteria`)の形。
+// サブタスクの行の、順番の並びの列(`depends_on` と `criteria`)の形。
 const numbersSchema = z.array(z.number().int());
 
 // JSON の列を読む。形が合わなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
@@ -33,7 +33,7 @@ function readNumbers(text: string, childId: string): readonly number[] {
   return parsed.data;
 }
 
-// 分割のサブ項目の行を読み戻す。並びの列の形が合わなければ、例外を投げる。
+// 分割のサブタスクの行を読み戻す。並びの列の形が合わなければ、例外を投げる。
 function toSplitChild(
   row: typeof workItemSplitChildren.$inferSelect,
 ): SplitChild {
@@ -46,7 +46,7 @@ function toSplitChild(
   };
 }
 
-// サブ項目の状態を読む。読めない状態のサブ項目は、例外を投げずに、着手待ちとして返す。完了にもマージ済みにも数えないためである。
+// サブタスクの状態を読む。読めない状態のサブタスクは、例外を投げずに、着手待ちとして返す。完了にもマージ済みにも数えないためである。
 // 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
 const statusOf = (status: string): WorkItemStatus =>
   isWorkItemStatus(status) ? status : "todo";
@@ -55,7 +55,7 @@ const statusOf = (status: string): WorkItemStatus =>
  * SQLite に保存する `WorkItemSplitRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 作業項目の分割の保存先。
+ * @returns タスクの分割の保存先。
  */
 export function createSqliteWorkItemSplitRepository(
   db: AppDatabase,
@@ -100,7 +100,7 @@ export function createSqliteWorkItemSplitRepository(
     },
 
     listChildStates(parentId) {
-      // ごみ箱のサブ項目も読むので、削除の印で絞らない。
+      // ごみ箱のサブタスクも読むので、削除の印で絞らない。
       return db
         .select({
           child: workItemSplitChildren,
@@ -122,7 +122,7 @@ export function createSqliteWorkItemSplitRepository(
     listChildStatesAmong(parentIds) {
       const states = new Map<string, ChildState[]>();
       if (parentIds.length === 0) return states;
-      // 一覧の1回の読みで、すべての親のサブ項目を読む。ごみ箱のサブ項目も読むので、削除の印で絞らない。
+      // 一覧の1回の読みで、すべての親のサブタスクを読む。ごみ箱のサブタスクも読むので、削除の印で絞らない。
       const rows = db
         .select({
           parentId: workItemSplitChildren.parentId,
@@ -147,8 +147,8 @@ export function createSqliteWorkItemSplitRepository(
     },
 
     listChildLinks(parentId) {
-      // ごみ箱のサブ項目も読むので、削除の印で絞らない。
-      // 費用は、サブ項目の実行の分を足す。実行のないサブ項目も残すよう、外部結合にする。
+      // ごみ箱のサブタスクも読むので、削除の印で絞らない。
+      // 費用は、サブタスクの実行の分を足す。実行のないサブタスクも残すよう、外部結合にする。
       return db
         .select({
           child: workItemSplitChildren,
@@ -181,7 +181,7 @@ export function createSqliteWorkItemSplitRepository(
     },
 
     recordArrival(childId, { baseSha, headSha }) {
-      // IMMEDIATE で始めるのは、読んでから書くまでの間に、ほかのサブ項目の着いた記録を入れさせないため。
+      // IMMEDIATE で始めるのは、読んでから書くまでの間に、ほかのサブタスクの着いた記録を入れさせないため。
       return db.transaction(
         (tx) => {
           const [own] = tx

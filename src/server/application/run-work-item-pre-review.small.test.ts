@@ -135,7 +135,7 @@ type Options = {
   >;
   /** 読み手の記録。省くと、空である。 */
   readonly readers?: ReviewReaderRepository;
-  /** 設計で分けたサブ項目の実行にする。値は、着いたときに読む、ほかのサブ項目。 */
+  /** 設計で分けたサブタスクの実行にする。値は、着いたときに読む、ほかのサブタスク。 */
   readonly siblings?: readonly SplitSibling[];
 };
 
@@ -663,9 +663,9 @@ describe("reviewBeforePullRequest with a mutation command", () => {
 });
 
 describe("reviewBeforePullRequest", () => {
-  // 分けていない項目では、承認した条件を、説明が打ち消せないようにする。
+  // 分けていないタスクでは、承認した条件を、説明が打ち消せないようにする。
   const OVERRULED =
-    "作業項目の説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
+    "タスクの説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
 
   test("does not let the description overrule the requirements of an item that is no child", async () => {
     const world = setUp({
@@ -735,7 +735,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect([
-        world.prompts[0]?.includes("レビューに着いた最後のサブ項目です。"),
+        world.prompts[0]?.includes("レビューに着いた最後のサブタスクです。"),
         world.readable[0],
       ]).toEqual([
         true,
@@ -752,7 +752,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect([
-        world.prompts[0]?.includes("レビューに着いた最後のサブ項目です。"),
+        world.prompts[0]?.includes("レビューに着いた最後のサブタスクです。"),
         world.readable[0],
       ]).toEqual([false, ["/data/runs/run-1/pre-pr-review.patch"]]);
     });

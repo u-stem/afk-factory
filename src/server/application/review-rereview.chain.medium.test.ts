@@ -111,7 +111,7 @@ function reportOf(cycle: number) {
   };
 }
 
-// 他人の PR(番号 1)に、ラベルが付いて、足したばかりのレビューの項目。実行は、まだない。
+// 他人の PR(番号 1)に、ラベルが付いて、足したばかりのレビューのタスク。実行は、まだない。
 function addReviewItem() {
   const products = createSqliteProductRepository(db, {
     clock: systemClock,
@@ -274,7 +274,7 @@ function setUp() {
     now = new Date(now.getTime() + INTAKE_QUIET_PERIOD_MS + 1000);
     await startRereviews();
   }
-  // 利用者がラベルを付け直し、同じ項目の再レビューを始める。
+  // 利用者がラベルを付け直し、同じタスクの再レビューを始める。
   function relabel() {
     now = minutesLater(1);
     createSqlitePullRequestIntakeStore(db).relabel("PR_1", {

@@ -24,7 +24,7 @@ export type AssistantToolAnswer<T> =
 /**
  * アシスタントが引ける、読むだけの3つの道具。
  *
- * 返すのは、`docs/reference/` と `docs/factory/` の節と、作業項目だけである。パスは受けず、節は、あるものの名前との一致だけで選ぶ。
+ * 返すのは、`docs/reference/` と `docs/factory/` の節と、タスクだけである。パスは受けず、節は、あるものの名前との一致だけで選ぶ。
  */
 export type UseAssistantTools = {
   /** 接続の値が、開いている質問のものか。回数には数えない。 */
@@ -45,16 +45,16 @@ export type UseAssistantTools = {
       readonly truncated: boolean;
     }>
   >;
-  /** 番号の作業項目の詳細を、区切りで囲んだ文で返す。 */
+  /** 番号のタスクの詳細を、区切りで囲んだ文で返す。 */
   readWorkItem(token: string, number: number): AssistantToolAnswer<string>;
 };
 
-/** 項目の詳細を読む口。状況を集める側と、道具が使う。 */
+/** タスクの詳細を読む口。状況を集める側と、道具が使う。 */
 export type AssistantWorkItems = {
-  /** 番号の項目の ID。削除した項目は引かない。 */
+  /** 番号のタスクの ID。削除したタスクは引かない。 */
   readonly findIdByNumber: (number: number) => string | undefined;
   readonly getWorkItem: (id: string) => AssistantWorkItem | undefined;
-  /** 項目の実行。新しい順。 */
+  /** タスクの実行。新しい順。 */
   readonly listRuns: (id: string) => readonly AssistantRun[];
 };
 
@@ -63,7 +63,7 @@ export type AssistantWorkItems = {
  *
  * どの道具も、先に接続の値を確かめて、回数を数える。
  *
- * @param deps 接続の値、文書、作業項目と、区切りの値を作る関数。
+ * @param deps 接続の値、文書、タスクと、区切りの値を作る関数。
  */
 export function createUseAssistantTools(deps: {
   readonly sessions: Pick<AssistantSessions, "isOpen" | "use">;

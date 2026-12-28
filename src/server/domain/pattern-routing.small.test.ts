@@ -351,7 +351,7 @@ describe("patternMarkAfterUpdate", () => {
   const BEFORE = new Date("2026-12-01T00:00:00.000Z");
   const AFTER = new Date("2026-12-02T00:00:00.000Z");
 
-  // 更新の前の項目と、更新の後の値。印は、更新の前の更新日時に合っている。
+  // 更新の前のタスクと、更新の後の値。印は、更新の前の更新日時に合っている。
   function input(
     overrides: Partial<Parameters<typeof patternMarkAfterUpdate>[0]> = {},
   ): Parameters<typeof patternMarkAfterUpdate>[0] {
@@ -520,7 +520,7 @@ describe("patternMarkAfterUpdate", () => {
         ).toEqual(AFTER);
       });
 
-      // 着手待ちの項目だけは、判断を待っていても、新しい印を書く。
+      // 着手待ちのタスクだけは、判断を待っていても、新しい印を書く。
       const marksUnjudged = status === "todo";
 
       test(`${marksUnjudged ? "marks" : "does not mark"} an item that was not judged yet`, () => {

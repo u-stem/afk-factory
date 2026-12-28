@@ -21,7 +21,7 @@ export const FINDING_FIX_LABELS = {
 } as const satisfies Record<FindingFixStatus, string>;
 
 /**
- * 期間の数字が、元の項目に渡した指摘を分ける結果。API の `reviews.findingOutcomes` の鍵である。
+ * 期間の数字が、元のタスクに渡した指摘を分ける結果。API の `reviews.findingOutcomes` の鍵である。
  *
  * 指摘の直し方の状態(`FindingFixStatus`)に、状態を言えないもの(`undetermined`)を足したものである。
  */
@@ -60,7 +60,7 @@ export const FINDING_REPLY_LABELS = {
 } as const satisfies Partial<Record<FindingFixStatus, string>>;
 
 /**
- * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているもの。API の詳細の `findingFixWait` である。
+ * 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているもの。API の詳細の `findingFixWait` である。
  *
  * - `fix_queued`: 修正の依頼が並んでいて、始まるのを待っている
  * - `fix_update_hold`、`fix_update_pending`: 修正の依頼が並んでいるが、更新の準備か、自動の更新の待ちで、始まらない
@@ -71,7 +71,7 @@ export const FINDING_REPLY_LABELS = {
 export type FindingFixWait = NonNullable<WorkItemSummary["findingFixWait"]>;
 
 /**
- * PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号。API の `factoryWait` である。
+ * PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものと、レビューのタスクの番号。API の `factoryWait` である。
  *
  * 理由の値の意味は、サーバーの `PullRequestWaitReason`(`src/server/domain/pull-request-wait.ts`)にある。
  * 番号は、修正依頼を待つとき(`change_request_queued`)だけ null である。

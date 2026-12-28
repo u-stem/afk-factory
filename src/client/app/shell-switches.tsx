@@ -14,7 +14,7 @@ export type ShellSwitches = {
   readonly pullRequestReview: SwitchState;
   /** 通知の入切。通知の API がないブラウザでは undefined。 */
   readonly notifications: NotificationsSwitch | undefined;
-  /** ラベルを付けた Issue と PR の同期。作業項目の全体の一覧の上の帯の「同期」が使う。 */
+  /** ラベルを付けた Issue と PR の同期。タスクの全体の一覧の上の帯の「同期」が使う。 */
   readonly githubSync: GithubSync;
 };
 

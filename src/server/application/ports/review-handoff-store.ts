@@ -12,13 +12,13 @@ import type { ReviewPostState } from "@/server/domain/review-post";
 /**
  * 指摘を渡すかを、まだ判断していないレビューの実行1回。
  *
- * レビューの項目の、いちばん新しい実行で、報告を持つ。判断の記録(`review_handoffs`)がない実行だけが、候補になる。
+ * レビューのタスクの、いちばん新しい実行で、報告を持つ。判断の記録(`review_handoffs`)がない実行だけが、候補になる。
  * 判断の材料のうち、保存した記録だけで決まるものを持つ。GitHub は読まない。
  */
 export type HandoffCandidate = {
   /** レビューの実行の ID。判断の記録の鍵になる。 */
   readonly runId: string;
-  /** レビューの項目の ID。 */
+  /** レビューのタスクの ID。 */
   readonly reviewItemId: string;
   /** レビューした PR。書き先と読み先は、この記録だけで決める。 */
   readonly pullRequest: {
@@ -53,7 +53,7 @@ export type HandOff = {
   readonly runId: string;
   /** レビューした PR の ID。上限を数え直すのに使う。 */
   readonly pullRequestId: string;
-  /** 渡し先の元の項目。 */
+  /** 渡し先の元のタスク。 */
   readonly workItemId: string;
   /** PR を作った実行。渡し先の依頼が結ぶ。 */
   readonly originRunId: string;
@@ -82,7 +82,7 @@ export type HandOff = {
  * - `appended`: 並んでいる、指摘だけの依頼の末尾に足して、渡した
  * - `replaced`: 並んでいる、ファクトリーが並べた衝突の解消か CI の修正だけの依頼の中身を、指摘に差し替えて、渡した
  * - `already`: すでに判断している。何も書かなかった
- * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼に人の中身か GitHub のコメントがあるか、空きがない)。何も書かなかった。次の回に、もう一度判断する
+ * - `waiting`: 今は渡せないが、待てば渡せる(元のタスクが実行中などか、並んでいる依頼に人の中身か GitHub のコメントがあるか、空きがない)。何も書かなかった。次の回に、もう一度判断する
  * - `refused`: 渡さなかった。理由は、判断として書いた
  */
 export type HandOffResult =
@@ -114,7 +114,7 @@ export type UndecidedRead =
 type QueuedFindingRequest = {
   /** 並んでいる依頼の ID。 */
   readonly requestId: string;
-  /** 指摘を書いたレビューの項目の ID。プロダクトを引くのに使う。レビューの実行が消えていれば null。 */
+  /** 指摘を書いたレビューのタスクの ID。プロダクトを引くのに使う。レビューの実行が消えていれば null。 */
   readonly reviewItemId: string | null;
   /** レビューした PR。レビューの実行が消えていれば null。 */
   readonly pullRequest: {
@@ -136,7 +136,7 @@ export type HandoffRecord = {
 };
 
 /**
- * レビューの指摘を、元の項目の修正に渡す判断と書き込みの保存先。
+ * レビューの指摘を、元のタスクの修正に渡す判断と書き込みの保存先。
  *
  * 判断は、レビューの実行ごとに、1回まで書く(`review_handoffs`)。行がない実行は、まだ判断していない。
  * 「まだ判断していない」ことを、別に持たない。サーバーを起こし直しても、同じ答えになる。
@@ -147,8 +147,8 @@ export interface ReviewHandoffStore {
    * 判断していないレビューの実行を返す。
    *
    * 次をすべて満たす実行だけを返す。
-   * - レビューの項目が消されておらず、確認待ちか完了か中止である
-   * - その実行が、項目のいちばん新しい実行で、成功で終わり、報告の列を持つ
+   * - レビューのタスクが消されておらず、確認待ちか完了か中止である
+   * - その実行が、タスクのいちばん新しい実行で、成功で終わり、報告の列を持つ
    * - 判断の記録がない
    * 並びは、実行が終わった古い順にする。値が正しくない行は、`invalid` で返す。
    */
@@ -181,11 +181,11 @@ export interface ReviewHandoffStore {
   ): boolean;
 
   /**
-   * 指摘を、元の項目の依頼にして渡す。
+   * 指摘を、元のタスクの依頼にして渡す。
    *
    * 1つの同期のトランザクションで、次の順に確かめて書く。確かめに外れたら、渡さない理由を判断として書く。待てば渡せるときは、何も書かない(`waiting`)。
    * 1. 判断の記録がないこと。あれば `already`
-   * 2. 元の項目が、消えていないこと。完了、中止、失敗なら `origin_not_in_review`。確認待ちでなければ、待つ
+   * 2. 元のタスクが、消えていないこと。完了、中止、失敗なら `origin_not_in_review`。確認待ちでなければ、待つ
    * 3. 並んでいる依頼が、同じ PR を作った実行を指すこと(`not_current_pull_request`)
    * 4. ファクトリーが最後に push したコミットが、レビューした版であること(`head_moved`)
    * 5. PR の自動の修正が、上限に達していないこと(`limit_reached`)
@@ -195,7 +195,7 @@ export interface ReviewHandoffStore {
    * 差し替えた CI の修正が指していた失敗は、同じトランザクションで、見つけた所(`detected`)に戻す。
    * 並んでいる依頼に、同じ版(`reviewedHeadSha`)の、前のレビューの指摘があれば、足す前に消す。やり直したレビューが、同じ指摘を、重ねて並べないため。空きは、消した後の数で決める。
    * 判断の記録(`handed_off`)も、同じトランザクションで書く。
-   * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、元の項目が動いたかもしれないため。
+   * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、元のタスクが動いたかもしれないため。
    *
    * @param input 渡す内容。
    */
@@ -218,11 +218,11 @@ export interface ReviewHandoffStore {
   findByRunId(runId: string): HandoffRecord | undefined;
 
   /**
-   * 作業項目の実行の判断を、実行の ID ごとに返す。判断していない実行は含めない。
+   * タスクの実行の判断を、実行の ID ごとに返す。判断していない実行は含めない。
    *
    * 状況のタブが、レビューの実行の下に、渡したか渡さなかったかを1行で出すのに使う。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, HandoffRecord>;
 }

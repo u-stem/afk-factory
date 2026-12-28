@@ -10,7 +10,7 @@ import type { ScheduledCheckRoundStore } from "@/server/application/ports/schedu
  * - `command_changed`: 登録のコマンドが、認めたものと違う
  * - `not_in_config`: 設定のファイルに、その名前の登録がない
  * - `config_unreadable`: 設定のファイルがないか、読めないか、形が正しくない
- * - `previous_item_open`: 前に足した作業項目が終わっていない
+ * - `previous_item_open`: 前に足したタスクが終わっていない
  */
 type RequestConflict =
   | "not_scheduled"

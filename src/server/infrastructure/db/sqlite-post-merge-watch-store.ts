@@ -28,7 +28,7 @@ function readCi(runId: string, value: string | null): PostMergeCi | null {
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
-// 項目が CI を待っているときの、PR を作った実行の項目と、記録した結果。待っていなければ undefined。
+// タスクが CI を待っているときの、PR を作った実行のタスクと、記録した結果。待っていなければ undefined。
 function waitingRun(
   tx: Transaction,
   runId: string,
@@ -49,7 +49,7 @@ function waitingRun(
     : undefined;
 }
 
-// CI を待つ項目を完了にし、履歴に1行足す。履歴は、PR を作った実行に結ぶ。
+// CI を待つタスクを完了にし、履歴に1行足す。履歴は、PR を作った実行に結ぶ。
 function finishWaiting(
   tx: Transaction,
   workItemId: string,
@@ -70,7 +70,7 @@ function finishWaiting(
   });
 }
 
-// マージを取り込んだ履歴のうち、項目が今の CI の待ちに入ったときの行(項目ごとに、いちばん新しい1行)。
+// マージを取り込んだ履歴のうち、タスクが今の CI の待ちに入ったときの行(タスクごとに、いちばん新しい1行)。
 const CHECKING_MERGE_ROW = sql`(select max(c.id) from work_item_status_changes c where c.work_item_id = ${workItems.id} and c.reason = 'pr_merged' and c.to_status = 'merge_checking')`;
 
 /**
@@ -153,7 +153,7 @@ export function createSqlitePostMergeWatchStore(
             .set({ postMergeCi: result })
             .where(eq(runs.id, runId))
             .run();
-          // 失敗は、後で成功を書くか、人が完了にするまで、項目を CI の待ちに残す。
+          // 失敗は、後で成功を書くか、人が完了にするまで、タスクを CI の待ちに残す。
           if (result !== "failed") {
             finishWaiting(
               tx,

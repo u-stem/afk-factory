@@ -39,7 +39,7 @@ type State = {
   readonly runs?: readonly Run[];
   readonly attention?: Factory["attention"];
   readonly checkable?: Factory["checkablePullRequests"];
-  /** 項目が消されたか。 */
+  /** タスクが消されたか。 */
   readonly deleted?: boolean;
   /** ファクトリーの状態を読めないか。 */
   readonly unreadable?: boolean;
@@ -47,17 +47,17 @@ type State = {
   readonly readMs?: number;
   /** サーバーにつながらないか。 */
   readonly down?: boolean;
-  /** 項目のタイトル。省けば、待ち始めのもの。 */
+  /** タスクのタイトル。省けば、待ち始めのもの。 */
   readonly title?: string;
   /** 動いているサーバーのコミット。省けば、待ち始めのもの。 */
   readonly commit?: string;
   /** PR のリポジトリと URL を返さない、古いサーバーか。 */
   readonly olderServer?: boolean;
-  /** 項目の種別。省けば、機能。 */
+  /** タスクの種別。省けば、機能。 */
   readonly kind?: WorkItemDetail["kind"];
   /** 着手できない理由。省けば、ない。 */
   readonly startBlocker?: StartBlocker;
-  /** 項目の PR のレビュー。省けば、ない。 */
+  /** タスクの PR のレビュー。省けば、ない。 */
   readonly review?: WorkItemDetail["review"];
   /** 並んでいる修正依頼。省けば、ない。 */
   readonly changeRequest?: WorkItemDetail["changeRequest"];
@@ -91,7 +91,7 @@ const WAITED_BLOCKERS: ReadonlySet<StartBlocker> = new Set([
 /**
  * 待つ間の状態を、読み直すたびに次へ進める偽のサーバーと、時計を作って、`afkctl wait` を動かす。
  *
- * `ref` が null なら、項目を指さずに動かす。
+ * `ref` が null なら、タスクを指さずに動かす。
  * 最初の状態は、待ち始める前に読む。最後の状態の後は、最後の状態のままにする。
  */
 async function wait(
@@ -99,7 +99,7 @@ async function wait(
   args: readonly string[] = [],
   ref: string | null = "16",
   io: Partial<Io> = {},
-  /** 項目の一覧を読むのに、かかる長さ(ミリ秒)。 */
+  /** タスクの一覧を読むのに、かかる長さ(ミリ秒)。 */
   listMs = 0,
 ) {
   let reads = 0;
@@ -419,9 +419,9 @@ describe("afkctl wait", () => {
 
     expect(result.code).toBe(3);
     expect(result.stderr).toContain(
-      "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
+      "待つ上限に達しました。待ち始める前に、タスクを読み終えられませんでした。",
     );
-    // ID の先頭は、終わった項目の一覧も読む。上限を過ぎた後の要求は、始めない。
+    // ID の先頭は、終わったタスクの一覧も読む。上限を過ぎた後の要求は、始めない。
     expect(result.calls.map((call) => call.path)).toEqual(["/api/work-items"]);
     expect(result.sleeps).toEqual([]);
   });
@@ -435,7 +435,7 @@ describe("afkctl wait", () => {
   });
 
   test("returns within one read past the limit when the server is slow", async () => {
-    // 終わった項目の一覧は、上限の1秒前に始まり、15秒かかる。
+    // 終わったタスクの一覧は、上限の1秒前に始まり、15秒かかる。
     const result = await wait(
       [{}],
       ["--timeout", "0.25"],
@@ -590,7 +590,7 @@ describe("afkctl wait without an item", () => {
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
   });
 
-  // 確認待ちの項目の PR の CI とレビューが終わると、サーバーが確かめられる PR に挙げる。
+  // 確認待ちのタスクの PR の CI とレビューが終わると、サーバーが確かめられる PR に挙げる。
   test("returns with a line when a pull request in review can be checked", async () => {
     const result = await wait([{}, {}, { checkable: [CHECKABLE] }], [], null);
 
@@ -848,8 +848,8 @@ describe("afkctl wait --for checkable", () => {
   });
 
   test.each<[string, State]>([
-    ["項目が失敗しました", { status: "failed" }],
-    ["項目が中止されました", { status: "canceled" }],
+    ["タスクが失敗しました", { status: "failed" }],
+    ["タスクが中止されました", { status: "canceled" }],
     [
       "PR が閉じられました",
       {
@@ -860,13 +860,13 @@ describe("afkctl wait --for checkable", () => {
         ],
       },
     ],
-    ["項目が完了しました", { status: "done" }],
+    ["タスクが完了しました", { status: "done" }],
     // マージの前に読んだ、確かめられる PR が残っていても、マージされたことを伝える。
     [
       "PR がマージされました",
       { status: "merge_checking", checkable: [CHECKABLE] },
     ],
-    ["項目が保留になっています", { status: "on_hold" }],
+    ["タスクが保留になっています", { status: "on_hold" }],
     [
       "人が一時停止にしました",
       {
@@ -879,7 +879,7 @@ describe("afkctl wait --for checkable", () => {
       { status: "in_review", kind: "setup" },
     ],
     [
-      "サブ項目に分けたので、この項目は PR を作りません",
+      "サブタスクに分けたので、このタスクは PR を作りません",
       { status: "awaiting_children" },
     ],
     [
@@ -887,7 +887,7 @@ describe("afkctl wait --for checkable", () => {
       HANDED_OFF,
     ],
     [
-      "この種別の項目は PR を作りません · 人の出番: ",
+      "この種別のタスクは PR を作りません · 人の出番: ",
       {
         status: "reported",
         kind: "investigation",
@@ -915,9 +915,9 @@ describe("afkctl wait --for checkable", () => {
       START_BLOCKER_LABELS.no_push,
       { status: "awaiting_input", startBlocker: "no_push" },
     ],
-    // 指摘の修正などを待つ間、サーバーは、レビューの項目を人の出番から外す。
+    // 指摘の修正などを待つ間、サーバーは、レビューのタスクを人の出番から外す。
     [
-      "この種別の項目は PR を作りません",
+      "この種別のタスクは PR を作りません",
       { status: "reported", kind: "review" },
     ],
   ])("exits with 6 at once and tells %s", async (reason, state) => {
@@ -971,7 +971,7 @@ describe("afkctl wait --for checkable", () => {
 
   type Cause = NonNullable<PullRequestWait["cause"]>;
 
-  // レビューか修正依頼を止めているものごとの、確認待ちの PR の終了コード。着手できない理由は、確認待ちでない項目と同じにする。
+  // レビューか修正依頼を止めているものごとの、確認待ちの PR の終了コード。着手できない理由は、確認待ちでないタスクと同じにする。
   const CAUSE_EXITS = {
     ...BLOCKER_EXITS,
     repository_unavailable: 6,
@@ -1286,7 +1286,7 @@ describe("afkctl wait --for checkable", () => {
   });
 
   test.each<[string, readonly string[], string | null, string]>([
-    ["without an item", FOR, null, "--for は、項目を指して使います。"],
+    ["without an item", FOR, null, "--for は、タスクを指して使います。"],
     [
       "for an unknown condition",
       ["--for", "merged"],
@@ -1439,7 +1439,7 @@ describe("afkctl wait --for pull-request", () => {
     expect(result.sleeps).toHaveLength(3);
   });
 
-  // 項目と実行は並べて読むので、やり直しの前の、閉じた印のない実行が見えることがある。
+  // タスクと実行は並べて読むので、やり直しの前の、閉じた印のない実行が見えることがある。
   test.each<[string, State, number]>([
     ["todo", { status: "todo" }, 3],
     ["on hold", { status: "on_hold" }, 6],
@@ -1721,7 +1721,7 @@ describe("afkctl wait --json", () => {
         from: "running",
         to: "failed",
         message:
-          "AFK-16 失敗 · 待っても PR を確かめられるようになりません · 項目が失敗しました",
+          "AFK-16 失敗 · 待っても PR を確かめられるようになりません · タスクが失敗しました",
       },
     },
     timeout: {

@@ -43,7 +43,7 @@ async function exists(path: string): Promise<boolean> {
 const script = (shell: Shell, name: string) => join(root, name + "." + shell);
 
 // 偽の `afkctl` が出す候補。種類ごとの `bin/<種類>.tsv` を、そのまま出す。
-const ITEMS = "16\tログインを直す\n12\t別の項目\n";
+const ITEMS = "16\tログインを直す\n12\t別のタスク\n";
 const PRODUCTS =
   "ストア\tacme/store-web\nMy Shop\tacme/shop\nストア 日本\tacme/jp\n";
 
@@ -388,7 +388,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
         "V:16",
         "V:12",
         "D:16  ログインを直す",
-        "D:12  別の項目",
+        "D:12  別のタスク",
       ]);
     },
   );
@@ -400,7 +400,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     "*?[x]",
   ];
 
-  // 敵意のあるタイトルの項目を引く。表示の行と、印のファイルができたかを返す。
+  // 敵意のあるタイトルのタスクを引く。表示の行と、印のファイルができたかを返す。
   async function fetchedTitles() {
     await writeCandidates(
       "item",

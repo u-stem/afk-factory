@@ -20,7 +20,7 @@ describe("deletedMessage", () => {
 
 describe("restoreFailureMessage", () => {
   test.each([
-    ["not_found", "この項目は見つかりません。"],
+    ["not_found", "このタスクは見つかりません。"],
     ["network", "元に戻せませんでした。もう一度お試しください。"],
     ["server", "元に戻せませんでした。もう一度お試しください。"],
   ] as const)("explains the failure (%s)", (reason, expected) => {

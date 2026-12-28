@@ -95,7 +95,7 @@ describe("implementPrompt", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toStartWith(
-      "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
+      "次のタスクを実装し、作業ブランチにコミットまで行ってください。",
     );
   });
 
@@ -722,7 +722,7 @@ describe("revisionPrompt", () => {
       const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
 
       expect(prompt).toStartWith(
-        "次の作業項目は、実装して PR を出してあります。ファクトリーが並べた依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
+        "次のタスクは、実装して PR を出してあります。ファクトリーが並べた依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
       );
     });
 
@@ -740,7 +740,7 @@ describe("revisionPrompt", () => {
       );
 
       expect(prompt).toStartWith(
-        "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、",
+        "次のタスクは、実装して PR を出してあります。人の修正依頼に沿って、",
       );
     });
 
@@ -1392,7 +1392,7 @@ describe("revisionPrompt", () => {
 
     test("does not say that a human asked, because only the factory did", () => {
       expect(promptOf()).toStartWith(
-        "次の作業項目は、実装して PR を出してあります。ファクトリーのレビューの指摘に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
+        "次のタスクは、実装して PR を出してあります。ファクトリーのレビューの指摘に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
       );
     });
 
@@ -1400,7 +1400,7 @@ describe("revisionPrompt", () => {
       expect(
         promptOf({}, "Body.", [{ kind: "screen", body: "Rename it." }]),
       ).toStartWith(
-        "次の作業項目は、実装して PR を出してあります。人の修正依頼と、ファクトリーのレビューの指摘に沿って、",
+        "次のタスクは、実装して PR を出してあります。人の修正依頼と、ファクトリーのレビューの指摘に沿って、",
       );
     });
 
@@ -2747,7 +2747,7 @@ describe("the prompts for the additional sections", () => {
 describe("prTextPrompt", () => {
   test("asks for the parts that were asked for but left out", () => {
     expect(prTextPrompt(BASE, nonce)).toContain(
-      "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ、すべて挙げてください。",
+      "- `omitted` に、タスクで頼まれたが、この PR で入れなかった部分を、1件ずつ、すべて挙げてください。",
     );
   });
 

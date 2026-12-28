@@ -261,7 +261,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/reference/mcp.md", `${startAfterMaxDays}日より先の日時は`],
   [
     "docs/guide/mcp.md",
-    `MCP から足せる、終わっていない項目は、初めは${openItems}件までです`,
+    `MCP から足せる、終わっていないタスクは、初めは${openItems}件までです`,
   ],
   [
     "src/shared/field-error-text.ts",
@@ -325,7 +325,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/factory/limits.md",
-    `終わっていない項目の一覧は、${ASSISTANT_LIMITS.listedItems}件までである`,
+    `終わっていないタスクの一覧は、${ASSISTANT_LIMITS.listedItems}件までである`,
   ],
   [
     "docs/factory/limits.md",
@@ -336,20 +336,20 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `それまでの質問と答え（直近の${ASSISTANT_LIMITS.turns}往復まで）`,
   ],
 
-  // 作業項目の画像の上限(`WORK_ITEM_IMAGE_LIMITS`)
+  // タスクの画像の上限(`WORK_ITEM_IMAGE_LIMITS`)
   [
     "docs/factory/limits.md",
-    `1つの作業項目に付けられる画像は、${WORK_ITEM_IMAGE_LIMITS.count}枚までである`,
+    `1つのタスクに付けられる画像は、${WORK_ITEM_IMAGE_LIMITS.count}枚までである`,
   ],
   ["docs/factory/limits.md", `1枚の大きさは、${imageMib} MiB までである`],
   [
     "docs/reference/data.md",
-    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までなので、1件で最大 ${WORK_ITEM_IMAGE_LIMITS.count * imageMib} MiB 増えます`,
+    `1つのタスクに${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までなので、1件で最大 ${WORK_ITEM_IMAGE_LIMITS.count * imageMib} MiB 増えます`,
   ],
 
   [
     "docs/reference/issues.md",
-    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までです`,
+    `1つのタスクに${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までです`,
   ],
   [
     "docs/reference/issues.md",
@@ -357,7 +357,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/issues.md",
-    `本文に添付した画像も、${WORK_ITEM_IMAGE_LIMITS.count}枚まで、項目の画像として保存します`,
+    `本文に添付した画像も、${WORK_ITEM_IMAGE_LIMITS.count}枚まで、タスクの画像として保存します`,
   ],
 
   // Issue の画像を取る時間の上限(`ISSUE_IMAGE_TIME_LIMITS`)
@@ -376,7 +376,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   [
     "docs/guide/work-items.md",
-    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MB までです`,
+    `1つのタスクに${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MB までです`,
   ],
 
   // 画面の「ドキュメント」に出すページの数。
@@ -402,7 +402,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/auto-run.md",
-    `待つ項目が何件で控えるか | ${defaults.reviewBacklogLimit}件 |`,
+    `待つタスクが何件で控えるか | ${defaults.reviewBacklogLimit}件 |`,
   ],
   [
     "docs/guide/auto-run.md",
@@ -503,7 +503,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/architecture.md",
-    `| 始められる項目 | ${intervalOf("START_INTERVAL_MS") / MS_PER_SECOND}秒ごと |`,
+    `| 始められるタスク | ${intervalOf("START_INTERVAL_MS") / MS_PER_SECOND}秒ごと |`,
   ],
   ...[
     "PULL_REQUEST_INTERVAL_MS",
@@ -527,9 +527,9 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/guide/architecture.md",
     `コメントは、${INTAKE_QUIET_PERIOD_MS / MS_PER_MINUTE}分ほど待ってから`,
   ],
-  ["docs/guide/data.md", `| 削除した項目 | ${retentionDays}日を過ぎると`],
+  ["docs/guide/data.md", `| 削除したタスク | ${retentionDays}日を過ぎると`],
   ["docs/guide/data.md", `中止から${retentionDays}日を過ぎた後`],
-  ["docs/guide/data.md", `削除した項目は、${retentionDays}日の間は戻せます`],
+  ["docs/guide/data.md", `削除したタスクは、${retentionDays}日の間は戻せます`],
   [
     "docs/guide/data.md",
     `空きが増えるのは、${retentionDays}日を過ぎて、完全に消えた後です`,
@@ -565,7 +565,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/guide/setup.md", `http://127.0.0.1:${production}`],
   ["docs/guide/safety.md", `access-keys/${production}`],
 
-  // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
+  // MCP の入口から足せる、終わっていないタスクの上限(`MCP_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/mcp.md",
     `初めは${openItems}件で、設定の「MCP」の「MCP から足せる数」`,
@@ -575,7 +575,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `既定の${openItems}件なら、${openItems * PATTERN_ROUTING_LIMITS.budgetUsd}米ドルほどである`,
   ],
 
-  // Issue から足せる、終わっていない項目の上限(`ISSUE_OPEN_ITEM_LIMIT`)
+  // Issue から足せる、終わっていないタスクの上限(`ISSUE_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/issues.md",
     `初めは${issueOpenItems}件で、設定の「Issue から足せる数」`,

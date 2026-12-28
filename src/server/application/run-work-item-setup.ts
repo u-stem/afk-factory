@@ -24,7 +24,7 @@ import {
   isNoOpCheck,
 } from "@/server/domain/config-rules";
 
-// 初期設定の項目が、変えてよいファイル。
+// 初期設定のタスクが、変えてよいファイル。
 const ALLOWED_PATHS: ReadonlySet<string> = new Set([
   CONFIG_PATH,
   CLAUDE_MD_PATH,
@@ -36,7 +36,7 @@ const MAX_SHOWN_VIOLATIONS = 10;
 // 通常のファイルの mode。シンボリックリンクと実行ファイルは、足させない。
 const REGULAR_FILE_MODE = "100644";
 
-/** 初期設定の項目の検証の結果。 */
+/** 初期設定のタスクの検証の結果。 */
 export type SetupFindings = {
   readonly problems: readonly Problem[];
   /** 検証に使った設定。読めなかったときは、使われない空の設定。 */
@@ -44,7 +44,7 @@ export type SetupFindings = {
 };
 
 /**
- * 初期設定の項目の、エージェントが書いた設定を検証する。
+ * 初期設定のタスクの、エージェントが書いた設定を検証する。
  *
  * 検証するのは、検証のコマンドを流す前に確かめる4つと、流した結果である。
  * - 変えたファイルが、設定のファイルと `CLAUDE.md` だけで、通常のファイルであること。

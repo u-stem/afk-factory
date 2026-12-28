@@ -360,7 +360,7 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
         together([]),
       ),
     ).toBe(
-      "承認すると、要件と設計の両方を承認します。サブ項目を2件足し、この項目はすべての完了を待ちます。",
+      "承認すると、要件と設計の両方を承認します。サブタスクを2件足し、このタスクはすべての完了を待ちます。",
     );
   });
 });
@@ -384,7 +384,9 @@ describe("approvalEffectOf", () => {
           split: { children: [child(1), child(2)], noSplitReason: "" },
         },
       }),
-    ).toBe("承認すると、サブ項目を2件足し、この項目はすべての完了を待ちます。");
+    ).toBe(
+      "承認すると、サブタスクを2件足し、このタスクはすべての完了を待ちます。",
+    );
   });
 
   test("tells both effects in one paragraph, the split first", () => {
@@ -398,7 +400,7 @@ describe("approvalEffectOf", () => {
         },
       }),
     ).toBe(
-      "承認すると、サブ項目を1件足し、この項目はすべての完了を待ちます。承認すると、勧めのある点はその選択肢で進めます。",
+      "承認すると、サブタスクを1件足し、このタスクはすべての完了を待ちます。承認すると、勧めのある点はその選択肢で進めます。",
     );
   });
 

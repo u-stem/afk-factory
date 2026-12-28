@@ -18,18 +18,18 @@ import {
 import { latestImplementationRun } from "@/server/domain/run";
 import { flowOf } from "@/server/domain/work-item";
 
-/** 指摘がなかったレビューの項目を、ファクトリーが完了にする関数と、それを待っているかを答える関数の組。 */
+/** 指摘がなかったレビューのタスクを、ファクトリーが完了にする関数と、それを待っているかを答える関数の組。 */
 export type CleanReviewCompletion = {
   /**
-   * 確認待ちのレビューの項目が、何も見つけず、GitHub に書き終えていれば、完了にする。
+   * 確認待ちのレビューのタスクが、何も見つけず、GitHub に書き終えていれば、完了にする。
    *
-   * 条件を満たさなければ、何もしない。完了にした項目に呼んでも、何もしない。投げない。
+   * 条件を満たさなければ、何もしない。完了にしたタスクに呼んでも、何もしない。投げない。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    */
   readonly complete: (workItemId: string) => void;
   /**
-   * 確認待ちのレビューの項目が、何も見つけておらず、GitHub への投稿が片づくのを待っているかを答える。
+   * 確認待ちのレビューのタスクが、何も見つけておらず、GitHub への投稿が片づくのを待っているかを答える。
    *
    * 投稿が片づけば、`complete` が完了にするので、人の出番ではない。投稿が決まった形で終わらなければ(止めた、下書き、失敗など)、人の出番になる。
    * 「PR のレビュー」か「レビューの投稿」が切れていれば、投稿は来ないので、待っていない。
@@ -37,7 +37,7 @@ export type CleanReviewCompletion = {
    * 確かめるのをやめた投稿(`unknown_expired`)は、期間の中でも、待っていない。
    * 書く直前に先頭が動いた投稿と、動いたか分からない投稿は、完了にならないので、待っていない。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    * @returns 待っていれば true。読めなかったときは false。
    */
   readonly awaitsPost: (workItemId: string) => boolean;
@@ -45,10 +45,10 @@ export type CleanReviewCompletion = {
    * `awaitsPost` のうち、投稿が片づいていないことだけを答える。再レビューと指摘の修正を待っているかは、見ない。
    *
    * ラベルの付け直しが残るレビューも、投稿が片づくまでは待っている。その PR を、投稿の前に、確かめられるとしないためと、人の出番から外すために使う。
-   * 記録の値が正しくないときの例外は、受けない。呼ぶ側(`PullRequestWaits`)が受ける。「待っていない」に変えると、続く材料で、読めない項目を別の待ちと言いうるため。
+   * 記録の値が正しくないときの例外は、受けない。呼ぶ側(`PullRequestWaits`)が受ける。「待っていない」に変えると、続く材料で、読めないタスクを別の待ちと言いうるため。
    *
-   * @param workItemId レビューの項目の ID。
-   * @param runs 項目の実行。新しい順。長い報告を含むので、呼ぶ側が読んだものを使い、読み直さない。
+   * @param workItemId レビューのタスクの ID。
+   * @param runs タスクの実行。新しい順。長い報告を含むので、呼ぶ側が読んだものを使い、読み直さない。
    * @returns 投稿が片づくのを待っていれば true。
    */
   readonly postPending: (workItemId: string, runs: readonly Run[]) => boolean;
@@ -59,10 +59,10 @@ export type CleanReviewCompletion = {
 const UNSETTLED_POSTS: readonly ReviewPostState[] = ["posting", "unknown"];
 
 /**
- * 指摘がなかったレビューの項目を、ファクトリーが完了にするユースケースを作る。
+ * 指摘がなかったレビューのタスクを、ファクトリーが完了にするユースケースを作る。
  *
  * 次をすべて満たすときだけ、確認待ちから完了へ移す。
- * - 人が「完了にする」を押せる項目と実行である(`judgeConfirm`)。最新の実行が成功で、報告を持ち、確認待ちである
+ * - 人が「完了にする」を押せるタスクと実行である(`judgeConfirm`)。最新の実行が成功で、報告を持ち、確認待ちである
  * - 報告が、最後まで終えた決まった形で、省いたものがなく、指摘がない(`hasNoFindings`)。確かめていないこと(`unverified`)が残っていても、完了にする
  * - レビューが GitHub に書き終えている(投稿の状態が `posted`)。下書き、止めた、投稿しなかった、失敗は含まない
  * - 書く直前に、PR の先頭が、レビューした版から動いていない(`ReviewPost.headMoved` が false)。動いた先頭は、誰もレビューしておらず、完了は戻せないため。分からない投稿(null)は、完了にしない
@@ -71,9 +71,9 @@ const UNSETTLED_POSTS: readonly ReviewPostState[] = ["posting", "unknown"];
  * 書き込みは、人の完了と同じ移し方(`WorkItemRepository.finish`)で、状態を確認待ちに決めて書く。状態が変わっていれば、書かない。
  * 履歴の担い手はファクトリーで、理由は `review_clean` である。人の完了(`confirmed`)と区別できる。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
- * 失敗しても、投稿も実行も失敗にしない。項目は確認待ちのまま残り、人が完了にできる。
+ * 失敗しても、投稿も実行も失敗にしない。タスクは確認待ちのまま残り、人が完了にできる。
  *
- * @param deps 作業項目と実行と PR の記録と投稿の記録の保存先、指摘の修正の待ち、設定、時刻の ports。
+ * @param deps タスクと実行と PR の記録と投稿の記録の保存先、指摘の修正の待ち、設定、時刻の ports。
  *   `onError` は、例外の記録の出し先。保存先の例外の文には、行の値が入ることがあるので、名前だけを書く。
  * @returns 完了にする関数と、投稿が片づくのを待っているかを答える関数。
  */
@@ -89,7 +89,7 @@ export function createCleanReviewCompletion(deps: {
   readonly onError: (error: unknown) => void;
 }): CleanReviewCompletion {
   // 軽い条件を満たすレビューの、最新の実行。満たさなければ undefined。
-  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告に指摘がないかを確かめる。
+  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューのタスクで、報告に指摘がないかを確かめる。
   // `runs` は、呼ぶ側が読んだ実行。省くと、要るときに読む。
   function findingFreeRunOf(workItemId: string, runs?: readonly Run[]) {
     const item = deps.workItems.findById(workItemId);
@@ -101,7 +101,7 @@ export function createCleanReviewCompletion(deps: {
     const judged = judgeConfirm({
       item,
       latestRun: latest,
-      // レビューの項目は、マージの後の CI を待たない。
+      // レビューのタスクは、マージの後の CI を待たない。
       postMergeProblem: null,
       seenRunId: latest.id,
     });
@@ -117,7 +117,7 @@ export function createCleanReviewCompletion(deps: {
     workItemId: string,
     findingFree: NonNullable<ReturnType<typeof findingFreeRunOf>>,
   ): boolean {
-    // 付け直しの再レビューも、受け取り待ちの再レビューも、この項目を着手待ちに戻す。完了にすると、始まらない。
+    // 付け直しの再レビューも、受け取り待ちの再レビューも、このタスクを着手待ちに戻す。完了にすると、始まらない。
     const target = deps.pullRequests.findByWorkItem(workItemId);
     if (
       target !== undefined &&

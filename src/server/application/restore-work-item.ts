@@ -7,12 +7,12 @@ type RestoreWorkItemResult =
 export type RestoreWorkItem = (id: string) => RestoreWorkItemResult;
 
 /**
- * 作業項目の削除の印を外すユースケースを作る。
+ * タスクの削除の印を外すユースケースを作る。
  *
- * 印のない項目でも成功にする。「元に戻す」を2度押しても、失敗を出さないため。
+ * 印のないタスクでも成功にする。「元に戻す」を2度押しても、失敗を出さないため。
  *
  * @param deps 保存先と、時刻の ports。
- * @returns 外したら成功を、項目がないか完全に消してあれば `not_found` を返す関数。
+ * @returns 外したら成功を、タスクがないか完全に消してあれば `not_found` を返す関数。
  */
 export function createRestoreWorkItem(deps: {
   readonly repository: WorkItemRepository;

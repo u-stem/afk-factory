@@ -1,5 +1,5 @@
 /**
- * 「実行が途切れました · 自動で再開します」を見せる見本。ファクトリーが止まって一時停止になった項目を、見本の DB に足す。
+ * 「実行が途切れました · 自動で再開します」を見せる見本。ファクトリーが止まって一時停止になったタスクを、見本の DB に足す。
  *
  * ファクトリーが止まった一時停止は、自動進行が入っていれば、枠が空くとすぐに自分で再開する。
  * 見せるには、枠を別の実行が使っている間に足す。枠が空いている間に足すと、足した直後に再開する。
@@ -13,7 +13,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const MINUTE_MS = 60 * 1000;
 
-/** 項目の ID と、置く先。プロダクトの ID と、そのプロダクトに登録したリポジトリの正式な表記。 */
+/** タスクの ID と、置く先。プロダクトの ID と、そのプロダクトに登録したリポジトリの正式な表記。 */
 export type StoppedTarget = {
   readonly id: string;
   readonly productId: string;
@@ -21,13 +21,13 @@ export type StoppedTarget = {
 };
 
 /**
- * 見本の DB に、ファクトリーが止まって一時停止になった項目と、その実行を足す。
+ * 見本の DB に、ファクトリーが止まって一時停止になったタスクと、その実行を足す。
  *
  * 実行は、実装の途中で止まった形にする。自分で再開した回数は、0回である。
  *
  * @param db 見本の DB の接続。
  * @param now 今の時刻。止まった時刻は、ここから少し遡る。
- * @param target 項目の ID と、置く先。
+ * @param target タスクの ID と、置く先。
  */
 export function seedStoppedItem(
   db: AppDatabase,

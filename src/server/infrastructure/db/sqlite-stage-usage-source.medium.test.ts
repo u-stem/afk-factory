@@ -61,7 +61,7 @@ const spend = (costUsd: number, activeMs = costUsd * 1000): Spend => ({
   activeMs,
 });
 
-// 作業項目は1つだけで、実行の ID の順が、新しさの順である。
+// タスクは1つだけで、実行の ID の順が、新しさの順である。
 function addRun(id: string) {
   createSqliteRunRepository(db).add({
     extensionRepository: null,

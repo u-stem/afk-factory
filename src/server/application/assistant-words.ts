@@ -31,13 +31,13 @@ export const STATUS_WORDS: Readonly<Record<WorkItemStatus, string>> = {
   in_review: "確認待ち",
   reported: "確認待ち",
   merge_checking: "マージ後の CI 待ち",
-  awaiting_children: "サブ項目の完了待ち",
+  awaiting_children: "サブタスクの完了待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",
 };
 
-/** 項目に着手できない理由の文。 */
+/** タスクに着手できない理由の文。 */
 export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   no_product: "プロダクトを選んでください",
   no_repository: "プロダクトにリポジトリがありません",
@@ -52,7 +52,7 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
-  predecessor_unmerged: "前のサブ項目の PR がマージされるのを待っています",
+  predecessor_unmerged: "前のサブタスクの PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
@@ -157,7 +157,7 @@ export const IDLE_WORDS: Readonly<Record<StartIdleReason, string>> = {
   gh_token_rejected:
     "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
   gh_unexpected: "GitHub の答えを読めませんでした",
-  nothing_to_start: "着手できる項目がありません",
+  nothing_to_start: "着手できるタスクがありません",
 };
 
 const POST_MERGE_WORDS: Readonly<Record<PostMergeProblem, string>> = {

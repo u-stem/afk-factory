@@ -1,7 +1,7 @@
 /**
- * サーバーが止まっている間に、作業項目を開いたときの見え方を確かめる。
+ * サーバーが止まっている間に、タスクを開いたときの見え方を確かめる。
  *
- * 前に開いた項目は、前の内容で開く。初めての項目は、前の画面のまま待ち、戻ったら開く。長引いたら、待っていることを伝える。
+ * 前に開いたタスクは、前の内容で開く。初めてのタスクは、前の画面のまま待ち、戻ったら開く。長引いたら、待っていることを伝える。
  * サーバーは止めず、ブラウザの側で要求を落とす。共有のサーバーの状態は変えない。
  * 決まりの SSOT は docs/ui/principles.md の「サーバーが止まっている間」にある。
  */
@@ -84,14 +84,14 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 // 前の画面のまま待っていること。
 async function expectWaiting(page: Page) {
   await expect(page.getByRole("progressbar")).toBeVisible();
-  await expect(heading(page)).toHaveText("作業項目");
+  await expect(heading(page)).toHaveText("タスク");
 }
 
 async function openList(page: Page) {
   // 長い待ちを、時計を進めて確かめるため。進めない間は、ふつうに進む。
   await page.clock.install();
   await page.goto("/");
-  await expect(heading(page)).toHaveText("作業項目");
+  await expect(heading(page)).toHaveText("タスク");
   const row = page.getByRole("main").locator('a[href^="/items/"]').first();
   await expect(row).toBeVisible();
   return row;
@@ -107,10 +107,10 @@ test.describe("while an update stops the server", () => {
     const row = await openList(page);
     const neverFails = await watchFor(page, ERROR);
     await row.click();
-    await expect(heading(page)).not.toHaveText("作業項目");
+    await expect(heading(page)).not.toHaveText("タスク");
     const title = await heading(page).innerText();
     await page.goBack();
-    await expect(heading(page)).toHaveText("作業項目");
+    await expect(heading(page)).toHaveText("タスク");
     server.stop();
 
     await row.click();
@@ -118,7 +118,7 @@ test.describe("while an update stops the server", () => {
     await expect(heading(page)).toHaveText(title, { timeout: 2000 });
 
     await page.goBack();
-    await expect(heading(page)).toHaveText("作業項目", { timeout: 2000 });
+    await expect(heading(page)).toHaveText("タスク", { timeout: 2000 });
     await neverFails();
   });
 
@@ -134,7 +134,7 @@ test.describe("while an update stops the server", () => {
     await expectWaiting(page);
     server.start();
 
-    await expect(heading(page)).not.toHaveText("作業項目");
+    await expect(heading(page)).not.toHaveText("タスク");
     await expect(page).toHaveURL(/\/items\//);
     await neverFails();
   });
@@ -181,7 +181,7 @@ test.describe("while an update stops the server", () => {
     const server = await serverOf(page, update);
     const row = await openList(page);
     await row.click();
-    await expect(heading(page)).not.toHaveText("作業項目");
+    await expect(heading(page)).not.toHaveText("タスク");
     const title = await heading(page).innerText();
     server.stop();
 
@@ -202,7 +202,7 @@ test.describe("while an update stops the server", () => {
     const server = await serverOf(page, { kind: "current" });
     const row = await openList(page);
     await row.click();
-    await expect(heading(page)).not.toHaveText("作業項目");
+    await expect(heading(page)).not.toHaveText("タスク");
     server.stop();
     await page.getByRole("link", { name: "作業ログ", exact: true }).click();
     await expect(page.getByRole("progressbar")).toBeVisible();
@@ -255,7 +255,7 @@ test.describe("when no update explains the silence", () => {
     await expectWaiting(page);
     server.start();
 
-    await expect(heading(page)).not.toHaveText("作業項目");
+    await expect(heading(page)).not.toHaveText("タスク");
     await neverFails();
   });
 });

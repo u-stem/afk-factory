@@ -14,7 +14,7 @@ import type { QuotedMessage } from "@/client/lib/quoted-message";
 const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お試しください。";
 
 /**
- * プロダクトを消したことを知らせる文(`「<名前>」を削除しました`)。作業項目と同じく、名前をかぎ括弧で囲む。
+ * プロダクトを消したことを知らせる文(`「<名前>」を削除しました`)。タスクと同じく、名前をかぎ括弧で囲む。
  *
  * 名前と後ろの文を分けて返す。長い名前でも、トーストが名前だけを切り、「削除しました」を残せるようにするため。
  *
@@ -41,11 +41,11 @@ export function deleteConfirmationTitle(name: string): string {
 /**
  * プロダクトを消す前の確認のダイアログの説明。
  *
- * @param workItemCount 属する作業項目のうち、生きているものの数。1 以上。
- * @returns 未定になる作業項目の数を伝える文。
+ * @param workItemCount 属するタスクのうち、生きているものの数。1 以上。
+ * @returns 未定になるタスクの数を伝える文。
  */
 export function unassignedWorkItemsMessage(workItemCount: number): string {
-  return `${workItemCount}件の作業項目が未定になります。`;
+  return `${workItemCount}件のタスクが未定になります。`;
 }
 
 /** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
@@ -212,13 +212,13 @@ export function reloadsOnExtensionRestoreFailure(
 }
 
 /**
- * 作業の途中の項目が使うリポジトリを、外そうとしたときの文。
+ * 作業の途中のタスクが使うリポジトリを、外そうとしたときの文。
  *
  * 作業の途中とは、進行中、一時停止、確認待ちと、元に戻すと一時停止に戻る中止である(docs/ui/products.md)。
  * 状態を並べないのは、トーストの2行に収め、「外せません」まで見せるため。
  */
 export const REPOSITORY_IN_USE_MESSAGE =
-  "作業の途中の項目が使っているので外せません。";
+  "作業の途中のタスクが使っているので外せません。";
 
 /**
  * リポジトリを外す前の確認のダイアログの見出し。
@@ -233,11 +233,11 @@ export function removeRepositoryConfirmationTitle(fullName: string): string {
 /**
  * リポジトリを外す前の確認のダイアログの説明。
  *
- * @param workItemCount リポジトリを使う、着手待ち、失敗、マージ後の CI 待ちの作業項目の数。1 以上。
- * @returns 外した後に起きることと、その作業項目の数を伝える文。
+ * @param workItemCount リポジトリを使う、着手待ち、失敗、マージ後の CI 待ちのタスクの数。1 以上。
+ * @returns 外した後に起きることと、そのタスクの数を伝える文。
  */
 export function removeRepositoryConfirmationMessage(
   workItemCount: number,
 ): string {
-  return `着手待ち、失敗、マージ後の CI 待ちの${workItemCount}件の作業項目がこのリポジトリを選んでいます。外すと、着手待ちと失敗の項目はリポジトリを選び直すまで始まりません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。`;
+  return `着手待ち、失敗、マージ後の CI 待ちの${workItemCount}件のタスクがこのリポジトリを選んでいます。外すと、着手待ちと失敗のタスクはリポジトリを選び直すまで始まりません。マージ後の CI 待ちのタスクは、CI を待たずに完了になります。`;
 }

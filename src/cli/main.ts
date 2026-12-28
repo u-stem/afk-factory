@@ -23,7 +23,7 @@ import { runCli } from "@/cli/run";
 import { isGuarded } from "@/cli/service/signal-guard";
 import { readVersion } from "@/cli/version";
 
-// ループバックへの通信を、環境のプロキシに通さない。作業項目の内容を、プロキシに渡さないため(`proxy.ts`)。
+// ループバックへの通信を、環境のプロキシに通さない。タスクの内容を、プロキシに渡さないため(`proxy.ts`)。
 // `fetch` を呼ぶ前に設定する。
 Object.assign(process.env, loopbackNoProxy(process.env));
 

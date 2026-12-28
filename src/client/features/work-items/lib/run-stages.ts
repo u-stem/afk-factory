@@ -23,7 +23,7 @@ const REJECTED_KINDS: ReadonlySet<Run["failureKind"]> = new Set([
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。
  *
- * 並びはデータで渡す。項目のパターンから作る(`runStagesOf`)が、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
+ * 並びはデータで渡す。タスクのパターンから作る(`runStagesOf`)が、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
  */
 export type RunStage = {
   readonly id: string;
@@ -44,7 +44,7 @@ function stageIdOf(phase: RunPhase): Exclude<RunPhase, "fixing"> {
  * 同じ段階の部品が続けば、1つにまとめる(PR 前のレビューと PR)。まとめた部品の `alsoAt` も、1つにまとめる。先に持った値を残す。
  * 先頭と別の段階にも動く部品は、その段階を `alsoAt` に持つ(レビューの、動かして確かめる段階)。
  *
- * @param kind 作業項目の種別。段階の名前を決める。
+ * @param kind タスクの種別。段階の名前を決める。
  * @param parts 工程の部品の並び。
  */
 export function stagesOfParts(
@@ -76,16 +76,16 @@ export function stagesOfParts(
 const STAGES_OF = new Map<string, readonly RunStage[]>();
 
 /**
- * 項目が通る、段階の並び。
+ * タスクが通る、段階の並び。
  *
- * 項目のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
+ * タスクのパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
  * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。
  * ほかは、準備、実装、検証、PR の4つ。要件から始めるパターン(`requirements_first`)は、準備の後に要件が、設計から始めるパターン(`design_first`)は、準備の後に設計が入る。
  * 両方を書くパターン(`requirements_design_first`)は、準備の後に、要件、設計の順で入る。
  * 同じ種別とパターンには、同じ並びを返す。
  *
- * @param kind 作業項目の種別。段階の名前を決める。
- * @param pattern 項目が使うパターン(`patternOf`)。
+ * @param kind タスクの種別。段階の名前を決める。
+ * @param pattern タスクが使うパターン(`patternOf`)。
  */
 export function runStagesOf(
   kind: WorkItemKind,
@@ -102,10 +102,10 @@ export function runStagesOf(
 /**
  * 実行が通った、段階の並び。
  *
- * 実行が始めたときに決めたパターンで作る。項目のパターンは、実行の間に選び直せるので、今の項目のパターンでは作らない。
+ * 実行が始めたときに決めたパターンで作る。タスクのパターンは、実行の間に選び直せるので、今のタスクのパターンでは作らない。
  * 実行がパターンを持たなければ(記録を足す前の実行)、種別の既定のパターンの並びになる。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  * @param run 実行の、始めたときに決めたパターン。
  */
 export function runStagesOfRun(

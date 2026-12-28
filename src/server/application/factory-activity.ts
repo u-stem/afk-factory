@@ -4,7 +4,7 @@ import type { RunControl } from "@/server/application/run-control";
 
 /** ファクトリーが、今、動いているか。 */
 export type FactoryActivity = {
-  /** 実行が進行中か。持ち主の項目がある進行中の実行が、1つでもあれば真。持ち主の項目がない実行は、数えない。 */
+  /** 実行が進行中か。持ち主のタスクがある進行中の実行が、1つでもあれば真。持ち主のタスクがない実行は、数えない。 */
   readonly running: () => boolean;
   /**
    * サーバーが始めたものが、何か動いているか。
@@ -22,14 +22,14 @@ export type FactoryActivity = {
  * ファクトリーの状態(`Factory.running` と `Factory.inFlight`)と、画面から始めた更新の待ち(`createUpdateRun`)が、同じ答えを使う。
  * 更新の待ちが、状態に出す答えと違う答えで待つと、画面が「動いていない」と示したまま、待ち続けるため。
  *
- * @param deps 実行、作業項目、実行の流れ、子のプロセス、始めた仕事を読む口。
+ * @param deps 実行、タスク、実行の流れ、子のプロセス、始めた仕事を読む口。
  */
 export function createFactoryActivity(deps: {
   /** 進行中の実行。`RunRepository` が満たす。 */
   readonly runs: {
     readonly listRunning: () => readonly { readonly workItemId: string }[];
   };
-  /** 実行の持ち主の項目があるかを知るための読み。`WorkItemRepository` が満たす。 */
+  /** 実行の持ち主のタスクがあるかを知るための読み。`WorkItemRepository` が満たす。 */
   readonly workItems: {
     readonly findById: (id: string) => object | undefined;
   };

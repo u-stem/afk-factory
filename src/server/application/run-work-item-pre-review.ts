@@ -127,7 +127,7 @@ function approvedMeasureOf(context: RunContext): ApprovedMeasure {
   return documentApproved(requirements) ? requirements : NO_MEASURE;
 }
 
-// 設計で分けたサブ項目なら、親の要件の分を足した物差し。
+// 設計で分けたサブタスクなら、親の要件の分を足した物差し。
 function measureOf(context: RunContext): ApprovedMeasure {
   const { deps, item } = context;
   return withParentMeasure(deps, item.id, approvedMeasureOf(context));
@@ -148,7 +148,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行が検証の直しでコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
- * 設計で分けたサブ項目は、レビューに着いたことを、先に記録する。最後に着いたサブ項目のレビューには、ほかのサブ項目の変更も渡す(`collectCombinedChanges`)。
+ * 設計で分けたサブタスクは、レビューに着いたことを、先に記録する。最後に着いたサブタスクのレビューには、ほかのサブタスクの変更も渡す(`collectCombinedChanges`)。
  * 指摘を直したコミット(直しの記録が、直した後の先頭として持つもの)は、レビューしない。直した後は、もう一度レビューしない(`fixPrePrFindings`)。
  *
  * 次の場合は、レビューせず、理由を付けて見送りを記録する(`prePrReviewSkipReason`)。
@@ -159,7 +159,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * 変えた行の、生き残った変異を、レビューの頼みに渡す。流せなくても、レビューは進む。
  * レビューの対象でない実行と、見送った実行は、コマンドを流さず、流さなかった理由だけを、ミューテーションテストの記録に残す(`recordReviewNotRun`)。
  *
- * レビューは、読む道具だけの、新しいセッションで行う。渡すのは、作業項目のタイトルと説明、承認した受け入れ条件、変更のパッチのファイル、通った検証の名前、生き残った変異である。
+ * レビューは、読む道具だけの、新しいセッションで行う。渡すのは、タスクのタイトルと説明、承認した受け入れ条件、変更のパッチのファイル、通った検証の名前、生き残った変異である。
  * 検証の名前は、実装の実行が、このコミットで通したものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
  * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
  * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
@@ -185,7 +185,7 @@ export async function reviewBeforePullRequest(
   verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
-  // レビューを見送っても、着いたことは残す。残さないと、ほかのサブ項目が、最後のサブ項目にならない。
+  // レビューを見送っても、着いたことは残す。残さないと、ほかのサブタスクが、最後のサブタスクにならない。
   const siblings = recordChildArrival(context, head);
   // 指摘を直した先頭は、レビューも直しも済んでいる。一時停止の後に、同じ実行が、直したコミットで入り直しても、レビューをやり直さない。
   if (hasFixedHead(deps.prePrReviews.listFixesByRun(run.id), head)) return;

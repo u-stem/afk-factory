@@ -259,7 +259,7 @@ export function unstructuredInvestigationReport(
   return undefined;
 }
 
-/** `judgeConfirm` が見る、項目と最新の実行と、マージの後の問題。 */
+/** `judgeConfirm` が見る、タスクと最新の実行と、マージの後の問題。 */
 type ConfirmInput = {
   readonly item: {
     readonly kind: WorkItemKind;
@@ -275,20 +275,20 @@ type ConfirmInput = {
         readonly prNumber: number | null;
       }
     | undefined;
-  /** マージのコミットの CI を待つ項目の、人に知らせる問題(`postMergeProblemOf`)。ない項目は null。 */
+  /** マージのコミットの CI を待つタスクの、人に知らせる問題(`postMergeProblemOf`)。ないタスクは null。 */
   readonly postMergeProblem: PostMergeProblem | null;
 };
 
 /**
- * 項目を、人が今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
+ * タスクを、人が今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
  *
  * 次のどちらかを満たすときだけ、完了にしてよい。
- * - 調査かレビューの流れの項目で、確認待ちである。最新の実行が成功で、その流れの報告(調査は調査報告、レビューはレビュー報告)を持ち、PR を持たない
- * - 実装の流れの項目で、マージのコミットの CI を待っていて、人に知らせる問題(CI の失敗か、終わらないまま長さが過ぎた)がある。PR を作った最新の実行がある
+ * - 調査かレビューの流れのタスクで、確認待ちである。最新の実行が成功で、その流れの報告(調査は調査報告、レビューはレビュー報告)を持ち、PR を持たない
+ * - 実装の流れのタスクで、マージのコミットの CI を待っていて、人に知らせる問題(CI の失敗か、終わらないまま長さが過ぎた)がある。PR を作った最新の実行がある
  *
  * 画面が「完了にする」を出すかと、画面が送る実行の ID に使う。
  *
- * @param input 項目の種別と状態、最新の実行。
+ * @param input タスクの種別と状態、最新の実行。
  * @returns 実行の ID。完了にしてよくなければ undefined。
  */
 export function confirmableRunId(input: ConfirmInput): string | undefined {
@@ -321,7 +321,7 @@ export function confirmableRunId(input: ConfirmInput): string | undefined {
  * 満たしたうえで、人が見た実行が最新の実行と違えば `run_changed`。
  * やり直した後の新しい結果を、古い画面が、読まないまま完了にしないため。
  *
- * @param input 項目の種別と状態、最新の実行、マージの後の問題、人が見た実行の ID。
+ * @param input タスクの種別と状態、最新の実行、マージの後の問題、人が見た実行の ID。
  * @returns 完了にしてよければ、完了にする実行の ID。よくなければ理由。
  */
 export function judgeConfirm(

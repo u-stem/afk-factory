@@ -11,10 +11,10 @@ const COMPLETION_TIMEOUT_MS = 400;
 // 候補の説明に出すタイトルの幅。
 const NOTE_WIDTH = 40;
 
-// 中止した項目を探すときに読む、終わった項目の件数。補完を遅くしないよう、新しいものだけを読む。
+// 中止したタスクを探すときに読む、終わったタスクの件数。補完を遅くしないよう、新しいものだけを読む。
 const FINISHED_LIMIT = 100;
 
-// 作業項目の候補の1行。番号と、タイトルを添える。
+// タスクの候補の1行。番号と、タイトルを添える。
 function itemLine(item: {
   readonly number: number;
   readonly title: string;
@@ -22,7 +22,7 @@ function itemLine(item: {
   return `${item.number}\t${truncate(toOneLine(item.title), NOTE_WIDTH)}`;
 }
 
-// 終わっていない項目。`statuses` を渡すと、そのどれかの状態の項目だけにする。
+// 終わっていないタスク。`statuses` を渡すと、そのどれかの状態のタスクだけにする。
 async function unfinishedItems(
   context: Context,
   statuses?: readonly WorkItemStatus[],
@@ -33,7 +33,7 @@ async function unfinishedItems(
   );
 }
 
-// 終わった項目のうち、`status` の項目。終わった項目の新しいものから探す。
+// 終わったタスクのうち、`status` のタスク。終わったタスクの新しいものから探す。
 async function finishedItems(context: Context, status: "canceled" | "done") {
   const page = toSafe(
     await context.api.listFinishedWorkItems({
@@ -57,8 +57,8 @@ async function productLines(context: Context): Promise<string[]> {
   });
 }
 
-// やり直せる項目。失敗した項目と、入力待ちの項目と、確認待ちの調査(`reported`)と、中止した項目。片方を引けなくても、引けた方は出す。
-// サブ項目に分けた親は、中止にしても、サーバーがやり直しを断る(`split_not_retryable`)ので、出さない。
+// やり直せるタスク。失敗したタスクと、入力待ちのタスクと、確認待ちの調査(`reported`)と、中止したタスク。片方を引けなくても、引けた方は出す。
+// サブタスクに分けた親は、中止にしても、サーバーがやり直しを断る(`split_not_retryable`)ので、出さない。
 async function retryableLines(context: Context): Promise<string[]> {
   const [failed, canceled] = await Promise.allSettled([
     unfinishedItems(context, ["failed", "awaiting_input", "reported"]),

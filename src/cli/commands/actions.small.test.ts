@@ -21,13 +21,13 @@ const ITEM = summary({
 const OTHER = summary({
   id: "0192ce07-0000-7000-8000-000000000012",
   number: 12,
-  title: "別の項目",
+  title: "別のタスク",
 });
 
 const THIRD = summary({
   id: "0192ce07-0000-7000-8000-000000000020",
   number: 20,
-  title: "三つ目の項目",
+  title: "三つ目のタスク",
 });
 
 const LISTS: Record<string, Route> = {
@@ -153,9 +153,11 @@ describe("the commands that change the status", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      ["afkctl: この項目はいま保留にできません。", "  今の状態: 失敗", ""].join(
-        "\n",
-      ),
+      [
+        "afkctl: このタスクはいま保留にできません。",
+        "  今の状態: 失敗",
+        "",
+      ].join("\n"),
     ]);
   });
 
@@ -174,7 +176,7 @@ describe("the commands that change the status", () => {
       });
 
       expect(result.stderr.split("\n")[0]).toBe(
-        "afkctl: この項目はいま保留にできません。",
+        "afkctl: このタスクはいま保留にできません。",
       );
     },
   );
@@ -196,7 +198,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
   const PAUSED = summary({
     id: "0192ce07-0000-7000-8000-000000000031",
     number: 31,
-    title: "設計を待つ項目",
+    title: "設計を待つタスク",
     status: "paused",
   });
   const REFUSED = json({ error: "Conflict", reason: "not_resumable" }, 409);
@@ -234,7 +236,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: この項目は設計の確認を待っています。",
+        "afkctl: このタスクは設計の確認を待っています。",
         "  承認は、画面の「この設計で進める」で行います",
         "",
       ].join("\n"),
@@ -269,7 +271,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
 
     expect(result.stderr).toBe(
       [
-        "afkctl: この項目は設計の確認を待っています。",
+        "afkctl: このタスクは設計の確認を待っています。",
         "  承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。",
         "",
       ].join("\n"),
@@ -283,7 +285,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: AFK-31 「設計を待つ項目」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
+      "afkctl: AFK-31 「設計を待つタスク」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
     );
   });
 
@@ -305,7 +307,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目はいま再開できません。",
+      "afkctl: このタスクはいま再開できません。",
     );
   });
 
@@ -331,7 +333,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     const result = await cli(["resume", "31"], routes(runs));
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目はいま再開できません。",
+      "afkctl: このタスクはいま再開できません。",
     );
   });
 
@@ -342,7 +344,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目はいま再開できません。",
+      "afkctl: このタスクはいま再開できません。",
     );
   });
 });
@@ -351,7 +353,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
   const PAUSED = summary({
     id: "0192ce07-0000-7000-8000-000000000031",
     number: 31,
-    title: "要件を待つ項目",
+    title: "要件を待つタスク",
     status: "paused",
   });
   const routes = (runs: Route): Record<string, Route> => ({
@@ -387,7 +389,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: この項目は要件の確認を待っています。",
+        "afkctl: このタスクは要件の確認を待っています。",
         "  承認は、画面の「この要件で進める」で行います",
         "",
       ].join("\n"),
@@ -412,7 +414,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目はいま再開できません。",
+      "afkctl: このタスクはいま再開できません。",
     );
   });
 });
@@ -421,7 +423,7 @@ describe("resume, given an item that waits for the approval of changes to the wo
   const PAUSED = summary({
     id: "0192ce07-0000-7000-8000-000000000032",
     number: 32,
-    title: "ワークフローを待つ項目",
+    title: "ワークフローを待つタスク",
     status: "paused",
   });
   const routes = (): Record<string, Route> => ({
@@ -455,7 +457,7 @@ describe("resume, given an item that waits for the approval of changes to the wo
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: この項目はワークフローの変更の確認を待っています。",
+        "afkctl: このタスクはワークフローの変更の確認を待っています。",
         "  承認は、画面の「承認して進める」で行います",
         "",
       ].join("\n"),
@@ -476,7 +478,7 @@ describe("retry of an item split into children", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "afkctl: サブ項目に分けた項目はやり直せません。\n  サブ項目をやり直すか、新しい項目を足してください。\n",
+      "afkctl: サブタスクに分けたタスクはやり直せません。\n  サブタスクをやり直すか、新しいタスクを足してください。\n",
     ]);
   });
 
@@ -488,7 +490,7 @@ describe("retry of an item split into children", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: AFK-16 「ログインを直す」: サブ項目に分けた項目はやり直せません。（サブ項目をやり直すか、新しい項目を足してください。）",
+      "afkctl: AFK-16 「ログインを直す」: サブタスクに分けたタスクはやり直せません。（サブタスクをやり直すか、新しいタスクを足してください。）",
     );
   });
 });
@@ -511,7 +513,7 @@ describe("the commands that change the status, given several items", () => {
       0,
       [
         "AFK-16 「ログインを直す」を保留にしました。",
-        "AFK-12 「別の項目」を保留にしました。",
+        "AFK-12 「別のタスク」を保留にしました。",
         "",
       ].join("\n"),
       "保留を解くには: afkctl release 16 12\n",
@@ -549,7 +551,7 @@ describe("the commands that change the status, given several items", () => {
     ]).toEqual([
       1,
       [],
-      "afkctl: 指定を解けない項目があるので何も変えていません。",
+      "afkctl: 指定を解けないタスクがあるので何も変えていません。",
     ]);
   });
 
@@ -561,7 +563,7 @@ describe("the commands that change the status, given several items", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      "AFK-12 「別の項目」を保留にしました。\n",
+      "AFK-12 「別のタスク」を保留にしました。\n",
       [
         "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
         "保留を解くには: afkctl release 12",
@@ -583,7 +585,7 @@ describe("the commands that change the status, given several items", () => {
       "",
       [
         "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
-        "afkctl: AFK-12 「別の項目」: 見つかりません。（別の画面で削除されたかもしれません。）",
+        "afkctl: AFK-12 「別のタスク」: 見つかりません。（別の画面で削除されたかもしれません。）",
         "",
       ].join("\n"),
     ]);
@@ -657,7 +659,7 @@ describe("afkctl delete", () => {
       0,
       [
         "AFK-16 「ログインを直す」を削除しました。",
-        "AFK-12 「別の項目」を削除しました。",
+        "AFK-12 「別のタスク」を削除しました。",
         "",
       ].join("\n"),
       `30日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
@@ -738,7 +740,7 @@ describe("afkctl restore", () => {
       ...ROUTES,
       [`POST /api/work-items/${OTHER.id}/restore`]: noContent(),
       [`GET /api/work-items/${OTHER.id}`]: json(
-        detail({ id: OTHER.id, number: 12, title: "別の項目" }),
+        detail({ id: OTHER.id, number: 12, title: "別のタスク" }),
       ),
     });
 
@@ -746,7 +748,7 @@ describe("afkctl restore", () => {
       0,
       [
         "AFK-16 「ログインを直す」を元に戻しました。",
-        "AFK-12 「別の項目」を元に戻しました。",
+        "AFK-12 「別のタスク」を元に戻しました。",
         "",
       ].join("\n"),
     ]);
@@ -804,7 +806,7 @@ describe("afkctl restore", () => {
       1,
       "AFK-16 「ログインを直す」を元に戻しました。\n",
       [
-        `afkctl: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していない項目です。）`,
+        `afkctl: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していないタスクです。）`,
         "afkctl: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),

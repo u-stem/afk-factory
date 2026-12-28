@@ -808,7 +808,7 @@ describe("nextSession", () => {
         resume: null,
         jsonSchema: null,
         prompt:
-          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューで書いた指摘に、返信がありました。",
+          "次のタスクは、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューで書いた指摘に、返信がありました。",
       }).replyRereview,
     ).toBe(true);
   });
@@ -827,7 +827,7 @@ describe("nextSession", () => {
       nextSession(undefined, {
         resume: null,
         jsonSchema: null,
-        prompt: "次の作業項目は、PR #1 のレビューです。",
+        prompt: "次のタスクは、PR #1 のレビューです。",
       }).replyRereview,
     ).toBeUndefined();
   });

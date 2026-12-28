@@ -16,7 +16,7 @@ import {
 
 type Post = NonNullable<ReviewPostView["post"]>;
 
-// 「やり直す」を押せない画面(完了の項目)を、既定にする。押せる画面は、`canRetry` で渡す。
+// 「やり直す」を押せない画面(完了のタスク)を、既定にする。押せる画面は、`canRetry` で渡す。
 function reviewPostFacts(post: ReviewPostView, canRetry = false) {
   return factsOf(post, canRetry);
 }

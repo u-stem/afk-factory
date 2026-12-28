@@ -1,11 +1,11 @@
-/** 項目の今の PR の番号と URL。 */
+/** タスクの今の PR の番号と URL。 */
 export type CurrentPullRequest = {
   readonly number: number;
   readonly url: string;
 };
 
 /**
- * 項目の今の PR を決める。今の実行(`currentRunOf`)の PR で、詳細の右の欄の「PR」に出す。
+ * タスクの今の PR を決める。今の実行(`currentRunOf`)の PR で、詳細の右の欄の「PR」に出す。
  * 状況のタブでは、同じ PR の回のリンクを省く(`attemptPullRequestOf`)。
  *
  * @param run 今の実行の PR の番号と URL。今の実行がなければ undefined。

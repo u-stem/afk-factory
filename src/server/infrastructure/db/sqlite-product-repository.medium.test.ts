@@ -65,7 +65,7 @@ function fullNamesOf(id: string): string[] | undefined {
     ?.repositories.map((repository) => repository.fullName);
 }
 
-// 作業項目の repository と updated_at の生の値を読む。消した作業項目も読む。
+// タスクの repository と updated_at の生の値を読む。消したタスクも読む。
 function rawItemOf(id: string) {
   return db
     .select({
@@ -121,7 +121,7 @@ function workItemOf(
   };
 }
 
-// 作業項目の product_id の生の値を読む。消した作業項目も読む。
+// タスクの product_id の生の値を読む。消したタスクも読む。
 function rawProductIdOf(id: string): string | null | undefined {
   return db
     .select({ productId: workItems.productId })
@@ -759,7 +759,7 @@ describe("addRepository with a GitHub id", () => {
 });
 
 describe("addRepository with work items", () => {
-  // p に acme/blog だけを登録し、選ばずに使う作業項目 w を、指定の状態で足した保存先を返す。
+  // p に acme/blog だけを登録し、選ばずに使うタスク w を、指定の状態で足した保存先を返す。
   function holding(status: string, deleted = false) {
     const repository = createSqliteProductRepository(db, {
       clock: systemClock,
@@ -1163,7 +1163,7 @@ describe("recordRepositoryCheck", () => {
 });
 
 describe("removeRepository with work items", () => {
-  // p に acme/blog と acme/api を登録し、acme/blog を選んだ作業項目 w を足した保存先を返す。
+  // p に acme/blog と acme/api を登録し、acme/blog を選んだタスク w を足した保存先を返す。
   function withItem(deleted = false) {
     const repository = createSqliteProductRepository(db, {
       clock: systemClock,

@@ -119,11 +119,11 @@ const FOR_OPTION = {
 /**
  * 着手できない理由と、再開できない理由が、人が解くまで解けないものか。値が増えると、型の検査が落ちる。
  *
- * 偽にするのは、項目に人が手を付けなくても解けうるものである。待ちの間に返ると、呼ぶ側が待てないため。
+ * 偽にするのは、タスクに人が手を付けなくても解けうるものである。待ちの間に返ると、呼ぶ側が待てないため。
  * - `extension_unavailable`: 取り込みの一時的な失敗で付く。コミットが1つもないときも付き、そのときは、人が最初のコミットを足すまで解けない。使ってはいけないときは、別の理由(`extension_denied`)になる
- * - `setup_in_progress`、`predecessor_unmerged`: 先に進んでいる別の項目が終われば解ける
+ * - `setup_in_progress`、`predecessor_unmerged`: 先に進んでいる別のタスクが終われば解ける
  *
- * 使うのは、確認待ちでない項目である。確認待ちの PR では、サーバーが、レビューを止めている同じ理由の動く側を答える(`server/domain/pull-request-wait.ts`)。
+ * 使うのは、確認待ちでないタスクである。確認待ちの PR では、サーバーが、レビューを止めている同じ理由の動く側を答える(`server/domain/pull-request-wait.ts`)。
  * `cli` はサーバーの層の値を import できないので、別に持つ。食い違わないことは、テストが理由ごとに確かめる。
  */
 const NEEDS_PERSON = {
@@ -149,7 +149,7 @@ const NEEDS_PERSON = {
   archived: true,
 } as const satisfies Record<StartBlocker, boolean>;
 
-/** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番と、確かめられる PR である。 */
+/** 比べる材料。読んだときの、タスクの状態と、最新の実行と、タスクの人の出番と、確かめられる PR である。 */
 type Snapshot = {
   readonly title: string;
   readonly kind: WorkItemDetail["kind"];
@@ -157,14 +157,14 @@ type Snapshot = {
   readonly startBlocker: StartBlocker | null;
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
-  /** 最新の実行の PR が、マージされずに閉じられたか。閉じた項目をやり直して、新しい実行が始まる前も、真である。 */
+  /** 最新の実行の PR が、マージされずに閉じられたか。閉じたタスクをやり直して、新しい実行が始まる前も、真である。 */
   readonly pullRequestClosed: boolean;
   readonly attention: readonly AttentionEntry[];
   /** 確認待ちの PR が待っているもの。判断は、サーバーがする。待つものがないか、欄を返さない古いサーバーでは null。 */
   readonly pullRequestWait: PullRequestWait | null;
-  /** PR 後のレビューの項目の出番のうち、人が動かすまで進まないもの。 */
+  /** PR 後のレビューのタスクの出番のうち、人が動かすまで進まないもの。 */
   readonly reviewStops: readonly AttentionEntry[];
-  /** 項目の PR を確かめられるなら、その1件。判断は、サーバーがする。`--for checkable` を付けたときだけ読む。 */
+  /** タスクの PR を確かめられるなら、その1件。判断は、サーバーがする。`--for checkable` を付けたときだけ読む。 */
   readonly checkable: CheckablePullRequest | undefined;
   /** 動いているサーバーのコミット。分からなければ null。 */
   readonly commit: string | null;
@@ -233,7 +233,7 @@ function readTimeout(args: ParsedArgs): number | undefined {
   return ms;
 }
 
-// `--for` の条件を読む。付いていなければ undefined。知らない条件と、項目を省いた指定は断る。
+// `--for` の条件を読む。付いていなければ undefined。知らない条件と、タスクを省いた指定は断る。
 function readFor(
   args: ParsedArgs,
   ref: string | undefined,
@@ -249,19 +249,19 @@ function readFor(
   }
   if (ref === undefined) {
     throw usageError(
-      "--for は、項目を指して使います。",
+      "--for は、タスクを指して使います。",
       `例: afkctl wait 16 --for ${choice.value}`,
     );
   }
   return choice.value;
 }
 
-// 出番が、項目 `id` のものか。
+// 出番が、タスク `id` のものか。
 function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
-// 項目の今を読む。消されていれば undefined。確かめられる PR は、`checkable` を待つときだけ読む。
+// タスクの今を読む。消されていれば undefined。確かめられる PR は、`checkable` を待つときだけ読む。
 async function read(
   context: Context,
   id: string,
@@ -294,7 +294,7 @@ async function read(
     ),
     attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
     pullRequestWait: detail.pullRequestWait ?? null,
-    // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。依頼が並ぶのは確認待ちの項目だけなので、返るかは変えず、確認待ちの PR が返るときに添える出番だけを決める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
+    // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。依頼が並ぶのは確認待ちのタスクだけなので、返るかは変えず、確認待ちの PR が返るときに添える出番だけを決める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
     reviewStops: factory.attention.filter(
       (entry) =>
         reviewId !== undefined &&
@@ -357,12 +357,12 @@ function runChange(
  * 待ち始めたときと、今とを比べて、起きたことにする。何も起きていなければ undefined。
  *
  * 起きたとみなすのは、次の3つである。
- * - 項目の状態が変わった
+ * - タスクの状態が変わった
  * - 最新の実行が始まったか、終わり方が変わった(修正の依頼の実行と、再レビューの実行を含む)
- * - 項目に、新しい人の出番が来た(`added`。何を新しいとするかは、`createKnownKeys` が決める)
+ * - タスクに、新しい人の出番が来た(`added`。何を新しいとするかは、`createKnownKeys` が決める)
  *
  * 複数が同時に起きたときの `event` は、状態、実行、人の出番の順に選ぶ。
- * 文は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
+ * 文は、タスクの番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
  * 文は、端末の制御に使える文字を除いて返す。
  */
 function describeChange(
@@ -438,17 +438,17 @@ function isCheckableReview(now: Snapshot): boolean {
 function stopReason(now: Snapshot): string | undefined {
   switch (now.status) {
     case "failed":
-      return "項目が失敗しました";
+      return "タスクが失敗しました";
     case "canceled":
       return now.pullRequestClosed
         ? "PR が閉じられました"
-        : "項目が中止されました";
+        : "タスクが中止されました";
     case "done":
-      return "項目が完了しました";
+      return "タスクが完了しました";
     case "merge_checking":
       return "PR がマージされました";
     case "on_hold":
-      return "項目が保留になっています";
+      return "タスクが保留になっています";
     case "paused":
       return now.latestRun?.pauseReason === "user" &&
         !now.latestRun.resumeRequested
@@ -462,10 +462,10 @@ function stopReason(now: Snapshot): string | undefined {
         ? pullRequestWaitText(now.pullRequestWait)
         : undefined;
     case "awaiting_children":
-      return "サブ項目に分けたので、この項目は PR を作りません";
+      return "サブタスクに分けたので、このタスクは PR を作りません";
     case "reported":
-      // 調査とレビューの項目だけがなる。レビューの項目は、指摘の修正などを待つ間、人の出番から外れるので、出番だけでは決められない。
-      return "この種別の項目は PR を作りません";
+      // 調査とレビューのタスクだけがなる。レビューのタスクは、指摘の修正などを待つ間、人の出番から外れるので、出番だけでは決められない。
+      return "この種別のタスクは PR を作りません";
     case "todo":
     case "awaiting_input":
       return blockerReason(now);
@@ -482,8 +482,8 @@ function pullRequestOf(run: Run | undefined): WaitPullRequest | null {
     : { number: run.prNumber, repository: run.repository, url: run.prUrl };
 }
 
-// 項目の今の PR。まだないか、マージされずに閉じられていれば null。マージされた PR は返す。
-// 次の状態では、PR がないとする。項目と実行は並べて読むので、やり直しの直後に、閉じる前の実行が見えることがあるため。
+// タスクの今の PR。まだないか、マージされずに閉じられていれば null。マージされた PR は返す。
+// 次の状態では、PR がないとする。タスクと実行は並べて読むので、やり直しの直後に、閉じる前の実行が見えることがあるため。
 function currentPullRequest(now: Snapshot): WaitPullRequest | null {
   const without =
     now.status === "todo" ||
@@ -530,7 +530,7 @@ function metCondition(
  * `--for` の条件を満たすまで待つときに、返るかを、読んだ今だけから決める。待ち続けるなら undefined。
  *
  * 前との違いは見ない。呼んだときにすでに当てはまっていれば、すぐに返るためである。
- * 項目の状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
+ * タスクの状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
  * 待っても進まないかと、人の出番の扱いは、どの条件でも同じである。
  *
  * `pull-request` では、PR があれば、ほかを見ずに待ち終える。
@@ -549,7 +549,7 @@ function describeCondition(
   before: Snapshot,
   now: Snapshot,
 ): WaitResult | undefined {
-  // 失敗の繰り返しは、比べた実行の項目を指すだけで、やり直して進んでいる間も残る。項目の失敗は、状態で分かる。
+  // 失敗の繰り返しは、比べた実行のタスクを指すだけで、やり直して進んでいる間も残る。タスクの失敗は、状態で分かる。
   const own = now.attention.filter(
     (entry) => entry.kind !== "repeated_failure",
   );
@@ -615,7 +615,7 @@ function unfinished(
   return new CliError(result.message, exitCode);
 }
 
-// 待つ上限に達したときの失敗。`waited` は、指していた項目と状態である。なければ省く。
+// 待つ上限に達したときの失敗。`waited` は、指していたタスクと状態である。なければ省く。
 function timeoutFailure(
   context: Context,
   message: string,
@@ -633,7 +633,7 @@ function timeoutFailure(
 }
 
 /**
- * 間隔を空けて読み直し、`settle` が真を返すまで待つ。待つ上限と、読み直しの失敗の扱いは、項目を指すときと指さないときで同じである。
+ * 間隔を空けて読み直し、`settle` が真を返すまで待つ。待つ上限と、読み直しの失敗の扱いは、タスクを指すときと指さないときで同じである。
  *
  * 読み直しが続けて失敗しても、`MAX_FAILING_MS` の間は待ち続ける。
  */
@@ -680,14 +680,14 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。`condition` があれば、それを満たすか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCondition`)。
+// タスクを1つ指して、そのタスクに何か起きるまで待つ。`condition` があれば、それを満たすか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCondition`)。
 async function waitItem(
   context: Context,
   ref: string,
   timeoutMs: number | undefined,
   condition: WaitCondition | undefined,
 ): Promise<void> {
-  // 待った長さは、項目を解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
+  // 待った長さは、タスクを解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
   const startedAt = context.io.clock.now();
   // 待ち始める前の読む要求は、上限を過ぎていれば始めない。
   // 上限を超えるのを、上限の直前に始めた要求1つの時間切れまでに収めるため。
@@ -698,7 +698,7 @@ async function waitItem(
     ) {
       throw timeoutFailure(
         context,
-        "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
+        "待つ上限に達しました。待ち始める前に、タスクを読み終えられませんでした。",
       );
     }
     return request();
@@ -799,8 +799,8 @@ async function waitItem(
 /**
  * 人の出番の1件を、1行にする。
  *
- * 項目の出番は、番号とタイトルと理由を出す。
- * 項目を指さない出番は、理由と本文を出す。項目を指すかは、`afkctl status` と同じく `attentionItem` で決める。
+ * タスクの出番は、番号とタイトルと理由を出す。
+ * タスクを指さない出番は、理由と本文を出す。タスクを指すかは、`afkctl status` と同じく `attentionItem` で決める。
  * 端末の制御に使える文字は、除いて返す。
  */
 function attentionLine(entry: AttentionEntry): string {
@@ -817,7 +817,7 @@ function attentionLine(entry: AttentionEntry): string {
 /**
  * 確かめられるようになった PR の1件を、1行にする。
  *
- * 項目の番号とタイトルと、PR の番号を出す。端末の制御に使える文字は、除いて返す。
+ * タスクの番号とタイトルと、PR の番号を出す。端末の制御に使える文字は、除いて返す。
  */
 function checkableLine(entry: CheckablePullRequest): string {
   return stripControl(
@@ -838,7 +838,7 @@ function createdLine(item: WaitItem, pullRequest: WaitPullRequest): string {
   );
 }
 
-// 人の出番が指す項目。指さない出番(`attentionItem`)なら null。
+// 人の出番が指すタスク。指さない出番(`attentionItem`)なら null。
 function attentionWaitItem(entry: AttentionEntry): WaitItem | null {
   const item = attentionItem(entry);
   return item !== undefined && "workItemId" in entry
@@ -875,7 +875,7 @@ function checkableOccurrence(entry: CheckablePullRequest): WaitOccurrence {
   };
 }
 
-/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行と、`--json` の中身である。 */
+/** タスクを指さずに待つときに、比べる1件。鍵と、返るときに出す1行と、`--json` の中身である。 */
 type FactoryEvent = {
   readonly key: string;
   readonly line: () => string;
@@ -904,12 +904,12 @@ async function readFactoryEvents(context: Context): Promise<{
   return { events, commit: factory.version.commit };
 }
 
-// 項目を指さずに、ファクトリー全体に、新しい人の出番が来るか、PR を確かめられるようになるまで待つ。
+// タスクを指さずに、ファクトリー全体に、新しい人の出番が来るか、PR を確かめられるようになるまで待つ。
 async function waitFactory(
   context: Context,
   timeoutMs: number | undefined,
 ): Promise<void> {
-  // 項目を指すときと同じく、待った長さは、最初の読み込みの前から測る。
+  // タスクを指すときと同じく、待った長さは、最初の読み込みの前から測る。
   const startedAt = context.io.clock.now();
   const start = await readFactoryEvents(context);
   const step = context.screen.step(
@@ -970,8 +970,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const waitCommand: CommandSpec = {
   name: "wait",
   group: "見る",
-  summary: "項目に何か起きるか、全体に新しい出番が来るまで待つ",
-  positionals: [{ name: "項目", optional: true, candidates: "item" }],
+  summary: "タスクに何か起きるか、全体に新しい出番が来るまで待つ",
+  positionals: [{ name: "タスク", optional: true, candidates: "item" }],
   options: {
     timeout: TIMEOUT_OPTION,
     for: FOR_OPTION,

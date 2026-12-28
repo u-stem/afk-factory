@@ -35,9 +35,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         : { reviewResultWithheld: true }),
     });
   }
-  // PR のレビューの項目を持つ項目は、そのレビューの最新の結果を、「PR のレビュー」の節に出す。
-  // レビューの項目が消えていれば(404)、節を出さない。ほかの理由で読めなければ、そのことを節に書く。
-  // 付け足した節のために、項目の説明と実行の履歴まで読めなくならないようにするため。
+  // PR のレビューのタスクを持つタスクは、そのレビューの最新の結果を、「PR のレビュー」の節に出す。
+  // レビューのタスクが消えていれば(404)、節を出さない。ほかの理由で読めなければ、そのことを節に書く。
+  // 付け足した節のために、タスクの説明と実行の履歴まで読めなくならないようにするため。
   const reviewRuns =
     detail.review === null
       ? undefined
@@ -62,8 +62,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const showCommand: CommandSpec = {
   name: "show",
   group: "見る",
-  summary: "作業項目の説明と実行の履歴",
-  positionals: [{ name: "項目", candidates: "item" }],
+  summary: "タスクの説明と実行の履歴",
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: {
     json: JSON_OPTION,
     result: {

@@ -15,11 +15,11 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 export type FixRereviewCandidate = {
   /** 指摘を書いたレビューの実行の ID。判断の記録の鍵になる。 */
   readonly reviewRunId: string;
-  /** レビューの項目の ID。 */
+  /** レビューのタスクの ID。 */
   readonly reviewItemId: string;
-  /** レビューの項目の状態。 */
+  /** レビューのタスクの状態。 */
   readonly reviewStatus: WorkItemStatus;
-  /** 指摘を書いたレビューが、レビューの項目のいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  /** 指摘を書いたレビューが、レビューのタスクのいちばん新しい実行で、PR の今のレビューのタスクの実行か。 */
   readonly currentReview: boolean;
   /** レビューした PR。読み先は、この記録だけで決める。 */
   readonly pullRequest: {
@@ -38,7 +38,7 @@ export type FixRereviewCandidate = {
     /** 修正の実行が終わった時刻。 */
     readonly finishedAt: Date;
   };
-  /** 修正の実行を持つ、元の項目の状態。元の項目が消えていれば null。 */
+  /** 修正の実行を持つ、元のタスクの状態。元のタスクが消えていれば null。 */
   readonly originStatus: WorkItemStatus | null;
   /** 指摘を書いたレビューの報告にあった指摘の件数。 */
   readonly findingCount: number;
@@ -63,16 +63,16 @@ export type FixRereviewRead =
 /**
  * `start` の結果。
  *
- * - `started`: 判断を書き、レビューの項目を着手待ちに戻して、再レビューを始めた
+ * - `started`: 判断を書き、レビューのタスクを着手待ちに戻して、再レビューを始めた
  * - `already`: すでに判断している。何も書かなかった
- * - `item_moved`: レビューの項目が、確認待ちでなくなっていた。何も書かなかった
+ * - `item_moved`: レビューのタスクが、確認待ちでなくなっていた。何も書かなかった
  */
 type StartFixRereviewResult = "started" | "already" | "item_moved";
 
 /**
  * `finishWithoutRereview` の結果。
  *
- * - `finished`: 判断を書き、レビューの項目を完了にした
+ * - `finished`: 判断を書き、レビューのタスクを完了にした
  * - `already` と `item_moved` は、`start` と同じである
  */
 type FinishWithoutRereviewResult = "finished" | "already" | "item_moved";
@@ -98,9 +98,9 @@ export type SkippedRereview = Pick<
 /**
  * `restart` の結果。
  *
- * - `started`: 判断を書き換え、レビューの項目を着手待ちに戻して、再レビューを始めた
+ * - `started`: 判断を書き換え、レビューのタスクを着手待ちに戻して、再レビューを始めた
  * - `already`: 省いた判断が、もう残っていない。何も書かなかった
- * - `item_moved`: レビューの項目が、完了でなくなっていた。何も書かなかった
+ * - `item_moved`: レビューのタスクが、完了でなくなっていた。何も書かなかった
  */
 type RestartFixRereviewResult = "started" | "already" | "item_moved";
 
@@ -130,7 +130,7 @@ export interface FixRereviewStore {
    *
    * 次をすべて満たす指摘だけを返す。
    * - 渡した(`handed_off`)指摘で、判断の記録(`fix_rereview_outcome`)がない
-   * - レビューの項目が、消されていない
+   * - レビューのタスクが、消されていない
    * - 指摘を運んだ修正の実行が、成功で終わり、push したコミットの記録がある
    * 並びは、修正の実行が終わった古い順にする。値が正しくない行は、`invalid` で返す。
    */
@@ -160,12 +160,12 @@ export interface FixRereviewStore {
   }): boolean;
 
   /**
-   * 再レビューを省いて、レビューの項目を完了にする。
+   * 再レビューを省いて、レビューのタスクを完了にする。
    *
    * 1つの同期のトランザクションで、次を行う。確かめに外れたら、何も書かない。
    * 1. 判断の記録がないこと。あれば `already`
-   * 2. レビューの項目が、確認待ちで、消えていないこと。違えば `item_moved`
-   * 3. 項目を完了にする。履歴の理由は `review_nits_fixed`、ファクトリーが移したものとして残す
+   * 2. レビューのタスクが、確認待ちで、消えていないこと。違えば `item_moved`
+   * 3. タスクを完了にする。履歴の理由は `review_nits_fixed`、ファクトリーが移したものとして残す
    * 4. 判断(`nits_fixed`)と、元になった修正の実行を書く
    * 省いてよいかは、呼ぶ側が決める(`canSkipFixRereview`)。
    */
@@ -181,11 +181,11 @@ export interface FixRereviewStore {
    *
    * 1つの同期のトランザクションで、次を行う。確かめに外れたら、何も書かない。
    * 1. 判断の記録がないこと。あれば `already`
-   * 2. レビューの項目が、確認待ちで、消えていないこと。違えば `item_moved`
-   * 3. 項目を着手待ちに戻す。履歴の理由は `rereview`、ファクトリーが移したものとして残す
+   * 2. レビューのタスクが、確認待ちで、消えていないこと。違えば `item_moved`
+   * 3. タスクを着手待ちに戻す。履歴の理由は `rereview`、ファクトリーが移したものとして残す
    * 4. PR に、受け取り待ちの再レビュー(`fix`)を書く
    * 5. 判断(`started`)と、元になった修正の実行を書く
-   * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、項目が動いたかもしれないため。
+   * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、タスクが動いたかもしれないため。
    *
    * @param input `pullRequestId` は PR の ID。
    */
@@ -198,11 +198,11 @@ export interface FixRereviewStore {
   }): StartFixRereviewResult;
 
   /**
-   * 再レビューを省いて完了にしたレビューの項目の、省いた判断を返す。
+   * 再レビューを省いて完了にしたレビューのタスクの、省いた判断を返す。
    *
-   * 項目が、消されていない完了で、完了の理由が `review_nits_fixed` で、省いた判断(`nits_fixed`)と、push した修正の実行の記録が残っているときだけ返す。
+   * タスクが、消されていない完了で、完了の理由が `review_nits_fixed` で、省いた判断(`nits_fixed`)と、push した修正の実行の記録が残っているときだけ返す。
    *
-   * @param reviewItemId レビューの項目の ID。
+   * @param reviewItemId レビューのタスクの ID。
    */
   findSkipped(reviewItemId: string): SkippedRereview | undefined;
 
@@ -211,7 +211,7 @@ export interface FixRereviewStore {
    *
    * 書くものは `start` と同じで、次だけが違う。確かめに外れたら、何も書かない。
    * - 省いた判断(`nits_fixed`)があることを確かめ、`started` に書き換える。省いた記録を、二度使わないため
-   * - 項目を、完了から着手待ちに戻す。履歴の理由は `rereview_requested`、人が移したものとして残す
+   * - タスクを、完了から着手待ちに戻す。履歴の理由は `rereview_requested`、人が移したものとして残す
    *
    * @param input `pullRequestId` は PR の ID。
    */
@@ -224,12 +224,12 @@ export interface FixRereviewStore {
   }): RestartFixRereviewResult;
 
   /**
-   * レビューの項目の実行ごとの、修正の後の再レビューの状態を返す。持たない実行は含めない。
+   * レビューのタスクの実行ごとの、修正の後の再レビューの状態を返す。持たない実行は含めない。
    *
    * 状況のタブが、レビューの実行の下に、再レビューを始めたか、始めなかった理由か、待っていることを1行で出すのに使う。
    * 値が正しくない行は、行の ID を付けた例外を、その実行の `invalid` で返す。扱いは、呼ぶ側が決める。
    *
-   * @param workItemId レビューの項目の ID。
+   * @param workItemId レビューのタスクの ID。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, FixRereviewState>;
 }

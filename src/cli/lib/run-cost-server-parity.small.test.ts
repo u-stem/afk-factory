@@ -30,7 +30,7 @@ function breakdownOf(
 
 function rowsOf(...args: Parameters<typeof breakdownOf>) {
   const breakdown = breakdownOf(...args);
-  // レビューの項目では、実装と検証の表示名が、どちらも「レビュー」である。
+  // レビューのタスクでは、実装と検証の表示名が、どちらも「レビュー」である。
   return breakdown === null ? null : costBreakdownRows(breakdown, "review");
 }
 

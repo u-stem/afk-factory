@@ -23,7 +23,7 @@ import {
 } from "@/server/domain/finding-fix-status";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
-// 一覧の行が、待っている相手として出す、元の項目の ID と番号。
+// 一覧の行が、待っている相手として出す、元のタスクの ID と番号。
 function linkOf(item: WorkItem): NonNullable<FindingFixWaiting["origin"]> {
   return { id: item.id, number: item.number };
 }
@@ -74,12 +74,12 @@ export type FindingFixProgress = {
    */
   readonly findingsOf: (reviewRunId: string) => readonly FindingFixView[];
   /**
-   * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているかを返す。
+   * 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているかを返す。
    *
-   * 待っている間は、人の出番ではない。人の出番の一覧、作業項目の一覧、通知は、この答えで決める。
+   * 待っている間は、人の出番ではない。人の出番の一覧、タスクの一覧、通知は、この答えで決める。
    * 人が解かないと始まらない依頼(設定が切れている、ラベルを確かめられない、自動進行が切れている)だけが残っているときは、待っていない。
    *
-   * @param review レビューの項目。`runId` は、結果のタブが出す、いちばん新しい実行。実行がなければ null。
+   * @param review レビューのタスク。`runId` は、結果のタブが出す、いちばん新しい実行。実行がなければ null。
    * @returns 待っているもの。確認待ちでないとき、渡していないとき、決着したときは null。
    */
   readonly waitOf: (review: {
@@ -90,9 +90,9 @@ export type FindingFixProgress = {
   /**
    * `waitOf` と同じ待ちを返すが、記録の値が正しくないときの例外を受けない。
    *
-   * PR の待ち(`PullRequestWaits`)が使う。例外を「待っていない」に変えると、続く材料を見て、読めない項目を別の待ちと言いうるため。
+   * PR の待ち(`PullRequestWaits`)が使う。例外を「待っていない」に変えると、続く材料を見て、読めないタスクを別の待ちと言いうるため。
    *
-   * @param review レビューの項目。`waitOf` と同じ。
+   * @param review レビューのタスク。`waitOf` と同じ。
    * @param onInvalidRereview この実行の再レビューの判断の行が正しくないときに、例外を渡す関数。戻れば、その判断を待っていないとして続ける。省くと、投げる。
    * @returns 待っているもの。`waitOf` と同じ。
    */
@@ -101,12 +101,12 @@ export type FindingFixProgress = {
     onInvalidRereview?: (error: Error) => void,
   ) => FindingFixWait | null;
   /**
-   * `waitOf` と同じ待ちに、待っている相手の元の項目を添えて返す。
+   * `waitOf` と同じ待ちに、待っている相手の元のタスクを添えて返す。
    *
-   * 一覧の行が、どの作業項目を待っているかを出すのに使う。
+   * 一覧の行が、どのタスクを待っているかを出すのに使う。
    *
-   * @param review レビューの項目。`waitOf` と同じ。
-   * @returns 待っているものと、相手の項目。待っていなければ null。
+   * @param review レビューのタスク。`waitOf` と同じ。
+   * @returns 待っているものと、相手のタスク。待っていなければ null。
    */
   readonly waitingOf: (review: {
     readonly id: string;
@@ -117,20 +117,20 @@ export type FindingFixProgress = {
    * レビューの実行の、指摘を渡すかの判断が、まだ書かれておらず、ファクトリーが書くのを待つかを返す。
    *
    * `waitOf` の渡す待ちより広い。記録からは GitHub を読みに行ける(`read_pull_request`)ときも、判断が書かれるまでは待つ。
-   * 確かめられる PR の判定と、PR の項目を人の出番から外す判断(`PullRequestWaits.factoryWaitOf`)に使う。レビューの項目自身の人の出番の判断には使わない。
+   * 確かめられる PR の判定と、PR のタスクを人の出番から外す判断(`PullRequestWaits.factoryWaitOf`)に使う。レビューのタスク自身の人の出番の判断には使わない。
    * 記録から断ると決まるとき、「PR のレビュー」が切れているとき、人が片づける投稿(下書き、未送信のレビュー)があるときは、待たない。
    * 記録の値が正しくないときの例外は、受けない。呼ぶ側(`PullRequestWaits`)が受ける。
    *
-   * @param reviewRunId レビューの項目の、いちばん新しい実行の ID。
+   * @param reviewRunId レビューのタスクの、いちばん新しい実行の ID。
    */
   readonly handoffUndecided: (reviewRunId: string) => boolean;
 };
 
 /**
- * 待っているものと、待っている相手の元の項目。
+ * 待っているものと、待っている相手の元のタスク。
  *
- * `origin` は、指摘を渡す先か、修正を進める項目である。
- * 渡すのを待つときは、渡す判断が選ぶ元の項目を、修正を待つときは、修正の依頼を持つ項目を言う。
+ * `origin` は、指摘を渡す先か、修正を進めるタスクである。
+ * 渡すのを待つときは、渡す判断が選ぶ元のタスクを、修正を待つときは、修正の依頼を持つタスクを言う。
  * 再レビューを待つときと、相手を決められないときは null。
  */
 type FindingFixWaiting = {
@@ -142,10 +142,10 @@ type FindingFixWaiting = {
  * レビューの指摘の、直し方の進み具合を読む関数を作る。
  *
  * 画面の指摘の横の印と、人の出番から外す判断が、この1つの読みを使う。状態は保存せず、読むたびに記録から決める。何も書かない。
- * 元の項目を削除した後は、並んだままの依頼は、始まらない(`start-next-work-item.ts` は、消えた項目の依頼を選ばない)。「修正中」とも、待っているとも言わない。
- * 待ちを決める間に、記録の値が正しくなくて例外が出たら、その項目は待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1行の誤りで止めないため。
+ * 元のタスクを削除した後は、並んだままの依頼は、始まらない(`start-next-work-item.ts` は、消えたタスクの依頼を選ばない)。「修正中」とも、待っているとも言わない。
+ * 待ちを決める間に、記録の値が正しくなくて例外が出たら、そのタスクは待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1行の誤りで止めないため。
  *
- * @param deps 依頼の中身を読む保存先と、指摘を渡す判断と、修正の後の再レビューの判断と、並んでいる依頼と、作業項目と、設定と、ラベルの確かめの記憶。
+ * @param deps 依頼の中身を読む保存先と、指摘を渡す判断と、修正の後の再レビューの判断と、並んでいる依頼と、タスクと、設定と、ラベルの確かめの記憶。
  *   `factoryStops` は、新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。
  *   `origins`、`pullRequests`、`runs`、`clock` は、指摘を渡す判断を、記録だけから決める(`handoffVerdictFromRecords`)のに使う。
  * @returns 指摘ごとの状態と、待ちを返す関数の組。
@@ -166,7 +166,7 @@ export function createFindingFixProgress(deps: {
   readonly onError: (error: unknown) => void;
 }): FindingFixProgress {
   // 指摘の位置ごとに、その指摘を運んだ中身を集めて、状態を決める。位置の順に返す。
-  // 元の項目が消えていれば、依頼は始まらないので、「修正中」の指摘は、状態を言わない。
+  // 元のタスクが消えていれば、依頼は始まらないので、「修正中」の指摘は、状態を言わない。
   const judgementsOf = (reviewRunId: string) => {
     const byIndex = new Map<
       number,
@@ -223,12 +223,12 @@ export function createFindingFixProgress(deps: {
     return handoffVerdictFromRecords(deps, candidate, settings);
   };
 
-  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
+  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元のタスクを返す。
   const handoffPending = (
     runId: string,
   ): { readonly origin: FindingFixWaiting["origin"] } | null => {
     const decision = undecidedHandoff(runId);
-    // 元の項目がなければ、判断は渡さないと断る(`judgeHandoffFromRecords`)ので、元の項目のないまま待つことはない。null の比較は、型を絞るためだけに置く。
+    // 元のタスクがなければ、判断は渡さないと断る(`judgeHandoffFromRecords`)ので、元のタスクのないまま待つことはない。null の比較は、型を絞るためだけに置く。
     if (decision?.verdict.kind !== "wait" || decision.origin === null) {
       return null;
     }
@@ -256,7 +256,7 @@ export function createFindingFixProgress(deps: {
       return { wait, origin: pending.origin };
     }
     const settings = deps.settings.get();
-    // 元の項目が消えていれば、修正も再レビューも進まない。
+    // 元のタスクが消えていれば、修正も再レビューも進まない。
     const originGone = deps.entries
       .listByReviewRun(runId)
       .some(
@@ -264,7 +264,7 @@ export function createFindingFixProgress(deps: {
       );
     if (originGone) return null;
     const fixing = judgementsOf(runId).flatMap(({ workItemId, judgement }) => {
-      // 元の項目が1つでも消えていれば、上で返すので、ここで項目がないことはない。undefined の比較は、型を絞るためだけに置く。
+      // 元のタスクが1つでも消えていれば、上で返すので、ここでタスクがないことはない。undefined の比較は、型を絞るためだけに置く。
       const origin = deps.workItems.findById(workItemId);
       if (judgement.status !== "fixing" || origin === undefined) return [];
       const state: FixingState =
@@ -283,7 +283,7 @@ export function createFindingFixProgress(deps: {
       rereviewPending: rereview?.kind === "pending",
     });
     if (wait === null) return null;
-    // 待ちを決めた状態の依頼を持つ項目を、相手にする。再レビューの待ちは、相手を言わない。
+    // 待ちを決めた状態の依頼を持つタスクを、相手にする。再レビューの待ちは、相手を言わない。
     const target = fixing.find(
       ({ state }) => FIXING_STATE_OF_WAIT[wait] === state,
     );

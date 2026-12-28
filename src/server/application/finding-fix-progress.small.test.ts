@@ -137,7 +137,7 @@ type Undecided = {
   readonly originStatus?: WorkItemStatus;
 };
 
-// 番号の表から、元の項目を作る。表にない ID は、記録の書き損じなので、例外にする。
+// 番号の表から、元のタスクを作る。表にない ID は、記録の書き損じなので、例外にする。
 function originWithNumber(
   id: string,
   numbers: Readonly<Record<string, number>>,
@@ -149,7 +149,7 @@ function originWithNumber(
 
 function progress(
   options: {
-    /** 元の項目が消えている。 */
+    /** 元のタスクが消えている。 */
     readonly originGone?: boolean;
     /** 判断していない実行。省くと、候補がない。 */
     readonly undecided?: Undecided;
@@ -164,7 +164,7 @@ function progress(
     readonly queued?: ChangeRequest;
     readonly labelPresent?: boolean;
     /**
-     * 元の項目の ID ごとの番号。渡すと、元の項目は、引いた ID とその番号を持つ。
+     * 元のタスクの ID ごとの番号。渡すと、元のタスクは、引いた ID とその番号を持つ。
      *
      * 渡したときは、`onError` を省くと、受けた例外を投げ直す。本体が例外を捕まえて null にするので、ID の書き損じを、テストの失敗として出すため。
      */
@@ -796,7 +796,7 @@ describe("handoffUndecided", () => {
     expect(progress().handoffUndecided(REVIEW_RUN)).toBe(false);
   });
 
-  // 呼ぶ側が受ける。ここで「待っていない」に変えると、読めない項目が、続く材料で別の待ちになりうる。
+  // 呼ぶ側が受ける。ここで「待っていない」に変えると、読めないタスクが、続く材料で別の待ちになりうる。
   test("throws the error of a row that cannot be read", () => {
     const errors: unknown[] = [];
     const read = progress({

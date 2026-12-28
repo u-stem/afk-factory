@@ -146,7 +146,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
  * エージェントが書いた題と本文は、PR を作る前に、参照が続く閉じる語を包んで、閉じる力を外す(`neutraliseClosingKeywords`)。走査の後に行う。
- * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
+ * Issue から足したタスクの PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
  * この行が、PR の題と本文で閉じる参照のただ1つになる。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
  * コミットのメッセージは、書き換えない。PR ぜんたいのコミット(PR の起点から検証した HEAD まで)の、閉じる語に続く参照を読み、人の確認が要る変更の印に出す(`readCommitClosingReferences`)。
@@ -156,7 +156,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
- * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
+ * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定のタスクは、設定のファイルがまだないので、いつも止める。
  * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
  * 設定が入っているか、危険度が高いか、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
  * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
@@ -167,11 +167,11 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * その確かめの後、push の前に、設定に `recording` があり、「録画を残す」が入なら、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
  * 録画の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、録画のコマンドが残したものは PR に入らない。
- * 作れたら、実行を成功にし、作業項目を確認待ちにする。
+ * 作れたら、実行を成功にし、タスクを確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
  * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
- * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
+ * 書き換えられなくても、実行は成功にし、タスクを確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
  * 変更の要約を作れたときは、同じ差分から変更の危険度も決め(`riskOf`)、記録の1行に書き、実行に残す。初期設定の実行は決めない。
  * PR を作った後に、危険度が高いか、変わった行が200行以上なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
@@ -234,7 +234,7 @@ export async function publish(
     const fixed = await fixPrePrFindings(context, verified);
     if (fixed !== undefined) {
       verified = fixed;
-      // 分けたサブ項目なら、後で着くサブ項目に、直した後の変更を見せる。
+      // 分けたサブタスクなら、後で着くサブタスクに、直した後の変更を見せる。
       recordChildArrival(context, verified.head);
       plan = await planPush(
         context,
@@ -279,7 +279,7 @@ export async function publish(
     verified.head,
     flagChanges.map((change) => change.path),
   );
-  // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
+  // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、タスクを止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
@@ -367,7 +367,7 @@ export async function publish(
       ? { prBody: target.text.body }
       : {}),
   };
-  // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
+  // PR はできているので、タスクが先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(context, "pr_created", finishedAt, succeeded, notes);
 }
 
@@ -531,8 +531,8 @@ export async function ensureVerifiedBranch(
   }
 }
 
-// 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
-// 設計で分けたサブ項目は、親の Issue を参照する行だけを足す(`closingTarget`)。親が Issue から来ていなければ、足さない。
+// 本文の後に足す、Issue を閉じる行。Issue から足したタスクでなければ、足さない。
+// 設計で分けたサブタスクは、親の Issue を参照する行だけを足す(`closingTarget`)。親が Issue から来ていなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
 // `closes` が false なら、閉じずに参照する行にする(`closingSections`)。省くと、閉じる行にする。
 export function factoryClosingLines(
@@ -744,7 +744,7 @@ export async function checkBeforePush(
 // 書かせた文は、PR を作る前に走査し、走査を通った後に、題と本文の閉じる語を包む(`neutraliseClosingKeywords`)。
 // 題も包む。開いている PR の題は、GitHub が読まないが、マージのコミットとスカッシュのコミットの既定のメッセージには、題が入る。
 // 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
-// 包む前に、作業項目の画像への参照も除く(`publicText`)。控え(`prBody`)に残す文と、GitHub に書く文を、同じにするため。
+// 包む前に、タスクの画像への参照も除く(`publicText`)。控え(`prBody`)に残す文と、GitHub に書く文を、同じにするため。
 async function newTarget(
   context: RunContext,
   writeText: () => Promise<WrittenPrText>,
@@ -768,7 +768,7 @@ async function newTarget(
 /**
  * エージェントが書いた PR の文を、走査の後に、GitHub に書く文にする。
  *
- * 作業項目の画像への参照を除いてから、参照が続く閉じる語を包む。逆にすると、除いたことで、閉じる語と参照がつながりうるため。
+ * タスクの画像への参照を除いてから、参照が続く閉じる語を包む。逆にすると、除いたことで、閉じる語と参照がつながりうるため。
  *
  * @param text 走査を通った、題か本文。
  * @returns GitHub に書き、控えに残す文。
@@ -789,7 +789,7 @@ function titleWithoutImages(title: string): string {
   return shown !== title && TYPE_ONLY.test(shown) ? "" : shown;
 }
 
-// GitHub に書く題。除いて空になったら、作業項目の題を使う。項目の題も、同じに除く。
+// GitHub に書く題。除いて空になったら、タスクの題を使う。タスクの題も、同じに除く。
 function publicTitle(context: RunContext, title: string): string {
   return (
     [title, context.item.title]
@@ -816,7 +816,7 @@ export async function scanPrText(
 }
 
 // 題と本文を走査にかけ、結果を返す。失敗にするかは、呼ぶ側が決める。
-// 公開する文(`publicTitle` と `publicText`)が違えば、その文も走査する。画像への参照を除いて前後がつながるか、題が項目の題に替わると、走査していない値が載りうるため。
+// 公開する文(`publicTitle` と `publicText`)が違えば、その文も走査する。画像への参照を除いて前後がつながるか、題がタスクの題に替わると、走査していない値が載りうるため。
 async function readPrTextVerdict(
   context: RunContext,
   { title, body }: PrText,
@@ -877,7 +877,7 @@ function failOnLeak(verdict: LeakVerdict): void {
  * 同じセッションのキャッシュを読めるときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる。読めないときは、道具を渡さず、形に沿った結果で答えさせる(`askPrText`)。
  * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
  * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`untilRunLimit`)。
- * このときの題は作業項目の題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
+ * このときの題はタスクの題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
  * 決まった形の答えがなく、起動の最後の文を本文にするときも、長さを切り、開いたままのコードのフェンスを閉じる(`limitBody`)。
  *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
@@ -1086,11 +1086,11 @@ export function standInBody(
   // 本文の先頭の断り。PR を読む人に、文をエージェントが書いたのではないと伝える。
   const head = `> この題と本文は、PR の文を書く段が${RUN_LIMIT_LABELS[limit]}の上限に達したため、ファクトリーが代わりに置いた文です。`;
   if (withoutMessage && message !== "") {
-    return `${head}\n> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。`;
+    return `${head}\n> 題はタスクの題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。`;
   }
   return message === ""
-    ? `${head}\n> 題は作業項目の題です。作業の最後の文は残っていません。`
-    : `${head}\n> 題は作業項目の題で、本文は作業の最後の文です。\n\n${limitBody(message)}`;
+    ? `${head}\n> 題はタスクの題です。作業の最後の文は残っていません。`
+    : `${head}\n> 題はタスクの題で、本文は作業の最後の文です。\n\n${limitBody(message)}`;
 }
 
 // `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。
@@ -1371,7 +1371,7 @@ function closeOpenBlocks(body: string): string[] {
  * - `edited`: ファクトリーが書いた文と、今の文が違った
  * - `no_copy`: ファクトリーが書いた文の控えがなかった
  * - `no_body`: エージェントが、書き直した本文を返さなかった。書かせる起動が、実行の上限に達したときを含む
- * - `only_images`: 書き直した本文が、作業項目の画像への参照を除くと空になった
+ * - `only_images`: 書き直した本文が、タスクの画像への参照を除くと空になった
  * - `too_long`: 書き直した本文が、長さの上限を超えた
  * - `merge_only`: 既定のブランチの取り込みだけを push するので、書き直しを頼まなかった
  */
@@ -1404,7 +1404,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
-// 作業項目の画像への参照は、コードの範囲にする前に除く(`safeSpan`)。記録の全体から除くと、範囲が壊れるため。
+// タスクの画像への参照は、コードの範囲にする前に除く(`safeSpan`)。記録の全体から除くと、範囲が壊れるため。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
@@ -1823,7 +1823,7 @@ export async function prePrFixRecord(
 // 新しく PR を作る実行は、自分の実行の、検証した先頭の記録を読む。
 // 修正の実行は PR 前のレビューをせず、先頭も進んでいるので、`prePrFixOf` と同じく、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、行を消さないため。
 // そのときは、今の先頭のことと読まれないよう、PR を作ったときのことだと書く。
-// 分けたサブ項目のうち最後のサブ項目なら、ほかのサブ項目の変更と合わせた確かめを、どのサブ項目でも行っていないことも書く。差分が空の見送りでも書く。
+// 分けたサブタスクのうち最後のサブタスクなら、ほかのサブタスクの変更と合わせた確かめを、どのサブタスクでも行っていないことも書く。差分が空の見送りでも書く。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const { deps, run, runKind } = context;
   const revising = runKind.kind === "revision";
@@ -1844,7 +1844,7 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const combined =
     review.lastChild === true
       ? [
-          `ほかのサブ項目の変更と合わせた確かめは、${revising ? "PR を作ったとき、行いませんでした" : "行っていません"}`,
+          `ほかのサブタスクの変更と合わせた確かめは、${revising ? "PR を作ったとき、行いませんでした" : "行っていません"}`,
         ]
       : [];
   if (review.outcome === "skipped") {

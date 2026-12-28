@@ -219,7 +219,7 @@ describe("openRowView", () => {
 
   test("tells why a parent waits for the person", () => {
     expect(view({ item: PARENT }, "turn")).toMatchObject({
-      reason: "失敗か中止のサブ項目があるため、自動では完了にしません",
+      reason: "失敗か中止のサブタスクがあるため、自動では完了にしません",
       action: { label: "中を確かめる" },
     });
   });

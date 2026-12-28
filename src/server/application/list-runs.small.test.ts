@@ -148,7 +148,7 @@ const POSTED: ReplyPost = {
   updatedAt: NOW,
 };
 
-// 項目の止まり。`runId` の実行が止まった、人の答えを待つ止まりである。
+// タスクの止まり。`runId` の実行が止まった、人の答えを待つ止まりである。
 const STOP: InputRequest = {
   id: "input-1",
   workItemId: "item-1",

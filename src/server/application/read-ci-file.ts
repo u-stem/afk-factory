@@ -48,7 +48,7 @@ function textOf(read: BlobRead | null): string | null {
  * バイナリかは、中身に NUL があるかで決める。どちらかが `CI_FILE_CONTENT_MAX_BYTES` を超えれば `too_large` にする。
  *
  * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
- * @returns 作業項目と実行の ID、パスと見せたコミットを受け取り、中身か理由を返す関数。
+ * @returns タスクと実行の ID、パスと見せたコミットを受け取り、中身か理由を返す関数。
  */
 export function createReadCiFile(deps: {
   readonly runs: Pick<RunRepository, "findById">;

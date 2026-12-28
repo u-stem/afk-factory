@@ -93,7 +93,7 @@ export const HOOKS_FILE = `${HOOKS_DIR}/hooks.json`;
 export const AGENT_PLUGIN_NAME = "afk";
 
 /**
- * 初期設定の項目にだけ渡す、ファクトリーの本体に同梱した skill の名前。
+ * 初期設定のタスクにだけ渡す、ファクトリーの本体に同梱した skill の名前。
  *
  * 初期設定の進め方の SSOT である。本体が予約した名前なので、より後の段は、同じ名前を使えない。
  */

@@ -30,7 +30,7 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
 
     await page.getByRole("button", { name: `${number} を許可` }).click();
     await expect(
-      phone.getByRole("heading", { level: 1, name: "作業項目" }),
+      phone.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "登録したスマホ" }),

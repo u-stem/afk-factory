@@ -23,9 +23,9 @@ import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
  * - `ciFixLimit`: 1つの PR で、人の依頼を挟まずに、CI の失敗の修正を続ける回数
  * - `automatedRevisionLimit`: 1つの PR で、人の依頼を挟まずに、修正の実行を続ける回数
  * - `gateRedoLimit`: 1つの流れで、要件か設計のやり直しを、それぞれ頼める回数
- * - `mcpOpenItemLimit`: MCP の入口から足した、終わっていない項目の数
- * - `issueOpenItemLimit`: Issue から足した、終わっていない項目の数
- * - `pullRequestOpenItemLimit`: PR から足した、終わっていないレビューの項目の数
+ * - `mcpOpenItemLimit`: MCP の入口から足した、終わっていないタスクの数
+ * - `issueOpenItemLimit`: Issue から足した、終わっていないタスクの数
+ * - `pullRequestOpenItemLimit`: PR から足した、終わっていないレビューのタスクの数
  * - `reportedInvestigationLimit`: 確認待ちの調査の数
  * - `improvementOpenItemLimit`: 終わっていない改善の提案の数
  * - `auditOpenItemLimit`: 終わっていない監査の数

@@ -57,7 +57,7 @@ export const AUTO_UPDATE_INTERVAL_HOURS = [0, 1, 3, 6, 12, 24] as const;
 type AutoUpdateIntervalHours = (typeof AUTO_UPDATE_INTERVAL_HOURS)[number];
 
 /**
- * 改善案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
+ * 改善案から作るタスクの行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
  *
  * プロダクトが消えるか、リポジトリが外れたら、使う場面では行き先がないものとして扱う(`resolveAuditItemDestination`)。
  */
@@ -71,22 +71,22 @@ export type AuditItemDestination = {
  * ファクトリー全体の設定。画面から変えられる。
  *
  * 工程ごとの上限(`StageLimitSettings`)は、1回の実行の上限の内側で効く。
- * 回数と件数の上限(`CountLimitSettings`)は、続けるか、新しく足すかを決めるときに読む。下げても、今ある項目と、動いている実行には触れない。
+ * 回数と件数の上限(`CountLimitSettings`)は、続けるか、新しく足すかを決めるときに読む。下げても、今あるタスクと、動いている実行には触れない。
  * どちらも、既定と違う値だけを保存する。
  * 金額と時間の上限の値は、MCP の入口には出さない。
  */
 export type FactorySettings = LimitSettings & {
-  /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
+  /** true なら、進行中の実行がなく、確認待ちと入力待ちのタスクが合わせて上限(`reviewBacklogLimit`)に達していないときに、次のタスクを自動で始める。 */
   readonly autoRun: boolean;
   /** true なら、実行か定期の確認の間と、実行を待っている間に、Mac のスリープを防ぐ。false なら、いつも防がない。席を離れている間も止まらないことがファクトリーの目的なので、既定は true。 */
   readonly keepAwake: boolean;
   /**
-   * true なら、ファクトリーが、登録したリポジトリの Issue を読み、ラベルを付けた Issue を、作業項目として足す。
+   * true なら、ファクトリーが、登録したリポジトリの Issue を読み、ラベルを付けた Issue を、タスクとして足す。
    * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
    */
   readonly issueIntake: boolean;
   /**
-   * true なら、ファクトリーが、登録したリポジトリの PR を読み、ラベルを付けた PR を、レビューの作業項目として足す。
+   * true なら、ファクトリーが、登録したリポジトリの PR を読み、ラベルを付けた PR を、レビューのタスクとして足す。
    * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
    */
   readonly pullRequestReview: boolean;
@@ -99,7 +99,7 @@ export type FactorySettings = LimitSettings & {
   /** レビューを、下書き(未送信のレビュー)で書くか、すぐ送るか(`ReviewDraft`)。下書きは、利用者が GitHub で読んで、送る。既定は `others`。 */
   readonly reviewDraft: ReviewDraft;
   /**
-   * true なら、ファクトリーが作った PR のレビューの指摘を、元の項目の修正として自動で渡す。
+   * true なら、ファクトリーが作った PR のレビューの指摘を、元のタスクの修正として自動で渡す。
    * 「PR のレビュー」(`pullRequestReview`)が切れている間は、入っていても、渡さない。既定は true。
    * 入れても、GitHub には何も書かず、ほかの人の PR の指摘も渡さない。切る操作も、利用者の側の MCP の入口には出さない。
    */
@@ -111,8 +111,8 @@ export type FactorySettings = LimitSettings & {
    */
   readonly prePrReview: boolean;
   /**
-   * true なら、ファクトリーが、マージされた自分の PR を、見直す調査の項目として足す(`merged-audit.ts`)。危険度が高い PR は1日の数を限らずに、ほかは1日の数の上限(`auditDailySampleLimit`)まで選ぶ。
-   * 足した項目は、ふつうの調査と同じにエージェントを起こすので、費用がかかる。そのため、既定は false で、入れる操作と切る操作は、利用者の側の MCP の入口には出さない。
+   * true なら、ファクトリーが、マージされた自分の PR を、見直す調査のタスクとして足す(`merged-audit.ts`)。危険度が高い PR は1日の数を限らずに、ほかは1日の数の上限(`auditDailySampleLimit`)まで選ぶ。
+   * 足したタスクは、ふつうの調査と同じにエージェントを起こすので、費用がかかる。そのため、既定は false で、入れる操作と切る操作は、利用者の側の MCP の入口には出さない。
    * 切れている間は、何も読まず、何も足さない。
    */
   readonly mergedAudit: boolean;
@@ -135,7 +135,7 @@ export type FactorySettings = LimitSettings & {
   readonly usageThresholdPercent: number;
   /** 週の枠(5時間の枠以外の枠)の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly weeklyUsageThresholdPercent: number;
-  /** PR の確認待ちの項目と、人の答えを待っている入力待ちの項目が、合わせてこの数に達したら、新しい実行を始めない。人の確認が追いつかなくなるのを防ぐため。 */
+  /** PR の確認待ちのタスクと、人の答えを待っている入力待ちのタスクが、合わせてこの数に達したら、新しい実行を始めない。人の確認が追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
   /**
    * 同時に進められる実行の数。1 なら、今までどおり、1つずつ進める。
@@ -152,11 +152,11 @@ export type FactorySettings = LimitSettings & {
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
-   * 改善案を「対応する」にしたときに、作業項目を作る行き先。null なら作らない(人が案の行から足す)。既定は null。
+   * 改善案を「対応する」にしたときに、タスクを作る行き先。null なら作らない(人が案の行から足す)。既定は null。
    * 監査は、ファクトリー自身のコードも、プロダクトの拡張リポジトリも読めない。案を直す先は、監査の側からは決められないので、人が決める。
-   * 拡張リポジトリは、作業項目のリポジトリに選べないので、行き先にできない。
-   * 新しいモデルが動いたときの、指示を見直す項目も、この行き先に足す(`model-review.ts`)。null の間は足さない。
-   * MCP の入口からは変えられない。エージェントが、作業項目の作られる先を、自分で決められないようにするため。
+   * 拡張リポジトリは、タスクのリポジトリに選べないので、行き先にできない。
+   * 新しいモデルが動いたときの、指示を見直すタスクも、この行き先に足す(`model-review.ts`)。null の間は足さない。
+   * MCP の入口からは変えられない。エージェントが、タスクの作られる先を、自分で決められないようにするため。
    */
   readonly auditItemDestination: AuditItemDestination | null;
   /**

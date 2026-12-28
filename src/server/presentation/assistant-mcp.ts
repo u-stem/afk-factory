@@ -60,7 +60,7 @@ const INTERNAL_ERROR: CallToolResult = {
   isError: true,
 };
 
-// 例外の文は、質問や項目の文を含みうるので、呼び方だけをログに出す。
+// 例外の文は、質問やタスクの文を含みうるので、呼び方だけをログに出す。
 function logUnexpected(logError: LogEntryError, error: unknown): void {
   logError("Unexpected error in the assistant MCP entry:", new NameOnly(error));
 }

@@ -40,7 +40,7 @@ describe("scheduledCheckCountsText", () => {
         { outcome: "item_added", count: 2 },
         { outcome: "passed", count: 10 },
       ]),
-    ).toBe("問題なし：10件 · 作業項目を足した：2件 · 動かせない：1件");
+    ).toBe("問題なし：10件 · タスクを足した：2件 · 動かせない：1件");
   });
 });
 

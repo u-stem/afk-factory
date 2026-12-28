@@ -187,7 +187,7 @@ describe("readDesign", () => {
   });
 });
 
-// 受け入れ条件が3件の要件から、分けてよい項目の設計を読む文脈。
+// 受け入れ条件が3件の要件から、分けてよいタスクの設計を読む文脈。
 const SPLITTABLE = { criteriaCount: 3, splittable: true };
 
 const CHILD = {
@@ -509,7 +509,7 @@ describe("readDesign with a split", () => {
 describe("overlongChildItems", () => {
   const item = { acceptanceCriteria: ["A", "B", "C"] };
   const design = { ...DRAFT, split: SPLIT };
-  // 2件目のサブ項目の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
+  // 2件目のサブタスクの、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
   const longSecond = {
     ...SECOND_CHILD,
     description: "👨‍👩‍👧".repeat(500),

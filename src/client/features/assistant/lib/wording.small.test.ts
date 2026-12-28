@@ -77,7 +77,7 @@ describe("activityText", () => {
     [{ tool: "search_docs" }, "文書を探しています"],
     [{ tool: "read_doc" }, "文書を探しています"],
     [{ tool: "read_work_item", number: 9 }, "AFK-9 を読んでいます"],
-    [{ tool: "read_work_item", number: null }, "作業項目を読んでいます"],
+    [{ tool: "read_work_item", number: null }, "タスクを読んでいます"],
   ] as const)("says what is being done (%o)", (tool, words) => {
     expect(activityText(tool)).toBe(words);
   });

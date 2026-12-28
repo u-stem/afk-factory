@@ -47,7 +47,7 @@ const REPORT: ReviewReport = {
 let db: AppDatabase;
 let store: ReviewPostStore;
 
-// 項目 `item-1`(PR_1)に、成功で終わった実行 `run-1` と、そのレビューの記録 `review-1` を足す。項目は確認待ち。
+// タスク `item-1`(PR_1)に、成功で終わった実行 `run-1` と、そのレビューの記録 `review-1` を足す。タスクは確認待ち。
 function addReview(
   suffix = "1",
   options: {
@@ -1375,7 +1375,7 @@ describe("purging a work item", () => {
   });
 });
 
-// 書いた(送った)投稿を、項目ごとに作る。
+// 書いた(送った)投稿を、タスクごとに作る。
 function posted(suffix: string, options: { statusDue?: boolean } = {}) {
   addReview(suffix);
   store.begin(target(suffix), NOW);
@@ -2051,7 +2051,7 @@ describe("listByWorkItem and the line comments", () => {
 });
 
 describe("listByWorkItem for a re-review", () => {
-  // 項目 `item-1`(PR_1)に、レビューの実行を足す。
+  // タスク `item-1`(PR_1)に、レビューの実行を足す。
   function addRun(
     suffix: string,
     trigger: "label" | "relabel" | "reply",

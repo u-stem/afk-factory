@@ -18,9 +18,9 @@ const TOP_OPTIONS: readonly (readonly [string, string])[] = [
 
 // よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
 const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
-  ["afkctl list", "終わっていない項目を要対応から順に出す"],
-  ["afkctl add ログインを直す --kind bug", "項目を足す"],
-  ["afkctl show 16", "項目の説明と実行の履歴を出す"],
+  ["afkctl list", "終わっていないタスクを要対応から順に出す"],
+  ["afkctl add ログインを直す --kind bug", "タスクを足す"],
+  ["afkctl show 16", "タスクの説明と実行の履歴を出す"],
   ["afkctl hold 3 4", "いくつかをまとめて保留にする"],
 ];
 
@@ -86,7 +86,7 @@ export function renderTopHelp(
   lines.push(
     "",
     style.bold("覚えておくこと"),
-    "  作業項目は番号（16）か、ID の先頭（01a24f38）で指します",
+    "  タスクは番号（16）か、ID の先頭（01a24f38）で指します",
     "  失敗は終了コード 1、使い方の誤りは 2 です",
     "  5 はサーバーに届かず何も変わっていないので、そのままやり直せます",
     url.valid

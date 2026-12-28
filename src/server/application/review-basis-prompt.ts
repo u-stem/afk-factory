@@ -39,11 +39,11 @@ export function basisParts(basis: ReviewBasis): readonly UntrustedPart[] {
   ].filter(({ text }) => text !== "");
 }
 
-// 親の設計のうち、このサブ項目が受け持つ節の名前。自分の設計なら、すべてが当てはまるので、書かない。
+// 親の設計のうち、このサブタスクが受け持つ節の名前。自分の設計なら、すべてが当てはまるので、書かない。
 function ownSectionsText({ sections, shared }: ReviewDesign): string {
   if (!shared || sections.length === 0) return "";
   const titles = sections.map((kind) => `「${DESIGN_SECTIONS[kind].title}」`);
-  return `節のうち、このサブ項目が受け持つのは${titles.join("")}です。`;
+  return `節のうち、このサブタスクが受け持つのは${titles.join("")}です。`;
 }
 
 /**
@@ -90,9 +90,9 @@ export function basisLines(
     ...mockupReviewLines(mockupFile, design?.shared === true),
     ...(inherited === true || design?.shared === true
       ? [
-          // 理由: 書かないと、要約や設計にあって、ほかのサブ項目が受け持つ分を、作られていない抜けとして指摘するため。
-          // 消してよい条件: サブ項目のレビューに、親の要件と設計を渡すのをやめたとき。
-          `- ${[...(inherited === true ? ["要件の要約と、決まっていない点"] : []), ...(design?.shared === true ? ["設計"] : [])].join("と、")}には、親の全体のものが入っています。このサブ項目が受け持たない分は、抜けにしないでください。`,
+          // 理由: 書かないと、要約や設計にあって、ほかのサブタスクが受け持つ分を、作られていない抜けとして指摘するため。
+          // 消してよい条件: サブタスクのレビューに、親の要件と設計を渡すのをやめたとき。
+          `- ${[...(inherited === true ? ["要件の要約と、決まっていない点"] : []), ...(design?.shared === true ? ["設計"] : [])].join("と、")}には、親の全体のものが入っています。このサブタスクが受け持たない分は、抜けにしないでください。`,
         ]
       : []),
   ];

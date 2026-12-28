@@ -21,10 +21,10 @@ export function toProductList<T>(items: readonly T[] | null): ProductList<T> {
 const NO_ITEMS: readonly never[] = [];
 
 /**
- * ルートの loader の一覧から、読めた項目を取り出す。
+ * ルートの loader の一覧から、読めたタスクを取り出す。
  *
  * @param list `toProductList` が返した一覧。
- * @returns 読めていれば、その項目の配列そのもの。一度も読めていなければ、いつも同じ空の配列。
+ * @returns 読めていれば、そのタスクの配列そのもの。一度も読めていなければ、いつも同じ空の配列。
  */
 export function loadedItems<T>(list: ProductList<T>): readonly T[] {
   return list.status === "loaded" ? list.items : NO_ITEMS;

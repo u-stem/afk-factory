@@ -78,7 +78,7 @@ const RUN: Run = {
 };
 
 type Options = {
-  /** null なら、作業項目はない。 */
+  /** null なら、タスクはない。 */
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
   run?: Partial<Run> | null;

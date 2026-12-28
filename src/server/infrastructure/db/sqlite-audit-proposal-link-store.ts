@@ -16,10 +16,10 @@ const ACCEPTED = "accepted";
  * SQLite に保存する `AuditProposalLinkStore` を作る。
  *
  * 案の台帳の保存先(`createSqliteAuditProposalStore`)とは、ファイルを分ける。
- * 台帳の保存先は、作業項目の保存先から呼ばれる(`recordAuditSightings`)ので、作業項目を足す関数を、台帳の側から呼ぶと、import が輪になる。
+ * 台帳の保存先は、タスクの保存先から呼ばれる(`recordAuditSightings`)ので、タスクを足す関数を、台帳の側から呼ぶと、import が輪になる。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 改善案から足した作業項目の、結びの保存先。
+ * @returns 改善案から足したタスクの、結びの保存先。
  */
 export function createSqliteAuditProposalLinkStore(
   db: AppDatabase,
@@ -28,8 +28,8 @@ export function createSqliteAuditProposalLinkStore(
     hasLiveWorkItem: (proposalNumber) => hasLiveWorkItem(db, proposalNumber),
 
     acceptWithWorkItem({ item, proposalNumber }) {
-      // 扱いを書く、結んだ項目を確かめる、項目と結びを書く、を1つのトランザクションにする。
-      // 続けて送った「対応する」が、同時に項目を足して、重ならないようにする。IMMEDIATE で始める理由は、`addLinkedWorkItem` と同じ。
+      // 扱いを書く、結んだタスクを確かめる、タスクと結びを書く、を1つのトランザクションにする。
+      // 続けて送った「対応する」が、同時にタスクを足して、重ならないようにする。IMMEDIATE で始める理由は、`addLinkedWorkItem` と同じ。
       return db.transaction(
         (tx) => {
           const proposal = tx
@@ -65,7 +65,7 @@ export function createSqliteAuditProposalLinkStore(
     },
 
     addLinkedWorkItem({ item, images, proposalNumber }) {
-      // 案があると確かめてから書く。項目と画像と結びは、1つのトランザクションで書き、結びのない項目や、案のない結びを残さない。
+      // 案があると確かめてから書く。タスクと画像と結びは、1つのトランザクションで書き、結びのないタスクや、案のない結びを残さない。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
         (tx) => {

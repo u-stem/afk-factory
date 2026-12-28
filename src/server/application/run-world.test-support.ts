@@ -36,7 +36,7 @@ import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 // 本物の SQLite の上で、着手の確かめから実行の終わりまでを流す。
-// 保存先(実行、作業項目、依頼)と、答えの形(`ENTRY_REPLIES_FORMAT`)は本物で、git と GitHub とエージェントはメモリの偽にする。
+// 保存先(実行、タスク、依頼)と、答えの形(`ENTRY_REPLIES_FORMAT`)は本物で、git と GitHub とエージェントはメモリの偽にする。
 // 偽のエージェントは、答えを頼まれたときだけ、本物の形で答えを返す。
 // 既定は、確認待ちの PR への修正の実行である。レビューの実行は、`deps` と `git` と `agent` を足して流す。
 // 連鎖のテスト(`*.chain.medium.test.ts`)が、前の段の出力から実行を始めるために使う。
@@ -99,7 +99,7 @@ function completed(overrides: Partial<Completed> = {}): AgentOutcome {
 
 /** 実行の、偽の世界の設定。 */
 export type RunWorldOptions = {
-  /** 時刻。実行と作業項目に書く。 */
+  /** 時刻。実行とタスクに書く。 */
   readonly now: () => Date;
   /** PR を作った実行が、最後に push したコミット。origin の PR のブランチの先頭でもある。 */
   readonly originHead: string;

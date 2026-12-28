@@ -23,13 +23,13 @@ const STATE_MARKS = {
 } as const satisfies Record<IssueLeftover["state"], MarkKind>;
 
 /**
- * 元の Issue が残っている項目の一覧を、表にする。
+ * 元の Issue が残っているタスクの一覧を、表にする。
  *
  * 入れなかった部分は、数だけを出す。文は、エージェントが書いたもので、`afkctl show` が出す。
  *
- * @param items 残っている項目。
+ * @param items 残っているタスク。
  * @param env 端末の状態。
- * @returns 出力する行。残っている項目がなければ、ないことを伝える1行。
+ * @returns 出力する行。残っているタスクがなければ、ないことを伝える1行。
  */
 export function renderLeftoverIssues(
   items: readonly Safe<LeftoverIssue>[],

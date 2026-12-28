@@ -162,7 +162,7 @@ export function createSqliteIssueIntakeStore(
         decidedAt: decision.at,
         declineNoticeDue: decision.notice,
       };
-      // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
+      // タスクにした記録は、書き換えない。書き換えるのは、断った記録だけである。
       db.insert(githubIssues)
         .values({ githubNodeId: issue.id, ...values })
         .onConflictDoUpdate({
@@ -369,7 +369,7 @@ export function createSqliteIssueIntakeStore(
             position,
             item: { ...row, status } satisfies UnstartedIssueItem,
           }));
-      // 作業項目の並び順に返す。並び順が同じなら、作業項目の ID の順にする。
+      // タスクの並び順に返す。並び順が同じなら、タスクの ID の順にする。
       return [...unstarted("todo"), ...unstarted("on_hold")]
         .sort(
           (a, b) =>
@@ -544,7 +544,7 @@ export function createSqliteIssueIntakeStore(
     },
 
     addItem({ item, issue, labeledAt, at, images, imageFailures }) {
-      // 作業項目と記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ Issue から、作業項目がもう1つできるため。
+      // タスクと記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ Issue から、タスクがもう1つできるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
         (tx) => {

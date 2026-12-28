@@ -89,7 +89,7 @@ function addFailedRun(workItemId: string, daysAgo: number) {
   runs.update(id, CHECKS_FAILED);
 }
 
-// 同じ失敗を、2つの作業項目にまたがって3回続ける。
+// 同じ失敗を、2つのタスクにまたがって3回続ける。
 function failThreeTimes(
   first: string,
   second: string,

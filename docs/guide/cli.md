@@ -1,6 +1,6 @@
 # CLI を使う
 
-端末から、作業項目を足したり、進み具合を見たりできます。
+端末から、タスクを足したり、進み具合を見たりできます。
 
 ## 入れる
 
@@ -37,7 +37,7 @@ afkctl service start
 
 サービスとして入れていないときは、AFK Factory のフォルダで `bun start` を実行します。
 
-## 作業項目を足す
+## タスクを足す
 
 ```bash
 afkctl add ログインのエラーを直す --kind bug --product ストア
@@ -69,13 +69,13 @@ afkctl status
 
 動いているか、あなたの出番があるか、自動進行が入っているかが出ます。
 
-項目は、画面の一覧に出る番号で指します。
+タスクは、画面の一覧に出る番号で指します。
 
 ```bash
 afkctl show 16
 ```
 
-項目に何か起きるまで待つこともできます。
+タスクに何か起きるまで待つこともできます。
 
 ```bash
 afkctl wait 16
@@ -85,21 +85,21 @@ afkctl wait 16
 
 | コマンド                | すること                                |
 | ----------------------- | --------------------------------------- |
-| `afkctl list`           | 終わっていない項目を並べる              |
-| `afkctl list --done`    | 終わった項目を、新しい順に並べる        |
-| `afkctl open 16`        | 項目の画面を、ブラウザで開く            |
+| `afkctl list`           | 終わっていないタスクを並べる            |
+| `afkctl list --done`    | 終わったタスクを、新しい順に並べる      |
+| `afkctl open 16`        | タスクの画面を、ブラウザで開く          |
 | `afkctl hold 16`        | 保留にする。戻すのは `release`          |
 | `afkctl pause 16`       | 一時停止にする。続けるのは `resume`     |
 | `afkctl cancel 16`      | 中止する。戻すのは `uncancel`           |
 | `afkctl retry 16`       | 最初からやり直す                        |
-| `afkctl continue 16`    | 入力待ちの項目を続ける                  |
+| `afkctl continue 16`    | 入力待ちのタスクを続ける                |
 | `afkctl auto on`        | 自動進行を入れる。止めるのは `auto off` |
 | `afkctl metrics`        | 期間の数字と、失敗の件数を見る          |
 | `afkctl service status` | サーバーが動いているかを見る            |
 
-- PR の確認待ちの項目は、`close-and-cancel` で中止し、`close-and-retry` でやり直します
+- PR の確認待ちのタスクは、`close-and-cancel` で中止し、`close-and-retry` でやり直します
   - どちらも、PR を閉じます
-- 承認を待つ項目は、`resume` では進みません
+- 承認を待つタスクは、`resume` では進みません
   - 画面で読んで、承認します
 
 すべてのコマンドは、`afkctl help` に出ます。
@@ -135,5 +135,5 @@ eval "$(afkctl completion bash)"
 - ワークフローを変える変更の承認
 - 作業ログを読むこと
 - 操作の録画を見ること
-- 作業項目に画像を付けることと、付けた画像を見ること、外すこと
+- タスクに画像を付けることと、付けた画像を見ること、外すこと
 - 自動進行を除く、設定の変更

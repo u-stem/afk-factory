@@ -78,7 +78,7 @@ const CANDIDATE: HandoffCandidate = {
   rounds: 0,
 };
 
-// 確認待ちの元の項目を持つレビューについて、渡さずに残る指摘を求める。
+// 確認待ちの元のタスクを持つレビューについて、渡さずに残る指摘を求める。
 function find(
   options: {
     readonly candidate?: HandoffCandidate | null;

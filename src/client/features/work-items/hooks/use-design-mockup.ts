@@ -21,7 +21,7 @@ type MockupLoad =
  *
  * 見本は書き換わらないので、読めたら、部品が外れるまで読み直さない。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param runId 実行の ID。
  * @returns 読み込みの状態 `mockup` 、読めなかったときに読み直す `reload`、読み直しを頼んだことがあるか `reloaded`。
  */

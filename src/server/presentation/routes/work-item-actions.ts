@@ -19,7 +19,7 @@ import {
 } from "@/server/presentation/schemas/work-item-actions";
 
 /**
- * 作業項目の状態を変える操作のルート。やり直す、PR を閉じる、完了にする、続ける、一時停止、保留、中止など。
+ * タスクの状態を変える操作のルート。やり直す、PR を閉じる、完了にする、続ける、一時停止、保留、中止など。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -142,7 +142,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       (c) => {
         const result = useCases.requestMergedAudit(c.req.valid("param").id);
-        // 足した監査の項目を返す。画面と `afkctl` が、どの項目を足したかを言うため。
+        // 足した監査のタスクを返す。画面と `afkctl` が、どのタスクを足したかを言うため。
         if (result.ok) return c.json(result.item, 201);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);

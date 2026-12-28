@@ -18,7 +18,7 @@ describe("setupPrompt", () => {
 
   test("says what the work item is", () => {
     expect(prompt).toStartWith(
-      "このリポジトリを、ファクトリーが作業項目を進められるようにする、初期設定の作業項目です。",
+      "このリポジトリを、ファクトリーがタスクを進められるようにする、初期設定のタスクです。",
     );
   });
 

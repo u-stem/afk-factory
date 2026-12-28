@@ -826,7 +826,7 @@ describe("findRereview", () => {
   });
 });
 
-// 実行 `run-2`(同じ項目の2回目)の再レビューを、失敗した実行 `run-1` の続きとして始める。
+// 実行 `run-2`(同じタスクの2回目)の再レビューを、失敗した実行 `run-1` の続きとして始める。
 function failedReview(
   trigger: "reply" | "relabel" | "fix",
   createdAt = EARLIER,

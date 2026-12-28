@@ -12,7 +12,7 @@ describe("auditRequestFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "この項目の PR はもう監査しています。",
+      message: "このタスクの PR はもう監査しています。",
     });
   });
 
@@ -25,14 +25,14 @@ describe("auditRequestFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "この項目の PR はいま監査できません。",
+      message: "このタスクの PR はいま監査できません。",
     });
   });
 
   test("reloads and says the item cannot be audited when the item is gone", () => {
     expect(auditRequestFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
-      message: "この項目の PR はいま監査できません。",
+      message: "このタスクの PR はいま監査できません。",
     });
   });
 

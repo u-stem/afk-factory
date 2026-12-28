@@ -1,7 +1,7 @@
 import { waitsForStart } from "@/shared/start-after-text";
 import { type WorkListItem, workListOf } from "@/shared/work-rows";
 
-/** 保存を待つ並べ替え。`afterId` は直前に来る項目の ID で、先頭なら null。 */
+/** 保存を待つ並べ替え。`afterId` は直前に来るタスクの ID で、先頭なら null。 */
 type PendingMove = {
   readonly id: string;
   readonly afterId: string | null;
@@ -81,17 +81,17 @@ export function stepSaveQueue(
 }
 
 /**
- * 全体の順から、並べ替えられる項目の ID を取り出す。
+ * 全体の順から、並べ替えられるタスクの ID を取り出す。
  *
- * 並べ替えられるのは、着手待ちの区切りに自分の行を持つ項目だけである(`workListOf`)。
- * 始まった仕事の続き(サブ項目、レビュー、監査)は、その仕事の行に出るので、つかむ行がない。
- * 開始日時を待つ項目も除く。上から順には始まらないため。
+ * 並べ替えられるのは、着手待ちの区切りに自分の行を持つタスクだけである(`workListOf`)。
+ * 始まった仕事の続き(サブタスク、レビュー、監査)は、その仕事の行に出るので、つかむ行がない。
+ * 開始日時を待つタスクも除く。上から順には始まらないため。
  *
  * @param order 全体の順の ID。
- * @param items ID から引く、終わっていない項目のすべて。ないもの(ほかで消された項目)は除く。
+ * @param items ID から引く、終わっていないタスクのすべて。ないもの(ほかで消されたタスク)は除く。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
- * @returns 並べ替えられる項目の ID。全体の順のまま。
+ * @returns 並べ替えられるタスクの ID。全体の順のまま。
  */
 export function reorderableIds(
   order: readonly string[],
@@ -117,11 +117,11 @@ export function reorderableIds(
 }
 
 /**
- * 並びの中で、項目の直前にある項目の ID を返す。
+ * 並びの中で、タスクの直前にあるタスクの ID を返す。
  *
  * @param order 新しい順の ID。
- * @param id 動かした項目の ID。
- * @returns 直前の項目の ID。先頭なら null。
+ * @param id 動かしたタスクの ID。
+ * @returns 直前のタスクの ID。先頭なら null。
  */
 export function afterIdOf(order: readonly string[], id: string): string | null {
   // `id` は並びにある前提。ないときは先頭と同じ null になる。
@@ -129,18 +129,18 @@ export function afterIdOf(order: readonly string[], id: string): string | null {
 }
 
 /**
- * 並べ替えられる項目(`reorderableIds`)の中で動かした結果を、全体の順に織り込む。
+ * 並べ替えられるタスク(`reorderableIds`)の中で動かした結果を、全体の順に織り込む。
  *
- * 並び順は全体で1本なので、並べ替えられない項目(始まった仕事とその続き、開始日時を待つ項目、絞った一覧のほかのプロダクトの項目)の位置は変えない。
- * 動かした項目は、見えている直前の項目の直後に置く。
+ * 並び順は全体で1本なので、並べ替えられないタスク(始まった仕事とその続き、開始日時を待つタスク、絞った一覧のほかのプロダクトのタスク)の位置は変えない。
+ * 動かしたタスクは、見えている直前のタスクの直後に置く。
  * 見えている先頭へ動かしたときは、一覧の範囲の、いちばん前に置く。始まった仕事の続きが前に残っていると、先頭に置いたのに、次に始まらないためである。
  * 全体の順から `afterId` を決めるので、保存の API は絞らない一覧と同じものを使える。
  *
  * @param order 全体の今の順の ID。
- * @param visibleOrder 並べ替えられる項目の、動かした後の順の ID。
- * @param id 動かした項目の ID。
- * @param inScope 項目が一覧の範囲に入るか。絞った一覧では、そのプロダクトの項目だけである。
- * @returns 全体の新しい順。動かした項目がどちらかの並びにないときと、置く目安になる項目が全体の順にないときは、`order` と同じ順。
+ * @param visibleOrder 並べ替えられるタスクの、動かした後の順の ID。
+ * @param id 動かしたタスクの ID。
+ * @param inScope タスクが一覧の範囲に入るか。絞った一覧では、そのプロダクトのタスクだけである。
+ * @returns 全体の新しい順。動かしたタスクがどちらかの並びにないときと、置く目安になるタスクが全体の順にないときは、`order` と同じ順。
  */
 export function weaveVisibleOrder(
   order: readonly string[],
@@ -167,12 +167,12 @@ export function weaveVisibleOrder(
 }
 
 /**
- * 項目を1段上か下へ動かした並びを返す。
+ * タスクを1段上か下へ動かした並びを返す。
  *
- * @param order 今の順の ID。一覧では、並べ替えられる項目の ID だけを渡す。
- * @param id 動かす項目の ID。
+ * @param order 今の順の ID。一覧では、並べ替えられるタスクの ID だけを渡す。
+ * @param id 動かすタスクの ID。
  * @param step -1 なら上へ、1 なら下へ。
- * @returns 動かした後の順。端から外へ動かすときと、項目がないときは undefined。
+ * @returns 動かした後の順。端から外へ動かすときと、タスクがないときは undefined。
  */
 export function moveByStep(
   order: readonly string[],
@@ -188,15 +188,15 @@ export function moveByStep(
 }
 
 /**
- * ドラッグで動かした項目の順が、本当に変わったかを判定する。
+ * ドラッグで動かしたタスクの順が、本当に変わったかを判定する。
  *
- * ドラッグの最中に読み直しが返り、ほかで消された項目や足された項目があっても、
- * 両方にある項目だけを比べる。動かしていない並びを、保存しないようにするため。
+ * ドラッグの最中に読み直しが返り、ほかで消されたタスクや足されたタスクがあっても、
+ * 両方にあるタスクだけを比べる。動かしていない並びを、保存しないようにするため。
  *
- * @param id 動かした項目の ID。
+ * @param id 動かしたタスクの ID。
  * @param before ドラッグを始めたときの順の ID。
  * @param after 置いたときの順の ID。
- * @returns 動かした項目が両方の並びにあり、両方にある項目の順が違うなら true。
+ * @returns 動かしたタスクが両方の並びにあり、両方にあるタスクの順が違うなら true。
  */
 export function hasDragMoved(
   id: string,
@@ -298,7 +298,7 @@ export function movedAnnouncement(rank: number): string {
 /**
  * 並べ替えの保存に失敗したときの文。
  *
- * @param reason 失敗の理由。`conflict` は、動かした項目か直前の項目が、ほかで消されていたこと。
+ * @param reason 失敗の理由。`conflict` は、動かしたタスクか直前のタスクが、ほかで消されていたこと。
  * @returns エラーのトーストの文。
  */
 export function reorderFailureMessage(

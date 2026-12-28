@@ -211,7 +211,7 @@ describe("addItem", () => {
   });
 });
 
-// 項目の状態を、直に書き換える。状態ごとの扱いを確かめるため。
+// タスクの状態を、直に書き換える。状態ごとの扱いを確かめるため。
 function setStatus(status: string, id = "item-1") {
   db.run(sql`UPDATE work_items SET status = ${status} WHERE id = ${id}`);
 }
@@ -529,7 +529,7 @@ describe("listReportedItems", () => {
     expect(store.listReportedItems()).toEqual([]);
   });
 
-  // 項目 `item-1` に、レビュー報告を持つ実行を足す。
+  // タスク `item-1` に、レビュー報告を持つ実行を足す。
   function addReportedRun() {
     db.run(
       sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, review_report)
@@ -595,7 +595,7 @@ describe("listReportedItems", () => {
 });
 
 describe("adoptKeptRelabel", () => {
-  // 項目の実行が始まる前(`NOW` の前)か後に、実行の間に受けた付け直しを残す。
+  // タスクの実行が始まる前(`NOW` の前)か後に、実行の間に受けた付け直しを残す。
   function keep(at: Date, headSha: string | null = MOVED_HEAD) {
     add();
     db.run(
@@ -714,7 +714,7 @@ describe("startPendingRelabels", () => {
     ).toEqual([]);
   });
 
-  // 項目 `item-1` の、終わったレビューと、その投稿の記録を足す。状態を省くと、投稿の記録がない。
+  // タスク `item-1` の、終わったレビューと、その投稿の記録を足す。状態を省くと、投稿の記録がない。
   function addPost(
     state: string | null,
     reason: string | null = null,
@@ -1075,7 +1075,7 @@ describe("findByWorkItem", () => {
     expect(store.findByWorkItem("item-1")?.superseded).toBe(false);
   });
 
-  // 項目 `item-1` の実行を足し、その実行のレビューの記録を書く。
+  // タスク `item-1` の実行を足し、その実行のレビューの記録を書く。
   function addReview(workItemId = "item-1") {
     db.run(
       sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
@@ -1117,7 +1117,7 @@ describe("findByWorkItem", () => {
 });
 
 describe("listReviewItems", () => {
-  // 項目の実行を足し、その実行のレビューの記録を書く。
+  // タスクの実行を足し、その実行のレビューの記録を書く。
   function addReview(workItemId: string, runId: string, reviewId: string) {
     db.run(
       sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)

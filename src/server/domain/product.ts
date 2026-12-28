@@ -11,7 +11,7 @@ const NAME_MAX_LENGTH = 100;
 /**
  * プロダクトの名前が受け付けられない理由。API の 400 と 409 の本文に、そのまま載る。
  *
- * 作業項目の `FieldError` とは分ける。混ぜると、作業項目の画面の網羅的な `switch` に、届かないコードの分岐が増えるため。
+ * タスクの `FieldError` とは分ける。混ぜると、タスクの画面の網羅的な `switch` に、届かないコードの分岐が増えるため。
  */
 export type ProductFieldError =
   | { readonly field: "name"; readonly code: "required" }
@@ -54,13 +54,13 @@ export type ProductExtension = {
 /**
  * DB から読み戻した、生きているプロダクト。
  *
- * プロダクトは、作業項目が属する単位で、スクラムの「プロダクトのバックログ」にあたる。
+ * プロダクトは、タスクが属する単位で、スクラムの「プロダクトのバックログ」にあたる。
  * リポジトリは `fullName` の順に並ぶ。拡張リポジトリは、結んでいなければ null。
  */
 export type Product = ProductValues & {
   readonly repositories: readonly RegisteredRepository[];
   readonly extension: ProductExtension | null;
-  /** 属する作業項目のうち、生きているものの数。消す前に確かめるかを、画面が決めるのに使う。 */
+  /** 属するタスクのうち、生きているものの数。消す前に確かめるかを、画面が決めるのに使う。 */
   readonly workItemCount: number;
 };
 

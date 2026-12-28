@@ -56,7 +56,7 @@ import { latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
-/** 待ちを決めるのに使う、PR の項目の値。 */
+/** 待ちを決めるのに使う、PR のタスクの値。 */
 type PullRequestItem = Pick<
   WorkItem,
   "id" | "status" | "kind" | "effectiveProductId"
@@ -66,45 +66,45 @@ type PullRequestItem = Pick<
  * 再レビューの判断の記録を読めないときの扱い。
  *
  * - `skip`: その判断を待っていないとし、ほかの待ちを見る
- * - `throw`: 例外を投げ、項目の全体を読めないとする
+ * - `throw`: 例外を投げ、タスクの全体を読めないとする
  */
 type InvalidRereview = "skip" | "throw";
 
 /** 確認待ちの PR と、並んでいる修正依頼が、待っているものを読む関数の組。 */
 export type PullRequestWaits = {
   /**
-   * 確認待ちの項目の PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているかを返す。
+   * 確認待ちのタスクの PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているかを返す。
    *
    * 再レビューの判断の記録を読めなければ、その判断は待っていないとし、例外は `onError` に渡す。ほかの待ちは、そのまま返す。
    *
-   * @param item PR の項目。
-   * @param runs 項目の実行。新しい順。
-   * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)と、ほかの記録を読めない項目は null。
+   * @param item PR のタスク。
+   * @param runs タスクの実行。新しい順。
+   * @returns 待っているもの。待つものがないときと、確認待ちでないタスクと、PR を作る流れでないタスク(初期設定など)と、ほかの記録を読めないタスクは null。
    */
   readonly waitOf: (
     item: PullRequestItem,
     runs: readonly Run[],
   ) => PullRequestWait | null;
   /**
-   * 確認待ちの項目の PR が、人が何もしなくてもファクトリーが進めるのを待っているときの、待っているものを返す。
+   * 確認待ちのタスクの PR が、人が何もしなくてもファクトリーが進めるのを待っているときの、待っているものを返す。
    *
    * 一覧の区切りと、「おかえり」の「あなたの番」が、この答えだけで決める。決まりは、domain の `factoryWaitOf` にある。
    *
-   * @param item PR の項目。
-   * @param runs 項目の実行を、新しい順に返す関数。確認待ちの、PR を作る流れの項目でだけ呼ぶ。中で例外が出ても、この項目だけを人の出番に残すために、値でなく関数で受ける。
-   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目と、待ちを決めるのに読んだ記録が正しくない項目は null。先に決まった待ちのために読まなかった記録は、見ない。
+   * @param item PR のタスク。
+   * @param runs タスクの実行を、新しい順に返す関数。確認待ちの、PR を作る流れのタスクでだけ呼ぶ。中で例外が出ても、このタスクだけを人の出番に残すために、値でなく関数で受ける。
+   * @returns 待っているもの。人の出番のタスクと、`waitOf` が null を返すタスクと、待ちを決めるのに読んだ記録が正しくないタスクは null。先に決まった待ちのために読まなかった記録は、見ない。
    */
   readonly factoryWaitOf: (
     item: PullRequestItem,
     runs: () => readonly Run[],
   ) => FactoryWait | null;
   /**
-   * 確認待ちの項目の PR の、レビューの側の待ちだけを返す。
+   * 確認待ちのタスクの PR の、レビューの側の待ちだけを返す。
    *
    * CI の失敗を直し始めてよいかの確かめ(`createCiReviewHold`)が使う。修正依頼と CI の失敗は見ない。
    * 記録の値が正しくないときの例外は、受けない。読めないのに、待つものがないと答えないためである。
    *
-   * @param item PR の項目。
+   * @param item PR のタスク。
    * @param origin PR を作った実行。
    */
   readonly reviewWaitOf: (
@@ -115,7 +115,7 @@ export type PullRequestWaits = {
    * 並んでいる修正依頼を止めているものと、それを解く側を返す。
    *
    * @param request 並んでいる依頼。
-   * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
+   * @param origin タスクの、PR を作る側の最新の実行。なければ undefined。
    * @returns 止めているもの。枠を待つだけなら null。
    */
   readonly requestWaitOf: (
@@ -129,8 +129,8 @@ export type PullRequestWaits = {
    * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
    * ログインと道具の確かめも、着手を止めるが、見ない(`factoryStopsOf`)。
    *
-   * @param workItemId PR の項目の ID。
-   * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
+   * @param workItemId PR のタスクの ID。
+   * @param origin タスクの、PR を作る側の最新の実行。なければ undefined。
    * @returns 止めているもの。枠を待つだけなら null。
    */
   readonly askedWaitOf: (
@@ -167,9 +167,9 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
 /**
  * 確認待ちの PR が待っているものを読む関数を作る。
  *
- * 確かめられる PR の一覧(`get-factory.ts`)、項目の一覧(`list-work-items.ts`)、項目の詳細(`get-work-item.ts`)が、同じ読みを使う。答えを、食い違わせないため。
+ * 確かめられる PR の一覧(`get-factory.ts`)、タスクの一覧(`list-work-items.ts`)、タスクの詳細(`get-work-item.ts`)が、同じ読みを使う。答えを、食い違わせないため。
  * 状態は保存せず、読むたびに記録から決める。何も書かない。
- * 記録の値が正しくなくて例外が出たら、その項目は待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1件の誤りで止めないため。
+ * 記録の値が正しくなくて例外が出たら、そのタスクは待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1件の誤りで止めないため。
  * 再レビューの判断の記録だけは、`waitOf` では、その判断だけを待っていないとして、ほかの待ちを返す。
  *
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
@@ -221,7 +221,7 @@ export function createPullRequestWaits(deps: {
   const requestFactoryCausesOf = ({ entries }: ChangeRequest) =>
     factoryCausesOf(someEntryAnswers("startsWithoutAutoRun", entries));
 
-  // レビューの項目に着手できない理由。`blocks` の印で決める。なければ null。
+  // レビューのタスクに着手できない理由。`blocks` の印で決める。なければ null。
   const blockerOf = (
     reviewItemId: string,
     blocks: Pick<StartBlocks, "get" | "reasonOf">,
@@ -238,7 +238,7 @@ export function createPullRequestWaits(deps: {
       .startBlocker;
   };
 
-  // レビューの項目に着手できない理由と、再開か続きを始められない理由。
+  // レビューのタスクに着手できない理由と、再開か続きを始められない理由。
   // 待ちの印は、確かめの印より先に出る(`StartBlocks.reasonOf`)。人が解く確かめの印が隠れないよう、確かめの印だけで決めた理由も足す。
   const blockersOf = (reviewItemId: string): readonly StartBlocker[] => {
     const checksOnly = {
@@ -278,7 +278,7 @@ export function createPullRequestWaits(deps: {
   // 着手待ち、一時停止、入力待ちのレビューを、止めているもの。
   // 再開と続きは、進めていた作業なので、着手の確かめと同じく、使用率では止まらない。
   // ファクトリー全体の理由は、CI か重なりの待ちより先に言う。待ちが解けても、始まらないため。
-  // ほかの項目の理由よりは、後に言う。開始日時を待つ PR を、短い止めの間だけ人の出番から外さないため。
+  // ほかのタスクの理由よりは、後に言う。開始日時を待つ PR を、短い止めの間だけ人の出番から外さないため。
   // 並べ替えるのは、先に出る理由が CI か重なりの待ちのときだけである。隠れた確かめの印(拡張リポジトリを取り込めないなど)を、前に出さないため。
   const reviewCausesOf = ({
     id,
@@ -297,7 +297,7 @@ export function createPullRequestWaits(deps: {
   };
 
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
-  // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
+  // 判断の前は、レビューのタスクが確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
   // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
   // `skip` では、値が正しくない行の判断と、読みが例外を投げたときは、待っていないとする。詳細と状態の読み出し全体を、1行の誤りで止めないため。
   // 読めた行の判断待ちは残す。これから再レビューが始まる PR を、別の行の誤りで、先に挙げないため。
@@ -350,7 +350,7 @@ export function createPullRequestWaits(deps: {
         rereview: () =>
           deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
       },
-      // 待ちは、レビューの項目を人の出番から外す判断(`waitOf`)と同じ決まりで決める。読めないときに続きを見ないよう、例外は受けずに投げる方を使う。
+      // 待ちは、レビューのタスクを人の出番から外す判断(`waitOf`)と同じ決まりで決める。読めないときに続きを見ないよう、例外は受けずに投げる方を使う。
       findingFixWait: () => {
         const runId = latestRunId();
         if (runId === undefined) return null;
@@ -400,7 +400,7 @@ export function createPullRequestWaits(deps: {
       : "finding_label_unverified";
   };
 
-  // 依頼の中身によらず、項目に付いた印で止めているもの。
+  // 依頼の中身によらず、タスクに付いた印で止めているもの。
   const accessCauseOf = (
     workItemId: string,
   ): PullRequestWaitCause | undefined =>
@@ -450,7 +450,7 @@ export function createPullRequestWaits(deps: {
       ]),
     );
 
-  // PR のいちばん新しいレビューの項目。なければ undefined。
+  // PR のいちばん新しいレビューのタスク。なければ undefined。
   const latestReviewOf = (
     item: PullRequestItem,
     origin: Run | undefined,
@@ -468,7 +468,7 @@ export function createPullRequestWaits(deps: {
     return repair === undefined ? null : ciRepairActor(repair);
   };
 
-  // PR の項目が待っているものと、それを決めた材料。待ちを決めない項目(確認待ちでない、PR を作る流れでない)は null。
+  // PR のタスクが待っているものと、それを決めた材料。待ちを決めないタスク(確認待ちでない、PR を作る流れでない)は null。
   const readOf = (
     item: PullRequestItem,
     readRuns: () => readonly Run[],
@@ -504,7 +504,7 @@ export function createPullRequestWaits(deps: {
       safely(() => readOf(item, () => runs, "skip")?.wait ?? null),
     factoryWaitOf: (item, runs) =>
       safely(() => {
-        // 待ちを決めるのに読んだ記録が正しくなければ、修正依頼が並んでいても、人の出番に残す。読めない項目を「進行中」に隠さないため。
+        // 待ちを決めるのに読んだ記録が正しくなければ、修正依頼が並んでいても、人の出番に残す。読めないタスクを「進行中」に隠さないため。
         // 先に決まった待ちのために読まなかった記録は、確かめに行かない。正しくない行はひとりでに直らず、確かめると、進んでいる間も要対応に残り続けるため。待ちが終われば読むので、隠れたままにはならない。
         const read = readOf(item, runs, "throw");
         if (read === null) return null;

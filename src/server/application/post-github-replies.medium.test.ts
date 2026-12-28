@@ -221,7 +221,7 @@ function seed(
   return seedReplyRequest(db, { item: "item-1", ...options });
 }
 
-// 同じ PR を別の作業項目として持つ、2つ目の依頼を足す。
+// 同じ PR を別のタスクとして持つ、2つ目の依頼を足す。
 function seedOther(
   options: Omit<Parameters<typeof seedReplyRequest>[1], "item"> = {},
 ) {

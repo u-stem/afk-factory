@@ -953,7 +953,7 @@ describe("GET /api/work-items", () => {
     });
   });
 
-  // CLI の補完は、この欄を読んで、サブ項目に分けた親を候補から外す。
+  // CLI の補完は、この欄を読んで、サブタスクに分けた親を候補から外す。
   test("passes through that the item is a split parent", async () => {
     const useCases = fakeUseCases({
       listWorkItems: () => ({
@@ -1483,7 +1483,7 @@ describe("GET /api/work-items/finished-works", () => {
 });
 
 describe("GET /api/work-items/done", () => {
-  // 受けた問い合わせを記録し、1件の終わった項目を返す。
+  // 受けた問い合わせを記録し、1件の終わったタスクを返す。
   function setUp() {
     const queries: Parameters<ApiUseCases["listFinishedWorkItems"]>[0][] = [];
     const useCases = fakeUseCases({
@@ -1787,7 +1787,7 @@ describe("GET /api/work-items/:id", () => {
     });
   });
 
-  // Issue から足した項目の詳細。`changes` は、足した後の変化。
+  // Issue から足したタスクの詳細。`changes` は、足した後の変化。
   function itemOfIssue(
     id: string,
     changes: {
@@ -9233,7 +9233,7 @@ describe("POST /api/work-items/:id/continue", () => {
   });
 });
 
-// 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。4つ目は、断られたときに本文へ載る理由。
+// 状態を変える操作の経路。断られたときと、タスクがないときの、ユースケースの差し替え。4つ目は、断られたときに本文へ載る理由。
 const ACTION_ROUTES: readonly [
   string,
   Partial<ApiUseCases>,

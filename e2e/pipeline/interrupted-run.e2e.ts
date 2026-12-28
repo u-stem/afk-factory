@@ -35,14 +35,14 @@ test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 const RUNNING_MS = 60_000;
 
 /**
- * 眠る項目を1つ足し、エージェントと caffeinate が眠るまで進める。
+ * 眠るタスクを1つ足し、エージェントと caffeinate が眠るまで進める。
  *
  * 自動進行は、眠った後に切る。止めて起こし直した実行を、サーバーが自分で再開しないため。
  *
- * @returns 項目の ID と、眠っている偽物の pid。
+ * @returns タスクの ID と、眠っている偽物の pid。
  */
 async function startSleepingRun(factory: IsolatedServer) {
-  // 着手を促すのは、自動進行を入れたときと、リポジトリの登録である。項目の追加は促さない。
+  // 着手を促すのは、自動進行を入れたときと、リポジトリの登録である。タスクの追加は促さない。
   // 追加がその回に間に合わなければ、15秒ごとの回で着手する。
   await patchSettings(factory.url, { autoRun: true });
   const productId = await registerProduct(factory.url, "Interrupted", [
@@ -73,7 +73,7 @@ async function startSleepingRun(factory: IsolatedServer) {
   };
 }
 
-/** 項目の、いちばん新しい実行が、サーバーの停止で一時停止になるのを待つ。 */
+/** タスクの、いちばん新しい実行が、サーバーの停止で一時停止になるのを待つ。 */
 async function expectPausedByStop(factory: IsolatedServer, id: string) {
   await expect
     .poll(async () => {

@@ -15,7 +15,7 @@ import type {
 } from "@/server/domain/run-occupancy";
 import { type WorkItem, writesPullRequest } from "@/server/domain/work-item";
 
-/** 項目の種別だけを読む口。`WorkItemRepository` が満たす。 */
+/** タスクの種別だけを読む口。`WorkItemRepository` が満たす。 */
 type ItemKinds = {
   readonly findById: (id: string) => Pick<WorkItem, "kind"> | undefined;
 };
@@ -69,10 +69,10 @@ export function workTreeOwnerOf(occupied: OccupiedRun): string {
  * 実行の、重なりを決める材料を作る。
  *
  * 動いている実行にも、再開、続き、修正で始める実行にも使う。始める実行は、元の実行と同じ worktree と PR を使うので、元の実行から決める。
- * 書くか書かないかは、項目の種別で決める(`writesPullRequest`)。レビューが読む PR は、PR の記録から読む。
- * 項目が消えていれば、リポジトリの分からない、書く実行として扱う。ほかの書く実行と重なる側に倒すため。
+ * 書くか書かないかは、タスクの種別で決める(`writesPullRequest`)。レビューが読む PR は、PR の記録から読む。
+ * タスクが消えていれば、リポジトリの分からない、書く実行として扱う。ほかの書く実行と重なる側に倒すため。
  *
- * @param deps 項目の読み口と、レビューが読む PR の読み口。
+ * @param deps タスクの読み口と、レビューが読む PR の読み口。
  * @param run 材料にする実行。
  */
 export function describeRun(
@@ -110,10 +110,10 @@ export function describeRun(
 }
 
 /**
- * レビューの項目が読む PR を、重なりを決める形で返す。
+ * レビューのタスクが読む PR を、重なりを決める形で返す。
  *
  * @param deps PR の記録の読み口。
- * @param workItemId レビューの項目の ID。
+ * @param workItemId レビューのタスクの ID。
  * @returns PR。記録がなければ null。
  */
 export function pullRequestOf(

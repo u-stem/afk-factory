@@ -10,7 +10,7 @@ import {
 } from "@/server/domain/issue-intake";
 
 /**
- * PR を作業項目にしなかった理由。`github_pull_requests.decline_reason` に、この値で書く。
+ * PR をタスクにしなかった理由。`github_pull_requests.decline_reason` に、この値で書く。
  *
  * - `label_missing`: 読んだ PR に、探したラベルが付いていなかった
  * - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
@@ -19,7 +19,7 @@ import {
  * - `labeled_by_other`: ラベルを付けたのが、ログインしているユーザーではない
  * - `not_open`: PR が開いていない(閉じたか、マージした)
  *
- * Issue と違い、タイトルと本文の編集と長さの理由を持たない。PR の本文を、作業項目に写さないため。
+ * Issue と違い、タイトルと本文の編集と長さの理由を持たない。PR の本文を、タスクに写さないため。
  */
 const PULL_REQUEST_DECLINE_REASONS = [
   "label_missing",
@@ -46,7 +46,7 @@ export function isPullRequestDeclineReason(
 export type PullRequestState = "open" | "closed" | "merged";
 
 /**
- * GitHub から読めた PR。確かめと足す作業項目に要る値を、1回の問い合わせの答えのまま持つ。
+ * GitHub から読めた PR。確かめと足すタスクに要る値を、1回の問い合わせの答えのまま持つ。
  *
  * ラベルを付けた出来事は、新しいほうの100件だけを読む。確かめるラベルの出来事が、その中になければ、確かめられないものとして断る。
  * PR を書いた人と、フォークかは、持たない。レビューの方式は、着手の準備で読み直して決めるため(`judgeReviewMode`)。
@@ -83,7 +83,7 @@ export type UnreadablePullRequest = {
  * 3. 探すラベルを付けた出来事が、読んだ出来事の中にある。なければ、それより古いか、出来事がない
  * 4. その出来事の後に、ラベルの名前、色、説明が変わっていない。変わっていれば、出来事が指すラベルが、付けたときと同じとは限らない
  * 5. その出来事を起こしたのが、ログインしているユーザーである。Bot、アプリ、ほかのユーザー、行為者がない出来事は信頼しない
- * Issue と違い、本文の編集を確かめない。PR の本文を、作業項目にも、エージェントへの指示にも写さないため。
+ * Issue と違い、本文の編集を確かめない。PR の本文を、タスクにも、エージェントへの指示にも写さないため。
  *
  * @param pullRequest 読めた PR。
  * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
@@ -176,10 +176,10 @@ export function judgePullRequest(
 }
 
 /**
- * レビューの項目のタイトルを作る。
+ * レビューのタスクのタイトルを作る。
  *
  * `owner/name#番号 のレビュー` の形にする。PR の題は写さない。PR の題は、PR を書いた人が決める文で、見えない文字や長さを含みうるため。
- * 項目のタイトルを、ファクトリーが決めた文だけにすれば、エージェントへの指示や画面に、PR の文が混ざらない。
+ * タスクのタイトルを、ファクトリーが決めた文だけにすれば、エージェントへの指示や画面に、PR の文が混ざらない。
  *
  * @param pullRequest 場所。`repository` は、GitHub が返したリポジトリの正式な表記。
  */

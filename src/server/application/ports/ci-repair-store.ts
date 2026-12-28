@@ -121,7 +121,7 @@ export interface CiRepairStore {
    *
    * @param id 失敗の ID。
    * @param fix `request` は並べる依頼。中身は、落ちた CI の修正だけである。
-   * @returns 並べたら true。行がほかの状態に移っているか、項目に依頼がもう並んでいれば、何も書かずに false。
+   * @returns 並べたら true。行がほかの状態に移っているか、タスクに依頼がもう並んでいれば、何も書かずに false。
    */
   startFix(
     id: string,

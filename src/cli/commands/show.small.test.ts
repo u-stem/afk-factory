@@ -149,8 +149,8 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: AFK-99 の作業項目は見つかりません。",
-        "  一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
+        "afkctl: AFK-99 のタスクは見つかりません。",
+        "  一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
         "",
       ].join("\n"),
     ]);
@@ -162,7 +162,7 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       2,
       [
-        "afkctl: <項目> を指定してください。",
+        "afkctl: <タスク> を指定してください。",
         "  使い方: afkctl show --help",
         "",
       ].join("\n"),

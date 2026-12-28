@@ -35,7 +35,7 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
  * - `review_comment`: PR の差分に付いたレビューのコメント
  * - `review`: レビューの本文
  * - `issue_comment`: PR の会話のコメント
- * - `review_finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘。レビューの項目の記録から、ファクトリーが自分で並べる。GitHub の列を持たない
+ * - `review_finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘。レビューのタスクの記録から、ファクトリーが自分で並べる。GitHub の列を持たない
  *
  * `change_request_entries.kind` は CHECK を付けず、この値で決める。
  */
@@ -696,10 +696,10 @@ export function entryLocation(
 /**
  * 依頼の中身がレビューの指摘のときの、指摘の出どころ。
  *
- * 本文は、中身の `body` にある。ここには、レビューの項目を消した後も、依頼が読めるように、指摘の写しを持つ。
+ * 本文は、中身の `body` にある。ここには、レビューのタスクを消した後も、依頼が読めるように、指摘の写しを持つ。
  */
 export type FindingEntryOrigin = {
-  /** 指摘が書かれたレビューの実行の ID。レビューの項目を完全に消した後は null。 */
+  /** 指摘が書かれたレビューの実行の ID。レビューのタスクを完全に消した後は null。 */
   readonly reviewRunId: string | null;
   /** レビュー報告の中での指摘の位置。0 から数える。 */
   readonly index: number;
@@ -790,7 +790,7 @@ export type NewGithubEntry = NewChangeRequestEntry & {
 };
 
 /**
- * コミットを足さなかった修正の実行が、成功で終われるときの、作業項目を確認待ちへ戻す理由。
+ * コミットを足さなかった修正の実行が、成功で終われるときの、タスクを確認待ちへ戻す理由。
  *
  * - `request_answered`: すべての中身に、質問への答え(`answer`)を返した
  * - `request_declined`: 直さないと決めた中身(`decline`)があり、直した(`fix`)中身はない
@@ -860,7 +860,7 @@ export function validateChangeRequestContent(content: string): Result<string> {
  * 依頼を受けられない理由。名前は、API の 409 の `reason` と同じである。
  *
  * - `not_change_requestable`: 確認待ちでない
- * - `setup_not_change_requestable`: 初期設定の項目である
+ * - `setup_not_change_requestable`: 初期設定のタスクである
  * - `change_request_full`: 並んでいる依頼の中身が、上限の数に達している
  */
 export type ChangeRequestRefusal =
@@ -869,13 +869,13 @@ export type ChangeRequestRefusal =
   | "change_request_full";
 
 /**
- * 作業項目が、修正依頼を受けられるかを答える。
+ * タスクが、修正依頼を受けられるかを答える。
  *
  * 依頼の回数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
  * 1つの依頼が持てる中身の数の上限は、別にある(`REQUEST_ENTRIES_MAX`)。この関数は見ない。
  * 実行を始めていない依頼があっても、受ける。その依頼の末尾に、中身を足す。
  *
- * @param item 作業項目の状態と種別。
+ * @param item タスクの状態と種別。
  * @returns 受けられれば成功を、受けられなければ理由を返す。理由は、確認待ちか、種別の順に見る。
  */
 export function judgeChangeRequest(item: {
@@ -890,7 +890,7 @@ export function judgeChangeRequest(item: {
   switch (flowOf(item.kind)) {
     case "setup":
       return { ok: false, reason: "setup_not_change_requestable" };
-    // 調査とレビューは、確認待ちにならないので、上の状態の確かめで断っている。ここに来る項目はない。
+    // 調査とレビューは、確認待ちにならないので、上の状態の確かめで断っている。ここに来るタスクはない。
     case "investigation":
     case "review":
       return { ok: false, reason: "not_change_requestable" };

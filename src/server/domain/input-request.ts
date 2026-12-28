@@ -96,7 +96,7 @@ export type NewInputRequest = {
  * 入力待ちの止まり。
  *
  * 続きの実行(`continuationRunId`)を始めるか、やり直して閉じる(`closedAt`)までが、開いた止まりである。
- * 開いた止まりは、作業項目に1つまで持つ。
+ * 開いた止まりは、タスクに1つまで持つ。
  */
 export type InputRequest = Omit<NewInputRequest, "facts"> & {
   /** 事実。保存した値が読み戻せなかったときは null。 */
@@ -156,12 +156,12 @@ type ContinueRefusal = "not_continuable" | "input_request_changed";
 /**
  * 人が「続ける」を押したときに、続けてよいかを決める。
  *
- * - `not_continuable`: 作業項目が入力待ちでない、開いた止まりがない、もう答えた
+ * - `not_continuable`: タスクが入力待ちでない、開いた止まりがない、もう答えた
  * - `input_request_changed`: 画面が見せた止まり(`requestId`)が、今の開いた止まりと違う
  *
- * 作業項目の状態を先に見る。次に、止まりの ID を比べる。最後に、答えたかを見る。
+ * タスクの状態を先に見る。次に、止まりの ID を比べる。最後に、答えたかを見る。
  *
- * @param input 作業項目の状態、画面が見せた止まりの ID、今の開いた止まり(なければ undefined)。
+ * @param input タスクの状態、画面が見せた止まりの ID、今の開いた止まり(なければ undefined)。
  * @returns 続けてよければ `ok`。ほかは断る理由。
  */
 export function judgeContinue(input: {
@@ -186,10 +186,10 @@ type CompleteRefusal = "not_completable" | "input_request_changed";
  * 「続ける」と同じ条件を、同じ順で見る(`judgeContinue`)。入力待ちで、開いた止まりがあり、まだ答えておらず、画面が見せた止まりと同じであること。
  * 作業のフォルダが手つかずかは、git の今の状態でしか決められないので、ここでは見ない(`isUntouchedWork`)。
  *
- * - `not_completable`: 作業項目が入力待ちでない、開いた止まりがない、もう答えた
+ * - `not_completable`: タスクが入力待ちでない、開いた止まりがない、もう答えた
  * - `input_request_changed`: 画面が見せた止まり(`requestId`)が、今の開いた止まりと違う
  *
- * @param input 作業項目の状態、画面が見せた止まりの ID、今の開いた止まり(なければ undefined)。
+ * @param input タスクの状態、画面が見せた止まりの ID、今の開いた止まり(なければ undefined)。
  * @returns 完了にしてよければ `ok`。ほかは断る理由。
  */
 export function judgeComplete(input: {

@@ -10,7 +10,7 @@ import { cn } from "@/client/lib/utils";
 /**
  * プロダクトの設定の画面の「プロダクトの削除」の節。消すと何が起きるかの一文と、「削除」を置く。
  *
- * 「削除」を押すと `onDelete` を呼ぶ。属する作業項目があれば確認のダイアログを開き、なければすぐ消す(`useProductActions`)。
+ * 「削除」を押すと `onDelete` を呼ぶ。属するタスクがあれば確認のダイアログを開き、なければすぐ消す(`useProductActions`)。
  * 確認のダイアログを閉じたときは、フォーカスが「削除」へ戻る(ダイアログが、開く前の要素を覚えている)。
  */
 export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
@@ -27,9 +27,9 @@ export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
         プロダクトの削除
       </h2>
       <div className="border-t border-border pt-6">
-        {/* 確認のダイアログの文(「N 件の作業項目が未定になります。」)を、数を除いて言い換える。 */}
+        {/* 確認のダイアログの文(「N 件のタスクが未定になります。」)を、数を除いて言い換える。 */}
         <p className="text-sm text-pretty text-muted-foreground">
-          <Phrases text="削除するとこのプロダクトの作業項目は未定になります。" />
+          <Phrases text="削除するとこのプロダクトのタスクは未定になります。" />
         </p>
         <div className="mt-4">
           {/* 普段は、止める操作の色(destructive)の文字と枠だけにし、地は塗らない。画面でいちばん目立たせないため。 */}

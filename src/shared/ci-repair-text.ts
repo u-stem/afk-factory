@@ -205,7 +205,7 @@ function causeSentence({ cause }: CiRepair): string {
 /**
  * 詳細の、CI の失敗の知らせを決める。画面と `afkctl show` が使う。
  *
- * @param item 詳細の項目。`ciRepairs` は、PR の失敗の新しい順。`pullRequestWait` は、人に渡した失敗の CI が、動き直しているかを見分けるのに使う。
+ * @param item 詳細のタスク。`ciRepairs` は、PR の失敗の新しい順。`pullRequestWait` は、人に渡した失敗の CI が、動き直しているかを見分けるのに使う。
  * @returns いちばん新しい失敗の知らせと、前の失敗の履歴。失敗がなければ undefined。
  */
 export function ciRepairNotice(item: {

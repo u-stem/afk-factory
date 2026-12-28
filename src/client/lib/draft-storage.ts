@@ -38,7 +38,7 @@ export function writeStoredDraft(key: string, draft: string | null): boolean {
 }
 
 /**
- * localStorage から下書きを取り出して消す。項目を消すときに、戻すときのために中身を手元に残す。
+ * localStorage から下書きを取り出して消す。タスクを消すときに、戻すときのために中身を手元に残す。
  *
  * @param key 下書きを置く localStorage のキー。
  * @returns 保存してあった文字列。なければ、または保存が使えなければ null。
@@ -64,6 +64,6 @@ export function returnStoredDraft(key: string, draft: string | null): void {
     const next = draftToReturn(draft, localStorage.getItem(key));
     if (next !== null) localStorage.setItem(key, next);
   } catch {
-    // 戻した項目は画面に出ているので、下書きが戻らないだけにする。
+    // 戻したタスクは画面に出ているので、下書きが戻らないだけにする。
   }
 }

@@ -127,7 +127,7 @@ export function escapeJson(json: string): string {
 /**
  * 1行にして出せる形にする。制御文字を除き、改行とタブを含む空白の連なりを、空白1つにする。
  *
- * @param text 作業項目のタイトルなど、利用者が書いたとは限らない文字列。
+ * @param text タスクのタイトルなど、利用者が書いたとは限らない文字列。
  * @returns 前後の空白のない1行。
  */
 export function toOneLine(text: string): string {

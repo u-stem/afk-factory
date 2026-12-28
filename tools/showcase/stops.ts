@@ -1,7 +1,7 @@
 /**
- * 実行が止まって、人の答えを待つ(入力待ち)項目の見本。
+ * 実行が止まって、人の答えを待つ(入力待ち)タスクの見本。
  *
- * 検証が通らずに止まった項目と、変更は要らないと結論して手つかずで止まった項目を足す。
+ * 検証が通らずに止まったタスクと、変更は要らないと結論して手つかずで止まったタスクを足す。
  * 止まりは、サーバーが書くのと同じ保存先の書き込み(`parkForInput`)で足す。
  */
 
@@ -49,7 +49,7 @@ const BASE_FACTS: InputRequestFacts = {
   reviewFlags: [],
 };
 
-/** 止まる項目1つ分の値。 */
+/** 止まるタスク1つ分の値。 */
 type Stop = {
   readonly key: string;
   readonly title: string;
@@ -63,9 +63,9 @@ type Stop = {
   readonly launches: readonly ("implement" | "fix")[];
   /** 止まった実行の、着手のコミット。手つかずで止まったときは、ブランチの先頭と同じにする。 */
   readonly startSha: string;
-  /** この項目を足す、今から遡る分。 */
+  /** このタスクを足す、今から遡る分。 */
   readonly agoMinutes: number;
-  /** GitHub の Issue から足す項目の、Issue。省くと、画面から足した項目にする。 */
+  /** GitHub の Issue から足すタスクの、Issue。省くと、画面から足したタスクにする。 */
   readonly issue?: (typeof ISSUE_STOP_ITEMS)[keyof typeof ISSUE_STOP_ITEMS];
 };
 
@@ -235,7 +235,7 @@ const STOPS: readonly Stop[] = [
 ];
 
 /**
- * 入力待ちの項目を足す。
+ * 入力待ちのタスクを足す。
  *
  * `no-change-done` は、人が「変更不要で完了にする」を押した後の形にして、完了で終える。
  *

@@ -34,7 +34,7 @@ const BAND_TEXTS = {
     "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;
 
-// 外したリポジトリの項目の、失敗の帯の文。見張らないので、自動で完了になるとは言わない。
+// 外したリポジトリのタスクの、失敗の帯の文。見張らないので、自動で完了になるとは言わない。
 const UNWATCHED_FAILURE_BAND_TEXT =
   "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確かめて完了にしてください。";
 
@@ -50,7 +50,7 @@ const STATE_VALUES = {
 
 /**
  * 人の出番の通知の題と、一覧の行に添える文。何が起きたかを言う。
- * 項目の名前は、通知の本文に出す。
+ * タスクの名前は、通知の本文に出す。
  *
  * @param problem 起きた問題。
  * @returns 題。例は、「マージの後の CI が失敗しました」である。
@@ -85,12 +85,12 @@ export function postMergeValue(state: PostMergeStateText): string {
 }
 
 /**
- * 項目の状態と CI の様子から、人に知らせる問題を決める。
+ * タスクの状態と CI の様子から、人に知らせる問題を決める。
  *
  * マージのコミットの CI を待っている間の、失敗と終わらないことだけが問題である。完了にした後は、結果が失敗でも問題ではない。
  * サーバーの `postMergeProblemOf` と同じ答えである。詳細は、様子だけを持つので、画面が問題を決め直すのに使う。
  *
- * @param status 項目の状態。
+ * @param status タスクの状態。
  * @param state マージのコミットの CI の様子。見せるものがなければ null。
  * @returns 問題。知らせることがなければ null。
  */

@@ -17,10 +17,10 @@ type ResumeWorkItemResult =
 export type ResumeWorkItem = (id: string) => ResumeWorkItemResult;
 
 /**
- * 一時停止の作業項目の「再開」を受け付けるユースケースを作る。
+ * 一時停止のタスクの「再開」を受け付けるユースケースを作る。
  *
  * すぐには再開せず、実行に「再開」を押した時刻を書いて、着手の確かめを促す。
- * 再開するのは着手の確かめで、枠が空いていれば、着手待ちのどの項目よりも先に再開する(`start-next-work-item.ts`)。
+ * 再開するのは着手の確かめで、枠が空いていれば、着手待ちのどのタスクよりも先に再開する(`start-next-work-item.ts`)。
  * 自動進行が切れていても再開するが、自動進行は入れない。
  * 2度押しても、最初に押した時刻を残す。押した順に再開するため。
  * 要件か設計の門で、人がまだ承認していない文書の実行は、何も書かずに `not_resumable` にする。再開しても、実行が同じ理由で止め直すだけで、
@@ -28,8 +28,8 @@ export type ResumeWorkItem = (id: string) => ResumeWorkItemResult;
  * CI のファイルの変更で止めた実行(`ci_files_changed`)も、人がまだ承認していなければ(`pushAllowedSha` がないか、`heldSha` と違えば)、同じく `not_resumable` にする。
  * 承認していないのに「再開」を押した時刻を書くと、画面は承認したと言ってしまうため。承認は、画面の「承認して進める」だけが書く。
  *
- * @param deps 作業項目と実行と要件と設計の保存先、時刻の ports、受け付けた後に呼ぶ関数。
- * @returns 受け付けたら成功を、項目がないか消してあれば `not_found` を、一時停止でないか、承認のない文書の門か、承認のない CI のファイルの変更で止まっていれば `not_resumable` を返す関数。
+ * @param deps タスクと実行と要件と設計の保存先、時刻の ports、受け付けた後に呼ぶ関数。
+ * @returns 受け付けたら成功を、タスクがないか消してあれば `not_found` を、一時停止でないか、承認のない文書の門か、承認のない CI のファイルの変更で止まっていれば `not_resumable` を返す関数。
  */
 export function createResumeWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;

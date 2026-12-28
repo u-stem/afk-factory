@@ -74,7 +74,7 @@ describe("renderTopHelp", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1)).toBe(
-      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていない項目を要対応から順に出す\u001b[22m",
+      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていないタスクを要対応から順に出す\u001b[22m",
     );
   });
 
@@ -140,7 +140,7 @@ describe("renderCommandHelp", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN);
 
     expect(lines.slice(0, 7)).toEqual([
-      "afkctl add — 作業項目を足す",
+      "afkctl add — タスクを足す",
       "",
       "使い方",
       "  afkctl add <タイトル> [オプション]",
@@ -231,17 +231,17 @@ describe("renderCommandHelp", () => {
   test("marks a value that takes one or more with dots", () => {
     const lines = renderCommandHelp(commandNamed("hold"), PLAIN);
 
-    expect(lines).toContain("  afkctl hold <項目>...");
+    expect(lines).toContain("  afkctl hold <タスク>...");
   });
 
   test("marks a value that can be left out with brackets", () => {
     const spec: CommandSpec = {
       ...commandNamed("show"),
-      positionals: [{ name: "項目", optional: true }],
+      positionals: [{ name: "タスク", optional: true }],
     };
 
     expect(renderCommandHelp(spec, PLAIN)).toContain(
-      "  afkctl show [<項目>] [オプション]",
+      "  afkctl show [<タスク>] [オプション]",
     );
   });
 

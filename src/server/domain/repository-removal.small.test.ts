@@ -6,7 +6,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 
 const WEB = "acme/web";
 
-// 項目には、並びの順に `item-0`、`item-1` … の ID を振る。最新の実行の結果は、書かなければ実行なしにする。
+// タスクには、並びの順に `item-0`、`item-1` … の ID を振る。最新の実行の結果は、書かなければ実行なしにする。
 function decide(
   workItems: readonly {
     status: WorkItemStatus;

@@ -71,7 +71,7 @@ const REPORT: ReviewReport = {
 };
 
 type Options = {
-  /** レビューの項目の状態。新しいものを先頭にする。省くと、確認待ちが1つ。 */
+  /** レビューのタスクの状態。新しいものを先頭にする。省くと、確認待ちが1つ。 */
   readonly reviews?: readonly WorkItemStatus[];
   /** いちばん新しい実行の判断が、もう書かれているか。 */
   readonly decided?: boolean;
@@ -81,7 +81,7 @@ type Options = {
   readonly ageMs?: number;
   readonly settings?: Partial<FactorySettings>;
   readonly withoutRun?: boolean;
-  /** 項目を引けない、作業項目の ID。 */
+  /** タスクを引けない、タスクの ID。 */
   readonly missing?: string;
   readonly throws?: boolean;
   readonly prNumber?: null;

@@ -33,7 +33,7 @@ function isAction(word: string): word is Action {
 }
 
 // 扱いを変えたあとの助言。頼みの文にどう効くかを、1行で伝える。未決に戻したときは、助言しない。
-// 「対応する」は、作業項目を作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
+// 「対応する」は、タスクを作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
 const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
   open: undefined,
   accepted: "次の監査の頼みの文で、案の一覧の先頭に載ります。",
@@ -41,13 +41,13 @@ const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
     "次の監査の頼みの文に載せません。同じ題が挙がったら、回数だけ増えます。",
 };
 
-// 「対応する」にしたが、作業項目を作らなかったときの助言。作るのは、設定に行き先があり、案に生きている項目がないときだけである。
+// 「対応する」にしたが、タスクを作らなかったときの助言。作るのは、設定に行き先があり、案に生きているタスクがないときだけである。
 const NO_ITEM_ADVICE =
-  "作業項目は、この操作では作っていません。作るのは、設定の「改善案の作業項目の行き先」があり、案に生きている項目がないときです。";
+  "タスクは、この操作では作っていません。作るのは、設定の「改善案のタスクの行き先」があり、案に生きているタスクがないときです。";
 
 const PROPOSAL_REF = /^#?(\d+)$/;
 
-// 案の番号。`3` と `#3` のどちらも受ける。項目の番号(`AFK-3`)とは、別の番号である。そのような案があるかは、サーバーの答えで決まる。
+// 案の番号。`3` と `#3` のどちらも受ける。タスクの番号(`AFK-3`)とは、別の番号である。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
   const match = PROPOSAL_REF.exec(text);
   if (match?.[1] === undefined) {
@@ -88,7 +88,7 @@ async function setTreatment(
     );
   }
   if (result.kind === "invalid") {
-    // 扱いは変えていない。作る項目が、作業項目の決まりに合わなかった。
+    // 扱いは変えていない。作るタスクが、タスクの決まりに合わなかった。
     throw fieldErrorsFailure(toSafe(result.errors));
   }
   const { workItem } = result;
@@ -106,7 +106,7 @@ async function setTreatment(
   if (workItem !== undefined) {
     printSuccess(
       context,
-      `案 #${number} の作業項目 ${workItemRef(workItem.number)} を作りました。`,
+      `案 #${number} のタスク ${workItemRef(workItem.number)} を作りました。`,
     );
   }
   const advice = ADVICE[treatment];

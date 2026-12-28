@@ -1,7 +1,7 @@
 /**
  * 再レビューを省いて完了にしたレビューの見本。
  *
- * ファクトリーが作った PR のレビューが、決まりに反する指摘(`nits`)だけを書き、元の項目の修正の実行が、文書とテストだけを変えて、すべて直して push した後の形で足す。
+ * ファクトリーが作った PR のレビューが、決まりに反する指摘(`nits`)だけを書き、元のタスクの修正の実行が、文書とテストだけを変えて、すべて直して push した後の形で足す。
  * 指摘を渡す、修正を始める、省いて完了にする、の3つは、サーバーと同じ保存先を通す。詳細の「もう一度レビューする」が、本物と同じ記録から出るようにするため。
  *
  * 指摘を渡して修正を始めるまでの書き方は、修正を待つレビューの見本(`finding-fix-wait.ts`)も使う。
@@ -43,10 +43,10 @@ export const SKIPPED_REREVIEW_PULL_REQUEST = {
   headSha: SHA("d"),
 } as const;
 
-/** レビューの項目の題。 */
+/** レビューのタスクの題。 */
 export const SKIPPED_REREVIEW_TITLE = "acme/store-web#78 のレビュー";
 
-// 元の項目の実行が push した、レビューを受けたコミットの種。
+// 元のタスクの実行が push した、レビューを受けたコミットの種。
 const REVIEWED_SEED = "7";
 
 const FINDINGS = [
@@ -80,11 +80,11 @@ const REPLIES = [
 
 /** ファクトリーが作った PR と、そのレビューの見本の値。 */
 type ReviewedPullRequestSpec = {
-  /** 元の項目の鍵。実行の鍵は、`<鍵>-1`(PR を作った実行)と `<鍵>-revision-1`(修正の実行)にする。 */
+  /** 元のタスクの鍵。実行の鍵は、`<鍵>-1`(PR を作った実行)と `<鍵>-revision-1`(修正の実行)にする。 */
   readonly originKey: string;
   readonly originTitle: string;
   readonly originDescription: string;
-  /** レビューの項目の鍵。 */
+  /** レビューのタスクの鍵。 */
   readonly reviewKey: string;
   readonly reviewTitle: string;
   readonly pullRequest: {
@@ -96,7 +96,7 @@ type ReviewedPullRequestSpec = {
   /** レビューを受けたコミットの種。40回並べて、コミットの SHA にする。 */
   readonly reviewedSeed: string;
   readonly report: Pick<ReviewReport, "summary" | "findings" | "checked">;
-  /** 元の項目を登録したのは、今から何分前か。修正の実行は、その45分後に始まる。 */
+  /** 元のタスクを登録したのは、今から何分前か。修正の実行は、その45分後に始まる。 */
   readonly createdAgoMinutes: number;
 };
 
@@ -108,7 +108,7 @@ type StartedFix = {
 };
 
 /**
- * 元の項目が作った PR を、レビューの項目がレビューし、指摘を元の項目に渡して、修正の実行を始めた形を足す。
+ * 元のタスクが作った PR を、レビューのタスクがレビューし、指摘を元のタスクに渡して、修正の実行を始めた形を足す。
  *
  * 修正の実行は、進行中のまま返す。見本に進行中の実行は残せないので、呼ぶ側が、終わらせるか一時停止にする。
  *
@@ -159,7 +159,7 @@ export function seedFindingFixStart(
     runKey: originRunKey,
   });
 
-  // レビューの項目は、サーバーが足すときと同じく、PR のリポジトリからプロダクトを決めた形にする。
+  // レビューのタスクは、サーバーが足すときと同じく、PR のリポジトリからプロダクトを決めた形にする。
   const item = context.newItem(reviewKey, {
     title: spec.reviewTitle,
     kind: "review",
@@ -348,7 +348,7 @@ function answerFindings(
 }
 
 /**
- * 元の項目と、再レビューを省いて完了にしたレビューの項目を足す。
+ * 元のタスクと、再レビューを省いて完了にしたレビューのタスクを足す。
  *
  * @param context 見本を書く道具。
  */

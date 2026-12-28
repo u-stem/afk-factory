@@ -6,7 +6,7 @@ import { detailEntryOf } from "@/client/features/work-items/lib/investigation-re
 /**
  * 一覧の行と ⌘K の検索の結果が開く、詳細の行き先。どのタブへ向けるかは `detailEntryOf` が決める。
  *
- * @param item 行の項目。
+ * @param item 行のタスク。
  * @returns ルーターの行き先。
  */
 export function rowTarget(item: WorkItemSummary) {

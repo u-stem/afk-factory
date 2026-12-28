@@ -147,7 +147,7 @@ function FailedBody() {
  * 置き換えたときに、フォーカスが節の中にあったか行き場を失っていれば、節の見出しへ移す。新しい一覧を、最初から読めるようにするため。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param data 止めた実行と、その一覧か、読めなかったこと。
  */
 export function CiFilesSection({

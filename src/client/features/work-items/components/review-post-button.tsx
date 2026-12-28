@@ -9,7 +9,7 @@ import { REVIEW_POST_ASK_LABEL } from "@/shared/review-post-text";
  * 見た目と動きは、詳細の知らせの枠のボタンと同じ(`NoticeActionButton`)である。
  * 出すかどうかは、サーバーが決める(`reviewPost.requestable`)。この部品は、出すと決まった後の見た目だけを持つ。
  *
- * @param props `itemId` は項目の ID。`runId` は、人が読んでいる結果の実行の ID。
+ * @param props `itemId` はタスクの ID。`runId` は、人が読んでいる結果の実行の ID。
  */
 export function ReviewPostButton({
   itemId,

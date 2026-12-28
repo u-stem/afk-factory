@@ -102,7 +102,7 @@ export function toProductScheduledCheckResponse(check: ProductScheduledCheck) {
  * プロダクトの詳細を、応答の形にする。
  *
  * @param product プロダクトの詳細。
- * @returns リポジトリ、拡張リポジトリ、Issue のラベル、実行の上限、作業項目の数を含む応答の形。
+ * @returns リポジトリ、拡張リポジトリ、Issue のラベル、実行の上限、タスクの数を含む応答の形。
  */
 export function toProductResponse(product: ProductDetail) {
   return {

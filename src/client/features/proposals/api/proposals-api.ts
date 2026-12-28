@@ -31,10 +31,10 @@ export async function fetchProposals(): Promise<AuditProposals> {
   return response.json();
 }
 
-/** 扱いを変えたときに、サーバーが作った作業項目。 */
+/** 扱いを変えたときに、サーバーが作ったタスク。 */
 type CreatedWorkItem = { readonly id: string; readonly number: number };
 
-/** 案の扱いを変えた結果。成功したとき、`workItem` は作った作業項目で、作らなかったときは undefined。 */
+/** 案の扱いを変えた結果。成功したとき、`workItem` は作ったタスクで、作らなかったときは undefined。 */
 type UpdateTreatmentResult =
   | { readonly ok: true; readonly workItem: CreatedWorkItem | undefined }
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
@@ -42,11 +42,11 @@ type UpdateTreatmentResult =
 /**
  * 案の扱いを変える。失敗しても例外は投げず、理由を返す。画面が、見た目を戻して知らせるため。
  *
- * 設定に行き先があり、「対応する」にしたときは、サーバーが作業項目も作り、その項目を返す。
+ * 設定に行き先があり、「対応する」にしたときは、サーバーがタスクも作り、そのタスクを返す。
  *
  * @param number 案の番号。
  * @param treatment 新しい扱い。
- * @returns 成功か、失敗の理由。`not_found` は案がないとき、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答。作る項目が作業項目の決まりに合わなかった 400 も `server` にする。
+ * @returns 成功か、失敗の理由。`not_found` は案がないとき、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答。作るタスクが決まりに合わなかった 400 も `server` にする。
  */
 export async function updateAuditTreatment(
   number: number,
@@ -67,7 +67,7 @@ export async function updateAuditTreatment(
   );
 }
 
-/** 案から足す作業項目の下書き。 */
+/** 案から足すタスクの下書き。 */
 type ProposalDraftResult =
   | {
       readonly ok: true;
@@ -77,7 +77,7 @@ type ProposalDraftResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 案から足す作業項目の、タイトルと説明の下書きを読む。失敗しても例外は投げず、理由を返す。画面が、トーストで知らせるため。
+ * 案から足すタスクの、タイトルと説明の下書きを読む。失敗しても例外は投げず、理由を返す。画面が、トーストで知らせるため。
  *
  * 説明は、案を挙げた指摘の文を含む。サーバーが、監査の報告から作る。
  *

@@ -90,7 +90,7 @@ type Options = {
   readonly symlinks?: readonly { path: string }[] | "throws";
   /** 範囲のコミットのメッセージ。 */
   readonly messages?: readonly string[] | "throws";
-  /** 作業項目の元の Issue の番号。同じリポジトリに登録した行がある。 */
+  /** タスクの元の Issue の番号。同じリポジトリに登録した行がある。 */
   readonly issueNumber?: number;
   /** blob の ID から中身への表。`readBlob` が読む。 */
   readonly blobs?: Readonly<Record<string, string>>;

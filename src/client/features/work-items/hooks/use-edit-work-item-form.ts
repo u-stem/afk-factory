@@ -92,15 +92,15 @@ function writeEditDraft(id: string, draft: string | null): boolean {
 }
 
 /**
- * 作業項目を編集するダイアログの入力、エラー、保存を扱う。
+ * タスクを編集するダイアログの入力、エラー、保存を扱う。
  *
- * 入力が保存した値と違うあいだは、変わるたびに下書きとして localStorage に保存する。下書きは項目ごとに分ける。
+ * 入力が保存した値と違うあいだは、変わるたびに下書きとして localStorage に保存する。下書きはタスクごとに分ける。
  * 開いたときに下書きがあれば戻し、なければ保存した値から始める。
  * 「破棄」と保存の成功は、下書きをすぐ消し、入力を保存した値に戻すのはダイアログが閉じる動きを終えた後にする。
  * 保存に成功したら、画面の読み直しを待ってから閉じる。閉じた時点で、後ろの画面に新しい値が出ているようにするため。
  * 保存の途中に閉じて開き直されたら、前の開き方で始めた保存の結果は、開き直した後の入力、エラー、下書き、開閉に触れない。
  *
- * @param item 編集する作業項目。読み直すと新しい値に替わる。
+ * @param item 編集するタスク。読み直すと新しい値に替わる。
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。保存に成功したときと、変えた項目がない保存で呼ぶ。
  * @param products 生きているプロダクトの一覧。選んだプロダクトがまだあるかを決めるのに使う。
@@ -151,19 +151,19 @@ export function useEditWorkItemForm(
         repository: baseline.repository,
       }
     : alive;
-  // タイトルと説明を変えられない項目(`locksQuestion`)は、保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
+  // タイトルと説明を変えられないタスク(`locksQuestion`)は、保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
   const unlocked = locksQuestion(item.kind, item.status)
     ? { ...placed, title: baseline.title, description: baseline.description }
     : placed;
-  // 原因の項目は、種別が不具合のときだけ持つ。不具合以外にした間は、選びを残したまま、結んでいないものとして扱う。
+  // 原因のタスクは、種別が不具合のときだけ持つ。不具合以外にした間は、選びを残したまま、結んでいないものとして扱う。
   // 不具合に戻せば、選びが戻る。保存した値と比べるので、不具合から替えるときは、結びを外す変更になる。
   const caused = showsCauseField(unlocked.kind)
     ? unlocked
     : { ...unlocked, causedBy: null };
   // パターンは、着手した後(`locksPattern`)は変えられない。欄を出さないので、下書きの値も保存した値に戻して扱う。「ファクトリーに任せる」も同じである。
-  // 選べない種別の項目は、選びを持たない。
+  // 選べない種別のタスクは、選びを持たない。
   // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
-  // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
+  // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存したタスクのファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
   // 開始日時と「録画を残す」は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う(`preStartFields`)。
   const startAfterLocked = !takesStartAfter(item.status);
@@ -208,7 +208,7 @@ export function useEditWorkItemForm(
     setErrors(NO_ERRORS);
   };
 
-  // 開いたときに、下書きと保存した値を読み直す。別のタブでの下書きの変化と、読み直した項目の値を取り込む。
+  // 開いたときに、下書きと保存した値を読み直す。別のタブでの下書きの変化と、読み直したタスクの値を取り込む。
   // 古い入力が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
   useLayoutEffect(() => {
     if (!open) return;
@@ -237,7 +237,7 @@ export function useEditWorkItemForm(
     // 開閉が変わったときだけ動かす。
   }, [open]);
 
-  // 最新の描画の項目。保存の結果を待つ処理は、待ち始めた描画の古い項目を持っているため、こちらを読む。
+  // 最新の描画のタスク。保存の結果を待つ処理は、待ち始めた描画の古いタスクを持っているため、こちらを読む。
   // localStorage が使えないときは、開いたときに下書きを読めず、閉じている間の入力をそのまま出す。
   // 閉じ終えた後に保存が成功したとき、ここで古い値に戻すと、開き直したときに保存前の値が出るため。
   const latestItem = useRef(item);
@@ -245,7 +245,7 @@ export function useEditWorkItemForm(
     latestItem.current = item;
   });
 
-  // 開いたまま項目が読み直されたとき、手を付けていない項目を新しい値に揃える。
+  // 開いたままタスクが読み直されたとき、手を付けていない項目を新しい値に揃える。
   // 保存の後の読み直しの途中に、閉じ終えて開き直すと、読み直す前の値で開くため。
   // 破棄と保存の成功の後は、閉じる動きが終わるまで入力を残すので、揃えない。
   useLayoutEffect(() => {
@@ -254,7 +254,7 @@ export function useEditWorkItemForm(
     if (changedFields(baseline, saved) === undefined) return;
     setValues(rebaseEditValues(values, baseline, saved, aliveProductIds));
     setBaseline(saved);
-    // 項目が読み直されたときだけ動かす。
+    // タスクが読み直されたときだけ動かす。
   }, [item]);
 
   // 閉じる動きが終わった後に呼ぶ。破棄していたときは、入力もここで保存した値に戻す。
@@ -379,8 +379,8 @@ export function useEditWorkItemForm(
     products,
   );
 
-  // 足す前の確かめに送る本文。変えた項目だけでなく、今の入力のすべてを送る。確かめは、項目を足す前の文を見る。
-  // 画像は、項目に付いている枚数だけを送る。
+  // 足す前の確かめに送る本文。変えた項目だけでなく、今の入力のすべてを送る。確かめは、タスクを足す前の文を見る。
+  // 画像は、タスクに付いている枚数だけを送る。
   const imageCount = item.images.length;
   const readinessBody: ReadinessBody = {
     title: shown.title,
@@ -417,7 +417,7 @@ export function useEditWorkItemForm(
     },
     setDescription: (description: string) => change({ description }),
     // リポジトリは、選んでいたプロダクトのものなので、保存したプロダクトに戻すとき以外は未定に戻す。
-    // ただし、元の Issue か、レビューか監査が見る PR を持つ項目は、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば、それを選んだ状態にする。
+    // ただし、元の Issue か、レビューか監査が見る PR を持つタスクは、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば、それを選んだ状態にする。
     setProduct: (productId: string | null) =>
       change({
         productId,
@@ -435,7 +435,7 @@ export function useEditWorkItemForm(
       change(patternPickedFields(values.kind, picked)),
     // 切っても、入力が持つパターンは残す。入れ直して、また切ったときに、切る前の選びへ戻るため。
     setFactoryChooses: (factoryChooses: boolean) => change({ factoryChooses }),
-    // 「ファクトリーに任せる」を出すか。ファクトリーにパターンを選ばせられて、変えられる項目の、選べる種別のときだけ出す。
+    // 「ファクトリーに任せる」を出すか。ファクトリーにパターンを選ばせられて、変えられるタスクの、選べる種別のときだけ出す。
     showsFactoryChoice:
       showsFactoryChoice(item) && showsPatternField(shown.kind),
     patternLocked,

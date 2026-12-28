@@ -143,7 +143,7 @@ const BODY_CHUNK = 50;
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100文字)に収める。
 const LABEL_COLOR = "0075CA";
 const LABEL_DESCRIPTION =
-  "ファクトリーがこのラベルを付けた Issue を作業項目として足します";
+  "ファクトリーがこのラベルを付けた Issue をタスクとして足します";
 
 // ラベルの名前の形。`-f` で渡す値に、改行や制御文字を通さない。ファクトリーが作る名前は、これに収まる(`issueLabelName`)。
 const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;
@@ -218,7 +218,7 @@ const editSchema = z
   }));
 
 // Issue の見分けと場所。ここが読めない Issue は、足さないだけでなく、断った記録も書けない。
-// URL は、作業項目に結び、画面のリンクにする。そのため、答えたリポジトリの、その番号の Issue の URL だけを通す。
+// URL は、タスクに結び、画面のリンクにする。そのため、答えたリポジトリの、その番号の Issue の URL だけを通す。
 const identitySchema = z.object({
   id: z.string().regex(NODE_ID),
   number: z.number().int().positive(),

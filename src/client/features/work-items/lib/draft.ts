@@ -26,7 +26,7 @@ const draftSchema = z.strictObject({
   productId: z.string().nullable().optional(),
   // プロダクトと同じく、選んだときだけ持つ。キーのない下書き(リポジトリを足す前のものも含む)は、選んでいないとして読む。
   repository: z.string().nullable().optional(),
-  // 選んだときだけ持つ。キーのない下書き(原因の項目を足す前のものも含む)は、選んでいないとして読む。
+  // 選んだときだけ持つ。キーのない下書き(原因のタスクを足す前のものも含む)は、選んでいないとして読む。
   causedBy: z
     .strictObject({ id: z.string(), number: z.int(), title: z.string() })
     .nullable()
@@ -78,10 +78,10 @@ function choosesByDefault(pattern: AddFormValues["pattern"]): boolean {
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンと開始日時と「録画を残す」は、選んだときだけ保存する。「ファクトリーに任せる」は、キーがないときの読み方と違うときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
+ * プロダクトとリポジトリと原因のタスクとパターンと開始日時と「録画を残す」は、選んだときだけ保存する。「ファクトリーに任せる」は、キーがないときの読み方と違うときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
  *
  * @param values ダイアログの入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因の項目だけを選んだ入力も、何も書いていないとみなす。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因のタスクだけを選んだ入力も、何も書いていないとみなす。
  */
 export function serializeDraft(values: AddFormValues): string | null {
   if (isBlankForm(values)) return null;

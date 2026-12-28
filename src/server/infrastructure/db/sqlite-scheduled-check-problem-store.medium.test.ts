@@ -16,7 +16,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 足すかの決まりは、流すユースケースのテスト(run-scheduled-checks.medium.test.ts)が、本物の保存先で確かめる。
-// ここでは、行の中身と、項目とリポジトリを消すときの行の扱いを確かめる。
+// ここでは、行の中身と、タスクとリポジトリを消すときの行の扱いを確かめる。
 
 const AT = new Date("2026-12-01T09:00:00.000Z");
 const LATER = new Date("2026-12-02T09:00:00.000Z");
@@ -144,7 +144,7 @@ describe("the problems of scheduled checks", () => {
     expect(find("api", "w2")).toBe("item_added");
   });
 
-  // 流す前の確かめの後に、項目が増えるか、元に戻されることがあるため、足すときにも確かめる。
+  // 流す前の確かめの後に、タスクが増えるか、元に戻されることがあるため、足すときにも確かめる。
   test("are not added while an earlier item is open, even for another problem", () => {
     const { items, find } = setUp();
     find("web", "w1");

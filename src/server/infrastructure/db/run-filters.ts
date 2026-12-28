@@ -9,23 +9,23 @@ import {
 } from "@/server/domain/work-item";
 import { workItems } from "@/server/infrastructure/db/schema";
 
-// 数えるのは、実装の流れの項目だけにする。初期設定の項目は、設定のファイルを足す作業の費用と時間を、
-// 作業項目の作業の数字に入れない。調査の項目は、PR を作らず、コードを書く作業ではないので、
+// 数えるのは、実装の流れのタスクだけにする。初期設定のタスクは、設定のファイルを足す作業の費用と時間を、
+// タスクの作業の数字に入れない。調査のタスクは、PR を作らず、コードを書く作業ではないので、
 // 止まった実行と、やり直しの数に入れない。流れを足したときは、`flowOf` が、数えるかを決めさせる。
 const IMPLEMENTATION_KINDS = WORK_ITEM_KINDS.filter(
   (kind) => flowOf(kind) === "implementation",
 );
 
-/** 作業項目が、実装の流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
+/** タスクが、実装の流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
 export const IMPLEMENTATION_ONLY = inArray(
   workItems.kind,
   IMPLEMENTATION_KINDS,
 );
 
-/** 作業項目が、レビューの流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
+/** タスクが、レビューの流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
 export const REVIEW_ONLY = inArray(workItems.kind, kindsOfFlow("review"));
 
-/** 作業項目が、初期設定の流れの種別でないかの条件。`work_items` を結んだ問い合わせで使う。 */
+/** タスクが、初期設定の流れの種別でないかの条件。`work_items` を結んだ問い合わせで使う。 */
 export const EXCEPT_SETUP = notInArray(workItems.kind, [
   ...kindsOfFlow("setup"),
 ]);

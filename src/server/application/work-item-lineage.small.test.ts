@@ -67,16 +67,16 @@ const TARGET: PullRequestTarget = {
 
 function setUp(
   options: {
-    /** 削除の印のない項目。 */
+    /** 削除の印のないタスク。 */
     readonly items?: readonly WorkItem[];
-    /** サブ項目の ID から、親の ID。 */
+    /** サブタスクの ID から、親の ID。 */
     readonly parents?: Readonly<Record<string, string>>;
     /** レビューが、今の PR のいちばん新しいレビューか。 */
     readonly current?: boolean;
     /** レビューした PR を、ファクトリーが作っていないとする。 */
     readonly byHand?: boolean;
     readonly audited?: Audited | undefined;
-    /** 元の項目を引くときに起きる例外。 */
+    /** 元のタスクを引くときに起きる例外。 */
     readonly broken?: Error;
   } = {},
 ) {

@@ -87,13 +87,13 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
 }
 
 type Options = {
-  /** null なら項目がない。 */
+  /** null ならタスクがない。 */
   readonly stored?: WorkItem | null;
   /** 確認待ちの実行。 */
   readonly inReview?: readonly InReviewRun[];
   /** PR を閉じた後に見える、確認待ちの実行。省くと `inReview` のまま。 */
   readonly inReviewAfterClose?: readonly InReviewRun[];
-  /** PR を閉じた後に読む項目。省くと `stored` のまま。 */
+  /** PR を閉じた後に読むタスク。省くと `stored` のまま。 */
   readonly storedAfterClose?: WorkItem | null;
   readonly status?: PullRequestStatus | undefined;
   readonly closeResult?: Awaited<ReturnType<PullRequestHost["close"]>>;
@@ -119,7 +119,7 @@ function setUp(options: Options = {}) {
   let closedAlready = false;
   const reviewed: string[] = [];
   const closeAndCancel = createCloseAndCancelWorkItem({
-    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
+    // レビューのタスクを終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
     finishReviews: (origin, state) => {
       reviewed.push(`${origin.workItemId} ${state}`);
     },

@@ -288,9 +288,7 @@ describe("the sentences about the treatment", () => {
   });
 
   test("tells which work item accepting a proposal made", () => {
-    expect(createdItemText(3, 94)).toBe(
-      "案 #3 の作業項目 AFK-94 を作りました。",
-    );
+    expect(createdItemText(3, 94)).toBe("案 #3 のタスク AFK-94 を作りました。");
   });
 
   test("counts the dismissed proposals in the heading of their group", () => {
@@ -430,7 +428,7 @@ describe("proposalsModel", () => {
         ],
         enabled: true,
       }).collapsed.map((group) => [group.section, group.heading]),
-    ).toEqual([["linked", "作業項目にした案2件"]]);
+    ).toEqual([["linked", "タスクにした案2件"]]);
   });
 
   test("places the linked group above the dismissed group", () => {
@@ -469,7 +467,7 @@ describe("proposalsModel", () => {
 
 describe("linkedHeading", () => {
   test("names the group and counts its proposals", () => {
-    expect(linkedHeading(3)).toBe("作業項目にした案3件");
+    expect(linkedHeading(3)).toBe("タスクにした案3件");
   });
 });
 
@@ -848,7 +846,7 @@ describe("proposalAction", () => {
 
 describe("the texts of the add button", () => {
   test("names the button", () => {
-    expect(ADD_FROM_PROPOSAL_TEXTS.button).toBe("作業項目を足す");
+    expect(ADD_FROM_PROPOSAL_TEXTS.button).toBe("タスクを足す");
   });
 
   test("says in a sentence that the draft is being made", () => {
@@ -857,7 +855,7 @@ describe("the texts of the add button", () => {
 
   test("tells a failure to make the draft with the style of the other failures", () => {
     expect(DRAFT_FAILURE_TEXT).toBe(
-      "作業項目の下書きを作れませんでした。もう一度お試しください。",
+      "タスクの下書きを作れませんでした。もう一度お試しください。",
     );
   });
 });

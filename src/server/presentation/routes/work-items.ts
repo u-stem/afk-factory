@@ -49,7 +49,7 @@ const IMAGE_HEADERS = {
 } as const;
 
 // 画像つきの追加の形の違いを、決まりの違い(`addWorkItemWithImages`)と同じ欄の名前にする。
-// 項目の欄は `item.` を除き、画像は `images` にする。`item` そのものが読めないときは、`item` のままにする。
+// タスクの欄は `item.` を除き、画像は `images` にする。`item` そのものが読めないときは、`item` のままにする。
 function toImageUploadErrors(error: z.ZodError): InvalidType[] {
   return toInvalidTypes(error).map(({ field, code }) => ({
     field: /^image(?:\.|$)/.test(field)
@@ -60,7 +60,7 @@ function toImageUploadErrors(error: z.ZodError): InvalidType[] {
 }
 
 /**
- * 作業項目の一覧、追加、変更、並べ替えと、画像と、修正依頼のルート。
+ * タスクの一覧、追加、変更、並べ替えと、画像と、修正依頼のルート。
  *
  * 状態を変える操作は `work-item-actions.ts`、実行の下のルートは `runs.ts` にある。
  *

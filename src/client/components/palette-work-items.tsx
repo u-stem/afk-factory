@@ -24,7 +24,7 @@ import {
 // 打つたびに読まないよう、手が止まるのを短く待つ。
 const SEARCH_DELAY_MS = 150;
 
-/** ⌘K に出す作業項目。パレットは機能を import できないので、受け取る形を自前で持つ。 */
+/** ⌘K に出すタスク。パレットは機能を import できないので、受け取る形を自前で持つ。 */
 export type PaletteWorkItem = {
   readonly id: string;
   readonly title: string;
@@ -36,14 +36,14 @@ export type PaletteWorkItem = {
   readonly target: LinkOptions;
 };
 
-/** 打った文と中断の合図を受け取って作業項目を読み、今の文を受け取って当たる項目を返す関数を返す。 */
+/** 打った文と中断の合図を受け取ってタスクを読み、今の文を受け取って当たるタスクを返す関数を返す。 */
 export type PaletteWorkItemSearch = (
   query: string,
   signal: AbortSignal,
 ) => Promise<(current: string) => readonly PaletteWorkItem[]>;
 
 /**
- * パレットの候補の一覧。渡されたコマンドのグループの下に、打った文に当たる作業項目を足す。
+ * パレットの候補の一覧。渡されたコマンドのグループの下に、打った文に当たるタスクを足す。
  *
  * 打った文は、cmdk の状態から読む。パレットと一緒に外れるので、閉じると、検索の途中の要求も答えも捨てる。
  * 検索の答えを待つ間は、「見つかりません」を出さない。結果より先に、一瞬出ないようにするため。
@@ -87,7 +87,7 @@ export function PaletteWorkItemList({
   }, [query]);
 
   // cmdk は、打ったときにだけ先頭を選び直す。後から届いた答えで行が入れ替わると、選択が先頭でない行に残るか、消える。
-  // 選んでいるのが作業項目か、何も選ばれていないときは、先頭を選び直す(cmdk の Home と同じ)。
+  // 選んでいるのがタスクか、何も選ばれていないときは、先頭を選び直す(cmdk の Home と同じ)。
   useEffect(() => {
     if (answer === undefined) return;
     const frame = requestAnimationFrame(() => {
@@ -111,10 +111,10 @@ export function PaletteWorkItemList({
       {!pending && !failed && <CommandEmpty>見つかりません</CommandEmpty>}
       {children}
       {(failed || items.length > 0) && (
-        <CommandGroup heading="作業項目" forceMount={failed}>
+        <CommandGroup heading="タスク" forceMount={failed}>
           {failed && (
             <p role="status" className="px-2 py-3 text-muted-foreground">
-              作業項目を検索できませんでした
+              タスクを検索できませんでした
             </p>
           )}
           {items.map((item) => (

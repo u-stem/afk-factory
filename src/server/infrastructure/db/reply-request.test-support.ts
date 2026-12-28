@@ -15,7 +15,7 @@ import {
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
-// 返信の投稿のテストが、作業項目、PR を作った実行、修正の実行、依頼、中身を、本物の SQLite に足すための補助。
+// 返信の投稿のテストが、タスク、PR を作った実行、修正の実行、依頼、中身を、本物の SQLite に足すための補助。
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 export const FINISHED_AT = new Date("2026-12-02T00:00:00.000Z");
@@ -50,7 +50,7 @@ export function beginOne(
  * - `not_posted`: レビューを送っていない(止めた)
  * - `draft`: レビューを未送信の下書きとして書いた
  * - `no_post`: レビューの投稿の記録がない
- * - `run_gone`: レビューの項目を完全に消して、実行を指せない
+ * - `run_gone`: レビューのタスクを完全に消して、実行を指せない
  */
 export type FindingThreadState =
   | "mapped"
@@ -107,10 +107,10 @@ export function findingCommentId(entryId: string): string {
 }
 
 /**
- * 作業項目の PR に、修正の実行をもう1つ足す。`seedReplyRequest` の修正の実行より後に始める。
+ * タスクの PR に、修正の実行をもう1つ足す。`seedReplyRequest` の修正の実行より後に始める。
  *
  * @param db 開いた接続。
- * @param options `item` は、`seedReplyRequest` で足した作業項目。`pushedSha` は、この実行が push したコミット。push しなければ null。
+ * @param options `item` は、`seedReplyRequest` で足したタスク。`pushedSha` は、この実行が push したコミット。push しなければ null。
  */
 export function seedLaterRun(
   db: AppDatabase,
@@ -147,7 +147,7 @@ export type SeededRequest = {
 };
 
 /**
- * 作業項目と、PR を作った実行と、修正の実行と、その依頼と、中身を足す。
+ * タスクと、PR を作った実行と、修正の実行と、その依頼と、中身を足す。
  *
  * 修正の実行は、`finishedAt` に終わり、PR の番号と push したコミットを持つ。
  * GitHub の種別の中身は、GitHub の ID を持つ。
@@ -274,7 +274,7 @@ export function seedReplyRequest(
   };
 }
 
-// レビューの指摘の出どころと、指摘を書いたレビューの投稿を足す。レビューは、PR を作った項目とは別の、レビューの項目の実行である。
+// レビューの指摘の出どころと、指摘を書いたレビューの投稿を足す。レビューは、PR を作ったタスクとは別の、レビューのタスクの実行である。
 function seedFinding(
   db: AppDatabase,
   entry: SeededEntry,

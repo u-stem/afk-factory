@@ -138,7 +138,7 @@ function readPullRequestRedos(
   const retry = alias(workItemStatusChanges, "retry");
   const earlier = alias(workItemStatusChanges, "earlier");
   const previous = alias(workItemStatusChanges, "previous");
-  // 通し番号は、足した順に増える。同じ項目の、やり直しの直前の行である。
+  // 通し番号は、足した順に増える。同じタスクの、やり直しの直前の行である。
   const previousId = db
     .select({ id: max(earlier.id) })
     .from(earlier)
@@ -182,7 +182,7 @@ function readPullRequestRedos(
 /**
  * 期間の、差し戻しと修正依頼の数字の計算に使うものを読む。
  *
- * 実装の流れの項目だけを数える(初期設定、調査、レビューの項目は入れない)。削除の印を付けた項目の分は、完全に消すまで入れる。
+ * 実装の流れのタスクだけを数える(初期設定、調査、レビューのタスクは入れない)。削除の印を付けたタスクの分は、完全に消すまで入れる。
  * 人が書いた注文と依頼の文と、修正の実行の答えの文は読まない。
  * 読み戻した値が正しくなければ、行の ID を付けた例外を投げる。
  *

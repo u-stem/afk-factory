@@ -146,7 +146,7 @@ type Setup = {
   readonly changed?: string;
   readonly throws?: true;
   readonly markRefused?: true;
-  /** 項目を読み直すと、もうない。 */
+  /** タスクを読み直すと、もうない。 */
   readonly vanished?: true;
   /** 選びの書き込みを、保存先が断る。 */
   readonly chooseRefused?: true;
@@ -160,13 +160,13 @@ type Setup = {
   readonly runLimits?: ProductRunLimits;
   /** エージェントが動いている間に、止める合図を出す。 */
   readonly abortDuring?: true;
-  /** 項目を読むと投げる。 */
+  /** タスクを読むと投げる。 */
   readonly readThrows?: true;
   /** この回数目のログインの読み出しで投げる(1から数える)。 */
   readonly loginThrowsAt?: number;
 };
 
-// 保存先の項目を、着手の候補として足す。プロダクト `web` のリポジトリは1つなので、リポジトリが決まる。
+// 保存先のタスクを、着手の候補として足す。プロダクト `web` のリポジトリは1つなので、リポジトリが決まる。
 function addItem(
   repository: WorkItemRepository,
   id: string,
@@ -315,7 +315,7 @@ function world(options: Setup = {}) {
   return { repository, runs, router, round, calls, deps };
 }
 
-// 項目の、パターンの判断に関わる列。
+// タスクの、パターンの判断に関わる列。
 function judgementOf(repository: WorkItemRepository, id: string) {
   const item = repository.findById(id);
   return {
@@ -326,7 +326,7 @@ function judgementOf(repository: WorkItemRepository, id: string) {
   };
 }
 
-// 項目を、更新日時を進めずに書き換える以外の変更として、文を直す。
+// タスクを、更新日時を進めずに書き換える以外の変更として、文を直す。
 function editText(repository: WorkItemRepository, id: string) {
   const item = repository.findById(id);
   if (item === undefined) throw new Error("no item");
@@ -770,7 +770,7 @@ describe("the verdict", () => {
     },
   );
 
-  // 予備(1米ドル、10分)を払えない上限の項目には、要件と設計の流れを選ばない。
+  // 予備(1米ドル、10分)を払えない上限のタスクには、要件と設計の流れを選ばない。
   test.each<[string, ProductRunLimits]>([
     ["budget", { budgetUsd: 1, timeLimitMinutes: null }],
     ["time limit", { budgetUsd: null, timeLimitMinutes: 10 }],
@@ -1576,7 +1576,7 @@ describe.each(["github_issue", "cli"] as const)(
       });
       expect(update("item-a", { startAfter: LATER })).toEqual({ ok: true });
     }
-    // Issue が閉じられて、ファクトリーが中止にした。着手待ちの項目を中止にするのは、この道だけである。
+    // Issue が閉じられて、ファクトリーが中止にした。着手待ちのタスクを中止にするのは、この道だけである。
     function cancel({ repository }: World) {
       repository.finish("item-a", "todo", "canceled", {
         at: T1,
@@ -1916,7 +1916,7 @@ describe("one judgement at a time", () => {
   });
 });
 
-// 実装の段階で、コミットなしで失敗した実行。やり直した後の項目は、着手待ちに戻っている。
+// 実装の段階で、コミットなしで失敗した実行。やり直した後のタスクは、着手待ちに戻っている。
 function failedRun(
   overrides: Partial<NewRun> = {},
   changes: Parameters<

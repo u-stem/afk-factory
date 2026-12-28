@@ -10,7 +10,7 @@ const LOOPBACK_HOST = /^127\.0\.0\.1(?::\d+)?$/;
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
 
-// 画像つきで作業項目を足すルートだけが受ける。
+// 画像つきでタスクを足すルートだけが受ける。
 const MULTIPART_CONTENT_TYPE = /^multipart\/form-data\s*;/i;
 
 // 本文を送るメソッド。後から足したルートも守られるよう、PUT と PATCH も含める。
@@ -42,7 +42,7 @@ export function hasAcceptedContentType(request: Request): boolean {
  * 3. `Sec-Fetch-Site` があり、`same-origin` でなければ 403
  * 4. 本文を持つメソッド（POST、PUT、PATCH）で、`Content-Type` が `application/json` でなければ 415。
  *    CORS の事前確認を通らない `text/plain` などの送信を断るため。
- *    画像つきで作業項目を足すルート(`isImageUpload`)だけは、`application/json` の代わりに `multipart/form-data` を求める。
+ *    画像つきでタスクを足すルート(`isImageUpload`)だけは、`application/json` の代わりに `multipart/form-data` を求める。
  *    `multipart/form-data` も事前確認を通らないが、ブラウザは POST に `Origin` を付けるので、別のサイトからの送信は 2 で断る
  *
  * `Origin` も `Sec-Fetch-Site` もないリクエスト（ブラウザ以外から来るもの）は通す。

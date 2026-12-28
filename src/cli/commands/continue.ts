@@ -61,12 +61,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 入力待ちの項目に、補足を渡して続けるコマンド。 */
+/** 入力待ちのタスクに、補足を渡して続けるコマンド。 */
 export const continueCommand: CommandSpec = {
   name: "continue",
   group: "状態を変える",
-  summary: "入力待ちの項目に補足を渡して続ける",
-  positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
+  summary: "入力待ちのタスクに補足を渡して続ける",
+  positionals: [{ name: "タスク", candidates: "awaiting-input-item" }],
   options: {
     note: {
       type: "string",

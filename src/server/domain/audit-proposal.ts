@@ -43,7 +43,7 @@ export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
 /** 監査の頼みの文に載せる、直した後に再発していない改善案の数の上限。上の枠とは別に数える。 */
 export const AUDIT_FIXED_PROPOSALS_PROMPT_MAX = 15;
 
-/** 案から作る作業項目の下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
+/** 案から作るタスクの下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX = 3;
 
 /** 下書きに載せる、指摘の見出しの長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
@@ -77,7 +77,7 @@ export type KnownAuditProposal = {
   readonly lastSeenAt: Date | null;
   /** 案を作った時刻。 */
   readonly createdAt: Date;
-  /** 結んだ作業項目が完了して、その後に挙がっていないか(`isFixedProposal`)。 */
+  /** 結んだタスクが完了して、その後に挙がっていないか(`isFixedProposal`)。 */
   readonly fixed: boolean;
 };
 
@@ -149,9 +149,9 @@ export type AuditSightingRow = {
   readonly title: string;
   readonly stage: AuditPreventableStage;
   readonly treatment: AuditProposalTreatment;
-  /** 指摘を挙げた監査の項目の ID。 */
+  /** 指摘を挙げた監査のタスクの ID。 */
   readonly workItemId: string;
-  /** 指摘を挙げた監査の項目の番号。 */
+  /** 指摘を挙げた監査のタスクの番号。 */
   readonly workItemNumber: number;
   /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
   readonly pullRequest: string | null;
@@ -161,7 +161,7 @@ export type AuditSightingRow = {
   readonly at: Date;
 };
 
-/** 改善案に結んだ作業項目。 */
+/** 改善案に結んだタスク。 */
 type AuditProposalLinkedItem = {
   readonly id: string;
   readonly number: number;
@@ -171,7 +171,7 @@ type AuditProposalLinkedItem = {
 };
 
 /**
- * 改善案に結んだ、生きている作業項目。案ごとに1つで、いちばん新しく結んだもの。
+ * 改善案に結んだ、生きているタスク。案ごとに1つで、いちばん新しく結んだもの。
  *
  * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
  * `lastSeenAt` は、案を最後に挙げた時刻で、期間では絞らない。再発かどうかは、期間によらず決めるため。
@@ -197,7 +197,7 @@ export type AuditCounts = {
 
 /** 案の根拠。案を挙げた監査1つにつき1行。 */
 type AuditProposalEvidence = {
-  /** 監査の項目の ID。画面が詳細へ移るのに使う。 */
+  /** 監査のタスクの ID。画面が詳細へ移るのに使う。 */
   readonly workItemId: string;
   readonly workItemNumber: number;
   readonly pullRequest: string | null;
@@ -222,9 +222,9 @@ type AuditProposalEntry = {
   readonly lastAt: Date;
   /** 根拠。新しい順。 */
   readonly evidence: readonly AuditProposalEvidence[];
-  /** 結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。 */
+  /** 結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。 */
   readonly workItem: AuditProposalLinkedItem | null;
-  /** 結んだ項目が完了した後に、案が再び挙がったか。`hasRecurred` が決める。 */
+  /** 結んだタスクが完了した後に、案が再び挙がったか。`hasRecurred` が決める。 */
   readonly recurred: boolean;
 };
 
@@ -246,16 +246,16 @@ function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
 }
 
 /**
- * 案に結んだ項目が完了した後に、案が再び挙がったかを答える。
+ * 案に結んだタスクが完了した後に、案が再び挙がったかを答える。
  *
- * 結んだ項目が完了で、案を最後に挙げた時刻が、その項目の完了より後なら、再発である。
- * 進行中の項目と、中止の項目(結びは生きていない)は、日付によらず再発にしない。
+ * 結んだタスクが完了で、案を最後に挙げた時刻が、そのタスクの完了より後なら、再発である。
+ * 進行中のタスクと、中止のタスク(結びは生きていない)は、日付によらず再発にしない。
  * 案を挙げた時刻は、古い監査の結論を出し直すと、書き直される(`recordAuditSightings`)。
  * 出し直した古い監査も、新しい挙がりに見える。この制約は直さない。
  *
  * 案を挙げた時刻は、一覧の期間で絞らない。期間を絞った一覧でも、画面と同じ答えにするため。
  *
- * @param workItem 案に結んだ、生きている作業項目。なければ null。
+ * @param workItem 案に結んだ、生きているタスク。なければ null。
  * @param lastSeenAt すべての期間で、案を最後に挙げた時刻。なければ null。
  */
 export function hasRecurred(
@@ -270,7 +270,7 @@ export function hasRecurred(
 /**
  * 案を直した後、再び挙がっていないかを答える。
  *
- * 直したとは、案に結んだ、生きている作業項目が完了したことである。結ばずに直した案は、分からないので、直していないとみなす。
+ * 直したとは、案に結んだ、生きているタスクが完了したことである。結ばずに直した案は、分からないので、直していないとみなす。
  *
  * @param link 案の結び。なければ undefined。
  */
@@ -336,10 +336,10 @@ function toEntry(
  * 回数は、その案を挙げた監査の数である。同じ監査の中で、同じ案に当たった指摘が2件あっても、1回と数える。
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
  *
- * 結んだ作業項目(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
+ * 結んだタスク(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
  * 再発(`recurred`)も、結びが持つ、すべての期間で最後に挙げた時刻から決める。`lastAt` は、期間の中の時刻なので、使わない。
  *
- * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きている作業項目。
+ * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きているタスク。
  */
 export function summarizeAuditProposals(input: {
   readonly audits: AuditCounts;

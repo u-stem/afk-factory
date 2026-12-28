@@ -4,17 +4,17 @@ import { failureLine, hintText } from "@/cli/lib/message";
 import type { Style } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
 
-/** 項目1件の操作の結果。 */
+/** タスク1件の操作の結果。 */
 export type Outcome =
   | { readonly kind: "done"; readonly line: string }
   | {
       readonly kind: "rejected";
-      /** 項目の名前。複数の項目を操作したときの、できなかった行の頭に出す。 */
+      /** タスクの名前。複数のタスクを操作したときの、できなかった行の頭に出す。 */
       readonly label: string;
       readonly error: CliError;
     };
 
-// できなかった項目の行。文と、次の手を1行にして、項目の名前の後ろに続ける。次の手は、薄く書く。
+// できなかったタスクの行。文と、次の手を1行にして、タスクの名前の後ろに続ける。次の手は、薄く書く。
 function rejectedLine(style: Style, label: string, error: CliError): string {
   const hint = toOneLine(error.hint ?? "");
   const message = `${label}: ${toOneLine(error.message)}`;
@@ -22,7 +22,7 @@ function rejectedLine(style: Style, label: string, error: CliError): string {
   return `${failureLine(style, message)}${tail}\n`;
 }
 
-// 途中で止まった失敗に、残りの項目に手を付けていないことを添える。
+// 途中で止まった失敗に、残りのタスクに手を付けていないことを添える。
 function stoppedAt(error: unknown, remaining: number): unknown {
   if (!(error instanceof CliError) || remaining === 0) return error;
   const note = `ここで止めました。残りの${remaining}件には何もしていません。`;
@@ -34,17 +34,17 @@ function stoppedAt(error: unknown, remaining: number): unknown {
 }
 
 /**
- * 解いた項目を、順に1件ずつ操作する。
+ * 解いたタスクを、順に1件ずつ操作する。
  *
- * 1件ができなくても、残りを続ける。できた項目は標準出力に、できなかった項目は標準エラーに、1行ずつ書く。
- * 項目が1つだけなら、できなかった理由を、そのまま失敗として投げる。
- * サーバーに届かないなど、操作の外の失敗は、そこで止める。止める前に、できた項目の次の手を書く。
+ * 1件ができなくても、残りを続ける。できたタスクは標準出力に、できなかったタスクは標準エラーに、1行ずつ書く。
+ * タスクが1つだけなら、できなかった理由を、そのまま失敗として投げる。
+ * サーバーに届かないなど、操作の外の失敗は、そこで止める。止める前に、できたタスクの次の手を書く。
  *
  * @param context 呼び出しの文脈。
- * @param targets 操作する項目。
- * @param apply 項目1件の操作。できなかったときは、`rejected` を返す。
- * @param next できた項目の後に、標準エラーへ薄く添える次の手。できた項目を受ける。
- * @throws {CliError} できなかった項目があったとき。混ざっていれば、件数を書く。すべてできなければ、何も書かず、終了コードだけを 1 にする。
+ * @param targets 操作するタスク。
+ * @param apply タスク1件の操作。できなかったときは、`rejected` を返す。
+ * @param next できたタスクの後に、標準エラーへ薄く添える次の手。できたタスクを受ける。
+ * @throws {CliError} できなかったタスクがあったとき。混ざっていれば、件数を書く。すべてできなければ、何も書かず、終了コードだけを 1 にする。
  */
 export async function applyAll<T>(
   context: Context,
@@ -54,7 +54,7 @@ export async function applyAll<T>(
 ): Promise<void> {
   const done: T[] = [];
   let rejected = 0;
-  // できた項目の次の手を書く。途中で止まったときも、できた項目の分は書く。戻すコマンドを、失敗の文の前に見せるため。
+  // できたタスクの次の手を書く。途中で止まったときも、できたタスクの分は書く。戻すコマンドを、失敗の文の前に見せるため。
   const adviseNext = () => {
     const after = done.length === 0 ? undefined : next?.(done);
     if (after !== undefined) advise(context, after);

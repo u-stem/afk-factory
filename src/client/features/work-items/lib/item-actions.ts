@@ -36,7 +36,7 @@ export type ItemAction =
   | "confirm";
 
 /**
- * 押すと、項目の ID だけで API を呼ぶ操作。
+ * 押すと、タスクの ID だけで API を呼ぶ操作。
  * ダイアログを開く操作(`requestChanges`、`closeAndRetry`、`closeAndCancel`)と、見た結果の実行の ID を送る `confirm` を除く。
  */
 export type CallAction = Exclude<
@@ -99,7 +99,7 @@ const CONFIRM_TRY_AGAIN_MESSAGE =
   "完了にできませんでした。もう一度お試しください。";
 
 /**
- * 一時停止の項目で、「再開」を隠すかを決める。
+ * 一時停止のタスクで、「再開」を隠すかを決める。
  *
  * 「再開」を押して、再開を待っているときは、もう一度押せないよう隠す。
  * 人の判断を待つ一時停止(`ci_files_changed`、`requirements_review`、`design_review`)も隠す。
@@ -122,14 +122,14 @@ export function hidesResume(
 }
 
 /**
- * 今できる操作から、「やり直す」を外す。設計でサブ項目に分けた親(`splitParent`)のときだけ外す。
+ * 今できる操作から、「やり直す」を外す。設計でサブタスクに分けた親(`splitParent`)のときだけ外す。
  *
- * サブ項目に分けた親は、中止にした後も、どの入口からもやり直せない(サーバーが `split_not_retryable` で断る)。
+ * サブタスクに分けた親は、中止にした後も、どの入口からもやり直せない(サーバーが `split_not_retryable` で断る)。
  * 押せない操作は、理由を見せて残さずに、隠す。人の判断を待つ一時停止の「再開」(`hidesResume`)と同じ見せ方である。
- * 人は、サブ項目をやり直すか、新しい項目を足す。
+ * 人は、サブタスクをやり直すか、新しいタスクを足す。
  *
  * @param actions 今の状態でできる操作(`itemActionsOf`)。
- * @param splitParent 項目が、設計でサブ項目に分けた親か。
+ * @param splitParent タスクが、設計でサブタスクに分けた親か。
  * @returns 外した後の操作。並びは変えない。
  */
 export function withoutSplitRetry(
@@ -140,20 +140,20 @@ export function withoutSplitRetry(
 }
 
 /**
- * 確認待ちの項目で、修正依頼がどうなっているか。
+ * 確認待ちのタスクで、修正依頼がどうなっているか。
  *
  * - `available`: 出せる
  * - `queued`: 実行を始めていない依頼が並んでいる。内容を足せる。取り消せる
- * - `unavailable`: 出せない(初期設定の項目)
+ * - `unavailable`: 出せない(初期設定のタスク)
  */
 export type RequestAvailability = "available" | "queued" | "unavailable";
 
 /**
- * 項目の修正依頼の状態を決める。確認待ちの項目の操作を決めるのに使う(`itemActionsOf`)。
+ * タスクの修正依頼の状態を決める。確認待ちのタスクの操作を決めるのに使う(`itemActionsOf`)。
  *
- * 初期設定の項目には、依頼を出せない。並んでいる依頼があれば、出す代わりに取り消せる。
+ * 初期設定のタスクには、依頼を出せない。並んでいる依頼があれば、出す代わりに取り消せる。
  *
- * @param item 項目の種別と、並んでいる修正依頼(なければ null)。
+ * @param item タスクの種別と、並んでいる修正依頼(なければ null)。
  */
 export function requestAvailabilityOf(item: {
   readonly kind: WorkItemKind;
@@ -163,9 +163,9 @@ export function requestAvailabilityOf(item: {
   return item.changeRequest === null ? "available" : "queued";
 }
 
-// 確認待ちの項目の操作。修正依頼の状態ごとに決まる。並べる順は、帯の順で、あふれた分が後ろに続く(`splitActionsForBar`)。
+// 確認待ちのタスクの操作。修正依頼の状態ごとに決まる。並べる順は、帯の順で、あふれた分が後ろに続く(`splitActionsForBar`)。
 // 「中止」は、帯の右端に置く。修正依頼を出せるときは、帯が「修正依頼」と「中止」で埋まるので、「やり直す」は「…」のメニューへ移る。
-// 初期設定の項目は、修正依頼を受けないので、帯に「やり直す」と「中止」が並ぶ。
+// 初期設定のタスクは、修正依頼を受けないので、帯に「やり直す」と「中止」が並ぶ。
 // 依頼が並んでいる間は、「修正依頼」で、並んでいる依頼に内容を足せる。「やり直す」と「中止」は、並んだ依頼を先に取り消してもらうので、置かない。
 const IN_REVIEW_ACTIONS = {
   available: ["requestChanges", "closeAndCancel", "closeAndRetry"],
@@ -181,16 +181,16 @@ const IN_REVIEW_ACTIONS = {
  * 失敗の中止は、消さずに一覧の要対応から外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
  * PR の確認待ちは、修正依頼を出せれば、修正依頼と中止と、やり直すを置く。並んでいる依頼があれば、修正依頼と依頼の取り消しだけを置く。
- * 初期設定の項目は、やり直すと中止を置く。確認待ちの「中止」と「やり直す」は、どちらも PR を閉じる。「中止」は閉じてから中止にし、「やり直す」は閉じてから、やり直す。
+ * 初期設定のタスクは、やり直すと中止を置く。確認待ちの「中止」と「やり直す」は、どちらも PR を閉じる。「中止」は閉じてから中止にし、「やり直す」は閉じてから、やり直す。
  * 調査とレビューの結果の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
  * 結果の確認待ちは、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
- * サブ項目の完了待ちは、中止だけを置く。
+ * サブタスクの完了待ちは、中止だけを置く。
  * マージ後の CI 待ちは、CI が失敗したか終わらないとき(`confirmable`)だけ、完了にするを置く。中止もやり直すも置かない。変更は、もうマージされているため。待っている間は、人がすることがないので、何も置かない。
  *
- * @param status 作業項目の状態。
+ * @param status タスクの状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
- * @param request 確認待ちの項目の、修正依頼の状態(`requestAvailabilityOf`)。
- * @param confirmable 確認待ちの調査と、マージ後の CI 待ちの項目を、今、完了にできるか。サーバーが返す `confirmRunId` を持つかで決める。
+ * @param request 確認待ちのタスクの、修正依頼の状態(`requestAvailabilityOf`)。
+ * @param confirmable 確認待ちの調査と、マージ後の CI 待ちのタスクを、今、完了にできるか。サーバーが返す `confirmRunId` を持つかで決める。
  * @returns 操作。並べる順。
  */
 export function itemActionsOf(
@@ -219,7 +219,7 @@ export function itemActionsOf(
       return confirmable ? ["confirm", "retry"] : ["retry"];
     case "merge_checking":
       return confirmable ? ["confirm"] : [];
-    // サブ項目の完了待ちは、中止だけを置く。サブ項目が終われば、ファクトリーが完了にする。
+    // サブタスクの完了待ちは、中止だけを置く。サブタスクが終われば、ファクトリーが完了にする。
     case "awaiting_children":
       return ["cancel"];
     case "done":
@@ -339,8 +339,8 @@ export function acceptsActionClick(
 /**
  * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
  *
- * 項目がないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
- * サブ項目に分けた親のやり直しを断られたときは、`afkctl` と同じく、サブ項目に分けた項目はやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
+ * タスクがないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
+ * サブタスクに分けた親のやり直しを断られたときは、`afkctl` と同じく、サブタスクに分けたタスクはやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
  * そのため、読み直して今の状態を出してから知らせる。
  *
  * @param action 操作。
@@ -362,9 +362,9 @@ export function itemActionFailureOf(
 /**
  * 調査の結果を完了にする操作に失敗したときの扱いを決める。
  *
- * 項目がないときと、今の状態ではできないときは、読み直して今の状態を出してから知らせる。
+ * タスクがないときと、今の状態ではできないときは、読み直して今の状態を出してから知らせる。
  * 文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
- * 項目がないときは、「いま完了にできません」と言う。読み直した画面が、見つからないことを伝える。
+ * タスクがないときは、「いま完了にできません」と言う。読み直した画面が、見つからないことを伝える。
  *
  * @param failure 失敗した結果。
  * @returns 読み直すかと、エラーのトーストの文。
@@ -394,7 +394,7 @@ export function confirmFailureOf(
  *
  * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「中止しました」を残せるようにするため。
  *
- * @param title 中止した項目のタイトル。
+ * @param title 中止したタスクのタイトル。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
 export function canceledMessage(title: string): QuotedMessage {
@@ -407,7 +407,7 @@ export const CANCELED_REVISION_MESSAGE = "修正をやめました";
 /**
  * 中止を元に戻すのに失敗したときの扱いを決める。
  *
- * 項目がないときと、もう戻せないとき(片付けた後、別のタブで状態が変わったなど)は、何度試しても戻らないので、トーストからやり直させない。
+ * タスクがないときと、もう戻せないとき(片付けた後、別のタブで状態が変わったなど)は、何度試しても戻らないので、トーストからやり直させない。
  *
  * @param reason 失敗の理由。
  * @returns 読み直すか、トーストからやり直せるか、エラーのトーストの文。
@@ -422,9 +422,9 @@ export function uncancelFailureOf(reason: ItemActionFailure): {
       return {
         reload: true,
         retry: false,
-        message: "この項目は見つかりません。",
+        message: "このタスクは見つかりません。",
       };
-    // 中止を戻す操作は、サブ項目に分けたことでは断られない。型が漏れなく分けるよう、今の状態ではできないときと同じに扱う。
+    // 中止を戻す操作は、サブタスクに分けたことでは断られない。型が漏れなく分けるよう、今の状態ではできないときと同じに扱う。
     case "conflict":
     case "split_not_retryable":
       return {

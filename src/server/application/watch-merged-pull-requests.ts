@@ -33,22 +33,22 @@ function createLogOnce(log: (message: string) => void) {
 }
 
 /**
- * マージのコミットの CI を待つ項目を見張るユースケースを作る。
+ * マージのコミットの CI を待つタスクを見張るユースケースを作る。
  *
- * 見張るのは、状態が `merge_checking` の項目である(`PostMergeWatchStore.listChecking`)。CI の失敗が決まった項目も、項目が完了になるまで読み続ける。
- * 項目は、CI が決まるまで完了にならないので、短い間隔で回す(`src/server/main.ts` の `POST_MERGE_INTERVAL_MS`)。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
+ * 見張るのは、状態が `merge_checking` のタスクである(`PostMergeWatchStore.listChecking`)。CI の失敗が決まったタスクも、タスクが完了になるまで読み続ける。
+ * タスクは、CI が決まるまで完了にならないので、短い間隔で回す(`src/server/main.ts` の `POST_MERGE_INTERVAL_MS`)。待つタスクがなければ、保存先を読むだけで、GitHub には問い合わせない。
  * 1回で、結果を次のとおりに書く。決まった結果のうち、後から変えるのは、失敗から成功への1通りだけである(`canReplacePostMergeCi`)。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
  *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
  *   取り消されただけのコミット(`cancelled`)は、そのリポジトリの既定のブランチの先頭を読んで決める(`judgeCancelledPostMergeCi`)。
  *   取り消されたコミットがなければ、先頭は読まない。先頭を読めなかったときも、決めずに次の回に任せる。
  *   ほかのコミットの結果は、先頭を読めなくても書く。
- *   成功と CI がないことが決まれば、保存先が項目を完了にする。失敗が決まれば、項目は待つ状態に残る。
+ *   成功と CI がないことが決まれば、保存先がタスクを完了にする。失敗が決まれば、タスクは待つ状態に残る。
  *   失敗の後に、流し直しが取り消されて `cancelled` になったコミットも、同じく先頭で決める。
  *   CI を流し直して通れば、後の回が成功に書き換えて、完了にする。流し直しが終わらない間は、失敗のままにする。
  *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
- * - 外したリポジトリ: プロダクトから外したリポジトリの項目は、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
- *   外す前に失敗が決まっていた項目は、そのままにする。人が完了にする。
+ * - 外したリポジトリ: プロダクトから外したリポジトリのタスクは、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
+ *   外す前に失敗が決まっていたタスクは、そのままにする。人が完了にする。
  * 読めなかったこと(リポジトリの読み出しの失敗と、引けなかったコミット)のログは、固定の文と、リポジトリの名前だけを書く。同じ文は、続けては出さない。
  * await の後と、保存先に書く前に、サーバーを止めたかを確かめる。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
@@ -61,7 +61,7 @@ export function createWatchMergedPullRequests(deps: {
     PostMergeWatchStore,
     "listChecking" | "recordCi" | "releaseUnwatched"
   >;
-  /** 今も登録しているリポジトリ。外したリポジトリの項目を、待たせ続けないために読む。 */
+  /** 今も登録しているリポジトリ。外したリポジトリのタスクを、待たせ続けないために読む。 */
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
   readonly github: Pick<
     GithubMergeChecks,
@@ -170,7 +170,7 @@ export function createWatchMergedPullRequests(deps: {
         if (registered.has(merge.repository.toLowerCase())) {
           watched.push(merge);
         } else if (merge.ci === null) {
-          // 外したリポジトリは、GitHub にも問い合わせない。見張れないので、結果を決めずに完了にする。失敗が決まった項目は、人に任せる。
+          // 外したリポジトリは、GitHub にも問い合わせない。見張れないので、結果を決めずに完了にする。失敗が決まったタスクは、人に任せる。
           if (deps.isStopped()) return;
           deps.store.releaseUnwatched(merge.runId, now);
         }

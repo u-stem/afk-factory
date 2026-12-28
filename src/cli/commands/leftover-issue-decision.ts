@@ -60,7 +60,7 @@ export const closeIssueCommand: CommandSpec = {
   name: "close-issue",
   group: "状態を変える",
   summary: "マージの後に残った元の Issue を閉じる",
-  positionals: [{ name: "項目", candidates: "done-item" }],
+  positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [
     [
@@ -76,7 +76,7 @@ export const keepIssueCommand: CommandSpec = {
   name: "keep-issue",
   group: "状態を変える",
   summary: "マージの後に残った元の Issue を残し、もう知らせない",
-  positionals: [{ name: "項目", candidates: "done-item" }],
+  positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [
     ["afkctl keep-issue 16", "残りの作業があるので、元の Issue を開いておく"],

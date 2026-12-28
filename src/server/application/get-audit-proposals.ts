@@ -10,7 +10,7 @@ export type GetAuditProposals = (period: MetricsPeriod) => AuditProposalReport;
 /**
  * 期間の、監査の改善案の一覧を返すユースケースを作る。
  *
- * 読むだけで、何も書かず、作業項目も作らない。
+ * 読むだけで、何も書かず、タスクも作らない。
  * 案の扱い(`open` など)を変える操作は、ここにない。
  *
  * @param deps 案の台帳を読む ports(`proposals`)。

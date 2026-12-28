@@ -60,7 +60,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// PR を作った実行 run-1 を持つ、確認待ちの項目。run-1 が push したコミットは `HEAD` である。
+// PR を作った実行 run-1 を持つ、確認待ちのタスク。run-1 が push したコミットは `HEAD` である。
 function inReview() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);

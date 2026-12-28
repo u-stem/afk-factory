@@ -66,14 +66,14 @@ type PatternDefinition = {
 /**
  * パターン。工程の部品の並びを決める。
  *
- * 作業項目の種別が選ぶのは、パターンの既定である(`defaultPatternOf`)。種別とパターンは、別の概念である。
+ * タスクの種別が選ぶのは、パターンの既定である(`defaultPatternOf`)。種別とパターンは、別の概念である。
  * 種別はブランチの名前の区切りなど、変更の性質を表す。パターンは、実行が通る工程を表す。
- * 項目は、種別が選べるパターンの中から、別のパターンを選べる(`patternChoicesOf`)。
+ * タスクは、種別が選べるパターンの中から、別のパターンを選べる(`patternChoicesOf`)。
  *
  * - `implementation`: 実装して、検証し、PR を作る。実装の流れの既定
- * - `design_first`: 実装の前に、設計を書かせて記録する。実装の流れの項目だけが選べる
- * - `requirements_first`: 実装の前に、要件を書かせて記録する。実装の流れの項目だけが選べる
- * - `requirements_design_first`: 実装の前に、要件を書かせ、人が承認した後に、設計を書かせる。実装の流れの項目だけが選べる
+ * - `design_first`: 実装の前に、設計を書かせて記録する。実装の流れのタスクだけが選べる
+ * - `requirements_first`: 実装の前に、要件を書かせて記録する。実装の流れのタスクだけが選べる
+ * - `requirements_design_first`: 実装の前に、要件を書かせ、人が承認した後に、設計を書かせる。実装の流れのタスクだけが選べる
  * - `setup`、`investigation`、`review`: それぞれの流れの、ただ1つのパターン
  *
  * パターンを足したときは、ここに並びを足す。
@@ -176,18 +176,18 @@ const PATTERN_CHOICES_OF_KIND = {
 /**
  * 種別が、既定で使うパターンを答える。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function defaultPatternOf(kind: WorkItemKind): FlowPattern {
   return PATTERN_CHOICES_OF_KIND[kind][0];
 }
 
 /**
- * 種別の項目が選べるパターンを、既定を先頭にして答える。
+ * 種別のタスクが選べるパターンを、既定を先頭にして答える。
  *
  * 選べるパターンが1つだけの種別は、パターンを選ぶ入口を持たない。
  *
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function patternChoicesOf(kind: WorkItemKind): readonly FlowPattern[] {
   return PATTERN_CHOICES_OF_KIND[kind];
@@ -206,7 +206,7 @@ export function isFlowPattern(value: string): value is FlowPattern {
  * パターンを選んだもの。
  *
  * - `human`: 人。画面か CLI で、パターンを選んだ(既定のパターンを選んだときも含む)
- * - `factory`: ファクトリー。着手の前に、項目の文から、パターンを決めた
+ * - `factory`: ファクトリー。着手の前に、タスクの文から、パターンを決めた
  *
  * 選んだものがなければ null で、パターンは誰も選んでいない。
  */
@@ -226,11 +226,11 @@ export function isPatternChooser(value: string): value is PatternChooser {
 /**
  * パターンの門を、設計の後の1つにまとめるかを答える。
  *
- * ファクトリーが、門を2つ持つパターンを選んだときだけ、まとめる。ファクトリーが選んだだけの項目に、人の承認が2回要らないようにするため。
+ * ファクトリーが、門を2つ持つパターンを選んだときだけ、まとめる。ファクトリーが選んだだけのタスクに、人の承認が2回要らないようにするため。
  * 人が選んだパターン(と、誰も選んでいないパターン)は、まとめない。人が、自分で文書ごとに確かめたいと選んだため。
  *
  * @param pattern 実行のパターン(`patternOfRun`)。
- * @param chooser 項目の、パターンを選んだもの。作業を始めた後は変わらない(`locksPattern`)。
+ * @param chooser タスクの、パターンを選んだもの。作業を始めた後は変わらない(`locksPattern`)。
  */
 export function combinesGates(
   pattern: FlowPattern,
@@ -241,7 +241,7 @@ export function combinesGates(
 
 /** 門をまとめたパターンで、設計の後に、人に見せる必要があるかを決めること。 */
 export type GateReviewNeeds = {
-  /** 設計が、サブ項目に分ける案を持つ。 */
+  /** 設計が、サブタスクに分ける案を持つ。 */
   readonly splits: boolean;
   /** 要件か設計に、決まっていない点がある。 */
   readonly openQuestions: boolean;
@@ -260,7 +260,7 @@ export type GateReviewNeeds = {
  * まとめたパターンは、最後の門だけで、見るべきことがあるときに止まる。
  * 前の門では止まらず、同じ実行が次の文書へ進む。
  *
- * @param input 実行のパターンと、項目のパターンを選んだものと、書いた文書と、見るべきこと。
+ * @param input 実行のパターンと、タスクのパターンを選んだものと、書いた文書と、見るべきこと。
  */
 export function holdsAtGate(input: {
   readonly pattern: FlowPattern;
@@ -278,11 +278,11 @@ export function holdsAtGate(input: {
 }
 
 /**
- * 項目が使うパターンを答える。実行の工程を分ける所は、種別でなく、この答えを漏れなく分ける。
+ * タスクが使うパターンを答える。実行の工程を分ける所は、種別でなく、この答えを漏れなく分ける。
  *
  * 人が選んだパターンがあればそれを、なければ種別の既定のパターンを使う。
  *
- * @param item 作業項目の種別と、人が選んだパターン。選んでいなければ null か省く。
+ * @param item タスクの種別と、人が選んだパターン。選んでいなければ null か省く。
  */
 export function patternOf(item: {
   readonly kind: WorkItemKind;
@@ -292,13 +292,13 @@ export function patternOf(item: {
 }
 
 /**
- * 実行が使うパターンを答える。実行の工程は、項目の今のパターンでなく、この答えで決める。
+ * 実行が使うパターンを答える。実行の工程は、タスクの今のパターンでなく、この答えで決める。
  *
- * 実行は、始めたときに決めたパターンを持つ。項目のパターンは、実行の間に選び直せるためである。
+ * 実行は、始めたときに決めたパターンを持つ。タスクのパターンは、実行の間に選び直せるためである。
  * 実行がパターンを持たなければ(この記録を足す前の実行)、種別の既定のパターンを使う。
  *
  * @param run 実行の、始めたときに決めたパターン。持たなければ null か省く。
- * @param kind 作業項目の種別。
+ * @param kind タスクの種別。
  */
 export function patternOfRun(
   run: { readonly pattern?: FlowPattern | null | undefined },

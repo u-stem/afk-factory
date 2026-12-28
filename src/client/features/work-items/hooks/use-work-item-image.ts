@@ -15,11 +15,11 @@ type ImageLoad =
   | { readonly kind: "ready"; readonly url: string };
 
 /**
- * 作業項目に付けた画像を読み、表示に使う URL を返す。
+ * タスクに付けた画像を読み、表示に使う URL を返す。
  *
  * 部品が外れたら、読むのをやめ、URL を捨てる。画像の全体を、メモリに残さないため。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param imageId 画像の ID。画像は書き換わらないので、ID が同じなら読み直さない。
  * @returns 読み込みの状態 `image`、読めなかったときに読み直す `reload`、読み直しを頼んだことがあるか `reloaded`、
  *   読めた中身をブラウザが描けなかったときに呼ぶ `fail`。

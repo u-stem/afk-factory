@@ -31,7 +31,7 @@ export const continueBody = z.strictObject({
 });
 
 // 「変更不要で完了にする」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
-// `closeIssue` は、元の Issue も閉じるか。必須の真偽である。元が Issue でない項目に真が来ても、閉じる予定を足さず、完了にするだけである(閉じる元がないため)。
+// `closeIssue` は、元の Issue も閉じるか。必須の真偽である。元が Issue でないタスクに真が来ても、閉じる予定を足さず、完了にするだけである(閉じる元がないため)。
 export const completeNoChangeBody = z.strictObject({
   inputRequestId: entityId,
   closeIssue: z.boolean(),

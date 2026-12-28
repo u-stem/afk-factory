@@ -10,14 +10,14 @@ import { childrenProgressOf } from "@/server/domain/work-item-split";
 
 /** 終わった仕事の一覧の1回分。 */
 type FinishedWorkPage = {
-  /** 最後に終わった新しい順の仕事。サブ項目に分けた仕事では、親の項目に、サブ項目のリンクと進み具合を持たせる。 */
+  /** 最後に終わった新しい順の仕事。サブタスクに分けた仕事では、親のタスクに、サブタスクのリンクと進み具合を持たせる。 */
   readonly works: readonly ListedWorkItem[];
   /** 続きの仕事があるか。 */
   readonly hasMore: boolean;
 };
 
 export type ListFinishedWorks = (query: {
-  /** 返す仕事の上限。1 以上の整数。サブ項目は数えない。 */
+  /** 返す仕事の上限。1 以上の整数。サブタスクは数えない。 */
   readonly limit: number;
   /** 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。 */
   readonly productId: string | undefined;
@@ -26,12 +26,12 @@ export type ListFinishedWorks = (query: {
 }) => FinishedWorkPage;
 
 /**
- * 終わった(完了か中止の)項目を、仕事ごとに、最後に終わった新しい順に返すユースケースを作る。履歴と、一覧の「最近終了したもの」が使う。
+ * 終わった(完了か中止の)タスクを、仕事ごとに、最後に終わった新しい順に返すユースケースを作る。履歴と、一覧の「最近終了したもの」が使う。
  *
- * サブ項目は、親の1件にまとめる(`FinishedWorkSource`)。親がまだ終わっていなければ、親の状態は終わっていないままである。
- * 項目ごとに読む一覧(`createListFinishedWorkItems`)は、CLI と MCP の入口と、⌘K が使う。
+ * サブタスクは、親の1件にまとめる(`FinishedWorkSource`)。親がまだ終わっていなければ、親の状態は終わっていないままである。
+ * タスクごとに読む一覧(`createListFinishedWorkItems`)は、CLI と MCP の入口と、⌘K が使う。
  *
- * @param deps 仕事ごとの読み口、作業項目と実行と分割の保存先と、サブ項目の親を引く関数。
+ * @param deps 仕事ごとの読み口、タスクと実行と分割の保存先と、サブタスクの親を引く関数。
  * @returns 仕事と、続きがあるかを返す関数。続きがあるかは、上限より1件多く読んで決める。
  */
 export function createListFinishedWorks(deps: {
@@ -68,7 +68,7 @@ export function createListFinishedWorks(deps: {
   };
 }
 
-// サブ項目に分けた親の、サブ項目のリンクと進み具合。ごみ箱のサブ項目は、開けないので、リンクにしない。
+// サブタスクに分けた親の、サブタスクのリンクと進み具合。ごみ箱のサブタスクは、開けないので、リンクにしない。
 function familyOf(
   children: ReturnType<WorkItemSplitRepository["listChildLinks"]>,
 ): Pick<ListedWorkItem, "splitParent" | "childrenProgress" | "children"> {

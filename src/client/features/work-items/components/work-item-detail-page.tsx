@@ -80,7 +80,7 @@ export type WorkLogData = {
 };
 
 /**
- * 作業項目の詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`、`/items/$id/log`)。
+ * タスクの詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`、`/items/$id/log`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
@@ -88,13 +88,13 @@ export type WorkLogData = {
  * 今の実行に PR があれば、属性の欄の「PR」に出す。
  * 段階、時間、金額、危険度は、状況のタブの回に出す。
  * 状態と番号は、見出しのすぐ上に出す(`DetailTitleNote`)。進行中は、一覧の行と同じ段階と経った時間を添える。
- * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査の項目は、説明と状況の間に結果(`/items/$id/result`)を持つ。レビューと監査の項目は、説明の代わりに結果を持つ。
+ * タスクが進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
+ * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査のタスクは、説明と状況の間に結果(`/items/$id/result`)を持つ。レビューと監査のタスクは、説明の代わりに結果を持つ。
  * 作業ログのタブは、実行1つ分のエージェントの出力を、古い順に並べる(`WorkLogView`)。見せる実行は、URL の問い合わせ `run` で決まり、省くと、いちばん新しい実行である。
  * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。状況のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
- * @param runs 作業項目の実行。新しい順。
+ * @param runs タスクの実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときと、まだ読めていないときは null で、何も出さない。
@@ -125,7 +125,7 @@ export function WorkItemDetailPage({
   onSelectLogRun: (runId: string) => void;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
-  // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
+  // 作り直さないと、タスク A の入力のままタスク B へ移り、保存で B を A の内容で上書きしうる。
   return (
     <WorkItemDetailView
       key={item.id}
@@ -186,9 +186,9 @@ function WorkItemDetailView({
   const dialogs = useDetailDialogs();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
   const actionsGroup = useRef<HTMLDivElement>(null);
-  // 完了と中止の項目には、もう依頼を出せない。残った依頼の下書きは捨てる。
+  // 完了と中止のタスクには、もう依頼を出せない。残った依頼の下書きは捨てる。
   useDropStaleChangeRequestDraft(item.id, item.status);
-  // 入力待ちでなくなった項目と、別の止まりに書いた補足の下書きは捨てる。
+  // 入力待ちでなくなったタスクと、別の止まりに書いた補足の下書きは捨てる。
   useDropStaleInputNoteDraft(
     item.id,
     item.status === "awaiting_input" ? (item.inputRequest?.id ?? null) : null,
@@ -207,11 +207,11 @@ function WorkItemDetailView({
   const [failedRunId, setFailedRunId] = useState<string | null>(null);
   const outlineEntries =
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
-  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目が並ぶ画面にする。
+  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。タスクが並ぶ画面にする。
   const listView = listViewOfStatus(item.status);
   const parent = useMemo<ScreenLink>(
     () => ({
-      title: listView === "history" ? "履歴" : "作業項目",
+      title: listView === "history" ? "履歴" : "タスク",
       href: listPath(listView),
     }),
     [listView],
@@ -231,7 +231,7 @@ function WorkItemDetailView({
   const audit = useAuditCommand(item);
   const commands = useMemo<PageCommandGroup>(
     () => ({
-      heading: "この項目",
+      heading: "このタスク",
       commands: [
         // 上の帯のボタンと同じ操作を、同じ順に置き、「…」のメニューの操作を続ける。
         ...actions.map((action) => ({
@@ -257,7 +257,7 @@ function WorkItemDetailView({
             ]),
         {
           id: "delete",
-          label: "この項目を削除",
+          label: "このタスクを削除",
           icon: Trash2Icon,
           keywords: ["削除", "delete"],
           onSelect: deleteItem,

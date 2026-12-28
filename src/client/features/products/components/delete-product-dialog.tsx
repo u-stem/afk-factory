@@ -24,7 +24,7 @@ import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 
 /**
- * プロダクトを消す前の確認のダイアログ。属する作業項目があるときだけ、プロダクトのページか、その設定の画面が開く。
+ * プロダクトを消す前の確認のダイアログ。属するタスクがあるときだけ、プロダクトのページか、その設定の画面が開く。
  *
  * 開くと「キャンセル」にフォーカスを置く(Radix の AlertDialog の既定)。消す操作を、Enter の押し間違えで選ばないため。
  * 閉じる途中に開き直したときと、開いたまま ⌘K から開くよう求められたときも、「キャンセル」へ移す。
@@ -71,7 +71,7 @@ export function DeleteProductDialog({
     // 待つ間に開き直していれば、戻す先は開き直したダイアログのものなので、触らない。
     if (openNow.current) return;
     // 消せずにこの画面に残り、フォーカスが行き場を失っていれば、開く前の要素(設定の画面の「削除」)へ戻す(なければ見出しへ)。
-    // 消せていれば、作業項目の一覧へ移っているので、戻す先を捨てる。
+    // 消せていれば、タスクの一覧へ移っているので、戻す先を捨てる。
     if (!movedSinceOpen() && isFocusLost(document.activeElement)) {
       restoreFocus();
       return;
@@ -90,7 +90,7 @@ export function DeleteProductDialog({
             return;
           }
           confirmed.current = false;
-          // 消すと作業項目の一覧へ移り、移った先の見出しへ枠がフォーカスを移す(useFocusOnNavigation)。
+          // 消すとタスクの一覧へ移り、移った先の見出しへ枠がフォーカスを移す(useFocusOnNavigation)。
           // 開く前の要素(設定の画面の「削除」)へ一度戻すと、移る前にフォーカスの枠が一瞬点くので、消し終えるまで戻さない。
           void deleteAfterClose();
         }}

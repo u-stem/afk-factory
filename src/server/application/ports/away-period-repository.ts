@@ -8,7 +8,7 @@ export type AwayEnd = {
   readonly lastChangeId: number;
   readonly endTag: string | null;
   readonly endCommit: string | null;
-  /** 終えたときに人の番だった項目。要約の並びである。 */
+  /** 終えたときに人の番だったタスク。要約の並びである。 */
   readonly turns: readonly AwayTurn[];
   /** 離席の期間に、ファクトリーが作業した時間(ミリ秒)。 */
   readonly workMs: number;
@@ -30,7 +30,7 @@ export type AwayPeriod = {
   readonly firstChangeId: number;
   /** 離席が自動進行を入れたときの、設定の履歴の行の ID。入れていなければ(もともと入っていた)null。 */
   readonly autoRunChangeId: number | null;
-  /** 始めたときに、人の番だった項目の ID。 */
+  /** 始めたときに、人の番だったタスクの ID。 */
   readonly turnsAtStart: readonly string[];
   /** 始めたときに終わっていなかった実行の、ID ごとの費用(米ドル)。 */
   readonly costsAtStart: ReadonlyMap<string, number>;
@@ -45,7 +45,7 @@ export type StartAway = {
   readonly at: Date;
   readonly tag: string | null;
   readonly commit: string | null;
-  /** 始めるときに人の番の項目の ID。 */
+  /** 始めるときに人の番のタスクの ID。 */
   readonly turnsAtStart: readonly string[];
 };
 

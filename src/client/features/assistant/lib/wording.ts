@@ -82,7 +82,7 @@ export function activityText(tool: ToolUse | null): string {
   if (tool === null) return "考えています";
   if (tool.tool !== "read_work_item") return "文書を探しています";
   return tool.number === null
-    ? "作業項目を読んでいます"
+    ? "タスクを読んでいます"
     : `${workItemRef(tool.number)} を読んでいます`;
 }
 

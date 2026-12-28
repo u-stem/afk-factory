@@ -269,8 +269,8 @@ describe("childBackground", () => {
         "## 親の設計",
         "",
         "- この設計は、親の全体のものである",
-        "- このサブ項目で実装するのは、上の受け持つ受け入れ条件の分だけである",
-        "- ほかのサブ項目が受け持つ分は、実装しない",
+        "- このサブタスクで実装するのは、上の受け持つ受け入れ条件の分だけである",
+        "- ほかのサブタスクが受け持つ分は、実装しない",
         "- 上の説明と食い違う所は、上の説明に従う",
         "",
         "Split the item",
@@ -280,7 +280,7 @@ describe("childBackground", () => {
         "## 順番",
         "",
         "- 2件のうち2番目である",
-        "- 下に並べた前のサブ項目の PR がマージされてから着手する",
+        "- 下に並べた前のサブタスクの PR がマージされてから着手する",
         "- 1番目: Add the tables",
         "- 5番目",
         "",
@@ -294,7 +294,7 @@ describe("childBackground", () => {
 
   test("says that a child without a predecessor waits for none", () => {
     expect(childBackground({ ...input, child: first })).toContain(
-      "- ほかのサブ項目のマージを待たずに着手する",
+      "- ほかのサブタスクのマージを待たずに着手する",
     );
   });
 
@@ -404,7 +404,7 @@ describe("siblingBlocksOf", () => {
   });
 });
 
-// サブ項目の状態を、ごみ箱にないサブ項目の状態にする。
+// サブタスクの状態を、ごみ箱にないサブタスクの状態にする。
 const alive = (status: WorkItemStatus): ChildState => ({
   status,
   deleted: false,

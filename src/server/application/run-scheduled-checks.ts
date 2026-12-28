@@ -79,14 +79,14 @@ type Deps = {
   readonly dirs: { readonly runs: string };
   readonly commands: ScheduledCommandRunner;
   readonly connectivity: Connectivity;
-  /** 作業項目の説明に載せる出力を、秘密の値の走査にかける。 */
+  /** タスクの説明に載せる出力を、秘密の値の走査にかける。 */
   readonly leaks: Pick<LeakScanner, "scanText">;
   readonly sleepWatch: SleepWatch;
   readonly hold: Pick<FactoryHold, "active">;
   readonly calendar: LocalCalendar;
   readonly clock: Clock;
   readonly ids: IdGenerator;
-  /** 作業項目を足したときに呼ぶ。パターンの判断と着手を、次の間隔を待たずに始めるため。 */
+  /** タスクを足したときに呼ぶ。パターンの判断と着手を、次の間隔を待たずに始めるため。 */
   readonly onItemAdded: () => void;
   /** 結果の語と、登録の ID だけを渡す。名前、コマンド、出力は渡さない。 */
   readonly log: (message: string) => void;
@@ -131,10 +131,10 @@ function branchOf(attemptId: string): string {
  * 1. リポジトリを GitHub の ID で確かめ、今の名前で既定のブランチを取り込む
  * 2. 設定のファイルのコマンドが、人の認めたものと同じかを確かめる。違えば流さない
  * 3. 取り込んだコミットから、新しい作業のフォルダを作り、`setup`、コマンドの順に流す
- * 4. コマンドが失敗したら、フォルダを消し、1 からもう1回だけ流す。また失敗したら、作業項目を足す
+ * 4. コマンドが失敗したら、フォルダを消し、1 からもう1回だけ流す。また失敗したら、タスクを足す
  * 5. 結果を書き、作業のフォルダとブランチを消す
  *
- * 同じ登録が前に足した項目が終わっていなければ、流さない。人が見送った問題と同じなら、足さない(`ScheduledCheckProblemStore`)。
+ * 同じ登録が前に足したタスクが終わっていなければ、流さない。人が見送った問題と同じなら、足さない(`ScheduledCheckProblemStore`)。
  * つながらずに確かめられなかった回は、間を空けて流し直す。待つ時刻は行に書き、待つ間は動いているものに数えない。
  * 前のプロセスが途中で終わった回は、始めに片付けて、途切れたとする。
  * 止める合図の後は、何も書かず、何も消さない。接続が閉じているため。残りは、次の起動の回が片付ける。
@@ -411,7 +411,7 @@ export function createRunScheduledChecks(
     }
   }
 
-  // 2回とも失敗した問題を、作業項目として足す。足してよいかは、保存先が、足すのと同じトランザクションで確かめる。
+  // 2回とも失敗した問題を、タスクとして足す。足してよいかは、保存先が、足すのと同じトランザクションで確かめる。
   async function addItem(
     { id, check, signal }: Attempt,
     first: Failed,

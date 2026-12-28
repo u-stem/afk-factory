@@ -56,7 +56,7 @@ function leadsToSettings({ kind }: StatusLink): boolean {
 
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
 // スマホでは、設定へのリンクを出さない。変えられるのは、Mac の画面だけのため。
-// 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「状況」のタブへ移る。
+// 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗のタスクの「状況」のタブへ移る。
 function NoticeLink({ link }: { link: StatusLink }) {
   const isThere = useIsOnRoute((matchRoute) => {
     switch (link.kind) {

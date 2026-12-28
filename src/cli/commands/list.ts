@@ -31,8 +31,8 @@ const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
   ([value, note]) => ({ value, note }),
 );
 
-// 終わった項目の、続きの種類。状態で絞ったときは、絞った後の件数が `limit` を超えるなら、`--limit` で増やせる。
-// そうでなくて、読んだ上限より古い項目があるなら、上限のせいで出せない。
+// 終わったタスクの、続きの種類。状態で絞ったときは、絞った後の件数が `limit` を超えるなら、`--limit` で増やせる。
+// そうでなくて、読んだ上限より古いタスクがあるなら、上限のせいで出せない。
 function moreFinished(
   olderExists: boolean,
   matched: number,
@@ -48,7 +48,7 @@ function isStatus(value: string): value is WorkItemStatus {
   return Object.hasOwn(STATUS_LABELS, value);
 }
 
-// 終わった項目の状態。終わっていない項目の一覧には出ず、終了の一覧にだけ出る。
+// 終わったタスクの状態。終わっていないタスクの一覧には出ず、終了の一覧にだけ出る。
 function isFinishedStatus(status: WorkItemStatus): boolean {
   return status === "done" || status === "canceled";
 }
@@ -97,7 +97,7 @@ async function readSectionFactory(
 }
 
 // 状態とプロダクトで絞った一覧。
-// 終わった項目の数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
+// 終わったタスクの数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
 function narrowedList(
   list: WorkItemList,
   statuses: readonly WorkItemStatus[] | undefined,
@@ -121,7 +121,7 @@ function narrowedList(
   };
 }
 
-// 終わっていない項目の一覧を読んで、出す。
+// 終わっていないタスクの一覧を読んで、出す。
 async function printUnfinished(
   context: Context,
   products: Safe<readonly Product[]>,
@@ -131,9 +131,9 @@ async function printUnfinished(
   const list = await context.api.listWorkItems();
   const narrowed = narrowedList(list, statuses, only?.id);
   if (context.json) return printJson(context, narrowed);
-  // 絞る前の項目を渡す。行を組み立てるとき、親と元の項目を引くためである。
+  // 絞る前のタスクを渡す。行を組み立てるとき、親と元のタスクを引くためである。
   const safe = toSafe({ ...narrowed, items: list.items });
-  // 始まるのを待つ項目がなければ、見出しの横の文は変わらないので、読まない。
+  // 始まるのを待つタスクがなければ、見出しの横の文は変わらないので、読まない。
   const factory = narrowed.items.some((item) => item.status === "todo")
     ? await readSectionFactory(context)
     : undefined;
@@ -158,7 +158,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const finishedStatus = statuses?.some(isFinishedStatus) === true;
   if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
     throw usageError(
-      `--done の一覧には完了と中止の項目だけが出ます。${STATUS_LABELS[status]}の項目は --done を付けずに出せます。`,
+      `--done の一覧には完了と中止のタスクだけが出ます。${STATUS_LABELS[status]}のタスクは --done を付けずに出せます。`,
     );
   }
   const done = flagOption(args, "done") || finishedStatus;
@@ -213,12 +213,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const listCommand: CommandSpec = {
   name: "list",
   group: "見る",
-  summary: "作業項目の一覧（--done で終了の項目）",
+  summary: "タスクの一覧（--done で終了のタスク）",
   positionals: [],
   options: {
     done: {
       type: "boolean",
-      description: "終了（完了と中止）の項目を新しい順に出す",
+      description: "終了（完了と中止）のタスクを新しい順に出す",
     },
     status: {
       type: "string",
@@ -231,7 +231,7 @@ export const listCommand: CommandSpec = {
       type: "string",
       short: "p",
       value: "プロダクト",
-      description: "このプロダクトの項目だけを出す（名前か ID）",
+      description: "このプロダクトのタスクだけを出す（名前か ID）",
       candidates: "product",
     },
     limit: {
@@ -244,9 +244,9 @@ export const listCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl list", "終わっていない項目を要対応から順に出す"],
-    ["afkctl list --status 失敗", "失敗した項目だけを出す"],
-    ["afkctl list --status 完了", "完了した項目を新しい順に出す"],
+    ["afkctl list", "終わっていないタスクを要対応から順に出す"],
+    ["afkctl list --status 失敗", "失敗したタスクだけを出す"],
+    ["afkctl list --status 完了", "完了したタスクを新しい順に出す"],
     ["afkctl list --done --limit 10", "最近終わった10件を出す"],
   ],
   run,

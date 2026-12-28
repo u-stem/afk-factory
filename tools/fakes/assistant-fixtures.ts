@@ -4,7 +4,7 @@
  * 筋書きは、質問の文の言葉で選ぶ。
  * - 「止まるまで」を含む: 文字を出した後、止められるまで待つ。「止める」を確かめるため
  * - 「止まるまで」と「図」を含む: 図を書いた後、止められるまで待つ。答えが届く間は図にしないことを確かめるため
- * - 「#<番号>」を含むか、「この項目」を含む: 作業項目を読む道具を引いてから答える
+ * - 「#<番号>」を含むか、「このタスク」を含む: タスクを読む道具を引いてから答える
  * - 「通知」を含む: 文書を探す道具と、読む道具を引いてから答える
  * - ほか: 道具を引かずに答える
  */
@@ -25,16 +25,16 @@ type AssistantScript = {
 // 頼む文(`assistantQuestionPrompt`)で、質問を囲む区切り。
 const QUESTION_BLOCK = /<question-([^>\n]+)>\n([\s\S]*?)\n<\/question-\1>/;
 
-const VIEWED_ITEM = /見ている画面: 作業項目の詳細（AFK-(\d+)）/;
+const VIEWED_ITEM = /見ている画面: タスクの詳細（AFK-(\d+)）/;
 
 function questionOf(prompt: string): string {
   return QUESTION_BLOCK.exec(prompt)?.[2] ?? "";
 }
 
-// 質問が指す項目の番号。「この項目」は、見ている項目である。
+// 質問が指すタスクの番号。「このタスク」は、見ているタスクである。
 function itemNumberOf(prompt: string, question: string): number | undefined {
   const written = /(?:#|AFK-)(\d+)/i.exec(question)?.[1];
-  const viewed = question.includes("この項目")
+  const viewed = question.includes("このタスク")
     ? VIEWED_ITEM.exec(prompt)?.[1]
     : undefined;
   const number = written ?? viewed;
@@ -49,7 +49,7 @@ function stepsFor(prompt: string, question: string): readonly AssistantStep[] {
   const number = itemNumberOf(prompt, question);
   if (number !== undefined) {
     return [
-      ...texts("項目を", "確かめます。"),
+      ...texts("タスクを", "確かめます。"),
       { tool: "read_work_item", input: { number } },
       ...texts(
         `AFK-${number} は、`,
@@ -76,7 +76,7 @@ function stepsFor(prompt: string, question: string): readonly AssistantStep[] {
   return texts(
     "自動進行を",
     "入れると、",
-    "着手待ちの項目から",
+    "着手待ちのタスクから",
     "順に始まります。",
     "\n\nSOURCES: guide/auto-run.md",
   );

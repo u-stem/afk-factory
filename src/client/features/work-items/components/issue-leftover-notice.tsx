@@ -9,7 +9,7 @@ import { leftoverNoticeOf } from "@/client/features/work-items/lib/issue-leftove
 import type { IssueLeftover } from "@/shared/api-types";
 
 /**
- * 作業項目の詳細の、マージの後に残った元の Issue の知らせ。「状況」のタブの、元の Issue の変更の知らせと同じ所に置く。
+ * タスクの詳細の、マージの後に残った元の Issue の知らせ。「状況」のタブの、元の Issue の変更の知らせと同じ所に置く。
  *
  * 題に Issue の状態を、下の行に選ぶと何が起きるかを、その下に PR に入れなかった部分を出す。
  * 操作は「GitHub で開く」「閉じる」「残す」である。読んでから選ぶ順に並べる。

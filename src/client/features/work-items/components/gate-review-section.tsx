@@ -25,7 +25,7 @@ import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
 
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。
- * サブ項目に分ける案のある設計は、承認のボタンを「分けて進める」にする(`approveLabelOf`)。押すと、サブ項目を足して、項目はサブ項目の完了を待つ。
+ * サブタスクに分ける案のある設計は、承認のボタンを「分けて進める」にする(`approveLabelOf`)。押すと、サブタスクを足して、タスクはサブタスクの完了を待つ。
  *
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
@@ -38,10 +38,10 @@ import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
  * 承認のない要件がある設計の確認(要件と設計の門をまとめた流れ)は、要件と設計を、この順に開いて出し、文書の名前を小見出しにする。
  * 承認のボタンは1つで、両方を承認する。
- * 文書を退けるときは、作業項目を中止する。
+ * 文書を退けるときは、タスクを中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`judgedHardToUndo` は、着手の前の判断が戻しにくい変更としたか。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
+ * @param props `itemId` はタスクの ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`judgedHardToUndo` は、着手の前の判断が戻しにくい変更としたか。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,

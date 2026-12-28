@@ -1,5 +1,5 @@
 /**
- * 作業項目の一覧の上の帯の「同期」が、「項目を追加」の左に出て、押すと同期を頼み、ツールチップに最後の同期を出すことを確かめる。
+ * タスクの一覧の上の帯の「同期」が、「タスクを追加」の左に出て、押すと同期を頼み、ツールチップに最後の同期を出すことを確かめる。
  * 頼んでいる間は、押せない見た目にし、フォーカスを受けたまま「同期しています」を出す。読み終えると、押せる状態へ戻る。
  * ⌘K の「GitHub と同期」を選んでも、同期を頼む。
  * 2つの設定が両方とも切れていれば、「同期」も ⌘K の「GitHub と同期」も出ない。
@@ -24,7 +24,7 @@ test("the sync button sits left of the add button, syncs on a press, and tells t
     if (message.type() === "error") problems.push(message.text());
   });
   const sync = page.getByRole("button", { name: "同期", exact: true });
-  const add = page.getByRole("button", { name: "項目を追加" });
+  const add = page.getByRole("button", { name: "タスクを追加" });
 
   // 両方が切れていれば、読むものがないので、帯にも ⌘K にも出さない。
   await patchSettings(factory.url, {
@@ -43,7 +43,7 @@ test("the sync button sits left of the add button, syncs on a press, and tells t
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();
 
-  // 「Issue からの追加」を入れると、「項目を追加」の左に出る。
+  // 「Issue からの追加」を入れると、「タスクを追加」の左に出る。
   await patchSettings(factory.url, { issueIntake: true });
   await page.reload();
   await expect(sync).toBeVisible();

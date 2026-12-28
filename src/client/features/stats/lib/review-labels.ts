@@ -48,7 +48,7 @@ export function reviewFindingRowLabel(label: ReviewFinding["label"]): string {
 }
 
 /**
- * 元の項目に渡した指摘の結果の行の名前。画面の「統計」だけが使う。
+ * 元のタスクに渡した指摘の結果の行の名前。画面の「統計」だけが使う。
  *
  * どの行も、その行だけで意味が通るよう、「指摘」を含める。
  * 結果の言葉は、`afkctl metrics` の表の列と同じ(`FINDING_OUTCOME_LABELS`)で、後ろに「の指摘」を続ける。

@@ -6,7 +6,7 @@ export type FindingEntryRecord = {
   readonly reviewRunId: string;
   /** レビュー報告の中での指摘の位置。0 から数える。 */
   readonly findingIndex: number;
-  /** 依頼を受けた、元の項目の ID。 */
+  /** 依頼を受けた、元のタスクの ID。 */
   readonly workItemId: string;
   readonly facts: FindingEntryFacts;
 };

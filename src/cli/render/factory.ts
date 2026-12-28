@@ -23,7 +23,7 @@ const RUNNING_TEXT = "動いています";
 const IDLE_TEXT = "休んでいます";
 
 // 自動進行が入っていて、着手の確かめが「着手できるものがない」で終わっているときの理由。画面は、この理由を出さない。
-const NOTHING_TO_START_TEXT = "着手できる作業項目はありません";
+const NOTHING_TO_START_TEXT = "着手できるタスクはありません";
 
 // 見出しと値の間の空白。
 const LABEL_GAP = "  ";
@@ -73,7 +73,7 @@ function stateLines(
 // 人の出番にも入っている理由は、人の出番だけに書く。
 // 動いていない間だけ、次の2つを書く。どちらも、動いている間は、伝えることがない。
 // - 自動進行が切れているときは、一覧の着手待ちと同じ文で、着手されないこと
-// - 着手の確かめが、着手できる作業項目がないと答えたとき
+// - 着手の確かめが、着手できるタスクがないと答えたとき
 function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
   if (factory.hold !== null) return HOLD_TEXT;
   const listed = factory.attention.some(
@@ -90,7 +90,7 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
     : undefined;
 }
 
-// 本文が項目の名前のときだけ、名前の前に添える項目の番号(`AFK-84 `)。`afkctl show` に渡せるようにするため。
+// 本文がタスクの名前のときだけ、名前の前に添えるタスクの番号(`AFK-84 `)。`afkctl show` に渡せるようにするため。
 // 添えるかは、`afkctl wait` と同じく `attentionItem` で決める。
 function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
   const item = attentionItem(attention);
@@ -112,7 +112,7 @@ function bodyLines(
 
 // 人の出番を、同じ題ごとにまとめる。題は1度だけ書き、本文を1件ずつ並べる。
 // 組は、最初の1件が現れた順に並べ、組の中は、現れた順のままにする。
-// 同じ組の中に、同じ本文の行が2つ並ぶときは、1つだけ書く(項目を指さない本文は、題と同じく、同じ文になる)。
+// 同じ組の中に、同じ本文の行が2つ並ぶときは、1つだけ書く(タスクを指さない本文は、題と同じく、同じ文になる)。
 function attentionGroups(
   attention: Safe<Factory>["attention"],
   env: RenderEnv,
@@ -264,7 +264,7 @@ function rowLines(rowList: readonly Row[], env: RenderEnv): string[] {
  * そのあとに、自動進行の入切、ログイン、0件でない件数を、薄い見出しで並べる。
  * 着手しなかった理由が人の出番にも入っているときは、人の出番だけに書く。
  * 件数は、人の出番の一覧が1件ずつ書いているものは、書かない(一覧が全部を書いていなければ、件数を書く)。
- * 人の出番の題と文には、項目のタイトルが入る。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ * 人の出番の題と文には、タスクのタイトルが入る。サーバーの値は、洗った型(`Safe`)でだけ受ける。
  *
  * @param factory ファクトリーの状態。
  * @param env 端末の状態と時刻。

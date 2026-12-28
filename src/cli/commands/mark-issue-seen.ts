@@ -12,8 +12,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (detail === undefined) throw itemNotFound();
   if (detail.issue === null) {
     throw failure(
-      `${nameOf(item)}は、GitHub の Issue から足した項目ではありません。`,
-      "元の Issue の変更を確認できるのは、Issue から足した項目だけです。",
+      `${nameOf(item)}は、GitHub の Issue から足したタスクではありません。`,
+      "元の Issue の変更を確認できるのは、Issue から足したタスクだけです。",
     );
   }
   const { changes } = detail.issue;
@@ -40,7 +40,7 @@ export const markIssueSeenCommand: CommandSpec = {
   name: "mark-issue-seen",
   group: "状態を変える",
   summary: "元の Issue の変更の知らせを、確認済みにする",
-  positionals: [{ name: "項目", candidates: "item" }],
+  positionals: [{ name: "タスク", candidates: "item" }],
   options: {},
   examples: [
     [

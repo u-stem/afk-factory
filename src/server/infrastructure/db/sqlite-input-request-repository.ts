@@ -66,7 +66,7 @@ const factsSchema = z.strictObject({
 /**
  * 事実を、保存する JSON の文字列にする。
  *
- * 止まりの行を書く2か所(ここの保存先と、止まりを作業項目の状態と一緒に書く保存先)が使う。
+ * 止まりの行を書く2か所(ここの保存先と、止まりをタスクの状態と一緒に書く保存先)が使う。
  *
  * @param facts 止まったときに確かめた事実。
  */
@@ -117,7 +117,7 @@ const OPEN = and(
   isNull(inputRequests.closedAt),
 );
 
-// 人を待つ、または枠を待つ止まり。開いていて、作業項目が入力待ちで、削除の印がない。
+// 人を待つ、または枠を待つ止まり。開いていて、タスクが入力待ちで、削除の印がない。
 const WAITING = and(
   OPEN,
   eq(workItems.status, "awaiting_input"),
@@ -138,7 +138,7 @@ function countOf(rows: readonly { readonly n: number }[]): number {
 export function createSqliteInputRequestRepository(
   db: AppDatabase,
 ): InputRequestRepository {
-  // 作業項目の状態と削除の印で絞る問い合わせの元。止まりの列だけを読む。
+  // タスクの状態と削除の印で絞る問い合わせの元。止まりの列だけを読む。
   const waitingRows = () =>
     db
       .select(getTableColumns(inputRequests))
@@ -242,7 +242,7 @@ export function createSqliteInputRequestRepository(
     },
 
     reopen(id) {
-      // 項目の今の状態を見て、書く内容を決める。見てから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      // タスクの今の状態を見て、書く内容を決める。見てから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       db.transaction(
         (tx) => {
           const closedOf = (status: string) =>

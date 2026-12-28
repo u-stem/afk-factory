@@ -33,7 +33,7 @@ const designOf = (over: Partial<RunDesign> = {}): RunDesign => ({
   ...over,
 });
 
-// 親の設計。2番目のサブ項目の、節の割り当てだけを変える。
+// 親の設計。2番目のサブタスクの、節の割り当てだけを変える。
 function parentDesign(sections?: readonly DesignSectionKind[]): RunDesign {
   return designOf({
     runId: "parent-run",

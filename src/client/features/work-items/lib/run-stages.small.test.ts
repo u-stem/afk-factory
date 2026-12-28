@@ -584,7 +584,7 @@ describe("runStagesOf", () => {
 });
 
 describe("runStagesOfRun", () => {
-  // 項目が、今は通常に選び直されていても、設計から始めた回は、設計の段階を持つ。
+  // タスクが、今は通常に選び直されていても、設計から始めた回は、設計の段階を持つ。
   test("keeps the stage of the design for a run that started with a design", () => {
     const stages = runStagesOfRun("feature", { pattern: "design_first" });
 
@@ -595,7 +595,7 @@ describe("runStagesOfRun", () => {
     ).toEqual(["done", "failed", "upcoming", "upcoming", "upcoming"]);
   });
 
-  // 項目が、今は設計から始めるに選び直されていても、通常で始めた回は、設計の段階を持たない。
+  // タスクが、今は設計から始めるに選び直されていても、通常で始めた回は、設計の段階を持たない。
   test("gives a run that started with the default pattern no stage for the design", () => {
     const stages = runStagesOfRun("feature", { pattern: "implementation" });
 

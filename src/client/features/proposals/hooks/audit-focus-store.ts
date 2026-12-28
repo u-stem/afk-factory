@@ -1,13 +1,13 @@
 import type { FocusTarget } from "@/client/features/proposals/lib/audit-view";
 
-// 「作業項目を足す」で開いたダイアログの、元の行の案の番号。ダイアログを開いてから、閉じ終えるまでの間だけ持つ。
+// 「タスクを足す」で開いたダイアログの、元の行の案の番号。ダイアログを開いてから、閉じ終えるまでの間だけ持つ。
 let addRow: number | undefined;
 
 // 読み直しで、その行が別の区画へ移ったときの、フォーカスの移し先の候補。ダイアログが開いている間は、フォーカスがダイアログにあるので、移さず、ここに置く。
 let pendingMove: readonly FocusTarget[] | undefined;
 
 /**
- * 「作業項目を足す」のダイアログを開くことを覚える。前の移し先は、捨てる。
+ * 「タスクを足す」のダイアログを開くことを覚える。前の移し先は、捨てる。
  *
  * @param number 案の番号。
  */

@@ -127,7 +127,7 @@ describe("a human turn and the label of the status", () => {
   });
 });
 
-// 項目を指す人の出番。
+// タスクを指す人の出番。
 type ItemAttentionKind = Extract<
   Attention,
   { readonly workItemId: string }
@@ -135,7 +135,7 @@ type ItemAttentionKind = Extract<
 
 type AttentionCase =
   | {
-      /** 出番が現れるときの、項目の状態。 */
+      /** 出番が現れるときの、タスクの状態。 */
       readonly item: HumanTurnSource;
     }
   | {
@@ -160,7 +160,7 @@ function item(overrides: Partial<HumanTurnSource>): { item: HumanTurnSource } {
 
 const IN_REVIEW = item({ status: "in_review" });
 
-// 人の出番の種類ごとに、出番が現れるときの項目の状態か、人の番に入らない理由を書く。
+// 人の出番の種類ごとに、出番が現れるときのタスクの状態か、人の番に入らない理由を書く。
 // 種類を足すと、ここに書くまで型の検査が失敗する。
 const CASES: Record<ItemAttentionKind, AttentionCase> = {
   decision_needed: item({
@@ -170,7 +170,7 @@ const CASES: Record<ItemAttentionKind, AttentionCase> = {
   input_needed: item({ status: "awaiting_input", inputState: "unanswered" }),
   repeated_failure: {
     exception:
-      "項目は、失敗の後にやり直して、どの状態にもなりうる。繰り返しの知らせは、項目の今の番とは別である",
+      "タスクは、失敗の後にやり直して、どの状態にもなりうる。繰り返しの知らせは、タスクの今の番とは別である",
   },
   change_request_failed: IN_REVIEW,
   change_request_answered: IN_REVIEW,
@@ -183,7 +183,7 @@ const CASES: Record<ItemAttentionKind, AttentionCase> = {
   pull_request_ci_failed: IN_REVIEW,
   issue_changed: {
     exception:
-      "何も止まっていない知らせで、終わっていない項目のどの状態でも出る。人の番とは別である",
+      "何も止まっていない知らせで、終わっていないタスクのどの状態でも出る。人の番とは別である",
   },
   post_merge_problem: item({
     status: "merge_checking",

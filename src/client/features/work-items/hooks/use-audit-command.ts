@@ -15,7 +15,7 @@ export type AuditCommand = {
 /**
  * 詳細の「…」のメニューと ⌘K が共有する、監査の操作を返す。何をするかは `auditCommandOf` が決める。
  *
- * @param item 項目の ID、監査の項目へのリンクと、監査を頼めるか。
+ * @param item タスクの ID、監査のタスクへのリンクと、監査を頼めるか。
  * @returns 操作。監査がなく、頼むこともできないときは undefined。
  */
 export function useAuditCommand(

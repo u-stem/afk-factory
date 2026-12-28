@@ -18,7 +18,7 @@ export type NextAction = {
    *
    * - `github`: GitHub の PR。行の行き先と違うので、ボタンにする
    * - `settings`: プロダクトの設定の画面。これも行の行き先と違う
-   * - `item`: 項目の詳細。行の行き先と同じ
+   * - `item`: タスクの詳細。行の行き先と同じ
    */
   readonly target:
     | { readonly kind: "github"; readonly url: string }
@@ -62,7 +62,7 @@ function settingsActionOf(item: NextActionItem): NextAction | undefined {
     : { label: "設定を直す", target: { kind: "settings", settings } };
 }
 
-// 着手待ちの項目を、始められるようにするためにすること。
+// 着手待ちのタスクを、始められるようにするためにすること。
 function startActionOf(item: NextActionItem): NextAction | undefined {
   const settings = settingsActionOf(item);
   if (settings !== undefined) return settings;
@@ -91,7 +91,7 @@ function pullRequestActionOf(item: NextActionItem): NextAction {
 /**
  * 一覧の行の、次にすることを決める。
  *
- * @param item 行の状態を決める項目。レビューか監査が番を引き受けていれば、その項目である。
+ * @param item 行の状態を決めるタスク。レビューか監査が番を引き受けていれば、そのタスクである。
  * @returns 次にすること。人がすることがなければ undefined。
  */
 export function nextActionOf(item: NextActionItem): NextAction | undefined {

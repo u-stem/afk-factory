@@ -1,7 +1,7 @@
 /**
- * サブ項目に分ける項目の操作を確かめる。
+ * サブタスクに分けるタスクの操作を確かめる。
  *
- * 分ける案のサブ項目の説明の開閉と、承認のボタンの名前と、サブ項目に分けた親にやり直しが出ないことと、親の「状況」のタブにサブ項目が並ぶことを確かめる。
+ * 分ける案のサブタスクの説明の開閉と、承認のボタンの名前と、サブタスクに分けた親にやり直しが出ないことと、親の「状況」のタブにサブタスクが並ぶことを確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
  */
 
@@ -98,36 +98,36 @@ test("a child names its parent by the number, tells its title on focus, and open
   await expect(
     page.getByRole("heading", { level: 1, name: parentTitle }),
   ).toBeVisible();
-  // 親へは、ほかのサブ項目を見に行くので、サブ項目が並ぶ「状況」のタブを開く。
+  // 親へは、ほかのサブタスクを見に行くので、サブタスクが並ぶ「状況」のタブを開く。
   await expect(page).toHaveURL(/\/runs$/);
 });
 
 test("a parent that waits for its sub-items opens from the list at the runs, where they are listed", async ({
   page,
 }) => {
-  await openScreen(page, "/", "作業項目");
+  await openScreen(page, "/", "タスク");
   await page
     .getByRole("link", { name: /商品のページに、お客さんのレビューを出す/ })
     .press("Enter");
 
   await expect(page).toHaveURL(/\/runs$/);
-  const children = page.getByRole("region", { name: "サブ項目" });
+  const children = page.getByRole("region", { name: "サブタスク" });
   await expect(children.getByRole("link")).toHaveCount(4);
-  // 親の実行の金額は、分ける前の分だけなので、サブ項目にかかった費用は、見出しの横の合計で読む。
+  // 親の実行の金額は、分ける前の分だけなので、サブタスクにかかった費用は、見出しの横の合計で読む。
   await expect(children).toContainText(/1 \/ 4 完了 · 合計 \$\d+\.\d{2}/);
   // 親の実行は1回だけで、その回が同じ金額を出すので、回の並びには、合計を持つ見出しを置かない。
   await expect(page.getByRole("list", { name: "実行の回" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "実行", exact: true }),
   ).toHaveCount(0);
-  // 1つ目は完了なので、それを待っていた2つ目と3つ目は、もう止まっていない。止まっている4つ目だけが、止めている項目を言う。
+  // 1つ目は完了なので、それを待っていた2つ目と3つ目は、もう止まっていない。止まっている4つ目だけが、止めているタスクを言う。
   await expect(children.getByText(/ブロック元/)).toHaveText([
     /^ブロック元: AFK-\d+、AFK-\d+$/,
   ]);
 
   // 頼んだことの場所である「説明」には、並べない。
   await page
-    .getByRole("navigation", { name: "作業項目" })
+    .getByRole("navigation", { name: "タスク" })
     .getByRole("link", { name: "説明" })
     .press("Enter");
   await expect(page).not.toHaveURL(/\/runs$/);
@@ -144,7 +144,7 @@ test("a parent that ended opens from the list at the runs too, where its sub-ite
 
   await expect(page).toHaveURL(/\/runs$/);
   await expect(
-    page.getByRole("region", { name: "サブ項目" }).getByRole("link"),
+    page.getByRole("region", { name: "サブタスク" }).getByRole("link"),
   ).toHaveCount(4);
 });
 
@@ -157,7 +157,7 @@ test("a child names the items that block it, and each of them names the child it
     "管理画面で、レビューを非表示にできるようにする",
   );
   const attributes = page.getByRole("main").locator("dl");
-  // 2つ目のサブ項目は確認待ち、3つ目のサブ項目は着手待ちで、どちらもマージされていない。
+  // 2つ目のサブタスクは確認待ち、3つ目のサブタスクは着手待ちで、どちらもマージされていない。
   await expect(attributes).toContainText(
     /ブロック元確認待ちAFK-\d+着手待ちAFK-\d+/,
   );
@@ -182,7 +182,7 @@ test("a child names the items that block it, and each of them names the child it
 test("a blocker in the trash is not a link, because its detail cannot be opened", async ({
   page,
 }) => {
-  // 見本に、ごみ箱に入れたサブ項目はないので、答えの1つ目のブロック元だけを、ごみ箱にあることにする。
+  // 見本に、ごみ箱に入れたサブタスクはないので、答えの1つ目のブロック元だけを、ごみ箱にあることにする。
   await page.route(/\/api\/work-items\/[^/]+$/, async (route) => {
     const response = await route.fetch();
     const item: WorkItemDetail = await response.json();

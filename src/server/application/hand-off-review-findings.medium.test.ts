@@ -103,7 +103,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
   };
 }
 
-// ファクトリーが PR(番号 1)を作った、確認待ちの項目と、その実行。PR を作った実行は、リポジトリの ID を持つ。
+// ファクトリーが PR(番号 1)を作った、確認待ちのタスクと、その実行。PR を作った実行は、リポジトリの ID を持つ。
 function addOrigin(
   options: {
     readonly repositoryId?: string | null;
@@ -143,7 +143,7 @@ function addOrigin(
   });
 }
 
-// レビューの項目(PR_1、番号 1)に、成功で終わった実行と、その記録を足す。項目は確認待ち。
+// レビューのタスク(PR_1、番号 1)に、成功で終わった実行と、その記録を足す。タスクは確認待ち。
 function addReview(
   options: {
     readonly report?: ReviewReport;
@@ -281,7 +281,7 @@ const RENDERED: RenderedReviewText = {
 function setUp(
   overrides: {
     readonly findById?: () => undefined;
-    /** 項目を、GitHub から読んだ後だけ、見えなくする。 */
+    /** タスクを、GitHub から読んだ後だけ、見えなくする。 */
     readonly goneAfterRead?: boolean;
     /** 判断の書き込みの答えを、偽物にする。 */
     readonly refuse?: ReviewHandoffStore["refuse"];
@@ -1228,7 +1228,7 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("head_unknown");
   });
 
-  // 前のレビューを、指摘を渡した判断つきで足す。今の実行(`run-review`)が、項目の最新の実行のままであるよう、今の実行の始めた時刻を、後ろにする。
+  // 前のレビューを、指摘を渡した判断つきで足す。今の実行(`run-review`)が、タスクの最新の実行のままであるよう、今の実行の始めた時刻を、後ろにする。
   // 今のレビューのきっかけは、`current`(省くと、修正の後の再レビュー)である。
   function addHandedOffReviews(
     triggers: readonly string[],

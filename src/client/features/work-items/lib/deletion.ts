@@ -6,28 +6,28 @@ import type { QuotedMessage } from "@/client/lib/quoted-message";
  *
  * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「削除しました」を残せるようにするため。
  *
- * @param title 消した項目のタイトル。
+ * @param title 消したタスクのタイトル。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
 export function deletedMessage(title: string): QuotedMessage {
   return { quoted: title, after: "を削除しました" };
 }
 
-/** 消すのに失敗したときの文。項目がない(404)ときは、文を出さずに読み直す。 */
+/** 消すのに失敗したときの文。タスクがない(404)ときは、文を出さずに読み直す。 */
 export const DELETE_FAILED_MESSAGE =
   "削除できませんでした。もう一度お試しください。";
 
 /**
  * 元に戻すのに失敗したときの文。
  *
- * @param reason 失敗の理由。`not_found` は、項目を完全に消してあること。
+ * @param reason 失敗の理由。`not_found` は、タスクを完全に消してあること。
  * @returns エラーのトーストの文。
  */
 export function restoreFailureMessage(
   reason: "not_found" | "network" | "server",
 ): string {
   return reason === "not_found"
-    ? "この項目は見つかりません。"
+    ? "このタスクは見つかりません。"
     : "元に戻せませんでした。もう一度お試しください。";
 }
 
@@ -46,12 +46,12 @@ export type RestoreScreen =
   | { readonly kind: "other" };
 
 /**
- * 「元に戻す」で項目を戻した後に、フォーカスを移す先を決める。
+ * 「元に戻す」でタスクを戻した後に、フォーカスを移す先を決める。
  *
  * @param screen 戻し終えたときに開いている画面。
- * @param item 戻した項目。`productId` は効いているプロダクトの ID で、null なら未定。`view` は、項目が並ぶ画面。
+ * @param item 戻したタスク。`productId` は効いているプロダクトの ID で、null なら未定。`view` は、タスクが並ぶ画面。
  * @returns 戻した行が並ぶ一覧なら `row`。
- *   ほかのプロダクトのページと、項目が並ばない画面(終わっていない項目に対する履歴など)では、戻した行が見えないので `heading`。
+ *   ほかのプロダクトのページと、タスクが並ばない画面(終わっていないタスクに対する履歴など)では、戻した行が見えないので `heading`。
  *   一覧のない画面では `keep`(動かさない)。
  */
 export function restoredFocus(
@@ -65,13 +65,13 @@ export function restoredFocus(
 }
 
 /**
- * 詳細で項目を消した後に移る画面を決める。
+ * 詳細でタスクを消した後に移る画面を決める。
  *
- * 「戻る」の行き先が作業項目の一覧なら、そこへ移る。詳細を開く前の一覧か履歴(`?limit=` も含む)へ戻すため。
- * それ以外(直接開いたときの上の階層ではない画面など)は、項目が並んでいた画面へ移る。
+ * 「戻る」の行き先がタスクの一覧なら、そこへ移る。詳細を開く前の一覧か履歴(`?limit=` も含む)へ戻すため。
+ * それ以外(直接開いたときの上の階層ではない画面など)は、タスクが並んでいた画面へ移る。
  *
  * @param backHref 詳細の「戻る」の行き先(パス、問い合わせ、ハッシュ)。
- * @param view 消した項目が並んでいた画面。
+ * @param view 消したタスクが並んでいた画面。
  * @returns 移る先の href。
  */
 export function deletionDestination(backHref: string, view: ListView): string {

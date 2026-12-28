@@ -110,7 +110,7 @@ function workItem(
   };
 }
 
-// ファクトリーが PR を作った、確認待ちの項目を足す。
+// ファクトリーが PR を作った、確認待ちのタスクを足す。
 function addOrigin(
   id: string,
   options: {
@@ -124,7 +124,7 @@ function addOrigin(
   addRun(id, options.runId ?? `run-${id}`, options);
 }
 
-// 項目の実行を足し、PR を付ける。
+// タスクの実行を足し、PR を付ける。
 function addRun(
   workItemId: string,
   runId: string,
@@ -168,7 +168,7 @@ function pullRequest(
   };
 }
 
-// ラベルを付けた PR を、レビューの項目にする。
+// ラベルを付けた PR を、レビューのタスクにする。
 function addReview(
   id: string,
   options: {

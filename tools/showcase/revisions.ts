@@ -1,5 +1,5 @@
 /**
- * 修正の依頼の見本。確認待ちの項目に、人が出した依頼と、その修正の実行を、終わった形で足す。
+ * 修正の依頼の見本。確認待ちのタスクに、人が出した依頼と、その修正の実行を、終わった形で足す。
  *
  * 依頼は、すべて実行を始めた後の形にする。並んでいる依頼(実行を始めていない依頼)は足さない。
  * 人の頼んだ作業は、自動実行が切でも着手されるので、並んだ依頼を持つ見本は、サーバーが作業を始めてしまう。
@@ -24,7 +24,7 @@ export const ANSWERED_MERGE_COMMIT = SHA("c");
 
 /** 1つの依頼とその修正の実行の見本の値。 */
 type Revision = {
-  /** 依頼を出した項目の鍵。 */
+  /** 依頼を出したタスクの鍵。 */
   readonly itemKey: string;
   /** 依頼を出した時刻(今から遡る分)。 */
   readonly agoMinutes: number;
@@ -41,7 +41,7 @@ type Revision = {
   readonly merged?: { readonly conflictHeadSha: string } | undefined;
 };
 
-/** PR を作った成功の実行を持つ項目を足す。確認待ちで終える。 */
+/** PR を作った成功の実行を持つタスクを足す。確認待ちで終える。 */
 function addPullRequestItem(
   context: ShowcaseContext,
   input: {
@@ -91,7 +91,7 @@ function addPullRequestItem(
   });
 }
 
-/** 依頼を足し、実行を始め、終わらせて、項目を確認待ちへ戻す。 */
+/** 依頼を足し、実行を始め、終わらせて、タスクを確認待ちへ戻す。 */
 function reviseOnce(
   context: ShowcaseContext,
   revision: Revision,
@@ -219,7 +219,7 @@ function revisedLaunchSpec({
 }
 
 /**
- * 修正の依頼を持つ項目を足す。
+ * 修正の依頼を持つタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -228,7 +228,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
   // 作業ログを書く、修正の実行。
   const logged: { runKey: string; title: string; agoMinutes: number }[] = [];
 
-  // 3回続けて依頼を出して、そのつど直した項目。
+  // 3回続けて依頼を出して、そのつど直したタスク。
   addPullRequestItem(context, {
     key: "revised",
     title: STORE_WORK_ITEMS.revised.title,
@@ -261,7 +261,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     });
   });
 
-  // ブランチの履歴が書き換えられて、修正の実行が失敗した項目。
+  // ブランチの履歴が書き換えられて、修正の実行が失敗したタスク。
   addPullRequestItem(context, {
     key: "failed-revision",
     title: STORE_WORK_ITEMS.failedRevision.title,
@@ -281,7 +281,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     1,
   );
 
-  // 質問に答えただけで、PR がマージされて完了になった項目。後から不具合が見つかる。
+  // 質問に答えただけで、PR がマージされて完了になったタスク。後から不具合が見つかる。
   addPullRequestItem(context, {
     key: "answered",
     title: "商品の一覧の並べ替えの順を、サーバーで決める",
@@ -306,7 +306,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     },
     1,
   );
-  // マージするのは、この項目だけである。マージしたときに、マージのコミットが決まる。
+  // マージするのは、このタスクだけである。マージしたときに、マージのコミットが決まる。
   context.runs.update(context.runId("answered-1"), {
     mergeCommitSha: ANSWERED_MERGE_COMMIT,
   });
@@ -317,7 +317,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
   });
   context.recordPostMergeCi("answered-1", "passed", 60 * 50 - 10);
 
-  // 頼みを見送って、PR が閉じられて中止になった項目。
+  // 頼みを見送って、PR が閉じられて中止になったタスク。
   addPullRequestItem(context, {
     key: "declined",
     title: "商品の画像の読み込みを、遅延読み込みにする",
@@ -348,7 +348,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     runKey: "declined-1",
   });
 
-  // 完了した項目を原因として結んだ、不具合の項目。保留のまま、着手の順に流れない。
+  // 完了したタスクを原因として結んだ、不具合のタスク。保留のまま、着手の順に流れない。
   context.addItem("defect", {
     title: STORE_WORK_ITEMS.defect.title,
     kind: "bug",

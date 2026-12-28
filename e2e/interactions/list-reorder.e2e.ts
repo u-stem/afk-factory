@@ -1,7 +1,7 @@
 /**
  * 着手待ちの行を、キーボードで並べ替えられることを確かめる。
  *
- * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * タスクをサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
  * 決まりの SSOT は docs/ui/list.md の「並べ替え」にある。
  */
@@ -42,7 +42,7 @@ test("a queued row moves to the top with the keyboard, stays focused, and keeps 
   for (const title of ["1つ目", "2つ目", "3つ目"]) {
     await addItem(factory.url, title);
   }
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
   const rows = page
     .getByRole("region", { name: /^着手待ち/ })
     .getByRole("listitem");
@@ -69,7 +69,7 @@ test("a row that waits for its start time offers no way to move it", async ({
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
   await addItem(factory.url, "すぐ始める");
   await addItem(factory.url, "明日から", tomorrow);
-  await openScreen(page, factory.url, "作業項目");
+  await openScreen(page, factory.url, "タスク");
 
   await expect(
     page.getByRole("link", { name: "すぐ始める" }),

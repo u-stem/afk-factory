@@ -4,7 +4,7 @@ import { ROW_HIGHLIGHT_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
- * 入ったばかりの行の、消えていく淡い地。作業項目の一覧の行と、登録したものの一覧(リポジトリ)の行で使う。
+ * 入ったばかりの行の、消えていく淡い地。タスクの一覧の行と、登録したものの一覧(リポジトリ)の行で使う。
  *
  * 行の中に置き、行を `relative isolate` にする。地は行の中身の後ろに、行いっぱいに敷く。
  * 最初からある行で動かすかは、呼ぶ側の `AnimatePresence` の `initial` が決める。動かさないときは、透明で描かれる。

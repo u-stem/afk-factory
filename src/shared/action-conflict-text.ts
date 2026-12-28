@@ -1,6 +1,6 @@
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 
-/** 項目の状態を変える操作。今の状態ではできないことがある。 */
+/** タスクの状態を変える操作。今の状態ではできないことがある。 */
 export type ConflictAction =
   | "hold"
   | "release"
@@ -11,7 +11,7 @@ export type ConflictAction =
   | "uncancel"
   | "withdraw";
 
-// 項目を主語にした文の、主語より後ろ。先頭の読点は、主語に続けるときだけ要る。
+// タスクを主語にした文の、主語より後ろ。先頭の読点は、主語に続けるときだけ要る。
 const REASONS = {
   hold: "いま保留にできません。",
   release: "いま保留を解けません。",
@@ -50,22 +50,22 @@ function readConflict<Table extends object, Fallback>(
   return isKeyOf(table, reason) ? table[reason] : fallback;
 }
 
-const SUBJECT = "この項目は";
+const SUBJECT = "このタスクは";
 
 /**
  * 今の状態ではできなかったときの文。画面のトーストと、`afkctl` の失敗の文が同じ文を使う。
  *
  * @param action できなかった操作。
- * @returns 項目を主語にした1文。
+ * @returns タスクを主語にした1文。
  */
 export function conflictText(action: ConflictAction): string {
   return `${SUBJECT}${REASONS[action]}`;
 }
 
 /**
- * 項目の名前の後ろに続ける、今の状態ではできなかったことの文。
+ * タスクの名前の後ろに続ける、今の状態ではできなかったことの文。
  *
- * 名前を添えた行(`#4 「…」: …`)では、「この項目は」が名前と重なるので、主語を除く。
+ * 名前を添えた行(`#4 「…」: …`)では、「このタスクは」が名前と重なるので、主語を除く。
  *
  * @param action できなかった操作。
  * @returns 主語のない文。
@@ -75,21 +75,21 @@ export function conflictReason(action: ConflictAction): string {
 }
 
 /**
- * サブ項目に分けた項目をやり直そうとして、断られたときの文と、次の手。`afkctl` が使う。
+ * サブタスクに分けたタスクをやり直そうとして、断られたときの文と、次の手。`afkctl` が使う。
  *
- * 画面は、サブ項目に分けた親に「やり直す」を置かない(`withoutSplitRetry`)。中止にした親も同じである。
- * 文に主語の「この項目は」を付けないのは、項目の名前を添えた行でも、そのまま読めるためである。
+ * 画面は、サブタスクに分けた親に「やり直す」を置かない(`withoutSplitRetry`)。中止にした親も同じである。
+ * 文に主語の「このタスクは」を付けないのは、タスクの名前を添えた行でも、そのまま読めるためである。
  */
 export const SPLIT_NOT_RETRYABLE_TEXTS = {
-  text: "サブ項目に分けた項目はやり直せません。",
-  next: "サブ項目をやり直すか、新しい項目を足してください。",
+  text: "サブタスクに分けたタスクはやり直せません。",
+  next: "サブタスクをやり直すか、新しいタスクを足してください。",
 } as const;
 
-// サブ項目に分けた親のやり直しを断った、409 の `reason`。
+// サブタスクに分けた親のやり直しを断った、409 の `reason`。
 const SPLIT_NOT_RETRYABLE = "split_not_retryable" satisfies ConflictReason;
 
 /**
- * 状態を変える操作の 409 の本文が、サブ項目に分けた親のやり直しを断ったものかを答える。
+ * 状態を変える操作の 409 の本文が、サブタスクに分けた親のやり直しを断ったものかを答える。
  *
  * 本文は信頼しない値として扱う。オブジェクトでなければ、理由を持たない。
  *
@@ -105,8 +105,8 @@ export function isSplitNotRetryable(body: unknown): boolean {
  * 取り消す操作の `not_withdrawable` は、ほかの状態の操作と同じく、`conflictText("withdraw")` の文で伝える。
  */
 const REQUEST_CONFLICT_TEXTS = {
-  not_change_requestable: "この項目はいま修正を依頼できません。",
-  setup_not_change_requestable: "初期設定の項目には修正を依頼できません。",
+  not_change_requestable: "このタスクはいま修正を依頼できません。",
+  setup_not_change_requestable: "初期設定のタスクには修正を依頼できません。",
   change_request_full:
     "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
@@ -133,7 +133,7 @@ export function requestConflictReasonOf(
 /**
  * 修正依頼を出す操作が、今の状態では断られたときの文。ダイアログの保存の操作の近くに出す。
  *
- * @param reason 断られた理由。知らない理由(新しいサーバーが足したもの)は、`undefined` で受け、確認待ちでない項目と同じ文にする。
+ * @param reason 断られた理由。知らない理由(新しいサーバーが足したもの)は、`undefined` で受け、確認待ちでないタスクと同じ文にする。
  * @returns 1文。
  */
 export function requestConflictText(
@@ -149,8 +149,8 @@ export function requestConflictText(
  */
 const RESOLUTION_CONFLICT_TEXTS = {
   not_conflicting: "PR は既定のブランチと衝突していません。",
-  not_change_requestable: "この項目はいま衝突の解消を頼めません。",
-  setup_not_change_requestable: "初期設定の項目には衝突の解消を頼めません。",
+  not_change_requestable: "このタスクはいま衝突の解消を頼めません。",
+  setup_not_change_requestable: "初期設定のタスクには衝突の解消を頼めません。",
   change_request_full:
     "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
@@ -176,7 +176,7 @@ export function resolutionConflictReasonOf(
 /**
  * 衝突の解消を頼む操作が、今の状態では断られたときの文。画面と `afkctl` が同じ文を使う。
  *
- * @param reason 断られた理由。知らない理由(新しいサーバーが足したもの)は、`undefined` で受け、確認待ちでない項目と同じ文にする。
+ * @param reason 断られた理由。知らない理由(新しいサーバーが足したもの)は、`undefined` で受け、確認待ちでないタスクと同じ文にする。
  * @returns 1文。
  */
 export function resolutionConflictText(
@@ -191,14 +191,14 @@ export function resolutionConflictText(
  * 2つの操作に共通する文は、この一式から読む。どちらかの操作の一式から読むと、もう一方の操作の文に見える。
  */
 export const CLOSE_PULL_REQUEST_TEXTS = {
-  prChanged: "この項目の PR は確かめたものから変わっています。",
-  closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
+  prChanged: "このタスクの PR は確かめたものから変わっています。",
+  closedNotFinished: "PR は閉じましたが、タスクはまだ中止になっていません。",
   closedNotFinishedNext:
-    "項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
+    "タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
   closeFailed: "PR を閉じられませんでした。",
   closeUnconfirmed: "PR を閉じられたか確かめられませんでした。",
   closeUnconfirmedNext:
-    "GitHub で PR を確かめてください。項目は変えていません。",
+    "GitHub で PR を確かめてください。タスクは変えていません。",
   factoryHeld: "更新の準備のため、いまは PR を閉じられません。",
   factoryHeldNext:
     "何も変えていません。しばらくしてからもう一度お試しください。",
@@ -210,16 +210,16 @@ export const CLOSE_PULL_REQUEST_TEXTS = {
  * 続きの文(`...Next`)は、画面と `afkctl` で同じ、次にすることである。ほかの次の手は、それぞれが書く。
  *
  * - `refused`: 今の状態ではできなかった(確認待ちでない、PR がもう閉じているかマージされている、状態が動いた)。何も閉じていない
- * - `prChanged`: 確かめた PR と、項目の今の PR が違う。何も閉じていない
- * - `closed`: PR は閉じて、項目は中止になったが、やり直しが続かなかった。普通の「やり直す」で続けられる
- * - `closedNotFinished`: PR は閉じたが、項目を中止にできなかった(修正の実行が始まったなど)。項目は次の PR の確認で追いつく
+ * - `prChanged`: 確かめた PR と、タスクの今の PR が違う。何も閉じていない
+ * - `closed`: PR は閉じて、タスクは中止になったが、やり直しが続かなかった。普通の「やり直す」で続けられる
+ * - `closedNotFinished`: PR は閉じたが、タスクを中止にできなかった(修正の実行が始まったなど)。タスクは次の PR の確認で追いつく
  * - `closeFailed`: gh が終わりを返し、PR を閉じさせなかった。何も変わっていない
- * - `closeUnconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない。項目は変えていない
+ * - `closeUnconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない。タスクは変えていない
  * - `factoryHeld`: 新しい作業の開始を止めている(更新の準備)。PR を閉じる前に断られた。何も変えていない
  */
 export const CLOSE_AND_RETRY_TEXTS = {
   ...CLOSE_PULL_REQUEST_TEXTS,
-  refused: "この項目はいま PR を閉じてやり直せません。",
+  refused: "このタスクはいま PR を閉じてやり直せません。",
   closed: "PR は閉じましたが、やり直せませんでした。",
 } as const;
 
@@ -230,7 +230,7 @@ export const CLOSE_AND_RETRY_TEXTS = {
  */
 export const CLOSE_AND_CANCEL_TEXTS = {
   ...CLOSE_PULL_REQUEST_TEXTS,
-  refused: "この項目はいま PR を閉じて中止にできません。",
+  refused: "このタスクはいま PR を閉じて中止にできません。",
 } as const;
 
 /**
@@ -238,8 +238,8 @@ export const CLOSE_AND_CANCEL_TEXTS = {
  *
  * - `refused`: PR を閉じる前に断られた。何も閉じていない
  * - `pr_changed`: PR を閉じる前に、確かめた PR と違うと断られた
- * - `closed_not_finished`: PR を閉じた後に、項目を中止にできなかった
- * - `closed_not_retryable`: PR を閉じて項目を中止にした後に、やり直しが断られた
+ * - `closed_not_finished`: PR を閉じた後に、タスクを中止にできなかった
+ * - `closed_not_retryable`: PR を閉じてタスクを中止にした後に、やり直しが断られた
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)ので、PR を閉じる前に断られた。何も閉じていない
  */
 export type CloseAndRetryConflict =
@@ -312,13 +312,13 @@ export function closeFailureCodeOf(
 }
 
 /**
- * 確認待ちの調査と、マージの後の CI が失敗した項目を、完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ * 確認待ちの調査と、マージの後の CI が失敗したタスクを、完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_confirmable`: 今の状態では完了にできない(確認待ちでも、マージ後の CI の問題でもない、結果がない、状態が動いた)
- * - `run_changed`: 確かめた結果と、項目の今の結果が違う(調査をやり直した後の新しい結果、修正の実行の後の新しい PR)。新しい結果を、読まずに完了にしないための印である
+ * - `run_changed`: 確かめた結果と、タスクの今の結果が違う(調査をやり直した後の新しい結果、修正の実行の後の新しい PR)。新しい結果を、読まずに完了にしないための印である
  */
 export const CONFIRM_CONFLICT_TEXTS = {
-  not_confirmable: "この項目はいま完了にできません。",
+  not_confirmable: "このタスクはいま完了にできません。",
   run_changed: "確かめた結果から、今の結果が変わっています。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
 
@@ -343,7 +343,7 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
 }
 
 /**
- * 完了した項目の、マージした PR の監査を、人が「監査する」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ * 完了したタスクの、マージした PR の監査を、人が「監査する」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_auditable`: 今の状態では頼めない(完了でない、マージされた PR を持たない)
  * - `already_audited`: その PR の監査を、もう足してある
@@ -351,8 +351,8 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
  * - `records_unreadable`: 監査の頼みに添える記録を読めない。何も足していない
  */
 export const AUDIT_REQUEST_CONFLICT_TEXTS = {
-  not_auditable: "この項目の PR はいま監査できません。",
-  already_audited: "この項目の PR はもう監査しています。",
+  not_auditable: "このタスクの PR はいま監査できません。",
+  already_audited: "このタスクの PR はもう監査しています。",
   repository_not_registered:
     "PR のリポジトリの登録先を1つに決められないので監査できません。",
   records_unreadable:
@@ -382,18 +382,18 @@ export function auditRequestConflictOf(body: unknown): AuditRequestConflict {
 }
 
 /**
- * 入力待ちの項目を続ける操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ * 入力待ちのタスクを続ける操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_continuable`: 今の状態では続けられない(入力待ちでない、もう答えた、作業のフォルダがない)
- * - `input_request_changed`: 画面が見せた止まりと、項目の今の止まりが違う。見ていない止まりに、答えさせないための印である
+ * - `input_request_changed`: 画面が見せた止まりと、タスクの今の止まりが違う。見ていない止まりに、答えさせないための印である
  */
 export const CONTINUE_CONFLICT_TEXTS = {
-  not_continuable: "この項目はいま続けられません。",
+  not_continuable: "このタスクはいま続けられません。",
   input_request_changed:
     "入力待ちの中身が変わりました。もう一度確かめてください。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
 
-/** 入力待ちの項目を続ける操作が、断られた理由。 */
+/** 入力待ちのタスクを続ける操作が、断られた理由。 */
 export type ContinueConflict = keyof typeof CONTINUE_CONFLICT_TEXTS;
 
 // `not_continuable` は、ここにない理由の既定なので載せない。
@@ -402,7 +402,7 @@ const CONTINUE_REASONS = {
 } as const satisfies Partial<Record<ConflictReason, ContinueConflict>>;
 
 /**
- * 入力待ちの項目を続ける操作の 409 の本文から、断られた理由を読む。
+ * 入力待ちのタスクを続ける操作の 409 の本文から、断られた理由を読む。
  *
  * 知らない理由と、読めない本文は、`not_continuable` として扱う。画面は読み直すので、今の状態が出る。
  *
@@ -437,14 +437,14 @@ export function gateRedoConflictOf(body: unknown): GateRedoConflict {
 }
 
 /**
- * 入力待ちの項目を、変更不要で完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ * 入力待ちのタスクを、変更不要で完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_completable`: 今の状態では完了にできない(入力待ちでない、もう答えた、作業のフォルダがない、作業のフォルダを読めない)
- * - `input_request_changed`: 画面が見せた止まりと、項目の今の止まりが違う。見ていない止まりを、完了にしないための印である
+ * - `input_request_changed`: 画面が見せた止まりと、タスクの今の止まりが違う。見ていない止まりを、完了にしないための印である
  * - `work_changed`: 作業のフォルダに、エージェントの変更が残っている。変更を捨てるときは「中止」、生かすときは「続ける」である
  */
 export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
-  not_completable: "この項目はいま変更不要で完了にできません。",
+  not_completable: "このタスクはいま変更不要で完了にできません。",
   input_request_changed: CONTINUE_CONFLICT_TEXTS.input_request_changed,
   work_changed:
     "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
@@ -458,7 +458,7 @@ export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
  */
 export const LEFTOVER_ISSUE_CONFLICT_TEXTS = {
   issue_not_decidable:
-    "この項目の元の Issue は、いま閉じるか残すかを選べません。",
+    "このタスクの元の Issue は、いま閉じるか残すかを選べません。",
   issue_in_other_repository:
     "元の Issue は PR と違うリポジトリにあるので、ファクトリーからは閉じられません。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
@@ -483,7 +483,7 @@ export function leftoverIssueConflictOf(body: unknown): LeftoverIssueConflict {
   return readConflict(LEFTOVER_ISSUE_REASONS, body, "issue_not_decidable");
 }
 
-/** 入力待ちの項目を、変更不要で完了にする操作が、断られた理由。 */
+/** 入力待ちのタスクを、変更不要で完了にする操作が、断られた理由。 */
 export type CompleteNoChangeConflict =
   keyof typeof COMPLETE_NO_CHANGE_CONFLICT_TEXTS;
 
@@ -494,7 +494,7 @@ const COMPLETE_NO_CHANGE_REASONS = {
 } as const satisfies Partial<Record<ConflictReason, CompleteNoChangeConflict>>;
 
 /**
- * 入力待ちの項目を、変更不要で完了にする操作の 409 の本文から、断られた理由を読む。
+ * 入力待ちのタスクを、変更不要で完了にする操作の 409 の本文から、断られた理由を読む。
  *
  * 知らない理由と、読めない本文は、`not_completable` として扱う。画面は読み直すので、今の状態が出る。
  *
@@ -511,7 +511,7 @@ export function completeNoChangeConflictOf(
  * 投稿していないレビューを、人が「GitHub に投稿する」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_postable`: 今の状態では頼めない(確認待ちでない、「PR のレビュー」が切れている、もう投稿を試した、頼める理由で投稿しなかったのではない)
- * - `run_changed`: 確かめた結果と、項目の今の結果が違う。やり直した後の新しい結果を、読まずに投稿しないための印である
+ * - `run_changed`: 確かめた結果と、タスクの今の結果が違う。やり直した後の新しい結果を、読まずに投稿しないための印である
  * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
  * - `head_moved`: PR の先頭が、レビューした版から動いた。報告は古い版についての文なので、書かない
  */
@@ -552,7 +552,7 @@ export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
 /**
  * 省いた再レビューを、人が「もう一度レビューする」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
- * - `not_rereviewable`: 今は頼めない(省いて完了にしたままの項目でない、もう頼んだ、PR の今のレビューでない)
+ * - `not_rereviewable`: 今は頼めない(省いて完了にしたままのタスクでない、もう頼んだ、PR の今のレビューでない)
  * - `rereview_settings_off`: 「PR のレビュー」か「指摘の自動修正」が切れている
  * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
  * - `head_moved`: PR の先頭が、修正の実行が push したコミットから、ファクトリーの衝突の解消のほかで動いた
@@ -560,7 +560,7 @@ export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
  * - `label_missing`、`label_not_yours`、`label_unverified`: レビューを頼んだラベルが、利用者の付けたものとして確かめられない
  */
 export const REREVIEW_CONFLICT_TEXTS = {
-  not_rereviewable: "この項目はいま再レビューを頼めません。",
+  not_rereviewable: "このタスクはいま再レビューを頼めません。",
   rereview_settings_off:
     "「PR のレビュー」か「指摘の自動修正」が切れているので再レビューを頼めません。",
   pull_request_not_open: "PR が開いていないので再レビューを頼めません。",

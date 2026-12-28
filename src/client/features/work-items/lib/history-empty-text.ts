@@ -2,15 +2,15 @@ import type { DoneView } from "@/client/features/work-items/lib/work-item-views"
 import { doneEmptyText } from "@/shared/empty-text";
 
 // 終わったものが、レビューと監査だけのときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
-const NO_WORK_TEXT = "終了した作業項目は、レビューと監査のほかにありません。";
+const NO_WORK_TEXT = "終了したタスクは、レビューと監査のほかにありません。";
 
 /**
  * 履歴が空のときの文を決める。
  *
- * 絞っていて、終わった項目がほかにあれば、絞ったものがないことを言う。「終了した作業項目はまだありません。」は、嘘になるため。
+ * 絞っていて、終わったタスクがほかにあれば、絞ったものがないことを言う。「終了したタスクはまだありません。」は、嘘になるため。
  *
  * @param state.inProduct プロダクトのページか。
- * @param state.finishedCount 同じ範囲(全体か、そのプロダクト)の、終わった項目の数。レビューと監査も数える。
+ * @param state.finishedCount 同じ範囲(全体か、そのプロダクト)の、終わったタスクの数。レビューと監査も数える。
  * @param state.view 出している一覧が並べるもの。
  * @returns 空の表示の文。
  */

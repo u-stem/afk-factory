@@ -4,9 +4,9 @@ import type { IssueLeftover, LeftoverIssue } from "@/shared/api-types";
 import { LEFTOVER_STATE_TITLES } from "@/shared/issue-leftover-text";
 
 /**
- * 元の Issue が残っている項目を、一覧の範囲に絞る。順は変えない。
+ * 元の Issue が残っているタスクを、一覧の範囲に絞る。順は変えない。
  *
- * @param items 残っている項目。
+ * @param items 残っているタスク。
  * @param productId 絞るプロダクトの ID。undefined なら絞らない。
  */
 export function leftoverIssuesOf(
@@ -72,7 +72,7 @@ export function leftoverNoticeOf(
 /**
  * 閉じるか残すかを選ぶ操作に失敗したときの扱いを決める。
  *
- * 項目がないときと、今の状態では選べないときは、読み直して今の状態を出してから知らせる。文は、`afkctl` と同じ文である。
+ * タスクがないときと、今の状態では選べないときは、読み直して今の状態を出してから知らせる。文は、`afkctl` と同じ文である。
  * 通信かサーバーの失敗は、すぐ選び直せるので、トーストに「もう一度試す」を置く(`retry`)。
  *
  * @param failure 失敗した結果。

@@ -34,7 +34,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 進行中の項目 item-a と、その実行 run-1。前のプロセスが止まって、途中のまま残った状態。
+// 進行中のタスク item-a と、その実行 run-1。前のプロセスが止まって、途中のまま残った状態。
 function interrupted() {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -162,7 +162,7 @@ describe("resuming by itself after the factory stopped", () => {
 });
 
 describe("two runs that were going when the server stopped", () => {
-  // 進行中の項目 item-a と item-b の実行 run-1 と run-2。別のリポジトリを使っている。
+  // 進行中のタスク item-a と item-b の実行 run-1 と run-2。別のリポジトリを使っている。
   function twoInterrupted() {
     const { items, runs } = interrupted();
     items.add({

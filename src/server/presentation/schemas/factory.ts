@@ -32,7 +32,7 @@ export const factorySettingsBody = z
     parallelRuns: z.unknown().optional(),
     parallelWrites: z.unknown().optional(),
     issueLabelPrefix: z.unknown().optional(),
-    // 改善案の作業項目の行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
+    // 改善案のタスクの行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
     auditItemDestination: z.unknown().optional(),
     // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
     agentModel: z.unknown().optional(),
@@ -81,7 +81,7 @@ export const factorySettingsBody = z
   });
 
 // 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
-// 件数の決まりは、終わった項目の一覧(`finishedWorkItemsQuery`)と同じである(`pageLimit`)。
+// 件数の決まりは、終わったタスクの一覧(`finishedWorkItemsQuery`)と同じである(`pageLimit`)。
 export const settingChangesQuery = z
   .object({
     since: jstDay.optional(),

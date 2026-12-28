@@ -37,17 +37,17 @@ import type { ContinuationHold } from "@/shared/run-labels";
  *
  * 実行がまだなければ、空の文を出す。並びの枠は残し、最初の回も、伸びて入るようにする。
  *
- * @param itemId 作業項目の ID。閉じた理由を送る先に使う。
- * @param runs 作業項目の実行。新しい順。
+ * @param itemId タスクの ID。閉じた理由を送る先に使う。
+ * @param runs タスクの実行。新しい順。
  * @param queued 実行を始めていない修正依頼。なければ null。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。実行を始めていない依頼の回は、`QUEUED_ATTEMPT_ID`。
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
- * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
+ * @param itemStatus タスクの状態。知らせの帯に失敗の理由が出ているかの判断に使う。
  * @param stopReasonInBand 知らせの帯が、入力待ちの止まった理由を言っているか(`bandShowsStopReason`)。言っているときだけ、一番新しい回の詳細から、ファクトリーの最初の文を省く。
- * @param rereviewPending 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
+ * @param rereviewPending 着手待ちのレビューのタスクが、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
  * @param continuationHold 続きを止めているもの(`continuationHoldOf`)。一時停止した回の文が使う。枠を待つだけなら null。
- * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
+ * @param itemKind タスクの種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
  * @param shownDocuments 確認の節が文書を開いて出している、実行の ID と文書の並び。その回には、その文書の閉じた行を出さない。出していなければ空。
@@ -83,7 +83,7 @@ export function RunAttempts({
   continuationHold: ContinuationHold | null;
   itemKind: WorkItemKind;
   currentPrUrl: string | null;
-  /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
+  /** レビューのタスクの、元のタスクの番号。ファクトリーが作った PR のレビューでなければ null。 */
   originNumber: number | null;
   /** 入力待ちのカードが見せている止まりの ID。カードが出ていなければ null。 */
   shownStopId: string | null;

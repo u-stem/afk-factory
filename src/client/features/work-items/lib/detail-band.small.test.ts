@@ -16,7 +16,7 @@ import {
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
 
-// 帯の事実を取り出す項目。テストごとに、見たい欄だけを上書きする。
+// 帯の事実を取り出すタスク。テストごとに、見たい欄だけを上書きする。
 function bandItem(overrides: Partial<BandItem> = {}): BandItem {
   return {
     kind: "feature",
@@ -33,7 +33,7 @@ function bandItem(overrides: Partial<BandItem> = {}): BandItem {
   };
 }
 
-// 帯の文を決める項目。テストごとに、見たい欄だけを上書きする。
+// 帯の文を決めるタスク。テストごとに、見たい欄だけを上書きする。
 function reasonItem(overrides: Partial<BandReasonItem> = {}): BandReasonItem {
   return {
     status: "todo",
@@ -224,12 +224,12 @@ describe("bandFactsOf", () => {
     [
       "a failed or canceled sub-item",
       { stalled: true },
-      "失敗か中止のサブ項目があるため、自動では完了にしません",
+      "失敗か中止のサブタスクがあるため、自動では完了にしません",
     ],
     [
       "a sub-item in the trash",
       { trashed: true },
-      "ごみ箱のサブ項目があるため、自動では完了にしません",
+      "ごみ箱のサブタスクがあるため、自動では完了にしません",
     ],
     ["sub-items that all go on", {}, undefined],
   ])(
@@ -296,7 +296,7 @@ describe("bandOf", () => {
       label: "進まない理由",
     },
     {
-      // 帯の事実は着手できない項目を言い、完了の理由と再レビューの待ちの事実は、着手できる項目を言う。
+      // 帯の事実は着手できないタスクを言い、完了の理由と再レビューの待ちの事実は、着手できるタスクを言う。
       // 両方が文を持つときに、進まない理由が先に出ることを確かめる。
       name: "the stall reason before a rereview that is pending",
       band: bandItem({ startBlocker: BLOCKED }),

@@ -67,7 +67,7 @@ function pausedRun(
   return { status: "paused", run: { pauseReason, resumeRequested } };
 }
 
-// 行を、仕事の ID で書く。別の項目が番を引き受けていれば `<項目>`、親を添えていれば ` of 親`、サブ項目は `[...]` を続ける。
+// 行を、仕事の ID で書く。別のタスクが番を引き受けていれば `<タスク>`、親を添えていれば ` of 親`、サブタスクは `[...]` を続ける。
 function text(row: WorkRow<Item>): string {
   const acting = row.item.id === row.work.id ? "" : `<${row.item.id}>`;
   const of = row.parent === null ? "" : ` of ${row.parent.id}`;

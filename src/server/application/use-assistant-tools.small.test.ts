@@ -36,7 +36,7 @@ function setup(callLimit = 10) {
     sessions,
     library: { sections: async () => SECTIONS },
     workItems: {
-      // 10番は、番号を引いた後に消えた項目である。
+      // 10番は、番号を引いた後に消えたタスクである。
       findIdByNumber: (number) =>
         number === 9 ? "item-9" : number === 10 ? "gone" : undefined,
       getWorkItem: (id) => (id === "item-9" ? ITEM : undefined),

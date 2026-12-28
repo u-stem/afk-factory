@@ -187,7 +187,7 @@ describe("renderAuditProposalEvidence", () => {
   });
 
   test("names the work item that was added from the proposal, with its status", () => {
-    expect(evidence(1)[2]).toBe("作業項目: AFK-93 着手待ち");
+    expect(evidence(1)[2]).toBe("タスク: AFK-93 着手待ち");
   });
 
   test("says on the line of the work item that the proposal came again after it was done", () => {
@@ -198,11 +198,11 @@ describe("renderAuditProposalEvidence", () => {
       PLAIN,
     );
 
-    expect(lines[2]).toBe("作業項目: AFK-93 着手待ち　完了後に再発");
+    expect(lines[2]).toBe("タスク: AFK-93 着手待ち　完了後に再発");
   });
 
   test("leaves out the line of the work item when none was added", () => {
-    expect(evidence(0).join("\n")).not.toContain("作業項目");
+    expect(evidence(0).join("\n")).not.toContain("タスク");
   });
 
   test("says the treatment that a person chose", () => {

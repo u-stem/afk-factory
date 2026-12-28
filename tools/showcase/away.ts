@@ -3,7 +3,7 @@
  *
  * 画面(`/welcome-back`)の4つの番(PR の危険度が高いものと低いもの、入力待ち、失敗)と、
  * 進んだこと(完了が4件、マージ後の CI 待ちが2件)と、4つのお知らせ(利用の上限、更新、改善案、定期の確認)がそろう形にする。
- * 番の項目は、見本がすでに足した項目を使う。進んだ項目は、離席の間に動いた形で、新しく足す。
+ * 番のタスクは、見本がすでに足したタスクを使う。進んだタスクは、離席の間に動いた形で、新しく足す。
  * 離席の間の移り変わりは、状態の履歴の番号の範囲で決まるので、足す前の最大の番号を、離席の始めに記録する。
  * 離席の中の動きは、今から遡る分で書く。離席は、2時間41分である。
  *
@@ -28,7 +28,7 @@ const MERGE_SHA = "9".repeat(40);
 const STARTED_AGO = 165;
 const ENDED_AGO = 4;
 
-/** 離席の間に進んだ項目。`doneAgo` がなければ、マージ後の CI を待つところで終わる。 */
+/** 離席の間に進んだタスク。`doneAgo` がなければ、マージ後の CI を待つところで終わる。 */
 type ProgressItem = {
   readonly key: string;
   readonly title: string;
@@ -91,7 +91,7 @@ const PROGRESS: readonly ProgressItem[] = [
   },
 ];
 
-// 人の番の項目。見本がすでに足した項目の鍵と、今の状態になった時刻(今から遡る分)。並びは、要約の並びである。
+// 人の番のタスク。見本がすでに足したタスクの鍵と、今の状態になった時刻(今から遡る分)。並びは、要約の並びである。
 const TURNS: readonly { readonly key: string; readonly at: number }[] = [
   { key: "review", at: 52 },
   { key: "revised", at: 61 },
@@ -120,17 +120,17 @@ const PROPOSAL_AGO = 90;
 /**
  * 終えた離席を1つ足す。
  *
- * @param context 見本を書く道具。番の項目と、改善案が、足してあること。
+ * @param context 見本を書く道具。番のタスクと、改善案が、足してあること。
  */
 export function seedAway(context: ShowcaseContext): void {
   const { db, ago, addItem, addRun, move, itemId } = context;
   const firstChangeId = maxStatusChangeIdIn(db);
 
-  // 離席の間に進んだ項目。PR を作り、マージされ、CI の結果で完了になる(完了にならないものは、CI を待つまで)。
-  // 進んだことの並びは、履歴の番号の新しい順で決まる。古い項目から足し、番号の順を、起きた順に合わせる。
+  // 離席の間に進んだタスク。PR を作り、マージされ、CI の結果で完了になる(完了にならないものは、CI を待つまで)。
+  // 進んだことの並びは、履歴の番号の新しい順で決まる。古いタスクから足し、番号の順を、起きた順に合わせる。
   for (const item of PROGRESS.toReversed()) {
     const runKey = `${item.key}-1`;
-    // CI を待つ項目は、待ちに入った時刻が `at`。完了にした項目は、待ちに入ったのが、その8分前になる。
+    // CI を待つタスクは、待ちに入った時刻が `at`。完了にしたタスクは、待ちに入ったのが、その8分前になる。
     const mergedAt = item.done ? item.at + 8 : item.at;
     const reviewAt = mergedAt + 14;
     const startAt = reviewAt + 16;

@@ -57,11 +57,11 @@ export async function registerProduct(
 }
 
 /**
- * 作業項目を1つ足す。
+ * タスクを1つ足す。
  *
  * @param url サーバーの URL。
- * @param item 足す項目。説明は、本文のあるものにする。
- * @returns 項目の ID。
+ * @param item 足すタスク。説明は、本文のあるものにする。
+ * @returns タスクの ID。
  */
 export async function addWorkItem(
   url: string,
@@ -113,10 +113,10 @@ export async function readGithubIntake(url: string) {
 }
 
 /**
- * 作業項目の詳細を読む。
+ * タスクの詳細を読む。
  *
  * @param url サーバーの URL。
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  */
 export async function readItem(url: string, id: string) {
   const response = await expectStatus(
@@ -128,10 +128,10 @@ export async function readItem(url: string, id: string) {
 }
 
 /**
- * 作業項目を削除する。
+ * タスクを削除する。
  *
  * @param url サーバーの URL。
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  */
 export async function deleteItem(url: string, id: string): Promise<void> {
   await expectStatus(
@@ -142,10 +142,10 @@ export async function deleteItem(url: string, id: string): Promise<void> {
 }
 
 /**
- * 作業項目の実行を、新しい順に読む。
+ * タスクの実行を、新しい順に読む。
  *
  * @param url サーバーの URL。
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  */
 export async function readRuns(url: string, id: string) {
   const response = await expectStatus(
@@ -172,7 +172,7 @@ export async function readRecords(file: string): Promise<unknown[]> {
 }
 
 /**
- * 作業項目の一覧を、終わっていないものと、終わったものをつなげて読む。
+ * タスクの一覧を、終わっていないものと、終わったものをつなげて読む。
  *
  * @param url サーバーの URL。
  */

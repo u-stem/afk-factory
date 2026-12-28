@@ -3,7 +3,7 @@ import type { ItemActionFailure } from "@/client/features/work-items/api/work-it
 /**
  * 確認済みにする操作に失敗したときの扱いを決める。元の Issue の変更と、マージの後の問題の、どちらの操作も使う。
  *
- * 項目がないときは、読み直して今の状態を出してから知らせる。
+ * タスクがないときは、読み直して今の状態を出してから知らせる。
  * 通信かサーバーの失敗は、押し直せば通りうるので、読み直さない。
  * 今の状態ではできない(`conflict`)ことは、この操作にはない。ほかと同じ文で扱う。
  *
@@ -17,7 +17,7 @@ export function acknowledgeFailureOf(reason: ItemActionFailure): {
   return reason === "not_found"
     ? {
         reload: true,
-        message: "確認済みにできませんでした。項目が見つかりません。",
+        message: "確認済みにできませんでした。タスクが見つかりません。",
       }
     : {
         reload: false,

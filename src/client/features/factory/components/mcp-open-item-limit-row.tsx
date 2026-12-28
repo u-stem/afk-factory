@@ -14,7 +14,7 @@ export function McpOpenItemLimitRow({ factory }: { factory: Factory | null }) {
   ) : (
     <CountLimitRow
       field="mcpOpenItemLimit"
-      description="この入口から足した終わっていない項目がこの数に達したら、減るまで足せません。"
+      description="この入口から足した終わっていないタスクがこの数に達したら、減るまで足せません。"
       factory={factory}
     />
   );

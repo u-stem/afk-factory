@@ -14,22 +14,22 @@ import {
  */
 export type SectionItem = {
   readonly status: WorkItemStatus;
-  /** マージのコミットの CI を待つ項目の、人に知らせる問題(CI の失敗か、終わらないこと)。ないときと、待つ項目でないときは null。 */
+  /** マージのコミットの CI を待つタスクの、人に知らせる問題(CI の失敗か、終わらないこと)。ないときと、待つタスクでないときは null。 */
   readonly postMergeProblem: PostMergeProblemText | null;
-  /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
+  /** 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait: FindingFixWait | null;
-  /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。 */
+  /** PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。 */
   readonly factoryWait: FactoryWait | null;
-  /** サブ項目の完了待ちの親の、サブ項目の進み具合。サブ項目に分けていない項目では null。 */
+  /** サブタスクの完了待ちの親の、サブタスクの進み具合。サブタスクに分けていないタスクでは null。 */
   readonly childrenProgress: ChildrenProgressText | null;
 };
 
 /**
- * 詳細の項目から、次に動くのが誰かを決める材料を作る。
+ * 詳細のタスクから、次に動くのが誰かを決める材料を作る。
  *
  * 詳細は、マージの後の問題を持たず、CI の様子(`postMerge`)だけを持つので、様子から問題を決め直す。
  *
- * @param item 詳細の項目。
+ * @param item 詳細のタスク。
  * @returns `sectionOf` に渡す材料。
  */
 export function detailSectionItemOf(

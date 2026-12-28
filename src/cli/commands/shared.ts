@@ -36,7 +36,7 @@ import {
 } from "@/shared/work-item-labels";
 
 /**
- * 補足を受け取り済みの項目を、もう一度続けるか完了にしようとしたときの案内。
+ * 補足を受け取り済みのタスクを、もう一度続けるか完了にしようとしたときの案内。
  *
  * @param detail 読んだ詳細。続きを止めているものがある間は、枠のことではなく、その理由を言う。
  */
@@ -57,7 +57,7 @@ export const KIND_CHOICES: readonly Choice[] = ADDABLE_KINDS.map((value) => ({
   note: KIND_LABELS[value],
 }));
 
-// 選べるパターン。実装の流れの項目が選べる、実装の前に何も書かないもの、要件を書くもの、設計を書くもの、両方を書くもの。実装の流れの種別は、選べるパターンが同じである。
+// 選べるパターン。実装の流れのタスクが選べる、実装の前に何も書かないもの、要件を書くもの、設計を書くもの、両方を書くもの。実装の流れの種別は、選べるパターンが同じである。
 // 初期設定、調査には、選べるパターンがない。
 const CHOOSABLE_PATTERNS: readonly FlowPattern[] = patternChoicesOf("feature");
 
@@ -92,12 +92,12 @@ function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
 /**
  * `--caused-by` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、項目の指定（番号か ID）で、`afkctl edit` の `--no-caused-by` で外す。
+ * 値は、タスクの指定（番号か ID）で、`afkctl edit` の `--no-caused-by` で外す。
  */
 export const CAUSED_BY_OPTION = {
   type: "string",
-  value: "項目",
-  description: "原因の項目（番号か ID）。bug の項目だけが持てる",
+  value: "タスク",
+  description: "原因のタスク（番号か ID）。bug だけが持てる",
   candidates: "item",
 } as const satisfies OptionSpec;
 
@@ -139,10 +139,10 @@ export function startAfterOption(
 }
 
 /**
- * 項目が開始日時を待つなら、その日時を、薄い行で出す。年を省いて書いた日時が、どの年になったかを、すぐ確かめられるようにするため。
+ * タスクが開始日時を待つなら、その日時を、薄い行で出す。年を省いて書いた日時が、どの年になったかを、すぐ確かめられるようにするため。
  *
  * @param context 呼び出しの文脈。
- * @param item 項目の状態と、開始日時。
+ * @param item タスクの状態と、開始日時。
  */
 export function printStartAfter(
   context: Context,
@@ -166,10 +166,10 @@ export const RECORDING_OPTION = {
 } as const satisfies OptionSpec;
 
 /**
- * 項目の「録画を残す」が入なら、薄い行で出す。
+ * タスクの「録画を残す」が入なら、薄い行で出す。
  *
  * @param context 呼び出しの文脈。
- * @param item サーバーが記録した項目。
+ * @param item サーバーが記録したタスク。
  */
 export function printRecording(
   context: Context,
@@ -184,13 +184,13 @@ export function printRecording(
 }
 
 /**
- * 足したか直した項目を読み戻す。
+ * 足したか直したタスクを読み戻す。
  *
  * 書き込みは済んでいるので、読めないことでは失敗にしない。失敗にすると、やり直しで、二重に足すことがあるため。
  *
  * @param context 呼び出しの文脈。
- * @param id 項目の ID。
- * @returns サーバーが記録した項目。読めなければ、理由によらず undefined。
+ * @param id タスクの ID。
+ * @returns サーバーが記録したタスク。読めなければ、理由によらず undefined。
  */
 export async function readBack(
   context: Context,
@@ -205,9 +205,9 @@ export async function readBack(
 }
 
 /**
- * 頼んだとおりに待たない項目を、すぐ止める手を答える。着手待ちなら保留に、進行中なら一時停止にする。
+ * 頼んだとおりに待たないタスクを、すぐ止める手を答える。着手待ちなら保留に、進行中なら一時停止にする。
  *
- * @param item サーバーが記録した項目。
+ * @param item サーバーが記録したタスク。
  * @returns 手の文。ほかの状態なら空。
  */
 export function remedyFor(item: Safe<WorkItemDetail>): string[] {
@@ -240,7 +240,7 @@ export const ADD_PATTERN_OPTION = {
 } as const satisfies OptionSpec;
 
 /**
- * 項目の内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
+ * タスクの内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
  *
  * タイトルは、位置で渡す。説明をエディタで書く `--edit` と、保留で足す `--hold` は、足すコマンドだけが持つ。
  */
@@ -369,7 +369,7 @@ export function parseKind(text: string): WorkItemKind {
 /**
  * パターンの指定を読む。パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)を受ける。
  *
- * 受けるのは、実装の流れの項目が選べるパターンだけである。
+ * 受けるのは、実装の流れのタスクが選べるパターンだけである。
  * 種別が選べないパターンは、サーバーが断る。
  *
  * @param text `--pattern` の値。
@@ -438,7 +438,7 @@ const CONTENT_INPUT: TextInput = {
   noun: "修正依頼の内容",
 };
 
-// 入力待ちの項目に渡す補足を渡す、オプションの名前と呼び名。
+// 入力待ちのタスクに渡す補足を渡す、オプションの名前と呼び名。
 const NOTE_INPUT: TextInput = {
   text: "note",
   file: "note-file",
@@ -529,7 +529,7 @@ export function readContent(
 }
 
 /**
- * 入力待ちの項目に渡す補足を読む。`--note` の文か、`--note-file` のファイル(`-` なら標準入力)から読む。
+ * 入力待ちのタスクに渡す補足を読む。`--note` の文か、`--note-file` のファイル(`-` なら標準入力)から読む。
  *
  * @param args 解いた引数。
  * @param context 呼び出しの文脈。
@@ -544,18 +544,18 @@ export function readNote(
 }
 
 /**
- * 項目がないときの文。
+ * タスクがないときの文。
  *
- * @param named 項目の名前が頭に付く行に出すか。付くなら、名前と重なる「この項目は」を書かない。
+ * @param named タスクの名前が頭に付く行に出すか。付くなら、名前と重なる「このタスクは」を書かない。
  */
 export function itemNotFoundText(named: boolean): string {
-  return named ? "見つかりません。" : "この項目は見つかりません。";
+  return named ? "見つかりません。" : "このタスクは見つかりません。";
 }
 
 /**
- * 項目が、別の画面で消されていたときの失敗。
+ * タスクが、別の画面で消されていたときの失敗。
  *
- * @param named 項目の名前が頭に付く行に出すか。省くと、名前のない1件の失敗。
+ * @param named タスクの名前が頭に付く行に出すか。省くと、名前のない1件の失敗。
  */
 export function itemNotFound(named = false): CliError {
   return failure(
@@ -716,23 +716,23 @@ function parseAttempt(text: string): number {
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
       `実行の回は 1 以上の整数にしてください: ${excerpt(text)}`,
-      "回は afkctl show <項目> の「実行」の表にあります。",
+      "回は afkctl show <タスク> の「実行」の表にあります。",
     );
   }
   return number;
 }
 
 /**
- * 人が確かめた結果の実行を、項目の指定と `--run` の回から引く。
+ * 人が確かめた結果の実行を、タスクの指定と `--run` の回から引く。
  *
  * 回から実行の ID を引いて、サーバーに渡す。ID は、サーバーが、最新の実行と突き合わせる。やり直した後の古い回は、サーバーが断る。
  * 回の補完は出さない。回は、人が確かめて書くためのもので、サーバーが埋めると、確かめにならない。
  *
  * @param args 解いた引数。`--run` は必須。
  * @param context 呼び出しの文脈。
- * @param ref 項目の指定(番号か ID)。
- * @returns 項目と、その回の実行の ID。
- * @throws {CliError} 回がないか、正の整数でないか、その回の実行がないとき(使い方の誤り)。項目がないとき。
+ * @param ref タスクの指定(番号か ID)。
+ * @returns タスクと、その回の実行の ID。
+ * @throws {CliError} 回がないか、正の整数でないか、その回の実行がないとき(使い方の誤り)。タスクがないとき。
  */
 export async function resolveSeenRun(
   args: ParsedArgs,

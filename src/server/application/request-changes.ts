@@ -27,7 +27,7 @@ export type RequestChanges = (
 ) => RequestChangesResult;
 
 /**
- * 確認待ちの作業項目に、人の修正依頼を出すユースケースを作る。
+ * 確認待ちのタスクに、人の修正依頼を出すユースケースを作る。
  *
  * 並んでいる依頼があれば、その末尾に、打った文の中身(`screen`)を足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。前の修正の実行が、失敗したか中止されていれば、
@@ -36,14 +36,14 @@ export type RequestChanges = (
  * 新しい依頼を並べた後に、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
  * 枠が空いていれば、次の間隔を待たずに始める。
  * 依頼の中身は、画面で打った文の1件(`screen`)にする。種別は、入口の本文からは受け取らない。
- * 依頼は、PR を作った実行に結ぶ。同期の取り込み(`createSyncPullRequests`)と同じく、`listInReview` が返す、項目の最新の実行を使う。
+ * 依頼は、PR を作った実行に結ぶ。同期の取り込み(`createSyncPullRequests`)と同じく、`listInReview` が返す、タスクの最新の実行を使う。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
- * @param deps 作業項目、実行、修正依頼の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @param deps タスク、実行、修正依頼の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
  * 並んでいる依頼の中身が、上限(`REQUEST_ENTRIES_MAX`)に達しているときは、足さずに `change_request_full` で断る。
  * 新しい依頼の中身は、持ち越した中身と打った中身を合わせて、上限を超えない。持ち越しは、打った中身の分を空けて切る。
  *
- * @returns 項目がないか消してあれば `not_found` を、内容が決まりに合わなければ `invalid` を、受けられなければ `ChangeRequestRefusal` の理由を、並べたら成功を返す関数。
+ * @returns タスクがないか消してあれば `not_found` を、内容が決まりに合わなければ `invalid` を、受けられなければ `ChangeRequestRefusal` の理由を、並べたら成功を返す関数。
  */
 export function createRequestChanges(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -73,7 +73,7 @@ export function createRequestChanges(deps: {
     }
     const refusal = judgeChangeRequest(item);
     if (!refusal.ok) return refusal;
-    // 新しい順に並ぶので、項目ごとに最初の実行が、PR を作った実行である。
+    // 新しい順に並ぶので、タスクごとに最初の実行が、PR を作った実行である。
     const origin = deps.runs
       .listInReview()
       .find((run) => run.workItemId === workItemId);

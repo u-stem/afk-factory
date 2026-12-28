@@ -177,11 +177,11 @@ export function commitSignatureOf(run: {
 /**
  * 人が PR に足したコミットの数を数える。
  *
- * 作業項目のどの実行の署名も持たないコミットを、人のコミットとして数える。エージェントのコミットには、その実行の署名が要るため。
+ * タスクのどの実行の署名も持たないコミットを、人のコミットとして数える。エージェントのコミットには、その実行の署名が要るため。
  * 親が2つ以上のコミット(GitHub の「ブランチを最新にする」で入るマージ)は数えない。
  *
  * @param commits 着手のコミットより後の、PR のコミット。`parentCount` は親の数。
- * @param signatures 作業項目のすべての実行の署名(`commitSignatureOf`)。
+ * @param signatures タスクのすべての実行の署名(`commitSignatureOf`)。
  * @returns 人のコミットの数。
  */
 export function countHumanCommits(

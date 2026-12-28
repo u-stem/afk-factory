@@ -44,7 +44,7 @@ const CHANGE: StatusChange = {
 
 let db: AppDatabase;
 
-// 作業項目 item-1 を、設計の門で止めた実行 run-1 とともに、一時停止で足す。
+// タスク item-1 を、設計の門で止めた実行 run-1 とともに、一時停止で足す。
 beforeEach(() => {
   db = openTestDatabase();
   const items = createSqliteWorkItemRepository(db);

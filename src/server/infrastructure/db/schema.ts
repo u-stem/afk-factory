@@ -33,17 +33,17 @@ export const workItems = sqliteTable(
     source: text("source").notNull().default("ui"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
+    // タスク自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
     // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-    // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きている項目。DB の既定値は付けない。
+    // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きているタスク。DB の既定値は付けない。
     // 削除から30日を過ぎた行は、サーバーが完全に消す(docs/development/database.md の「削除」)。
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     // 属するプロダクト。NULL なら未定で、正式な状態として扱う。
-    // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
+    // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、タスクも戻るようにするため。
     // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     productId: text("product_id").references(() => products.id),
-    // 作った順の通し番号。1 から振り、消した項目の番号を再び使わない(`counters` を参照)。
+    // 作った順の通し番号。1 から振り、消したタスクの番号を再び使わない(`counters` を参照)。
     number: integer("number").notNull(),
     // 利用者が選んだリポジトリの正式な表記(owner/name)。NULL なら選んでいない。
     // ID ではなく表記で持つ。リポジトリは外すと行を消し、元に戻すと新しい ID で登録し直すため。
@@ -52,8 +52,8 @@ export const workItems = sqliteTable(
     // 完了か中止になった時刻。UTC のミリ秒。NULL なら終わっていない。
     // 終わった状態に移すときに書き、終わった状態から出すときに NULL に戻す。終了の一覧は、この新しい順に並べる。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-    // 不具合の項目が、その原因として結んだ項目。NULL なら結んでいない。種別が不具合の項目だけが持つ(domain が決める)。
-    // 自分自身を指す外部キー。ON DELETE の動作は付けない。原因の項目を完全に消すときは、先にこの列を NULL に戻す。
+    // 不具合のタスクが、その原因として結んだタスク。NULL なら結んでいない。種別が不具合のタスクだけが持つ(domain が決める)。
+    // 自分自身を指す外部キー。ON DELETE の動作は付けない。原因のタスクを完全に消すときは、先にこの列を NULL に戻す。
     causedByWorkItemId: text("caused_by_work_item_id").references(
       (): AnySQLiteColumn => workItems.id,
     ),
@@ -71,14 +71,14 @@ export const workItems = sqliteTable(
     // `updated_at` と食い違えば、文が変わったか、試みていないので、判断の対象になる。NULL なら試みていない。
     patternJudgedAt: integer("pattern_judged_at", { mode: "timestamp_ms" }),
     // タイトルか説明を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
-    // `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進むので、文が変わったかは、この列で決める。
+    // `updated_at` は、種別、プロダクト、リポジトリ、原因のタスク、開始日時、「録画を残す」を変えても進むので、文が変わったかは、この列で決める。
     // NULL なら、登録の後に、文を変えたことがない(この列を足す前の変更も含む)。既存の行は NULL のまま残し、埋め戻さない。
     textUpdatedAt: integer("text_updated_at", { mode: "timestamp_ms" }),
     // 開始日時。UTC のミリ秒。この時刻が来るまで着手しない。DB の既定値は付けない。
     // NULL なら待たない。過ぎた後も消さない。
     startAfter: integer("start_after", { mode: "timestamp_ms" }),
     // 「録画を残す」の入切。着手のときに、実行(`runs.recording`)に写す。種別やリポジトリの設定によらず持てる。
-    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。この列を足す前の項目は切になる。
+    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。この列を足す前のタスクは切になる。
     recording: integer("recording", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -88,11 +88,11 @@ export const workItems = sqliteTable(
     // 終了の一覧を、終わった新しい順に、件数を区切って読む。並べ替えのために、表を総なめにしないため。
     index("work_items_finished_at_idx").on(table.finishedAt),
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
-    // 属する作業項目の件数の読み出しが、表を総なめにしないため。
+    // 属するタスクの件数の読み出しが、表を総なめにしないため。
     index("work_items_product_id_idx").on(table.productId),
     // 状態ごとの件数(確認待ちと一時停止)を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで数える。表を総なめにしないため。
     index("work_items_status_idx").on(table.status),
-    // 外部キーの子の列に索引を置く。原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しと、
+    // 外部キーの子の列に索引を置く。原因のタスクを完全に消すときの確かめと、原因のタスクから不具合のタスクを引く読み出しと、
     // 後から不具合が見つかった割合の数え上げが、表を総なめにしないため。
     index("work_items_caused_by_idx").on(table.causedByWorkItemId),
   ],
@@ -110,7 +110,7 @@ export const products = sqliteTable(
     // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きているプロダクト。
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     // 拡張リポジトリの正式な owner/name と GitHub の ID。2つとも NULL か、2つとも値を持つ。
-    // repositories の行にはしない。そこの行は、設定のファイルの確かめの対象で、作業項目が選べるため。
+    // repositories の行にはしない。そこの行は、設定のファイルの確かめの対象で、タスクが選べるため。
     // 複数のプロダクトが、同じ拡張リポジトリを持ってよい。作業するリポジトリとの排他は、保存先のトランザクションが守る。
     extensionFullName: text("extension_full_name"),
     extensionGithubId: text("extension_github_id"),
@@ -172,8 +172,8 @@ export const counters = sqliteTable("counters", {
   lastValue: integer("last_value").notNull(),
 });
 
-// 実行1回の記録。作業項目ごとに、実行のたびに1行を足す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行1回の記録。タスクごとに、実行のたびに1行を足す。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runs = sqliteTable(
   "runs",
   {
@@ -182,7 +182,7 @@ export const runs = sqliteTable(
     workItemId: text("work_item_id")
       .notNull()
       .references(() => workItems.id),
-    // 同じ作業項目の何回目の実行か。1 から数える。
+    // 同じタスクの何回目の実行か。1 から数える。
     attempt: integer("attempt").notNull(),
     // 実行したリポジトリの正式な表記(owner/name)。
     repository: text("repository").notNull(),
@@ -274,20 +274,20 @@ export const runs = sqliteTable(
     // この実行が push したコミット。成功で終えた、push をした実行だけが持つ。
     // 答えだけで終えた実行は、頼まれていない衝突の解消を push した実行を除いて、push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
     pushedSha: text("pushed_sha"),
-    // 着手のときに、作業項目のプロダクトに結んであった拡張リポジトリの正式な表記(owner/name)。
-    // 結んでいないプロダクトと、プロダクトのない項目は NULL。着手の後にプロダクトの結びが変わっても、動かさない。
+    // 着手のときに、タスクのプロダクトに結んであった拡張リポジトリの正式な表記(owner/name)。
+    // 結んでいないプロダクトと、プロダクトのないタスクは NULL。着手の後にプロダクトの結びが変わっても、動かさない。
     extensionRepository: text("extension_repository"),
     // 準備のときに読んだ、拡張リポジトリの既定のブランチの先頭のコミット。再開のときに、ネットワークに出ずに拡張を組み直すために持つ。
     // 拡張リポジトリを持たない実行と、準備を終えていない実行は NULL。
     extensionSha: text("extension_sha"),
-    // 実行を始めたときに決めた、実行が通る工程のパターン。項目のパターンは、実行の間に選び直せるので、実行ごとに写す。
+    // 実行を始めたときに決めた、実行が通る工程のパターン。タスクのパターンは、実行の間に選び直せるので、実行ごとに写す。
     // 続きの実行は連なりの最初の実行から、修正の実行は PR を作った実行から写す。この列を足す前の実行は NULL(種別の既定)。
     // 値は domain が決め、CHECK を付けず、読み戻すときに infrastructure で弾く(docs/development/database.md の「列と制約の決まり」)。
     pattern: text("pattern"),
     // 実行のコミットに付ける署名。実行を足すときの設定(`factory_settings.commit_signature`)の値で、複数行になりうる。
     // 前の実行からは写さず、実行の間に設定が変わっても動かさない。この列を足す前の実行は NULL で、domain が既定の行(`COMMIT_TRAILER`)を使ったものとして読む(`commitSignatureOf`)。
     commitSignature: text("commit_signature"),
-    // 「録画を残す」の入切。着手のときに、項目の値(`work_items.recording`)から写し、項目の値が変わっても動かさない。
+    // 「録画を残す」の入切。着手のときに、タスクの値(`work_items.recording`)から写し、タスクの値が変わっても動かさない。
     // 続きの実行と、文書のやり直しの実行と、修正の実行は、元の実行から写す。
     // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。この列を足す前の実行は切になる。
     recording: integer("recording", { mode: "boolean" })
@@ -322,7 +322,7 @@ export const runs = sqliteTable(
     prBody: text("pr_body"),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクを完全に消すときの確かめと、タスクごとの読み出しが、表を総なめにしないため。
     index("runs_work_item_id_idx").on(table.workItemId),
     // 同じく外部キーの子の列。修正の実行から PR を作った実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
     index("runs_origin_run_id_idx").on(table.originRunId),
@@ -344,7 +344,7 @@ export const runs = sqliteTable(
 // 実行が、主のセッションのほかに持つセッション。実行ごとに、役割ごとに1行を持つ。
 // 役割は、新しいセッションで始め直せる。行は1つのまま、session_id を替え、終えたセッションの費用を settled_cost_usd に残す。
 // 主のセッションは、この表に入れず、実行の行(`runs.session_id`)が持つ。実行の費用(`runs.cost_usd`)と動いた時間(`runs.active_ms`)は、この表の分も含む合計である。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runSessions = sqliteTable(
   "run_sessions",
   {
@@ -372,7 +372,7 @@ export const runSessions = sqliteTable(
 
 // 実行が、エージェントを起動した記録。起動が `system/init` まで届くたびに、1行を足す。
 // `system/init` の前に終わった起動は、claude の版を知らないので、行を持たない。実行の外の起動(登録の前の確かめ)も、持たない。
-// 行は足した後、`used_models` と `call_totals` だけを、それぞれ1回書く。ほかの列は書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 行は足した後、`used_models` と `call_totals` だけを、それぞれ1回書く。ほかの列は書き換えない。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runLaunches = sqliteTable(
   "run_launches",
   {
@@ -420,7 +420,7 @@ export const runLaunches = sqliteTable(
 
 // エージェントがモデルを1回呼んだ記録。エージェントが送る OpenTelemetry のログのうち、`api_request` と `api_error` だけを、許した列だけ残す。
 // 読むための内訳で、費用と予算と判断の元ではない。数と名前は、送り手が書いたもので、欠けることも、偽ることもある。扱いの SSOT は docs/factory/agent.md の「モデルの呼び出しの記録」。
-// 行は足すだけで、書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 行は足すだけで、書き換えない。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runApiCalls = sqliteTable(
   "run_api_calls",
   {
@@ -470,7 +470,7 @@ export const runApiCalls = sqliteTable(
 
 // PR 前のレビューの記録。PR を作る実装の実行が、PR を作る前に、検証済みのコミットを新しいセッションでレビューしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごと、検証済みのコミットごとに1行である。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prePrReviews = sqliteTable(
   "pre_pr_reviews",
   {
@@ -495,7 +495,7 @@ export const prePrReviews = sqliteTable(
     outsideReadCount: integer("outside_read_count").notNull(),
     // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
     forcedReason: text("forced_reason"),
-    // 設計で分けたサブ項目のうち、最後にレビューに着いたサブ項目か。ほかの実行と、この列を足す前の行は NULL。
+    // 設計で分けたサブタスクのうち、最後にレビューに着いたサブタスクか。ほかの実行と、この列を足す前の行は NULL。
     lastChild: integer("last_child", { mode: "boolean" }),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -508,7 +508,7 @@ export const prePrReviews = sqliteTable(
 
 // PR 前のレビューの読み手。当てはまる観点が増えたときは、いくつもの読み手が、別々のセッションで読む。
 // 1人目を起こす前に、割り振りの行をすべて足し、終えるたびに結果を書く。一時停止の後に、終えた読み手の結果を使って、残りから続けるためである。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prePrReviewReaders = sqliteTable(
   "pre_pr_review_readers",
   {
@@ -541,7 +541,7 @@ export const prePrReviewReaders = sqliteTable(
 );
 
 // PR 前のレビューの、いくつもの読み手の指摘をまとめた結果。まとめ役を起こすか、残りが足りずに起こさなかったときに、1行書く。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prePrReviewCoordinations = sqliteTable(
   "pre_pr_review_coordinations",
   {
@@ -571,7 +571,7 @@ export const prePrReviewCoordinations = sqliteTable(
 
 // PR 前のレビューの指摘を直した記録。PR 前のレビューが指摘を見つけた実行が、PR を作る前に、実装のセッションで直すか、直さない理由を答えさせたときに足す。
 // 実行ごと、レビューした検証済みのコミットごとに1行である。エージェントを起こす前に、途中(`started`)の行を足し、終えたら結果(`finished`)に書き換える。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prePrReviewFixes = sqliteTable(
   "pre_pr_review_fixes",
   {
@@ -606,7 +606,7 @@ export const prePrReviewFixes = sqliteTable(
 
 // PR を作った後の修正で解けたと確かめた、PR 前のレビューの指摘。修正の実行のエージェントが答えたコミットを、ファクトリーが確かめたときに足す。
 // PR を作った実行と、レビューしたコミットと、指摘の番号ごとに1行である。同じ PR のどの修正の実行も、同じ行を読む。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prePrLaterResolutions = sqliteTable(
   "pre_pr_later_resolutions",
   {
@@ -631,7 +631,7 @@ export const prePrLaterResolutions = sqliteTable(
 
 // ミューテーションテストの記録。リポジトリの設定に `mutation` がある実行が、PR 前のレビューの直前にコマンドを流したか、流さなかったときに書く。レビューをしない実行も、流さなかった理由を書く。
 // 実行ごと、検証済みのコミットごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runMutationTests = sqliteTable(
   "run_mutation_tests",
   {
@@ -662,7 +662,7 @@ export const runMutationTests = sqliteTable(
 
 // 録画の記録。リポジトリの設定に `recording` があり、「録画を残す」が入の実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
 // 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで録り直したときは、置き換える。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runRecordings = sqliteTable("run_recordings", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   runId: text("run_id")
@@ -686,7 +686,7 @@ export const runRecordings = sqliteTable("run_recordings", {
 
 // PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prClaimChecks = sqliteTable("pr_claim_checks", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -707,7 +707,7 @@ export const prClaimChecks = sqliteTable("pr_claim_checks", {
 });
 
 // 実行ごとの要件。要件の段階を通る実行(パターンが `requirements_first` か `requirements_design_first`)が、実装の前に、新しいセッションで書いた要件を残す。
-// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行である。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runRequirements = sqliteTable("run_requirements", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -734,7 +734,7 @@ export const runRequirements = sqliteTable("run_requirements", {
 
 // 要件のやり直し。人が、要件の確認で、注文を添えて要件を書き直させたことを残す。
 // 要件は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
-// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行である。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const requirementsRedos = sqliteTable("requirements_redos", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -754,7 +754,7 @@ export const requirementsRedos = sqliteTable("requirements_redos", {
 });
 
 // 実行ごとの設計。設計の段階を通る実行(パターンが `design_first` か `requirements_design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
-// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行である。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runDesigns = sqliteTable("run_designs", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -780,7 +780,7 @@ export const runDesigns = sqliteTable("run_designs", {
 });
 
 // 設計に添える、画面の見本。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。
-// 実行ごとに1行で、足すだけで書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行で、足すだけで書き換えない。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 // 設計の JSON に入れないのは、実行の一覧を読むたびに、数万文字の HTML を運ばないため。
 export const runDesignMockups = sqliteTable("run_design_mockups", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -809,7 +809,7 @@ export const runDesignMockups = sqliteTable("run_design_mockups", {
 
 // 設計の反証。設計を書いた後に、別のエージェントが反論し、設計のエージェントが答えたことを残す。
 // 実行ごとに1行である。反証の前の設計を書いた時点で足し(`drafted`)、反論を受け取ったとき(`objected`)と、終えたとき(`finished`)に書き換える。
-// 止まった後に、設計を書き直さずに続けるため。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 止まった後に、設計を書き直さずに続けるため。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runDesignRefutations = sqliteTable("run_design_refutations", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -844,7 +844,7 @@ export const runDesignRefutations = sqliteTable("run_design_refutations", {
 
 // 設計のやり直し。人が、設計の確認で、注文を添えて設計を書き直させたことを残す。
 // 設計は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
-// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行である。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const designRedos = sqliteTable("design_redos", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   // 主キーなので、外部キーの子の列の索引を兼ねる。
@@ -863,9 +863,9 @@ export const designRedos = sqliteTable("design_redos", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
-// 作業項目の状態の列は、今の値の写しとして残す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクの状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
+// タスクの状態の列は、今の値の写しとして残す。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const workItemStatusChanges = sqliteTable(
   "work_item_status_changes",
   {
@@ -887,7 +887,7 @@ export const workItemStatusChanges = sqliteTable(
     actor: text("actor").notNull(),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
     index("work_item_status_changes_work_item_id_idx").on(table.workItemId),
     index("work_item_status_changes_run_id_idx").on(table.runId),
   ],
@@ -896,7 +896,7 @@ export const workItemStatusChanges = sqliteTable(
 // 確認待ちの PR に出した修正依頼。PR を作った実行(`origin_run_id`)ごとに数える。
 // 依頼の中身は、`change_request_entries` が持つ。
 // 実行を始めるまでは `run_id` が NULL で、始めた修正の実行を `run_id` で指す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const changeRequests = sqliteTable(
   "change_requests",
   {
@@ -905,7 +905,7 @@ export const changeRequests = sqliteTable(
     workItemId: text("work_item_id")
       .notNull()
       .references(() => workItems.id),
-    // PR を作った実行。同じ作業項目の別の実行ではなく、この実行の PR への依頼として数える。
+    // PR を作った実行。同じタスクの別の実行ではなく、この実行の PR への依頼として数える。
     originRunId: text("origin_run_id")
       .notNull()
       .references(() => runs.id),
@@ -917,13 +917,13 @@ export const changeRequests = sqliteTable(
     withdrawnAt: integer("withdrawn_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめと、
+    // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの外部キーの確かめと、
     // PR を作った実行ごとの数え上げが、表を総なめにしないため。
     index("change_requests_work_item_id_idx").on(table.workItemId),
     index("change_requests_origin_run_id_idx").on(table.originRunId),
     // 実行を指す列は、1つの実行に1つの依頼だけを許す。NULL は重ならない。
     uniqueIndex("change_requests_run_id_unique").on(table.runId),
-    // 並んでいる依頼(実行を始めておらず、取り下げていない)は、作業項目ごとに1件までにする。
+    // 並んでいる依頼(実行を始めておらず、取り下げていない)は、タスクごとに1件までにする。
     // ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
     // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
     uniqueIndex("change_requests_queued_work_item_unique")
@@ -934,7 +934,7 @@ export const changeRequests = sqliteTable(
 
 // 確認待ちの PR の、CI の失敗と、ファクトリーがしたことの記録。PR を作った実行(`origin_run_id`)と、先頭のコミットの組ごとに1行。
 // CI のログの文は持たない。リポジトリのコードが書く文字列を、残さないため。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const ciRepairs = sqliteTable(
   "ci_repairs",
   {
@@ -979,7 +979,7 @@ export const ciRepairs = sqliteTable(
 
 // 修正依頼の中身。人が頼んだことを、1件1行で持つ。依頼(`change_requests`)は、1つ以上の行を持つ。
 // 画面と CLI で打った依頼は `screen` の1行になる。GitHub のコメントから受け取った依頼は、コメントごとに1行になる。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const changeRequestEntries = sqliteTable(
   "change_request_entries",
   {
@@ -1017,7 +1017,7 @@ export const changeRequestEntries = sqliteTable(
     repliedAt: integer("replied_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
     index("change_request_entries_change_request_id_idx").on(
       table.changeRequestId,
     ),
@@ -1025,8 +1025,8 @@ export const changeRequestEntries = sqliteTable(
 );
 
 // レビューの指摘の依頼の中身(種別 `review_finding`)の出どころ。中身1件につき1行まで。
-// 指摘の本文は、中身(`change_request_entries.body`)にある。ここには、レビューの項目を消した後も、依頼が読めるように、指摘の写しを持つ。
-// レビューの実行を指す列は、レビューの項目を完全に消すときに NULL にする。中身を消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 指摘の本文は、中身(`change_request_entries.body`)にある。ここには、レビューのタスクを消した後も、依頼が読めるように、指摘の写しを持つ。
+// レビューの実行を指す列は、レビューのタスクを完全に消すときに NULL にする。中身を消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const reviewFindingHandoffs = sqliteTable(
   "review_finding_handoffs",
   {
@@ -1034,7 +1034,7 @@ export const reviewFindingHandoffs = sqliteTable(
     entryId: text("entry_id")
       .primaryKey()
       .references(() => changeRequestEntries.id),
-    // 指摘が書かれたレビューの実行。レビューの項目を完全に消した後は NULL。
+    // 指摘が書かれたレビューの実行。レビューのタスクを完全に消した後は NULL。
     reviewRunId: text("review_run_id").references(() => runs.id),
     // レビュー報告の中での指摘の位置。0 から数える。
     findingIndex: integer("finding_index").notNull(),
@@ -1087,7 +1087,7 @@ export const reviewHandoffs = sqliteTable("review_handoffs", {
 
 // GitHub のコメントの受け取りの記録。ファクトリーが見たコメントを、1件1行で持つ。
 // 受け取ったコメントも、見送ったコメントも、同じ種別と ID の行を二度と足さない。取り下げた依頼のコメントも、行を残す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const githubComments = sqliteTable(
   "github_comments",
   {
@@ -1106,7 +1106,7 @@ export const githubComments = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.kind, table.githubNodeId] }),
-    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクと実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。
     index("github_comments_origin_run_id_idx").on(table.originRunId),
   ],
 );
@@ -1114,7 +1114,7 @@ export const githubComments = sqliteTable(
 // GitHub への返信の投稿の記録。依頼の中身への返信は、中身ごとに1行になる。
 // 実行が失敗か中止で終わったときの、PR への1つの知らせは、依頼ごとに1行になり、`entry_id` が NULL になる。
 // 行を足すのは、GitHub を呼ぶ前である。呼んだ結果は、同じ行に書く。結果を書く前に止まった行は、結果が分からないものとして、試し直さない。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const githubPosts = sqliteTable(
   "github_posts",
   {
@@ -1149,7 +1149,7 @@ export const githubPosts = sqliteTable(
     resolveUpdatedAt: integer("resolve_updated_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクを完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
     index("github_posts_change_request_id_idx").on(table.changeRequestId),
     // 中身ごとに1行まで。NULL は重ならない。
     uniqueIndex("github_posts_entry_id_unique").on(table.entryId),
@@ -1163,8 +1163,8 @@ export const githubPosts = sqliteTable(
 
 // 入力待ちの止まり。実行が行き詰まって、作業のフォルダを残したまま人の補足を待つときに、1件1行で足す。
 // 1つの実行に、止まりは1つ(`run_id` が一意)。1つの続きの実行は、1つの止まりだけから始まる(`continuation_run_id` が一意)。
-// 続きの実行を始めるか、やり直して閉じる(`closed_at`)までが「開いた」止まりで、作業項目に1つまで持つ。
-// 止まりの行は、作業項目を完全に消すときまで残す。実行の行を指すので、実行より先に消す(docs/development/database.md の「削除」)。
+// 続きの実行を始めるか、やり直して閉じる(`closed_at`)までが「開いた」止まりで、タスクに1つまで持つ。
+// 止まりの行は、タスクを完全に消すときまで残す。実行の行を指すので、実行より先に消す(docs/development/database.md の「削除」)。
 export const inputRequests = sqliteTable(
   "input_requests",
   {
@@ -1198,14 +1198,14 @@ export const inputRequests = sqliteTable(
     closedAt: integer("closed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの外部キーの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。タスクを完全に消すときの外部キーの確かめと、タスクごとの読み出しが、表を総なめにしないため。
     index("input_requests_work_item_id_idx").on(table.workItemId),
     // 実行を指す2つの列は、1つの実行に1つの止まりだけを許す。NULL は重ならない。
     uniqueIndex("input_requests_run_id_unique").on(table.runId),
     uniqueIndex("input_requests_continuation_run_id_unique").on(
       table.continuationRunId,
     ),
-    // 開いた止まり(続きの実行を始めておらず、閉じてもいない)は、作業項目ごとに1件までにする。
+    // 開いた止まり(続きの実行を始めておらず、閉じてもいない)は、タスクごとに1件までにする。
     // 実行が止まるときに、開いた止まりが残っていれば、書き込みごと断る。
     // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
     uniqueIndex("input_requests_open_work_item_unique")
@@ -1217,9 +1217,9 @@ export const inputRequests = sqliteTable(
 );
 
 // ファクトリーが扱いを決めた Issue。1つの Issue に1行まで。
-// 作業項目にした Issue(`added`)は、二度と足さない。ラベルを外して付け直しても、作業項目を消しても、行は残す。
+// タスクにした Issue(`added`)は、二度と足さない。ラベルを外して付け直しても、タスクを消しても、行は残す。
 // 断った Issue(`declined`)は、ラベルを付け直したときだけ、確かめ直して行を書き換える(domain の `shouldJudgeIssue`)。
-// 作業項目を完全に消すときは、先にこの表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
 export const githubIssues = sqliteTable(
   "github_issues",
   {
@@ -1233,21 +1233,21 @@ export const githubIssues = sqliteTable(
     number: integer("number").notNull(),
     // Issue の URL。GitHub が返した値のまま持つ。
     url: text("url").notNull(),
-    // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
+    // 扱い。`added`(タスクにした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
     disposition: text("disposition").notNull(),
-    // 断った理由。値は domain が決め(`IssueDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
+    // 断った理由。値は domain が決め(`IssueDeclineReason`)、CHECK を付けない。タスクにした行は NULL。
     declineReason: text("decline_reason"),
     // 確かめたラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     labeledAt: integer("labeled_at", { mode: "timestamp_ms" }),
-    // 作業項目にした行の、作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
-    // 作業項目を完全に消した後と、断った行は NULL。
+    // タスクにした行の、タスク。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // タスクを完全に消した後と、断った行は NULL。
     workItemId: text("work_item_id").references(() => workItems.id),
     // 扱いを最後に決めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
-    // 作業項目にした行では、足す文を GitHub から読んだ時刻である。
+    // タスクにした行では、足す文を GitHub から読んだ時刻である。
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
-    // 作業項目にしたことの知らせ(Issue へのコメント)を、終えた時刻。UTC のミリ秒。DB の既定値は付けない。
+    // タスクにしたことの知らせ(Issue へのコメント)を、終えた時刻。UTC のミリ秒。DB の既定値は付けない。
     // 書けたときと、書けたか分からないまま試し直さないと決めたときに書く。NULL の間は、回ごとに試す。
-    // 知らせを足す前に作業項目にした行は、足した時刻と同じにして、さかのぼって書かない。
+    // 知らせを足す前にタスクにした行は、足した時刻と同じにして、さかのぼって書かない。
     addedNoticeAt: integer("added_notice_at", { mode: "timestamp_ms" }),
     // 断った理由を、ラベルを付けた本人に知らせるか。値は use case が決める(本人のラベルで、24時間以内に付けられ、理由が文を持つとき)。
     // 知らせる理由の、知らせ終えたものは、`github_issue_notices` が持つ。
@@ -1267,13 +1267,13 @@ export const githubIssues = sqliteTable(
     latestCommentAt: integer("latest_comment_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    // 作業項目と Issue は1対1にする。NULL は重ならない。
+    // タスクと Issue は1対1にする。NULL は重ならない。
     uniqueIndex("github_issues_work_item_id_unique").on(table.workItemId),
   ],
 );
 
-// ラベルを付けた PR の扱いの記録。PR 1つにつき1行で、ファクトリーがレビューの項目にした PR と、断った PR を持つ。
-// 作業項目を完全に消すときは、先に `pull_request_reviews` の行を消し、この表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
+// ラベルを付けた PR の扱いの記録。PR 1つにつき1行で、ファクトリーがレビューのタスクにした PR と、断った PR を持つ。
+// タスクを完全に消すときは、先に `pull_request_reviews` の行を消し、この表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
 export const githubPullRequests = sqliteTable(
   "github_pull_requests",
   {
@@ -1291,7 +1291,7 @@ export const githubPullRequests = sqliteTable(
     trigger: text("trigger").notNull(),
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
-    // ラベルを付けた(同意した)ときの PR の先頭のコミット。作業項目にした行は、必ず持つ。断った行は NULL。
+    // ラベルを付けた(同意した)ときの PR の先頭のコミット。タスクにした行は、必ず持つ。断った行は NULL。
     // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`judgeReviewMode`)。ラベルを付け直すと、書き換わる。
     headShaAtLabel: text("head_sha_at_label"),
     // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。
@@ -1303,18 +1303,18 @@ export const githubPullRequests = sqliteTable(
     // `relabel_pending_at` を書いたときに、同意する先頭のコミット。再レビューを始めるときに、`head_sha_at_label` に書く。
     // 付け直しのラベルから、読むまでが `REVIEW_CONSENT_WINDOW_MS` を超えていれば NULL(同意にならない)。`relabel_pending_at` が NULL なら NULL。
     relabelHeadSha: text("relabel_head_sha"),
-    // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
+    // 扱い。`added`(タスクにした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
     disposition: text("disposition").notNull(),
-    // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
+    // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。タスクにした行は NULL。
     declineReason: text("decline_reason"),
-    // 作業項目にした行の、作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
-    // 作業項目を完全に消した後と、断った行は NULL。
+    // タスクにした行の、タスク。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // タスクを完全に消した後と、断った行は NULL。
     workItemId: text("work_item_id").references(() => workItems.id),
     // 扱いを最後に決めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
-    // 作業項目と PR は1対1にする。NULL は重ならない。
+    // タスクと PR は1対1にする。NULL は重ならない。
     uniqueIndex("github_pull_requests_work_item_id_unique").on(
       table.workItemId,
     ),
@@ -1561,7 +1561,7 @@ export const githubIssueNotices = sqliteTable(
   (table) => [primaryKey({ columns: [table.githubNodeId, table.reason] })],
 );
 
-// 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、サブ項目がすべて完了したときに、完了と同じトランザクションで足す。
+// 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、サブタスクがすべて完了したときに、完了と同じトランザクションで足す。
 // PR のマージで完了した後に残った Issue を、人が閉じると選んだときも足す。あきらめた予定があれば、同じ行を入れ直す。
 // 人が閉じないと選んだときは、足さない。Issue の行は消さないので、この表の行も消さない。
 export const githubIssueClosures = sqliteTable("github_issue_closures", {
@@ -1582,7 +1582,7 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   reason: text("reason").notNull().default("no_change_needed"),
 });
 
-// マージで完了した項目の、元の Issue が開いたまま残っていないかの記録。Issue 1つにつき1行で、見張りが初めて読んだときに足す。
+// マージで完了したタスクの、元の Issue が開いたまま残っていないかの記録。Issue 1つにつき1行で、見張りが初めて読んだときに足す。
 // Issue の行は消さないので、この表の行も消さない。
 export const githubIssueLeftovers = sqliteTable("github_issue_leftovers", {
   // 確かめた Issue。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -1623,23 +1623,23 @@ export const replyPosting = sqliteTable("reply_posting", {
 });
 
 // 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。片付けたら行を消す。
-// 作業項目を完全に消して実行の行が消えた後も残すので、外部キーを付けない。
+// タスクを完全に消して実行の行が消えた後も残すので、外部キーを付けない。
 export const runCleanups = sqliteTable("run_cleanups", {
   runId: text("run_id").primaryKey(),
   // worktree を作った複製の、リポジトリの正式な表記(owner/name)。
   repository: text("repository").notNull(),
   branch: text("branch").notNull(),
-  // 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消した作業項目の実行だけが真。
+  // 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消したタスクの実行だけが真。
   removeRunFolder: integer("remove_run_folder", { mode: "boolean" }).notNull(),
   // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// ファクトリーが足した、改善の提案(繰り返す失敗を直す作業項目)の元になった失敗。提案1つにつき1行で、作業項目と同じトランザクションで足す。
-// 指示の見直しの項目は、`source` が同じ `improvement` でも、行を持たない。提案は、`source` ではなく、この表の行で数える。
-// 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度提案してよいかを決めるために持つ。作業項目を完全に消すときに、この行も消す。
+// ファクトリーが足した、改善の提案(繰り返す失敗を直すタスク)の元になった失敗。提案1つにつき1行で、タスクと同じトランザクションで足す。
+// 指示の見直しのタスクは、`source` が同じ `improvement` でも、行を持たない。提案は、`source` ではなく、この表の行で数える。
+// 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度提案してよいかを決めるために持つ。タスクを完全に消すときに、この行も消す。
 export const improvementProposals = sqliteTable("improvement_proposals", {
-  // 提案の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 提案のタスク。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   workItemId: text("work_item_id")
     .primaryKey()
     .references(() => workItems.id),
@@ -1653,8 +1653,8 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 指示の見直しを、もう知らせたモデルの名前。名前1つにつき1行で、見直しの作業項目と同じトランザクションで足す。
-// 同じ名前で、もう一度知らせないために持つ。作業項目への外部キーは持たない。作業項目を完全に消しても、知らせ済みの名前を残すため。
+// 指示の見直しを、もう知らせたモデルの名前。名前1つにつき1行で、見直しのタスクと同じトランザクションで足す。
+// 同じ名前で、もう一度知らせないために持つ。タスクへの外部キーは持たない。タスクを完全に消しても、知らせ済みの名前を残すため。
 // 表を足したときに `run_launches` にあった名前は、知らせずに、マイグレーションが入れた。
 export const reviewedModels = sqliteTable("reviewed_models", {
   // 起動の記録にある、モデルの完全な名前。
@@ -1663,16 +1663,16 @@ export const reviewedModels = sqliteTable("reviewed_models", {
   recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
-// 同じ PR を、もう一度監査しないことと、1日に抜き取った数を数えるために持つ。作業項目を完全に消すときに、この行も消す。
+// ファクトリーが足した、監査(`source` が `audit` のタスク)が見直す、マージされた PR。監査1つにつき1行で、タスクと同じトランザクションで足す。
+// 同じ PR を、もう一度監査しないことと、1日に抜き取った数を数えるために持つ。タスクを完全に消すときに、この行も消す。
 export const audits = sqliteTable(
   "audits",
   {
-    // 監査の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 監査のタスク。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     workItemId: text("work_item_id")
       .primaryKey()
       .references(() => workItems.id),
-    // 見直す PR を作った実行。外部キーにしない。PR を作った作業項目を、先に完全に消しても、監査は残るため。
+    // 見直す PR を作った実行。外部キーにしない。PR を作ったタスクを、先に完全に消しても、監査は残るため。
     runId: text("run_id").notNull(),
     // 見直すマージのコミット。足した時点の `runs.merge_commit_sha` を写す。
     mergeCommitSha: text("merge_commit_sha").notNull(),
@@ -1697,7 +1697,7 @@ export const audits = sqliteTable(
 
 // 監査の指摘が挙げた、ファクトリーの改善案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
 // 案1つにつき1行。番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
-// 案は、作業項目と別に残す。監査の項目を完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
+// 案は、タスクと別に残す。監査のタスクを完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
 export const auditProposals = sqliteTable("audit_proposals", {
   number: integer("number").primaryKey({ autoIncrement: true }),
   // 整えた、1行の題。長さの上限と整え方は domain が決める(`normalizeProposalTitle`)。
@@ -1712,11 +1712,11 @@ export const auditProposals = sqliteTable("audit_proposals", {
 
 // 監査の報告の指摘1件が、改善案に当たった記録。同じ監査の同じ指摘は、1行である。
 // 監査の報告が確定するたびに、その監査の行を消して書き直す。続きの実行とやり直しで、同じ指摘を二重に数えないため。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const auditProposalSightings = sqliteTable(
   "audit_proposal_sightings",
   {
-    // 監査の作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 監査のタスク。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     workItemId: text("work_item_id")
       .notNull()
       .references(() => workItems.id),
@@ -1735,32 +1735,32 @@ export const auditProposalSightings = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.workItemId, table.findingIndex] }),
-    // 外部キーの子の列に索引を置く。案ごとの数え方が、表を総なめにしないため。作業項目の側は、主キーの先頭が兼ねる。
+    // 外部キーの子の列に索引を置く。案ごとの数え方が、表を総なめにしないため。タスクの側は、主キーの先頭が兼ねる。
     index("audit_proposal_sightings_proposal_number_idx").on(
       table.proposalNumber,
     ),
   ],
 );
 
-// 改善案から足した作業項目の、結び。人が案の行の「作業項目を足す」から足したときだけ、作業項目と同じトランザクションで1行書く。
+// 改善案から足したタスクの、結び。人が案の行の「タスクを足す」から足したときだけ、タスクと同じトランザクションで1行書く。
 // 案の扱い(`audit_proposals.treatment`)は、この結びで変えない。案は、結びがなくても、ほかの手段で直されうる。
-// 1つの案に、結んだ項目は何件でもある。行には、いちばん新しい、生きている項目を出す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
+// 1つの案に、結んだタスクは何件でもある。行には、いちばん新しい、生きているタスクを出す。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
 export const auditProposalWorkItems = sqliteTable(
   "audit_proposal_work_items",
   {
-    // 足した作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 足したタスク。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     workItemId: text("work_item_id")
       .primaryKey()
       .references(() => workItems.id),
     proposalNumber: integer("proposal_number")
       .notNull()
       .references(() => auditProposals.number),
-    // 足した時刻。UTC のミリ秒。DB の既定値は付けない。作業項目の登録日時と同じにする。
+    // 足した時刻。UTC のミリ秒。DB の既定値は付けない。タスクの登録日時と同じにする。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
-    // 外部キーの子の列に索引を置く。案ごとに、結んだ項目を探す問い合わせが、表を総なめにしないため。
+    // 外部キーの子の列に索引を置く。案ごとに、結んだタスクを探す問い合わせが、表を総なめにしないため。
     index("audit_proposal_work_items_proposal_number_idx").on(
       table.proposalNumber,
     ),
@@ -1839,7 +1839,7 @@ export const factorySettings = sqliteTable("factory_settings", {
   parallelWrites: integer("parallel_writes").notNull().default(1),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
-  // 改善案から作る作業項目の行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
+  // 改善案から作るタスクの行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
   // 外部キーにしない。プロダクトを完全に消すか、リポジトリを外した後も、値は残り、使う場面で行き先がないものとして扱うため。
   // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
   auditItemProductId: text("audit_item_product_id"),
@@ -1896,7 +1896,7 @@ export const settingChanges = sqliteTable(
 
 // 離席の記録。1離席につき1行で、始めるときに足し、終えるときに終わりの列を書く。
 // 開いた行(`ended_at` が NULL)は、たかだか1つである。DB の部分一意索引が守る。
-// 項目と実行の ID は、JSON の文字列で持ち、外部キーにしない。作業項目を完全に消した後も、離席の記録は残し、要約から落とす。
+// タスクと実行の ID は、JSON の文字列で持ち、外部キーにしない。タスクを完全に消した後も、離席の記録は残し、要約から落とす。
 export const awayPeriods = sqliteTable(
   "away_periods",
   {
@@ -1912,7 +1912,7 @@ export const awayPeriods = sqliteTable(
     // 離席が自動進行を入れたときの、`setting_changes` の行の ID。入れていなければ NULL(もともと入っていた)。
     // 終えるとき、`key` が `autoRun` の最新の行がこの ID なら、切に戻す。違えば、人が操作したので触らない。
     autoRunChangeId: integer("auto_run_change_id"),
-    // 始めたときに、人の番だった項目の ID の JSON 配列。離席の間に番になった項目を決めるために持つ。
+    // 始めたときに、人の番だったタスクの ID の JSON 配列。離席の間に番になったタスクを決めるために持つ。
     turnsAtStart: text("turns_at_start").notNull(),
     // 始めたときに終わっていなかった実行の、ID と費用(米ドル)の JSON オブジェクト。離席の間の費用を、差で出すために持つ。
     costsAtStart: text("costs_at_start").notNull(),
@@ -1923,7 +1923,7 @@ export const awayPeriods = sqliteTable(
     // 終えたときのサーバーの版。
     endTag: text("end_tag"),
     endCommit: text("end_commit"),
-    // 終えたときに、人の番だった項目と、その時刻の JSON 配列。並びは、要約の並びである。終えるまでは NULL。
+    // 終えたときに、人の番だったタスクと、その時刻の JSON 配列。並びは、要約の並びである。終えるまでは NULL。
     turns: text("turns"),
     // 離席の期間にファクトリーが作業した時間(ミリ秒)。終えるまでは NULL。
     workMs: integer("work_ms"),
@@ -1933,7 +1933,7 @@ export const awayPeriods = sqliteTable(
     limitedMs: integer("limited_ms"),
     // 離席の間に流れた定期の確認の、結果ごとの件数の JSON 配列。例: `[{"outcome":"passed","count":2}]`
     // 結果の行は件数を超えると消えるので、要約を開き直しても合うよう、終えるときに数えて残す。
-    // 終えるまでと、1件も流れなかった離席と、前の項目を待った回(`previous_open`)だけだった離席は NULL。
+    // 終えるまでと、1件も流れなかった離席と、前のタスクを待った回(`previous_open`)だけだった離席は NULL。
     // 終えるときに結果を読めなかった離席と、この列のない版で終えた離席も NULL。
     scheduledChecks: text("scheduled_checks"),
   },
@@ -1948,9 +1948,9 @@ export const awayPeriods = sqliteTable(
   ],
 );
 
-// 作業項目の分割。人が、分ける案のある設計を承認して、作業項目をサブ項目に分けたことを残す。
-// 親ごとに1行である。親はサブ項目がすべて完了するのを待つ(`awaiting_children`)。
-// 作業項目を完全に消すときは、先にこの表とサブ項目の表の行を消す(docs/development/database.md の「削除」)。
+// タスクの分割。人が、分ける案のある設計を承認して、タスクをサブタスクに分けたことを残す。
+// 親ごとに1行である。親はサブタスクがすべて完了するのを待つ(`awaiting_children`)。
+// タスクを完全に消すときは、先にこの表とサブタスクの表の行を消す(docs/development/database.md の「削除」)。
 export const workItemSplits = sqliteTable(
   "work_item_splits",
   {
@@ -1971,7 +1971,7 @@ export const workItemSplits = sqliteTable(
   (table) => [index("work_item_splits_run_id_idx").on(table.runId)],
 );
 
-// 分割のサブ項目。分けたときに足したサブ項目ごとに1行である。
+// 分割のサブタスク。分けたときに足したサブタスクごとに1行である。
 export const workItemSplitChildren = sqliteTable(
   "work_item_split_children",
   {
@@ -1983,13 +1983,13 @@ export const workItemSplitChildren = sqliteTable(
     parentId: text("parent_id")
       .notNull()
       .references(() => workItemSplits.parentId),
-    // サブ項目の順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
+    // サブタスクの順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
     order: integer("order").notNull(),
-    // サブ項目の着手を止める、前のサブ項目(ブロック元)の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
+    // サブタスクの着手を止める、前のサブタスク(ブロック元)の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
     dependsOn: text("depends_on").notNull(),
-    // サブ項目が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
+    // サブタスクが受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
     criteria: text("criteria").notNull(),
-    // サブ項目が PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
+    // サブタスクが PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
     arrivedBaseSha: text("arrived_base_sha"),
     arrivedHeadSha: text("arrived_head_sha"),
   },
@@ -2058,8 +2058,8 @@ export const scheduledCheckCleanups = sqliteTable("scheduled_check_cleanups", {
   repository: text("repository").notNull(),
 });
 
-// 定期の確認が見つけた問題。足した作業項目1つにつき、1行である。前と同じ問題かと、前の項目が終わったかを確かめるために残す。
-// 流し方の行ではなく、登録(リポジトリと名前)に結ぶ。流し方を消して決め直しても、同じ登録の項目を重ねて足さないため。
+// 定期の確認が見つけた問題。足したタスク1つにつき、1行である。前と同じ問題かと、前のタスクが終わったかを確かめるために残す。
+// 流し方の行ではなく、登録(リポジトリと名前)に結ぶ。流し方を消して決め直しても、同じ登録のタスクを重ねて足さないため。
 export const scheduledCheckProblems = sqliteTable(
   "scheduled_check_problems",
   {
@@ -2070,7 +2070,7 @@ export const scheduledCheckProblems = sqliteTable(
       .references(() => repositories.id),
     // 登録の名前。
     name: text("name").notNull(),
-    // 足した作業項目。人が見送った項目を完全に消した後は NULL。
+    // 足したタスク。人が見送ったタスクを完全に消した後は NULL。
     workItemId: text("work_item_id").references(() => workItems.id),
     // 比べる文(domain の `comparableProblem`)の SHA-256。出力そのものは残さない。
     fingerprint: text("fingerprint").notNull(),
@@ -2106,7 +2106,7 @@ export const scheduledCheckResults = sqliteTable(
     // 動かせなかった訳。ほかの結果では NULL。語は `scheduled-check-failure.ts` が決める。
     reason: text("reason"),
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
-    // 足した作業項目。足していないか、項目を完全に消した後は NULL。
+    // 足したタスク。足していないか、タスクを完全に消した後は NULL。
     workItemId: text("work_item_id").references(() => workItems.id),
   },
   (table) => [
@@ -2118,8 +2118,8 @@ export const scheduledCheckResults = sqliteTable(
   ],
 );
 
-// 作業項目に付けた画像。中身も DB に置く。項目と1つのトランザクションで書き、DB の退避だけで画像も戻るようにするため。
-// 書くのは項目を足す処理だけ、消すのは1枚を外す操作と完全な削除だけである。書き換えない。
+// タスクに付けた画像。中身も DB に置く。タスクと1つのトランザクションで書き、DB の退避だけで画像も戻るようにするため。
+// 書くのはタスクを足す処理だけ、消すのは1枚を外す操作と完全な削除だけである。書き換えない。
 export const workItemImages = sqliteTable(
   "work_item_images",
   {

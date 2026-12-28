@@ -41,7 +41,7 @@ test("a screen without a diagram does not load the tool that draws it", async ({
   const loaded: string[] = [];
   page.on("request", (request) => loaded.push(new URL(request.url()).pathname));
 
-  await openScreen(page, "/docs/work-items", "作業項目の流れ");
+  await openScreen(page, "/docs/work-items", "タスクの流れ");
 
   expect(loaded).not.toContain(WORKER_PATH);
 });

@@ -39,7 +39,7 @@ async function read(
     readonly recording?: RunRecording | undefined;
   } = {},
 ) {
-  // 展開は、`undefined` を明示した項目も上書きする。項目や実行がない場合を渡すため。
+  // 展開は、`undefined` を明示したタスクも上書きする。タスクや実行がない場合を渡すため。
   const given = { item: ITEM, run: RUN, recording: RECORDED, ...options };
   const opened: string[] = [];
   const video = await createReadRecording({

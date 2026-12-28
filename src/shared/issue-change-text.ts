@@ -18,10 +18,10 @@ type IssueChangesText = {
 };
 
 /**
- * 説明の変化を、作業項目に取り込む方法。
+ * 説明の変化を、タスクに取り込む方法。
  *
  * - `edit`: 説明を編集する
- * - `request`: 確認待ちの PR の項目が、「修正依頼・質問」で伝える
+ * - `request`: 確認待ちの PR のタスクが、「修正依頼・質問」で伝える
  * - `redo`: 結果が出た調査が、やり直してから説明を編集する(結果が出た後は、説明を変えられない)
  */
 export type IssueChangeTakeIn = "edit" | "request" | "redo";
@@ -90,10 +90,10 @@ export function issueChangeTitle(changes: {
 /**
  * 詳細に出す、元の Issue の変化の知らせ。
  *
- * 題は、何が変わったかを言う。説明は、作業項目の説明が自動では変わらないことと、取り込み方を言う。
+ * 題は、何が変わったかを言う。説明は、タスクの説明が自動では変わらないことと、取り込み方を言う。
  *
  * @param changes 詳細の応答の、元の Issue の変化。
- * @param takeIn 取り込み方。項目の状態が決める。
+ * @param takeIn 取り込み方。タスクの状態が決める。
  * @returns 題と説明。
  */
 export function issueChangeNotice(
@@ -102,7 +102,7 @@ export function issueChangeNotice(
 ): { readonly title: string; readonly detail: string } {
   return {
     title: titleOf(changes.bodyEditedAt !== null, changes.newComments),
-    detail: `作業項目の説明は自動では変わりません。${TAKE_IN_TEXT[takeIn]}`,
+    detail: `タスクの説明は自動では変わりません。${TAKE_IN_TEXT[takeIn]}`,
   };
 }
 

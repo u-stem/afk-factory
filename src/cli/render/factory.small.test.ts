@@ -108,7 +108,7 @@ describe("renderStatus", () => {
     const state = withAutoRun({ idleReason: "nothing_to_start" });
 
     expect(render(state, MARKED)[2]).toBe(
-      "  - 休んでいます  着手できる作業項目はありません",
+      "  - 休んでいます  着手できるタスクはありません",
     );
   });
 
@@ -294,7 +294,7 @@ describe("renderStatus", () => {
     const state = withAutoRun({ idleReason: "nothing_to_start" });
 
     expect(render(state, { ...PLAIN, style: createStyle(true) })[2]).toBe(
-      "  \u001b[2m-\u001b[22m \u001b[1m休んでいます\u001b[22m  \u001b[2m着手できる作業項目はありません\u001b[22m",
+      "  \u001b[2m-\u001b[22m \u001b[1m休んでいます\u001b[22m  \u001b[2m着手できるタスクはありません\u001b[22m",
     );
   });
 });

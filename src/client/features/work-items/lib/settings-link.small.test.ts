@@ -5,7 +5,7 @@ import {
   type SettingsTargetItem,
 } from "@/client/features/work-items/lib/settings-link";
 
-// 設定の画面で解く、着手できない項目。テストごとに、見たい欄だけを上書きする。
+// 設定の画面で解く、着手できないタスク。テストごとに、見たい欄だけを上書きする。
 function blocked(overrides: Partial<SettingsTargetItem> = {}) {
   return {
     status: "todo",

@@ -48,7 +48,7 @@ export type LeftoverClosableDeps = Pick<
  * PR を作った実行が持つリポジトリの ID を先に使い、なければ、登録した行の ID で補う。登録した行は、マージの後に、外されたり、付け替えられたりするため。
  *
  * @param target 元の Issue を確かめる対象。
- * @param deps 作業項目、元の Issue、分けたサブ項目の親、リポジトリの行を読む保存先。
+ * @param deps タスク、元の Issue、分けたサブタスクの親、リポジトリの行を読む保存先。
  */
 export function isLeftoverClosable(
   { workItemId, pullRequest }: IssueLeftoverTarget,
@@ -69,7 +69,7 @@ export function isLeftoverClosable(
 }
 
 /**
- * 対象の項目の知らせを読む。一覧と詳細が、同じ決まりで出すための関数である。
+ * 対象のタスクの知らせを読む。一覧と詳細が、同じ決まりで出すための関数である。
  *
  * @param target 元の Issue を確かめる対象。
  * @param deps PR の本文の控えを引く保存先と、閉じてよいかを決めるのに読む保存先。

@@ -114,7 +114,7 @@ type Step<T> =
 type PostTarget = {
   readonly review: PostableReview;
   readonly postId: string;
-  /** 項目に効いているプロダクト。項目かプロダクトがなければ null。 */
+  /** タスクに効いているプロダクト。タスクかプロダクトがなければ null。 */
   readonly productId: string | null;
   /** ログに書く、PR の表記(`owner/name#番号`)。 */
   readonly where: string;
@@ -246,7 +246,7 @@ function fallbackOf(
  * - レビューを作る書き込みは、結果が分からなければ、書かれていないと確かめるまで、書き直さない。
  * - ログには、固定の文と、ID と区分だけを書く。レビューの本文と、見つかった値は書かない。
  *
- * @param deps 設定、投稿の記録、PR とレビューの ports、秘密の値の走査、作業項目とプロダクト、この Mac の名前、時刻と待ちと ID の ports。
+ * @param deps 設定、投稿の記録、PR とレビューの ports、秘密の値の走査、タスクとプロダクト、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
  * @returns 1回分の投稿を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
@@ -262,9 +262,9 @@ export function createPostPullRequestReviews(deps: {
   readonly local: LocalNames;
   /** エージェントの Markdown を、GitHub に書く文にする。 */
   readonly markdown: PostTextPreparer;
-  /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューの項目を完了にする。投げない。 */
+  /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューのタスクを完了にする。投げない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "complete">;
-  /** 元の項目の修正に渡さずに残る指摘を答える。本文に、件数と理由を書くため。 */
+  /** 元のタスクの修正に渡さずに残る指摘を答える。本文に、件数と理由を書くため。 */
   readonly unhandedFindings: FindUnhandedFindings;
   /** 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。回の初めの後始末で流す。投げない。 */
   readonly resolveThreads: ResolveSettledReviewThreads;
@@ -298,7 +298,7 @@ export function createPostPullRequestReviews(deps: {
     return failure === "gh_rate_limited" ? "backoff" : "later";
   }
 
-  // 本文の関所。指摘を元の項目に渡す段と、同じものを使う(`createReviewTextGate`)。
+  // 本文の関所。指摘を元のタスクに渡す段と、同じものを使う(`createReviewTextGate`)。
   // 秘密の値の走査を通した文は、レビューの ID と PR の先頭で覚え、次の回に走査し直さない。
   const textGate = createReviewTextGate({
     markdown: deps.markdown,

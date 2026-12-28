@@ -32,7 +32,7 @@ function at(hour: number): Date {
   return new Date(Date.UTC(2026, 11, 20, hour));
 }
 
-// 項目を足す。`hour` を渡すと、その時刻に終わったことにする。
+// タスクを足す。`hour` を渡すと、その時刻に終わったことにする。
 function add(
   id: string,
   options: {
@@ -62,7 +62,7 @@ function add(
   );
 }
 
-// 足してある項目を、親とサブ項目に分けたことにする。
+// 足してあるタスクを、親とサブタスクに分けたことにする。
 function split(parentId: string, childIds: readonly string[]) {
   createSqliteRunRepository(db).add({
     extensionRepository: null,

@@ -265,7 +265,7 @@ function designsOf({ word, body }: Sample) {
   );
 }
 
-// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けたサブ項目の実行がある。
+// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けたサブタスクの実行がある。
 function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   const requirements = [
     [],
@@ -283,10 +283,10 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
       designs.map((second) => [...first, ...second]),
     ),
     [UNREADABLE_PARENT_PLAN],
-    // 分けたサブ項目の実行。自分の文書は持たず、親の要件と設計を持つ。
+    // 分けたサブタスクの実行。自分の文書は持たず、親の要件と設計を持つ。
     ...requirementsOf(sample).flatMap((parent) =>
       designsOf(sample).flatMap((design) => {
-        // すべての節が当てはまるサブ項目と、どの節も当てはまらないサブ項目。
+        // すべての節が当てはまるサブタスクと、どの節も当てはまらないサブタスク。
         return [DESIGN_SECTION_KINDS, []].flatMap((sections) => {
           const [plan] = parentPlan(parent, design, { sections });
           return plan === undefined ? [] : [[plan]];
@@ -296,7 +296,7 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   ];
 }
 
-// 最後に着いたサブ項目に渡す、ほかのサブ項目の変更。最後に着いたサブ項目でない実行と、影響の範囲と使用箇所があるときと、ないとき。
+// 最後に着いたサブタスクに渡す、ほかのサブタスクの変更。最後に着いたサブタスクでない実行と、影響の範囲と使用箇所があるときと、ないとき。
 const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
   const { word, number, body } = sample;
   const siblings: CombinedChanges["siblings"] = [
@@ -691,7 +691,7 @@ function exceededDesign({ number }: Sample): ExceededDesignLimit[] {
   } satisfies Record<ExceededDesignLimit["field"], ExceededDesignLimit>);
 }
 
-// サブ項目に分けられない項目と、分けられる項目。
+// サブタスクに分けられないタスクと、分けられるタスク。
 const splitsOf = ({ number }: Sample) => [
   { criteriaCount: undefined, splittable: false },
   { criteriaCount: number, splittable: true },
@@ -945,7 +945,7 @@ const basisOf = (sample: Sample, given: boolean): ReviewBasis => {
     : { summary: "", outOfScope: [], openQuestions: [], design: null };
 };
 
-// PR を作った作業項目の、元の依頼。ないとき、いちばん短いとき、要件と修正依頼を持ち、上限で切ったとき。
+// PR を作ったタスクの、元の依頼。ないとき、いちばん短いとき、要件と修正依頼を持ち、上限で切ったとき。
 function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
   const { word, date } = sample;
   return [
@@ -1447,7 +1447,7 @@ export const PROMPT_TARGETS = {
       sampleNonce,
     ),
   ],
-  // 親の項目の、Issue から取り込んだ画像1枚と、渡せなかった画像。
+  // 親のタスクの、Issue から取り込んだ画像1枚と、渡せなかった画像。
   runImagesPrompt: ({ word, number }) => [
     runImagesPrompt({
       files: [

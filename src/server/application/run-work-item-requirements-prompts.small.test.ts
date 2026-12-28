@@ -264,7 +264,7 @@ describe("requirementsPrompt", () => {
 
   test("tells to base them on the item and the repository and to add no scope", () => {
     expect(prompt).toContain(
-      "作業項目の説明と、リポジトリの今の姿に基づいて書いてください。説明にない範囲を、足さないでください。",
+      "タスクの説明と、リポジトリの今の姿に基づいて書いてください。説明にない範囲を、足さないでください。",
     );
   });
 
@@ -385,7 +385,7 @@ describe("requirementsReportPrompt", () => {
 
   test("asks only for the conditions to keep that the description does not hold", () => {
     expect(requirementsReportPrompt(false)).toContain(
-      "作業項目の説明に書かれておらず、リポジトリを読んで分かったものだけを",
+      "タスクの説明に書かれておらず、リポジトリを読んで分かったものだけを",
     );
   });
 

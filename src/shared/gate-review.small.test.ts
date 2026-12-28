@@ -47,7 +47,7 @@ type Waiting = Pick<
   | "design"
 >;
 
-// 設計の確認を待っている実行。判断に使う項目だけを持つ。
+// 設計の確認を待っている実行。判断に使うタスクだけを持つ。
 function waiting(overrides: Partial<Waiting> = {}): Waiting {
   return {
     id: "run-1",

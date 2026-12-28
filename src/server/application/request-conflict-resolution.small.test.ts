@@ -110,7 +110,7 @@ function queuedWith(...entries: NewChangeRequestEntry[]): ChangeRequest {
 }
 
 type Options = {
-  /** null なら項目がない。 */
+  /** null ならタスクがない。 */
   readonly stored?: WorkItem | null;
   readonly inReview?: readonly InReviewRun[];
   /** PR が衝突していると印を付けた、PR を作った実行。省くと、`run-1`。 */

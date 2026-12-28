@@ -16,11 +16,11 @@ import {
 import { workTreeOwnerId } from "@/server/domain/run";
 
 /**
- * レビューする PR を作った作業項目の、元の依頼を読む関数。
+ * レビューする PR を作ったタスクの、元の依頼を読む関数。
  *
  * @param target レビューする PR。
- * @param reviewItemId レビューの項目の ID。
- * @returns 元の依頼。ファクトリーの記録で、PR を作った作業項目が決まらなければ null。
+ * @param reviewItemId レビューのタスクの ID。
+ * @returns 元の依頼。ファクトリーの記録で、PR を作ったタスクが決まらなければ null。
  */
 export type ReadOriginRequest = (
   target: PullRequestTarget,
@@ -28,14 +28,14 @@ export type ReadOriginRequest = (
 ) => OriginRequest | null;
 
 /**
- * レビューする PR を作った作業項目の、元の依頼を読むユースケースを作る。
+ * レビューする PR を作ったタスクの、元の依頼を読むユースケースを作る。
  *
- * どの作業項目が作った PR かは、保存した記録だけで決める(`originForHandoff`)。PR の題と本文は見ない。
- * リポジトリの GitHub の ID で確かめられない結びは、使わない。作り直したリポジトリの、無関係な項目の依頼を、物差しにしないためである。
+ * どのタスクが作った PR かは、保存した記録だけで決める(`originForHandoff`)。PR の題と本文は見ない。
+ * リポジトリの GitHub の ID で確かめられない結びは、使わない。作り直したリポジトリの、無関係なタスクの依頼を、物差しにしないためである。
  * 受け入れ条件と守る条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
- * 設計で分けたサブ項目なら、親の要件の分を足す(`withParentMeasure`)。設計も渡す(`reviewDesignOf`)。
+ * 設計で分けたサブタスクなら、親の要件の分を足す(`withParentMeasure`)。設計も渡す(`reviewDesignOf`)。
  *
- * @param deps PR を作った項目を引く関数と、分割、実行、要件、設計、修正依頼の保存先。
+ * @param deps PR を作ったタスクを引く関数と、分割、実行、要件、設計、修正依頼の保存先。
  * @returns 元の依頼を読む関数。
  */
 export function createReadOriginRequest(

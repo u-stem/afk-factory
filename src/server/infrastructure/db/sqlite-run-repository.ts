@@ -209,7 +209,7 @@ export function readLastPushedSha(
 
 // 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
-// 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ条件。
+// タスクの最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じタスクに、それより新しい実行がない実行を選ぶ条件。
 export function isLatestRunOfItem(db: AppDatabase) {
   const newer = alias(runs, "newer_runs");
   return notExists(
@@ -345,7 +345,7 @@ function toJson(value: LimitStop | Spend | null): string | null {
 /**
  * 実行に書く変更を、列の値にする。調査報告とレビュー報告と変更の要約は、JSON の文字列にする。
  *
- * 実行を書き換える3か所(ここと、作業項目の状態と一緒に書く保存先の2か所)が使う。
+ * 実行を書き換える3か所(ここと、タスクの状態と一緒に書く保存先の2か所)が使う。
  *
  * @param changes 書き換える列。送らなかった列は含めない。
  */
@@ -546,7 +546,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     listLatest(workItemIds) {
       // 空の `IN ()` は書けないので、読まずに返す。
       if (workItemIds.length === 0) return new Map();
-      // 作業項目ごとの最大の回数を1回の集計で求め、その回数の実行だけを結ぶ。
+      // タスクごとの最大の回数を1回の集計で求め、その回数の実行だけを結ぶ。
       const latest = db
         .select({
           workItemId: runs.workItemId,
@@ -569,7 +569,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(asc(runs.workItemId), asc(runs.id))
         .all()
         .map(toRunSummary);
-      // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
+      // DB は、同じタスクで回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
       // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
       return new Map(rows.map((run) => [run.workItemId, run]));
     },
@@ -586,10 +586,10 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         })
         .from(runs)
         .where(inArray(runs.workItemId, workItemIds))
-        // 項目ごとの並びは、`listByWorkItem` と同じである。
+        // タスクごとの並びは、`listByWorkItem` と同じである。
         .orderBy(desc(runs.startedAt), desc(runs.attempt))
         .all();
-      // 項目ごとの、今の PR の番号。最初に現れる行が、いちばん新しい実行である。
+      // タスクごとの、今の PR の番号。最初に現れる行が、いちばん新しい実行である。
       const current = new Map<string, number | null>();
       const tiers = new Map<string, RiskTier>();
       for (const row of rows) {
@@ -623,7 +623,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
 
     listPullRequestCreations(repository, prNumber) {
       // PR の番号の索引(`runs_pr_number_idx`)で絞る。リポジトリは、行ごとに表記で絞り、実行が持つ GitHub の ID(`repository_id`)は、返して、呼ぶ側が照らす。
-      // 開いているレビューの項目の詳細は、見ている間5秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
+      // 開いているレビューのタスクの詳細は、見ている間5秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
       return db
         .select({
           runId: runs.id,

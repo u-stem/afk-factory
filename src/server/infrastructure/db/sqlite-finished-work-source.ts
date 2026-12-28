@@ -26,7 +26,7 @@ const IN_SCOPE = {
 } as const satisfies Record<FinishedScope, unknown>;
 
 /**
- * SQLite から、終わった項目を仕事ごとに読む。
+ * SQLite から、終わったタスクを仕事ごとに読む。
  *
  * @param db 開いた DB。
  */

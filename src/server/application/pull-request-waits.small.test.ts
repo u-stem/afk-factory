@@ -158,15 +158,15 @@ type Mark = Parameters<ReturnType<typeof createStartBlocks>["set"]>[1];
 type Wait = Parameters<ReturnType<typeof createStartBlocks>["setWait"]>[1];
 
 type Options = {
-  /** レビューの項目の状態。省くと、レビューの項目がない。 */
+  /** レビューのタスクの状態。省くと、レビューのタスクがない。 */
   readonly review?: WorkItemStatus;
   readonly reviewItem?: Partial<WorkItem>;
-  /** レビューの項目に、実行がないか。 */
+  /** レビューのタスクに、実行がないか。 */
   readonly reviewRunGone?: boolean;
-  /** レビューの項目を、引いた後に削除したか。 */
+  /** レビューのタスクを、引いた後に削除したか。 */
   readonly reviewGone?: boolean;
   readonly rereview?: boolean;
-  /** レビューの項目に付いた、確かめの印と待ちの印。 */
+  /** レビューのタスクに付いた、確かめの印と待ちの印。 */
   readonly reviewMark?: Mark;
   readonly reviewWait?: Wait;
   /** 並んでいる修正依頼の、中身の種別。省くと、並んでいない。 */
@@ -188,14 +188,14 @@ type Options = {
   readonly reviewOn?: boolean;
   readonly usage?: "usage_limited" | "usage_threshold";
   readonly paused?: Partial<PausedRunFixture>;
-  /** 一時停止の実行の並びで、レビューの実行より先に並ぶ、別の項目の実行。 */
+  /** 一時停止の実行の並びで、レビューの実行より先に並ぶ、別のタスクの実行。 */
   readonly pausedBefore?: PausedRunFixture;
   /** 止まりの答えた時刻。null は、まだ答えていない。省くと、開いた止まりがない。 */
   readonly answeredAt?: Date | null;
   readonly findingFixWait?: FindingFixWait;
   readonly handoffUndecided?: boolean;
   readonly rereviewUndecided?: boolean;
-  /** レビューの項目の実行ごとの、再レビューの状態。省くと、`rereviewUndecided` で決まる。 */
+  /** レビューのタスクの実行ごとの、再レビューの状態。省くと、`rereviewUndecided` で決まる。 */
   readonly rereviewStates?: readonly FixRereviewState[];
   /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
   readonly rereviewError?: Error;
@@ -217,7 +217,7 @@ type Options = {
     /** 先頭の CI が動いているか。省くと、動いていない。 */
     readonly ciRunning?: boolean;
   };
-  /** 実行の並びを読んだ項目の ID を、書き足す先。 */
+  /** 実行の並びを読んだタスクの ID を、書き足す先。 */
   readonly runReads?: string[];
 };
 
@@ -1550,7 +1550,7 @@ describe("askedWaitOf", () => {
     ).toBeNull();
   });
 
-  // 重なりの例は、項目に印がない。指摘の扱いを待つ依頼には、印が付かないため。
+  // 重なりの例は、タスクに印がない。指摘の扱いを待つ依頼には、印が付かないため。
   test.each<[string, Options, string, "person" | "factory"]>([
     [
       "the repository cannot be used, before the usage limit",

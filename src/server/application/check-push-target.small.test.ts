@@ -42,7 +42,7 @@ function row(fullName: string, githubId: string | null): RepositoryRow {
 type Options = {
   /** 保存した行。`productId fullName` を鍵にする。省くと、`acme/web` の行だけ。 */
   rows?: Readonly<Record<string, RepositoryRow>>;
-  /** null なら、作業項目は消してある。 */
+  /** null なら、タスクは消してある。 */
   item?: WorkItem | null;
   products?: readonly ProductListItem[];
   /** 実行の名前で GitHub を引いた答え。省くと、行と同じ ID のリポジトリ。 */

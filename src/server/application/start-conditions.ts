@@ -90,14 +90,14 @@ export function autoRunIdle(input: {
  *
  * 自動進行の理由が先で、なければ `busy` である。
  * ただし、自動の更新を予約できるために控えているときは、`busy` ではなく `update_pending` にする。
- * 枠が埋まっているだけのときと見分けて、着手待ちの項目が始まらない理由を、人が読み取れるようにするため。
+ * 枠が埋まっているだけのときと見分けて、着手待ちのタスクが始まらない理由を、人が読み取れるようにするため。
  * 着手できる作業がないときは、`busy` のままにする。待つものがないのに控えていると出すと、何かが止められていると読めるため。
  * 枠が空いていて、同時に進める実行が2つ以上でも、動いている間は、この理由だけを出す。
  * 前の回の別の理由(使用率、確認待ちの上限など)が、実行の途中に画面へ出ないようにするため。
  *
  * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。
  *   `updatePending` は、自動の更新を予約できるので、新しい作業を始めないか(`canReserveAutomatic`)。
- *   `workWaiting` は、始められる作業(着手待ちの項目か、人が頼んだ作業)があるか。
+ *   `workWaiting` は、始められる作業(着手待ちのタスクか、人が頼んだ作業)があるか。
  * @returns 着手しない理由。
  */
 export function idleWhileRunning(input: {
@@ -113,7 +113,7 @@ export function idleWhileRunning(input: {
 }
 
 /**
- * エージェントのログインの状態から、作業項目を始めない理由を決める。
+ * エージェントのログインの状態から、タスクを始めない理由を決める。
  *
  * @param input `login` は読んだログインの状態。読めなかったときは undefined。`now` は今の時刻。
  * @returns 始めない理由。ログインしていて、期限が切れていなければ undefined。
@@ -134,20 +134,20 @@ export function loginIdle(input: {
 /** 利用の理由。 */
 type UsageReason = NonNullable<ReturnType<typeof usageIdle>>;
 
-/** 人が頼んだ作業を始めるかの決め。`automatic` は、人が頼んだ作業がないので、着手待ちの項目の決めに進む。 */
+/** 人が頼んだ作業を始めるかの決め。`automatic` は、人が頼んだ作業がないので、着手待ちのタスクの決めに進む。 */
 export type HumanWorkRoute =
   | { readonly route: "human_work" }
   | { readonly route: "idle"; readonly reason: UsageReason }
   | { readonly route: "automatic" };
 
 /**
- * 人が頼んだ作業を始めるか、利用の理由で控えるか、着手待ちの項目の決めに進むかを決める。
+ * 人が頼んだ作業を始めるか、利用の理由で控えるか、着手待ちのタスクの決めに進むかを決める。
  *
  * 人が頼んだ作業(`humanWork`)と、自動で始められる修正依頼(`automatedRevisionWaiting`)は、PR の確認待ちの上限を数えずに、先に始める。
  * 利用の理由があれば、始めずにその理由を返す。
  *
  * @param input `humanWork` は人が頼んだ作業があるか。`automatedRevisionWaiting` は、人が頼んでいない修正依頼が、今始められるか。`usage` は `usageIdle` の答え。
- * @returns 人の作業を始める決めか、利用の理由で控える決めか、着手待ちの項目へ進む決め。
+ * @returns 人の作業を始める決めか、利用の理由で控える決めか、着手待ちのタスクへ進む決め。
  */
 export function humanWorkRoute(input: {
   readonly humanWork: boolean;
@@ -162,13 +162,13 @@ export function humanWorkRoute(input: {
     : { route: "idle", reason: input.usage };
 }
 
-/** 着手待ちの項目を始めるかの決め。`candidates` の `backlogFull` は、PR の確認待ちが上限に達しているか。 */
+/** 着手待ちのタスクを始めるかの決め。`candidates` の `backlogFull` は、PR の確認待ちが上限に達しているか。 */
 export type AutomaticRoute =
   | { readonly route: "idle"; readonly reason: UsageReason | "review_backlog" }
   | { readonly route: "candidates"; readonly backlogFull: boolean };
 
 /**
- * 着手待ちの項目を始めるか、PR の確認待ちの上限と利用の理由で控えるかを決める。
+ * 着手待ちのタスクを始めるか、PR の確認待ちの上限と利用の理由で控えるかを決める。
  *
  * 人の確認を待つものは、PR、答えを待っている入力待ちの止まり、承認を待つ要件か設計の門の3つで、合わせて上限に数える。
  * 調査とレビューは PR を作らないので、上限に達していても、着手するものがあれば先へ進む。そのときは、候補をそれだけに絞る(`backlogFull`)。
@@ -198,20 +198,20 @@ export function automaticStartRoute(input: {
 /**
  * 並んでいる修正依頼が、今の状態で始まるかを答える。
  *
- * 項目にリポジトリを使ってはいけない印があれば、どの依頼も始まらない。着手の確かめが、依頼の種類より先に断るため。
+ * タスクにリポジトリを使ってはいけない印があれば、どの依頼も始まらない。着手の確かめが、依頼の種類より先に断るため。
  * 印がなければ、自動進行にも使用率にもよらず始まる中身(`startsWithoutAutoRun`)を持つ依頼は、そのとおりに始まる。
  * 利用の上限が解けるのを待つ間も、人が頼んだ作業なので、始まるものとして数える。
  * 持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は、人が頼んでいない作業を始められる(`automatedWorkIdle`)ときだけ始まる。
  * 人の出番(`pull_request_conflicting`)と、詳細の衝突の知らせが、同じ答えを使う。レビューの指摘の扱いを待つ間(`ReviewResolutionHold`)は、ここでは見ない。詳細だけが、足して見る。
  *
- * @param input `entries` は依頼の中身。`automatedIdle` は `automatedWorkIdle` の答え。`accessBlocked` は、項目にリポジトリを使ってはいけない印があるか。
+ * @param input `entries` は依頼の中身。`automatedIdle` は `automatedWorkIdle` の答え。`accessBlocked` は、タスクにリポジトリを使ってはいけない印があるか。
  */
 export function queuedRequestWillStart(input: {
   readonly entries: readonly { readonly kind: ChangeRequestEntryKind }[];
   readonly automatedIdle: ReturnType<typeof automatedWorkIdle>;
   readonly accessBlocked: boolean;
 }): boolean {
-  // リポジトリを使ってはいけない項目は、人が頼んだ依頼も始まらない。着手の確かめが、先に断る。
+  // リポジトリを使ってはいけないタスクは、人が頼んだ依頼も始まらない。着手の確かめが、先に断る。
   if (input.accessBlocked) return false;
   if (someEntryAnswers("startsWithoutAutoRun", input.entries)) return true;
   return input.automatedIdle === undefined;

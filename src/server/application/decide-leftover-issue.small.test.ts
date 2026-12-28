@@ -28,7 +28,7 @@ const ITEM: WorkItem = {
   title: "Add search",
   kind: "feature",
   description: "",
-  // 選んだプロダクトはなく、リポジトリから決まる項目。登録した行は、効いているプロダクトで引く。
+  // 選んだプロダクトはなく、リポジトリから決まるタスク。登録した行は、効いているプロダクトで引く。
   productId: null,
   repository: "acme/web",
   pattern: null,

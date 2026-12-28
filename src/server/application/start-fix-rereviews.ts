@@ -55,19 +55,19 @@ function isWait(
  * 「PR のレビュー」が切れている間は、何もしない。GitHub にも問い合わせず、判断も書かない。
  *
  * 1つの指摘は、次の順に進める。
- * 1. 記録だけで決める(`judgeFixRereviewFromRecords`)。始めないなら、理由を書いて終える。レビューの項目が確認待ちでないなら、何も書かずに次の回に回す
+ * 1. 記録だけで決める(`judgeFixRereviewFromRecords`)。始めないなら、理由を書いて終える。レビューのタスクが確認待ちでないなら、何も書かずに次の回に回す
  * 2. 記録からは始めてよいときだけ、PR を GitHub で読み直す(`readPullRequest`)。ラベルを確かめる。読めなければ、次の回に回す。回数の上限に当たったときは、この回の残りも読まない
  * 3. PR の承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す。PR の先頭は、2 で読み直した PR の姿から取る
  * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す。ラベルを確かめられないときと、承認と自動マージを読めないときは、待っている理由をメモリに書く(`FixRereviewWaits`)
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
- * 6. 直しが軽ければ(`canSkipFixRereview`)、再レビューを省き、レビューの項目を完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
- * 7. ほかは、レビューの項目を着手待ちに戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
+ * 6. 直しが軽ければ(`canSkipFixRereview`)、再レビューを省き、レビューのタスクを完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
+ * 7. ほかは、レビューのタスクを着手待ちに戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
  * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットと、そこからファクトリーの衝突の解消だけで進んだ先頭に、同意を延ばして、方式を決める(`fixConsentedHead`、`judgeReviewMode`)。
  * 待つ場合は、何も書かない。期間(`POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
  * GitHub には、何も書かない。ログには、固定の文と、PR の場所と、理由だけを書く。
  * 1つの指摘の例外は、`onError` に渡し、次の指摘に進む。値が正しくない行も、その行だけを `onError` に渡す。
  *
- * @param deps 設定、判断の保存先、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻の ports、着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、判断の保存先、タスク、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻の ports、着手の確かめを促す関数、記録の出し先。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createStartFixRereviews(deps: {
@@ -184,7 +184,7 @@ export function createStartFixRereviews(deps: {
     }
 
     const light = await changedOnlyDocsAndTests(candidate);
-    // ここから書き込みまで、await を挟まない。待っている間に、項目や設定が動いたかもしれない。
+    // ここから書き込みまで、await を挟まない。待っている間に、タスクや設定が動いたかもしれない。
     const fresh = deps.store.findUndecided(candidate.reviewRunId);
     if (fresh === undefined) return { stop: false };
     const again = judgeRecords(fresh);

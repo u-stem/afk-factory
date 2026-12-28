@@ -159,7 +159,7 @@ type PostChanges = {
     (typeof githubPosts.$inferInsert)[Column] | SQL;
 };
 
-// 依頼の作業項目が、消されていないか。依頼がなければ、消されているものとして扱う。
+// 依頼のタスクが、消されていないか。依頼がなければ、消されているものとして扱う。
 function itemIsAlive(tx: Transaction, requestId: string): boolean {
   const item = tx
     .select({ deletedAt: workItems.deletedAt })
@@ -285,7 +285,7 @@ function findingThreads(
   return new Map(
     handoffs.flatMap((handoff): (readonly [string, FindingThread])[] => {
       if (handoff.path === null) return [];
-      // レビューの項目を完全に消した後。返信先を引けないので、返信しないと記録する。
+      // レビューのタスクを完全に消した後。返信先を引けないので、返信しないと記録する。
       if (handoff.reviewRunId === null) {
         return [
           [handoff.entryId, { commentNodeId: null, postRequested: false }],
@@ -328,7 +328,7 @@ function findingThreads(
 // どちらも、レビューを GitHub に送って(`posted`)いるときだけである。送っていないか、下書きか、記録がなければ、書く前に、返信しない。
 // 行のコメントを読み戻し終えているかは、問わない。本文に書いた指摘は、読み戻しに関わらない。
 // 控えを持たない前のレビューの、パスがある指摘は、本文に書いたか分からないので、返さない。
-// レビューの項目を完全に消した後は、レビューを指せないので、返さない。
+// レビューのタスクを完全に消した後は、レビューを指せないので、返さない。
 function bodyOrigins(
   origins: FindingOrigins | undefined,
 ): ReadonlyMap<string, BodyOrigin> {
@@ -407,7 +407,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     return db.transaction(
       (tx) => {
         // 1つでも権利を取れなければ、何も書かない。
-        // 一覧を読んでから書くまでに、作業項目が消されたら、書かない。レビューの `begin` と同じ確かめである。
+        // 一覧を読んでから書くまでに、タスクが消されたら、書かない。レビューの `begin` と同じ確かめである。
         // 違い: リポジトリが登録されているかは、確かめない。返信は、いまのところ、登録を外した後も書く。
         if (starts.some(({ target }) => !itemIsAlive(tx, target.requestId))) {
           return false;

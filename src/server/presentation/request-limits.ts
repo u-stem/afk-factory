@@ -10,7 +10,7 @@ export const LIST_DEFAULT_LIMIT = 50;
 /** 一覧の API が一度に返す件数の上限。 */
 export const LIST_MAX_LIMIT = 1000;
 
-/** 作業項目を探す文の、長さの上限(UTF-16 の単位)。題の長さの上限と同じにする。 */
+/** タスクを探す文の、長さの上限(UTF-16 の単位)。題の長さの上限と同じにする。 */
 export const SEARCH_MAX_LENGTH = 200;
 
 /**
@@ -24,7 +24,7 @@ export const MAX_REQUEST_BODY_BYTES = 524_288;
 /**
  * サーバー全体の、要求の本文の上限(バイト)。26 MiB である。`Bun.serve` が掛ける。
  *
- * 画像つきで項目を足す要求の最大に合わせる。画像の 25 MiB(`WORK_ITEM_IMAGE_LIMITS`)に、項目の値(`MAX_REQUEST_BODY_BYTES` まで)と、multipart の区切りを足しても収まる。
+ * 画像つきでタスクを足す要求の最大に合わせる。画像の 25 MiB(`WORK_ITEM_IMAGE_LIMITS`)に、タスクの値(`MAX_REQUEST_BODY_BYTES` まで)と、multipart の区切りを足しても収まる。
  */
 export const MAX_IMAGE_REQUEST_BODY_BYTES = 27_262_976;
 
@@ -37,5 +37,5 @@ export const ASSISTANT_TURNS_MAX = ASSISTANT_LIMITS.turns;
 /** 今までの会話の、1つの文の長さの上限(UTF-16 の単位)。 */
 export const ASSISTANT_TURN_TEXT_MAX_LENGTH = ASSISTANT_LIMITS.turnText;
 
-/** 見ている画面のパスの長さの上限。画面のパスは、項目の ID を含んでも、これより十分に短い。 */
+/** 見ている画面のパスの長さの上限。画面のパスは、タスクの ID を含んでも、これより十分に短い。 */
 export const ASSISTANT_VIEW_PATH_MAX_LENGTH = 500;

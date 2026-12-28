@@ -5,7 +5,7 @@ import {
 import type { Result } from "@/server/domain/validation";
 
 // ラベルの名前は `<接頭辞>-agent` の形に固定する。接頭辞だけを変えられる。
-// `bug` のような、ふつうのラベルを、作業項目を足す印にしないため。ファクトリーのラベルだと見分けられるようにするため。
+// `bug` のような、ふつうのラベルを、タスクを足す印にしないため。ファクトリーのラベルだと見分けられるようにするため。
 // 決まりは、ここの定数と関数だけに書く。画面と presentation には書かない。サーバーが返したエラーを、画面が欄の下に出す。
 /** ラベルの名前の、固定の末尾。 */
 export const ISSUE_LABEL_SUFFIX = "-agent";
@@ -67,7 +67,7 @@ export function checkIssueLabelPrefix(
 /**
  * プロダクトのラベルの接頭辞が、受け付けられない理由。API の 400 の本文に、そのまま載る。
  *
- * 作業項目の `FieldError` とは分ける。混ぜると、画面の網羅的な `switch` に、届かないコードの分岐が増えるため。
+ * タスクの `FieldError` とは分ける。混ぜると、画面の網羅的な `switch` に、届かないコードの分岐が増えるため。
  * 空は断らない(ファクトリーの接頭辞に合わせる)ので、`required` はない。
  */
 export type ProductIssueLabelFieldError = {

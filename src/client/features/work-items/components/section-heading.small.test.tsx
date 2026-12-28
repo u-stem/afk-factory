@@ -15,7 +15,7 @@ describe("SectionHeading", () => {
 
   test("is only the heading when there is nothing to add", () => {
     expect(
-      renderToStaticMarkup(<SectionHeading label="サブ項目" />),
+      renderToStaticMarkup(<SectionHeading label="サブタスク" />),
     ).not.toContain("<span");
   });
 });

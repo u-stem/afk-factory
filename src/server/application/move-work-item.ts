@@ -10,10 +10,10 @@ export type MoveWorkItem = (
 ) => MoveWorkItemResult;
 
 /**
- * 作業項目を並べ替えるユースケースを作る。
+ * タスクを並べ替えるユースケースを作る。
  *
  * @param deps 保存先。
- * @returns 動かしたら成功を、動かす項目がなければ `not_found` を、直前に置く項目がなければ `anchor_not_found` を返す関数。
+ * @returns 動かしたら成功を、動かすタスクがなければ `not_found` を、直前に置くタスクがなければ `anchor_not_found` を返す関数。
  */
 export function createMoveWorkItem(deps: {
   readonly repository: WorkItemRepository;

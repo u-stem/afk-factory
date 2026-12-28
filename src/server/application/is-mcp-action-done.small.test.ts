@@ -9,7 +9,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 type State = {
-  /** undefined なら、項目がないか消してある。 */
+  /** undefined なら、タスクがないか消してある。 */
   readonly status?: WorkItemStatus | undefined;
   readonly pauseReason?: PauseReason | null;
   readonly resumeRequestedAt?: Date | null;

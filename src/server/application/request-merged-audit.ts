@@ -15,16 +15,16 @@ import { createWorkItemAssembler } from "@/server/application/work-item-assemble
 /**
  * 監査を頼む操作を断った理由。
  *
- * - `not_found`: 項目がない(削除した項目を含む)
+ * - `not_found`: タスクがない(削除したタスクを含む)
  * - `not_auditable`: 完了でない、またはマージされて完了した PR を持たない
  * - `already_audited`: その PR の監査を、もう足してある
  * - `repository_not_registered`: PR のリポジトリが、生きているプロダクトの、ちょうど1つのリポジトリに当たらない
- * - `records_unreadable`: 監査の頼みに添える記録を読めないか、作った項目が作業項目の決まりに合わない。何も書いていない
+ * - `records_unreadable`: 監査の頼みに添える記録を読めないか、作ったタスクが決まりに合わない。何も書いていない
  */
 type RequestMergedAuditResult =
   | {
       readonly ok: true;
-      /** 足した監査の作業項目。 */
+      /** 足した監査のタスク。 */
       readonly item: { readonly id: string; readonly number: number };
     }
   | {
@@ -40,10 +40,10 @@ type RequestMergedAuditResult =
 export type RequestMergedAudit = (id: string) => RequestMergedAuditResult;
 
 /**
- * 人が、完了した項目の PR の監査を頼むユースケースを作る。
+ * 人が、完了したタスクの PR の監査を頼むユースケースを作る。
  *
- * 見直すのは、項目の、いちばん新しいマージの実行の PR である。
- * 足すのは、ファクトリーが足す監査と同じ、ふつうの調査の項目である(追加元は `audit`、状態は着手待ち、足す理由は `manual`)。
+ * 見直すのは、タスクの、いちばん新しいマージの実行の PR である。
+ * 足すのは、ファクトリーが足す監査と同じ、ふつうの調査のタスクである(追加元は `audit`、状態は着手待ち、足す理由は `manual`)。
  * 文と置き場所の決まりは、ファクトリーが足す監査と同じ部品を使う(`prepareMergedAuditItem`)。
  * 頼めるかは、保存した記録だけで決める(`judgeAuditRequest`)。外れたら、何も書かない。
  *
@@ -52,8 +52,8 @@ export type RequestMergedAudit = (id: string) => RequestMergedAuditResult;
  * 着手は、調査の着手の決まりに従い、自動進行が入っていなければ始まらない。GitHub には何も書かず、この呼び出しではエージェントを起こさない。
  * 読み直しから書き込みまで、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、同時の呼び出しも1つずつ通る。
  *
- * @param deps 作業項目、実行の記録、プロダクト、監査の保存先、改善案の台帳、時刻と ID の ports。
- * @returns 項目の ID を受けて、足した監査の項目か、断った理由を返す関数。
+ * @param deps タスク、実行の記録、プロダクト、監査の保存先、改善案の台帳、時刻と ID の ports。
+ * @returns タスクの ID を受けて、足した監査のタスクか、断った理由を返す関数。
  */
 export function createRequestMergedAudit(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;

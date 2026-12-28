@@ -798,7 +798,7 @@ describe("change requests", () => {
       .run();
   }
 
-  // 作業項目の PR を、実行がマージか閉じるかで終える。
+  // タスクの PR を、実行がマージか閉じるかで終える。
   function endPullRequest(
     runId: string,
     reason: "pr_merged" | "pr_closed",
@@ -1072,7 +1072,7 @@ describe("change requests", () => {
     expect(countsByRun()).toEqual([["run-1", 1]]);
   });
 
-  // 同じ作業項目の、PR を作った2つの実行に、それぞれの依頼を結ぶ。依頼で始めた実行は、数える先を変えない。
+  // 同じタスクの、PR を作った2つの実行に、それぞれの依頼を結ぶ。依頼で始めた実行は、数える先を変えない。
   test("counts the requests for the run that made each pull request", () => {
     addRun("run-2", "item-a", LATER, { result: "succeeded", prNumber: 8 });
     addRun("run-3", "item-a", LATER);
@@ -1198,7 +1198,7 @@ describe("input that a person gave to a stopped run", () => {
 });
 
 describe("work items of the setup kind", () => {
-  // 初期設定の項目と、ふつうの項目に、同じ出来事を足す。数字に入るのは、ふつうの項目の分だけである。
+  // 初期設定のタスクと、ふつうのタスクに、同じ出来事を足す。数字に入るのは、ふつうのタスクの分だけである。
   function addBoth() {
     addItem("item-a");
     addItem("item-setup", "setup");
@@ -1314,7 +1314,7 @@ describe("work items of the setup kind", () => {
 });
 
 describe("work items of the investigation kind", () => {
-  // 調査の項目と、ふつうの項目に、同じ出来事を足す。数字に入るのは、ふつうの項目の分だけである。
+  // 調査のタスクと、ふつうのタスクに、同じ出来事を足す。数字に入るのは、ふつうのタスクの分だけである。
   function addBoth() {
     addItem("item-a");
     addItem("item-investigation", "investigation");
@@ -1359,7 +1359,7 @@ describe("work items of the investigation kind", () => {
   });
 });
 
-// ファクトリーが足した監査(追加元が `audit`)は、調査の項目なので、人が頼んだ作業の数字に入らない。
+// ファクトリーが足した監査(追加元が `audit`)は、調査のタスクなので、人が頼んだ作業の数字に入らない。
 describe("an audit that the factory added", () => {
   function addAudit() {
     createSqliteWorkItemRepository(db).add({
@@ -1591,7 +1591,7 @@ describe("the reviews", () => {
     ]);
   });
 
-  // 同じ項目、同じ期間に、報告のある実行と並べる。報告の条件がなければ、費用 9 の実行も数える。
+  // 同じタスク、同じ期間に、報告のある実行と並べる。報告の条件がなければ、費用 9 の実行も数える。
   test.each(["failed", "canceled"] as const)(
     "reads no review from a %s run without a report",
     (result) => {
@@ -1824,7 +1824,7 @@ describe("the handed off findings", () => {
   test("reads only the findings of the reviews started in the period", () => {
     addRun("run-before", "item-review", CREATED_AT, { reviewReport: REPORT });
     addRun("run-after", "item-review", OUTSIDE, { reviewReport: REPORT });
-    // 並んでいる依頼は作業項目ごとに1件までなので、ほかの2件は実行を始めた依頼にする。
+    // 並んでいる依頼はタスクごとに1件までなので、ほかの2件は実行を始めた依頼にする。
     addFixRun("run-fix-1", { result: "failed" });
     addFixRun("run-fix-2", { result: "failed" });
     addFinding("req-1", { reviewRunId: "run-before", fixRunId: "run-fix-1" });
@@ -3212,7 +3212,7 @@ describe("the series scope", () => {
 describe("the aspects of the findings that the coordinators dropped", () => {
   const HEAD = "a".repeat(40);
 
-  // 項目と実行と、PR 前のレビューの記録と、そのまとめ役の結果を足す。
+  // タスクと実行と、PR 前のレビューの記録と、そのまとめ役の結果を足す。
   function addCoordination(
     runId: string,
     createdAt: Date,

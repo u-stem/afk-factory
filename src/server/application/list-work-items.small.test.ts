@@ -149,7 +149,7 @@ const INVALID_CONFIG: Mark = {
   issues: { items: [{ kind: "json" }], omitted: 0 },
 };
 
-// 本物の読み。どの項目の PR にも、渡した状態のレビューの項目が1つあるとする。
+// 本物の読み。どのタスクの PR にも、渡した状態のレビューのタスクが1つあるとする。
 function waitsOf(reviewStatus: WorkItemStatus | undefined) {
   return createPullRequestWaits({
     ciRepair: () => undefined,
@@ -204,16 +204,16 @@ function setUp(
   options: {
     readonly runs?: ReadonlyMap<string, Run>;
     readonly products?: ProductListItem[];
-    /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
+    /** タスクの ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
     /** 印の置き場。確かめの印と待ちの印を、両方付けるときに渡す。省くと、`marks` から作る。 */
     readonly blocks?: StartBlocks;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
-    /** 設計で分けたサブ項目。 */
+    /** 設計で分けたサブタスク。 */
     readonly splitChildren?: readonly (SplitChild & ChildState)[];
-    /** 同じ親を持つサブ項目。項目の ID がここにあれば、分けたサブ項目とする。 */
+    /** 同じ親を持つサブタスク。タスクの ID がここにあれば、分けたサブタスクとする。 */
     readonly siblings?: readonly SplitChildLink[];
-    /** 実行を始めていない修正依頼がある作業項目の ID。 */
+    /** 実行を始めていない修正依頼があるタスクの ID。 */
     readonly queuedItemIds?: readonly string[];
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     readonly conflictingRunIds?: readonly string[];
@@ -225,38 +225,38 @@ function setUp(
           Partial<Pick<CurrentCiFailure, "ciRunning">>
       >
     >;
-    /** 人の答えを待っている、開いた止まりの作業項目の ID。 */
+    /** 人の答えを待っている、開いた止まりのタスクの ID。 */
     readonly unansweredItemIds?: readonly string[];
-    /** 人が答えて、続きの実行を待っている止まりの作業項目の ID。 */
+    /** 人が答えて、続きの実行を待っている止まりのタスクの ID。 */
     readonly queuedInputItemIds?: readonly string[];
-    /** 元の Issue の変化を、知らせているとする作業項目の ID。 */
+    /** 元の Issue の変化を、知らせているとするタスクの ID。 */
     readonly changedItemIds?: readonly string[];
-    /** マージのコミットの CI を待っているとする項目。項目の ID から、CI の結果と、マージを取り込んだ時刻。 */
+    /** マージのコミットの CI を待っているとするタスク。タスクの ID から、CI の結果と、マージを取り込んだ時刻。 */
     readonly mergeChecks?: Readonly<
       Record<
         string,
         { readonly ci: PostMergeCi | null; readonly mergedAt: Date }
       >
     >;
-    /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
+    /** 指摘の修正を待っているとする、レビューのタスクの ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
-    /** 指摘の修正を待っているとする、レビューの項目の ID と、待っている相手の元の項目。 */
+    /** 指摘の修正を待っているとする、レビューのタスクの ID と、待っている相手の元のタスク。 */
     readonly findingFixOrigins?: Readonly<
       Record<string, { readonly id: string; readonly number: number }>
     >;
-    /** どの項目の PR にもあるとする、レビューの項目の状態。省くと、レビューの項目がない。 */
+    /** どのタスクの PR にもあるとする、レビューのタスクの状態。省くと、レビューのタスクがない。 */
     readonly reviewStatus?: WorkItemStatus;
-    /** 実行の記録を読むと、例外を投げる作業項目の ID。 */
+    /** 実行の記録を読むと、例外を投げるタスクの ID。 */
     readonly unreadableItemIds?: readonly string[];
-    /** 今の PR の危険度の段階を持つとする、項目の ID と、その段階。 */
+    /** 今の PR の危険度の段階を持つとする、タスクの ID と、その段階。 */
     readonly riskTiers?: ReadonlyMap<string, RiskTier>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
     /** ファクトリー全体の理由。省くと、ない。 */
     readonly factoryStops?: readonly FactoryStop[];
-    /** 指摘がなく、GitHub への投稿が片づくのを待っているとする、レビューの項目の ID。 */
+    /** 指摘がなく、GitHub への投稿が片づくのを待っているとする、レビューのタスクの ID。 */
     readonly awaitingPostIds?: readonly string[];
-    /** 項目が属する仕事。省くと、どの項目も、それだけで1つの仕事である。 */
+    /** タスクが属する仕事。省くと、どのタスクも、それだけで1つの仕事である。 */
     readonly lineageOf?: WorkItemLineage;
   } = {},
 ) {
@@ -644,7 +644,7 @@ describe("createListWorkItems", () => {
       deleted: false,
       costUsd: 0,
     });
-    // 着手できる項目に、前のサブ項目を待つ印を付ける。`waits` を偽にすると、付けない。
+    // 着手できるタスクに、前のサブタスクを待つ印を付ける。`waits` を偽にすると、付けない。
     const blockedByOf = (
       siblings: readonly SplitChildLink[] | undefined,
       waits = true,

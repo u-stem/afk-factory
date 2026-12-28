@@ -53,7 +53,7 @@ const VERIFIED_NAME_MAX = 100;
  * 偽の claude(`tools/fakes/fake-claude.ts`)が、この頼みを、コミットしないレビューとして見分けるために使う。
  */
 export const PRE_REVIEW_OPENING =
-  "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。";
+  "次のタスクのために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。";
 
 // 生き残った変異の1件を、1行の JSON にする。コードの改行は、JSON が逃がす。
 function survivorLine(mutant: SurvivingMutant): string {
@@ -98,12 +98,12 @@ function survivorsText(tag: string, omitted: number): string {
 /**
  * PR を作る前に、自分の変更をレビューするよう頼む文を作る。
  *
- * いつも渡すのは、作業項目のタイトルと説明と、変更のパッチのファイルの場所である。通った検証の名前、受け入れ条件、生き残った変異は、あるときだけ渡す。
+ * いつも渡すのは、タスクのタイトルと説明と、変更のパッチのファイルの場所である。通った検証の名前、受け入れ条件、生き残った変異は、あるときだけ渡す。
  * 実装したエージェントが何を考えたか(最後の文、PR の本文)は、渡さない。別の目で読ませるためである。
  * PR は、まだない。PR の番号も、GitHub の差分を読む道具(`afk-github`)も、頼みに書かない。
  * 起動では、ファイルを読む道具だけを渡している。書き換えもコミットもできないので、頼む文では、読むだけだと伝え、禁じることは並べない。
  * パッチと、タイトルと説明は、データである。頼む文でも、そう伝える。
- * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
+ * タスクの番号は渡さない(`implementPrompt` と同じ理由)。
  *
  * 実装の実行が、このコミットで通した検証(`verifiedChecks`)があるときは、その名前を区切りに入れて渡す。検証は、通ったものとして伝え、動かし直せないこと、検証が見ない点を探すことを言う。
  * 検証の名前は、リポジトリの設定が書いた文なので、データとして区切りに入れ、1行に直して短く切る。
@@ -118,7 +118,7 @@ function survivorsText(tag: string, omitted: number): string {
  *
  * 当てはまる観点が増えたときは、いくつもの読み手に分けて頼む。足した読み手(`extra`)には、自分の立場だけを読ませ、条件ごとの確かめと、どの立場でも見る点は、いつもの読み手に任せる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は、どれも省く。`basis` は、要件の残りの欄と設計。省くと、どれもない。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けたサブ項目のうち、最後に着いたサブ項目に渡す、ほかのサブ項目の変更。最後に着いたサブ項目でなければ省くか、null にする。
+ * @param input `item` はタスク。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は、どれも省く。`basis` は、要件の残りの欄と設計。省くと、どれもない。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けたサブタスクのうち、最後に着いたサブタスクに渡す、ほかのサブタスクの変更。最後に着いたサブタスクでなければ省くか、null にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -183,7 +183,7 @@ export function preReviewPrompt(
     "- 読むだけです。結果は、ファクトリーが記録します。",
     `- 変更は、パッチのファイル(${input.patchPath})にあります。大きいときは、Read の offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダを Read、Grep、Glob で読んでください。`,
-    `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。${reader.onItem}`,
+    `- タスクのタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。${reader.onItem}`,
     ...reader.scope,
     ...inheritedMeasureLines(input.inherited === true),
     ...(input.basis === undefined ? [] : basisLines(input.basis, fenced.nonce)),
@@ -207,7 +207,7 @@ export function preReviewPrompt(
 
 // 読み手によって変わる文。
 type ReaderText = {
-  /** 作業項目の場所の行に続ける文。 */
+  /** タスクの場所の行に続ける文。 */
   readonly onItem: string;
   /** 受け持つ範囲と、受け入れ条件と守る条件の行。 */
   readonly scope: readonly string[];
@@ -228,7 +228,7 @@ function usualReader(nonce: string, input: ReaderInput): ReaderText {
     (aspect) => `「${REVIEW_ASPECT_STANCES[aspect]}」`,
   );
   return {
-    onItem: "変更が、その作業項目を満たしているかも見てください。",
+    onItem: "変更が、そのタスクを満たしているかも見てください。",
     scope: [
       ...(criteria.length === 0 ? [] : acceptanceCriteriaLines(nonce)),
       ...constraintLines(nonce, constraints),
@@ -313,7 +313,7 @@ export function preReviewReportPrompt(
           "- 渡した検証が通ったことは、確かめ済みです。確かめていないことには、書かないでください。",
         ]
       : []),
-    "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
+    "- 言葉は、タスクが書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     ...(withCriteria
       ? [
           "- 受け入れ条件を渡しました。満たしていない条件は、`must` の指摘として書いてください。",

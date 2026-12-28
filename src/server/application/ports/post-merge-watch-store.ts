@@ -1,9 +1,9 @@
 import type { PostMergeCi } from "@/server/domain/post-merge";
 
 /**
- * マージのコミットの CI を待つ項目(状態が `merge_checking`)の、PR を作った実行とマージの記録。
+ * マージのコミットの CI を待つタスク(状態が `merge_checking`)の、PR を作った実行とマージの記録。
  *
- * 項目ごとに1つである。マージを取り込んだときの履歴(理由 `pr_merged`)が結ぶ実行を、PR を作った実行とする。
+ * タスクごとに1つである。マージを取り込んだときの履歴(理由 `pr_merged`)が結ぶ実行を、PR を作った実行とする。
  */
 export type PostMergeCheck = {
   /** PR を作った実行。 */
@@ -21,7 +21,7 @@ export type PostMergeCheck = {
   readonly ci: PostMergeCi | null;
 };
 
-/** 項目の、マージの後の CI の記録。完了にした後も、結果が決まっていれば残る。 */
+/** タスクの、マージの後の CI の記録。完了にした後も、結果が決まっていれば残る。 */
 export type PostMergeRecord = {
   readonly runId: string;
   readonly mergedAt: Date;
@@ -36,19 +36,19 @@ export type PostMergeRecord = {
  */
 export interface PostMergeWatchStore {
   /**
-   * マージのコミットの CI を待っている項目(状態が `merge_checking`)を返す。
+   * マージのコミットの CI を待っているタスク(状態が `merge_checking`)を返す。
    *
-   * 削除の印を付けた項目も含める。元に戻したときに、待ち続けた項目が残らないようにするため。
+   * 削除の印を付けたタスクも含める。元に戻したときに、待ち続けたタスクが残らないようにするため。
    * マージを取り込んだ古い順に並べる。同じ時刻なら、実行の ID の順にする。
    */
   listChecking(): readonly PostMergeCheck[];
 
   /**
-   * 項目の、マージの後の CI の記録を返す。
+   * タスクの、マージの後の CI の記録を返す。
    *
    * PR を作った実行のうち、マージを取り込んだ履歴(理由 `pr_merged`)を持つ、いちばん新しいものの記録である。
    *
-   * @param workItemId 作業項目の ID。
+   * @param workItemId タスクの ID。
    * @returns 記録。マージを取り込んでいなければ null。
    */
   findRecord(workItemId: string): PostMergeRecord | null;
@@ -56,30 +56,30 @@ export interface PostMergeWatchStore {
   /**
    * マージの後の CI の結果を書く。
    *
-   * 項目が CI を待っていて、結果を書き換えてよいときだけ書く(`canReplacePostMergeCi`)。
+   * タスクが CI を待っていて、結果を書き換えてよいときだけ書く(`canReplacePostMergeCi`)。
    * 書き換えてよいのは、結果がまだ決まっていないときと、失敗が成功に変わるときである。
-   * 人が先に完了にした項目には、何も書かない。
-   * 成功(`passed`)と CI がない(`none`)ときは、同じトランザクションで、項目を完了にして、履歴に1行足す。
+   * 人が先に完了にしたタスクには、何も書かない。
+   * 成功(`passed`)と CI がない(`none`)ときは、同じトランザクションで、タスクを完了にして、履歴に1行足す。
    * 履歴の理由は、`post_merge_ci_passed` か `post_merge_ci_none`、担い手はファクトリーである。
-   * 失敗(`failed`)のときは、結果だけを書く。項目は、後で成功を書くか、人が完了にするまで、CI を待つ状態に残る。
+   * 失敗(`failed`)のときは、結果だけを書く。タスクは、後で成功を書くか、人が完了にするまで、CI を待つ状態に残る。
    *
    * @param runId PR を作った実行の ID。
    * @param result 書く結果。
    * @param at 書いた時刻。完了にするときは、終わった時刻になる。
-   * @returns 書いたか。実行がないか、項目が CI を待っていないか、書き換えてよい結果でなければ false。
+   * @returns 書いたか。実行がないか、タスクが CI を待っていないか、書き換えてよい結果でなければ false。
    */
   recordCi(runId: string, result: PostMergeCi, at: Date): boolean;
 
   /**
-   * 結果を決めずに、項目を完了にする。
+   * 結果を決めずに、タスクを完了にする。
    *
-   * 項目が CI を待っていて、結果がまだ決まっていないときだけ書く。結果は書かない。
+   * タスクが CI を待っていて、結果がまだ決まっていないときだけ書く。結果は書かない。
    * 履歴の理由は `post_merge_unwatched`、担い手はファクトリーで、履歴は PR を作った実行に結ぶ。
-   * CI を見張れなくなった(リポジトリをプロダクトから外した)項目を、待たせ続けないために使う。
+   * CI を見張れなくなった(リポジトリをプロダクトから外した)タスクを、待たせ続けないために使う。
    *
    * @param runId PR を作った実行の ID。
    * @param at 完了にした時刻。
-   * @returns 書いたか。実行がないか、項目が CI を待っていないか、もう決まっていれば false。
+   * @returns 書いたか。実行がないか、タスクが CI を待っていないか、もう決まっていれば false。
    */
   releaseUnwatched(runId: string, at: Date): boolean;
 }

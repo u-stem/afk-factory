@@ -14,12 +14,12 @@ export interface ModelReviewStore {
   listReviewed(): readonly string[];
 
   /**
-   * モデルの名前を知らせ済みにし、見直しの作業項目を足す。1つのトランザクションで書く。
+   * モデルの名前を知らせ済みにし、見直しのタスクを足す。1つのトランザクションで書く。
    *
-   * 名前が既に知らせ済みなら、項目も足さない。
-   * 名前を記録した時刻は、作業項目の登録日時と同じにする。
+   * 名前が既に知らせ済みなら、タスクも足さない。
+   * 名前を記録した時刻は、タスクの登録日時と同じにする。
    *
-   * @param input 足す作業項目(状態と入口は決めてある)と、モデルの名前。
+   * @param input 足すタスク(状態と入口は決めてある)と、モデルの名前。
    * @returns 足したら true。名前が既に知らせ済みなら false。
    */
   add(input: { readonly item: NewWorkItem; readonly model: string }): boolean;

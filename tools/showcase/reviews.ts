@@ -1,7 +1,7 @@
 /**
- * PR のレビューの項目の見本。
+ * PR のレビューのタスクの見本。
  *
- * ラベルを付けた PR から、ファクトリーが足すレビューの項目と、その実行の結果(レビュー報告)と、
+ * ラベルを付けた PR から、ファクトリーが足すレビューのタスクと、その実行の結果(レビュー報告)と、
  * GitHub への投稿の記録を、終わった形で足す。報告の中身は、レビューの見本(`tools/fakes/review-fixtures.ts`)と同じである。
  * 動いているレビューと、投稿の見張りが GitHub へ書く過程は足さない。
  */
@@ -38,12 +38,12 @@ type PostSeed = {
   readonly draft: boolean;
 };
 
-/** レビューの項目1つ分の値。 */
+/** レビューのタスク1つ分の値。 */
 type ReviewSeed = {
   readonly mode: ReviewMode;
   readonly post?: PostSeed;
   /**
-   * 項目の終わり方。省くと、結果を読んでもらう確認待ち(`reported`)のまま残す。
+   * タスクの終わり方。省くと、結果を読んでもらう確認待ち(`reported`)のまま残す。
    * `rereview` は、着手待ちへ戻し、再レビューを待たせる。
    */
   readonly end?: "review_clean" | "pr_merged" | "rereview";
@@ -120,7 +120,7 @@ const KEY_NAMES: Readonly<Record<FixtureKey, string>> = {
   clean: "review-clean",
 };
 
-// 偽の claude のレビューの見本(`review-fixtures.ts`)のほかに足す、レビューの項目。
+// 偽の claude のレビューの見本(`review-fixtures.ts`)のほかに足す、レビューのタスク。
 const EXTRA_REVIEWS = [
   {
     key: "review-pending",
@@ -182,7 +182,7 @@ function reviewEntries(): readonly ReviewEntry[] {
 }
 
 /**
- * レビューの項目を足す。
+ * レビューのタスクを足す。
  *
  * @param context 見本を書く道具。
  */

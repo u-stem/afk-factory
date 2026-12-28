@@ -118,7 +118,7 @@ describe("rowReasonOf", () => {
         status: "awaiting_children",
         childrenProgress: { done: 1, total: 2, stalled: true, trashed: false },
       },
-      "失敗か中止のサブ項目があるため、自動では完了にしません",
+      "失敗か中止のサブタスクがあるため、自動では完了にしません",
     ],
   ] as const)("tells %s", (_, overrides, text) => {
     expect(reason(overrides).text).toEqual(text);

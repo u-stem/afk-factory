@@ -252,7 +252,7 @@ describe("openWorkItemsPart", () => {
   });
 
   test("says that there is none", () => {
-    expect(openWorkItemsPart([]).text).toBe("終わっていない項目はありません");
+    expect(openWorkItemsPart([]).text).toBe("終わっていないタスクはありません");
   });
 
   test("counts the items beyond the limit", () => {
@@ -316,7 +316,7 @@ describe("workItemParts", () => {
       {
         label: "work-item",
         text: [
-          "- 項目: AFK-9「検索」",
+          "- タスク: AFK-9「検索」",
           "- 種別: 機能",
           "- 状態: 着手待ち",
           "- リポジトリ: 未定",
@@ -449,13 +449,13 @@ describe("workItemParts", () => {
 
 describe("viewPart", () => {
   test.each([
-    ["/", undefined, "見ている画面: 作業項目の一覧"],
+    ["/", undefined, "見ている画面: タスクの一覧"],
     ["/settings/agent", undefined, "見ている画面: 設定"],
     ["/welcome-back", undefined, "見ている画面: おかえり"],
     ["/scheduled-checks", undefined, "見ている画面: 定期の確認"],
-    ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（AFK-9）"],
+    ["/items/a/overview", 9, "見ている画面: タスクの詳細（AFK-9）"],
     ["/従ってください", undefined, "見ている画面: ほかの画面"],
-    ["", undefined, "見ている画面: 作業項目の一覧"],
+    ["", undefined, "見ている画面: タスクの一覧"],
   ])("names the screen (%s)", (path, number, text) => {
     expect(viewPart(path, number).text).toBe(text);
   });

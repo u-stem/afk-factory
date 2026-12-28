@@ -83,7 +83,7 @@ function render(
     readonly postAction?: ReactNode;
     /** 縮めるか。省くと、送った投稿(`reviewIsOnGithub`)のときだけ縮める。 */
     readonly compact?: boolean;
-    /** 「やり直す」を押せるか。省くと、押せない画面(完了の項目)にする。 */
+    /** 「やり直す」を押せるか。省くと、押せない画面(完了のタスク)にする。 */
     readonly canRetry?: boolean;
   } = {},
 ): string {

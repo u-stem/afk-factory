@@ -241,7 +241,7 @@ describe("the pattern in the edit form", () => {
   });
 
   describe("when the user turned the box off before the factory chose", () => {
-    // 判断を待つ項目(入っている)を開き、切って、文書のチェックボックスは空のままにした。その間に、ファクトリーが選んだ。
+    // 判断を待つタスク(入っている)を開き、切って、文書のチェックボックスは空のままにした。その間に、ファクトリーが選んだ。
     const AWAITING = { ...SAVED, factoryChooses: true } as const;
     const TURNED_OFF = { ...AWAITING, factoryChooses: false } as const;
     const CHOSEN = {
@@ -577,7 +577,7 @@ describe("serializeEditDraft", () => {
   });
 
   test("keeps the restored product after a draft written while it was deleted", () => {
-    // 消したプロダクトの項目は、未定として読まれる。
+    // 消したプロダクトのタスクは、未定として読まれる。
     const savedWhileDeleted = { ...SAVED, productId: null };
     const draft = serializeEditDraft(
       { ...savedWhileDeleted, title: "New" },
@@ -1144,11 +1144,11 @@ describe("the pattern that the input keeps while factoryChooses is on", () => {
 
 // 画面の入力が、保存でどの本文になるかの組み合わせ。入力は、保存した値から、画面の操作と同じ関数で動かす。
 describe("saveRequest and the choice of the factory", () => {
-  // ファクトリーが、要件から始める流れを選んだ項目(「ファクトリーに任せる」が入っている)。
+  // ファクトリーが、要件から始める流れを選んだタスク(「ファクトリーに任せる」が入っている)。
   const FACTORY_DECIDED = FACTORY_CHOSE;
-  // 人が、設計から始める流れを選んだ項目(切れている)。
+  // 人が、設計から始める流れを選んだタスク(切れている)。
   const HUMAN_DECIDED = HUMAN_CHOSE;
-  // ファクトリーが、まだ選んでいない項目(入っている)。
+  // ファクトリーが、まだ選んでいないタスク(入っている)。
   const UNJUDGED = FACTORY;
   const send = (values: EditFormValues, baseline: EditFormValues) =>
     saveRequest(values, baseline, []);
@@ -1346,7 +1346,7 @@ describe("the recording choice in the edit form", () => {
     expect(parseEditDraft(draft, RECORDED)?.recording).toBe(true);
   });
 
-  // 使うリポジトリが替わると欄は消えうるが、項目の値には触れない。
+  // 使うリポジトリが替わると欄は消えうるが、タスクの値には触れない。
   test("is not sent when only the repository that hides the field changed", () => {
     const saved = {
       ...RECORDED,

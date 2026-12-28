@@ -319,7 +319,7 @@ describe("the time that the text changed", () => {
 });
 
 describe("clearPatternJudged", () => {
-  // 印を書いた、判断を待っていた項目。
+  // 印を書いた、判断を待っていたタスク。
   function marked(overrides: Partial<NewWorkItem> = {}) {
     const repository = withItem(overrides);
     repository.markPatternJudged("item-a", UPDATED_AT);

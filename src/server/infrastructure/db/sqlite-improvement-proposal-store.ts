@@ -20,7 +20,7 @@ import {
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED: StatusChangeReason = "pr_merged";
 
-// 提案の作業項目の、追加元。値は domain が決める(`WorkItemSource`)。
+// 提案のタスクの、追加元。値は domain が決める(`WorkItemSource`)。
 const IMPROVEMENT = "improvement";
 
 /**
@@ -111,7 +111,7 @@ export function createSqliteImprovementProposalStore(
     },
 
     add({ item, proposal }) {
-      // 作業項目と記録は、1つのトランザクションで書く。記録のない提案の項目が残ると、同じ失敗を、もう一度提案してしまうため。
+      // タスクと記録は、1つのトランザクションで書く。記録のない提案のタスクが残ると、同じ失敗を、もう一度提案してしまうため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       db.transaction(
         (tx) => {

@@ -6,10 +6,10 @@ import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 
 /**
- * リポジトリの単位で、そのリポジトリを使う作業項目のすべてを着手できなくしているもの。
+ * リポジトリの単位で、そのリポジトリを使うタスクのすべてを着手できなくしているもの。
  *
  * `access` は、GitHub で最後に確かめた結果が、使ってはいけないこと。結果は、確かめた時刻を持つ。`invalid_config` は、既定のブランチの設定のファイルが、形に合わないこと。
- * 作業項目の側の着手できない理由(`start-blocker.ts`)と、同じ原因を指す。行は、それを作業項目より先に出す。
+ * タスクの側の着手できない理由(`start-blocker.ts`)と、同じ原因を指す。行は、それをタスクより先に出す。
  */
 export type RepositoryBlocker =
   | {

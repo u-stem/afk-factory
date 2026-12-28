@@ -54,12 +54,12 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** PR の確認待ちの項目に、修正を依頼するコマンド。 */
+/** PR の確認待ちのタスクに、修正を依頼するコマンド。 */
 export const requestChangesCommand: CommandSpec = {
   name: "request-changes",
   group: "状態を変える",
   summary: "確認待ちの PR の修正や質問を依頼する",
-  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  positionals: [{ name: "タスク", candidates: "in-review-item" }],
   options: {
     content: {
       type: "string",
@@ -117,7 +117,7 @@ export const withdrawChangeRequestCommand: CommandSpec = {
   name: "withdraw-change-request",
   group: "状態を変える",
   summary: "実行を始めていない修正依頼を取り下げる",
-  positionals: [{ name: "項目", many: true, candidates: "in-review-item" }],
+  positionals: [{ name: "タスク", many: true, candidates: "in-review-item" }],
   options: {},
   examples: [
     ["afkctl withdraw-change-request 16", "並んでいる依頼を取り下げる"],
@@ -149,12 +149,12 @@ async function runResolveConflict(
   }
 }
 
-/** PR が既定のブランチと衝突している項目に、衝突の解消を頼むコマンド。 */
+/** PR が既定のブランチと衝突しているタスクに、衝突の解消を頼むコマンド。 */
 export const resolveConflictCommand: CommandSpec = {
   name: "resolve-conflict",
   group: "状態を変える",
   summary: "確認待ちの PR の、既定のブランチとの衝突の解消を頼む",
-  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  positionals: [{ name: "タスク", candidates: "in-review-item" }],
   options: {},
   examples: [
     [

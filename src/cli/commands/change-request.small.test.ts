@@ -17,7 +17,7 @@ const ITEM = summary({
 const OTHER = summary({
   id: "0192ce07-0000-7000-8000-000000000012",
   number: 12,
-  title: "別の項目",
+  title: "別のタスク",
   status: "in_review",
 });
 
@@ -144,19 +144,19 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 
   test.each([
     [
       "not_change_requestable",
-      "この項目はいま修正を依頼できません。",
+      "このタスクはいま修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には修正を依頼できません。",
+      "初期設定のタスクには修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
     [
@@ -166,7 +166,7 @@ describe("afkctl request-changes", () => {
     ],
     [
       "not_resumable",
-      "この項目はいま修正を依頼できません。",
+      "このタスクはいま修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
   ])("words the refusal for %s", async (reason, message, hint) => {
@@ -230,22 +230,22 @@ describe("afkctl resolve-conflict", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 
   test.each([
     ["not_conflicting", "PR は既定のブランチと衝突していません。"],
-    ["not_change_requestable", "この項目はいま衝突の解消を頼めません。"],
+    ["not_change_requestable", "このタスクはいま衝突の解消を頼めません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には衝突の解消を頼めません。",
+      "初期設定のタスクには衝突の解消を頼めません。",
     ],
     [
       "change_request_full",
       "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
     ],
-    ["not_resumable", "この項目はいま衝突の解消を頼めません。"],
+    ["not_resumable", "このタスクはいま衝突の解消を頼めません。"],
   ])("words the refusal for %s", async (reason, message) => {
     const result = await cli(["resolve-conflict", "16"], {
       ...LISTS,
@@ -320,7 +320,7 @@ describe("afkctl withdraw-change-request", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      "AFK-12 「別の項目」の修正依頼を取り下げました。\n",
+      "AFK-12 「別のタスク」の修正依頼を取り下げました。\n",
       [
         "afkctl: AFK-16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は取り下げられません。）",
         "afkctl: 2件のうち1件ができませんでした。",
@@ -337,7 +337,7 @@ describe("afkctl withdraw-change-request", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: この項目は見つかりません。",
+      "afkctl: このタスクは見つかりません。",
     ]);
   });
 

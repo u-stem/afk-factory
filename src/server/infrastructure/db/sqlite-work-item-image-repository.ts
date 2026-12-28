@@ -22,10 +22,10 @@ function mediaTypeOf(id: string, value: string): ImageMediaType {
 /**
  * SQLite に保存する `WorkItemImageRepository` を作る。
  *
- * 書くのは、項目を足す処理(`insertWorkItem`)だけである。
+ * 書くのは、タスクを足す処理(`insertWorkItem`)だけである。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 作業項目の画像の保存先。
+ * @returns タスクの画像の保存先。
  */
 export function createSqliteWorkItemImageRepository(
   db: AppDatabase,

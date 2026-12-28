@@ -15,7 +15,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
-// PR のマージを取り込んだ履歴のうち、項目ごとにいちばん新しい1行。マージの後の CI の記録(`findRecord`)と同じ引き方である。
+// PR のマージを取り込んだ履歴のうち、タスクごとにいちばん新しい1行。マージの後の CI の記録(`findRecord`)と同じ引き方である。
 const LATEST_MERGE_ROW = sql`(select max(c.id) from work_item_status_changes c where c.work_item_id = ${workItems.id} and c.reason = 'pr_merged')`;
 
 // 読んだ様子ごとに、書く列。閉じたと読んでも、開いていた時刻は残す。

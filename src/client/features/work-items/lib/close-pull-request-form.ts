@@ -14,7 +14,7 @@ export const CLOSE_REASON_LABEL = "閉じる理由";
  * PR を閉じるダイアログの種類。
  *
  * - `retry`: 閉じてから、最初からやり直す
- * - `cancel`: 閉じてから、項目を中止にする
+ * - `cancel`: 閉じてから、タスクを中止にする
  */
 export type ClosePullRequestMode = "retry" | "cancel";
 
@@ -44,7 +44,7 @@ export function closePullRequestText(
     case "cancel":
       return {
         title: "PR を閉じて中止しますか",
-        description: `${pullRequest} を閉じ、項目を中止にします。閉じた PR とブランチは GitHub に残ります。`,
+        description: `${pullRequest} を閉じ、タスクを中止にします。閉じた PR とブランチは GitHub に残ります。`,
         submitLabel: "閉じて中止する",
       };
   }
@@ -56,13 +56,13 @@ export function closePullRequestText(
  * - `inline`: ダイアログを開いたまま、保存の操作の近くに文を出す
  * - `toast`: ダイアログでできることがもうない。ダイアログは閉じ、エラーのトーストで知らせる
  *
- * `toast` になるのは、PR を閉じた後に止まったとき(項目が中止になったが、やり直しが続かなかった。項目をまだ終えられなかった)と、
+ * `toast` になるのは、PR を閉じた後に止まったとき(タスクが中止になったが、やり直しが続かなかった。タスクをまだ終えられなかった)と、
  * 確かめた PR が今の PR と違うときである。違うときは、ダイアログの PR の番号が古いので、閉じて読み直し、押し直してもらう。
  * やり直しが続かないのは、やり直す操作だけである。
  *
  * `reload` は、読み直して今の状態を出してから、知らせるか。
- * 項目がないときと、今の状態ではできなかったとき(PR が閉じているかマージされている、確認待ちでなくなった)は、画面が古い。
- * PR を閉じた後に止まったときも、項目が動いているので、読み直す。
+ * タスクがないときと、今の状態ではできなかったとき(PR が閉じているかマージされている、確認待ちでなくなった)は、画面が古い。
+ * PR を閉じた後に止まったときも、タスクが動いているので、読み直す。
  * GitHub が PR を閉じさせなかったときと、閉じたか分からないときと、通信とサーバーの失敗は、何も変わらないか、変わったか分からないので、読み直さない。
  *
  * @param mode ダイアログの種類。文の中の操作の名前が替わる。
@@ -82,7 +82,7 @@ export function closePullRequestFailureOf(
     case "not_found":
       return {
         place: "inline",
-        message: "この項目は見つかりません。",
+        message: "このタスクは見つかりません。",
         reload: true,
       };
     case "close_failed":

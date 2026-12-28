@@ -109,7 +109,7 @@ type Deps = {
   readonly logError: (message: string, error: unknown) => void;
 };
 
-// 項目の詳細の画面のパス。後ろには、タブの名前が続く。
+// タスクの詳細の画面のパス。後ろには、タブの名前が続く。
 const ITEM_PATH = /^\/items\/([0-9a-f-]{36})(?:\/|$)/i;
 
 /**
@@ -266,7 +266,7 @@ async function answerIn(
       resolveSources(line, input.guide, (number) => findItem(deps, number)),
     );
   } catch (error) {
-    // 例外の文は、質問や項目の文を含みうるので、呼び方だけを残す。
+    // 例外の文は、質問やタスクの文を含みうるので、呼び方だけを残す。
     deps.logError("Failed to answer a question", new NameOnly(error));
     return { type: "failed", reason: "failed" };
   } finally {

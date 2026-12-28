@@ -1,14 +1,14 @@
 /**
- * 作業項目を探すときの、語の読み方。
+ * タスクを探すときの、語の読み方。
  *
  * 当て方の決まりは docs/ui/sidebar.md の「コマンドパレット」にある。
- * 画面は、終わっていない項目を自分で当てるので、同じ読み方を `client/features/work-items/lib/work-item-search.ts` にも持つ。
+ * 画面は、終わっていないタスクを自分で当てるので、同じ読み方を `client/features/work-items/lib/work-item-search.ts` にも持つ。
  * 2つが揃っていることは、`work-item-search-server-parity.medium.test.ts` が確かめる。
  */
 
 import { workItemDigits } from "@/server/domain/work-item-ref";
 
-/** 探す語の1つ。項目は、すべての語に当たるときに当たる。 */
+/** 探す語の1つ。タスクは、すべての語に当たるときに当たる。 */
 export type SearchTerm = {
   /** 題の部分と比べる語。打ったままの文字。 */
   readonly text: string;

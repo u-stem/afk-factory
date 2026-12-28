@@ -28,11 +28,11 @@ import { isWorkItemKind } from "@/shared/work-item-labels";
 /**
  * 編集のダイアログの入力。プロダクトは、いつも値を持つ(null は未定)。
  *
- * `repository` も、いつも値を持つ(null は未定)。保存した値は、項目が実際に使うリポジトリである。
+ * `repository` も、いつも値を持つ(null は未定)。保存した値は、タスクが実際に使うリポジトリである。
  * プロダクトを変えると、未定に戻る。保存するときは、`resolveRepositoryChoice` で決めた値を使う。
  * `causedBy` も、いつも値を持つ(null は結んでいない)。保存した値は、詳細の `cause` である。
- * `factoryChooses` の保存した値は、人が選んでいない項目で入る(`factoryChoosesPattern`)。
- * 欄を出さない項目は、いつも false である。入っている間、保存は `pattern` を送らない(`updateBody`)。
+ * `factoryChooses` の保存した値は、人が選んでいないタスクで入る(`factoryChoosesPattern`)。
+ * 欄を出さないタスクは、いつも false である。入っている間、保存は `pattern` を送らない(`updateBody`)。
  */
 export type EditFormValues = WorkItemFormValues & {
   readonly productId: string | null;
@@ -40,9 +40,9 @@ export type EditFormValues = WorkItemFormValues & {
 };
 
 /**
- * 編集の下書きを置く localStorage のキー。項目ごとに分ける。
+ * 編集の下書きを置く localStorage のキー。タスクごとに分ける。
  *
- * @param id 作業項目の ID。
+ * @param id タスクの ID。
  * @returns localStorage のキー。
  */
 export function editDraftKey(id: string): string {
@@ -55,11 +55,11 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」と開始日時と「録画を残す」も同じである。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因のタスクとパターンと「ファクトリーに任せる」と開始日時と「録画を残す」も同じである。
  * 知らないパターンは、保存したパターンに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @param savedValues 項目の保存した値。種別、プロダクト、リポジトリ、原因の項目を補うのに使う。
+ * @param savedValues タスクの保存した値。種別、プロダクト、リポジトリ、原因のタスクを補うのに使う。
  * @returns 入力。読めない値なら undefined。
  */
 export function parseEditDraft(
@@ -164,8 +164,8 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」と開始日時と「録画を残す」は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
- * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
+ * プロダクトとリポジトリと原因のタスクとパターンと「ファクトリーに任せる」と開始日時と「録画を残す」は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * 消したプロダクトのタスクは、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
  * @param saved 保存した値。
@@ -203,7 +203,7 @@ export function serializeEditDraft(
 }
 
 /**
- * 項目が読み直されたときの入力を返す。手を付けていない項目だけを、読み直した値に揃える。
+ * タスクが読み直されたときの入力を返す。手を付けていない項目だけを、読み直した値に揃える。
  *
  * 手を付けた項目まで揃えると、入力が消える。
  * 手を付けていない項目を古い値のまま残すと、画面の値と食い違い、下書きにも古い値が残る。
@@ -272,7 +272,7 @@ export function rebaseEditValues(
  *
  * @param values 今の入力。
  * @param saved 保存した値。
- * @param status 項目の今の状態。
+ * @param status タスクの今の状態。
  */
 export function preStartFields(
   values: Pick<EditFormValues, "startAfter" | "recording">,
@@ -311,12 +311,12 @@ export function keepAliveProduct(
  * プロダクトを選んだときの、リポジトリの入力を返す。
  *
  * 保存したプロダクトに戻したときは、保存したリポジトリに戻す。
- * 元の Issue を持つ項目と、レビューか監査が見る PR を持つ項目は、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
+ * 元の Issue を持つタスクと、レビューか監査が見る PR を持つタスクは、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
  * ほかは、リポジトリが違うので未定にする。
  *
  * @param productId 選んだプロダクトの ID。null なら未定。
  * @param baseline 入力と比べている、保存した値。
- * @param origin 項目の元の Issue か、レビューか監査が見る PR。どちらも持たない項目は null。
+ * @param origin タスクの元の Issue か、レビューか監査が見る PR。どちらも持たないタスクは null。
  * @param products 生きているプロダクトの一覧。
  * @returns 保存したプロダクトなら保存したリポジトリ。そうでなければ、元の Issue か PR のリポジトリか、null。
  */
@@ -335,13 +335,13 @@ export function repositoryForProduct(
 /**
  * 「ファクトリーに任せる」が入っている間の入力を返す。
  *
- * 入っている間、2つのチェックボックスは、保存した項目のファクトリーの選びを見せる。ファクトリーが選んでいなければ、種別の既定(どちらも空)である。
+ * 入っている間、2つのチェックボックスは、保存したタスクのファクトリーの選びを見せる。ファクトリーが選んでいなければ、種別の既定(どちらも空)である。
  * 入力が持つパターンは、そのまま残す。切ったときに、切る前の選びに戻るため。入っている間は、比べ(`changedFields`)にも保存(`updateBody`)にも使わない。下書きは、入力が持つパターンを書く(`serializeEditDraft`)。
  * この関数は、画面に見せる値だけを決める。
  * 切れていれば、入力そのままである。
  *
  * @param values 今の入力。追加のダイアログの入力も受ける。
- * @param baseline 入力と比べている、保存した値。まだ保存していない項目(追加のダイアログ)は省く。
+ * @param baseline 入力と比べている、保存した値。まだ保存していないタスク(追加のダイアログ)は省く。
  */
 export function shownWithFactoryChoice<
   T extends Pick<WorkItemFormValues, "pattern" | "factoryChooses">,
@@ -398,10 +398,10 @@ export function requestChanges(
 /**
  * 更新の API に送る本文を返す。
  *
- * 原因の項目は、選びを ID にして送る。結びを外すときは null を送る。
+ * 原因のタスクは、選びを ID にして送る。結びを外すときは null を送る。
  * 種別を不具合から替えるときは、入力が持つ選びによらず、いつも null を送る。
  * 外さずに替えると、サーバーは `locked` で断る。画面は、入力が持つ選びによらず外すので、断られない。
- * 結んだ原因の項目を削除した項目は、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
+ * 結んだ原因のタスクを削除したタスクは、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
  * 「ファクトリーに任せる」を入れた変更は、パターンを送らず、選びを外す指定(`returnPatternToFactory`)を送る。サーバーが、人の選びも外す。
  * 切った変更は、`requestChanges` が足したパターンを、そのまま送る。
  * 開始日時は、時刻(ISO 8601)にして送る。消すときは null を送る(`startAfterToSend`)。

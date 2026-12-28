@@ -4,7 +4,7 @@ import { ItemNotice } from "@/client/features/work-items/components/item-notice"
 import type { CiRepairNotice as Notice } from "@/shared/ci-repair-text";
 
 /**
- * 作業項目の詳細の、CI の失敗の知らせ。「状況」のタブの、PR の衝突の知らせの下に置く。
+ * タスクの詳細の、CI の失敗の知らせ。「状況」のタブの、PR の衝突の知らせの下に置く。
  *
  * 題に今の様子を、下の行に、原因か、調べ始めない理由と、次にすることを出す。
  * 前の先頭の失敗は、新しい順に、短い SHA を付けて、下に並べる。

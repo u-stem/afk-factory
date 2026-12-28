@@ -109,7 +109,7 @@ function stop(id: string, runId: string) {
   } as const;
 }
 
-// run-1 が止まって入力待ちになり、人が答えた項目。続きの実行は、まだ始まっていない。
+// run-1 が止まって入力待ちになり、人が答えたタスク。続きの実行は、まだ始まっていない。
 function answered() {
   const w = world();
   w.repository.parkForInput({

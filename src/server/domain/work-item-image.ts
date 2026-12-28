@@ -1,7 +1,7 @@
 import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
- * 作業項目に付けられる画像の形式。Claude が読める画像の形式と同じである。
+ * タスクに付けられる画像の形式。Claude が読める画像の形式と同じである。
  *
  * 見直す時期: Claude が読める形式が変わったとき。
  * 確認方法: Claude の公式文書の「Vision」の「Supported formats」を読む。
@@ -42,9 +42,9 @@ export function runImageFileName(
 }
 
 /**
- * 1つの作業項目に付けられる枚数と、1枚の大きさ(バイト)の上限。
+ * 1つのタスクに付けられる枚数と、1枚の大きさ(バイト)の上限。
  *
- * 値の根拠は docs/factory/limits.md の「作業項目の画像の上限」にある。
+ * 値の根拠は docs/factory/limits.md の「タスクの画像の上限」にある。
  */
 export const WORK_ITEM_IMAGE_LIMITS = {
   count: 5,

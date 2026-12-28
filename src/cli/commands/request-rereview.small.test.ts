@@ -17,7 +17,7 @@ const ITEM = summary({
   status: "done",
 });
 
-// 完了した項目は、終わった項目の一覧から見つかる。
+// 完了したタスクは、終わったタスクの一覧から見つかる。
 const ROUTES: Record<string, Route> = {
   "GET /api/work-items": json({
     items: [],

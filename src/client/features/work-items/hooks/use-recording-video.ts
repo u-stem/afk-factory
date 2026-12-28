@@ -19,7 +19,7 @@ type RecordingVideo =
  *
  * 部品が外れるか、録画が替わったら、読むのをやめ、URL を捨てる。録画の全体を、メモリに残さないため。
  *
- * @param itemId 作業項目の ID。
+ * @param itemId タスクの ID。
  * @param runId 実行の ID。
  * @param headSha 録ったコミット。同じ実行が別のコミットで録り直したとき、読み直すために使う。
  * @returns 読み込みの状態 `video`、読めなかったときに読み直す `reload`、読み直しを頼んだことがあるか `reloaded`。

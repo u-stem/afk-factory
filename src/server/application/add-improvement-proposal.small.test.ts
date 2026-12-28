@@ -32,7 +32,7 @@ const PRODUCT: Product = {
   workItemCount: 0,
 };
 
-// 失敗した実行。同じ失敗が、2つの作業項目にまたがって、しきい値の数だけ続く。
+// 失敗した実行。同じ失敗が、2つのタスクにまたがって、しきい値の数だけ続く。
 function failedRun(
   index: number,
   overrides: Partial<FailedRun> = {},
@@ -70,7 +70,7 @@ type Options = {
   readError?: Error;
 };
 
-// 偽の ports で1回分を組み立て、読んだ条件と、足した項目を記録する。
+// 偽の ports で1回分を組み立て、読んだ条件と、足したタスクを記録する。
 function setUp(options: Options = {}) {
   const reads: {
     period: MetricsPeriod;

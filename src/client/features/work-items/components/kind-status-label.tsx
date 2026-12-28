@@ -45,12 +45,12 @@ const STATUS_ICONS = {
   // 入力待ちは、人に問いかけている状態なので、問いのアイコンにする。色では分けない。
   awaiting_input: MessageCircleQuestionIcon,
   // 確認待ちは、PR の確認待ちも、調査の結果の確認待ちも、同じ名前で、同じアイコンにする。
-  // PR のアイコンにすると、調査の項目に PR の印が付くため。
+  // PR のアイコンにすると、調査のタスクに PR の印が付くため。
   in_review: ClipboardCheckIcon,
   reported: ClipboardCheckIcon,
   // マージ後の CI 待ちは、マージしたことを言うアイコンにする。確認待ちと違い、人はまだ何もしない。
   merge_checking: GitMergeIcon,
-  // サブ項目の完了待ちは、サブ項目に分けたことを言う、木の形の並びのアイコンにする。
+  // サブタスクの完了待ちは、サブタスクに分けたことを言う、木の形の並びのアイコンにする。
   // 着手待ちの点線の丸や、進行中の回る印と取り違えないよう、丸でない形を選ぶ。
   awaiting_children: ListTreeIcon,
   done: CircleCheckIcon,

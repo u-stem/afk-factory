@@ -13,7 +13,7 @@ import {
 export const AUTOMATED_REVISION_LIMIT = 3;
 
 /**
- * 項目の GitHub のコメントの受け取りの状態。
+ * タスクの GitHub のコメントの受け取りの状態。
  *
  * - `active`: 受け取っている
  * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いたので、止めている

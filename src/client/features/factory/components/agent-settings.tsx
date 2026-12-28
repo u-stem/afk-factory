@@ -201,7 +201,7 @@ function AgentSettingRows({
       </NumberSettingRow>
       <NumberSettingRow
         title="PR の確認待ちの上限"
-        description="PR の確認待ちの項目がこの数に達したら新しく着手しません。入力待ちの項目もこの数に数えます。"
+        description="PR の確認待ちのタスクがこの数に達したら新しく着手しません。入力待ちのタスクもこの数に数えます。"
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />

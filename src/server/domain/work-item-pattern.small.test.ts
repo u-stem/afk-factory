@@ -906,7 +906,7 @@ describe("restoreWorkItem and who chose the pattern", () => {
 
 describe("validateWorkItemChanges and returning the pattern to the factory", () => {
   const JUDGED_AT = new Date("2026-12-02T00:00:00.000Z");
-  // 元が GitHub の Issue で、人がパターンを選んだ項目。
+  // 元が GitHub の Issue で、人がパターンを選んだタスク。
   const humanItem = (
     overrides: Partial<WorkItem> & {
       readonly canceledMidRun?: boolean;

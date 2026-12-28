@@ -117,10 +117,10 @@ function AddProductItem({
 }
 
 /**
- * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントと作業項目の検索のパレット。
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントとタスクの検索のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
- * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
+ * 「タスクを追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 「アシスタントに聞く」は、「プロダクトを追加」の次に並べる。
  * 「離席する」は、「自動進行」の前に並べる。サイドバーのフッターの並びと同じにするため。
@@ -133,7 +133,7 @@ function AddProductItem({
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
- * 何か打つと、当たったドキュメントのページと見出しを、コマンドの下に出し、当たった作業項目を、いちばん下のグループに出す。
+ * 何か打つと、当たったドキュメントのページと見出しを、コマンドの下に出し、当たったタスクを、いちばん下のグループに出す。
  * 読み方と当て方は機能が持つので、アプリの枠から `searchDocs` と `searchWorkItems` を受け取る。
  */
 export function CommandPalette({
@@ -226,7 +226,7 @@ export function CommandPalette({
     );
   };
 
-  // 詳細のどのタブにいても、同じ項目の画面にいるものとして動かさない。
+  // 詳細のどのタブにいても、同じタスクの画面にいるものとして動かさない。
   const goToWorkItem = (item: PaletteWorkItem) => {
     closeAndRun(() =>
       isScreenOrTabOf(pathname, `/items/${item.id}`)
@@ -259,7 +259,7 @@ export function CommandPalette({
       <DialogHeader className="sr-only">
         <DialogTitle>検索と操作</DialogTitle>
         <DialogDescription>
-          操作、画面の移動、外観の切替、ドキュメント、作業項目を検索します。
+          操作、画面の移動、外観の切替、ドキュメント、タスクを検索します。
         </DialogDescription>
       </DialogHeader>
       <DialogContent
@@ -275,7 +275,7 @@ export function CommandPalette({
           filter={paletteFilter}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
-          <CommandInput placeholder="操作や画面、ドキュメント、作業項目を検索…" />
+          <CommandInput placeholder="操作や画面、ドキュメント、タスクを検索…" />
           <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">
@@ -284,7 +284,7 @@ export function CommandPalette({
                 onSelect={() => handOffFocus(onAddWorkItem)}
               >
                 <PlusIcon />
-                項目を追加
+                タスクを追加
               </CommandItem>
               <AddProductItem onAdd={onAddProduct} run={handOffFocus} />
               <CommandItem
@@ -439,7 +439,7 @@ export function CommandPalette({
                 onSelect={() => go("/")}
               >
                 <ListTodoIcon />
-                作業項目
+                タスク
               </CommandItem>
               <CommandItem
                 keywords={["stats", "metrics", "数字", "集計"]}

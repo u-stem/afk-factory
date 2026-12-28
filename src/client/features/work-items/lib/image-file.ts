@@ -17,7 +17,7 @@ const MEDIA_TYPE_LIST = Object.values(MEDIA_TYPE_NAMES).join("、");
 export const IMAGE_ACCEPT = Object.keys(MEDIA_TYPE_NAMES).join(",");
 
 /**
- * 1つの作業項目に付けられる枚数と、1枚の大きさ(バイト)の上限。
+ * 1つのタスクに付けられる枚数と、1枚の大きさ(バイト)の上限。
  *
  * サーバーの `WORK_ITEM_IMAGE_LIMITS` の写しである。同じ値であることは、テストが確かめる。
  */

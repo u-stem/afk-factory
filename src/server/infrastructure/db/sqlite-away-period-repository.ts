@@ -54,7 +54,7 @@ function parseColumn<Output>(
 type Report = (message: string) => void;
 
 // なくても離席を扱える JSON の列を読み戻す。読めなければ、既定の値を使い、行の ID と列の名前だけを記録する。
-// 始めの列が壊れても、離席を続けて、終えられるようにするため。壊れた列は、番だった項目と費用の差を失うだけである。
+// 始めの列が壊れても、離席を続けて、終えられるようにするため。壊れた列は、番だったタスクと費用の差を失うだけである。
 // 定期の確認の件数が壊れても、お知らせの1行を失うだけで、ほかの要約は返せる。
 function readColumnOr<Output>(
   schema: z.ZodType<Output>,

@@ -2,9 +2,9 @@
  * GitHub を読んで決めた、PR が取り込み先のブランチと衝突している実行を、メモリに持つ。
  *
  * 鍵は、PR を作った実行の ID である(人の出番の `pull_request_conflicting` の `key` と同じ)。
- * 作業項目の ID にしないのは、PR を閉じてやり直すと、同じ項目に別の PR ができるため。
+ * タスクの ID にしないのは、PR を閉じてやり直すと、同じタスクに別の PR ができるため。
  * 閉じた PR の印が、新しい PR に掛からないようにする。
- * PR の取り込みが、GitHub を読むたびに付け外しし、確認待ちの項目の画面が読む。
+ * PR の取り込みが、GitHub を読むたびに付け外しし、確認待ちのタスクの画面が読む。
  * 事実は GitHub にあり、確かめるたびと起動のときに読み直すので、履歴を持たない。
  * サーバーを起こし直すと消える。次の回に読み直すので、持ち越さなくてよい。
  */
@@ -21,7 +21,7 @@ export type PullRequestConflicts = {
    * PR の取り込みの回が、並べるかを決めるたびに付け外しする。
    */
   setAwaitsReview(originRunId: string, awaits: boolean): void;
-  /** `originRunIds` にない実行の印を、すべて外す。確認待ちでなくなった項目と、PR が替わった項目の印を残さないため。 */
+  /** `originRunIds` にない実行の印を、すべて外す。確認待ちでなくなったタスクと、PR が替わったタスクの印を残さないため。 */
   retain(originRunIds: ReadonlySet<string>): void;
 };
 

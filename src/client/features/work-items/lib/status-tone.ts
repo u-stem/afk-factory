@@ -15,7 +15,7 @@ const TONE_OF_SECTION = {
   failed: "call",
   in_review: "call",
   paused: "call",
-  // この2つには、人が決める項目だけが入る(`sectionOf`)。待つだけの項目は、`waiting` に入る。
+  // この2つには、人が決めるタスクだけが入る(`sectionOf`)。待つだけのタスクは、`waiting` に入る。
   merge_checking: "call",
   awaiting_children: "call",
   running: "live",

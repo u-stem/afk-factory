@@ -10,7 +10,7 @@ import {
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
 /**
- * 中身を1件、確認待ちの項目の修正依頼に並べる。人が頼んだ中身と、ファクトリーが自分で並べる中身(`auto_conflict`)の、どちらも並べる。
+ * 中身を1件、確認待ちのタスクの修正依頼に並べる。人が頼んだ中身と、ファクトリーが自分で並べる中身(`auto_conflict`)の、どちらも並べる。
  *
  * 並んでいる依頼があれば、その末尾に足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。
@@ -22,7 +22,7 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
  * @param deps 修正依頼と実行の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
- * @param workItemId 作業項目の ID。
+ * @param workItemId タスクの ID。
  * @param originRunId PR を作った実行の ID。新しい依頼が結ぶ。
  * @param entry 並べる中身。人が今頼んだ種別(`screen`、`conflict`)か、ファクトリーが並べる衝突の解消(`auto_conflict`)であること。
  * @param options `carryOver` は、新しい依頼に、前の依頼の GitHub のコメントとレビューの指摘を持ち越すか。

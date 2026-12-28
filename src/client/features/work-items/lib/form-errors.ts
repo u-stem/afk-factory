@@ -27,7 +27,7 @@ export type ErrorField =
   | "startAfter";
 
 // 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
-// 原因の項目は、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
+// 原因のタスクは、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
 // 録画と開始日時は、付けない人が多い欄なので、説明の下に置く。
 const FIELD_ORDER = [
   "title",
@@ -47,7 +47,7 @@ const PATTERN_FIELD_ERRORS: readonly string[] = [
   "patternChosenBy",
 ];
 
-/** 作業項目のダイアログに出すエラー。 */
+/** タスクのダイアログに出すエラー。 */
 export type FormErrors = SharedFormErrors<ErrorField>;
 
 /**
@@ -126,12 +126,12 @@ type SaveFailureReason = ConnectionFailure | "not_found";
 /**
  * 欄に結べない保存の失敗を、保存の操作の近くに出す文にする。
  *
- * @param reason 失敗の理由。`network` は通信の失敗、`server` はサーバーのエラー、`not_found` は項目がないこと。
+ * @param reason 失敗の理由。`network` は通信の失敗、`server` はサーバーのエラー、`not_found` はタスクがないこと。
  * @returns 保存の操作の近くに出す日本語の文。
  */
 export function saveFailureMessage(reason: SaveFailureReason): string {
   return reason === "not_found"
-    ? "この項目は見つかりません。"
+    ? "このタスクは見つかりません。"
     : connectionFailureMessage(reason);
 }
 

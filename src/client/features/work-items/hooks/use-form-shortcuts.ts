@@ -7,7 +7,7 @@ import { isSaveShortcut } from "@/client/lib/keyboard";
 import { isApplePlatform } from "@/client/lib/shortcut";
 
 /**
- * 作業項目の入力のダイアログで、フォームのキー操作を扱う。追加、編集、修正依頼のダイアログが使う。
+ * タスクの入力のダイアログで、フォームのキー操作を扱う。追加、編集、修正依頼のダイアログが使う。
  *
  * ⌘ + Shift + P で説明の「書く」と「プレビュー」を切り替え、⌘ + Enter で保存する(Apple 以外の機器では ⌘ の代わりに Ctrl)。
  * コマンドパレットが開いている間は、どちらも受けない。
