@@ -101,13 +101,12 @@ function Reveal({
   );
 }
 
-// 地は、テーマに関係なく黒にする。favicon とアプリのアイコンに揃えるため。
-// ダークではサイドバーの地と近い黒になるので、淡い縁で形を見せる。
+// 地は、背景と反対の色にする。小さなロゴでも、どちらのテーマでもすぐ目に入るようにするため。
 function LogoTile({ invisible = false }: { invisible?: boolean }) {
   return (
     <span
       className={cn(
-        "grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-[#0a0a0a] text-[#fafafa] shadow-sm ring-1 ring-white/15 ring-inset",
+        "grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm",
         invisible && "invisible",
       )}
     >

@@ -1,6 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#0a0a0a" />
-  <rect x="0.375" y="0.375" width="31.25" height="31.25" rx="6.625" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="0.75" />
-  <path d="M5 23L10 16.5V23L15 16.5V23L20 16.5V23H27" fill="none" stroke="#fafafa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="21.5" cy="9.5" r="3.5" fill="oklch(70.7% 0.165 254.624)" />
+  <style>
+    .tile { fill: #0a0a0a; }
+    .line { stroke: #fafafa; }
+    .moon { fill: oklch(70.7% 0.165 254.624); }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #fafafa; }
+      .line { stroke: #0a0a0a; }
+      .moon { fill: oklch(54.6% 0.245 262.881); }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="7" />
+  <path class="line" d="M5 23L10 16.5V23L15 16.5V23L20 16.5V23H27" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle class="moon" cx="21.5" cy="9.5" r="3.5" />
 </svg>
