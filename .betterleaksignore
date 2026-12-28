@@ -1,3 +1,5 @@
 # 秘密の値の走査で、誤検出として通す値の SHA-256。書き方は docs/factory/pipeline.md の「誤検出の通し方」にある。
 # src/server/domain/registry-config.small.test.ts の、偽の認証情報
 0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a
+# src/server/infrastructure/web-push-encryption.small.test.ts の、RFC 8291 の5節に載っている、例の値
+42c217f55f2adb8332d4252378027fa7f88d4cd90bf327d85600a71fd436eabe
