@@ -32,14 +32,12 @@ export function WorkSectionList({
   order,
   shared,
   history,
-  animateFirstRows,
   reduceMotion,
 }: {
   sections: readonly ListSection[];
   order: WorkItemOrder;
   shared: RowShared;
   history: LinkOptions;
-  animateFirstRows: boolean;
   reduceMotion: boolean;
 }) {
   const router = useRouter();
@@ -65,7 +63,6 @@ export function WorkSectionList({
                 views={section.views}
                 shared={shared}
                 order={order}
-                animateFirstRows={animateFirstRows}
                 enteredLate={mounted.current}
                 reduceMotion={reduceMotion}
                 hintId={hintId}

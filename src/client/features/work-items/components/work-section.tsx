@@ -81,7 +81,6 @@ export function WorkSection({
   views,
   shared,
   order,
-  animateFirstRows,
   enteredLate,
   reduceMotion,
   hintId,
@@ -93,7 +92,6 @@ export function WorkSection({
   views: readonly RowView[];
   shared: RowShared;
   order: WorkItemOrder;
-  animateFirstRows: boolean;
   enteredLate: boolean;
   reduceMotion: boolean;
   hintId: string;
@@ -107,7 +105,6 @@ export function WorkSection({
   const [open, setOpen] = useState(!folds);
   // 区切りごと後から入ったか。入った時点で決め、その後は変えない。
   const [late] = useState(enteredLate);
-  const animateRows = animateFirstRows || late;
   // 区切りの最初の描画を終えたか。
   const rendered = useRef(false);
   useEffect(() => {
@@ -130,9 +127,9 @@ export function WorkSection({
         // つかんだ行の影を切らないよう、箱は切らない。行の地の角は、地の層が丸める(`TODO_ROW_CORNERS`)。
         className={LIST_BOX}
       >
-        {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
-        {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
-        <AnimatePresence initial={animateRows}>
+        {/* 画面を開いたときからある行は動かさず、あとから入った行だけを動かす。 */}
+        {/* 後から入った区切りの行は、最初の行も、あとから入った行である。 */}
+        <AnimatePresence initial={late}>
           {views.map((view) => (
             <TodoRow
               key={view.id}
@@ -153,7 +150,7 @@ export function WorkSection({
         views={views}
         shared={shared}
         weight={WEIGHTS[id]}
-        animateFirstRows={animateRows}
+        animateFirstRows={late}
         growIn={growRows}
       />
     );
