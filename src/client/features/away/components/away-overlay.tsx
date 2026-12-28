@@ -5,7 +5,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
-import { useSidebar } from "@/client/components/ui/sidebar";
 import type { AwayControl } from "@/client/features/away/hooks/use-away";
 import {
   type AwayNote,
@@ -48,7 +47,7 @@ const PART: Variants = {
  * 離席を終える操作は、このボタンだけが持つ。通りがかりに触っても終わらないよう、Esc と外側のクリックでは閉じない。
  * 後ろの画面はぼかして残す。作業の続きがそこにあることが分かるようにするため。
  * 開いた瞬間のフォーカスは、ボタンではなく幕へ置く。「離席する」を Enter で押した手が、続けて押してしまうのを防ぐため。
- * 出すときに、スマホの引き出しと ⌘K を閉じる。幕の後ろに残ると、戻ったときに、前の操作の続きに見えるため。
+ * 出すときに、⌘K を閉じる。幕の後ろに残ると、戻ったときに、前の操作の続きに見えるため。
  * 開いているダイアログは閉じず、その上に重ねる。入力の途中を、失わないため。
  * 移らずに幕が消えたときは、フォーカスを、幕を出す前の要素へ戻す。なければ本文の見出しへ移す。
  * 後ろの画面が自動で読み込み直されるのを、幕は止めない。そのため、印(`data-away-overlay`)で、ダイアログと区別する。
@@ -68,7 +67,6 @@ export function AwayOverlay({
   const returnTarget = useRef<Element | null>(null);
   const { view } = control;
   const open = view !== null;
-  const { setOpenMobile } = useSidebar();
   const { closeWithoutRestoringFocus, getReturnTarget } = useCommandPalette();
 
   // 幕が消えたときにフォーカスを戻す先を覚える。幕がフォーカスを受ける前に読むため、描画の直後に動かす。
@@ -78,12 +76,11 @@ export function AwayOverlay({
     returnTarget.current = getReturnTarget() ?? document.activeElement;
   }, [open, getReturnTarget]);
 
-  // 幕が出るとき、スマホの引き出しと ⌘K を閉じる。フォーカスは幕が受けるので、戻さない。
+  // 幕が出るとき、⌘K を閉じる。フォーカスは幕が受けるので、戻さない。
   useEffect(() => {
     if (!open) return;
-    setOpenMobile(false);
     closeWithoutRestoringFocus();
-  }, [open, setOpenMobile, closeWithoutRestoringFocus]);
+  }, [open, closeWithoutRestoringFocus]);
 
   // 離席中は、⌘K などの、画面全体のキー操作を止める。
   useEffect(() => {

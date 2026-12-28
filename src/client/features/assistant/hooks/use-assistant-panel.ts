@@ -19,7 +19,7 @@ export type AssistantPanelControl = {
  * アシスタントの枠の開閉を持つ。アプリの枠に1つだけ置く。
  *
  * 会話は、ここではなく `Assistant` が持つ。答えが届くたびに、アプリの枠の全体を描き直さないため。
- * 狭い幅では、枠が移った先の画面を覆うので、画面を移ったら、サイドバーの引き出しと同じく閉じる。会話は残る。
+ * 狭い幅では、枠が移った先の画面を覆うので、画面を移ったら閉じる。会話は残る。
  */
 export function useAssistantPanel(): AssistantPanelControl {
   const [state, setState] = useState({ open: false, focusRequest: 0 });

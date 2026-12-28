@@ -115,6 +115,7 @@ src/client/hooks/use-inline-input-focus.ts
 src/client/hooks/use-is-on-route.ts
 src/client/hooks/use-live-polling.ts
 src/client/hooks/use-media-query.ts
+src/client/hooks/use-menu-frame.ts
 src/client/hooks/use-minute-clock.ts
 src/client/hooks/use-mobile.ts
 src/client/hooks/use-new-phone-toast.ts

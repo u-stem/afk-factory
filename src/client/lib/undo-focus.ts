@@ -38,7 +38,7 @@ function focusWhenFound(
     }
     if (step !== "focus" || element === null) return;
     element.focus();
-    // 見えない要素(閉じた引き出しの中など)は、focus() を呼んでも受けない。
+    // 見えない要素(スマホの幅の、隠れたサイドバーの中など)は、focus() を呼んでも受けない。
     // body に落としたままにしないよう、見出しへ移す。ほかへ移っていたら、引き戻さない。
     if (document.activeElement !== element && focusIsLostOrOnHeading()) {
       focusMainHeading();

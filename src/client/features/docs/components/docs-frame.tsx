@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 
+import { HeaderBack } from "@/client/components/page";
 import {
   DocNav,
   DocNavSelect,
 } from "@/client/features/docs/components/doc-nav";
+import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 
 /**
  * ドキュメントの画面の枠。左にページの一覧を置き、右に開いているページ(`children`)を描く。
@@ -21,8 +23,12 @@ export function DocsFrame({
   current: string | undefined;
   children: ReactNode;
 }) {
+  const { back, pinsHeader } = useMenuFrame();
   return (
     <div className="@container mx-auto w-full max-w-[80rem] px-5 pt-2 pb-16 md:px-12">
+      {back !== undefined && (
+        <HeaderBack back={back} pinsHeader={pinsHeader === true} />
+      )}
       <div className="@3xl:grid @3xl:grid-cols-[11.5rem_minmax(0,1fr)] @3xl:gap-x-12">
         <DocNavSelect current={current} className="mb-8 @3xl:hidden" />
         <div className="hidden @3xl:block">

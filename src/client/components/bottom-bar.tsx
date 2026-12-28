@@ -1,19 +1,14 @@
 import { createLink, useRouterState } from "@tanstack/react-router";
-import {
-  LightbulbIcon,
-  ListTodoIcon,
-  type LucideIcon,
-  MenuIcon,
-  MessageCircleIcon,
-} from "lucide-react";
+import { type LucideIcon, MenuIcon, MessageCircleIcon } from "lucide-react";
 import { LayoutGroup, m } from "motion/react";
 import { type MouseEvent, type Ref, useId } from "react";
 
-import { useSidebar } from "@/client/components/ui/sidebar";
+import { NAV_SCREENS } from "@/client/components/nav-screens";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
+import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
 import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
@@ -35,7 +30,7 @@ function BarLink({
   isActive,
   onClick,
 }: {
-  to: "/" | "/proposals";
+  to: "/" | "/proposals" | "/menu";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
@@ -69,34 +64,34 @@ function BarLink({
 /**
  * スマホの幅で、画面の下に浮かべる帯。サイドバーと、右下のアシスタントのボタンの代わりである。
  *
- * 帯には、よく使う2つの画面と、ほかの画面への入口の「メニュー」(`AppSidebar`)だけを置く。
+ * 帯には、よく使う2つの画面と、ほかの画面への入口の「メニュー」(`MenuPage`)だけを置く。
+ * どの画面にいても、その画面が属する項目を、選ばれた状態にする。
  * 質問は、帯の右隣の丸いボタンから開く。タスクの追加は、一覧の上の帯にある(`AddWorkItemButton`)。
  * 出すかどうかは CSS の幅だけで決める。スクリプトで決めると、開いた直後に一瞬遅れて出るため。
  * 高さと下の余白は、`index.css` の `--bottom-bar-*` にある。本文の余白、トースト、決める操作の帯が、同じ値を使う。
  *
- * @param menuButton 「メニュー」のボタン。閉じたときに、ここへフォーカスを戻す。
  * @param askButton 質問のボタン。閉じたときに、ここへフォーカスを戻す。
  * @param asking アシスタントの枠を開いているか。枠が下から全幅で出て帯を覆うので、開いている間は帯を見えなくする。
  * @param onAsk アシスタントを開く関数。
  */
 export function BottomBar({
-  menuButton,
   askButton,
   asking,
   onAsk,
 }: {
-  menuButton: Ref<HTMLButtonElement>;
   askButton: Ref<HTMLButtonElement>;
   asking: boolean;
   onAsk: () => void;
 }) {
-  const { setOpenMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
   const layoutGroupId = useId();
   // 移る先の読み込みを待つ間は、前の画面が出ているので、解決済みの位置を読む。
-  const onWorkItems = useRouterState({
-    select: (state) =>
-      isWorkItemsPath((state.resolvedLocation ?? state.location).pathname),
+  const shown = useRouterState({
+    select: (state) => {
+      const { pathname } = state.resolvedLocation ?? state.location;
+      if (isWorkItemsPath(pathname)) return "workItems";
+      return isMenuPath(pathname) ? "menu" : undefined;
+    },
   });
   const onProposals = useIsOnRoute(
     (matchRoute) => matchRoute({ to: "/proposals" }) !== false,
@@ -105,6 +100,11 @@ export function BottomBar({
   const stayOnList = useStayOnList("", toTop);
   const stayOnProposals = useStayOn(
     (resolved, target) => onProposals && resolved === target,
+    toTop,
+  );
+  // 「メニュー」の先の画面で押したときは、上の階層の「メニュー」へ移る(iOS のタブと同じ)。
+  const stayOnMenu = useStayOn(
+    (resolved, target) => target === MENU_SCREEN.href && resolved === target,
     toTop,
   );
 
@@ -131,34 +131,26 @@ export function BottomBar({
           >
             <li>
               <BarLink
-                to="/"
-                icon={ListTodoIcon}
-                label="タスク"
-                isActive={onWorkItems}
+                {...NAV_SCREENS.workItems}
+                isActive={shown === "workItems"}
                 onClick={stayOnList}
               />
             </li>
             <li>
               <BarLink
-                to="/proposals"
-                icon={LightbulbIcon}
-                label="改善案"
+                {...NAV_SCREENS.proposals}
                 isActive={onProposals}
                 onClick={stayOnProposals}
               />
             </li>
             <li>
-              <m.button
-                ref={menuButton}
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setOpenMobile(true)}
-                className={ITEM_CLASS}
-                {...tapMotion(reduceMotion)}
-              >
-                <MenuIcon />
-                メニュー
-              </m.button>
+              <BarLink
+                to="/menu"
+                icon={MenuIcon}
+                label={MENU_SCREEN.title}
+                isActive={shown === "menu"}
+                onClick={stayOnMenu}
+              />
             </li>
           </ul>
           {/* 帯は、画面を移るものだけにする。質問は、どの画面でもその場で開くので、帯の外に置く。 */}

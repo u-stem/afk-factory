@@ -8,12 +8,6 @@ import * as React from "react";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { Separator } from "@/client/components/ui/separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/client/components/ui/sheet";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import {
   Tooltip,
@@ -42,8 +36,6 @@ type SidebarContextProps = {
   state: "expanded" | "collapsed";
   open: boolean;
   setOpen: (open: boolean) => void;
-  openMobile: boolean;
-  setOpenMobile: (open: boolean) => void;
   isMobile: boolean;
   toggleSidebar: () => void;
 };
@@ -73,7 +65,6 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void;
 }) {
   const isMobile = useIsMobile();
-  const [openMobile, setOpenMobile] = React.useState(false);
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -94,10 +85,10 @@ function SidebarProvider({
     [setOpenProp, open],
   );
 
-  // Helper to toggle the sidebar.
+  // スマホの幅では、サイドバーを出さない。見えないまま開閉が変わり、広げたときに驚かせないよう、何もしない。
   const toggleSidebar = React.useCallback(() => {
-    return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
-  }, [isMobile, setOpen, setOpenMobile]);
+    if (!isMobile) setOpen((open) => !open);
+  }, [isMobile, setOpen]);
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
@@ -125,11 +116,9 @@ function SidebarProvider({
       open,
       setOpen,
       isMobile,
-      openMobile,
-      setOpenMobile,
       toggleSidebar,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
+    [state, open, setOpen, isMobile, toggleSidebar],
   );
 
   return (
@@ -161,19 +150,13 @@ function Sidebar({
   collapsible = "offcanvas",
   className,
   children,
-  onCloseAutoFocus,
-  mobileTitle = "Sidebar",
   ...props
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right";
-  mobileTitle?: string;
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
-  onCloseAutoFocus?: React.ComponentProps<
-    typeof SheetContent
-  >["onCloseAutoFocus"];
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, state } = useSidebar();
 
   if (collapsible === "none") {
     return (
@@ -190,30 +173,8 @@ function Sidebar({
     );
   }
 
-  if (isMobile) {
-    return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
-          data-sidebar="sidebar"
-          data-slot="sidebar"
-          data-mobile="true"
-          // 下からせり上がる。親指の届く所に並べ、指で押せる高さにする。
-          className="max-h-[85dvh] gap-0 rounded-t-2xl bg-sidebar p-0 pb-[env(safe-area-inset-bottom)] text-sidebar-foreground [&_[data-sidebar=menu-button]]:min-h-11 [&_[data-sidebar=menu-button]]:text-[15px] [&>button]:hidden"
-          side="bottom"
-          aria-describedby={undefined}
-          onCloseAutoFocus={onCloseAutoFocus}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>{mobileTitle}</SheetTitle>
-          </SheetHeader>
-          {/* 背の低い画面では、真ん中だけでなく、全体を流す。真ん中だけだと、プロダクトの並びが見えなくなる。 */}
-          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain [&_[data-slot=sidebar-content]]:flex-none [&_[data-slot=sidebar-content]]:overflow-visible [&_[data-slot=sidebar-footer]]:gap-1">
-            {children}
-          </div>
-        </SheetContent>
-      </Sheet>
-    );
-  }
+  // スマホの幅では、下の帯と「メニュー」の画面が、代わりに行き先を持つ。
+  if (isMobile) return null;
 
   return (
     <div

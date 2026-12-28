@@ -12,6 +12,7 @@ import {
 
 import { AppShell } from "@/client/app/app-shell";
 import { ScreenErrorPage, ShellErrorPage } from "@/client/app/error-page";
+import { MenuPage } from "@/client/app/menu-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
@@ -139,6 +140,7 @@ import {
 } from "@/client/lib/scheduled-checks-path";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
 import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
+import { serverVersionText } from "@/shared/version-text";
 import { sectionFactory } from "@/shared/work-item-sections";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
@@ -870,6 +872,31 @@ const statsFailuresRoute = createRoute({
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
 
+// スマホの下の帯の「メニュー」が開く画面。並べるものは、どれも枠とルートの loader が持つので、読むものはない。
+// 広い幅ではサイドバーが同じものを持つので、開く入口を置かない。URL で開けば、同じ画面を出す。
+const menuRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/menu",
+  component: MenuRoute,
+});
+
+function MenuRoute() {
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { autoRun, startAway, addProduct, retryProducts } = useShellSwitches();
+  return (
+    <MenuPage
+      products={products}
+      autoRun={autoRun}
+      onStartAway={startAway}
+      onAddProduct={addProduct}
+      onRetryProducts={retryProducts}
+      serverVersion={
+        factory === null ? null : serverVersionText(factory.version)
+      }
+    />
+  );
+}
+
 const proposalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/proposals",
@@ -1455,6 +1482,7 @@ const routeTree = rootRoute.addChildren([
     statsAuditsRoute,
     statsFailuresRoute,
   ]),
+  menuRoute,
   proposalsRoute,
   scheduledChecksRoute,
   welcomeBackRoute,
