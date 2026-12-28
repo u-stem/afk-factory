@@ -19,11 +19,14 @@ const MARK = "x-shared-client";
  * 差し替えが効かないと、サーバーは黙って自分で画面を作り、テストはそのまま通ってしまうため。
  *
  * @param url 確かめるサーバーの URL。
- * @throws 自分で画面を作っているとき。
+ * @throws 画面を配れないときと、自分で画面を作っているとき。
  */
 export async function assertSharedClient(url: string): Promise<void> {
-  const response = await fetch(url);
-  if (!response.headers.has(MARK)) {
+  const { ok, status, headers } = await fetch(url);
+  if (!ok) {
+    throw new Error(`The server did not serve the client: HTTP ${status}`);
+  }
+  if (!headers.has(MARK)) {
     throw new Error(
       "The server built the client by itself: e2e/shared-client.ts did not replace src/client/index.html",
     );

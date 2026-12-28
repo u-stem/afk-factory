@@ -452,7 +452,7 @@
     - テストごとの新しいブラウザの文脈に閉じるので、ほかへ移らない
 - サーバーに送る、1つの操作の動きを確かめるときは、そのファイルだけ別のサーバーを起こす
   - 共有のサーバーには、書かない
-  - 起こし方は、`e2e/isolated-server.ts` の `startIsolatedServer` である
+  - 起こし方は、`e2e/pipeline/fixtures.ts` の `pipelineTest` である
   - そのようなテストは、「パイプラインの配線のテスト」にある
   - 画面も開くテストの例が、`update.e2e.ts` と `away.e2e.ts` である
     - どちらも、見本は書かない
@@ -542,7 +542,7 @@
   - 理由: テストが、サーバーの状態を変えるため
   - 共有のサーバーには、書かない
   - 見本は書かない
-  - 起こすのは `startIsolatedServer({ showcase: false, startsWork: true })` である
+  - 起こすのは `pipelineTest({ showcase: false, startsWork: true })` である
   - サーバーのプロセスは、同じ DB のまま、止めて起こし直せる
     - `stopProcess`、`startProcess`、`restart` である
     - `stopProcess("SIGKILL")` は、後片付けをさせずに落とす
