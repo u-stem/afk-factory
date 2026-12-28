@@ -30,6 +30,7 @@ import { presenceRoutes } from "@/server/presentation/routes/presence";
 import { productRoutes } from "@/server/presentation/routes/products";
 import { recentEffortRoutes } from "@/server/presentation/routes/recent-efforts";
 import { runRoutes } from "@/server/presentation/routes/runs";
+import { savedFilterRoutes } from "@/server/presentation/routes/saved-filters";
 import {
   signInCodeRoutes,
   signInRoutes,
@@ -164,6 +165,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", runRoutes(useCases))
     .route("/", signInCodeRoutes(useCases))
     .route("/", phoneRoutes(useCases))
+    .route("/", savedFilterRoutes(useCases))
     .route("/", presenceRoutes(useCases))
     .route("/", assistantRoutes(useCases, liftIdleTimeout));
 }

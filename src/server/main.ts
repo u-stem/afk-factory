@@ -115,6 +115,7 @@ import { createListSettingChanges } from "@/server/application/list-setting-chan
 import { createListUnfinishedMatches } from "@/server/application/list-unfinished-matches";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createManagePhones } from "@/server/application/manage-phones";
+import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { occupancyWaitOfFix } from "@/server/application/occupied-runs";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
@@ -358,6 +359,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
@@ -496,6 +498,7 @@ import { createPhoneApi } from "@/server/presentation/phone-api";
 import { createPhoneStreams } from "@/server/presentation/phone-streams";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
+import { workFilter } from "@/server/presentation/schemas/work-filter";
 import {
   enabledNotificationContent,
   phoneNotificationContent,
@@ -2565,6 +2568,14 @@ const apiUseCases: ApiUseCases = {
   listUnfinishedMatches: createListUnfinishedMatches({
     matches: createSqliteUnfinishedMatchSource(db),
     clock: systemClock,
+  }),
+  savedFilters: createSavedFilters({
+    store: createSqliteSavedFilterStore(
+      db,
+      (value) => workFilter.safeParse(value).data,
+    ),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
   }),
   // マージで完了した後に、元の Issue が残っているタスク。MCP の入口には渡さない。
   listLeftoverIssues: createListLeftoverIssues({

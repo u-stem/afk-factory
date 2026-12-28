@@ -2251,3 +2251,12 @@ export const phoneOwner = sqliteTable("phone_owner", {
   // 持ち主の、Tailscale のログイン名。
   login: text("login").notNull(),
 });
+
+// 名前を付けて保存した、タスクを絞る条件。どの端末の画面からも使う。
+export const savedFilters = sqliteTable("saved_filters", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique("saved_filters_name_unique"),
+  // 条件の並び(`src/server/domain/work-filter.ts` の `WorkFilter`)の JSON。
+  filter: text("filter").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

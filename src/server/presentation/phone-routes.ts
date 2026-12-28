@@ -38,6 +38,12 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "GET /stage-usage",
   "GET /away/last",
 
+  // フィルターを保存する
+  "GET /saved-filters",
+  "POST /saved-filters",
+  "PATCH /saved-filters/:id",
+  "DELETE /saved-filters/:id",
+
   // タスクを足す、直す
   "POST /work-items",
   "POST /work-items/with-images",

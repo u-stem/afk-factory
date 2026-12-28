@@ -444,6 +444,7 @@ describe("openDatabase", () => {
       ["run_requirements"],
       ["run_sessions"],
       ["runs"],
+      ["saved_filters"],
       ["scheduled_check_cleanups"],
       ["scheduled_check_problems"],
       ["scheduled_check_results"],
