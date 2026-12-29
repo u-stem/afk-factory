@@ -208,36 +208,42 @@ describe("runMutation", () => {
     expect(await failureOf(run(repo, mustNotStart))).toContain(path);
   });
 
-  test.each([
-    ["the deadline", { timeoutMs: 1500 }],
-    ["an interruption", { signal: AbortSignal.timeout(1500) }],
-  ])("leaves nothing behind when stopped by %s", async (_case, options) => {
-    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
-    const pidFile = join(repo.tmp, "pid");
-    const received: StrykerInput[] = [];
-    const failure = failureOf(
-      run(
-        repo,
-        fakeStryker(`sleep 60 & echo $! > '${pidFile}'; wait`, received),
-        options,
-      ),
-    );
-    const pid = await waitForPid(pidFile);
-    const message = await failure;
-    expect({
-      message,
-      report: existsSync(repo.reportPath),
-      running: isRunning(pid),
-      changes: repo.git("status", "--porcelain"),
-      workDir: existsSync(received[0]?.workDir ?? "/"),
-    }).toEqual({
-      message: expect.stringContaining("Stopped before Stryker"),
-      report: false,
-      running: false,
-      changes: "",
-      workDir: false,
-    });
-  });
+  // 中断は、Stryker が動き出してから届ける。先に届くと、pid を書く前に止まり、残したものを確かめられない。
+  test.each<[string, number, (interruption: AbortController) => void]>([
+    ["the deadline", 1500, () => undefined],
+    ["an interruption", 60_000, (interruption) => interruption.abort()],
+  ])(
+    "leaves nothing behind when stopped by %s",
+    async (_case, timeoutMs, stop) => {
+      const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+      const pidFile = join(repo.tmp, "pid");
+      const received: StrykerInput[] = [];
+      const interruption = new AbortController();
+      const failure = failureOf(
+        run(
+          repo,
+          fakeStryker(`sleep 60 & echo $! > '${pidFile}'; wait`, received),
+          { timeoutMs, signal: interruption.signal },
+        ),
+      );
+      const pid = await waitForPid(pidFile);
+      stop(interruption);
+      const message = await failure;
+      expect({
+        message,
+        report: existsSync(repo.reportPath),
+        running: isRunning(pid),
+        changes: repo.git("status", "--porcelain"),
+        workDir: existsSync(received[0]?.workDir ?? "/"),
+      }).toEqual({
+        message: expect.stringContaining("Stopped before Stryker"),
+        report: false,
+        running: false,
+        changes: "",
+        workDir: false,
+      });
+    },
+  );
 
   test("stops what Stryker leaves behind after it finished", async () => {
     const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
