@@ -12,14 +12,8 @@ import {
   TREND_METRIC_IDS,
   type TrendMetricId,
 } from "@/client/features/stats/lib/stats-chart";
-import {
-  type DetailColumns,
-  failureDetails,
-  statTile,
-  tileName,
-} from "@/client/features/stats/lib/stats-view";
+import { statTile, tileName } from "@/client/features/stats/lib/stats-view";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
-import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
 // 区切りは、大きな数字の値には関わらない。値の試験は区切りのない並びで行い、小さな推移の試験だけが並びを渡す。
 const NO_BUCKETS: MetricsSeries = { by: "day", buckets: [] };
@@ -160,7 +154,7 @@ describe("statTile", () => {
     expect(shownOf("internalErrors", partial)).toEqual([
       "内部エラー",
       "10件以上",
-      "12月10日からの記録",
+      "12月10日から",
     ]);
   });
 
@@ -183,15 +177,6 @@ describe("statTile", () => {
     ]);
   });
 });
-
-// まとまりを、鍵で取り出す。列の並びは、並びの試験だけが見る。
-function groupOf(columns: DetailColumns, id: string) {
-  return columns.flat().find((group) => group.id === id);
-}
-
-function pairsOf(columns: DetailColumns, id: string) {
-  return groupOf(columns, id)?.rows.map((row) => [row.label, row.value]);
-}
 
 describe("the small trend of a tile", () => {
   const days: MetricsSeries = {
@@ -240,79 +225,5 @@ describe("tileName", () => {
     expect(tileName(tileOf("costUsdPerReview"))).toBe(
       "レビュー1回あたりの費用 —",
     );
-  });
-});
-
-describe("failureDetails", () => {
-  const SINCE = "2026-12-10T03:00:00.000Z";
-  const FAILED = metrics({
-    stoppedRuns: { numerator: 4, denominator: 9 },
-    internalErrors: { count: 10, recording: "partial", since: SINCE },
-    unexpectedStops: { count: null, recording: "none", since: SINCE },
-    stopReasons: {
-      counts: stopReasonCounts({ checks_failed: 3, paused_without_failure: 1 }),
-      awaitedInputCount: 2,
-    },
-    internalErrorGroups: {
-      rows: [{ source: "github", kind: "gh_network", count: 8 }],
-      others: { kinds: 2, count: 2 },
-    },
-  });
-
-  function rowsOf(columns: DetailColumns) {
-    return columns.map((groups) =>
-      groups.flatMap((group) =>
-        group.rows.map((one) => [one.label, one.value, one.bar?.percent]),
-      ),
-    );
-  }
-
-  test("splits the failures by reason and the errors by source and kind, with the flow below", () => {
-    expect(rowsOf(failureDetails(FAILED, NOW))).toEqual([
-      [
-        ["検証が通りませんでした", "3件", 75],
-        ["失敗せずに一時停止", "1件", 25],
-        ["このうち入力待ちになった実行", "2件", undefined],
-        ["登録から PR までの時間の中央値", "42分", undefined],
-        ["直しの回数の平均", "0.5", undefined],
-        ["やり直した回数", "1", undefined],
-        ["マージ1件あたりの動いていた時間", "18分", undefined],
-      ],
-      [
-        ["GitHub: gh_network", "8件", 80],
-        ["そのほか（2種類）", "2件", 20],
-      ],
-    ]);
-  });
-
-  test("subdues only the row of the folded errors", () => {
-    expect(
-      failureDetails(FAILED, NOW)
-        .flat()
-        .flatMap((group) => group.rows)
-        .filter((one) => one.subdued === true)
-        .map((one) => one.label),
-    ).toEqual(["そのほか（2種類）"]);
-  });
-
-  test("says there was nothing in a period with a record", () => {
-    expect(
-      failureDetails(emptyMetrics(), NOW)
-        .flat()
-        .map((group) => group.emptyText),
-    ).toEqual([
-      "この期間に作業の失敗か停止はありません。",
-      undefined,
-      "この期間に内部エラーはありません。",
-    ]);
-  });
-
-  test("writes dashes for the numbers of the flow that cannot be given", () => {
-    expect(pairsOf(failureDetails(emptyMetrics(), NOW), "flow")).toEqual([
-      ["登録から PR までの時間の中央値", "—"],
-      ["直しの回数の平均", "—"],
-      ["やり直した回数", "0"],
-      ["マージ1件あたりの動いていた時間", "—"],
-    ]);
   });
 });

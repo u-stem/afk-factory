@@ -83,6 +83,7 @@ import {
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { CostSections } from "@/client/features/stats/components/cost-sections";
+import { FailureSections } from "@/client/features/stats/components/failure-sections";
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
 import { QualitySections } from "@/client/features/stats/components/quality-sections";
@@ -842,18 +843,19 @@ const statsCostsRoute = createRoute({
 
 function StatsFailuresRoute() {
   const { factory } = rootRoute.useLoaderData<typeof router>();
+  const stats = statsRoute.useLoaderData<typeof router>();
+  const now = new Date();
   const surge = factory?.attention.find(
     (entry) => entry.kind === "internal_error_surge",
   );
   return (
     <>
       {surge !== undefined && (
-        <FailureSurgeNotice startedAt={surge.startedAt} now={new Date()} />
+        <FailureSurgeNotice startedAt={surge.startedAt} now={now} />
       )}
-      <StatsBody
-        tab="failures"
-        stats={statsRoute.useLoaderData<typeof router>()}
-      />
+      <StatsBody tab="failures" stats={stats}>
+        <FailureSections metrics={stats.metrics} now={now} />
+      </StatsBody>
     </>
   );
 }

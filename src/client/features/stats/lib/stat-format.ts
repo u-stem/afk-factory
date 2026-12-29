@@ -153,7 +153,7 @@ export function ratioBar(ratio: Ratio): ShareBar | undefined {
 }
 
 /**
- * 割合を、明細の1行の値にする。大きな値と同じ決まりで、百分率の後ろに数を添える(`67%（8 / 12）`)。
+ * 割合を、箱の1行の値にする。大きな値と同じ決まりで、百分率の後ろに数を添える(`67%（8 / 12）`)。
  *
  * @param ratio 割合の分子と分母。
  * @returns 書いた文字列。
@@ -166,7 +166,7 @@ export function ratioRowText(ratio: Ratio): string {
 /**
  * 割合を、数を添えずに短く書く(`67%`)。幅の狭い所で、割合だけを比べるときに使う。
  *
- * 分母が小さいときの決まりは、明細の1行の値(`ratioRowText`)と同じである。
+ * 分母が小さいときの決まりは、箱の1行の値(`ratioRowText`)と同じである。
  *
  * @param ratio 割合の分子と分母。
  * @returns 書いた文字列。
@@ -244,7 +244,7 @@ function unitParts(pairs: readonly (readonly [string, string])[]): StatValue {
 }
 
 /**
- * 経った時間を、文字列で書く(`2日3時間`)。明細の1行の値に使う。
+ * 経った時間を、文字列で書く(`2日3時間`)。箱の1行の値に使う。
  *
  * @param ms 経った時間(ミリ秒)。出せない数字は null。
  * @returns 書いた文字列。null は「—」。1分に満たなければ「1分未満」。
@@ -274,7 +274,7 @@ const WHOLE_USD_MIN = 100;
 /**
  * 金額を短く書く(`$6.21`、`$2,273`)。100ドル以上は、セントを書かない。
  *
- * 大きな数字と、内訳の要点に使う。セントまで足し合わせる明細と表は、`usdText` を使う。
+ * 大きな数字と、内訳の要点に使う。セントまで足し合わせる箱と表は、`usdText` を使う。
  *
  * @param usd 金額(米ドル)。
  * @returns 書いた文字列。
@@ -284,14 +284,4 @@ export function shortUsdText(usd: number): string {
   return Math.round(usd * 100) / 100 < WHOLE_USD_MIN
     ? formatUsd(usd)
     : `$${Math.round(usd).toLocaleString("en-US")}`;
-}
-
-/**
- * 平均を、小数1桁で書く(`0.5`)。
- *
- * @param average 平均。出せない数字は null。
- * @returns 書いた文字列。null は「—」。
- */
-export function averageText(average: number | null): string {
-  return average === null ? METRIC_NONE_TEXT : average.toFixed(1);
 }

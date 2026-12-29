@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   amountShareText,
-  averageText,
   durationParts,
   durationText,
   NO_VALUE,
@@ -218,16 +217,6 @@ describe("shortUsdText", () => {
     ["thousands", 2272.51, "$2,273"],
   ])("drops the cents from a hundred dollars on (%s)", (_case, usd, text) => {
     expect(shortUsdText(usd)).toBe(text);
-  });
-});
-
-describe("averageText", () => {
-  test.each([
-    ["not given", null, "—"],
-    ["an average", 0.5, "0.5"],
-    ["a whole average", 2, "2.0"],
-  ])("writes %s", (_case, average, text) => {
-    expect(averageText(average)).toBe(text);
   });
 });
 

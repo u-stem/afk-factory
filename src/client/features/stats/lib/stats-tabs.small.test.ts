@@ -13,9 +13,6 @@ import {
   statsTabLink,
   statsTabView,
 } from "@/client/features/stats/lib/stats-tabs";
-import { failureDetails } from "@/client/features/stats/lib/stats-view";
-
-const NOW = new Date("2026-12-13T03:00:00.000Z");
 
 const STATS = {
   range: { since: "2026-12-12", until: "2026-12-13", by: "day" },
@@ -118,17 +115,6 @@ describe("statsTabView", () => {
     const view = statsTabView(tab, STATS, resolveTrendMetric(tab, undefined));
 
     expect(view.tiles.map((tile) => tile.id)).toEqual([...ids]);
-  });
-
-  test.each([
-    ["overview", []],
-    ["quality", []],
-    ["costs", []],
-    ["failures", failureDetails(STATS.metrics, NOW)],
-  ] as const)("shows the details of the tab (%s)", (tab, details) => {
-    const view = statsTabView(tab, STATS, resolveTrendMetric(tab, undefined));
-
-    expect(view.details).toEqual([...details]);
   });
 
   test("charts the number that was chosen", () => {

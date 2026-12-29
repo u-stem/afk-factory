@@ -270,7 +270,7 @@ describe("the words of the failures", () => {
       "a part of the period",
       recorded(12, "partial"),
       "12件以上",
-      "12月10日からの記録",
+      "12月10日から",
     ],
     ["no record", recorded(null, "none"), "記録なし", undefined],
   ])("writes the count of %s", (_case, one, text, note) => {
@@ -280,7 +280,7 @@ describe("the words of the failures", () => {
     ]);
   });
 
-  test("shortens the note of a record that began in another year", () => {
+  test("writes the year of a record that began in another year", () => {
     expect(
       recordingNote(
         { count: 1, recording: "partial", since: "2025-12-10T03:00:00.000Z" },

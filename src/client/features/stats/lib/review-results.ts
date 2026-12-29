@@ -13,7 +13,7 @@ import {
   ratioBar,
   ratioRowText,
 } from "@/client/features/stats/lib/stat-format";
-import type { DetailRow } from "@/client/features/stats/lib/stats-view";
+import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import type { AuditProposals, Metrics } from "@/shared/api-types";
 import {
   AUDIT_OFF_TEXT,
@@ -90,7 +90,7 @@ function ratioRow(
   id: string,
   label: string,
   ratio: { readonly numerator: number; readonly denominator: number },
-): DetailRow {
+): BoxedRow {
   return { id, label, value: ratioRowText(ratio), bar: ratioBar(ratio) };
 }
 
@@ -109,7 +109,7 @@ const UNFINISHED_OUTCOMES: readonly string[] = ["failed", "fixing"];
  */
 export function findingFollowUpRows({
   findingOutcomes: { handedOffCount, counts },
-}: Metrics["reviews"]): readonly DetailRow[] {
+}: Metrics["reviews"]): readonly BoxedRow[] {
   return FINDING_OUTCOMES.flatMap((outcome) => {
     const count = counts[outcome];
     if (outcome === "undetermined") return [];
@@ -135,7 +135,7 @@ export function findingFollowUpRows({
 export function missedRows(
   { prePrReviews: { agreement } }: Metrics,
   audits: AuditProposals["audits"],
-): readonly DetailRow[] {
+): readonly BoxedRow[] {
   return [
     ratioRow(
       "postOnlyMust",

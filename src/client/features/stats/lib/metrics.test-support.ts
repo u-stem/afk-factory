@@ -258,7 +258,7 @@ const NO_ASPECTS: Metrics["byAspect"] = {
   },
 };
 
-// 差し戻しを数えていない形。画面は差し戻しを出さないので、形だけをそろえる。
+// 差し戻しを数えていない形。
 const NO_SEND_BACKS: Metrics["sendBacks"] = {
   gateRedos: {
     requirements_gate_to_requirements: { count: 0, gateArrivals: 0 },
@@ -292,6 +292,28 @@ const NO_SEND_BACKS: Metrics["sendBacks"] = {
     pullRequests: 0,
   },
 };
+
+/**
+ * 修正依頼だけを数えた、差し戻しの数字の見本。
+ *
+ * @param byKind 種別ごとの依頼の数。省いた種別は 0 である。
+ * @param count 依頼の数。1つの依頼がいくつかの種別を持つので、種別ごとの数の合計とは別に渡す。
+ * @returns 差し戻しの数字。
+ */
+export function sendBackMetrics(
+  byKind: Partial<Metrics["sendBacks"]["changeRequests"]["byKind"]>,
+  count: number,
+): Metrics["sendBacks"] {
+  const { changeRequests } = NO_SEND_BACKS;
+  return {
+    ...NO_SEND_BACKS,
+    changeRequests: {
+      ...changeRequests,
+      count,
+      byKind: { ...changeRequests.byKind, ...byKind },
+    },
+  };
+}
 
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
