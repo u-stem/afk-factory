@@ -11,6 +11,7 @@ import { CI_REVIEW_GRACE_MS } from "@/server/domain/ci-failure-cause";
 import type { CiRepairFacts } from "@/server/domain/ci-repair";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import type { PullRequestWait } from "@/server/domain/pull-request-wait";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-20T00:00:00.000Z");
@@ -41,7 +42,8 @@ const ORIGIN = runOf({
 
 type Options = {
   readonly origin?: Partial<Run>;
-  readonly waiting?: boolean;
+  /** レビューの待ちと、それを解く側。省くと、待ちがない。 */
+  readonly waiting?: PullRequestWait["actor"];
   readonly held?: boolean;
   /** ファクトリーが、指摘を渡すかを決めるのを待つ、レビューの実行の ID。 */
   readonly undecided?: string;
@@ -60,9 +62,9 @@ function holdOf(options: Options = {}) {
     waits: {
       reviewWaitOf: () => {
         if (options.unreadable === true) throw new Error("invalid row");
-        return options.waiting === true
-          ? { reason: "review_queued", cause: null, actor: "factory" }
-          : null;
+        return options.waiting === undefined
+          ? null
+          : { reason: "review_queued", cause: null, actor: options.waiting };
       },
     },
     reviewHold: () => options.held ?? false,
@@ -135,7 +137,8 @@ function reported(headSha: string, findings: number): Run {
 }
 
 test.each<[string, Options, CiRepairFacts["review"]]>([
-  ["the review waits", { waiting: true }, "pending"],
+  ["the review waits for the factory", { waiting: "factory" }, "pending"],
+  ["the review waits for a person", { waiting: "person" }, "needs_person"],
   [
     "the factory decides on the findings",
     {
@@ -236,6 +239,7 @@ test.each<[NonNullable<CiRepairFacts["review"]>, boolean]>([
   ["settled", false],
   ["pending", true],
   ["unsent", true],
+  ["needs_person", true],
   ["not_fixed", true],
   ["unreadable", true],
 ])("holds a fix of the CI while the review is %s", (review, held) => {

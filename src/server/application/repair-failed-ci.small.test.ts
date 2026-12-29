@@ -568,6 +568,11 @@ describe("a failed CI that is not looked into", () => {
     ],
     ["the review goes on", { review: "pending" }, "review_pending"],
     ["a review is not sent", { review: "unsent" }, "review_unsent"],
+    [
+      "a person has to move the review on",
+      { review: "needs_person" },
+      "review_needs_person",
+    ],
     ["the factory resolves", { conflict: "resolving" }, "conflicting"],
     [
       "a person resolves the conflict",

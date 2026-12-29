@@ -43,6 +43,12 @@ describe("ciRepairNotice", () => {
       "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。",
     ],
     [
+      "a review that a person has to move on",
+      { reason: "review_needs_person" },
+      "PR の CI が落ちています",
+      "あなたの操作を待つレビューがあったので、まだ原因を調べていません。",
+    ],
+    [
       "a conflict that a person has to resolve",
       { reason: "conflict_needs_person" },
       "PR の CI が落ちています",

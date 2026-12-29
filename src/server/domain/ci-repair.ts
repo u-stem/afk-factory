@@ -77,6 +77,7 @@ export function isCiFailureCause(value: unknown): value is CiFailureCause {
  * - `limit_reached`: 人の依頼を挟まない修正が、上限まで続いている
  * - `findings_not_fixed`: この先頭のレビューの指摘が、修正に渡らないか、渡っても push されていない
  * - `review_unsent`: 人が送るか捨てるかを決めるレビュー(下書き、未送信のもの)が、GitHub に残っている
+ * - `review_needs_person`: PR のレビューかその指摘の扱いが、人が動くまで進まない(答え待ち、始められないレビューなど)
  * - `conflict_needs_person`: PR の衝突が、人が動かないと解消されない
  * - `state_unreadable`: 確かめるための記録を読めない
  * - `not_logged_in`: エージェントが使えない(ログインが要る)
@@ -91,6 +92,7 @@ const PERSON_HOLDS = [
   "limit_reached",
   "findings_not_fixed",
   "review_unsent",
+  "review_needs_person",
   "conflict_needs_person",
   "state_unreadable",
   "not_logged_in",
@@ -338,10 +340,15 @@ export type CiRepairFacts = {
   /**
    * PR のレビューの様子。
    *
-   * `not_fixed` は、この先頭の指摘に、修正に渡らないか push されないものがあること。`unsent` は、人が送るか捨てるかを決めるレビューだけを待つこと。`unreadable` は、記録を読めないこと。
+   * `not_fixed` は、この先頭の指摘に、修正に渡らないか push されないものがあること。`unsent` は、人が送るか捨てるかを決めるレビューだけを待つこと。`needs_person` は、レビューかその指摘の扱いが、人が動くまで進まないこと。`unreadable` は、記録を読めないこと。
    */
   readonly review:
-    "settled" | "pending" | "unsent" | "not_fixed" | "unreadable";
+    | "settled"
+    | "pending"
+    | "unsent"
+    | "needs_person"
+    | "not_fixed"
+    | "unreadable";
   /** 修正依頼が並んでいるか。 */
   readonly queued: boolean;
   readonly conflicting: boolean;
@@ -367,6 +374,7 @@ function heldBy(
     limit_reached: facts.commentIntake === "paused_limit",
     findings_not_fixed: facts.review === "not_fixed",
     review_unsent: facts.review === "unsent",
+    review_needs_person: facts.review === "needs_person",
     conflict_needs_person: facts.conflictNeedsPerson,
     state_unreadable: facts.review === "unreadable",
     review_pending: facts.review === "pending",

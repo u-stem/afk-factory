@@ -23,7 +23,7 @@ import type { WorkItem } from "@/server/domain/work-item";
  * @param item PR のタスク。確認待ちのもの。
  * @param origin PR を作った実行。
  * @param headSha 失敗を見つけた、先頭のコミット。
- * @returns `pending` は、ファクトリーが、レビューかその指摘の扱いを進めるのを待つこと。`unsent` は、人が片づける下書きか未送信のレビューだけを待つこと。`not_fixed` は、この先頭の指摘が、修正されないまま残ること。`unreadable` は、記録を読めないこと。
+ * @returns `pending` は、ファクトリーが、レビューかその指摘の扱いを進めるのを待つこと。`unsent` は、人が片づける下書きか未送信のレビューだけを待つこと。`needs_person` は、レビューかその指摘の扱いが、人が動くまで進まないこと。`not_fixed` は、この先頭の指摘が、修正されないまま残ること。`unreadable` は、記録を読めないこと。
  */
 export type CiReviewHold = (
   item: WorkItem,
@@ -37,6 +37,7 @@ export type CiReviewHold = (
  * レビューは CI の失敗も指摘にする。レビューと別に直し始めると、同じ失敗を二重に直すため、レビューの扱いが決まるまで待つ。
  * 次のどれかのときに待つ。
  * - 確認待ちの PR の待ち(`PullRequestWaits.reviewWaitOf`)がある。着手待ち、実行中、一時停止、入力待ちのレビューと、指摘の修正の待ちを含む
+ *   - 解く側が人なら、待てば進むように見せないよう、`needs_person` と答える
  * - 衝突の自動の解消が待つ、指摘の扱い待ちがある(`ReviewResolutionHold`)
  *   - 人が片づける下書きと未送信のレビューも含む。それだけを待つときは、待てば進むように見せないよう、`unsent` と答える
  * - 自動で頼んだレビューのタスクが、まだできていない。`CI_REVIEW_GRACE_MS` まで待つ
@@ -91,7 +92,10 @@ export function createCiReviewHold(deps: {
   return (item, origin, headSha) => {
     try {
       const { repository, repositoryId, prNumber } = origin;
-      if (deps.waits.reviewWaitOf(item, origin) !== null) return "pending";
+      const wait = deps.waits.reviewWaitOf(item, origin);
+      if (wait !== null) {
+        return wait.actor === "person" ? "needs_person" : "pending";
+      }
       if (prNumber === null) return "settled";
       const { items } = deps.reviewLinks.reviewItemsOf(item, {
         repository,

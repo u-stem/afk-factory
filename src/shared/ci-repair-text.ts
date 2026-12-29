@@ -56,6 +56,8 @@ const REASON_TEXTS = {
     "レビューの指摘が直されないまま残っているので、原因を調べません",
   review_unsent:
     "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません",
+  review_needs_person:
+    "あなたの操作を待つレビューがあったので、まだ原因を調べていません",
   conflict_needs_person:
     "自動では解消されない PR の衝突があったので、まだ原因を調べていません",
   state_unreadable:

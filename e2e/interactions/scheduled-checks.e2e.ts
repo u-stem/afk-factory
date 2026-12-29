@@ -392,7 +392,10 @@ test("the results lead to the item that a round added, until the item is deleted
   const link = results(page).getByRole("link", { name: /^タスク AFK-\d+$/ });
   await link.press("Enter");
   await expect(page).toHaveURL(/\/items\/[^/]+$/);
-  await expect(heading(page, "依存の脆弱性")).toHaveCount(0);
+  // 題は、点検の名前を含む。点検の画面が消えたことではなく、タスクの画面が出たことを確かめる。
+  await expect(
+    heading(page, "点検「依存の脆弱性」が見つけた問題を直す"),
+  ).toBeVisible();
   const id = new URL(page.url()).pathname.replace("/items/", "");
   // 戻ると、移る前のリンクから続けられる。
   await page.goBack();
