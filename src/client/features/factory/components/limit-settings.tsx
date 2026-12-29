@@ -77,7 +77,7 @@ function LimitSettingGroups({
       </SettingGroup>
       <SettingGroup
         title="足せるタスクの数"
-        description="足した終わっていないタスクがこの数に達したら、減るまで足しません。"
+        description="足したタスクのうち、終わっていないものがこの数に達したら、減るまで足しません。"
       >
         <CountLimitRow field="issueOpenItemLimit" factory={factory} />
         <CountLimitRow field="pullRequestOpenItemLimit" factory={factory} />
