@@ -13,7 +13,8 @@ import { openScreen } from "./screen";
 const test = pipelineTest({ showcase: true });
 
 // 見えない続きの前に、ブラウザが空白を入れることがある。
-const EFFORT_SELECT = /^すべての作業\s*の effort$/;
+const EFFORT_SELECT = /^基本\s*の effort$/;
+const REVIEW_SELECT = /^レビュー\s*の effort$/;
 
 // 統計の見本の起動は、サーバーが起動してから集計を埋めるので、ほかのモデルが前に並ぶことがある。
 const NOTE = /^最近の実行で使われた effort: .*claude-opus-5-6 は medium/;
@@ -37,6 +38,26 @@ test("the efforts of the recent runs show only while no effort is chosen", async
   await page.getByRole("option", { name: "指定しない" }).click();
   await expect(select).toHaveText("指定しない");
   await expect(note).toBeVisible();
+});
+
+test("the effort of the review is kept, and the note of the base stays", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  const review = page.getByRole("combobox", { name: REVIEW_SELECT });
+  await expect(review).toHaveText("基本と同じ");
+
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === "PATCH",
+  );
+  await review.click();
+  await page.getByRole("option", { name: "xhigh", exact: true }).click();
+  await saved;
+  await page.reload();
+
+  await expect(review).toHaveText("xhigh");
+  await expect(page.getByText(NOTE)).toBeVisible();
 });
 
 test("the note keeps the last efforts when a later read fails", async ({

@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `review_effort` text;

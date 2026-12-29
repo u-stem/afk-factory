@@ -35,6 +35,7 @@ export type LaunchChoiceSettings = Pick<
   FactorySettings,
   | "agentModel"
   | "agentEffort"
+  | "reviewEffort"
   | "planModel"
   | "reviewModel"
   | "textModel"
@@ -46,8 +47,9 @@ export type LaunchChoiceSettings = Pick<
  *
  * モデルは、目的の上書きがあればそれを、なければ基本(`agentModel`)を使う。
  * `build` と `assistant` は上書きを持たず、いつも基本である。
- * effort は、目的によらず、いつも `agentEffort` である。目的ごとには選べない。
- * 基本が空なら、そのモデルは渡さない。
+ * effort は、`review` だけが上書き(`reviewEffort`)を持つ。ほかの目的は、いつも `agentEffort` である。
+ * effort の上書きは、基本が空でも使う。レビューの起動は、ほかの目的の起動とセッションを分けるので、続けた起動の間で値が変わらないためである。
+ * 選んだ値が空なら、渡さない。
  *
  * @param settings 設定。実行の中の起動は、実行が始まったときに写した設定を渡す。
  * @param purpose 起動の目的。
@@ -57,7 +59,11 @@ export function launchChoiceOf(
   settings: LaunchChoiceSettings,
   purpose: LaunchPurpose,
 ): LaunchChoice {
-  return { model: modelOf(settings, purpose), effort: settings.agentEffort };
+  const { agentEffort, reviewEffort } = settings;
+  return {
+    model: modelOf(settings, purpose),
+    effort: purpose === "review" ? (reviewEffort ?? agentEffort) : agentEffort,
+  };
 }
 
 function modelOf(

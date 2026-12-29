@@ -6547,6 +6547,7 @@ describe("GET /api/factory", () => {
           auditItemDestination: null,
           agentModel: null,
           agentEffort: null,
+          reviewEffort: null,
           planModel: null,
           reviewModel: null,
           textModel: null,
@@ -6957,10 +6958,18 @@ describe("PATCH /api/factory/settings", () => {
     await statusOf(
       useCases,
       "/api/factory/settings",
-      patch(JSON.stringify({ agentModel: "opus", agentEffort: null })),
+      patch(
+        JSON.stringify({
+          agentModel: "opus",
+          agentEffort: null,
+          reviewEffort: "xhigh",
+        }),
+      ),
     );
 
-    expect(inputs).toEqual([{ agentModel: "opus", agentEffort: null }]);
+    expect(inputs).toEqual([
+      { agentModel: "opus", agentEffort: null, reviewEffort: "xhigh" },
+    ]);
   });
 
   test("passes a value that is not a number to the use case as sent", async () => {

@@ -6,8 +6,8 @@ import {
   BASE_NOTE,
   choiceChanges,
   EFFORT_CHOICES,
-  EFFORT_LINE,
-  EFFORT_OPTIONS,
+  EFFORT_ROWS,
+  effortOptions,
   type LaunchChoices,
   launchChoicesOf,
   MODEL_CHOICES,
@@ -32,6 +32,7 @@ const NOTHING: LaunchChoices = {
   textModel: null,
   readinessModel: null,
   agentEffort: null,
+  reviewEffort: null,
 };
 
 const BASE = MODEL_ROWS[0];
@@ -126,18 +127,20 @@ describe("modelOptions", () => {
   });
 });
 
-describe("EFFORT_OPTIONS", () => {
-  test("starts with 指定しない", () => {
-    expect(EFFORT_OPTIONS[0]).toEqual({
-      value: UNSET_VALUE,
-      label: "指定しない",
-    });
+describe("effortOptions", () => {
+  test.each([
+    [false, "指定しない"],
+    [true, "基本と同じ"],
+  ])("starts with the unset word (override: %s)", (override, label) => {
+    expect(effortOptions(override)[0]).toEqual({ value: UNSET_VALUE, label });
   });
 
   test("follows it with the efforts", () => {
-    expect(EFFORT_OPTIONS.slice(1).map((option) => option.value)).toEqual([
-      ...AGENT_EFFORTS,
-    ]);
+    expect(
+      effortOptions(true)
+        .slice(1)
+        .map((option) => option.value),
+    ).toEqual([...AGENT_EFFORTS]);
   });
 });
 
@@ -150,12 +153,18 @@ describe("selectName", () => {
     expect(selectName(REVIEW)).toBe("レビューのモデル");
   });
 
-  test("names the effort for every work", () => {
-    expect(selectName(EFFORT_LINE)).toBe("すべての作業の effort");
+  test("names the effort of the base and of the review", () => {
+    expect(EFFORT_ROWS.map(selectName)).toEqual([
+      "基本の effort",
+      "レビューの effort",
+    ]);
   });
 
-  test("saves the effort in its own setting", () => {
-    expect(EFFORT_LINE.key).toBe("agentEffort");
+  test("saves each effort in its own setting", () => {
+    expect(EFFORT_ROWS.map(({ key }) => key)).toEqual([
+      "agentEffort",
+      "reviewEffort",
+    ]);
   });
 });
 
@@ -226,6 +235,19 @@ describe("choiceChanges", () => {
     });
   });
 
+  // 基本のモデルと違い、基本の effort を空にしても、レビューの値は残せる。
+  test("keeps the effort of the review when the base is unset", () => {
+    expect(choiceChanges("agentEffort", "unset")).not.toHaveProperty(
+      "reviewEffort",
+    );
+  });
+
+  test("changes the effort of the review alone", () => {
+    expect(choiceChanges("reviewEffort", "xhigh")).toEqual({
+      reviewEffort: "xhigh",
+    });
+  });
+
   test("changes an override alone", () => {
     expect(choiceChanges("textModel", "haiku")).toEqual({
       textModel: "haiku",
@@ -273,6 +295,12 @@ describe("recentEffortsNote", () => {
     expect(recentEffortsNote(NOTHING, RECENT)).toBe(
       "最近の実行で使われた effort: claude-opus-5-6 は medium、claude-sonnet-5-6 は high",
     );
+  });
+
+  test("stays while only the review has an effort of its own", () => {
+    expect(
+      recentEffortsNote({ ...NOTHING, reviewEffort: "xhigh" }, RECENT),
+    ).toContain("medium");
   });
 
   test("is not shown while an effort is chosen", () => {

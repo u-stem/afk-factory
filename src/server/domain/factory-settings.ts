@@ -172,11 +172,13 @@ export type FactorySettings = LimitSettings & {
   readonly textModel: AgentModelAlias | null;
   /** 進め方の判断の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly readinessModel: AgentModelAlias | null;
-  /**
-   * すべての起動に渡す effort。null なら渡さない。
-   * 目的ごとの上書きは持たない。モデルを選び分けるだけで、費用の差の大半が出るため。
-   */
+  /** 起動に渡す effort。null なら渡さず、claude の既定で動く。 */
   readonly agentEffort: AgentEffort | null;
+  /**
+   * レビューの起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときも選べる。
+   * ほかの目的の上書きは持たない。レビューだけが持つ理由は、`docs/factory/agent.md` の「選び方」にある。
+   */
+  readonly reviewEffort: AgentEffort | null;
   /**
    * ファクトリーが関わったコミットの末尾に付ける署名。整えた後の値を持つ。決まりは `commit-signature.ts` にある。
    * 実行を足すときに実行へ写すので、変えた値は、その後に足した実行から使う。拡張リポジトリのひな形のコミットには、作る時点の値を使う。
@@ -216,6 +218,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   textModel: null,
   readinessModel: null,
   agentEffort: null,
+  reviewEffort: null,
   commitSignature: COMMIT_TRAILER,
   ...DEFAULT_LIMIT_SETTINGS,
 };
@@ -305,6 +308,7 @@ const DESTINATION_FIELDS = [
 // effort の項目。null(渡さない)か、`AGENT_EFFORTS` の値である。
 const EFFORT_FIELDS = [
   "agentEffort",
+  "reviewEffort",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // 目的ごとのモデルの上書きは、基本のモデルが決まっているときだけ決められる。

@@ -33,6 +33,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       auditItemDestination: null,
       agentModel: null,
       agentEffort: null,
+      reviewEffort: null,
       planModel: null,
       reviewModel: null,
       textModel: null,
@@ -410,6 +411,8 @@ describe("validateFactorySettingsChanges", () => {
     ["base model cleared", { agentModel: null }],
     ["base effort", { agentEffort: "xhigh" }],
     ["lowest effort", { agentEffort: "low" }],
+    ["effort of the review without the base", { reviewEffort: "xhigh" }],
+    ["effort of the review cleared", { reviewEffort: null }],
     [
       "overrides with the base",
       { agentModel: "opus", planModel: "haiku", textModel: "sonnet" },
@@ -427,6 +430,7 @@ describe("validateFactorySettingsChanges", () => {
     ["planModel", "an empty string", { agentModel: "opus", planModel: "" }],
     ["agentEffort", "an unknown word", { agentEffort: "ultra" }],
     ["agentEffort", "a number", { agentEffort: 3 }],
+    ["reviewEffort", "an unknown word", { reviewEffort: "ultra" }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(
       validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),

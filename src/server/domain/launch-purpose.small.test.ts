@@ -58,14 +58,29 @@ describe("launchChoiceOf", () => {
     expect(launchChoiceOf(settings, purpose).model).toBe(model);
   });
 
-  test.each(PURPOSES)("passes the one effort to %s", (purpose) => {
+  test("gives the effort of the review to the review alone", () => {
     const settings = {
       ...DEFAULT_FACTORY_SETTINGS,
-      agentEffort: "high",
-      reviewModel: "haiku",
+      agentEffort: "low",
+      reviewEffort: "xhigh",
     } as const;
 
-    expect(launchChoiceOf(settings, purpose).effort).toBe("high");
+    expect(
+      PURPOSES.map((purpose) => launchChoiceOf(settings, purpose).effort),
+    ).toEqual(["low", "low", "xhigh", "low", "low", "low"]);
+  });
+
+  // モデルと違い、基本を決めなくても選べる。レビューの起動は、ほかの目的の起動とセッションを分けるので、続けた起動の間で値が変わらないため。
+  test("gives the effort of the review when the base has none", () => {
+    const settings = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      reviewEffort: "xhigh",
+    } as const;
+
+    expect([
+      launchChoiceOf(settings, "review").effort,
+      launchChoiceOf(settings, "build").effort,
+    ]).toEqual(["xhigh", null]);
   });
 
   test.each<LaunchPurpose>(["build", "assistant"])(
