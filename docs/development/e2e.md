@@ -797,3 +797,12 @@ Playwright 1.65 以降は、Bun でテストの実行器を動かせる。
 - Playwright を上げるときは、`bun run e2e` が通ることを確かめる
 - Bun を上げるときは、`bun run e2e` が通ることを確かめる
 - Bun を上げて落ちたときは、まず上の限界に当たらないかを見る
+- Chrome の急がない仕事を止める設定は、Chromium が直ったら外す
+  - `playwright.config.ts` の `--disable-best-effort-tasks` である
+    - 録画の道具（`tools/recording/`）が起こす Chrome には、付けていない
+  - Chrome 161 でも、直っていない
+  - 直すべき所は、`CategorizedWorkerPoolJob::Run` の、途中で抜ける道である
+    - 抜けるときに、もう一方の組を起こすようになれば、直っている
+  - 外すときは、CI で、次のテストを1,000回以上流して確かめる
+    - `assistant.e2e.ts` の「on an item, the example asks about that item」
+    - 直っていなければ、およそ250回に1回、ページが固まる
