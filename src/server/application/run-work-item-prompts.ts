@@ -35,6 +35,7 @@ import {
   OMISSIONS_UNREAD,
   PR_OMISSION_LIMITS,
   REVISED_BY_HUMAN_LABEL,
+  withCurrentOmissionWords,
 } from "@/server/domain/pr-omissions";
 import {
   PR_TEXT_BODY_MARKER,
@@ -1405,7 +1406,8 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
       : undefined;
   const fenced = fenceUntrusted(
     [
-      { label: "current-pr-body", text: ask.current },
+      // 節を残す決まり(`REVISED_OMISSIONS_RULE`)は今の見出しで探させるので、前の版が書いた節も今の文にして渡す。
+      { label: "current-pr-body", text: withCurrentOmissionWords(ask.current) },
       ...prTemplateParts(ask.template),
       ...changedTestsPart(ask.changedTests ?? []),
       ...openFindingsPart(ask.openFindings ?? []),
@@ -1709,7 +1711,7 @@ const OMITTED_RULE = [
   "  - `decidedBy` は、人が承認した要件の「今回はしないこと」にあるか、人が要件のやり直しの注文で外した部分だけを `human` にします。",
   "  - それ以外の部分と、迷うときは、`agent` にします。",
   `  - \`omitted\` は${PR_OMISSION_LIMITS.omitted}件まで、\`part\` は${PR_OMISSION_LIMITS.part}字、\`reason\` は${PR_OMISSION_LIMITS.reason}字までです。`,
-  "  - `omitted` は、ファクトリーが「頼まれた範囲で入れなかったこと」の節として本文に足すので、本文には書かないでください。",
+  "  - `omitted` は、ファクトリーが「依頼の範囲で対応しなかったこと」の節として本文に足すので、本文には書かないでください。",
   "  - `agent` の部分が1つでもあると、この PR は Issue を閉じず、参照だけをします。",
 ].join("\n");
 

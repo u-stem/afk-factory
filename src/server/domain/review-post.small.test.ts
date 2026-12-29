@@ -622,7 +622,7 @@ describe("composeFindingComment", () => {
         postId: "p",
         index: 0,
       }),
-    ).toEndWith("**[MUST]** t\n確かめた深さ: 推測\n\nb");
+    ).toEndWith("**[MUST]** t\n確認の深さ: 推測\n\nb");
   });
 
   test("does not quote the body", () => {
@@ -867,7 +867,7 @@ describe("the headline of composeReviewBody", () => {
       "## 👀 自動の修正に渡していない指摘が2件あります",
     );
     expect(composeReviewBody(bodyInput(input))).toContain(
-      "マージの前に、人が確かめてください。",
+      "マージの前に、人が確認してください。",
     );
   });
 
@@ -955,9 +955,9 @@ describe("composeReviewBody", () => {
         "## ⚠️ レビューを最後まで終えていません",
         "The change is small.",
         "指摘は、NITS が1件、IMO が1件です（行コメント1件、本文1件）。",
-        "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。\nコードを動かして確かめている途中で、止めました。",
+        "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。\nコードを動かして確認している途中で、止めました。",
         "途中で止めた理由（エージェントが書いた文）:\n\nR",
-        "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U\n> - V",
+        "> [!IMPORTANT]\n> AI では確認できなかった点です。\n> - U\n> - V",
         "### 行コメントのほかの指摘",
         "**[NITS]** T\n`a.ts`\n\nB",
         "<details>\n<summary>レビュー全体で確認したこと</summary>\n\n- C\n- D\n\n</details>",
@@ -973,7 +973,7 @@ describe("composeReviewBody", () => {
 
     expect(body).toContain(
       [
-        "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U",
+        "> [!IMPORTANT]\n> AI では確認できなかった点です。\n> - U",
         [
           "> [!WARNING]",
           "> このレビューは、PR で変わったファイルのうち2件の差分を読んでいません。ファクトリーが、差分を返した記録から数えました。",
@@ -1013,7 +1013,7 @@ describe("composeReviewBody", () => {
         }),
       ),
     ).toContain(
-      "（行コメント）。\n\n指摘2件は、自動の修正に渡していません。理由: PR の先頭がレビューした版から動いていた。マージの前に、人が確かめてください。\n\n",
+      "（行コメント）。\n\n指摘2件は、自動の修正に渡していません。理由: PR の先頭がレビューしたコミットから動いていた。マージの前に、人が確認してください。\n\n",
     );
   });
 
@@ -1089,12 +1089,12 @@ describe("composeReviewBody", () => {
           "decline_rejected",
         ],
       },
-      "前の指摘7件の結果は、直った1件、質問が解けた1件、見送りに同意した1件、取り下げた1件、残っている2件、確かめていない1件です。",
+      "前の指摘7件の結果は、直った1件、質問が解けた1件、見送りに同意した1件、取り下げた1件、残っている2件、確認していない1件です。",
     ],
     [
       "one has no result",
       { total: 2, verdicts: ["fixed"] },
-      "前の指摘2件の結果は、直った1件、確かめていない1件です。",
+      "前の指摘2件の結果は、直った1件、確認していない1件です。",
     ],
   ])(
     "tells the results of the previous findings in one sentence when %s",

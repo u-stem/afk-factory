@@ -4867,7 +4867,7 @@ describe("the source Issue that is left after the merge", () => {
         "  PR に入れなかった部分: 2件",
         "  │ - MARK-part",
         "  │   - 理由: MARK-reason",
-        "  │   - エージェントの判断で入れなかった",
+        "  │   - エージェントの判断で対応しなかった",
         "  │ - MARK-second",
         "  │   - 人が承認した要件で外した",
         "  閉じるなら: afkctl close-issue 16",

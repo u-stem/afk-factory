@@ -18,7 +18,7 @@ const NOTES = {
 describe("setupPrNotice", () => {
   test("starts with a lead line", () => {
     expect(setupPrNotice(true).split("\n")[0]).toBe(
-      "この PR はエージェントが書いた初期設定です。マージの前に次の点を確かめてください。",
+      "この PR はエージェントが書いた初期設定です。マージの前に次の点を確認してください。",
     );
   });
 
@@ -30,13 +30,13 @@ describe("setupPrNotice", () => {
 
   test("says that merging runs the commands on this machine for every work item", () => {
     expect(setupPrNotice(false).split("\n")[2]).toBe(
-      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで流します。",
+      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで実行します。",
     );
   });
 
   test("says that CLAUDE.md becomes instructions when it was added", () => {
     expect(setupPrNotice(true).split("\n")[3]).toBe(
-      "- 足した `CLAUDE.md` はこのリポジトリで作業するエージェントが従う指示になります。",
+      "- 追加した `CLAUDE.md` はこのリポジトリで作業するエージェントが従う指示になります。",
     );
   });
 

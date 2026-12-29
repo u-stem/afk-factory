@@ -83,7 +83,7 @@ test("closing the issue tells that it is on the way, and the notice leaves once 
   const otherIntervals = await quietFactory(page);
   await openScreen(page, pathOf(factory, "leftover-open"), ISSUE.title);
   const notice = page.getByRole("note", { name: NOTICE });
-  await expect(notice).toContainText("エージェントの判断で入れなかった");
+  await expect(notice).toContainText("エージェントの判断で対応しなかった");
   // GitHub で Issue を読めない間は、閉じ終わらない。途中の表示を、閉じ終える前に確かめるため。
   await writeLeftoverIssues(ghState, [ISSUE.id]);
 

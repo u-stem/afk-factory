@@ -691,7 +691,7 @@ function setUp(options: Options = {}) {
         ? undefined
         : "config";
     },
-    // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
+    // 追加した依存の確認が読む、レジストリの設定。設定を読んだ回数には数えない。
     readTreeFile: async (_fullName, sha, path) => {
       const text = (
         sha === START
@@ -1823,7 +1823,7 @@ describe("a revision run", () => {
       test("flags them when the new body lists a part that the agent left out", async () => {
         const world = setUp({
           newBody:
-            "## 頼まれた範囲で入れなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で入れなかった",
+            "## 依頼の範囲で対応しなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で対応しなかった",
           issue: ISSUE,
           prBody: `${PR_PROSE}\n\nCloses #27\n\n${OLD_RECORD}`,
           commits: CLOSING_COMMITS,
@@ -2544,7 +2544,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
       );
     });
 
@@ -2557,7 +2557,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
       );
     });
 
@@ -7176,7 +7176,7 @@ describe("publishing a conflict resolution", () => {
         "テストのファイルを読めず、飛ばす書き方を確認していない: `src/a.test.ts`",
       ),
       world.rewritten[0]?.body.includes(
-        "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
+        "- `package.json`: 読めなかったので、追加した依存を確認できなかった",
       ),
     ]).toEqual([true, true]);
   });
@@ -7199,14 +7199,14 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+      "#### 追加した依存\n\n- `foo`: npm のレジストリにない\n",
     );
   });
 
   test("does not copy the section of the added dependencies of an earlier record", async () => {
     const world = setUp({
       ...RESOLVED,
-      prBody: `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（足した依存に要確認）</summary>\n\n#### 足した依存\n\n- \`evil\`: 古い行</details>`,
+      prBody: `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（追加した依存に要確認）</summary>\n\n#### 追加した依存\n\n- \`evil\`: 古い行</details>`,
     });
 
     await world.start();
@@ -8119,7 +8119,7 @@ describe("the added dependencies in the record", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+      "#### 追加した依存\n\n- `foo`: npm のレジストリにない\n",
     );
   });
 
@@ -8129,7 +8129,7 @@ describe("the added dependencies in the record", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+      "<summary>ファクトリーの記録（追加した依存に要確認）</summary>",
     );
   });
 
@@ -8145,7 +8145,7 @@ describe("the added dependencies in the record", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+      "- `@acme/x`: 別のレジストリを使う設定なので確認していない",
     );
   });
 
@@ -8159,7 +8159,7 @@ describe("the added dependencies in the record", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "- `foo`: この変更がレジストリの設定を変えたので確かめていない",
+      "- `foo`: この変更がレジストリの設定を変えたので確認していない",
     );
   });
 
@@ -8180,7 +8180,7 @@ describe("the added dependencies in the record", () => {
     await world.start();
 
     expect(world.rewritten[0]?.body).toContain(
-      "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
+      "- `package.json`: 読めなかったので、追加した依存を確認できなかった",
     );
   });
 });
@@ -8308,7 +8308,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        `#### 本文の主張の確かめ\n\n${UNBACKED_LINE}`,
+        `#### 本文の主張の確認\n\n${UNBACKED_LINE}`,
       );
     });
 
@@ -8336,7 +8336,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toMatch(
-        /本文の主張の確かめ[\s\S]*#### 検証/,
+        /本文の主張の確認[\s\S]*#### 検証/,
       );
     });
 
@@ -8405,7 +8405,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "#### 本文の主張の確かめ\n\n- 記録と合わない主張は見つかっていません",
+        "#### 本文の主張の確認\n\n- 記録と合わない主張は見つかっていません",
       );
     });
 
@@ -8430,7 +8430,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "- 本文のコマンドの確かめは行っていません（作業ログが不完全なため）",
+        "- 本文のコマンドの確認は行っていません（作業ログが不完全なため）",
       );
     });
 
@@ -8444,7 +8444,7 @@ describe("the claims of the body, in the record of a revision run", () => {
 
       expect([
         world.latest().result,
-        world.rewritten[0]?.body.includes("確かめの途中で失敗したため"),
+        world.rewritten[0]?.body.includes("確認の途中で失敗したため"),
       ]).toEqual(["succeeded", true]);
     });
 
@@ -8629,7 +8629,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "主張の確かめは行っていません（利用の上限に達したため）。確かめたのは、本文のコマンドだけです",
+        "主張の確認は行っていません（利用の上限に達したため）。確認したのは、本文のコマンドだけです",
       );
     });
 
@@ -8657,7 +8657,7 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        `#### 本文の主張の確かめ\n\n前の push のときの結果\n\n${UNBACKED_LINE}`,
+        `#### 本文の主張の確認\n\n前の push のときの結果\n\n${UNBACKED_LINE}`,
       );
     });
 
@@ -8694,7 +8694,7 @@ describe("the claims of the body, in the record of a revision run", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確かめ");
+      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確認");
     });
 
     test("carries the result of the newest earlier run that has one", async () => {
@@ -8765,7 +8765,7 @@ describe("the claims of the body, in the record of a revision run", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確かめ");
+      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確認");
     });
 
     test("carries the earlier result for the commands that remain in the edited body", async () => {

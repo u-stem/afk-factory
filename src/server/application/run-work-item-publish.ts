@@ -555,7 +555,7 @@ type Target =
   | {
       readonly kind: "new";
       readonly text: PrText;
-      /** 本文の主張の確かめが読む、エージェントが書いた部分。閉じる語を包んである。 */
+      /** 本文の主張の確認が読む、エージェントが書いた部分。閉じる語を包んである。 */
       readonly claimText: string;
       readonly base: string;
       readonly limit: RunLimit | undefined;
@@ -673,7 +673,7 @@ export async function readPushScope(
  * @param context 検証を通った実行。
  * @param head 検証したコミット。
  * @param input `counted` は行の数を添えた差分(読めなかったときは undefined)、`changes` は同じ範囲の、変わったファイルの一覧。
- * @returns 飛ばす書き方を足したテストのファイルと、足した依存の確かめの結果。
+ * @returns 飛ばす書き方を足したテストのファイルと、追加した依存の確認の結果。
  */
 export async function readSkippedTestsAndDependencies(
   context: RunContext,
@@ -896,7 +896,7 @@ export async function writePrText(
       ),
     context.deps.prText,
   );
-  // 本文の主張の確かめには、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
+  // 本文の主張の確認には、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
   if (asked.kind === "limited") {
     const body = standInBody(context, asked.limit, false);
     return {
@@ -1390,7 +1390,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // ミューテーションテストの記録があれば、PR 前のレビューを終えられなかったことの行の次に、その結果の1行を足す(`mutationTestLines`)。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
-// 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
+// 本文の主張の確認があれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
 // タスクの画像への参照は、コードの範囲にする前に除く(`safeSpan`)。記録の全体から除くと、範囲が壊れるため。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
@@ -1403,7 +1403,7 @@ export function factoryRecord(
   extras: {
     /** 本文の、エージェントが書いた部分を置き換えなかったわけ。 */
     readonly notice?: ProseNotice | undefined;
-    /** 本文の主張の確かめの結果。`carried` は、前の push のときの結果を引き継いだものか。 */
+    /** 本文の主張の確認の結果。`carried` は、前の push のときの結果を引き継いだものか。 */
     readonly claims?:
       { readonly check: ClaimCheck; readonly carried: boolean } | undefined;
     /** PR 前のレビューの指摘の節。走査を済ませた文である(`prePrFixRecord`)。 */
@@ -1421,7 +1421,7 @@ export function factoryRecord(
   const headings = [
     ...(flags.length === 0 ? [] : ["注意が必要な変更あり"]),
     ...(fix?.unfixedMust === true ? ["直していない指摘（must）あり"] : []),
-    ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
+    ...(needsDependencyLook(dependencies, now) ? ["追加した依存に要確認"] : []),
     ...(claims !== undefined && hasContradiction(claims.check)
       ? ["記録と合わない主張あり"]
       : []),
@@ -1446,7 +1446,7 @@ export function factoryRecord(
     ...(missingTemplate === undefined
       ? []
       : [
-          `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
+          `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に追加できません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
         ]),
     "#### 注意が必要な変更",
     bullets(
@@ -1457,7 +1457,7 @@ export function factoryRecord(
     // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
     ...(dependencyLines.length === 0
       ? []
-      : ["#### 足した依存", bullets(dependencyLines)]),
+      : ["#### 追加した依存", bullets(dependencyLines)]),
     ...(fix === undefined ? [] : fix.lines),
     ...(claims === undefined
       ? []
@@ -1769,7 +1769,7 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const combined =
     review.lastChild === true
       ? [
-          `ほかのサブタスクの変更と合わせた確かめは、${revising ? "PR を作ったとき、行いませんでした" : "行っていません"}`,
+          `ほかのサブタスクの変更と合わせた確認は、${revising ? "PR を作ったとき、行いませんでした" : "行っていません"}`,
         ]
       : [];
   if (review.outcome === "skipped") {
@@ -1851,7 +1851,7 @@ function gateReviewLines(context: RunContext): string[] {
  * @param head 検証したコミット。リポジトリのレジストリの設定を、このコミットと、着手のコミット(`RunContext.configSha`)の2つの時点から読む。
  * @param counted 行の数を添えた差分。読めなかったときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。
- * @returns 足した依存の確かめの結果。
+ * @returns 追加した依存の確認の結果。
  * @throws 実行を止める合図が出ていれば `RunStopped`。
  */
 async function readAddedDependencies(

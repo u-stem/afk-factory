@@ -63,7 +63,7 @@ export function serverEnv(
     [TAILSCALE_PATH_VARIABLE]: join(fakesBin, "tailscale"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
-    // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。
+    // npm のレジストリは、手元の偽物に向ける。追加した依存の確認が、本物のレジストリに出ないため。
     [REGISTRY_URL_VARIABLE]: network.registryUrl,
     // それでも外へ出ようとした通信は、見張りに届かせて、失敗にする。
     HTTP_PROXY: network.guardUrl,

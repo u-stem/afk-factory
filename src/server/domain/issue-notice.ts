@@ -22,8 +22,8 @@ import { workItemRef } from "@/server/domain/work-item-ref";
 export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
-    `AFK Factory がこの Issue をタスク ${workItemRef(workItemNumber)} として足しました。`,
-    "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
+    `AFK Factory がこの Issue をタスク ${workItemRef(workItemNumber)} として追加しました。`,
+    "追加した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
     "タスクには自動では反映しません。",
   ].join("\n");
 }
@@ -31,7 +31,7 @@ export function addedNoticeText(workItemNumber: number): string {
 const SETTLE_MINUTES = ISSUE_SETTLE_WINDOW_MS / 60_000;
 
 // 断ったことを書く行。理由の行と、やり直し方の行が続く。
-const NOT_ADDED = "AFK Factory はこの Issue をタスクとして足しませんでした。";
+const NOT_ADDED = "AFK Factory はこの Issue をタスクとして追加しませんでした。";
 
 // ラベルを付け直す書き方。ラベルを付けた時刻が新しくなったときだけ、確かめ直すため(`shouldJudgeIssue`)。
 const RELABEL = "ラベルをいったん外して付け直してください。";
@@ -63,12 +63,12 @@ function declineLines(
     case "edited_by_other":
       return [
         "ラベルを付けた後にほかの人が本文を変えたためです。",
-        `変わった内容を読んで足してよければ、${RELABEL}`,
+        `変わった内容を読んで追加してよければ、${RELABEL}`,
       ];
     case "retitled_by_other":
       return [
         "ラベルを付けた後にほかの人がタイトルを変えたためです。",
-        `変わった内容を読んで足してよければ、${RELABEL}`,
+        `変わった内容を読んで追加してよければ、${RELABEL}`,
       ];
     case "edited_just_before":
       return [
@@ -82,7 +82,7 @@ function declineLines(
       ];
     case "unverifiable":
       return [
-        "確かめに要る情報を読み切れなかったためです。",
+        "確認に必要な情報を読み切れなかったためです。",
         `時間を置いてから${RELABEL}`,
       ];
     case "title_empty":

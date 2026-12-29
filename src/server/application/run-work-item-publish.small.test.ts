@@ -147,7 +147,7 @@ type Options = {
     range: string,
     signal: AbortSignal,
   ) => Promise<PackageLookup>;
-  /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
+  /** 追加した依存の確認全体の期限の合図。省くと、出ない。 */
   readonly deadline?: AbortSignal;
   /** 設定の「PR のレビュー」。渡すと、入れても切っても、タスクのプロダクトを、ラベルを読めるプロダクトにする。省くと、切って、プロダクトも読めない。 */
   readonly pullRequestReview?: boolean;
@@ -1566,19 +1566,19 @@ describe("withRefreshedProse", () => {
   });
 
   const LEFT_OUT =
-    "## 頼まれた範囲で入れなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で入れなかった";
+    "## 依頼の範囲で対応しなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で対応しなかった";
 
   test.each([
     ["turns the closing line into a reference", "古い文", "Refs #27"],
     [
       "turns the closing line into a reference after a section with no part",
-      "## 頼まれた範囲で入れなかったこと\n\nなし",
+      "## 依頼の範囲で対応しなかったこと\n\nなし",
       "Refs #27",
     ],
     ["keeps the line that a person put back", LEFT_OUT, "Closes #27"],
     [
       "keeps the line that a person put back after an unread list",
-      "## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      "## 依頼の範囲で対応しなかったこと\n\nエージェントの回答から読み取れなかったため、確認できていません。",
       "Closes #27",
     ],
   ])(
@@ -1843,7 +1843,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "#### 足した依存\n\n- `foo`: npm で公開から2日（範囲に合う最新の版 `1.0.3` は公開から1日）\n\n#### 本文の主張の確かめ",
+      "#### 追加した依存\n\n- `foo`: npm で公開から2日（範囲に合う最新のバージョン `1.0.3` は公開から1日）\n\n#### 本文の主張の確認",
     );
   });
 
@@ -1853,7 +1853,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+      "#### 追加した依存\n\n- `foo`: npm のレジストリにない\n",
     );
   });
 
@@ -1866,7 +1866,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "- `foo`: 確かめられなかった（時間切れ）",
+      "- `foo`: 確認できなかった（時間切れ）",
     );
   });
 
@@ -1876,7 +1876,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+      "<summary>ファクトリーの記録（追加した依存に要確認）</summary>",
     );
   });
 
@@ -1888,7 +1888,7 @@ describe("the added dependencies in the record", () => {
 
     await world.run();
 
-    expect(world.created[0]?.body).toContain("足した依存に要確認");
+    expect(world.created[0]?.body).toContain("追加した依存に要確認");
   });
 
   test("leaves the heading alone when every dependency is old enough", async () => {
@@ -1899,7 +1899,7 @@ describe("the added dependencies in the record", () => {
 
     await world.run();
 
-    expect(world.created[0]?.body).not.toContain("足した依存に要確認");
+    expect(world.created[0]?.body).not.toContain("追加した依存に要確認");
   });
 
   test("reports the lookups that were not done by the deadline as a timeout", async () => {
@@ -1914,7 +1914,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "- `foo`: 確かめられなかった（時間切れ）",
+      "- `foo`: 確認できなかった（時間切れ）",
     );
   });
 
@@ -1978,7 +1978,7 @@ describe("the added dependencies in the record", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+        "- `@acme/x`: 別のレジストリを使う設定なので確認していない",
       );
     });
 
@@ -1989,7 +1989,7 @@ describe("the added dependencies in the record", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).toContain("足した依存に要確認");
+      expect(world.created[0]?.body).toContain("追加した依存に要確認");
     });
 
     test("does not send anything when a configuration file cannot be read", async () => {
@@ -2035,7 +2035,7 @@ describe("the added dependencies in the record", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- `foo`: この変更がレジストリの設定を変えたので確かめていない",
+        "- `foo`: この変更がレジストリの設定を変えたので確認していない",
       );
     });
 
@@ -2044,7 +2044,7 @@ describe("the added dependencies in the record", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).toContain("足した依存に要確認");
+      expect(world.created[0]?.body).toContain("追加した依存に要確認");
     });
 
     test("does not send the name when the change removed the setting", async () => {
@@ -2061,7 +2061,7 @@ describe("the added dependencies in the record", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- `foo`: 別のレジストリを使う設定なので確かめていない",
+        "- `foo`: 別のレジストリを使う設定なので確認していない",
       );
     });
   });
@@ -2083,7 +2083,7 @@ describe("the added dependencies in the record", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- `package.json`: 入れ子が深すぎて、足した依存の一部を確かめられなかった",
+        "- `package.json`: 入れ子が深すぎて、追加した依存の一部を確認できなかった",
       );
     });
 
@@ -2092,7 +2092,7 @@ describe("the added dependencies in the record", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).toContain("足した依存に要確認");
+      expect(world.created[0]?.body).toContain("追加した依存に要確認");
     });
   });
 
@@ -2126,7 +2126,7 @@ describe("the added dependencies in the record", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).toContain("足した依存に要確認");
+      expect(world.created[0]?.body).toContain("追加した依存に要確認");
     });
   });
 
@@ -2146,7 +2146,7 @@ describe("the added dependencies in the record", () => {
       });
       await world.run();
       const body = world.created[0]?.body ?? "";
-      return body.split("#### 足した依存\n\n")[1]?.split("\n\n#### ")[0];
+      return body.split("#### 追加した依存\n\n")[1]?.split("\n\n#### ")[0];
     }
 
     test("keeps the section within 100 lines", async () => {
@@ -2180,7 +2180,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "#### 足した依存\n\n- `package.json`: 読めなかったので、足した依存を確かめられなかった\n",
+      "#### 追加した依存\n\n- `package.json`: 読めなかったので、追加した依存を確認できなかった\n",
     );
   });
 
@@ -2211,11 +2211,11 @@ describe("the added dependencies in the record", () => {
       read.created[0]?.body
         ?.replace(
           "（注意が必要な変更あり）",
-          "（注意が必要な変更あり、足した依存に要確認）",
+          "（注意が必要な変更あり、追加した依存に要確認）",
         )
         .replace(
-          "\n\n#### 本文の主張の確かめ",
-          "\n\n#### 足した依存\n\n- `package.json`: 読めなかったので、足した依存を確かめられなかった\n\n#### 本文の主張の確かめ",
+          "\n\n#### 本文の主張の確認",
+          "\n\n#### 追加した依存\n\n- `package.json`: 読めなかったので、追加した依存を確認できなかった\n\n#### 本文の主張の確認",
         ),
     );
   });
@@ -2326,7 +2326,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        `#### 本文の主張の確かめ\n\n${UNBACKED_LINE}`,
+        `#### 本文の主張の確認\n\n${UNBACKED_LINE}`,
       );
     });
 
@@ -2336,7 +2336,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toMatch(
-        /本文の主張の確かめ[\s\S]*#### 検証/,
+        /本文の主張の確認[\s\S]*#### 検証/,
       );
     });
 
@@ -2375,7 +2375,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "#### 本文の主張の確かめ\n\n- 記録と合わない主張は見つかっていません",
+        "#### 本文の主張の確認\n\n- 記録と合わない主張は見つかっていません",
       );
     });
 
@@ -2396,7 +2396,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).not.toContain("本文の主張の確かめ");
+      expect(world.created[0]?.body).not.toContain("本文の主張の確認");
     });
 
     test("backs a command by the log of an earlier run that shares the work tree", async () => {
@@ -2493,7 +2493,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- 本文のコマンドの確かめは行っていません（確かめの途中で失敗したため）",
+        "- 本文のコマンドの確認は行っていません（確認の途中で失敗したため）",
       );
     });
 
@@ -2530,7 +2530,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- 本文のコマンドの確かめは行っていません（作業ログが不完全なため）",
+        "- 本文のコマンドの確認は行っていません（作業ログが不完全なため）",
       );
     });
 
@@ -2592,7 +2592,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
 
       await world.run();
 
-      expect(world.rewritten[0]).not.toContain("本文の主張の確かめ");
+      expect(world.rewritten[0]).not.toContain("本文の主張の確認");
     });
 
     test("saves no result when this run saved none", async () => {
@@ -2647,7 +2647,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.rewritten[0]).toContain(
-        "- 行っていません（既にあった PR を使い、その本文は確かめた文ではないため）",
+        "- 行っていません（既にあった PR を使い、その本文は確認した文ではないため）",
       );
     });
 
@@ -2673,7 +2673,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.rewritten[0]).toContain(
-        "- 行っていません（既にあった PR を使い、その本文は確かめた文ではないため）",
+        "- 行っていません（既にあった PR を使い、その本文は確認した文ではないため）",
       );
     });
 
@@ -2682,7 +2682,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
 
       await world.run();
 
-      expect(world.rewritten[0]).not.toContain("本文の主張の確かめ");
+      expect(world.rewritten[0]).not.toContain("本文の主張の確認");
     });
 
     test("keeps the saved result of a run that used the pull request that it found", async () => {
@@ -2870,7 +2870,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        `${UNBACKED_LINE}\n- 主張の確かめは行っていません（利用の上限に達したため）。確かめたのは、本文のコマンドだけです`,
+        `${UNBACKED_LINE}\n- 主張の確認は行っていません（利用の上限に達したため）。確認したのは、本文のコマンドだけです`,
       );
     });
 
@@ -2899,7 +2899,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "主張の確かめは行っていません（答えに、書けない文があったため）",
+        "主張の確認は行っていません（回答に、書けない文があったため）",
       );
     });
 
@@ -2925,7 +2925,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "答えに、書けない文があったため",
+        "回答に、書けない文があったため",
       );
     });
 
@@ -3068,14 +3068,14 @@ describe("writePrText", () => {
       [
         "Added search.",
         "",
-        "## 頼まれた範囲で入れなかったこと",
+        "## 依頼の範囲で対応しなかったこと",
         "",
         "- 整理の時間",
         "  - 理由: まだ設定がない",
         "  - 人が承認した要件で外した",
         "- 直しの回数",
         "  - 理由: 定数を移す変更が大きい",
-        "  - エージェントの判断で入れなかった",
+        "  - エージェントの判断で対応しなかった",
       ].join("\n"),
     );
   });
@@ -3084,7 +3084,7 @@ describe("writePrText", () => {
     const text = await written({ title: "t", omitted: [], open: true });
 
     expect(text.body).toStartWith(
-      "Added search.\n```ts\ncode\n```\n\n## 頼まれた範囲で入れなかったこと",
+      "Added search.\n```ts\ncode\n```\n\n## 依頼の範囲で対応しなかったこと",
     );
   });
 
@@ -3098,8 +3098,8 @@ describe("writePrText", () => {
     const text = await written(new RunFailure("budget_exceeded", "x"));
 
     expect([
-      text.body.includes("## 頼まれた範囲で入れなかったこと"),
-      text.claimText?.includes("## 頼まれた範囲で入れなかったこと"),
+      text.body.includes("## 依頼の範囲で対応しなかったこと"),
+      text.claimText?.includes("## 依頼の範囲で対応しなかったこと"),
       text.claimText?.endsWith("Work summary."),
     ]).toEqual([true, false, true]);
   });
@@ -3107,7 +3107,7 @@ describe("writePrText", () => {
   test("says none when nothing was left out", async () => {
     const text = await written({ title: "t", omitted: [] });
 
-    expect(text.body).toEndWith("## 頼まれた範囲で入れなかったこと\n\nなし");
+    expect(text.body).toEndWith("## 依頼の範囲で対応しなかったこと\n\nなし");
   });
 
   test("closes the Issue when only the requirements left parts out", async () => {
@@ -3126,7 +3126,7 @@ describe("writePrText", () => {
     const text = await written({ title: "t" });
 
     expect(text).toMatchObject({
-      body: "Added search.\n\n## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      body: "Added search.\n\n## 依頼の範囲で対応しなかったこと\n\nエージェントの回答から読み取れなかったため、確認できていません。",
       keepsIssueOpen: true,
     });
   });
@@ -3135,7 +3135,7 @@ describe("writePrText", () => {
     const text = await written("unreadable");
 
     expect(text).toMatchObject({
-      body: "The text.\n\n## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      body: "The text.\n\n## 依頼の範囲で対応しなかったこと\n\nエージェントの回答から読み取れなかったため、確認できていません。",
       keepsIssueOpen: true,
     });
   });

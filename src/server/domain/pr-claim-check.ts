@@ -294,8 +294,8 @@ export function mergedClaims(
 const FAILURE_LABELS: Readonly<Record<ClaimCheckFailureReason, string>> = {
   stand_in: "本文が、ファクトリーが代わりに置いた文のため",
   log_incomplete: "作業ログが不完全なため",
-  error: "確かめの途中で失敗したため",
-  reused_pull_request: "既にあった PR を使い、その本文は確かめた文ではないため",
+  error: "確認の途中で失敗したため",
+  reused_pull_request: "既にあった PR を使い、その本文は確認した文ではないため",
   unreadable_record: "保存した結果を読めなかったため",
   empty_body: "本文が空のため",
   budget_cap: "判定の金額の上限に達したため",
@@ -305,8 +305,8 @@ const FAILURE_LABELS: Readonly<Record<ClaimCheckFailureReason, string>> = {
   run_limit: "実行の金額か時間の上限に達したため",
   usage_limited: "利用の上限に達したため",
   agent_error: "エージェントの起動が失敗したため",
-  no_answer: "読める答えが得られなかったため",
-  leak: "答えに、書けない文があったため",
+  no_answer: "読み取れる回答が得られなかったため",
+  leak: "回答に、書けない文があったため",
 };
 
 // 記録に書く、規則の主張が合わない理由。決まった文で、保存した値は読まない。
@@ -390,14 +390,14 @@ function sectionLines(check: ClaimCheck): readonly string[] {
               `本文のコマンド${check.examined}件のうち、記録で裏づけられないものは見つかっていません`,
             ]
           : claimLines(check.claims)),
-        `主張の確かめは行っていません（${FAILURE_LABELS[check.reason]}）。確かめたのは、本文のコマンドだけです`,
+        `主張の確認は行っていません（${FAILURE_LABELS[check.reason]}）。確認したのは、本文のコマンドだけです`,
       ];
     case "judge_only":
       return [
         ...(check.claims.length === 0
-          ? ["主張の確かめでは、記録と合わない主張は見つかっていません"]
+          ? ["主張の確認では、記録と合わない主張は見つかっていません"]
           : claimLines(check.claims)),
-        `本文のコマンドの確かめは行っていません（${FAILURE_LABELS[check.reason]}）`,
+        `本文のコマンドの確認は行っていません（${FAILURE_LABELS[check.reason]}）`,
       ];
   }
 }
@@ -421,7 +421,7 @@ export function claimCheckSection(
 ): readonly string[] {
   if (isNothingToCheck(check)) return [];
   return [
-    "#### 本文の主張の確かめ",
+    "#### 本文の主張の確認",
     ...(carried ? ["前の push のときの結果"] : []),
     sectionLines(check)
       .map((line) => `- ${line}`)

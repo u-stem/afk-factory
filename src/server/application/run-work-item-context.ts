@@ -268,11 +268,11 @@ export type RunWorkItemDeps = {
   readonly packageRegistry: PackageRegistry;
   /** PR のレビューの準備が、版を変えた依存の範囲を計算する。 */
   readonly packageRanges: PackageRanges;
-  /** 足した依存の確かめが、リポジトリのレジストリの設定(`bunfig.toml`)を読む。読めなければ投げる。 */
+  /** 追加した依存の確認が、リポジトリのレジストリの設定(`bunfig.toml`)を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
   /** 同じ確かめが、`.yarnrc.yml` を読む。読めなければ投げる。 */
   readonly parseYaml: (text: string) => unknown;
-  /** 足した依存の確かめ全体の期限を、確かめのたびに新しく作る。期限が来ると合図が出る。 */
+  /** 追加した依存の確認全体の期限を、確かめのたびに新しく作る。期限が来ると合図が出る。 */
   readonly dependencyDeadline: () => AbortSignal;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
   readonly checkPushTarget: CheckPushTarget;

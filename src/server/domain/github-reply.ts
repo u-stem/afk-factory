@@ -380,7 +380,7 @@ export type FindingAnswer = {
 };
 
 // 本文に書いた指摘への返信の、枠の2行目。
-const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に答えます。";
+const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に回答します。";
 
 /**
  * PR の会話の1つのコメントの長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。

@@ -67,7 +67,7 @@ const ANSWER_STOP_TEXTS = {
   ...LAUNCH_STOP_TEXTS,
   budget_cap: "反論への答えの金額の上限に達したため",
   time_cap: "反論への答えの時間の上限に達したため",
-  no_answer: "決まった形の答えが得られなかったため",
+  no_answer: "決まった形の回答が得られなかったため",
 } as const satisfies Record<
   NonNullable<DesignRefutationView["answerStop"]>,
   string

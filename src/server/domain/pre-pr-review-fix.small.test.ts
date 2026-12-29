@@ -398,7 +398,7 @@ describe("fixSection", () => {
       finished([{ status: "answered", reply: "Because" }]),
     );
 
-    expect(section[2]).toBe("- 答えた `q` `src/a.ts:12` `Why?` — `Because`");
+    expect(section[2]).toBe("- 回答した `q` `src/a.ts:12` `Why?` — `Because`");
   });
 
   test("writes the reason of the whole fix for an unfixed finding", () => {
