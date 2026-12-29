@@ -71,7 +71,7 @@ export function pipelineTest({ buildsClient, ...options }: PipelineOptions) {
     page: async ({ page }, use, testInfo) => {
       const stopWatch = await watchHang(page, testInfo.title);
       await use(page);
-      stopWatch();
+      await stopWatch();
       await page.unrouteAll({ behavior: "ignoreErrors" });
     },
   });

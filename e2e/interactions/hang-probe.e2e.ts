@@ -1,7 +1,7 @@
 import { pipelineTest } from "@e2e/pipeline/fixtures";
 
 const test = pipelineTest({});
-test.describe.configure({ timeout: 35_000 });
+test.describe.configure({ timeout: 100_000 });
 
 test("a loop on purpose is reported", async ({ factory, page }) => {
   await page.goto(factory.url);

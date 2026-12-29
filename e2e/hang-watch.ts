@@ -6,6 +6,8 @@ import { readdir, readFile } from "node:fs/promises";
 
 import type { Page } from "@playwright/test";
 
+import { reportTrace, startTrace } from "./hang-trace";
+
 const POLL_MS = 2_000;
 const SILENT_MS = 10_000;
 
@@ -38,13 +40,15 @@ export async function watchHang(
   page: Page,
   title: string,
   silentMs = SILENT_MS,
-): Promise<() => void> {
+): Promise<() => Promise<void>> {
   const session = await page.context().newCDPSession(page);
   const browser = page.context().browser();
   const system = await browser?.newBrowserCDPSession();
   const say = (text: string) => console.log(`HANG ${title} | ${text}`);
   let stopped = false;
+  let tracing = browser !== null;
   let pausing = false;
+  if (browser !== null) await startTrace(browser);
   await session.send("Debugger.enable");
   if (title.includes("on purpose")) say(`browser ${browser?.version()}`);
   session.on("Debugger.paused", ({ callFrames }) => {
@@ -78,6 +82,15 @@ export async function watchHang(
       }
       await sleep(2_000);
     }
+    if (browser !== null) {
+      tracing = false;
+      const file = `${title.replaceAll(/[^a-z]+/gi, "-").slice(0, 40)}-${Date.now()}`;
+      const done = await Promise.race([
+        reportTrace(browser, file, say).then(() => "done" as const),
+        sleep(60_000),
+      ]);
+      if (done === "late") say("the trace did not end");
+    }
     pausing = true;
     const paused = new Promise<"paused">((resolve) => {
       session.once("Debugger.paused", () => resolve("paused"));
@@ -110,7 +123,8 @@ export async function watchHang(
       await sleep(POLL_MS);
     }
   })();
-  return () => {
+  return async () => {
     stopped = true;
+    if (tracing) await browser?.stopTracing();
   };
 }
