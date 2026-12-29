@@ -100,8 +100,11 @@ jobs:
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
+      max-parallel: 10
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # 試し: 引き金を、4つの条件で比べる。
+        variant: [control, real-chrome, reduced-motion, wait]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -150,6 +153,8 @@ jobs:
       # 試し: 見張りが Linux でも効くことを、わざと固まるテストで確かめる。落ちるのが正しい。
       - if: matrix.shard == 1
         run: bun run e2e e2e/interactions/hang-probe.e2e.ts --project=chromium || true
+        env:
+          HANG_VARIANT: ${{ matrix.variant }}
       # 試し: アシスタントのテストを、8分間重ねる。落ちても続ける。
       - run: |
           failed=0
@@ -158,16 +163,18 @@ jobs:
           while ((SECONDS < 480)); do
             round=$((round + 1))
             echo "Round $round"
-            bun run e2e e2e/interactions/assistant.e2e.ts --project=chromium --repeat-each=5 --output="test-results/round-$round" || failed=$((failed + 1))
+            bun run e2e e2e/interactions/assistant.e2e.ts:59 --project=chromium --repeat-each=60 --output="test-results/round-$round" || failed=$((failed + 1))
           done
           echo "Rounds: $round, failed: $failed"
           ((failed == 0))
+        env:
+          HANG_VARIANT: ${{ matrix.variant }}
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.variant }}-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

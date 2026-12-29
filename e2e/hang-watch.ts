@@ -46,6 +46,7 @@ export async function watchHang(
   let stopped = false;
   let pausing = false;
   await session.send("Debugger.enable");
+  if (title.includes("on purpose")) say(`browser ${browser?.version()}`);
   session.on("Debugger.paused", ({ callFrames }) => {
     if (pausing) {
       for (const { functionName, url, location } of callFrames.slice(0, 40)) {
@@ -71,9 +72,7 @@ export async function watchHang(
           say(`cpu#${sample} ${type} pid=${id} cpuTime=${cpuTime.toFixed(2)}`);
           if (type !== "renderer" && type !== "GPU") continue;
           for (const line of await threadsOf(id)) {
-            if (/chrome|Compositor|VizCompositor|GpuMain/i.test(line)) {
-              say(`thread#${sample} ${type} ${line}`);
-            }
+            say(`thread#${sample} ${type} ${line}`);
           }
         }
       }

@@ -31,7 +31,19 @@ export default defineConfig<TestOptions>({
   },
   projects: [
     // 広い画面と明るいテーマ。すべてのテストを流す。
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // 試し: 画面のない版の Chrome ではなく、ふだん使うものと同じ Chrome で動かす。
+        ...(process.env["HANG_VARIANT"] === "real-chrome"
+          ? { channel: "chromium" }
+          : {}),
+        ...(process.env["HANG_VARIANT"] === "reduced-motion"
+          ? { contextOptions: { reducedMotion: "reduce" as const } }
+          : {}),
+      },
+    },
     // スマホの幅と暗いテーマ。見本のすべての画面を開き、ページが横にはみ出さないことも確かめる。
     // テーマは、OS の設定に従う(`system`)。描画前のスクリプトが、暗い OS の設定から `dark` を当てる。
     {

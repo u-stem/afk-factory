@@ -65,6 +65,12 @@ test("on an item, the example asks about that item and links to it", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: WAITING_TITLE }),
   ).toBeVisible();
+  // 試し: 画面が落ち着いてから押す。
+  if (process.env["HANG_VARIANT"] === "wait") {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1_000);
+    });
+  }
   const assistant = assistantOf(page);
   await assistant.button.click();
 
