@@ -9,13 +9,9 @@ import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
 // 値の列の左の余白。列の間は、数字の桁が離れて読めるだけ空ける。
 const CELL_GAP = "pl-6";
 
-// 行の名前の列の幅。広い幅では、どの表も長い名前の幅にして、列の位置をそろえる。
-// 狭い幅では、名前に合わせる。名前の列が広いと、横にスクロールして見える数字の列が、足りなくなるため。
-const LABEL_WIDTH = {
-  short: "w-28 @3xl:w-[10.5rem]",
-  long: "w-[10.5rem]",
-  model: "w-[9.5rem] @3xl:w-[10.5rem]",
-} as const;
+// 行の名前の列の幅。狭い幅では、ふつうのモデルの名前(「claude-sonnet-4-6」など)が切れない広さまで詰める。
+// 名前の列が広いと、横にスクロールして見える数字の列が、足りなくなるため。
+const LABEL_WIDTH = "w-[9.5rem] @3xl:w-[10.5rem]";
 
 // 行の名前の列は、横にスクロールしても、左端に留める。地を塗らないと、後ろを通る数字が透ける。
 // 右の縁に、地の色から透明へ薄れる帯を足す。数字が列の縁で切れて、ごみの字に見えないようにする。次の列の左の余白(`pl-6`)に収まる幅にする。
@@ -27,7 +23,7 @@ const STICKY_LABEL =
  *
  * 名前と値の行(`StatDetails`)ではなく、区分をまたいで値を比べるときに使う。
  * 節の見出しと線は、置く側が持つ(`StatsSection`)。ここは、線の下の表だけを描く。
- * 行の名前が長いときは、`clipLabels` を持つ表だけ、折り返さず「…」で切る。切る範囲は、名前の列の中である。
+ * 行の名前が長いときは、折り返さず「…」で切る。切る範囲は、名前の列の中である。
  * 値は、`clip` を持つものだけ、同じように、その列の中で切る。
  * 行が棒(`bar`)を持つときは、名前の下に、細い棒を引く。数字の列の値は、名前の行にそろえる。
  *
@@ -40,10 +36,10 @@ export function StatsTableView({ table }: { table: StatsTable }) {
     <div ref={watchTableOverflow} className="scroll-shadow-x overflow-x-auto">
       {/* 見出しの行は、上の余白を、下の余白より広く取る。最後の行の下の余白だけを詰める(`tbody` の中に限る)。見出しの字が、最初の行の線に付かないようにするため。 */}
       {/* 行の間の線は、セルに引く。`border-collapse` では、横にスクロールしたとき、名前の列の線が置いていかれる。 */}
-      {/* 列の幅は、列ごとに決める(`table-fixed`)。同じ種類の表が、列の位置をそろえる。幅の合計より狭い所では、箱の中で横にスクロールする。 */}
+      {/* 列の幅は、列ごとに決める(`table-fixed`)。幅の合計より狭い所では、箱の中で横にスクロールする。 */}
       <table className="w-full table-fixed border-separate border-spacing-0 text-label tabular-nums [&_tbody_tr:last-child>*]:pb-0">
         <colgroup>
-          <col className={LABEL_WIDTH[table.labelWidth]} />
+          <col className={LABEL_WIDTH} />
           {table.columns.map((column) => (
             <col key={column.id} style={{ width: `${column.width}rem` }} />
           ))}
@@ -85,11 +81,7 @@ export function StatsTableView({ table }: { table: StatsTable }) {
                 )}
               >
                 {/* 切るのは中の箱で、行の名前のセルではない。セルを切ると、右の縁の薄れる帯(`after`)も切れる。 */}
-                {table.clipLabels === true ? (
-                  <span className="block truncate">{row.label}</span>
-                ) : (
-                  row.label
-                )}
+                <span className="block truncate">{row.label}</span>
                 {/* 棒は名前の下に置く。名前を切る箱の外に置くので、名前が長くても、棒は切れない。棒の分だけ、行は高くなる。 */}
                 <ShareBarTrack
                   bar={row.bar}

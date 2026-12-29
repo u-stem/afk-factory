@@ -44,10 +44,6 @@ describe("modelCallsView with records", () => {
     expect(tableOf().table.rowHeader).toBe("モデル");
   });
 
-  test("gives the label column the width for model names", () => {
-    expect(tableOf().table.labelWidth).toBe("model");
-  });
-
   test("adds no row of others when nothing was folded", () => {
     expect(tableOf().table.rows.map((row) => row.id)).not.toContain("others");
   });
@@ -95,10 +91,6 @@ describe("modelCallsView with records", () => {
     const ids = table.rows.map((row) => row.id);
 
     expect(new Set(ids).size).toBe(2);
-  });
-
-  test("clips a long name instead of wrapping it", () => {
-    expect(tableOf().table.clipLabels).toBe(true);
   });
 
   test("lists a row for each pair of a model and an effort in the order given", () => {

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   bucket,
   metricsBucket,
-  reviewBucket,
   reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
@@ -227,7 +226,7 @@ describe("trendFormOf", () => {
     ["stoppedRuns", "bars"],
     ["medianMsInReview", "line"],
     ["costUsdPerMerge", "line"],
-    ["reviewCount", "bars"],
+    ["postMergeCiFailures", "bars"],
     ["costUsdPerReview", "line"],
     ["withoutFindings", "bars"],
     ["withMust", "bars"],
@@ -654,85 +653,6 @@ describe("trendModel of the cost per merge", () => {
   });
 });
 
-const REVIEW_DAYS: MetricsSeries = {
-  by: "day",
-  buckets: [
-    reviewBucket("2026-12-11", "2026-12-11", 0, 0),
-    reviewBucket("2026-12-12", "2026-12-12", 5, 2),
-    reviewBucket("2026-12-13", "2026-12-13", 1, 1),
-  ],
-};
-
-describe("trendModel of the review count", () => {
-  test("sizes a bar by the number of reviews", () => {
-    expect(
-      barsOf(REVIEW_DAYS, "reviewCount").bars.map((bar) => bar?.total),
-    ).toEqual([0, 5, 1]);
-  });
-
-  test("splits a bar into the reviews that ran code and the rest", () => {
-    const bar = barsOf(REVIEW_DAYS, "reviewCount").bars[1];
-    expect([bar?.accent, bar?.rest]).toEqual([2, 3]);
-  });
-
-  test("sizes the parts against the top", () => {
-    const bar = barsOf(REVIEW_DAYS, "reviewCount").bars[1];
-    expect([bar?.accentPercent, bar?.restPercent]).toEqual([
-      (2 / 6) * 100,
-      (3 / 6) * 100,
-    ]);
-  });
-
-  test("lets the tallest bar of reviews set the top", () => {
-    expect(barsOf(REVIEW_DAYS, "reviewCount").axis.top).toBe(6);
-  });
-
-  test("writes the two lines of the tooltip", () => {
-    expect(
-      trendModel(REVIEW_DAYS, TODAY, "reviewCount").buckets[1]?.lines,
-    ).toEqual([
-      { name: "レビュー", value: "5" },
-      { name: "コードを動かしたレビュー", value: "2" },
-    ]);
-  });
-
-  test("is empty when no review ran in any bucket", () => {
-    expect(
-      trendModel(
-        {
-          by: "day",
-          buckets: [reviewBucket("2026-12-13", "2026-12-13", 0, 0)],
-        },
-        TODAY,
-        "reviewCount",
-      ).empty,
-    ).toBe(true);
-  });
-
-  test("ignores the pull requests of a bucket", () => {
-    expect(trendModel(DAYS, TODAY, "reviewCount").empty).toBe(true);
-  });
-
-  test("names the part that only reads in the legend", () => {
-    expect(barsOf(REVIEW_DAYS, "reviewCount").legend).toEqual({
-      accent: "コードを動かしたレビュー",
-      rest: "読むだけのレビュー",
-    });
-  });
-
-  test("says that there were no reviews when it is empty", () => {
-    expect(trendModel(DAYS, TODAY, "reviewCount").texts.empty).toBe(
-      "この期間にレビューはありません。",
-    );
-  });
-
-  test("names the hidden table after the reviews", () => {
-    expect(trendModel(DAYS, TODAY, "reviewCount").texts.caption).toBe(
-      "区切りごとのレビューの数",
-    );
-  });
-});
-
 describe("trendModel of the cost per review", () => {
   const series: MetricsSeries = {
     by: "day",
@@ -766,7 +686,7 @@ describe("trendModel of the cost per review", () => {
   });
 
   test("is empty when no cost could be given", () => {
-    expect(trendModel(REVIEW_DAYS, TODAY, "costUsdPerReview").empty).toBe(true);
+    expect(trendModel(NOTHING, TODAY, "costUsdPerReview").empty).toBe(true);
   });
 });
 
@@ -905,6 +825,41 @@ describe("trendModel of the later defects", () => {
     expect([model.empty, model.texts.empty]).toEqual([
       true,
       "この期間にマージした PR に、後からの不具合はありません。",
+    ]);
+  });
+});
+
+describe("trendModel of the CI failures after the merge", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        postMergeCiFailures: { numerator: 1, denominator: 9 },
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        postMergeCiFailures: { numerator: 0, denominator: 3 },
+      }),
+    ],
+  };
+
+  test("sizes a bar by the failures, not by the merges", () => {
+    expect(
+      barsOf(series, "postMergeCiFailures").bars.map((bar) => bar?.total),
+    ).toEqual([1, 0]);
+  });
+
+  test("writes the failures and the merges whose CI ended", () => {
+    expect(barsOf(series, "postMergeCiFailures").buckets[0]?.lines).toEqual([
+      { name: "マージ後の CI 失敗", value: "1件" },
+      { name: "CI が終わった PR", value: "9件" },
+    ]);
+  });
+
+  test("says that no CI failed when it is empty", () => {
+    const model = barsOf(NOTHING, "postMergeCiFailures");
+    expect([model.empty, model.texts.empty]).toEqual([
+      true,
+      "この期間にマージした PR に、マージ後の CI 失敗はありません。",
     ]);
   });
 });

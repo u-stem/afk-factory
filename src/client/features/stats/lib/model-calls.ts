@@ -61,7 +61,7 @@ function countCells(row: {
  * モデルごとの呼び出しの節を作る。
  *
  * 行は、モデルと effort の組ごとである。順は、サーバーが返した順(費用の高い順)のままにする。名前のない行は、最後に来る。
- * 名前のない行と、上限を超えた組をまとめた行(最後)は、「記録なし」の行と同じく、控えめに出す。
+ * 名前のない行と、上限を超えた組をまとめた行(最後)は、控えめに出す。
  * effort の記録がない行は、effort の値だけを、控えめに出す。
  * 数字の意味と数え方は `docs/reference/metrics.md` の「モデルごとの呼び出し」にある。
  * 実行の費用の数字とは別の出どころなので、合計は出さない。
@@ -85,8 +85,6 @@ export function modelCallsView(calls: Metrics["modelCalls"]): ModelCallsView {
       id: "modelCalls",
       title: MODEL_CALL_TEXT.title,
       rowHeader: MODEL_CALL_TEXT.model,
-      labelWidth: "model",
-      clipLabels: true,
       columns: COLUMNS,
       rows: [
         ...rows.map((row) => ({

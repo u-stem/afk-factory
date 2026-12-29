@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   bucket,
   metrics,
-  reviewBucket,
+  metricsBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
   activeStatsTab,
@@ -16,7 +16,6 @@ import {
 import {
   costDetails,
   failureDetails,
-  qualityDetails,
 } from "@/client/features/stats/lib/stats-view";
 
 const NOW = new Date("2026-12-13T03:00:00.000Z");
@@ -28,7 +27,7 @@ const STATS = {
     by: "day",
     buckets: [
       bucket("2026-12-12", "2026-12-12", 3, 2),
-      reviewBucket("2026-12-13", "2026-12-13", 4, 1),
+      metricsBucket("2026-12-13", "2026-12-13"),
     ],
   },
 } as const;
@@ -109,7 +108,10 @@ describe("statsTabView", () => {
       "overview",
       ["mergedCount", "mergedUntouched", "laterDefects", "totalCost"],
     ],
-    ["quality", ["laterDefects", "withMust", "withoutFindings", "reviewCount"]],
+    [
+      "quality",
+      ["laterDefects", "postMergeCiFailures", "withMust", "withoutFindings"],
+    ],
     ["costs", ["totalCost", "costUsdPerMerge", "costUsdPerReview"]],
     [
       "failures",
@@ -123,7 +125,7 @@ describe("statsTabView", () => {
 
   test.each([
     ["overview", []],
-    ["quality", qualityDetails(STATS.metrics)],
+    ["quality", []],
     ["costs", costDetails(STATS.metrics)],
     ["failures", failureDetails(STATS.metrics, NOW)],
   ] as const)("shows the details of the tab (%s)", (tab, details) => {

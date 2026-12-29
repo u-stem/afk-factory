@@ -13,7 +13,6 @@ const TABLE: StatsTable = {
   id: "sample",
   title: "Sample",
   rowHeader: "Name",
-  labelWidth: "short",
   columns: [{ id: "count", label: "Count", width: 4 }],
   rows: [
     {
@@ -30,30 +29,16 @@ function render(table: StatsTable = TABLE): string {
 }
 
 describe("StatsTableView", () => {
-  test("gives the models a label column that fits a usual name at 390px", () => {
-    expect(render({ ...TABLE, labelWidth: "model" })).toContain(
-      '<col class="w-[9.5rem] @3xl:w-[10.5rem]"/>',
-    );
+  test("gives the names a column that fits the name of a usual model at 390px", () => {
+    expect(render()).toContain('<col class="w-[9.5rem] @3xl:w-[10.5rem]"/>');
   });
 
-  test("writes the name of a row as it is by default", () => {
-    expect(render()).toContain(">Row A</th>");
-  });
-
-  test("keeps the name of a row out of a box that clips it by default", () => {
-    expect(render()).not.toContain("truncate");
-  });
-
-  test("clips the name of a row in a box of its own when the table asks", () => {
-    expect(render({ ...TABLE, clipLabels: true })).toContain(
-      '<span class="block truncate">Row A</span>',
-    );
+  test("clips the name of a row in a box of its own", () => {
+    expect(render()).toContain('<span class="block truncate">Row A</span>');
   });
 
   test("does not clip the cell of the label itself, which holds the fade", () => {
-    expect(render({ ...TABLE, clipLabels: true })).not.toMatch(
-      /<th scope="row" class="[^"]*truncate/,
-    );
+    expect(render()).not.toMatch(/<th scope="row" class="[^"]*truncate/);
   });
 });
 
@@ -85,7 +70,6 @@ describe("StatsTableView with a value that is a name", () => {
 function withBar(bar: ShareBar, unrecorded = false): StatsTable {
   return {
     ...TABLE,
-    clipLabels: true,
     rows: [
       {
         id: "a",

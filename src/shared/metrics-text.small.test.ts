@@ -40,7 +40,6 @@ import {
   modelCallCoverageText,
   modelCallEmptyText,
   modelCallOthersLabel,
-  PRE_PR_AGREEMENT_ROWS,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_REASON_LABELS,
   PRE_PR_RESULT_KEYS,
@@ -216,26 +215,6 @@ describe("prePrReviewWithMustLabel", () => {
 describe("prePrReviewFindingLabel", () => {
   test("names the findings of a label of the pre-PR reviews", () => {
     expect(prePrReviewFindingLabel("must")).toBe("PR 前の MUST の指摘");
-  });
-});
-
-describe("PRE_PR_AGREEMENT_ROWS", () => {
-  test("names each cell so that it reads on its own", () => {
-    expect(PRE_PR_AGREEMENT_ROWS.map((one) => one.label)).toEqual([
-      "PR 前も PR 後も MUST あり",
-      "PR 前だけ MUST あり",
-      "PR 後だけ MUST あり",
-      "PR 前も PR 後も MUST なし",
-    ]);
-  });
-
-  test("lists the cells in the order of the 2x2 table", () => {
-    expect(PRE_PR_AGREEMENT_ROWS.map((one) => one.cell)).toEqual([
-      "bothMust",
-      "preOnlyMust",
-      "postOnlyMust",
-      "neitherMust",
-    ]);
   });
 });
 

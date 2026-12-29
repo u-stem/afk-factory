@@ -34,10 +34,9 @@ export function StatDetails({ columns }: { columns: DetailColumns }) {
 /**
  * 明細の行。名前を左、値を右に置き、行の間を細い線で区切る。
  *
- * まとまりの節(`StatDetails`)と、監査の数の節が、同じ見た目で使う。
  * 行が棒(`bar`)を持つときは、値の下に、行の幅いっぱいの細い棒を引く(`ShareBarTrack`)。
  */
-export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
+function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
   return (
     <dl className="pt-1">
       {rows.map((row) => (

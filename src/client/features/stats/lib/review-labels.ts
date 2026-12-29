@@ -1,5 +1,4 @@
 import type { ReviewFinding } from "@/shared/api-types";
-import type { FindingOutcome } from "@/shared/finding-fix-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
 /**
@@ -9,8 +8,6 @@ import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
  * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
  */
 export const REVIEW_ROW_LABELS = {
-  executedCount: "コードを動かしたレビュー",
-  readOnlyCount: "読むだけのレビュー",
   costUsdPerExecutedReview: "コードを動かしたレビューの費用",
   costUsdPerReadOnlyReview: "読むだけのレビューの費用",
   findingBase: "指摘を数えたレビュー",
@@ -21,7 +18,7 @@ export const REVIEW_ROW_LABELS = {
  *
  * 画面の「統計」だけが使う。割合の数字は、「%」と「7 / 12」の形が割合だと言うので、名前に「割合」を付けない。
  * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
- * 小さな行の名前は、分母のレビューを短く言う。分母が「指摘を数えたレビュー」であることは、明細の同じ名前の行が言う。
+ * 小さな行の名前は、分母のレビューを短く言う。分母は「指摘を数えたレビュー」で、推移の凡例と吹き出しが、その名前で呼ぶ。
  */
 export const REVIEW_TILE_LABELS = {
   withoutFindings: "指摘のないレビュー",
@@ -46,18 +43,3 @@ export function reviewWithMustTileLabel(): string {
 export function reviewFindingRowLabel(label: ReviewFinding["label"]): string {
   return `${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
 }
-
-/**
- * 元のタスクに渡した指摘の結果の行の名前。画面の「統計」だけが使う。
- *
- * どの行も、その行だけで意味が通るよう、「指摘」を含める。
- * 結果の言葉は、`afkctl metrics` の表の列と同じ(`FINDING_OUTCOME_LABELS`)で、後ろに「の指摘」を続ける。
- * 状態なし(`undetermined`)の行は、画面に出さない。渡した指摘の件数との差で分かる。
- */
-export const FINDING_OUTCOME_ROW_LABELS = {
-  fixed: "修正済みの指摘",
-  declined: "見送りの指摘",
-  answered: "回答済みの指摘",
-  failed: "修正に失敗した指摘",
-  fixing: "修正中の指摘",
-} as const satisfies Record<Exclude<FindingOutcome, "undetermined">, string>;

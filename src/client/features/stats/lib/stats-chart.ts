@@ -164,10 +164,10 @@ export const TREND_METRIC_IDS = [
   "mergedCount",
   "mergedUntouched",
   "laterDefects",
+  "postMergeCiFailures",
   "totalCost",
   "costUsdPerMerge",
   "costUsdPerReview",
-  "reviewCount",
   "withoutFindings",
   "withMust",
   "stoppedRuns",
@@ -312,6 +312,21 @@ const TREND_DEFS: Readonly<
     caption: "区切りごとにマージした PR の、後からの不具合の数",
     empty: () => "この期間にマージした PR に、後からの不具合はありません。",
   },
+  // 棒の高さを失敗の数だけにする訳は、後からの不具合と同じである。
+  postMergeCiFailures: {
+    form: "single",
+    unit: "count",
+    value: (metrics) => metrics.postMergeCiFailures.numerator,
+    text: (metrics) => `${metrics.postMergeCiFailures.numerator}件`,
+    name: STAT_LABELS.postMergeCiFailures,
+    support: {
+      name: "CI が終わった PR",
+      suffix: "件",
+      of: (metrics) => metrics.postMergeCiFailures.denominator,
+    },
+    caption: "区切りごとにマージした PR の、マージ後の CI 失敗の数",
+    empty: () => "この期間にマージした PR に、マージ後の CI 失敗はありません。",
+  },
   totalCost: {
     form: "single",
     unit: "usd",
@@ -351,16 +366,6 @@ const TREND_DEFS: Readonly<
     },
     caption: "区切りごとのマージ1件あたりの費用",
     empty: "この期間にマージした PR はありません。",
-  },
-  reviewCount: {
-    form: "bars",
-    total: (metrics) => metrics.reviews.count,
-    accent: (metrics) => metrics.reviews.executedCount,
-    totalName: "レビュー",
-    accentName: REVIEW_ROW_LABELS.executedCount,
-    restName: REVIEW_ROW_LABELS.readOnlyCount,
-    caption: "区切りごとのレビューの数",
-    empty: "この期間にレビューはありません。",
   },
   costUsdPerReview: {
     form: "line",
@@ -710,7 +715,7 @@ function lineModel(
  *
  * 数(`metric`)が、棒にするか折れ線にするかと、縦軸の単位と、周りの文を決める。
  * - 割合は棒にする。棒の高さは分母、下の部分(アクセント色)は分子、上の部分(灰色)は残りである
- * - 失敗と後からの不具合の件数と、費用の合計は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
+ * - 失敗の件数、後からの不具合、マージ後の CI 失敗、費用の合計は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
  * - 時間の中央値と、1件あたりの費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
  *
  * @param series 区切りごとの数字。古い順。

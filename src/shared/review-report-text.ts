@@ -32,7 +32,7 @@ export const REVIEW_FINDING_DEPTH_TEXT = {
 type MustDepthKey = keyof Metrics["reviews"]["mustDepthCounts"];
 
 /**
- * `must` の指摘を、確かめた深さで分けた件数の行の名前。`afkctl metrics` と画面の「統計」が、この順に並べる。
+ * `must` の指摘を、確かめた深さで分けた件数の行の名前。`afkctl metrics` が、この順に並べる。
  *
  * 順は、サーバーの `MUST_DEPTH_KEYS`(`src/server/domain/metrics.ts`)と同じである。テストが突き合わせる。
  */

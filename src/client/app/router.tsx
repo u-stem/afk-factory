@@ -82,11 +82,10 @@ import {
 } from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
-import { AuditCounts } from "@/client/features/stats/components/audit-counts-view";
-import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { ModelCalls } from "@/client/features/stats/components/model-calls-view";
 import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
+import { QualitySections } from "@/client/features/stats/components/quality-sections";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
@@ -803,11 +802,11 @@ function StatsQualityRoute() {
   const stats = statsRoute.useLoaderData<typeof router>();
   return (
     <StatsBody tab="quality" stats={stats}>
-      <ChangeTables metrics={stats.metrics} />
-      <AuditCounts
+      <QualitySections
+        metrics={stats.metrics}
         audits={statsQualityRoute.useLoaderData<typeof router>()}
         // ファクトリーの状態を読めていないときは、切とは言わない。
-        enabled={
+        auditsEnabled={
           rootRoute.useLoaderData<typeof router>().factory?.settings
             .mergedAudit !== false
         }

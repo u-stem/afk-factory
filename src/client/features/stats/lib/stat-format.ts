@@ -1,3 +1,4 @@
+import { type ShareBar, shareBar } from "@/client/features/stats/lib/share-bar";
 import { formatUsd } from "@/shared/duration";
 import {
   METRIC_NONE_TEXT,
@@ -117,15 +118,49 @@ export function ratioTile(
 }
 
 /**
+ * 割合を、割合の文字と、その裏づけの数に分ける。表のセルのように、2つを別の字の大きさで出すときに使う。
+ *
+ * 分母が小さいときの決まりは、大きな値(`ratioTile`)と同じである。割合を書かないときは、数を文字に書くので、裏づけの数は付けない。
+ *
+ * @param ratio 割合の分子と分母。
+ * @returns 割合の文字(`67%`、`2 / 3`、`—`)と、裏づけの数(`8 / 12`。なければ undefined)。
+ */
+export function ratioParts(ratio: Ratio): {
+  readonly text: string;
+  readonly counts: string | undefined;
+} {
+  if (ratio.denominator === 0) {
+    return { text: METRIC_NONE_TEXT, counts: undefined };
+  }
+  const counts = countText(ratio);
+  return ratio.denominator < PERCENT_MIN_DENOMINATOR
+    ? { text: counts, counts: undefined }
+    : { text: `${percent(ratio)}%`, counts };
+}
+
+/**
+ * 割合の下に引く棒の形を作る。百分率を書く割合にだけ、棒を引く。
+ *
+ * 分母が小さいときの割合を、棒の長さで見せると、確かさを実際より大きく見せるため(1 / 1 は、端まで塗った棒になる)。
+ *
+ * @param ratio 割合の分子と分母。
+ * @returns 棒の形。引かなければ undefined。
+ */
+export function ratioBar(ratio: Ratio): ShareBar | undefined {
+  return ratio.denominator < PERCENT_MIN_DENOMINATOR
+    ? undefined
+    : shareBar(ratio.numerator, ratio.denominator);
+}
+
+/**
  * 割合を、明細の1行の値にする。大きな値と同じ決まりで、百分率の後ろに数を添える(`67%（8 / 12）`)。
  *
  * @param ratio 割合の分子と分母。
  * @returns 書いた文字列。
  */
 export function ratioRowText(ratio: Ratio): string {
-  if (ratio.denominator === 0) return METRIC_NONE_TEXT;
-  if (ratio.denominator < PERCENT_MIN_DENOMINATOR) return countText(ratio);
-  return `${percent(ratio)}%（${countText(ratio)}）`;
+  const { text, counts } = ratioParts(ratio);
+  return counts === undefined ? text : `${text}（${counts}）`;
 }
 
 /**
@@ -137,9 +172,7 @@ export function ratioRowText(ratio: Ratio): string {
  * @returns 書いた文字列。
  */
 export function ratioShortText(ratio: Ratio): string {
-  return ratio.denominator < PERCENT_MIN_DENOMINATOR
-    ? ratioRowText(ratio)
-    : `${percent(ratio)}%`;
+  return ratioParts(ratio).text;
 }
 
 const MINUTE_MS = 60_000;

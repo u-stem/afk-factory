@@ -8,5 +8,6 @@ export const STAT_LABELS = {
   mergedCount: "マージした PR",
   closedCount: "閉じた PR",
   laterDefects: "後からの不具合",
+  postMergeCiFailures: "マージ後の CI 失敗",
   stoppedRuns: "止まった実行",
 } as const;

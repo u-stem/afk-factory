@@ -33,7 +33,7 @@ export function reviewGroup(overrides: Partial<ReviewGroup> = {}): ReviewGroup {
   return { ...NO_REVIEWS, ...overrides };
 }
 
-// 既定は、何も数えない区分にする。変更の区分の表と、「概要」の要点の試験だけが、`byChange` を指定する。
+// 既定は、何も数えない区分にする。変更を分けて見比べる表と、「概要」の要点の試験だけが、`byChange` を指定する。
 const NO_BREAKDOWN: Metrics["byChange"] = {
   pullRequests: {
     bySize: {
@@ -477,29 +477,6 @@ export function bucket(
         mergedUntouched: { numerator: untouched, denominator: ended },
       }),
     ),
-  };
-}
-
-/** レビューの区切り1つ。数字は、レビューの回数と、コードを動かしたレビューの数だけを決める。PR の数は 0 にする。 */
-export function reviewBucket(
-  since: string,
-  until: string,
-  count: number,
-  executed: number,
-): MetricsSeries["buckets"][number] {
-  const base = emptyMetrics();
-  return {
-    since,
-    until,
-    metrics: withoutBreakdown({
-      ...base,
-      reviews: {
-        ...base.reviews,
-        count,
-        executedCount: executed,
-        readOnlyCount: count - executed,
-      },
-    }),
   };
 }
 
