@@ -30,7 +30,7 @@ export type AutoReviewRequest =
   | { readonly kind: "failed"; readonly note: string };
 
 /**
- * ファクトリーが作った PR に、危険度が高いか、変わった行が200行以上のときだけ、PR 後のレビューを頼む。
+ * ファクトリーが作った PR に、危険度が高いか、大きい変更のときだけ、PR 後のレビューを頼む。
  *
  * 頼み方は、人が頼むときと同じで、プロダクトの使うラベルを、ログインしている `gh` のユーザーとして PR に付ける。
  * ラベルを付けた後は、PR の読み出し(`createAddGithubPullRequests`)が、人が付けたラベルと同じ決まりで、レビューのタスクを足す。

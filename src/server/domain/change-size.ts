@@ -34,7 +34,7 @@ const UPPER_LIMITS = {
 /**
  * 大きい変更とする、本体のコードで変わった行の数。
  *
- * 大きい変更は、不具合を見落としやすいので、PR 前のレビューを必ず行い、マージの後に必ず監査する。
+ * 大きい変更は、不具合を見落としやすいので、PR の前と後のレビューを行い、マージの後に必ず監査する。
  * 監査した123件の PR で、中以上の不具合が見つかった割合は、300行以上で78件のうち19件、300行未満で45件のうち1件だった(2026年12月に数えた)。
  * 見直す時期: 監査した PR が、数え直せるだけ増えたとき。
  */
@@ -49,17 +49,6 @@ export const LARGE_CHANGE_LINES = 300;
  */
 export function isLargeChange(productionLines: number | null): boolean {
   return productionLines !== null && productionLines >= LARGE_CHANGE_LINES;
-}
-
-/**
- * `200_to_499` の区分の下限から上を、短い名前にする。境界は `UPPER_LIMITS` から作り、別に持たない。
- *
- * PR 後のレビューを自動で頼む理由(`autoReviewReasonLabel`)が使う。
- *
- * @returns `200行以上` の形の名前。
- */
-export function changeSizeFloorText(): string {
-  return `${UPPER_LIMITS["50_to_199"]}行以上`;
 }
 
 /**

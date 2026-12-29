@@ -174,7 +174,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 書き換えられなくても、実行は成功にし、タスクを確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
  * 変更の要約を作れたときは、同じ差分から変更の危険度も決め(`riskOf`)、記録の1行に書き、実行に残す。初期設定の実行は決めない。
- * PR を作った後に、危険度が高いか、変わった行が200行以上なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
+ * PR を作った後に、危険度が高いか、大きい変更なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
  * 自分で PR を作ったときは、書かせた本文(閉じる語を包んだ後で、閉じる行と記録の前)を、成功と同じ書き込みで `runs.pr_body` に残す。
  * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
@@ -341,7 +341,7 @@ export async function publish(
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
     }
   }
-  // 危険度が高いか、変わった行が多い PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
+  // 危険度が高いか、大きい変更の PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
   const autoReview = await requestAutoReview(context, {
     number: created.number,
     risk,
