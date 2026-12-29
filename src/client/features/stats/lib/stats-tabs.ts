@@ -10,7 +10,6 @@ import {
   type StatsPeriod,
 } from "@/client/features/stats/lib/stats-period";
 import {
-  costDetails,
   type DetailColumns,
   failureDetails,
   type StatTile,
@@ -128,7 +127,7 @@ const TAB_DEFS: Readonly<
   },
   costs: {
     metrics: ["totalCost", "costUsdPerMerge", "costUsdPerReview"],
-    details: costDetails,
+    details: () => [],
   },
   failures: {
     metrics: [

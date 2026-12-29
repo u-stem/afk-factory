@@ -5,17 +5,14 @@ import {
   emptyMetrics,
   metrics,
   metricsBucket,
-  prePrReviewMetrics,
   reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
-import { shareBar } from "@/client/features/stats/lib/share-bar";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
   TREND_METRIC_IDS,
   type TrendMetricId,
 } from "@/client/features/stats/lib/stats-chart";
 import {
-  costDetails,
   type DetailColumns,
   failureDetails,
   statTile,
@@ -70,9 +67,9 @@ describe("statTile", () => {
       ["人の手を入れずにマージ", "67%", "PR 8\u00a0/\u00a012"],
     ],
     ["laterDefects", ["後からの不具合", "20%", "PR 2\u00a0/\u00a010"]],
-    ["costUsdPerMerge", ["マージ1件あたりの費用", "$2.31", "マージ10件"]],
+    ["costUsdPerMerge", ["マージ1件あたりの費用", "$2.31", "実装のみ"]],
     ["postMergeCiFailures", ["マージ後の CI 失敗", "0 / 3", "PR"]],
-    ["costUsdPerReview", ["レビュー1回あたりの費用", "$0.50", undefined]],
+    ["costUsdPerReview", ["レビュー1回あたりの費用", "$0.50", "レビュー14回"]],
     [
       "withoutFindings",
       ["指摘のないレビュー", "58%", "レビュー 7\u00a0/\u00a012"],
@@ -195,56 +192,6 @@ function groupOf(columns: DetailColumns, id: string) {
 function pairsOf(columns: DetailColumns, id: string) {
   return groupOf(columns, id)?.rows.map((row) => [row.label, row.value]);
 }
-
-function titlesOf(columns: DetailColumns) {
-  return columns.map((groups) => groups.map((group) => group.title));
-}
-
-describe("costDetails", () => {
-  const m = metrics({
-    spending: {
-      totalUsd: 200,
-      byWork: { implementation: 120, review: 60, investigation: 0, audit: 20 },
-    },
-    reviews: REVIEWS,
-    prePrReviews: prePrReviewMetrics({ costUsdPerReview: 1.25 }),
-  });
-
-  test("puts the kinds of work on the left and the cost of one review on the right", () => {
-    expect(titlesOf(costDetails(m))).toEqual([
-      ["作業の種類ごとの費用"],
-      ["1回あたりの費用"],
-    ]);
-  });
-
-  test("writes the cost of each kind of work, with nothing spent as zero", () => {
-    expect(pairsOf(costDetails(m), "spending")).toEqual([
-      ["実装", "$120.00"],
-      ["レビュー", "$60.00"],
-      ["調査", "$0.00"],
-      ["監査", "$20.00"],
-    ]);
-  });
-
-  test("draws the share of each kind of work in the total", () => {
-    expect(
-      groupOf(costDetails(m), "spending")?.rows.map((row) => row.bar),
-    ).toEqual([
-      shareBar(120, 200),
-      shareBar(60, 200),
-      shareBar(0, 200),
-      shareBar(20, 200),
-    ]);
-  });
-
-  test("writes the cost of one review by its kind", () => {
-    expect(pairsOf(costDetails(m), "costPerReview")).toEqual([
-      ["コードを動かしたレビューの費用", "$0.80"],
-      ["読むだけのレビューの費用", "$0.30"],
-      ["PR 前のレビュー1回あたりの費用", "$1.25"],
-    ]);
-  });
-});
 
 describe("the small trend of a tile", () => {
   const days: MetricsSeries = {

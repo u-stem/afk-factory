@@ -1,10 +1,10 @@
 import { useState } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { SegmentedChoice } from "@/client/components/segmented-choice";
 import {
   BoxedRows,
   BoxedSection,
+  BoxNote,
 } from "@/client/features/stats/components/boxed-section";
 import { CompareTableView } from "@/client/features/stats/components/compare-table-view";
 import {
@@ -59,7 +59,7 @@ export function QualitySections({
         </BoxedSection>
         <BoxedSection title="見逃し">
           <BoxedRows rows={missedRows(metrics, audits)} />
-          {noAudits !== undefined && <Note text={noAudits} />}
+          {noAudits !== undefined && <BoxNote text={noAudits} />}
         </BoxedSection>
       </div>
     </div>
@@ -83,15 +83,7 @@ function ChangeSection({ metrics }: { metrics: Metrics }) {
       )}
     >
       <CompareTableView table={table} />
-      {note !== undefined && <Note text={note} />}
+      {note !== undefined && <BoxNote text={note} />}
     </BoxedSection>
-  );
-}
-
-function Note({ text }: { text: string }) {
-  return (
-    <p className="mt-2 text-note text-pretty text-muted-foreground">
-      <Phrases text={text} />
-    </p>
   );
 }

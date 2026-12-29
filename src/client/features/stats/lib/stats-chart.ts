@@ -62,8 +62,8 @@ export type AxisScale = {
 /** 米ドルの縦軸の上端の最小値。目盛りの文字が、小数第2位までに収まる最小の値である。 */
 const MIN_USD_TOP = 0.4;
 
-// 時間の単位。単位は、最大の値で選ぶ。上端の候補(1、2、4、5 の 10 のべき)が、次の単位の 1 に届く境で替える。
-// 50分を超えれば上端が100分になるので時間にし、20時間を超えれば上端が40時間になるので日にする。
+// 時間の単位。単位は、最大の値で選ぶ。上端の候補(`TOP_STEPS`)が、次の単位の 1 に届く境で替える。
+// 50分を超えれば上端が60分になるので時間にし、20時間を超えれば上端が40時間になるので日にする。
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -74,15 +74,15 @@ function clean(value: number): number {
   return Number(value.toPrecision(12));
 }
 
-// 値以上で、1、2、4、5 の 10 のべきのうち、いちばん小さい値。半分が、2.5 のような短い小数に収まる。
+// 上端の候補。これに 10 のべきを掛ける。どれも、半分が、2.5 のような短い小数に収まる。
+const TOP_STEPS = [1, 2, 4, 5, 6, 8] as const;
+
+// 値以上の、いちばん小さい上端の候補。
 function niceStep(value: number): number {
   const power = 10 ** Math.floor(Math.log10(value));
   const scaled = clean(value / power);
-  if (scaled <= 1) return power;
-  if (scaled <= 2) return clean(2 * power);
-  if (scaled <= 4) return clean(4 * power);
-  if (scaled <= 5) return clean(5 * power);
-  return clean(10 * power);
+  const step = TOP_STEPS.find((candidate) => scaled <= candidate) ?? 10;
+  return clean(step * power);
 }
 
 function usdTick(value: number): string {
@@ -114,7 +114,7 @@ function durationScale(max: number): AxisScale {
  * 縦軸の上端、真ん中、0 の3つの目盛りを、いちばん大きい値から決める。
  *
  * - 件数: `niceTop` で決める。文字は数のまま
- * - 米ドル: 1、2、4、5 の 10 のべき(`$0.40` から)。文字は `$` を付ける
+ * - 米ドル: 1、2、4、5、6、8 の 10 のべき(`$0.40` から)。文字は `$` を付ける
  * - 時間: 同じ決まりで、単位を最大の値で選ぶ(分、時間、日)。文字は数に単位を付ける
  *
  * 上端は、いちばん大きい値以上である。値が 0 でも、下限があるので、軸は描ける。
@@ -207,16 +207,17 @@ export function trendMetricChangeHandler(
 type Bucket = MetricsSeries["buckets"][number];
 type BucketMetrics = Bucket["metrics"];
 
-// 棒にする数の決まり。棒の高さは分母、下の部分は分子で、残りが上の部分である。
+// 2つの部分を積む棒にする数の決まり。棒の高さは全体、下の部分は注目する分で、残りが上の部分である。
 type BarsDef = {
   readonly form: "bars";
+  readonly unit: "count" | "usd";
   readonly total: (metrics: BucketMetrics) => number;
   readonly accent: (metrics: BucketMetrics) => number;
   /** 棒の高さの名前。吹き出しと、画面に出ない表の列に書く。 */
   readonly totalName: string;
   /** 下の部分(アクセント色)の名前。凡例と、吹き出しと、表の列に書く。 */
   readonly accentName: string;
-  /** 上の部分(灰色)の名前。凡例に書く。 */
+  /** 上の部分(灰色)の名前。凡例に書く。金額では、吹き出しと、表の列にも書く。引き算では読みにくいため。 */
   readonly restName: string;
   readonly caption: string;
   readonly empty: string;
@@ -232,7 +233,6 @@ type SupportDef = {
 // 1色の棒にする数の決まり。棒の高さは値で、2つの部分に分けない。値のない(null)区切りは、棒を描かない。
 type SingleDef = {
   readonly form: "single";
-  readonly unit: "count" | "usd";
   readonly value: (metrics: BucketMetrics) => number | null;
   readonly text: (metrics: BucketMetrics) => string;
   /** 値の名前。吹き出しと、画面に出ない表の列に書く。 */
@@ -258,7 +258,6 @@ type LineDef = {
 function failureDef(count: FailureCountDef, caption: string): SingleDef {
   return {
     form: "single",
-    unit: "count",
     value: (metrics) => count.of(metrics).count,
     text: (metrics) => recordedCountText(count.of(metrics)),
     name: count.label,
@@ -279,6 +278,7 @@ const TREND_DEFS: Readonly<
 > = {
   mergedCount: {
     form: "bars",
+    unit: "count",
     total: (metrics) => metrics.pullRequestCount,
     accent: (metrics) => metrics.mergedCount,
     totalName: "終わった PR",
@@ -289,6 +289,7 @@ const TREND_DEFS: Readonly<
   },
   mergedUntouched: {
     form: "bars",
+    unit: "count",
     total: (metrics) => metrics.pullRequestCount,
     accent: (metrics) => metrics.mergedUntouched.numerator,
     totalName: "終わった PR",
@@ -300,7 +301,6 @@ const TREND_DEFS: Readonly<
   // 棒の高さは、不具合の数にする。マージした数まで積むと、棒の形が「マージした PR」と同じになり、いつ不具合が出たかを読めないため。
   laterDefects: {
     form: "single",
-    unit: "count",
     value: (metrics) => metrics.laterDefects.numerator,
     text: (metrics) => `${metrics.laterDefects.numerator}件`,
     name: STAT_LABELS.laterDefects,
@@ -315,7 +315,6 @@ const TREND_DEFS: Readonly<
   // 棒の高さを失敗の数だけにする訳は、後からの不具合と同じである。
   postMergeCiFailures: {
     form: "single",
-    unit: "count",
     value: (metrics) => metrics.postMergeCiFailures.numerator,
     text: (metrics) => `${metrics.postMergeCiFailures.numerator}件`,
     name: STAT_LABELS.postMergeCiFailures,
@@ -328,16 +327,23 @@ const TREND_DEFS: Readonly<
     empty: () => "この期間にマージした PR に、マージ後の CI 失敗はありません。",
   },
   totalCost: {
-    form: "single",
+    form: "bars",
     unit: "usd",
-    value: (metrics) => metrics.spending.totalUsd,
-    text: (metrics) => usdText(metrics.spending.totalUsd),
-    name: SPENDING_TEXT.total,
+    total: (metrics) => metrics.spending.totalUsd,
+    accent: (metrics) => metrics.spending.byWork.implementation,
+    totalName: SPENDING_TEXT.total,
+    accentName: SPENDING_TEXT.byWork.implementation,
+    restName: [
+      SPENDING_TEXT.byWork.review,
+      SPENDING_TEXT.byWork.audit,
+      SPENDING_TEXT.byWork.investigation,
+    ].join("、"),
     caption: "区切りごとの費用の合計",
-    empty: () => "この期間に費用はかかっていません。",
+    empty: "この期間に費用はかかっていません。",
   },
   stoppedRuns: {
     form: "bars",
+    unit: "count",
     total: (metrics) => metrics.stoppedRuns.denominator,
     accent: (metrics) => metrics.stoppedRuns.numerator,
     totalName: "始めた実行",
@@ -382,6 +388,7 @@ const TREND_DEFS: Readonly<
   },
   withoutFindings: {
     form: "bars",
+    unit: "count",
     total: (metrics) => metrics.reviews.withoutFindings.denominator,
     accent: (metrics) => metrics.reviews.withoutFindings.numerator,
     totalName: REVIEW_ROW_LABELS.findingBase,
@@ -392,6 +399,7 @@ const TREND_DEFS: Readonly<
   },
   withMust: {
     form: "bars",
+    unit: "count",
     total: (metrics) => metrics.reviews.withMust.denominator,
     accent: (metrics) => metrics.reviews.withMust.numerator,
     totalName: REVIEW_ROW_LABELS.findingBase,
@@ -555,6 +563,9 @@ function bucketOf(
 // 横軸の周りに出す文字。形によらず同じである。
 type TrendFrame = Pick<TrendBase, "dayLabels" | "startLabel" | "endLabel">;
 
+// 棒1本の、全体と、下の部分の数。
+type BarCount = { readonly total: number; readonly accent: number };
+
 function barsModel(
   def: BarsDef,
   series: MetricsSeries,
@@ -566,7 +577,16 @@ function barsModel(
     total: def.total(bucket.metrics),
     accent: def.accent(bucket.metrics),
   }));
-  const axis = axisScale("count", Math.max(0, ...counts.map((c) => c.total)));
+  const axis = axisScale(def.unit, Math.max(0, ...counts.map((c) => c.total)));
+  // 金額は、残りの額も書く。引き算では読みにくいため。
+  const parts = [
+    { name: def.totalName, of: (c: BarCount) => c.total },
+    { name: def.accentName, of: (c: BarCount) => c.accent },
+    ...(def.unit === "usd"
+      ? [{ name: def.restName, of: (c: BarCount) => c.total - c.accent }]
+      : []),
+  ];
+  const text = def.unit === "usd" ? usdText : String;
   return {
     ...frame,
     form: "bars",
@@ -576,19 +596,20 @@ function barsModel(
     texts: {
       empty: def.empty,
       caption: def.caption,
-      headers: [def.totalName, def.accentName],
+      headers: parts.map(({ name }) => name),
     },
-    buckets: counts.map(({ bucket, total, accent }) =>
-      bucketOf(
-        bucket,
+    buckets: counts.map((count) => {
+      const lines = parts.map(({ name, of }) => ({
+        name,
+        value: text(of(count)),
+      }));
+      return bucketOf(
+        count.bucket,
         now,
-        [
-          { name: def.totalName, value: String(total) },
-          { name: def.accentName, value: String(accent) },
-        ],
-        [String(total), String(accent)],
-      ),
-    ),
+        lines,
+        lines.map(({ value }) => value),
+      );
+    }),
     bars: counts.map(({ total, accent }) => {
       const rest = Math.max(0, total - accent);
       return {
@@ -652,7 +673,7 @@ function singleModel(
   frame: TrendFrame,
 ): Extract<TrendModel, { form: "bars" }> {
   const values = series.buckets.map(({ metrics }) => def.value(metrics));
-  const axis = axisScale(def.unit, Math.max(0, ...values.map((v) => v ?? 0)));
+  const axis = axisScale("count", Math.max(0, ...values.map((v) => v ?? 0)));
   return {
     ...frame,
     form: "bars",
@@ -714,8 +735,8 @@ function lineModel(
  * 区切りごとの数字から、推移のグラフの形を作る。
  *
  * 数(`metric`)が、棒にするか折れ線にするかと、縦軸の単位と、周りの文を決める。
- * - 割合は棒にする。棒の高さは分母、下の部分(アクセント色)は分子、上の部分(灰色)は残りである
- * - 失敗の件数、後からの不具合、マージ後の CI 失敗、費用の合計は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
+ * - 割合と費用の合計は、2つの部分を積む棒にする。棒の高さは分母(費用の合計)、下の部分(アクセント色)は分子(実装)、上の部分(灰色)は残りである
+ * - 失敗の件数、後からの不具合、マージ後の CI 失敗は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
  * - 時間の中央値と、1件あたりの費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
  *
  * @param series 区切りごとの数字。古い順。

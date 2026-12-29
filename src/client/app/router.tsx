@@ -82,8 +82,8 @@ import {
 } from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
+import { CostSections } from "@/client/features/stats/components/cost-sections";
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
-import { ModelCalls } from "@/client/features/stats/components/model-calls-view";
 import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
 import { QualitySections } from "@/client/features/stats/components/quality-sections";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
@@ -829,7 +829,7 @@ function StatsCostsRoute() {
   const stats = statsRoute.useLoaderData<typeof router>();
   return (
     <StatsBody tab="costs" stats={stats}>
-      <ModelCalls calls={stats.metrics.modelCalls} />
+      <CostSections metrics={stats.metrics} />
     </StatsBody>
   );
 }
