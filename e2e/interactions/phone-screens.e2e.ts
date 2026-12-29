@@ -176,6 +176,10 @@ test("a phone is not offered what only the Mac may change", async ({
       while ((await closed.count()) > 0) await closed.first().click();
       await expect(main.locator("button:not([aria-expanded])")).toHaveCount(0);
 
+      // 設定の画面はスマホにないので、読み取れないリポジトリの行は押せない。
+      await expect(main.getByText("Mac で直す")).toBeVisible();
+      await expect(main.locator('a[href*="/settings"]')).toHaveCount(0);
+
       // どの点検の詳細にも押すものがなく、変更する場所を伝える。
       const checks = main.locator('a[href^="/scheduled-checks/"]');
       await expect(checks.first()).toBeVisible();

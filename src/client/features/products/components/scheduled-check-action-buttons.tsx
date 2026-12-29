@@ -1,8 +1,9 @@
 import {
   CheckIcon,
-  CirclePauseIcon,
   type LucideIcon,
   PlayIcon,
+  PowerIcon,
+  PowerOffIcon,
   RotateCwIcon,
   Settings2Icon,
   Trash2Icon,
@@ -28,8 +29,8 @@ export const CHECK_ACTION_LABELS = {
 export const CHECK_ACTION_ICONS = {
   run: PlayIcon,
   configure: Settings2Icon,
-  disable: CirclePauseIcon,
-  enable: PlayIcon,
+  disable: PowerOffIcon,
+  enable: PowerIcon,
   approve: CheckIcon,
   recheck: RotateCwIcon,
   remove: Trash2Icon,

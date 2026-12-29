@@ -5,6 +5,7 @@ import {
   checkSectionOf,
   scheduledCheckListModel,
 } from "@/client/features/products/lib/scheduled-check-sections";
+import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
 const NOW = new Date(2026, 11, 29, 10, 0);
 const SETTING = {
@@ -109,14 +110,19 @@ describe("scheduledCheckListModel", () => {
       reason: null,
       finishedAt: new Date(2026, 11, 29, 9, 0).toISOString(),
     } as const;
+    const check = {
+      productId: "p1",
+      repository: "acme/web",
+      name: "依存の脆弱性",
+    };
     const [planned] = rowsOf([row({ progress: { ...PROGRESS, last } })]);
 
     expect(planned?.rows).toEqual([
       {
+        key: scheduledCheckPath(check),
         target: {
-          productId: "p1",
-          repository: "acme/web",
-          name: "依存の脆弱性",
+          kind: "check",
+          check,
         },
         name: "依存の脆弱性",
         product: "会計",
@@ -193,7 +199,7 @@ describe("scheduledCheckListModel", () => {
     expect(stopped?.rows[0]?.reason).toBe("設定ファイルにありません");
   });
 
-  test("says why a repository could not be read, and nothing while it is being read", () => {
+  test("lists a repository that could not be read as something to fix, and nothing while it is being read", () => {
     const unread = (state: ProductScheduledCheckRow["state"], id: string) =>
       row({
         state,
@@ -203,30 +209,61 @@ describe("scheduledCheckListModel", () => {
         progress: null,
         repository: { id, fullName: `acme/${id}` },
       });
-    const { problems } = scheduledCheckListModel({
-      rows: [
-        unread("config_unread", "a"),
-        unread("config_invalid", "b"),
-        unread("config_unreadable", "c"),
-      ],
-      now: NOW,
-      onPhone: false,
-      failed: false,
-    });
+    const attentionOf = (onPhone: boolean) =>
+      rowsOf(
+        [
+          unread("config_unread", "a"),
+          unread("config_invalid", "b"),
+          unread("config_unreadable", "c"),
+          row({ state: "command_changed" }),
+        ],
+        onPhone,
+      ).map(({ id, rows }) => [
+        id,
+        rows.map(({ target, name, reason, action }) => [
+          target.kind,
+          name,
+          reason,
+          action,
+        ]),
+      ]);
+    const changed = [
+      "check",
+      "依存の脆弱性",
+      "コマンドが変わったので、承認するまで実行されません",
+    ];
+    const invalid = [
+      "settings",
+      "acme/b",
+      "設定ファイルの形式が正しくないので、点検を読み取れません",
+    ];
+    const unreadable = [
+      "settings",
+      "acme/c",
+      "設定ファイルを読み取れないので、点検を確認できません",
+    ];
 
-    expect(problems).toEqual([
-      {
-        key: "b",
-        productId: "p1",
-        repository: "acme/b",
-        text: "acme/b の設定ファイルの形式が正しくないので、点検を読み取れません",
-      },
-      {
-        key: "c",
-        productId: "p1",
-        repository: "acme/c",
-        text: "acme/c を読み取れないので、点検を確認できません",
-      },
+    expect([attentionOf(false), attentionOf(true)]).toEqual([
+      [
+        [
+          "attention",
+          [
+            [...changed, "承認する"],
+            [...invalid, "設定を直す"],
+            [...unreadable, "設定を直す"],
+          ],
+        ],
+      ],
+      [
+        [
+          "attention",
+          [
+            [...changed, "確認する"],
+            [...invalid, "Mac で直す"],
+            [...unreadable, "Mac で直す"],
+          ],
+        ],
+      ],
     ]);
   });
 

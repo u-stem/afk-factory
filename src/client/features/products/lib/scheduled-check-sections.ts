@@ -6,12 +6,15 @@ import {
   nextRunOf,
   stopReasonText,
 } from "@/client/features/products/lib/scheduled-check-view";
-import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
+import {
+  scheduledCheckPath,
+  type ScheduledCheckTarget,
+} from "@/shared/scheduled-check-path";
 
 /**
  * 点検を置く区切りの並び。画面の上から下の順である。
  *
- * - `attention`: 人が動くまで、実行できないか、結果を出せないもの
+ * - `attention`: 人が動くまで、実行できないか、結果を出せないもの。点検を読み取れないリポジトリも含める
  * - `planned`: 決めた時刻に実行するもの
  * - `unset`: 登録があり、まだ設定していないもの
  * - `disabled`: 人が無効にしたものと、設定ファイルから消えたもの
@@ -44,7 +47,16 @@ export function checkSectionOf(row: CheckFacts): CheckSectionId {
 
 /** 一覧の行に出すもの。部品は、これを描くだけである。 */
 export type CheckRowView = {
-  readonly target: ScheduledCheckTarget;
+  readonly key: string;
+  /** 行を押した先。`settings` は、設定ファイルの直し方が読める、プロダクトの設定の画面である。 */
+  readonly target:
+    | { readonly kind: "check"; readonly check: ScheduledCheckTarget }
+    | {
+        readonly kind: "settings";
+        readonly productId: string;
+        readonly repository: string;
+      };
+  /** 点検の名前。点検を読み取れないリポジトリでは、リポジトリの `owner/name`。 */
   readonly name: string;
   readonly product: string;
   /** 名前の下に添える、点検できない理由。 */
@@ -80,12 +92,14 @@ function toRowView(
   { now, onPhone }: { readonly now: Date; readonly onPhone: boolean },
 ): CheckRowView {
   const planned = section === "planned";
+  const check = {
+    productId: row.product.id,
+    repository: row.repository.fullName,
+    name: row.name,
+  };
   return {
-    target: {
-      productId: row.product.id,
-      repository: row.repository.fullName,
-      name: row.name,
-    },
+    key: scheduledCheckPath(check),
+    target: { kind: "check", check },
     name: row.name,
     product: row.product.name,
     reason: stopReasonText(row),
@@ -118,22 +132,10 @@ export type CheckSectionView = {
   readonly rows: readonly CheckRowView[];
 };
 
-/** 点検を読み取れなかったリポジトリ1つ。 */
-export type CheckProblem = {
-  readonly key: string;
-  /** 読み直すプロダクトの ID。 */
-  readonly productId: string;
-  /** リポジトリの `owner/name`。 */
-  readonly repository: string;
-  readonly text: string;
-};
-
 /** 点検の一覧の組み立て。 */
 export type CheckListModel = {
   /** 上から順に並べる区切り。点検のない区切りは含めない。 */
   readonly sections: readonly CheckSectionView[];
-  /** 一覧の下に出す、点検を読み取れなかったリポジトリ。まだ読んでいないだけのものは含めない。 */
-  readonly problems: readonly CheckProblem[];
   /**
    * 点検が1つもないときに出す、登録の案内。
    *
@@ -142,28 +144,35 @@ export type CheckListModel = {
   readonly guide: "none" | "unknown" | undefined;
 };
 
-function problemOf({
-  state,
-  product,
-  repository: { id, fullName },
-}: ProductScheduledCheckRow): CheckProblem | undefined {
-  if (state === "config_invalid") {
-    return {
-      key: id,
+// 点検を読み取れなかった理由。まだ読んでいないだけのものは、理由にしない。
+const UNREAD_REASONS: Partial<
+  Record<ProductScheduledCheckRow["state"], string>
+> = {
+  config_invalid: "設定ファイルの形式が正しくないので、点検を読み取れません",
+  config_unreadable: "設定ファイルを読み取れないので、点検を確認できません",
+};
+
+// 点検を読み取れないリポジトリの行。スマホでは設定を直せないので、Mac で直すことだけを言う。
+function unreadRowOf(
+  { name, state, product, repository }: ProductScheduledCheckRow,
+  onPhone: boolean,
+): CheckRowView | undefined {
+  const reason = UNREAD_REASONS[state];
+  if (name !== null || reason === undefined) return undefined;
+  return {
+    key: repository.id,
+    target: {
+      kind: "settings",
       productId: product.id,
-      repository: fullName,
-      text: `${fullName} の設定ファイルの形式が正しくないので、点検を読み取れません`,
-    };
-  }
-  if (state === "config_unreadable") {
-    return {
-      key: id,
-      productId: product.id,
-      repository: fullName,
-      text: `${fullName} を読み取れないので、点検を確認できません`,
-    };
-  }
-  return undefined;
+      repository: repository.fullName,
+    },
+    name: repository.fullName,
+    product: product.name,
+    reason,
+    last: undefined,
+    next: undefined,
+    action: onPhone ? "Mac で直す" : "設定を直す",
+  };
 }
 
 /**
@@ -182,19 +191,18 @@ export function scheduledCheckListModel(input: {
 }): CheckListModel {
   const { rows, failed } = input;
   const named = rows.filter(isNamed);
+  const unread = rows.flatMap((row) => unreadRowOf(row, input.onPhone) ?? []);
   const sections = CHECK_SECTIONS.map((id) => {
     const mine = named.filter((row) => checkSectionOf(row) === id);
+    const views = (id === "planned" ? mine.toSorted(byDue) : mine).map((row) =>
+      toRowView(row, id, input),
+    );
     return {
       id,
       folds: id === "disabled",
-      rows: (id === "planned" ? mine.toSorted(byDue) : mine).map((row) =>
-        toRowView(row, id, input),
-      ),
+      rows: id === "attention" ? [...views, ...unread] : views,
     };
   }).filter((section) => section.rows.length > 0);
-  const problems = rows
-    .filter(({ name }) => name === null)
-    .flatMap((row) => problemOf(row) ?? []);
   const none = rows.length === 0 && !failed ? "none" : "unknown";
-  return { sections, problems, guide: named.length > 0 ? undefined : none };
+  return { sections, guide: named.length > 0 ? undefined : none };
 }

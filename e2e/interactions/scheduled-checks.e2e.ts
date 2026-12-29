@@ -229,6 +229,8 @@ test("the list shows what needs the user first, then the plan by time", async ({
   await expect(section(page, "要対応").getByRole("listitem")).toHaveText([
     /リンク切れ（ブログ）コマンドを実行できませんでした（コマンドを起動できない）確認する$/,
     /決済の API との契約（ストア）コマンドが変わったので、承認するまで実行されません承認する$/,
+    // 設定ファイルに誤りがあるリポジトリも並べる。ファイルのないリポジトリは、どこにも出さない。
+    /acme\/store-search（ストア）設定ファイルの形式が正しくないので、点検を読み取れません設定を直す$/,
   ]);
   await expect(section(page, "予定").getByRole("listitem")).toHaveText([
     /行末の空白（ストア）AFK-\d+ を追加した次回 /,
@@ -237,12 +239,6 @@ test("the list shows what needs the user first, then the plan by time", async ({
   await expect(section(page, "未設定").getByRole("listitem")).toHaveText([
     /リンク切れ（ストア）設定する$/,
   ]);
-  // 設定ファイルに誤りがあるリポジトリだけを、行にせずに知らせる。ファイルのないリポジトリは、どこにも出さない。
-  await expect(
-    page.getByText(
-      "acme/store-search の設定ファイルの形式が正しくないので、点検を読み取れません",
-    ),
-  ).toBeVisible();
   await expect(page.getByText(/acme\/store-docs/)).toHaveCount(0);
 
   // 無効な点検は、見出しを押すと開く。詳細から戻っても開いたままで、その行から続けられる。
@@ -254,6 +250,27 @@ test("the list shows what needs the user first, then the plan by time", async ({
   await expect(heading(page, "古い画像の検査")).toBeFocused();
   await page.getByRole("link", { name: "点検に戻る" }).press("Enter");
   await expect(disabled).toBeFocused();
+});
+
+test("a repository whose file is wrong leads to where it can be read again", async ({
+  factory,
+  page,
+}) => {
+  await openList(page, factory.url);
+  await rowOf(page, "acme/store-search").press("Enter");
+
+  // 設定の画面では、そのリポジトリの行から続けられる。
+  const repository = page
+    .getByRole("listitem")
+    .locator("> [role=group]")
+    .and(page.getByRole("group", { name: "acme/store-search" }));
+  await expect(repository).toBeFocused();
+  await expect(
+    repository.getByRole("button", { name: /再確認/ }),
+  ).toBeVisible();
+
+  await page.goBack();
+  await expect(rowOf(page, "acme/store-search")).toBeFocused();
 });
 
 test("setting up a check approves its command and enables it", async ({

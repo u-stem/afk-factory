@@ -1,16 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
+import { NextActionLabel } from "@/client/components/next-action-label";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
 import { CHECK_SECTION_ICONS } from "@/client/features/products/components/check-section-icons";
 import {
   CHECK_SECTION_LABELS,
   type CheckRowView,
+  type CheckSectionId,
   type CheckSectionView,
 } from "@/client/features/products/lib/scheduled-check-sections";
 import { ROW_PRESENCE } from "@/client/lib/motion";
@@ -28,30 +30,82 @@ const PRESENCE = {
   transition: ROW_PRESENCE,
 } as const;
 
-// 点検1つの行。どこを押しても、詳細を開く。
+// 行を押せる面。点検は詳細を、読み取れないリポジトリは、直し方が読める設定の画面を開く。
+// 設定の画面はスマホにないので、スマホでは押せない行にする。
+function RowSurface({
+  target,
+  className,
+  children,
+}: {
+  target: CheckRowView["target"];
+  className: string;
+  children: ReactNode;
+}) {
+  const onPhone = useOnPhone();
+  const pressable = cn(
+    className,
+    "outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent",
+    // 箱の角の丸みに、フォーカスの輪を切られないよう、端の行の角を、枠の内側に合わせて丸める。
+    "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:rounded-b-[calc(var(--radius-xl)-1px)]",
+  );
+  if (target.kind === "check") {
+    return (
+      <Link
+        to="/scheduled-checks/$productId/$repository/$name"
+        params={scheduledCheckParams(target.check)}
+        data-arrival-focus={scheduledCheckPath(target.check)}
+        className={pressable}
+      >
+        {children}
+      </Link>
+    );
+  }
+  if (onPhone) return <div className={className}>{children}</div>;
+  return (
+    <Link
+      to="/products/$id/settings"
+      params={{ id: target.productId }}
+      search={{ repository: target.repository }}
+      data-arrival-focus={`/products/${target.productId}/settings`}
+      className={pressable}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** 行の名前の強さ。人が動く行は太く、無効な行は控えめにする。 */
+const NAME_WEIGHTS = {
+  attention: "font-semibold",
+  planned: "",
+  unset: "",
+  disabled: "text-muted-foreground",
+} as const satisfies Record<CheckSectionId, string>;
+
+// 点検1つか、点検を読み取れないリポジトリ1つの行。どこを押しても、次の画面を開く。
 // 広い幅では、前回の結果と次の時刻を、行をまたいで同じ列に揃える。狭い幅では、名前の下の行へ移す。
-function CheckRow({ row, strong }: { row: CheckRowView; strong: boolean }) {
-  const { target, name, product, reason, last, next, action } = row;
+function CheckRow({
+  row: { target, name, product, reason, last, next, action },
+  section,
+}: {
+  row: CheckRowView;
+  section: CheckSectionId;
+}) {
+  const onPhone = useOnPhone();
+  const leads = target.kind === "check" || !onPhone;
   return (
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
     <m.li
       className="group/row relative overflow-clip before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-border first:before:hidden"
       {...PRESENCE}
     >
-      <Link
-        to="/scheduled-checks/$productId/$repository/$name"
-        params={scheduledCheckParams(target)}
-        data-arrival-focus={scheduledCheckPath(target)}
-        className={cn(
-          "flex flex-wrap items-center gap-x-3 px-3.5 py-2.5 text-row outline-none @xl:pr-4 @xl:pl-5",
-          "hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent",
-          // 箱の角の丸みに、フォーカスの輪を切られないよう、端の行の角を、枠の内側に合わせて丸める。
-          "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:rounded-b-[calc(var(--radius-xl)-1px)]",
-        )}
+      <RowSurface
+        target={target}
+        className="flex flex-wrap items-center gap-x-3 px-3.5 py-2.5 text-row @xl:pr-4 @xl:pl-5"
       >
         <ProductMark name={product} place="list" />
         <span className="min-w-0 flex-1 text-pretty">
-          <span className={cn("block", strong && "font-semibold")}>
+          <span className={cn("block wrap-anywhere", NAME_WEIGHTS[section])}>
             <Phrases text={name} />
             <span className="sr-only">（{product}）</span>
           </span>
@@ -73,12 +127,17 @@ function CheckRow({ row, strong }: { row: CheckRowView; strong: boolean }) {
           </span>
         )}
         {action !== undefined && (
-          <span className="flex items-center gap-1 text-row-note font-medium @max-xl:basis-full @max-xl:pl-[1.875rem]">
-            {action}
-            <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+          <span className="-mr-1 shrink-0 @xl:w-32">
+            {leads ? (
+              <NextActionLabel label={action} />
+            ) : (
+              <span className="text-row-note text-muted-foreground">
+                {action}
+              </span>
+            )}
           </span>
         )}
-      </Link>
+      </RowSurface>
     </m.li>
   );
 }
@@ -102,16 +161,11 @@ export function ScheduledCheckSection({
 }) {
   const headingId = useId();
   const bodyId = useId();
-  const attention = id === "attention";
   const list = (
     <ul className={cn(LIST_BOX, "overflow-clip")}>
       <AnimatePresence initial={false}>
         {rows.map((row) => (
-          <CheckRow
-            key={scheduledCheckPath(row.target)}
-            row={row}
-            strong={attention}
-          />
+          <CheckRow key={row.key} row={row} section={id} />
         ))}
       </AnimatePresence>
     </ul>
@@ -127,7 +181,7 @@ export function ScheduledCheckSection({
           id={headingId}
           icon={CHECK_SECTION_ICONS[id]}
           label={CHECK_SECTION_LABELS[id]}
-          accent={attention}
+          accent={id === "attention"}
           count={rows.length}
           fold={folds ? { open, bodyId, onToggle } : undefined}
         />

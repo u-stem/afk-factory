@@ -10,17 +10,13 @@ import { Page } from "@/client/components/page";
 import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
-import { RecheckButton } from "@/client/features/products/components/recheck-button";
 import { ScheduledCheckSection } from "@/client/features/products/components/scheduled-check-section";
 import {
   type RefreshedProduct,
   useRefreshScheduledChecks,
 } from "@/client/features/products/hooks/use-refresh-scheduled-checks";
 import { SCHEDULED_CHECKS_SCREEN } from "@/client/features/products/hooks/use-scheduled-check-actions";
-import {
-  type CheckProblem,
-  scheduledCheckListModel,
-} from "@/client/features/products/lib/scheduled-check-sections";
+import { scheduledCheckListModel } from "@/client/features/products/lib/scheduled-check-sections";
 import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
@@ -56,33 +52,6 @@ function RegistrationGuide({ none }: { none: boolean }) {
   );
 }
 
-// 点検を読み取れなかったリポジトリの、理由の文と「再確認」。点検ではないので、行にはしない。
-function Problems({
-  problems,
-  busy,
-  refresh,
-}: {
-  problems: readonly CheckProblem[];
-  busy: ReadonlySet<string>;
-  refresh: (productId: string) => Promise<void>;
-}) {
-  return problems.map(({ key, productId, repository, text }) => (
-    <p
-      key={key}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-4 text-note text-muted-foreground"
-    >
-      <span className="min-w-0 text-pretty">
-        <Phrases text={text} />
-      </span>
-      <RecheckButton
-        subject={repository}
-        busy={busy.has(productId)}
-        onPress={() => void refresh(productId)}
-      />
-    </p>
-  ));
-}
-
 // 無効な点検を開いたか。詳細と行き来しながら続けて決められるよう、画面を移っても覚える。読み込み直すと忘れる。
 let disabledOpen = false;
 
@@ -100,11 +69,11 @@ export function ScheduledChecksPage({
   products: readonly (RefreshedProduct & { readonly name: string })[];
 }) {
   const onPhone = useOnPhone();
-  const { refresh, busy, failures } = useRefreshScheduledChecks(products);
+  const { failures } = useRefreshScheduledChecks(products);
   // 予定の時刻が来ると、文が「まもなく実行します」に変わる。中身の変わらない読み直しでは描き直さないので、時計を動かす。
   const now = new Date(useMinuteClock(true));
   const [open, setOpen] = useState(disabledOpen);
-  const { sections, problems, guide } = scheduledCheckListModel({
+  const { sections, guide } = scheduledCheckListModel({
     rows,
     now,
     onPhone,
@@ -128,7 +97,6 @@ export function ScheduledChecksPage({
           />
         ))}
       </AnimatePresence>
-      <Problems problems={problems} busy={busy} refresh={refresh} />
       {/* 読み上げの領域は、文の前から置いておく。開いたときの読み直しの失敗は、割り込まずに伝える。 */}
       <div role="status" className="pt-2">
         {products.map(({ id, name }) => {

@@ -2,8 +2,8 @@ import {
   CalendarClockIcon,
   CircleAlertIcon,
   CircleDashedIcon,
-  CirclePauseIcon,
   type LucideIcon,
+  PowerOffIcon,
 } from "lucide-react";
 
 import type { CheckSectionId } from "@/client/features/products/lib/scheduled-check-sections";
@@ -13,5 +13,5 @@ export const CHECK_SECTION_ICONS = {
   attention: CircleAlertIcon,
   planned: CalendarClockIcon,
   unset: CircleDashedIcon,
-  disabled: CirclePauseIcon,
+  disabled: PowerOffIcon,
 } as const satisfies Record<CheckSectionId, LucideIcon>;

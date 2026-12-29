@@ -14,7 +14,6 @@ export type RefreshedProduct = {
 
 // 並びが替わると読み直しが走るので、同じものを渡し続ける。
 const NO_PRODUCTS: readonly RefreshedProduct[] = [];
-const NOTHING_BUSY: ReadonlySet<string> = new Set();
 const NO_FAILURES: ReadonlyMap<string, string> = new Map();
 
 /**
@@ -27,12 +26,11 @@ const NO_FAILURES: ReadonlyMap<string, string> = new Map();
  * スマホの入口は、読み直しも断るので、スマホの画面では何も読み直さない。
  *
  * @param all 読み直すプロダクト。並びが変わらない間は、読み直さない。
- * @returns 1つのプロダクトを読み直す `refresh`、読んでいるか頼まれて待っているプロダクトの ID `busy`、読み直せなかった理由の文をプロダクトの ID ごとに持つ `failures`。
+ * @returns 1つのプロダクトを読み直す `refresh`、読み直せなかった理由の文をプロダクトの ID ごとに持つ `failures`。
  */
 export function useRefreshScheduledChecks(all: readonly RefreshedProduct[]) {
   const products = useOnPhone() ? NO_PRODUCTS : all;
   const router = useRouter();
-  const [busy, setBusy] = useState(NOTHING_BUSY);
   const [failures, setFailures] = useState(NO_FAILURES);
   const [queue] = useState(() =>
     createRefreshQueue({
@@ -49,7 +47,6 @@ export function useRefreshScheduledChecks(all: readonly RefreshedProduct[]) {
           );
         });
       },
-      onBusyChange: setBusy,
     }),
   );
 
@@ -64,5 +61,5 @@ export function useRefreshScheduledChecks(all: readonly RefreshedProduct[]) {
     return () => queue.sync([]);
   }, [queue, products]);
 
-  return { refresh: queue.again, busy, failures };
+  return { refresh: queue.again, failures };
 }

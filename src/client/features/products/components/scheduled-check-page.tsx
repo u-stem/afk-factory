@@ -6,6 +6,7 @@ import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { MacOnlyNote, useOnPhone } from "@/client/components/phone-mode";
+import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { RowPresence } from "@/client/features/products/components/row-presence";
@@ -90,7 +91,7 @@ function Registration({ check }: { check: NamedCheck }) {
       )}
       {registration !== null && (
         <p className="mt-6 text-note text-muted-foreground">
-          コマンドと指示はリポジトリの設定ファイルで変更できます。
+          <Phrases text="コマンドと指示はリポジトリの設定ファイルで変更できます。" />
         </p>
       )}
     </>
