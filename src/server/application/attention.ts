@@ -288,11 +288,11 @@ export type Attention =
   | {
       readonly key: string;
       /**
-       * スマホが、少し前に登録された(`PHONE_NOTICE_MS`)。何も止まっていない。
+       * デバイスが、少し前に登録された(`PHONE_NOTICE_MS`)。何も止まっていない。
        * 登録すると、この Mac の外から操作できる端末が増えるので、知らないうちに増えたことに気づけるようにする。
        */
       readonly kind: "phone_registered";
-      /** スマホの側が書いた名前。信頼しない文として扱う。 */
+      /** デバイスの側が書いた名前。信頼しない文として扱う。 */
       readonly name: string;
     };
 
@@ -423,7 +423,7 @@ function isAcceptedStop(
  *   `scheduledChecks` は、入になっている点検。知らせる理由があるものだけを知らせる。
  *   `mergeProblems` は、マージのコミットの CI を待つタスクの、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
  *   `surge` は、続いている内部エラーの急増。なければ null。
- *   `newPhones` は、少し前に登録したスマホ(`recentPhones`)。
+ *   `newPhones` は、少し前に登録したデバイス(`recentPhones`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、タスクの名前とプロダクトを引く保存先。
  * @returns 人の出番のタスク。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、止まった点検、内部エラーの急増、マージの後の問題、元の Issue の変化の順。

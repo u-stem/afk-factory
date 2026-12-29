@@ -9,7 +9,7 @@ import {
 describe("sourceLabel", () => {
   test.each([
     ["screen", "ui", null],
-    ["phone", "phone", "スマホ"],
+    ["phone", "phone", "登録したデバイス"],
     ["MCP", "mcp", "MCP"],
     ["CLI", "cli", "CLI"],
     ["GitHub Issue", "github_issue", "GitHub の Issue"],

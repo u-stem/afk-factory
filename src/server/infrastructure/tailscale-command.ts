@@ -63,7 +63,7 @@ const START_SERVICE = "sudo brew services start tailscale";
  *
  * @param kind 今の様子。
  * @param command `resolveTailscaleCommand` が見つけたコマンド。見つからなければ undefined。
- * @param socketPath スマホの入口のソケットの絶対パス。
+ * @param socketPath デバイスの入口のソケットの絶対パス。
  * @returns コマンドで進められない様子なら null。
  */
 export function phoneTunnelCommand(

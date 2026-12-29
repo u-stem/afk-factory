@@ -15,7 +15,7 @@ import { encryptPush } from "@/server/infrastructure/web-push-encryption";
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 type PushTransport = (input: string, init: RequestInit) => Promise<Response>;
 
-// スマホが、プログラムを動かさずに通知を出せる形の印(Declarative Web Push)。
+// デバイスが、プログラムを動かさずに通知を出せる形の印(Declarative Web Push)。
 const DECLARATIVE = 8030;
 
 // 題と本文の長さの上限(文字)。Apple が受ける本文は4KBまでである。通知に見えるのは数行なので、切っても困らない。
@@ -67,10 +67,10 @@ async function reasonOf(response: Response): Promise<string> {
 }
 
 /**
- * Apple の配信を通してスマホに通知を送る `PhonePushSender` を作る。
+ * Apple の配信を通してデバイスに通知を送る `PhonePushSender` を作る。
  *
  * つなぐのは、Apple の配信の住所(`isPushEndpoint`)だけである。転送はたどらない。
- * 送り先は、スマホを指す値なので、失敗の理由にも書かない。
+ * 送り先は、デバイスを指す値なので、失敗の理由にも書かない。
  *
  * @param options `identity` は、この Mac の名乗り。初めて使うときに読む。
  *   `timeoutMs` は、1通を送り終えるまでの時間の上限(ミリ秒)。`transport` の既定は `fetch`。

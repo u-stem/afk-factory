@@ -13,7 +13,7 @@ import {
 import { isYes, type LinePrompt } from "@/cli/setup/prompt";
 import { qualifiedOutcome } from "@/cli/setup/service-step";
 
-/** スマホの確かめと準備のオプション。 */
+/** デバイスの確かめと準備のオプション。 */
 export type PhoneStepOptions = {
   /** 調べるだけにするか。何も変えない。 */
   readonly check: boolean;
@@ -29,7 +29,7 @@ export type PhoneStepOptions = {
   readonly openScreen: (url: string) => Promise<unknown>;
 };
 
-const LABEL = "スマホ";
+const LABEL = "デバイス";
 const SETUP: NextLine = { command: "afkctl setup" };
 const TAILSCALE_DNS_PAGE = "https://login.tailscale.com/admin/dns";
 
@@ -79,7 +79,7 @@ function isCommandKind(kind: TunnelKind): kind is CommandKind {
 const canGuide = (kind: TunnelKind) =>
   kind === "no_https" || isCommandKind(kind);
 
-const screenOf = (port: number) => `http://127.0.0.1:${port}/settings/phones`;
+const screenOf = (port: number) => `http://127.0.0.1:${port}/settings/devices`;
 
 const skipped = (text: string, next: readonly NextLine[]): Outcome => ({
   state: "skipped",
@@ -112,11 +112,11 @@ const leftToUser = (port: number) =>
     screenOf(port),
   ]);
 
-// スマホで開く場所。サーバーは、つながっていれば、いつも名前を答える。
+// デバイスで開く場所。サーバーは、つながっていれば、いつも名前を答える。
 const addressOf = ({ host }: PhonesAnswer) =>
   host === null ? {} : { sub: `https://${host}` };
 
-const REGISTER = "スマホは、次の画面の「登録を始める」で登録します。";
+const REGISTER = "デバイスは、次の画面の「登録を始める」で登録します。";
 
 function readyOutcome(answer: PhonesAnswer, port: number): Outcome {
   const base = {
@@ -135,7 +135,7 @@ function readyOutcome(answer: PhonesAnswer, port: number): Outcome {
 
 const notReadyText = ({ registered }: PhonesAnswer) =>
   registered > 0
-    ? "登録したスマホとつながっていません"
+    ? "登録したデバイスとつながっていません"
     : "使う準備をしていません";
 
 /** 手順の中で、変わらないもの。 */
@@ -254,14 +254,14 @@ async function finish(guide: Guide, answer: PhonesAnswer): Promise<Outcome> {
     ...addressOf(answer),
   } as const;
   if (answer.registered > 0) {
-    return { ...base, text: "登録したスマホとつながりました" };
+    return { ...base, text: "登録したデバイスとつながりました" };
   }
   await openScreen(screenOf(port));
   return {
     ...base,
     text: "この Mac の準備ができました",
     next: [
-      "スマホにも Tailscale のアプリを入れて、同じアカウントでログインしてください。",
+      "登録するデバイスにも Tailscale のアプリを入れて、同じアカウントでログインしてください。",
       REGISTER,
       screenOf(port),
     ],
@@ -288,8 +288,8 @@ async function walk(guide: Guide, start: PhonesAnswer): Promise<Outcome> {
 }
 
 const INTRODUCTION = [
-  "スマホからも、作業を見たり、足したり、承認したりできます。",
-  "Tailscale というサービスで、この Mac とスマホを直接つなぎます。",
+  "スマートフォンなど、ほかのデバイスからも、作業を見たり、足したり、承認したりできます。",
+  "Tailscale というサービスで、この Mac とほかのデバイスを直接つなぎます。",
   "Tailscale のアカウントが要ります。個人の利用は、無料です。",
 ] as const;
 
@@ -344,12 +344,12 @@ async function outcomeOfPhone(
 }
 
 /**
- * スマホから使う準備を確かめる。`check` でなければ、聞いてから、Tailscale を入れて、つなぐ所まで進める。
+ * デバイスから使う準備を確かめる。`check` でなければ、聞いてから、Tailscale を入れて、つなぐ所まで進める。
  *
- * スマホを使わない人もいるので、この項目は、決して要対応にしない。
+ * デバイスを使わない人もいるので、この項目は、決して要対応にしない。
  *
  * - macOS でないときと、サーバーが答えないときは、対象外にする
- * - つながっていれば、済み。登録したスマホの数か、登録の画面を伝える
+ * - つながっていれば、済み。登録したデバイスの数か、登録の画面を伝える
  * - ほかの項目が整うまでと、`check` と、端末でないときは、聞かずに、始め方を伝える
  * - 端末なら、説明して、聞いてから始める。何も入力せずに Enter を押したら、始めない
  * - 様子ごとに、次のコマンドを1つ見せ、聞いてから、この端末につないで動かす。パスワードは、道具が直に聞く

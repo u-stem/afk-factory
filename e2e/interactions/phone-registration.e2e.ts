@@ -1,9 +1,9 @@
 /**
- * スマホの登録を、Mac の画面とスマホの画面の両方から、最初から最後まで確かめる。
+ * デバイスの登録を、Mac の画面とデバイスの画面の両方から、最初から最後まで確かめる。
  *
  * サーバーは、テストごとに自分のものを起こす。登録は、サーバーに1つしか受け付けられないためである。
- * Tailscale は偽物で、スマホからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
- * 決まりの SSOT は docs/ui/phones.md にある。
+ * Tailscale は偽物で、デバイスからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
+ * 決まりの SSOT は docs/ui/devices.md にある。
  */
 
 import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
@@ -35,7 +35,7 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
       phone.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("list", { name: "登録したスマホ" }),
+      page.getByRole("list", { name: "登録したデバイス" }),
     ).toContainText("最後に使った日時");
 
     await page.getByRole("button", { name: /を外す$/ }).click();
@@ -44,10 +44,10 @@ test("a phone gets in after the Mac allowed its number, and is out at once when 
       .getByRole("button", { name: "外す" })
       .click();
     await expect(
-      page.getByRole("list", { name: "登録したスマホ" }),
+      page.getByRole("list", { name: "登録したデバイス" }),
     ).toHaveCount(0);
     await expect(
-      phone.getByRole("heading", { name: "このスマホは登録されていません" }),
+      phone.getByRole("heading", { name: "このデバイスは登録されていません" }),
     ).toBeVisible();
   } finally {
     await close();
@@ -79,7 +79,9 @@ test("an app put on the home screen after the registration opens without registe
       screen.getByRole("heading", { level: 1, name: "タスク" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("list", { name: "登録したスマホ" }).getByRole("listitem"),
+      page
+        .getByRole("list", { name: "登録したデバイス" })
+        .getByRole("listitem"),
     ).toHaveCount(1);
     // 使った cookie は残さない。画面のコードからも読めない。
     expect(

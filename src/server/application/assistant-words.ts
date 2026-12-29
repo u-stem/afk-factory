@@ -196,7 +196,7 @@ const ATTENTION_WORDS: Readonly<
   reply_held: "GitHub への返信を止めました",
   pull_request_conflicting: "PR が既定のブランチと衝突しています",
   pull_request_ci_failed: "PR の CI が落ちています",
-  phone_registered: "スマホを登録しました",
+  phone_registered: "デバイスを登録しました",
   internal_error_surge: "内部エラーが急に増えています",
   issue_changed: "元の Issue が変わりました",
 };

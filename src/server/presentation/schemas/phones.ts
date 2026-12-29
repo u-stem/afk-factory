@@ -5,7 +5,7 @@ import { isPushEndpoint } from "@/server/domain/phone-push";
 // サーバーが作る値は43文字までで、名前は `PHONE_NAME_LIMIT` で切る。上限は、大きい値を断るためだけにある。
 const VALUE_MAX_LENGTH = 128;
 
-/** スマホが登録を求める要求の本文。 */
+/** デバイスが登録を求める要求の本文。 */
 export const phoneAskBody = z.object({
   name: z.string().max(VALUE_MAX_LENGTH),
 });
@@ -16,11 +16,11 @@ export const phoneCollectBody = z.object({
   secret: z.string().min(1).max(VALUE_MAX_LENGTH),
 });
 
-/** スマホから変えられる設定。自動進行の入切だけである。ほかの項目があれば断る。 */
+/** デバイスから変えられる設定。自動進行の入切だけである。ほかの項目があれば断る。 */
 export const phoneSettingsBody = z.strictObject({ autoRun: z.boolean() });
 
 /**
- * スマホの通知を入れる要求の本文。送り先と鍵は、スマホのブラウザが作る。
+ * デバイスの通知を入れる要求の本文。送り先と鍵は、デバイスのブラウザが作る。
  *
  * 鍵の長さは、公開鍵が65バイト、共有の値が16バイトを、base64url にしたものである。
  */

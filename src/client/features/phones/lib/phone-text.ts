@@ -4,13 +4,13 @@ import type { PhonesView } from "@/client/features/phones/api/phones-api";
 export type TunnelGuide = {
   /** 今の様子。 */
   readonly state: string;
-  /** 次にすること。することがなければ、スマホで開く URL。 */
+  /** 次にすること。することがなければ、デバイスで開く URL。 */
   readonly next: string;
   /** 流すコマンド。なければ null。 */
   readonly code: string | null;
   /** 設定を変えるページ。なければ null。 */
   readonly link: { readonly label: string; readonly href: string } | null;
-  /** スマホで開く URL。登録を始められない様子なら null。 */
+  /** デバイスで開く URL。登録を始められない様子なら null。 */
   readonly url: string | null;
 };
 
@@ -48,7 +48,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
     case "moved":
       return {
         state: "Tailscale のアカウントか、この Mac の名前が変わりました",
-        next: "登録したスマホは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
+        next: "登録したデバイスは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
         code: null,
         link: null,
         url,
@@ -64,7 +64,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
     case "public":
       return {
         state: "Tailscale が、この Mac をインターネットに公開しています",
-        next: "公開をやめるまで、スマホは登録できません。次のコマンドは、Tailscale の Serve と Funnel の設定をすべて消して、公開をやめます。",
+        next: "公開をやめるまで、デバイスは登録できません。次のコマンドは、Tailscale の Serve と Funnel の設定をすべて消して、公開をやめます。",
         code: tunnel.command,
         link: null,
         url: null,
@@ -72,7 +72,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
     case "shared":
       return {
         state: "同じ入口を、ほかのものも使っています",
-        next: "スマホの鍵を守るため、ほかのものを外すか、別のポートに移してください。今の設定は、次のコマンドで見られます。",
+        next: "デバイスの鍵を守るため、ほかのものを外すか、別のポートに移してください。今の設定は、次のコマンドで見られます。",
         code: tunnel.command,
         link: null,
         url: null,

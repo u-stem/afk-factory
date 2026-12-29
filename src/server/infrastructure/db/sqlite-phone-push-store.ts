@@ -34,7 +34,7 @@ const at = (phoneId: string, endpoint?: string) =>
  * SQLite に保存する `PhonePushStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 通知を入れたスマホの保存先。
+ * @returns 通知を入れたデバイスの保存先。
  */
 export function createSqlitePhonePushStore(db: AppDatabase): PhonePushStore {
   return {

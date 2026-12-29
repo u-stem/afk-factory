@@ -5,9 +5,9 @@ const STORAGE_KEY = "seen-phones";
 type NewPhone = Extract<AttentionEntry, { readonly kind: "phone_registered" }>;
 
 /**
- * 登録したことを画面で伝え終えたスマホを、覚える入れ物を作る。
+ * 登録したことを画面で伝え終えたデバイスを、覚える入れ物を作る。
  *
- * タブを開き直しても、同じスマホを何度も伝えないためである。覚えるのは、今の人の出番にある分だけで、増え続けない。
+ * タブを開き直しても、同じデバイスを何度も伝えないためである。覚えるのは、今の人の出番にある分だけで、増え続けない。
  *
  * @param storage 保存の口を返す関数。触れるだけで投げるブラウザがあるので、使うときに呼ぶ。
  */
@@ -18,7 +18,7 @@ export function createSeenPhones(
   let known: readonly string[] = [];
   return {
     /**
-     * まだ伝えていないスマホを返し、伝えたものとして覚える。
+     * まだ伝えていないデバイスを返し、伝えたものとして覚える。
      *
      * @param entries 今の人の出番。
      */

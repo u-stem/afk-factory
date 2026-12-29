@@ -17,7 +17,7 @@ function mayBeAdded(): boolean {
  * 開いたままのタブに戻ったときも、用意し直す。引き継げる長さ(`PHONE_HANDOVER_MS`)を過ぎていることがあるためである。
  * 要らない所では用意しない。鍵を cookie で持つ所を、少なくするためである。
  *
- * @param onPhone スマホの画面か。Mac の画面では、何もしない。
+ * @param onPhone デバイスの画面か。Mac の画面では、何もしない。
  */
 export function useOfferHandover(onPhone: boolean): void {
   useEffect(() => {

@@ -2241,11 +2241,11 @@ export const internalErrorSurges = sqliteTable(
   ],
 );
 
-// 登録したスマホ。1台につき1行である。外したら、行を消す。
+// 登録したデバイス。1台につき1行である。外したら、行を消す。
 // 鍵そのものは持たず、ハッシュだけを持つ。DB の退避にも、鍵を残さないためである。
 export const phones = sqliteTable("phones", {
   id: text("id").primaryKey(),
-  // スマホの側が書いた名前。信頼しない文として扱う。
+  // デバイスの側が書いた名前。信頼しない文として扱う。
   name: text("name").notNull(),
   keyHash: text("key_hash").notNull().unique("phones_key_hash_unique"),
   registeredAt: integer("registered_at", { mode: "timestamp_ms" }).notNull(),
@@ -2253,21 +2253,21 @@ export const phones = sqliteTable("phones", {
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
 });
 
-// 通知を入れたスマホの、送り先と、知らせ済みの印。スマホ1台に1行まで。登録を外すと、一緒に消す。
+// 通知を入れたデバイスの、送り先と、知らせ済みの印。デバイス1台に1行まで。登録を外すと、一緒に消す。
 export const phonePushSubscriptions = sqliteTable("phone_push_subscriptions", {
   phoneId: text("phone_id")
     .primaryKey()
     .references(() => phones.id),
   // Apple の配信の住所。
   endpoint: text("endpoint").notNull(),
-  // 本文を暗号にするための、スマホの公開鍵と、共有の値。どちらも base64url。
+  // 本文を暗号にするための、デバイスの公開鍵と、共有の値。どちらも base64url。
   p256dh: text("p256dh").notNull(),
   auth: text("auth").notNull(),
   // 知らせ済みにした人の出番の `key` の、JSON の配列。古い順。
   told: text("told").notNull(),
 });
 
-// スマホの入口の持ち主。1行だけ持つ。登録を始めたときに、Tailscale の答えから書く。
+// デバイスの入口の持ち主。1行だけ持つ。登録を始めたときに、Tailscale の答えから書く。
 export const phoneOwner = sqliteTable("phone_owner", {
   // いつも 1 である。
   id: integer("id").primaryKey(),

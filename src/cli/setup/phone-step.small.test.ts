@@ -10,10 +10,10 @@ import {
 } from "@/cli/service/service.test-support";
 import { checkPhone } from "@/cli/setup/phone-step";
 
-// スマホの準備。Tailscale の様子と、道具と、利用者の答えは、偽物である。本物は動かさない。
+// デバイスの準備。Tailscale の様子と、道具と、利用者の答えは、偽物である。本物は動かさない。
 
 const SETUP = `${ROOT}/bin/afkctl setup`;
-const SCREEN = "http://127.0.0.1:23500/settings/phones";
+const SCREEN = "http://127.0.0.1:23500/settings/devices";
 const DATA_HOME = `${HOME}/.local/share/afk-factory`;
 const BREW = "/opt/homebrew/bin/brew";
 const TAILSCALE = "/opt/homebrew/bin/tailscale";
@@ -79,7 +79,7 @@ describe("without a question", () => {
 
     expect(outcome).toEqual({
       state: "skipped",
-      label: "スマホ",
+      label: "デバイス",
       text: "macOS だけが対象です",
     });
   });
@@ -89,7 +89,7 @@ describe("without a question", () => {
 
     expect(outcome).toEqual({
       state: "skipped",
-      label: "スマホ",
+      label: "デバイス",
       text: "サーバーが答えないので、確かめていません",
     });
   });
@@ -101,7 +101,7 @@ describe("without a question", () => {
 
     expect(outcome).toEqual({
       state: "ok",
-      label: "スマホ",
+      label: "デバイス",
       text: "2台を登録しています",
       sub: `https://${MAC}`,
     });
@@ -120,10 +120,10 @@ describe("without a question", () => {
 
     expect(outcome).toEqual({
       state: "ok",
-      label: "スマホ",
+      label: "デバイス",
       text: "この Mac の準備はできています",
       sub: `https://${MAC}`,
-      next: ["スマホは、次の画面の「登録を始める」で登録します。", SCREEN],
+      next: ["デバイスは、次の画面の「登録を始める」で登録します。", SCREEN],
     });
   });
 
@@ -138,7 +138,7 @@ describe("without a question", () => {
       expect([outcome, fake.attached, said]).toEqual([
         {
           state: "skipped",
-          label: "スマホ",
+          label: "デバイス",
           text: "Tailscale の設定に、あなたが決めることがあります",
           next: [
             "理由と、次にすることは、次の画面の「つながり」に出ます。",
@@ -155,11 +155,11 @@ describe("without a question", () => {
 describe("when it may not ask", () => {
   const howToStart = (registered: number) => ({
     state: "skipped" as const,
-    label: "スマホ",
+    label: "デバイス",
     text:
       registered === 0
         ? "使う準備をしていません"
-        : "登録したスマホとつながっていません",
+        : "登録したデバイスとつながっていません",
     next: [
       "準備するには、ターミナルで、次を実行してください。",
       { command: SETUP },
@@ -193,7 +193,7 @@ describe("when it may not ask", () => {
     expect([outcome, said]).toEqual([
       {
         state: "skipped",
-        label: "スマホ",
+        label: "デバイス",
         text: "使う準備をしていません",
         next: ["ほかの項目が整ったら、始めるかを聞きます。"],
       },
@@ -205,7 +205,7 @@ describe("when it may not ask", () => {
 describe("the question", () => {
   const declined = {
     state: "skipped" as const,
-    label: "スマホ",
+    label: "デバイス",
     text: "使う準備をしていません",
     next: ["使うときは、次を、もう一度実行してください。", { command: SETUP }],
   };
@@ -214,8 +214,8 @@ describe("the question", () => {
     const { said } = await run({ answers: [""] });
 
     expect(said).toEqual([
-      "  スマホからも、作業を見たり、足したり、承認したりできます。",
-      "  Tailscale というサービスで、この Mac とスマホを直接つなぎます。",
+      "  スマートフォンなど、ほかのデバイスからも、作業を見たり、足したり、承認したりできます。",
+      "  Tailscale というサービスで、この Mac とほかのデバイスを直接つなぎます。",
       "  Tailscale のアカウントが要ります。個人の利用は、無料です。",
       "  準備を始めますか？ [y/N] ",
     ]);
@@ -267,12 +267,12 @@ describe("the steps", () => {
     expect([outcome, opened]).toEqual([
       {
         state: "done",
-        label: "スマホ",
+        label: "デバイス",
         text: "この Mac の準備ができました",
         sub: `https://${MAC}`,
         next: [
-          "スマホにも Tailscale のアプリを入れて、同じアカウントでログインしてください。",
-          "スマホは、次の画面の「登録を始める」で登録します。",
+          "登録するデバイスにも Tailscale のアプリを入れて、同じアカウントでログインしてください。",
+          "デバイスは、次の画面の「登録を始める」で登録します。",
           SCREEN,
         ],
       },
@@ -316,8 +316,8 @@ describe("the steps", () => {
     expect([outcome, opened]).toEqual([
       {
         state: "done",
-        label: "スマホ",
-        text: "登録したスマホとつながりました",
+        label: "デバイス",
+        text: "登録したデバイスとつながりました",
         sub: `https://${MAC}`,
       },
       [],
@@ -326,7 +326,7 @@ describe("the steps", () => {
 
   const stopped = {
     state: "skipped" as const,
-    label: "スマホ",
+    label: "デバイス",
     text: "準備の途中でやめました",
     next: [
       "続きは、次を、もう一度実行すると、ここから始められます。",
@@ -357,7 +357,7 @@ describe("the steps", () => {
       expect([outcome, fake.attached.length]).toEqual([
         {
           state: "skipped",
-          label: "スマホ",
+          label: "デバイス",
           text: "コマンドが失敗しました",
           next: [
             "上に出た理由を確かめて、次を、もう一度実行してください。",
@@ -371,7 +371,7 @@ describe("the steps", () => {
 
   const unchanged = {
     state: "skipped" as const,
-    label: "スマホ",
+    label: "デバイス",
     text: "Tailscale の様子が変わりませんでした",
     next: [
       "今の様子は、次の画面の「つながり」に出ます。",
@@ -452,7 +452,7 @@ describe("the steps", () => {
     expect([outcome, fake.attached]).toEqual([
       {
         state: "skipped",
-        label: "スマホ",
+        label: "デバイス",
         text: "Homebrew が見つかりません",
         next: [
           "Tailscale は、Homebrew で入れます。",

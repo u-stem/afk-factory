@@ -11,7 +11,7 @@ const TIMEOUT_MS = 3000;
  * ほかの端末の一覧は要らないが、省かない。省くと(`--peers=false`)、1.100 より前の Tailscale は、持ち主のログイン名も答えない。
  *
  * @param command `tailscale` の絶対パス。undefined なら、入っていない。
- * @param socketPath スマホの入口のソケットの絶対パス。
+ * @param socketPath デバイスの入口のソケットの絶対パス。
  * @param options `timeoutMs` は、1つのコマンドを待つ時間の上限(ミリ秒)。テストが縮める。
  */
 export function createTailscaleTunnel(

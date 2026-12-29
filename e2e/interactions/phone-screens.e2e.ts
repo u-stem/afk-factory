@@ -1,8 +1,8 @@
 /**
- * 登録したスマホの画面に、スマホの入口が断る操作が出ていないことを確かめる。
+ * 登録したデバイスの画面に、デバイスの入口が断る操作が出ていないことを確かめる。
  *
  * 断るのは、サーバーである(`src/server/presentation/phone-routes.ts`)。ここでは、押してから断られる画面がないことを見る。
- * 決まりの SSOT は docs/ui/phones.md の「登録したスマホの画面」にある。
+ * 決まりの SSOT は docs/ui/devices.md の「登録したデバイスの画面」にある。
  */
 
 import type { IsolatedServer } from "@e2e/isolated-server";
@@ -114,7 +114,7 @@ test("a phone is not offered what only the Mac may change", async ({
       ).toHaveCount(0);
       await expect(main.getByText(/ほかの設定を変えられるのは/)).toBeVisible();
       await expect(main.getByText(/更新/)).toHaveCount(0);
-      for (const name of ["agent", "github", "notifications", "mcp", "phones"])
+      for (const name of ["agent", "github", "notifications", "mcp", "devices"])
         await open(`/settings/${name}`, MAC_ONLY);
     });
 
@@ -176,7 +176,7 @@ test("a phone is not offered what only the Mac may change", async ({
       while ((await closed.count()) > 0) await closed.first().click();
       await expect(main.locator("button:not([aria-expanded])")).toHaveCount(0);
 
-      // 設定の画面はスマホにないので、読み取れないリポジトリの行は押せない。
+      // 設定の画面はデバイスにないので、読み取れないリポジトリの行は押せない。
       await expect(main.getByText("Mac で直す")).toBeVisible();
       await expect(main.locator('a[href*="/settings"]')).toHaveCount(0);
 

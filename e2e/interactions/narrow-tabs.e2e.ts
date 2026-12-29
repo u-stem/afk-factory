@@ -27,7 +27,7 @@ test("the next tab peeks out at the edge of a phone", async ({ page }) => {
   await openScreen(page, "/settings", "設定");
   const last = page
     .getByRole("navigation", { name: "設定のページ" })
-    .getByRole("link", { name: "スマホ" });
+    .getByRole("link", { name: "デバイス" });
 
   // 続きのタブの名前が、途中まで見えていること。見えないと、流せることが分からない。
   const shown = await last.evaluate((link) => {

@@ -59,7 +59,7 @@ export function serverEnv(
     [AFKCTL_PATH_VARIABLE]: join(fakesBin, "afkctl"),
     // サインインで画面を開くのは、偽の `open` である。利用者のブラウザは、開かない。
     [OPENER_PATH_VARIABLE]: join(fakesBin, "open"),
-    // スマホの入口は、偽の Tailscale で確かめる。利用者の Tailscale の名前とログイン名は、読まない。
+    // デバイスの入口は、偽の Tailscale で確かめる。利用者の Tailscale の名前とログイン名は、読まない。
     [TAILSCALE_PATH_VARIABLE]: join(fakesBin, "tailscale"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,

@@ -6,11 +6,11 @@ import type { AppType } from "@/server/presentation/api";
 
 const phones = createApiClient<AppType>().api.phones;
 
-/** 登録したスマホと、受け付けの様子と、Tailscale の様子。 */
+/** 登録したデバイスと、受け付けの様子と、Tailscale の様子。 */
 export type PhonesView = InferResponseType<typeof phones.$get, 200>;
 
 /**
- * スマホの様子を読む。
+ * デバイスの様子を読む。
  *
  * @returns 様子。読めなかったときは null。例外は投げない。
  */
@@ -49,6 +49,6 @@ export const allowPhone = (id: string): Promise<boolean> =>
 export const refusePhone = (id: string): Promise<boolean> =>
   done(phones.registration.requests[":id"].$delete({ param: { id } }));
 
-/** 登録したスマホを外す。 */
+/** 登録したデバイスを外す。 */
 export const removePhone = (id: string): Promise<boolean> =>
   done(phones[":id"].$delete({ param: { id } }));

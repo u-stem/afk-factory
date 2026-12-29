@@ -279,7 +279,7 @@ describe("createServiceHost", () => {
   test("asks the server on the port about the phones", async () => {
     const { host } = await setup();
 
-    // 偽のサーバーは、どこへの要求にも、ファクトリーの状態を答える。スマホの様子ではないので、読まない。
+    // 偽のサーバーは、どこへの要求にも、ファクトリーの状態を答える。デバイスの様子ではないので、読まない。
     expect(await host.readPhones(23500)).toBeUndefined();
   });
 

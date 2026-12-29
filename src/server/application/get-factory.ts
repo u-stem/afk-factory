@@ -307,7 +307,7 @@ export function createGetFactory(deps: {
   >;
   /** 続いている内部エラーの急増。人の出番にするために読む。 */
   readonly surges: Pick<InternalErrorSurgeStore, "open">;
-  /** 登録したスマホ。少し前に登録したものを、人の出番にするために読む。 */
+  /** 登録したデバイス。少し前に登録したものを、人の出番にするために読む。 */
   readonly phones: Pick<PhoneStore, "list">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;

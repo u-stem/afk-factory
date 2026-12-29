@@ -45,7 +45,7 @@ type PhoneApiOptions = {
 
 const API_PREFIX = "/api";
 
-// タスクの追加元を「スマホ」にする。本文の名乗り(`source`)は使わない。なくしたスマホから足されたものを、後から見分けるためである。
+// タスクの追加元を「デバイス」にする。本文の名乗り(`source`)は使わない。なくしたデバイスから足されたものを、後から見分けるためである。
 function fromPhone(useCases: ApiUseCases): ApiUseCases {
   return {
     ...useCases,
@@ -60,7 +60,7 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
 }
 
 /**
- * スマホの入口の、`/api` の下のアプリを作る。
+ * デバイスの入口の、`/api` の下のアプリを作る。
  *
  * Mac の画面の API(`createApi`)を中に持ち、`PHONE_ROUTES` にある操作だけを渡す。ほかの操作は、鍵があっても 404 になる。
  * 中の API にも同じ検査と鍵の確かめを掛け、この外側の表だけに頼らない。
@@ -69,7 +69,7 @@ function fromPhone(useCases: ApiUseCases): ApiUseCases {
  *
  * @param useCases 中の API の各ルートが呼ぶユースケース。
  * @param options 相手の確かめ、登録、取り外し、通知の入切、流れの切り方。
- * @returns スマホの待ち受けの `/api` から `fetch` を呼ぶアプリ。
+ * @returns デバイスの待ち受けの `/api` から `fetch` を呼ぶアプリ。
  */
 export function createPhoneApi(
   useCases: ApiUseCases,

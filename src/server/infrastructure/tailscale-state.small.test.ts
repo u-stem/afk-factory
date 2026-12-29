@@ -32,7 +32,7 @@ describe("tailscaleState", () => {
     expect(stateOf(STATUS, {})).toEqual({ kind: "not_served", ...OWNER });
   });
 
-  // 同じ名前とポートに載るものは、ブラウザから見て同じオリジンなので、スマホの鍵を読める。
+  // 同じ名前とポートに載るものは、ブラウザから見て同じオリジンなので、デバイスの鍵を読める。
   test.each([
     ["in the place of this one", { "/": { Proxy: "http://127.0.0.1:3000" } }],
     [

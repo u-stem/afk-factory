@@ -6,7 +6,7 @@
  * `afkctl` が同じ場所を読む(`src/cli/access-key.ts`)。食い違いは `src/cli/access-key-parity.medium.test.ts` が見つける。
  * 鍵の値は、ログにも、エラーの文にも書かない。
  *
- * スマホへの通知の鍵(`pushKeyPath`)も、同じ形と権限のファイルなので、`ensureAccessKey` で作る。
+ * デバイスへの通知の鍵(`pushKeyPath`)も、同じ形と権限のファイルなので、`ensureAccessKey` で作る。
  */
 
 import { Database } from "bun:sqlite";

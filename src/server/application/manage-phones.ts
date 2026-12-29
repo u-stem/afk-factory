@@ -13,22 +13,22 @@ import type {
 /**
  * Mac の画面に出す、Tailscale の様子。
  *
- * `moved` は、つながるが、Mac の名前かアカウントが、スマホを登録したときと違うことを表す。
- * 登録したスマホは、登録を始め直して合わせるまで、断られる。
+ * `moved` は、つながるが、Mac の名前かアカウントが、デバイスを登録したときと違うことを表す。
+ * 登録したデバイスは、登録を始め直して合わせるまで、断られる。
  */
 type ShownTunnelState =
   PhoneTunnelState | ({ readonly kind: "moved" } & PhoneTunnelOwner);
 
-/** Mac の画面に出す、登録したスマホと、受け付けの様子。 */
+/** Mac の画面に出す、登録したデバイスと、受け付けの様子。 */
 type PhonesView = {
   readonly phones: readonly Phone[];
   /** 受け付けていなければ null。 */
   readonly registration: PhoneRegistrationView | null;
-  /** スマホをつなぐ Tailscale の様子。 */
+  /** デバイスをつなぐ Tailscale の様子。 */
   readonly tunnel: ShownTunnelState;
 };
 
-/** 登録したスマホの一覧と取り外しと、受け付けの始まり。Mac の画面だけが使う。 */
+/** 登録したデバイスの一覧と取り外しと、受け付けの始まり。Mac の画面だけが使う。 */
 type ManagePhones = {
   view(): Promise<PhonesView>;
   /**
@@ -40,7 +40,7 @@ type ManagePhones = {
   /**
    * 1台の登録を消す。
    *
-   * @param id スマホの ID。
+   * @param id デバイスの ID。
    * @returns 登録していなければ false。
    */
   remove(id: string): boolean;
@@ -56,7 +56,7 @@ type Dependencies = {
 };
 
 /**
- * 登録したスマホの一覧と取り外しと、受け付けの始まりを作る。
+ * 登録したデバイスの一覧と取り外しと、受け付けの始まりを作る。
  *
  * @param deps 保存先、受け付け、入口、Tailscale の様子、消した後に呼ぶ関数。
  * @returns Mac の画面が使う口。
@@ -96,7 +96,7 @@ export function createManagePhones({
   };
 }
 
-/** Mac の画面が使う、スマホの操作のまとまり。 */
+/** Mac の画面が使う、デバイスの操作のまとまり。 */
 export type PhoneUseCases = ManagePhones &
   Pick<PhoneRegistration, "stop" | "allow" | "refuse"> & {
     /**

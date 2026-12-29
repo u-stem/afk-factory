@@ -40,7 +40,7 @@ describe("tunnelGuide", () => {
       tunnelGuide({ kind: "moved", host: "mac.ts.net", command: null }),
     ).toEqual({
       state: "Tailscale のアカウントか、この Mac の名前が変わりました",
-      next: "登録したスマホは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
+      next: "登録したデバイスは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
       code: null,
       link: null,
       url: "https://mac.ts.net",

@@ -13,7 +13,7 @@ export const SETTINGS_VIEWS = [
   "github",
   "notifications",
   "mcp",
-  "phones",
+  "devices",
 ] as const;
 
 /** 設定の画面のページの1つ。 */
@@ -25,7 +25,7 @@ const LABELS: Readonly<Record<SettingsView, string>> = {
   github: "GitHub",
   notifications: "通知",
   mcp: "MCP",
-  phones: "スマホ",
+  devices: "デバイス",
 };
 
 /**
@@ -34,7 +34,7 @@ const LABELS: Readonly<Record<SettingsView, string>> = {
  * ページをまたいで残るよう、すべてのページの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `view` は開いているページ、`links` はページごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いているページの行(`SettingRow`)の並びである。
- * スマホで変えられるのは「全般」だけなので、タブを出さず、ほかの設定がどこにあるかを添える。
+ * デバイスで変えられるのは「全般」だけなので、タブを出さず、ほかの設定がどこにあるかを添える。
  * 最初の行は、上の線を引かない(`SettingRow`)。タブの下線と、2本並ぶため。そのため、行は同じ要素の直下に並べる。
  */
 export function SettingsPage({

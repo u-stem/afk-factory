@@ -89,7 +89,7 @@ describe("runSetup", () => {
         const name = /^ {2}\[[^\]]+\] +(\S+)/.exec(line)?.[1];
         return name === undefined ? [] : [name];
       }),
-    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知", "スマホ"]);
+    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知", "デバイス"]);
   });
 
   test("tells the name and the checkout in the first lines", async () => {
@@ -658,7 +658,7 @@ describe("the phone at the end of runSetup", () => {
           "unix:/Volumes/data/afk-factory/phone/23999.sock",
         ],
       ],
-      ["http://127.0.0.1:23999/settings/phones"],
+      ["http://127.0.0.1:23999/settings/devices"],
     ]);
   });
 });

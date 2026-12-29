@@ -1,5 +1,5 @@
 /**
- * スマホの入口のソケット。
+ * デバイスの入口のソケット。
  *
  * ポートではなく、持ち主だけが入れるフォルダの中のファイルで待ち受ける。
  * ポートだと、この Mac のコンテナなどからも届き、サーバーが止まっている間に、ほかのものが同じポートを取れるためである。
@@ -42,7 +42,7 @@ function isAnswered(path: string): Promise<boolean> {
  * @throws {Error} 場所が長すぎて、ほかのプログラムがつなげないとき、フォルダがフォルダでないとき、場所にソケットでないものがあるとき、ほかのサーバーが待ち受けているとき。
  */
 export async function preparePhoneSocket(path: string): Promise<void> {
-  // Bun は長いパスでも待ち受けるので、ここで断らないと、スマホがつなぐときまで分からない。
+  // Bun は長いパスでも待ち受けるので、ここで断らないと、デバイスがつなぐときまで分からない。
   if (Buffer.byteLength(path) > PATH_LIMIT_BYTES) {
     throw new Error(`The phone socket path is too long: ${path}.`);
   }

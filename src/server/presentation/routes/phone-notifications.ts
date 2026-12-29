@@ -5,15 +5,15 @@ import type { PhonePush } from "@/server/application/phone-push";
 import { jsonBody } from "@/server/presentation/routes/validators";
 import { phoneNotificationsBody } from "@/server/presentation/schemas/phones";
 
-/** 鍵の確かめを通った要求が持つ、登録したスマホの ID と、その鍵。 */
+/** 鍵の確かめを通った要求が持つ、登録したデバイスの ID と、その鍵。 */
 export type PhoneEnv = { Variables: { phoneId: string; phoneKey: string } };
 
 /**
- * 登録したスマホが、自分の通知を入れ、切るルート。スマホの入口だけが、鍵の確かめより後に載せる。
+ * 登録したデバイスが、自分の通知を入れ、切るルート。デバイスの入口だけが、鍵の確かめより後に載せる。
  *
- * どのスマホかは、鍵から決める。本文では受けないので、ほかのスマホの通知は変えられない。
+ * どのデバイスかは、鍵から決める。本文では受けないので、ほかのデバイスの通知は変えられない。
  *
- * @param push スマホへの通知。
+ * @param push デバイスへの通知。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createPhoneApi` が束ねる。
  */
 export function phoneNotificationRoutes(
@@ -40,7 +40,7 @@ export function phoneNotificationRoutes(
     });
 }
 
-/** 上のルートの、Hono RPC の型。登録したスマホの画面だけが使う。 */
+/** 上のルートの、Hono RPC の型。登録したデバイスの画面だけが使う。 */
 export type PhoneNotificationsAppType = Hono<
   BlankEnv,
   MergeSchemaPath<

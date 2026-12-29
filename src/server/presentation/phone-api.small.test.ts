@@ -311,7 +311,7 @@ describe("a registered phone", () => {
     expect([status, body]).toMatchObject([200, { items: [] }]);
   });
 
-  // Mac の鍵を受け取れると、スマホの範囲を抜けられる。
+  // Mac の鍵を受け取れると、デバイスの範囲を抜けられる。
   test.each<[string, string, unknown]>([
     ["POST", "/sign-in/codes", {}],
     ["POST", "/sign-in/open", {}],

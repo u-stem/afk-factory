@@ -1,6 +1,6 @@
 import type { PhoneTunnelOwner } from "@/server/application/ports/phone-tunnel";
 
-/** スマホの入口の持ち主の保存先。1件だけ持つ。 */
+/** デバイスの入口の持ち主の保存先。1件だけ持つ。 */
 export interface PhoneOwnerStore {
   /**
    * 持ち主。

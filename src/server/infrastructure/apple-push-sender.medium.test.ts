@@ -59,7 +59,7 @@ function setUp(
     p256dh: phone.getPublicKey().toString("base64url"),
     auth: auth.toString("base64url"),
   };
-  // スマホの側で、本文を元に戻す。
+  // デバイスの側で、本文を元に戻す。
   const open = (body: Buffer): unknown => {
     const salt = body.subarray(0, 16);
     const [records, keyLength] = [body.readUInt32BE(16), body[20]];

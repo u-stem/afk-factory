@@ -20,7 +20,7 @@ export type ShellSwitches = {
   readonly autoRun: SwitchState | undefined;
   /** 離席を始める。「メニュー」の画面が使う。 */
   readonly startAway: () => void;
-  /** プロダクトを追加するダイアログを開く。追加できない画面(登録したスマホ)では undefined。「メニュー」の画面が使う。 */
+  /** プロダクトを追加するダイアログを開く。追加できない画面(登録したデバイス)では undefined。「メニュー」の画面が使う。 */
   readonly addProduct: (() => void) | undefined;
   /** 一度も読めなかったプロダクトの一覧を、読み直す。「メニュー」の画面が使う。 */
   readonly retryProducts: () => void;

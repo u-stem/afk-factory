@@ -375,7 +375,7 @@ function ItemRow({
 }
 
 function NoticeRow({ row }: { row: AwayNoticeData }) {
-  // 設定が行き先になるのは、更新の知らせだけである。版の行は、スマホの設定には出ない。
+  // 設定が行き先になるのは、更新の知らせだけである。版の行は、デバイスの設定には出ない。
   const onPhone = useOnPhone();
   return (
     <Row

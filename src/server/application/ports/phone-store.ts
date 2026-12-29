@@ -1,13 +1,13 @@
-/** 登録するスマホ1台。鍵そのものは持たない。 */
+/** 登録するデバイス1台。鍵そのものは持たない。 */
 export type NewPhone = {
   readonly id: string;
-  /** スマホの側が書いた名前。信頼しない文として扱う。 */
+  /** デバイスの側が書いた名前。信頼しない文として扱う。 */
   readonly name: string;
   readonly keyHash: string;
   readonly registeredAt: Date;
 };
 
-/** 登録したスマホ1台。鍵のハッシュは、保存先の外に出さない。 */
+/** 登録したデバイス1台。鍵のハッシュは、保存先の外に出さない。 */
 export type Phone = {
   readonly id: string;
   readonly name: string;
@@ -16,14 +16,14 @@ export type Phone = {
   readonly lastUsedAt: Date | null;
 };
 
-/** 登録したスマホの保存先。 */
+/** 登録したデバイスの保存先。 */
 export interface PhoneStore {
   /** 1台を足す。 */
   add(phone: NewPhone): void;
-  /** 登録したスマホ。新しく登録した順。 */
+  /** 登録したデバイス。新しく登録した順。 */
   list(): readonly Phone[];
   /**
-   * 鍵のハッシュから、スマホを引く。
+   * 鍵のハッシュから、デバイスを引く。
    *
    * @returns 登録していなければ null。
    */

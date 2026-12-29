@@ -30,7 +30,7 @@ describe("deviceNameOf", () => {
     ],
     ["a Mac", MAC, 0, "Mac"],
     ["an Android phone", ANDROID, 5, "Android"],
-    ["anything else", "curl/8", 0, "スマホ"],
+    ["anything else", "curl/8", 0, "デバイス"],
   ])("names %s", (_case, userAgent, maxTouchPoints, expected) => {
     expect(deviceNameOf({ userAgent, maxTouchPoints })).toBe(expected);
   });

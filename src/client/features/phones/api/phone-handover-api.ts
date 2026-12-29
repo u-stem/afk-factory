@@ -4,7 +4,7 @@ import type { PhoneHandoverAppType } from "@/server/presentation/routes/phone-ha
 const handover = createApiClient<PhoneHandoverAppType>().api.phone.handover;
 
 /**
- * このスマホの登録を、この後でホーム画面に足すアプリへ、引き継げるようにする。失敗しても例外は投げない。
+ * このデバイスの登録を、この後でホーム画面に足すアプリへ、引き継げるようにする。失敗しても例外は投げない。
  *
  * 引き継げなければ、足したアプリが、もう一度登録を求めるだけである。次に画面を開いたときに、また用意する。
  */

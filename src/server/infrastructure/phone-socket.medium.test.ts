@@ -37,7 +37,7 @@ async function leaveStaleSocket(path: string): Promise<void> {
 }
 
 describe("preparePhoneSocket", () => {
-  // Bun は長いパスでも待ち受けるが、Tailscale はつなげない。画面は「つながっています」のまま、スマホだけが失敗する。
+  // Bun は長いパスでも待ち受けるが、Tailscale はつなげない。画面は「つながっています」のまま、デバイスだけが失敗する。
   test("refuses a path that is too long to connect to", async () => {
     const path = phoneSocketPath(join(home, "x".repeat(103)), 23_500);
 

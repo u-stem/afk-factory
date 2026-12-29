@@ -14,15 +14,15 @@ import {
   planPhonePush,
 } from "@/server/domain/phone-push";
 
-/** スマホに知らせる1件。`tag` は人の出番の `key` で、`url` は画面の中のパスである。 */
+/** デバイスに知らせる1件。`tag` は人の出番の `key` で、`url` は画面の中のパスである。 */
 type PhoneNotice = PhonePushMessage;
 
-/** スマホへの通知。 */
+/** デバイスへの通知。 */
 export type PhonePush = {
-  /** スマホが通知を入れるときに使う、この Mac の公開鍵。 */
+  /** デバイスが通知を入れるときに使う、この Mac の公開鍵。 */
   publicKey(): string;
   /**
-   * 1台のスマホの通知を入れる。入れてあれば、送り先だけを替える。
+   * 1台のデバイスの通知を入れる。入れてあれば、送り先だけを替える。
    *
    * 初めて入れたときは、今ある人の出番を知らせ済みにする。入れたとたんに、前からある分が並ばないようにするためである。
    *
@@ -34,9 +34,9 @@ export type PhonePush = {
     target: PhonePushTarget,
     options: { readonly trial: boolean },
   ): Promise<boolean>;
-  /** 1台のスマホの通知を切る。 */
+  /** 1台のデバイスの通知を切る。 */
   unsubscribe(phoneId: string): void;
-  /** 新しい人の出番を、通知を入れたスマホに送る。見張りが、間を空けて呼ぶ。 */
+  /** 新しい人の出番を、通知を入れたデバイスに送る。見張りが、間を空けて呼ぶ。 */
   deliver(): Promise<void>;
 };
 
@@ -48,7 +48,7 @@ type Dependencies = {
   readonly notices: () => Promise<readonly PhoneNotice[]>;
   /** 通知を入れた直後の、試しの通知。 */
   readonly enabledNotice: PhoneNotice;
-  /** スマホの入口の、`https://` から始まる名前。登録を始めたことがなければ null。 */
+  /** デバイスの入口の、`https://` から始まる名前。登録を始めたことがなければ null。 */
   readonly origin: () => string | null;
   /** Mac の画面を、人が見ているか。 */
   readonly watched: () => boolean;
@@ -56,7 +56,7 @@ type Dependencies = {
 };
 
 /**
- * スマホへの通知を作る。
+ * デバイスへの通知を作る。
  *
  * 知らせるのは、Mac の画面の通知と同じ人の出番で、1台につき1回である。
  * Mac の画面を見ている間に起きたことは、送らずに知らせ済みにする。
@@ -75,7 +75,7 @@ export function createPhonePush({
   log,
 }: Dependencies): PhonePush {
   const startedAt = clock.now().getTime();
-  // 失敗したスマホごとの、次に送ってよい時刻と、最後に書いた理由。起こし直すと忘れ、すぐに試す。
+  // 失敗したデバイスごとの、次に送ってよい時刻と、最後に書いた理由。起こし直すと忘れ、すぐに試す。
   const failures = new Map<string, { until: number; reason: string }>();
 
   // 送れたら true。送り先が使えなければ、その送り先を消す。
@@ -159,7 +159,7 @@ export function createPhonePush({
       if (base === null || listening.length === 0) return;
       const current = await notices();
       for (const { phoneId, endpoint } of listening) {
-        // 出番を読んでいる間に、入れたか送り先を替えたスマホは、次の回に回す。読んだ出番のほうが、知らせ済みの印より古いためである。
+        // 出番を読んでいる間に、入れたか送り先を替えたデバイスは、次の回に回す。読んだ出番のほうが、知らせ済みの印より古いためである。
         const subscription = subscriptions.find(phoneId);
         if (subscription?.endpoint === endpoint) {
           await deliverTo(subscription, current, base);

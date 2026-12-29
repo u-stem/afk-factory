@@ -140,7 +140,7 @@ export type ServerAnswer =
 export type HoldResult = "held" | "unsupported" | "failed";
 
 /**
- * サーバーが答える、この Mac とスマホをつなぐ Tailscale の様子。意味は、サーバーの `PhoneTunnelState` と画面の文にある。
+ * サーバーが答える、この Mac とデバイスをつなぐ Tailscale の様子。意味は、サーバーの `PhoneTunnelState` と画面の文にある。
  *
  * サーバーが増やしたことは、`phones-probe.small.test.ts` の型が見つける。
  */
@@ -160,12 +160,12 @@ export const TUNNEL_KINDS = [
 /** `TUNNEL_KINDS` のどれか。 */
 export type TunnelKind = (typeof TUNNEL_KINDS)[number];
 
-/** スマホをつなぐ様子の答え。 */
+/** デバイスをつなぐ様子の答え。 */
 export type PhonesAnswer = {
   readonly kind: TunnelKind;
   /** Tailscale が、この Mac に付けた名前。まだ分からなければ null。 */
   readonly host: string | null;
-  /** 登録したスマホの数。 */
+  /** 登録したデバイスの数。 */
   readonly registered: number;
 };
 
@@ -213,7 +213,7 @@ export type ServiceHost = {
   readonly holdServer: (port: number, seconds: number) => Promise<HoldResult>;
   /** そのポートのサーバーに頼んだ止めを、やめてもらう。届かなくても、投げない。 */
   readonly releaseServer: (port: number) => Promise<void>;
-  /** そのポートのサーバーに、スマホをつなぐ様子を問い合わせる。答えないか、読めなければ undefined。 */
+  /** そのポートのサーバーに、デバイスをつなぐ様子を問い合わせる。答えないか、読めなければ undefined。 */
   readonly readPhones: (port: number) => Promise<PhonesAnswer | undefined>;
   /** その DB の鍵を、サーバーが持っているか。鍵は取らず、何も書かない。 */
   readonly databaseLock: (databasePath: string) => Promise<DataLockState>;

@@ -1,10 +1,10 @@
 /**
- * スマホの設定の画面で、通知を入れて切る操作を確かめる。
+ * デバイスの設定の画面で、通知を入れて切る操作を確かめる。
  *
  * 通知の受け取りを作る口は、偽物に替える。本物は、ブラウザの会社のサーバーにつなぐためである。
  * 試しの通知を頼む要求だけは、サーバーの代わりに答える。サーバーに届くと、Apple へつなぎに行くためである。
  * ほかの要求は、サーバーに届く。
- * 決まりの SSOT は docs/ui/phones.md の「通知」にある。
+ * 決まりの SSOT は docs/ui/devices.md の「通知」にある。
  */
 
 import { createECDH } from "node:crypto";
@@ -14,12 +14,12 @@ import type { Page } from "@playwright/test";
 
 import { openRegisteredPhone } from "./phone";
 
-// スマホの入口が、自分で画面を作って配れることも、ここで確かめる。ほかのテストは、作り終えた画面を受け取るため。
+// デバイスの入口が、自分で画面を作って配れることも、ここで確かめる。ほかのテストは、作り終えた画面を受け取るため。
 const test = pipelineTest({ showcase: true, buildsClient: true });
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
 
-const LABEL = "このスマホで通知を受け取る";
+const LABEL = "このデバイスで通知を受け取る";
 
 type Saved = { readonly endpoint: string; readonly trial: boolean };
 
@@ -38,7 +38,7 @@ async function fakePushManager(phone: Page): Promise<void> {
       localStorage.setItem("fake-permission", isActive ? "granted" : "denied");
       return isActive ? "granted" : "denied";
     };
-    // Mac の画面なら、見ていないとみなして、通知を出す。スマホでは、画面から出してはいけない。
+    // Mac の画面なら、見ていないとみなして、通知を出す。デバイスでは、画面から出してはいけない。
     document.hasFocus = () => false;
     ServiceWorkerRegistration.prototype.showNotification = async (title) => {
       localStorage.setItem("fake-shown", title);

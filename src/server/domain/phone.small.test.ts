@@ -33,7 +33,7 @@ describe("phoneNameOf", () => {
 });
 
 describe("recentPhones", () => {
-  // Mac を離れてスマホだけを使う間に消えると、Mac の画面で気づけない。
+  // Mac を離れてデバイスだけを使う間に消えると、Mac の画面で気づけない。
   test("keeps a phone for a week", () => {
     expect(PHONE_NOTICE_MS).toBe(7 * 24 * 60 * 60 * 1000);
   });

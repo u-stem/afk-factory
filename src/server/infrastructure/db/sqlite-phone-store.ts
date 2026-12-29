@@ -11,7 +11,7 @@ import {
  * SQLite に保存する `PhoneStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 登録したスマホの保存先。
+ * @returns 登録したデバイスの保存先。
  */
 export function createSqlitePhoneStore(db: AppDatabase): PhoneStore {
   return {
@@ -40,7 +40,7 @@ export function createSqlitePhoneStore(db: AppDatabase): PhoneStore {
     },
     remove: (id) =>
       db.transaction((tx) => {
-        // 通知の送り先は、スマホの行を参照しているので、先に消す。
+        // 通知の送り先は、デバイスの行を参照しているので、先に消す。
         tx.delete(phonePushSubscriptions)
           .where(eq(phonePushSubscriptions.phoneId, id))
           .run();

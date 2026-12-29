@@ -75,7 +75,7 @@ function isNamed(row: ProductScheduledCheckRow): row is NamedRow {
   return row.name !== null;
 }
 
-// 次に人がすること。スマホでは、設定も承認もできないので、詳細で読めることだけを言う。
+// 次に人がすること。デバイスでは、設定も承認もできないので、詳細で読めることだけを言う。
 function actionOf(
   row: NamedRow,
   section: CheckSectionId,
@@ -152,7 +152,7 @@ const UNREAD_REASONS: Partial<
   config_unreadable: "設定ファイルを読み取れないので、点検を確認できません",
 };
 
-// 点検を読み取れないリポジトリの行。スマホでは設定を直せないので、Mac で直すことだけを言う。
+// 点検を読み取れないリポジトリの行。デバイスでは設定を直せないので、Mac で直すことだけを言う。
 function unreadRowOf(
   { name, state, product, repository }: ProductScheduledCheckRow,
   onPhone: boolean,
@@ -181,7 +181,7 @@ function unreadRowOf(
  * 予定は、次の時刻が早い順に並べる。ほかの区切りは、サーバーが返した順(プロダクト、リポジトリ、ファイルに書いた順)を保つ。
  * 設定ファイルのないリポジトリは、サーバーが行を返さない。点検を登録していないだけなので、画面にも出さない。
  *
- * @param input `rows` は、すべてのプロダクトの行。`now` は今の時刻。`onPhone` は、スマホの入口から開いたか。`failed` は、読み直せなかったプロダクトがあるか。
+ * @param input `rows` は、すべてのプロダクトの行。`now` は今の時刻。`onPhone` は、デバイスの入口から開いたか。`failed` は、読み直せなかったプロダクトがあるか。
  */
 export function scheduledCheckListModel(input: {
   readonly rows: readonly ProductScheduledCheckRow[];

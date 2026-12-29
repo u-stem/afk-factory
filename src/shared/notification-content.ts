@@ -1,7 +1,7 @@
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 import { scheduledCheckPath } from "@/shared/scheduled-check-path";
 
-/** 通知に出す内容。Mac の画面のブラウザの通知と、スマホへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どのタスクか、いつから起きているかを出す。 */
+/** 通知に出す内容。Mac の画面のブラウザの通知と、デバイスへの通知が使う。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どのタスクか、いつから起きているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
@@ -56,7 +56,7 @@ function urlOf(entry: AttentionEntry): string {
   if (entry.kind === "scheduled_check_stopped") {
     return scheduledCheckPath(entry);
   }
-  if (entry.kind === "phone_registered") return "/settings/phones";
+  if (entry.kind === "phone_registered") return "/settings/devices";
   if (entry.kind === "internal_error_surge") return "/stats/failures";
   // 残りの種類は、どれも1つのタスクを指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||
@@ -66,9 +66,9 @@ function urlOf(entry: AttentionEntry): string {
 }
 
 /**
- * 人の出番から、スマホへの通知に出す内容を決める。
+ * 人の出番から、デバイスへの通知に出す内容を決める。
  *
- * スマホの画面は、設定のうち「全般」しか持たない(`MacOnlyPage`)。設定の中を開く通知は、代わりに一覧を開く。
+ * デバイスの画面は、設定のうち「全般」しか持たない(`MacOnlyPage`)。設定の中を開く通知は、代わりに一覧を開く。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -90,7 +90,7 @@ export function phoneNotificationContent(
 /**
  * 通知を入れた直後に出す、試しの通知の内容。
  *
- * macOS の設定で Chrome の通知が止められていても、ページからは分からない。スマホへの通知も、届いたかは Mac から分からない。
+ * macOS の設定で Chrome の通知が止められていても、ページからは分からない。デバイスへの通知も、届いたかは Mac から分からない。
  * 入れた直後に1つ出して、届くかを、利用者に見てもらう。
  * 人の出番ではないので、`attention` にも、知らせ済みの印にも入れない。
  *

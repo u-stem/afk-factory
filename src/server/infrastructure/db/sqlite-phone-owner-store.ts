@@ -8,7 +8,7 @@ const ONLY_ID = 1;
  * SQLite に保存する `PhoneOwnerStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns スマホの入口の持ち主の保存先。
+ * @returns デバイスの入口の持ち主の保存先。
  */
 export function createSqlitePhoneOwnerStore(db: AppDatabase): PhoneOwnerStore {
   return {

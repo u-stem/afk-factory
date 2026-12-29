@@ -48,7 +48,7 @@ const FALLBACK_MESSAGE = "Request Failed";
 
 /** `createApi` に渡す選択。 */
 type ApiOptions = {
-  /** 要求の検査。省くと、この Mac の画面の検査(`requestGuard`)である。スマホの入口だけが、自分の検査を渡す。 */
+  /** 要求の検査。省くと、この Mac の画面の検査(`requestGuard`)である。デバイスの入口だけが、自分の検査を渡す。 */
   readonly guard?: MiddlewareHandler;
   /**
    * アクセスキーを確かめる関数。渡すと、サインインの2つのルートを除くすべての要求に、鍵を求める。
@@ -77,7 +77,7 @@ type ApiOptions = {
 const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
 /**
- * ルートが投げた例外を、答えにする関数を作る。スマホの入口(`phone-api.ts`)も、同じものを使う。
+ * ルートが投げた例外を、答えにする関数を作る。デバイスの入口(`phone-api.ts`)も、同じものを使う。
  *
  * @param logError 想定外の例外を書く口。
  * @returns Hono の `onError` に渡す関数。
