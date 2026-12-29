@@ -62,9 +62,9 @@ const refuted = (
 });
 
 describe("refutationSkipReason", () => {
-  const { capUsd, answerUsd, reserveUsd, capMs, answerMs, reserveMs } =
+  const { leastUsd, answerUsd, reserveUsd, capMs, answerMs, reserveMs } =
     DESIGN_REFUTATION_LIMITS;
-  const budgetUsd = capUsd + answerUsd + reserveUsd;
+  const budgetUsd = leastUsd + answerUsd + reserveUsd;
   const timeMs = capMs + answerMs + reserveMs;
   const LIMITS = {
     refutation: DESIGN_REFUTATION_LIMITS,

@@ -1137,16 +1137,25 @@ describe("reviewBeforePullRequest", () => {
       await thrown(world.run());
 
       expect(world.opened.map((one) => one.options?.cap)).toEqual([
-        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
-        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
-        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
+        {
+          budgetUsd: PRE_PR_REVIEW_LIMITS.capUsd,
+          timeMs: PRE_PR_REVIEW_LIMITS.capMs,
+        },
+        {
+          budgetUsd: PRE_PR_REVIEW_LIMITS.capUsd,
+          timeMs: PRE_PR_REVIEW_LIMITS.capMs,
+        },
+        {
+          budgetUsd: PRE_PR_REVIEW_LIMITS.capUsd,
+          timeMs: PRE_PR_REVIEW_LIMITS.capMs,
+        },
       ]);
     });
 
     test("ends the third entry at the cap that two interrupted entries already used up", async () => {
       const world = setUp({
         enforceCap: true,
-        spend: { costUsd: 0.9, activeMs: 60_000 },
+        spend: { costUsd: 1.9, activeMs: 60_000 },
         interrupt: true,
       });
       await thrown(world.run());

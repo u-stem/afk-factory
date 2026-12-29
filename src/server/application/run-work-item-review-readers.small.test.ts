@@ -32,7 +32,8 @@ const AT = { runId: "run-1", headSha: HEAD };
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
 
 // 残りが足りないときの動きを確かめるために、全員が上限まで使うと足りない額にする。既定を変えても、確かめる中身を変えないため、既定は使わない。
-const TIGHT_TOTAL = { capUsd: 5, capMs: 20 * 60_000 };
+const TIGHT_TOTAL = { capUsd: 6, capMs: 22 * 60_000 };
+const READER_CAP = { capUsd: 2, capMs: 10 * 60_000 };
 
 const COMPLETED = {
   kind: "completed",
@@ -157,6 +158,7 @@ function setUp(
     methods: [{ name: "afk-review-security.md", content: "Look at our keys." }],
     stageLimits: {
       ...fakeContext(NOW).stageLimits,
+      prePrReview: READER_CAP,
       prePrReviewTotal: TIGHT_TOTAL,
       ...options.limits,
     },
@@ -302,7 +304,7 @@ describe("readChange with more aspects", () => {
 
     expect(
       world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
-    ).toEqual(["2.00", "2.00", "2.60", "2.80"]);
+    ).toEqual(["2.00", "2.50", "3.10", "3.80"]);
   });
 
   test("records what each reader spent", async () => {
@@ -484,7 +486,7 @@ describe("readChange with more aspects", () => {
   test("uses the findings as they are when too little is left for the coordinator", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
-      { ...THREE[1], costUsd: 2.6 },
+      { ...THREE[1], costUsd: 3.6 },
     ]);
 
     const result = await world.read();
@@ -498,8 +500,8 @@ describe("readChange with more aspects", () => {
   test("plans fewer readers when the run has little left", async () => {
     // 指摘の直しと PR の文の分(2ドルと20分)を除くと、いつもの読み手と、まとめ役と、足した1人の分だけが残る。
     const planned = [
-      { budgetLeft: 2 + 1 + 0.9 * 2 },
-      { timeLeft: (20 + 3 + 1.4 * 2) * 60_000 },
+      { budgetLeft: 2 + 2 + 0.9 * 2 },
+      { timeLeft: (20 + 5 + 1.4 * 2) * 60_000 },
     ].map(async (left) => {
       const world = setUp([], left);
       await world.read();
@@ -515,7 +517,7 @@ describe("readChange with more aspects", () => {
   test("plans more readers when the cap of the fix was lowered", async () => {
     // 直しに残す分が1.5米ドルから0.5米ドルに減るので、既定では2人の残りで、3人になる。
     const world = setUp([], {
-      budgetLeft: 2 + 1 + 0.9 * 2,
+      budgetLeft: 2 + 2 + 0.9 * 2,
       limits: { prePrFix: { capUsd: 0.5, capMs: 15 * 60_000 } },
     });
 
@@ -525,18 +527,18 @@ describe("readChange with more aspects", () => {
   });
 
   test("has enough by default for four readers and the coordinator at their caps", async () => {
-    const { prePrReviewTotal } = fakeContext(NOW).stageLimits;
+    const { prePrReview, prePrReviewTotal } = fakeContext(NOW).stageLimits;
     const world = setUp(
       [
-        { ...THREE[0], costUsd: 2 },
-        { ...THREE[1], costUsd: 1.5 },
-        { ...THREE[2], costUsd: 1.5 },
-        { costUsd: 1.5 },
+        { ...THREE[0], costUsd: 4 },
+        { ...THREE[1], costUsd: 4 },
+        { ...THREE[2], costUsd: 4 },
+        { costUsd: 4 },
         coordinated(),
       ],
       {
         aspects: ["acceptance", "impact", "design", "ui", "security"],
-        limits: { prePrReviewTotal },
+        limits: { prePrReview, prePrReviewTotal },
       },
     );
 
@@ -544,7 +546,7 @@ describe("readChange with more aspects", () => {
 
     expect(
       world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
-    ).toEqual(["2.00", "3.50", "5.00", "6.50", "7.50"]);
+    ).toEqual(["4.00", "8.00", "12.00", "16.00", "18.00"]);
   });
 
   test("shares the total that was set among the readers", async () => {
@@ -557,14 +559,14 @@ describe("readChange with more aspects", () => {
       {
         limits: {
           prePrReview: { capUsd: 1.5, capMs: 8 * 60_000 },
-          prePrReviewTotal: { capUsd: 4, capMs: 20 * 60_000 },
+          prePrReviewTotal: { capUsd: 5, capMs: 22 * 60_000 },
         },
       },
     );
 
     await world.read();
 
-    // 4 - 2.3 - 1 = 0.7 では、3人目を起こさない。ほかのテストの5米ドルなら、起こす。
+    // 5 - 2.3 - 2 = 0.7 では、3人目を起こさない。ほかのテストの6米ドルなら、起こす。
     expect([
       world.outcomes().at(-1),
       world.opened[0]?.cap?.budgetUsd,
@@ -582,7 +584,7 @@ describe("readChange with more aspects", () => {
 
     await world.read();
 
-    // 5 - 2.8 - 1 = 1.2 が、3人目の残りである。
+    // 6 - 2.8 - 2 = 1.2 が、3人目の残りである。
     expect(world.opened[2]?.cap?.budgetUsd?.toFixed(2)).toBe("4.00");
   });
 
@@ -596,7 +598,7 @@ describe("readChange with more aspects", () => {
 
     await world.read();
 
-    // 全体の残り(1.2米ドルと3.5分)が、1人の上限(1.5米ドルと5分)より小さい。実行の残りは、十分にある。
+    // 全体の残り(1.2米ドルと3.5分)が、1人の上限(2米ドルと10分)より小さい。実行の残りは、十分にある。
     expect(world.opened[2]?.cap).toEqual({
       budgetUsd: expect.closeTo(2.8 + 1.2),
       timeMs: (13.5 + 3.5) * 60_000,
@@ -605,12 +607,12 @@ describe("readChange with more aspects", () => {
 
   test("says for the money and the time that the run narrowed the cap of an added reader", async () => {
     const world = setUp([...THREE, coordinated()], {
-      leftAfterFirst: { budgetUsd: 4.2, timeMs: 27 * 60_000 },
+      leftAfterFirst: { budgetUsd: 5.2, timeMs: 29 * 60_000 },
     });
 
     await world.read();
 
-    // 直しと PR の文(2米ドルと20分)と、まとめ役(1米ドルと3分)を引いた残りが、1人の上限(1.5米ドルと5分)より小さい。
+    // 直しと PR の文(2米ドルと20分)と、まとめ役(2米ドルと5分)を引いた残りが、1人の上限(2米ドルと10分)より小さい。
     expect(world.opened.slice(0, 2).map((one) => one?.cap?.runBound)).toEqual([
       undefined,
       ["budget", "time"],
@@ -625,7 +627,7 @@ describe("readChange with more aspects", () => {
     expect([
       world.outcomes().every((one) => one.endsWith("finished")),
       world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
-    ]).toEqual([true, ["6.00", "6.00", "6.60", "6.80"]]);
+    ]).toEqual([true, ["6.00", "6.50", "7.10", "7.80"]]);
   });
 
   test("opens the coordinator with what is left when a reader went a little over", async () => {
@@ -639,7 +641,7 @@ describe("readChange with more aspects", () => {
 
     expect(
       world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
-    ).toEqual(["2.00", "3.50", "5.00"]);
+    ).toEqual(["2.00", "4.00", "6.00"]);
   });
 
   test("uses the findings as they are when the coordinator fails", async () => {
@@ -710,7 +712,7 @@ describe("readChange with more aspects", () => {
       true,
       ["One", "Three", "Two"],
       // 止まった読み手と、その続きは、同じ上限を分け合う。
-      ["2.00", "2.00", "2.00", "3.00", "3.20"],
+      ["2.00", "2.50", "2.50", "3.50", "4.20"],
     ]);
   });
 });
@@ -732,7 +734,7 @@ describe("readChange after a pause", () => {
 
     await world.read();
 
-    // 前の2人の2.5に、3人目の上限1.5を足した値で、止まる前と同じである。
+    // 前の2人の2.5に、まとめ役の分を除いた残りの1.5を足した値で、止まる前と同じである。
     expect(
       world.opened.slice(2, 4).map((one) => one?.cap?.budgetUsd?.toFixed(2)),
     ).toEqual(["4.00", "4.00"]);
@@ -754,7 +756,7 @@ describe("readChange after a pause", () => {
       last?.outcome,
       last?.outcome !== "planned" && last?.costUsd.toFixed(2),
       world.opened.at(-1)?.cap?.budgetUsd?.toFixed(2),
-    ]).toEqual(["not_started", "0.30", "4.10"]);
+    ]).toEqual(["not_started", "0.30", "5.10"]);
   });
 
   test("goes on with the coordinator under the cap it had before the pause", async () => {
@@ -771,14 +773,14 @@ describe("readChange after a pause", () => {
     expect([
       world.opened.slice(2).map((one) => one?.cap?.budgetUsd?.toFixed(2)),
       world.readers.findCoordination(AT)?.costUsd.toFixed(2),
-    ]).toEqual([["4.50", "4.50"], "0.60"]);
+    ]).toEqual([["5.50", "5.50"], "0.60"]);
   });
 
   test("puts down what the coordinator spent before the pause when it is not opened again", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
       { ...THREE[1], costUsd: 1.5 },
-      stop(1.2),
+      stop(2.2),
     ]);
     await thrown(world.read());
 
@@ -786,7 +788,7 @@ describe("readChange after a pause", () => {
 
     expect(world.readers.findCoordination(AT)).toEqual({
       coordination: { outcome: "not_started" },
-      costUsd: expect.closeTo(1.2),
+      costUsd: expect.closeTo(2.2),
       activeMs: 1000,
     });
   });
@@ -944,7 +946,7 @@ describe("partialReviewLines", () => {
   test("names the stances that were not read, and the coordinator that did not finish", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
-      { ...THREE[1], costUsd: 2.6 },
+      { ...THREE[1], costUsd: 3.6 },
     ]);
     await world.read();
 

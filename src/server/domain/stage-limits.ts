@@ -3,6 +3,7 @@ import { MOCKUP_LIMITS } from "@/server/domain/design-mockup";
 import {
   DESIGN_REFUTATION_LIMITS,
   REFUTATION_ANSWER_LIMIT,
+  refutationNeed,
 } from "@/server/domain/design-refutation";
 import {
   GATE_DOCUMENT_NAMES,
@@ -12,7 +13,10 @@ import {
 } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { CLAIM_CHECK_LIMITS } from "@/server/domain/pr-claim-check";
-import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
+import {
+  PRE_PR_REVIEW_LIMITS,
+  prePrReviewNeed,
+} from "@/server/domain/pre-pr-review";
 import {
   PRE_PR_FIX_LIMITS,
   prePrFixNeed,
@@ -41,7 +45,7 @@ import {
  * - `refutation`: 設計の反証
  * - `refutationAnswer`: 反論への答え
  * - `mockup`: 画面の見本
- * - `prePrReview`: PR 前のレビューの読み手1人
+ * - `prePrReview`: PR 前のレビューの読み手1人。足した読み手も同じである
  * - `prePrReviewTotal`: PR 前のレビューを分けて読むときの、全体
  * - `prePrFix`: PR 前のレビューの指摘の直し
  * - `claimCheck`: PR の本文の主張の判定
@@ -219,7 +223,7 @@ export const STAGE_STARTS: readonly StageStart[] = [
   startOf(
     "refutation",
     [
-      { stage: "refutation", most: DESIGN_REFUTATION_LIMITS },
+      { stage: "refutation", most: refutationNeed(DESIGN_REFUTATION_LIMITS) },
       { stage: "refutationAnswer", most: REFUTATION_ANSWER_LIMIT },
     ],
     DESIGN_REFUTATION_LIMITS,
@@ -227,7 +231,7 @@ export const STAGE_STARTS: readonly StageStart[] = [
   startOf("mockup", [{ stage: "mockup", most: MOCKUP_LIMITS }], MOCKUP_LIMITS),
   startOf(
     "prePrReview",
-    [{ stage: "prePrReview", most: PRE_PR_REVIEW_LIMITS }],
+    [{ stage: "prePrReview", most: prePrReviewNeed(PRE_PR_REVIEW_LIMITS) }],
     PRE_PR_REVIEW_LIMITS,
   ),
   startOf(

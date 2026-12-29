@@ -115,18 +115,32 @@ export const OBJECTION_LIMITS = {
  * 反証と、反論への答えの、金額と時間の上限の既定と、予備。設計のセッションの上限(`DESIGN_LIMITS`)とは、別に持つ。
  * 上限は設定で変えられる(`stage-limits.ts`)。予備は設定にしない。
  *
- * - `capUsd` と `capMs`: 反証役のセッションの合計に掛ける。同じ読むだけの PR 前のレビューの実績(平均0.9米ドルと1.4分)から決めた
+ * - `capUsd` と `capMs`: 反証役のセッションの合計に掛ける。同じ読むだけの、PR 前のレビューの読み手1人と同じにする
+ * - `leastUsd`: 反証を始めるのに要る額。上限と同じ額にすると、浅い effort でも読める残りで、反証を見送るため
  * - `answerUsd` と `answerMs`: 設計のエージェントが、反論を読んで答え、設計を書き直す分に掛ける
  * - `reserveUsd` と `reserveMs`: 反証の後に、実装を始める分として、実行の残りに取っておく
  */
 export const DESIGN_REFUTATION_LIMITS = {
-  capUsd: 2,
+  capUsd: 4,
+  leastUsd: 2,
   capMs: 10 * 60_000,
   answerUsd: 1,
   answerMs: 5 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
 } as const;
+
+/**
+ * 反証を始めるのに要る金額と時間。答えの分と、後の予備は含まない。
+ *
+ * 効いている上限が、始めるのに要る額より小さければ、その上限である。上限を上げても、増えない。
+ *
+ * @param limit 反証の、効いている上限。
+ */
+export function refutationNeed(limit: StageLimit): StageLimit {
+  const { leastUsd, capMs } = DESIGN_REFUTATION_LIMITS;
+  return lesserLimit(limit, { capUsd: leastUsd, capMs });
+}
 
 /** 反論への答えの、上限の既定。 */
 export const REFUTATION_ANSWER_LIMIT: StageLimit = {
@@ -242,7 +256,7 @@ export type DesignRefutation =
  * 実装を始める分を残せないときは、反証を見送る。反証のために、書けた設計の実装を失わないためである。
  * 理由が両方に当たるときは、金額を先に返す。
  *
- * 要る額は、反証と答えのそれぞれの、効いている上限と既定の小さいほうに、予備を足した額である。上限を上げても、見送りは増えない。
+ * 要る額は、反証(`refutationNeed`)と答えのそれぞれの分に、予備を足した額である。上限を上げても、見送りは増えない。
  *
  * @param left 実行の金額と時間の残り。
  * @param limits 反証と、反論への答えの、効いている上限。
@@ -255,7 +269,7 @@ export function refutationSkipReason(
   return shortageOf(
     left,
     [
-      lesserLimit(limits.refutation, DESIGN_REFUTATION_LIMITS),
+      refutationNeed(limits.refutation),
       lesserLimit(limits.answer, REFUTATION_ANSWER_LIMIT),
     ],
     DESIGN_REFUTATION_LIMITS,

@@ -136,16 +136,29 @@ export function prePrReviewReasonText(reason: KnownReason): string {
 /**
  * PR 前のレビューの読み手1人の、金額と時間の上限の既定と、予備。上限は設定で変えられる(`stage-limits.ts`)。予備は設定にしない。
  *
- * `capUsd` と `capMs` は、レビューのセッションに掛ける上限で、実行の上限の内側で効く。
- * `reserveUsd` と `reserveMs` は、レビューの後に、PR の題と本文を書かせる分として、実行の残りに取っておく。
- * 実行の残りが、上限(既定より大きければ既定)と予備の合計に足りないときは、レビューしない(`prePrReviewSkipReason`)。
+ * - `capUsd` と `capMs`: 読み手1人のセッションに掛ける上限。どの読み手も同じで、実行の上限の内側で効く。金額は、effort を `xhigh` にしたレビューが途中で止まらない額にする(過去の5件の変更を読ませると、2.1米ドルから3.4米ドルだった)
+ * - `leastUsd`: 実行の残りがこれと予備に足りなければ、レビューしない。上限と同じ額にすると、浅い effort でも読める残りで、レビューを見送るため
+ * - `reserveUsd` と `reserveMs`: レビューの後に、PR の題と本文を書かせる分として、実行の残りに取っておく
  */
 export const PRE_PR_REVIEW_LIMITS = {
-  capUsd: 2,
+  capUsd: 4,
+  leastUsd: 2,
   capMs: 10 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
 } as const;
+
+/**
+ * レビューを始めるのに要る金額と時間。後の予備は含まない。
+ *
+ * 効いている上限が、始めるのに要る額より小さければ、その上限である。上限を上げても、増えない。
+ *
+ * @param limit 読み手1人の、効いている上限。
+ */
+export function prePrReviewNeed(limit: StageLimit): StageLimit {
+  const { leastUsd, capMs } = PRE_PR_REVIEW_LIMITS;
+  return lesserLimit(limit, { capUsd: leastUsd, capMs });
+}
 
 /**
  * PR 前のレビューを見送る理由を決める。
@@ -163,7 +176,7 @@ export function prePrReviewSkipReason(input: {
   if (input.empty) return "empty_diff";
   return shortageOf(
     input.left,
-    [lesserLimit(input.limit, PRE_PR_REVIEW_LIMITS)],
+    [prePrReviewNeed(input.limit)],
     PRE_PR_REVIEW_LIMITS,
   );
 }
