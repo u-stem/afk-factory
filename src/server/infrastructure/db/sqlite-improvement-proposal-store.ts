@@ -20,14 +20,14 @@ import {
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED: StatusChangeReason = "pr_merged";
 
-// 提案のタスクの、追加元。値は domain が決める(`WorkItemSource`)。
+// 再発防止のタスクの、追加元。値は domain が決める(`WorkItemSource`)。
 const IMPROVEMENT = "improvement";
 
 /**
  * SQLite に保存する `ImprovementProposalStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 改善の提案の元の失敗の保存先。
+ * @returns 再発防止の元の失敗の保存先。
  */
 export function createSqliteImprovementProposalStore(
   db: AppDatabase,
@@ -111,7 +111,7 @@ export function createSqliteImprovementProposalStore(
     },
 
     add({ item, proposal }) {
-      // タスクと記録は、1つのトランザクションで書く。記録のない提案のタスクが残ると、同じ失敗を、もう一度提案してしまうため。
+      // タスクと記録は、1つのトランザクションで書く。記録のない再発防止のタスクが残ると、同じ失敗で、もう一度足してしまうため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       db.transaction(
         (tx) => {

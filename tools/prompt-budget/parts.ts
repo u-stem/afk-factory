@@ -89,6 +89,5 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
 
 /** 名前が `Prompt` で終わるが、頼みの文を返さない export。値は、その理由である。 */
 export const NOT_PROMPTS: Readonly<Record<string, string>> = {
-  selectProposalsForPrompt:
-    "監査の頼みに載せる改善案を選ぶだけで、文を作らない",
+  selectProposalsForPrompt: "監査の頼みに載せる提案を選ぶだけで、文を作らない",
 };

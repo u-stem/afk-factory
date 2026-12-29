@@ -11,7 +11,7 @@ import type {
 import type { MetricsPeriod } from "@/server/domain/metrics";
 
 /**
- * 監査の指摘が挙げた、ファクトリーの改善案の台帳。
+ * 監査の指摘が挙げた、ファクトリーの提案の台帳。
  *
  * 数えた記録を書くのは、ここではない。監査の報告が確定する状態の変更が、同じトランザクションで書く(`StatusChange` の `auditSightings`)。
  * ここが書くのは、人が選ぶ扱い(`setTreatment`)だけである。案から足すタスクとその結びは、`AuditProposalLinkStore` が書く。

@@ -22,7 +22,7 @@ export type NavScreen = {
 export const NAV_SCREENS = {
   workItems: { to: "/", icon: ListTodoIcon, label: "タスク" },
   stats: { to: "/stats", icon: ChartColumnIcon, label: "統計" },
-  proposals: { to: "/proposals", icon: LightbulbIcon, label: "改善案" },
+  proposals: { to: "/proposals", icon: LightbulbIcon, label: "提案" },
   scheduledChecks: {
     to: SCHEDULED_CHECKS_PATH,
     icon: CalendarClockIcon,

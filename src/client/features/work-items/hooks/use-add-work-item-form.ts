@@ -103,7 +103,7 @@ const NO_DRAFT = {
  *
  * - `draft`: 通常のダイアログ。入力は下書きとして localStorage に残り、開くたびに戻る
  * - `seed`: 用意した入力から開くダイアログ。開くたびに `seed` から作り、閉じたら捨てる。`seed` は、開く前は undefined
- *   `destination` は、使える設定の行き先(`liveDestination`)。改善案からの入力だけが使う。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
+ *   `destination` は、使える設定の行き先(`liveDestination`)。提案からの入力だけが使う。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
  */
 export type AddOrigin =
   | { readonly kind: "draft" }
@@ -141,10 +141,10 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。
- *   改善案からの入力は、種別を、選べるなら「改善」にする(`createSeededForm`)。
+ *   提案からの入力は、種別を、選べるなら「改善」にする(`createSeededForm`)。
  *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。
- *   保存に成功したら、結ぶ改善案の番号(`seed.auditProposal`)を送る。
- *   監査の指摘からの入力は、種別を、選べるなら「不具合」にし、原因のタスクと、監査のタスクのプロダクトとリポジトリを選んで始める(`createDefectForm`)。改善案には結ばない。
+ *   保存に成功したら、結ぶ提案の番号(`seed.auditProposal`)を送る。
+ *   監査の指摘からの入力は、種別を、選べるなら「不具合」にし、原因のタスクと、監査のタスクのプロダクトとリポジトリを選んで始める(`createDefectForm`)。提案には結ばない。
  *   どちらも、種別が選べるかは、選んで始めるリポジトリで決める。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
@@ -355,7 +355,7 @@ export function useAddWorkItemForm(
   // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
   const afterAdded = (title: string, id: string) => {
     const message = addedMessage(title);
-    // 改善案の詳細から開いたときは、先に、その画面が一覧へ戻る。
+    // 提案の詳細から開いたときは、先に、その画面が一覧へ戻る。
     const leave = seed?.from === "proposal" ? seed.onAdded : undefined;
     return () => {
       // 読み直しに失敗しても、追加はできている。知らせる。
@@ -450,7 +450,7 @@ export function useAddWorkItemForm(
         startAfter: startAfterToSend(submitted.startAfter),
         // 欄が隠れていても、入力の値のまま送る。
         recording: submitted.recording,
-        // 改善案の詳細から足すときだけ、案に結ぶ。
+        // 提案の詳細から足すときだけ、案に結ぶ。
         ...(seed?.from === "proposal"
           ? { auditProposal: seed.auditProposal }
           : {}),

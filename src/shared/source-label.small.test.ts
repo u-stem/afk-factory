@@ -13,7 +13,7 @@ describe("sourceLabel", () => {
     ["MCP", "mcp", "MCP"],
     ["CLI", "cli", "CLI"],
     ["GitHub Issue", "github_issue", "GitHub の Issue"],
-    ["improvement proposal", "improvement", "改善の提案"],
+    ["improvement proposal", "improvement", "再発防止"],
     ["audit", "audit", "監査"],
   ] as const)("names the entry (%s)", (_case, source, label) => {
     expect(sourceLabel(source)).toBe(label);

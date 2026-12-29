@@ -153,9 +153,9 @@ function FixRow({ fix }: { fix: FixMark }) {
 }
 
 /**
- * 改善案の詳細の本文。案を挙げた監査が見つけた、起きた問題を並べる。
+ * 提案の詳細の本文。案を挙げた監査が見つけた、起きた問題を並べる。
  *
- * 見出しの下の題は改善案で、ここに並ぶのは問題である。取り違えないよう、それぞれの並びに名前を付ける。
+ * 見出しの下の題は提案で、ここに並ぶのは問題である。取り違えないよう、それぞれの並びに名前を付ける。
  * いちばん新しい問題は、説明まで開いたまま見せる。ほかの問題は、枠の中の行にし、押すと説明を開く。
  * 直した後にまた挙がった案では、行の間に、直した印を挟む。
  */
@@ -186,7 +186,7 @@ export function ProposalProblems({ view }: { view: ProblemsView }) {
         <section aria-labelledby={othersId} className="mt-10">
           <div className="flex items-baseline gap-2">
             <h2 id={othersId} className={SMALL_HEADING}>
-              同じ改善案で防げた、ほかの問題
+              同じ提案で防げた、ほかの問題
             </h2>
             <span className="text-sm text-muted-foreground tabular-nums">
               {count}

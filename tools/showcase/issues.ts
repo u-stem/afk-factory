@@ -1,5 +1,5 @@
 /**
- * ほかの入口から足したタスクの見本。GitHub の Issue、MCP の入口、改善の提案。
+ * ほかの入口から足したタスクの見本。GitHub の Issue、MCP の入口、再発防止。
  *
  * Issue から足したタスクは、サーバーが足すのと同じ保存先の書き込み(`addItem`)で、タスクと Issue の記録を一緒に足す。
  * 足したことの知らせ(Issue へのコメント)は、書き終えた形にする。サーバーが、見本のタスクのために、GitHub へ書かないため。
@@ -201,7 +201,7 @@ function seedLeftoverIssues(context: ShowcaseContext): void {
 }
 
 /**
- * GitHub の Issue と、MCP の入口と、改善の提案から足したタスクを足す。
+ * GitHub の Issue と、MCP の入口と、再発防止から足したタスクを足す。
  *
  * @param context 見本を書く道具。
  */
@@ -317,7 +317,7 @@ export function seedIntake(context: ShowcaseContext): void {
     agoMinutes: 60 * 9,
   });
 
-  // 同じ失敗が繰り返されて、ファクトリーが保留で足した、改善の提案。
+  // 同じ失敗が繰り返されて、ファクトリーが保留で足した、再発防止。
   const improvement = context.newItem("improvement", {
     title: "検証 test の失敗が、acme/store-api で繰り返されている",
     kind: "chore",

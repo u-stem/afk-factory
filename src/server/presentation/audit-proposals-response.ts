@@ -4,7 +4,7 @@ import type {
 } from "@/server/domain/audit-proposal";
 
 /**
- * 監査の改善案の一覧を、画面の API の応答の形にする。
+ * 監査の提案の一覧を、画面の API の応答の形にする。
  *
  * 時刻は ISO の文字列にする。案の題は、監査のエージェントが書いた文である。
  * `workItem` は、案に結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。
@@ -46,7 +46,7 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
 }
 
 /**
- * 監査の改善案1つの詳細を、画面の API の応答の形にする。
+ * 監査の提案1つの詳細を、画面の API の応答の形にする。
  *
  * 時刻は ISO の文字列にする。題と、指摘の文(`text`)は、監査のエージェントが書いた文である。
  * `workItem.finishedAt` は、画面が、直した時を、指摘の並びの中に示すのに使う。

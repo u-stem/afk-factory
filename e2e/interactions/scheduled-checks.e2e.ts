@@ -545,7 +545,7 @@ test("the sidebar and the command palette open the checks of every product", asy
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/proposals`, "改善案");
+  await openScreen(page, `${factory.url}/proposals`, "提案");
   const link = page.getByRole("link", { name: "点検", exact: true });
   await link.click();
   await expect(
@@ -561,7 +561,7 @@ test("the sidebar and the command palette open the checks of every product", asy
     /^点検できませんでした。入（/,
   );
 
-  await openScreen(page, `${factory.url}/proposals`, "改善案");
+  await openScreen(page, `${factory.url}/proposals`, "提案");
   // テストのブラウザは、Windows の Chrome を名乗る。
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "検索と操作" });

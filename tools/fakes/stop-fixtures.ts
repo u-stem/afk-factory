@@ -3,7 +3,7 @@
  *
  * store-api のタスクで、検証(`false`)が通らない。
  * 1回目の呼び出しで金額の上限に近い費用を使い、残りの金額が足りず、直しを始めずに入力待ちになる。
- * 同じ失敗が繰り返されると、改善の提案が足される(`e2e/pipeline/watchers.e2e.ts`)。
+ * 同じ失敗が繰り返されると、再発防止が足される(`e2e/pipeline/watchers.e2e.ts`)。
  */
 
 export const CHECKS_REPEAT = {

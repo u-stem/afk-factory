@@ -75,7 +75,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   reportedInvestigationLimit: written("auto-run", "| 確認待ちの調査の上限 "),
   improvementOpenItemLimit: written(
     "auto-run",
-    "「終わっていない改善の提案の数」",
+    "「終わっていない再発防止の数」",
   ),
   auditOpenItemLimit: written("auto-run", "「終わっていない監査の数」"),
   auditDailySampleLimit: written("auto-run", "「監査の抜き取りの1日の数」"),

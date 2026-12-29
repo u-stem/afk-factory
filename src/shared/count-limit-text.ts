@@ -21,7 +21,7 @@ export const COUNT_LIMIT_TEXTS = {
   pullRequestOpenItemLimit: { title: "PR から足せる数", unit: "件" },
   reportedInvestigationLimit: { title: "確認待ちの調査の上限", unit: "件" },
   improvementOpenItemLimit: {
-    title: "終わっていない改善の提案の数",
+    title: "終わっていない再発防止の数",
     unit: "件",
   },
   auditOpenItemLimit: { title: "終わっていない監査の数", unit: "件" },

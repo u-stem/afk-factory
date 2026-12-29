@@ -26,7 +26,7 @@ import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import type { AuditProposalDetail } from "@/shared/api-types";
 
 /**
- * 改善案1つの詳細。題は直し方で、本文に、起きた問題を並べる。読んでから、タスクにするか、見送るかを決める。
+ * 提案1つの詳細。題は直し方で、本文に、起きた問題を並べる。読んでから、タスクにするか、見送るかを決める。
  *
  * 組み立ては、タスクの詳細と同じである。広い幅では、操作を上の帯の右に、案の事実を右の欄に置く。
  * スマホの幅では、操作を下の帯の上に浮かせ、案の事実を見出しの下の札にする。
@@ -58,7 +58,7 @@ export function ProposalPage({
   });
   const commands = useMemo<PageCommandGroup>(
     () => ({
-      heading: "この改善案",
+      heading: "この提案",
       commands: actionsOf(section).map((action) => ({
         id: action,
         label: PROPOSAL_ACTION_LABELS[action],
@@ -93,7 +93,7 @@ export function ProposalPage({
         <ProposalProblems view={problemsOf(proposal, now)} />
       </div>
       {onPhone && (
-        <FloatingActions label="この改善案の操作">
+        <FloatingActions label="この提案の操作">
           <ProposalActionButtons actions={actions} control={control} floating />
         </FloatingActions>
       )}

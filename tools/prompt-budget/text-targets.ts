@@ -117,7 +117,7 @@ function auditFindingsOf(
   ];
 }
 
-// いまある改善案。ないとき、あるとき、直した案だけのとき、件数の上限で省くとき。
+// いまある提案。ないとき、あるとき、直した案だけのとき、件数の上限で省くとき。
 // 直した案の一覧は、残りの枠に入るときだけ載る。ほかの案と並べると、載るかどうかが見本の文の長さで変わるので、分けて測る。
 function proposalsOf({
   word,
@@ -240,7 +240,7 @@ function* audits(sample: Sample): Iterable<string> {
   }
 }
 
-// 改善案から作る下書き。指摘は、読めたものと読めないものを、1件ずつまで並べる。
+// 提案から作る下書き。指摘は、読めたものと読めないものを、1件ずつまで並べる。
 function* proposalDrafts(sample: Sample): Iterable<string> {
   const { word, number, date } = sample;
   // 引用は区切りの外に出る。途中で切れた見本の値が残らないように、値の後ろの空白で、上限を超えさせる。

@@ -708,7 +708,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   ci_repair: "CI の修正",
   post_merge: "マージの後の見張り",
   scheduled_check: "点検",
-  improvement_proposal: "改善の提案",
+  improvement_proposal: "再発防止",
   merged_audit: "マージした PR の監査",
   model_review: "モデルの見直し",
   update: "更新",

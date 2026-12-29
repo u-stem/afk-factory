@@ -54,7 +54,7 @@ const CAUSE: WorkItem = {
 
 // 時刻が固定の Clock と、決まった順に ID を返す IdGenerator で組み立てる。
 // `others` は、ID で引けるタスク。原因のタスクを引くのに使う。
-// `knownProposals` は、実在する改善案の番号。結びを書いたタスクは `linked` に並ぶ。
+// `knownProposals` は、実在する提案の番号。結びを書いたタスクは `linked` に並ぶ。
 function setUp(
   others: readonly WorkItem[] = [],
   knownProposals: readonly number[] = [],

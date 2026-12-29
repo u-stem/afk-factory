@@ -16,11 +16,7 @@ const AUDIT = {
   repository: "acme/web",
 } as const;
 
-const HEAD = [
-  "防げた段: レビュー",
-  "直す所: プロダクトのコード",
-  "改善案: なし",
-];
+const HEAD = ["防げた段: レビュー", "直す所: プロダクトのコード", "提案: なし"];
 
 function finding(
   overrides: {
@@ -105,11 +101,7 @@ describe("productFindingOf", () => {
   });
 
   test("accepts the three lines in any order with full-width colons", () => {
-    const head = [
-      "改善案：なし",
-      "直す所：プロダクトのコード",
-      "防げた段：実装",
-    ];
+    const head = ["提案：なし", "直す所：プロダクトのコード", "防げた段：実装"];
 
     expect(productFindingOf(finding({ head }))).toBeDefined();
   });
@@ -122,7 +114,7 @@ describe("productFindingOf", () => {
   });
 
   test("takes a finding that is to be fixed on both sides", () => {
-    const head = ["防げた段: レビュー", "直す所: 両方", "改善案: なし"];
+    const head = ["防げた段: レビュー", "直す所: 両方", "提案: なし"];
 
     expect(productFindingOf(finding({ head }))).toBeDefined();
   });
@@ -131,7 +123,7 @@ describe("productFindingOf", () => {
     ["the factory", "ファクトリーの仕組み"],
     ["an unknown word", "コード"],
   ])("gives nothing for a finding that is to be fixed in %s", (_case, to) => {
-    const head = ["防げた段: レビュー", `直す所: ${to}`, "改善案: なし"];
+    const head = ["防げた段: レビュー", `直す所: ${to}`, "提案: なし"];
 
     expect(productFindingOf(finding({ head }))).toBeUndefined();
   });
@@ -152,7 +144,7 @@ describe("productFindingOf", () => {
     [
       "the proposal has no known form",
       finding({
-        head: [HEAD[0] ?? "", HEAD[1] ?? "", "改善案: あとで"],
+        head: [HEAD[0] ?? "", HEAD[1] ?? "", "提案: あとで"],
       }),
     ],
   ])("gives nothing for an unreadable finding (%s)", (_case, unreadable) => {

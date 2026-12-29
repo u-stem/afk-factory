@@ -27,7 +27,7 @@ import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
  * - `issueOpenItemLimit`: Issue から足した、終わっていないタスクの数
  * - `pullRequestOpenItemLimit`: PR から足した、終わっていないレビューのタスクの数
  * - `reportedInvestigationLimit`: 確認待ちの調査の数
- * - `improvementOpenItemLimit`: 終わっていない改善の提案の数
+ * - `improvementOpenItemLimit`: 終わっていない再発防止の数
  * - `auditOpenItemLimit`: 終わっていない監査の数
  * - `auditDailySampleLimit`: 監査の抜き取りの、1日の数
  */

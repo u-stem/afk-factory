@@ -612,7 +612,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/reference/safety.md",
-    `終わっていない提案は、初めは${IMPROVEMENT_OPEN_ITEM_LIMIT}件までです`,
+    `終わっていない再発防止のタスクは、初めは${IMPROVEMENT_OPEN_ITEM_LIMIT}件までです`,
   ],
   [
     "docs/reference/safety.md",

@@ -2,7 +2,7 @@
  * 離席と「おかえり」の画面の見本。終えた離席を1つ足す。
  *
  * 画面(`/welcome-back`)の4つの番(PR の危険度が高いものと低いもの、入力待ち、失敗)と、
- * 進んだこと(完了が4件、マージ後の CI 待ちが2件)と、4つのお知らせ(利用の上限、更新、改善案、点検)がそろう形にする。
+ * 進んだこと(完了が4件、マージ後の CI 待ちが2件)と、4つのお知らせ(利用の上限、更新、提案、点検)がそろう形にする。
  * 番のタスクは、見本がすでに足したタスクを使う。進んだタスクは、離席の間に動いた形で、新しく足す。
  * 離席の間の移り変わりは、状態の履歴の番号の範囲で決まるので、足す前の最大の番号を、離席の始めに記録する。
  * 離席の中の動きは、今から遡る分で書く。離席は、2時間41分である。
@@ -114,13 +114,13 @@ const SCHEDULED_CHECKS = [
 const START_TAG = "v0.21.0";
 const END_TAG = "v0.22.0";
 
-// 離席の間にできた、扱いが決まっていない改善案の、できた時刻(今から遡る分)。
+// 離席の間にできた、扱いが決まっていない提案の、できた時刻(今から遡る分)。
 const PROPOSAL_AGO = 90;
 
 /**
  * 終えた離席を1つ足す。
  *
- * @param context 見本を書く道具。番のタスクと、改善案が、足してあること。
+ * @param context 見本を書く道具。番のタスクと、提案が、足してあること。
  */
 export function seedAway(context: ShowcaseContext): void {
   const { db, ago, addItem, addRun, move, itemId } = context;
@@ -177,7 +177,7 @@ export function seedAway(context: ShowcaseContext): void {
   }
   const lastChangeId = maxStatusChangeIdIn(db);
 
-  // 離席の間にできた、扱いが決まっていない改善案を1つ作る。見本がすでに持つ、未決の案のできた時刻を、離席の間に動かす。
+  // 離席の間にできた、扱いが決まっていない提案を1つ作る。見本がすでに持つ、未決の案のできた時刻を、離席の間に動かす。
   const proposal = db
     .select({ number: auditProposals.number })
     .from(auditProposals)

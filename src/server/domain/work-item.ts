@@ -72,7 +72,7 @@ export const WORK_ITEM_STATUSES = [
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューのタスクとして足した
- * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留のタスクとして足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しのタスクも含む(`model-review.ts`)
+ * - `improvement`: 再発防止。同じ失敗が繰り返されたときに、ファクトリーが保留のタスクとして足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しのタスクも含む(`model-review.ts`)
  * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査のタスクとして足した(`merged-audit.ts`)
  * - `scheduled_check`: 点検。人が認めたコマンドが見つけた問題を、ファクトリーが足した(`scheduled-check-item.ts`)
  */
@@ -462,8 +462,8 @@ export type NewWorkItem = {
    * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
-   * ファクトリーが選ぶのは、`routesPattern` のタスクだけである。GitHub の PR、改善の提案、監査から足したタスクと、設計から分けたサブタスクは、選ばれない。
-   * MCP の入口、GitHub の Issue と PR、改善の提案、点検から足したタスクと、人が選ばずに足したタスクは、足した時点では null である。
+   * ファクトリーが選ぶのは、`routesPattern` のタスクだけである。GitHub の PR、再発防止、監査から足したタスクと、設計から分けたサブタスクは、選ばれない。
+   * MCP の入口、GitHub の Issue と PR、再発防止、点検から足したタスクと、人が選ばずに足したタスクは、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly pattern?: FlowPattern | null;
@@ -997,7 +997,7 @@ type EditedWorkItem = Pick<
   readonly entry?: "human" | "mcp";
 };
 
-// 改善の提案(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
+// 再発防止(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
 // 人が読んで承認する文と、監査の見方を決める文を、呼んだ Claude に書き換えさせないため。
 // `returnPatternToFactory` は、どのタスクでも `returnPatternErrors` が断る。
 function mcpFactoryItemRefusals(

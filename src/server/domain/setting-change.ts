@@ -23,7 +23,7 @@ export type SettingChangeEntry = (typeof SETTING_CHANGE_ENTRIES)[number];
 
 /**
  * 設定の値。ファクトリー全体の設定の項目は、真偽、数、文字のどれかである。
- * ただし、改善案のタスクの行き先(`auditItemDestination`)は、文字だけを持つ組で表す。
+ * ただし、提案のタスクの行き先(`auditItemDestination`)は、文字だけを持つ組で表す。
  * 拡張リポジトリとリポジトリの行と、点検の流し方も、文字だけを持つ組で表す。
  */
 export type SettingValue =

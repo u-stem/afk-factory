@@ -59,7 +59,7 @@ const REPEATED: readonly FailedRun[] = Array.from(
 type Options = {
   runs?: readonly FailedRun[];
   open?: number;
-  /** 終わっていない提案の数の上限。省くと、既定。 */
+  /** 終わっていない再発防止のタスクの数の上限。省くと、既定。 */
   openLimit?: number;
   records?: readonly ProposalRecord[];
   merged?: number;

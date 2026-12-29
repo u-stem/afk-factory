@@ -134,7 +134,7 @@ describe("proposalListModel", () => {
   });
 
   test.each([
-    [true, "監査が挙げた改善案はありません。"],
+    [true, "監査が挙げた提案はありません。"],
     [false, "マージした PR の監査が切になっています。"],
   ])("says why nothing is listed when the audit is %p", (enabled, text) => {
     expect(proposalListModel({ proposals: [], enabled })).toEqual({

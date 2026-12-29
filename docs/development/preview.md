@@ -360,7 +360,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 画像と、取り込めなかった記録があるタスクは、`/items/:with-images` にある
   - 1枚も取り込めなかったタスクは、`/items/:images-failed` にある
 - ほかの入口から足したタスク
-  - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査、点検
+  - GitHub の Issue、PR のレビュー、MCP の入口、再発防止、監査、点検
   - 点検が足したタスクは2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
 - 点検（`tools/showcase/products.ts`）
   - 見るのは、`/scheduled-checks` である
@@ -411,7 +411,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 「進んだこと」は6件である
     - 完了が4件、マージ後の CI 待ちが2件
     - 離れている間に動いた形で、新しいタスクを足す
-  - 「お知らせ」は、利用の上限、更新、改善案、点検の4つである
+  - 「お知らせ」は、利用の上限、更新、提案、点検の4つである
     - 点検の件数は、行を見せるための値で、`/scheduled-checks` の結果とは合わない
   - 見るのは、`/welcome-back` と、⌘K の「前回の離席」である
 - 設定の「全般」の「データの場所」の行
@@ -419,7 +419,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 量とディスクの空きは、その場で測った本物の値である
   - 見本は、複製と実行の出力のファイルを持つので、データのフォルダの量も値が出る
   - 「計測中」は、短い間しか見えない
-- 統計と改善案の数字になる、過去の PR とレビューと監査
+- 統計と提案の数字になる、過去の PR とレビューと監査
   - 統計の「モデル」のタブの、モデルを呼んだ記録も足す
 - 統計の「失敗」のタブに出る、内部エラーと起動の記録
   - 足すコードは、`tools/showcase/failure-fixtures.ts` である

@@ -24,13 +24,13 @@ test("the bar moves between the screens and marks the shown one", async ({
 }) => {
   await openScreen(page, "/", "タスク");
   const items = bar(page).getByRole("link", { name: "タスク" });
-  const proposals = bar(page).getByRole("link", { name: "改善案" });
+  const proposals = bar(page).getByRole("link", { name: "提案" });
   await expect(items).toHaveAttribute("aria-current", "page");
 
   await proposals.click();
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "改善案" }),
+    page.getByRole("heading", { level: 1, name: "提案" }),
   ).toBeFocused();
   await expect(proposals).toHaveAttribute("aria-current", "page");
   await expect(items).not.toHaveAttribute("aria-current");
@@ -58,7 +58,7 @@ test("the mark of the shown screen slides inside the bar, also from a scrolled s
       }),
   );
 
-  await bar(page).getByRole("link", { name: "改善案" }).click();
+  await bar(page).getByRole("link", { name: "提案" }).click();
 
   const seen = await tops;
   expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(8);
@@ -79,7 +79,7 @@ test("the bar holds only the ways to other screens", async ({ page }) => {
 
   await expect(bar(page).getByRole("listitem")).toHaveText([
     "タスク",
-    "改善案",
+    "提案",
     "メニュー",
   ]);
 });

@@ -36,30 +36,30 @@ function isAction(word: string): word is Action {
 // 「対応する」は、タスクを作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
 const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
   open: undefined,
-  accepted: "次の監査の頼みの文で、案の一覧の先頭に載ります。",
+  accepted: "次の監査の頼みの文で、提案の一覧の先頭に載ります。",
   dismissed:
     "次の監査の頼みの文に載せません。同じ題が挙がったら、回数だけ増えます。",
 };
 
-// 「対応する」にしたが、タスクを作らなかったときの助言。作るのは、設定に行き先があり、案に生きているタスクがないときだけである。
+// 「対応する」にしたが、タスクを作らなかったときの助言。作るのは、設定に行き先があり、提案に生きているタスクがないときだけである。
 const NO_ITEM_ADVICE =
-  "タスクは、この操作では作っていません。作るのは、設定の「改善案のタスクの行き先」があり、案に生きているタスクがないときです。";
+  "タスクは、この操作では作っていません。作るのは、設定の「提案のタスクの行き先」があり、提案に生きているタスクがないときです。";
 
 const PROPOSAL_REF = /^#?(\d+)$/;
 
-// 案の番号。`3` と `#3` のどちらも受ける。タスクの番号(`AFK-3`)とは、別の番号である。そのような案があるかは、サーバーの答えで決まる。
+// 提案の番号。`3` と `#3` のどちらも受ける。タスクの番号(`AFK-3`)とは、別の番号である。そのような提案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
   const match = PROPOSAL_REF.exec(text);
   if (match?.[1] === undefined) {
     throw usageError(
-      `案の番号を読めません: ${excerpt(text)}`,
+      `提案の番号を読めません: ${excerpt(text)}`,
       "整数を書いてください（例: 3 か #3）。",
     );
   }
   return Number(match[1]);
 }
 
-// 扱いを変える。案の番号は、期間にかかわらず、いまある案を指す。
+// 扱いを変える。提案の番号は、期間にかかわらず、いまある提案を指す。
 async function setTreatment(
   action: Action,
   numberText: string | undefined,
@@ -75,7 +75,7 @@ async function setTreatment(
   ) {
     throw usageError(
       "--since と --until は、扱いを変えるときは使えません。",
-      "案の番号は、期間にかかわらず、いまある案を指します。",
+      "提案の番号は、期間にかかわらず、いまある提案を指します。",
     );
   }
   const number = readNumber(numberText);
@@ -83,8 +83,8 @@ async function setTreatment(
   const result = await context.api.setAuditProposalTreatment(number, treatment);
   if (result.kind === "not_found") {
     throw failure(
-      `案 #${number} は見つかりません。`,
-      "afkctl audits で、案の番号を確かめてください。",
+      `提案 #${number} は見つかりません。`,
+      "afkctl audits で、提案の番号を確かめてください。",
     );
   }
   if (result.kind === "invalid") {
@@ -101,12 +101,12 @@ async function setTreatment(
   }
   printSuccess(
     context,
-    `案 #${number} の扱いを「${AUDIT_TREATMENT_LABELS[treatment]}」にしました。`,
+    `提案 #${number} の扱いを「${AUDIT_TREATMENT_LABELS[treatment]}」にしました。`,
   );
   if (workItem !== undefined) {
     printSuccess(
       context,
-      `案 #${number} のタスク ${workItemRef(workItem.number)} を作りました。`,
+      `提案 #${number} のタスク ${workItemRef(workItem.number)} を作りました。`,
     );
   }
   const advice = ADVICE[treatment];
@@ -136,8 +136,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const proposal = report.proposals.find((entry) => entry.number === number);
   if (proposal === undefined) {
     throw failure(
-      `案 #${number} は、この期間に見つかりません。`,
-      "afkctl audits で、この期間の案の番号を確かめてください。",
+      `提案 #${number} は、この期間に見つかりません。`,
+      "afkctl audits で、この期間の提案の番号を確かめてください。",
     );
   }
   if (context.json) return printJson(context, proposal);
@@ -149,15 +149,15 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const auditsCommand: CommandSpec = {
   name: "audits",
   group: "ファクトリー",
-  summary: "監査が挙げた改善案を見る。扱いを選ぶ",
+  summary: "監査が挙げた提案を見る。扱いを選ぶ",
   positionals: [
     {
       name: "番号|accept|dismiss|reopen",
       optional: true,
       candidates: [
-        { value: "accept", note: "案を、対応するにする" },
-        { value: "dismiss", note: "案を、見送るにする" },
-        { value: "reopen", note: "案を、未決に戻す" },
+        { value: "accept", note: "提案を、対応するにする" },
+        { value: "dismiss", note: "提案を、見送るにする" },
+        { value: "reopen", note: "提案を、未決に戻す" },
       ],
     },
     { name: "番号", optional: true },
@@ -168,15 +168,15 @@ export const auditsCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl audits", "改善案を、挙げられた回数の多い順に見る"],
-    ["afkctl audits 3", "案 #3 を挙げた監査と、見直した PR を見る"],
+    ["afkctl audits", "提案を、挙げられた回数の多い順に見る"],
+    ["afkctl audits 3", "提案 #3 を挙げた監査と、見直した PR を見る"],
     [
       "afkctl audits --since 2026-12-01 --until 2026-12-06",
       "期間を決めて見る。日付は日本時間",
     ],
-    ["afkctl audits accept 3", "案 #3 に対応すると決める"],
-    ["afkctl audits dismiss 3", "案 #3 を見送る"],
-    ["afkctl audits reopen 3", "案 #3 を未決に戻す"],
+    ["afkctl audits accept 3", "提案 #3 に対応すると決める"],
+    ["afkctl audits dismiss 3", "提案 #3 を見送る"],
+    ["afkctl audits reopen 3", "提案 #3 を未決に戻す"],
   ],
   run,
 };

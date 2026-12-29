@@ -57,7 +57,7 @@ export const AUTO_UPDATE_INTERVAL_HOURS = [0, 1, 3, 6, 12, 24] as const;
 type AutoUpdateIntervalHours = (typeof AUTO_UPDATE_INTERVAL_HOURS)[number];
 
 /**
- * 改善案から作るタスクの行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
+ * 提案から作るタスクの行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
  *
  * プロダクトが消えるか、リポジトリが外れたら、使う場面では行き先がないものとして扱う(`resolveAuditItemDestination`)。
  */
@@ -152,7 +152,7 @@ export type FactorySettings = LimitSettings & {
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
-   * 改善案を「対応する」にしたときに、タスクを作る行き先。null なら作らない(人が案の詳細から足す)。既定は null。
+   * 提案を「対応する」にしたときに、タスクを作る行き先。null なら作らない(人が案の詳細から足す)。既定は null。
    * 監査は、ファクトリー自身のコードも、プロダクトの拡張リポジトリも読めない。案を直す先は、監査の側からは決められないので、人が決める。
    * 拡張リポジトリは、タスクのリポジトリに選べないので、行き先にできない。
    * 新しいモデルが動いたときの、指示を見直すタスクも、この行き先に足す(`model-review.ts`)。null の間は足さない。

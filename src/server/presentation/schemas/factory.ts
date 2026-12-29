@@ -32,7 +32,7 @@ export const factorySettingsBody = z
     parallelRuns: z.unknown().optional(),
     parallelWrites: z.unknown().optional(),
     issueLabelPrefix: z.unknown().optional(),
-    // 改善案のタスクの行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
+    // 提案のタスクの行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
     auditItemDestination: z.unknown().optional(),
     // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
     agentModel: z.unknown().optional(),

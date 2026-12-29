@@ -187,7 +187,7 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
       return {
         key: "proposal",
         kind: "proposal",
-        title: `新しい改善案が${notice.count}件あります`,
+        title: `新しい提案が${notice.count}件あります`,
         note: undefined,
         target: "proposals",
       };

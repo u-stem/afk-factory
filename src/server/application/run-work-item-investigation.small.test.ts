@@ -271,7 +271,7 @@ type Options = {
   /** リポジトリの拡張の指示。省くと、なし。 */
   repositoryInstructions?: StageExtensions["instructions"];
   repositoryMethods?: StageExtensions["methods"];
-  /** いまある改善案の番号。省くと、なし。 */
+  /** いまある提案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
@@ -295,7 +295,7 @@ function setUp(options: Options = {}) {
   const productReads: (readonly [string, string])[] = [];
   const repositoryReads: (readonly [string, string])[] = [];
   const logged: unknown[] = [];
-  // 状態と同じ変更で渡された、指摘が改善案に当たった記録。状態の変更ごとに1つ。渡さなかった変更は undefined。
+  // 状態と同じ変更で渡された、指摘が提案に当たった記録。状態の変更ごとに1つ。渡さなかった変更は undefined。
   const sightings: (readonly AuditSighting[] | undefined)[] = [];
   const unreadables: (number | undefined)[] = [];
   const logs: string[] = [];
@@ -999,7 +999,7 @@ describe("an investigation", () => {
       ) {
         return {
           title: options.title ?? "【中】 A boundary is not checked",
-          body: `${options.head ?? FACTORY}\n改善案: ${proposal}\n\nThe check is missing.`,
+          body: `${options.head ?? FACTORY}\n提案: ${proposal}\n\nThe check is missing.`,
           references: ["src/a.ts:1"],
         };
       }
@@ -1132,7 +1132,7 @@ describe("an investigation", () => {
           [
             {
               ...finding("#4"),
-              body: `${FACTORY}\n改善案: #4\n\n直す所: プロダクトのコード`,
+              body: `${FACTORY}\n提案: #4\n\n直す所: プロダクトのコード`,
             },
           ],
         ],
@@ -1215,7 +1215,7 @@ describe("an investigation", () => {
       function finding(proposal: string, title = "【中】 A boundary") {
         return {
           title,
-          body: `${LINES}\n改善案: ${proposal}\n\nThe check is missing.`,
+          body: `${LINES}\n提案: ${proposal}\n\nThe check is missing.`,
           references: ["src/a.ts:1"],
         };
       }

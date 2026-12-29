@@ -461,11 +461,17 @@ export function CommandPalette({
                 統計
               </CommandItem>
               <CommandItem
-                keywords={["proposals", "audit", "improvements", "監査", "案"]}
+                keywords={[
+                  "proposals",
+                  "audit",
+                  "improvements",
+                  "監査",
+                  "改善",
+                ]}
                 onSelect={() => go("/proposals")}
               >
                 <LightbulbIcon />
-                改善案
+                提案
               </CommandItem>
               <CommandItem
                 keywords={["scheduled checks", "cron", "schedule", "定期実行"]}

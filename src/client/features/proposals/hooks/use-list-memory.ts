@@ -12,7 +12,7 @@ let openedSections: ReadonlySet<ProposalSectionId> = new Set();
 let shownNumbers: readonly number[] = [];
 
 /**
- * 改善案の一覧の、畳んだ区切りの開閉と、詳細から戻ったときにフォーカスを受ける行を扱う。
+ * 提案の一覧の、畳んだ区切りの開閉と、詳細から戻ったときにフォーカスを受ける行を扱う。
  *
  * @param sections 一覧の区切り。
  * @returns `isOpen` は、区切りの行が見えているか。`toggle` は、畳んだ区切りを開閉する。

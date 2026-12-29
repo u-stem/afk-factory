@@ -7,7 +7,7 @@ import { proposalListModel } from "@/client/features/proposals/lib/proposal-sect
 import type { AuditProposal } from "@/shared/api-types";
 
 /**
- * 改善案の一覧。監査が挙げた案を、すべての期間について、決める順の区切りに分けて並べる。
+ * 提案の一覧。監査が挙げた案を、すべての期間について、決める順の区切りに分けて並べる。
  *
  * 何を並べるかは、`proposalListModel` が決める。ここは、決まったものを並べるだけである。
  * 決めるのは、案ごとの詳細(`ProposalPage`)である。

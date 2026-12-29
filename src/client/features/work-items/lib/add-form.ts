@@ -71,11 +71,11 @@ export function patternToSend(
     : { pattern: patternOfKind(values.kind, values.pattern) };
 }
 
-/** 改善案から足すときに、初めに選ぶ種別。ファクトリーを直す仕事は、改善にあたる。 */
+/** 提案から足すときに、初めに選ぶ種別。ファクトリーを直す仕事は、改善にあたる。 */
 const SEEDED_KIND: WorkItemKind = "chore";
 
 /**
- * 用意した入力(改善案の下書き)から、入力を作る。
+ * 用意した入力(提案の下書き)から、入力を作る。
  *
  * 種別は、選べるなら「改善」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
  * プロダクトとリポジトリは、行き先があればそれを選び、なければ選んでいない状態にする。どちらも人が選び直せる。
@@ -143,14 +143,14 @@ export function findingSeedDescription(auditNumber: number): string {
 }
 
 /**
- * 改善案から開いたダイアログの、見出しの下の説明。
+ * 提案から開いたダイアログの、見出しの下の説明。
  *
  * 説明の引用は、監査のエージェントが書いた文である。読んでから足すことを、ここで伝える。
  *
- * @param auditProposal 結ぶ改善案の番号。
+ * @param auditProposal 結ぶ提案の番号。
  */
 export function seededDescription(auditProposal: number): string {
-  return `改善案 #${auditProposal} をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
+  return `提案 #${auditProposal} をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
 }
 
 /**

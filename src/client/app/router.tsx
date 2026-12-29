@@ -873,12 +873,12 @@ const statsFailuresRoute = createRoute({
   component: StatsFailuresRoute,
 });
 
-// 改善案の画面。期間で絞らず、すべての期間の案を読む。
+// 提案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。案の扱いを変えた直後の読み直しで、前の扱いを返さないため。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
-// 改善案1つの詳細。読み直しと、使い回さないことは、一覧と同じである。
+// 提案1つの詳細。読み直しと、使い回さないことは、一覧と同じである。
 const loadProposal = reloadSafe(
   fetchProposal,
   String,

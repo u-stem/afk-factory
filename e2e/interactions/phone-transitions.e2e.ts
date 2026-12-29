@@ -108,9 +108,9 @@ test("the items of the bar and the tabs of a screen change in place", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "メニュー" }),
   ).toBeVisible();
-  await bar(page).getByRole("link", { name: "改善案" }).click();
+  await bar(page).getByRole("link", { name: "提案" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "改善案" }),
+    page.getByRole("heading", { level: 1, name: "提案" }),
   ).toBeVisible();
 
   expect((await recorded(page)).types).toEqual([]);

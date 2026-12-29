@@ -34,9 +34,9 @@ test("names the actions", () => {
 });
 
 test.each([
-  [dismissedText(13), "改善案 #13 を見送りました"],
-  [reopenedText(13), "改善案 #13 を一覧に戻しました"],
-  [madeText(13, 94), "改善案 #13 を AFK-94 にしました"],
+  [dismissedText(13), "提案 #13 を見送りました"],
+  [reopenedText(13), "提案 #13 を一覧に戻しました"],
+  [madeText(13, 94), "提案 #13 を AFK-94 にしました"],
 ])("says %p", (text, expected) => {
   expect(text).toBe(expected);
 });

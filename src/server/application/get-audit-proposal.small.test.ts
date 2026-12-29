@@ -49,7 +49,7 @@ function setUp(sightings: readonly AuditSightingPlace[]) {
             ? undefined
             : {
                 title: `【中】見出し${ref.findingIndex}`,
-                body: "防げた段: 実装\n直す所: 両方\n改善案: #3\n\n本文",
+                body: "防げた段: 実装\n直す所: 両方\n提案: #3\n\n本文",
               },
         );
       },

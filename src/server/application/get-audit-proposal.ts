@@ -11,7 +11,7 @@ export type GetAuditProposal = (
 ) => AuditProposalDetail | undefined;
 
 /**
- * 改善案1つを、案を挙げた指摘の文を添えて返すユースケースを作る。
+ * 提案1つを、案を挙げた指摘の文を添えて返すユースケースを作る。
  *
  * 読むだけで、何も書かない。指摘の文は、監査の報告から読む。読めない指摘は、文を null にして残す。
  * 指摘の文は、監査のエージェントが書いた文である。人の入口(画面)だけが呼ぶ。MCP の入口には渡さない(docs/development/entries.md)。
