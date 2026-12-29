@@ -28,6 +28,10 @@ export default defineConfig<TestOptions>({
   use: {
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Chrome の、急がない仕事を止める。止めないと、混んだ CI で、ページがまれに固まり、テストが時間切れになる。
+    // 画面を描く係が、急ぎの組と急がない組に分かれていて、急がない組が、急ぎの組を起こさずに抜けることがあるため(Chromium の `cc/raster/categorized_worker_pool.cc`)。
+    // 外してよい条件は、docs/development/e2e.md の「見直す条件」にある。
+    launchOptions: { args: ["--disable-best-effort-tasks"] },
   },
   projects: [
     // 広い画面と明るいテーマ。すべてのテストを流す。
