@@ -163,7 +163,7 @@ describe("excerptReviewFindings", () => {
         finding({ handling: { kind: "not_handed_off", reason: "head_moved" } }),
       ]),
     ).toContain(
-      "扱い: 元のタスクの修正に渡さなかった。理由: PR の先頭がレビューした版から動いていた",
+      "扱い: 元のタスクの修正に渡さなかった。理由: PR の先頭がレビューしたコミットから動いていた",
     );
   });
 

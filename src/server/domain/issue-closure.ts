@@ -85,7 +85,7 @@ export function issueClosingNoticeText(
       return [
         FACTORY_POST_MARKER,
         `AFK Factory がこの Issue のタスク ${workItemRef(workItemNumber)} を変更不要として完了にしました。`,
-        "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
+        "エージェントがすでに解消済みで変更は不要と結論したためです。この Issue を閉じました。",
       ].join("\n");
     case "children_done":
       return [

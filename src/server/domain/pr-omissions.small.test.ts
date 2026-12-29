@@ -9,6 +9,7 @@ import {
   type PrOmission,
   readOmissions,
   saysOmissionsUnread,
+  withCurrentOmissionWords,
 } from "@/server/domain/pr-omissions";
 
 const BY_HUMAN: PrOmission = {
@@ -23,36 +24,37 @@ const BY_AGENT: PrOmission = {
   decidedBy: "agent",
 };
 
-const UNREAD = "エージェントの答えから読めなかったため、確かめられていません。";
+const UNREAD =
+  "エージェントの回答から読み取れなかったため、確認できていません。";
 
 const section = (...lines: readonly string[]) =>
-  ["## 頼まれた範囲で入れなかったこと", "", ...lines].join("\n");
+  ["## 依頼の範囲で対応しなかったこと", "", ...lines].join("\n");
 
 describe("omissionsSection", () => {
   test("says none when nothing was left out", () => {
     expect(omissionsSection([])).toBe(
-      "## 頼まれた範囲で入れなかったこと\n\nなし",
+      "## 依頼の範囲で対応しなかったこと\n\nなし",
     );
   });
 
   test("lists each part with its reason and who left it out", () => {
     expect(omissionsSection([BY_HUMAN, BY_AGENT])).toBe(
       [
-        "## 頼まれた範囲で入れなかったこと",
+        "## 依頼の範囲で対応しなかったこと",
         "",
         "- 整理の時間の上書き",
         "  - 理由: まだ設定がない",
         "  - 人が承認した要件で外した",
         "- 直しの回数の上書き",
         "  - 理由: 定数を設定に移す変更が大きい",
-        "  - エージェントの判断で入れなかった",
+        "  - エージェントの判断で対応しなかった",
       ].join("\n"),
     );
   });
 
   test("says that it could not be read when the answer had no list", () => {
     expect(omissionsSection(undefined)).toBe(
-      "## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      "## 依頼の範囲で対応しなかったこと\n\nエージェントの回答から読み取れなかったため、確認できていません。",
     );
   });
 
@@ -101,7 +103,7 @@ describe("listsAgentOmission", () => {
     ["parts that a person left out", omissionsSection([BY_HUMAN]), false],
     ["nothing left out", omissionsSection([]), false],
     ["an unread list", omissionsSection(undefined), false],
-    ["no section", "- エージェントの判断で入れなかった", false],
+    ["no section", "- エージェントの判断で対応しなかった", false],
     ["none as a list item", section("- なし。"), false],
     ["none before a rule", section("なし", "", "---"), false],
     ["text that is not a list", section("並べ替えは入れていない。"), true],
@@ -127,7 +129,7 @@ describe("listsAgentOmission", () => {
       section(
         "- 並べ替え",
         "  - 人の修正依頼で変えた",
-        "  - エージェントの判断で入れなかった",
+        "  - エージェントの判断で対応しなかった",
       ),
       true,
     ],
@@ -138,7 +140,7 @@ describe("listsAgentOmission", () => {
     ],
     [
       "the line in another section",
-      `${omissionsSection([])}\n\n## 詳細\n\n- エージェントの判断で入れなかった`,
+      `${omissionsSection([])}\n\n## 詳細\n\n- エージェントの判断で対応しなかった`,
       false,
     ],
     ["none before folded text", `${omissionsSection([])}\n\n${FOLDED}`, false],
@@ -179,7 +181,7 @@ describe("listsAgentOmission", () => {
         section("* 並べ替え", "  * 理由: 大きい", `${before}${label}${after}`),
       );
 
-    expect(listed("エージェントの判断で入れなかった")).toBe(true);
+    expect(listed("エージェントの判断で対応しなかった")).toBe(true);
     expect(listed("人が承認した要件で外した")).toBe(false);
     expect(listed("人の修正依頼で変えた")).toBe(false);
   });
@@ -193,6 +195,48 @@ describe("saysOmissionsUnread", () => {
     ["the text outside the section", UNREAD, false],
   ])("reads %s", (_, prose, expected) => {
     expect(saysOmissionsUnread(prose)).toBe(expected);
+  });
+});
+
+// 文言を変える前に作った PR の本文の節。
+const FORMER_HEADING = "## 頼まれた範囲で入れなかったこと";
+const FORMER_BY_AGENT = [
+  FORMER_HEADING,
+  "",
+  "- 並べ替え",
+  "  - 理由: 大きい",
+  "  - エージェントの判断で入れなかった",
+].join("\n");
+const FORMER_UNREAD = `${FORMER_HEADING}\n\nエージェントの答えから読めなかったため、確かめられていません。`;
+
+describe("a section written in the former words", () => {
+  test("still tells that the agent left a part out", () => {
+    expect(listsAgentOmission(FORMER_BY_AGENT)).toBe(true);
+  });
+
+  test("still tells that the list could not be read", () => {
+    expect(saysOmissionsUnread(FORMER_UNREAD)).toBe(true);
+  });
+
+  test("is read back with who left the part out", () => {
+    expect(readOmissions(FORMER_BY_AGENT)).toEqual({
+      kind: "listed",
+      parts: [{ part: "並べ替え", reason: "大きい", decidedBy: "agent" }],
+    });
+  });
+
+  test("becomes the section that is written now", () => {
+    expect(withCurrentOmissionWords(FORMER_BY_AGENT)).toBe(
+      omissionsSection([
+        { part: "並べ替え", reason: "大きい", decidedBy: "agent" },
+      ]),
+    );
+  });
+
+  test("becomes the sentence for an unread list that is written now", () => {
+    expect(withCurrentOmissionWords(FORMER_UNREAD)).toBe(
+      omissionsSection(undefined),
+    );
   });
 });
 
@@ -234,7 +278,7 @@ describe("readOmissions", () => {
 
   test.each([
     ["no copy of the text", undefined],
-    ["no section", "- エージェントの判断で入れなかった"],
+    ["no section", "- エージェントの判断で対応しなかった"],
     ["a section without text", section("")],
     ["an unread list", omissionsSection(undefined)],
     ["an unread list with a part", section(UNREAD, "", "- 並べ替え")],
@@ -260,7 +304,7 @@ describe("readOmissions", () => {
   test.each([
     ["the approved requirements", "人が承認した要件で外した。", "human"],
     ["a change request", "誰が外したか: 人の修正依頼で変えた", "human_request"],
-    ["the agent", "**エージェントの判断で入れなかった**", "agent"],
+    ["the agent", "**エージェントの判断で対応しなかった**", "agent"],
   ] as const)("reads who left a part out (%s)", (_case, line, decidedBy) => {
     expect(
       readOmissions(
@@ -281,7 +325,7 @@ describe("readOmissions", () => {
         section(
           "- 並べ替え",
           "  - 人の修正依頼で変えた",
-          "  - エージェントの判断で入れなかった",
+          "  - エージェントの判断で対応しなかった",
         ),
       ),
     ).toEqual(listed({ part: "並べ替え", reason: null, decidedBy: "agent" }));

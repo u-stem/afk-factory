@@ -689,7 +689,7 @@ export function findingHeadline(
 
 // 確かめた深さの行。`must` の指摘だけが持つ。推測の指摘を、再現した指摘と同じ確かさに見せないため。
 function depthLine(depth: FindingDepth | null): readonly string[] {
-  return depth === null ? [] : [`確かめた深さ: ${FINDING_DEPTH_TEXTS[depth]}`];
+  return depth === null ? [] : [`確認の深さ: ${FINDING_DEPTH_TEXTS[depth]}`];
 }
 
 /**
@@ -960,7 +960,7 @@ function previousSentence(
       name,
       count: verdicts.filter((verdict) => names.includes(verdict)).length,
     })),
-    { name: "確かめていない", count: total - verdicts.length },
+    { name: "確認していない", count: total - verdicts.length },
   ]
     .filter(({ count }) => count > 0)
     .map(({ name, count }) => `${name}${count}件`)
@@ -1039,7 +1039,7 @@ function notes(input: ReviewBodyInput): string[] {
   if (input.unhanded !== null) {
     const { count, reason } = input.unhanded;
     written.push(
-      `指摘${count}件は、自動の修正に渡していません。理由: ${HANDOFF_REFUSAL_REASONS[reason]}。マージの前に、人が確かめてください。`,
+      `指摘${count}件は、自動の修正に渡していません。理由: ${HANDOFF_REFUSAL_REASONS[reason]}。マージの前に、人が確認してください。`,
     );
   }
   if (input.moved) {
@@ -1054,7 +1054,7 @@ function notes(input: ReviewBodyInput): string[] {
         : "コードは動かさず読んだだけです。",
     );
   } else if (input.stopReason !== null) {
-    written.push("コードを動かして確かめている途中で、止めました。");
+    written.push("コードを動かして確認している途中で、止めました。");
   } else if (input.ranPrCode === false) {
     written.push(REVIEW_NOT_RUN_TEXT);
   }
@@ -1099,7 +1099,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     sections.push(
       [
         "> [!IMPORTANT]",
-        "> AI では確かめられなかった点です。",
+        "> AI では確認できなかった点です。",
         ...input.unverified.map((item) => `> - ${item}`),
       ].join("\n"),
     );

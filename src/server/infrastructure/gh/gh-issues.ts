@@ -143,7 +143,7 @@ const BODY_CHUNK = 50;
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100文字)に収める。
 const LABEL_COLOR = "0075CA";
 const LABEL_DESCRIPTION =
-  "ファクトリーがこのラベルを付けた Issue をタスクとして足します";
+  "ファクトリーがこのラベルを付けた Issue をタスクとして追加します";
 
 // ラベルの名前の形。`-f` で渡す値に、改行や制御文字を通さない。ファクトリーが作る名前は、これに収まる(`issueLabelName`)。
 const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;

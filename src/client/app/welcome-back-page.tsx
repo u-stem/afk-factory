@@ -46,7 +46,7 @@ import { workItemRef } from "@/shared/work-item-ref";
 // 「進んだこと」を、広げる前に出す件数。
 const PROGRESS_SHOWN = 5;
 
-// PR の本文の主張の確かめの印と同じ文。サーバーが PR の本文に書く文(`run-work-item-publish.ts`)と同じにする。
+// PR の本文の主張の確認の印と同じ文。サーバーが PR の本文に書く文(`run-work-item-publish.ts`)と同じにする。
 const CONTRADICTED_TEXT = "記録と合わない主張あり";
 
 // 節が上から順に現れる動き。値は、サイドバーの項目が順に現れる動きと同じ。

@@ -2170,7 +2170,7 @@
 | `status_state`     | text    | コミットステータスの結果と予定。「status_state の値」を参照。NULL なら、付けていない                                                          |
 | `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                                |
 | `inline_findings`  | text    | GitHub に渡した行のコメントが、どの指摘のものかの控え。JSON 文字列。NULL なら、控えがない                                                     |
-| `head_moved`       | integer | 書く直前に、PR の先頭がレビューした版から動いていたか。0 か 1。NULL なら、分からない                                                          |
+| `head_moved`       | integer | 書く直前に、PR の先頭がレビューしたコミットから動いていたか。0 か 1。NULL なら、分からない                                                    |
 | `hide_state`       | text    | 新しいレビューを送った後に、隠した結果。値は `hidden`、`gone`、`failed`。NULL なら、隠していない                                              |
 | `hide_attempts`    | integer | 隠せなかった回数。NOT NULL。既定値は 0                                                                                                        |
 | `hide_updated_at`  | integer | 隠した結果を最後に書いた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、試していない                                                         |
@@ -3585,7 +3585,7 @@
 | `claims`        | text    | NOT NULL。記録と合わない主張の JSON 文字列。`failed` の行は `[]`    |
 | `created_at`    | integer | NOT NULL。保存した時刻。UTC のミリ秒                                |
 
-- PR の本文に書いたコマンドと主張を、記録と照らした結果を持つ（[pipeline.md](../factory/pipeline.md) の「本文の主張の確かめ」）
+- PR の本文に書いたコマンドと主張を、記録と照らした結果を持つ（[pipeline.md](../factory/pipeline.md) の「本文の主張の確認」）
   - 記録するだけで、ファクトリーの動きは変えない
 - 実行ごとに1行である
   - 再開した実行は、同じ行を置き換える

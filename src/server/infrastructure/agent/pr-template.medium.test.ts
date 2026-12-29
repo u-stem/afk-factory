@@ -4,7 +4,7 @@ import { verifiedCommands } from "@/server/domain/body-commands";
 import { FACTORY_PR_TEMPLATE } from "@/server/infrastructure/agent/extension-files";
 
 describe("the bundled pull request template", () => {
-  // 頼む文と、本文の主張の確かめが、この欄を名前で指す。
+  // 頼む文と、本文の主張の確認が、この欄を名前で指す。
   test.each(["## 見てほしい点", "## 確認したこと"])(
     "has the section %s that the prompts and the checks name",
     (heading) => {

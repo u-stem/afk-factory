@@ -398,7 +398,7 @@ describe("recordGapText", () => {
     ],
     [
       { kind: "not_sent", reason: "other_registry" },
-      "別のレジストリを使う設定なので確かめていない",
+      "別のレジストリを使う設定なので確認していない",
     ],
   ])("explains %j", (outcome, expected) => {
     expect(recordGapText(outcome)).toBe(expected);

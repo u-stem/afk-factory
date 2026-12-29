@@ -509,7 +509,7 @@ describe("dependencyRecordLines", () => {
       }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: npm で公開から2日（範囲に合う最新の版 `1.0.3` は公開から1日）",
+      "`foo`: npm で公開から2日（範囲に合う最新のバージョン `1.0.3` は公開から1日）",
     ]);
   });
 
@@ -518,7 +518,7 @@ describe("dependencyRecordLines", () => {
       entry({ outcome: { kind: "found", firstPublishedAt: ago(40) } }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: npm で公開から40日（範囲に合う版はない）",
+      "`foo`: npm で公開から40日（範囲に合うバージョンはない）",
     ]);
   });
 
@@ -538,7 +538,7 @@ describe("dependencyRecordLines", () => {
 
   test.each<[PackageLookupFailure, string]>([
     ["timeout", "時間切れ"],
-    ["network", "つながらなかった"],
+    ["network", "接続できなかった"],
     ["status", "想定外の応答"],
     ["unreadable", "応答を読めなかった"],
     ["too_large", "応答が大きすぎる"],
@@ -550,7 +550,7 @@ describe("dependencyRecordLines", () => {
         outcome: { kind: "unknown", reason },
       }),
     );
-    expect(lines(check)).toEqual([`\`baz\`: 確かめられなかった（${text}）`]);
+    expect(lines(check)).toEqual([`\`baz\`: 確認できなかった（${text}）`]);
   });
 
   test("says that an invalid name could not be checked", () => {
@@ -558,14 +558,14 @@ describe("dependencyRecordLines", () => {
       entry({ outcome: { kind: "unknown", reason: "invalid_name" } }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: 確かめられなかった（npm のパッケージ名として正しくない）",
+      "`foo`: 確認できなかった（npm のパッケージ名として正しくない）",
     ]);
   });
 
   test("says that a package over the lookup cap was not checked", () => {
     const check = only(entry({ outcome: { kind: "not_looked_up" } }));
     expect(lines(check)).toEqual([
-      "`foo`: 確かめていない（確かめる数の上限を超えた）",
+      "`foo`: 確認していない（確認する数の上限を超えた）",
     ]);
   });
 
@@ -577,7 +577,7 @@ describe("dependencyRecordLines", () => {
       }),
     );
     expect(lines(check)).toEqual([
-      "`@acme/x`: 別のレジストリを使う設定なので確かめていない",
+      "`@acme/x`: 別のレジストリを使う設定なので確認していない",
     ]);
   });
 
@@ -586,7 +586,7 @@ describe("dependencyRecordLines", () => {
       entry({ outcome: { kind: "not_sent", reason: "config_unreadable" } }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: レジストリの設定を読めなかったので確かめていない",
+      "`foo`: レジストリの設定を読めなかったので確認していない",
     ]);
   });
 
@@ -633,7 +633,7 @@ describe("dependencyRecordLines", () => {
     };
     expect(lines(check)).toEqual([
       "`foo`: npm のレジストリにない",
-      "`web/package.json`: 読めなかったので、足した依存を確かめられなかった",
+      "`web/package.json`: 読めなかったので、追加した依存を確認できなかった",
     ]);
   });
 
@@ -652,7 +652,7 @@ describe("dependencyRecordLines", () => {
   describe("text that comes from the repository", () => {
     const MISSING = { kind: "missing" } as const;
     const UNREADABLE_LINE = (count: number, paths: string) =>
-      `名前として読めない依存（${count}件）（${paths}）: 確かめられなかった`;
+      `名前として読めない依存（${count}件）（${paths}）: 確認できなかった`;
 
     test("does not write a name that could close the record", () => {
       const check = only(entry({ name: "</details>", outcome: MISSING }));
@@ -737,7 +737,7 @@ describe("dependencyRecordLines", () => {
         unread: ["</details>/package.json"],
       };
       expect(lines(check)).toEqual([
-        "表示できないパス: 読めなかったので、足した依存を確かめられなかった",
+        "表示できないパス: 読めなかったので、追加した依存を確認できなかった",
       ]);
     });
 
@@ -782,7 +782,7 @@ describe("dependencyRecordLines", () => {
         }),
       );
       expect(lines(check)).toEqual([
-        "`foo`: npm で公開から30日（範囲に合う最新の版 表示できない版 は公開から30日）",
+        "`foo`: npm で公開から30日（範囲に合う最新のバージョン 表示できないバージョン は公開から30日）",
       ]);
     });
 
@@ -951,7 +951,7 @@ describe("the outcomes that the change decided", () => {
       entry({ outcome: { kind: "not_sent", reason: "registry_changed" } }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: この変更がレジストリの設定を変えたので確かめていない",
+      "`foo`: この変更がレジストリの設定を変えたので確認していない",
     ]);
   });
 
@@ -1136,7 +1136,7 @@ describe("the line of a package.json whose overrides were cut off", () => {
     };
     expect(lines(check)).toEqual([
       "`foo`: npm のレジストリにない",
-      "`web/package.json`: 入れ子が深すぎて、足した依存の一部を確かめられなかった",
+      "`web/package.json`: 入れ子が深すぎて、追加した依存の一部を確認できなかった",
     ]);
   });
 });

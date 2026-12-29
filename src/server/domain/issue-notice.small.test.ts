@@ -32,7 +32,7 @@ describe("addedNoticeText", () => {
 
   test("tells that later edits and comments are told to the user of the factory", () => {
     expect(addedNoticeText(27)).toContain(
-      "\n足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。\n",
+      "\n追加した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。\n",
     );
   });
 
@@ -45,8 +45,8 @@ describe("addedNoticeText", () => {
   test("is the marker and three lines", () => {
     expect(addedNoticeText(27).split("\n")).toEqual([
       FACTORY_POST_MARKER,
-      "AFK Factory がこの Issue をタスク AFK-27 として足しました。",
-      "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
+      "AFK Factory がこの Issue をタスク AFK-27 として追加しました。",
+      "追加した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
       "タスクには自動では反映しません。",
     ]);
   });
@@ -81,7 +81,7 @@ describe("declineNoticeText", () => {
     "tells that the Issue was not added (%s)",
     (reason) => {
       expect(declineNoticeText(reason)).toContain(
-        "この Issue をタスクとして足しませんでした",
+        "この Issue をタスクとして追加しませんでした",
       );
     },
   );

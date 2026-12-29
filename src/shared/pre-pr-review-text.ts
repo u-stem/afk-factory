@@ -92,7 +92,7 @@ const FIX_REASON_TEXTS = {
   run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
-  no_answer: "決まった形の答えが得られなかったため",
+  no_answer: "決まった形の回答が得られなかったため",
   not_committed: "直したと回答したが、コミットがなかったため",
   verification_failed: "直そうとしたが、検証が通らなかったため",
   ci_files: "直しが CI のファイルを変えたため",

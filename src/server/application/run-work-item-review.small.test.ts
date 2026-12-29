@@ -3458,7 +3458,7 @@ describe("a review that may run the code", () => {
 
         expect([
           world.requests[0]?.prompt.includes(
-            "[hono] レジストリから確かめられなかった（つながらなかった）",
+            "[hono] レジストリから確かめられなかった（接続できなかった）",
           ),
           world.statuses.at(-1)?.to,
         ]).toEqual([true, "reported"]);

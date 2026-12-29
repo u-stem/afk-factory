@@ -110,7 +110,7 @@ function closingTags(text: string): number {
 describe("factoryRecord", () => {
   test("says that the template of the config is missing", () => {
     expect(recordOf({ missingTemplate: "docs/pr.md" })).toContain(
-      "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
     );
   });
 
@@ -213,7 +213,7 @@ function oldRecord(path: string, lineBreak = "\n"): string {
     "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>",
     "#### 注意が必要な変更",
     `- 理由: \`${path}\``,
-    "#### 足した依存",
+    "#### 追加した依存",
     "- `left-pad`: npm のレジストリにない",
     "#### 検証",
     "- 直した回数: 0",
@@ -479,8 +479,8 @@ describe("factoryRecord with a review that did not finish", () => {
           .find((line) => line.startsWith("ほかのサブタスク"));
 
       expect([lineOf(false), lineOf(true)]).toEqual([
-        "ほかのサブタスクの変更と合わせた確かめは、行っていません",
-        "ほかのサブタスクの変更と合わせた確かめは、PR を作ったとき、行いませんでした",
+        "ほかのサブタスクの変更と合わせた確認は、行っていません",
+        "ほかのサブタスクの変更と合わせた確認は、PR を作ったとき、行いませんでした",
       ]);
     },
   );

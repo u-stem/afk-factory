@@ -202,7 +202,7 @@ describe("composeFindingAnswers", () => {
     ).toBe(
       [
         FACTORY_POST_MARKER,
-        "レビューの本文に書いた指摘に答えます。",
+        "レビューの本文に書いた指摘に回答します。",
         `返信先: ${REVIEW_LINK}`,
         "",
         "**[MUST]** Null check",
@@ -244,7 +244,7 @@ describe("composeFindingAnswers", () => {
     ).toBe(
       [
         FACTORY_POST_MARKER,
-        "レビューの本文に書いた指摘に答えます。",
+        "レビューの本文に書いた指摘に回答します。",
         "",
         "**[Q]** Why a map?",
         "**💬 質問に回答します**",

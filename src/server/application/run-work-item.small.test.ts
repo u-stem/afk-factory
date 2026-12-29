@@ -280,11 +280,11 @@ const PR_OUTPUT: ImplementationPrText = {
 };
 
 // 入れなかった部分がないときに、ファクトリーが本文の後に足す節。
-const NO_OMISSIONS = "## 頼まれた範囲で入れなかったこと\n\nなし";
+const NO_OMISSIONS = "## 依頼の範囲で対応しなかったこと\n\nなし";
 
 // 入れなかった部分を読めなかったとき(代わりの本文)に、ファクトリーが本文の後に足す節。
 const UNREAD_OMISSIONS =
-  "## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。";
+  "## 依頼の範囲で対応しなかったこと\n\nエージェントの回答から読み取れなかったため、確認できていません。";
 
 // 文で答えさせた起動(`denyToolCalls`)で、エージェントが形に沿って返した、PR の題と本文の文。偽の読み方は、この文だけを読める。
 const PR_OUTPUT_TEXT = `===TITLE===\n${PR_OUTPUT.title}\n===BODY===\n${PR_OUTPUT.body}`;
@@ -544,7 +544,7 @@ type Options = {
   findingAnswers?: readonly PrePrFindingDraft[];
   /** 先頭が、検証したコミットの子孫か。省くと、子孫。 */
   descendant?: boolean;
-  /** はじめから持つ、実行ごとの、本文の主張の確かめの結果。省くと、ない。 */
+  /** はじめから持つ、実行ごとの、本文の主張の確認の結果。省くと、ない。 */
   claimRows?: Readonly<Record<string, ClaimCheck>>;
   /** タスクの画像と、書き出し先。省くと、画像のないタスク。 */
   images?: Pick<RunWorkItemDeps, "images" | "imageFiles">;
@@ -1398,7 +1398,7 @@ async function composedRecord(options: Options = {}): Promise<string> {
   );
 }
 
-// 実行が作った PR の記録の後に、再開した実行が使う、本文の主張の確かめの結果。作った実行が保存したものである。
+// 実行が作った PR の記録の後に、再開した実行が使う、本文の主張の確認の結果。作った実行が保存したものである。
 async function composedClaimRows(): Promise<Record<string, ClaimCheck>> {
   const world = setUp();
   await world.start();
@@ -1791,7 +1791,7 @@ describe("createRunWorkItem", () => {
           "<summary>ファクトリーの記録</summary>",
           "#### 注意が必要な変更",
           "- なし",
-          "#### 本文の主張の確かめ",
+          "#### 本文の主張の確認",
           "- 記録と合わない主張は見つかっていません",
           "#### 検証",
           "- 直した回数: 0\n- `lint`: 通った\n- `test`: 通った",
@@ -3766,7 +3766,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
       );
     });
 
@@ -3805,7 +3805,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
       );
     });
 
@@ -9769,7 +9769,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に追加できません: `docs/pr.md`",
       );
     });
 
@@ -9784,7 +9784,7 @@ describe("createRunWorkItem", () => {
           number: 7,
           body: `人が書いた本文\n\n${record.replace(
             "- 記録と合わない主張は見つかっていません",
-            "- 行っていません（既にあった PR を使い、その本文は確かめた文ではないため）",
+            "- 行っていません（既にあった PR を使い、その本文は確認した文ではないため）",
           )}`,
         },
       ]);

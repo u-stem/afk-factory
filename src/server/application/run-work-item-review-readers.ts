@@ -573,7 +573,7 @@ export function partialReviewLines(
     ...(coordination === undefined || coordination.outcome === "finished"
       ? []
       : [
-          `PR 前のレビュー: ${when}立場ごとの指摘を確かめてまとめる段を、終えられませんでした`,
+          `PR 前のレビュー: ${when}立場ごとの指摘を確認してまとめる段を、終えられませんでした`,
         ]),
   ];
 }

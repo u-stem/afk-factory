@@ -4454,7 +4454,7 @@ describe("the text of the agent as Markdown", () => {
     ];
     expect(lines.filter((line) => line.startsWith(">"))).toEqual([
       "> [!IMPORTANT]",
-      "> AI では確かめられなかった点です。",
+      "> AI では確認できなかった点です。",
       "> - a",
       "> - b",
     ]);
@@ -4558,7 +4558,7 @@ describe("the text of the agent as Markdown", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - one\n> - two",
+      "> [!IMPORTANT]\n> AI では確認できなかった点です。\n> - one\n> - two",
     );
   });
 

@@ -415,7 +415,9 @@ describe("a request for a pull request that conflicts with the default branch", 
       const body = world.bodies[0] ?? "";
       expect([
         body.includes("（注意が必要な変更あり"),
-        body.includes("#### 足した依存\n\n- `ours`: npm のレジストリにない\n"),
+        body.includes(
+          "#### 追加した依存\n\n- `ours`: npm のレジストリにない\n",
+        ),
         body.includes("`drizzle/0002_ours.sql`"),
         body.includes("theirs"),
       ]).toEqual([true, true, true, false]);

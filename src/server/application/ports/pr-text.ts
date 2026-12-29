@@ -29,7 +29,7 @@ export type WrittenPrText = PrText & {
    */
   readonly bodyWithoutMessage?: string;
   /**
-   * 本文の主張の確かめが読む、エージェントが書いた部分。
+   * 本文の主張の確認が読む、エージェントが書いた部分。
    *
    * 本文が、ファクトリーが足した節を含むとき(初期設定の PR)だけ持つ。省くと、本文の全体を、エージェントの文として読む。
    */

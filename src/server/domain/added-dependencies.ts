@@ -405,7 +405,7 @@ export const LOOKUP_FAILURE_TEXTS: Readonly<
   Record<PackageLookupFailure, string>
 > = {
   timeout: "時間切れ",
-  network: "つながらなかった",
+  network: "接続できなかった",
   status: "想定外の応答",
   unreadable: "応答を読めなかった",
   too_large: "応答が大きすぎる",
@@ -423,13 +423,13 @@ const MAX_PATHS_PER_LINE = 3;
 
 // 表示できない文字列の代わりに書く文。
 const HIDDEN_PATH = "表示できないパス";
-const HIDDEN_VERSION = "表示できない版";
+const HIDDEN_VERSION = "表示できないバージョン";
 
 /** 送らなかったわけごとの文。 */
 export const NOT_SENT_TEXTS = {
-  other_registry: "別のレジストリを使う設定なので確かめていない",
-  registry_changed: "この変更がレジストリの設定を変えたので確かめていない",
-  config_unreadable: "レジストリの設定を読めなかったので確かめていない",
+  other_registry: "別のレジストリを使う設定なので確認していない",
+  registry_changed: "この変更がレジストリの設定を変えたので確認していない",
+  config_unreadable: "レジストリの設定を読めなかったので確認していない",
 } as const;
 
 // 確かめの結果を、行の後半の文にする。
@@ -442,15 +442,15 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
         return `${published}（範囲を読めなかった）`;
       }
       return match === undefined
-        ? `${published}（範囲に合う版はない）`
-        : `${published}（範囲に合う最新の版 ${safeSpan(match.version, HIDDEN_VERSION, MAX_VERSION_CHARS)} は公開から${daysSince(match.publishedAt, now)}日）`;
+        ? `${published}（範囲に合うバージョンはない）`
+        : `${published}（範囲に合う最新のバージョン ${safeSpan(match.version, HIDDEN_VERSION, MAX_VERSION_CHARS)} は公開から${daysSince(match.publishedAt, now)}日）`;
     }
     case "missing":
       return "npm のレジストリにない";
     case "unknown":
-      return `確かめられなかった（${LOOKUP_FAILURE_TEXTS[outcome.reason]}）`;
+      return `確認できなかった（${LOOKUP_FAILURE_TEXTS[outcome.reason]}）`;
     case "not_looked_up":
-      return "確かめていない（確かめる数の上限を超えた）";
+      return "確認していない（確認する数の上限を超えた）";
     case "not_sent":
       return NOT_SENT_TEXTS[outcome.reason];
     case "outside_registry":
@@ -496,7 +496,7 @@ function subjectText(entry: DependencyEntry): string {
 // 名前を書けない依存を、1行にまとめる。名前は書かず、数と、足したファイルだけを書く。
 function unreadableNamesLine(entries: readonly DependencyEntry[]): string {
   const paths = [...new Set(entries.flatMap((entry) => entry.paths))];
-  return `名前として読めない依存（${entries.length}件）（${pathsText(paths)}）: 確かめられなかった`;
+  return `名前として読めない依存（${entries.length}件）（${pathsText(paths)}）: 確認できなかった`;
 }
 
 /** 並べる行の上限。 */
@@ -542,11 +542,11 @@ export function dependencyRecordLines(
       ? []
       : [{ text: unreadableNamesLine(unreadable), odd: true }]),
     ...check.unread.map((path) => ({
-      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 読めなかったので、足した依存を確かめられなかった`,
+      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 読めなかったので、追加した依存を確認できなかった`,
       odd: true,
     })),
     ...(check.cutOff ?? []).map((path) => ({
-      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 入れ子が深すぎて、足した依存の一部を確かめられなかった`,
+      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 入れ子が深すぎて、追加した依存の一部を確認できなかった`,
       odd: true,
     })),
   ];

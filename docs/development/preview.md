@@ -455,7 +455,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 設計の反証には、いつも反論なしと答える
     - 画面の見本には、決まった短い HTML を答える
   - PR の題と本文
-  - PR の本文の主張の確かめ
+  - PR の本文の主張の確認
     - 主張を1つも挙げない
     - 例外は、題が決まった値のタスクの本文だけである
       - 偽の claude が足した1文を、記録と合わない主張として挙げる

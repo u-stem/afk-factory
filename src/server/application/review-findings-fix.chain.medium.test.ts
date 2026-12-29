@@ -498,7 +498,7 @@ describe("the findings of a review, from the post to the replies", () => {
 
     // `github-reply.ts` の `FINDING_ANSWERS_LINE` と同じ文である。
     expect(world.github.conversation[0]?.split("\n")[1]).toBe(
-      "レビューの本文に書いた指摘に答えます。",
+      "レビューの本文に書いた指摘に回答します。",
     );
   });
 

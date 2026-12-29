@@ -32,11 +32,11 @@ export const PR_OMISSION_LIMITS = {
 } as const;
 
 /** PR の本文に、ファクトリーが足す、入れなかった部分の節の見出し。修正の実行に、節を残すよう頼む文も使う。 */
-export const OMISSIONS_HEADING = "## 頼まれた範囲で入れなかったこと";
+export const OMISSIONS_HEADING = "## 依頼の範囲で対応しなかったこと";
 
 /** 入れなかった部分を読めなかったときに、節に書く文。修正の実行に、この文を残すよう頼む文も使う。 */
 export const OMISSIONS_UNREAD =
-  "エージェントの答えから読めなかったため、確かめられていません。";
+  "エージェントの回答から読み取れなかったため、確認できていません。";
 
 /** 人の修正依頼で変わった部分に添える文。修正の実行だけが、エージェントに書かせる。 */
 export const REVISED_BY_HUMAN_LABEL = "人の修正依頼で変えた";
@@ -44,8 +44,32 @@ export const REVISED_BY_HUMAN_LABEL = "人の修正依頼で変えた";
 /** 部分ごとに添える、誰が外したかの文。修正の実行に、項目の形を伝える文も使う。 */
 export const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
   human: "人が承認した要件で外した",
-  agent: "エージェントの判断で入れなかった",
+  agent: "エージェントの判断で対応しなかった",
 };
+
+// 前の版が PR の本文に書いた文と、今の文の組。
+// 残す理由: 前の版で作った PR の節を読めないと、エージェントが対応しなかった部分を見落とし、マージで元の Issue を閉じるため。
+// 消してよい条件: 前の版で作った PR がすべて閉じ、残った元の Issue の知らせにも、その PR が出なくなったとき。
+const FORMER_WORDS = [
+  ["## 頼まれた範囲で入れなかったこと", OMISSIONS_HEADING],
+  [
+    "エージェントの答えから読めなかったため、確かめられていません。",
+    OMISSIONS_UNREAD,
+  ],
+  ["エージェントの判断で入れなかった", DECIDER_LABELS.agent],
+] as const;
+
+/**
+ * 本文の、前の版が書いた節の文を、今の文に置き換える。今の文だけの本文は、そのまま返す。
+ *
+ * @param prose 本文の、ファクトリーの記録の前の文。
+ */
+export function withCurrentOmissionWords(prose: string): string {
+  return FORMER_WORDS.reduce(
+    (text, [former, current]) => text.replaceAll(former, current),
+    prose,
+  );
+}
 
 /**
  * PR の本文に足す、頼まれた範囲で入れなかった部分の節を作る。
@@ -138,7 +162,7 @@ const LIST_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+/;
 // 節は、次の見出しか、節の文の後に続く折りたたみの前で終わる。
 // 文の前にある折りたたみは、一覧を包んだものとみて読む。読まないと、部分を見落とし、Issue が閉じるため。
 function omissionsSectionLines(prose: string): readonly string[] {
-  const lines = prose.split(/\r?\n/);
+  const lines = withCurrentOmissionWords(prose).split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === OMISSIONS_HEADING);
   if (start === -1) return [];
   const section = lines.slice(start + 1);

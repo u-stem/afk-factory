@@ -42,7 +42,7 @@ describe("claimCheckSection", () => {
 
   test("writes the commands that no record backs, each with the reason", () => {
     expect(claimCheckSection(found("bun run e2e", "bun x y"), false)).toEqual([
-      "#### 本文の主張の確かめ",
+      "#### 本文の主張の確認",
       "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない\n- 記録で裏づけられない: `bun x y` — 検証の設定にも作業ログにもない",
     ]);
   });
@@ -54,7 +54,7 @@ describe("claimCheckSection", () => {
         false,
       ),
     ).toEqual([
-      "#### 本文の主張の確かめ",
+      "#### 本文の主張の確認",
       "- 記録と合わない主張は見つかっていません",
     ]);
   });
@@ -118,8 +118,8 @@ describe("claimCheckSection", () => {
         false,
       ),
     ).toEqual([
-      "#### 本文の主張の確かめ",
-      "- 本文のコマンド4件のうち、記録で裏づけられないものは見つかっていません\n- 主張の確かめは行っていません（判定の時間の上限に達したため）。確かめたのは、本文のコマンドだけです",
+      "#### 本文の主張の確認",
+      "- 本文のコマンド4件のうち、記録で裏づけられないものは見つかっていません\n- 主張の確認は行っていません（判定の時間の上限に達したため）。確認したのは、本文のコマンドだけです",
     ]);
   });
 
@@ -135,7 +135,7 @@ describe("claimCheckSection", () => {
         false,
       )[1],
     ).toBe(
-      "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない\n- 主張の確かめは行っていません（判定の金額の上限に達したため）。確かめたのは、本文のコマンドだけです",
+      "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない\n- 主張の確認は行っていません（判定の金額の上限に達したため）。確認したのは、本文のコマンドだけです",
     );
   });
 
@@ -165,7 +165,7 @@ describe("claimCheckSection", () => {
         false,
       )[1],
     ).toBe(
-      "- 記録と合わない: `a は通った` — `記録と食い違う`\n- 本文のコマンドの確かめは行っていません（作業ログが不完全なため）",
+      "- 記録と合わない: `a は通った` — `記録と食い違う`\n- 本文のコマンドの確認は行っていません（作業ログが不完全なため）",
     );
   });
 
@@ -181,17 +181,17 @@ describe("claimCheckSection", () => {
         false,
       )[1],
     ).toBe(
-      "- 主張の確かめでは、記録と合わない主張は見つかっていません\n- 本文のコマンドの確かめは行っていません（確かめの途中で失敗したため）",
+      "- 主張の確認では、記録と合わない主張は見つかっていません\n- 本文のコマンドの確認は行っていません（確認の途中で失敗したため）",
     );
   });
 
   test.each([
     ["stand_in", "本文が、ファクトリーが代わりに置いた文のため"],
     ["log_incomplete", "作業ログが不完全なため"],
-    ["error", "確かめの途中で失敗したため"],
+    ["error", "確認の途中で失敗したため"],
     [
       "reused_pull_request",
-      "既にあった PR を使い、その本文は確かめた文ではないため",
+      "既にあった PR を使い、その本文は確認した文ではないため",
     ],
     ["unreadable_record", "保存した結果を読めなかったため"],
     ["empty_body", "本文が空のため"],
@@ -202,17 +202,17 @@ describe("claimCheckSection", () => {
     ["run_limit", "実行の金額か時間の上限に達したため"],
     ["usage_limited", "利用の上限に達したため"],
     ["agent_error", "エージェントの起動が失敗したため"],
-    ["no_answer", "読める答えが得られなかったため"],
-    ["leak", "答えに、書けない文があったため"],
+    ["no_answer", "読み取れる回答が得られなかったため"],
+    ["leak", "回答に、書けない文があったため"],
   ] as const)("writes why the check was not made (%s)", (reason, label) => {
     expect(
       claimCheckSection({ outcome: "failed", examined: 2, reason }, false),
-    ).toEqual(["#### 本文の主張の確かめ", `- 行っていません（${label}）`]);
+    ).toEqual(["#### 本文の主張の確認", `- 行っていません（${label}）`]);
   });
 
   test("tells that the result is the one of the last push", () => {
     expect(claimCheckSection(found("bun run e2e"), true)).toEqual([
-      "#### 本文の主張の確かめ",
+      "#### 本文の主張の確認",
       "前の push のときの結果",
       "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない",
     ]);
