@@ -295,7 +295,7 @@ describe("awayNoticeOf", () => {
       key: "scheduled_checks",
       kind: "scheduled_checks",
       title: "点検が3件終わりました",
-      note: "問題なし：2件 · タスクを足した：1件",
+      note: "問題なし: 2件 · タスクを追加した: 1件",
       target: "scheduled-checks",
     });
   });

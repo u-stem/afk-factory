@@ -1,32 +1,34 @@
+import { cn } from "@/client/lib/utils";
+
 /**
- * 点検の、読むだけの文(コマンドと頼み)。設定のファイルに書いてあるとおりに、改行も残して出す。
+ * 点検のコマンド。設定ファイルに書いてあるとおりに、改行も残して、全文を出す。
  *
- * リポジトリが書いた文なので、文字としてだけ描く。長いときは、箱の中を流す。
+ * 人が、承認するものの全体を見られるようにするため、省かない。長いときは、箱の中を流す。
+ * リポジトリが書いた文なので、文字としてだけ描く。
+ *
+ * @param props.labelledBy 名前を持つ要素の `id`。
  */
-export function ScheduledCheckText({
-  label,
+export function CommandText({
   text,
-  mono = false,
+  labelledBy,
+  className,
 }: {
-  label: string;
   text: string;
-  /** コードの字体で出すか。コマンドに使う。 */
-  mono?: boolean;
+  labelledBy: string;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-note text-muted-foreground">{label}</dt>
-      <dd
-        // 箱の中を流せるよう、キーボードでも移れるようにする。
-        tabIndex={0}
-        className={
-          mono
-            ? "mt-1 max-h-40 overflow-y-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-note leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            : "mt-1 max-h-40 overflow-y-auto rounded-sm text-note leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        }
-      >
-        {text}
-      </dd>
-    </div>
+    <pre
+      role="region"
+      aria-labelledby={labelledBy}
+      // 箱の中を流せるよう、キーボードでも移れるようにする。
+      tabIndex={0}
+      className={cn(
+        "max-h-60 overflow-y-auto rounded-lg bg-muted/60 px-3.5 py-2.5 font-mono text-note leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        className,
+      )}
+    >
+      {text}
+    </pre>
   );
 }

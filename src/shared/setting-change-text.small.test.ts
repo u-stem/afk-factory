@@ -143,7 +143,7 @@ describe("settingValueText", () => {
         minuteOfDay: "540",
         passGhLogin: "false",
       },
-      "audit: 入、毎日 9:00、gh のログインを渡さない、コマンド bun audit",
+      "audit: 有効、毎日 9:00、GitHub の認証情報を渡さない、コマンド bun audit",
     ],
     ["a pair that it does not know", { other: "x" }, '{"other":"x"}'],
   ])("writes %s", (_case, value, expected) => {

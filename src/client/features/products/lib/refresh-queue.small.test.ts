@@ -5,7 +5,6 @@ import { createRefreshQueue } from "@/client/features/products/lib/refresh-queue
 // 読み直しを、テストが1つずつ終わらせる列。
 function setUp() {
   const reads: string[] = [];
-  const busy: string[][] = [];
   const pending: PromiseWithResolvers<void>[] = [];
   const queue = createRefreshQueue({
     read: (id) => {
@@ -14,7 +13,6 @@ function setUp() {
       pending.push(read);
       return read.promise;
     },
-    onBusyChange: (ids) => busy.push([...ids]),
   });
   const settle = async (act: (read: PromiseWithResolvers<void>) => void) => {
     const read = pending.shift();
@@ -25,7 +23,6 @@ function setUp() {
   return {
     queue,
     reads,
-    busy,
     finish: () => settle((read) => read.resolve()),
     fail: () => settle((read) => read.reject(new Error("failed"))),
   };
@@ -36,7 +33,7 @@ const B = { id: "b", version: "acme/api" };
 
 describe("createRefreshQueue", () => {
   test("reads one product at a time, and goes on after a failure", async () => {
-    const { queue, reads, busy, finish, fail } = setUp();
+    const { queue, reads, finish, fail } = setUp();
     queue.sync([A, B]);
     expect(reads).toEqual(["a"]);
 
@@ -45,7 +42,6 @@ describe("createRefreshQueue", () => {
     await finish();
 
     expect(reads).toEqual(["a", "b"]);
-    expect(busy).toEqual([["a"], [], ["b"], []]);
   });
 
   test("does not read again while the repositories stay the same", async () => {
@@ -108,12 +104,11 @@ describe("createRefreshQueue", () => {
   });
 
   test("reads the product that the user asked for before the others", async () => {
-    const { queue, reads, busy, finish } = setUp();
+    const { queue, reads, finish } = setUp();
     const C = { id: "c", version: "acme/docs" };
     queue.sync([A, B, C]);
     const asked = queue.again("c");
     expect(queue.again("c")).toBe(asked);
-    expect(busy.at(-1)).toEqual(["a", "c"]);
 
     await finish();
     await finish();

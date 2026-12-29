@@ -48,12 +48,12 @@ export function scheduleText(schedule: {
 }
 
 /**
- * 設定の変更の履歴に残した、点検の流し方を、1行の文にする。
+ * 設定の変更の履歴に残した点検の設定を、1行の文にする。
  *
- * コマンドも書く。どのコマンドを認めたかを、後から読めるようにするため。
+ * コマンドも書く。どのコマンドを承認したかを後から読めるようにするため。
  *
  * @param value 履歴の値。どの欄も文字である。
- * @returns 1行の文。点検の流し方でなければ undefined。
+ * @returns 1行の文。点検の設定でなければ undefined。
  */
 export function scheduledCheckHistoryText(
   value: Readonly<Record<string, string>>,
@@ -74,11 +74,11 @@ export function scheduledCheckHistoryText(
     ...(monthDay !== undefined && { monthDay: Number(monthDay) }),
   });
   return [
-    `${name}: ${value["enabled"] === "true" ? "入" : "切"}`,
+    `${name}: ${value["enabled"] === "true" ? "有効" : "無効"}`,
     schedule,
     value["passGhLogin"] === "true"
-      ? "gh のログインを渡す"
-      : "gh のログインを渡さない",
+      ? "GitHub の認証情報を渡す"
+      : "GitHub の認証情報を渡さない",
     `コマンド ${command}`,
   ].join("、");
 }
@@ -86,17 +86,17 @@ export function scheduledCheckHistoryText(
 /**
  * 点検の結果の語。並びは、件数を並べる順(`scheduledCheckCountsText`)である。
  *
- * `problem` と `failed` は、タスクを足さなかった前の版が残した結果である。
+ * `problem` と `failed` は、タスクを追加しなかった前の版が残した結果である。
  */
 export const SCHEDULED_CHECK_OUTCOME_TEXTS = {
   passed: "問題なし",
-  item_added: "タスクを足した",
-  previous_open: "前のタスクが終わっていない",
-  same_as_declined: "前に見送った問題と同じ",
+  item_added: "タスクを追加した",
+  previous_open: "前回のタスクが未完了",
+  same_as_declined: "見送り済みの問題",
   problem: "問題あり",
-  unverified: "確かめられなかった",
-  cannot_run: "動かせない",
-  interrupted: "途切れた",
+  unverified: "確認できなかった",
+  cannot_run: "実行できなかった",
+  interrupted: "中断",
   failed: "失敗",
 } as const satisfies Record<ScheduledCheckCount["outcome"], string>;
 
@@ -104,7 +104,7 @@ export const SCHEDULED_CHECK_OUTCOME_TEXTS = {
  * 結果ごとの件数を、1行の文にする。
  *
  * @param counts 結果ごとの件数。順は問わない。
- * @returns 「問題なし：2件 · タスクを足した：1件」の形。
+ * @returns 「問題なし: 2件 · タスクを追加した: 1件」の形。
  */
 export function scheduledCheckCountsText(
   counts: readonly ScheduledCheckCount[],
@@ -113,7 +113,7 @@ export function scheduledCheckCountsText(
     .flatMap(([outcome, text]) =>
       counts
         .filter((each) => each.outcome === outcome)
-        .map(({ count }) => `${text}：${count}件`),
+        .map(({ count }) => `${text}: ${count}件`),
     )
     .join(" · ");
 }

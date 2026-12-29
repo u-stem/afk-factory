@@ -1,11 +1,19 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { useOnPhone } from "@/client/components/phone-mode";
 import { refreshScheduledChecks } from "@/client/features/products/api/products-api";
 import { createRefreshQueue } from "@/client/features/products/lib/refresh-queue";
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 
-const NOTHING_BUSY: ReadonlySet<string> = new Set();
+/** 設定ファイルを読み直すプロダクト。`repositories` は、リポジトリの `owner/name`。 */
+export type RefreshedProduct = {
+  readonly id: string;
+  readonly repositories: readonly string[];
+};
+
+// 並びが替わると読み直しが走るので、同じものを渡し続ける。
+const NO_PRODUCTS: readonly RefreshedProduct[] = [];
 const NO_FAILURES: ReadonlyMap<string, string> = new Map();
 
 /**
@@ -15,18 +23,14 @@ const NO_FAILURES: ReadonlyMap<string, string> = new Map();
  * 読み直しは GitHub に問い合わせるので、数秒かかることがある。1つずつ読み、終わるごとに画面を新しくする(`createRefreshQueue`)。
  * 1つのプロダクトで失敗しても次へ進み、理由をプロダクトごとに覚える。
  * 画面を離れたら、読んでいるものだけを終えて止まる。
+ * スマホの入口は、読み直しも断るので、スマホの画面では何も読み直さない。
  *
- * @param products 読み直すプロダクト。`repositories` は、リポジトリの `owner/name`。並びが変わらない間は、読み直さない。
- * @returns 1つのプロダクトを読み直す `refresh`、読んでいるか頼まれて待っているプロダクトの ID `busy`、読み直せなかった理由の文をプロダクトの ID ごとに持つ `failures`。
+ * @param all 読み直すプロダクト。並びが変わらない間は、読み直さない。
+ * @returns 1つのプロダクトを読み直す `refresh`、読み直せなかった理由の文をプロダクトの ID ごとに持つ `failures`。
  */
-export function useRefreshScheduledChecks(
-  products: readonly {
-    readonly id: string;
-    readonly repositories: readonly string[];
-  }[],
-) {
+export function useRefreshScheduledChecks(all: readonly RefreshedProduct[]) {
+  const products = useOnPhone() ? NO_PRODUCTS : all;
   const router = useRouter();
-  const [busy, setBusy] = useState(NOTHING_BUSY);
   const [failures, setFailures] = useState(NO_FAILURES);
   const [queue] = useState(() =>
     createRefreshQueue({
@@ -43,7 +47,6 @@ export function useRefreshScheduledChecks(
           );
         });
       },
-      onBusyChange: setBusy,
     }),
   );
 
@@ -58,5 +61,5 @@ export function useRefreshScheduledChecks(
     return () => queue.sync([]);
   }, [queue, products]);
 
-  return { refresh: queue.again, busy, failures };
+  return { refresh: queue.again, failures };
 }
