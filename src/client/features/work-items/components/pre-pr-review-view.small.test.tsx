@@ -128,9 +128,9 @@ describe("PrePrReviewRow", () => {
     );
   });
 
-  test("says that the risk made the change a target although the setting was off", () => {
-    expect(textOf(html({ ...CLEAN, forcedReason: "risk" }))).toContain(
-      "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
+  test("says that the caution made the change a target although the setting was off", () => {
+    expect(textOf(html({ ...CLEAN, forcedReason: "caution" }))).toContain(
+      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は切）",
     );
   });
 

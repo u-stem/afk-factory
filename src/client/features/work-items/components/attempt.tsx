@@ -40,12 +40,12 @@ import {
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
+  attemptCautionLine,
   attemptFailureOf,
   attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
-  attemptRiskLine,
   attemptThreadResolveLines,
   attemptVersionLine,
   continuationNoteOf,
@@ -191,7 +191,7 @@ export function Attempt({
   const factLines = [
     ...resolvesConflictLines(run),
     ...attemptThreadResolveLines(run),
-    attemptRiskLine(runs, run.id),
+    attemptCautionLine(runs, run.id),
     attemptVersionLine(runs, run.id),
     attemptModelLine(run),
   ].filter((line) => line !== undefined);

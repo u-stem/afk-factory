@@ -27,14 +27,13 @@ import {
   turnsDuringAway,
   workMsOf,
 } from "@/server/domain/away";
-import type { ChangeSummary } from "@/server/domain/change-summary";
+import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
 import {
   HUMAN_TURN_KINDS,
   type HumanTurnKind,
 } from "@/server/domain/human-turn";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import { hasContradiction } from "@/server/domain/pr-claim-check";
-import { RISK_TIERS, type RiskAssessment } from "@/server/domain/risk-tier";
 import type { FailureKind, PauseReason } from "@/server/domain/run";
 import {
   countScheduledChecks,
@@ -56,10 +55,8 @@ export type AwayItemRow = {
     readonly number: number;
     readonly url: string;
   } | null;
-  /** PR の変更の大きさ。記録がなければ null。 */
+  /** PR の変更の要約。記録がなければ null。 */
   readonly changeSummary: ChangeSummary | null;
-  /** PR の危険度。記録がなければ null。 */
-  readonly risk: RiskAssessment | null;
   /** PR の本文に、記録と合わない主張があるか。 */
   readonly contradicted: boolean;
   /** 失敗のタスクの、最後の実行の失敗の種類。 */
@@ -155,18 +152,6 @@ type TurnEntry = {
   readonly kind: HumanTurnKind;
 };
 
-// 並びに使う、危険度の高い順の位置。危険度で並べるのは、PR だけである。
-function riskRankOf(kind: HumanTurnKind, risk: RiskAssessment | null): number {
-  return kind === "pull_request" ? riskRank(risk) : 0;
-}
-
-// 危険度の高い順の位置。記録のないタスクは、最後に置く。PR 以外のタスクは、記録がないので、同じ位置に並ぶ。
-function riskRank(risk: RiskAssessment | null): number {
-  return risk === null
-    ? RISK_TIERS.length
-    : RISK_TIERS.length - 1 - RISK_TIERS.indexOf(risk.tier);
-}
-
 // 値の並びの、最初の null でない値。なければ null。
 function firstOf<Value>(values: readonly (Value | null)[]): Value | null {
   return values.find((value): value is Value => value !== null) ?? null;
@@ -187,7 +172,6 @@ function pullRequestFacts(
       ),
     ),
     changeSummary: firstOf(runs.map((run) => run.changeSummary)),
-    risk: firstOf(runs.map((run) => run.risk)),
     contradicted: checked !== null && hasContradiction(checked),
   };
 }
@@ -349,7 +333,7 @@ export function createAwayReader(deps: {
     };
   }
 
-  // 人の番のタスクを、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順、それも同じなら番号の順。
+  // 人の番のタスクを、要約の並びにする。種類の順、PR は注意が必要な変更が先、同じなら新しい順、それも同じなら番号の順。
   function sortedTurns(
     turns: readonly (TurnEntry & { readonly at: Date | null })[],
   ) {
@@ -367,8 +351,8 @@ export function createAwayReader(deps: {
         (a, b) =>
           HUMAN_TURN_KINDS.indexOf(a.turn.kind) -
             HUMAN_TURN_KINDS.indexOf(b.turn.kind) ||
-          riskRankOf(a.turn.kind, a.row.risk) -
-            riskRankOf(b.turn.kind, b.row.risk) ||
+          Number(hasCaution(b.row.changeSummary)) -
+            Number(hasCaution(a.row.changeSummary)) ||
           // 時刻が分からない行は、いちばん古い行として並べる。
           (b.turn.at?.getTime() ?? 0) - (a.turn.at?.getTime() ?? 0) ||
           a.row.number - b.row.number,

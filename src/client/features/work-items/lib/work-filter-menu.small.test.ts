@@ -22,14 +22,14 @@ const BASE = {
 describe("filterMenuOf", () => {
   test("puts the day of registration first in the list", () => {
     expect(filterMenuOf(BASE)).toEqual({
-      first: ["kind", "product", "status", "source", "risk", "created"],
+      first: ["kind", "product", "status", "source", "caution", "created"],
       more: ["repository", "title", "documents", "cost"],
     });
   });
 
   test("puts the day of the end first in the history", () => {
     expect(filterMenuOf({ ...BASE, view: "history" })).toEqual({
-      first: ["kind", "product", "status", "source", "risk", "finished"],
+      first: ["kind", "product", "status", "source", "caution", "finished"],
       more: ["repository", "title", "created", "documents", "cost"],
     });
   });

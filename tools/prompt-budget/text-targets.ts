@@ -22,6 +22,7 @@ import {
   AUDIT_REVIEW_FINDINGS_MAX,
   type AuditReviewFinding,
 } from "@/server/domain/audit-review-findings";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   IMPROVABLE_FAILURE_KINDS,
   improvementProposalText,
@@ -36,7 +37,7 @@ import {
   PRE_PR_REVIEW_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
-import { RISK_REASON_CODES, RISK_TIERS } from "@/server/domain/risk-tier";
+import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -154,8 +155,7 @@ function* audits(sample: Sample): Iterable<string> {
     prUrl: null,
     mergeCommitSha: word,
     mergedAt: date,
-    risk: null,
-    productionLines: null,
+    changeSummary: null,
   };
   const evidence: AuditEvidence = {
     originalTitle: word,
@@ -190,10 +190,20 @@ function* audits(sample: Sample): Iterable<string> {
   const prUrl = longestOf(sample, [null, word], (one) =>
     render({ prUrl: one }, {}),
   );
-  const risk = longestOf(
+  const changeSummary = longestOf<ChangeSummary | null>(
     sample,
-    [null, ...RISK_TIERS.map((tier) => ({ tier, reasons: RISK_REASON_CODES }))],
-    (one) => render({ risk: one }, {}),
+    [
+      null,
+      {
+        fileCount: number,
+        addedLines: number,
+        deletedLines: number,
+        binaryFileCount: number,
+        productionLines: number,
+        flags: REVIEW_FLAG_KINDS.map((kind) => ({ kind, count: number })),
+      },
+    ],
+    (one) => render({ changeSummary: one }, {}),
   );
   const humanCommitCount = longestOf(sample, [null, number], (one) =>
     render({}, { humanCommitCount: one }),
@@ -222,7 +232,7 @@ function* audits(sample: Sample): Iterable<string> {
         for (const reports of [0, number]) {
           for (const proposals of proposalsOf(sample)) {
             yield render(
-              { prUrl, risk },
+              { prUrl, changeSummary },
               {
                 originalTitle,
                 originalDescription,

@@ -53,7 +53,7 @@ export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
  * 理由が増えたら、型検査が言葉を足すまで通らない。
  */
 const FORCED_TEXTS = {
-  risk: "危険度が高いため対象（設定は切）",
+  caution: "注意が必要な変更を含むため対象（設定は切）",
   size: "変更が大きいため対象（設定は切）",
   requirements: "受け入れ条件があるため対象（設定は切）",
 } as const satisfies Record<

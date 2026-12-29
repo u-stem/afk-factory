@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -36,8 +37,7 @@ const CANDIDATE: AuditCandidate = {
   prUrl: "https://github.com/acme/web/pull/7",
   mergeCommitSha: "a".repeat(40),
   mergedAt: new Date("2026-12-14T00:00:00.000Z"),
-  risk: null,
-  productionLines: null,
+  changeSummary: null,
 };
 
 const EVIDENCE: AuditEvidence = {
@@ -481,24 +481,28 @@ describe("createAddMergedAudit", () => {
     ]);
   });
 
-  const HIGH: AuditCandidate["risk"] = {
-    tier: "high",
-    reasons: ["migrations"],
+  const CAUTION: ChangeSummary = {
+    fileCount: 1,
+    addedLines: 1,
+    deletedLines: 0,
+    binaryFileCount: 0,
+    productionLines: 1,
+    flags: [{ kind: "migrations", count: 1 }],
   };
 
-  function withRisk(
+  function withSummary(
     list: readonly AuditCandidate[],
-    risks: Readonly<Record<string, AuditCandidate["risk"]>>,
+    summaries: Readonly<Record<string, ChangeSummary>>,
   ): AuditCandidate[] {
     return list.map((entry) => ({
       ...entry,
-      risk: risks[entry.runId] ?? null,
+      changeSummary: summaries[entry.runId] ?? null,
     }));
   }
 
-  test("adds a high risk audit within the interval of the last sample", async () => {
+  test("adds an audit of a caution within the interval of the last sample", async () => {
     const { run, added } = setUp({
-      candidates: withRisk(candidates("a"), { a: HIGH }),
+      candidates: withSummary(candidates("a"), { a: CAUTION }),
       latest: new Date(NOW.getTime() - 1),
     });
 
@@ -507,22 +511,21 @@ describe("createAddMergedAudit", () => {
     expect(added).toHaveLength(1);
   });
 
-  test("records that a high risk audit was added for its high risk", async () => {
+  test("records that an audit was added for a caution", async () => {
     const { run, added } = setUp({
-      candidates: withRisk(candidates("a"), { a: HIGH }),
+      candidates: withSummary(candidates("a"), { a: CAUTION }),
     });
 
     await run();
 
-    expect(added[0]?.audit).toMatchObject({ reason: { basis: "high_risk" } });
+    expect(added[0]?.audit).toMatchObject({ reason: { basis: "caution" } });
   });
 
   test("adds an audit of a large change within the interval of the last sample", async () => {
     const { run, added } = setUp({
-      candidates: candidates("a").map((entry) => ({
-        ...entry,
-        productionLines: 300,
-      })),
+      candidates: withSummary(candidates("a"), {
+        a: { ...CAUTION, productionLines: 300, flags: [] },
+      }),
       latest: new Date(NOW.getTime() - 1),
     });
 
@@ -531,19 +534,19 @@ describe("createAddMergedAudit", () => {
     expect(added[0]?.audit).toMatchObject({ reason: { basis: "many_lines" } });
   });
 
-  test("logs the basis of a high risk audit", async () => {
+  test("logs the basis of an audit of a caution", async () => {
     const { run, logs } = setUp({
-      candidates: withRisk(candidates("a"), { a: HIGH }),
+      candidates: withSummary(candidates("a"), { a: CAUTION }),
     });
 
     await run();
 
-    expect(logs).toEqual(["Added an audit of acme/web#10 (basis: high_risk)"]);
+    expect(logs).toEqual(["Added an audit of acme/web#10 (basis: caution)"]);
   });
 
-  test("adds the high risk audit within the interval when a sample is also waiting", async () => {
+  test("adds the audit of a caution within the interval when a sample is also waiting", async () => {
     const { run, added } = setUp({
-      candidates: withRisk(candidates("a", "b"), { b: HIGH }),
+      candidates: withSummary(candidates("a", "b"), { b: CAUTION }),
       latest: new Date(NOW.getTime() - 1),
     });
 
@@ -554,17 +557,17 @@ describe("createAddMergedAudit", () => {
         runId: "b",
         mergeCommitSha: CANDIDATE.mergeCommitSha,
         reason: {
-          basis: "high_risk",
+          basis: "caution",
           limits: { openItems: 1, dailySamples: 1 },
         },
       },
     ]);
   });
 
-  test("adds nothing for a high risk audit while an audit is not finished", async () => {
+  test("adds nothing for an audit of a caution while an audit is not finished", async () => {
     const { run, added, reads } = setUp({
       open: 1,
-      candidates: withRisk(candidates("a"), { a: HIGH }),
+      candidates: withSummary(candidates("a"), { a: CAUTION }),
     });
 
     await run();
@@ -572,9 +575,9 @@ describe("createAddMergedAudit", () => {
     expect([added, reads()]).toEqual([[], 0]);
   });
 
-  test("adds at most one audit in a round, even for several high risk audits", async () => {
+  test("adds at most one audit in a round, even for several audits of cautions", async () => {
     const { run, tried } = setUp({
-      candidates: withRisk(candidates("a", "b"), { a: HIGH, b: HIGH }),
+      candidates: withSummary(candidates("a", "b"), { a: CAUTION, b: CAUTION }),
     });
 
     await run();
@@ -582,9 +585,9 @@ describe("createAddMergedAudit", () => {
     expect(tried).toEqual(["a"]);
   });
 
-  test("tries the next high risk candidate when the first cannot be read", async () => {
+  test("tries the next candidate that needs caution when the first cannot be read", async () => {
     const { run, added } = setUp({
-      candidates: withRisk(candidates("a", "b"), { a: HIGH, b: HIGH }),
+      candidates: withSummary(candidates("a", "b"), { a: CAUTION, b: CAUTION }),
       evidenceOf: { a: undefined },
     });
 
@@ -595,7 +598,7 @@ describe("createAddMergedAudit", () => {
         runId: "b",
         mergeCommitSha: CANDIDATE.mergeCommitSha,
         reason: {
-          basis: "high_risk",
+          basis: "caution",
           limits: { openItems: 1, dailySamples: 1 },
         },
       },

@@ -80,7 +80,6 @@ function pullRequest(
     postMergeCi: null,
     hasLaterDefect: false,
     changeSummary: null,
-    riskTier: null,
     ...overrides,
   };
 }

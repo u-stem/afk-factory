@@ -45,6 +45,14 @@ describe("parseStoredChangeSummary", () => {
     });
   });
 
+  test("leaves out only the kinds that are no longer counted", () => {
+    const flags = [{ kind: "test_changed", count: 1 }, ...SUMMARY.flags];
+
+    expect(
+      parseStoredChangeSummary(JSON.stringify({ ...SUMMARY, flags })),
+    ).toEqual({ kind: "summary", summary: SUMMARY });
+  });
+
   test.each([
     ["text that is not JSON", "{"],
     ["a JSON value that is not an object", "[]"],
@@ -52,10 +60,6 @@ describe("parseStoredChangeSummary", () => {
     ["an extra key", JSON.stringify({ ...SUMMARY, paths: ["a"] })],
     ["a negative count", JSON.stringify({ ...SUMMARY, addedLines: -1 })],
     ["a fractional count", JSON.stringify({ ...SUMMARY, fileCount: 1.5 })],
-    [
-      "an unknown flag kind",
-      JSON.stringify({ ...SUMMARY, flags: [{ kind: "other", count: 1 }] }),
-    ],
     [
       "an extra key in a flag",
       JSON.stringify({

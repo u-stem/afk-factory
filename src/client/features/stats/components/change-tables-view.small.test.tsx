@@ -16,15 +16,14 @@ function render(source: Metrics = metrics()): string {
 
 describe("ChangeTables", () => {
   test("makes a section for each table, named by its heading", () => {
-    expect(render().match(/<section aria-labelledby=/g)?.length).toBe(5);
+    expect(render().match(/<section aria-labelledby=/g)?.length).toBe(4);
   });
 
   test("keeps the order of the sections", () => {
     const html = render();
     const positions = [
       "変更の大きさ（PR）",
-      "変更の印（PR）",
-      "危険度（PR）",
+      "注意が必要な変更（PR）",
       "変更の大きさ（レビュー）",
       "PR 前のレビューの結果（PR）",
     ].map((title) => html.indexOf(`>${title}</h2>`));
@@ -44,11 +43,11 @@ describe("ChangeTables", () => {
   });
 
   test("makes a real table for each section", () => {
-    expect(render().match(/<table /g)?.length).toBe(5);
+    expect(render().match(/<table /g)?.length).toBe(4);
   });
 
   test("names each table with a caption for the screen reader", () => {
-    expect(render()).toContain(">変更の印（PR）</caption>");
+    expect(render()).toContain(">注意が必要な変更（PR）</caption>");
   });
 
   test("gives the caption an id for the scroll box to be named by", () => {
@@ -64,15 +63,15 @@ describe("ChangeTables", () => {
   });
 
   test("gives every column header a scope", () => {
-    expect(render().match(/<th scope="col"/g)?.length).toBe(5 + 5 + 5 + 5 + 5);
+    expect(render().match(/<th scope="col"/g)?.length).toBe(5 + 5 + 5 + 5);
   });
 
   test("gives every row a header with a scope", () => {
-    expect(render().match(/<th scope="row"/g)?.length).toBe(5 + 3 + 4 + 5 + 3);
+    expect(render().match(/<th scope="row"/g)?.length).toBe(5 + 3 + 5 + 3);
   });
 
   test("hides the name of the label column from the eye", () => {
-    expect(render()).toContain('<span class="sr-only">印</span>');
+    expect(render()).toContain('<span class="sr-only">注意が必要な変更</span>');
   });
 
   test("right-aligns the numbers with equal-width digits", () => {

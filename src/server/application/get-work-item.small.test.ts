@@ -143,7 +143,6 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -3101,8 +3100,7 @@ describe("the audit of the merged pull request", () => {
       prUrl: null,
       mergeCommitSha: "a".repeat(40),
       mergedAt: NOW,
-      risk: null,
-      productionLines: null,
+      changeSummary: null,
     },
   };
 

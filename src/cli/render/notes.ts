@@ -80,8 +80,8 @@ export function rowNote(
       readonly findingFixOrigin?: WorkItemSummary["findingFixOrigin"];
       /** PR の確認待ちのタスクが、ファクトリーが進めるのを待っているか。待っていれば、PR の番号の後ろに、待っているものを添える。 */
       readonly factoryWait?: WorkItemSummary["factoryWait"];
-      /** PR の確認待ちのタスクの、今の PR の危険度の段階。高ければ、人の番の行の PR の番号の後ろに添える。 */
-      readonly riskTier?: WorkItemSummary["riskTier"];
+      /** PR の確認待ちのタスクの、今の PR は、注意が必要な変更を含むか。あれば、人の番の行の PR の番号の後ろに添える。 */
+      readonly cautioned?: WorkItemSummary["cautioned"];
       /** PR の確認待ちのタスクの PR の CI が落ちていて、人が動く番か。真なら、PR の番号の後ろに、落ちていることを添える。 */
       readonly pullRequestCiFailed?: WorkItemSummary["pullRequestCiFailed"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
@@ -103,7 +103,7 @@ export function rowNote(
  * 終わっていないタスクの一覧の、行の下に添える1行を決める。
  *
  * 状態の列が言うこと(動いている段階、PR の衝突、CI の失敗など)は書かない。経った時間も書かない。一覧で次にすることを変えないためである。
- * PR の危険度も書かない。多くの PR が「高」になり、行を見分ける役に立たないためである。どちらも `afkctl show` で読める。
+ * 注意が必要な変更かも書かない。次にすることは変わらないためである。どちらも `afkctl show` で読める。
  * 元の Issue が変わったことは、行が別に足す(`WorkRow` の `issueChanged`)。
  *
  * @param item 一覧の1件。
@@ -111,12 +111,12 @@ export function rowNote(
  * @returns 添える文。添えるものがなければ undefined。
  */
 export function listNote(
-  item: Omit<Parameters<typeof rowNote>[0], "riskTier" | "issueChanged">,
+  item: Omit<Parameters<typeof rowNote>[0], "cautioned" | "issueChanged">,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
   const note = rowNoteOf(
-    { ...item, riskTier: null, issueChanged: false },
+    { ...item, cautioned: false, issueChanged: false },
     undefined,
     now,
     env.timeZone,
@@ -151,7 +151,7 @@ function noteText(note: RowNote, now: number): string {
     case "progress":
       return `${note.revision ? `${REVISION_MARK} · ` : ""}${note.phase} · ${formatMinutes(now - note.activeSinceMs)}`;
     case "pull_request":
-      return [note.text, note.risk, note.after]
+      return [note.text, note.caution, note.after]
         .filter((part) => part !== undefined)
         .join(" · ");
     case "text":

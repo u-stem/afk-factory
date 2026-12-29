@@ -1340,7 +1340,7 @@ describe("assembled API", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             turn: null,
             parent: null,
             origin: null,

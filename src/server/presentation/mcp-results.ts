@@ -58,11 +58,6 @@ import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
-  RISK_GROUP_KEYS,
-  RISK_REASON_CODES,
-  RISK_TIERS,
-} from "@/server/domain/risk-tier";
-import {
   CLOSE_REASONS,
   FAILURE_KINDS,
   PAUSE_REASONS,
@@ -272,7 +267,7 @@ export const runRecord = z.object({
         .nullable(),
     })
     .nullable(),
-  // push した変更の大きさと、本体のコードの行数と、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
+  // push した変更の大きさと、本体のコードの行数と、注意が必要な変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z
     .object({
       fileCount: count,
@@ -281,13 +276,6 @@ export const runRecord = z.object({
       binaryFileCount: count,
       productionLines: count.nullable(),
       flags: z.array(z.object({ kind: z.enum(REVIEW_FLAG_KINDS), count })),
-    })
-    .nullable(),
-  // push した変更の危険度の段階と、理由の鍵。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。理由の文は返さない。決めていない実行は null。
-  risk: z
-    .object({
-      tier: z.enum(RISK_TIERS),
-      reasons: z.array(z.enum(RISK_REASON_CODES)),
     })
     .nullable(),
   // PR 後のレビューを自動で頼んだ理由の鍵。ファクトリーが固定の決まりで決めた値である。理由の文は返さない。頼んでいない実行は null。
@@ -513,7 +501,6 @@ const changeBreakdown = z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), pullRequestGroup),
     byFlag: z.record(z.enum(CHANGE_FLAG_GROUP_KEYS), pullRequestGroup),
     byFlagKind: z.record(z.enum(REVIEW_FLAG_KINDS), pullRequestGroup),
-    byRisk: z.record(z.enum(RISK_GROUP_KEYS), pullRequestGroup),
   }),
   reviews: z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), reviewGroup),

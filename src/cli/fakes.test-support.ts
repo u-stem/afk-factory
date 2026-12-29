@@ -292,7 +292,7 @@ export function summary(
     findingFixOrigin: null,
     blockedBy: [],
     factoryWait: null,
-    riskTier: null,
+    cautioned: false,
     turn: turnOf(overrides),
     parent: null,
     origin: null,
@@ -510,7 +510,6 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPost: null,
     reviewPostState: null,
     changeSummary: null,
-    risk: null,
     autoReview: null,
     handoff: null,
     findingFixes: [],
@@ -709,7 +708,6 @@ function changeBreakdown(): Metrics["byChange"] {
         mcp_config: none,
         factory_config: none,
         test_deleted: none,
-        test_changed: none,
         test_skipped: none,
         test_unread: none,
         tooling_config: none,
@@ -722,7 +720,6 @@ function changeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
-      byRisk: { low: small, medium: middle, high: closed, unrecorded },
     },
     reviews: {
       bySize: {
@@ -778,7 +775,6 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
         mcp_config: none,
         factory_config: none,
         test_deleted: none,
-        test_changed: none,
         test_skipped: none,
         test_unread: none,
         tooling_config: none,
@@ -791,7 +787,6 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
-      byRisk: { low: none, medium: none, high: none, unrecorded: none },
     },
     reviews: {
       bySize: {

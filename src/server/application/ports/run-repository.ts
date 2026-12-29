@@ -7,7 +7,6 @@ import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { Spend } from "@/server/domain/review-readers";
-import type { RiskAssessment, RiskTier } from "@/server/domain/risk-tier";
 import type {
   CloseReason,
   FailureKind,
@@ -196,7 +195,7 @@ export type Run = NewRun & {
   /** レビュー報告が保存されているのに、読み戻せなかったか。真のとき、`reviewReport` は null である。 */
   readonly reviewReportUnreadable: boolean;
   /**
-   * この実行が push した変更か、レビューした PR の差分の、大きさと、人の確認が要る変更の種類。記録するだけで、ファクトリーの動きは変えない。
+   * この実行が push した変更か、レビューした PR の差分の、大きさと、注意が必要な変更の種類。記録するだけで、ファクトリーの動きは変えない。
    *
    * PR を作る実行と、修正の実行が、push のときに、PR ぜんたいの差分から書く。
    * レビューの実行は、準備のときに、取り込み先が既定のブランチの PR だけ、既定のブランチとの共通の祖先からレビューする先頭までの差分から書く。
@@ -205,13 +204,6 @@ export type Run = NewRun & {
    * 保存した値が読み戻せない実行も null になる。
    */
   readonly changeSummary: ChangeSummary | null;
-  /**
-   * この実行が push した変更の危険度と、その理由。変更の要約と同じ実行が、同じ書き込みで、同じ差分から決めて書く(`assessRisk`)。記録するだけで、ファクトリーの動きは変えない。
-   *
-   * 変更の要約を書かなかった実行(レビューの実行を含む)と、この列を足す前の実行は null。
-   * 保存した値が読み戻せない実行も null になる。
-   */
-  readonly risk: RiskAssessment | null;
   /**
    * PR を作った実行が、PR 後のレビューを自動で頼んだ理由。PR にラベルを付けられたときだけ、成功と同じ書き込みで書く。
    *
@@ -255,7 +247,7 @@ export type AnsweredRevision = {
 /**
  * 実行の書き換える列。送らなかった列は変えない。
  *
- * 調査報告とレビュー報告と変更の要約と危険度は、書くだけで、消さない。持つ実行が、持たない実行に戻ることはない。
+ * 調査報告とレビュー報告と変更の要約は、書くだけで、消さない。持つ実行が、持たない実行に戻ることはない。
  * `mergeCommitSha` は、PR のマージのコミットの SHA。マージを見つけたときに、PR を作った実行に書くだけで、`Run` には持たない。
  * 読むのは、マージの後の監視の保存先(`PostMergeWatchStore`)だけである。
  */
@@ -268,14 +260,12 @@ export type RunChanges = Partial<
     | "reviewReport"
     | "reviewReportUnreadable"
     | "changeSummary"
-    | "risk"
     | "autoReviewReasons"
   >
 > & {
   readonly report?: InvestigationReport;
   readonly reviewReport?: ReviewReport;
   readonly changeSummary?: ChangeSummary;
-  readonly risk?: RiskAssessment;
   readonly autoReviewReasons?: readonly AutoReviewReason[];
   readonly mergeCommitSha?: string;
   /**
@@ -287,10 +277,10 @@ export type RunChanges = Partial<
 };
 
 /**
- * 調査報告とレビュー報告と変更の要約と危険度を読まない実行。一覧の行が使う。
+ * 調査報告とレビュー報告と変更の要約を読まない実行。一覧の行が使う。
  *
  * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
- * 変更の要約と危険度と、自動で頼んだ PR 後のレビューの理由は、一覧の行が使わないので、読まない。
+ * 変更の要約と、自動で頼んだ PR 後のレビューの理由は、一覧の行が使わないので、読まない。
  */
 export type RunSummary = Omit<
   Run,
@@ -299,7 +289,6 @@ export type RunSummary = Omit<
   | "reviewReport"
   | "reviewReportUnreadable"
   | "changeSummary"
-  | "risk"
   | "autoReviewReasons"
 >;
 
@@ -348,19 +337,17 @@ export interface RunRepository {
   listLatest(workItemIds: readonly string[]): ReadonlyMap<string, RunSummary>;
 
   /**
-   * 指定したタスクごとに、今の PR の危険度の段階を、1回の問い合わせで返す。キーはタスクの ID。
+   * 指定したタスクのうち、今の PR で注意が必要な変更を含むもの(`hasCaution`)を、1回の問い合わせで返す。
    *
-   * 決め方は、詳細の「状況」のタブで、PR を作った回に出す危険度と同じである。いちばん新しい実行(`listByWorkItem` の先頭)の PR の番号を持つ実行のうち、危険度を読める、いちばん新しい実行の値にする。
-   * 差分を読めなかった実行のように、危険度を決めない実行があるためである。別の番号の PR の実行のものは使わない。
+   * 決め方は、詳細の「状況」のタブで、PR を作った回に出す1行と同じである。いちばん新しい実行(`listByWorkItem` の先頭)の PR の番号を持つ実行のうち、変更の要約を読める、いちばん新しい実行の値にする。
+   * 差分を読めなかった実行のように、要約を持たない実行があるためである。別の番号の PR の実行のものは使わない。
    * 一覧の読み直しのたびに読むので、長い文の列は読まない。
    * タスクの状態は見ないので、着手待ちに戻したタスクは、呼ぶ側が除く。
    *
    * @param workItemIds タスクの ID。
-   * @returns 段階を持つタスクだけの対応。いちばん新しい実行に PR がないタスクと、同じ PR に危険度を読める実行がないタスクは含めない。
+   * @returns 当たるタスクの ID。
    */
-  listPullRequestRiskTiers(
-    workItemIds: readonly string[],
-  ): ReadonlyMap<string, RiskTier>;
+  listCautioned(workItemIds: readonly string[]): ReadonlySet<string>;
 
   /**
    * リポジトリの表記と番号が同じ PR を作った実行を、開始の新しい順に返す。

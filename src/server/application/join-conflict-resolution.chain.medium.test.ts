@@ -327,10 +327,10 @@ function outcomes(): unknown {
   );
 }
 
-// 修正の実行が残した、危険度の段階、その理由、変更の要約の印。
-function assessments(): unknown {
+// 修正の実行が残した、変更の要約の印。
+function cautions(): unknown {
   return db.values(
-    sql`SELECT risk_tier, risk_reasons, json_extract(change_summary, '$.flags') FROM runs WHERE id != 'run-origin' ORDER BY attempt`,
+    sql`SELECT json_extract(change_summary, '$.flags') FROM runs WHERE id != 'run-origin' ORDER BY attempt`,
   );
 }
 
@@ -414,27 +414,21 @@ describe("a request for a pull request that conflicts with the default branch", 
 
       const body = world.bodies[0] ?? "";
       expect([
-        body.includes("危険度: 高（"),
-        body.includes(
-          "既存のテストのファイルの行を書き換えたか消した: `src/ours.test.ts`\n",
-        ),
+        body.includes("（注意が必要な変更あり"),
         body.includes("#### 足した依存\n\n- `ours`: npm のレジストリにない\n"),
         body.includes("`drizzle/0002_ours.sql`"),
         body.includes("theirs"),
-      ]).toEqual([true, true, true, true, false]);
+      ]).toEqual([true, true, true, false]);
     });
 
-    test("records the tier and the flags of the requested fix", async () => {
+    test("records the flags of the requested fix", async () => {
       const world = setUp({ conflict: "busy", work: OURS });
 
       await world.ask("screen");
 
-      expect(assessments()).toEqual([
+      expect(cautions()).toEqual([
         [
-          "high",
-          JSON.stringify(["test_skipped", "dependencies", "migrations"]),
           JSON.stringify([
-            { kind: "test_changed", count: 1 },
             { kind: "test_skipped", count: 1 },
             { kind: "dependencies", count: 1 },
             { kind: "migrations", count: 1 },
@@ -449,10 +443,10 @@ describe("a request for a pull request that conflicts with the default branch", 
       await world.ask("screen");
 
       expect([
-        assessments(),
-        world.bodies[0]?.includes("#### 人の確認が要る変更\n\n- なし\n"),
+        cautions(),
+        world.bodies[0]?.includes("#### 注意が必要な変更\n\n- なし\n"),
         world.bodies[0]?.includes("theirs"),
-      ]).toEqual([[["low", "[]", "[]"]], true, false]);
+      ]).toEqual([[["[]"]], true, false]);
     });
   });
 

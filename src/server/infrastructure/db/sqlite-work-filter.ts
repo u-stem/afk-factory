@@ -13,8 +13,10 @@ import {
 } from "drizzle-orm";
 
 import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
+import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import type { RunResult } from "@/server/domain/run";
 import {
+  type FilterCaution,
   type FilterChoice,
   type FilterCondition,
   type FilterDays,
@@ -48,11 +50,22 @@ const NOTHING = "";
 // 実行の新しい順。タスクの実行を並べる順(`listByWorkItem`)と同じである。
 const NEWEST_RUN = sql`${runs.startedAt} DESC, ${runs.attempt} DESC`;
 
-// 今の PR の危険度。一覧の行が使う危険度(`listPullRequestRiskTiers`)と同じ決め方である。
-const CURRENT_RISK = sql`(
-  SELECT ${runs.riskTier} FROM ${runs}
+const PRESENT: FilterCaution = "present";
+const ABSENT: FilterCaution = "absent";
+
+// 今の PR は、注意が必要な変更を含むか。一覧の行が使う決め方(`listCautioned`)と同じである。
+// 印の種類は、読み戻すとき(`parseStoredChangeSummary`)と同じく、今の鍵だけを数える。
+const CURRENT_CAUTION = sql`(
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM json_each(${runs.changeSummary}, '$.flags') AS flag
+    WHERE json_extract(flag.value, '$.kind') IN (${sql.join(
+      REVIEW_FLAG_KINDS.map((kind) => sql`${kind}`),
+      sql`, `,
+    )})
+  ) THEN ${PRESENT} ELSE ${ABSENT} END
+  FROM ${runs}
   WHERE ${runs.workItemId} = ${workItems.id}
-    AND ${runs.riskTier} IS NOT NULL
+    AND ${runs.changeSummary} IS NOT NULL
     AND ${runs.prNumber} = (
       SELECT ${runs.prNumber} FROM ${runs}
       WHERE ${runs.workItemId} = ${workItems.id}
@@ -87,7 +100,7 @@ const CHOICE_VALUE = {
   product: products.id,
   status: workItems.status,
   source: workItems.source,
-  risk: CURRENT_RISK,
+  caution: CURRENT_CAUTION,
   documents: workItems.pattern,
   repository: REPOSITORY,
 } as const satisfies Record<FilterChoice["field"], Column | SQL>;
@@ -112,8 +125,8 @@ function choiceValues(choice: FilterChoice): readonly string[] {
   switch (choice.field) {
     case "documents":
       return filterPatterns(choice.values).map((name) => name ?? NOTHING);
-    case "risk":
-      return choice.values.map((tier) => (tier === "none" ? NOTHING : tier));
+    case "caution":
+      return choice.values.map((value) => (value === "none" ? NOTHING : value));
     default:
       return choice.values.map((value) => value ?? NOTHING);
   }

@@ -97,7 +97,6 @@ function recordOf(
     context,
     verified,
     options.flags ?? [],
-    undefined,
     NO_DEPENDENCY_CHECK,
     { missingTemplate: options.missingTemplate },
   );
@@ -211,8 +210,8 @@ describe("withRecord", () => {
 function oldRecord(path: string, lineBreak = "\n"): string {
   return [
     "<details>",
-    "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
-    "#### 人の確認が要る変更",
+    "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>",
+    "#### 注意が必要な変更",
     `- 理由: \`${path}\``,
     "#### 足した依存",
     "- `left-pad`: npm のレジストリにない",
@@ -356,7 +355,6 @@ describe("factoryRecord with a review that did not finish", () => {
       context,
       { ...VERIFIED, head: options.head ?? (revising ? "f".repeat(40) : HEAD) },
       [],
-      undefined,
       NO_DEPENDENCY_CHECK,
       {},
     );
@@ -565,7 +563,6 @@ describe("factoryRecord with a mutation test", () => {
       context,
       { ...VERIFIED, head: input.head ?? HEAD },
       [],
-      undefined,
       NO_DEPENDENCY_CHECK,
       {},
     )
@@ -799,7 +796,6 @@ describe("factoryRecord with the fix of the review findings", () => {
       context,
       { ...VERIFIED, head: input.head ?? FIXED_HEAD },
       [],
-      undefined,
       NO_DEPENDENCY_CHECK,
       { fix: await prePrFixRecord(context, input.head ?? FIXED_HEAD) },
     );

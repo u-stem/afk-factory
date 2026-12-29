@@ -5,10 +5,10 @@ import type {
   WorkItemStatus,
 } from "@/shared/api-types";
 import { INPUT_NEEDED_TITLE } from "@/shared/attention-text";
+import { cautionLine } from "@/shared/caution-text";
 import type { ChangeSummaryView } from "@/shared/change-summary-text";
 import { formatMinutes } from "@/shared/duration";
 import { postMergeTitle } from "@/shared/post-merge-text";
-import type { RiskView } from "@/shared/risk-tier-text";
 import {
   FAILURE_LABELS,
   INVESTIGATION_REPORTED_TEXT,
@@ -34,7 +34,8 @@ export type AwayRowData = {
     readonly url: string;
   } | null;
   readonly size: ChangeSummaryView | null;
-  readonly risk: RiskView | null;
+  /** 注意が必要な変更の1行。変更の要約がないか、当たる変更がなければ undefined。 */
+  readonly caution: string | undefined;
   /** PR の本文に、記録と合わない主張があるか。 */
   readonly contradicted: boolean;
   /** タイトルの下に添える、状態の文。 */
@@ -153,7 +154,10 @@ export function awayRowOf(row: AwayItemRow, now: number): AwayRowData {
     link: { id: row.workItemId, tab: awayTabOf(row) },
     pullRequest: row.pullRequest,
     size: row.changeSummary,
-    risk: row.risk,
+    caution:
+      row.changeSummary === null
+        ? undefined
+        : cautionLine(row.changeSummary.flags),
     contradicted: row.contradicted,
     note: noteOf(row, now),
     at: row.at,

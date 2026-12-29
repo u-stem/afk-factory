@@ -8,7 +8,7 @@ import {
   autoReviewReasons,
 } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
+import { patternOfRun } from "@/server/domain/flow-pattern";
 
 /** ラベルの名前を決められなかったときに、`failureDetail` に残す理由。 */
 const NOT_NAMED_NOTES = {
@@ -19,7 +19,7 @@ const NOT_NAMED_NOTES = {
 
 /** PR 後のレビューを自動で頼んだ結果。 */
 export type AutoReviewRequest =
-  /** 頼まなかった。条件に合わないか、設定が切れているか、危険度を決めなかった。 */
+  /** 頼まなかった。条件に合わないか、設定が切れているか、変更の要約を作れなかった。 */
   | { readonly kind: "none" }
   /** PR にラベルを付けた。`reasons` は頼んだ理由。 */
   | {
@@ -30,14 +30,15 @@ export type AutoReviewRequest =
   | { readonly kind: "failed"; readonly note: string };
 
 /**
- * ファクトリーが作った PR に、危険度が高いか、大きい変更のときだけ、PR 後のレビューを頼む。
+ * ファクトリーが作った PR に、注意が必要な変更か、大きい変更のときだけ、PR 後のレビューを頼む。
  *
  * 頼み方は、人が頼むときと同じで、プロダクトの使うラベルを、ログインしている `gh` のユーザーとして PR に付ける。
  * ラベルを付けた後は、PR の読み出し(`createAddGithubPullRequests`)が、人が付けたラベルと同じ決まりで、レビューのタスクを足す。
  * 着手の準備と、指摘の渡しと、再レビューの確かめも、そのラベルを読むので、人が付けたときと同じに進む。
  *
  * 次のときは、頼まない。
- * - 危険度か変更の要約を決めなかった(初期設定の実行と、差分を読めなかった実行)
+ * - 初期設定の実行である。ファクトリーの設定のファイルを足すので、いつも注意が必要な変更になり、何も分けないため
+ * - 変更の要約を作れなかった(差分を読めなかった実行)
  * - 設定の「PR のレビュー」が切れている
  * - 理由がない(`autoReviewReasons`)
  *
@@ -47,24 +48,23 @@ export type AutoReviewRequest =
  * ラベルを付ける gh の呼び出しには時間の上限(`timeoutMs`)があるので、止める合図を長くは待たせない。
  *
  * @param context PR を作った実行。
- * @param input `number` は PR の番号。`risk` と `summary` は、この実行が決めた危険度と変更の要約。
+ * @param input `number` は PR の番号。`summary` は、この実行が作った変更の要約。
  * @returns 頼んだか、頼まなかったか、付けられなかったか。
  */
 export async function requestAutoReview(
   context: RunContext,
   input: {
     readonly number: number;
-    readonly risk: RiskAssessment | undefined;
     readonly summary: ChangeSummary | undefined;
   },
 ): Promise<AutoReviewRequest> {
   const { deps, run, item } = context;
-  if (input.risk === undefined || input.summary === undefined) {
+  if (input.summary === undefined || patternOfRun(run, item.kind) === "setup") {
     return { kind: "none" };
   }
   const settings = deps.settings.get();
   if (!settings.pullRequestReview) return { kind: "none" };
-  const reasons = autoReviewReasons(input.risk, input.summary);
+  const reasons = autoReviewReasons(input.summary);
   if (reasons.length === 0) return { kind: "none" };
   const named = reviewLabelName(deps, item.effectiveProductId);
   if (named.kind !== "named") {

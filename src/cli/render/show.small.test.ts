@@ -1134,16 +1134,16 @@ describe("renderDetail", () => {
       ]);
     });
 
-    test("adds that the risk made the change a target, after the result", () => {
+    test("adds that the caution made the change a target, after the result", () => {
       const lines = show(
         detail({ kind: "feature" }),
-        [run({ prePrReviews: [{ ...REVIEWED, forcedReason: "risk" }] })],
+        [run({ prePrReviews: [{ ...REVIEWED, forcedReason: "caution" }] })],
         [],
         PLAIN,
       );
 
       expect(lines).toContain(
-        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 危険度が高いため対象（設定は切） · $0.75",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 注意が必要な変更を含むため対象（設定は切） · $0.75",
       );
     });
 
@@ -1251,7 +1251,7 @@ describe("renderDetail", () => {
       flags: [
         {
           kind: "dependencies",
-          reason: "依存の宣言かロックファイルを変えた",
+          label: "依存",
           count: 2,
         },
       ],
@@ -1266,7 +1266,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
+        "               変更12ファイル（+340 −45） · 注意が必要な変更: 依存",
       );
     });
 
@@ -1279,7 +1279,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
+        "               変更12ファイル（+340 −45） · 注意が必要な変更: 依存",
       );
     });
 
@@ -1305,7 +1305,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               指摘3件を AFK-18 の修正に渡しました · 変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
+        "               指摘3件を AFK-18 の修正に渡しました · 変更12ファイル（+340 −45） · 注意が必要な変更: 依存",
       );
     });
 
@@ -1337,7 +1337,7 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("変更 ");
     });
 
-    test("says the risk after the summary, joined to it", () => {
+    test("adds that the post-PR review was requested automatically, after the changes that need caution", () => {
       const lines = show(
         detail({ kind: "feature" }),
         [
@@ -1345,51 +1345,6 @@ describe("renderDetail", () => {
             result: "succeeded",
             prNumber: 7,
             changeSummary: SUMMARY,
-            risk: {
-              tier: "high",
-              reasons: [
-                {
-                  code: "dependencies",
-                  reason: "依存",
-                },
-              ],
-            },
-          }),
-        ],
-        [],
-        PLAIN,
-      );
-
-      expect(lines).toContain(
-        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件） · 危険度: 高（依存）",
-      );
-    });
-
-    test("says only the tier of a low risk", () => {
-      const lines = show(
-        detail({ kind: "feature" }),
-        [
-          run({
-            result: "succeeded",
-            prNumber: 7,
-            risk: { tier: "low", reasons: [] },
-          }),
-        ],
-        [],
-        PLAIN,
-      );
-
-      expect(lines).toContain("               危険度: 低");
-    });
-
-    test("adds that the post-PR review was requested automatically, after the risk", () => {
-      const lines = show(
-        detail({ kind: "feature" }),
-        [
-          run({
-            result: "succeeded",
-            prNumber: 7,
-            risk: { tier: "medium", reasons: [] },
             autoReview: {
               reasons: [{ code: "many_lines", reason: "大きい変更" }],
             },
@@ -1400,7 +1355,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               危険度: 中 · PR 後のレビューを自動で依頼（大きい変更）",
+        "               変更12ファイル（+340 −45） · 注意が必要な変更: 依存 · PR 後のレビューを自動で依頼（大きい変更）",
       );
     });
 
@@ -1412,7 +1367,7 @@ describe("renderDetail", () => {
             result: "succeeded",
             changeSummary: {
               ...SUMMARY,
-              flags: [{ kind: "migrations", reason: "a\u001b[31mb", count: 1 }],
+              flags: [{ kind: "migrations", label: "a\u001b[31mb", count: 1 }],
             },
           }),
         ],
@@ -3916,12 +3871,12 @@ describe("renderDetail", () => {
 
       expect(sectionOf(lines).slice(0, 7)).toEqual([
         "入力待ち",
-        "  止まった理由        検証が通りませんでした",
-        "  通らなかった検証    lint",
-        "  直した回数          2回（上限2回）",
-        "  動いていた時間      12分",
-        "  費用                $0.76（上限 $10.00）",
-        "  変えたファイル      3件（+120 −14）",
+        "  止まった理由      検証が通りませんでした",
+        "  通らなかった検証  lint",
+        "  直した回数        2回（上限2回）",
+        "  動いていた時間    12分",
+        "  費用              $0.76（上限 $10.00）",
+        "  変えたファイル    3件（+120 −14）",
       ]);
     });
 
@@ -3929,9 +3884,9 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines).slice(7, 10)).toEqual([
-        "                      src/a.ts",
-        "                      src/b.ts",
-        "                      ほか1件",
+        "                    src/a.ts",
+        "                    src/b.ts",
+        "                    ほか1件",
       ]);
     });
 
@@ -4142,7 +4097,7 @@ describe("renderDetail", () => {
       );
 
       expect(sectionOf(lines)).toContain(
-        "                      - 依存の定義を変えた: package.json",
+        "                    - 依存の定義を変えた: package.json",
       );
     });
 
@@ -4166,7 +4121,7 @@ describe("renderDetail", () => {
       );
 
       expect(sectionOf(lines)).toContain(
-        "                      - 依存の定義を変えた: package.json、ほか3件",
+        "                    - 依存の定義を変えた: package.json、ほか3件",
       );
     });
 

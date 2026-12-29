@@ -3,13 +3,13 @@ import {
   FIRST_EXTENSION,
   STORE_ORIGINS,
 } from "@tools/fakes/origins";
+import { CAUTION_TITLES } from "@tools/showcase/caution-fixtures";
 import {
   DESIGN_FIRST_TITLE,
   DESIGN_GATE_TITLE,
   DESIGN_REDONE_TITLE,
   REQUIREMENTS_GATE_TITLE,
 } from "@tools/showcase/gate-document-fixtures";
-import { RISK_TITLES } from "@tools/showcase/risk-fixtures";
 import { STOP_ITEMS } from "@tools/showcase/stop-fixtures";
 
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
@@ -406,7 +406,7 @@ export const LEFTOVER_ISSUE_ITEMS = {
 /**
  * 「ストア」の見本のタスクのうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)が、題と説明を共有するもの。
  *
- * - `review`、`merged`、`defect`: store-web のタスク。変更の危険度は、`review` が高、`merged` が中になる(`risk-fixtures.ts`)。`defect` は、`merged` を原因のタスクとして結ぶ
+ * - `review`、`merged`、`defect`: store-web のタスク。どちらも、注意が必要な変更を含む(`caution-fixtures.ts`)。`defect` は、`merged` を原因のタスクとして結ぶ
  * - `paused`、`canceled`: store-admin のタスク。エージェントが動き出した後に、利用者が一時停止と中止にした形で足す
  * - `postMergeWaiting`、`postMergeFailed`: store-web のタスク。マージのコミットのチェックが、終わらないものと失敗したもの
  * - `setup`: store-site の初期設定
@@ -415,14 +415,14 @@ export const LEFTOVER_ISSUE_ITEMS = {
  */
 export const STORE_WORK_ITEMS = {
   review: {
-    title: RISK_TITLES.high,
+    title: CAUTION_TITLES.waiting,
     kind: "feature",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "在庫が5個以下のときは、数を強調して出す。",
   },
   merged: {
-    title: RISK_TITLES.medium,
+    title: CAUTION_TITLES.merged,
     kind: "bug",
     product: STORE_PRODUCT,
     repository: "acme/store-web",

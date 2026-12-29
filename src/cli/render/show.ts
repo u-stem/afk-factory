@@ -17,6 +17,8 @@ import {
   markedCell,
   type Row,
 } from "@/cli/table";
+import { autoReviewLine } from "@/shared/auto-review-text";
+import { cautionLine } from "@/shared/caution-text";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import {
   childBlockedByText,
@@ -129,7 +131,6 @@ import {
   reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
-import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
 import {
   failedCheckHeader,
   NO_COMMITS_DETAIL,
@@ -654,7 +655,7 @@ function openPointsLines(detail: Detail, env: RenderEnv): string[] {
   ];
 }
 
-// 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
+// 事実の1行を、表の行にする。パスと、省いた数と、注意が必要な変更は、値の列の下に並べる。
 function factPairs(
   rows: ReturnType<typeof inputFactRows>,
   env: RenderEnv,
@@ -859,7 +860,7 @@ function replyLines(
  * PR 前のレビューの節の行。レビューごとに1行で、回、レビューした先頭のコミット、結果、費用を並べる。
  *
  * 指摘の文と概要は、エージェントが書いた文なので、出さない。結果は、数と理由だけである。
- * 危険度が理由で対象にした記録は、結果の後ろに、そのことを添える。
+ * 設定のほかの理由で対象にした記録は、結果の後ろに、そのことを添える。
  * 結果の句は、画面と同じ関数で作る(`prePrReviewResultWithNote`)。
  * 上限のために終わらなかったか見送ったものは、次の行に、その上限を変えられる場所を添える。どの回にも記録がなければ、節ごと出さない。
  */
@@ -1200,9 +1201,11 @@ function changeSummaryNote(run: Safe<Run>): string | undefined {
     : changeSummaryLine(run.changeSummary);
 }
 
-// 回の下に添える、push した変更の危険度の1行。決めていない実行は持たない。
-function riskNote(run: Safe<Run>): string | undefined {
-  return run.risk === null ? undefined : riskLine(run.risk);
+// 回の下に添える、注意が必要な変更の1行。変更の要約を残していない実行と、当たる変更がない実行は持たない。
+function cautionNote(run: Safe<Run>): string | undefined {
+  return run.changeSummary === null
+    ? undefined
+    : cautionLine(run.changeSummary.flags);
 }
 
 // 回の下に添える、PR 後のレビューを自動で頼んだことの1行。頼んでいない実行は持たない。
@@ -1276,15 +1279,15 @@ function runRow(
     ...(modelAndEffort === undefined ? [] : [modelAndEffort]),
   ].join(" · ");
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
-  // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。
+  // 指摘を渡したかの行と、変更の要約の行と、注意が必要な変更の行は、あるものを点でつなぐ。この順である。
   // 要約は、push した実行と、レビューの実行が持つ。指摘を渡す判断は、レビューの実行だけが持つ。
-  // 危険度は、push した実行だけが持つ。PR 後のレビューを自動で頼んだことは、PR を作った実行だけが持ち、危険度の後に並ぶ。
+  // PR 後のレビューを自動で頼んだことは、PR を作った実行だけが持ち、注意が必要な変更の後に並ぶ。
   const reason =
     runReason(run, detail, env) ??
     joinedNotes(
       handoffNote(run, originItem),
       changeSummaryNote(run),
-      riskNote(run),
+      cautionNote(run),
       autoReviewNote(run),
     );
   return {

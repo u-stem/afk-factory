@@ -5,12 +5,11 @@
  * 進行中(`running`)の実行は足さない。サーバーが起動のときに、一時停止にするため。
  */
 
-import { RISK_TITLES } from "@tools/showcase/risk-fixtures";
+import { CAUTION_TITLES } from "@tools/showcase/caution-fixtures";
 import { SEED_WORK_ITEMS, STORE_WORK_ITEMS } from "@tools/showcase/seed";
 import { seedStoppedItem } from "@tools/showcase/stopped-fixtures";
 
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 
 import { type ShowcaseContext, stableId } from "./context";
 import { runLogLines } from "./logs";
@@ -39,11 +38,6 @@ const LARGE_CHANGE: ChangeSummary = {
     { kind: "dependencies", count: 1 },
   ],
 };
-const LOW_RISK: RiskAssessment = { tier: "low", reasons: [] };
-const HIGH_RISK: RiskAssessment = {
-  tier: "high",
-  reasons: ["dependencies", "migrations"],
-};
 
 /** PR を作って確認待ちになるまでの、成功した1回の実行の値。離席の見本(`away.ts`)も使う。 */
 export function prRunChanges(input: {
@@ -51,7 +45,6 @@ export function prRunChanges(input: {
   readonly number: number;
   readonly seed: string;
   readonly summary?: ChangeSummary;
-  readonly risk?: RiskAssessment;
 }) {
   return {
     sessionId: `showcase-session-${input.number}`,
@@ -61,7 +54,6 @@ export function prRunChanges(input: {
     defaultBranch: "main",
     pushedSha: SHA(input.seed),
     changeSummary: input.summary ?? SMALL_CHANGE,
-    risk: input.risk ?? LOW_RISK,
     humanCommitCount: 0,
   };
 }
@@ -142,7 +134,7 @@ export async function seedImplementation(
 
   // 確認待ち。PR を作った成功の実行を1つ持つ。
   addItem("review", {
-    title: RISK_TITLES.high,
+    title: CAUTION_TITLES.waiting,
     kind: "feature",
     description: STORE_WORK_ITEMS.review.description,
     product: "store",
@@ -161,10 +153,9 @@ export async function seedImplementation(
         number: 101,
         seed: "b",
         summary: LARGE_CHANGE,
-        risk: HIGH_RISK,
       }),
-      // 危険度が高く、大きい変更なので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afkctl show` が出す。
-      autoReviewReasons: ["high_risk", "many_lines"],
+      // 注意が必要な変更で、大きい変更でもあるので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afkctl show` が出す。
+      autoReviewReasons: ["caution", "many_lines"],
       // 右の欄の「PR」の下に、見てほしい点の数が写る。
       prBody: [
         "## 見てほしい点",
@@ -303,7 +294,7 @@ export async function seedImplementation(
 
   // PR を閉じて中止。閉じた理由を選んだ実行を持つ。
   addItem("closed", {
-    title: RISK_TITLES.closed,
+    title: CAUTION_TITLES.closed,
     kind: "chore",
     description: "",
     product: "store",
@@ -322,7 +313,6 @@ export async function seedImplementation(
         number: 102,
         seed: "c",
         summary: LARGE_CHANGE,
-        risk: HIGH_RISK,
       }),
       closeReason: "approach",
     },
@@ -345,7 +335,7 @@ export async function seedImplementation(
 
   // マージして完了。マージのコミットの CI が通った記録で完了にする。
   addItem("merged", {
-    title: RISK_TITLES.medium,
+    title: CAUTION_TITLES.merged,
     kind: "bug",
     description: STORE_WORK_ITEMS.merged.description,
     product: "store",
@@ -478,7 +468,7 @@ export async function seedImplementation(
   await context.writeRunLog("review-1", (folder) =>
     runLogLines({
       folder,
-      title: RISK_TITLES.high,
+      title: CAUTION_TITLES.waiting,
       startedAt: context.ago(60 * 14),
       launches: [
         { flavor: "implement", question: null },
@@ -500,7 +490,7 @@ export async function seedImplementation(
   await context.writeRunLog("merged-1", (folder) =>
     runLogLines({
       folder,
-      title: RISK_TITLES.medium,
+      title: CAUTION_TITLES.merged,
       startedAt: context.ago(60 * 39),
       launches: [{ flavor: "implement", question: null }],
     }),

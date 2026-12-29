@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { toChangeSummary } from "@/server/domain/change-summary";
+import { hasCaution, toChangeSummary } from "@/server/domain/change-summary";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 
 function counted(added: number, deleted: number, path = "src/a.ts") {
@@ -88,5 +88,21 @@ describe("toChangeSummary", () => {
       productionLines: 0,
       flags: [],
     });
+  });
+});
+
+describe("hasCaution", () => {
+  test("is true when a flag was found", () => {
+    expect(hasCaution({ flags: [{ kind: "migrations", count: 1 }] })).toBe(
+      true,
+    );
+  });
+
+  test("is false when no flag was found", () => {
+    expect(hasCaution({ flags: [] })).toBe(false);
+  });
+
+  test("is false when the change was not recorded", () => {
+    expect(hasCaution(null)).toBe(false);
   });
 });

@@ -5,17 +5,23 @@ import {
 } from "@/server/domain/flow-pattern";
 import { GATE_DOCUMENT_NAMES } from "@/server/domain/gate-document";
 import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
-import { RISK_TIERS } from "@/server/domain/risk-tier";
 import type {
   WorkItemKind,
   WorkItemSource,
   WorkItemStatus,
 } from "@/server/domain/work-item";
 
-/** 危険度の条件の値。`none` は、今の PR に危険度の記録がないタスクに当たる。 */
-export const FILTER_RISKS = [...RISK_TIERS, "none"] as const;
+/**
+ * 注意が必要な変更の条件の値。
+ *
+ * - `present`: 今の PR は、注意が必要な変更を含む
+ * - `absent`: 今の PR に、注意が必要な変更がない
+ * - `none`: 今の PR に、変更の要約の記録がない。PR のないタスクも当たる
+ */
+export const FILTER_CAUTIONS = ["present", "absent", "none"] as const;
 
-type FilterRisk = (typeof FILTER_RISKS)[number];
+/** 注意が必要な変更の条件の値。 */
+export type FilterCaution = (typeof FILTER_CAUTIONS)[number];
 
 /** 「流れ」の条件の値。書かせる文書か、どれも書かせない `none`。 */
 export const FILTER_DOCUMENTS = [...GATE_DOCUMENT_NAMES, "none"] as const;
@@ -66,7 +72,7 @@ export type FilterChoice =
   | Choice<"product", string | null>
   | Choice<"status", WorkItemStatus>
   | Choice<"source", WorkItemSource>
-  | Choice<"risk", FilterRisk>
+  | Choice<"caution", FilterCaution>
   | Choice<"documents", FilterDocument>
   | Choice<"repository", string>;
 

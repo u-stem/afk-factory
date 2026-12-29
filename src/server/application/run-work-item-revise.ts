@@ -63,11 +63,10 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
-  carriedRisk,
   checkBeforePush,
   ciFilePaths,
   confirmLaterResolutions,
-  decideFlagsAndRisk,
+  decideFlags,
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
@@ -1554,7 +1553,7 @@ async function tryReadRangeChanges(
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
- *    - 人の確認が要る変更の印と、変更の要約と、危険度は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
+ *    - 注意が必要な変更の印と、変更の要約は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
  *    - 衝突なしに取り込めた実行(`mergedCleanly`)は、通った直後に、衝突の解消の依頼の答えを保存する
  * 7. 本文を書き換える。記録は、`changesBaseOf` から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
@@ -1565,7 +1564,7 @@ async function tryReadRangeChanges(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`resolutions` は、後の修正で解けたと確かめた PR 前の指摘で、前の実行から引き継いだものを含む。なければ空。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`limit` は書かせる起動が達した上限(達しなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(`changesBaseOf` から検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
+ * @param body 本文の書き直し。`resolutions` は、後の修正で解けたと確かめた PR 前の指摘で、前の実行から引き継いだものを含む。なければ空。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`limit` は書かせる起動が達した上限(達しなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(`changesBaseOf` から検証した HEAD まで。注意が必要な変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
  */
 async function publishRevision(
   context: RunContext,
@@ -1639,20 +1638,14 @@ async function publishRevision(
   );
   context.stop.check();
   // 要約は、読んだ先頭(`verified.head`)から作る。既定のブランチを取り込んだ実行では、push するコミットと違うが、木は同じである(`commitToPush`)。
-  const decide = (closingReferences: CommitClosingRead) => {
-    const decided = decideFlagsAndRisk(context, verified, {
+  const decide = (closingReferences: CommitClosingRead) =>
+    decideFlags(verified, {
       flagChanges: withDeletedLines(changes, counted),
       counted,
       ciPaths: ciFilePaths(changes, links),
       closingReferences,
       skippedTests,
     });
-    // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
-    return {
-      ...decided,
-      shownRisk: decided.risk ?? carriedRisk(context, body.originRunId),
-    };
-  };
   const decisions = {
     closing: decide(closingReadings.closing),
     keepingOpen: decide(closingReadings.keepingOpen),
@@ -1678,16 +1671,16 @@ async function publishRevision(
   // 本文の主張の確かめは、置き換えるときは、この実行が確かめた結果。置き換えないときは、前の実行の結果のうち、引用が今の本文に残るものである。
   // 今の本文は、読んだ後でないと分からないので、置き換えない記録は、本文を受けて作る。
   const recordsFor = (
-    { flags, shownRisk }: (typeof decisions)["closing"],
+    { flags }: (typeof decisions)["closing"],
     current: string,
   ) => ({
-    replaced: factoryRecord(context, verified, flags, shownRisk, dependencies, {
+    replaced: factoryRecord(context, verified, flags, dependencies, {
       claims:
         claims === undefined ? undefined : { check: claims, carried: false },
       fix,
       missingTemplate,
     }),
-    kept: factoryRecord(context, verified, flags, shownRisk, dependencies, {
+    kept: factoryRecord(context, verified, flags, dependencies, {
       fix,
       missingTemplate,
       notice: refresh.kind === "keep" ? refresh.notice : "edited",
@@ -1706,7 +1699,7 @@ async function publishRevision(
   // PR を作るときに、閉じずに参照する行を足していれば、その行も、ファクトリーの行として比べる。
   const referring = factoryClosingLines(context, false);
   // 書く本文が Issue を閉じなければ、コミットのメッセージの、その Issue を閉じる語も、印に出す。
-  // 本文を読めずに書かなかったときは、閉じるときの印と要約と危険度を、実行に残す。
+  // 本文を読めずに書かなかったときは、閉じるときの印と要約を、実行に残す。
   let decided = decisions.closing;
   const decisionFor = (current: string) => {
     const lines =
@@ -1766,14 +1759,13 @@ async function publishRevision(
     saveClaimCheck(context, claims);
   }
   const finishedAt = deps.clock.now();
-  const { summary, risk } = decided;
+  const { summary } = decided;
   const succeeded: RunChanges = {
     result: "succeeded",
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
     // 衝突の解消の実行は、検証したコミットではなく、きれいなマージのコミットである。
     pushedSha: toPush,
     ...(summary === undefined ? {} : { changeSummary: summary }),
-    ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
   // PR は更新したので、タスクが先に動かされていても、実行は成功にし、そのことだけを残す。

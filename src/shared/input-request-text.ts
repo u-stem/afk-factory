@@ -42,7 +42,7 @@ export const INPUT_REQUEST_TEXTS = {
  * - `code`: コードの字体で出す値(検証の名前)
  * - `paths`: コードの字体で並べるパス。リポジトリが書いた文なので、信頼しない
  * - `more`: パスの上限で省いた分(`ほか2件`)
- * - `flags`: 人の確認が要る変更。理由ごとに、当たったパスと、その数を持つ
+ * - `flags`: 注意が必要な変更。理由ごとに、当たったパスと、その数を持つ
  */
 export type InputFactRow = {
   readonly label: string;
@@ -108,13 +108,13 @@ const LEGACY_OMITTED_ENTRY = /^ほか(\d+)件$/;
 type StoredFlag = NonNullable<InputFacts["reviewFlags"]>[number];
 
 /**
- * 人の確認が要る変更の印の1つから、パスの並びと、省いた数を取り出す。
+ * 注意が必要な変更の印の1つから、パスの並びと、省いた数を取り出す。
  *
  * `omitted` を持つ印は、そのまま読む。持たない印だけは、旧い記録として、最後のパスが「ほかN件」の文なら、省いた数として読み、並びから外す。
  * リポジトリのファイルが、同じ名前でも、新しい記録では、数と間違えない。
  * 旧い記録の読み替えは、`omitted` を持たない止まりが、すべてなくなったら外す。止まりの行は、タスクを完全に消すまで残る。
  *
- * @param flag 止まりに残した、人の確認が要る変更の印の1つ。
+ * @param flag 止まりに残した、注意が必要な変更の印の1つ。
  * @returns 並べるパスと、省いた数。
  */
 function flagPaths(flag: StoredFlag): {
@@ -132,7 +132,7 @@ function flagPaths(flag: StoredFlag): {
 }
 
 function flagsRow(facts: InputFacts): InputFactRow {
-  const label = "人の確認が要る変更";
+  const label = "注意が必要な変更";
   const { reviewFlags } = facts;
   if (reviewFlags === null) return { label, text: unreadable };
   if (reviewFlags.length === 0) return { label, text: "なし" };
@@ -151,7 +151,7 @@ function flagsRow(facts: InputFacts): InputFactRow {
   };
 }
 
-// 変えたファイルも、コミットしていない変更も、人の確認が要る印もないと、読めた欄だけで言い切れるか。
+// 変えたファイルも、コミットしていない変更も、注意が必要な変更の印もないと、読めた欄だけで言い切れるか。
 function hasNothingToCheck(facts: InputFacts): boolean {
   return (
     facts.changes?.files === 0 &&
@@ -180,13 +180,13 @@ function costBoundsRun(failureKind: InputFailureKind, facts: InputFacts) {
  * 動いていた時間は、回の行が出す時間(始めてから終わるまで)と別の数なので、時間の上限で止まったときだけ出す。上限が数えるのは、この時間である。
  * 直した回数は、直していれば出し、0回なら出さない。知らせの帯が、直しの上限に達したことを言っているときも、出さない(`bandSaysFixLimit`)。
  * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが0件のときに出さない。帯が同じことを言う。
- * 人の確認が要る変更は、変えたファイルも、コミットしていない変更も、印もないときに出さない。「なし」は、確かめる対象がないので、何も言わない。
+ * 注意が必要な変更は、変えたファイルも、コミットしていない変更も、印もないときに出さない。「なし」は、確かめる対象がないので、何も言わない。
  * 読めなかった欄が混じるときは、ないと言い切れないので、省かない。
  *
  * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。`informativeOnly` では、何もコミットしなかった止まりと、時間の上限の止まりかも決める。
  * @param facts 事実。保存した値を読み戻せなかったときは null。
  * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。`informativeOnly` は、画面のカードだけが真にする。`afkctl show` は、隣に回の行も帯もないので、省かない。`bandSaysFixLimit` は、知らせの帯が直しの上限に達したことを言っているか。`informativeOnly` のときだけ読む。
- * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
+ * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、注意が必要な変更の順。
  */
 export function inputFactRows(
   failureKind: InputFailureKind,

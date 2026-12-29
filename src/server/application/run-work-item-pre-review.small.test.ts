@@ -27,6 +27,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
@@ -37,7 +38,6 @@ import {
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { StageLimit } from "@/server/domain/stage-cap";
 import type { WorkItemKind } from "@/server/domain/work-item";
@@ -88,14 +88,17 @@ const COMPLETED = {
   rateLimit: null,
 } as const;
 
+// 注意が必要な変更を含む要約の値。
+const CAUTION = {
+  flags: [{ kind: "migrations", count: 1 }],
+} as const satisfies Partial<ChangeSummary>;
+
 type Options = {
   /** 設定の「PR 前のレビュー」。省くと入。 */
   readonly on?: boolean;
   readonly kind?: WorkItemKind;
-  /** 変更の危険度。省くと、決めなかった実行(undefined)。 */
-  readonly risk?: RiskAssessment;
-  /** 本体のコードで変わった行。省くと、変更の要約を作れなかった実行(undefined)。 */
-  readonly productionLines?: number;
+  /** 変更の要約のうち、既定と違う値。省くと、要約を作れなかった実行(undefined)。 */
+  readonly summary?: Partial<ChangeSummary>;
   /** 実装の実行が、このコミットで通した検証。省くと、設定に検証がない。 */
   readonly verifiedChecks?: readonly { readonly name: string }[];
   /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
@@ -408,19 +411,14 @@ function setUp(options: Options = {}) {
         context,
         head,
         given.length === 0 ? [ENTRY] : given[0],
-        {
-          risk: options.risk,
-          summary:
-            options.productionLines === undefined
-              ? undefined
-              : {
-                  fileCount: 1,
-                  addedLines: options.productionLines,
-                  deletedLines: 0,
-                  binaryFileCount: 0,
-                  productionLines: options.productionLines,
-                  flags: [],
-                },
+        options.summary && {
+          fileCount: 1,
+          addedLines: 0,
+          deletedLines: 0,
+          binaryFileCount: 0,
+          productionLines: null,
+          flags: [],
+          ...options.summary,
         },
         options.verifiedChecks ?? [],
       ),
@@ -942,24 +940,24 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test("records the risk as the reason when the risk is high too", async () => {
+    test("records the caution as the reason when the change needs caution too", async () => {
       const world = setUp({
         on: false,
-        risk: { tier: "high", reasons: ["migrations"] },
+        summary: CAUTION,
         requirements: APPROVED,
       });
 
       await world.run();
 
       expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
-        "risk",
+        "caution",
       ]);
     });
 
     test("records the size as the reason when the change is large too", async () => {
       const world = setUp({
         on: false,
-        productionLines: 300,
+        summary: { productionLines: 300 },
         requirements: APPROVED,
       });
 
@@ -1475,7 +1473,7 @@ describe("reviewBeforePullRequest", () => {
 
   describe("when many lines of product code changed", () => {
     test("reviews for the size when the setting is off", async () => {
-      const world = setUp({ on: false, productionLines: 300 });
+      const world = setUp({ on: false, summary: { productionLines: 300 } });
 
       await world.run();
 
@@ -1485,7 +1483,7 @@ describe("reviewBeforePullRequest", () => {
     });
 
     test("does not review a smaller change when the setting is off", async () => {
-      const world = setUp({ on: false, productionLines: 299 });
+      const world = setUp({ on: false, summary: { productionLines: 299 } });
 
       await world.run();
 
@@ -1493,7 +1491,7 @@ describe("reviewBeforePullRequest", () => {
     });
 
     test("records that the setting was the reason when the setting is on", async () => {
-      const world = setUp({ on: true, productionLines: 300 });
+      const world = setUp({ on: true, summary: { productionLines: 300 } });
 
       await world.run();
 
@@ -1502,31 +1500,23 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test("records the risk as the reason when the risk is high too", async () => {
+    test("records the caution as the reason when the change needs caution too", async () => {
       const world = setUp({
         on: false,
-        risk: { tier: "high", reasons: ["migrations"] },
-        productionLines: 300,
+        summary: { ...CAUTION, productionLines: 300 },
       });
 
       await world.run();
 
       expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
-        "risk",
+        "caution",
       ]);
     });
   });
 
-  describe("when the risk is high", () => {
-    const HIGH: RiskAssessment = { tier: "high", reasons: ["migrations"] };
-    const MEDIUM: RiskAssessment = {
-      tier: "medium",
-      reasons: ["tooling_config"],
-    };
-    const LOW: RiskAssessment = { tier: "low", reasons: [] };
-
+  describe("when the change needs caution", () => {
     test("reviews even when the setting is off", async () => {
-      const world = setUp({ on: false, risk: HIGH });
+      const world = setUp({ on: false, summary: CAUTION });
 
       await world.run();
 
@@ -1535,18 +1525,18 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test("records that the risk was the reason when the setting is off", async () => {
-      const world = setUp({ on: false, risk: HIGH });
+    test("records that the caution was the reason when the setting is off", async () => {
+      const world = setUp({ on: false, summary: CAUTION });
 
       await world.run();
 
       expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
-        "risk",
+        "caution",
       ]);
     });
 
     test("records that the setting was the reason when the setting is on", async () => {
-      const world = setUp({ on: true, risk: HIGH });
+      const world = setUp({ on: true, summary: CAUTION });
 
       await world.run();
 
@@ -1555,7 +1545,7 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test("records that the setting was the reason when the risk is not known", async () => {
+    test("records that the setting was the reason when the change was not recorded", async () => {
       const world = setUp({ on: true });
 
       await world.run();
@@ -1565,14 +1555,13 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test.each<[string, RiskAssessment | undefined]>([
-      ["medium", MEDIUM],
-      ["low", LOW],
-      ["unknown", undefined],
+    test.each<[string, Partial<ChangeSummary> | undefined]>([
+      ["without a caution", {}],
+      ["that was not recorded", undefined],
     ])(
-      "does not review a %s risk when the setting is off",
-      async (_name, risk) => {
-        const world = setUp({ on: false, ...(risk ? { risk } : {}) });
+      "does not review a change %s when the setting is off",
+      async (_name, summary) => {
+        const world = setUp({ on: false, ...(summary ? { summary } : {}) });
 
         await world.run();
 
@@ -1581,7 +1570,7 @@ describe("reviewBeforePullRequest", () => {
     );
 
     test("records a skip for the lack of budget, as it does when the setting is on", async () => {
-      const world = setUp({ on: false, risk: HIGH, budgetLeft: 1 });
+      const world = setUp({ on: false, summary: CAUTION, budgetLeft: 1 });
 
       await world.run();
 
@@ -1589,23 +1578,23 @@ describe("reviewBeforePullRequest", () => {
         world.reviews
           .rows()
           .map((one) => [one.outcome, one.reason, one.forcedReason]),
-      ).toEqual([["skipped", "budget_short", "risk"]]);
+      ).toEqual([["skipped", "budget_short", "caution"]]);
     });
 
     test("records a skip for an empty diff, as it does when the setting is on", async () => {
-      const world = setUp({ on: false, risk: HIGH });
+      const world = setUp({ on: false, summary: CAUTION });
 
       await world.run(HEAD, []);
 
       expect(
         world.reviews.rows().map((one) => [one.reason, one.forcedReason]),
-      ).toEqual([["empty_diff", "risk"]]);
+      ).toEqual([["empty_diff", "caution"]]);
     });
 
     test("records a failure under the same caps, as it does when the setting is on", async () => {
       const world = setUp({
         on: false,
-        risk: HIGH,
+        summary: CAUTION,
         answers: [
           { throws: new SessionCapReached("pre_review", "time", "cap") },
         ],
@@ -1615,13 +1604,13 @@ describe("reviewBeforePullRequest", () => {
 
       expect(
         world.reviews.rows().map((one) => [one.reason, one.forcedReason]),
-      ).toEqual([["time_cap", "risk"]]);
+      ).toEqual([["time_cap", "caution"]]);
     });
 
     test.each<WorkItemKind>(["investigation", "review", "setup"])(
-      "does nothing for the flow of a %s item even when the risk is high",
+      "does nothing for the flow of a %s item even when the change needs caution",
       async (kind) => {
-        const world = setUp({ on: false, kind, risk: HIGH });
+        const world = setUp({ on: false, kind, summary: CAUTION });
 
         await world.run();
 
@@ -1632,7 +1621,7 @@ describe("reviewBeforePullRequest", () => {
     test("does nothing when the run already has a record for the head", async () => {
       const world = setUp({
         on: false,
-        risk: HIGH,
+        summary: CAUTION,
         initial: [recordOf(HEAD, 0, 0)],
       });
 

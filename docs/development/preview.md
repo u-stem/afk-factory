@@ -328,7 +328,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 調査の確認待ち（`reported`）
   - 開始日時を待つ着手待ちのタスク2つと、開始日時を付けた保留のタスク
 - 実行と、その結果
-  - PR、変更の大きさ、危険度、費用
+  - PR、変更の大きさ、注意が必要な変更、費用
   - 調査とレビューの報告
   - 要件と設計の文書と、その承認
     - 要件と設計をまとめて確かめるタスクは、`/items/:combined-gate/runs` である
@@ -406,7 +406,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - 終えた離席を1つ（`tools/showcase/away.ts`）
   - 離れていた長さは、2時間41分である
   - 「あなたの番」は4件である
-    - PR の危険度が高いもの、PR のもう1件、入力待ち、失敗
+    - 注意が必要な変更の PR、PR のもう1件、入力待ち、失敗
     - 見本がすでに持つタスクを使う
   - 「進んだこと」は6件である
     - 完了が4件、マージ後の CI 待ちが2件

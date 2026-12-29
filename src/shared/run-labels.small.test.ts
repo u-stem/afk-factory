@@ -705,8 +705,8 @@ describe("rowNoteOf", () => {
     expect(note).toMatchObject({ after: "AFK-125 でレビューしています" });
   });
 
-  // 危険度を持つ、確認待ちの PR のタスク。
-  const riskyPullRequest = (overrides: Partial<WorkItemSummary> = {}) => ({
+  // 注意が必要な変更を含む、確認待ちの PR のタスク。
+  const cautionedPullRequest = (overrides: Partial<WorkItemSummary> = {}) => ({
     ...item("in_review", {
       run: {
         ...RUN,
@@ -716,61 +716,58 @@ describe("rowNoteOf", () => {
       },
     }),
     factoryWait: null,
-    riskTier: "high" as const,
+    cautioned: true,
     ...overrides,
   });
 
-  test("tells the high risk of a pull request that the user looks at", () => {
-    expect(rowNoteOf(riskyPullRequest(), 2, NOW_MS)).toEqual({
+  test("tells that a pull request that the user looks at needs caution", () => {
+    expect(rowNoteOf(cautionedPullRequest(), 2, NOW_MS)).toEqual({
       kind: "pull_request",
       text: "PR #34",
       url: "https://github.com/acme/web/pull/34",
-      risk: "危険度 高",
+      caution: "注意が必要な変更あり",
     });
   });
 
-  test("keeps the other text beside the high risk", () => {
+  test("keeps the other text beside the caution", () => {
     const note = rowNoteOf(
-      riskyPullRequest({ pullRequestConflicting: true }),
+      cautionedPullRequest({ pullRequestConflicting: true }),
       2,
       NOW_MS,
     );
 
     expect(note).toMatchObject({
-      risk: "危険度 高",
+      caution: "注意が必要な変更あり",
       after: "衝突しています",
     });
   });
 
-  test.each(["low", "medium", null] as const)(
-    "says nothing of the risk that is not high (%p)",
-    (riskTier) => {
-      expect(
-        rowNoteOf(riskyPullRequest({ riskTier }), 2, NOW_MS),
-      ).not.toHaveProperty("risk");
-    },
-  );
+  test("says nothing of a pull request that needs no caution", () => {
+    expect(
+      rowNoteOf(cautionedPullRequest({ cautioned: false }), 2, NOW_MS),
+    ).not.toHaveProperty("caution");
+  });
 
-  test("says nothing of the risk while the pull request waits for its review", () => {
+  test("says nothing of the caution while the pull request waits for its review", () => {
     const note = rowNoteOf(
-      riskyPullRequest({
+      cautionedPullRequest({
         factoryWait: { reason: "reviewing", reviewNumber: 125 },
       }),
       2,
       NOW_MS,
     );
 
-    expect(note).not.toHaveProperty("risk");
+    expect(note).not.toHaveProperty("caution");
   });
 
-  test("says nothing of the risk of an item that waits for the CI after the merge", () => {
+  test("says nothing of the caution of an item that waits for the CI after the merge", () => {
     const note = rowNoteOf(
-      riskyPullRequest({ status: "merge_checking" }),
+      cautionedPullRequest({ status: "merge_checking" }),
       2,
       NOW_MS,
     );
 
-    expect(note).not.toHaveProperty("risk");
+    expect(note).not.toHaveProperty("caution");
   });
 
   test("says that the result is out for a reported review that waits for nothing", () => {

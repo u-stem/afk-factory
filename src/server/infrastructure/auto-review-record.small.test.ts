@@ -8,8 +8,8 @@ import {
 describe("parseStoredAutoReview", () => {
   test("reads back what was stored", () => {
     expect(
-      parseStoredAutoReview(stringifyAutoReview(["high_risk", "many_lines"])),
-    ).toEqual(["high_risk", "many_lines"]);
+      parseStoredAutoReview(stringifyAutoReview(["caution", "many_lines"])),
+    ).toEqual(["caution", "many_lines"]);
   });
 
   test("answers null when nothing was stored", () => {
@@ -24,7 +24,7 @@ describe("parseStoredAutoReview", () => {
 
   test.each([
     ["text that is not JSON", "{"],
-    ["JSON that is not a list of words", '{"reason":"high_risk"}'],
+    ["JSON that is not a list of words", '{"reason":"caution"}'],
     ["a list without a known key", '["gone"]'],
   ])("answers null for %s", (_name, stored) => {
     expect(parseStoredAutoReview(stored)).toBeNull();

@@ -137,7 +137,7 @@ describe("createSqlitePrePrReviewRepository", () => {
 
   test("reads back that the risk made the change a target", () => {
     const repository = createSqlitePrePrReviewRepository(db);
-    const forced: PrePrReview = { ...REVIEWED, forcedReason: "risk" };
+    const forced: PrePrReview = { ...REVIEWED, forcedReason: "caution" };
     repository.record(forced);
 
     expect(repository.listByRun("run-1")).toEqual([forced]);

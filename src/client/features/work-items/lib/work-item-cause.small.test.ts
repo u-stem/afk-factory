@@ -46,7 +46,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     findingFixOrigin: null,
     blockedBy: [],
     factoryWait: null,
-    riskTier: null,
+    cautioned: false,
     turn: undefined,
     parent: undefined,
     origin: undefined,

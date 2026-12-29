@@ -63,7 +63,7 @@ export function closingTarget(
  * PR に入るコミットのメッセージのうち、閉じる語に続く参照を読む。
  *
  * 読む形と、読む長さの上限は、`commitClosingReferences` にある。
- * メッセージは書き換えない。マージで Issue が閉じることを、人の確認が要る変更の印にして見せるために読む(`reviewFlags`)。
+ * メッセージは書き換えない。マージで Issue が閉じることを、注意が必要な変更の印にして見せるために読む(`reviewFlags`)。
  * 範囲は、`from` の後から `to` まで。コミットは、SHA から参照のない一時のリポジトリで読む(`commitsBetween`)。
  * ファクトリーが PR の本文で閉じる Issue は、閉じるのが決まりなので、数えない。
  *
@@ -114,7 +114,7 @@ export async function readCommitClosingReadings(
   return {
     closing: commitClosingReferences(
       commits,
-      // サブタスクの PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、人の確認が要る印に数える。
+      // サブタスクの PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、注意が必要な変更の印に数える。
       target === undefined || !target.closes
         ? undefined
         : factoryClosedIssue(target.issue, target.pullRequest),

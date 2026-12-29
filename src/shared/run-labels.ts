@@ -11,6 +11,7 @@ import type {
   WorkItemRunSummary,
   WorkItemSummary,
 } from "@/shared/api-types";
+import { CAUTION_LABEL } from "@/shared/caution-text";
 import {
   blockedByText,
   childrenHoldText,
@@ -47,11 +48,6 @@ import {
 } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
-import {
-  RISK_LABEL,
-  RISK_TIER_LABELS,
-  type RiskTierKey,
-} from "@/shared/risk-tier-text";
 import {
   APPROVED_TEXT,
   APPROVED_WAITING_TEXT,
@@ -1403,7 +1399,7 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちのタスクの PR の名前と URL。人の番の PR の危険度が高ければ、その文(`risk`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
+ * - `pull_request`: 確認待ちのタスクの PR の名前と URL。人の番の PR で、注意が必要な変更を含めば、その文(`caution`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)。元の Issue が変わったことだけを言うときも、この形である
  *
  * `text` は、`starts` を持つことがある。進まない理由と並べて言う、これから来る開始日時の文(`startAfterText`)である。
@@ -1415,8 +1411,8 @@ export type RowNote = (
       readonly kind: "pull_request";
       readonly text: string;
       readonly url: string;
-      /** PR の番号のすぐ後ろに添える、危険度の文。高いときだけ持つ。 */
-      readonly risk?: string;
+      /** PR の番号のすぐ後ろに添える、注意が必要な変更を含むことの文。あるときだけ持つ。 */
+      readonly caution?: string;
       readonly after?: string;
     }
   | { readonly kind: "text"; readonly text: string; readonly starts?: string }
@@ -1428,7 +1424,7 @@ export type RowNote = (
  * 元の Issue が変わったタスク(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * タスクの状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
- * 確認待ちの PR のタスクは、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
+ * 確認待ちの PR のタスクは、人の番(`factoryWait` がない)で、注意が必要な変更を含むときだけ、PR の番号のすぐ後ろに「注意が必要な変更あり」を添える。
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
  * マージのコミットの CI を待つタスクは、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文か、なければ CI を待っていることの文を添える。
  * サブタスクの完了待ちの親は、サブタスクの進み具合(`childrenProgress`)を出す。失敗か中止のサブタスクか、ごみ箱のサブタスクがあれば、そのことも言う。
@@ -1440,7 +1436,7 @@ export type RowNote = (
  *   `blockedBy` は、前のサブタスクを待つサブタスクを、今止めているタスクの番号。省くか空なら、どのタスクかを言わない。
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元のタスク。省くか null なら、相手を言わない。
  *   `factoryWait` は、PR の確認待ちのタスクが、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
- *   `riskTier` は、PR の確認待ちのタスクの、今の PR の危険度の段階。省くか null なら、記録がない。
+ *   `cautioned` は、PR の確認待ちのタスクの、今の PR は、注意が必要な変更を含むか。省くと、偽とする。
  *   `pullRequestCiFailed` は、PR の確認待ちのタスクの PR の CI が落ちていて、人が動く番か。省くと、偽とする。
  *   `startAfter` は、開始日時(ISO 8601)。省くか null なら、待たない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
@@ -1468,7 +1464,7 @@ export function rowNoteOf(
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
       readonly factoryWait?: FactoryWait | null | undefined;
-      readonly riskTier?: RiskTierKey | null | undefined;
+      readonly cautioned?: boolean | undefined;
       readonly pullRequestCiFailed?: boolean | undefined;
       readonly issueChanged?: boolean | undefined;
       readonly startAfter?: string | null | undefined;
@@ -1528,7 +1524,7 @@ function stateRowNoteOf(
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
       readonly factoryWait?: FactoryWait | null | undefined;
-      readonly riskTier?: RiskTierKey | null | undefined;
+      readonly cautioned?: boolean | undefined;
       readonly pullRequestCiFailed?: boolean | undefined;
     },
   fixLimit: number | undefined,
@@ -1560,9 +1556,9 @@ function stateRowNoteOf(
       kind: "pull_request",
       text: `PR #${run.prNumber}`,
       url: run.prUrl,
-      // 危険度が高いことは、人が PR を見る番のときだけ言う。
-      ...(item.riskTier === "high" && item.factoryWait == null
-        ? { risk: HIGH_RISK_ROW_TEXT }
+      // 人が PR を見る番のときだけ言う。
+      ...(item.cautioned === true && item.factoryWait == null
+        ? { caution: CAUTIONED_ROW_TEXT }
         : {}),
       ...(after === undefined ? {} : { after }),
     };
@@ -1612,8 +1608,8 @@ function mergeCheckingNoteOf(
   };
 }
 
-// 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「状況」のタブの、PR を作った回が言う。
-const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
+// 注意が必要な変更を含む PR の、確認待ちの行に添える文。種類は、詳細の「状況」のタブの、PR を作った回が言う。
+const CAUTIONED_ROW_TEXT = `${CAUTION_LABEL}あり`;
 
 // 衝突と CI の失敗より先に、行に出す、修正依頼の状態。
 const ROW_FIRST_STATES: readonly RevisionState[] = [

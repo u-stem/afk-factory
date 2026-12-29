@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import {
+  FILTER_CAUTIONS,
   FILTER_DAY_FIELDS,
   FILTER_DOCUMENTS,
   FILTER_FLAG_FIELDS,
-  FILTER_RISKS,
 } from "@/server/domain/work-filter";
 import {
   WORK_ITEM_KINDS,
@@ -67,7 +67,7 @@ const condition = z.discriminatedUnion("field", [
   choice("product", entityId.nullable()),
   choice("status", z.enum(WORK_ITEM_STATUSES)),
   choice("source", z.enum(WORK_ITEM_SOURCES)),
-  choice("risk", z.enum(FILTER_RISKS)),
+  choice("caution", z.enum(FILTER_CAUTIONS)),
   choice("documents", z.enum(FILTER_DOCUMENTS)),
   choice("repository", z.string().min(1).max(SEARCH_MAX_LENGTH)),
   days,

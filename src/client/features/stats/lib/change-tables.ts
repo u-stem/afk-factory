@@ -10,13 +10,12 @@ import type {
   StatsTableColumn,
 } from "@/client/features/stats/lib/stats-table";
 import type { Metrics } from "@/shared/api-types";
+import { CAUTION_LABEL } from "@/shared/caution-text";
 import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
   CHANGE_FLAG_KINDS,
-  CHANGE_RISK_KEYS,
-  CHANGE_RISK_LABELS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
@@ -36,11 +35,7 @@ export const UNRECORDED_NOTE = `「${CHANGE_SIZE_LABELS.unrecorded}」には、�
 /** 「変更」のタブの表1つ。 */
 export type ChangeTable = StatsTable & {
   readonly id:
-    | "pullRequestSize"
-    | "pullRequestFlag"
-    | "pullRequestRisk"
-    | "reviewSize"
-    | "prePrResult";
+    "pullRequestSize" | "pullRequestFlag" | "reviewSize" | "prePrResult";
 };
 
 type PullRequestGroup =
@@ -49,9 +44,6 @@ type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
 
 // 大きさの表の、行の名前の列の名前。
 const SIZE_ROW_HEADER = "大きさ";
-
-// 危険度の表の、行の名前の列の名前。
-const RISK_ROW_HEADER = "危険度";
 
 // 画面の表だけが使う、列の名前。`afkctl metrics` は、80桁に収めるため、これを縮めて呼ぶ。
 // 割合の列は、名前に「割合」を付けない。値の形(「67%（8 / 12）」)が、割合だと言うため。
@@ -112,13 +104,7 @@ function pullRequestSizeTable(
   };
 }
 
-// 印の有無の行の名前。「あり」と「なし」は、印の種類の行(「印: 依存」)と並べても、何の有無かが分かるよう「印」を前に付ける。
-function flagGroupLabel(key: (typeof CHANGE_FLAG_GROUP_KEYS)[number]): string {
-  const label = CHANGE_FLAG_GROUP_LABELS[key];
-  return key === "unrecorded" ? label : `印${label}`;
-}
-
-// 印の種類の行は、字下げも小さな字もせず、名前に「印: 」を前に付けて、数えるものを言う。PR のない種類は、出さない。
+// 種類の行は、字下げも小さな字もせず、「あり」の直後に並べる。PR のない種類は、出さない。
 function pullRequestFlagTable(
   pullRequests: Metrics["byChange"]["pullRequests"],
 ): ChangeTable {
@@ -128,7 +114,7 @@ function pullRequestFlagTable(
       : [
           {
             id: kind,
-            label: `印: ${CHANGE_FLAG_KIND_LABELS[kind]}`,
+            label: CHANGE_FLAG_KIND_LABELS[kind],
             unrecorded: false,
             cells: pullRequestCells(pullRequests.byFlagKind[kind]),
           },
@@ -137,38 +123,18 @@ function pullRequestFlagTable(
   return {
     id: "pullRequestFlag",
     title: CHANGE_TABLE_TITLES.pullRequestFlag,
-    rowHeader: "印",
+    rowHeader: CAUTION_LABEL,
     labelWidth: "long",
     columns: PULL_REQUEST_COLUMNS,
     rows: CHANGE_FLAG_GROUP_KEYS.flatMap((key) => [
       {
         id: key,
-        label: flagGroupLabel(key),
+        label: CHANGE_FLAG_GROUP_LABELS[key],
         unrecorded: key === "unrecorded",
         cells: pullRequestCells(pullRequests.byFlag[key]),
       },
-      // 種類の行は、「印あり」の直後に並べる。
       ...(key === "flagged" ? kindRows : []),
     ]),
-  };
-}
-
-// 危険度の行は、大きさの行と同じく、PR がなくても4つとも残す。記録のない PR は、「記録なし」の行に入る。
-function pullRequestRiskTable(
-  byRisk: Metrics["byChange"]["pullRequests"]["byRisk"],
-): ChangeTable {
-  return {
-    id: "pullRequestRisk",
-    title: CHANGE_TABLE_TITLES.pullRequestRisk,
-    rowHeader: RISK_ROW_HEADER,
-    labelWidth: "short",
-    columns: PULL_REQUEST_COLUMNS,
-    rows: CHANGE_RISK_KEYS.map((key) => ({
-      id: key,
-      label: CHANGE_RISK_LABELS[key],
-      unrecorded: key === "unrecorded",
-      cells: pullRequestCells(byRisk[key]),
-    })),
   };
 }
 
@@ -211,21 +177,20 @@ function prePrResultTable(
 }
 
 /**
- * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、PR を危険度で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
+ * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を注意が必要な変更で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
  *
- * 数字の意味と数え方は `docs/reference/metrics.md` の「変更の大きさと印ごとの数字」と「PR 前のレビュー」にある。
+ * 数字の意味と数え方は `docs/reference/metrics.md` の「変更の大きさと、注意が必要な変更ごとの数字」と「PR 前のレビュー」にある。
  * 割合は、画面のほかの明細の行と同じ書き方にする(`ratioRowText`)。`afkctl metrics` の表は、「分子 / 分母」と書く。
- * 大きさと危険度の行は、PR もレビューもなくても、すべて残す。印の種類の行は、PR のない種類を省く。
+ * 大きさの行は、PR もレビューもなくても、すべて残す。印の種類の行は、PR のない種類を省く。
  *
  * @param metrics 期間の数字。
- * @returns 5つの表。
+ * @returns 4つの表。
  */
 export function changeTables(metrics: Metrics): readonly ChangeTable[] {
   const { pullRequests, reviews } = metrics.byChange;
   return [
     pullRequestSizeTable(pullRequests.bySize),
     pullRequestFlagTable(pullRequests),
-    pullRequestRiskTable(pullRequests.byRisk),
     reviewSizeTable(reviews.bySize),
     prePrResultTable(metrics.prePrReviews.byResult),
   ];

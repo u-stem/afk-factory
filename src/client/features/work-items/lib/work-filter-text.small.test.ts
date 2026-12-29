@@ -94,7 +94,11 @@ describe("conditionText", () => {
       "状態",
       "確認待ち",
     ],
-    [{ field: "risk", values: ["high", "none"] }, "危険度", "高、記録なし"],
+    [
+      { field: "caution", values: ["present", "none"] },
+      "注意が必要な変更",
+      "あり、記録なし",
+    ],
     [{ field: "documents", values: ["none"] }, "流れ", "どちらもなし"],
     [{ field: "product", values: [STORE, null] }, "プロダクト", "ストア、未定"],
     [{ field: "title", text: "クーポン" }, "タイトル", "「クーポン」"],

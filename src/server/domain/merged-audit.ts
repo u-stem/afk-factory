@@ -24,6 +24,7 @@ import {
   AUDIT_VERDICT_FOUND,
 } from "@/server/domain/audit-verdict";
 import { isLargeChange } from "@/server/domain/change-size";
+import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { foldedCodeBlock } from "@/server/domain/markdown-code";
@@ -35,12 +36,7 @@ import {
   REVIEW_ASPECTS,
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
-import {
-  RISK_TIER_LABELS,
-  RISK_TIERS,
-  type RiskAssessment,
-  riskReasonLabel,
-} from "@/server/domain/risk-tier";
+import { reviewFlagLabel } from "@/server/domain/review-flags";
 import {
   cleanUntrustedText,
   fenceUntrusted,
@@ -61,13 +57,13 @@ export const AUDIT_WINDOW_MS = 14 * DAY_MS;
  * 監査を足した理由の値。
  *
  * - `sample`: 抜き取り。1日の数の上限(設定の `auditDailySampleLimit`)を掛ける
- * - `high_risk`: 危険度が高い PR。1日の数の上限を掛けない
- * - `many_lines`: 大きい変更(`isLargeChange`)の PR。1日の数の上限を掛けない。危険度も高ければ、`high_risk` にする
+ * - `caution`: 注意が必要な変更(`hasCaution`)の PR。1日の数の上限を掛けない
+ * - `many_lines`: 大きい変更(`isLargeChange`)の PR。1日の数の上限を掛けない。注意が必要な変更でもあれば、`caution` にする
  * - `manual`: 人が、1件の PR の監査を頼んだ。終わっていない監査の数の上限(設定の `auditOpenItemLimit`)にも、1日の数の上限にも掛けない
  */
 export const AUDIT_BASES = [
   "sample",
-  "high_risk",
+  "caution",
   "many_lines",
   "manual",
 ] as const;
@@ -88,7 +84,7 @@ export function isAuditBasis(value: unknown): value is AuditBasis {
  * 終わっていない、監査のタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。ファクトリーが足す監査(`manual` のほか)に掛ける。
  *
  * 人が前の監査の結果を読み終える前に、次の監査で積まないため。
- * 危険度が高い PR と、大きい変更の PR の監査も、これに従うので、既定では1件ずつ進む。
+ * 1日の数の上限を掛けない監査も、これに従うので、既定では1件ずつ進む。
  * 人が頼んだ監査(`manual`)は、この上限に掛けない。ただし、終わっていない間は、この数に入る。
  */
 export const AUDIT_OPEN_ITEM_LIMIT = 1;
@@ -159,10 +155,8 @@ export type AuditCandidate = {
   readonly mergeCommitSha: string;
   /** マージを取り込んだ時刻。 */
   readonly mergedAt: Date;
-  /** PR を作った実行と、その PR への修正の実行が記録した危険度のうち、いちばん高いもの(`highestRisk`)。1つも記録がなければ null。 */
-  readonly risk: RiskAssessment | null;
-  /** 同じ実行が記録した、本体のコードで変わった行の数のうち、いちばん多いもの。1つも記録がなければ null。 */
-  readonly productionLines: number | null;
+  /** PR を作った実行と、その PR への修正の実行のうち、変更の要約を持つ、いちばん新しい実行の要約。1つもなければ null。 */
+  readonly changeSummary: ChangeSummary | null;
 };
 
 /** 生きているプロダクトに登録している、リポジトリ1つ。 */
@@ -209,45 +203,28 @@ export type AuditEvidence = {
   readonly postMergeCi: PostMergeCi | null;
 };
 
-// 危険度の段階の高さ。記録がなければ、いちばん低い扱いにする。
-function tierRank(risk: RiskAssessment | null): number {
-  return risk === null ? -1 : RISK_TIERS.indexOf(risk.tier);
-}
-
-/**
- * 実行ごとの危険度のうち、いちばん高いものを選ぶ。
- *
- * 同じ高さなら、先に並べたものを残す。呼び出し側は、PR を作った実行を先頭に置く。
- *
- * @param risks 実行ごとの危険度。記録のない実行は null。
- * @returns いちばん高い危険度。1つも記録がなければ null。
- */
-export function highestRisk(
-  risks: readonly (RiskAssessment | null)[],
-): RiskAssessment | null {
-  return risks.reduce<RiskAssessment | null>(
-    (highest, risk) => (tierRank(risk) > tierRank(highest) ? risk : highest),
-    null,
-  );
-}
-
 /**
  * PR を、どの理由で監査するかを決める。
  *
- * 危険度は、壊れたときの害の大きさを、行の数は、見落としやすさを表す。どちらかに当たる PR は、必ず監査する。
+ * 注意が必要な変更は、壊れたときの害が大きく、大きい変更は、不具合を見落としやすい。どちらかに当たる PR は、必ず監査する。
  *
- * @param candidate PR の危険度と、本体のコードで変わった行の数。
- * @returns 危険度の段階が高なら `high_risk`。高でない、大きい変更なら `many_lines`。それ以外は `sample`。
+ * @param summary PR の変更の要約(`AuditCandidate.changeSummary`)。記録がなければ null。
+ * @returns 注意が必要な変更を含めば `caution`。なくて、大きい変更なら `many_lines`。それ以外は `sample`。
  */
-export function auditBasisOf({
-  risk,
-  productionLines,
-}: Pick<AuditCandidate, "risk" | "productionLines">): Exclude<
-  AuditBasis,
-  "manual"
-> {
-  if (risk?.tier === "high") return "high_risk";
-  return isLargeChange(productionLines) ? "many_lines" : "sample";
+export function auditBasisOf(
+  summary: ChangeSummary | null,
+): Exclude<AuditBasis, "manual"> {
+  if (hasCaution(summary)) return "caution";
+  return isLargeChange(summary?.productionLines ?? null)
+    ? "many_lines"
+    : "sample";
+}
+
+// 監査する順。必ず監査する PR を、抜き取りより先に置く。
+const BASIS_ORDER = ["caution", "many_lines", "sample"] as const;
+
+function basisRank({ changeSummary }: AuditCandidate): number {
+  return BASIS_ORDER.indexOf(auditBasisOf(changeSummary));
 }
 
 /**
@@ -281,8 +258,7 @@ function sameRepository(a: string, b: string): boolean {
  * マージされた PR を、監査する順に並べる。足す先が決まる PR だけを返す。
  *
  * 次の順に並べる。先頭が、まず試す PR である。
- * - 必ず監査する PR が先。抜き取り(`sample`)は後
- * - 同じなら、危険度の段階が高い順。記録のない実行は、いちばん低い扱い
+ * - 足す理由の順。注意が必要な変更、大きい変更、抜き取り
  * - 同じなら、マージが新しい順
  * - 同じなら、実行の ID の順
  *
@@ -300,9 +276,7 @@ export function chooseAudits(input: {
   return [...input.candidates]
     .sort(
       (a, b) =>
-        Number(auditBasisOf(b) !== "sample") -
-          Number(auditBasisOf(a) !== "sample") ||
-        tierRank(b.risk) - tierRank(a.risk) ||
+        basisRank(a) - basisRank(b) ||
         b.mergedAt.getTime() - a.mergedAt.getTime() ||
         a.runId.localeCompare(b.runId),
     )
@@ -318,13 +292,18 @@ export function chooseAudits(input: {
     });
 }
 
-// 危険度の1行。理由があれば、段階の後ろに添える。
-function riskText(risk: RiskAssessment | null): string {
-  if (risk === null) return "記録なし";
-  const label = RISK_TIER_LABELS[risk.tier];
-  return risk.reasons.length === 0
-    ? label
-    : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
+// 注意が必要な変更の1行。種類の短い名前を並べる。
+function cautionText(summary: ChangeSummary | null): string {
+  if (summary === null) return "記録なし";
+  return hasCaution(summary)
+    ? summary.flags.map(({ kind }) => reviewFlagLabel(kind)).join("、")
+    : "なし";
+}
+
+// 本体のコードで変わった行の数。
+function linesText(summary: ChangeSummary | null): string {
+  const lines = summary?.productionLines ?? null;
+  return lines === null ? "記録なし" : `${lines}行`;
 }
 
 // マージの後の CI の結果の言葉。何を見た結果かを添える。
@@ -688,8 +667,8 @@ export function mergedAuditText(
     "",
     `- PR: ${candidate.prUrl ?? reference}`,
     `- マージのコミット: ${candidate.mergeCommitSha}`,
-    `- 危険度: ${riskText(candidate.risk)}`,
-    `- 本体のコードで変わった行: ${candidate.productionLines === null ? "記録なし" : `${candidate.productionLines}行`}`,
+    `- 注意が必要な変更: ${cautionText(candidate.changeSummary)}`,
+    `- 本体のコードで変わった行: ${linesText(candidate.changeSummary)}`,
     `- PR 前のレビュー: ${prePrReviewLine(evidence.prePrReviews)}`,
     `- PR を作った後のレビューの指摘: ${evidence.reviewFindingCount}件（元のタスクの修正に渡した回数: ${evidence.reviewHandoffCount}回）`,
     `- 人が足したコミット: ${evidence.humanCommitCount === null ? "数えていません" : `${evidence.humanCommitCount}個`}`,

@@ -5,12 +5,8 @@ import { fakeContext } from "@/server/application/run-work-item-context.test-sup
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { LabeledProduct } from "@/server/domain/issue-label";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 
 const NOW = new Date("2026-12-01T00:00:00Z");
-
-const HIGH: RiskAssessment = { tier: "high", reasons: ["dependencies"] };
-const MEDIUM: RiskAssessment = { tier: "medium", reasons: ["test_changed"] };
 
 function summary(lines: number): ChangeSummary {
   return {
@@ -22,6 +18,11 @@ function summary(lines: number): ChangeSummary {
     flags: [],
   };
 }
+
+const CAUTION: ChangeSummary = {
+  ...summary(10),
+  flags: [{ kind: "dependencies", count: 1 }],
+};
 
 const PRODUCT: LabeledProduct = {
   id: "product-1",
@@ -81,21 +82,20 @@ function setUp(
 }
 
 describe("requestAutoReview", () => {
-  test("labels the pull request when the risk is high", async () => {
+  test("labels the pull request when the change needs caution", async () => {
     const { context, labels, logs } = setUp();
 
     const result = await requestAutoReview(context, {
       number: 42,
-      risk: HIGH,
-      summary: summary(10),
+      summary: CAUTION,
     });
 
-    expect(result).toEqual({ kind: "requested", reasons: ["high_risk"] });
+    expect(result).toEqual({ kind: "requested", reasons: ["caution"] });
     expect(labels).toEqual([
       { fullName: "acme/blog", number: 42, label: "afk-agent" },
     ]);
     expect(logs).toEqual([
-      "Requested the post-PR review of acme/blog#42 for run run-1: high_risk",
+      "Requested the post-PR review of acme/blog#42 for run run-1: caution",
     ]);
   });
 
@@ -104,7 +104,6 @@ describe("requestAutoReview", () => {
 
     const result = await requestAutoReview(context, {
       number: 42,
-      risk: MEDIUM,
       summary: summary(300),
     });
 
@@ -119,29 +118,25 @@ describe("requestAutoReview", () => {
 
     await requestAutoReview(context, {
       number: 42,
-      risk: HIGH,
-      summary: summary(10),
+      summary: CAUTION,
     });
 
     expect(labels.map((entry) => entry.label)).toEqual(["blog-agent"]);
   });
 
   test.each([
-    ["a medium risk with fewer than 200 lines", MEDIUM, summary(199), true],
+    ["a small change without a caution", summary(299), true],
     [
-      "a high risk while the pull request review is off",
-      HIGH,
-      summary(10),
+      "a change that needs caution while the pull request review is off",
+      CAUTION,
       false,
     ],
-    ["a run without a risk", undefined, summary(500), true],
-    ["a run without a change summary", HIGH, undefined, true],
-  ])("does not label %s", async (_name, risk, changed, reviewOn) => {
+    ["a run without a change summary", undefined, true],
+  ])("does not label %s", async (_name, changed, reviewOn) => {
     const { context, labels } = setUp({ reviewOn });
 
     const result = await requestAutoReview(context, {
       number: 42,
-      risk,
       summary: changed,
     });
 
@@ -155,8 +150,7 @@ describe("requestAutoReview", () => {
     expect(
       await requestAutoReview(context, {
         number: 42,
-        risk: HIGH,
-        summary: summary(10),
+        summary: CAUTION,
       }),
     ).toEqual({
       kind: "failed",
@@ -176,8 +170,7 @@ describe("requestAutoReview", () => {
     expect(
       await requestAutoReview(context, {
         number: 42,
-        risk: HIGH,
-        summary: summary(10),
+        summary: CAUTION,
       }),
     ).toEqual({
       kind: "failed",
@@ -192,7 +185,7 @@ describe("requestAutoReview", () => {
     expect(
       await requestAutoReview(
         { ...context, item: { ...context.item, effectiveProductId: null } },
-        { number: 42, risk: HIGH, summary: summary(10) },
+        { number: 42, summary: CAUTION },
       ),
     ).toEqual({
       kind: "failed",
@@ -209,8 +202,7 @@ describe("requestAutoReview", () => {
     expect(
       await requestAutoReview(context, {
         number: 42,
-        risk: HIGH,
-        summary: summary(10),
+        summary: CAUTION,
       }),
     ).toEqual({
       kind: "failed",

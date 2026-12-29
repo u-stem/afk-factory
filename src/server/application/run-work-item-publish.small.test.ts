@@ -692,7 +692,7 @@ describe("the review before the pull request", () => {
     expect(world.prePrReviews.rows()).toEqual([]);
   });
 
-  test("reviews a change of high risk even when the setting is off, and records why", async () => {
+  test("reviews a change that needs caution even when the setting is off, and records why", async () => {
     const world = setUp({
       changes: { [START]: [MANIFEST] },
       counts: { [START]: [counted("package.json", 1, 0)] },
@@ -704,21 +704,10 @@ describe("the review before the pull request", () => {
       world.prePrReviews
         .rows()
         .map((review) => [review.outcome, review.forcedReason]),
-    ).toEqual([["reviewed", "risk"]]);
+    ).toEqual([["reviewed", "caution"]]);
   });
 
-  test("reviews on the same risk that it records on the run", async () => {
-    const world = setUp({
-      changes: { [START]: [MANIFEST] },
-      counts: { [START]: [counted("package.json", 1, 0)] },
-    });
-
-    await world.run();
-
-    expect(world.finished[0]?.risk?.tier).toBe("high");
-  });
-
-  test("does not review a change of high risk when it reuses the pull request of a previous flow", async () => {
+  test("does not review a change that needs caution when it reuses the pull request of a previous flow", async () => {
     const world = setUp({
       reusedBody: "body",
       changes: { [START]: [MANIFEST] },
@@ -730,7 +719,7 @@ describe("the review before the pull request", () => {
     expect(world.prePrReviews.rows()).toEqual([]);
   });
 
-  test("reviews on resume after the approval of a CI file push, on the risk that the run records", async () => {
+  test("reviews on resume after the approval of a CI file push, on the flags that the run records", async () => {
     const world = setUp({
       pushApproved: true,
       changes: { [START]: [WORKFLOW], [BASE]: [WORKFLOW] },
@@ -741,11 +730,11 @@ describe("the review before the pull request", () => {
 
     expect([
       world.prePrReviews.rows().map((review) => review.forcedReason),
-      world.finished[0]?.risk,
-    ]).toEqual([["risk"], { tier: "high", reasons: ["ci_files"] }]);
+      world.finished[0]?.changeSummary?.flags,
+    ]).toEqual([["caution"], [{ kind: "ci_files", count: 1 }]]);
   });
 
-  test("does not review a change of high risk for an initial setup item", async () => {
+  test("does not review a change that needs caution for an initial setup item", async () => {
     const world = setUp({
       setup: true,
       changes: { [START]: [MANIFEST] },
@@ -817,24 +806,6 @@ describe("the flags of the test files", () => {
       ...extra,
     });
   }
-
-  test("flags an existing test file that lost a line", async () => {
-    const world = withTest("M", 'test("b", () => {});\n', {}, 1);
-
-    await world.run();
-
-    expect(world.created[0]?.body).toContain(
-      "既存のテストのファイルの行を書き換えたか消した",
-    );
-  });
-
-  test("does not flag an existing test file that only gained lines", async () => {
-    const world = withTest("M", 'test("b", () => {});\n', {}, 0);
-
-    await world.run();
-
-    expect(world.finished[0]?.changeSummary?.flags).toEqual([]);
-  });
 
   test("gives the text writer the test files that lost a line", async () => {
     const world = withTest("M", 'test("b", () => {});\n', {}, 1);
@@ -985,7 +956,7 @@ describe("the summary of the changes", () => {
     ]);
   });
 
-  test("writes the same pull request, apart from the risk line, whether or not the diff can be read", async () => {
+  test("writes the same pull request whether or not the diff can be read", async () => {
     // 依存の定義の `package.json` は、差分を読めないと、足した依存を確かめられなかったと記録に書く。ここでは、ロックファイルを使う。
     const lockfile = change("bun.lock");
     const read = setUp({ changes: { [START]: [lockfile] } });
@@ -997,9 +968,7 @@ describe("the summary of the changes", () => {
     await read.run();
     await failed.run();
 
-    expect(failed.created[0]?.body).toBe(
-      read.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
-    );
+    expect(failed.created[0]?.body).toBe(read.created[0]?.body);
   });
 
   test("records the summary also when it reuses the pull request of a previous flow", async () => {
@@ -1016,7 +985,7 @@ describe("the summary of the changes", () => {
 });
 
 describe("the post-PR review requested automatically", () => {
-  test("labels the new pull request of a high risk and records why on the run", async () => {
+  test("labels the new pull request that needs caution and records why on the run", async () => {
     const world = setUp({
       changes: { [START]: [MANIFEST] },
       pullRequestReview: true,
@@ -1027,7 +996,7 @@ describe("the post-PR review requested automatically", () => {
     expect(world.labels).toEqual([
       { fullName: "acme/blog", number: 7, label: "afk-agent" },
     ]);
-    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["caution"]);
   });
 
   test("labels the pull request of a large change", async () => {
@@ -1052,7 +1021,7 @@ describe("the post-PR review requested automatically", () => {
     await world.run();
 
     expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
-    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["caution"]);
   });
 
   test("labels the open pull request that it found when it tried to create one", async () => {
@@ -1066,10 +1035,10 @@ describe("the post-PR review requested automatically", () => {
     await world.run();
 
     expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
-    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["caution"]);
   });
 
-  test("does not label a small change of a low risk", async () => {
+  test("does not label a small change without a caution", async () => {
     const world = setUp({
       counts: { [START]: [counted("src/a.ts", 5, 0)] },
       pullRequestReview: true,
@@ -1111,37 +1080,8 @@ describe("the post-PR review requested automatically", () => {
   });
 });
 
-describe("the risk of the changes", () => {
-  test("records the tier and the reasons on the success of the run", async () => {
-    const world = setUp({ changes: { [START]: [MANIFEST] } });
-
-    await world.run();
-
-    expect(world.finished[0]?.risk).toEqual({
-      tier: "high",
-      reasons: ["dependencies"],
-    });
-  });
-
-  test("records the low tier with no reasons for a small change with no flags", async () => {
-    const world = setUp({ counts: { [START]: [counted("src/a.ts", 5, 0)] } });
-
-    await world.run();
-
-    expect(world.finished[0]?.risk).toEqual({ tier: "low", reasons: [] });
-  });
-
-  test("does not raise the tier for the lines of the diff", async () => {
-    const world = setUp({
-      counts: { [START]: [counted("src/a.ts", 5000, 0)] },
-    });
-
-    await world.run();
-
-    expect(world.finished[0]?.risk).toEqual({ tier: "low", reasons: [] });
-  });
-
-  test("writes one line of the tier and the reasons in the record of the pull request", async () => {
+describe("the changes that need caution", () => {
+  test("are named on the summary line and listed in the record of the pull request", async () => {
     const world = setUp({
       changes: { [START]: [MANIFEST] },
       counts: { [START]: [counted("package.json", 600, 0)] },
@@ -1150,60 +1090,33 @@ describe("the risk of the changes", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存）\n\n#### 人の確認が要る変更",
+      "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>\n\n#### 注意が必要な変更\n\n- 依存の宣言かロックファイルを変えた: `package.json`",
     );
   });
 
-  test("writes only the tier in the record when there are no reasons", async () => {
-    const world = setUp({ counts: { [START]: [counted("src/a.ts", 5, 0)] } });
-
-    await world.run();
-
-    expect(world.created[0]?.body).toContain("\n\n危険度: 低\n\n");
-  });
-
-  test("rewrites the line in the record of the pull request of a previous flow", async () => {
+  test("do not include a test file whose lines were rewritten", async () => {
     const world = setUp({
-      reusedBody:
-        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n</details>",
-      changes: { [START]: [MANIFEST] },
+      changes: { [START]: [change("src/a.test.ts")] },
+      counts: { [START]: [counted("src/a.test.ts", 5, 3)] },
     });
 
     await world.run();
 
-    expect(world.rewritten[0]).toContain("危険度: 高（依存）");
+    expect(world.created[0]?.body).toContain(
+      "<summary>ファクトリーの記録</summary>\n\n#### 注意が必要な変更\n\n- なし",
+    );
   });
 
-  test("leaves the tier out of the success of the run when the diff cannot be read", async () => {
-    const world = setUp({ counts: new Error("git failed") });
+  test("do not ask for the post-PR review of an initial setup item", async () => {
+    const world = setUp({
+      setup: true,
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+    });
 
     await world.run();
 
-    expect(world.finished[0]).not.toHaveProperty("risk");
-  });
-
-  test("leaves the line out of the record when the diff cannot be read", async () => {
-    const world = setUp({ counts: new Error("git failed") });
-
-    await world.run();
-
-    expect(world.created[0]?.body).not.toContain("危険度");
-  });
-
-  test("does not decide the tier for the work item of the initial setup", async () => {
-    const world = setUp({ setup: true, changes: { [START]: [MANIFEST] } });
-
-    await world.run();
-
-    expect(world.finished[0]).not.toHaveProperty("risk");
-  });
-
-  test("leaves the line out of the record for the work item of the initial setup", async () => {
-    const world = setUp({ setup: true, changes: { [START]: [MANIFEST] } });
-
-    await world.run();
-
-    expect(world.created[0]?.body).not.toContain("危険度");
+    expect(world.labels).toEqual([]);
   });
 });
 
@@ -1468,7 +1381,7 @@ describe("the closing words of the commit messages", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
+      "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>",
     );
   });
 
@@ -2285,8 +2198,6 @@ describe("the added dependencies in the record", () => {
   });
 
   test("differs from the pull request of a readable diff only by the section and the heading mark, when the diff cannot be read", async () => {
-    const strip = (body: string | undefined) =>
-      body?.replace(/^危険度: .*\n\n/m, "");
     const read = setUp({ changes: { [START]: [MANIFEST] } });
     const failed = setUp({
       changes: { [START]: [MANIFEST] },
@@ -2296,11 +2207,11 @@ describe("the added dependencies in the record", () => {
     await read.run();
     await failed.run();
 
-    expect(strip(failed.created[0]?.body)).toBe(
-      strip(read.created[0]?.body)
+    expect(failed.created[0]?.body).toBe(
+      read.created[0]?.body
         ?.replace(
-          "（人の確認が要る変更あり）",
-          "（人の確認が要る変更あり、足した依存に要確認）",
+          "（注意が必要な変更あり）",
+          "（注意が必要な変更あり、足した依存に要確認）",
         )
         .replace(
           "\n\n#### 本文の主張の確かめ",
@@ -2318,9 +2229,7 @@ describe("the added dependencies in the record", () => {
     await plain.run();
     await other.run();
 
-    expect(other.created[0]?.body.replace(/^危険度: .*\n\n/m, "")).toBe(
-      plain.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
-    );
+    expect(other.created[0]?.body).toBe(plain.created[0]?.body);
   });
 
   // 前と後の blob がある、変えた `package.json`。依存は足さない。
@@ -2364,9 +2273,7 @@ describe("the added dependencies in the record", () => {
       await plain.run();
       await edited.run();
 
-      expect(edited.created[0]?.body.replace(/^危険度: .*\n\n/m, "")).toBe(
-        plain.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
-      );
+      expect(edited.created[0]?.body).toBe(plain.created[0]?.body);
     });
   });
 

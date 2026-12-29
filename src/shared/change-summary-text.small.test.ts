@@ -10,7 +10,6 @@ const SIZE: ChangeSummaryView = {
   addedLines: 340,
   deletedLines: 45,
   binaryFileCount: 0,
-  flags: [],
 };
 
 describe("changeSummaryLine", () => {
@@ -21,20 +20,6 @@ describe("changeSummaryLine", () => {
   test("says how many files had no line count", () => {
     expect(changeSummaryLine({ ...SIZE, binaryFileCount: 2 })).toBe(
       "変更12ファイル（+340 −45、行を数えないファイル2件）",
-    );
-  });
-
-  test("says the reason of each kind with how many matched", () => {
-    const summary: ChangeSummaryView = {
-      ...SIZE,
-      flags: [
-        { reason: "依存の宣言かロックファイルを変えた", count: 2 },
-        { reason: "DB の migration を変えた", count: 1 },
-      ],
-    };
-
-    expect(changeSummaryLine(summary)).toBe(
-      "変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件） / DB の migration を変えた（1件）",
     );
   });
 });

@@ -16,7 +16,7 @@ export const METHODS_DIR = "methods";
  * リポジトリの拡張の、手法のファイルを置くフォルダ。
  *
  * `.claude/skills/` に置かない。人の手元のセッションにも、skill として現れるためである。
- * `.afk-factory/` の変更は、人の確認が要る変更として、PR に出る(`REVIEW_FLAG_KINDS` の `factory_config`)。
+ * `.afk-factory/` の変更は、注意が必要な変更として、PR に出る(`REVIEW_FLAG_KINDS` の `factory_config`)。
  */
 export const REPOSITORY_METHODS_DIR = `.afk-factory/${METHODS_DIR}`;
 

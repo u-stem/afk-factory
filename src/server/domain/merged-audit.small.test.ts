@@ -8,6 +8,7 @@ import type { AuditPrePrReview } from "@/server/domain/audit-pre-pr-review";
 import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import { AUDIT_REVIEW_FINDINGS_FLOOR } from "@/server/domain/audit-review-findings";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   AUDIT_BASES,
   AUDIT_DAILY_SAMPLE_LIMIT,
@@ -19,7 +20,6 @@ import {
   type AuditCandidate,
   type AuditEvidence,
   chooseAudits,
-  highestRisk,
   isAuditBasis,
   mayAudit,
   mergedAuditText,
@@ -50,11 +50,26 @@ function candidate(overrides: Partial<AuditCandidate> = {}): AuditCandidate {
     prUrl: "https://github.com/acme/blog/pull/7",
     mergeCommitSha: "a".repeat(40),
     mergedAt: MERGED,
-    risk: null,
-    productionLines: null,
+    changeSummary: null,
     ...overrides,
   };
 }
+
+function summary(productionLines: number): ChangeSummary {
+  return {
+    fileCount: 1,
+    addedLines: productionLines,
+    deletedLines: 0,
+    binaryFileCount: 0,
+    productionLines,
+    flags: [],
+  };
+}
+
+const CAUTION: ChangeSummary = {
+  ...summary(10),
+  flags: [{ kind: "ci_files", count: 1 }],
+};
 
 function evidence(overrides: Partial<AuditEvidence> = {}): AuditEvidence {
   return {
@@ -98,59 +113,15 @@ describe("the limits of the audit", () => {
   });
 });
 
-describe("highestRisk", () => {
-  test("returns null when no run recorded a risk", () => {
-    expect(highestRisk([null, null])).toBeNull();
-  });
-
-  test("returns null for no runs", () => {
-    expect(highestRisk([])).toBeNull();
-  });
-
-  test("returns the highest tier among the runs", () => {
-    const high = { tier: "high" as const, reasons: ["migrations" as const] };
-
-    expect(
-      highestRisk([
-        { tier: "medium", reasons: ["test_changed"] },
-        high,
-        { tier: "low", reasons: [] },
-      ]),
-    ).toBe(high);
-  });
-
-  test("keeps the first of two runs with the same tier", () => {
-    const first = {
-      tier: "medium" as const,
-      reasons: ["test_changed" as const],
-    };
-
-    expect(
-      highestRisk([first, { tier: "medium", reasons: ["tooling_config"] }]),
-    ).toBe(first);
-  });
-
-  test("ranks a recorded low above no record", () => {
-    const low = { tier: "low" as const, reasons: [] };
-
-    expect(highestRisk([null, low])).toBe(low);
-  });
-});
-
 describe("AUDIT_BASES", () => {
-  test("lists the sample, the high risk, the many lines and the manual", () => {
-    expect(AUDIT_BASES).toEqual([
-      "sample",
-      "high_risk",
-      "many_lines",
-      "manual",
-    ]);
+  test("lists the sample, the caution, the many lines and the manual", () => {
+    expect(AUDIT_BASES).toEqual(["sample", "caution", "many_lines", "manual"]);
   });
 });
 
 describe("isAuditBasis", () => {
   test("accepts a listed basis", () => {
-    expect(isAuditBasis("high_risk")).toBe(true);
+    expect(isAuditBasis("caution")).toBe(true);
   });
 
   test("accepts the manual basis", () => {
@@ -163,40 +134,24 @@ describe("isAuditBasis", () => {
 });
 
 describe("auditBasisOf", () => {
-  const HIGH = { tier: "high", reasons: ["migrations"] } as const;
-  const LOW = { tier: "low", reasons: [] } as const;
-
-  test("returns high_risk for a high tier", () => {
-    expect(auditBasisOf({ risk: HIGH, productionLines: 10 })).toBe("high_risk");
+  test("returns caution for a change that needs it", () => {
+    expect(auditBasisOf(CAUTION)).toBe("caution");
   });
 
-  test("returns many_lines for a large change that is not a high tier", () => {
-    expect(auditBasisOf({ risk: LOW, productionLines: 300 })).toBe(
-      "many_lines",
-    );
+  test("returns many_lines for a large change without a caution", () => {
+    expect(auditBasisOf(summary(300))).toBe("many_lines");
   });
 
-  test("returns high_risk for a large change of a high tier", () => {
-    expect(auditBasisOf({ risk: HIGH, productionLines: 300 })).toBe(
-      "high_risk",
-    );
+  test("returns caution for a large change that needs it", () => {
+    expect(auditBasisOf({ ...CAUTION, productionLines: 300 })).toBe("caution");
   });
 
-  test("returns sample for a medium tier", () => {
-    expect(
-      auditBasisOf({
-        risk: { tier: "medium", reasons: ["test_changed"] },
-        productionLines: 299,
-      }),
-    ).toBe("sample");
+  test("returns sample for a small change without a caution", () => {
+    expect(auditBasisOf(summary(299))).toBe("sample");
   });
 
-  test("returns sample for a low tier", () => {
-    expect(auditBasisOf({ risk: LOW, productionLines: 299 })).toBe("sample");
-  });
-
-  test("returns sample when neither the risk nor the lines were recorded", () => {
-    expect(auditBasisOf({ risk: null, productionLines: null })).toBe("sample");
+  test("returns sample when the change was not recorded", () => {
+    expect(auditBasisOf(null)).toBe("sample");
   });
 });
 
@@ -207,23 +162,23 @@ describe("mayAudit", () => {
     dailySamples: AUDIT_DAILY_SAMPLE_LIMIT,
   };
   const sample = { basis: "sample", limits } as const;
-  const highRisk = { basis: "high_risk", limits } as const;
+  const caution = { basis: "caution", limits } as const;
   const manyLines = { basis: "many_lines", limits } as const;
 
   test("allows a sample when there is none yet", () => {
     expect(mayAudit(sample, free)).toBe(true);
   });
 
-  test("allows a high risk audit when there is none yet", () => {
-    expect(mayAudit(highRisk, free)).toBe(true);
+  test("allows an audit of a caution when there is none yet", () => {
+    expect(mayAudit(caution, free)).toBe(true);
   });
 
   test("refuses a sample while an audit is not finished", () => {
     expect(mayAudit(sample, { ...free, openCount: 1 })).toBe(false);
   });
 
-  test("refuses a high risk audit while an audit is not finished", () => {
-    expect(mayAudit(highRisk, { ...free, openCount: 1 })).toBe(false);
+  test("refuses an audit of a caution while an audit is not finished", () => {
+    expect(mayAudit(caution, { ...free, openCount: 1 })).toBe(false);
   });
 
   test("refuses a sample when one was added within the day", () => {
@@ -240,8 +195,8 @@ describe("mayAudit", () => {
     );
   });
 
-  test("allows a high risk audit when a sample was added within the day", () => {
-    expect(mayAudit(highRisk, { ...free, sampledCount: 1 })).toBe(true);
+  test("allows an audit of a caution when a sample was added within the day", () => {
+    expect(mayAudit(caution, { ...free, sampledCount: 1 })).toBe(true);
   });
 
   test("allows an audit of many lines when a sample was added within the day", () => {
@@ -317,16 +272,13 @@ describe("chooseAudits", () => {
     ).toBe("acme/blog");
   });
 
-  test("prefers the higher risk tier over a newer merge", () => {
+  test("prefers a change that needs caution over a newer large one", () => {
     const old = candidate({
       runId: "old",
       mergedAt: new Date(MERGED.getTime() - 1000),
-      risk: { tier: "high", reasons: ["ci_files"] },
+      changeSummary: CAUTION,
     });
-    const fresh = candidate({
-      runId: "fresh",
-      risk: { tier: "medium", reasons: ["test_changed"] },
-    });
+    const fresh = candidate({ runId: "fresh", changeSummary: summary(5000) });
 
     expect(
       chooseAudit({ candidates: [fresh, old], repositories: REGISTERED })
@@ -334,18 +286,13 @@ describe("chooseAudits", () => {
     ).toBe("old");
   });
 
-  test("prefers a large change of a low tier over a small one of a medium tier", () => {
+  test("prefers a large change over a newer small one", () => {
     const large = candidate({
       runId: "large",
       mergedAt: new Date(MERGED.getTime() - 1000),
-      risk: { tier: "low", reasons: [] },
-      productionLines: 300,
+      changeSummary: summary(300),
     });
-    const small = candidate({
-      runId: "small",
-      risk: { tier: "medium", reasons: ["test_changed"] },
-      productionLines: 299,
-    });
+    const small = candidate({ runId: "small", changeSummary: summary(299) });
 
     expect(
       chooseAudit({ candidates: [small, large], repositories: REGISTERED })
@@ -353,37 +300,7 @@ describe("chooseAudits", () => {
     ).toBe("large");
   });
 
-  test("prefers the high tier over a newer large change", () => {
-    const high = candidate({
-      runId: "high",
-      mergedAt: new Date(MERGED.getTime() - 1000),
-      risk: { tier: "high", reasons: ["ci_files"] },
-    });
-    const large = candidate({ runId: "large", productionLines: 5000 });
-
-    expect(
-      chooseAudit({ candidates: [large, high], repositories: REGISTERED })
-        ?.candidate.runId,
-    ).toBe("high");
-  });
-
-  test("treats a run without a risk as the lowest", () => {
-    const unrecorded = candidate({ runId: "unrecorded" });
-    const low = candidate({
-      runId: "low",
-      mergedAt: new Date(MERGED.getTime() - 1000),
-      risk: { tier: "low", reasons: [] },
-    });
-
-    expect(
-      chooseAudit({
-        candidates: [unrecorded, low],
-        repositories: REGISTERED,
-      })?.candidate.runId,
-    ).toBe("low");
-  });
-
-  test("prefers the newer merge within the same tier", () => {
+  test("prefers the newer merge for the same reason", () => {
     const old = candidate({
       runId: "old",
       mergedAt: new Date(MERGED.getTime() - 1000),
@@ -396,7 +313,7 @@ describe("chooseAudits", () => {
     ).toBe("fresh");
   });
 
-  test("orders by the run id when the tier and the merge time are the same", () => {
+  test("orders by the run id when the reason and the merge time are the same", () => {
     expect(
       chooseAudit({
         candidates: [candidate({ runId: "b" }), candidate({ runId: "a" })],
@@ -409,7 +326,7 @@ describe("chooseAudits", () => {
     const gone = candidate({
       runId: "gone",
       repository: "acme/gone",
-      risk: { tier: "high", reasons: ["ci_files"] },
+      changeSummary: CAUTION,
     });
 
     expect(
@@ -533,7 +450,7 @@ describe("mergedAuditText", () => {
       [
         "- PR: https://github.com/acme/blog/pull/7",
         `- マージのコミット: ${"a".repeat(40)}`,
-        "- 危険度: 記録なし",
+        "- 注意が必要な変更: 記録なし",
         "- 本体のコードで変わった行: 記録なし",
         "- PR 前のレビュー: 記録なし",
         "- PR を作った後のレビューの指摘: 3件（元のタスクの修正に渡した回数: 1回）",
@@ -550,26 +467,32 @@ describe("mergedAuditText", () => {
     );
   });
 
-  test("writes the risk tier with its reasons", () => {
+  test("writes the names of the changes that need caution", () => {
     expect(
       text({
         candidate: {
-          risk: { tier: "high", reasons: ["migrations", "dependencies"] },
+          changeSummary: {
+            ...summary(10),
+            flags: [
+              { kind: "dependencies", count: 1 },
+              { kind: "migrations", count: 2 },
+            ],
+          },
         },
       }).description,
-    ).toContain("- 危険度: 高（マイグレーション、依存）");
+    ).toContain("- 注意が必要な変更: 依存、マイグレーション\n");
   });
 
-  test("writes a risk tier without reasons by its name only", () => {
+  test("says that no change needs caution", () => {
     expect(
-      text({ candidate: { risk: { tier: "low", reasons: [] } } }).description,
-    ).toContain("- 危険度: 低\n");
+      text({ candidate: { changeSummary: summary(10) } }).description,
+    ).toContain("- 注意が必要な変更: なし\n");
   });
 
   test("writes how many lines of product code changed", () => {
-    expect(text({ candidate: { productionLines: 640 } }).description).toContain(
-      "- 本体のコードで変わった行: 640行\n",
-    );
+    expect(
+      text({ candidate: { changeSummary: summary(640) } }).description,
+    ).toContain("- 本体のコードで変わった行: 640行\n");
   });
 
   test("says that the human commits were not counted", () => {

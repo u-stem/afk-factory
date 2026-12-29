@@ -2,7 +2,6 @@ import {
   choiceIn,
   FILTER_DOCUMENTS,
   FILTER_KINDS,
-  FILTER_RISKS,
   FILTER_SOURCES,
   FILTER_STATUSES,
   type FilterChoiceField,
@@ -15,8 +14,8 @@ import {
 } from "@/client/features/work-items/lib/work-filter";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import type { ListView } from "@/client/lib/list-paths";
+import { CAUTION_LABEL } from "@/shared/caution-text";
 import { formatDate } from "@/shared/date-format";
-import { RISK_LABEL, RISK_TIER_LABELS } from "@/shared/risk-tier-text";
 import { sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
@@ -37,7 +36,7 @@ export const FILTER_FIELD_LABELS = {
   product: ATTRIBUTE_LABELS.product,
   status: ATTRIBUTE_LABELS.status,
   source: ATTRIBUTE_LABELS.source,
-  risk: RISK_LABEL,
+  caution: CAUTION_LABEL,
   documents: FLOW_FIELD_LABEL,
   repository: ATTRIBUTE_LABELS.repository,
   finished: "終了日",
@@ -86,12 +85,11 @@ const FIXED_NAMES: Readonly<
   source: new Map(
     FILTER_SOURCES.map((source) => [source, sourceLabel(source) ?? "画面"]),
   ),
-  risk: new Map(
-    FILTER_RISKS.map((risk) => [
-      risk,
-      risk === "none" ? "記録なし" : RISK_TIER_LABELS[risk],
-    ]),
-  ),
+  caution: new Map([
+    ["present", "あり"],
+    ["absent", "なし"],
+    ["none", "記録なし"],
+  ]),
   documents: new Map(
     FILTER_DOCUMENTS.map((document) => [
       document,

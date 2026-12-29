@@ -48,12 +48,6 @@ import {
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { ReviewFlagKind } from "@/server/domain/review-flags";
-import {
-  mapRiskGroups,
-  type RiskGroupKey,
-  riskGroupOf,
-  type RiskTier,
-} from "@/server/domain/risk-tier";
 import type { CloseReason } from "@/server/domain/run";
 
 /**
@@ -99,8 +93,6 @@ export type PullRequestOutcome = {
   readonly hasLaterDefect: boolean;
   /** この PR の、変更の要約。PR を push した実行(PR を作った実行と修正の実行)のうち、要約を持つ最新の実行のもの。1つもなければ null。 */
   readonly changeSummary: ChangeSummary | null;
-  /** この PR の、危険度の段階。PR を push した実行のうち、危険度を持つ最新の実行のもの。1つもなければ null。要約とは別の実行のものでありうる。 */
-  readonly riskTier: RiskTier | null;
 };
 
 /** タスクの状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
@@ -561,7 +553,7 @@ type ChangeBreakdown = {
   readonly pullRequests: {
     /** 変更の大きさ(足した行と消した行の合計)の区分ごと。 */
     readonly bySize: Readonly<Record<ChangeSizeKey, PullRequestGroupMetrics>>;
-    /** 人の確認が要る変更の印の有無ごと。 */
+    /** 注意が必要な変更の印の有無ごと。 */
     readonly byFlag: Readonly<
       Record<ChangeFlagGroupKey, PullRequestGroupMetrics>
     >;
@@ -569,8 +561,6 @@ type ChangeBreakdown = {
     readonly byFlagKind: Readonly<
       Record<ReviewFlagKind, PullRequestGroupMetrics>
     >;
-    /** 危険度の段階ごと。記録がない PR は `unrecorded`(初期設定の PR、差分を読めなかった PR、この記録を足す前の PR)。 */
-    readonly byRisk: Readonly<Record<RiskGroupKey, PullRequestGroupMetrics>>;
   };
   readonly reviews: {
     /** レビューした PR の差分の、大きさの区分ごと。 */
@@ -1012,11 +1002,6 @@ function computeChangeBreakdown(
           pullRequests.filter((pr) =>
             pr.changeSummary?.flags.some((flag) => flag.kind === kind),
           ),
-        ),
-      ),
-      byRisk: mapRiskGroups((group) =>
-        pullRequestGroupMetrics(
-          pullRequests.filter((pr) => riskGroupOf(pr.riskTier) === group),
         ),
       ),
     },

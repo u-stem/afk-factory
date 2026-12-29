@@ -83,7 +83,6 @@ const RUN: ListedRun = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -142,7 +141,7 @@ const LISTED: ListedWorkItem = {
   findingFixOrigin: null,
   blockedBy: [],
   factoryWait: null,
-  riskTier: null,
+  cautioned: false,
   stopResume: "none",
   children: null,
   turn: null,
@@ -365,8 +364,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen about the item whose fix a reported review waits for; it goes with findingFixWait, which the MCP entry does not carry.",
       factoryWait:
         "Whether a pull request in review waits for the factory to move its review or its change request, which decides where the row stands on the screen; the caller reads the status of the item.",
-      riskTier:
-        "The risk tier of the pull request, a hint for the row on the screen; the factory records it for the person who reviews the pull request.",
+      cautioned:
+        "Whether the pull request has a change that needs caution, a hint for the row on the screen; the factory records it for the person who reviews the pull request.",
       turn: "Whether the item waits for the user, which decides where the row stands on the screen; the caller reads the attention of the factory instead.",
       children:
         "The links to the sub-items of a waiting parent, which the screen lists under the row of the parent; the caller reads the numbers of the sub-items with get_work_item.",

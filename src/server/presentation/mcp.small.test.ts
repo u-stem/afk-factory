@@ -81,7 +81,7 @@ const SUMMARY: ListedWorkItem = {
   findingFixOrigin: null,
   blockedBy: [],
   factoryWait: null,
-  riskTier: null,
+  cautioned: false,
   stopResume: "none",
 };
 
@@ -196,7 +196,6 @@ const FAILED_RUN: ListedRun = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -2476,7 +2475,6 @@ describe("tools/call: results", () => {
           resumesAt: null,
           stopResume: "none",
           changeSummary: null,
-          risk: null,
           autoReview: null,
           prePrReviews: [],
           claudeCodeVersions: [],
@@ -2597,13 +2595,13 @@ describe("tools/call: results", () => {
       ]);
     });
 
-    test("returns whether the risk made the change a target", async () => {
+    test("returns whether the caution made the change a target", async () => {
       const result = await callTool(
         fakeUseCases({
           listRuns: () => [
             {
               ...FAILED_RUN,
-              prePrReviews: [{ ...SKIPPED, forcedReason: "risk" }],
+              prePrReviews: [{ ...SKIPPED, forcedReason: "caution" }],
             },
           ],
         }).useCases,
@@ -2612,7 +2610,7 @@ describe("tools/call: results", () => {
       );
 
       expect(result.structuredContent?.runs).toMatchObject([
-        { prePrReviews: [{ forcedReason: "risk" }] },
+        { prePrReviews: [{ forcedReason: "caution" }] },
       ]);
     });
 
@@ -3153,34 +3151,6 @@ describe("tools/call: results", () => {
 
       expect(JSON.stringify(result.structuredContent)).not.toContain(
         "ロックファイル",
-      );
-    });
-  });
-
-  describe("a run that recorded the risk", () => {
-    const assessed = () =>
-      fakeUseCases({
-        listRuns: () => [
-          {
-            ...FAILED_RUN,
-            risk: { tier: "high", reasons: ["migrations", "dependencies"] },
-          },
-        ],
-      }).useCases;
-
-    test("returns the tier and the codes of the reasons", async () => {
-      const result = await callTool(assessed(), "get_work_item", { id: ID });
-
-      expect(result.structuredContent?.runs).toMatchObject([
-        { risk: { tier: "high", reasons: ["migrations", "dependencies"] } },
-      ]);
-    });
-
-    test("returns no sentence about the reasons", async () => {
-      const result = await callTool(assessed(), "get_work_item", { id: ID });
-
-      expect(JSON.stringify(result.structuredContent)).not.toContain(
-        "マイグレーション",
       );
     });
   });

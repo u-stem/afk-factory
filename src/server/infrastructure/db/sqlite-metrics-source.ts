@@ -55,7 +55,6 @@ import type {
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
-import { isRiskTier, type RiskTier } from "@/server/domain/risk-tier";
 import { isCloseReason, isFailureKind, isRunResult } from "@/server/domain/run";
 import type { ServerStartReason } from "@/server/domain/server-start";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
@@ -309,11 +308,6 @@ function summaryOf(stored: string | null): ChangeSummary | null {
   return parsed.kind === "summary" ? parsed.summary : null;
 }
 
-// 保存した危険度の段階を読み戻す。段階が決めた語でないものは、記録がないものとして扱う。要約と同じく、ログには残さない。
-function tierOf(stored: string | null): RiskTier | null {
-  return stored !== null && isRiskTier(stored) ? stored : null;
-}
-
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
@@ -335,18 +329,6 @@ function readPullRequests(
     order by ${pushRuns.startedAt} desc, ${pushRuns.id} desc
     limit 1
   )`;
-  // 危険度の段階も、同じ決まりで引く。要約とは別の実行のものでありうる(要約を持つ最新の実行が、危険度を持つとは限らない)。
-  const latestRiskTier =
-    scope === "series"
-      ? sql<string | null>`null`
-      : sql<string | null>`(
-    select ${pushRuns.riskTier}
-    from ${runs} as push_runs
-    where (${pushRuns.id} = ${runs.id} or ${pushRuns.originRunId} = ${runs.id})
-      and ${pushRuns.riskTier} is not null
-    order by ${pushRuns.startedAt} desc, ${pushRuns.id} desc
-    limit 1
-  )`;
   const rows = db
     .select({
       runId: runs.id,
@@ -359,7 +341,6 @@ function readPullRequests(
       fixCount: runs.fixCount,
       createdAt: workItems.createdAt,
       changeSummary: latestSummary,
-      riskTier: latestRiskTier,
     })
     .from(workItemStatusChanges)
     .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
@@ -418,7 +399,6 @@ function readPullRequests(
       postMergeCi,
       hasLaterDefect: withDefects.has(row.workItemId),
       changeSummary: summaryOf(row.changeSummary),
-      riskTier: tierOf(row.riskTier),
     };
   });
 }

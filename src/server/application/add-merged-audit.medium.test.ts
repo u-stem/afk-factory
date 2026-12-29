@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   AUDIT_SAMPLE_WINDOW_MS,
   AUDIT_WINDOW_MS,
@@ -148,6 +149,16 @@ function audits() {
   );
 }
 
+// 注意が必要な変更を含む PR の要約。
+const CAUTION: ChangeSummary = {
+  fileCount: 1,
+  addedLines: 1,
+  deletedLines: 0,
+  binaryFileCount: 0,
+  productionLines: 1,
+  flags: [{ kind: "migrations", count: 1 }],
+};
+
 describe("a round of the audit", () => {
   test("adds an audit item for a merged pull request, with its record", async () => {
     addMerged("run-a", daysAgo(1));
@@ -195,12 +206,10 @@ describe("a round of the audit", () => {
     expect(audits()).toEqual([]);
   });
 
-  test("picks the pull request with the higher risk before a newer one", async () => {
-    addMerged("run-new", daysAgo(1), {
-      risk: { tier: "low", reasons: [] },
-    });
+  test("picks the pull request that needs caution before a newer one", async () => {
+    addMerged("run-new", daysAgo(1), {});
     addMerged("run-old", daysAgo(10), {
-      risk: { tier: "high", reasons: ["migrations"] },
+      changeSummary: CAUTION,
     });
     const { run } = round();
 
@@ -209,7 +218,7 @@ describe("a round of the audit", () => {
     expect(audits().map(([, runId]) => runId)).toEqual(["run-old"]);
   });
 
-  test("picks the newest pull request among those with no risk record", async () => {
+  test("picks the newest pull request among those with no record", async () => {
     addMerged("run-old", daysAgo(10));
     addMerged("run-new", daysAgo(1));
     const { run } = round();
@@ -283,8 +292,6 @@ describe("a round of the audit", () => {
     expect(audits()).toHaveLength(1);
   });
 
-  const HIGH = { tier: "high" as const, reasons: ["migrations" as const] };
-
   function finishFirstAudit() {
     createSqliteWorkItemRepository(db).finish(
       audits()[0]?.[0] ?? "",
@@ -294,11 +301,11 @@ describe("a round of the audit", () => {
     );
   }
 
-  test("adds a high risk audit within the interval after a sample was finished", async () => {
+  test("adds an audit of a caution within the interval after a sample was finished", async () => {
     addMerged("run-a", daysAgo(2));
     await round().run();
     finishFirstAudit();
-    addMerged("run-b", daysAgo(1), { risk: HIGH });
+    addMerged("run-b", daysAgo(1), { changeSummary: CAUTION });
     now = new Date(now.getTime() + 60 * 60 * 1000);
 
     await round().run();
@@ -306,9 +313,9 @@ describe("a round of the audit", () => {
     expect(audits().map(([, runId]) => runId)).toEqual(["run-a", "run-b"]);
   });
 
-  test("adds no high risk audit while the previous audit is not finished", async () => {
-    addMerged("run-a", daysAgo(2), { risk: HIGH });
-    addMerged("run-b", daysAgo(1), { risk: HIGH });
+  test("adds no audit of a caution while the previous audit is not finished", async () => {
+    addMerged("run-a", daysAgo(2), { changeSummary: CAUTION });
+    addMerged("run-b", daysAgo(1), { changeSummary: CAUTION });
     await round().run();
     now = new Date(now.getTime() + 60 * 60 * 1000);
 
@@ -317,9 +324,9 @@ describe("a round of the audit", () => {
     expect(audits()).toHaveLength(1);
   });
 
-  test("adds the next high risk audit in the next round once the first was finished", async () => {
-    addMerged("run-a", daysAgo(2), { risk: HIGH });
-    addMerged("run-b", daysAgo(1), { risk: HIGH });
+  test("adds the next audit of a caution in the next round once the first was finished", async () => {
+    addMerged("run-a", daysAgo(2), { changeSummary: CAUTION });
+    addMerged("run-b", daysAgo(1), { changeSummary: CAUTION });
     await round().run();
     finishFirstAudit();
     now = new Date(now.getTime() + 60 * 60 * 1000);
@@ -329,12 +336,12 @@ describe("a round of the audit", () => {
     expect(audits()).toHaveLength(2);
   });
 
-  test("does not start the interval of the samples from a high risk audit", async () => {
+  test("does not start the interval of the samples from an audit of a caution", async () => {
     addMerged("run-a", daysAgo(3));
     await round().run();
     finishFirstAudit();
     now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS - 2 * 60 * 60 * 1000);
-    addMerged("run-b", daysAgo(0), { risk: HIGH });
+    addMerged("run-b", daysAgo(0), { changeSummary: CAUTION });
     await round().run();
     createSqliteWorkItemRepository(db).finish(
       audits()[1]?.[0] ?? "",
@@ -355,7 +362,7 @@ describe("a round of the audit", () => {
   });
 
   test("records the basis of each audit", async () => {
-    addMerged("run-a", daysAgo(2), { risk: HIGH });
+    addMerged("run-a", daysAgo(2), { changeSummary: CAUTION });
     addMerged("run-b", daysAgo(1));
     await round().run();
     finishFirstAudit();
@@ -364,7 +371,7 @@ describe("a round of the audit", () => {
     expect(
       db.values(sql`SELECT run_id, basis FROM audits ORDER BY created_at`),
     ).toEqual([
-      ["run-a", "high_risk"],
+      ["run-a", "caution"],
       ["run-b", "sample"],
     ]);
   });

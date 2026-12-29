@@ -166,13 +166,13 @@ describe("renderUnfinished", () => {
     expect(unfinished(list, [], PLAIN)[1]).toBe("  AFK-1  調べた  確認待ち");
   });
 
-  test("leaves out how high the risk of a pull request is", () => {
+  test("leaves out that a pull request needs caution", () => {
     const list = listed(
       summary({
         number: 1,
         title: "直した",
         status: "in_review",
-        riskTier: "high",
+        cautioned: true,
         run: run({
           result: "succeeded",
           prNumber: 34,
