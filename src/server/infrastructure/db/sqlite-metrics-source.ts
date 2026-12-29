@@ -30,6 +30,10 @@ import {
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
+  GATE_DOCUMENT_NAMES,
+  GATE_DOCUMENTS,
+} from "@/server/domain/gate-document";
+import {
   aspectsReadBeforePullRequest,
   aspectsReadOf,
   findingLabelsOf,
@@ -423,6 +427,12 @@ function endedByGateRedo(db: AppDatabase) {
   );
 }
 
+// 要件か設計を書いて、人の承認を待つために止めた理由。決めたとおりの流れなので、止まった実行に数えない。
+// 数えると、うまく進んだ実行でも、承認の門を通るだけで、止まった割合が上がる。
+const APPROVAL_WAIT_REASONS = GATE_DOCUMENT_NAMES.map(
+  (document) => GATE_DOCUMENTS[document].written,
+);
+
 // ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
 function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
   const paused = new Set(
@@ -439,6 +449,7 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
           within(runs.startedAt, period),
           eq(workItemStatusChanges.toStatus, "paused"),
           eq(workItemStatusChanges.actor, "factory"),
+          notInArray(workItemStatusChanges.reason, APPROVAL_WAIT_REASONS),
           IMPLEMENTATION_ONLY,
         ),
       )

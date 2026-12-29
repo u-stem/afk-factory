@@ -8,7 +8,7 @@ import {
 /** 期間の中に始めた実行。 */
 export type StartedRun = {
   readonly result: RunResult;
-  /** ファクトリーが一時停止にしたことがあるか(利用者の一時停止は含まない)。 */
+  /** ファクトリーが一時停止にしたことがあるか(利用者の一時停止と、要件か設計の承認を待つ一時停止は含まない)。 */
   readonly pausedByFactory: boolean;
   /** 失敗の理由。失敗していないか、理由の記録がないか、読めなければ null。 */
   readonly failureKind: FailureKind | null;
