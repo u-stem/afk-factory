@@ -50,7 +50,7 @@ async function run(_args: ParsedArgs, context: Context): Promise<void> {
   if (!intake.issues.enabled && !intake.pullRequests.enabled) {
     advise(
       context,
-      "Issue からの追加と PR のレビューは、設定の画面の「GitHub」のページで入れます。",
+      "Issue からの追加は設定の「GitHub」で、PR のレビューは設定の「レビュー」で入れます。",
     );
   }
 }

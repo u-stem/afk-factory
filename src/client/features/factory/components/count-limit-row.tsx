@@ -17,7 +17,7 @@ export function CountLimitRow({
   factory,
 }: {
   field: CountLimitKey;
-  description: string;
+  description?: string;
   factory: Factory;
 }) {
   const { settings, countLimitDefaults } = factory;
@@ -25,7 +25,7 @@ export function CountLimitRow({
   return (
     <NumberSettingRow
       title={title}
-      description={description}
+      {...(description === undefined ? {} : { description })}
       fields={[{ field, unit, unitBefore: false, inputMode: "numeric" }]}
       initial={settings}
       defaults={countLimitDefaults}

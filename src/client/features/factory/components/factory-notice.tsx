@@ -51,7 +51,7 @@ const LINK_CLASS_NAME = cn(
 );
 
 function leadsToSettings({ kind }: StatusLink): boolean {
-  return kind === "agent_settings" || kind === "general_settings";
+  return kind === "work_settings" || kind === "general_settings";
 }
 
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
@@ -60,10 +60,10 @@ function leadsToSettings({ kind }: StatusLink): boolean {
 function NoticeLink({ link }: { link: StatusLink }) {
   const isThere = useIsOnRoute((matchRoute) => {
     switch (link.kind) {
-      case "agent_settings":
-        return matchRoute({ to: "/settings/agent" }) !== false;
+      case "work_settings":
+        return matchRoute({ to: "/settings/work" }) !== false;
       case "general_settings":
-        return matchRoute({ to: "/settings" }) !== false;
+        return matchRoute({ to: "/settings/general" }) !== false;
       case "stats_failures":
         return matchRoute({ to: "/stats/failures" }) !== false;
       case "item_runs":
@@ -79,12 +79,12 @@ function NoticeLink({ link }: { link: StatusLink }) {
   if (isThere) return null;
   if (onPhone && leadsToSettings(link)) return null;
   switch (link.kind) {
-    case "agent_settings":
+    case "work_settings":
       return (
         <>
           {" "}
-          <Link to="/settings/agent" className={LINK_CLASS_NAME}>
-            エージェントの設定を開く
+          <Link to="/settings/work" className={LINK_CLASS_NAME}>
+            作業の設定を開く
           </Link>
         </>
       );
@@ -92,7 +92,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
       return (
         <>
           {" "}
-          <Link to="/settings" className={LINK_CLASS_NAME}>
+          <Link to="/settings/general" className={LINK_CLASS_NAME}>
             全般の設定を開く
           </Link>
         </>
@@ -148,7 +148,7 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // 設定の「全般」では、「版」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
   // 文は見えたままである。ほかの知らせは、変わらず読み上げる。
   const onGeneralSettings = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/settings" }) !== false,
+    (matchRoute) => matchRoute({ to: "/settings/general" }) !== false,
   );
   const rowSpeaks =
     onGeneralSettings &&

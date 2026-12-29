@@ -38,12 +38,12 @@ function OutcomeLine({
       <p className="text-pretty">
         <Phrases text={note.text} />
       </p>
-      {note.link === "agent_settings" && !onPhone && (
+      {note.link === "work_settings" && !onPhone && (
         <Link
-          to="/settings/agent"
+          to="/settings/work"
           className={cn("font-medium", TEXT_LINK_CLASS_NAME)}
         >
-          エージェントの設定を開く
+          作業の設定を開く
         </Link>
       )}
       {onRetry !== undefined && (

@@ -12,7 +12,7 @@ test.each([
   "/products/p1/history",
   "/products/p1/settings",
   "/settings",
-  "/settings/agent",
+  "/settings/work",
   "/docs/overview",
 ])("counts %s as a screen of the menu", (path) => {
   expect(isMenuPath(path)).toBe(true);

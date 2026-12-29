@@ -12,7 +12,7 @@ describe("SettingRow", () => {
       </SettingRow>,
     );
     expect(html).toContain(
-      '<h3 id="t" class="text-sm font-semibold">名前</h3>',
+      '<h4 id="t" class="text-sm font-semibold">名前</h4>',
     );
   });
 

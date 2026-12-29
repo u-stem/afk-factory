@@ -31,12 +31,12 @@ export function SettingGroup({
       className="not-first:mt-9"
     >
       {title !== undefined && (
-        <h2
+        <h3
           id={titleId}
           className="text-note font-semibold text-muted-foreground"
         >
           {title}
-        </h2>
+        </h3>
       )}
       {description !== undefined && (
         <p className="mt-1 text-note text-pretty text-muted-foreground">

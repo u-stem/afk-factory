@@ -49,11 +49,11 @@ for (const [screen, viewport, heading, note] of [
     page,
   }) => {
     await page.setViewportSize(viewport);
-    await openScreen(page, "/settings", "設定");
+    await openScreen(page, "/settings/general", /./);
 
     expect(
       await sizeOf(
-        page.getByRole("heading", { level: 3, name: "アクセント色" }),
+        page.getByRole("heading", { level: 4, name: "アクセント色" }),
       ),
     ).toBe(heading);
     expect(

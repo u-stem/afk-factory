@@ -9,6 +9,7 @@ import {
 import { mcpClientEntries } from "@/client/features/settings/lib/mcp-clients";
 import { LIST_SECTION_LABELS } from "@/client/features/work-items/lib/list-sections";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import type { AttentionEntry } from "@/shared/attention-text";
 import {
   ADDABLE_KINDS,
   KIND_LABELS,
@@ -154,6 +155,29 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   history: "reference",
 };
 
+// 通知する人の出番。値は、「通知」のページの「通知が出るとき」の表の、1列目である。足すと、型の検査が、ここに足すまで落ちる。
+const NOTICE_ROWS: Record<AttentionEntry["kind"], string> = {
+  start_blocked: "着手が止まった",
+  review_backlog: "着手が止まった",
+  decision_needed: "答えを待っている",
+  input_needed: "答えを待っている",
+  repeated_failure: "失敗が続いた",
+  change_request_failed: "修正依頼が終わった",
+  change_request_answered: "修正依頼が終わった",
+  change_request_declined: "修正依頼が終わった",
+  comment_intake_paused: "自動の処理が止まった",
+  reply_held: "自動の処理が止まった",
+  pull_request_conflicting: "PR が衝突した",
+  pull_request_ci_failed: "PR の CI が落ちた",
+  investigation_reported: "内容の確認を待つ",
+  review_reported: "内容の確認を待つ",
+  scheduled_check_stopped: "点検が止まった",
+  phone_registered: "デバイスを登録した",
+  internal_error_surge: "内部エラーが増えた",
+  post_merge_problem: "マージした後",
+  issue_changed: "元の Issue",
+};
+
 // MCP の入口のツール。足すと、下のテストが、ここに足すまで落ちる。
 const TOOL_PLACES: Readonly<Record<string, Place>> = {
   add_work_item: written("mcp", "タスクを足し"),
@@ -232,6 +256,12 @@ describe("the tables of the guide pages", () => {
   test("explain every kind of work, in the order of the screen", () => {
     expect(firstColumn("overview", "何を頼めるか")).toEqual(
       ADDABLE_KINDS.map((kind) => KIND_LABELS[kind]),
+    );
+  });
+
+  test("explain every moment that sends a notification", () => {
+    expect(firstColumn("notifications", "通知が出るとき").toSorted()).toEqual(
+      [...new Set(Object.values(NOTICE_ROWS))].toSorted(),
     );
   });
 

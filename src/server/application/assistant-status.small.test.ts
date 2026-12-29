@@ -450,7 +450,7 @@ describe("workItemParts", () => {
 describe("viewPart", () => {
   test.each([
     ["/", undefined, "見ている画面: タスクの一覧"],
-    ["/settings/agent", undefined, "見ている画面: 設定"],
+    ["/settings/work", undefined, "見ている画面: 設定"],
     ["/welcome-back", undefined, "見ている画面: おかえり"],
     ["/scheduled-checks", undefined, "見ている画面: 点検"],
     ["/items/a/overview", 9, "見ている画面: タスクの詳細（AFK-9）"],

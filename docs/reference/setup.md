@@ -131,7 +131,7 @@ CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude aut
   - シェルは相対パスの `XDG_DATA_HOME` をそのまま展開しますが、ファクトリーは無視するためです（[data.md](./data.md) の「置き場所」）
 - ログインには期限があります
 - 切れたら、同じコマンドでログインし直します
-- 設定の画面の「エージェント」のページ（`/settings/agent`）の「ログイン」の行に、claude のログインの状態が出ます
+- 設定の画面の「作業」のページ（`/settings/work`）の「ログイン」の行に、claude のログインの状態が出ます
 - ログインが要るときは、その行にログインのコマンドが出て、コピーのボタンで写せます
 - ファクトリーが `gh` のログインをどう使うかは、[docs/factory/agent.md](../factory/agent.md) の「push と gh」にあります
 

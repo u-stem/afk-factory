@@ -29,43 +29,6 @@ import {
  */
 export type AttentionEntry = Factory["attention"][number];
 
-/**
- * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
- *
- * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった点検、デバイスの登録、内部エラーの急増、マージの後の問題、元の Issue の変化)である。
- */
-export const ATTENTION_CONDITIONS = {
-  start_blocked:
-    "着手が止まって人が直す必要があるとき（claude や gh のログイン、betterleaks など）",
-  review_backlog:
-    "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
-  decision_needed:
-    "ワークフローの変更か、要件や設計の確認で人の承認を待っているときと、途切れた実行を自動では再開しなかったとき",
-  input_needed: "作業が行き詰まって入力待ちになったとき",
-  repeated_failure: "直近2回の実行が同じ理由で失敗したか止まったとき",
-  change_request_failed: "修正依頼に対応できなかったとき",
-  change_request_answered: "修正依頼にコミットを足さずに答えたとき",
-  change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
-  comment_intake_paused:
-    "人の依頼を挟まない実行が続いて、コメントの受け取りと、衝突と落ちた CI の自動の修正を止めたとき",
-  reply_held: "GitHub への返信を止めたとき",
-  pull_request_conflicting: "確認待ちの PR が既定のブランチと衝突しているとき",
-  pull_request_ci_failed:
-    "確認待ちの PR の CI が落ちて、ファクトリーが先に進めないとき",
-  investigation_reported: "調査の結果が出て確認待ちになったとき",
-  review_reported: "レビューの結果が出て確認待ちになったとき",
-  scheduled_check_stopped:
-    "点検のコマンドが変わったとき、設定ファイルの形式が正しくないとき、コマンドを実行できなかったとき、結果を確認できない状態が続いたとき",
-  phone_registered: "デバイスを登録したとき",
-  internal_error_surge:
-    "ファクトリーの中で起きたエラーが、ふだんより急に増えたとき",
-  post_merge_problem:
-    "マージした PR で、マージの後の CI が失敗したか、3時間たっても終わらないとき",
-  issue_changed:
-    "足したタスクの元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
-} as const satisfies Record<AttentionEntry["kind"], string>;
-
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているか、どのタスクか、いつから起きているかを出す。 */
 export type AttentionText = {
   readonly title: string;

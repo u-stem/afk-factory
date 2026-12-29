@@ -27,7 +27,7 @@ test("a stage limit keeps the old value when refused, marks a change and goes ba
     const { settings } = await response.json();
     return [settings.designTimeMinutes, settings.designBudgetUsd];
   };
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
 
   const time = page.getByRole("textbox", { name: "設計 時間 分", exact: true });
   const budget = page.getByRole("textbox", {
@@ -77,7 +77,7 @@ test("a limit of one run that is too small for a stage is told before it is save
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
 
   const budget = page.getByRole("textbox", {
     name: "1回の実行の上限 金額 $",
@@ -92,7 +92,7 @@ test("a limit of one run that is too small for a stage is told before it is save
 });
 
 test("each stage without a record says so", async ({ factory, page }) => {
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
 
   await expect(page.getByText("この工程の記録はまだありません。")).toHaveCount(
     9,
@@ -106,7 +106,7 @@ test("a stage limit can be saved while the usage cannot be read", async ({
   await page.route("**/api/stage-usage", (route) =>
     route.fulfill({ status: 500 }),
   );
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
   await expect(
     page.getByText("実績を読めませんでした。上限は変えられます。"),
   ).toHaveCount(9);

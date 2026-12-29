@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { FieldHint } from "@/client/components/form-feedback";
 import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
@@ -13,6 +13,7 @@ import { Switch } from "@/client/components/ui/switch";
  *
  * @param title 行の名前。スイッチの読み上げの名前にもなる。
  * @param description 行の説明。スイッチを入れると何が起きるかを、1文で書く。
+ * @param note 説明の下に添えるもの。くわしい説明へのリンクなど。
  * @param checked 今の入切。保存の結果を待たずに、押した値へ替える側が持つ。
  * @param onCheckedChange 押したときに、替えたい値を受け取る関数。
  * @param unavailableReason 今は替えられないときの理由の文。渡すと、スイッチを押せない見た目にし、理由をスイッチの下に添える。省くと、替えられる。
@@ -20,12 +21,14 @@ import { Switch } from "@/client/components/ui/switch";
 export function SwitchSettingRow({
   title,
   description,
+  note,
   checked,
   onCheckedChange,
   unavailableReason,
 }: {
   title: string;
   description: string;
+  note?: ReactNode;
   checked: boolean;
   onCheckedChange: (next: boolean) => void;
   unavailableReason?: string | undefined;
@@ -42,6 +45,7 @@ export function SwitchSettingRow({
       title={title}
       description={description}
       descriptionId={descriptionId}
+      note={note}
       control={{ id: switchId, disabled: unavailable }}
       layout="inline"
     >

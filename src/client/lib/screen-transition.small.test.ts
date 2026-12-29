@@ -47,7 +47,7 @@ describe("screenTransition", () => {
     ],
     [
       "up to the menu from a screen behind it",
-      at("/settings/agent", 0),
+      at("/settings/work", 0),
       at("/menu", 1),
     ],
     [

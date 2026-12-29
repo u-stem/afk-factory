@@ -43,7 +43,7 @@ export function MenuGroup({
 /**
  * 行の中身。アイコンと、名前と、右端に置くものを並べる。区切りの線は、名前の左端から引く。
  *
- * @param mark アイコンか、プロダクトの印。
+ * @param mark アイコンか、プロダクトの印。省くと、名前だけにする。
  * @param end 右端に置くもの。
  */
 export function MenuRowBody({
@@ -51,15 +51,17 @@ export function MenuRowBody({
   end,
   children,
 }: {
-  mark: ReactNode;
+  mark?: ReactNode;
   end?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <>
-      <span className="grid w-5.5 shrink-0 place-items-center text-muted-foreground [&>svg]:size-5">
-        {mark}
-      </span>
+      {mark !== undefined && (
+        <span className="grid w-5.5 shrink-0 place-items-center text-muted-foreground [&>svg]:size-5">
+          {mark}
+        </span>
+      )}
       <span
         data-menu-row-body
         className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-border pr-4"

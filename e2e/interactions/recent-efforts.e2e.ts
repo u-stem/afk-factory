@@ -23,7 +23,7 @@ test("the efforts of the recent runs show only while no effort is chosen", async
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
   const select = page.getByRole("combobox", { name: EFFORT_SELECT });
   const note = page.getByText(NOTE);
   await expect(select).toHaveText("指定しない");
@@ -44,7 +44,7 @@ test("the effort of the review is kept, and the note of the base stays", async (
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
   const review = page.getByRole("combobox", { name: REVIEW_SELECT });
   await expect(review).toHaveText("基本と同じ");
 
@@ -64,7 +64,7 @@ test("the note keeps the last efforts when a later read fails", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
   const select = page.getByRole("combobox", { name: EFFORT_SELECT });
   const note = page.getByText(NOTE);
   await expect(note).toBeVisible();
@@ -94,7 +94,7 @@ test("the page opens without the note when the efforts cannot be read", async ({
   await page.route("**/api/recent-efforts", (route) =>
     route.fulfill({ status: 500 }),
   );
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
 
   await expect(page.getByRole("combobox", { name: EFFORT_SELECT })).toHaveText(
     "指定しない",
