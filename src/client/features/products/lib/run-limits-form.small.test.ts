@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  firstUnsavedRunLimit,
   followLoadedRunLimits,
   followsLoadedRunLimits,
-  hasUnsavedRunLimits,
   runLimitFactoryNote,
   runLimitPlaceholder,
   type RunLimitsDraft,
@@ -75,29 +75,29 @@ describe("followsLoadedRunLimits", () => {
   });
 });
 
-describe("hasUnsavedRunLimits", () => {
+describe("firstUnsavedRunLimit", () => {
   const draft = runLimitsDraftOf({ timeLimitMinutes: 30, budgetUsd: null });
 
-  test("is false while the fields show the loaded values", () => {
-    expect(hasUnsavedRunLimits(draft)).toBe(false);
+  test("returns nothing while the fields show the loaded values", () => {
+    expect(firstUnsavedRunLimit(draft)).toBeUndefined();
   });
 
-  test("is false when a field writes the same value in another way", () => {
+  test("returns nothing when a field writes the same value in another way", () => {
     expect(
-      hasUnsavedRunLimits({
+      firstUnsavedRunLimit({
         ...draft,
         fields: { timeLimitMinutes: "30.0", budgetUsd: " " },
       }),
-    ).toBe(false);
+    ).toBeUndefined();
   });
 
-  test("is true when one field differs from the loaded value", () => {
+  test("returns the field that differs from the loaded value", () => {
     expect(
-      hasUnsavedRunLimits({
+      firstUnsavedRunLimit({
         ...draft,
         fields: { ...draft.fields, budgetUsd: "5" },
       }),
-    ).toBe(true);
+    ).toBe("budgetUsd");
   });
 });
 

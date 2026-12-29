@@ -60,12 +60,15 @@ export function followsLoadedRunLimits(
 }
 
 /**
- * 欄のどれかが、loader の値と違うか。`30.0` のような書き方だけの違いは、同じ値とみなす。
+ * loader の値と違う欄のうち、最初のものを返す。`30.0` のような書き方だけの違いは、同じ値とみなす。
  *
  * @param draft 今の下書き。
+ * @returns 最初の欄。どの欄も同じ値なら undefined。
  */
-export function hasUnsavedRunLimits(draft: RunLimitsDraft): boolean {
-  return RUN_LIMIT_FIELDS.some(
+export function firstUnsavedRunLimit(
+  draft: RunLimitsDraft,
+): RunLimitField | undefined {
+  return RUN_LIMIT_FIELDS.find(
     (field) => runLimitSentValue(draft.fields[field]) !== draft.basis[field],
   );
 }

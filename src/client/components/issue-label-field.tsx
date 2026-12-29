@@ -1,22 +1,22 @@
 import { type ReactNode, useId } from "react";
 
-import { FieldError, SaveButton } from "@/client/components/form-feedback";
-import { SETTING_ROW_BELOW } from "@/client/components/setting-row";
+import { FieldError } from "@/client/components/form-feedback";
+import { SettingSaveArea } from "@/client/components/setting-save-area";
 import { Input } from "@/client/components/ui/input";
 import type { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 import { isComposing } from "@/client/lib/keyboard";
 
 /**
- * Issue のラベルの接頭辞の欄と「保存」。設定の行(`SettingRow`)の中に置く。接頭辞の後ろに、固定の末尾(`-agent`)を付けて見せる。
+ * Issue のラベルの接頭辞の欄。設定の行(`SettingRow`)の中に置く。接頭辞の後ろに、固定の末尾(`-agent`)を付けて見せる。
  *
- * 欄と「保存」の形と振る舞いは、設定の画面の数の欄にそろえる(`useSavedTextField`)。Enter で保存する。変換中の Enter では保存しない。
+ * 保存の決まりは、設定の画面の数の欄にそろえる(`useSavedTextField`、`SettingSaveArea`)。Enter で保存する。変換中の Enter では保存しない。
  * 成功しても、トーストは出さない。
  * 固定の末尾は、欄の右に、欄と地の違う箱でつなげて見せる。入力できないものだと、見た目で分かるため(Vercel などの、末尾が決まった欄と同じ形)。
  * 末尾は、欄の名前の一部として読ませる(`aria-labelledby`)。ここでは読み上げから外し、二度読ませない。
  * `labelId` は、欄を名付ける行の名前の ID。
  * `placeholder` は、欄が空のときに出す文字。プロダクトの欄が、ファクトリーの接頭辞に合わせることを見せるために使う。
  * `describedBy` は、欄の説明として読ませる要素の ID。
- * `children` は、エラーの下に置く。保存を止めない知らせ(ラベルを分け合うプロダクト)を置く。
+ * `children` は、「保存」の下に置く。保存を止めない知らせ(ラベルを分け合うプロダクト)を置く。
  */
 export function IssueLabelField({
   field,
@@ -50,56 +50,48 @@ export function IssueLabelField({
         void field.save();
       }}
     >
-      <div className="flex items-center gap-2 @xl:w-72">
-        <div className="flex min-w-0 flex-1">
-          {/* 焦点の輪が、右の箱に隠れないよう、欄を前に出す。 */}
-          <Input
-            ref={field.inputRef}
-            aria-labelledby={`${labelId} ${suffixId}`}
-            value={field.text}
-            placeholder={placeholder}
-            onChange={(event) => field.setText(event.target.value)}
-            onKeyDown={(event) => {
-              // 変換を確定する Enter で、フォームを送らない。
-              if (event.key === "Enter" && isComposing(event.nativeEvent)) {
-                event.preventDefault();
-              }
-            }}
-            aria-invalid={invalid || undefined}
-            aria-describedby={described === "" ? undefined : described}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            enterKeyHint="done"
-            className="relative min-w-0 flex-1 rounded-r-none focus-visible:z-10"
-          />
-          <span
-            id={suffixId}
-            aria-hidden="true"
-            className="inline-flex h-9 shrink-0 items-center rounded-r-md border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground"
-          >
-            {suffix}
-          </span>
-        </div>
-        <SaveButton
-          label="保存"
-          saving={field.saving}
-          pending={field.pending}
-          saved={field.saved}
-          showShortcut={false}
-          quiet={!field.dirty}
+      <div className="flex min-w-0 @xl:w-64">
+        {/* 焦点の輪が、右の箱に隠れないよう、欄を前に出す。 */}
+        <Input
+          ref={field.inputRef}
+          aria-labelledby={`${labelId} ${suffixId}`}
+          value={field.text}
+          placeholder={placeholder}
+          onChange={(event) => field.setText(event.target.value)}
+          onKeyDown={(event) => {
+            // 変換を確定する Enter で、フォームを送らない。
+            if (event.key === "Enter" && isComposing(event.nativeEvent)) {
+              event.preventDefault();
+            }
+          }}
+          aria-invalid={invalid || undefined}
+          aria-describedby={described === "" ? undefined : described}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="done"
+          className="relative min-w-0 flex-1 rounded-r-none focus-visible:z-10"
         />
+        <span
+          id={suffixId}
+          aria-hidden="true"
+          className="inline-flex h-9 shrink-0 items-center rounded-r-md border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground"
+        >
+          {suffix}
+        </span>
       </div>
-      <div className={SETTING_ROW_BELOW}>
-        <FieldError id={errorId} message={field.errors.fields.value} />
-        {/* 欄に結べないエラー(通信の失敗)も、欄の下に出す。保存の操作(「保存」)が、欄の横にあるため。 */}
-        <FieldError id={formErrorId} message={field.errors.form} />
+      <SettingSaveArea
+        titleId={labelId}
+        form={field}
+        beside={
+          <>
+            <FieldError id={errorId} message={field.errors.fields.value} />
+            <FieldError id={formErrorId} message={field.errors.form} />
+          </>
+        }
+      >
         {children}
-        {/* 保存の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
-        <p aria-live="polite" className="sr-only">
-          <span key={field.announcement?.key}>{field.announcement?.text}</span>
-        </p>
-      </div>
+      </SettingSaveArea>
     </form>
   );
 }

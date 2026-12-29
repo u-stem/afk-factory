@@ -38,6 +38,7 @@ src/client/features/products/hooks/use-remove-repository.ts
 src/client/features/products/hooks/use-repository-candidates.ts
 src/client/features/products/hooks/use-repository-check.ts
 src/client/features/products/hooks/use-retitle-product-screens.ts
+src/client/features/products/hooks/use-run-limits-form.ts
 src/client/features/products/hooks/use-scheduled-check-actions.ts
 src/client/features/products/hooks/use-scheduled-check-form.ts
 src/client/features/products/hooks/use-set-extension-form.ts
@@ -123,6 +124,7 @@ src/client/hooks/use-outdated-screen.ts
 src/client/hooks/use-pending-delay.ts
 src/client/hooks/use-phone-width.ts
 src/client/hooks/use-reduced-motion.ts
+src/client/hooks/use-row-focus.ts
 src/client/hooks/use-save-state.ts
 src/client/hooks/use-saved-text-field.ts
 src/client/hooks/use-screen-activity.ts

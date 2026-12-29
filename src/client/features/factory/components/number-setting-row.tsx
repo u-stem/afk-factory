@@ -3,10 +3,10 @@ import { useEffect, useId } from "react";
 import {
   BelowFieldReveal,
   FieldError,
-  SaveButton,
 } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
-import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
+import { SettingRow } from "@/client/components/setting-row";
+import { SettingSaveArea } from "@/client/components/setting-save-area";
 import { Button } from "@/client/components/ui/button";
 import { UnitInput } from "@/client/components/unit-input";
 import {
@@ -76,10 +76,7 @@ type NumberSettingRowProps<Field extends NumberSettingField> = {
 const NO_NOTES: readonly string[] = [];
 
 /**
- * 設定の画面の1行の、数の欄(1つか2つ)と「保存」。行の下に、エラー、既定から変えた印、知らせを出す。
- *
- * 「保存」は、欄の値が保存した値と違うときだけ、主な操作の見た目にする。同じ間は枠線だけにし、場所と大きさは変えない。
- * 押せる「保存」がいくつも並ぶ画面で、まだ保存していない行を見分けられるようにするため。
+ * 設定の画面の1行の、数の欄(1つか2つ)。行の下に、エラー、既定から変えた印、知らせと、値を変えた間だけ「取り消す」と「保存」を出す(`SettingSaveArea`)。
  */
 export function NumberSettingRow<Field extends NumberSettingField>({
   title,
@@ -175,48 +172,49 @@ export function NumberSettingRow<Field extends NumberSettingField>({
               </div>
             );
           })}
-          <SaveButton
-            label="保存"
-            saving={form.saving}
-            pending={form.pending}
-            saved={form.saved}
-            showShortcut={false}
-            quiet={!form.dirty}
-          />
         </div>
-        <div className={SETTING_ROW_BELOW}>
-          {/* 欄が横に並ぶので、エラーは欄の並びの下に、欄の順で出す。欄が2つの行では、文の頭の欄の名前で、どの欄の誤りかを伝える。 */}
-          {fields.map((spec) => (
-            <FieldError
-              key={spec.field}
-              id={errorId(spec.field)}
-              message={form.errors.fields[spec.field]}
-            />
-          ))}
-          {/* 欄に結べないエラー(通信の失敗)も、欄の下に出す。保存の操作(「保存」)が、欄の横にあるため。 */}
-          <FieldError id={`${baseId}-form-error`} message={form.errors.form} />
-          {/* 保存した値が既定と違う行だけが、印と「既定に戻す」を持つ。押しても、欄に既定の値を入れるだけで、「保存」を押すまで保存しない。 */}
-          <BelowFieldReveal show={changed !== undefined}>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-note">
-              <p id={changedId} className="text-pretty tabular-nums">
-                {changed !== undefined && <Phrases text={changed} />}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
-                // 欄がもう既定の値なら、押しても何も変わらない。フォーカスが行き場を失わないよう、disabled ではなく aria-disabled にする。
-                aria-disabled={form.isDefault || undefined}
-                aria-describedby={titleId}
-                onClick={() => {
-                  if (!form.isDefault) form.restoreDefaults();
-                }}
-              >
-                既定に戻す
-              </Button>
-            </div>
-          </BelowFieldReveal>
+        <SettingSaveArea
+          titleId={titleId}
+          form={form}
+          beside={
+            <>
+              {/* 欄の順に並べる。欄が2つの行では、文の頭の欄の名前で、どの欄の誤りかを伝える。 */}
+              {fields.map((spec) => (
+                <FieldError
+                  key={spec.field}
+                  id={errorId(spec.field)}
+                  message={form.errors.fields[spec.field]}
+                />
+              ))}
+              <FieldError
+                id={`${baseId}-form-error`}
+                message={form.errors.form}
+              />
+              {/* 保存した値が既定と違う行だけが、印と「既定に戻す」を持つ。押しても、欄に既定の値を入れるだけで、「保存」を押すまで保存しない。 */}
+              <BelowFieldReveal show={changed !== undefined}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-note">
+                  <p id={changedId} className="text-pretty tabular-nums">
+                    {changed !== undefined && <Phrases text={changed} />}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
+                    // 欄がもう既定の値なら、押しても何も変わらない。フォーカスが行き場を失わないよう、disabled ではなく aria-disabled にする。
+                    aria-disabled={form.isDefault || undefined}
+                    aria-describedby={titleId}
+                    onClick={() => {
+                      if (!form.isDefault) form.restoreDefaults();
+                    }}
+                  >
+                    既定に戻す
+                  </Button>
+                </div>
+              </BelowFieldReveal>
+            </>
+          }
+        >
           <BelowFieldReveal show={notes.length > 0}>
             <div
               id={notesId}
@@ -229,11 +227,7 @@ export function NumberSettingRow<Field extends NumberSettingField>({
               ))}
             </div>
           </BelowFieldReveal>
-          {/* 保存の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
-          <p aria-live="polite" className="sr-only">
-            <span key={form.announcement?.key}>{form.announcement?.text}</span>
-          </p>
-        </div>
+        </SettingSaveArea>
       </form>
     </SettingRow>
   );
