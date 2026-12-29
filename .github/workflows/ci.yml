@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   check:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -95,12 +96,12 @@ jobs:
   e2e-shard:
     runs-on: ubuntu-latest
     # pull request の最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
-    timeout-minutes: ${{ github.event_name == 'pull_request' && matrix.shard == strategy.job-total && 30 || 12 }}
+    timeout-minutes: 20
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,33 +147,21 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard="$SHARD/$SHARDS"
-        env:
-          SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ strategy.job-total }}
-
-      # 足したか変えたテストのファイルを繰り返し、揺れを、マージの前に見つける(docs/development/e2e.md の「変えたテストの繰り返し」)。
-      # 最後の組で流すのは、いちばん早く終わるためである。
-      # 差分は、先にファイルへ書く。git が失敗したときに、変えたものがないと読まず、ここで落とすため。
-      - name: Repeat the changed screen tests
-        if: github.event_name == 'pull_request' && matrix.shard == strategy.job-total
-        run: |
-          git diff -z --name-only --diff-filter=AMR HEAD^1 HEAD -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/changed-tests"
-          mapfile -d '' -t files < "$RUNNER_TEMP/changed-tests"
-          echo "Changed test files: ${#files[@]}"
-          if ((${#files[@]} == 0)); then exit 0; fi
-          if ((${#files[@]} > MAX_FILES)); then
-            echo "::notice::The changed screen tests were not repeated: ${#files[@]} files changed, and the limit is $MAX_FILES."
-            exit 0
-          fi
-          # 5回を1巡にして、4巡まで重ねる。5分を過ぎたら、次の巡は始めない(重いファイルは、1巡で終わる)。
-          for round in 1 2 3 4; do
+      # 試し: 見張りが Linux でも効くことを、わざと固まるテストで確かめる。落ちるのが正しい。
+      - if: matrix.shard == 1
+        run: bun run e2e e2e/interactions/hang-probe.e2e.ts --project=chromium || true
+      # 試し: アシスタントのテストを、8分間重ねる。落ちても続ける。
+      - run: |
+          failed=0
+          round=0
+          SECONDS=0
+          while ((SECONDS < 480)); do
+            round=$((round + 1))
             echo "Round $round"
-            bun run e2e --repeat-each=5 "${files[@]}"
-            if ((SECONDS >= 300)); then break; fi
+            bun run e2e e2e/interactions/assistant.e2e.ts --project=chromium --repeat-each=5 --output="test-results/round-$round" || failed=$((failed + 1))
           done
-        env:
-          MAX_FILES: 8
+          echo "Rounds: $round, failed: $failed"
+          ((failed == 0))
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()

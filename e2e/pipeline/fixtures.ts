@@ -9,6 +9,7 @@
  * 画面だけは、共有のサーバーが作ったものを受け取る(`e2e/shared-client.ts`)。
  */
 
+import { watchHang } from "@e2e/hang-watch";
 import {
   type IsolatedServer,
   type IsolatedServerOptions,
@@ -67,8 +68,10 @@ export function pipelineTest({ buildsClient, ...options }: PipelineOptions) {
     },
     // 確かめ終えた後も、`page.route` で差し替える途中の応答が残ることがある。
     // 外さずにページを閉じると、応答を読めずに、通ったテストが失敗になる。
-    page: async ({ page }, use) => {
+    page: async ({ page }, use, testInfo) => {
+      const stopWatch = await watchHang(page, testInfo.title);
       await use(page);
+      stopWatch();
       await page.unrouteAll({ behavior: "ignoreErrors" });
     },
   });
