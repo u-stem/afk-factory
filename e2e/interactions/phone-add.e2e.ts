@@ -2,7 +2,7 @@
  * スマホの幅の、タスクの追加と編集の画面を確かめる。題と説明を枠なしで書き、ほかの欄は、下に並ぶ札から面を開いて選ぶ。
  *
  * 追加も編集も送らない。サーバーの状態を変えないので、共有のサーバーで流せる。送る動きは phone-add-save.e2e.ts にある。
- * 決まりの SSOT は docs/ui/principles.md の「スマホの入力の画面」にある。
+ * 決まりの SSOT は docs/ui/item-form.md の「スマホの入力の画面」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";

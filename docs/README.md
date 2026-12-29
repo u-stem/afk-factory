@@ -107,6 +107,7 @@
   - サイドバーとコマンドパレット: [docs/ui/sidebar.md](./ui/sidebar.md)
   - タスクの一覧: [docs/ui/list.md](./ui/list.md)
   - タスクの詳細: [docs/ui/detail.md](./ui/detail.md)
+  - タスクの追加と編集: [docs/ui/item-form.md](./ui/item-form.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
