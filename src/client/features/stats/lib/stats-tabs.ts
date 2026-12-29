@@ -14,7 +14,6 @@ import {
   statTile,
 } from "@/client/features/stats/lib/stats-view";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
-import { jstDayNoon } from "@/shared/calendar-day";
 import { FAILURE_TEXT, SPENDING_TEXT } from "@/shared/metrics-text";
 
 /** 統計の画面のタブ。 */
@@ -148,9 +147,8 @@ export function statsTabView(
   stats: Stats,
   metric: TrendMetricId,
 ): StatsTabView {
-  const now = jstDayNoon(stats.range.until);
   return {
-    tiles: TAB_METRICS[tab].map((id) => statTile(id, stats, now)),
+    tiles: TAB_METRICS[tab].map((id) => statTile(id, stats)),
     chartTitle: trendTitle(stats.series.by),
     chart: trendModel(stats.series, stats.range.until, metric),
   };

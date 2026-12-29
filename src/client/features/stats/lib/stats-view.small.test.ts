@@ -18,14 +18,12 @@ import type { Metrics, MetricsSeries } from "@/shared/api-types";
 // 区切りは、大きな数字の値には関わらない。値の試験は区切りのない並びで行い、小さな推移の試験だけが並びを渡す。
 const NO_BUCKETS: MetricsSeries = { by: "day", buckets: [] };
 
-const NOW = new Date("2026-12-25T03:00:00.000Z");
-
 function tileOf(
   id: TrendMetricId,
   numbers: Metrics = metrics(),
   series: MetricsSeries = NO_BUCKETS,
 ) {
-  return statTile(id, { metrics: numbers, series }, NOW);
+  return statTile(id, { metrics: numbers, series });
 }
 
 function textOf(value: readonly { readonly text: string }[]): string {
@@ -143,7 +141,7 @@ describe("statTile", () => {
     },
   );
 
-  test("tells how much of the period has a record", () => {
+  test("shows only the count when a part of the period has a record", () => {
     const partial = metrics({
       internalErrors: {
         count: 10,
@@ -153,8 +151,8 @@ describe("statTile", () => {
     });
     expect(shownOf("internalErrors", partial)).toEqual([
       "内部エラー",
-      "10件以上",
-      "12月10日から",
+      "10件",
+      undefined,
     ]);
   });
 

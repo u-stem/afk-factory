@@ -28,7 +28,6 @@ import {
   FAILURE_COUNTS,
   type FailureCountDef,
   METRIC_LABELS,
-  recordingNote,
   REVIEW_METRIC_LABELS,
   SPENDING_TEXT,
 } from "@/shared/metrics-text";
@@ -101,14 +100,8 @@ function usdTile(label: string, usd: number | null, detail?: string): TileText {
 function failureTile(
   { label, of }: FailureCountDef,
   metrics: Metrics,
-  now: Date,
 ): TileText {
-  const recorded = of(metrics);
-  return {
-    label,
-    value: recordedCountValue(recorded),
-    detail: recordingNote(recorded, now),
-  };
+  return { label, value: recordedCountValue(of(metrics)), detail: undefined };
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -126,7 +119,7 @@ function costPerDayText({ metrics, series }: TileSource): string | undefined {
 
 // 数の鍵ごとの、名前、値、小さな行。
 const TILE_TEXTS: Readonly<
-  Record<TrendMetricId, (source: TileSource, now: Date) => TileText>
+  Record<TrendMetricId, (source: TileSource) => TileText>
 > = {
   mergedCount: ({ metrics }) =>
     countTile(
@@ -179,10 +172,10 @@ const TILE_TEXTS: Readonly<
     label: STAT_LABELS.stoppedRuns,
     ...ratioTile(metrics.stoppedRuns, "実行"),
   }),
-  internalErrors: ({ metrics }, now) =>
-    failureTile(FAILURE_COUNTS.internalErrors, metrics, now),
-  unexpectedStops: ({ metrics }, now) =>
-    failureTile(FAILURE_COUNTS.unexpectedStops, metrics, now),
+  internalErrors: ({ metrics }) =>
+    failureTile(FAILURE_COUNTS.internalErrors, metrics),
+  unexpectedStops: ({ metrics }) =>
+    failureTile(FAILURE_COUNTS.unexpectedStops, metrics),
   medianMsInReview: ({ metrics }) => ({
     label: METRIC_LABELS.medianMsInReview,
     value: durationParts(metrics.medianMsInReview),
@@ -198,17 +191,12 @@ const TILE_TEXTS: Readonly<
  *
  * @param id 数の鍵。
  * @param source 期間の数字と、区切りごとの数字。後ろは、値の下の小さな推移に使う。
- * @param now 今の時刻。日付に年を書くかを決める。
  * @returns 大きな数字。
  */
-export function statTile(
-  id: TrendMetricId,
-  source: TileSource,
-  now: Date,
-): StatTile {
+export function statTile(id: TrendMetricId, source: TileSource): StatTile {
   return {
     id,
-    ...TILE_TEXTS[id](source, now),
+    ...TILE_TEXTS[id](source),
     sparkline: sparklineFor(source.series, id),
   };
 }

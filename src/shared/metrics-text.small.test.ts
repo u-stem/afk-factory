@@ -270,7 +270,7 @@ describe("the words of the failures", () => {
       "a part of the period",
       recorded(12, "partial"),
       "12件以上",
-      "12月10日から",
+      "12月10日からの記録",
     ],
     ["no record", recorded(null, "none"), "記録なし", undefined],
   ])("writes the count of %s", (_case, one, text, note) => {
@@ -286,7 +286,7 @@ describe("the words of the failures", () => {
         { count: 1, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
         NOW,
       ),
-    ).toBe("2025年12月10日から");
+    ).toBe("2025年12月10日からの記録");
   });
 
   test("keeps the whole sentence for an empty record that began in another year", () => {

@@ -595,9 +595,9 @@ function recordingStart(
 }
 
 /**
- * いつからの記録かの文を作る(`12月25日から`)。日付は日本時間で書く。
+ * いつからの記録かの文を作る(`12月25日からの記録`)。日付は日本時間で書く。
  *
- * 件数に添える文なので、「記録」とは書かない。画面の狭い幅の大きな数字の下で、1行に収めるため。
+ * `afkctl metrics` が、件数に添える。画面の大きな数字には、添えない(`docs/ui/stats.md` の「失敗のタブ」)。
  *
  * @param recorded 記録の揃い方を添えた件数。
  * @param now 今の時刻。日付に年を書くかを決める。
@@ -608,7 +608,7 @@ export function recordingNote(
   now: Date,
 ): string | undefined {
   const start = recordingStart(recorded, now);
-  return start === undefined ? undefined : `${start}から`;
+  return start === undefined ? undefined : `${start}からの記録`;
 }
 
 /**

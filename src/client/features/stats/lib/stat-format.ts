@@ -2,8 +2,8 @@ import { type ShareBar, shareBar } from "@/client/features/stats/lib/share-bar";
 import { formatUsd } from "@/shared/duration";
 import {
   METRIC_NONE_TEXT,
+  NO_RECORDING_TEXT,
   type RecordedCount,
-  recordedCountParts,
 } from "@/shared/metrics-text";
 
 /**
@@ -35,18 +35,19 @@ export function valueText(value: StatValue): string {
 export const NO_VALUE: StatValue = [{ text: METRIC_NONE_TEXT, kind: "none" }];
 
 /**
- * 記録の揃い方を添えた件数を、大きな値にする(`12` と `件以上`)。
+ * 記録の揃い方を添えた件数を、大きな値にする(`12` と `件`)。
+ *
+ * 記録が期間の一部だけでも、断りを付けない。どの日に記録がないかは、推移の吹き出しが伝える。
  *
  * @param recorded 件数。
  * @returns 大きな値。記録がなければ、出せない数字と同じ見た目の「記録なし」。
  */
 export function recordedCountValue(recorded: RecordedCount): StatValue {
-  const { amount, unit } = recordedCountParts(recorded);
-  return unit === ""
-    ? [{ text: amount, kind: "none" }]
+  return recorded.count === null
+    ? [{ text: NO_RECORDING_TEXT, kind: "none" }]
     : [
-        { text: amount, kind: "amount" },
-        { text: unit, kind: "unit" },
+        { text: String(recorded.count), kind: "amount" },
+        { text: "件", kind: "unit" },
       ];
 }
 

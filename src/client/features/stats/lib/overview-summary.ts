@@ -4,7 +4,9 @@ import {
   ratioBar,
   ratioRowText,
   ratioShortText,
+  recordedCountValue,
   shortUsdText,
+  valueText,
 } from "@/client/features/stats/lib/stat-format";
 import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
 import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
@@ -14,7 +16,6 @@ import {
   CHANGE_SIZE_LABELS,
   FAILURE_COUNTS,
   FAILURE_TEXT,
-  recordedCountText,
   SPENDING_TEXT,
 } from "@/shared/metrics-text";
 
@@ -105,7 +106,7 @@ function failureRows(metrics: Metrics): readonly BoxedRow[] {
       ({ id, label, of }) => ({
         id,
         label,
-        value: recordedCountText(of(metrics)),
+        value: valueText(recordedCountValue(of(metrics))),
       }),
     ),
   ];
