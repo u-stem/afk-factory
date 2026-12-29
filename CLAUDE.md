@@ -157,6 +157,7 @@
     - `docs/ui/principles.md` は、変える部品や動きに関わる節を探して読む
     - 画面ごとの文書は、変える画面のものだけを読む
     - タスクの追加と編集を変えるときは、`docs/ui/item-form.md` を読む
+    - 読んだ節が、ほかの文書の節を指していたら、その節も読む
 - 画面の文言を書く前に、`docs/development/writing.md` の「画面の文言」を読む
   - CLI の文言も同じである
 - `Bun.serve()` の HTML imports を使う
