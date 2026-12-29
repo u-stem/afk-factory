@@ -163,7 +163,7 @@ describe("logRunOptions", () => {
     });
 
     expect(logRunOptions([stopped])).toEqual([
-      { id: "a", label: "1回目 · 止まり" },
+      { id: "a", label: "1回目 · 中断" },
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("logRunOptions", () => {
     });
 
     expect(logRunOptions([closed])).toEqual([
-      { id: "a", label: "1回目 · 止まり" },
+      { id: "a", label: "1回目 · 中断" },
     ]);
   });
 });

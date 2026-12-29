@@ -3352,7 +3352,7 @@ describe("renderDetail", () => {
         );
 
         expect(lines.at(-2)).toBe(
-          "  1回目  止まり  実装 · 12月4日 9:10 · 30分 · $1.23",
+          "  1回目  中断  実装 · 12月4日 9:10 · 30分 · $1.23",
         );
       },
     );
@@ -3383,7 +3383,7 @@ describe("renderDetail", () => {
         COLOR,
       );
 
-      expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
+      expect(lines.at(-2)).toContain("\u001b[1m中断\u001b[22m");
     });
 
     test("paints a stop in bold like the awaiting-input heading", () => {
@@ -3394,7 +3394,7 @@ describe("renderDetail", () => {
         COLOR,
       );
 
-      expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
+      expect(lines.at(-2)).toContain("\u001b[1m中断\u001b[22m");
     });
   });
 

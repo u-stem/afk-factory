@@ -186,7 +186,7 @@ describe("runResultLabelOf", () => {
           requirementsRedone: false,
           designRedone: false,
         }),
-      ).toBe("止まり");
+      ).toBe("中断");
     },
   );
 
@@ -1473,7 +1473,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "config_present" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "設定のファイルはもうあります",
+      "設定のファイルはすでにあります",
     );
   });
 
@@ -1481,7 +1481,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "setup_in_progress" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "このリポジトリの初期設定がもう進んでいます",
+      "このリポジトリの初期設定がすでに進んでいます",
     );
   });
 

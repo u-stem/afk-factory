@@ -19,7 +19,7 @@ const REASONS = {
   resume: "今は再開できません。",
   cancel: "今は中止できません。",
   retry: "今はやり直せません。",
-  uncancel: "もう元に戻せません。",
+  uncancel: "元に戻せません。",
   withdraw: "今は修正の依頼を取り消せません。",
 } as const satisfies Record<ConflictAction, string>;
 
@@ -353,7 +353,7 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
  */
 export const AUDIT_REQUEST_CONFLICT_TEXTS = {
   not_auditable: "このタスクの PR は、今は監査できません。",
-  already_audited: "このタスクの PR はもう監査しています。",
+  already_audited: "このタスクの PR はすでに監査しています。",
   repository_not_registered:
     "PR のリポジトリの登録先を1つに決められないので監査できません。",
   records_unreadable:

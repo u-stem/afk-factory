@@ -21,7 +21,7 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  * - `general_settings`: 設定の「全般」のページ。更新を待っていることが指す。取り消しが、そこにある
  * - `stats_failures`: 統計の「失敗」のタブ。内部エラーの急増が、内訳を指す
  * - `item_runs`: タスクの詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗のタスクを指す。
- *   `label` は、リンクの名前。2回とも止まりなら「止まりを開く」、そうでなければ「失敗を開く」
+ *   `label` は、リンクの名前。2回とも止まりなら「中断した実行を開く」、そうでなければ「失敗を開く」
  */
 export type StatusLink =
   | { readonly kind: "work_settings" }
@@ -175,7 +175,7 @@ export function factoryStatusLine(
       link: {
         kind: "item_runs",
         workItemId: repeated.workItemId,
-        label: repeated.stopped ? "止まりを開く" : "失敗を開く",
+        label: repeated.stopped ? "中断した実行を開く" : "失敗を開く",
       },
       tone: "notice",
     };

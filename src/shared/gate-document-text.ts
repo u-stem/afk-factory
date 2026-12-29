@@ -75,7 +75,7 @@ export const GATE_DOCUMENT_TEXTS = {
     waitingText: "要件の確認を待っています",
     redoWaitingText: "要件の書き直しを待っています",
     staleMessage: "要件が新しくなりました。もう一度確認してください。",
-    redoStale: "この要件はもうやり直せません。画面を読み直しました。",
+    redoStale: "この要件は、今はやり直せません。画面を読み直しました。",
     redoWorktreeMissing:
       "作業のフォルダが見つからないため、要件を書き直せません。中止してやり直してください。",
     redoUnaffordable:
@@ -100,7 +100,7 @@ export const GATE_DOCUMENT_TEXTS = {
     waitingText: "設計の確認を待っています",
     redoWaitingText: "設計の書き直しを待っています",
     staleMessage: "設計が新しくなりました。もう一度確認してください。",
-    redoStale: "この設計はもうやり直せません。画面を読み直しました。",
+    redoStale: "この設計は、今はやり直せません。画面を読み直しました。",
     redoWorktreeMissing:
       "作業のフォルダが見つからないため、設計を書き直せません。中止してやり直してください。",
     redoUnaffordable:
@@ -180,7 +180,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
     "直してほしい点を書くと、その点を踏まえて要件を書き直します。要件を承認した後に、設計も書き直します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
   combinedDescription:
     "直してほしい点を書くと、その点を踏まえて要件を書き直し、続けて設計も書き直します。書き直した要件と設計は、まとめて確認します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
-  stale: "要件からのやり直しは、もうできません。画面を読み直しました。",
+  stale: "要件からのやり直しは、今はできません。画面を読み直しました。",
   worktreeMissing:
     "作業のフォルダが見つからないため、要件と設計を書き直せません。中止してやり直してください。",
   unaffordable:

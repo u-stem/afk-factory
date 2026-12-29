@@ -325,7 +325,7 @@ describe("enabledNotificationContent", () => {
   test("confirms that notifications are on and says what comes next", () => {
     expect(enabledNotificationContent("/items/item-1/runs?x=1")).toEqual({
       title: "通知を有効にしました",
-      body: "人の出番が来たらここに知らせます",
+      body: "対応が必要になったらここに通知します",
       tag: "enabled",
       url: "/items/item-1/runs?x=1",
     });

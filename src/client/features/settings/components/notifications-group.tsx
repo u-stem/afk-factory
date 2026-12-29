@@ -33,7 +33,7 @@ export function NotificationsGroup({
     <SettingGroup title="通知">
       <SwitchSettingRow
         title="このブラウザで通知を受け取る"
-        description="人の出番が来たら通知で知らせます。"
+        description="対応が必要になったら通知します。"
         note={<NotificationTimingLink />}
         checked={notifications?.checked ?? false}
         onCheckedChange={(next) => void notifications?.setChecked(next)}

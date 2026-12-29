@@ -45,8 +45,8 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   scheduled: "開始日時になるのを待っています",
   missing_config: ".afk-factory/config.json がありません",
   invalid_config: ".afk-factory/config.json の形が正しくありません",
-  config_present: "設定のファイルはもうあります",
-  setup_in_progress: "このリポジトリの初期設定がもう進んでいます",
+  config_present: "設定のファイルはすでにあります",
+  setup_in_progress: "このリポジトリの初期設定がすでに進んでいます",
   extension_denied: "拡張リポジトリを使えません",
   extension_unavailable: "拡張リポジトリを取り込めません",
   extension_invalid: "拡張リポジトリの中身が正しくありません",
@@ -77,7 +77,7 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   publish_failed:
     "push か PR の作成が通らないか、作業のフォルダを元に戻せませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
-  config_exists: "着手のコミットにもう設定のファイルがあります",
+  config_exists: "着手のコミットにすでに設定のファイルがあります",
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
@@ -218,7 +218,7 @@ export function attentionWords(entry: Attention): string {
         : PAUSE_WORDS[entry.reason];
     case "repeated_failure":
       return entry.stopped
-        ? "直近2回の実行が同じ理由で止まりました"
+        ? "直近2回の実行が同じ理由で中断しました"
         : "直近2回の実行が同じ理由で失敗しました";
     case "post_merge_problem":
       return POST_MERGE_WORDS[entry.problem];

@@ -12,7 +12,7 @@ describe("auditRequestFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "このタスクの PR はもう監査しています。",
+      message: "このタスクの PR はすでに監査しています。",
     });
   });
 

@@ -20,7 +20,7 @@ export const FAILURE_TEXTS = {
   publish_failed:
     "push か PR の作成が通らないか、作業のフォルダを元に戻せませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
-  config_exists: "着手のコミットにもう設定のファイルがあります",
+  config_exists: "着手のコミットにすでに設定のファイルがあります",
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:

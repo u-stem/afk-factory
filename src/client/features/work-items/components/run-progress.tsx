@@ -188,7 +188,7 @@ const STATE_TEXT: Partial<Record<StageState, string>> = {
   done: "済み",
   ended: "終えたが検証に通らず",
   failed: "ここで失敗",
-  stopped: "ここで止まり",
+  stopped: "ここで中断",
   paused: "ここで一時停止",
   canceled: "ここで中止",
 };

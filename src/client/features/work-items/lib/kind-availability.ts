@@ -192,7 +192,7 @@ export function kindRestrictionParts(
         plain(" がないので初期設定と調査だけ選べます。"),
       ];
     case "setup_in_progress":
-      return [plain("このリポジトリの初期設定がもう進んでいます。")];
+      return [plain("このリポジトリの初期設定がすでに進んでいます。")];
     case "config_present":
       return [plain("設定のファイルがあるので初期設定は不要です。")];
     case "invalid":
