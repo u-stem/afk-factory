@@ -112,7 +112,7 @@ describe("renderMetrics", () => {
       ["閉じた", "1"],
       ["閉じた理由: 方針違い", "1"],
       ["人の手を入れずにマージ", "33%（1 / 3）"],
-      ["人がコミットを足さずにマージ", "67%（2 / 3）"],
+      ["人がコミットを追加せずにマージ", "67%（2 / 3）"],
       ["止まった割合", "17%（1 / 6）"],
       ["確認待ちの時間の中央値", "90分"],
       ["マージ1件あたりの費用", "$2.31"],
@@ -369,7 +369,7 @@ describe("renderMetrics", () => {
     ).map(([label]) => label);
 
     expect(labels.indexOf("人の手を入れずにマージ")).toBe(
-      labels.indexOf("人がコミットを足さずにマージ") - 1,
+      labels.indexOf("人がコミットを追加せずにマージ") - 1,
     );
   });
 
@@ -382,7 +382,7 @@ describe("renderMetrics", () => {
     [
       "no ratio",
       { mergedWithoutHumanCommits: { numerator: 0, denominator: 0 } },
-      "人がコミットを足さずにマージ",
+      "人がコミットを追加せずにマージ",
     ],
     [
       "no merge with a CI result",

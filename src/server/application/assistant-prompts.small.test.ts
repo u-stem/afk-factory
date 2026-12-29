@@ -34,7 +34,7 @@ function questionPrompt(
   const nonces = ["n1", "n2"];
   return assistantQuestionPrompt(
     {
-      status: [{ label: "factory-status", text: "- 自動進行: 入っています" }],
+      status: [{ label: "factory-status", text: "- 自動進行: 有効です" }],
       turns: [],
       question: "今どう？",
       ...overrides,
@@ -48,7 +48,7 @@ describe("assistantQuestionPrompt", () => {
     expect(questionPrompt()).toEndWith(
       [
         "<factory-status-n1>",
-        "- 自動進行: 入っています",
+        "- 自動進行: 有効です",
         "</factory-status-n1>",
         "",
         "<question-n1>",

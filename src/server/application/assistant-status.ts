@@ -172,7 +172,7 @@ export function factoryStatusPart(
   const idle = factory.idleReason;
   const lines = [
     `- 今の時刻: ${timeWords(now)}`,
-    `- 自動進行: ${settings.autoRun ? "入っています" : "切れています"}`,
+    `- 自動進行: ${settings.autoRun ? "有効です" : "無効です"}`,
     ...(idle === null
       ? []
       : [`- 新しい作業を始めていない理由: ${IDLE_WORDS[idle]}`]),

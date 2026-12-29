@@ -16,7 +16,7 @@ export const METRIC_LABELS = {
   mergedCount: "マージした",
   closedCount: "閉じた",
   mergedUntouched: "人の手を入れずにマージ",
-  mergedWithoutHumanCommits: "人がコミットを足さずにマージ",
+  mergedWithoutHumanCommits: "人がコミットを追加せずにマージ",
   postMergeCiFailures: "マージ後の CI が失敗した割合",
   laterDefects: "後から不具合が見つかった割合",
   averageFixCount: "直しの回数の平均",

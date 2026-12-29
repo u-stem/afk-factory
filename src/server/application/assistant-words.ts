@@ -140,9 +140,9 @@ export const STOP_GAVE_UP_WORDS = "自動では再開しませんでした";
  */
 export const IDLE_WORDS: Readonly<Record<StartIdleReason, string>> = {
   held: "更新の準備のため、新しい作業の開始を止めています",
-  auto_run_off: "自動進行が切れています",
+  auto_run_off: "自動進行が無効です",
   busy: "実行の枠が埋まっています",
-  update_pending: "新しい版を入れるため、着手を控えています",
+  update_pending: "新しいバージョンに更新するため、着手を控えています",
   not_logged_in: "claude にログインしてください",
   login_expired: "claude のログインの期限が切れました",
   gh_not_logged_in: "gh にログインしてください",

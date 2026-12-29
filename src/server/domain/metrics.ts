@@ -711,7 +711,7 @@ export type Metrics = {
   readonly closeReasonCounts: Readonly<Record<CloseReason | "unset", number>>;
   /** 主な指標。人がコミットも修正依頼も足さずにマージされた PR の、終わった PR の中の割合。 */
   readonly mergedUntouched: Ratio;
-  /** 人がコミットを足さずにマージされた PR の、終わった PR の中の割合。修正依頼は見ない。 */
+  /** 人がコミットを追加せずにマージされた PR の、終わった PR の中の割合。修正依頼は見ない。 */
   readonly mergedWithoutHumanCommits: Ratio;
   /** マージの後の CI の結果が決まったマージ(`passed` か `failed`)の中で、失敗したものの割合。CI がないもの(`none`)と、まだ決まっていないものは入れない。 */
   readonly postMergeCiFailures: Ratio;

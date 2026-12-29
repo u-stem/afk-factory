@@ -45,7 +45,7 @@ describe("factoryStatusPart", () => {
     expect(factoryText()).toBe(
       [
         "- 今の時刻: 12月23日 18:05",
-        "- 自動進行: 入っています",
+        "- 自動進行: 有効です",
         "- 同時に動かす数の上限: 3",
         "- 確認待ちの上限: 5件（今は、PR の確認待ち2件、入力待ち1件、要件と設計の確認待ち0件）",
         "- 1回の実行の上限: 60分、10ドル",
@@ -66,7 +66,7 @@ describe("factoryStatusPart", () => {
     [
       "that the auto-run is off",
       { settings: { ...FACTORY.settings, autoRun: false } },
-      "- 自動進行: 切れています",
+      "- 自動進行: 無効です",
     ],
     [
       "why no work starts",
