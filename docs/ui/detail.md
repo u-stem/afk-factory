@@ -4165,6 +4165,8 @@
   - 対応の SSOT は、次にある
     - `src/client/features/work-items/lib/item-actions.ts` の `itemActionsOf`
 - タスク全体への操作として、「編集」と並べる
+  - 「編集」は、小さく控えめに置く
+  - タイトルの列を削らないよう、タイトルの横には置かない
 - 確認待ちと完了の調査には、「編集」を置かない
   - 問いと結果が食い違わないよう、タイトルと説明を変えられないため（[pipeline.md](../factory/pipeline.md)）
   - サーバーは、プロダクトとリポジトリの変更も断る（API、CLI、MCP の入口）
