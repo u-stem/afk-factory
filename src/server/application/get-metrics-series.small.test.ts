@@ -33,6 +33,7 @@ const EMPTY: Metrics = computeMetrics({
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
   droppedAspects: [],
+  spending: [],
   failures: NO_FAILURE_RECORDS,
 });
 

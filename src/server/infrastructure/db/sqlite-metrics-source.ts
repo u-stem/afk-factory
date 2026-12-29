@@ -14,6 +14,7 @@ import {
   or,
   type SQL,
   sql,
+  sum,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
@@ -53,10 +54,12 @@ import type {
   StartedRun,
 } from "@/server/domain/metrics-failures";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import type { SpendingRecord } from "@/server/domain/metrics-spending";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isCloseReason, isFailureKind, isRunResult } from "@/server/domain/run";
 import type { ServerStartReason } from "@/server/domain/server-start";
+import { isWorkItemKind, isWorkItemSource } from "@/server/domain/work-item";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import { failureRecordedSince } from "@/server/infrastructure/db/failure-recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -479,6 +482,35 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
         };
       })
   );
+}
+
+// 期間の中に始めた、すべての実行の費用。タスクの種別と追加元ごとに足す。
+function readSpending(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): SpendingRecord[] {
+  return db
+    .select({
+      kind: workItems.kind,
+      source: workItems.source,
+      costUsd: sum(runs.costUsd).mapWith(Number),
+    })
+    .from(runs)
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(within(runs.startedAt, period))
+    .groupBy(workItems.kind, workItems.source)
+    .orderBy(asc(workItems.kind), asc(workItems.source))
+    .all()
+    .map(({ kind, source, costUsd }) => {
+      // 種別と追加元は、DB では検査しない文字列なので、読み戻すときに確かめる。
+      if (!isWorkItemKind(kind)) {
+        throw new Error("Invalid work item row: kind invalid_value");
+      }
+      if (!isWorkItemSource(source)) {
+        throw new Error("Invalid work item row: source invalid_value");
+      }
+      return { kind, source, costUsd };
+    });
 }
 
 const UNEXPECTED: ServerStartReason = "unexpected";
@@ -1180,6 +1212,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
         auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
         droppedAspects:
           scope === "series" ? [] : readDroppedAspects(db, period),
+        spending: readSpending(db, period),
         failures: readFailures(db, period),
       };
     },

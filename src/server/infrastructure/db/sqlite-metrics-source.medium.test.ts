@@ -66,10 +66,11 @@ afterEach(() => {
 function addItem(
   id: string,
   kind: "feature" | "setup" | "investigation" | "review" = "feature",
+  source: "ui" | "audit" = "ui",
 ) {
   createSqliteWorkItemRepository(db).add({
     id,
-    source: "ui",
+    source,
     title: `Title of ${id}`,
     kind,
     description: "",
@@ -490,6 +491,38 @@ describe("createSqliteMetricsSource", () => {
       { costUsd: 2, activeMs: 200 },
     ]);
   });
+
+  test("adds up the cost of the runs started in the period by kind and source", () => {
+    addItem("item-a");
+    addItem("item-b", "investigation", "audit");
+    addItem("item-c", "setup");
+    addRun("run-1", "item-a", INSIDE, { result: "failed", costUsd: 1 });
+    addRun("run-2", "item-a", LATER, { costUsd: 2 });
+    addRun("run-3", "item-b", INSIDE, { result: "succeeded", costUsd: 4 });
+    addRun("run-4", "item-c", INSIDE, { result: "succeeded", costUsd: 8 });
+    addRun("run-5", "item-a", OUTSIDE, { result: "succeeded", costUsd: 16 });
+
+    expect(read().spending).toEqual([
+      { kind: "feature", source: "ui", costUsd: 3 },
+      { kind: "investigation", source: "audit", costUsd: 4 },
+      { kind: "setup", source: "ui", costUsd: 8 },
+    ]);
+  });
+
+  test.each(["kind", "source"] as const)(
+    "refuses an unknown %s of the item when it adds up the cost",
+    (column) => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { costUsd: 1 });
+      db.update(workItems)
+        .set({ [column]: "epic" })
+        .run();
+
+      expect(() => read()).toThrow(
+        `Invalid work item row: ${column} invalid_value`,
+      );
+    },
+  );
 
   test("reads no runs of merged items when nothing was merged", () => {
     addItem("item-a");

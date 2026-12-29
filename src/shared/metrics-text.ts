@@ -28,6 +28,37 @@ export const METRIC_LABELS = {
   activeMsPerMerge: "マージ1件あたりの動いていた時間",
 } as const;
 
+/** 期間の中に始めた実行の費用。 */
+type Spending = Metrics["spending"];
+
+/**
+ * 費用を分ける、作業の種類の並び。
+ *
+ * サーバーの `SPENDING_KEYS`(`src/server/domain/metrics-spending.ts`)を写したものである。テストが、サーバーの並びと突き合わせる。
+ */
+export const SPENDING_KEYS: readonly (keyof Spending["byWork"])[] = [
+  "implementation",
+  "review",
+  "investigation",
+  "audit",
+];
+
+/** 費用の数字の名前。`title` は、節の見出しである。 */
+export const SPENDING_TEXT = {
+  title: "費用",
+  total: "費用の合計",
+  byWork: {
+    implementation: "実装",
+    review: "レビュー",
+    investigation: "調査",
+    audit: "監査",
+  },
+} as const satisfies {
+  readonly title: string;
+  readonly total: string;
+  readonly byWork: Record<keyof Spending["byWork"], string>;
+};
+
 /**
  * レビューの数字のうち、`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶものの名前。
  *

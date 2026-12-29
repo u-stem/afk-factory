@@ -48,6 +48,7 @@ const EMPTY: MetricsInput = {
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
   droppedAspects: [],
+  spending: [],
   failures: NO_FAILURE_RECORDS,
 };
 
@@ -1595,6 +1596,15 @@ describe("toSeriesMetrics", () => {
 });
 
 describe("computeSeriesMetrics", () => {
+  test("adds up the cost of the runs of the bucket", () => {
+    expect(
+      computeSeriesMetrics({
+        ...EMPTY,
+        spending: [{ kind: "feature", source: "ui", costUsd: 1.5 }],
+      }).spending.totalUsd,
+    ).toBe(1.5);
+  });
+
   test("gives the numbers of the whole period without the breakdowns", () => {
     const input = {
       ...EMPTY,

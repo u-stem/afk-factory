@@ -45,6 +45,7 @@ import {
 } from "@/server/domain/metrics-failures";
 import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
+import { SPENDING_KEYS } from "@/server/domain/metrics-spending";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
@@ -658,6 +659,10 @@ export const metrics = z.object({
   medianMsInReview: z.number().nullable(),
   costUsdPerMerge: z.number().nullable(),
   activeMsPerMerge: z.number().nullable(),
+  spending: z.object({
+    totalUsd: z.number(),
+    byWork: z.record(z.enum(SPENDING_KEYS), z.number()),
+  }),
   reviews: z.object({
     count,
     executedCount: count,
