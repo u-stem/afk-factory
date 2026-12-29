@@ -36,11 +36,11 @@ describe("addLaunch", () => {
 // 1つの組の上限は、レビュー2回の $4 と、判定2回の $0.6 である。
 describe("fitsLimit", () => {
   test("starts a pair that can end just at the limit", () => {
-    expect(fitsLimit(1, PROBLEM, 5.6)).toBe(true);
+    expect(fitsLimit(1, PROBLEM, 9.6)).toBe(true);
   });
 
   test("does not start a pair that can go above the limit", () => {
-    expect(fitsLimit(1.01, PROBLEM, 5.6)).toBe(false);
+    expect(fitsLimit(1.01, PROBLEM, 9.6)).toBe(false);
   });
 });
 
@@ -56,10 +56,10 @@ describe("estimateText", () => {
     );
   });
 
-  // 1つの組は、見込みが $2.56 で、始めるには $4.6 の残りが要る。
+  // 1つの組は、見込みが $2.56 で、始めるには $8.6 の残りが要る。
   test.each([
     { limit: 4, leftOut: "4 of 4" },
-    { limit: 7.1, leftOut: "2 of 4" },
+    { limit: 11.1, leftOut: "2 of 4" },
   ])(
     "tells that $leftOut reviews will not run up to $limit dollars",
     ({ limit, leftOut }) => {
@@ -70,6 +70,6 @@ describe("estimateText", () => {
   );
 
   test("does not tell so when the last pair can still start", () => {
-    expect(estimateText([PROBLEM], 2, 7.2)).not.toContain("will not run");
+    expect(estimateText([PROBLEM], 2, 11.2)).not.toContain("will not run");
   });
 });

@@ -22,29 +22,29 @@ describe("prePrReviewSkipReason", () => {
     expect(prePrReviewSkipReason({ ...ROOMY, empty: true })).toBe("empty_diff");
   });
 
-  test("skips when the budget left is just under the cap and the reserve", () => {
-    const { capUsd, reserveUsd } = PRE_PR_REVIEW_LIMITS;
+  test("skips when the budget left is just under what the review needs and the reserve", () => {
+    const { leastUsd, reserveUsd } = PRE_PR_REVIEW_LIMITS;
 
     expect(
       prePrReviewSkipReason({
         ...ROOMY,
-        left: { ...LEFT, budgetUsd: capUsd + reserveUsd - 0.01 },
+        left: { ...LEFT, budgetUsd: leastUsd + reserveUsd - 0.01 },
       }),
     ).toBe("budget_short");
   });
 
-  test("runs when the budget left equals the cap and the reserve", () => {
-    const { capUsd, reserveUsd } = PRE_PR_REVIEW_LIMITS;
+  test("runs when the budget left equals what the review needs and the reserve", () => {
+    const { leastUsd, reserveUsd } = PRE_PR_REVIEW_LIMITS;
 
     expect(
       prePrReviewSkipReason({
         ...ROOMY,
-        left: { ...LEFT, budgetUsd: capUsd + reserveUsd },
+        left: { ...LEFT, budgetUsd: leastUsd + reserveUsd },
       }),
     ).toBeUndefined();
   });
 
-  test("skips when the time left is just under the cap and the reserve", () => {
+  test("skips when the time left is just under what the review needs and the reserve", () => {
     const { capMs, reserveMs } = PRE_PR_REVIEW_LIMITS;
 
     expect(
@@ -55,7 +55,7 @@ describe("prePrReviewSkipReason", () => {
     ).toBe("time_short");
   });
 
-  test("runs when the time left equals the cap and the reserve", () => {
+  test("runs when the time left equals what the review needs and the reserve", () => {
     const { capMs, reserveMs } = PRE_PR_REVIEW_LIMITS;
 
     expect(
@@ -67,13 +67,25 @@ describe("prePrReviewSkipReason", () => {
   });
 
   test("asks for no more when the cap is raised", () => {
-    const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
+    const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
 
     expect(
       prePrReviewSkipReason({
         empty: false,
-        left: { budgetUsd: capUsd + reserveUsd, timeMs: capMs + reserveMs },
+        left: { budgetUsd: leastUsd + reserveUsd, timeMs: capMs + reserveMs },
         limit: { capUsd: 50, capMs: 100 * 60_000 },
+      }),
+    ).toBeUndefined();
+  });
+
+  test("asks for less when the cap is lowered", () => {
+    const { reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
+
+    expect(
+      prePrReviewSkipReason({
+        empty: false,
+        left: { budgetUsd: 1 + reserveUsd, timeMs: 60_000 + reserveMs },
+        limit: { capUsd: 1, capMs: 60_000 },
       }),
     ).toBeUndefined();
   });
@@ -100,9 +112,10 @@ describe("prePrReviewSkipReason", () => {
 });
 
 describe("PRE_PR_REVIEW_LIMITS", () => {
-  test("gives the review 2 dollars, 10 minutes, and keeps 0.5 dollars and 5 minutes", () => {
+  test("gives a reader 4 dollars and 10 minutes, starts with 2 dollars, and keeps 0.5 dollars and 5 minutes", () => {
     expect(PRE_PR_REVIEW_LIMITS).toEqual({
-      capUsd: 2,
+      capUsd: 4,
+      leastUsd: 2,
       capMs: 600_000,
       reserveUsd: 0.5,
       reserveMs: 300_000,

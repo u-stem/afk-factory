@@ -636,6 +636,7 @@ const CASES: readonly Case[] = [
         "It decides where the work items made from audit proposals go. Accepting a proposal is for the screen, so the user changes it on the screen only (docs/development/entries.md).",
       agentModel: MODEL_SETTING_HIDDEN,
       agentEffort: MODEL_SETTING_HIDDEN,
+      reviewEffort: MODEL_SETTING_HIDDEN,
       planModel: MODEL_SETTING_HIDDEN,
       reviewModel: MODEL_SETTING_HIDDEN,
       textModel: MODEL_SETTING_HIDDEN,

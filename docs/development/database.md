@@ -2940,7 +2940,8 @@
 | `audit_item_product_id`          | text    | タスクの行き先のプロダクトの ID。NULL なら、作らない                                       |
 | `audit_item_repository`          | text    | 行き先のリポジトリの `owner/name`。NULL かは、上の列と同じ                                 |
 | `agent_model`                    | text    | 基本のモデルの別名。NULL なら渡さない。値は下にある                                        |
-| `agent_effort`                   | text    | すべての起動の effort。NULL なら渡さない。値は下にある                                     |
+| `agent_effort`                   | text    | 基本の effort。NULL なら渡さない。値は下にある                                             |
+| `review_effort`                  | text    | レビューの起動の effort。NULL なら `agent_effort` と同じ                                   |
 | `plan_model`                     | text    | 要件と設計の起動のモデル。NULL なら `agent_model` と同じ                                   |
 | `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                     |
 | `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                              |
@@ -3016,9 +3017,9 @@
   - 履歴にも、整えた後の値を書く
   - 実行を足すときに、`runs.commit_signature` に写す
     - 変えた値は、その後に足した実行から使う
-- モデルの5列と effort の1列は、NULL を許す文字列である
+- モデルの5列と effort の2列は、NULL を許す文字列である
   - NULL は、渡さないことを表す
-    - 上書きのモデルの列では、基本のモデルの列と同じにすることも表す
+    - 上書きの列では、基本の列と同じにすることを表す
   - 既定値は NULL なので、DB の既定値は付けない
   - 値は、domain が決める
     - モデルは、`AGENT_MODEL_ALIASES` の別名である
@@ -3028,6 +3029,7 @@
   - 上書きのモデルの列は、`agent_model` が NULL のときは、NULL でなければならない
     - 理由は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
     - 保存の前に domain で確かめ、読み戻すときも確かめる
+    - `review_effort` には、この決まりがない
   - 起動の目的ごとの使い分けは、domain の `launchChoiceOf` が決める
   - 履歴には、NULL を、値がないこととして書く
 - 別名を一覧（`AGENT_MODEL_ALIASES`）から外すときは、先にマイグレーションで、その別名の列の値を NULL にする

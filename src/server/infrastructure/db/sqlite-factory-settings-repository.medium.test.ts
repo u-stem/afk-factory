@@ -55,6 +55,7 @@ const ALL_CHANGED: FactorySettings = {
   auditItemDestination: { productId: "product-a", repository: "acme/api" },
   agentModel: "opus",
   agentEffort: "high",
+  reviewEffort: "xhigh",
   planModel: "sonnet",
   reviewModel: "haiku",
   textModel: "opus",
@@ -64,13 +65,13 @@ const ALL_CHANGED: FactorySettings = {
   requirementsTimeMinutes: 20,
   designBudgetUsd: 10,
   designTimeMinutes: 30,
-  refutationBudgetUsd: 4,
+  refutationBudgetUsd: 6,
   refutationTimeMinutes: 20,
   refutationAnswerBudgetUsd: 2,
   refutationAnswerTimeMinutes: 10,
   mockupBudgetUsd: 4,
   mockupTimeMinutes: 20,
-  prePrReviewBudgetUsd: 4,
+  prePrReviewBudgetUsd: 6,
   prePrReviewTimeMinutes: 20,
   prePrReviewTotalBudgetUsd: 10,
   prePrReviewTotalTimeMinutes: 40,
@@ -528,15 +529,16 @@ describe("createSqliteFactorySettingsRepository", () => {
       clock: systemClock,
     });
 
-    const { agentModel, agentEffort, planModel, readinessModel } =
+    const { agentModel, agentEffort, reviewEffort, planModel, readinessModel } =
       repository.get();
 
-    expect([agentModel, agentEffort, planModel, readinessModel]).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect([
+      agentModel,
+      agentEffort,
+      reviewEffort,
+      planModel,
+      readinessModel,
+    ]).toEqual([null, null, null, null, null]);
   });
 
   test("throws for a row with a model outside the list", () => {

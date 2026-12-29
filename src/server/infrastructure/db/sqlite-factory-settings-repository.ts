@@ -24,7 +24,7 @@ const SETTINGS_ID = 1;
 
 type ModelColumn =
   "agentModel" | "planModel" | "reviewModel" | "textModel" | "readinessModel";
-type EffortColumn = "agentEffort";
+type EffortColumn = "agentEffort" | "reviewEffort";
 
 const COLUMNS = {
   autoRun: factorySettings.autoRun,
@@ -50,6 +50,7 @@ const COLUMNS = {
   auditItemRepository: factorySettings.auditItemRepository,
   agentModel: factorySettings.agentModel,
   agentEffort: factorySettings.agentEffort,
+  reviewEffort: factorySettings.reviewEffort,
   planModel: factorySettings.planModel,
   reviewModel: factorySettings.reviewModel,
   textModel: factorySettings.textModel,

@@ -9,8 +9,9 @@ import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
   BASE_NOTE,
-  EFFORT_LINE,
-  EFFORT_OPTIONS,
+  EFFORT_ROWS,
+  effortOptions,
+  type EffortRow,
   type LaunchChoices,
   modelOptions,
   type ModelRow,
@@ -135,11 +136,22 @@ function ModelSettingRow({ choices, onChoose }: Props) {
   );
 }
 
+// effort の行き先を、一覧の行にする。
+function effortLine(row: EffortRow): Line {
+  return {
+    key: row.key,
+    label: row.label,
+    nameSuffix: row.nameSuffix,
+    options: effortOptions(row.override),
+  };
+}
+
 /**
- * 「effort」の行。選択欄は1つで、すべての起動に使う。作業ごとには選べない。
+ * 「effort」の行。基本と、レビューの2つの選択欄を、いつも出す。
  *
- * 「モデル」の行と同じ、名前と選択欄の1行にする。名前は「すべての作業」で、effort がどの作業にも効くことを言う。
- * 「指定しない」の間だけ、最近の実行で使われた値を、選択欄の下に添える。モデルと effort の名前は、記録の送り手が書くので、文字としてだけ出す。
+ * 「モデル」の行と同じ、名前と選択欄の1行を縦に並べる。
+ * 基本が「指定しない」の間だけ、最近の実行で使われた値を、基本の選択欄のすぐ下に添える。レビューの値を言っていると読ませないため、レビューの下には置かない。
+ * モデルと effort の名前は、記録の送り手が書くので、文字としてだけ出す。
  */
 function EffortSettingRow({
   choices,
@@ -148,15 +160,16 @@ function EffortSettingRow({
 }: Props & { recentEfforts: RecentEfforts | null }) {
   const titleId = useId();
   const note = recentEffortsNote(choices, recentEfforts);
+  const [base, ...overrides] = EFFORT_ROWS;
   return (
     <SettingRow
       labelId={titleId}
       title="effort"
-      description="effort は、モデルが考える深さです。指定しないときは、手元の Claude Code の設定は使わず、Claude Code の既定で動きます。"
+      description="effort は、モデルが考える深さです。指定しないときは、手元の Claude Code の設定は使わず、Claude Code の既定で動きます。レビューだけ、別の深さを選べます。深くするほど、時間と費用が増えます。"
     >
       <div className="min-w-0">
         <LineList
-          lines={[{ ...EFFORT_LINE, options: EFFORT_OPTIONS }]}
+          lines={[effortLine(base)]}
           choices={choices}
           onChoose={onChoose}
         />
@@ -165,6 +178,13 @@ function EffortSettingRow({
             {note !== undefined && <Phrases text={note} />}
           </p>
         </BelowFieldReveal>
+        <div className="pt-3">
+          <LineList
+            lines={overrides.map(effortLine)}
+            choices={choices}
+            onChoose={onChoose}
+          />
+        </div>
       </div>
     </SettingRow>
   );
@@ -174,7 +194,7 @@ function EffortSettingRow({
  * 起動のモデルと effort の2つの行。
  *
  * 「モデル」の行は、基本を選ぶと、作業ごと(要件と設計、レビュー、PR の本文と回答、進め方の判断)の選択欄が、基本の下に現れる。
- * 「effort」の行は、選択欄が1つで、「モデル」の行と同じ形の1行である。
+ * 「effort」の行は、基本とレビューの2つの選択欄で、「モデル」の行と同じ形である。
  * `recentEfforts` は、effort を指定していない最近の実行で使われた値。一度も読めていなければ null。
  */
 export function LaunchChoiceRows({

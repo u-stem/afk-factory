@@ -18,8 +18,10 @@ const MODEL_KEYS = [
 
 type ModelKey = (typeof MODEL_KEYS)[number];
 
-/** 画面で選ぶ、起動のモデルと effort の6つの設定。effort は、作業ごとには選べない。 */
-export type LaunchChoices = Pick<FactorySettings, ModelKey | "agentEffort">;
+type EffortKey = "agentEffort" | "reviewEffort";
+
+/** 画面で選ぶ、起動のモデルと effort の7つの設定。作業ごとの effort を選べるのは、レビューだけである。 */
+export type LaunchChoices = Pick<FactorySettings, ModelKey | EffortKey>;
 
 /** 選択欄が選んだ設定を指す、設定の名前。 */
 type LaunchChoiceKey = keyof LaunchChoices;
@@ -115,23 +117,36 @@ export const MODEL_ROWS = [
   },
 ] as const satisfies readonly ModelRow[];
 
+/** effort の選択欄の1つ分の行き先。形は、モデルの行き先(`ModelRow`)と同じである。 */
+export type EffortRow = Omit<ModelRow, "key"> & { readonly key: EffortKey };
+
 /**
- * effort の選択欄の名前。すべての起動に使うので、作業の名前は「すべての作業」である。
+ * effort を選ぶ行き先。基本と、レビューの上書きである。
  *
  * モデルの選択欄と同じ、名前と選択欄の1行にする。2つの行の選択欄の左端が揃うため。
+ * モデルと違い、上書きは、基本を選んでいなくても出す。サーバーが、基本の空のまま受け付けるためである。
  */
-export const EFFORT_LINE = {
-  label: "すべての作業",
-  nameSuffix: "の effort",
-  key: "agentEffort",
-} as const;
+export const EFFORT_ROWS = [
+  {
+    label: "基本",
+    nameSuffix: "の effort",
+    override: false,
+    key: "agentEffort",
+  },
+  {
+    label: "レビュー",
+    nameSuffix: "の effort",
+    override: true,
+    key: "reviewEffort",
+  },
+] as const satisfies readonly EffortRow[];
 
 /**
  * 選択欄の読み上げの名前を作る。
  *
- * 見える名前に、見えない続きを足す。例は「レビューのモデル」「すべての作業の effort」である。
+ * 見える名前に、見えない続きを足す。例は「レビューのモデル」「レビューの effort」である。
  *
- * @param line 名前と、名前の続き。モデルの行き先(`ModelRow`)と、`EFFORT_LINE` が当たる。
+ * @param line 名前と、名前の続き。モデルの行き先(`ModelRow`)と、effort の行き先(`EffortRow`)が当たる。
  */
 export function selectName(line: {
   readonly label: string;
@@ -147,22 +162,27 @@ export function selectName(line: {
  * @returns 選択肢。値は、`UNSET_VALUE` か、別名である。
  */
 export function modelOptions(override: boolean): readonly Choice<string>[] {
-  return [
-    { value: UNSET_VALUE, label: override ? "基本と同じ" : "指定しない" },
-    ...MODEL_CHOICES,
-  ];
+  return [unsetChoice(override), ...MODEL_CHOICES];
 }
 
-/** effort の選択欄の選択肢。先頭は「指定しない」である。 */
-export const EFFORT_OPTIONS: readonly Choice<string>[] = [
-  { value: UNSET_VALUE, label: "指定しない" },
-  ...EFFORT_CHOICES,
-];
+/**
+ * effort の選択欄の選択肢を、先頭の「選んでいない」と一緒に作る。
+ *
+ * @param override 上書きの欄か。先頭の名前は、モデルの選択欄(`modelOptions`)と同じである。
+ * @returns 選択肢。値は、`UNSET_VALUE` か、effort の値である。
+ */
+export function effortOptions(override: boolean): readonly Choice<string>[] {
+  return [unsetChoice(override), ...EFFORT_CHOICES];
+}
+
+function unsetChoice(override: boolean): Choice<string> {
+  return { value: UNSET_VALUE, label: override ? "基本と同じ" : "指定しない" };
+}
 
 /**
  * 選択欄に見せる値を答える。
  *
- * @param choices 今の6つの設定。
+ * @param choices 今の7つの設定。
  * @param key 選択欄が保存する設定。
  * @returns 選んでいなければ `UNSET_VALUE`。
  */
@@ -179,7 +199,7 @@ export function selectValue(
  * 基本は、いつも出す。作業ごとの上書きは、基本を選んでいる間だけ出す。
  * 押せない選択欄を並べないため。
  *
- * @param choices 今の6つの設定。
+ * @param choices 今の7つの設定。
  * @returns 出す行き先。基本が先頭。
  */
 export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
@@ -197,11 +217,11 @@ export const BASE_NOTE =
   "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
 
 /**
- * effort を指定していない最近の実行で使われた値の文を作る。「effort」の選択欄の下に添える。
+ * effort を指定していない最近の実行で使われた値の文を作る。基本の effort の選択欄の下に添える。
  *
- * 「指定しない」の間だけ出す。値を選んでいる間は、選んだ値で動くので、伝えることがないため。
+ * 基本が「指定しない」の間だけ出す。値を選んでいる間は、選んだ値で動くので、伝えることがないため。
  *
- * @param choices 今の6つの設定。
+ * @param choices 今の7つの設定。
  * @param recent モデルごとの、最近使われた値。一度も読めていなければ null。
  * @returns 添える文。値を選んでいるときと、記録がないか一度も読めていないときは undefined。
  */
@@ -243,9 +263,9 @@ export function choiceChanges(
   key: LaunchChoiceKey,
   raw: string,
 ): Partial<LaunchChoices> | undefined {
-  if (key === "agentEffort") {
+  if (key === "agentEffort" || key === "reviewEffort") {
     const effort = parseEffort(raw);
-    return effort === undefined ? undefined : { agentEffort: effort };
+    return effort === undefined ? undefined : { [key]: effort };
   }
   const model = parseModel(raw);
   if (model === undefined) return undefined;
@@ -276,9 +296,9 @@ export function adoptsLoaded(
 }
 
 /**
- * ファクトリーの設定から、この画面が選ぶ6つを取り出す。
+ * ファクトリーの設定から、この画面が選ぶ7つを取り出す。
  *
- * ほかの設定が変わっても、選び直さないよう、6つだけを持つ。
+ * ほかの設定が変わっても、選び直さないよう、7つだけを持つ。
  *
  * @param settings ファクトリーの設定。
  */
@@ -290,13 +310,14 @@ export function launchChoicesOf(settings: LaunchChoices): LaunchChoices {
     textModel: settings.textModel,
     readinessModel: settings.readinessModel,
     agentEffort: settings.agentEffort,
+    reviewEffort: settings.reviewEffort,
   };
 }
 
 /**
- * 設定への変更を、今の6つの設定に重ねる。
+ * 設定への変更を、今の7つの設定に重ねる。
  *
- * @param choices 今の6つの設定。
+ * @param choices 今の7つの設定。
  * @param changes 変える設定。
  */
 export function applyChanges(

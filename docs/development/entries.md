@@ -501,9 +501,10 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - MCP の入口が数を言うのは、`add_work_item` の説明と断りだけである
       - 数は、効いている「MCP から足せる数」である
 - モデルと effort の設定
-  - 設定の項目は、基本のモデルと、4つの目的の上書きのモデルと、effort である
-    - 基本のモデルは `agentModel`、effort は `agentEffort` である
+  - 設定の項目は、基本のモデルと effort と、目的ごとの上書きである
+    - 基本のモデルは `agentModel`、基本の effort は `agentEffort` である
     - 上書きのモデルは `planModel`、`reviewModel`、`textModel`、`readinessModel` である
+    - 上書きの effort は `reviewEffort` だけである
   - 実行の費用と、エージェントの働きぶりを決める設定だからである
     - 高いモデルを選ぶ操作を MCP の入口に渡すと、エージェントが、人が頼まない費用を使わせられる
     - 安いモデルを選ぶ操作を渡すと、エージェントが、レビューや判定の質を、黙って下げられる

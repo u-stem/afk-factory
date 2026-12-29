@@ -285,7 +285,8 @@ async function readAs(
   before: Spend,
   onOutsideReads: (count: number) => void,
 ): Promise<ReviewReader> {
-  const { extra, coordinator, least: needed } = REVIEW_READER_LIMITS;
+  const { coordinator, least: needed } = REVIEW_READER_LIMITS;
+  const { capUsd, capMs } = context.stageLimits.prePrReview;
   const isExtra = index > 0;
   // まとめ役の分は、先に取り置く。
   const left = leftForReview(context, target.recorded);
@@ -306,7 +307,7 @@ async function readAs(
     context,
     before,
     isExtra
-      ? sharedCap(extra, left, (one) =>
+      ? sharedCap({ costUsd: capUsd, activeMs: capMs }, left, (one) =>
           plus(minus(one, coordinator), spentBefore),
         )
       : firstReaderCap(context, spentBefore),

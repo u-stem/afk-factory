@@ -240,7 +240,7 @@ describe("reviewTotalText", () => {
 
   test("tells the amount that is used", () => {
     expect(reviewTotalText({ ...DEFAULTS, prePrReviewTotalBudgetUsd: 1 })).toBe(
-      "1人の上限の2米ドルより小さいので、全体の上限には2米ドルを使います。",
+      "1人の上限の4米ドルより小さいので、全体の上限には4米ドルを使います。",
     );
   });
 });
@@ -248,30 +248,30 @@ describe("reviewTotalText", () => {
 describe("stageTotalText", () => {
   test("tells both when both are over", () => {
     expect(stageTotalText(DEFAULTS, RUN)).toBe(
-      "工程の上限の合計は88分と24米ドルで、1回の実行の上限の60分と10米ドルを超えます。",
+      "工程の上限の合計は98分と36.5米ドルで、1回の実行の上限の60分と10米ドルを超えます。",
     );
   });
 
   test("tells only the money when only the money is over", () => {
-    expect(stageTotalText(DEFAULTS, { ...RUN, timeLimitMinutes: 88 })).toBe(
-      "工程の上限の合計は24米ドルで、1回の実行の上限の10米ドルを超えます。",
+    expect(stageTotalText(DEFAULTS, { ...RUN, timeLimitMinutes: 98 })).toBe(
+      "工程の上限の合計は36.5米ドルで、1回の実行の上限の10米ドルを超えます。",
     );
   });
 
   test("counts the review once, with the larger of one reader and the total", () => {
     expect(
       stageTotalText(
-        { ...DEFAULTS, prePrReviewBudgetUsd: 8 },
+        { ...DEFAULTS, prePrReviewBudgetUsd: 20 },
         { ...RUN, timeLimitMinutes: 480 },
       ),
     ).toBe(
-      "工程の上限の合計は24.5米ドルで、1回の実行の上限の10米ドルを超えます。",
+      "工程の上限の合計は38.5米ドルで、1回の実行の上限の10米ドルを超えます。",
     );
   });
 
   test("is undefined when neither is over", () => {
     expect(
-      stageTotalText(DEFAULTS, { timeLimitMinutes: 88, budgetUsd: 24 }),
+      stageTotalText(DEFAULTS, { timeLimitMinutes: 98, budgetUsd: 36.5 }),
     ).toBeUndefined();
   });
 });

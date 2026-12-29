@@ -1875,12 +1875,13 @@ export const factorySettings = sqliteTable("factory_settings", {
   // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
   auditItemProductId: text("audit_item_product_id"),
   auditItemRepository: text("audit_item_repository"),
-  // 起動に渡すモデルの別名と effort。NULL は、渡さないこと(目的ごとのモデルの列なら、基本のモデルと同じ)。
-  // effort は、目的ごとの列を持たない。
+  // 起動に渡すモデルの別名と effort。NULL は、渡さないこと(目的ごとの列なら、基本と同じ)。
+  // effort の目的ごとの列は、レビューだけが持つ。
   // 値は domain が決め(`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`)、CHECK を付けない。
   // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
   agentModel: text("agent_model"),
   agentEffort: text("agent_effort"),
+  reviewEffort: text("review_effort"),
   planModel: text("plan_model"),
   reviewModel: text("review_model"),
   textModel: text("text_model"),

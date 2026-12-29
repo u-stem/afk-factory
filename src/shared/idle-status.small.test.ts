@@ -35,6 +35,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       auditItemDestination: null,
       agentModel: null,
       agentEffort: null,
+      reviewEffort: null,
       planModel: null,
       reviewModel: null,
       textModel: null,

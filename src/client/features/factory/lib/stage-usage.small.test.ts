@@ -47,7 +47,7 @@ describe("stageUsageText", () => {
 
   test("tells that the stops of the whole review include the fixed limits of its readers", () => {
     expect(stageUsageText(USAGES, "prePrReviewTotal")).toBe(
-      "最近の6件: 平均2.8米ドル・9分、最大4.1米ドル・14分。足した読み手かまとめ役が、固定の上限か全体の上限で止まったのは2回です。",
+      "最近の6件: 平均2.8米ドル・9分、最大4.1米ドル・14分。足した読み手かまとめ役が上限で止まったのは2回です。",
     );
   });
 

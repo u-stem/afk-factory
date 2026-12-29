@@ -37,6 +37,7 @@ export const factorySettingsBody = z
     // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
     agentModel: z.unknown().optional(),
     agentEffort: z.unknown().optional(),
+    reviewEffort: z.unknown().optional(),
     planModel: z.unknown().optional(),
     reviewModel: z.unknown().optional(),
     textModel: z.unknown().optional(),

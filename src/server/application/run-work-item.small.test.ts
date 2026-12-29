@@ -6404,7 +6404,7 @@ describe("createRunWorkItem", () => {
       expect([
         world.requests[1]?.budgetUsd,
         world.requests[1]?.timeoutMs,
-      ]).toEqual([2, 600_000]);
+      ]).toEqual([4, 600_000]);
     });
 
     test("pauses the run at the usage limit of the review, without a record", async () => {

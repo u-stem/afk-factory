@@ -13,10 +13,9 @@ const MINUTE_MS = 60_000;
 /**
  * PR 前のレビューを、いくつもの読み手で行うときの上限。`total` のほかは、設定にしない。
  *
- * いつもの観点を見る読み手の上限は、ここに持たない。1人だけのときと同じ上限(`PRE_PR_REVIEW_LIMITS` か、その設定)である。
+ * 読み手1人の上限は、ここに持たない。足した読み手も、1人だけのときと同じ上限(`PRE_PR_REVIEW_LIMITS` か、その設定)である。
  *
- * - `total`: レビュー全体の上限の既定。設定で変えられる(`stage-limits.ts`)。金額は、読み手4人とまとめ役が、それぞれの上限まで使っても足りる額にする。足りないと、4人目の上限が狭まるか、始められない
- * - `extra`: 足した読み手1人の上限
+ * - `total`: レビュー全体の上限の既定。設定で変えられる(`stage-limits.ts`)。金額は、読み手4人とまとめ役が、それぞれの上限まで使っても足りる額にする。足りないと、4人目の上限が狭まるか、始められない。時間は、読み手が1人5分ほどを使っても足りる長さにする
  * - `coordinator`: まとめ役の上限。足した読み手が使い切らないように、先に取り置く
  * - `coordinatorLeast`: 残りがこれに足りなければ、まとめ役を起こさない。読み手が上限を少し超えて終わり、取り置きに食い込んでも起こせるように、上限より下げる
  * - `least`: 残りがこれに足りなければ、読み手を起こさない
@@ -24,9 +23,8 @@ const MINUTE_MS = 60_000;
  * - `readers`: 読み手の人数の上限。まとめ役は数えない
  */
 export const REVIEW_READER_LIMITS = {
-  total: { costUsd: 7.5, activeMs: 20 * MINUTE_MS },
-  extra: { costUsd: 1.5, activeMs: 5 * MINUTE_MS },
-  coordinator: { costUsd: 1, activeMs: 3 * MINUTE_MS },
+  total: { costUsd: 18, activeMs: 30 * MINUTE_MS },
+  coordinator: { costUsd: 2, activeMs: 5 * MINUTE_MS },
   coordinatorLeast: { costUsd: 0.5, activeMs: 1.5 * MINUTE_MS },
   least: { costUsd: 1, activeMs: 3 * MINUTE_MS },
   // 2026-12-24 までに終えた153件の平均(0.9ドル、1.4分)。

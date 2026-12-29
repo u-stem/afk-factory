@@ -176,7 +176,7 @@ describe("runBench", () => {
       expect(valueOf(read?.args ?? [], "--tools")).toBe("Read,Grep,Glob");
       expect(read?.args).not.toContain("--mcp-config");
       const report = made.find((call) => call.kind === "report");
-      expect(valueOf(report?.args ?? [], "--max-budget-usd")).toBe("1.5");
+      expect(valueOf(report?.args ?? [], "--max-budget-usd")).toBe("3.5");
       expect(logged.at(-1)).toMatch(/^1-a +hit +hit$/m);
     },
     TIMEOUT_MS,
@@ -235,10 +235,10 @@ describe("runBench", () => {
   test(
     "does not start a round that can go above the limit",
     async () => {
-      // 1つの組の上限は $4.6 で、1回目に $1.75 を使う。
+      // 1つの組の上限は $8.6 で、1回目に $1.75 を使う。
       const { calls, finished } = await bench(FOUND, {
         rounds: 2,
-        limitUsd: 6,
+        limitUsd: 10,
       });
       const { runs } = await finished();
 
@@ -276,8 +276,8 @@ describe("runBench", () => {
       const { runs } = await finished();
 
       expect(runs).toMatchObject([
-        { status: "no_report", reviewCostUsd: 2, costEstimated: true },
-        { status: "no_report", reviewCostUsd: 2, costEstimated: true },
+        { status: "no_report", reviewCostUsd: 4, costEstimated: true },
+        { status: "no_report", reviewCostUsd: 4, costEstimated: true },
       ]);
     },
     TIMEOUT_MS,

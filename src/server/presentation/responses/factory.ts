@@ -109,6 +109,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       auditItemDestination: settings.auditItemDestination,
       agentModel: settings.agentModel,
       agentEffort: settings.agentEffort,
+      reviewEffort: settings.reviewEffort,
       planModel: settings.planModel,
       reviewModel: settings.reviewModel,
       textModel: settings.textModel,

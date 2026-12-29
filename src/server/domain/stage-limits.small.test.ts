@@ -31,11 +31,11 @@ describe("stageLimitsOf", () => {
     expect(stageLimitsOf(DEFAULT_STAGE_LIMIT_SETTINGS)).toEqual({
       requirements: { capUsd: 2, capMs: 600_000 },
       design: { capUsd: 5, capMs: 900_000 },
-      refutation: { capUsd: 2, capMs: 600_000 },
+      refutation: { capUsd: 4, capMs: 600_000 },
       refutationAnswer: { capUsd: 1, capMs: 300_000 },
       mockup: { capUsd: 2, capMs: 600_000 },
-      prePrReview: { capUsd: 2, capMs: 600_000 },
-      prePrReviewTotal: { capUsd: 7.5, capMs: 1_200_000 },
+      prePrReview: { capUsd: 4, capMs: 600_000 },
+      prePrReviewTotal: { capUsd: 18, capMs: 1_800_000 },
       prePrFix: { capUsd: 4, capMs: 900_000 },
       claimCheck: { capUsd: 0.5, capMs: 180_000 },
     });
@@ -45,10 +45,10 @@ describe("stageLimitsOf", () => {
     expect(
       stageLimitsOf({
         ...DEFAULT_STAGE_LIMIT_SETTINGS,
-        prePrReviewBudgetUsd: 8,
+        prePrReviewBudgetUsd: 20,
         prePrReviewTotalTimeMinutes: 5,
       }).prePrReviewTotal,
-    ).toEqual({ capUsd: 8, capMs: 600_000 });
+    ).toEqual({ capUsd: 20, capMs: 600_000 });
   });
 });
 
