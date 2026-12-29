@@ -170,7 +170,7 @@ test("a defect becomes a task at once, without a place named in the settings", a
     page.getByRole("heading", { level: 1, name: DEFECT }),
   ).toBeVisible();
   await expect(
-    page.getByText("はじめに、今のコードでも起きるかを確かめてください。"),
+    page.getByText("はじめに、今のコードでも起きるかを確認してください。"),
   ).toBeVisible();
 });
 

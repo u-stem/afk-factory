@@ -530,7 +530,7 @@ describe("improvementProposalText", () => {
 
   test("asks the pull request to state the cause and how it was confirmed", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "- PR の本文に、原因と、原因をどう確かめたかと、消したものと書き直したものを書いていること",
+      "- PR の本文に、原因と、原因をどう確認したかと、消したものと書き直したものを書いていること",
     );
   });
 
@@ -542,7 +542,7 @@ describe("improvementProposalText", () => {
 
   test("asks to rewrite or remove the instructions instead of adding to them", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "エージェントへの指示を直すときは、足さずに、今ある指示を書き直すか消します。",
+      "エージェントへの指示を直すときは、追加せずに、今ある指示を書き直すか消します。",
     );
   });
 

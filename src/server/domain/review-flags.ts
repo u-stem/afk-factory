@@ -49,8 +49,8 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
   test_deleted: "テストのファイルを消した",
   test_skipped:
-    "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
-  test_unread: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+    "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
+  test_unread: "テストのファイルを読めず、飛ばす書き方を確認していない",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
   dependencies: "依存の宣言かロックファイルを変えた",
   deploy_config: "デプロイの設定を変えた",

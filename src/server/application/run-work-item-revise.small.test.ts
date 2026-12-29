@@ -2075,7 +2075,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+        "テストのファイルを読めず、飛ばす書き方を確認していない: `src/a.test.ts`",
       );
     });
 
@@ -7173,7 +7173,7 @@ describe("publishing a conflict resolution", () => {
 
     expect([
       world.rewritten[0]?.body.includes(
-        "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+        "テストのファイルを読めず、飛ばす書き方を確認していない: `src/a.test.ts`",
       ),
       world.rewritten[0]?.body.includes(
         "- `package.json`: 読めなかったので、足した依存を確かめられなかった",

@@ -497,7 +497,7 @@ export const AUTO_CONFLICT_ENTRY_BODY =
 
 /** ファクトリーが並べた、落ちた CI の修正の依頼(`auto_ci`)の中身の文。いつも同じ文である。CI のログの文は入れない。 */
 export const AUTO_CI_ENTRY_BODY =
-  "PR の落ちた CI を直してください。（ファクトリーが自動で並べた依頼です）";
+  "PR の失敗した CI を直してください。（ファクトリーが自動で並べた依頼です）";
 
 /**
  * 衝突の解消の依頼の中身に、衝突がもうなかったときに返す答えの文。
@@ -513,7 +513,7 @@ export const CONFLICT_GONE_REPLY_BODY =
  * 手元で衝突なしに取り込めたことだけが確かなので、衝突していなかったとは言わない。ほかの依頼のコミットは push することがあるので、push しないのは取り込みだけと書く。エージェントの文は使わない。
  */
 export const CONFLICT_UNCONFIRMED_REPLY_BODY =
-  "手元では、既定のブランチを衝突なしに取り込めました。GitHub がまだ衝突していると判断しているかは、確かめられませんでした。そのため、取り込みのコミットは push していません。";
+  "手元では、既定のブランチを衝突なしに取り込めました。GitHub がまだ衝突していると判断しているかは、確認できませんでした。そのため、取り込みのコミットは push していません。";
 
 /**
  * 衝突の解消の依頼の中身に、衝突なしに取り込めた既定のブランチを push した後に返す答えの文。
@@ -578,7 +578,7 @@ export const PR_BODY_MAX_LENGTH = 20_000;
 
 /** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
 export const FALLBACK_FIX_REPLY_BODY =
-  "この依頼に沿って PR に修正を足しました。変更はコミットで確かめられます。";
+  "この依頼に沿って PR に修正を追加しました。変更はコミットで確認できます。";
 
 /**
  * 答えを書く起動が、実行の上限に達したとき、依頼の中身に書く文を作る。
@@ -588,7 +588,7 @@ export const FALLBACK_FIX_REPLY_BODY =
  * @param limit 達した上限。
  */
 export function limitedReplyBody(limit: RunLimit): string {
-  return `実行が${RUN_LIMIT_LABELS[limit]}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`;
+  return `実行が${RUN_LIMIT_LABELS[limit]}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確認してください。`;
 }
 
 /** 書けなかった返事(`isUnwrittenReply`)の、頼みの文での呼び方。種別の `fix` の「直した」の代わりに書く。 */

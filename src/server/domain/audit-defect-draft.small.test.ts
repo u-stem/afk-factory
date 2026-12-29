@@ -63,7 +63,7 @@ describe("auditDefectDraft", () => {
 
   test("asks to check first that it still happens", () => {
     expect(draft().description).toContain(
-      "はじめに、今のコードでも起きるかを確かめてください。",
+      "はじめに、今のコードでも起きるかを確認してください。",
     );
   });
 

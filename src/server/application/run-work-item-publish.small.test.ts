@@ -857,7 +857,7 @@ describe("the flags of the test files", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+      "テストのファイルを読めず、飛ばす書き方を確認していない: `src/a.test.ts`",
     );
   });
 
@@ -867,7 +867,7 @@ describe("the flags of the test files", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "テストのファイルを読めず、飛ばす書き方を確かめていない",
+      "テストのファイルを読めず、飛ばす書き方を確認していない",
     );
   });
 
