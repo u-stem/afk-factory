@@ -64,7 +64,7 @@ describe("describeFieldError", () => {
     [
       "item that the factory cannot choose the pattern for",
       { field: "returnPatternToFactory", code: "invalid_value" },
-      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、定期の確認から足した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。",
+      "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から足した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。",
     ],
     [
       "a pattern chosen together with the return to the factory",

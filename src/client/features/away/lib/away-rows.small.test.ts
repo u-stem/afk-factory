@@ -294,7 +294,7 @@ describe("awayNoticeOf", () => {
     expect(awayNoticeOf(notice)).toEqual({
       key: "scheduled_checks",
       kind: "scheduled_checks",
-      title: "定期の確認が3件流れました",
+      title: "点検が3件終わりました",
       note: "問題なし：2件 · タスクを足した：1件",
       target: "scheduled-checks",
     });

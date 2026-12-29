@@ -1,6 +1,6 @@
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
 
-/** 書き込む、1つの定期の確認の流し方。`id` は、まだ決めていない登録のときだけ使う。 */
+/** 書き込む、1つの点検の流し方。`id` は、まだ決めていない登録のときだけ使う。 */
 export type ScheduledCheckWrite = ScheduledCheckSetting & {
   readonly productId: string;
   /** 次に流す時刻。流さないなら null。 */
@@ -8,7 +8,7 @@ export type ScheduledCheckWrite = ScheduledCheckSetting & {
 };
 
 /**
- * 人が決めた、定期の確認の流し方の保存先。
+ * 人が決めた、点検の流し方の保存先。
  *
  * 書き込みは、書くのと同じトランザクションで、設定の履歴に足す。値が変わらなかった書き込みは、足さない。
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。

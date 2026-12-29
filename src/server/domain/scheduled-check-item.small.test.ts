@@ -50,7 +50,7 @@ describe("scheduledCheckItemText", () => {
   test("holds the name, the command, the exit code, the output and the prompt", () => {
     const { title, description } = textOf("1 vulnerability");
 
-    expect(title).toBe("定期の確認「audit」が見つけた問題を直す");
+    expect(title).toBe("点検「audit」が見つけた問題を直す");
     expect(description).toContain("```\nbun audit\n```");
     expect(description).toContain("終了コード: 3");
     expect(description).toContain("1 vulnerability");

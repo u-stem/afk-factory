@@ -113,7 +113,7 @@ function handOverCleanup(tx: Writer, row: Row, repository: string): void {
 }
 
 /**
- * リポジトリの行を消す前に、その行の定期の確認の流し方と、見つけた問題と、結果を消し、流し方の履歴に足す。
+ * リポジトリの行を消す前に、その行の点検の流し方と、見つけた問題と、結果を消し、流し方の履歴に足す。
  *
  * 外部キーが、どれかの残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
  *
@@ -164,7 +164,7 @@ export const DECLINED = or(
 );
 
 /**
- * タスクを完全に消す前に、定期の確認が見つけた問題と、結果の、タスクへの結びを外す。
+ * タスクを完全に消す前に、点検が見つけた問題と、結果の、タスクへの結びを外す。
  *
  * 結果は、どれも行を残す。タスクが消えても、読めるようにするため。
  * 問題は、人が見送ったものだけ、タスクを消した後も同じ問題を足さないよう、行を残す。ほかの行は消す。
@@ -191,7 +191,7 @@ export function detachChecksOfItems(
 }
 
 /**
- * プロダクトに削除の印を付けるときに、その定期の確認を切にし、履歴に足す。
+ * プロダクトに削除の印を付けるときに、その点検を切にし、履歴に足す。
  *
  * 元に戻しても、人が入れ直すまで流れないようにするため。
  *
@@ -236,7 +236,7 @@ export function switchOffChecksOfProduct(
  *
  * @param db `openDatabase` で開いた接続。
  * @param options 履歴に書く時刻の時計(`clock`)と、書き込みの入口(`entry`)。
- * @returns 定期の確認の流し方の保存先。
+ * @returns 点検の流し方の保存先。
  */
 export function createSqliteScheduledCheckStore(
   db: AppDatabase,

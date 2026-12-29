@@ -1,10 +1,10 @@
 /**
  * 離席の幕が、Esc と読み込み直しでは消えず、戻ると、離席が入れた自動進行を切に戻すことを確かめる。
- * 定期の確認だけが流れた離席から戻ると、「おかえり」に数と結果が出て、定期の確認の画面へ移れることも確かめる。
+ * 点検だけが流れた離席から戻ると、「おかえり」に数と結果が出て、点検の画面へ移れることも確かめる。
  * 幕は、開いている重ねものに数えず、下にダイアログがあれば数える。幕が消えたとき、フォーカスは元の場所へ戻る。
  *
  * 状態をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
- * 見本も着手も要らないので、空の DB で、着手しないまま起こす。定期の確認の流し方は、テストが API で足す。
+ * 見本も着手も要らないので、空の DB で、着手しないまま起こす。点検の流し方は、テストが API で足す。
  * 決まりの SSOT は docs/ui/away.md と、docs/factory/away.md にある。
  */
 
@@ -27,10 +27,10 @@ async function autoRunOf(url: string): Promise<boolean> {
   return (await response.json()).settings.autoRun;
 }
 
-// 設定のファイルの読み直しと、確認を1回流すことは、リポジトリの取り込みを待つので、遅い環境では時間がかかる。
+// 設定のファイルの読み直しと、点検を1回流すことは、リポジトリの取り込みを待つので、遅い環境では時間がかかる。
 const CHECK_MS = 60_000;
 
-// すぐに成功する定期の確認(`tools/fakes/origins.ts`)を、入にする。予定の時刻では流れないよう、曜日を3日後にする。
+// すぐに成功する点検(`tools/fakes/origins.ts`)を、入にする。予定の時刻では流れないよう、曜日を3日後にする。
 async function enableCheck(url: string) {
   const checks = apiOf(url).products[":id"]["scheduled-checks"];
   const id = await registerProduct(url, "Store", ["acme/store-web"]);
@@ -197,7 +197,7 @@ test("an away in which only a scheduled check ran leads to its count and result"
     level: 1,
     name: "おかえりなさい",
   });
-  const notice = page.getByRole("link", { name: "定期の確認が1件流れました" });
+  const notice = page.getByRole("link", { name: "点検が1件終わりました" });
   await expect(welcome).toBeVisible();
   await expect(notice).toHaveAccessibleDescription("問題なし：1件");
   await expect(
@@ -208,7 +208,7 @@ test("an away in which only a scheduled check ran leads to its count and result"
   await expect(welcome).toBeFocused();
   await notice.press("Enter");
   await expect(
-    page.getByRole("heading", { level: 1, name: "定期の確認" }),
+    page.getByRole("heading", { level: 1, name: "点検" }),
   ).toBeVisible();
 
   // 後からも、⌘K の「前回の離席」で開き直せる。

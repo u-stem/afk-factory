@@ -54,7 +54,7 @@ export interface AwayHistory {
   openProposalCount(since: Date, until: Date): number;
 
   /**
-   * `since` 以後 `until` 以前に終えた、定期の確認の結果。1つの予定につき1つで、順は決めない。
+   * `since` 以後 `until` 以前に終えた、点検の結果。1つの予定につき1つで、順は決めない。
    * 古い結果は、離席を終えるときに消えるので、終える前に読む。読めない行は、飛ばして記録する。
    */
   scheduledCheckOutcomes(

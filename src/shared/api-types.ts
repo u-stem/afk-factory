@@ -221,7 +221,7 @@ export type AwayItemRow = AwaySummary["turns"][number];
 /** 離席の要約の「お知らせ」の1件。 */
 export type AwayNotice = AwaySummary["notices"][number];
 
-/** 離席の間に流れた定期の確認の、1つの結果の件数。 */
+/** 離席の間に流れた点検の、1つの結果の件数。 */
 export type ScheduledCheckCount = Extract<
   AwayNotice,
   { kind: "scheduled_checks" }

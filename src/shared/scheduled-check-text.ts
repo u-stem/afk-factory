@@ -23,7 +23,7 @@ export function minuteOfDayText(minuteOfDay: number): string {
 }
 
 /**
- * 定期の確認の、間隔と時刻の文。
+ * 点検の、間隔と時刻の文。
  *
  * @param schedule 間隔、曜日か日、0時からの分。曜日と日は、間隔が使うものだけを読む。
  * @returns 「毎日 9:00」「毎週月曜 9:00」「毎月31日 9:00」。知らない間隔は、そのまま書く。
@@ -48,12 +48,12 @@ export function scheduleText(schedule: {
 }
 
 /**
- * 設定の変更の履歴に残した、定期の確認の流し方を、1行の文にする。
+ * 設定の変更の履歴に残した、点検の流し方を、1行の文にする。
  *
  * コマンドも書く。どのコマンドを認めたかを、後から読めるようにするため。
  *
  * @param value 履歴の値。どの欄も文字である。
- * @returns 1行の文。定期の確認の流し方でなければ undefined。
+ * @returns 1行の文。点検の流し方でなければ undefined。
  */
 export function scheduledCheckHistoryText(
   value: Readonly<Record<string, string>>,
@@ -84,7 +84,7 @@ export function scheduledCheckHistoryText(
 }
 
 /**
- * 定期の確認の結果の語。並びは、件数を並べる順(`scheduledCheckCountsText`)である。
+ * 点検の結果の語。並びは、件数を並べる順(`scheduledCheckCountsText`)である。
  *
  * `problem` と `failed` は、タスクを足さなかった前の版が残した結果である。
  */

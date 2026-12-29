@@ -113,7 +113,7 @@ test("the menu is a screen that leads to what the bar does not hold", async ({
     page.getByRole("heading", { level: 1, name: "メニュー" }),
   ).toBeFocused();
   await expect(menu).toHaveAttribute("aria-current", "page");
-  for (const name of ["統計", "定期の確認", "ストア", "設定", "ドキュメント"]) {
+  for (const name of ["統計", "点検", "ストア", "設定", "ドキュメント"]) {
     await expect(main.getByRole("link", { name })).toBeVisible();
   }
   await expect(main.getByRole("link", { name: "タスク" })).toHaveCount(0);
@@ -150,7 +150,7 @@ test("pressing the menu on a screen behind it climbs to the menu", async ({
 
 for (const [path, title, row] of [
   ["/stats/pull-requests", "統計", "統計"],
-  ["/scheduled-checks", "定期の確認", "定期の確認"],
+  ["/scheduled-checks", "点検", "点検"],
   ["/settings", "設定", "設定"],
   ["/docs", "概要", "ドキュメント"],
   ["/products/:store", "ストア", "ストア"],

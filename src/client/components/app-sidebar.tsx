@@ -665,7 +665,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「タスク」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「タスク」「統計」「改善案」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />

@@ -12,7 +12,7 @@ import type {
   ScheduledCheckResult,
 } from "@/server/domain/scheduled-check-round";
 
-/** 定期の確認の1行と、登録のあるリポジトリと、流した様子。 */
+/** 点検の1行と、登録のあるリポジトリと、流した様子。 */
 export type ListedScheduledCheck = ScheduledCheckRow & {
   readonly repository: { readonly id: string; readonly fullName: string };
   /** 流し方を決めていなければ null。 */
@@ -26,7 +26,7 @@ export type ListScheduledChecks = (
 ) => readonly ListedScheduledCheck[] | undefined;
 
 /**
- * プロダクトの定期の確認の、登録と流し方を並べるユースケースを作る。
+ * プロダクトの点検の、登録と流し方を並べるユースケースを作る。
  *
  * 登録は、設定のファイルを最後に読んだ結果から取り、GitHub にも git にも触れない。読み直すのは `createRefreshScheduledChecks` である。
  * 使えないか取り込めないリポジトリを、読めないものとする決まりは、`createLastRegistrations` にある。

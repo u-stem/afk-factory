@@ -23,7 +23,7 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
-// 毎日 9:00 の確認の、前の日の設定。
+// 毎日 9:00 の点検の、前の日の設定。
 const SAVED_AT = new Date("2026-12-01T10:00:00.000Z");
 const DUE_AT = new Date("2026-12-02T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -1561,7 +1561,7 @@ describe("the work item of a problem", () => {
     expect(calls).toHaveLength(2);
     expect(openItems()).toHaveLength(1);
     expect(openItems()[0]).toMatchObject({
-      title: "定期の確認「audit」が見つけた問題を直す",
+      title: "点検「audit」が見つけた問題を直す",
       kind: "chore",
       status: "todo",
       source: "scheduled_check",

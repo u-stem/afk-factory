@@ -1,6 +1,6 @@
 import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
-/** 定期の確認の画面の、URL の問い合わせ。 */
+/** 点検の画面の、URL の問い合わせ。 */
 type ScheduledChecksSearch = {
   product?: string | undefined;
   repository?: string | undefined;
@@ -12,7 +12,7 @@ function textOf(value: unknown): string | undefined {
 }
 
 /**
- * 定期の確認の画面の、URL の問い合わせを読む。
+ * 点検の画面の、URL の問い合わせを読む。
  *
  * 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
  *
@@ -29,10 +29,10 @@ export function parseScheduledChecksSearch(
 }
 
 /**
- * 問い合わせが指す確認を返す。
+ * 問い合わせが指す点検を返す。
  *
  * @param search `parseScheduledChecksSearch` が読んだ問い合わせ。
- * @returns 3つの値がそろっていれば、指す確認。1つでもなければ undefined(行を指さない)。
+ * @returns 3つの値がそろっていれば、指す点検。1つでもなければ undefined(行を指さない)。
  */
 export function scheduledCheckTargetOf({
   product,

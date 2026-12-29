@@ -9,7 +9,7 @@ type ScheduledCommandResult =
   | { readonly kind: "timed_out" }
   | { readonly kind: "not_started" };
 
-/** 定期の確認のコマンドと、その前の `setup` を流す。 */
+/** 点検のコマンドと、その前の `setup` を流す。 */
 export interface ScheduledCommandRunner {
   /**
    * シェルのコマンドを1つ流す。終わったら、残った子のプロセスも止める。

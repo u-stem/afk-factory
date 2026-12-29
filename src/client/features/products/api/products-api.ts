@@ -785,19 +785,19 @@ export async function createExtensionRepository(
 
 type ScheduledChecksRoute = (typeof products)[":id"]["scheduled-checks"];
 
-/** 定期の確認の行。登録(コマンドと頼み)、人が決めた流し方、2つを突き合わせた状態を持つ。 */
+/** 点検の行。登録(コマンドと頼み)、人が決めた流し方、2つを突き合わせた状態を持つ。 */
 export type ScheduledCheckRow = InferResponseType<
   ScheduledChecksRoute["$get"],
   200
 >["items"][number];
 
-/** 定期の確認を流す間隔と時刻。 */
+/** 点検を流す間隔と時刻。 */
 export type ScheduledCheckSchedule = NonNullable<
   ScheduledCheckRow["setting"]
 >["schedule"];
 
 /**
- * プロダクトのリポジトリの、定期の確認の行を読む。
+ * プロダクトのリポジトリの、点検の行を読む。
  *
  * サーバーが最後に読んだ設定のファイルから作る。ファイルは読み直さない(`refreshScheduledChecks`)。
  *
@@ -822,14 +822,14 @@ export async function fetchScheduledChecks(
 
 type AllScheduledChecksRoute = (typeof api)["scheduled-checks"];
 
-/** すべてのプロダクトの一覧に並べる、定期の確認の行。どのプロダクトのものかを添える。 */
+/** すべてのプロダクトの一覧に並べる、点検の行。どのプロダクトのものかを添える。 */
 export type ProductScheduledCheckRow = InferResponseType<
   AllScheduledChecksRoute["$get"],
   200
 >["items"][number];
 
 /**
- * 消していないすべてのプロダクトの、定期の確認の行を読む。
+ * 消していないすべてのプロダクトの、点検の行を読む。
  *
  * サーバーが最後に読んだ設定のファイルから作る。ファイルは読み直さない(`refreshScheduledChecks`)。
  *
@@ -886,7 +886,7 @@ const SAVE_REFUSALS = [
   409
 >["reason"][];
 
-/** 定期の確認の流し方を保存できなかった理由。`invalid` は、値の範囲の誤り。`gh` は、設定のファイルを確かめる前に、gh で問い合わせられなかったこと。 */
+/** 点検の流し方を保存できなかった理由。`invalid` は、値の範囲の誤り。`gh` は、設定のファイルを確かめる前に、gh で問い合わせられなかったこと。 */
 export type SaveScheduledCheckFailure =
   | {
       readonly ok: false;
@@ -894,12 +894,12 @@ export type SaveScheduledCheckFailure =
     }
   | RecheckFailure;
 
-/** 定期の確認の流し方を保存した結果。 */
+/** 点検の流し方を保存した結果。 */
 export type SaveScheduledCheckResult =
   { readonly ok: true } | SaveScheduledCheckFailure;
 
 /**
- * 定期の確認の流し方を保存する。失敗しても例外は投げず、理由を返す。
+ * 点検の流し方を保存する。失敗しても例外は投げず、理由を返す。
  *
  * `command` を認めたことになる。今の設定のファイルのコマンドと違えば、`command_changed` で断られる。
  *
@@ -952,7 +952,7 @@ const RUN_REFUSALS = [
   409
 >["reason"][];
 
-/** 定期の確認を、すぐに流せなかった理由。 */
+/** 点検を、すぐに流せなかった理由。 */
 export type RunScheduledCheckFailure = {
   readonly ok: false;
   readonly reason:
@@ -960,7 +960,7 @@ export type RunScheduledCheckFailure = {
 };
 
 /**
- * 定期の確認を、次の時刻を待たずに流すよう頼む。失敗しても例外は投げず、理由を返す。
+ * 点検を、次の時刻を待たずに流すよう頼む。失敗しても例外は投げず、理由を返す。
  *
  * 流し終わるのは待たない。結果は、行を読み直して受け取る。
  *
@@ -994,7 +994,7 @@ export async function runScheduledCheck(
 }
 
 /**
- * 定期の確認の流し方を消す。登録は、設定のファイルに残る。失敗しても例外は投げず、理由を返す。
+ * 点検の流し方を消す。登録は、設定のファイルに残る。失敗しても例外は投げず、理由を返す。
  *
  * @param productId プロダクトの ID。
  * @param checkId 流し方の ID。

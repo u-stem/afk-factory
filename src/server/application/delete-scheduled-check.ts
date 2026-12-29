@@ -7,7 +7,7 @@ export type DeleteScheduledCheck = (
   { readonly ok: true } | { readonly ok: false; readonly reason: "not_found" };
 
 /**
- * 定期の確認の流し方を消すユースケースを作る。
+ * 点検の流し方を消すユースケースを作る。
  *
  * 登録は、リポジトリの設定のファイルにあるので、消えない。もう一度流すには、人がコマンドを認め直す。
  *

@@ -145,7 +145,7 @@ const NOTICE_LEADS = {
   proposal: { icon: LightbulbIcon, text: "改善案" },
   update: { icon: RefreshCwIcon, text: "更新" },
   limit: { icon: ClockIcon, text: "利用の上限" },
-  scheduled_checks: { icon: CalendarClockIcon, text: "定期の確認" },
+  scheduled_checks: { icon: CalendarClockIcon, text: "点検" },
 } as const satisfies Record<
   AwayNoticeData["kind"],
   { icon: LucideIcon; text: string }

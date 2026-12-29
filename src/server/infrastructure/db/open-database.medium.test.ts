@@ -193,7 +193,7 @@ function databaseBeforeRecording(): string {
   return path;
 }
 
-// 結果の履歴を足す前(0164 まで)の DB に、流した様子の違う定期の確認を入れて閉じる。
+// 結果の履歴を足す前(0164 まで)の DB に、流した様子の違う点検を入れて閉じる。
 function databaseBeforeCheckResults(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("before-check-results");

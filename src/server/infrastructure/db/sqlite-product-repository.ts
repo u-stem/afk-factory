@@ -331,7 +331,7 @@ function readLabeledRows(db: AppDatabase) {
  * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
  * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`、`setRunLimits`)は、組み立てが渡した入口(`options.entry`)で足す。
  * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、呼ぶ側が入口を渡す。
- * `recordRepositoryCheck` は、重なった行と一緒に消えた定期の確認の流し方だけを、ファクトリーの書き込みとして足す。
+ * `recordRepositoryCheck` は、重なった行と一緒に消えた点検の流し方だけを、ファクトリーの書き込みとして足す。
  * 時刻は、書き込みが時刻の引数を持つもの(`add`、`rename`、`markDeleted`、`addRepository`)ではその時刻で、ほかは `options.clock` で決める。
  *
  * @param db `openDatabase` で開いた接続。
@@ -583,7 +583,7 @@ export function createSqliteProductRepository(
 
     purgeDeletedBefore(thresholdMs, by) {
       // 外部キーが、タスクとリポジトリの残るプロダクトの削除を止める。
-      // タスクを未定にし、定期の確認の流し方、リポジトリ、プロダクトの順に消す。
+      // タスクを未定にし、点検の流し方、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
@@ -982,7 +982,7 @@ export function createSqliteProductRepository(
             // 消す行を先に消す。残す行を新しい名前に変えるとき、一意の制約に当たらないため。
             if (plan.removals.length > 0) {
               // 消す行は、同じリポジトリの重なりで、同じリポジトリは残る。範囲は変わらないので、履歴には書かない。
-              // その行の定期の確認の流し方は、残る行に移さない。認め直しを求めるほうが、別の行の設定を上書きするより安全なため。
+              // その行の点検の流し方は、残る行に移さない。認め直しを求めるほうが、別の行の設定を上書きするより安全なため。
               removeChecksOfRepositories(tx, plan.removals, {
                 at: check.checkedAt,
                 entry: "factory",

@@ -88,7 +88,7 @@ const ID_CHUNK = 500;
  *
  * @param db `openDatabase` で開いた接続。
  * @param options `onUnreadable` は、読めない行を飛ばしたときに呼ぶ。行の ID と列の名前だけの文を渡す(値は入れない)。
- * @returns 状態の履歴と、タスクと、実行の費用と、設定の履歴と、改善案と、定期の確認の結果の読み出し。
+ * @returns 状態の履歴と、タスクと、実行の費用と、設定の履歴と、改善案と、点検の結果の読み出し。
  */
 export function createSqliteAwayHistory(
   db: AppDatabase,

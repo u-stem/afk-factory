@@ -203,7 +203,7 @@ function realProblems({ name, failure, schemaIssues, calls }: ReadResult) {
  * 結論と、確かに直すものがある行を決める。
  *
  * 行には、選んだ PR や Issue によって変わる番号を入れず、並びも名前の順にする。
- * 定期の確認が、前の回と同じ問題かを、出力で見分けられるようにするためである。
+ * 点検が、前の回と同じ問題かを、出力で見分けられるようにするためである。
  *
  * @param input.discovered 対象を選ぶ間の、本物の結果。読めなくても、対象を選べたなら、`unverified` にはしない。
  * @param input.picked 対象を選べたか。

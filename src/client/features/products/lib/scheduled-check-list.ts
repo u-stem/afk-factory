@@ -2,11 +2,11 @@ import type { ProductScheduledCheckRow } from "@/client/features/products/api/pr
 import { scheduledCheckAttentionText } from "@/client/features/products/lib/scheduled-check-form";
 import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
-/** 定期の確認の画面の、行のまとまり。どれも、サーバーが返した順(プロダクト、リポジトリ、ファイルの順)のまま並べる。 */
+/** 点検の画面の、行のまとまり。どれも、サーバーが返した順(プロダクト、リポジトリ、ファイルの順)のまま並べる。 */
 export type ScheduledCheckGroups = {
-  /** 人が動かないと、流れないか、結果を出せない確認。 */
+  /** 人が動かないと、流れないか、結果を出せない点検。 */
   readonly attention: readonly ProductScheduledCheckRow[];
-  /** ほかの確認。 */
+  /** ほかの点検。 */
   readonly others: readonly ProductScheduledCheckRow[];
   /** 登録を読めておらず、流し方も決めていないリポジトリ。 */
   readonly unread: readonly ProductScheduledCheckRow[];
@@ -29,7 +29,7 @@ export function groupScheduledChecks(
 }
 
 /**
- * 「定期の確認はまだありません」と言ってよいか。どのリポジトリのファイルも読めて、登録も流し方もないときだけ、言ってよい。
+ * 「点検はまだありません」と言ってよいか。どのリポジトリのファイルも読めて、登録も流し方もないときだけ、言ってよい。
  *
  * 読めないか、まだ読んでいないリポジトリは、行を持つ。読み直しに失敗したときも、登録が増えたかが分からないので、言わない。
  *
@@ -44,10 +44,10 @@ export function hasNoScheduledChecks(
 }
 
 /**
- * URL が指す確認の行を探す。
+ * URL が指す点検の行を探す。
  *
  * @param rows すべてのプロダクトの行。
- * @param target 指す確認。
+ * @param target 指す点検。
  * @returns 行。もうなければ undefined。
  */
 export function findScheduledCheck(

@@ -26,7 +26,7 @@ export const NAV_SCREENS = {
   scheduledChecks: {
     to: SCHEDULED_CHECKS_PATH,
     icon: CalendarClockIcon,
-    label: "定期の確認",
+    label: "点検",
   },
   docs: { to: "/docs", icon: BookOpenIcon, label: "ドキュメント" },
   settings: { to: "/settings", icon: SlidersHorizontalIcon, label: "設定" },

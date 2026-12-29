@@ -1,13 +1,13 @@
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 /**
- * 定期の確認を動かせなかった訳の一覧。語は、足すだけで消さない。前の版が保存した訳を、後の版も読むため。
+ * 点検を動かせなかった訳の一覧。語は、足すだけで消さない。前の版が保存した訳を、後の版も読むため。
  *
  * - `repository_denied`: リポジトリを使えない(見つからない、権限がないなど)
  * - `folder_failed`: 作業のフォルダを作れなかった
  * - `setup_failed`: `setup` のコマンドが失敗したか、起動できなかった
- * - `timed_out`: `setup` か確認のコマンドが、時間の上限を超えた
- * - `not_started`: 確認のコマンドを起動できなかった(コマンドがないなど)
+ * - `timed_out`: `setup` か点検のコマンドが、時間の上限を超えた
+ * - `not_started`: 点検のコマンドを起動できなかった(コマンドがないなど)
  * - `internal_error`: ファクトリーの側で、思わぬ誤りが起きた
  */
 export const SCHEDULED_CHECK_REASONS = [
@@ -19,7 +19,7 @@ export const SCHEDULED_CHECK_REASONS = [
   "internal_error",
 ] as const;
 
-/** 定期の確認を動かせなかった訳。 */
+/** 点検を動かせなかった訳。 */
 export type ScheduledCheckReason = (typeof SCHEDULED_CHECK_REASONS)[number];
 
 /** 失敗したコマンドの、終了コードと、2つの出力。 */
@@ -93,7 +93,7 @@ function saysUnreachable(stderr: string): boolean {
  * `failed` のときは、呼ぶ側が、つながるかを確かめてから、失敗とする。
  * つながらない文があれば、つながっていても `unverified` にする。特定の相手だけが落ちていることがあるため。
  *
- * @param step `setup` のコマンドか、確認のコマンドか。
+ * @param step `setup` のコマンドか、点検のコマンドか。
  * @param end コマンドの終わり方。
  */
 export function judgeCommand(

@@ -126,7 +126,7 @@ function FieldBox({
 }
 
 /**
- * 定期の確認の流し方を決めるダイアログ。定期の確認の画面の、行を開いた中の「設定」か「変更」から開く。
+ * 点検の流し方を決めるダイアログ。点検の画面の、行を開いた中の「設定」か「変更」から開く。
  *
  * コマンドと頼みは、設定のファイルにあるので、読むだけで出す。保存すると、見せているコマンドを認めたことになる。
  * 流すか、間隔、曜日か日、時刻、gh のログインを渡すかを決める。流すことと、渡すことは、初めは切である。
@@ -164,7 +164,7 @@ export function ScheduledCheckDialog({
     <FormDialog
       open={open}
       onOpenChange={setOpen}
-      title="定期の確認の設定"
+      title="点検の設定"
       description={<Phrases text={scheduledCheckSubject(row)} />}
       {...form.dialogProps}
       onSubmit={() => {

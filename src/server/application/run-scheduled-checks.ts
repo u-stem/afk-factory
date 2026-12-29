@@ -94,7 +94,7 @@ type Deps = {
   readonly onError: (error: unknown) => void;
 };
 
-/** 確認のコマンドの失敗。`prompt` は、そのとき読んだ登録の頼み。 */
+/** 点検のコマンドの失敗。`prompt` は、そのとき読んだ登録の頼み。 */
 type Failed = Extract<CommandVerdict, { readonly kind: "failed" }> & {
   readonly prompt: string;
 };
@@ -124,7 +124,7 @@ function branchOf(attemptId: string): string {
 }
 
 /**
- * 時刻の来た定期の確認を、1つずつ流すユースケースを作る。
+ * 時刻の来た点検を、1つずつ流すユースケースを作る。
  *
  * 1回は、次の順に進む。どこで失敗しても、次の予定は、始めたときに先へ進めてある。
  *
@@ -138,7 +138,7 @@ function branchOf(attemptId: string): string {
  * つながらずに確かめられなかった回は、間を空けて流し直す。待つ時刻は行に書き、待つ間は動いているものに数えない。
  * 前のプロセスが途中で終わった回は、始めに片付けて、途切れたとする。
  * 止める合図の後は、何も書かず、何も消さない。接続が閉じているため。残りは、次の起動の回が片付ける。
- * 更新の準備で止めている間は、次の確認も、失敗を確かめる2回目も始めない。
+ * 更新の準備で止めている間は、次の点検も、失敗を確かめる2回目も始めない。
  *
  * @param deps 流し方と流した様子と見つけた問題の保存先、リポジトリの確かめ、設定のファイル、git と錠、コマンド、つながるかの確かめ、秘密の値の走査、暦と時刻、スリープの見張り、記録先。
  * @returns 止める合図を受け取り、1回分を流す関数。重ねて呼ばないこと。
@@ -221,7 +221,7 @@ export function createRunScheduledChecks(
   }
 
   // 終えた回のフォルダを消す。消せなければ、回の ID を残し、次の回にまた消す。
-  // 消し終えるまで、フォルダを増やし続けないよう、この確認は流れない。片付けは確認の結果ではないので、書いた結果と流し直しの予定は変えない。
+  // 消し終えるまで、フォルダを増やし続けないよう、この点検は流れない。片付けは点検の結果ではないので、書いた結果と流し直しの予定は変えない。
   async function cleanUp(
     attemptId: string,
     repository: string,
@@ -524,7 +524,7 @@ export function createRunScheduledChecks(
     if (signal.aborted) return;
     for (const { id: checkId } of listDue()) {
       if (signal.aborted || deps.hold.active()) return;
-      // 前の確認を待つ間に、人が流し方を変えたか、リポジトリの名前が変わったことがあるので、始める直前の行を使う。
+      // 前の点検を待つ間に、人が流し方を変えたか、リポジトリの名前が変わったことがあるので、始める直前の行を使う。
       const check = listDue().find((candidate) => candidate.id === checkId);
       if (check === undefined) continue;
       const id = deps.ids.generate();

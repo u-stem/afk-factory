@@ -10,7 +10,7 @@
  * 引数は、どれも省ける。
  * `--repo <owner/name>` `--pr <番号>` `--issue <番号>` `--admin-repo <owner/name>`
  *
- * 定期の確認でも流せるよう、直すものがあるときだけ 1 で終わり、読めなかっただけのときは 75 で終わる(`EXIT_CODES`)。
+ * 点検でも流せるよう、直すものがあるときだけ 1 で終わり、読めなかっただけのときは 75 で終わる(`EXIT_CODES`)。
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -74,7 +74,7 @@ function readWanted(): Wanted {
   };
 }
 
-// 結論ごとの終了コード。75 は、定期の確認が「確かめられなかった」と読む(docs/reference/scheduled-checks.md)。
+// 結論ごとの終了コード。75 は、点検が「確かめられなかった」と読む(docs/reference/scheduled-checks.md)。
 const EXIT_CODES = {
   passed: 0,
   problem: 1,
@@ -115,7 +115,7 @@ async function choose(
 
 async function main(): Promise<number> {
   const wanted = readWanted();
-  // 定期の確認の中では、確かに直すものだけを出す。毎回変わる行があると、同じ問題かを見分けられないため。
+  // 点検の中では、確かに直すものだけを出す。毎回変わる行があると、同じ問題かを見分けられないため。
   const scheduled = (process.env["AFK_SCHEDULED_CHECK"] ?? "") !== "";
   const say = scheduled ? () => {} : console.log;
   const log = scheduled ? () => {} : console.error;

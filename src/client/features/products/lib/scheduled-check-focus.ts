@@ -1,7 +1,7 @@
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 
 /**
- * 定期の確認の行の、名前のボタンを探すセレクタ。目印は、scheduled-check-row.tsx の `data-scheduled-check`。
+ * 点検の行の、名前のボタンを探すセレクタ。目印は、scheduled-check-row.tsx の `data-scheduled-check`。
  *
  * @param key 行を見分ける鍵(`scheduledCheckKey`)。
  */

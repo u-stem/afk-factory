@@ -23,7 +23,7 @@ import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 type Shown = NonNullable<ScheduledCheckRow["registration"]>;
 
 /**
- * 定期の確認の流し方を決めるダイアログの、入力、エラー、保存、開閉を扱う。
+ * 点検の流し方を決めるダイアログの、入力、エラー、保存、開閉を扱う。
  *
  * 見せるコマンドは、開いたときのものに留める。裏の読み直しで、見ている間に黙って替わり、見ていないコマンドを認めてしまわないため。
  * 保存のときにファイルのコマンドが変わっていたら(`command_changed`)、今のコマンドに替えて、文を出し、もう一度の保存を待つ。

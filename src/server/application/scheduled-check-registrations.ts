@@ -4,7 +4,7 @@ import type { RepositoryConfigs } from "@/server/application/repository-configs"
 import type { RegistrationsRead } from "@/server/domain/scheduled-check";
 
 /**
- * 設定のファイルを読んだ結果から、定期の確認の登録を取り出す。
+ * 設定のファイルを読んだ結果から、点検の登録を取り出す。
  *
  * @param read 設定のファイルを読んだ結果。
  */
