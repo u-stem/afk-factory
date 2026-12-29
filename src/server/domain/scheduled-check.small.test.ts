@@ -169,12 +169,17 @@ describe("scheduledCheckRows", () => {
     ]);
   });
 
+  test("has no rows for a repository without the file, unless something is set", () => {
+    expect(scheduledCheckRows({ kind: "missing" }, [])).toEqual([]);
+  });
+
   test("has no rows for a file without registrations", () => {
     expect(scheduledCheckRows(present(), [])).toEqual([]);
   });
 
   test.each([
     ["unread", "config_unread"],
+    ["missing", "config_unreadable"],
     ["unreadable", "config_unreadable"],
     ["invalid", "config_invalid"],
   ] as const)(

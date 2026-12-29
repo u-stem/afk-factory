@@ -331,8 +331,10 @@ function ProposalsLink() {
 }
 
 function ScheduledChecksLink() {
+  // 点検の詳細でも、選ばれた状態にする。
   const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: SCHEDULED_CHECKS_PATH }) !== false,
+    (matchRoute) =>
+      matchRoute({ to: SCHEDULED_CHECKS_PATH }, { fuzzy: true }) !== false,
   );
 
   return (

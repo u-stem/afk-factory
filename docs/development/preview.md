@@ -361,7 +361,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 1枚も取り込めなかったタスクは、`/items/:images-failed` にある
 - ほかの入口から足したタスク
   - GitHub の Issue、PR のレビュー、MCP の入口、再発防止、監査、点検
-  - 点検が足したタスクは2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
+  - 点検が追加したタスクは2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
 - 点検（`tools/showcase/products.ts`）
   - 見るのは、`/scheduled-checks` である
   - 「ストア」の行は、状態を1つずつ見せる

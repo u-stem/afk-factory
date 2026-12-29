@@ -13,14 +13,12 @@ export type RefreshTarget = {
  * 人が頼んだ読み直しは、待っているほかのプロダクトより先に行う。
  *
  * @param deps.read 1つのプロダクトを読み直す関数。失敗は、呼ぶ側が中で扱う。投げても、次へ進む。
- * @param deps.onBusyChange 読んでいるか、人が頼んで待っているプロダクトの ID が変わったときに呼ぶ。
  * @returns 読み直すプロダクトの並びを渡す `sync` と、1つのプロダクトをもう1回読み直す `again`。
  *   `sync` に空の並びを渡すと、読んでいるものだけを終えて止まる。
  *   `again` は、読み終えたら解決する。もう読んでいるか、頼んであれば、それを待つ。
  */
 export function createRefreshQueue(deps: {
   readonly read: (id: string) => Promise<void>;
-  readonly onBusyChange: (busy: ReadonlySet<string>) => void;
 }): {
   readonly sync: (targets: readonly RefreshTarget[]) => void;
   readonly again: (id: string) => Promise<void>;
@@ -37,10 +35,6 @@ export function createRefreshQueue(deps: {
     targets.find(
       ({ id, version }) => version !== "" && started.get(id) !== version,
     )?.id;
-  const report = () =>
-    deps.onBusyChange(
-      new Set([...(reading === null ? [] : [reading.id]), ...requested.keys()]),
-    );
 
   let running = false;
   const run = async (): Promise<void> => {
@@ -52,10 +46,8 @@ export function createRefreshQueue(deps: {
       const version = targets.find((target) => target.id === id)?.version;
       if (version !== undefined) started.set(id, version);
       reading = { id, done: deps.read(id).catch(() => undefined) };
-      report();
       await reading.done;
       reading = null;
-      report();
       request?.resolve();
     }
     running = false;
@@ -74,7 +66,6 @@ export function createRefreshQueue(deps: {
       if (reading?.id === id) return reading.done;
       const request = requested.get(id) ?? Promise.withResolvers<void>();
       requested.set(id, request);
-      report();
       void run();
       return request.promise;
     },

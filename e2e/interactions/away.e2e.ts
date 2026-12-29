@@ -199,7 +199,7 @@ test("an away in which only a scheduled check ran leads to its count and result"
   });
   const notice = page.getByRole("link", { name: "点検が1件終わりました" });
   await expect(welcome).toBeVisible();
-  await expect(notice).toHaveAccessibleDescription("問題なし：1件");
+  await expect(notice).toHaveAccessibleDescription("問題なし: 1件");
   await expect(
     page.getByText("離れている間に、変わったことはありません"),
   ).toHaveCount(0);

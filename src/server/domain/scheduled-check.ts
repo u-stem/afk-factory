@@ -226,11 +226,12 @@ export function scheduledCheckHistoryValue(
  * リポジトリの設定のファイルから、登録を読んだ結果。
  *
  * - `unread`: まだ読んでいない(サーバーを起こし直すと、読んだ結果は消える)
- * - `unreadable`: ファイルがないか、リポジトリを読めない
+ * - `missing`: リポジトリは読めて、ファイルがない
+ * - `unreadable`: リポジトリを読めない
  * - `invalid`: ファイルの形が正しくない
  */
 export type RegistrationsRead =
-  | { readonly kind: "unread" | "unreadable" | "invalid" }
+  | { readonly kind: "unread" | "missing" | "unreadable" | "invalid" }
   | {
       readonly kind: "present";
       readonly registrations: readonly ScheduledCheckRegistration[];
@@ -269,6 +270,7 @@ export type ScheduledCheckRow = {
 
 const UNREAD_STATES = {
   unread: "config_unread",
+  missing: "config_unreadable",
   unreadable: "config_unreadable",
   invalid: "config_invalid",
 } as const satisfies Record<
@@ -302,6 +304,7 @@ export function matchRegistration(
  * 登録を、ファイルの順に並べ、ファイルから消えた登録の流し方を、後に続ける。
  * 登録を読めないときは、流し方の行だけを並べる。流し方もなければ、リポジトリの行を1つ返す。
  * まだ読んでいないだけのときも、同じ行を返す。何も返さないと、画面が、読んでいないことと登録がないことを見分けられないため。
+ * ファイルがなく、流し方もないリポジトリは、点検を登録していないだけなので、何も返さない。
  *
  * @param read 設定のファイルから読んだ登録。
  * @param settings そのリポジトリの流し方。
@@ -311,6 +314,7 @@ export function scheduledCheckRows(
   settings: readonly ScheduledCheckSetting[],
 ): readonly ScheduledCheckRow[] {
   if (read.kind !== "present" && settings.length === 0) {
+    if (read.kind === "missing") return [];
     const state = UNREAD_STATES[read.kind];
     return [{ state, name: null, registration: null, setting: null }];
   }

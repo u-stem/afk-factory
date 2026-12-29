@@ -30,9 +30,9 @@ describe("splitPhrases", () => {
   });
 
   test("keeps a label with its number, and a middle dot with the label after it", () => {
-    expect(splitPhrases("確かめられなかった：12件 · 動かせない：1件")).toEqual([
-      "確かめられなかった：12件 · 動かせない：1件",
-    ]);
+    expect(
+      splitPhrases("確認できなかった: 12件 · 実行できなかった: 1件"),
+    ).toEqual(["確認できなかった: 12件 · 実行できなかった: 1件"]);
   });
 
   test("splits a long ASCII text without symbols", () => {
@@ -109,29 +109,29 @@ describe("splitKeptTogether", () => {
       [loose("件 "), kept("· 1"), loose("2月")],
     ],
     [
-      "a full-width colon and the characters around it",
-      "足した：12件",
-      [loose("足し"), kept("た：12"), loose("件")],
+      "a colon with a number and the character before it",
+      "追加した: 12件",
+      [loose("追加し"), kept("た: 12"), loose("件")],
     ],
     [
-      "a long number after a full-width colon",
-      "合計：123456件",
-      [loose("合"), kept("計：1234"), loose("56件")],
+      "a long number after a colon",
+      "合計: 123456件",
+      [loose("合"), kept("計: 1234"), loose("56件")],
     ],
     [
-      "a surrogate pair before a full-width colon",
-      "🔴：3件",
-      [kept("🔴：3"), loose("件")],
+      "a surrogate pair before a colon with a number",
+      "🔴: 3件",
+      [kept("🔴: 3"), loose("件")],
     ],
     [
-      "a full-width colon after a name in another element",
-      "：12件",
-      [kept("：12"), loose("件")],
+      "a colon with a number after a name in another element",
+      ": 12件",
+      [kept(": 12"), loose("件")],
     ],
     [
       "a surrogate pair at the longest length to keep",
-      "a-b-c-d-e-f🔴：3件",
-      [kept("a-b-c-d-e-f🔴"), loose("：3件")],
+      "a-b-c-d-e-f🔴: 3件",
+      [kept("a-b-c-d-e-f🔴"), loose(":"), kept(" 3"), loose("件")],
     ],
     [
       "a surrogate pair after a middle dot",

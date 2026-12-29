@@ -360,7 +360,7 @@ describe("attentionText", () => {
         repository: "acme/web",
         name: "依存の脆弱性",
       },
-      "点検のコマンドが変わったので、認めるまで流れません",
+      "点検のコマンドが変わったので、承認するまで実行されません",
       "依存の脆弱性（acme/web）",
     ],
     [
@@ -373,7 +373,7 @@ describe("attentionText", () => {
         repository: "acme/web",
         name: "依存の脆弱性",
       },
-      "設定のファイルの形が正しくないので、点検が始まりません",
+      "設定ファイルの形式が正しくないので、点検できません",
       "依存の脆弱性（acme/web）",
     ],
     [
@@ -386,7 +386,7 @@ describe("attentionText", () => {
         repository: "acme/web",
         name: "依存の脆弱性",
       },
-      "点検できませんでした",
+      "点検のコマンドを実行できませんでした",
       "依存の脆弱性（acme/web）",
     ],
     [
@@ -399,7 +399,7 @@ describe("attentionText", () => {
         repository: "acme/web",
         name: "依存の脆弱性",
       },
-      "つながらないなどで、点検の結果を確かめられていません",
+      "通信エラーなどで点検の結果を確認できていません",
       "依存の脆弱性（acme/web）",
     ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {

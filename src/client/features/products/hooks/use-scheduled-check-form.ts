@@ -10,7 +10,6 @@ import {
   saveScheduledCheckFailureMessage,
   type ScheduledCheckDraft,
   scheduledCheckDraftOf,
-  scheduledCheckKey,
   scheduleOfDraft,
   TIME_REQUIRED_MESSAGE,
 } from "@/client/features/products/lib/scheduled-check-form";
@@ -19,19 +18,19 @@ import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 
-/** ダイアログが見せて、保存すると認めたことになる登録。 */
+/** 窓が見せて、保存すると承認したことになる登録。 */
 type Shown = NonNullable<ScheduledCheckRow["registration"]>;
 
 /**
- * 点検の流し方を決めるダイアログの、入力、エラー、保存、開閉を扱う。
+ * 点検の設定の窓の、入力、エラー、保存、開閉を扱う。
  *
- * 見せるコマンドは、開いたときのものに留める。裏の読み直しで、見ている間に黙って替わり、見ていないコマンドを認めてしまわないため。
+ * 見せるコマンドは、開いたときのものに留める。裏の読み直しで、見ている間に黙って替わり、見ていないコマンドを承認してしまわないため。
  * 保存のときにファイルのコマンドが変わっていたら(`command_changed`)、今のコマンドに替えて、文を出し、もう一度の保存を待つ。
- * 開くたびに、今の流し方から始める。下書きは持たない。
+ * 開くたびに、今の設定から始める。下書きは持たない。
  *
  * @param open ダイアログが開いているか。
  * @param productId プロダクトの ID。
- * @param row 流し方を決める行の、開いたときの姿。`registration` と `name` を持つ行だけを渡す。
+ * @param row 設定する点検の、開いたときの姿。`registration` と `name` を持つ行だけを渡す。
  * @param close ダイアログを閉じる関数。
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
@@ -72,7 +71,7 @@ export function useScheduledCheckForm({
     setErrors(NO_ERRORS);
   };
 
-  // 開くたびに、今の流し方から始める。描画の前に戻すので、古い入力が一瞬も見えない。
+  // 開くたびに、今の設定から始める。描画の前に戻すので、古い入力が一瞬も見えない。
   useLayoutEffect(() => {
     if (open) restart();
     // 開閉が変わったときだけ動かす。
@@ -93,8 +92,10 @@ export function useScheduledCheckForm({
   // 今のファイルの登録に替える。読めないか、もう登録がなければ、見せているものを残す。
   const showLatest = async (isCurrent: () => boolean) => {
     const rows = await fetchScheduledChecks(productId).catch(() => undefined);
-    const key = scheduledCheckKey(row);
-    const latest = rows?.find((other) => scheduledCheckKey(other) === key);
+    const latest = rows?.find(
+      ({ repository, name }) =>
+        repository.id === row.repository.id && name === row.name,
+    );
     if (latest?.registration && isCurrent()) setShown(latest.registration);
   };
 
@@ -114,14 +115,15 @@ export function useScheduledCheckForm({
         repositoryId: row.repository.id,
         name: row.name,
         command: shown.run,
-        enabled: draft.enabled,
+        // 初めて設定したら有効にし、無効な点検は無効のままにする。切り替えるのは、詳細の「有効にする」と「無効にする」である。
+        enabled: row.setting?.enabled ?? true,
         schedule,
         passGhLogin: draft.passGhLogin,
       });
       if (!result.ok && result.reason === "command_changed") {
         await showLatest(() => sessionOf() === "current");
       }
-      // 断られたときも、行の今の状態を出すために読み直す。
+      // 断られたときも、今の状態を出すために読み直す。
       await router.invalidate().catch(() => undefined);
       if (result.ok && sessionOf() !== "superseded") {
         closing = true;

@@ -56,7 +56,7 @@ export const ATTENTION_CONDITIONS = {
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   scheduled_check_stopped:
-    "点検が、コマンドが変わったか設定のファイルの形が正しくないために流れないときと、動かせなかったときと、確かめられない回が続いたとき",
+    "点検のコマンドが変わったとき、設定ファイルの形式が正しくないとき、コマンドを実行できなかったとき、結果を確認できない状態が続いたとき",
   phone_registered: "スマホを登録したとき",
   internal_error_surge:
     "ファクトリーの中で起きたエラーが、ふだんより急に増えたとき",
@@ -100,10 +100,10 @@ const REPEATED_FAILURE_TITLE = "直近2回の実行が同じ理由で失敗し�
 const REPEATED_STOP_TITLE = "直近2回の実行が同じ理由で止まりました";
 
 const SCHEDULED_CHECK_STOPPED_TITLES = {
-  command_changed: "点検のコマンドが変わったので、認めるまで流れません",
-  config_invalid: "設定のファイルの形が正しくないので、点検が始まりません",
-  cannot_run: "点検できませんでした",
-  unverified: "つながらないなどで、点検の結果を確かめられていません",
+  command_changed: "点検のコマンドが変わったので、承認するまで実行されません",
+  config_invalid: "設定ファイルの形式が正しくないので、点検できません",
+  cannot_run: "点検のコマンドを実行できませんでした",
+  unverified: "通信エラーなどで点検の結果を確認できていません",
 } as const satisfies Record<
   Extract<AttentionEntry, { kind: "scheduled_check_stopped" }>["reason"],
   string
@@ -147,7 +147,7 @@ function hasFixedTitle(
  * 調査の結果が出たときの本文も、タスクの名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。
  * 元の Issue が変わったときの本文も、タスクの名前にする。題は、詳細の知らせと同じ文にする(`issueChangeTitle`)。変わった中身は、通知に出さない。
  * マージの後の問題の本文も、タスクの名前にする。題は、起きた問題を言う(`postMergeTitle`)。コミットのメッセージは、通知に出さない。
- * 点検が流れないか、結果が出ないときの本文は、登録の名前とリポジトリにする。コマンドと頼みは、通知に出さない。
+ * 点検が実行されないか、結果が出ないときの本文は、登録の名前とリポジトリにする。コマンドと指示は通知に出さない。
  *
  * 内部エラーの急増の本文は、始まった時刻と、内訳を見る場所だけにする。件数と、場所と種類は、通知に出さない。
  *

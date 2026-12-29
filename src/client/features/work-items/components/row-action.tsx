@@ -1,27 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 
+import {
+  NEXT_ACTION_SHAPE,
+  NextActionLabel,
+} from "@/client/components/next-action-label";
 import { useOnPhone } from "@/client/components/phone-mode";
 import type { NextAction } from "@/client/features/work-items/lib/next-action";
 import { cn } from "@/client/lib/utils";
 
-// どの形も同じ大きさにし、区切りの中で文字の左端と矢印の位置をそろえる。
-const SHAPE =
-  "flex w-full items-center justify-between gap-2 rounded-lg py-1 pr-2 pl-2.5 text-row-note font-medium whitespace-nowrap text-primary-text";
-
 // 行全体を覆う題のリンクより上に重ねる、別の行き先のリンク。
 const ABOVE_ROW =
   "relative z-10 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
-
-// 行を押した先でするもの。行のリンクの中の文字で、押す先を増やさない。
-function InsideRow({ id, label }: { id: string | undefined; label: string }) {
-  return (
-    <span id={id} className={SHAPE}>
-      {label}
-      <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
-    </span>
-  );
-}
 
 /**
  * 一覧の行の、次にすること。
@@ -49,7 +39,7 @@ export function RowAction({
           rel="noreferrer"
           draggable={false}
           className={cn(
-            SHAPE,
+            NEXT_ACTION_SHAPE,
             ABOVE_ROW,
             "bg-primary/9 transition-colors hover:bg-primary/16 dark:bg-primary/15 dark:hover:bg-primary/25",
           )}
@@ -61,7 +51,7 @@ export function RowAction({
       );
     case "settings":
       return onPhone ? (
-        <InsideRow id={id} label="Mac で直す" />
+        <NextActionLabel id={id} label="Mac で直す" />
       ) : (
         <Link
           id={id}
@@ -70,13 +60,13 @@ export function RowAction({
           search={{ repository: target.settings.repository ?? undefined }}
           data-arrival-focus={`/products/${target.settings.productId}/settings`}
           draggable={false}
-          className={cn(SHAPE, ABOVE_ROW, "hover:bg-primary/9")}
+          className={cn(NEXT_ACTION_SHAPE, ABOVE_ROW, "hover:bg-primary/9")}
         >
           {label}
           <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
         </Link>
       );
     case "item":
-      return <InsideRow id={id} label={label} />;
+      return <NextActionLabel id={id} label={label} />;
   }
 }
