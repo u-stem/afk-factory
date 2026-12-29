@@ -9,7 +9,7 @@ import {
 import {
   bucket,
   metricsBucket,
-  reviewBucket,
+  reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
   type TrendMetricId,
@@ -243,46 +243,48 @@ describe("TrendChartView and the selected bucket", () => {
 const REVIEWS: MetricsSeries = {
   by: "day",
   buckets: [
-    reviewBucket("2026-12-12", "2026-12-12", 0, 0),
-    reviewBucket("2026-12-13", "2026-12-13", 3, 1),
+    metricsBucket("2026-12-12", "2026-12-12"),
+    metricsBucket("2026-12-13", "2026-12-13", {
+      reviews: reviewMetrics({ withMust: { numerator: 1, denominator: 3 } }),
+    }),
   ],
 };
 
 describe("TrendChartView of the reviews", () => {
   test("draws a bar only for a bucket that has a review", () => {
     expect(
-      render(REVIEWS, undefined, "reviewCount").match(/rounded-t-\[3px\]/g)
+      render(REVIEWS, undefined, "withMust").match(/rounded-t-\[3px\]/g)
         ?.length,
     ).toBe(1);
   });
 
   test("explains the two tones with the names of the reviews", () => {
-    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
-      "コードを動かしたレビュー</li>",
+    expect(render(REVIEWS, undefined, "withMust")).toContain(
+      "MUST のあるレビュー</li>",
     );
   });
 
-  test("names the part that only reads in the legend", () => {
-    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
-      "読むだけのレビュー</li>",
+  test("names the rest of the reviews in the legend", () => {
+    expect(render(REVIEWS, undefined, "withMust")).toContain(
+      "MUST のないレビュー</li>",
     );
   });
 
   test("gives the same numbers in a table that is not drawn", () => {
-    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
+    expect(render(REVIEWS, undefined, "withMust")).toContain(
       '<th scope="row">12月13日</th><td>3</td><td>1</td>',
     );
   });
 
   test("names the table after the reviews", () => {
-    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
-      "<caption>区切りごとのレビューの数</caption>",
+    expect(render(REVIEWS, undefined, "withMust")).toContain(
+      "<caption>区切りごとの指摘を数えたレビューの数</caption>",
     );
   });
 
   test("says so instead of drawing bars when there was no review", () => {
-    expect(render(SERIES, undefined, "reviewCount")).toContain(
-      "この期間にレビューはありません。",
+    expect(render(SERIES, undefined, "withMust")).toContain(
+      "この期間に指摘を数えたレビューはありません。",
     );
   });
 });

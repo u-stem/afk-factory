@@ -13,15 +13,18 @@
  * 足す日には、わざと空きを作る。値のない区切りを、線がまたぎ、0 にならないことを見せるため。
  * 直近の7日は、6、4、3、1日前に PR を足し、5日前と2日前を空ける。
  * 足したタスクは、削除の印を付けて、一覧と履歴には並べない。数字は、削除したタスクも数える。
- * 「品質」のタブの表は、足した PR と、レビューを、「記録なし」の行に数える。
+ * 変更の要約は、1件を除くすべての PR と、レビューに持たせる。「品質」のタブの表が、変更の大きさごとに分かれて見える。
+ * 後からの不具合は、大きい変更の2件だけに結ぶ。大きさによる偏りを、表の棒で見せるため。
  */
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import type { ReviewFlagKind } from "@/server/domain/review-flags";
 import type { CloseReason } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -30,6 +33,7 @@ import {
   reviewFindingHandoffs,
   runApiCalls,
   runLaunches,
+  runs,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -54,6 +58,14 @@ type SeededPullRequest = {
   readonly humanCommits: number;
   /** 閉じた理由。閉じた PR だけが持つ。持たない閉じた PR は、「まだ選んでいない」に数える。 */
   readonly closeReason?: CloseReason;
+  /** 足した行と消した行の合計。変更の大きさになる。持たない PR は、変更の要約の記録がない。 */
+  readonly lines?: number;
+  /** 注意が必要な変更の種類。なければ、注意が必要な変更ではない。 */
+  readonly cautions?: readonly ReviewFlagKind[];
+  /** 後から不具合が見つかったか。 */
+  readonly defect?: true;
+  /** マージ後の CI が失敗したか。 */
+  readonly ciFailed?: true;
 };
 
 // 直近の7日は、6、4、3、1日前。5日前と2日前は空ける。閉じた PR は、22、16、11、9日前に足す。
@@ -72,6 +84,9 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 95,
     costUsd: 2.6,
     humanCommits: 1,
+    lines: 640,
+    cautions: ["migrations"],
+    defect: true,
   },
   {
     daysAgo: 20,
@@ -79,6 +94,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 140,
     costUsd: 3.1,
     humanCommits: 0,
+    lines: 120,
   },
   {
     daysAgo: 14,
@@ -86,6 +102,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 40,
     costUsd: 1.8,
     humanCommits: 0,
+    lines: 32,
   },
   {
     daysAgo: 13,
@@ -93,6 +110,8 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 210,
     costUsd: 2.2,
     humanCommits: 0,
+    lines: 180,
+    cautions: ["agent_instructions"],
   },
   {
     daysAgo: 9,
@@ -100,6 +119,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 120,
     costUsd: 3.4,
     humanCommits: 0,
+    lines: 410,
   },
   {
     daysAgo: 9,
@@ -108,6 +128,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     costUsd: 1.1,
     humanCommits: 0,
     closeReason: "approach",
+    lines: 260,
   },
   {
     daysAgo: 22,
@@ -116,6 +137,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     costUsd: 2.8,
     humanCommits: 0,
     closeReason: "too_big",
+    lines: 1480,
   },
   {
     daysAgo: 16,
@@ -124,6 +146,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     costUsd: 1.6,
     humanCommits: 0,
     closeReason: "defect",
+    lines: 90,
   },
   {
     daysAgo: 11,
@@ -131,6 +154,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 30,
     costUsd: 0.9,
     humanCommits: 0,
+    lines: 40,
   },
   {
     daysAgo: 6,
@@ -138,6 +162,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 25,
     costUsd: 1.4,
     humanCommits: 0,
+    lines: 28,
   },
   {
     daysAgo: 4,
@@ -145,6 +170,8 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 70,
     costUsd: 2.0,
     humanCommits: 0,
+    lines: 340,
+    cautions: ["dependencies"],
   },
   {
     daysAgo: 3,
@@ -152,6 +179,10 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 180,
     costUsd: 3.1,
     humanCommits: 2,
+    lines: 910,
+    cautions: ["dependencies", "migrations"],
+    defect: true,
+    ciFailed: true,
   },
   {
     daysAgo: 3,
@@ -159,6 +190,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 90,
     costUsd: 2.4,
     humanCommits: 0,
+    lines: 560,
   },
   {
     daysAgo: 1,
@@ -166,6 +198,7 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     reviewMinutes: 35,
     costUsd: 1.2,
     humanCommits: 0,
+    lines: 75,
   },
 ];
 
@@ -180,21 +213,41 @@ type SeededReview = {
   readonly costUsd: number;
   /** 指摘の印。空なら、指摘のないレビュー。 */
   readonly findings: readonly FindingLabel[];
+  /** 読んだ変更の、足した行と消した行の合計。 */
+  readonly lines: number;
 };
 
 // 20、9、3日前に足す。直近の7日は、6、4、3日前。5日前と2日前と1日前は空ける。
 const REVIEWS: readonly SeededReview[] = [
-  { daysAgo: 25, executed: false, costUsd: 0.31, findings: [] },
-  { daysAgo: 20, executed: true, costUsd: 0.62, findings: ["must", "nits"] },
-  { daysAgo: 20, executed: false, costUsd: 0.28, findings: ["nits"] },
-  { daysAgo: 12, executed: true, costUsd: 0.55, findings: ["imo"] },
-  { daysAgo: 9, executed: false, costUsd: 0.35, findings: [] },
-  { daysAgo: 9, executed: true, costUsd: 0.71, findings: ["must"] },
-  { daysAgo: 6, executed: false, costUsd: 0.26, findings: ["q"] },
-  { daysAgo: 4, executed: true, costUsd: 0.58, findings: [] },
-  { daysAgo: 3, executed: false, costUsd: 0.33, findings: ["nits", "nits"] },
-  { daysAgo: 3, executed: true, costUsd: 0.64, findings: [] },
-  { daysAgo: 3, executed: false, costUsd: 0.3, findings: ["must"] },
+  { daysAgo: 25, executed: false, costUsd: 0.31, findings: [], lines: 45 },
+  {
+    daysAgo: 20,
+    executed: true,
+    costUsd: 0.62,
+    findings: ["must", "nits"],
+    lines: 640,
+  },
+  {
+    daysAgo: 20,
+    executed: false,
+    costUsd: 0.28,
+    findings: ["nits"],
+    lines: 120,
+  },
+  { daysAgo: 12, executed: true, costUsd: 0.55, findings: ["imo"], lines: 410 },
+  { daysAgo: 9, executed: false, costUsd: 0.35, findings: [], lines: 90 },
+  { daysAgo: 9, executed: true, costUsd: 0.71, findings: ["must"], lines: 720 },
+  { daysAgo: 6, executed: false, costUsd: 0.26, findings: ["q"], lines: 28 },
+  { daysAgo: 4, executed: true, costUsd: 0.58, findings: [], lines: 340 },
+  {
+    daysAgo: 3,
+    executed: false,
+    costUsd: 0.33,
+    findings: ["nits", "nits"],
+    lines: 260,
+  },
+  { daysAgo: 3, executed: true, costUsd: 0.64, findings: [], lines: 75 },
+  { daysAgo: 3, executed: false, costUsd: 0.3, findings: ["must"], lines: 910 },
 ];
 
 /** 元のタスクに渡す指摘1件と、その結果。`review` は `REVIEWS` の、`finding` はそのレビューの指摘の、番号。 */
@@ -305,6 +358,21 @@ function at(now: Date, daysAgo: number, hour: number, minute = 0): Date {
   );
 }
 
+function summaryOf(
+  lines: number,
+  cautions: readonly ReviewFlagKind[] = [],
+): ChangeSummary {
+  const deletedLines = Math.floor(lines / 5);
+  return {
+    fileCount: Math.ceil(lines / 60),
+    addedLines: lines - deletedLines,
+    deletedLines,
+    binaryFileCount: 0,
+    productionLines: Math.round(lines * 0.6),
+    flags: cautions.map((kind) => ({ kind, count: 1 })),
+  };
+}
+
 function reportOf(review: SeededReview): ReviewReport {
   return {
     outcome: "reviewed",
@@ -379,144 +447,28 @@ export function pinReviewWaits(db: AppDatabase, now: Date): void {
   `);
 }
 
+/** 足した、マージした PR。指摘を渡す先になる。 */
+type MergedPullRequest = {
+  readonly itemId: string;
+  readonly runId: string;
+  readonly startedAt: Date;
+};
+
 /**
- * 見本の DB に、過去の PR と、止まった実行と、レビューを足す。
+ * 指摘を、マージした PR に渡す。1件ずつ、依頼と、その依頼の中身と、直した実行を足す。
  *
  * @param db 見本の DB の接続。
- * @param now 今の時刻。足した日は、ここから遡る。
+ * @param now 今の時刻。
+ * @param mergedPullRequests 指摘を渡す先。
+ * @param reviewRunIds 指摘を渡す元の、レビューの実行。`REVIEWS` と同じ並び。
  */
-export function seedStatsHistory(db: AppDatabase, now: Date): void {
-  // 先に書き換える。足す履歴の項目は、決まった長さを持つので、書き換えの対象に入れない。
-  pinReviewWaits(db, now);
-  const items = createSqliteWorkItemRepository(db);
+function addHandoffs(
+  db: AppDatabase,
+  now: Date,
+  mergedPullRequests: readonly MergedPullRequest[],
+  reviewRunIds: readonly string[],
+): void {
   const runRepository = createSqliteRunRepository(db);
-  let sequence = 0;
-  const deletedAt = now;
-  // 指摘を渡す先の、マージした PR と、渡す元の、レビューの実行。
-  const mergedPullRequests: {
-    itemId: string;
-    runId: string;
-    startedAt: Date;
-  }[] = [];
-  const reviewRunIds: string[] = [];
-
-  // タスクと、その1回目の実行を足す。タスクは、足した後に削除の印を付ける。
-  const addItem = (
-    kind: "feature" | "review",
-    status: "done" | "canceled" | "failed",
-    startedAt: Date,
-  ) => {
-    sequence += 1;
-    const itemId = `stats-history-item-${sequence}`;
-    const runId = `stats-history-run-${sequence}`;
-    items.add({
-      id: itemId,
-      title: `推移の見本 ${sequence}`,
-      kind,
-      description: "",
-      productId: null,
-      repository: null,
-      source: "ui",
-      status,
-      createdAt: startedAt,
-      updatedAt: startedAt,
-    });
-    runRepository.add({
-      extensionRepository: null,
-      extensionSha: null,
-      id: runId,
-      workItemId: itemId,
-      attempt: 1,
-      repository: REPOSITORY,
-      branch: `feature/stats-history-${sequence}`,
-      startedAt,
-    });
-    return { itemId, runId };
-  };
-  const addChange = (
-    workItemId: string,
-    runId: string,
-    from: string,
-    to: string,
-    changedAt: Date,
-    reason: string,
-  ) => {
-    db.insert(workItemStatusChanges)
-      .values({
-        workItemId,
-        runId,
-        fromStatus: from,
-        toStatus: to,
-        changedAt,
-        reason,
-        actor: "factory",
-      })
-      .run();
-  };
-
-  for (const pullRequest of PULL_REQUESTS) {
-    const start = at(now, pullRequest.daysAgo, 9);
-    const reviewStart = at(now, pullRequest.daysAgo, 10);
-    const end = new Date(
-      reviewStart.getTime() + pullRequest.reviewMinutes * MINUTE_MS,
-    );
-    const merged = pullRequest.outcome === "merged";
-    const { itemId, runId } = addItem(
-      "feature",
-      merged ? "done" : "canceled",
-      start,
-    );
-    runRepository.update(runId, {
-      result: "succeeded",
-      costUsd: pullRequest.costUsd,
-      activeMs: 25 * MINUTE_MS,
-      fixCount: 0,
-      humanCommitCount: merged ? pullRequest.humanCommits : null,
-      closeReason: pullRequest.closeReason ?? null,
-      finishedAt: reviewStart,
-    });
-    addChange(itemId, runId, "running", "in_review", reviewStart, "pr_created");
-    addChange(
-      itemId,
-      runId,
-      "in_review",
-      merged ? "done" : "canceled",
-      end,
-      merged ? "pr_merged" : "pr_closed",
-    );
-    items.markDeleted(itemId, deletedAt);
-    if (merged) mergedPullRequests.push({ itemId, runId, startedAt: start });
-  }
-  addLaunchCalls(db, mergedPullRequests);
-
-  for (const daysAgo of FAILED_RUN_DAYS) {
-    const start = at(now, daysAgo, 11);
-    const { itemId, runId } = addItem("feature", "failed", start);
-    runRepository.update(runId, {
-      result: "failed",
-      failureKind: "checks_failed",
-      costUsd: 0.9,
-      activeMs: 12 * MINUTE_MS,
-      finishedAt: new Date(start.getTime() + 12 * MINUTE_MS),
-    });
-    items.markDeleted(itemId, deletedAt);
-  }
-
-  for (const review of REVIEWS) {
-    const start = at(now, review.daysAgo, 13);
-    const { itemId, runId } = addItem("review", "done", start);
-    runRepository.update(runId, {
-      result: "succeeded",
-      costUsd: review.costUsd,
-      activeMs: 6 * MINUTE_MS,
-      finishedAt: new Date(start.getTime() + 6 * MINUTE_MS),
-      reviewReport: reportOf(review),
-    });
-    items.markDeleted(itemId, deletedAt);
-    reviewRunIds.push(runId);
-  }
-
-  // 指摘を、マージした PR に渡す。1件ずつ、依頼と、その依頼の中身と、直した実行を足す。
   for (const [index, handoff] of HANDOFFS.entries()) {
     const review = REVIEWS[handoff.review];
     const reviewRunId = reviewRunIds[handoff.review];
@@ -582,4 +534,169 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
       })
       .run();
   }
+}
+
+/**
+ * 見本の DB に、過去の PR と、止まった実行と、レビューを足す。
+ *
+ * @param db 見本の DB の接続。
+ * @param now 今の時刻。足した日は、ここから遡る。
+ */
+export function seedStatsHistory(db: AppDatabase, now: Date): void {
+  // 先に書き換える。足す履歴の項目は、決まった長さを持つので、書き換えの対象に入れない。
+  pinReviewWaits(db, now);
+  const items = createSqliteWorkItemRepository(db);
+  const runRepository = createSqliteRunRepository(db);
+  let sequence = 0;
+  const deletedAt = now;
+  // 指摘を渡す先の、マージした PR と、渡す元の、レビューの実行。
+  const mergedPullRequests: MergedPullRequest[] = [];
+  const reviewRunIds: string[] = [];
+
+  // タスクと、その1回目の実行を足す。タスクは、足した後に削除の印を付ける。
+  const addItem = (
+    kind: "feature" | "review",
+    status: "done" | "canceled" | "failed",
+    startedAt: Date,
+  ) => {
+    sequence += 1;
+    const itemId = `stats-history-item-${sequence}`;
+    const runId = `stats-history-run-${sequence}`;
+    items.add({
+      id: itemId,
+      title: `推移の見本 ${sequence}`,
+      kind,
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui",
+      status,
+      createdAt: startedAt,
+      updatedAt: startedAt,
+    });
+    runRepository.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: runId,
+      workItemId: itemId,
+      attempt: 1,
+      repository: REPOSITORY,
+      branch: `feature/stats-history-${sequence}`,
+      startedAt,
+    });
+    return { itemId, runId };
+  };
+  // 後から見つかった不具合のタスクを、原因の PR のタスクに結ぶ。実行は持たせないので、ほかの数字には入らない。
+  const addDefect = (causedBy: string, foundAt: Date) => {
+    const id = `${causedBy}-defect`;
+    items.add({
+      id,
+      title: "推移の見本の不具合",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui",
+      status: "canceled",
+      causedBy,
+      createdAt: foundAt,
+      updatedAt: foundAt,
+    });
+    items.markDeleted(id, deletedAt);
+  };
+  const addChange = (
+    workItemId: string,
+    runId: string,
+    from: string,
+    to: string,
+    changedAt: Date,
+    reason: string,
+  ) => {
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId,
+        fromStatus: from,
+        toStatus: to,
+        changedAt,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  };
+
+  for (const pullRequest of PULL_REQUESTS) {
+    const start = at(now, pullRequest.daysAgo, 9);
+    const reviewStart = at(now, pullRequest.daysAgo, 10);
+    const end = new Date(
+      reviewStart.getTime() + pullRequest.reviewMinutes * MINUTE_MS,
+    );
+    const merged = pullRequest.outcome === "merged";
+    const { itemId, runId } = addItem(
+      "feature",
+      merged ? "done" : "canceled",
+      start,
+    );
+    runRepository.update(runId, {
+      result: "succeeded",
+      costUsd: pullRequest.costUsd,
+      activeMs: 25 * MINUTE_MS,
+      fixCount: 0,
+      humanCommitCount: merged ? pullRequest.humanCommits : null,
+      closeReason: pullRequest.closeReason ?? null,
+      ...(pullRequest.lines === undefined
+        ? {}
+        : {
+            changeSummary: summaryOf(pullRequest.lines, pullRequest.cautions),
+          }),
+      finishedAt: reviewStart,
+    });
+    addChange(itemId, runId, "running", "in_review", reviewStart, "pr_created");
+    addChange(
+      itemId,
+      runId,
+      "in_review",
+      merged ? "done" : "canceled",
+      end,
+      merged ? "pr_merged" : "pr_closed",
+    );
+    items.markDeleted(itemId, deletedAt);
+    if (merged) mergedPullRequests.push({ itemId, runId, startedAt: start });
+    if (merged) {
+      const postMergeCi = pullRequest.ciFailed === true ? "failed" : "passed";
+      db.update(runs).set({ postMergeCi }).where(eq(runs.id, runId)).run();
+    }
+    if (pullRequest.defect === true) addDefect(itemId, end);
+  }
+  addLaunchCalls(db, mergedPullRequests);
+
+  for (const daysAgo of FAILED_RUN_DAYS) {
+    const start = at(now, daysAgo, 11);
+    const { itemId, runId } = addItem("feature", "failed", start);
+    runRepository.update(runId, {
+      result: "failed",
+      failureKind: "checks_failed",
+      costUsd: 0.9,
+      activeMs: 12 * MINUTE_MS,
+      finishedAt: new Date(start.getTime() + 12 * MINUTE_MS),
+    });
+    items.markDeleted(itemId, deletedAt);
+  }
+
+  for (const review of REVIEWS) {
+    const start = at(now, review.daysAgo, 13);
+    const { itemId, runId } = addItem("review", "done", start);
+    runRepository.update(runId, {
+      result: "succeeded",
+      costUsd: review.costUsd,
+      activeMs: 6 * MINUTE_MS,
+      finishedAt: new Date(start.getTime() + 6 * MINUTE_MS),
+      reviewReport: reportOf(review),
+      changeSummary: summaryOf(review.lines),
+    });
+    items.markDeleted(itemId, deletedAt);
+    reviewRunIds.push(runId);
+  }
+
+  addHandoffs(db, now, mergedPullRequests, reviewRunIds);
 }

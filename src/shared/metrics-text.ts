@@ -88,8 +88,7 @@ export function reviewWithMustLabel(): string {
 export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";
 
 /**
- * 閉じた PR の、理由ごとの数の行の名前を作る。
- * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ * 閉じた PR の、理由ごとの数の行の名前を作る。`afkctl metrics` が使う。
  *
  * @param reasonLabel 理由の表示名。選んだ理由は `CLOSE_REASON_LABELS`、選んでいないものは `CLOSE_REASON_UNSET_LABEL` にある。
  * @returns 行の名前。
@@ -155,7 +154,7 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 } as const satisfies Record<ChangeFlagGroupKey, string>;
 
 /**
- * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「品質」のタブが、同じ名前で呼ぶ。
+ * 区分の表の見出し。`afkctl metrics` が使う。画面は、分け方を選ぶ1つの表にするので、別の名前で呼ぶ。
  *
  * 括弧の中は、何を数えた表かを言う。PR の表とレビューの表は、数える対象も列も違う。
  */
@@ -293,8 +292,7 @@ export const PRE_PR_REASON_LABELS = {
 } as const satisfies Record<PrePrFailureReason | PrePrSkipReason, string>;
 
 /**
- * PR 前のレビューの、理由ごとの件数の行の名前を作る。
- * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ * PR 前のレビューの、理由ごとの件数の行の名前を作る。`afkctl metrics` が使う。
  *
  * @param outcome 理由の種類。終えられなかった(`failed`)か、見送った(`skipped`)。
  * @param reason 理由。
@@ -345,39 +343,6 @@ export function prePrReviewFindingLabel(
 ): string {
   return `PR 前の ${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
 }
-
-type PrePrAgreementCell = Exclude<
-  keyof PrePrReviewMetrics["agreement"],
-  "pairCount"
->;
-
-/**
- * PR 前と PR 後のレビューの突き合わせの、4つの行。並びと名前を、ここに1つだけ持つ。
- *
- * `cell` は、数字(`agreement`)の鍵である。`afkctl metrics` の表は、行と列の見出しで言い、画面は `label` を行の名前にする。
- * PR 後のレビューは、PR を作った後に、ラベルを付けて頼んだレビューである。どの名前も、その行だけで意味が通る。
- */
-export const PRE_PR_AGREEMENT_ROWS = [
-  {
-    cell: "bothMust",
-    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  },
-  {
-    cell: "preOnlyMust",
-    label: `PR 前だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  },
-  {
-    cell: "postOnlyMust",
-    label: `PR 後だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  },
-  {
-    cell: "neitherMust",
-    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} なし`,
-  },
-] as const satisfies readonly {
-  readonly cell: PrePrAgreementCell;
-  readonly label: string;
-}[];
 
 /**
  * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「費用」のタブが、同じ言葉を使う。

@@ -3,10 +3,8 @@ import {
   sparklineOf,
 } from "@/client/features/stats/lib/line-shape";
 import {
-  FINDING_OUTCOME_ROW_LABELS,
   REVIEW_ROW_LABELS,
   REVIEW_TILE_LABELS,
-  reviewFindingRowLabel,
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
 import { type ShareBar, shareBar } from "@/client/features/stats/lib/share-bar";
@@ -15,7 +13,6 @@ import {
   durationParts,
   durationText,
   NO_VALUE,
-  ratioRowText,
   ratioTile,
   recordedCountValue,
   shortUsdText,
@@ -31,11 +28,7 @@ import {
 } from "@/client/features/stats/lib/stats-chart";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { jstDayStart } from "@/shared/calendar-day";
-import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
-import { FINDING_OUTCOMES } from "@/shared/finding-fix-text";
 import {
-  CLOSE_REASON_UNSET_LABEL,
-  closeReasonRowLabel,
   FAILURE_COUNTS,
   FAILURE_TEXT,
   type FailureCountDef,
@@ -44,23 +37,13 @@ import {
   INTERNAL_ERROR_OTHERS_ID,
   internalErrorRows,
   METRIC_LABELS,
-  PRE_PR_AGREEMENT_ROWS,
-  PRE_PR_FAILURE_REASONS,
   PRE_PR_REVIEW_METRIC_LABELS,
-  PRE_PR_SKIP_REASONS,
-  prePrReasonRowLabel,
-  prePrReviewFindingLabel,
-  prePrReviewWithMustLabel,
   recordingNote,
   REVIEW_METRIC_LABELS,
   SPENDING_KEYS,
   SPENDING_TEXT,
   stopReasonRows,
 } from "@/shared/metrics-text";
-import {
-  mustDepthRows,
-  REVIEW_FINDING_LABELS,
-} from "@/shared/review-report-text";
 
 /** 画面の上に大きく並べる数字1つ。選ぶと、その数の推移が下のグラフに出る。 */
 export type StatTile = {
@@ -100,7 +83,7 @@ export type DetailRow = {
   readonly label: string;
   readonly value: string;
   /** 値の下に引く内訳の棒。同じ分母を分け合う3つ以上の行だけが持つ(`docs/ui/stats.md` の「内訳の棒」)。 */
-  readonly bar?: ShareBar;
+  readonly bar?: ShareBar | undefined;
   /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
   readonly subdued?: boolean;
 };
@@ -182,6 +165,10 @@ const TILE_TEXTS: Readonly<
     label: STAT_LABELS.laterDefects,
     ...ratioTile(metrics.laterDefects, "PR"),
   }),
+  postMergeCiFailures: ({ metrics }) => ({
+    label: STAT_LABELS.postMergeCiFailures,
+    ...ratioTile(metrics.postMergeCiFailures, "PR"),
+  }),
   totalCost: (source) =>
     usdTile(
       SPENDING_TEXT.total,
@@ -199,9 +186,7 @@ const TILE_TEXTS: Readonly<
       REVIEW_METRIC_LABELS.costUsdPerReview,
       metrics.reviews.costUsdPerReview,
     ),
-  reviewCount: ({ metrics }) =>
-    countTile(REVIEW_METRIC_LABELS.count, metrics.reviews.count),
-  // 2つの割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがあるので、明細の「指摘を数えたレビュー」の行が、その数を言う。
+  // 2つの割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがある。
   withoutFindings: ({ metrics }) => ({
     label: REVIEW_TILE_LABELS.withoutFindings,
     ...ratioTile(metrics.reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
@@ -255,306 +240,6 @@ function row(
   bar?: ShareBar,
 ): DetailRow {
   return bar === undefined ? { id, label, value } : { id, label, value, bar };
-}
-
-// 閉じた PR の、理由ごとの数の行。数が 0 の理由は出さない。棒は、閉じた件数に対する割合である。
-function closeReasonRows(metrics: Metrics): DetailRow[] {
-  const counts = metrics.closeReasonCounts;
-  const named = CLOSE_REASONS.map((reason) => ({
-    id: `closeReason.${reason}`,
-    label: CLOSE_REASON_LABELS[reason],
-    count: counts[reason],
-  }));
-  return [
-    ...named,
-    {
-      id: "closeReason.unset",
-      label: CLOSE_REASON_UNSET_LABEL,
-      count: counts.unset,
-    },
-  ]
-    .filter((reason) => reason.count > 0)
-    .map((reason) =>
-      row(
-        reason.id,
-        closeReasonRowLabel(reason.label),
-        String(reason.count),
-        shareBar(reason.count, metrics.closedCount),
-      ),
-    );
-}
-
-// レビューの内訳と、時間の行。レビューがなくても、行は残す。
-// レビューの回数は、大きな数字に出すので、ここには置かない。費用は、「費用」のタブが出す。
-function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
-  return [
-    row(
-      "review.executedCount",
-      REVIEW_ROW_LABELS.executedCount,
-      String(reviews.executedCount),
-    ),
-    row(
-      "review.readOnlyCount",
-      REVIEW_ROW_LABELS.readOnlyCount,
-      String(reviews.readOnlyCount),
-    ),
-    row(
-      "review.activeMsPerReview",
-      REVIEW_METRIC_LABELS.activeMsPerReview,
-      durationText(reviews.activeMsPerReview),
-    ),
-  ];
-}
-
-type MustDepthSource = Pick<
-  Metrics["reviews"],
-  "mustDepthCounts" | "findingCounts"
->;
-
-// `must` の件数の内訳の行。推測のままの指摘を、再現した指摘と同じ1件に見せないために、確かめた深さごとに分ける。
-// 0件の深さも出し、まとまりの高さを一定にする。棒は、`must` の件数に対する割合である。
-function mustDepthStatRows(
-  key: string,
-  prefix: string,
-  { mustDepthCounts, findingCounts }: MustDepthSource,
-): DetailRow[] {
-  return mustDepthRows(mustDepthCounts, prefix !== "").map((depth) =>
-    row(
-      `${key}.must.${depth.key}`,
-      `${prefix}${depth.label}の指摘`,
-      String(depth.count),
-      shareBar(depth.count, findingCounts.must),
-    ),
-  );
-}
-
-// 指摘の件数の行。印ごとの行は、0件でも4つとも出し、まとまりの高さを一定にする。
-// 先頭の「指摘を数えたレビュー」は、大きな数字の2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
-// 2つの割合は、大きな数字に出すので、ここには置かない。
-// 印ごとの行の棒は、指摘の件数に対する割合である。
-function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
-  return [
-    row(
-      "finding.base",
-      REVIEW_ROW_LABELS.findingBase,
-      String(reviews.withoutFindings.denominator),
-    ),
-    row(
-      "finding.total",
-      REVIEW_METRIC_LABELS.findingTotal,
-      String(reviews.findingTotal),
-    ),
-    ...REVIEW_FINDING_LABELS.flatMap((label) => [
-      row(
-        `finding.${label}`,
-        reviewFindingRowLabel(label),
-        String(reviews.findingCounts[label]),
-        shareBar(reviews.findingCounts[label], reviews.findingTotal),
-      ),
-      ...(label === "must" ? mustDepthStatRows("finding", "", reviews) : []),
-    ]),
-  ];
-}
-
-// 元のタスクに渡した指摘の結果の行。先頭は、結果の割合の分母になる、渡した指摘の件数である。
-// 結果ごとの行は、分母に対する割合で書く(`ratioRowText`)。状態なしの行は、画面に出さない。渡した件数との差で分かる。
-// 結果ごとの行の棒は、渡した件数に対する割合である。状態なしの分は、棒にならないので、棒の合計は溝に満たないことがある。
-// 渡した指摘がなくても、行は残す。
-function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
-  const { handedOffCount, counts } = reviews.findingOutcomes;
-  return [
-    row(
-      "findingOutcome.base",
-      REVIEW_METRIC_LABELS.findingHandedOffCount,
-      String(handedOffCount),
-    ),
-    ...FINDING_OUTCOMES.flatMap((outcome) =>
-      outcome === "undetermined"
-        ? []
-        : [
-            row(
-              `findingOutcome.${outcome}`,
-              FINDING_OUTCOME_ROW_LABELS[outcome],
-              ratioRowText({
-                numerator: counts[outcome],
-                denominator: handedOffCount,
-              }),
-              shareBar(counts[outcome], handedOffCount),
-            ),
-          ],
-    ),
-  ];
-}
-
-// PR 前のレビューの、結果の行。理由ごとの行は、数が 0 でない理由だけを、結果の直後に並べる(閉じた理由の行と同じ)。
-// 1回あたりの費用は、「費用」のタブが出す。
-function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
-  const { outcomeCounts, failureReasonCounts, skipReasonCounts } = prePr;
-  return [
-    row(
-      "prePr.reviewed",
-      PRE_PR_REVIEW_METRIC_LABELS.reviewed,
-      String(outcomeCounts.reviewed),
-    ),
-    row(
-      "prePr.failed",
-      PRE_PR_REVIEW_METRIC_LABELS.failed,
-      String(outcomeCounts.failed),
-    ),
-    ...PRE_PR_FAILURE_REASONS.filter(
-      (reason) => failureReasonCounts[reason] > 0,
-    ).map((reason) =>
-      row(
-        `prePr.failure.${reason}`,
-        prePrReasonRowLabel("failed", reason),
-        String(failureReasonCounts[reason]),
-      ),
-    ),
-    row(
-      "prePr.skipped",
-      PRE_PR_REVIEW_METRIC_LABELS.skipped,
-      String(outcomeCounts.skipped),
-    ),
-    ...PRE_PR_SKIP_REASONS.filter((reason) => skipReasonCounts[reason] > 0).map(
-      (reason) =>
-        row(
-          `prePr.skip.${reason}`,
-          prePrReasonRowLabel("skipped", reason),
-          String(skipReasonCounts[reason]),
-        ),
-    ),
-  ];
-}
-
-// PR 前のレビューの指摘の行。先頭は、2つの割合の分母になる、指摘を数えたレビューの数である。
-// 印ごとの行は、0件でも4つとも出し、まとまりの高さを一定にする。棒は、PR 前のレビューの指摘の件数に対する割合である。
-function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
-  return [
-    row(
-      "prePr.finding.base",
-      PRE_PR_REVIEW_METRIC_LABELS.findingBase,
-      String(prePr.withMust.denominator),
-    ),
-    row(
-      "prePr.finding.withoutFindings",
-      PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
-      ratioRowText(prePr.withoutFindings),
-    ),
-    row(
-      "prePr.finding.withMust",
-      prePrReviewWithMustLabel(),
-      ratioRowText(prePr.withMust),
-    ),
-    ...REVIEW_FINDING_LABELS.flatMap((label) => [
-      row(
-        `prePr.finding.${label}`,
-        prePrReviewFindingLabel(label),
-        String(prePr.findingCounts[label]),
-        shareBar(prePr.findingCounts[label], prePr.findingTotal),
-      ),
-      ...(label === "must"
-        ? mustDepthStatRows("prePr.finding", "PR 前の ", prePr)
-        : []),
-    ]),
-  ];
-}
-
-// PR 前と PR 後のレビューの突き合わせの行。先頭は、数えた組の数で、4つの行は、その数を分母にした割合で書く(`ratioRowText`)。
-// 4つの行の棒は、組の数に対する割合である。
-// 組がなくても、行は残す。
-function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
-  const { agreement } = prePr;
-  return [
-    row(
-      "prePr.agreement.pairCount",
-      PRE_PR_REVIEW_METRIC_LABELS.pairCount,
-      String(agreement.pairCount),
-    ),
-    ...PRE_PR_AGREEMENT_ROWS.map(({ cell, label }) =>
-      row(
-        `prePr.agreement.${cell}`,
-        label,
-        ratioRowText({
-          numerator: agreement[cell],
-          denominator: agreement.pairCount,
-        }),
-        shareBar(agreement[cell], agreement.pairCount),
-      ),
-    ),
-  ];
-}
-
-// 終わった PR の件数と、その内訳の行。閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
-function pullRequestRows(metrics: Metrics): DetailRow[] {
-  return [
-    row(
-      "pullRequestCount",
-      METRIC_LABELS.pullRequestCount,
-      String(metrics.pullRequestCount),
-    ),
-    row("mergedCount", METRIC_LABELS.mergedCount, String(metrics.mergedCount)),
-    row(
-      "mergedWithoutHumanCommits",
-      METRIC_LABELS.mergedWithoutHumanCommits,
-      ratioRowText(metrics.mergedWithoutHumanCommits),
-    ),
-    row("closedCount", METRIC_LABELS.closedCount, String(metrics.closedCount)),
-    ...(metrics.closedCount > 0 ? closeReasonRows(metrics) : []),
-  ];
-}
-
-/**
- * 「品質」のタブの明細を、2つの列に分けて作る。上の大きな数字に出さない数字が並ぶ。
- *
- * 左の列は、PR とレビューの数と、渡した指摘のその後である。右の列は、マージの後と、レビューが見つけた指摘である。
- * 「指摘の結果」は、元のタスクに渡した指摘のその後で、割合の分母は渡した指摘の件数である。
- * 「PR 前のレビュー」の3つのまとまりは、PR 前のレビューを一度も記録していない期間も、行を残す。理由ごとの行だけは、数が 0 でない理由に限る。
- * レビューがなくても、行をすべて残す。
- *
- * @param metrics 期間の数字。
- * @returns 左の列と右の列。
- */
-export function qualityDetails(metrics: Metrics): DetailColumns {
-  return [
-    [
-      { id: "pullRequests", title: "PR", rows: pullRequestRows(metrics) },
-      { id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) },
-      {
-        id: "findingOutcomes",
-        title: "指摘の結果",
-        rows: findingOutcomeRows(metrics.reviews),
-      },
-      {
-        id: "prePrReviews",
-        title: "PR 前のレビュー",
-        rows: prePrReviewRows(metrics.prePrReviews),
-      },
-    ],
-    [
-      {
-        id: "afterMerge",
-        title: "マージの後",
-        rows: [
-          row(
-            "postMergeCiFailures",
-            METRIC_LABELS.postMergeCiFailures,
-            ratioRowText(metrics.postMergeCiFailures),
-          ),
-        ],
-      },
-      { id: "findings", title: "指摘", rows: findingRows(metrics.reviews) },
-      {
-        id: "prePrFindings",
-        title: "PR 前のレビューの指摘",
-        rows: prePrFindingRows(metrics.prePrReviews),
-      },
-      {
-        id: "prePrAgreement",
-        title: "PR 前と PR 後の突き合わせ",
-        rows: prePrAgreementRows(metrics.prePrReviews),
-      },
-    ],
-  ];
 }
 
 /**

@@ -5,6 +5,8 @@ import {
   durationParts,
   durationText,
   NO_VALUE,
+  ratioBar,
+  ratioParts,
   ratioRowText,
   ratioShortText,
   ratioTile,
@@ -112,6 +114,34 @@ describe("ratioShortText", () => {
       expect(ratioShortText(ratio)).toBe(text);
     },
   );
+});
+
+describe("ratioParts", () => {
+  test.each([
+    ["nothing counted", { numerator: 0, denominator: 0 }, "—", undefined],
+    ["a small base", { numerator: 2, denominator: 3 }, "2 / 3", undefined],
+    ["a large base", { numerator: 8, denominator: 12 }, "67%", "8 / 12"],
+  ])(
+    "tells the counts apart from the percentage (%s)",
+    (_case, ratio, text, counts) => {
+      expect(ratioParts(ratio)).toEqual({ text, counts });
+    },
+  );
+});
+
+describe("ratioBar", () => {
+  test("draws the share behind a percentage", () => {
+    expect(ratioBar({ numerator: 3, denominator: 12 })).toEqual({
+      percent: 25,
+    });
+  });
+
+  test.each([
+    ["nothing counted", { numerator: 0, denominator: 0 }],
+    ["a small base", { numerator: 1, denominator: 1 }],
+  ])("draws nothing that would look surer than it is (%s)", (_case, ratio) => {
+    expect(ratioBar(ratio)).toBeUndefined();
+  });
 });
 
 describe("durationText", () => {

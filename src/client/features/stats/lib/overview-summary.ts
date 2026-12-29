@@ -1,6 +1,7 @@
 import { reviewWithMustTileLabel } from "@/client/features/stats/lib/review-labels";
 import { shareBar } from "@/client/features/stats/lib/share-bar";
 import {
+  ratioBar,
   ratioRowText,
   ratioShortText,
   shortUsdText,
@@ -40,7 +41,7 @@ function shareRow(id: string, label: string, ratio: Ratio): DetailRow {
     id,
     label,
     value: ratioShortText(ratio),
-    bar: shareBar(ratio.numerator, ratio.denominator),
+    bar: ratioBar(ratio),
   };
 }
 
@@ -98,7 +99,7 @@ function failureRows(metrics: Metrics): readonly DetailRow[] {
       id: "stoppedRuns",
       label: STAT_LABELS.stoppedRuns,
       value: ratioRowText(stoppedRuns),
-      bar: shareBar(stoppedRuns.numerator, stoppedRuns.denominator),
+      bar: ratioBar(stoppedRuns),
     },
     ...[FAILURE_COUNTS.internalErrors, FAILURE_COUNTS.unexpectedStops].map(
       ({ id, label, of }) => ({

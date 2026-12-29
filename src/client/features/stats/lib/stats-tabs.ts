@@ -13,7 +13,6 @@ import {
   costDetails,
   type DetailColumns,
   failureDetails,
-  qualityDetails,
   type StatTile,
   statTile,
 } from "@/client/features/stats/lib/stats-view";
@@ -104,6 +103,7 @@ export type StatsTabView = {
 };
 
 // タブごとの、大きな数字の並びと、明細。並びの先頭が、選んでいないときの、推移に出す数になる。
+// 明細のないタブは、大きな数字と推移の下に、タブごとの節だけを置く(`docs/ui/stats.md` の「並び」)。
 const TAB_DEFS: Readonly<
   Record<
     StatsTab,
@@ -118,8 +118,13 @@ const TAB_DEFS: Readonly<
     details: () => [],
   },
   quality: {
-    metrics: ["laterDefects", "withMust", "withoutFindings", "reviewCount"],
-    details: qualityDetails,
+    metrics: [
+      "laterDefects",
+      "postMergeCiFailures",
+      "withMust",
+      "withoutFindings",
+    ],
+    details: () => [],
   },
   costs: {
     metrics: ["totalCost", "costUsdPerMerge", "costUsdPerReview"],

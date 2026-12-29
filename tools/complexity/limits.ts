@@ -107,5 +107,4 @@ export const RECORDED: RecordedComplexity = {
   "tools/prompt-budget/registration.ts": [21],
   "tools/run-queue/queue.ts": [18],
   "tools/showcase/revisions.ts": [17],
-  "tools/showcase/stats-fixtures.ts": [18],
 };

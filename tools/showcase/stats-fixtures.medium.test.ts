@@ -126,6 +126,53 @@ describe("seedStatsHistory", () => {
     ).toHaveLength(0);
   });
 
+  test("spreads the merges over every size, with the defects only in large ones", () => {
+    const { bySize } = computeMetrics(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+    ).byChange.pullRequests;
+
+    expect(
+      Object.entries(bySize).map(([size, group]) => [
+        size,
+        group.mergedCount,
+        group.laterDefects.numerator,
+      ]),
+    ).toEqual([
+      ["under_50", 2, 0],
+      ["50_to_199", 3, 0],
+      ["200_to_499", 2, 0],
+      ["500_or_more", 3, 2],
+      ["unrecorded", 1, 0],
+    ]);
+  });
+
+  test("marks some of the merges as changes that need caution", () => {
+    const { byFlag } = computeMetrics(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+    ).byChange.pullRequests;
+
+    expect([byFlag.flagged.mergedCount, byFlag.unflagged.mergedCount]).toEqual([
+      4, 6,
+    ]);
+  });
+
+  test("gives the reviews the size of the change that they read", () => {
+    const { bySize } = computeMetrics(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+    ).byChange.reviews;
+
+    expect(Object.values(bySize).map((group) => group.count)).toEqual([
+      2, 3, 3, 3, 0,
+    ]);
+  });
+
+  test("lets the CI of one merge fail", () => {
+    expect(computeMetrics(read()).postMergeCiFailures).toEqual({
+      numerator: 1,
+      denominator: 11,
+    });
+  });
+
   test("hands off eight findings of the added reviews", () => {
     expect(
       createSqliteMetricsSource(db).read({ since: null, until: null }, "full")
