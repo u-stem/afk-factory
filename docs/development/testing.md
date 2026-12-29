@@ -577,6 +577,29 @@ NODE_ENV=production PORT=23999 \
   - 数字の前後のスペース（次の「数と助数詞のスペース」の検査が持つ）
   - `docs/development/writing.md` の「機械で確かめないこと」
 
+## 画面の文の言葉
+
+`tools/doc-check/screen-words.medium.test.ts` が、画面と GitHub に出す文を確かめる。
+前の言い方が残っていれば、落ちる。
+
+- 決まりの本文は、`docs/development/writing.md` の「画面の文言」にある
+- 使わない言い方と、代わりに書く言葉の表は、`tools/doc-check/screen-words.ts` にある
+  - 言い方ごとの悪い例と良い例は、`screen-words.small.test.ts` が固定する
+- 読むものは、`src/client/`、`src/shared/`、`src/server/` の下の ts と tsx である
+  - Bun の変換でコメントを除いてから読む
+  - テストと、エージェントだけに渡す文のファイルは読まない
+- `src/cli/` は、まだ読まない
+  - `afkctl` だけが出す文に、前の言い方が多く残っているためである
+  - その文を直したら、読むものに加える
+- 失敗は、パスと、文と、代わりに書く言葉で示す
+- 許すものは、テストの中の許可リストに、理由と一緒に置く
+  - ファイルごと読まないものと、文を1つずつ許すものに分ける
+  - 許した文がなくなったら、テストが落ちて知らせる
+- 確かめないもの
+  - 表にない言い方
+  - 別の意味でもよく使う言い方（「答える」「書き直す」など）
+  - 読点、句点、文の長さ
+
 ## 数と助数詞のスペース
 
 `tools/doc-check/digit-unit-spacing.medium.test.ts` が、数と助数詞の間にスペースがないことを確かめる。

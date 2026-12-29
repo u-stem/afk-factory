@@ -198,7 +198,7 @@ function cannotStartText(
     )
     .join("と、");
   // 要件と設計は、上限の全部の分がなくても、狭めた額で始まる。要るのは、後の工程の分だけである。
-  return `1回の実行の上限が${now}では、${name}を始められません。${others}後の工程の分を残すため、${needed}${short.at(-1)?.exclusive === true ? "要ります" : "が要ります"}。`;
+  return `1回の実行の上限が${now}では、${name}を始められません。${others}後の工程の分を残すため、${needed}${short.at(-1)?.exclusive === true ? "必要です" : "が必要です"}。`;
 }
 
 /**

@@ -86,7 +86,7 @@ test("a limit of one run that is too small for a stage is told before it is save
   await budget.fill("2");
 
   const said =
-    "1回の実行の上限が2米ドルでは、設計の反証を始められません。反論への答えと後の工程の分を残すため、3.5米ドル以上が要ります。";
+    "1回の実行の上限が2米ドルでは、設計の反証を始められません。反論への答えと後の工程の分を残すため、3.5米ドル以上が必要です。";
   // 「1回の実行の上限」の行と、その工程の行の、両方に出る。
   await expect(page.getByText(said)).toHaveCount(2);
 });
