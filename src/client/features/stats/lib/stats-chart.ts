@@ -8,7 +8,10 @@ import {
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
 import { durationText, usdText } from "@/client/features/stats/lib/stat-format";
-import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
+import {
+  NO_STOPPED_RUNS_TEXT,
+  STAT_LABELS,
+} from "@/client/features/stats/lib/stat-labels";
 import type { MetricsSeries } from "@/shared/api-types";
 import { JST_TIME_ZONE, jstDayNoon, jstDayStart } from "@/shared/calendar-day";
 import { formatDate } from "@/shared/date-format";
@@ -341,16 +344,19 @@ const TREND_DEFS: Readonly<
     caption: "区切りごとの費用の合計",
     empty: "この期間に費用はかかっていません。",
   },
+  // 棒の高さを止まった数だけにする訳は、後からの不具合と同じである。始めた実行まで積むと、止まった分が埋もれる。
   stoppedRuns: {
-    form: "bars",
-    unit: "count",
-    total: (metrics) => metrics.stoppedRuns.denominator,
-    accent: (metrics) => metrics.stoppedRuns.numerator,
-    totalName: "始めた実行",
-    accentName: STAT_LABELS.stoppedRuns,
-    restName: "そのほかの実行",
-    caption: "区切りごとに始めた実行の数",
-    empty: "この期間に始めた実行はありません。",
+    form: "single",
+    value: (metrics) => metrics.stoppedRuns.numerator,
+    text: (metrics) => `${metrics.stoppedRuns.numerator}件`,
+    name: STAT_LABELS.stoppedRuns,
+    support: {
+      name: "始めた実行",
+      suffix: "件",
+      of: (metrics) => metrics.stoppedRuns.denominator,
+    },
+    caption: "区切りごとに始めた実行のうち、止まった実行の数",
+    empty: () => NO_STOPPED_RUNS_TEXT,
   },
   medianMsInReview: {
     form: "line",
@@ -736,7 +742,7 @@ function lineModel(
  *
  * 数(`metric`)が、棒にするか折れ線にするかと、縦軸の単位と、周りの文を決める。
  * - 割合と費用の合計は、2つの部分を積む棒にする。棒の高さは分母(費用の合計)、下の部分(アクセント色)は分子(実装)、上の部分(灰色)は残りである
- * - 失敗の件数、後からの不具合、マージ後の CI 失敗は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
+ * - 失敗の件数、止まった実行、後からの不具合、マージ後の CI 失敗は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
  * - 時間の中央値と、1件あたりの費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
  *
  * @param series 区切りごとの数字。古い順。

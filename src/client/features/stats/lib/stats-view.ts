@@ -6,11 +6,9 @@ import {
   REVIEW_TILE_LABELS,
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
-import { type ShareBar, shareBar } from "@/client/features/stats/lib/share-bar";
+import type { ShareBar } from "@/client/features/stats/lib/share-bar";
 import {
-  averageText,
   durationParts,
-  durationText,
   NO_VALUE,
   ratioTile,
   recordedCountValue,
@@ -28,17 +26,10 @@ import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { jstDayStart } from "@/shared/calendar-day";
 import {
   FAILURE_COUNTS,
-  FAILURE_TEXT,
   type FailureCountDef,
-  failureEmptyText,
-  type FailureRow,
-  INTERNAL_ERROR_OTHERS_ID,
-  internalErrorRows,
   METRIC_LABELS,
-  recordingNote,
   REVIEW_METRIC_LABELS,
   SPENDING_TEXT,
-  stopReasonRows,
 } from "@/shared/metrics-text";
 
 /** 画面の上に大きく並べる数字1つ。選ぶと、その数の推移が下のグラフに出る。 */
@@ -73,34 +64,18 @@ function sparklineFor(
   return sparklineOf(trendValues(series, id), trendFormOf(id));
 }
 
-/** 明細の1行。 */
-export type DetailRow = {
+/** 箱に収めた、名前と値の1行(`BoxedRows`)。 */
+export type BoxedRow = {
   readonly id: string;
   readonly label: string;
   readonly value: string;
-  /** 値の下に引く内訳の棒。同じ分母を分け合う3つ以上の行だけが持つ(`docs/ui/stats.md` の「内訳の棒」)。 */
+  /** 値の横に、小さく添える文字(割合か回数)。なければ undefined。 */
+  readonly note?: string | undefined;
+  /** 文字の下に引く棒(`docs/ui/stats.md` の「内訳の棒」)。引かなければ undefined。 */
   readonly bar?: ShareBar | undefined;
   /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
   readonly subdued?: boolean;
 };
-
-/** 箱に収めた行(`BoxedRows`)。明細の行に、値の横の小さな文字を足せる。 */
-export type BoxedRow = DetailRow & {
-  /** 値の横に、小さく添える文字(割合か回数)。なければ undefined。 */
-  readonly note?: string | undefined;
-};
-
-/** 明細の、同じ種類の数字のまとまり。 */
-export type DetailGroup = {
-  readonly id: string;
-  readonly title: string;
-  readonly rows: readonly DetailRow[];
-  /** 行がないときに、行の代わりに出す文。行があれば undefined。いつも行を残すまとまりは持たない。 */
-  readonly emptyText?: string | undefined;
-};
-
-/** 明細の列。広い幅では、列を左から並べる。列の中は、まとまりを上から並べる。 */
-export type DetailColumns = readonly (readonly DetailGroup[])[];
 
 /** 大きな数字を作る材料。 */
 type TileSource = {
@@ -125,14 +100,8 @@ function usdTile(label: string, usd: number | null, detail?: string): TileText {
 function failureTile(
   { label, of }: FailureCountDef,
   metrics: Metrics,
-  now: Date,
 ): TileText {
-  const recorded = of(metrics);
-  return {
-    label,
-    value: recordedCountValue(recorded),
-    detail: recordingNote(recorded, now),
-  };
+  return { label, value: recordedCountValue(of(metrics)), detail: undefined };
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -150,7 +119,7 @@ function costPerDayText({ metrics, series }: TileSource): string | undefined {
 
 // 数の鍵ごとの、名前、値、小さな行。
 const TILE_TEXTS: Readonly<
-  Record<TrendMetricId, (source: TileSource, now: Date) => TileText>
+  Record<TrendMetricId, (source: TileSource) => TileText>
 > = {
   mergedCount: ({ metrics }) =>
     countTile(
@@ -203,10 +172,10 @@ const TILE_TEXTS: Readonly<
     label: STAT_LABELS.stoppedRuns,
     ...ratioTile(metrics.stoppedRuns, "実行"),
   }),
-  internalErrors: ({ metrics }, now) =>
-    failureTile(FAILURE_COUNTS.internalErrors, metrics, now),
-  unexpectedStops: ({ metrics }, now) =>
-    failureTile(FAILURE_COUNTS.unexpectedStops, metrics, now),
+  internalErrors: ({ metrics }) =>
+    failureTile(FAILURE_COUNTS.internalErrors, metrics),
+  unexpectedStops: ({ metrics }) =>
+    failureTile(FAILURE_COUNTS.unexpectedStops, metrics),
   medianMsInReview: ({ metrics }) => ({
     label: METRIC_LABELS.medianMsInReview,
     value: durationParts(metrics.medianMsInReview),
@@ -222,124 +191,12 @@ const TILE_TEXTS: Readonly<
  *
  * @param id 数の鍵。
  * @param source 期間の数字と、区切りごとの数字。後ろは、値の下の小さな推移に使う。
- * @param now 今の時刻。日付に年を書くかを決める。
  * @returns 大きな数字。
  */
-export function statTile(
-  id: TrendMetricId,
-  source: TileSource,
-  now: Date,
-): StatTile {
+export function statTile(id: TrendMetricId, source: TileSource): StatTile {
   return {
     id,
-    ...TILE_TEXTS[id](source, now),
+    ...TILE_TEXTS[id](source),
     sparkline: sparklineFor(source.series, id),
   };
-}
-
-function row(
-  id: string,
-  label: string,
-  value: string,
-  bar?: ShareBar,
-): DetailRow {
-  return bar === undefined ? { id, label, value } : { id, label, value, bar };
-}
-
-// 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。上位に入らなかった内部エラーをまとめた行は、控えめに出す。
-function failureRows(
-  key: string,
-  rows: readonly FailureRow[],
-  total: number,
-): DetailRow[] {
-  return rows.map(({ id, label, count }) => ({
-    ...row(`${key}.${id}`, label, `${count}件`, shareBar(count, total)),
-    subdued: id === INTERNAL_ERROR_OTHERS_ID,
-  }));
-}
-
-// タスクの登録から PR までの流れの行。どこで時間と手間がかかったかを見せる。
-function flowRows(metrics: Metrics): DetailRow[] {
-  return [
-    row(
-      "medianMsToPullRequest",
-      METRIC_LABELS.medianMsToPullRequest,
-      durationText(metrics.medianMsToPullRequest),
-    ),
-    row(
-      "averageFixCount",
-      METRIC_LABELS.averageFixCount,
-      averageText(metrics.averageFixCount),
-    ),
-    row("retryCount", METRIC_LABELS.retryCount, String(metrics.retryCount)),
-    row(
-      "activeMsPerMerge",
-      METRIC_LABELS.activeMsPerMerge,
-      durationText(metrics.activeMsPerMerge),
-    ),
-  ];
-}
-
-/**
- * 「失敗」のタブの明細を、2つの列に分けて作る。
- *
- * 左の列は、作業の失敗か停止の理由と、PR までの流れ、右の列は、内部エラーの場所と種類である。理由と種類は、多い順に並べる。
- * 数えたものがない期間は、理由と種類の行の代わりに1文を出す。
- *
- * @param metrics 期間の数字。
- * @param now 今の時刻。日付に年を書くかを決める。
- * @returns 左の列と右の列。
- */
-export function failureDetails(metrics: Metrics, now: Date): DetailColumns {
-  const { stoppedRunCount, internalErrors } = FAILURE_COUNTS;
-  const stopped = stoppedRunCount.of(metrics);
-  const errors = internalErrors.of(metrics);
-  const reasons = stopReasonRows(metrics.stopReasons.counts);
-  const errorRows = internalErrorRows(metrics.internalErrorGroups);
-  return [
-    [
-      {
-        id: "stopReasons",
-        title: FAILURE_TEXT.stopReasons,
-        ...(reasons.length === 0
-          ? {
-              rows: [],
-              emptyText: failureEmptyText(stoppedRunCount.label, stopped, now),
-            }
-          : {
-              rows: [
-                ...failureRows(
-                  "stopReason",
-                  reasons,
-                  metrics.stoppedRuns.numerator,
-                ),
-                row(
-                  "stopReason.awaitedInput",
-                  FAILURE_TEXT.awaitedInput,
-                  `${metrics.stopReasons.awaitedInputCount}件`,
-                ),
-              ],
-            }),
-      },
-      { id: "flow", title: "流れ", rows: flowRows(metrics) },
-    ],
-    [
-      {
-        id: "internalErrorGroups",
-        title: FAILURE_TEXT.internalErrorGroups,
-        ...(errorRows.length === 0
-          ? {
-              rows: [],
-              emptyText: failureEmptyText(internalErrors.label, errors, now),
-            }
-          : {
-              rows: failureRows(
-                "internalError",
-                errorRows,
-                errorRows.reduce((sum, { count }) => sum + count, 0),
-              ),
-            }),
-      },
-    ],
-  ];
 }

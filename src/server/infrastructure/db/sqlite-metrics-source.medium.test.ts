@@ -445,6 +445,41 @@ describe("createSqliteMetricsSource", () => {
     ]);
   });
 
+  // 要件か設計を書いて人の承認を待つ一時停止は、決めたとおりの流れである。止まった実行に数えると、
+  // 承認の門を使うほど、止まった割合が上がる。
+  test.each(["requirements_written", "design_written"])(
+    "leaves out the pause that waits for the approval (%s)",
+    (reason) => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded" });
+      addChange("item-a", "run-1", {
+        from: "running",
+        to: "paused",
+        at: INSIDE,
+        reason,
+        actor: "factory",
+      });
+
+      expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
+    },
+  );
+
+  test("keeps a run that the factory also paused for another reason", () => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded" });
+    for (const reason of ["design_written", "factory_stopped"]) {
+      addChange("item-a", "run-1", {
+        from: "running",
+        to: "paused",
+        at: INSIDE,
+        reason,
+        actor: "factory",
+      });
+    }
+
+    expect(read().startedRuns).toEqual([startedRun("succeeded", true)]);
+  });
+
   test("counts the retries in the period", () => {
     addItem("item-a");
     addChange("item-a", null, {

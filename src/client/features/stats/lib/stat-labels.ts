@@ -11,3 +11,6 @@ export const STAT_LABELS = {
   postMergeCiFailures: "マージ後の CI 失敗",
   stoppedRuns: "止まった実行",
 } as const;
+
+/** 止まった実行がない期間に、推移と、理由の箱の、どちらにも出す文。 */
+export const NO_STOPPED_RUNS_TEXT = `この期間に${STAT_LABELS.stoppedRuns}はありません。`;

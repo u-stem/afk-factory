@@ -10,13 +10,10 @@ import {
   type StatsPeriod,
 } from "@/client/features/stats/lib/stats-period";
 import {
-  type DetailColumns,
-  failureDetails,
   type StatTile,
   statTile,
 } from "@/client/features/stats/lib/stats-view";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
-import { jstDayNoon } from "@/shared/calendar-day";
 import { FAILURE_TEXT, SPENDING_TEXT } from "@/shared/metrics-text";
 
 /** 統計の画面のタブ。 */
@@ -98,46 +95,26 @@ export type StatsTabView = {
   /** 推移の節の見出し。 */
   readonly chartTitle: string;
   readonly chart: TrendModel;
-  readonly details: DetailColumns;
 };
 
-// タブごとの、大きな数字の並びと、明細。並びの先頭が、選んでいないときの、推移に出す数になる。
-// 明細のないタブは、大きな数字と推移の下に、タブごとの節だけを置く(`docs/ui/stats.md` の「並び」)。
-const TAB_DEFS: Readonly<
-  Record<
-    StatsTab,
-    {
-      readonly metrics: readonly [TrendMetricId, ...TrendMetricId[]];
-      readonly details: (metrics: Stats["metrics"], now: Date) => DetailColumns;
-    }
-  >
+// タブごとの、大きな数字の並び。並びの先頭が、選んでいないときの、推移に出す数になる。
+const TAB_METRICS: Readonly<
+  Record<StatsTab, readonly [TrendMetricId, ...TrendMetricId[]]>
 > = {
-  overview: {
-    metrics: ["mergedCount", "mergedUntouched", "laterDefects", "totalCost"],
-    details: () => [],
-  },
-  quality: {
-    metrics: [
-      "laterDefects",
-      "postMergeCiFailures",
-      "withMust",
-      "withoutFindings",
-    ],
-    details: () => [],
-  },
-  costs: {
-    metrics: ["totalCost", "costUsdPerMerge", "costUsdPerReview"],
-    details: () => [],
-  },
-  failures: {
-    metrics: [
-      "stoppedRuns",
-      "internalErrors",
-      "unexpectedStops",
-      "medianMsInReview",
-    ],
-    details: failureDetails,
-  },
+  overview: ["mergedCount", "mergedUntouched", "laterDefects", "totalCost"],
+  quality: [
+    "laterDefects",
+    "postMergeCiFailures",
+    "withMust",
+    "withoutFindings",
+  ],
+  costs: ["totalCost", "costUsdPerMerge", "costUsdPerReview"],
+  failures: [
+    "stoppedRuns",
+    "internalErrors",
+    "unexpectedStops",
+    "medianMsInReview",
+  ],
 };
 
 /**
@@ -153,29 +130,26 @@ export function resolveTrendMetric(
   tab: StatsTab,
   chosen: TrendMetricId | undefined,
 ): TrendMetricId {
-  const { metrics } = TAB_DEFS[tab];
+  const metrics = TAB_METRICS[tab];
   return metrics.find((id) => id === chosen) ?? metrics[0];
 }
 
 /**
- * タブの本文のうち、大きな数字、推移、明細を作る。どのタブも、枠が読んだ同じ数字を、別の組で見せる。
+ * タブの本文のうち、大きな数字と推移を作る。どのタブも、枠が読んだ同じ数字を、別の組で見せる。
  *
  * @param tab 開くタブ。
  * @param stats 枠のルートが読んだ数字。
  * @param metric 推移に出す数。`resolveTrendMetric` で決めたもの。
- * @returns 大きな数字、推移の見出しとグラフの形、明細。
+ * @returns 大きな数字と、推移の見出しとグラフの形。
  */
 export function statsTabView(
   tab: StatsTab,
   stats: Stats,
   metric: TrendMetricId,
 ): StatsTabView {
-  const def = TAB_DEFS[tab];
-  const now = jstDayNoon(stats.range.until);
   return {
-    tiles: def.metrics.map((id) => statTile(id, stats, now)),
+    tiles: TAB_METRICS[tab].map((id) => statTile(id, stats)),
     chartTitle: trendTitle(stats.series.by),
     chart: trendModel(stats.series, stats.range.until, metric),
-    details: def.details(stats.metrics, now),
   };
 }

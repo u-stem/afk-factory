@@ -4,17 +4,18 @@ import {
   ratioBar,
   ratioRowText,
   ratioShortText,
+  recordedCountValue,
   shortUsdText,
+  valueText,
 } from "@/client/features/stats/lib/stat-format";
 import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
-import type { DetailRow } from "@/client/features/stats/lib/stats-view";
+import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import type { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import type { Metrics } from "@/shared/api-types";
 import {
   CHANGE_SIZE_LABELS,
   FAILURE_COUNTS,
   FAILURE_TEXT,
-  recordedCountText,
   SPENDING_TEXT,
 } from "@/shared/metrics-text";
 
@@ -23,7 +24,7 @@ export type OverviewSummary = {
   /** 詳しい数字があるタブ。 */
   readonly tab: Exclude<keyof typeof STATS_TAB_PATHS, "overview">;
   readonly title: string;
-  readonly rows: readonly DetailRow[];
+  readonly rows: readonly BoxedRow[];
 };
 
 type Ratio = Metrics["laterDefects"];
@@ -36,7 +37,7 @@ function addRatios(ratios: readonly Ratio[]): Ratio {
 }
 
 // 割合の行。名前が長いので、割合だけを書く。数は、詳しいタブが出す。
-function shareRow(id: string, label: string, ratio: Ratio): DetailRow {
+function shareRow(id: string, label: string, ratio: Ratio): BoxedRow {
   return {
     id,
     label,
@@ -47,7 +48,7 @@ function shareRow(id: string, label: string, ratio: Ratio): DetailRow {
 
 // 後からの不具合は、変更の大きさで2つに分ける。大きい変更に偏るかどうかが、変更を分けるかの判断になるため。
 // 大きさの記録がない PR は、どちらにも数えない。
-function qualityRows(metrics: Metrics): readonly DetailRow[] {
+function qualityRows(metrics: Metrics): readonly BoxedRow[] {
   const { bySize } = metrics.byChange.pullRequests;
   return [
     shareRow(
@@ -69,7 +70,7 @@ function qualityRows(metrics: Metrics): readonly DetailRow[] {
 }
 
 // 調査は額が小さく、監査も調べる作業なので、1行にまとめる。
-function costRows({ spending }: Metrics): readonly DetailRow[] {
+function costRows({ spending }: Metrics): readonly BoxedRow[] {
   const { byWork, totalUsd } = spending;
   const names = SPENDING_TEXT.byWork;
   return [
@@ -92,7 +93,7 @@ function costRows({ spending }: Metrics): readonly DetailRow[] {
   }));
 }
 
-function failureRows(metrics: Metrics): readonly DetailRow[] {
+function failureRows(metrics: Metrics): readonly BoxedRow[] {
   const { stoppedRuns } = metrics;
   return [
     {
@@ -105,7 +106,7 @@ function failureRows(metrics: Metrics): readonly DetailRow[] {
       ({ id, label, of }) => ({
         id,
         label,
-        value: recordedCountText(of(metrics)),
+        value: valueText(recordedCountValue(of(metrics))),
       }),
     ),
   ];

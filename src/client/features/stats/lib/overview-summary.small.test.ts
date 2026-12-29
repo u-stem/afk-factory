@@ -87,7 +87,7 @@ describe("overviewSummaries", () => {
   test("tells how many runs stopped and how many errors there were", () => {
     expect(rowsOf(FULL, "failures")).toEqual([
       ["止まった実行", "12%（60 / 513）", shareBar(60, 513)],
-      ["内部エラー", "2件以上", undefined],
+      ["内部エラー", "2件", undefined],
       ["予期しない停止", "記録なし", undefined],
     ]);
   });

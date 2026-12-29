@@ -477,36 +477,32 @@ describe("trendModel of the stopped runs", () => {
     ],
   };
 
-  test("sizes a bar by the runs that started", () => {
-    expect(barsOf(series, "stoppedRuns").bars.map((bar) => bar?.total)).toEqual(
-      [3, 0],
-    );
-  });
-
-  test("puts the runs that stopped in the accent part", () => {
-    const bar = barsOf(series, "stoppedRuns").bars[0];
-    expect([bar?.accent, bar?.rest]).toEqual([1, 2]);
-  });
-
-  test("writes the two lines of the tooltip", () => {
-    expect(trendModel(series, TODAY, "stoppedRuns").buckets[0]?.lines).toEqual([
-      { name: "始めた実行", value: "3" },
-      { name: "止まった実行", value: "1" },
+  test("sizes a bar by the runs that stopped, in one color", () => {
+    expect(
+      barsOf(series, "stoppedRuns").bars.map((bar) => [bar?.total, bar?.rest]),
+    ).toEqual([
+      [1, 0],
+      [0, 0],
     ]);
   });
 
-  test("names the part that did not stop in the legend", () => {
-    expect(barsOf(series, "stoppedRuns").legend?.rest).toBe("そのほかの実行");
+  test("puts the runs that started under the runs that stopped", () => {
+    expect(trendModel(series, TODAY, "stoppedRuns").buckets[0]?.lines).toEqual([
+      { name: "止まった実行", value: "1件" },
+      { name: "始めた実行", value: "3件" },
+    ]);
   });
 
-  test("is empty when no run started", () => {
-    expect(trendModel(NOTHING, TODAY, "stoppedRuns").empty).toBe(true);
+  test("has no legend", () => {
+    expect(barsOf(series, "stoppedRuns").legend).toBeUndefined();
   });
 
-  test("says that no run started when it is empty", () => {
-    expect(trendModel(DAYS, TODAY, "stoppedRuns").texts.empty).toBe(
-      "この期間に始めた実行はありません。",
-    );
+  test("is empty when no run stopped", () => {
+    const { empty, texts } = trendModel(NOTHING, TODAY, "stoppedRuns");
+    expect([empty, texts.empty]).toEqual([
+      true,
+      "この期間に止まった実行はありません。",
+    ]);
   });
 });
 
@@ -932,7 +928,7 @@ describe("trendValues", () => {
     expect(trendValues(DAYS, "mergedUntouched")).toEqual([0, 3, 1]);
   });
 
-  test("gives the denominator for a ratio", () => {
+  test("gives only the stopped runs of the runs that started", () => {
     expect(
       trendValues(
         {
@@ -945,7 +941,7 @@ describe("trendValues", () => {
         },
         "stoppedRuns",
       ),
-    ).toEqual([5]);
+    ).toEqual([1]);
   });
 
   test("gives the value of a line with nulls for the gaps", () => {

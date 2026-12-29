@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   amountShareText,
-  averageText,
   durationParts,
   durationText,
   NO_VALUE,
@@ -221,16 +220,6 @@ describe("shortUsdText", () => {
   });
 });
 
-describe("averageText", () => {
-  test.each([
-    ["not given", null, "—"],
-    ["an average", 0.5, "0.5"],
-    ["a whole average", 2, "2.0"],
-  ])("writes %s", (_case, average, text) => {
-    expect(averageText(average)).toBe(text);
-  });
-});
-
 describe("valueText", () => {
   test("joins the amount and the unit without a space of its own", () => {
     expect(
@@ -253,14 +242,16 @@ describe("valueText", () => {
 describe("recordedCountValue", () => {
   const since = "2026-12-10T03:00:00.000Z";
 
-  test("separates the count from a unit that says it is a lower bound", () => {
-    expect(
-      recordedCountValue({ count: 12, recording: "partial", since }),
-    ).toEqual([
-      { text: "12", kind: "amount" },
-      { text: "件以上", kind: "unit" },
-    ]);
-  });
+  // 記録が期間の一部だけでも、断りを付けない。「0件以上」のような、意味の分からない値になるため。
+  test.each(["full", "partial"] as const)(
+    "separates the count from the unit, however much of the period has a record (%s)",
+    (recording) => {
+      expect(recordedCountValue({ count: 12, recording, since })).toEqual([
+        { text: "12", kind: "amount" },
+        { text: "件", kind: "unit" },
+      ]);
+    },
+  );
 
   test("shows a period without a record like a number that cannot be given", () => {
     expect(
