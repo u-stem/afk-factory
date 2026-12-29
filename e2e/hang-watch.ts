@@ -46,9 +46,10 @@ export async function watchHang(
   const system = await browser?.newBrowserCDPSession();
   const say = (text: string) => console.log(`HANG ${title} | ${text}`);
   let stopped = false;
-  let tracing = browser !== null;
+  const traces = process.env["HANG_TRACE"] === "1";
+  let tracing = traces && browser !== null;
   let pausing = false;
-  if (browser !== null) await startTrace(browser);
+  if (traces && browser !== null) await startTrace(browser);
   await session.send("Debugger.enable");
   if (title.includes("on purpose")) say(`browser ${browser?.version()}`);
   session.on("Debugger.paused", ({ callFrames }) => {
@@ -82,7 +83,7 @@ export async function watchHang(
       }
       await sleep(2_000);
     }
-    if (browser !== null) {
+    if (traces && browser !== null) {
       tracing = false;
       const file = `${title.replaceAll(/[^a-z]+/gi, "-").slice(0, 40)}-${Date.now()}`;
       const done = await Promise.race([

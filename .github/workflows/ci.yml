@@ -96,15 +96,18 @@ jobs:
   e2e-shard:
     runs-on: ubuntu-latest
     # pull request の最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
       max-parallel: 10
       matrix:
         # 試し: 引き金を、4つの条件で比べる。
-        variant: [control]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        variant: [one-raster, new-chrome]
+        shard: [1, 2, 3, 4]
+        include:
+          - { variant: control, shard: 1 }
+          - { variant: control, shard: 2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,6 +132,8 @@ jobs:
       # `--with-deps` は付けない。毎回の `apt-get update` と取得が、ミラーの遅いときに3分以上かかるため。
       # 共有ライブラリは、ランナーのイメージに入っている。足りなくなれば、ブラウザが起動せずに失敗する。
       # `--with-deps` が入れていたフォントのうち、画面の日本語に要るものは、下で入れる。
+      - if: matrix.variant == 'new-chrome'
+        run: bun add --dev --exact @playwright/test@1.66.1
       - run: bunx --bun playwright install chromium
 
       # 日本語の字を、実際の CJK のフォントで並べるため入れる。
@@ -160,7 +165,7 @@ jobs:
           failed=0
           round=0
           SECONDS=0
-          while ((SECONDS < 480)); do
+          while ((SECONDS < 840)); do
             round=$((round + 1))
             echo "Round $round"
             bun run e2e e2e/interactions/assistant.e2e.ts:59 --project=chromium --repeat-each=60 --output="test-results/round-$round" || failed=$((failed + 1))

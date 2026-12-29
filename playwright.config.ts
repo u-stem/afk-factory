@@ -39,6 +39,9 @@ export default defineConfig<TestOptions>({
         ...(process.env["HANG_VARIANT"] === "real-chrome"
           ? { channel: "chromium" }
           : {}),
+        ...(process.env["HANG_VARIANT"] === "one-raster"
+          ? { launchOptions: { args: ["--num-raster-threads=1"] } }
+          : {}),
         ...(process.env["HANG_VARIANT"] === "reduced-motion"
           ? { contextOptions: { reducedMotion: "reduce" as const } }
           : {}),
