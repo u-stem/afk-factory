@@ -5,13 +5,14 @@ import {
   BelowFieldReveal,
   FieldError,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { RepositoryLink } from "@/client/components/repository-link";
 import {
   RemoveRowMenu,
+  ROW_LIST_FIELD,
   RowList,
   RowListItem,
 } from "@/client/components/row-list";
+import { SettingGroup } from "@/client/components/setting-group";
 import { SpokenResult } from "@/client/components/spoken-result";
 import { Label } from "@/client/components/ui/label";
 import type {
@@ -89,14 +90,14 @@ function RepositoryRow({
 }
 
 /**
- * プロダクトの設定の画面の「リポジトリ」の節。
+ * プロダクトの設定の画面の「リポジトリ」の箱。
  *
  * 欄から開く一覧で GitHub のリポジトリを選んで登録し、一覧の行の「…」から外す。
- * 欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
+ * 欄は箱の先頭に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
  * `focusOnArrival` なら、画面に着いたときに、登録の欄がフォーカスを受ける。作ったばかりのプロダクトの画面に着いたときに渡す。
  * `focusRepository` のリポジトリの行があれば、画面に着いたときに、その行の全体(名前と今の状態を持つまとまり)がフォーカスを受ける。
  */
-export function RepositoriesSection({
+export function RepositoriesGroup({
   product,
   scheduledChecks,
   focusOnArrival,
@@ -107,7 +108,6 @@ export function RepositoriesSection({
   focusOnArrival: boolean;
   focusRepository: string | undefined;
 }) {
-  const headingId = useId();
   const inputId = useId();
   const errorId = useId();
   const [open, setOpen] = useState(false);
@@ -123,43 +123,34 @@ export function RepositoriesSection({
   );
 
   return (
-    <section aria-labelledby={headingId} className="mt-9">
-      {/* 節の見出しは、控えめな名前と区切り線にする。 */}
-      <h2
-        id={headingId}
-        className="mb-1 text-note font-semibold text-muted-foreground"
-      >
-        リポジトリ
-      </h2>
-      <div className="border-t border-border pt-6">
-        <p className="text-sm text-pretty text-muted-foreground">
-          <Phrases text="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。" />
-        </p>
-        <div className="mt-4">
-          <Label htmlFor={inputId} className="sr-only">
-            リポジトリ
-          </Label>
-          <RepositoryPicker
-            purpose="work"
-            inputId={inputId}
-            inputRef={form.inputRef}
-            value={form.value}
-            onValueChange={form.setValue}
-            open={open}
-            onOpenChange={setOpen}
-            registered={product.repositories}
-            choosing={form.choosing}
-            saving={form.saving}
-            pending={form.pending}
-            invalid={form.errors.fields.repository !== undefined}
-            describedBy={message === undefined ? undefined : errorId}
-            arrivalFocus={focusOnArrival ? ANY_ARRIVAL : undefined}
-            onChoose={(githubId) => {
-              void form.save(githubId);
-            }}
-          />
-          <FieldError id={errorId} message={message} />
-        </div>
+    <SettingGroup
+      title="リポジトリ"
+      description="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。"
+    >
+      <div className={ROW_LIST_FIELD}>
+        <Label htmlFor={inputId} className="sr-only">
+          リポジトリ
+        </Label>
+        <RepositoryPicker
+          purpose="work"
+          inputId={inputId}
+          inputRef={form.inputRef}
+          value={form.value}
+          onValueChange={form.setValue}
+          open={open}
+          onOpenChange={setOpen}
+          registered={product.repositories}
+          choosing={form.choosing}
+          saving={form.saving}
+          pending={form.pending}
+          invalid={form.errors.fields.repository !== undefined}
+          describedBy={message === undefined ? undefined : errorId}
+          arrivalFocus={focusOnArrival ? ANY_ARRIVAL : undefined}
+          onChoose={(githubId) => {
+            void form.save(githubId);
+          }}
+        />
+        <FieldError id={errorId} message={message} />
         {/* リポジトリがないときは、欄の下に空の文を出す。ほかの空の表示(「説明はありません。」「実行はまだありません。」)と揃えるため。 */}
         {/* 1件目が入ったら、一覧が伸びて入るのと一緒に、高さごと畳む。 */}
         <BelowFieldReveal show={empty}>
@@ -167,19 +158,19 @@ export function RepositoriesSection({
             リポジトリはまだありません。
           </p>
         </BelowFieldReveal>
-        <RowList empty={empty}>
-          {product.repositories.map((repository) => (
-            <RepositoryRow
-              key={repository.id}
-              productId={product.id}
-              repository={repository}
-              onRemove={() => removal.remove(repository)}
-              focusInput={form.focusInput}
-              focusOnArrival={repository.fullName === focusRepository}
-            />
-          ))}
-        </RowList>
       </div>
+      <RowList>
+        {product.repositories.map((repository) => (
+          <RepositoryRow
+            key={repository.id}
+            productId={product.id}
+            repository={repository}
+            onRemove={() => removal.remove(repository)}
+            focusInput={form.focusInput}
+            focusOnArrival={repository.fullName === focusRepository}
+          />
+        ))}
+      </RowList>
       {removal.confirmation !== null && (
         <RemoveRepositoryDialog
           confirmation={removal.confirmation}
@@ -188,6 +179,6 @@ export function RepositoriesSection({
         />
       )}
       <SpokenResult spoken={spoken} />
-    </section>
+    </SettingGroup>
   );
 }

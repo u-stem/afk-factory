@@ -4,7 +4,7 @@ import {
   followLoadedRunLimits,
   followsLoadedRunLimits,
   hasUnsavedRunLimits,
-  runLimitModeText,
+  runLimitFactoryNote,
   runLimitPlaceholder,
   type RunLimitsDraft,
   runLimitsDraftOf,
@@ -28,21 +28,27 @@ describe("runLimitPlaceholder", () => {
   );
 });
 
-describe("runLimitModeText", () => {
+describe("runLimitFactoryNote", () => {
+  const factory = { timeLimitMinutes: 60, budgetUsd: 10 };
+
   test.each([
-    ["timeLimitMinutes", "", "全体に従います（60分）"],
-    ["timeLimitMinutes", "  ", "全体に従います（60分）"],
-    ["timeLimitMinutes", "30", "全体の値（60分）の代わりに使います"],
-    ["budgetUsd", "", "全体に従います（$10.00）"],
-    ["budgetUsd", "abc", "全体の値（$10.00）の代わりに使います"],
-  ] as const)(
-    "says whether %s with %p follows the factory",
-    (field, text, said) => {
+    ["30", "", "全体の設定は60分です。"],
+    ["", "2", "全体の設定は $10.00 です。"],
+    ["30", "abc", "全体の設定は60分と $10.00 です。"],
+  ])(
+    "names the factory values that %p and %p replace",
+    (timeLimitMinutes, budgetUsd, note) => {
       expect(
-        runLimitModeText(field, text, field === "budgetUsd" ? 10 : 60),
-      ).toBe(said);
+        runLimitFactoryNote({ timeLimitMinutes, budgetUsd }, factory),
+      ).toBe(note);
     },
   );
+
+  test("says nothing while the empty fields show the factory values", () => {
+    expect(
+      runLimitFactoryNote({ timeLimitMinutes: "", budgetUsd: "  " }, factory),
+    ).toBeUndefined();
+  });
 });
 
 describe("runLimitsDraftOf", () => {

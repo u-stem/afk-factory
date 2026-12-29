@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  ISSUE_LABEL_DESCRIPTION,
-  sharedLabelNoticeParts,
-} from "@/client/features/products/lib/issue-label-notice";
-import { code, plain, quotedLabel, tight } from "@/client/lib/text-parts";
+import { sharedLabelNoticeParts } from "@/client/features/products/lib/issue-label-notice";
+import { code, plain, tight } from "@/client/lib/text-parts";
 
 const TAIL = plain(
   "も使っています。そのリポジトリの Issue と PR はプロダクトを未定にして足します。プロダクトごとにラベルを変えるとラベルでプロダクトが決まります。",
@@ -64,18 +61,6 @@ describe("sharedLabelNoticeParts", () => {
       "acme/b",
       "）",
       TAIL.text,
-    ]);
-  });
-});
-
-describe("ISSUE_LABEL_DESCRIPTION", () => {
-  test("says what the label is for and what an empty field means", () => {
-    expect(ISSUE_LABEL_DESCRIPTION).toEqual([
-      plain(
-        "タスクとして足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
-      ),
-      quotedLabel("Issue と PR のラベル"),
-      plain("を使います。"),
     ]);
   });
 });

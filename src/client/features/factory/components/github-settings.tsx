@@ -30,9 +30,7 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
       title="Issue と PR のラベル"
       description="足す Issue と、レビューする PR に付けるラベルです。"
     >
-      <div className="@xl:w-72">
-        <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
-      </div>
+      <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
     </SettingRow>
   );
 }

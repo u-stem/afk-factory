@@ -1,25 +1,5 @@
 import type { ProductDetail } from "@/client/features/products/api/products-api";
-import {
-  code,
-  plain,
-  quotedLabel,
-  type TextPart,
-  tight,
-} from "@/client/lib/text-parts";
-
-/**
- * 「Issue と PR のラベル」の節の説明の文の片。
- *
- * 空のときは、ファクトリー全体の設定の行のラベルを使うことを、言葉で伝える。欄の薄い文字だけに頼らないため。
- * 設定の行の名前は、操作の名前と同じく「」で囲み、途中で改行しない(`quotedLabel`)。
- */
-export const ISSUE_LABEL_DESCRIPTION: readonly TextPart[] = [
-  plain(
-    "タスクとして足す Issue と、レビューする PR を見分けるラベルです。空のときは設定の",
-  ),
-  quotedLabel("Issue と PR のラベル"),
-  plain("を使います。"),
-];
+import { code, plain, type TextPart, tight } from "@/client/lib/text-parts";
 
 type SharedProduct = ProductDetail["issueLabel"]["shared"][number];
 

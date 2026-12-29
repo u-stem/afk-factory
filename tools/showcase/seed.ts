@@ -112,7 +112,7 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持つ。拡張リポジトリは結ばない。設定の画面に、結んでいない状態が出る。
  * 最初のプロダクトは、Issue のラベルの接頭辞を決めている。設定の画面に、決めた状態が出る。
  * 「ブログ」と「ストア」は、blog-api を同じラベルで分け合う。「Issue と PR のラベル」の節に、知らせが出る。
- * 最初のプロダクトは、実行の時間の上限だけを上書きする。「実行の上限」の節に、上書きと全体に従う項目が並ぶ。
+ * 最初のプロダクトは、実行の時間の上限だけを上書きする。「1回の実行の上限」の行に、上書きする欄と、全体に従う欄が並ぶ。
  */
 export const SEED_PRODUCTS: readonly {
   readonly name: string;

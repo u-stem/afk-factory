@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { Page } from "@/client/components/page";
 import { MacOnlyNote, useOnPhone } from "@/client/components/phone-mode";
 import {
+  SETTING_COLUMN,
+  SettingHeadingLevel,
+} from "@/client/components/setting-group";
+import {
   type SettingsLinks,
   SettingsNav,
   SettingsNavSelect,
@@ -75,13 +79,15 @@ export function SettingsPage({
             />
           </div>
         )}
-        {/* 行の右端の操作が、名前から離れすぎないよう、箱の幅を抑える。 */}
-        <div className="max-w-[45rem] min-w-0">
+        <div className={SETTING_COLUMN}>
           {showsNav && (
             // 選択欄が出る幅では、名前が、すぐ上の選択欄に見えている。
             <h2 className="mb-6 text-xl font-bold @max-3xl:sr-only">{label}</h2>
           )}
-          {children}
+          {/* ページの名前が見出しに出ない幅では、箱の見出しが、画面の見出しのすぐ下に来る。 */}
+          <SettingHeadingLevel value={showsNav ? 3 : 2}>
+            {children}
+          </SettingHeadingLevel>
         </div>
       </div>
     </Page>

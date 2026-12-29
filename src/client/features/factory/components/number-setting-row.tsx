@@ -8,14 +8,12 @@ import {
 import { Phrases } from "@/client/components/phrases";
 import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
 import { Button } from "@/client/components/ui/button";
-import { Input } from "@/client/components/ui/input";
+import { UnitInput } from "@/client/components/unit-input";
 import {
   type NumberSettingField,
   type SettingTexts,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
-import { isComposing } from "@/client/lib/keyboard";
-import { cn } from "@/client/lib/utils";
 
 /** 数の欄の1つ。`unit` は欄の中に添える単位で、`unitBefore` なら数の前に置く。`label` は、行に欄が2つあるときに見分ける名前。 */
 export type FieldSpec<Field extends NumberSettingField> = {
@@ -142,19 +140,6 @@ export function NumberSettingRow<Field extends NumberSettingField>({
             const unitId = `${baseId}-${spec.field}-unit`;
             const labelId = `${baseId}-${spec.field}-label`;
             const invalid = form.errors.fields[spec.field] !== undefined;
-            const unit = (
-              // 単位は欄の名前の一部として読ませる(aria-labelledby)。ここでは読み上げから外し、二度読ませない。
-              <span
-                id={unitId}
-                aria-hidden="true"
-                className={cn(
-                  "pointer-events-none absolute inset-y-0 flex items-center text-sm text-muted-foreground",
-                  spec.unitBefore ? "left-3" : "right-3",
-                )}
-              >
-                {spec.unit}
-              </span>
-            );
             return (
               <div key={spec.field} className="w-24 shrink-0">
                 {spec.label !== undefined && (
@@ -162,48 +147,31 @@ export function NumberSettingRow<Field extends NumberSettingField>({
                     {spec.label}
                   </span>
                 )}
-                <div className="relative">
-                  {spec.unitBefore && unit}
-                  {/* 全般のページの行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
-                  <Input
-                    ref={form.inputRef(spec.field)}
-                    aria-labelledby={[
-                      titleId,
-                      ...(spec.label === undefined ? [] : [labelId]),
-                      unitId,
-                    ].join(" ")}
-                    value={form.text(spec.field)}
-                    onChange={(event) =>
-                      form.setText(spec.field, event.target.value)
-                    }
-                    onKeyDown={(event) => {
-                      // 変換を確定する Enter で、フォームを送らない。
-                      if (
-                        event.key === "Enter" &&
-                        isComposing(event.nativeEvent)
-                      ) {
-                        event.preventDefault();
-                      }
-                    }}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={
-                      [
-                        ...(changed === undefined ? [] : [changedId]),
-                        ...(notes.length === 0 ? [] : [notesId]),
-                        ...(invalid ? [errorId(spec.field)] : []),
-                      ].join(" ") || undefined
-                    }
-                    inputMode={spec.inputMode}
-                    autoComplete="off"
-                    spellCheck={false}
-                    enterKeyHint="done"
-                    className={cn(
-                      "tabular-nums",
-                      spec.unitBefore ? "pl-7" : "pr-9",
-                    )}
-                  />
-                  {!spec.unitBefore && unit}
-                </div>
+                {/* 全般のページの行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
+                <UnitInput
+                  ref={form.inputRef(spec.field)}
+                  unit={spec.unit}
+                  unitBefore={spec.unitBefore}
+                  unitId={unitId}
+                  aria-labelledby={[
+                    titleId,
+                    ...(spec.label === undefined ? [] : [labelId]),
+                    unitId,
+                  ].join(" ")}
+                  value={form.text(spec.field)}
+                  onChange={(event) =>
+                    form.setText(spec.field, event.target.value)
+                  }
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={
+                    [
+                      ...(changed === undefined ? [] : [changedId]),
+                      ...(notes.length === 0 ? [] : [notesId]),
+                      ...(invalid ? [errorId(spec.field)] : []),
+                    ].join(" ") || undefined
+                  }
+                  inputMode={spec.inputMode}
+                />
               </div>
             );
           })}

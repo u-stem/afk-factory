@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, use } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { SettingHeadingLevel } from "@/client/components/setting-group";
 import { cn } from "@/client/lib/utils";
 
 /**
@@ -61,6 +62,7 @@ export function SettingRow({
   layout?: Layout;
   children?: ReactNode;
 }) {
+  const Heading = `h${use(SettingHeadingLevel)}` as const;
   return (
     <div
       className={cn(
@@ -70,7 +72,7 @@ export function SettingRow({
     >
       {/* 操作が下に来るときの間は、名前の列が持つ。升目の間(gap-y)で取ると、空の添え書きの上にも間が空く。 */}
       <div className={cn("min-w-0", TEXT_GAP[layout])}>
-        <h4 id={labelId} className="text-sm font-semibold">
+        <Heading id={labelId} className="text-sm font-semibold">
           {control === undefined ? (
             title
           ) : (
@@ -83,7 +85,7 @@ export function SettingRow({
               {title}
             </label>
           )}
-        </h4>
+        </Heading>
         {description !== undefined && (
           <p
             id={descriptionId}

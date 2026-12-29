@@ -24,7 +24,7 @@ import {
 /** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
 export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
 
-// 名前の欄。追加のダイアログと、設定の画面の「名前」の節にある。
+// 名前の欄。追加のダイアログと、設定の画面の「名前」の行にある。
 const NAME_FIELDS = ["name"] as const;
 
 // リポジトリの入力欄。
@@ -33,7 +33,7 @@ const REPOSITORY_FIELDS = ["repository"] as const;
 // 拡張リポジトリの入力欄。
 const EXTENSION_FIELDS = ["extension"] as const;
 
-/** 名前の欄のフォーム(追加のダイアログと、設定の画面の「名前」の節)に出すエラー。 */
+/** 名前の欄のフォーム(追加のダイアログと、設定の画面の「名前」の行)に出すエラー。 */
 export type NameFormErrors = FormErrors<"name">;
 
 /** リポジトリの入力欄に出すエラー。 */
