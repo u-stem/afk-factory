@@ -1306,7 +1306,7 @@ describe("renderMetrics by the coverage of the audits", () => {
 
     expect(blockOf(lines, NOTE).slice(0, 2)).toEqual([
       "  「見させた」と「見させず」は、監査した PR の数です。",
-      "  右の「指摘」は、その PR の監査の指摘の数です。",
+      "  ほかの列は、監査の指摘の数です。",
     ]);
   });
 

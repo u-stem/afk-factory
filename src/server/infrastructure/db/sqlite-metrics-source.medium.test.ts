@@ -3615,6 +3615,14 @@ describe("the aspects of the findings of the audits", () => {
       expect(reviews()).toEqual([["impact"], null]);
     });
 
+    // ラベルを付け直した PR の記録は、新しいタスクを指す。そのタスクだけを消すと、前のタスクのレビューが残る。
+    test("still reads the reviews of another work item after the last one was purged", () => {
+      addPullRequest({ workItemId: null });
+      addPost("run-post", CREATED_AT, report(["impact", "ui"]));
+
+      expect(reviews()).toEqual([null, ["impact", "ui"]]);
+    });
+
     test("has no review for a pull request that the factory declined to review", () => {
       addPullRequest({ disposition: "declined", workItemId: null });
 

@@ -990,6 +990,7 @@ function readAuditAspects(
 // PR 前のレビューは、入力待ちから続けた実行の、連なりのすべての実行から読む。監査の頼みに載せるレビュー(`sqlite-merged-audit-store.ts` の `readPrePrAudit`)と、同じ決まりである。
 // 報告を残さずに終えたレビューは、どの観点も見終えていないので、入れない。
 // レビューのタスクを完全に消した PR は、レビューの記録が残っていないので、何を見たかを言えないレビュー(null)を1つ入れる。
+// ただし、PR の記録が別のタスクを指していれば(消した後にラベルを付け直したなど)、消したことが記録に残らないので、見分けられない。
 // PR を作った実行が消えていれば、鍵がない。
 function readReviewsOfRuns(
   db: AppDatabase,
@@ -1039,9 +1040,9 @@ function readReviewsOfRuns(
     .orderBy(asc(postRuns.startedAt), asc(postRuns.id))
     .all()) {
     // 断った PR も、結ぶタスクを持たない。レビューしていないので、消したことにはしない。
+    // 前のタスクのレビューは残っていることがあるので、報告も続けて読む。
     if (row.disposition === "added" && row.reviewItemId === null) {
       add(row.runId, null);
-      continue;
     }
     const stored = parseStoredReviewReport(row.report);
     if (stored.kind === "none") continue;
