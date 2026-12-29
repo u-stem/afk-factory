@@ -1,13 +1,13 @@
 import type { PhonePushTarget } from "@/server/application/ports/phone-push-sender";
 
-/** 通知を入れたスマホ1台の、送り先と、知らせ済みの印。 */
+/** 通知を入れたデバイス1台の、送り先と、知らせ済みの印。 */
 export type PhonePushSubscription = PhonePushTarget & {
   readonly phoneId: string;
   /** 知らせ済みにした人の出番の `key`。古い順。 */
   readonly told: readonly string[];
 };
 
-/** 通知を入れたスマホの保存先。スマホ1台に1つだけ持つ。登録を外すと、一緒に消える。 */
+/** 通知を入れたデバイスの保存先。デバイス1台に1つだけ持つ。登録を外すと、一緒に消える。 */
 export interface PhonePushStore {
   /** 通知を入れていなければ null。 */
   find(phoneId: string): PhonePushSubscription | null;

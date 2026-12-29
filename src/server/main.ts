@@ -591,7 +591,7 @@ const SERVER_START_SLOT = Symbol.for("afk-factory.server-start");
 // 終わりの記録を書く関数を、ここに置く。合図を受ける関数は1回だけ置くので、評価し直した後も、新しい保存先に書くため。
 const SERVER_END_SLOT = Symbol.for("afk-factory.server-end");
 
-// スマホの待ち受けを止める関数の置き場。評価し直したサーバーが、前の待ち受けを止めてから、同じソケットを使うため。
+// デバイスの待ち受けを止める関数の置き場。評価し直したサーバーが、前の待ち受けを止めてから、同じソケットを使うため。
 const PHONE_SERVER_SLOT = Symbol.for("afk-factory.phone-server");
 
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
@@ -659,10 +659,10 @@ const CALL_TOTALS_INTERVAL_MS = 60 * 1000;
 // 内部エラーの急増を見る間隔。保存先を読むだけで、外には問い合わせない。
 const INTERNAL_ERROR_SURGE_INTERVAL_MS = 60 * 1000;
 
-// スマホに送る人の出番を見る間隔。通知を入れたスマホがなければ、保存先を1回読むだけで終わる。
+// デバイスに送る人の出番を見る間隔。通知を入れたデバイスがなければ、保存先を1回読むだけで終わる。
 const PHONE_PUSH_INTERVAL_MS = 15 * 1000;
 
-// スマホへの通知を1つ送り終えるまでの時間の上限。
+// デバイスへの通知を1つ送り終えるまでの時間の上限。
 const PHONE_PUSH_TIMEOUT_MS = 10 * 1000;
 
 // 時刻の来た点検を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
@@ -967,7 +967,7 @@ function removeKeyOnExit(path: string): void {
 
 let pushIdentity: PushIdentity | undefined;
 
-// スマホに通知を送る、この Mac の名乗り。鍵のファイルがなければ作る。形と権限は、アクセスキーと同じである。
+// デバイスに通知を送る、この Mac の名乗り。鍵のファイルがなければ作る。形と権限は、アクセスキーと同じである。
 function pushIdentityOf(listeningPort: number): PushIdentity {
   if (pushIdentity !== undefined) return pushIdentity;
   const path = pushKeyPath(
@@ -2422,7 +2422,7 @@ const getWorkItem = createGetWorkItem({
   fixRereviews: fixRereviewStore,
   clock: systemClock,
 });
-// 登録したスマホ。鍵の確かめと、設定の一覧と、人の出番が読む。
+// 登録したデバイス。鍵の確かめと、設定の一覧と、人の出番が読む。
 const phoneStore = createSqlitePhoneStore(db);
 const getFactory = createGetFactory({
   ciRepair: currentCiRepair,
@@ -2501,7 +2501,7 @@ const answerQuestion = createAnswerQuestion({
   log: logLine,
   logError: errorLogOf("assistant").logError,
 });
-// スマホの入口。ソケットの名前はポートで分けるので、待ち受けを始めた後に決まる(`PORT=0`)。`server` は、呼ばれた時点で読む。
+// デバイスの入口。ソケットの名前はポートで分けるので、待ち受けを始めた後に決まる(`PORT=0`)。`server` は、呼ばれた時点で読む。
 const phoneSocket = () =>
   phoneSocketPath(resolveDataHome(process.env, homedir()), server.port ?? port);
 // サーバーを起こした後に入れても見つかるよう、使うたびに探す。
@@ -2517,7 +2517,7 @@ const phoneEntry = createPhoneEntry({
   listen: openAccess ? async () => undefined : () => listenForPhones(),
   logError: errorLogOf("phone").logError,
 });
-// スマホの登録。受け付けの様子はメモリにだけ持つ。
+// デバイスの登録。受け付けの様子はメモリにだけ持つ。
 const phoneStreams = createPhoneStreams();
 const phoneRegistration = createPhoneRegistration({
   clock: systemClock,
@@ -2528,12 +2528,12 @@ const phoneRegistration = createPhoneRegistration({
   matches: sameToken,
   phones: phoneStore,
 });
-// Mac の画面を、人が使っているか。使っている間に起きたことは、スマホに送らない。
+// Mac の画面を、人が使っているか。使っている間に起きたことは、デバイスに送らない。
 const screenPresence = createScreenPresence({
   clock: systemClock,
   away: () => awayPeriods.findOpen() !== undefined,
 });
-// スマホへの通知。鍵は、初めて使うときに作る。スマホを使わない人の Mac に、使わない鍵を残さないためである。
+// デバイスへの通知。鍵は、初めて使うときに作る。デバイスを使わない人の Mac に、使わない鍵を残さないためである。
 const phonePush = createPhonePush({
   clock: systemClock,
   subscriptions: createSqlitePhonePushStore(db),
@@ -3348,7 +3348,7 @@ function serveOrExit() {
   }
 }
 
-// スマホの画面が使う API。Mac の画面の API とは、鍵も、出す操作も違う(`phone-api.ts`)。
+// デバイスの画面が使う API。Mac の画面の API とは、鍵も、出す操作も違う(`phone-api.ts`)。
 const phoneApi = createPhoneApi(apiUseCases, {
   entry: () => phoneEntry.owner(),
   access: createPhoneAccess({
@@ -3372,7 +3372,7 @@ const phoneApi = createPhoneApi(apiUseCases, {
 
 let phoneServer: ReturnType<typeof servePhones> | undefined;
 
-// 載せるのは、画面のファイルと、スマホの API だけである。MCP と、実行の中のエージェントの入口は載せない。
+// 載せるのは、画面のファイルと、デバイスの API だけである。MCP と、実行の中のエージェントの入口は載せない。
 function servePhones(path: string) {
   return serve({
     unix: path,
@@ -3919,7 +3919,7 @@ const watchInternalErrorSurge = createWatcher(
   errorLogOf("internal_error_surge").logError,
 );
 
-// 新しい人の出番を、通知を入れたスマホに送る。前の回が終わっていなければ飛ばす。
+// 新しい人の出番を、通知を入れたデバイスに送る。前の回が終わっていなければ飛ばす。
 // 更新の準備の止めている間も流す。更新を待つ間に起きたことも、知らせるため。
 // 動いているものとして数えない。途中で止まっても、次の起動が、知らせていない分から続ける。
 const watchPhonePush = createWatcher(

@@ -75,7 +75,7 @@ function certifiedHostOf({ Self, CertDomains }: Status): string | undefined {
 }
 
 // 同じ名前とポートに載るものは、パスが違っても、ブラウザから見て同じオリジンである。
-// そこのページは、スマホの画面が残した鍵を読めるので、ほかのものが1つでもあれば、つながったとはみなさない。
+// そこのページは、デバイスの画面が残した鍵を読めるので、ほかのものが1つでもあれば、つながったとはみなさない。
 // 空いている場所だけに載せるので、利用者が別の用途で使っている入口を、上書きもしない。
 function servedAs(serve: Serve, host: string, socketPath: string) {
   const handlers = configsOf(serve).flatMap((config) =>
@@ -89,13 +89,13 @@ function servedAs(serve: Serve, host: string, socketPath: string) {
 }
 
 /**
- * Tailscale が答えた JSON から、スマホをつなげる様子かを決める。
+ * Tailscale が答えた JSON から、デバイスをつなげる様子かを決める。
  *
  * 読めない答えは、サービスが動いていないものとして扱う。動いていないと、標準出力には何も出ないためである。
  *
  * @param statusText `tailscale status --json` の出力。
  * @param serveText `tailscale serve status --json` の出力。
- * @param socketPath スマホの入口のソケットの絶対パス。
+ * @param socketPath デバイスの入口のソケットの絶対パス。
  */
 export function tailscaleState(
   statusText: string,

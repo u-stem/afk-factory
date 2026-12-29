@@ -680,7 +680,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   agent_mcp: "エージェント向けの MCP",
   assistant_mcp: "アシスタント向けの MCP",
   agent_telemetry: "エージェントの記録の受け取り",
-  phone: "スマホの入口",
+  phone: "デバイスの入口",
   diagram: "図の表示",
   route: "そのほかの入口",
   uncaught: "受け止めていない例外",

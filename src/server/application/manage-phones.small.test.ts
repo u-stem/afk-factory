@@ -63,7 +63,7 @@ describe("manage phones", () => {
     });
   });
 
-  // 登録したスマホは、前の名前とログイン名でしか通らない。つながっているとは伝えない。
+  // 登録したデバイスは、前の名前とログイン名でしか通らない。つながっているとは伝えない。
   test.each([
     ["name", { ...OWNER, host: "old.example.ts.net" }],
     ["account", { ...OWNER, login: "other@example.com" }],

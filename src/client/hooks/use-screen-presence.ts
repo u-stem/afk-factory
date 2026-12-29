@@ -8,10 +8,10 @@ import {
 /**
  * 人がこの画面を使っている間、そのことをサーバーに知らせる。アプリの枠で1回だけ呼ぶ。
  *
- * サーバーは、Mac の画面を見ている間に起きたことを、スマホに送らない。
+ * サーバーは、Mac の画面を見ている間に起きたことを、デバイスに送らない。
  *
  * @param report 使っていることを知らせる関数。失敗を投げず、向きは変わらない。
- * @param state `onPhone` はスマホの画面か。`away` は離席中か。どちらかなら、知らせない。
+ * @param state `onPhone` はデバイスの画面か。`away` は離席中か。どちらかなら、知らせない。
  */
 export function useScreenPresence(
   report: () => void,

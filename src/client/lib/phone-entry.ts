@@ -1,7 +1,7 @@
 /**
- * スマホの入口から開いた画面か。
+ * デバイスの入口から開いた画面か。
  *
- * Mac の画面は、`127.0.0.1` だけで開く。ほかの名前は、Tailscale が付けたこの Mac の名前で、スマホの入口だけが答える。
+ * Mac の画面は、`127.0.0.1` だけで開く。ほかの名前は、Tailscale が付けたこの Mac の名前で、デバイスの入口だけが答える。
  *
  * @param hostname 開いている画面のホスト名(`location.hostname`)。
  */
@@ -22,7 +22,7 @@ export function deviceNameOf(device: {
   if (userAgent.includes("iPhone")) return "iPhone";
   if (userAgent.includes("Android")) return "Android";
   if (userAgent.includes("iPad")) return "iPad";
-  if (!userAgent.includes("Macintosh")) return "スマホ";
+  if (!userAgent.includes("Macintosh")) return "デバイス";
   // iPad の Safari は、Mac と同じ名前を名乗る。
   return maxTouchPoints > 1 ? "iPad" : "Mac";
 }

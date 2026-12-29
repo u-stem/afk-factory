@@ -11,7 +11,7 @@ import {
   SCREEN_WATCHED_MS,
 } from "@/server/domain/phone-push";
 
-// Mac の画面の通知とスマホへの通知は、同じ人の出番を、同じ回数だけ知らせる。決め方は、画面とサーバーに1つずつある。
+// Mac の画面の通知とデバイスへの通知は、同じ人の出番を、同じ回数だけ知らせる。決め方は、画面とサーバーに1つずつある。
 test("a phone is told exactly what the browser on the Mac would show", () => {
   const failed = Array.from(
     { length: KEPT_CI_FAILURE_KEYS + 2 },

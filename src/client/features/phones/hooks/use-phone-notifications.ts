@@ -50,11 +50,11 @@ const phonePush = createPhonePushSwitch({
 });
 
 /**
- * スマホの画面を開くたびに、通知の入切と、受け取りの実態を合わせる。アプリの枠で1回だけ呼ぶ。
+ * デバイスの画面を開くたびに、通知の入切と、受け取りの実態を合わせる。アプリの枠で1回だけ呼ぶ。
  *
  * 決め方は `createPhonePushSwitch` の `check` にある。
  *
- * @param onPhone スマホの画面か。Mac の画面では、何もしない。
+ * @param onPhone デバイスの画面か。Mac の画面では、何もしない。
  */
 export function useCheckPhoneNotifications(onPhone: boolean): void {
   useEffect(() => {
@@ -71,14 +71,14 @@ export function useCheckPhoneNotifications(onPhone: boolean): void {
   }, [onPhone]);
 }
 
-/** このスマホの通知の入切。 */
+/** このデバイスの通知の入切。 */
 type PhoneNotificationsSwitch = SwitchState & {
   /** 今は入れられない理由。入れられるなら undefined。 */
   readonly unavailableReason: string | undefined;
 };
 
 /**
- * このスマホの通知の入切を扱う。設定の画面の行が使う。
+ * このデバイスの通知の入切を扱う。設定の画面の行が使う。
  *
  * 入れるときは、端末の許可を求め、Mac に送り先を届けて、試しの通知を1つ送ってもらう。
  * どこかで失敗したら、切に戻して、理由をトーストで伝える。

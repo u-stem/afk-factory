@@ -1,7 +1,7 @@
 /**
- * スマホの画面のテストが使う道具。登録は、本物と同じ手順で行う。
+ * デバイスの画面のテストが使う道具。登録は、本物と同じ手順で行う。
  *
- * Tailscale は偽物で、スマホからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
+ * Tailscale は偽物で、デバイスからの要求は、中継(`e2e/phone-relay.ts`)がサーバーへ渡す。
  */
 
 import { expect as baseExpect } from "@e2e/fixtures";
@@ -15,7 +15,7 @@ import { openScreen } from "./screen";
 const PHONE = { width: 390, height: 844 };
 
 // 許可してから一覧が出るまでに、鍵を聞きに行く間隔(2秒)と、画面の読み込み直しが入る。
-// 遅い機械では、既定の5秒を超えるので、スマホのテストと同じ長さだけ待つ。
+// 遅い機械では、既定の5秒を超えるので、デバイスのテストと同じ長さだけ待つ。
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 // 画面に出たコマンドを、利用者の代わりに流す。管理者の権限は、偽の tailscale には要らない。
@@ -32,22 +32,22 @@ async function connectTailscale(page: Page): Promise<string> {
 export const IPHONE_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 
-/** Mac の設定で登録を始めた後の、スマホの画面。 */
+/** Mac の設定で登録を始めた後の、デバイスの画面。 */
 type PhoneScreen = {
   readonly phone: Page;
-  /** スマホの入口の URL。 */
+  /** デバイスの入口の URL。 */
   readonly url: string;
   readonly close: () => Promise<void>;
 };
 
 /**
- * Mac の設定で登録を始めて、スマホの画面を開く。スマホには、番号が出る。
+ * Mac の設定で登録を始めて、デバイスの画面を開く。デバイスには、番号が出る。
  *
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
- * @param browser スマホの画面を開くブラウザ。Mac とは別の保管場所で開く。
- * @param userAgent スマホの名乗り。省くと、ブラウザの既定のままである。
- * @returns 番号を出しているスマホの画面。使い終えたら `close` を呼ぶ。
+ * @param browser デバイスの画面を開くブラウザ。Mac とは別の保管場所で開く。
+ * @param userAgent デバイスの名乗り。省くと、ブラウザの既定のままである。
+ * @returns 番号を出しているデバイスの画面。使い終えたら `close` を呼ぶ。
  */
 export async function startOnBoth(
   factory: IsolatedServer,
@@ -55,12 +55,12 @@ export async function startOnBoth(
   browser: Browser,
   userAgent?: string,
 ): Promise<PhoneScreen> {
-  await openScreen(mac, `${factory.url}/settings/phones`, "設定");
+  await openScreen(mac, `${factory.url}/settings/devices`, "設定");
   const socket = await connectTailscale(mac);
   const relay = startPhoneRelay(socket, FAKE_TAILSCALE);
   await mac.getByRole("button", { name: "登録を始める" }).click();
   await expect(
-    mac.getByRole("img", { name: "スマホで開く画面の QR コード" }),
+    mac.getByRole("img", { name: "登録するデバイスで開く画面の QR コード" }),
   ).toBeVisible();
   const context = await browser.newContext({
     viewport: PHONE,
@@ -79,13 +79,13 @@ export async function startOnBoth(
 }
 
 /**
- * スマホを登録して、タスクの一覧まで進める。
+ * デバイスを登録して、タスクの一覧まで進める。
  *
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
- * @param browser スマホの画面を開くブラウザ。
- * @param userAgent スマホの名乗り。省くと、ブラウザの既定のままである。
- * @returns 一覧を出しているスマホの画面。使い終えたら `close` を呼ぶ。
+ * @param browser デバイスの画面を開くブラウザ。
+ * @param userAgent デバイスの名乗り。省くと、ブラウザの既定のままである。
+ * @returns 一覧を出しているデバイスの画面。使い終えたら `close` を呼ぶ。
  */
 export async function openRegisteredPhone(
   factory: IsolatedServer,

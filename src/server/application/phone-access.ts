@@ -3,10 +3,10 @@ import type { PhoneStore } from "@/server/application/ports/phone-store";
 import { PHONE_USED_INTERVAL_MS } from "@/server/domain/phone";
 
 /**
- * 鍵から、登録したスマホを見分ける。
+ * 鍵から、登録したデバイスを見分ける。
  *
  * @param key 要求が持ってきた鍵。
- * @returns スマホの ID。登録していなければ null。
+ * @returns デバイスの ID。登録していなければ null。
  */
 export type PhoneAccess = (key: string) => string | null;
 
@@ -18,7 +18,7 @@ type Dependencies = {
 };
 
 /**
- * スマホの鍵の確かめを作る。
+ * デバイスの鍵の確かめを作る。
  *
  * 保存先は毎回引き、覚えない。登録を消したら、次の要求からすぐ断るためである。
  * ハッシュで引くので、比べる時間から鍵は分からない。

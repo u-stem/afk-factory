@@ -3,13 +3,13 @@ import assistant from "@guide/assistant.md" with { type: "text" };
 import autoRun from "@guide/auto-run.md" with { type: "text" };
 import cli from "@guide/cli.md" with { type: "text" };
 import data from "@guide/data.md" with { type: "text" };
+import devices from "@guide/devices.md" with { type: "text" };
 import filter from "@guide/filter.md" with { type: "text" };
 import firstWorkItem from "@guide/first-work-item.md" with { type: "text" };
 import issues from "@guide/issues.md" with { type: "text" };
 import mcp from "@guide/mcp.md" with { type: "text" };
 import notifications from "@guide/notifications.md" with { type: "text" };
 import overview from "@guide/overview.md" with { type: "text" };
-import phone from "@guide/phone.md" with { type: "text" };
 import pullRequests from "@guide/pull-requests.md" with { type: "text" };
 import repositories from "@guide/repositories.md" with { type: "text" };
 import safety from "@guide/safety.md" with { type: "text" };
@@ -69,7 +69,7 @@ const SOURCES: readonly {
       ["scheduled-checks", scheduledChecks],
       ["notifications", notifications],
       ["assistant", assistant],
-      ["phone", phone],
+      ["devices", devices],
     ],
   },
   {

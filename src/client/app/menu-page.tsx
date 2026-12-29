@@ -95,7 +95,7 @@ function AutoRunRow({ autoRun }: { autoRun: SwitchState }) {
   );
 }
 
-// 1つもなく、足すこともできない画面(スマホ)では、見出しごと出さない。
+// 1つもなく、足すこともできない画面(デバイス)では、見出しごと出さない。
 function ProductsGroup({
   products,
   onAdd,
@@ -164,7 +164,7 @@ function ProductsGroup({
  *
  * @param autoRun 「自動進行」の入切。ファクトリーの状態を読めていなければ undefined で、行を出さない。
  * @param onStartAway 離席を始める関数。
- * @param onAddProduct プロダクトを追加するダイアログを開く関数。追加できない画面(登録したスマホ)では undefined で、行を出さない。
+ * @param onAddProduct プロダクトを追加するダイアログを開く関数。追加できない画面(登録したデバイス)では undefined で、行を出さない。
  * @param onRetryProducts プロダクトの一覧を一度も読めなかったときに、読み直す関数。
  * @param serverVersion 動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
  */

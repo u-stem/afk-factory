@@ -6,7 +6,7 @@ import { jsonBody } from "@/server/presentation/routes/validators";
 import { emptyBody } from "@/server/presentation/schemas/common";
 
 /**
- * スマホの登録と取り外しのルート。Mac の画面だけが使い、スマホの入口には出さない。
+ * デバイスの登録と取り外しのルート。Mac の画面だけが使い、デバイスの入口には出さない。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。

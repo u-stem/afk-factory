@@ -563,7 +563,7 @@ export const FACTORY_IDLE: ServerAnswer = {
   commit: undefined,
 };
 
-/** Tailscale が入っていない Mac の、スマホをつなぐ様子。 */
+/** Tailscale が入っていない Mac の、デバイスをつなぐ様子。 */
 export const NO_TAILSCALE: PhonesAnswer = {
   kind: "missing",
   host: null,
@@ -718,7 +718,7 @@ export function fakeHost(
     /** DB の鍵の状態。既定は、鍵を持つサーバーがいない。 */
     readonly databaseLock?: DataLockState;
     /**
-     * スマホをつなぐ様子の答え。既定は、サーバーが答えていれば Tailscale が入っていない様子で、答えていなければ undefined。
+     * デバイスをつなぐ様子の答え。既定は、サーバーが答えていれば Tailscale が入っていない様子で、答えていなければ undefined。
      * 端末につないだ道具の呼び出しを受けて、その時点の答えを返す。undefined は、答えないサーバーである。
      */
     readonly phones?: (

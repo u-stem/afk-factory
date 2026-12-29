@@ -626,7 +626,7 @@ function ProductsSection({
  * @param awayRow フッターの先頭に置く、「離席する」の行。
  * @param autoRunSwitch フッターに置く、「自動進行」の入切の行。
  * @param serverVersion 上端の行に出す、動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
- * @param onAddProduct プロダクトを追加するダイアログを開く関数。追加できない画面(スマホ)では undefined にし、入口を出さない。
+ * @param onAddProduct プロダクトを追加するダイアログを開く関数。追加できない画面(デバイス)では undefined にし、入口を出さない。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
 export function AppSidebar({

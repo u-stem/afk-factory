@@ -60,7 +60,7 @@ const NAME_WIDTH = 12;
  * 3. `claude` のログインを確かめる
  * 4. サービスを確かめて、なければ入れる(macOS だけ)
  * 5. 更新が止まったときの通知を確かめて、端末なら、聞いてから設定する(macOS だけ)
- * 6. スマホから使う準備を確かめて、ほかが整っていて端末なら、聞いてから、Tailscale を入れてつなぐ(macOS だけ)
+ * 6. デバイスから使う準備を確かめて、ほかが整っていて端末なら、聞いてから、Tailscale を入れてつなぐ(macOS だけ)
  *
  * 何度実行しても、2度目は何も変えない。`check` なら、1度目も何も変えない。
  * 手が要る項目があっても、後の確かめは続ける。
@@ -164,7 +164,7 @@ export async function runSetup(
     ),
   );
 
-  await item("スマホ", (prompter) =>
+  await item("デバイス", (prompter) =>
     checkPhone(
       deps,
       {

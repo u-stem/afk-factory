@@ -1127,7 +1127,7 @@ function SettingsRoute() {
     github: useIsDrawn(settingsGitHubRoute.id),
     notifications: useIsDrawn(settingsNotificationsRoute.id),
     mcp: useIsDrawn(settingsMcpRoute.id),
-    phones: useIsDrawn(settingsPhonesRoute.id),
+    devices: useIsDrawn(settingsDevicesRoute.id),
   };
   const view =
     SETTINGS_VIEWS.find((each) => each !== "general" && drawn[each]) ??
@@ -1142,7 +1142,7 @@ function SettingsRoute() {
         github: linkOptions({ to: "/settings/github" }),
         notifications: linkOptions({ to: "/settings/notifications" }),
         mcp: linkOptions({ to: "/settings/mcp" }),
-        phones: linkOptions({ to: "/settings/phones" }),
+        devices: linkOptions({ to: "/settings/devices" }),
       }}
     >
       <Outlet />
@@ -1150,7 +1150,7 @@ function SettingsRoute() {
   );
 }
 
-// スマホの入口が断る読み出しを、スマホの画面からは頼まない。loader は部品ではないので、`useOnPhone` は使えない。
+// デバイスの入口が断る読み出しを、デバイスの画面からは頼まない。loader は部品ではないので、`useOnPhone` は使えない。
 function readOnMac<Value>(read: () => Promise<Value>): Promise<Value | null> {
   return isPhoneEntry(window.location.hostname)
     ? Promise.resolve(null)
@@ -1273,16 +1273,16 @@ function SettingsMcpRoute() {
   );
 }
 
-const settingsPhonesRoute = createRoute({
+const settingsDevicesRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "phones",
+  path: "devices",
   // 読めなくても投げず、ページを開く。続けて、ページが自分で読み直す。
   loader: async () => ({ phones: await readOnMac(fetchPhones) }),
   component: SettingsPhonesRoute,
 });
 
 function SettingsPhonesRoute() {
-  const { phones } = settingsPhonesRoute.useLoaderData<typeof router>();
+  const { phones } = settingsDevicesRoute.useLoaderData<typeof router>();
   return <PhoneSettings initial={phones} />;
 }
 
@@ -1601,7 +1601,7 @@ const routeTree = rootRoute.addChildren([
     settingsGitHubRoute,
     settingsNotificationsRoute,
     settingsMcpRoute,
-    settingsPhonesRoute,
+    settingsDevicesRoute,
   ]),
   productRoute,
   productHistoryRoute,

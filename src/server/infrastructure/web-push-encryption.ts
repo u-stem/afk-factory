@@ -1,7 +1,7 @@
 /**
- * スマホへの通知の本文の暗号(RFC 8291 と RFC 8188 の `aes128gcm`)。
+ * デバイスへの通知の本文の暗号(RFC 8291 と RFC 8188 の `aes128gcm`)。
  *
- * 通知は Apple の配信を通る。暗号にした本文を読めるのは、通知を入れたスマホだけである。
+ * 通知は Apple の配信を通る。暗号にした本文を読めるのは、通知を入れたデバイスだけである。
  */
 
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";

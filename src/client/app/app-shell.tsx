@@ -169,14 +169,14 @@ export function AppShell() {
   }, [awayOpen]);
   // 離席中かは、サーバーの状態で決める。戻る操作の間(幕は出たまま)は、戻ると決めたので、離席中に数えない。
   const awayNow = factory !== null && factory.away !== null;
-  // スマホの入口が断る操作は、スマホに出さない。
+  // デバイスの入口が断る操作は、デバイスに出さない。
   const onPhone = useOnPhone();
   const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
   // ファクトリーの状態を読めるまでは、入切の今の値が分からない。分からないものを、切とは見せない。
   const onceRead = <Value,>(value: Value) =>
     factory === null ? undefined : value;
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
-  // スマホの通知は、Mac のサーバーが送る。入切は、スマホの設定の画面だけに置く(`usePhoneNotifications`)。
+  // デバイスの通知は、Mac のサーバーが送る。入切は、デバイスの設定の画面だけに置く(`usePhoneNotifications`)。
   const attention = factory?.attention;
   const notifications = macOnly(
     useNotifications(attention, { away: awayNow, onPhone }),
@@ -202,7 +202,7 @@ export function AppShell() {
     awayOpen,
     readReloadActivity,
   );
-  // Mac の画面を使っている間に起きたことは、スマホに通知しない。
+  // Mac の画面を使っている間に起きたことは、デバイスに通知しない。
   useScreenPresence(reportScreenUse, { onPhone, away: awayNow });
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(

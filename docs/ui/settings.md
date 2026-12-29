@@ -7,16 +7,16 @@
   - `/settings/github`
   - `/settings/notifications`
   - `/settings/mcp`
-  - `/settings/phones`
-- 「スマホ」のページの中身は [phones.md](./phones.md) にある
-- 登録したスマホに出すのは、「全般」の一部だけである
-  - 決まりは、[phones.md](./phones.md) の「登録したスマホの画面」にある
+  - `/settings/devices`
+- 「デバイス」のページの中身は [devices.md](./devices.md) にある
+- 登録したデバイスに出すのは、「全般」の一部だけである
+  - 決まりは、[devices.md](./devices.md) の「登録したデバイスの画面」にある
 - 2つ以上の画面やダイアログにまたがる決まりは [principles.md](./principles.md) にある
 
 ## ページ
 
 - 設定の画面は、区切りごとの6つのページに分ける
-  - 全般、エージェント、GitHub、通知、MCP、スマホの順にする
+  - 全般、エージェント、GitHub、通知、MCP、デバイスの順にする
   - 1つの長い画面にすると、後ろの MCP が画面の下の端に隠れるため
   - 区切りの中身は、互いに関わらないため
 - 見出し「設定」の下に、6つのページのタブを置く
@@ -30,7 +30,7 @@
   - GitHub: `/settings/github`
   - 通知: `/settings/notifications`
   - MCP: `/settings/mcp`
-  - スマホ: `/settings/phones`
+  - デバイス: `/settings/devices`
   - 最初のページ（全般）は、`/settings` そのものにする
     - サイドバーの「設定」と、⌘K の「設定」は、このパスへ移る
   - どのパスも、直接開ける

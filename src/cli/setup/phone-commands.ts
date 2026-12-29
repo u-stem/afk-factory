@@ -22,7 +22,7 @@ const INSTALL = ["brew", "install", "tailscale"];
 const START = ["sudo", "brew", "services", "start", "tailscale"];
 
 /**
- * スマホの入口のソケットの場所。
+ * デバイスの入口のソケットの場所。
  *
  * @param dataHome サーバーのデータの置き場(`dataHomeOf`)。
  * @param port サーバーのポート。
@@ -36,7 +36,7 @@ export function phoneSocketOf(dataHome: string, port: number): string {
  *
  * @param kind 今の様子。
  * @param tailscale `tailscale` の絶対パス。`missing` では使わない。
- * @param socket スマホの入口のソケットの絶対パス。
+ * @param socket デバイスの入口のソケットの絶対パス。
  * @returns コマンドごとの、道具の名前と引数。シェルは通さない。
  */
 export function phoneCommands(

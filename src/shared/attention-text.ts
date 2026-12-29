@@ -33,7 +33,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった点検、スマホの登録、内部エラーの急増、マージの後の問題、元の Issue の変化)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった点検、デバイスの登録、内部エラーの急増、マージの後の問題、元の Issue の変化)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -57,7 +57,7 @@ export const ATTENTION_CONDITIONS = {
   review_reported: "レビューの結果が出て確認待ちになったとき",
   scheduled_check_stopped:
     "点検のコマンドが変わったとき、設定ファイルの形式が正しくないとき、コマンドを実行できなかったとき、結果を確認できない状態が続いたとき",
-  phone_registered: "スマホを登録したとき",
+  phone_registered: "デバイスを登録したとき",
   internal_error_surge:
     "ファクトリーの中で起きたエラーが、ふだんより急に増えたとき",
   post_merge_problem:
@@ -209,8 +209,8 @@ export function attentionText(
       };
     case "phone_registered":
       return {
-        title: `スマホ「${entry.name}」を登録しました`,
-        body: "心当たりがなければ、設定の「スマホ」で外してください。",
+        title: `デバイス「${entry.name}」を登録しました`,
+        body: "心当たりがなければ、設定の「デバイス」で外してください。",
       };
     case "internal_error_surge":
       return {

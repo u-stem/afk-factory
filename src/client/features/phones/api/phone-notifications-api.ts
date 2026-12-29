@@ -11,7 +11,7 @@ const TIMEOUT_MS = 10 * 1000;
 
 const limited = () => ({ init: { signal: AbortSignal.timeout(TIMEOUT_MS) } });
 
-/** このスマホの、通知の送り先。ブラウザが作る。 */
+/** このデバイスの、通知の送り先。ブラウザが作る。 */
 export type PushTarget = {
   readonly endpoint: string;
   readonly p256dh: string;
@@ -38,7 +38,7 @@ export async function fetchPushKey(): Promise<string | null> {
 }
 
 /**
- * このスマホの送り先を、Mac に届ける。失敗しても例外は投げない。
+ * このデバイスの送り先を、Mac に届ける。失敗しても例外は投げない。
  *
  * @param target 送り先。
  * @param trial 届くかを見てもらう通知を、すぐに1つ送ってもらうか。
@@ -59,7 +59,7 @@ export async function savePushTarget(
   return result.reason === "refused" ? "refused" : "unreachable";
 }
 
-/** このスマホの送り先を、Mac から消す。失敗しても例外は投げない。消せなくても、送り先が使えなくなれば、Mac が消す。 */
+/** このデバイスの送り先を、Mac から消す。失敗しても例外は投げない。消せなくても、送り先が使えなくなれば、Mac が消す。 */
 export async function clearPushTarget(): Promise<void> {
   await notifications.$delete({}, limited()).catch(() => undefined);
 }

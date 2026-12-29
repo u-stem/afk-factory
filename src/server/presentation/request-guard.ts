@@ -19,7 +19,7 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 /**
  * 本文の型が、受けるものか。本文を持たないメソッドは、いつも true。
  *
- * CORS の事前確認を通らない `text/plain` などの送信を断るために使う。スマホの入口の検査(`phone-guard.ts`)も、同じものを使う。
+ * CORS の事前確認を通らない `text/plain` などの送信を断るために使う。デバイスの入口の検査(`phone-guard.ts`)も、同じものを使う。
  *
  * @param request 検査する要求。本文は読まない。
  */

@@ -34,7 +34,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const setupCommand: CommandSpec = {
   name: "setup",
   group: "ファクトリー",
-  summary: "初めての準備をする（ログイン、サービス、スマホなど）",
+  summary: "初めての準備をする（ログイン、サービスなど）",
   offline: true,
   positionals: [],
   options: {
@@ -63,7 +63,7 @@ export const setupCommand: CommandSpec = {
   examples: [
     [
       "afkctl setup",
-      "PATH、ログイン、サービス、通知、スマホを、順に確かめて整える",
+      "PATH、ログイン、サービス、通知、デバイスを、順に確かめて整える",
     ],
     ["afkctl setup --check", "何も変えず、整っているかだけを確かめる"],
     [

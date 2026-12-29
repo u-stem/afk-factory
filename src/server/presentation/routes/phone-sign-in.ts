@@ -12,7 +12,7 @@ import {
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /**
- * まだ鍵を持たないスマホが呼ぶ、2つのルート。スマホの入口だけが、鍵の確かめより前に載せる。
+ * まだ鍵を持たないデバイスが呼ぶ、2つのルート。デバイスの入口だけが、鍵の確かめより前に載せる。
  *
  * @param registration 登録の受け付け。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createPhoneApi` が束ねる。
@@ -44,7 +44,7 @@ export function phoneSignInRoutes(
 }
 
 /**
- * 上の2つのルートの、Hono RPC の型。スマホの登録の画面だけが使う。ほかの操作は、Mac の画面と同じ `AppType` で呼ぶ。
+ * 上の2つのルートの、Hono RPC の型。デバイスの登録の画面だけが使う。ほかの操作は、Mac の画面と同じ `AppType` で呼ぶ。
  */
 export type PhoneSignInAppType = Hono<
   BlankEnv,

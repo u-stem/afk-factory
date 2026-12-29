@@ -228,10 +228,10 @@ describe("notificationContent", () => {
         name: "iPhone",
       }),
     ).toEqual({
-      title: "スマホ「iPhone」を登録しました",
-      body: "心当たりがなければ、設定の「スマホ」で外してください。",
+      title: "デバイス「iPhone」を登録しました",
+      body: "心当たりがなければ、設定の「デバイス」で外してください。",
       tag: "phone_registered:p1",
-      url: "/settings/phones",
+      url: "/settings/devices",
     });
   });
 
@@ -354,7 +354,7 @@ describe("phoneNotificationContent", () => {
     };
 
     expect(phoneNotificationContent(entry)).toEqual({
-      title: "スマホ「iPad」を登録しました",
+      title: "デバイス「iPad」を登録しました",
       body: "心当たりがなければ、Mac の画面で外してください。",
       tag: "phone_registered:p1",
       url: "/",

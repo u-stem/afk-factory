@@ -1,14 +1,14 @@
 /**
- * Tailscale Serve の代わりに、スマホの画面の要求を、サーバーのソケットへ渡す中継。
+ * Tailscale Serve の代わりに、デバイスの画面の要求を、サーバーのソケットへ渡す中継。
  *
- * 本物は、HTTPS で受けて、`X-Forwarded-Host` と利用者の名前を付けてから渡す(docs/development/entries.md の「スマホの入口」)。
+ * 本物は、HTTPS で受けて、`X-Forwarded-Host` と利用者の名前を付けてから渡す(docs/development/entries.md の「デバイスの入口」)。
  * ここでは、手元の HTTP で受けて、同じヘッダーを付ける。ブラウザが付ける `Origin` も、本物の画面のものに置き換える。
  * 名前は `phone.localhost` にする。`127.0.0.1` で開くと、画面が、Mac の画面とみなすためである。
  */
 
 /** 起こした中継。 */
 type PhoneRelay = {
-  /** スマホの画面を開く URL。 */
+  /** デバイスの画面を開く URL。 */
   readonly url: string;
   readonly stop: () => Promise<void>;
 };
@@ -16,7 +16,7 @@ type PhoneRelay = {
 /**
  * 中継を起こす。
  *
- * @param socketPath サーバーのスマホの入口のソケット。
+ * @param socketPath サーバーのデバイスの入口のソケット。
  * @param owner 付ける名前と、利用者のログイン名。
  */
 export function startPhoneRelay(

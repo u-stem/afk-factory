@@ -48,7 +48,7 @@ const ICON_PATH = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定でこのサイトの通知を許可してから、もう一度お試しください。";
 
-/** 通知の入切。設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。スマホの入切も、同じものを使う。 */
+/** 通知の入切。設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。デバイスの入切も、同じものを使う。 */
 export const notificationsPreference = createNotificationsStore();
 
 // 入れた時点の人の出番を、知らせ済みにする。ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を知らせ済みにする。
@@ -188,7 +188,7 @@ export function useNotificationPermission(): NotificationPermission {
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
  * @param state `away` は離席中か。ファクトリーの状態の `away` が持つかで決める。
- *   `onPhone` はスマホの画面か。スマホには、Mac のサーバーが送るので、画面からは出さず、解けたものを閉じるだけにする。
+ *   `onPhone` はデバイスの画面か。デバイスには、Mac のサーバーが送るので、画面からは出さず、解けたものを閉じるだけにする。
  * @returns 入切。通知の API がないブラウザでは undefined(コマンドは出さず、設定の画面のスイッチは、使えないことを伝える)。
  */
 export function useNotifications(

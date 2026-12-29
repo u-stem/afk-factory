@@ -20,7 +20,7 @@ import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
 
-// プロダクトの設定への行き方。スマホの入口は設定を変える操作を断るので、スマホでは、Mac の画面で開くことを伝える。
+// プロダクトの設定への行き方。デバイスの入口は設定を変える操作を断るので、デバイスでは、Mac の画面で開くことを伝える。
 // 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
 function SettingsWay({ target }: { target: SettingsTarget }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -65,7 +65,7 @@ function SettingsWay({ target }: { target: SettingsTarget }) {
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
  * `target` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面の、リポジトリの行へ移る。設定の画面で解く印のときだけ渡す(`settingsTarget`)。
- * スマホでは、その代わりに、Mac の画面で開くことを文で伝える。
+ * デバイスでは、その代わりに、Mac の画面で開くことを文で伝える。
  * `rereviewItemId` があれば、同じ場所に「もう一度レビューする」を置き、そのタスクの再レビューを頼む。サーバーが頼めると決めたときだけ渡す(`rereviewRequestable`)。
  * 状況のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。

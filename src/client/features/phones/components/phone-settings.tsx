@@ -28,7 +28,7 @@ function PhoneList({
   const now = new Date();
   return (
     <ul
-      aria-label="登録したスマホ"
+      aria-label="登録したデバイス"
       className="mb-4 divide-y divide-border rounded-xl border border-border"
     >
       {phones.map((phone) => (
@@ -93,9 +93,9 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
 }
 
 /**
- * 設定の画面の「スマホ」のページの本文。スマホをつなぐ準備と、登録と、取り外しを置く。
+ * 設定の画面の「デバイス」のページの本文。デバイスをつなぐ準備と、登録と、取り外しを置く。
  *
- * 開いている間、様子を読み直し続ける。ターミナルでコマンドを流したことも、スマホが登録を求めたことも、押さずに映る。
+ * 開いている間、様子を読み直し続ける。ターミナルでコマンドを流したことも、デバイスが登録を求めたことも、押さずに映る。
  *
  * @param initial ページを開いたときに読めた様子。読めなかったときは null。
  */
@@ -108,7 +108,7 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
   if (view === null) {
     return (
       <p className="py-6 text-sm text-muted-foreground">
-        スマホの様子を読めませんでした。
+        デバイスの様子を読めませんでした。
       </p>
     );
   }
@@ -118,8 +118,8 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
       <TunnelRow tunnel={view.tunnel} />
       <SettingRow
         labelId={titleId}
-        title="スマホの登録"
-        description="登録したスマホから、作業を見たり、足したり、承認したりできます。"
+        title="デバイスの登録"
+        description="登録したデバイスから、作業を見たり、足したり、承認したりできます。"
       >
         <div className="min-w-0">
           {view.phones.length > 0 && (

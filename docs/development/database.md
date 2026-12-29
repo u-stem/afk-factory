@@ -11,31 +11,31 @@
 
 ### work_items
 
-| 列                       | 型      | 意味                                                                                                                                                                                                                                                         |
-| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                                                                             |
-| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                                                                           |
-| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                                                                               |
-| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                                                                     |
-| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                                                                             |
-| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                                                                               |
-| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                                                                       |
-| `updated_at`             | integer | タスク自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                                                                       |
-| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているタスク                                                                                                                                                                              |
-| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消したタスクの番号を再び使わない                                                                                                                                                                                         |
-| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                                                                  |
-| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                                                                          |
-| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                                                                              |
-| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`phone`（スマホの画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（再発防止）、`audit`（監査）、`scheduled_check`（点検） |
-| `caused_by_work_item_id` | text    | 不具合のタスクが、原因として結んだタスク。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                                                                |
-| `pattern`                | text    | タスクが選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                                                                |
-| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                                                                                 |
-| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                                                                                |
-| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                                                                                |
-| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                                                                  |
-| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                                                |
-| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                                    |
-| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                                             |
+| 列                       | 型      | 意味                                                                                                                                                                                                                                                           |
+| ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                                                                               |
+| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                                                                             |
+| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                                                                                 |
+| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                                                                       |
+| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                                                                               |
+| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                                                                                 |
+| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                                                                         |
+| `updated_at`             | integer | タスク自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                                                                         |
+| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているタスク                                                                                                                                                                                |
+| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消したタスクの番号を再び使わない                                                                                                                                                                                           |
+| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                                                                    |
+| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                                                                            |
+| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                                                                                |
+| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`phone`（デバイスの画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（再発防止）、`audit`（監査）、`scheduled_check`（点検） |
+| `caused_by_work_item_id` | text    | 不具合のタスクが、原因として結んだタスク。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                                                                  |
+| `pattern`                | text    | タスクが選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                                                                  |
+| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                                                                                   |
+| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                                                                                  |
+| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                                                                                  |
+| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                                                                    |
+| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                                                  |
+| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                                      |
+| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                                               |
 
 - `number` は、タスクを作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -197,12 +197,12 @@
 | 列              | 型      | 意味                                                        |
 | --------------- | ------- | ----------------------------------------------------------- |
 | `id`            | text    | 主キー。NOT NULL                                            |
-| `name`          | text    | NOT NULL。スマホの側が書いた名前                            |
-| `key_hash`      | text    | NOT NULL。一意。スマホの鍵のハッシュ                        |
+| `name`          | text    | NOT NULL。デバイスの側が書いた名前                          |
+| `key_hash`      | text    | NOT NULL。一意。デバイスの鍵のハッシュ                      |
 | `registered_at` | integer | NOT NULL。登録した時刻。UTC のミリ秒                        |
 | `last_used_at`  | integer | 最後に使った時刻。UTC のミリ秒。NULL なら、まだ使っていない |
 
-- 登録したスマホごとに1行を持つ
+- 登録したデバイスごとに1行を持つ
 - 登録を消したら、行を消す
 - 鍵そのものは、持たない
   - DB の退避にも、鍵を残さないためである
@@ -213,15 +213,15 @@
 
 ### phone_push_subscriptions
 
-| 列         | 型   | 意味                                                            |
-| ---------- | ---- | --------------------------------------------------------------- |
-| `phone_id` | text | 主キー。NOT NULL。通知を入れたスマホ。`phones.id` への外部キー  |
-| `endpoint` | text | NOT NULL。Apple の配信の住所                                    |
-| `p256dh`   | text | NOT NULL。本文を暗号にするための、スマホの公開鍵                |
-| `auth`     | text | NOT NULL。本文を暗号にするための、スマホと Mac だけが知る値     |
-| `told`     | text | NOT NULL。知らせ済みにした人の出番の `key` の JSON 配列。古い順 |
+| 列         | 型   | 意味                                                             |
+| ---------- | ---- | ---------------------------------------------------------------- |
+| `phone_id` | text | 主キー。NOT NULL。通知を入れたデバイス。`phones.id` への外部キー |
+| `endpoint` | text | NOT NULL。Apple の配信の住所                                     |
+| `p256dh`   | text | NOT NULL。本文を暗号にするための、デバイスの公開鍵               |
+| `auth`     | text | NOT NULL。本文を暗号にするための、デバイスと Mac だけが知る値    |
+| `told`     | text | NOT NULL。知らせ済みにした人の出番の `key` の JSON 配列。古い順  |
 
-- 通知を入れたスマホ1台につき、1行を持つ
+- 通知を入れたデバイス1台につき、1行を持つ
 - 次のときに、行を消す
   - 通知を切ったとき
   - 登録を外したとき
@@ -240,7 +240,7 @@
 | `host`  | text    | NOT NULL。Tailscale がこの Mac に付けた名前 |
 | `login` | text    | NOT NULL。持ち主の、Tailscale のログイン名  |
 
-- スマホの入口が、要求を通す相手を、1行だけ持つ
+- デバイスの入口が、要求を通す相手を、1行だけ持つ
 - 登録を始めたときに、Tailscale の答えから書く
 - 行がなければ、入口は開かない
 
@@ -3296,7 +3296,7 @@
 
 - 名前を付けて保存した、タスクを絞る条件ごとに1行を持つ
   - 画面のブラウザではなく DB に持つ
-    - Mac とスマホで、同じものを使うためである
+    - Mac とデバイスで、同じものを使うためである
 - 消したら、行を消す
 - `filter` の形は、API が受ける形と同じである
   - 決まりは、次の `workFilter` にある

@@ -339,7 +339,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /sign-in/key": screenOnly("sign_in"),
   "POST /sign-in/codes": { cli: true, mcp: "sign_in_code" },
 
-  // 登録したスマホ。許可すると、この Mac の外から操作できる端末が増えるので、画面だけに出す。
+  // 登録したデバイス。許可すると、この Mac の外から操作できる端末が増えるので、画面だけに出す。
   "GET /phones": { cli: "phone_state_cli", mcp: "phones" },
   "POST /phones/registration": screenOnly("phones"),
   "DELETE /phones/registration": screenOnly("phones"),
@@ -349,7 +349,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /presence": screenOnly("screen_presence"),
 };
 
-// スマホの入口に出さない訳。
+// デバイスの入口に出さない訳。
 const PHONE_REASONS = {
   safeguard:
     "It changes how much a run may spend, what a run may do, or what it may push. A phone is easier to lose than the Mac, so loosening a safeguard stays on the Mac.",
@@ -361,10 +361,10 @@ const PHONE_REASONS = {
     "No screen calls it, only afkctl and MCP do. Each call starts an agent, so it stays out of reach of a phone.",
 } as const;
 
-// スマホの入口に出さない操作と、その訳。出す操作は `PHONE_ROUTES`(`src/server/presentation/phone-routes.ts`)にある。
+// デバイスの入口に出さない操作と、その訳。出す操作は `PHONE_ROUTES`(`src/server/presentation/phone-routes.ts`)にある。
 const KEPT_FROM_PHONES: Readonly<Record<string, keyof typeof PHONE_REASONS>> = {
   "POST /work-items/:id/runs/:runId/push-approval": "safeguard",
-  // 自動進行の入切だけは、スマホの入口が本文を狭めて出す(`phone-api.ts`)。
+  // 自動進行の入切だけは、デバイスの入口が本文を狭めて出す(`phone-api.ts`)。
   "PATCH /factory/settings": "safeguard",
   "PUT /products/:id/run-limits": "safeguard",
   "PUT /products/:id/scheduled-checks": "safeguard",
@@ -990,7 +990,7 @@ describe("the entry for phones", () => {
     expect({ both, gone }).toEqual({ both: [], gone: [] });
   });
 
-  // 表だけでなく、組み上がった入口に、鍵を持つスマホとして実際に要求を送る。
+  // 表だけでなく、組み上がった入口に、鍵を持つデバイスとして実際に要求を送る。
   test("a registered phone reaches exactly the given routes", async () => {
     const id = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
     const phoneApi = createPhoneApi(API_USE_CASES, {

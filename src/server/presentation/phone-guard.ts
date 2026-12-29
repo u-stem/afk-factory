@@ -2,7 +2,7 @@ import { createMiddleware } from "hono/factory";
 
 import { hasAcceptedContentType } from "@/server/presentation/request-guard";
 
-/** スマホの入口の相手。どちらも、Mac の画面で入口を開いたときに決まり、要求からは学ばない。 */
+/** デバイスの入口の相手。どちらも、Mac の画面で入口を開いたときに決まり、要求からは学ばない。 */
 export type PhoneEntry = {
   /** Tailscale がこの Mac に付けた名前。ポートは含まない。 */
   readonly host: string;
@@ -14,7 +14,7 @@ export type PhoneEntry = {
 const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
 /**
- * スマホの入口に来た要求を検査する middleware。
+ * デバイスの入口に来た要求を検査する middleware。
  *
  * 入口は、持ち主だけが開けるソケットで、Tailscale Serve だけが要求を渡す。
  * Serve は、`X-Forwarded-Host` と `Tailscale-User-Login` を付け、相手が書いた同じ名前のヘッダーは捨てる。
@@ -32,7 +32,7 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * 同じアカウントで動くプログラムは、ソケットを開いて、ヘッダーを自由に書けるためである。
  *
  * @param entry 今の入口の相手を返す関数。開いていなければ null。
- * @returns スマホの入口のアプリの、先頭に置く middleware。
+ * @returns デバイスの入口のアプリの、先頭に置く middleware。
  */
 export function phoneGuard(entry: () => PhoneEntry | null) {
   return createMiddleware(async (c, next) => {

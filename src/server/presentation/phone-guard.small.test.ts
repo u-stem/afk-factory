@@ -7,7 +7,7 @@ import { phoneGuard } from "@/server/presentation/phone-guard";
 const HOST = "mac.example.ts.net";
 const LOGIN = "owner@example.com";
 
-// Tailscale Serve が、持ち主のスマホの画面からの要求に付けるもの。
+// Tailscale Serve が、持ち主のデバイスの画面からの要求に付けるもの。
 const FROM_PHONE = {
   Host: "localhost",
   "X-Forwarded-Host": HOST,

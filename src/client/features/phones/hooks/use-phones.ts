@@ -6,11 +6,11 @@ import {
 } from "@/client/features/phones/api/phones-api";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 
-// 登録の番号が、スマホに出てから Mac に出るまでの待ちを、短くする。このページを開いている間だけ読む。
+// 登録の番号が、デバイスに出てから Mac に出るまでの待ちを、短くする。このページを開いている間だけ読む。
 const POLL_MS = 2000;
 
 /**
- * 設定の「スマホ」のページの様子と操作。開いている間、読み直し続ける。
+ * 設定の「デバイス」のページの様子と操作。開いている間、読み直し続ける。
  *
  * @param initial ページを開いたときに読めた様子。読めなかったときは null。
  * @returns `run` は、操作を送ってから、様子を読み直す。`failed` は、最後の操作が通らなかったか。

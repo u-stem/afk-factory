@@ -16,7 +16,7 @@ const PATH = "/phone/handover";
 const SCOPE = { prefix: "secure", path: `/api${PATH}` } as const;
 
 /**
- * 登録したスマホが、ホーム画面に足すアプリへ、鍵を引き継ぐ用意をするルート。スマホの入口だけが、鍵の確かめより後に載せる。
+ * 登録したデバイスが、ホーム画面に足すアプリへ、鍵を引き継ぐ用意をするルート。デバイスの入口だけが、鍵の確かめより後に載せる。
  *
  * iPhone は、ホーム画面に足すときに、Safari の cookie だけをアプリへ写す(iOS 17.2 から)。画面が鍵を残す `localStorage` は写さない。
  * そのため、要求が持ってきた鍵を、画面のコードから読めない cookie にして返す。
@@ -36,12 +36,12 @@ export function phoneHandoverOfferRoutes() {
 }
 
 /**
- * 足したばかりのアプリが、写された cookie から鍵を受け取るルート。スマホの入口だけが、鍵の確かめより前に載せる。
+ * 足したばかりのアプリが、写された cookie から鍵を受け取るルート。デバイスの入口だけが、鍵の確かめより前に載せる。
  *
  * cookie を鍵として使えるのは、ここだけである。ほかの操作は、これまでどおり `Authorization` の鍵だけを見る。
  * 使えても使えなくても、cookie は消す。
  *
- * @param access 鍵の確かめ。登録を外したスマホの鍵は、渡さない。
+ * @param access 鍵の確かめ。登録を外したデバイスの鍵は、渡さない。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createPhoneApi` が束ねる。
  */
 export function phoneHandoverRoutes(access: PhoneAccess) {
@@ -55,7 +55,7 @@ export function phoneHandoverRoutes(access: PhoneAccess) {
   });
 }
 
-/** 上の2つのルートの、Hono RPC の型。スマホの画面だけが使う。 */
+/** 上の2つのルートの、Hono RPC の型。デバイスの画面だけが使う。 */
 export type PhoneHandoverAppType = Hono<
   BlankEnv,
   MergeSchemaPath<
