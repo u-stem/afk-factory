@@ -3,7 +3,7 @@
  *
  * タスクをサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
- * 決まりの SSOT は docs/ui/principles.md の「画像の欄」にある。
+ * 決まりの SSOT は docs/ui/item-form.md の「画像の欄」にある。
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";

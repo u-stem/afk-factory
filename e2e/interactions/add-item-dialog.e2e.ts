@@ -2,7 +2,7 @@
  * タスクの追加のダイアログの、キーボードの操作と、送らない入力の扱いと、画像を確かめる。題と説明と札は、add-item-paper.e2e.ts にある。
  *
  * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
- * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と「下書きと破棄」にある。
+ * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と、docs/ui/item-form.md の「タスクの入力の窓」「画像の欄」「下書きと破棄」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";

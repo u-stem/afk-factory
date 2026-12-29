@@ -151,9 +151,12 @@
 
 - 画面のデータの読み方と、動きの道具の使い方は `docs/development/frontend.md` にある
 - 画面の決まりは `docs/ui/` にある
-  - 画面を作る前に読む
   - 2つ以上の画面やダイアログにまたがる決まりは `docs/ui/principles.md` にある
   - 1つの画面だけが使う決まりは、画面ごとの文書にある
+  - 画面を作る前と変える前に、次のとおりに読む
+    - `docs/ui/principles.md` は、変える部品や動きに関わる節を探して読む
+    - 画面ごとの文書は、変える画面のものだけを読む
+    - タスクの追加と編集を変えるときは、`docs/ui/item-form.md` を読む
 - 画面の文言を書く前に、`docs/development/writing.md` の「画面の文言」を読む
   - CLI の文言も同じである
 - `Bun.serve()` の HTML imports を使う
