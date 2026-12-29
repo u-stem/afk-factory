@@ -209,20 +209,23 @@ describe("runMutation", () => {
   });
 
   test.each([
-    ["the deadline", { timeoutMs: 1500 }],
-    ["an interruption", { signal: AbortSignal.timeout(1500) }],
+    ["the deadline", { timeoutMs: 1500, interrupts: false }],
+    ["an interruption", { timeoutMs: 60_000, interrupts: true }],
   ])("leaves nothing behind when stopped by %s", async (_case, options) => {
     const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
     const pidFile = join(repo.tmp, "pid");
     const received: StrykerInput[] = [];
+    const stop = new AbortController();
     const failure = failureOf(
       run(
         repo,
         fakeStryker(`sleep 60 & echo $! > '${pidFile}'; wait`, received),
-        options,
+        { timeoutMs: options.timeoutMs, signal: stop.signal },
       ),
     );
     const pid = await waitForPid(pidFile);
+    // 子が動き始める前に中断すると、pid が書かれないので、書かれてから中断する。
+    if (options.interrupts) stop.abort();
     const message = await failure;
     expect({
       message,
