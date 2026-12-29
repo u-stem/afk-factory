@@ -42,7 +42,7 @@ const LARGE_CHANGE: ChangeSummary = {
 const LOW_RISK: RiskAssessment = { tier: "low", reasons: [] };
 const HIGH_RISK: RiskAssessment = {
   tier: "high",
-  reasons: ["dependencies", "migrations", "large_change"],
+  reasons: ["dependencies", "migrations"],
 };
 
 /** PR を作って確認待ちになるまでの、成功した1回の実行の値。離席の見本(`away.ts`)も使う。 */

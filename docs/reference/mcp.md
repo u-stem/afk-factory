@@ -595,7 +595,7 @@ MCP の入口から足した、終わっていないタスクには、数の上�
     - 結果の語（`outcome`）
     - 理由の語（`reason`）
     - 設定が切れていたのに行った理由（`forcedReason`）
-      - 危険度が高いときは `risk`、要件を承認したときは `requirements` です
+      - 危険度が高いときは `risk`、変更が大きいときは `size`、要件を承認したときは `requirements` です
       - 設定が理由のときは、空です
     - 印ごとの指摘の数（`findingCounts`）
     - 指摘を直した結果の件数（`fixCounts`）

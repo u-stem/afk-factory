@@ -201,6 +201,7 @@ describe("listCandidates", () => {
         mergeCommitSha: SHA,
         mergedAt: MERGED_AT,
         risk: null,
+        productionLines: null,
       },
     ]);
   });
@@ -291,10 +292,10 @@ describe("listCandidates", () => {
     test("reads the risk that the run recorded", () => {
       addMerge("run-1", {
         merged: MERGED_AT,
-        changes: { risk: { tier: "medium", reasons: ["medium_change"] } },
+        changes: { risk: { tier: "medium", reasons: ["test_changed"] } },
       });
 
-      expect(risk()).toEqual({ tier: "medium", reasons: ["medium_change"] });
+      expect(risk()).toEqual({ tier: "medium", reasons: ["test_changed"] });
     });
 
     test("takes the highest risk among the run and its revision runs", () => {
@@ -312,10 +313,10 @@ describe("listCandidates", () => {
     test("takes the risk of a revision run when the run recorded none", () => {
       addMerge("run-1", { merged: MERGED_AT });
       addRevisionRun("run-2", {
-        risk: { tier: "medium", reasons: ["medium_change"] },
+        risk: { tier: "medium", reasons: ["test_changed"] },
       });
 
-      expect(risk()).toEqual({ tier: "medium", reasons: ["medium_change"] });
+      expect(risk()).toEqual({ tier: "medium", reasons: ["test_changed"] });
     });
 
     test("has no risk when the stored tier is not a tier", () => {
@@ -339,6 +340,59 @@ describe("listCandidates", () => {
       expect(
         candidates().find((entry) => entry.runId === "run-1")?.risk,
       ).toBeNull();
+    });
+  });
+
+  describe("lines of product code", () => {
+    function summary(productionLines: number | null) {
+      return {
+        fileCount: 1,
+        addedLines: 900,
+        deletedLines: 0,
+        binaryFileCount: 0,
+        productionLines,
+        flags: [],
+      };
+    }
+
+    function lines() {
+      return candidates()[0]?.productionLines;
+    }
+
+    test("reads the lines that the run recorded", () => {
+      addMerge("run-1", {
+        merged: MERGED_AT,
+        changes: { changeSummary: summary(320) },
+      });
+
+      expect(lines()).toBe(320);
+    });
+
+    test("takes the most lines among the run and its revision runs", () => {
+      addMerge("run-1", {
+        merged: MERGED_AT,
+        changes: { changeSummary: summary(280) },
+      });
+      addRevisionRun("run-2", { changeSummary: summary(310) });
+      addRevisionRun("run-3", { changeSummary: summary(300) });
+
+      expect(lines()).toBe(310);
+    });
+
+    test("has no lines when the summary was made before they were counted", () => {
+      addMerge("run-1", {
+        merged: MERGED_AT,
+        changes: { changeSummary: summary(null) },
+      });
+
+      expect(lines()).toBeNull();
+    });
+
+    test("has no lines when the stored summary cannot be read", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      db.run(sql`UPDATE runs SET change_summary = 'broken' WHERE id = 'run-1'`);
+
+      expect(lines()).toBeNull();
     });
   });
 });
@@ -407,6 +461,7 @@ describe("findCandidate", () => {
         mergeCommitSha: SHA,
         mergedAt: MERGED_AT,
         risk: null,
+        productionLines: null,
       },
     });
   });

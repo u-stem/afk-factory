@@ -155,6 +155,7 @@ function* audits(sample: Sample): Iterable<string> {
     mergeCommitSha: word,
     mergedAt: date,
     risk: null,
+    productionLines: null,
   };
   const evidence: AuditEvidence = {
     originalTitle: word,

@@ -2724,7 +2724,7 @@
 | `merge_commit_sha`          | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
 | `created_at`                | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
 | `unreadable_proposal_count` | integer | 報告の指摘のうち、提案を読めなかった数。NOT NULL。既定値 0                    |
-| `basis`                     | text    | 監査を足した理由。NOT NULL。`sample`、`high_risk`、`manual`。既定値 `sample`  |
+| `basis`                     | text    | 監査を足した理由。NOT NULL。値は domain が決める。既定値 `sample`             |
 
 - 監査（追加元が `audit` のタスク）が見直す、マージされた PR を、1件1行で持つ
   - 同じ PR をもう一度監査しないことと、1日に抜き取った数を数えるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
@@ -2750,8 +2750,7 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く
     - 値を知らない行は、行の ID を付けた例外にする
   - 1日に抜き取った数は、`sample` の行の `created_at` だけで数える
-    - `high_risk` の行は、数えない
-    - `manual`（人が頼んだ監査）の行も、数えない
+    - ほかの理由の行は、数えない
   - 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
     - 前からある行は、抜き取りの監査である
 - タスクの削除の印と、状態は、この表に写さない
@@ -3386,10 +3385,11 @@
     - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
 - `forced_reason` は、設定が切れていたのに行った理由を残す
   - `risk` は、変更の危険度が高だったことである
+  - `size` は、大きい変更だったことである（[pipeline.md](../factory/pipeline.md) の「大きい変更」）
   - `requirements` は、人が承認した要件の、受け入れ条件があったことである
-  - 両方に当たるときは、`risk` にする
+  - いくつかに当たるときは、この並びの先のものにする
   - 設定は、あとから変えられるので、実行や設定の今の値からは、決められない
-  - 設定が入っていたときは、危険度が高くても、受け入れ条件があっても NULL である
+  - 設定が入っていたときは、ほかの理由に当たっても NULL である
   - 見送りと失敗の行も、対象にしたなら理由を持つ
   - 値の定数は、`src/server/domain/pre-pr-review.ts` の `PRE_PR_REVIEW_FORCED_REASONS` である
     - CHECK を付けず、読み戻すときに infrastructure で弾く

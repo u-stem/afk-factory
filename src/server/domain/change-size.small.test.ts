@@ -5,6 +5,8 @@ import {
   CHANGE_SIZE_KEYS,
   changeFlagGroupOf,
   changeSizeKeyOf,
+  isLargeChange,
+  LARGE_CHANGE_LINES,
   mapChangeFlagGroups,
   mapChangeSizes,
   mapReviewFlagKinds,
@@ -65,6 +67,23 @@ describe("changeSizeKeyOf", () => {
 
   test("puts a change without a summary in unrecorded", () => {
     expect(changeSizeKeyOf(null)).toBe("unrecorded");
+  });
+});
+
+describe("isLargeChange", () => {
+  test("starts at 300 lines", () => {
+    expect(LARGE_CHANGE_LINES).toBe(300);
+  });
+
+  test.each([
+    [299, false],
+    [300, true],
+  ])("answers for %d lines of product code: %p", (productionLines, large) => {
+    expect(isLargeChange(productionLines)).toBe(large);
+  });
+
+  test("does not call a change large when its lines were not recorded", () => {
+    expect(isLargeChange(null)).toBe(false);
   });
 });
 

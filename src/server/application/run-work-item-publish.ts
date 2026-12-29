@@ -158,7 +158,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定のタスクは、設定のファイルがまだないので、いつも止める。
  * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
- * 設定が入っているか、危険度が高いか、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 設定が入っているか、危険度が高いか、大きい変更か、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
  * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
  * レビューの結果は、PR の文も、この後の流れも、変えない。見つけた指摘は、実装のセッションに直させる(`fixPrePrFindings`)。使う PR があるときは、レビューも直しもしない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
@@ -225,7 +225,7 @@ export async function publish(
       context,
       verified.head,
       plan.counted,
-      plan.risk,
+      plan,
       verified.config.checks,
     );
     // レビューが指摘を見つけたときは、実装のセッションに渡して、直させる。直したコミットを検証できたときだけ、先頭を替える。
@@ -341,7 +341,7 @@ export async function publish(
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
     }
   }
-  // 危険度が高いか、大きい変更の PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
+  // 危険度が高いか、変わった行が多い PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
   const autoReview = await requestAutoReview(context, {
     number: created.number,
     risk,
@@ -431,7 +431,7 @@ type PushPlan = {
 /**
  * 検証した先頭を、秘密の値の走査にかけ、変更を読み、push の前の確かめを通し、印と変更の要約と危険度を決める。
  *
- * 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
+ * 印と変更の要約と危険度は、PR 前のレビューを行うかの判断にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
  * CI のファイルの変更を承認した先頭(`approvedHeads`)が、この先頭を含めば、人の承認を求めずに通す。
  * PR 前のレビューの指摘の直しは、CI のファイルを変えたときに残さないので、直す前の先頭の承認を、直した先頭に引き継げる。
  *

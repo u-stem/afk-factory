@@ -37,6 +37,7 @@ const CANDIDATE: AuditCandidate = {
   mergeCommitSha: "a".repeat(40),
   mergedAt: new Date("2026-12-14T00:00:00.000Z"),
   risk: null,
+  productionLines: null,
 };
 
 const EVIDENCE: AuditEvidence = {
@@ -514,6 +515,20 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added[0]?.audit).toMatchObject({ reason: { basis: "high_risk" } });
+  });
+
+  test("adds an audit of a large change within the interval of the last sample", async () => {
+    const { run, added } = setUp({
+      candidates: candidates("a").map((entry) => ({
+        ...entry,
+        productionLines: 300,
+      })),
+      latest: new Date(NOW.getTime() - 1),
+    });
+
+    await run();
+
+    expect(added[0]?.audit).toMatchObject({ reason: { basis: "many_lines" } });
   });
 
   test("logs the basis of a high risk audit", async () => {

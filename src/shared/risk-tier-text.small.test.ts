@@ -6,10 +6,7 @@ import {
   RISK_TIERS as SERVER_RISK_TIERS,
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
-import {
-  CHANGE_FLAG_KIND_LABELS,
-  CHANGE_SIZE_LABELS,
-} from "@/shared/metrics-text";
+import { CHANGE_FLAG_KIND_LABELS } from "@/shared/metrics-text";
 import {
   autoReviewLine,
   RISK_TIER_KEYS,
@@ -21,7 +18,7 @@ import {
 
 const HIGH: RiskView = {
   tier: "high",
-  reasons: [{ reason: "マイグレーション" }, { reason: "500行以上" }],
+  reasons: [{ reason: "マイグレーション" }, { reason: "依存" }],
 };
 
 describe("RISK_TIER_KEYS", () => {
@@ -44,23 +41,11 @@ describe("the names of the reasons", () => {
   )("are the names of the rows of the flag table (%s)", (kind, label) => {
     expect(riskReasonLabel(kind)).toBe(label);
   });
-
-  test("are the names of the size rows for the large change", () => {
-    expect(riskReasonLabel("large_change")).toBe(
-      CHANGE_SIZE_LABELS["500_or_more"],
-    );
-  });
-
-  test("are the names of the size rows for the medium change", () => {
-    expect(riskReasonLabel("medium_change")).toBe(
-      CHANGE_SIZE_LABELS["200_to_499"],
-    );
-  });
 });
 
 describe("riskReasonsText", () => {
   test("joins the reasons with a comma", () => {
-    expect(riskReasonsText(HIGH)).toBe("マイグレーション、500行以上");
+    expect(riskReasonsText(HIGH)).toBe("マイグレーション、依存");
   });
 
   test("is empty when there are no reasons", () => {
@@ -70,7 +55,7 @@ describe("riskReasonsText", () => {
 
 describe("riskLine", () => {
   test("says the tier and the reasons", () => {
-    expect(riskLine(HIGH)).toBe("危険度: 高（マイグレーション、500行以上）");
+    expect(riskLine(HIGH)).toBe("危険度: 高（マイグレーション、依存）");
   });
 
   test("says only the tier when there are no reasons", () => {

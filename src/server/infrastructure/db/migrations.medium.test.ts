@@ -2199,3 +2199,81 @@ describe("0139_mark_items_added_before_routing", () => {
     expect(times()).toEqual([[null, 2000]]);
   });
 });
+
+describe("0179_drop_size_from_risk", () => {
+  const FILE = "0179_drop_size_from_risk.sql";
+
+  function insertRun(
+    tier: string | null,
+    reasons: readonly string[] | null,
+    flags: readonly string[] = [],
+  ) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, result, fix_count, active_ms, cost_usd, started_at, risk_tier, risk_reasons, change_summary)
+       VALUES ('run', 'item', 1, 'acme/web', 'b', 'publishing', 'succeeded', 0, 0, 0, 1000, ?, ?, ?)`,
+      [
+        tier,
+        reasons === null ? null : JSON.stringify(reasons),
+        JSON.stringify({ flags: flags.map((kind) => ({ kind, count: 1 })) }),
+      ],
+    );
+  }
+
+  function risk() {
+    const [row] = db.query("SELECT risk_tier, risk_reasons FROM runs").values();
+    return row;
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+  });
+
+  test.each([
+    [
+      "a high risk of the size alone",
+      ["high", ["large_change"], []],
+      ["low", "[]"],
+    ],
+    [
+      "a high risk of the size alone with changed tests",
+      [
+        "high",
+        ["large_change"],
+        ["agent_note", "test_changed", "tooling_config"],
+      ],
+      ["medium", '["test_changed","tooling_config"]'],
+    ],
+    [
+      "a high risk of the place and the size",
+      ["high", ["migrations", "dependencies", "large_change"], ["migrations"]],
+      ["high", '["migrations","dependencies"]'],
+    ],
+    [
+      "a medium risk of the size alone",
+      ["medium", ["medium_change"], []],
+      ["low", "[]"],
+    ],
+    [
+      "a medium risk of changed tests and the size",
+      ["medium", ["test_changed", "medium_change"], ["test_changed"]],
+      ["medium", '["test_changed"]'],
+    ],
+    [
+      "a risk that has nothing to do with the size",
+      ["high", ["ci_files"], ["ci_files", "test_changed"]],
+      ["high", '["ci_files"]'],
+    ],
+    ["a low risk", ["low", [], []], ["low", "[]"]],
+    ["a run without a risk", [null, null, []], [null, null]],
+  ] as const)(
+    "decides %s again without the size",
+    (_case, [tier, reasons, flags], expected) => {
+      insertRun(tier, reasons, flags);
+
+      runMigration(FILE);
+
+      expect(risk()).toEqual([...expected]);
+    },
+  );
+});

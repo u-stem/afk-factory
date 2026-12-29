@@ -3102,6 +3102,7 @@ describe("the audit of the merged pull request", () => {
       mergeCommitSha: "a".repeat(40),
       mergedAt: NOW,
       risk: null,
+      productionLines: null,
     },
   };
 

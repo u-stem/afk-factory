@@ -145,6 +145,15 @@ describe("prePrReviewResultWithNote for the requirements", () => {
       }),
     ).toBe("指摘1件（MUST 1） · 受け入れ条件があるため対象（設定は切）");
   });
+
+  test("adds the reason to a review that the size forced", () => {
+    expect(
+      prePrReviewResultWithNote({
+        ...reviewed([finding("must")]),
+        forcedReason: "size",
+      }),
+    ).toBe("指摘1件（MUST 1） · 変更が大きいため対象（設定は切）");
+  });
 });
 
 describe("prePrReviewLine", () => {

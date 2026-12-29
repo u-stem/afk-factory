@@ -32,6 +32,7 @@ import { isHandoffOutcome } from "@/server/domain/review-handoff";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { isRevision } from "@/server/domain/run";
 import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
+import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   audits,
@@ -102,6 +103,38 @@ function readRisk(
   return stored.kind === "risk" ? stored.risk : null;
 }
 
+// 監査するかを決めるのに読む、実行が記録した変更の列。
+const CHANGE_COLUMNS = {
+  riskTier: runs.riskTier,
+  riskReasons: runs.riskReasons,
+  changeSummary: runs.changeSummary,
+};
+
+type RecordedChange = Pick<AuditCandidate, "risk" | "productionLines">;
+
+// 1つの実行の記録から、危険度と、本体のコードで変わった行の数を読む。読み戻せない要約は、危険度と同じく、記録がないものとして扱う。
+function readChange(row: {
+  readonly riskTier: string | null;
+  readonly riskReasons: string | null;
+  readonly changeSummary: string | null;
+}): RecordedChange {
+  const stored = parseStoredChangeSummary(row.changeSummary);
+  return {
+    risk: readRisk(row.riskTier, row.riskReasons),
+    productionLines:
+      stored.kind === "summary" ? stored.summary.productionLines : null,
+  };
+}
+
+// 記録のある数のうち、いちばん多いもの。1つもなければ null。
+function mostLines(counts: readonly (number | null)[]): number | null {
+  return counts.reduce(
+    (most, lines) =>
+      most === null || (lines !== null && lines > most) ? lines : most,
+    null,
+  );
+}
+
 // 人が頼んだ中身(`isCountedAsHumanRequest`)を、1件でも持つ依頼かを問う条件。値は束縛して渡す。
 function hasHumanEntry(): SQL {
   const list = sql.join(
@@ -121,28 +154,22 @@ export function createSqliteMergedAuditStore(
   db: AppDatabase,
 ): MergedAuditStore {
   const prePrReviews = createSqlitePrePrReviewRepository(db);
-  // PR を作った実行ごとに、その PR への修正の実行の危険度を読む。
-  function revisionRisks(
+  // PR を作った実行ごとに、その PR への修正の実行の、危険度と行の数を読む。
+  function revisionChanges(
     runIds: readonly string[],
-  ): ReadonlyMap<string, RiskAssessment[]> {
-    const grouped = new Map<string, RiskAssessment[]>();
+  ): ReadonlyMap<string, RecordedChange[]> {
+    const grouped = new Map<string, RecordedChange[]>();
     // 空の `IN ()` は書けないので、読まずに返す。
     if (runIds.length === 0) return grouped;
     const rows = db
-      .select({
-        originRunId: runs.originRunId,
-        riskTier: runs.riskTier,
-        riskReasons: runs.riskReasons,
-      })
+      .select({ originRunId: runs.originRunId, ...CHANGE_COLUMNS })
       .from(runs)
       .where(inArray(runs.originRunId, [...runIds]))
       .all();
-    for (const row of rows) {
-      const risk = readRisk(row.riskTier, row.riskReasons);
-      if (!isRevision(row) || risk === null) continue;
+    for (const row of rows.filter(isRevision)) {
       grouped.set(row.originRunId, [
         ...(grouped.get(row.originRunId) ?? []),
-        risk,
+        readChange(row),
       ]);
     }
     return grouped;
@@ -265,8 +292,7 @@ export function createSqliteMergedAuditStore(
         prUrl: runs.prUrl,
         mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
         mergedAt: workItemStatusChanges.changedAt,
-        riskTier: runs.riskTier,
-        riskReasons: runs.riskReasons,
+        ...CHANGE_COLUMNS,
       })
       .from(runs)
       .innerJoin(
@@ -290,14 +316,22 @@ export function createSqliteMergedAuditStore(
       .all();
     // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
     const unique = [...new Map(rows.map((row) => [row.runId, row])).values()];
-    const revisions = revisionRisks(unique.map((row) => row.runId));
-    return unique.map(({ riskTier, riskReasons, ...row }): AuditCandidate => ({
-      ...row,
-      risk: highestRisk([
-        readRisk(riskTier, riskReasons),
-        ...(revisions.get(row.runId) ?? []),
-      ]),
-    }));
+    const revisions = revisionChanges(unique.map((row) => row.runId));
+    return unique.map(
+      ({ riskTier, riskReasons, changeSummary, ...row }): AuditCandidate => {
+        const changes = [
+          readChange({ riskTier, riskReasons, changeSummary }),
+          ...(revisions.get(row.runId) ?? []),
+        ];
+        return {
+          ...row,
+          risk: highestRisk(changes.map(({ risk }) => risk)),
+          productionLines: mostLines(
+            changes.map(({ productionLines }) => productionLines),
+          ),
+        };
+      },
+    );
   }
 
   return {

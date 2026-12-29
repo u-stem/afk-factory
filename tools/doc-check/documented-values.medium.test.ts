@@ -17,7 +17,7 @@ import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
 import {
   changeSizeFloorText,
-  changeSizeRangeText,
+  LARGE_CHANGE_LINES,
 } from "@/server/domain/change-size";
 import { CI_FIX_LIMIT } from "@/server/domain/ci-repair";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
@@ -434,7 +434,15 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/stage-review.md",
-    `${changeSizeRangeText("500_or_more")}を変えた`,
+    `本体のコードを${LARGE_CHANGE_LINES}行以上変えた`,
+  ],
+  [
+    "docs/reference/audit.md",
+    `本体のコードを${LARGE_CHANGE_LINES}行以上変えた`,
+  ],
+  [
+    "docs/reference/pull-request-reviews.md",
+    `本体のコードを${LARGE_CHANGE_LINES}行以上変えた`,
   ],
   [
     "docs/guide/stage-implementation.md",

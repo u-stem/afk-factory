@@ -1,7 +1,3 @@
-import {
-  changeSizeKeyOf,
-  changeSizeRangeText,
-} from "@/server/domain/change-size";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import { isOneOf } from "@/server/domain/is-one-of";
 import {
@@ -97,20 +93,12 @@ const MEDIUM_FLAG_KINDS = kindsAt("medium");
 /**
  * 危険度の理由の鍵。保存する値なので、決めた名前を変えない。
  *
- * 印の種類(`ReviewFlagKind`)の名前をそのまま使う。変更の大きさの理由だけ、`large_change` と `medium_change` である。
- * 並びは、高の印、`large_change`、中の印、`medium_change` の順で、理由の並びになる。
- *
- * 変更の大きさによる理由の区分の境界は、変更の大きさの区分(`changeSizeKeyOf`)をそのまま使い、別の境界を持たない。
- * 鍵に数字を入れない。境界を変えても、保存した鍵が嘘にならないため。
- *
- * - `large_change`: 変更の大きさの区分が `500_or_more`。`high`
- * - `medium_change`: 変更の大きさの区分が `200_to_499`。`medium`
+ * 印の種類(`ReviewFlagKind`)の名前を、そのまま使う。
+ * 並びは、高の印、中の印の順で、理由の並びになる。
  */
 export const RISK_REASON_CODES = [
   ...HIGH_FLAG_KINDS,
-  "large_change",
   ...MEDIUM_FLAG_KINDS,
-  "medium_change",
 ] as const;
 
 /** 危険度の理由の鍵。 */
@@ -155,47 +143,31 @@ const FLAG_LABELS = {
 /**
  * 理由の鍵の、人に見せる短い名前を返す。PR の本文と、API の `reason` と、画面と `afkctl` が、同じ名前を使う。
  *
- * 印の種類は、表の行の名前と同じである。大きさの理由は、区分の名前(`changeSizeRangeText`)で、境界の数字を区分の定義から作る。
- *
  * @param code 危険度の理由の鍵。
- * @returns 名詞の短い名前。
+ * @returns 名詞の短い名前。表の行の名前と同じ。
  */
 export function riskReasonLabel(code: RiskReasonCode): string {
-  switch (code) {
-    case "large_change":
-      return changeSizeRangeText("500_or_more");
-    case "medium_change":
-      return changeSizeRangeText("200_to_499");
-    default:
-      return FLAG_LABELS[code];
-  }
+  return FLAG_LABELS[code];
 }
 
 /**
  * 変更の要約から、変更の危険度を決める。決まりは固定で、エージェントの判断は入れない。
  *
- * - `high`: 人の確認が要る変更の印のうち、表(`FLAG_RISKS`)で高になる種類があるか、変更の大きさの区分が `500_or_more`
- * - `medium`: `high` でなく、表で中になる種類の印があるか、変更の大きさの区分が `200_to_499`
+ * - `high`: 人の確認が要る変更の印のうち、表(`FLAG_RISKS`)で高になる種類がある
+ * - `medium`: `high` でなく、表で中になる種類の印がある
  * - `low`: それ以外
  *
- * 行を数えなかったファイル(バイナリなど)は、変わった行に入らない。バイナリだけの変更は、行が 0 で、低になりうる。
+ * 危険度が表すのは、壊れたときの害の大きさである。変わった行の数は見ない。
+ * 行の数が表すのは、不具合の見落としやすさなので、大きい変更かで別に決める(`isLargeChange`)。
  * 理由は、決めた段階にした理由だけを返す。`high` のときは、`medium` の理由は並べない。
- * 危険度で変わる動きは、PR 前のレビューをするかと、PR 後のレビューを自動で頼むか(`autoReviewReasons`)だけである。
  *
  * @param summary PR ぜんたいの差分の要約。
  */
 export function assessRisk(summary: ChangeSummary): RiskAssessment {
   const kinds = new Set(summary.flags.map((flag) => flag.kind));
-  const size = changeSizeKeyOf(summary);
-  const high: readonly RiskReasonCode[] = [
-    ...HIGH_FLAG_KINDS.filter((kind) => kinds.has(kind)),
-    ...(size === "500_or_more" ? (["large_change"] as const) : []),
-  ];
+  const high = HIGH_FLAG_KINDS.filter((kind) => kinds.has(kind));
   if (high.length > 0) return { tier: "high", reasons: high };
-  const medium: readonly RiskReasonCode[] = [
-    ...MEDIUM_FLAG_KINDS.filter((kind) => kinds.has(kind)),
-    ...(size === "200_to_499" ? (["medium_change"] as const) : []),
-  ];
+  const medium = MEDIUM_FLAG_KINDS.filter((kind) => kinds.has(kind));
   return medium.length > 0
     ? { tier: "medium", reasons: medium }
     : { tier: "low", reasons: [] };

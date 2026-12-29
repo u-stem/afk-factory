@@ -94,6 +94,8 @@ type Options = {
   readonly kind?: WorkItemKind;
   /** 変更の危険度。省くと、決めなかった実行(undefined)。 */
   readonly risk?: RiskAssessment;
+  /** 本体のコードで変わった行。省くと、変更の要約を作れなかった実行(undefined)。 */
+  readonly productionLines?: number;
   /** 実装の実行が、このコミットで通した検証。省くと、設定に検証がない。 */
   readonly verifiedChecks?: readonly { readonly name: string }[];
   /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
@@ -406,7 +408,20 @@ function setUp(options: Options = {}) {
         context,
         head,
         given.length === 0 ? [ENTRY] : given[0],
-        options.risk,
+        {
+          risk: options.risk,
+          summary:
+            options.productionLines === undefined
+              ? undefined
+              : {
+                  fileCount: 1,
+                  addedLines: options.productionLines,
+                  deletedLines: 0,
+                  binaryFileCount: 0,
+                  productionLines: options.productionLines,
+                  flags: [],
+                },
+        },
         options.verifiedChecks ?? [],
       ),
     reviews,
@@ -941,6 +956,20 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
+    test("records the size as the reason when the change is large too", async () => {
+      const world = setUp({
+        on: false,
+        productionLines: 300,
+        requirements: APPROVED,
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        "size",
+      ]);
+    });
+
     test("does not review requirements that nobody approved when the setting is off", async () => {
       const world = setUp({
         on: false,
@@ -1440,6 +1469,50 @@ describe("reviewBeforePullRequest", () => {
       expect(world.reviews.rows().map((one) => one.runId)).toEqual([
         "run-2",
         "run-1",
+      ]);
+    });
+  });
+
+  describe("when many lines of product code changed", () => {
+    test("reviews for the size when the setting is off", async () => {
+      const world = setUp({ on: false, productionLines: 300 });
+
+      await world.run();
+
+      expect(
+        world.reviews.rows().map((one) => [one.outcome, one.forcedReason]),
+      ).toEqual([["reviewed", "size"]]);
+    });
+
+    test("does not review a smaller change when the setting is off", async () => {
+      const world = setUp({ on: false, productionLines: 299 });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([]);
+    });
+
+    test("records that the setting was the reason when the setting is on", async () => {
+      const world = setUp({ on: true, productionLines: 300 });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        null,
+      ]);
+    });
+
+    test("records the risk as the reason when the risk is high too", async () => {
+      const world = setUp({
+        on: false,
+        risk: { tier: "high", reasons: ["migrations"] },
+        productionLines: 300,
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        "risk",
       ]);
     });
   });
