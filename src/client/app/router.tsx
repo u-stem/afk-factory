@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
   linkOptions,
+  Navigate,
   notFound,
   Outlet,
   redirect,
@@ -17,7 +18,6 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
 import { MacOnlyPage, useOnPhone } from "@/client/components/phone-mode";
-import { SettingGroup } from "@/client/components/setting-group";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
 import { LiveDataLocationGroup } from "@/client/features/data-location/components/live-data-location-group";
@@ -30,14 +30,15 @@ import {
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { fetchRecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { fetchStageUsage } from "@/client/features/factory/api/stage-usage-api";
-import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
-import { McpOpenItemLimitRow } from "@/client/features/factory/components/mcp-open-item-limit-row";
+import { LimitSettings } from "@/client/features/factory/components/limit-settings";
+import { ReviewSettings } from "@/client/features/factory/components/review-settings";
 import { UpdateGroup } from "@/client/features/factory/components/update-group";
+import { WorkSettings } from "@/client/features/factory/components/work-settings";
 import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import { fetchPhones } from "@/client/features/phones/api/phones-api";
-import { PhoneNotificationsRow } from "@/client/features/phones/components/phone-notifications-row";
+import { PhoneNotificationsGroup } from "@/client/features/phones/components/phone-notifications-group";
 import { PhoneSettings } from "@/client/features/phones/components/phone-settings";
 import {
   fetchAllScheduledChecks,
@@ -69,12 +70,16 @@ import { ProposalsPage } from "@/client/features/proposals/components/proposals-
 import { parseProposalNumber } from "@/client/features/proposals/lib/proposal-path";
 import { GeneralSettings } from "@/client/features/settings/components/general-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
-import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
+import { NotificationsGroup } from "@/client/features/settings/components/notifications-group";
+import {
+  type SettingsLinks,
+  SettingsListPage,
+} from "@/client/features/settings/components/settings-nav";
+import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   SETTINGS_VIEWS,
-  SettingsPage,
   type SettingsView,
-} from "@/client/features/settings/components/settings-page";
+} from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { AuditTab } from "@/client/features/stats/components/audit-tab";
@@ -137,6 +142,7 @@ import {
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
 import {
@@ -1102,16 +1108,60 @@ function DocsPageRoute() {
   return <DocPageView key={page.slug} page={page} />;
 }
 
-// 設定の画面の枠。見出しと、全般、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
-// 5つのページを子のルートにして、ページを移っても枠を作り直さない。
+// 設定の目次だけの画面。スマホの幅だけで使う。
+// ページの枠(`settingsRoute`)の子にはしない。「戻る」と、画面の切り替わりの動きが、目次とページを、別の画面として扱うため(`screenKey`)。
+// ほかの幅では、目次がページの左にあるので、最初のページへ、履歴を置き換えて移る。開いたまま幅が広がったときも、同じである。
+// 登録したデバイスは、「全般」しか持たないので、いつも移る。
+const settingsListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsListRoute,
+});
+
+function SettingsListRoute() {
+  const phoneWidth = usePhoneWidth();
+  const onPhone = useOnPhone();
+  return phoneWidth && !onPhone ? (
+    <SettingsListPage links={SETTINGS_LINKS} />
+  ) : (
+    <Navigate to="/settings/general" replace />
+  );
+}
+
+const SETTINGS_LINKS: SettingsLinks = {
+  general: {
+    link: linkOptions({ to: "/settings/general" }),
+    path: "/settings/general",
+  },
+  devices: {
+    link: linkOptions({ to: "/settings/devices" }),
+    path: "/settings/devices",
+  },
+  work: { link: linkOptions({ to: "/settings/work" }), path: "/settings/work" },
+  review: {
+    link: linkOptions({ to: "/settings/review" }),
+    path: "/settings/review",
+  },
+  limits: {
+    link: linkOptions({ to: "/settings/limits" }),
+    path: "/settings/limits",
+  },
+  github: {
+    link: linkOptions({ to: "/settings/github" }),
+    path: "/settings/github",
+  },
+  mcp: { link: linkOptions({ to: "/settings/mcp" }), path: "/settings/mcp" },
+};
+
+// 設定の画面のページの枠。目次を持ち、ページの本文を `Outlet` に描く。
+// 7つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。ファクトリーの状態は、ルートの loader が読んだものを使い、そのページだけが使うものは、子のルートの loader が読む。
-// 一覧の枠(`workItemsRoute`)と同じく、最初のページ(全般)は枠のパス(`/settings`)そのものにする。
-// 枠の loader は、ファクトリーの状態を読み直す。「全般」の「版の行」が、新しい版の状態を出すため。
+// 枠の loader は、ファクトリーの状態を読み直す。「全般」の「更新」が、新しい版の状態を出すため。
 // 根の loader は、設定へ移っただけでは動かないので、設定を開くたびに、ここで読む。読めなくても投げず、最後に読めた値を返す。
 const loadSettingsFactory = createLastGoodLoader(fetchFactory);
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/settings",
+  id: "settings-pages",
   loader: async ({ route }) => {
     const factory = await loadSettingsFactory();
     markStale(route.id, factory.stale);
@@ -1124,28 +1174,19 @@ function SettingsRoute() {
   const onPhone = useOnPhone();
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
   const drawn: Readonly<Record<Exclude<SettingsView, "general">, boolean>> = {
-    agent: useIsDrawn(settingsAgentRoute.id),
-    github: useIsDrawn(settingsGitHubRoute.id),
-    notifications: useIsDrawn(settingsNotificationsRoute.id),
-    mcp: useIsDrawn(settingsMcpRoute.id),
     devices: useIsDrawn(settingsDevicesRoute.id),
+    work: useIsDrawn(settingsWorkRoute.id),
+    review: useIsDrawn(settingsReviewRoute.id),
+    limits: useIsDrawn(settingsLimitsRoute.id),
+    github: useIsDrawn(settingsGitHubRoute.id),
+    mcp: useIsDrawn(settingsMcpRoute.id),
   };
   const view =
     SETTINGS_VIEWS.find((each) => each !== "general" && drawn[each]) ??
     "general";
   if (onPhone && view !== "general") return <MacOnlyPage />;
   return (
-    <SettingsPage
-      view={view}
-      links={{
-        general: linkOptions({ to: "/settings" }),
-        agent: linkOptions({ to: "/settings/agent" }),
-        github: linkOptions({ to: "/settings/github" }),
-        notifications: linkOptions({ to: "/settings/notifications" }),
-        mcp: linkOptions({ to: "/settings/mcp" }),
-        devices: linkOptions({ to: "/settings/devices" }),
-      }}
-    >
+    <SettingsPage view={view} links={SETTINGS_LINKS}>
       <Outlet />
     </SettingsPage>
   );
@@ -1160,7 +1201,7 @@ function readOnMac<Value>(read: () => Promise<Value>): Promise<Value | null> {
 
 const settingsGeneralRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "/",
+  path: "/settings/general",
   // データの場所は、このページだけが使うので、このページの loader が読む。読めなければ null にして、行を置かない。
   loader: async () => ({ dataLocation: await readOnMac(fetchDataLocation) }),
   component: SettingsGeneralRoute,
@@ -1170,9 +1211,15 @@ function SettingsGeneralRoute() {
   // 機能どうしは import しないので、「データの場所」と、ファクトリーの状態から作る「更新」のまとまりは、app が渡す。読めていないときは、置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
   const { dataLocation } = settingsGeneralRoute.useLoaderData<typeof router>();
+  const { notifications } = useShellSwitches();
   const onPhone = useOnPhone();
   return (
     <GeneralSettings>
+      {onPhone ? (
+        <PhoneNotificationsGroup />
+      ) : (
+        <NotificationsGroup notifications={notifications} />
+      )}
       {factory !== null && !onPhone && (
         <UpdateGroup
           version={factory.version}
@@ -1185,11 +1232,6 @@ function SettingsGeneralRoute() {
       {dataLocation !== null && (
         <LiveDataLocationGroup location={dataLocation} />
       )}
-      {onPhone && (
-        <SettingGroup title="通知">
-          <PhoneNotificationsRow />
-        </SettingGroup>
-      )}
     </GeneralSettings>
   );
 }
@@ -1197,92 +1239,99 @@ function SettingsGeneralRoute() {
 // 最近使われた effort。添えるだけの文なので、読めなくても投げず、ページを開く。
 // 読み直しの失敗では、最後に読めた値を出し続ける。文が消えると、下の行が動くため(docs/ui/principles.md の「ちらつかせない」)。
 const loadRecentEfforts = createLastGoodLoader(fetchRecentEfforts);
-// 工程ごとの実績。読めなくても上限を変えられるよう、設定とは別に読み、投げない。
-const loadStageUsage = createLastGoodLoader(fetchStageUsage);
-const settingsAgentRoute = createRoute({
+const settingsWorkRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "agent",
-  // 最近使われた effort と、工程ごとの実績は、このページだけが使うので、このページの loader が読む。
-  // 一度も読めていなければ null にする。effort は文を添えず、実績は読めなかったことを書く。
+  path: "/settings/work",
+  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にし、文を添えない。
   loader: async ({ route }) => {
-    const [efforts, usage] = await Promise.all([
-      loadRecentEfforts(),
-      loadStageUsage(),
-    ]);
-    markStale(route.id, showsStaleEfforts(efforts) || usage.stale);
-    return { recentEfforts: efforts.value, stageUsages: usage.value };
+    const efforts = await loadRecentEfforts();
+    markStale(route.id, showsStaleEfforts(efforts));
+    return { recentEfforts: efforts.value };
   },
-  component: SettingsAgentRoute,
+  component: SettingsWorkRoute,
 });
 
-function SettingsAgentRoute() {
+function SettingsWorkRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
   const { keepAwake } = useShellSwitches();
-  const { recentEfforts, stageUsages } =
-    settingsAgentRoute.useLoaderData<typeof router>();
+  const { recentEfforts } = settingsWorkRoute.useLoaderData<typeof router>();
   return (
-    <AgentSettings
+    <WorkSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
       recentEfforts={recentEfforts}
-      stageUsages={stageUsages}
       keepAwake={keepAwake}
+    />
+  );
+}
+
+const settingsReviewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/settings/review",
+  component: SettingsReviewRoute,
+});
+
+function SettingsReviewRoute() {
+  const { pullRequestReview } = useShellSwitches();
+  const { factory, products } = rootRoute.useLoaderData<typeof router>();
+  return (
+    <ReviewSettings
+      factory={factory}
+      products={loadedItems(products)}
+      pullRequestReview={pullRequestReview}
+    />
+  );
+}
+
+// 工程ごとの実績。読めなくても上限を変えられるよう、設定とは別に読み、投げない。
+const loadStageUsage = createLastGoodLoader(fetchStageUsage);
+const settingsLimitsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/settings/limits",
+  // 工程ごとの実績は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にし、読めなかったことを書く。
+  loader: async ({ route }) => {
+    const usage = await loadStageUsage();
+    markStale(route.id, usage.stale);
+    return { stageUsages: usage.value };
+  },
+  component: SettingsLimitsRoute,
+});
+
+function SettingsLimitsRoute() {
+  return (
+    <LimitSettings
+      factory={rootRoute.useLoaderData<typeof router>().factory}
+      stageUsages={
+        settingsLimitsRoute.useLoaderData<typeof router>().stageUsages
+      }
     />
   );
 }
 
 const settingsGitHubRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "github",
+  path: "/settings/github",
   component: SettingsGitHubRoute,
 });
 
 function SettingsGitHubRoute() {
-  // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
-  const { issueIntake, pullRequestReview } = useShellSwitches();
-  const { factory, products } = rootRoute.useLoaderData<typeof router>();
+  const { issueIntake } = useShellSwitches();
   return (
     <GitHubSettings
-      factory={factory}
-      products={loadedItems(products)}
+      factory={rootRoute.useLoaderData<typeof router>().factory}
       issueIntake={issueIntake}
-      pullRequestReview={pullRequestReview}
     />
   );
 }
 
-const settingsNotificationsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "notifications",
-  component: SettingsNotificationsRoute,
-});
-
-function SettingsNotificationsRoute() {
-  // 機能どうしは import しないので、枠が持つ通知の入切は app が渡す。
-  const { notifications } = useShellSwitches();
-  return <NotificationsSettings notifications={notifications} />;
-}
-
 const settingsMcpRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "mcp",
-  component: SettingsMcpRoute,
+  path: "/settings/mcp",
+  component: McpSettings,
 });
-
-function SettingsMcpRoute() {
-  // 機能どうしは import しないので、登録の行と、ファクトリーの上限の行は、app が並べる。
-  return (
-    <SettingGroup>
-      <McpSettings />
-      <McpOpenItemLimitRow
-        factory={rootRoute.useLoaderData<typeof router>().factory}
-      />
-    </SettingGroup>
-  );
-}
 
 const settingsDevicesRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "devices",
+  path: "/settings/devices",
   // 読めなくても投げず、ページを開く。続けて、ページが自分で読み直す。
   loader: async () => ({ phones: await readOnMac(fetchPhones) }),
   component: SettingsPhonesRoute,
@@ -1602,13 +1651,15 @@ const routeTree = rootRoute.addChildren([
   scheduledCheckRoute,
   welcomeBackRoute,
   docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
+  settingsListRoute,
   settingsRoute.addChildren([
     settingsGeneralRoute,
-    settingsAgentRoute,
-    settingsGitHubRoute,
-    settingsNotificationsRoute,
-    settingsMcpRoute,
     settingsDevicesRoute,
+    settingsWorkRoute,
+    settingsReviewRoute,
+    settingsLimitsRoute,
+    settingsGitHubRoute,
+    settingsMcpRoute,
   ]),
   productRoute,
   productHistoryRoute,

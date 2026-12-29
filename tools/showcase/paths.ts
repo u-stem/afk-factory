@@ -45,11 +45,13 @@ const FIXED_PATHS = [
   // 見本が持つ、終えた離席の要約(`away.ts`)。
   "/welcome-back",
   "/settings",
-  "/settings/agent",
-  "/settings/github",
-  "/settings/notifications",
-  "/settings/mcp",
+  "/settings/general",
   "/settings/devices",
+  "/settings/work",
+  "/settings/review",
+  "/settings/limits",
+  "/settings/github",
+  "/settings/mcp",
   "/nope",
 ] as const;
 

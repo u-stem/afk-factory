@@ -42,7 +42,7 @@ function textOf(html: string): string {
 describe("VersionRow", () => {
   test("names the row 版", () => {
     expect(render({ commit: COMMIT, tag: "v0.2.0" }, CURRENT)).toContain(
-      ">版</h3>",
+      ">版</h4>",
     );
   });
 

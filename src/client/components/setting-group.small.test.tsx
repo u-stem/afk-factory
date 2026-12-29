@@ -11,7 +11,7 @@ describe("SettingGroup", () => {
         <div />
       </SettingGroup>,
     );
-    const id = /<h2 id="([^"]+)"/.exec(html)?.[1];
+    const id = /<h3 id="([^"]+)"/.exec(html)?.[1];
     expect(html).toContain(`<section aria-labelledby="${id}"`);
   });
 
@@ -31,7 +31,7 @@ describe("SettingGroup", () => {
       </SettingGroup>,
     );
     expect(html).toMatch(
-      /<\/h2><p[^>]*><span[^>]*>説明です。<\/span><\/p><div[^>]*><div data-row/,
+      /<\/h3><p[^>]*><span[^>]*>説明です。<\/span><\/p><div[^>]*><div data-row/,
     );
   });
 

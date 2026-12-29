@@ -28,7 +28,7 @@ test("choosing the number of writers in one repository saves it at once", async 
   page,
 }) => {
   expect(await parallelWritesOf(factory.url)).toBe(1);
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
 
   const select = page.getByRole("combobox", { name: "同じリポジトリで書く数" });
   await expect(select).toHaveText("1件");

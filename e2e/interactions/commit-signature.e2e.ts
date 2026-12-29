@@ -30,7 +30,7 @@ test("the commit signature keeps a refused text, saves several lines and goes ba
 }) => {
   const { initial } = await signaturesOf(factory.url);
   const savedSignature = async () => (await signaturesOf(factory.url)).saved;
-  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await openScreen(page, `${factory.url}/settings/work`, "設定");
 
   const field = page.getByRole("textbox", { name: "コミットの署名" });
   const form = page.locator("form").filter({ has: field });

@@ -38,7 +38,7 @@ test("the theme is chosen with arrow keys, and is kept after a reload", async ({
 test("a select opens with Enter, lists its options and Escape keeps the value and focus", async ({
   page,
 }) => {
-  await openScreen(page, "/settings/agent", "設定");
+  await openScreen(page, "/settings/work", "設定");
   const select = page.getByRole("combobox", { name: "同時に進める数" });
   const shown = await select.textContent();
 

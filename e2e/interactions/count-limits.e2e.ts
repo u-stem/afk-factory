@@ -26,7 +26,7 @@ test("the limit of the MCP entry keeps the old value when refused, marks a chang
     const { settings } = await response.json();
     return settings.mcpOpenItemLimit;
   };
-  await openScreen(page, `${factory.url}/settings/mcp`, "設定");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
 
   const limit = page.getByRole("textbox", {
     name: "MCP から足せる数 件",
@@ -61,21 +61,24 @@ test("the limit of the MCP entry keeps the old value when refused, marks a chang
   await expect(restore).toHaveCount(0);
 });
 
-test("the limits of the review follow the switch of the review", async ({
+test("the rows of the review follow its switch, while its limits stay", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/settings/github`, "設定");
-  const fixes = page.getByRole("textbox", {
-    name: "指摘の自動修正を続ける回数 回",
-    exact: true,
-  });
-  await expect(fixes).toHaveCount(0);
+  await openScreen(page, `${factory.url}/settings/review`, "設定");
+  const posting = page.getByRole("switch", { name: "レビューの投稿" });
+  await expect(posting).toHaveCount(0);
 
   await page.getByRole("switch", { name: "PR のレビュー" }).click();
+  await expect(posting).toBeVisible();
+  await page.getByRole("switch", { name: "PR のレビュー" }).click();
+  await expect(posting).toHaveCount(0);
 
-  await expect(fixes).toHaveValue("3");
+  await openScreen(page, `${factory.url}/settings/limits`, "設定");
   await expect(
-    page.getByRole("textbox", { name: "PR から足せる数 件", exact: true }),
-  ).toHaveValue("10");
+    page.getByRole("textbox", {
+      name: "指摘の自動修正を続ける回数 回",
+      exact: true,
+    }),
+  ).toHaveValue("3");
 });

@@ -4,7 +4,7 @@ import {
   ClockAlertIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useId, useState } from "react";
+import { useId } from "react";
 
 import { CopyableCode } from "@/client/components/copyable-code";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
@@ -14,34 +14,24 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
-import type { StageUsages } from "@/client/features/factory/api/stage-usage-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
 import { LaunchChoiceGroup } from "@/client/features/factory/components/launch-choice-group";
 import {
   type FieldSpec,
-  limitFields,
   NumberSettingRow,
 } from "@/client/features/factory/components/number-setting-row";
 import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
 import { ParallelWritesRow } from "@/client/features/factory/components/parallel-writes-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
-import { StageLimitsGroup } from "@/client/features/factory/components/stage-limits-group";
 import { useLaunchChoices } from "@/client/features/factory/hooks/use-launch-choices";
-import {
-  type NumberSettingField,
-  type SettingTexts,
-} from "@/client/features/factory/hooks/use-setting-form";
+import type { NumberSettingField } from "@/client/features/factory/hooks/use-setting-form";
 import { launchChoicesOf } from "@/client/features/factory/lib/launch-choice";
-import { typedSettings } from "@/client/features/factory/lib/setting-input";
 import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import type { SwitchState } from "@/client/lib/switch-state";
 import { loginSentence, type LoginState, loginState } from "@/shared/login";
-import { stageStartTexts } from "@/shared/stage-limit-text";
-
-const LIMIT_FIELDS = limitFields("timeLimitMinutes", "budgetUsd");
 
 const USAGE_THRESHOLD_FIELDS = [
   {
@@ -134,28 +124,18 @@ function LaunchChoices({
   );
 }
 
-function AgentSettingRows({
+function WorkSettingGroups({
   factory,
   recentEfforts,
-  stageUsages,
   keepAwake,
 }: {
   factory: Factory;
   recentEfforts: RecentEfforts | null;
-  stageUsages: StageUsages | null;
   keepAwake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
   const { settings } = factory;
-  // 上限の行が、まだ保存していない欄の文字。始められない組と合計の知らせを、保存の前に出すために持つ。
-  const [texts, setTexts] = useState<SettingTexts<NumberSettingField>>({});
-  const onTexts = useCallback(
-    (changed: SettingTexts<NumberSettingField>) =>
-      setTexts((current) => ({ ...current, ...changed })),
-    [],
-  );
-  const typed = typedSettings(settings, texts);
 
   return (
     <>
@@ -207,61 +187,34 @@ function AgentSettingRows({
       <SettingGroup title="アカウント">
         <LoginRow login={factory.login} now={now} />
       </SettingGroup>
-      <SettingGroup title="1つの作業の上限">
-        <NumberSettingRow
-          title="1回の実行の上限"
-          description="1回の実行に使える時間と金額です。やり直すと新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
-          fields={LIMIT_FIELDS}
-          initial={settings}
-          notes={stageStartTexts(typed, typed, factory.limitDefaults.starts)}
-          onTexts={onTexts}
-        />
-        <CountLimitRow
-          field="gateRedoLimit"
-          description="1つの作業で、要件か設計のやり直しを頼める回数です。"
-          factory={factory}
-        />
-      </SettingGroup>
-      <StageLimitsGroup
-        saved={settings}
-        typed={typed}
-        run={typed}
-        defaults={factory.limitDefaults}
-        usages={stageUsages}
-        onTexts={onTexts}
-      />
     </>
   );
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、工程ごとの上限、要件と設計のやり直しの回数、モデル、effort、着手を控える使用率、PR の確認待ちの上限、確認待ちの調査の上限、同時に進める数、スリープの防止、claude のログイン、コミットの署名の行を置く。
+ * 設定の画面の「作業」のページの本文。エージェントのモデルと、作業の進め方と、新しく着手しないときの値と、claude のログインを置く。
  *
- * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。選択欄とスイッチは、選ぶか押したらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`、`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `recentEfforts` は、effort を指定していない最近の実行で使われた値。このページのルートの loader が読む。一度も読めていなければ null で、添える文を出さない。
- * `stageUsages` は、工程ごとの最近の実績。同じ loader が読む。一度も読めていなければ null で、読めなかったことを書く。上限の欄と保存は、そのまま使える。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
-export function AgentSettings({
+export function WorkSettings({
   factory,
   recentEfforts,
-  stageUsages,
   keepAwake,
 }: {
   factory: Factory | null;
   recentEfforts: RecentEfforts | null;
-  stageUsages: StageUsages | null;
   keepAwake: SwitchState;
 }) {
   return factory === null ? (
-    <SettingsLoadFailed message="エージェントの設定を読めませんでした。" />
+    <SettingsLoadFailed message="作業の設定を読めませんでした。" />
   ) : (
-    <AgentSettingRows
+    <WorkSettingGroups
       factory={factory}
       recentEfforts={recentEfforts}
-      stageUsages={stageUsages}
       keepAwake={keepAwake}
     />
   );

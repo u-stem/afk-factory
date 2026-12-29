@@ -573,7 +573,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // MCP の入口から足せる、終わっていないタスクの上限(`MCP_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/mcp.md",
-    `初めは${openItems}件で、設定の「MCP」の「MCP から足せる数」`,
+    `初めは${openItems}件で、設定の「上限」の「MCP から足せる数」`,
   ],
   [
     "docs/factory/limits.md",

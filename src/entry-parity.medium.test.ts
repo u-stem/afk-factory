@@ -328,9 +328,9 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
-  // 設定の「エージェント」の「effort」の行に添える、最近の実行で使われた値。
+  // 設定の「作業」の「effort」の行に添える、最近の実行で使われた値。
   "GET /recent-efforts": screenOnly("setting_hint"),
-  // 設定の「エージェント」の「工程ごとの上限」に添える、最近の実績。
+  // 設定の「上限」の「工程ごとの上限」に添える、最近の実績。
   "GET /stage-usage": screenOnly("stage_usage"),
   // アシスタント。答えは、1行に1つの JSON の流れで返す。
   "POST /assistant/questions": screenOnly("screen_chat"),

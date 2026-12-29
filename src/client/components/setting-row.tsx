@@ -70,7 +70,7 @@ export function SettingRow({
     >
       {/* 操作が下に来るときの間は、名前の列が持つ。升目の間(gap-y)で取ると、空の添え書きの上にも間が空く。 */}
       <div className={cn("min-w-0", TEXT_GAP[layout])}>
-        <h3 id={labelId} className="text-sm font-semibold">
+        <h4 id={labelId} className="text-sm font-semibold">
           {control === undefined ? (
             title
           ) : (
@@ -83,7 +83,7 @@ export function SettingRow({
               {title}
             </label>
           )}
-        </h3>
+        </h4>
         {description !== undefined && (
           <p
             id={descriptionId}

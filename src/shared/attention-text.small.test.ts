@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  ATTENTION_CONDITIONS,
   type AttentionEntry,
   attentionItem,
   attentionText,
@@ -404,56 +403,6 @@ describe("attentionText", () => {
     ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
-  });
-});
-
-describe("ATTENTION_CONDITIONS", () => {
-  test("tells that the pause stops the receipt of comments and the automatic resolution", () => {
-    expect(ATTENTION_CONDITIONS.comment_intake_paused).toBe(
-      "人の依頼を挟まない実行が続いて、コメントの受け取りと、衝突と落ちた CI の自動の修正を止めたとき",
-    );
-  });
-
-  test("tells in the condition that the stops that wait for input and the designs that wait for a check count in the backlog", () => {
-    expect(ATTENTION_CONDITIONS.review_backlog).toBe(
-      "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
-    );
-  });
-
-  test("tells in the condition that an item stopped and waits for input", () => {
-    expect(ATTENTION_CONDITIONS.input_needed).toBe(
-      "作業が行き詰まって入力待ちになったとき",
-    );
-  });
-
-  test("tells in the condition that the Issue changed after the item was added", () => {
-    expect(ATTENTION_CONDITIONS.issue_changed).toBe(
-      "足したタスクの元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
-    );
-  });
-
-  test("lists a condition for each kind of attention, in the order the server collects them", () => {
-    expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
-      "start_blocked",
-      "review_backlog",
-      "decision_needed",
-      "input_needed",
-      "repeated_failure",
-      "change_request_failed",
-      "change_request_answered",
-      "change_request_declined",
-      "comment_intake_paused",
-      "reply_held",
-      "pull_request_conflicting",
-      "pull_request_ci_failed",
-      "investigation_reported",
-      "review_reported",
-      "scheduled_check_stopped",
-      "phone_registered",
-      "internal_error_surge",
-      "post_merge_problem",
-      "issue_changed",
-    ]);
   });
 });
 

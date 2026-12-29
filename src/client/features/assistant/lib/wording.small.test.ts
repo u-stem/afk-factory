@@ -67,7 +67,7 @@ describe("outcomeNote", () => {
       NOW,
     );
 
-    expect(note?.link).toBe("agent_settings");
+    expect(note?.link).toBe("work_settings");
   });
 });
 

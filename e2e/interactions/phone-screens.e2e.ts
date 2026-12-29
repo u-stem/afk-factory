@@ -114,7 +114,14 @@ test("a phone is not offered what only the Mac may change", async ({
       ).toHaveCount(0);
       await expect(main.getByText(/ほかの設定を変えられるのは/)).toBeVisible();
       await expect(main.getByText(/更新/)).toHaveCount(0);
-      for (const name of ["agent", "github", "notifications", "mcp", "devices"])
+      for (const name of [
+        "devices",
+        "work",
+        "review",
+        "limits",
+        "github",
+        "mcp",
+      ])
         await open(`/settings/${name}`, MAC_ONLY);
     });
 

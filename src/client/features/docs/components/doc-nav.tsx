@@ -12,6 +12,7 @@ import {
 
 import { BottomSheet } from "@/client/components/bottom-sheet";
 import { SHEET_ROW, SheetRows } from "@/client/components/sheet-rows";
+import { SIDE_NAV_LABEL, sideNavLink } from "@/client/components/side-nav";
 import { Button } from "@/client/components/ui/button";
 import {
   Select,
@@ -94,10 +95,7 @@ export function DocNav({
       {DOC_CHAPTERS.map((chapter, index) => (
         <div key={chapter.title} className="not-first:mt-6">
           {/* 見出しの要素にはしない。ページの題(h1)より前に、段の低い見出しが並ぶのを避けるため。 */}
-          <p
-            id={`${id}-${index}`}
-            className="px-2.5 pb-1.5 text-note font-medium text-muted-foreground"
-          >
+          <p id={`${id}-${index}`} className={SIDE_NAV_LABEL}>
             {chapter.title}
           </p>
           <ul
@@ -112,12 +110,7 @@ export function DocNav({
                     to="/docs/$page"
                     params={{ page: page.slug }}
                     aria-current={selected ? "page" : undefined}
-                    className={cn(
-                      "flex rounded-md px-2.5 py-1.5 text-sm/5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                      selected
-                        ? "bg-accent font-medium text-foreground"
-                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                    )}
+                    className={sideNavLink(selected)}
                   >
                     {page.title}
                   </Link>

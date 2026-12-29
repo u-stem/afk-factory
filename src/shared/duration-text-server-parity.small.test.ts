@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
-import { POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS } from "@/server/domain/post-merge";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
-import { ATTENTION_CONDITIONS } from "@/shared/attention-text";
 import { reviewHandoffLine } from "@/shared/review-handoff-text";
 import {
   reviewPostFacts,
@@ -57,13 +55,6 @@ function postLine(post: Partial<Post>): string {
 
 const postWindow = `${POST_WINDOW_MS / MS_PER_DAY}日`;
 const draftWatch = `${REVIEW_DRAFT_WATCH_MS / MS_PER_DAY}日`;
-const ciPending = `${POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS / MS_PER_HOUR}時間`;
-
-describe("the hours the server waits for a CI", () => {
-  test("is the one the notification condition says", () => {
-    expect(ATTENTION_CONDITIONS.post_merge_problem).toContain(ciPending);
-  });
-});
 
 describe("the days the server keeps posting a review", () => {
   test.each([

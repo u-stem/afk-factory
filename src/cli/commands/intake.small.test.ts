@@ -146,7 +146,9 @@ describe("afkctl intake", () => {
       }),
     });
 
-    expect(result.stderr).toContain("設定の画面の「GitHub」のページで入れます");
+    expect(result.stderr).toContain(
+      "Issue からの追加は設定の「GitHub」で、PR のレビューは設定の「レビュー」で入れます",
+    );
   });
 
   test("prints the response as it is with --json", async () => {

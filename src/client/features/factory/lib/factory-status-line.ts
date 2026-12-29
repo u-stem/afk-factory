@@ -17,14 +17,14 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 /**
  * ファクトリーの知らせが指す先。
  *
- * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
+ * - `work_settings`: 設定の「作業」のページ。ログインの問題が指す
  * - `general_settings`: 設定の「全般」のページ。更新を待っていることが指す。取り消しが、そこにある
  * - `stats_failures`: 統計の「失敗」のタブ。内部エラーの急増が、内訳を指す
  * - `item_runs`: タスクの詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗のタスクを指す。
  *   `label` は、リンクの名前。2回とも止まりなら「止まりを開く」、そうでなければ「失敗を開く」
  */
 export type StatusLink =
-  | { readonly kind: "agent_settings" }
+  | { readonly kind: "work_settings" }
   | { readonly kind: "general_settings" }
   | { readonly kind: "stats_failures" }
   | {
@@ -41,7 +41,7 @@ export type StatusLine = {
   readonly tone: StatusTone;
 };
 
-const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
+const TO_WORK_SETTINGS = { kind: "work_settings" } as const;
 const TO_GENERAL_SETTINGS = { kind: "general_settings" } as const;
 
 /** 読み直しに失敗して、前に読めた内容を出しているときの文。 */
@@ -139,14 +139,14 @@ export function factoryStatusLine(
   if (login === "logged_out") {
     return {
       text: START_BLOCKED_TEXTS.not_logged_in,
-      link: TO_AGENT_SETTINGS,
+      link: TO_WORK_SETTINGS,
       tone: "action",
     };
   }
   if (login === "expired") {
     return {
       text: START_BLOCKED_TEXTS.login_expired,
-      link: TO_AGENT_SETTINGS,
+      link: TO_WORK_SETTINGS,
       tone: "action",
     };
   }
@@ -184,7 +184,7 @@ export function factoryStatusLine(
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
       text: `claude のログインの期限が ${date} に切れます`,
-      link: TO_AGENT_SETTINGS,
+      link: TO_WORK_SETTINGS,
       tone: "notice",
     };
   }

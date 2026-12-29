@@ -102,7 +102,7 @@ function noticeLink(target: AwayNoticeData["target"]) {
     case "scheduled-checks":
       return linkOptions({ to: SCHEDULED_CHECKS_PATH });
     case "settings":
-      return linkOptions({ to: "/settings" });
+      return linkOptions({ to: "/settings/general" });
     case "none":
       return undefined;
   }

@@ -13,7 +13,7 @@ import { workItemRef } from "@/shared/work-item-ref";
 /** 答えの下に出す、途中で終わった理由。`link` があれば、文の下にリンクを置く。 */
 export type OutcomeNote = {
   readonly text: string;
-  readonly link?: "agent_settings";
+  readonly link?: "work_settings";
 };
 
 const FAILURE_TEXTS = {
@@ -46,7 +46,7 @@ function refusalNote(refusal: Refusal, now: Date): OutcomeNote {
   }
   const text = REFUSAL_TEXTS[refusal.reason];
   return refusal.reason === "not_logged_in"
-    ? { text, link: "agent_settings" }
+    ? { text, link: "work_settings" }
     : { text };
 }
 
