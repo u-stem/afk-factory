@@ -80,6 +80,11 @@ describe("judgeCiRepair", () => {
     ["unreadable records", { review: "unreadable" }, "state_unreadable"],
     ["a pending review", { review: "pending" }, "review_pending"],
     ["a review that is not sent", { review: "unsent" }, "review_unsent"],
+    [
+      "a review that waits for a person",
+      { review: "needs_person" },
+      "review_needs_person",
+    ],
     ["a queued request", { queued: true }, "request_queued"],
     ["a conflict", { conflicting: true }, "conflicting"],
     [
