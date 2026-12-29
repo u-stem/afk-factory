@@ -18,7 +18,7 @@ import {
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
-  scheduledCheckParams,
+  scheduledCheckPageId,
   scheduledCheckPath,
 } from "@/shared/scheduled-check-path";
 
@@ -51,8 +51,8 @@ function RowSurface({
   if (target.kind === "check") {
     return (
       <Link
-        to="/scheduled-checks/$productId/$repository/$name"
-        params={scheduledCheckParams(target.check)}
+        to="/scheduled-checks/$id"
+        params={{ id: scheduledCheckPageId(target.check) }}
         data-arrival-focus={scheduledCheckPath(target.check)}
         className={pressable}
       >
