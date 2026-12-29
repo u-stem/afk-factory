@@ -39,6 +39,9 @@ export default defineConfig<TestOptions>({
         ...(process.env["HANG_VARIANT"] === "real-chrome"
           ? { channel: "chromium" }
           : {}),
+        ...(process.env["HANG_VARIANT"] === "no-best-effort"
+          ? { launchOptions: { args: ["--disable-best-effort-tasks"] } }
+          : {}),
         ...(process.env["HANG_VARIANT"] === "one-raster"
           ? { launchOptions: { args: ["--num-raster-threads=1"] } }
           : {}),

@@ -103,11 +103,12 @@ jobs:
       max-parallel: 10
       matrix:
         # 試し: 引き金を、4つの条件で比べる。
-        variant: [one-raster, new-chrome]
-        shard: [1, 2, 3, 4]
+        variant: [no-best-effort]
+        shard: [1, 2, 3, 4, 5, 6]
         include:
           - { variant: control, shard: 1 }
           - { variant: control, shard: 2 }
+          - { variant: control, shard: 3 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
