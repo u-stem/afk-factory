@@ -1273,6 +1273,86 @@ describe("renderMetrics of the send-backs", () => {
   });
 });
 
+describe("renderMetrics by the coverage of the audits", () => {
+  const COVERAGE_TITLE = "監査の指摘";
+  const NOTE = "「見させた」と「見させず」";
+
+  test("lays out the findings of the audits by whether a review read for the aspect", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(blockOf(lines, COVERAGE_TITLE).map(cells)).toEqual([
+      [
+        "監査の指摘",
+        "見させた",
+        "指摘",
+        "見落とし",
+        "見させず",
+        "指摘",
+        "不明",
+      ],
+      ["acceptance（受け入れる人）", "9", "1", "1", "0", "0", "0"],
+      ["impact（今ある機能を守る人）", "8", "2", "1", "0", "0", "1"],
+      ["design（設計した人）", "9", "0", "0", "0", "0", "0"],
+      ["ui（使う人）", "5", "0", "0", "4", "0", "0"],
+      ["security（攻撃する人）", "9", "0", "0", "0", "0", "0"],
+      ["migration（切り替える人）", "9", "0", "0", "0", "0", "0"],
+      ["interface（つなぐ相手）", "9", "0", "0", "0", "0", "0"],
+      ["operation（運用する人）", "0", "0", "0", "0", "0", "0"],
+    ]);
+  });
+
+  test("tells that two of the columns are pull requests", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(blockOf(lines, NOTE).slice(0, 2)).toEqual([
+      "  「見させた」と「見させず」は、監査した PR の数です。",
+      "  右の「指摘」は、その PR の監査の指摘の数です。",
+    ]);
+  });
+
+  test("stays in 80 columns with three-digit counts", () => {
+    const { byAspect } = metrics();
+    const widest = Math.max(
+      ...blockOf(
+        renderMetrics(
+          metrics({
+            byAspect: {
+              ...byAspect,
+              audits: {
+                ...byAspect.audits,
+                coverage: {
+                  ...byAspect.audits.coverage,
+                  impact: {
+                    asked: { pullRequests: 999, findings: 999, missed: 999 },
+                    notAsked: { pullRequests: 999, findings: 999 },
+                    unknown: { pullRequests: 999, findings: 999 },
+                  },
+                },
+              },
+            },
+          }),
+          PERIOD,
+          PLAIN,
+        ),
+        NOTE,
+      ).map((line) => displayWidth(line)),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  // `coverage` の欄を持たない古いサーバーの応答。
+  test("asks for a restart in place of the table for the answer of a server without the numbers", () => {
+    const old = metrics();
+    Reflect.deleteProperty(old.byAspect.audits, "coverage");
+
+    expect(blockOf(renderMetrics(old, PERIOD, PLAIN), COVERAGE_TITLE)).toEqual([
+      "  監査の指摘",
+      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+    ]);
+  });
+});
+
 describe("renderMetrics by the aspect", () => {
   const tableOf = (byAspect?: Metrics["byAspect"]) =>
     sectionOf(

@@ -54,6 +54,7 @@ import {
   PRE_PR_REVIEW_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
@@ -595,6 +596,7 @@ const aspectReviewCounts = z.record(
   z.enum(ASPECT_KEYS),
   z.object({ reviews: count, findings: count, must: count }),
 );
+const auditCoverageCounts = z.object({ pullRequests: count, findings: count });
 const aspectMetrics = z.object({
   prePrReviews: aspectReviewCounts,
   reviews: aspectReviewCounts,
@@ -602,6 +604,14 @@ const aspectMetrics = z.object({
   audits: z.object({
     count,
     findings: z.record(z.enum(AUDIT_ASPECT_KEYS), count),
+    coverage: z.record(
+      z.enum(REVIEW_ASPECTS),
+      z.object({
+        asked: auditCoverageCounts.extend({ missed: count }),
+        notAsked: auditCoverageCounts,
+        unknown: auditCoverageCounts,
+      }),
+    ),
   }),
 });
 

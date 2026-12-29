@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  aspectsReadBeforePullRequest,
   computeMetrics,
   type MetricsInput,
   type PrePrReviewPair,
@@ -12,6 +13,7 @@ import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-suppor
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 
 const EMPTY: MetricsInput = {
   pullRequests: [],
@@ -520,6 +522,46 @@ const BASE = {
   forcedReason: null,
   createdAt: new Date(0),
 } as const;
+
+describe("aspectsReadBeforePullRequest", () => {
+  test.each<
+    [string, PrePrReviewRecord, readonly ReviewAspect[] | null | undefined]
+  >([
+    [
+      "the aspects of a review",
+      {
+        outcome: "reviewed",
+        costUsd: 0,
+        findingLabels: [],
+        mustDepths: [],
+        aspectReading: { aspects: ["acceptance"], findings: [] },
+      },
+      ["acceptance"],
+    ],
+    [
+      "no answer for a review that cannot tell its findings",
+      reviewedRecord(null),
+      null,
+    ],
+    [
+      "no answer for a record that cannot be read",
+      { outcome: "failed", reason: "unreadable_record" },
+      null,
+    ],
+    [
+      "nothing for a review that did not finish",
+      { outcome: "failed", reason: "time_cap" },
+      undefined,
+    ],
+    [
+      "nothing for a review that was skipped",
+      { outcome: "skipped", reason: "empty_diff" },
+      undefined,
+    ],
+  ])("gives %s", (_case, record, aspects) => {
+    expect(aspectsReadBeforePullRequest(record)).toEqual(aspects);
+  });
+});
 
 describe("prePrReviewRecordOf", () => {
   test("takes the labels of a report that can tell its findings", () => {

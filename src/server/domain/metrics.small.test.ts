@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
+  aspectsReadOf,
   computeMetrics,
   computeSeriesMetrics,
   type HandedOffFinding,
@@ -932,6 +933,21 @@ describe("reviewOutcomeOf", () => {
     ).toBeNull();
   });
 
+  test("tells the aspects that a report read for", () => {
+    expect(aspectsReadOf({ ...BASE, aspects: ["acceptance"] })).toEqual([
+      "acceptance",
+    ]);
+  });
+
+  test.each<[string, Partial<ReviewReport>]>([
+    ["has no record of the aspects", { aspects: null }],
+    ["cannot tell its findings", { unstructured: true }],
+  ])("cannot tell what a report read for that %s", (_case, overrides) => {
+    expect(
+      aspectsReadOf({ ...BASE, aspects: ["acceptance"], ...overrides }),
+    ).toBeNull();
+  });
+
   test("takes the labels of the findings of a report in the form", () => {
     expect(reviewOutcomeOf(BASE, 1.5, 200, null)).toEqual({
       executed: true,
@@ -1527,7 +1543,16 @@ describe("computeMetrics by the aspect", () => {
           { outcome: "skipped", reason: "budget_short" },
         ],
       },
-      auditAspects: [["impact", null], []],
+      auditAspects: [
+        {
+          findings: [
+            { aspect: "impact", stage: "レビュー" },
+            { aspect: null, stage: null },
+          ],
+          reviews: [["impact"]],
+        },
+        { findings: [], reviews: [] },
+      ],
       droppedAspects: [["impact"]],
     });
 

@@ -12,6 +12,7 @@ import {
   ASPECT_TEXT,
   aspectAuditCountText,
   aspectDroppedLines,
+  AUDIT_COVERAGE_TEXT,
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
@@ -61,6 +62,10 @@ import {
 
 // 出せない数字の印。
 const NONE = METRIC_NONE_TEXT;
+
+// 後から足した欄を返さない古いサーバーのときに、表の代わりに出す文。
+const OLD_SERVER_TEXT =
+  "サーバーが古い版のため、出せません。サーバーを再起動してください。";
 
 // 見出しと値の間の、最も短い空白の数。
 const GAP = 2;
@@ -526,6 +531,56 @@ function aspectLines(
   ];
 }
 
+// 監査の指摘を、レビューにその観点を見させたかで分けた表。観点の表の続きに置く。1つの表にすると、80桁に収まらないためである。
+// 「見させた」と「見させず」の列は、監査した PR の数で、右の列が、その PR の指摘の数である。見させる機会の数を知らずに、指摘の数だけを比べないためである。
+// 「どれにも当たらない」と「記録なし」の指摘は、観点を持たないので、行にしない。
+function auditCoverageLines(
+  audits: Metrics["byAspect"]["audits"],
+  env: RenderEnv,
+): string[] {
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const coverage = audits.coverage ?? null;
+  if (coverage === null) {
+    return [AUDIT_COVERAGE_TEXT.title, OLD_SERVER_TEXT].map(
+      (text) => `${INDENT}${text}`,
+    );
+  }
+  return [
+    ...AUDIT_COVERAGE_TEXT.notes.map(
+      (text) => `${INDENT}${env.style.dim(text)}`,
+    ),
+    ...groupTable(
+      [
+        AUDIT_COVERAGE_TEXT.title,
+        AUDIT_COVERAGE_TEXT.asked,
+        AUDIT_COVERAGE_TEXT.findings,
+        AUDIT_COVERAGE_TEXT.missed,
+        AUDIT_COVERAGE_TEXT.notAsked,
+        AUDIT_COVERAGE_TEXT.findings,
+        AUDIT_COVERAGE_TEXT.unknown,
+      ],
+      ASPECT_ROWS.flatMap(({ key, label }) => {
+        if (key === "none" || key === "unrecorded") return [];
+        const { asked, notAsked, unknown } = coverage[key];
+        return [
+          [
+            label,
+            ...[
+              asked.pullRequests,
+              asked.findings,
+              asked.missed,
+              notAsked.pullRequests,
+              notAsked.findings,
+              unknown.findings,
+            ].map(String),
+          ],
+        ];
+      }),
+      env,
+    ),
+  ];
+}
+
 // PR 前と PR 後のレビューが、`must` を見たかの、2×2の表。最後の行と最後の列は、合計である。
 // 行が PR 前、列が PR 後。左下の「PR 前は見なかったが、PR 後は見た」が、PR 前のレビューの見逃しである。
 function prePrAgreementTable(
@@ -563,10 +618,6 @@ const MODEL_NAME_WIDTH = 35;
 // effort の幅の上限。理由は、モデルの名前と同じである。
 const EFFORT_WIDTH = 10;
 
-// 組ごとの行を返さない古いサーバーのときに、モデルごとの呼び出しの表の代わりに出す文。
-const MODEL_CALLS_OLD_SERVER_TEXT =
-  "サーバーが古い版のため、出せません。サーバーを再起動してください。";
-
 // モデルごとの呼び出しの節。行は、モデルと effort の組ごとである。表の代わりに出す文は、表に出す行がないときと、古いサーバーのときだけである。上限を超えた組は、最後の1行にまとめて出す。
 // モデルと effort の名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
 function modelCallLines(
@@ -575,7 +626,7 @@ function modelCallLines(
 ): string[] {
   // 欄を持たない古いサーバーの応答では undefined である。
   const byEffort = calls.byEffort ?? null;
-  if (byEffort === null) return [`${INDENT}${MODEL_CALLS_OLD_SERVER_TEXT}`];
+  if (byEffort === null) return [`${INDENT}${OLD_SERVER_TEXT}`];
   const { rows, others } = byEffort;
   if (rows.length === 0) {
     return [`${INDENT}${modelCallEmptyText(calls.launches)}`];
@@ -936,6 +987,8 @@ export function renderMetrics(
     "",
     style.bold(ASPECT_TEXT.title),
     ...aspectLines(metrics.byAspect, env),
+    "",
+    ...auditCoverageLines(metrics.byAspect.audits, env),
     "",
     style.bold(SEND_BACK_TEXT.title),
     ...sendBackLines(metrics.sendBacks, env),
