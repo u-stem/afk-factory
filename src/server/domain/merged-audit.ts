@@ -1,6 +1,7 @@
 import { agentGithubToolName } from "@/server/domain/agent-github";
 import {
   attributionInstructions,
+  headingInstructions,
   normalizeProposalTitle,
 } from "@/server/domain/audit-attribution";
 import {
@@ -19,7 +20,6 @@ import {
   excerptReviewFindings,
 } from "@/server/domain/audit-review-findings";
 import {
-  AUDIT_SEVERITY_MARKS,
   AUDIT_VERDICT_CLEAN,
   AUDIT_VERDICT_FOUND,
 } from "@/server/domain/audit-verdict";
@@ -124,7 +124,7 @@ export type AuditReason =
     };
 
 /** タスクの説明に入れる、元のタスクの説明の長さの上限(コードポイントの数)。説明全体の上限(10,000)に収めるため。 */
-const ORIGINAL_DESCRIPTION_MAX = 2500;
+const ORIGINAL_DESCRIPTION_MAX = 2300;
 
 /** タスクの説明に入れる、元のタスクのタイトルの長さの上限(コードポイントの数)。タスクのタイトルの上限と同じ。 */
 const ORIGINAL_TITLE_MAX = TITLE_MAX_LENGTH;
@@ -656,7 +656,8 @@ export function mergedAuditText(
     `「${AUDIT_VERDICT_CLEAN}」のときは、調査内容を1件も書かないでください。見た範囲は、調べた範囲に書いてください。`,
     "調査内容が1件でもあると、「問題なし」とは扱いません。",
     "",
-    `指摘の見出しの先頭に、重さとして、${AUDIT_SEVERITY_MARKS.map((mark) => `\`${mark}\``).join("、")} のどれかを書いてください。`,
+    ...headingInstructions(),
+    "",
     "指摘には、根拠のファイルと行を、`パス:行` の形で参照に添えてください。",
     "直し方は、指摘の本文に、文で書いてください。",
     "",

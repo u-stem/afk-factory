@@ -103,6 +103,14 @@ const STAGE_MEANINGS: Readonly<
   該当なし: "ファクトリーのどの段も、防げなかった",
 };
 
+// 重さごとの意味。起きたときの害で分ける。
+const SEVERITY_MEANINGS: Readonly<Record<AuditSeverity, string>> = {
+  critical:
+    "データや秘密の値を失うか漏らす。または、作業が止まり、避けられない",
+  moderate: "使う人の操作か結果が間違う。または、問題に気づけない",
+  minor: "使う人の結果は変わらない(文書、テストの抜け、見た目の小さなずれ)",
+};
+
 // 直す所ごとの意味。
 const TARGET_MEANINGS: Readonly<
   Record<(typeof AUDIT_FIX_TARGETS)[number], string>
@@ -124,6 +132,26 @@ const ASPECT_PROBLEMS: Readonly<Record<ReviewAspect, string>> = {
   interface: "入出力の形が変わり、つなぐ相手が壊れる",
   operation: "量が増えると持たないか、止まっても気づけない",
 };
+
+/**
+ * 指摘の見出しに、重さと、起きることを書かせる、監査の頼みの文を作る。
+ *
+ * 重さの印と意味は、ここと、後から読む側(`readSeverity`)の唯一の元である。
+ *
+ * @returns 頼みの文の行。
+ */
+export function headingInstructions(): string[] {
+  return [
+    "指摘の見出しは、先頭に重さを書き、続けて、どんなときに何が起きるかを1文で書いてください。",
+    // 理由: 意味を渡さないと、重さがその都度の感覚で決まり、文書の誤りと、使う人が困る不具合が、同じ「中」になるため。
+    // 消してよい条件: この意味を外した監査の指摘30件で、「中」がどれも、使う人の結果が間違うか、問題に気づけないものだったとき。
+    "重さは、直す手間でなく、起きたときの害で選びます。",
+    ...AUDIT_SEVERITIES.map(
+      (severity, index) =>
+        `- \`${AUDIT_SEVERITY_MARKS[index]}\`: ${SEVERITY_MEANINGS[severity]}`,
+    ),
+  ];
+}
 
 /**
  * 指摘ごとの、「防げた段」と「直す所」と「提案」と「観点」を答えさせる、監査の頼みの文を作る。
