@@ -139,6 +139,24 @@ describe("renderMetrics", () => {
     ]);
   });
 
+  test("separates the thousands of the total cost like the screen", () => {
+    const spent = metrics({
+      spending: {
+        totalUsd: 2273.19,
+        byWork: {
+          implementation: 2273.19,
+          review: 0,
+          investigation: 0,
+          audit: 0,
+        },
+      },
+    });
+
+    expect(
+      pairs(sectionOf(renderMetrics(spent, PERIOD, PLAIN), "費用"))[0],
+    ).toEqual(["費用の合計", "$2,273.19"]);
+  });
+
   test("lists the total cost and its parts by the kind of work", () => {
     const lines = renderMetrics(metrics(), PERIOD, PLAIN);
 

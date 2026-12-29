@@ -3,6 +3,7 @@ import { displayWidth, excerpt, padEnd } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
+import { formatUsd } from "@/shared/duration";
 import {
   FINDING_OUTCOME_LABELS,
   FINDING_OUTCOMES,
@@ -120,7 +121,7 @@ function ratioValue({ numerator, denominator }: Metrics["stoppedRuns"]): Value {
 }
 
 function usdText(usd: number | null): string {
-  return usd === null ? NONE : `$${usd.toFixed(2)}`;
+  return usd === null ? NONE : formatUsd(usd);
 }
 
 function usdValue(usd: number | null): Value {
