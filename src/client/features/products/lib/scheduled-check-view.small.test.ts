@@ -183,7 +183,7 @@ describe("checkResultViews", () => {
         id: 1,
         at: "12月28日 9:00",
         outcome: "cannot_run",
-        text: "実行できなかった（制限時間を超過）",
+        text: "実行できなかった（時間の上限を超過）",
         workItem: null,
       },
     ]);

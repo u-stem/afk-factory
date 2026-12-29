@@ -16,7 +16,7 @@ const REASON_TEXTS = {
   repository_denied: "リポジトリを利用できない",
   folder_failed: "作業のフォルダを作成できない",
   setup_failed: "setup に失敗",
-  timed_out: "制限時間を超過",
+  timed_out: "時間の上限を超過",
   not_started: "コマンドを起動できない",
   internal_error: "内部エラー",
 } as const satisfies Record<NonNullable<Result["reason"]>, string>;
