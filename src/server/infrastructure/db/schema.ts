@@ -1767,6 +1767,37 @@ export const auditProposalWorkItems = sqliteTable(
   ],
 );
 
+// 監査が見つけた、プロダクトのコードの不具合。人が、タスクにするか見送るかを、1件ずつ決める。
+// 番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
+// 指摘の文を写して持つ。監査の報告が書き直されても、人が決めた不具合の文が変わらないため。
+// 監査の報告が確定するたびに、その監査の、まだ決めていない行だけを消して書き直す。
+export const auditDefects = sqliteTable(
+  "audit_defects",
+  {
+    number: integer("number").primaryKey({ autoIncrement: true }),
+    // 見つけた監査のタスク。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 重さと扱い。値は domain が決める(`AUDIT_DEFECT_SEVERITIES`、`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない。
+    severity: text("severity").notNull(),
+    treatment: text("treatment").notNull(),
+    // 指摘の見出し、本文、根拠のファイル(JSON の文字列の並び)。監査のエージェントが書いた文である。
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    referenceLines: text("reference_lines").notNull(),
+    // 不具合から追加したタスク。追加していないか、タスクを完全に消したら NULL。
+    fixWorkItemId: text("fix_work_item_id").references(() => workItems.id),
+    // 報告が確定した時刻。UTC のミリ秒。DB の既定値は付けない。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。タスクを完全に消すときの確かめが、表を総なめにしないため。
+    index("audit_defects_work_item_id_idx").on(table.workItemId),
+    index("audit_defects_fix_work_item_id_idx").on(table.fixWorkItemId),
+  ],
+);
+
 // gh で読んだ、登録の候補の一覧。`id` が常に 1 の1行だけを持つ。読み直すたびに、行を丸ごと置き換える。
 // 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
 // 候補が0件でも、読んだ時刻を覚えるために行を書く。

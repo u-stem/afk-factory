@@ -2884,6 +2884,35 @@
 - タスクを完全に消すときは、そのタスクの行を消す（消す順は「削除」を参照）
   - 案は、消さない
 
+### audit_defects
+
+| 列                 | 型      | 意味                                                                |
+| ------------------ | ------- | ------------------------------------------------------------------- |
+| `number`           | integer | 主キー。AUTOINCREMENT。表示用の通し番号。1 から振る                 |
+| `work_item_id`     | text    | NOT NULL。見つけた監査のタスク。`work_items.id` への外部キー        |
+| `severity`         | text    | NOT NULL。重さ。`critical` か `moderate`                            |
+| `treatment`        | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed` |
+| `title`            | text    | NOT NULL。指摘の見出し。重さの印は外してある                        |
+| `body`             | text    | NOT NULL。指摘の本文。先頭の決まった行は外してある                  |
+| `reference_lines`  | text    | NOT NULL。根拠のファイルと行。JSON の文字列の配列                   |
+| `fix_work_item_id` | text    | 追加したタスク。`work_items.id` への外部キー。NULL なら、ない       |
+| `created_at`       | integer | NOT NULL。報告が確定した時刻。UTC のミリ秒（`timestamp_ms`）        |
+
+- 監査が見つけた、プロダクトのコードの不具合を、1件1行で持つ
+  - 残す指摘と、書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査が見つけた不具合」にある
+- 指摘の文は、報告から写して持つ
+  - 監査のタスクをやり直すと、報告が替わり、人が決めた不具合の文を読めなくなるため
+- `severity` と `treatment` の値は、domain が決める
+  - 型は、`AuditDefectSeverity` と `AuditProposalTreatment` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、型ガードで確かめる
+- 不具合から追加したタスクは、1件だけを指す
+  - 追加したタスクが削除か中止になった後に、また「タスクにする」を選ぶと、新しいタスクに替わる
+- `work_item_id` と `fix_work_item_id` に、索引を置く
+  - タスクを完全に消すときの確かめが、表を総なめにしないため
+- 監査のタスクを完全に消すときは、その不具合も消す
+  - 追加したタスクを完全に消すときは、行を残し、`fix_work_item_id` を NULL にする
+
 ### factory_settings
 
 | 列                               | 型      | 意味                                                                                       |
@@ -3687,6 +3716,7 @@
     - 再発防止の元の失敗（`improvement_proposals`）
     - 提案から足したタスクの結び（`audit_proposal_work_items`）
     - 監査の指摘が提案に当たった記録（`audit_proposal_sightings`）
+    - 監査が見つけた不具合（`audit_defects`）
     - 監査が見直す PR（`audits`）
   - 同じトランザクションで、ほかのタスクが結んだ原因のタスク（`caused_by_work_item_id`）を、NULL にする
     - 消すタスクを原因にしていた不具合のタスクは、行を残す

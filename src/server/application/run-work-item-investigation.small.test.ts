@@ -38,7 +38,10 @@ import {
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
-import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type {
+  AuditDefectFinding,
+  AuditSighting,
+} from "@/server/domain/audit-attribution";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -297,6 +300,7 @@ function setUp(options: Options = {}) {
   const logged: unknown[] = [];
   // 状態と同じ変更で渡された、指摘が提案に当たった記録。状態の変更ごとに1つ。渡さなかった変更は undefined。
   const sightings: (readonly AuditSighting[] | undefined)[] = [];
+  const defects: (readonly AuditDefectFinding[] | undefined)[] = [];
   const unreadables: (number | undefined)[] = [];
   const logs: string[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
@@ -370,6 +374,7 @@ function setUp(options: Options = {}) {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
         sightings.push(change.auditSightings);
+        defects.push(change.auditDefects);
         unreadables.push(change.auditUnreadable);
         actors.push(change.actor);
         if (options.moved === false) return false;
@@ -385,6 +390,7 @@ function setUp(options: Options = {}) {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
         sightings.push(change.auditSightings);
+        defects.push(change.auditDefects);
         unreadables.push(change.auditUnreadable);
         if (options.moved === false && to === "reported") return false;
         if (change.run !== undefined) updates.push(change.run);
@@ -685,6 +691,7 @@ function setUp(options: Options = {}) {
     mcpTargets,
     logged,
     sightings,
+    defects,
     unreadables,
     logs,
     latest: (): RunChanges =>
@@ -1207,6 +1214,49 @@ describe("an investigation", () => {
       expect(world.statuses).toEqual([
         { from: "running", to: "done", reason: "audit_clean" },
       ]);
+    });
+
+    describe("the defects of the product code", () => {
+      const FOUND = {
+        ...FOUND_ANSWER,
+        findings: [
+          {
+            title: "【中】 Saving twice loses the text",
+            body: "防げた段: 実装\n直す所: プロダクトのコード\n提案: なし\n\nPress save twice.",
+            references: ["src/a.ts:1"],
+          },
+        ],
+      };
+
+      test("passes them in the status change that moves the item", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [completed(null), completed(FOUND)],
+        });
+
+        await world.start();
+
+        expect(world.defects).toEqual([
+          [
+            {
+              severity: "moderate",
+              title: "Saving twice loses the text",
+              body: "Press save twice.",
+              references: ["src/a.ts:1"],
+            },
+          ],
+        ]);
+      });
+
+      test("passes nothing for an investigation that is not an audit", async () => {
+        const world = setUp({
+          outcomes: [completed(null), completed(FOUND)],
+        });
+
+        await world.start();
+
+        expect(world.defects).toEqual([undefined]);
+      });
     });
 
     describe("the improvement proposals of the findings", () => {

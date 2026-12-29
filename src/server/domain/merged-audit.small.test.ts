@@ -448,7 +448,11 @@ describe("mergedAuditText", () => {
     ],
     ["the safety files", "`.afk-factory/`、`.claude/`"],
     ["a change by nobody", "自分では何も直さないでください"],
-    ["the severity marks", "`【重大】`、`【中】`、`【軽微】`"],
+    ["the severity as harm", "直す手間でなく、起きたときの害で選びます"],
+    [
+      "what happens in the heading",
+      "どんなときに何が起きるかを1文で書いてください",
+    ],
     ["the file and line", "`パス:行`"],
   ])("asks about %s", (_case, phrase) => {
     expect(text().description).toContain(phrase);
@@ -665,8 +669,8 @@ describe("mergedAuditText", () => {
     expect(
       text({ evidence: { originalDescription: "x".repeat(5000) } }).description,
     ).toContain(
-      "### 元のタスクの説明\n\n元のタスクの説明は長いので、先頭の2500文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
-        "x".repeat(2500) +
+      "### 元のタスクの説明\n\n元のタスクの説明は長いので、先頭の2300文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
+        "x".repeat(2300) +
         "\n</audit-original-description-nonce2>\n```",
     );
   });

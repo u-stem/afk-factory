@@ -34,6 +34,8 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "GET /audit-proposals",
   "GET /audit-proposals/:number",
   "GET /audit-proposals/:number/draft",
+  "GET /audit-defects",
+  "GET /audit-defects/:number",
   "GET /setting-changes",
   "GET /recent-efforts",
   "GET /stage-usage",
@@ -86,6 +88,7 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "POST /work-items/:id/runs/:runId/design-redo",
   "PATCH /work-items/:id/runs/:runId",
   "PATCH /audit-proposals/:number",
+  "PATCH /audit-defects/:number",
 
   // アシスタント
   "POST /assistant/questions",

@@ -17,11 +17,14 @@ import {
   auditFindingProse,
   auditFindingStageOf,
   type AuditPreventableStage,
+  headingInstructions,
+  isAuditDefectSeverity,
   isAuditFixTarget,
   isAuditPreventableStage,
   isAuditSeverity,
   normalizeProposalTitle,
   proposalTitleKey,
+  readAuditDefects,
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
 import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
@@ -793,5 +796,82 @@ describe("auditFindingProse", () => {
     const body = "防げた段: 実装\n直す所: 両方\n\nFirst.";
 
     expect(auditFindingProse({ title: "T", body }).body).toBe(body);
+  });
+});
+
+describe("headingInstructions", () => {
+  test("says what each severity means", () => {
+    expect(
+      headingInstructions().filter((line) => line.startsWith("- `【")),
+    ).toHaveLength(AUDIT_SEVERITIES.length);
+  });
+});
+
+describe("isAuditDefectSeverity", () => {
+  test.each([
+    ["critical", true],
+    ["moderate", true],
+    ["minor", false],
+    [undefined, false],
+  ])("answers %s with %s", (value, expected) => {
+    expect(isAuditDefectSeverity(value)).toBe(expected);
+  });
+});
+
+describe("readAuditDefects", () => {
+  function finding(title: string, target: string) {
+    return {
+      title,
+      body: `防げた段: 実装\n直す所: ${target}\n提案: なし\n観点: impact\n\nNobody gets a notice.`,
+      references: ["src/a.ts:3"],
+    };
+  }
+
+  test("keeps a defect of the product code without the marks for counting", () => {
+    expect(
+      readAuditDefects([
+        finding("【中】Saving twice loses the text", "プロダクトのコード"),
+      ]),
+    ).toEqual([
+      {
+        severity: "moderate",
+        title: "Saving twice loses the text",
+        body: "Nobody gets a notice.",
+        references: ["src/a.ts:3"],
+      },
+    ]);
+  });
+
+  test("keeps a defect that is also for the factory", () => {
+    expect(
+      readAuditDefects([finding("【重大】It leaks", "両方")]),
+    ).toHaveLength(1);
+  });
+
+  test.each([
+    ["a minor finding", "【軽微】A typo", "プロダクトのコード"],
+    ["a finding only for the factory", "【中】A miss", "ファクトリーの仕組み"],
+    ["a finding without a severity", "A miss", "プロダクトのコード"],
+    ["a finding with an unknown target", "【中】A miss", "どこか"],
+  ])("leaves out %s", (_case, title, target) => {
+    expect(readAuditDefects([finding(title, target)])).toEqual([]);
+  });
+
+  test("leaves out a finding without the first lines", () => {
+    expect(
+      readAuditDefects([
+        { title: "【中】A miss", body: "Nobody looked.", references: [] },
+      ]),
+    ).toEqual([]);
+  });
+
+  test("keeps a defect whose proposal cannot be read", () => {
+    const { title, body, references } = finding("【中】A miss", "両方");
+
+    expect(
+      readAuditDefects([
+        { title, references, body: body.replace("提案: なし", "提案: ?") },
+      ]),
+    ).toHaveLength(1);
   });
 });
