@@ -22,13 +22,13 @@ describe("reviewModeText", () => {
   test("says that the code was run", () => {
     expect(
       reviewModeText({ mode: "executing", executed: true, ranPrCode: true }),
-    ).toBe("コードを動かして確かめました。");
+    ).toBe("コードを動かして確認しました。");
   });
 
   test("keeps the text of a report from before the answer on whether the code was run", () => {
     expect(
       reviewModeText({ mode: "executing", executed: true, ranPrCode: null }),
-    ).toBe("コードを動かして確かめました。");
+    ).toBe("コードを動かして確認しました。");
   });
 
   test("says the same as the review on GitHub when the code could be run but was not", () => {
@@ -150,8 +150,8 @@ describe("REVIEW_REPORT_HEADINGS", () => {
     expect(Object.values(REVIEW_REPORT_HEADINGS)).toEqual([
       "概要",
       "指摘",
-      "確かめていないこと",
-      "確かめたこと",
+      "確認していないこと",
+      "確認したこと",
     ]);
   });
 });

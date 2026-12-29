@@ -172,7 +172,7 @@ describe("the section of the latest review of the pull request", () => {
     ]);
 
     expect(sectionOf(lines)).toContain(
-      "  指摘3件は「指摘の自動修正」が切れていたので渡していません",
+      "  指摘3件は「指摘の自動修正」が無効だったので渡していません",
     );
   });
 

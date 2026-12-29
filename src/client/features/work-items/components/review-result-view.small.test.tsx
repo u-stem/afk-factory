@@ -132,7 +132,7 @@ describe("ReviewResultView", () => {
       "h2:概要",
       "h2:指摘",
       "h3:Reads the cache twice",
-      "h2:確かめていないこと",
+      "h2:確認していないこと",
     ]);
   });
 
@@ -256,14 +256,14 @@ describe("ReviewResultView", () => {
 
   test("puts what was checked after what was not", () => {
     expect(headings({ ...REPORT, checked: ["C"] }).slice(-2)).toEqual([
-      "h2:確かめていないこと",
-      "h2:確かめたこと",
+      "h2:確認していないこと",
+      "h2:確認したこと",
     ]);
   });
 
   test("leaves out what was checked once the review is on GitHub", () => {
     expect(textOf(render({ ...REPORT, checked: ["C"] }, POSTED))).not.toContain(
-      "確かめたこと",
+      "確認したこと",
     );
   });
 
@@ -274,13 +274,13 @@ describe("ReviewResultView", () => {
     }));
 
     expect(textOf(render({ ...REPORT, findings }))).toContain(
-      "確かめたことBroke it",
+      "確認したことBroke it",
     );
   });
 
   test("leaves out the unverified items when there is none", () => {
     expect(headings({ ...REPORT, unverified: [] })).not.toContain(
-      "h2:確かめていないこと",
+      "h2:確認していないこと",
     );
   });
 
@@ -318,7 +318,7 @@ describe("ReviewResultView", () => {
 
   test("shows nothing of the posting once it is on GitHub", () => {
     expect(textOf(render(REPORT, POSTED))).not.toContain(
-      "GitHub に送りました。",
+      "GitHub に投稿しました。",
     );
   });
 
@@ -345,7 +345,7 @@ describe("ReviewResultView", () => {
   test("tells that a request made the review written later", () => {
     expect(
       textOf(render(REPORT, { ...postedWith({}), requested: true })),
-    ).toContain("頼まれて、あとから書きました。");
+    ).toContain("依頼を受けて、あとから投稿しました。");
   });
 
   test("links a draft, which is not on GitHub yet as a sent review", () => {
@@ -359,9 +359,7 @@ describe("ReviewResultView", () => {
   test("tells that nothing was written while the posting is off", () => {
     expect(
       textOf(render(REPORT, { ...POSTED, enabled: false, post: null })),
-    ).toContain(
-      "GitHub には書いていません。「レビューの投稿」が切れています。",
-    );
+    ).toContain("GitHub には投稿していません。「レビューの投稿」が無効です。");
   });
 
   test("breaks the sentences of the posting only between phrases", () => {
@@ -425,7 +423,7 @@ describe("ReviewResultView", () => {
           ...postedWith({ state: "held", reason: "reads_unconfirmed" }),
           readsCheck: "unconfirmed",
         }),
-      ).match(/確かめきれませんでした/g),
+      ).match(/確認しきれませんでした/g),
     ).toHaveLength(1);
   });
 
@@ -699,7 +697,7 @@ describe("the review that is on GitHub", () => {
   });
 
   test("leaves out what was not checked", () => {
-    expect(textOf(render(REPORT, POSTED))).not.toContain("確かめていないこと");
+    expect(textOf(render(REPORT, POSTED))).not.toContain("確認していないこと");
   });
 
   test("lists a finding on one row with its place, label and title", () => {
@@ -850,7 +848,7 @@ describe.each(NOT_ON_GITHUB)("%s", (_name, reviewPost) => {
   });
 
   test("shows everything: what was not checked", () => {
-    expect(textOf(render(REPORT, reviewPost))).toContain("確かめていないこと");
+    expect(textOf(render(REPORT, reviewPost))).toContain("確認していないこと");
   });
 
   test("shows everything: the body of a finding", () => {
@@ -959,7 +957,7 @@ describe("the action of the posting", () => {
         /<[^>]*>/g,
         "",
       ),
-    ).toContain("「レビューの投稿」が切れています。GitHub に投稿する");
+    ).toContain("「レビューの投稿」が無効です。GitHub に投稿する");
   });
 });
 

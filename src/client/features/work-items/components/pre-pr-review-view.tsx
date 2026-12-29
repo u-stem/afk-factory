@@ -189,7 +189,7 @@ export function PrePrReviewRow({
                 )}
                 {report.unverified.length > 0 && (
                   <div>
-                    <Caption>確かめていないこと</Caption>
+                    <Caption>確認していないこと</Caption>
                     <div className="mt-1">
                       <UnverifiedList items={report.unverified} />
                     </div>
@@ -197,7 +197,7 @@ export function PrePrReviewRow({
                 )}
                 {report.checked.length > 0 && (
                   <div>
-                    <Caption>確かめたこと</Caption>
+                    <Caption>確認したこと</Caption>
                     <div className="mt-1">
                       <UnverifiedList items={report.checked} />
                     </div>

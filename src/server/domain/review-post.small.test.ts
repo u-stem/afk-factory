@@ -651,7 +651,7 @@ describe("composeFindingComment", () => {
         index: 0,
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:p#0 -->\n**[IMO]** t\n\nb\n\n<details>\n<summary>確かめたこと</summary>\n\n- C\n- D\n\n</details>`,
+      `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:p#0 -->\n**[IMO]** t\n\nb\n\n<details>\n<summary>確認したこと</summary>\n\n- C\n- D\n\n</details>`,
     );
   });
 
@@ -960,7 +960,7 @@ describe("composeReviewBody", () => {
         "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U\n> - V",
         "### 行コメントのほかの指摘",
         "**[NITS]** T\n`a.ts`\n\nB",
-        "<details>\n<summary>レビュー全体で確かめたこと</summary>\n\n- C\n- D\n\n</details>",
+        "<details>\n<summary>レビュー全体で確認したこと</summary>\n\n- C\n- D\n\n</details>",
         `<sub>AFK Factory による自動レビュー ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
@@ -1256,7 +1256,7 @@ describe("composeReviewBody", () => {
     );
 
     expect(body).toContain(
-      "**[IMO]** T\n\nB\n\n<details>\n<summary>確かめたこと</summary>\n\n- C\n\n</details>\n\n<sub>",
+      "**[IMO]** T\n\nB\n\n<details>\n<summary>確認したこと</summary>\n\n- C\n\n</details>\n\n<sub>",
     );
   });
 

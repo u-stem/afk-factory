@@ -95,7 +95,7 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
   {
     no_findings: "渡す指摘がないと記録した",
     incomplete_report: "最後まで終えたレビューの報告ではなかった",
-    setting_off: "「指摘の自動修正」が切れていた",
+    setting_off: "「指摘の自動修正」が無効だった",
     review_closed: "レビューのタスクが完了か中止になっていた",
     not_factory_pull_request: "ファクトリーが作った PR のレビューではなかった",
     origin_unverified: "PR のリポジトリを GitHub の ID で確かめられなかった",

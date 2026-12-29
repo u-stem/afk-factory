@@ -19,7 +19,7 @@ type InputFailureKind = NonNullable<
  * `continueHint` は、「続ける」が何をするかを言う文で、1文ずつの並び。画面は、つなげて1行にする。`afkctl show` は、1文ずつの行にする。
  */
 export const INPUT_REQUEST_TEXTS = {
-  factsHeading: "ファクトリーが確かめたこと",
+  factsHeading: "ファクトリーが確認したこと",
   messageHeading: "エージェントが最後に書いた文",
   messageNote: "エージェントが書いたもので、ファクトリーは確認していません。",
   messageTruncated: "長いため前の部分を省いています。",
@@ -201,7 +201,7 @@ export function inputFactRows(
     ? [{ label: "止まった理由", text: FAILURE_LABELS[failureKind] }]
     : [];
   if (facts === null)
-    return [...reason, { label: "確かめたこと", text: unreadable }];
+    return [...reason, { label: "確認したこと", text: unreadable }];
   const failedCheck: readonly InputFactRow[] =
     facts.failedCheck === null
       ? []

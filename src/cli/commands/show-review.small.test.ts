@@ -130,8 +130,8 @@ const LABELS = [
   "レビュー結果",
   "  概要",
   "  指摘",
-  "  確かめていないこと",
-  "  確かめたこと",
+  "  確認していないこと",
+  "  確認したこと",
 ];
 
 describe("afkctl show of a review", () => {
@@ -179,7 +179,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "     確かめたこと(引用)\n  │ - 空の語で再現した\n",
+      "     確認したこと(引用)\n  │ - 空の語で再現した\n",
     );
   });
 
@@ -363,7 +363,7 @@ describe("afkctl show of a review", () => {
       routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
     );
 
-    expect(result.stdout).toContain("  投稿: GitHub に送りました。\n");
+    expect(result.stdout).toContain("  投稿: GitHub に投稿しました。\n");
   });
 
   test("says nothing of a re-review for the first review", async () => {
@@ -393,7 +393,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  再レビュー: 指摘への返信を受けて自動でもう一度レビューしました。\n    前のレビューの版は fedcba9 です。\n    自動の再レビューは上限の3回に達しました。ラベルを付け直すとまた自動で始まります。\n",
+      "  再レビュー: 指摘への返信を受けて自動でもう一度レビューしました。\n    前のレビューのコミットは fedcba9 です。\n    自動の再レビューは上限の3回に達しました。ラベルを付け直すとまた自動で始まります。\n",
     );
   });
 
@@ -438,7 +438,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  スレッド: 前の指摘のスレッドを1件解決しました。\n    前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。試し直しは終わりました。\n",
+      "  スレッド: 前の指摘のスレッドを1件解決しました。\n    前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。再試行は終わりました。\n",
     );
   });
 
@@ -475,7 +475,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  投稿: GitHub には書いていません。「レビューの投稿」が切れています。\n",
+      "  投稿: GitHub には投稿していません。「レビューの投稿」が無効です。\n",
     );
   });
 
@@ -684,7 +684,7 @@ describe("afkctl show of a review whose result is withheld", () => {
       ),
     );
 
-    expect(result.stdout).toContain("  投稿: GitHub に送りました。\n");
+    expect(result.stdout).toContain("  投稿: GitHub に投稿しました。\n");
   });
 
   test("does not print the command that would print the result", async () => {

@@ -711,7 +711,7 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
+      "投稿: GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を有効にしたためです。",
     );
   });
 
@@ -733,7 +733,7 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。",
+      "投稿: GitHub の回数の上限に達したため投稿できませんでした。時間をおいて再試行します。",
     );
   });
 
@@ -744,7 +744,7 @@ describe("attemptPostNote", () => {
         "continued",
       ),
     ).toBe(
-      "投稿: GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。この回の投稿は修正の後の再レビューに進んだので再試行しません。",
+      "投稿: GitHub の回数の上限に達したため投稿できませんでした。時間をおいて再試行します。この回の投稿は修正の後の再レビューに進んだので再試行しません。",
     );
   });
 
@@ -804,7 +804,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "unknown", reason: "unknown_outcome" }),
         "discarded",
       ),
-    ).toStartWith("投稿: GitHub に書けたか分かりません。");
+    ).toStartWith("投稿: GitHub に投稿できたか分かりません。");
   });
 
   test("tells that the post waits for a pending review", () => {
@@ -906,7 +906,7 @@ describe("attemptThreadResolveLines", () => {
       ),
     ).toEqual([
       "前の指摘のスレッドを1件解決しました。",
-      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。時間をおいて再試行します。",
     ]);
   });
 

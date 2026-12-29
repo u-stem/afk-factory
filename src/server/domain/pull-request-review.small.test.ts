@@ -258,8 +258,8 @@ describe("judgeReviewMode", () => {
 describe("findingBodyWithChecked", () => {
   test.each([
     ["b", [], "b"],
-    ["b", ["c", "d"], "b\n\n確かめたこと:\n\n- c\n- d"],
-    ["", ["c"], "確かめたこと:\n\n- c"],
+    ["b", ["c", "d"], "b\n\n確認したこと:\n\n- c\n- d"],
+    ["", ["c"], "確認したこと:\n\n- c"],
   ])("joins the body %p and the items %p", (body, checked, expected) => {
     expect(findingBodyWithChecked({ body, checked })).toBe(expected);
   });

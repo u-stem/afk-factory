@@ -497,7 +497,7 @@ export function findingBodyWithChecked(
   finding: Pick<ReviewFinding, "body" | "checked">,
 ): string {
   if (finding.checked.length === 0) return finding.body;
-  const checked = `確かめたこと:\n\n${finding.checked.map((item) => `- ${item}`).join("\n")}`;
+  const checked = `確認したこと:\n\n${finding.checked.map((item) => `- ${item}`).join("\n")}`;
   return finding.body === "" ? checked : `${finding.body}\n\n${checked}`;
 }
 

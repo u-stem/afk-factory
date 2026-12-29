@@ -72,7 +72,7 @@ describe("reportOutlineOf", () => {
       [{ text: "概要", code: false }],
       [{ text: "調べた範囲", code: false }],
       [{ text: "結論", code: false }],
-      [{ text: "確かめていないこと", code: false }],
+      [{ text: "確認していないこと", code: false }],
       [{ text: "次の一手", code: false }],
     ]);
   });

@@ -70,23 +70,24 @@ const REPLY_WORDS: Words = {
   posted: "GitHub に返信しました",
   held: "GitHub への返信を止めました",
   skipped: "GitHub に返信していません",
-  unknown: "GitHub に返信できたか分かりません。書き直しません",
-  rateLimited: "GitHub の回数の上限に当たりました。間を空けて試し直します",
-  retry: "GitHub が返信を受け付けませんでした。間を空けて試し直します",
-  final: "GitHub が返信を受け付けませんでした。試し直しは終わりました",
+  unknown: "GitHub に返信できたか分かりません。再試行はしません",
+  rateLimited: "GitHub の回数の上限に達しました。時間をおいて再試行します",
+  retry: "GitHub が返信を受け付けませんでした。時間をおいて再試行します",
+  final: "GitHub が返信を受け付けませんでした。再試行は終わりました",
 };
 
 // 失敗か中止で終わった依頼への、PR の知らせの言い方。
 // 知らせには本文がないので、止める(`held`)ことはない。その言い方は持たない。
 const NOTICE_WORDS: Omit<Words, "held"> = {
-  posting: "GitHub に失敗の知らせを書いています",
-  posted: "GitHub に失敗の知らせを書きました",
-  skipped: "GitHub に失敗の知らせを書いていません",
-  unknown: "GitHub に失敗の知らせを書けたか分かりません。書き直しません",
+  posting: "GitHub に失敗の知らせを投稿しています",
+  posted: "GitHub に失敗の知らせを投稿しました",
+  skipped: "GitHub に失敗の知らせを投稿していません",
+  unknown: "GitHub に失敗の知らせを投稿できたか分かりません。再試行はしません",
   rateLimited:
-    "GitHub の回数の上限に当たりました。間を空けて失敗の知らせを試し直します",
-  retry: "GitHub が失敗の知らせを受け付けませんでした。間を空けて試し直します",
-  final: "GitHub が失敗の知らせを受け付けませんでした。試し直しは終わりました",
+    "GitHub の回数の上限に達しました。時間をおいて失敗の知らせを再試行します",
+  retry:
+    "GitHub が失敗の知らせを受け付けませんでした。時間をおいて再試行します",
+  final: "GitHub が失敗の知らせを受け付けませんでした。再試行は終わりました",
 };
 
 /**
@@ -153,13 +154,13 @@ export function threadResolveLine(post: ReplyPost): string | null {
       return `スレッドを解決していません${thread.reason === "thread_has_replies" ? THREAD_REPLIES_CAUSE : because(thread.reason)}`;
     case "failed": {
       if (thread.reason === "rate_limited") {
-        return "GitHub の回数の上限に当たりました。間を空けてスレッドの解決を試し直します";
+        return "GitHub の回数の上限に達しました。時間をおいてスレッドの解決を再試行します";
       }
       const lead =
         thread.reason === "unknown_outcome"
           ? "スレッドを解決できたか分かりません"
           : "GitHub がスレッドの解決を受け付けませんでした";
-      return `${lead}。${thread.retry ? "間を空けて試し直します" : "試し直しは終わりました"}`;
+      return `${lead}。${thread.retry ? "時間をおいて再試行します" : "再試行は終わりました"}`;
     }
   }
 }

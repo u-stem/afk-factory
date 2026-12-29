@@ -54,7 +54,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "setting_off",
-      "指摘2件は「指摘の自動修正」が切れていたので渡していません",
+      "指摘2件は「指摘の自動修正」が無効だったので渡していません",
     ],
     [
       "review_closed",
@@ -66,7 +66,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "origin_unverified",
-      "指摘2件は PR のリポジトリを GitHub の ID で確かめられなかったので渡していません",
+      "指摘2件は PR のリポジトリを GitHub の ID で確認できなかったので渡していません",
     ],
     [
       "not_current_pull_request",
@@ -76,7 +76,7 @@ describe("reviewHandoffLine", () => {
       "untrusted_chain",
       "指摘2件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません",
     ],
-    ["post_discarded", "指摘2件は下書きのレビューを捨てたので渡していません"],
+    ["post_discarded", "指摘2件は下書きのレビューを破棄したので渡していません"],
     ["post_held", "指摘2件はレビューの投稿を止めたので渡していません"],
     ["mention_found", "指摘2件は通知の印が残る文を含むので渡していません"],
     [
@@ -104,7 +104,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "head_moved",
-      "指摘2件は PR の先頭がレビューした版から動いていたので渡していません",
+      "指摘2件は PR の先頭がレビューしたコミットから動いていたので渡していません",
     ],
     [
       "head_unknown",
@@ -181,7 +181,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘3件を AFK-18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されました。ラベルを付けた人を確認できるまでもう一度レビューするのを待っています",
     );
   });
 
@@ -209,7 +209,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が無効なのでもう一度レビューしていません",
     );
   });
 
@@ -219,14 +219,14 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "pending", reviewOff: true, waiting: null },
       }),
     ).toBe(
-      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が無効なのでもう一度レビューしていません",
     );
   });
 
   test.each<[FixRereviewView["outcome"], string]>([
     [
       "setting_off",
-      "「指摘の自動修正」が切れていたので修正の後の再レビューは始めていません",
+      "「指摘の自動修正」が無効だったので修正の後の再レビューは始めていません",
     ],
     [
       "review_closed",
