@@ -4,7 +4,7 @@
  * 内部エラーの急増の知らせから、このタブを開くことも確かめる。
  *
  * 決まりの SSOT は docs/ui/stats.md の「失敗のタブ」と「大きな数字」にある。
- * 狭い幅では、6つのタブが1行に並ぶ。収まるかは、字の幅で決まるので、本物の画面でしか確かめられない。
+ * 狭い幅では、4つのタブが1行に並ぶ。収まるかは、字の幅で決まるので、本物の画面でしか確かめられない。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -28,11 +28,11 @@ test("the failures of the stats are reached and chosen with the keyboard on a ph
   const tiles = page.getByRole("radiogroup", { name: "推移に出す数字" });
   const errors = tiles.getByRole("radio", { name: /^内部エラー/ });
   await expect(
-    tiles.getByRole("radio", { name: /^作業の失敗か停止/ }),
+    tiles.getByRole("radio", { name: /^止まった実行/ }),
   ).toBeChecked();
 
   // 矢印のキーは、フォーカスを動かし、動いた先を選ぶ。
-  await tiles.getByRole("radio", { name: /^作業の失敗か停止/ }).focus();
+  await tiles.getByRole("radio", { name: /^止まった実行/ }).focus();
   await page.keyboard.down("ArrowRight");
   await expect(errors).toBeChecked();
   await page.keyboard.up("ArrowRight");

@@ -6,7 +6,7 @@ test.each([
   MENU_SCREEN.href,
   "/menu/",
   "/stats",
-  "/stats/reviews",
+  "/stats/quality",
   "/scheduled-checks",
   "/products/p1",
   "/products/p1/history",

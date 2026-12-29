@@ -6,8 +6,10 @@ import {
   durationText,
   NO_VALUE,
   ratioRowText,
+  ratioShortText,
   ratioTile,
   recordedCountValue,
+  shortUsdText,
   usdText,
   valueText,
 } from "@/client/features/stats/lib/stat-format";
@@ -98,6 +100,20 @@ describe("ratioRowText for edges", () => {
   );
 });
 
+describe("ratioShortText", () => {
+  test.each([
+    ["nothing counted", { numerator: 0, denominator: 0 }, "—"],
+    ["a small base", { numerator: 2, denominator: 3 }, "2 / 3"],
+    ["a large base", { numerator: 8, denominator: 12 }, "67%"],
+    ["almost none", { numerator: 1, denominator: 200 }, "1%"],
+  ])(
+    "leaves out the counts that the percentage stands for (%s)",
+    (_case, ratio, text) => {
+      expect(ratioShortText(ratio)).toBe(text);
+    },
+  );
+});
+
 describe("durationText", () => {
   test.each([
     ["not given", null, "—"],
@@ -143,6 +159,18 @@ describe("usdText", () => {
     ["a cost", 2.314, "$2.31"],
   ])("writes %s", (_case, usd, text) => {
     expect(usdText(usd)).toBe(text);
+  });
+});
+
+describe("shortUsdText", () => {
+  test.each([
+    ["a small cost", 6.214, "$6.21"],
+    ["the last cost with cents", 99.99, "$99.99"],
+    ["a cost that rounds to a hundred", 99.996, "$100"],
+    ["hundreds", 774.6, "$775"],
+    ["thousands", 2272.51, "$2,273"],
+  ])("drops the cents from a hundred dollars on (%s)", (_case, usd, text) => {
+    expect(shortUsdText(usd)).toBe(text);
   });
 });
 

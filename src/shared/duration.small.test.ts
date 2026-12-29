@@ -117,6 +117,7 @@ describe("formatUsd", () => {
     ["zero", 0, "$0.00"],
     ["a whole amount", 5, "$5.00"],
     ["more than two decimals", 0.456, "$0.46"],
+    ["thousands", 1144.98, "$1,144.98"],
   ])("writes the amount with two decimals (%s)", (_case, amount, expected) => {
     expect(formatUsd(amount)).toBe(expected);
   });

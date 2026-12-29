@@ -7,7 +7,7 @@ import {
 } from "@/shared/audit-proposal-text";
 
 /**
- * 「監査」のタブの先頭に置く、期間の監査の数を、明細の1まとまり(`DetailGroup`)にする。
+ * 期間の監査の数を、明細の1まとまり(`DetailGroup`)にする。
  *
  * 行は、全体、問題なし、指摘あり、の順である。案を読めなかった指摘は、あるときだけ末尾に足す。
  * 「全体」以外の名前は、`afkctl audits` の先頭の行と同じ語で呼ぶ(`AUDIT_COUNT_LABELS`)。
@@ -56,8 +56,8 @@ export function auditCountsEmptyText(input: {
   return input.enabled ? NO_AUDITS_IN_PERIOD_TEXT : AUDIT_OFF_TEXT;
 }
 
-/** 「監査」のタブの本文の組み立て。部品は、これを並べるだけにする。 */
-export type AuditTabModel = {
+/** 監査の数の節の組み立て。部品は、これを並べるだけにする。 */
+export type AuditCountsModel = {
   /** 期間の監査の数。 */
   readonly counts: DetailGroup;
   /** 期間に監査がないときの文。あれば、数の下に出す。 */
@@ -65,14 +65,14 @@ export type AuditTabModel = {
 };
 
 /**
- * 「監査」のタブの本文を組み立てる。
+ * 監査の数の節を組み立てる。
  *
  * @param input `audits` は期間の監査の数。`enabled` は設定の「マージした PR の監査」が入か。
  */
-export function auditTabModel(input: {
+export function auditCountsModel(input: {
   readonly audits: AuditProposals["audits"];
   readonly enabled: boolean;
-}): AuditTabModel {
+}): AuditCountsModel {
   return {
     counts: auditCountGroup(input.audits),
     emptyText: auditCountsEmptyText({

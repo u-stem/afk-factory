@@ -63,11 +63,11 @@ export function runTimeText(
 }
 
 /**
- * 金額を、ドルの小数2桁で書く(`$1.23`)。
+ * 金額を、ドルの小数2桁で書く(`$1.23`、`$1,144.98`)。3桁ごとに区切る。
  *
  * @param amount 金額(米ドル)。
  * @returns 書いた文字列。
  */
 export function formatUsd(amount: number): string {
-  return `$${amount.toFixed(2)}`;
+  return `$${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

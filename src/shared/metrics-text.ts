@@ -155,7 +155,7 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 } as const satisfies Record<ChangeFlagGroupKey, string>;
 
 /**
- * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「変更」のタブが、同じ名前で呼ぶ。
+ * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「品質」のタブが、同じ名前で呼ぶ。
  *
  * 括弧の中は、何を数えた表かを言う。PR の表とレビューの表は、数える対象も列も違う。
  */
@@ -229,7 +229,7 @@ export const PRE_PR_RESULT_KEYS: readonly PrePrResultKey[] = [
 ];
 
 /**
- * PR 前のレビューの結果の区分の表示名。`afkctl metrics` と画面の「変更」のタブが、同じ名前で呼ぶ。
+ * PR 前のレビューの結果の区分の表示名。`afkctl metrics` と画面の「品質」のタブが、同じ名前で呼ぶ。
  *
  * どの名前も、その行だけで意味が通るよう、何があったかを含める。表の見出し(`CHANGE_TABLE_TITLES.prePrResult`)が、PR 前のレビューの結果で分けた表だと言う。
  * 「レビューなし」には、レビューを終えられなかったものと、見送ったものと、`must` の有無を言えなかったものも入る(`docs/reference/metrics.md`)。
@@ -380,7 +380,7 @@ export const PRE_PR_AGREEMENT_ROWS = [
 }[];
 
 /**
- * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「モデル」のタブが、同じ言葉を使う。
+ * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「費用」のタブが、同じ言葉を使う。
  *
  * 数字の意味と数え方は `docs/reference/metrics.md` の「モデルごとの呼び出し」にある。
  */
@@ -429,7 +429,7 @@ export function modelCallEmptyText(launches: number): string {
 
 /**
  * 行の上限を超えて、1つにまとめた、モデルと effort の組の行の名前を作る。
- * `afkctl metrics` と画面の「モデル」のタブが、同じ名前で呼ぶ。
+ * `afkctl metrics` と画面の「費用」のタブが、同じ名前で呼ぶ。
  *
  * @param groups まとめた組の数。
  * @returns 行の名前。

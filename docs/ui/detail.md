@@ -1966,7 +1966,7 @@
       - 場所は、`src/client/features/work-items/lib/run-attempts.ts` である
   - 色は付けない
     - 警告ではなく、見る所を知らせるため
-  - 種類の名前は、統計の「変更」のタブの表の行の名前と同じである
+  - 種類の名前は、統計の「品質」のタブの表の行の名前と同じである
     - サーバーが決めて、API の `label` で返す（`reviewFlagLabel`）
   - 文の SSOT は、`src/shared/caution-text.ts` の `cautionLine` である
     - `afkctl show` の、実行の行の下の1行と同じ文である

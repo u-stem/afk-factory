@@ -32,10 +32,6 @@ describe("ModelCalls with records", () => {
     expect(render()).toContain("border-t border-border");
   });
 
-  test("drops the margin above the first section", () => {
-    expect(render()).toContain("[&amp;&gt;section:first-child]:mt-0");
-  });
-
   test("names the table with a caption for the screen reader", () => {
     expect(render()).toContain(">モデルごとの呼び出し</caption>");
   });

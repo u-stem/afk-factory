@@ -128,6 +128,20 @@ export function ratioRowText(ratio: Ratio): string {
   return `${percent(ratio)}%（${countText(ratio)}）`;
 }
 
+/**
+ * 割合を、数を添えずに短く書く(`67%`)。幅の狭い所で、割合だけを比べるときに使う。
+ *
+ * 分母が小さいときの決まりは、明細の1行の値(`ratioRowText`)と同じである。
+ *
+ * @param ratio 割合の分子と分母。
+ * @returns 書いた文字列。
+ */
+export function ratioShortText(ratio: Ratio): string {
+  return ratio.denominator < PERCENT_MIN_DENOMINATOR
+    ? ratioRowText(ratio)
+    : `${percent(ratio)}%`;
+}
+
 const MINUTE_MS = 60_000;
 const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;
@@ -199,6 +213,24 @@ export function durationText(ms: number | null): string {
  */
 export function usdText(usd: number | null): string {
   return usd === null ? METRIC_NONE_TEXT : formatUsd(usd);
+}
+
+// セントを書かなくなる金額。これより高いと、セントは、読む人の判断を変えない。
+const WHOLE_USD_MIN = 100;
+
+/**
+ * 金額を短く書く(`$6.21`、`$2,273`)。100ドル以上は、セントを書かない。
+ *
+ * 大きな数字と、内訳の要点に使う。セントまで足し合わせる明細と表は、`usdText` を使う。
+ *
+ * @param usd 金額(米ドル)。
+ * @returns 書いた文字列。
+ */
+export function shortUsdText(usd: number): string {
+  // セントに丸めてから比べる。99.996 が「$100.00」にならないようにするため。
+  return Math.round(usd * 100) / 100 < WHOLE_USD_MIN
+    ? formatUsd(usd)
+    : `$${Math.round(usd).toLocaleString("en-US")}`;
 }
 
 /**

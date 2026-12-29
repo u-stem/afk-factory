@@ -8,6 +8,7 @@ import {
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
 import { durationText, usdText } from "@/client/features/stats/lib/stat-format";
+import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
 import type { MetricsSeries } from "@/shared/api-types";
 import { JST_TIME_ZONE, jstDayNoon, jstDayStart } from "@/shared/calendar-day";
 import { formatDate } from "@/shared/date-format";
@@ -19,6 +20,7 @@ import {
   type RecordedCount,
   recordedCountText,
   REVIEW_METRIC_LABELS,
+  SPENDING_TEXT,
 } from "@/shared/metrics-text";
 
 /** 縦軸の上端の最小値。1件だけの区切りが、枠いっぱいに伸びないようにする。 */
@@ -84,7 +86,9 @@ function niceStep(value: number): number {
 }
 
 function usdTick(value: number): string {
-  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`;
+  return Number.isInteger(value)
+    ? `$${value.toLocaleString("en-US")}`
+    : `$${value.toFixed(2)}`;
 }
 
 function durationScale(max: number): AxisScale {
@@ -154,20 +158,22 @@ export function trendTitle(by: MetricsSeries["by"]): string {
 
 /**
  * 推移に出せる数。大きな数字の鍵と同じである。
- * 「PR」のタブの4つと、「レビュー」のタブの4つと、「失敗」のタブの3つを、並びの順に並べる。
+ * どのタブに、どの順で並べるかは、`stats-tabs.ts` が決める。
  */
 export const TREND_METRIC_IDS = [
+  "mergedCount",
   "mergedUntouched",
-  "stoppedRuns",
-  "medianMsInReview",
+  "laterDefects",
+  "totalCost",
   "costUsdPerMerge",
-  "reviewCount",
   "costUsdPerReview",
+  "reviewCount",
   "withoutFindings",
   "withMust",
-  "stoppedRunCount",
+  "stoppedRuns",
   "internalErrors",
   "unexpectedStops",
+  "medianMsInReview",
 ] as const;
 
 /** 推移に出せる数の鍵。 */
@@ -216,11 +222,24 @@ type BarsDef = {
   readonly empty: string;
 };
 
-// 1色の棒にする数の決まり。棒の高さは件数で、2つの部分に分けない。記録のない区切りは、棒を描かない。
-type CountsDef = {
-  readonly form: "counts";
-  readonly count: FailureCountDef;
+// 値の裏づけの数(「マージ3件」)。吹き出しの2行目と、画面に出ない表の2列目に書く。
+type SupportDef = {
+  readonly name: string;
+  readonly suffix: string;
+  readonly of: (metrics: BucketMetrics) => number;
+};
+
+// 1色の棒にする数の決まり。棒の高さは値で、2つの部分に分けない。値のない(null)区切りは、棒を描かない。
+type SingleDef = {
+  readonly form: "single";
+  readonly unit: "count" | "usd";
+  readonly value: (metrics: BucketMetrics) => number | null;
+  readonly text: (metrics: BucketMetrics) => string;
+  /** 値の名前。吹き出しと、画面に出ない表の列に書く。 */
+  readonly name: string;
+  readonly support?: SupportDef;
   readonly caption: string;
+  readonly empty: (series: MetricsSeries, now: Date) => string;
 };
 
 // 折れ線にする数の決まり。出せない区切りは、値が null で、点を置かない。
@@ -230,23 +249,44 @@ type LineDef = {
   readonly value: (metrics: BucketMetrics) => number | null;
   /** 値の名前。吹き出しと、画面に出ない表の列に書く。 */
   readonly name: string;
-  /** 値の裏づけの数(「マージ3件」)。なければ undefined。 */
-  readonly count:
-    | {
-        readonly name: string;
-        readonly suffix: string;
-        readonly of: (metrics: BucketMetrics) => number;
-      }
-    | undefined;
+  readonly support?: SupportDef;
   readonly caption: string;
   readonly empty: string;
 };
 
+// 失敗の件数の決まり。記録のない区切りは、棒を描かず、「記録なし」と書く。
+function failureDef(count: FailureCountDef, caption: string): SingleDef {
+  return {
+    form: "single",
+    unit: "count",
+    value: (metrics) => count.of(metrics).count,
+    text: (metrics) => recordedCountText(count.of(metrics)),
+    name: count.label,
+    caption,
+    empty: (series, now) =>
+      failureEmptyText(
+        count.label,
+        recordingOf(series.buckets.map(({ metrics }) => count.of(metrics))),
+        now,
+      ),
+  };
+}
+
 // 数ごとの、グラフの形と、周りに出す文。
 // 割合は、折れ線にしない。日ごとの分母は 1 から 4 で、百分率にしないため(`docs/ui/stats.md` の「割合の見せ方」)。
 const TREND_DEFS: Readonly<
-  Record<TrendMetricId, BarsDef | CountsDef | LineDef>
+  Record<TrendMetricId, BarsDef | SingleDef | LineDef>
 > = {
+  mergedCount: {
+    form: "bars",
+    total: (metrics) => metrics.pullRequestCount,
+    accent: (metrics) => metrics.mergedCount,
+    totalName: "終わった PR",
+    accentName: STAT_LABELS.mergedCount,
+    restName: STAT_LABELS.closedCount,
+    caption: "区切りごとに終わった PR の数",
+    empty: "この期間に終わった PR はありません。",
+  },
   mergedUntouched: {
     form: "bars",
     total: (metrics) => metrics.pullRequestCount,
@@ -257,12 +297,36 @@ const TREND_DEFS: Readonly<
     caption: "区切りごとに終わった PR の数",
     empty: "この期間に終わった PR はありません。",
   },
+  // 棒の高さは、不具合の数にする。マージした数まで積むと、棒の形が「マージした PR」と同じになり、いつ不具合が出たかを読めないため。
+  laterDefects: {
+    form: "single",
+    unit: "count",
+    value: (metrics) => metrics.laterDefects.numerator,
+    text: (metrics) => `${metrics.laterDefects.numerator}件`,
+    name: STAT_LABELS.laterDefects,
+    support: {
+      name: STAT_LABELS.mergedCount,
+      suffix: "件",
+      of: (metrics) => metrics.laterDefects.denominator,
+    },
+    caption: "区切りごとにマージした PR の、後からの不具合の数",
+    empty: () => "この期間にマージした PR に、後からの不具合はありません。",
+  },
+  totalCost: {
+    form: "single",
+    unit: "usd",
+    value: (metrics) => metrics.spending.totalUsd,
+    text: (metrics) => usdText(metrics.spending.totalUsd),
+    name: SPENDING_TEXT.total,
+    caption: "区切りごとの費用の合計",
+    empty: () => "この期間に費用はかかっていません。",
+  },
   stoppedRuns: {
     form: "bars",
     total: (metrics) => metrics.stoppedRuns.denominator,
     accent: (metrics) => metrics.stoppedRuns.numerator,
     totalName: "始めた実行",
-    accentName: "止まった実行",
+    accentName: STAT_LABELS.stoppedRuns,
     restName: "そのほかの実行",
     caption: "区切りごとに始めた実行の数",
     empty: "この期間に始めた実行はありません。",
@@ -272,7 +336,6 @@ const TREND_DEFS: Readonly<
     unit: "duration",
     value: (metrics) => metrics.medianMsInReview,
     name: METRIC_LABELS.medianMsInReview,
-    count: undefined,
     caption: "区切りごとの確認待ちの時間の中央値",
     empty: "この期間に確認待ちの時間を測れた PR はありません。",
   },
@@ -281,7 +344,7 @@ const TREND_DEFS: Readonly<
     unit: "usd",
     value: (metrics) => metrics.costUsdPerMerge,
     name: METRIC_LABELS.costUsdPerMerge,
-    count: {
+    support: {
       name: "マージ",
       suffix: "件",
       of: (metrics) => metrics.mergedCount,
@@ -304,7 +367,7 @@ const TREND_DEFS: Readonly<
     unit: "usd",
     value: (metrics) => metrics.reviews.costUsdPerReview,
     name: REVIEW_METRIC_LABELS.costUsdPerReview,
-    count: {
+    support: {
       name: "レビュー",
       suffix: "回",
       of: (metrics) => metrics.reviews.count,
@@ -332,21 +395,14 @@ const TREND_DEFS: Readonly<
     caption: "区切りごとの指摘を数えたレビューの数",
     empty: "この期間に指摘を数えたレビューはありません。",
   },
-  stoppedRunCount: {
-    form: "counts",
-    count: FAILURE_COUNTS.stoppedRunCount,
-    caption: "区切りごとの作業の失敗か停止の件数",
-  },
-  internalErrors: {
-    form: "counts",
-    count: FAILURE_COUNTS.internalErrors,
-    caption: "区切りごとの内部エラーの件数",
-  },
-  unexpectedStops: {
-    form: "counts",
-    count: FAILURE_COUNTS.unexpectedStops,
-    caption: "区切りごとの予期しない停止の件数",
-  },
+  internalErrors: failureDef(
+    FAILURE_COUNTS.internalErrors,
+    "区切りごとの内部エラーの件数",
+  ),
+  unexpectedStops: failureDef(
+    FAILURE_COUNTS.unexpectedStops,
+    "区切りごとの予期しない停止の件数",
+  ),
 };
 
 /**
@@ -362,7 +418,7 @@ export function trendFormOf(metric: TrendMetricId): "bars" | "line" {
 /**
  * 区切りごとの、グラフにする値を取り出す。大きな数字の下の小さな推移が使う。
  *
- * 棒は、棒の高さ(分母か件数)である。折れ線は、折れ線の値である。出せない区切りと、記録のない区切りは null である。
+ * 棒は、棒の高さ(分母、件数、費用)である。折れ線は、折れ線の値である。出せない区切りと、記録のない区切りは null である。
  *
  * @param series 区切りごとの数字。古い順。
  * @param metric 推移に出す数の鍵。
@@ -373,21 +429,9 @@ export function trendValues(
   metric: TrendMetricId,
 ): (number | null)[] {
   const def = TREND_DEFS[metric];
-  return series.buckets.map(({ metrics }) => trendValue(def, metrics));
-}
-
-function trendValue(
-  def: BarsDef | CountsDef | LineDef,
-  metrics: BucketMetrics,
-): number | null {
-  switch (def.form) {
-    case "bars":
-      return def.total(metrics);
-    case "counts":
-      return def.count.of(metrics).count;
-    case "line":
-      return def.value(metrics);
-  }
+  return series.buckets.map(({ metrics }) =>
+    def.form === "bars" ? def.total(metrics) : def.value(metrics),
+  );
 }
 
 /** 吹き出しの1行。名前は折り返してよく、値は折り返さない。 */
@@ -412,7 +456,7 @@ export type TrendBucket = {
 
 /** 棒グラフの1本。 */
 export type TrendBar = {
-  /** 棒の高さ。区切りの中で数えたものの数。 */
+  /** 棒の高さ。区切りの中で数えたものの数か、費用(米ドル)。 */
   readonly total: number;
   /** そのうち、下の部分(アクセント色)に数える数。 */
   readonly accent: number;
@@ -565,46 +609,67 @@ function recordingOf(counts: readonly RecordedCount[]): RecordedCount {
     : { count: total, recording: "partial", since };
 }
 
-function countsModel(
-  def: CountsDef,
+// 値1つと、あれば裏づけの数を、吹き出しの行と、画面に出ない表の列にする。1色の棒と折れ線が使う。
+function valueHeaders(def: SingleDef | LineDef): readonly string[] {
+  return def.support === undefined ? [def.name] : [def.name, def.support.name];
+}
+
+function valueBucket(
+  def: SingleDef | LineDef,
+  bucket: Bucket,
+  now: Date,
+  text: string,
+): TrendBucket {
+  const { support } = def;
+  const lines: readonly TrendRow[] = [
+    { name: def.name, value: text },
+    ...(support === undefined
+      ? []
+      : [
+          {
+            name: support.name,
+            value: `${support.of(bucket.metrics)}${support.suffix}`,
+          },
+        ]),
+  ];
+  return bucketOf(
+    bucket,
+    now,
+    lines,
+    lines.map((line) => line.value),
+  );
+}
+
+function singleModel(
+  def: SingleDef,
   series: MetricsSeries,
   now: Date,
   frame: TrendFrame,
 ): Extract<TrendModel, { form: "bars" }> {
-  const { label } = def.count;
-  const entries = series.buckets.map((bucket) => ({
-    bucket,
-    recorded: def.count.of(bucket.metrics),
-  }));
-  const counts = entries.map(({ recorded }) => recorded.count);
-  const axis = axisScale("count", Math.max(0, ...counts.map((c) => c ?? 0)));
+  const values = series.buckets.map(({ metrics }) => def.value(metrics));
+  const axis = axisScale(def.unit, Math.max(0, ...values.map((v) => v ?? 0)));
   return {
     ...frame,
     form: "bars",
     axis,
     legend: undefined,
-    empty: counts.every((count) => count === null || count === 0),
+    empty: values.every((value) => value === null || value === 0),
     texts: {
-      empty: failureEmptyText(
-        label,
-        recordingOf(entries.map(({ recorded }) => recorded)),
-        now,
-      ),
+      empty: def.empty(series, now),
       caption: def.caption,
-      headers: [label],
+      headers: valueHeaders(def),
     },
-    buckets: entries.map(({ bucket, recorded }) => {
-      const value = recordedCountText(recorded);
-      return bucketOf(bucket, now, [{ name: label, value }], [value]);
-    }),
-    bars: counts.map((count) =>
-      count === null
+    buckets: series.buckets.map((bucket) =>
+      valueBucket(def, bucket, now, def.text(bucket.metrics)),
+    ),
+    bars: values.map((value) =>
+      value === null
         ? undefined
         : {
-            total: count,
-            accent: count,
+            total: value,
+            accent: value,
             rest: 0,
-            accentPercent: (count / axis.top) * 100,
+            accentPercent: (value / axis.top) * 100,
             restPercent: 0,
           },
     ),
@@ -617,11 +682,7 @@ function lineModel(
   now: Date,
   frame: TrendFrame,
 ): Extract<TrendModel, { form: "line" }> {
-  const entries = series.buckets.map((bucket) => ({
-    bucket,
-    value: def.value(bucket.metrics),
-  }));
-  const values = entries.map((entry) => entry.value);
+  const values = series.buckets.map(({ metrics }) => def.value(metrics));
   const axis = axisScale(
     def.unit,
     Math.max(0, ...values.flatMap((value) => (value === null ? [] : [value]))),
@@ -635,27 +696,11 @@ function lineModel(
     texts: {
       empty: def.empty,
       caption: def.caption,
-      headers:
-        def.count === undefined ? [def.name] : [def.name, def.count.name],
+      headers: valueHeaders(def),
     },
-    buckets: entries.map(({ bucket, value }) => {
-      const text = valueText(value);
-      const count =
-        def.count === undefined
-          ? undefined
-          : {
-              name: def.count.name,
-              value: `${def.count.of(bucket.metrics)}${def.count.suffix}`,
-            };
-      return count === undefined
-        ? bucketOf(bucket, now, [{ name: def.name, value: text }], [text])
-        : bucketOf(
-            bucket,
-            now,
-            [{ name: def.name, value: text }, count],
-            [text, count.value],
-          );
-    }),
+    buckets: series.buckets.map((bucket) =>
+      valueBucket(def, bucket, now, valueText(def.value(bucket.metrics))),
+    ),
     points: linePoints(values, axis.top),
   };
 }
@@ -664,9 +709,9 @@ function lineModel(
  * 区切りごとの数字から、推移のグラフの形を作る。
  *
  * 数(`metric`)が、棒にするか折れ線にするかと、縦軸の単位と、周りの文を決める。
- * - 件数と割合は棒にする。棒の高さは分母、下の部分(アクセント色)は分子、上の部分(灰色)は残りである
- * - 失敗の件数は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
- * - 時間の中央値と費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
+ * - 割合は棒にする。棒の高さは分母、下の部分(アクセント色)は分子、上の部分(灰色)は残りである
+ * - 失敗と後からの不具合の件数と、費用の合計は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
+ * - 時間の中央値と、1件あたりの費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
  *
  * @param series 区切りごとの数字。古い順。
  * @param today 今日(JST、`YYYY-MM-DD`)。日付に年を書くかを決める。
@@ -695,8 +740,8 @@ export function trendModel(
   switch (def.form) {
     case "bars":
       return barsModel(def, series, now, frame);
-    case "counts":
-      return countsModel(def, series, now, frame);
+    case "single":
+      return singleModel(def, series, now, frame);
     case "line":
       return lineModel(def, series, now, frame);
   }

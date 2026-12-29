@@ -4,6 +4,7 @@ import {
   ratioRowText,
   usdText,
 } from "@/client/features/stats/lib/stat-format";
+import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
 import type {
   StatsTable,
   StatsTableCell,
@@ -32,7 +33,7 @@ import {
  */
 export const UNRECORDED_NOTE = `「${CHANGE_SIZE_LABELS.unrecorded}」には、記録を始める前の変更などが入ります。`;
 
-/** 「変更」のタブの表1つ。 */
+/** 変更の区分の表1つ。 */
 export type ChangeTable = StatsTable & {
   readonly id:
     "pullRequestSize" | "pullRequestFlag" | "reviewSize" | "prePrResult";
@@ -51,7 +52,7 @@ const PULL_REQUEST_COLUMNS: readonly StatsTableColumn[] = [
   { id: "pullRequestCount", label: "PR", width: 4 },
   { id: "mergedCount", label: "マージ", width: 4 },
   { id: "mergedUntouched", label: METRIC_LABELS.mergedUntouched, width: 10 },
-  { id: "laterDefects", label: "後からの不具合", width: 10 },
+  { id: "laterDefects", label: STAT_LABELS.laterDefects, width: 10 },
 ];
 
 const REVIEW_COLUMNS: readonly StatsTableColumn[] = [
@@ -177,7 +178,7 @@ function prePrResultTable(
 }
 
 /**
- * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を注意が必要な変更で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
+ * 変更の区分の表を、並びの順に作る。PR を変更の大きさで分けた表、PR を注意が必要な変更で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
  *
  * 数字の意味と数え方は `docs/reference/metrics.md` の「変更の大きさと、注意が必要な変更ごとの数字」と「PR 前のレビュー」にある。
  * 割合は、画面のほかの明細の行と同じ書き方にする(`ratioRowText`)。`afkctl metrics` の表は、「分子 / 分母」と書く。

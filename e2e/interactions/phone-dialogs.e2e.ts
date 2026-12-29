@@ -188,7 +188,7 @@ test.describe("a request that cannot be sent", () => {
 });
 
 test("the rows of a select are high enough for a finger", async ({ page }) => {
-  await openScreen(page, "/stats/pull-requests", "統計");
+  await openScreen(page, "/stats/overview", "統計");
 
   await page.getByRole("combobox", { name: "期間" }).click();
 

@@ -82,10 +82,11 @@ import {
 } from "@/client/features/settings/lib/settings-pages";
 import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
-import { AuditTab } from "@/client/features/stats/components/audit-tab";
+import { AuditCounts } from "@/client/features/stats/components/audit-counts-view";
 import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
 import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { ModelCalls } from "@/client/features/stats/components/model-calls-view";
+import { OverviewSummaries } from "@/client/features/stats/components/overview-summaries";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
@@ -714,8 +715,8 @@ const loadStats = reloadSafe(
 
 // 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。「監査」のほかのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
-// 「監査」のタブは、期間の監査の数を、自分の loader で読む(`statsAuditsRoute`)。
+// 数字は、枠が1回だけ読む。どのタブも、同じ数字を、別の組で見せる。タブを移っても、数字を読み直さない。
+// 「品質」のタブだけは、期間の監査の数を、自分の loader で足して読む(`statsQualityRoute`)。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -728,30 +729,30 @@ const statsRoute = createRoute({
   component: StatsRoute,
 });
 
+// タブごとの行き先。今の期間を引き継ぐ(`statsTabLink`)。タブの並びと、「概要」の「詳しく見る」が使う。
+function statsLinks(period: StatsPeriod) {
+  return {
+    overview: linkOptions(statsTabLink("overview", period)),
+    quality: linkOptions(statsTabLink("quality", period)),
+    costs: linkOptions(statsTabLink("costs", period)),
+    failures: linkOptions(statsTabLink("failures", period)),
+  };
+}
+
 function StatsRoute() {
   const { period } = statsRoute.useLoaderDeps<typeof router>();
   const navigate = statsRoute.useNavigate();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const tab: StatsTab = activeStatsTab({
-    reviews: useIsDrawn(statsReviewsRoute.id),
-    changes: useIsDrawn(statsChangesRoute.id),
-    models: useIsDrawn(statsModelsRoute.id),
-    audits: useIsDrawn(statsAuditsRoute.id),
+    quality: useIsDrawn(statsQualityRoute.id),
+    costs: useIsDrawn(statsCostsRoute.id),
     failures: useIsDrawn(statsFailuresRoute.id),
   });
-  // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
     <StatsPage
       period={period}
       tab={tab}
-      links={{
-        pullRequests: linkOptions(statsTabLink("pullRequests", period)),
-        reviews: linkOptions(statsTabLink("reviews", period)),
-        changes: linkOptions(statsTabLink("changes", period)),
-        models: linkOptions(statsTabLink("models", period)),
-        audits: linkOptions(statsTabLink("audits", period)),
-        failures: linkOptions(statsTabLink("failures", period)),
-      }}
+      links={statsLinks(period)}
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
       }}
@@ -761,104 +762,83 @@ function StatsRoute() {
   );
 }
 
-// `/stats` は、タブを決める前の根で、開いたままにならない。PR のタブへ、履歴を置き換えて移る。
+// `/stats` は、タブを決める前の根で、開いたままにならない。「概要」のタブへ、履歴を置き換えて移る。
 // 期間は引き継ぐ。読み込みの前に移るので、枠の数字は、移った先で1回だけ読む。
 const statsIndexRoute = createRoute({
   getParentRoute: () => statsRoute,
   path: "/",
   beforeLoad: ({ search }) => {
     throw redirect({
-      ...statsTabLink("pullRequests", search.period ?? DEFAULT_STATS_PERIOD),
+      ...statsTabLink("overview", search.period ?? DEFAULT_STATS_PERIOD),
       replace: true,
     });
   },
 });
 
-function StatsPullRequestsRoute() {
+function StatsOverviewRoute() {
+  const { period } = statsRoute.useLoaderDeps<typeof router>();
+  const stats = statsRoute.useLoaderData<typeof router>();
   return (
-    <StatsBody
-      tab="pullRequests"
-      stats={statsRoute.useLoaderData<typeof router>()}
-    />
+    <StatsBody tab="overview" stats={stats}>
+      <OverviewSummaries metrics={stats.metrics} links={statsLinks(period)} />
+    </StatsBody>
   );
 }
 
-const statsPullRequestsRoute = createRoute({
+const statsOverviewRoute = createRoute({
   getParentRoute: () => statsRoute,
-  path: "pull-requests",
-  component: StatsPullRequestsRoute,
+  path: "overview",
+  component: StatsOverviewRoute,
 });
 
-function StatsReviewsRoute() {
-  return (
-    <StatsBody
-      tab="reviews"
-      stats={statsRoute.useLoaderData<typeof router>()}
-    />
-  );
-}
-
-const statsReviewsRoute = createRoute({
-  getParentRoute: () => statsRoute,
-  path: "reviews",
-  component: StatsReviewsRoute,
-});
-
-function StatsChangesRoute() {
-  return (
-    <ChangeTables metrics={statsRoute.useLoaderData<typeof router>().metrics} />
-  );
-}
-
-const statsChangesRoute = createRoute({
-  getParentRoute: () => statsRoute,
-  path: "changes",
-  component: StatsChangesRoute,
-});
-
-function StatsModelsRoute() {
-  return (
-    <ModelCalls
-      calls={statsRoute.useLoaderData<typeof router>().metrics.modelCalls}
-    />
-  );
-}
-
-const statsModelsRoute = createRoute({
-  getParentRoute: () => statsRoute,
-  path: "models",
-  component: StatsModelsRoute,
-});
-
-// 「監査」のタブの数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
-// 読むのは、このタブを開いている間だけで、1回の問い合わせである。
+// 監査の数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
+// 読むのは、「品質」のタブを開いている間だけで、1回の問い合わせである。
 // 範囲は、統計の数字と同じ両端の日付で決める。
 const loadAudits = reloadSafe(
   (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
   (period) => period,
 );
 
-function StatsAuditsRoute() {
+function StatsQualityRoute() {
+  const stats = statsRoute.useLoaderData<typeof router>();
   return (
-    <AuditTab
-      audits={statsAuditsRoute.useLoaderData<typeof router>()}
-      // ファクトリーの状態を読めていないときは、切とは言わない。
-      enabled={
-        rootRoute.useLoaderData<typeof router>().factory?.settings
-          .mergedAudit !== false
-      }
-    />
+    <StatsBody tab="quality" stats={stats}>
+      <ChangeTables metrics={stats.metrics} />
+      <AuditCounts
+        audits={statsQualityRoute.useLoaderData<typeof router>()}
+        // ファクトリーの状態を読めていないときは、切とは言わない。
+        enabled={
+          rootRoute.useLoaderData<typeof router>().factory?.settings
+            .mergedAudit !== false
+        }
+      />
+    </StatsBody>
   );
 }
 
-const statsAuditsRoute = createRoute({
+const statsQualityRoute = createRoute({
   getParentRoute: () => statsRoute,
-  path: "audits",
+  path: "quality",
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
   loader: (context) => loadAudits(context.deps.period, context),
-  component: StatsAuditsRoute,
+  component: StatsQualityRoute,
+});
+
+function StatsCostsRoute() {
+  const stats = statsRoute.useLoaderData<typeof router>();
+  return (
+    <StatsBody tab="costs" stats={stats}>
+      <ModelCalls calls={stats.metrics.modelCalls} />
+    </StatsBody>
+  );
+}
+
+const statsCostsRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "costs",
+  component: StatsCostsRoute,
 });
 
 function StatsFailuresRoute() {
@@ -1636,11 +1616,9 @@ const routeTree = rootRoute.addChildren([
   ]),
   statsRoute.addChildren([
     statsIndexRoute,
-    statsPullRequestsRoute,
-    statsReviewsRoute,
-    statsChangesRoute,
-    statsModelsRoute,
-    statsAuditsRoute,
+    statsOverviewRoute,
+    statsQualityRoute,
+    statsCostsRoute,
     statsFailuresRoute,
   ]),
   menuRoute,

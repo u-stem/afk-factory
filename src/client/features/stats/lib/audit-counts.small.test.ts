@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   auditCountGroup,
   auditCountsEmptyText,
-  auditTabModel,
+  auditCountsModel,
 } from "@/client/features/stats/lib/audit-counts";
 import type { AuditProposals } from "@/shared/api-types";
 
@@ -71,22 +71,23 @@ describe("auditCountsEmptyText", () => {
   });
 });
 
-describe("auditTabModel", () => {
+describe("auditCountsModel", () => {
   test("puts the counts of the audits", () => {
-    expect(auditTabModel({ audits: audits(), enabled: true }).counts).toEqual(
-      auditCountGroup(audits()),
-    );
+    expect(
+      auditCountsModel({ audits: audits(), enabled: true }).counts,
+    ).toEqual(auditCountGroup(audits()));
   });
 
   test("has no empty text while the period has audits", () => {
     expect(
-      auditTabModel({ audits: audits(), enabled: true }).emptyText,
+      auditCountsModel({ audits: audits(), enabled: true }).emptyText,
     ).toBeUndefined();
   });
 
   test("has the empty text when the period has no audit", () => {
     expect(
-      auditTabModel({ audits: audits({ total: 0 }), enabled: true }).emptyText,
+      auditCountsModel({ audits: audits({ total: 0 }), enabled: true })
+        .emptyText,
     ).toBe("この期間に、監査はありません。");
   });
 });

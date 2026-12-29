@@ -55,7 +55,7 @@ export function TrendChartView({
       <div className="grid grid-cols-[3rem_minmax(0,1fr)]">
         {/* 縦軸の上端、真ん中、0 は、枠の線に、文字の中央を合わせる。 */}
         {/* 文字は、左端を節の見出しの左端に合わせる。枠は、この列の右から始まる。 */}
-        {/* 文字は枠の外に置くので、列の幅は固定にし、「$0.25」と「2.5時間」の長さまで収める。 */}
+        {/* 文字は枠の外に置くので、列の幅は固定にし、「$1,000」と「2.5時間」の長さまで収める。 */}
         <div
           aria-hidden="true"
           className="relative h-40 text-xs leading-none text-muted-foreground tabular-nums"

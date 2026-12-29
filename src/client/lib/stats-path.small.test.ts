@@ -9,11 +9,9 @@ import {
 describe("STATS_TAB_PATHS", () => {
   test("gives each tab its own path under /stats", () => {
     expect(STATS_TAB_PATHS).toEqual({
-      pullRequests: "/stats/pull-requests",
-      reviews: "/stats/reviews",
-      changes: "/stats/changes",
-      models: "/stats/models",
-      audits: "/stats/audits",
+      overview: "/stats/overview",
+      quality: "/stats/quality",
+      costs: "/stats/costs",
       failures: "/stats/failures",
     });
   });
@@ -23,16 +21,12 @@ describe("isStatsPath", () => {
   test.each([
     "/stats",
     "/stats/",
-    "/stats/pull-requests",
-    "/stats/pull-requests/",
-    "/stats/reviews",
-    "/stats/reviews/",
-    "/stats/changes",
-    "/stats/changes/",
-    "/stats/models",
-    "/stats/models/",
-    "/stats/audits",
-    "/stats/audits/",
+    "/stats/overview",
+    "/stats/overview/",
+    "/stats/quality",
+    "/stats/quality/",
+    "/stats/costs",
+    "/stats/costs/",
     "/stats/failures",
     "/stats/failures/",
   ])("is a screen of the stats (%s)", (pathname) => {
@@ -54,19 +48,11 @@ describe("isStatsPath", () => {
 
 describe("staysOnStats", () => {
   test("stays when both the open screen and the target are stats", () => {
-    expect(staysOnStats("/stats/reviews", "/stats/reviews")).toBe(true);
+    expect(staysOnStats("/stats/quality", "/stats/quality")).toBe(true);
   });
 
-  test("stays while moving between the two tabs", () => {
-    expect(staysOnStats("/stats/reviews", "/stats/pull-requests")).toBe(true);
-  });
-
-  test("stays while moving to the changes", () => {
-    expect(staysOnStats("/stats/reviews", "/stats/changes")).toBe(true);
-  });
-
-  test("stays while moving to the models", () => {
-    expect(staysOnStats("/stats/reviews", "/stats/models")).toBe(true);
+  test("stays while moving between two tabs", () => {
+    expect(staysOnStats("/stats/quality", "/stats/overview")).toBe(true);
   });
 
   test("moves when the open screen is not a stats screen", () => {
@@ -74,10 +60,10 @@ describe("staysOnStats", () => {
   });
 
   test("moves when waiting to leave the stats for another screen", () => {
-    expect(staysOnStats("/stats/reviews", "/settings")).toBe(false);
+    expect(staysOnStats("/stats/quality", "/settings")).toBe(false);
   });
 
   test("moves before the first screen has loaded", () => {
-    expect(staysOnStats(undefined, "/stats/reviews")).toBe(false);
+    expect(staysOnStats(undefined, "/stats/quality")).toBe(false);
   });
 });

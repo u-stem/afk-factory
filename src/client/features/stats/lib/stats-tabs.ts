@@ -10,32 +10,25 @@ import {
   type StatsPeriod,
 } from "@/client/features/stats/lib/stats-period";
 import {
+  costDetails,
   type DetailColumns,
   failureDetails,
-  failureTiles,
-  pullRequestDetails,
-  pullRequestTiles,
-  reviewDetails,
-  reviewTiles,
+  qualityDetails,
   type StatTile,
+  statTile,
 } from "@/client/features/stats/lib/stats-view";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { jstDayNoon } from "@/shared/calendar-day";
-import { FAILURE_TEXT } from "@/shared/metrics-text";
+import { FAILURE_TEXT, SPENDING_TEXT } from "@/shared/metrics-text";
 
 /** 統計の画面のタブ。 */
 export type StatsTab = keyof typeof STATS_TAB_PATHS;
 
-/** 大きな数字と推移と明細を持つタブ。「変更」と「モデル」のタブは表だけを、「監査」のタブは監査の数だけを持つ。 */
-export type SummaryTab = Exclude<StatsTab, "changes" | "models" | "audits">;
-
-// タブの並び順と名前。PR、レビュー、変更、モデル、監査、失敗の順にする。
+// タブの並び順と名前。データの種類ではなく、答える問いで分ける(`docs/ui/stats.md` の「場所」)。
 export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
-  { tab: "pullRequests", label: "PR" },
-  { tab: "reviews", label: "レビュー" },
-  { tab: "changes", label: "変更" },
-  { tab: "models", label: "モデル" },
-  { tab: "audits", label: "監査" },
+  { tab: "overview", label: "概要" },
+  { tab: "quality", label: "品質" },
+  { tab: "costs", label: SPENDING_TEXT.title },
   { tab: "failures", label: FAILURE_TEXT.title },
 ];
 
@@ -43,23 +36,19 @@ export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
  * 描いているタブを決める。
  *
  * 位置ではなく、描いているマッチで決める。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
- * どちらでもなければ、「PR」のタブである。
+ * どれでもなければ、「概要」のタブである。
  *
- * @param matched 描いているマッチに、レビュー、変更、モデル、監査、失敗のタブがあるか。
+ * @param matched 描いているマッチに、品質、費用、失敗のタブがあるか。
  * @returns 描いているタブ。
  */
 export function activeStatsTab(matched: {
-  readonly reviews: boolean;
-  readonly changes: boolean;
-  readonly models: boolean;
-  readonly audits: boolean;
+  readonly quality: boolean;
+  readonly costs: boolean;
   readonly failures: boolean;
 }): StatsTab {
   if (matched.failures) return "failures";
-  if (matched.audits) return "audits";
-  if (matched.models) return "models";
-  if (matched.changes) return "changes";
-  return matched.reviews ? "reviews" : "pullRequests";
+  if (matched.costs) return "costs";
+  return matched.quality ? "quality" : "overview";
 }
 
 /**
@@ -114,39 +103,35 @@ export type StatsTabView = {
   readonly details: DetailColumns;
 };
 
-// タブごとの、大きな数字の並びの鍵、大きな数字、明細の組。鍵の並びは、大きな数字の並びと同じである。先頭が、選んでいないときの数になる。
+// タブごとの、大きな数字の並びと、明細。並びの先頭が、選んでいないときの、推移に出す数になる。
 const TAB_DEFS: Readonly<
   Record<
-    SummaryTab,
+    StatsTab,
     {
       readonly metrics: readonly [TrendMetricId, ...TrendMetricId[]];
-      readonly tiles: (
-        metrics: Stats["metrics"],
-        series: Stats["series"],
-        now: Date,
-      ) => readonly StatTile[];
       readonly details: (metrics: Stats["metrics"], now: Date) => DetailColumns;
     }
   >
 > = {
-  pullRequests: {
-    metrics: [
-      "mergedUntouched",
-      "stoppedRuns",
-      "medianMsInReview",
-      "costUsdPerMerge",
-    ],
-    tiles: pullRequestTiles,
-    details: pullRequestDetails,
+  overview: {
+    metrics: ["mergedCount", "mergedUntouched", "laterDefects", "totalCost"],
+    details: () => [],
   },
-  reviews: {
-    metrics: ["reviewCount", "costUsdPerReview", "withoutFindings", "withMust"],
-    tiles: reviewTiles,
-    details: reviewDetails,
+  quality: {
+    metrics: ["laterDefects", "withMust", "withoutFindings", "reviewCount"],
+    details: qualityDetails,
+  },
+  costs: {
+    metrics: ["totalCost", "costUsdPerMerge", "costUsdPerReview"],
+    details: costDetails,
   },
   failures: {
-    metrics: ["stoppedRunCount", "internalErrors", "unexpectedStops"],
-    tiles: failureTiles,
+    metrics: [
+      "stoppedRuns",
+      "internalErrors",
+      "unexpectedStops",
+      "medianMsInReview",
+    ],
     details: failureDetails,
   },
 };
@@ -161,7 +146,7 @@ const TAB_DEFS: Readonly<
  * @returns 推移に出す数の鍵。
  */
 export function resolveTrendMetric(
-  tab: SummaryTab,
+  tab: StatsTab,
   chosen: TrendMetricId | undefined,
 ): TrendMetricId {
   const { metrics } = TAB_DEFS[tab];
@@ -169,7 +154,7 @@ export function resolveTrendMetric(
 }
 
 /**
- * 「PR」「レビュー」「失敗」のタブの本文を作る。3つのタブは、枠が読んだ同じ数字を、別の組で見せる。
+ * タブの本文のうち、大きな数字、推移、明細を作る。どのタブも、枠が読んだ同じ数字を、別の組で見せる。
  *
  * @param tab 開くタブ。
  * @param stats 枠のルートが読んだ数字。
@@ -177,14 +162,14 @@ export function resolveTrendMetric(
  * @returns 大きな数字、推移の見出しとグラフの形、明細。
  */
 export function statsTabView(
-  tab: SummaryTab,
+  tab: StatsTab,
   stats: Stats,
   metric: TrendMetricId,
 ): StatsTabView {
   const def = TAB_DEFS[tab];
   const now = jstDayNoon(stats.range.until);
   return {
-    tiles: def.tiles(stats.metrics, stats.series, now),
+    tiles: def.metrics.map((id) => statTile(id, stats, now)),
     chartTitle: trendTitle(stats.series.by),
     chart: trendModel(stats.series, stats.range.until, metric),
     details: def.details(stats.metrics, now),
