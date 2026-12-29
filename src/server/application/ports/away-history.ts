@@ -53,6 +53,9 @@ export interface AwayHistory {
   /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)提案の数。 */
   openProposalCount(since: Date, until: Date): number;
 
+  /** `since` 以後 `until` 以前に監査が見つけて、今も扱いが決まっていない(`open`)不具合の数。 */
+  openDefectCount(since: Date, until: Date): number;
+
   /**
    * `since` 以後 `until` 以前に終えた、点検の結果。1つの予定につき1つで、順は決めない。
    * 古い結果は、離席を終えるときに消えるので、終える前に読む。読めない行は、飛ばして記録する。

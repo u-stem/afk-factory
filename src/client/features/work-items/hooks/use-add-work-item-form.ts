@@ -14,7 +14,6 @@ import {
   addedMessage,
   type AddFormValues,
   changeKind,
-  createDefectForm,
   createEmptyForm,
   createSeededForm,
   isBlankAdd,
@@ -261,21 +260,14 @@ export function useAddWorkItemForm(
 
   // 用意した入力から、初めの入力を作る。
   // 選んで始めるリポジトリがあるときは、種別が選べるかも、そのリポジトリで決める。今の入力のリポジトリでは決めない。
-  const seededValues = (from: AddSeed): AddFormValues => {
-    const choosableAt = (placement: Destination | undefined) =>
-      placement === undefined
+  const seededValues = (from: AddSeed): AddFormValues =>
+    createSeededForm(
+      from,
+      destination === undefined
         ? availability.choosable
-        : choosableKindsAt(placement, setups, products);
-    if (from.from === "proposal") {
-      return createSeededForm(from, choosableAt(destination), destination);
-    }
-    const { productId: product, repository: chosen } = from;
-    const placement =
-      product === null || chosen === null
-        ? undefined
-        : { productId: product, repository: chosen };
-    return createDefectForm(from, choosableAt(placement));
-  };
+        : choosableKindsAt(destination, setups, products),
+      destination,
+    );
 
   // 開いたときに、別のタブでの下書きの変化を取り込み、プロダクトの選択を整える(settleProductOnOpen)。
   // 前の開き方の選択が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
@@ -356,7 +348,7 @@ export function useAddWorkItemForm(
   const afterAdded = (title: string, id: string) => {
     const message = addedMessage(title);
     // 提案の詳細から開いたときは、先に、その画面が一覧へ戻る。
-    const leave = seed?.from === "proposal" ? seed.onAdded : undefined;
+    const leave = seed?.onAdded;
     return () => {
       // 読み直しに失敗しても、追加はできている。知らせる。
       void Promise.resolve(leave?.())
@@ -451,9 +443,7 @@ export function useAddWorkItemForm(
         // 欄が隠れていても、入力の値のまま送る。
         recording: submitted.recording,
         // 提案の詳細から足すときだけ、案に結ぶ。
-        ...(seed?.from === "proposal"
-          ? { auditProposal: seed.auditProposal }
-          : {}),
+        ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
       };
       const result = await (files.length === 0
         ? addWorkItem(body)

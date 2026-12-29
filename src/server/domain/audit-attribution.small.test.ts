@@ -400,15 +400,28 @@ describe("readAuditFindings", () => {
     ).toBe("moderate");
   });
 
-  test("does not count a finding whose proposal is none, and does not call it unreadable", () => {
+  test("keeps a finding whose proposal is none apart, and does not call it unreadable", () => {
     expect(
       read(["防げた段: 該当なし", "直す所: プロダクトのコード", "提案: なし"]),
-    ).toEqual({ sightings: [], unreadable: 0 });
+    ).toEqual({
+      sightings: [],
+      withoutProposal: [
+        {
+          index: 0,
+          severity: "critical",
+          stage: "該当なし",
+          target: "プロダクトのコード",
+          aspect: null,
+        },
+      ],
+      unreadable: 0,
+    });
   });
 
   test("does not read a finding without a mark of the weight", () => {
     expect(read([...LINES, "提案: #3"], "名前の揺れ")).toEqual({
       sightings: [],
+      withoutProposal: [],
       unreadable: 1,
     });
   });
@@ -416,6 +429,7 @@ describe("readAuditFindings", () => {
   test("does not read a number that does not exist", () => {
     expect(read([...LINES, "提案: #99"])).toEqual({
       sightings: [],
+      withoutProposal: [],
       unreadable: 1,
     });
   });
@@ -454,10 +468,26 @@ describe("readAuditFindings", () => {
     ["a space and a reason", "なし 該当なし"],
     ["a full stop", "なし。"],
   ])("reads none and drops what follows it: %s", (_case, value) => {
-    expect(read([...LINES, `提案: ${value}`])).toEqual({
-      sightings: [],
-      unreadable: 0,
-    });
+    const { sightings, withoutProposal, unreadable } = read([
+      ...LINES,
+      `提案: ${value}`,
+    ]);
+
+    expect([sightings.length, withoutProposal.length, unreadable]).toEqual([
+      0, 1, 0,
+    ]);
+  });
+
+  test("marks a finding without a proposal as doubtful when a head line comes again", () => {
+    const { withoutProposal } = read([
+      "防げた段: 実装",
+      "直す所: プロダクトのコード",
+      "提案: なし",
+      "本文です。",
+      "直す所: ファクトリーの仕組み",
+    ]);
+
+    expect(withoutProposal[0]?.doubtful).toBe(true);
   });
 
   test("marks nothing as doubtful for a plain finding", () => {
@@ -631,6 +661,7 @@ describe("readAuditFindings", () => {
   test("reads nothing from a report without a finding", () => {
     expect(readAuditFindings([], KNOWN)).toEqual({
       sightings: [],
+      withoutProposal: [],
       unreadable: 0,
     });
   });
@@ -776,6 +807,14 @@ describe("auditFindingProse", () => {
     const body = "防げた段: 実装\n直す所: 両方\n\nFirst.";
 
     expect(auditFindingProse({ title: "T", body }).body).toBe(body);
+  });
+});
+
+describe("the paragraph that the page of a defect shows first", () => {
+  test("is asked for right after the first lines", () => {
+    expect(attributionInstructions()).toContain(
+      "4行の次の段落には、どんなときに誰が何に困るかを、コードの名前を使わずに、1文か2文で書いてください。",
+    );
   });
 });
 

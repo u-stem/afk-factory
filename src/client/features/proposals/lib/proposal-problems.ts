@@ -1,39 +1,17 @@
+import {
+  problemSourceOf,
+  type ProblemSourceView,
+} from "@/client/features/proposals/lib/problem-source";
 import type { AuditProposalDetail } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { workItemRef } from "@/shared/work-item-ref";
 
-// `owner/name#N` の形。リポジトリの名前に `/` と空白は入らない。
-const PULL_REQUEST_REF = /^([^/\s#]+)\/([^/\s#]+)#(\d+)$/;
-
-// 見直した PR。`url` は GitHub のページで、表記の形が読めなければ undefined。
-type PullRequestView = {
-  readonly text: string;
-  readonly url: string | undefined;
-};
-
-// 見直した PR の表し方。どれも同じ持ち主のことが多いので、持ち主は省く。PR を作った実行が消えていれば undefined。
-function pullRequestView(ref: string | null): PullRequestView | undefined {
-  if (ref === null) return undefined;
-  const match = PULL_REQUEST_REF.exec(ref);
-  if (match === null) return { text: ref, url: undefined };
-  const [, owner, name, number] = match;
-  return {
-    text: `${name}#${number}`,
-    url: `https://github.com/${owner}/${name}/pull/${number}`,
-  };
-}
-
 /** 案を挙げた監査が見つけた、起きた問題1つ。 */
-export type ProblemView = {
+export type ProblemView = ProblemSourceView & {
   readonly key: string;
   readonly title: string;
   /** 問題の説明。報告から読めなければ undefined。 */
   readonly body: string | undefined;
-  /** 見つけた監査のタスク。 */
-  readonly audit: { readonly id: string; readonly text: string };
-  readonly pullRequest: PullRequestView | undefined;
-  /** 監査の報告が確定した日。 */
-  readonly day: string;
 };
 
 /** 問題の並びに挟む、案から足したタスクが完了した印。この印より上の問題は、直した後に起きている。 */
@@ -70,19 +48,21 @@ export function problemsOf(
   now: Date,
   timeZone?: string,
 ): ProblemsView {
-  const dayOf = (iso: string) => formatDate(new Date(iso), now, timeZone);
   const problems = proposal.findings.map((finding, index) => ({
     at: finding.at,
     view: {
       key: `${finding.workItemId} ${index}`,
       title: finding.text?.title ?? UNREADABLE_PROBLEM_TEXT,
       body: finding.text?.body,
-      audit: {
-        id: finding.workItemId,
-        text: `監査 ${workItemRef(finding.workItemNumber)}`,
-      },
-      pullRequest: pullRequestView(finding.pullRequest),
-      day: dayOf(finding.at),
+      ...problemSourceOf(
+        {
+          audit: { id: finding.workItemId, number: finding.workItemNumber },
+          pullRequest: finding.pullRequest,
+          at: finding.at,
+        },
+        now,
+        timeZone,
+      ),
     } satisfies ProblemView,
   }));
   const [newest, ...others] = problems;
@@ -95,7 +75,7 @@ export function problemsOf(
       : {
           itemId: workItem.id,
           itemText: workItemRef(workItem.number),
-          day: dayOf(fixedAt),
+          day: formatDate(new Date(fixedAt), now, timeZone),
         };
   // どちらも、サーバーが同じ形(UTC の ISO 8601)で返すので、文字のまま比べられる。
   const isLater = ({ at }: { at: string }) => fixedAt != null && at > fixedAt;

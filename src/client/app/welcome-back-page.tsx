@@ -1,5 +1,6 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import {
+  BugIcon,
   CalendarClockIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -142,6 +143,7 @@ function SectionHeading({
 
 // 状態のアイコンと同じ作りの、お知らせの印。アイコンは飾りなので、読み上げから外す。
 const NOTICE_LEADS = {
+  defect: { icon: BugIcon, text: "不具合" },
   proposal: { icon: LightbulbIcon, text: "提案" },
   update: { icon: RefreshCwIcon, text: "更新" },
   limit: { icon: ClockIcon, text: "利用の上限" },

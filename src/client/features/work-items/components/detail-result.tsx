@@ -1,9 +1,7 @@
 import { RenderGuard } from "@/client/components/render-guard";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
-import { AddDefectButton } from "@/client/features/work-items/components/add-defect-button";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { ReviewResult } from "@/client/features/work-items/components/review-result";
-import type { AuditDefectSource } from "@/client/features/work-items/lib/audit-finding-defect";
 import {
   type ReportData,
   reportPlainText,
@@ -55,7 +53,6 @@ export function DetailResult({
   view,
   kind,
   canRetry,
-  defectSource,
   onFail,
 }: {
   itemId: string;
@@ -63,8 +60,6 @@ export function DetailResult({
   kind: WorkItemKind;
   /** 帯に、「やり直す」の操作があるか。レビューの結果の文が、「やり直す」でやり直せることを添えるかを決める。 */
   canRetry: boolean;
-  /** 元のタスクを指せる監査だけが持つ(`auditDefectSourceOf`)。指摘に「不具合のタスクを足す」を置くのに使う。 */
-  defectSource: AuditDefectSource | undefined;
   onFail: (runId: string) => void;
 }) {
   if (view.kind === "review") {
@@ -97,14 +92,7 @@ export function DetailResult({
         onFail={onFail}
         fallback={<PlainReport report={view.report} />}
       >
-        <ReportView
-          report={view.report}
-          defect={
-            defectSource === undefined
-              ? undefined
-              : { source: defectSource, Button: AddDefectButton }
-          }
-        />
+        <ReportView report={view.report} />
       </RenderGuard>
     );
   }

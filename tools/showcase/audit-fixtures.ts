@@ -14,22 +14,28 @@
  * - #6 設計の確認で…: 1回。見送る
  * - #7 実装の前に…: 1回。対応する。案から足したタスクが、最後に挙がった後に完了している
  * - #8 レビューの担当に、同じ種類の入力を…: 1回。未決
+ * 見つかった不具合は、#1 が先に足した監査、#2 から #4 が過去の監査のものである。#2 は見送ってある。
  * 足した3件の監査は、人が完了にした状態で、履歴に並ぶ。
  * 足した3件の監査は、報告を持つ実行を1つずつ持つ。案の詳細と、案から足すタスクの下書きが、指摘の見出しと本文を、この報告から読む。
  * 案から足したタスクは、完了にして、履歴に並べる。着手待ちのままにすると、ほかの一覧を変え、見本のファクトリーが始めるため。
  */
 
-import { and, asc, isNotNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNotNull, notInArray } from "drizzle-orm";
 
-import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type {
+  AuditDefectFinding,
+  AuditSighting,
+} from "@/server/domain/audit-attribution";
 import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals as auditProposalsTable,
   audits,
+  repositories,
   runs,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditDefectStore } from "@/server/infrastructure/db/sqlite-audit-defect-store";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -135,6 +141,48 @@ type SeededAudit = {
   readonly sightings: readonly AuditSighting[];
   /** 案を読めなかった指摘の数。 */
   readonly unreadable: number;
+  /** 見つけた、プロダクトのコードの不具合。報告の指摘には載せない。 */
+  readonly defects?: readonly AuditDefectFinding[];
+};
+
+// 見つかった不具合。番号は、先に足した監査が #1 を、見送るものが #2 を使うので、#3 から始まる。
+const DEFECTS: readonly AuditDefectFinding[] = [
+  {
+    severity: "moderate",
+    title: "支払い方法を変えた直後に注文すると、前の支払い方法で請求される",
+    body: [
+      "支払い方法を選び直してすぐに注文した人が、選んだものとは違うカードで請求されます。画面には新しい支払い方法が出るので、明細を見るまで気づけません。",
+      "",
+      "**観察したこと**",
+      "",
+      "- `selectPayment` は、保存の応答を待たずに画面を更新する",
+      "- `placeOrder` は、サーバーに保存してある支払い方法を読む",
+      "- 保存に1秒かかる条件で試すと、前のカードで注文が通った",
+      "",
+      "**直し方**",
+      "",
+      "注文の要求に、画面で選んだ支払い方法の ID を含める。",
+    ].join("\n"),
+    references: ["src/checkout/payment.ts:48", "src/checkout/order.ts:22"],
+  },
+  {
+    severity: "moderate",
+    title: "検索の結果が0件のとき、読み込み中の表示が消えない",
+    body: [
+      "見つからない語で検索した人が、結果がないことを知らされず、待ち続けます。",
+      "",
+      "`SearchResults` は、結果が1件以上のときだけ `loading` を戻しています。0件の応答では、戻す行を通りません。",
+    ].join("\n"),
+    references: ["src/search/results.tsx:31"],
+  },
+];
+
+// 人が見送った不具合。
+const DISMISSED_DEFECT: AuditDefectFinding = {
+  severity: "moderate",
+  title: "注文の履歴を印刷すると、2ページ目の見出しが欠ける",
+  body: "履歴を紙で残す人が、2ページ目以降の列の意味を読み取れません。",
+  references: ["src/orders/print.css:12"],
 };
 
 const AUDITS: readonly SeededAudit[] = [
@@ -155,6 +203,7 @@ const AUDITS: readonly SeededAudit[] = [
       finding(2, "moderate", "検証", FAILED_CHECK),
     ],
     unreadable: 0,
+    defects: [DISMISSED_DEFECT],
   },
   {
     daysAgo: 2,
@@ -169,6 +218,7 @@ const AUDITS: readonly SeededAudit[] = [
       finding(6, "moderate", "レビュー", SAME_KIND),
     ],
     unreadable: 1,
+    defects: DEFECTS,
   },
 ];
 
@@ -232,6 +282,21 @@ function reportOf(audit: SeededAudit): InvestigationReport {
   };
 }
 
+// リポジトリを登録したプロダクト。登録がなければ未定にする。
+function placeOf(
+  db: AppDatabase,
+  fullName: string,
+): { readonly productId: string | null; readonly repository: string | null } {
+  const row = db
+    .select({ productId: repositories.productId })
+    .from(repositories)
+    .where(eq(repositories.fullName, fullName))
+    .get();
+  return row === undefined
+    ? { productId: null, repository: null }
+    : { productId: row.productId, repository: fullName };
+}
+
 /**
  * 見本の DB に、過去の監査と、案の扱いと、案から足したタスクを足す。
  *
@@ -274,8 +339,7 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
       title: `マージ済みの PR の監査: ${run.repository}#${run.prNumber}`,
       kind: "investigation",
       description: "",
-      productId: null,
-      repository: null,
+      ...placeOf(db, run.repository),
       source: "audit",
       status: "todo",
       causedBy: null,
@@ -323,6 +387,7 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
       runId: null,
       auditSightings: audit.sightings,
       auditUnreadable: audit.unreadable,
+      auditDefects: audit.defects ?? [],
     });
     // 人が読んで、完了にした。確認待ちの調査として、一覧の要対応に並ばないようにする。
     items.finish(id, "reported", "done", {
@@ -332,6 +397,11 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
       runId: null,
     });
   });
+  const defectStore = createSqliteAuditDefectStore(db);
+  for (const { number, title } of defectStore.list()) {
+    if (title !== DISMISSED_DEFECT.title) continue;
+    defectStore.setTreatment({ number, treatment: "dismissed" });
+  }
   const store = createSqliteAuditProposalStore(db);
   const numbers = new Map(
     db

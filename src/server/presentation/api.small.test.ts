@@ -599,6 +599,7 @@ const AWAY_SUMMARY: AwaySummary = {
   notices: [
     { kind: "limit", limitedMs: 60_000 },
     { kind: "update", from: "v0.31.0", to: "v0.32.0" },
+    { kind: "defect", count: 1 },
     { kind: "proposal", count: 2 },
     { kind: "scheduled_checks", counts: [{ outcome: "passed", count: 3 }] },
   ],
@@ -12772,6 +12773,7 @@ describe("POST /api/away/return", () => {
         notices: [
           { kind: "limit", limitedMs: 60_000 },
           { kind: "update", from: "v0.31.0", to: "v0.32.0" },
+          { kind: "defect", count: 1 },
           { kind: "proposal", count: 2 },
           {
             kind: "scheduled_checks",

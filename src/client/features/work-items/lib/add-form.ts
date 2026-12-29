@@ -10,7 +10,6 @@ import {
   isBlankDescription,
 } from "@/shared/description-template";
 import type { FlowPattern } from "@/shared/flow-pattern";
-import { workItemRef } from "@/shared/work-item-ref";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -98,48 +97,6 @@ export function createSeededForm(
     productId: destination?.productId,
     repository: destination?.repository,
   };
-}
-
-/**
- * 用意した入力(監査の指摘)から、入力を作る。
- *
- * 種別は、選べるなら「不具合」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
- * プロダクトとリポジトリは、監査のタスクと同じにし、原因のタスクは、監査した PR を作ったタスクにする。どれも人が選び直せる。
- *
- * @param seed 用意した、タイトルと説明と、原因のタスクと、監査のタスクのプロダクトとリポジトリ。
- * @param choosable 監査のタスクのリポジトリで選べる種別。
- * @returns 入力。
- */
-export function createDefectForm(
-  seed: {
-    readonly title: string;
-    readonly description: string;
-    readonly cause: AddFormValues["causedBy"];
-    readonly productId: string | null;
-    readonly repository: string | null;
-  },
-  choosable: ChoosableKinds,
-): AddFormValues {
-  return {
-    ...createEmptyForm(),
-    title: seed.title,
-    description: seed.description,
-    kind: choosable.includes("bug") ? "bug" : DEFAULT_KIND,
-    causedBy: seed.cause,
-    productId: seed.productId,
-    repository: seed.repository,
-  };
-}
-
-/**
- * 監査の指摘から開いたダイアログの、見出しの下の説明。
- *
- * 説明の引用は、監査のエージェントが書いた文である。読んでから足すことを、ここで伝える。
- *
- * @param auditNumber 指摘を挙げた監査のタスクの番号。
- */
-export function findingSeedDescription(auditNumber: number): string {
-  return `監査 ${workItemRef(auditNumber)} の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
 }
 
 /**

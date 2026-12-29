@@ -369,7 +369,7 @@ export type InvestigationOutput =
 const AUDIT_TITLE_PREFIX = "マージ済みの PR の監査: ";
 
 /**
- * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を3件持つ。直す所が「プロダクトのコード」か「両方」の指摘は、「不具合のタスクを足す」が出る。
+ * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を3件持つ。重大な指摘があるので、確認待ちになる。直す所が「プロダクトのコード」の「中」の指摘は、見つかった不具合に並ぶ。
  * 指摘の本文の先頭の4行(防げた段、直す所、提案、観点)は、サーバーの `attributionInstructions`(`src/server/domain/audit-attribution.ts`)が頼む形と同じである。
  */
 const AUDIT_REPORT: FixtureReport = {
@@ -413,16 +413,18 @@ const AUDIT_REPORT: FixtureReport = {
       references: ["src/cart/summary.tsx:3"],
     },
     {
-      title: "【中】割引後の小計が5,000円ちょうどのとき、送料が付く",
+      title: "【中】割引後の小計が5,000円ちょうどのとき、送料がかかる",
       body: [
         "防げた段: 検証",
         "直す所: プロダクトのコード",
         "提案: なし",
         "観点: acceptance",
         "",
-        "送料無料の判定が「5,000円を超える」になっていて、5,000円ちょうどの注文に、送料が付きます。",
+        "割引を使って小計が5,000円ちょうどになった人が、無料のはずの送料500円を請求されます。",
         "",
-        "直し方: 判定を「5,000円以上」にし、境界の値のテストを足す。",
+        "`shippingFee` の判定が `subtotal > 5000` になっていて、境界の値を含んでいません。テストは4,999円と5,001円だけを試しています。",
+        "",
+        "直し方: 判定を `subtotal >= 5000` にし、5,000円ちょうどのテストを足す。",
       ].join("\n"),
       references: ["src/shipping/fee.ts:9"],
     },
@@ -484,7 +486,7 @@ export const AUDIT_RECORDED_ITEM = {
 /**
  * ファクトリー側の指摘だけの監査の見本の報告。指摘は1件で、重さは軽微、直す所は「ファクトリーの仕組み」、提案は、本物の監査が挙げた案(#2)と同じ題の「新規」である。
  * 同じ題に寄せるので、案の番号は増えない。
- * サーバーは、この報告を、確認待ちを通さずに完了にする(`isFactoryOnlyAudit`)。
+ * サーバーは、この報告を、確認待ちを通さずに完了にする(`isRecordedAudit`)。
  */
 const AUDIT_RECORDED_REPORT: FixtureReport = {
   overview:

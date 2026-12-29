@@ -21,6 +21,9 @@ const PRODUCT: Product = {
   workItemCount: 0,
 };
 
+// 不具合を読んだ後に削除されたプロダクト。
+const DELETED = { id: "product-gone", name: "消えた" };
+
 const DEFECT: AuditDefect = {
   number: 3,
   severity: "moderate",
@@ -155,19 +158,28 @@ describe("createSetAuditDefectTreatment", () => {
     });
   });
 
+  test("leaves the repository empty when it left the product", () => {
+    const { set, accepted } = setUp({ defect: { repository: "acme/moved" } });
+
+    set(3, "accepted");
+
+    expect(accepted[0]?.item).toMatchObject({
+      productId: "product-a",
+      repository: null,
+    });
+  });
+
   test("tells why when the task breaks a rule", () => {
-    expect(
-      setUp({ defect: { repository: "acme/moved" } }).set(3, "accepted"),
-    ).toEqual({
+    expect(setUp({ defect: { product: DELETED } }).set(3, "accepted")).toEqual({
       ok: false,
       reason: "invalid",
-      errors: [{ field: "repository", code: "invalid_value" }],
+      errors: [{ field: "productId", code: "invalid_value" }],
     });
   });
 
   test("changes nothing when the task breaks a rule", () => {
     const { set, writes, accepted } = setUp({
-      defect: { repository: "acme/moved" },
+      defect: { product: DELETED },
     });
 
     set(3, "accepted");

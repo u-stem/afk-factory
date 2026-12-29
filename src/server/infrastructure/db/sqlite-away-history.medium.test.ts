@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  auditDefects,
   auditProposals,
   products,
   repositories,
@@ -322,6 +323,31 @@ describe("openProposalCount", () => {
 
   test("counts 0 when there is none", () => {
     expect(history().openProposalCount(at(0), at(60))).toBe(0);
+  });
+});
+
+describe("openDefectCount", () => {
+  test("counts the open defects found in the period", () => {
+    for (const [treatment, minutes] of [
+      ["open", 5],
+      ["open", 50],
+      ["dismissed", 6],
+      ["open", 500],
+    ] as const) {
+      db.insert(auditDefects)
+        .values({
+          workItemId: "item-a",
+          severity: "moderate",
+          treatment,
+          title: "Defect",
+          body: "",
+          referenceLines: "[]",
+          createdAt: at(minutes),
+        })
+        .run();
+    }
+
+    expect(history().openDefectCount(at(0), at(60))).toBe(2);
   });
 });
 

@@ -38,6 +38,9 @@ const FIXED_PATHS = [
   "/proposals/4",
   "/proposals/5",
   "/proposals/7",
+  // 不具合の詳細。見送ったものと、まだ決めていないもの。
+  "/proposals/defects/2",
+  "/proposals/defects/3",
   "/scheduled-checks",
   // 見本が持つ、終えた離席の要約(`away.ts`)。
   "/welcome-back",

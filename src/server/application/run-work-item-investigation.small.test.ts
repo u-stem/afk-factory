@@ -996,7 +996,7 @@ describe("an investigation", () => {
       ]);
     });
 
-    describe("an audit with findings that only the factory is to fix", () => {
+    describe("an audit whose findings are all recorded", () => {
       const FACTORY = "防げた段: レビュー\n直す所: ファクトリーの仕組み";
       const PRODUCT = "防げた段: 実装\n直す所: プロダクトのコード";
 
@@ -1025,6 +1025,16 @@ describe("an investigation", () => {
 
       test("finishes the audit from running to done with the reason of the record", async () => {
         const world = endOf(finding("新規: 検証を足す"));
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "done", reason: "audit_recorded" },
+        ]);
+      });
+
+      test("finishes an audit that found a defect of the product", async () => {
+        const world = endOf(finding("なし", { head: PRODUCT }), finding("#4"));
 
         await world.start();
 
@@ -1110,18 +1120,6 @@ describe("an investigation", () => {
       });
 
       test.each([
-        [
-          "a finding that fixes the product",
-          [finding("なし", { head: PRODUCT })],
-        ],
-        [
-          "a finding that fixes both",
-          [
-            finding("#4", {
-              head: "防げた段: 実装\n直す所: 両方",
-            }),
-          ],
-        ],
         ["a critical finding", [finding("#4", { title: "【重大】 A hole" })]],
         ["a finding without a proposal", [finding("なし")]],
         [
@@ -1158,10 +1156,6 @@ describe("an investigation", () => {
         [
           "the word of the critical weight in the heading",
           [finding("#4", { title: "【軽微】【重大】認証を迂回できる" })],
-        ],
-        [
-          "a readable finding next to one that fixes the product",
-          [finding("#4"), finding("#4", { head: PRODUCT })],
         ],
       ])("leaves the audit to a person with %s", async (_case, findings) => {
         const world = endOf(...findings);

@@ -15,7 +15,10 @@ import {
 } from "@tools/showcase/investigation-fixtures";
 import { eq } from "drizzle-orm";
 
-import type { AuditSighting } from "@/server/domain/audit-attribution";
+import {
+  type AuditSighting,
+  readAuditDefects,
+} from "@/server/domain/audit-attribution";
 import {
   type InvestigationReport,
   toInvestigationReport,
@@ -266,12 +269,13 @@ function seedAudits(context: ShowcaseContext): void {
       agoMinutes: seed.agoMinutes,
       runKey,
     });
-    // 結果を残した実行が終わるときに、サーバーは指摘を提案に数える。「問題なし」と記録だけの監査は、確認待ちを通らずに完了になる。
+    // 結果を残した実行が終わるときに、サーバーは指摘を提案に数え、プロダクトのコードの不具合を残す。「問題なし」と記録だけの監査は、確認待ちを通らずに完了になる。
     const finishing = {
       agoMinutes: seed.agoMinutes - 8,
       runKey,
       auditSightings: seed.sightings,
       auditUnreadable: 0,
+      auditDefects: readAuditDefects(reportFor(seed.title).findings),
     };
     if (seed.end === "reported") {
       move(seed.key, "running", "reported", {
