@@ -253,6 +253,8 @@ function setUp(
     reviewHeld?: boolean;
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
     reviewSettings?: { readonly review?: boolean; readonly posting?: boolean };
+    /** PR のレビューのタスクが持つ、PR の記録。省くと、ない。 */
+    reviewPullRequest?: PullRequestTarget;
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -397,7 +399,8 @@ function setUp(
         auditWorkItemId === stored.id ? intake.audited : undefined,
     },
     pullRequests: {
-      findByWorkItem: () => intake.pullRequest,
+      findByWorkItem: (id) =>
+        id === REVIEW_LINK.id ? intake.reviewPullRequest : intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
     },
     leftovers: { findTarget: () => intake.leftover },
@@ -1466,6 +1469,24 @@ describe("createGetWorkItem", () => {
       ).toBe(true);
     });
 
+    // 付け直しの再レビューは、修正の後でも始まる。付け直すよう案内すると、済ませたことを、もう一度頼むことになる。
+    test.each<[string, boolean, boolean, boolean]>([
+      ["a re-label is kept", true, true, true],
+      ["no re-label is kept", false, true, false],
+      ["the review of pull requests is off", true, false, false],
+    ])(
+      "tells whether a review follows a request when %s",
+      (_case, relabelKept, reviews, expected) => {
+        expect(
+          outlookOf(QUEUED_REQUEST, {
+            review: REVIEW_LINK,
+            reviewPullRequest: { ...PULL_REQUEST, relabelKept },
+            reviewSettings: { review: reviews },
+          })?.reviewMayFollow,
+        ).toBe(expected);
+      },
+    );
+
     test("never starts a request that is left on a merged pull request", () => {
       expect(
         outlookOf(
@@ -1504,6 +1525,14 @@ describe("createGetWorkItem", () => {
         });
       },
     );
+
+    test("tells that a review can follow while a re-label is kept", () => {
+      expect(
+        runningFixOf("running", FIX, {
+          reviewPullRequest: { ...PULL_REQUEST, relabelKept: true },
+        }),
+      ).toEqual({ reviewMayFollow: true });
+    });
 
     test("tells that a review can follow while it waits to start", () => {
       expect(

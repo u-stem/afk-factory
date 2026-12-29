@@ -14,6 +14,8 @@ type ReviewFacts = {
   readonly status: WorkItemStatus;
   /** 確認待ちのレビューが、指摘を渡すことか、その修正か、再レビューを待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: FindingFixWait | null;
+  /** ラベルが付け直され、その再レビューがまだ始まっていないか。今のレビューが終わり、投稿が片づくと、ひとりでに始まる。 */
+  readonly relabelKept: boolean;
 };
 
 // まだ始まっていないか、止まっていても、人かファクトリーがまた進めうるレビューの状態。いつ進むかは分からない。
@@ -37,6 +39,7 @@ function awaitsFindingFix(review: ReviewFacts): boolean {
  * 次のどれかのときに、始まりうるとする。
  * - 修正が、レビューの指摘を含む。直した後に、再レビューを判断する
  * - レビューが、まだ始まっていないか、止まっている。修正の種類によらず、後で進みうる
+ * - ラベルが付け直されていて、その再レビューがまだ始まっていない
  * - 衝突の解消だけの修正で、レビューが、前に渡した指摘の修正か再レビューを待っている。解消の後も、その再レビューが始まりうる
  *   - 指摘を渡す前の待ち(`handoff_pending`)は、当てない。解消の push で先頭が動くと、その指摘は渡らず(`head_moved`)、再レビューも始まらないため
  *
@@ -50,6 +53,7 @@ export function reviewMayRunAfterFix(
   if (entries.some((entry) => isFindingEntryKind(entry.kind))) return true;
   if (review === null) return false;
   return (
+    review.relabelKept ||
     MAY_START_REVIEW_STATUSES.has(review.status) ||
     (asksOnlyToResolveConflict(entries) &&
       awaitsFindingFix(review) &&
@@ -61,7 +65,7 @@ export function reviewMayRunAfterFix(
  * 並んでいる依頼の中身が、始まる前に、レビューの指摘に差し替わりうるかを答える。
  *
  * 差し替わるのは、指摘を差し替えて置く依頼(`findingPlacementOf` の `replace`)だけである。
- * そのうち、レビューがまだ終わっていないか、確認待ちのレビューの指摘の扱いが片づいていないものを、差し替わりうるとする。
+ * そのうち、レビューがまだ終わっていないか、付け直しの再レビューが残っているか、確認待ちのレビューの指摘の扱いが片づいていないものを、差し替わりうるとする。
  * 止まっているレビューも、依頼が始まる前にまた進むと、指摘に差し替えうる。
  *
  * @param entries 並んでいる依頼の中身。
@@ -77,7 +81,8 @@ export function findingsMayReplace(
   if (undecided) return true;
   return (
     review !== null &&
-    (review.status === "running" ||
+    (review.relabelKept ||
+      review.status === "running" ||
       MAY_START_REVIEW_STATUSES.has(review.status) ||
       awaitsFindingFix(review))
   );

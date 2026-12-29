@@ -771,13 +771,29 @@ function isFindingFixReady(
   );
 }
 
+// 修正の後の見通しを決めるのに読む、レビューのタスクの事実。
+// 付け直しの再レビューは、「PR のレビュー」が切れている間は始まらないので、残っていないものとして扱う。
+function reviewFactsOf(
+  review: WorkItemDetail["review"],
+  deps: Pick<Deps, "pullRequests" | "settings">,
+) {
+  return review === null
+    ? null
+    : {
+        ...review,
+        relabelKept:
+          deps.settings.get().pullRequestReview &&
+          deps.pullRequests.findByWorkItem(review.id)?.relabelKept === true,
+      };
+}
+
 // 並んでいる修正依頼と、この後起こりうること。
 function changeRequestOf(
   item: WorkItem,
   derived: {
     readonly runs: readonly Run[];
     readonly latestRun: Run | undefined;
-    readonly review: WorkItemDetail["review"];
+    readonly review: ReturnType<typeof reviewFactsOf>;
     readonly doneReason: WorkItemDetail["doneReason"];
   },
   deps: Pick<
@@ -830,7 +846,7 @@ function changeRequestOf(
 function runningFixOf(
   item: WorkItem,
   newestRun: Run | undefined,
-  review: WorkItemDetail["review"],
+  review: ReturnType<typeof reviewFactsOf>,
   changeRequests: Deps["changeRequests"],
 ): WorkItemDetail["runningFix"] {
   const entries = runningFixEntriesOf(item, newestRun, changeRequests);
@@ -1043,6 +1059,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       item.source === "audit" ? deps.audits.findAudited(id) : undefined;
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const review = reviewOf(item, runs, deps);
+    const reviewFacts = reviewFactsOf(review, deps);
     const cancelReason = cancelReasonOf(item, deps, id);
     const doneReason = doneReasonOf(item, deps);
     const auditRequest = judgeAuditRequest(item, postMerge, deps);
@@ -1072,10 +1089,10 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       inputRequest: inputRequestOf(item, open, runs),
       changeRequest: changeRequestOf(
         item,
-        { runs, latestRun, review, doneReason },
+        { runs, latestRun, review: reviewFacts, doneReason },
         deps,
       ),
-      runningFix: runningFixOf(item, runs[0], review, deps.changeRequests),
+      runningFix: runningFixOf(item, runs[0], reviewFacts, deps.changeRequests),
       ...commentIntakeFieldsOf(item, latestRun, now, deps),
       ...splitFieldsOf(id, deps),
       pullRequestConflicting: isPullRequestConflicting(
