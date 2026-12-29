@@ -20,6 +20,7 @@ import {
   SAME_FLAW_ANSWER,
   SMALLEST_FIX_CHECK,
 } from "@/server/application/run-work-item-prompts";
+import { valueTableRules } from "@/server/application/value-table-prompt";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   CONFLICT_ENTRY_BODY,
@@ -3132,5 +3133,29 @@ describe("the script of the recording", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("the table of the values", () => {
+  const FILE = "/runs/1/value-table.md";
+  const STOPPED = {
+    failureKind: "no_commits",
+    note: null,
+    failedCheck: null,
+    facts: null,
+  } as const;
+  const ITEM = { title: "t", description: "" };
+
+  test.each([
+    [
+      "implementPrompt",
+      implementPrompt(ITEM, nonce, [], undefined, undefined, FILE),
+    ],
+    [
+      "continuationPrompt",
+      continuationPrompt(ITEM, STOPPED, nonce, [], undefined, undefined, FILE),
+    ],
+  ])("%s asks for the table at the path", (_name, prompt) => {
+    expect(prompt).toContain(valueTableRules(FILE).join("\n\n"));
   });
 });

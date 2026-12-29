@@ -63,6 +63,22 @@ export function recordingScriptPath(
 }
 
 /**
+ * 実装したエージェントが、変更が関わる値を書き出す、表のファイルの絶対パスを返す。
+ *
+ * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。続きの実行も、同じ表を使う。
+ * @returns 表のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function valueTablePath(
+  dirs: { readonly runs: string },
+  ownerId: string,
+): string {
+  return `${dirs.runs}/${ownerId}/value-table.md`;
+}
+
+/**
  * 録画のコマンドが書き出す、録画のファイルの絶対パスを返す。
  *
  * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。

@@ -27,6 +27,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
+import { valueTableReviewLines } from "@/server/application/value-table-prompt";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
@@ -47,6 +48,7 @@ import type { SplitSibling } from "@/server/domain/work-item-split";
 const TAKEN_IN = "d".repeat(40);
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const OTHER_HEAD = "d".repeat(40);
+const VALUE_TABLE = "/data/runs/run-1/value-table.md";
 
 const ENTRY: TreeDiffEntry = {
   status: "M",
@@ -137,6 +139,8 @@ type Options = {
   readonly readers?: ReviewReaderRepository;
   /** 設計で分けたサブタスクの実行にする。値は、着いたときに読む、ほかのサブタスク。 */
   readonly siblings?: readonly SplitSibling[];
+  /** 実装したエージェントが書いた、値の表の大きさ(バイト)。省くと、表がない。 */
+  readonly valueTableBytes?: number;
 };
 
 function setUp(options: Options = {}) {
@@ -328,6 +332,11 @@ function setUp(options: Options = {}) {
               },
       },
       log: () => {},
+      recordingFiles: {
+        sizeOf: async (path) =>
+          path === VALUE_TABLE ? options.valueTableBytes : undefined,
+        clear: async () => {},
+      },
       runRequirements: createFakeRunRequirements(
         options.requirements === undefined
           ? []
@@ -517,6 +526,37 @@ describe("reviewBeforePullRequest and the uses of the changed names", () => {
     await world.run();
 
     expect(world.prompts[0]).not.toContain("<name-uses-");
+  });
+});
+
+describe("reviewBeforePullRequest and the table of the values", () => {
+  test("hands the table that the implementer wrote", async () => {
+    const world = setUp({ valueTableBytes: 10 });
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(
+      valueTableReviewLines(VALUE_TABLE).join("\n\n"),
+    );
+  });
+
+  test("counts the table as a file that the reader was given", async () => {
+    const world = setUp({ valueTableBytes: 10 });
+
+    await world.run();
+
+    expect(world.readable[0]).toContain(VALUE_TABLE);
+  });
+
+  test.each([
+    ["is not there", {}],
+    ["is empty", { valueTableBytes: 0 }],
+  ])("says nothing of a table that %s", async (_case, options) => {
+    const world = setUp(options);
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain(VALUE_TABLE);
   });
 });
 

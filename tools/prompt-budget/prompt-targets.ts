@@ -447,6 +447,7 @@ function* continuations(sample: Sample): Iterable<string> {
                 documents,
                 script,
                 METHODS,
+                word,
               );
             }
           }
@@ -1194,6 +1195,7 @@ export const PROMPT_TARGETS = {
           plans,
           script,
           METHODS,
+          sample.word,
         );
       }
     }
@@ -1359,6 +1361,7 @@ export const PROMPT_TARGETS = {
                   survivors,
                   nameUses,
                   combined,
+                  valueTableFile: sample.word,
                 },
                 sampleNonce,
               ),

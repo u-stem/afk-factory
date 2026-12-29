@@ -21,6 +21,7 @@ import {
   collectCombinedChanges,
   recordChildArrival,
 } from "@/server/application/run-work-item-siblings";
+import { writtenValueTable } from "@/server/application/run-work-item-value-table";
 import {
   type ApprovedMeasure,
   NO_MEASURE,
@@ -161,7 +162,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  *
  * レビューは、読む道具だけの、新しいセッションで行う。渡すのは、タスクのタイトルと説明、承認した受け入れ条件、変更のパッチのファイル、通った検証の名前、生き残った変異である。
  * 検証の名前は、実装の実行が、このコミットで通したものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
- * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
+ * 主のセッションの文脈も、実装したエージェントの文も、渡さない。例外は、変更が関わる値の表だけである(`valueTableReviewLines`)。主のセッションの ID と最後の文は、変えない。
  * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
  * 報告は、読む起動のキャッシュを読めるときは、同じ読む道具のまま、呼び出しを断り、文の中の JSON で書かせる。読めないときは、道具を渡さずに書かせる(`askInForm`)。
  * 決まった形の報告は、形に沿わなければ1回だけ頼み直す。それでも得られなければ、失敗(`no_report`)を記録する。平文は、残さない。
@@ -308,7 +309,7 @@ async function review(
   context: RunContext,
   target: Omit<
     ReadingTarget,
-    "patchPath" | "nameUses" | "combined" | "mockupFile"
+    "patchPath" | "nameUses" | "combined" | "mockupFile" | "valueTableFile"
   > & {
     readonly siblings: readonly SplitSibling[];
   },
@@ -343,6 +344,7 @@ async function review(
       nameUses,
       combined,
       mockupFile: await writeMockupFile(context, target.design?.mockupRunId),
+      valueTableFile: await writtenValueTable(context),
     },
     onOutsideReads,
   );

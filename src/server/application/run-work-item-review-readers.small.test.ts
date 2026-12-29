@@ -198,6 +198,7 @@ function setUp(
     nameUses: null,
     combined: null,
     mockupFile: undefined,
+    valueTableFile: undefined,
     ...options.target,
   };
   return {
@@ -793,7 +794,7 @@ describe("readChange after a pause", () => {
 });
 
 describe("what readChange hands to each reader", () => {
-  test("hands the design, the mutants and the other changes to one reader each", async () => {
+  test("hands the design, the mutants, the other changes and the table of the values to one reader each", async () => {
     const world = setUp([{}, {}, {}], {
       target: {
         design: {
@@ -820,6 +821,7 @@ describe("what readChange hands to each reader", () => {
           omitted: 0,
         },
         combined: COMBINED,
+        valueTableFile: "/data/runs/run-1/value-table.md",
       },
     });
 
@@ -830,11 +832,13 @@ describe("what readChange hands to each reader", () => {
         "Filter the list.",
         "<surviving-mutants-",
         "レビューに着いた最後のサブタスクです。",
+        "/data/runs/run-1/value-table.md",
       ].map((part) =>
         [0, 2, 4].map((index) => world.prompts[index]?.includes(part)),
       ),
     ).toEqual([
       [false, true, false],
+      [true, false, false],
       [true, false, false],
       [true, false, false],
     ]);

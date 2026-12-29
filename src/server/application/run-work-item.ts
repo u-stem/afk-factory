@@ -107,6 +107,7 @@ import {
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { valueTableFor } from "@/server/application/run-work-item-value-table";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { withParentBackground } from "@/server/application/split-child-request";
 import { findSplitParentRecords } from "@/server/application/split-parent-records";
@@ -1034,6 +1035,7 @@ async function continuationTask(context: RunContext): Promise<string> {
     await plannedOf(context),
     recordingScriptFor(context),
     context.methods,
+    valueTableFor(context),
   );
 }
 
@@ -1173,6 +1175,7 @@ async function patternTask(context: RunContext): Promise<string> {
         await plannedOf(context),
         recordingScriptFor(context),
         context.methods,
+        valueTableFor(context),
       );
   }
 }

@@ -91,6 +91,8 @@ export type ReadingTarget = {
   readonly combined: CombinedChanges | null;
   /** 設計に添えた画面の見本の、ファイルの絶対パス。なければ undefined。 */
   readonly mockupFile: string | undefined;
+  /** 実装したエージェントが書いた、値の表のファイルの絶対パス。なければ undefined。 */
+  readonly valueTableFile: string | undefined;
 };
 
 type FinishedReader = Extract<ReviewReader, { outcome: "finished" }>;
@@ -344,15 +346,16 @@ async function askReader(
   const { head, measure, patchPath, verifiedChecks } = target;
   const { aspects, extra, others } = reader;
   const { acceptanceCriteria: criteria, constraints } = measure;
-  // ほかのサブタスクの変更と、生き残った変異は、いつもの読み手だけに渡す。
+  // ほかのサブタスクの変更と、生き残った変異と、値の表は、いつもの読み手だけに渡す。
   const combined = extra ? null : target.combined;
+  const valueTableFile = extra ? undefined : target.valueTableFile;
   // 画面の見本は、設計した人か、使う人の立場を受け持つ読み手だけに渡す。
   const mockupFile = aspects.some((one) => one === "design" || one === "ui")
     ? target.mockupFile
     : undefined;
   // 読む起動も、報告を書く起動も、役割の目的で動く。
   const purpose = launchPurposeOfRole(ROLE);
-  // パッチと見本は、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
+  // パッチと見本と表は、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt(
       {
@@ -377,6 +380,7 @@ async function askReader(
         survivors: extra ? undefined : target.survivors,
         nameUses: target.nameUses,
         combined,
+        valueTableFile,
         extra,
         others,
       },
@@ -387,6 +391,7 @@ async function askReader(
       patchPath,
       ...patchFilesOf(combined),
       ...(mockupFile === undefined ? [] : [mockupFile]),
+      ...(valueTableFile === undefined ? [] : [valueTableFile]),
     ],
   );
   const facts = factsOf(head, aspects);

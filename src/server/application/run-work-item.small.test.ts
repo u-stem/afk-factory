@@ -66,10 +66,12 @@ import {
   designPlan,
   designPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
 import { UNREADABLE_PARENT_PLAN } from "@/server/application/run-work-item-parent-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
   continuationPrompt,
+  type ContinuationStop,
   CONTINUE_PROMPT,
   fixPrompt,
   implementPrompt,
@@ -216,6 +218,37 @@ const ITEM: WorkItem = {
   position: 1,
   effectiveProductId: null,
 };
+
+// 実装の頼みと続きの頼み。流れは、値の表を書かせるファイルの場所を、いつも添える。続きの実行と、文書のやり直しの実行の場所(`owner`)は、連なりの最初の実行のものである。
+function implementTask(
+  plans?: readonly PlannedDocument[],
+  recordingScript?: string,
+  owner = "run-1",
+): string {
+  return implementPrompt(
+    ITEM,
+    () => NONCE,
+    plans,
+    recordingScript,
+    undefined,
+    `/data/runs/${owner}/value-table.md`,
+  );
+}
+
+function continueTask(
+  stop: ContinuationStop,
+  plans?: readonly PlannedDocument[],
+): string {
+  return continuationPrompt(
+    ITEM,
+    stop,
+    () => NONCE,
+    plans,
+    undefined,
+    undefined,
+    "/data/runs/run-0/value-table.md",
+  );
+}
 
 const CONFIG: RepoConfig = {
   setup: ["bun install"],
@@ -1754,9 +1787,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE),
-      );
+      expect(world.requests[0]?.prompt).toBe(implementTask());
     });
 
     test("opens the pull request from the run branch into the default branch", async () => {
@@ -5832,9 +5863,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE),
-      );
+      expect(world.requests[0]?.prompt).toBe(implementTask());
     });
 
     test("records fixing for the launch that continues a fix", async () => {
@@ -6897,12 +6926,7 @@ describe("createRunWorkItem", () => {
             off.requests[0]?.prompt,
             off.commands.includes("bun record"),
             off.runRecordings.saved(),
-          ]).toEqual([
-            implementPrompt(ITEM, () => NONCE, [], SCRIPT),
-            implementPrompt(ITEM, () => NONCE),
-            false,
-            [],
-          ]);
+          ]).toEqual([implementTask([], SCRIPT), implementTask(), false, []]);
         });
 
         test.each([
@@ -7388,9 +7412,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE, [
-          requirementsPlan({ ...REQUIREMENTS, approved: true }),
-        ]),
+        implementTask([requirementsPlan({ ...REQUIREMENTS, approved: true })]),
       );
     });
 
@@ -7554,14 +7576,18 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
-            requirementsPlan({
-              ...REQUIREMENTS,
-              summary: "Search the posts by title and tag",
-              approved: true,
-              notes: ["Include the empty state."],
-            }),
-          ]),
+          implementTask(
+            [
+              requirementsPlan({
+                ...REQUIREMENTS,
+                summary: "Search the posts by title and tag",
+                approved: true,
+                notes: ["Include the empty state."],
+              }),
+            ],
+            undefined,
+            "run-0",
+          ),
         );
       });
 
@@ -7624,15 +7650,13 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          continuationPrompt(
-            ITEM,
+          continueTask(
             {
               failureKind: "checks_failed",
               note: null,
               failedCheck: null,
               facts: null,
             },
-            () => NONCE,
             [requirementsPlan({ ...REQUIREMENTS, approved: true })],
           ),
         );
@@ -7870,9 +7894,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE, [
-          designPlan({ ...DESIGN, approved: true }),
-        ]),
+        implementTask([designPlan({ ...DESIGN, approved: true })]),
       );
     });
 
@@ -8320,9 +8342,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
-            designPlan({ ...DESIGN, approved: true }),
-          ]),
+          implementTask([designPlan({ ...DESIGN, approved: true })]),
         );
       });
 
@@ -8348,7 +8368,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [designPlan(DESIGN)]),
+          implementTask([designPlan(DESIGN)]),
         );
       });
 
@@ -8461,13 +8481,17 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
-            designPlan({
-              ...SECOND,
-              approved: true,
-              notes: ["Keep the API as it is."],
-            }),
-          ]),
+          implementTask(
+            [
+              designPlan({
+                ...SECOND,
+                approved: true,
+                notes: ["Keep the API as it is."],
+              }),
+            ],
+            undefined,
+            "run-0",
+          ),
         );
       });
 
@@ -8520,13 +8544,17 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
-            designPlan({
-              ...SECOND,
-              approved: true,
-              notes: ["Do not touch the server.", "Keep the API as it is."],
-            }),
-          ]),
+          implementTask(
+            [
+              designPlan({
+                ...SECOND,
+                approved: true,
+                notes: ["Do not touch the server.", "Keep the API as it is."],
+              }),
+            ],
+            undefined,
+            "run-0",
+          ),
         );
       });
 
@@ -8614,15 +8642,13 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          continuationPrompt(
-            ITEM,
+          continueTask(
             {
               failureKind: "checks_failed",
               note: null,
               failedCheck: null,
               facts: null,
             },
-            () => NONCE,
             [designPlan(DESIGN)],
           ),
         );
@@ -8640,15 +8666,13 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          continuationPrompt(
-            ITEM,
+          continueTask(
             {
               failureKind: "no_commits",
               note: "Use option B.",
               failedCheck: null,
               facts: null,
             },
-            () => NONCE,
             [designPlan(DESIGN)],
           ),
         );
@@ -8679,15 +8703,13 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          continuationPrompt(
-            ITEM,
+          continueTask(
             {
               failureKind: "checks_failed",
               note: null,
               failedCheck: null,
               facts: null,
             },
-            () => NONCE,
             [
               designPlan({
                 ...DESIGN,
@@ -8717,15 +8739,13 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          continuationPrompt(
-            ITEM,
+          continueTask(
             {
               failureKind: "checks_failed",
               note: null,
               failedCheck: null,
               facts: null,
             },
-            () => NONCE,
             [designPlan({ ...DESIGN, summary: "The redone design" })],
           ),
         );
@@ -8913,7 +8933,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE, [
+        implementTask([
           requirementsPlan({ ...REQUIREMENTS, approved: true }),
           designPlan({ ...DESIGN, approved: true }),
         ]),
@@ -9009,7 +9029,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
+          implementTask([
             requirementsPlan({ ...REQUIREMENTS, approved: false }),
             designPlan({ ...DESIGN, approved: false }),
           ]),
@@ -9339,7 +9359,7 @@ describe("createRunWorkItem", () => {
         createdAt: NOW,
       });
       const IMPLEMENTING = (notes?: readonly string[]) =>
-        implementPrompt(ITEM, () => NONCE, [
+        implementTask([
           requirementsPlan({ ...REQUIREMENTS, approved: true }),
           designPlan({
             ...DESIGN,
@@ -9480,14 +9500,18 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, [
-            requirementsPlan({ ...REQUIREMENTS, approved: true }),
-            designPlan({
-              ...DESIGN,
-              approved: true,
-              notes: ["Keep the API as it is."],
-            }),
-          ]),
+          implementTask(
+            [
+              requirementsPlan({ ...REQUIREMENTS, approved: true }),
+              designPlan({
+                ...DESIGN,
+                approved: true,
+                notes: ["Keep the API as it is."],
+              }),
+            ],
+            undefined,
+            "run-0",
+          ),
         );
       });
 
@@ -10025,16 +10049,12 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        continuationPrompt(
-          ITEM,
-          {
-            failureKind: "checks_failed",
-            note: "Use the second option.",
-            failedCheck: null,
-            facts: null,
-          },
-          () => NONCE,
-        ),
+        continueTask({
+          failureKind: "checks_failed",
+          note: "Use the second option.",
+          failedCheck: null,
+          facts: null,
+        }),
       );
     });
 

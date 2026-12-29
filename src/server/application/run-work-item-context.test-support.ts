@@ -838,7 +838,8 @@ export function fakeContext(
       commands: { run: unused },
       mutationReport: { clear: unused, read: unused },
       mutationTests: createFakeMutationTests(),
-      recordingFiles: { sizeOf: unused, clear: unused },
+      // PR 前のレビューが、値の表があるかを確かめる。
+      recordingFiles: { sizeOf: async () => undefined, clear: unused },
       runRecordings: createFakeRunRecordings(),
       agent: { run: unused },
       agentVersion: { read: unused },

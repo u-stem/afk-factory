@@ -246,7 +246,7 @@ export type RunWorkItemDeps = {
   readonly mutationReport: MutationReportFile;
   /** ミューテーションテストを流したか、流さなかった記録を、書いて読む。途中で止まった実行の片づけと、PR の本文の記録にも使う。 */
   readonly mutationTests: MutationTestRepository;
-  /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめ、録画を消す。 */
+  /** 録画の台本と値の表があるかと、録画のコマンドが書いた録画を確かめ、録画を消す。 */
   readonly recordingFiles: RecordingFiles;
   /** 録画を録れたか、録れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
   readonly runRecordings: RunRecordingRepository;
