@@ -4,14 +4,14 @@ import { AnimatePresence } from "motion/react";
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
-import { QuietTooltip } from "@/client/components/quiet-tooltip";
-import { RepositoryLink } from "@/client/components/repository-link";
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   Property,
   PropertyList,
   RevealedProperty,
-} from "@/client/features/work-items/components/detail-property-row";
+} from "@/client/components/property-list";
+import { QuietTooltip } from "@/client/components/quiet-tooltip";
+import { RepositoryLink } from "@/client/components/repository-link";
+import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { PatternProperty } from "@/client/features/work-items/components/pattern-property";
 import {

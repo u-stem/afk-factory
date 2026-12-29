@@ -6,7 +6,7 @@ import {
   Property,
   PropertyList,
   RevealedProperty,
-} from "@/client/features/work-items/components/detail-property-row";
+} from "@/client/components/property-list";
 
 function ddCount(html: string): number {
   return (html.match(/<dd\b/g) ?? []).length;

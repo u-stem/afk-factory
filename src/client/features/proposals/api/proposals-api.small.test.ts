@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import {
+  fetchProposal,
   fetchProposalDraft,
   fetchProposals,
   updateAuditTreatment,
@@ -53,6 +54,26 @@ describe("fetchProposals", () => {
     stubFetch(answerOf(500));
 
     expect(await rejectionOf(fetchProposals())).toBeInstanceOf(RequestFailure);
+  });
+});
+
+describe("fetchProposal", () => {
+  test("returns the body of a 200", async () => {
+    stubFetch(answerOf(200, { number: 3, title: "題" }));
+
+    expect<unknown>(await fetchProposal(3)).toEqual({ number: 3, title: "題" });
+  });
+
+  test("answers nothing for a 404", async () => {
+    stubFetch(answerOf(404, { error: "Not Found" }));
+
+    expect(await fetchProposal(9)).toBeUndefined();
+  });
+
+  test("throws a request failure for another status", async () => {
+    stubFetch(answerOf(500));
+
+    expect(await rejectionOf(fetchProposal(3))).toBeInstanceOf(RequestFailure);
   });
 });
 

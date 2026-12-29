@@ -7,6 +7,7 @@ import {
 import { Reorder } from "motion/react-m";
 import { type RefObject, useEffect, useState } from "react";
 
+import { LIST_BOX } from "@/client/components/list-section";
 import { RowHighlight } from "@/client/components/row-highlight";
 import {
   type RowWeight,
@@ -56,9 +57,6 @@ const ROW_CLASS_NAME =
 // 並べ替える箱は切らないので、入ったばかりの行の地(`RowHighlight`)が、箱の角の丸みからはみ出さないようにする。丸みの決め方は、行の中身(work-row-content.tsx)と同じである。
 const TODO_ROW_CORNERS =
   "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:rounded-b-[calc(var(--radius-xl)-1px)]";
-
-/** 行を入れる箱。 */
-export const LIST_BOX = "rounded-xl border border-border bg-card";
 
 /** 行の描き方のうち、区切りをまたいで同じもの。 */
 export type RowShared = {

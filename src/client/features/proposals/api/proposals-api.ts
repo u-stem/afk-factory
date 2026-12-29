@@ -3,6 +3,7 @@ import { settle } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type {
+  AuditProposalDetail,
   AuditProposals,
   AuditProposalTreatment,
 } from "@/shared/api-types";
@@ -29,6 +30,26 @@ export async function fetchProposals(): Promise<AuditProposals> {
     );
   }
   return response.json();
+}
+
+/**
+ * 改善案1つを、案を挙げた指摘の文と一緒に読む。
+ *
+ * @param number 案の番号。
+ * @returns 案の詳細。案がないか、案を挙げた指摘が1件も残っていなければ undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき(`RequestFailure`)。
+ */
+export async function fetchProposal(
+  number: number,
+): Promise<AuditProposalDetail | undefined> {
+  const response = await sendRequest(() =>
+    auditProposals[":number"].$get({ param: { number: String(number) } }),
+  );
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return response.json();
+  if (response.status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the audit proposal: ${status}`);
 }
 
 /** 扱いを変えたときに、サーバーが作ったタスク。 */

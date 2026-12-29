@@ -15,10 +15,12 @@ export type AddSeed = {
   readonly returnFocus: () => void;
 } & (
   | {
-      /** 改善案の行の「タスクを足す」から開いた。 */
+      /** 改善案の詳細の「タスクにする」から開いた。 */
       readonly from: "proposal";
       /** 足すタスクを結ぶ、改善案の番号。 */
       readonly auditProposal: number;
+      /** 追加してダイアログが閉じた後、追加したことを知らせる前に呼ぶ。開いた画面が、一覧へ戻るのに使う。 */
+      readonly onAdded: () => Promise<void>;
     }
   | {
       /** 監査の指摘の「不具合のタスクを足す」から開いた。改善案には結ばない。 */

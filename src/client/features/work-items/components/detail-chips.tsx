@@ -1,7 +1,12 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
+import {
+  FACT_CHIP,
+  FactChip,
+  FactChips,
+  PRESSABLE_FACT_CHIP,
+} from "@/client/components/fact-chip";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { isBeforeStart } from "@/client/features/work-items/lib/detail-attributes";
@@ -18,21 +23,6 @@ import { formatDateTime } from "@/shared/date-format";
 import { openPointsText } from "@/shared/open-points-text";
 import { ATTRIBUTE_LABELS, KIND_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
-
-const CHIP =
-  "inline-flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-label font-medium whitespace-nowrap tabular-nums";
-
-// 押せる札は、見た目の上下へ 6px ずつ、指で押せる範囲を広げる(44px)。
-const PRESSABLE =
-  "relative outline-none before:absolute before:-inset-y-1.5 before:inset-x-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent";
-
-function Chip({ children }: { children: ReactNode }) {
-  return (
-    <li>
-      <span className={CHIP}>{children}</span>
-    </li>
-  );
-}
 
 /**
  * スマホの幅の詳細で、見出しの下に並べる札。種別、プロダクト、PR だけを出す。ほかの幅では何も出さない。
@@ -64,17 +54,14 @@ export function DetailChips({
   const openPoints = openPointsText(item);
   return (
     <div className="mt-3.5">
-      <ul
-        aria-label="種別、プロダクト、PR など"
-        className="flex flex-wrap gap-x-1.5 gap-y-2"
-      >
-        <Chip>{KIND_LABELS[item.kind]}</Chip>
+      <FactChips label="種別、プロダクト、PR など">
+        <FactChip>{KIND_LABELS[item.kind]}</FactChip>
         {product.kind === "product" && (
           <li>
             <Link
               to="/products/$id"
               params={{ id: product.product.id }}
-              className={cn(CHIP, PRESSABLE, "max-w-[60vw]")}
+              className={cn(FACT_CHIP, PRESSABLE_FACT_CHIP, "max-w-[60vw]")}
             >
               <span className="truncate">{product.product.name}</span>
             </Link>
@@ -86,7 +73,7 @@ export function DetailChips({
               href={shownPullRequest.url}
               target="_blank"
               rel="noreferrer"
-              className={cn(CHIP, PRESSABLE)}
+              className={cn(FACT_CHIP, PRESSABLE_FACT_CHIP)}
             >
               PR #{shownPullRequest.number}
               <ArrowUpRightIcon
@@ -110,24 +97,24 @@ export function DetailChips({
                     params: { id: item.review.id },
                   }))}
               data-return-focus={`/items/${item.review.id}`}
-              className={cn(CHIP, PRESSABLE)}
+              className={cn(FACT_CHIP, PRESSABLE_FACT_CHIP)}
             >
               {ATTRIBUTE_LABELS.review} {reviewNote}
             </Link>
           </li>
         )}
         {startAfter != null && (
-          <Chip>
+          <FactChip>
             {formatDateTime(new Date(startAfter), new Date(now))} に開始
-          </Chip>
+          </FactChip>
         )}
         {blockedBy.length > 0 && (
-          <Chip>
+          <FactChip>
             {ATTRIBUTE_LABELS.blockedBy}{" "}
             {blockedBy.map(({ number }) => workItemRef(number)).join("、")}
-          </Chip>
+          </FactChip>
         )}
-      </ul>
+      </FactChips>
       {openPoints !== undefined && (
         <p className="mt-2.5 text-sm text-pretty text-muted-foreground">
           <Phrases text={`PR の${openPoints}`} />

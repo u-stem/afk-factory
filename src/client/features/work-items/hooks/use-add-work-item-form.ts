@@ -113,7 +113,7 @@ export type AddOrigin =
       readonly destination: Destination | undefined;
     };
 
-// 最後に出した、追加を知らせるトースト。通常のダイアログと、案の行から開くダイアログは、別のフォームの状態を持つが、トーストは1つの画面を共有する。
+// 最後に出した、追加を知らせるトースト。通常のダイアログと、用意した入力から開くダイアログは、別のフォームの状態を持つが、トーストは1つの画面を共有する。
 // どちらを開いても、どちらが出したトーストも消えるよう、モジュールで1つだけ持つ。
 let addedToast: string | number | undefined;
 
@@ -355,10 +355,12 @@ export function useAddWorkItemForm(
   // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
   const afterAdded = (title: string, id: string) => {
     const message = addedMessage(title);
+    // 改善案の詳細から開いたときは、先に、その画面が一覧へ戻る。
+    const leave = seed?.from === "proposal" ? seed.onAdded : undefined;
     return () => {
       // 読み直しに失敗しても、追加はできている。知らせる。
-      void router
-        .invalidate()
+      void Promise.resolve(leave?.())
+        .then(() => router.invalidate())
         .catch(() => undefined)
         .then(() => {
           // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
@@ -448,7 +450,7 @@ export function useAddWorkItemForm(
         startAfter: startAfterToSend(submitted.startAfter),
         // 欄が隠れていても、入力の値のまま送る。
         recording: submitted.recording,
-        // 改善案の行から足すときだけ、案に結ぶ。
+        // 改善案の詳細から足すときだけ、案に結ぶ。
         ...(seed?.from === "proposal"
           ? { auditProposal: seed.auditProposal }
           : {}),

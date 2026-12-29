@@ -165,6 +165,12 @@ export type AuditProposals = InferResponseType<
 /** 監査の改善案1つ。期間の中の回数と、根拠を持つ。 */
 export type AuditProposal = AuditProposals["proposals"][number];
 
+/** 監査の改善案1つの詳細。案を挙げた指摘の文を持つ。 */
+export type AuditProposalDetail = InferResponseType<
+  Client["api"]["audit-proposals"][":number"]["$get"],
+  200
+>;
+
 /** 改善案の扱い。`open`(未決)、`accepted`(対応する)、`dismissed`(見送る)。 */
 export type AuditProposalTreatment = AuditProposal["treatment"];
 

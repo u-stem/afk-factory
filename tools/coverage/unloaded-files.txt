@@ -45,9 +45,9 @@ src/client/features/products/hooks/use-set-extension-form.ts
 src/client/features/products/hooks/use-settings-arrival.ts
 src/client/features/products/lib/row-focus.ts
 src/client/features/products/lib/scheduled-check-focus.ts
-src/client/features/proposals/hooks/use-add-from-proposal.ts
-src/client/features/proposals/hooks/use-audit-focus.ts
-src/client/features/proposals/hooks/use-audit-treatment.ts
+src/client/features/proposals/components/section-icons.ts
+src/client/features/proposals/hooks/use-list-memory.ts
+src/client/features/proposals/hooks/use-proposal-actions.ts
 src/client/features/settings/hooks/use-mcp-client.ts
 src/client/features/sign-in/api/sign-in-api.ts
 src/client/features/stats/api/audit-api.ts

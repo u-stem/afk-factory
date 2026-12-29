@@ -5,25 +5,16 @@ import {
   AUDIT_OFF_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
-  AUDIT_TREATMENTS,
   NO_AUDIT_PROPOSALS_TEXT,
   NO_AUDITS_IN_PERIOD_TEXT,
   noAuditProposalsText,
   recurrencesText,
 } from "@/shared/audit-proposal-text";
 
-describe("AUDIT_TREATMENTS", () => {
-  test("lists every treatment that has a label, once", () => {
-    const treatments: string[] = [...AUDIT_TREATMENTS].sort();
-    expect(treatments).toEqual(Object.keys(AUDIT_TREATMENT_LABELS).sort());
-  });
-
-  test("lists the treatments in the order of the server", () => {
-    expect(AUDIT_TREATMENTS).toEqual([...AUDIT_PROPOSAL_TREATMENTS]);
-  });
-
-  test("starts with the treatment that has not been decided", () => {
-    expect(AUDIT_TREATMENTS[0]).toBe("open");
+describe("AUDIT_TREATMENT_LABELS", () => {
+  test("names every treatment of the server", () => {
+    const named: string[] = Object.keys(AUDIT_TREATMENT_LABELS).sort();
+    expect(named).toEqual([...AUDIT_PROPOSAL_TREATMENTS].sort());
   });
 });
 

@@ -1,8 +1,8 @@
 import { AnimatePresence } from "motion/react";
 
 import { Phrases } from "@/client/components/phrases";
+import { RevealedProperty } from "@/client/components/property-list";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import { RevealedProperty } from "@/client/features/work-items/components/detail-property-row";
 import { PatternNote } from "@/client/features/work-items/components/pattern-note";
 import { factoryChoiceNote } from "@/client/features/work-items/lib/work-item-pattern";
 import { defaultPatternOf } from "@/shared/flow-pattern";

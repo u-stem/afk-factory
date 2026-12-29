@@ -53,8 +53,13 @@ import {
   toProductList,
 } from "@/client/features/products/lib/product-list";
 import { productHistoryTitle } from "@/client/features/products/lib/product-settings-title";
-import { fetchProposals } from "@/client/features/proposals/api/proposals-api";
+import {
+  fetchProposal,
+  fetchProposals,
+} from "@/client/features/proposals/api/proposals-api";
+import { ProposalPage } from "@/client/features/proposals/components/proposal-page";
 import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
+import { parseProposalNumber } from "@/client/features/proposals/lib/proposal-path";
 import { GeneralSettings } from "@/client/features/settings/components/general-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
@@ -125,6 +130,7 @@ import {
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
+import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
 import {
   createLastGoodLoader,
@@ -872,6 +878,12 @@ const statsFailuresRoute = createRoute({
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
+// 改善案1つの詳細。読み直しと、使い回さないことは、一覧と同じである。
+const loadProposal = reloadSafe(
+  fetchProposal,
+  String,
+  (proposal) => proposal === undefined,
+);
 
 // スマホの下の帯の「メニュー」が開く画面。並べるものは、どれも枠とルートの loader が持つので、読むものはない。
 // 広い幅ではサイドバーが同じものを持つので、開く入口を置かない。URL で開けば、同じ画面を出す。
@@ -912,6 +924,35 @@ function ProposalsRoute() {
       proposals={proposalsRoute.useLoaderData<typeof router>().proposals}
       // ファクトリーの状態を読めていないときは、切とは言わない。
       enabled={factory?.settings.mergedAudit !== false}
+    />
+  );
+}
+
+const proposalRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/proposals/$number",
+  loader: async ({ params, ...context }) => {
+    const number = parseProposalNumber(params.number);
+    const proposal =
+      number === undefined ? undefined : await loadProposal(number, context);
+    // ない番号は、存在しないパスと同じ 404 の画面にする。
+    if (proposal === undefined) throw notFound();
+    return { proposal };
+  },
+  component: ProposalRoute,
+});
+
+function ProposalRoute() {
+  const { factory, products } = rootRoute.useLoaderData<typeof router>();
+  return (
+    <ProposalPage
+      proposal={proposalRoute.useLoaderData<typeof router>().proposal}
+      makesAtOnce={
+        liveDestination(
+          factory?.settings.auditItemDestination ?? null,
+          loadedItems(products),
+        ) !== undefined
+      }
       now={new Date()}
     />
   );
@@ -1485,6 +1526,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   menuRoute,
   proposalsRoute,
+  proposalRoute,
   scheduledChecksRoute,
   welcomeBackRoute,
   docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
