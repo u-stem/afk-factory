@@ -84,7 +84,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: レビューの結果が確かめたものから変わっています。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
+      "afkctl: レビューの結果が、確認したときから変わっています。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
     ]);
   });
 
@@ -96,7 +96,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でもう一度レビューできます。\n  何も変えていません。やり直すには afkctl retry 16 を実行してください。\n",
+      "afkctl: PR の先頭がレビューしたコミットから動いたので投稿できません。報告は古いコミットについてのものです。「やり直す」でもう一度レビューできます。\n  何も変えていません。やり直すには afkctl retry 16 を実行してください。\n",
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このレビューはいま GitHub に投稿できません。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
+      "afkctl: このレビューは、今は GitHub に投稿できません。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
     ]);
   });
 

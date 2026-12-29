@@ -216,13 +216,13 @@ describe("hidesResume", () => {
 
 describe("itemActionFailureOf", () => {
   test.each([
-    ["hold", "このタスクはいま保留にできません。"],
-    ["release", "このタスクはいま保留を解けません。"],
-    ["pause", "このタスクはいま一時停止できません。"],
-    ["resume", "このタスクはいま再開できません。"],
-    ["cancel", "このタスクはいま中止できません。"],
-    ["retry", "このタスクはいまやり直せません。"],
-    ["withdraw", "このタスクはいま修正の依頼を取り消せません。"],
+    ["hold", "このタスクは、今は保留にできません。"],
+    ["release", "このタスクは、今は保留を解けません。"],
+    ["pause", "このタスクは、今は一時停止できません。"],
+    ["resume", "このタスクは、今は再開できません。"],
+    ["cancel", "このタスクは、今は中止できません。"],
+    ["retry", "このタスクは、今はやり直せません。"],
+    ["withdraw", "このタスクは、今は修正の依頼を取り消せません。"],
   ] as const)("reloads when the state changed (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "conflict")).toEqual({
       reload: true,
@@ -365,7 +365,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "このタスクはもう元に戻せません。",
+        message: "このタスクは、もう元に戻せません。",
       },
     ],
     [
@@ -373,7 +373,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "このタスクはもう元に戻せません。",
+        message: "このタスクは、もう元に戻せません。",
       },
     ],
     [
@@ -399,7 +399,7 @@ describe("uncancelFailureOf", () => {
 
 describe("CANCELED_REVISION_MESSAGE", () => {
   test("says that the revision was dropped, without a title to undo", () => {
-    expect(CANCELED_REVISION_MESSAGE).toBe("修正をやめました");
+    expect(CANCELED_REVISION_MESSAGE).toBe("修正を中止しました");
   });
 });
 
@@ -430,7 +430,7 @@ describe("confirmFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "確かめた結果から、今の結果が変わっています。",
+      message: "確認した結果から、今の結果が変わっています。",
     });
   });
 
@@ -441,13 +441,16 @@ describe("confirmFailureOf", () => {
         reason: "conflict",
         conflict: "not_confirmable",
       }),
-    ).toEqual({ reload: true, message: "このタスクはいま完了にできません。" });
+    ).toEqual({
+      reload: true,
+      message: "このタスクは、今は完了にできません。",
+    });
   });
 
   test("reloads and says the item cannot be completed when it is gone", () => {
     expect(confirmFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
-      message: "このタスクはいま完了にできません。",
+      message: "このタスクは、今は完了にできません。",
     });
   });
 

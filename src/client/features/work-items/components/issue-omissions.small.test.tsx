@@ -61,7 +61,7 @@ describe("IssueOmissions", () => {
 
     expect([
       shown.includes(`href="${PR_URL}"`),
-      textOf({ kind: "unknown" }).includes("確かめられません"),
+      textOf({ kind: "unknown" }).includes("確認できません"),
       shown.includes("なし"),
     ]).toEqual([true, true, false]);
   });

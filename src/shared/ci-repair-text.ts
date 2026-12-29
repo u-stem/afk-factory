@@ -11,23 +11,23 @@ type Cause = NonNullable<CiRepair["cause"]>;
 type Reason = NonNullable<CiRepair["reason"]>;
 
 /** 人の出番の題と、詳細の知らせの題。 */
-const CI_FAILED_TITLE = "PR の CI が落ちています";
+const CI_FAILED_TITLE = "PR の CI が失敗しています";
 
 /** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。原因を調べる間も、流し直し(人によるものも含む)の結果を待つ間も、同じ文である。 */
-export const CI_REPAIRING_ROW_TEXT = "落ちた CI に対応しています";
+export const CI_REPAIRING_ROW_TEXT = "失敗した CI に対応しています";
 
 /** 一覧の行の、人の番になった CI の失敗を持つ PR の、番号の後ろに添える文(`PR #34 · CI が落ちています`)。原因は、詳細と通知が言う。 */
-export const CI_FAILED_ROW_TEXT = "CI が落ちています";
+export const CI_FAILED_ROW_TEXT = "CI が失敗しています";
 
 // 知らせの題と、履歴の行の頭に書く、失敗の今の様子。値を足したときの漏れは、型が断る。
 const STATE_TEXTS = {
   detected: CI_FAILED_TITLE,
-  rerun: "落ちた CI を流し直しています",
+  rerun: "失敗した CI を再実行しています",
   fixing: "CI の失敗を直しています",
   pushed: "CI の失敗を直して push しました",
-  recovered: "落ちた CI は、その後に通りました",
+  recovered: "失敗した CI は、その後に通りました",
   gave_up: CI_FAILED_TITLE,
-  superseded: "CI が落ちた後に、PR の先頭が替わりました",
+  superseded: "CI が失敗した後に、PR の先頭が替わりました",
 } as const satisfies Record<State, string>;
 
 const CAUSE_TEXTS = {
@@ -42,13 +42,13 @@ const CAUSE_TEXTS = {
 // 後で解けうる人の番の理由は、過去のこととして書く。解けた後も、原因を書くまで残るため。
 const REASON_TEXTS = {
   setup_item: "初期設定の PR なので、ファクトリーは原因を調べません",
-  auto_run_off: "自動進行が切れていたので、まだ原因を調べていません",
+  auto_run_off: "自動進行が無効だったので、まだ原因を調べていません",
   base_not_default:
-    "取り込み先が既定のブランチだと確かめられないので、原因を調べません",
+    "取り込み先が既定のブランチだと確認できないので、原因を調べません",
   head_unverified:
-    "先頭がファクトリーの push したコミットだと確かめられないので、原因を調べません",
+    "先頭がファクトリーの push したコミットだと確認できないので、原因を調べません",
   review_state_unsafe:
-    "承認済みか自動マージの PR か、どちらかを確かめられないので、原因を調べません",
+    "承認済みか自動マージの PR かを確認できないので、原因を調べません",
   ci_fix_limit:
     "人の依頼を挟まない CI の修正が上限まで続いたので、原因を調べません",
   limit_reached: "人の依頼を挟まない修正が上限まで続いたので、原因を調べません",
@@ -61,7 +61,7 @@ const REASON_TEXTS = {
   conflict_needs_person:
     "自動では解消されない PR の衝突があったので、まだ原因を調べていません",
   state_unreadable:
-    "確かめるための記録を読めなかったので、まだ原因を調べていません",
+    "確認に使う記録を読めなかったので、まだ原因を調べていません",
   not_logged_in:
     "エージェントにログインできなかったので、まだ原因を調べていません",
   review_pending: "PR のレビューの指摘の扱いが決まったら、原因を調べます",
@@ -79,24 +79,24 @@ const REASON_TEXTS = {
   fix_not_pushed:
     "ファクトリーが CI の修正を始めましたが、何も push せずに終わりました",
   rerun_failed:
-    "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました",
+    "PR と関わらない失敗とみて CI を一度再実行しましたが、また失敗しました",
   rerun_refused:
-    "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした",
+    "PR と関わらない失敗ですが、GitHub が CI の再実行を受け付けませんでした",
   rerun_missing:
-    "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした",
+    "PR と関わらない失敗とみて CI の再実行を依頼しましたが、開始を確認できませんでした",
   rerun_unavailable:
-    "PR と関わらない失敗ですが、流し直すジョブを確かめられませんでした",
+    "PR と関わらない失敗ですが、再実行するジョブを確認できませんでした",
 } as const satisfies Record<Reason, string | null>;
 
 const LOOKING_TEXT = "原因を調べています";
 const ADVICE_TEXT =
-  "GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください";
+  "GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください";
 // 人に渡した後に、CI が動き直した間、`ADVICE_TEXT` の代わりに言う文。
 const RUNNING_AGAIN_TEXT = "CI が動き直したので、結果を待っています";
 // 流し直しを断られたときに、`ADVICE_TEXT` の後に続ける文。断られた理由は記録しないので、権限の不足とは言い切らない。
 const REFUSED_ADVICE_TEXT =
-  "gh のログインに、Actions への書き込みの権限があるかも確かめてください";
-const RERUN_TEXT = "ファクトリーが CI を一度流し直しました";
+  "gh のログインに、Actions への書き込みの権限があるかも確認してください";
+const RERUN_TEXT = "ファクトリーが CI を一度再実行しました";
 
 // 組み合わせが原因の失敗を、直している間と、直した後に、原因に続ける文。
 // 直している間(`fixing`)は、修正の依頼が始まるのを待つ間と、取り込めずにほかの依頼だけを直す間も含むので、取り込んだとは言わない。

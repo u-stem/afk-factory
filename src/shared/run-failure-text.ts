@@ -84,7 +84,7 @@ export const STOP_GAVE_UP_TEXT = "自動では再開しませんでした";
  * 一覧の行と詳細と、ブラウザの通知が使う。
  */
 export const DECISION_PAUSE_TEXTS = {
-  ci_files_changed: "ワークフローの変更を確かめてください",
+  ci_files_changed: "ワークフローの変更を確認してください",
   requirements_review: GATE_DOCUMENT_TEXTS.requirements.waitingText,
   design_review: GATE_DOCUMENT_TEXTS.design.waitingText,
 } as const;

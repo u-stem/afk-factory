@@ -65,7 +65,7 @@ describe("openRowView", () => {
       title: "Title of work",
       state: { mark: "failed", label: "失敗" },
       reason: "元の Issue が変わりました",
-      action: { label: "原因を見る" },
+      action: { label: "原因を確認" },
     });
   });
 
@@ -88,7 +88,7 @@ describe("openRowView", () => {
       title: "The work",
       state: { label: "レビューの結果" },
       link: { params: { id: "review" } },
-      action: { label: "結果を読む" },
+      action: { label: "結果を確認" },
     });
   });
 
@@ -121,7 +121,7 @@ describe("openRowView", () => {
       const item = summary("work", { issueChanged: true });
 
       expect(view({ item }, section).action).toEqual({
-        label: "変更を確かめる",
+        label: "変更を確認",
         target: { kind: "item" },
       });
     },
@@ -142,7 +142,7 @@ describe("openRowView", () => {
 
     expect(view({ item, work, issueChanged: true }, "live")).toMatchObject({
       link: { to: "/items/$id/runs", params: { id: "work" } },
-      action: { label: "変更を確かめる" },
+      action: { label: "変更を確認" },
     });
   });
 
@@ -251,7 +251,7 @@ describe("openRowView", () => {
   test("tells why a parent waits for the person", () => {
     expect(view({ item: PARENT }, "turn")).toMatchObject({
       reason: "失敗か中止のサブタスクがあるため、自動では完了にしません",
-      action: { label: "中を確かめる" },
+      action: { label: "サブタスクを確認" },
     });
   });
 

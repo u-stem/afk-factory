@@ -100,7 +100,7 @@ describe("DesignRefutationContent", () => {
       }),
     );
 
-    expect([text.includes("答えなし"), text.includes("直さない理由")]).toEqual([
+    expect([text.includes("回答なし"), text.includes("直さない理由")]).toEqual([
       true,
       false,
     ]);

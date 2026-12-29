@@ -442,7 +442,7 @@ describe("prePrReviewLine", () => {
           { kind: "answered", reply: "c" },
         ]),
       ]),
-    ).toBe("行った。指摘4件（直した1件、直していない2件、答えた1件）");
+    ).toBe("行った。指摘4件（直した1件、直していない2件、回答した1件）");
   });
 
   test("counts the findings that have no fix record", () => {

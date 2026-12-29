@@ -219,7 +219,7 @@ describe("openWorkItemsPart", () => {
         inputState: "queued",
         continuationWait: "update_pending",
       },
-      "入力待ち: 答えを受け取りました。新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+      "入力待ち: 答えを受け取りました。新しいバージョンへの更新を待っているため続きはまだ始めません。更新が終わると始めます",
     ],
     ...([null, "update_pending"] as const).map(
       (continuationWait): [string, Partial<AssistantListedItem>, string] => [

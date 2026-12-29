@@ -200,7 +200,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: このタスクはいま修正を依頼できません。\n  今の状態: 着手待ち\n",
+      "afkctl: このタスクは、今は修正を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
@@ -211,7 +211,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: このタスクはいま衝突の解消を頼めません。\n  今の状態: 着手待ち\n",
+      "afkctl: このタスクは、今は衝突の解消を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 

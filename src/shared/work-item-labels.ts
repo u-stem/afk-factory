@@ -120,7 +120,7 @@ export const FIELD_LABELS = {
 export const RECORDING_NOTE = "画面を変えたときだけ録ります";
 
 /** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
-export const RECORDING_ON_TEXT = "入";
+export const RECORDING_ON_TEXT = "有効";
 
 /** 詳細の属性の見出し。画面の詳細と、`afkctl show` が、同じ言葉を使う。どちらか一方だけが出す行もある。 */
 export const ATTRIBUTE_LABELS = {

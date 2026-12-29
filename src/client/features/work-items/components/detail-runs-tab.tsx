@@ -173,7 +173,7 @@ export function DetailRunsTab({
           new Date(now),
         )}
       />
-      {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼めるタスクには「衝突の解消を頼む」を置く。帯には出さない。 */}
+      {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼めるタスクには「衝突の解消を依頼」を置く。帯には出さない。 */}
       <ConflictNotice
         itemId={item.id}
         notice={pullRequestConflictNotice(

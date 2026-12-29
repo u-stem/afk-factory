@@ -174,7 +174,7 @@ describe("afkctl close-and-retry", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        "afkctl: このタスクはいま PR を閉じてやり直せません。\n  今の状態: 確認待ち\n",
+        "afkctl: このタスクは、今は PR を閉じてやり直せません。\n  今の状態: 確認待ち\n",
       ]);
     },
   );
@@ -202,7 +202,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクの PR は確かめたものから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
+      "afkctl: このタスクの PR は、確認したときから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
     ]);
   });
 
@@ -214,7 +214,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 更新の準備のため、いまは PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度試してください。\n",
+      "afkctl: 更新の準備のため、今は PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度試してください。\n",
     ]);
   });
 
@@ -238,7 +238,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられたか確かめられませんでした。\n  GitHub で PR を確かめてください。タスクは変えていません。\n",
+      "afkctl: PR を閉じられたか確認できませんでした。\n  GitHub で PR を確認してください。タスクは変えていません。\n",
     ]);
   });
 

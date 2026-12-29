@@ -12,7 +12,7 @@ import { createSettledChoice } from "@/client/lib/settled-choice";
 
 // 断られたとき(409)と、タスクか実行がもうないとき(404)の文。状態の操作の文と同じ形にする。
 const UNAVAILABLE_MESSAGE =
-  "このタスクはいま PR を閉じた理由を記録できません。";
+  "このタスクは、今は PR を閉じた理由を記録できません。";
 
 /**
  * PR を閉じた理由を記録する関数と、画面に出す理由を返す。

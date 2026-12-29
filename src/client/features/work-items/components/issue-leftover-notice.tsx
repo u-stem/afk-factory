@@ -57,7 +57,7 @@ export function IssueLeftoverNotice({
               <NoticeActionButton
                 control={close}
                 present={present}
-                pendingText="頼み中"
+                pendingText="依頼中"
               >
                 閉じる
               </NoticeActionButton>

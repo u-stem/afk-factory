@@ -14,7 +14,7 @@ import { rowNoteOf, stallBandTextOf } from "@/shared/run-labels";
 // `auto_conflict` を足しても、状態ごとの組み合わせが、決めた表のとおりに出ることを、1行ずつ確かめる。
 // 人の出番は、サーバーが決める(`get-factory.small.test.ts`)。
 
-const ASK = "「衝突の解消を頼む」を押す";
+const ASK = "「衝突の解消を依頼」を押す";
 const CONFLICT_ROW = "衝突しています";
 const WAITING_BAND = "実行の枠が空いたら修正を始めます";
 const FAILED_BAND = "修正できませんでした。PR は依頼の前のままです";

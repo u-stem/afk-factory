@@ -416,7 +416,7 @@ export function fixCountText(
     ["直した", counts.fixed],
     ["後の修正で解けた", resolvedLater],
     ["直していない", counts.unfixed],
-    ["答えた", counts.answered],
+    ["回答した", counts.answered],
   ]
     .filter(([, number]) => number !== 0)
     .map(([label, number]) => `${label}${number}件`);
@@ -434,7 +434,7 @@ const STOP_REASON_TEXTS = {
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_answer: "決まった形の答えが得られなかったため",
-  not_committed: "直したと答えたが、コミットがなかったため",
+  not_committed: "直したと回答したが、コミットがなかったため",
   verification_failed: "直そうとしたが、検証が通らなかったため",
   ci_files: "直しが CI のファイルを変えたため",
   leak: "直しのコミットに秘密の値があったか、走査できなかったため",

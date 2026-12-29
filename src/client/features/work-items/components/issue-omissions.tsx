@@ -22,10 +22,10 @@ export function IssueOmissions({
     return (
       <div className="space-y-1">
         <p className="text-pretty">
-          <Phrases text={`${LABEL}は確かめられません。`} />
+          <Phrases text={`${LABEL}は確認できません。`} />
         </p>
         {pullRequestUrl !== null && (
-          <ExternalLink href={pullRequestUrl}>PR を開いて確かめる</ExternalLink>
+          <ExternalLink href={pullRequestUrl}>PR を開いて確認</ExternalLink>
         )}
       </div>
     );

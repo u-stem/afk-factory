@@ -41,7 +41,7 @@ describe("lineCounts", () => {
   });
 
   test("reads the counts as words", () => {
-    expect(lineCounts(FILE)?.label).toBe("3行を足し、1行を消しました");
+    expect(lineCounts(FILE)?.label).toBe("3行を追加し、1行を削除しました");
   });
 
   test.each<[string, Partial<CiFileEntry>]>([

@@ -69,7 +69,7 @@ describe("afkctl request-audit", () => {
   });
 
   test.each([
-    ["not_auditable", "このタスクの PR はいま監査できません。"],
+    ["not_auditable", "このタスクの PR は、今は監査できません。"],
     ["already_audited", "このタスクの PR はもう監査しています。"],
     [
       "repository_not_registered",
@@ -77,7 +77,7 @@ describe("afkctl request-audit", () => {
     ],
     [
       "records_unreadable",
-      "監査に添える記録を読めなかったので、監査を足せませんでした。",
+      "監査に添える記録を読めなかったので、監査を追加できませんでした。",
     ],
   ])("says why it was refused (%s)", async (reason, text) => {
     const result = await cli(["request-audit", "16"], {

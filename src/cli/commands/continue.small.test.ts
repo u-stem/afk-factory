@@ -218,7 +218,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクはいま続けられません。\n  今の状態: 失敗\n",
+      "afkctl: このタスクは、今は続けられません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクはいま続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
+      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -272,7 +272,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: このタスクはいま続けられません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
     );
   });
 
@@ -292,7 +292,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: このタスクはいま続けられません。\n  補足は受け取り済みです。リポジトリを使えないため続きはまだ始めません。\n",
+      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。リポジトリを使えないため続きはまだ始めません。\n",
     );
   });
 
@@ -304,7 +304,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクはいま続けられません。\n  今の状態: 入力待ち\n",
+      "afkctl: このタスクは、今は続けられません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -316,7 +316,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確かめてください。\n  何も変えていません。afkctl show 16 で今の止まりを読んでください。\n",
+      "afkctl: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afkctl show 16 で今の止まりを読んでください。\n",
     ]);
   });
 

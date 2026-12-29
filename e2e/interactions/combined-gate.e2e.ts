@@ -34,7 +34,7 @@ test("the combined gate shows both documents with one approval, and the redo say
   const redo = section.getByRole("button", { name: "要件からやり直す" });
   await redo.press("Enter");
   const dialog = page.getByRole("dialog", { name: "要件をやり直す" });
-  await expect(dialog).toContainText("まとめて確かめます");
+  await expect(dialog).toContainText("まとめて確認します");
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

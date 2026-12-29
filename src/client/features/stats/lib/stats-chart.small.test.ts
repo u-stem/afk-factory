@@ -318,7 +318,7 @@ describe("trendModel of the untouched merges", () => {
   test("names the two parts in the legend", () => {
     expect(barsOf(DAYS, "mergedUntouched").legend).toEqual({
       accent: "人の手を入れずにマージ",
-      rest: "そのほかの終わった PR",
+      rest: "その他の終わった PR",
     });
   });
 

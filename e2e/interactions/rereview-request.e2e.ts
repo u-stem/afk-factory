@@ -120,7 +120,7 @@ test("the keyboard is told why a moved pull request is refused, and starts the r
 
   await expect(
     page.getByText(
-      "PR の先頭が修正の push したコミットから動いたので再レビューを頼めません。",
+      "PR の先頭が修正の push したコミットから動いたので再レビューを依頼できません。",
     ),
   ).toBeVisible();
   await expect(button).toBeFocused();

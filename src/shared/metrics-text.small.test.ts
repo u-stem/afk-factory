@@ -245,7 +245,7 @@ describe("modelCallEmptyText", () => {
 
 describe("modelCallOthersLabel", () => {
   test("says how many models were folded into the row", () => {
-    expect(modelCallOthersLabel(12)).toBe("そのほか12件");
+    expect(modelCallOthersLabel(12)).toBe("その他12件");
   });
 });
 
@@ -372,8 +372,8 @@ describe("the words of the failures", () => {
       }),
     ).toEqual([
       { id: "github.gh_network", label: "GitHub: gh_network", count: 5 },
-      { id: "api.other", label: "API: そのほかの種類", count: 2 },
-      { id: "others", label: "そのほか（4種類）", count: 6 },
+      { id: "api.other", label: "API: その他の種類", count: 2 },
+      { id: "others", label: "その他（4種類）", count: 6 },
     ]);
   });
 });

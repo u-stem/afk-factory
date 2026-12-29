@@ -89,7 +89,7 @@ describe("todoNoteOf", () => {
   });
 
   test("says nothing will start while auto-run is off", () => {
-    expect(todoNoteOf(OFF)).toBe("自動進行が切れているため着手されません");
+    expect(todoNoteOf(OFF)).toBe("自動進行が無効のため着手されません");
   });
 
   test("says the waiting items wait for an automatic update", () => {
@@ -98,7 +98,7 @@ describe("todoNoteOf", () => {
 
   test("prefers auto-run being off to the automatic update", () => {
     expect(todoNoteOf({ ...OFF, updatePending: PENDING })).toBe(
-      "自動進行が切れているため着手されません",
+      "自動進行が無効のため着手されません",
     );
   });
 
@@ -112,9 +112,7 @@ describe("autoRunOffNoteOf", () => {
   const OFF = { autoRun: false, updatePending: null } as const;
 
   test("says nothing will start while auto-run is off", () => {
-    expect(autoRunOffNoteOf(OFF)).toBe(
-      "自動進行が切れているため着手されません",
-    );
+    expect(autoRunOffNoteOf(OFF)).toBe("自動進行が無効のため着手されません");
   });
 
   test("says nothing about the waiting items while auto-run is on", () => {

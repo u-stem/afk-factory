@@ -151,7 +151,7 @@ describe("afkctl request-changes", () => {
   test.each([
     [
       "not_change_requestable",
-      "このタスクはいま修正を依頼できません。",
+      "このタスクは、今は修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
     [
@@ -166,7 +166,7 @@ describe("afkctl request-changes", () => {
     ],
     [
       "not_resumable",
-      "このタスクはいま修正を依頼できません。",
+      "このタスクは、今は修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
   ])("words the refusal for %s", async (reason, message, hint) => {
@@ -236,16 +236,19 @@ describe("afkctl resolve-conflict", () => {
 
   test.each([
     ["not_conflicting", "PR は既定のブランチと衝突していません。"],
-    ["not_change_requestable", "このタスクはいま衝突の解消を頼めません。"],
+    [
+      "not_change_requestable",
+      "このタスクは、今は衝突の解消を依頼できません。",
+    ],
     [
       "setup_not_change_requestable",
-      "初期設定のタスクには衝突の解消を頼めません。",
+      "初期設定のタスクには衝突の解消を依頼できません。",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
     ],
-    ["not_resumable", "このタスクはいま衝突の解消を頼めません。"],
+    ["not_resumable", "このタスクは、今は衝突の解消を依頼できません。"],
   ])("words the refusal for %s", async (reason, message) => {
     const result = await cli(["resolve-conflict", "16"], {
       ...LISTS,

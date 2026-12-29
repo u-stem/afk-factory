@@ -235,7 +235,7 @@ describe("kindRestrictionParts", () => {
 
   test("says a present config file needs no setup", () => {
     expect(textOf({ kind: "config_present" })).toBe(
-      "設定のファイルがあるので初期設定は要りません。",
+      "設定のファイルがあるので初期設定は不要です。",
     );
   });
 

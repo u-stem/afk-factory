@@ -177,7 +177,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toContain(
-      "着手待ち 1  自動進行が切れているため着手されません",
+      "着手待ち 1  自動進行が無効のため着手されません",
     );
   });
 

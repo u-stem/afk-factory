@@ -111,7 +111,7 @@ describe.each(["close-issue", "keep-issue"])("afkctl %s", (command) => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクの元の Issue は、いま閉じるか残すかを選べません。\n" +
+      "afkctl: このタスクの元の Issue は、今は閉じるか残すかを選べません。\n" +
         "  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
     ]);
   });

@@ -130,13 +130,13 @@ describe("PrePrReviewRow", () => {
 
   test("says that the caution made the change a target although the setting was off", () => {
     expect(textOf(html({ ...CLEAN, forcedReason: "caution" }))).toContain(
-      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は切）",
+      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は無効）",
     );
   });
 
   test("says that the criteria made the change a target although the setting was off", () => {
     expect(textOf(html({ ...CLEAN, forcedReason: "requirements" }))).toContain(
-      "PR 前のレビュー: 指摘なし · 受け入れ条件があるため対象（設定は切）",
+      "PR 前のレビュー: 指摘なし · 受け入れ条件があるため対象（設定は無効）",
     );
   });
 
@@ -416,7 +416,7 @@ describe("PrePrReviewRow of a review that was fixed", () => {
     expect(
       textOf(html(guessed, { open: true, openFindings: new Set(["0"]) })),
     ).toMatch(
-      /MUST[^]*推測[^]*未確認の懸念[^]*確かめられなかった理由[^]*Could not start it/,
+      /MUST[^]*推測[^]*未確認の懸念[^]*確認できなかった理由[^]*Could not start it/,
     );
   });
 

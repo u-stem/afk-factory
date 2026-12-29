@@ -83,7 +83,7 @@ describe("requestFailureErrors", () => {
     [
       "an item that left review",
       "not_change_requestable",
-      "このタスクはいま修正を依頼できません。",
+      "このタスクは、今は修正を依頼できません。",
     ],
     [
       "a setup item",
@@ -98,7 +98,7 @@ describe("requestFailureErrors", () => {
     [
       "a reason that the screen does not know",
       undefined,
-      "このタスクはいま修正を依頼できません。",
+      "このタスクは、今は修正を依頼できません。",
     ],
   ] as const)(
     "says why a conflict was refused (%s)",

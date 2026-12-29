@@ -138,7 +138,7 @@ describe("rowNote", () => {
           prUrl: "https://github.com/acme/web/pull/12",
         }),
       }),
-      "PR #12 · CI が落ちています",
+      "PR #12 · CI が失敗しています",
     ],
     [
       "the caution right after the pull request",

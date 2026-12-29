@@ -16,15 +16,15 @@ export const PULL_REQUEST_CONFLICT_TITLE =
 export const PULL_REQUEST_CONFLICT_ROW_TEXT = "衝突しています";
 
 /** 衝突の解消を頼む操作の名前。画面のボタンの名前になる。 */
-export const PULL_REQUEST_CONFLICT_ASK_LABEL = "衝突の解消を頼む";
+export const PULL_REQUEST_CONFLICT_ASK_LABEL = "衝突の解消を依頼";
 
 // 初期設定のタスクには、修正依頼を出せないので、衝突の解消も頼めない。解消は、人が GitHub か手元で行う。
 const PULL_REQUEST_CONFLICT_MANUAL_DETAIL =
-  "このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。";
+  "このままではマージできません。GitHub かローカルで衝突を解消して PR のブランチに push してください。解消すると、次に PR を確認したときにこの知らせが消えます。";
 
 // 衝突の解消を頼んだが、ファクトリーが解消できない種類だったときの説明。頼んでも同じ結果になるので、頼む操作は置かない。
 const PULL_REQUEST_CONFLICT_UNSUPPORTED_DETAIL =
-  "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。";
+  "ファクトリーでは解消できない種類の衝突です。GitHub かローカルで衝突を解消して PR のブランチに push してください。";
 
 /**
  * 衝突の知らせの出し方。
@@ -121,10 +121,10 @@ const ASKED_TEXTS: Partial<Record<ChangeRequestStop["cause"], string>> = {
   repository_busy: "同じリポジトリの作業が終わったときに始めます。",
   pull_request_busy: "この PR の別の作業が終わったときに始めます。",
   held: "更新の準備が終わったときに始めます。",
-  update_pending: "新しい版への更新が終わったときに始めます。",
+  update_pending: "新しいバージョンへの更新が終わったときに始めます。",
 };
 const ASKED_FREE_TEXT = "実行の枠が空いたときに始めます。";
-const ASKED_UNKNOWN_TEXT = "あなたが頼んだ依頼になります。";
+const ASKED_UNKNOWN_TEXT = "あなたの依頼として扱います。";
 
 // 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.askedWait`)。ここでは、その答えを文にするだけである。
 function askedText(
@@ -150,7 +150,7 @@ function askedText(
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
  *
  * @param item タスクの状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼、最新の実行。依頼の `askedWait` は、人が頼み直しても止めているもので、欄を持たない古いサーバーでは undefined である。
- * @param ask 頼めるタスクの説明に入れる、頼む操作。「<操作>とファクトリーが…」と続く。画面は「「衝突の解消を頼む」を押す」、CLI はコマンドを実行する、と書く。
+ * @param ask 頼めるタスクの説明に入れる、頼む操作。「<操作>とファクトリーが…」と続く。画面は「「衝突の解消を依頼」を押す」、CLI はコマンドを実行する、と書く。
  * @returns 題と説明と出し方。PR の確認待ちでないか、衝突していないか、頼んである間は undefined。
  */
 export function pullRequestConflictNotice(
@@ -203,8 +203,8 @@ export function pullRequestConflictNotice(
   return {
     title,
     detail: waiting
-      ? `このままではマージできません。並べてある衝突の解消は今は始まりません。${ask}と${askedText(queued.askedWait)}GitHub か手元で解消して push することもできます。`
-      : `このままではマージできません。${ask}とファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
+      ? `このままではマージできません。並べてある衝突の解消は今は始まりません。${ask}と${askedText(queued.askedWait)}GitHub かローカルで解消して push することもできます。`
+      : `このままではマージできません。${ask}とファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub かローカルで解消して push することもできます。`,
     resolution: "available",
   };
 }

@@ -53,7 +53,7 @@ export function describeFieldError(error: ApiFieldError): string {
           return "このリポジトリは選べません。選び直してください。";
         // 原因のタスクの invalid_value は、結べないタスクを選んだこと(ない、削除した、実装のタスクでない、自分自身)と、不具合以外のタスクに結ぼうとしたことを表す。
         case "causedBy":
-          return "原因に選べません。不具合のタスクに、削除していない機能、不具合、改善のタスクだけを結べます。";
+          return "原因に選べません。不具合のタスクに、削除していない機能、不具合、改善のタスクだけを関連付けられます。";
         // 開始日時の invalid_value は、過ぎているか、上限(サーバーの `START_AFTER_MAX_AHEAD_MS`)より先であることを表す。
         case "startAfter":
           return "今より後で、366日以内の日時にしてください。";
@@ -65,7 +65,7 @@ export function describeFieldError(error: ApiFieldError): string {
         case "patternChosenBy":
           return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
         case "returnPatternToFactory":
-          return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から足した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。";
+          return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。";
         // 提案の invalid_value は、案の詳細から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
         // 案の欄は画面にないので、文はダイアログの下端に出る。
         case "auditProposal":

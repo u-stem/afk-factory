@@ -29,7 +29,7 @@ export type SectionId =
 const TODO_NOTE = "上から順に着手します";
 
 // 自動進行が切れているときの、着手待ちの見出しの横の文。切れていると、着手待ちのタスクは始まらない。
-const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため着手されません";
+const AUTO_RUN_OFF_TODO_NOTE = "自動進行が無効のため着手されません";
 
 /** 着手待ちの見出しの横の文を決めるための、ファクトリーの状態。 */
 export type SectionFactory = {

@@ -2,7 +2,8 @@ import type { RequestAuditResult } from "@/client/features/work-items/api/work-i
 import { AUDIT_REQUEST_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
 
 // 通信やサーバーの失敗の文。もう一度頼めば通りうるので、読み直さない。
-const TRY_AGAIN_MESSAGE = "監査を頼めませんでした。もう一度試してください。";
+const TRY_AGAIN_MESSAGE =
+  "監査を依頼できませんでした。もう一度試してください。";
 
 /**
  * 「監査する」に失敗したときの扱いを決める。

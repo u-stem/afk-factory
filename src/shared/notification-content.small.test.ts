@@ -106,7 +106,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title:
-        "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
+        "PR の CI が失敗しています。自動進行が無効だったので、まだ原因を調べていません",
       body: "ログインを直す",
       tag: "pull_request_ci_failed:run-1:abc",
       url: "/items/item-1/runs",
@@ -124,7 +124,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "ワークフローの変更を確かめてください",
+      title: "ワークフローの変更を確認してください",
       body: "Add a login form",
       tag: "paused:run-1",
       url: "/items/item-1/runs",
@@ -151,11 +151,11 @@ describe("notificationContent", () => {
   });
 
   test.each([
-    ["change_request_answered", "修正依頼に答えました"],
+    ["change_request_answered", "修正依頼に回答しました"],
     ["change_request_declined", "修正依頼を見送りました"],
     [
       "comment_intake_paused",
-      "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
+      "コメントの受け取りと、衝突と失敗した CI の自動の修正を止めました",
     ],
     ["reply_held", "GitHub への返信を止めました"],
     ["pull_request_conflicting", "PR が既定のブランチと衝突しています"],

@@ -41,11 +41,11 @@ const REVIEWED = { status: "in_review", turn: "pull_request" } as const;
 
 describe("nextActionOf", () => {
   test.each([
-    ["a pull request", REVIEWED, "PR を確かめる"],
+    ["a pull request", REVIEWED, "PR を確認"],
     [
       "a CI after the merge",
       { status: "merge_checking", turn: "post_merge" },
-      "CI を確かめる",
+      "CI を確認",
     ],
   ] as const)("sends the person to GitHub for %s", (_, overrides, label) => {
     expect(nextActionOf(item(overrides))).toEqual({
@@ -55,25 +55,25 @@ describe("nextActionOf", () => {
   });
 
   test.each([
-    ["a conflict", { ...REVIEWED, pullRequestConflicting: true }, "衝突を直す"],
+    ["a conflict", { ...REVIEWED, pullRequestConflicting: true }, "衝突を解消"],
     [
       "a CI that failed",
       { ...REVIEWED, pullRequestCiFailed: true },
-      "修正を頼む",
+      "修正を依頼",
     ],
     [
       "a fix that failed",
       { ...REVIEWED, run: { ...RUN, result: "failed", originRunId: "run-1" } },
-      "修正を頼む",
+      "修正を依頼",
     ],
     [
       "a request that does not start by itself",
       { ...REVIEWED, changeRequestQueued: true },
-      "依頼を確かめる",
+      "依頼を確認",
     ],
-    ["a result", { status: "reported", turn: "report" }, "結果を読む"],
-    ["a question", { status: "awaiting_input", turn: "question" }, "答える"],
-    ["a failure", { status: "failed", turn: "failure" }, "原因を見る"],
+    ["a result", { status: "reported", turn: "report" }, "結果を確認"],
+    ["a question", { status: "awaiting_input", turn: "question" }, "回答する"],
+    ["a failure", { status: "failed", turn: "failure" }, "原因を確認"],
     [
       "a stop that the factory gave up on",
       { status: "paused", turn: "failure" },
@@ -86,7 +86,7 @@ describe("nextActionOf", () => {
         turn: "approval",
         run: { ...RUN, pauseReason: "requirements_review" },
       },
-      "要件を確かめる",
+      "要件を確認",
     ],
     [
       "the design",
@@ -95,7 +95,7 @@ describe("nextActionOf", () => {
         turn: "approval",
         run: { ...RUN, pauseReason: "design_review" },
       },
-      "設計を確かめる",
+      "設計を確認",
     ],
     [
       "a change of the CI",
@@ -104,13 +104,9 @@ describe("nextActionOf", () => {
         turn: "approval",
         run: { ...RUN, pauseReason: "ci_files_changed" },
       },
-      "変更を確かめる",
+      "変更を確認",
     ],
-    [
-      "a pull request without a link",
-      { ...REVIEWED, run: null },
-      "PR を確かめる",
-    ],
+    ["a pull request without a link", { ...REVIEWED, run: null }, "PR を確認"],
     [
       "an item without a product",
       { status: "todo", startBlocker: "no_product", productId: null },
@@ -173,7 +169,7 @@ describe("nextActionOf", () => {
     });
 
     expect(nextActionOf(parent)).toEqual({
-      label: "中を確かめる",
+      label: "サブタスクを確認",
       target: { kind: "item" },
     });
   });

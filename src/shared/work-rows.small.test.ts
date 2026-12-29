@@ -608,7 +608,7 @@ describe("workSectionNote", () => {
 
   test("says beside the queue that nothing starts while auto-run is off", () => {
     expect(workSectionNote(["todo"], "todo", [item("queued")], OFF)).toBe(
-      "自動進行が切れているため着手されません",
+      "自動進行が無効のため着手されません",
     );
   });
 
@@ -619,7 +619,7 @@ describe("workSectionNote", () => {
     ];
 
     expect(workSectionNote(["live"], "live", items, OFF)).toBe(
-      "自動進行が切れているため着手されません",
+      "自動進行が無効のため着手されません",
     );
   });
 

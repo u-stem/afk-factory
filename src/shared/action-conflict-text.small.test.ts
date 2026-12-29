@@ -33,17 +33,21 @@ import {
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
-  ["hold", "このタスクはいま保留にできません。", "いま保留にできません。"],
-  ["release", "このタスクはいま保留を解けません。", "いま保留を解けません。"],
-  ["pause", "このタスクはいま一時停止できません。", "いま一時停止できません。"],
-  ["resume", "このタスクはいま再開できません。", "いま再開できません。"],
-  ["cancel", "このタスクはいま中止できません。", "いま中止できません。"],
-  ["retry", "このタスクはいまやり直せません。", "いまやり直せません。"],
-  ["uncancel", "このタスクはもう元に戻せません。", "もう元に戻せません。"],
+  ["hold", "このタスクは、今は保留にできません。", "今は保留にできません。"],
+  ["release", "このタスクは、今は保留を解けません。", "今は保留を解けません。"],
+  [
+    "pause",
+    "このタスクは、今は一時停止できません。",
+    "今は一時停止できません。",
+  ],
+  ["resume", "このタスクは、今は再開できません。", "今は再開できません。"],
+  ["cancel", "このタスクは、今は中止できません。", "今は中止できません。"],
+  ["retry", "このタスクは、今はやり直せません。", "今はやり直せません。"],
+  ["uncancel", "このタスクは、もう元に戻せません。", "もう元に戻せません。"],
   [
     "withdraw",
-    "このタスクはいま修正の依頼を取り消せません。",
-    "いま修正の依頼を取り消せません。",
+    "このタスクは、今は修正の依頼を取り消せません。",
+    "今は修正の依頼を取り消せません。",
   ],
 ];
 
@@ -61,7 +65,7 @@ describe("conflictReason", () => {
 
 describe("requestConflictText", () => {
   test.each([
-    ["not_change_requestable", "このタスクはいま修正を依頼できません。"],
+    ["not_change_requestable", "このタスクは、今は修正を依頼できません。"],
     [
       "setup_not_change_requestable",
       "初期設定のタスクには修正を依頼できません。",
@@ -76,7 +80,7 @@ describe("requestConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(requestConflictText(undefined)).toBe(
-      "このタスクはいま修正を依頼できません。",
+      "このタスクは、今は修正を依頼できません。",
     );
   });
 });
@@ -108,14 +112,17 @@ describe("requestConflictReasonOf", () => {
 describe("resolutionConflictText", () => {
   test.each([
     ["not_conflicting", "PR は既定のブランチと衝突していません。"],
-    ["not_change_requestable", "このタスクはいま衝突の解消を頼めません。"],
+    [
+      "not_change_requestable",
+      "このタスクは、今は衝突の解消を依頼できません。",
+    ],
     [
       "setup_not_change_requestable",
-      "初期設定のタスクには衝突の解消を頼めません。",
+      "初期設定のタスクには衝突の解消を依頼できません。",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
     ],
   ] as const)("says why the request was refused (%s)", (reason, text) => {
     expect(resolutionConflictText(reason)).toBe(text);
@@ -123,7 +130,7 @@ describe("resolutionConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(resolutionConflictText(undefined)).toBe(
-      "このタスクはいま衝突の解消を頼めません。",
+      "このタスクは、今は衝突の解消を依頼できません。",
     );
   });
 });
@@ -153,8 +160,8 @@ describe("resolutionConflictReasonOf", () => {
 
 describe("CLOSE_AND_RETRY_TEXTS", () => {
   test.each([
-    ["refused", "このタスクはいま PR を閉じてやり直せません。"],
-    ["prChanged", "このタスクの PR は確かめたものから変わっています。"],
+    ["refused", "このタスクは、今は PR を閉じてやり直せません。"],
+    ["prChanged", "このタスクの PR は、確認したときから変わっています。"],
     ["closed", "PR は閉じましたが、やり直せませんでした。"],
     [
       "closedNotFinished",
@@ -165,10 +172,10 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
       "タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
     ],
     ["closeFailed", "PR を閉じられませんでした。"],
-    ["closeUnconfirmed", "PR を閉じられたか確かめられませんでした。"],
+    ["closeUnconfirmed", "PR を閉じられたか確認できませんでした。"],
     [
       "closeUnconfirmedNext",
-      "GitHub で PR を確かめてください。タスクは変えていません。",
+      "GitHub で PR を確認してください。タスクは変えていません。",
     ],
   ] as const)("says what happened (%s)", (key, text) => {
     expect(CLOSE_AND_RETRY_TEXTS[key]).toBe(text);
@@ -178,7 +185,7 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
 describe("CLOSE_AND_CANCEL_TEXTS", () => {
   test("says that the item cannot be canceled now", () => {
     expect(CLOSE_AND_CANCEL_TEXTS.refused).toBe(
-      "このタスクはいま PR を閉じて中止にできません。",
+      "このタスクは、今は PR を閉じて中止にできません。",
     );
   });
 
@@ -289,8 +296,8 @@ describe("confirmConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
-      not_confirmable: "このタスクはいま完了にできません。",
-      run_changed: "確かめた結果から、今の結果が変わっています。",
+      not_confirmable: "このタスクは、今は完了にできません。",
+      run_changed: "確認した結果から、今の結果が変わっています。",
     });
   });
 });
@@ -316,12 +323,12 @@ describe("auditRequestConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(AUDIT_REQUEST_CONFLICT_TEXTS).toEqual({
-      not_auditable: "このタスクの PR はいま監査できません。",
+      not_auditable: "このタスクの PR は、今は監査できません。",
       already_audited: "このタスクの PR はもう監査しています。",
       repository_not_registered:
         "PR のリポジトリの登録先を1つに決められないので監査できません。",
       records_unreadable:
-        "監査に添える記録を読めなかったので、監査を足せませんでした。",
+        "監査に添える記録を読めなかったので、監査を追加できませんでした。",
     });
   });
 });
@@ -379,9 +386,9 @@ describe("continueConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONTINUE_CONFLICT_TEXTS).toEqual({
-      not_continuable: "このタスクはいま続けられません。",
+      not_continuable: "このタスクは、今は続けられません。",
       input_request_changed:
-        "入力待ちの中身が変わりました。もう一度確かめてください。",
+        "入力待ちの中身が変わりました。もう一度確認してください。",
     });
   });
 });
@@ -432,11 +439,11 @@ describe("completeNoChangeConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(COMPLETE_NO_CHANGE_CONFLICT_TEXTS).toEqual({
-      not_completable: "このタスクはいま変更不要で完了にできません。",
+      not_completable: "このタスクは、今は変更不要で完了にできません。",
       input_request_changed:
-        "入力待ちの中身が変わりました。もう一度確かめてください。",
+        "入力待ちの中身が変わりました。もう一度確認してください。",
       work_changed:
-        "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+        "作業のフォルダにエージェントの変更が残っています。変更を破棄するときは「中止」を選んでください。",
     });
   });
 });
@@ -465,11 +472,11 @@ describe("reviewPostConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(REVIEW_POST_CONFLICT_TEXTS).toEqual({
-      not_postable: "このレビューはいま GitHub に投稿できません。",
-      run_changed: "レビューの結果が確かめたものから変わっています。",
+      not_postable: "このレビューは、今は GitHub に投稿できません。",
+      run_changed: "レビューの結果が、確認したときから変わっています。",
       pull_request_not_open: "PR が開いていないので投稿できません。",
       head_moved:
-        "PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でもう一度レビューできます。",
+        "PR の先頭がレビューしたコミットから動いたので投稿できません。報告は古いコミットについてのものです。「やり直す」でもう一度レビューできます。",
     });
   });
 });

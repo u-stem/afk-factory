@@ -541,7 +541,7 @@ describe("afkctl add --edit", () => {
         "ログインを直す",
         "",
         "## 受け入れ条件",
-        "<!-- できたと言える条件を確かめられる形で1つずつ。 -->",
+        "<!-- できたと言える条件を確認できる形で1つずつ。 -->",
         "",
       ].join("\n"),
     });
@@ -936,7 +936,7 @@ describe("afkctl add --recording", () => {
     ]).toEqual([
       0,
       expect.objectContaining({ recording: true }),
-      "録画を残す: 入",
+      "録画を残す: 有効",
     ]);
   });
 

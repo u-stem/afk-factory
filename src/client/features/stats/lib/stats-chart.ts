@@ -297,7 +297,7 @@ const TREND_DEFS: Readonly<
     accent: (metrics) => metrics.mergedUntouched.numerator,
     totalName: "終わった PR",
     accentName: "人の手を入れずにマージ",
-    restName: "そのほかの終わった PR",
+    restName: "その他の終わった PR",
     caption: "区切りごとに終わった PR の数",
     empty: "この期間に終わった PR はありません。",
   },

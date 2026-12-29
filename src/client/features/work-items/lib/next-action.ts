@@ -48,14 +48,14 @@ const ITEM = { kind: "item" } as const;
  * することは、詳細の「状況」のタブの知らせ(`IssueChangeNotice`)にある。
  */
 export const ISSUE_CHANGE_ACTION: NextAction = {
-  label: "変更を確かめる",
+  label: "変更を確認",
   target: ITEM,
 };
 
 const APPROVAL_LABELS: ReadonlyMap<string | null | undefined, string> = new Map(
   [
-    ["requirements_review", "要件を確かめる"],
-    ["design_review", "設計を確かめる"],
+    ["requirements_review", "要件を確認"],
+    ["design_review", "設計を確認"],
   ],
 );
 
@@ -86,15 +86,15 @@ function startActionOf(item: NextActionItem): NextAction | undefined {
 // 人の番なのに依頼が並んでいれば、ひとりでには始まらない。始めるためにすることは、詳細の知らせが言う。
 function pullRequestActionOf(item: NextActionItem): NextAction {
   if (item.changeRequestQueued) {
-    return { label: "依頼を確かめる", target: ITEM };
+    return { label: "依頼を確認", target: ITEM };
   }
   switch (pullRequestStateOf(item)?.mark) {
     case "conflict":
-      return { label: "衝突を直す", target: ITEM };
+      return { label: "衝突を解消", target: ITEM };
     case "failed":
-      return { label: "修正を頼む", target: ITEM };
+      return { label: "修正を依頼", target: ITEM };
     default:
-      return inGithub("PR を確かめる", item);
+      return inGithub("PR を確認", item);
   }
 }
 
@@ -106,25 +106,25 @@ function pullRequestActionOf(item: NextActionItem): NextAction {
  */
 export function nextActionOf(item: NextActionItem): NextAction | undefined {
   if (item.status === "todo") return startActionOf(item);
-  if (childrenStalled(item)) return { label: "中を確かめる", target: ITEM };
+  if (childrenStalled(item)) return { label: "サブタスクを確認", target: ITEM };
   switch (item.turn) {
     case "pull_request":
       return pullRequestActionOf(item);
     case "post_merge":
-      return inGithub("CI を確かめる", item);
+      return inGithub("CI を確認", item);
     case "report":
-      return { label: "結果を読む", target: ITEM };
+      return { label: "結果を確認", target: ITEM };
     case "question":
-      return { label: "答える", target: ITEM };
+      return { label: "回答する", target: ITEM };
     case "approval":
       return {
-        label: APPROVAL_LABELS.get(item.run?.pauseReason) ?? "変更を確かめる",
+        label: APPROVAL_LABELS.get(item.run?.pauseReason) ?? "変更を確認",
         target: ITEM,
       };
     case "failure":
       return (
         settingsActionOf(item) ?? {
-          label: item.status === "paused" ? "再開する" : "原因を見る",
+          label: item.status === "paused" ? "再開する" : "原因を確認",
           target: ITEM,
         }
       );

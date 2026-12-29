@@ -14,7 +14,7 @@ describe("reviewPostFailureOf", () => {
       reload: true,
       retry: false,
       message:
-        "PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でもう一度レビューできます。",
+        "PR の先頭がレビューしたコミットから動いたので投稿できません。報告は古いコミットについてのものです。「やり直す」でもう一度レビューできます。",
     });
   });
 
@@ -28,7 +28,7 @@ describe("reviewPostFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "このレビューはいま GitHub に投稿できません。",
+      message: "このレビューは、今は GitHub に投稿できません。",
     });
   });
 
@@ -36,7 +36,7 @@ describe("reviewPostFailureOf", () => {
     expect(reviewPostFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
       retry: false,
-      message: "このレビューはいま GitHub に投稿できません。",
+      message: "このレビューは、今は GitHub に投稿できません。",
     });
   });
 
@@ -54,7 +54,7 @@ describe("reviewPostFailureOf", () => {
       expect(reviewPostFailureOf({ ok: false, reason })).toEqual({
         reload: false,
         retry: true,
-        message: "投稿を頼めませんでした。もう一度試してください。",
+        message: "投稿を依頼できませんでした。もう一度試してください。",
       });
     },
   );

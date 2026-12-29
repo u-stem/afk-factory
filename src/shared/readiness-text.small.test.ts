@@ -42,7 +42,7 @@ describe("READINESS_AGENT_NOTES", () => {
   test.each(["not_logged_in", "usage_limited", "timed_out", "failed"] as const)(
     "says that the text was not checked (%s)",
     (agent) => {
-      expect(READINESS_AGENT_NOTES[agent]).toContain("確かめていません");
+      expect(READINESS_AGENT_NOTES[agent]).toContain("確認していません");
     },
   );
 
@@ -51,6 +51,6 @@ describe("READINESS_AGENT_NOTES", () => {
   });
 
   test("asks to check again later when held", () => {
-    expect(READINESS_AGENT_NOTES.held).toContain("もう一度確かめてください");
+    expect(READINESS_AGENT_NOTES.held).toContain("もう一度確認してください");
   });
 });

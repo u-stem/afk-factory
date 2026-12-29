@@ -17,7 +17,7 @@ export const CI_FILES_RELOAD_TEXT = "再読み込み";
 
 /** 画面が見せた後に、止めたコミットが替わっていたときの、エラーのトーストの文。 */
 export const CI_FILES_STALE_MESSAGE =
-  "変更が新しくなりました。もう一度確かめてください。";
+  "変更が新しくなりました。もう一度確認してください。";
 
 /** 畳んだ差分を開くボタンの文。 */
 export const SHOW_DIFF_TEXT = "差分を表示";
@@ -67,7 +67,7 @@ export function changeLabel(change: CiFileEntry["change"]): string {
 }
 
 /**
- * 足した行と消した行の数の、見せる文(`+3 −1`)と読み上げの文(`3行を足し、1行を消しました`)。
+ * 足した行と消した行の数の、見せる文(`+3 −1`)と読み上げの文(`3行を追加し、1行を削除しました`)。
  *
  * 見せる文には `+` と `−` の印を付ける。色だけで示さないため。
  *
@@ -81,7 +81,7 @@ export function lineCounts(
   if (added === null || deleted === null) return undefined;
   return {
     text: `+${added} −${deleted}`,
-    label: `${added}行を足し、${deleted}行を消しました`,
+    label: `${added}行を追加し、${deleted}行を削除しました`,
   };
 }
 

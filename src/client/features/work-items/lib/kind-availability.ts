@@ -194,7 +194,7 @@ export function kindRestrictionParts(
     case "setup_in_progress":
       return [plain("このリポジトリの初期設定がもう進んでいます。")];
     case "config_present":
-      return [plain("設定のファイルがあるので初期設定は要りません。")];
+      return [plain("設定のファイルがあるので初期設定は不要です。")];
     case "invalid":
       return [
         code(CONFIG_PATH),

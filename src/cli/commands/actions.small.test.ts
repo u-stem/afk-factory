@@ -154,7 +154,7 @@ describe("the commands that change the status", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: このタスクはいま保留にできません。",
+        "afkctl: このタスクは、今は保留にできません。",
         "  今の状態: 失敗",
         "",
       ].join("\n"),
@@ -176,7 +176,7 @@ describe("the commands that change the status", () => {
       });
 
       expect(result.stderr.split("\n")[0]).toBe(
-        "afkctl: このタスクはいま保留にできません。",
+        "afkctl: このタスクは、今は保留にできません。",
       );
     },
   );
@@ -307,7 +307,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクはいま再開できません。",
+      "afkctl: このタスクは、今は再開できません。",
     );
   });
 
@@ -333,7 +333,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     const result = await cli(["resume", "31"], routes(runs));
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクはいま再開できません。",
+      "afkctl: このタスクは、今は再開できません。",
     );
   });
 
@@ -344,7 +344,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクはいま再開できません。",
+      "afkctl: このタスクは、今は再開できません。",
     );
   });
 });
@@ -414,7 +414,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクはいま再開できません。",
+      "afkctl: このタスクは、今は再開できません。",
     );
   });
 });
@@ -478,7 +478,7 @@ describe("retry of an item split into children", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "afkctl: サブタスクに分けたタスクはやり直せません。\n  サブタスクをやり直すか、新しいタスクを足してください。\n",
+      "afkctl: サブタスクに分けたタスクはやり直せません。\n  サブタスクをやり直すか、新しいタスクを追加してください。\n",
     ]);
   });
 
@@ -490,7 +490,7 @@ describe("retry of an item split into children", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: AFK-16 「ログインを直す」: サブタスクに分けたタスクはやり直せません。（サブタスクをやり直すか、新しいタスクを足してください。）",
+      "afkctl: AFK-16 「ログインを直す」: サブタスクに分けたタスクはやり直せません。（サブタスクをやり直すか、新しいタスクを追加してください。）",
     );
   });
 });
@@ -565,7 +565,7 @@ describe("the commands that change the status, given several items", () => {
       1,
       "AFK-12 「別のタスク」を保留にしました。\n",
       [
-        "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
+        "afkctl: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
         "保留を解くには: afkctl release 12",
         "afkctl: 2件のうち1件ができませんでした。",
         "",
@@ -584,7 +584,7 @@ describe("the commands that change the status, given several items", () => {
       1,
       "",
       [
-        "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
+        "afkctl: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
         "afkctl: AFK-12 「別のタスク」: 見つかりません。（別の画面で削除されたかもしれません。）",
         "",
       ].join("\n"),
