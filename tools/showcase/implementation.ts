@@ -349,7 +349,15 @@ export async function seedImplementation(
     result: "succeeded",
     costUsd: 1.9,
     changes: {
-      ...prRunChanges({ repository: STORE_WEB, number: 31, seed: "d" }),
+      ...prRunChanges({
+        repository: STORE_WEB,
+        number: 31,
+        seed: "d",
+        summary: {
+          ...SMALL_CHANGE,
+          flags: [{ kind: "tooling_config", count: 1 }],
+        },
+      }),
       mergeCommitSha: SHA("e"),
     },
   });
