@@ -31,7 +31,7 @@ export type LeftoverNotice = {
 // 選べる状態の説明の、書き出し。
 const LEADS = {
   open: "",
-  unreadable: "閉じたかどうかは GitHub で確かめてください。",
+  unreadable: "閉じたかどうかは GitHub で確認してください。",
   close_failed: "もう一度選べます。",
 } as const satisfies Record<Exclude<IssueLeftover["state"], "closing">, string>;
 

@@ -27,7 +27,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "このタスクはいま衝突の解消を頼めません。",
+      message: "このタスクは、今は衝突の解消を依頼できません。",
     });
   });
 
@@ -41,7 +41,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "このタスクはいま衝突の解消を頼めません。",
+      message: "このタスクは、今は衝突の解消を依頼できません。",
     });
   });
 
@@ -51,7 +51,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "このタスクはいま衝突の解消を頼めません。",
+      message: "このタスクは、今は衝突の解消を依頼できません。",
     });
   });
 
@@ -61,7 +61,7 @@ describe("conflictResolutionFailureOf", () => {
       expect(conflictResolutionFailureOf({ ok: false, reason })).toEqual({
         reload: false,
         retry: true,
-        message: "衝突の解消を頼めませんでした。もう一度試してください。",
+        message: "衝突の解消を依頼できませんでした。もう一度試してください。",
       });
     },
   );

@@ -12,7 +12,7 @@ import {
  * タスクの詳細の、PR の衝突の知らせ。「状況」のタブの、GitHub のコメントの受け取りの知らせの下に置く。
  *
  * 題に衝突していることを、下の行にマージできないことと、直し方を出す。
- * 頼めるタスク(`available`)には、説明の下に「衝突の解消を頼む」を置く。
+ * 頼めるタスク(`available`)には、説明の下に「衝突の解消を依頼」を置く。
  * 頼めないタスク(`manual`。初期設定のタスクと、ファクトリーでは解消できない衝突)は、ボタンを置かない。直すのは、GitHub か手元である。
  * 頼んである間と、確認待ちでないときと、衝突していないとき(`notice` が undefined)は、枠を出さない。
  * アイコンは、マージの衝突を表すものにする。色では分けない。
@@ -45,7 +45,7 @@ export function ConflictNotice({
                       <NoticeActionButton
                         control={ask}
                         present={present}
-                        pendingText="頼み中"
+                        pendingText="依頼中"
                       >
                         {PULL_REQUEST_CONFLICT_ASK_LABEL}
                       </NoticeActionButton>

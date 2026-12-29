@@ -357,7 +357,7 @@ describe("fixSection", () => {
         reportOf([finding("q")]),
         finished([{ status: "answered", reply: "r" }]),
       )[1],
-    ).toBe("答えた1件");
+    ).toBe("回答した1件");
   });
 
   test("writes nothing but the first line when every finding was fixed", () => {
@@ -616,7 +616,7 @@ describe("findings resolved by a later fix", () => {
 
   test("counts a resolved finding apart from the not fixed findings", () => {
     expect(fixSection(report, fix, [{ finding: 1, commit: COMMIT }])[1]).toBe(
-      "後の修正で解けた1件、直していない1件、答えた1件",
+      "後の修正で解けた1件、直していない1件、回答した1件",
     );
   });
 
@@ -648,7 +648,7 @@ describe("findings resolved by a later fix", () => {
 
   test("counts a resolved finding in the section without the text", () => {
     expect(fixSectionWithheld(fix, [{ finding: 2, commit: COMMIT }])[1]).toBe(
-      "後の修正で解けた1件、直していない1件、答えた1件",
+      "後の修正で解けた1件、直していない1件、回答した1件",
     );
   });
 });

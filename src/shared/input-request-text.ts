@@ -21,7 +21,7 @@ type InputFailureKind = NonNullable<
 export const INPUT_REQUEST_TEXTS = {
   factsHeading: "ファクトリーが確かめたこと",
   messageHeading: "エージェントが最後に書いた文",
-  messageNote: "エージェントが書いたもので、ファクトリーは確かめていません。",
+  messageNote: "エージェントが書いたもので、ファクトリーは確認していません。",
   messageTruncated: "長いため前の部分を省いています。",
   messageGone: "エージェントの最後の文は残っていません。",
   noteHeading: "補足",

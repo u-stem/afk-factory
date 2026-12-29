@@ -12,7 +12,7 @@ type Cause = PullRequestWait["cause"];
 describe("pullRequestWaitText", () => {
   test("tells that a failed CI waits for a person", () => {
     expect(pullRequestWaitText({ reason: "ci_failed", cause: null })).toBe(
-      "CI: 落ちています。人が動かすまで進みません",
+      "CI: 失敗しています。人が操作するまで進みません",
     );
   });
 
@@ -20,7 +20,7 @@ describe("pullRequestWaitText", () => {
     [
       "review_blocked",
       "auto_run_off",
-      "自動進行が切れているため進みません。入れると進みます",
+      "自動進行が無効のため進みません。有効にすると進みます",
     ],
     ["review_paused", "paused_by_person", "人が一時停止にしました"],
     [
@@ -72,21 +72,21 @@ describe("pullRequestWaitText", () => {
     "tells only that a person must move without a text for the cause: %s, %s",
     (reason, cause, subject) => {
       expect(pullRequestWaitText({ reason, cause })).toBe(
-        `${subject}: 人が動かすまで進みません`,
+        `${subject}: 人が操作するまで進みません`,
       );
     },
   );
 
   // 型にない値を渡すため、応答の JSON から読む。
   test.each([
-    ['{"reason":"new_reason","cause":"no_push"}', "人が動かすまで進みません"],
+    ['{"reason":"new_reason","cause":"no_push"}', "人が操作するまで進みません"],
     [
       '{"reason":"review_blocked","cause":"new_cause"}',
-      "PR のレビュー: 人が動かすまで進みません",
+      "PR のレビュー: 人が操作するまで進みません",
     ],
     [
       '{"reason":"change_request_blocked","cause":"new_cause"}',
-      "修正依頼: 人が動かすまで進みません",
+      "修正依頼: 人が操作するまで進みません",
     ],
   ])("has a text for a value of a newer server: %s", (body, text) => {
     expect(pullRequestWaitText(JSON.parse(body))).toBe(text);

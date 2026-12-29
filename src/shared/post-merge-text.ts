@@ -29,14 +29,14 @@ export const POST_MERGE_WAITING_TEXT = "マージの後の CI を待っていま
 // 詳細の知らせの帯の文。起きたことに、人がすることを添える。
 const BAND_TEXTS = {
   ci_failed:
-    "マージの後の CI が失敗しました。GitHub で確かめてください。CI を流し直して通れば自動で完了になります。待たずに完了にもできます。",
+    "マージの後の CI が失敗しました。GitHub で確認してください。CI を再実行して通れば自動で完了になります。待たずに完了にもできます。",
   ci_pending:
     "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;
 
 // 外したリポジトリのタスクの、失敗の帯の文。見張らないので、自動で完了になるとは言わない。
 const UNWATCHED_FAILURE_BAND_TEXT =
-  "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確かめて完了にしてください。";
+  "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確認して完了にしてください。";
 
 // `afkctl show` の「マージ後」の行の値。主語を持たない短い文である。
 const STATE_VALUES = {

@@ -267,7 +267,7 @@ describe("listSectionsOf", () => {
 
     expect(list.map(({ id, note }) => [id, note])).toEqual([
       ["live", undefined],
-      ["todo", "自動進行が切れているため着手されません"],
+      ["todo", "自動進行が無効のため着手されません"],
     ]);
   });
 });

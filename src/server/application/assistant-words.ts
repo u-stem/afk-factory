@@ -108,7 +108,7 @@ export const PAUSE_WORDS: Readonly<Record<PauseReason, string>> = {
   user: "利用者が止めました",
   factory_stopped: "実行が途切れました",
   usage_limit: "利用の上限に達しました",
-  ci_files_changed: "ワークフローの変更を確かめてください",
+  ci_files_changed: "ワークフローの変更を確認してください",
   requirements_review: "要件の確認を待っています",
   requirements_redo: "要件の書き直しを待っています",
   design_review: "設計の確認を待っています",
@@ -121,7 +121,7 @@ export const CONTINUATION_WAIT_WORDS: Readonly<
 > = {
   held: "更新の準備のため続きはまだ始めません。終わると始めます",
   update_pending:
-    "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+    "新しいバージョンへの更新を待っているため続きはまだ始めません。更新が終わると始めます",
   usage_limited:
     "利用の上限に達しているため続きはまだ始めません。解除されると始めます",
 };
@@ -187,15 +187,15 @@ const ATTENTION_WORDS: Readonly<
   review_backlog: IDLE_WORDS.review_backlog,
   input_needed: "作業が止まり入力を待っています",
   change_request_failed: "修正依頼に対応できませんでした",
-  change_request_answered: "修正依頼に答えました",
+  change_request_answered: "修正依頼に回答しました",
   change_request_declined: "修正依頼を見送りました",
   comment_intake_paused:
-    "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
+    "コメントの受け取りと、衝突と失敗した CI の自動の修正を止めました",
   investigation_reported: "調査の結果が出ました",
   review_reported: "レビューの結果が出ました",
   reply_held: "GitHub への返信を止めました",
   pull_request_conflicting: "PR が既定のブランチと衝突しています",
-  pull_request_ci_failed: "PR の CI が落ちています",
+  pull_request_ci_failed: "PR の CI が失敗しています",
   phone_registered: "デバイスを登録しました",
   internal_error_surge: "内部エラーが急に増えています",
   issue_changed: "元の Issue が変わりました",

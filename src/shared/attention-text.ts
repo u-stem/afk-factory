@@ -76,10 +76,10 @@ const SCHEDULED_CHECK_STOPPED_TITLES = {
 const FIXED_TITLES = {
   input_needed: INPUT_NEEDED_TITLE,
   change_request_failed: "修正依頼に対応できませんでした",
-  change_request_answered: "修正依頼に答えました",
+  change_request_answered: "修正依頼に回答しました",
   change_request_declined: "修正依頼を見送りました",
   comment_intake_paused:
-    "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
+    "コメントの受け取りと、衝突と失敗した CI の自動の修正を止めました",
   reply_held: "GitHub への返信を止めました",
   pull_request_conflicting: PULL_REQUEST_CONFLICT_TITLE,
   investigation_reported: INVESTIGATION_REPORTED_TEXT,

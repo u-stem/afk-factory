@@ -146,13 +146,13 @@ describe("bandFactsOf", () => {
     [
       "review_finding",
       "finding_label_unverified",
-      "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+      "レビューのラベルを確認しています。確認が終わると修正を始めます",
     ],
     ["screen", "held", "更新の準備のためまだ始めません。終わると始めます"],
     [
       "screen",
       "update_pending",
-      "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+      "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
     ],
     ["screen", null, "実行の枠が空いたら修正を始めます"],
   ] as const)(
@@ -432,7 +432,7 @@ describe("the band of an item that waits to go on", () => {
     [
       "an update",
       "update_pending",
-      "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+      "新しいバージョンへの更新を待っているため続きはまだ始めません。更新が終わると始めます",
     ],
   ])("tells that it waits for %s", (_case, continuationWait, text) => {
     const item = bandItem({

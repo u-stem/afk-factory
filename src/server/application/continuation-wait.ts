@@ -22,7 +22,7 @@ const WAIT_OF_STOP = {
  *
  * - `usage_limited`: 利用の上限に達していて、解除を待っている
  * - `held`: 更新の準備などのために、着手を止めている
- * - `update_pending`: 新しい版への更新を待っていて、新しい作業を始めない
+ * - `update_pending`: 新しいバージョンへの更新を待っていて、新しい作業を始めない
  */
 export type ContinuationWait = NonNullable<
   (typeof WAIT_OF_STOP)[keyof typeof WAIT_OF_STOP]

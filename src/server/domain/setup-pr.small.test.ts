@@ -24,7 +24,7 @@ describe("setupPrNotice", () => {
 
   test("says that the notes are the explanation of the agent and are not verified", () => {
     expect(setupPrNotice(false).split("\n")[1]).toBe(
-      "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確かめていません。",
+      "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
     );
   });
 

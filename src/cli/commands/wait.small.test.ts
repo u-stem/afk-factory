@@ -883,7 +883,7 @@ describe("afkctl wait --for checkable", () => {
       { status: "awaiting_children" },
     ],
     [
-      "修正依頼: レビューのラベルが今も付いているか確かめられないためまだ始めません",
+      "修正依頼: レビューのラベルが今も付いているか確認できないためまだ始めません",
       HANDED_OFF,
     ],
     [

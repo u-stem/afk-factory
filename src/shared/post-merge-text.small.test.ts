@@ -23,7 +23,7 @@ describe("postMergeBandText", () => {
   test.each([
     [
       "ci_failed",
-      "マージの後の CI が失敗しました。GitHub で確かめてください。CI を流し直して通れば自動で完了になります。待たずに完了にもできます。",
+      "マージの後の CI が失敗しました。GitHub で確認してください。CI を再実行して通れば自動で完了になります。待たずに完了にもできます。",
     ],
     [
       "ci_pending",
@@ -35,7 +35,7 @@ describe("postMergeBandText", () => {
 
   test("does not promise to finish by itself when the failed CI is not watched", () => {
     expect(postMergeBandText("ci_failed", true)).toBe(
-      "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確かめて完了にしてください。",
+      "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確認して完了にしてください。",
     );
   });
 });

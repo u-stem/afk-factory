@@ -1063,12 +1063,12 @@ describe("renderMetrics of the model calls", () => {
       "claude-opus-4-8   記録なし         4     1  $1.00",
       "claude-haiku-4-5  medium          30     0      —",
       "モデル名なし      記録なし         2     0  $0.00",
-      "そのほか12件      —               40     2  $0.50",
+      "その他12件        —               40     2  $0.50",
     ]);
   });
 
   test("writes no row of others when nothing was folded", () => {
-    expect(modelBlock({ others: null }).join("\n")).not.toContain("そのほか");
+    expect(modelBlock({ others: null }).join("\n")).not.toContain("その他");
   });
 
   test("writes a dash for the cost of the others without a cost", () => {
@@ -1411,7 +1411,7 @@ describe("renderMetrics by the aspect", () => {
   test("tells what the columns are, what was dropped and how many audits were counted", () => {
     expect(tableOf().slice(0, 4)).toEqual([
       "  「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
-      "  まとめ役が確かめたレビューは3件で、落とした指摘は3件です。",
+      "  まとめ役が確認したレビューは3件で、落とした指摘は3件です。",
       "  - impactが1件、uiが2件",
       "  数えた監査は9件です。",
     ]);
@@ -1438,7 +1438,7 @@ describe("renderMetrics by the aspect", () => {
 
     expect(tableOf({ ...byAspect, dropped: droppedOf(0) }).slice(1, 3)).toEqual(
       [
-        "  まとめ役が確かめたレビューは999件で、落とした指摘は0件です。",
+        "  まとめ役が確認したレビューは999件で、落とした指摘は0件です。",
         "  数えた監査は9件です。",
       ],
     );
@@ -1529,8 +1529,8 @@ describe("renderMetrics of the failures", () => {
       "",
       "  内部エラーの場所と種類  件数",
       "  GitHub: gh_network      10件",
-      "  API: そのほかの種類      3件",
-      "  そのほか（1種類）        1件",
+      "  API: その他の種類        3件",
+      "  その他（1種類）          1件",
     ]);
   });
 

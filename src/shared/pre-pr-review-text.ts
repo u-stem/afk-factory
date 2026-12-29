@@ -15,7 +15,7 @@ export const PRE_PR_UNCONFIRMED_LABEL = "未確認の懸念";
 export const PRE_PR_FINDING_REPLY_LABELS = {
   fixed: "直した内容",
   unfixed: "直せなかった理由",
-  unconfirmed: "確かめられなかった理由",
+  unconfirmed: "確認できなかった理由",
 } as const;
 
 /** PR 前のレビューの指摘を直した結果。記録に、直しの記録がなければ null。 */
@@ -53,9 +53,9 @@ export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
  * 理由が増えたら、型検査が言葉を足すまで通らない。
  */
 const FORCED_TEXTS = {
-  caution: "注意が必要な変更を含むため対象（設定は切）",
-  size: "変更が大きいため対象（設定は切）",
-  requirements: "受け入れ条件があるため対象（設定は切）",
+  caution: "注意が必要な変更を含むため対象（設定は無効）",
+  size: "変更が大きいため対象（設定は無効）",
+  requirements: "受け入れ条件があるため対象（設定は無効）",
 } as const satisfies Record<
   NonNullable<PrePrReviewView["forcedReason"]>,
   string
@@ -93,7 +93,7 @@ const FIX_REASON_TEXTS = {
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_answer: "決まった形の答えが得られなかったため",
-  not_committed: "直したと答えたが、コミットがなかったため",
+  not_committed: "直したと回答したが、コミットがなかったため",
   verification_failed: "直そうとしたが、検証が通らなかったため",
   ci_files: "直しが CI のファイルを変えたため",
   leak: "直しのコミットに秘密の値があったか、走査できなかったため",
@@ -143,7 +143,7 @@ export function prePrFixCountText(fix: PrePrFixInput): string | null {
   const parts = [
     ["直した", count(["fixed"])],
     ["直していない", count(["declined", "unconfirmed", "unfixed"])],
-    ["答えた", count(["answered"])],
+    ["回答した", count(["answered"])],
   ] as const;
   const said = parts
     .filter(([, number]) => number > 0)

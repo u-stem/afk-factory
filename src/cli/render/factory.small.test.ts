@@ -45,7 +45,7 @@ const GATE_REVIEW = {
   reason: "design_review",
   workItemId: "w2",
   workItemNumber: 1,
-  title: "設計を確かめる",
+  title: "設計を確認",
 } as const;
 
 const CI_REVIEW = {
@@ -164,7 +164,7 @@ describe("renderStatus", () => {
 
   test("says that nothing starts while auto run is off and the factory rests", () => {
     expect(render(factory())[2]).toBe(
-      "  休んでいます  自動進行が切れているため着手されません",
+      "  休んでいます  自動進行が無効のため着手されません",
     );
   });
 
@@ -324,7 +324,7 @@ describe("renderStatus: what needs the user", () => {
       "    gh にログインしてください",
       "    自動進行が止まっています",
       "",
-      "    ワークフローの変更を確かめてください",
+      "    ワークフローの変更を確認してください",
       "    AFK-1 ワークフローを直す",
       "",
     ]);
@@ -334,7 +334,7 @@ describe("renderStatus: what needs the user", () => {
     const lines = render(needing, { ...PLAIN, style: createStyle(true) });
 
     expect(lines.slice(8, 10)).toEqual([
-      "    ワークフローの変更を確かめてください",
+      "    ワークフローの変更を確認してください",
       "    \u001b[2mAFK-1 ワークフローを直す\u001b[22m",
     ]);
   });

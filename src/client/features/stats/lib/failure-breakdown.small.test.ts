@@ -118,7 +118,7 @@ describe("internalErrorBox", () => {
   test("lists the places and kinds as shares of the errors", () => {
     expect(shownOf(internalErrorBox(FAILED, NOW).rows)).toEqual([
       ["GitHub: gh_network", "8件", 80],
-      ["そのほか（2種類）", "2件", 20],
+      ["その他（2種類）", "2件", 20],
     ]);
   });
 
@@ -127,7 +127,7 @@ describe("internalErrorBox", () => {
       internalErrorBox(FAILED, NOW)
         .rows.filter((row) => row.subdued === true)
         .map(({ label }) => label),
-    ).toEqual(["そのほか（2種類）"]);
+    ).toEqual(["その他（2種類）"]);
   });
 
   test("says since when there was no error", () => {

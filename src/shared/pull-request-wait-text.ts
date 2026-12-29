@@ -19,7 +19,7 @@ const CHANGE_REQUEST = "修正依頼";
 const CI = "CI";
 
 // 落ちた CI の文。理由は、人の出番と、詳細の「CI の失敗」が言う。
-const CI_FAILED_TEXT = "落ちています。人が動かすまで進みません";
+const CI_FAILED_TEXT = "失敗しています。人が操作するまで進みません";
 
 // 待っているものの呼び名。理由を足したときの漏れは、型が断る。
 const SUBJECTS = {
@@ -49,7 +49,7 @@ const SUBJECTS = {
 // 人を待つレビューの理由にならないもの(修正依頼だけを止めるものと、ひとりでに解けるもの)は、null にする。
 // 止めているものを足したときの漏れは、型が断る。
 const REVIEW_CAUSE_TEXTS = {
-  auto_run_off: "自動進行が切れているため進みません。入れると進みます",
+  auto_run_off: "自動進行が無効のため進みません。有効にすると進みます",
   paused_by_person: "人が一時停止にしました",
   resume_needed: "一時停止しています。「再開」を押すまで続きません",
   answer_needed: "質問への答えを待っています",
@@ -66,7 +66,7 @@ const REVIEW_CAUSE_TEXTS = {
 } as const satisfies Record<Exclude<Cause, StartBlocker>, string | null>;
 
 // 待っているものか、止めているものを読めないとき(知らない値を返す新しいサーバーなど)の文。
-const UNKNOWN_CAUSE_TEXT = "人が動かすまで進みません";
+const UNKNOWN_CAUSE_TEXT = "人が操作するまで進みません";
 
 function isStartBlocker(cause: Cause): cause is StartBlocker {
   return Object.hasOwn(START_BLOCKER_LABELS, cause);

@@ -13,7 +13,7 @@ type Decider = Extract<
  */
 export const LEFTOVER_STATE_TITLES = {
   open: "PR をマージした後も、元の Issue が開いたままです",
-  unreadable: "元の Issue の状態を、今は確かめられません",
+  unreadable: "元の Issue の状態を、今は確認できません",
   closing: "元の Issue をこれから閉じます",
   close_failed: "元の Issue は閉じられませんでした",
 } as const satisfies Record<State, string>;
@@ -21,7 +21,7 @@ export const LEFTOVER_STATE_TITLES = {
 /** 一覧の行で、マージの後に残った元の Issue の状態を言う、短い言葉。 */
 export const LEFTOVER_STATE_LABELS = {
   open: "開いたまま",
-  unreadable: "確かめられません",
+  unreadable: "確認できません",
   closing: "閉じる予定",
   close_failed: "閉じられませんでした",
 } as const satisfies Record<State, string>;
@@ -43,6 +43,6 @@ export const OMISSION_DECIDER_TEXTS = {
  * @param omissions 入れなかった部分。
  */
 export function omissionCountText(omissions: Omissions): string {
-  if (omissions.kind === "unknown") return "確かめられません";
+  if (omissions.kind === "unknown") return "確認できません";
   return omissions.parts.length === 0 ? "なし" : `${omissions.parts.length}件`;
 }

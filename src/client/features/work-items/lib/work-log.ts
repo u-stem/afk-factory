@@ -12,7 +12,7 @@ export const WORK_LOG_TEXTS = {
   omitted: "（途中を省いています）",
   nonText: "文でない中身は省いています。",
   tooLong: "長いため表示できる部分がありません。",
-  unnamedTool: "名前を読めない道具",
+  unnamedTool: "名前を読み取れないツール",
   noOutput: "出力はありません。",
   noResult: "結果はありません。",
   pending: "結果待ち",

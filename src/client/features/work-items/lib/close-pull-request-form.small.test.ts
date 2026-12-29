@@ -35,7 +35,7 @@ describe("closePullRequestFailureOf", () => {
     [
       "an item that cannot be closed or a pull request that ended",
       { ok: false, reason: "conflict", conflict: "refused" },
-      "このタスクはいま PR を閉じてやり直せません。",
+      "このタスクは、今は PR を閉じてやり直せません。",
     ],
     [
       "an item that is gone",
@@ -50,7 +50,7 @@ describe("closePullRequestFailureOf", () => {
     [
       "a pull request that gh did not finish closing",
       { ok: false, reason: "close_unconfirmed" },
-      "PR を閉じられたか確かめられませんでした。GitHub で PR を確かめてください。タスクは変えていません。",
+      "PR を閉じられたか確認できませんでした。GitHub で PR を確認してください。タスクは変えていません。",
     ],
   ])("says it inline for %s", (_case, failure, message) => {
     expect(closePullRequestFailureOf("retry", failure)).toMatchObject({
@@ -106,7 +106,7 @@ describe("closePullRequestFailureOf", () => {
     ).toEqual({
       place: "toast",
       message:
-        "このタスクの PR は確かめたものから変わっています。何も閉じていません。「やり直す」を押し直して今の PR を確かめてください。",
+        "このタスクの PR は、確認したときから変わっています。何も閉じていません。「やり直す」を押し直して今の PR を確認してください。",
       reload: true,
     });
   });
@@ -123,7 +123,7 @@ describe("closePullRequestFailureOf", () => {
       ).toEqual({
         place: "inline",
         message:
-          "更新の準備のため、いまは PR を閉じられません。何も変えていません。しばらくしてからもう一度試してください。",
+          "更新の準備のため、今は PR を閉じられません。何も変えていません。しばらくしてからもう一度試してください。",
         reload: false,
       });
     },
@@ -191,7 +191,7 @@ describe("closePullRequestFailureOf for the cancel", () => {
       }),
     ).toEqual({
       place: "inline",
-      message: "このタスクはいま PR を閉じて中止にできません。",
+      message: "このタスクは、今は PR を閉じて中止にできません。",
       reload: true,
     });
   });
@@ -206,7 +206,7 @@ describe("closePullRequestFailureOf for the cancel", () => {
     ).toEqual({
       place: "toast",
       message:
-        "このタスクの PR は確かめたものから変わっています。何も閉じていません。「中止」を押し直して今の PR を確かめてください。",
+        "このタスクの PR は、確認したときから変わっています。何も閉じていません。「中止」を押し直して今の PR を確認してください。",
       reload: true,
     });
   });
@@ -240,7 +240,7 @@ describe("closePullRequestFailureOf for the cancel", () => {
     [
       "a pull request that gh did not finish closing",
       { ok: false, reason: "close_unconfirmed" },
-      "PR を閉じられたか確かめられませんでした。GitHub で PR を確かめてください。タスクは変えていません。",
+      "PR を閉じられたか確認できませんでした。GitHub で PR を確認してください。タスクは変えていません。",
     ],
   ])("says it inline for %s", (_case, failure, message) => {
     expect(closePullRequestFailureOf("cancel", failure)).toMatchObject({

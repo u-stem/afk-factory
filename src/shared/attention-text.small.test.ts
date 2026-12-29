@@ -126,7 +126,7 @@ describe("attentionText", () => {
         workItemNumber: 1,
         title: "ログインを直す",
       },
-      "ワークフローの変更を確かめてください",
+      "ワークフローの変更を確認してください",
       "ログインを直す",
     ],
     [
@@ -205,7 +205,7 @@ describe("attentionText", () => {
         workItemNumber: 1,
         title: "ログインを直す",
       },
-      "修正依頼に答えました",
+      "修正依頼に回答しました",
       "ログインを直す",
     ],
     [
@@ -229,7 +229,7 @@ describe("attentionText", () => {
         workItemNumber: 1,
         title: "ログインを直す",
       },
-      "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
+      "コメントの受け取りと、衝突と失敗した CI の自動の修正を止めました",
       "ログインを直す",
     ],
     [
@@ -267,7 +267,7 @@ describe("attentionText", () => {
         cause: "pull_request",
         reason: "repair_unsupported",
       },
-      "PR の CI が落ちています。この PR の変更が原因です",
+      "PR の CI が失敗しています。この PR の変更が原因です",
       "ログインを直す",
     ],
     [

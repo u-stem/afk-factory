@@ -5,7 +5,8 @@ import {
 } from "@/shared/action-conflict-text";
 
 // 通信やサーバーの失敗の文。もう一度頼めば通りうるので、読み直さない。
-const TRY_AGAIN_MESSAGE = "投稿を頼めませんでした。もう一度試してください。";
+const TRY_AGAIN_MESSAGE =
+  "投稿を依頼できませんでした。もう一度試してください。";
 
 /**
  * 「GitHub に投稿する」に失敗したときの扱いを決める。

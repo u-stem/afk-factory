@@ -482,7 +482,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(
-        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から足した、機能、不具合、改善のタスクだけです。",
+        "実装の前に: ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。",
       ),
     ]);
   });
@@ -770,7 +770,7 @@ describe("afkctl edit --recording", () => {
       result.code,
       patchBody(result.calls),
       result.stdout.split("\n")[1],
-    ]).toEqual([0, { recording: true }, "録画を残す: 入"]);
+    ]).toEqual([0, { recording: true }, "録画を残す: 有効"]);
   });
 
   test("turns the choice off with --no-recording", async () => {

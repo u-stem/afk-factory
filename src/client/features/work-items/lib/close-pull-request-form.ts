@@ -129,7 +129,7 @@ function conflictFailureOf(
     case "pr_changed":
       return {
         place: "toast",
-        message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して今の PR を確かめてください。`,
+        message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して今の PR を確認してください。`,
         reload: true,
       } as const;
     case "factory_held":

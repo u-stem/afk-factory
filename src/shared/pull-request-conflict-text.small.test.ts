@@ -16,7 +16,7 @@ import {
   resolvesConflictLines,
 } from "@/shared/pull-request-conflict-text";
 
-const ASK = "「衝突の解消を頼む」を押す";
+const ASK = "「衝突の解消を依頼」を押す";
 
 const CONFLICTING = {
   status: "in_review",
@@ -45,7 +45,7 @@ describe("the texts of a conflicting pull request", () => {
   });
 
   test("names the operation that asks for the resolution", () => {
-    expect(PULL_REQUEST_CONFLICT_ASK_LABEL).toBe("衝突の解消を頼む");
+    expect(PULL_REQUEST_CONFLICT_ASK_LABEL).toBe("衝突の解消を依頼");
   });
 });
 
@@ -184,7 +184,7 @@ describe("pullRequestConflictNotice", () => {
 
   test("tells how to ask for the resolution with the operation it is given", () => {
     expect(pullRequestConflictNotice(CONFLICTING, ASK)?.detail).toBe(
-      "このままではマージできません。「衝突の解消を頼む」を押すとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
+      "このままではマージできません。「衝突の解消を依頼」を押すとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub かローカルで解消して push することもできます。",
     );
   });
 
@@ -272,7 +272,7 @@ describe("pullRequestConflictNotice", () => {
 
     test("says that the queued resolution does not start now, and what asking does", () => {
       expect(pullRequestConflictNotice(WAITING, ASK)?.detail).toBe(
-        "このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を頼む」を押すと実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。",
+        "このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を依頼」を押すと実行の枠が空いたときに始めます。GitHub かローカルで解消して push することもできます。",
       );
     });
 
@@ -286,9 +286,9 @@ describe("pullRequestConflictNotice", () => {
       ["repository_busy", "同じリポジトリの作業が終わったときに始めます。"],
       ["pull_request_busy", "この PR の別の作業が終わったときに始めます。"],
       ["held", "更新の準備が終わったときに始めます。"],
-      ["update_pending", "新しい版への更新が終わったときに始めます。"],
+      ["update_pending", "新しいバージョンへの更新が終わったときに始めます。"],
       // 表にない値は、新しいサーバーの知らない値と同じに扱う。
-      ["auto_run_off", "あなたが頼んだ依頼になります。"],
+      ["auto_run_off", "あなたの依頼として扱います。"],
     ] as const)(
       "says when the resolution starts after asking, while %s stops it",
       (cause, sentence) => {
@@ -304,7 +304,7 @@ describe("pullRequestConflictNotice", () => {
         );
 
         expect(notice?.detail).toBe(
-          `このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を頼む」を押すと${sentence}GitHub か手元で解消して push することもできます。`,
+          `このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を依頼」を押すと${sentence}GitHub かローカルで解消して push することもできます。`,
         );
       },
     );
@@ -332,7 +332,7 @@ describe("pullRequestConflictNotice", () => {
 
     expect([notice?.resolution, notice?.detail]).toEqual([
       "manual",
-      "このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。",
+      "このままではマージできません。GitHub かローカルで衝突を解消して PR のブランチに push してください。解消すると、次に PR を確認したときにこの知らせが消えます。",
     ]);
   });
 
@@ -344,7 +344,7 @@ describe("pullRequestConflictNotice", () => {
 
     expect([notice?.resolution, notice?.detail]).toEqual([
       "manual",
-      "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。",
+      "ファクトリーでは解消できない種類の衝突です。GitHub かローカルで衝突を解消して PR のブランチに push してください。",
     ]);
   });
 

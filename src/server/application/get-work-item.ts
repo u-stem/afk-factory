@@ -182,7 +182,7 @@ export type WorkItemDetail = WorkItem & {
       /** 依頼の修正が終わった後に、レビューが始まりうるか(`reviewMayRunAfterFix`)。 */
       readonly reviewMayFollow: boolean;
     };
-    /** 人が「衝突の解消を頼む」で頼み直しても、止めているものと、それを解く側(`PullRequestWaits.askedWaitOf`)。枠を待つだけなら null。画面と CLI の衝突の知らせが、いつ始まるかの文を選ぶのに使う。MCP の入口には出さない。 */
+    /** 人が「衝突の解消を依頼」で頼み直しても、止めているものと、それを解く側(`PullRequestWaits.askedWaitOf`)。枠を待つだけなら null。画面と CLI の衝突の知らせが、いつ始まるかの文を選ぶのに使う。MCP の入口には出さない。 */
     readonly askedWait: PullRequestWaitStop | null;
   } | null;
   /**

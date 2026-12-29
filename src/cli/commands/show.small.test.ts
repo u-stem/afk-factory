@@ -77,7 +77,7 @@ describe("afkctl show", () => {
   });
 
   test.each([
-    ["on", true, "  録画を残す  入"],
+    ["on", true, "  録画を残す  有効"],
     ["off", false, undefined],
   ])(
     "shows the choice to keep a recording when it is %s",

@@ -91,7 +91,7 @@ describe("nextStepText", () => {
       ["held", "更新の準備のためまだ始めません。終わると始めます"],
       [
         "update_pending",
-        "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+        "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
       ],
     ] as const)(
       "says that the fix waits for the update instead of that it starts (%s)",

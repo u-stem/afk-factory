@@ -46,7 +46,7 @@ export const PR_NOTE_GUIDANCE = [
 export function setupPrNotice(addedClaudeMd: boolean): string {
   return [
     "この PR はエージェントが書いた初期設定です。マージの前に次の点を確かめてください。",
-    "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確かめていません。",
+    "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
     "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで流します。",
     ...(addedClaudeMd
       ? [

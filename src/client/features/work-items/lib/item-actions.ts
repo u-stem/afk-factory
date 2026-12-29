@@ -427,7 +427,7 @@ export function canceledMessage(title: string): QuotedMessage {
 }
 
 /** 修正の実行を中止したときのトーストの文。元に戻す操作はないので、やめたことだけを伝える。 */
-export const CANCELED_REVISION_MESSAGE = "修正をやめました";
+export const CANCELED_REVISION_MESSAGE = "修正を中止しました";
 
 /**
  * 中止を元に戻すのに失敗したときの扱いを決める。

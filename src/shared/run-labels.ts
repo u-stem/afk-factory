@@ -377,18 +377,18 @@ const REVISION_ROW_TEXTS = {
 const REVISION_NOTICE_TEXTS = {
   queued: "実行の枠が空いたら修正を始めます",
   waiting_auto_run:
-    "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
+    "自動進行が無効のためまだ始めません。自動進行を有効にするか、画面から修正依頼か質問を追加すると始めます",
   waiting_resolution: "ファクトリーが並べた衝突の解消は今は始まりません",
   waiting_review:
     "PR のレビューの指摘の扱いが決まるのを待っています。決まると CI の修正を始めます",
   waiting_finding_off:
-    "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+    "設定の「指摘の自動修正」が無効のためまだ始めません。有効にすると始めます",
   waiting_finding_review_off:
-    "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
+    "設定の「PR のレビュー」が無効のためまだ始めません。有効にすると始めます",
   waiting_finding_label:
-    "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+    "レビューのラベルが今も付いているか確認できないためまだ始めません。ラベルを付け直すと、もう一度確認して始めます",
   waiting_finding_check:
-    "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+    "レビューのラベルを確認しています。確認が終わると修正を始めます",
   waiting_access:
     "リポジトリを使えないためまだ始めません。使えるようになると始めます",
   waiting_usage_threshold:
@@ -399,7 +399,7 @@ const REVISION_NOTICE_TEXTS = {
   waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
   waiting_hold: "更新の準備のためまだ始めません。終わると始めます",
   waiting_update:
-    "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+    "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
   failed: "修正できませんでした。PR は依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -586,7 +586,7 @@ export function continuationWaitText(
     case "held":
       return `更新の準備のため${subject}はまだ始めません。終わると始めます`;
     case "update_pending":
-      return `新しい版への更新を待っているため${subject}はまだ始めません。更新が終わると始めます`;
+      return `新しいバージョンへの更新を待っているため${subject}はまだ始めません。更新が終わると始めます`;
     case "usage_limited":
       return `利用の上限に達しているため${subject}はまだ始めません。解除されると始めます`;
     case "repository_denied":
@@ -1107,7 +1107,7 @@ const FINDING_FIX_WAIT_NOTICE_TEXTS = {
   fix_update_hold:
     "更新の準備のため指摘を直す修正はまだ始めません。終わると始めます。",
   fix_update_pending:
-    "新しい版への更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
+    "新しいバージョンへの更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
   fix_usage_threshold: `${USAGE_THRESHOLD_WAIT_TEXT}。指摘を直す修正は、そのあとで始めます。`,
   fix_usage_limit: `${USAGE_LIMIT_REACHED_TEXT}。指摘を直す修正は、解けたら始めます。`,
   fix_running: "指摘を直す修正を実行しています。",

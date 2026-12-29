@@ -132,7 +132,7 @@ describe("prePrReviewResultWithNote", () => {
         ...reviewed([finding("must")]),
         forcedReason: "caution",
       }),
-    ).toBe("指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は無効）");
   });
 });
 
@@ -143,7 +143,7 @@ describe("prePrReviewResultWithNote for the requirements", () => {
         ...reviewed([finding("must")]),
         forcedReason: "requirements",
       }),
-    ).toBe("指摘1件（MUST 1） · 受け入れ条件があるため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 受け入れ条件があるため対象（設定は無効）");
   });
 
   test("adds the reason to a review that the size forced", () => {
@@ -152,7 +152,7 @@ describe("prePrReviewResultWithNote for the requirements", () => {
         ...reviewed([finding("must")]),
         forcedReason: "size",
       }),
-    ).toBe("指摘1件（MUST 1） · 変更が大きいため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 変更が大きいため対象（設定は無効）");
   });
 });
 
@@ -165,7 +165,7 @@ describe("prePrReviewLine", () => {
 
   test("says after the result that the risk made the change a target although the setting was off", () => {
     expect(prePrReviewLine({ ...reviewed([]), forcedReason: "caution" })).toBe(
-      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は切）",
+      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は無効）",
     );
   });
 });
@@ -235,7 +235,7 @@ describe("prePrFixCountText", () => {
           { status: "answered", reply: "b" },
         ]),
       ),
-    ).toBe("直した1件、答えた1件");
+    ).toBe("直した1件、回答した1件");
   });
 });
 
@@ -312,7 +312,7 @@ describe("the line of a review that was fixed", () => {
         fix: fixOf([{ status: "fixed", reply: "a" }]),
       }),
     ).toBe(
-      "PR 前のレビュー: 指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は切） · 直した1件",
+      "PR 前のレビュー: 指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は無効） · 直した1件",
     );
   });
 });

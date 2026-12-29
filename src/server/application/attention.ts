@@ -195,7 +195,7 @@ export type Attention =
       readonly key: string;
       /**
        * 確認待ちのタスクの PR が、既定のブランチと衝突している。このままではマージできない。
-       * 解くには、衝突の解消を頼む(画面か `afkctl resolve-conflict`)か、GitHub か手元で衝突を解消して、PR のブランチに push する。
+       * 解くには、衝突の解消を頼む(画面か `afkctl resolve-conflict`)か、GitHub かローカルで衝突を解消して、PR のブランチに push する。
        */
       readonly kind: "pull_request_conflicting";
       readonly workItemId: string;

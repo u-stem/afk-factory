@@ -14,7 +14,7 @@ describe("rereviewFailureOf", () => {
       reload: true,
       retry: false,
       message:
-        "PR の先頭が修正の push したコミットから動いたので再レビューを頼めません。",
+        "PR の先頭が修正の push したコミットから動いたので再レビューを依頼できません。",
     });
   });
 
@@ -22,7 +22,7 @@ describe("rereviewFailureOf", () => {
     expect(rereviewFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
       retry: false,
-      message: "このタスクはいま再レビューを頼めません。",
+      message: "このタスクは、今は再レビューを依頼できません。",
     });
   });
 
@@ -40,7 +40,7 @@ describe("rereviewFailureOf", () => {
       expect(rereviewFailureOf({ ok: false, reason })).toEqual({
         reload: false,
         retry: true,
-        message: "再レビューを頼めませんでした。もう一度試してください。",
+        message: "再レビューを依頼できませんでした。もう一度試してください。",
       });
     },
   );

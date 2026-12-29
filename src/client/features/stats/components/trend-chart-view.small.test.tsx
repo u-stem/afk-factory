@@ -100,7 +100,7 @@ describe("TrendChartView of bars", () => {
   });
 
   test("explains the two tones in a legend", () => {
-    expect(render(SERIES)).toContain("そのほかの終わった PR");
+    expect(render(SERIES)).toContain("その他の終わった PR");
   });
 
   test("shows the legend of bars", () => {

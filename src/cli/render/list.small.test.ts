@@ -546,7 +546,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: false, updatePending: null },
       })[0],
-    ).toBe("着手待ち 1  自動進行が切れているため着手されません");
+    ).toBe("着手待ち 1  自動進行が無効のため着手されません");
   });
 
   test("says nothing starts at the work in progress when only its next part waits", () => {
@@ -569,7 +569,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: false, updatePending: null },
       })[0],
-    ).toBe("進行中 1  自動進行が切れているため着手されません");
+    ).toBe("進行中 1  自動進行が無効のため着手されません");
   });
 
   test("keeps the usual note of the queue while auto-run is on", () => {

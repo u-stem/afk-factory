@@ -30,7 +30,7 @@ describe("omissionCountText", () => {
       "1件",
     ],
     ["that nothing was left out", { kind: "listed", parts: [] }, "なし"],
-    ["that the parts are unknown", { kind: "unknown" }, "確かめられません"],
+    ["that the parts are unknown", { kind: "unknown" }, "確認できません"],
   ] as const)("tells %s", (_case, omissions, expected) => {
     expect(omissionCountText(omissions)).toBe(expected);
   });

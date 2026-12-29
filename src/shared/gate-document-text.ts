@@ -74,7 +74,7 @@ export const GATE_DOCUMENT_TEXTS = {
       "直してほしい点を書くと、その点を踏まえて要件を書き直します。書き直した要件も、承認するまで実装には進みません。",
     waitingText: "要件の確認を待っています",
     redoWaitingText: "要件の書き直しを待っています",
-    staleMessage: "要件が新しくなりました。もう一度確かめてください。",
+    staleMessage: "要件が新しくなりました。もう一度確認してください。",
     redoStale: "この要件はもうやり直せません。画面を読み直しました。",
     redoWorktreeMissing:
       "作業のフォルダが見つからないため、要件を書き直せません。中止してやり直してください。",
@@ -99,7 +99,7 @@ export const GATE_DOCUMENT_TEXTS = {
       "直してほしい点を書くと、その点を踏まえて設計を書き直します。書き直した設計も、承認するまで実装には進みません。",
     waitingText: "設計の確認を待っています",
     redoWaitingText: "設計の書き直しを待っています",
-    staleMessage: "設計が新しくなりました。もう一度確かめてください。",
+    staleMessage: "設計が新しくなりました。もう一度確認してください。",
     redoStale: "この設計はもうやり直せません。画面を読み直しました。",
     redoWorktreeMissing:
       "作業のフォルダが見つからないため、設計を書き直せません。中止してやり直してください。",
@@ -148,7 +148,7 @@ export const GATE_WARNING_TEXTS = {
   leftMust: (count: number): string =>
     `直していない MUST の反論が${count}件あります。`,
   unreadableRefutation:
-    "反証の記録を読み込めず、反論が残っているかを確かめられません。",
+    "反証の記録を読み込めず、反論が残っているかを確認できません。",
   hardToUndo: "戻しにくい変更を含みます。",
   judgedHardToUndo:
     "着手の前に、戻しにくい変更と判断しました。設計に「移行と戻し方」の節はありません。",
@@ -179,7 +179,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
   description:
     "直してほしい点を書くと、その点を踏まえて要件を書き直します。要件を承認した後に、設計も書き直します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
   combinedDescription:
-    "直してほしい点を書くと、その点を踏まえて要件を書き直し、続けて設計も書き直します。書き直した要件と設計は、まとめて確かめます。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
+    "直してほしい点を書くと、その点を踏まえて要件を書き直し、続けて設計も書き直します。書き直した要件と設計は、まとめて確認します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
   stale: "要件からのやり直しは、もうできません。画面を読み直しました。",
   worktreeMissing:
     "作業のフォルダが見つからないため、要件と設計を書き直せません。中止してやり直してください。",
@@ -261,7 +261,7 @@ export const DESIGN_SPLIT_TEXTS = {
   approveLabel: "分けて進める",
   approvalHint: "承認は、画面の「分けて進める」で行います",
   splitEffect: (count: number): string =>
-    `サブタスクを${count}件足し、このタスクはすべての完了を待ちます。`,
+    `サブタスクを${count}件追加し、このタスクはすべての完了を待ちます。`,
   approvalEffect: (count: number): string =>
     `承認すると、${DESIGN_SPLIT_TEXTS.splitEffect(count)}`,
 } as const;

@@ -718,7 +718,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(-4)).toEqual([
         "  1. MARK-must-title",
-        "  MUST · 方針 · 答えなし",
+        "  MUST · 方針 · 回答なし",
         "  │ MARK-must-body",
         "  証拠: src/MARK-list.ts:12、受け入れ条件 3",
       ]);
@@ -1143,7 +1143,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 注意が必要な変更を含むため対象（設定は切） · $0.75",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 注意が必要な変更を含むため対象（設定は無効） · $0.75",
       );
     });
 
@@ -1160,7 +1160,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 受け入れ条件があるため対象（設定は切） · $0.75",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 受け入れ条件があるため対象（設定は無効） · $0.75",
       );
     });
 
@@ -3606,22 +3606,22 @@ describe("renderDetail", () => {
       [
         "finding_off",
         FINDING,
-        "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+        "設定の「指摘の自動修正」が無効のためまだ始めません。有効にすると始めます",
       ],
       [
         "finding_review_off",
         FINDING,
-        "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
+        "設定の「PR のレビュー」が無効のためまだ始めません。有効にすると始めます",
       ],
       [
         "finding_label_gone",
         FINDING,
-        "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+        "レビューのラベルが今も付いているか確認できないためまだ始めません。ラベルを付け直すと、もう一度確認して始めます",
       ],
       [
         "finding_label_unverified",
         FINDING,
-        "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+        "レビューのラベルを確認しています。確認が終わると修正を始めます",
       ],
       [
         "usage_threshold",
@@ -3641,7 +3641,7 @@ describe("renderDetail", () => {
       [
         "auto_run_off",
         COMMENT,
-        "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
+        "自動進行が無効のためまだ始めません。自動進行を有効にするか、画面から修正依頼か質問を追加すると始めます",
       ],
       [
         "repository_unavailable",
@@ -3652,7 +3652,7 @@ describe("renderDetail", () => {
       [
         "update_pending",
         TYPED,
-        "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+        "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
       ],
       [
         "repository_busy",
@@ -3900,7 +3900,7 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain(
-        "  （エージェントが書いたもので、ファクトリーは確かめていません。）",
+        "  （エージェントが書いたもので、ファクトリーは確認していません。）",
       );
     });
 
@@ -4020,7 +4020,7 @@ describe("renderDetail", () => {
         continuationWait: "update_pending" as const,
       };
       const text =
-        "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます";
+        "新しいバージョンへの更新を待っているため続きはまだ始めません。更新が終わると始めます";
 
       const lines = show(item, [STOPPED], [], PLAIN);
 
@@ -4190,7 +4190,7 @@ describe("renderDetail", () => {
         [],
         PLAIN,
       );
-      const start = lines.indexOf("PR の CI が落ちています");
+      const start = lines.indexOf("PR の CI が失敗しています");
 
       expect(start).toBeGreaterThan(-1);
       expect(lines[start + 1]).toStartWith("  先頭のコミットは abcdef0 です。");
@@ -4224,7 +4224,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  このままではマージできません。「afkctl resolve-conflict 16」を実行するとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
+        "  このままではマージできません。「afkctl resolve-conflict 16」を実行するとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub かローカルで解消して push することもできます。",
       );
     });
 
@@ -4338,7 +4338,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。",
+        "  ファクトリーでは解消できない種類の衝突です。GitHub かローカルで衝突を解消して PR のブランチに push してください。",
       );
     });
 
@@ -4355,7 +4355,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。",
+        "  このままではマージできません。GitHub かローカルで衝突を解消して PR のブランチに push してください。解消すると、次に PR を確認したときにこの知らせが消えます。",
       );
     });
 
@@ -4894,7 +4894,7 @@ describe("the source Issue that is left after the merge", () => {
   });
 
   test.each([
-    ["unreadable", "元の Issue の状態を、今は確かめられません。"],
+    ["unreadable", "元の Issue の状態を、今は確認できません。"],
     ["closing", "元の Issue をこれから閉じます。"],
     ["close_failed", "元の Issue は閉じられませんでした。"],
   ] as const)("tells the state %s", (state, text) => {
@@ -4915,7 +4915,7 @@ describe("the source Issue that is left after the merge", () => {
         .slice(-4, -2)
         .map((line) => line.trim()),
     ).toEqual([
-      "PR に入れなかった部分: 確かめられません",
+      "PR に入れなかった部分: 確認できません",
       "PR の本文で確かめてください: https://github.com/acme/web/pull/12",
     ]);
   });
@@ -4925,7 +4925,7 @@ describe("the source Issue that is left after the merge", () => {
       sectionOf({ omissions: { kind: "unknown" }, pullRequestUrl: null })
         .at(-3)
         ?.trim(),
-    ).toBe("PR に入れなかった部分: 確かめられません");
+    ).toBe("PR に入れなかった部分: 確認できません");
   });
 
   test("does not print the text that the agent wrote outside a terminal", () => {

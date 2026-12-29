@@ -65,7 +65,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly pullRequestConflicting: boolean;
   /**
    * PR の確認待ちのタスクの PR の CI が落ちていて、人が動かないと進まないか(`ciRepairActor`)。ファクトリーが扱っている間と、ほかの状態のタスクは偽。
-   * 一覧の行が、PR の番号の後ろに「CI が落ちています」を出すのに使う。修正依頼が並んでいるかは見ない。どの文を先に出すかは、行の文の決まり(`rowNoteOf`)が決めるため。
+   * 一覧の行が、PR の番号の後ろに「CI が失敗しています」を出すのに使う。修正依頼が並んでいるかは見ない。どの文を先に出すかは、行の文の決まり(`rowNoteOf`)が決めるため。
    */
   readonly pullRequestCiFailed: boolean;
   /**

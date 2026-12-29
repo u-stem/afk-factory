@@ -27,31 +27,31 @@ describe("ciRepairNotice", () => {
     [
       "a failure that is looked into",
       {},
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
       "原因を調べています。",
     ],
     [
       "a failure that waits",
       { reason: "review_pending" },
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
       "PR のレビューの指摘の扱いが決まったら、原因を調べます。",
     ],
     [
       "a review that a person has to send",
       { reason: "review_unsent" },
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
       "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。",
     ],
     [
       "a review that a person has to move on",
       { reason: "review_needs_person" },
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
       "あなたの操作を待つレビューがあったので、まだ原因を調べていません。",
     ],
     [
       "a conflict that a person has to resolve",
       { reason: "conflict_needs_person" },
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
       "自動では解消されない PR の衝突があったので、まだ原因を調べていません。",
     ],
     [
@@ -61,8 +61,8 @@ describe("ciRepairNotice", () => {
         cause: "pull_request",
         reason: "repair_unsupported",
       },
-      "PR の CI が落ちています",
-      "この PR の変更が原因です。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "PR の CI が失敗しています",
+      "この PR の変更が原因です。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
     [
       "a cause that could not be decided",
@@ -71,13 +71,13 @@ describe("ciRepairNotice", () => {
         cause: "undecided",
         reason: "materials_unreadable",
       },
-      "PR の CI が落ちています",
-      "原因を調べるためのログか差分を読めませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "PR の CI が失敗しています",
+      "原因を調べるためのログか差分を読めませんでした。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
     [
       "a rerun that goes on",
       { state: "rerun", cause: "unrelated", rerun: true },
-      "落ちた CI を流し直しています",
+      "失敗した CI を再実行しています",
       "この PR の変更とは関わらない失敗です。",
     ],
     [
@@ -88,8 +88,8 @@ describe("ciRepairNotice", () => {
         reason: "rerun_failed",
         rerun: true,
       },
-      "PR の CI が落ちています",
-      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "PR の CI が失敗しています",
+      "PR と関わらない失敗とみて CI を一度再実行しましたが、また失敗しました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
     [
       "a rerun that GitHub refused",
@@ -99,14 +99,14 @@ describe("ciRepairNotice", () => {
         reason: "rerun_refused",
         rerun: true,
       },
-      "PR の CI が落ちています",
-      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。gh のログインに、Actions への書き込みの権限があるかも確かめてください。",
+      "PR の CI が失敗しています",
+      "PR と関わらない失敗ですが、GitHub が CI の再実行を受け付けませんでした。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。gh のログインに、Actions への書き込みの権限があるかも確認してください。",
     ],
     [
       "a failure that passed after the rerun",
       { state: "recovered", cause: "unrelated", rerun: true },
-      "落ちた CI は、その後に通りました",
-      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+      "失敗した CI は、その後に通りました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度再実行しました。",
     ],
     [
       "a failure that passed after the rerun failed again",
@@ -116,8 +116,8 @@ describe("ciRepairNotice", () => {
         reason: "rerun_failed",
         rerun: true,
       },
-      "落ちた CI は、その後に通りました",
-      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。",
+      "失敗した CI は、その後に通りました",
+      "PR と関わらない失敗とみて CI を一度再実行しましたが、また失敗しました。",
     ],
     [
       "a failure that passed after GitHub refused the rerun",
@@ -127,8 +127,8 @@ describe("ciRepairNotice", () => {
         reason: "rerun_refused",
         rerun: true,
       },
-      "落ちた CI は、その後に通りました",
-      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。",
+      "失敗した CI は、その後に通りました",
+      "PR と関わらない失敗ですが、GitHub が CI の再実行を受け付けませんでした。",
     ],
     [
       "a head that changed after the rerun did not appear",
@@ -138,20 +138,20 @@ describe("ciRepairNotice", () => {
         reason: "rerun_missing",
         rerun: true,
       },
-      "CI が落ちた後に、PR の先頭が替わりました",
-      "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした。",
+      "CI が失敗した後に、PR の先頭が替わりました",
+      "PR と関わらない失敗とみて CI の再実行を依頼しましたが、開始を確認できませんでした。",
     ],
     [
       "a head that changed after the rerun",
       { state: "superseded", cause: "unrelated", rerun: true },
-      "CI が落ちた後に、PR の先頭が替わりました",
-      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+      "CI が失敗した後に、PR の先頭が替わりました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度再実行しました。",
     ],
     [
       "a head that failed again after the rerun passed, and changed",
       { state: "superseded", reason: "review_pending", rerun: true },
-      "CI が落ちた後に、PR の先頭が替わりました",
-      "原因は調べていません。ファクトリーが CI を一度流し直しました。",
+      "CI が失敗した後に、PR の先頭が替わりました",
+      "原因は調べていません。ファクトリーが CI を一度再実行しました。",
     ],
     [
       "a fix that goes on",
@@ -169,7 +169,7 @@ describe("ciRepairNotice", () => {
       "a pushed fix that merged the default branch, after a rerun",
       { state: "pushed", cause: "base_combination", rerun: true },
       "CI の失敗を直して push しました",
-      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI を一度流し直しました。ファクトリーが既定のブランチを取り込んで直しました。",
+      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI を一度再実行しました。ファクトリーが既定のブランチを取り込んで直しました。",
     ],
     [
       "a fix that pushed nothing",
@@ -178,19 +178,19 @@ describe("ciRepairNotice", () => {
         cause: "base_combination",
         reason: "fix_not_pushed",
       },
-      "PR の CI が落ちています",
-      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI の修正を始めましたが、何も push せずに終わりました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "PR の CI が失敗しています",
+      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI の修正を始めましたが、何も push せずに終わりました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
     [
       "a failure that passed after the fix was withdrawn",
       { state: "recovered", cause: "pull_request", reason: "fix_withdrawn" },
-      "落ちた CI は、その後に通りました",
+      "失敗した CI は、その後に通りました",
       "この PR の変更が原因です。CI の修正の依頼が、始まる前に取り消されました。",
     ],
     [
       "a run that declined only the fix",
       { state: "superseded", cause: "pull_request" },
-      "CI が落ちた後に、PR の先頭が替わりました",
+      "CI が失敗した後に、PR の先頭が替わりました",
       "この PR の変更が原因です。ファクトリーは CI の修正を見送り、一緒に頼まれたほかの変更を push しました。",
     ],
     [
@@ -200,19 +200,19 @@ describe("ciRepairNotice", () => {
         cause: "base_combination",
         reason: "repair_unsupported",
       },
-      "CI が落ちた後に、PR の先頭が替わりました",
+      "CI が失敗した後に、PR の先頭が替わりました",
       "既定のブランチの新しい変更との組み合わせが原因です。",
     ],
     [
       "a failure that passed later",
       { state: "recovered", reason: "auto_run_off" },
-      "落ちた CI は、その後に通りました",
+      "失敗した CI は、その後に通りました",
       "原因は調べていません。",
     ],
     [
       "a head that changed",
       { state: "superseded", cause: "unrelated" },
-      "CI が落ちた後に、PR の先頭が替わりました",
+      "CI が失敗した後に、PR の先頭が替わりました",
       "この PR の変更とは関わらない失敗です。",
     ],
   ])("tells %s", (_name, change, title, detail) => {
@@ -238,7 +238,7 @@ describe("ciRepairNotice", () => {
     expect(detailWith("ci_repairing")).toBe(
       "先頭のコミットは abcdef0 です。この PR の変更が原因です。CI が動き直したので、結果を待っています。",
     );
-    expect(detailWith("ci_failed")).toEndWith("CI を流し直してください。");
+    expect(detailWith("ci_failed")).toEndWith("CI を再実行してください。");
   });
 
   test("lists the failures of the earlier heads in order", () => {
@@ -252,14 +252,14 @@ describe("ciRepairNotice", () => {
     expect(notice?.earlier).toEqual([
       {
         head: "1111111",
-        text: "CI が落ちた後に、PR の先頭が替わりました。原因は調べていません。",
+        text: "CI が失敗した後に、PR の先頭が替わりました。原因は調べていません。",
       },
     ]);
   });
 
   test("tells only what to do for a failure given up without a known reason", () => {
     expect(noticeOf({ state: "gave_up" })?.detail).toBe(
-      "先頭のコミットは abcdef0 です。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "先頭のコミットは abcdef0 です。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     );
   });
 });
@@ -269,13 +269,13 @@ describe("ciFailedAttentionTitle", () => {
     expect(
       ciFailedAttentionTitle({ cause: null, reason: "auto_run_off" }),
     ).toBe(
-      "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
+      "PR の CI が失敗しています。自動進行が無効だったので、まだ原因を調べていません",
     );
   });
 
   test("tells only the failure without a reason", () => {
     expect(ciFailedAttentionTitle({ cause: null, reason: null })).toBe(
-      "PR の CI が落ちています",
+      "PR の CI が失敗しています",
     );
   });
 });

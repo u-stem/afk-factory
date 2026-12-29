@@ -39,7 +39,7 @@ describe("afkctl status", () => {
     expect(result.stdout.split("\n")).toEqual([
       "  AFK Factory  v0.2.0",
       "",
-      "  休んでいます  自動進行が切れているため着手されません",
+      "  休んでいます  自動進行が無効のため着手されません",
       "",
       "    自動進行       切",
       "    ログイン       ログインしています（期限: 12月27日）",

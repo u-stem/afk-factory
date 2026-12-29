@@ -26,7 +26,7 @@ export const REFUTATION_TEXTS = {
   label: "反証",
   evidence: "証拠",
   answers: { fixed: "直したと回答", declined: "直さないと回答" },
-  unanswered: "答えなし",
+  unanswered: "回答なし",
   reasons: { fixed: "直した内容", declined: "直さない理由" },
   dropped: "受け取らなかった反論",
 } as const satisfies {

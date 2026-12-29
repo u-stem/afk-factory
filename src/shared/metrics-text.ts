@@ -400,7 +400,7 @@ export function modelCallEmptyText(launches: number): string {
  * @returns 行の名前。
  */
 export function modelCallOthersLabel(groups: number): string {
-  return `そのほか${groups}件`;
+  return `その他${groups}件`;
 }
 
 /** 観点ごとの数字の、行の鍵。監査だけが使う `none`(どの観点にも当たらない)も含む。 */
@@ -472,7 +472,7 @@ export function aspectDroppedLines({
       : [`${key === "unrecorded" ? "記録なし" : key}が${findings[key]}件`],
   );
   return [
-    `まとめ役が確かめたレビューは${count}件で、落とした指摘は${total}件です。`,
+    `まとめ役が確認したレビューは${count}件で、落とした指摘は${total}件です。`,
     ...Array.from(
       { length: Math.ceil(parts.length / DROPPED_PER_LINE) },
       (_, line) =>
@@ -676,12 +676,12 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   agent_telemetry: "エージェントの記録の受け取り",
   phone: "デバイスの入口",
   diagram: "図の表示",
-  route: "そのほかの入口",
+  route: "その他の入口",
   uncaught: "受け止めていない例外",
   github: "GitHub",
   git_remote: "git のリモート",
   npm: "npm",
-  release_check: "新しい版の確かめ",
+  release_check: "新しいバージョンの確認",
   work_start: "着手",
   run: "実行",
   pattern_routing: "パターンの選択",
@@ -689,14 +689,14 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   conflict_resolution: "衝突の解消",
   clean_up: "片付け",
   purge: "古い記録の削除",
-  pull_request_sync: "PR の見張り",
+  pull_request_sync: "PR の監視",
   github_comments: "GitHub のコメントの読み取り",
   github_replies: "GitHub への返信",
   issue_intake: "Issue の取り込み",
   pull_request_review: "PR のレビュー",
   review_fix: "指摘の修正",
   ci_repair: "CI の修正",
-  post_merge: "マージの後の見張り",
+  post_merge: "マージの後の監視",
   scheduled_check: "点検",
   improvement_proposal: "再発防止",
   merged_audit: "マージした PR の監査",
@@ -706,10 +706,10 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   agent_github: "エージェント向けの GitHub の読み取り",
   assistant: "アシスタント",
   factory_status: "ファクトリーの状態",
-  internal_error_surge: "内部エラーの急増の見張り",
+  internal_error_surge: "内部エラーの急増の監視",
   work_log: "作業ログ",
   away: "離席",
-  other: "そのほかの場所",
+  other: "その他の場所",
 } as const satisfies Record<
   InternalErrorGroups["rows"][number]["source"],
   string
@@ -717,7 +717,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
 
 // 別々に数えなかった種類の名前(サーバーの `OTHER_INTERNAL_ERROR`)と、その表示名。
 const OTHER_KIND = "other";
-const OTHER_KIND_LABEL = "そのほかの種類";
+const OTHER_KIND_LABEL = "その他の種類";
 
 /** 上位の組に入らなかった内部エラーを、まとめた行の `id`。画面が、控えめに出す行を見分けるのに使う。 */
 export const INTERNAL_ERROR_OTHERS_ID = "others";
@@ -743,7 +743,7 @@ export function internalErrorRows({
       : [
           {
             id: INTERNAL_ERROR_OTHERS_ID,
-            label: `そのほか（${others.kinds}種類）`,
+            label: `その他（${others.kinds}種類）`,
             count: others.count,
           },
         ]),

@@ -502,7 +502,7 @@ describe("rowNoteOf", () => {
         kind: "pull_request",
         text: "PR #34",
         url: "https://github.com/example/repo/pull/34",
-        after: "CI が落ちています",
+        after: "CI が失敗しています",
       });
     });
 
@@ -534,7 +534,7 @@ describe("rowNoteOf", () => {
       };
 
       expect(rowNoteOf(failedCi, 2, NOW_MS)).toMatchObject({
-        after: "CI が落ちています",
+        after: "CI が失敗しています",
       });
     });
   });
@@ -658,7 +658,7 @@ describe("rowNoteOf", () => {
     ["review_awaiting_input", "AFK-125 のレビューの続きを待っています"],
     ["review_post_pending", "AFK-125 のレビューの投稿を待っています"],
     ["change_request_queued", "修正待ち"],
-    ["ci_repairing", "落ちた CI に対応しています"],
+    ["ci_repairing", "失敗した CI に対応しています"],
   ] as const)(
     "tells what a pull request waits for after its number (%s)",
     (stage, after) => {
@@ -958,7 +958,7 @@ describe("stallBandTextOf for an item that waits for the CI after the merge", ()
   test.each([
     [
       "ci_failed",
-      "マージの後の CI が失敗しました。GitHub で確かめてください。CI を流し直して通れば自動で完了になります。待たずに完了にもできます。",
+      "マージの後の CI が失敗しました。GitHub で確認してください。CI を再実行して通れば自動で完了になります。待たずに完了にもできます。",
     ],
     [
       "ci_pending",
@@ -1165,7 +1165,7 @@ describe("rowNoteOf for paused items", () => {
     [
       "CI files changed",
       { pauseReason: "ci_files_changed" },
-      "ワークフローの変更を確かめてください",
+      "ワークフローの変更を確認してください",
     ],
     [
       "resume requested",
@@ -1816,7 +1816,7 @@ describe("revisionNoticeText", () => {
     ["queued", "実行の枠が空いたら修正を始めます"],
     [
       "waiting_auto_run",
-      "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
+      "自動進行が無効のためまだ始めません。自動進行を有効にするか、画面から修正依頼か質問を追加すると始めます",
     ],
     ["waiting_resolution", "ファクトリーが並べた衝突の解消は今は始まりません"],
     [
@@ -1829,19 +1829,19 @@ describe("revisionNoticeText", () => {
     ],
     [
       "waiting_finding_off",
-      "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+      "設定の「指摘の自動修正」が無効のためまだ始めません。有効にすると始めます",
     ],
     [
       "waiting_finding_review_off",
-      "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
+      "設定の「PR のレビュー」が無効のためまだ始めません。有効にすると始めます",
     ],
     [
       "waiting_finding_label",
-      "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+      "レビューのラベルが今も付いているか確認できないためまだ始めません。ラベルを付け直すと、もう一度確認して始めます",
     ],
     [
       "waiting_finding_check",
-      "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+      "レビューのラベルを確認しています。確認が終わると修正を始めます",
     ],
     [
       "waiting_access",
@@ -1858,7 +1858,7 @@ describe("revisionNoticeText", () => {
     ["waiting_hold", "更新の準備のためまだ始めません。終わると始めます"],
     [
       "waiting_update",
-      "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+      "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
     ],
     ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
@@ -2109,7 +2109,7 @@ describe("rereviewPendingText", () => {
     ],
     [
       "fix_update_pending",
-      "新しい版への更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
+      "新しいバージョンへの更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
     ],
     ["fix_running", "指摘を直す修正を実行しています。"],
     ["rereview_pending", REREVIEW_FIX_PENDING_TEXT],
@@ -2194,7 +2194,7 @@ describe("an item whose continuation the factory holds", () => {
     ["held", "更新の準備のため続きはまだ始めません。終わると始めます"],
     [
       "update_pending",
-      "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+      "新しいバージョンへの更新を待っているため続きはまだ始めません。更新が終わると始めます",
     ],
     [
       "usage_limited",

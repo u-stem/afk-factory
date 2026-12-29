@@ -39,7 +39,7 @@ describe("renderLeftoverIssues", () => {
   });
 
   test.each([
-    ["unreadable", "確かめられません"],
+    ["unreadable", "確認できません"],
     ["closing", "閉じる予定"],
     ["close_failed", "閉じられませんでした"],
   ] as const)("shows the state %s", (state, text) => {
@@ -59,7 +59,7 @@ describe("renderLeftoverIssues", () => {
   test("does not tell that nothing was left out when the parts are unknown", () => {
     const row = rowOf({ omissions: { kind: "unknown" } });
 
-    expect([row?.includes("確かめられません"), row?.includes("なし")]).toEqual([
+    expect([row?.includes("確認できません"), row?.includes("なし")]).toEqual([
       true,
       false,
     ]);
