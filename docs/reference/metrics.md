@@ -789,7 +789,7 @@ afkctl metrics --since 2026-11-01 --by week
     - 消した後にラベルを付け直した PR は、消したことが分からないので、入りません
 - `none` と `unrecorded` の指摘は、観点を持たないので、分けません
 - `afkctl metrics` の表の列は、次のとおりです
-  - 「見させた」と「見させず」は、`asked` と `notAsked` の `pullRequests` です
+  - 「対象 PR」と「対象外 PR」は、`asked` と `notAsked` の `pullRequests` です
   - それぞれの右の「指摘」は、その `findings` です
   - 「見落とし」は、`asked` の `missed` です
   - 「不明」は、`unknown` の `findings` です

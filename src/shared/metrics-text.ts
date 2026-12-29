@@ -467,15 +467,15 @@ export const ASPECT_TEXT = {
  */
 export const AUDIT_COVERAGE_TEXT = {
   title: "監査の指摘",
-  asked: "見させた",
-  notAsked: "見させず",
+  asked: "対象 PR",
+  notAsked: "対象外 PR",
   findings: "指摘",
   missed: "見落とし",
   unknown: "不明",
-  /** 表の列の読み方。「見させた」と「見させず」は、指摘の数ではない。 */
+  /** 表の列の読み方。何の「対象」かと、数えているものが違う列を言う。 */
   notes: [
-    "「見させた」と「見させず」は、監査した PR の数です。",
-    "ほかの列は、監査の指摘の数です。",
+    "「対象 PR」は監査した PR のうち、その観点をレビューで見た PR の数です。",
+    "「指摘」「見落とし」「不明」は監査の指摘の数です。",
   ],
 } as const;
 

@@ -1275,7 +1275,7 @@ describe("renderMetrics of the send-backs", () => {
 
 describe("renderMetrics by the coverage of the audits", () => {
   const COVERAGE_TITLE = "監査の指摘";
-  const NOTE = "「見させた」と「見させず」";
+  const NOTE = "「対象 PR」";
 
   test("lays out the findings of the audits by whether a review read for the aspect", () => {
     const lines = renderMetrics(metrics(), PERIOD, PLAIN);
@@ -1283,10 +1283,10 @@ describe("renderMetrics by the coverage of the audits", () => {
     expect(blockOf(lines, COVERAGE_TITLE).map(cells)).toEqual([
       [
         "監査の指摘",
-        "見させた",
+        "対象 PR",
         "指摘",
         "見落とし",
-        "見させず",
+        "対象外 PR",
         "指摘",
         "不明",
       ],
@@ -1301,12 +1301,12 @@ describe("renderMetrics by the coverage of the audits", () => {
     ]);
   });
 
-  test("tells that two of the columns are pull requests", () => {
+  test("tells which columns are pull requests and which are findings", () => {
     const lines = renderMetrics(metrics(), PERIOD, PLAIN);
 
     expect(blockOf(lines, NOTE).slice(0, 2)).toEqual([
-      "  「見させた」と「見させず」は、監査した PR の数です。",
-      "  ほかの列は、監査の指摘の数です。",
+      "  「対象 PR」は監査した PR のうち、その観点をレビューで見た PR の数です。",
+      "  「指摘」「見落とし」「不明」は監査の指摘の数です。",
     ]);
   });
 
