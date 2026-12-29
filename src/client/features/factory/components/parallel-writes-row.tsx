@@ -40,26 +40,24 @@ export function ParallelWritesRow({
       title="同じリポジトリで書く数"
       description="同じリポジトリで、同時に PR を書き換える作業の数です。同時に進める数を超えては進めません。"
     >
-      <div className="min-w-0">
-        <Select
-          value={String(writes.value)}
-          onValueChange={(next) => {
-            const choice = parseParallelWrites(next);
-            if (choice !== undefined) void writes.setValue(choice);
-          }}
-        >
-          <SelectTrigger aria-labelledby={titleId} className="w-full sm:w-60">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PARALLEL_WRITES_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={String(option.value)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <Select
+        value={String(writes.value)}
+        onValueChange={(next) => {
+          const choice = parseParallelWrites(next);
+          if (choice !== undefined) void writes.setValue(choice);
+        }}
+      >
+        <SelectTrigger aria-labelledby={titleId} className="w-full @xl:w-52">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PARALLEL_WRITES_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={String(option.value)}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </SettingRow>
   );
 }

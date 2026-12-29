@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { Phrases } from "@/client/components/phrases";
+import { SettingGroup } from "@/client/components/setting-group";
 import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import type { NotificationsSwitch } from "@/client/hooks/use-notifications";
@@ -28,6 +29,7 @@ function ConditionsRow() {
       labelId={titleId}
       title="通知するとき"
       description="人が何かをしないと進まないときと、気づいてほしいことが起きたときだけ通知します。"
+      layout="stack"
     >
       {/* 黒丸は、1行目(20px)の高さの中央に置く作り(`BulletList`)なので、文字は text-sm の枠に入れる。 */}
       <div className="text-sm text-pretty">
@@ -58,7 +60,7 @@ export function NotificationsSettings({
   notifications: NotificationsSwitch | undefined;
 }) {
   return (
-    <>
+    <SettingGroup>
       <SwitchSettingRow
         title="このブラウザで通知を受け取る"
         description="人の出番が来たら通知で知らせます。"
@@ -67,6 +69,6 @@ export function NotificationsSettings({
         unavailableReason={unavailableReason(notifications)}
       />
       <ConditionsRow />
-    </>
+    </SettingGroup>
   );
 }

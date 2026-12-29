@@ -30,7 +30,7 @@ export function LaunchSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChoose}>
-      <SelectTrigger id={id} className="w-full sm:w-60">
+      <SelectTrigger id={id} className="w-full @xl:w-52">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

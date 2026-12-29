@@ -363,28 +363,6 @@ describe("the action under the sentence", () => {
   });
 });
 
-describe("the room for the action", () => {
-  test.each<[string, Factory["update"], boolean]>([
-    [
-      "a release that can be installed",
-      { kind: "available", tag: "v0.22.0", blocker: null },
-      true,
-    ],
-    ["a reserved update", { kind: "waiting", tag: "v0.22.0" }, true],
-    ["an update in progress", { kind: "updating", tag: "v0.22.0" }, true],
-    ["a failure", failed({ outcome: "unconfirmed", retry: null }), true],
-    ["a current checkout", { kind: "current" }, false],
-    [
-      "a release that is blocked",
-      { kind: "available", tag: "v0.22.0", blocker: "dirty" },
-      false,
-    ],
-    ["checking", { kind: "checking" }, false],
-  ])("is kept or not for %s", (_name, update, slot) => {
-    expect(display(update).slot).toBe(slot);
-  });
-});
-
 describe("while the server does not answer", () => {
   test("says that the update is in progress, with the version", () => {
     expect(
@@ -400,13 +378,13 @@ describe("while the server does not answer", () => {
     ).toBe("v0.22.0 に更新しています。その間、サーバーは止まります。");
   });
 
-  test("has no action, and keeps the room, while the update is in progress", () => {
+  test("has no action while the update is in progress", () => {
     const shown = display(
       { kind: "waiting", tag: "v0.22.0" },
       { outage: "restarting" },
     );
 
-    expect([shown.action, shown.slot]).toEqual([null, true]);
+    expect(shown.action).toBeNull();
   });
 
   test("says that the server does not answer, after the limit", () => {
@@ -425,13 +403,13 @@ describe("while the server does not answer", () => {
     ).toEqual(["afkctl service status"]);
   });
 
-  test("has no action, and keeps the room, after the limit", () => {
+  test("has no action after the limit", () => {
     const shown = display(
       { kind: "updating", tag: "v0.22.0" },
       { outage: "lost" },
     );
 
-    expect([shown.action, shown.slot]).toEqual([null, true]);
+    expect(shown.action).toBeNull();
   });
 });
 

@@ -10,7 +10,9 @@ import { SettingsLoadFailed } from "@/client/features/factory/components/setting
  */
 export function McpOpenItemLimitRow({ factory }: { factory: Factory | null }) {
   return factory === null ? (
-    <SettingsLoadFailed message="MCP から足せる数を読めませんでした。" />
+    <div className="border-t border-border px-4 py-3.5">
+      <SettingsLoadFailed message="MCP から足せる数を読めませんでした。" />
+    </div>
   ) : (
     <CountLimitRow
       field="mcpOpenItemLimit"

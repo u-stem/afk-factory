@@ -47,13 +47,16 @@ export function isOverUsageThreshold(
  *
  * @param usage ファクトリーが最後に受け取った利用の状態。まだ受け取っていなければ null。
  * @param now 今の時刻。戻る時刻が過ぎたかと、今日かの判断に使う。
+ * @param limit どちらの上限に添えるか。`five_hour` は5時間の枠だけ、`weekly` はほかのすべての枠を書く。枠と上限の当て方は、`isOverUsageThreshold` と同じである。
  * @returns 枠ごとに1文。日本語の文。
  */
 export function usageLines(
   usage: Factory["usage"],
   now: Date,
+  limit: "five_hour" | "weekly",
 ): readonly string[] {
   const lines = (usage?.windows ?? []).flatMap((window) => {
+    if ((window.key === "five_hour") !== (limit === "five_hour")) return [];
     const resetsAt = new Date(window.resetsAt);
     if (resetsAt.getTime() <= now.getTime()) return [];
     return [

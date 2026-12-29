@@ -15,13 +15,12 @@ import { serverVersionText } from "@/shared/version-text";
  * 状態の文は読み上げの領域(`role="status"`)にする。押した後に替わる文を、読み上げるため。
  * 理由があれば、文の次の行に出す。自動で始める次の版の文があれば、その次の行に出す。
  *
- * 操作(`action`)は、文の下に置く。操作の置き場(`display.slot`)は、操作がない間も高さを取る。
- * 更新を始める、待つ、更新中、失敗の間で、操作が出入りしても、行の高さが跳ねないため。
- * 操作の動きは、呼ぶ側が決める(`UpdateVersionRow`)。
+ * 操作(`action`)は、行の右端に置く。版と状態の文の2行より低いので、操作が出入りしても、行の高さは変わらない。
+ * 操作の動きは、呼ぶ側が決める(`UpdateGroup`)。
  *
  * @param version 動いているサーバーの版。
- * @param display 状態の文と、理由と、操作の置き場(`describeUpdate`)。
- * @param action 文の下に置く操作。置かなければ null。
+ * @param display 状態の文と、理由(`describeUpdate`)。
+ * @param action 右端に置く操作。置かなければ null。
  */
 export function VersionRow({
   version,
@@ -36,27 +35,30 @@ export function VersionRow({
   const text = serverVersionText(version);
 
   return (
-    <SettingRow labelId={titleId} title="版">
-      <div className="min-w-0">
-        <p className="text-sm tabular-nums">{text ?? "不明"}</p>
-        <p
-          role="status"
-          className="mt-1 text-note text-pretty text-muted-foreground"
-        >
-          <TextParts parts={display.parts} />
-          {display.reason !== null && (
-            <span className="mt-1 block">
-              <Phrases text={display.reason} />
-            </span>
-          )}
-          {display.next !== null && (
-            <span className="mt-1 block">
-              <Phrases text={display.next} />
-            </span>
-          )}
-        </p>
-        {display.slot && <div className="mt-3 h-8">{action}</div>}
-      </div>
+    <SettingRow
+      labelId={titleId}
+      title="版"
+      layout="inline"
+      note={
+        <>
+          <p className="text-foreground">{text ?? "不明"}</p>
+          <p role="status">
+            <TextParts parts={display.parts} />
+            {display.reason !== null && (
+              <span className="mt-1 block">
+                <Phrases text={display.reason} />
+              </span>
+            )}
+            {display.next !== null && (
+              <span className="mt-1 block">
+                <Phrases text={display.next} />
+              </span>
+            )}
+          </p>
+        </>
+      }
+    >
+      {action}
     </SettingRow>
   );
 }

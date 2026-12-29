@@ -21,21 +21,24 @@ function window(key: string, utilization: number, resetsAt: string) {
 }
 
 describe("usageLines", () => {
-  test.each<[string, Factory["usage"], string[]]>([
-    ["nothing received yet", null, NOT_RECEIVED],
-    ["an event without windows", usage([]), NOT_RECEIVED],
+  test.each<[string, "five_hour" | "weekly", Factory["usage"], string[]]>([
+    ["nothing received yet", "five_hour", null, NOT_RECEIVED],
+    ["an event without windows", "weekly", usage([]), NOT_RECEIVED],
     [
       "a reset later today",
+      "five_hour",
       usage([window("five_hour", 0.34, LATER_TODAY)]),
       ["5時間の枠: 34%（9:00 に戻ります）"],
     ],
     [
       "a reset on another day",
+      "weekly",
       usage([window("seven_day", 0.66, TOMORROW)]),
       ["週の枠: 66%（12月5日 9:00 に戻ります）"],
     ],
     [
       "every window already reset",
+      "weekly",
       usage([
         window("five_hour", 0.34, EARLIER_TODAY),
         window("seven_day", 0.9, EARLIER_TODAY),
@@ -44,14 +47,28 @@ describe("usageLines", () => {
     ],
     [
       "a reset exactly now",
+      "five_hour",
       usage([window("five_hour", 0.34, NOW.toISOString())]),
       NOT_RECEIVED,
     ],
-  ])("tells the last usage (%s)", (_case, value, expected) => {
-    expect(usageLines(value, NOW)).toEqual(expected);
+  ])("tells the last usage (%s)", (_case, limit, value, expected) => {
+    expect(usageLines(value, NOW, limit)).toEqual(expected);
   });
 
-  test("tells every window in the order received", () => {
+  test("tells only the window of five hours for its own limit", () => {
+    expect(
+      usageLines(
+        usage([
+          window("seven_day", 0.04, TOMORROW),
+          window("five_hour", 0.34, LATER_TODAY),
+        ]),
+        NOW,
+        "five_hour",
+      ),
+    ).toEqual(["5時間の枠: 34%（9:00 に戻ります）"]);
+  });
+
+  test("tells every other window for the weekly limit, in the order received", () => {
     expect(
       usageLines(
         usage([
@@ -61,9 +78,9 @@ describe("usageLines", () => {
           window("overage", 0.1, TOMORROW),
         ]),
         NOW,
+        "weekly",
       ),
     ).toEqual([
-      "5時間の枠: 34%（9:00 に戻ります）",
       "週の枠: 4%（12月5日 9:00 に戻ります）",
       "週の枠（opus）: 20%（12月5日 9:00 に戻ります）",
       "overage: 10%（12月5日 9:00 に戻ります）",
@@ -74,10 +91,11 @@ describe("usageLines", () => {
     expect(
       usageLines(
         usage([
-          window("five_hour", 0.9, EARLIER_TODAY),
+          window("seven_day_opus", 0.9, EARLIER_TODAY),
           window("seven_day", 0.04, TOMORROW),
         ]),
         NOW,
+        "weekly",
       ),
     ).toEqual(["週の枠: 4%（12月5日 9:00 に戻ります）"]);
   });
@@ -91,7 +109,11 @@ describe("usageLines", () => {
     "rounds the percent down so it never shows the threshold early (%s)",
     (_case, utilization, percent) => {
       expect(
-        usageLines(usage([window("five_hour", utilization, LATER_TODAY)]), NOW),
+        usageLines(
+          usage([window("five_hour", utilization, LATER_TODAY)]),
+          NOW,
+          "five_hour",
+        ),
       ).toEqual([`5時間の枠: ${percent}（9:00 に戻ります）`]);
     },
   );

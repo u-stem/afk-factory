@@ -4,7 +4,8 @@ import { useId } from "react";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { IssueLabelField } from "@/client/components/issue-label-field";
 import { Phrases } from "@/client/components/phrases";
-import { SettingRow } from "@/client/components/setting-row";
+import { SettingGroup } from "@/client/components/setting-group";
+import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import {
   Select,
@@ -28,6 +29,7 @@ import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting
 import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import type { SwitchState } from "@/client/lib/switch-state";
+import { cn } from "@/client/lib/utils";
 import type { ProductSummary } from "@/shared/api-types";
 
 /**
@@ -49,7 +51,9 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
       title="Issue と PR のラベル"
       description="足す Issue と、レビューする PR に付けるラベルです。"
     >
-      <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
+      <div className="@xl:w-72">
+        <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
+      </div>
     </SettingRow>
   );
 }
@@ -99,32 +103,35 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
         title="レビューの書き方"
         description="レビューを送らない下書きで書くか、すぐ送るかです。下書きは GitHub で読んであなたが送ります。"
       >
-        <div className="min-w-0">
-          <Select
-            value={draft.value}
-            onValueChange={(next) => {
-              const choice = parseReviewDraft(next);
-              if (choice !== undefined) void draft.setValue(choice);
-            }}
+        <Select
+          value={draft.value}
+          onValueChange={(next) => {
+            const choice = parseReviewDraft(next);
+            if (choice !== undefined) void draft.setValue(choice);
+          }}
+        >
+          <SelectTrigger
+            aria-labelledby={draftTitleId}
+            className="w-full @xl:w-52"
           >
-            <SelectTrigger
-              aria-labelledby={draftTitleId}
-              className="w-full sm:w-60"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {REVIEW_DRAFT_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="mt-2 text-note text-pretty text-muted-foreground">
-            <Phrases text={draftDescription ?? ""} />
-          </p>
-        </div>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {REVIEW_DRAFT_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p
+          className={cn(
+            SETTING_ROW_BELOW,
+            "mt-2 text-note text-pretty text-muted-foreground",
+          )}
+        >
+          <Phrases text={draftDescription ?? ""} />
+        </p>
       </SettingRow>
       <CountLimitRow
         field="rereviewLimit"
@@ -172,87 +179,97 @@ function GitHubSettingRows({
   return (
     <>
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
-      {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
-      <SwitchSettingRow
-        title="Issue からの追加"
-        description="ラベルを付けた Issue からタスクを足します。"
-        checked={issueIntake.checked}
-        onCheckedChange={(next) => void issueIntake.setChecked(next)}
-      />
-      <CountLimitRow
-        field="issueOpenItemLimit"
-        description="Issue から足した終わっていないタスクがこの数に達したら、減るまで足しません。"
-        factory={factory}
-      />
-      <IssueLabelRow
-        prefix={settings.issueLabelPrefix}
-        suffix={factory.issueLabelSuffix}
-      />
-      {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
-      <SwitchSettingRow
-        title="PR のレビュー"
-        description="ラベルを付けた PR を読んでレビューします。結果はファクトリーの画面で読めます。"
-        checked={pullRequestReview.checked}
-        onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
-      />
-      {/* PR から足せる数から、指摘の自動修正を続ける回数までの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
-      {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
-      {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
-      <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
-        {pullRequestReview.checked && (
-          <HeightReveal key="review-posting">
-            {/* 行どうしの線(最初の行の上の線を引かない決まり)が、この箱の中でも続くよう、箱の上の線は、中の箱が引く。 */}
-            <div className="border-t border-border">
-              <ReviewPostingRows factory={factory} />
-            </div>
-          </HeightReveal>
-        )}
-      </AnimatePresence>
-      {/* 修正の回数の2つは、「PR のレビュー」が切れていても効くので、いつも出す。 */}
-      <CountLimitRow
-        field="ciFixLimit"
-        description="「人の依頼を挟まない修正の回数」にも数えるので、小さいほうで止まります。"
-        factory={factory}
-      />
-      <CountLimitRow
-        field="automatedRevisionLimit"
-        description="画面と CLI からの依頼を挟まずに、修正を続ける回数です。"
-        factory={factory}
-      />
-      {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
-      <SwitchSettingRow
-        title="PR 前のレビュー"
-        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、切れていてもレビューします。"
-        checked={prePrReview.checked}
-        onCheckedChange={(next) => void prePrReview.setChecked(next)}
-      />
-      {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
-      <SwitchSettingRow
-        title="マージした PR の監査"
-        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。注意が必要な変更と大きい変更の PR は1日の数を限らずに、ほかは「監査の抜き取りの1日の数」まで選びます。"
-        checked={mergedAudit.checked}
-        onCheckedChange={(next) => void mergedAudit.setChecked(next)}
-      />
-      <CountLimitRow
-        field="auditOpenItemLimit"
-        description="終わっていない監査がこの数に達したら、減るまで自動では足しません。あなたが頼む監査は数の上限に掛かりません。"
-        factory={factory}
-      />
-      <CountLimitRow
-        field="auditDailySampleLimit"
-        description="注意が必要な変更と大きい変更の PR を除いて、1日に選ぶ数です。"
-        factory={factory}
-      />
-      {/* 「提案のタスクの行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、監査の数の行の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
-      <AuditItemDestinationRow
-        destination={settings.auditItemDestination}
-        products={products}
-      />
-      <CountLimitRow
-        field="improvementOpenItemLimit"
-        description="終わっていない再発防止のタスクがこの数に達したら、減るまで足しません。"
-        factory={factory}
-      />
+      <SettingGroup title="Issue">
+        {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
+        <SwitchSettingRow
+          title="Issue からの追加"
+          description="ラベルを付けた Issue からタスクを足します。"
+          checked={issueIntake.checked}
+          onCheckedChange={(next) => void issueIntake.setChecked(next)}
+        />
+        <CountLimitRow
+          field="issueOpenItemLimit"
+          description="Issue から足した終わっていないタスクがこの数に達したら、減るまで足しません。"
+          factory={factory}
+        />
+        <IssueLabelRow
+          prefix={settings.issueLabelPrefix}
+          suffix={factory.issueLabelSuffix}
+        />
+      </SettingGroup>
+      <SettingGroup title="PR を出す前">
+        <SwitchSettingRow
+          title="PR 前のレビュー"
+          description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、切れていてもレビューします。"
+          checked={prePrReview.checked}
+          onCheckedChange={(next) => void prePrReview.setChecked(next)}
+        />
+      </SettingGroup>
+      <SettingGroup title="PR を出した後">
+        {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
+        <SwitchSettingRow
+          title="PR のレビュー"
+          description="ラベルを付けた PR を読んでレビューします。結果はファクトリーの画面で読めます。"
+          checked={pullRequestReview.checked}
+          onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
+        />
+        {/* PR から足せる数から、指摘の自動修正を続ける回数までの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
+        {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
+        {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
+        <AnimatePresence
+          initial={false}
+          onExitComplete={focusMainHeadingIfLost}
+        >
+          {pullRequestReview.checked && (
+            <HeightReveal key="review-posting">
+              {/* 行どうしの線(最初の行の上の線を引かない決まり)が、この箱の中でも続くよう、箱の上の線は、中の箱が引く。 */}
+              <div className="border-t border-border">
+                <ReviewPostingRows factory={factory} />
+              </div>
+            </HeightReveal>
+          )}
+        </AnimatePresence>
+        {/* 修正の回数の2つは、「PR のレビュー」が切れていても効くので、いつも出す。 */}
+        <CountLimitRow
+          field="ciFixLimit"
+          description="「人の依頼を挟まない修正の回数」にも数えるので、小さいほうで止まります。"
+          factory={factory}
+        />
+        <CountLimitRow
+          field="automatedRevisionLimit"
+          description="画面と CLI からの依頼を挟まずに、修正を続ける回数です。"
+          factory={factory}
+        />
+      </SettingGroup>
+      <SettingGroup title="マージした後">
+        <SwitchSettingRow
+          title="マージした PR の監査"
+          description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。注意が必要な変更と大きい変更の PR は1日の数を限らずに、ほかは「監査の抜き取りの1日の数」まで選びます。"
+          checked={mergedAudit.checked}
+          onCheckedChange={(next) => void mergedAudit.setChecked(next)}
+        />
+        <CountLimitRow
+          field="auditOpenItemLimit"
+          description="終わっていない監査がこの数に達したら、減るまで自動では足しません。あなたが頼む監査は数の上限に掛かりません。"
+          factory={factory}
+        />
+        <CountLimitRow
+          field="auditDailySampleLimit"
+          description="注意が必要な変更と大きい変更の PR を除いて、1日に選ぶ数です。"
+          factory={factory}
+        />
+      </SettingGroup>
+      <SettingGroup title="提案">
+        <AuditItemDestinationRow
+          destination={settings.auditItemDestination}
+          products={products}
+        />
+        <CountLimitRow
+          field="improvementOpenItemLimit"
+          description="終わっていない再発防止のタスクがこの数に達したら、減るまで足しません。"
+          factory={factory}
+        />
+      </SettingGroup>
     </>
   );
 }

@@ -37,26 +37,24 @@ export function ParallelRunsRow({ current }: { current: ParallelRunsChoice }) {
       title="同時に進める数"
       description="同じ PR を、2つの作業が同時に書き換えることはありません。"
     >
-      <div className="min-w-0">
-        <Select
-          value={String(runs.value)}
-          onValueChange={(next) => {
-            const choice = parseParallelRuns(next);
-            if (choice !== undefined) void runs.setValue(choice);
-          }}
-        >
-          <SelectTrigger aria-labelledby={titleId} className="w-full sm:w-60">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PARALLEL_RUNS_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={String(option.value)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <Select
+        value={String(runs.value)}
+        onValueChange={(next) => {
+          const choice = parseParallelRuns(next);
+          if (choice !== undefined) void runs.setValue(choice);
+        }}
+      >
+        <SelectTrigger aria-labelledby={titleId} className="w-full @xl:w-52">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PARALLEL_RUNS_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={String(option.value)}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </SettingRow>
   );
 }

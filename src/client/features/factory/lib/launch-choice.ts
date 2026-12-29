@@ -74,9 +74,9 @@ export const EFFORT_CHOICES: readonly Choice<LaunchEffort>[] = EFFORT_ORDER.map(
 
 /** モデルの選択欄の1つ分の行き先。基本か、作業の目的ごとの上書きか。 */
 export type ModelRow = {
-  /** 選択欄の左に見せる名前。作業の名前そのものである。 */
+  /** 行の名前の頭。作業の名前そのものである。 */
   readonly label: string;
-  /** 読み上げの名前で、`label` の後ろに続く部分。見えない。 */
+  /** 行の名前で、`label` の後ろに続く部分。 */
   readonly nameSuffix: string;
   /** 上書きか。基本は、選ばない(null)と、渡さない。上書きは、選ばないと、基本と同じになる。 */
   readonly override: boolean;
@@ -123,7 +123,6 @@ export type EffortRow = Omit<ModelRow, "key"> & { readonly key: EffortKey };
 /**
  * effort を選ぶ行き先。基本と、レビューの上書きである。
  *
- * モデルの選択欄と同じ、名前と選択欄の1行にする。2つの行の選択欄の左端が揃うため。
  * モデルと違い、上書きは、基本を選んでいなくても出す。サーバーが、基本の空のまま受け付けるためである。
  */
 export const EFFORT_ROWS = [
@@ -142,9 +141,9 @@ export const EFFORT_ROWS = [
 ] as const satisfies readonly EffortRow[];
 
 /**
- * 選択欄の読み上げの名前を作る。
+ * 選択欄の行の名前を作る。
  *
- * 見える名前に、見えない続きを足す。例は「レビューのモデル」「レビューの effort」である。
+ * 例は「レビューのモデル」「レビューの effort」である。
  *
  * @param line 名前と、名前の続き。モデルの行き先(`ModelRow`)と、effort の行き先(`EffortRow`)が当たる。
  */
@@ -209,7 +208,7 @@ export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
 }
 
 /**
- * 基本が何に使われるかの説明。「モデル」の行の、作業ごとの選択欄の下に添える。
+ * 基本が何に使われるかの説明。作業ごとの行が出ている間だけ、基本のモデルの行に添える。
  *
  * 上書きの名前は、作業の名前そのものなので、説明しない。基本は、上書きの名前にない作業にも使うので、1文で伝える。
  */

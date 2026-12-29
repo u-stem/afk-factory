@@ -88,25 +88,10 @@ describe("VersionRow", () => {
     ).toMatch(/<code[^>]*>afkctl service restart<\/code>/);
   });
 
-  test("puts the action under the sentence", () => {
+  test("puts the action after the sentence", () => {
     expect(
       textOf(render({ commit: COMMIT, tag: "v0.2.0" }, AVAILABLE, "更新する")),
     ).toBe("版v0.2.0v0.22.0 があります。更新する");
-  });
-
-  test("keeps the room of the action while the update runs, with no action", () => {
-    expect(
-      render(
-        { commit: COMMIT, tag: "v0.2.0" },
-        { kind: "updating", tag: "v0.22.0" },
-      ),
-    ).toContain('<div class="mt-3 h-8"></div>');
-  });
-
-  test("keeps no room for the action when the state has none", () => {
-    expect(render({ commit: COMMIT, tag: "v0.2.0" }, CURRENT)).not.toContain(
-      "h-8",
-    );
   });
 
   test("writes the reason under the sentence of a failure", () => {

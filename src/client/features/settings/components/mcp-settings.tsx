@@ -47,6 +47,7 @@ export function McpSettings() {
       labelId={rowTitleId}
       title="エージェントへの登録"
       description="ほかのエージェントがタスクの一覧を読み、足したり操作したりできる入口です。"
+      layout="stack"
     >
       <div className="min-w-0">
         <Select

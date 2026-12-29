@@ -2805,7 +2805,7 @@ const apiUseCases: ApiUseCases = {
     onSaved: reconcileKeepAwake,
   }),
   getLastAway: awayState.last,
-  // 設定の「データの場所」の行が読む。場所と DB の量と空きは、すぐに答える。データのフォルダの量は、測り終えてから答える。MCP の入口には渡さない。
+  // 設定の「データの場所」が読む。場所と DB の量と空きは、すぐに答える。データのフォルダの量は、測り終えてから答える。MCP の入口には渡さない。
   getDataLocation: createGetDataLocation({
     source: createDataLocationSource({
       databasePath,
@@ -2826,7 +2826,7 @@ const apiUseCases: ApiUseCases = {
   getRecentEfforts: createGetRecentEfforts({
     runLaunches: runLaunchRepository,
   }),
-  // 設定の「工程ごとの上限」の行に添える、最近の実績を読む。MCP の入口には渡さない。
+  // 設定の「工程ごとの上限」に添える、最近の実績を読む。MCP の入口には渡さない。
   getStageUsage: createGetStageUsage({
     stageUsage: createSqliteStageUsageSource(db),
   }),

@@ -17,9 +17,10 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
 import { MacOnlyPage, useOnPhone } from "@/client/components/phone-mode";
+import { SettingGroup } from "@/client/components/setting-group";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
-import { LiveDataLocationRow } from "@/client/features/data-location/components/live-data-location-row";
+import { LiveDataLocationGroup } from "@/client/features/data-location/components/live-data-location-group";
 import { DocPageView } from "@/client/features/docs/components/doc-page-view";
 import { DocsFrame } from "@/client/features/docs/components/docs-frame";
 import {
@@ -33,7 +34,7 @@ import { AgentSettings } from "@/client/features/factory/components/agent-settin
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { McpOpenItemLimitRow } from "@/client/features/factory/components/mcp-open-item-limit-row";
-import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
+import { UpdateGroup } from "@/client/features/factory/components/update-group";
 import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import { fetchPhones } from "@/client/features/phones/api/phones-api";
 import { PhoneNotificationsRow } from "@/client/features/phones/components/phone-notifications-row";
@@ -1166,15 +1167,14 @@ const settingsGeneralRoute = createRoute({
 });
 
 function SettingsGeneralRoute() {
-  // 機能どうしは import しないので、「データの場所の行」と、ファクトリーの状態から作る「版の行」は、app が渡す。読めていないときは、行を置かない。
+  // 機能どうしは import しないので、「データの場所」と、ファクトリーの状態から作る「更新」のまとまりは、app が渡す。読めていないときは、置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
   const { dataLocation } = settingsGeneralRoute.useLoaderData<typeof router>();
   const onPhone = useOnPhone();
   return (
     <GeneralSettings>
-      {dataLocation !== null && <LiveDataLocationRow location={dataLocation} />}
       {factory !== null && !onPhone && (
-        <UpdateVersionRow
+        <UpdateGroup
           version={factory.version}
           update={factory.update}
           running={factory.running}
@@ -1182,7 +1182,14 @@ function SettingsGeneralRoute() {
           autoUpdateIntervalHours={factory.settings.autoUpdateIntervalHours}
         />
       )}
-      {onPhone && <PhoneNotificationsRow />}
+      {dataLocation !== null && (
+        <LiveDataLocationGroup location={dataLocation} />
+      )}
+      {onPhone && (
+        <SettingGroup title="通知">
+          <PhoneNotificationsRow />
+        </SettingGroup>
+      )}
     </GeneralSettings>
   );
 }
@@ -1264,12 +1271,12 @@ const settingsMcpRoute = createRoute({
 function SettingsMcpRoute() {
   // 機能どうしは import しないので、登録の行と、ファクトリーの上限の行は、app が並べる。
   return (
-    <>
+    <SettingGroup>
       <McpSettings />
       <McpOpenItemLimitRow
         factory={rootRoute.useLoaderData<typeof router>().factory}
       />
-    </>
+    </SettingGroup>
   );
 }
 

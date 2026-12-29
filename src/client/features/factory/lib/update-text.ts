@@ -75,7 +75,7 @@ function versionName(version: RecordedVersion): string {
   return version.tag ?? shortCommit(version.commit);
 }
 
-/** 設定の「版」の行が、状態の文の下に出すもの。 */
+/** 設定の「版」の行が、出すもの。 */
 export type UpdateDisplay = {
   /** 状態の文の片の並び。 */
   readonly parts: TextPart[];
@@ -83,27 +83,21 @@ export type UpdateDisplay = {
   readonly reason: string | null;
   /** 理由の次の行に出す、自動で始める次の版の文。失敗を示している間だけ使う。なければ null。 */
   readonly next: string | null;
-  /** 文の下に置く操作。置かなければ null。`start` は「更新する」、`cancel` は「取り消す」。 */
+  /** 行の右端に置く操作。置かなければ null。`start` は「更新する」、`cancel` は「取り消す」。 */
   readonly action: "start" | "cancel" | null;
-  /**
-   * 操作の置き場の高さを取っておくか。
-   * 更新を始める、待つ、更新中、失敗の間は、操作が出入りしても、行の高さが跳ねないよう、取っておく。
-   */
-  readonly slot: boolean;
 };
 
 const COMMAND = "afkctl service status";
 
-// 更新の流れの中の状態の文。操作が出入りしても行の高さが跳ねないよう、置き場を取っておく。
 function sentence(
   parts: TextPart[],
   action: UpdateDisplay["action"] = null,
 ): UpdateDisplay {
-  return { parts, reason: null, next: null, action, slot: true };
+  return { parts, reason: null, next: null, action };
 }
 
 /**
- * 設定の「版」の行に出す、状態の文と、文の下の操作を決める。
+ * 設定の「版」の行に出す、状態の文と、操作を決める。
  *
  * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
@@ -154,7 +148,6 @@ export function describeUpdate(
         reason: null,
         next: null,
         action: null,
-        slot: false,
       };
     case "unknown":
       return plainText(
@@ -232,7 +225,6 @@ function plainText(text: string): UpdateDisplay {
     reason: null,
     next: null,
     action: null,
-    slot: false,
   };
 }
 
@@ -262,7 +254,6 @@ function failed(
         reason: update.message,
         next,
         action,
-        slot: true,
       };
     }
     case "refused":
@@ -271,7 +262,6 @@ function failed(
         reason: update.message,
         next,
         action,
-        slot: true,
       };
     case "unconfirmed":
       return {
@@ -283,7 +273,6 @@ function failed(
         reason: null,
         next,
         action,
-        slot: true,
       };
   }
 }
