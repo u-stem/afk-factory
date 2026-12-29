@@ -142,7 +142,7 @@ describe("TrendChartView of bars", () => {
       by: "day",
       buckets: [bucket("2026-12-13", "2026-12-13", 2, 0)],
     });
-    expect(html.match(/flex:\d+ 1 0%/g)?.length).toBe(1);
+    expect(html.match(/flex:[\d.]+ 1 0%/g)?.length).toBe(1);
   });
 
   test("leaves out the other part of a bar that has none", () => {
@@ -150,11 +150,11 @@ describe("TrendChartView of bars", () => {
       by: "day",
       buckets: [bucket("2026-12-13", "2026-12-13", 2, 2)],
     });
-    expect(html.match(/flex:\d+ 1 0%/g)?.length).toBe(1);
+    expect(html.match(/flex:[\d.]+ 1 0%/g)?.length).toBe(1);
   });
 
   test("draws both parts of a mixed bar", () => {
-    expect(render(SERIES).match(/flex:\d+ 1 0%/g)?.length).toBe(3);
+    expect(render(SERIES).match(/flex:[\d.]+ 1 0%/g)?.length).toBe(3);
   });
 
   test("makes the plot one tab stop with a name", () => {
@@ -396,6 +396,29 @@ describe("TrendChartView of bars in one color", () => {
       render(ERRORS, undefined, "internalErrors").match(/rounded-t-\[3px\]/g)
         ?.length,
     ).toBe(1);
+  });
+
+  test("fills the whole bar of a cost below one dollar", () => {
+    const cents: MetricsSeries = {
+      by: "day",
+      buckets: [
+        metricsBucket("2026-12-13", "2026-12-13", {
+          spending: {
+            totalUsd: 0.3,
+            byWork: {
+              implementation: 0.3,
+              review: 0,
+              investigation: 0,
+              audit: 0,
+            },
+          },
+        }),
+      ],
+    };
+
+    expect(render(cents, undefined, "totalCost")).toContain(
+      'style="flex:1 1 0%"',
+    );
   });
 
   test("keeps the height of the legend without showing it", () => {

@@ -2,11 +2,9 @@ import { isOnScreen } from "@/client/lib/arrival-focus";
 
 /** 統計の画面のタブのパス。タブの名前から引く。 */
 export const STATS_TAB_PATHS = {
-  pullRequests: "/stats/pull-requests",
-  reviews: "/stats/reviews",
-  changes: "/stats/changes",
-  models: "/stats/models",
-  audits: "/stats/audits",
+  overview: "/stats/overview",
+  quality: "/stats/quality",
+  costs: "/stats/costs",
   failures: "/stats/failures",
 } as const;
 
@@ -25,7 +23,7 @@ export function isStatsPath(pathname: string): boolean {
 /**
  * 統計へ移るリンクを押したとき、動かさないかを決める。
  *
- * 根(`/stats`)へ移ると、PR のタブへ置き換わり、開いているタブと期間が失われるため、すでに統計の画面にいるときは動かさない。
+ * 根(`/stats`)へ移ると、「概要」のタブへ置き換わり、開いているタブと期間が失われるため、すでに統計の画面にいるときは動かさない。
  * 動かさないのは、開いている画面(解決済み)も、移る先として待っている画面も、統計の画面のときだけ。
  * 別の画面へ移るのを待っているときは、動かすと、その移動が済んでしまうため。
  *

@@ -141,7 +141,7 @@ test("a screen behind the menu keeps the menu marked and leads back to it", asyn
 test("pressing the menu on a screen behind it climbs to the menu", async ({
   page,
 }) => {
-  await openScreen(page, "/stats/pull-requests", "統計");
+  await openScreen(page, "/stats/overview", "統計");
 
   await bar(page).getByRole("link", { name: "メニュー" }).click();
 
@@ -149,7 +149,7 @@ test("pressing the menu on a screen behind it climbs to the menu", async ({
 });
 
 for (const [path, title, row] of [
-  ["/stats/pull-requests", "統計", "統計"],
+  ["/stats/overview", "統計", "統計"],
   ["/scheduled-checks", "点検", "点検"],
   ["/settings", "設定", "設定"],
   ["/docs", "概要", "ドキュメント"],

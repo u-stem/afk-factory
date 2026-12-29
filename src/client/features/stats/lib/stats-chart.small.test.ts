@@ -108,6 +108,7 @@ describe("axisScale of dollars", () => {
     ["four and a half", 4.5, 5, "$5", "$2.50"],
     ["just above five", 5.1, 10, "$10", "$5"],
     ["twelve", 12, 20, "$20", "$10"],
+    ["a thousand", 1800, 2000, "$2,000", "$1,000"],
   ])("tops %s", (_case, max, top, topLabel, middleLabel) => {
     const scale = axisScale("usd", max);
     expect([scale.top, scale.labels.top, scale.labels.middle]).toEqual([
@@ -198,8 +199,8 @@ describe("parseTrendMetric", () => {
     expect(parseTrendMetric("nope")).toBeUndefined();
   });
 
-  test("knows the numbers of the three tabs", () => {
-    expect(TREND_METRIC_IDS).toHaveLength(11);
+  test("knows every number once", () => {
+    expect(new Set(TREND_METRIC_IDS).size).toBe(TREND_METRIC_IDS.length);
   });
 });
 
@@ -219,7 +220,10 @@ describe("trendMetricChangeHandler", () => {
 
 describe("trendFormOf", () => {
   test.each([
+    ["mergedCount", "bars"],
     ["mergedUntouched", "bars"],
+    ["laterDefects", "bars"],
+    ["totalCost", "bars"],
     ["stoppedRuns", "bars"],
     ["medianMsInReview", "line"],
     ["costUsdPerMerge", "line"],
@@ -838,6 +842,118 @@ describe("trendModel of the reviews with a MUST", () => {
   });
 });
 
+describe("trendModel of the merged pull requests", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-13", "2026-12-13", {
+        pullRequestCount: 4,
+        mergedCount: 3,
+      }),
+    ],
+  };
+
+  test("splits a bar into the merged and the closed", () => {
+    const bar = barsOf(series, "mergedCount").bars[0];
+    expect([bar?.total, bar?.accent, bar?.rest]).toEqual([4, 3, 1]);
+  });
+
+  test("names the two parts in the legend", () => {
+    expect(barsOf(series, "mergedCount").legend).toEqual({
+      accent: "マージした PR",
+      rest: "閉じた PR",
+    });
+  });
+});
+
+describe("trendModel of the later defects", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        laterDefects: { numerator: 2, denominator: 9 },
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        laterDefects: { numerator: 0, denominator: 3 },
+      }),
+    ],
+  };
+
+  test("sizes a bar by the defects, not by the merges", () => {
+    expect(
+      barsOf(series, "laterDefects").bars.map((bar) => bar?.total),
+    ).toEqual([2, 0]);
+  });
+
+  test("fills a bar with one color", () => {
+    expect(barsOf(series, "laterDefects").legend).toBeUndefined();
+  });
+
+  test("writes the defects and the merges that they were found in", () => {
+    expect(barsOf(series, "laterDefects").buckets[0]?.lines).toEqual([
+      { name: "後からの不具合", value: "2件" },
+      { name: "マージした PR", value: "9件" },
+    ]);
+  });
+
+  test("gives the small trend the defects", () => {
+    expect(trendValues(series, "laterDefects")).toEqual([2, 0]);
+  });
+
+  test("says that no defect was found when it is empty", () => {
+    const model = barsOf(NOTHING, "laterDefects");
+    expect([model.empty, model.texts.empty]).toEqual([
+      true,
+      "この期間にマージした PR に、後からの不具合はありません。",
+    ]);
+  });
+});
+
+describe("trendModel of the total cost", () => {
+  const spent = (totalUsd: number) => ({
+    spending: {
+      totalUsd,
+      byWork: {
+        implementation: totalUsd,
+        review: 0,
+        investigation: 0,
+        audit: 0,
+      },
+    },
+  });
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", spent(0.3)),
+      metricsBucket("2026-12-13", "2026-12-13", spent(519.6)),
+    ],
+  };
+
+  test("tops the axis in dollars", () => {
+    expect(barsOf(series, "totalCost").axis.labels.top).toBe("$1,000");
+  });
+
+  test("sizes a bar by the cost of the bucket", () => {
+    expect(barsOf(series, "totalCost").bars.map((bar) => bar?.total)).toEqual([
+      0.3, 519.6,
+    ]);
+  });
+
+  test("writes the cost of a bucket with its cents", () => {
+    expect(barsOf(series, "totalCost").buckets[1]?.lines).toEqual([
+      { name: "費用の合計", value: "$519.60" },
+    ]);
+  });
+
+  test("says that nothing was spent when it is empty", () => {
+    const model = barsOf(NOTHING, "totalCost");
+    expect([model.empty, model.texts.empty]).toEqual([
+      true,
+      "この期間に費用はかかっていません。",
+    ]);
+  });
+});
+
 describe("trendValues", () => {
   test("gives the height of a bar for a count", () => {
     expect(trendValues(DAYS, "mergedUntouched")).toEqual([0, 3, 1]);
@@ -957,21 +1073,6 @@ describe("a count with a record", () => {
     const model = barsOf(series, "internalErrors");
 
     expect([model.empty, model.texts.empty]).toEqual([true, text]);
-  });
-
-  test("charts the runs that failed or stopped", () => {
-    const series: MetricsSeries = {
-      by: "day",
-      buckets: [
-        metricsBucket("2026-12-13", "2026-12-13", {
-          stoppedRuns: { numerator: 2, denominator: 5 },
-        }),
-      ],
-    };
-
-    expect(barsOf(series, "stoppedRunCount").buckets[0]?.lines).toEqual([
-      { name: "作業の失敗か停止", value: "2件" },
-    ]);
   });
 
   test("says there were no buckets to chart without failing", () => {

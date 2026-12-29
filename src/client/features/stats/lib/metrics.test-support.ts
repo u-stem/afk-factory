@@ -33,7 +33,7 @@ export function reviewGroup(overrides: Partial<ReviewGroup> = {}): ReviewGroup {
   return { ...NO_REVIEWS, ...overrides };
 }
 
-// 既定は、何も数えない区分にする。「変更」のタブの試験だけが、`byChange` を指定する。
+// 既定は、何も数えない区分にする。変更の区分の表と、「概要」の要点の試験だけが、`byChange` を指定する。
 const NO_BREAKDOWN: Metrics["byChange"] = {
   pullRequests: {
     bySize: {

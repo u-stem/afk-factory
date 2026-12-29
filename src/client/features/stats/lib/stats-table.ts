@@ -33,7 +33,7 @@ type StatsTableRow = {
   readonly cells: readonly StatsTableCell[];
 };
 
-/** 統計の表1つ。「変更」と「モデル」のタブが、同じ部品(`StatsTableView`)で描く。 */
+/** 統計の表1つ。変更の区分の表と、モデルごとの呼び出しの表が、同じ部品(`StatsTableView`)で描く。 */
 export type StatsTable = {
   readonly id: string;
   readonly title: string;

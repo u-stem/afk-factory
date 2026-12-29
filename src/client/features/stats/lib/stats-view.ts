@@ -18,16 +18,19 @@ import {
   ratioRowText,
   ratioTile,
   recordedCountValue,
+  shortUsdText,
   type StatValue,
   usdText,
   valueText,
 } from "@/client/features/stats/lib/stat-format";
+import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
 import {
   trendFormOf,
   type TrendMetricId,
   trendValues,
 } from "@/client/features/stats/lib/stats-chart";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
+import { jstDayStart } from "@/shared/calendar-day";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { FINDING_OUTCOMES } from "@/shared/finding-fix-text";
 import {
@@ -35,6 +38,7 @@ import {
   closeReasonRowLabel,
   FAILURE_COUNTS,
   FAILURE_TEXT,
+  type FailureCountDef,
   failureEmptyText,
   type FailureRow,
   INTERNAL_ERROR_OTHERS_ID,
@@ -49,6 +53,8 @@ import {
   prePrReviewWithMustLabel,
   recordingNote,
   REVIEW_METRIC_LABELS,
+  SPENDING_KEYS,
+  SPENDING_TEXT,
   stopReasonRows,
 } from "@/shared/metrics-text";
 import {
@@ -89,7 +95,7 @@ function sparklineFor(
 }
 
 /** 明細の1行。 */
-type DetailRow = {
+export type DetailRow = {
   readonly id: string;
   readonly label: string;
   readonly value: string;
@@ -111,98 +117,135 @@ export type DetailGroup = {
 /** 明細の列。広い幅では、列を左から並べる。列の中は、まとまりを上から並べる。 */
 export type DetailColumns = readonly (readonly DetailGroup[])[];
 
-/**
- * 「PR」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
- *
- * 数字の意味と数え方は `docs/reference/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
- *
- * @param metrics 期間の数字。
- * @param series 区切りごとの数字。値の下の小さな推移に使う。
- * @returns 4つの数字。
- */
-export function pullRequestTiles(
-  metrics: Metrics,
-  series: MetricsSeries,
-): readonly StatTile[] {
-  const cost = metrics.costUsdPerMerge;
-  return [
-    {
-      id: "mergedUntouched",
-      label: METRIC_LABELS.mergedUntouched,
-      // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
-      ...ratioTile(metrics.mergedUntouched, "PR"),
-      sparkline: sparklineFor(series, "mergedUntouched"),
-    },
-    {
-      id: "stoppedRuns",
-      label: METRIC_LABELS.stoppedRuns,
-      ...ratioTile(metrics.stoppedRuns, "実行"),
-      sparkline: sparklineFor(series, "stoppedRuns"),
-    },
-    {
-      id: "medianMsInReview",
-      label: METRIC_LABELS.medianMsInReview,
-      value: durationParts(metrics.medianMsInReview),
-      detail: undefined,
-      sparkline: sparklineFor(series, "medianMsInReview"),
-    },
-    {
-      id: "costUsdPerMerge",
-      label: METRIC_LABELS.costUsdPerMerge,
-      value:
-        cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
-      // 値が「—」の数字には、小さな行を付けない。
-      detail: cost === null ? undefined : `マージ${metrics.mergedCount}件`,
-      sparkline: sparklineFor(series, "costUsdPerMerge"),
-    },
-  ];
+/** 大きな数字を作る材料。 */
+type TileSource = {
+  readonly metrics: Metrics;
+  /** 区切りごとの数字。古い順。 */
+  readonly series: MetricsSeries;
+};
+
+type TileText = Pick<StatTile, "label" | "value" | "detail">;
+
+function countTile(label: string, count: number, detail?: string): TileText {
+  return { label, value: [{ text: String(count), kind: "amount" }], detail };
 }
 
-/**
- * 「レビュー」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
- *
- * 割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがあるので、明細の「指摘を数えたレビュー」の行が、その数を言う。
- * 小さな行は、「PR 8 / 12」と同じ形で、「レビュー 7 / 12」と書く。名前を短くして、狭い幅でも1行に収める。
- *
- * @param metrics 期間の数字。
- * @param series 区切りごとの数字。値の下の小さな推移に使う。
- * @returns 4つの数字。
- */
-export function reviewTiles(
+// 値が「—」の数字には、小さな行を付けない。
+function usdTile(label: string, usd: number | null, detail?: string): TileText {
+  return usd === null
+    ? { label, value: NO_VALUE, detail: undefined }
+    : { label, value: [{ text: shortUsdText(usd), kind: "amount" }], detail };
+}
+
+function failureTile(
+  { label, of }: FailureCountDef,
   metrics: Metrics,
-  series: MetricsSeries,
-): readonly StatTile[] {
-  const { reviews } = metrics;
-  const cost = reviews.costUsdPerReview;
-  return [
-    {
-      id: "reviewCount",
-      label: REVIEW_METRIC_LABELS.count,
-      value: [{ text: String(reviews.count), kind: "amount" }],
-      detail: undefined,
-      sparkline: sparklineFor(series, "reviewCount"),
-    },
-    {
-      id: "costUsdPerReview",
-      label: REVIEW_METRIC_LABELS.costUsdPerReview,
-      value:
-        cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
-      detail: undefined,
-      sparkline: sparklineFor(series, "costUsdPerReview"),
-    },
-    {
-      id: "withoutFindings",
-      label: REVIEW_TILE_LABELS.withoutFindings,
-      ...ratioTile(reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
-      sparkline: sparklineFor(series, "withoutFindings"),
-    },
-    {
-      id: "withMust",
-      label: reviewWithMustTileLabel(),
-      ...ratioTile(reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
-      sparkline: sparklineFor(series, "withMust"),
-    },
-  ];
+  now: Date,
+): TileText {
+  const recorded = of(metrics);
+  return {
+    label,
+    value: recordedCountValue(recorded),
+    detail: recordingNote(recorded, now),
+  };
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+// 期間の1日あたりの費用。日数は、最初の区切りの始まりから、最後の区切りの終わりまでで、費用のない日も数える。
+function costPerDayText({ metrics, series }: TileSource): string | undefined {
+  const first = series.buckets[0];
+  const last = series.buckets.at(-1);
+  if (first === undefined || last === undefined) return undefined;
+  const span =
+    jstDayStart(last.until).getTime() - jstDayStart(first.since).getTime();
+  const days = span / DAY_MS + 1;
+  return `1日あたり ${shortUsdText(metrics.spending.totalUsd / days)}`;
+}
+
+// 数の鍵ごとの、名前、値、小さな行。
+const TILE_TEXTS: Readonly<
+  Record<TrendMetricId, (source: TileSource, now: Date) => TileText>
+> = {
+  mergedCount: ({ metrics }) =>
+    countTile(
+      STAT_LABELS.mergedCount,
+      metrics.mergedCount,
+      `${STAT_LABELS.closedCount} ${metrics.closedCount}`,
+    ),
+  // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
+  mergedUntouched: ({ metrics }) => ({
+    label: METRIC_LABELS.mergedUntouched,
+    ...ratioTile(metrics.mergedUntouched, "PR"),
+  }),
+  laterDefects: ({ metrics }) => ({
+    label: STAT_LABELS.laterDefects,
+    ...ratioTile(metrics.laterDefects, "PR"),
+  }),
+  totalCost: (source) =>
+    usdTile(
+      SPENDING_TEXT.total,
+      source.metrics.spending.totalUsd,
+      costPerDayText(source),
+    ),
+  costUsdPerMerge: ({ metrics }) =>
+    usdTile(
+      METRIC_LABELS.costUsdPerMerge,
+      metrics.costUsdPerMerge,
+      `マージ${metrics.mergedCount}件`,
+    ),
+  costUsdPerReview: ({ metrics }) =>
+    usdTile(
+      REVIEW_METRIC_LABELS.costUsdPerReview,
+      metrics.reviews.costUsdPerReview,
+    ),
+  reviewCount: ({ metrics }) =>
+    countTile(REVIEW_METRIC_LABELS.count, metrics.reviews.count),
+  // 2つの割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがあるので、明細の「指摘を数えたレビュー」の行が、その数を言う。
+  withoutFindings: ({ metrics }) => ({
+    label: REVIEW_TILE_LABELS.withoutFindings,
+    ...ratioTile(metrics.reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
+  }),
+  withMust: ({ metrics }) => ({
+    label: reviewWithMustTileLabel(),
+    ...ratioTile(metrics.reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
+  }),
+  stoppedRuns: ({ metrics }) => ({
+    label: STAT_LABELS.stoppedRuns,
+    ...ratioTile(metrics.stoppedRuns, "実行"),
+  }),
+  internalErrors: ({ metrics }, now) =>
+    failureTile(FAILURE_COUNTS.internalErrors, metrics, now),
+  unexpectedStops: ({ metrics }, now) =>
+    failureTile(FAILURE_COUNTS.unexpectedStops, metrics, now),
+  medianMsInReview: ({ metrics }) => ({
+    label: METRIC_LABELS.medianMsInReview,
+    value: durationParts(metrics.medianMsInReview),
+    detail: undefined,
+  }),
+};
+
+/**
+ * 画面の上に大きく並べる数字を1つ作る。
+ *
+ * 数字の意味と数え方は `docs/reference/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
+ * 名前と小さな行は、狭い幅でも1行に収まる長さにする。
+ *
+ * @param id 数の鍵。
+ * @param source 期間の数字と、区切りごとの数字。後ろは、値の下の小さな推移に使う。
+ * @param now 今の時刻。日付に年を書くかを決める。
+ * @returns 大きな数字。
+ */
+export function statTile(
+  id: TrendMetricId,
+  source: TileSource,
+  now: Date,
+): StatTile {
+  return {
+    id,
+    ...TILE_TEXTS[id](source, now),
+    sparkline: sparklineFor(source.series, id),
+  };
 }
 
 function row(
@@ -241,8 +284,8 @@ function closeReasonRows(metrics: Metrics): DetailRow[] {
     );
 }
 
-// レビューの内訳、費用の内訳、時間の行。レビューがなくても、行は残す。
-// レビューの回数と、1回あたりの費用は、大きな数字に出すので、ここには置かない。
+// レビューの内訳と、時間の行。レビューがなくても、行は残す。
+// レビューの回数は、大きな数字に出すので、ここには置かない。費用は、「費用」のタブが出す。
 function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   return [
     row(
@@ -254,16 +297,6 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
       "review.readOnlyCount",
       REVIEW_ROW_LABELS.readOnlyCount,
       String(reviews.readOnlyCount),
-    ),
-    row(
-      "review.costUsdPerExecutedReview",
-      REVIEW_ROW_LABELS.costUsdPerExecutedReview,
-      usdText(reviews.costUsdPerExecutedReview),
-    ),
-    row(
-      "review.costUsdPerReadOnlyReview",
-      REVIEW_ROW_LABELS.costUsdPerReadOnlyReview,
-      usdText(reviews.costUsdPerReadOnlyReview),
     ),
     row(
       "review.activeMsPerReview",
@@ -354,7 +387,7 @@ function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
 }
 
 // PR 前のレビューの、結果の行。理由ごとの行は、数が 0 でない理由だけを、結果の直後に並べる(閉じた理由の行と同じ)。
-// 最後に、レビューした回の費用を置く。レビューがなければ「—」である。
+// 1回あたりの費用は、「費用」のタブが出す。
 function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
   const { outcomeCounts, failureReasonCounts, skipReasonCounts } = prePr;
   return [
@@ -389,11 +422,6 @@ function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
           prePrReasonRowLabel("skipped", reason),
           String(skipReasonCounts[reason]),
         ),
-    ),
-    row(
-      "prePr.costUsdPerReview",
-      PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
-      usdText(prePr.costUsdPerReview),
     ),
   ];
 }
@@ -456,97 +484,29 @@ function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
   ];
 }
 
-/**
- * 「PR」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
- *
- * 左の列は「PR」、右の列は「マージの後」と「流れ」である。
- * 閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
- *
- * @param metrics 期間の数字。
- * @returns 左の列と右の列。
- */
-export function pullRequestDetails(metrics: Metrics): DetailColumns {
+// 終わった PR の件数と、その内訳の行。閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
+function pullRequestRows(metrics: Metrics): DetailRow[] {
   return [
-    [
-      {
-        id: "pullRequests",
-        title: "PR",
-        rows: [
-          row(
-            "pullRequestCount",
-            METRIC_LABELS.pullRequestCount,
-            String(metrics.pullRequestCount),
-          ),
-          row(
-            "mergedCount",
-            METRIC_LABELS.mergedCount,
-            String(metrics.mergedCount),
-          ),
-          row(
-            "mergedWithoutHumanCommits",
-            METRIC_LABELS.mergedWithoutHumanCommits,
-            ratioRowText(metrics.mergedWithoutHumanCommits),
-          ),
-          row(
-            "closedCount",
-            METRIC_LABELS.closedCount,
-            String(metrics.closedCount),
-          ),
-          ...(metrics.closedCount > 0 ? closeReasonRows(metrics) : []),
-        ],
-      },
-    ],
-    [
-      {
-        id: "afterMerge",
-        title: "マージの後",
-        rows: [
-          row(
-            "postMergeCiFailures",
-            METRIC_LABELS.postMergeCiFailures,
-            ratioRowText(metrics.postMergeCiFailures),
-          ),
-          row(
-            "laterDefects",
-            METRIC_LABELS.laterDefects,
-            ratioRowText(metrics.laterDefects),
-          ),
-        ],
-      },
-      {
-        id: "flow",
-        title: "流れ",
-        rows: [
-          row(
-            "medianMsToPullRequest",
-            METRIC_LABELS.medianMsToPullRequest,
-            durationText(metrics.medianMsToPullRequest),
-          ),
-          row(
-            "averageFixCount",
-            METRIC_LABELS.averageFixCount,
-            averageText(metrics.averageFixCount),
-          ),
-          row(
-            "retryCount",
-            METRIC_LABELS.retryCount,
-            String(metrics.retryCount),
-          ),
-          row(
-            "activeMsPerMerge",
-            METRIC_LABELS.activeMsPerMerge,
-            durationText(metrics.activeMsPerMerge),
-          ),
-        ],
-      },
-    ],
+    row(
+      "pullRequestCount",
+      METRIC_LABELS.pullRequestCount,
+      String(metrics.pullRequestCount),
+    ),
+    row("mergedCount", METRIC_LABELS.mergedCount, String(metrics.mergedCount)),
+    row(
+      "mergedWithoutHumanCommits",
+      METRIC_LABELS.mergedWithoutHumanCommits,
+      ratioRowText(metrics.mergedWithoutHumanCommits),
+    ),
+    row("closedCount", METRIC_LABELS.closedCount, String(metrics.closedCount)),
+    ...(metrics.closedCount > 0 ? closeReasonRows(metrics) : []),
   ];
 }
 
 /**
- * 「レビュー」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
+ * 「品質」のタブの明細を、2つの列に分けて作る。上の大きな数字に出さない数字が並ぶ。
  *
- * 左の列は「レビュー」と「指摘の結果」と「PR 前のレビュー」、右の列は「指摘」と「PR 前のレビューの指摘」と「PR 前と PR 後の突き合わせ」である。
+ * 左の列は、PR とレビューの数と、渡した指摘のその後である。右の列は、マージの後と、レビューが見つけた指摘である。
  * 「指摘の結果」は、元のタスクに渡した指摘のその後で、割合の分母は渡した指摘の件数である。
  * 「PR 前のレビュー」の3つのまとまりは、PR 前のレビューを一度も記録していない期間も、行を残す。理由ごとの行だけは、数が 0 でない理由に限る。
  * レビューがなくても、行をすべて残す。
@@ -554,9 +514,10 @@ export function pullRequestDetails(metrics: Metrics): DetailColumns {
  * @param metrics 期間の数字。
  * @returns 左の列と右の列。
  */
-export function reviewDetails(metrics: Metrics): DetailColumns {
+export function qualityDetails(metrics: Metrics): DetailColumns {
   return [
     [
+      { id: "pullRequests", title: "PR", rows: pullRequestRows(metrics) },
       { id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) },
       {
         id: "findingOutcomes",
@@ -570,6 +531,17 @@ export function reviewDetails(metrics: Metrics): DetailColumns {
       },
     ],
     [
+      {
+        id: "afterMerge",
+        title: "マージの後",
+        rows: [
+          row(
+            "postMergeCiFailures",
+            METRIC_LABELS.postMergeCiFailures,
+            ratioRowText(metrics.postMergeCiFailures),
+          ),
+        ],
+      },
       { id: "findings", title: "指摘", rows: findingRows(metrics.reviews) },
       {
         id: "prePrFindings",
@@ -586,30 +558,55 @@ export function reviewDetails(metrics: Metrics): DetailColumns {
 }
 
 /**
- * 「失敗」のタブの、画面の上に大きく並べる3つの数字を、並びの順に作る。
+ * 「費用」のタブの明細を、2つの列に分けて作る。
  *
- * 名前と値の書き方は、`afkctl metrics` と同じ関数が決める(`FAILURE_COUNTS`、`recordedCountParts`、`recordingNote`)。
+ * 左の列は、費用の合計を作業の種類で分けたもの、右の列は、レビューの種類ごとの、1回あたりの費用である。
+ * 使わなかった種類も、行を残す。左の行の棒は、合計に対する割合である。
  *
  * @param metrics 期間の数字。
- * @param series 区切りごとの数字。値の下の小さな推移に使う。
- * @param now 今の時刻。日付に年を書くかを決める。
- * @returns 3つの数字。
+ * @returns 左の列と右の列。
  */
-export function failureTiles(
-  metrics: Metrics,
-  series: MetricsSeries,
-  now: Date,
-): readonly StatTile[] {
-  return Object.values(FAILURE_COUNTS).map(({ id, label, of }) => {
-    const recorded = of(metrics);
-    return {
-      id,
-      label,
-      value: recordedCountValue(recorded),
-      detail: recordingNote(recorded, now),
-      sparkline: sparklineFor(series, id),
-    };
-  });
+export function costDetails(metrics: Metrics): DetailColumns {
+  const { spending, reviews, prePrReviews } = metrics;
+  return [
+    [
+      {
+        id: "spending",
+        title: "作業の種類ごとの費用",
+        rows: SPENDING_KEYS.map((key) =>
+          row(
+            `spending.${key}`,
+            SPENDING_TEXT.byWork[key],
+            usdText(spending.byWork[key]),
+            shareBar(spending.byWork[key], spending.totalUsd),
+          ),
+        ),
+      },
+    ],
+    [
+      {
+        id: "costPerReview",
+        title: "1回あたりの費用",
+        rows: [
+          row(
+            "review.costUsdPerExecutedReview",
+            REVIEW_ROW_LABELS.costUsdPerExecutedReview,
+            usdText(reviews.costUsdPerExecutedReview),
+          ),
+          row(
+            "review.costUsdPerReadOnlyReview",
+            REVIEW_ROW_LABELS.costUsdPerReadOnlyReview,
+            usdText(reviews.costUsdPerReadOnlyReview),
+          ),
+          row(
+            "prePr.costUsdPerReview",
+            PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
+            usdText(prePrReviews.costUsdPerReview),
+          ),
+        ],
+      },
+    ],
+  ];
 }
 
 // 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。上位に入らなかった内部エラーをまとめた行は、控えめに出す。
@@ -624,11 +621,33 @@ function failureRows(
   }));
 }
 
+// タスクの登録から PR までの流れの行。どこで時間と手間がかかったかを見せる。
+function flowRows(metrics: Metrics): DetailRow[] {
+  return [
+    row(
+      "medianMsToPullRequest",
+      METRIC_LABELS.medianMsToPullRequest,
+      durationText(metrics.medianMsToPullRequest),
+    ),
+    row(
+      "averageFixCount",
+      METRIC_LABELS.averageFixCount,
+      averageText(metrics.averageFixCount),
+    ),
+    row("retryCount", METRIC_LABELS.retryCount, String(metrics.retryCount)),
+    row(
+      "activeMsPerMerge",
+      METRIC_LABELS.activeMsPerMerge,
+      durationText(metrics.activeMsPerMerge),
+    ),
+  ];
+}
+
 /**
  * 「失敗」のタブの明細を、2つの列に分けて作る。
  *
- * 左の列は、作業の失敗か停止の理由、右の列は、内部エラーの場所と種類である。どちらも多い順に並べる。
- * 数えたものがない期間は、行の代わりに1文を出す。
+ * 左の列は、作業の失敗か停止の理由と、PR までの流れ、右の列は、内部エラーの場所と種類である。理由と種類は、多い順に並べる。
+ * 数えたものがない期間は、理由と種類の行の代わりに1文を出す。
  *
  * @param metrics 期間の数字。
  * @param now 今の時刻。日付に年を書くかを決める。
@@ -665,6 +684,7 @@ export function failureDetails(metrics: Metrics, now: Date): DetailColumns {
               ],
             }),
       },
+      { id: "flow", title: "流れ", rows: flowRows(metrics) },
     ],
     [
       {

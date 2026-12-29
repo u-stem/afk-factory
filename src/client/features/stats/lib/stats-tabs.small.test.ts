@@ -14,13 +14,12 @@ import {
   statsTabView,
 } from "@/client/features/stats/lib/stats-tabs";
 import {
+  costDetails,
   failureDetails,
-  failureTiles,
-  pullRequestDetails,
-  pullRequestTiles,
-  reviewDetails,
-  reviewTiles,
+  qualityDetails,
 } from "@/client/features/stats/lib/stats-view";
+
+const NOW = new Date("2026-12-13T03:00:00.000Z");
 
 const STATS = {
   range: { since: "2026-12-12", until: "2026-12-13", by: "day" },
@@ -35,121 +34,47 @@ const STATS = {
 } as const;
 
 describe("STATS_TABS", () => {
-  test("lists the pull requests, the reviews, the changes, the models, the audits, then the failures", () => {
+  test("lists the overview, the quality, the costs, then the failures", () => {
     expect(STATS_TABS.map((item) => [item.tab, item.label])).toEqual([
-      ["pullRequests", "PR"],
-      ["reviews", "レビュー"],
-      ["changes", "変更"],
-      ["models", "モデル"],
-      ["audits", "監査"],
+      ["overview", "概要"],
+      ["quality", "品質"],
+      ["costs", "費用"],
       ["failures", "失敗"],
     ]);
   });
 });
 
 describe("activeStatsTab", () => {
-  test("is the models when they are matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: false,
-        changes: false,
-        models: true,
-        audits: false,
-        failures: false,
-      }),
-    ).toBe("models");
-  });
+  const NONE = { quality: false, costs: false, failures: false };
 
-  test("is the audits when they are matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: false,
-        changes: false,
-        models: false,
-        audits: true,
-        failures: false,
-      }),
-    ).toBe("audits");
-  });
+  test.each(["quality", "costs", "failures"] as const)(
+    "is the one that is matched (%s)",
+    (tab) => {
+      expect(activeStatsTab({ ...NONE, [tab]: true })).toBe(tab);
+    },
+  );
 
-  test("is the failures when they are matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: false,
-        changes: false,
-        models: false,
-        audits: false,
-        failures: true,
-      }),
-    ).toBe("failures");
-  });
-
-  test("is the changes when they are matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: false,
-        changes: true,
-        models: false,
-        audits: false,
-        failures: false,
-      }),
-    ).toBe("changes");
-  });
-
-  test("is the reviews when they are matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: true,
-        changes: false,
-        models: false,
-        audits: false,
-        failures: false,
-      }),
-    ).toBe("reviews");
-  });
-
-  test("is the pull requests when none is matched", () => {
-    expect(
-      activeStatsTab({
-        reviews: false,
-        changes: false,
-        models: false,
-        audits: false,
-        failures: false,
-      }),
-    ).toBe("pullRequests");
+  test("is the overview when none is matched", () => {
+    expect(activeStatsTab(NONE)).toBe("overview");
   });
 });
 
 describe("statsTabLink", () => {
-  test("goes to the path of the tab", () => {
-    expect(statsTabLink("reviews", "7d").to).toBe("/stats/reviews");
-  });
-
-  test("goes to the path of the changes", () => {
-    expect(statsTabLink("changes", "4w").to).toBe("/stats/changes");
-  });
-
-  test("goes to the path of the models", () => {
-    expect(statsTabLink("models", "4w").to).toBe("/stats/models");
-  });
-
-  test("goes to the path of the audits", () => {
-    expect(statsTabLink("audits", "4w").to).toBe("/stats/audits");
-  });
-
-  test("carries a period to the changes", () => {
-    expect(statsTabLink("changes", "12w").search).toEqual({ period: "12w" });
+  test.each([
+    ["overview", "/stats/overview"],
+    ["quality", "/stats/quality"],
+    ["costs", "/stats/costs"],
+    ["failures", "/stats/failures"],
+  ] as const)("goes to the path of the tab (%s)", (tab, path) => {
+    expect(statsTabLink(tab, "7d").to).toBe(path);
   });
 
   test("carries a period that is not the default", () => {
-    expect(statsTabLink("pullRequests", "12w").search).toEqual({
-      period: "12w",
-    });
+    expect(statsTabLink("overview", "12w").search).toEqual({ period: "12w" });
   });
 
   test("never writes the default period", () => {
-    expect(statsTabLink("reviews", "4w").search).toEqual({
+    expect(statsTabLink("quality", "4w").search).toEqual({
       period: undefined,
     });
   });
@@ -157,163 +82,87 @@ describe("statsTabLink", () => {
 
 describe("statsPeriodNavigation", () => {
   test("stays on the open tab", () => {
-    expect(statsPeriodNavigation("reviews", "7d").to).toBe("/stats/reviews");
-  });
-
-  test("stays on the changes when they are open", () => {
-    expect(statsPeriodNavigation("changes", "7d").to).toBe("/stats/changes");
-  });
-
-  test("stays on the audits when they are open", () => {
-    expect(statsPeriodNavigation("audits", "7d").to).toBe("/stats/audits");
-  });
-
-  test("stays on the pull requests when they are open", () => {
-    expect(statsPeriodNavigation("pullRequests", "7d").to).toBe(
-      "/stats/pull-requests",
-    );
+    expect(statsPeriodNavigation("quality", "7d").to).toBe("/stats/quality");
   });
 
   test("writes the chosen period", () => {
-    expect(statsPeriodNavigation("reviews", "12w").search).toEqual({
+    expect(statsPeriodNavigation("quality", "12w").search).toEqual({
       period: "12w",
     });
   });
 
   test("drops the period when the default is chosen", () => {
-    expect(statsPeriodNavigation("reviews", "4w").search).toEqual({
+    expect(statsPeriodNavigation("quality", "4w").search).toEqual({
       period: undefined,
     });
   });
 
   test("replaces the history entry and keeps the scroll position", () => {
-    const { replace, resetScroll } = statsPeriodNavigation("reviews", "7d");
+    const { replace, resetScroll } = statsPeriodNavigation("quality", "7d");
     expect([replace, resetScroll]).toEqual([true, false]);
   });
 });
 
-describe("statsTabView of the pull requests", () => {
-  test("shows the tiles of the pull requests", () => {
-    expect(
-      statsTabView("pullRequests", STATS, "mergedUntouched").tiles,
-    ).toEqual(pullRequestTiles(STATS.metrics, STATS.series));
+describe("statsTabView", () => {
+  test.each([
+    [
+      "overview",
+      ["mergedCount", "mergedUntouched", "laterDefects", "totalCost"],
+    ],
+    ["quality", ["laterDefects", "withMust", "withoutFindings", "reviewCount"]],
+    ["costs", ["totalCost", "costUsdPerMerge", "costUsdPerReview"]],
+    [
+      "failures",
+      ["stoppedRuns", "internalErrors", "unexpectedStops", "medianMsInReview"],
+    ],
+  ] as const)("lists the headline numbers in order (%s)", (tab, ids) => {
+    const view = statsTabView(tab, STATS, resolveTrendMetric(tab, undefined));
+
+    expect(view.tiles.map((tile) => tile.id)).toEqual([...ids]);
   });
 
-  test("shows the details of the pull requests", () => {
-    expect(
-      statsTabView("pullRequests", STATS, "mergedUntouched").details,
-    ).toEqual(pullRequestDetails(STATS.metrics));
+  test.each([
+    ["overview", []],
+    ["quality", qualityDetails(STATS.metrics)],
+    ["costs", costDetails(STATS.metrics)],
+    ["failures", failureDetails(STATS.metrics, NOW)],
+  ] as const)("shows the details of the tab (%s)", (tab, details) => {
+    const view = statsTabView(tab, STATS, resolveTrendMetric(tab, undefined));
+
+    expect(view.details).toEqual([...details]);
   });
 
-  test("charts the pull requests", () => {
-    const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
-    expect(
-      chart.form === "bars" && chart.bars.map((bar) => bar?.total),
-    ).toEqual([3, 0]);
-  });
-
-  test("names the pull request chart in its legend", () => {
-    const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
-    expect(chart.form === "bars" && chart.legend?.accent).toBe(
-      "人の手を入れずにマージ",
+  test("charts the number that was chosen", () => {
+    expect(statsTabView("costs", STATS, "costUsdPerMerge").chart.form).toBe(
+      "line",
     );
   });
 
   test("names the chart after the buckets", () => {
-    expect(
-      statsTabView("pullRequests", STATS, "mergedUntouched").chartTitle,
-    ).toBe("日ごとの推移");
-  });
-});
-
-describe("statsTabView of the reviews", () => {
-  test("shows the tiles of the reviews", () => {
-    expect(statsTabView("reviews", STATS, "reviewCount").tiles).toEqual(
-      reviewTiles(STATS.metrics, STATS.series),
+    expect(statsTabView("overview", STATS, "mergedCount").chartTitle).toBe(
+      "日ごとの推移",
     );
-  });
-
-  test("shows the details of the reviews", () => {
-    expect(statsTabView("reviews", STATS, "reviewCount").details).toEqual(
-      reviewDetails(STATS.metrics),
-    );
-  });
-
-  test("charts the reviews", () => {
-    const { chart } = statsTabView("reviews", STATS, "reviewCount");
-    expect(
-      chart.form === "bars" && chart.bars.map((bar) => bar?.total),
-    ).toEqual([0, 4]);
-  });
-
-  test("names the review chart in its legend", () => {
-    const { chart } = statsTabView("reviews", STATS, "reviewCount");
-    expect(chart.form === "bars" && chart.legend?.accent).toBe(
-      "コードを動かしたレビュー",
-    );
-  });
-});
-
-describe("statsTabView of the failures", () => {
-  const NOW = new Date("2026-12-13T03:00:00.000Z");
-
-  test("shows the tiles of the failures", () => {
-    expect(statsTabView("failures", STATS, "stoppedRunCount").tiles).toEqual(
-      failureTiles(STATS.metrics, STATS.series, NOW),
-    );
-  });
-
-  test("shows the details of the failures", () => {
-    expect(statsTabView("failures", STATS, "stoppedRunCount").details).toEqual(
-      failureDetails(STATS.metrics, NOW),
-    );
-  });
-
-  test("charts the runs that failed or stopped first", () => {
-    expect(resolveTrendMetric("failures", undefined)).toBe("stoppedRunCount");
-  });
-});
-
-describe("statsTabView of the chosen number", () => {
-  test("charts the number that was chosen", () => {
-    expect(
-      statsTabView("pullRequests", STATS, "costUsdPerMerge").chart.form,
-    ).toBe("line");
-  });
-
-  test("draws the chosen number of the reviews as a line when it is a cost", () => {
-    expect(
-      statsTabView("reviews", STATS, "costUsdPerReview").chart.texts.caption,
-    ).toBe("区切りごとのレビュー1回あたりの費用");
   });
 });
 
 describe("resolveTrendMetric", () => {
   test("keeps a number of the open tab", () => {
-    expect(resolveTrendMetric("pullRequests", "costUsdPerMerge")).toBe(
+    expect(resolveTrendMetric("costs", "costUsdPerMerge")).toBe(
       "costUsdPerMerge",
     );
   });
 
-  test("keeps a number of the reviews on the reviews", () => {
-    expect(resolveTrendMetric("reviews", "withMust")).toBe("withMust");
+  test("keeps a number that two tabs share", () => {
+    expect(resolveTrendMetric("quality", "laterDefects")).toBe("laterDefects");
   });
 
-  test("falls back to the first tile for a number of the other tab", () => {
-    expect(resolveTrendMetric("reviews", "costUsdPerMerge")).toBe(
-      "reviewCount",
-    );
-  });
-
-  test("falls back to the first tile of the pull requests for a number of the reviews", () => {
-    expect(resolveTrendMetric("pullRequests", "withMust")).toBe(
-      "mergedUntouched",
+  test("falls back to the first tile for a number of another tab", () => {
+    expect(resolveTrendMetric("quality", "costUsdPerMerge")).toBe(
+      "laterDefects",
     );
   });
 
   test("uses the first tile when nothing is chosen", () => {
-    expect(resolveTrendMetric("pullRequests", undefined)).toBe(
-      "mergedUntouched",
-    );
+    expect(resolveTrendMetric("overview", undefined)).toBe("mergedCount");
   });
 });

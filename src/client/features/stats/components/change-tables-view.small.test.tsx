@@ -38,10 +38,6 @@ describe("ChangeTables", () => {
     expect(render()).toContain("border-t border-border");
   });
 
-  test("drops the margin above the first section", () => {
-    expect(render()).toContain("[&amp;&gt;section:first-child]:mt-0");
-  });
-
   test("makes a real table for each section", () => {
     expect(render().match(/<table /g)?.length).toBe(4);
   });
