@@ -138,7 +138,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 直した案が再発したら、その番号で挙げさせる文を足したので、さらに上げた。書かないと、別の題の新しい案になり、再発と数えられない。直した案があるときだけに足す。
   // 重さの意味の3行を足したので、さらに上げた。書かないと、文書の誤りと、使う人が困る不具合が、同じ「中」になる。
   // 不具合の一覧で先に見せる段落を書かせる文を足したので、さらに上げた。書かないと、何に困るのかが、根拠のコードの話に埋もれる。
-  mergedAuditText: 5_000,
+  mergedAuditText: 4_900,
   auditProposalDraft: 400,
   auditDefectDraft: 400,
   childDescription: 100,

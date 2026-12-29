@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   attributionInstructions,
   AUDIT_FIX_TARGETS,
-  AUDIT_NEW_PROPOSALS_MAX,
   AUDIT_PREVENTABLE_STAGES,
   AUDIT_PROPOSAL_LINE_LABEL,
   AUDIT_PROPOSAL_NEW_WORD,
@@ -74,10 +73,6 @@ describe("the words of the attribution", () => {
 
   test("limits the title of a proposal to 40 characters", () => {
     expect(AUDIT_PROPOSAL_TITLE_MAX).toBe(40);
-  });
-
-  test("limits the new proposals of an audit to 3", () => {
-    expect(AUDIT_NEW_PROPOSALS_MAX).toBe(3);
   });
 
   test("names the weights from the heaviest", () => {
@@ -668,50 +663,16 @@ describe("readAuditFindings", () => {
     });
   });
 
-  test("reads the first three new proposals of an audit", () => {
-    const four = Array.from({ length: 4 }, (_, index) =>
+  // 監査の報告が持てる指摘は8件まで(`INVESTIGATION_REPORT_LIMITS`)なので、新しい案の数には、別の上限を掛けない。
+  test("reads every new proposal of an audit", () => {
+    const eight = Array.from({ length: 8 }, (_, index) =>
       finding([...LINES, `提案: 新規: 案 ${index}`]),
     );
 
-    expect(readAuditFindings(four, KNOWN).sightings).toHaveLength(3);
-  });
-
-  test("counts a fourth new proposal as unreadable", () => {
-    const four = Array.from({ length: 4 }, (_, index) =>
-      finding([...LINES, `提案: 新規: 案 ${index}`]),
-    );
-
-    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
-  });
-
-  test("does not count a finding of an existing proposal against the limit of the new proposals", () => {
-    const findings = [
-      ...Array.from({ length: 3 }, (_, index) =>
-        finding([...LINES, `提案: 新規: 案 ${index}`]),
-      ),
-      finding([...LINES, "提案: #3"]),
-    ];
-
-    expect(readAuditFindings(findings, KNOWN).sightings).toHaveLength(4);
-  });
-
-  test("counts a new proposal of the same title once for each finding against the limit", () => {
-    const four = Array.from({ length: 4 }, () =>
-      finding([...LINES, "提案: 新規: 同じ案"]),
-    );
-
-    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
-  });
-
-  test("does not count a finding that is none against the limit of the new proposals", () => {
-    const findings = [
-      finding([...LINES, "提案: なし"]),
-      ...Array.from({ length: 3 }, (_, index) =>
-        finding([...LINES, `提案: 新規: 案 ${index}`]),
-      ),
-    ];
-
-    expect(readAuditFindings(findings, KNOWN).unreadable).toBe(0);
+    expect(readAuditFindings(eight, KNOWN)).toMatchObject({
+      sightings: { length: 8 },
+      unreadable: 0,
+    });
   });
 });
 

@@ -68,9 +68,6 @@ export const AUDIT_PROPOSAL_NONE_WORD = "なし";
 /** 提案の題の長さの上限(コードポイントの数)。 */
 export const AUDIT_PROPOSAL_TITLE_MAX = 40;
 
-/** 1つの監査が作れる、新しい案の数の上限。超えた分の指摘は、読めないものとして数える。案の一覧を、同じ題の連投などで埋められないようにするため。 */
-export const AUDIT_NEW_PROPOSALS_MAX = 3;
-
 /** 監査の指摘の、重さ。重い順。指摘の見出しの先頭の印(`AUDIT_SEVERITY_MARKS`)と、同じ並びで対応する。 */
 export const AUDIT_SEVERITIES = ["critical", "moderate", "minor"] as const;
 
@@ -193,7 +190,6 @@ export function attributionInstructions(): string[] {
     `直す所が「プロダクトのコード」だけのときは、「${AUDIT_PROPOSAL_NONE_WORD}」と書きます。`,
     `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NONE_WORD}`,
     "",
-    `「${AUDIT_PROPOSAL_NEW_WORD}」は、1つの監査で${AUDIT_NEW_PROPOSALS_MAX}件までです。超えた指摘の提案は、数えません。`,
     "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
     // 理由: 書かないと、「…を全て検索させる」のような題になり、誰にさせるのかも、起きた問題なのか直し方なのかも、題だけでは分からないため。
     // 消してよい条件: この行を外した監査の新しい題10件が、どれも、誰に何をさせるか、仕組みのどこを変えるかを言うことを確かめたとき。
@@ -605,8 +601,7 @@ export type AuditFindingsReading = {
  * 番号と「なし」は、後ろに行末、空白、コロン、かっこ、角かっこ、句点のどれかが続けば読み、後ろの文は捨てる。番号が2つある行は、読めない。
  * 読めた指摘でも、先頭の行より後に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続くときは、`doubtful` を付ける。数え方は変えない。
  * 「提案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`withoutProposal` に分ける。
- * 新しい案を挙げる指摘は、先頭から `AUDIT_NEW_PROPOSALS_MAX` 件までを読む。超えた分は、読めないものとして数える。
- * 報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
+ * 新しい案を挙げる指摘は、いくつあっても読む。報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
  *
  * @param findings 報告の指摘。並びの位置が、`index` になる。
  * @param knownNumbers いまある案の番号。
@@ -618,7 +613,6 @@ export function readAuditFindings(
   const sightings: AuditSighting[] = [];
   const withoutProposal: Omit<AuditSighting, "proposal">[] = [];
   let unreadable = 0;
-  let created = 0;
   findings.forEach((finding, index) => {
     const severity = readSeverity(finding.title);
     const head = readHeadLines(finding.body);
@@ -650,16 +644,7 @@ export function readAuditFindings(
       withoutProposal.push(answer);
       return;
     }
-    const { proposal } = read;
-    // 新しい案は、1つの監査で `AUDIT_NEW_PROPOSALS_MAX` 件まで。同じ題の指摘も、1件と数えず、1つずつ数える。
-    if (proposal.kind === "new") {
-      if (created >= AUDIT_NEW_PROPOSALS_MAX) {
-        unreadable += 1;
-        return;
-      }
-      created += 1;
-    }
-    sightings.push({ ...answer, proposal });
+    sightings.push({ ...answer, proposal: read.proposal });
   });
   return { sightings, withoutProposal, unreadable };
 }

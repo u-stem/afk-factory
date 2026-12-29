@@ -1104,6 +1104,21 @@ describe("an investigation", () => {
         });
       });
 
+      test("finishes it however many new proposals its findings make", async () => {
+        const world = endOf(
+          finding("新規: A"),
+          finding("新規: B"),
+          finding("新規: C"),
+          finding("新規: D"),
+        );
+
+        await world.start();
+
+        expect(world.statuses.map((status) => status.reason)).toEqual([
+          "audit_recorded",
+        ]);
+      });
+
       test("finishes it when a run that was paused is continued", async () => {
         const world = setUp({
           item: AUDIT_ITEM,
@@ -1122,15 +1137,6 @@ describe("an investigation", () => {
       test.each([
         ["a critical finding", [finding("#4", { title: "【重大】 A hole" })]],
         ["a finding without a proposal", [finding("なし")]],
-        [
-          "a finding that the limit of the new proposals dropped",
-          [
-            finding("新規: A"),
-            finding("新規: B"),
-            finding("新規: C"),
-            finding("新規: D"),
-          ],
-        ],
         ["a finding that could not be read", [finding("#9")]],
         [
           "a second line of the target below the first three lines",
