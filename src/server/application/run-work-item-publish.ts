@@ -81,7 +81,6 @@ import {
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
-import { patternOfRun } from "@/server/domain/flow-pattern";
 import {
   byDocument,
   documentApproved,
@@ -125,12 +124,6 @@ import {
   type TestScan,
 } from "@/server/domain/review-flags";
 import {
-  assessRisk,
-  RISK_TIER_LABELS,
-  type RiskAssessment,
-  riskReasonLabel,
-} from "@/server/domain/risk-tier";
-import {
   RUN_LIMIT_LABELS,
   type RunLimit,
   workTreeOwnerId,
@@ -149,7 +142,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * Issue から足したタスクの PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
  * この行が、PR の題と本文で閉じる参照のただ1つになる。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
- * コミットのメッセージは、書き換えない。PR ぜんたいのコミット(PR の起点から検証した HEAD まで)の、閉じる語に続く参照を読み、人の確認が要る変更の印に出す(`readCommitClosingReferences`)。
+ * コミットのメッセージは、書き換えない。PR ぜんたいのコミット(PR の起点から検証した HEAD まで)の、閉じる語に続く参照を読み、注意が必要な変更の印に出す(`readCommitClosingReferences`)。
  * ファクトリーが閉じる Issue の参照は、印に出さない。
  * 本文を書かせる前に、範囲の起点(`RunContext.base`)の後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
@@ -157,13 +150,13 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定のタスクは、設定のファイルがまだないので、いつも止める。
- * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
- * 設定が入っているか、危険度が高いか、大きい変更か、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
- * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
+ * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約を決める。
+ * 設定が入っているか、注意が必要な変更か、大きい変更か、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 要約は、レビューの判断と実行の記録が、同じ値を読む。決め直さない。
  * レビューの結果は、PR の文も、この後の流れも、変えない。見つけた指摘は、実装のセッションに直させる(`fixPrePrFindings`)。使う PR があるときは、レビューも直しもしない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
- * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
+ * push するのは、検証した HEAD のコミット。注意が必要な変更の印も、そのコミットまでの変更から決める。
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * その確かめの後、push の前に、設定に `recording` があり、「録画を残す」が入なら、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
  * 録画の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、録画のコマンドが残したものは PR に入らない。
@@ -173,8 +166,8 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
  * 書き換えられなくても、実行は成功にし、タスクを確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
- * 変更の要約を作れたときは、同じ差分から変更の危険度も決め(`riskOf`)、記録の1行に書き、実行に残す。初期設定の実行は決めない。
- * PR を作った後に、危険度が高いか、大きい変更なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
+ * 変更の要約を作れたときは、実行に残す。
+ * PR を作った後に、注意が必要な変更か、大きい変更なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
  * 自分で PR を作ったときは、書かせた本文(閉じる語を包んだ後で、閉じる行と記録の前)を、成功と同じ書き込みで `runs.pr_body` に残す。
  * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
@@ -185,7 +178,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 照らす間の失敗と上限は、記録に書くだけで、PR の作り方を変えない。止める合図(一時停止と中止)と、拡張の食い違い(`extension_mismatch`)は通す。
  *
  * @param context 検証を通った実行。
- * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、人の確認が要る変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
+ * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、注意が必要な変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
  * @param writeText 新しく PR を作るときに、題と本文を決める。着手のコミットから検証した HEAD までの変更と、検証した HEAD を受け取る。この後に、ファクトリーの記録を足す前の文を、走査にかける。
  */
 export async function publish(
@@ -201,7 +194,7 @@ export async function publish(
   let verified = checked;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
   // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
-  // 記録は書き換える。人の確認が要る変更の印を、送ったコミットに合わせるため。
+  // 記録は書き換える。注意が必要な変更の印を、送ったコミットに合わせるため。
   // 使うのは、先頭が今回検証したコミットの PR だけ。先頭が違えば、新しく作ろうとし、作る側の確かめで見つける。
   const existing =
     run.phase === "publishing"
@@ -225,7 +218,7 @@ export async function publish(
       context,
       verified.head,
       plan.counted,
-      plan,
+      plan.summary,
       verified.config.checks,
     );
     // レビューが指摘を見つけたときは、実装のセッションに渡して、直させる。直したコミットを検証できたときだけ、先頭を替える。
@@ -250,7 +243,7 @@ export async function publish(
       : { kind: "existing", pullRequest: existing };
   // 閉じるかは、本文を書かせた後に決まる。閉じないときは、コミットの閉じる語がファクトリーの Issue を閉じることも、印に出す。
   // 前の流れが作った PR は、閉じる行を決め直さないので、閉じるときの印のままにする。
-  const { flags, summary, risk } =
+  const { flags, summary } =
     target.kind === "new" && !target.closes ? plan.keepingOpen : plan;
   // 本文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
   // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。起動は、ここで終わる。この後にエージェントを起動する手順はない。
@@ -287,7 +280,7 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const record = factoryRecord(context, verified, flags, risk, dependencies, {
+  const record = factoryRecord(context, verified, flags, dependencies, {
     claims:
       claims === undefined ? undefined : { check: claims, carried: false },
     fix,
@@ -321,7 +314,7 @@ export async function publish(
     // 作ろうとして既にあった PR の本文は、確かめた文ではない。確かめたと書かず、結果も残さない。
     const reusedRecord =
       target.kind === "new" && claims !== undefined && !isNothingToCheck(claims)
-        ? factoryRecord(context, verified, flags, risk, dependencies, {
+        ? factoryRecord(context, verified, flags, dependencies, {
             claims: {
               check: notChecked(claims, "reused_pull_request"),
               carried: false,
@@ -341,10 +334,9 @@ export async function publish(
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
     }
   }
-  // 危険度が高いか、大きい変更の PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
+  // 注意が必要な変更か、大きい変更の PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
   const autoReview = await requestAutoReview(context, {
     number: created.number,
-    risk,
     summary,
   });
   if (autoReview.kind === "failed") notes.push(autoReview.note);
@@ -356,7 +348,6 @@ export async function publish(
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
     pushedSha: verified.head,
     ...(summary === undefined ? {} : { changeSummary: summary }),
-    ...(risk === undefined ? {} : { risk }),
     ...(autoReview.kind === "requested"
       ? { autoReviewReasons: autoReview.reasons }
       : {}),
@@ -410,7 +401,7 @@ function hasUnconfirmedFinding(context: RunContext): boolean {
     );
 }
 
-// PR を作る手順のうち、走査から、印と変更の要約と危険度を決めるまで。検証した先頭ごとに行う。
+// PR を作る手順のうち、走査から、印と変更の要約を決めるまで。検証した先頭ごとに行う。
 // PR 前のレビューの指摘を直したときは、直したコミットで、もう一度行う。
 type PushPlan = {
   /** 消した行の数を添えた、PR ぜんたいの変更。PR の文を書かせるときも、同じ一覧を渡す。 */
@@ -420,18 +411,17 @@ type PushPlan = {
   readonly dependencies: DependencyCheck;
   readonly flags: readonly ReviewFlag[];
   readonly summary: ChangeSummary | undefined;
-  readonly risk: RiskAssessment | undefined;
   /**
-   * ファクトリーの行が Issue を閉じないとき(`Target.closes` が false)の、印と変更の要約と危険度。
+   * ファクトリーの行が Issue を閉じないとき(`Target.closes` が false)の、印と変更の要約。
    * コミットのメッセージの、ファクトリーの Issue を閉じる語も、印に数える。
    */
-  readonly keepingOpen: FlagsAndRisk;
+  readonly keepingOpen: FlagsAndSummary;
 };
 
 /**
- * 検証した先頭を、秘密の値の走査にかけ、変更を読み、push の前の確かめを通し、印と変更の要約と危険度を決める。
+ * 検証した先頭を、秘密の値の走査にかけ、変更を読み、push の前の確かめを通し、印と変更の要約を決める。
  *
- * 印と変更の要約と危険度は、PR 前のレビューを行うかの判断にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
+ * 印と変更の要約は、PR 前のレビューを行うかの判断にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
  * CI のファイルの変更を承認した先頭(`approvedHeads`)が、この先頭を含めば、人の承認を求めずに通す。
  * PR 前のレビューの指摘の直しは、CI のファイルを変えたときに残さないので、直す前の先頭の承認を、直した先頭に引き継げる。
  *
@@ -446,7 +436,7 @@ async function planPush(
 ): Promise<PushPlan> {
   const { deps, run } = context;
   await scanForLeaks(context, verified.head);
-  // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
+  // PR ぜんたいの変更。PR の文と、注意が必要な変更の印は、これから決める。
   const changes = await deps.git.changesSince(
     run.repository,
     context.configSha,
@@ -454,7 +444,7 @@ async function planPush(
   );
   // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
   const counted = await readChangeDiff(context, verified.head);
-  // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
+  // 文を書かせるときに渡す、書き換えたテストの一覧が、行を足しただけの変更を除けるよう、消した行の数を添える。
   const flagChanges = withDeletedLines(changes, counted);
   const { added, links } = await readPushScope(context, verified.head, changes);
   const ciPaths = ciFilePaths(changes, links);
@@ -478,7 +468,7 @@ async function planPush(
     approvedHeads,
   );
   const decide = (closingReferences: CommitClosingRead) =>
-    decideFlagsAndRisk(context, verified, {
+    decideFlags(verified, {
       flagChanges,
       counted,
       ciPaths,
@@ -553,11 +543,10 @@ export function factoryClosingLines(
       );
 }
 
-// 人の確認が要る変更の印と、変更の要約と、危険度(`decideFlagsAndRisk`)。
-type FlagsAndRisk = {
+// 注意が必要な変更の印と、変更の要約(`decideFlags`)。
+type FlagsAndSummary = {
   readonly flags: readonly ReviewFlag[];
   readonly summary: ChangeSummary | undefined;
-  readonly risk: RiskAssessment | undefined;
 };
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
@@ -1189,7 +1178,7 @@ function recordEnd(body: string, start: number): number {
     ? body.indexOf(RECORD_END, start)
     : line.index + line[0].length - RECORD_END.length;
 }
-// 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
+// 記録の、注意が必要な変更の1行に並べる、パスと参照の上限。
 const RECORD_FLAG_ITEMS = 50;
 // 記録の、足した依存の行の上限。問い合わせる数の上限(50)を超えた分の、確かめていない行も並べられるようにする。
 const RECORD_DEPENDENCY_ITEMS = 100;
@@ -1397,8 +1386,7 @@ function proseNoticeLine(notice: ProseNotice): string {
   return `本文のエージェントが書いた部分は、直近の push で更新していません。理由: ${PROSE_NOTICE_REASONS[notice]}`;
 }
 
-// 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
-// 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
+// 本文の末尾の折りたたみ。注意が必要な変更を含めば、閉じたままでも見えるよう、見出しにも印を出す。
 // ミューテーションテストの記録があれば、PR 前のレビューを終えられなかったことの行の次に、その結果の1行を足す(`mutationTestLines`)。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
@@ -1411,7 +1399,6 @@ export function factoryRecord(
   context: RunContext,
   verified: Verified,
   flags: readonly ReviewFlag[],
-  risk: RiskAssessment | undefined,
   dependencies: DependencyCheck,
   extras: {
     /** 本文の、エージェントが書いた部分を置き換えなかったわけ。 */
@@ -1432,7 +1419,7 @@ export function factoryRecord(
     maxChars: RECORD_DEPENDENCY_CHARS,
   });
   const headings = [
-    ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
+    ...(flags.length === 0 ? [] : ["注意が必要な変更あり"]),
     ...(fix?.unfixedMust === true ? ["直していない指摘（must）あり"] : []),
     ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
     ...(claims !== undefined && hasContradiction(claims.check)
@@ -1452,7 +1439,6 @@ export function factoryRecord(
   return [
     "<details>",
     `<summary>${summary}</summary>`,
-    ...(risk === undefined ? [] : [riskLine(risk)]),
     ...gateLines,
     ...missingReviewLines,
     ...mutationTestLines(context, verified.head),
@@ -1462,7 +1448,7 @@ export function factoryRecord(
       : [
           `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
         ]),
-    "#### 人の確認が要る変更",
+    "#### 注意が必要な変更",
     bullets(
       flags.length === 0
         ? ["なし"]
@@ -1499,43 +1485,20 @@ export function factoryRecord(
 }
 
 /**
- * この実行が push する変更の、危険度を決める。
- *
- * 変更の要約と同じ差分から決める(`assessRisk`)ので、要約を作れなかった実行は、決めない。
- * 初期設定の実行も決めない。ファクトリーの設定のファイルを足す PR は、いつも `high` になり、危険度が何も分けないため。
- * 記録するだけで、この値で、実行の流れは変えない。
- *
- * @param context 実行。
- * @param summary 変更の要約。作れなかったときは undefined。
- * @returns 危険度と理由。決めなかったときは undefined。
- */
-function riskOf(
-  context: RunContext,
-  summary: ChangeSummary | undefined,
-): RiskAssessment | undefined {
-  return summary === undefined ||
-    patternOfRun(context.run, context.item.kind) === "setup"
-    ? undefined
-    : assessRisk(summary);
-}
-
-/**
- * 人の確認が要る変更の印と、変更の要約と、危険度を決める。
+ * 注意が必要な変更の印と、変更の要約を決める。
  *
  * 読み書きはしない。印の元になる値は、呼ぶ側が先に読んで渡す。
- * 変更の要約は、行の数を添えた差分を読めなければ作らず、危険度も決めない(`riskOf`)。
+ * 変更の要約は、行の数を添えた差分を読めなければ作らない。
  *
- * @param context 検証を通った実行。
  * @param verified 検証の結果。設定の保護するパスから、印を決める。
  * @param input.flagChanges 消した行の数を添えた変更の一覧(`withDeletedLines`)。
  * @param input.counted 行の数を添えた差分。読めなかったときは undefined。
  * @param input.ciPaths CI のファイルのパス。
  * @param input.closingReferences コミットの閉じる語の参照。
  * @param input.skippedTests 飛ばす書き方を足したテストのファイル。
- * @returns 印と、変更の要約と、危険度。要約と危険度は、決めなかったときは undefined。
+ * @returns 印と、変更の要約。要約は、作らなかったときは undefined。
  */
-export function decideFlagsAndRisk(
-  context: RunContext,
+export function decideFlags(
   verified: Verified,
   input: {
     readonly flagChanges: readonly TreeChange[];
@@ -1544,7 +1507,7 @@ export function decideFlagsAndRisk(
     readonly closingReferences: CommitClosingRead;
     readonly skippedTests: TestScan;
   },
-): FlagsAndRisk {
+): FlagsAndSummary {
   const { flagChanges, counted, ciPaths, closingReferences, skippedTests } =
     input;
   const flags = reviewFlags(
@@ -1557,36 +1520,7 @@ export function decideFlagsAndRisk(
   // 印を決めた範囲の大きさを、実行に残す。読めなければ、残さない。ここでは待たない。
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
-  return { flags, summary, risk: riskOf(context, summary) };
-}
-
-/**
- * 修正の実行が決めなかったときに、PR の本文の記録に残す危険度を選ぶ。
- *
- * 差分を読めなかった実行は、危険度を決めない。そのとき、記録の行を消さず、同じ PR の、前の実行の値を使う。
- * 同じ PR の実行は、PR を作った実行と、その修正の実行である。そのうち、危険度を持つ、いちばん新しい実行の値を選ぶ。
- * 統計の表(`sqlite-metrics-source.ts`)が、同じ決まりで選ぶ。2つは、同じ値を言う。
- * 選んだ値は、実行には書かない。実行が決めた値だけを、実行に残す。
- *
- * @param context 修正の実行。
- * @param originRunId PR を作った実行の ID。
- * @returns 前の実行の危険度。なければ undefined。
- */
-export function carriedRisk(
-  context: RunContext,
-  originRunId: string,
-): RiskAssessment | undefined {
-  const { deps, run } = context;
-  return (
-    deps.runs
-      .listByWorkItem(run.workItemId)
-      .find(
-        (earlier) =>
-          earlier.id !== run.id &&
-          (earlier.id === originRunId || earlier.originRunId === originRunId) &&
-          earlier.risk !== null,
-      )?.risk ?? undefined
-  );
+  return { flags, summary };
 }
 
 // 記録の、要件と設計の行の文。
@@ -1594,15 +1528,6 @@ const GATE_RECORD_LABELS = {
   requirements: "要件: 実装の前に人が承認",
   design: "設計: 実装の前に人が承認",
 } as const satisfies Record<GateDocument, string>;
-
-// 記録の1行。危険度の段階と、その理由。理由がなければ(`low`)、段階だけを書く。
-// 理由は、ファクトリーが決めた短い名前だけで、リポジトリとエージェントから来た名前は入れない。
-function riskLine(risk: RiskAssessment): string {
-  const label = `危険度: ${RISK_TIER_LABELS[risk.tier]}`;
-  return risk.reasons.length === 0
-    ? label
-    : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
-}
 
 // 記録の節に書く、PR 前のレビューの指摘の直し。PR を作った実行の、終えた直しの記録と、そのレビューの報告。
 // 新しく PR を作る実行と、前の流れが作った PR を書き換える実行は、自分の実行の記録を読み、検証した先頭が、直した後の先頭か、レビューした先頭のものを選ぶ。

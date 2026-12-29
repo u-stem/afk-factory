@@ -222,14 +222,14 @@ function GitHubSettingRows({
       {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="PR 前のレビュー"
-        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。危険度が高い変更、大きい変更、要件を承認したタスクは、切れていてもレビューします。"
+        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、切れていてもレビューします。"
         checked={prePrReview.checked}
         onCheckedChange={(next) => void prePrReview.setChecked(next)}
       />
       {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="マージした PR の監査"
-        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。危険度が高い PR と変更が大きい PR は1日の数を限らずに、ほかは「監査の抜き取りの1日の数」まで選びます。"
+        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。注意が必要な変更と大きい変更の PR は1日の数を限らずに、ほかは「監査の抜き取りの1日の数」まで選びます。"
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />
@@ -240,7 +240,7 @@ function GitHubSettingRows({
       />
       <CountLimitRow
         field="auditDailySampleLimit"
-        description="危険度が高い PR と変更が大きい PR を除いて、1日に選ぶ数です。"
+        description="注意が必要な変更と大きい変更の PR を除いて、1日に選ぶ数です。"
         factory={factory}
       />
       {/* 「提案のタスクの行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、監査の数の行の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}

@@ -49,8 +49,7 @@ const CANDIDATE: AuditCandidate = {
   prUrl: "https://github.com/acme/web/pull/7",
   mergeCommitSha: "a".repeat(40),
   mergedAt: new Date("2026-12-14T00:00:00.000Z"),
-  risk: null,
-  productionLines: null,
+  changeSummary: null,
 };
 
 const EVIDENCE: AuditEvidence = {

@@ -10,7 +10,7 @@
  *   - 費用は、実行の金額の上限(10米ドル)に近い
  * - `unchangedStop`: 何もコミットせず、すでに解消済みで変更は要らないと結論する。コミットがないので、手つかずのまま入力待ちになり、入力待ちのカードに「変更不要で完了にする」が出る
  * - `checksRepeat`: 問いを書かない。1回目の呼び出しで金額の上限に近い費用を使い、残りの金額が足りず、直しを始めずに入力待ちになる。知らせの帯が、そのことを言う(e2e が使うタスクと同じである。`tools/fakes/stop-fixtures.ts`)
- * - `closingStop`: `awaitingInput` と同じ止まり方をする。コミットのメッセージに、閉じる語を書く。カードの、人の確認が要る変更に、閉じる Issue の参照が写る
+ * - `closingStop`: `awaitingInput` と同じ止まり方をする。コミットのメッセージに、閉じる語を書く。カードの、注意が必要な変更に、閉じる Issue の参照が写る
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をする。見本が、人の操作として変更不要で完了にした形で足す。知らせの帯に、完了の理由が出る
  * - `issueUnchangedStop`: `unchangedStop` と同じ止まり方をする、GitHub の Issue から足したタスク。カードに「元の Issue も閉じる」が出る。題と説明は、Issue の題と本文になる
  * - `issueNoChangeDone`: `issueUnchangedStop` と同じ止まり方をし、見本が、元の Issue も閉じて完了にした形で足す。知らせの帯に、元の Issue を閉じた文が出る
@@ -193,7 +193,7 @@ export const CLOSING_STOP_QUESTION = [
 /**
  * `closingStop` の見本の、コミットのメッセージの本文に書かれた、閉じる語の段落。
  *
- * 実際のエージェントが、うっかり書く形である。カードの、人の確認が要る変更に、閉じる Issue の参照が写る。
+ * 実際のエージェントが、うっかり書く形である。カードの、注意が必要な変更に、閉じる Issue の参照が写る。
  * 参照の1つは、同じリポジトリの Issue、もう1つは、ほかのリポジトリの Issue。
  */
 export const CLOSING_STOP_COMMIT_CLOSING = "Fixes #31\nCloses acme/store-web#8";

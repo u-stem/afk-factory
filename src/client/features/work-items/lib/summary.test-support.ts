@@ -38,7 +38,7 @@ export function summary(
     findingFixOrigin: null,
     blockedBy: [],
     factoryWait: null,
-    riskTier: null,
+    cautioned: false,
     turn: null,
     parent: null,
     origin: null,

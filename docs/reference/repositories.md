@@ -464,7 +464,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `mutation`        | ミューテーションテストのコマンド。`run` に1つ書く           | 任意 |
 | `recording`       | 画面の操作を録画するコマンド。`run` に1つ書く               | 任意 |
 | `prTemplate`      | PR の本文に足す欄を書いたファイルの、直下からのパス         | 任意 |
-| `protectedPaths`  | 変えたら、PR に人の確認が要る印を付けるパス（glob）の列     | 任意 |
+| `protectedPaths`  | 変えたら、注意が必要な変更になるパス（glob）の列            | 任意 |
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
 | `scheduledChecks` | 決めた頻度で実行する点検の登録                              | 任意 |
 
@@ -565,7 +565,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 - PR の本文のテンプレートの決まり: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
 - `mutation` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「ミューテーションテスト」
 - `recording` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「操作の録画」
-- `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「人の確認が要る変更」
+- `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「注意が必要な変更」
 - `workflowChanges` の効き方: [docs/factory/pipeline.md](../factory/pipeline.md) の「push の前の確かめ」
 - 初期設定のタスクの流れ: [docs/factory/pipeline.md](../factory/pipeline.md) の「初期設定の実行」
 

@@ -102,7 +102,7 @@ function listed(): ListedWorkItem[] {
         findingFixOrigin: null,
         blockedBy: [],
         factoryWait: null,
-        riskTier: null,
+        cautioned: false,
         stopResume: "none" as const,
         ...overrides.get(item.id),
       };
@@ -727,27 +727,30 @@ describe("the last away", () => {
 });
 
 // 人の番の行に添える材料。
-const SUMMARY_JSON = JSON.stringify({
+const SUMMARY = {
   fileCount: 3,
   addedLines: 30,
   deletedLines: 4,
   binaryFileCount: 0,
   productionLines: null,
-  flags: [],
-});
+};
 
 function pullRequestRun(
   id: string,
   workItemId: string,
   prNumber: number,
-  riskTier: "low" | "medium" | "high" | null,
+  cautioned: boolean | null,
 ) {
   addRun(id, workItemId, -30, 0, true, {
     prNumber,
     prUrl: `https://github.com/acme/web/pull/${prNumber}`,
-    changeSummary: riskTier === null ? null : SUMMARY_JSON,
-    riskTier,
-    riskReasons: riskTier === null ? null : JSON.stringify(["dependencies"]),
+    changeSummary:
+      cautioned === null
+        ? null
+        : JSON.stringify({
+            ...SUMMARY,
+            flags: cautioned ? [{ kind: "dependencies", count: 1 }] : [],
+          }),
   });
 }
 
@@ -782,31 +785,29 @@ describe("the order of the turns", () => {
     ]);
   });
 
-  test("puts a pull request of a higher risk first", () => {
-    for (const [id, number, tier] of [
-      ["low", 1, "low"],
-      ["none", 2, null],
-      ["high", 3, "high"],
-      ["medium", 4, "medium"],
+  test("puts a pull request that needs caution first", () => {
+    for (const [id, number, cautioned] of [
+      ["cautioned", 1, true],
+      ["plain", 2, false],
+      ["unrecorded", 3, null],
     ] as const) {
       addItem(id, number, "running");
-      pullRequestRun(`run-${id}`, id, number, tier);
+      pullRequestRun(`run-${id}`, id, number, cautioned);
     }
     const away = build();
     const view = away.start();
-    for (const [index, id] of ["low", "none", "high", "medium"].entries()) {
+    for (const [index, id] of ["cautioned", "plain", "unrecorded"].entries()) {
       move(id, "running", "in_review", 10 + index);
     }
 
     expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
-      "high",
-      "medium",
-      "low",
-      "none",
+      "cautioned",
+      "unrecorded",
+      "plain",
     ]);
   });
 
-  test("puts the newer one first among the same risk", () => {
+  test("puts the newer one first otherwise", () => {
     addItem("old", 1, "running");
     addItem("new", 2, "running");
     const away = build();
@@ -887,9 +888,9 @@ describe("the rows of the summary", () => {
     expect(turnsOf(away, view.id)[0]?.productName).toBeNull();
   });
 
-  test("gives the pull request, the size and the risk", () => {
+  test("gives the pull request, the size and the changes that need caution", () => {
     addItem("item-a", 1, "running");
-    pullRequestRun("run-a", "item-a", 214, "high");
+    pullRequestRun("run-a", "item-a", 214, true);
     const away = build();
     const view = away.start();
     move("item-a", "running", "in_review", 10);
@@ -899,11 +900,11 @@ describe("the rows of the summary", () => {
     expect([
       row?.pullRequest,
       row?.changeSummary?.fileCount,
-      row?.risk?.tier,
+      row?.changeSummary?.flags,
     ]).toEqual([
       { number: 214, url: "https://github.com/acme/web/pull/214" },
       3,
-      "high",
+      [{ kind: "dependencies", count: 1 }],
     ]);
   });
 
@@ -931,7 +932,7 @@ describe("the rows of the summary", () => {
     ["a claim that the record does not support", "unsupported", false],
   ] as const)("marks %s as %p", (_name, verdict, expected) => {
     addItem("item-a", 1, "running");
-    pullRequestRun("run-a", "item-a", 1, "low");
+    pullRequestRun("run-a", "item-a", 1, false);
     createSqlitePrClaimCheckRepository(db).save(
       "run-a",
       {
@@ -957,7 +958,7 @@ describe("the rows of the summary", () => {
 
   test("marks nothing for a pull request that was not checked", () => {
     addItem("item-a", 1, "running");
-    pullRequestRun("run-a", "item-a", 1, "low");
+    pullRequestRun("run-a", "item-a", 1, false);
     const away = build();
     const view = away.start();
     move("item-a", "running", "in_review", 10);

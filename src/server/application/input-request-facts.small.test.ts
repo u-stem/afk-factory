@@ -55,7 +55,6 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -396,30 +395,6 @@ describe("gatherFacts", () => {
         omitted: 0,
       },
     ]);
-  });
-
-  test("flags a test file that lost a line", async () => {
-    const { gather } = setUp({
-      diff: [entry("src/a.test.ts", { deleted: 1 })],
-      blobs: { ["2".repeat(40)]: 'test("a", () => {});\n' },
-    });
-
-    expect((await gather()).reviewFlags).toEqual([
-      {
-        reason: "既存のテストのファイルの行を書き換えたか消した",
-        paths: ["src/a.test.ts"],
-        omitted: 0,
-      },
-    ]);
-  });
-
-  test("does not flag a test file that only gained lines", async () => {
-    const { gather } = setUp({
-      diff: [entry("src/a.test.ts", { deleted: 0 })],
-      blobs: { ["2".repeat(40)]: 'test("a", () => {});\n' },
-    });
-
-    expect((await gather()).reviewFlags).toEqual([]);
   });
 
   test("flags a test file that gained a skip marker", async () => {

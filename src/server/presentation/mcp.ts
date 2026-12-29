@@ -354,7 +354,6 @@ function toRunResult(run: ListedRun) {
     // 大きさの数と、種類の鍵と数だけ。パスと、人に見せる理由の文は返さない。残していない実行は null。
     changeSummary: run.changeSummary,
     // 段階と、理由の鍵だけ。理由の文は返さない。決めていない実行は null。
-    risk: run.risk,
     // 理由の鍵だけ。理由の文は返さない。頼んでいない実行は null。
     autoReview:
       run.autoReviewReasons === null
@@ -387,7 +386,7 @@ function toRunResult(run: ListedRun) {
                   },
             refutation: toRefutationResult(run.designRefutation),
           },
-    // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、直した件数と直していない件数と答えた件数、費用だけ。指摘と概要と、直した理由の文は、エージェントが書いた文なので返さない。
+    // PR 前のレビューの、結果と理由の語、設定のほかの理由で対象にしたか、印ごとの指摘の数、直した件数と直していない件数と答えた件数、費用だけ。指摘と概要と、直した理由の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
       reason: review.reason,

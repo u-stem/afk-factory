@@ -40,7 +40,6 @@ import { EASE_OUT, ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import type { AwaySummary } from "@/shared/api-types";
 import { changeSummaryLine } from "@/shared/change-summary-text";
-import { riskLine } from "@/shared/risk-tier-text";
 import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -289,15 +288,15 @@ function Row({
   );
 }
 
-// タスクの行の、タイトルの下に添える文。PR と変更の大きさ、危険度と記録と合わない主張、状態の文を、それぞれ1行にする。
-// 進んだことの行は、もう人がすることのないタスクなので、PR の番号だけにする。大きさ、危険度、主張の確かめは、確認する側の行(あなたの番)だけが持つ。
+// タスクの行の、タイトルの下に添える文。PR と変更の大きさ、注意が必要な変更と記録と合わない主張、状態の文を、それぞれ1行にする。
+// 進んだことの行は、もう人がすることのないタスクなので、PR の番号だけにする。大きさ、注意が必要な変更、主張の確かめは、確認する側の行(あなたの番)だけが持つ。
 function itemNotes(row: AwayRowData, detailed: boolean): ReactNode {
   const { pullRequest, note } = row;
   const size = detailed ? row.size : null;
-  const risk = detailed ? row.risk : null;
+  const caution = detailed ? row.caution : undefined;
   const contradicted = detailed && row.contradicted;
   const first = pullRequest !== null || note !== undefined;
-  const second = risk !== null || contradicted;
+  const second = caution !== undefined || contradicted;
   if (!first && !second) return undefined;
   return (
     <>
@@ -312,8 +311,7 @@ function itemNotes(row: AwayRowData, detailed: boolean): ReactNode {
             </span>
           )}
           {pullRequest !== null && size !== null && (
-            // 人の確認が要る変更の理由は、危険度の行が言う。同じことを2回書かないよう、大きさの文からは外す。
-            <Phrases text={` · ${changeSummaryLine({ ...size, flags: [] })}`} />
+            <Phrases text={` · ${changeSummaryLine(size)}`} />
           )}
           {note !== undefined && (
             <>
@@ -323,9 +321,9 @@ function itemNotes(row: AwayRowData, detailed: boolean): ReactNode {
           )}
         </p>
       )}
-      {risk !== null && (
+      {caution !== undefined && (
         <p className={NOTE_CLASS_NAME}>
-          <Phrases text={riskLine(risk)} />
+          <Phrases text={caution} />
         </p>
       )}
       {contradicted && (
@@ -353,7 +351,7 @@ function ItemRow({
   row: AwayRowData;
   now: Date;
   timeColumn: TimeColumn;
-  /** 変更の大きさ、危険度、主張の確かめを添えるか。確認する側の行だけ true。 */
+  /** 変更の大きさ、注意が必要な変更、主張の確かめを添えるか。確認する側の行だけ true。 */
   detailed: boolean;
   grow?: boolean;
   focusMark?: boolean;

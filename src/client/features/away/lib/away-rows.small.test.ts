@@ -25,7 +25,6 @@ function rowOf(overrides: Partial<AwayItemRow> = {}): AwayItemRow {
     productName: "Store",
     pullRequest: null,
     changeSummary: null,
-    risk: null,
     contradicted: false,
     failureKind: null,
     pauseReason: null,
@@ -116,7 +115,7 @@ describe("awayRowOf", () => {
     });
   });
 
-  test("carries the pull request, the size and the risk", () => {
+  test("carries the pull request, the size and the changes that need caution", () => {
     const row = awayRowOf(
       rowOf({
         status: "in_review",
@@ -130,11 +129,7 @@ describe("awayRowOf", () => {
           deletedLines: 3,
           binaryFileCount: 0,
           productionLines: null,
-          flags: [],
-        },
-        risk: {
-          tier: "high",
-          reasons: [{ code: "migrations", reason: "マイグレーション" }],
+          flags: [{ kind: "migrations", count: 1, label: "マイグレーション" }],
         },
         contradicted: true,
       }),
@@ -143,9 +138,9 @@ describe("awayRowOf", () => {
     expect([
       row.pullRequest?.number,
       row.size?.fileCount,
-      row.risk?.tier,
+      row.caution,
       row.contradicted,
-    ]).toEqual([214, 1, "high", true]);
+    ]).toEqual([214, 1, "注意が必要な変更: マイグレーション", true]);
   });
 });
 

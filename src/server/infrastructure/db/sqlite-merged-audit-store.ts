@@ -20,16 +20,15 @@ import type { FindingAnswer } from "@/server/application/ports/pull-request-revi
 import { auditPrePrReviews } from "@/server/domain/audit-pre-pr-review";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import { entryKindsAnswering } from "@/server/domain/change-request";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   AUDIT_BASES,
   AUDIT_SAMPLE_WINDOW_MS,
   type AuditCandidate,
-  highestRisk,
   mayAudit,
 } from "@/server/domain/merged-audit";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isHandoffOutcome } from "@/server/domain/review-handoff";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { isRevision } from "@/server/domain/run";
 import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
@@ -53,7 +52,6 @@ import {
 } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
-import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
 
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED = "pr_merged";
@@ -94,45 +92,10 @@ function countSampledAfter(
     .reduce((sum, row) => sum + row.total, 0);
 }
 
-// 保存した危険度を、判定にする。読み戻せない値は、記録がないものとして扱う(危険度は記録するだけで、ファクトリーの動きを決めないため)。
-function readRisk(
-  tier: string | null,
-  reasons: string | null,
-): RiskAssessment | null {
-  const stored = parseStoredRisk(tier, reasons);
-  return stored.kind === "risk" ? stored.risk : null;
-}
-
-// 監査するかを決めるのに読む、実行が記録した変更の列。
-const CHANGE_COLUMNS = {
-  riskTier: runs.riskTier,
-  riskReasons: runs.riskReasons,
-  changeSummary: runs.changeSummary,
-};
-
-type RecordedChange = Pick<AuditCandidate, "risk" | "productionLines">;
-
-// 1つの実行の記録から、危険度と、本体のコードで変わった行の数を読む。読み戻せない要約は、危険度と同じく、記録がないものとして扱う。
-function readChange(row: {
-  readonly riskTier: string | null;
-  readonly riskReasons: string | null;
-  readonly changeSummary: string | null;
-}): RecordedChange {
-  const stored = parseStoredChangeSummary(row.changeSummary);
-  return {
-    risk: readRisk(row.riskTier, row.riskReasons),
-    productionLines:
-      stored.kind === "summary" ? stored.summary.productionLines : null,
-  };
-}
-
-// 記録のある数のうち、いちばん多いもの。1つもなければ null。
-function mostLines(counts: readonly (number | null)[]): number | null {
-  return counts.reduce(
-    (most, lines) =>
-      most === null || (lines !== null && lines > most) ? lines : most,
-    null,
-  );
+// 保存した変更の要約を読む。読み戻せない要約は、記録がないものとして扱う。
+function readSummary(stored: string | null): ChangeSummary | null {
+  const parsed = parseStoredChangeSummary(stored);
+  return parsed.kind === "summary" ? parsed.summary : null;
 }
 
 // 人が頼んだ中身(`isCountedAsHumanRequest`)を、1件でも持つ依頼かを問う条件。値は束縛して渡す。
@@ -154,25 +117,27 @@ export function createSqliteMergedAuditStore(
   db: AppDatabase,
 ): MergedAuditStore {
   const prePrReviews = createSqlitePrePrReviewRepository(db);
-  // PR を作った実行ごとに、その PR への修正の実行の、危険度と行の数を読む。
-  function revisionChanges(
+  // PR を作った実行ごとに、その PR への修正の実行のうち、要約を読める、いちばん新しい実行の要約を読む。
+  function revisionSummaries(
     runIds: readonly string[],
-  ): ReadonlyMap<string, RecordedChange[]> {
-    const grouped = new Map<string, RecordedChange[]>();
+  ): ReadonlyMap<string, ChangeSummary> {
+    const latest = new Map<string, ChangeSummary>();
     // 空の `IN ()` は書けないので、読まずに返す。
-    if (runIds.length === 0) return grouped;
+    if (runIds.length === 0) return latest;
     const rows = db
-      .select({ originRunId: runs.originRunId, ...CHANGE_COLUMNS })
+      .select({
+        originRunId: runs.originRunId,
+        changeSummary: runs.changeSummary,
+      })
       .from(runs)
       .where(inArray(runs.originRunId, [...runIds]))
+      .orderBy(asc(runs.startedAt), asc(runs.id))
       .all();
     for (const row of rows.filter(isRevision)) {
-      grouped.set(row.originRunId, [
-        ...(grouped.get(row.originRunId) ?? []),
-        readChange(row),
-      ]);
+      const summary = readSummary(row.changeSummary);
+      if (summary !== null) latest.set(row.originRunId, summary);
     }
-    return grouped;
+    return latest;
   }
 
   // この PR を読んだレビューの実行の、報告の指摘の中身と、記録から分かる扱いを読む。
@@ -292,7 +257,7 @@ export function createSqliteMergedAuditStore(
         prUrl: runs.prUrl,
         mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
         mergedAt: workItemStatusChanges.changedAt,
-        ...CHANGE_COLUMNS,
+        changeSummary: runs.changeSummary,
       })
       .from(runs)
       .innerJoin(
@@ -316,22 +281,11 @@ export function createSqliteMergedAuditStore(
       .all();
     // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
     const unique = [...new Map(rows.map((row) => [row.runId, row])).values()];
-    const revisions = revisionChanges(unique.map((row) => row.runId));
-    return unique.map(
-      ({ riskTier, riskReasons, changeSummary, ...row }): AuditCandidate => {
-        const changes = [
-          readChange({ riskTier, riskReasons, changeSummary }),
-          ...(revisions.get(row.runId) ?? []),
-        ];
-        return {
-          ...row,
-          risk: highestRisk(changes.map(({ risk }) => risk)),
-          productionLines: mostLines(
-            changes.map(({ productionLines }) => productionLines),
-          ),
-        };
-      },
-    );
+    const revisions = revisionSummaries(unique.map((row) => row.runId));
+    return unique.map(({ changeSummary, ...row }): AuditCandidate => ({
+      ...row,
+      changeSummary: revisions.get(row.runId) ?? readSummary(changeSummary),
+    }));
   }
 
   return {

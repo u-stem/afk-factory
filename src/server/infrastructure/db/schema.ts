@@ -300,18 +300,11 @@ export const runs = sqliteTable(
     // 形は domain の `ReviewReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReviewReport`)。
     // 調査報告の列(`report`)とは分ける。2つの形を、1つの列に混ぜないため。
     reviewReport: text("review_report"),
-    // 実行が push した変更の、大きさと、人の確認が要る変更の種類の JSON 文字列。PR を作る実行と修正の実行が、成功で終えるときに書く。
+    // 実行が push した変更の、大きさと、注意が必要な変更の種類の JSON 文字列。PR を作る実行と修正の実行が、成功で終えるときに書く。
     // 形は domain の `ChangeSummary` で、読み戻すときに infrastructure で確かめる(`parseStoredChangeSummary`)。
     // 書かなかった実行(push しなかった実行、失敗した実行、差分を読めなかった実行)と、この列を足す前の実行と、衝突の解消でも書くようになる前の衝突の解消の実行は NULL。
     changeSummary: text("change_summary"),
-    // 実行が push した変更の、危険度の段階(`low`、`medium`、`high`)。変更の要約と同じ実行が、同じ書き込みで書く。
-    // 値の決まりは domain の `RiskTier` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
-    // 書かなかった実行(変更の要約を書かなかった実行、レビューの流れと調査と初期設定の実行)と、この列を足す前の実行は NULL。
-    riskTier: text("risk_tier"),
-    // 危険度の段階にした理由の鍵の JSON 配列。`risk_tier` と同じ実行が書き、`risk_tier` が NULL のときは NULL。`low` は `[]`。
-    // 鍵は domain の `RISK_REASON_CODES` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
-    riskReasons: text("risk_reasons"),
-    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由の鍵の JSON 配列(`high_risk`、`many_lines`)。PR にラベルを付けられたときだけ、成功と同じ書き込みで書く。
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由の鍵の JSON 配列(`caution`、`many_lines`)。PR にラベルを付けられたときだけ、成功と同じ書き込みで書く。
     // 鍵は domain の `AUTO_REVIEW_REASONS` で、読み戻すときに infrastructure で確かめる(`parseStoredAutoReview`)。
     // 頼まなかった実行(条件に合わない、設定が切れている、人が作った PR の流れ、ラベルを付けられなかった)と、この列を足す前の実行は NULL。
     autoReviewReasons: text("auto_review_reasons"),
@@ -493,7 +486,7 @@ export const prePrReviews = sqliteTable(
     activeMs: integer("active_ms").notNull(),
     // このレビューの読む起動が、作業のフォルダの外を読んだ数(自分の patch のファイルを除く)。確かめるだけで、画面には出さない。見送った行と、読む起動がなかった行は 0。
     outsideReadCount: integer("outside_read_count").notNull(),
-    // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)、`size`(大きい変更)、`requirements`(人が承認した要件の受け入れ条件がある)のどれか。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
+    // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`caution`(注意が必要な変更)、`size`(大きい変更)、`requirements`(人が承認した要件の受け入れ条件がある)のどれか。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
     forcedReason: text("forced_reason"),
     // 設計で分けたサブタスクのうち、最後にレビューに着いたサブタスクか。ほかの実行と、この列を足す前の行は NULL。
     lastChild: integer("last_child", { mode: "boolean" }),

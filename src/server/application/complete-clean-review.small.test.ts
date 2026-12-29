@@ -120,7 +120,6 @@ function run(overrides: Partial<Run> = {}): Run {
     reviewReport: report(),
     reviewReportUnreadable: false,
     changeSummary: null,
-    risk: null,
     autoReviewReasons: null,
     ...overrides,
   };

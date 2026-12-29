@@ -2277,3 +2277,63 @@ describe("0179_drop_size_from_risk", () => {
     },
   );
 });
+
+describe("0180_rename_risk_reasons", () => {
+  const FILE = "0180_rename_risk_reasons.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+  });
+
+  test.each([
+    ["high_risk", "caution"],
+    ["sample", "sample"],
+  ])("names the basis %s of an audit %s", (stored, expected) => {
+    db.run(
+      `INSERT INTO audits (work_item_id, run_id, merge_commit_sha, created_at, basis)
+       VALUES ('audit', 'run', 'sha', 1000, ?)`,
+      [stored],
+    );
+
+    runMigration(FILE);
+
+    expect(db.query("SELECT basis FROM audits").values()).toEqual([[expected]]);
+  });
+
+  test.each([
+    ["risk", "caution"],
+    ["requirements", "requirements"],
+    [null, null],
+  ])("names the reason %s of a review %s", (stored, expected) => {
+    db.run(
+      `INSERT INTO pre_pr_reviews (run_id, head_sha, outcome, cost_usd, active_ms, outside_read_count, forced_reason, created_at)
+       VALUES ('run', 'head', 'reviewed', 0, 0, 0, ?, 1000)`,
+      [stored],
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db.query("SELECT forced_reason FROM pre_pr_reviews").values(),
+    ).toEqual([[expected]]);
+  });
+
+  test.each([
+    ['["high_risk","many_lines"]', '["caution","many_lines"]'],
+    ['["many_lines"]', '["many_lines"]'],
+    [null, null],
+  ])("names the reasons %s of a requested review %s", (stored, expected) => {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, result, fix_count, active_ms, cost_usd, started_at, auto_review_reasons)
+       VALUES ('run', 'item', 1, 'acme/web', 'b', 'publishing', 'succeeded', 0, 0, 0, 1000, ?)`,
+      [stored],
+    );
+
+    runMigration(FILE);
+
+    expect(db.query("SELECT auto_review_reasons FROM runs").values()).toEqual([
+      [expected],
+    ]);
+  });
+});

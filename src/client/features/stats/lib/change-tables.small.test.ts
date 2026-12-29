@@ -45,23 +45,11 @@ const SIZES_WITH_PULL_REQUESTS = {
   unrecorded: pullRequestGroup({ pullRequestCount: 2, mergedCount: 2 }),
 };
 
-const SIZES_WITH_PULL_REQUESTS_BY_RISK = {
-  low: pullRequestGroup(),
-  medium: pullRequestGroup(),
-  high: pullRequestGroup({
-    pullRequestCount: 3,
-    mergedCount: 2,
-    mergedUntouched: { numerator: 1, denominator: 2 },
-  }),
-  unrecorded: pullRequestGroup(),
-};
-
 describe("changeTables", () => {
-  test("lists the tables in the order of the pull request sizes, the flags, the risks, the review sizes and the pre-PR review results", () => {
+  test("lists the tables in the order of the pull request sizes, the flags, the review sizes and the pre-PR review results", () => {
     expect(changeTables(metrics()).map((item) => item.id)).toEqual([
       "pullRequestSize",
       "pullRequestFlag",
-      "pullRequestRisk",
       "reviewSize",
       "prePrResult",
     ]);
@@ -70,8 +58,7 @@ describe("changeTables", () => {
   test("titles the tables as afkctl does", () => {
     expect(changeTables(metrics()).map((item) => item.title)).toEqual([
       "変更の大きさ（PR）",
-      "変更の印（PR）",
-      "危険度（PR）",
+      "注意が必要な変更（PR）",
       "変更の大きさ（レビュー）",
       "PR 前のレビューの結果（PR）",
     ]);
@@ -169,46 +156,11 @@ describe("the pull request size table", () => {
   });
 });
 
-describe("the pull request risk table", () => {
-  test("keeps every group in order, the unrecorded last, even when empty", () => {
-    expect(
-      table(emptyMetrics(), "pullRequestRisk").rows.map((row) => row.label),
-    ).toEqual(["低", "中", "高", "記録なし"]);
-  });
-
-  test("marks only the unrecorded row", () => {
-    expect(
-      table(metrics(), "pullRequestRisk").rows.map((row) => row.unrecorded),
-    ).toEqual([false, false, false, true]);
-  });
-
-  test("has the columns of the size table, so the columns line up", () => {
-    expect(
-      table(metrics(), "pullRequestRisk").columns.map((column) => column.width),
-    ).toEqual(
-      table(metrics(), "pullRequestSize").columns.map((column) => column.width),
-    );
-  });
-
-  test("is short in the label column", () => {
-    expect(table(metrics(), "pullRequestRisk").labelWidth).toBe("short");
-  });
-
-  test("writes the counts and the ratios of a row by the ratio rule of the screen", () => {
-    const source = withChanges({
-      pullRequests: { byRisk: SIZES_WITH_PULL_REQUESTS_BY_RISK },
-    });
-    expect(
-      table(source, "pullRequestRisk").rows[2]?.cells.map((cell) => cell.text),
-    ).toEqual(["3", "2", "1 / 2", "—"]);
-  });
-});
-
 describe("the pull request flag table", () => {
-  test("names the groups by the flag, with no kind rows when no kind has a pull request", () => {
+  test("names the groups, with no kind rows when no kind has a pull request", () => {
     expect(
       table(metrics(), "pullRequestFlag").rows.map((row) => row.label),
-    ).toEqual(["印あり", "印なし", "記録なし"]);
+    ).toEqual(["あり", "なし", "記録なし"]);
   });
 
   test("puts the kinds that have a pull request under the flagged row", () => {
@@ -224,15 +176,7 @@ describe("the pull request flag table", () => {
     });
     expect(
       table(source, "pullRequestFlag").rows.map((row) => row.label),
-    ).toEqual(["印あり", "印: 依存", "印: CI", "印なし", "記録なし"]);
-  });
-
-  test("skips the kinds without a pull request", () => {
-    expect(
-      table(metrics(), "pullRequestFlag").rows.some((row) =>
-        row.label.startsWith("印: "),
-      ),
-    ).toBe(false);
+    ).toEqual(["あり", "依存", "CI", "なし", "記録なし"]);
   });
 
   test("gives a kind row the numbers of the kind", () => {

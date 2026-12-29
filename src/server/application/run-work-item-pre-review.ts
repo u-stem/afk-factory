@@ -27,7 +27,7 @@ import {
   withParentMeasure,
 } from "@/server/application/split-parent-records";
 import { isLargeChange } from "@/server/domain/change-size";
-import type { ChangeSummary } from "@/server/domain/change-summary";
+import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
@@ -40,7 +40,6 @@ import {
 import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import { aspectsOf } from "@/server/domain/review-aspect";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import {
@@ -97,16 +96,16 @@ function recordOf(
   }
 }
 
-// 設定が切れているのに働く理由。設定が入っていれば、理由は設定なので null(危険度が高くても、変更が大きくても、受け入れ条件があっても、残さない)。
+// 設定が切れているのに働く理由。設定が入っていれば、理由は設定なので null(ほかの理由に当たっても、残さない)。
 // 設定が切れていて、どれにも当たらなければ、働かないので null。呼ぶ側が、設定と合わせて決める。
 function forcedReasonOf(input: {
   readonly enabled: boolean;
-  readonly highRisk: boolean;
+  readonly cautioned: boolean;
   readonly large: boolean;
   readonly hasCriteria: boolean;
 }): PrePrReviewForcedReason | null {
   if (input.enabled) return null;
-  if (input.highRisk) return "risk";
+  if (input.cautioned) return "caution";
   if (input.large) return "size";
   return input.hasCriteria ? "requirements" : null;
 }
@@ -145,10 +144,10 @@ const PATCH_FILE = "pre-pr-review.patch";
  *
  * この関数は、読んで記録するだけである。PR の文も、実行の結果も、ブランチも、変えない(例外は、ミューテーションテストのコマンドの後に、作業のフォルダを戻せない失敗)。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
  * 見つかった指摘を直すのは、この後の段である(`fixPrePrFindings`)。
- * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)か、人が承認した要件の受け入れ条件があるときである。
- * 危険度が高のときと、変更が大きいとき(`isLargeChange`)と、受け入れ条件があるときは、設定が切れていても働く。そのときの記録は、対象にした理由(`forcedReason`)を持つ。
- * 両方に当たるときの理由は、危険度(`risk`)である。
- * 中と低は、設定にしたがう。危険度を決めなかった実行(`risk` が undefined)も、設定にしたがう。
+ * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、注意が必要な変更か、大きい変更か、人が承認した要件の受け入れ条件があるときである。
+ * 注意が必要な変更を含むとき(`hasCaution`)と、変更が大きいとき(`isLargeChange`)と、受け入れ条件があるときは、設定が切れていても働く。そのときの記録は、対象にした理由(`forcedReason`)を持つ。
+ * いくつかに当たるときの理由は、`PRE_PR_REVIEW_FORCED_REASONS` の並びの先のものである。
+ * どれにも当たらない変更と、変更の要約を作れなかった実行(`summary` が undefined)は、設定にしたがう。
  * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行が検証の直しでコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
@@ -178,17 +177,14 @@ const PATCH_FILE = "pre-pr-review.patch";
  * @param context 検証を通った実行。
  * @param head 検証した、push するコミット。
  * @param diff PR ぜんたいの差分。読めなければ undefined。空なら、見送る。
- * @param assessed PR に書くのと同じ判定の、変更の危険度と、その元の要約。働くかの判断と、記録の `forcedReason` に使う。決めなかった実行は、どちらも undefined。
+ * @param summary 実行に残すのと同じ、変更の要約。働くかの判断と、記録の `forcedReason` に使う。差分を読めなかった実行は undefined。
  * @param verifiedChecks 検証が、このコミットで通した、設定の検証。検証は、すべて通ったときだけ、ここに進む。名前を、頼みに渡す。
  */
 export async function reviewBeforePullRequest(
   context: RunContext,
   head: string,
   diff: readonly TreeDiffEntry[] | undefined,
-  assessed: {
-    readonly risk: RiskAssessment | undefined;
-    readonly summary: ChangeSummary | undefined;
-  },
+  summary: ChangeSummary | undefined,
   verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
@@ -215,8 +211,8 @@ export async function reviewBeforePullRequest(
   }
   const forcedReason = forcedReasonOf({
     enabled,
-    highRisk: assessed.risk?.tier === "high",
-    large: isLargeChange(assessed.summary?.productionLines ?? null),
+    cautioned: hasCaution(summary ?? null),
+    large: isLargeChange(summary?.productionLines ?? null),
     hasCriteria: measure.acceptanceCriteria.length > 0,
   });
   if (!enabled && forcedReason === null) {

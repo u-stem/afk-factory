@@ -58,7 +58,7 @@ function addRun(
     readonly result?: "failed";
     readonly costUsd?: number;
     readonly prNumber?: number;
-    readonly riskTier?: "low" | "medium" | "high";
+    readonly flags?: readonly string[];
   } = {},
 ): string {
   attempts += 1;
@@ -74,7 +74,7 @@ function addRun(
     startedAt: new Date(NOW.getTime() + attempts),
   });
   db.run(
-    sql`UPDATE runs SET result = ${values.result ?? "succeeded"}, cost_usd = ${values.costUsd ?? 0}, pr_number = ${values.prNumber ?? null}, risk_tier = ${values.riskTier ?? null} WHERE id = ${id}`,
+    sql`UPDATE runs SET result = ${values.result ?? "succeeded"}, cost_usd = ${values.costUsd ?? 0}, pr_number = ${values.prNumber ?? null}, change_summary = ${values.flags === undefined ? null : JSON.stringify({ flags: values.flags.map((kind) => ({ kind, count: 1 })) })} WHERE id = ${id}`,
   );
   return id;
 }
@@ -205,26 +205,35 @@ describe("the conditions that choose from values", () => {
   });
 });
 
-describe("the risk", () => {
-  test("is the one of the newest run of the current pull request", () => {
+describe("the changes that need caution", () => {
+  test("are the ones of the newest run of the current pull request", () => {
     add("raised");
-    addRun("raised", { prNumber: 1, riskTier: "low" });
-    addRun("raised", { prNumber: 1, riskTier: "high" });
+    addRun("raised", { prNumber: 1, flags: [] });
+    addRun("raised", { prNumber: 1, flags: ["migrations"] });
     addRun("raised", { prNumber: 1 });
 
     expect([
-      matches({ field: "risk", values: ["high"] }),
-      matches({ field: "risk", values: ["low"] }),
+      matches({ field: "caution", values: ["present"] }),
+      matches({ field: "caution", values: ["absent"] }),
     ]).toEqual([["raised"], []]);
   });
 
-  test("is none when only a former pull request had one", () => {
+  test("are absent when the stored kinds are no longer counted", () => {
+    add("renamed");
+    addRun("renamed", { prNumber: 1, flags: ["test_changed"] });
+
+    expect(matches({ field: "caution", values: ["absent"] })).toEqual([
+      "renamed",
+    ]);
+  });
+
+  test("are none when only a former pull request had a record", () => {
     add("redone");
-    addRun("redone", { prNumber: 1, riskTier: "high" });
+    addRun("redone", { prNumber: 1, flags: ["migrations"] });
     addRun("redone");
     add("new");
 
-    expect(matches({ field: "risk", values: ["none"] })).toEqual([
+    expect(matches({ field: "caution", values: ["none"] })).toEqual([
       "new",
       "redone",
     ]);

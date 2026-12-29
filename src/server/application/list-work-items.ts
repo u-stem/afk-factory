@@ -42,7 +42,6 @@ import {
   postMergeProblemOf,
 } from "@/server/domain/post-merge";
 import type { FactoryWait } from "@/server/domain/pull-request-wait";
-import type { RiskTier } from "@/server/domain/risk-tier";
 import { pullRequestRunId, type StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemLink, WorkItemSummary } from "@/server/domain/work-item";
@@ -129,10 +128,10 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly factoryWait: FactoryWait | null;
   /**
-   * PR の確認待ちのタスクの、今の PR の危険度の段階。詳細の「状況」のタブで、PR を作った回に出す危険度と同じ決めである(`RunRepository.listPullRequestRiskTiers`)。
-   * 記録がないタスクと、ほかの状態のタスクは null。一覧の行が、人の番の PR の危険度が高いことを出すのに使う。
+   * PR の確認待ちのタスクの、今の PR は、注意が必要な変更を含むか(`RunRepository.listCautioned`)。ほかの状態のタスクは false。
+   * 履歴と離席の行が、人の番の PR に、そのことを添えるのに使う。
    */
-  readonly riskTier: RiskTier | null;
+  readonly cautioned: boolean;
   /**
    * 一時停止のタスクの最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
    * `will_resume` のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
@@ -256,7 +255,7 @@ function blockedByOf(
  *   マージの後の問題は、CI を待つタスクから、知らせる問題があるタスクを、1回の読みで決めるのに使う。
  *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、CI が落ちていて人の番かと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていないタスクと、終わったタスクの数を返す関数。
- *   PR の確認待ちのタスクには、ファクトリーが進めるのを待っているかと、今の PR の危険度の段階も足す。
+ *   PR の確認待ちのタスクには、ファクトリーが進めるのを待っているかと、今の PR は注意が必要な変更を含むかも足す。
  *   どのタスクにも、人の番かと、属する仕事(サブタスクの親と、レビューと監査の元のタスク)を足す。
  */
 export function createListWorkItems(deps: {
@@ -274,7 +273,7 @@ export function createListWorkItems(deps: {
   >;
   readonly runs: Pick<
     RunRepository,
-    "listLatest" | "listPullRequestRiskTiers" | "listByWorkItem"
+    "listLatest" | "listCautioned" | "listByWorkItem"
   >;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -326,8 +325,8 @@ export function createListWorkItems(deps: {
         .map((product) => [product.id, product.repositories] as const),
     );
     const finishedCounts = deps.repository.countFinished();
-    // 危険度は PR の確認待ちのタスクだけが出すので、そのタスクの分を、まとめて1回で読む。
-    const riskTiers = deps.runs.listPullRequestRiskTiers(
+    // 注意が必要な変更は PR の確認待ちのタスクだけが出すので、そのタスクの分を、まとめて1回で読む。
+    const cautioned = deps.runs.listCautioned(
       items
         .filter((item) => item.status === "in_review")
         .map((item) => item.id),
@@ -404,7 +403,7 @@ export function createListWorkItems(deps: {
           findingFixOrigin: waiting?.origin ?? null,
           blockedBy: blockedByOf(deps.splits, item.id, start.startBlocker),
           ...mergeBlocksOf(deps, item, run),
-          riskTier: riskTiers.get(item.id) ?? null,
+          cautioned: cautioned.has(item.id),
           factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () =>
             deps.runs.listByWorkItem(item.id),
           ),

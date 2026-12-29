@@ -7,7 +7,6 @@ import type {
   WorkItemStatus,
 } from "@/shared/api-types";
 import type { GateDocument } from "@/shared/gate-document-text";
-import type { RiskTierKey } from "@/shared/risk-tier-text";
 
 // 条件の種類と値は、サーバーの `src/server/domain/work-filter.ts` と同じである。層の向きで import できないので、同じ値かを、テストで確かめる。
 // 並びは、メニューに出す順にする。
@@ -51,13 +50,8 @@ export const FILTER_SOURCES = [
   "scheduled_check",
 ] as const satisfies readonly WorkItemSource[];
 
-/** 危険度の条件の値。`none` は、記録のないこと。 */
-export const FILTER_RISKS = [
-  "high",
-  "medium",
-  "low",
-  "none",
-] as const satisfies readonly (RiskTierKey | "none")[];
+/** 注意が必要な変更の条件の値。`none` は、PR がないか、変更の記録がないこと。 */
+export const FILTER_CAUTIONS = ["present", "absent", "none"] as const;
 
 /** 流れの条件の値。`none` は、要件も設計も書かせないこと。 */
 export const FILTER_DOCUMENTS = [
@@ -98,7 +92,7 @@ const conditionSchema = z.discriminatedUnion("field", [
   choice("product", z.uuid().nullable()),
   choice("status", z.enum(FILTER_STATUSES)),
   choice("source", z.enum(FILTER_SOURCES)),
-  choice("risk", z.enum(FILTER_RISKS)),
+  choice("caution", z.enum(FILTER_CAUTIONS)),
   choice("documents", z.enum(FILTER_DOCUMENTS)),
   choice("repository", z.string().min(1)),
   z

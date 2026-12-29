@@ -26,13 +26,13 @@ export type AddMergedAudit = () => Promise<void>;
 /**
  * マージされた、ファクトリー自身の PR を1件選び、見直す調査のタスクとして足すユースケースを作る。
  *
- * 足す理由は3つある(`AuditBasis`)。危険度が高い PR の監査(`high_risk`)と、大きい変更の PR の監査(`many_lines`)と、抜き取り(`sample`)である。
+ * 足す理由は3つある(`AuditBasis`)。注意が必要な変更の PR の監査(`caution`)と、大きい変更の PR の監査(`many_lines`)と、抜き取り(`sample`)である。
  * 1回分の流れは、次のとおりである。
  * 1. 設定の「マージした PR の監査」(`mergedAudit`)が切れていれば、何も読まずに終える
  * 2. 終わっていない監査が、上限(設定の `auditOpenItemLimit`)に達していれば、何も読まずに終える。足す理由を問わない
- * 3. 期間(`AUDIT_WINDOW_MS`)の中にマージされ、まだ監査していない PR を読み、必ず監査するもの、危険度の高いもの、新しいものの順に、足す先が決まるものを並べる(`chooseAudits`)。なければ終える
+ * 3. 期間(`AUDIT_WINDOW_MS`)の中にマージされ、まだ監査していない PR を読み、注意が必要な変更、大きい変更、ほかの順に、同じなら新しい順に、足す先が決まるものを並べる(`chooseAudits`)。なければ終える
  * 4. 先頭から、足せるまで、1件ずつ試す。試すのは、`AUDIT_MAX_TRIES` 件までである
- *    - 足す理由は、PR の危険度と、本体のコードで変わった行の数から決める(`auditBasisOf`)
+ *    - 足す理由は、PR の変更の要約から決める(`auditBasisOf`)
  *    - 理由に照らして足してはいけないとき(`mayAudit`)は、読まずに次の PR を試す。抜き取りは、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した数が、1日の数の上限(設定の `auditDailySampleLimit`)に達していれば、足さない
  *    - 記録を読めないか、例外になったか、タスクの決まりに合わない PR は、記録して、次の PR を試す
  *    - 毎回、同じ PR で止まらないため
@@ -114,7 +114,10 @@ export function createAddMergedAudit(deps: {
       });
       let warned = false;
       for (const choice of choices.slice(0, AUDIT_MAX_TRIES)) {
-        const reason = { basis: auditBasisOf(choice.candidate), limits };
+        const reason = {
+          basis: auditBasisOf(choice.candidate.changeSummary),
+          limits,
+        };
         if (!mayAudit(reason, { openCount, sampledCount })) {
           // 足した時刻が今より先の抜き取りは、時計が追いつくまで、1日の数に入り続ける。止まった理由を、回に1度だけ残す。
           if (!warned && deps.audits.countSampledAfter(now.getTime()) > 0) {

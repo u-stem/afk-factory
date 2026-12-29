@@ -17,7 +17,7 @@ export type RepoConfig = {
   readonly recording?: { readonly run: string } | undefined;
   /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
-  /** 変えたら人の確認が要る印を付けるパス(glob)。 */
+  /** 変えたら注意が必要な変更の印を付けるパス(glob)。 */
   readonly protectedPaths: readonly string[];
   /** CI のファイルの変更を、push の前に止めるか。省くと `hold`。 */
   readonly workflowChanges: WorkflowChanges;

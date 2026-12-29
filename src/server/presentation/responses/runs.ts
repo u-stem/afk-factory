@@ -18,12 +18,8 @@ import {
   readsVerdict,
   rereviewsLeft,
 } from "@/server/domain/pull-request-review";
-import { reviewFlagReason } from "@/server/domain/review-flags";
+import { reviewFlagLabel } from "@/server/domain/review-flags";
 import { isFinalReviewPost } from "@/server/domain/review-post";
-import {
-  type RiskAssessment,
-  riskReasonLabel,
-} from "@/server/domain/risk-tier";
 import {
   toEntryResponse,
   toPostResponse,
@@ -98,7 +94,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   };
 }
 
-// 変更の要約は、種類に、人に見せる理由を添えて返す。理由は domain が種類から決める(`reviewFlagReason`)。
+// 変更の要約は、種類に、人に見せる短い名前を添えて返す。名前は domain が種類から決める(`reviewFlagLabel`)。
 export function toChangeSummaryResponse(summary: ChangeSummary | null) {
   return summary === null
     ? null
@@ -106,20 +102,7 @@ export function toChangeSummaryResponse(summary: ChangeSummary | null) {
         ...summary,
         flags: summary.flags.map((flag) => ({
           ...flag,
-          reason: reviewFlagReason(flag.kind),
-        })),
-      };
-}
-
-// 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
-export function toRiskResponse(risk: RiskAssessment | null) {
-  return risk === null
-    ? null
-    : {
-        tier: risk.tier,
-        reasons: risk.reasons.map((code) => ({
-          code,
-          reason: riskReasonLabel(code),
+          label: reviewFlagLabel(flag.kind),
         })),
       };
 }
@@ -251,10 +234,8 @@ export function toRunResponse(run: ListedRun) {
     reviewPost: toReviewPostResponse(run.reviewPost),
     // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
     reviewPostState: run.reviewPost?.post?.state ?? null,
-    // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
+    // push した変更の大きさと、注意が必要な変更の種類(`label` は、種類の短い名前)。画面の状況のタブの回と、離席の要約と、`afkctl show` が読む。残していない実行は null。
     changeSummary: toChangeSummaryResponse(run.changeSummary),
-    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の状況のタブの回と、`afkctl show` が読む。決めていない実行は null。
-    risk: toRiskResponse(run.risk),
     // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。`afkctl show` が読む。画面は、頼んだレビューへのリンクだけを出す。頼んでいない実行は null。
     autoReview:
       run.autoReviewReasons === null

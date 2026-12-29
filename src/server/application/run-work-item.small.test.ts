@@ -183,7 +183,6 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -1533,7 +1532,6 @@ describe("createRunWorkItem", () => {
           productionLines: 0,
           flags: [],
         },
-        risk: { tier: "low", reasons: [] },
         prBody: `${PR_OUTPUT.body}\n\n${NO_OMISSIONS}`,
       });
     });
@@ -1791,8 +1789,7 @@ describe("createRunWorkItem", () => {
           NO_OMISSIONS,
           "<details>",
           "<summary>ファクトリーの記録</summary>",
-          "危険度: 低",
-          "#### 人の確認が要る変更",
+          "#### 注意が必要な変更",
           "- なし",
           "#### 本文の主張の確かめ",
           "- 記録と合わない主張は見つかっていません",
@@ -4347,7 +4344,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（Claude 設定）\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
+        "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>\n\n#### 注意が必要な変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
       );
     });
 
@@ -6294,7 +6291,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 行っていません（1回の実行の残りの金額が足りなかったため）\n\n#### 人の確認が要る変更",
+        "<summary>ファクトリーの記録</summary>\n\nPR 前のレビュー: 行っていません（1回の実行の残りの金額が足りなかったため）\n\n#### 注意が必要な変更",
       );
     });
 
@@ -6375,7 +6372,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 終えられませんでした（レビューの金額の上限に達したため）\n\n#### 人の確認が要る変更",
+        "<summary>ファクトリーの記録</summary>\n\nPR 前のレビュー: 終えられませんでした（レビューの金額の上限に達したため）\n\n#### 注意が必要な変更",
       );
     });
 
@@ -9600,7 +9597,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
+        "<summary>ファクトリーの記録（注意が必要な変更あり）</summary>",
       );
     });
 
@@ -9666,7 +9663,7 @@ describe("createRunWorkItem", () => {
     });
 
     test("replaces exactly the record the factory composed", async () => {
-      // 直して、人の確認が要る変更もあった記録を持つ本文を、直さずに通った、印のない記録に書き換える。
+      // 直して、注意が必要な変更もあった記録を持つ本文を、直さずに通った、印のない記録に書き換える。
       // 記録の見出し、印、直した回数のどれが残っても、作り直した本文と食い違う。
       const fixed = setUp({
         commandResults: { "bun lint": [failedCheck("boom"), PASSED] },

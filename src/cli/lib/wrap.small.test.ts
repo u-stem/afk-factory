@@ -250,8 +250,11 @@ describe("wrapKeepingWords", () => {
 
   test("does not break inside an entry of a list", () => {
     expect(
-      wrapKeepingWords("変更1ファイル（+8 −0） · 危険度: 高（保護パス）", 30),
-    ).toEqual(["変更1ファイル（+8 −0）", "危険度: 高（保護パス）"]);
+      wrapKeepingWords(
+        "変更1ファイル（+8 −0） · 注意が必要な変更: 保護パス",
+        30,
+      ),
+    ).toEqual(["変更1ファイル（+8 −0）", "注意が必要な変更: 保護パス"]);
   });
 
   test("breaks an entry that is wider than the line between its words", () => {

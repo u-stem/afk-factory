@@ -9,7 +9,7 @@ export type LineCountedChange = {
   readonly deleted: number | null;
 };
 
-/** 変更の要約に残す、人の確認が要る変更の種類と、当たった数。 */
+/** 変更の要約に残す、注意が必要な変更の種類と、当たった数。 */
 type ChangeSummaryFlag = {
   readonly kind: ReviewFlagKind;
   /**
@@ -20,9 +20,9 @@ type ChangeSummaryFlag = {
 };
 
 /**
- * 実行が push した変更か、レビューした PR の差分の、大きさと、人の確認が要る変更の種類。
+ * 実行が push した変更か、レビューした PR の差分の、大きさと、注意が必要な変更の種類。
  *
- * 変更の危うさを後から測るための、元の数字である。パスは持たない。
+ * レビューと監査をするかを決めるのに使う。パスは持たない。
  * push した実行の差分は、PR ぜんたいの起点から、push したコミットまでである。
  * レビューの実行の差分は、既定のブランチとの共通の祖先から、レビューした先頭までである。取り込み先が既定のブランチの PR だけを持つ。
  */
@@ -47,12 +47,24 @@ export type ChangeSummary = {
 };
 
 /**
- * 木の差分と、人の確認が要る変更の印から、変更の要約を作る。
+ * 注意が必要な変更を含むかを答える。
+ *
+ * 壊れたときの害が大きい場所を変えたことを表す。変わった行の数は見ない。
+ * 行の数が表すのは、不具合の見落としやすさなので、大きい変更かで別に決める(`isLargeChange`)。
+ *
+ * @param summary 変更の要約。記録がなければ null で、あるとはみなさない。
+ */
+export function hasCaution(summary: Pick<ChangeSummary, "flags"> | null) {
+  return summary !== null && summary.flags.length > 0;
+}
+
+/**
+ * 木の差分と、注意が必要な変更の印から、変更の要約を作る。
  *
  * 足した行と消した行のどちらかが数えられなかったファイルは、行を数えなかったファイルとして、2つの合計に入れない。
  *
  * @param diff PR ぜんたいの差分。ファイルごとの、パスと、足した行と消した行の数。
- * @param flags 同じ差分から決めた、人の確認が要る変更の印(`reviewFlags`)。
+ * @param flags 同じ差分から決めた、注意が必要な変更の印(`reviewFlags`)。
  * @returns 変更の要約。
  */
 export function toChangeSummary(

@@ -86,7 +86,7 @@ export function AttemptReportNote({
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
 // - 既定のブランチを取り込んだ実行であること(`resolvesConflictLines`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
-// - 変更の危険度(`attemptRiskLine`)。PR を作った回と、危険度が変わった回にだけ出す
+// - 注意が必要な変更(`attemptCautionLine`)。PR を作った回と、種類が変わった回にだけ出す
 // - 起動に使った claude の版が変わったこと(`attemptVersionLine`)。見出しの数字には足さない。開けない回と、閉じた回でも読めるように、本文ではなく、見出しの下に置く
 // - 指定と違うモデルか effort で動いたこと(`attemptModelLine`)。置き場は版の行と同じ
 export function AttemptNote({ text }: { text: string }) {

@@ -4,10 +4,7 @@ import type {
   AwaySummary,
   AwayView,
 } from "@/server/application/away-summary";
-import {
-  toChangeSummaryResponse,
-  toRiskResponse,
-} from "@/server/presentation/responses/runs";
+import { toChangeSummaryResponse } from "@/server/presentation/responses/runs";
 import { toIsoOrNull } from "@/server/presentation/responses/time";
 
 /**
@@ -35,7 +32,6 @@ function toAwayItemRowResponse(row: AwayItemRow) {
     productName: row.productName,
     pullRequest: row.pullRequest,
     changeSummary: toChangeSummaryResponse(row.changeSummary),
-    risk: toRiskResponse(row.risk),
     contradicted: row.contradicted,
     failureKind: row.failureKind,
     pauseReason: row.pauseReason,

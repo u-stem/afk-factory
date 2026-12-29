@@ -121,7 +121,6 @@ const RUNNING_RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -584,9 +583,8 @@ const AWAY_SUMMARY: AwaySummary = {
         deletedLines: 96,
         binaryFileCount: 0,
         productionLines: null,
-        flags: [],
+        flags: [{ kind: "migrations", count: 1 }],
       },
-      risk: { tier: "high", reasons: ["migrations"] },
       contradicted: true,
       failureKind: null,
       pauseReason: null,
@@ -968,7 +966,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -1010,7 +1008,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             repository: null,
           },
         ],
@@ -1052,7 +1050,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -1114,7 +1112,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
             effectiveRepository: "acme/blog",
           },
@@ -1172,7 +1170,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             repository: "acme/blog",
           },
         ],
@@ -1218,7 +1216,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "will_resume",
             effectiveRepository: "acme/blog",
           },
@@ -1267,7 +1265,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
           },
         ],
@@ -1317,7 +1315,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
           },
         ],
@@ -1369,7 +1367,7 @@ describe("GET /api/work-items", () => {
       findingFixOrigin: null,
       blockedBy: [],
       factoryWait: null,
-      riskTier: null,
+      cautioned: false,
       stopResume: "none",
       effectiveRepository: null,
       turn: null,
@@ -1434,7 +1432,7 @@ describe("GET /api/work-items", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -1740,7 +1738,7 @@ describe("GET /api/work-items/done", () => {
               findingFixOrigin: null,
               blockedBy: [],
               factoryWait: null,
-              riskTier: null,
+              cautioned: false,
               stopResume: "none",
             },
           ],
@@ -1786,7 +1784,7 @@ describe("GET /api/work-items/done", () => {
             findingFixOrigin: null,
             blockedBy: [],
             factoryWait: null,
-            riskTier: null,
+            cautioned: false,
           },
         ],
         hasMore: true,
@@ -7165,7 +7163,6 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewReport: null,
             reviewReportUnreadable: false,
             changeSummary: null,
-            risk: null,
             autoReview: null,
             reviewPost: null,
             reviewPostState: null,
@@ -7365,7 +7362,7 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
-    test("returns whether the risk made the change a target", async () => {
+    test("returns whether the caution made the change a target", async () => {
       const result = await reviewsOf([
         {
           runId: RUN_ID,
@@ -7376,7 +7373,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedReason: "risk",
+          forcedReason: "caution",
           createdAt: CREATED,
           fix: null,
         },
@@ -7384,7 +7381,7 @@ describe("GET /api/work-items/:id/runs", () => {
 
       expect(result).toMatchObject({
         status: 200,
-        body: { items: [{ prePrReviews: [{ forcedReason: "risk" }] }] },
+        body: { items: [{ prePrReviews: [{ forcedReason: "caution" }] }] },
       });
     });
 
@@ -8134,7 +8131,7 @@ describe("GET /api/work-items/:id/runs", () => {
     });
   });
 
-  test("returns the change summary of a run, with the reason of each kind", async () => {
+  test("returns the change summary of a run, with the name of each kind", async () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
@@ -8166,37 +8163,9 @@ describe("GET /api/work-items/:id/runs", () => {
             flags: [
               {
                 kind: "dependencies",
-                reason: "依存の宣言かロックファイルを変えた",
+                label: "依存",
                 count: 2,
               },
-            ],
-          },
-        },
-      ],
-    });
-  });
-
-  test("returns the risk of a run, with the reason of each code", async () => {
-    const useCases = fakeUseCases({
-      listRuns: () => [
-        {
-          ...LISTED_RUN,
-          result: "succeeded",
-          risk: { tier: "high", reasons: ["migrations", "dependencies"] },
-        },
-      ],
-    });
-
-    const result = await send(useCases, `/api/work-items/${ID}/runs`);
-
-    expect(result.body).toMatchObject({
-      items: [
-        {
-          risk: {
-            tier: "high",
-            reasons: [
-              { code: "migrations", reason: "マイグレーション" },
-              { code: "dependencies", reason: "依存" },
             ],
           },
         },
@@ -8210,7 +8179,7 @@ describe("GET /api/work-items/:id/runs", () => {
         {
           ...LISTED_RUN,
           result: "succeeded",
-          autoReviewReasons: ["high_risk", "many_lines"],
+          autoReviewReasons: ["caution", "many_lines"],
         },
       ],
     });
@@ -8222,21 +8191,13 @@ describe("GET /api/work-items/:id/runs", () => {
         {
           autoReview: {
             reasons: [
-              { code: "high_risk", reason: "危険度が高" },
+              { code: "caution", reason: "注意が必要な変更" },
               { code: "many_lines", reason: "大きい変更" },
             ],
           },
         },
       ],
     });
-  });
-
-  test("returns no risk for a run that did not record one", async () => {
-    const useCases = fakeUseCases({ listRuns: () => [LISTED_RUN] });
-
-    const result = await send(useCases, `/api/work-items/${ID}/runs`);
-
-    expect(result.body).toMatchObject({ items: [{ risk: null }] });
   });
 
   test("returns the run that created the pull request and the request of a revision run", async () => {
@@ -12764,11 +12725,9 @@ describe("POST /api/away/return", () => {
               deletedLines: 96,
               binaryFileCount: 0,
               productionLines: null,
-              flags: [],
-            },
-            risk: {
-              tier: "high",
-              reasons: [{ code: "migrations", reason: "マイグレーション" }],
+              flags: [
+                { kind: "migrations", count: 1, label: "マイグレーション" },
+              ],
             },
             contradicted: true,
             failureKind: null,

@@ -178,7 +178,7 @@ export function FilterFieldItems({
     case "product":
     case "status":
     case "source":
-    case "risk":
+    case "caution":
     case "documents":
     case "repository":
       return <ChoiceItems field={field} control={control} />;

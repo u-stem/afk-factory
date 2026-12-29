@@ -93,7 +93,7 @@ const STOPS: readonly Stop[] = [
       },
       reviewFlags: [
         {
-          reason: "既存のテストのファイルの行を書き換えたか消した",
+          reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
           paths: awaitingInputTestPaths().slice(0, 20),
           omitted: 3,
         },

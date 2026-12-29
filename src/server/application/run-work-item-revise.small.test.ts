@@ -82,7 +82,6 @@ import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { RunLimit } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
@@ -1353,7 +1352,6 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
-        risk: { tier: "low", reasons: [] },
       });
     });
 
@@ -1436,7 +1434,7 @@ describe("a revision run", () => {
         });
       });
 
-      test("records the tier and the reasons of the whole pull request", async () => {
+      test("records the changes that need caution, of the whole pull request", async () => {
         const world = setUp({
           prChanges: [fileChange("CLAUDE.md")],
           treeDiff: [countedChange("CLAUDE.md", 10, 2)],
@@ -1444,31 +1442,9 @@ describe("a revision run", () => {
 
         await world.start();
 
-        expect(world.changes[0]?.[2].run?.risk).toEqual({
-          tier: "high",
-          reasons: ["agent_instructions"],
-        });
-      });
-
-      test("writes the line of the tier into the record of the body", async () => {
-        const world = setUp({
-          prChanges: [fileChange("CLAUDE.md")],
-          treeDiff: [countedChange("CLAUDE.md", 10, 2)],
-        });
-
-        await world.start();
-
-        expect(world.rewritten[0]?.body).toContain(
-          "危険度: 高（エージェント指示）",
-        );
-      });
-
-      test("records no tier when the diff cannot be read", async () => {
-        const world = setUp({ treeDiff: new Error("git failed") });
-
-        await world.start();
-
-        expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
+        expect(world.changes[0]?.[2].run?.changeSummary?.flags).toEqual([
+          { kind: "agent_instructions", count: 1 },
+        ]);
       });
 
       test("logs that the diff could not be read", async () => {
@@ -1499,9 +1475,7 @@ describe("a revision run", () => {
         await read.start();
         await failed.start();
 
-        expect(failed.rewritten[0]?.body).toBe(
-          read.rewritten[0]?.body.replace(/^危険度: .*\n\n/m, ""),
-        );
+        expect(failed.rewritten[0]?.body).toBe(read.rewritten[0]?.body);
       });
     });
 
@@ -1915,7 +1889,6 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
-        risk: { tier: "low", reasons: [] },
         failureDetail: "could not rewrite the factory record: forbidden",
       });
     });
@@ -1930,7 +1903,6 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
-        risk: { tier: "low", reasons: [] },
         failureDetail: "work item moved before review",
       });
     });
@@ -2197,14 +2169,14 @@ describe("a revision run", () => {
 
     test("reads the changes again at the publication when the first read failed", async () => {
       const world = setUp({
-        prChanges: [fileChange("src/a.test.ts")],
+        prChanges: [fileChange("package.json")],
         prChangesFailures: 1,
       });
 
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "既存のテストのファイルの行を書き換えたか消した",
+        "依存の宣言かロックファイルを変えた",
       );
     });
 
@@ -2561,7 +2533,7 @@ describe("a revision run", () => {
         await world.start();
 
         expect(world.rewritten[0]?.body).toContain(
-          `<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n${LINE}`,
+          `<summary>ファクトリーの記録</summary>\n\n${LINE}`,
         );
       });
     });
@@ -7040,7 +7012,6 @@ describe("publishing a conflict resolution", () => {
       pushedSha: SEALED,
       finishedAt: NOW,
       changeSummary: EMPTY_SUMMARY,
-      risk: { tier: "low", reasons: [] },
     });
   });
 
@@ -7174,114 +7145,6 @@ describe("publishing a conflict resolution", () => {
     });
   });
 
-  describe("the line of the risk in the record, when the run decides no tier", () => {
-    const HIGH_RISK: RiskAssessment = { tier: "high", reasons: ["migrations"] };
-    const LOW_RISK: RiskAssessment = { tier: "low", reasons: [] };
-    const ORIGIN: Run = { ...BASE_RUN, id: "run-1", risk: HIGH_RISK };
-    // 差分を読めないので、危険度を決めない、衝突の解消の実行。
-    const UNREADABLE: Options = {
-      ...RESOLVED,
-      treeDiff: new Error("git failed"),
-    };
-
-    test("keeps the line of the pull request, for a conflict resolution run", async () => {
-      const world = setUp({ ...UNREADABLE, earlierRuns: [ORIGIN] });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain(
-        "危険度: 高（マイグレーション）",
-      );
-    });
-
-    test("keeps the line of the pull request, when the diff cannot be read", async () => {
-      const world = setUp({
-        treeDiff: new Error("git failed"),
-        earlierRuns: [ORIGIN],
-      });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain(
-        "危険度: 高（マイグレーション）",
-      );
-    });
-
-    test("takes the newest earlier run of the pull request that has a tier", async () => {
-      const revised: Run = {
-        ...BASE_RUN,
-        id: "run-1b",
-        originRunId: "run-1",
-        risk: LOW_RISK,
-      };
-      const silent: Run = {
-        ...BASE_RUN,
-        id: "run-1c",
-        originRunId: "run-1",
-        risk: null,
-      };
-      const world = setUp({
-        ...UNREADABLE,
-        earlierRuns: [silent, revised, ORIGIN],
-      });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain("危険度: 低");
-    });
-
-    test("does not take the tier of another pull request", async () => {
-      const other: Run = {
-        ...BASE_RUN,
-        id: "run-9",
-        originRunId: "run-8",
-        risk: HIGH_RISK,
-      };
-      const world = setUp({ ...UNREADABLE, earlierRuns: [other] });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).not.toContain("危険度");
-    });
-
-    test("writes no line when no earlier run recorded a tier", async () => {
-      const world = setUp({
-        ...UNREADABLE,
-        earlierRuns: [{ ...BASE_RUN, id: "run-1", risk: null }],
-      });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).not.toContain("危険度");
-    });
-
-    test("still records no tier on the run itself", async () => {
-      const world = setUp({ ...UNREADABLE, earlierRuns: [ORIGIN] });
-
-      await world.start();
-
-      expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
-    });
-  });
-
-  test("decides the tier again from the diff, instead of keeping the one of an earlier run", async () => {
-    const world = setUp({
-      ...RESOLVED,
-      prChanges: [fileChange("drizzle/0001_add.sql")],
-      treeDiff: [countedChange("drizzle/0001_add.sql", 3, 0)],
-      earlierRuns: [
-        { ...BASE_RUN, id: "run-1", risk: { tier: "low", reasons: [] } },
-      ],
-    });
-
-    await world.start();
-
-    expect([
-      world.changes[0]?.[2].run?.risk,
-      world.rewritten[0]?.body.includes("危険度: 高（マイグレーション）"),
-    ]).toEqual([{ tier: "high", reasons: ["migrations"] }, true]);
-  });
-
   test("asks for the section of the changed tests", async () => {
     const world = setUp({
       ...RESOLVED,
@@ -7294,20 +7157,6 @@ describe("publishing a conflict resolution", () => {
     expect(
       world.requests.map((request) => request.prompt).join("\n"),
     ).toContain("<changed-tests-nonce>\nsrc/a.test.ts\n</changed-tests-nonce>");
-  });
-
-  test("flags the changed test in the record", async () => {
-    const world = setUp({
-      ...RESOLVED,
-      prChanges: [fileChange("src/a.test.ts")],
-      treeDiff: [countedChange("src/a.test.ts", 3, 1)],
-    });
-
-    await world.start();
-
-    expect(world.rewritten[0]?.body).toContain(
-      "既存のテストのファイルの行を書き換えたか消した: `src/a.test.ts`",
-    );
   });
 
   test("names the files that it could not check when the diff cannot be read", async () => {

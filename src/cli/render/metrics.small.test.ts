@@ -599,8 +599,7 @@ describe("renderMetricsSeries", () => {
 });
 
 const SIZE_TITLE = "変更の大きさ（PR）";
-const FLAG_TITLE = "変更の印（PR）";
-const RISK_TITLE = "危険度（PR）";
+const FLAG_TITLE = "注意が必要な変更（PR）";
 const REVIEW_SIZE_TITLE = "変更の大きさ（レビュー）";
 const RESULT_TITLE = "PR 前のレビューの結果（PR）";
 const AGREEMENT_TITLE = "PR 前と PR 後のレビュー（PR）";
@@ -623,12 +622,12 @@ describe("renderMetrics by the change", () => {
     const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), FLAG_TITLE);
 
     expect(lines).toEqual([
-      "  変更の印（PR）      PR  マージ  人の手を入れずに  不具合",
-      "  あり                 1       1             0 / 1   1 / 1",
-      "  ・依存               1       1             0 / 1   1 / 1",
-      "  ・マイグレーション   1       1             0 / 1   1 / 1",
-      "  なし                 1       1             1 / 1   0 / 1",
-      "  記録なし             1       1             0 / 0   0 / 1",
+      "  注意が必要な変更（PR）  PR  マージ  人の手を入れずに  不具合",
+      "  あり                     1       1             0 / 1   1 / 1",
+      "  ・依存                   1       1             0 / 1   1 / 1",
+      "  ・マイグレーション       1       1             0 / 1   1 / 1",
+      "  なし                     1       1             1 / 1   0 / 1",
+      "  記録なし                 1       1             0 / 0   0 / 1",
     ]);
   });
 
@@ -642,18 +641,6 @@ describe("renderMetrics by the change", () => {
     const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), SIZE_TITLE);
 
     expect(cells(lines[4])).toEqual(["500行以上", "0", "0", "0 / 0", "0 / 0"]);
-  });
-
-  test("lays out the pull requests by the risk of the change as a table", () => {
-    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), RISK_TITLE);
-
-    expect(lines).toEqual([
-      "  危険度（PR）  PR  マージ  人の手を入れずに  不具合",
-      "  低             1       1             1 / 1   0 / 1",
-      "  中             1       1             0 / 1   1 / 1",
-      "  高             1       0             0 / 1   0 / 0",
-      "  記録なし       1       1             0 / 0   0 / 1",
-    ]);
   });
 
   test("lays out the reviews by the size of the change as a table", () => {
@@ -684,7 +671,6 @@ describe("renderMetrics by the change", () => {
   test.each([
     ["sizes of the pull requests", SIZE_TITLE],
     ["flags of the pull requests", FLAG_TITLE],
-    ["risks of the pull requests", RISK_TITLE],
     ["sizes of the reviews", REVIEW_SIZE_TITLE],
   ])("keeps the table of the %s in 80 columns", (_name, title) => {
     const widest = Math.max(
@@ -734,7 +720,7 @@ describe("renderMetrics by the change", () => {
   test("dims the headers of the tables when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
     const lines = renderMetrics(metrics(), PERIOD, colored);
-    const headers = [SIZE_TITLE, FLAG_TITLE, RISK_TITLE, REVIEW_SIZE_TITLE].map(
+    const headers = [SIZE_TITLE, FLAG_TITLE, REVIEW_SIZE_TITLE].map(
       (title) => blockOf(lines, `\u001b[2m${title}`)[0] ?? "",
     );
 

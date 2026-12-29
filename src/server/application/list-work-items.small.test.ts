@@ -18,7 +18,6 @@ import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
-import type { RiskTier } from "@/server/domain/risk-tier";
 import type { StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type {
@@ -88,7 +87,6 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
-  risk: null,
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
@@ -248,8 +246,8 @@ function setUp(
     readonly reviewStatus?: WorkItemStatus;
     /** 実行の記録を読むと、例外を投げるタスクの ID。 */
     readonly unreadableItemIds?: readonly string[];
-    /** 今の PR の危険度の段階を持つとする、タスクの ID と、その段階。 */
-    readonly riskTiers?: ReadonlyMap<string, RiskTier>;
+    /** 今の PR で注意が必要な変更を含むとする、タスクの ID。 */
+    readonly cautioned?: ReadonlySet<string>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
     /** ファクトリー全体の理由。省くと、ない。 */
@@ -262,7 +260,7 @@ function setUp(
 ) {
   const runQueries: (readonly string[])[] = [];
   const childStateQueries: (readonly string[])[] = [];
-  const riskQueries: (readonly string[])[] = [];
+  const cautionQueries: (readonly string[])[] = [];
   const itemRunQueries: string[] = [];
   let changeReads = 0;
   const repository: Pick<
@@ -308,9 +306,9 @@ function setUp(
         runQueries.push(ids);
         return options.runs ?? new Map();
       },
-      listPullRequestRiskTiers: (ids) => {
-        riskQueries.push(ids);
-        return options.riskTiers ?? new Map();
+      listCautioned: (ids) => {
+        cautionQueries.push(ids);
+        return options.cautioned ?? new Set();
       },
       listByWorkItem: (id) => {
         itemRunQueries.push(id);
@@ -397,7 +395,7 @@ function setUp(
   return Object.assign(listWorkItems, {
     runQueries,
     childStateQueries,
-    riskQueries,
+    cautionQueries,
     itemRunQueries,
     changeReads: () => changeReads,
   });
@@ -620,7 +618,7 @@ describe("createListWorkItems", () => {
         findingFixOrigin: null,
         blockedBy: [],
         factoryWait: null,
-        riskTier: null,
+        cautioned: false,
         stopResume: "none",
         turn: "failure",
         parent: null,
@@ -824,7 +822,7 @@ describe("createListWorkItems", () => {
       },
       runs: {
         listLatest: () => new Map([["id-1", RUN]]),
-        listPullRequestRiskTiers: () => new Map(),
+        listCautioned: () => new Set(),
         listByWorkItem: () => [],
       },
       products: { list: () => [] },
@@ -902,21 +900,21 @@ describe("createListWorkItems", () => {
     ]);
   });
 
-  test("tells the risk tier of the pull request of an item in review", () => {
+  test("tells that the pull request of an item in review needs caution", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
-      riskTiers: new Map([["id-1", "high"]]),
+      cautioned: new Set(["id-1"]),
     });
 
-    expect(listWorkItems().items[0]?.riskTier).toBe("high");
+    expect(listWorkItems().items[0]?.cautioned).toBe(true);
   });
 
-  test("tells no risk tier when the pull request has none", () => {
+  test("tells no caution when the pull request has none", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }]);
 
-    expect(listWorkItems().items[0]?.riskTier).toBeNull();
+    expect(listWorkItems().items[0]?.cautioned).toBe(false);
   });
 
-  test("reads the risk tiers of the items in review only, at once", () => {
+  test("reads the cautions of the items in review only, at once", () => {
     const listWorkItems = setUp([
       { ...SUMMARY, status: "in_review" },
       { ...SUMMARY, id: "id-2", status: "failed" },
@@ -925,7 +923,7 @@ describe("createListWorkItems", () => {
 
     listWorkItems();
 
-    expect(listWorkItems.riskQueries).toEqual([["id-1", "id-3"]]);
+    expect(listWorkItems.cautionQueries).toEqual([["id-1", "id-3"]]);
   });
 
   test("tells an item that waits for an answer", () => {

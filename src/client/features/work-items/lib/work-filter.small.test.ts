@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test";
 import {
   choiceIn,
   defaultFilterOf,
+  FILTER_CAUTIONS,
   FILTER_DAYS,
   FILTER_DOCUMENTS,
   FILTER_FLAGS,
   FILTER_KINDS,
-  FILTER_RISKS,
   FILTER_SOURCES,
   FILTER_STATUSES,
   filterInUrl,
@@ -24,10 +24,10 @@ import {
   type WorkFilter,
 } from "@/client/features/work-items/lib/work-filter";
 import {
+  FILTER_CAUTIONS as SERVER_CAUTIONS,
   FILTER_DAY_FIELDS,
   FILTER_DOCUMENTS as SERVER_DOCUMENTS,
   FILTER_FLAG_FIELDS,
-  FILTER_RISKS as SERVER_RISKS,
 } from "@/server/domain/work-filter";
 import {
   WORK_ITEM_KINDS,
@@ -43,7 +43,7 @@ test.each([
   ["kinds", FILTER_KINDS, WORK_ITEM_KINDS],
   ["statuses", FILTER_STATUSES, WORK_ITEM_STATUSES],
   ["sources", FILTER_SOURCES, WORK_ITEM_SOURCES],
-  ["risks", FILTER_RISKS, SERVER_RISKS],
+  ["cautions", FILTER_CAUTIONS, SERVER_CAUTIONS],
   ["documents", FILTER_DOCUMENTS, SERVER_DOCUMENTS],
   ["days", FILTER_DAYS, FILTER_DAY_FIELDS],
   ["flags", FILTER_FLAGS, FILTER_FLAG_FIELDS],

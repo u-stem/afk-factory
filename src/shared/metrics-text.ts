@@ -1,8 +1,8 @@
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { JST_TIME_ZONE } from "@/shared/calendar-day";
+import { CAUTION_LABEL } from "@/shared/caution-text";
 import { formatDate } from "@/shared/date-format";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
-import { RISK_TIER_LABELS } from "@/shared/risk-tier-text";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /**
@@ -75,14 +75,11 @@ type ChangeBreakdown = Metrics["byChange"];
 /** 変更の大きさの区分の鍵。 */
 export type ChangeSizeKey = keyof ChangeBreakdown["reviews"]["bySize"];
 
-/** 人の確認が要る変更の印の有無の区分の鍵。 */
+/** 注意が必要な変更の印の有無の区分の鍵。 */
 export type ChangeFlagGroupKey =
   keyof ChangeBreakdown["pullRequests"]["byFlag"];
 
-/** 危険度の区分の鍵。 */
-export type ChangeRiskKey = keyof ChangeBreakdown["pullRequests"]["byRisk"];
-
-/** 人の確認が要る変更の印の種類。 */
+/** 注意が必要な変更の印の種類。 */
 export type ChangeFlagKind =
   keyof ChangeBreakdown["pullRequests"]["byFlagKind"];
 
@@ -119,30 +116,12 @@ export const CHANGE_FLAG_GROUP_KEYS: readonly ChangeFlagGroupKey[] = [
   "unrecorded",
 ];
 
-/** 印の有無の区分の表示名。「確認が要る変更」の見出しの下の行の名前になる。 */
+/** 印の有無の区分の表示名。「注意が必要な変更」の見出しの下の行の名前になる。 */
 export const CHANGE_FLAG_GROUP_LABELS = {
   flagged: "あり",
   unflagged: "なし",
   unrecorded: "記録なし",
 } as const satisfies Record<ChangeFlagGroupKey, string>;
-
-/**
- * 危険度の区分の並び。低い順で、最後が記録のないもの。
- *
- * サーバーの `RISK_GROUP_KEYS`(`src/server/domain/risk-tier.ts`)を写したものである。テストが、サーバーの並びと突き合わせる。
- */
-export const CHANGE_RISK_KEYS: readonly ChangeRiskKey[] = [
-  "low",
-  "medium",
-  "high",
-  "unrecorded",
-];
-
-/** 危険度の区分の表示名。段階の語は、画面のほかの場所と同じである(`RISK_TIER_LABELS`)。 */
-export const CHANGE_RISK_LABELS = {
-  ...RISK_TIER_LABELS,
-  unrecorded: CHANGE_SIZE_LABELS.unrecorded,
-} as const satisfies Record<ChangeRiskKey, string>;
 
 /**
  * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「変更」のタブが、同じ名前で呼ぶ。
@@ -151,8 +130,7 @@ export const CHANGE_RISK_LABELS = {
  */
 export const CHANGE_TABLE_TITLES = {
   pullRequestSize: "変更の大きさ（PR）",
-  pullRequestFlag: "変更の印（PR）",
-  pullRequestRisk: "危険度（PR）",
+  pullRequestFlag: `${CAUTION_LABEL}（PR）`,
   reviewSize: "変更の大きさ（レビュー）",
   prePrResult: "PR 前のレビューの結果（PR）",
 } as const;
@@ -167,7 +145,6 @@ export const CHANGE_FLAG_KINDS: readonly ChangeFlagKind[] = [
   "mcp_config",
   "factory_config",
   "test_deleted",
-  "test_changed",
   "test_skipped",
   "test_unread",
   "tooling_config",
@@ -192,7 +169,6 @@ export const CHANGE_FLAG_KIND_LABELS = {
   mcp_config: "MCP 設定",
   factory_config: "ファクトリー設定",
   test_deleted: "テスト削除",
-  test_changed: "テスト変更",
   test_skipped: "テスト飛ばし",
   test_unread: "テスト未確認",
   tooling_config: "ツール設定",

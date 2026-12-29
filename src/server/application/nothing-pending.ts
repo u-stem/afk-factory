@@ -18,6 +18,6 @@ export const NOTHING_PENDING = {
   findingFixOrigin: null,
   blockedBy: [],
   factoryWait: null,
-  riskTier: null,
+  cautioned: false,
   stopResume: "none",
 } as const satisfies Partial<ListedWorkItem>;

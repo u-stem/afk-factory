@@ -6,13 +6,13 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  attemptCautionLine,
   attemptFailureOf,
   attemptFigures,
   attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
-  attemptRiskLine,
   attemptThreadResolveLines,
   attemptVersionLine,
   continuationNoteOf,
@@ -1149,57 +1149,67 @@ describe("attemptModelLine", () => {
   });
 });
 
-describe("attemptRiskLine", () => {
-  type RiskRun = Parameters<typeof attemptRiskLine>[0][number];
+describe("attemptCautionLine", () => {
+  type CautionRun = Parameters<typeof attemptCautionLine>[0][number];
 
-  const HIGH = {
-    tier: "high",
-    reasons: [{ code: "migrations", reason: "マイグレーション" }],
-  } as const satisfies RiskRun["risk"];
-  const LOW = { tier: "low", reasons: [] } as const satisfies RiskRun["risk"];
+  const MIGRATION = { flags: [{ label: "マイグレーション" }] };
+  const NOTHING = { flags: [] };
 
-  // 新しい順。値は、その回が決めた危険度と、PR の番号。
+  // 新しい順。値は、その回が残した変更の要約と、PR の番号。
   function runsOf(
-    ...given: (readonly [RiskRun["risk"], number | null])[]
-  ): readonly RiskRun[] {
-    return given.map(([risk, prNumber], index) => ({
+    ...given: (readonly [CautionRun["changeSummary"], number | null])[]
+  ): readonly CautionRun[] {
+    return given.map(([changeSummary, prNumber], index) => ({
       id: `run-${given.length - index}`,
       prNumber,
-      risk,
+      changeSummary,
     }));
   }
 
-  test("writes the risk of the attempt that made the pull request", () => {
-    expect(attemptRiskLine(runsOf([HIGH, 34]), "run-1")).toBe(
-      "危険度: 高（マイグレーション）",
+  test("names the changes of the attempt that made the pull request", () => {
+    expect(attemptCautionLine(runsOf([MIGRATION, 34]), "run-1")).toBe(
+      "注意が必要な変更: マイグレーション",
     );
   });
 
-  test("is nothing when the attempt decided no risk", () => {
-    expect(attemptRiskLine(runsOf([null, 34]), "run-1")).toBeUndefined();
+  test("is nothing when no change needs caution", () => {
+    expect(attemptCautionLine(runsOf([NOTHING, 34]), "run-1")).toBeUndefined();
   });
 
-  test("is nothing when a later attempt decided the same risk", () => {
+  test("is nothing when the attempt recorded no summary", () => {
+    expect(attemptCautionLine(runsOf([null, 34]), "run-1")).toBeUndefined();
+  });
+
+  test("is nothing for an attempt without a pull request, as a review is", () => {
     expect(
-      attemptRiskLine(runsOf([HIGH, 34], [HIGH, 34]), "run-2"),
+      attemptCautionLine(runsOf([MIGRATION, null]), "run-1"),
     ).toBeUndefined();
   });
 
-  test("writes the risk again when a later attempt changed it", () => {
-    expect(attemptRiskLine(runsOf([LOW, 34], [HIGH, 34]), "run-2")).toBe(
-      "危険度: 低",
-    );
+  test("is nothing when a later attempt has the same changes", () => {
+    expect(
+      attemptCautionLine(runsOf([MIGRATION, 34], [MIGRATION, 34]), "run-2"),
+    ).toBeUndefined();
   });
 
-  test("compares over an attempt that decided no risk", () => {
+  test("says that a later attempt took the changes away", () => {
     expect(
-      attemptRiskLine(runsOf([HIGH, 34], [null, 34], [HIGH, 34]), "run-3"),
+      attemptCautionLine(runsOf([NOTHING, 34], [MIGRATION, 34]), "run-2"),
+    ).toBe("注意が必要な変更: なし");
+  });
+
+  test("compares over an attempt that recorded no summary", () => {
+    expect(
+      attemptCautionLine(
+        runsOf([MIGRATION, 34], [null, 34], [MIGRATION, 34]),
+        "run-3",
+      ),
     ).toBeUndefined();
   });
 
   test("does not compare with another pull request", () => {
-    expect(attemptRiskLine(runsOf([HIGH, 35], [HIGH, 34]), "run-2")).toBe(
-      "危険度: 高（マイグレーション）",
-    );
+    expect(
+      attemptCautionLine(runsOf([MIGRATION, 35], [MIGRATION, 34]), "run-2"),
+    ).toBe("注意が必要な変更: マイグレーション");
   });
 });

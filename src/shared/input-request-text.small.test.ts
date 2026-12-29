@@ -187,22 +187,22 @@ describe("inputFactRows", () => {
   });
 
   test("says none when no change needs the eyes of a person", () => {
-    expect(rowOf("人の確認が要る変更")).toEqual({
-      label: "人の確認が要る変更",
+    expect(rowOf("注意が必要な変更")).toEqual({
+      label: "注意が必要な変更",
       text: "なし",
     });
   });
 
   test("gives each flag with its reason and its paths", () => {
     expect(
-      rowOf("人の確認が要る変更", {
+      rowOf("注意が必要な変更", {
         ...FACTS,
         reviewFlags: [
           { reason: "依存の定義を変えた", paths: ["package.json"] },
         ],
       }),
     ).toEqual({
-      label: "人の確認が要る変更",
+      label: "注意が必要な変更",
       text: "",
       flags: [
         { reason: "依存の定義を変えた", paths: ["package.json"], count: 1 },
@@ -211,9 +211,10 @@ describe("inputFactRows", () => {
   });
 
   test("says that it could not read the flags", () => {
-    expect(
-      rowOf("人の確認が要る変更", { ...FACTS, reviewFlags: null }),
-    ).toEqual({ label: "人の確認が要る変更", text: "読めませんでした" });
+    expect(rowOf("注意が必要な変更", { ...FACTS, reviewFlags: null })).toEqual({
+      label: "注意が必要な変更",
+      text: "読めませんでした",
+    });
   });
 
   test("gives the reason and one row that says it could not read when the facts are gone", () => {
@@ -404,19 +405,19 @@ describe("inputFactRows with informativeOnly", () => {
   });
 
   test("leaves out the flags row when nothing changed, nothing is uncommitted and nothing is flagged", () => {
-    expect(informativeRow("人の確認が要る変更", NO_CHANGES)).toBeUndefined();
+    expect(informativeRow("注意が必要な変更", NO_CHANGES)).toBeUndefined();
   });
 
   test("keeps the flags row when files changed", () => {
-    expect(informativeRow("人の確認が要る変更", FACTS)).toEqual({
-      label: "人の確認が要る変更",
+    expect(informativeRow("注意が必要な変更", FACTS)).toEqual({
+      label: "注意が必要な変更",
       text: "なし",
     });
   });
 
   test("keeps the flags row when only uncommitted changes exist", () => {
     expect(
-      informativeRow("人の確認が要る変更", {
+      informativeRow("注意が必要な変更", {
         ...NO_CHANGES,
         uncommitted: { paths: ["docs/x.md"], omitted: 0 },
       })?.text,
@@ -425,7 +426,7 @@ describe("inputFactRows with informativeOnly", () => {
 
   test("keeps the flags row when only omitted uncommitted paths exist", () => {
     expect(
-      informativeRow("人の確認が要る変更", {
+      informativeRow("注意が必要な変更", {
         ...NO_CHANGES,
         uncommitted: { paths: [], omitted: 2 },
       })?.text,
@@ -434,7 +435,7 @@ describe("inputFactRows with informativeOnly", () => {
 
   test("keeps the flags row when a flag exists", () => {
     expect(
-      informativeRow("人の確認が要る変更", {
+      informativeRow("注意が必要な変更", {
         ...NO_CHANGES,
         reviewFlags: [
           { reason: "依存の定義を変えた", paths: ["package.json"] },
@@ -447,21 +448,21 @@ describe("inputFactRows with informativeOnly", () => {
 
   test("keeps the flags row when the changed files could not be read", () => {
     expect(
-      informativeRow("人の確認が要る変更", { ...NO_CHANGES, changes: null })
+      informativeRow("注意が必要な変更", { ...NO_CHANGES, changes: null })
         ?.text,
     ).toBe("なし");
   });
 
   test("keeps the flags row when the uncommitted changes could not be read", () => {
     expect(
-      informativeRow("人の確認が要る変更", { ...NO_CHANGES, uncommitted: null })
+      informativeRow("注意が必要な変更", { ...NO_CHANGES, uncommitted: null })
         ?.text,
     ).toBe("なし");
   });
 
   test("keeps the flags row that could not be read", () => {
     expect(
-      informativeRow("人の確認が要る変更", { ...NO_CHANGES, reviewFlags: null })
+      informativeRow("注意が必要な変更", { ...NO_CHANGES, reviewFlags: null })
         ?.text,
     ).toBe("読めませんでした");
   });
@@ -505,14 +506,14 @@ describe("inputFactRows with informativeOnly", () => {
       "動いていた時間",
       "費用",
       "変えたファイル",
-      "人の確認が要る変更",
+      "注意が必要な変更",
     ]);
   });
 });
 
 describe("the paths of a flag that were left out", () => {
   const flagsOf = (flags: NonNullable<InputFacts["reviewFlags"]>) =>
-    rowOf("人の確認が要る変更", { ...FACTS, reviewFlags: flags })?.flags;
+    rowOf("注意が必要な変更", { ...FACTS, reviewFlags: flags })?.flags;
 
   test("counts the paths that were left out as well", () => {
     expect(

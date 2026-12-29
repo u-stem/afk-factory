@@ -20,7 +20,7 @@ describe("workFilterText", () => {
       { field: "product", values: [PRODUCT_ID, null], not: true },
       { field: "status", values: ["todo"] },
       { field: "source", values: ["github_issue"] },
-      { field: "risk", values: ["high", "none"] },
+      { field: "caution", values: ["present", "none"] },
       { field: "documents", values: ["design"] },
       { field: "repository", values: ["acme/shop"] },
       { field: "finished", within: 7 },

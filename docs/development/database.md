@@ -593,8 +593,6 @@
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
 | `change_summary`       | text    | push した変更か、レビューした PR の差分の要約の JSON 文字列。NULL なら、要約を残していない                                    |
-| `risk_tier`            | text    | push した変更の危険度の段階（`low`、`medium`、`high`）。NULL なら、危険度を残していない                                       |
-| `risk_reasons`         | text    | 危険度の段階にした理由の鍵の JSON 配列。NULL なら、危険度を残していない。`low` は `[]`                                        |
 | `auto_review_reasons`  | text    | PR 後のレビューを自動で頼んだ理由の鍵の JSON 配列。NULL なら、自動で頼んでいない                                              |
 | `pr_body`              | text    | この実行が PR に公開した本文のうち、エージェントが書いた文。NULL なら、書いていない                                           |
 
@@ -842,7 +840,9 @@
   - 読み戻すときに、infrastructure が zod で確かめる
     - 関数は、次のものである
       - `src/server/infrastructure/change-summary.ts` の `parseStoredChangeSummary`
-    - 余分なキーと、足りないキーと、決めていない種類は、読めない値として断る
+    - 余分なキーと、足りないキーは、読めない値として断る
+    - 今の鍵にない種類は、その種類だけを落とす
+      - 鍵を消すか、名前を変えたときも、保存した値を書き換えないため
     - 読み戻せない値は、その実行の要約なしとして扱う
     - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
     - ほかの実行と、一覧は、読める
@@ -850,34 +850,6 @@
   - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
     - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
     - 型は `RunSummary` で、`changeSummary` を持たない
-- `risk_tier` と `risk_reasons` は、変更の危険度を記録する
-  - 2つは、一緒に書き、一緒に NULL になる
-  - 書くのは、変更の要約を書く、push した実行（PR を作る実行と、修正の実行）だけである
-    - 変更の要約と同じ差分から決め、成功と同じ書き込みで書く
-    - 決め方と書く場面は、[pipeline.md](../factory/pipeline.md) の「変更の危険度の記録」にある
-  - レビューの実行と、ほかの実行と、この列を足す前の実行は NULL である
-    - 変更の要約を書かなかった実行も NULL である
-  - `risk_tier` の値は、domain が決める（`src/server/domain/risk-tier.ts` の `RISK_TIERS`）
-  - `risk_reasons` は、理由の鍵の JSON 配列である
-    - 鍵は、domain が決める（同じファイルの `RISK_REASON_CODES`）
-    - 段階を `low` にした実行は、空の配列を持つ
-  - CHECK 制約は付けない（「列と制約の決まり」）
-  - 読み戻すときに、infrastructure が確かめる
-    - 関数は、`src/server/infrastructure/risk-assessment.ts` の `parseStoredRisk` である
-    - 決めていない段階、理由の並びでない値、片方だけの値は、読めない値として断る
-    - 読み戻せない値は、その実行の危険度なしとして扱う
-    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
-  - 理由の鍵を足すことは、自由である
-  - 理由の鍵を消すか、名前を変えたときは、保存した値を、書き換えない
-    - 読み戻すときに、今の鍵にない理由だけを落とす
-    - 段階と、残りの理由は、そのまま読む
-    - 落としたことは、ログに書かない（読み戻せない値ではないため）
-    - 古い実行の理由を残したいときは、マイグレーションで、保存した値を書き換える
-  - 理由の鍵に、行の数を入れない
-    - 変更の大きさの境界を変えても、保存した鍵が嘘にならないため
-  - 書くだけで、消さない
-  - 一覧の行のための読み出し（`listLatest`）は、この2列を読まない
-    - 型は `RunSummary` で、`risk` を持たない
 - `auto_review_reasons` は、PR 後のレビューを自動で頼んだ理由を記録する
   - 書くのは、PR を作る実行が、PR にラベルを付けられたときだけである
     - 成功と同じ書き込みで書く
@@ -3369,7 +3341,7 @@
 | `cost_usd`           | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
 | `active_ms`          | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
 | `outside_read_count` | integer | NOT NULL。作業のフォルダの外を読んだ数。数えなかった行は 0                                      |
-| `forced_reason`      | text    | 設定が切れていたのに、対象にした理由。`risk` か `requirements`。設定が理由なら NULL             |
+| `forced_reason`      | text    | 設定が切れていたのに、対象にした理由。値は domain が決める。設定が理由なら NULL                 |
 | `last_child`         | integer | 分けたサブタスクのうち、最後にレビューに着いたサブタスクなら 1。ほかの実行は NULL               |
 | `created_at`         | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
 
@@ -3384,7 +3356,7 @@
   - 先頭の `run_id` が外部キーの子の列を兼ねる
     - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
 - `forced_reason` は、設定が切れていたのに行った理由を残す
-  - `risk` は、変更の危険度が高だったことである
+  - `caution` は、注意が必要な変更を含んだことである（[pipeline.md](../factory/pipeline.md) の「注意が必要な変更」）
   - `size` は、大きい変更だったことである（[pipeline.md](../factory/pipeline.md) の「大きい変更」）
   - `requirements` は、人が承認した要件の、受け入れ条件があったことである
   - いくつかに当たるときは、この並びの先のものにする
@@ -3398,7 +3370,6 @@
     - `0104_add_pre_pr_review_forced_reason`
     - `0105_backfill_pre_pr_review_forced_reason`
     - `0106_drop_pre_pr_review_forced_by_risk`
-    - 危険度が理由で行った行は、`risk` に移した
 - `outcome` と `reason` の値は、domain が決める
   - 値の定数は、`src/server/domain/pre-pr-review.ts` である
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）

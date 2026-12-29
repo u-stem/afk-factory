@@ -15,8 +15,10 @@ import {
   PRE_PR_REVIEW_FAILURE_REASONS as SERVER_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS as SERVER_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
-import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
-import { RISK_GROUP_KEYS as SERVER_RISK_GROUPS } from "@/server/domain/risk-tier";
+import {
+  REVIEW_FLAG_KINDS,
+  reviewFlagLabel,
+} from "@/server/domain/review-flags";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 import {
   ASPECT_ROWS,
@@ -24,8 +26,6 @@ import {
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
   CHANGE_FLAG_KINDS,
-  CHANGE_RISK_KEYS,
-  CHANGE_RISK_LABELS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
@@ -130,6 +130,10 @@ describe("CHANGE_FLAG_KIND_LABELS", () => {
     );
     expect(new Set(labels).size).toBe(labels.length);
   });
+
+  test.each(REVIEW_FLAG_KINDS)("is the name of the server for %s", (kind) => {
+    expect(reviewFlagLabel(kind)).toBe(CHANGE_FLAG_KIND_LABELS[kind]);
+  });
 });
 
 describe("CHANGE_TABLE_TITLES", () => {
@@ -223,23 +227,6 @@ describe("PRE_PR_AGREEMENT_ROWS", () => {
       "preOnlyMust",
       "postOnlyMust",
       "neitherMust",
-    ]);
-  });
-});
-
-describe("CHANGE_RISK_KEYS", () => {
-  test("has the groups of the server in the same order", () => {
-    expect(CHANGE_RISK_KEYS).toEqual([...SERVER_RISK_GROUPS]);
-  });
-});
-
-describe("CHANGE_RISK_LABELS", () => {
-  test("names the tiers, then the group without a record", () => {
-    expect(CHANGE_RISK_KEYS.map((key) => CHANGE_RISK_LABELS[key])).toEqual([
-      "低",
-      "中",
-      "高",
-      "記録なし",
     ]);
   });
 });

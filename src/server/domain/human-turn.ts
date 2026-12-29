@@ -11,7 +11,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 /**
  * 人の番の種類。「おかえり」の要約の「あなたの番」が、この順に並べる。
  *
- * - `pull_request`: PR の確認待ち。危険度の高い順に並べるので、並びの中でさらに分ける
+ * - `pull_request`: PR の確認待ち。注意が必要な変更を先に並べるので、並びの中でさらに分ける
  * - `report`: 調査かレビューの結果の確認待ち
  * - `question`: エージェントの質問への答え待ち
  * - `approval`: 要件、設計、CI のファイルの変更の承認待ち

@@ -17,7 +17,7 @@ export type Problem = {
   readonly fix?: FixProblem;
 };
 
-/** 検証に使った設定のうち、PR の本文の記録と、人の確認が要る変更の印を決めるもの。 */
+/** 検証に使った設定のうち、PR の本文の記録と、注意が必要な変更の印を決めるもの。 */
 export type VerifiedConfig = Pick<RepoConfig, "checks" | "protectedPaths">;
 
 /** 設定を読めなかった検証が返す、空の設定。問題を返すので、PR の段階には渡らない。 */

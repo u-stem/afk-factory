@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   AUDIT_SAMPLE_WINDOW_MS,
   type AuditBasis,
@@ -200,8 +201,7 @@ describe("listCandidates", () => {
         prUrl: "https://github.com/acme/web/pull/7",
         mergeCommitSha: SHA,
         mergedAt: MERGED_AT,
-        risk: null,
-        productionLines: null,
+        changeSummary: null,
       },
     ]);
   });
@@ -284,70 +284,11 @@ describe("listCandidates", () => {
     expect(candidates().map((entry) => entry.runId)).toEqual(["run-1"]);
   });
 
-  describe("risk", () => {
-    function risk() {
-      return candidates()[0]?.risk;
-    }
-
-    test("reads the risk that the run recorded", () => {
-      addMerge("run-1", {
-        merged: MERGED_AT,
-        changes: { risk: { tier: "medium", reasons: ["test_changed"] } },
-      });
-
-      expect(risk()).toEqual({ tier: "medium", reasons: ["test_changed"] });
-    });
-
-    test("takes the highest risk among the run and its revision runs", () => {
-      addMerge("run-1", {
-        merged: MERGED_AT,
-        changes: { risk: { tier: "low", reasons: [] } },
-      });
-      addRevisionRun("run-2", {
-        risk: { tier: "high", reasons: ["migrations"] },
-      });
-
-      expect(risk()).toEqual({ tier: "high", reasons: ["migrations"] });
-    });
-
-    test("takes the risk of a revision run when the run recorded none", () => {
-      addMerge("run-1", { merged: MERGED_AT });
-      addRevisionRun("run-2", {
-        risk: { tier: "medium", reasons: ["test_changed"] },
-      });
-
-      expect(risk()).toEqual({ tier: "medium", reasons: ["test_changed"] });
-    });
-
-    test("has no risk when the stored tier is not a tier", () => {
-      addMerge("run-1", { merged: MERGED_AT });
-      db.run(
-        sql`UPDATE runs SET risk_tier = 'critical', risk_reasons = '[]' WHERE id = 'run-1'`,
-      );
-
-      expect(risk()).toBeNull();
-    });
-
-    test("leaves out the revision runs of another pull request", () => {
-      addMerge("run-1", { merged: MERGED_AT });
-      addMerge("run-9", { merged: MERGED_AT });
-      addRevisionRun(
-        "run-2",
-        { risk: { tier: "high", reasons: ["migrations"] } },
-        "run-9",
-      );
-
-      expect(
-        candidates().find((entry) => entry.runId === "run-1")?.risk,
-      ).toBeNull();
-    });
-  });
-
-  describe("lines of product code", () => {
-    function summary(productionLines: number | null) {
+  describe("the summary of the change", () => {
+    function summary(productionLines: number): ChangeSummary {
       return {
         fileCount: 1,
-        addedLines: 900,
+        addedLines: productionLines,
         deletedLines: 0,
         binaryFileCount: 0,
         productionLines,
@@ -355,44 +296,45 @@ describe("listCandidates", () => {
       };
     }
 
-    function lines() {
-      return candidates()[0]?.productionLines;
+    function lines(runId = "run-1") {
+      return candidates().find((entry) => entry.runId === runId)?.changeSummary
+        ?.productionLines;
     }
 
-    test("reads the lines that the run recorded", () => {
+    test("is the one that the run recorded", () => {
       addMerge("run-1", {
         merged: MERGED_AT,
         changes: { changeSummary: summary(320) },
       });
 
-      expect(lines()).toBe(320);
+      expect(candidates()[0]?.changeSummary).toEqual(summary(320));
     });
 
-    test("takes the most lines among the run and its revision runs", () => {
+    test("is the one of the newest revision run that has one", () => {
       addMerge("run-1", {
         merged: MERGED_AT,
         changes: { changeSummary: summary(280) },
       });
       addRevisionRun("run-2", { changeSummary: summary(310) });
       addRevisionRun("run-3", { changeSummary: summary(300) });
+      addRevisionRun("run-4");
 
-      expect(lines()).toBe(310);
+      expect(lines()).toBe(300);
     });
 
-    test("has no lines when the summary was made before they were counted", () => {
-      addMerge("run-1", {
-        merged: MERGED_AT,
-        changes: { changeSummary: summary(null) },
-      });
-
-      expect(lines()).toBeNull();
-    });
-
-    test("has no lines when the stored summary cannot be read", () => {
+    test("is empty when the stored one cannot be read", () => {
       addMerge("run-1", { merged: MERGED_AT });
       db.run(sql`UPDATE runs SET change_summary = 'broken' WHERE id = 'run-1'`);
 
-      expect(lines()).toBeNull();
+      expect(candidates()[0]?.changeSummary).toBeNull();
+    });
+
+    test("is not taken from the revision runs of another pull request", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addMerge("run-9", { merged: MERGED_AT });
+      addRevisionRun("run-2", { changeSummary: summary(10) }, "run-9");
+
+      expect(lines()).toBeUndefined();
     });
   });
 });
@@ -460,8 +402,7 @@ describe("findCandidate", () => {
         prUrl: "https://github.com/acme/web/pull/7",
         mergeCommitSha: SHA,
         mergedAt: MERGED_AT,
-        risk: null,
-        productionLines: null,
+        changeSummary: null,
       },
     });
   });
@@ -472,19 +413,25 @@ describe("findCandidate", () => {
     expect(find().kind).toBe("candidate");
   });
 
-  test("takes the highest risk among the run and its revision runs", () => {
+  test("takes the summary of the newest revision run", () => {
+    const summary: ChangeSummary = {
+      fileCount: 1,
+      addedLines: 1,
+      deletedLines: 0,
+      binaryFileCount: 0,
+      productionLines: 1,
+      flags: [{ kind: "migrations", count: 1 }],
+    };
     addMerge("run-1", {
       merged: MERGED_AT,
-      changes: { risk: { tier: "low", reasons: [] } },
+      changes: { changeSummary: { ...summary, flags: [] } },
     });
-    addRevisionRun("run-2", {
-      risk: { tier: "high", reasons: ["migrations"] },
-    });
+    addRevisionRun("run-2", { changeSummary: summary });
     const found = find();
 
     expect(
-      found.kind === "candidate" ? found.candidate.risk : undefined,
-    ).toEqual({ tier: "high", reasons: ["migrations"] });
+      found.kind === "candidate" ? found.candidate.changeSummary : undefined,
+    ).toEqual(summary);
   });
 
   test("returns a pull request whose item was deleted", () => {
@@ -1402,24 +1349,19 @@ describe("countSampledAfter", () => {
     ).toEqual([2, 1, 0]);
   });
 
-  test("leaves out an audit that was added for its high risk", () => {
+  test("leaves out an audit that was added for a caution", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
     finishAudit("audit-1");
-    addAudit(
-      "audit-2",
-      "run-2",
-      new Date(MERGED_AT.getTime() + 1),
-      "high_risk",
-    );
+    addAudit("audit-2", "run-2", new Date(MERGED_AT.getTime() + 1), "caution");
 
     expect(store().countSampledAfter(BEFORE)).toBe(1);
   });
 
-  test("returns 0 when only high risk audits were added", () => {
+  test("returns 0 when only audits of cautions were added", () => {
     addMerge("run-1", { merged: MERGED_AT });
-    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+    addAudit("audit-1", "run-1", MERGED_AT, "caution");
 
     expect(store().countSampledAfter(BEFORE)).toBe(0);
   });
@@ -1480,12 +1422,12 @@ describe("add", () => {
 
   test("writes the basis of the audit", () => {
     addMerge("run-1", { merged: MERGED_AT });
-    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+    addAudit("audit-1", "run-1", MERGED_AT, "caution");
 
-    expect(db.values(sql`SELECT basis FROM audits`)).toEqual([["high_risk"]]);
+    expect(db.values(sql`SELECT basis FROM audits`)).toEqual([["caution"]]);
   });
 
-  test("adds a high risk audit within the interval of the last sample", () => {
+  test("adds an audit of a caution within the interval of the last sample", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
@@ -1496,15 +1438,15 @@ describe("add", () => {
         "audit-2",
         "run-2",
         new Date(MERGED_AT.getTime() + 1),
-        "high_risk",
+        "caution",
       ),
     ).toBe(true);
   });
 
-  test("does not count a high risk audit as the last sample", () => {
+  test("does not count an audit of a caution as the last sample", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
-    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+    addAudit("audit-1", "run-1", MERGED_AT, "caution");
     finishAudit("audit-1");
 
     expect(
@@ -1512,7 +1454,7 @@ describe("add", () => {
     ).toBe(true);
   });
 
-  test("returns false for a high risk audit while an audit is not finished", () => {
+  test("returns false for an audit of a caution while an audit is not finished", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
@@ -1522,7 +1464,7 @@ describe("add", () => {
         "audit-2",
         "run-2",
         new Date(MERGED_AT.getTime() + 1),
-        "high_risk",
+        "caution",
       ),
     ).toBe(false);
   });
@@ -1644,13 +1586,13 @@ describe("add", () => {
     ).toEqual([true, true, false]);
   });
 
-  test("adds no high risk audit past a raised limit of the unfinished audits", () => {
+  test("adds no audit of a caution past a raised limit of the unfinished audits", () => {
     for (const n of [1, 2, 3]) addMerge(`run-${n}`, { merged: MERGED_AT });
     const limits = { openItems: 2, dailySamples: 1 };
 
     expect(
       [1, 2, 3].map((n) =>
-        addAudit(`audit-${n}`, `run-${n}`, MERGED_AT, "high_risk", limits),
+        addAudit(`audit-${n}`, `run-${n}`, MERGED_AT, "caution", limits),
       ),
     ).toEqual([true, true, false]);
   });

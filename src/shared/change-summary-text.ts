@@ -8,18 +8,13 @@ export type ChangeSummaryView = {
   readonly addedLines: number;
   readonly deletedLines: number;
   readonly binaryFileCount: number;
-  readonly flags: readonly {
-    /** 人に見せる理由。 */
-    readonly reason: string;
-    readonly count: number;
-  }[];
 };
 
 /**
- * 実行が push した変更の、大きさと、人の確認が要る変更の種類を、1行にする。
+ * 実行が push した変更の大きさを、1行にする。
  *
  * 行を数えなかったファイル(バイナリなど)があれば、その件数を添える。その行は、足した行と消した行に入っていない。
- * 人の確認が要る変更がなければ、何も足さない。「なし」とは言わない。数えていない種類があるかもしれないため。
+ * 注意が必要な変更は、別の1行が言う(`cautionLine`)。
  *
  * @param summary API の実行の `changeSummary`。
  * @returns 1行の文。
@@ -29,10 +24,5 @@ export function changeSummaryLine(summary: ChangeSummaryView): string {
     summary.binaryFileCount === 0
       ? ""
       : `、行を数えないファイル${summary.binaryFileCount}件`;
-  const size = `変更${summary.fileCount}ファイル（+${summary.addedLines} −${summary.deletedLines}${uncounted}）`;
-  if (summary.flags.length === 0) return size;
-  const flags = summary.flags
-    .map((flag) => `${flag.reason}（${flag.count}件）`)
-    .join(" / ");
-  return `${size} · 人の確認が要る変更: ${flags}`;
+  return `変更${summary.fileCount}ファイル（+${summary.addedLines} −${summary.deletedLines}${uncounted}）`;
 }

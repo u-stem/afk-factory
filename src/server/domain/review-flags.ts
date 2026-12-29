@@ -9,13 +9,13 @@ export type FileChange = {
   readonly path: string;
   /**
    * 消した行の数。数えていないときは省く。バイナリで git が数えなかったときは null。
-   * 既存のテストの変更の印(`test_changed`)と、再レビューを省く判断(`changesOnlyDocsAndTests`)が読む。省くか null なら、消した行があるものとして扱う。
+   * 書き換えたテストの一覧(`changedTestFiles`)と、再レビューを省く判断(`changesOnlyDocsAndTests`)が読む。省くか null なら、消した行があるものとして扱う。
    */
   readonly deleted?: number | null;
 };
 
 /**
- * 人の確認が要る変更の種類。保存する値なので、決めた名前を変えない。
+ * 注意が必要な変更の種類。保存する値なので、決めた名前を変えない。
  *
  * 画面と保存のための安定した鍵で、人に見せる文は `reviewFlagReason` が返す。
  */
@@ -25,7 +25,6 @@ export const REVIEW_FLAG_KINDS = [
   "mcp_config",
   "factory_config",
   "test_deleted",
-  "test_changed",
   "test_skipped",
   "test_unread",
   "tooling_config",
@@ -39,7 +38,7 @@ export const REVIEW_FLAG_KINDS = [
   "unread_commits",
 ] as const;
 
-/** 人の確認が要る変更の種類。 */
+/** 注意が必要な変更の種類。 */
 export type ReviewFlagKind = (typeof REVIEW_FLAG_KINDS)[number];
 
 // 種類ごとの、人に見せる理由。PR の本文と、止まりの事実が、この文を使う。
@@ -49,7 +48,6 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   mcp_config: "MCP の設定（.mcp.json）を変えた",
   factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
   test_deleted: "テストのファイルを消した",
-  test_changed: "既存のテストのファイルの行を書き換えたか消した",
   test_skipped:
     "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
   test_unread: "テストのファイルを読めず、飛ばす書き方を確かめていない",
@@ -68,14 +66,45 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
 /**
  * 種類の、人に見せる理由を返す。
  *
- * @param kind 人の確認が要る変更の種類。
+ * @param kind 注意が必要な変更の種類。
  * @returns 日本語の理由。PR の本文に書く文と同じ。
  */
 export function reviewFlagReason(kind: ReviewFlagKind): string {
   return REASONS[kind];
 }
 
-/** 人の確認が要る変更の、種類と、理由と、それに当たるパス。 */
+// 種類の短い名前。画面の表の行の名前(`src/shared/metrics-text.ts` の `CHANGE_FLAG_KIND_LABELS`)と同じ。
+// サーバーは shared を import しないので写してある。テストが突き合わせる。
+const LABELS = {
+  agent_instructions: "エージェント指示",
+  claude_settings: "Claude 設定",
+  mcp_config: "MCP 設定",
+  factory_config: "ファクトリー設定",
+  test_deleted: "テスト削除",
+  test_skipped: "テスト飛ばし",
+  test_unread: "テスト未確認",
+  tooling_config: "ツール設定",
+  dependencies: "依存",
+  deploy_config: "デプロイ設定",
+  infra_config: "インフラ定義",
+  migrations: "マイグレーション",
+  protected_paths: "保護パス",
+  ci_files: "CI",
+  closing_reference: "閉じる語",
+  unread_commits: "未読コミット",
+} as const satisfies Record<ReviewFlagKind, string>;
+
+/**
+ * 種類の、人に見せる短い名前を返す。画面と `afkctl` の1行と、監査の頼みが使う。
+ *
+ * @param kind 注意が必要な変更の種類。
+ * @returns 名詞の短い名前。
+ */
+export function reviewFlagLabel(kind: ReviewFlagKind): string {
+  return LABELS[kind];
+}
+
+/** 注意が必要な変更の、種類と、理由と、それに当たるパス。 */
 export type ReviewFlag = {
   readonly kind: ReviewFlagKind;
   /** 人に見せる理由。種類から決まる(`reviewFlagReason`)。 */
@@ -97,8 +126,6 @@ type FlagRule = {
   readonly statuses: readonly FileChange["status"][];
   /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
   readonly onlyPaths?: ReadonlySet<string>;
-  /** true なら、消した行が 0 のファイルを数えない。行を足しただけの変更は、既存の行を書き換えていないため。 */
-  readonly needsDeletedLines?: true;
 };
 
 // 消した行があるか。数えていないか、数えられなかったときは、あるものとして扱う。
@@ -111,7 +138,7 @@ const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
 
 const E2E_TEST_PATTERN = "**/*.e2e.*";
 
-// テストのファイルのパス。消した印(`test_deleted`)と、変えた印と、飛ばす書き方の印が、同じ形で決める。
+// テストのファイルのパス。消した印(`test_deleted`)と、飛ばす書き方の印と、書き換えたテストの一覧が、同じ形で決める。
 const TEST_FILE_PATTERNS: readonly string[] = [
   "**/*.test.*",
   "**/*.spec.*",
@@ -182,7 +209,7 @@ const DEPENDENCY_FILE_NAMES: readonly string[] = [
   ".tool-versions",
 ];
 
-// 人の確認が要る変更の決まり。PR の本文に、この順で並べる。
+// 注意が必要な変更の決まり。PR の本文に、この順で並べる。
 // 検証のコマンドは着手の SHA から読むが、そのコマンドが使うテストと設定は、エージェントが書き換えられるため。
 // 初期設定の skill(`src/server/infrastructure/agent/factory-stage/skills/initial-setup/SKILL.md`)が、この並びの主なものを挙げる。変えるときは揃える。
 const RULES: readonly FlagRule[] = [
@@ -211,14 +238,6 @@ const RULES: readonly FlagRule[] = [
     kind: "test_deleted",
     patterns: TEST_FILE_PATTERNS,
     statuses: ["D"],
-  },
-  // 既存のテストは、変わり方が変えた(`M`)ファイルのうち、既にある行を消したか書き換えたものだけ。
-  // 足したテストと、行を足しただけの変更は、期待を書き換えたことにならない。
-  {
-    kind: "test_changed",
-    patterns: TEST_FILE_PATTERNS,
-    statuses: ["M"],
-    needsDeletedLines: true,
   },
   // 飛ばす書き方を足したかは、中身を読む呼ぶ側が決める。ここでは、足した行を持てるファイル(足したか変えたテスト)だけに絞る。
   {
@@ -305,7 +324,8 @@ const RULES: readonly FlagRule[] = [
 /**
  * 変わったファイルのうち、既存のテストの行を書き換えたか消したファイルのパスを返す。
  *
- * 既存のテストを変えた印(`test_changed`)に当たるファイルと同じで、足したテストのファイルと、行を足しただけのファイルは含まない。
+ * 足したテストのファイルと、行を足しただけのファイルは、期待を書き換えたことにならないので、含まない。
+ * 機能を変えれば、たいてい書き換えるので、注意が必要な変更の印にはしない。
  * 本文に、変えたテストの節を頼むとき(`prTextPrompt`)に、ファクトリーが決めた事実として渡す。
  *
  * @param changes 変わったファイル。
@@ -345,12 +365,11 @@ export function touchedFlagKinds(
 }
 
 /**
- * エージェントの変更のうち、人の確認が要るものを見つける。
+ * エージェントの変更のうち、注意が必要なものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
  * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`)。
  * 閾値の引き下げなど、ほかの中身は見ない。
- * 既存のテストを変えた印(`test_changed`)は、変わったファイルの形と、消した行の数(`FileChange.deleted`)で決める。足したテストと、行を足しただけの変更には付けない。
  * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
@@ -384,7 +403,6 @@ export function reviewFlags(
       .filter(
         (change) =>
           rule.statuses.includes(change.status) &&
-          (rule.needsDeletedLines !== true || lostLines(change)) &&
           (rule.onlyPaths === undefined || rule.onlyPaths.has(change.path)) &&
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )

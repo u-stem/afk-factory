@@ -17,8 +17,6 @@ import {
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
   CHANGE_FLAG_KINDS,
-  CHANGE_RISK_KEYS,
-  CHANGE_RISK_LABELS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
@@ -278,7 +276,7 @@ function pullRequestGroupRow(label: string, group: PullRequestGroup): string[] {
   ];
 }
 
-// PR の区分の見出しの、先頭の列を除く部分。見出しは縮めてあり、対応は docs/reference/metrics.md の「変更の大きさと印ごとの数字」にある。
+// PR の区分の見出しの、先頭の列を除く部分。見出しは縮めてあり、対応は docs/reference/metrics.md の「変更の大きさと、注意が必要な変更ごとの数字」にある。
 const PULL_REQUEST_GROUP_HEADER = [
   "PR",
   "マージ",
@@ -300,7 +298,7 @@ function pullRequestSizeTable(
   );
 }
 
-// PR を、人の確認が要る変更の印で分けた表。印の種類の行は、「あり」の下に、頭に印を付けて並べる。
+// PR を、注意が必要な変更の印で分けた表。印の種類の行は、「あり」の下に、頭に印を付けて並べる。
 // 種類の行は、PR のない種類を省く。印が複数の種類に当たった PR は、それぞれの種類の行に入る。
 function pullRequestFlagTable(
   pullRequests: Metrics["byChange"]["pullRequests"],
@@ -325,20 +323,6 @@ function pullRequestFlagTable(
       ),
       ...(key === "flagged" ? kinds : []),
     ]),
-    env,
-  );
-}
-
-// PR を、危険度で分けた表。記録のない PR も、1つの行にする。区分に PR がなくても、行は残す。
-function pullRequestRiskTable(
-  byRisk: Metrics["byChange"]["pullRequests"]["byRisk"],
-  env: RenderEnv,
-): string[] {
-  return groupTable(
-    [CHANGE_TABLE_TITLES.pullRequestRisk, ...PULL_REQUEST_GROUP_HEADER],
-    CHANGE_RISK_KEYS.map((key) =>
-      pullRequestGroupRow(CHANGE_RISK_LABELS[key], byRisk[key]),
-    ),
     env,
   );
 }
@@ -871,14 +855,14 @@ function failureLines(metrics: Metrics, env: RenderEnv): string[] {
  * - 失敗: 作業の失敗か停止、内部エラー、予期しない停止の件数と、理由の表と、場所と種類の表
  * - 流れ: 登録から PR までの時間、直しの回数、やり直した回数、動いていた時間
  * - レビュー: 回数、費用、指摘、元のタスクに渡した指摘と、その結果の表
- * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
+ * - 変更: PR を、変更の大きさ、注意が必要な変更の印、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
  * - PR 前のレビュー: 数字と、PR 前と PR 後のレビューの突き合わせ
  * - 差し戻し: 文書のやり直しの表と、PR の確認待ちからの戻りの表。画面の統計にはない節である
  * - モデルごとの呼び出し: モデルと effort の組ごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
  *
  * 数は右に寄せ、単位(`%`、`分`)を数の後ろにそろえるので、桁が縦に並ぶ。割合の「（分子 / 分母）」は薄くする。
  * 出せない数字は「—」に、記録のない件数は「記録なし」にして、薄くする。閉じた理由と、PR 前のレビューの理由は、1件以上ある理由だけを出す。0件の理由は、`--json` が返す。
- * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。数が全部 0 の行は、薄くする。
+ * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさの行は、PR がなくても残す。数が全部 0 の行は、薄くする。
  * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
@@ -975,7 +959,6 @@ export function renderMetrics(
     "",
     ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
     "",
-    ...pullRequestRiskTable(metrics.byChange.pullRequests.byRisk, env),
     "",
     ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
     "",

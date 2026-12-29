@@ -12,6 +12,11 @@ import {
   type CurrentPullRequest,
   currentPullRequestOf,
 } from "@/client/features/work-items/lib/run-summary";
+import {
+  CAUTION_LABEL,
+  cautionLine,
+  type CautionView,
+} from "@/shared/caution-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import { modelAndEffortText } from "@/shared/effort-text";
@@ -22,7 +27,6 @@ import {
   reviewPostFacts,
   threadResolveLines,
 } from "@/shared/review-post-text";
-import { riskLine } from "@/shared/risk-tier-text";
 import { failureTextWithPlace, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -248,29 +252,36 @@ export function attemptModelLine(
 }
 
 /**
- * 回の見出しの下に出す、変更の危険度の1行を作る。
+ * 回の見出しの下に出す、注意が必要な変更の1行を作る。
  *
- * PR を作った回と、同じ PR で危険度が変わった回にだけ出す。同じ危険度を回ごとに繰り返すと、変わった回が埋もれるため(`attemptVersionLine` と同じ考え方)。
- * 危険度を決めなかった回(差分を読めなかった修正など)は、飛ばして比べる。
+ * PR を作った回と、同じ PR で種類が変わった回にだけ出す。同じ種類を回ごとに繰り返すと、変わった回が埋もれるため(`attemptVersionLine` と同じ考え方)。
+ * 変更の要約を残さなかった回(差分を読めなかった修正など)は、飛ばして比べる。
+ * レビューの回は、PR を作らないので出さない。
  *
  * @param runs タスクの実行。新しい順。
  * @param runId 1行を作る回の実行の ID。
- * @returns 「危険度: 高（マイグレーション）」の形の文(`riskLine`)。この回が危険度を決めていないか、同じ PR の前の回と同じなら undefined。
+ * @returns 「注意が必要な変更: マイグレーション」の形の文(`cautionLine`)。同じ PR の前の回にあって、この回でなくなれば「注意が必要な変更: なし」。出さない回は undefined。
  */
-export function attemptRiskLine(
-  runs: readonly Pick<Run, "id" | "prNumber" | "risk">[],
+export function attemptCautionLine(
+  runs: readonly (Pick<Run, "id" | "prNumber"> & {
+    readonly changeSummary: { readonly flags: CautionView } | null;
+  })[],
   runId: string,
 ): string | undefined {
   const index = runs.findIndex((run) => run.id === runId);
   const run = runs[index];
-  if (run === undefined || run.risk === null) return undefined;
-  const line = riskLine(run.risk);
+  if (run === undefined || run.prNumber === null) return undefined;
+  if (run.changeSummary === null) return undefined;
+  const line = cautionLine(run.changeSummary.flags);
   const earlier = runs
     .slice(index + 1)
-    .find(({ prNumber, risk }) => prNumber === run.prNumber && risk !== null);
-  return earlier?.risk != null && riskLine(earlier.risk) === line
-    ? undefined
-    : line;
+    .find(
+      ({ prNumber, changeSummary }) =>
+        prNumber === run.prNumber && changeSummary !== null,
+    )?.changeSummary;
+  const before = earlier == null ? undefined : cautionLine(earlier.flags);
+  if (line === before) return undefined;
+  return line ?? `${CAUTION_LABEL}: なし`;
 }
 
 /**

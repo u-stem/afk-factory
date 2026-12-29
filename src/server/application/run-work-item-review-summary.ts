@@ -41,7 +41,7 @@ type ReviewRangeTarget = {
  * GitHub が PR の差分として見せる範囲と同じで、同じリポジトリのブランチの PR も、フォークの PR も、同じ手順で決める。
  * フォークの PR の先頭も、リポジトリの側の参照(`refs/pull/<番号>/head`)から複製に取り込んである(`fetchPullRequestHead`)ためである。
  *
- * 人の確認が要る変更の印は、ほかの人の PR について分かることだけで決める。
+ * 注意が必要な変更の印は、ほかの人の PR について分かることだけで決める。
  * - 当たりうる印は、ファイルの決め、CI のファイル、既定のブランチの設定の `protectedPaths` である
  * - テストを飛ばす書き方の印(`test_skipped`)は、差分のテストのファイルの blob を読んで決める(`scanTestFiles`)
  * - `closing_reference` と `unread_commits` は、決めない。コミットのメッセージを読まないため

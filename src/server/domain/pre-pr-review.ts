@@ -53,14 +53,14 @@ export const PRE_PR_REVIEW_FAILURE_REASONS = [
 /**
  * 設定の「PR 前のレビュー」が切れていたのに、レビューの対象にした理由の値。
  *
- * - `risk`: 変更の危険度が高だった
+ * - `caution`: 注意が必要な変更を含んだ(`hasCaution`)
  * - `size`: 大きい変更だった(`isLargeChange`)
  * - `requirements`: 人が承認した要件の、受け入れ条件があった
  *
  * いくつかに当たるときは、この並びの先のものにする。
  */
 export const PRE_PR_REVIEW_FORCED_REASONS = [
-  "risk",
+  "caution",
   "size",
   "requirements",
 ] as const;

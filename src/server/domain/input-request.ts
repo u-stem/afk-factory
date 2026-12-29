@@ -23,7 +23,7 @@ export const INPUT_REQUEST_LIMITS = {
 } as const;
 
 /**
- * 止まりに残す、人の確認が要る変更の印の1つ。理由と、当たったパス(上限まで)と、上限で省いたパスの数。
+ * 止まりに残す、注意が必要な変更の印の1つ。理由と、当たったパス(上限まで)と、上限で省いたパスの数。
  *
  * `omitted` は、省いた数を別に持つ欄である。持つ前の記録は、省いた数を、パスの並びの最後の「ほかN件」の文として持つので、この欄がない。
  */
@@ -71,7 +71,7 @@ export type InputRequestFacts = {
     readonly paths: readonly string[];
     readonly omitted: number;
   } | null;
-  /** 人の確認が要る変更の印。読めなかったときは null。止まりに残す形は、種類を持たない理由とパスだけである。 */
+  /** 注意が必要な変更の印。読めなかったときは null。止まりに残す形は、種類を持たない理由とパスだけである。 */
   readonly reviewFlags: readonly StoredReviewFlag[] | null;
 };
 

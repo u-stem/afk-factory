@@ -22,7 +22,7 @@ export type ChangeSizeKey = (typeof CHANGE_SIZE_KEYS)[number];
  * 区分ごとの、変わった行の数の上限(含まない)。最後の区分(`500_or_more`)に上限はない。
  *
  * 境界は暫定である。数字を見て、決め直すことがある。
- * 変更の危険度(`assessRisk`)は、大きさを見ない。大きい変更かは、本体のコードの行だけで決める(`isLargeChange`)。
+ * 大きい変更かは、この区分ではなく、本体のコードの行だけで決める(`isLargeChange`)。
  * 境界の SSOT はここだけで、鍵(`CHANGE_SIZE_KEYS`)と文書(`docs/reference/metrics.md`)が、同じ値を持つ。
  */
 const UPPER_LIMITS = {
@@ -68,14 +68,14 @@ export function changeSizeKeyOf(summary: ChangeSummary | null): ChangeSizeKey {
   return "500_or_more";
 }
 
-/** 人の確認が要る変更の印の有無で分けた区分の鍵。`unrecorded` は、要約がないもの。 */
+/** 注意が必要な変更の印の有無で分けた区分の鍵。`unrecorded` は、要約がないもの。 */
 export const CHANGE_FLAG_GROUP_KEYS = [
   "flagged",
   "unflagged",
   "unrecorded",
 ] as const;
 
-/** 人の確認が要る変更の印の有無で分けた区分。 */
+/** 注意が必要な変更の印の有無で分けた区分。 */
 export type ChangeFlagGroupKey = (typeof CHANGE_FLAG_GROUP_KEYS)[number];
 
 /**
@@ -126,7 +126,7 @@ export function mapChangeFlagGroups<Value>(
 }
 
 /**
- * 人の確認が要る変更の印の種類のすべてに、値を作って並べる。
+ * 注意が必要な変更の印の種類のすべてに、値を作って並べる。
  * 種類を足したときに、ここを直し忘れると、型が通らない。
  *
  * @param make 種類から値を作る関数。
@@ -140,7 +140,6 @@ export function mapReviewFlagKinds<Value>(
     mcp_config: make("mcp_config"),
     factory_config: make("factory_config"),
     test_deleted: make("test_deleted"),
-    test_changed: make("test_changed"),
     test_skipped: make("test_skipped"),
     test_unread: make("test_unread"),
     tooling_config: make("tooling_config"),

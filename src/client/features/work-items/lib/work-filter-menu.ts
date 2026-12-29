@@ -82,7 +82,7 @@ export function filterMenuOf({
     "product",
     "status",
     "source",
-    "risk",
+    "caution",
     view === "history" ? "finished" : "created",
   ];
   const more: readonly FilterNamedField[] = [
@@ -123,7 +123,7 @@ export const FILTER_PAGE_BODIES: Readonly<Record<FilterPage, FilterPageBody>> =
     product: { kind: "choice", field: "product" },
     status: { kind: "choice", field: "status" },
     source: { kind: "choice", field: "source" },
-    risk: { kind: "choice", field: "risk" },
+    caution: { kind: "choice", field: "caution" },
     documents: { kind: "choice", field: "documents" },
     repository: { kind: "choice", field: "repository" },
     finished: { kind: "days", field: "finished" },

@@ -130,9 +130,9 @@ describe("prePrReviewResultWithNote", () => {
     expect(
       prePrReviewResultWithNote({
         ...reviewed([finding("must")]),
-        forcedReason: "risk",
+        forcedReason: "caution",
       }),
-    ).toBe("指摘1件（MUST 1） · 危険度が高いため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は切）");
   });
 });
 
@@ -164,8 +164,8 @@ describe("prePrReviewLine", () => {
   });
 
   test("says after the result that the risk made the change a target although the setting was off", () => {
-    expect(prePrReviewLine({ ...reviewed([]), forcedReason: "risk" })).toBe(
-      "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
+    expect(prePrReviewLine({ ...reviewed([]), forcedReason: "caution" })).toBe(
+      "PR 前のレビュー: 指摘なし · 注意が必要な変更を含むため対象（設定は切）",
     );
   });
 });
@@ -308,11 +308,11 @@ describe("the line of a review that was fixed", () => {
     expect(
       prePrReviewLine({
         ...reviewed([finding("must")]),
-        forcedReason: "risk",
+        forcedReason: "caution",
         fix: fixOf([{ status: "fixed", reply: "a" }]),
       }),
     ).toBe(
-      "PR 前のレビュー: 指摘1件（MUST 1） · 危険度が高いため対象（設定は切） · 直した1件",
+      "PR 前のレビュー: 指摘1件（MUST 1） · 注意が必要な変更を含むため対象（設定は切） · 直した1件",
     );
   });
 });

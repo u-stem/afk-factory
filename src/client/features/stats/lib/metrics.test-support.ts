@@ -54,7 +54,6 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       mcp_config: NO_PULL_REQUESTS,
       factory_config: NO_PULL_REQUESTS,
       test_deleted: NO_PULL_REQUESTS,
-      test_changed: NO_PULL_REQUESTS,
       test_skipped: NO_PULL_REQUESTS,
       test_unread: NO_PULL_REQUESTS,
       tooling_config: NO_PULL_REQUESTS,
@@ -66,12 +65,6 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       ci_files: NO_PULL_REQUESTS,
       closing_reference: NO_PULL_REQUESTS,
       unread_commits: NO_PULL_REQUESTS,
-    },
-    byRisk: {
-      low: NO_PULL_REQUESTS,
-      medium: NO_PULL_REQUESTS,
-      high: NO_PULL_REQUESTS,
-      unrecorded: NO_PULL_REQUESTS,
     },
   },
   reviews: {
