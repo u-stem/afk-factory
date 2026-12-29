@@ -12,7 +12,7 @@ import {
   parseSettingInput,
 } from "@/client/features/factory/lib/setting-input";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
-import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
+import { useRowFocus } from "@/client/hooks/use-row-focus";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import {
   connectionFailureMessage,
@@ -21,7 +21,6 @@ import {
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
-import { isFocusLost } from "@/client/lib/main-content";
 
 /** 数の欄で持つ、ファクトリーの設定の項目。選ぶ数の項目(`parallelRuns`、`parallelWrites`、`autoUpdateIntervalHours`)は、欄を持たないので含めない。 */
 export type NumberSettingField = Exclude<
@@ -45,23 +44,14 @@ function toTexts<Field extends NumberSettingField>(
   return texts;
 }
 
-// 欄の文字が、どれも、渡した値を表しているか。書き方だけの違い(`60.0` など)は、同じ値とみなす。
-function hasValues<Field extends NumberSettingField>(
+// 欄の文字が、渡した値と違う欄のうち、最初のもの。書き方だけの違い(`60.0` など)は、同じ値とみなす。
+function firstDifferent<Field extends NumberSettingField>(
   texts: SettingTexts<Field>,
   fields: readonly Field[],
   values: Readonly<Record<Field, number>>,
-): boolean {
-  return fields.every((field) =>
-    followsLoader(texts[field] ?? "", values[field]),
-  );
-}
-
-// フォーカスが、行の欄のどれかにあるか。
-function isInput(
-  inputs: Readonly<Record<string, HTMLInputElement | null | undefined>>,
-): boolean {
-  return Object.values(inputs).some(
-    (input) => input != null && input === document.activeElement,
+): Field | undefined {
+  return fields.find(
+    (field) => !followsLoader(texts[field] ?? "", values[field]),
   );
 }
 
@@ -72,7 +62,8 @@ function isInput(
  * 速い保存では保存中の表示を出さず、少し続いたときだけ出す。保存の途中は、次の保存を受け付けない。
  * 送る値は、欄の文字を読んだ数(`parseSettingInput`)。範囲は確かめず、サーバーが返したエラーを欄の下に出す。
  * 失敗したら、最初のエラーの欄へフォーカスを移す。待つ間に、フォーカスをフォームの外へ移していたら、引き戻さない。
- * 成功したら、読み直してから知らせる。欄は空にせず、打った値を残す。
+ * 成功したら、読み直してから知らせる。欄は空にせず、打った値を残す。押した「保存」は消えるので、フォーカスを欄へ戻す。
+ * 欄の値が保存した値と同じ間は、保存しない。前の値のエラーも消す。
  * 読み直しで値が変わったら、人が触っていない欄だけを、新しい値に合わせる(`followsLoader`)。打ちかけの値を消さないため。
  *
  * @param fields 行の欄の項目。画面の上(左)から並べる。描画をまたいで同じ項目を渡す。
@@ -82,7 +73,7 @@ function isInput(
  *   `describeError` は、欄のエラーの文を作る関数。渡すと、`fieldName` の文の代わりに使う。
  *   `defaults` は、各項目の既定の値。`restoreDefaults` が欄に入れる。
  * @returns 欄の文字のすべて `texts` と、1つを返す `text` と変える `setText`、
- *   欄に既定の値を入れる `restoreDefaults`、欄がすべて既定の値か `isDefault`、欄の値が保存した値と違うか `dirty`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
+ *   欄に既定の値を入れる `restoreDefaults`、欄を保存した値に戻してフォーカスを移す `cancel`、欄がすべて既定の値か `isDefault`、欄の値が保存した値と違うか `dirty`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す ref を返す `inputRef`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
@@ -128,26 +119,19 @@ export function useSettingForm<Field extends NumberSettingField>(
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
-  const inputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({});
-  const focusAfterRender = useFocusAfterRender<Field>((field) => {
-    const input = inputs.current[field];
-    const active = document.activeElement;
-    if (input?.form?.contains(active) === true || isFocusLost(active)) {
-      input?.focus();
-    }
-  });
+  const focus = useRowFocus<Field>();
+  const changed = firstDifferent(draft.texts, fields, initial);
+  // 保存した値に戻ったら、前の値のエラーを消す。
+  if (changed === undefined && !saveState.saving && errors !== NO_ERRORS) {
+    setErrors(NO_ERRORS);
+  }
 
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
-    if (saveState.isSaving()) return;
+    if (changed === undefined || saveState.isSaving()) return;
     saveState.startSaving();
     // 前の保存の印は、次の保存を始めたら下ろす。保存中の印と重ねないため。
     saved.hide();
-    // 保存で既定に戻ると、押した「既定に戻す」と、既定から変えた印が消える。
-    const restores =
-      defaults !== undefined &&
-      hasValues(draft.texts, fields, defaults) &&
-      fields.some((field) => initial[field] !== defaults[field]);
     const changes: Partial<Record<NumberSettingField, number>> = {};
     for (const field of fields) {
       changes[field] = parseSettingInput(draft.texts[field] ?? "");
@@ -163,11 +147,7 @@ export function useSettingForm<Field extends NumberSettingField>(
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();
-        const first = fields[0];
-        // 欄を打って Enter で保存したときは、その欄に置いたままにする。
-        if (restores && first !== undefined && !isInput(inputs.current)) {
-          focusAfterRender(first);
-        }
+        focus.returnToField(changed);
         return;
       }
       if (restored.current !== restoredBefore) return;
@@ -189,7 +169,7 @@ export function useSettingForm<Field extends NumberSettingField>(
         key,
         text: (field === undefined ? next.form : next.fields[field]) ?? "",
       });
-      if (field !== undefined) focusAfterRender(field);
+      if (field !== undefined) focus.focusField(field);
     } finally {
       saveState.stopSaving();
     }
@@ -197,9 +177,15 @@ export function useSettingForm<Field extends NumberSettingField>(
 
   return {
     texts: draft.texts,
-    dirty: !hasValues(draft.texts, fields, initial),
+    cancel: () => {
+      if (changed === undefined || saveState.isSaving()) return;
+      setDraft((current) => ({ ...current, texts: toTexts(fields, initial) }));
+      focus.focusField(changed);
+    },
+    dirty: changed !== undefined,
     isDefault:
-      defaults !== undefined && hasValues(draft.texts, fields, defaults),
+      defaults !== undefined &&
+      firstDifferent(draft.texts, fields, defaults) === undefined,
     restoreDefaults: () => {
       if (defaults === undefined) return;
       setDraft((current) => ({ ...current, texts: toTexts(fields, defaults) }));
@@ -218,9 +204,7 @@ export function useSettingForm<Field extends NumberSettingField>(
     saving: saveState.saving,
     pending: saveState.pending,
     saved: saved.shown,
-    inputRef: (field: Field) => (element: HTMLInputElement | null) => {
-      inputs.current[field] = element;
-    },
+    inputRef: focus.inputRef,
     save,
     announcement,
   };

@@ -12,7 +12,7 @@ import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 import type { SwitchState } from "@/client/lib/switch-state";
 
 /**
- * 「Issue と PR のラベル」の行。接頭辞の欄と「保存」を置く。
+ * 「Issue と PR のラベル」の行。接頭辞の欄を置く。
  *
  * 欄の後ろに、固定の末尾を付けて見せる(`IssueLabelField`)。プロダクトが自分の接頭辞を決めていなければ、この接頭辞を使う。
  */

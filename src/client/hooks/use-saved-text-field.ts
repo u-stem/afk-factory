@@ -24,14 +24,15 @@ import {
  * 入力はそのまま送り、サーバーが返した失敗から、欄の下の文を作る(`failureMessages`)。
  * 失敗したら、欄へフォーカスを移す。待つ間に、フォーカスをフォームの外へ移していたら、引き戻さない。
  * 成功したら、読み直してから知らせる。保存した値が、サイドバーなど後ろの画面に出てから知らせるため。
- * 成功しても欄は空にせず、保存した値を出す。
+ * 成功しても欄は空にせず、保存した値を出す。押した「保存」は消えるので、フォーカスを欄へ戻す。
+ * 欄の文字が保存した値と同じ間は、保存しない。前の文字のエラーも消す。
  * 読み直しで値が変わったら、人が触っていなければ、欄を新しい値に合わせる(`followLoadedText`)。
  * 欄は1行の `<input>` とみなす。複数行の欄(`<textarea>`)は、型引数 `Element` で伝える。
  *
  * @param loaded loader が読んだ、今の値。値がないときは空文字を渡す。
  * @param save 欄の文字を保存する関数。成功なら `{ ok: true }`、失敗なら `ok` が false の値を返す。
  * @param failureMessages 保存の失敗から、欄の下と保存の操作の近くに出す文を作る関数。
- * @returns 欄の文字 `text` と、人が打った文字に変える `setText`、画面が用意した値に入れ替えて前のエラーも消す `replaceText`、欄の文字が保存した値と違うか `dirty`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
+ * @returns 欄の文字 `text` と、人が打った文字に変える `setText`、画面が用意した値に入れ替えて前のエラーも消す `replaceText`、保存した値に戻して欄へフォーカスを移す `cancel`、欄の文字が保存した値と違うか `dirty`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す `inputRef`、欄へフォーカスを移す `focusInput`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
@@ -65,7 +66,7 @@ export function useSavedTextField<
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
   const inputRef = useRef<Element | null>(null);
-  const focusAfterError = useFocusAfterRender<"value">(() => {
+  const focusField = useFocusAfterRender<"value">(() => {
     const input = inputRef.current;
     const active = document.activeElement;
     if (input?.form?.contains(active) === true || isFocusLost(active)) {
@@ -73,9 +74,23 @@ export function useSavedTextField<
     }
   });
 
+  const dirty = draft.text !== draft.basis;
+  // 保存した値に戻ったら、前の文字のエラーを消す。
+  if (!dirty && !saveState.saving && errors !== NO_ERRORS) {
+    setErrors(NO_ERRORS);
+  }
+
+  const replaceText = (text: string) => {
+    replacements.current += 1;
+    setDraft((current) => ({ ...current, text }));
+    // 前のエラーは、入れ替える前の文字のものなので、読み上げの文と一緒に消す。
+    setErrors(NO_ERRORS);
+    setAnnouncement(undefined);
+  };
+
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
-    if (saveState.isSaving()) return;
+    if (!dirty || saveState.isSaving()) return;
     saveState.startSaving();
     // 前の保存の印は、次の保存を始めたら下ろす。保存中の印と重ねないため。
     saved.hide();
@@ -95,6 +110,7 @@ export function useSavedTextField<
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();
+        focusField("value");
         return;
       }
       const messages = failureMessages(result);
@@ -107,7 +123,7 @@ export function useSavedTextField<
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       setErrors({ fields: field === undefined ? {} : { value: field }, form });
       setAnnouncement({ key, text: field ?? form ?? "" });
-      if (field !== undefined) focusAfterError("value");
+      if (field !== undefined) focusField("value");
     } finally {
       saveState.stopSaving();
     }
@@ -118,14 +134,13 @@ export function useSavedTextField<
     setText: (text: string) => {
       setDraft((current) => ({ ...current, text }));
     },
-    replaceText: (text: string) => {
-      replacements.current += 1;
-      setDraft((current) => ({ ...current, text }));
-      // 前のエラーは、入れ替える前の文字のものなので、読み上げの文と一緒に消す。
-      setErrors(NO_ERRORS);
-      setAnnouncement(undefined);
+    replaceText,
+    cancel: () => {
+      if (!dirty || saveState.isSaving()) return;
+      replaceText(draft.basis);
+      focusField("value");
     },
-    dirty: draft.text !== draft.basis,
+    dirty,
     errors,
     saving: saveState.saving,
     pending: saveState.pending,

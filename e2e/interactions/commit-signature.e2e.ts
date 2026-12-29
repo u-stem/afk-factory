@@ -76,8 +76,8 @@ test("the commit signature keeps a refused text, saves several lines and goes ba
   release();
   expect((await refused).status()).toBe(400);
   await page.unroute(isSettings);
-  // 保存中の印が下りたら、結果は画面に届いている。
-  await expect(save).not.toHaveAttribute("aria-busy");
+  // 保存が終わり、変えた所もないので、「保存」が消える。消えたら、結果は画面に届いている。
+  await expect(save).toHaveCount(0);
   await expect(field).toHaveValue(initial);
   await expect(field).toHaveAccessibleDescription("");
   await expect(field).not.toHaveAttribute("aria-invalid");
