@@ -250,7 +250,7 @@ describe("reviewFlags", () => {
       {
         kind: "test_skipped",
         reason:
-          "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+          "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
         paths: ["src/a.test.ts"],
       },
     ]);
@@ -283,7 +283,7 @@ describe("reviewFlags", () => {
     ).toEqual([
       {
         kind: "test_unread",
-        reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+        reason: "テストのファイルを読めず、飛ばす書き方を確認していない",
         paths: ["src/a.test.ts"],
       },
     ]);

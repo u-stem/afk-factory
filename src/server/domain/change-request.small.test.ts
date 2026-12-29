@@ -493,7 +493,7 @@ describe("limitedReplyBody", () => {
     ["time_exceeded", "時間"],
   ] as const)("says that no reply was written on %s", (limit, label) => {
     expect(limitedReplyBody(limit)).toBe(
-      `実行が${label}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`,
+      `実行が${label}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確認してください。`,
     );
   });
 });

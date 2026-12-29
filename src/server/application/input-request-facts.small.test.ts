@@ -404,7 +404,7 @@ describe("gatherFacts", () => {
     });
 
     expect((await gather()).reviewFlags?.map((flag) => flag.reason)).toEqual([
-      "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+      "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
     ]);
   });
 
@@ -415,7 +415,7 @@ describe("gatherFacts", () => {
 
     expect((await gather()).reviewFlags).toEqual([
       {
-        reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+        reason: "テストのファイルを読めず、飛ばす書き方を確認していない",
         paths: ["src/a.test.ts"],
         omitted: 0,
       },
