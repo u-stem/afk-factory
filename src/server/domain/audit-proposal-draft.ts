@@ -60,25 +60,19 @@ export const SEVERITY_WORDS = {
   minor: "軽微",
 } as const satisfies Record<AuditSeverity, string>;
 
-// 指摘1件の節。見出しの下に、エージェントが書いた文を引用で置く。引用の外の文は、ファクトリーが書く。
-function findingSection(
-  sighting: AuditSightingPlace,
-  text: AuditFindingText | undefined,
-): string {
-  const heading = `### 監査 ${workItemRef(sighting.workItemNumber)}${
-    sighting.pullRequest === null ? "" : `（${sighting.pullRequest}）`
-  }`;
-  if (text === undefined) {
-    return [heading, "", "この指摘の文は、読めませんでした。"].join("\n");
-  }
-  const title = cleanUntrustedText(
-    text.title,
-    AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
-  );
-  const body = cleanUntrustedText(
-    text.body,
-    AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX,
-  );
+/**
+ * 監査の指摘の文を、引用にする。引用の後ろに、切ったことを伝える、ファクトリーの文を添える。
+ *
+ * @param text 指摘の見出しと本文。監査のエージェントが書いた文である。
+ * @param max 見出しと本文の長さの上限(コードポイントの数)。超えたら先頭だけを残す。
+ * @returns 引用と、添える文の行。
+ */
+export function quotedFinding(
+  text: AuditFindingText,
+  max: { readonly title: number; readonly body: number },
+): readonly string[] {
+  const title = cleanUntrustedText(text.title, max.title);
+  const body = cleanUntrustedText(text.body, max.body);
   const oneLineTitle = title.text.replace(/\s+/gu, " ").trim();
   // 引用の記号を、空の行にも付ける。付けないと、引用が途中で終わり、続きが引用の外の文になる。
   const quoted = [
@@ -89,14 +83,10 @@ function findingSection(
     .join("\n");
   const notes = [
     ...(title.truncated
-      ? [
-          `指摘の見出しは長いので、先頭の${AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX}文字だけを載せています。`,
-        ]
+      ? [`指摘の見出しは長いので、先頭の${max.title}文字だけを載せています。`]
       : []),
     ...(body.truncated
-      ? [
-          `指摘の本文は長いので、先頭の${AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX}文字だけを載せています。`,
-        ]
+      ? [`指摘の本文は長いので、先頭の${max.body}文字だけを載せています。`]
       : []),
     ...(title.cutToEnd || body.cutToEnd
       ? [
@@ -104,12 +94,25 @@ function findingSection(
         ]
       : []),
   ];
-  return [
-    heading,
-    "",
-    quoted,
-    ...(notes.length === 0 ? [] : ["", ...notes]),
-  ].join("\n");
+  return [quoted, ...(notes.length === 0 ? [] : ["", ...notes])];
+}
+
+// 指摘1件の節。見出しの下に、エージェントが書いた文を引用で置く。引用の外の文は、ファクトリーが書く。
+function findingSection(
+  sighting: AuditSightingPlace,
+  text: AuditFindingText | undefined,
+): string {
+  const heading = `### 監査 ${workItemRef(sighting.workItemNumber)}${
+    sighting.pullRequest === null ? "" : `（${sighting.pullRequest}）`
+  }`;
+  const lines =
+    text === undefined
+      ? ["この指摘の文は、読めませんでした。"]
+      : quotedFinding(text, {
+          title: AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
+          body: AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX,
+        });
+  return [heading, "", ...lines].join("\n");
 }
 
 /**

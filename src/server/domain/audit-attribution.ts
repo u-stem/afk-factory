@@ -103,6 +103,14 @@ const STAGE_MEANINGS: Readonly<
   該当なし: "ファクトリーのどの段も、防げなかった",
 };
 
+// 重さごとの意味。起きたときの害で分ける。
+const SEVERITY_MEANINGS: Readonly<Record<AuditSeverity, string>> = {
+  critical:
+    "データや秘密の値を失うか漏らす。または、作業が止まり、避けられない",
+  moderate: "使う人の操作か結果が間違う。または、問題に気づけない",
+  minor: "使う人の結果は変わらない(文書、テストの抜け、見た目の小さなずれ)",
+};
+
 // 直す所ごとの意味。
 const TARGET_MEANINGS: Readonly<
   Record<(typeof AUDIT_FIX_TARGETS)[number], string>
@@ -124,6 +132,26 @@ const ASPECT_PROBLEMS: Readonly<Record<ReviewAspect, string>> = {
   interface: "入出力の形が変わり、つなぐ相手が壊れる",
   operation: "量が増えると持たないか、止まっても気づけない",
 };
+
+/**
+ * 指摘の見出しに、重さと、起きることを書かせる、監査の頼みの文を作る。
+ *
+ * 重さの印と意味は、ここと、後から読む側(`readSeverity`)の唯一の元である。
+ *
+ * @returns 頼みの文の行。
+ */
+export function headingInstructions(): string[] {
+  return [
+    "指摘の見出しは、先頭に重さを書き、続けて、どんなときに何が起きるかを1文で書いてください。",
+    // 理由: 意味を渡さないと、重さがその都度の感覚で決まり、文書の誤りと、使う人が困る不具合が、同じ「中」になるため。
+    // 消してよい条件: この意味を外した監査の指摘30件で、「中」がどれも、使う人の結果が間違うか、問題に気づけないものだったとき。
+    "重さは、直す手間でなく、起きたときの害で選びます。",
+    ...AUDIT_SEVERITIES.map(
+      (severity, index) =>
+        `- \`${AUDIT_SEVERITY_MARKS[index]}\`: ${SEVERITY_MEANINGS[severity]}`,
+    ),
+  ];
+}
 
 /**
  * 指摘ごとの、「防げた段」と「直す所」と「提案」と「観点」を答えさせる、監査の頼みの文を作る。
@@ -459,6 +487,77 @@ export function isAuditFixTarget(value: string): value is AuditFixTarget {
  */
 export function isAuditSeverity(value: string): value is AuditSeverity {
   return isOneOf(AUDIT_SEVERITIES, value);
+}
+
+/**
+ * 監査が見つけた、プロダクトのコードの不具合。人が、直すかを1件ずつ決める。
+ *
+ * `title` と `body` は、集計のための印を外した文である(`auditFindingProse`)。監査のエージェントが書いた文なので、データとして扱う。
+ */
+export type AuditDefectFinding = {
+  readonly severity: AuditDefectSeverity;
+  readonly title: string;
+  readonly body: string;
+  /** 根拠のファイル(`src/foo/bar.ts:42`)。1件が1行。 */
+  readonly references: readonly string[];
+};
+
+/** 不具合として残す重さ。軽微なものは、使う人の結果を変えないので、報告にだけ残す。 */
+const AUDIT_DEFECT_SEVERITIES = [
+  "critical",
+  "moderate",
+] as const satisfies readonly AuditSeverity[];
+
+/** 不具合として残す重さ。 */
+export type AuditDefectSeverity = (typeof AUDIT_DEFECT_SEVERITIES)[number];
+
+/**
+ * 保存した値が、不具合として残す重さかを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditDefectSeverity(
+  value: string | undefined,
+): value is AuditDefectSeverity {
+  return isOneOf(AUDIT_DEFECT_SEVERITIES, value);
+}
+
+/**
+ * 監査の報告の指摘から、プロダクトのコードの不具合を読む。
+ *
+ * 残すのは、「直す所」にプロダクトのコードを含み、重さが中以上の指摘である。
+ * 「提案」の行は読まない。提案を数えられない指摘でも、不具合は消さないため。
+ * 重さか「直す所」を読めない指摘は、残さない。`readAuditFindings` が、読めない指摘として数え、人に回す。
+ *
+ * @param findings 報告の指摘。
+ * @returns 不具合。報告の並びのまま。
+ */
+export function readAuditDefects(
+  findings: readonly {
+    readonly title: string;
+    readonly body: string;
+    readonly references: readonly string[];
+  }[],
+): readonly AuditDefectFinding[] {
+  return findings.flatMap((finding) => {
+    const severity = readSeverity(finding.title);
+    const target = readHeadLines(finding.body)?.target;
+    if (
+      !isAuditDefectSeverity(severity) ||
+      target === undefined ||
+      !isAuditFixTarget(target) ||
+      target === AUDIT_FIX_TARGET_FACTORY
+    ) {
+      return [];
+    }
+    return [
+      {
+        severity,
+        ...auditFindingProse(finding),
+        references: finding.references,
+      },
+    ];
+  });
 }
 
 /**

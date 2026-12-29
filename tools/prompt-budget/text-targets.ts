@@ -2,6 +2,7 @@ import {
   AUDIT_PREVENTABLE_STAGES,
   AUDIT_SEVERITIES,
 } from "@/server/domain/audit-attribution";
+import { auditDefectDraft } from "@/server/domain/audit-defect-draft";
 import {
   type AuditPrePrReview,
   type PrePrFindingHandling,
@@ -305,6 +306,29 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
   }
 }
 
+// 監査が見つけた不具合から追加するタスク。文を切ったとき、隠れた HTML を除いたときも測る。
+function defectDrafts({ word, number }: Sample): readonly string[] {
+  // 途中で切れた見本の値が残らないように、値の後ろの空白で、上限を超えさせる。
+  const long = `${word}${" ".repeat(DESCRIPTION_MAX_LENGTH)}`;
+  return [
+    { title: word, body: word, references: [word] },
+    { title: "", body: word, references: [] },
+    { title: long, body: long, references: [word] },
+    { title: word, body: `${word}<!--`, references: [word] },
+  ].flatMap((texts) =>
+    [null, word].map((pullRequest) =>
+      itemText(
+        auditDefectDraft({
+          ...texts,
+          severity: "critical",
+          audit: { id: word, number },
+          pullRequest,
+        }),
+      ),
+    ),
+  );
+}
+
 // 分けたサブタスクの説明。
 function childItems({ word }: Sample): readonly string[] {
   return [
@@ -342,6 +366,7 @@ function childBackgrounds({ word }: Sample): readonly string[] {
 export const TEXT_TARGETS = {
   mergedAuditText: audits,
   auditProposalDraft: proposalDrafts,
+  auditDefectDraft: defectDrafts,
   childDescription: childItems,
   childBackground: childBackgrounds,
   improvementProposalText: ({ word, number }) =>

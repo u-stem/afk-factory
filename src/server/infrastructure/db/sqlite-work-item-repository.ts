@@ -55,6 +55,10 @@ import {
   canTransition,
   isStatusChangeReason,
 } from "@/server/domain/work-item-status";
+import {
+  forgetAuditDefects,
+  recordAuditDefects,
+} from "@/server/infrastructure/db/audit-defect-records";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
@@ -245,6 +249,29 @@ function assertTransition(
   }
 }
 
+// 監査の報告が確定したときは、タスクの、指摘が提案に当たった記録と、見つけた不具合を書き直す。
+function recordAuditReport(
+  tx: Transaction,
+  id: string,
+  change: StatusChange,
+): void {
+  if (change.auditSightings !== undefined) {
+    recordAuditSightings(tx, {
+      workItemId: id,
+      at: change.at,
+      sightings: change.auditSightings,
+      unreadable: change.auditUnreadable ?? 0,
+    });
+  }
+  if (change.auditDefects !== undefined) {
+    recordAuditDefects(tx, {
+      workItemId: id,
+      at: change.at,
+      defects: change.auditDefects,
+    });
+  }
+}
+
 // 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
 // 表にない組は、トランザクションの中で例外にするので、書いた状態も戻る。
 // `setStatus` と `finish` は、書く前にも確かめる。今の状態が違って false になる呼び出しでも、誤りを見つけるため。
@@ -333,15 +360,7 @@ export function recordStatusChange(
       )
       .run();
   }
-  // 監査の報告が確定したときは、タスクの、指摘が提案に当たった記録を書き直す。
-  if (change.auditSightings !== undefined) {
-    recordAuditSightings(tx, {
-      workItemId: id,
-      at: change.at,
-      sightings: change.auditSightings,
-      unreadable: change.auditUnreadable ?? 0,
-    });
-  }
+  recordAuditReport(tx, id, change);
   // タスクの開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。
   if (change.inputRequests !== undefined) {
     tx.update(inputRequests)
@@ -1149,6 +1168,7 @@ export function createSqliteWorkItemRepository(
           tx.delete(auditProposalSightings)
             .where(inArray(auditProposalSightings.workItemId, expiredIds))
             .run();
+          forgetAuditDefects(tx, expiredIds);
           // 監査が見直す PR の記録も、タスクを指すので、タスクより先に消す。
           tx.delete(audits).where(inArray(audits.workItemId, expiredIds)).run();
           // Issue と PR の記録は、タスクを指す。行は消さず、指す先だけを外す。タスクを消した後も、その Issue と PR を二度と足さないため。
