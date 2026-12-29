@@ -2,14 +2,14 @@ import { isOneOf } from "@/server/domain/is-one-of";
 import type { SettingValue } from "@/server/domain/setting-change";
 import type { FieldError } from "@/server/domain/validation";
 
-/** 定期の確認の、名前、コマンド、頼みの長さの上限(文字列の `length`)。設定のファイルを読むときに確かめる。 */
+/** 点検の、名前、コマンド、頼みの長さの上限(文字列の `length`)。設定のファイルを読むときに確かめる。 */
 export const SCHEDULED_CHECK_LIMITS = {
   name: 100,
   run: 2_000,
   prompt: 3_000,
 } as const;
 
-/** リポジトリの設定のファイルにある、定期の確認の登録。流し方は持たない。 */
+/** リポジトリの設定のファイルにある、点検の登録。流し方は持たない。 */
 export type ScheduledCheckRegistration = {
   /** 登録を見分ける名前。1つのファイルの中で重ならない。 */
   readonly name: string;
@@ -185,7 +185,7 @@ export function nextDays(
   }
 }
 
-/** 人が決めた、1つの定期の確認の流し方。 */
+/** 人が決めた、1つの点検の流し方。 */
 export type ScheduledCheckSetting = {
   readonly id: string;
   readonly repositoryId: string;
@@ -237,7 +237,7 @@ export type RegistrationsRead =
     };
 
 /**
- * 定期の確認の1行の状態の一覧。
+ * 点検の1行の状態の一覧。
  *
  * - `unset`: 登録があり、流し方をまだ決めていない
  * - `ready`: 流し方が決まっていて、認めたコマンドが登録と同じ
@@ -257,7 +257,7 @@ const SCHEDULED_CHECK_STATES = [
 
 type ScheduledCheckState = (typeof SCHEDULED_CHECK_STATES)[number];
 
-/** 1つのリポジトリの、定期の確認の1行。 */
+/** 1つのリポジトリの、点検の1行。 */
 export type ScheduledCheckRow = {
   readonly state: ScheduledCheckState;
   /** 登録の名前。登録を読めず、流し方も決めていないリポジトリの行では null。 */

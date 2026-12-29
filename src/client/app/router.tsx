@@ -958,7 +958,7 @@ function ProposalRoute() {
   );
 }
 
-// 定期の確認の画面。すべてのプロダクトの行を1回で読む。
+// 点検の画面。すべてのプロダクトの行を1回で読む。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 const loadScheduledChecks = reloadSafe(() => fetchAllScheduledChecks());
 
@@ -1449,7 +1449,7 @@ function ProductHistoryRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
-// 定期の確認の行は、リポジトリを外したときに消える流し方を伝えるために、プロダクトと一緒に読む。
+// 点検の行は、リポジトリを外したときに消える流し方を伝えるために、プロダクトと一緒に読む。
 const loadProductForSettings = reloadSafe(
   async (id: string) => {
     const [product, scheduledChecks] = await Promise.all([

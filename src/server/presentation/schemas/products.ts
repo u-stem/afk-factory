@@ -19,7 +19,7 @@ export const scheduledCheckPath = z.object({ id: entityId, checkId: entityId });
 
 const [daily, weekly, monthly] = CADENCES;
 
-// 定期の確認の流し方を保存する本文。曜日、日、時刻の範囲は domain が見る。
+// 点検の流し方を保存する本文。曜日、日、時刻の範囲は domain が見る。
 // `command` は、人が画面で見て認めたコマンドの全文。今の設定のファイルと違えば、保存しない。
 export const saveScheduledCheckBody = z.object({
   repositoryId: entityId,

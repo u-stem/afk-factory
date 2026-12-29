@@ -82,7 +82,7 @@ function RowSummary({
   return (
     <div className="pl-7 text-note leading-5 text-muted-foreground">
       <p className="flex flex-wrap gap-x-3">
-        {/* 流す確認は、文字の色でも見分けやすくする。語があるので、色だけには頼らない。 */}
+        {/* 流す点検は、文字の色でも見分けやすくする。語があるので、色だけには頼らない。 */}
         <span
           className={cn(row.setting?.enabled === true && "text-foreground")}
         >
@@ -182,7 +182,7 @@ function RecheckButton({
       pending={pending}
       pendingText="確かめ中"
       aria-busy={refresh.busy || undefined}
-      aria-label={`${scheduledCheckSubject(row)} の定期の確認を再確認`}
+      aria-label={`${scheduledCheckSubject(row)} の点検を再確認`}
       onClick={() => {
         void refresh
           .refresh()
@@ -330,7 +330,7 @@ function CommandChangedNotice({
 }
 
 /**
- * 定期の確認の画面の、確認1つの行。
+ * 点検の画面の、点検1つの行。
  *
  * 閉じたままで、名前、プロダクト、リポジトリ、流すか、前の結果、次の時刻、人の手が要る理由が分かる。「すぐに流す」も、閉じたまま押せる。
  * 名前のボタンで開くと、コマンドと頼みの全文、流し方、最近の結果、状態ごとの操作が出る。
@@ -350,7 +350,7 @@ export function ScheduledCheckRow({
   onToggle: () => void;
   /** 着いたときに、行の全体がフォーカスを受けるか。 */
   arrival: boolean;
-  /** この行が足したタスクから戻ったときに、行の名前がフォーカスを受けるか。通知などが指す確認へ着くときは、先に受けないよう偽にする。 */
+  /** この行が足したタスクから戻ったときに、行の名前がフォーカスを受けるか。通知などが指す点検へ着くときは、先に受けないよう偽にする。 */
   returnable: boolean;
   refresh: RowRefresh;
   onEdit: () => void;

@@ -120,7 +120,7 @@ function writeResult(
  * SQLite に保存する `ScheduledCheckRoundStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 定期の確認を流した様子の保存先。
+ * @returns 点検を流した様子の保存先。
  */
 export function createSqliteScheduledCheckRoundStore(
   db: AppDatabase,

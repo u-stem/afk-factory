@@ -3,7 +3,7 @@ import type { LocalCalendar } from "@/server/application/ports/local-calendar";
 import { nextDays, type Schedule } from "@/server/domain/scheduled-check";
 
 /**
- * 定期の確認を次に流す、今より後のいちばん早い時刻を決める。
+ * 点検を次に流す、今より後のいちばん早い時刻を決める。
  *
  * 過ぎた回は、何回分あっても数えない。止まっていた後に、まとめて流さないためである。
  *

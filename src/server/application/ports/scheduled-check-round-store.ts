@@ -8,7 +8,7 @@ import type {
   ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
 
-/** 入になっている、生きているプロダクトの定期の確認。 */
+/** 入になっている、生きているプロダクトの点検。 */
 export type ActiveScheduledCheck = Omit<ScheduledCheckSetting, "enabled"> & {
   readonly productId: string;
   /** 登録を持つリポジトリの、保存してある表記(owner/name)。 */
@@ -37,7 +37,7 @@ export type ScheduledCheckAttempt = {
 };
 
 /**
- * 定期の確認を流した様子の保存先。人が決めた流し方(`ScheduledCheckStore`)と、同じ行に書く。
+ * 点検を流した様子の保存先。人が決めた流し方(`ScheduledCheckStore`)と、同じ行に書く。
  *
  * 書き込みは、設定の履歴に足さない。人が決めたことではないため。
  * 回の ID を受け取る書き込みは、その回がもう行になければ(設定を消したなど)、何もしない。`release` だけは、引き継いだ片付けも終える。
@@ -48,16 +48,16 @@ export interface ScheduledCheckRoundStore {
   listProgress(productId: string): ReadonlyMap<string, ScheduledCheckProgress>;
 
   /**
-   * プロダクトの確認の最近の結果を、流し方の ID ごとに、新しい順に返す。
+   * プロダクトの点検の最近の結果を、流し方の ID ごとに、新しい順に返す。
    *
-   * 多くても `SCHEDULED_CHECK_RESULTS_KEPT` 件である。結果のない確認は、含まない。
+   * 多くても `SCHEDULED_CHECK_RESULTS_KEPT` 件である。結果のない点検は、含まない。
    * 結果は、登録(リポジトリと名前)に結ぶので、流し方を消して決め直しても、前の結果を返す。
    */
   listResults(
     productId: string,
   ): ReadonlyMap<string, readonly ScheduledCheckResult[]>;
 
-  /** 入になっている、生きているプロダクトの定期の確認を、決めた順に返す。 */
+  /** 入になっている、生きているプロダクトの点検を、決めた順に返す。 */
   listActive(): readonly ActiveScheduledCheck[];
 
   /**

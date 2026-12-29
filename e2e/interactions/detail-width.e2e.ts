@@ -30,7 +30,7 @@ const SCREENS = [
   ["/history", "履歴"],
   ["/stats", "統計"],
   ["/proposals", "改善案"],
-  ["/scheduled-checks", "定期の確認"],
+  ["/scheduled-checks", "点検"],
   ["/settings", "設定"],
 ] as const;
 

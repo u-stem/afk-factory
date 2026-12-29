@@ -27,13 +27,13 @@ export type RequestScheduledCheck = (
   | { readonly ok: false; readonly reason: "not_found" | RequestConflict };
 
 /**
- * 定期の確認を、予定を待たずに流すよう頼むユースケースを作る。
+ * 点検を、予定を待たずに流すよう頼むユースケースを作る。
  *
  * 流し終わるのは待たない。GitHub への問い合わせとファイルの読み直しは、流す側が、流す直前に行う。
  * ここでは、最後に読んだファイルで、流せないと分かっている頼みだけを断る。
  * 流している最中の頼みは、その回にまとめる。
  *
- * @param deps 定期の確認の行、流した様子と見つけた問題の保存先、時刻、見張りをすぐ動かす口。
+ * @param deps 点検の行、流した様子と見つけた問題の保存先、時刻、見張りをすぐ動かす口。
  * @returns プロダクトと流し方の ID を受け取り、頼みを受けたかを返す関数。
  */
 export function createRequestScheduledCheck(deps: {

@@ -2,15 +2,15 @@ import type { Schedule } from "@/server/domain/scheduled-check";
 import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failure";
 
 /**
- * 定期の確認の1回の結果の一覧。
+ * 点検の1回の結果の一覧。
  *
  * - `passed`: コマンドが 0 で終わった
  * - `item_added`: コマンドが、新しいフォルダで流し直しても失敗したので、タスクを足した
  * - `previous_open`: 前に足したタスクが終わっていないので、流さなかったか、足さなかった
  * - `same_as_declined`: 流し直しても失敗したが、人が前に見送った問題と同じなので、足さなかった
- * - `unverified`: つながらないなどで、確かめられなかった。確認の結果ではない
+ * - `unverified`: つながらないなどで、確かめられなかった。点検の結果ではない
  * - `cannot_run`: コマンドを終わりまで動かせなかった。訳は `ScheduledCheckReason` で添える
- * - `interrupted`: Mac のスリープかサーバーの停止で、途中で途切れた。確認の結果ではない
+ * - `interrupted`: Mac のスリープかサーバーの停止で、途中で途切れた。点検の結果ではない
  * - `problem`: タスクを足さなかった前の版が書いた、流し直しても失敗した結果。今は書かない
  * - `failed`: 失敗を分けていなかった前の版が書いた結果。今は書かない
  *
@@ -28,7 +28,7 @@ export const SCHEDULED_CHECK_OUTCOMES = [
   "same_as_declined",
 ] as const;
 
-/** 定期の確認の1回の結果。 */
+/** 点検の1回の結果。 */
 export type ScheduledCheckOutcome = (typeof SCHEDULED_CHECK_OUTCOMES)[number];
 
 /**
@@ -47,7 +47,7 @@ export type ScheduledCheckConfigBlock =
   (typeof SCHEDULED_CHECK_CONFIG_BLOCKS)[number];
 
 /**
- * 定期の確認で、人に知らせる理由の一覧。語は、足すだけで消さない。
+ * 点検で、人に知らせる理由の一覧。語は、足すだけで消さない。
  *
  * 設定のファイルの理由の間は、流れない。次の2つは、流した結果で決まり、次の時刻にはまた流す。
  *
@@ -60,7 +60,7 @@ export const SCHEDULED_CHECK_BLOCKS = [
   "unverified",
 ] as const;
 
-/** 定期の確認で、人に知らせる理由。 */
+/** 点検で、人に知らせる理由。 */
 export type ScheduledCheckBlock = (typeof SCHEDULED_CHECK_BLOCKS)[number];
 
 /** 1回に掛ける時間の上限(ミリ秒)。`setup` は、すべてのコマンドを合わせた長さ。 */
@@ -69,7 +69,7 @@ export const SCHEDULED_CHECK_TIMEOUTS_MS = {
   command: 30 * 60 * 1000,
 } as const;
 
-/** 1つの登録に残す、結果の件数。毎日の確認で、10日分になる。これより古い結果は消す。 */
+/** 1つの登録に残す、結果の件数。毎日の点検で、10日分になる。これより古い結果は消す。 */
 export const SCHEDULED_CHECK_RESULTS_KEPT = 10;
 
 /** 流す時刻の元になる3つの時刻。どれか1つでも過ぎたら、1回だけ流す。 */
@@ -109,7 +109,7 @@ export type ScheduledCheckResult = NonNullable<
   readonly workItem: { readonly id: string; readonly number: number } | null;
 };
 
-/** 結果ごとの、流れた定期の確認の件数。 */
+/** 結果ごとの、流れた点検の件数。 */
 export type ScheduledCheckCount = {
   readonly outcome: ScheduledCheckOutcome;
   /** 1 以上。 */
@@ -117,7 +117,7 @@ export type ScheduledCheckCount = {
 };
 
 /**
- * 流れた定期の確認を、結果ごとに数える。
+ * 流れた点検を、結果ごとに数える。
  *
  * 前のタスクを待った回(`previous_open`)は、ふつうはコマンドを流していないので、数えない。
  * 流した後に、前のタスクが開き直されて足さなかった回も、同じ語で残り、見分けられないので、数えない。
@@ -158,7 +158,7 @@ const SCHEDULED_CHECK_RETRY_DELAYS_MS = [
 /**
  * 流し直しても確かめられない回が、何回続いたら人に知らせるか。
  *
- * 間隔が長いほど少なくする。同じ数にすると、毎月の確認では、気づくのが何か月も後になるため。
+ * 間隔が長いほど少なくする。同じ数にすると、毎月の点検では、気づくのが何か月も後になるため。
  */
 const UNVERIFIED_ROUNDS_TO_TELL = {
   daily: 3,
@@ -166,7 +166,7 @@ const UNVERIFIED_ROUNDS_TO_TELL = {
   monthly: 1,
 } as const satisfies Record<Schedule["cadence"], number>;
 
-/** 1つの確認の、続いている回数。 */
+/** 1つの点検の、続いている回数。 */
 export type ScheduledCheckStreaks = {
   /** 続けて途切れた回数。 */
   readonly interruptions: number;

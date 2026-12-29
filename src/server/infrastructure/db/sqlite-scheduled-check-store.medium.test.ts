@@ -84,7 +84,7 @@ function rows() {
     .all();
 }
 
-// 古い順の、定期の確認の履歴。
+// 古い順の、点検の履歴。
 function history() {
   return createSqliteSettingChangeRepository(db)
     .list({ since: null, until: null, limit: 100 })

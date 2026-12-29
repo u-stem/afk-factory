@@ -6,7 +6,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 /**
  * `sh -c` でコマンドを流す `ScheduledCommandRunner` を作る。
  *
- * 環境は、タスクの実行の `setup` と `checks` と同じに、定期の確認の中だと分かる `AFK_SCHEDULED_CHECK=1` を足したものである。
+ * 環境は、タスクの実行の `setup` と `checks` と同じに、点検の中だと分かる `AFK_SCHEDULED_CHECK=1` を足したものである。
  * gh のログインを渡すときだけ、利用者のログインを隠す `GH_CONFIG_DIR` を外し、ログインの変数を足す。
  *
  * @param options `env` は、gh のログインを隠した、子に渡す環境変数(`agentEnv`)。`ghLogin` は、gh のログインの変数(`ghLoginEnv`)。

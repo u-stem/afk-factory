@@ -1931,7 +1931,7 @@ export const awayPeriods = sqliteTable(
     costUsd: real("cost_usd"),
     // 離席の期間に、利用の上限で実行が止まっていた時間(ミリ秒)。終えるまでは NULL。
     limitedMs: integer("limited_ms"),
-    // 離席の間に流れた定期の確認の、結果ごとの件数の JSON 配列。例: `[{"outcome":"passed","count":2}]`
+    // 離席の間に流れた点検の、結果ごとの件数の JSON 配列。例: `[{"outcome":"passed","count":2}]`
     // 結果の行は件数を超えると消えるので、要約を開き直しても合うよう、終えるときに数えて残す。
     // 終えるまでと、1件も流れなかった離席と、前のタスクを待った回(`previous_open`)だけだった離席は NULL。
     // 終えるときに結果を読めなかった離席と、この列のない版で終えた離席も NULL。
@@ -1998,7 +1998,7 @@ export const workItemSplitChildren = sqliteTable(
   ],
 );
 
-// 人が決めた、定期の確認の流し方。登録(リポジトリの設定のファイル)1つにつき、1行である。
+// 人が決めた、点検の流し方。登録(リポジトリの設定のファイル)1つにつき、1行である。
 // 登録そのものは持たない。持つのは、名前と、人が認めたコマンドの全文だけである。
 export const scheduledChecks = sqliteTable(
   "scheduled_checks",
@@ -2058,7 +2058,7 @@ export const scheduledCheckCleanups = sqliteTable("scheduled_check_cleanups", {
   repository: text("repository").notNull(),
 });
 
-// 定期の確認が見つけた問題。足したタスク1つにつき、1行である。前と同じ問題かと、前のタスクが終わったかを確かめるために残す。
+// 点検が見つけた問題。足したタスク1つにつき、1行である。前と同じ問題かと、前のタスクが終わったかを確かめるために残す。
 // 流し方の行ではなく、登録(リポジトリと名前)に結ぶ。流し方を消して決め直しても、同じ登録のタスクを重ねて足さないため。
 export const scheduledCheckProblems = sqliteTable(
   "scheduled_check_problems",
@@ -2075,7 +2075,7 @@ export const scheduledCheckProblems = sqliteTable(
     // 比べる文(domain の `comparableProblem`)の SHA-256。出力そのものは残さない。
     fingerprint: text("fingerprint").notNull(),
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
-    // 足した後に、確認が初めて成功した時刻。まだなら NULL。
+    // 足した後に、点検が初めて成功した時刻。まだなら NULL。
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
   },
   (table) => [
@@ -2087,7 +2087,7 @@ export const scheduledCheckProblems = sqliteTable(
   ],
 );
 
-// 定期の確認の結果の履歴。1つの予定につき1行で、流し直しは同じ行を書き換える。古い行は、回を終えるときと、離席を終えるときに消す。
+// 点検の結果の履歴。1つの予定につき1行で、流し直しは同じ行を書き換える。古い行は、回を終えるときと、離席を終えるときに消す。
 // 流し方の行ではなく、登録(リポジトリと名前)に結ぶ。流し方を消して「元に戻す」と、流し方の ID が変わるため。
 // コマンドの出力は持たない。
 export const scheduledCheckResults = sqliteTable(

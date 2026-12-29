@@ -67,7 +67,7 @@ function isDeclined(
  * SQLite に保存する `ScheduledCheckProblemStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 定期の確認が見つけた問題の保存先。
+ * @returns 点検が見つけた問題の保存先。
  */
 export function createSqliteScheduledCheckProblemStore(
   db: AppDatabase,

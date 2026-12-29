@@ -42,7 +42,7 @@ type RemovalRequest = {
   readonly setting: Setting;
 };
 
-const DELETE_FAILED_MESSAGE = "定期の確認の設定を削除できませんでした。";
+const DELETE_FAILED_MESSAGE = "点検の設定を削除できませんでした。";
 
 function deletedMessage(row: ProductScheduledCheckRow): QuotedMessage {
   return {
@@ -80,7 +80,7 @@ const deleteWithUndo = createUndoableRemoval<
 });
 
 /**
- * 定期の確認の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、すぐに流す、設定を削除)を返す。
+ * 点検の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、すぐに流す、設定を削除)を返す。
  *
  * 切にするときは、認めてあるコマンドのまま送る。サーバーは設定のファイルを読まずに受けるので、ファイルを読めない間も止められる。
  * 設定の削除は、登録がファイルにあれば「元に戻す」で戻せる。ファイルから消えた行は、認めるコマンドがもうないので、戻せない。

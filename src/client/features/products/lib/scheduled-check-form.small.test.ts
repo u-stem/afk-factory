@@ -280,7 +280,7 @@ describe("how a check went", () => {
       connectionFailureMessage("network"),
     );
     expect(runScheduledCheckFailureMessage("not_scheduled")).toBe(
-      "この確認は切になっています。入にすると流せます。",
+      "この点検は切になっています。入にすると流せます。",
     );
     expect(runScheduledCheckFailureMessage("previous_item_open")).toBe(
       "前に足したタスクが終わっていないので、流せません。完了か中止にすると流せます。",
@@ -323,7 +323,7 @@ describe("what needs the user", () => {
     [
       "a check that could not be run",
       { ...READY, progress: CANNOT_RUN },
-      "確認を動かせませんでした",
+      "点検できませんでした",
     ],
     [
       "a check that stays unverified, even after a later result",
@@ -396,8 +396,8 @@ describe("what needs the user", () => {
         progress: null,
       }),
     ]).toEqual([
-      "確認を動かせませんでした",
-      "確認を動かせませんでした。設定のファイルをまだ読んでいません",
+      "点検できませんでした",
+      "点検できませんでした。設定のファイルをまだ読んでいません",
       "設定のファイルをまだ読んでいません",
       "設定のファイルにありません",
       null,
@@ -407,7 +407,7 @@ describe("what needs the user", () => {
 
   test("is read out with the state, without saying the same twice", () => {
     expect(scheduledCheckDescription({ ...READY, progress: CANNOT_RUN })).toBe(
-      "確認を動かせませんでした。入（毎月31日 9:05）、gh のログインを渡します",
+      "点検できませんでした。入（毎月31日 9:05）、gh のログインを渡します",
     );
     expect(
       scheduledCheckDescription({ ...READY, state: "command_changed" }),

@@ -472,7 +472,7 @@ export function CommandPalette({
                 onSelect={() => go(SCHEDULED_CHECKS_PATH)}
               >
                 <CalendarClockIcon />
-                定期の確認
+                点検
               </CommandItem>
               {products.map((product) => (
                 // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。

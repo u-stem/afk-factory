@@ -102,7 +102,7 @@ type Factory = {
    *
    * 次のどれかが動いていれば真になる。
    * - 実行か、実行の流れ(`running`と同じ。止められない push から PR の作成までの区間も、流れが終わるまで含む)
-   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、betterleaks、setup と checks と mutation と recording と定期の確認のコマンドが当たる。ログインを読む claude も含む
+   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、betterleaks、setup と checks と mutation と recording と点検のコマンドが当たる。ログインを読む claude も含む
    * - 始めた仕事(`InFlightWork`)。見張りの1回と、判断と、状態を変える API の要求が、始まりから終わりまで当たる
    * 流れの集まり(`RunControl`)と子のプロセスの登録(`ProcessRegistry`)と仕事の数は別の仕組みなので、3つを見る。
    * 仕事の数は、子のプロセスの間の隙間を埋める。見張りの1回の中で、gh の呼び出しの間に子がいない間も、真のままにする。
@@ -164,8 +164,8 @@ type Factory = {
   /** 終えた離席があるか。最後の要約を開き直せるかを、画面が決めるのに使う。MCP の入口には出さない。 */
   readonly hasLastAway: boolean;
   /**
-   * 入にした定期の確認があるか、流している最中か。
-   * 画面が、確認が止まったことの知らせと、流した結果を出すために、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
+   * 入にした点検があるか、流している最中か。
+   * 画面が、点検が止まったことの知らせと、流した結果を出すために、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
    */
   readonly scheduledChecks: "none" | "waiting" | "running";
 };
@@ -300,7 +300,7 @@ export function createGetFactory(deps: {
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
   /** マージのコミットの CI を待つタスク。CI の失敗と、終わらないまま長さが過ぎたものを、人の出番にするために読む。 */
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
-  /** 入になっている定期の確認と、流している回。 */
+  /** 入になっている点検と、流している回。 */
   readonly scheduledChecks: Pick<
     ScheduledCheckRoundStore,
     "listActive" | "listAttempts"

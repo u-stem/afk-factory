@@ -466,7 +466,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `prTemplate`      | PR の本文に足す欄を書いたファイルの、直下からのパス         | 任意 |
 | `protectedPaths`  | 変えたら、PR に人の確認が要る印を付けるパス（glob）の列     | 任意 |
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
-| `scheduledChecks` | 決めた間隔で流す確認の登録                                  | 任意 |
+| `scheduledChecks` | 決めた間隔で流す点検の登録                                  | 任意 |
 
 - `checks` の各行には、`kind` を足せます
   - 値は `format` だけで、整形の検証に付けます

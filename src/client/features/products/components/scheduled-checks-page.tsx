@@ -66,9 +66,9 @@ function RowGroup({
 function RegistrationGuide({ none }: { none: boolean }) {
   return (
     <div className="grid gap-3 pt-9 text-sm text-pretty text-muted-foreground">
-      {none && <p>定期の確認はまだありません。</p>}
+      {none && <p>点検はまだありません。</p>}
       <p>
-        <Phrases text="リポジトリに登録した確認を、決めた間隔で流します。問題が見つかると、タスクを足します。" />
+        <Phrases text="リポジトリに登録したコマンドを、決めた間隔で流します。問題が見つかると、タスクを足します。" />
       </p>
       <p>
         リポジトリの{" "}
@@ -86,7 +86,7 @@ function RegistrationGuide({ none }: { none: boolean }) {
           data-arrival-focus="/docs/scheduled-checks"
           className={TEXT_LINK_CLASS_NAME}
         >
-          定期の確認の書き方を読む
+          点検の書き方を読む
         </Link>
       </p>
     </div>
@@ -94,10 +94,10 @@ function RegistrationGuide({ none }: { none: boolean }) {
 }
 
 /**
- * 定期の確認の画面(`/scheduled-checks`)。消していないすべてのプロダクトの確認を、1つの一覧に並べる。
+ * 点検の画面(`/scheduled-checks`)。消していないすべてのプロダクトの点検を、1つの一覧に並べる。
  *
  * 登録(名前、コマンド、頼み)は、リポジトリの設定のファイルにあり、ここでは読むだけで出す。人が決めるのは、流し方だけである。
- * 人の手が要る確認、ほかの確認、登録を読めていないリポジトリの順に、まとまりを並べる(`groupScheduledChecks`)。
+ * 人の手が要る点検、ほかの点検、登録を読めていないリポジトリの順に、まとまりを並べる(`groupScheduledChecks`)。
  * 開いたときに、設定のファイルを1プロダクトずつ読み直す。その間も、前に読んだ行を出し、操作を止めない。
  * 流した結果と次の時刻は、ファクトリーの状態の読み直しに合わせて新しくなる。
  */
@@ -113,7 +113,7 @@ export function ScheduledChecksPage({
     readonly name: string;
     readonly repositories: readonly string[];
   }[];
-  /** 着いたときに開いて、フォーカスを移す確認。 */
+  /** 着いたときに開いて、フォーカスを移す点検。 */
   target: ScheduledCheckTarget | undefined;
   /** 着いたときに呼ぶ。URL の問い合わせを消す。 */
   onArrived: () => void;
@@ -158,7 +158,7 @@ export function ScheduledChecksPage({
     );
   };
   return (
-    <Page {...frame} title="定期の確認">
+    <Page {...frame} title="点検">
       <MacOnlyNote text="流し方を変えられるのは、Mac の画面だけです。" />
       <BelowFieldReveal show={attention.length + others.length === 0}>
         <RegistrationGuide none={hasNoScheduledChecks(rows, failed)} />
@@ -166,7 +166,7 @@ export function ScheduledChecksPage({
       <RowGroup heading={`要対応 ${attention.length}件`} rows={attention}>
         {checkRow}
       </RowGroup>
-      <RowGroup heading="確認" rows={others}>
+      <RowGroup heading="登録した点検" rows={others}>
         {checkRow}
       </RowGroup>
       <RowGroup heading="登録を読めていないリポジトリ" rows={unread}>
@@ -189,7 +189,7 @@ export function ScheduledChecksPage({
               message={
                 reason === undefined
                   ? undefined
-                  : `「${name}」の定期の確認を読み直せませんでした。${reason}`
+                  : `「${name}」の点検を読み直せませんでした。${reason}`
               }
             />
           );

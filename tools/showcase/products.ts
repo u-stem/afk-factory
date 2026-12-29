@@ -98,13 +98,13 @@ type SeededRound = { readonly hoursAgo: number } & (
 
 const WEEK_HOURS = 7 * 24;
 
-// 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web と blog-web)と突き合わせて、行の状態が1つずつ写る。
+// 点検の流し方。登録(`tools/fakes/origins.ts` の store-web と blog-web)と突き合わせて、行の状態が1つずつ写る。
 // 登録だけがある、「ストア」の「リンク切れ」は、まだ設定していない行になる。
 const SCHEDULED_CHECKS: readonly (Omit<
   ScheduledCheckSetting,
   "id" | "repositoryId"
 > & {
-  /** プロダクトの鍵(`PRODUCT_KEYS`)。省くと、store-web を持つ「ストア」。`blog` は、blog-web の確認になる。 */
+  /** プロダクトの鍵(`PRODUCT_KEYS`)。省くと、store-web を持つ「ストア」。`blog` は、blog-web の点検になる。 */
   readonly product?: "blog";
   /** 流した結果。古い順。省くと、まだ流していない。 */
   readonly rounds?: readonly SeededRound[];
@@ -174,7 +174,7 @@ const SCHEDULED_CHECKS: readonly (Omit<
       { end: { kind: "cannot_run", reason: "setup_failed" }, hoursAgo: 30 },
     ],
   },
-  // ほかのプロダクトの、「ストア」の確認と同じ名前の行。動かせなかったので、人の手が要る。
+  // ほかのプロダクトの、「ストア」の点検と同じ名前の行。動かせなかったので、人の手が要る。
   {
     product: "blog",
     name: "リンク切れ",
@@ -229,7 +229,7 @@ function seedFoundProblem(
 }
 
 /**
- * 「ストア」の store-web と「ブログ」の blog-web に、定期の確認の流し方と、見つけた問題のタスクを足す。
+ * 「ストア」の store-web と「ブログ」の blog-web に、点検の流し方と、見つけた問題のタスクを足す。
  *
  * 次に流す時刻は、結果のある行だけに置く。見本を開いている間に来れば、サーバーが本当に流す。
  * ほかの行は、時刻を持たないので、「すぐに流す」を押すまで流れない。
@@ -251,7 +251,7 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
     product = "store",
     ...check
   } of SCHEDULED_CHECKS) {
-    // 同じ名前の確認があるので、「ストア」のほかは、プロダクトの鍵を添える。
+    // 同じ名前の点検があるので、「ストア」のほかは、プロダクトの鍵を添える。
     const key = product === "store" ? check.name : `${product}:${check.name}`;
     const id = stableId("scheduled-check", key);
     const saved = store.save({

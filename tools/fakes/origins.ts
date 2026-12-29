@@ -18,7 +18,7 @@ type Origin = {
   readonly check: string | null;
   /** 設定に置く、録画のコマンド(`recording`)。省くと、キーを置かない。 */
   readonly recording?: string;
-  /** 設定に置く、定期の確認の登録(`scheduledChecks`)。省くと、キーを置かない。 */
+  /** 設定に置く、点検の登録(`scheduledChecks`)。省くと、キーを置かない。 */
   readonly scheduledChecks?: readonly ScheduledCheckRegistration[];
   /** 偽の claude の動き方(`fake-agent.json` の `mode`)。`sleep` は止められるまで待つ。 */
   readonly mode: "commit" | "sleep";
@@ -26,7 +26,7 @@ type Origin = {
   readonly files?: Readonly<Record<string, string>>;
 };
 
-// 定期の確認の登録。名前は、流し方の見本(`tools/showcase/products.ts` の `SCHEDULED_CHECKS`)と合わせる。
+// 点検の登録。名前は、流し方の見本(`tools/showcase/products.ts` の `SCHEDULED_CHECKS`)と合わせる。
 const STORE_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
   {
     name: "依存の脆弱性",
@@ -51,7 +51,7 @@ const STORE_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
   },
 ];
 
-// 「ストア」にも、同じ名前の確認がある。一覧で、プロダクトとリポジトリで見分ける様子を見せる。
+// 「ストア」にも、同じ名前の点検がある。一覧で、プロダクトとリポジトリで見分ける様子を見せる。
 const BLOG_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
   {
     name: "リンク切れ",
@@ -63,7 +63,7 @@ const BLOG_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
 /**
  * 「ストア」のリポジトリの origin。
  *
- * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る。定期の確認の登録も持つ
+ * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る。点検の登録も持つ
  * - store-api: 検証が通らない。着手したタスクは、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定のタスクは足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
@@ -124,7 +124,7 @@ export const FIRST_EXTENSION = "acme/afk-kit";
  *
  * - blog-web、blog-api: 見本は、着手しない。上にある store-admin のタスクが、止められるまで動き続けるため。
  *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
- *   blog-web は、定期の確認の登録を1つ持つ
+ *   blog-web は、点検の登録を1つ持つ
  * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。CI のファイルの変更で止まったタスクの見本は、`tools/showcase/ci-files.ts` が作る
  * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく(指示、skill、PR のテンプレート、フック)、「ブログ」の実行に、プロダクトの拡張として渡る
  *   置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため

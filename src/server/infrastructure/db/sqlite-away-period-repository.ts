@@ -55,7 +55,7 @@ type Report = (message: string) => void;
 
 // なくても離席を扱える JSON の列を読み戻す。読めなければ、既定の値を使い、行の ID と列の名前だけを記録する。
 // 始めの列が壊れても、離席を続けて、終えられるようにするため。壊れた列は、番だったタスクと費用の差を失うだけである。
-// 定期の確認の件数が壊れても、お知らせの1行を失うだけで、ほかの要約は返せる。
+// 点検の件数が壊れても、お知らせの1行を失うだけで、ほかの要約は返せる。
 function readColumnOr<Output>(
   schema: z.ZodType<Output>,
   text: string,
@@ -105,7 +105,7 @@ function decodeStart(row: Row, report: Report): AwayPeriod {
   };
 }
 
-// 離席の間に流れた定期の確認の件数を読み戻す。NULL になる離席は、`schema.ts` の列のコメントにある。
+// 離席の間に流れた点検の件数を読み戻す。NULL になる離席は、`schema.ts` の列のコメントにある。
 function decodeScheduledChecks(
   row: Row,
   report: Report,
@@ -119,7 +119,7 @@ function decodeScheduledChecks(
       });
 }
 
-// 終えた行を読み戻す。定期の確認の件数を除く終わりの列は、終えた行だけが、すべて持つ。
+// 終えた行を読み戻す。点検の件数を除く終わりの列は、終えた行だけが、すべて持つ。
 // 読めなければ、行の ID と列の名前だけを記録して、見つけなかったことにする。
 // 終えた離席の要約が読めないために、続いている離席を始めることも終えることも、止めないため。
 function decodeEnded(row: Row, report: Report): EndedAwayPeriod | undefined {
@@ -209,7 +209,7 @@ export function createSqliteAwayPeriodRepository(
         .where(
           and(
             isNotNull(awayPeriods.endedAt),
-            // 状態の移りが1つ以上あるか、始めと終わりの版が違うか、定期の確認が流れた離席だけを数える。押し間違いの短い離席が、開き直せる要約を上書きしないため。
+            // 状態の移りが1つ以上あるか、始めと終わりの版が違うか、点検が流れた離席だけを数える。押し間違いの短い離席が、開き直せる要約を上書きしないため。
             // 版が分からない側(NULL)と、分かる側は、違うとみなす。
             or(
               gt(awayPeriods.lastChangeId, awayPeriods.firstChangeId),
@@ -324,7 +324,7 @@ export function createSqliteAwayPeriodRepository(
               and(eq(awayPeriods.id, input.id), isNull(awayPeriods.endedAt)),
             )
             .run();
-          // 離席の間は消さずに残した、定期の確認の古い結果を消す。
+          // 離席の間は消さずに残した、点検の古い結果を消す。
           pruneResults(tx);
           return {
             period: {

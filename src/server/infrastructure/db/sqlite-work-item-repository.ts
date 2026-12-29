@@ -952,7 +952,7 @@ export function createSqliteWorkItemRepository(
           tx.delete(workItemSplits)
             .where(inArray(workItemSplits.parentId, expiredIds))
             .run();
-          // 定期の確認が見つけた問題と結果は、タスクを指す。問題の行を残すかを、状態の履歴から決めるので、履歴より先に外す。
+          // 点検が見つけた問題と結果は、タスクを指す。問題の行を残すかを、状態の履歴から決めるので、履歴より先に外す。
           detachChecksOfItems(tx, expiredIds);
           // 履歴と修正依頼は、実行とタスクを指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
           // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。

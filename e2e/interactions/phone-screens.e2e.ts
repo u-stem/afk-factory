@@ -169,7 +169,7 @@ test("a phone is not offered what only the Mac may change", async ({
     });
 
     await test.step("the scheduled checks can only be read", async () => {
-      await open("/scheduled-checks", "定期の確認");
+      await open("/scheduled-checks", "点検");
       await expect(main.getByText(/Mac の画面だけです/)).toBeVisible();
       // 行を全部開いても、開け閉めのほかに、押すものがない。
       const closed = main.locator('button[aria-expanded="false"]');

@@ -4,7 +4,7 @@ import type {
 } from "@/server/application/list-scheduled-checks";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 
-/** 定期の確認の1行と、そのプロダクト。 */
+/** 点検の1行と、そのプロダクト。 */
 export type ProductScheduledCheck = ListedScheduledCheck & {
   readonly product: { readonly id: string; readonly name: string };
 };
@@ -12,7 +12,7 @@ export type ProductScheduledCheck = ListedScheduledCheck & {
 export type ListAllScheduledChecks = () => readonly ProductScheduledCheck[];
 
 /**
- * 生きているすべてのプロダクトの、定期の確認の登録と流し方を並べるユースケースを作る。
+ * 生きているすべてのプロダクトの、点検の登録と流し方を並べるユースケースを作る。
  *
  * 行の作り方は、1つのプロダクトの一覧と同じである。GitHub にも git にも触れない。
  *

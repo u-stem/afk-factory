@@ -169,7 +169,7 @@ type Options = {
   now?: Date;
   /** 着手できない印のあるタスクの ID。 */
   blocked?: readonly string[];
-  /** 定期の確認の回。`running` が偽の回は、フォルダの片付けだけが残る。 */
+  /** 点検の回。`running` が偽の回は、フォルダの片付けだけが残る。 */
   checks?: readonly { readonly running: boolean }[];
   /** ほかの印を付ける。`blocked` の後に呼ぶ。 */
   mark?: (blocks: StartBlocks) => void;

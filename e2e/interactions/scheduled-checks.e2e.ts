@@ -1,5 +1,5 @@
 /**
- * 定期の確認の画面で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
+ * 点検の画面で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
  *
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
  * 開いた行の最近の結果から、足したタスクへ移れること、タスクを削除すると結果だけが残ることも確かめる。
@@ -40,7 +40,7 @@ const CONFIG_READ_MS = 60_000;
 // 開いたときと、保存したときに読み直す。
 test.describe.configure({ timeout: CONFIG_READ_MS * 2 });
 
-// 行を探す。同じ名前の確認があるので、プロダクトとリポジトリまで指す。
+// 行を探す。同じ名前の点検があるので、プロダクトとリポジトリまで指す。
 function rowOf(
   page: Page,
   name: string,
@@ -60,7 +60,7 @@ async function openList(page: Page, url: string): Promise<void> {
     (response) => new URL(response.url()).pathname === `${CHECKS_API}/refresh`,
     { timeout: CONFIG_READ_MS },
   );
-  await openScreen(page, `${url}/scheduled-checks`, "定期の確認");
+  await openScreen(page, `${url}/scheduled-checks`, "点検");
   await refreshed;
 }
 
@@ -242,7 +242,7 @@ test("deciding how a check runs saves the schedule and approves the command", as
   await expect(row.getByText("最近の結果")).toHaveCount(0);
 
   await row.getByRole("button", { name: "流し方を設定" }).click();
-  const dialog = page.getByRole("dialog", { name: "定期の確認の設定" });
+  const dialog = page.getByRole("dialog", { name: "点検の設定" });
   // コマンドは見えるが、書き換える欄はない。
   await expect(dialog.getByText("bun run check:links")).toBeVisible();
   await expect(
@@ -370,7 +370,7 @@ test("a command that changed waits until the user approves the new one", async (
 
   // 別のまとまりへ移る間は、前の行も縮みながら残るので、移った先の行を指す。
   const moved = page
-    .getByRole("region", { name: "確認", exact: true })
+    .getByRole("region", { name: "登録した点検", exact: true })
     .locator(row);
   await expect(moved).toHaveAccessibleDescription(
     "入（毎月31日 7:30）、gh のログインを渡します",
@@ -392,7 +392,7 @@ test("a refused save keeps the dialog and what was typed, and tells why", async 
 }) => {
   const row = await openRow(page, factory.url, "依存の脆弱性");
   await row.getByRole("button", { name: "流し方を変更" }).click();
-  const dialog = page.getByRole("dialog", { name: "定期の確認の設定" });
+  const dialog = page.getByRole("dialog", { name: "点検の設定" });
   await dialog.getByLabel("時刻").fill("07:30");
 
   // 設定のファイルが読めなくなり、行は登録を失う。
@@ -455,7 +455,7 @@ test("deleting a check that left the file moves the focus to the heading", async
 
   await expect(row).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { level: 1, name: "定期の確認" }),
+    page.getByRole("heading", { level: 1, name: "点検" }),
   ).toBeFocused();
 });
 
@@ -531,10 +531,10 @@ test("a product whose files cannot be read tells why, and leaves the others usab
   await openList(page, factory.url);
 
   await expect(
-    page.getByText(/^「ブログ」の定期の確認を読み直せませんでした。./),
+    page.getByText(/^「ブログ」の点検を読み直せませんでした。./),
   ).toBeVisible();
   await expect(
-    page.getByText(/「ストア」の定期の確認を読み直せませんでした/),
+    page.getByText(/「ストア」の点検を読み直せませんでした/),
   ).toHaveCount(0);
   await expect(
     rowOf(page, "依存の脆弱性").getByRole("button", { name: "すぐに流す" }),
@@ -546,30 +546,30 @@ test("the sidebar and the command palette open the checks of every product", asy
   page,
 }) => {
   await openScreen(page, `${factory.url}/proposals`, "改善案");
-  const link = page.getByRole("link", { name: "定期の確認", exact: true });
+  const link = page.getByRole("link", { name: "点検", exact: true });
   await link.click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "定期の確認" }),
+    page.getByRole("heading", { level: 1, name: "点検" }),
   ).toBeFocused();
   await expect(link).toHaveAttribute("aria-current", "page");
 
-  // 同じ名前の確認も、プロダクトとリポジトリで見分けられる。
+  // 同じ名前の点検も、プロダクトとリポジトリで見分けられる。
   await expect(rowOf(page, "リンク切れ")).toBeVisible();
   const attention = page.getByRole("region", { name: /^要対応 \d+件$/ });
   const blog = rowOf(page, "リンク切れ", "ブログ、acme/blog-web");
   await expect(attention.locator(blog)).toHaveAccessibleDescription(
-    /^確認を動かせませんでした。入（/,
+    /^点検できませんでした。入（/,
   );
 
   await openScreen(page, `${factory.url}/proposals`, "改善案");
   // テストのブラウザは、Windows の Chrome を名乗る。
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "検索と操作" });
-  await palette.getByRole("combobox").fill("定期の確認");
+  await palette.getByRole("combobox").fill("点検");
   // 同じ名前の、ドキュメントのページも候補に出る。
   await palette
     .getByRole("group", { name: "移動" })
-    .getByRole("option", { name: "定期の確認", exact: true })
+    .getByRole("option", { name: "点検", exact: true })
     .click();
   await expect(page).toHaveURL(/\/scheduled-checks$/);
 });
@@ -583,11 +583,7 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
     repository: "acme/store-web",
     name: "決済の API との契約",
   };
-  await openScreen(
-    page,
-    `${factory.url}${scheduledCheckPath(target)}`,
-    "定期の確認",
-  );
+  await openScreen(page, `${factory.url}${scheduledCheckPath(target)}`, "点検");
   const row = rowOf(page, target.name);
   await expect(row).toBeFocused();
   await expect(toggleOf(row)).toHaveAttribute("aria-expanded", "true");
@@ -610,10 +606,10 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
   await expect(toggleOf(other)).toHaveAttribute("aria-expanded", "true");
   await expect(page).toHaveURL(/\/scheduled-checks$/);
 
-  const gone = scheduledCheckPath({ ...target, name: "もうない確認" });
-  await openScreen(page, `${factory.url}${gone}`, "定期の確認");
+  const gone = scheduledCheckPath({ ...target, name: "もうない点検" });
+  await openScreen(page, `${factory.url}${gone}`, "点検");
   await expect(
-    page.getByRole("heading", { level: 1, name: "定期の確認" }),
+    page.getByRole("heading", { level: 1, name: "点検" }),
   ).toBeFocused();
   await expect(toggleOf(row)).toHaveAttribute("aria-expanded", "false");
 
@@ -624,7 +620,7 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
     /ストア/,
   );
   await expect(
-    page.getByRole("heading", { name: "定期の確認", exact: true }),
+    page.getByRole("heading", { name: "点検", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -645,11 +641,11 @@ test("a notification opened on a work item does not pass through the row that ad
     repository: "acme/store-web",
     name: "行末の空白",
   };
-  const heading = page.getByRole("heading", { level: 1, name: "定期の確認" });
+  const heading = page.getByRole("heading", { level: 1, name: "点検" });
   for (const { name, focused } of [
     { name: target.name, focused: rowOf(page, target.name) },
     // 指す行がなければ、見出しが受ける。
-    { name: "もうない確認", focused: heading },
+    { name: "もうない点検", focused: heading },
   ]) {
     await openScreen(page, itemUrl, /./);
     const passed = await page.evaluateHandle(() => {
@@ -683,7 +679,7 @@ test("the list below glides when the last row of a group leaves", async ({
   page,
 }) => {
   await page.clock.install();
-  // 「要対応」を1件だけにし、後から「確認」へ移す。
+  // 「要対応」を1件だけにし、後から「登録した点検」へ移す。
   let approved = false;
   await rewriteList(page, (items) =>
     items
@@ -703,7 +699,7 @@ test("the list below glides when the last row of a group leaves", async ({
   await expect(attention).toBeVisible();
 
   const leaving = await recordTops(
-    page.getByRole("heading", { name: "確認", exact: true }),
+    page.getByRole("heading", { name: "登録した点検", exact: true }),
   );
   approved = true;
   await leaving.playUntil(() => isGone(attention));
@@ -829,7 +825,7 @@ test("the list below glides when the notice of a changed command goes away in pl
 }) => {
   await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 1600 });
-  // 切の確認は、認めてもまとまりを移らず、帯だけが消える。
+  // 切の点検は、認めてもまとまりを移らず、帯だけが消える。
   let changedAgain = false;
   await rewriteList(page, (items) =>
     items.flatMap((item) => {
@@ -900,8 +896,8 @@ test("without any check, the screen tells how to register one", async ({
     (route) => route.fulfill({ status: 204 }),
   );
   await rewriteList(page, () => []);
-  await openScreen(page, `${factory.url}/scheduled-checks`, "定期の確認");
-  const none = page.getByText("定期の確認はまだありません。");
+  await openScreen(page, `${factory.url}/scheduled-checks`, "点検");
+  const none = page.getByText("点検はまだありません。");
   await expect(none).toBeVisible();
 
   // 登録を読めていないリポジトリがある間は、ないとは言わない。
@@ -918,7 +914,7 @@ test("without any check, the screen tells how to register one", async ({
   ).toBeVisible();
   await expect(none).toHaveCount(0);
 
-  await page.getByRole("link", { name: "定期の確認の書き方を読む" }).click();
+  await page.getByRole("link", { name: "点検の書き方を読む" }).click();
   await expect(page).toHaveURL(/\/docs\/scheduled-checks$/);
 });
 
@@ -937,8 +933,8 @@ test("deleting a product tells its name and that its checks were switched off", 
     .getByRole("button", { name: "削除" })
     .click();
 
-  // 知らせは、定期の確認の読み出し、削除、一覧への移動、全体の読み直しを順に終えてから出る。混んだ CI では、合わせて既定の5秒を超える。
-  const toast = toastWith(page, "定期の確認は切になりました。");
+  // 知らせは、点検の読み出し、削除、一覧への移動、全体の読み直しを順に終えてから出る。混んだ CI では、合わせて既定の5秒を超える。
+  const toast = toastWith(page, "点検は切になりました。");
   await expect(toast).toBeVisible({ timeout: 15_000 });
   await expect(toast).toContainText("「ストア」を削除しました");
   expect(await cutTexts(toast)).toEqual([]);
@@ -996,7 +992,7 @@ test("a long name does not hide what happened to a check", async ({
       url.pathname.startsWith(`/api/products/${PRODUCT_ID}/repositories/`),
     (route) => route.fulfill({ status: 204 }),
   );
-  await openScreen(page, `${factory.url}/scheduled-checks`, "定期の確認");
+  await openScreen(page, `${factory.url}/scheduled-checks`, "点検");
   const row = rowOf(page, name, `ストア、${fullName}`);
   await toggleOf(row).click();
 
@@ -1012,7 +1008,7 @@ test("a long name does not hide what happened to a check", async ({
   );
   await page.getByRole("button", { name: `${fullName} の操作` }).click();
   await page.getByRole("menuitem", { name: /外す/ }).click();
-  const note = "定期の確認の設定も消えました。";
+  const note = "点検の設定も消えました。";
   const removed = toastWith(page, note);
   await expect(removed).toBeVisible();
   // 名前は2行で切ってよいが、設定が消えたことは隠さない。

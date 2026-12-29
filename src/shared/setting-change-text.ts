@@ -61,7 +61,7 @@ export const PRODUCT_CHANGE_LABELS: Readonly<Record<string, string>> = {
 export const REPOSITORY_CHANGE_LABELS: Readonly<Record<string, string>> = {
   registered: "登録",
   removed: "外す",
-  scheduledCheck: "定期の確認",
+  scheduledCheck: "点検",
 };
 
 /** 変えたものの範囲の呼び名。 */
@@ -144,7 +144,7 @@ const NAME_FIELDS = ["fullName", "productName", "repository"];
  * 設定の値を、書く文字列にする。
  *
  * 真偽は「入」と「切」にする。拡張リポジトリは名前、リポジトリの行は属するプロダクトの名前、改善案のタスクの行き先は「プロダクトの名前 / リポジトリの名前」を書く(名前がない古い行はリポジトリの名前だけ)。
- * 定期の確認の流し方は、認めたコマンドまでを1行に書く。
+ * 点検の流し方は、認めたコマンドまでを1行に書く。
  *
  * @param value 変える前か後の値。ないときは null。
  */

@@ -26,7 +26,7 @@ export const CADENCE_OPTIONS = [
 }[];
 
 /**
- * 定期の確認のダイアログの、入力の値。
+ * 点検のダイアログの、入力の値。
  *
  * 曜日と日は、間隔を替えても残す。間隔を戻したときに、選び直さなくてよいようにするため。
  */
@@ -106,11 +106,11 @@ const REFUSED_MESSAGES = {
   not_found: PRODUCT_NOT_FOUND_MESSAGE,
   command_changed:
     "設定のファイルのコマンドが変わっています。今のコマンドを確かめてから、もう一度保存してください。",
-  not_in_config: "この確認は、設定のファイルにありません。",
+  not_in_config: "この点検は、設定のファイルにありません。",
   config_unreadable:
     "設定のファイルを読めないので、保存できません。リポジトリの状態を確かめてください。",
   scheduled_elsewhere:
-    "同じリポジトリの同じ確認を、ほかのプロダクトで流す設定にしています。先にそちらを切にしてください。",
+    "同じリポジトリの同じ点検を、ほかのプロダクトで流す設定にしています。先にそちらを切にしてください。",
 } as const;
 
 /**
@@ -134,8 +134,8 @@ export function saveScheduledCheckFailureMessage(
 
 // すぐに流す頼みを断られた理由の文。
 const RUN_REFUSED_MESSAGES = {
-  not_found: "この定期の確認の設定は、もうありません。",
-  not_scheduled: "この確認は切になっています。入にすると流せます。",
+  not_found: "この点検の設定は、もうありません。",
+  not_scheduled: "この点検は切になっています。入にすると流せます。",
   command_changed:
     "設定のファイルのコマンドが変わっています。新しいコマンドを認めると流せます。",
   not_in_config: REFUSED_MESSAGES.not_in_config,
@@ -146,7 +146,7 @@ const RUN_REFUSED_MESSAGES = {
 } as const;
 
 /**
- * 定期の確認を、すぐに流せなかった理由の文。
+ * 点検を、すぐに流せなかった理由の文。
  *
  * @param reason 断られた理由。
  * @returns トーストに出す日本語の文。
@@ -183,7 +183,7 @@ const STATE_TEXTS = {
 } as const satisfies Partial<Record<ScheduledCheckRow["state"], string>>;
 
 /**
- * 定期の確認の行の、今の状態を言う1つの文。
+ * 点検の行の、今の状態を言う1つの文。
  *
  * @param row 行の状態と、流し方。
  */
@@ -206,7 +206,7 @@ type Block = NonNullable<NonNullable<ScheduledCheckRow["progress"]>["block"]>;
 const BLOCK_TEXTS = {
   command_changed: COMMAND_CHANGED_TITLE,
   config_invalid: STATE_TEXTS.config_invalid,
-  cannot_run: "確認を動かせませんでした",
+  cannot_run: "点検できませんでした",
   unverified: "つながらないなどで、確かめられていません",
 } as const satisfies Record<Block, string>;
 
@@ -215,10 +215,10 @@ const CONFIG_FIXED_TEXT =
   "設定のファイルは直っています。まもなく知らせが消えます";
 
 /**
- * 人が動かないと、流れないか、結果を出せない確認の、その理由の文。
+ * 人が動かないと、流れないか、結果を出せない点検の、その理由の文。
  *
  * ファイルの状態を先に見る。人に知らせている理由は、次に流す時刻まで残ることがあり、今の状態より古いことがあるため。
- * 切の確認は、流れなくてよいので、理由があっても言わない。ファイルから消えた確認も、行の状態の文だけで伝える。
+ * 切の点検は、流れなくてよいので、理由があっても言わない。ファイルから消えた点検も、行の状態の文だけで伝える。
  *
  * @param row 行の状態、流し方、流した様子。
  * @returns 理由の文。人の手が要らなければ null。
@@ -324,7 +324,7 @@ function resultText({ outcome, reason }: Result): string {
 }
 
 /**
- * 定期の確認の、最近の結果の文。
+ * 点検の、最近の結果の文。
  *
  * @param results 最近の結果。新しい順。
  * @param now 今の時刻。
@@ -358,7 +358,7 @@ const STOPPED_STATES: readonly ScheduledCheckRow["state"][] = [
 ];
 
 /**
- * 定期の確認の、最後に流した結果と、次に流す時刻の文。
+ * 点検の、最後に流した結果と、次に流す時刻の文。
  *
  * @param row 行の状態、流し方、流した様子。
  * @param now 今の時刻。
@@ -392,7 +392,7 @@ function nextText(
   if (progress.activity === "requested") return "まもなく流します";
   if (progress.nextDueAt === null) return null;
   const at = new Date(progress.nextDueAt);
-  // 時刻が来ても、見張りの間隔とほかの確認の分だけ、始まるのを待つ。
+  // 時刻が来ても、見張りの間隔とほかの点検の分だけ、始まるのを待つ。
   return at <= now ? "まもなく流します" : `次：${formatReleaseTime(at, now)}`;
 }
 
@@ -414,7 +414,7 @@ export function canRunScheduledCheck(
 /**
  * 行を見分ける鍵。行の `key` と、フォーカスを移す目印に使う。
  *
- * @param row 行のリポジトリと、確認の名前。
+ * @param row 行のリポジトリと、点検の名前。
  */
 export function scheduledCheckKey(
   row: Pick<ScheduledCheckRow, "repository" | "name">,
@@ -423,11 +423,11 @@ export function scheduledCheckKey(
 }
 
 /**
- * 定期の確認の行の、対象の名前。読み上げで、行とボタンを見分けるのに使う。
+ * 点検の行の、対象の名前。読み上げで、行とボタンを見分けるのに使う。
  *
- * 同じ名前の確認が、ほかのプロダクトやリポジトリにもあるので、どれも添える。
+ * 同じ名前の点検が、ほかのプロダクトやリポジトリにもあるので、どれも添える。
  *
- * @param row 行のプロダクトとリポジトリと、確認の名前。
+ * @param row 行のプロダクトとリポジトリと、点検の名前。
  * @returns 「名前（プロダクト、owner/name）」。名前がない行(登録を読めていないリポジトリ)は「owner/name（プロダクト）」。
  */
 export function scheduledCheckSubject(

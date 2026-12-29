@@ -196,7 +196,7 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
       return {
         key: "scheduled_checks",
         kind: "scheduled_checks",
-        title: `定期の確認が${total}件流れました`,
+        title: `点検が${total}件終わりました`,
         note: scheduledCheckCountsText(notice.counts),
         target: "scheduled-checks",
       };

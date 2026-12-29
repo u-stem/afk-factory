@@ -96,7 +96,7 @@ function commandBlock(command: string): string {
 }
 
 /**
- * 定期の確認が見つけた問題の、タスクのタイトルと説明を作る。
+ * 点検が見つけた問題の、タスクのタイトルと説明を作る。
  *
  * 頼みは、最後に置く。登録の頼みが、囲みやコメントを閉じずに終わっていても、ほかの節を巻き込まないため。
  * 登録の長さの上限(`SCHEDULED_CHECK_LIMITS`)と、出力を載せる長さから、説明は、いつもタスクの上限に収まる。
@@ -120,7 +120,7 @@ export function scheduledCheckItemText(
 ): { readonly title: string; readonly description: string } {
   const name = toSingleLine(check.name, SCHEDULED_CHECK_LIMITS.name);
   const description = [
-    `定期の確認「${name}」のコマンドが、新しい作業のフォルダで続けて2回、失敗しました。`,
+    `点検「${name}」のコマンドが、新しい作業のフォルダで続けて2回、失敗しました。`,
     "原因を調べて、下の「頼み」に応えてください。流せるコマンドなら、直した後に、終了コード 0 で終わることも確かめてください。",
     "## コマンド",
     commandBlock(check.command),
@@ -130,5 +130,5 @@ export function scheduledCheckItemText(
     "## 頼み",
     check.prompt,
   ].join("\n\n");
-  return { title: `定期の確認「${name}」が見つけた問題を直す`, description };
+  return { title: `点検「${name}」が見つけた問題を直す`, description };
 }

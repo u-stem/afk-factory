@@ -18,10 +18,10 @@ import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
  * 指す行がもうなければ、一覧はそのままにして、見出しへ移す。
  *
  * @param rows 画面に並べる行。
- * @param target 着いたときに指す確認。指さなければ undefined。
+ * @param target 着いたときに指す点検。指さなければ undefined。
  * @param onArrived 着いたときに呼ぶ関数。
  * @returns 行が開いているか `isOpen`、開閉する `toggle`、着いたときにフォーカスを受ける行の鍵 `arrivalKey`(なければ undefined)、
- *   ある確認を指してこの画面へ移ってきたか `pointed`(その行がもうなくても true)。
+ *   ある点検を指してこの画面へ移ってきたか `pointed`(その行がもうなくても true)。
  */
 export function useScheduledCheckArrival(
   rows: readonly ProductScheduledCheckRow[],

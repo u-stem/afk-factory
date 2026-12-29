@@ -566,7 +566,7 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 // 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と定期の確認)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と点検)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 
@@ -659,7 +659,7 @@ const PHONE_PUSH_INTERVAL_MS = 15 * 1000;
 // スマホへの通知を1つ送り終えるまでの時間の上限。
 const PHONE_PUSH_TIMEOUT_MS = 10 * 1000;
 
-// 時刻の来た定期の確認を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
+// 時刻の来た点検を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
 // 時刻の来たものがなければ、保存先を読むだけで終わる。
 // 起動のときにも、1回流す。前のプロセスが途中で終わった回のフォルダを、そこで片付ける。
 const SCHEDULED_CHECK_INTERVAL_MS = 60 * 1000;
@@ -1202,7 +1202,7 @@ const startState = createStartState();
 const factoryHold = createFactoryHold({ clock: systemClock });
 // サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`inFlight`)が、子のプロセスの間の隙間も見るため。
 const inFlightWork = createInFlightWork();
-// 定期の確認を流した様子。見張り、画面、人の出番、スリープの防止が読む。
+// 点検を流した様子。見張り、画面、人の出番、スリープの防止が読む。
 const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
@@ -1299,7 +1299,7 @@ function startSoon() {
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
-// Issue か定期の確認からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
+// Issue か点検からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
 function issueItemsAdded() {
   routePatternsSoon();
   startSoon();
@@ -1315,7 +1315,7 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
-// 人が「すぐに流す」を押した定期の確認を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+// 人が「すぐに流す」を押した点検を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
 function scheduledChecksSoon() {
   if (!stopped) scheduledChecksWatcher.request();
 }
@@ -2293,12 +2293,12 @@ const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
 const metricsSource = createSqliteMetricsSource(db);
 const getMetrics = createGetMetrics({ source: metricsSource });
 const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
-// 定期の確認の流し方。人だけが、画面で決める。
+// 点検の流し方。人だけが、画面で決める。
 const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
   clock: systemClock,
   entry: "api",
 });
-// 定期の確認が見つけた問題と、足したタスク。
+// 点検が見つけた問題と、足したタスク。
 const scheduledCheckProblems = createSqliteScheduledCheckProblemStore(db);
 const listScheduledChecks = createListScheduledChecks({
   products: productRepository,
@@ -2306,7 +2306,7 @@ const listScheduledChecks = createListScheduledChecks({
   rounds: scheduledCheckRounds,
   configs: repositoryConfigs,
 });
-// 定期の確認の登録を、着手の確かめと同じ記憶に読み直す。
+// 点検の登録を、着手の確かめと同じ記憶に読み直す。
 const refreshConfig = createRefreshConfig({
   checkRepository,
   configs: repositoryConfigs,
@@ -3605,7 +3605,7 @@ const watchStart = createRequestableWatcher(
         } finally {
           // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
           // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
-          // 定期の確認の始まりと終わりは、この回を通らないので、間隔ごとの次の回で拾う。
+          // 点検の始まりと終わりは、この回を通らないので、間隔ごとの次の回で拾う。
           // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
           reconcileKeepAwake();
         }
@@ -3799,9 +3799,9 @@ const watchModelReview = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 人が認めた定期の確認を、決めた時刻に1つずつ流し、見つけた問題をタスクとして足す。エージェントは起こさず、GitHub には何も書かない。
-// 自動進行の入切は見ない。流すことは、人が、確認ごとに決めているため。
-// 流している間は、動いているものとして数える(`WATCH_COUNTED`)。止めている間は、回を始めず、回の途中でも次の確認を始めない。
+// 人が認めた点検を、決めた時刻に1つずつ流し、見つけた問題をタスクとして足す。エージェントは起こさず、GitHub には何も書かない。
+// 自動進行の入切は見ない。流すことは、人が、点検ごとに決めているため。
+// 流している間は、動いているものとして数える(`WATCH_COUNTED`)。止めている間は、回を始めず、回の途中でも次の点検を始めない。
 // 錠(`gitTurn`)は、取り込みと、作業のフォルダを作って消す間だけ取る。コマンドを流す間は、着手を止めない。
 // 止める合図は、見張りを止めるときに出す。その後は何も書かず、途中の回は、次の起動の回が片付ける。
 const scheduledChecksAbort = new AbortController();

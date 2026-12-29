@@ -57,7 +57,7 @@ async function removeById(
   id: string,
   name: string,
 ): Promise<void> {
-  // 入の定期の確認は、消すと切になり、「元に戻す」でも入に戻らない。消した後は読めないので、先に読む。
+  // 入の点検は、消すと切になり、「元に戻す」でも入に戻らない。消した後は読めないので、先に読む。
   const checks = await fetchScheduledChecks(id).catch(() => undefined);
   const result = await deleteProduct(id);
   if (!result.ok) {

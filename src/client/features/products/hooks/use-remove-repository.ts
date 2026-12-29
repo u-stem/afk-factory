@@ -26,7 +26,7 @@ import {
 type RemovalRequest = {
   readonly productId: string;
   readonly repository: RepositorySummary;
-  /** 定期の確認の流し方を持つか。外すと一緒に消え、「元に戻す」でも戻らない。 */
+  /** 点検の流し方を持つか。外すと一緒に消え、「元に戻す」でも戻らない。 */
   readonly hasScheduledChecks: boolean;
   /** 着手待ちか失敗のタスクが使うことを、利用者が確かめたか。 */
   readonly confirmed: boolean;
@@ -91,7 +91,7 @@ const removeWithUndo = createUndoableRemoval<
  * 戻したら、戻した行のリンクへフォーカスを移す。
  *
  * @param productId リポジトリが属するプロダクトの ID。
- * @param scheduledChecks プロダクトの定期の確認の行。流し方も消えたことを、トーストで伝えるのに使う。
+ * @param scheduledChecks プロダクトの点検の行。流し方も消えたことを、トーストで伝えるのに使う。
  * @returns 外す `remove`、ダイアログの開閉 `dialog`、
  *   開いているダイアログが確かめるリポジトリの名前と使うタスクの数 `confirmation`(まだ求められていなければ null)、
  *   ダイアログの「外す」で呼ぶ `confirm`。

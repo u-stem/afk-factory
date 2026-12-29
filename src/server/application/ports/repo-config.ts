@@ -21,7 +21,7 @@ export type RepoConfig = {
   readonly protectedPaths: readonly string[];
   /** CI のファイルの変更を、push の前に止めるか。省くと `hold`。 */
   readonly workflowChanges: WorkflowChanges;
-  /** 定期の確認の登録。流し方は人が画面で決めるので、ここには持たない。決めていなければ、欄がない(空の並びと同じに扱う)。 */
+  /** 点検の登録。流し方は人が画面で決めるので、ここには持たない。決めていなければ、欄がない(空の並びと同じに扱う)。 */
   readonly scheduledChecks?: readonly ScheduledCheckRegistration[] | undefined;
 };
 
