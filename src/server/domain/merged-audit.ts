@@ -659,7 +659,6 @@ export function mergedAuditText(
     ...headingInstructions(),
     "",
     "指摘には、根拠のファイルと行を、`パス:行` の形で参照に添えてください。",
-    "直し方は、指摘の本文に、文で書いてください。",
     "",
     ...attributionInstructions(),
     "",

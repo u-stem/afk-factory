@@ -9,17 +9,11 @@ import {
 } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useFileIntake } from "@/client/features/work-items/hooks/use-file-intake";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
-import {
-  findingSeedDescription,
-  seededDescription,
-} from "@/client/features/work-items/lib/add-form";
+import { seededDescription } from "@/client/features/work-items/lib/add-form";
 import { factoryChoicePending } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
-import {
-  type AddSeed,
-  useSeededAddDialog,
-} from "@/client/hooks/use-seeded-add-dialog";
+import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import type { Destination } from "@/client/lib/audit-item-destination";
 import {
   finishDescription,
@@ -57,16 +51,15 @@ export function AddWorkItemDialog(props: DialogProps) {
 }
 
 /**
- * 用意した入力から開く、タスクを追加するダイアログ。提案の詳細の「タスクにする」と、監査の指摘の「不具合のタスクを足す」が開く。
+ * 用意した入力から開く、タスクを追加するダイアログ。提案の詳細の「タスクにする」が開く。
  *
  * 通常のダイアログと同じ入力欄と保存の動きで、次が違う。
  * - 開くたびに、用意した入力(`AddSeed`)から始める
- * - 提案からは、種別を、選べるなら「改善」にする。使える設定の行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始め、なければ選ばない
- * - 監査の指摘からは、種別を、選べるなら「不具合」にし、原因のタスクと、監査のタスクのプロダクトとリポジトリを選んで始める
+ * - 種別を、選べるなら「改善」にする。使える設定の行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始め、なければ選ばない
  * - どの選びも、人が選び直せる
  * - 入力と画像はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
  * - 「破棄」と「続けて追加」は置かない。閉じれば入力は捨てられ、追加したら閉じる
- * - 提案から開いたときは、保存すると、足したタスクを、案に結ぶ
+ * - 保存すると、足したタスクを、案に結ぶ
  * - 閉じ終えたとき、開く前の押した要素がもうなければ、開いた画面が決めた先(`AddSeed.returnFocus`)へフォーカスを移す
  */
 export function SeededAddWorkItemDialog({
@@ -84,13 +77,6 @@ export function SeededAddWorkItemDialog({
       origin={{ kind: "seed", seed: dialog.seed, destination }}
     />
   );
-}
-
-// 用意した入力の出どころを伝える、見出しの下の文。
-function seedNote(seed: AddSeed): string {
-  return seed.from === "proposal"
-    ? seededDescription(seed.auditProposal)
-    : findingSeedDescription(seed.auditNumber);
 }
 
 // 通常のダイアログと、用意した入力から開くダイアログが、共有する本体。違いは、開閉の状態(`dialog`)と、入力の出どころ(`origin`)だけである。
@@ -144,7 +130,7 @@ function AddDialog({
       title="タスクを追加"
       description={
         origin.kind === "seed" && origin.seed !== undefined
-          ? seedNote(origin.seed)
+          ? seededDescription(origin.seed.auditProposal)
           : "質問されなくても進められるように書きます。"
       }
       showsDescription={seeded}

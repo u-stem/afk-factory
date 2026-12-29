@@ -1,5 +1,6 @@
 import {
   AUDIT_FIX_TARGET_FACTORY,
+  AUDIT_FIX_TARGET_PRODUCT,
   AUDIT_SEVERITY_MARKS,
   AUDIT_STAGE_NOT_APPLICABLE,
 } from "@/server/domain/audit-verdict";
@@ -38,7 +39,7 @@ export const AUDIT_PREVENTABLE_STAGES = [
 /** 監査の指摘が答える、「直す所」の語の一覧。監査の頼みの文は、この一覧から作る。 */
 export const AUDIT_FIX_TARGETS = [
   AUDIT_FIX_TARGET_FACTORY,
-  "プロダクトのコード",
+  AUDIT_FIX_TARGET_PRODUCT,
   "両方",
 ] as const;
 
@@ -209,6 +210,11 @@ export function attributionInstructions(): string[] {
     "",
     "語は、ここに書いたとおりに、書き換えずに書いてください。複数を選ばないでください。",
     "「問題なし」のときは、指摘がないので、この4行は要りません。",
+    "",
+    // 理由: 書かないと、根拠のコードの話から始まり、直すかを決める人が、何に困るのかを読み取れないため。
+    // 消してよい条件: 不具合の画面が、指摘の本文の最初の段落を、先に見せなくなったとき。
+    "4行の次の段落には、どんなときに誰が何に困るかを、コードの名前を使わずに、1文か2文で書いてください。",
+    "根拠と、直し方は、その後の段落に書いてください。",
   ];
 }
 
@@ -280,7 +286,7 @@ export type AuditSighting = {
   /**
    * 先頭の行の読み方に、疑わしい所があるとき true。ないときは、キーを持たない。
    * 先頭の行より後に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続く。
-   * 台帳への記録は変えない。人に回すかを決める判定(`isFactoryOnlyAudit`)だけが使う。
+   * 台帳への記録は変えない。人に回すかを決める判定(`isRecordedAudit`)だけが使う。
    */
   readonly doubtful?: true;
 };
@@ -560,6 +566,16 @@ export function readAuditDefects(
   });
 }
 
+/** 監査の報告の指摘から読んだもの(`readAuditFindings`)。 */
+export type AuditFindingsReading = {
+  /** 提案に当たった指摘。台帳に記録して数える。 */
+  readonly sightings: readonly AuditSighting[];
+  /** 「提案」が「なし」の指摘。数える相手がないので、台帳には記録しない。 */
+  readonly withoutProposal: readonly Omit<AuditSighting, "proposal">[];
+  /** 読めなかった指摘の数。 */
+  readonly unreadable: number;
+};
+
 /**
  * 監査の報告の指摘から、「重さ」「防げた段」「直す所」「提案」「観点」を読む。
  *
@@ -573,22 +589,19 @@ export function readAuditDefects(
  * 見出しは、全角と半角のコロンのどちらでも、前後の空白があっても受ける。
  * 番号と「なし」は、後ろに行末、空白、コロン、かっこ、角かっこ、句点のどれかが続けば読み、後ろの文は捨てる。番号が2つある行は、読めない。
  * 読めた指摘でも、先頭の行より後に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続くときは、`doubtful` を付ける。数え方は変えない。
- * 「提案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
+ * 「提案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`withoutProposal` に分ける。
  * 新しい案を挙げる指摘は、先頭から `AUDIT_NEW_PROPOSALS_MAX` 件までを読む。超えた分は、読めないものとして数える。
  * 報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
  *
  * @param findings 報告の指摘。並びの位置が、`index` になる。
  * @param knownNumbers いまある案の番号。
- * @returns 数える指摘と、読めなかった指摘の数。
  */
 export function readAuditFindings(
   findings: readonly { readonly title: string; readonly body: string }[],
   knownNumbers: ReadonlySet<number>,
-): {
-  readonly sightings: readonly AuditSighting[];
-  readonly unreadable: number;
-} {
+): AuditFindingsReading {
   const sightings: AuditSighting[] = [];
+  const withoutProposal: Omit<AuditSighting, "proposal">[] = [];
   let unreadable = 0;
   let created = 0;
   findings.forEach((finding, index) => {
@@ -608,8 +621,21 @@ export function readAuditFindings(
       unreadable += 1;
       return;
     }
-    if (read === null) return;
-    const { proposal, trailing } = read;
+    const answer = {
+      index,
+      severity,
+      stage: head.stage,
+      target: head.target,
+      aspect: head.aspect,
+      ...(read?.trailing === true || head.laterLabeled
+        ? ({ doubtful: true } as const)
+        : {}),
+    };
+    if (read === null) {
+      withoutProposal.push(answer);
+      return;
+    }
+    const { proposal } = read;
     // 新しい案は、1つの監査で `AUDIT_NEW_PROPOSALS_MAX` 件まで。同じ題の指摘も、1件と数えず、1つずつ数える。
     if (proposal.kind === "new") {
       if (created >= AUDIT_NEW_PROPOSALS_MAX) {
@@ -618,15 +644,7 @@ export function readAuditFindings(
       }
       created += 1;
     }
-    sightings.push({
-      index,
-      severity,
-      stage: head.stage,
-      target: head.target,
-      proposal,
-      aspect: head.aspect,
-      ...(trailing || head.laterLabeled ? { doubtful: true } : {}),
-    });
+    sightings.push({ ...answer, proposal });
   });
-  return { sightings, unreadable };
+  return { sightings, withoutProposal, unreadable };
 }

@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import type { AuditSighting } from "@/server/domain/audit-attribution";
 import {
   AUDIT_CONTRAST_WORDS,
   AUDIT_FINDING_WORDS,
   AUDIT_FIX_TARGET_FACTORY,
+  AUDIT_FIX_TARGET_PRODUCT,
   AUDIT_SEVERITY_MARKS,
   AUDIT_STAGE_NOT_APPLICABLE,
   AUDIT_VERDICT_CLEAN,
   AUDIT_VERDICT_FOUND,
   isCleanAudit,
-  isFactoryOnlyAudit,
+  isRecordedAudit,
 } from "@/server/domain/audit-verdict";
 import type { InvestigationReport } from "@/server/domain/investigation";
 
@@ -152,7 +152,7 @@ describe("isCleanAudit", () => {
   });
 });
 
-describe("isFactoryOnlyAudit", () => {
+describe("isRecordedAudit", () => {
   const FINDING = {
     title: "【中】 A boundary is not checked",
     body: "防げた段: レビュー\n直す所: ファクトリーの仕組み",
@@ -163,64 +163,80 @@ describe("isFactoryOnlyAudit", () => {
     conclusion: "指摘あり。1件の欠陥を見つけました",
     findings: [FINDING],
   };
-  const SIGHTING: AuditSighting = {
-    index: 0,
-    severity: "moderate",
+  const FACTORY = {
     stage: "レビュー",
-    target: "ファクトリーの仕組み",
-    proposal: { kind: "new", title: "Show the diff to the review" },
-    aspect: null,
-  };
-  const READ = { sightings: [SIGHTING], unreadable: 0 };
+    target: AUDIT_FIX_TARGET_FACTORY,
+  } as const;
+  const PRODUCT = {
+    stage: "実装",
+    target: AUDIT_FIX_TARGET_PRODUCT,
+  } as const;
+  const NOTHING = { sightings: [], withoutProposal: [], unreadable: 0 };
+  const READ = { ...NOTHING, sightings: [FACTORY] };
 
-  test("names the word of the target that the factory fixes", () => {
-    expect(AUDIT_FIX_TARGET_FACTORY).toBe("ファクトリーの仕組み");
+  test.each([
+    ["a finding of the factory with a proposal", READ],
+    [
+      "a finding of both with a proposal",
+      { ...NOTHING, sightings: [{ ...FACTORY, target: "両方" }] },
+    ],
+    [
+      "a finding of the product without a proposal",
+      { ...NOTHING, withoutProposal: [PRODUCT] },
+    ],
+    [
+      "a finding of the product that no stage could prevent",
+      {
+        ...NOTHING,
+        withoutProposal: [{ ...PRODUCT, stage: AUDIT_STAGE_NOT_APPLICABLE }],
+      },
+    ],
+    [
+      "findings of the factory and of the product",
+      { ...READ, withoutProposal: [PRODUCT] },
+    ],
+  ] as const)("accepts %s", (_case, reading) => {
+    expect(isRecordedAudit(FOUND, reading)).toBe(true);
   });
 
-  test("accepts a finding of the factory that is linked to a proposal", () => {
-    expect(isFactoryOnlyAudit(FOUND, READ)).toBe(true);
+  test.each([
+    ["a finding that could not be read", { ...READ, unreadable: 1 }],
+    [
+      "a finding of the factory without a proposal",
+      { ...READ, withoutProposal: [FACTORY] },
+    ],
+    [
+      "a finding of both without a proposal",
+      { ...READ, withoutProposal: [{ ...FACTORY, target: "両方" }] },
+    ],
+    [
+      "a finding of the factory that no stage could prevent",
+      {
+        ...NOTHING,
+        sightings: [FACTORY, { ...FACTORY, stage: AUDIT_STAGE_NOT_APPLICABLE }],
+      },
+    ],
+    [
+      "a doubtful finding with a proposal",
+      { ...NOTHING, sightings: [FACTORY, { ...FACTORY, doubtful: true }] },
+    ],
+    [
+      "a doubtful finding without a proposal",
+      { ...READ, withoutProposal: [{ ...PRODUCT, doubtful: true }] },
+    ],
+  ] as const)("leaves %s to a person", (_case, reading) => {
+    expect(isRecordedAudit(FOUND, reading)).toBe(false);
   });
 
-  test("accepts a medium confidence", () => {
-    expect(isFactoryOnlyAudit({ ...FOUND, confidence: "medium" }, READ)).toBe(
-      true,
-    );
-  });
-
-  test("accepts a minor finding", () => {
-    const minor = { ...SIGHTING, severity: "minor" } as const;
-
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [minor], unreadable: 0 }),
-    ).toBe(true);
-  });
-
-  test("accepts every finding when each is linked to a proposal", () => {
-    const second = { ...SIGHTING, index: 1 };
-
-    expect(
-      isFactoryOnlyAudit(
-        { ...FOUND, findings: [FINDING, FINDING] },
-        { sightings: [SIGHTING, second], unreadable: 0 },
-      ),
-    ).toBe(true);
-  });
-
-  test("accepts a finding that links to an existing proposal", () => {
-    const existing = {
-      ...SIGHTING,
-      proposal: { kind: "existing", number: 4 },
-    } as const;
-
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [existing], unreadable: 0 }),
-    ).toBe(true);
-  });
-
-  test("does not read the conclusion", () => {
-    expect(
-      isFactoryOnlyAudit({ ...FOUND, conclusion: "問題なし。" }, READ),
-    ).toBe(true);
+  test.each([
+    ["a medium confidence", { confidence: "medium" }],
+    ["any conclusion", { conclusion: "問題なし。" }],
+    [
+      "a report that says there is nothing critical",
+      { conclusion: "指摘あり。軽微が1件で、重大と中はない" },
+    ],
+  ] as const)("accepts %s", (_case, change) => {
+    expect(isRecordedAudit({ ...FOUND, ...change }, READ)).toBe(true);
   });
 
   test.each([
@@ -229,151 +245,33 @@ describe("isFactoryOnlyAudit", () => {
     ["a low confidence", { confidence: "low" }],
     ["no confidence", { confidence: null }],
     ["no finding", { findings: [] }],
-  ] as const)("refuses %s", (_case, change) => {
-    expect(isFactoryOnlyAudit({ ...FOUND, ...change }, READ)).toBe(false);
-  });
-
-  test("refuses a finding that could not be read", () => {
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [SIGHTING], unreadable: 1 }),
-    ).toBe(false);
+  ] as const)("leaves %s to a person", (_case, change) => {
+    expect(isRecordedAudit({ ...FOUND, ...change }, READ)).toBe(false);
   });
 
   test.each([
-    ["the product", "プロダクトのコード"],
-    ["both", "両方"],
-  ] as const)("refuses a finding that fixes %s", (_case, target) => {
-    expect(
-      isFactoryOnlyAudit(FOUND, {
-        sightings: [{ ...SIGHTING, target }],
-        unreadable: 0,
-      }),
-    ).toBe(false);
-  });
-
-  test("refuses the audit when only one of the findings fixes the product", () => {
-    const product = {
-      ...SIGHTING,
-      index: 1,
-      target: "プロダクトのコード",
-    } as const;
-
-    expect(
-      isFactoryOnlyAudit(
-        { ...FOUND, findings: [FINDING, FINDING] },
-        { sightings: [SIGHTING, product], unreadable: 0 },
-      ),
-    ).toBe(false);
-  });
-
-  test("refuses a critical finding", () => {
-    const critical = { ...SIGHTING, severity: "critical" } as const;
-
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [critical], unreadable: 0 }),
-    ).toBe(false);
-  });
-
-  test("refuses the audit when only one of the findings is critical", () => {
-    const critical = { ...SIGHTING, index: 1, severity: "critical" } as const;
-
-    expect(
-      isFactoryOnlyAudit(
-        { ...FOUND, findings: [FINDING, FINDING] },
-        { sightings: [SIGHTING, critical], unreadable: 0 },
-      ),
-    ).toBe(false);
-  });
-
-  test("names the word of the stage that no stage could prevent", () => {
-    expect(AUDIT_STAGE_NOT_APPLICABLE).toBe("該当なし");
-  });
-
-  test("refuses a finding whose stage is not applicable, which contradicts the factory as the target", () => {
-    const sighting = { ...SIGHTING, stage: "該当なし" } as const;
-
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [sighting], unreadable: 0 }),
-    ).toBe(false);
-  });
-
-  test("refuses a finding that is doubtful in how it was read", () => {
-    const doubtful = { ...SIGHTING, doubtful: true } as const;
-
-    expect(
-      isFactoryOnlyAudit(FOUND, { sightings: [doubtful], unreadable: 0 }),
-    ).toBe(false);
-  });
-
-  test("refuses the audit when only one of the findings is doubtful", () => {
-    const doubtful = { ...SIGHTING, index: 1, doubtful: true } as const;
-
-    expect(
-      isFactoryOnlyAudit(
-        { ...FOUND, findings: [FINDING, FINDING] },
-        { sightings: [SIGHTING, doubtful], unreadable: 0 },
-      ),
-    ).toBe(false);
-  });
-
-  describe("the word of the critical weight anywhere in the report", () => {
-    test.each([
-      ["the conclusion", { conclusion: "指摘あり。本番の認可に重大な欠陥" }],
-      ["the overview", { overview: "重大な点を読んだ" }],
-      [
-        "the reason of the confidence",
-        { confidenceReason: "重大な点は確かめた" },
-      ],
-      ["the scope", { scope: ["重大な変更を読んだ"] }],
-      ["what was not verified", { unverified: ["重大な経路は動かしていない"] }],
-      ["the next steps", { nextSteps: ["重大な穴を塞ぐ"] }],
-      [
-        "the heading of a finding next to a lighter mark",
-        {
-          findings: [{ ...FINDING, title: "【軽微】【重大】認証を迂回できる" }],
-        },
-      ],
-      [
-        "the body of a finding",
-        {
-          findings: [
-            { ...FINDING, body: `${FINDING.body}\n【重大】認証を迂回できる` },
-          ],
-        },
-      ],
-      [
-        "the references of a finding",
-        { findings: [{ ...FINDING, references: ["重大.ts:1"] }] },
-      ],
-      [
-        "the word with a zero-width character in it",
-        { conclusion: "重\u200B大な欠陥" },
-      ],
-      ["the word with spaces in it", { conclusion: "重 大な欠陥" }],
-      ["the word with a line break in it", { conclusion: "重\n大な欠陥" }],
-    ] as const)("refuses the word in %s", (_case, change) => {
-      expect(isFactoryOnlyAudit({ ...FOUND, ...change }, READ)).toBe(false);
-    });
-
-    test("accepts a report that does not have the word", () => {
-      expect(
-        isFactoryOnlyAudit({ ...FOUND, nextSteps: ["軽微な整形を直す"] }, READ),
-      ).toBe(true);
-    });
-  });
-
-  test("refuses a finding that is not linked to any proposal", () => {
-    expect(isFactoryOnlyAudit(FOUND, { sightings: [], unreadable: 0 })).toBe(
-      false,
-    );
-  });
-
-  test("refuses the audit when only one of the findings is linked to a proposal", () => {
-    expect(
-      isFactoryOnlyAudit(
-        { ...FOUND, findings: [FINDING, FINDING] },
-        { sightings: [SIGHTING], unreadable: 0 },
-      ),
-    ).toBe(false);
+    ["the conclusion", { conclusion: "指摘あり。【重大】が1件" }],
+    ["the overview", { overview: "【重大】な点を読んだ" }],
+    ["the reason of the confidence", { confidenceReason: "【重大】を見た" }],
+    ["the scope", { scope: ["【重大】を読んだ"] }],
+    ["what was not verified", { unverified: ["【重大】は動かしていない"] }],
+    ["the next steps", { nextSteps: ["【重大】を塞ぐ"] }],
+    [
+      "the heading of a finding next to a lighter mark",
+      { findings: [{ ...FINDING, title: "【軽微】【重大】迂回できる" }] },
+    ],
+    [
+      "the body of a finding",
+      { findings: [{ ...FINDING, body: `${FINDING.body}\n【重大】迂回` }] },
+    ],
+    [
+      "the references of a finding",
+      { findings: [{ ...FINDING, references: ["【重大】.ts:1"] }] },
+    ],
+    ["a word split by a zero-width character", { overview: "【重\u200B大】" }],
+    ["a word split by spaces", { overview: "【 重 大 】" }],
+    ["a word split by a line break", { overview: "【重\n大】" }],
+  ])("leaves the critical mark in %s to a person", (_case, change) => {
+    expect(isRecordedAudit({ ...FOUND, ...change }, READ)).toBe(false);
   });
 });

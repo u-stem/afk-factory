@@ -4,25 +4,32 @@ import { ProposalSection } from "@/client/features/proposals/components/proposal
 import { useListMemory } from "@/client/features/proposals/hooks/use-list-memory";
 import { PROPOSALS_SCREEN } from "@/client/features/proposals/lib/proposal-path";
 import { proposalListModel } from "@/client/features/proposals/lib/proposal-sections";
-import type { AuditProposal } from "@/shared/api-types";
+import type { AuditDefect, AuditProposal } from "@/shared/api-types";
 
 /**
- * 提案の一覧。監査が挙げた案を、すべての期間について、決める順の区切りに分けて並べる。
+ * 提案の一覧。監査が見つけた不具合と、監査が挙げた案を、すべての期間について、決める順の区切りに分けて並べる。
  *
  * 何を並べるかは、`proposalListModel` が決める。ここは、決まったものを並べるだけである。
- * 決めるのは、案ごとの詳細(`ProposalPage`)である。
+ * 決めるのは、それぞれの詳細(`DefectPage`、`ProposalPage`)である。
  *
  * @param props.proposals すべての期間の案。サーバーが返した順。
+ * @param props.defects すべての期間の不具合。サーバーが返した順。
  * @param props.enabled 設定の「マージした PR の監査」が入か。切のときの空の文を決める。
  */
 export function ProposalsPage({
   proposals,
+  defects,
   enabled,
 }: {
   proposals: readonly AuditProposal[];
+  defects: readonly AuditDefect[];
   enabled: boolean;
 }) {
-  const { emptyText, sections } = proposalListModel({ proposals, enabled });
+  const { emptyText, sections } = proposalListModel({
+    proposals,
+    defects,
+    enabled,
+  });
   const { isOpen, toggle, arrivals } = useListMemory(sections);
   return (
     <Page title={PROPOSALS_SCREEN.title}>

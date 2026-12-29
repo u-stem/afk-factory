@@ -272,6 +272,17 @@ describe("awayNoticeOf", () => {
     });
   });
 
+  test("says how many defects the audits found", () => {
+    const notice: AwayNotice = { kind: "defect", count: 2 };
+    expect(awayNoticeOf(notice)).toEqual({
+      key: "defect",
+      kind: "defect",
+      title: "監査が不具合を2件見つけました",
+      note: undefined,
+      target: "proposals",
+    });
+  });
+
   test("says how many proposals are new", () => {
     const notice: AwayNotice = { kind: "proposal", count: 3 };
     expect(awayNoticeOf(notice)).toEqual({

@@ -3,12 +3,14 @@ import { ChevronRightIcon, CircleCheckIcon } from "lucide-react";
 import { m } from "motion/react";
 import { useId, useState } from "react";
 
-import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { DisclosureBody } from "@/client/components/disclosure";
-import { ExternalLink } from "@/client/components/external-link";
 import { LIST_BOX } from "@/client/components/list-section";
 import { Phrases } from "@/client/components/phrases";
-import { RenderGuard } from "@/client/components/render-guard";
+import {
+  ITEM_LINK,
+  ProblemExplanation,
+  ProblemSource,
+} from "@/client/features/proposals/components/problem-text";
 import type {
   FixMark,
   ProblemsView,
@@ -18,66 +20,6 @@ import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 const SMALL_HEADING = "text-sm font-medium text-muted-foreground";
-
-const ITEM_LINK =
-  "rounded-sm font-medium text-foreground tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
-
-// 問題を見つけた監査、見直した PR、日を、点で区切って並べる。監査と PR は、移れるリンクである。
-function Source({ problem }: { problem: ProblemView }) {
-  const { audit, pullRequest, day } = problem;
-  return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-note text-muted-foreground tabular-nums">
-      <Link
-        to="/items/$id"
-        params={{ id: audit.id }}
-        data-return-focus={`/items/${audit.id}`}
-        className={ITEM_LINK}
-      >
-        {audit.text}
-      </Link>
-      {pullRequest !== undefined && (
-        <>
-          <span aria-hidden="true">·</span>
-          {pullRequest.url === undefined ? (
-            pullRequest.text
-          ) : (
-            <span className="text-foreground">
-              <ExternalLink href={pullRequest.url}>
-                {pullRequest.text}
-              </ExternalLink>
-            </span>
-          )}
-        </>
-      )}
-      <span aria-hidden="true">·</span>
-      {day}
-    </p>
-  );
-}
-
-// 問題の説明。監査のエージェントが書いた Markdown なので、描けなければ、そのままの文字で出す。
-function Explanation({
-  problem,
-  size,
-}: {
-  problem: ProblemView;
-  size: "body" | "chat";
-}) {
-  const { key, body } = problem;
-  if (body === undefined || body === "") return null;
-  return (
-    <RenderGuard
-      resetKey={key}
-      fallback={
-        <p className="wrap-anywhere whitespace-pre-wrap text-read/relaxed">
-          {body}
-        </p>
-      }
-    >
-      <AgentMarkdown source={body} headingBase={4} size={size} />
-    </RenderGuard>
-  );
-}
 
 // ほかの問題の1行。押すと、説明を開く。
 function ProblemRow({ problem }: { problem: ProblemView }) {
@@ -121,9 +63,13 @@ function ProblemRow({ problem }: { problem: ProblemView }) {
       </h3>
       <DisclosureBody bodyId={bodyId} show={open}>
         <div className="px-3.5 pt-0.5 pb-3.5">
-          <Explanation problem={problem} size="chat" />
+          <ProblemExplanation
+            id={problem.key}
+            body={problem.body}
+            size="chat"
+          />
           <div className="mt-2.5">
-            <Source problem={problem} />
+            <ProblemSource source={problem} />
           </div>
         </div>
       </DisclosureBody>
@@ -175,10 +121,14 @@ export function ProposalProblems({ view }: { view: ProblemsView }) {
             <Phrases text={newest.title} />
           </h3>
           <div className="mt-1.5">
-            <Source problem={newest} />
+            <ProblemSource source={newest} />
           </div>
           <div className="mt-4">
-            <Explanation problem={newest} size="body" />
+            <ProblemExplanation
+              id={newest.key}
+              body={newest.body}
+              size="body"
+            />
           </div>
         </section>
       )}

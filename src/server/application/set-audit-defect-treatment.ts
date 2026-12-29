@@ -65,14 +65,24 @@ export function createSetAuditDefectTreatment(deps: {
       : null;
   }
 
+  // 監査の後に、プロダクトから外れたリポジトリは選べない。空にして、人に選ばせる。
+  function repositoryOf({ product, repository }: AuditDefect): string | null {
+    const registered =
+      product === null
+        ? []
+        : (deps.products.findById(product.id)?.repositories ?? []);
+    return registered.some(({ fullName }) => fullName === repository)
+      ? repository
+      : null;
+  }
+
   function accept(defect: AuditDefect): SetAuditDefectTreatmentResult {
     // 決まりに合うかを、書く前に確かめる。合わなければ、扱いも変えない。
     const fields = assembler.validate({
       ...auditDefectDraft(defect),
       kind: "bug",
       productId: defect.product?.id ?? null,
-      // プロダクトのないタスクは、リポジトリを持てない。
-      repository: defect.product === null ? null : defect.repository,
+      repository: repositoryOf(defect),
       causedBy: causeOf(defect.originId),
     });
     if (!fields.ok) {

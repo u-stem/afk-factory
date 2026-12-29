@@ -1,5 +1,5 @@
 /**
- * 提案の詳細で、タスクにするか見送るかを決める動きを確かめる。
+ * 提案と、監査が見つけた不具合の詳細で、タスクにするか見送るかを決める動きを確かめる。
  *
  * 決めると一覧へ戻り、次の案へフォーカスが移ることと、トーストから取り消せることと、作ったタスクを開けることを確かめる。
  * 案の扱いをサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
@@ -20,6 +20,8 @@ const REPEATED = "頼まれていない整形を、差分から外させる";
 const REPEATED_FIRST = "PR の本文に、変更の理由を書かせる";
 const DISMISSED = "登録の前の確かめで、受け入れ条件を聞き返させる";
 const AGAIN = "検証の失敗を、入力待ちの前に直させる";
+
+const DEFECT = "支払い方法を変えた直後に注文すると、前の支払い方法で請求される";
 
 const row = (page: Page, name: string) => page.getByRole("link", { name });
 const list = (page: Page) =>
@@ -126,7 +128,7 @@ test("a proposal opened directly goes to the list, and one that was let go comes
 
   await expect(list(page)).toBeFocused();
   await expect(page.getByText("提案 #4 を一覧に戻しました")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^見送った 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^見送った 2/ })).toBeVisible();
 });
 
 test("a decision that the server refuses stays on the page and says so", async ({
@@ -148,4 +150,37 @@ test("a decision that the server refuses stays on the page and says so", async (
   ).toBeVisible();
   await expect(page).toHaveURL(/\/proposals\/2$/);
   await expect(dismiss).toBeFocused();
+});
+
+test("a defect becomes a task at once, without a place named in the settings", async ({
+  factory,
+  page,
+}) => {
+  await openFromList(page, factory.url, DEFECT);
+
+  await page.getByRole("button", { name: "タスクにする" }).press("Enter");
+  await expect(list(page)).toBeVisible();
+  await expect(row(page, DEFECT)).toBeHidden();
+
+  await expect(
+    page.getByText(/^不具合 #3 を AFK-\d+ にしました$/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "開く" }).press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: DEFECT }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("はじめに、今のコードでも起きるかを確かめてください。"),
+  ).toBeVisible();
+});
+
+test("letting go of a defect can be undone", async ({ factory, page }) => {
+  await openFromList(page, factory.url, DEFECT);
+
+  await page.getByRole("button", { name: "見送る" }).press("Enter");
+  await expect(page.getByText("不具合 #3 を見送りました")).toBeVisible();
+  await expect(row(page, DEFECT)).toBeHidden();
+  await page.getByRole("button", { name: "元に戻す" }).press("Enter");
+
+  await expect(row(page, DEFECT)).toBeFocused();
 });

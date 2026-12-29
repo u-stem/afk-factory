@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 
 import { PageActionButtons } from "@/client/components/page-action-buttons";
-import type { ProposalActionControl } from "@/client/features/proposals/hooks/use-proposal-actions";
+import type { TreatmentActionControl } from "@/client/features/proposals/hooks/use-treatment-actions";
 import {
   PROPOSAL_ACTION_LABELS,
   type ProposalAction,
@@ -20,7 +20,7 @@ export const PROPOSAL_ACTION_ICONS = {
 } as const satisfies Record<ProposalAction, LucideIcon>;
 
 /**
- * 提案の詳細の、操作のボタンの並び。
+ * 提案と不具合の詳細の、操作のボタンの並び。
  *
  * @param props.actions 操作。先頭が、主な操作である。
  * @param props.floating 下に浮かせるか。
@@ -31,7 +31,7 @@ export function ProposalActionButtons({
   floating = false,
 }: {
   actions: readonly ProposalAction[];
-  control: ProposalActionControl;
+  control: TreatmentActionControl;
   floating?: boolean;
 }) {
   return (

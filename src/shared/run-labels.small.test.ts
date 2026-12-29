@@ -2024,9 +2024,7 @@ describe("doneReasonText", () => {
   test("tells that the factory recorded the findings of an audit and finished it", () => {
     expect(
       doneReasonText({ status: "done", doneReason: "audit_recorded" }),
-    ).toBe(
-      "ファクトリー側の指摘だけだったので、提案に記録して、ファクトリーが完了にしました。",
-    );
+    ).toBe("見つかった問題を記録して、ファクトリーが完了にしました。");
   });
 
   test("is made of the shared texts of the pull request", () => {
@@ -2043,7 +2041,7 @@ describe("doneReasonText", () => {
       "指摘がなかったので完了にしました。",
       "軽い直しだけだったので、直した後の再レビューを省いて完了にしました。",
       "問題なしだったので、ファクトリーが完了にしました。",
-      "ファクトリー側の指摘だけだったので、提案に記録して、ファクトリーが完了にしました。",
+      "見つかった問題を記録して、ファクトリーが完了にしました。",
     ]);
   });
 

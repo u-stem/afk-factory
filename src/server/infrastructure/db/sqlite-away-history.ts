@@ -28,6 +28,7 @@ import {
 } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  auditDefects,
   auditProposals,
   runs,
   scheduledCheckResults,
@@ -246,6 +247,20 @@ export function createSqliteAwayHistory(
             eq(auditProposals.treatment, "open"),
             gte(auditProposals.createdAt, since),
             lte(auditProposals.createdAt, until),
+          ),
+        )
+        .all().length;
+    },
+
+    openDefectCount(since, until) {
+      return db
+        .select({ number: auditDefects.number })
+        .from(auditDefects)
+        .where(
+          and(
+            eq(auditDefects.treatment, "open"),
+            gte(auditDefects.createdAt, since),
+            lte(auditDefects.createdAt, until),
           ),
         )
         .all().length;

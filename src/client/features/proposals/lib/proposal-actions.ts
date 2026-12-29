@@ -2,11 +2,11 @@ import type { ProposalSectionId } from "@/client/features/proposals/lib/proposal
 import { workItemRef } from "@/shared/work-item-ref";
 
 /**
- * 提案の詳細で選べる操作。
+ * 提案と不具合の詳細で選べる操作。
  *
- * - `make`: 案からタスクを作る
- * - `dismiss`: 案を見送る
- * - `reopen`: 見送った案を、一覧に戻す
+ * - `make`: タスクを作る
+ * - `dismiss`: 見送る
+ * - `reopen`: 見送ったものを、一覧に戻す
  */
 export type ProposalAction = "make" | "dismiss" | "reopen";
 
@@ -27,11 +27,11 @@ export const PROPOSAL_ACTION_KEYWORDS: Readonly<
 };
 
 /**
- * 案で選べる操作を決める。先頭が、主な操作である。
+ * 案か不具合で選べる操作を決める。先頭が、主な操作である。
  *
- * タスクにした案では、そのタスクが進んでいるか、直し終えているので、もう1つ作る操作は出さない。
+ * タスクにしたものでは、そのタスクが進んでいるか、直し終えているので、もう1つ作る操作は出さない。
  *
- * @param section 案を置く区切り。
+ * @param section 一覧で置く区切り。
  */
 export function actionsOf(
   section: ProposalSectionId,
@@ -40,37 +40,55 @@ export function actionsOf(
   return ["make", section === "dismissed" ? "reopen" : "dismiss"];
 }
 
+/** 決めたものの呼び名。 */
+export type DecidedNoun = "提案" | "不具合";
+
 /**
- * 案を見送ったときに、トーストで知らせる文。
+ * 案か不具合の、画面での呼び方。題の上と、トーストが使う。
  *
- * @param number 案の番号。
+ * @param noun どちらか。
+ * @param number 案か不具合の番号。
  */
-export function dismissedText(number: number): string {
-  return `提案 #${number} を見送りました`;
+export function decidedName(noun: DecidedNoun, number: number): string {
+  return `${noun} #${number}`;
 }
 
 /**
- * 見送った案を一覧に戻したときに、トーストで知らせる文。
+ * 見送ったときに、トーストで知らせる文。
  *
- * @param number 案の番号。
+ * @param name 決めたものの呼び方(`decidedName`)。
  */
-export function reopenedText(number: number): string {
-  return `提案 #${number} を一覧に戻しました`;
+export function dismissedText(name: string): string {
+  return `${name} を見送りました`;
 }
 
 /**
- * 案からタスクを作ったときに、トーストで知らせる文。
+ * 見送ったものを一覧に戻したときに、トーストで知らせる文。
  *
- * @param number 案の番号。
+ * @param name 決めたものの呼び方(`decidedName`)。
+ */
+export function reopenedText(name: string): string {
+  return `${name} を一覧に戻しました`;
+}
+
+/**
+ * タスクを作ったときに、トーストで知らせる文。
+ *
+ * @param name 決めたものの呼び方(`decidedName`)。
  * @param itemNumber 作ったタスクの番号。
  */
-export function madeText(number: number, itemNumber: number): string {
-  return `提案 #${number} を ${workItemRef(itemNumber)} にしました`;
+export function madeText(name: string, itemNumber: number): string {
+  return `${name} を ${workItemRef(itemNumber)} にしました`;
 }
 
-/** 案の扱いを変えられなかったときに、エラーのトーストで知らせる文。 */
-export const DECISION_FAILURE_TEXT =
-  "提案を変えられませんでした。もう一度お試しください。";
+/**
+ * 扱いを変えられなかったときに、エラーのトーストで知らせる文。
+ *
+ * @param noun どちらか。
+ */
+export function decisionFailureText(noun: DecidedNoun): string {
+  return `${noun}を変えられませんでした。もう一度お試しください。`;
+}
 
 /** タスクの下書きを作れなかったときに、エラーのトーストで知らせる文。 */
 export const DRAFT_FAILURE_TEXT =

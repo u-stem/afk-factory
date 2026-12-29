@@ -183,6 +183,14 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
         note: `${notice.from} → ${notice.to}`,
         target: "settings",
       };
+    case "defect":
+      return {
+        key: "defect",
+        kind: "defect",
+        title: `監査が不具合を${notice.count}件見つけました`,
+        note: undefined,
+        target: "proposals",
+      };
     case "proposal":
       return {
         key: "proposal",

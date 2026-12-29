@@ -24,7 +24,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 分ける案のある設計を人が承認すると、一時停止からサブタスクの完了待ち(`awaiting_children`)へ移る(`design_split`)。
 // サブタスクの完了待ちから完了へは、サブタスクがすべて完了したときに、ファクトリーが移す(`children_done`)。サブタスクの完了待ちから中止へは、人が中止するときに移る。
 // 「問題なし」の監査は、結果を残した実行が終わるときに、進行中から完了へ直に移す(`audit_clean`)。確認待ちを通らない。
-// ファクトリーの側だけの指摘を、すべて提案に記録した監査も、同じく直に移す(`audit_recorded`)。
+// 指摘をすべて記録した監査も、同じく直に移す(`audit_recorded`)。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
@@ -164,7 +164,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `review_clean` は、レビューのタスクの確認待ちから完了へ、ファクトリーが移したとき。レビューが何も見つけず、GitHub に書き終えている。人の `confirmed` と、見分けるための理由である。
  * `review_nits_fixed` は、レビューのタスクの確認待ちから完了へ、ファクトリーが移したとき。直しが軽かったので、修正の後の再レビューを省いている(`canSkipFixRereview`)。名前は、指摘が `nits` だけのときに省いていた頃のもので、保存した値なので変えない。
  * `audit_clean` は、「問題なし」の監査(追加元が `audit` の調査のタスク)を、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。人の `confirmed` と、見分けるための理由である。
- * `audit_recorded` は、ファクトリーの側だけの指摘を持つ監査(追加元が `audit` の調査のタスク)を、指摘のすべてを提案に記録して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
+ * `audit_recorded` は、指摘のある監査(追加元が `audit` の調査のタスク)を、指摘のすべてを提案と不具合の一覧に記録して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   actionsOf,
+  decidedName,
+  decisionFailureText,
   dismissedText,
   madeText,
   PROPOSAL_ACTION_LABELS,
@@ -9,7 +11,7 @@ import {
 } from "@/client/features/proposals/lib/proposal-actions";
 
 describe("actionsOf", () => {
-  test.each(["critical", "again", "repeated", "once"] as const)(
+  test.each(["defects", "critical", "again", "repeated", "once"] as const)(
     "offers to make a task or to let go of a proposal in %s",
     (section) => {
       expect(actionsOf(section)).toEqual(["make", "dismiss"]);
@@ -34,9 +36,14 @@ test("names the actions", () => {
 });
 
 test.each([
-  [dismissedText(13), "提案 #13 を見送りました"],
-  [reopenedText(13), "提案 #13 を一覧に戻しました"],
-  [madeText(13, 94), "提案 #13 を AFK-94 にしました"],
+  [dismissedText("提案 #13"), "提案 #13 を見送りました"],
+  [reopenedText("提案 #13"), "提案 #13 を一覧に戻しました"],
+  [madeText("不具合 #13", 94), "不具合 #13 を AFK-94 にしました"],
+  [decidedName("不具合", 13), "不具合 #13"],
+  [
+    decisionFailureText("不具合"),
+    "不具合を変えられませんでした。もう一度お試しください。",
+  ],
 ])("says %p", (text, expected) => {
   expect(text).toBe(expected);
 });

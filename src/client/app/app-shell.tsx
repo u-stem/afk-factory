@@ -397,7 +397,7 @@ export function AppShell() {
               pageProductId={pageProductId}
               setups={setups}
             />
-            {/* 提案の詳細の「タスクにする」と、監査の指摘の「不具合のタスクを足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
+            {/* 提案の詳細の「タスクにする」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
             {/* 提案からは、設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
             <SeededAddWorkItemDialog
               destination={liveDestination(

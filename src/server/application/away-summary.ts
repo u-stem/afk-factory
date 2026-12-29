@@ -88,6 +88,11 @@ export type AwayNotice =
       readonly to: string;
     }
   | {
+      readonly kind: "defect";
+      /** 離席の間に監査が見つけて、扱いが決まっていない不具合の数。 */
+      readonly count: number;
+    }
+  | {
       readonly kind: "proposal";
       /** 離席の間にできて、扱いが決まっていない提案の数。 */
       readonly count: number;
@@ -556,6 +561,10 @@ export function createAwayReader(deps: {
           ? []
           : rowsOf(item, candidate.at, names, current.problems);
       });
+      const defects = attempt(
+        () => deps.history.openDefectCount(period.startedAt, end.endedAt),
+        0,
+      );
       const proposals = attempt(
         () => deps.history.openProposalCount(period.startedAt, end.endedAt),
         0,
@@ -575,6 +584,7 @@ export function createAwayReader(deps: {
           ...(from !== null && to !== null && from !== to
             ? [{ kind: "update" as const, from, to }]
             : []),
+          ...(defects > 0 ? [{ kind: "defect" as const, count: defects }] : []),
           ...(proposals > 0
             ? [{ kind: "proposal" as const, count: proposals }]
             : []),
