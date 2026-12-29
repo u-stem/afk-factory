@@ -301,7 +301,7 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
  * PR 前のレビューの記録から、見た観点を取り出す。監査の指摘を、見させたかで分けるのに使う。
  *
  * @param record 数える1件。
- * @returns 見た観点(`aspectsReadOf`)。読み戻せない記録は null。見送ったか終えられなかったレビューは、どの観点も見終えていないので undefined。
+ * @returns 見た観点(`aspectsReadOf`)。終えられなかったか、読み戻せないレビューは、何を見たかを言えないので null。見送ったレビューは、始めていないので undefined。
  */
 export function aspectsReadBeforePullRequest(
   record: PrePrReviewRecord,
@@ -309,7 +309,7 @@ export function aspectsReadBeforePullRequest(
   if (record.outcome === "reviewed") {
     return record.aspectReading?.aspects ?? null;
   }
-  return record.reason === "unreadable_record" ? null : undefined;
+  return record.outcome === "failed" ? null : undefined;
 }
 
 /**

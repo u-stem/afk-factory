@@ -39,9 +39,11 @@ export type AuditReading = {
   }[];
   /**
    * 見直した PR の、PR 前と PR 後のレビューごとの、見た観点。終えられなかった読み手の観点は、入らない。
-   * null は、何を見たかを言えないレビューである(観点の記録がないか、指摘について何も言えないか、記録が残っていない)。
+   * null は、何を見たかを言えないレビューである(観点の記録がないか、指摘について何も言えないか、報告を残さずに終えたか、記録が残っていない)。
    */
   readonly reviews: readonly AspectReading["aspects"][];
+  /** PR 前のレビューが、読み手に割り振った観点。読み終えたかは問わない。同じ観点が重なることがある。 */
+  readonly picked: readonly ReviewAspect[];
 };
 
 /** 観点ごとの数字の計算に使うもの。 */
@@ -84,7 +86,7 @@ type AuditCoverage = {
     /** `findings` のうち、レビューが防げたと監査が答えた数。ほかは、実装や修正など、別の段の問題である。レビューが見つけたのに直されなかった問題も、混ざりうる。 */
     readonly missed: number;
   };
-  /** レビューの観点の記録がそろっていて、どれもその観点を見ていなかった。 */
+  /** レビューの観点の記録がそろっていて、どれもその観点を選んでいなかった。 */
   readonly notAsked: AuditCoverageCounts;
   /** どちらとも言えない。 */
   readonly unknown: AuditCoverageCounts;
@@ -159,15 +161,20 @@ function countAuditFindings(
 }
 
 // レビューにその観点を見させたか。見たレビューが1つでもあれば、ほかのレビューの記録がなくても、見させたと言える。
-// レビューが1つもない PR は、見させていないとは言わない。観点の選び方の漏れではないためである。
+// 次の PR は、見させていないとは言わない。観点の選び方の漏れではないか、漏れだと言えないためである。
+// - レビューが1つもない
+// - 何を見たかを言えないレビューがある
+// - その観点を選んだのに、読み手が終えられなかったか、起こせなかった
 function coverageKeyOf(
-  { reviews }: AuditReading,
+  { reviews, picked }: AuditReading,
   aspect: ReviewAspect,
 ): keyof AuditCoverage {
   if (reviews.some((aspects) => aspects?.includes(aspect) === true)) {
     return "asked";
   }
-  return reviews.length === 0 || reviews.includes(null)
+  return reviews.length === 0 ||
+    reviews.includes(null) ||
+    picked.includes(aspect)
     ? "unknown"
     : "notAsked";
 }

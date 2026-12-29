@@ -3581,17 +3581,62 @@ describe("the aspects of the findings of the audits", () => {
       expect(reviews()).toEqual([null, null]);
     });
 
-    test("leaves out the reviews that ended without a report", () => {
+    test("cannot tell what the reviews saw that ended without a report", () => {
       addPre(ORIGIN, { outcome: "failed", reason: "no_report" });
-      addPre(ORIGIN, {
-        headSha: "b".repeat(40),
-        outcome: "skipped",
-        reason: "empty_diff",
-      });
       addPullRequest();
       addPost("run-post", CREATED_AT, null);
 
+      expect(reviews()).toEqual([null, null]);
+    });
+
+    test("leaves out a review before the pull request that was skipped", () => {
+      addPre(ORIGIN, { outcome: "skipped", reason: "empty_diff" });
+
       expect(reviews()).toEqual([]);
+    });
+
+    test("has no review for a pull request whose reviews never started", () => {
+      addPullRequest();
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test("reads the aspects that the readers were picked for, finished or not", () => {
+      addRun("run-stopped", "item-origin", CREATED_AT, { result: "failed" });
+      db.update(runs)
+        .set({ continuesRunId: "run-stopped" })
+        .where(eq(runs.id, ORIGIN))
+        .run();
+      const readers = createSqliteReviewReaderRepository(db);
+      readers.plan(
+        { runId: "run-stopped", headSha: "a".repeat(40) },
+        [["acceptance", "impact"]],
+        CREATED_AT,
+      );
+      readers.plan(
+        { runId: ORIGIN, headSha: "a".repeat(40) },
+        [["acceptance", "impact"], ["ui"]],
+        CREATED_AT,
+      );
+
+      expect([...(readAudits()[0]?.picked ?? [])].toSorted()).toEqual([
+        "acceptance",
+        "acceptance",
+        "impact",
+        "impact",
+        "ui",
+      ]);
+    });
+
+    test("leaves out the readers of another pull request", () => {
+      addRun("run-other", "item-origin", CREATED_AT, { result: "failed" });
+      createSqliteReviewReaderRepository(db).plan(
+        { runId: "run-other", headSha: "a".repeat(40) },
+        [["ui"]],
+        CREATED_AT,
+      );
+
+      expect(readAudits()[0]?.picked).toEqual([]);
     });
 
     test("reads the reviews before the pull request from the stopped runs that it continues", () => {

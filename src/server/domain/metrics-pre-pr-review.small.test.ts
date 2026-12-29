@@ -549,9 +549,9 @@ describe("aspectsReadBeforePullRequest", () => {
       null,
     ],
     [
-      "nothing for a review that did not finish",
+      "no answer for a review that did not finish",
       { outcome: "failed", reason: "time_cap" },
-      undefined,
+      null,
     ],
     [
       "nothing for a review that was skipped",

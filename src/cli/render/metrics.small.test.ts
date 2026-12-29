@@ -1304,8 +1304,9 @@ describe("renderMetrics by the coverage of the audits", () => {
   test("tells which columns are pull requests and which are findings", () => {
     const lines = renderMetrics(metrics(), PERIOD, PLAIN);
 
-    expect(blockOf(lines, NOTE).slice(0, 2)).toEqual([
+    expect(blockOf(lines, NOTE).slice(0, 3)).toEqual([
       "  「対象 PR」は監査した PR のうち、その観点をレビューで見た PR の数です。",
+      "  「対象 PR」と「対象外 PR」に入らない PR は、見たか分からない PR です。",
       "  「指摘」「見落とし」「不明」は監査の指摘の数です。",
     ]);
   });

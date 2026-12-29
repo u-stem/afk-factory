@@ -42,6 +42,7 @@ function audit(
     | readonly [AuditFindingAspect, AuditPreventableStage | null]
   )[],
   reviews: AuditReading["reviews"] = [],
+  picked: AuditReading["picked"] = [],
 ): AuditReading {
   return {
     findings: findings.map((one) =>
@@ -50,6 +51,7 @@ function audit(
         : { aspect: one[0], stage: one[1] },
     ),
     reviews,
+    picked,
   };
 }
 
@@ -148,6 +150,24 @@ describe("the coverage of the audits", () => {
       notAsked: { pullRequests: 0, findings: 0 },
       unknown: { pullRequests: 1, findings: 1 },
     });
+  });
+
+  // 観点は正しく選ばれていて、読み手が終えられなかっただけなので、選び方の漏れに数えない。
+  test("puts a finding under unknown when its aspect was picked and no review read it to the end", () => {
+    expect(
+      coverageOf(audit(["ui"], [["impact"]], ["impact", "ui"])).ui,
+    ).toEqual({
+      asked: { pullRequests: 0, findings: 0, missed: 0 },
+      notAsked: { pullRequests: 0, findings: 0 },
+      unknown: { pullRequests: 1, findings: 1 },
+    });
+  });
+
+  test("puts a finding under asked when a later review read the aspect that was left unread", () => {
+    expect(
+      coverageOf(audit(["ui"], [["impact"], ["ui"]], ["impact", "ui"])).ui.asked
+        .findings,
+    ).toBe(1);
   });
 
   test("puts a finding under asked though another review has no record", () => {

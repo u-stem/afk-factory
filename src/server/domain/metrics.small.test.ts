@@ -1550,8 +1550,9 @@ describe("computeMetrics by the aspect", () => {
             { aspect: null, stage: null },
           ],
           reviews: [["impact"]],
+          picked: [],
         },
-        { findings: [], reviews: [] },
+        { findings: [], reviews: [], picked: [] },
       ],
       droppedAspects: [["impact"]],
     });
