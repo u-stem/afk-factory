@@ -54,8 +54,8 @@ describe("nameSaveFailureErrors", () => {
 
   test.each([
     ["not_found", "このプロダクトは見つかりません。"],
-    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
-    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["network", "サーバーに接続できませんでした。もう一度試してください。"],
+    ["server", "サーバーでエラーが起きました。もう一度試してください。"],
   ] as const)(
     "puts a failure that belongs to no field near the save action (%s)",
     (reason, message) => {
@@ -80,28 +80,28 @@ describe("describeRepositoryError", () => {
     [
       "extension",
       "registered_as_extension",
-      "このリポジトリは拡張リポジトリに結んであるため登録できません。",
+      "このリポジトリは拡張リポジトリに設定されているため登録できません。",
     ],
     ["bad body", "invalid_type", "入力の形式が正しくありません。"],
     [
       "no login",
       "gh_unauthenticated",
-      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度試してください。",
     ],
     [
       "token",
       "gh_token_rejected",
-      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてからもう一度お試しください。",
+      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確認してからもう一度試してください。",
     ],
     ["missing gh", "gh_missing", "gh が見つかりません。"],
     ["timeout", "gh_timeout", "GitHub に問い合わせられません（時間切れ）。"],
-    ["network", "gh_network", "GitHub につながりません。"],
+    ["network", "gh_network", "GitHub に接続できません。"],
     [
       "rate limit",
       "gh_rate_limited",
       "GitHub への問い合わせの回数が上限に達しました。",
     ],
-    ["unexpected", "gh_unexpected", "GitHub の答えを読めませんでした。"],
+    ["unexpected", "gh_unexpected", "GitHub の応答を読み取れませんでした。"],
   ] as const)("describes the error (%s)", (_case, code, message) => {
     expect(describeRepositoryError({ field: "repository", code })).toBe(
       message,
@@ -117,12 +117,12 @@ describe("repositorySaveErrors", () => {
         reason: "unavailable",
         errors: [{ field: "repository", code: "gh_network" }],
       }).fields.repository,
-    ).toBe("GitHub につながりません。");
+    ).toBe("GitHub に接続できません。");
   });
 
   test("puts a connection failure on the form", () => {
     expect(repositorySaveErrors({ ok: false, reason: "network" }).form).toBe(
-      "サーバーに接続できませんでした。もう一度お試しください。",
+      "サーバーに接続できませんでした。もう一度試してください。",
     );
   });
 });
@@ -137,7 +137,7 @@ describe("candidateListMessage", () => {
     [
       "server",
       { ok: false, reason: "server" },
-      "サーバーでエラーが起きました。もう一度お試しください。",
+      "サーバーでエラーが起きました。もう一度試してください。",
     ],
   ] as const)(
     "describes why the list could not be read (%s)",
@@ -152,12 +152,12 @@ describe("describeExtensionError", () => {
     [
       "work repository",
       "registered_as_work_repository",
-      "このリポジトリは作業するリポジトリに登録してあるため結べません。",
+      "このリポジトリは作業するリポジトリに登録されているため設定できません。",
     ],
     ["not found", "not_found", "リポジトリが見つかりません。"],
     ["no push", "no_push", "リポジトリに push できません。"],
     ["bad body", "invalid_type", "入力の形式が正しくありません。"],
-    ["gh", "gh_network", "GitHub につながりません。"],
+    ["gh", "gh_network", "GitHub に接続できません。"],
   ] as const)("describes the error (%s)", (_case, code, message) => {
     expect(describeExtensionError({ field: "extension", code })).toBe(message);
   });
@@ -171,7 +171,9 @@ describe("extensionSaveErrors", () => {
         reason: "invalid",
         errors: [{ field: "extension", code: "registered_as_work_repository" }],
       }).fields.extension,
-    ).toBe("このリポジトリは作業するリポジトリに登録してあるため結べません。");
+    ).toBe(
+      "このリポジトリは作業するリポジトリに登録されているため設定できません。",
+    );
   });
 
   test("puts a gh failure under the extension field", () => {
@@ -181,12 +183,12 @@ describe("extensionSaveErrors", () => {
         reason: "unavailable",
         errors: [{ field: "extension", code: "gh_network" }],
       }).fields.extension,
-    ).toBe("GitHub につながりません。");
+    ).toBe("GitHub に接続できません。");
   });
 
   test("puts a connection failure on the form", () => {
     expect(extensionSaveErrors({ ok: false, reason: "network" }).form).toBe(
-      "サーバーに接続できませんでした。もう一度お試しください。",
+      "サーバーに接続できませんでした。もう一度試してください。",
     );
   });
 });
@@ -220,8 +222,8 @@ describe("issueLabelFailureMessages", () => {
 
   test.each([
     ["not_found", "このプロダクトは見つかりません。"],
-    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
-    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["network", "サーバーに接続できませんでした。もう一度試してください。"],
+    ["server", "サーバーでエラーが起きました。もう一度試してください。"],
   ] as const)(
     "puts a failure that belongs to no field near the save action (%s)",
     (reason, message) => {
@@ -248,7 +250,7 @@ describe("nameSaveFailureMessages", () => {
 
     expect(messages).toEqual({
       field: undefined,
-      form: "サーバーに接続できませんでした。もう一度お試しください。",
+      form: "サーバーに接続できませんでした。もう一度試してください。",
     });
   });
 });

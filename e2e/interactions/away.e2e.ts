@@ -112,7 +112,7 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   await page.getByRole("button", { name: "離席する" }).click();
   await expect(veil).toBeVisible();
   await expect(
-    veil.getByText("自動進行を入れました。戻ると切になります。"),
+    veil.getByText("自動進行を有効にしました。戻ると無効になります。"),
   ).toBeVisible();
   expect(await autoRunOf(factory.url)).toBe(true);
 

@@ -231,7 +231,7 @@ export function notifyOutdatedScreen(
   reload: () => void,
   onDismiss: () => void,
 ): string | number {
-  return toast(<ClampedText text="新しい版になりました" />, {
+  return toast(<ClampedText text="新しいバージョンに更新されました" />, {
     duration: Infinity,
     closeButton: true,
     action: { label: "読み込み直す", onClick: reload },

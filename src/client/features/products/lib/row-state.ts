@@ -7,7 +7,7 @@ import { repositoryBlockerTitle } from "@/client/features/products/lib/repositor
  * 初期設定のタスクが、設定のファイルを足す(docs/factory/pipeline.md の「初期設定の実行」)。
  */
 export const CONFIG_MISSING_TEXT =
-  "設定のファイルがないので「初期設定」のタスクで足せます";
+  "設定のファイルがないので「初期設定」のタスクで追加できます";
 
 /**
  * 設定のファイルを足す初期設定のタスクが、もう終わっていないときの、1行の小さな文。
@@ -15,7 +15,7 @@ export const CONFIG_MISSING_TEXT =
  * 動詞は、追加のダイアログの「このリポジトリの初期設定がもう進んでいます。」と揃える。
  */
 export const CONFIG_SETUP_IN_PROGRESS_TEXT =
-  "設定のファイルを足す「初期設定」のタスクが進んでいます";
+  "設定のファイルを追加する「初期設定」のタスクが進んでいます";
 
 /**
  * 設定のファイルがないと分かっているリポジトリの行に出す、1行の小さな文を選ぶ。

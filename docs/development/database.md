@@ -2086,7 +2086,7 @@
 | `reads_unknown`      | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
 | `changes`            | text    | 準備で決めた、PR の変更の範囲の JSON 文字列。NULL なら、決められなかったか、書く前             |
 | `diff_read_files`    | text    | 差分を終わりまで返したファイルのパスの JSON 配列。NOT NULL。既定値 `[]`                        |
-| `draft_policy`       | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`    |
+| `draft_policy`       | text    | 準備のときの、レビューの投稿方法の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`  |
 | `post_requested_at`  | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
 | `created_at`         | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
 
@@ -2902,7 +2902,7 @@
 | `issue_intake`                   | integer | Issue からタスクを足すか。NOT NULL。0 か 1。既定値 0                                       |
 | `pull_request_review`            | integer | PR をレビューのタスクとして足すか。NOT NULL。0 か 1。既定値 0                              |
 | `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                               |
-| `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`                       |
+| `review_draft`                   | text    | レビューの投稿方法。NOT NULL。`all`、`others`、`none`。既定値 `others`                     |
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元のタスクに渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0              |
 | `merged_audit`                   | integer | マージした PR を、監査の調査のタスクとして足すか。NOT NULL。0 か 1。既定値 0               |

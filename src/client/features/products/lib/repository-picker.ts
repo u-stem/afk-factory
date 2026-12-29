@@ -33,7 +33,7 @@ export type PickerPurpose = "work" | "extension";
 // 候補がすべて使い済みのときの、使い道ごとの文。
 const ALL_TAKEN_TEXTS: Record<PickerPurpose, string> = {
   work: "push できるリポジトリはすべて登録済みです。",
-  extension: "ほかに結べるリポジトリはありません。",
+  extension: "ほかに設定できるリポジトリはありません。",
 };
 
 /** 一覧の中に出すもの。 */
@@ -209,7 +209,7 @@ export function addedAnnouncement(
  *
  * @param githubId 結ぶ API に送ったリポジトリの ID。
  * @param extension 読み直したプロダクトの拡張リポジトリ。結んでいなければ null。
- * @returns 送った ID のものを結んでいれば `<owner/name> を拡張リポジトリに結びました。`。別のタブで替えられるなどして、違えば名前を省いた文。
+ * @returns 送った ID のものを結んでいれば `<owner/name> を拡張リポジトリに設定しました。`。別のタブで替えられるなどして、違えば名前を省いた文。
  */
 export function extensionBoundAnnouncement(
   githubId: string,
@@ -217,5 +217,5 @@ export function extensionBoundAnnouncement(
 ): string {
   return extension?.githubId === githubId
     ? extensionBoundMessage(extension.fullName)
-    : "拡張リポジトリを結びました。";
+    : "拡張リポジトリを設定しました。";
 }

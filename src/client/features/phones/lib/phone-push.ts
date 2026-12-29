@@ -225,17 +225,17 @@ export function createPhonePushSwitch({
 /** 入れられなかった理由を伝える文。 */
 export const TURN_ON_FAILURE_TEXTS = {
   blocked:
-    "通知が許可されていません。端末の設定の「通知」で AFK Factory を許可してから、もう一度お試しください。",
+    "通知が許可されていません。端末の設定の「通知」で AFK Factory を許可してから、もう一度試してください。",
   undelivered:
-    "Apple に通知を渡せませんでした。時間をおいてから、もう一度お試しください。",
+    "Apple に通知を渡せませんでした。時間をおいてから、もう一度試してください。",
   refused: "このブラウザの通知には対応していません。",
-  failed: "通知の受け取りを作れませんでした。もう一度お試しください。",
-  unreachable: "Mac につながりませんでした。もう一度お試しください。",
+  failed: "通知の受け取りを作れませんでした。もう一度試してください。",
+  unreachable: "Mac に接続できませんでした。もう一度試してください。",
 } as const satisfies Record<TurnOnFailure, string>;
 
 /** 開いたときに、受け取りを作り直せず、切に戻したことを伝える文。 */
 export const PUSH_LOST_TEXT =
-  "このデバイスの通知が切れました。設定でもう一度入れてください。";
+  "このデバイスの通知が無効になりました。設定でもう一度有効にしてください。";
 
 /**
  * このデバイスで、今は通知を入れられない理由の文を決める。
@@ -253,7 +253,7 @@ export function pushUnavailableReason(device: {
 }): string | undefined {
   if (!device.supported) {
     return device.apple
-      ? "iOS 16.4 以降で、ホーム画面に足したアプリから開くと、入れられます。"
+      ? "iOS 16.4 以降で、ホーム画面に追加したアプリから開くと、有効にできます。"
       : "このブラウザは通知に対応していません。";
   }
   return device.permission === "denied"

@@ -419,7 +419,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/pull-requests.md",
-    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から足せる数」`,
+    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から追加できる数」`,
   ],
   [
     "docs/guide/pull-requests.md",
@@ -492,7 +492,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/issues.md",
-    `初めは${issueOpenItems}件で、設定の「Issue から足せる数」`,
+    `初めは${issueOpenItems}件で、設定の「Issue から追加できる数」`,
   ],
   [
     "docs/guide/issues.md",
@@ -573,7 +573,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // MCP の入口から足せる、終わっていないタスクの上限(`MCP_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/mcp.md",
-    `初めは${openItems}件で、設定の「上限」の「MCP から足せる数」`,
+    `初めは${openItems}件で、設定の「上限」の「MCP から追加できる数」`,
   ],
   [
     "docs/factory/limits.md",
@@ -583,13 +583,13 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // Issue から足せる、終わっていないタスクの上限(`ISSUE_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/issues.md",
-    `初めは${issueOpenItems}件で、設定の「Issue から足せる数」`,
+    `初めは${issueOpenItems}件で、設定の「Issue から追加できる数」`,
   ],
 
   // 回数と件数の上限の、初めの値(`count-limits.ts`)
   [
     "docs/reference/pull-request-reviews.md",
-    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から足せる数」`,
+    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から追加できる数」`,
   ],
   [
     "docs/reference/pull-request-reviews.md",

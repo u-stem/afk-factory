@@ -146,7 +146,7 @@ test("a decision that the server refuses stays on the page and says so", async (
   await dismiss.press("Enter");
 
   await expect(
-    page.getByText("提案を変えられませんでした。もう一度お試しください。"),
+    page.getByText("提案を変えられませんでした。もう一度試してください。"),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/proposals\/2$/);
   await expect(dismiss).toBeFocused();

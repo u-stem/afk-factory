@@ -381,8 +381,8 @@ describe("movedAnnouncement", () => {
 describe("reorderFailureMessage", () => {
   test.each([
     ["conflict", "一覧が変わっていたため並べ替えを保存できませんでした。"],
-    ["network", "並べ替えを保存できませんでした。もう一度お試しください。"],
-    ["server", "並べ替えを保存できませんでした。もう一度お試しください。"],
+    ["network", "並べ替えを保存できませんでした。もう一度試してください。"],
+    ["server", "並べ替えを保存できませんでした。もう一度試してください。"],
   ] as const)("returns the message for %s", (reason, expected) => {
     expect(reorderFailureMessage(reason)).toBe(expected);
   });

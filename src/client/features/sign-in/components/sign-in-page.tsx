@@ -32,7 +32,7 @@ const MESSAGES: Readonly<
   ],
   unreachable: [
     [plain("サーバーに接続できませんでした。")],
-    [plain("もう一度お試しください。")],
+    [plain("もう一度試してください。")],
   ],
 };
 

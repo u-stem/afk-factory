@@ -11,7 +11,7 @@ import {
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 // 元に戻すのに、通信かサーバーの都合で失敗したときの文。
-const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お試しください。";
+const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度試してください。";
 
 /**
  * プロダクトを消したことを知らせる文(`「<名前>」を削除しました`)。タスクと同じく、名前をかぎ括弧で囲む。
@@ -50,7 +50,7 @@ export function unassignedWorkItemsMessage(workItemCount: number): string {
 
 /** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
 export const PRODUCT_DELETE_FAILED_MESSAGE =
-  "削除できませんでした。もう一度お試しください。";
+  "削除できませんでした。もう一度試してください。";
 
 /**
  * プロダクトを元に戻すのに失敗したときの文。
@@ -104,7 +104,7 @@ export const CHECKS_REMOVED_NOTE = "点検の設定も削除されました。";
 
 /** リポジトリを外すのに失敗したときの文。見つからない(404)ときは、文を出さずに読み直す。 */
 export const REPOSITORY_REMOVE_FAILED_MESSAGE =
-  "外せませんでした。もう一度お試しください。";
+  "外せませんでした。もう一度試してください。";
 
 /**
  * 外したリポジトリを戻すのに失敗したときの文。
@@ -147,7 +147,7 @@ export function canRetryRepositoryRestore(
  * @returns `aria-live` で読み上げる文。
  */
 export function extensionBoundMessage(fullName: string): string {
-  return `${fullName} を拡張リポジトリに結びました。`;
+  return `${fullName} を拡張リポジトリに設定しました。`;
 }
 
 /**
@@ -171,7 +171,7 @@ export function extensionRestoreFailureMessage(
   failure: ExtensionRestoreFailure,
 ): string {
   if (failure.reason === "occupied") {
-    return "別のリポジトリを結んであるので戻せません。";
+    return "別のリポジトリが設定されているので戻せません。";
   }
   if (failure.reason === "invalid" || failure.reason === "unavailable") {
     const [first] = failure.errors;

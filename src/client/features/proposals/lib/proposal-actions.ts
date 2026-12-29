@@ -87,9 +87,9 @@ export function madeText(name: string, itemNumber: number): string {
  * @param noun どちらか。
  */
 export function decisionFailureText(noun: DecidedNoun): string {
-  return `${noun}を変えられませんでした。もう一度お試しください。`;
+  return `${noun}を変えられませんでした。もう一度試してください。`;
 }
 
 /** タスクの下書きを作れなかったときに、エラーのトーストで知らせる文。 */
 export const DRAFT_FAILURE_TEXT =
-  "タスクの下書きを作れませんでした。もう一度お試しください。";
+  "タスクの下書きを作れませんでした。もう一度試してください。";

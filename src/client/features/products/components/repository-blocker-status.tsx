@@ -128,7 +128,7 @@ export function RepositoryBlockerStatus({
                     size="sm"
                     icon={RotateCwIcon}
                     pending={check.pending}
-                    pendingText="確かめ中"
+                    pendingText="確認中"
                     onClick={check.recheck}
                     aria-label={repositoryRecheckLabel(fullName, blocker.kind)}
                     aria-busy={check.checking || undefined}

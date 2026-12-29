@@ -61,7 +61,7 @@ describe("conflictResolutionFailureOf", () => {
       expect(conflictResolutionFailureOf({ ok: false, reason })).toEqual({
         reload: false,
         retry: true,
-        message: "衝突の解消を頼めませんでした。もう一度お試しください。",
+        message: "衝突の解消を頼めませんでした。もう一度試してください。",
       });
     },
   );

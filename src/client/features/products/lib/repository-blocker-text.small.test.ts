@@ -48,7 +48,7 @@ describe("repositoryBlockerGuidance", () => {
   test.each([
     [
       "not_found",
-      "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+      "リポジトリが削除されていないか、gh のログインで見えるかを確認してから、",
     ],
     [
       "owner_outside",
@@ -58,7 +58,7 @@ describe("repositoryBlockerGuidance", () => {
       "no_push",
       "gh のログインのユーザーに書き込みの権限（Write 以上）を付けてから、",
     ],
-    ["archived", "アーカイブを解いてから"],
+    ["archived", "アーカイブを解除してから"],
   ] as const)(
     "tells how to fix the denial and names the button (%s)",
     (reason, lead) => {
@@ -109,13 +109,13 @@ describe("repositoryCheckedAtText", () => {
 
   test("writes the date and the time of the check", () => {
     expect(repositoryCheckedAtText("2026-12-05T00:05:00.000Z", NOW)).toMatch(
-      /^12月\d{1,2}日 \d{1,2}:\d{2} に確かめました$/,
+      /^12月\d{1,2}日 \d{1,2}:\d{2} に確認しました$/,
     );
   });
 
   test("adds the year when the check was made in another year", () => {
     expect(repositoryCheckedAtText("2025-12-05T12:05:00.000Z", NOW)).toMatch(
-      /^2025年12月5日 \d{1,2}:\d{2} に確かめました$/,
+      /^2025年12月5日 \d{1,2}:\d{2} に確認しました$/,
     );
   });
 });
@@ -138,12 +138,12 @@ describe("recheckFailureMessage", () => {
     [
       "no gh login",
       { ok: false, reason: "gh", code: "gh_unauthenticated" },
-      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度試してください。",
     ],
     [
       "network",
       { ok: false, reason: "network" },
-      "サーバーに接続できませんでした。もう一度お試しください。",
+      "サーバーに接続できませんでした。もう一度試してください。",
     ],
   ] as const)(
     "describes why it could not check (%s)",

@@ -211,7 +211,7 @@ describe("githubSyncTooltip", () => {
     ).toEqual([
       "最後の同期: 3分前",
       "同期できなかったものが2件あります",
-      "acme/blog: GitHub につながりません",
+      "acme/blog: GitHub に接続できません",
       "プロダクト「Blog」: ラベルの接頭辞が決まりに合わないので、読んでいません",
     ]);
   });
@@ -237,7 +237,7 @@ describe("githubSyncTooltip", () => {
     const lines = githubSyncTooltip({ ...summary, failures }, false, NOW);
     expect(lines).toHaveLength(2 + TOOLTIP_FAILURE_LIMIT);
     expect(lines.at(-1)).toBe(
-      `acme/r${TOOLTIP_FAILURE_LIMIT - 1}: GitHub につながりません`,
+      `acme/r${TOOLTIP_FAILURE_LIMIT - 1}: GitHub に接続できません`,
     );
   });
 
@@ -252,7 +252,7 @@ describe("githubSyncTooltip", () => {
       "最後の同期: 3分前",
       "新しい作業を止めているので、止めが解けてから同期します",
       "同期できなかったものが1件あります",
-      "acme/blog: GitHub につながりません",
+      "acme/blog: GitHub に接続できません",
     ]);
   });
 });

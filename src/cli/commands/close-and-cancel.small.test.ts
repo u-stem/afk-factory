@@ -133,7 +133,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 更新の準備のため、いまは PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度お試しください。\n",
+      "afkctl: 更新の準備のため、いまは PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度試してください。\n",
     ]);
   });
 

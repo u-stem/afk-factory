@@ -18,7 +18,7 @@ describe("notificationContent", () => {
     ["gh_not_logged_in", "gh にログインしてください", "/"],
     ["leak_scanner_missing", "betterleaks を入れてください", "/"],
     ["gh_missing", "gh が見つかりません", "/"],
-    ["gh_unexpected", "GitHub の答えを読めませんでした", "/"],
+    ["gh_unexpected", "GitHub の応答を読み取れませんでした", "/"],
     [
       "gh_token_rejected",
       "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
@@ -70,7 +70,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title: "PR の確認待ちが2件、入力待ちが1件あるため待っています",
-      body: "PR を確認するか、入力待ちに答えると次のタスクに着手します",
+      body: "PR を確認するか、入力待ちに回答すると次のタスクに着手します",
       tag: "idle:review_backlog",
       url: "/",
     });

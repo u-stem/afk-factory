@@ -78,7 +78,7 @@ export function CreateExtensionDialog({
       }}
       title="拡張リポジトリを作る"
       description={
-        <Phrases text="GitHub に新しいリポジトリを作り、このプロダクトの拡張リポジトリとして結びます。" />
+        <Phrases text="GitHub に新しいリポジトリを作り、このプロダクトの拡張リポジトリに設定します。" />
       }
       {...form.dialogProps}
       onSubmit={() => {

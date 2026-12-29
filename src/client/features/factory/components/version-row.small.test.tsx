@@ -40,9 +40,9 @@ function textOf(html: string): string {
 }
 
 describe("VersionRow", () => {
-  test("names the row 版", () => {
+  test("names the row バージョン", () => {
     expect(render({ commit: COMMIT, tag: "v0.2.0" }, CURRENT)).toContain(
-      ">版</h2>",
+      ">バージョン</h2>",
     );
   });
 
@@ -91,7 +91,7 @@ describe("VersionRow", () => {
   test("puts the action after the sentence", () => {
     expect(
       textOf(render({ commit: COMMIT, tag: "v0.2.0" }, AVAILABLE, "更新する")),
-    ).toBe("版v0.2.0v0.22.0 があります。更新する");
+    ).toBe("バージョンv0.2.0v0.22.0 があります。更新する");
   });
 
   test("writes the reason under the sentence of a failure", () => {
@@ -108,7 +108,7 @@ describe("VersionRow", () => {
     );
 
     expect(textOf(html)).toBe(
-      "版v0.2.0更新できませんでした。実行が進行中です。",
+      "バージョンv0.2.0更新できませんでした。実行が進行中です。",
     );
   });
 

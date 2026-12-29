@@ -240,8 +240,8 @@ describe("the recording choice in the errors", () => {
 
 describe("saveFailureMessage", () => {
   test.each([
-    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
-    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["network", "サーバーに接続できませんでした。もう一度試してください。"],
+    ["server", "サーバーでエラーが起きました。もう一度試してください。"],
     ["not_found", "このタスクは見つかりません。"],
   ] as const)("describes the failure (%s)", (reason, expected) => {
     expect(saveFailureMessage(reason)).toBe(expected);

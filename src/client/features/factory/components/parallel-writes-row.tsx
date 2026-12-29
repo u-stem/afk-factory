@@ -30,7 +30,7 @@ export function ParallelWritesRow({
   const titleId = useId();
   const writes = useFactoryChoice(
     current,
-    "同じリポジトリで書く数を変えられませんでした。もう一度お試しください。",
+    "同じリポジトリで書く数を変えられませんでした。もう一度試してください。",
     (next) => ({ parallelWrites: next }),
   );
 

@@ -33,7 +33,7 @@ import type { AwayView, Factory } from "@/shared/api-types";
 
 // 離席を始められなかったときの、トーストの文。幕は出ない。
 const START_FAILED_TEXT =
-  "離席を始められませんでした。もう一度お試しください。";
+  "離席を始められませんでした。もう一度試してください。";
 
 /** 離席の状態と操作。アプリの枠が1回だけ作り、サイドバーの行、⌘K、離席中の幕で共有する。 */
 export type AwayControl = {

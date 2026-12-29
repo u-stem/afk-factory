@@ -114,7 +114,7 @@
     - MCP の仕様が `X.Y.Z` の形を求めるため、タグがないときも、コミットでなく、この版を載せる
   - `afkctl version`（`afkctl --version` と `-V` は、サーバーを呼ばない）
   - サイドバーの上端（[sidebar.md](../ui/sidebar.md) の「サーバーの版」）
-  - 設定の「全般」の「版」の行（[settings.md](../ui/settings.md) の「版の行」）
+  - 設定の「全般」の「バージョン」の行（[settings.md](../ui/settings.md) の「版の行」）
 
 ## 新しい版の見張り
 
@@ -181,7 +181,7 @@
     - 断らせることも、ない
     - 子のプロセスは、止めるときには止まる
 - 状態は `GET /api/factory` の `update` に出る
-  - 画面の設定の「版」の行が読む（[settings.md](../ui/settings.md) の「版の行」）
+  - 画面の設定の「バージョン」の行が読む（[settings.md](../ui/settings.md) の「版の行」）
   - MCP の入口は返さない
 - 環境変数 `AFK_FACTORY_AFKCTL_PATH` で、動かす `afkctl` を替えられる
   - 値は、実行ファイルの絶対パスである

@@ -104,7 +104,7 @@ test("a refused phone is told, and can ask again", async ({
 }) => {
   const { phone, close } = await startOnBoth(factory, page, browser);
   try {
-    await page.getByRole("button", { name: /を断る$/ }).click();
+    await page.getByRole("button", { name: /を拒否$/ }).click();
     await expect(
       phone.getByRole("heading", { name: "登録できませんでした" }),
     ).toBeVisible();
@@ -112,7 +112,7 @@ test("a refused phone is told, and can ask again", async ({
     await phone.getByRole("button", { name: "もう一度試す" }).click();
     await expect(phone.getByText(/^\d{4}$/)).toBeVisible();
 
-    await page.getByRole("button", { name: "受け付けをやめる" }).click();
+    await page.getByRole("button", { name: "受け付けを終了" }).click();
     await expect(
       phone.getByRole("heading", { name: "登録できませんでした" }),
     ).toBeVisible();

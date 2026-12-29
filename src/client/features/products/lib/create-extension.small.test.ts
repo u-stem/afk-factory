@@ -101,7 +101,7 @@ describe("createPlan", () => {
 
   test("says that the repository is linked to the product", () => {
     expect(createPlan("x")[2]).toEqual([
-      plain("作ったリポジトリをこのプロダクトの拡張リポジトリに結びます。"),
+      plain("作ったリポジトリをこのプロダクトの拡張リポジトリに設定します。"),
     ]);
   });
 });
@@ -131,16 +131,16 @@ describe("describeCreateError", () => {
     ],
     [
       { field: "name", code: "owner_denied" },
-      "この組織かユーザーには作れません。名前と、作る権限を確かめてください。",
+      "この組織かユーザーには作れません。名前と、作成する権限を確認してください。",
     ],
     [
       { field: "name", code: "rejected" },
-      "GitHub が作成を受け付けませんでした。名前と権限を確かめてください。",
+      "GitHub が作成を受け付けませんでした。名前と権限を確認してください。",
     ],
     [{ field: "name", code: "invalid_type" }, "入力の形式が正しくありません。"],
     [
       { field: "name", code: "gh_unauthenticated" },
-      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度試してください。",
     ],
     [
       { field: "name", code: "gh_timeout" },
@@ -172,7 +172,7 @@ describe("createFailureErrors", () => {
         reason: "unavailable",
         errors: [{ field: "name", code: "gh_network" }],
       }).fields.name,
-    ).toBe("GitHub につながりません。");
+    ).toBe("GitHub に接続できません。");
   });
 
   test("says what happened and that nothing was created at the bound", () => {
@@ -180,7 +180,7 @@ describe("createFailureErrors", () => {
       createFailureErrors({ ok: false, reason: "rate_limited", limit: 5 }),
     ).toEqual({
       ...NO_ERRORS,
-      form: "1時間に作れるリポジトリは5個までです。何も作っていません。しばらくしてからもう一度お試しください。",
+      form: "1時間に作れるリポジトリは5個までです。何も作っていません。しばらくしてからもう一度試してください。",
     });
   });
 
@@ -205,7 +205,7 @@ describe("createFailureErrors", () => {
 
   test("tells where to set the git name and email", () => {
     expect(GIT_IDENTITY_UNUSABLE_MESSAGE).toBe(
-      "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度お試しください。",
+      "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度試してください。",
     );
   });
 
@@ -233,37 +233,37 @@ describe("reasonOfServerCode", () => {
 describe("the messages of the result", () => {
   test("confirms what was created and linked in one sentence", () => {
     expect(createdMessage("acme/blog-extension", true)).toBe(
-      "「acme/blog-extension」を作って拡張リポジトリに結びました。",
+      "「acme/blog-extension」を作って拡張リポジトリに設定しました。",
     );
   });
 
   test("says in one sentence that the template could not be pushed", () => {
     expect(createdMessage("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を作って結びましたが、ひな形を push できませんでした。",
+      "「acme/blog-extension」を作って設定しましたが、ひな形を push できませんでした。",
     );
   });
 
   test("says in the toast that a repository exists but is not linked", () => {
     expect(notLinkedToast("acme/blog-extension")).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。",
+      "「acme/blog-extension」を GitHub に作りましたが、拡張リポジトリに設定できませんでした。",
     );
   });
 
   test("tells how to link a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", true)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。欄の一覧を再読み込みして選ぶと結べます。それでも結べないときは GitHub で確かめてください。要らなければ GitHub で消せます。",
+      "「acme/blog-extension」を GitHub に作りましたが、拡張リポジトリに設定できませんでした。欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。",
     );
   });
 
   test("tells that the template is missing from a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、結べませんでした。欄の一覧を再読み込みして選ぶと結べます。それでも結べないときは GitHub で確かめてください。要らなければ GitHub で消せます。",
+      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、拡張リポジトリにも設定できませんでした。欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。",
     );
   });
 
   test("says that nothing was created when another screen linked one", () => {
     expect(OCCUPIED_MESSAGE).toBe(
-      "別の画面で拡張リポジトリを結んだので何も作りませんでした。",
+      "別の画面で拡張リポジトリを設定したので、何も作りませんでした。",
     );
   });
 });

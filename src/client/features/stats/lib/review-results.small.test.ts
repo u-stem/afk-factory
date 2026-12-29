@@ -166,7 +166,7 @@ describe("missedRows", () => {
 describe("auditsEmptyText", () => {
   test("says that the setting is off when nothing was audited", () => {
     expect(auditsEmptyText({ enabled: false, auditTotal: 0 })).toBe(
-      "マージした PR の監査が切になっています。",
+      "マージした PR の監査が無効になっています。",
     );
   });
 

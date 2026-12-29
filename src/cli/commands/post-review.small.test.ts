@@ -120,7 +120,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: GitHub で PR を読めませんでした。もう一度お試しください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
+      "afkctl: GitHub で PR を読めませんでした。もう一度試してください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
     ]);
   });
 });

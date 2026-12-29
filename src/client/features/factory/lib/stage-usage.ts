@@ -12,7 +12,7 @@ function usdText(amount: number): string {
 // 全体の上限を上げれば減ると読ませないよう、だれが止まったかで書く。
 const stoppedText = (stage: LimitedStage) =>
   stage === "prePrReviewTotal"
-    ? "足した読み手かまとめ役が上限で止まったのは"
+    ? "追加した読み手かまとめ役が上限で止まったのは"
     : "上限で止まったのは";
 
 /**

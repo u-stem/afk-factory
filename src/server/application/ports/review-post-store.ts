@@ -31,7 +31,7 @@ export type PostableReview = {
   /** 準備のときに読んだ、ログインしているユーザーのログイン名。 */
   readonly viewerLogin: string;
   readonly mode: ReviewMode;
-  /** 準備のときに読んだ、レビューの書き方の設定。 */
+  /** 準備のときに読んだ、レビューの投稿方法の設定。 */
   readonly draftPolicy: ReviewDraft;
   /** 読むだけの起動が、読んだ場所の確かめ。 */
   readonly reads: ReviewReads;

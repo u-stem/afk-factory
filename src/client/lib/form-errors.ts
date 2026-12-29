@@ -74,8 +74,8 @@ export function firstErrorField<Field extends string>(
 }
 
 const CONNECTION_FAILURE_MESSAGES = {
-  network: "サーバーに接続できませんでした。もう一度お試しください。",
-  server: "サーバーでエラーが起きました。もう一度お試しください。",
+  network: "サーバーに接続できませんでした。もう一度試してください。",
+  server: "サーバーでエラーが起きました。もう一度試してください。",
 } as const;
 
 /** 欄に結べない通信の失敗の理由。`network` は通信の失敗、`server` はサーバーのエラー。 */

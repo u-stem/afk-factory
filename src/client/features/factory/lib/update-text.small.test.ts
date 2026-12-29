@@ -67,7 +67,7 @@ function failed(
 
 describe("the sentence of the state", () => {
   test.each<[string, Factory["update"], string]>([
-    ["checking", { kind: "checking" }, "新しい版を確認しています"],
+    ["checking", { kind: "checking" }, "新しいバージョンを確認しています"],
     ["current", { kind: "current" }, "最新です"],
     [
       "a release blocked by changes",
@@ -92,12 +92,12 @@ describe("the sentence of the state", () => {
     [
       "unknown",
       { kind: "unknown" },
-      "新しい版を確認できませんでした。ネットワークと gh のログインを確かめてください。",
+      "新しいバージョンを確認できませんでした。ネットワークと gh のログインを確認してください。",
     ],
     [
       "not-service",
       { kind: "not-service" },
-      "サービスとして動かしていないため、ここからは更新を確かめられません。",
+      "サービスとして動かしていないため、ここからは更新を確認できません。",
     ],
     [
       "a release that can be installed",
@@ -135,7 +135,7 @@ describe("the sentence of the state", () => {
     [
       "an update that was rolled back without versions",
       failed({ from: null, to: null }),
-      "更新できませんでした。元の版に戻しました。",
+      "更新できませんでした。元のバージョンに戻しました。",
     ],
     [
       "an update that was refused",
@@ -145,7 +145,7 @@ describe("the sentence of the state", () => {
     [
       "an update that stopped in the middle",
       failed({ outcome: "unconfirmed" }),
-      "更新が途中で止まりました。`afkctl service status` で確かめてください。",
+      "更新が途中で止まりました。`afkctl service status` で確認してください。",
     ],
   ])("says %s", (_name, update, sentence) => {
     expect(textOf(update)).toBe(sentence);
@@ -464,7 +464,7 @@ describe("autoUpdateIntervalUnavailableReason", () => {
 
   test("says how to make it choosable while the automatic update is off", () => {
     expect(autoUpdateIntervalUnavailableReason(AVAILABLE_NOW, false)).toBe(
-      "「自動で更新する」を入れると選べます。",
+      "「自動で更新する」を有効にすると選べます。",
     );
   });
 

@@ -18,9 +18,9 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
- * 設定の「全般」のページの「更新」のまとまり。「版」の行に「更新する」と「取り消す」を持たせ、その下に「自動で更新する」の行と「更新の間隔」の行を置く。
+ * 設定の「全般」のページの「更新」のまとまり。「バージョン」の行に「更新する」と「取り消す」を持たせ、その下に「自動で更新する」の行と「更新の間隔」の行を置く。
  *
- * 「自動で更新する」の入切は、「版」の行の文(入っていれば「作業の合間に更新します」)と、「更新の間隔」を選べるかにも効く。
+ * 「自動で更新する」の入切は、「バージョン」の行の文(入っていれば「作業の合間に更新します」)と、「更新の間隔」を選べるかにも効く。
  * 押したらすぐ替わる見た目(`useFactorySwitch`)を、3つの行が同じに見る。
  *
  * 文と操作の決め方は `describeUpdate`、押したときの動きは `useUpdateControl`、サーバーが答えない間の見せ方は `useUpdateOutage` にある。
@@ -52,7 +52,7 @@ export function UpdateGroup({
   const autoUpdateSwitch = useFactorySwitch(
     "autoUpdate",
     autoUpdate,
-    "自動の更新を切り替えられませんでした。もう一度お試しください。",
+    "自動の更新を切り替えられませんでした。もう一度試してください。",
   );
   // 間隔を待ち終わる時刻が過ぎたら、読み直しがなくても、文から時刻を消すため。
   const now = useMinuteClock(true);

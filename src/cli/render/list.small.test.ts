@@ -15,7 +15,7 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import type { SectionFactory } from "@/shared/work-item-sections";
 
 const UPDATE_PENDING =
-  "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています";
+  "新しいバージョン（v0.69.0）に更新するため、動いている作業が終わるまで着手を控えています";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),

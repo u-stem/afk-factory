@@ -103,7 +103,7 @@ export function leftoverDecisionFailureOf(
       return {
         reload: false,
         message:
-          "元の Issue の扱いを送れませんでした。もう一度お試しください。",
+          "元の Issue の扱いを送れませんでした。もう一度試してください。",
         retry: true,
       };
   }

@@ -42,7 +42,7 @@ describe("noAuditProposalsText", () => {
 
 describe("the sentences of an empty result", () => {
   test("says that the audit setting is off", () => {
-    expect(AUDIT_OFF_TEXT).toBe("マージした PR の監査が切になっています。");
+    expect(AUDIT_OFF_TEXT).toBe("マージした PR の監査が無効になっています。");
   });
 
   test("says that the period has no audit", () => {

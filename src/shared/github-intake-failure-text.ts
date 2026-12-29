@@ -20,7 +20,7 @@ export const GITHUB_INTAKE_FAILURE_TEXTS = {
   gh_unauthenticated: "gh が GitHub にログインしていません",
   gh_token_rejected: GH_TOKEN_REJECTED_TEXT,
   repository_unreadable: "リポジトリが見つからないか、読む権限がありません",
-  other_repository: "登録したものと別のリポジトリが答えました",
+  other_repository: "登録したものと別のリポジトリが応答しました",
   not_reached: "問い合わせの回数が上限に達したので、この回は読んでいません",
   label_prefix_invalid: "ラベルの接頭辞が決まりに合わないので、読んでいません",
   unexpected_error: "読む途中で、思わぬ誤りが起きました",

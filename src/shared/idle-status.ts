@@ -62,7 +62,7 @@ export function updatePendingText(
 
 function pendingText(update: IdleStatusSource["update"]): string {
   const version = update.kind === "available" ? `（${update.tag}）` : "";
-  return `新しい版${version}を入れるため、動いている作業が終わるまで着手を控えています`;
+  return `新しいバージョン${version}に更新するため、動いている作業が終わるまで着手を控えています`;
 }
 
 /**

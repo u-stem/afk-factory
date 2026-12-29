@@ -21,8 +21,8 @@ describe("deletedMessage", () => {
 describe("restoreFailureMessage", () => {
   test.each([
     ["not_found", "このタスクは見つかりません。"],
-    ["network", "元に戻せませんでした。もう一度お試しください。"],
-    ["server", "元に戻せませんでした。もう一度お試しください。"],
+    ["network", "元に戻せませんでした。もう一度試してください。"],
+    ["server", "元に戻せませんでした。もう一度試してください。"],
   ] as const)("explains the failure (%s)", (reason, expected) => {
     expect(restoreFailureMessage(reason)).toBe(expected);
   });

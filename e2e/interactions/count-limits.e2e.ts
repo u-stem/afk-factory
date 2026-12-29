@@ -29,7 +29,7 @@ test("the limit of the MCP entry keeps the old value when refused, marks a chang
   await openScreen(page, `${factory.url}/settings/limits`, "設定");
 
   const limit = page.getByRole("textbox", {
-    name: "MCP から足せる数 件",
+    name: "MCP から追加できる数 件",
     exact: true,
   });
   const form = page.locator("form").filter({ has: limit });

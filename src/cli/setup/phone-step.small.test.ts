@@ -141,7 +141,7 @@ describe("without a question", () => {
           label: "デバイス",
           text: "Tailscale の設定に、あなたが決めることがあります",
           next: [
-            "理由と、次にすることは、次の画面の「つながり」に出ます。",
+            "理由と、次にすることは、次の画面の「接続」に出ます。",
             SCREEN,
           ],
         },
@@ -374,7 +374,7 @@ describe("the steps", () => {
     label: "デバイス",
     text: "Tailscale の様子が変わりませんでした",
     next: [
-      "今の様子は、次の画面の「つながり」に出ます。",
+      "今の様子は、次の画面の「接続」に出ます。",
       SCREEN,
       "続きは、次を、もう一度実行すると、始められます。",
       { command: SETUP },
@@ -471,7 +471,7 @@ describe("the steps", () => {
     });
 
     expect([outcome.next, fake.attached]).toEqual([
-      ["理由と、次にすることは、次の画面の「つながり」に出ます。", SCREEN],
+      ["理由と、次にすることは、次の画面の「接続」に出ます。", SCREEN],
       [],
     ]);
   });

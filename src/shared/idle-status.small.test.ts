@@ -275,7 +275,7 @@ describe("idleStatus", () => {
     [
       "gh unexpected",
       { idleReason: "gh_unexpected" },
-      "GitHub の答えを読めませんでした",
+      "GitHub の応答を読み取れませんでした",
       "action",
     ],
     [
@@ -287,7 +287,7 @@ describe("idleStatus", () => {
     [
       "gh network",
       { idleReason: "gh_network" },
-      "GitHub につながりません",
+      "GitHub に接続できません",
       "waiting",
     ],
     [
@@ -313,13 +313,13 @@ describe("idleStatus", () => {
           automatic: true,
         },
       },
-      "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています",
+      "新しいバージョン（v0.69.0）に更新するため、動いている作業が終わるまで着手を控えています",
       "waiting",
     ],
     [
       "waiting for an automatic update whose version is not shown",
       { idleReason: "update_pending" },
-      "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      "新しいバージョンに更新するため、動いている作業が終わるまで着手を控えています",
       "waiting",
     ],
   ])("tells the reason (%s)", (_case, overrides, text, tone) => {
@@ -346,7 +346,7 @@ describe("idleStatus", () => {
     const off = { ...base, settings: { ...base.settings, autoRun: false } };
 
     expect(idleStatus(off, NOW, TOKYO)).toEqual({
-      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      text: "新しいバージョンに更新するため、動いている作業が終わるまで着手を控えています",
       tone: "waiting",
     });
   });

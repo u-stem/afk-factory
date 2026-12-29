@@ -32,7 +32,7 @@ async function done(
 export const startRegistration = (): Promise<boolean> =>
   done(phones.registration.$post({ json: {} }));
 
-/** 登録の受け付けをやめる。 */
+/** 登録の受け付けを終了する。 */
 export const stopRegistration = (): Promise<boolean> =>
   done(phones.registration.$delete());
 

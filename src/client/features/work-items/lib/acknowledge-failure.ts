@@ -21,6 +21,6 @@ export function acknowledgeFailureOf(reason: ItemActionFailure): {
       }
     : {
         reload: false,
-        message: "確認済みにできませんでした。もう一度お試しください。",
+        message: "確認済みにできませんでした。もう一度試してください。",
       };
 }

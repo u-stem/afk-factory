@@ -27,7 +27,7 @@ describe("tunnelGuide", () => {
     expect(
       tunnelGuide({ kind: "ready", host: "mac.ts.net", command: null }),
     ).toEqual({
-      state: "この Mac の Tailscale につながっています",
+      state: "この Mac の Tailscale に接続しています",
       next: "https://mac.ts.net",
       code: null,
       link: null,
@@ -40,7 +40,7 @@ describe("tunnelGuide", () => {
       tunnelGuide({ kind: "moved", host: "mac.ts.net", command: null }),
     ).toEqual({
       state: "Tailscale のアカウントか、この Mac の名前が変わりました",
-      next: "登録したデバイスは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
+      next: "登録したデバイスは接続できません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
       code: null,
       link: null,
       url: "https://mac.ts.net",
@@ -78,7 +78,7 @@ describe("tunnelGuide", () => {
   test("tells that ending the publishing removes the other settings", () => {
     expect(
       textOf({ kind: "public", host: null, command: "run" }).next,
-    ).toContain("すべて消して");
+    ).toContain("すべて削除して");
   });
 
   test.each([

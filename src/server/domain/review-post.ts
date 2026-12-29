@@ -480,7 +480,7 @@ export function parseFindingMarker(
 }
 
 /**
- * レビューの書き方。
+ * レビューの投稿方法。
  *
  * - `immediate`: 送る(`COMMENT`)
  * - `draft`: 送らない下書き(未送信のレビュー)。あなたが GitHub で読んで、送る
@@ -488,12 +488,12 @@ export function parseFindingMarker(
 export type PostMode = "immediate" | "draft";
 
 /**
- * レビューの書き方を決める。
+ * レビューの投稿方法を決める。
  *
  * 設定(`ReviewDraft`)で決める。
  * - `all`: すべて下書きにする。ユーザー自身の PR も下書きにする
  * - `others`: ユーザー自身が書いた、同じリポジトリの PR は、すぐ送る。ほかの人の PR と、フォークの PR(ユーザー自身のものも)は、下書きにする
- * - `none`: すべてすぐ送る
+ * - `none`: すべてすぐに送信する
  *
  * @param input `authorIsViewer` は、書いたのがログインしているユーザー自身か。`isCrossRepository` は、フォークから出された PR か。`draft` は、使う設定の値。
  */

@@ -10,7 +10,7 @@ import {
 describe("CONFIG_MISSING_TEXT", () => {
   test("says that the config file is missing and an initial setup item adds it", () => {
     expect(CONFIG_MISSING_TEXT).toBe(
-      "設定のファイルがないので「初期設定」のタスクで足せます",
+      "設定のファイルがないので「初期設定」のタスクで追加できます",
     );
   });
 });
@@ -18,7 +18,7 @@ describe("CONFIG_MISSING_TEXT", () => {
 describe("CONFIG_SETUP_IN_PROGRESS_TEXT", () => {
   test("says that the setup item that adds the config file is in progress", () => {
     expect(CONFIG_SETUP_IN_PROGRESS_TEXT).toBe(
-      "設定のファイルを足す「初期設定」のタスクが進んでいます",
+      "設定のファイルを追加する「初期設定」のタスクが進んでいます",
     );
   });
 });

@@ -233,7 +233,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
   [
     "GitHub cannot be reached",
     autoRunning({ idleReason: "gh_network" }),
-    { text: "GitHub につながりません", link: null, tone: "waiting" },
+    { text: "GitHub に接続できません", link: null, tone: "waiting" },
   ],
   [
     "GitHub is rate limited",
@@ -247,7 +247,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
   [
     "GitHub answer is unreadable",
     autoRunning({ idleReason: "gh_unexpected" }),
-    { text: "GitHub の答えを読めませんでした", link: null, tone: "action" },
+    { text: "GitHub の応答を読み取れませんでした", link: null, tone: "action" },
   ],
   [
     "gh token is rejected",
@@ -288,7 +288,7 @@ describe("factoryStatusLine", () => {
         NOW,
       ),
     ).toEqual({
-      text: "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています",
+      text: "新しいバージョン（v0.69.0）に更新するため、動いている作業が終わるまで着手を控えています",
       link: null,
       tone: "waiting",
     });
@@ -301,7 +301,7 @@ describe("factoryStatusLine", () => {
         NOW,
       ),
     ).toEqual({
-      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      text: "新しいバージョンに更新するため、動いている作業が終わるまで着手を控えています",
       link: null,
       tone: "waiting",
     });
@@ -835,7 +835,7 @@ describe("factoryStatusLine", () => {
       const factory = idleFactory({ update: UPDATING });
 
       expect(factoryStatusLine(factory, NOW, true, "lost")).toEqual({
-        text: "サーバーが答えません。ターミナルで afkctl service status を実行してください。",
+        text: "サーバーが応答しません。ターミナルで afkctl service status を実行してください。",
         link: null,
         tone: "action",
       });

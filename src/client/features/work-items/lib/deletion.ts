@@ -15,7 +15,7 @@ export function deletedMessage(title: string): QuotedMessage {
 
 /** 消すのに失敗したときの文。タスクがない(404)ときは、文を出さずに読み直す。 */
 export const DELETE_FAILED_MESSAGE =
-  "削除できませんでした。もう一度お試しください。";
+  "削除できませんでした。もう一度試してください。";
 
 /**
  * 元に戻すのに失敗したときの文。
@@ -28,7 +28,7 @@ export function restoreFailureMessage(
 ): string {
   return reason === "not_found"
     ? "このタスクは見つかりません。"
-    : "元に戻せませんでした。もう一度お試しください。";
+    : "元に戻せませんでした。もう一度試してください。";
 }
 
 /**

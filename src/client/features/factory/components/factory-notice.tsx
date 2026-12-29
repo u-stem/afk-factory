@@ -134,7 +134,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * サーバーが更新で止まっている間(`useUpdateOutage`)は、前の内容の文に代えて、更新中の文を出す。
  *
  * 読み上げの領域(`role="status"`)は、知らせがないときも置いたままにする。後から出た文が読み上げられるため。
- * 設定の「全般」で、「版」の行が同じ更新中の文を出すときだけは、ここを読み上げない(`aria-live="off"`)。文は見えたままである。
+ * 設定の「全般」で、「バージョン」の行が同じ更新中の文を出すときだけは、ここを読み上げない(`aria-live="off"`)。文は見えたままである。
  * 出入りは高さごと動かし、文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文が替わって行の数が変わるときも、高さを動かす(`HeightReveal`)。画面を開いたときに出ている知らせは、動かさない。
  * 外の枠の角丸に沿って切る。上端の地が、枠の角からはみ出さないため。
@@ -145,7 +145,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
 export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // 出す行は、離席中の幕の注記と同じ計算で決める。
   const { line, outage } = useFactoryNotice(factory);
-  // 設定の「全般」では、「版」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
+  // 設定の「全般」では、「バージョン」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
   // 文は見えたままである。ほかの知らせは、変わらず読み上げる。
   const onGeneralSettings = useIsOnRoute(
     (matchRoute) => matchRoute({ to: "/settings/general" }) !== false,

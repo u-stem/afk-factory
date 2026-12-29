@@ -164,7 +164,7 @@ test("a question while another is being answered is refused", async ({
   await second.input.fill("今、何をすればいいですか？");
   await second.input.press("Enter");
 
-  await expect(second.log).toContainText("ほかの質問に答えています。");
+  await expect(second.log).toContainText("ほかの質問に回答しています。");
 });
 
 test("on a narrow screen, the palette opens the panel and moving closes it without losing the conversation", async ({

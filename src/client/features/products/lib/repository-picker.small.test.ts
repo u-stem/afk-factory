@@ -132,7 +132,7 @@ describe("pickerView", () => {
 
     expect(pickerView(LOADED, registered, "", "extension")).toEqual({
       kind: "message",
-      text: "ほかに結べるリポジトリはありません。",
+      text: "ほかに設定できるリポジトリはありません。",
     });
   });
 
@@ -221,7 +221,7 @@ describe("extensionBoundAnnouncement", () => {
         fullName: "acme/kit",
         githubId: "R_1",
       }),
-    ).toBe("acme/kit を拡張リポジトリに結びました。");
+    ).toBe("acme/kit を拡張リポジトリに設定しました。");
   });
 
   test.each([
@@ -229,7 +229,7 @@ describe("extensionBoundAnnouncement", () => {
     ["none", null],
   ])("leaves the name out when the product shows %s", (_case, extension) => {
     expect(extensionBoundAnnouncement("R_1", extension)).toBe(
-      "拡張リポジトリを結びました。",
+      "拡張リポジトリを設定しました。",
     );
   });
 });

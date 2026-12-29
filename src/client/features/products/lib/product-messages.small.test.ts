@@ -46,8 +46,8 @@ describe("productRestoreFailureMessage", () => {
   test.each([
     ["name_taken", "同じ名前のプロダクトがあるため戻せません。"],
     ["not_found", "このプロダクトは見つかりません。"],
-    ["network", "元に戻せませんでした。もう一度お試しください。"],
-    ["server", "元に戻せませんでした。もう一度お試しください。"],
+    ["network", "元に戻せませんでした。もう一度試してください。"],
+    ["server", "元に戻せませんでした。もう一度試してください。"],
   ] as const)("describes the failure (%s)", (reason, expected) => {
     const message = productRestoreFailureMessage(reason);
 
@@ -125,13 +125,13 @@ describe("repositoryRestoreFailureMessage", () => {
       errors: [],
     });
 
-    expect(message).toBe("元に戻せませんでした。もう一度お試しください。");
+    expect(message).toBe("元に戻せませんでした。もう一度試してください。");
   });
 
   test.each([
     ["not_found", "このプロダクトは見つかりません。"],
-    ["network", "元に戻せませんでした。もう一度お試しください。"],
-    ["server", "元に戻せませんでした。もう一度お試しください。"],
+    ["network", "元に戻せませんでした。もう一度試してください。"],
+    ["server", "元に戻せませんでした。もう一度試してください。"],
   ] as const)("describes the failure (%s)", (reason, expected) => {
     const message = repositoryRestoreFailureMessage({ ok: false, reason });
 
@@ -182,7 +182,7 @@ describe("repository removal texts", () => {
 describe("extensionBoundMessage", () => {
   test("names the repository that was bound", () => {
     expect(extensionBoundMessage("acme/kit")).toBe(
-      "acme/kit を拡張リポジトリに結びました。",
+      "acme/kit を拡張リポジトリに設定しました。",
     );
   });
 });
@@ -204,7 +204,7 @@ describe("extensionRestoreFailureMessage", () => {
         reason: "invalid",
         errors: [{ field: "extension", code: "registered_as_work_repository" }],
       },
-      "このリポジトリは作業するリポジトリに登録してあるため結べません。",
+      "このリポジトリは作業するリポジトリに登録されているため設定できません。",
     ],
     [
       "gh",
@@ -218,12 +218,12 @@ describe("extensionRestoreFailureMessage", () => {
     [
       "no error in the body",
       { ok: false, reason: "invalid", errors: [] },
-      "元に戻せませんでした。もう一度お試しください。",
+      "元に戻せませんでした。もう一度試してください。",
     ],
     [
       "occupied",
       { ok: false, reason: "occupied" },
-      "別のリポジトリを結んであるので戻せません。",
+      "別のリポジトリが設定されているので戻せません。",
     ],
     [
       "product gone",
@@ -233,7 +233,7 @@ describe("extensionRestoreFailureMessage", () => {
     [
       "network",
       { ok: false, reason: "network" },
-      "元に戻せませんでした。もう一度お試しください。",
+      "元に戻せませんでした。もう一度試してください。",
     ],
   ] as const)("describes the failure (%s)", (_case, failure, expected) => {
     expect(extensionRestoreFailureMessage(failure)).toBe(expected);

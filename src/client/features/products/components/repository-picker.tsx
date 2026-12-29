@@ -159,7 +159,7 @@ const PICKER_LABELS: Record<
   extension: {
     placeholder: "拡張リポジトリを検索",
     list: "拡張リポジトリの候補",
-    pending: "結んでいます",
+    pending: "設定しています",
   },
 };
 

@@ -12,7 +12,7 @@ import {
 import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
 
 const FAILURE_MESSAGE =
-  "モデルか effort を変えられませんでした。もう一度お試しください。";
+  "モデルか effort を変えられませんでした。もう一度試してください。";
 
 /** 起動のモデルと effort の、見た目と、変える関数。 */
 export type LaunchChoicesState = {

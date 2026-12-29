@@ -49,7 +49,7 @@ function LimitSettingGroups({
         />
         <CountLimitRow
           field="gateRedoLimit"
-          description="1つの作業で、要件か設計のやり直しを頼める回数です。"
+          description="1つの作業で要件か設計のやり直しを依頼できる回数です。"
           factory={factory}
         />
       </SettingGroup>
@@ -76,8 +76,8 @@ function LimitSettingGroups({
         />
       </SettingGroup>
       <SettingGroup
-        title="足せるタスクの数"
-        description="足したタスクのうち、終わっていないものがこの数に達したら、減るまで足しません。"
+        title="追加できるタスクの数"
+        description="追加したタスクのうち終わっていないものがこの数に達したら、減るまで追加しません。"
       >
         <CountLimitRow field="issueOpenItemLimit" factory={factory} />
         <CountLimitRow field="pullRequestOpenItemLimit" factory={factory} />
@@ -87,7 +87,7 @@ function LimitSettingGroups({
       <SettingGroup title="監査の数">
         <CountLimitRow
           field="auditOpenItemLimit"
-          description="終わっていない監査がこの数に達したら、減るまで自動では足しません。あなたが頼む監査は数の上限に掛かりません。"
+          description="終わっていない監査がこの数に達したら、減るまで自動では追加しません。あなたが依頼する監査には、この上限はありません。"
           factory={factory}
         />
         <CountLimitRow

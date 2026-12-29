@@ -30,12 +30,12 @@ export const PHONE_SIGN_IN_TEXTS: Readonly<
   full: {
     title: "待っている番号が多すぎます",
     description:
-      "Mac の設定の「デバイス」で、要らない番号を断ってから、もう一度試してください。",
+      "Mac の設定の「デバイス」で、不要な番号を拒否してから、もう一度試してください。",
   },
   ended: {
     title: "登録できませんでした",
     description:
-      "Mac で断られたか、時間が過ぎました。Mac の設定の「デバイス」で、登録を始め直してください。",
+      "Mac で拒否されたか、時間が過ぎました。Mac の設定の「デバイス」で、登録を始め直してください。",
   },
   refused_account: {
     title: "このアカウントでは使えません",
@@ -43,9 +43,9 @@ export const PHONE_SIGN_IN_TEXTS: Readonly<
       "Mac と同じ Tailscale のアカウントで、このデバイスにログインしてください。",
   },
   unreachable: {
-    title: "Mac につながりません",
+    title: "Mac に接続できません",
     description:
-      "Mac がスリープしているか、AFK Factory が止まっています。Mac を確かめてください。",
+      "Mac がスリープしているか、AFK Factory が止まっています。Mac を確認してください。",
   },
 };
 

@@ -91,13 +91,13 @@
   | ----------------------- | ----------------------------------------------------------------------- |
   | `gh_missing`            | gh が見つかりません                                                     |
   | `gh_timeout`            | GitHub に問い合わせられません（時間切れ）                               |
-  | `gh_network`            | GitHub につながりません                                                 |
+  | `gh_network`            | GitHub に接続できません                                                 |
   | `gh_rate_limited`       | GitHub への問い合わせの回数が上限に達しました                           |
-  | `gh_unexpected`         | GitHub の答えを読めませんでした                                         |
+  | `gh_unexpected`         | GitHub の応答を読み取れませんでした                                     |
   | `gh_unauthenticated`    | gh が GitHub にログインしていません                                     |
   | `gh_token_rejected`     | GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした |
   | `repository_unreadable` | リポジトリが見つからないか、読む権限がありません                        |
-  | `other_repository`      | 登録したものと別のリポジトリが答えました                                |
+  | `other_repository`      | 登録したものと別のリポジトリが応答しました                              |
   | `not_reached`           | 問い合わせの回数が上限に達したので、この回は読んでいません              |
   | `label_prefix_invalid`  | ラベルの接頭辞が決まりに合わないので、読んでいません                    |
   | `unexpected_error`      | 読む途中で、思わぬ誤りが起きました                                      |
@@ -867,10 +867,10 @@ PR をマージした後も、元の Issue が開いたままのことがあり�
 ## 足せる数の上限
 
 - Issue から足した、終わっていないタスクには、数の上限があります
-  - 初めは20件で、設定の「Issue から足せる数」で変えられます
+  - 初めは20件で、設定の「Issue から追加できる数」で変えられます
   - 保留と失敗のタスクも、数えます
   - 入力待ちのタスクも、数えます
   - 上限に達しているあいだは、Issue を足しません
   - 断った記録も、書きません
   - 空きができれば、次の回に足します
-- 理由は、[limits.md](../factory/limits.md) の「Issue から足せる数の上限」にあります
+- 理由は、[limits.md](../factory/limits.md) の「Issue から追加できる数の上限」にあります

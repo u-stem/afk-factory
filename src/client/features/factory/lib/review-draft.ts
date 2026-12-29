@@ -1,6 +1,6 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
 
-/** 「レビューの書き方」の値。 */
+/** 「レビューの投稿方法」の値。 */
 export type ReviewDraftChoice = FactorySettings["reviewDraft"];
 
 // 選択肢の名前と、選んだときに何が起きるか。値を足したら、型検査が、ここに説明のない値を見つける。
@@ -13,21 +13,21 @@ const CHOICES: Readonly<
   all: {
     label: "すべて下書き",
     description:
-      "すべてのレビューを送らない下書きで書きます。あなたの PR も含みます。GitHub で読んであなたが送ります。",
+      "すべてのレビューを下書きにします。あなたの PR も含みます。あなたが GitHub で読んで送信します。",
   },
   others: {
     label: "ほかの人の PR は下書き",
     description:
-      "ほかの人の PR とフォークの PR は送らない下書きで書きます。あなたが書いた同じリポジトリの PR はすぐ送ります。",
+      "ほかの人の PR とフォークの PR は下書きにします。あなたが書いた同じリポジトリの PR はすぐに送信します。",
   },
   none: {
-    label: "すべてすぐ送る",
+    label: "すべてすぐに送信",
     description:
-      "すべてのレビューをすぐ送ります。ほかの人の PR にも、あなたが読む前にレビューが載ります。",
+      "すべてのレビューをすぐに送信します。ほかの人の PR にも、あなたが読む前にレビューが載ります。",
   },
 };
 
-/** 「レビューの書き方」の選択肢。この並びで出す。厳しい方から並べる。 */
+/** 「レビューの投稿方法」の選択肢。この並びで出す。厳しい方から並べる。 */
 export const REVIEW_DRAFT_OPTIONS: readonly {
   readonly value: ReviewDraftChoice;
   readonly label: string;
