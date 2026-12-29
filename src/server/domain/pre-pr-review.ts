@@ -54,11 +54,16 @@ export const PRE_PR_REVIEW_FAILURE_REASONS = [
  * 設定の「PR 前のレビュー」が切れていたのに、レビューの対象にした理由の値。
  *
  * - `risk`: 変更の危険度が高だった
+ * - `size`: 大きい変更だった(`isLargeChange`)
  * - `requirements`: 人が承認した要件の、受け入れ条件があった
  *
- * 両方に当たるときは、`risk` にする。危険度のほうが、PR の本文にも書く、先の理由だからである。
+ * いくつかに当たるときは、この並びの先のものにする。
  */
-export const PRE_PR_REVIEW_FORCED_REASONS = ["risk", "requirements"] as const;
+export const PRE_PR_REVIEW_FORCED_REASONS = [
+  "risk",
+  "size",
+  "requirements",
+] as const;
 
 /** PR 前のレビューの、見送りと失敗の理由の値。 */
 export const PRE_PR_REVIEW_REASONS = [
@@ -197,7 +202,7 @@ type PrePrReviewBase = {
   readonly outsideReadCount: number;
   /**
    * 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。対象にしたのが設定のためなら null。
-   * 設定が入っているときは、危険度が高くても、受け入れ条件があっても null である。設定が理由だからである。
+   * 設定が入っているときは、ほかの理由に当たっても null である。設定が理由だからである。
    * 見送ったときと、終えられなかったときも、対象にしたなら理由を持つ。
    */
   readonly forcedReason: PrePrReviewForcedReason | null;

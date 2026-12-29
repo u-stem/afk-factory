@@ -23,6 +23,7 @@ import {
   AUDIT_VERDICT_CLEAN,
   AUDIT_VERDICT_FOUND,
 } from "@/server/domain/audit-verdict";
+import { isLargeChange } from "@/server/domain/change-size";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { foldedCodeBlock } from "@/server/domain/markdown-code";
@@ -61,9 +62,15 @@ export const AUDIT_WINDOW_MS = 14 * DAY_MS;
  *
  * - `sample`: 抜き取り。1日の数の上限(設定の `auditDailySampleLimit`)を掛ける
  * - `high_risk`: 危険度が高い PR。1日の数の上限を掛けない
+ * - `many_lines`: 大きい変更(`isLargeChange`)の PR。1日の数の上限を掛けない。危険度も高ければ、`high_risk` にする
  * - `manual`: 人が、1件の PR の監査を頼んだ。終わっていない監査の数の上限(設定の `auditOpenItemLimit`)にも、1日の数の上限にも掛けない
  */
-export const AUDIT_BASES = ["sample", "high_risk", "manual"] as const;
+export const AUDIT_BASES = [
+  "sample",
+  "high_risk",
+  "many_lines",
+  "manual",
+] as const;
 
 /** 監査を足した理由。 */
 export type AuditBasis = (typeof AUDIT_BASES)[number];
@@ -78,10 +85,10 @@ export function isAuditBasis(value: unknown): value is AuditBasis {
 }
 
 /**
- * 終わっていない、監査のタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。ファクトリーが足す監査(`sample` と `high_risk`)に掛ける。
+ * 終わっていない、監査のタスクの数の上限の既定。設定で変えられる(`count-limits.ts`)。ファクトリーが足す監査(`manual` のほか)に掛ける。
  *
  * 人が前の監査の結果を読み終える前に、次の監査で積まないため。
- * 危険度が高い PR の監査も、これに従うので、既定では1件ずつ進む。
+ * 危険度が高い PR と、大きい変更の PR の監査も、これに従うので、既定では1件ずつ進む。
  * 人が頼んだ監査(`manual`)は、この上限に掛けない。ただし、終わっていない間は、この数に入る。
  */
 export const AUDIT_OPEN_ITEM_LIMIT = 1;
@@ -90,7 +97,7 @@ export const AUDIT_OPEN_ITEM_LIMIT = 1;
  * 抜き取りの監査(`sample`)の、1日の数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
  * 1日は、過去の `AUDIT_SAMPLE_WINDOW_MS` の間である。
- * 危険度が高い PR の監査(`high_risk`)と、人が頼んだ監査(`manual`)には、掛けず、数にも入れない。
+ * ほかの理由の監査には、掛けず、数にも入れない。
  */
 export const AUDIT_DAILY_SAMPLE_LIMIT = 1;
 
@@ -154,6 +161,8 @@ export type AuditCandidate = {
   readonly mergedAt: Date;
   /** PR を作った実行と、その PR への修正の実行が記録した危険度のうち、いちばん高いもの(`highestRisk`)。1つも記録がなければ null。 */
   readonly risk: RiskAssessment | null;
+  /** 同じ実行が記録した、本体のコードで変わった行の数のうち、いちばん多いもの。1つも記録がなければ null。 */
+  readonly productionLines: number | null;
 };
 
 /** 生きているプロダクトに登録している、リポジトリ1つ。 */
@@ -225,13 +234,20 @@ export function highestRisk(
 /**
  * PR を、どの理由で監査するかを決める。
  *
- * @param risk PR の危険度(`AuditCandidate.risk`)。記録がなければ null。
- * @returns 危険度の段階が高なら `high_risk`。それ以外は `sample`。
+ * 危険度は、壊れたときの害の大きさを、行の数は、見落としやすさを表す。どちらかに当たる PR は、必ず監査する。
+ *
+ * @param candidate PR の危険度と、本体のコードで変わった行の数。
+ * @returns 危険度の段階が高なら `high_risk`。高でない、大きい変更なら `many_lines`。それ以外は `sample`。
  */
-export function auditBasisOf(
-  risk: RiskAssessment | null,
-): Exclude<AuditBasis, "manual"> {
-  return risk?.tier === "high" ? "high_risk" : "sample";
+export function auditBasisOf({
+  risk,
+  productionLines,
+}: Pick<AuditCandidate, "risk" | "productionLines">): Exclude<
+  AuditBasis,
+  "manual"
+> {
+  if (risk?.tier === "high") return "high_risk";
+  return isLargeChange(productionLines) ? "many_lines" : "sample";
 }
 
 /**
@@ -239,8 +255,8 @@ export function auditBasisOf(
  *
  * 次を満たすときだけ足してよい。
  * - 足す理由が `manual` なら、いつでも足してよい。人が頼んだ1件なので、数の上限に掛けない
- * - 終わっていない監査が、上限の数に達していない。`sample` と `high_risk` に掛ける
- * - 足す理由が `sample` なら、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した抜き取りが、1日の数の上限に達していない。`high_risk` には掛けない
+ * - 終わっていない監査が、上限の数に達していない。`manual` のほかのすべてに掛ける
+ * - 足す理由が `sample` なら、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した抜き取りが、1日の数の上限に達していない。ほかの理由には掛けない
  *
  * @param reason 足す理由と、掛ける上限。
  * @param state `openCount` は終わっていない監査の数。`sampledCount` は、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した抜き取りの数。
@@ -252,8 +268,7 @@ export function mayAudit(
   if (reason.basis === "manual") return true;
   if (state.openCount >= reason.limits.openItems) return false;
   return (
-    reason.basis === "high_risk" ||
-    state.sampledCount < reason.limits.dailySamples
+    reason.basis !== "sample" || state.sampledCount < reason.limits.dailySamples
   );
 }
 
@@ -266,7 +281,8 @@ function sameRepository(a: string, b: string): boolean {
  * マージされた PR を、監査する順に並べる。足す先が決まる PR だけを返す。
  *
  * 次の順に並べる。先頭が、まず試す PR である。
- * - 危険度の段階が高い順。記録のない実行は、いちばん低い扱い
+ * - 必ず監査する PR が先。抜き取り(`sample`)は後
+ * - 同じなら、危険度の段階が高い順。記録のない実行は、いちばん低い扱い
  * - 同じなら、マージが新しい順
  * - 同じなら、実行の ID の順
  *
@@ -284,6 +300,8 @@ export function chooseAudits(input: {
   return [...input.candidates]
     .sort(
       (a, b) =>
+        Number(auditBasisOf(b) !== "sample") -
+          Number(auditBasisOf(a) !== "sample") ||
         tierRank(b.risk) - tierRank(a.risk) ||
         b.mergedAt.getTime() - a.mergedAt.getTime() ||
         a.runId.localeCompare(b.runId),
@@ -671,6 +689,7 @@ export function mergedAuditText(
     `- PR: ${candidate.prUrl ?? reference}`,
     `- マージのコミット: ${candidate.mergeCommitSha}`,
     `- 危険度: ${riskText(candidate.risk)}`,
+    `- 本体のコードで変わった行: ${candidate.productionLines === null ? "記録なし" : `${candidate.productionLines}行`}`,
     `- PR 前のレビュー: ${prePrReviewLine(evidence.prePrReviews)}`,
     `- PR を作った後のレビューの指摘: ${evidence.reviewFindingCount}件（元のタスクの修正に渡した回数: ${evidence.reviewHandoffCount}回）`,
     `- 人が足したコミット: ${evidence.humanCommitCount === null ? "数えていません" : `${evidence.humanCommitCount}個`}`,

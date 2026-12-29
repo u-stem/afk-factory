@@ -15,7 +15,7 @@ const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
 
 const RISK: RiskAssessment = {
   tier: "high",
-  reasons: ["migrations", "large_change"],
+  reasons: ["migrations", "dependencies"],
 };
 
 let db: AppDatabase;

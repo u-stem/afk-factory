@@ -8182,7 +8182,7 @@ describe("GET /api/work-items/:id/runs", () => {
         {
           ...LISTED_RUN,
           result: "succeeded",
-          risk: { tier: "high", reasons: ["migrations", "large_change"] },
+          risk: { tier: "high", reasons: ["migrations", "dependencies"] },
         },
       ],
     });
@@ -8196,7 +8196,7 @@ describe("GET /api/work-items/:id/runs", () => {
             tier: "high",
             reasons: [
               { code: "migrations", reason: "マイグレーション" },
-              { code: "large_change", reason: "500行以上" },
+              { code: "dependencies", reason: "依存" },
             ],
           },
         },

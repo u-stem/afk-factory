@@ -22,8 +22,7 @@ export type ChangeSizeKey = (typeof CHANGE_SIZE_KEYS)[number];
  * 区分ごとの、変わった行の数の上限(含まない)。最後の区分(`500_or_more`)に上限はない。
  *
  * 境界は暫定である。数字を見て、決め直すことがある。
- * 変更の危険度(`assessRisk`)も、この境界を使う。`200_to_499` と `500_or_more` が、中と高の大きさの理由になる。
- * 境界を変えると、これから決める危険度の境目も変わる。保存した危険度は、書き換えない。
+ * 変更の危険度(`assessRisk`)は、大きさを見ない。大きい変更かは、本体のコードの行だけで決める(`isLargeChange`)。
  * 境界の SSOT はここだけで、鍵(`CHANGE_SIZE_KEYS`)と文書(`docs/reference/metrics.md`)が、同じ値を持つ。
  */
 const UPPER_LIMITS = {
@@ -33,15 +32,23 @@ const UPPER_LIMITS = {
 } as const;
 
 /**
- * 危険度の理由に使う区分の、行の数の範囲を、短い名前にする。境界は `UPPER_LIMITS` から作り、別に持たない。
+ * 大きい変更とする、本体のコードで変わった行の数。
  *
- * @param key 危険度の理由になる区分。
- * @returns `200〜499行` や `500行以上` の形の名前。画面の表の名前(`CHANGE_SIZE_LABELS`)と同じ。
+ * 大きい変更は、不具合を見落としやすいので、PR 前のレビューを必ず行い、マージの後に必ず監査する。
+ * 監査した123件の PR で、中以上の不具合が見つかった割合は、300行以上で78件のうち19件、300行未満で45件のうち1件だった(2026年12月に数えた)。
+ * 見直す時期: 監査した PR が、数え直せるだけ増えたとき。
  */
-export function changeSizeRangeText(key: "200_to_499" | "500_or_more"): string {
-  return key === "200_to_499"
-    ? `${UPPER_LIMITS["50_to_199"]}〜${UPPER_LIMITS["200_to_499"] - 1}行`
-    : `${UPPER_LIMITS["200_to_499"]}行以上`;
+export const LARGE_CHANGE_LINES = 300;
+
+/**
+ * 不具合を見落としやすい、大きい変更かを答える。
+ *
+ * 数えるのは、本体のコードの行だけである(`ChangeSummary.productionLines`)。テスト、文書、道具が書くファイルは、数えない。
+ *
+ * @param productionLines 本体のコードの、足した行と消した行の合計。記録がなければ null で、大きいとはみなさない。
+ */
+export function isLargeChange(productionLines: number | null): boolean {
+  return productionLines !== null && productionLines >= LARGE_CHANGE_LINES;
 }
 
 /**

@@ -1131,15 +1131,14 @@ describe("the risk of the changes", () => {
     expect(world.finished[0]?.risk).toEqual({ tier: "low", reasons: [] });
   });
 
-  test("decides the tier from the size of the whole diff", async () => {
-    const world = setUp({ counts: { [START]: [counted("src/a.ts", 250, 0)] } });
+  test("does not raise the tier for the lines of the diff", async () => {
+    const world = setUp({
+      counts: { [START]: [counted("src/a.ts", 5000, 0)] },
+    });
 
     await world.run();
 
-    expect(world.finished[0]?.risk).toEqual({
-      tier: "medium",
-      reasons: ["medium_change"],
-    });
+    expect(world.finished[0]?.risk).toEqual({ tier: "low", reasons: [] });
   });
 
   test("writes one line of the tier and the reasons in the record of the pull request", async () => {
@@ -1151,7 +1150,7 @@ describe("the risk of the changes", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存、500行以上）\n\n#### 人の確認が要る変更",
+      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存）\n\n#### 人の確認が要る変更",
     );
   });
 

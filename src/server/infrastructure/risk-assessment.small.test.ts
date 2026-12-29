@@ -8,7 +8,7 @@ import {
 
 const HIGH: RiskAssessment = {
   tier: "high",
-  reasons: ["migrations", "large_change"],
+  reasons: ["migrations", "dependencies"],
 };
 
 describe("parseStoredRisk", () => {

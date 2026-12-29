@@ -50,6 +50,7 @@ const CANDIDATE: AuditCandidate = {
   mergeCommitSha: "a".repeat(40),
   mergedAt: new Date("2026-12-14T00:00:00.000Z"),
   risk: null,
+  productionLines: null,
 };
 
 const EVIDENCE: AuditEvidence = {

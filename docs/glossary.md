@@ -265,7 +265,10 @@
   - 指摘は、PR を作る前に、実装のエージェントに直させる
   - 直さなかった指摘は、PR の本文に書く
   - 実行の結果は、変えない
-  - 設定が切れていても、変更の危険度が高いときと、人が要件を承認したタスクは行う
+  - 設定が切れていても、次のときは行う
+    - 変更の危険度が高い
+    - 大きい変更である（[pipeline.md](./factory/pipeline.md) の「大きい変更」）
+    - 人が、タスクの要件を承認している
   - 設定の名前は「PR 前のレビュー」である
 - 定義: [pipeline.md](./factory/pipeline.md) の「PR 前のレビュー」
 - 使い方: [pull-request-reviews.md](./reference/pull-request-reviews.md) の「PR 前のレビュー」

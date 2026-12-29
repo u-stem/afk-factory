@@ -111,7 +111,7 @@ export type FactorySettings = LimitSettings & {
    */
   readonly prePrReview: boolean;
   /**
-   * true なら、ファクトリーが、マージされた自分の PR を、見直す調査のタスクとして足す(`merged-audit.ts`)。危険度が高い PR は1日の数を限らずに、ほかは1日の数の上限(`auditDailySampleLimit`)まで選ぶ。
+   * true なら、ファクトリーが、マージされた自分の PR を、見直す調査のタスクとして足す(`merged-audit.ts`)。危険度が高い PR と、大きい変更の PR は1日の数を限らずに、ほかは1日の数の上限(`auditDailySampleLimit`)まで選ぶ。
    * 足したタスクは、ふつうの調査と同じにエージェントを起こすので、費用がかかる。そのため、既定は false で、入れる操作と切る操作は、利用者の側の MCP の入口には出さない。
    * 切れている間は、何も読まず、何も足さない。
    */
