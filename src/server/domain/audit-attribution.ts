@@ -490,6 +490,77 @@ export function isAuditSeverity(value: string): value is AuditSeverity {
 }
 
 /**
+ * 監査が見つけた、プロダクトのコードの不具合。人が、直すかを1件ずつ決める。
+ *
+ * `title` と `body` は、集計のための印を外した文である(`auditFindingProse`)。監査のエージェントが書いた文なので、データとして扱う。
+ */
+export type AuditDefectFinding = {
+  readonly severity: AuditDefectSeverity;
+  readonly title: string;
+  readonly body: string;
+  /** 根拠のファイル(`src/foo/bar.ts:42`)。1件が1行。 */
+  readonly references: readonly string[];
+};
+
+/** 不具合として残す重さ。軽微なものは、使う人の結果を変えないので、報告にだけ残す。 */
+const AUDIT_DEFECT_SEVERITIES = [
+  "critical",
+  "moderate",
+] as const satisfies readonly AuditSeverity[];
+
+/** 不具合として残す重さ。 */
+export type AuditDefectSeverity = (typeof AUDIT_DEFECT_SEVERITIES)[number];
+
+/**
+ * 保存した値が、不具合として残す重さかを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditDefectSeverity(
+  value: string | undefined,
+): value is AuditDefectSeverity {
+  return isOneOf(AUDIT_DEFECT_SEVERITIES, value);
+}
+
+/**
+ * 監査の報告の指摘から、プロダクトのコードの不具合を読む。
+ *
+ * 残すのは、「直す所」にプロダクトのコードを含み、重さが中以上の指摘である。
+ * 「提案」の行は読まない。提案を数えられない指摘でも、不具合は消さないため。
+ * 重さか「直す所」を読めない指摘は、残さない。`readAuditFindings` が、読めない指摘として数え、人に回す。
+ *
+ * @param findings 報告の指摘。
+ * @returns 不具合。報告の並びのまま。
+ */
+export function readAuditDefects(
+  findings: readonly {
+    readonly title: string;
+    readonly body: string;
+    readonly references: readonly string[];
+  }[],
+): readonly AuditDefectFinding[] {
+  return findings.flatMap((finding) => {
+    const severity = readSeverity(finding.title);
+    const target = readHeadLines(finding.body)?.target;
+    if (
+      !isAuditDefectSeverity(severity) ||
+      target === undefined ||
+      !isAuditFixTarget(target) ||
+      target === AUDIT_FIX_TARGET_FACTORY
+    ) {
+      return [];
+    }
+    return [
+      {
+        severity,
+        ...auditFindingProse(finding),
+        references: finding.references,
+      },
+    ];
+  });
+}
+
+/**
  * 監査の報告の指摘から、「重さ」「防げた段」「直す所」「提案」「観点」を読む。
  *
  * 次のどれかなら、その指摘は「読めない」として、数えない(`unreadable`)。

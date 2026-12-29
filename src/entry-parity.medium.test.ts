@@ -34,6 +34,8 @@ const REASONS = {
     "The limits of time and money of one run decide how much of the money and the time of the user a run may spend. Like the same limits of the factory settings, no command of the CLI and no MCP entry changes them, so an agent cannot raise its own limits.",
   scheduled_checks:
     "Saving how a scheduled check runs is the approval of the user for one command that the factory will run by itself on the Mac of the user, with the login of gh when the user chose so. An agent that could save it would approve a command that it wrote in the repository. The CLI does not have it either, because an agent with a shell can run the CLI.",
+  audit_defects:
+    "The defects that the audits found are texts that an audit agent wrote, and the audits are a setting that the MCP entry does not show. Making a task from one is the choice of the user: an agent that could choose would make the factory work on something that nobody asked for. The CLI does not have it, because the user reads the evidence on the screen before choosing.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -304,6 +306,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     cli: true,
     mcp: "human_audit_decision",
   },
+  // 監査が見つけた不具合を読み、扱いを人が選ぶ。
+  "GET /audit-defects": screenOnly("audit_defects"),
+  "GET /audit-defects/:number": screenOnly("audit_defects"),
+  "PATCH /audit-defects/:number": screenOnly("audit_defects"),
   // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
   "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
@@ -453,6 +459,9 @@ const API_USE_CASES: ApiUseCases = {
   getAuditProposal: unused,
   getAuditProposalDraft: unused,
   setAuditProposalTreatment: unused,
+  getAuditDefects: unused,
+  getAuditDefect: unused,
+  setAuditDefectTreatment: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,
   setFactoryHold: unused,

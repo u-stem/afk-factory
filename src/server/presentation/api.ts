@@ -20,6 +20,7 @@ import {
   NOT_FOUND,
 } from "@/server/presentation/responses/errors";
 import { assistantRoutes } from "@/server/presentation/routes/assistant";
+import { auditDefectRoutes } from "@/server/presentation/routes/audit-defects";
 import { auditProposalRoutes } from "@/server/presentation/routes/audit-proposals";
 import { awayRoutes } from "@/server/presentation/routes/away";
 import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
@@ -161,6 +162,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", stageUsageRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
+    .route("/", auditDefectRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))
     .route("/", runRoutes(useCases))
     .route("/", signInCodeRoutes(useCases))

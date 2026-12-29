@@ -3,7 +3,9 @@ import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { RunContext } from "@/server/application/run-work-item-context";
 import {
+  type AuditDefectFinding,
   type AuditSighting,
+  readAuditDefects,
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
 import {
@@ -19,7 +21,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
  * 2. 実行の成功と、報告と、タスクの進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、次のどちらかなら、確認待ちでなく、進行中から完了へ移す
  *    - 報告が「問題なし」(`isCleanAudit`)。理由は `audit_clean`
  *    - 報告の指摘が、ファクトリーの側だけで、すべて提案に結び付いた(`isFactoryOnlyAudit`)。理由は `audit_recorded`
- *    追加元が `audit` の報告は、指摘が提案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直す。確認待ちに回る監査も、完了になる監査も、同じ所を通る
+ *    追加元が `audit` の報告は、指摘が提案に当たった記録(`readAuditFindings`)と、見つけたコードの不具合(`readAuditDefects`)も、同じトランザクションで書き直す。確認待ちに回る監査も、完了になる監査も、同じ所を通る
  * 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
  * 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
  * 2 に入る前に止められた流れは、何も書かずに抜ける。2 の後は、止められない。
@@ -87,6 +89,7 @@ export async function concludeReported(
       : {
           auditSightings: auditReading.sightings,
           auditUnreadable: auditReading.unreadable,
+          auditDefects: auditReading.defects,
         }),
   };
   const auditDoneReason = auditDoneReasonOf(result, auditReading);
@@ -125,7 +128,7 @@ export async function concludeReported(
   }
 }
 
-// 追加元が `audit` の調査の報告から、数える指摘を読む。それ以外の結果は、undefined を返し、何も書かせない。
+// 追加元が `audit` の調査の報告から、数える指摘と、コードの不具合を読む。それ以外の結果は、undefined を返し、何も書かせない。
 function readSightings(
   context: RunContext,
   result:
@@ -135,14 +138,16 @@ function readSightings(
   | {
       readonly sightings: readonly AuditSighting[];
       readonly unreadable: number;
+      readonly defects: readonly AuditDefectFinding[];
     }
   | undefined {
   if (!("report" in result) || context.item.source !== "audit")
     return undefined;
-  return readAuditFindings(
-    result.report.findings,
-    context.deps.auditProposals.numbers(),
-  );
+  const { findings } = result.report;
+  return {
+    ...readAuditFindings(findings, context.deps.auditProposals.numbers()),
+    defects: readAuditDefects(findings),
+  };
 }
 
 // 監査の報告を、確認待ちを通さずに完了にしてよいとき、その理由を返す。人に回すときは undefined。

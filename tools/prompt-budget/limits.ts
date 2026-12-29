@@ -139,6 +139,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 重さの意味の3行を足したので、さらに上げた。書かないと、文書の誤りと、使う人が困る不具合が、同じ「中」になる。
   mergedAuditText: 4_900,
   auditProposalDraft: 400,
+  auditDefectDraft: 400,
   childDescription: 100,
   childBackground: 200,
   improvementProposalText: 700,
