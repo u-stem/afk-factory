@@ -11,7 +11,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 線と塗りは、`viewBox="0 0 100 100"` を枠いっぱいに引き伸ばした SVG で描く。線の太さは、引き伸ばしで変わらない(`vector-effect`)。
  * 点と縦線は、引き伸ばすと潰れるので、枠に重ねた HTML で描く。位置は、グラフの幅と高さに対する割合で置く。
- * 値のない区切りは、線を切り、点を置かない。0 には描かない。1点だけの並びは、線を引かずに、点だけを置く。
+ * 値のない区切りには、点を置かず、前後の点をつなぐ。0 には描かない。点が1つだけなら、線を引かずに、点だけを置く。
  * 選んだ区切りには、縦線を引く。その区切りに点があれば、点を大きくして、地の色の輪を付ける。
  * 区切りを選ぶ枠の上に重ねるので、指す操作は受けない。
  *
@@ -26,6 +26,7 @@ export function TrendLine({
   selected: number | undefined;
 }) {
   const count = model.points.length;
+  const line = linePath(model.points);
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       <svg
@@ -33,25 +34,20 @@ export function TrendLine({
         preserveAspectRatio="none"
         className="absolute inset-0 size-full overflow-visible"
       >
-        {model.segments.map((segment) => {
-          const line = linePath(segment);
-          const area = areaPath(segment);
-          if (line === undefined || area === undefined) return null;
-          return (
-            <g key={segment.map((point) => point.index).join(",")}>
-              <path d={area} className="fill-primary/15" />
-              <path
-                d={line}
-                fill="none"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-                className="stroke-primary"
-              />
-            </g>
-          );
-        })}
+        {line !== undefined && (
+          <>
+            <path d={areaPath(model.points)} className="fill-primary/15" />
+            <path
+              d={line}
+              fill="none"
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className="stroke-primary"
+            />
+          </>
+        )}
       </svg>
       {selected !== undefined && (
         <div

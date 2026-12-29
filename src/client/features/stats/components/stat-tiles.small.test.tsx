@@ -32,7 +32,7 @@ const WITH_LINE: StatTile = {
   detail: "マージ10件",
   sparkline: {
     form: "line",
-    paths: ["M 25 50 L 75 0"],
+    path: "M 25 50 L 75 0",
     dots: [
       { x: 25, y: 50 },
       { x: 75, y: 0 },
