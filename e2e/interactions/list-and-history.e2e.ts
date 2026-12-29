@@ -239,7 +239,7 @@ test("a row tells why it waits and what to do next with its link", async ({
   await expect(
     turns.getByRole("link", { name: "カートの合計を、割引のあとの額で出す" }),
   ).toHaveAccessibleDescription(
-    "マージの後の CI が失敗しました CI を確かめる (新しいタブで開く)",
+    "マージの後の CI が失敗しました CI を確認 (新しいタブで開く)",
   );
 });
 
