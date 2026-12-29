@@ -11,31 +11,31 @@
 
 ### work_items
 
-| 列                       | 型      | 意味                                                                                                                                                                                                                                                           |
-| ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                                                                               |
-| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                                                                             |
-| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                                                                                 |
-| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                                                                       |
-| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                                                                               |
-| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                                                                                 |
-| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                                                                         |
-| `updated_at`             | integer | タスク自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                                                                         |
-| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているタスク                                                                                                                                                                                |
-| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消したタスクの番号を再び使わない                                                                                                                                                                                           |
-| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                                                                    |
-| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                                                                            |
-| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                                                                                |
-| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`phone`（スマホの画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案）、`audit`（監査）、`scheduled_check`（点検） |
-| `caused_by_work_item_id` | text    | 不具合のタスクが、原因として結んだタスク。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                                                                  |
-| `pattern`                | text    | タスクが選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                                                                  |
-| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                                                                                   |
-| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                                                                                  |
-| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                                                                                  |
-| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                                                                    |
-| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                                                  |
-| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                                      |
-| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                                               |
+| 列                       | 型      | 意味                                                                                                                                                                                                                                                         |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                                                                             |
+| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                                                                           |
+| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                                                                               |
+| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                                                                     |
+| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                                                                             |
+| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                                                                               |
+| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                                                                       |
+| `updated_at`             | integer | タスク自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                                                                       |
+| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているタスク                                                                                                                                                                              |
+| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消したタスクの番号を再び使わない                                                                                                                                                                                         |
+| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                                                                  |
+| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                                                                          |
+| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                                                                              |
+| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`phone`（スマホの画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（再発防止）、`audit`（監査）、`scheduled_check`（点検） |
+| `caused_by_work_item_id` | text    | 不具合のタスクが、原因として結んだタスク。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                                                                |
+| `pattern`                | text    | タスクが選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                                                                |
+| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                                                                                 |
+| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                                                                                |
+| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                                                                                |
+| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                                                                  |
+| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                                                |
+| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                                    |
+| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                                             |
 
 - `number` は、タスクを作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -112,7 +112,7 @@
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
   - 値 `improvement` は、次の2つのユースケースだけが書く
-    - 改善の提案を足すもの
+    - 再発防止を足すもの
     - 新しいモデルに、指示の見直しのタスクを足すもの
   - 値 `audit` は、監査を足すユースケースだけが書く
   - 値は domain が決める（`src/server/domain/work-item.ts` の `WORK_ITEM_SOURCES`）
@@ -2662,24 +2662,24 @@
 
 ### improvement_proposals
 
-| 列             | 型      | 意味                                                                                           |
-| -------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `work_item_id` | text    | 主キー。NOT NULL。提案のタスク。`work_items.id` への外部キー                                   |
-| `repository`   | text    | 失敗したリポジトリの正式な表記（`owner/name`）。NOT NULL。提案を足した時点の、登録の表記で持つ |
-| `failure_kind` | text    | 失敗の種類。NOT NULL                                                                           |
-| `failed_check` | text    | 通らなかった検証の名前。NULL なら、検証で分けない失敗か、名前がなかった失敗                    |
-| `created_at`   | integer | 提案を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                     |
+| 列             | 型      | 意味                                                                                                       |
+| -------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `work_item_id` | text    | 主キー。NOT NULL。再発防止のタスク。`work_items.id` への外部キー                                           |
+| `repository`   | text    | 失敗したリポジトリの正式な表記（`owner/name`）。NOT NULL。再発防止のタスクを足した時点の、登録の表記で持つ |
+| `failure_kind` | text    | 失敗の種類。NOT NULL                                                                                       |
+| `failed_check` | text    | 通らなかった検証の名前。NULL なら、検証で分けない失敗か、名前がなかった失敗                                |
+| `created_at`   | integer | 再発防止のタスクを足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                     |
 
-- ファクトリーが足した改善の提案の、元の失敗を、1件1行で持つ
+- ファクトリーが足した再発防止の、元の失敗を、1件1行で持つ
   - 指示の見直しのタスクは、追加元が同じ `improvement` でも、行を持たない
-  - 終わっていない提案は、この表に行があるタスクだけを数える（`countUnfinished`）
-  - 同じ失敗を、もう一度提案してよいかを決めるために使う（[limits.md](../factory/limits.md) の「改善の提案の数と間隔」）
-  - 書くのは、改善の提案を足すユースケースである（[pipeline.md](../factory/pipeline.md) の「改善の提案」）
+  - 終わっていない再発防止のタスクは、この表に行があるタスクだけを数える（`countUnfinished`）
+  - 同じ失敗で、もう一度足してよいかを決めるために使う（[limits.md](../factory/limits.md) の「再発防止の数と間隔」）
+  - 書くのは、再発防止を足すユースケースである（[pipeline.md](../factory/pipeline.md) の「再発防止」）
   - タスクと同じトランザクションで足す
 - `work_item_id` は、主キーである
   - 主キーの索引が、外部キーの子の列の索引を兼ねる
     - タスクを完全に消すときの確かめが、表を総なめにしない
-  - タスクは、1つの提案だけを持つ
+  - タスクは、1つの失敗だけを持つ
 - `failure_kind` の値は、domain が決める
   - 型は、`src/server/domain/improvement-proposal.ts` の `ImprovableFailureKind` である
   - CHECK 制約は付けない（「列と制約の決まり」）
@@ -2688,8 +2688,8 @@
 - `repository` と `failed_check` は、繰り返している失敗の分け方と同じ組を持つ
   - 検証の名前は、失敗の種類が `checks_failed` のときだけ値を持つ
   - 設定のファイルの決まりに合わない名前も、そのまま持つ
-    - 同じ失敗を、もう一度提案しないために、組を同じ値で比べるため
-    - 提案の説明には、合わない名前を書かない
+    - 同じ失敗で、もう一度足さないために、組を同じ値で比べるため
+    - 再発防止のタスクの説明には、合わない名前を書かない
 - タスクの削除の印と、状態は、この表に写さない
   - 読むときに、タスクの行と結んで読む
 - タスクを完全に消すときは、そのタスクの行も消す（消す順は「削除」を参照）
@@ -2723,7 +2723,7 @@
 | `run_id`                    | text    | 見直す PR を作った実行。NOT NULL。外部キーにしない                            |
 | `merge_commit_sha`          | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
 | `created_at`                | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
-| `unreadable_proposal_count` | integer | 報告の指摘のうち、改善案を読めなかった数。NOT NULL。既定値 0                  |
+| `unreadable_proposal_count` | integer | 報告の指摘のうち、提案を読めなかった数。NOT NULL。既定値 0                    |
 | `basis`                     | text    | 監査を足した理由。NOT NULL。`sample`、`high_risk`、`manual`。既定値 `sample`  |
 
 - 監査（追加元が `audit` のタスク）が見直す、マージされた PR を、1件1行で持つ
@@ -2742,7 +2742,7 @@
   - 完全に消えた実行を指していても、困らない
     - この列から実行の行を引かず、実行の ID と照らすだけであるため
 - `unreadable_proposal_count` は、報告が確定するたびに、書き直す
-  - 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
+  - 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の提案」にある
   - 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
   - まだ報告がない監査と、読めない指摘がない監査は、0 である
 - `basis` の値は、domain が決める
@@ -2771,8 +2771,8 @@
 | `treatment`  | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed` |
 | `created_at` | integer | NOT NULL。案を作った時刻。UTC のミリ秒（`timestamp_ms`）            |
 
-- 監査の指摘が挙げた、ファクトリーの改善案を、1件1行で持つ
-  - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の改善案」）
+- 監査の指摘が挙げた、ファクトリーの提案を、1件1行で持つ
+  - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の提案」）
   - 案と数えた記録を書くのは、監査の実行の報告が確定する状態の変更である
   - 扱いを書くのは、人が選ぶ操作だけである
 - `number` は、再び使わない
@@ -2816,12 +2816,12 @@
 | `aspect`          | text    | 気づけた観点の ID。NULL なら、記録がない                            |
 | `created_at`      | integer | NOT NULL。報告が確定した時刻。UTC のミリ秒（`timestamp_ms`）        |
 
-- 監査の報告の指摘1件が、改善案に当たった記録を、1件1行で持つ
+- 監査の報告の指摘1件が、提案に当たった記録を、1件1行で持つ
   - 同じ監査の、同じ指摘は、1行である（主キーが保つ）
   - 案が `なし` の指摘と、読めなかった指摘は、行を持たない
 - 回数は、案ごとの `work_item_id` の数である
   - 同じ監査の中の2件は、1回と数える
-- 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
+- 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の提案」にある
   - 状態の変更と、同じトランザクションで書く
 - `work_item_id` の索引は、主キーの先頭が兼ねる
   - タスクを完全に消すときの確かめが、表を総なめにしない
@@ -2876,7 +2876,7 @@
   - 削除の印と状態は、この表に写さない
     - 読むときに、タスクの行と結んで読む
   - 読むときは、タスクの完了の時刻（`work_items.finished_at`）も、あわせて読む
-    - 完了の後に、案が何回挙がったかを数えるためである（[pipeline.md](../factory/pipeline.md) の「監査の改善案」）
+    - 完了の後に、案が何回挙がったかを数えるためである（[pipeline.md](../factory/pipeline.md) の「監査の提案」）
     - この表には、写さない
 - 外部キーは、案から、この表へ向けない
   - 案（`audit_proposals`）は、タスクから独立して残す
@@ -2964,7 +2964,7 @@
       - 設定の値には、名前を入れない
       - プロダクトが見つからなければ、名前は添えない
       - 名前を添える前に書いた行は、名前がなくても、そのまま読む
-  - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
+  - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の提案」にある
   - 指示の見直しのタスクも、この行き先に足す
     - 決まりは、[pipeline.md](../factory/pipeline.md) の「指示の見直し」にある
 - `limit_overrides` は、設定の項目名と数の組の JSON である
@@ -3042,7 +3042,7 @@
   - 項目は、`factory_settings` のすべての列に当たる
     - `limit_overrides` だけは、列でなく、中の項目ごとに1行である
   - `before` と `after` は、真偽、数、文字の JSON である
-    - 改善案のタスクの行き先（`auditItemDestination`）だけは、文字2つの組の JSON である
+    - 提案のタスクの行き先（`auditItemDestination`）だけは、文字2つの組の JSON である
 - `scope` が `product` と `repository` の行は、範囲や振る舞いを変える操作だけを書く
   - `key` は、下の表の値である
   - 値は domain が決める（`src/server/domain/setting-change.ts`）
@@ -3066,7 +3066,7 @@
 - 値の形は、次のとおりである
   - 拡張リポジトリは、`{"fullName": …, "githubId": …}` である
   - 属するプロダクトは、`{"productId": …, "productName": …}` である
-  - 改善案のタスクの行き先は、`{"productId": …, "productName": …, "repository": …}` である
+  - 提案のタスクの行き先は、`{"productId": …, "productName": …, "repository": …}` である
   - 流し方は、点検の名前と決めた値を、文字で持つ組である
     - 認めたコマンドと、gh のログインを渡すかも持つ
     - 形は、`src/server/domain/scheduled-check.ts` の `scheduledCheckHistoryValue` が作る
@@ -3684,9 +3684,9 @@
     - 要件のやり直しの記録（`requirements_redos`）
     - 要件の記録（`run_requirements`）
     - 実行（`runs`）
-    - 改善の提案の元の失敗（`improvement_proposals`）
-    - 改善案から足したタスクの結び（`audit_proposal_work_items`）
-    - 監査の指摘が改善案に当たった記録（`audit_proposal_sightings`）
+    - 再発防止の元の失敗（`improvement_proposals`）
+    - 提案から足したタスクの結び（`audit_proposal_work_items`）
+    - 監査の指摘が提案に当たった記録（`audit_proposal_sightings`）
     - 監査が見直す PR（`audits`）
   - 同じトランザクションで、ほかのタスクが結んだ原因のタスク（`caused_by_work_item_id`）を、NULL にする
     - 消すタスクを原因にしていた不具合のタスクは、行を残す
@@ -3734,9 +3734,9 @@
     - 要件のやり直しの記録が、実行を指す
     - 要件の記録が、実行を指す
     - 実行が、タスクを指す
-    - 改善の提案の元の失敗が、タスクを指す
-    - 改善案から足したタスクの結びが、タスクを指す
-    - 監査の指摘が改善案に当たった記録が、タスクを指す
+    - 再発防止の元の失敗が、タスクを指す
+    - 提案から足したタスクの結びが、タスクを指す
+    - 監査の指摘が提案に当たった記録が、タスクを指す
     - 監査が見直す PR が、タスクを指す
   - レビューの指摘の出どころのうち、別のタスクの中身に結んだ行は、消さない
     - 消える実行を指す `review_run_id` だけを、NULL にする

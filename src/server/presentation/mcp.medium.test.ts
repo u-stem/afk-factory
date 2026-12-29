@@ -995,7 +995,7 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  // 改善の提案は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
+  // 再発防止は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
   describe("a proposal that the factory added for a repeated failure", () => {
     function addProposal() {
       const now = new Date();

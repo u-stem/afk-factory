@@ -1822,7 +1822,7 @@ describe("number", () => {
     ]);
   });
 
-  // 改善の提案の元の失敗はタスクを指すので、タスクより先に消さないと、外部キーがタスクの削除を止める。
+  // 再発防止の元の失敗はタスクを指すので、タスクより先に消さないと、外部キーがタスクの削除を止める。
   test("purges the improvement proposals of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {

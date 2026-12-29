@@ -77,7 +77,7 @@ function proposalOfTitle(
 }
 
 /**
- * 監査のタスクの、指摘が改善案に当たった記録を、書き直す。状態を移すのと同じトランザクションの中で呼ぶ。
+ * 監査のタスクの、指摘が提案に当たった記録を、書き直す。状態を移すのと同じトランザクションの中で呼ぶ。
  *
  * タスクの前の記録を、すべて消してから書く。案は、消さない。記録が0件になった案も残す。
  * 案の番号を、監査のエージェントも人も覚えているので、番号を変えず、同じ案を再び挙げられるようにするため。
@@ -257,7 +257,7 @@ export function liveLinks(source: Source): readonly AuditProposalLink[] {
  * SQLite に保存する `AuditProposalStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 改善案の台帳を読む ports。
+ * @returns 提案の台帳を読む ports。
  */
 export function createSqliteAuditProposalStore(
   db: AppDatabase,

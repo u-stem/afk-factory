@@ -35,7 +35,7 @@ function accept(tx: Transaction, proposalNumber: number): boolean {
  * 台帳の保存先は、タスクの保存先から呼ばれる(`recordAuditSightings`)ので、タスクを足す関数を、台帳の側から呼ぶと、import が輪になる。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 改善案から足したタスクの、結びの保存先。
+ * @returns 提案から足したタスクの、結びの保存先。
  */
 export function createSqliteAuditProposalLinkStore(
   db: AppDatabase,

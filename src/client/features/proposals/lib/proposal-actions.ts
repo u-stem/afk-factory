@@ -2,7 +2,7 @@ import type { ProposalSectionId } from "@/client/features/proposals/lib/proposal
 import { workItemRef } from "@/shared/work-item-ref";
 
 /**
- * 改善案の詳細で選べる操作。
+ * 提案の詳細で選べる操作。
  *
  * - `make`: 案からタスクを作る
  * - `dismiss`: 案を見送る
@@ -46,7 +46,7 @@ export function actionsOf(
  * @param number 案の番号。
  */
 export function dismissedText(number: number): string {
-  return `改善案 #${number} を見送りました`;
+  return `提案 #${number} を見送りました`;
 }
 
 /**
@@ -55,7 +55,7 @@ export function dismissedText(number: number): string {
  * @param number 案の番号。
  */
 export function reopenedText(number: number): string {
-  return `改善案 #${number} を一覧に戻しました`;
+  return `提案 #${number} を一覧に戻しました`;
 }
 
 /**
@@ -65,12 +65,12 @@ export function reopenedText(number: number): string {
  * @param itemNumber 作ったタスクの番号。
  */
 export function madeText(number: number, itemNumber: number): string {
-  return `改善案 #${number} を ${workItemRef(itemNumber)} にしました`;
+  return `提案 #${number} を ${workItemRef(itemNumber)} にしました`;
 }
 
 /** 案の扱いを変えられなかったときに、エラーのトーストで知らせる文。 */
 export const DECISION_FAILURE_TEXT =
-  "改善案を変えられませんでした。もう一度お試しください。";
+  "提案を変えられませんでした。もう一度お試しください。";
 
 /** タスクの下書きを作れなかったときに、エラーのトーストで知らせる文。 */
 export const DRAFT_FAILURE_TEXT =

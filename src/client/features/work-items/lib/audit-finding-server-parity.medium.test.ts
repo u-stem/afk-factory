@@ -32,7 +32,7 @@ function finding(
     body: [
       `防げた段: ${options.stage ?? "レビュー"}`,
       `直す所: ${options.target ?? PRODUCT}`,
-      `改善案: ${options.proposal ?? "なし"}`,
+      `提案: ${options.proposal ?? "なし"}`,
       ...(options.aspect === undefined ? [] : [`観点: ${options.aspect}`]),
       "",
       "本文",
@@ -67,10 +67,23 @@ describe("productFindingOf and the words of the server", () => {
     expect(productFindingOf(finding())?.body).toBe("本文");
   });
 
+  test("reads the word of the proposal in older reports as the server does", () => {
+    const sample = {
+      title: "【中】境界が抜けている",
+      body: `防げた段: レビュー\n直す所: ${PRODUCT}\n改善案: なし\n観点: impact\n\n本文`,
+      references: [],
+    };
+
+    expect([
+      productFindingOf(sample)?.body,
+      unreadableByServer(sample),
+    ]).toEqual(["本文", false]);
+  });
+
   test("reads the lines in another order as the server does", () => {
     const sample = {
       title: "【中】境界が抜けている",
-      body: `観点: impact\n改善案: なし\n直す所: ${PRODUCT}\n防げた段: レビュー\n\n本文`,
+      body: `観点: impact\n提案: なし\n直す所: ${PRODUCT}\n防げた段: レビュー\n\n本文`,
       references: [],
     };
 

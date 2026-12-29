@@ -277,7 +277,7 @@ describe("awayNoticeOf", () => {
     expect(awayNoticeOf(notice)).toEqual({
       key: "proposal",
       kind: "proposal",
-      title: "新しい改善案が3件あります",
+      title: "新しい提案が3件あります",
       note: undefined,
       target: "proposals",
     });

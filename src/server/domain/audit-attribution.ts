@@ -48,19 +48,23 @@ export const AUDIT_STAGE_LINE_LABEL = "防げた段";
 /** 指摘の本文の先頭に書かせる、「直す所」の行の見出し。 */
 export const AUDIT_TARGET_LINE_LABEL = "直す所";
 
-/** 指摘の本文の先頭に書かせる、「改善案」の行の見出し。ファクトリーの直し方を、既存の案の番号か、新しい案で答えさせる。 */
-export const AUDIT_PROPOSAL_LINE_LABEL = "改善案";
+/** 指摘の本文の先頭に書かせる、「提案」の行の見出し。ファクトリーの直し方を、既存の案の番号か、新しい案で答えさせる。 */
+export const AUDIT_PROPOSAL_LINE_LABEL = "提案";
+
+// 「提案」の行の、前の見出し。この見出しで書いた監査の報告が残っているので、読むときだけ、同じ行として受ける。
+// 消してよい条件: この見出しの報告が、どのファクトリーの DB にも残っていないことを確かめたとき。
+const OLD_PROPOSAL_LINE_LABEL = "改善案";
 
 // 指摘の本文の4行目に書かせる、「観点」の行の見出し。どの立場のレビューなら、その問題に気づけたかを、観点の ID で答えさせる。
 const AUDIT_ASPECT_LINE_LABEL = "観点";
 
-/** 「改善案」の行で、新しい案を書くときの先頭の語。`新規: <題>` の形で書かせる。 */
+/** 「提案」の行で、新しい案を書くときの先頭の語。`新規: <題>` の形で書かせる。 */
 export const AUDIT_PROPOSAL_NEW_WORD = "新規";
 
-/** 「改善案」の行で、ファクトリーの直し方がないときの語。直す所が「プロダクトのコード」だけのときに書かせる。「観点」の行でも、どれにも当たらないときに書かせる。 */
+/** 「提案」の行で、ファクトリーの直し方がないときの語。直す所が「プロダクトのコード」だけのときに書かせる。「観点」の行でも、どれにも当たらないときに書かせる。 */
 export const AUDIT_PROPOSAL_NONE_WORD = "なし";
 
-/** 改善案の題の長さの上限(コードポイントの数)。 */
+/** 提案の題の長さの上限(コードポイントの数)。 */
 export const AUDIT_PROPOSAL_TITLE_MAX = 40;
 
 /** 1つの監査が作れる、新しい案の数の上限。超えた分の指摘は、読めないものとして数える。案の一覧を、同じ題の連投などで埋められないようにするため。 */
@@ -122,10 +126,10 @@ const ASPECT_PROBLEMS: Readonly<Record<ReviewAspect, string>> = {
 };
 
 /**
- * 指摘ごとの、「防げた段」と「直す所」と「改善案」と「観点」を答えさせる、監査の頼みの文を作る。
+ * 指摘ごとの、「防げた段」と「直す所」と「提案」と「観点」を答えさせる、監査の頼みの文を作る。
  *
  * 指摘の本文の先頭に、決まった4行を書かせる。語は、一覧(`AUDIT_PREVENTABLE_STAGES`、`AUDIT_FIX_TARGETS`)から1つ選ばせる。
- * 「改善案」は、背景の「いまある改善案」の番号か、新しい案か、なしを答えさせる。一覧は、監査ごとに作る(`mergedAuditText`)。
+ * 「提案」は、背景の「いまある提案」の番号か、新しい案か、なしを答えさせる。一覧は、監査ごとに作る(`mergedAuditText`)。
  * 一覧と書き方が、頼みの文と、後から数える側(`readAuditFindings`)の、唯一の元である。
  *
  * @returns 頼みの文の行。
@@ -153,21 +157,21 @@ export function attributionInstructions(): string[] {
     "",
     `「${AUDIT_PROPOSAL_LINE_LABEL}」は、この問題を防ぐための、ファクトリーの直し方です。同じ直し方が何回の監査で挙がったかを、数えます。次の3つの形のどれかで書いてください。`,
     "",
-    "同じ問題を直す案が、背景の「いまある改善案」にあるときは、その番号を書きます。",
+    "同じ問題を直す案が、背景の「いまある提案」にあるときは、その番号を書きます。",
     `${AUDIT_PROPOSAL_LINE_LABEL}: #3`,
     `同じ問題を直す案が、まだないときは、「${AUDIT_PROPOSAL_NEW_WORD}」に続けて、ファクトリーの直し方を1行で、${AUDIT_PROPOSAL_TITLE_MAX}字まで書きます。`,
     `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NEW_WORD}: レビューの担当に差分を渡す`,
     `直す所が「プロダクトのコード」だけのときは、「${AUDIT_PROPOSAL_NONE_WORD}」と書きます。`,
     `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NONE_WORD}`,
     "",
-    `「${AUDIT_PROPOSAL_NEW_WORD}」は、1つの監査で${AUDIT_NEW_PROPOSALS_MAX}件までです。超えた指摘の改善案は、数えません。`,
+    `「${AUDIT_PROPOSAL_NEW_WORD}」は、1つの監査で${AUDIT_NEW_PROPOSALS_MAX}件までです。超えた指摘の提案は、数えません。`,
     "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
     // 理由: 書かないと、「…を全て検索させる」のような題になり、誰にさせるのかも、起きた問題なのか直し方なのかも、題だけでは分からないため。
     // 消してよい条件: この行を外した監査の新しい題10件が、どれも、誰に何をさせるか、仕組みのどこを変えるかを言うことを確かめたとき。
     "新規の題には、誰(レビューの担当など)に何をさせるか、仕組みのどこを変えるかを、ほかの PR にも通じるように書いてください。起きた問題と、この PR やファイルの名前は、書かないでください。",
     "",
     // 理由: 書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増えるため。
-    // 消してよい条件: 観点ごとの数を出すのと、改善案を観点ごとに並べるのを、どちらもやめたとき。
+    // 消してよい条件: 観点ごとの数を出すのと、提案を観点ごとに並べるのを、どちらもやめたとき。
     `「${AUDIT_ASPECT_LINE_LABEL}」は、どの立場で読むレビューなら、この問題に気づけたかです。次の語から1つ選んでください。2つ以上に当たるときは、害が起きる側です。`,
     "",
     ...REVIEW_ASPECTS.map(
@@ -200,7 +204,7 @@ function tidyOnce(text: string): string {
 }
 
 /**
- * 改善案の題を、保存してよい形に整える。
+ * 提案の題を、保存してよい形に整える。
  *
  * 見えない文字と、描画されない HTML を除き、空白と改行を空白1つにする。長ければ、先頭の `AUDIT_PROPOSAL_TITLE_MAX` 字を残す。
  * 変わらなくなるまで、繰り返す。除いた後に、残った文字が、新しい構文(`<!<!-- -->-- x -->` が `<!-- x -->` になるなど)や、見えない文字を作ることがあるため。
@@ -231,7 +235,7 @@ export function proposalTitleKey(title: string): string {
   return title.normalize("NFKC").toLowerCase();
 }
 
-/** 指摘が選んだ、改善案。`existing` は既存の案の番号、`new` は新しい案の題(整えてある)。 */
+/** 指摘が選んだ、提案。`existing` は既存の案の番号、`new` は新しい案の題(整えてある)。 */
 type AuditSightingProposal =
   | { readonly kind: "existing"; readonly number: number }
   | { readonly kind: "new"; readonly title: string };
@@ -259,13 +263,15 @@ function splitLabeled(
 ): { readonly label: string; readonly value: string } | undefined {
   const colon = line.search(/[:：]/u);
   if (colon < 0) return undefined;
+  const label = line.slice(0, colon).trim();
   return {
-    label: line.slice(0, colon).trim(),
+    label:
+      label === OLD_PROPOSAL_LINE_LABEL ? AUDIT_PROPOSAL_LINE_LABEL : label,
     value: line.slice(colon + 1).trim(),
   };
 }
 
-// 必ず要る3つの見出しの語。先頭の行より後に、この語で始まる行があれば、別の答えが書かれている。「観点」は、人に回すかの判定に関わらないので、含めない。
+// 必ず要る3つの見出しの語。先頭の行より後に、この語とコロンで始まる行があれば、別の答えが書かれている。「観点」は、人に回すかの判定に関わらないので、含めない。
 const HEAD_LABELS = [
   AUDIT_STAGE_LINE_LABEL,
   AUDIT_TARGET_LINE_LABEL,
@@ -276,7 +282,7 @@ const HEAD_LABELS = [
 // NFKC で畳んだ後の文字で書く。全角のコロンとかっこは、半角になっている。
 const AFTER_WORD = /^(?:$|[\s:()[\]「」『』【】。.,、，])/u;
 
-// 「改善案」の行の値を読む。読めなければ undefined。「なし」は `null`。
+// 「提案」の行の値を読む。読めなければ undefined。「なし」は `null`。
 // 番号は、`#` と数字の後ろに、行末か区切り(`AFTER_WORD`)が続けばよい。後ろの文は捨てる。後ろに別の番号(`#<数字>`)があれば、どちらか決められないので読まない。
 // 捨てた文が空でないときは、`trailing` を true にする。
 function readProposalValue(
@@ -344,7 +350,7 @@ function aspectOfValue(value = ""): AuditFindingAspect | null {
 /**
  * 監査の指摘の本文から、「観点」の行だけを読む。
  *
- * 改善案が「なし」の指摘と、ほかの行を読めない指摘も含めて、すべての指摘の観点を数えるために使う。改善案に当たった記録は、案を持つ指摘しか持たない。
+ * 提案が「なし」の指摘と、ほかの行を読めない指摘も含めて、すべての指摘の観点を数えるために使う。提案に当たった記録は、案を持つ指摘しか持たない。
  *
  * @param body 指摘の本文。
  * @returns 観点の ID。どれにも当たらないと答えた(「なし」)なら `none`。行がないか、読めなければ null。
@@ -356,7 +362,7 @@ export function auditFindingAspectOf(body: string): AuditFindingAspect | null {
 // 先頭の空でない行から、見出しの値を読む。順は問わない。必ず要る3つの見出しが重なるか、足りなければ undefined。
 // 先頭の行は、4行の中に「観点」があれば4行で、なければ3行である。観点を頼む前の監査は、3行だけを書いている。
 // 観点の行が読めなくても、指摘は読む。案の数え方を、観点の書き損じで減らさないため。
-// `laterLabeled` は、先頭の行より後に、必ず要る見出しの語で始まる行があるか。
+// `laterLabeled` は、先頭の行より後に、必ず要る見出しの語とコロンで始まる行があるか。
 function readHeadLines(body: string):
   | {
       readonly stage: string;
@@ -373,11 +379,10 @@ function readHeadLines(body: string):
   if (stage === undefined || target === undefined || proposal === undefined) {
     return undefined;
   }
-  const laterLabeled = all
-    .slice(length)
-    .some((line) =>
-      HEAD_LABELS.some((label) => line.trimStart().startsWith(label)),
-    );
+  const laterLabeled = all.slice(length).some((line) => {
+    const found = splitLabeled(line)?.label;
+    return HEAD_LABELS.some((label) => label === found);
+  });
   const aspect = aspectOfValue(find(AUDIT_ASPECT_LINE_LABEL));
   return {
     stage,
@@ -457,19 +462,19 @@ export function isAuditSeverity(value: string): value is AuditSeverity {
 }
 
 /**
- * 監査の報告の指摘から、「重さ」「防げた段」「直す所」「改善案」「観点」を読む。
+ * 監査の報告の指摘から、「重さ」「防げた段」「直す所」「提案」「観点」を読む。
  *
  * 次のどれかなら、その指摘は「読めない」として、数えない(`unreadable`)。
  * - 見出しの先頭に、重さの印がない
  * - 本文の先頭の空でない3行(「観点」の行があれば4行)が、必ず要る3つの見出しをそれぞれ1回ずつ持たない
  * - 「防げた段」と「直す所」の値が、一覧(`AUDIT_PREVENTABLE_STAGES`、`AUDIT_FIX_TARGETS`)にない
- * - 「改善案」の値が、`#<番号>`(番号は `knownNumbers` にあるもの)、`新規: <題>`(整えて空でないもの)、`なし` のどれでもない
+ * - 「提案」の値が、`#<番号>`(番号は `knownNumbers` にあるもの)、`新規: <題>`(整えて空でないもの)、`なし` のどれでもない
  *
  * 「観点」は、行がないか、決まった語でなければ null で、指摘は読む。
  * 見出しは、全角と半角のコロンのどちらでも、前後の空白があっても受ける。
  * 番号と「なし」は、後ろに行末、空白、コロン、かっこ、角かっこ、句点のどれかが続けば読み、後ろの文は捨てる。番号が2つある行は、読めない。
  * 読めた指摘でも、先頭の行より後に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続くときは、`doubtful` を付ける。数え方は変えない。
- * 「改善案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
+ * 「提案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
  * 新しい案を挙げる指摘は、先頭から `AUDIT_NEW_PROPOSALS_MAX` 件までを読む。超えた分は、読めないものとして数える。
  * 報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
  *

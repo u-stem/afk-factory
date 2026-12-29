@@ -629,8 +629,8 @@ const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 // 待つタスクがある間は、リポジトリごとに、1分に1回の問い合わせである。
 const POST_MERGE_INTERVAL_MS = 60 * 1000;
 
-// 繰り返している失敗に、改善の提案を足すかを調べる間隔。
-// 提案は、30日の失敗を数え、1回に1件しか足さないので、1日に1回で足りる。
+// 繰り返している失敗に、再発防止を足すかを調べる間隔。
+// 再発防止のタスクは、30日の失敗を数え、1回に1件しか足さないので、1日に1回で足りる。
 // 起動のときにも、1回流す。
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -1404,7 +1404,7 @@ const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
-// 監査の指摘が挙げた、改善案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
+// 監査の指摘が挙げた、提案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
 const mergedAuditStore = createSqliteMergedAuditStore(db);
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
@@ -2288,7 +2288,7 @@ const startFixRereviews = createStartFixRereviews({
   ),
   countError: errorLogOf("review_fix").countError,
 });
-// 失敗した実行を読む。画面の API と MCP の入口の報告と、改善の提案の見張りが、同じものを使う。
+// 失敗した実行を読む。画面の API と MCP の入口の報告と、再発防止の見張りが、同じものを使う。
 const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
 const metricsSource = createSqliteMetricsSource(db);
 const getMetrics = createGetMetrics({ source: metricsSource });
@@ -2746,7 +2746,7 @@ const apiUseCases: ApiUseCases = {
     source: repeatedFailureSource,
     grouping: { byCheck: true },
   }),
-  // 監査の改善案の一覧を読む。MCP の入口には渡さない。
+  // 監査の提案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 案1つと、案を挙げた指摘の文を読む。画面の詳細だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposal: createGetAuditProposal({ proposals: auditProposalStore }),
@@ -3167,7 +3167,7 @@ const mcp = createMcp(
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,
-    // 改善の提案は、保留を解けない。解くことが提案の承認で、人が決めるため。
+    // 再発防止は、保留を解けない。解くことが再発防止のタスクの承認で、人が決めるため。
     releaseWorkItem: createReleaseMcpWorkItem({
       release: apiUseCases.releaseWorkItem,
       workItems: repository,
@@ -3730,7 +3730,7 @@ const watchMergedPullRequests = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 繰り返している失敗に、改善の提案を、保留のタスクとして足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 繰り返している失敗に、再発防止を、保留のタスクとして足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
 // 自動進行の入切は見ない。足すのは保留のタスクで、何も始めないため。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchImprovementProposals = createWatcher(
@@ -3778,7 +3778,7 @@ const watchMergedAudit = createWatcher(
 );
 
 // 初めて動いたモデルごとに、指示を見直すタスクを、保留で足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
-// 行き先は、設定の「改善案のタスクの行き先」である。使えない間は、何も記録しない。
+// 行き先は、設定の「提案のタスクの行き先」である。使えない間は、何も記録しない。
 // 自動進行の入切は見ない。足すのは保留のタスクで、何も始めないため。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchModelReview = createWatcher(

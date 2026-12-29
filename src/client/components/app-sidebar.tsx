@@ -322,7 +322,7 @@ function StatsLink() {
 }
 
 function ProposalsLink() {
-  // 改善案の詳細でも、選ばれた状態にする。
+  // 提案の詳細でも、選ばれた状態にする。
   const isActive = useIsOnRoute(
     (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
   );
@@ -665,7 +665,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「タスク」「統計」「改善案」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「タスク」「統計」「提案」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />

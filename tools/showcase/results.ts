@@ -218,7 +218,7 @@ const AUDIT_SEEDS: readonly AuditSeed[] = [
   },
 ];
 
-/** マージされた PR の監査を足す。追加元は `audit` で、見直した PR と、挙げた改善案の数えを持つ。 */
+/** マージされた PR の監査を足す。追加元は `audit` で、見直した PR と、挙げた提案の数えを持つ。 */
 function seedAudits(context: ShowcaseContext): void {
   const { addItem, addRun, move, ago, db } = context;
   for (const seed of AUDIT_SEEDS) {
@@ -266,7 +266,7 @@ function seedAudits(context: ShowcaseContext): void {
       agoMinutes: seed.agoMinutes,
       runKey,
     });
-    // 結果を残した実行が終わるときに、サーバーは指摘を改善案に数える。「問題なし」と記録だけの監査は、確認待ちを通らずに完了になる。
+    // 結果を残した実行が終わるときに、サーバーは指摘を提案に数える。「問題なし」と記録だけの監査は、確認待ちを通らずに完了になる。
     const finishing = {
       agoMinutes: seed.agoMinutes - 8,
       runKey,

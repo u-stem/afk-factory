@@ -137,7 +137,7 @@ type AddResult =
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
 /**
- * 改善案の扱いを変えた結果。
+ * 提案の扱いを変えた結果。
  *
  * - `ok`: 変えた。`workItem` は、そのとき作ったタスク。作らなかったときは undefined
  * - `invalid`: 案から作るタスクが決まりに合わず、扱いを変えなかったこと
@@ -377,13 +377,13 @@ export type AfkApi = {
   }) => Promise<RepeatedFailuresResult>;
   /** PR のマージで完了した後に、元の Issue が残っているタスク。マージの新しい順。 */
   readonly listLeftoverIssues: () => Promise<readonly LeftoverIssue[]>;
-  /** 期間の、監査の改善案の一覧。日付の決まりは `getMetrics` と同じである。 */
+  /** 期間の、監査の提案の一覧。日付の決まりは `getMetrics` と同じである。 */
   readonly getAuditProposals: (period: {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<AuditProposals>;
   /**
-   * 監査の改善案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。
+   * 監査の提案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。
    * 「対応する」にしたとき、設定に行き先があれば、サーバーがタスクも足す。足したタスクは `workItem` で返る。
    */
   readonly setAuditProposalTreatment: (

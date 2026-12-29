@@ -142,7 +142,7 @@ function SectionHeading({
 
 // 状態のアイコンと同じ作りの、お知らせの印。アイコンは飾りなので、読み上げから外す。
 const NOTICE_LEADS = {
-  proposal: { icon: LightbulbIcon, text: "改善案" },
+  proposal: { icon: LightbulbIcon, text: "提案" },
   update: { icon: RefreshCwIcon, text: "更新" },
   limit: { icon: ClockIcon, text: "利用の上限" },
   scheduled_checks: { icon: CalendarClockIcon, text: "点検" },

@@ -66,10 +66,10 @@ export function describeFieldError(error: ApiFieldError): string {
           return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
         case "returnPatternToFactory":
           return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から足した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。";
-        // 改善案の invalid_value は、案の詳細から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
+        // 提案の invalid_value は、案の詳細から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
         // 案の欄は画面にないので、文はダイアログの下端に出る。
         case "auditProposal":
-          return "元にする改善案が見つかりません。";
+          return "元にする提案が見つかりません。";
         default:
           return "選択肢から選んでください。";
       }

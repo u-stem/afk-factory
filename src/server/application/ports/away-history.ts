@@ -50,7 +50,7 @@ export interface AwayHistory {
   /** 自動進行の設定の履歴の、最新の行の ID。行がなければ null。 */
   latestAutoRunChangeId(): number | null;
 
-  /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)改善案の数。 */
+  /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)提案の数。 */
   openProposalCount(since: Date, until: Date): number;
 
   /**

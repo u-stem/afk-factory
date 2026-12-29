@@ -333,7 +333,7 @@ export function recordStatusChange(
       )
       .run();
   }
-  // 監査の報告が確定したときは、タスクの、指摘が改善案に当たった記録を書き直す。
+  // 監査の報告が確定したときは、タスクの、指摘が提案に当たった記録を書き直す。
   if (change.auditSightings !== undefined) {
     recordAuditSightings(tx, {
       workItemId: id,
@@ -1137,15 +1137,15 @@ export function createSqliteWorkItemRepository(
             .where(inArray(runRequirements.runId, purgedRunIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
-          // 改善の提案の元になった失敗の行は、タスクを指すので、タスクより先に消す。
+          // 再発防止の元になった失敗の行は、タスクを指すので、タスクより先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
             .run();
-          // 改善案から足したタスクの結びも、タスクを指すので、先に消す。案は消さない。
+          // 提案から足したタスクの結びも、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalWorkItems)
             .where(inArray(auditProposalWorkItems.workItemId, expiredIds))
             .run();
-          // 監査の指摘が改善案に当たった記録も、タスクを指すので、先に消す。案は消さない。
+          // 監査の指摘が提案に当たった記録も、タスクを指すので、先に消す。案は消さない。
           tx.delete(auditProposalSightings)
             .where(inArray(auditProposalSightings.workItemId, expiredIds))
             .run();

@@ -1,16 +1,16 @@
 import type { ScreenLink } from "@/client/lib/back-target";
 
-/** 改善案の一覧のパス。 */
+/** 提案の一覧のパス。 */
 export const PROPOSALS_PATH = "/proposals";
 
-/** 改善案の一覧の、見出しとパス。詳細の「戻る」が、直前の画面がわからないときに指す。 */
+/** 提案の一覧の、見出しとパス。詳細の「戻る」が、直前の画面がわからないときに指す。 */
 export const PROPOSALS_SCREEN: ScreenLink = {
-  title: "改善案",
+  title: "提案",
   href: PROPOSALS_PATH,
 };
 
 /**
- * 改善案1つの詳細のパスを作る。
+ * 提案1つの詳細のパスを作る。
  *
  * @param number 案の番号。
  */

@@ -1,5 +1,5 @@
 /**
- * 改善案の詳細で、タスクにするか見送るかを決める動きを確かめる。
+ * 提案の詳細で、タスクにするか見送るかを決める動きを確かめる。
  *
  * 決めると一覧へ戻り、次の案へフォーカスが移ることと、トーストから取り消せることと、作ったタスクを開けることを確かめる。
  * 案の扱いをサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
@@ -23,7 +23,7 @@ const AGAIN = "検証の失敗を、入力待ちの前に直させる";
 
 const row = (page: Page, name: string) => page.getByRole("link", { name });
 const list = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: "改善案", exact: true });
+  page.getByRole("heading", { level: 1, name: "提案", exact: true });
 
 // 一覧から、案の詳細を開く。
 async function openFromList(
@@ -31,7 +31,7 @@ async function openFromList(
   url: string,
   name: string,
 ): Promise<void> {
-  await openScreen(page, `${url}/proposals`, "改善案");
+  await openScreen(page, `${url}/proposals`, "提案");
   await row(page, name).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeFocused();
 }
@@ -47,7 +47,7 @@ test("letting go of a proposal goes back to the next one, and can be undone", as
   await expect(row(page, REPEATED)).toBeFocused();
   await expect(row(page, REPEATED_FIRST)).toBeHidden();
 
-  await expect(page.getByText("改善案 #3 を見送りました")).toBeVisible();
+  await expect(page.getByText("提案 #3 を見送りました")).toBeVisible();
   await page.getByRole("button", { name: "元に戻す" }).press("Enter");
 
   await expect(row(page, REPEATED_FIRST)).toBeFocused();
@@ -71,9 +71,7 @@ test("a proposal that came again after its fix becomes a new task at once when t
     page.getByRole("button", { name: /^タスクにした 2/ }),
   ).toBeVisible();
 
-  await expect(
-    page.getByText(/^改善案 #5 を AFK-\d+ にしました$/),
-  ).toBeVisible();
+  await expect(page.getByText(/^提案 #5 を AFK-\d+ にしました$/)).toBeVisible();
   await page.getByRole("button", { name: "開く" }).press("Enter");
   await expect(
     page.getByRole("heading", { level: 1, name: AGAIN }),
@@ -127,7 +125,7 @@ test("a proposal opened directly goes to the list, and one that was let go comes
   await page.getByRole("button", { name: "一覧に戻す" }).press("Enter");
 
   await expect(list(page)).toBeFocused();
-  await expect(page.getByText("改善案 #4 を一覧に戻しました")).toBeVisible();
+  await expect(page.getByText("提案 #4 を一覧に戻しました")).toBeVisible();
   await expect(page.getByRole("button", { name: /^見送った 1/ })).toBeVisible();
 });
 
@@ -146,7 +144,7 @@ test("a decision that the server refuses stays on the page and says so", async (
   await dismiss.press("Enter");
 
   await expect(
-    page.getByText("改善案を変えられませんでした。もう一度お試しください。"),
+    page.getByText("提案を変えられませんでした。もう一度お試しください。"),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/proposals\/2$/);
   await expect(dismiss).toBeFocused();

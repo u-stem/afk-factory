@@ -36,7 +36,7 @@ const TONES = {
 /**
  * 詳細の題の上に添える1行。案の番号と、一覧で置く区切りのラベルを並べる。
  *
- * 番号に「改善案」を付けるのは、題が、起きた問題ではなく、直し方であることを伝えるためである。
+ * 番号に「提案」を付けるのは、題が、起きた問題ではなく、直し方であることを伝えるためである。
  */
 export function ProposalTitleNote({
   number,
@@ -48,7 +48,7 @@ export function ProposalTitleNote({
   const Icon = SECTION_ICONS[section];
   return (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-note">
-      <span className="font-medium tabular-nums">改善案 #{number}</span>
+      <span className="font-medium tabular-nums">提案 #{number}</span>
       <span
         className={cn(
           "inline-flex h-6 items-center gap-1.25 rounded-full border pr-2.5 pl-2 text-xs font-medium whitespace-nowrap",

@@ -113,7 +113,7 @@ function findingSection(
 }
 
 /**
- * 改善案から、タスクのタイトルと説明の下書きを作る。ファクトリーの決まった文の型に、記録を入れる。
+ * 提案から、タスクのタイトルと説明の下書きを作る。ファクトリーの決まった文の型に、記録を入れる。
  *
  * タイトルは、案の題である。
  * 説明は、公式のテンプレートの見出し(`## 目的`、`## 手がかり`)に合わせる。
@@ -150,7 +150,7 @@ export function auditProposalDraft(input: {
     return [
       "## 目的",
       "",
-      `監査の改善案 #${source.number} に対応します。`,
+      `監査の提案 #${source.number} に対応します。`,
       "",
       `- 防げた段: ${source.stage}`,
       ...(heaviest === undefined
@@ -179,7 +179,7 @@ export function auditProposalDraft(input: {
     shown -= 1;
   }
   return {
-    title: normalizeProposalTitle(source.title) ?? `改善案 #${source.number}`,
+    title: normalizeProposalTitle(source.title) ?? `提案 #${source.number}`,
     description: render(shown),
   };
 }

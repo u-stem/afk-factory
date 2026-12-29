@@ -81,7 +81,7 @@ describe("IMPROVABLE_FAILURE_KINDS", () => {
 });
 
 describe("isImprovableFailureKind", () => {
-  // 何もコミットしなかった実行は、変更は要らないという正しい結論のことがあるので、提案にしない。
+  // 何もコミットしなかった実行は、変更は要らないという正しい結論のことがあるので、再発防止の対象にしない。
   test("refuses the failure that the agent made no commits", () => {
     expect(isImprovableFailureKind("no_commits")).toBe(false);
   });

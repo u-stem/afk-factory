@@ -225,7 +225,7 @@ describe("ReportView defect action", () => {
   function findingToFix(target: string) {
     return {
       title: "【中】境界が抜けている",
-      body: `防げた段: 実装\n直す所: ${target}\n改善案: なし\n\n本文`,
+      body: `防げた段: 実装\n直す所: ${target}\n提案: なし\n\n本文`,
       references: [],
     };
   }

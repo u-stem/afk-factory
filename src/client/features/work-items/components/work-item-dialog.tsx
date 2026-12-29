@@ -174,7 +174,7 @@ function usePaperLayout({
  * どちらも同じ入力を受けるので、開いたまま幅が変わっても、書いた内容は残る。
  *
  * @param description 見出しの下の文。
- * @param showsDescription その文を見せるか。書く人が知らないこと(元にした改善案など)を言うときに見せ、ほかでは、読み上げだけに残す。
+ * @param showsDescription その文を見せるか。書く人が知らないこと(元にした提案など)を言うときに見せ、ほかでは、読み上げだけに残す。
  * @param emptied 開いたまま、入力を空に戻した回数。
  * @param images 付けている画像と、ファイルを運んでいる途中か。画像を付けられないダイアログでは省く。
  * @param onSave 保存する関数。

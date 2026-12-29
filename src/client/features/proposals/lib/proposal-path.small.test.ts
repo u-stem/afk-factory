@@ -7,7 +7,7 @@ import {
 } from "@/client/features/proposals/lib/proposal-path";
 
 test("names the list and its path", () => {
-  expect(PROPOSALS_SCREEN).toEqual({ title: "改善案", href: "/proposals" });
+  expect(PROPOSALS_SCREEN).toEqual({ title: "提案", href: "/proposals" });
 });
 
 test("puts the number of a proposal after the path of the list", () => {

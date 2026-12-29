@@ -13,10 +13,10 @@ import { noBody } from "@/shared/response-reading";
 const auditProposals = createApiClient<AppType>().api["audit-proposals"];
 
 /**
- * 監査の改善案を、すべての期間について読む。
+ * 監査の提案を、すべての期間について読む。
  *
  * 期間は指定しない。回数、重さ、最初と最後の日、根拠は、すべての期間で数える。
- * 改善案の画面を開くたびと、読み直しのたびに、サーバーへ問い合わせる。扱いを変えた直後の読み直しで、前の扱いを返さないため。
+ * 提案の画面を開くたびと、読み直しのたびに、サーバーへ問い合わせる。扱いを変えた直後の読み直しで、前の扱いを返さないため。
  *
  * @returns 回数の多い順の案。応答には期間の監査の数も載るが、この画面は使わない。
  * @throws 通信に失敗したときと、200 以外の応答のとき(`RequestFailure`)。読めなかったときの扱いは、ルートの loader が決める。
@@ -33,7 +33,7 @@ export async function fetchProposals(): Promise<AuditProposals> {
 }
 
 /**
- * 改善案1つを、案を挙げた指摘の文と一緒に読む。
+ * 提案1つを、案を挙げた指摘の文と一緒に読む。
  *
  * @param number 案の番号。
  * @returns 案の詳細。案がないか、案を挙げた指摘が1件も残っていなければ undefined。

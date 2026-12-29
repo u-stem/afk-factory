@@ -6,7 +6,7 @@ import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
- * 開閉の見出し。改善案の画面の根拠と畳んだ区画、点検の画面の行が使う。
+ * 開閉の見出し。提案の画面の根拠と畳んだ区画、点検の画面の行が使う。
  *
  * 開閉の状態は持たない。呼ぶ側が持ち、`onToggle` で受ける。
  * 矢印は、開くと下を向く。動きを減らす設定では、回る動きは `MotionConfig` がすぐ終わらせる。

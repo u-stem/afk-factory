@@ -30,7 +30,7 @@ type AddWorkItemInput = {
   /** 「録画を残す」の入切。省くと、切。種別やリポジトリの設定によらず受ける。 */
   readonly recording?: boolean | undefined;
   /**
-   * 足すタスクを結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
+   * 足すタスクを結ぶ、提案の番号。省くと結ばない。案がなければ、足さずに断る。
    * 案の詳細の「タスクにする」が開くダイアログから足すときだけ、画面が渡す。MCP の入口は渡せない。
    */
   readonly auditProposal?: number | undefined;
@@ -59,7 +59,7 @@ export type AddWorkItem = (
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
  * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は選べない)だけである。
  *
- * 改善案の番号(`auditProposal`)を渡されたときは、タスクと案との結びを、1つのトランザクションで書く。案の扱いは変えない。
+ * 提案の番号(`auditProposal`)を渡されたときは、タスクと案との結びを、1つのトランザクションで書く。案の扱いは変えない。
  * 案がなければ、何も書かず、`auditProposal` の `invalid_value` で断る。
  *
  * 画像(`images`)も、タスクと同じトランザクションで書く。画像の欠けたタスクを残さないため。
@@ -89,7 +89,7 @@ export function createAddWorkItem(deps: {
     if (entry.source === "mcp" && input.pattern !== undefined) {
       return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
     }
-    // 改善案との結びも、MCP の入口は持てない。人が案の詳細から足す操作なので、エージェントが自分で結べないようにする。
+    // 提案との結びも、MCP の入口は持てない。人が案の詳細から足す操作なので、エージェントが自分で結べないようにする。
     if (entry.source === "mcp" && input.auditProposal !== undefined) {
       return {
         ok: false,

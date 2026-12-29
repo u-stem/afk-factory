@@ -1,5 +1,5 @@
 /**
- * 改善案の画面と、統計の「監査」のタブの見本。見本が先に足した監査(「指摘あり」の1件)に、過去の監査を3件足す。
+ * 提案の画面と、統計の「監査」のタブの見本。見本が先に足した監査(「指摘あり」の1件)に、過去の監査を3件足す。
  *
  * 本物の足す回は、終わっていない監査があるうちは、次の監査を足さない。案の回数を変えて見せるため、見本の DB に、監査と、その報告が確定した記録を直に書く。
  * 書き方は、サーバーが書くものと同じである(タスクの保存先を通して、状態を移す)。
@@ -38,7 +38,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-// 本物の監査が挙げる案の題。見本の報告(`investigation-fixtures.ts`)の「改善案」と同じ題にして、同じ案に寄せる。
+// 本物の監査が挙げる案の題。見本の報告(`investigation-fixtures.ts`)の「提案」と同じ題にして、同じ案に寄せる。
 const TEST_EXPECTATION = "期待値を変えたテストを、レビューの必須の指摘にする";
 const PR_BODY = "PR の本文に、変更の理由を書かせる";
 const READINESS = "登録の前の確かめで、受け入れ条件を聞き返させる";
@@ -216,7 +216,7 @@ function reportOf(audit: SeededAudit): InvestigationReport {
         body: [
           `防げた段: ${sighting.stage}`,
           `直す所: ${sighting.target}`,
-          `改善案: 新規: ${sighting.proposal.title}`,
+          `提案: 新規: ${sighting.proposal.title}`,
           `観点: ${sighting.aspect ?? "なし"}`,
           "",
           text.body,

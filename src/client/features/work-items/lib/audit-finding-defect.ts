@@ -1,7 +1,7 @@
 /**
  * 監査の指摘から、不具合のタスクを足すための読み取りと文。
  *
- * 指摘の本文の先頭の行(防げた段、直す所、改善案、観点)と、見出しの重さの印は、サーバーの `attributionInstructions`
+ * 指摘の本文の先頭の行(防げた段、直す所、提案、観点)と、見出しの重さの印は、サーバーの `attributionInstructions`
  * (`src/server/domain/audit-attribution.ts`)が書かせる形である。
  * 層の決まりで、画面はサーバーの domain を import できないので、読み方を写して持つ。
  * 食い違いは、`audit-finding-server-parity.medium.test.ts` が確かめる。
@@ -19,7 +19,9 @@ const SEVERITY_MARKS = ["【重大】", "【中】", "【軽微】"] as const;
 
 const STAGE_LABEL = "防げた段";
 const TARGET_LABEL = "直す所";
-const PROPOSAL_LABEL = "改善案";
+const PROPOSAL_LABEL = "提案";
+// 「提案」の行の、前の見出し。サーバーと同じく、読むときだけ受ける。
+const OLD_PROPOSAL_LABEL = "改善案";
 const ASPECT_LABEL = "観点";
 
 const STAGES: ReadonlySet<string> = new Set([
@@ -34,13 +36,13 @@ const STAGES: ReadonlySet<string> = new Set([
   "該当なし",
 ]);
 
-// 不具合のタスクを足せるのは、直す所に、プロダクトのコードを含む指摘である。ファクトリーの側だけの指摘は、改善案で扱う。
+// 不具合のタスクを足せるのは、直す所に、プロダクトのコードを含む指摘である。ファクトリーの側だけの指摘は、提案で扱う。
 const PRODUCT_TARGETS: ReadonlySet<string> = new Set([
   "プロダクトのコード",
   "両方",
 ]);
 
-// 「改善案」の行の、読める形。NFKC で畳んだ後の文字で書く。案の番号があるかは、画面は確かめられない。
+// 「提案」の行の、読める形。NFKC で畳んだ後の文字で書く。案の番号があるかは、画面は確かめられない。
 const AFTER_WORD = String.raw`(?=$|[\s:()[\]「」『』【】。.,、，])`;
 const NO_PROPOSAL = new RegExp(`^なし${AFTER_WORD}`, "u");
 const NUMBERED_PROPOSAL = new RegExp(
@@ -162,8 +164,10 @@ function bodyAfterHead(body: string): string | undefined {
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => line.trim() !== "")
     .slice(0, 4);
-  const labelOf = (line: string): string =>
-    line.slice(0, Math.max(0, line.search(/[:：]/u))).trim();
+  const labelOf = (line: string): string => {
+    const label = line.slice(0, Math.max(0, line.search(/[:：]/u))).trim();
+    return label === OLD_PROPOSAL_LABEL ? PROPOSAL_LABEL : label;
+  };
   const length = four.some(({ line }) => labelOf(line) === ASPECT_LABEL)
     ? 4
     : 3;

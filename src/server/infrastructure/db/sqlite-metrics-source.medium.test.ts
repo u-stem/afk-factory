@@ -3332,7 +3332,7 @@ describe("the aspects of the findings of the audits", () => {
         confidenceReason: null,
         findings: aspects.map((aspect) => ({
           title: "【中】A",
-          body: `防げた段: 実装\n直す所: プロダクトのコード\n改善案: なし\n観点: ${aspect}`,
+          body: `防げた段: 実装\n直す所: プロダクトのコード\n提案: なし\n観点: ${aspect}`,
           references: [],
         })),
         scope: [],

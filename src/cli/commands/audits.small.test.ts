@@ -21,7 +21,7 @@ describe("afkctl audits", () => {
     });
 
     expect(result.stdout).toBe(
-      "監査5件（問題なし2件、指摘あり3件）\nこの期間に、監査が挙げた改善案はありません。\n",
+      "監査5件（問題なし2件、指摘あり3件）\nこの期間に、監査が挙げた提案はありません。\n",
     );
   });
 
@@ -114,7 +114,7 @@ describe("afkctl audits", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 案 #9 は、この期間に見つかりません。\n  afkctl audits で、この期間の案の番号を確かめてください。\n",
+      "afkctl: 提案 #9 は、この期間に見つかりません。\n  afkctl audits で、この期間の提案の番号を確かめてください。\n",
     ]);
   });
 
@@ -178,9 +178,9 @@ describe("afkctl audits accept, dismiss and reopen", () => {
   });
 
   test.each([
-    ["accept", "案 #3 の扱いを「対応する」にしました。\n"],
-    ["dismiss", "案 #3 の扱いを「見送る」にしました。\n"],
-    ["reopen", "案 #3 の扱いを「未決」にしました。\n"],
+    ["accept", "提案 #3 の扱いを「対応する」にしました。\n"],
+    ["dismiss", "提案 #3 の扱いを「見送る」にしました。\n"],
+    ["reopen", "提案 #3 の扱いを「未決」にしました。\n"],
   ])("%s says what it did on the standard output", async (word, line) => {
     const result = await cli(["audits", word, "3"], { [ROUTE]: noContent() });
 
@@ -194,7 +194,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
       { outIsTty: true, env: { NO_COLOR: "1" } },
     );
 
-    expect(result.stdout).toBe("✓ 案 #3 の扱いを「見送る」にしました。\n");
+    expect(result.stdout).toBe("✓ 提案 #3 の扱いを「見送る」にしました。\n");
   });
 
   test("advises on the standard error that an accepted proposal leads the prompt", async () => {
@@ -219,7 +219,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     });
 
     expect(result.stdout).toBe(
-      "案 #3 の扱いを「対応する」にしました。\n案 #3 のタスク AFK-94 を作りました。\n",
+      "提案 #3 の扱いを「対応する」にしました。\n提案 #3 のタスク AFK-94 を作りました。\n",
     );
   });
 
@@ -312,7 +312,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 案 #9 は見つかりません。\n  afkctl audits で、案の番号を確かめてください。\n",
+      "afkctl: 提案 #9 は見つかりません。\n  afkctl audits で、提案の番号を確かめてください。\n",
     ]);
   });
 

@@ -9,7 +9,7 @@ import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /**
- * 改善案の扱い。
+ * 提案の扱い。
  *
  * - `open`: まだ決めていない
  * - `accepted`: 対応すると決めた
@@ -23,11 +23,11 @@ export const AUDIT_PROPOSAL_TREATMENTS = [
   "dismissed",
 ] as const;
 
-/** 改善案の扱い。 */
+/** 提案の扱い。 */
 export type AuditProposalTreatment = (typeof AUDIT_PROPOSAL_TREATMENTS)[number];
 
 /**
- * 保存した値が、改善案の扱いかを答える。読み戻すときの確かめに使う。
+ * 保存した値が、提案の扱いかを答える。読み戻すときの確かめに使う。
  *
  * @param value 確かめる値。
  */
@@ -37,10 +37,10 @@ export function isAuditProposalTreatment(
   return isOneOf(AUDIT_PROPOSAL_TREATMENTS, value);
 }
 
-/** 監査の頼みの文に載せる、いまある改善案の数の上限。 */
+/** 監査の頼みの文に載せる、いまある提案の数の上限。 */
 export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
 
-/** 監査の頼みの文に載せる、直した後に再発していない改善案の数の上限。上の枠とは別に数える。 */
+/** 監査の頼みの文に載せる、直した後に再発していない提案の数の上限。上の枠とは別に数える。 */
 export const AUDIT_FIXED_PROPOSALS_PROMPT_MAX = 15;
 
 /** 案から作るタスクの下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
@@ -60,7 +60,7 @@ export const AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX = 600;
  */
 export const AUDIT_PROPOSAL_DRAFT_MAX = 4000;
 
-/** 改善案1つの、全期間の数え方。頼みの文に載せる案を選ぶのに使う。 */
+/** 提案1つの、全期間の数え方。頼みの文に載せる案を選ぶのに使う。 */
 export type KnownAuditProposal = {
   /** 表示用の通し番号。1 から。 */
   readonly number: number;
@@ -143,7 +143,7 @@ export function selectProposalsForPrompt(
   };
 }
 
-/** 期間の中の、指摘1件が改善案に当たった記録。報告の元の行。 */
+/** 期間の中の、指摘1件が提案に当たった記録。報告の元の行。 */
 export type AuditSightingRow = {
   readonly proposalNumber: number;
   readonly title: string;
@@ -161,7 +161,7 @@ export type AuditSightingRow = {
   readonly at: Date;
 };
 
-/** 改善案に結んだタスク。 */
+/** 提案に結んだタスク。 */
 type AuditProposalLinkedItem = {
   readonly id: string;
   readonly number: number;
@@ -171,7 +171,7 @@ type AuditProposalLinkedItem = {
 };
 
 /**
- * 改善案に結んだ、生きているタスク。案ごとに1つで、いちばん新しく結んだもの。
+ * 提案に結んだ、生きているタスク。案ごとに1つで、いちばん新しく結んだもの。
  *
  * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
  * `seenAt` は、期間では絞らない。完了の後に挙がった回数は、期間によらず決めるため。
@@ -221,7 +221,7 @@ export type AuditCounts = {
   readonly clean: number;
   /** 「指摘あり」で確認待ちに回した監査の数。 */
   readonly found: number;
-  /** 期間の監査の報告で、改善案を読めなかった指摘の数。 */
+  /** 期間の監査の報告で、提案を読めなかった指摘の数。 */
   readonly unreadable: number;
 };
 
@@ -238,7 +238,7 @@ type AuditProposalEvidence = {
   readonly at: Date;
 };
 
-/** 期間の中の、改善案1つ。 */
+/** 期間の中の、提案1つ。 */
 type AuditProposalEntry = {
   readonly number: number;
   readonly title: string;
@@ -258,7 +258,7 @@ type AuditProposalEntry = {
   readonly recurrences: number;
 };
 
-/** 期間の、監査の数と、改善案の一覧。 */
+/** 期間の、監査の数と、提案の一覧。 */
 export type AuditProposalReport = {
   readonly audits: AuditCounts;
   /** 回数の多い順、同じなら最後が新しい順、同じなら番号の小さい順。 */
@@ -362,12 +362,12 @@ function toEntry(
   };
 }
 
-/** 改善案を挙げた指摘1件。`text` は、人が読む文で、報告から読めなければ null。 */
+/** 提案を挙げた指摘1件。`text` は、人が読む文で、報告から読めなければ null。 */
 type AuditProposalFinding = Omit<AuditSightingPlace, "findingIndex"> & {
   readonly text: AuditFindingText | null;
 };
 
-/** 改善案1つの詳細。 */
+/** 提案1つの詳細。 */
 export type AuditProposalDetail = Pick<
   AuditProposalEntry,
   | "number"
@@ -401,7 +401,7 @@ export function inReadingOrder(
 }
 
 /**
- * 改善案1つの詳細を作る。
+ * 提案1つの詳細を作る。
  *
  * 回数は、一覧と同じく、案を挙げた監査の数である。指摘は、同じ監査の2件も、別々に並べる。
  *
@@ -444,7 +444,7 @@ export function auditProposalDetail(input: {
 }
 
 /**
- * 期間の中の指摘の記録から、改善案の一覧を作る。
+ * 期間の中の指摘の記録から、提案の一覧を作る。
  *
  * 回数は、その案を挙げた監査の数である。同じ監査の中で、同じ案に当たった指摘が2件あっても、1回と数える。
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。

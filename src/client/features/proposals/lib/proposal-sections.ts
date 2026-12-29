@@ -136,7 +136,7 @@ export type ProposalSectionView = {
   readonly rows: readonly ProposalRowView[];
 };
 
-/** 改善案の一覧の組み立て。 */
+/** 提案の一覧の組み立て。 */
 export type ProposalListModel = {
   /** 案が1件もないときの文。あれば、一覧の代わりに出す。 */
   readonly emptyText: string | undefined;
@@ -145,7 +145,7 @@ export type ProposalListModel = {
 };
 
 /**
- * 改善案の一覧を組み立てる。
+ * 提案の一覧を組み立てる。
  *
  * 区切りの中は、行に出す回数の多い順に並べる。同じ回数なら、サーバーが返した順(最後に挙がった日の新しい順)を保つ。
  * 案がなければ、設定の「マージした PR の監査」が切のときは、切であることを伝える。切る前の監査の案が残っていれば、案を並べる。

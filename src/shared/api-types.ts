@@ -156,25 +156,25 @@ export type RepeatedFailures = InferResponseType<
   200
 >;
 
-/** 監査の改善案の一覧。回数の多い順。 */
+/** 監査の提案の一覧。回数の多い順。 */
 export type AuditProposals = InferResponseType<
   Client["api"]["audit-proposals"]["$get"],
   200
 >;
 
-/** 監査の改善案1つ。期間の中の回数と、根拠を持つ。 */
+/** 監査の提案1つ。期間の中の回数と、根拠を持つ。 */
 export type AuditProposal = AuditProposals["proposals"][number];
 
-/** 監査の改善案1つの詳細。案を挙げた指摘の文を持つ。 */
+/** 監査の提案1つの詳細。案を挙げた指摘の文を持つ。 */
 export type AuditProposalDetail = InferResponseType<
   Client["api"]["audit-proposals"][":number"]["$get"],
   200
 >;
 
-/** 改善案の扱い。`open`(未決)、`accepted`(対応する)、`dismissed`(見送る)。 */
+/** 提案の扱い。`open`(未決)、`accepted`(対応する)、`dismissed`(見送る)。 */
 export type AuditProposalTreatment = AuditProposal["treatment"];
 
-/** 改善案を挙げた指摘の重さ。 */
+/** 提案を挙げた指摘の重さ。 */
 export type AuditSeverity = AuditProposal["severity"];
 
 /** 設定の履歴。新しい順。`hasMore` は、上限より古い変更が、期間の中に残っているか。 */

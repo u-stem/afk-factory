@@ -1170,7 +1170,7 @@ export async function cli(
   };
 }
 
-/** 監査の改善案の一覧の見本。回数の多い順に、2つの案を持つ。 */
+/** 監査の提案の一覧の見本。回数の多い順に、2つの案を持つ。 */
 export function auditProposals(
   overrides: Partial<AuditProposals> = {},
 ): AuditProposals {

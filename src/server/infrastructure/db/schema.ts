@@ -1635,21 +1635,21 @@ export const runCleanups = sqliteTable("run_cleanups", {
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// ファクトリーが足した、改善の提案(繰り返す失敗を直すタスク)の元になった失敗。提案1つにつき1行で、タスクと同じトランザクションで足す。
-// 指示の見直しのタスクは、`source` が同じ `improvement` でも、行を持たない。提案は、`source` ではなく、この表の行で数える。
-// 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度提案してよいかを決めるために持つ。タスクを完全に消すときに、この行も消す。
+// ファクトリーが足した、再発防止(繰り返す失敗を直すタスク)の元になった失敗。再発防止のタスク1つにつき1行で、タスクと同じトランザクションで足す。
+// 指示の見直しのタスクは、`source` が同じ `improvement` でも、行を持たない。再発防止のタスクは、`source` ではなく、この表の行で数える。
+// 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度足してよいかを決めるために持つ。タスクを完全に消すときに、この行も消す。
 export const improvementProposals = sqliteTable("improvement_proposals", {
-  // 提案のタスク。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 再発防止のタスク。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
   workItemId: text("work_item_id")
     .primaryKey()
     .references(() => workItems.id),
-  // 失敗したリポジトリの正式な表記(owner/name)。提案を足した時点の、登録の表記で書く。
+  // 失敗したリポジトリの正式な表記(owner/name)。再発防止のタスクを足した時点の、登録の表記で書く。
   repository: text("repository").notNull(),
   // 失敗の種類。値は domain が決め(`ImprovableFailureKind`)、CHECK を付けない。
   failureKind: text("failure_kind").notNull(),
   // 通らなかった検証の名前。失敗の種類が検証の失敗のときだけ値を持つ。NULL なら、検証で分けない失敗か、名前がなかった失敗。
   failedCheck: text("failed_check"),
-  // 提案を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  // 再発防止のタスクを足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
@@ -1678,7 +1678,7 @@ export const audits = sqliteTable(
     mergeCommitSha: text("merge_commit_sha").notNull(),
     // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    // 報告の指摘のうち、改善案を読めなかった数。報告が確定するたびに、書き直す。
+    // 報告の指摘のうち、提案を読めなかった数。報告が確定するたびに、書き直す。
     // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。まだ報告がない監査は 0 である。
     unreadableProposalCount: integer("unreadable_proposal_count")
       .notNull()
@@ -1695,7 +1695,7 @@ export const audits = sqliteTable(
   ],
 );
 
-// 監査の指摘が挙げた、ファクトリーの改善案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
+// 監査の指摘が挙げた、ファクトリーの提案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
 // 案1つにつき1行。番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
 // 案は、タスクと別に残す。監査のタスクを完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
 export const auditProposals = sqliteTable("audit_proposals", {
@@ -1710,7 +1710,7 @@ export const auditProposals = sqliteTable("audit_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 監査の報告の指摘1件が、改善案に当たった記録。同じ監査の同じ指摘は、1行である。
+// 監査の報告の指摘1件が、提案に当たった記録。同じ監査の同じ指摘は、1行である。
 // 監査の報告が確定するたびに、その監査の行を消して書き直す。続きの実行とやり直しで、同じ指摘を二重に数えないため。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const auditProposalSightings = sqliteTable(
@@ -1742,7 +1742,7 @@ export const auditProposalSightings = sqliteTable(
   ],
 );
 
-// 改善案から足したタスクの、結び。人が案から足したときだけ、タスクと同じトランザクションで1行書く。
+// 提案から足したタスクの、結び。人が案から足したときだけ、タスクと同じトランザクションで1行書く。
 // 案の扱い(`audit_proposals.treatment`)は、この結びで変えない。案は、結びがなくても、ほかの手段で直されうる。
 // 1つの案に、結んだタスクは何件でもある。行には、いちばん新しい、生きているタスクを出す。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
@@ -1839,7 +1839,7 @@ export const factorySettings = sqliteTable("factory_settings", {
   parallelWrites: integer("parallel_writes").notNull().default(1),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
-  // 改善案から作るタスクの行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
+  // 提案から作るタスクの行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
   // 外部キーにしない。プロダクトを完全に消すか、リポジトリを外した後も、値は残り、使う場面で行き先がないものとして扱うため。
   // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
   auditItemProductId: text("audit_item_product_id"),
