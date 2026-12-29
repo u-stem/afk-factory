@@ -56,30 +56,26 @@ export function AuditItemDestinationRow({
 
   return (
     <SettingRow labelId={titleId} title={TITLE} description={DESCRIPTION}>
-      <div className="min-w-0">
-        <Select
-          value={choice.value}
-          onValueChange={(next) => {
-            if (parseDestinationChoice(next, products) !== undefined) {
-              void choice.setValue(next);
-            }
-          }}
-        >
-          <SelectTrigger aria-labelledby={titleId} className="w-full sm:w-80">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_DESTINATION}>
-              {NO_DESTINATION_LABEL}
+      <Select
+        value={choice.value}
+        onValueChange={(next) => {
+          if (parseDestinationChoice(next, products) !== undefined) {
+            void choice.setValue(next);
+          }
+        }}
+      >
+        <SelectTrigger aria-labelledby={titleId} className="w-full @xl:w-64">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_DESTINATION}>{NO_DESTINATION_LABEL}</SelectItem>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
             </SelectItem>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+          ))}
+        </SelectContent>
+      </Select>
     </SettingRow>
   );
 }

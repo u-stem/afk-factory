@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { CopyableCode } from "@/client/components/copyable-code";
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
+import { SettingGroup } from "@/client/components/setting-group";
 import { SettingRow } from "@/client/components/setting-row";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -71,6 +72,7 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
       labelId={titleId}
       title="つながり"
       description="あなたの Tailscale に入っている端末だけが、つなげます。"
+      layout="stack"
     >
       <div className="min-w-0 text-sm">
         <p>
@@ -107,7 +109,7 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
 
   if (view === null) {
     return (
-      <p className="py-6 text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         デバイスの様子を読めませんでした。
       </p>
     );
@@ -115,39 +117,42 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
   const guide = tunnelGuide(view.tunnel);
   return (
     <>
-      <TunnelRow tunnel={view.tunnel} />
-      <SettingRow
-        labelId={titleId}
-        title="デバイスの登録"
-        description="登録したデバイスから、作業を見たり、足したり、承認したりできます。"
-      >
-        <div className="min-w-0">
-          {view.phones.length > 0 && (
-            <PhoneList
-              phones={view.phones}
-              onRemove={(phone) => {
-                setRemoving(phone);
-                dialog.setOpen(true);
-              }}
-            />
-          )}
-          {guide.url !== null ? (
-            <RegistrationPanel
-              url={guide.url}
-              registration={view.registration}
-              hasPhones={view.phones.length > 0}
-              run={run}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              <Phrases text="つながると、登録を始められます。" />
+      <SettingGroup>
+        <TunnelRow tunnel={view.tunnel} />
+        <SettingRow
+          labelId={titleId}
+          title="デバイスの登録"
+          description="登録したデバイスから、作業を見たり、足したり、承認したりできます。"
+          layout="stack"
+        >
+          <div className="min-w-0">
+            {view.phones.length > 0 && (
+              <PhoneList
+                phones={view.phones}
+                onRemove={(phone) => {
+                  setRemoving(phone);
+                  dialog.setOpen(true);
+                }}
+              />
+            )}
+            {guide.url !== null ? (
+              <RegistrationPanel
+                url={guide.url}
+                registration={view.registration}
+                hasPhones={view.phones.length > 0}
+                run={run}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                <Phrases text="つながると、登録を始められます。" />
+              </p>
+            )}
+            <p role="alert" className="text-sm text-destructive">
+              {failed && "できませんでした。もう一度お試しください。"}
             </p>
-          )}
-          <p role="alert" className="text-sm text-destructive">
-            {failed && "できませんでした。もう一度お試しください。"}
-          </p>
-        </div>
-      </SettingRow>
+          </div>
+        </SettingRow>
+      </SettingGroup>
       {removing !== undefined && (
         <RemovePhoneDialog
           name={removing.name}

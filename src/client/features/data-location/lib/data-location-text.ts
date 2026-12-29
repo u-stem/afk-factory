@@ -6,7 +6,7 @@ export type WorkspaceUsage =
   | { readonly kind: "measuring" }
   | { readonly kind: "measured"; readonly bytes: number | null };
 
-/** 「データの場所」の行に出す文字。 */
+/** 「データの場所」に出す文字。 */
 type DataLocationText = {
   readonly database: {
     /** 絶対パス。メモリの DB なら null で、パスの箱を出さない。 */

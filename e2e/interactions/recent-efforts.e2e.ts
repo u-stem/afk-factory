@@ -3,7 +3,7 @@
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 文は、見本の起動の記録(`tools/showcase/launches.ts` と `stats-fixtures.ts`)から出る。
- * 決まりの SSOT は docs/ui/settings.md の「「モデル」と「effort」の行」にある。
+ * 決まりの SSOT は docs/ui/settings.md の「「モデル」のまとまり」にある。
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";

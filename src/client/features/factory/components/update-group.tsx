@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { SettingGroup } from "@/client/components/setting-group";
 import { Button } from "@/client/components/ui/button";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { AutoUpdateIntervalRow } from "@/client/features/factory/components/auto-update-interval-row";
@@ -17,7 +18,7 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
- * 設定の「全般」のページの「版」の行に、「更新する」と「取り消す」を持たせ、その下に「自動で更新する」の行と「更新の間隔」の行を置く。
+ * 設定の「全般」のページの「更新」のまとまり。「版」の行に「更新する」と「取り消す」を持たせ、その下に「自動で更新する」の行と「更新の間隔」の行を置く。
  *
  * 「自動で更新する」の入切は、「版」の行の文(入っていれば「作業の合間に更新します」)と、「更新の間隔」を選べるかにも効く。
  * 押したらすぐ替わる見た目(`useFactorySwitch`)を、3つの行が同じに見る。
@@ -33,7 +34,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  * @param autoUpdate ルートの loader が読んだ、「自動で更新する」の設定。
  * @param autoUpdateIntervalHours ルートの loader が読んだ、「更新の間隔」の設定。
  */
-export function UpdateVersionRow({
+export function UpdateGroup({
   version,
   update,
   running,
@@ -70,7 +71,7 @@ export function UpdateVersionRow({
   }, [action]);
 
   return (
-    <>
+    <SettingGroup title="更新">
       <VersionRow
         version={version}
         display={display}
@@ -104,6 +105,6 @@ export function UpdateVersionRow({
           autoUpdateSwitch.checked,
         )}
       />
-    </>
+    </SettingGroup>
   );
 }

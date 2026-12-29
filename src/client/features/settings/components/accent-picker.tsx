@@ -27,7 +27,8 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
           value={accent}
           onValueChange={(value) => setAccent(parseAccent(value))}
           aria-labelledby={labelledBy}
-          className="flex flex-wrap gap-3 p-1"
+          // 狭い箱では、丸の間を詰めて、8つを1行に収める。折り返すと、最後の1つだけが次の行に残るため。
+          className="flex max-w-88 justify-between p-1"
         >
           {ACCENT_IDS.map((id) => (
             // 輪は丸の兄弟として、この包みの中に描く。丸の子にすると、ホバーで丸と一緒に大きくなる。

@@ -1824,7 +1824,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - MCP の入口は、モデルと食い違いだけを返す（[mcp.md](../reference/mcp.md)）
     - effort と費用の内訳は返さない
 - 設定の画面には、effort を頼まなかった最近の起動で使われた値を、モデルごとに添える
-  - 決まりは、[settings.md](../ui/settings.md) の「「モデル」と「effort」の行」にある
+  - 決まりは、[settings.md](../ui/settings.md) の「「モデル」のまとまり」にある
 
 - 初めて動いたモデルの名前が記録に現れると、指示の見直しのタスクを、保留で足す
   - 決まりは、[pipeline.md](./pipeline.md) の「指示の見直し」にある

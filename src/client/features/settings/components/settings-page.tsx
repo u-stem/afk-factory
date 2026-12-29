@@ -33,9 +33,8 @@ const LABELS: Readonly<Record<SettingsView, string>> = {
  *
  * ページをまたいで残るよう、すべてのページの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `view` は開いているページ、`links` はページごとの行き先(`linkOptions` で作る)である。
- * `children` は、開いているページの行(`SettingRow`)の並びである。
+ * `children` は、開いているページの、行のまとまり(`SettingGroup`)の並びである。
  * デバイスで変えられるのは「全般」だけなので、タブを出さず、ほかの設定がどこにあるかを添える。
- * 最初の行は、上の線を引かない(`SettingRow`)。タブの下線と、2本並ぶため。そのため、行は同じ要素の直下に並べる。
  */
 export function SettingsPage({
   view,
@@ -66,8 +65,8 @@ export function SettingsPage({
       }
     >
       <MacOnlyNote text="ほかの設定を変えられるのは、Mac の画面だけです。" />
-      {/* タブの下線から最初の行の文字までを、一覧(`pt-9`)と同じ広さにする。行の上の余白(py-6)の分を引く。 */}
-      <div className="pt-3">{children}</div>
+      {/* 行の右端の操作が、名前から離れすぎないよう、箱の幅を抑える。 */}
+      <div className="max-w-[45rem] pt-9">{children}</div>
     </Page>
   );
 }

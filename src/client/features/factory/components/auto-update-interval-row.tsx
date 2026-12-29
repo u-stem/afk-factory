@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import { FieldHint } from "@/client/components/form-feedback";
-import { SettingRow } from "@/client/components/setting-row";
+import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
 import {
   Select,
   SelectContent,
@@ -52,37 +52,37 @@ export function AutoUpdateIntervalRow({
       description="前の更新が終わってから、次に自動で更新するまで空ける時間です。"
       descriptionId={descriptionId}
     >
-      <div className="min-w-0">
-        <Select
-          open={open}
-          onOpenChange={(next) => setOpen(next && !unavailable)}
-          value={String(interval.value)}
-          onValueChange={(next) => {
-            // 閉じたままでも、文字のキーで値が替わる。選べない間は、それも受けない。
-            if (unavailable) return;
-            const choice = parseAutoUpdateInterval(next);
-            if (choice !== undefined) void interval.setValue(choice);
-          }}
+      <Select
+        open={open}
+        onOpenChange={(next) => setOpen(next && !unavailable)}
+        value={String(interval.value)}
+        onValueChange={(next) => {
+          // 閉じたままでも、文字のキーで値が替わる。選べない間は、それも受けない。
+          if (unavailable) return;
+          const choice = parseAutoUpdateInterval(next);
+          if (choice !== undefined) void interval.setValue(choice);
+        }}
+      >
+        {/* 選べないときは、disabled ではなく aria-disabled にする。フォーカスを失わせないため(`SwitchSettingRow` と同じ)。 */}
+        <SelectTrigger
+          aria-labelledby={titleId}
+          aria-describedby={
+            unavailable ? `${descriptionId} ${reasonId}` : descriptionId
+          }
+          aria-disabled={unavailable || undefined}
+          className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50 @xl:w-52"
         >
-          {/* 選べないときは、disabled ではなく aria-disabled にする。フォーカスを失わせないため(`SwitchSettingRow` と同じ)。 */}
-          <SelectTrigger
-            aria-labelledby={titleId}
-            aria-describedby={
-              unavailable ? `${descriptionId} ${reasonId}` : descriptionId
-            }
-            aria-disabled={unavailable || undefined}
-            className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-60"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {AUTO_UPDATE_INTERVAL_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={String(option.value)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {AUTO_UPDATE_INTERVAL_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={String(option.value)}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className={SETTING_ROW_BELOW}>
         <FieldHint id={reasonId} message={unavailableReason} />
       </div>
     </SettingRow>
