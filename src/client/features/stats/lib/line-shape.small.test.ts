@@ -4,7 +4,6 @@ import {
   areaPath,
   linePath,
   linePoints,
-  lineSegments,
   slotCenter,
   sparklineOf,
 } from "@/client/features/stats/lib/line-shape";
@@ -48,67 +47,41 @@ describe("linePoints", () => {
   });
 });
 
-describe("lineSegments", () => {
-  test("has no segment when every value is missing", () => {
-    expect(lineSegments([null, null, null], 4)).toEqual([]);
-  });
-
-  test("makes one segment of a lone point", () => {
-    expect(lineSegments([null, 2, null], 4).map((s) => s.length)).toEqual([1]);
-  });
-
-  test("keeps values without a gap in one segment", () => {
-    expect(lineSegments([1, 2, 3], 4).map((s) => s.length)).toEqual([3]);
-  });
-
-  test("splits the line at a gap in the middle", () => {
-    expect(lineSegments([1, null, 3, 4], 4).map((s) => s.length)).toEqual([
-      1, 2,
-    ]);
-  });
-
-  test("starts a segment after missing values at the start", () => {
-    expect(
-      lineSegments([null, null, 1, 2], 4).map((s) => s.map((p) => p.index)),
-    ).toEqual([[2, 3]]);
-  });
-
-  test("ends a segment before missing values at the end", () => {
-    expect(
-      lineSegments([1, 2, null, null], 4).map((s) => s.map((p) => p.index)),
-    ).toEqual([[0, 1]]);
-  });
-
-  test("never turns a missing value into zero", () => {
-    expect(
-      lineSegments([0, null, 0], 4).flatMap((s) => s.map((p) => p.index)),
-    ).toEqual([0, 2]);
-  });
-});
-
 describe("linePath", () => {
   test("moves to the first point and draws lines to the others", () => {
-    expect(linePath(lineSegments([2, 4], 4).flat())).toBe("M 25 50 L 75 0");
+    expect(linePath(linePoints([2, 4], 4))).toBe("M 25 50 L 75 0");
+  });
+
+  test("joins the points on both sides of missing values", () => {
+    expect(linePath(linePoints([2, null, null, 4], 4))).toBe(
+      "M 12.5 50 L 87.5 0",
+    );
+  });
+
+  test("does not reach into the missing values at the ends", () => {
+    expect(linePath(linePoints([null, 2, 4, null], 4))).toBe(
+      "M 37.5 50 L 62.5 0",
+    );
   });
 
   test("has no path for a lone point", () => {
-    expect(linePath([{ index: 0, x: 50, y: 50 }])).toBeUndefined();
+    expect(linePath(linePoints([null, 2, null], 4))).toBeUndefined();
   });
 
-  test("has no path for no point", () => {
-    expect(linePath([])).toBeUndefined();
+  test("has no path when every value is missing", () => {
+    expect(linePath(linePoints([null, null], 4))).toBeUndefined();
   });
 });
 
 describe("areaPath", () => {
   test("closes the line down to the bottom edge", () => {
-    expect(areaPath(lineSegments([2, 4], 4).flat())).toBe(
-      "M 25 100 L 25 50 L 75 0 L 75 100 Z",
+    expect(areaPath(linePoints([2, null, 4], 4))).toBe(
+      "M 16.67 100 L 16.67 50 L 83.33 0 L 83.33 100 Z",
     );
   });
 
   test("has no area for a lone point", () => {
-    expect(areaPath([{ index: 0, x: 50, y: 50 }])).toBeUndefined();
+    expect(areaPath(linePoints([2], 4))).toBeUndefined();
   });
 });
 
@@ -120,7 +93,7 @@ describe("sparklineOf", () => {
   test("draws a line when two buckets have a value", () => {
     expect(sparklineOf([null, 3, 4], "line")).toEqual({
       form: "line",
-      paths: ["M 50 25 L 83.33 0"],
+      path: "M 50 25 L 83.33 0",
       dots: [
         { x: 50, y: 25 },
         { x: 83.33, y: 0 },
@@ -128,14 +101,14 @@ describe("sparklineOf", () => {
     });
   });
 
-  test("draws an isolated valued bucket as a dot without a path", () => {
-    const sparkline = sparklineOf([1, null, 2, null, 3, 4], "line");
-    expect(sparkline?.form === "line" && sparkline.paths).toEqual([
-      "M 75 25 L 91.67 0",
-    ]);
+  test("joins the valued buckets over the missing ones", () => {
+    const sparkline = sparklineOf([1, null, 2], "line");
+    expect(sparkline?.form === "line" && sparkline.path).toBe(
+      "M 16.67 50 L 83.33 0",
+    );
   });
 
-  test("keeps a dot at the isolated valued bucket", () => {
+  test("keeps a dot at a valued bucket between missing ones", () => {
     const sparkline = sparklineOf([1, null, 2, null, 3, 4], "line");
     expect(sparkline?.form === "line" && sparkline.dots[1]).toEqual({
       x: 41.67,
@@ -148,24 +121,10 @@ describe("sparklineOf", () => {
     expect(sparkline?.form === "line" && sparkline.dots).toHaveLength(2);
   });
 
-  test("draws only the segments that have two points", () => {
-    expect(sparklineOf([1, 2, null, 3, null, 4, 5], "line")).toEqual({
-      form: "line",
-      paths: ["M 7.14 80 L 21.43 60", "M 78.57 20 L 92.86 0"],
-      dots: [
-        { x: 7.14, y: 80 },
-        { x: 21.43, y: 60 },
-        { x: 50, y: 40 },
-        { x: 78.57, y: 20 },
-        { x: 92.86, y: 0 },
-      ],
-    });
-  });
-
   test("scales a line of zeros to the bottom edge", () => {
     expect(sparklineOf([0, 0], "line")).toEqual({
       form: "line",
-      paths: ["M 25 100 L 75 100"],
+      path: "M 25 100 L 75 100",
       dots: [
         { x: 25, y: 100 },
         { x: 75, y: 100 },

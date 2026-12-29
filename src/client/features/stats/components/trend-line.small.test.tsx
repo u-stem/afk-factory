@@ -56,10 +56,8 @@ describe("TrendLine", () => {
     );
   });
 
-  test("splits the line at a gap into two paths", () => {
-    expect(
-      render([1, 2, null, 3, 4]).match(/class="stroke-primary"/g),
-    ).toHaveLength(2);
+  test("draws one line over the buckets without a value", () => {
+    expect(render([2, null, 4])).toContain('d="M 16.67 50 L 83.33 0"');
   });
 
   test("draws a lone point as a marker without a path", () => {

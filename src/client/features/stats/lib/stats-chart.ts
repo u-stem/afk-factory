@@ -1,8 +1,6 @@
 import {
   type LinePoint,
   linePoints,
-  type LineSegment,
-  lineSegments,
 } from "@/client/features/stats/lib/line-shape";
 import {
   REVIEW_ROW_LABELS,
@@ -225,7 +223,7 @@ type CountsDef = {
   readonly caption: string;
 };
 
-// 折れ線にする数の決まり。出せない区切りは、値が null で、線を切る。
+// 折れ線にする数の決まり。出せない区切りは、値が null で、点を置かない。
 type LineDef = {
   readonly form: "line";
   readonly unit: "usd" | "duration";
@@ -467,8 +465,6 @@ export type TrendModel = TrendBase &
         readonly form: "line";
         /** 区切りごとの点。値のない区切りは undefined。`buckets` と同じ並び。 */
         readonly points: readonly (LinePoint | undefined)[];
-        /** 切れ目で分けた点の並び。 */
-        readonly segments: readonly LineSegment[];
       }
   );
 
@@ -661,7 +657,6 @@ function lineModel(
           );
     }),
     points: linePoints(values, axis.top),
-    segments: lineSegments(values, axis.top),
   };
 }
 
@@ -671,7 +666,7 @@ function lineModel(
  * 数(`metric`)が、棒にするか折れ線にするかと、縦軸の単位と、周りの文を決める。
  * - 件数と割合は棒にする。棒の高さは分母、下の部分(アクセント色)は分子、上の部分(灰色)は残りである
  * - 失敗の件数は、1色の棒にする。記録のない区切りは、棒を描かず、「記録なし」と書く
- * - 時間の中央値と費用は折れ線にする。出せない区切りは、線を切る。0 にはしない
+ * - 時間の中央値と費用は折れ線にする。出せない区切りは、点を置かず、前後の点をつなぐ。0 にはしない
  *
  * @param series 区切りごとの数字。古い順。
  * @param today 今日(JST、`YYYY-MM-DD`)。日付に年を書くかを決める。

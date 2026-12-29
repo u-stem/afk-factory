@@ -536,10 +536,6 @@ describe("trendModel of the time in review", () => {
     ).toEqual([false, true, false]);
   });
 
-  test("splits the line at the gap", () => {
-    expect(lineOf(series, "medianMsInReview").segments).toHaveLength(2);
-  });
-
   test("writes the median as a duration", () => {
     expect(
       trendModel(series, TODAY, "medianMsInReview").buckets[0]?.lines,
@@ -635,10 +631,12 @@ describe("trendModel of the cost per merge", () => {
     ).toEqual(["$2.31", "3件"]);
   });
 
-  test("puts a lone point on the line as a segment of one", () => {
+  test("puts one point on the line for the only bucket with a cost", () => {
     expect(
-      lineOf(series, "costUsdPerMerge").segments.map((s) => s.length),
-    ).toEqual([1]);
+      lineOf(series, "costUsdPerMerge").points.filter(
+        (point) => point !== undefined,
+      ),
+    ).toHaveLength(1);
   });
 
   test("keeps a cost of zero as a point on the bottom", () => {

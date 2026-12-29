@@ -5,7 +5,7 @@ import { cn } from "@/client/lib/utils";
  * 大きな数字の下の、小さな推移。棒の数は棒で、折れ線の数は線で描く。
  *
  * 棒は、数が 0 でない区切りに、2px 以上の高さを付ける。棒の高さは、グラフの棒の高さと同じ数(分母)で決める。
- * 折れ線は、値のある区切りごとに点を置き、隣り合う区切りの間に線を引く。値のない区切りをまたいでは結ばない。
+ * 折れ線は、値のある区切りごとに点を置き、点を順に結ぶ。値のない区切りは、またいで結ぶ。
  * 高さは固定し、描くものがなくても残す。数字によって枠の高さが変わらないようにするため。
  * 選んでいない数字は控えめな灰色、選んでいる数字はアクセント色で描く。
  * 飾りなので、読み上げから外す。
@@ -48,20 +48,17 @@ export function TileSparkline({
           preserveAspectRatio="none"
           className="size-full overflow-visible"
         >
-          {sparkline.paths.map((path) => (
-            <path
-              key={path}
-              d={path}
-              fill="none"
-              strokeWidth={1.5}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-              className={
-                selected ? "stroke-primary" : "stroke-muted-foreground/50"
-              }
-            />
-          ))}
+          <path
+            d={sparkline.path}
+            fill="none"
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            className={
+              selected ? "stroke-primary" : "stroke-muted-foreground/50"
+            }
+          />
         </svg>
       )}
       {sparkline?.form === "line" &&
