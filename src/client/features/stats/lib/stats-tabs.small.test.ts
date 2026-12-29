@@ -13,10 +13,7 @@ import {
   statsTabLink,
   statsTabView,
 } from "@/client/features/stats/lib/stats-tabs";
-import {
-  costDetails,
-  failureDetails,
-} from "@/client/features/stats/lib/stats-view";
+import { failureDetails } from "@/client/features/stats/lib/stats-view";
 
 const NOW = new Date("2026-12-13T03:00:00.000Z");
 
@@ -126,7 +123,7 @@ describe("statsTabView", () => {
   test.each([
     ["overview", []],
     ["quality", []],
-    ["costs", costDetails(STATS.metrics)],
+    ["costs", []],
     ["failures", failureDetails(STATS.metrics, NOW)],
   ] as const)("shows the details of the tab (%s)", (tab, details) => {
     const view = statsTabView(tab, STATS, resolveTrendMetric(tab, undefined));

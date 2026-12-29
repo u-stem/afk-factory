@@ -1,7 +1,8 @@
 import { type ReactNode, useId } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
-import type { DetailRow } from "@/client/features/stats/lib/stats-view";
+import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import { cn } from "@/client/lib/utils";
 import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
 
@@ -39,10 +40,11 @@ export function BoxedSection({
 
 /**
  * 名前と値の行を並べた箱。棒を持つ行は、文字の下に、行の幅いっぱいの棒を引く。
+ * 値の横の小さな文字(`note`)は、桁の違う行でも、値の右端がそろう幅を取る。
  *
  * @param props.rows 行。
  */
-export function BoxedRows({ rows }: { rows: readonly DetailRow[] }) {
+export function BoxedRows({ rows }: { rows: readonly BoxedRow[] }) {
   return (
     <dl className="divide-y divide-border rounded-xl border border-border text-sm">
       {rows.map((row) => (
@@ -54,12 +56,13 @@ export function BoxedRows({ rows }: { rows: readonly DetailRow[] }) {
             row.bar === undefined ? "pb-3" : "pb-6",
           )}
         >
-          <dt className="min-w-0 text-muted-foreground">
+          {/* モデルの名前は、空白のない長い語なので、語の途中でも折る。 */}
+          <dt className="min-w-0 wrap-anywhere text-muted-foreground">
             {row.label}
             {/* 棒は、行の幅いっぱいに、文字の下へ置く。`dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描く。 */}
             <ShareBarTrack
               bar={row.bar}
-              tone="accent"
+              tone={row.subdued === true ? "rest" : "accent"}
               className="absolute inset-x-4 bottom-3"
             />
           </dt>
@@ -72,9 +75,32 @@ export function BoxedRows({ rows }: { rows: readonly DetailRow[] }) {
             )}
           >
             {row.value}
+            {row.note !== undefined && (
+              <span className="ml-2 inline-block min-w-9 text-xs font-normal text-muted-foreground">
+                {row.note}
+              </span>
+            )}
           </dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+/** 箱の下に添える1文。箱の数字だけでは読み違えることを、伝える。 */
+export function BoxNote({ text }: { text: string }) {
+  return (
+    <p className="mt-2 text-note text-pretty text-muted-foreground">
+      <Phrases text={text} />
+    </p>
+  );
+}
+
+/** 並べる行がないときに、箱の中に出す1文。 */
+export function BoxedEmpty({ text }: { text: string }) {
+  return (
+    <p className="rounded-xl border border-border px-4 py-3 text-sm text-pretty text-muted-foreground">
+      <Phrases text={text} />
+    </p>
   );
 }

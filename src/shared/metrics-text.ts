@@ -345,7 +345,7 @@ export function prePrReviewFindingLabel(
 }
 
 /**
- * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「費用」のタブが、同じ言葉を使う。
+ * モデルごとの呼び出しの言葉。`afkctl metrics` の表が使う。画面の「費用」のタブは、名前のない行だけを、同じ名前で呼ぶ。
  *
  * 数字の意味と数え方は `docs/reference/metrics.md` の「モデルごとの呼び出し」にある。
  */
@@ -366,8 +366,8 @@ export const MODEL_CALL_TEXT = {
 } as const;
 
 /**
- * 記録が届いた起動の数の文を作る。表の下に1行で出す。
- * 記録は欠けることがあるので、表の数字が、期間のすべての起動のものではないと言う。
+ * 記録が届いた起動の数の文を作る。`afkctl metrics` は表の下にいつも出し、画面は届いた数が少ないときだけ出す。
+ * 記録は欠けることがあるので、数字が、期間のすべての起動のものではないと言う。
  *
  * @param launches 期間の中に始めた起動の数。
  * @param launchesWithRecords そのうち、記録が届いた起動の数。
@@ -393,10 +393,10 @@ export function modelCallEmptyText(launches: number): string {
 }
 
 /**
- * 行の上限を超えて、1つにまとめた、モデルと effort の組の行の名前を作る。
- * `afkctl metrics` と画面の「費用」のタブが、同じ名前で呼ぶ。
+ * 行の上限を超えて、1つにまとめた行の名前を作る。
+ * `afkctl metrics` はモデルと effort の組を、画面の「費用」のタブはモデルを、同じ書き方で呼ぶ。
  *
- * @param groups まとめた組の数。
+ * @param groups まとめた数。
  * @returns 行の名前。
  */
 export function modelCallOthersLabel(groups: number): string {

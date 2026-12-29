@@ -100,13 +100,17 @@ describe("axisScale of dollars", () => {
     ["the minimum", 0.4, 0.4, "$0.40", "$0.20"],
     ["just above the minimum", 0.41, 0.5, "$0.50", "$0.25"],
     ["five tenths", 0.5, 0.5, "$0.50", "$0.25"],
-    ["just above five tenths", 0.51, 1, "$1", "$0.50"],
+    ["just above five tenths", 0.51, 0.6, "$0.60", "$0.30"],
+    ["seven tenths", 0.7, 0.8, "$0.80", "$0.40"],
+    ["nine tenths", 0.9, 1, "$1", "$0.50"],
     ["one", 1, 1, "$1", "$0.50"],
     ["one and a half", 1.5, 2, "$2", "$1"],
     ["two thirty-one", 2.314, 4, "$4", "$2"],
     ["four and a half", 4.5, 5, "$5", "$2.50"],
-    ["just above five", 5.1, 10, "$10", "$5"],
+    ["just above five", 5.1, 6, "$6", "$3"],
+    ["just above eight", 8.1, 10, "$10", "$5"],
     ["twelve", 12, 20, "$20", "$10"],
+    ["five hundred and twenty", 519.5, 600, "$600", "$300"],
     ["a thousand", 1800, 2000, "$2,000", "$1,000"],
   ])("tops %s", (_case, max, top, topLabel, middleLabel) => {
     const scale = axisScale("usd", max);
@@ -865,38 +869,52 @@ describe("trendModel of the CI failures after the merge", () => {
 });
 
 describe("trendModel of the total cost", () => {
-  const spent = (totalUsd: number) => ({
+  const spent = (implementation: number, review: number) => ({
     spending: {
-      totalUsd,
-      byWork: {
-        implementation: totalUsd,
-        review: 0,
-        investigation: 0,
-        audit: 0,
-      },
+      totalUsd: implementation + review,
+      byWork: { implementation, review, investigation: 0, audit: 0 },
     },
   });
   const series: MetricsSeries = {
     by: "day",
     buckets: [
-      metricsBucket("2026-12-12", "2026-12-12", spent(0.3)),
-      metricsBucket("2026-12-13", "2026-12-13", spent(519.6)),
+      metricsBucket("2026-12-12", "2026-12-12", spent(0.3, 0)),
+      metricsBucket("2026-12-13", "2026-12-13", spent(335.5, 184)),
     ],
   };
 
-  test("tops the axis in dollars", () => {
-    expect(barsOf(series, "totalCost").axis.labels.top).toBe("$1,000");
+  test("tops the axis in dollars, close to the tallest bar", () => {
+    expect(barsOf(series, "totalCost").axis.labels.top).toBe("$600");
+  });
+
+  test("tells the implementation apart from the rest", () => {
+    const { bars, legend } = barsOf(series, "totalCost");
+    expect([bars[1]?.accent, bars[1]?.rest, legend]).toEqual([
+      335.5,
+      184,
+      { accent: "実装", rest: "レビュー、監査、調査" },
+    ]);
   });
 
   test("sizes a bar by the cost of the bucket", () => {
     expect(barsOf(series, "totalCost").bars.map((bar) => bar?.total)).toEqual([
-      0.3, 519.6,
+      0.3, 519.5,
     ]);
   });
 
   test("writes the cost of a bucket with its cents", () => {
     expect(barsOf(series, "totalCost").buckets[1]?.lines).toEqual([
-      { name: "費用の合計", value: "$519.60" },
+      { name: "費用の合計", value: "$519.50" },
+      { name: "実装", value: "$335.50" },
+      { name: "レビュー、監査、調査", value: "$184.00" },
+    ]);
+  });
+
+  test("lists the same three amounts in the hidden table", () => {
+    const { buckets, texts } = barsOf(series, "totalCost");
+    expect([texts.headers, buckets[1]?.cells]).toEqual([
+      ["費用の合計", "実装", "レビュー、監査、調査"],
+      ["$519.50", "$335.50", "$184.00"],
     ]);
   });
 

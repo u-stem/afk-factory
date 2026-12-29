@@ -175,6 +175,26 @@ export function ratioShortText(ratio: Ratio): string {
   return ratioParts(ratio).text;
 }
 
+/**
+ * 金額が、全体のどれだけかを、百分率で書く(`59%`)。金額の横に添える。
+ *
+ * 並べた割合を足して読めるように、1%に満たないものは「<1%」にする。
+ * 件数の割合(`ratioParts`)と違い、分母の大きさでは書き分けない。金額は、1件の違いで大きく動く数ではないため。
+ *
+ * @param part 金額。
+ * @param total 全体の金額。
+ * @returns 書いた文字列。全体が 0 なら undefined。
+ */
+export function amountShareText(
+  part: number,
+  total: number,
+): string | undefined {
+  if (total <= 0) return undefined;
+  return part > 0 && part / total < 0.005
+    ? "<1%"
+    : `${percent({ numerator: part, denominator: total })}%`;
+}
+
 const MINUTE_MS = 60_000;
 const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;

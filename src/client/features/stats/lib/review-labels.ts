@@ -8,8 +8,6 @@ import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
  * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
  */
 export const REVIEW_ROW_LABELS = {
-  costUsdPerExecutedReview: "コードを動かしたレビューの費用",
-  costUsdPerReadOnlyReview: "読むだけのレビューの費用",
   findingBase: "指摘を数えたレビュー",
 } as const;
 

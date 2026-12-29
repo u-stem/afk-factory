@@ -3,7 +3,6 @@ import {
   sparklineOf,
 } from "@/client/features/stats/lib/line-shape";
 import {
-  REVIEW_ROW_LABELS,
   REVIEW_TILE_LABELS,
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
@@ -17,7 +16,6 @@ import {
   recordedCountValue,
   shortUsdText,
   type StatValue,
-  usdText,
   valueText,
 } from "@/client/features/stats/lib/stat-format";
 import { STAT_LABELS } from "@/client/features/stats/lib/stat-labels";
@@ -37,10 +35,8 @@ import {
   INTERNAL_ERROR_OTHERS_ID,
   internalErrorRows,
   METRIC_LABELS,
-  PRE_PR_REVIEW_METRIC_LABELS,
   recordingNote,
   REVIEW_METRIC_LABELS,
-  SPENDING_KEYS,
   SPENDING_TEXT,
   stopReasonRows,
 } from "@/shared/metrics-text";
@@ -86,6 +82,12 @@ export type DetailRow = {
   readonly bar?: ShareBar | undefined;
   /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
   readonly subdued?: boolean;
+};
+
+/** 箱に収めた行(`BoxedRows`)。明細の行に、値の横の小さな文字を足せる。 */
+export type BoxedRow = DetailRow & {
+  /** 値の横に、小さく添える文字(割合か回数)。なければ undefined。 */
+  readonly note?: string | undefined;
 };
 
 /** 明細の、同じ種類の数字のまとまり。 */
@@ -175,16 +177,18 @@ const TILE_TEXTS: Readonly<
       source.metrics.spending.totalUsd,
       costPerDayText(source),
     ),
+  // 数えるのは、マージしたタスクの実行だけである。すぐ横の費用の合計をマージの件数で割った額と、合わない訳を伝える。
   costUsdPerMerge: ({ metrics }) =>
     usdTile(
       METRIC_LABELS.costUsdPerMerge,
       metrics.costUsdPerMerge,
-      `マージ${metrics.mergedCount}件`,
+      `${SPENDING_TEXT.byWork.implementation}のみ`,
     ),
   costUsdPerReview: ({ metrics }) =>
     usdTile(
       REVIEW_METRIC_LABELS.costUsdPerReview,
       metrics.reviews.costUsdPerReview,
+      `レビュー${metrics.reviews.count}回`,
     ),
   // 2つの割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがある。
   withoutFindings: ({ metrics }) => ({
@@ -240,58 +244,6 @@ function row(
   bar?: ShareBar,
 ): DetailRow {
   return bar === undefined ? { id, label, value } : { id, label, value, bar };
-}
-
-/**
- * 「費用」のタブの明細を、2つの列に分けて作る。
- *
- * 左の列は、費用の合計を作業の種類で分けたもの、右の列は、レビューの種類ごとの、1回あたりの費用である。
- * 使わなかった種類も、行を残す。左の行の棒は、合計に対する割合である。
- *
- * @param metrics 期間の数字。
- * @returns 左の列と右の列。
- */
-export function costDetails(metrics: Metrics): DetailColumns {
-  const { spending, reviews, prePrReviews } = metrics;
-  return [
-    [
-      {
-        id: "spending",
-        title: "作業の種類ごとの費用",
-        rows: SPENDING_KEYS.map((key) =>
-          row(
-            `spending.${key}`,
-            SPENDING_TEXT.byWork[key],
-            usdText(spending.byWork[key]),
-            shareBar(spending.byWork[key], spending.totalUsd),
-          ),
-        ),
-      },
-    ],
-    [
-      {
-        id: "costPerReview",
-        title: "1回あたりの費用",
-        rows: [
-          row(
-            "review.costUsdPerExecutedReview",
-            REVIEW_ROW_LABELS.costUsdPerExecutedReview,
-            usdText(reviews.costUsdPerExecutedReview),
-          ),
-          row(
-            "review.costUsdPerReadOnlyReview",
-            REVIEW_ROW_LABELS.costUsdPerReadOnlyReview,
-            usdText(reviews.costUsdPerReadOnlyReview),
-          ),
-          row(
-            "prePr.costUsdPerReview",
-            PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
-            usdText(prePrReviews.costUsdPerReview),
-          ),
-        ],
-      },
-    ],
-  ];
 }
 
 // 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。上位に入らなかった内部エラーをまとめた行は、控えめに出す。

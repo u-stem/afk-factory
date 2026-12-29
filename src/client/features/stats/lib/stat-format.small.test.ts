@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  amountShareText,
   averageText,
   durationParts,
   durationText,
@@ -127,6 +128,22 @@ describe("ratioParts", () => {
       expect(ratioParts(ratio)).toEqual({ text, counts });
     },
   );
+});
+
+describe("amountShareText", () => {
+  test.each([
+    ["a part", 1330.9, 2273.19, "59%"],
+    ["all of it", 12, 12, "100%"],
+    ["almost all", 1999, 2000, "99%"],
+    ["almost nothing", 0.19, 2165, "<1%"],
+    ["nothing", 0, 2165, "0%"],
+  ])("writes the share of %s", (_case, part, total, text) => {
+    expect(amountShareText(part, total)).toBe(text);
+  });
+
+  test("has no share of nothing", () => {
+    expect(amountShareText(0, 0)).toBeUndefined();
+  });
 });
 
 describe("ratioBar", () => {
