@@ -13,7 +13,7 @@ import { openScreen } from "./screen";
 
 const test = pipelineTest({ showcase: false });
 
-const NUMBER = { name: "MCP から足せる数 件", exact: true } as const;
+const NUMBER = { name: "MCP から追加できる数 件", exact: true } as const;
 
 test("only the row that was changed offers to save, and taking the change back hides it", async ({
   factory,
@@ -29,7 +29,7 @@ test("only the row that was changed offers to save, and taking the change back h
 
   await limit.fill("30");
   await expect(save).toHaveCount(1);
-  await expect(save).toHaveAccessibleDescription("MCP から足せる数");
+  await expect(save).toHaveAccessibleDescription("MCP から追加できる数");
 
   await cancel.click();
   await expect(limit).toHaveValue("20");

@@ -26,7 +26,7 @@ export function useRemoveWorkItemImage(
       const result = await removeWorkItemImage(itemId, imageId);
       if (!result.ok && result.reason !== "not_found") {
         notifyRetryableError(
-          `${imageName(index)}を外せませんでした。もう一度お試しください。`,
+          `${imageName(index)}を外せませんでした。もう一度試してください。`,
           () => void remove(imageId, index),
         );
         return;

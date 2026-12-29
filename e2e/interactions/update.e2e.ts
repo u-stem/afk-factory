@@ -1,5 +1,5 @@
 /**
- * 設定の「版」の行の「更新する」が、動いている作業を待ち、取り消せ、作業が終わると更新を始めることを確かめる。
+ * 設定の「バージョン」の行の「更新する」が、動いている作業を待ち、取り消せ、作業が終わると更新を始めることを確かめる。
  *
  * 状態を変えるので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 眠る偽の claude で、動いている作業を作る。更新は、偽の afkctl が記録を書くだけで、本物の更新は動かない。
@@ -55,7 +55,7 @@ test("the update button waits for the running work, can be cancelled, and starts
   await patchSettings(factory.url, { autoRun: false });
 
   await page.goto(`${factory.url}settings`);
-  // 更新中の文は、上の知らせと「版」の行の両方に出る。
+  // 更新中の文は、上の知らせと「バージョン」の行の両方に出る。
   const sentence = (text: string) =>
     page.getByText(text, { exact: true }).first();
   const start = page.getByRole("button", { name: "更新する" });

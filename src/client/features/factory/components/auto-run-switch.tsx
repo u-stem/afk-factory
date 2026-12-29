@@ -49,7 +49,7 @@ export function AutoRunSwitch({
         <SidebarTooltip
           content={
             <span aria-hidden="true">
-              {`自動進行: ${autoRun.checked ? "入" : "切"}`}
+              {`自動進行: ${autoRun.checked ? "有効" : "無効"}`}
             </span>
           }
         >

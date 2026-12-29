@@ -36,7 +36,7 @@ export const AUDIT_COUNT_LABELS = {
 } as const satisfies Record<keyof AuditProposals["audits"], string>;
 
 /** 設定の「マージした PR の監査」が切のときに、監査の結果が空であることの理由として出す文。 */
-export const AUDIT_OFF_TEXT = "マージした PR の監査が切になっています。";
+export const AUDIT_OFF_TEXT = "マージした PR の監査が無効になっています。";
 
 /** 期間に、監査が1件もなかったときの文。統計の「品質」のタブと `afkctl audits` が、同じ文で伝える。 */
 export const NO_AUDITS_IN_PERIOD_TEXT = "この期間に、監査はありません。";

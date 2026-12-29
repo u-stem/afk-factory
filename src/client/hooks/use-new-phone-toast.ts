@@ -25,7 +25,7 @@ export function useNewPhoneToast(
     if (attention === undefined || onPhone) return;
     for (const entry of seen.takeNew(attention)) {
       notifySuccess(attentionText(entry).title, {
-        label: "確かめる",
+        label: "確認",
         onClick: () => void navigate({ to: "/settings/devices" }),
       });
     }

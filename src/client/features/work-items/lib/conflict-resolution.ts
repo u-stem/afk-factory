@@ -3,7 +3,7 @@ import { resolutionConflictText } from "@/shared/action-conflict-text";
 
 // 通信やサーバーの失敗の文。もう一度頼めば通りうるので、読み直さない。
 const TRY_AGAIN_MESSAGE =
-  "衝突の解消を頼めませんでした。もう一度お試しください。";
+  "衝突の解消を頼めませんでした。もう一度試してください。";
 
 /**
  * 衝突の解消を頼む操作に失敗したときの扱いを決める。

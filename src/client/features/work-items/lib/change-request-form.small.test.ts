@@ -114,8 +114,8 @@ describe("requestFailureErrors", () => {
   );
 
   test.each([
-    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
-    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["network", "サーバーに接続できませんでした。もう一度試してください。"],
+    ["server", "サーバーでエラーが起きました。もう一度試してください。"],
     ["not_found", "このタスクは見つかりません。"],
   ] as const)("says what went wrong (%s)", (reason, text) => {
     expect(requestFailureErrors({ ok: false, reason }).form).toBe(text);

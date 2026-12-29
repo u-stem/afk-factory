@@ -95,7 +95,7 @@ export function savedFilterFailureMessages(
 export function overwriteFailureText(failure: SavedFilterFailure): string {
   return failure.reason === "not_found"
     ? "このフィルターは削除されています。別名で保存してください。"
-    : "保存できませんでした。もう一度お試しください。";
+    : "保存できませんでした。もう一度試してください。";
 }
 
 /**
@@ -118,7 +118,7 @@ export function savedActionsLabel(name: string): string {
 
 /** フィルターを消すのに失敗したときの文。 */
 export const FILTER_DELETE_FAILED_TEXT =
-  "削除できませんでした。もう一度お試しください。";
+  "削除できませんでした。もう一度試してください。";
 
 /**
  * 消したフィルターを戻すのに失敗したときの文。
@@ -128,5 +128,5 @@ export const FILTER_DELETE_FAILED_TEXT =
 export function filterRestoreFailureText(failure: SavedFilterFailure): string {
   return failure.reason === "invalid"
     ? "同じ名前のフィルターがあるため戻せません。"
-    : "元に戻せませんでした。もう一度お試しください。";
+    : "元に戻せませんでした。もう一度試してください。";
 }

@@ -70,7 +70,7 @@ function writeToFile(path: string, key: string): readonly TextPart[] {
     code(path),
     plain(" に書きます。ファイルがあるときは"),
     code(key),
-    plain(" の中身に足します。"),
+    plain(" の中身に追加します。"),
   ];
 }
 
@@ -107,7 +107,7 @@ const BUILDERS: Readonly<
     label: "Codex",
     where: [
       code("~/.codex/config.toml"),
-      plain(" に足します。ファイルがなければ作ります。"),
+      plain(" に追加します。ファイルがなければ作ります。"),
     ],
     replace: REPLACE_ENTRY,
     code: [

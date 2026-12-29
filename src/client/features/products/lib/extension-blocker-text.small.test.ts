@@ -27,7 +27,7 @@ describe("extensionBlockerTitle", () => {
 
   test.each([
     ["not_found", "拡張リポジトリが見つかりません"],
-    ["owner_outside", "拡張リポジトリの持ち主が変わりました"],
+    ["owner_outside", "拡張リポジトリの所有者が変わりました"],
     ["no_push", "拡張リポジトリに push する権限がありません"],
     ["archived", "拡張リポジトリがアーカイブされています"],
   ] as const)("says why GitHub denied it for %s", (cause, title) => {
@@ -47,7 +47,7 @@ describe("extensionBlockerGuidance", () => {
       extensionBlockerGuidance({ kind: "unavailable", cause: "sync" }),
     ).toEqual([
       plain(
-        "拡張リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+        "拡張リポジトリが削除されていないか、gh のログインで見えるかを確認してから、",
       ),
       quotedLabel("再確認"),
       plain("を押してください。"),
@@ -59,7 +59,7 @@ describe("extensionBlockerGuidance", () => {
       extensionBlockerGuidance({ kind: "unavailable", cause: "empty" }),
     ).toEqual([
       plain(
-        "拡張リポジトリに最初のコミットを足して、既定のブランチに入れてから、",
+        "拡張リポジトリに最初のコミットを追加して、既定のブランチに入れてから、",
       ),
       quotedLabel("再確認"),
       plain("を押してください。"),
@@ -77,7 +77,7 @@ describe("extensionBlockerGuidance", () => {
       const parts = extensionBlockerGuidance({ kind: "unavailable", cause });
 
       expect(parts.at(-1)).toEqual(
-        plain("を押すか、別のリポジトリに結び直してください。"),
+        plain("を押すか、別のリポジトリを設定してください。"),
       );
     },
   );

@@ -159,7 +159,7 @@ test("a failed save keeps the images, and trying again adds one item", async ({
   await page.keyboard.press("Control+Enter");
   await expect(
     dialog.getByText(
-      "サーバーに接続できませんでした。もう一度お試しください。",
+      "サーバーに接続できませんでした。もう一度試してください。",
     ),
   ).toBeVisible();
   await expect(thumbnails(dialog)).toHaveCount(1);

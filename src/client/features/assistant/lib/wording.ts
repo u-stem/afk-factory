@@ -34,7 +34,7 @@ const REFUSAL_TEXTS = {
   not_logged_in: "Claude にログインしていないので、答えられません。",
   held: "更新の準備のため、質問を受けていません。少ししてから、もう一度聞いてください。",
   assistant_busy:
-    "ほかの質問に答えています。終わってから、もう一度聞いてください。",
+    "ほかの質問に回答しています。終わってから、もう一度質問してください。",
 } as const;
 
 function refusalNote(refusal: Refusal, now: Date): OutcomeNote {

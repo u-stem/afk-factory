@@ -63,7 +63,7 @@ describe("QualitySections", () => {
 
   test("says why there is no audit in the period", () => {
     expect(render(metrics(), 0, false).replaceAll(/<[^>]*>/g, "")).toContain(
-      "マージした PR の監査が切になっています。",
+      "マージした PR の監査が無効になっています。",
     );
   });
 

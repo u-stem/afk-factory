@@ -37,8 +37,10 @@ describe("BrandLabel", () => {
     );
   });
 
-  test("starts the spoken version with a hidden 版", () => {
-    expect(render("v0.2.0")).toContain('<span class="sr-only">版: </span>');
+  test("starts the spoken version with a hidden バージョン", () => {
+    expect(render("v0.2.0")).toContain(
+      '<span class="sr-only">バージョン: </span>',
+    );
   });
 
   test("lines the digits up", () => {

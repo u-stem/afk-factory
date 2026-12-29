@@ -70,8 +70,8 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
   return (
     <SettingRow
       labelId={titleId}
-      title="つながり"
-      description="あなたの Tailscale に入っている端末だけが、つなげます。"
+      title="接続"
+      description="あなたの Tailscale に入っているデバイスだけが接続できます。"
       layout="stack"
     >
       <div className="min-w-0 text-sm">
@@ -110,7 +110,7 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
   if (view === null) {
     return (
       <p className="text-sm text-muted-foreground">
-        デバイスの様子を読めませんでした。
+        デバイスの状態を読み込めませんでした。
       </p>
     );
   }
@@ -122,7 +122,7 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
         <SettingRow
           labelId={titleId}
           title="デバイスの登録"
-          description="登録したデバイスから、作業を見たり、足したり、承認したりできます。"
+          description="登録したデバイスから、タスクの確認、追加、承認ができます。"
           layout="stack"
         >
           <div className="min-w-0">
@@ -144,11 +144,11 @@ export function PhoneSettings({ initial }: { initial: PhonesView | null }) {
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                <Phrases text="つながると、登録を始められます。" />
+                <Phrases text="接続すると、登録を始められます。" />
               </p>
             )}
             <p role="alert" className="text-sm text-destructive">
-              {failed && "できませんでした。もう一度お試しください。"}
+              {failed && "できませんでした。もう一度試してください。"}
             </p>
           </div>
         </SettingRow>

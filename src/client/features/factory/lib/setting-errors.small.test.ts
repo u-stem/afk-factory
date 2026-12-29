@@ -137,8 +137,8 @@ describe("issueLabelFailureMessages", () => {
   });
 
   test.each([
-    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
-    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["network", "サーバーに接続できませんでした。もう一度試してください。"],
+    ["server", "サーバーでエラーが起きました。もう一度試してください。"],
   ] as const)(
     "puts a failure of the connection near the save action (%s)",
     (reason, message) => {
@@ -210,7 +210,7 @@ describe("commitSignatureFailureMessages", () => {
 
     expect(messages).toEqual({
       field: undefined,
-      form: "サーバーに接続できませんでした。もう一度お試しください。",
+      form: "サーバーに接続できませんでした。もう一度試してください。",
     });
   });
 });

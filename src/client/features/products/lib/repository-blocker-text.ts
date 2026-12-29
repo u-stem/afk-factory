@@ -19,12 +19,12 @@ type Blocker = NonNullable<RepositorySummary["blocker"]>;
 // 使えない理由ごとの、直し方の文。押すボタンの前に置く。
 const ACCESS_FIX_LEADS = {
   not_found:
-    "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+    "リポジトリが削除されていないか、gh のログインで見えるかを確認してから、",
   owner_outside:
     "gh のログインをリポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
   no_push:
     "gh のログインのユーザーに書き込みの権限（Write 以上）を付けてから、",
-  archived: "アーカイブを解いてから",
+  archived: "アーカイブを解除してから",
 } as const satisfies Record<
   Extract<Blocker, { kind: "access" }>["reason"],
   string
@@ -96,7 +96,7 @@ export function repositoryRecheckLabel(
 }
 
 /**
- * 使えない結果を、GitHub で確かめた時刻の文(`12月5日 9:05 に確かめました`)。
+ * 使えない結果を、GitHub で確かめた時刻の文(`12月5日 9:05 に確認しました`)。
  *
  * 結果は使い回さないので、古いことがある。今のことと取り違えないよう、帯に控えめに添える。
  * 今年でなければ年を添える(`formatDateTime`)。表示する場所の時間帯で書く。
@@ -105,7 +105,7 @@ export function repositoryRecheckLabel(
  * @param now 今の時刻。年を添えるかを決める。
  */
 export function repositoryCheckedAtText(checkedAt: string, now: Date): string {
-  return `${formatDateTime(new Date(checkedAt), now)} に確かめました`;
+  return `${formatDateTime(new Date(checkedAt), now)} に確認しました`;
 }
 
 /**

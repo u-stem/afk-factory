@@ -31,7 +31,7 @@ test("the update interval can be chosen only while the automatic update is on, a
   const select = page.getByRole("combobox", { name: "更新の間隔" });
   const autoUpdate = page.getByRole("switch", { name: "自動で更新する" });
   const options = page.getByRole("option");
-  const reason = page.getByText("「自動で更新する」を入れると選べます。");
+  const reason = page.getByText("「自動で更新する」を有効にすると選べます。");
 
   // 切の間は、値を見せたまま、フォーカスは受けるが、開かず、文字のキーでも替わらない。
   await expect(select).toHaveText("3時間");

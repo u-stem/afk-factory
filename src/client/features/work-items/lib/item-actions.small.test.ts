@@ -242,13 +242,13 @@ describe("itemActionFailureOf", () => {
   });
 
   test.each([
-    ["hold", "保留にできませんでした。もう一度お試しください。"],
-    ["release", "保留を解けませんでした。もう一度お試しください。"],
-    ["pause", "一時停止できませんでした。もう一度お試しください。"],
-    ["resume", "再開できませんでした。もう一度お試しください。"],
-    ["cancel", "中止できませんでした。もう一度お試しください。"],
-    ["retry", "やり直せませんでした。もう一度お試しください。"],
-    ["withdraw", "修正の依頼を取り消せませんでした。もう一度お試しください。"],
+    ["hold", "保留にできませんでした。もう一度試してください。"],
+    ["release", "保留を解けませんでした。もう一度試してください。"],
+    ["pause", "一時停止できませんでした。もう一度試してください。"],
+    ["resume", "再開できませんでした。もう一度試してください。"],
+    ["cancel", "中止できませんでした。もう一度試してください。"],
+    ["retry", "やり直せませんでした。もう一度試してください。"],
+    ["withdraw", "修正の依頼を取り消せませんでした。もう一度試してください。"],
   ] as const)("asks to try again (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "network")).toEqual({
       reload: false,
@@ -257,10 +257,10 @@ describe("itemActionFailureOf", () => {
   });
 
   test.each([
-    ["pause", "一時停止できませんでした。もう一度お試しください。"],
-    ["resume", "再開できませんでした。もう一度お試しください。"],
-    ["cancel", "中止できませんでした。もう一度お試しください。"],
-    ["retry", "やり直せませんでした。もう一度お試しください。"],
+    ["pause", "一時停止できませんでした。もう一度試してください。"],
+    ["resume", "再開できませんでした。もう一度試してください。"],
+    ["cancel", "中止できませんでした。もう一度試してください。"],
+    ["retry", "やり直せませんでした。もう一度試してください。"],
   ] as const)(
     "asks to try again after a server failure (%s)",
     (action, message) => {
@@ -381,7 +381,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: false,
         retry: true,
-        message: "元に戻せませんでした。もう一度お試しください。",
+        message: "元に戻せませんでした。もう一度試してください。",
       },
     ],
     [
@@ -389,7 +389,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: false,
         retry: true,
-        message: "元に戻せませんでした。もう一度お試しください。",
+        message: "元に戻せませんでした。もう一度試してください。",
       },
     ],
   ] as const)("decides how to report the failure (%s)", (reason, expected) => {
@@ -456,7 +456,7 @@ describe("confirmFailureOf", () => {
     (reason) => {
       expect(confirmFailureOf({ ok: false, reason })).toEqual({
         reload: false,
-        message: "完了にできませんでした。もう一度お試しください。",
+        message: "完了にできませんでした。もう一度試してください。",
       });
     },
   );

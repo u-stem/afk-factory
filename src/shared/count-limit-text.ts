@@ -16,9 +16,9 @@ export const COUNT_LIMIT_TEXTS = {
     unit: "回",
   },
   gateRedoLimit: { title: "要件と設計のやり直しの回数", unit: "回" },
-  mcpOpenItemLimit: { title: "MCP から足せる数", unit: "件" },
-  issueOpenItemLimit: { title: "Issue から足せる数", unit: "件" },
-  pullRequestOpenItemLimit: { title: "PR から足せる数", unit: "件" },
+  mcpOpenItemLimit: { title: "MCP から追加できる数", unit: "件" },
+  issueOpenItemLimit: { title: "Issue から追加できる数", unit: "件" },
+  pullRequestOpenItemLimit: { title: "PR から追加できる数", unit: "件" },
   reportedInvestigationLimit: { title: "確認待ちの調査の上限", unit: "件" },
   improvementOpenItemLimit: {
     title: "終わっていない再発防止の数",

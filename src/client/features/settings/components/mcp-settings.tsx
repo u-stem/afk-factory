@@ -48,7 +48,7 @@ export function McpSettings() {
       <SettingRow
         labelId={rowTitleId}
         title="エージェントへの登録"
-        description="ほかのエージェントがタスクの一覧を読み、足したり操作したりできる入口です。"
+        description="ほかのエージェントがタスクの一覧を読み、追加や操作をするための入口です。"
         layout="stack"
       >
         <div className="min-w-0">

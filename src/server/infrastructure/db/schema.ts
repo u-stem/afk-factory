@@ -1366,7 +1366,7 @@ export const pullRequestReviews = sqliteTable(
     // ファクトリーが、エージェントに差分を終わりまで返したファイルのパスの JSON 配列。`changes` のファイルだけを持つ。
     // 道具が差分を返すたびに足す。既定値を DB に持たせるのは、行を準備が足し、読むたびに足すため。
     diffReadFiles: text("diff_read_files").notNull().default("[]"),
-    // 準備のときに読んだ、レビューの書き方の設定(`ReviewDraft`)。投稿のときの設定と比べて、厳しい方に合わせるために持つ。
+    // 準備のときに読んだ、レビューの投稿方法の設定(`ReviewDraft`)。投稿のときの設定と比べて、厳しい方に合わせるために持つ。
     // 値は domain が決め、CHECK を付けない。既定値を DB に持たせるのは、`factory_settings.review_draft` と同じ理由。
     draftPolicy: text("draft_policy").notNull().default("others"),
     // 人が「GitHub に投稿する」を押した時刻。UTC のミリ秒。押していなければ NULL。

@@ -208,26 +208,26 @@ export function AppShell() {
   const autoRun = useFactorySwitch(
     "autoRun",
     factory?.settings.autoRun ?? false,
-    "自動進行を切り替えられませんでした。もう一度お試しください。",
+    "自動進行を切り替えられませんでした。もう一度試してください。",
   );
   // 「スリープの防止」の入切も、同じ理由でここで持つ。コマンドパレットと、設定の画面のスイッチで共有する。
   // 読めていないときの既定は、設定の既定(入)にする。
   const keepAwake = useFactorySwitch(
     "keepAwake",
     factory?.settings.keepAwake ?? true,
-    "スリープの防止を切り替えられませんでした。もう一度お試しください。",
+    "スリープの防止を切り替えられませんでした。もう一度試してください。",
   );
   // 「Issue からの追加」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(切)にする。
   const issueIntake = useFactorySwitch(
     "issueIntake",
     factory?.settings.issueIntake ?? false,
-    "Issue からの追加を切り替えられませんでした。もう一度お試しください。",
+    "Issue からの追加を切り替えられませんでした。もう一度試してください。",
   );
   // 「PR のレビュー」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(切)にする。
   const pullRequestReview = useFactorySwitch(
     "pullRequestReview",
     factory?.settings.pullRequestReview ?? false,
-    "PR のレビューを切り替えられませんでした。もう一度お試しください。",
+    "PR のレビューを切り替えられませんでした。もう一度試してください。",
   );
   // ラベルを付けた Issue と PR の同期。一覧の上の帯の「同期」と ⌘K で共有し、どちらから押しても、アイコンが回るようにする。
   const githubSync = useGithubSync(factory?.githubIntake, {

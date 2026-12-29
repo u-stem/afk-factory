@@ -3,7 +3,7 @@ import type { Factory } from "@/client/features/factory/api/factory-api";
 import { autoUpdateUnavailableReason } from "@/client/features/factory/lib/update-text";
 
 /**
- * 設定の画面の「全般」のページの、「自動で更新する」の行。「版」の行の下に置く。
+ * 設定の画面の「全般」のページの、「自動で更新する」の行。「バージョン」の行の下に置く。
  *
  * 入れると、新しい版が出たときに、動いている作業の合間に、サーバーが更新を始める。
  * 保存の扱いは、ほかのスイッチと同じである(`useFactorySwitch`)。呼ぶ側が持つ。
@@ -24,7 +24,7 @@ export function AutoUpdateRow({
   return (
     <SwitchSettingRow
       title="自動で更新する"
-      description="新しい版が出たら、作業の合間に更新します。更新の間、サーバーは数秒から数分止まります。"
+      description="新しいバージョンが出たら、作業の合間に更新します。更新中、サーバーは数秒から数分停止します。"
       checked={checked}
       onCheckedChange={onCheckedChange}
       unavailableReason={autoUpdateUnavailableReason(update)}

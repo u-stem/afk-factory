@@ -77,10 +77,10 @@ function Requests({
               type="button"
               size="sm"
               variant="outline"
-              aria-label={`${number} を断る`}
+              aria-label={`${number} を拒否`}
               onClick={() => void run(() => refusePhone(id))}
             >
-              断る
+              拒否
             </Button>
           </div>
         </li>
@@ -154,7 +154,7 @@ export function RegistrationPanel({
               className="mt-3 -ml-2.5 text-muted-foreground"
               onClick={() => void run(stopRegistration)}
             >
-              受け付けをやめる
+              受け付けを終了
             </Button>
           </>
         )}

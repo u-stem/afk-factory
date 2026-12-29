@@ -28,7 +28,7 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
     <SettingRow
       labelId={rowTitleId}
       title="Issue と PR のラベル"
-      description="足す Issue と、レビューする PR に付けるラベルです。"
+      description="タスクに追加する Issue と、レビューする PR に付けるラベルです。"
     >
       <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
     </SettingRow>
@@ -57,7 +57,7 @@ export function GitHubSettings({
       {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
       <SwitchSettingRow
         title="Issue からの追加"
-        description="ラベルを付けた Issue からタスクを足します。"
+        description="ラベルを付けた Issue からタスクを追加します。"
         checked={issueIntake.checked}
         onCheckedChange={(next) => void issueIntake.setChecked(next)}
       />

@@ -43,7 +43,7 @@ export function BrandLabel({
             animate={{ height: "auto", opacity: 1 }}
             transition={ROW_PRESENCE}
           >
-            <span className="sr-only">版: </span>
+            <span className="sr-only">バージョン: </span>
             {serverVersion}
           </m.span>
         )}

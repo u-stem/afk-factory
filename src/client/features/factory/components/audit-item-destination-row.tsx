@@ -24,12 +24,12 @@ const TITLE = "提案のタスクの行き先";
 
 /** 行の説明。 */
 const DESCRIPTION =
-  "提案の「タスクにする」を押すと、ここにタスクを作ります。選ばなければ、追加のダイアログで、内容を確かめてから足します。新しいモデルが動いたときは、指示を見直すタスクを、ここに保留で足します。";
+  "提案の「タスクにする」を押すと、ここにタスクを追加します。選ばない場合は、追加のダイアログで内容を確認してから追加します。新しいモデルが動いたときは、指示を見直すタスクを保留でここに追加します。";
 
 /**
  * 「提案のタスクの行き先」の行。プロダクトと、そのリポジトリの組を選ぶ。
  *
- * 選んだらすぐ保存する(「保存」は置かない)。保存の扱いは、「レビューの書き方」の選択欄と同じである(`useFactoryChoice`)。
+ * 選んだらすぐ保存する(「保存」は置かない)。保存の扱いは、「レビューの投稿方法」の選択欄と同じである(`useFactoryChoice`)。
  * 選択肢は、生きているプロダクトの、作業するリポジトリである。拡張リポジトリは、タスクのリポジトリに選べないので、出さない。
  * 保存した行き先が、消したプロダクトか、外したリポジトリを指しているときは、「なし」を見せる。サーバーも、その行き先は使わない。
  *
@@ -47,7 +47,7 @@ export function AuditItemDestinationRow({
   const options = destinationOptions(products);
   const choice = useFactoryChoice(
     destinationChoice(destination, products),
-    "提案のタスクの行き先を変えられませんでした。もう一度お試しください。",
+    "提案のタスクの行き先を変えられませんでした。もう一度試してください。",
     (next) => {
       const parsed = parseDestinationChoice(next, products);
       return parsed === undefined ? {} : { auditItemDestination: parsed };

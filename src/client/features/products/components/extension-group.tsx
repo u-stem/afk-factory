@@ -69,7 +69,7 @@ export function ExtensionGroup({ product }: { product: ProductDetail }) {
   return (
     <SettingGroup
       title="拡張リポジトリ"
-      description="このプロダクトに結ぶ専用の GitHub のリポジトリです。作業するリポジトリとは兼ねられません。"
+      description="このプロダクト専用の GitHub のリポジトリです。作業するリポジトリとは兼ねられません。"
     >
       <div className={ROW_LIST_FIELD}>
         <Label htmlFor={inputId} className="sr-only">

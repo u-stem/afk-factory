@@ -46,7 +46,7 @@ export function IssueLabelRow({
     <SettingRow
       labelId={titleId}
       title="Issue と PR のラベル"
-      description="タスクとして足す Issue と、レビューする PR を見分けるラベルです。"
+      description="タスクに追加する Issue と、レビューする PR を見分けるラベルです。"
       descriptionId={descriptionId}
     >
       <IssueLabelField

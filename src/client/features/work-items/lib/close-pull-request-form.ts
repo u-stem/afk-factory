@@ -117,7 +117,7 @@ function conflictFailureOf(
     case "closed_not_retryable":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」でもう一度お試しください。`,
+        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」でもう一度試してください。`,
         reload: true,
       } as const;
     case "closed_not_finished":

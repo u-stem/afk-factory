@@ -42,7 +42,7 @@ test.each([
   [decidedName("不具合", 13), "不具合 #13"],
   [
     decisionFailureText("不具合"),
-    "不具合を変えられませんでした。もう一度お試しください。",
+    "不具合を変えられませんでした。もう一度試してください。",
   ],
 ])("says %p", (text, expected) => {
   expect(text).toBe(expected);

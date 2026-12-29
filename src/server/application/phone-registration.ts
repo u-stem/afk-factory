@@ -51,7 +51,7 @@ export type PhoneRegistrationView = {
 export type PhoneRegistration = {
   /** 受け付けを始める。前の受け付けと、待っていた要求は捨てる。Mac の画面だけが呼ぶ。 */
   start(): void;
-  /** 受け付けをやめる。待っていた要求と、許可したがまだ鍵を渡していない要求は捨てる。Mac の画面だけが呼ぶ。 */
+  /** 受け付けを終了する。待っていた要求と、許可したがまだ鍵を渡していない要求は捨てる。Mac の画面だけが呼ぶ。 */
   stop(): void;
   /**
    * 今の様子。

@@ -127,7 +127,7 @@ export function LaunchChoiceGroup({
       <ChoiceRow
         row={baseEffort}
         options={effortOptions(baseEffort.override)}
-        description="モデルが考える深さです。指定しないときは、手元の設定ではなく、Claude Code の既定で動きます。深くするほど、時間と費用が増えます。"
+        description="モデルが考える深さです。指定しないときは、ローカルの設定ではなく Claude Code の既定で動きます。深くするほど時間と費用が増えます。"
         below={<BelowNote text={recentEffortsNote(choices, recentEfforts)} />}
         choices={choices}
         onChoose={onChoose}

@@ -83,7 +83,7 @@ export function useGithubSync(
     const view = await readGithubNow();
     setSending(false);
     if (view === undefined) {
-      notifyError("GitHub と同期できませんでした。もう一度お試しください。");
+      notifyError("GitHub と同期できませんでした。もう一度試してください。");
       return;
     }
     setAnswer(view);

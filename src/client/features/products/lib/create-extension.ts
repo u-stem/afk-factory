@@ -81,7 +81,7 @@ export function createPlan(input: string): readonly (readonly TextPart[])[] {
           plain(" を作ります。"),
         ],
     [...files, plain(" を最初のコミットとして push します。")],
-    [plain("作ったリポジトリをこのプロダクトの拡張リポジトリに結びます。")],
+    [plain("作ったリポジトリをこのプロダクトの拡張リポジトリに設定します。")],
   ];
 }
 
@@ -109,9 +109,9 @@ export function describeCreateError(error: CreateExtensionFieldError): string {
     case "name_taken":
       return "同じ名前のリポジトリがすでにあります。";
     case "owner_denied":
-      return "この組織かユーザーには作れません。名前と、作る権限を確かめてください。";
+      return "この組織かユーザーには作れません。名前と、作成する権限を確認してください。";
     case "rejected":
-      return "GitHub が作成を受け付けませんでした。名前と権限を確かめてください。";
+      return "GitHub が作成を受け付けませんでした。名前と権限を確認してください。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
     default:
@@ -121,7 +121,7 @@ export function describeCreateError(error: CreateExtensionFieldError): string {
 
 /** 作ったかどうか分からないときの文。通信の失敗、サーバーのエラー、gh が答えなかったときに使う。 */
 export const UNKNOWN_RESULT_MESSAGE =
-  "作成できたか分かりません。GitHub でリポジトリを確かめてからもう一度お試しください。";
+  "作成できたか分かりません。GitHub でリポジトリを確認してからもう一度試してください。";
 
 /** 同梱のひな形を読めないときの文。何も作っていない。 */
 export const TEMPLATE_UNREADABLE_MESSAGE =
@@ -133,7 +133,7 @@ export const TEMPLATE_UNREADABLE_MESSAGE =
  * ひな形のコミットの作者にするので、作る前に確かめる。
  */
 export const GIT_IDENTITY_UNUSABLE_MESSAGE =
-  "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度お試しください。";
+  "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度試してください。";
 
 /**
  * 作る API が 503 で返した `code` を、失敗の理由にする。
@@ -153,11 +153,11 @@ export function reasonOfServerCode(
 
 /** 新しい作業の開始を止めている(更新の準備)ときの文。何も作っていない。 */
 export const FACTORY_HELD_MESSAGE =
-  "更新の準備のため、いまはリポジトリを作れません。何も作っていません。しばらくしてからもう一度お試しください。";
+  "更新の準備のため、今はリポジトリを作れません。何も作っていません。しばらくしてからもう一度試してください。";
 
 /** 別の画面で、もう拡張リポジトリを結んでいたときの文。何も作っていない。 */
 export const OCCUPIED_MESSAGE =
-  "別の画面で拡張リポジトリを結んだので何も作りませんでした。";
+  "別の画面で拡張リポジトリを設定したので、何も作りませんでした。";
 
 // 名前の欄のフォームに出すエラー。
 type CreateFormErrors = FormErrors<"name">;
@@ -196,7 +196,7 @@ export function createFailureErrors(
   if (failure.reason === "rate_limited") {
     return {
       ...NO_ERRORS,
-      form: `1時間に作れるリポジトリは${failure.limit}個までです。何も作っていません。しばらくしてからもう一度お試しください。`,
+      form: `1時間に作れるリポジトリは${failure.limit}個までです。何も作っていません。しばらくしてからもう一度試してください。`,
     };
   }
   if (failure.reason === "template_unreadable") {
@@ -224,8 +224,8 @@ export function createdMessage(
   templatePushed: boolean,
 ): string {
   return templatePushed
-    ? `「${fullName}」を作って拡張リポジトリに結びました。`
-    : `「${fullName}」を作って結びましたが、ひな形を push できませんでした。`;
+    ? `「${fullName}」を作って拡張リポジトリに設定しました。`
+    : `「${fullName}」を作って設定しましたが、ひな形を push できませんでした。`;
 }
 
 /**
@@ -234,7 +234,7 @@ export function createdMessage(
  * @param fullName 作ったリポジトリの `owner/name`。
  */
 export function notLinkedToast(fullName: string): string {
-  return `「${fullName}」を GitHub に作りましたが、結べませんでした。`;
+  return `「${fullName}」を GitHub に作りましたが、拡張リポジトリに設定できませんでした。`;
 }
 
 /**
@@ -249,8 +249,8 @@ export function notLinkedNotice(
 ): string {
   // 結べなかった理由は、別のリポジトリを先に結んだ、権限の確かめに通らない、などである。選び直しても通らないことがあるので、そのときの手立ても言う。
   const how =
-    "欄の一覧を再読み込みして選ぶと結べます。それでも結べないときは GitHub で確かめてください。要らなければ GitHub で消せます。";
+    "欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。";
   return templatePushed
-    ? `「${fullName}」を GitHub に作りましたが、結べませんでした。${how}`
-    : `「${fullName}」を GitHub に作りましたが、ひな形を push できず、結べませんでした。${how}`;
+    ? `「${fullName}」を GitHub に作りましたが、拡張リポジトリに設定できませんでした。${how}`
+    : `「${fullName}」を GitHub に作りましたが、ひな形を push できず、拡張リポジトリにも設定できませんでした。${how}`;
 }

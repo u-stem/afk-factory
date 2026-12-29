@@ -37,17 +37,17 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
   const posting = useFactorySwitch(
     "pullRequestReviewPosting",
     settings.pullRequestReviewPosting,
-    "レビューの投稿を切り替えられませんでした。もう一度お試しください。",
+    "レビューの投稿を切り替えられませんでした。もう一度試してください。",
   );
   const draft = useFactoryChoice(
     settings.reviewDraft,
-    "レビューの書き方を変えられませんでした。もう一度お試しください。",
+    "レビューの投稿方法を変えられませんでした。もう一度試してください。",
     (next) => ({ reviewDraft: next }),
   );
   const findingFix = useFactorySwitch(
     "reviewFindingFix",
     settings.reviewFindingFix,
-    "指摘の自動修正を切り替えられませんでした。もう一度お試しください。",
+    "指摘の自動修正を切り替えられませんでした。もう一度試してください。",
   );
   const draftTitleId = useId();
   const draftDescription = REVIEW_DRAFT_OPTIONS.find(
@@ -58,14 +58,14 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
     <>
       <SwitchSettingRow
         title="レビューの投稿"
-        description="レビューの結果をあなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼はしません。"
+        description="レビューの結果をあなたのアカウントで PR に投稿します。1つのレビューにまとめます。承認と変更の依頼はしません。"
         checked={posting.checked}
         onCheckedChange={(next) => void posting.setChecked(next)}
       />
       <SettingRow
         labelId={draftTitleId}
-        title="レビューの書き方"
-        description="レビューを送らない下書きで書くか、すぐ送るかです。下書きは GitHub で読んであなたが送ります。"
+        title="レビューの投稿方法"
+        description="レビューを下書きにするか、すぐに送信するかです。下書きは、あなたが GitHub で読んで送信します。"
       >
         <Select
           value={draft.value}
@@ -99,7 +99,7 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
       </SettingRow>
       <SwitchSettingRow
         title="指摘の自動修正"
-        description="ファクトリーが作った PR のレビューの指摘を元のタスクに渡して直し、直した後にもう一度レビューします。レビューの投稿が切れていても直します。"
+        description="ファクトリーが作った PR のレビューの指摘を元のタスクに渡して直し、直した後にもう一度レビューします。「レビューの投稿」が無効でも直します。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
       />
@@ -120,12 +120,12 @@ function ReviewSettingGroups({
   const prePrReview = useFactorySwitch(
     "prePrReview",
     settings.prePrReview,
-    "PR 前のレビューを切り替えられませんでした。もう一度お試しください。",
+    "PR 前のレビューを切り替えられませんでした。もう一度試してください。",
   );
   const mergedAudit = useFactorySwitch(
     "mergedAudit",
     settings.mergedAudit,
-    "マージした PR の監査を切り替えられませんでした。もう一度お試しください。",
+    "マージした PR の監査を切り替えられませんでした。もう一度試してください。",
   );
 
   return (
@@ -134,7 +134,7 @@ function ReviewSettingGroups({
       <SettingGroup title="PR を出す前">
         <SwitchSettingRow
           title="PR 前のレビュー"
-          description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、切れていてもレビューします。"
+          description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、無効でもレビューします。"
           checked={prePrReview.checked}
           onCheckedChange={(next) => void prePrReview.setChecked(next)}
         />

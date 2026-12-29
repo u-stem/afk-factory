@@ -44,7 +44,7 @@ describe("reviewPostFailureOf", () => {
     expect(reviewPostFailureOf({ ok: false, reason: "read_failed" })).toEqual({
       reload: false,
       retry: true,
-      message: "GitHub で PR を読めませんでした。もう一度お試しください。",
+      message: "GitHub で PR を読めませんでした。もう一度試してください。",
     });
   });
 
@@ -54,7 +54,7 @@ describe("reviewPostFailureOf", () => {
       expect(reviewPostFailureOf({ ok: false, reason })).toEqual({
         reload: false,
         retry: true,
-        message: "投稿を頼めませんでした。もう一度お試しください。",
+        message: "投稿を頼めませんでした。もう一度試してください。",
       });
     },
   );

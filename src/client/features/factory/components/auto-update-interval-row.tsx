@@ -37,7 +37,7 @@ export function AutoUpdateIntervalRow({
   const reasonId = useId();
   const interval = useFactoryChoice(
     current,
-    "更新の間隔を変えられませんでした。もう一度お試しください。",
+    "更新の間隔を変えられませんでした。もう一度試してください。",
     (next) => ({ autoUpdateIntervalHours: next }),
   );
   const unavailable = unavailableReason !== undefined;

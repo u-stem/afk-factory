@@ -39,7 +39,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
   switch (tunnel.kind) {
     case "ready":
       return {
-        state: "この Mac の Tailscale につながっています",
+        state: "この Mac の Tailscale に接続しています",
         next: url,
         code: null,
         link: null,
@@ -48,7 +48,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
     case "moved":
       return {
         state: "Tailscale のアカウントか、この Mac の名前が変わりました",
-        next: "登録したデバイスは、つながりません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
+        next: "登録したデバイスは接続できません。「登録を始める」を押すと、今のアカウントと名前に合わせます。",
         code: null,
         link: null,
         url,
@@ -64,7 +64,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
     case "public":
       return {
         state: "Tailscale が、この Mac をインターネットに公開しています",
-        next: "公開をやめるまで、デバイスは登録できません。次のコマンドは、Tailscale の Serve と Funnel の設定をすべて消して、公開をやめます。",
+        next: "公開を停止するまで、デバイスは登録できません。次のコマンドは、Tailscale の Serve と Funnel の設定をすべて削除して公開を停止します。",
         code: tunnel.command,
         link: null,
         url: null,
@@ -103,7 +103,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
       };
     case "no_owner":
       return {
-        state: "この Mac の持ち主が分かりません",
+        state: "この Mac の所有者が分かりません",
         next: "タグを付けてログインしているためです。次のコマンドでログアウトしてから、あなたのアカウントでログインし直してください。",
         code: tunnel.command,
         link: null,
@@ -111,7 +111,7 @@ export function tunnelGuide(tunnel: Tunnel): TunnelGuide {
       };
     case "no_https":
       return {
-        state: "Tailscale の HTTPS が切れています",
+        state: "Tailscale の HTTPS が無効です",
         next: "管理画面の「DNS」で、MagicDNS と HTTPS の証明書を有効にしてください。",
         code: null,
         link: {

@@ -131,7 +131,7 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly configSha: string;
   readonly mode: ReviewMode;
   readonly trigger: ReviewTrigger;
-  /** 準備のときに読んだ、レビューの書き方の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
+  /** 準備のときに読んだ、レビューの投稿方法の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
   readonly draftPolicy: ReviewDraft;
   /** 頼みが見せた、前のレビューの結果。見せていない実行と、頼みを作る前の実行は null。 */
   readonly previous: HandedPrevious | null;

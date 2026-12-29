@@ -17,7 +17,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   issueIntake: "Issue からの追加",
   pullRequestReview: "PR のレビュー",
   pullRequestReviewPosting: "レビューの投稿",
-  reviewDraft: "レビューの書き方",
+  reviewDraft: "レビューの投稿方法",
   reviewFindingFix: "指摘の自動修正",
   prePrReview: "PR 前のレビュー",
   mergedAudit: "マージした PR の監査",

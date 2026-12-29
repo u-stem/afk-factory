@@ -100,7 +100,7 @@ const failed = skipped("コマンドが失敗しました", [
 
 const unchanged = (port: number) =>
   skipped("Tailscale の様子が変わりませんでした", [
-    "今の様子は、次の画面の「つながり」に出ます。",
+    "今の様子は、次の画面の「接続」に出ます。",
     screenOf(port),
     "続きは、次を、もう一度実行すると、始められます。",
     SETUP,
@@ -108,7 +108,7 @@ const unchanged = (port: number) =>
 
 const leftToUser = (port: number) =>
   skipped("Tailscale の設定に、あなたが決めることがあります", [
-    "理由と、次にすることは、次の画面の「つながり」に出ます。",
+    "理由と、次にすることは、次の画面の「接続」に出ます。",
     screenOf(port),
   ]);
 

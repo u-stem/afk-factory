@@ -15,9 +15,9 @@ export type GhQueryFailure =
 export const GH_QUERY_FAILURE_TEXTS = {
   gh_missing: "gh が見つかりません",
   gh_timeout: "GitHub に問い合わせられません（時間切れ）",
-  gh_network: "GitHub につながりません",
+  gh_network: "GitHub に接続できません",
   gh_rate_limited: "GitHub への問い合わせの回数が上限に達しました",
-  gh_unexpected: "GitHub の答えを読めませんでした",
+  gh_unexpected: "GitHub の応答を読み取れませんでした",
 } as const satisfies Record<GhQueryFailure, string>;
 
 /** 環境変数のトークンを GitHub が断ったときの文。直し方は、出す側が添える。文の終わりの「。」も、出す側が決める。 */

@@ -4,7 +4,7 @@ import { sharedLabelNoticeParts } from "@/client/features/products/lib/issue-lab
 import { code, plain, tight } from "@/client/lib/text-parts";
 
 const TAIL = plain(
-  "も使っています。そのリポジトリの Issue と PR はプロダクトを未定にして足します。プロダクトごとにラベルを変えるとラベルでプロダクトが決まります。",
+  "も使っています。そのリポジトリの Issue と PR はプロダクトを未定にして追加します。プロダクトごとにラベルを変えるとラベルでプロダクトが決まります。",
 );
 
 describe("sharedLabelNoticeParts", () => {

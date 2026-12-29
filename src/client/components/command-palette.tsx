@@ -129,7 +129,7 @@ function PaletteInput() {
 }
 
 /**
- * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントとタスクの検索のパレット。
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切り替え、ドキュメントとタスクの検索のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「タスクを追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
@@ -271,7 +271,7 @@ export function CommandPalette({
       <DialogHeader className="sr-only">
         <DialogTitle>検索と操作</DialogTitle>
         <DialogDescription>
-          操作、画面の移動、外観の切替、ドキュメント、タスクを検索します。
+          操作、画面の移動、外観の切り替え、ドキュメント、タスクを検索します。
         </DialogDescription>
       </DialogHeader>
       <DialogContent

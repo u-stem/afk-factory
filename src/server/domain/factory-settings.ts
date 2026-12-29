@@ -30,7 +30,7 @@ export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
  *
  * - `all`: すべてのレビューを下書きで書く。自分の PR も含む。全部の文を、GitHub で読んでから送りたい人向け
  * - `others`: ほかの人が書いた PR と、フォークから出されたすべての PR は、下書きで書く。自分が書いた同じリポジトリの PR は、すぐ送る
- * - `none`: すべてすぐ送る。ほかの人の PR にも、読まれる前に、レビューが載る
+ * - `none`: すべてすぐに送信する。ほかの人の PR にも、読まれる前に、レビューが載る
  */
 export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
 

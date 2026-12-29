@@ -17,7 +17,7 @@ const BLOG: GithubIntakeFailure = {
 describe("githubIntakeFailureText", () => {
   test("names a repository by owner/name", () => {
     expect(githubIntakeFailureText(BLOG)).toBe(
-      "acme/blog: GitHub につながりません",
+      "acme/blog: GitHub に接続できません",
     );
   });
 
@@ -51,7 +51,7 @@ describe("githubIntakeFailureText", () => {
 describe("githubIntakeFailureLines", () => {
   test("lists every failure within the limit", () => {
     expect(githubIntakeFailureLines([BLOG], 1)).toEqual([
-      "acme/blog: GitHub につながりません",
+      "acme/blog: GitHub に接続できません",
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("githubIntakeFailureLines", () => {
       reason: "repository_unreadable",
     };
     expect(githubIntakeFailureLines([BLOG, shop, BLOG], 1)).toEqual([
-      "acme/blog: GitHub につながりません",
+      "acme/blog: GitHub に接続できません",
       "ほか2件",
     ]);
   });

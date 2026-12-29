@@ -307,5 +307,5 @@ export function reorderFailureMessage(
 ): string {
   return reason === "conflict"
     ? "一覧が変わっていたため並べ替えを保存できませんでした。"
-    : "並べ替えを保存できませんでした。もう一度お試しください。";
+    : "並べ替えを保存できませんでした。もう一度試してください。";
 }

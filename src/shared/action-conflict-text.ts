@@ -201,7 +201,7 @@ export const CLOSE_PULL_REQUEST_TEXTS = {
     "GitHub で PR を確かめてください。タスクは変えていません。",
   factoryHeld: "更新の準備のため、いまは PR を閉じられません。",
   factoryHeldNext:
-    "何も変えていません。しばらくしてからもう一度お試しください。",
+    "何も変えていません。しばらくしてからもう一度試してください。",
 } as const;
 
 /**
@@ -528,7 +528,7 @@ export type ReviewPostConflict = keyof typeof REVIEW_POST_CONFLICT_TEXTS;
 
 /** GitHub で PR を読めず、投稿か再レビューを頼めなかったときの文。何も変えていないので、もう一度頼める。 */
 export const REVIEW_POST_READ_FAILED_TEXT =
-  "GitHub で PR を読めませんでした。もう一度お試しください。";
+  "GitHub で PR を読めませんでした。もう一度試してください。";
 
 // `not_postable` は、ここにない理由の既定なので載せない。
 const REVIEW_POST_REASONS = {

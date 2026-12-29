@@ -152,11 +152,11 @@ export const IDLE_WORDS: Readonly<Record<StartIdleReason, string>> = {
   usage_threshold: "利用の枠の残りを取っておくため、待っています",
   gh_missing: "gh が見つかりません",
   gh_timeout: "GitHub に問い合わせられません（時間切れ）",
-  gh_network: "GitHub につながりません",
+  gh_network: "GitHub に接続できません",
   gh_rate_limited: "GitHub への問い合わせの回数が上限に達しました",
   gh_token_rejected:
     "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
-  gh_unexpected: "GitHub の答えを読めませんでした",
+  gh_unexpected: "GitHub の応答を読み取れませんでした",
   nothing_to_start: "着手できるタスクがありません",
 };
 

@@ -12,10 +12,10 @@ const BLOCKER_SENTENCES = {
 
 /** サーバーが答えず、長く戻らないときの文。ファクトリーの知らせも、同じ文を出す。 */
 export const OUTAGE_LOST_TEXT =
-  "サーバーが答えません。ターミナルで afkctl service status を実行してください。";
+  "サーバーが応答しません。ターミナルで afkctl service status を実行してください。";
 
 /**
- * 更新しているときの文。設定の「版」の行と、ファクトリーの知らせが、同じ文を出す。
+ * 更新しているときの文。設定の「バージョン」の行と、ファクトリーの知らせが、同じ文を出す。
  *
  * @param tag 更新先のタグ。分からなければ null。
  */
@@ -58,7 +58,7 @@ export function autoUpdateIntervalUnavailableReason(
 ): string | undefined {
   return (
     autoUpdateUnavailableReason(update) ??
-    (autoUpdate ? undefined : "「自動で更新する」を入れると選べます。")
+    (autoUpdate ? undefined : "「自動で更新する」を有効にすると選べます。")
   );
 }
 
@@ -75,7 +75,7 @@ function versionName(version: RecordedVersion): string {
   return version.tag ?? shortCommit(version.commit);
 }
 
-/** 設定の「版」の行が、出すもの。 */
+/** 設定の「バージョン」の行が、出すもの。 */
 export type UpdateDisplay = {
   /** 状態の文の片の並び。 */
   readonly parts: TextPart[];
@@ -97,7 +97,7 @@ function sentence(
 }
 
 /**
- * 設定の「版」の行に出す、状態の文と、操作を決める。
+ * 設定の「バージョン」の行に出す、状態の文と、操作を決める。
  *
  * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
@@ -126,14 +126,14 @@ export function describeUpdate(
   }
   if (options.outage === "lost") {
     return sentence([
-      plain("サーバーが答えません。ターミナルで "),
+      plain("サーバーが応答しません。ターミナルで "),
       code(COMMAND),
       plain(" を実行してください。"),
     ]);
   }
   switch (update.kind) {
     case "checking":
-      return plainText("新しい版を確認しています");
+      return plainText("新しいバージョンを確認しています");
     case "current":
       return plainText("最新です");
     case "restart-needed":
@@ -151,11 +151,11 @@ export function describeUpdate(
       };
     case "unknown":
       return plainText(
-        "新しい版を確認できませんでした。ネットワークと gh のログインを確かめてください。",
+        "新しいバージョンを確認できませんでした。ネットワークと gh のログインを確認してください。",
       );
     case "not-service":
       return plainText(
-        "サービスとして動かしていないため、ここからは更新を確かめられません。",
+        "サービスとして動かしていないため、ここからは更新を確認できません。",
       );
     case "available":
       return update.blocker === null
@@ -248,7 +248,9 @@ function failed(
     case "rolled-back": {
       const target = update.to === null ? "" : `${versionName(update.to)} に`;
       const back =
-        update.from === null ? "元の版に" : `${versionName(update.from)} に`;
+        update.from === null
+          ? "元のバージョンに"
+          : `${versionName(update.from)} に`;
       return {
         parts: [plain(`${target}更新できませんでした。${back}戻しました。`)],
         reason: update.message,
@@ -268,7 +270,7 @@ function failed(
         parts: [
           plain("更新が途中で止まりました。"),
           code(COMMAND),
-          plain(" で確かめてください。"),
+          plain(" で確認してください。"),
         ],
         reason: null,
         next,

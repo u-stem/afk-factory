@@ -18,7 +18,7 @@ import {
 /**
  * 「同時に進める数」の行。選択欄で選び、選んだらすぐ保存する(`useFactoryChoice`)。
  *
- * 保存の扱いと選択欄の見た目は、「レビューの書き方」の行と同じである。
+ * 保存の扱いと選択欄の見た目は、「レビューの投稿方法」の行と同じである。
  * 下げても、動いている実行は止めない。空くまで、新しい実行を始めないだけなので、行には書かない。
  *
  * @param current ルートの loader が読んだ、今の値。
@@ -27,7 +27,7 @@ export function ParallelRunsRow({ current }: { current: ParallelRunsChoice }) {
   const titleId = useId();
   const runs = useFactoryChoice(
     current,
-    "同時に進める数を変えられませんでした。もう一度お試しください。",
+    "同時に進める数を変えられませんでした。もう一度試してください。",
     (next) => ({ parallelRuns: next }),
   );
 

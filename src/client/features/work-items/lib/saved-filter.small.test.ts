@@ -92,7 +92,7 @@ describe("savedFilterFailureMessages", () => {
 
 test.each([
   ["not_found", "このフィルターは削除されています。別名で保存してください。"],
-  ["network", "保存できませんでした。もう一度お試しください。"],
+  ["network", "保存できませんでした。もう一度試してください。"],
 ] as const)("tells that a filter was not overwritten (%s)", (reason, text) => {
   expect(overwriteFailureText({ ok: false, reason })).toBe(text);
 });
@@ -115,7 +115,7 @@ test.each([
   ],
   [
     { ok: false, reason: "server" },
-    "元に戻せませんでした。もう一度お試しください。",
+    "元に戻せませんでした。もう一度試してください。",
   ],
 ] as const)("tells why a filter was not brought back (%o)", (failure, text) => {
   expect(filterRestoreFailureText(failure)).toBe(text);

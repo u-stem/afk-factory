@@ -76,7 +76,7 @@ describe("closePullRequestFailureOf", () => {
     ).toEqual({
       place: "toast",
       message:
-        "PR は閉じましたが、やり直せませんでした。「やり直す」でもう一度お試しください。",
+        "PR は閉じましたが、やり直せませんでした。「やり直す」でもう一度試してください。",
       reload: true,
     });
   });
@@ -123,7 +123,7 @@ describe("closePullRequestFailureOf", () => {
       ).toEqual({
         place: "inline",
         message:
-          "更新の準備のため、いまは PR を閉じられません。何も変えていません。しばらくしてからもう一度お試しください。",
+          "更新の準備のため、いまは PR を閉じられません。何も変えていません。しばらくしてからもう一度試してください。",
         reload: false,
       });
     },

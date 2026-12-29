@@ -337,7 +337,7 @@ describe("pushUnavailableReason", () => {
     [
       "a tab of an iPhone",
       { supported: false, apple: true, permission: "denied" },
-      "iOS 16.4 以降で、ホーム画面に足したアプリから開くと、入れられます。",
+      "iOS 16.4 以降で、ホーム画面に追加したアプリから開くと、有効にできます。",
     ],
     [
       "another browser without notifications",

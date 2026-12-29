@@ -107,7 +107,7 @@ export function ExtensionBlockerStatus({
                     size="sm"
                     icon={RotateCwIcon}
                     pending={check.pending}
-                    pendingText="確かめ中"
+                    pendingText="確認中"
                     onClick={check.recheck}
                     aria-label={extensionRecheckLabel(fullName)}
                     aria-busy={check.checking || undefined}

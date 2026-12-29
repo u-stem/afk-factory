@@ -41,7 +41,7 @@ describe("auditRequestFailureOf", () => {
     (reason) => {
       expect(auditRequestFailureOf({ ok: false, reason })).toEqual({
         reload: false,
-        message: "監査を頼めませんでした。もう一度お試しください。",
+        message: "監査を頼めませんでした。もう一度試してください。",
       });
     },
   );
