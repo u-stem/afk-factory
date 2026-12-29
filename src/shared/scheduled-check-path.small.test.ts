@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  scheduledCheckParams,
+  scheduledCheckPageId,
   scheduledCheckPath,
 } from "@/shared/scheduled-check-path";
 
@@ -11,43 +11,47 @@ const TARGET = {
   name: "audit",
 };
 
-describe("scheduledCheckPath", () => {
-  test("names the product, the repository and the check", () => {
-    expect(scheduledCheckPath(TARGET)).toBe(
-      "/scheduled-checks/5f0c2c1e-0000-4000-8000-000000000001/acme~2Fweb/audit",
+describe("scheduledCheckPageId", () => {
+  test.each(["audit", "依存の脆弱性", "..", "a/b?c#d", "", "\ud800"])(
+    "is short and plain for the name %j",
+    (name) => {
+      expect(scheduledCheckPageId({ ...TARGET, name })).toMatch(
+        /^[0-9a-f]{16}$/,
+      );
+    },
+  );
+
+  // 通知と履歴に残ったパスが、版を上げても、同じ点検を開くため。
+  test("stays the same for the same check", () => {
+    expect(scheduledCheckPageId(TARGET)).toBe("55d31bb9c6342c3d");
+  });
+
+  test("differs when any of the three parts differs", () => {
+    const targets = [
+      TARGET,
+      { ...TARGET, productId: "5f0c2c1e-0000-4000-8000-000000000002" },
+      { ...TARGET, repository: "acme/web2" },
+      { ...TARGET, name: "audit2" },
+      { ...TARGET, repository: "acme/we", name: "baudit" },
+    ];
+
+    expect(new Set(targets.map(scheduledCheckPageId)).size).toBe(
+      targets.length,
     );
   });
 
-  test.each([
-    "依存の脆弱性",
-    ".",
-    "..",
-    "a/b",
-    "100%",
-    "a b?c=d#e",
-    "~E3",
-    "(it's) *new*!",
-  ])("keeps the name %s in one part that no browser rewrites", (name) => {
-    const path = scheduledCheckPath({ ...TARGET, name });
+  test("differs for many names", () => {
+    const names = Array.from({ length: 20_000 }, (_, index) => `点検 ${index}`);
 
-    expect(new URL(path, "http://127.0.0.1").pathname).toBe(path);
-    expect(path.split("/").at(-1)).toMatch(/^[A-Za-z0-9_~-]+$/);
-  });
-
-  test("gives different names different paths", () => {
-    const names = ["リ", "~E3~83~AA", "%E3%83%AA", "~", "~7E", "a.b", "a~2Eb"];
-    const paths = names.map((name) => scheduledCheckPath({ ...TARGET, name }));
-
-    expect(new Set(paths).size).toBe(names.length);
+    expect(
+      new Set(names.map((name) => scheduledCheckPageId({ ...TARGET, name })))
+        .size,
+    ).toBe(names.length);
   });
 });
 
-describe("scheduledCheckParams", () => {
-  test("gives the parts that the router puts into the path", () => {
-    expect(scheduledCheckParams({ ...TARGET, name: "a b" })).toEqual({
-      productId: TARGET.productId,
-      repository: "acme~2Fweb",
-      name: "a~20b",
-    });
-  });
+test("puts the id after the path of the list", () => {
+  expect(scheduledCheckPath(TARGET)).toBe(
+    `/scheduled-checks/${scheduledCheckPageId(TARGET)}`,
+  );
 });

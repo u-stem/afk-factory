@@ -150,7 +150,7 @@ import { createScreenMoves } from "@/client/lib/screen-moves";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
 import {
   SCHEDULED_CHECKS_PATH,
-  scheduledCheckParams,
+  scheduledCheckPageId,
 } from "@/shared/scheduled-check-path";
 import { serverVersionText } from "@/shared/version-text";
 import { sectionFactory } from "@/shared/work-item-sections";
@@ -1018,23 +1018,19 @@ function ScheduledChecksRoute() {
 
 const scheduledCheckRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/scheduled-checks/$productId/$repository/$name",
+  path: "/scheduled-checks/$id",
   loader: async ({ params, ...context }) => {
     const rows = await loadScheduledChecks(undefined, context);
-    // パスの値は元に戻さず、行ごとに作った値と比べる。
+    // ID から元の値には戻せないので、行ごとに作った ID と比べる。
     const check = rows.flatMap((row) => {
       if (row.name === null) return [];
-      const named = { ...row, name: row.name };
-      const own = scheduledCheckParams({
-        productId: row.product.id,
-        repository: row.repository.fullName,
-        name: row.name,
+      const { product, repository, name } = row;
+      const id = scheduledCheckPageId({
+        productId: product.id,
+        repository: repository.fullName,
+        name,
       });
-      return own.productId === params.productId &&
-        own.repository === params.repository &&
-        own.name === params.name
-        ? [named]
-        : [];
+      return id === params.id ? [{ ...row, name }] : [];
     })[0];
     // もうない点検は、存在しないパスと同じ 404 の画面にする。
     if (check === undefined) throw notFound();

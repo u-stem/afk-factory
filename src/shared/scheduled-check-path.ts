@@ -9,30 +9,41 @@ export type ScheduledCheckTarget = {
   readonly name: string;
 };
 
-// パスの1区切りにする。英数字と `_` と `-` のほかは、UTF-8 の1バイトずつを `~` と16進の2桁にする。
-// 名前は、人が決める文字なので、`/` や `..` もありうる。`%` で符号化すると、ブラウザとルーターが元の文字に戻し、区切りや上の階層と読む。
-function segment(text: string): string {
-  return encodeURIComponent(text.toWellFormed())
-    .replaceAll(
-      /[^A-Za-z0-9_%-]/g,
-      (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-    )
-    .replaceAll("%", "~");
+// 文字の並びを、16進の16桁にする。守りのためではなく、短く見分けるためのハッシュ(cyrb53 の作り)である。
+function hashOf(text: string): string {
+  let high = 0xdeadbeef;
+  let low = 0x41c6ce57;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    high = Math.imul(high ^ code, 0x9e3779b1);
+    low = Math.imul(low ^ code, 0x5f356495);
+  }
+  high =
+    Math.imul(high ^ (high >>> 16), 0x85ebca6b) ^
+    Math.imul(low ^ (low >>> 13), 0xc2b2ae35);
+  low =
+    Math.imul(low ^ (low >>> 16), 0x85ebca6b) ^
+    Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
+  return [high, low]
+    .map((half) => (half >>> 0).toString(16).padStart(8, "0"))
+    .join("");
 }
 
 /**
- * 点検の詳細のパスの、区切りごとの値を作る。ルーターのリンクに渡す。
+ * 点検の詳細のパスに入れる ID を作る。
  *
- * 元の値には戻さない。詳細を読む側は、行ごとに作った値と比べて、行を探す。
+ * 点検は、リポジトリの設定のファイルに名前だけで登録される。保存した ID を持つのは、頻度を決めた後である。
+ * 決める前の点検にも同じ ID を使えるように、指す値から計算する。
  *
  * @param target 指す点検。
+ * @returns 英数字だけの16文字。同じ点検なら、いつも同じである。
  */
-export function scheduledCheckParams({
+export function scheduledCheckPageId({
   productId,
   repository,
   name,
-}: ScheduledCheckTarget) {
-  return { productId, repository: segment(repository), name: segment(name) };
+}: ScheduledCheckTarget): string {
+  return hashOf(JSON.stringify([productId, repository, name]));
 }
 
 /**
@@ -41,6 +52,5 @@ export function scheduledCheckParams({
  * @param target 指す点検。
  */
 export function scheduledCheckPath(target: ScheduledCheckTarget): string {
-  const { productId, repository, name } = scheduledCheckParams(target);
-  return [SCHEDULED_CHECKS_PATH, productId, repository, name].join("/");
+  return `${SCHEDULED_CHECKS_PATH}/${scheduledCheckPageId(target)}`;
 }
