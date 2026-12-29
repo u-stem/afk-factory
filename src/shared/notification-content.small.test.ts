@@ -209,7 +209,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "点検のコマンドが変わったので、認めるまで流れません",
+      title: "点検のコマンドが変わったので、承認するまで実行されません",
       body: "依存の脆弱性（acme/web）",
       tag: "scheduled_check:c1:command_changed:1",
       url: scheduledCheckPath({

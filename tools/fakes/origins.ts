@@ -33,7 +33,7 @@ const STORE_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
     run: "bun audit",
     prompt: "脆弱性のある依存を、直った版へ上げてください。",
   },
-  // ネットワークを使わずに、すぐ成功する。「すぐに流す」を確かめるテストが流す。
+  // ネットワークを使わずに、すぐ成功する。「今すぐ点検」を確かめるテストが実行する。
   {
     name: "行末の空白",
     run: "git diff --check HEAD",

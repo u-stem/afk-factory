@@ -1315,7 +1315,7 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
-// 人が「すぐに流す」を押した点検を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+// 人が「今すぐ点検」を押した点検を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
 function scheduledChecksSoon() {
   if (!stopped) scheduledChecksWatcher.request();
 }

@@ -466,7 +466,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `prTemplate`      | PR の本文に足す欄を書いたファイルの、直下からのパス         | 任意 |
 | `protectedPaths`  | 変えたら、PR に人の確認が要る印を付けるパス（glob）の列     | 任意 |
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
-| `scheduledChecks` | 決めた間隔で流す点検の登録                                  | 任意 |
+| `scheduledChecks` | 決めた頻度で実行する点検の登録                              | 任意 |
 
 - `checks` の各行には、`kind` を足せます
   - 値は `format` だけで、整形の検証に付けます
@@ -514,7 +514,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
     - 実行の途中で直しても、その実行には効きません
     - 修正の実行が読む場所は、[docs/factory/pipeline.md](../factory/pipeline.md) の「修正の実行の準備」にあります
   - 止める決まりが防ぐものと防がないものは、[docs/reference/safety.md](./safety.md) の「CI のファイルの変更の止め方」にあります
-- `scheduledChecks` は、名前、コマンド、頼みの組を並べます
+- `scheduledChecks` は、名前、コマンド、指示の組を並べます
   - 書き方と、画面で決めることは、[scheduled-checks.md](./scheduled-checks.md) にあります
 - 検証が作るファイル（カバレッジ、ビルドの成果物など）は、`.gitignore` に入れておきます
   - 作業ツリーに残ると、コミットしていない変更とみなされます

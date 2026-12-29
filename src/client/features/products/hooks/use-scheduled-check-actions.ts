@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   notifyDone,
@@ -11,179 +11,152 @@ import {
   type ProductScheduledCheckRow,
   runScheduledCheck,
   saveScheduledCheck,
-  type SaveScheduledCheckFailure,
 } from "@/client/features/products/api/products-api";
-import {
-  focusScheduledCheckIfLost,
-  scheduledCheckSelector,
-} from "@/client/features/products/lib/scheduled-check-focus";
 import {
   canRetryScheduledCheckSave,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
-  scheduledCheckKey,
-  scheduledCheckSubject,
 } from "@/client/features/products/lib/scheduled-check-form";
+import type { CheckAction } from "@/client/features/products/lib/scheduled-check-view";
+import { useBackTarget } from "@/client/hooks/use-back-target";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
-import type { QuotedMessage } from "@/client/lib/quoted-message";
-import { createSingleFlight } from "@/client/lib/single-flight";
-import { createUndoableRemoval } from "@/client/lib/undoable-removal";
-import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
+import type { ScreenLink } from "@/client/lib/back-target";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
+import { returnToList } from "@/client/lib/return-to-list";
+import {
+  SCHEDULED_CHECKS_PATH,
+  scheduledCheckPath,
+} from "@/shared/scheduled-check-path";
 
-type Setting = NonNullable<ProductScheduledCheckRow["setting"]>;
-/** ダイアログを開かずに保存する操作。`approve` は今のコマンドを認める。`switch_off` は、認めたコマンドを変えずに切にする。 */
-type QuickSave = "approve" | "switch_off";
-/** 応答を待っている操作。`run` は、すぐに流す頼み。 */
-type PendingAction = QuickSave | "run";
-
-type RemovalRequest = {
-  readonly row: ProductScheduledCheckRow;
-  readonly name: string;
-  readonly setting: Setting;
+/** 点検の一覧の、見出しとパス。詳細の「戻る」が、直前の画面がわからないときに指す。 */
+export const SCHEDULED_CHECKS_SCREEN: ScreenLink = {
+  title: "点検",
+  href: SCHEDULED_CHECKS_PATH,
 };
 
-const DELETE_FAILED_MESSAGE = "点検の設定を削除できませんでした。";
+/** 設定を送る操作。`approve` は今のコマンドを承認する。ほかは、承認してあるコマンドのまま、有効か無効にする。 */
+type SaveAction = "approve" | "disable" | "enable";
 
-function deletedMessage(row: ProductScheduledCheckRow): QuotedMessage {
-  return {
-    quoted: scheduledCheckSubject(row),
-    after: "の設定を削除しました。",
-  };
-}
-
-const deleteWithUndo = createUndoableRemoval<
-  RemovalRequest,
-  SaveScheduledCheckFailure
->({
-  remove: ({ row, setting }) =>
-    deleteScheduledCheck(row.product.id, setting.id),
-  // 消す前に認めていたコマンドで戻す。その間にファイルのコマンドが変わっていれば、サーバーが断る。
-  restore: ({ row, name, setting }) =>
-    saveScheduledCheck(row.product.id, {
-      repositoryId: row.repository.id,
-      name,
-      command: setting.approvedCommand,
-      enabled: setting.enabled,
-      schedule: setting.schedule,
-      passGhLogin: setting.passGhLogin,
-    }),
-  removingKey: ({ setting }) => setting.id,
-  restoringKey: ({ setting }) => setting.id,
-  listPath: () => SCHEDULED_CHECKS_PATH,
-  restoredSelector: ({ row }) => scheduledCheckSelector(scheduledCheckKey(row)),
-  removedMessage: ({ row }) => deletedMessage(row),
-  removeFailedMessage: DELETE_FAILED_MESSAGE,
-  restoreFailedMessage: saveScheduledCheckFailureMessage,
-  canRetryRestore: canRetryScheduledCheckSave,
-  // 断られたときは、ファイルかほかの設定が変わっているので、今の行を出す。
-  reloadsOnRestoreFailure: (reason) => !canRetryScheduledCheckSave(reason),
-});
+/** 点検の詳細の操作の、今の状態と、始める関数。 */
+export type CheckActionControl = {
+  /** 終わるのを待っている操作。なければ undefined。 */
+  readonly running: CheckAction | undefined;
+  /** 待ちが少し続いたか。速い応答で、回る印が一瞬だけ出ないように、遅らせて true にする。 */
+  readonly pending: boolean;
+  readonly start: (action: CheckAction) => Promise<void>;
+};
 
 /**
- * 点検の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、すぐに流す、設定を削除)を返す。
+ * 点検の詳細の操作を扱う。
  *
- * 切にするときは、認めてあるコマンドのまま送る。サーバーは設定のファイルを読まずに受けるので、ファイルを読めない間も止められる。
- * 設定の削除は、登録がファイルにあれば「元に戻す」で戻せる。ファイルから消えた行は、認めるコマンドがもうないので、戻せない。
- * すぐに流す頼みは、流し終わるのを待たない。結果は、画面の読み直しで行に出る。
- * どれも、終えたら行を読み直す。押したボタンが消えたら、フォーカスを行の名前へ移す。
+ * 無効にするときは、承認してあるコマンドのまま送る。サーバーは設定ファイルを読まずに受けるので、ファイルを読めない間も無効にできる。
+ * 「今すぐ点検」は、終わるのを待たない。結果は、画面の読み直しで出る。
+ * どれも、終えたら読み直す。押したボタンが消えたら、フォーカスを見出しへ移す。
+ * 設定ファイルから消えた点検の設定を消すと、画面ごとなくなるので、一覧へ戻る。承認するコマンドがもうないので、元に戻す操作は出さない。
+ * 待っている間に押しても、何もしない。
  *
- * @param row 行。
- * @returns 新しいコマンドを認める `approve`、切にする `switchOff`、すぐに流す `run`、応答を待っている操作 `saving`(なければ null)、それが少し続いたか `pending`、設定を削除する `remove`。
+ * @param input `row` は点検。`configure` は設定の窓を開く関数。`recheck` は設定ファイルを読み直す関数。
  */
-export function useScheduledCheckActions(row: ProductScheduledCheckRow) {
+export function useScheduledCheckActions(input: {
+  readonly row: ProductScheduledCheckRow & { readonly name: string };
+  readonly configure: () => void;
+  readonly recheck: () => Promise<void>;
+}): CheckActionControl {
+  const { row, configure, recheck } = input;
+  const { name, product, repository, registration, setting } = row;
   const router = useRouter();
-  const [saving, setSaving] = useState<PendingAction | null>(null);
-  const pending = usePendingDelay(saving !== null);
-  const [flight] = useState(() => createSingleFlight<void>());
-  const key = scheduledCheckKey(row);
-  const productId = row.product.id;
+  const back = useBackTarget(SCHEDULED_CHECKS_SCREEN);
+  // 状態は描画まで反映されないので、続けて押したかは ref で見る。
+  const busy = useRef(false);
+  const [running, setRunning] = useState<CheckAction>();
+  const pending = usePendingDelay(running !== undefined);
 
-  const save = useCallback(
-    (kind: QuickSave): void => {
-      const { setting, registration, name } = row;
-      // 認めるときは、押した人が見ていたコマンド。
-      const command =
-        kind === "approve" ? registration?.run : setting?.approvedCommand;
-      if (setting === null || command === undefined || name === null) return;
-      void flight(async () => {
-        setSaving(kind);
-        const result = await saveScheduledCheck(productId, {
-          repositoryId: row.repository.id,
-          name,
-          command,
-          enabled: kind === "approve" && setting.enabled,
-          schedule: setting.schedule,
-          passGhLogin: setting.passGhLogin,
-        });
-        // 断られたときも、今のコマンドを出すために読み直す。
-        await router.invalidate().catch(() => undefined);
-        if (!result.ok) {
-          const message = saveScheduledCheckFailureMessage(result);
-          if (canRetryScheduledCheckSave(result.reason)) {
-            notifyRetryableError(message, () => save(kind));
-          } else {
-            notifyError(message);
-          }
-        } else if (kind === "switch_off") {
-          // ファイルを読めない行は、切にしても文が変わらないので、トーストで伝える。
-          notifyDone({
-            quoted: scheduledCheckSubject(row),
-            after: "を切にしました。",
-          });
-        }
-        setSaving(null);
-        focusScheduledCheckIfLost(key);
-      });
-    },
-    [flight, key, productId, router, row],
-  );
+  // 断られたときも、今の状態を出すために読み直す。
+  const reload = () => router.invalidate().catch(() => undefined);
 
-  const run = useCallback((): void => {
-    const { setting } = row;
-    if (setting === null) return;
-    void flight(async () => {
-      setSaving("run");
-      const result = await runScheduledCheck(productId, setting.id);
-      // 断られたときも、流せない理由を行に出すために読み直す。
-      await router.invalidate().catch(() => undefined);
-      if (!result.ok) {
-        const message = runScheduledCheckFailureMessage(result.reason);
-        if (result.reason === "network" || result.reason === "server") {
-          notifyRetryableError(message, run);
-        } else {
-          notifyError(message);
-        }
-      }
-      setSaving(null);
-      focusScheduledCheckIfLost(key);
+  const save = async (action: SaveAction) => {
+    // 承認するのは、押した人が見ていたコマンドである。
+    const command =
+      action === "approve" ? registration?.run : setting?.approvedCommand;
+    if (setting === null || command === undefined) return;
+    const result = await saveScheduledCheck(product.id, {
+      repositoryId: repository.id,
+      name,
+      command,
+      enabled: action === "approve" ? setting.enabled : action === "enable",
+      schedule: setting.schedule,
+      passGhLogin: setting.passGhLogin,
     });
-  }, [flight, key, productId, router, row]);
+    await reload();
+    if (result.ok) return;
+    const message = saveScheduledCheckFailureMessage(result);
+    if (canRetryScheduledCheckSave(result.reason)) {
+      notifyRetryableError(message, () => void start(action));
+    } else {
+      notifyError(message);
+    }
+  };
 
-  const remove = useCallback(async (): Promise<void> => {
-    const { setting, name } = row;
-    if (setting === null || name === null) return;
-    if (row.registration !== null) {
-      await deleteWithUndo(router, { row, name, setting });
-      focusScheduledCheckIfLost(key);
+  const run = async () => {
+    if (setting === null) return;
+    const result = await runScheduledCheck(product.id, setting.id);
+    await reload();
+    if (result.ok) return;
+    const message = runScheduledCheckFailureMessage(result.reason);
+    if (result.reason === "network" || result.reason === "server") {
+      notifyRetryableError(message, () => void start("run"));
+    } else {
+      notifyError(message);
+    }
+  };
+
+  const remove = async () => {
+    if (setting === null) return;
+    const result = await deleteScheduledCheck(product.id, setting.id);
+    if (!result.ok && result.reason !== "not_found") {
+      notifyError("点検の設定を削除できませんでした");
       return;
     }
-    await flight(async () => {
-      const result = await deleteScheduledCheck(productId, setting.id);
-      if (!result.ok && result.reason !== "not_found") {
-        notifyError(DELETE_FAILED_MESSAGE);
-        return;
-      }
-      await router.invalidate().catch(() => undefined);
-      if (result.ok) notifyDone(deletedMessage(row));
-    });
-  }, [flight, key, productId, router, row]);
-
-  return {
-    approve: () => save("approve"),
-    switchOff: () => save("switch_off"),
-    run,
-    saving,
-    pending,
-    remove,
+    await returnToList(
+      router,
+      {
+        detail: scheduledCheckPath({
+          productId: product.id,
+          repository: repository.fullName,
+          name,
+        }),
+        list: SCHEDULED_CHECKS_PATH,
+      },
+      back,
+    );
+    notifyDone({ quoted: name, after: "の設定を削除しました" });
   };
+
+  const actions: Readonly<Record<CheckAction, () => Promise<void>>> = {
+    approve: () => save("approve"),
+    disable: () => save("disable"),
+    enable: () => save("enable"),
+    run,
+    recheck,
+    remove,
+    configure: async () => configure(),
+  };
+
+  const start = async (action: CheckAction) => {
+    if (busy.current) return;
+    busy.current = true;
+    setRunning(action);
+    try {
+      await actions[action]();
+    } finally {
+      busy.current = false;
+      setRunning(undefined);
+      // 読み直した画面が描かれてから調べる。
+      requestAnimationFrame(() => {
+        if (isFocusLost(document.activeElement)) focusMainHeading();
+      });
+    }
+  };
+
+  return { running, pending, start };
 }

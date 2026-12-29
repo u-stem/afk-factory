@@ -29,8 +29,8 @@ import { useBackTarget } from "@/client/hooks/use-back-target";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { isOnScreen } from "@/client/lib/arrival-focus";
-import type { BackTarget } from "@/client/lib/back-target";
 import { focusMainHeading } from "@/client/lib/main-content";
+import { returnToList } from "@/client/lib/return-to-list";
 import { focusLeftByUndo, focusRestoredElement } from "@/client/lib/undo-focus";
 import type { AuditProposalTreatment } from "@/shared/api-types";
 
@@ -43,41 +43,6 @@ function closeUndoToast(number: number): void {
   const toast = undoToasts.get(number);
   if (toast !== undefined) dismissToast(toast);
   undoToasts.delete(number);
-}
-
-// 履歴を戻り、着いた画面の読み込みが終わるまで待つ。
-function goBack(router: Router, steps: number): Promise<void> {
-  return new Promise((resolve) => {
-    const stop = router.subscribe("onResolved", () => {
-      stop();
-      resolve();
-    });
-    router.history.go(-steps);
-  });
-}
-
-// 決めた案の詳細から、一覧へ戻る。一覧の読み込みは、移動の中で終わる。
-// 一覧から来ていれば、ブラウザの「戻る」と同じく戻り、流した位置を保つ。続けて次の案を決められるようにするため。
-// 決めている間にほかの画面へ移っていたら、その画面から動かさず、読み直すだけにする。
-async function returnToList(
-  router: Router,
-  number: number,
-  back: BackTarget,
-): Promise<void> {
-  if (!isOnScreen(router.state.location.pathname, proposalPath(number))) {
-    await router.invalidate().catch(() => undefined);
-    return;
-  }
-  if (
-    back.historySteps !== undefined &&
-    isOnScreen(back.href, PROPOSALS_PATH)
-  ) {
-    await goBack(router, back.historySteps);
-    return;
-  }
-  await router
-    .navigate({ to: PROPOSALS_PATH, replace: true })
-    .catch(() => undefined);
 }
 
 // 見送りを取り消し、戻した行へフォーカスを移す。行が畳んだ区切りにあれば、見出しへ移る。
@@ -134,7 +99,12 @@ export function useProposalActions(input: {
   const [running, setRunning] = useState<ProposalAction>();
   const pending = usePendingDelay(running !== undefined);
 
-  const leave = () => returnToList(router, number, back);
+  const leave = () =>
+    returnToList(
+      router,
+      { detail: proposalPath(number), list: PROPOSALS_PATH },
+      back,
+    );
 
   const failed = async (message: string) => {
     await router.invalidate().catch(() => undefined);

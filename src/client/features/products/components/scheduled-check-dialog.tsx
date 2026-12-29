@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 
 import { FormDialog } from "@/client/components/form-dialog";
 import {
@@ -19,12 +19,9 @@ import {
 } from "@/client/components/ui/select";
 import { Switch } from "@/client/components/ui/switch";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
-import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
+import { CommandText } from "@/client/features/products/components/scheduled-check-command";
 import { useScheduledCheckForm } from "@/client/features/products/hooks/use-scheduled-check-form";
-import {
-  CADENCE_OPTIONS,
-  scheduledCheckSubject,
-} from "@/client/features/products/lib/scheduled-check-form";
+import { CADENCE_OPTIONS } from "@/client/features/products/lib/scheduled-check-form";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { isSaveShortcut } from "@/client/lib/keyboard";
@@ -46,13 +43,11 @@ function SwitchField({
   description,
   checked,
   onChange,
-  switchRef,
 }: {
   title: string;
   description: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  switchRef?: React.Ref<HTMLButtonElement>;
 }) {
   const id = useId();
   return (
@@ -68,7 +63,6 @@ function SwitchField({
       </div>
       <Switch
         id={id}
-        ref={switchRef}
         checked={checked}
         onCheckedChange={onChange}
         aria-describedby={`${id}-description`}
@@ -83,17 +77,19 @@ function SelectField({
   value,
   options,
   onChoose,
+  triggerRef,
 }: {
   label: string;
   value: string;
   options: readonly { readonly value: string; readonly label: string }[];
   onChoose: (value: string) => void;
+  triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const id = useId();
   return (
     <FieldBox id={id} label={label}>
       <Select value={value} onValueChange={onChoose}>
-        <SelectTrigger id={id} className="w-28">
+        <SelectTrigger id={id} ref={triggerRef} className="w-28">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -126,20 +122,21 @@ function FieldBox({
 }
 
 /**
- * 点検の流し方を決めるダイアログ。点検の画面の、行を開いた中の「設定」か「変更」から開く。
+ * 点検の設定の窓。詳細の「設定する」か「設定」から開く。
  *
- * コマンドと頼みは、設定のファイルにあるので、読むだけで出す。保存すると、見せているコマンドを認めたことになる。
- * 流すか、間隔、曜日か日、時刻、gh のログインを渡すかを決める。流すことと、渡すことは、初めは切である。
+ * コマンドは設定ファイルにあるので、読むだけで出す。保存すると、見せているコマンドを承認したことになる。
+ * 初めて設定するときは、承認することと有効になることを、ボタンの文で伝える。
+ * 決めるのは、頻度、曜日か日、時刻、GitHub の認証情報を渡すかである。初めは渡さない。
  * ⌘ + Enter(Apple 以外は Ctrl + Enter)で保存する。
- * 行の中ではなく、画面に1つ置く。開いている間に行が替わるか消えても、入力と、断られた理由を残すため。
+ * 開いている間に点検の状態が替わっても、入力と、断られた理由を残す。
  */
 export function ScheduledCheckDialog({
   row,
   dialog,
   onFocusLost,
 }: {
-  /** 開いたときの行。 */
-  row: ProductScheduledCheckRow;
+  /** 開いたときの点検。 */
+  row: ProductScheduledCheckRow & { readonly name: string };
   dialog: ReturnType<typeof useScreenDialog>;
   /** 閉じたときに、開いたボタンがもうなければ、フォーカスを移す。 */
   onFocusLost: () => void;
@@ -165,7 +162,7 @@ export function ScheduledCheckDialog({
       open={open}
       onOpenChange={setOpen}
       title="点検の設定"
-      description={<Phrases text={scheduledCheckSubject(row)} />}
+      description={<Phrases text={row.name} />}
       {...form.dialogProps}
       onSubmit={() => {
         void form.save();
@@ -186,7 +183,7 @@ export function ScheduledCheckDialog({
           </FooterMessageRow>
           <div className="ml-auto flex shrink-0 items-center">
             <SaveButton
-              label="保存"
+              label={row.setting === null ? "承認して有効にする" : "保存"}
               saving={form.saving}
               pending={form.pending}
             />
@@ -194,29 +191,24 @@ export function ScheduledCheckDialog({
         </>
       }
     >
-      <dl className="grid gap-3">
-        <ScheduledCheckText
-          label="コマンド"
+      <div>
+        <p id={`${id}-command`} className="mb-2 text-sm font-medium">
+          実行するコマンド
+        </p>
+        <CommandText
           text={form.shown?.run ?? ""}
-          mono
+          labelledBy={`${id}-command`}
         />
-        <ScheduledCheckText
-          label="問題があったときの頼み"
-          text={form.shown?.prompt ?? ""}
-        />
-      </dl>
-      <SwitchField
-        title="流す"
-        description="保存すると、上のコマンドを、あなたの Mac の上で流してよいと認めたことになります。"
-        checked={draft.enabled}
-        onChange={(enabled) => update({ enabled })}
-        switchRef={form.firstRef}
-      />
+        <p className="mt-2 text-note text-pretty text-muted-foreground">
+          <Phrases text="このコマンドをこの Mac で定期的に実行します。内容を確認してください。" />
+        </p>
+      </div>
       <div>
         <div className="flex flex-wrap gap-x-4 gap-y-3">
           <SelectField
-            label="間隔"
+            label="頻度"
             value={draft.cadence}
+            triggerRef={form.firstRef}
             options={CADENCE_OPTIONS}
             onChoose={(value) => {
               const chosen = CADENCE_OPTIONS.find(
@@ -259,13 +251,13 @@ export function ScheduledCheckDialog({
         <FieldError key={form.session} id={timeErrorId} message={timeError} />
         {draft.cadence === "monthly" && draft.monthDay > 28 && (
           <p className="pt-2 text-note text-pretty text-muted-foreground">
-            <Phrases text="その日がない月は、月末に流します。" />
+            <Phrases text="その日がない月は月末に実行します。" />
           </p>
         )}
       </div>
       <SwitchField
-        title="gh のログインを渡す"
-        description="コマンドが、あなたのログインで GitHub を使えるようになります。コマンドが動かす依存のコードにも届くので、要るときだけ入れてください。"
+        title="GitHub の認証情報を渡す"
+        description="コマンドからあなたのアカウントで GitHub を使えるようになります。依存パッケージのコードにも渡るので、必要なときだけ有効にしてください。"
         checked={draft.passGhLogin}
         onChange={(passGhLogin) => update({ passGhLogin })}
       />

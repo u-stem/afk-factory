@@ -166,10 +166,10 @@ const POST_MERGE_WORDS: Readonly<Record<PostMergeProblem, string>> = {
 };
 
 const SCHEDULED_CHECK_WORDS: Readonly<Record<ScheduledCheckBlock, string>> = {
-  command_changed: "点検のコマンドが変わったので、認めるまで流れません",
-  config_invalid: "設定のファイルの形が正しくないので、点検が始まりません",
-  cannot_run: "点検できませんでした",
-  unverified: "つながらないなどで、点検の結果を確かめられていません",
+  command_changed: "点検のコマンドが変わったので、承認するまで実行されません",
+  config_invalid: "設定ファイルの形式が正しくないので、点検できません",
+  cannot_run: "点検のコマンドを実行できませんでした",
+  unverified: "通信エラーなどで点検の結果を確認できていません",
 };
 
 /** 中身によって文が変わる、人の出番の種類。 */

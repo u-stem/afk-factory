@@ -8,6 +8,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 帯は、どの画面でも、行き先のために残す。操作は、帯に混ぜずに、親指の届く、帯の上に置く。
  * 置いている間は、本文の終わりとトーストも、この並びを避ける(`index.css` の `data-floating-actions`)。
+ * 幅に収まらなければ、折り返す。画面の外へはみ出させない。
  * 決める操作の帯(`DecisionBar`)が出ている間は、隠す。2段に重なって、文書を読む高さがなくなるためである。
  *
  * @param label 並びの、読み上げの名前。
@@ -25,7 +26,7 @@ export function FloatingActions({
       aria-label={label}
       data-floating-actions
       className={cn(
-        "fixed right-4 bottom-(--floating-actions-bottom) z-30 flex items-center gap-2 md:hidden",
+        "fixed right-4 bottom-(--floating-actions-bottom) z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-2 md:hidden",
         "in-[:root:has([data-decision-bar])]:hidden",
       )}
     >

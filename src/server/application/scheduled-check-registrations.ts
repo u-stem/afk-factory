@@ -11,7 +11,7 @@ import type { RegistrationsRead } from "@/server/domain/scheduled-check";
 export function registrationsOf(read: RepoConfigRead): RegistrationsRead {
   switch (read.kind) {
     case "missing":
-      return { kind: "unreadable" };
+      return { kind: "missing" };
     case "invalid":
       return { kind: "invalid" };
     case "present":

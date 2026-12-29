@@ -1,74 +1,37 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { useState } from "react";
 
 import {
   BelowFieldReveal,
   FieldError,
 } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
-import { MacOnlyNote, useOnPhone } from "@/client/components/phone-mode";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
-import { RowList } from "@/client/components/row-list";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
-import { ScheduledCheckDialog } from "@/client/features/products/components/scheduled-check-dialog";
+import { RecheckButton } from "@/client/features/products/components/recheck-button";
+import { ScheduledCheckSection } from "@/client/features/products/components/scheduled-check-section";
 import {
-  ScheduledCheckRow,
-  UnreadRepositoryRow,
-} from "@/client/features/products/components/scheduled-check-row";
-import { useRefreshScheduledChecks } from "@/client/features/products/hooks/use-refresh-scheduled-checks";
-import { useScheduledCheckArrival } from "@/client/features/products/hooks/use-scheduled-check-arrival";
-import { focusScheduledCheckIfLost } from "@/client/features/products/lib/scheduled-check-focus";
-import { scheduledCheckKey } from "@/client/features/products/lib/scheduled-check-form";
+  type RefreshedProduct,
+  useRefreshScheduledChecks,
+} from "@/client/features/products/hooks/use-refresh-scheduled-checks";
+import { SCHEDULED_CHECKS_SCREEN } from "@/client/features/products/hooks/use-scheduled-check-actions";
 import {
-  groupScheduledChecks,
-  hasNoScheduledChecks,
-} from "@/client/features/products/lib/scheduled-check-list";
+  type CheckProblem,
+  scheduledCheckListModel,
+} from "@/client/features/products/lib/scheduled-check-sections";
 import { useMenuFrame } from "@/client/hooks/use-menu-frame";
-import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
-import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
 
-// 並びが替わると読み直しが走るので、同じものを渡し続ける。
-const NO_PRODUCTS: readonly {
-  readonly id: string;
-  readonly repositories: readonly string[];
-}[] = [];
-
-// 行のまとまり1つ。行がなければ、見出しごと出さない。
-// 最後の行が出ていく間は、見出しも一緒に縮む。下の一覧を飛ばさず、出ていく行が、自分が出ていくことを知れるよう、枠は残す。
-function RowGroup({
-  heading,
-  rows,
-  children,
-}: {
-  heading: string;
-  rows: readonly ProductScheduledCheckRow[];
-  children: (row: ProductScheduledCheckRow) => ReactNode;
-}) {
-  const headingId = useId();
-  const empty = rows.length === 0;
-  return (
-    <section aria-labelledby={headingId}>
-      <BelowFieldReveal show={!empty}>
-        <h2
-          id={headingId}
-          className="pt-9 text-note font-semibold text-muted-foreground"
-        >
-          {heading}
-        </h2>
-      </BelowFieldReveal>
-      <RowList empty={empty}>{rows.map(children)}</RowList>
-    </section>
-  );
-}
-
-// 名前のある行が1つもないときの案内。目的と、登録のしかたを伝える。
+// 点検が1つもないときの案内。目的と、登録のしかたを伝える。
 function RegistrationGuide({ none }: { none: boolean }) {
   return (
     <div className="grid gap-3 pt-9 text-sm text-pretty text-muted-foreground">
-      {none && <p>点検はまだありません。</p>}
+      {none && <p>点検はまだありません</p>}
       <p>
-        <Phrases text="リポジトリに登録したコマンドを、決めた間隔で流します。問題が見つかると、タスクを足します。" />
+        <Phrases text="リポジトリに登録したコマンドを定期的に実行し、問題が見つかるとタスクを追加します。" />
       </p>
       <p>
         リポジトリの{" "}
@@ -76,7 +39,7 @@ function RegistrationGuide({ none }: { none: boolean }) {
           .afk-factory/config.json
         </code>{" "}
         の <code className="font-mono text-note">scheduledChecks</code>{" "}
-        に書くと、ここに出ます。
+        に登録すると、ここに表示されます。
       </p>
       <p>
         <Link
@@ -86,98 +49,86 @@ function RegistrationGuide({ none }: { none: boolean }) {
           data-arrival-focus="/docs/scheduled-checks"
           className={TEXT_LINK_CLASS_NAME}
         >
-          点検の書き方を読む
+          点検の登録方法を見る
         </Link>
       </p>
     </div>
   );
 }
 
+// 点検を読み取れなかったリポジトリの、理由の文と「再確認」。点検ではないので、行にはしない。
+function Problems({
+  problems,
+  busy,
+  refresh,
+}: {
+  problems: readonly CheckProblem[];
+  busy: ReadonlySet<string>;
+  refresh: (productId: string) => Promise<void>;
+}) {
+  return problems.map(({ key, productId, repository, text }) => (
+    <p
+      key={key}
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-4 text-note text-muted-foreground"
+    >
+      <span className="min-w-0 text-pretty">
+        <Phrases text={text} />
+      </span>
+      <RecheckButton
+        subject={repository}
+        busy={busy.has(productId)}
+        onPress={() => void refresh(productId)}
+      />
+    </p>
+  ));
+}
+
+// 無効な点検を開いたか。詳細と行き来しながら続けて決められるよう、画面を移っても覚える。読み込み直すと忘れる。
+let disabledOpen = false;
+
 /**
- * 点検の画面(`/scheduled-checks`)。消していないすべてのプロダクトの点検を、1つの一覧に並べる。
+ * 点検の一覧(`/scheduled-checks`)。消していないすべてのプロダクトの点検を、次に何が起きるかで分けて並べる。
  *
- * 登録(名前、コマンド、頼み)は、リポジトリの設定のファイルにあり、ここでは読むだけで出す。人が決めるのは、流し方だけである。
- * 人の手が要る点検、ほかの点検、登録を読めていないリポジトリの順に、まとまりを並べる(`groupScheduledChecks`)。
- * 開いたときに、設定のファイルを1プロダクトずつ読み直す。その間も、前に読んだ行を出し、操作を止めない。
- * 流した結果と次の時刻は、ファクトリーの状態の読み直しに合わせて新しくなる。
+ * 何を並べるかは、`scheduledCheckListModel` が決める。設定と操作は、点検ごとの詳細(`ScheduledCheckPage`)に置く。
+ * 開いたときに、設定ファイルを1プロダクトずつ読み直す。その間も、前に読んだ行を出す。
  */
 export function ScheduledChecksPage({
   rows,
   products,
-  target,
-  onArrived,
 }: {
   rows: readonly ProductScheduledCheckRow[];
-  products: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly repositories: readonly string[];
-  }[];
-  /** 着いたときに開いて、フォーカスを移す点検。 */
-  target: ScheduledCheckTarget | undefined;
-  /** 着いたときに呼ぶ。URL の問い合わせを消す。 */
-  onArrived: () => void;
+  products: readonly (RefreshedProduct & { readonly name: string })[];
 }) {
   const onPhone = useOnPhone();
-  // 読み直しも、スマホの入口が断る。
-  const { refresh, busy, failures } = useRefreshScheduledChecks(
-    onPhone ? NO_PRODUCTS : products,
-  );
-  const { isOpen, toggle, arrivalKey, pointed } = useScheduledCheckArrival(
+  const { refresh, busy, failures } = useRefreshScheduledChecks(products);
+  // 予定の時刻が来ると、文が「まもなく実行します」に変わる。中身の変わらない読み直しでは描き直さないので、時計を動かす。
+  const now = new Date(useMinuteClock(true));
+  const [open, setOpen] = useState(disabledOpen);
+  const { sections, problems, guide } = scheduledCheckListModel({
     rows,
-    target,
-    onArrived,
-  );
-  const dialog = useScreenDialog();
-  // ダイアログで流し方を決める行の、開いたときの姿。閉じた後も、次に開くまで残す。閉じる動きの間も中身を描くため。
-  const [editing, setEditing] = useState<ProductScheduledCheckRow | null>(null);
-  const failureId = useId();
-  const { attention, others, unread } = groupScheduledChecks(rows);
-  const failed = products.some(({ id }) => failures.has(id));
-  const refreshOf = ({ product }: ProductScheduledCheckRow) => ({
-    busy: busy.has(product.id),
-    refresh: () => refresh(product.id),
+    now,
+    onPhone,
+    failed: products.some(({ id }) => failures.has(id)),
   });
-  const frame = useMenuFrame();
-  const checkRow = (row: ProductScheduledCheckRow) => {
-    const key = scheduledCheckKey(row);
-    return (
-      <ScheduledCheckRow
-        key={key}
-        row={row}
-        open={isOpen(key)}
-        onToggle={() => toggle(key)}
-        arrival={key === arrivalKey}
-        returnable={!pointed}
-        refresh={refreshOf(row)}
-        onEdit={() => {
-          setEditing(row);
-          dialog.setOpen(true);
-        }}
-      />
-    );
-  };
   return (
-    <Page {...frame} title="点検">
-      <MacOnlyNote text="流し方を変えられるのは、Mac の画面だけです。" />
-      <BelowFieldReveal show={attention.length + others.length === 0}>
-        <RegistrationGuide none={hasNoScheduledChecks(rows, failed)} />
+    <Page {...useMenuFrame()} title={SCHEDULED_CHECKS_SCREEN.title}>
+      <BelowFieldReveal show={guide !== undefined}>
+        <RegistrationGuide none={guide === "none"} />
       </BelowFieldReveal>
-      <RowGroup heading={`要対応 ${attention.length}件`} rows={attention}>
-        {checkRow}
-      </RowGroup>
-      <RowGroup heading="登録した点検" rows={others}>
-        {checkRow}
-      </RowGroup>
-      <RowGroup heading="登録を読めていないリポジトリ" rows={unread}>
-        {(row) => (
-          <UnreadRepositoryRow
-            key={scheduledCheckKey(row)}
-            row={row}
-            refresh={refreshOf(row)}
+      <AnimatePresence initial={false}>
+        {sections.map((section) => (
+          <ScheduledCheckSection
+            key={section.id}
+            section={section}
+            open={!section.folds || open}
+            onToggle={() => {
+              disabledOpen = !open;
+              setOpen(!open);
+            }}
           />
-        )}
-      </RowGroup>
+        ))}
+      </AnimatePresence>
+      <Problems problems={problems} busy={busy} refresh={refresh} />
       {/* 読み上げの領域は、文の前から置いておく。開いたときの読み直しの失敗は、割り込まずに伝える。 */}
       <div role="status" className="pt-2">
         {products.map(({ id, name }) => {
@@ -185,27 +136,16 @@ export function ScheduledChecksPage({
           return (
             <FieldError
               key={id}
-              id={`${failureId}-${id}`}
+              id={`check-failure-${id}`}
               message={
                 reason === undefined
                   ? undefined
-                  : `「${name}」の点検を読み直せませんでした。${reason}`
+                  : `「${name}」の設定ファイルを読み直せませんでした。${reason}`
               }
             />
           );
         })}
       </div>
-      {editing !== null && (
-        <ScheduledCheckDialog
-          // 前の行の保存が続いていても、別の行を決められるよう、行ごとに作り直す。
-          key={scheduledCheckKey(editing)}
-          row={editing}
-          dialog={dialog}
-          onFocusLost={() =>
-            focusScheduledCheckIfLost(scheduledCheckKey(editing))
-          }
-        />
-      )}
     </Page>
   );
 }

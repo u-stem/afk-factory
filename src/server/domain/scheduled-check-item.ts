@@ -50,11 +50,11 @@ function outputSection(
   switch (scan) {
     case "found":
       return [
-        "出力に、秘密の値らしい文字が見つかったので、省いています。コマンドを流して確かめてください。",
+        "出力に秘密の値らしい文字が見つかったので、省いています。コマンドを実行して確認してください。",
       ];
     case "failed":
       return [
-        "出力に秘密の値がないかを確かめられなかったので、省いています。コマンドを流して確かめてください。",
+        "出力に秘密の値がないかを確認できなかったので、省いています。コマンドを実行して確認してください。",
       ];
     case "clean":
       break;
@@ -98,10 +98,10 @@ function commandBlock(command: string): string {
 /**
  * 点検が見つけた問題の、タスクのタイトルと説明を作る。
  *
- * 頼みは、最後に置く。登録の頼みが、囲みやコメントを閉じずに終わっていても、ほかの節を巻き込まないため。
+ * 指示は最後に置く。登録の指示が囲みやコメントを閉じずに終わっていても、ほかの節を巻き込まないため。
  * 登録の長さの上限(`SCHEDULED_CHECK_LIMITS`)と、出力を載せる長さから、説明は、いつもタスクの上限に収まる。
  *
- * @param check 登録の名前、頼み、人が認めたコマンド。
+ * @param check 登録の名前、指示、人が承認したコマンド。
  * @param problem 終了コード、`checkOutputOf` の文、その走査の結果。
  * @param nextNonce 呼ぶたびに違う値を返す関数。出力の区切りの名前に使う。
  */
@@ -120,14 +120,14 @@ export function scheduledCheckItemText(
 ): { readonly title: string; readonly description: string } {
   const name = toSingleLine(check.name, SCHEDULED_CHECK_LIMITS.name);
   const description = [
-    `点検「${name}」のコマンドが、新しい作業のフォルダで続けて2回、失敗しました。`,
-    "原因を調べて、下の「頼み」に応えてください。流せるコマンドなら、直した後に、終了コード 0 で終わることも確かめてください。",
+    `点検「${name}」のコマンドが、新しい作業のフォルダで続けて2回失敗しました。`,
+    "原因を調べて、下の「指示」に従ってください。実行できるコマンドなら、直した後に終了コード 0 で終わることも確認してください。",
     "## コマンド",
     commandBlock(check.command),
     `終了コード: ${problem.exitCode}`,
     "## 出力",
     ...outputSection(problem.output, problem.scan, nextNonce),
-    "## 頼み",
+    "## 指示",
     check.prompt,
   ].join("\n\n");
   return { title: `点検「${name}」が見つけた問題を直す`, description };

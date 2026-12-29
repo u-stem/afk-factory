@@ -46,6 +46,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
+import { ScheduledCheckPage } from "@/client/features/products/components/scheduled-check-page";
 import { ScheduledChecksPage } from "@/client/features/products/components/scheduled-checks-page";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
@@ -140,13 +141,12 @@ import type { ListView } from "@/client/lib/list-paths";
 import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
-import {
-  parseScheduledChecksSearch,
-  scheduledCheckTargetOf,
-} from "@/client/lib/scheduled-checks-path";
 import { createScreenMoves } from "@/client/lib/screen-moves";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
-import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
+import {
+  SCHEDULED_CHECKS_PATH,
+  scheduledCheckParams,
+} from "@/shared/scheduled-check-path";
 import { serverVersionText } from "@/shared/version-text";
 import { sectionFactory } from "@/shared/work-item-sections";
 
@@ -958,29 +958,58 @@ function ProposalRoute() {
   );
 }
 
-// 点検の画面。すべてのプロダクトの行を1回で読む。
+// 点検の一覧と詳細。どちらも、すべてのプロダクトの行を1回で読む。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 const loadScheduledChecks = reloadSafe(() => fetchAllScheduledChecks());
 
 const scheduledChecksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: SCHEDULED_CHECKS_PATH,
-  // 通知が、着く行を指すために付ける。行へ着いたら、画面が消す。
-  validateSearch: parseScheduledChecksSearch,
   loader: (context) => loadScheduledChecks(undefined, context),
   component: ScheduledChecksRoute,
 });
 
 function ScheduledChecksRoute() {
-  const navigate = scheduledChecksRoute.useNavigate();
   return (
     <ScheduledChecksPage
       rows={scheduledChecksRoute.useLoaderData<typeof router>()}
       products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
-      target={scheduledCheckTargetOf(scheduledChecksRoute.useSearch())}
-      onArrived={() => {
-        void navigate({ ...IN_PLACE_NAVIGATION, search: {} });
-      }}
+    />
+  );
+}
+
+const scheduledCheckRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/scheduled-checks/$productId/$repository/$name",
+  loader: async ({ params, ...context }) => {
+    const rows = await loadScheduledChecks(undefined, context);
+    // パスの値は元に戻さず、行ごとに作った値と比べる。
+    const check = rows.flatMap((row) => {
+      if (row.name === null) return [];
+      const named = { ...row, name: row.name };
+      const own = scheduledCheckParams({
+        productId: row.product.id,
+        repository: row.repository.fullName,
+        name: row.name,
+      });
+      return own.productId === params.productId &&
+        own.repository === params.repository &&
+        own.name === params.name
+        ? [named]
+        : [];
+    })[0];
+    // もうない点検は、存在しないパスと同じ 404 の画面にする。
+    if (check === undefined) throw notFound();
+    return { check };
+  },
+  component: ScheduledCheckRoute,
+});
+
+function ScheduledCheckRoute() {
+  return (
+    <ScheduledCheckPage
+      check={scheduledCheckRoute.useLoaderData<typeof router>().check}
+      products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
     />
   );
 }
@@ -1528,6 +1557,7 @@ const routeTree = rootRoute.addChildren([
   proposalsRoute,
   proposalRoute,
   scheduledChecksRoute,
+  scheduledCheckRoute,
   welcomeBackRoute,
   docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
   settingsRoute.addChildren([

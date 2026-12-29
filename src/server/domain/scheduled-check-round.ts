@@ -76,7 +76,7 @@ export const SCHEDULED_CHECK_RESULTS_KEPT = 10;
 type DueTimes = {
   /** 間隔で決まる、次の時刻。 */
   readonly nextDueAt: Date | null;
-  /** 人が「すぐに流す」を押した時刻。 */
+  /** 人が「今すぐ点検」を押した時刻。 */
   readonly requestedAt: Date | null;
   /** 途切れた回か、確かめられなかった回を流し直す時刻。 */
   readonly retryAt: Date | null;

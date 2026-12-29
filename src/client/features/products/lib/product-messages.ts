@@ -25,8 +25,8 @@ export function productDeletedMessage(name: string): QuotedMessage {
   return { quoted: name, after: "を削除しました" };
 }
 
-/** プロダクトと一緒に、入の点検が切になったことの補足。「元に戻す」でも入に戻らないので、伝える。 */
-export const CHECKS_SWITCHED_OFF_NOTE = "点検は切になりました。";
+/** プロダクトと一緒に、有効な点検が無効になったことの補足。「元に戻す」でも有効に戻らないので、伝える。 */
+export const CHECKS_SWITCHED_OFF_NOTE = "点検は無効になりました。";
 
 /**
  * プロダクトを消す前の確認のダイアログの見出し。
@@ -99,8 +99,8 @@ export function repositoryRemovedMessage(fullName: string): string {
   return `${fullName} を外しました。`;
 }
 
-/** リポジトリと一緒に、点検の流し方が消えたことの補足。「元に戻す」でも戻らないので、伝える。 */
-export const CHECKS_REMOVED_NOTE = "点検の設定も消えました。";
+/** リポジトリと一緒に、点検の設定が消えたことの補足。「元に戻す」でも戻らないので、伝える。 */
+export const CHECKS_REMOVED_NOTE = "点検の設定も削除されました。";
 
 /** リポジトリを外すのに失敗したときの文。見つからない(404)ときは、文を出さずに読み直す。 */
 export const REPOSITORY_REMOVE_FAILED_MESSAGE =

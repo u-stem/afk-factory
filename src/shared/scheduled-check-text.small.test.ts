@@ -40,7 +40,7 @@ describe("scheduledCheckCountsText", () => {
         { outcome: "item_added", count: 2 },
         { outcome: "passed", count: 10 },
       ]),
-    ).toBe("問題なし：10件 · タスクを足した：2件 · 動かせない：1件");
+    ).toBe("問題なし: 10件 · タスクを追加した: 2件 · 実行できなかった: 1件");
   });
 });
 
@@ -57,11 +57,11 @@ describe("scheduledCheckHistoryText", () => {
 
   test("writes the command that was approved", () => {
     expect(scheduledCheckHistoryText(VALUE)).toBe(
-      "audit: 入、毎週月曜 9:00、gh のログインを渡さない、コマンド bun audit",
+      "audit: 有効、毎週月曜 9:00、GitHub の認証情報を渡さない、コマンド bun audit",
     );
   });
 
-  test("writes that it is off and gets the login of gh", () => {
+  test("writes that it is disabled and gets the login of gh", () => {
     const { weekday: _weekday, ...rest } = VALUE;
 
     expect(
@@ -72,7 +72,9 @@ describe("scheduledCheckHistoryText", () => {
         monthDay: "3",
         passGhLogin: "true",
       }),
-    ).toBe("audit: 切、毎月3日 9:00、gh のログインを渡す、コマンド bun audit");
+    ).toBe(
+      "audit: 無効、毎月3日 9:00、GitHub の認証情報を渡す、コマンド bun audit",
+    );
   });
 
   test.each(["name", "command", "cadence", "minuteOfDay"])(
