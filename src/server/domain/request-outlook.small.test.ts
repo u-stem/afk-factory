@@ -24,7 +24,8 @@ const entriesOf = (...kinds: readonly ChangeRequestEntryKind[]) =>
 const review = (
   status: WorkItemStatus,
   findingFixWait: FindingFixWait | null = null,
-) => ({ status, findingFixWait });
+  relabelKept = false,
+) => ({ status, findingFixWait, relabelKept });
 
 const MAY_START: readonly WorkItemStatus[] = [
   "todo",
@@ -92,12 +93,32 @@ describe("reviewMayRunAfterFix", () => {
     },
   );
 
+  test("tells that a review follows any fix while a re-label is kept", () => {
+    const relabeled = review("reported", null, true);
+
+    expect(
+      [entriesOf("screen"), entriesOf("auto_conflict")].map((entries) =>
+        reviewMayRunAfterFix(entries, relabeled),
+      ),
+    ).toEqual([true, true]);
+  });
+
   test("tells that no review follows on a pull request without one", () => {
     expect(reviewMayRunAfterFix(entriesOf("screen"), null)).toBe(false);
   });
 });
 
 describe("findingsMayReplace", () => {
+  test("tells that the review of a kept re-label can replace the resolution of the factory", () => {
+    expect(
+      findingsMayReplace(
+        entriesOf("auto_conflict"),
+        review("reported", null, true),
+        false,
+      ),
+    ).toBe(true);
+  });
+
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
     "tells by the kind whether a request of only %s can become findings while the review runs",
     (kind) => {
