@@ -67,8 +67,8 @@ describe("autoReviewLine", () => {
   test("says that the review was requested and why", () => {
     expect(
       autoReviewLine({
-        reasons: [{ reason: "危険度が高" }, { reason: "200行以上" }],
+        reasons: [{ reason: "危険度が高" }, { reason: "大きい変更" }],
       }),
-    ).toBe("PR 後のレビューを自動で依頼（危険度が高、200行以上）");
+    ).toBe("PR 後のレビューを自動で依頼（危険度が高、大きい変更）");
   });
 });

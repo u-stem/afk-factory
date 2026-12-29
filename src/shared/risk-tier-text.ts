@@ -59,7 +59,7 @@ export function riskLine(risk: RiskView): string {
  */
 export type AutoReviewView = {
   readonly reasons: readonly {
-    /** 理由の短い名前(「危険度が高」「200行以上」)。サーバーが鍵から決める。 */
+    /** 理由の短い名前(「危険度が高」「大きい変更」)。サーバーが鍵から決める。 */
     readonly reason: string;
   }[];
 };
@@ -68,7 +68,7 @@ export type AutoReviewView = {
  * PR 後のレビューを自動で頼んだことを、1行にする。`afkctl show` が使う。
  *
  * @param autoReview API の実行の `autoReview`。
- * @returns 「PR 後のレビューを自動で依頼（危険度が高、200行以上）」の形の文。
+ * @returns 「PR 後のレビューを自動で依頼（危険度が高、大きい変更）」の形の文。
  */
 export function autoReviewLine(autoReview: AutoReviewView): string {
   const reasons = autoReview.reasons.map((reason) => reason.reason).join("、");

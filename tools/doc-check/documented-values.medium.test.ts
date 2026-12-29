@@ -15,10 +15,7 @@ import { rereviewPrompt } from "@/server/application/run-work-item-review-prompt
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
-import {
-  changeSizeFloorText,
-  LARGE_CHANGE_LINES,
-} from "@/server/domain/change-size";
+import { LARGE_CHANGE_LINES } from "@/server/domain/change-size";
 import { CI_FIX_LIMIT } from "@/server/domain/ci-repair";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
 import {
@@ -418,7 +415,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/pull-requests.md",
-    `危険度が高いか、${changeSizeFloorText()}変わったとき`,
+    `本体のコードを${LARGE_CHANGE_LINES}行以上変えた`,
   ],
   [
     "docs/guide/pull-requests.md",

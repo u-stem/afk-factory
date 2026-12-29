@@ -18,7 +18,7 @@ function summary(lines: number): ChangeSummary {
     addedLines: lines,
     deletedLines: 0,
     binaryFileCount: 0,
-    productionLines: null,
+    productionLines: lines,
     flags: [],
   };
 }
@@ -99,13 +99,13 @@ describe("requestAutoReview", () => {
     ]);
   });
 
-  test("labels the pull request when 200 lines or more changed", async () => {
+  test("labels the pull request when 300 lines of product code changed", async () => {
     const { context, labels } = setUp();
 
     const result = await requestAutoReview(context, {
       number: 42,
       risk: MEDIUM,
-      summary: summary(200),
+      summary: summary(300),
     });
 
     expect(result).toEqual({ kind: "requested", reasons: ["many_lines"] });

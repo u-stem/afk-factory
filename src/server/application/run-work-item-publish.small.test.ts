@@ -1030,9 +1030,9 @@ describe("the post-PR review requested automatically", () => {
     expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
   });
 
-  test("labels the pull request of 200 changed lines or more", async () => {
+  test("labels the pull request of a large change", async () => {
     const world = setUp({
-      counts: { [START]: [counted("src/a.ts", 250, 0)] },
+      counts: { [START]: [counted("src/a.ts", 300, 0)] },
       pullRequestReview: true,
     });
 

@@ -3201,7 +3201,7 @@ describe("tools/call: results", () => {
         { autoReview: { reasons: ["many_lines"] } },
       ]);
       expect(JSON.stringify(result.structuredContent)).not.toContain(
-        "200行以上",
+        "大きい変更",
       );
     });
   });

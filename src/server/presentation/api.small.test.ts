@@ -8223,7 +8223,7 @@ describe("GET /api/work-items/:id/runs", () => {
           autoReview: {
             reasons: [
               { code: "high_risk", reason: "危険度が高" },
-              { code: "many_lines", reason: "200行以上" },
+              { code: "many_lines", reason: "大きい変更" },
             ],
           },
         },

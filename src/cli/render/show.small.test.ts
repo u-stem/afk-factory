@@ -1391,7 +1391,7 @@ describe("renderDetail", () => {
             prNumber: 7,
             risk: { tier: "medium", reasons: [] },
             autoReview: {
-              reasons: [{ code: "many_lines", reason: "200行以上" }],
+              reasons: [{ code: "many_lines", reason: "大きい変更" }],
             },
           }),
         ],
@@ -1400,7 +1400,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               危険度: 中 · PR 後のレビューを自動で依頼（200行以上）",
+        "               危険度: 中 · PR 後のレビューを自動で依頼（大きい変更）",
       );
     });
 
