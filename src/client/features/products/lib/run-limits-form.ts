@@ -6,7 +6,7 @@ import {
   groupFieldErrors,
 } from "@/client/lib/form-errors";
 
-/** 実行の上限の欄。画面の上からの並び。サーバーの `RUN_LIMIT_FIELDS` と同じ名前である。 */
+/** 1回の実行の上限の欄。画面の左からの並び。サーバーの `RUN_LIMIT_FIELDS` と同じ名前である。 */
 export const RUN_LIMIT_FIELDS = ["timeLimitMinutes", "budgetUsd"] as const;
 
 export type RunLimitField = (typeof RUN_LIMIT_FIELDS)[number];
@@ -128,7 +128,7 @@ export function settleSavedRunLimits(
 }
 
 /** 欄ごとの名前。エラーの文の頭と、読み上げの名前に使う。 */
-const RUN_LIMIT_NAMES: Readonly<Record<RunLimitField, string>> = {
+export const RUN_LIMIT_NAMES: Readonly<Record<RunLimitField, string>> = {
   timeLimitMinutes: "時間",
   budgetUsd: "金額",
 };
@@ -150,27 +150,25 @@ export function runLimitPlaceholder(
 }
 
 /**
- * 欄の下に出す、全体に従うか上書きするかの文。今の全体の値を言葉で添える。
+ * 上書きしている欄の、全体の値を言う文。
  *
- * 薄い文字の色だけで、空かどうかを見分けさせないため。空白だけの欄も、空として扱う(`runLimitSentValue`)。
+ * 空の欄では、薄い文字が全体の値を見せる。打つと薄い文字が消えるので、代わりにこの文で見せる。
  *
- * @param field 欄。
- * @param text 欄の今の文字。
- * @param factoryValue 全体の設定の今の値。
- * @returns `全体に従います（60分）` か `全体の値（60分）の代わりに使います` の形の文。
+ * @param fields 欄の今の文字。空白だけの欄は、空として扱う(`runLimitSentValue`)。
+ * @param factory 全体の設定の今の値。
+ * @returns 全体の値を、上書きしている欄の分だけ並べた文。どちらの欄も空なら undefined。
  */
-export function runLimitModeText(
-  field: RunLimitField,
-  text: string,
-  factoryValue: number,
-): string {
-  const value =
-    field === "timeLimitMinutes"
-      ? `${factoryValue}分`
-      : `$${factoryValue.toFixed(2)}`;
-  return text.trim() === ""
-    ? `全体に従います（${value}）`
-    : `全体の値（${value}）の代わりに使います`;
+export function runLimitFactoryNote(
+  fields: RunLimitsDraft["fields"],
+  factory: Readonly<Record<RunLimitField, number>>,
+): string | undefined {
+  const time = fields.timeLimitMinutes.trim() !== "";
+  const budget = fields.budgetUsd.trim() !== "";
+  const minutes = `${factory.timeLimitMinutes}分`;
+  const dollars = `$${factory.budgetUsd.toFixed(2)}`;
+  if (time && budget) return `全体の設定は${minutes}と ${dollars} です。`;
+  if (time) return `全体の設定は${minutes}です。`;
+  return budget ? `全体の設定は ${dollars} です。` : undefined;
 }
 
 /**

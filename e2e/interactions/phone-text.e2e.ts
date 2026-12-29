@@ -52,9 +52,7 @@ for (const [screen, viewport, heading, note] of [
     await openScreen(page, "/settings/general", /./);
 
     expect(
-      await sizeOf(
-        page.getByRole("heading", { level: 4, name: "アクセント色" }),
-      ),
+      await sizeOf(page.getByRole("heading", { name: "アクセント色" })),
     ).toBe(heading);
     expect(
       await sizeOf(page.locator("main p", { hasText: "使います" }).first()),

@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SettingGroup } from "@/client/components/setting-group";
+import {
+  SettingGroup,
+  SettingHeadingLevel,
+} from "@/client/components/setting-group";
+import { SettingRow } from "@/client/components/setting-row";
 
 describe("SettingGroup", () => {
   test("names the group with its title", () => {
@@ -11,7 +15,7 @@ describe("SettingGroup", () => {
         <div />
       </SettingGroup>,
     );
-    const id = /<h3 id="([^"]+)"/.exec(html)?.[1];
+    const id = /<h2 id="([^"]+)"/.exec(html)?.[1];
     expect(html).toContain(`<section aria-labelledby="${id}"`);
   });
 
@@ -31,7 +35,7 @@ describe("SettingGroup", () => {
       </SettingGroup>,
     );
     expect(html).toMatch(
-      /<\/h3><p[^>]*><span[^>]*>説明です。<\/span><\/p><div[^>]*><div data-row/,
+      /<\/h2><p[^>]*><span[^>]*>説明です。<\/span><\/p><div[^>]*><div data-row/,
     );
   });
 
@@ -53,5 +57,43 @@ describe("SettingGroup", () => {
       </SettingGroup>,
     );
     expect(html).toStartWith('<section class="not-first:mt-9"><div');
+  });
+
+  test("gives the description the id given for it", () => {
+    const html = renderToStaticMarkup(
+      <SettingGroup title="進め方" description="説明です。" descriptionId="d">
+        <div />
+      </SettingGroup>,
+    );
+    expect(html).toContain('<p id="d"');
+  });
+
+  test("puts the rows one heading level under the title", () => {
+    const html = renderToStaticMarkup(
+      <SettingGroup title="進め方">
+        <SettingRow labelId="t" title="名前" />
+      </SettingGroup>,
+    );
+    expect(html).toContain('<h3 id="t"');
+  });
+
+  test("puts the rows at the level of the group when there is no title", () => {
+    const html = renderToStaticMarkup(
+      <SettingGroup>
+        <SettingRow labelId="t" title="名前" />
+      </SettingGroup>,
+    );
+    expect(html).toContain('<h2 id="t"');
+  });
+
+  test("starts one level lower under the name of a page", () => {
+    const html = renderToStaticMarkup(
+      <SettingHeadingLevel value={3}>
+        <SettingGroup title="進め方">
+          <SettingRow labelId="t" title="名前" />
+        </SettingGroup>
+      </SettingHeadingLevel>,
+    );
+    expect(html.match(/<h\d/g)).toEqual(["<h3", "<h4"]);
   });
 });
