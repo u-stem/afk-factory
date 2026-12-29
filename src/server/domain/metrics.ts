@@ -186,6 +186,16 @@ function aspectReadingOf(report: ReviewReport): AspectReading | null {
 }
 
 /**
+ * PR のレビューの報告から、見た観点を取り出す。監査の指摘を、見させたかで分けるのに使う。
+ *
+ * @param report 保存したレビュー報告。
+ * @returns 見た観点。観点の記録がないか、指摘について何も言えない報告(`findingLabelsOf`)は、何を見たかも言えないので null。
+ */
+export function aspectsReadOf(report: ReviewReport): AspectReading["aspects"] {
+  return aspectReadingOf(report)?.aspects ?? null;
+}
+
+/**
  * レビューの報告から、数える1件を作る。
  *
  * 指摘の印は、`findingLabelsOf` の決まりで決める。
@@ -285,6 +295,21 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
   return review.outcome === "failed"
     ? { outcome: "failed", reason: review.reason }
     : { outcome: "skipped", reason: review.reason };
+}
+
+/**
+ * PR 前のレビューの記録から、見た観点を取り出す。監査の指摘を、見させたかで分けるのに使う。
+ *
+ * @param record 数える1件。
+ * @returns 見た観点(`aspectsReadOf`)。終えられなかったか、読み戻せないレビューは、何を見たかを言えないので null。見送ったレビューは、始めていないので undefined。
+ */
+export function aspectsReadBeforePullRequest(
+  record: PrePrReviewRecord,
+): AspectReading["aspects"] | undefined {
+  if (record.outcome === "reviewed") {
+    return record.aspectReading?.aspects ?? null;
+  }
+  return record.outcome === "failed" ? null : undefined;
 }
 
 /**
@@ -448,7 +473,7 @@ export type MetricsInput = {
   readonly modelCalls: ModelCallsInput;
   /** 差し戻しと修正依頼。 */
   readonly sendBacks: SendBackInput;
-  /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点。 */
+  /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点と、見直した PR のレビューが見た観点。 */
   readonly auditAspects: AspectInput["audits"];
   /** 期間の中に記録した PR 前のレビューで、まとめ役が落とした指摘の観点。 */
   readonly droppedAspects: AspectInput["dropped"];

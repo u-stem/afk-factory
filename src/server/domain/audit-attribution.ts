@@ -393,6 +393,21 @@ export function auditFindingAspectOf(body: string): AuditFindingAspect | null {
   return aspectOfValue(headOf(body).find(AUDIT_ASPECT_LINE_LABEL));
 }
 
+/**
+ * 監査の指摘の本文から、「防げた段」の行だけを読む。
+ *
+ * すべての指摘を、レビューで防げたものかで分けて数えるために使う。`auditFindingAspectOf` と同じく、ほかの行を読めなくても読む。
+ *
+ * @param body 指摘の本文。
+ * @returns 段の語。行がないか、決まった語でなければ null。
+ */
+export function auditFindingStageOf(
+  body: string,
+): AuditPreventableStage | null {
+  const stage = headOf(body).find(AUDIT_STAGE_LINE_LABEL) ?? "";
+  return isAuditPreventableStage(stage) ? stage : null;
+}
+
 // 先頭の空でない行から、見出しの値を読む。順は問わない。必ず要る3つの見出しが重なるか、足りなければ undefined。
 // 先頭の行は、4行の中に「観点」があれば4行で、なければ3行である。観点を頼む前の監査は、3行だけを書いている。
 // 観点の行が読めなくても、指摘は読む。案の数え方を、観点の書き損じで減らさないため。

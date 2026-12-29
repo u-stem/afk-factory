@@ -857,7 +857,34 @@ function byAspect(): Metrics["byAspect"] {
         none: 2,
         unrecorded: 7,
       },
+      coverage: {
+        acceptance: coverage({ asked: [9, 1, 1] }),
+        impact: coverage({ asked: [8, 2, 1], unknown: [1, 1] }),
+        design: coverage({ asked: [9, 0, 0] }),
+        ui: coverage({ asked: [5, 0, 0], notAsked: [4, 0] }),
+        security: coverage({ asked: [9, 0, 0] }),
+        migration: coverage({ asked: [9, 0, 0] }),
+        interface: coverage({ asked: [9, 0, 0] }),
+        operation: coverage({ unknown: [9, 0] }),
+      },
     },
+  };
+}
+
+// 観点1つの、監査の指摘の分け方。`[PR の数, 指摘の数]` で渡し、`asked` は、見落としの数を続ける。省いた区分は0件である。
+function coverage({
+  asked = [0, 0, 0],
+  notAsked = [0, 0],
+  unknown = [0, 0],
+}: {
+  readonly asked?: readonly [number, number, number];
+  readonly notAsked?: readonly [number, number];
+  readonly unknown?: readonly [number, number];
+}): Metrics["byAspect"]["audits"]["coverage"]["ui"] {
+  return {
+    asked: { pullRequests: asked[0], findings: asked[1], missed: asked[2] },
+    notAsked: { pullRequests: notAsked[0], findings: notAsked[1] },
+    unknown: { pullRequests: unknown[0], findings: unknown[1] },
   };
 }
 

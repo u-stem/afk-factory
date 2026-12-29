@@ -32,9 +32,17 @@ import {
 type ReaderRow = typeof prePrReviewReaders.$inferSelect;
 type CoordinationRow = typeof prePrReviewCoordinations.$inferSelect;
 
-// 観点は、空白で区切って残す。ID は、空白を含まない。
-const readAspects = (text: string): readonly ReviewAspect[] =>
-  text.split(" ").filter(isReviewAspect);
+/**
+ * 保存した、読み手の観点を読み戻す。
+ *
+ * 観点は、空白で区切って残す。ID は、空白を含まない。
+ *
+ * @param text `pre_pr_review_readers.aspects` の値。
+ * @returns 観点。知らない ID は除く。
+ */
+export function readAspects(text: string): readonly ReviewAspect[] {
+  return text.split(" ").filter(isReviewAspect);
+}
 
 // 終えた行の結果を読み戻す。値を知らないか、組が合わなければ undefined。
 function readReader(row: ReaderRow): ReviewReader | undefined {

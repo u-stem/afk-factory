@@ -460,6 +460,26 @@ export const ASPECT_TEXT = {
   note: "「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
 } as const;
 
+/**
+ * 監査の指摘を、レビューにその観点を見させたかで分けた表の、見出しと説明。`afkctl metrics` だけが出す。
+ *
+ * 列の名前は、3桁の数でも80桁に収まるように縮めてある。意味は、docs/reference/metrics.md の「観点ごとの数字」にある。
+ */
+export const AUDIT_COVERAGE_TEXT = {
+  title: "監査の指摘",
+  asked: "対象 PR",
+  notAsked: "対象外 PR",
+  findings: "指摘",
+  missed: "見落とし",
+  unknown: "不明",
+  /** 表の列の読み方。何の「対象」かと、数えているものが違う列を言う。 */
+  notes: [
+    "「対象 PR」は監査した PR のうち、その観点をレビューで見た PR の数です。",
+    "「対象 PR」と「対象外 PR」に入らない PR は、見たか分からない PR です。",
+    "「指摘」「見落とし」「不明」は監査の指摘の数です。",
+  ],
+} as const;
+
 // 内訳の1行に並べる観点の数。3桁の数でも、80桁に収まる。
 const DROPPED_PER_LINE = 3;
 

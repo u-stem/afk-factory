@@ -215,6 +215,12 @@ const NO_ASPECT_COUNTS = {
   unrecorded: { reviews: 0, findings: 0, must: 0 },
 } as const satisfies Metrics["byAspect"]["reviews"];
 
+const NO_COVERAGE = {
+  asked: { pullRequests: 0, findings: 0, missed: 0 },
+  notAsked: { pullRequests: 0, findings: 0 },
+  unknown: { pullRequests: 0, findings: 0 },
+} as const satisfies Metrics["byAspect"]["audits"]["coverage"]["ui"];
+
 const NO_ASPECTS: Metrics["byAspect"] = {
   prePrReviews: NO_ASPECT_COUNTS,
   dropped: {
@@ -245,6 +251,16 @@ const NO_ASPECTS: Metrics["byAspect"] = {
       operation: 0,
       none: 0,
       unrecorded: 0,
+    },
+    coverage: {
+      acceptance: NO_COVERAGE,
+      impact: NO_COVERAGE,
+      design: NO_COVERAGE,
+      ui: NO_COVERAGE,
+      security: NO_COVERAGE,
+      migration: NO_COVERAGE,
+      interface: NO_COVERAGE,
+      operation: NO_COVERAGE,
     },
   },
 };

@@ -18,7 +18,10 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
-import { auditFindingAspectOf } from "@/server/domain/audit-attribution";
+import {
+  auditFindingAspectOf,
+  auditFindingStageOf,
+} from "@/server/domain/audit-attribution";
 import {
   entryKindsAnswering,
   FINDING_ENTRY_KINDS,
@@ -26,6 +29,8 @@ import {
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
+  aspectsReadBeforePullRequest,
+  aspectsReadOf,
   findingLabelsOf,
   type HandedOffFinding,
   inReviewMs,
@@ -42,6 +47,7 @@ import {
   reviewOutcomeOf,
   type StatusStep,
 } from "@/server/domain/metrics";
+import type { AuditReading } from "@/server/domain/metrics-aspects";
 import type {
   FailureRecordInput,
   StartedRun,
@@ -69,6 +75,7 @@ import {
   githubPullRequests,
   inputRequests,
   prePrReviewCoordinations,
+  prePrReviewReaders,
   prePrReviews,
   pullRequestReviews,
   requirementsRedos,
@@ -87,6 +94,7 @@ import {
 } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
 import { readPrePrReview } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
+import { readAspects } from "@/server/infrastructure/db/sqlite-review-reader-repository";
 import { parseStoredReport } from "@/server/infrastructure/investigation-report";
 import { parseStoredDroppedFindings } from "@/server/infrastructure/review-coordination";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
@@ -670,15 +678,47 @@ function readPrePrRecordsOfRuns(
     }));
 }
 
+// PR を作った実行と、その PR のレビューの実行。1つの問い合わせで、`runs` を別の役で結ぶための名前である。
+const creationRuns = alias(runs, "creation_runs");
+const postRuns = alias(runs, "post_runs");
+
+// PR を作った実行を、レビューした PR の記録に結ぶ条件。元のタスクの探し方(`resolve-review-origin`)と同じ決まりである。
+// - リポジトリの表記(大文字と小文字を区別しない)と PR の番号が同じ
+// - PR を作った実行(`origin_run_id` がない実行)で、実行が GitHub の ID を持てば、PR の記録の ID と同じ
+//   ID を持たない実行は、元の Issue の記録とプロダクトの登録の ID を照らさず、表記と番号だけで結ぶ
+function madePullRequest(): SQL | undefined {
+  return and(
+    isNull(creationRuns.originRunId),
+    eq(creationRuns.prNumber, githubPullRequests.number),
+    eq(
+      sql<string>`lower(${creationRuns.repository})`,
+      sql<string>`lower(${githubPullRequests.repositoryFullName})`,
+    ),
+    or(
+      isNull(creationRuns.repositoryId),
+      eq(creationRuns.repositoryId, githubPullRequests.repositoryGithubId),
+    ),
+  );
+}
+
+// PR を作った実行と、入力待ちから続けた連なりが同じ実行。PR を作った実行も入る。
+const chainRuns = alias(runs, "chain_runs");
+
+// 連なりの実行を、PR を作った実行に結ぶ条件。監査の頼みに載せるレビュー(`sqlite-merged-audit-store.ts` の `readPrePrAudit`)と、同じ決まりである。
+function inChain(): SQL | undefined {
+  const firstRunId = sql<string>`coalesce(${creationRuns.continuesRunId}, ${creationRuns.id})`;
+  return or(
+    eq(chainRuns.id, firstRunId),
+    eq(chainRuns.continuesRunId, firstRunId),
+  );
+}
+
 // 期間の中に始めた PR 後のレビューのうち、PR を作った実行が push したコミットを読み、その実行の最後の PR 前の記録が、レビューした記録であるもの。
 // PR 前の側は、PR を分ける数字(`readPrePrRecordsOfRuns`)と同じく、実行のすべての記録を合わせる(`prePrFindingLabelsOfRun`)。
 // 指摘を直してから push した実行は、PR 後のレビューが読むコミットが、PR 前のレビューが読んだコミットの後になる。
 // PR 後のレビューは、PR を作った実行が push したコミットを読んだ、最初に報告を残した実行である。
 // 同じ先頭のコミットの再レビューは、返信を受けて始めるので、突き合わせに入れない。
-// レビューのタスクから PR を作った実行への結びは、元のタスクの探し方(`resolve-review-origin`)と同じ決まりである。
-// - リポジトリの表記(大文字と小文字を区別しない)と PR の番号が同じ
-// - PR を作った実行(`origin_run_id` がない実行)で、実行が GitHub の ID を持てば、PR の記録の ID と同じ
-//   ID を持たない実行は、元の Issue の記録とプロダクトの登録の ID を照らさず、表記と番号だけで結ぶ
+// レビューのタスクから PR を作った実行への結びは、`madePullRequest` にある。
 // 同じ PR を作った実行が複数あって、同じコミットを push していれば、最後の記録がレビューした記録である実行のうち、いちばん新しい実行を取る。
 // 最後の記録を読み戻せない実行は、レビューした記録でないとは言えないので、古い実行へ下がらず、組から外す。
 // PR 後のレビューの報告は、読み戻せなければ組から外す(`readReviews` と同じ)。
@@ -687,8 +727,6 @@ function readPrePrPairs(
   db: AppDatabase,
   period: MetricsPeriod,
 ): PrePrReviewPair[] {
-  const postRuns = alias(runs, "post_runs");
-  const creationRuns = alias(runs, "creation_runs");
   const earlierReviews = alias(pullRequestReviews, "earlier_reviews");
   const earlierRuns = alias(runs, "earlier_runs");
   // 同じ PR の同じ先頭のコミットで、先に報告を残した実行があるか。
@@ -718,16 +756,7 @@ function readPrePrPairs(
     .innerJoin(
       creationRuns,
       and(
-        isNull(creationRuns.originRunId),
-        eq(creationRuns.prNumber, githubPullRequests.number),
-        eq(
-          sql<string>`lower(${creationRuns.repository})`,
-          sql<string>`lower(${githubPullRequests.repositoryFullName})`,
-        ),
-        or(
-          isNull(creationRuns.repositoryId),
-          eq(creationRuns.repositoryId, githubPullRequests.repositoryGithubId),
-        ),
+        madePullRequest(),
         eq(creationRuns.pushedSha, pullRequestReviews.headSha),
       ),
     )
@@ -918,7 +947,7 @@ function readModelCalls(
   };
 }
 
-// 監査ごとの、すべての指摘の観点。指摘のない監査も、空の並びで返す。報告が確定した時刻(実行を終えた時刻)で期間に入れる。
+// 監査ごとの、すべての指摘の観点と段と、見直した PR のレビューが見た観点。指摘のない監査も返す。報告が確定した時刻(実行を終えた時刻)で期間に入れる。
 // 提案に当たった記録(`audit_proposal_sightings`)からは数えない。提案が「なし」の指摘と、読めなかった指摘が、記録にないためである。
 // やり直しで報告が書き直された監査は、最新の報告だけを読む。同じ指摘を、二重に数えないためである。
 // 報告を読み戻せない監査は、入れない。ほかの数字を読めなくしないよう、投げない。
@@ -927,8 +956,8 @@ function readAuditAspects(
   period: MetricsPeriod,
 ): MetricsInput["auditAspects"] {
   const later = alias(runs, "later_runs");
-  return db
-    .select({ report: runs.report })
+  const rows = db
+    .select({ report: runs.report, reviewedRunId: audits.runId })
     .from(audits)
     .innerJoin(runs, eq(runs.workItemId, audits.workItemId))
     .where(
@@ -950,13 +979,110 @@ function readAuditAspects(
       ),
     )
     .orderBy(asc(runs.startedAt), asc(runs.id))
-    .all()
-    .flatMap((row) => {
-      const stored = parseStoredReport(row.report);
-      return stored.kind === "report"
-        ? [stored.report.findings.map(({ body }) => auditFindingAspectOf(body))]
-        : [];
-    });
+    .all();
+  const reviewedRunIds = rows.map((row) => row.reviewedRunId);
+  const reviews = readReviewsOfRuns(db, reviewedRunIds);
+  const picked = readPickedAspectsOfRuns(db, reviewedRunIds);
+  return rows.flatMap((row) => {
+    const stored = parseStoredReport(row.report);
+    return stored.kind === "report"
+      ? [
+          {
+            findings: stored.report.findings.map(({ body }) => ({
+              aspect: auditFindingAspectOf(body),
+              stage: auditFindingStageOf(body),
+            })),
+            reviews: reviews.get(row.reviewedRunId) ?? [],
+            picked: picked.get(row.reviewedRunId) ?? [],
+          },
+        ]
+      : [];
+  });
+}
+
+// PR を作った実行ごとの、その PR の、PR 前と PR 後のレビューが見た観点。記録した期間は問わない。
+// PR 前のレビューは、連なりのすべての実行から読む(`inChain`)。見送ったレビューは、始めていないので入れない。
+// 報告を残さずに終えたレビューは、何を選んだかの記録がないことがあるので、何を見たかを言えないレビュー(null)にする。
+// レビューのタスクを完全に消した PR は、レビューの記録が残っていないので、何を見たかを言えないレビュー(null)を1つ入れる。
+// ただし、PR の記録が別のタスクを指していれば(消した後にラベルを付け直したなど)、消したことが記録に残らないので、見分けられない。
+// PR を作った実行が消えていれば、鍵がない。
+function readReviewsOfRuns(
+  db: AppDatabase,
+  runIds: readonly string[],
+): ReadonlyMap<string, AuditReading["reviews"]> {
+  const read = new Map<string, AuditReading["reviews"]>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return read;
+  const add = (runId: string, aspects: AuditReading["reviews"][number]) =>
+    read.set(runId, [...(read.get(runId) ?? []), aspects]);
+
+  for (const row of db
+    .select({ runId: creationRuns.id, review: prePrReviews })
+    .from(creationRuns)
+    .innerJoin(chainRuns, inChain())
+    .innerJoin(prePrReviews, eq(prePrReviews.runId, chainRuns.id))
+    .where(inArray(creationRuns.id, [...runIds]))
+    .orderBy(asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`)
+    .all()) {
+    const aspects = aspectsReadBeforePullRequest(recordOf(row.review));
+    if (aspects !== undefined) add(row.runId, aspects);
+  }
+
+  for (const row of db
+    .select({
+      runId: creationRuns.id,
+      disposition: githubPullRequests.disposition,
+      reviewItemId: githubPullRequests.workItemId,
+      reviewId: pullRequestReviews.id,
+      report: postRuns.reviewReport,
+    })
+    .from(creationRuns)
+    .innerJoin(githubPullRequests, madePullRequest())
+    .leftJoin(
+      pullRequestReviews,
+      eq(pullRequestReviews.githubNodeId, githubPullRequests.githubNodeId),
+    )
+    .leftJoin(postRuns, eq(postRuns.id, pullRequestReviews.runId))
+    .where(inArray(creationRuns.id, [...runIds]))
+    .orderBy(asc(postRuns.startedAt), asc(postRuns.id))
+    .all()) {
+    // 断った PR も、結ぶタスクを持たない。レビューしていないので、消したことにはしない。
+    // 前のタスクのレビューは残っていることがあるので、報告も続けて読む。
+    if (row.disposition === "added" && row.reviewItemId === null) {
+      add(row.runId, null);
+    }
+    if (row.reviewId === null) continue;
+    const stored = parseStoredReviewReport(row.report);
+    add(
+      row.runId,
+      stored.kind === "report" ? aspectsReadOf(stored.report) : null,
+    );
+  }
+  return read;
+}
+
+// PR を作った実行ごとの、PR 前のレビューが読み手に割り振った観点。読み終えたかは問わない。
+// 報告に残るのは、読み終えた観点だけである。選んだのに読み終えなかった観点を、選ばなかった観点と分けるために読む。
+function readPickedAspectsOfRuns(
+  db: AppDatabase,
+  runIds: readonly string[],
+): ReadonlyMap<string, AuditReading["picked"]> {
+  const picked = new Map<string, AuditReading["picked"]>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return picked;
+  for (const row of db
+    .select({ runId: creationRuns.id, aspects: prePrReviewReaders.aspects })
+    .from(creationRuns)
+    .innerJoin(chainRuns, inChain())
+    .innerJoin(prePrReviewReaders, eq(prePrReviewReaders.runId, chainRuns.id))
+    .where(inArray(creationRuns.id, [...runIds]))
+    .all()) {
+    picked.set(row.runId, [
+      ...(picked.get(row.runId) ?? []),
+      ...readAspects(row.aspects),
+    ]);
+  }
+  return picked;
 }
 
 // PR 前のレビューのまとめ役ごとの、落とした指摘の観点。レビューを記録した時刻で期間に入れる。

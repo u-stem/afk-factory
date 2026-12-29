@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeSummary } from "@/server/domain/change-summary";
@@ -3344,8 +3344,13 @@ describe("the aspects of the findings of the audits", () => {
     });
   }
 
-  const read = (scope?: "series") =>
+  const readAudits = (scope?: "series") =>
     createSqliteMetricsSource(db).read(PERIOD, scope).auditAspects;
+
+  const read = (scope?: "series") =>
+    readAudits(scope).map(({ findings }) =>
+      findings.map(({ aspect }) => aspect),
+    );
 
   test("are read from every finding, also from those that chose no proposal", () => {
     addAudit("audit-1");
@@ -3410,6 +3415,293 @@ describe("the aspects of the findings of the audits", () => {
     addReport("audit-1", "run-1", INSIDE, ["impact"]);
 
     expect(read("series")).toEqual([]);
+  });
+
+  test("come with the stage that could have prevented the problem", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+
+    expect(readAudits()[0]?.findings).toEqual([
+      { aspect: "impact", stage: "実装" },
+    ]);
+  });
+
+  describe("with the reviews of the pull request", () => {
+    // `addAudit("audit-1")` が、PR を作った実行として指す ID。
+    const ORIGIN = "origin-audit-1";
+
+    function report(
+      aspects: readonly ReviewAspect[] | null,
+      overrides: Partial<ReviewReport> = {},
+    ): ReviewReport {
+      return {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Looks fine",
+        findings: [],
+        unverified: [],
+        checked: [],
+        ciFailed: false,
+        aspects,
+        headSha: "a".repeat(40),
+        mode: "read_only",
+        executed: false,
+        ranPrCode: null,
+        previous: null,
+        unstructured: false,
+        truncated: false,
+        ...overrides,
+      };
+    }
+
+    function addPre(
+      runId: string,
+      columns: {
+        readonly headSha?: string;
+        readonly outcome?: string;
+        readonly reason?: string;
+        readonly report?: string;
+      },
+    ) {
+      db.insert(prePrReviews)
+        .values({
+          runId,
+          headSha: columns.headSha ?? "a".repeat(40),
+          outcome: columns.outcome ?? "reviewed",
+          reason: columns.reason ?? null,
+          report: columns.report ?? null,
+          costUsd: 0,
+          activeMs: 0,
+          outsideReadCount: 0,
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    // PR の記録を足す。`workItemId` が null の行は、レビューのタスクを完全に消した後か、断った PR である。
+    function addPullRequest(
+      columns: {
+        readonly nodeId?: string;
+        readonly repositoryGithubId?: string;
+        readonly repositoryFullName?: string;
+        readonly number?: number;
+        readonly disposition?: "added" | "declined";
+        readonly workItemId?: string | null;
+      } = {},
+    ) {
+      db.insert(githubPullRequests)
+        .values({
+          githubNodeId: columns.nodeId ?? "pr-node",
+          repositoryFullName: columns.repositoryFullName ?? "Acme/Web",
+          repositoryGithubId: columns.repositoryGithubId ?? "repo-1",
+          number: columns.number ?? 7,
+          url: "https://github.com/acme/web/pull/7",
+          trigger: "label",
+          disposition: columns.disposition ?? "added",
+          workItemId:
+            columns.workItemId === undefined
+              ? "item-review"
+              : columns.workItemId,
+          decidedAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    function addPost(
+      id: string,
+      startedAt: Date,
+      reviewReport: ReviewReport | null,
+      nodeId = "pr-node",
+    ) {
+      addRun(id, "item-review", startedAt, {
+        result: "succeeded",
+        ...(reviewReport === null ? {} : { reviewReport }),
+      });
+      db.insert(pullRequestReviews)
+        .values({
+          id: `review-${id}`,
+          githubNodeId: nodeId,
+          runId: id,
+          headSha: "a".repeat(40),
+          viewerLogin: "viewer",
+          configSha: "c".repeat(40),
+          mode: "read_only",
+          trigger: "label",
+          createdAt: startedAt,
+        })
+        .run();
+    }
+
+    const reviews = () => readAudits()[0]?.reviews;
+
+    beforeEach(() => {
+      addAudit("audit-1");
+      addReport("audit-1", "run-1", INSIDE, ["impact"]);
+      addItem("item-origin");
+      addRun(ORIGIN, "item-origin", CREATED_AT, {
+        result: "succeeded",
+        prNumber: 7,
+      });
+      addItem("item-review", "review");
+    });
+
+    test("reads the aspects of the reviews before and after the pull request", () => {
+      addPre(ORIGIN, { report: JSON.stringify(report(["acceptance"])) });
+      addPullRequest();
+      addPost("run-first", CREATED_AT, report(["impact"]));
+      addPost("run-second", INSIDE, report(["impact", "ui"]));
+
+      expect(reviews()).toEqual([["acceptance"], ["impact"], ["impact", "ui"]]);
+    });
+
+    test.each<[string, ReviewReport]>([
+      ["has no record of the aspects", report(null)],
+      [
+        "stopped on the way",
+        report(["impact"], { outcome: "stopped", stopReason: "moved" }),
+      ],
+      ["ended in plain text", report(["impact"], { unstructured: true })],
+    ])("cannot tell what a review saw that %s", (_case, one) => {
+      addPre(ORIGIN, { report: JSON.stringify(one) });
+      addPullRequest();
+      addPost("run-post", CREATED_AT, one);
+
+      expect(reviews()).toEqual([null, null]);
+    });
+
+    test("cannot tell what a review saw whose report cannot be read", () => {
+      addPre(ORIGIN, { report: "{broken" });
+      addPullRequest();
+      addPost("run-post", CREATED_AT, report(["impact"]));
+      db.update(runs)
+        .set({ reviewReport: "{broken" })
+        .where(eq(runs.id, "run-post"))
+        .run();
+
+      expect(reviews()).toEqual([null, null]);
+    });
+
+    test("cannot tell what the reviews saw that ended without a report", () => {
+      addPre(ORIGIN, { outcome: "failed", reason: "no_report" });
+      addPullRequest();
+      addPost("run-post", CREATED_AT, null);
+
+      expect(reviews()).toEqual([null, null]);
+    });
+
+    test("leaves out a review before the pull request that was skipped", () => {
+      addPre(ORIGIN, { outcome: "skipped", reason: "empty_diff" });
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test("has no review for a pull request whose reviews never started", () => {
+      addPullRequest();
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test("reads the aspects that the readers were picked for, finished or not", () => {
+      addRun("run-stopped", "item-origin", CREATED_AT, { result: "failed" });
+      db.update(runs)
+        .set({ continuesRunId: "run-stopped" })
+        .where(eq(runs.id, ORIGIN))
+        .run();
+      const readers = createSqliteReviewReaderRepository(db);
+      readers.plan(
+        { runId: "run-stopped", headSha: "a".repeat(40) },
+        [["acceptance", "impact"]],
+        CREATED_AT,
+      );
+      readers.plan(
+        { runId: ORIGIN, headSha: "a".repeat(40) },
+        [["acceptance", "impact"], ["ui"]],
+        CREATED_AT,
+      );
+
+      expect([...(readAudits()[0]?.picked ?? [])].toSorted()).toEqual([
+        "acceptance",
+        "acceptance",
+        "impact",
+        "impact",
+        "ui",
+      ]);
+    });
+
+    test("leaves out the readers of another pull request", () => {
+      addRun("run-other", "item-origin", CREATED_AT, { result: "failed" });
+      createSqliteReviewReaderRepository(db).plan(
+        { runId: "run-other", headSha: "a".repeat(40) },
+        [["ui"]],
+        CREATED_AT,
+      );
+
+      expect(readAudits()[0]?.picked).toEqual([]);
+    });
+
+    test("reads the reviews before the pull request from the stopped runs that it continues", () => {
+      addRun("run-stopped", "item-origin", CREATED_AT, { result: "failed" });
+      addRun("run-between", "item-origin", CREATED_AT, { result: "failed" });
+      db.update(runs)
+        .set({ continuesRunId: "run-stopped" })
+        .where(inArray(runs.id, ["run-between", ORIGIN]))
+        .run();
+      addPre("run-stopped", { report: JSON.stringify(report(["ui"])) });
+      addPre("run-between", { report: JSON.stringify(report(["design"])) });
+      addPre(ORIGIN, { report: JSON.stringify(report(["impact"])) });
+
+      expect(reviews()?.toSorted()).toEqual([["design"], ["impact"], ["ui"]]);
+    });
+
+    test("cannot tell what the reviews saw after their work item was purged", () => {
+      addPre(ORIGIN, { report: JSON.stringify(report(["impact"])) });
+      addPullRequest({ workItemId: null });
+
+      expect(reviews()).toEqual([["impact"], null]);
+    });
+
+    // ラベルを付け直した PR の記録は、新しいタスクを指す。そのタスクだけを消すと、前のタスクのレビューが残る。
+    test("still reads the reviews of another work item after the last one was purged", () => {
+      addPullRequest({ workItemId: null });
+      addPost("run-post", CREATED_AT, report(["impact", "ui"]));
+
+      expect(reviews()).toEqual([null, ["impact", "ui"]]);
+    });
+
+    test("has no review for a pull request that the factory declined to review", () => {
+      addPullRequest({ disposition: "declined", workItemId: null });
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test.each<[string, Parameters<typeof addPullRequest>[0]]>([
+      ["number", { number: 8 }],
+      ["repository", { repositoryFullName: "acme/api" }],
+    ])("leaves out the reviews of another %s", (_case, columns) => {
+      addPullRequest(columns);
+      addPost("run-post", CREATED_AT, report(["impact"]));
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test("leaves out the reviews of a repository that took over the name", () => {
+      db.update(runs)
+        .set({ repositoryId: "repo-1" })
+        .where(eq(runs.id, ORIGIN))
+        .run();
+      addPullRequest({ repositoryGithubId: "repo-2" });
+      addPost("run-post", CREATED_AT, report(["impact"]));
+
+      expect(reviews()).toEqual([]);
+    });
+
+    test("has no review after the run that made the pull request was purged", () => {
+      db.delete(runs).where(eq(runs.id, ORIGIN)).run();
+      addPullRequest();
+      addPost("run-post", CREATED_AT, report(["impact"]));
+
+      expect(reviews()).toEqual([]);
+    });
   });
 });
 

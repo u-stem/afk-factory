@@ -15,6 +15,8 @@ import {
   type AuditFindingAspect,
   auditFindingAspectOf,
   auditFindingProse,
+  auditFindingStageOf,
+  type AuditPreventableStage,
   headingInstructions,
   isAuditDefectSeverity,
   isAuditFixTarget,
@@ -755,6 +757,24 @@ describe("auditFindingAspectOf", () => {
 
   test("reads the aspect of a finding whose other lines cannot be read", () => {
     expect(auditFindingAspectOf("観点: impact\n\n本文")).toBe("impact");
+  });
+});
+
+describe("auditFindingStageOf", () => {
+  const REST = "直す所: プロダクトのコード\n提案: なし\n観点: impact";
+
+  test.each<[string, string, AuditPreventableStage | null]>([
+    ["a stage", "防げた段: レビュー", "レビュー"],
+    ["a full-width colon", "防げた段：修正の実行", "修正の実行"],
+    ["an unknown word", "防げた段: 気合い", null],
+    ["two stages in one line", "防げた段: 実装、レビュー", null],
+    ["no line of the stage", "本文", null],
+  ])("reads %s, though the finding chose no proposal", (_case, line, stage) => {
+    expect(auditFindingStageOf(`${line}\n${REST}\n\n本文`)).toBe(stage);
+  });
+
+  test("reads the stage of a finding whose other lines cannot be read", () => {
+    expect(auditFindingStageOf("防げた段: レビュー\n\n本文")).toBe("レビュー");
   });
 });
 
