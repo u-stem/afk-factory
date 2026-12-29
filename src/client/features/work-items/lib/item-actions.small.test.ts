@@ -365,7 +365,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "このタスクは、もう元に戻せません。",
+        message: "このタスクは、元に戻せません。",
       },
     ],
     [
@@ -373,7 +373,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "このタスクは、もう元に戻せません。",
+        message: "このタスクは、元に戻せません。",
       },
     ],
     [

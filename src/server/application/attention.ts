@@ -105,7 +105,7 @@ export type Attention =
       readonly failureKind: FailureKind;
       /**
        * 比べた2回の実行が、どちらも入力待ちの止まりで止まった実行か。
-       * 真なら、画面は「失敗」でなく「止まり」と呼ぶ(`isStopRun`)。片方だけなら偽。
+       * 真なら、画面は「失敗」でなく「中断」と呼ぶ(`isStopRun`)。片方だけなら偽。
        */
       readonly stopped: boolean;
       /** 新しい方の実行のタスク。 */
@@ -513,7 +513,7 @@ export function listAttention(input: {
       ? undefined
       : input.workItems.findById(newer.workItemId);
   const kind = newer === undefined ? null : failedKind(newer);
-  // 画面が「止まり」と呼ぶ実行(`isStopRun`)か。失敗で終えた実行が、入力待ちの止まりで止まったもの。
+  // 画面が「中断」と呼ぶ実行(`isStopRun`)か。失敗で終えた実行が、入力待ちの止まりで止まったもの。
   const isStopped = (run: Run): boolean =>
     failedKind(run) !== null && input.stops.findByRunId(run.id) !== undefined;
   const repeated: Attention[] =

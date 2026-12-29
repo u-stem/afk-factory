@@ -66,7 +66,7 @@ function conflictHint(
 ): string {
   switch (reason) {
     case "input_request_changed":
-      return `何も変えていません。afkctl show ${number} で今の止まりを読んでください。`;
+      return `何も変えていません。afkctl show ${number} で今の入力待ちの内容を読んでください。`;
     case "work_changed":
       return `何も変えていません。生かすときは afkctl continue ${number}、捨てるときは afkctl cancel ${number} です。`;
     case "not_completable":

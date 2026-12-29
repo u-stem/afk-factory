@@ -38,7 +38,7 @@ const LEADS = {
 const CLOSE_TEXT = "「閉じる」を選ぶとファクトリーが Issue を閉じます。";
 const CLOSE_ON_GITHUB_TEXT =
   "PR と違うリポジトリの Issue なので、閉じるときは GitHub で閉じてください。";
-const KEEP_TEXT = "「残す」を選ぶと Issue には触れず、もう知らせません。";
+const KEEP_TEXT = "「残す」を選ぶと Issue には触れず、今後は知らせません。";
 
 /**
  * 知らせの題と説明と、置く操作を決める。

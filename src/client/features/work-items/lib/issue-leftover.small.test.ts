@@ -78,7 +78,7 @@ describe("leftoverNoticeOf", () => {
       {
         title: "元の Issue は閉じられませんでした",
         detail:
-          "もう一度選べます。「閉じる」を選ぶとファクトリーが Issue を閉じます。「残す」を選ぶと Issue には触れず、もう知らせません。",
+          "もう一度選べます。「閉じる」を選ぶとファクトリーが Issue を閉じます。「残す」を選ぶと Issue には触れず、今後は知らせません。",
         offersClose: true,
         offersKeep: true,
       },

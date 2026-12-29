@@ -425,11 +425,11 @@ describe("factoryStatusLine", () => {
       });
 
       expect(factoryStatusLine(factory, NOW)).toEqual({
-        text: "直近2回の実行が同じ理由で止まりました",
+        text: "直近2回の実行が同じ理由で中断しました",
         link: {
           kind: "item_runs",
           workItemId: "item-2",
-          label: "止まりを開く",
+          label: "中断した実行を開く",
         },
         tone: "notice",
       });

@@ -245,7 +245,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afkctl show 16 で今の止まりを読んでください。\n",
+      "afkctl: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afkctl show 16 で今の入力待ちの内容を読んでください。\n",
     ]);
   });
 

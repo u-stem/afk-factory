@@ -229,7 +229,7 @@ describe("kindRestrictionParts", () => {
 
   test("says a setup is already in progress", () => {
     expect(textOf({ kind: "setup_in_progress" })).toBe(
-      "このリポジトリの初期設定がもう進んでいます。",
+      "このリポジトリの初期設定がすでに進んでいます。",
     );
   });
 

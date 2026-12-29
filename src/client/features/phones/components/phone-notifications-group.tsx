@@ -10,7 +10,7 @@ export function PhoneNotificationsGroup() {
     <SettingGroup title="通知">
       <SwitchSettingRow
         title="このデバイスで通知を受け取る"
-        description="人の出番が来たら知らせます。Mac の画面を使っている間は送りません。"
+        description="対応が必要になったら通知します。Mac の画面を使っている間は送りません。"
         note={<NotificationTimingLink />}
         checked={checked}
         onCheckedChange={(next) => void setChecked(next)}

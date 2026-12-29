@@ -43,7 +43,7 @@ const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
   ["resume", "このタスクは、今は再開できません。", "今は再開できません。"],
   ["cancel", "このタスクは、今は中止できません。", "今は中止できません。"],
   ["retry", "このタスクは、今はやり直せません。", "今はやり直せません。"],
-  ["uncancel", "このタスクは、もう元に戻せません。", "もう元に戻せません。"],
+  ["uncancel", "このタスクは、元に戻せません。", "元に戻せません。"],
   [
     "withdraw",
     "このタスクは、今は修正の依頼を取り消せません。",
@@ -324,7 +324,7 @@ describe("auditRequestConflictOf", () => {
   test("tells each reason in a sentence", () => {
     expect(AUDIT_REQUEST_CONFLICT_TEXTS).toEqual({
       not_auditable: "このタスクの PR は、今は監査できません。",
-      already_audited: "このタスクの PR はもう監査しています。",
+      already_audited: "このタスクの PR はすでに監査しています。",
       repository_not_registered:
         "PR のリポジトリの登録先を1つに決められないので監査できません。",
       records_unreadable:

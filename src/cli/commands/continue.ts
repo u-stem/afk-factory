@@ -43,7 +43,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         CONTINUE_CONFLICT_TEXTS[result.reason],
         result.reason === "input_request_changed"
-          ? `何も変えていません。afkctl show ${item.number} で今の止まりを読んでください。`
+          ? `何も変えていません。afkctl show ${item.number} で今の入力待ちの内容を読んでください。`
           : `今の状態: ${STATUS_LABELS[detail.status]}`,
       );
     case "ok":

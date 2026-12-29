@@ -100,7 +100,7 @@ export function phoneNotificationContent(
 export function enabledNotificationContent(path: string): NotificationContent {
   return {
     title: "通知を有効にしました",
-    body: "人の出番が来たらここに知らせます",
+    body: "対応が必要になったらここに通知します",
     tag: ENABLED_TAG,
     url: path,
   };

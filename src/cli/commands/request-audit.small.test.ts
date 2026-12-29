@@ -70,7 +70,7 @@ describe("afkctl request-audit", () => {
 
   test.each([
     ["not_auditable", "このタスクの PR は、今は監査できません。"],
-    ["already_audited", "このタスクの PR はもう監査しています。"],
+    ["already_audited", "このタスクの PR はすでに監査しています。"],
     [
       "repository_not_registered",
       "PR のリポジトリの登録先を1つに決められないので監査できません。",

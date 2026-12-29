@@ -245,7 +245,7 @@ describe("notifyEnabled", () => {
       [
         "通知を有効にしました",
         {
-          body: "人の出番が来たらここに知らせます",
+          body: "対応が必要になったらここに通知します",
           tag: "enabled",
           icon: "/icon-192.png",
           lang: "ja",
