@@ -170,12 +170,23 @@ test("a phone is not offered what only the Mac may change", async ({
 
     await test.step("the scheduled checks can only be read", async () => {
       await open("/scheduled-checks", "点検");
-      await expect(main.getByText(/Mac の画面だけです/)).toBeVisible();
-      // 行を全部開いても、開け閉めのほかに、押すものがない。
+      // 畳んだ区切りも開くと、開け閉めのほかに押すものがない。
       const closed = main.locator('button[aria-expanded="false"]');
       await expect(closed.first()).toBeVisible();
       while ((await closed.count()) > 0) await closed.first().click();
       await expect(main.locator("button:not([aria-expanded])")).toHaveCount(0);
+
+      // どの点検の詳細にも押すものがなく、変更する場所を伝える。
+      const checks = main.locator('a[href^="/scheduled-checks/"]');
+      await expect(checks.first()).toBeVisible();
+      const paths = await checks.evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href") ?? ""),
+      );
+      for (const path of paths) {
+        await open(path, /.+/);
+        await expect(main.getByText(/Mac の画面だけです/)).toBeVisible();
+        await expect(main.getByRole("button")).toHaveCount(0);
+      }
     });
 
     await test.step("a change of the CI is approved on the Mac", async () => {

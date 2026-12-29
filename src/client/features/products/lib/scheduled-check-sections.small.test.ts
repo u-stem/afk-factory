@@ -14,7 +14,7 @@ const SETTING = {
   schedule: { cadence: "daily", minuteOfDay: 540 },
   passGhLogin: false,
 } as const;
-const PROGRESS = {
+const PROGRESS: NonNullable<ProductScheduledCheckRow["progress"]> = {
   activity: null,
   nextDueAt: new Date(2026, 11, 30, 9, 0).toISOString(),
   block: null,
@@ -89,6 +89,7 @@ describe("scheduledCheckListModel", () => {
     const [planned] = rowsOf([
       named("later", { nextDueAt: at(31) }),
       row({ name: "no time", progress: null }),
+      named("no time either", { nextDueAt: null }),
       named("next", { nextDueAt: at(30) }),
       row({ name: "running", progress: { ...PROGRESS, activity: "running" } }),
     ]);
@@ -98,6 +99,7 @@ describe("scheduledCheckListModel", () => {
       "next",
       "later",
       "no time",
+      "no time either",
     ]);
   });
 

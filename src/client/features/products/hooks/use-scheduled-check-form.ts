@@ -10,7 +10,6 @@ import {
   saveScheduledCheckFailureMessage,
   type ScheduledCheckDraft,
   scheduledCheckDraftOf,
-  scheduledCheckKey,
   scheduleOfDraft,
   TIME_REQUIRED_MESSAGE,
 } from "@/client/features/products/lib/scheduled-check-form";
@@ -93,8 +92,10 @@ export function useScheduledCheckForm({
   // 今のファイルの登録に替える。読めないか、もう登録がなければ、見せているものを残す。
   const showLatest = async (isCurrent: () => boolean) => {
     const rows = await fetchScheduledChecks(productId).catch(() => undefined);
-    const key = scheduledCheckKey(row);
-    const latest = rows?.find((other) => scheduledCheckKey(other) === key);
+    const latest = rows?.find(
+      ({ repository, name }) =>
+        repository.id === row.repository.id && name === row.name,
+    );
     if (latest?.registration && isCurrent()) setShown(latest.registration);
   };
 

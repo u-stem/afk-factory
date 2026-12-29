@@ -1,9 +1,19 @@
-import type { useRouter } from "@tanstack/react-router";
-
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { BackTarget } from "@/client/lib/back-target";
 
-type Router = ReturnType<typeof useRouter>;
+type ListPath = "/proposals" | "/scheduled-checks";
+
+/** ルーターのうち、戻るのに使う部分。 */
+type Router = {
+  readonly state: { readonly location: { readonly pathname: string } };
+  readonly history: { readonly go: (steps: number) => void };
+  readonly subscribe: (event: "onResolved", listener: () => void) => () => void;
+  readonly navigate: (to: {
+    readonly to: ListPath;
+    readonly replace: true;
+  }) => Promise<void>;
+  readonly invalidate: () => Promise<void>;
+};
 
 // 履歴を戻り、着いた画面の読み込みが終わるまで待つ。
 function goBack(router: Router, steps: number): Promise<void> {
@@ -31,7 +41,7 @@ export async function returnToList(
   router: Router,
   screens: {
     readonly detail: string;
-    readonly list: "/proposals" | "/scheduled-checks";
+    readonly list: ListPath;
   },
   back: BackTarget,
 ): Promise<void> {

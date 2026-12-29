@@ -7,7 +7,6 @@ import {
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
   scheduledCheckDraftOf,
-  scheduledCheckKey,
   scheduleOfDraft,
 } from "@/client/features/products/lib/scheduled-check-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -113,17 +112,5 @@ describe("runScheduledCheckFailureMessage", () => {
     expect(runScheduledCheckFailureMessage("previous_item_open")).toBe(
       "前回追加したタスクが終了していないので、点検できません。完了か中止にすると点検できます。",
     );
-  });
-});
-
-describe("scheduledCheckKey", () => {
-  test("tells apart the checks of two repositories", () => {
-    const keyOf = (id: string) =>
-      scheduledCheckKey({
-        repository: { id, fullName: "acme/web" },
-        name: "audit",
-      });
-
-    expect([keyOf("r1"), keyOf("r2")]).toEqual(["r1 audit", "r2 audit"]);
   });
 });

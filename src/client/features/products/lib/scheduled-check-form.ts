@@ -162,14 +162,3 @@ export function canRetryScheduledCheckSave(
 ): boolean {
   return reason === "gh" || reason === "network" || reason === "server";
 }
-
-/**
- * 点検を見分ける鍵。一覧の応答の中から、同じ点検を探すのに使う。
- *
- * @param row 点検のリポジトリと名前。
- */
-export function scheduledCheckKey(
-  row: Pick<ScheduledCheckRow, "repository" | "name">,
-): string {
-  return `${row.repository.id} ${row.name ?? ""}`;
-}
