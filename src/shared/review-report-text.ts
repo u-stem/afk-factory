@@ -94,7 +94,7 @@ export function reviewModeText(
   if (report.ranPrCode === false) {
     return "コードは動かせましたが、動かさずに終えました。";
   }
-  if (report.executed) return "コードを動かして確かめました。";
+  if (report.executed) return "コードを動かして確認しました。";
   if (report.mode === "read_only") {
     return "コードは動かしていません。この PR は読むだけにしています。";
   }
@@ -151,6 +151,6 @@ export function shortSha(sha: string): string {
 export const REVIEW_REPORT_HEADINGS = {
   summary: "概要",
   findings: "指摘",
-  unverified: "確かめていないこと",
-  checked: "確かめたこと",
+  unverified: "確認していないこと",
+  checked: "確認したこと",
 } as const;

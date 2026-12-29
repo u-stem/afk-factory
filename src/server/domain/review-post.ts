@@ -727,7 +727,7 @@ export function composeFindingComment(input: {
 // 項目は1行の文で、タグは文字にしてあるので、折りたたみを途中で閉じられない。
 function foldedChecked(
   items: readonly string[],
-  title = "確かめたこと",
+  title = "確認したこと",
 ): string[] {
   return items.length === 0
     ? []
@@ -1132,7 +1132,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   }
   return [
     ...sections,
-    ...foldedChecked(input.checked, "レビュー全体で確かめたこと"),
+    ...foldedChecked(input.checked, "レビュー全体で確認したこと"),
     reviewFooter(input),
   ].join("\n\n");
 }

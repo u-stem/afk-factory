@@ -73,14 +73,14 @@ describe("replyPostLine of a reply", () => {
     expect(
       replyPostLine(post({ state: "failed", reason: "rejected", retry: true }))
         .text,
-    ).toBe("GitHub が返信を受け付けませんでした。間を空けて試し直します");
+    ).toBe("GitHub が返信を受け付けませんでした。時間をおいて再試行します");
   });
 
   test("says that the tries are over after the last refusal", () => {
     expect(
       replyPostLine(post({ state: "failed", reason: "rejected", retry: false }))
         .text,
-    ).toBe("GitHub が返信を受け付けませんでした。試し直しは終わりました");
+    ).toBe("GitHub が返信を受け付けませんでした。再試行は終わりました");
   });
 
   test("says that it will try again after a rate limit, even at the last attempt", () => {
@@ -88,13 +88,13 @@ describe("replyPostLine of a reply", () => {
       replyPostLine(
         post({ state: "failed", reason: "rate_limited", retry: false }),
       ).text,
-    ).toBe("GitHub の回数の上限に当たりました。間を空けて試し直します");
+    ).toBe("GitHub の回数の上限に達しました。時間をおいて再試行します");
   });
 
   test("says that it does not know whether the reply was posted", () => {
     expect(
       replyPostLine(post({ state: "failed", reason: "unknown_outcome" })).text,
-    ).toBe("GitHub に返信できたか分かりません。書き直しません");
+    ).toBe("GitHub に返信できたか分かりません。再試行はしません");
   });
 
   test("shows the reason as it is when the state has no sentence for it", () => {
@@ -113,7 +113,7 @@ describe("replyPostLine of a reply", () => {
 describe("replyPostLine of a notice", () => {
   test("says that the notice was posted, with the link", () => {
     expect(replyPostLine(post({ url: URL }), "notice")).toEqual({
-      text: "GitHub に失敗の知らせを書きました",
+      text: "GitHub に失敗の知らせを投稿しました",
       link: URL,
     });
   });
@@ -124,7 +124,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "skipped", reason: "pull_request_closed" }),
         "notice",
       ).text,
-    ).toBe("GitHub に失敗の知らせを書いていません（PR が閉じられたため）");
+    ).toBe("GitHub に失敗の知らせを投稿していません（PR が閉じられたため）");
   });
 
   test("says that it does not know whether the notice was posted", () => {
@@ -133,7 +133,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "failed", reason: "unknown_outcome" }),
         "notice",
       ).text,
-    ).toBe("GitHub に失敗の知らせを書けたか分かりません。書き直しません");
+    ).toBe("GitHub に失敗の知らせを投稿できたか分かりません。再試行はしません");
   });
 
   test("says that it will try the notice again after a rate limit", () => {
@@ -141,24 +141,24 @@ describe("replyPostLine of a notice", () => {
       replyPostLine(post({ state: "failed", reason: "rate_limited" }), "notice")
         .text,
     ).toBe(
-      "GitHub の回数の上限に当たりました。間を空けて失敗の知らせを試し直します",
+      "GitHub の回数の上限に達しました。時間をおいて失敗の知らせを再試行します",
     );
   });
 
   test("says that the notice is being posted", () => {
     expect(replyPostLine(post({ state: "posting" }), "notice").text).toBe(
-      "GitHub に失敗の知らせを書いています",
+      "GitHub に失敗の知らせを投稿しています",
     );
   });
 
   test.each([
     [
       true,
-      "GitHub が失敗の知らせを受け付けませんでした。間を空けて試し直します",
+      "GitHub が失敗の知らせを受け付けませんでした。時間をおいて再試行します",
     ],
     [
       false,
-      "GitHub が失敗の知らせを受け付けませんでした。試し直しは終わりました",
+      "GitHub が失敗の知らせを受け付けませんでした。再試行は終わりました",
     ],
   ])("says what happens after a refusal (retry %s)", (retry, text) => {
     expect(
@@ -175,7 +175,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "skipped", reason: "pull_request_merged" }),
         "notice",
       ).text,
-    ).toBe("GitHub に失敗の知らせを書いていません（PR がマージされたため）");
+    ).toBe("GitHub に失敗の知らせを投稿していません（PR がマージされたため）");
   });
 
   test("answers a state that a notice never has in the words of a reply", () => {
@@ -255,7 +255,7 @@ describe("threadResolveLine", () => {
         threadPost({ state: "failed", reason: "rejected", retry: true }),
       ),
     ).toBe(
-      "GitHub がスレッドの解決を受け付けませんでした。間を空けて試し直します",
+      "GitHub がスレッドの解決を受け付けませんでした。時間をおいて再試行します",
     );
   });
 
@@ -265,7 +265,7 @@ describe("threadResolveLine", () => {
         threadPost({ state: "failed", reason: "rejected", retry: false }),
       ),
     ).toBe(
-      "GitHub がスレッドの解決を受け付けませんでした。試し直しは終わりました",
+      "GitHub がスレッドの解決を受け付けませんでした。再試行は終わりました",
     );
   });
 
@@ -274,7 +274,7 @@ describe("threadResolveLine", () => {
       threadResolveLine(
         threadPost({ state: "failed", reason: "unknown_outcome", retry: true }),
       ),
-    ).toBe("スレッドを解決できたか分かりません。間を空けて試し直します");
+    ).toBe("スレッドを解決できたか分かりません。時間をおいて再試行します");
   });
 
   test("says that the tries are over when the outcome stayed unknown", () => {
@@ -286,7 +286,7 @@ describe("threadResolveLine", () => {
           retry: false,
         }),
       ),
-    ).toBe("スレッドを解決できたか分かりません。試し直しは終わりました");
+    ).toBe("スレッドを解決できたか分かりません。再試行は終わりました");
   });
 
   test("says that it will try again after a rate limit, even at the last attempt", () => {
@@ -295,7 +295,7 @@ describe("threadResolveLine", () => {
         threadPost({ state: "failed", reason: "rate_limited", retry: false }),
       ),
     ).toBe(
-      "GitHub の回数の上限に当たりました。間を空けてスレッドの解決を試し直します",
+      "GitHub の回数の上限に達しました。時間をおいてスレッドの解決を再試行します",
     );
   });
 });

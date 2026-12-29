@@ -1263,7 +1263,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "<details>\n<summary>レビュー全体で確かめたこと</summary>\n\n- Read &lt;/details> in ~/a\n\n</details>",
+      "<details>\n<summary>レビュー全体で確認したこと</summary>\n\n- Read &lt;/details> in ~/a\n\n</details>",
     );
   });
 

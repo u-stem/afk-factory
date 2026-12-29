@@ -29,7 +29,7 @@ describe("reviewPlainText", () => {
     expect(
       reviewPlainText(report({ unverified: ["U"], checked: ["C", "D"] })),
     ).toBe(
-      "概要\nThe summary.\n\n指摘\n指摘はありません。\n\n確かめていないこと\n- U\n\n確かめたこと\n- C\n- D",
+      "概要\nThe summary.\n\n指摘\n指摘はありません。\n\n確認していないこと\n- U\n\n確認したこと\n- C\n- D",
     );
   });
 
@@ -125,7 +125,7 @@ describe("reviewPlainText", () => {
 
   test("writes what was not checked as a list", () => {
     expect(reviewPlainText(report({ unverified: ["a", "b"] }))).toEndWith(
-      "確かめていないこと\n- a\n- b",
+      "確認していないこと\n- a\n- b",
     );
   });
 

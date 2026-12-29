@@ -8,7 +8,7 @@ export const INVESTIGATION_REPORT_HEADINGS = {
   overview: "概要",
   scope: "調べた範囲",
   conclusion: "結論",
-  unverified: "確かめていないこと",
+  unverified: "確認していないこと",
   nextSteps: "次の一手",
   findings: "調査内容",
   references: "参照",

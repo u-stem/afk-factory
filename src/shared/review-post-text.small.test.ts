@@ -130,7 +130,7 @@ describe("reviewPostLine", () => {
     expect(
       reviewPostLine(view({ state: "posted", url: URL }, { requested: true }))
         .lines,
-    ).toEqual(["頼まれて、あとから書きました。"]);
+    ).toEqual(["依頼を受けて、あとから投稿しました。"]);
   });
 
   test("gives the sentences and the link of a draft as they are", () => {
@@ -250,28 +250,28 @@ describe("reviewReadsNote", () => {
 describe("reviewPostFacts", () => {
   test("says that nothing was written because the posting is off", () => {
     expect(reviewPostFacts(view(null, { enabled: false }))).toEqual({
-      lines: ["GitHub には書いていません。「レビューの投稿」が切れています。"],
+      lines: ["GitHub には投稿していません。「レビューの投稿」が無効です。"],
       url: null,
     });
   });
 
   test("says that nothing was written yet when the posting is on", () => {
     expect(reviewPostFacts(view(null)).lines).toEqual([
-      "GitHub にはまだ書いていません。次の回に書きます。",
+      "GitHub にはまだ投稿していません。まもなく投稿します。",
     ]);
   });
 
   test("says that the post was asked for and waits for the round", () => {
     expect(
       reviewPostFacts(view(null, { enabled: false, requested: true })).lines,
-    ).toEqual(["GitHub への投稿を受け付けました。次の回に書きます。"]);
+    ).toEqual(["GitHub への投稿を受け付けました。まもなく投稿します。"]);
   });
 
   test("says that the request is kept while the review of pull requests is off", () => {
     expect(
       reviewPostFacts(view(null, { requested: true, reviewOn: false })).lines,
     ).toEqual([
-      "GitHub への投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。",
+      "GitHub への投稿を受け付けました。「PR のレビュー」が無効です。有効にすると投稿します。",
     ]);
   });
 
@@ -280,13 +280,13 @@ describe("reviewPostFacts", () => {
     (state) => {
       expect(
         reviewPostFacts(view({ state }, { requested: true })).lines.at(1),
-      ).toBe("頼まれて、あとから書きました。");
+      ).toBe("依頼を受けて、あとから投稿しました。");
     },
   );
 
   test("does not say that the review was written later when nobody asked", () => {
     expect(reviewPostFacts(view({ state: "posted" })).lines).toEqual([
-      "GitHub に送りました。",
+      "GitHub に投稿しました。",
     ]);
   });
 
@@ -306,7 +306,7 @@ describe("reviewPostFacts", () => {
         view({ state: "skipped", reason: "head_moved" }, { requested: true }),
       ).lines,
     ).toEqual([
-      "GitHub に投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。",
+      "GitHub に投稿しませんでした。依頼の後に PR の先頭がレビューしたコミットから動きました。",
     ]);
   });
 
@@ -314,13 +314,13 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "waiting_pending_review" })).lines,
     ).toEqual([
-      "GitHub への投稿を待っています。GitHub にあるあなたの未送信のレビューを送るか捨ててください。そのあとで書きます。",
+      "GitHub への投稿を待っています。GitHub にあるあなたの未送信のレビューを送信するか破棄してください。その後に投稿します。",
     ]);
   });
 
   test("says that the post is in progress", () => {
     expect(reviewPostFacts(view({ state: "posting" })).lines).toEqual([
-      "GitHub に書いています。",
+      "GitHub に投稿しています。",
     ]);
   });
 
@@ -333,7 +333,7 @@ describe("reviewPostFacts", () => {
         }),
       ),
     ).toEqual({
-      lines: ["GitHub に送りました。"],
+      lines: ["GitHub に投稿しました。"],
       url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
     });
   });
@@ -342,7 +342,7 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "posted_draft", draft: true })).lines,
     ).toEqual([
-      "未送信の下書きとして GitHub に書きました。GitHub で読んで送ってください。",
+      "未送信の下書きとして GitHub に投稿しました。GitHub で読んで送信してください。",
     ]);
   });
 
@@ -351,7 +351,7 @@ describe("reviewPostFacts", () => {
       reviewPostFacts(view({ state: "unknown", reason: "unknown_outcome" }))
         .lines,
     ).toEqual([
-      "GitHub に書けたか分かりません。次の回に GitHub を読んで確かめます。確かめられなければこのまま残ります。",
+      "GitHub に投稿できたか分かりません。まもなく GitHub を読んで確認します。確認できなければこのまま残ります。",
     ]);
   });
 
@@ -370,11 +370,11 @@ describe("reviewPostFacts", () => {
     ],
     [
       "reads_unknown_form",
-      "GitHub への投稿を止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確かめられないので書きません。",
+      "GitHub への投稿を止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確認できないので投稿しません。",
     ],
     [
       "reads_unconfirmed",
-      "GitHub への投稿を止めました。エージェントが読んだ場所を確かめきれませんでした。確かめられないものは書きません。",
+      "GitHub への投稿を止めました。エージェントが読んだ場所を確認しきれませんでした。確認できないものは投稿しません。",
     ],
   ] as const)("says why a review was held (%s)", (reason, sentence) => {
     expect(reviewPostFacts(view({ state: "held", reason })).lines).toEqual([
@@ -391,7 +391,7 @@ describe("reviewPostFacts", () => {
   test.each([
     [
       "before_enabled",
-      "GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
+      "GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を有効にしたためです。",
     ],
     [
       "window_expired",
@@ -419,7 +419,7 @@ describe("reviewPostFacts", () => {
     ],
     [
       "label_not_yours",
-      "GitHub に投稿しませんでした。ラベルをあなたが付けたものと確かめられませんでした。",
+      "GitHub に投稿しませんでした。ラベルをあなたが付けたものと確認できませんでした。",
     ],
   ] as const)("says why a review was not posted (%s)", (reason, sentence) => {
     expect(reviewPostFacts(view({ state: "skipped", reason })).lines).toEqual([
@@ -439,7 +439,7 @@ describe("reviewPostFacts", () => {
         view({ state: "failed", reason: "rejected", attempts: 2 }),
       ).lines,
     ).toEqual([
-      "GitHub が断ったため書けませんでした。2回試しました。数回まで間を空けて試し直します。",
+      "GitHub に拒否されたため投稿できませんでした。2回試しました。時間をおいて数回まで再試行します。",
     ]);
   });
 
@@ -448,7 +448,9 @@ describe("reviewPostFacts", () => {
       reviewPostFacts(
         view({ state: "failed", reason: "rejected", attempts: 3, final: true }),
       ).lines,
-    ).toEqual(["GitHub が断ったため書けませんでした。3回試して終えました。"]);
+    ).toEqual([
+      "GitHub に拒否されたため投稿できませんでした。3回試して終えました。",
+    ]);
   });
 
   test("says that the draft that is in the way is the one of the factory", () => {
@@ -457,7 +459,7 @@ describe("reviewPostFacts", () => {
         view({ state: "waiting_pending_review", reason: "factory_draft" }),
       ).lines,
     ).toEqual([
-      "GitHub への投稿を待っています。ファクトリーが前に書いた下書きが GitHub に残っています。GitHub で送るか捨ててください。そのあとで書きます。",
+      "GitHub への投稿を待っています。ファクトリーが前に投稿した下書きが GitHub に残っています。GitHub で送信するか破棄してください。その後に投稿します。",
     ]);
   });
 
@@ -465,13 +467,13 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "waiting_pending_review" })).lines,
     ).toEqual([
-      "GitHub への投稿を待っています。GitHub にあるあなたの未送信のレビューを送るか捨ててください。そのあとで書きます。",
+      "GitHub への投稿を待っています。GitHub にあるあなたの未送信のレビューを送信するか破棄してください。その後に投稿します。",
     ]);
   });
 
   test("says that a draft was thrown away", () => {
     expect(reviewPostFacts(view({ state: "discarded" })).lines).toEqual([
-      "下書きは GitHub で破棄されました。書き直しはしません。",
+      "下書きは GitHub で破棄されました。再投稿はしません。",
     ]);
   });
 
@@ -522,7 +524,7 @@ describe("reviewPostFacts", () => {
           view({ state: "unknown", reason: "unknown_expired" }),
           true,
         ).lines.at(1),
-      ).toBe(`${HINT}同じ版にもう1つレビューが載ります。`);
+      ).toBe(`${HINT}同じコミットにもう1つレビューが載ります。`);
     });
 
     test("does not add the sentence of another review without the hint", () => {
@@ -592,14 +594,14 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "unknown", reason: "unknown_expired" }))
         .lines[0],
-    ).toContain("確かめを終えました。");
+    ).toContain("確認を終えました。");
   });
 
   test("says that it checks an unknown outcome in the next round", () => {
     expect(
       reviewPostFacts(view({ state: "unknown", reason: "unknown_outcome" }))
         .lines[0],
-    ).toContain("次の回に GitHub を読んで確かめます。");
+    ).toContain("まもなく GitHub を読んで確認します。");
   });
 
   test.each([
@@ -621,8 +623,8 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "posted", status: "pending" })).lines,
     ).toEqual([
-      "GitHub に送りました。",
-      "コミットステータスを保留に書き換えました。同じ版に指摘のあるレビューを書いたためです。",
+      "GitHub に投稿しました。",
+      "コミットステータスを保留に書き換えました。同じコミットに指摘のあるレビューを投稿したためです。",
     ]);
   });
 
@@ -630,7 +632,7 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "posted_draft", unwatched: true })).lines,
     ).toEqual([
-      "未送信の下書きとして GitHub に書きました。30日を過ぎたので読み戻しを終えました。送ったか捨てたかはここに反映されません。",
+      "未送信の下書きとして GitHub に投稿しました。30日を過ぎたので状態の確認を終えました。送信したか破棄したかは、ここに反映されません。",
     ]);
   });
 
@@ -639,8 +641,8 @@ describe("reviewPostFacts", () => {
       reviewPostFacts(view({ state: "posted", status: "pending_failed" }))
         .lines,
     ).toEqual([
-      "GitHub に送りました。",
-      "コミットステータスを保留に書き換えられませんでした。前のレビューが付けた成功が GitHub に残っています。同じ版に指摘のあるレビューがあります。",
+      "GitHub に投稿しました。",
+      "コミットステータスを保留に書き換えられませんでした。前のレビューが付けた成功が GitHub に残っています。同じコミットに指摘のあるレビューがあります。",
     ]);
   });
 
@@ -648,7 +650,7 @@ describe("reviewPostFacts", () => {
     expect(
       reviewPostFacts(view({ state: "failed", reason: "rate_limited" })).lines,
     ).toEqual([
-      "GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。",
+      "GitHub の回数の上限に達したため投稿できませんでした。時間をおいて再試行します。",
     ]);
   });
 
@@ -659,13 +661,13 @@ describe("reviewPostFacts", () => {
     ],
     [
       "commit_rejected",
-      "GitHub がレビューした版を受け付けなかったので、指摘は本文にまとめました。",
+      "GitHub がレビューしたコミットを受け付けなかったので、指摘は本文にまとめました。",
     ],
   ] as const)(
     "adds a note to a review that was written differently (%s)",
     (reason, note) => {
       expect(reviewPostFacts(view({ state: "posted", reason })).lines).toEqual([
-        "GitHub に送りました。",
+        "GitHub に投稿しました。",
         note,
       ]);
     },
@@ -674,14 +676,14 @@ describe("reviewPostFacts", () => {
   test("adds the state of the commit status", () => {
     expect(
       reviewPostFacts(view({ state: "posted", status: "success" })).lines,
-    ).toEqual(["GitHub に送りました。", "コミットステータスを付けました。"]);
+    ).toEqual(["GitHub に投稿しました。", "コミットステータスを付けました。"]);
   });
 
   test("says that the commit status could not be set", () => {
     expect(
       reviewPostFacts(view({ state: "posted", status: "failed" })).lines,
     ).toEqual([
-      "GitHub に送りました。",
+      "GitHub に投稿しました。",
       "コミットステータスは付けられませんでした。",
     ]);
   });
@@ -704,13 +706,13 @@ describe("reviewReadsText", () => {
 
   test("says that the check did not reach the run", () => {
     expect(reviewReadsText(view(null, { readsCheck: "unconfirmed" }))).toBe(
-      "読んだ場所を確かめきれませんでした。確かめが届いていないか、道具の呼び出しと結果が結べませんでした。",
+      "読んだ場所を確認しきれませんでした。確認の記録が届いていないか、ツールの呼び出しと結果が対応しませんでした。",
     );
   });
 
   test("says that the output had a form that is not known", () => {
     expect(reviewReadsText(view(null, { readsCheck: "unknown_form" }))).toBe(
-      "読んだ場所を確かめられませんでした。エージェントの出力にファクトリーが知らない形がありました。",
+      "読んだ場所を確認できませんでした。エージェントの出力にファクトリーが知らない形がありました。",
     );
   });
 
@@ -737,7 +739,7 @@ describe("rereviewFacts", () => {
       rereviewFacts(view(null, { trigger: "relabel", followsHeadSha: HEAD })),
     ).toEqual([
       "ラベルの付け直しを受けてもう一度レビューしました。",
-      "前のレビューの版は 0123456 です。",
+      "前のレビューのコミットは 0123456 です。",
     ]);
   });
 
@@ -746,7 +748,7 @@ describe("rereviewFacts", () => {
       rereviewFacts(view(null, { trigger: "fix", followsHeadSha: HEAD })),
     ).toEqual([
       "指摘を直す修正を受けてもう一度レビューしました。",
-      "前のレビューの版は 0123456 です。",
+      "前のレビューのコミットは 0123456 です。",
     ]);
   });
 
@@ -773,7 +775,7 @@ describe("rereviewFacts", () => {
       ),
     ).toEqual([
       "指摘への返信を受けて自動でもう一度レビューしました。",
-      "前のレビューの版は 0123456 です。",
+      "前のレビューのコミットは 0123456 です。",
       "自動の再レビューはあと2回までです。",
       "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ]);
@@ -887,7 +889,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "rejected" }),
     ).toEqual([
-      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。時間をおいて再試行します。",
     ]);
   });
 
@@ -900,7 +902,7 @@ describe("threadResolveLines", () => {
         retry: false,
       }),
     ).toEqual([
-      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。試し直しは終わりました。",
+      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。再試行は終わりました。",
     ]);
   });
 
@@ -908,7 +910,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "unknown_outcome" }),
     ).toEqual([
-      "前の指摘のスレッド2件は解決できたか分かりません。間を空けて試し直します。",
+      "前の指摘のスレッド2件は解決できたか分かりません。時間をおいて再試行します。",
     ]);
   });
 
@@ -929,7 +931,7 @@ describe("threadResolveLines", () => {
         retry: false,
       }),
     ).toEqual([
-      "GitHub の回数の上限に当たりました。前の指摘のスレッド2件の解決の試し直しは終わりました。",
+      "GitHub の回数の上限に達しました。前の指摘のスレッド2件の解決の再試行は終わりました。",
     ]);
   });
 
@@ -937,7 +939,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "rate_limited" }),
     ).toEqual([
-      "GitHub の回数の上限に当たりました。前の指摘のスレッド2件の解決は、間を空けて試し直します。",
+      "GitHub の回数の上限に達しました。前の指摘のスレッド2件の解決は、時間をおいて再試行します。",
     ]);
   });
 
@@ -951,7 +953,7 @@ describe("threadResolveLines", () => {
       }),
     ).toEqual([
       "前の指摘のスレッドを2件解決しました。",
-      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。時間をおいて再試行します。",
     ]);
   });
 });

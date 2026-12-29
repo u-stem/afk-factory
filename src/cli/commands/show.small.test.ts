@@ -203,7 +203,7 @@ describe("afkctl show of an investigation", () => {
     "  概要",
     "  調べた範囲",
     "  結論",
-    "  確かめていないこと",
+    "  確認していないこと",
     "  次の一手",
     "  調査内容",
   ];
@@ -368,7 +368,7 @@ describe("afkctl show of an investigation", () => {
     const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
 
     expect(result.stdout).toContain(
-      "ワークフローを読んだが、動かしていない。\n\n  確かめていないこと\n    - ランナーが共有か\n\n  次の一手\n    - 鍵を設定する\n\n  調査内容\n",
+      "ワークフローを読んだが、動かしていない。\n\n  確認していないこと\n    - ランナーが共有か\n\n  次の一手\n    - 鍵を設定する\n\n  調査内容\n",
     );
   });
 

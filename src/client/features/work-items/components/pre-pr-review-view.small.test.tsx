@@ -215,7 +215,7 @@ describe("PrePrReviewRow", () => {
   });
 
   test("names the list of the things that were not verified", () => {
-    expect(textOf(html(CLEAN, { open: true }))).toContain("確かめていないこと");
+    expect(textOf(html(CLEAN, { open: true }))).toContain("確認していないこと");
   });
 
   test("leaves out the list of the things that were not verified when there is none", () => {
@@ -225,7 +225,7 @@ describe("PrePrReviewRow", () => {
     };
 
     expect(textOf(html(none, { open: true }))).not.toContain(
-      "確かめていないこと",
+      "確認していないこと",
     );
   });
 
@@ -235,7 +235,7 @@ describe("PrePrReviewRow", () => {
       report: CLEAN.report && { ...CLEAN.report, checked: ["C"] },
     };
 
-    expect(textOf(html(checked, { open: true }))).toContain("確かめたことC");
+    expect(textOf(html(checked, { open: true }))).toContain("確認したことC");
   });
 
   test("shows that the report was cut when it is open", () => {

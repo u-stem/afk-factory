@@ -80,7 +80,7 @@ const SPACING = [
 // このプロジェクトが使う Chrome では、重なるかを確かめていない。
 // 短い文では整えても効かないので、整えなくても、Chrome の見た目は変わらない。
 // 見直す時期: Chrome で確かめて、重ならないと分かったとき
-// 確認方法: `item` に `text-pretty` を足し、`bun preview` を Chrome で開いて、`/items/:id/result` の「確かめていないこと」の項目を見る
+// 確認方法: `item` に `text-pretty` を足し、`bun preview` を Chrome で開いて、`/items/:id/result` の「確認していないこと」の項目を見る
 // クラスは、Tailwind が文字列として拾うので、組み立てずに全部を書く。
 const SIZES = {
   body: "text-pretty text-read/relaxed",

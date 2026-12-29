@@ -2152,7 +2152,7 @@ describe("rereviewPendingText", () => {
 
   test("says that the re-review starts once the post is settled", () => {
     expect(REREVIEW_KEPT_TEXT).toBe(
-      "ラベルが付け直されました。レビューの投稿が片づいたらもう一度レビューします。",
+      "ラベルが付け直されました。レビューの投稿が終わったら、もう一度レビューします。",
     );
   });
 

@@ -93,7 +93,7 @@ export const WITHDRAW_GITHUB_NOTE =
 export const WITHDRAW_GITHUB_CONFIRMATION = {
   title: "GitHub のコメントを含む依頼を取り消しますか",
   description:
-    "取り消したコメントは受け取りません。もう一度頼むには、修正依頼を画面か端末から出すか、GitHub に新しくコメントを書いてください。",
+    "取り消したコメントは受け取りません。もう一度依頼するには、修正依頼を画面か端末から出すか、GitHub に新しくコメントを書いてください。",
   confirm: "取り消す",
 } as const;
 
@@ -204,7 +204,7 @@ export const COMMENT_INTAKE_NOTICES = {
     kind: "paused",
     title: "人の依頼を挟まない実行が続いたため止めています",
     detail:
-      "GitHub のコメントの受け取りと、衝突の自動の解消と、落ちた CI の自動の修正を止めています。修正依頼か質問を出すと再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消と、失敗した CI の自動の修正を止めています。修正依頼か質問を出すと再開します。",
   },
   paused_head: {
     kind: "paused",
@@ -276,6 +276,6 @@ export function commentIntakeNotice(
   return {
     kind: "waiting",
     title: "GitHub のコメントの受け取りを待っています",
-    detail: `GitHub への問い合わせが回数の上限に当たったためです。${formatReleaseTime(at, now, timeZone)} より後に受け取りを再開します。`,
+    detail: `GitHub への問い合わせが回数の上限に達したためです。${formatReleaseTime(at, now, timeZone)} より後に受け取りを再開します。`,
   };
 }

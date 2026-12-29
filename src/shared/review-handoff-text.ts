@@ -21,19 +21,19 @@ const REFUSAL_SENTENCES: Readonly<
   incomplete_report: (count) =>
     `指摘${count}件は最後まで終えたレビューのものではないので渡していません`,
   setting_off: (count) =>
-    `指摘${count}件は「指摘の自動修正」が切れていたので渡していません`,
+    `指摘${count}件は「指摘の自動修正」が無効だったので渡していません`,
   review_closed: (count) =>
     `指摘${count}件はレビューが完了か中止になっていたので渡していません`,
   not_factory_pull_request: (count) =>
     `指摘${count}件はファクトリーが作った PR のレビューではないので渡していません`,
   origin_unverified: (count) =>
-    `指摘${count}件は PR のリポジトリを GitHub の ID で確かめられなかったので渡していません`,
+    `指摘${count}件は PR のリポジトリを GitHub の ID で確認できなかったので渡していません`,
   not_current_pull_request: (count, origin) =>
     `指摘${count}件は ${workItemRef(origin)} の今の PR のレビューではなかったので渡していません`,
   untrusted_chain: (count) =>
     `指摘${count}件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
   post_discarded: (count) =>
-    `指摘${count}件は下書きのレビューを捨てたので渡していません`,
+    `指摘${count}件は下書きのレビューを破棄したので渡していません`,
   post_held: (count) =>
     `指摘${count}件はレビューの投稿を止めたので渡していません`,
   mention_found: (count) =>
@@ -54,7 +54,7 @@ const REFUSAL_SENTENCES: Readonly<
   label_not_yours: (count) =>
     `指摘${count}件は PR のラベルを付けたのが利用者でなかったので渡していません`,
   head_moved: (count) =>
-    `指摘${count}件は PR の先頭がレビューした版から動いていたので渡していません`,
+    `指摘${count}件は PR の先頭がレビューしたコミットから動いていたので渡していません`,
   head_unknown: (count) =>
     `指摘${count}件はファクトリーが最後に push したコミットの記録がなかったので渡していません`,
   minor_only: (count) =>
@@ -77,7 +77,7 @@ const FIX_REREVIEW_REASONS: Readonly<
   >
 > = {
   before_fix_rereview: null,
-  setting_off: () => "「指摘の自動修正」が切れていた",
+  setting_off: () => "「指摘の自動修正」が無効だった",
   review_closed: () => "レビューが完了か中止になっていた",
   review_superseded: () => "このレビューより新しいレビューがある",
   origin_ended: (origin) => `${workItemRef(origin)} が完了か中止か失敗になった`,
@@ -95,7 +95,7 @@ const FIX_REREVIEW_REASONS: Readonly<
 const FIX_REREVIEW_WAITS: Readonly<
   Record<NonNullable<FixRereviewView["waiting"]>, string>
 > = {
-  label_unverified: "ラベルを付けた人を確かめられる",
+  label_unverified: "ラベルを付けた人を確認できる",
   state_unreadable: "PR の承認と自動マージを読める",
 };
 
@@ -111,7 +111,7 @@ function fixRereviewSentence(
       return "軽い直しだけだったので修正の後の再レビューは省きました";
     case "pending":
       if (fixRereview.reviewOff) {
-        return "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません";
+        return "修正が push されましたが、「PR のレビュー」が無効なのでもう一度レビューしていません";
       }
       return fixRereview.waiting === null
         ? "修正が push されました。もう一度レビューするのを待っています"

@@ -245,7 +245,7 @@ describe("commentIntakeNotice", () => {
 
   test("tells the time to resume, as a time only for today", () => {
     expect(commentIntakeNotice("active", AHEAD, NOW, TOKYO)?.detail).toBe(
-      "GitHub への問い合わせが回数の上限に当たったためです。9:15 より後に受け取りを再開します。",
+      "GitHub への問い合わせが回数の上限に達したためです。9:15 より後に受け取りを再開します。",
     );
   });
 
@@ -254,7 +254,7 @@ describe("commentIntakeNotice", () => {
       commentIntakeNotice("active", "2026-12-10T00:05:00+09:00", NOW, TOKYO)
         ?.detail,
     ).toBe(
-      "GitHub への問い合わせが回数の上限に当たったためです。12月10日 0:05 より後に受け取りを再開します。",
+      "GitHub への問い合わせが回数の上限に達したためです。12月10日 0:05 より後に受け取りを再開します。",
     );
   });
 
