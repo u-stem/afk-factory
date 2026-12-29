@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   check:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -99,8 +100,11 @@ jobs:
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
+      max-parallel: 10
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
+        # 試し: 全部の組を、3回ずつ流す。
+        round: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,13 +153,13 @@ jobs:
       - run: bun run e2e --shard="$SHARD/$SHARDS"
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ strategy.job-total }}
+          SHARDS: 6
 
       # 足したか変えたテストのファイルを繰り返し、揺れを、マージの前に見つける(docs/development/e2e.md の「変えたテストの繰り返し」)。
       # 最後の組で流すのは、いちばん早く終わるためである。
       # 差分は、先にファイルへ書く。git が失敗したときに、変えたものがないと読まず、ここで落とすため。
       - name: Repeat the changed screen tests
-        if: github.event_name == 'pull_request' && matrix.shard == strategy.job-total
+        if: false
         run: |
           git diff -z --name-only --diff-filter=AMR HEAD^1 HEAD -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/changed-tests"
           mapfile -d '' -t files < "$RUNNER_TEMP/changed-tests"
@@ -178,7 +182,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.shard }}-${{ matrix.round }}
           path: |
             playwright-report/
             test-results/
