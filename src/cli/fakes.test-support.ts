@@ -1044,6 +1044,10 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     medianMsInReview: 90 * 60_000,
     costUsdPerMerge: 2.314,
     activeMsPerMerge: 18 * 60_000,
+    spending: {
+      totalUsd: 21.5,
+      byWork: { implementation: 12, review: 7.5, investigation: 0, audit: 2 },
+    },
     reviews: {
       count: 5,
       executedCount: 2,

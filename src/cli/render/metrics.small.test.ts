@@ -83,6 +83,7 @@ describe("renderMetrics", () => {
       "マージの後",
       "失敗",
       "流れ",
+      "費用",
       "レビュー",
       "変更",
       "PR 前のレビュー",
@@ -135,6 +136,28 @@ describe("renderMetrics", () => {
       ["直しの回数の平均", "0.5"],
       ["やり直した回数", "1"],
       ["マージ1件あたりの動いていた時間", "18分"],
+    ]);
+  });
+
+  test("lists the total cost and its parts by the kind of work", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(pairs(sectionOf(lines, "費用"))).toEqual([
+      ["費用の合計", "$21.50"],
+      ["実装", "$12.00"],
+      ["レビュー", "$7.50"],
+      ["調査", "$0.00"],
+      ["監査", "$2.00"],
+    ]);
+  });
+
+  test("says that an old server cannot give the total cost", () => {
+    const old = metrics();
+    Reflect.deleteProperty(old, "spending");
+    const lines = renderMetrics(old, PERIOD, PLAIN);
+
+    expect(sectionOf(lines, "費用")).toEqual([
+      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
     ]);
   });
 

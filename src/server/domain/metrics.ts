@@ -35,6 +35,11 @@ import {
   type SendBackInput,
   type SendBackMetrics,
 } from "@/server/domain/metrics-send-backs";
+import {
+  computeSpending,
+  type SpendingMetrics,
+  type SpendingRecord,
+} from "@/server/domain/metrics-spending";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import {
   type PrePrReview,
@@ -469,6 +474,8 @@ export type MetricsInput = {
   readonly auditAspects: AspectInput["audits"];
   /** 期間の中に記録した PR 前のレビューで、まとめ役が落とした指摘の観点。 */
   readonly droppedAspects: AspectInput["dropped"];
+  /** 期間の中に始めた実行の費用。種別と追加元ごとに足してある。 */
+  readonly spending: readonly SpendingRecord[];
   /** 内部エラーと、予期しない停止。 */
   readonly failures: FailureRecordInput;
 };
@@ -728,6 +735,8 @@ export type Metrics = {
   readonly medianMsInReview: number | null;
   readonly costUsdPerMerge: number | null;
   readonly activeMsPerMerge: number | null;
+  /** 期間の中に始めた実行の費用。マージしたかによらない。 */
+  readonly spending: SpendingMetrics;
   readonly reviews: ReviewMetrics;
   /** 内部エラーの件数。 */
   readonly internalErrors: RecordedCount;
@@ -1178,6 +1187,7 @@ export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
       input.mergedItemRuns.map((run) => run.activeMs),
       merged.length,
     ),
+    spending: computeSpending(input.spending),
     reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
     ...computeFailureCounts(input.failures),
   };

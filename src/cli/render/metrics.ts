@@ -49,6 +49,8 @@ import {
   recordingNote,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
+  SPENDING_KEYS,
+  SPENDING_TEXT,
   stopReasonRows,
 } from "@/shared/metrics-text";
 import { PRE_PR_REVIEW_LABEL } from "@/shared/pre-pr-review-text";
@@ -931,6 +933,17 @@ export function renderMetrics(
     row(METRIC_LABELS.retryCount, countValue(metrics.retryCount)),
     row(METRIC_LABELS.activeMsPerMerge, minutesValue(metrics.activeMsPerMerge)),
   ];
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const spending = metrics.spending ?? null;
+  const spendingRows: Row[] =
+    spending === null
+      ? []
+      : [
+          row(SPENDING_TEXT.total, usdValue(spending.totalUsd)),
+          ...SPENDING_KEYS.map((key) =>
+            part(SPENDING_TEXT.byWork[key], usdValue(spending.byWork[key])),
+          ),
+        ];
   const reviewBlock = reviewRows(metrics.reviews);
   const prePrBlock = prePrReviewRows(metrics.prePrReviews);
   // 値の桁は、節の中でそろえる。
@@ -949,6 +962,9 @@ export function renderMetrics(
     ...failureLines(metrics, env),
     "",
     ...section("流れ", flowRows),
+    "",
+    ...section(SPENDING_TEXT.title, spendingRows),
+    ...(spending === null ? [`${INDENT}${OLD_SERVER_TEXT}`] : []),
     "",
     ...section("レビュー", reviewBlock),
     "",

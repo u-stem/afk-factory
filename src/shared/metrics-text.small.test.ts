@@ -11,6 +11,7 @@ import {
 import { PRE_PR_RESULT_KEYS as SERVER_PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { AUDIT_ASPECT_KEYS } from "@/server/domain/metrics-aspects";
 import { STOP_REASON_KEYS } from "@/server/domain/metrics-failures";
+import { SPENDING_KEYS as SERVER_SPENDING_KEYS } from "@/server/domain/metrics-spending";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS as SERVER_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS as SERVER_SKIP_REASONS,
@@ -54,6 +55,7 @@ import {
   recordingNote,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
+  SPENDING_KEYS,
   stopReasonRows,
 } from "@/shared/metrics-text";
 
@@ -61,6 +63,12 @@ describe("METRIC_LABELS", () => {
   test("gives every number its own label", () => {
     const labels = Object.values(METRIC_LABELS);
     expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("SPENDING_KEYS", () => {
+  test("lists the kinds of work in the order of the server", () => {
+    expect(SPENDING_KEYS).toEqual([...SERVER_SPENDING_KEYS]);
   });
 });
 

@@ -323,6 +323,10 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     medianMsInReview: 90 * 60_000,
     costUsdPerMerge: 2.314,
     activeMsPerMerge: 18 * 60_000,
+    spending: {
+      totalUsd: 21.5,
+      byWork: { implementation: 12, review: 7.5, investigation: 0, audit: 2 },
+    },
     reviews: {
       count: 0,
       executedCount: 0,
@@ -431,6 +435,10 @@ export function emptyMetrics(): Metrics {
     medianMsInReview: null,
     costUsdPerMerge: null,
     activeMsPerMerge: null,
+    spending: {
+      totalUsd: 0,
+      byWork: { implementation: 0, review: 0, investigation: 0, audit: 0 },
+    },
     modelCalls: NO_MODEL_CALLS,
     stopReasons: { counts: stopReasonCounts(), awaitedInputCount: 0 },
   });

@@ -692,7 +692,7 @@ export function isWorkItemKind(value: string): value is WorkItemKind {
   return isOneOf(WORK_ITEM_KINDS, value);
 }
 
-function isWorkItemSource(value: string): value is WorkItemSource {
+export function isWorkItemSource(value: string): value is WorkItemSource {
   return isOneOf(WORK_ITEM_SOURCES, value);
 }
 

@@ -252,6 +252,10 @@ const METRICS: Metrics = {
   medianMsInReview: 120_000,
   costUsdPerMerge: null,
   activeMsPerMerge: null,
+  spending: {
+    totalUsd: 21.5,
+    byWork: { implementation: 12, review: 7.5, investigation: 0, audit: 2 },
+  },
   reviews: {
     count: 3,
     executedCount: 1,
@@ -336,6 +340,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    spending: [],
     failures: NO_FAILURE_RECORDS,
   }).byChange,
   prePrReviews: computeMetrics({
@@ -362,6 +367,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    spending: [],
     failures: NO_FAILURE_RECORDS,
   }).prePrReviews,
   modelCalls: {
