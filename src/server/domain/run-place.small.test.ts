@@ -1,9 +1,21 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-import { urlFromSandbox } from "@/server/domain/run-place";
+import { ON_MAC, sandboxNameOf, urlFrom } from "@/server/domain/run-place";
 
-test("urlFromSandbox points a sandbox to the Mac", () => {
-  expect(urlFromSandbox("http://127.0.0.1:23500/agent-telemetry")).toBe(
-    "http://host.docker.internal:23500/agent-telemetry",
-  );
+const URL = "http://127.0.0.1:23500/agent-telemetry";
+
+describe("urlFrom", () => {
+  test("points a sandbox to the Mac", () => {
+    expect(urlFrom({ kind: "sandbox", name: "afk-1" }, URL)).toBe(
+      "http://host.docker.internal:23500/agent-telemetry",
+    );
+  });
+
+  test("leaves the address on the Mac alone", () => {
+    expect(urlFrom(ON_MAC, URL)).toBe(URL);
+  });
+});
+
+test("sandboxNameOf names a sandbox after the run that owns the work", () => {
+  expect(sandboxNameOf("run-1")).toBe("afk-run-1");
 });

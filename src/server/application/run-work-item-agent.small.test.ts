@@ -196,7 +196,7 @@ function scenario(
         run,
         settings,
         worktree: "/data/runs/run-1/worktree",
-        place: PLACE,
+        place: { current: PLACE },
         stop,
       },
     );

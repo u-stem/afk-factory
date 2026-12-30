@@ -23,7 +23,6 @@ import {
   type ConflictResolutionContext,
   currentPhase,
   GateReached,
-  outputTail,
   type PinnedExtension,
   PullRequestClosed,
   PullRequestTaken,
@@ -67,6 +66,12 @@ import {
   parentPlan,
   UNREADABLE_PARENT_PLAN,
 } from "@/server/application/run-work-item-parent-prompts";
+import {
+  openPlace,
+  reopenPlace,
+  runSetup,
+  startServices,
+} from "@/server/application/run-work-item-place";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -218,6 +223,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         stop,
         settings,
         workspace,
+        place: { current: ON_MAC },
         lastMessage,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
@@ -316,18 +322,12 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
-  for (const command of config?.setup ?? []) {
-    const result = await usage.runCommand(command);
-    if (!result.ok) {
-      throw new RunFailure(
-        "setup_failed",
-        `setup command ${command} failed:\n${outputTail(result.output)}`,
-      );
-    }
-  }
+  await openPlace(flow, config, "new");
+  await startServices(usage, config);
+  await runSetup(usage, config);
   return openSession(flow, {
     configSha: sha,
     base,
@@ -414,9 +414,10 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
+  await reopenPlace(flow, usage, config, reviewing?.review ?? null);
   return openSession(flow, {
     configSha: readFrom,
     base,
@@ -660,26 +661,29 @@ async function layerStages(
     ...bundled,
     mcpServers: {
       ...bundled.mcpServers,
-      ...deps.factoryMcpServers({
-        id: run.id,
-        repository: run.repository,
-        // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
-        ...(prepared.review?.mode === "executing"
-          ? {
-              scope: {
-                pullRequestNumber: prepared.review.pullRequestNumber,
-                pullRequestId: prepared.review.pullRequestId,
-                headSha: prepared.review.headSha,
-                viewerLogin: prepared.review.viewerLogin,
-              },
-            }
-          : {}),
-        // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
-        // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
-        ...(prepared.review?.mode === "read_only"
-          ? { reviewedPullRequest: prepared.review.pullRequestNumber }
-          : {}),
-      }),
+      ...deps.factoryMcpServers(
+        {
+          id: run.id,
+          repository: run.repository,
+          // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
+          ...(prepared.review?.mode === "executing"
+            ? {
+                scope: {
+                  pullRequestNumber: prepared.review.pullRequestNumber,
+                  pullRequestId: prepared.review.pullRequestId,
+                  headSha: prepared.review.headSha,
+                  viewerLogin: prepared.review.viewerLogin,
+                },
+              }
+            : {}),
+          // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
+          // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
+          ...(prepared.review?.mode === "read_only"
+            ? { reviewedPullRequest: prepared.review.pullRequestNumber }
+            : {}),
+        },
+        flow.place.current,
+      ),
     },
   };
   const repository = await readStage(
@@ -778,7 +782,7 @@ async function openSession(
       // モデルと effort は、上限と同じく、実行が始まったとき、または再開したときの設定で選ぶ。
       settings: flow.settings,
       cwd: prepared.worktree,
-      place: ON_MAC,
+      place: flow.place.current,
       extensions,
       // 読むだけのレビューの主のセッションは、読む道具と GitHub だけを持つ。ほかの主のセッションは、作業の道具を持つ。
       audience: prepared.review?.mode === "read_only" ? "github" : "work",

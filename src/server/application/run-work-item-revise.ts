@@ -37,7 +37,6 @@ import {
   finishInReview,
   mergedCleanly,
   moveToInReview,
-  outputTail,
   type RunContext,
   RunFailure,
   type RunUsage,
@@ -55,6 +54,11 @@ import {
   readConfig,
 } from "@/server/application/run-work-item-flow";
 import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
+import {
+  openPlace,
+  runSetup,
+  startServices,
+} from "@/server/application/run-work-item-place";
 import {
   type ConflictResolution,
   type EntryDecline,
@@ -128,7 +132,6 @@ import { carriedOver } from "@/server/domain/pr-claim-check";
 import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 import { changedTestFiles } from "@/server/domain/review-flags";
 import { type RunLimit, workTreeOwnerId } from "@/server/domain/run";
-import { ON_MAC } from "@/server/domain/run-place";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
@@ -700,7 +703,7 @@ export async function prepareRevision<Opened>(
     run,
     settings: flow.settings,
     worktree: workTreePath(deps.dirs, workTreeOwnerId(run)),
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
   const prepareOn = async (chosen: PreparedMerge | undefined) => {
@@ -710,7 +713,9 @@ export async function prepareRevision<Opened>(
     };
     // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
     if (chosen?.kind !== "clean" || !asksOnlyToResolve(request)) {
-      await runSetup(prepared);
+      await openPlace(flow, prepared.config, "new");
+      await startServices(usage, prepared.config);
+      await runSetup(usage, prepared.config);
     }
     answerUnmerged(deps, request, chosen);
     return open(prepared);
@@ -746,19 +751,6 @@ function failsOnlyJoined(
     (isJoinedResolution({ headSha: head }, request) ||
       !isAutoCiOnly(request.entries))
   );
-}
-
-// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止め、準備の失敗にする。
-async function runSetup({ config, usage }: PreparedRevision): Promise<void> {
-  for (const command of config.setup) {
-    const result = await usage.runCommand(command);
-    if (!result.ok) {
-      throw new RunFailure(
-        "setup_failed",
-        `setup command ${command} failed:\n${outputTail(result.output)}`,
-      );
-    }
-  }
 }
 
 // 準備の結果。修正の実行は、設定を必ず読む。

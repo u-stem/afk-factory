@@ -97,7 +97,7 @@ async function open(world: World = {}) {
     clock: { now: () => NOW },
     clonePath: (repository) => `/repos/${repository}.git`,
     size: { cpus: 5, memoryMib: 8192 },
-    hostPort: 23500,
+    hostPort: () => 23500,
   });
   const opened = await openSandbox({
     run: {

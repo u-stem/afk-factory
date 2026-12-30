@@ -28,6 +28,10 @@ import {
   type RunFlow,
 } from "@/server/application/run-work-item-flow";
 import { readOptionalConfig } from "@/server/application/run-work-item-investigation";
+import {
+  findFailedService,
+  openPlace,
+} from "@/server/application/run-work-item-place";
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { collectReviewFacts } from "@/server/application/run-work-item-review-facts";
 import {
@@ -67,7 +71,6 @@ import {
 import { isSameRepository } from "@/server/domain/repository-identity";
 import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind } from "@/server/domain/run";
-import { ON_MAC } from "@/server/domain/run-place";
 
 // 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const TRIAGE_UNREADABLE_REASON =
@@ -243,9 +246,11 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
+  // 会話は、始めた場所でしか続けられない。コードを動かすレビューは、読む起動から VM の中で始める。
+  if (mode === "executing") await openPlace(flow, config, "new");
   return {
     configSha,
     base: pinned.headSha,
@@ -702,6 +707,10 @@ async function execute(
   if (blocked !== undefined) return decline(blocked, resumed);
   setPhase(context, "verifying");
   const setup = context.config?.setup ?? [];
+  // 止めた VM のコンテナは、起こしても戻らないので、再開のときも流す。
+  if ((await findFailedService(context.usage, context.config)) !== undefined) {
+    return decline(SETUP_FAILED_REASON);
+  }
   if (!resumed) {
     for (const command of setup) {
       const result = await context.usage.runCommand(command);

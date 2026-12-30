@@ -450,6 +450,7 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
+    openSandbox: undefined,
     commands: {
       run: async (_cwd, command) => {
         events.push(`command ${command}`);

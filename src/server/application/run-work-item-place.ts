@@ -1,0 +1,137 @@
+import type { SandboxRequest } from "@/server/application/open-sandbox";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import {
+  MS_PER_MINUTE,
+  outputTail,
+  type ReviewContext,
+  RunFailure,
+  type RunUsage,
+} from "@/server/application/run-work-item-context";
+import type { RunFlow } from "@/server/application/run-work-item-flow";
+import { needsDocker } from "@/server/domain/config-rules";
+
+// サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
+const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
+
+/**
+ * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。使わなければ、Mac のままにする。
+ *
+ * @param flow 実行の流れ。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @param mode 残っている VM の扱い(`SandboxRequest`)。
+ * @returns 新しい VM を作ったら真。準備のコマンドを、流し直す必要がある。
+ * @throws VM を開けなければ、`sandbox_failed` の失敗。
+ */
+export async function openPlace(
+  flow: RunFlow,
+  config: RepoConfig | null,
+  mode: SandboxRequest["mode"],
+): Promise<boolean> {
+  if (!needsDocker(config)) return false;
+  const { deps, run, stop } = flow;
+  const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
+  stop.check();
+  if (opened === undefined) {
+    throw new RunFailure("sandbox_failed", "sbx is not installed");
+  }
+  if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
+  flow.place.current = opened.place;
+  return opened.made;
+}
+
+/**
+ * 設定の `services` のコマンドを、順に流す。通らなければ、そこで止める。
+ *
+ * 動いているサービスには、何も起きない(`docker compose up` など)ことを前提に、何度でも流す。
+ *
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @returns 通らなかったコマンドと、その出力の末尾。すべて通れば undefined。
+ */
+export async function findFailedService(
+  usage: RunUsage,
+  config: Pick<RepoConfig, "services"> | null,
+): Promise<{ command: string; output: string } | undefined> {
+  for (const command of config?.services ?? []) {
+    const result = await usage.runCommand(command, {
+      timeoutMs: SERVICE_TIMEOUT_MS,
+    });
+    if (!result.ok) return { command, output: outputTail(result.output) };
+  }
+  return undefined;
+}
+
+/**
+ * 準備で、サービスを起こす。
+ *
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @throws 通らなければ、`services_failed` の失敗。
+ */
+export async function startServices(
+  usage: RunUsage,
+  config: RepoConfig | null,
+): Promise<void> {
+  const failed = await findFailedService(usage, config);
+  if (failed === undefined) return;
+  throw new RunFailure(
+    "services_failed",
+    `service command ${failed.command} failed:\n${failed.output}`,
+  );
+}
+
+/**
+ * 設定の `setup` のコマンドを、順に流す。
+ *
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @throws 通らなければ、そこで止め、`setup_failed` の失敗。
+ */
+export async function runSetup(
+  usage: RunUsage,
+  config: Pick<RepoConfig, "setup"> | null,
+): Promise<void> {
+  for (const command of config?.setup ?? []) {
+    const result = await usage.runCommand(command);
+    if (!result.ok) {
+      throw new RunFailure(
+        "setup_failed",
+        `setup command ${command} failed:\n${outputTail(result.output)}`,
+      );
+    }
+  }
+}
+
+/**
+ * 準備を終えた実行の続きのために、VM を開き直し、サービスを起こす。Docker を使わない実行では、何もしない。
+ *
+ * 続ける会話があれば、同じ VM がなければ失敗にする。会話の記録が、その中にしかないためである。
+ * 会話がなければ(入力待ちの続きなど)、VM がなくなっていても作り直し、準備のコマンドを流し直す。
+ * サービスは、通らなくても進む。前の作業が compose のファイルを壊していれば、検証のときに、エージェントに直させるためである。
+ *
+ * レビューの実行は、コードを動かすものだけが VM を使う。サービスと準備のコマンドは、動かす段階が流す。
+ *
+ * @param flow 実行の流れ。
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @param review レビューの実行の、準備で決まった値。ほかの実行は null。
+ */
+export async function reopenPlace(
+  flow: RunFlow,
+  usage: RunUsage,
+  config: RepoConfig | null,
+  review: Pick<ReviewContext, "mode"> | null,
+): Promise<void> {
+  if (review?.mode === "read_only") return;
+  const mode = usage.sessionId() === null ? "reuse" : "resume";
+  const made = await openPlace(flow, config, mode);
+  if (review !== null) return;
+  const failed = await findFailedService(usage, config);
+  if (failed !== undefined) {
+    flow.deps.logError(
+      `A service command of run ${flow.run.id} failed when the run went on:`,
+      new Error(failed.output),
+    );
+  }
+  if (made) await runSetup(usage, config);
+}

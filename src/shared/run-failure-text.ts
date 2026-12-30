@@ -33,6 +33,7 @@ export const FAILURE_TEXTS = {
   review_state_unsafe:
     "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた修正を進めませんでした",
   sandbox_failed: "作業を動かす VM を使えなくなりました",
+  services_failed: "サービスを起動するコマンドが通りませんでした",
 } as const;
 
 /**

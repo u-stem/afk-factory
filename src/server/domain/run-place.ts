@@ -28,11 +28,14 @@ export function sandboxNameOf(ownerId: string): string {
 export const HOST_IN_SANDBOX = "host.docker.internal";
 
 /**
- * このサーバーの入口の URL を、VM の中から届くものにする。
+ * このサーバーの入口の URL を、実行を動かす場所から届くものにする。
  *
+ * @param place 実行を動かす場所。
  * @param url `http://127.0.0.1:<ポート>` で始まる URL。
- * @returns 名前だけを `HOST_IN_SANDBOX` に替えた URL。
+ * @returns VM なら、名前だけを `HOST_IN_SANDBOX` に替えた URL。Mac なら、そのまま。
  */
-export function urlFromSandbox(url: string): string {
-  return url.replace("//127.0.0.1:", `//${HOST_IN_SANDBOX}:`);
+export function urlFrom(place: RunPlace, url: string): string {
+  return place.kind === "mac"
+    ? url
+    : url.replace("//127.0.0.1:", `//${HOST_IN_SANDBOX}:`);
 }

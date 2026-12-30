@@ -16,6 +16,7 @@ import {
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { RunKind } from "@/server/domain/run-kind";
+import type { RunPlace } from "@/server/domain/run-place";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /**
@@ -36,6 +37,8 @@ export type RunFlow = {
   /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */
   readonly settings: FactorySettings;
   readonly workspace: { current: Workspace };
+  /** コマンドと主のセッションを動かす場所。Mac で始まり、設定が Docker を使うなら、VM に替わる(`openPlace`)。 */
+  readonly place: { current: RunPlace };
   /**
    * エージェントが最後に書いた文。`work` の起動が完了したときだけ書く(`answer` の文は書かない)。
    * 入力待ちの止まりに残し、PR の文を書く段が上限に達したときの本文にも使う(`RunContext.lastMessage`)。一度も完了していなければ null。時間切れと金額切れの起動は、文を持たない。

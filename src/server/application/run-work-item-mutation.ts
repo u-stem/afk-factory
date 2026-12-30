@@ -96,8 +96,11 @@ async function runInTime(
     });
     return result.timedOut !== true;
   } catch (error) {
-    // 流した後に、実行の時間が尽きた。ここで投げると、作業のフォルダを戻せない。残りがないことは、次の起動の前の確かめが見つける。
-    if (error instanceof RunFailure && error.kind === "time_exceeded") {
+    // 流した後に、実行の時間が尽きたか、VM が使えなくなった。ここで投げると、作業のフォルダを戻せない。どちらも、次の起動が見つける。
+    if (
+      error instanceof RunFailure &&
+      (error.kind === "time_exceeded" || error.kind === "sandbox_failed")
+    ) {
       return false;
     }
     throw error;

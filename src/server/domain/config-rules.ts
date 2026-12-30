@@ -47,11 +47,36 @@ export const CHECK_KINDS = ["format"] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 
 /**
+ * `requires` の値。検証や準備のコマンドが要る、実行の場所の仕組みである。
+ *
+ * `docker` があると、実行を、Docker の入った VM の中で動かす。
+ * 値の SSOT は、この定数である。設定の読み方(`src/server/infrastructure/repo-config.ts`)が読む。
+ */
+export const REPO_REQUIREMENTS = ["docker"] as const;
+
+/** `requires` の値。 */
+export type RepoRequirement = (typeof REPO_REQUIREMENTS)[number];
+
+/**
+ * 実行を、Docker の入った VM の中で動かすかを答える。
+ *
+ * @param config 準備で決めたコミットから読んだ設定。なければ null。
+ */
+export function needsDocker(
+  config: {
+    readonly requires?: readonly RepoRequirement[] | undefined;
+  } | null,
+): boolean {
+  return config?.requires?.includes("docker") === true;
+}
+
+/**
  * 設定のファイルの形の上限。
  * 初期設定のタスクの検証(`configViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */
 export const CONFIG_LIMITS = {
   setupCommands: 10,
+  serviceCommands: 10,
   checkNameLength: 40,
   checks: 20,
   commandLength: COMMAND_LENGTH_LIMIT,
@@ -115,6 +140,7 @@ function commandRule(run: string): ConfigViolation["rule"] | null {
  * @returns 破った決まりの一覧。守っていれば空。設定の中身の文は含めず、位置と決まりの名前だけを持つ。
  */
 export function configViolations(config: {
+  readonly services?: readonly string[] | undefined;
   readonly setup: readonly string[];
   readonly checks: readonly { readonly name: string; readonly run: string }[];
   readonly mutation?: { readonly run: string } | undefined;
@@ -135,7 +161,9 @@ export function configViolations(config: {
       );
     }
   };
+  const services = config.services ?? [];
   const lists = [
+    ["services", services.length, CONFIG_LIMITS.serviceCommands],
     ["setup", config.setup.length, CONFIG_LIMITS.setupCommands],
     ["checks", config.checks.length, CONFIG_LIMITS.checks],
     [
@@ -147,6 +175,7 @@ export function configViolations(config: {
   for (const [field, length, max] of lists) {
     if (length > max) add(field, "too_many", max);
   }
+  services.forEach((run, index) => add(`services.${index}`, commandRule(run)));
   config.setup.forEach((run, index) => add(`setup.${index}`, commandRule(run)));
   const names = new Set<string>();
   config.checks.forEach(({ name, run }, index) => {

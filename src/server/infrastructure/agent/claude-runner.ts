@@ -25,7 +25,7 @@ import {
   SETTINGS_READ_GUARD_FILE,
   supportsReadGuard,
 } from "@/server/domain/read-guard";
-import { urlFromSandbox } from "@/server/domain/run-place";
+import { urlFrom } from "@/server/domain/run-place";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
   AGENT_CACHE_ENV,
@@ -249,7 +249,10 @@ function launchInSandbox(
       request,
       telemetry === null
         ? null
-        : { ...telemetry, endpoint: urlFromSandbox(telemetry.endpoint) },
+        : {
+            ...telemetry,
+            endpoint: urlFrom(request.place, telemetry.endpoint),
+          },
     ),
   };
   const inside = enterSandbox(

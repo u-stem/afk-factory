@@ -39,8 +39,8 @@ export function createRunUsage(
     readonly run: Run;
     readonly settings: FactorySettings;
     readonly worktree: string;
-    /** コマンドを動かす場所。 */
-    readonly place: RunPlace;
+    /** コマンドを動かす場所。流すたびに読む。VM を開く前に作ることがあるため。 */
+    readonly place: { readonly current: RunPlace };
     readonly stop: RunStop;
   },
 ): RunUsage {
@@ -291,7 +291,7 @@ export function createRunUsage(
         command,
         timeoutMs,
         input.stop.signal,
-        { place: input.place, env: options.env },
+        { place: input.place.current, env: options.env },
       );
       const elapsedMs = deps.clock.now().getTime() - startedAt;
       activeMs += elapsedMs;

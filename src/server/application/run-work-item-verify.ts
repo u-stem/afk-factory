@@ -6,6 +6,7 @@ import {
   RunFailure,
   setPhase,
 } from "@/server/application/run-work-item-context";
+import { findFailedService } from "@/server/application/run-work-item-place";
 import {
   type FixProblem,
   fixPrompt,
@@ -438,7 +439,13 @@ async function findProblems(
     config = setup.config;
   } else {
     config = context.config;
-    problems.push(...(await runChecks(context, config.checks)));
+    // 直しで compose のファイルを変えていれば、起こし直す。起こせなければ、検証は流さずに、直させる。
+    const failed = await findFailedService(context.usage, context.config);
+    problems.push(
+      ...(failed === undefined
+        ? await runChecks(context, config.checks)
+        : [serviceProblem(failed)]),
+    );
   }
   problems.push(...signatureProblems(context, commits));
   return { problems, config };
@@ -488,6 +495,21 @@ function acceptedSignatures(context: RunContext): readonly string[] {
         workTreeOwnerId(other) === owner,
     );
   return [own, ...earlier.map(commitSignatureOf)];
+}
+
+// サービスを起こせなかった問題。コマンドは、着手のコミットの設定から読んだものだが、出力と同じく、区切りの中だけで渡す。
+function serviceProblem(failed: {
+  readonly command: string;
+  readonly output: string;
+}): Problem {
+  return {
+    kind: "checks_failed",
+    detail: "a service command failed, so the checks did not run:",
+    check: {
+      name: "services",
+      output: `$ ${failed.command}\n${failed.output}`,
+    },
+  };
 }
 
 // 検証のコマンドを順に流す。整形の検証が通らなくても続け、整形でない検証が最初に通らなかったところで止める。

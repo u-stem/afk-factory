@@ -990,6 +990,7 @@ function setUp(options: Options = {}) {
         if (options.restoreThrows === true) throw new Error("index.lock");
       },
     },
+    openSandbox: undefined,
     commands: {
       run: async (_cwd, command, timeoutMs, _signal, { env }) => {
         commands.push(command);

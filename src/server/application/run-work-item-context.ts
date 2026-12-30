@@ -3,6 +3,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
+import type { OpenSandbox } from "@/server/application/open-sandbox";
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type {
   AgentOutcome,
@@ -106,6 +107,7 @@ import {
   type RunPhase,
 } from "@/server/domain/run";
 import type { RunKind } from "@/server/domain/run-kind";
+import type { RunPlace } from "@/server/domain/run-place";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import {
   type GrantedCap,
@@ -341,16 +343,22 @@ export type RunWorkItemDeps = {
    * 作業するリポジトリの GitHub を読むサーバーを返す。呼ぶたびに、その実行の前の接続の値は使えなくなる。
    * 返すサーバーの名前は、本体の段(`factoryStage` と `factorySetupStage`)が予約している。
    */
-  readonly factoryMcpServers: (run: {
-    readonly id: string;
-    readonly repository: string;
-    /** コードを動かすレビューの実行だけが持つ。読める範囲を、レビューする PR とユーザーの会話に狭める。 */
-    readonly scope?: AgentGithubScope;
-    /** 読むだけのレビューの実行だけが持つ。レビューする PR の番号。この PR だけは、書いた人によらず、外さずに読める。 */
-    readonly reviewedPullRequest?: number;
-  }) => Readonly<Record<string, unknown>>;
+  readonly factoryMcpServers: (
+    run: {
+      readonly id: string;
+      readonly repository: string;
+      /** コードを動かすレビューの実行だけが持つ。読める範囲を、レビューする PR とユーザーの会話に狭める。 */
+      readonly scope?: AgentGithubScope;
+      /** 読むだけのレビューの実行だけが持つ。レビューする PR の番号。この PR だけは、書いた人によらず、外さずに読める。 */
+      readonly reviewedPullRequest?: number;
+      // 場所によって、エージェントから見た、このサーバーの URL が違う。
+    },
+    place: RunPlace,
+  ) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
+  /** 実行を閉じ込める VM を開く。VM を使えない Mac(`sbx` が入っていないなど)では undefined。 */
+  readonly openSandbox: OpenSandbox | undefined;
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;

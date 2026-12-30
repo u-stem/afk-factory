@@ -463,6 +463,7 @@ function setUp(options: Options = {}) {
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
+    openSandbox: undefined,
     commands: {
       run: async (_cwd, command) => {
         commands.push(command);
