@@ -11,6 +11,7 @@ import {
   quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
+import { CONFIG_PATH } from "@/shared/config-path";
 import { formatDateTime } from "@/shared/date-format";
 import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
@@ -42,7 +43,7 @@ const RECHECK = quotedLabel(REPOSITORY_RECHECK_TEXT);
  */
 export const CONFIG_FIX_GUIDANCE: readonly TextPart[] = [
   plain("リポジトリの "),
-  code(".afk-factory/config.json"),
+  code(CONFIG_PATH),
   plain(" を直して、既定のブランチに入れてから、"),
   RECHECK,
   plain("を押してください。"),
@@ -114,7 +115,7 @@ export function repositoryCheckedAtText(checkedAt: string, now: Date): string {
  * @param fullName リポジトリの `owner/name`。
  */
 export function configFileUrl(fullName: string): string {
-  return `${githubUrl(fullName)}/blob/HEAD/.afk-factory/config.json`;
+  return `${githubUrl(fullName)}/blob/HEAD/${CONFIG_PATH}`;
 }
 
 /**

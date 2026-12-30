@@ -106,7 +106,7 @@ const MOVED = "c".repeat(40);
 // 前のレビューがレビューした先頭(`PREVIOUS.headSha`)。
 const PREVIOUS_HEAD = "c".repeat(40);
 const NONCE = "0190-nonce";
-const CONFIG_PATH = ".afk-factory/config.json";
+const CONFIG_PATH = ".afktory/config.json";
 const REPOSITORY_ID = "R_blog";
 // 準備が読む、先頭のコミットの CI の結果。省くと、終わって通っている。
 const CI_DONE: HeadChecks = {

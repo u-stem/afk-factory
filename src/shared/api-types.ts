@@ -58,7 +58,7 @@ export type ReviewFinding = ReviewReport["findings"][number];
 /** タスクに、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
-/** `.afk-factory/config.json` の、誤りの1か所。 */
+/** `.afktory/config.json` の、誤りの1か所。 */
 export type ConfigIssue = NonNullable<
   WorkItemDetail["configIssues"]
 >["items"][number];

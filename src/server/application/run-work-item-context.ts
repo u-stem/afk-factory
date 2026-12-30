@@ -359,7 +359,7 @@ export type RunWorkItemDeps = {
   readonly factoryPrTemplate: string;
   /** 実行を閉じ込める VM を開く。VM を使わないサーバー(見本など)では undefined。 */
   readonly openSandbox: OpenSandbox | undefined;
-  /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
+  /** `.afktory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;
   /** PR の本文の主張を、記録と照らして、エージェントに挙げさせる形。 */

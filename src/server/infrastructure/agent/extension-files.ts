@@ -60,6 +60,7 @@ import {
   SETTINGS_READ_GUARD_FILE,
 } from "@/server/domain/read-guard";
 import {
+  FORMER_REPOSITORY_METHODS_DIR,
   isBlankMethod,
   type MethodFile,
   type MethodProblem,
@@ -613,11 +614,11 @@ export function blankMethodNote(path: string): string {
 
 // 手法のフォルダとして読めない項目の、理由の文を作る。関わりのない項目と、読める手法のファイルには、undefined を返す。
 // 名前の大文字と小文字の違いと、フォルダそのもののリンクは、黙って効かないので、捨てたことを残す。
-function methodsFolderNote(entry: TreeEntry): string | undefined {
+function methodsFolderNote(entry: TreeEntry, dir: string): string | undefined {
   const folder = entry.path.split("/").slice(0, 2).join("/");
-  if (foldName(folder) !== foldName(REPOSITORY_METHODS_DIR)) return undefined;
-  if (folder !== REPOSITORY_METHODS_DIR) {
-    return `${folder}: ignored because the folder must be named ${REPOSITORY_METHODS_DIR}`;
+  if (foldName(folder) !== foldName(dir)) return undefined;
+  if (folder !== dir) {
+    return `${folder}: ignored because the folder must be named ${dir}`;
   }
   if (entry.path !== folder) return undefined;
   return entry.kind === "file"
@@ -625,15 +626,31 @@ function methodsFolderNote(entry: TreeEntry): string | undefined {
     : notFileNote(entry);
 }
 
-// リポジトリの手法のファイルを読む。渡せないものは捨てて、理由を残す。前の段のものが、そのまま使われる。
+/** リポジトリの手法のファイルと、渡さなかったものの理由。 */
+type MethodRead = {
+  readonly files: readonly MethodFile[];
+  readonly skipped: readonly string[];
+};
+
+// リポジトリの手法のファイルを読む。新しい名前のフォルダに、渡せるものも理由を残すものもなければ、前の名前のフォルダを読む。
 async function readRepositoryMethods(
   git: GitWorkspace,
   fullName: string,
   sha: string,
-): Promise<{
-  readonly files: readonly MethodFile[];
-  readonly skipped: readonly string[];
-}> {
+): Promise<MethodRead> {
+  const read = await readMethodsIn(git, fullName, sha, REPOSITORY_METHODS_DIR);
+  return read.files.length + read.skipped.length > 0
+    ? read
+    : readMethodsIn(git, fullName, sha, FORMER_REPOSITORY_METHODS_DIR);
+}
+
+// 1つのフォルダの手法のファイルを読む。渡せないものは捨てて、理由を残す。前の段のものが、そのまま使われる。
+async function readMethodsIn(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  dir: string,
+): Promise<MethodRead> {
   const read = async (
     entry: TreeEntry,
   ): Promise<{ readonly file: MethodFile } | { readonly note: string }> => {
@@ -644,7 +661,7 @@ async function readRepositoryMethods(
         note: `${entry.path}: ignored because its content could not be read`,
       };
     }
-    const name = entry.path.slice(REPOSITORY_METHODS_DIR.length + 1);
+    const name = entry.path.slice(dir.length + 1);
     const file = { name, content: dropInstructionNotes(content) };
     const problem = methodProblem(file);
     if (problem !== undefined) {
@@ -656,18 +673,12 @@ async function readRepositoryMethods(
       ? { note: blankMethodNote(entry.path) }
       : { file };
   };
-  const entries = await git.listFiles(
-    fullName,
-    sha,
-    posix.dirname(REPOSITORY_METHODS_DIR),
-  );
+  const entries = await git.listFiles(fullName, sha, posix.dirname(dir));
   const results = await Promise.all(
-    entries
-      .filter((entry) => entry.path.startsWith(`${REPOSITORY_METHODS_DIR}/`))
-      .map(read),
+    entries.filter((entry) => entry.path.startsWith(`${dir}/`)).map(read),
   );
   const folderNotes = new Set(
-    entries.flatMap((entry) => methodsFolderNote(entry) ?? []),
+    entries.flatMap((entry) => methodsFolderNote(entry, dir) ?? []),
   );
   return {
     files: results.flatMap((result) => ("file" in result ? [result.file] : [])),
@@ -681,7 +692,7 @@ async function readRepositoryMethods(
 /**
  * リポジトリの拡張を、着手のコミットの時点から読む。
  *
- * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny`、`.afk-factory/methods/<name>.md` だけ。
+ * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny`、`.afktory/methods/<name>.md` だけ。
  * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらも読めないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
  * 名前は大文字と小文字を区別せずに探し、指す先がリポジトリの中の通常のファイルであるシンボリックリンクは、1段だけたどる。たどれないものは読まず、警告を残す。
  * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。取り込みは、読まなかった件数を警告に残す。

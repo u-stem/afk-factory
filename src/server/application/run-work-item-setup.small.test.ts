@@ -64,7 +64,8 @@ const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const TRAILER = COMMIT_TRAILER;
 const NONCE = "0190-nonce";
-const CONFIG_PATH = ".afk-factory/config.json";
+const CONFIG_PATH = ".afktory/config.json";
+const FORMER_CONFIG_PATH = ".afk-factory/config.json";
 
 const RUN: Run = {
   extensionRepository: null,
@@ -244,6 +245,8 @@ type Options = {
   prText?: SetupPrText | undefined;
   /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
   startConfig?: string;
+  /** 着手のコミットの、前の名前のフォルダにある設定のファイル。 */
+  formerStartConfig?: string;
   /** リポジトリの拡張に上書きする値。 */
   repositoryStage?: Partial<StageExtensions>;
   /** プロダクトの拡張に上書きする値。渡すと、プロダクトに拡張リポジトリを結んでいた実行にする。 */
@@ -388,6 +391,9 @@ function setUp(options: Options = {}) {
         readPaths.push(`${sha} ${path}`);
         if (path === CONFIG_PATH && sha === HEAD) return nextHead().text;
         if (path === CONFIG_PATH && sha === SHA) return options.startConfig;
+        if (path === FORMER_CONFIG_PATH && sha === SHA) {
+          return options.formerStartConfig;
+        }
         if (path === "CLAUDE.md" && sha === HEAD) {
           return options.claudeMd === null
             ? undefined
@@ -777,8 +783,14 @@ describe("a setup item", () => {
       expect(result).toEqual({
         kind: "config_exists",
         detail:
-          ".afk-factory/config.json is already in the commit the run started from",
+          ".afktory/config.json is already in the commit the run started from",
       });
+    });
+
+    test("fails the run when the config file is in the former folder", async () => {
+      const result = await failure({ formerStartConfig: "{}" });
+
+      expect(result.kind).toBe("config_exists");
     });
 
     test("does not ask the agent when the config file is already there", async () => {
@@ -833,7 +845,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain(
-        "`.afk-factory/config.json` を書き",
+        "`.afktory/config.json` を書き",
       );
     });
 
@@ -1057,7 +1069,7 @@ describe("a setup item", () => {
         });
 
         expect(result.detail).toBe(
-          "the setup item may change only .afk-factory/config.json and CLAUDE.md, as regular files, but it changed 1 other file(s)",
+          "the setup item may change only .afktory/config.json and CLAUDE.md, as regular files, but it changed 1 other file(s)",
         );
       });
 
@@ -1407,7 +1419,7 @@ describe("a setup item", () => {
       );
 
       expect(result.detail).toBe(
-        ".afk-factory/config.json breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths, workflowChanges not set to allow): checks.0.run: shell_symbols",
+        ".afktory/config.json breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths, workflowChanges not set to allow): checks.0.run: shell_symbols",
       );
     });
 
@@ -2313,7 +2325,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`\n- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
+        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`\n- ファクトリーの設定（.afktory/）を変えた: `.afktory/config.json`",
       );
     });
   });

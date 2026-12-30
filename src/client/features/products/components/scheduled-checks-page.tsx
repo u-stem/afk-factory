@@ -20,6 +20,7 @@ import { scheduledCheckListModel } from "@/client/features/products/lib/schedule
 import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
+import { CONFIG_PATH } from "@/shared/config-path";
 
 // 点検が1つもないときの案内。目的と、登録のしかたを伝える。
 function RegistrationGuide({ none }: { none: boolean }) {
@@ -31,9 +32,7 @@ function RegistrationGuide({ none }: { none: boolean }) {
       </p>
       <p>
         リポジトリの{" "}
-        <code className="font-mono text-note wrap-anywhere">
-          .afk-factory/config.json
-        </code>{" "}
+        <code className="font-mono text-note wrap-anywhere">{CONFIG_PATH}</code>{" "}
         の <code className="font-mono text-note">scheduledChecks</code>{" "}
         に登録すると、ここに表示されます。
       </p>

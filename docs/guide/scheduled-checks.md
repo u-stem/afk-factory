@@ -6,7 +6,7 @@
 
 ## 登録する
 
-1. リポジトリの `.afk-factory/config.json` に、`scheduledChecks` を追加します
+1. リポジトリの `.afktory/config.json` に、`scheduledChecks` を追加します
 
    ```json
    {

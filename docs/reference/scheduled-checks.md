@@ -9,7 +9,7 @@
 
 ## 登録する
 
-リポジトリの `.afk-factory/config.json` の `scheduledChecks` に、点検を並べます。
+リポジトリの `.afktory/config.json` の `scheduledChecks` に、点検を並べます。
 
 ```json
 {
