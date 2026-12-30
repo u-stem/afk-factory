@@ -13,6 +13,8 @@ export type DockerCheck = {
   problem(): DockerProblem | null;
   /** 使い回している答えを捨てる。次の `refresh` は、必ず確かめる。実行が終わったときに呼ぶ。 */
   forget(): void;
+  /** 覚えている不足を捨てる。確かめ直さない間に人が直しても、古い不足を言い続けないため。VM を使う作業が待っていないときに呼ぶ。 */
+  dismiss(): void;
 };
 
 /**
@@ -41,6 +43,9 @@ export function createDockerCheck(deps: {
     problem: () => problem,
     forget() {
       readyAtMs = null;
+    },
+    dismiss() {
+      problem = null;
     },
   };
 }

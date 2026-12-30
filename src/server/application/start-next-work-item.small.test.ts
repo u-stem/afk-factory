@@ -465,6 +465,7 @@ function setUp(options: Options = {}) {
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
   const dockerChecks: (DockerProblem | null)[] = [];
+  const dockerProblem: { known: DockerProblem | null } = { known: null };
   // テストが書き換える、着手の候補。
   const listed = { candidates: options.candidates ?? CANDIDATES };
   const candidateValues = (id: string) => {
@@ -736,9 +737,13 @@ function setUp(options: Options = {}) {
     },
     docker: {
       refresh: async () => {
-        dockerChecks.push(options.docker?.problem ?? null);
+        dockerProblem.known = options.docker?.problem ?? null;
+        dockerChecks.push(dockerProblem.known);
       },
-      problem: () => dockerChecks.at(-1) ?? null,
+      problem: () => dockerProblem.known,
+      dismiss: () => {
+        dockerProblem.known = null;
+      },
     },
     products: {
       list: () => [...listedProducts.list],
@@ -954,6 +959,7 @@ function setUp(options: Options = {}) {
     configs,
     branchChecks,
     dockerChecks,
+    dockerProblem,
     blocks,
     added,
     countedKinds,
@@ -8183,6 +8189,104 @@ describe("running several runs at once", () => {
       docker.problem = null;
 
       expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    // 枠が全部使われている回は、着手待ちのタスクを確かめる段まで進まない。
+    test("stays the reason while the slot is in use", async () => {
+      const world = setUp({
+        ...WEB_DOCKER,
+        running: API_WRITER,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.reasonOf("item-a")]).toEqual([
+        { idle: "busy" },
+        "docker_not_ready",
+      ]);
+    });
+
+    test("goes away while the slot is in use, once the preparation is done", async () => {
+      const docker: { problem: DockerProblem | null } = {
+        problem: "docker_not_ready",
+      };
+      const world = setUp({ ...WEB_DOCKER, running: API_WRITER, docker });
+      await world.startNext();
+      docker.problem = null;
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    // 設定をこれから書くので、リポジトリの設定からは、VM を使うか分からない。
+    test("is the reason of a setup item that chose Docker", async () => {
+      const world = setUp({
+        candidates: [{ ...WEB_TODO, kind: "setup", docker: true }],
+        configs: {},
+        running: API_WRITER,
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("docker_not_ready");
+    });
+
+    test("is the reason of a task below the one that starts", async () => {
+      const world = setUp({
+        candidates: [WEB_TODO, API_TODO],
+        dockerRepositories: ["acme/api"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.reasonOf("item-b")]).toEqual([
+        { started: "item-a" },
+        "docker_not_ready",
+      ]);
+    });
+
+    test("is the reason of a revision while the slot is in use", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        running: API_WRITER,
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("docker_not_ready");
+    });
+
+    // 道具が答えないと、1度の確かめに約10秒かかる。
+    test("is checked once in a round, however many wait for it", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        candidates: [WEB_TODO],
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect(world.dockerChecks).toEqual(["docker_not_ready"]);
+    });
+
+    test("is forgotten once nothing waits for it", async () => {
+      const world = setUp({ candidates: [WEB_TODO], githubIds: IDS });
+      world.dockerProblem.known = "docker_not_ready";
+
+      await world.startNext();
+
+      expect(world.dockerProblem.known).toBeNull();
     });
 
     test("does not stop a task that uses no Docker", async () => {

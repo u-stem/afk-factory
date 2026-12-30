@@ -23,6 +23,7 @@ import {
   confidenceLabelText,
   continuationHoldOf,
   type ContinuationWait,
+  continuationWaitText,
   doneReasonText,
   FAILURE_LABELS,
   hasStallReason,
@@ -2254,6 +2255,20 @@ describe("an item whose continuation the factory holds", () => {
       expect(
         continuationHoldOf({ startBlocker, continuationWait: "held" }),
       ).toBe("repository_denied");
+    },
+  );
+
+  test.each(["docker_not_ready", "docker_login_missing"] as const)(
+    "yields to the preparation of Docker that is missing (%s)",
+    (startBlocker) => {
+      const hold = continuationHoldOf({
+        startBlocker,
+        continuationWait: "held",
+      });
+
+      expect(hold === null ? null : continuationWaitText(hold)).toBe(
+        "VM を使う準備が足りないため続きはまだ始めません",
+      );
     },
   );
 

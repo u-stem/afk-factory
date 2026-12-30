@@ -1,4 +1,5 @@
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 
 import type { Check } from "./select";
 
@@ -57,7 +58,7 @@ export function invalidConfigMessage(issues: RepoConfigIssues): string {
   );
   if (issues.omitted > 0) lines.push(`and ${issues.omitted} more`);
   return [
-    ".afk-factory/config.json is invalid:",
+    `${CONFIG_PATH} is invalid:`,
     ...lines.map((line) => `- ${line}`),
   ].join("\n");
 }
