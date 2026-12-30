@@ -44,7 +44,9 @@ const CLOSE_TIMEOUT_MS = 30_000;
 // Mac で動かすとき(`spawn-command.ts`)と、同じ後始末である。
 // グループの番号は、外から止めるときのために `$1` に書く。`ln` は、先に止められていれば(`CLOSE_GROUP`)失敗するので、始めない。
 // VM の `sh` は dash で、`kill` が `--` を受け付けない。
+// ひな形に入れた mise の shims を、`PATH` の先頭に足す。リポジトリの `mise.toml` に従って、道具の版を選ばせるため。
 const RUN_AS_GROUP = `group=$1; shift
+export PATH="$HOME/.local/share/mise/shims:$PATH"
 setsid --wait /bin/sh -c 'echo $$ > "$0.new"; ln "$0.new" "$0" 2>/dev/null || exit; exec "$@"' "$group" "$@"
 code=$?
 kill -KILL "-$(cat "$group")" 2>/dev/null

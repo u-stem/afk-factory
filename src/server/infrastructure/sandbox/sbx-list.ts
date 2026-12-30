@@ -13,6 +13,14 @@ const listShape = z.array(
   }),
 );
 
+// `sbx template ls --json` のうち、使う所だけを読む。形は、sbx 0.57.0 で確かめた。
+const templatesShape = z.array(
+  z.object({ id: z.string(), repository: z.string(), tag: z.string() }),
+);
+
+/** この Mac にあるひな形の1つ。名前は、`repository` と `tag` を `:` でつないだものである。 */
+export type SbxTemplate = z.infer<typeof templatesShape>[number];
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -39,4 +47,16 @@ export function parseSandboxList(
     memoryMib: entry.memory_mib,
     createdAt: new Date(entry.created_at),
   }));
+}
+
+/**
+ * `sbx template ls --json` の出力を読む。
+ *
+ * @param text 標準出力。
+ * @returns ひな形の一覧。1件でも形が違えば undefined。
+ */
+export function parseTemplateList(
+  text: string,
+): readonly SbxTemplate[] | undefined {
+  return templatesShape.safeParse(parseJson(text)).data;
 }

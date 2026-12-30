@@ -88,6 +88,17 @@ describe("enterSandbox", () => {
     expect(result).toMatchObject({ stdout: "a=b\n" });
   });
 
+  // リポジトリの `mise.toml` に従って、道具の版を選ばせるため。
+  test("looks for the tools of mise first", async () => {
+    const result = await run(enter('echo "$PATH"', { HOME: "/home/agent" }));
+
+    expect(result).toMatchObject({
+      stdout: expect.stringMatching(
+        /^\/home\/agent\/\.local\/share\/mise\/shims:.*:\/bin\n$/,
+      ),
+    });
+  });
+
   // 引数は、同じ Mac のほかのプロセスから見えるため。
   test("keeps the values out of the arguments", () => {
     expect(enter("true", { NAME: "value-1" }).argv.join(" ")).not.toContain(
