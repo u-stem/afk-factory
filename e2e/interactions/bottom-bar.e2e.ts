@@ -113,11 +113,19 @@ test("the menu is a screen that leads to what the bar does not hold", async ({
     page.getByRole("heading", { level: 1, name: "メニュー" }),
   ).toBeFocused();
   await expect(menu).toHaveAttribute("aria-current", "page");
-  for (const name of ["統計", "点検", "ストア", "設定", "ドキュメント"]) {
-    await expect(main.getByRole("link", { name })).toBeVisible();
-  }
-  await expect(main.getByRole("link", { name: "タスク" })).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "離席する" })).toBeVisible();
+  // 操作も行き先も、サイドバーと同じ順に並ぶ。
+  await expect(main.locator("li > a, li > button")).toHaveText([
+    "離席する",
+    "自動進行",
+    "統計",
+    "点検",
+    /afktory$/,
+    /ブログ$/,
+    /ストア$/,
+    "プロダクトを追加",
+    "ドキュメント",
+    "設定",
+  ]);
 });
 
 test("a screen behind the menu keeps the menu marked and leads back to it", async ({
