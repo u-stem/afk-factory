@@ -215,7 +215,12 @@ describe("the change summary of a reviewed pull request", () => {
 
   test("flags a code file that git takes as binary", async () => {
     const world = setUp({
-      diff: [entry("src/a.ts", { added: null, deleted: null })],
+      diff: [
+        {
+          ...entry("src/a.ts", { added: null, deleted: null }),
+          newOid: "c".repeat(40),
+        },
+      ],
     });
 
     const summary = await readReviewChangeSummary(world.context, TARGET);
