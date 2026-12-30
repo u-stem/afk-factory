@@ -19,7 +19,6 @@ import {
 } from "@/client/components/sidebar-buttons";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
-import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
   Sidebar,
   SidebarContent,
@@ -697,19 +696,21 @@ export function AppSidebar({
             />
           </Reveal>
         </SidebarContent>
-        <SidebarFooter>
-          <Reveal>{awayRow}</Reveal>
-          {/* ファクトリーを読めていないときは中身が空になる。空の間は、フッターの間隔も取らない。 */}
-          <Reveal className="empty:hidden">{autoRunSwitch}</Reveal>
-          <Reveal>
-            <DocsLink />
-          </Reveal>
-          <Reveal>
-            <SettingsLink />
-          </Reveal>
-          <Reveal>
-            <ThemeToggle />
-          </Reveal>
+        {/* 席を離れる前後に使う操作と、画面へ移る項目を、間を空けて分ける。まとまりの中は、上の項目と同じ間隔(gap-1)にする。 */}
+        <SidebarFooter className="gap-5">
+          <div className="grid gap-1">
+            <Reveal>{awayRow}</Reveal>
+            {/* ファクトリーを読めていないときは中身が空になる。空の間は、間隔も取らない。 */}
+            <Reveal className="empty:hidden">{autoRunSwitch}</Reveal>
+          </div>
+          <div className="grid gap-1">
+            <Reveal>
+              <DocsLink />
+            </Reveal>
+            <Reveal>
+              <SettingsLink />
+            </Reveal>
+          </div>
         </SidebarFooter>
       </m.nav>
       <SidebarRail aria-label="サイドバーを開閉" title="サイドバーを開閉" />

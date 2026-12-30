@@ -2,19 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   getRevealRadius,
-  nextTheme,
   parseThemePreference,
   resolveTheme,
 } from "@/client/lib/theme";
-
-describe("nextTheme", () => {
-  test.each([
-    ["light to dark", "light", "dark"],
-    ["dark to light", "dark", "light"],
-  ] as const)("switches to the other theme (%s)", (_case, from, to) => {
-    expect(nextTheme(from)).toBe(to);
-  });
-});
 
 describe("getRevealRadius", () => {
   test.each([

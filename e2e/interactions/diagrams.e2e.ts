@@ -23,7 +23,8 @@ test("the design shows its diagram in the colours of the theme", async ({
   await expect(diagram).toHaveCount(1);
   const before = await diagram.getAttribute("src");
 
-  await page.getByRole("button", { name: /モードに切り替える/ }).click();
+  // テーマは、はじめ「自動」なので、OS の設定に合わせて替わる。
+  await page.emulateMedia({ colorScheme: "dark" });
 
   await expect(diagram).toHaveCount(1);
   await expect(diagram).not.toHaveAttribute("src", before ?? "");

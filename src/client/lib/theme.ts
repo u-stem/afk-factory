@@ -49,16 +49,6 @@ export const THEME_COLORS: Readonly<Record<Theme, string>> = {
 /** index.html のインラインスクリプトと同じキーにする。 */
 export const THEME_STORAGE_KEY = "theme";
 
-/**
- * 切り替えた後のテーマを返す。
- *
- * @param theme 今のテーマ。
- * @returns もう一方のテーマ。
- */
-export function nextTheme(theme: Theme): Theme {
-  return theme === "light" ? "dark" : "light";
-}
-
 type RevealOrigin = {
   x: number;
   y: number;

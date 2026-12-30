@@ -4,7 +4,6 @@ import { flushSync } from "react-dom";
 import { withoutTransitions } from "@/client/lib/color-switch";
 import {
   getRevealRadius,
-  nextTheme,
   parseThemePreference,
   resolveTheme,
   type Theme,
@@ -155,26 +154,15 @@ function setPreference(next: ThemePreference, origin?: Point) {
   revealFrom(origin, () => commit(requestedPreference));
 }
 
-function toggle(origin?: Point) {
-  // 演出の途中でもう一度押されても正しく切り替わるよう、state ではなく DOM から決める。
-  const apply = () => commit(nextTheme(readCurrentTheme()));
-  if (origin === undefined || !canAnimateReveal()) {
-    apply();
-    return;
-  }
-  revealFrom(origin, apply);
-}
-
 /**
  * テーマを扱う。
  *
  * @returns 選ばれたテーマ `preference`、画面に当たっているテーマ `theme`、
- *     テーマを選んで保存する `setPreference`、今の見た目の反対を選ぶ `toggle`。
- *     `toggle` は `system` を外し、明示のライトかダークにする。
- *     どちらも点 `origin` を渡すと、その点から円を広げて新しいテーマを見せる。
+ *     テーマを選んで保存する `setPreference`。
+ *     点 `origin` を渡すと、その点から円を広げて新しいテーマを見せる。
  *     見た目が変わらないときと演出できない環境では、即座に切り替える。
  */
 export function useTheme() {
   const { preference, theme } = useSyncExternalStore(subscribe, getSnapshot);
-  return { preference, theme, setPreference, toggle };
+  return { preference, theme, setPreference };
 }

@@ -198,7 +198,6 @@ export function MenuPage({
     <Page title={MENU_SCREEN.title} toolbar={<SearchButton />}>
       <div className="grid max-w-xl gap-5 pt-6">
         <MenuGroup>
-          {autoRun !== undefined && <AutoRunRow autoRun={autoRun} />}
           <li>
             <button type="button" onClick={onStartAway} className={MENU_ROW}>
               <MenuRowBody mark={<CoffeeIcon aria-hidden="true" />}>
@@ -206,6 +205,7 @@ export function MenuPage({
               </MenuRowBody>
             </button>
           </li>
+          {autoRun !== undefined && <AutoRunRow autoRun={autoRun} />}
         </MenuGroup>
         <MenuGroup>
           <ScreenRow screen="stats" />
@@ -217,8 +217,8 @@ export function MenuPage({
           onRetry={onRetryProducts}
         />
         <MenuGroup>
-          <ScreenRow screen="settings" />
           <ScreenRow screen="docs" />
+          <ScreenRow screen="settings" />
         </MenuGroup>
         {serverVersion !== null && (
           <p className="text-center text-note text-muted-foreground tabular-nums">
