@@ -1,3 +1,4 @@
+import { CONFIG_DIR, FORMER_CONFIG_DIR } from "@/server/domain/config-rules";
 import {
   DESIGN_SECTION_KINDS,
   type DesignSectionKind,
@@ -16,9 +17,12 @@ export const METHODS_DIR = "methods";
  * リポジトリの拡張の、手法のファイルを置くフォルダ。
  *
  * `.claude/skills/` に置かない。人の手元のセッションにも、skill として現れるためである。
- * `.afk-factory/` の変更は、注意が必要な変更として、PR に出る(`REVIEW_FLAG_KINDS` の `factory_config`)。
+ * `.afktory/` の変更は、注意が必要な変更として、PR に出る(`REVIEW_FLAG_KINDS` の `factory_config`)。
  */
-export const REPOSITORY_METHODS_DIR = `.afk-factory/${METHODS_DIR}`;
+export const REPOSITORY_METHODS_DIR = `${CONFIG_DIR}/${METHODS_DIR}`;
+
+/** 前の名前のフォルダにある、手法のファイルを置くフォルダ。 */
+export const FORMER_REPOSITORY_METHODS_DIR = `${FORMER_CONFIG_DIR}/${METHODS_DIR}`;
 
 /** 手法のファイル1つの長さの上限(見た目の文字の数)。頼みと一緒に読ませるので、長い手順書を置かせない。 */
 export const METHOD_MAX_LENGTH = 4000;

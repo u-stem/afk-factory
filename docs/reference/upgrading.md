@@ -64,6 +64,7 @@ afktory を、新しい版に上げる手順です。
 
 - コマンド: `v0.276.0` より後の版
 - データのフォルダと DB: `v0.281.0` より後の版
+- リポジトリの設定のフォルダ: `v0.283.0` より後の版
 - ほかのもの: `v0.278.1` より後の版
 
 | 対象                   | 前の名前                     | 新しい名前               |
@@ -72,6 +73,7 @@ afktory を、新しい版に上げる手順です。
 | データのフォルダ       | `~/.local/share/afk-factory` | `~/.local/share/afktory` |
 | DB                     | `afk-factory.db`             | `afktory.db`             |
 | 環境変数の頭           | `AFK_FACTORY_`               | `AFKTORY_`               |
+| リポジトリの設定       | `.afk-factory/`              | `.afktory/`              |
 | サービスのラベル       | `afk-factory.server`         | `afktory.server`         |
 | ログのフォルダ         | `~/Library/Logs/afk-factory` | `~/Library/Logs/afktory` |
 | 更新の通知を出すアプリ | 「AFK Factory」              | 「afktory」              |
@@ -83,6 +85,11 @@ afktory を、新しい版に上げる手順です。
     - 空の DB で始まり、データが消えたように見えるのを防ぐためです
   - 更新の処理は、元の版に戻します
 - `XDG_DATA_HOME` を決めているときは、`~/.local/share` をその場所に読み替えます
+- リポジトリの設定は、前の名前のフォルダのままでも読みます
+  - 変えるのは、新しい版に上げた後にします
+    - 前の版は、新しい名前のフォルダを読まないためです
+  - `git mv .afk-factory .afktory` で変えて、既定のブランチに入れます
+  - 中のファイルを指すパス（`prTemplate` など）があれば、一緒に直します
 
 サービスとして動かしているときは、次の順で上げます。
 
@@ -692,7 +699,7 @@ afktory を、新しい版に上げる手順です。
 - リポジトリの行の CI の帯と、「分かったうえで進める」と、「進め方を変える」は、もうありません
 - 着手と再開の前の CI の確かめも、もうありません
 - すべてのリポジトリで、ワークフローなどの CI のファイルの変更は、push の前に止まります
-  - 止めずに進めたいリポジトリは、`.afk-factory/config.json` の `workflowChanges` を `allow` にします
+  - 止めずに進めたいリポジトリは、`.afktory/config.json` の `workflowChanges` を `allow` にします
   - 書き方は、[repositories.md](./repositories.md) の「リポジトリの設定」にあります
 - 前の版で受け入れた記録は、DB から消えます
   - 止めずに進めると選んでいたリポジトリも、`allow` を書くまでは止まります

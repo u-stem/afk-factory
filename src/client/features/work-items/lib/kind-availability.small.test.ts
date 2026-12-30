@@ -211,7 +211,7 @@ describe("kindRestrictionParts", () => {
     expect(
       textOf({ kind: "setup_needed", repository: "acme/store-docs" }),
     ).toBe(
-      "acme/store-docs には .afk-factory/config.json がないので初期設定と調査だけ選べます。",
+      "acme/store-docs には .afktory/config.json がないので初期設定と調査だけ選べます。",
     );
   });
 
@@ -223,7 +223,7 @@ describe("kindRestrictionParts", () => {
 
     expect(parts.filter((part) => part.code).map((part) => part.text)).toEqual([
       "acme/store-docs",
-      ".afk-factory/config.json",
+      ".afktory/config.json",
     ]);
   });
 
@@ -241,7 +241,7 @@ describe("kindRestrictionParts", () => {
 
   test("says an invalid config file cannot be set up", () => {
     expect(textOf({ kind: "invalid" })).toBe(
-      ".afk-factory/config.json の形が正しくないので初期設定は選べません。",
+      ".afktory/config.json の形が正しくないので初期設定は選べません。",
     );
   });
 

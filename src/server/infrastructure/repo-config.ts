@@ -40,7 +40,7 @@ const scheduledChecks = z
     }
   });
 
-/** `.afk-factory/config.json` の形。設定のファイルの読み方の SSOT。 */
+/** `.afktory/config.json` の形。設定のファイルの読み方の SSOT。 */
 const repoConfigSchema = z
   .object({
     // `mutation` と同じく、省略だけを許す。
@@ -97,7 +97,7 @@ function problemOf(issue: z.core.$ZodIssue, json: unknown): RepoConfigProblem {
 }
 
 /**
- * `.afk-factory/config.json` の文面を読む。
+ * `.afktory/config.json` の文面を読む。
  *
  * @param text ファイルの中身。ファイルがなければ undefined。
  * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所(出た順に `MAX_REPORTED_ISSUES` 件まで)と、上限を超えた件数を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
