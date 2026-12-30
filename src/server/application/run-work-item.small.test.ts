@@ -11047,8 +11047,8 @@ describe("createRunWorkItem with a product extension", () => {
 
 describe("a run of a repository that needs Docker", () => {
   const PLACE = { kind: "sandbox", name: "afk-run-1" } as const;
-  const MADE = { ok: true, place: PLACE, made: true } as const;
-  const KEPT = { ...MADE, made: false } as const;
+  const MADE = { ok: true, place: PLACE, needsSetup: true } as const;
+  const KEPT = { ...MADE, needsSetup: false } as const;
   const DOCKER: RepoConfig = {
     ...CONFIG,
     requires: ["docker"],
@@ -11290,6 +11290,23 @@ describe("a run of a repository that needs Docker", () => {
     expect([world.events.includes("prepared"), world.created.length]).toEqual([
       false,
       1,
+    ]);
+  });
+
+  // 前の続きの `setup` が通らなかった VM を、続けるセッションが使うとき。
+  test("sets up a kept sandbox whose preparation did not end", async () => {
+    const world = setUp({ run: RESUMED, config: DOCKER, opened: MADE });
+
+    await world.start();
+
+    expect([world.openings, world.events.slice(0, 4)]).toEqual([
+      [["run-1", "resume"]],
+      [
+        "open",
+        "sandbox: docker compose up",
+        "sandbox: bun install",
+        "prepared",
+      ],
     ]);
   });
 

@@ -717,7 +717,7 @@ export type SecondarySessionOptions = {
 /**
  * 1つの実行の金額と動いた時間を数え、実行に書く。
  *
- * 動いた時間には、エージェントの時間と、setup と checks と mutation と recording のコマンドの時間を数える。
+ * 動いた時間には、エージェントの時間と、設定のファイルに書いたコマンドの時間を数える。
  * 自身は、実行の主のセッションの分を数える。主のセッションのほかのセッションは `openSession` で開く。
  */
 export type RunUsage = SessionUsage & {

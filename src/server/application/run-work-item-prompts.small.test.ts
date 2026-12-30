@@ -3151,7 +3151,7 @@ describe("the script of the recording", () => {
 
 describe("withFailedPreparation", () => {
   test("leaves the prompt as it is when nothing failed", () => {
-    expect(withFailedPreparation(CONTINUE_PROMPT, [], nonce)).toBe(
+    expect(withFailedPreparation(CONTINUE_PROMPT, [], nonce, "change")).toBe(
       CONTINUE_PROMPT,
     );
   });
@@ -3164,11 +3164,24 @@ describe("withFailedPreparation", () => {
         { command: "bun install", output: "no lock" },
       ],
       () => "n1",
+      "change",
     );
 
     expect(prompt).toStartWith(`${CONTINUE_PROMPT}\n\n`);
     expect(prompt).toContain(
       "<failed-preparation-n1>\n$ docker compose up\nbad file\n\n$ bun install\nno lock\n</failed-preparation-n1>",
+    );
+  });
+
+  // 調査は、ファイルを変えない。
+  test.each([
+    ["change", "リポジトリのファイルのせいなら直し"],
+    ["investigation", "確かめられなかったことがあれば、報告に書いて"],
+  ] as const)("tells what to do about it in a run for %s", (work, advice) => {
+    const failed = [{ command: "bun install", output: "no lock" }];
+
+    expect(withFailedPreparation("Go on.", failed, nonce, work)).toContain(
+      advice,
     );
   });
 });

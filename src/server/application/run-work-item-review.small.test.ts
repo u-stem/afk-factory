@@ -847,7 +847,7 @@ function setUp(options: Options = {}) {
       return {
         ok: true,
         place: { kind: "sandbox", name: `afk-${id}` },
-        made: options.sandboxKept !== true,
+        needsSetup: options.sandboxKept !== true,
         markPrepared: () => {},
       };
     },

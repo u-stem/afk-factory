@@ -949,7 +949,7 @@ function setUp(options: Options = {}) {
       return {
         ok: true,
         place: { kind: "sandbox", name: "afk-run-1" },
-        made: true,
+        needsSetup: true,
         markPrepared: () => prepareOrder.push("prepared"),
       };
     },

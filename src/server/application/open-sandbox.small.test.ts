@@ -149,7 +149,7 @@ describe("createOpenSandbox making a sandbox", () => {
     expect(opened).toMatchObject({
       ok: true,
       place: { kind: "sandbox", name: OWN },
-      made: true,
+      needsSetup: true,
     });
     expect(calls).toEqual([
       `remove ${OWN}`,
@@ -184,7 +184,7 @@ describe("createOpenSandbox making a sandbox", () => {
   test("makes one when none is left to reuse", async () => {
     const { opened } = await open({ mode: "reuse" });
 
-    expect(opened).toMatchObject({ ok: true, made: true });
+    expect(opened).toMatchObject({ ok: true, needsSetup: true });
   });
 
   test.each([
@@ -244,7 +244,7 @@ describe("createOpenSandbox with a sandbox that is left", () => {
       expect(opened).toMatchObject({
         ok: true,
         place: { kind: "sandbox", name: OWN },
-        made: false,
+        needsSetup: false,
       });
       expect(calls).toEqual([`stop ${OWN}`, `start ${OWN}`]);
     },
@@ -257,9 +257,23 @@ describe("createOpenSandbox with a sandbox that is left", () => {
       unprepared: true,
     });
 
-    expect([opened.ok && opened.made, calls[0]]).toEqual([
+    expect([opened.ok && opened.needsSetup, calls[0]]).toEqual([
       true,
       `remove ${OWN}`,
+    ]);
+  });
+
+  // 会話の記録が中にあるので、作り直せない。準備のコマンドだけを、もう1度流させる。
+  test("keeps the left one for a session, and asks for the setup that did not end", async () => {
+    const { opened, calls } = await open({
+      mode: "resume",
+      existing: [OWN],
+      unprepared: true,
+    });
+
+    expect([opened.ok && opened.needsSetup, calls]).toEqual([
+      true,
+      [`stop ${OWN}`, `start ${OWN}`],
     ]);
   });
 
@@ -273,7 +287,7 @@ describe("createOpenSandbox with a sandbox that is left", () => {
     expect(opened).toMatchObject({
       ok: true,
       place: { kind: "sandbox", name: OWNERS },
-      made: false,
+      needsSetup: false,
     });
     expect(calls).toEqual([
       "folder run-2",
