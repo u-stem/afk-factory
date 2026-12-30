@@ -956,6 +956,26 @@ describe("a repository that was planted in the worktree", () => {
     ]).toEqual([true, false]);
   });
 
+  // 途中で止まったマージは、この形になる。
+  test("stays in the patch without running anything while it is in conflict", async () => {
+    const { path, sha, ran } = await planted();
+    const [base = "", ours = "", theirs = ""] = ["a", "b", "c"].map((digit) => {
+      const link = `160000,${digit.repeat(40)},sub`;
+      gitOk(["update-index", "--cacheinfo", link], path);
+      return gitOk(["write-tree"], path).trim();
+    });
+    gitOk(["read-tree", ours], path);
+    gitOk(["read-tree", "-m", base, ours, theirs], path);
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect([
+      readFileSync(patch, "utf8").includes("Subproject commit"),
+      ran(),
+    ]).toEqual([true, false]);
+  });
+
   test("can be moved away and replaced with a link", async () => {
     const { path, sha } = await planted();
     mkdirSync(join(path, "real"));
@@ -983,9 +1003,9 @@ describe("a repository that was planted in the worktree", () => {
     expect(readFileSync(patch, "utf8")).toBe("");
   });
 
-  async function ignored() {
+  async function ignored(pattern = "vendor/") {
     const path = await worktreeAt(
-      commitToOrigin({ ".gitignore": "vendor/\n", "README.md": "hello\n" }),
+      commitToOrigin({ ".gitignore": `${pattern}\n`, "README.md": "hello\n" }),
     );
     const inner = join(path, "vendor", "lib");
     mkdirSync(inner, { recursive: true });
@@ -1017,15 +1037,18 @@ describe("a repository that was planted in the worktree", () => {
     expect(readFileSync(patch, "utf8")).toContain(`+Subproject commit ${next}`);
   });
 
-  test("can sit behind a folder that became a link", async () => {
-    const { path, sha } = await ignored();
+  test.each([
+    ["a link", "vendor/"],
+    ["an ignored link", "vendor"],
+  ])("can sit behind a folder that became %s", async (_what, pattern) => {
+    const { path, sha } = await ignored(pattern);
     renameSync(join(path, "vendor"), join(path, "real"));
     symlinkSync("real", join(path, "vendor"));
     const patch = join(folder, "changes.patch");
 
     await workspace().writePatch(path, sha, patch);
 
-    expect(readFileSync(patch, "utf8")).toContain("new file mode 120000");
+    expect(readFileSync(patch, "utf8")).toContain("rename to real/lib");
   });
 
   test("still counts as a change", async () => {

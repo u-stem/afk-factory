@@ -17,6 +17,7 @@
 - `.afktory/config.json` のコマンドは、あなたの Mac の上で動きます
   - `setup`、`checks`、`mutation`、`recording` のコマンドです
     - `requires` に `docker` があるリポジトリでは、VM の中で動きます
+    - `requires` に `confinement` があるリポジトリでは、囲いの中で動きます
   - 動くのは、あなたのユーザーとしてです
   - `scheduledChecks` のコマンドは、あなたが認めたものだけが動きます（[scheduled-checks.md](./scheduled-checks.md)）
 - `.mcp.json` の MCP サーバーは、エージェントに渡ります
