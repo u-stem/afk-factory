@@ -266,6 +266,11 @@ describe("recordScreen", () => {
       { result: new RunFailure("time_exceeded", "used up") },
       "time_short",
     ],
+    [
+      "lost its sandbox",
+      { result: new RunFailure("sandbox_failed", "no daemon") },
+      "command_failed",
+    ],
     ["wrote no video", { video: null }, "no_video"],
     ["wrote an empty video", { video: 0 }, "no_video"],
     ["wrote a large video", { video: 50 * 1024 * 1024 + 1 }, "too_large"],

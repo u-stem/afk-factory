@@ -1635,6 +1635,8 @@ export const runSandboxes = sqliteTable("run_sandboxes", {
   runId: text("run_id").primaryKey(),
   // VM を作り始めた時刻。UTC のミリ秒。DB の既定値は付けない。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // 準備のコマンドまで終えた時刻。UTC のミリ秒。NULL は、作る途中か、準備の途中であること。
+  preparedAt: integer("prepared_at", { mode: "timestamp_ms" }),
 });
 
 // ファクトリーが足した、再発防止(繰り返す失敗を直すタスク)の元になった失敗。再発防止のタスク1つにつき1行で、タスクと同じトランザクションで足す。

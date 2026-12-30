@@ -100,7 +100,11 @@ export function createShellCommandRunner(options: {
       const limits = { timeoutMs, signal };
       const outcome = await runAt(place, cwd, command, env, limits);
       if (outcome === "not_started") {
-        return { ok: false, output: "command could not start" };
+        const failed = { ok: false, output: "command could not start" };
+        // VM へ入る口は、いつも `sbx` である。起動できないのは、流すコマンドのせいではない。
+        return place.kind === "sandbox"
+          ? { ...failed, sandboxFailed: true }
+          : failed;
       }
       if (outcome === "stopped") {
         if (signal.aborted) return { ok: false, output: "command was stopped" };

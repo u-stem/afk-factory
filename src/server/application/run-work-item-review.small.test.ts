@@ -2583,31 +2583,38 @@ describe("a review that only reads", () => {
     expect(world.latest().failureKind).toBe("no_result");
   });
 
-  test("keeps the text of the read as the report when the report call used up the budget", async () => {
-    const world = setUp({
-      ...readOnly,
-      outcomes: [
-        completed(null, "the read"),
-        {
-          kind: "budget_exceeded",
-          sessionId: "session-1",
-          totalCostUsd: 20,
-          detail: "over",
-          durationMs: 1,
-          rateLimit: null,
-        },
-      ],
-    });
+  test.each([
+    ["budget_exceeded", "the report call used up the budget"],
+    ["sandbox_failed", "the sandbox failed during the report call"],
+  ] as const)(
+    "keeps the text of the read as the report when the report call ends with %s",
+    async (kind, note) => {
+      const world = setUp({
+        ...readOnly,
+        outcomes: [
+          completed(null, "the read"),
+          {
+            kind,
+            sessionId: "session-1",
+            totalCostUsd: 20,
+            detail: "over",
+            durationMs: 1,
+            rateLimit: null,
+          },
+        ],
+      });
 
-    await world.start();
+      await world.start();
 
-    expect([world.latest().reviewReport, world.latest().failureDetail]).toEqual(
-      [
+      expect([
+        world.latest().reviewReport,
+        world.latest().failureDetail,
+      ]).toEqual([
         expect.objectContaining({ unstructured: true, summary: "the read" }),
-        "the report call used up the budget; the text of the review is the report",
-      ],
-    );
-  });
+        `${note}; the text of the review is the report`,
+      ]);
+    },
+  );
 
   test("does not keep the text as the report when the report call threw an error that is not a failure of the run", async () => {
     const world = setUp({

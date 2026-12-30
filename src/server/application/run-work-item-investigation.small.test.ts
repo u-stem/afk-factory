@@ -215,7 +215,12 @@ function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
 }
 
 function stopped(
-  kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+  kind:
+    | "budget_exceeded"
+    | "timed_out"
+    | "error"
+    | "sandbox_failed"
+    | "usage_limited",
 ): AgentOutcome {
   return {
     kind,
@@ -2121,6 +2126,7 @@ describe("an investigation", () => {
       ["budget_exceeded", "the report call used up the budget"],
       ["timed_out", "the report call used up the time limit"],
       ["error", "the report call failed"],
+      ["sandbox_failed", "the sandbox failed during the report call"],
     ] as const)(
       "records on the run that the report call ended with %s",
       async (kind, note) => {

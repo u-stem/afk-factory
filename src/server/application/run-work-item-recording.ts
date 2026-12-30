@@ -112,6 +112,10 @@ async function runInTime(
     if (error instanceof RunFailure && error.kind === "time_exceeded") {
       return "time_short";
     }
+    // VM が使えなくなっても、この後は VM を使わないので、PR を作る。
+    if (error instanceof RunFailure && error.kind === "sandbox_failed") {
+      return "command_failed";
+    }
     throw error;
   }
 }
