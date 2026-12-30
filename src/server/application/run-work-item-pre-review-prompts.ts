@@ -18,6 +18,7 @@ import {
   acceptanceCriteriaLines,
   constraintLines,
   REVIEW_COPIES_LINE,
+  REVIEW_DOCUMENTED_TEXT_LINE,
   REVIEW_GENERAL_LINE,
   REVIEW_NO_TASTE_SENTENCE,
   REVIEW_REMEMBER_LINE,
@@ -270,6 +271,7 @@ function usualReader(nonce: string, input: ReaderInput): ReaderText {
       REVIEW_COPIES_LINE,
       REVIEW_SAME_KIND_LINE,
       REVIEW_WAIT_REASONS_LINE,
+      REVIEW_DOCUMENTED_TEXT_LINE,
     ],
   };
 }
