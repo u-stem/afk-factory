@@ -434,6 +434,43 @@ test("a command that changed waits until the user approves the new one", async (
   await expect(heading(page, "決済の API との契約")).toBeFocused();
 });
 
+test("characters that cannot be seen are shown wherever a command is approved", async ({
+  factory,
+  page,
+}) => {
+  // 前と今の違いを、幅のない文字だけにする。
+  await rewriteList(page, (items) =>
+    items.map((item) =>
+      item.registration === null || item.setting === null
+        ? item
+        : {
+            ...item,
+            registration: { ...item.registration, run: "bun\u{200b} audit" },
+            setting: { ...item.setting, approvedCommand: "bun audit" },
+          },
+    ),
+  );
+  await openCheck(page, factory.url, "決済の API との契約");
+
+  await expect(
+    page.getByRole("group", { name: "前回承認したコマンド" }),
+  ).toHaveText("−bun audit");
+  await expect(page.getByRole("group", { name: "新しいコマンド" })).toHaveText(
+    "+bunU+200B audit",
+  );
+  await expect(
+    page.getByRole("region", { name: "実行するコマンド" }),
+  ).toHaveText("bunU+200B audit");
+
+  await openCheck(page, factory.url, "依存の脆弱性");
+  await action(page, "設定").click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "点検の設定" })
+      .getByRole("region", { name: "実行するコマンド" }),
+  ).toHaveText("bunU+200B audit");
+});
+
 test("a refused save keeps the dialog and what was typed, and tells why", async ({
   factory,
   page,
