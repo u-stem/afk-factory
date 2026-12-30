@@ -2,6 +2,7 @@ import { AnimatePresence, m } from "motion/react";
 
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { APP_NAME } from "@/shared/app-name";
 
 /**
  * サイドバーの上端の行で、アプリの名前と、その下に添える動いているサーバーの版を並べた中身。
@@ -33,7 +34,7 @@ export function BrandLabel({
           serverVersion !== null && "block truncate",
         )}
       >
-        AFK Factory
+        {APP_NAME}
       </span>
       <AnimatePresence initial={false}>
         {serverVersion !== null && (

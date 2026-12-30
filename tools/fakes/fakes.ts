@@ -148,8 +148,13 @@ function bunScript(script: string, leading: readonly string[]): string {
   return ["#!/bin/sh", `exec ${words.join(" ")} "$@"`, ""].join("\n");
 }
 
+// GitHub のアカウントの公開用のメールアドレスの、終わりの形。コミットの署名(`COMMIT_TRAILER`)が含む。
+// シェルの特別な文字(`>`)を含むので、引用符で囲んで書く。
+const PUBLIC_ADDRESS_END = '"@users.noreply.github.com>"';
+
 // git の包み。GitHub の URL を一時フォルダの origin に置き換え、本物の git を動かす。
 // 置き換えられない形で github.com を含む引数があれば、本物の GitHub に出ないよう、git を動かさずに 2 で終わる。
+// 署名のメールアドレスだけは、除いてから見る。コミットのメッセージの中の名前で、向き先にはならないため。
 // 利用者の git の設定(`~/.gitconfig` とシステムの設定)は読ませず、偽物の設定を読ませる。
 // 引数を作り直すのは、`for` が元の引数を先に読み切ることを使う、POSIX のシェルの書き方。
 function gitScript(realGit: string, fakes: Fakes): string {
@@ -164,6 +169,12 @@ function gitScript(realGit: string, fakes: Fakes): string {
     "    https://github.com/*/*.git)",
     `      arg=${shellQuote(`file://${fakes.origins}/`)}"\${arg#https://github.com/}"`,
     "      ;;",
+    "  esac",
+    '  rest="$arg"',
+    `  while case "$rest" in *${PUBLIC_ADDRESS_END}*) true ;; *) false ;; esac; do`,
+    `    rest="\${rest%%${PUBLIC_ADDRESS_END}*}\${rest#*${PUBLIC_ADDRESS_END}}"`,
+    "  done",
+    '  case "$rest" in',
     "    *github.com*)",
     `      echo "fake git wrapper: refusing an argument that reaches GitHub: $arg" >&2`,
     "      exit 2",

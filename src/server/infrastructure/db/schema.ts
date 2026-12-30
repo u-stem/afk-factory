@@ -285,7 +285,7 @@ export const runs = sqliteTable(
     // 値は domain が決め、CHECK を付けず、読み戻すときに infrastructure で弾く(docs/development/database.md の「列と制約の決まり」)。
     pattern: text("pattern"),
     // 実行のコミットに付ける署名。実行を足すときの設定(`factory_settings.commit_signature`)の値で、複数行になりうる。
-    // 前の実行からは写さず、実行の間に設定が変わっても動かさない。この列を足す前の実行は NULL で、domain が既定の行(`COMMIT_TRAILER`)を使ったものとして読む(`commitSignatureOf`)。
+    // 前の実行からは写さず、実行の間に設定が変わっても動かさない。この列を足す前の実行は NULL で、domain が前の名前の行(`UNRECORDED_COMMIT_TRAILER`)を使ったものとして読む(`commitSignatureOf`)。
     commitSignature: text("commit_signature"),
     // 「録画を残す」の入切。着手のときに、タスクの値(`work_items.recording`)から写し、タスクの値が変わっても動かさない。
     // 続きの実行と、文書のやり直しの実行と、修正の実行は、元の実行から写す。
@@ -1880,7 +1880,7 @@ export const factorySettings = sqliteTable("factory_settings", {
   textModel: text("text_model"),
   readinessModel: text("readiness_model"),
   // コミットの署名。整えた後の値で、複数行になりうる。決まりは domain が持ち(`commit-signature.ts`)、CHECK を付けない。
-  // 既定値を DB に持たせるのは、`keepAwake` と同じ理由。domain の `COMMIT_TRAILER` と揃える。
+  // DB の既定値は、この列を足す前からある行に入れた値で、製品の前の名前のままである。新しい行は、いつも全部の値を書くので、使われない。
   commitSignature: text("commit_signature")
     .notNull()
     .default("Co-Authored-By: afk-factory <noreply@afk-factory.invalid>"),

@@ -29,6 +29,7 @@ import type {
   RunContext,
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { DesignMockup } from "@/server/domain/design-mockup";
 import type { DesignRefutation } from "@/server/domain/design-refutation";
@@ -67,8 +68,7 @@ export const BASE = "c".repeat(40);
 /** 検証したコミット。 */
 export const HEAD = "b".repeat(40);
 const WORKTREE = "/data/runs/run-1/worktree";
-export const TRAILER =
-  "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
+export const TRAILER = COMMIT_TRAILER;
 
 // テストが使わない ports の穴。呼ばれたら、そのことを知らせて失敗する。
 const unused = (): never => {
@@ -741,6 +741,7 @@ function runAt(now: Date): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    commitSignature: TRAILER,
   };
 }
 

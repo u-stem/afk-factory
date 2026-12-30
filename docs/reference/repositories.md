@@ -35,7 +35,7 @@
 
 ### テンプレートから作る
 
-AFK Factory には、拡張リポジトリのテンプレートが `templates/product-extension/` にあります。
+afktory には、拡張リポジトリのテンプレートが `templates/product-extension/` にあります。
 設定の画面の「新しく作る」で、テンプレートを写した非公開のリポジトリを作って、プロダクトに結べます。
 
 - 設定の画面の「拡張リポジトリ」の欄の右にある「新しく作る」を押します
@@ -53,7 +53,7 @@ AFK Factory には、拡張リポジトリのテンプレートが `templates/pr
       - 設定は、[setup.md](./setup.md) の「必要なもの」にあります
       - メールアドレスを隠す設定を使うときの書き方も、そこにあります
     - コミットの末尾に、ファクトリーが関わったことを示す署名が付きます
-      - 既定は `Co-Authored-By: afk-factory <noreply@afk-factory.invalid>` です
+      - 既定は `Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>` です
       - 署名の設定を変えていれば、作る時点の設定の文が付きます
       - 詳しくは、下の「コミットの署名」にあります
   - 作ったリポジトリを、プロダクトに結びます
@@ -81,18 +81,18 @@ AFK Factory には、拡張リポジトリのテンプレートが `templates/pr
   - あなたの git の `user.name` と `user.email` が、ないか、使えない形です
   - [setup.md](./setup.md) の「必要なもの」のとおりに設定してから、もう一度作ってください
 - ファクトリーのテンプレートのファイルを読めないときは、何も作らずに、そのことを知らせます
-  - AFK Factory のフォルダの `templates/product-extension/` に、足りないか、余分なファイルがあります
+  - afktory のフォルダの `templates/product-extension/` に、足りないか、余分なファイルがあります
 - 作れたか分からないときは、そのことを知らせます
   - GitHub でリポジトリを確かめてください
   - できていれば、同じ名前では作れません
   - 欄の一覧の「再読み込み」を押してから、そのリポジトリを選んでください
 
 自分で作るときや、すでにあるリポジトリを使うときは、次のコマンドで、テンプレートを写した非公開のリポジトリを作れます。
-AFK Factory のフォルダの外で流してください。
+afktory のフォルダの外で流してください。
 
 ```bash
 gh repo create my-product-extension --private --clone
-cp -R <AFK Factory のフォルダ>/templates/product-extension/. my-product-extension/
+cp -R <afktory のフォルダ>/templates/product-extension/. my-product-extension/
 git -C my-product-extension add .
 git -C my-product-extension commit -m "chore: add the extension layout"
 git -C my-product-extension push -u origin HEAD
@@ -213,7 +213,7 @@ git -C my-product-extension push -u origin HEAD
 | `afk-review-interface.md`  | 「連携先の開発者」の立場でレビューするとき             | あり |
 | `afk-review-operation.md`  | 「運用する人」の立場でレビューするとき                 | あり |
 
-- 同梱のものは、AFK Factory のリポジトリにあります
+- 同梱のものは、afktory のリポジトリにあります
   - 場所は `src/server/infrastructure/agent/factory-stage/methods/` です
   - 写してから直すと、書き方が分かります
     - 先頭の「理由:」のコメントは、残しても、エージェントに渡らず、字数にも数えません
@@ -228,7 +228,7 @@ git -C my-product-extension push -u origin HEAD
   - 検証が通らなかったときの直し、レビューの指摘の直し、PR の修正には渡しません
   - 直しにも効かせたい決まりは、作業するリポジトリの指示か、拡張リポジトリの `instructions.md` に書きます
 - レビューのファイルは、PR を作る前のレビューと、PR のレビューの両方で使います
-  - どの立場で読むかは、AFK Factory が選びます
+  - どの立場で読むかは、afktory が選びます
   - 指摘の印の決まりと、挙げてよい指摘の範囲は、変わりません
   - 影響を受ける場所をすべて挙げる決まりは、`afk-review-impact.md` を置いても残ります
     - このファイルには、そのリポジトリで影響が出やすい場所の探し方を書きます
@@ -677,7 +677,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 ファクトリーが関わったコミットの末尾には、決まった文が付きます。
 この文を、署名と呼びます。
 
-- 既定は `Co-Authored-By: afk-factory <noreply@afk-factory.invalid>` の1行です
+- 既定は `Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>` の1行です
 - 署名は設定で変えられ、複数行にもできます
   - 設定の画面の「作業」のページ（`/settings/work`）の「コミットの署名」で変えます
   - 欄を直すと出る「保存」を押すと、保存します

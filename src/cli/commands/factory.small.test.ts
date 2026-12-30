@@ -37,7 +37,7 @@ describe("afkctl status", () => {
     });
 
     expect(result.stdout.split("\n")).toEqual([
-      "  AFK Factory  v0.2.0",
+      "  afktory  v0.2.0",
       "",
       "  休んでいます  自動進行が無効のため着手されません",
       "",
@@ -55,7 +55,7 @@ describe("afkctl status", () => {
       "GET /api/factory": json(older),
     });
 
-    expect(result.stdout.split("\n")[0]).toBe("  AFK Factory");
+    expect(result.stdout.split("\n")[0]).toBe("  afktory");
   });
 
   test("shows the name alone for a server that does not send the number of an item", async () => {

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { workItemRef } from "@/server/domain/work-item-ref";
@@ -84,19 +85,19 @@ export function issueClosingNoticeText(
     case "no_change_needed":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue のタスク ${workItemRef(workItemNumber)} を変更不要として完了にしました。`,
+        `${APP_NAME} がこの Issue のタスク ${workItemRef(workItemNumber)} を変更不要として完了にしました。`,
         "エージェントがすでに解消済みで変更は不要と結論したためです。この Issue を閉じました。",
       ].join("\n");
     case "children_done":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue のタスク ${workItemRef(workItemNumber)} を完了にしました。`,
+        `${APP_NAME} がこの Issue のタスク ${workItemRef(workItemNumber)} を完了にしました。`,
         "タスクを分けたサブタスクが、すべて完了したためです。この Issue を閉じました。",
       ].join("\n");
     case "left_open_after_merge":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue のタスク ${workItemRef(workItemNumber)} を、PR のマージで完了にしました。`,
+        `${APP_NAME} がこの Issue のタスク ${workItemRef(workItemNumber)} を、PR のマージで完了にしました。`,
         "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
       ].join("\n");
   }

@@ -4,6 +4,7 @@ import { createApproveGateDocument } from "@/server/application/approve-gate-doc
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
+import { TRAILER } from "@/server/application/run-work-item-context.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import type { DesignDraft } from "@/server/domain/design";
@@ -370,6 +371,7 @@ function world(setup: Setup = {}) {
       repository: "acme/web",
       branch: "feature/afk-1",
       startedAt: AT,
+      commitSignature: TRAILER,
       extensionRepository: null,
       extensionSha: null,
       pattern: patternOf(item),
@@ -410,6 +412,7 @@ function world(setup: Setup = {}) {
       repository: "acme/web",
       branch: "feature/afk-child",
       startedAt: AT,
+      commitSignature: TRAILER,
       extensionRepository: null,
       extensionSha: null,
       pattern: "implementation",

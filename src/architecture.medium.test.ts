@@ -250,6 +250,24 @@ function callsApiDirectly(source: string): boolean {
   );
 }
 
+// アプリの名前を書いてよいファイル。サーバーは `shared` を import できないので、2つある。
+const APP_NAME_FILES = new Set([
+  "shared/app-name.ts",
+  "server/domain/app-name.ts",
+]);
+
+// テストは、期待する文に名前を書いてよい。
+const NAMED_SOURCE_FILE = /^(?!.*\.test(?:-support)?\.).*\.tsx?$/;
+
+// 署名のメールアドレスの中の、GitHub のアカウントの名前は、アプリの名前と数えない。
+const APP_NAME_LITERAL = /(?<!\+)\bafktory\b/;
+
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
+
+function writesAppName(source: string): boolean {
+  return APP_NAME_LITERAL.test(source.replaceAll(COMMENT, ""));
+}
+
 // 読む文の大きさ(13px から 16px)を直に書いたクラス。名前のある大きさを使わないと、スマホの幅で大きくならない。
 // 印の中の文字(12px 以下)と、スマホだけの部品の 17px は、幅で変わらないので、直に書いてよい。
 const FIXED_READING_SIZE = /\btext-\[(?:12\.5|13|14|15|16)px\]/g;
@@ -269,6 +287,24 @@ describe("findFixedReadingSizes", () => {
     expect(
       findFixedReadingSizes('"text-note text-sm text-[11px] text-[17px]"'),
     ).toEqual([]);
+  });
+});
+
+describe("writesAppName", () => {
+  test.each([
+    'const title = "afktory のセットアップ";',
+    "<p>\n  afktory {serverVersion}\n</p>",
+  ])("finds the name in %j", (source) => {
+    expect(writesAppName(source)).toBe(true);
+  });
+
+  test.each([
+    "// afktory の画面。",
+    "/** afktory の画面。 */",
+    'const email = "1+afktory@users.noreply.github.com";',
+    "`${APP_NAME} のセットアップ`",
+  ])("ignores %j", (source) => {
+    expect(writesAppName(source)).toBe(false);
   });
 });
 
@@ -560,6 +596,20 @@ describe("repository", () => {
       for (const size of findFixedReadingSizes(source)) {
         offenders.push(
           `${path}: use a size with a name instead of ${size}, such as text-note or text-read (src/client/styles/globals.css); a size written by hand stays small on a phone`,
+        );
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the name of the app is written only in APP_NAME", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!NAMED_SOURCE_FILE.test(path) || APP_NAME_FILES.has(path)) continue;
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      if (writesAppName(source)) {
+        offenders.push(
+          `${path}: use APP_NAME (src/shared/app-name.ts, or src/server/domain/app-name.ts in the server) instead of the name itself`,
         );
       }
     }

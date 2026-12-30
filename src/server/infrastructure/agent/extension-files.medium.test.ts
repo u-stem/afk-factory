@@ -1683,7 +1683,8 @@ describe("createExtensionStore", () => {
         deny: ["Bash(git push:*)", "Bash(gh:*)"],
       },
       attribution: {
-        commit: "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+        commit:
+          "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
         pr: "",
       },
       disableSkillShellExecution: true,

@@ -31,8 +31,8 @@ const SAMPLE_TEXT =
 // 項目の名前。
 const LABEL = "通知";
 
-const CURRENT = "AFK Factory のアイコンで出ます";
-const CURRENT_DONE = "AFK Factory のアイコンで出るようにしました";
+const CURRENT = `${NOTICE_TITLE} のアイコンで出ます`;
+const CURRENT_DONE = `${NOTICE_TITLE} のアイコンで出るようにしました`;
 const FALLBACK = "スクリプトエディタのアイコンで出ます";
 
 // 今までの通知のままであることを伝える行。
@@ -57,7 +57,7 @@ async function setUp(
 ): Promise<Outcome> {
   const { host } = deps;
   prompter.line(
-    "  更新に失敗して止まったときの通知を、AFK Factory のアイコンで出します。",
+    `  更新に失敗して止まったときの通知を、${NOTICE_TITLE} のアイコンで出します。`,
   );
   prompter.line(
     "  小さなアプリを作り、macOS が画面の右上で、通知の許可を求めます。",
@@ -103,7 +103,7 @@ async function setUp(
       text: "見本の通知が見えなかったので、設定を終えていません",
       next: [
         UNCHANGED,
-        "システム設定 → 通知 → AFK Factory で、通知を許可してください。",
+        `システム設定 → 通知 → ${NOTICE_TITLE} で、通知を許可してください。`,
         "許可したら、次を、もう一度実行してください。",
         { command: "afkctl setup" },
       ],
@@ -157,7 +157,7 @@ async function keepUpToDate(
 /**
  * 通知を確かめる。`check` でなければ、必要なら、設定する。
  *
- * 更新に失敗して止まったときの通知を、AFK Factory のアイコンのアプリで出す設定である。
+ * 更新に失敗して止まったときの通知を、ファクトリーのアイコンのアプリで出す設定である。
  * どちらの通知でも、知らせは届くので、この項目は、決して要対応にしない。
  *
  * - macOS でなければ、対象外にする
@@ -209,8 +209,8 @@ async function outcomeOfNotifier(
         text: FALLBACK,
         next: [
           options.check
-            ? "AFK Factory のアイコンに変えるには、次を実行してください。"
-            : "AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+            ? `${NOTICE_TITLE} のアイコンに変えるには、次を実行してください。`
+            : `${NOTICE_TITLE} のアイコンに変えるには、ターミナルで、次を実行してください。`,
           { command: "afkctl setup" },
         ],
       };

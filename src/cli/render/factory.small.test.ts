@@ -60,7 +60,7 @@ const CI_REVIEW = {
 describe("renderStatus", () => {
   test("names the factory and its version first", () => {
     expect(render(withAutoRun({})).slice(0, 2)).toEqual([
-      "  AFK Factory  v0.2.0",
+      "  afktory  v0.2.0",
       "",
     ]);
   });
@@ -73,7 +73,7 @@ describe("renderStatus", () => {
       },
     });
 
-    expect(render(state)[0]).toBe("  AFK Factory  cb88c21");
+    expect(render(state)[0]).toBe("  afktory  cb88c21");
   });
 
   test("names only the factory when the version has an unexpected shape", () => {
@@ -81,20 +81,20 @@ describe("renderStatus", () => {
       version: { tag: "<script>", commit: "not a commit" },
     });
 
-    expect(render(state)[0]).toBe("  AFK Factory");
+    expect(render(state)[0]).toBe("  afktory");
   });
 
   test("names only the factory when the version is not known", () => {
     const state = withAutoRun({ version: { tag: null, commit: null } });
 
-    expect(render(state)[0]).toBe("  AFK Factory");
+    expect(render(state)[0]).toBe("  afktory");
   });
 
   test("dims the version and makes the name bold when color is on", () => {
     const [first] = render(factory(), { ...PLAIN, style: createStyle(true) });
 
     expect(first).toBe(
-      "  \u001b[1mAFK Factory\u001b[22m  \u001b[2mv0.2.0\u001b[22m",
+      "  \u001b[1mafktory\u001b[22m  \u001b[2mv0.2.0\u001b[22m",
     );
   });
 

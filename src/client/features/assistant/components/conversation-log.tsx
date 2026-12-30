@@ -8,6 +8,7 @@ import {
   retryableOf,
 } from "@/client/features/assistant/lib/conversation";
 import { suggestedQuestions } from "@/client/features/assistant/lib/suggestions";
+import { APP_NAME } from "@/shared/app-name";
 
 // 何も聞いていないときの中身。入力欄の近くに置く。
 function Suggestions({
@@ -20,7 +21,7 @@ function Suggestions({
   return (
     <div className="mt-auto flex flex-col items-start gap-2">
       <p className="mb-1 text-sm text-pretty text-muted-foreground">
-        <Phrases text="AFK Factory の使い方と、今の状況を聞けます。" />
+        <Phrases text={`${APP_NAME} の使い方と、今の状況を聞けます。`} />
       </p>
       {suggestedQuestions(path).map((question) => (
         <Button

@@ -920,7 +920,7 @@ describe("composeReviewBody", () => {
         `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:post-1 -->`,
         "## ✅ 指摘はありません",
         "The change is small.",
-        `<sub>AFK Factory による自動レビュー ・ コードを動かして確認 ・ 対象 ${SHA}</sub>`,
+        `<sub>afktory による自動レビュー ・ コードを動かして確認 ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
   });
@@ -961,7 +961,7 @@ describe("composeReviewBody", () => {
         "### 行コメントのほかの指摘",
         "**[NITS]** T\n`a.ts`\n\nB",
         "<details>\n<summary>レビュー全体で確認したこと</summary>\n\n- C\n- D\n\n</details>",
-        `<sub>AFK Factory による自動レビュー ・ 対象 ${SHA}</sub>`,
+        `<sub>afktory による自動レビュー ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
   });

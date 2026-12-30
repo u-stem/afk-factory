@@ -50,6 +50,7 @@ import type {
   WorkItemList,
   WorkItemReadiness,
 } from "@/shared/api-types";
+import { APP_NAME } from "@/shared/app-name";
 import {
   noBody,
   type NoExtraStatus,
@@ -439,7 +440,7 @@ const SLOW_ACTIONS: ReadonlySet<ItemAction> = new Set([
 // サーバーがアクセスキーを断った。多くは、サーバーと違う置き場の鍵を読んでいる。鍵の値は、書かない。
 function unauthorized(base: string, keyPath: string | undefined): Error {
   return failure(
-    `AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、${base}）。`,
+    `${APP_NAME} がアクセスキーを受け付けませんでした（HTTP 401、${base}）。`,
     [
       ...(keyPath === undefined ? [] : [`読んだ鍵のファイル: ${keyPath}`]),
       "サーバーと XDG_DATA_HOME が違うと、別のファイルを読みます。サーバーを起こした環境と、値を揃えてください。",
@@ -452,7 +453,7 @@ function unauthorized(base: string, keyPath: string | undefined): Error {
 function unexpected(status: number, base: string): Error {
   if (status === 403) {
     return failure(
-      "AFK Factory が要求を拒否しました（HTTP 403）。",
+      `${APP_NAME} が要求を拒否しました（HTTP 403）。`,
       `接続先は 127.0.0.1 か localhost にしてください。今の接続先: ${base}`,
     );
   }
@@ -463,7 +464,7 @@ function unexpected(status: number, base: string): Error {
     );
   }
   return failure(
-    `AFK Factory が想定外の応答を返しました（HTTP ${status}）。`,
+    `${APP_NAME} が想定外の応答を返しました（HTTP ${status}）。`,
     "git pull の後ならサーバーを再起動してください（bun start）。CLI とサーバーのバージョンが食い違っている可能性があります。",
   );
 }
@@ -566,26 +567,26 @@ function transportFailure(
     const hint =
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
     return fail(
-      `AFK Factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
+      `${APP_NAME} から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
       changes ? `${hint}\n${MAY_HAVE_CHANGED_HINT}` : hint,
     );
   }
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
-      `AFK Factory の接続先が別の宛先へ移そうとしました（${base}）。`,
+      `${APP_NAME} の接続先が別の宛先へ移そうとしました（${base}）。`,
       "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確認してください。",
     );
   }
   // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。
   if (changes && codeOf(error) !== "ECONNREFUSED") {
     return fail(
-      `AFK Factory との接続が、答えの前に切れました（${base}）。`,
+      `${APP_NAME} との接続が、答えの前に切れました（${base}）。`,
       MAY_HAVE_CHANGED_HINT,
     );
   }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
   return fail(
-    `AFK Factory に接続できませんでした（${base}）。`,
+    `${APP_NAME} に接続できませんでした（${base}）。`,
     "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
   );
 }

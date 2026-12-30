@@ -8,8 +8,8 @@ import {
 
 describe("formatDocumentTitle", () => {
   test.each([
-    ["Japanese name", "設定", "設定 - AFK Factory"],
-    ["ASCII name", "Settings", "Settings - AFK Factory"],
+    ["Japanese name", "設定", "設定 - afktory"],
+    ["ASCII name", "Settings", "Settings - afktory"],
   ])(
     "puts the page name before the app name (%s)",
     (_name, pageTitle, expected) => {
@@ -20,7 +20,7 @@ describe("formatDocumentTitle", () => {
 
 describe("documentTitleOf", () => {
   test("names the page when nobody is away", () => {
-    expect(documentTitleOf("設定", false)).toBe("設定 - AFK Factory");
+    expect(documentTitleOf("設定", false)).toBe("設定 - afktory");
   });
 
   test("names the away instead of the page while the veil is shown", () => {
@@ -28,6 +28,6 @@ describe("documentTitleOf", () => {
   });
 
   test("puts the app name after the away", () => {
-    expect(AWAY_DOCUMENT_TITLE).toBe("離席中 - AFK Factory");
+    expect(AWAY_DOCUMENT_TITLE).toBe("離席中 - afktory");
   });
 });

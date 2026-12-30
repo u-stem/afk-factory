@@ -200,7 +200,7 @@ test("a phone that does not allow notifications is told where to allow them", as
 
     await expect(toggle).toBeDisabled();
     await expect(toggle).toHaveAccessibleDescription(
-      /端末の設定の「通知」で AFK Factory を許可してください/,
+      /端末の設定の「通知」で、このアプリを許可してください/,
     );
   } finally {
     await close();

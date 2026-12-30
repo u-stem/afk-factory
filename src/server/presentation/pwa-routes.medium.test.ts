@@ -115,8 +115,8 @@ describe("the manifest", () => {
 
   test("names the app", async () => {
     expect(await readManifest()).toMatchObject({
-      name: "AFK Factory",
-      short_name: "AFK Factory",
+      name: "afktory",
+      short_name: "afktory",
       start_url: "/",
       scope: "/",
       display: "standalone",

@@ -36,7 +36,7 @@ describe("afkctl setup", () => {
 
     expect(result.stdout).toBe(
       [
-        "AFK Factory のセットアップ",
+        "afktory のセットアップ",
         "/Users/example/afk-factory",
         "  [完了]   afkctl      PATH に置きました  /Users/example/.local/bin/afkctl",
         "      リンク先: /Users/example/afk-factory/bin/afkctl",
@@ -99,7 +99,7 @@ describe("afkctl setup", () => {
 
     expect(second.stdout).toBe(
       [
-        "AFK Factory のセットアップ",
+        "afktory のセットアップ",
         "/Users/example/afk-factory",
         "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
         "  [済み]   GitHub      ログインしています  github.com",
@@ -147,7 +147,7 @@ describe("afkctl setup", () => {
     expect([result.code, result.stdout]).toEqual([
       1,
       [
-        "AFK Factory のセットアップ",
+        "afktory のセットアップ",
         "/Users/example/afk-factory",
         "確認だけで、何も変えません",
         "  [要対応] afkctl      PATH にありません",
@@ -473,7 +473,7 @@ describe("afkctl setup in a terminal", () => {
 
     expect(result.stdout).toBe(
       [
-        "  AFK Factory のセットアップ",
+        "  afktory のセットアップ",
         "  ~/afk-factory",
         "",
         "  ✓ afkctl      PATH に置きました  ~/.local/bin/afkctl",
@@ -542,7 +542,7 @@ describe("afkctl setup in a terminal", () => {
     const result = await runInTerminal(["--check"]);
 
     expect(result.stdout.split("\n").slice(0, 4)).toEqual([
-      "  AFK Factory のセットアップ",
+      "  afktory のセットアップ",
       "  ~/afk-factory",
       "  確認だけで、何も変えません",
       "",

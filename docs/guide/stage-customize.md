@@ -45,7 +45,7 @@
     - 直しには渡さないので、直しでも守らせる決まりは、指示のファイルに書きます
   - 例: `afk-design-data.md` は、設計の、データの節の書き方です
   - 例: `afk-review-security.md` は、攻撃する人の立場で見ることです
-  - 置ける名前は、AFK Factory の `docs/reference/repositories.md` にあります
+  - 置ける名前は、afktory の `docs/reference/repositories.md` にあります
 
 ## プロダクトごとに変える
 

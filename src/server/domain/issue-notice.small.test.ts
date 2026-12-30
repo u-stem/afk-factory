@@ -45,7 +45,7 @@ describe("addedNoticeText", () => {
   test("is the marker and three lines", () => {
     expect(addedNoticeText(27).split("\n")).toEqual([
       FACTORY_POST_MARKER,
-      "AFK Factory がこの Issue をタスク AFK-27 として追加しました。",
+      "afktory がこの Issue をタスク AFK-27 として追加しました。",
       "追加した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
       "タスクには自動では反映しません。",
     ]);

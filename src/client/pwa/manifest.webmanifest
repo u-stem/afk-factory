@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "AFK Factory",
-  "short_name": "AFK Factory",
+  "name": "afktory",
+  "short_name": "afktory",
   "description": "席を離れている間に開発が進む、ローカル完結のソフトウェアファクトリー。",
   "lang": "ja",
   "start_url": "/",

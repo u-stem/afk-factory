@@ -62,6 +62,7 @@ import {
   PR_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
@@ -111,7 +112,7 @@ const COMMIT_OBJECT = [
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
 const MERGED = "9".repeat(40);
-const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
+const TRAILER = COMMIT_TRAILER;
 const BRANCH = "feature/afk-12";
 const WORKTREE = "/data/runs/run-1/worktree";
 const PR_URL = "https://github.com/acme/blog/pull/7";
@@ -225,6 +226,7 @@ const REVISION: Run = {
   prUrl: PR_URL,
   originRunId: "run-1",
   baseSha: null,
+  commitSignature: TRAILER,
 };
 
 const NEW_COMMIT_SIGNED = {
