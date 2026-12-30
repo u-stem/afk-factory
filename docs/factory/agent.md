@@ -167,6 +167,9 @@
     - 見る点に、既存の判定や決まりの写しを、元とほかの写しに照らすことと、まとめられる写しを挙げることを足す
       - 観点の中身と理由は、[pipeline.md](./pipeline.md) の「レビューの実行」にある
       - PR 前のレビューと、同じ行を共有する
+    - 見る点に、理由を伝える文が、その理由になるすべての場面に合うかを足す
+      - 観点の中身と理由は、[pipeline.md](./pipeline.md) の「レビューの実行」にある
+      - PR 前のレビューと、同じ行を共有する
     - 漏れを見つけたら、同じ種類のほかの場合もすべて試させる
       - 観点の中身と理由は、[pipeline.md](./pipeline.md) の「レビューの実行」にある
       - PR 前のレビューと、同じ行を共有する
@@ -274,6 +277,8 @@
       - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_GENERAL_LINE` である
       - 写しが揃っているかと、1つにまとめられないかも、見させる
       - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_COPIES_LINE` である
+      - 理由を伝える文が、その理由になるすべての場面に合うかも、見させる
+      - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_REASON_TEXT_LINE` である
       - 漏れを見つけたら、同じ種類のほかの場合もすべて試させる
       - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_SAME_KIND_LINE` である
     - 読み終えた後に、決まった形の報告を、別の起動で頼む
