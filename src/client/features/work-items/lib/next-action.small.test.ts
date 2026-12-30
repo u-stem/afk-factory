@@ -117,6 +117,16 @@ describe("nextActionOf", () => {
       { status: "todo", startBlocker: "repository_not_chosen" },
       "編集する",
     ],
+    [
+      "an item whose VM can not be made",
+      { status: "todo", startBlocker: "docker_not_ready" },
+      "原因を確認",
+    ],
+    [
+      "an item whose VM has no login of Claude",
+      { status: "todo", startBlocker: "docker_login_missing" },
+      "原因を確認",
+    ],
   ] as const)("opens the item for %s", (_, overrides, label) => {
     expect(nextActionOf(item(overrides))).toEqual({
       label,

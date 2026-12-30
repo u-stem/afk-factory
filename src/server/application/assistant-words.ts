@@ -58,6 +58,8 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
   docker_busy: "VM が空くのを待っています",
+  docker_not_ready: "Docker Sandboxes の準備ができていません",
+  docker_login_missing: "VM で使う Claude にログインしていません",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -133,6 +135,10 @@ export const CONTINUATION_WAIT_WORDS: Readonly<
 /** 続きが、リポジトリを使えなくて始まらない間の文。人が直すまで始まらないので、いつ始めるかを言わない。 */
 export const CONTINUATION_DENIED_WORDS =
   "リポジトリを使えないため続きはまだ始めません";
+
+/** 続きが、VM を使う準備が足りなくて始まらない間の文。人が直すまで始まらないので、いつ始めるかを言わない。 */
+export const CONTINUATION_UNPREPARED_WORDS =
+  "VM を使う準備が足りないため続きはまだ始めません";
 
 /** ファクトリーが止まった一時停止を、自分では再開しないときの文。 */
 export const STOP_GAVE_UP_WORDS = "自動では再開しませんでした";

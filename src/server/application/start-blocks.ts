@@ -2,9 +2,10 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
-import type {
-  StartBlocker,
-  StartBlockReason,
+import {
+  isDockerProblem,
+  type StartBlocker,
+  type StartBlockReason,
 } from "@/server/domain/start-blocker";
 
 /**
@@ -65,6 +66,8 @@ const START_WAITS = [
   "repository_busy",
   "pull_request_busy",
   "docker_busy",
+  "docker_not_ready",
+  "docker_login_missing",
 ] as const satisfies readonly StartBlockReason[];
 
 /**
@@ -77,19 +80,21 @@ const START_WAITS = [
  * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
  * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる
  * - `docker_busy`: VM を使う作業が上限(`parallelDockerRuns`)に達していて、VM を使う作業を始めない。リポジトリは問わない。使う作業が上限より減ると外れる
+ * - `docker_not_ready`、`docker_login_missing`: VM を使う準備が足りないので、VM を使う作業を始めない。人が準備を終えると、次の確かめで外れる
  */
 type StartWait = (typeof START_WAITS)[number];
 
 /**
  * 着手できない理由が、待ちの印のものかを答える。
  *
- * レビューのタスクに付く待ちの印は、CI と重なりの待ちだけで、どれも人が何もしなくても外れる。
+ * レビューのタスクに付く待ちの印のうち、CI と重なりの待ちは、人が何もしなくても外れる。
+ * VM を使う準備の不足は、入れない。人が直すまで外れないので、レビューの元の PR を、人の出番から外さないため。
  * 開始日時の待ち(`scheduled`)は、入れない。待てば外れるが、1年近く先のこともあり、その間、レビューの元の PR を人の出番から外さないため。
  *
  * @param blocker 着手できない理由。
  */
 export function isStartWait(blocker: StartBlocker): boolean {
-  return isOneOf(START_WAITS, blocker);
+  return isOneOf(START_WAITS, blocker) && !isDockerProblem(blocker);
 }
 
 /**
@@ -97,7 +102,7 @@ export function isStartWait(blocker: StartBlocker): boolean {
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブタスクのマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`)。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブタスクのマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`)、VM を使う準備の不足(`docker_not_ready`、`docker_login_missing`)。リポジトリを持たない
  *
  * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
  * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印のタスクの確かめを、飛ばすため。

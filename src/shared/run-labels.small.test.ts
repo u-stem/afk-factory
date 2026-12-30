@@ -23,6 +23,7 @@ import {
   confidenceLabelText,
   continuationHoldOf,
   type ContinuationWait,
+  continuationWaitText,
   doneReasonText,
   FAILURE_LABELS,
   hasStallReason,
@@ -1442,6 +1443,18 @@ describe("stallReasonText", () => {
     expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(text);
   });
 
+  test.each([
+    ["docker_not_ready", "Docker Sandboxes の準備ができていません"],
+    ["docker_login_missing", "VM で使う Claude にログインしていません"],
+  ] as const)(
+    "tells what a run that uses Docker lacks: %s",
+    (startBlocker, text) => {
+      expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(
+        text,
+      );
+    },
+  );
+
   test.each(["paused", "awaiting_input"] as const)(
     "tells the wait for another run before the stop of an item that is %s",
     (status) => {
@@ -1748,6 +1761,8 @@ describe("revisionStateOf", () => {
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
     ["docker_busy", "waiting_docker"],
+    ["docker_not_ready", "waiting_docker_setup"],
+    ["docker_login_missing", "waiting_docker_login"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -1883,6 +1898,8 @@ describe("changeRequestWaitText", () => {
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
     ["docker_busy", "waiting_docker"],
+    ["docker_not_ready", "waiting_docker_setup"],
+    ["docker_login_missing", "waiting_docker_login"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -2238,6 +2255,20 @@ describe("an item whose continuation the factory holds", () => {
       expect(
         continuationHoldOf({ startBlocker, continuationWait: "held" }),
       ).toBe("repository_denied");
+    },
+  );
+
+  test.each(["docker_not_ready", "docker_login_missing"] as const)(
+    "yields to the preparation of Docker that is missing (%s)",
+    (startBlocker) => {
+      const hold = continuationHoldOf({
+        startBlocker,
+        continuationWait: "held",
+      });
+
+      expect(hold === null ? null : continuationWaitText(hold)).toBe(
+        "VM を使う準備が足りないため続きはまだ始めません",
+      );
     },
   );
 

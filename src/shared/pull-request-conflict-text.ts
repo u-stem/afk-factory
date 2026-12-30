@@ -121,6 +121,8 @@ const ASKED_TEXTS: Partial<Record<ChangeRequestStop["cause"], string>> = {
   repository_busy: "同じリポジトリの作業が終わったときに始めます。",
   pull_request_busy: "この PR の別の作業が終わったときに始めます。",
   docker_busy: "VM が空いたときに始めます。",
+  docker_not_ready: "Docker Sandboxes の準備ができたときに始めます。",
+  docker_login_missing: "VM で使う Claude にログインしたときに始めます。",
   held: "更新の準備が終わったときに始めます。",
   update_pending: "新しいバージョンへの更新が終わったときに始めます。",
 };

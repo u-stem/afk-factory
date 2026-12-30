@@ -593,12 +593,11 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 VM の中では、Mac の Docker とは別の Docker が動きます。
 
 - 使うには、Docker Sandboxes（`sbx`）が要ります
-  - `brew trust docker/tap` の後に、`brew install docker/tap/sbx` で入れます
-  - `sbx login` で、Docker にログインします
-  - VM で使う Claude にも、一度だけログインします
-    - 空のフォルダで `sbx run claude` を開き、`/login` を打ちます
-    - 終えたら、できた VM を `sbx rm` で消します
-  - 足りないと、実行は「作業を動かす VM を使えなくなりました」で失敗します
+  - Docker と、VM で使う Claude にも、一度ずつログインします
+  - 手順は、[リポジトリの準備](../guide/repositories.md) の「Docker を使う準備」にあります
+  - 足りないと、タスクは着手待ちのままで、足りないものが理由に出ます
+    - 準備を終えると、ひとりでに始まります
+  - ログインの期限が切れると、実行の途中で、ログインの誤りで止まります
 - VM の中で動くものは、次のとおりです
   - `services`、`setup`、`checks`、`mutation`、`recording` のコマンド
   - 作業するエージェント

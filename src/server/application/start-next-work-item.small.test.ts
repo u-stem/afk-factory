@@ -65,7 +65,10 @@ import {
   MAX_AUTO_RESUME_AGE_MS,
   MAX_AUTO_RESUMES_AFTER_STOP,
 } from "@/server/domain/run";
-import type { StartBlockReason } from "@/server/domain/start-blocker";
+import type {
+  DockerProblem,
+  StartBlockReason,
+} from "@/server/domain/start-blocker";
 import type { UpdateRecord } from "@/server/domain/update-run";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type {
@@ -269,6 +272,8 @@ type Options = {
   pullRequests?: Readonly<Record<string, PullRequestTarget>>;
   /** 実行が VM を使うリポジトリ。 */
   dockerRepositories?: readonly string[];
+  /** VM を使う準備の不足。テストが `problem` を書き換えると、次の確かめが、その答えになる。確かめた回数は、結果の `dockerChecks` にある。 */
+  docker?: { problem: DockerProblem | null };
   /** 複製を最新にした後に、VM を使うと分かるリポジトリ。既定のブランチに `requires` が入った直後のとき。 */
   dockerAfterSync?: readonly string[];
   /** もう作ってある VM の大きさ。作業のフォルダを持つ実行の ID ごと。 */
@@ -459,6 +464,8 @@ function setUp(options: Options = {}) {
   const automaticUpdates = { asked: 0 };
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
+  const dockerChecks: (DockerProblem | null)[] = [];
+  const dockerProblem: { known: DockerProblem | null } = { known: null };
   // テストが書き換える、着手の候補。
   const listed = { candidates: options.candidates ?? CANDIDATES };
   const candidateValues = (id: string) => {
@@ -728,6 +735,16 @@ function setUp(options: Options = {}) {
     sandboxes: {
       sharedByOf: (ownerId) => options.sandboxes?.[ownerId] ?? null,
     },
+    docker: {
+      refresh: async () => {
+        dockerProblem.known = options.docker?.problem ?? null;
+        dockerChecks.push(dockerProblem.known);
+      },
+      problem: () => dockerProblem.known,
+      dismiss: () => {
+        dockerProblem.known = null;
+      },
+    },
     products: {
       list: () => [...listedProducts.list],
       findById: (id) => {
@@ -941,6 +958,8 @@ function setUp(options: Options = {}) {
     syncResults,
     configs,
     branchChecks,
+    dockerChecks,
+    dockerProblem,
     blocks,
     added,
     countedKinds,
@@ -8059,6 +8078,35 @@ describe("running several runs at once", () => {
       },
     );
 
+    // 準備の確かめは、VM を使う作業があるときだけ流れる。初めて分かった回でも、確かめてから始める。
+    test("checks the preparation when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        candidates: [API_TODO],
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/api"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("docker_not_ready");
+    });
+
+    test("checks the preparation of a revision that starts to use Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_not_ready", 0],
+      );
+    });
+
     test("makes a revision wait when the config that is read last asks for Docker", async () => {
       const world = setUp({
         ...WITH_REQUEST,
@@ -8111,6 +8159,185 @@ describe("running several runs at once", () => {
       expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
         ["docker_busy", 0],
       );
+    });
+  });
+
+  describe("the preparation of Docker", () => {
+    const WEB_DOCKER = {
+      candidates: [WEB_TODO],
+      dockerRepositories: ["acme/web"],
+      githubIds: IDS,
+    };
+
+    test.each(["docker_not_ready", "docker_login_missing"] as const)(
+      "keeps a task that uses Docker waiting: %s",
+      async (problem) => {
+        const world = setUp({ ...WEB_DOCKER, docker: { problem } });
+
+        await world.startNext();
+
+        expect(world.blocks.reasonOf("item-a")).toBe(problem);
+      },
+    );
+
+    test("starts the task after the preparation is done", async () => {
+      const docker: { problem: DockerProblem | null } = {
+        problem: "docker_not_ready",
+      };
+      const world = setUp({ ...WEB_DOCKER, docker });
+      await world.startNext();
+      docker.problem = null;
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    // 枠が全部使われている回は、着手待ちのタスクを確かめる段まで進まない。
+    test("stays the reason while the slot is in use", async () => {
+      const world = setUp({
+        ...WEB_DOCKER,
+        running: API_WRITER,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.reasonOf("item-a")]).toEqual([
+        { idle: "busy" },
+        "docker_not_ready",
+      ]);
+    });
+
+    test("goes away while the slot is in use, once the preparation is done", async () => {
+      const docker: { problem: DockerProblem | null } = {
+        problem: "docker_not_ready",
+      };
+      const world = setUp({ ...WEB_DOCKER, running: API_WRITER, docker });
+      await world.startNext();
+      docker.problem = null;
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("is the reason of a task below the one that starts", async () => {
+      const world = setUp({
+        candidates: [WEB_TODO, API_TODO],
+        dockerRepositories: ["acme/api"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.reasonOf("item-b")]).toEqual([
+        { started: "item-a" },
+        "docker_not_ready",
+      ]);
+    });
+
+    test("is the reason of a revision while the slot is in use", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        running: API_WRITER,
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("docker_not_ready");
+    });
+
+    // 道具が答えないと、1度の確かめに約10秒かかる。
+    test("is checked once in a round, however many wait for it", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        candidates: [WEB_TODO],
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect(world.dockerChecks).toEqual(["docker_not_ready"]);
+    });
+
+    test("is forgotten once nothing waits for it", async () => {
+      const world = setUp({ candidates: [WEB_TODO], githubIds: IDS });
+      world.dockerProblem.known = "docker_not_ready";
+
+      await world.startNext();
+
+      expect(world.dockerProblem.known).toBeNull();
+    });
+
+    test("does not stop a task that uses no Docker", async () => {
+      const world = setUp({
+        ...WEB_DOCKER,
+        candidates: [WEB_TODO, API_TODO],
+        docker: { problem: "docker_not_ready" },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("keeps a revision waiting", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker: { problem: "docker_not_ready" },
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_not_ready", 0],
+      );
+    });
+
+    // 準備の不足で待つ作業は、人が頼んだ作業に数えないので、確かめ直さないと、待ち続けてしまう。
+    test("starts the resumed run after the preparation is done while auto-run is off", async () => {
+      const docker: { problem: DockerProblem | null } = {
+        problem: "docker_not_ready",
+      };
+      const world = setUp({
+        settings: { autoRun: false },
+        paused: [PAUSED_FIX],
+        items: { "item-q": { status: "paused" } },
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+        docker,
+      });
+      await world.startNext();
+      docker.problem = null;
+
+      expect(await world.startNext()).toEqual({ started: "item-q" });
+    });
+
+    test.each(["on_hold", "canceled"] as const)(
+      "is not checked for a task that is %s",
+      async (status) => {
+        const world = setUp({
+          ...WEB_DOCKER,
+          candidates: [{ ...WEB_TODO, status }],
+        });
+
+        await world.startNext();
+
+        expect(world.dockerChecks).toEqual([]);
+      },
+    );
+
+    test("is not checked while no task uses Docker", async () => {
+      const world = setUp({ candidates: [WEB_TODO], githubIds: IDS });
+
+      await world.startNext();
+
+      expect(world.dockerChecks).toEqual([]);
     });
   });
 

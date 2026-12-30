@@ -399,14 +399,19 @@ describe("isStartWait", () => {
     "ci_running",
     "repository_busy",
     "pull_request_busy",
+    "docker_busy",
   ] as const)("tells %s apart as a wait", (reason) => {
     expect(isStartWait(reason)).toBe(true);
   });
 
-  test.each(["scheduled", "missing_config", "no_push", "no_product"] as const)(
-    "does not take %s for a wait",
-    (reason) => {
-      expect(isStartWait(reason)).toBe(false);
-    },
-  );
+  test.each([
+    "scheduled",
+    "missing_config",
+    "no_push",
+    "no_product",
+    "docker_not_ready",
+    "docker_login_missing",
+  ] as const)("does not take %s for a wait", (reason) => {
+    expect(isStartWait(reason)).toBe(false);
+  });
 });

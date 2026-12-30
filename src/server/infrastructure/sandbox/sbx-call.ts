@@ -5,7 +5,7 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
-// 1つのコマンドを待つ時間の上限(ミリ秒)。どれも数秒で終わる。長くかかるものは、呼ぶ側が延ばす。
+// 1つのコマンドを待つ時間の上限(ミリ秒)。どれも数秒で終わる。合わないものは、呼ぶ側が変える。
 const TIMEOUT_MS = 60_000;
 
 // 結果に残す出力の長さ(文字数)。理由は終わりに出るので、末尾を残す。
@@ -40,7 +40,7 @@ export type SbxAnswer =
  * 作業フォルダは、一時フォルダにする。サーバーを起動したフォルダの設定(`sbx.yaml`)を読ませないため。
  *
  * @param options 呼ぶのに要るもの。
- * @returns 引数の並びを渡して呼ぶ関数。投げない。`limitMs` は、待つ時間の上限を延ばす。
+ * @returns 引数の並びを渡して呼ぶ関数。投げない。`limitMs` は、待つ時間の上限を変える。
  *   `untracked` が真なら、`registry` に登録しない。`stopAll` の後にも流せる。
  */
 export function createSbxCall(options: SbxOptions) {

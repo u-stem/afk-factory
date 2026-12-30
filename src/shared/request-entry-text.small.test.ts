@@ -158,6 +158,8 @@ describe("changeRequestWaitOf", () => {
     ["repository_busy", "repository_busy"],
     ["pull_request_busy", "pull_request_busy"],
     ["docker_busy", "docker_busy"],
+    ["docker_not_ready", "docker_not_ready"],
+    ["docker_login_missing", "docker_login_missing"],
     ["held", "held"],
     ["update_pending", "update_pending"],
   ])("tells what stops the request: %s", (cause, expected) => {

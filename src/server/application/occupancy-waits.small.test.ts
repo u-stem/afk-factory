@@ -214,6 +214,15 @@ describe("dropStaleOccupancyMarks", () => {
     expect(blocks.reasonOf("a")).toBeUndefined();
   });
 
+  test("takes the mark of the missing preparation off an item that was not checked", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("a", "docker_not_ready");
+
+    dropStaleOccupancyMarks(blocks, new Set());
+
+    expect(blocks.reasonOf("a")).toBeUndefined();
+  });
+
   test("keeps the mark of an item that was checked", () => {
     const blocks = createStartBlocks();
     blocks.setWait("a", "repository_busy");
@@ -259,6 +268,7 @@ describe("occupancyWaitOf", () => {
       occupancyWaitOf({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: placement(),
         occupied: [],
         blockedPullRequests: [],
@@ -272,6 +282,7 @@ describe("occupancyWaitOf", () => {
       occupancyWaitOf({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: placement(),
         occupied: [occupying()],
         blockedPullRequests: [],
@@ -280,11 +291,26 @@ describe("occupancyWaitOf", () => {
     ).toBe("repository_busy");
   });
 
+  test("waits for the preparation of Docker", () => {
+    expect(
+      occupancyWaitOf({
+        writeLimit: 1,
+        dockerLimit: 1,
+        dockerProblem: "docker_login_missing",
+        candidate: placement({ usesDocker: true }),
+        occupied: [],
+        blockedPullRequests: [],
+        dockerClaimed: false,
+      }),
+    ).toBe("docker_login_missing");
+  });
+
   test("waits for a fix that is held back and reads the same pull request", () => {
     expect(
       occupancyWaitOf({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [SEVEN],
@@ -298,6 +324,7 @@ describe("occupancyWaitOf", () => {
       occupancyWaitOf({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: placement({
           writes: false,
           pullRequest: SEVEN,
@@ -321,6 +348,7 @@ describe("occupancyWaitOf", () => {
         occupancyWaitOf({
           writeLimit: 1,
           dockerLimit: 2,
+          dockerProblem: null,
           candidate: placement({ usesDocker }),
           occupied: [],
           blockedPullRequests: [],
@@ -335,6 +363,7 @@ describe("occupancyWaitOf", () => {
       occupancyWaitOf({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [],

@@ -66,7 +66,7 @@ rm -f "$1" "$1".*`;
 /**
  * コマンドを、VM の中で動かす用意をする。起動するのは、呼ぶ側である。
  *
- * @param entry VM の中へ入る口。`sbx` が入っていなければ undefined。
+ * @param entry VM の中へ入る口。VM を使わないサーバーでは undefined。
  * @param target `name` は VM の名前。`cwd` は、VM の中の作業フォルダ。
  *   `env` は、コマンドに足す環境変数。`PATH` や `HOME` は、VM のものが使われるので、渡さない。値に改行は使えない。
  * @param argv 実行するコマンドの、VM の中のパスか名前と、その引数。

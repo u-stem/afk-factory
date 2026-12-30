@@ -142,3 +142,28 @@ describe("startBlocker for repository checks", () => {
     },
   );
 });
+
+describe("startBlocker for the waits of a run that is about to start", () => {
+  const MARKED = {
+    productRepositories: ["acme/web"],
+    repository: "acme/web",
+    waitsForStartAfter: false,
+  } as const;
+
+  test.each(
+    (["todo", "paused", "awaiting_input", "in_review"] as const).flatMap(
+      (status) =>
+        (
+          [
+            "repository_busy",
+            "pull_request_busy",
+            "docker_busy",
+            "docker_not_ready",
+            "docker_login_missing",
+          ] as const
+        ).map((block) => [block, status] as const),
+    ),
+  )("answers %s for an item that is %s", (block, status) => {
+    expect(startBlocker({ ...MARKED, status, block })).toBe(block);
+  });
+});

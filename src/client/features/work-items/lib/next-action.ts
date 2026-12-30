@@ -72,14 +72,20 @@ function settingsActionOf(item: NextActionItem): NextAction | undefined {
     : { label: "設定を直す", target: { kind: "settings", settings } };
 }
 
+// 設定の画面のほかで、人が直すこと。VM を使う準備は、端末でするので、詳細の理由を見せる。
+const START_LABELS: ReadonlyMap<string | null | undefined, string> = new Map([
+  ["no_product", "編集する"],
+  ["repository_not_chosen", "編集する"],
+  ["docker_not_ready", "原因を確認"],
+  ["docker_login_missing", "原因を確認"],
+]);
+
 // 着手待ちのタスクを、始められるようにするためにすること。
 function startActionOf(item: NextActionItem): NextAction | undefined {
   const settings = settingsActionOf(item);
   if (settings !== undefined) return settings;
-  return item.startBlocker === "no_product" ||
-    item.startBlocker === "repository_not_chosen"
-    ? { label: "編集する", target: ITEM }
-    : undefined;
+  const label = START_LABELS.get(item.startBlocker);
+  return label === undefined ? undefined : { label, target: ITEM };
 }
 
 // 衝突と失敗は、詳細から直す。ほかの PR は、GitHub で確かめる。

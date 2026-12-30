@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import type { DockerCheck } from "@/server/application/docker-check";
 import type { DockerUse } from "@/server/application/docker-use";
 import {
   extensionStartOf,
@@ -190,6 +191,8 @@ type StartNextDeps = {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   /** 実行を閉じ込める VM を使うかの答え方。重なりを決めるときに使う。 */
   readonly usesDocker: DockerUse;
+  /** VM を使う準備の確かめ。VM を使う作業があるときだけ、確かめ直す。 */
+  readonly docker: Pick<DockerCheck, "refresh" | "problem" | "dismiss">;
   /** もう作ってある VM の大きさの読み口。重なりを決めるときに使う。 */
   readonly sandboxes: Pick<RunSandboxRecords, "sharedByOf">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
@@ -315,6 +318,11 @@ type Memory = {
    * 回の終わりに、ここにないタスクの重なりの印を外す(`dropStaleOccupancyMarks`)。
    */
   readonly occupancyMarked: Set<string>;
+  /**
+   * この回に、VM を使う準備を確かめたか。回の始めに偽にする。
+   * 道具が答えないと、1度の確かめに約10秒かかるので、1つの回では1度だけ確かめる(`refreshDocker`)。
+   */
+  readonly docker: { checked: boolean };
 };
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
@@ -382,9 +390,10 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
+ * VM を使う準備が足りないときも、VM を使う実行を始めない(`docker_not_ready`、`docker_login_missing`)。確かめるのは、VM を使う作業があるときだけである。
  * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決め、設定を読み直した後、始める直前に、もう一度決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
- * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
+ * この3つの印と、VM を使う準備の不足の印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちのタスクを止めないため。
  * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
  * 動いている実行がなければ、自動の更新を先に予約する。動いている間は、予約できる間(`canReserveAutomatic`)、何も始めず、合間をつくる。
@@ -419,6 +428,7 @@ export function createStartNextWorkItem(
     checkedAt: new Map(),
     checkReportedAt: new Map(),
     occupancyMarked: new Set(),
+    docker: { checked: false },
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -473,10 +483,13 @@ async function startNext(
   memory: Memory,
 ): Promise<StartNextResult> {
   memory.occupancyMarked.clear();
+  memory.docker.checked = false;
   try {
     const result = await decideNext(deps, memory);
     if (!("idle" in result && result.idle === "held")) {
-      await syncResultWaits(deps);
+      await syncResultWaits(deps, memory);
+      // 確かめなかった回は、VM を使う作業が待っていない。前に見つけた不足は、もう直っているかもしれないので、言い続けない。
+      if (!memory.docker.checked) deps.docker.dismiss();
     }
     return result;
   } finally {
@@ -498,6 +511,9 @@ async function decideNext(
   if (listOccupiedRuns(deps).length === 0 && deps.update.reserveAutomatic()) {
     return { idle: "held" };
   }
+  // 準備の不足で始められない作業は、人が頼んだ作業に数えない。枠が全部使われているか、自動進行が切れていると、その回は、下の確かめまで進まない。
+  // 先に確かめないと、不足が理由に出ず、人が準備を終えても、始まらないままになる。
+  if (dockerAsked(deps, memory)) await refreshDocker(deps, memory);
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
   const works = readyHumanWork(deps, memory, paused, settings);
@@ -558,6 +574,10 @@ async function startRound(
   // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、使ってはいけないこと、取り込めないこと、中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
+  // 設定のファイルを読んだ後に確かめる。VM を使うかは、設定で決まるため。
+  if (dockerAsked(deps, memory) || dockerToStart(deps)) {
+    await refreshDocker(deps, memory);
+  }
   const now = deps.clock.now();
   const rateLimit = deps.status.lastRateLimit();
   const usage = usageStopOf(stops());
@@ -715,6 +735,7 @@ async function startFromCandidates(
       occupied,
       writeLimit: settings.parallelWrites,
       dockerLimit: settings.parallelDockerRuns,
+      dockerProblem: deps.docker.problem(),
       blockedPullRequests: heldPullRequests,
       dockerClaimed,
     });
@@ -762,7 +783,9 @@ async function startFromCandidates(
     // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、タスクは古い名前のまま残る。
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
-    if (!(await hasConfig(deps, configRound, ready, unthrottled))) continue;
+    if (!(await passesConfig(deps, memory, configRound, ready, unthrottled))) {
+      continue;
+    }
     // 拡張リポジトリは、設定のファイルより後に確かめる。ネットワークの不通は、作業するリポジトリが先に見つける。
     const extension = await hasExtension(
       deps,
@@ -817,10 +840,13 @@ async function resultWaitOf(
     : undefined;
 }
 
-// 前のサブタスクのマージ、CI、先に進んでいる初期設定を待つ印を、着手待ちのすべてのタスクで、今の待ちに揃える。待っていれば付け、片づいていれば外す。
+// 前のサブタスクのマージ、CI、先に進んでいる初期設定を待つ印と、VM を使う準備の不足の印を、着手待ちのすべてのタスクで、今の待ちに揃える。待っていれば付け、片づいていれば外す。
 // 候補を選ぶ段(`startFromCandidates`)は、枠が埋まっている間は流れず、流れても、始めたタスクより下を確かめない。それだけに任せると、待つタスクが、着手の順を待っているように見えるため。
 // 自動進行が切れている間は、待っているものが片づいても始まらないので、揃えない。
-async function syncResultWaits(deps: StartNextDeps): Promise<void> {
+async function syncResultWaits(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "docker" | "occupancyMarked">,
+): Promise<void> {
   const inactive = () => deps.hold.active() || !deps.settings.get().autoRun;
   if (inactive()) return;
   const before = readyCandidates(deps);
@@ -828,49 +854,74 @@ async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   // この回が終わるまで、次の着手の確かめは始まらない。長引かせないため、まとめて読む。
   // タスクごとの間隔は、`reviewCiWait` が守る。
   const waitingForCi = new Set<string>();
-  await Promise.all(
-    before
+  await Promise.all([
+    ...before
       .filter(
         (ready) => ready.status === "todo" && flowOf(ready.kind) === "review",
       )
       .map(async ({ id }) => {
         if (await deps.reviewCiWait.waits(id)) waitingForCi.add(id);
       }),
-  );
+    // 枠が全部使われている回でも、人が準備を終えたことに気づくため。
+    dockerToStart(deps) ? refreshDocker(deps, memory) : undefined,
+  ]);
   // 読んでいる間に、止める頼みが来たか、自動進行が切られたら、印に触れない。
   if (inactive()) return;
   // 読んでいる間に、タスクや前のサブタスクの状態が変わりうるので、候補を読み直してから決める。
   const candidates = readyCandidates(deps);
   for (const candidate of candidates) {
-    if (candidate.status === "todo") {
-      syncResultWait(deps, candidates, candidate, waitingForCi);
+    if (
+      candidate.status === "todo" &&
+      !syncResultWait(deps, candidates, candidate, waitingForCi)
+    ) {
+      markDockerProblem(deps, memory, candidate);
     }
   }
 }
 
-// 1つのタスクの、結果を待つ印を、今の待ちに揃える。ほかの理由の印は、待つものがなければ変えない。
+// 1つのタスクの、結果を待つ印を、今の待ちに揃える。ほかの理由の印は、待つものがなければ変えない。待っていれば true を返す。
 function syncResultWait(
   deps: StartNextDeps,
   candidates: readonly ReadyCandidate[],
   candidate: ReadyCandidate,
   waitingForCi: ReadonlySet<string>,
-): void {
+): boolean {
   const { blocks } = deps;
   const reason = blocks.reasonOf(candidate.id);
   // 人が結果を確認するまで始まらない調査は、候補を選ぶ段と同じく、上限を理由にしたままにする。
-  if (reason === "investigation_backlog") return;
+  if (reason === "investigation_backlog") return true;
   if (setupInProgress(deps, candidates, candidate)) {
     markSetupInProgress(blocks, candidate);
-  } else if (!predecessorsMergedOf(deps, candidate.id)) {
+    return true;
+  }
+  if (!predecessorsMergedOf(deps, candidate.id)) {
     blocks.setWait(candidate.id, "predecessor_unmerged");
-  } else if (waitingForCi.has(candidate.id)) {
+    return true;
+  }
+  if (waitingForCi.has(candidate.id)) {
     blocks.setWait(candidate.id, "ci_running");
-  } else if (reason === "setup_in_progress") {
+    return true;
+  }
+  if (reason === "setup_in_progress") {
     // 初期設定の待ちは確かめの印、下の2つは待ちの印である。待ちの印を外すときは、間隔を置いた確かめの印を残す。
     blocks.delete(candidate.id);
   } else if (reason === "predecessor_unmerged" || reason === "ci_running") {
     blocks.clearWait(candidate.id);
   }
+  return false;
+}
+
+// 着手待ちのタスクが VM を使い、準備が足りなければ、その印を付ける。
+// 準備の不足は人が直すまで解けないので、枠の順番を待っているように見せない。足りれば、回の終わりに外れる(`dropStaleOccupancyMarks`)。
+function markDockerProblem(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "occupancyMarked">,
+  candidate: ReadyCandidate,
+): void {
+  const problem = deps.docker.problem();
+  if (problem === null || !deps.usesDocker(candidate.repository, null)) return;
+  deps.blocks.setWait(candidate.id, problem);
+  memory.occupancyMarked.add(candidate.id);
 }
 
 // 先に進んでいる初期設定を待つ印を付ける。
@@ -1119,6 +1170,7 @@ function placeWork(
       occupied,
       writeLimit: settings.parallelWrites,
       dockerLimit: settings.parallelDockerRuns,
+      dockerProblem: deps.docker.problem(),
     }),
   };
 }
@@ -1167,6 +1219,32 @@ function readyHumanWork(
   ];
   applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
   return works;
+}
+
+// VM を使う準備を、この回でまだ確かめていなければ、確かめ直す。
+async function refreshDocker(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "docker">,
+): Promise<void> {
+  if (memory.docker.checked) return;
+  memory.docker.checked = true;
+  await deps.docker.refresh();
+}
+
+// 再開、入力待ちの続き、修正依頼のどれかが、VM を使うか。
+function dockerAsked(deps: StartNextDeps, memory: Memory): boolean {
+  const paused = livePausedRuns(deps);
+  return readyHumanWork(deps, memory, paused, deps.settings.get()).some(
+    (work) => work.placement.usesDocker,
+  );
+}
+
+// 着手待ちのタスクのどれかが、VM を使うか。
+function dockerToStart(deps: StartNextDeps): boolean {
+  return readyCandidates(deps).some(
+    (ready) =>
+      ready.status === "todo" && deps.usesDocker(ready.repository, null),
+  );
 }
 
 // 今始められる再開、入力待ちの続き、修正依頼を、書く直前に読み直す。
@@ -1417,6 +1495,7 @@ async function reviseOrIdle(
   // 既定のブランチを取り込む修正は、PR を作った後に入った設定で動く。VM を使うかを、下で今の設定から決め直すために読む。
   // 読めなくても、前に読んだ結果で進む。
   await deps.configs.beginRound().check(origin.repository, { throttle: false });
+  if (describeRun(deps, origin).usesDocker) await refreshDocker(deps, memory);
   // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
   // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
@@ -1841,6 +1920,22 @@ function syncedAnyway(
   );
 }
 
+// 設定のファイルを確かめ(`hasConfig`)、その設定で VM を使うなら、VM を使う準備も確かめ直す。
+// 読み直した設定で、VM を使うと初めて分かったときは、準備をまだ確かめていないため。足りないかは、始める直前に、重なりと一緒に決める。
+async function passesConfig(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "docker">,
+  round: ConfigRound,
+  candidate: ReadyCandidate,
+  unthrottled: ReadonlySet<string>,
+): Promise<boolean> {
+  if (!(await hasConfig(deps, round, candidate, unthrottled))) return false;
+  if (deps.usesDocker(candidate.repository, null)) {
+    await refreshDocker(deps, memory);
+  }
+  return true;
+}
+
 // リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
 // 印のあるタスクのリポジトリは、最近取り込んだなら、取り込まずに、着手できないものとして答える。
 // ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
@@ -2098,12 +2193,13 @@ async function start(
   if (startableWork(works, "all").length > 0) return "resume";
   // 重なりを、実行を足す直前に、もう一度確かめる。候補を選んだ後に、次のことが変わりうるため。
   // - GitHub の確かめの間に、同じ PR を直す作業が並んだ
-  // - 読み直した設定が、Docker を使うものに変わっていた
+  // - 読み直した設定が、Docker を使うものに変わっていた。VM を使う準備も、足りないかもしれない
   const wait = occupancyWaitOf({
     candidate: candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
     occupied: listOccupyingRuns(deps),
     writeLimit: settings.parallelWrites,
     dockerLimit: settings.parallelDockerRuns,
+    dockerProblem: deps.docker.problem(),
     blockedPullRequests: blockedPullRequests(works),
     dockerClaimed: dockerIsClaimed(works),
   });

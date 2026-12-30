@@ -17,6 +17,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `repository_busy` は、同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、減るのを待っていること。同じ worktree の持ち主の実行が動いていて、終わるのを待つときも、この印にする。この場合は、PR を書かない作業も持つ。
  * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR を、書く作業どうしか、レビューと書く作業が直さないよう、相手が終わるのを待っていること。
  * `docker_busy` は、VM を使う作業が上限(`parallelDockerRuns`)に達していて、減るのを待っていること。
+ * `docker_not_ready` は、VM を使う作業なのに、VM の道具(Docker Sandboxes)が入っていないか、Docker にログインしていないこと。人が直すまで解けない。
+ * `docker_login_missing` は、VM の道具は使えるが、VM で使う Claude にログインしていないこと。人が直すまで解けない。
  */
 export type StartBlockReason =
   | "missing_config"
@@ -32,27 +34,49 @@ export type StartBlockReason =
   | "repository_busy"
   | "pull_request_busy"
   | "docker_busy"
+  | "docker_not_ready"
+  | "docker_login_missing"
   | RepositoryDenial;
 
-// ほかの実行を待つ印の一覧。
+// ほかの実行を待つ印の一覧。人が何もしなくても、その実行が終わると外れる。
 const OVERLAP_BLOCKS = [
   "repository_busy",
   "pull_request_busy",
   "docker_busy",
 ] as const satisfies readonly StartBlockReason[];
 
-/** ほかの実行を待つ印。人が何もしなくても、その実行が終わると外れる。 */
-export type OverlapBlock = (typeof OVERLAP_BLOCKS)[number];
+// VM を使う作業を、始められない準備の不足の一覧。
+const DOCKER_PROBLEMS = [
+  "docker_not_ready",
+  "docker_login_missing",
+] as const satisfies readonly StartBlockReason[];
+
+/** VM を使う作業を、始められない準備の不足。人が直すまで解けない。 */
+export type DockerProblem = (typeof DOCKER_PROBLEMS)[number];
 
 /**
- * 着手できない理由が、ほかの実行を待つ印かを答える。
+ * 着手できない理由が、VM を使う準備の不足かを答える。
  *
  * @param reason 着手できない理由。なければ null か undefined。
  */
-export function isOverlapBlock(
+export function isDockerProblem(
   reason: StartBlocker | null | undefined,
-): reason is OverlapBlock {
-  return isOneOf(OVERLAP_BLOCKS, reason);
+): reason is DockerProblem {
+  return isOneOf(DOCKER_PROBLEMS, reason);
+}
+
+/** 枠が空いていても始められない、作業どうしの重なりか、VM を使う準備の不足。 */
+export type PlacementWait = (typeof OVERLAP_BLOCKS)[number] | DockerProblem;
+
+/**
+ * 着手できない理由が、`PlacementWait` かを答える。
+ *
+ * @param reason 着手できない理由。なければ null か undefined。
+ */
+export function isPlacementWait(
+  reason: StartBlocker | null | undefined,
+): reason is PlacementWait {
+  return isOneOf(OVERLAP_BLOCKS, reason) || isDockerProblem(reason);
 }
 
 /**
@@ -73,8 +97,8 @@ export type StartBlocker =
  * 着手待ちのタスクは、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、開始日時、着手の確かめの印の順に確かめる。
  * 人が決めるもの(プロダクトとリポジトリ)は、開始日時より先に答える。決めないままだと、時刻が来ても始まらないため。
  * 着手の確かめの印は、開始日時より後にする。時刻が来るまでは確かめないので、残っている印は古いため。
- * 一時停止と入力待ちのタスクには、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`repository_busy`、`pull_request_busy`、`docker_busy`)だけを答える。
- * 確認待ちのタスクには、ほかの実行を待つ印だけを答える。並んでいる修正依頼が始まるのを、待っているためである。
+ * 一時停止と入力待ちのタスクには、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`OVERLAP_BLOCKS`)と、VM を使う準備の不足(`isDockerProblem`)だけを答える。
+ * 確認待ちのタスクには、ほかの実行を待つ印と、VM を使う準備の不足だけを答える。並んでいる修正依頼が始まるのを、待っているためである。
  * 拡張リポジトリの印は、一時停止と入力待ちのタスクには答えない。どちらの実行も、準備のときに決めたコミットで続くため。
  *
  * @param input タスクの状態と、着手の判定に使う値。
@@ -106,7 +130,7 @@ export function startBlocker(input: {
       : input.block;
   }
   if (input.status === "in_review") {
-    return isOverlapBlock(input.block) ? input.block : null;
+    return isPlacementWait(input.block) ? input.block : null;
   }
   if (input.status !== "todo") return null;
   if (input.productRepositories === undefined) return "no_product";

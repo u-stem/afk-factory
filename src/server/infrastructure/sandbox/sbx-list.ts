@@ -18,6 +18,12 @@ const templatesShape = z.array(
   z.object({ id: z.string(), repository: z.string(), tag: z.string() }),
 );
 
+// `sbx secret ls --json` のうち、使う所だけを読む。形は、sbx 0.57.0 で確かめた。
+// VM を選ばずに使えるのは、`global` のものだけである。
+const secretsShape = z.object({
+  secrets: z.array(z.object({ scope: z.string(), name: z.string() })),
+});
+
 /** この Mac にあるひな形の1つ。名前は、`repository` と `tag` を `:` でつないだものである。 */
 export type SbxTemplate = z.infer<typeof templatesShape>[number];
 
@@ -59,4 +65,17 @@ export function parseTemplateList(
   text: string,
 ): readonly SbxTemplate[] | undefined {
   return templatesShape.safeParse(parseJson(text)).data;
+}
+
+/**
+ * `sbx secret ls --json` の出力を読む。値は、伏せてあっても読まない。
+ *
+ * @param text 標準出力。
+ * @returns どの VM からも使えるログインの、サービスの名前。形が違えば undefined。
+ */
+export function parseSecretList(text: string): readonly string[] | undefined {
+  const parsed = secretsShape.safeParse(parseJson(text));
+  return parsed.data?.secrets
+    .filter((entry) => entry.scope === "global")
+    .map((entry) => entry.name);
 }

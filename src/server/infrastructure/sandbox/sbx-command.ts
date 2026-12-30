@@ -11,27 +11,27 @@ export const SBX_PATH_VARIABLE = "AFKTORY_SBX_PATH";
 
 // サービスの PATH は、入れたときのシェルのものなので、後から入れた sbx が見えない。Homebrew が置く場所を、絶対パスで見る。
 // sbx が動く Mac は Apple シリコンだけなので、Intel の Homebrew の場所は見ない。
-const CANDIDATES = ["/opt/homebrew/bin/sbx"] as const;
+const HOMEBREW_SBX = "/opt/homebrew/bin/sbx";
 
 /**
- * この Mac の `sbx` を探す。
+ * この Mac の `sbx` の場所を答える。
+ *
+ * 入っているかは、見ない。サーバーを動かしたまま入れても、再起動せずに使えるようにするためである。
  *
  * 版を固定したサーバー(`bun preview` と e2e)は、偽のコマンドを渡されなければ、入っていないものとする。
  * 利用者の VM を、見本の画面に出さず、触れもしないためである。
  *
  * @param env 環境変数。空文字は、ないものとみなす。
- * @param exists ファイルがあるかを答える関数。
- * @returns コマンドの絶対パス。入っていなければ undefined。
+ * @returns コマンドの絶対パス。使わないサーバーでは undefined。
  */
 export function resolveSbxCommand(
   env: Readonly<Record<string, string | undefined>>,
-  exists: (path: string) => boolean,
 ): string | undefined {
   const given = env[SBX_PATH_VARIABLE];
   if (given !== undefined && given !== "") return given;
   const fixedVersion = env[VERSION_OVERRIDE_VARIABLE];
   if (fixedVersion !== undefined && fixedVersion !== "") return undefined;
-  return CANDIDATES.find(exists);
+  return HOMEBREW_SBX;
 }
 
 /** コマンドを流す VM と、その中の場所。 */
