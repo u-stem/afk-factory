@@ -160,7 +160,7 @@ describe("textOutcome", () => {
     attributes: { resource: "fs.content" },
     location: { path: "/tmp/afk-leak-scan-x/batch-0.txt", start_line: line },
   });
-  const canary = (line: number) => entry("afk-factory-canary", line);
+  const canary = (line: number) => entry("factory-canary", line);
   const skipped = {
     kind: "failed",
     detail: "betterleaks skipped part of the text to scan",

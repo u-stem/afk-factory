@@ -876,7 +876,7 @@ describe("an update whose backups cannot be listed afterwards", () => {
 
 describe("an update that fails before it moves the checkout", () => {
   const BIG_LOG = {
-    "/Users/example/Library/Logs/afk-factory/server.log": 20 * 1024 * 1024,
+    "/Users/example/Library/Logs/afktory/server.log": 20 * 1024 * 1024,
   };
 
   test("does not touch the checkout again", async () => {
@@ -1188,8 +1188,7 @@ describe("the log of the service", () => {
     const run = runUpdate({
       fakeOptions: {
         sizes: {
-          "/Users/example/Library/Logs/afk-factory/server.log":
-            20 * 1024 * 1024,
+          "/Users/example/Library/Logs/afktory/server.log": 20 * 1024 * 1024,
         },
       },
     });

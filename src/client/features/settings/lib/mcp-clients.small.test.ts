@@ -67,12 +67,12 @@ describe("mcpClientEntries", () => {
   test.each<[McpClientId, string]>([
     [
       "claude-code",
-      'claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp --header "Authorization: Bearer test-key"',
+      'claude mcp add --transport http --scope user afktory http://127.0.0.1:23500/mcp --header "Authorization: Bearer test-key"',
     ],
     [
       "codex",
       [
-        "[mcp_servers.afk-factory]",
+        "[mcp_servers.afktory]",
         'url = "http://127.0.0.1:23500/mcp"',
         'http_headers = { "Authorization" = "Bearer test-key" }',
       ].join("\n"),
@@ -82,7 +82,7 @@ describe("mcpClientEntries", () => {
       [
         "{",
         '  "mcpServers": {',
-        '    "afk-factory": {',
+        '    "afktory": {',
         '      "url": "http://127.0.0.1:23500/mcp",',
         '      "headers": {',
         '        "Authorization": "Bearer test-key"',
@@ -94,14 +94,14 @@ describe("mcpClientEntries", () => {
     ],
     [
       "github-copilot",
-      'copilot mcp add --transport http --header "Authorization: Bearer test-key" afk-factory http://127.0.0.1:23500/mcp',
+      'copilot mcp add --transport http --header "Authorization: Bearer test-key" afktory http://127.0.0.1:23500/mcp',
     ],
     [
       "gemini-cli",
       [
         "{",
         '  "mcpServers": {',
-        '    "afk-factory": {',
+        '    "afktory": {',
         '      "httpUrl": "http://127.0.0.1:23500/mcp",',
         '      "headers": {',
         '        "Authorization": "Bearer test-key"',
@@ -117,7 +117,7 @@ describe("mcpClientEntries", () => {
         "{",
         '  "mcp": {',
         '    "servers": {',
-        '      "afk-factory": {',
+        '      "afktory": {',
         '        "type": "remote",',
         '        "url": "http://127.0.0.1:23500/mcp",',
         '        "oauth": false,',
@@ -132,7 +132,7 @@ describe("mcpClientEntries", () => {
     ],
     [
       "cline",
-      'cline mcp add afk-factory http://127.0.0.1:23500/mcp --transport http --header "Authorization: Bearer test-key" --yes',
+      'cline mcp add afktory http://127.0.0.1:23500/mcp --transport http --header "Authorization: Bearer test-key" --yes',
     ],
   ])("writes the snippet for %s", (id, expected) => {
     expect(entryOf(id).code).toBe(expected);
@@ -178,17 +178,17 @@ describe("mcpClientEntries", () => {
   test.each<[McpClientId, string]>([
     [
       "claude-code",
-      "登録済みなら、先に claude mcp remove afk-factory --scope user を実行します。",
+      "登録済みなら、先に claude mcp remove afktory --scope user を実行します。",
     ],
-    ["codex", "登録済みなら、afk-factory の項目を置き換えます。"],
-    ["cursor", "登録済みなら、afk-factory の項目を置き換えます。"],
+    ["codex", "登録済みなら、afktory の項目を置き換えます。"],
+    ["cursor", "登録済みなら、afktory の項目を置き換えます。"],
     [
       "github-copilot",
-      "登録済みなら、先に copilot mcp remove afk-factory を実行します。",
+      "登録済みなら、先に copilot mcp remove afktory を実行します。",
     ],
-    ["gemini-cli", "登録済みなら、afk-factory の項目を置き換えます。"],
-    ["opencode", "登録済みなら、afk-factory の項目を置き換えます。"],
-    ["cline", "登録済みなら、先に cline mcp remove afk-factory を実行します。"],
+    ["gemini-cli", "登録済みなら、afktory の項目を置き換えます。"],
+    ["opencode", "登録済みなら、afktory の項目を置き換えます。"],
+    ["cline", "登録済みなら、先に cline mcp remove afktory を実行します。"],
   ])("tells how to replace a registration of %s", (id, expected) => {
     const { replace } = entryOf(id);
 

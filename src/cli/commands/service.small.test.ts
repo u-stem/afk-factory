@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { cli } from "@/cli/fakes.test-support";
 import { fakeHost, HOME, ROOT } from "@/cli/service/service.test-support";
 
-const UNIT = `${HOME}/Library/LaunchAgents/afk-factory.server.plist`;
-const LOG = `${HOME}/Library/Logs/afk-factory/server.log`;
-const TARGET = "gui/501/afk-factory.server";
+const UNIT = `${HOME}/Library/LaunchAgents/afktory.server.plist`;
+const LOG = `${HOME}/Library/Logs/afktory/server.log`;
+const TARGET = "gui/501/afktory.server";
 
 // インストール済みの plist の見本は、`install` が書いたものを使う。
 async function installedText(): Promise<string> {
@@ -81,15 +81,15 @@ describe("afktory service", () => {
     expect(result.calls).toEqual([]);
   });
 
-  test("does not mind an unusable AFK_FACTORY_URL", async () => {
+  test("does not mind an unusable AFKTORY_URL", async () => {
     const fake = fakeHost();
     const result = await cli(
       ["service", "status"],
       {},
-      { service: fake.host, env: { AFK_FACTORY_URL: "http://example.com" } },
+      { service: fake.host, env: { AFKTORY_URL: "http://example.com" } },
     );
 
-    expect(result.stderr).not.toContain("AFK_FACTORY_URL");
+    expect(result.stderr).not.toContain("AFKTORY_URL");
   });
 });
 
@@ -494,7 +494,7 @@ describe("afktory service in a terminal", () => {
     const result = await runInTerminal(["install"]);
 
     expect(result.stdout).toContain(
-      "    定義: ~/Library/LaunchAgents/afk-factory.server.plist\n",
+      "    定義: ~/Library/LaunchAgents/afktory.server.plist\n",
     );
   });
 

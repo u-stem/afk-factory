@@ -52,7 +52,7 @@ type ApiOptions = {
   readonly guard?: MiddlewareHandler;
   /**
    * アクセスキーを確かめる関数。渡すと、サインインの2つのルートを除くすべての要求に、鍵を求める。
-   * 省くのは、鍵を求めない見本の画面(`AFK_FACTORY_OPEN_ACCESS`)とテストだけである。
+   * 省くのは、鍵を求めない見本の画面(`AFKTORY_OPEN_ACCESS`)とテストだけである。
    */
   readonly authorize?: Authorize | undefined;
   /**

@@ -231,7 +231,7 @@ describe("afktory version", () => {
     const result = await cli(
       ["version"],
       serverRoute({ tag: "v0.2.0", commit: SERVER }),
-      { env: { AFK_FACTORY_URL: "http://example.com" } },
+      { env: { AFKTORY_URL: "http://example.com" } },
     );
 
     expect([result.code, result.calls, result.stdout]).toEqual([

@@ -188,11 +188,11 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
 
     expect(await calls(lay.record)).toEqual([
       `mise [-C] [${lay.repo}] [install]`,
-      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+      `env [/dev/null/afktory-no-global-config] [${dirname(lay.repo)}]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
       `bun [install] [--cwd=${lay.repo}] [--frozen-lockfile]`,
       `mise [-C] [${lay.repo}] [bin-paths]`,
-      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+      `env [/dev/null/afktory-no-global-config] [${dirname(lay.repo)}]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
       `bun [--no-install] [--no-env-file] [--config=${lay.repo}/bunfig.toml] [${lay.repo}/src/cli/main.ts] [setup]`,
       `path [${BUN_BIN}:${GH_BIN}:${lay.withTools}]`,
@@ -250,7 +250,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
     });
 
     expect(await calls(lay.record)).toContain(
-      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+      `env [/dev/null/afktory-no-global-config] [${dirname(lay.repo)}]`,
     );
   });
 
@@ -388,7 +388,7 @@ describe("setup and the PATH of the tools of this repository", () => {
     const lines = await calls(lay.record);
     const at = lines.indexOf(`mise [-C] [${lay.repo}] [bin-paths]`);
     expect(lines[at + 1]).toBe(
-      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+      `env [/dev/null/afktory-no-global-config] [${dirname(lay.repo)}]`,
     );
   });
 

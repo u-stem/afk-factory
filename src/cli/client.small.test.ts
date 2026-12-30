@@ -1455,7 +1455,7 @@ describe("failures of the connection", () => {
 
     expect([error.message, error.hint, error.exitCode]).toEqual([
       "afktory に接続できませんでした（http://127.0.0.1:23500）。",
-      "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
+      "サーバーを起動してください: bun start\n別の接続先は AFKTORY_URL で指せます。",
       5,
     ]);
   });

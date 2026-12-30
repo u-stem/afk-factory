@@ -35,7 +35,7 @@ let db: AppDatabase;
 let seq: number;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-reply-posts-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-reply-posts-"));
   db = openDatabase(join(dir, "app.db"));
   seq = 0;
 });

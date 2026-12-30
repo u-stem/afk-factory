@@ -183,13 +183,13 @@
 - 状態は `GET /api/factory` の `update` に出る
   - 画面の設定の「バージョン」の行が読む（[settings.md](../ui/settings.md) の「版の行」）
   - MCP の入口は返さない
-- 環境変数 `AFK_FACTORY_CLI_PATH` で、動かす CLI を替えられる
+- 環境変数 `AFKTORY_CLI_PATH` で、動かす CLI を替えられる
   - 値は、実行ファイルの絶対パスである
   - `bun preview` と e2e が、偽の CLI を渡すために使う
   - 本物のファクトリーは、この変数を使わない
 - 見張りを動かさないのは、次のときである
-  - `AFK_FACTORY_CLI_PATH` がなく、版を固定している（`AFK_FACTORY_VERSION_OVERRIDE`）
-  - `AFK_FACTORY_CLI_PATH` がなく、本番のモード（`NODE_ENV=production`）でない
+  - `AFKTORY_CLI_PATH` がなく、版を固定している（`AFKTORY_VERSION_OVERRIDE`）
+  - `AFKTORY_CLI_PATH` がなく、本番のモード（`NODE_ENV=production`）でない
   - 動かさないときの状態は `not-service` である
   - 見本と e2e が、本物の HOME の launchd と、動かしているチェックアウトに、触れないためである
     - 見本と e2e のサーバーは、いつも偽の CLI を渡される（`tools/fakes/server-env.ts`）
@@ -425,7 +425,7 @@
 ## 見本のサーバーの版
 
 - `bun preview` と `bun run e2e` のサーバーは、チェックアウトの git を読まない
-  - 環境変数 `AFK_FACTORY_VERSION_OVERRIDE` で、決まった版を渡す
+  - 環境変数 `AFKTORY_VERSION_OVERRIDE` で、決まった版を渡す
   - 値は `<タグ>@<コミット>` で、どちらも空にできる
   - チェックアウトの状態に、画面が左右されないようにするためである
 - 本物のファクトリーは、この変数を使わない

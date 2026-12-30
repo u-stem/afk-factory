@@ -308,7 +308,7 @@ describe("afktory update in a terminal", () => {
   });
 
   test("writes a line when a stage starts and when it ends without motion", async () => {
-    const result = await runInTerminal([], {}, { AFK_FACTORY_NO_MOTION: "1" });
+    const result = await runInTerminal([], {}, { AFKTORY_NO_MOTION: "1" });
 
     expect(result.stdout).toContain(
       "  › ツールと依存をインストールしています\n  ✓ ツールと依存をインストールしました\n",

@@ -19,6 +19,7 @@ import {
   SERVICE_LABEL,
   UPDATE_JOB_LABEL,
 } from "@/cli/service/plist";
+import { APP_NAME } from "@/shared/app-name";
 
 /**
  * `launchctl` を1回動かす関数。
@@ -65,7 +66,7 @@ export function createLaunchdBackend(options: {
     "LaunchAgents",
     `${SERVICE_LABEL}.plist`,
   );
-  const logFolder = join(options.home, "Library", "Logs", "afk-factory");
+  const logFolder = join(options.home, "Library", "Logs", APP_NAME);
   const logPath = join(logFolder, "server.log");
 
   async function launchctl(

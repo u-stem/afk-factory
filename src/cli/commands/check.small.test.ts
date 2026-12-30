@@ -413,7 +413,7 @@ describe("afktory check while it waits for the answer", () => {
     const result = await cli(["check", "t"], routes(), {
       outIsTty: true,
       errIsTty: true,
-      env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" },
+      env: { NO_COLOR: "1", AFKTORY_NO_MOTION: "1" },
     });
 
     expect(result.stdout).toBe(
@@ -425,7 +425,7 @@ describe("afktory check while it waits for the answer", () => {
     const result = await cli(["check", "t", "--json"], routes(), {
       outIsTty: true,
       errIsTty: true,
-      env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" },
+      env: { NO_COLOR: "1", AFKTORY_NO_MOTION: "1" },
     });
 
     expect(JSON.parse(result.stdout)).toEqual(READY);

@@ -37,7 +37,7 @@ describe("accessKeyGuard", () => {
     const response = await get();
 
     expect(response.headers.get("WWW-Authenticate")).toBe(
-      'Bearer realm="afk-factory"',
+      'Bearer realm="afktory"',
     );
   });
 });

@@ -160,7 +160,7 @@ describe("checkService when the service is not installed", () => {
 
     expect([run.memory.log, run.launchd.calls]).toEqual([
       [],
-      ["print gui/501/afk-factory.server"],
+      ["print gui/501/afktory.server"],
     ]);
   });
 
@@ -303,8 +303,8 @@ describe("checkService when the service is not installed", () => {
 });
 
 describe("checkService and the lock of the service operations", () => {
-  const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
-  const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
+  const LOCK = `${HOME}/Library/Logs/afktory/service.lock`;
+  const LOCK_DB = `${HOME}/Library/Logs/afktory/service.lock.db`;
 
   test("takes the lock once when it installs", async () => {
     const run = await step();
@@ -452,7 +452,7 @@ describe("checkService and what stops the install", () => {
 
     expect([run.memory.log, run.launchd.calls]).toEqual([
       [],
-      ["print gui/501/afk-factory.server"],
+      ["print gui/501/afktory.server"],
     ]);
   });
 
@@ -624,7 +624,7 @@ describe("checkService when the service is installed", () => {
   const same = { texts: { [UNIT]: installedPlist() } };
   const PLACES = {
     DATABASE_PATH: "/Users/example/t/a.db",
-    AFK_FACTORY_DATA_DIR: "/Users/example/t",
+    AFKTORY_DATA_DIR: "/Users/example/t",
   };
   const ASK = `${LAUNCHER} service install`;
   // 場所とポートが既定のサービスを入れ直すコマンド。既定の値も、省かずに書く。
@@ -658,7 +658,7 @@ describe("checkService when the service is installed", () => {
 
     expect([run.memory.log, run.launchd.calls]).toEqual([
       [],
-      ["print gui/501/afk-factory.server"],
+      ["print gui/501/afktory.server"],
     ]);
   });
 
@@ -722,7 +722,7 @@ describe("checkService when the service is installed", () => {
       launchd: { loaded: true, running: false },
     });
 
-    expect(run.launchd.calls).toEqual(["print gui/501/afk-factory.server"]);
+    expect(run.launchd.calls).toEqual(["print gui/501/afktory.server"]);
   });
 
   test("says it could not read whether the service runs", async () => {
@@ -805,7 +805,7 @@ describe("checkService when the service is installed", () => {
         [UNIT]: installedPlist(
           {
             DATABASE_PATH: "/Users/my name/a.db",
-            AFK_FACTORY_DATA_DIR: "/Users/my name",
+            AFKTORY_DATA_DIR: "/Users/my name",
           },
           "/Users/example/other",
         ),
@@ -825,7 +825,7 @@ describe("checkService when the service is installed", () => {
           {
             DATABASE_PATH:
               "/Users/example/.local/share/afk-factory/afk-factory.db",
-            AFK_FACTORY_DATA_DIR: "/Users/example/.local/share/afk-factory",
+            AFKTORY_DATA_DIR: "/Users/example/.local/share/afk-factory",
             PORT: "23500",
           },
           "/Users/example/other",

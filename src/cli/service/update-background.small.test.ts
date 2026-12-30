@@ -18,7 +18,7 @@ import {
 
 // `afktory update --background`。更新の job を登録して、すぐ返ること。
 
-const LOGS = `${HOME}/Library/Logs/afk-factory`;
+const LOGS = `${HOME}/Library/Logs/afktory`;
 const JOB_PLIST = `${LOGS}/update.plist`;
 const JOB_LOG = `${LOGS}/update.log`;
 const JOB_LOCK_DB = `${LOGS}/update.lock.db`;
@@ -67,7 +67,7 @@ describe("registering the job", () => {
     await run.result;
 
     expect(run.launchd.jobCalls).toEqual([
-      "print gui/501/afk-factory.update",
+      "print gui/501/afktory.update",
       `bootstrap gui/501 ${JOB_PLIST}`,
     ]);
   });
@@ -103,7 +103,7 @@ describe("registering the job", () => {
     await run.result;
 
     expect(readInstalled(jobText(run))).toMatchObject({
-      label: "afk-factory.update",
+      label: "afktory.update",
       programArguments: [
         CAFFEINATE,
         "-i",
@@ -124,7 +124,7 @@ describe("registering the job", () => {
       {
         plist: installedPlist({
           DATABASE_PATH: "/data/x/a.db",
-          AFK_FACTORY_DATA_DIR: "/data/x",
+          AFKTORY_DATA_DIR: "/data/x",
         }),
       },
     );
@@ -223,7 +223,7 @@ describe("the environment of the job", () => {
     XDG_CONFIG_HOME: "/Users/example/config",
     GH_CONFIG_DIR: "/Users/example/gh",
     DATABASE_PATH: "/Users/example/afk.db",
-    AFK_FACTORY_DATA_DIR: "/Users/example/afk",
+    AFKTORY_DATA_DIR: "/Users/example/afk",
     PORT: "23999",
     GH_TOKEN: "secret-token-value",
     GITHUB_TOKEN: "secret-token-value",
@@ -250,7 +250,7 @@ describe("the environment of the job", () => {
     expect(jobText(run)).not.toMatch(/secret|TOKEN|API_KEY/);
   });
 
-  test.each(["NODE_ENV", "PORT", "DATABASE_PATH", "AFK_FACTORY_DATA_DIR"])(
+  test.each(["NODE_ENV", "PORT", "DATABASE_PATH", "AFKTORY_DATA_DIR"])(
     "does not carry %s",
     async (name) => {
       const run = launch({}, {}, { plist: SECRET_PLIST });
@@ -417,7 +417,7 @@ describe("a job that is already there", () => {
       run.memory.texts.get(REPORT),
       run.memory.texts.get(JOB_LOG),
       run.memory.texts.has(JOB_PLIST),
-    ]).toEqual([["print gui/501/afk-factory.update"], "{}", "log", false]);
+    ]).toEqual([["print gui/501/afktory.update"], "{}", "log", false]);
   });
 
   test("does not stop a job that has not started yet, which it cannot tell from a finished one", async () => {
@@ -435,7 +435,7 @@ describe("a job that is already there", () => {
     });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "  launchctl bootout gui/501/afk-factory.update",
+      "  launchctl bootout gui/501/afktory.update",
     );
   });
 
@@ -462,9 +462,9 @@ describe("a job that is already there", () => {
     await run.result;
 
     expect(run.launchd.jobCalls).toEqual([
-      "print gui/501/afk-factory.update",
-      "bootout gui/501/afk-factory.update",
-      "print gui/501/afk-factory.update",
+      "print gui/501/afktory.update",
+      "bootout gui/501/afktory.update",
+      "print gui/501/afktory.update",
       `bootstrap gui/501 ${JOB_PLIST}`,
     ]);
   });
@@ -522,7 +522,7 @@ describe("a job that is already there", () => {
     });
     await run.result;
 
-    expect(jobText(run)).toContain("afk-factory.update");
+    expect(jobText(run)).toContain("afktory.update");
   });
 
   test("starts a job when only an old plist is left and nothing is registered", async () => {

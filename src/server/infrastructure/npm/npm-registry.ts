@@ -6,6 +6,7 @@ import {
   type PackageLookup,
   type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
+import { APP_NAME } from "@/server/domain/app-name";
 import {
   exportedEntries,
   type PackageManifest,
@@ -24,7 +25,7 @@ export const NPM_REGISTRY_URL = "https://registry.npmjs.org";
 export const MAX_PACKUMENT_BYTES = 32 * 1024 * 1024;
 
 // 識別のための名前以外は、要求の見出しに載せない。
-const USER_AGENT = "afk-factory";
+const USER_AGENT = APP_NAME;
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 export type RegistryTransport = (

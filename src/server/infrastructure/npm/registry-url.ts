@@ -1,7 +1,7 @@
 /** npm のレジストリの URL を、手元のものに差し替える環境変数。`bun preview` と e2e が、偽のレジストリに向けるために使う。 */
-export const REGISTRY_URL_VARIABLE = "AFK_FACTORY_NPM_REGISTRY_URL";
+export const REGISTRY_URL_VARIABLE = "AFKTORY_NPM_REGISTRY_URL";
 
-/** `AFK_FACTORY_NPM_REGISTRY_URL` が、手元のレジストリの URL ではないときに投げる。 */
+/** `AFKTORY_NPM_REGISTRY_URL` が、手元のレジストリの URL ではないときに投げる。 */
 export class InvalidRegistryUrlError extends Error {
   constructor(value: string) {
     super(

@@ -18,13 +18,13 @@ export type LocalNames = {
 export const HOME_PLACEHOLDER = "~";
 
 /** ファクトリーのデータのフォルダを書き換える先。ホームの下にあるので、ホームより先に書き換える。 */
-export const DATA_PLACEHOLDER = "AFK_FACTORY_DATA";
+export const DATA_PLACEHOLDER = "AFKTORY_DATA";
 
 /** エージェントのログインのフォルダを書き換える先。データのフォルダの外にあることがある。 */
-export const LOGIN_PLACEHOLDER = "AFK_FACTORY_LOGIN";
+export const LOGIN_PLACEHOLDER = "AFKTORY_LOGIN";
 
 /** ファクトリー自身のソースのフォルダを書き換える先。 */
-export const SOURCE_PLACEHOLDER = "AFK_FACTORY_SOURCE";
+export const SOURCE_PLACEHOLDER = "AFKTORY_SOURCE";
 
 /**
  * 実行している Mac の場所から、GitHub に書く文で書き換える名前を組む。

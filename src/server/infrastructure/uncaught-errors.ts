@@ -1,10 +1,11 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import { logError } from "@/server/infrastructure/error-log";
 
 // 受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ例外を何度も書くため。
-const UNCAUGHT_SLOT = Symbol.for("afk-factory.uncaught");
+const UNCAUGHT_SLOT = Symbol.for(`${APP_NAME}.uncaught`);
 
 // 例外を数える関数を置く場所。受ける関数は、DB を開く前に1回だけ置くので、呼ばれた時点のものをここから読む。
-const COUNT_SLOT = Symbol.for("afk-factory.uncaught-count");
+const COUNT_SLOT = Symbol.for(`${APP_NAME}.uncaught-count`);
 
 type UncaughtTarget = {
   readonly on: (

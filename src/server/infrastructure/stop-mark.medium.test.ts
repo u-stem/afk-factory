@@ -19,7 +19,7 @@ let dir: string;
 let databasePath: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-stop-mark-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-stop-mark-"));
   databasePath = join(dir, "afk-factory.db");
 });
 

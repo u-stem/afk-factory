@@ -13,7 +13,7 @@ import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-o
  *
  * @public
  */
-export const OPEN_ACCESS_VARIABLE = "AFK_FACTORY_OPEN_ACCESS";
+export const OPEN_ACCESS_VARIABLE = "AFKTORY_OPEN_ACCESS";
 
 type OpenAccess =
   | { readonly ok: true; readonly open: boolean }

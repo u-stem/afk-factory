@@ -5,13 +5,13 @@
 import { z } from "zod";
 
 /** 順番待ちを飛ばす環境変数。`1` などの真の値で飛ばす。 */
-export const SKIP_ENV = "AFK_FACTORY_SKIP_RUN_QUEUE";
+export const SKIP_ENV = "AFKTORY_SKIP_RUN_QUEUE";
 
 /** 鍵を持つ親が、子へ渡す環境変数。値は鍵のファイルのパス。 */
-export const HELD_ENV = "AFK_FACTORY_RUN_QUEUE_HELD";
+export const HELD_ENV = "AFKTORY_RUN_QUEUE_HELD";
 
 /** 鍵の置き場を替える環境変数。テストが、本物の置き場に触れないために使う。 */
-export const DIR_ENV = "AFK_FACTORY_RUN_QUEUE_DIR";
+export const DIR_ENV = "AFKTORY_RUN_QUEUE_DIR";
 
 const FALSY_VALUES = new Set(["", "0", "false"]);
 

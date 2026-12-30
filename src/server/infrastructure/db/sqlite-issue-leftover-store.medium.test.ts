@@ -305,7 +305,7 @@ describe("keep", () => {
   });
 
   test("lasts after a later read and after the database is opened again", () => {
-    const dir = mkdtempSync(join(tmpdir(), "afk-factory-leftover-"));
+    const dir = mkdtempSync(join(tmpdir(), "afktory-leftover-"));
     const path = join(dir, "factory.db");
     try {
       db.$client.close();

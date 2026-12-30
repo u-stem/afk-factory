@@ -35,7 +35,7 @@
 登録したエージェントに、次のように依頼します。
 
 ```text
-afk-factory の状態を教えて
+afktory の状態を教えて
 ```
 
 自動進行の設定と、対応が必要なものの一覧を答えたら、接続できています。
@@ -45,7 +45,7 @@ afk-factory の状態を教えて
 ふだんの言葉で依頼できます。
 
 ```text
-この不具合を、afk-factory に保留で追加して
+この不具合を、afktory に保留で追加して
 ```
 
 - 自動進行が有効だと、追加したタスクは、あなたが見る前に始まることがあります
@@ -65,7 +65,7 @@ afk-factory の状態を教えて
 Claude Code の登録は、次のコマンドで消せます。
 
 ```bash
-claude mcp remove afk-factory --scope user
+claude mcp remove afktory --scope user
 ```
 
 ## MCP ではできないこと

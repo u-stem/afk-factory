@@ -32,6 +32,7 @@ import {
 } from "@/client/lib/notification-sync";
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
 import type { SwitchState } from "@/client/lib/switch-state";
+import { APP_NAME } from "@/shared/app-name";
 import type { AttentionEntry } from "@/shared/attention-text";
 
 /** 通知の入切。設定の画面のスイッチとコマンドパレットが、同じ形で受け取る。 */
@@ -43,7 +44,7 @@ export type NotificationsSwitch = SwitchState & {
 const SERVICE_WORKER_URL = "/sw.js";
 // サービスワーカーが動き出すのを待つ長さ。インストールが終わらないと、待ちは終わらないため。
 const WORKER_READY_TIMEOUT_MS = 10 * 1000;
-const NOTIFICATIONS_LOCK_NAME = "afk-factory-notifications";
+const NOTIFICATIONS_LOCK_NAME = `${APP_NAME}-notifications`;
 const ICON_PATH = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定でこのサイトの通知を許可してから、もう一度試してください。";
