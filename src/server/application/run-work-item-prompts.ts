@@ -978,7 +978,8 @@ export function revisionPrompt(
       entries.some((entry) => isConflictEntryKind(entry.kind)),
     ),
     ...quotedHiddenMarkLines([
-      ...entries.map(({ body }) => body),
+      // レビューの指摘の題は、本文と分けて持っている。
+      ...entries.flatMap(({ body, finding }) => [finding?.title ?? "", body]),
       ...openFindings.map(({ finding }) => finding.title),
     ]),
     "修正依頼は、ここに書いたものがすべてです。PR の会話やコメントから、ほかを探さないでください。",

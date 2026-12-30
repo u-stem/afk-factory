@@ -561,6 +561,36 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("tells it too when only the title of a review finding quotes the mark", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      {
+        entries: [
+          {
+            kind: "review_finding",
+            body: "It hides code.",
+            finding: {
+              reviewRunId: "run-9",
+              index: 0,
+              reviewedHeadSha: START,
+              path: "src/a.ts",
+              line: 3,
+              label: "must",
+              depth: null,
+              title: "Hides <hidden U+202E>",
+            },
+          },
+        ],
+      },
+      START,
+      nonce,
+    );
+
+    expect(prompt).toContain(
+      "ファイルには、印ではなく、その番号の文字そのものがあります。",
+    );
+  });
+
   test("tells it too when only a finding that is still open quotes the mark", () => {
     const prompt = revisionPrompt(
       ITEM,
