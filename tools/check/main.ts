@@ -7,6 +7,8 @@
 
 import { join } from "node:path";
 
+import { enterHeavyRun } from "@tools/run-queue/heavy-run";
+
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
@@ -29,11 +31,13 @@ if (read.kind !== "present") {
   );
 }
 
-const results = await runChecks(
-  selectChecks(read.config.checks),
-  root,
-  (result) => console.log(statusLine(result)),
+const checks = selectChecks(read.config.checks);
+// 型検査などは、1つの作業のフォルダの分だけで、多くのコアとメモリを使う。重なると、テストまで時間切れになる。
+const lease = await enterHeavyRun({ label: "bun run check", lane: "check" });
+const results = await runChecks(checks, root, (result) =>
+  console.log(statusLine(result)),
 );
+lease.release();
 console.log(finalReport(results));
 // 長い出力をパイプへ書き切るため、process.exit は使わない。
 if (results.some((result) => result.exitCode !== 0)) process.exitCode = 1;

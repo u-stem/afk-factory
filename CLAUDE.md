@@ -256,6 +256,7 @@
   - 答えは、本文の「決めたことと理由」か、PR のコメントに残す
 - `bun run test:parallel` と `bun run e2e` は、マシン全体で1つずつ流れる
   - ほかが流れている間は、自動で待つ
+  - `bun run check` も、ほかの `bun run check` が流れている間は待つ
   - 理由と飛ばし方は `docs/development/testing.md` の「重い実行の順番待ち」にある
 
 ## コミット

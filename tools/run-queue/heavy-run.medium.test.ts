@@ -201,6 +201,27 @@ describe("enterHeavyRun", () => {
   );
 
   test(
+    "does not wait for a run of another lane",
+    async () => {
+      const holder = startFixture(60_000);
+      await waitForOutput(holder.stdout, "entered");
+      const lines: string[] = [];
+
+      const lease = await enterHeavyRun({
+        label: "check",
+        lane: "check",
+        dir,
+        env: {},
+        log: (line) => lines.push(line),
+      });
+      lease.release();
+
+      expect(lines).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "hands the lock back so the next run is not marked as held",
     async () => {
       const before = process.env[HELD_ENV];
