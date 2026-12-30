@@ -54,6 +54,7 @@ import {
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import { createGetRunSandbox } from "@/server/application/get-run-sandbox";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import {
   createGithubIntakeStatus,
@@ -1031,6 +1032,11 @@ beforeEach(() => {
       runRecordings: createSqliteRunRecordingRepository(db),
       videos: createRecordingFiles(),
       dirs: recordingDirs,
+    }),
+    getRunSandbox: createGetRunSandbox({
+      workItems: repository,
+      runs: runRepository,
+      sandboxes: undefined,
     }),
     readWorkLog: createReadWorkLog({
       workItems: repository,

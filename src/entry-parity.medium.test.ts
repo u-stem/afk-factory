@@ -36,6 +36,8 @@ const REASONS = {
     "Saving how a scheduled check runs is the approval of the user for one command that the factory will run by itself on the Mac of the user, with the login of gh when the user chose so. An agent that could save it would approve a command that it wrote in the repository. The CLI does not have it either, because an agent with a shell can run the CLI.",
   audit_defects:
     "The defects that the audits found are texts that an audit agent wrote, and the audits are a setting that the MCP entry does not show. Making a task from one is the choice of the user: an agent that could choose would make the factory work on something that nobody asked for. The CLI does not have it, because the user reads the evidence on the screen before choosing.",
+  run_sandbox:
+    "What runs in the VM of a run and how much memory it takes tells the user how the Mac is used. An agent decides nothing with it, and the names of the containers are texts of the repository.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -174,6 +176,9 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /work-items/:id/resume": both("resume_work_item"),
   "POST /work-items/:id/cancel": both("cancel_work_item"),
   "POST /work-items/:id/uncancel": both("uncancel_work_item"),
+
+  // 最新の実行が使う VM の様子
+  "GET /work-items/:id/sandbox": { cli: true, mcp: "run_sandbox" },
 
   // 実行ごとの、人の判断
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
@@ -512,6 +517,7 @@ const API_USE_CASES: ApiUseCases = {
   listCiFiles: unused,
   readCiFile: unused,
   readWorkLog: unused,
+  getRunSandbox: unused,
   readRecording: unused,
   readDesignMockup: unused,
   approvePush: unused,
@@ -619,6 +625,7 @@ const CALLS: Readonly<{
   listLeftoverIssues: (api) => api.listLeftoverIssues(),
   getWorkItem: (api) => api.getWorkItem(ID),
   listRuns: (api) => api.listRuns(ID),
+  getRunSandbox: (api) => api.getRunSandbox(ID),
   addWorkItem: (api) =>
     api.addWorkItem(
       {

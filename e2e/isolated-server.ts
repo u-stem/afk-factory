@@ -35,6 +35,7 @@ import {
   type BuiltShowcase,
 } from "@tools/showcase/build-in-child";
 import { writeLeftoverIssues } from "@tools/showcase/leftover-github";
+import { writeSandboxes } from "@tools/showcase/sandboxes";
 
 import { accessKeyPath } from "@/server/infrastructure/access-key";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
@@ -162,7 +163,10 @@ export async function startIsolatedServer(
     fakes = written;
     // 偽の gh が、見本のリポジトリを候補に答え、設定の画面の確かめが通るよう、origin を置く。
     await createOrigins(written);
-    if (writesShowcase) await writeLeftoverIssues(written.ghState);
+    if (writesShowcase) {
+      await writeLeftoverIssues(written.ghState);
+      await writeSandboxes(written.sbxState);
+    }
     const registry = startFakeRegistry();
     stops.push(registry.stop);
     const guard = await startNetworkGuard();

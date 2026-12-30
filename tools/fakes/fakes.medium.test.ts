@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { writeSandboxes } from "@tools/showcase/sandboxes";
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 import { z } from "zod";
 
@@ -38,6 +39,9 @@ import {
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
+import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
+import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { tailscaleState } from "@/server/infrastructure/tailscale-state";
 
 import { READINESS_MISSING_TEXTS } from "./fake-claude";
@@ -373,6 +377,51 @@ describe("fake tailscale", () => {
 
   test("refuses what the server and the user never ask", async () => {
     expect(await exitCode("tailscale", ["funnel", "443"])).toBe(2);
+  });
+});
+
+describe("the sbx wrapper", () => {
+  const options = () => ({ command: join(fakes.bin, "sbx"), env: {} });
+
+  test("has both logins and no sandbox", async () => {
+    expect([
+      await createSbxReadiness(options()).read(),
+      await createSbxSandbox(options()).list(),
+    ]).toEqual([null, []]);
+  });
+
+  test("answers the sample sandboxes in the shape that the server reads", async () => {
+    await writeSandboxes(fakes.sbxState);
+    const listed = await createSbxSandbox(options()).list();
+    const name = listed?.find((one) => one.running)?.name ?? "";
+    const usage = await createSbxUsageReader(options()).read(name);
+
+    expect([
+      listed?.map((one) => one.running),
+      usage?.memory,
+      usage?.containers?.map(({ name, state }) => [name, state]),
+    ]).toEqual([
+      [true, false],
+      { used: 3 * 1024 ** 3, total: 8 * 1024 ** 3 },
+      [
+        ["db", "running"],
+        ["migrate", "finished"],
+        ["search", "unhealthy"],
+      ],
+    ]);
+  });
+
+  test("lets the server stop and remove a sandbox", async () => {
+    const sandbox = createSbxSandbox(options());
+
+    expect([
+      await sandbox.stop("afk-1"),
+      await sandbox.remove("afk-1"),
+    ]).toEqual([{ ok: true }, { ok: true }]);
+  });
+
+  test("refuses to make one", async () => {
+    expect(await exitCode("sbx", ["--no-input", "create"])).toBe(2);
   });
 });
 

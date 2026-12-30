@@ -32,6 +32,7 @@ import { seedRecordings } from "./recordings";
 import { seedResults } from "./results";
 import { seedReviews } from "./reviews";
 import { seedRevisions } from "./revisions";
+import { seedSandboxes } from "./sandboxes";
 import { seedSkippedRereview } from "./skipped-rereview";
 import { seedSplits } from "./splits";
 import { seedStops } from "./stops";
@@ -111,6 +112,7 @@ export async function buildShowcase(
     // 画面を開くたびに複製から差分を読むタスクなので、データの置き場の複製も作る。
     await seedCiFiles(context, join(places.dataDir, "repos"));
     seedScheduledChecks(context);
+    seedSandboxes(context);
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
     // 内部エラーと、サーバーの起動の記録。統計の「失敗」のタブに出す。

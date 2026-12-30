@@ -35,6 +35,7 @@ import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
 import type { GetProduct } from "@/server/application/get-product";
 import type { GetRecentEfforts } from "@/server/application/get-recent-efforts";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import type { GetRunSandbox } from "@/server/application/get-run-sandbox";
 import type { GetStageUsage } from "@/server/application/get-stage-usage";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -191,6 +192,7 @@ export type ApiUseCases = {
   readonly listCiFiles: ListCiFiles;
   readonly readCiFile: ReadCiFile;
   readonly readWorkLog: ReadWorkLog;
+  readonly getRunSandbox: GetRunSandbox;
   /** 操作の録画を返す。画面だけが読む。CLI と MCP の入口には出さない(docs/development/entries.md)。 */
   readonly readRecording: ReadRecording;
   readonly readDesignMockup: ReadDesignMockup;

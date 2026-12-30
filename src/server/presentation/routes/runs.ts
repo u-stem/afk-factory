@@ -32,6 +32,7 @@ const VIDEO_HEADERS = {
 
 // 1つのファイルの中身が、返す上限を超えたとき。
 const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
+const SERVICE_UNAVAILABLE = { error: "Service Unavailable" } as const;
 
 /**
  * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面のモックアップ、push と要件と設計の承認ややり直し。
@@ -45,6 +46,14 @@ export function runRoutes(useCases: ApiUseCases) {
       const runs = useCases.listRuns(c.req.valid("param").id);
       if (runs === undefined) return c.json(NOT_FOUND, 404);
       return c.json({ items: runs.map(toRunResponse) }, 200);
+    })
+    .get("/work-items/:id/sandbox", pathParams(idPath), async (c) => {
+      // 最新の実行が使う VM の様子。画面を開いている間だけ読む値なので、タスクの詳細には足さない。
+      const found = await useCases.getRunSandbox(c.req.valid("param").id);
+      if (found === undefined) return c.json(NOT_FOUND, 404);
+      // VM がないこととは分ける。画面が、前に読めた様子を出し続けるため。
+      if (found === "unreadable") return c.json(SERVICE_UNAVAILABLE, 503);
+      return c.json(found, 200);
     })
     .get(
       "/work-items/:id/runs/:runId/ci-files",

@@ -100,6 +100,7 @@ import { createGetMetricsSeries } from "@/server/application/get-metrics-series"
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRecentEfforts } from "@/server/application/get-recent-efforts";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import { createGetRunSandbox } from "@/server/application/get-run-sandbox";
 import { createGetStageUsage } from "@/server/application/get-stage-usage";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -472,6 +473,7 @@ import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
+import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
@@ -1411,7 +1413,7 @@ const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   github: githubRepositories,
 });
-// VM の中へ入る口。VM を使わないサーバー(見本など)では undefined で、VM の中では何も動かせない。
+// VM の中へ入る口。VM を使わないサーバーでは undefined で、VM の中では何も動かせない。
 const sbxCommand = resolveSbxCommand(process.env);
 const sandboxEntry =
   sbxCommand === undefined
@@ -3153,6 +3155,15 @@ const apiUseCases: ApiUseCases = {
     runRecordings: runRecordingRepository,
     videos: recordingFiles,
     dirs,
+  }),
+  getRunSandbox: createGetRunSandbox({
+    workItems: repository,
+    runs: runRepository,
+    sandboxes: sandboxEntry &&
+      sandboxes && {
+        ...sandboxes,
+        usage: createSbxUsageReader({ ...sandboxEntry, registry }),
+      },
   }),
   // 実行のエージェントの出力を、整えて返す。画面だけが読む。
   readWorkLog: createReadWorkLog({

@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、CLI、`open`、`tailscale` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、CLI、`open`、`tailscale`、`sbx` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -51,6 +51,13 @@ export type Fakes = {
    * 画面に出るコマンドから `sudo` を除いて流すと、`serve.json` が、入口につないだ答えに替わる。
    */
   readonly tailscaleState: string;
+  /**
+   * 偽の `sbx` の置き場。
+   *
+   * - `ls.json`: `sbx ls --json` の答え。最初は、VM が1台もない
+   * - `usage`: 動いている VM の中を読むコマンドの答え。最初は空で、何も読めない
+   */
+  readonly sbxState: string;
   /** 偽の `open` が、開くように頼まれた URL を、1行ずつ書き足すファイル。最初はない。 */
   readonly openedUrls: string;
 };
@@ -270,6 +277,23 @@ function tailscaleScript(stateDir: string): string {
   ].join("\n");
 }
 
+// 偽の sbx。VM は動かさない。サーバーが読む答えと、片付けの操作だけを受ける。
+// 止めたり消したりしても、一覧は変えない。見本の VM が、見回りで消えないためである。
+function sbxScript(stateDir: string): string {
+  const secrets = '{"secrets":[{"scope":"global","name":"anthropic"}]}';
+  return [
+    "#!/bin/sh",
+    'case "$*" in',
+    `  "--no-input ls --json") exec cat ${shellQuote(join(stateDir, "ls.json"))} ;;`,
+    `  "--no-input secret ls --json") echo ${shellQuote(secrets)} ;;`,
+    `  "--no-input exec --no-progress afk-"*) exec cat ${shellQuote(join(stateDir, "usage"))} ;;`,
+    '  "--no-input stop afk-"* | "--no-input rm --force afk-"*) exit 0 ;;',
+    '  *) echo "fake sbx: unexpected arguments: $*" >&2; exit 2 ;;',
+    "esac",
+    "",
+  ].join("\n");
+}
+
 // macOS は、新しい実行ファイルの初回の起動だけを、数百ミリ秒かけて検査する。
 // 実行するファイルをこの1つに固定し、置き場ごとに変わる中身は、実行ファイルでない本文に書く。
 // テストの補助の `placeFakeCommand` と同じ形だが、`bun preview` と e2e も使うので、テストの補助には頼らない。
@@ -292,7 +316,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate`、CLI、`open`、`tailscale` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate`、CLI、`open`、`tailscale`、`sbx` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -312,6 +336,7 @@ export async function writeFakes(
     cliReport: join(folder, "cli-report.json"),
     cliUpdate: join(folder, "cli-update"),
     tailscaleState: join(folder, "tailscale"),
+    sbxState: join(folder, "sbx"),
     openedUrls: join(folder, "opened-urls"),
   };
   protectEntry();
@@ -321,6 +346,7 @@ export async function writeFakes(
     fakes.ghState,
     fakes.caffeinateState,
     fakes.tailscaleState,
+    fakes.sbxState,
   ]) {
     await mkdir(dir, { recursive: true });
   }
@@ -355,5 +381,8 @@ export async function writeFakes(
     join(fakes.bin, "tailscale"),
     tailscaleScript(fakes.tailscaleState),
   );
+  await Bun.write(join(fakes.sbxState, "ls.json"), "[]");
+  await Bun.write(join(fakes.sbxState, "usage"), "");
+  await writeExecutable(join(fakes.bin, "sbx"), sbxScript(fakes.sbxState));
   return fakes;
 }

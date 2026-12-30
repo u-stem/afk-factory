@@ -300,6 +300,13 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 該当するのは、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査、モデルと effort、お金と制限、コミットの署名の設定である
   - 画面には、置かない
   - 履歴の残し方は、[database.md](./database.md) の「setting_changes」にある
+- 今の実行の VM の様子（`GET /api/work-items/<ID>/sandbox`）は、画面と CLI に出す
+  - 画面は、詳細の「状況」のタブで使い、CLI は `afktory show` で使う
+  - タスクの詳細と実行の一覧の応答には、入れない
+    - 読むたびに、VM の中でコマンドを流すため
+  - MCP の入口には、出さない
+    - エージェントが、これで決めることはないため
+    - コンテナの名前は、リポジトリが決めた文であるため
 - マージの後に残った元の Issue の一覧は、画面と CLI に出す
   - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afktory leftover-issues` である
   - 画面は、一覧の要対応の末尾に使う（[list.md](../ui/list.md) の「区切り」）

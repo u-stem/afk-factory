@@ -25,6 +25,7 @@ import { type Fakes, writeFakes } from "@tools/fakes/fakes";
 import { createOrigins } from "@tools/fakes/origins";
 import { buildShowcaseInChild } from "@tools/showcase/build-in-child";
 import { writeLeftoverIssues } from "@tools/showcase/leftover-github";
+import { writeSandboxes } from "@tools/showcase/sandboxes";
 
 import { formatPreviewReport, parsePreviewPort } from "./preview-args";
 import { chooseFreePort, previewEnv } from "./preview-env";
@@ -170,7 +171,7 @@ try {
   const guard = await startNetworkGuard();
   stopGuard = guard.stop;
   const network = { registryUrl: registry.url, guardUrl: guard.url };
-  const { bin: fakesBin, ghState } = fakes;
+  const { bin: fakesBin, ghState, sbxState } = fakes;
 
   // 見本を作って、サーバーを起こす。URL と、開ける画面のパスを出す。
   const launch = async (from: number): Promise<void> => {
@@ -184,6 +185,7 @@ try {
       rmSync(previous, { recursive: true, force: true });
     // 見本を作り直すたびに書き直す。前の見本で閉じた Issue が、閉じたまま残らないため。
     await writeLeftoverIssues(ghState);
+    await writeSandboxes(sbxState);
     // 作り直した後も、開いている画面の URL が変わらないよう、初めに選んだものを使い続ける。
     port ??= chooseFreePort();
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);

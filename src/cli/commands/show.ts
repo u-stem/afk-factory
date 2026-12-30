@@ -1,12 +1,21 @@
+import type { WorkItemDetail } from "@/cli/client";
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { itemNotFound, JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { withoutReviewText } from "@/cli/lib/review-text";
 import { toSafe } from "@/cli/lib/safe";
+import { sandboxLines } from "@/cli/render/sandbox";
 import { renderDetail } from "@/cli/render/show";
 import { createItemResolver } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
 import { COMMAND_NAME } from "@/shared/app-name";
+
+// 実行の VM が残りうる状態。ほかの状態では、片付けが消している。
+const USES_SANDBOX: ReadonlySet<WorkItemDetail["status"]> = new Set([
+  "running",
+  "paused",
+  "awaiting_input",
+]);
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(showCommand, args.positionals);
@@ -55,7 +64,14 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     showReview,
     reviewRuns,
   );
-  for (const line of lines) {
+  for (const line of lines) println(context, line);
+  if (!USES_SANDBOX.has(detail.status)) return;
+  // 付け足した節のために、読めたものまで出せなくならないようにする。答えは遅いことがあるので、ほかの節を出した後に読む。
+  const sandbox = await context.api
+    .getRunSandbox(detail.id)
+    .catch(() => undefined);
+  if (sandbox == null) return;
+  for (const line of ["", ...sandboxLines(toSafe(sandbox), context)]) {
     println(context, line);
   }
 }

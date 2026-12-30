@@ -45,6 +45,7 @@ import type {
   ProductSummary,
   RepeatedFailures,
   Run,
+  RunSandbox,
   SettingChanges,
   WorkItemDetail,
   WorkItemList,
@@ -76,7 +77,7 @@ type WorkItemsRoute = Client["api"]["work-items"];
 type WorkItemRoute = WorkItemsRoute[":id"];
 
 // 応答の型は、画面と同じ `shared/api-types` から導く。コマンドが読みやすいよう、ここからも出す。
-export type { FinishedList, Run, WorkItemDetail, WorkItemList };
+export type { FinishedList, Run, RunSandbox, WorkItemDetail, WorkItemList };
 
 /** プロダクトの要約。 */
 export type Product = ProductSummary;
@@ -288,6 +289,10 @@ export type AfkApi = {
   readonly getWorkItem: (id: string) => Promise<WorkItemDetail | undefined>;
   /** ないタスクなら undefined。新しい順。 */
   readonly listRuns: (id: string) => Promise<readonly Run[] | undefined>;
+  /** 最新の実行が使う VM の様子。VM がなければ null。ないタスクと、様子を読めないときと、VM を知らない古いサーバーでは undefined。 */
+  readonly getRunSandbox: (
+    id: string,
+  ) => Promise<RunSandbox | null | undefined>;
   readonly addWorkItem: (input: AddInput, hold: boolean) => Promise<AddResult>;
   /** タスクを足す前に、人に質問せずに最後までやり遂げられるかを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる。 */
   readonly checkWorkItemReadiness: (input: CheckInput) => Promise<CheckResult>;
@@ -718,6 +723,17 @@ export function createClient(
       return resultOf(response, {
         200: (body) => body.items,
         404: noBody(undefined),
+      });
+    },
+    async getRunSandbox(id) {
+      const response = await send(
+        (options) => items[":id"].sandbox.$get({ param: { id } }, options),
+        timeouts.read,
+      );
+      return resultOf(response, {
+        200: (body) => body.sandbox,
+        404: noBody(undefined),
+        503: noBody(undefined),
       });
     },
     async addWorkItem(input, hold) {
