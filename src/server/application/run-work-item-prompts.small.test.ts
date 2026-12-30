@@ -1247,7 +1247,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n不具合を直したら、同じ症状が、別の書き方(入力の形や文言、並べ方、呼ぶ順など)でも起きないかを、実際に動かしていくつか試してください。起きれば範囲内として直し、残すなら、その書き方と起きることを後で答えてください。\n\n",
+      "\n\n不具合を直したら、同じ症状が、別の書き方(入力の形や文言、並べ方、呼ぶ順など)でも起きないかを、実際に動かしていくつか試してください。起きれば、前からあった書き方でも範囲内として直し、残すなら、その書き方と起きることを後で答えてください。試せなければ、そのことも後で答えてください。\n\n",
     );
   });
 
@@ -2143,6 +2143,16 @@ describe("entryRepliesPrompt", () => {
 
     expect(line).toContain(
       "残した同じ誤りか症状があれば、その場所か書き方と、起きることも書いてください。",
+    );
+  });
+
+  test("asks a fix that could not try other forms to tell so", () => {
+    const line = entryRepliesPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fix` は"));
+
+    expect(line).toContain(
+      "別の書き方を試せなかったときは、そのことも書いてください。",
     );
   });
 
