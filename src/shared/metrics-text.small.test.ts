@@ -349,6 +349,11 @@ describe("the words of the failures", () => {
     ).toEqual([...STOP_REASON_KEYS].toSorted());
   });
 
+  // 追加した後のタスクに着手できるかを見る処理とは、別のものである。
+  test("names the check that is asked for before a task is added", () => {
+    expect(INTERNAL_ERROR_SOURCE_LABELS.readiness_check).toBe("追加前の確認");
+  });
+
   test("gives every source of the server its own name", () => {
     const names = Object.values(INTERNAL_ERROR_SOURCE_LABELS);
 
