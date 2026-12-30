@@ -1,5 +1,5 @@
 /**
- * 確認待ちの PR の、CI の失敗の文。画面、`afkctl show`、人の出番の通知が、同じ文を使う。
+ * 確認待ちの PR の、CI の失敗の文。画面、`afktory show`、人の出番の通知が、同じ文を使う。
  *
  * 文は、保存したコードから選ぶ決まった文だけである。CI のログの文も、エージェントの文も、チェックの名前も入れない。
  */
@@ -205,7 +205,7 @@ function causeSentence({ cause }: CiRepair): string {
 }
 
 /**
- * 詳細の、CI の失敗の知らせを決める。画面と `afkctl show` が使う。
+ * 詳細の、CI の失敗の知らせを決める。画面と `afktory show` が使う。
  *
  * @param item 詳細のタスク。`ciRepairs` は、PR の失敗の新しい順。`pullRequestWait` は、人に渡した失敗の CI が、動き直しているかを見分けるのに使う。
  * @returns いちばん新しい失敗の知らせと、前の失敗の履歴。失敗がなければ undefined。

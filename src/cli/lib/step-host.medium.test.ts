@@ -56,7 +56,7 @@ async function drive(
   script: string,
   afterDrawn: (proc: Bun.Subprocess) => void = () => {},
 ): Promise<Driven> {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-step-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-step-"));
   folders.push(folder);
   const file = join(folder, "wait.ts");
   await writeFile(file, `${PRELUDE}${script}`);

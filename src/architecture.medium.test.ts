@@ -116,15 +116,15 @@ function findIoUsage(source: string): string[] {
   );
 }
 
-// サーバーの入口(`src/server/main.ts`)を起こすテストは、新しい版の見張りを、偽の afkctl にするか、動かさないようにする。
-// 見張りは、渡さなければ本物の `bin/afkctl` を動かし、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
+// サーバーの入口(`src/server/main.ts`)を起こすテストは、新しい版の見張りを、偽の CLI にするか、動かさないようにする。
+// 見張りは、渡さなければ本物の `bin/afktory` を動かし、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
 // 次のどれかを、そのテストのソースが持つことを求める。
-// - `AFK_FACTORY_AFKCTL_PATH`: 偽の afkctl を渡す
-// - `AFK_FACTORY_VERSION_OVERRIDE`: 版を固定する。固定した版では、偽の afkctl を渡さなければ、見張りは動かない
-// - `serverEnv(`: 隔離したサーバーの環境を作る。偽の afkctl を、いつも渡す
+// - `AFK_FACTORY_CLI_PATH`: 偽の CLI を渡す
+// - `AFK_FACTORY_VERSION_OVERRIDE`: 版を固定する。固定した版では、偽の CLI を渡さなければ、見張りは動かない
+// - `serverEnv(`: 隔離したサーバーの環境を作る。偽の CLI を、いつも渡す
 const SPAWNS_SERVER = /Bun\.spawn(?:Sync)?\(\s*\[[^\]]*src\/server\/main\.ts/;
 const WATCH_GUARDS = [
-  "AFK_FACTORY_AFKCTL_PATH",
+  "AFK_FACTORY_CLI_PATH",
   "AFK_FACTORY_VERSION_OVERRIDE",
   "serverEnv(",
 ];
@@ -501,7 +501,7 @@ describe("startsServerWithRealWatch", () => {
   });
 
   test.each([
-    "AFK_FACTORY_AFKCTL_PATH: fake",
+    "AFK_FACTORY_CLI_PATH: fake",
     "AFK_FACTORY_VERSION_OVERRIDE: FIXED",
     "const env = serverEnv(root, bin, process.env, network);",
   ])("accepts a start that has the guard %s", (guard) => {
@@ -657,7 +657,7 @@ describe("repository", () => {
     expect(unsized).toEqual([]);
   });
 
-  test("tests that start the server never run the real afkctl for the release watch", async () => {
+  test("tests that start the server never run the real CLI for the release watch", async () => {
     const offenders: string[] = [];
     for (const path of listTestFiles()) {
       const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();

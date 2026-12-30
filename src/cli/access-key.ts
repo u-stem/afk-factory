@@ -1,7 +1,7 @@
 /**
  * サーバーへの要求に、アクセスキーを添える。
  *
- * 鍵は、サーバーが起動のときに作る(`src/server/infrastructure/access-key.ts`)。`afkctl` は読むだけである。
+ * 鍵は、サーバーが起動のときに作る(`src/server/infrastructure/access-key.ts`)。CLI は読むだけである。
  * 場所と形はサーバーの写しで、食い違いは `access-key-parity.medium.test.ts` が見つける。
  * 鍵の値は、出力にも、引数にも、環境変数にも、エラーの文にも書かない。
  */

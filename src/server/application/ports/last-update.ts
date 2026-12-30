@@ -1,7 +1,7 @@
 /**
  * 前の更新が終わった時刻を読む口。
  *
- * 時刻は、`afkctl update` が書く1つのファイル(`last-update.json`)にあり、サーバーは読むだけである。
+ * 時刻は、`afktory update` が書く1つのファイル(`last-update.json`)にあり、サーバーは読むだけである。
  * 更新の記録(`UpdateRecords`)は使わない。端末の更新は書かず、何も変えずに断られた更新も上書きするため。
  */
 export type LastUpdate = {

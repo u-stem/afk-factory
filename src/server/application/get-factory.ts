@@ -144,7 +144,7 @@ type Factory = {
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
   /**
-   * 確認待ちのタスクの PR のうち、人が確かめられるようになったもの。`afkctl wait` が、タスクを指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
+   * 確認待ちのタスクの PR のうち、人が確かめられるようになったもの。`afktory wait` が、タスクを指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
    * 確かめられるのは、PR の先頭のコミットの CI が終わって落ちておらず(`PullRequestCi`、`CurrentCiRepair`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
    * 修正の実行が動いているタスクは、確認待ちでないので含まれない。
    */
@@ -178,7 +178,7 @@ type Factory = {
 type CheckablePullRequest = {
   readonly key: string;
   readonly workItemId: string;
-  /** タスクの番号。`afkctl` がタスクを指す番号である。 */
+  /** タスクの番号。CLI がタスクを指す番号である。 */
   readonly workItemNumber: number;
   readonly title: string;
   readonly prNumber: number;

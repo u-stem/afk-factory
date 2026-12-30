@@ -50,7 +50,7 @@ const IN_MEMORY = ":memory:";
  * 別のサーバーが DB を使っているために、起動を断ったときの終了コード。
  *
  * 一般の失敗(1)と見分けるための、使っていない値である。`sysexits.h` の `EX_TEMPFAIL`(75)で、
- * 「少し待って、やり直せる失敗」を表す。`afkctl service status` が、サービスの最後の終了コードから、
+ * 「少し待って、やり直せる失敗」を表す。`afktory service status` が、サービスの最後の終了コードから、
  * 「ほかのサーバーがデータを使っている」と伝えるのに使う。
  */
 export const DATA_LOCKED_EXIT_CODE = 75;

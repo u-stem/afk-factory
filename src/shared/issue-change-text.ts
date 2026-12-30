@@ -107,7 +107,7 @@ export function issueChangeNotice(
 }
 
 /**
- * `afkctl show` に出す、1行の知らせ。何が変わったかと、確認済みにするコマンドを言う。
+ * `afktory show` に出す、1行の知らせ。何が変わったかと、確認済みにするコマンドを言う。
  *
  * @param changes 詳細の応答の、元の Issue の変化。
  * @param command 確認済みにするコマンド。

@@ -10,7 +10,7 @@ const KEY = "a".repeat(43);
 let home: string;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "afkctl-access-key-"));
+  home = mkdtempSync(join(tmpdir(), "afktory-access-key-"));
 });
 
 afterEach(() => {

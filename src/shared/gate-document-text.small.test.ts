@@ -300,7 +300,7 @@ describe("the words of the documents", () => {
     "tells how to read the %s that is withheld",
     (document, start) => {
       expect(gateWithheldText(document, 12)).toBe(
-        `${start}。端末で afkctl show 12 を開いて読んでください`,
+        `${start}。端末で afktory show 12 を開いて読んでください`,
       );
     },
   );

@@ -36,7 +36,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl confirm", () => {
+describe("afktory confirm", () => {
   test("finishes the item and says so", async () => {
     const result = await cli(["confirm", "16", "--run", "2"], {
       ...ROUTES,
@@ -63,7 +63,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 確認した結果の回を指定してください。\n  --run で渡します。結果と回は afkctl show 16 にあります。\n  使い方: afkctl confirm --help\n",
+      "afktory: 確認した結果の回を指定してください。\n  --run で渡します。結果と回は afktory show 16 にあります。\n  使い方: afktory confirm --help\n",
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 5回目の実行はありません。\n  回は afkctl show 16 の「実行」の表にあります。\n  使い方: afkctl confirm --help\n",
+      "afktory: 5回目の実行はありません。\n  回は afktory show 16 の「実行」の表にあります。\n  使い方: afktory confirm --help\n",
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 確認した結果から、今の結果が変わっています。\n  何も変えていません。afkctl show 16 で今の結果を読んでください。\n",
+      "afktory: 確認した結果から、今の結果が変わっています。\n  何も変えていません。afktory show 16 で今の結果を読んでください。\n",
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は完了にできません。\n  今の状態: 確認待ち\n",
+      "afktory: このタスクは、今は完了にできません。\n  今の状態: 確認待ち\n",
     ]);
   });
 });

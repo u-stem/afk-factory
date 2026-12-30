@@ -4,11 +4,12 @@ import { advise, type Context, printJson, println } from "@/cli/context";
 import { withoutOmissionText } from "@/cli/lib/review-text";
 import { toSafe } from "@/cli/lib/safe";
 import { renderLeftoverIssues } from "@/cli/render/issue-leftover";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(_args: ParsedArgs, context: Context): Promise<void> {
   const items = await context.api.listLeftoverIssues();
   if (context.json) {
-    // 入れなかった部分の文は、エージェントが書いた文である。`afkctl show` と同じく、端末でない出力からは外し、外したことを伝える。
+    // 入れなかった部分の文は、エージェントが書いた文である。`afktory show` と同じく、端末でない出力からは外し、外したことを伝える。
     const visible = context.io.outIsTty
       ? items
       : items.map((item) => ({
@@ -28,7 +29,7 @@ async function run(_args: ParsedArgs, context: Context): Promise<void> {
   if (items.length > 0) {
     advise(
       context,
-      "入れなかった部分と理由、閉じるか残すかを選ぶコマンドは、afkctl show <番号> で読めます。",
+      `入れなかった部分と理由、閉じるか残すかを選ぶコマンドは、${COMMAND_NAME} show <番号> で読めます。`,
     );
   }
 }
@@ -41,10 +42,10 @@ export const leftoverIssuesCommand: CommandSpec = {
   options: { json: JSON_OPTION },
   examples: [
     [
-      "afkctl leftover-issues",
+      `${COMMAND_NAME} leftover-issues`,
       "残っている元の Issue を、マージの新しい順に見る",
     ],
-    ["afkctl leftover-issues --json", "JSON で読む"],
+    [`${COMMAND_NAME} leftover-issues --json`, "JSON で読む"],
   ],
   run,
 };

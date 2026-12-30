@@ -8,7 +8,7 @@ import type {
  *
  * 時刻は ISO の文字列にする。案の題は、監査のエージェントが書いた文である。
  * `workItem` は、案に結んだ、生きているタスクのうち、いちばん新しいもの。なければ null。
- * `recurrences` は、そのタスクが完了した後に、案が挙がった回数。画面と `afkctl audits` が、同じ値を読む。
+ * `recurrences` は、そのタスクが完了した後に、案が挙がった回数。画面と `afktory audits` が、同じ値を読む。
  *
  * @param report ユースケースの答え。
  */

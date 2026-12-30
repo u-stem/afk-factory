@@ -2,6 +2,7 @@ import type { CommandSpec, ParsedArgs } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import type { GithubIntake } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { formatDateTime } from "@/shared/date-format";
 import { githubIntakeFailureLines } from "@/shared/github-intake-failure-text";
 
@@ -62,8 +63,8 @@ export const intakeCommand: CommandSpec = {
   positionals: [],
   options: { json: JSON_OPTION },
   examples: [
-    ["afkctl intake", "ラベルを付けた直後に、タスクとして追加させる"],
-    ["afkctl intake --json", "依頼した直後の状況を JSON で読む"],
+    [`${COMMAND_NAME} intake`, "ラベルを付けた直後に、タスクとして追加させる"],
+    [`${COMMAND_NAME} intake --json`, "依頼した直後の状況を JSON で読む"],
   ],
   run,
 };

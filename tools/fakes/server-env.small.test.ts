@@ -29,7 +29,7 @@ describe("serverEnv", () => {
   test("passes only the allowed variables and the overrides", () => {
     expect(Object.keys(envOf()).sort()).toEqual(
       [
-        "AFK_FACTORY_AFKCTL_PATH",
+        "AFK_FACTORY_CLI_PATH",
         "AFK_FACTORY_DATA_DIR",
         "AFK_FACTORY_NPM_REGISTRY_URL",
         "AFK_FACTORY_OPENER_PATH",
@@ -89,12 +89,12 @@ describe("serverEnv", () => {
     );
   });
 
-  test("always gives the server the fake afkctl, from the folder of the fakes", () => {
-    expect(envOf().AFK_FACTORY_AFKCTL_PATH).toBe("/tmp/root/fakes/bin/afkctl");
+  test("always gives the server the fake CLI, from the folder of the fakes", () => {
+    expect(envOf().AFK_FACTORY_CLI_PATH).toBe("/tmp/root/fakes/bin/afktory");
   });
 
-  // 偽の afkctl は、更新の記録を、`XDG_DATA_HOME` の隣の `data` に書く。サーバーは、`AFK_FACTORY_DATA_DIR` から読む。
-  test("puts the data folder next to XDG_DATA_HOME, where the fake afkctl writes the record of an update", () => {
+  // 偽の CLI は、更新の記録を、`XDG_DATA_HOME` の隣の `data` に書く。サーバーは、`AFK_FACTORY_DATA_DIR` から読む。
+  test("puts the data folder next to XDG_DATA_HOME, where the fake CLI writes the record of an update", () => {
     const env = envOf();
 
     expect([env.XDG_DATA_HOME, env.AFK_FACTORY_DATA_DIR]).toEqual([
@@ -113,11 +113,11 @@ describe("serverEnv", () => {
     );
   });
 
-  test("does not take the afkctl of the parent", () => {
+  test("does not take the CLI of the parent", () => {
     expect(
-      envOf({ ...PARENT, AFK_FACTORY_AFKCTL_PATH: "/real/bin/afkctl" })
-        .AFK_FACTORY_AFKCTL_PATH,
-    ).toBe("/tmp/root/fakes/bin/afkctl");
+      envOf({ ...PARENT, AFK_FACTORY_CLI_PATH: "/real/bin/afktory" })
+        .AFK_FACTORY_CLI_PATH,
+    ).toBe("/tmp/root/fakes/bin/afktory");
   });
 
   test.each(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])(

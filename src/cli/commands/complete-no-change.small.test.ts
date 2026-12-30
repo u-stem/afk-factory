@@ -47,7 +47,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl complete-no-change", () => {
+describe("afktory complete-no-change", () => {
   test("completes the item and says so", async () => {
     const result = await cli(["complete-no-change", "16"], {
       ...WAITING,
@@ -136,7 +136,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -148,7 +148,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -167,7 +167,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は変更不要で完了にできません。\n  今の状態: 失敗\n",
+      "afktory: このタスクは、今は変更不要で完了にできません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
+      "afktory: このタスクは、今は変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -221,7 +221,7 @@ describe("afkctl complete-no-change", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: このタスクは、今は変更不要で完了にできません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+      "afktory: このタスクは、今は変更不要で完了にできません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
     );
   });
 
@@ -233,7 +233,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は変更不要で完了にできません。\n  今の状態: 入力待ち\n",
+      "afktory: このタスクは、今は変更不要で完了にできません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -245,7 +245,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afkctl show 16 で今の入力待ちの内容を読んでください。\n",
+      "afktory: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afktory show 16 で今の入力待ちの内容を読んでください。\n",
     ]);
   });
 
@@ -257,7 +257,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 作業のフォルダにエージェントの変更が残っています。変更を破棄するときは「中止」を選んでください。\n  何も変えていません。続けるときは afkctl continue 16、破棄するときは afkctl cancel 16 を実行してください。\n",
+      "afktory: 作業のフォルダにエージェントの変更が残っています。変更を破棄するときは「中止」を選んでください。\n  何も変えていません。続けるときは afktory continue 16、破棄するときは afktory cancel 16 を実行してください。\n",
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("afkctl complete-no-change", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクは、今は変更不要で完了にできません。",
+      "afktory: このタスクは、今は変更不要で完了にできません。",
     );
   });
 });

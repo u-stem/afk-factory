@@ -73,9 +73,9 @@ describe("the commands that change the status", () => {
   });
 
   test.each([
-    ["hold", "保留を解くには: afkctl release 16\n"],
-    ["pause", "続けるには: afkctl resume 16\n"],
-    ["cancel", "元に戻すには: afkctl uncancel 16\n"],
+    ["hold", "保留を解くには: afktory release 16\n"],
+    ["pause", "続けるには: afktory resume 16\n"],
+    ["cancel", "元に戻すには: afktory uncancel 16\n"],
   ])("%s writes the next step to the standard error", async (action, hint) => {
     const result = await cli([action, "16"], {
       ...LISTS,
@@ -96,7 +96,7 @@ describe("the commands that change the status", () => {
     );
 
     expect(result.stderr).toBe(
-      "\u001b[2m保留を解くには: \u001b[22m\u001b[36mafkctl release 16\u001b[39m\n",
+      "\u001b[2m保留を解くには: \u001b[22m\u001b[36mafktory release 16\u001b[39m\n",
     );
   });
 
@@ -110,7 +110,7 @@ describe("the commands that change the status", () => {
       { outIsTty: true },
     );
 
-    expect(result.stderr).toBe("保留を解くには: afkctl release 16\n");
+    expect(result.stderr).toBe("保留を解くには: afktory release 16\n");
   });
 
   test.each(["release", "resume", "uncancel", "retry"])(
@@ -154,7 +154,7 @@ describe("the commands that change the status", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: このタスクは、今は保留にできません。",
+        "afktory: このタスクは、今は保留にできません。",
         "  今の状態: 失敗",
         "",
       ].join("\n"),
@@ -176,7 +176,7 @@ describe("the commands that change the status", () => {
       });
 
       expect(result.stderr.split("\n")[0]).toBe(
-        "afkctl: このタスクは、今は保留にできません。",
+        "afktory: このタスクは、今は保留にできません。",
       );
     },
   );
@@ -236,7 +236,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: このタスクは設計の確認を待っています。",
+        "afktory: このタスクは設計の確認を待っています。",
         "  承認は、画面の「この設計で進める」で行います",
         "",
       ].join("\n"),
@@ -271,7 +271,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
 
     expect(result.stderr).toBe(
       [
-        "afkctl: このタスクは設計の確認を待っています。",
+        "afktory: このタスクは設計の確認を待っています。",
         "  承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。",
         "",
       ].join("\n"),
@@ -285,7 +285,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: AFK-31 「設計を待つタスク」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
+      "afktory: AFK-31 「設計を待つタスク」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
     );
   });
 
@@ -307,7 +307,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクは、今は再開できません。",
+      "afktory: このタスクは、今は再開できません。",
     );
   });
 
@@ -333,7 +333,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     const result = await cli(["resume", "31"], routes(runs));
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクは、今は再開できません。",
+      "afktory: このタスクは、今は再開できません。",
     );
   });
 
@@ -344,7 +344,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクは、今は再開できません。",
+      "afktory: このタスクは、今は再開できません。",
     );
   });
 });
@@ -389,7 +389,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: このタスクは要件の確認を待っています。",
+        "afktory: このタスクは要件の確認を待っています。",
         "  承認は、画面の「この要件で進める」で行います",
         "",
       ].join("\n"),
@@ -414,7 +414,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
     );
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: このタスクは、今は再開できません。",
+      "afktory: このタスクは、今は再開できません。",
     );
   });
 });
@@ -457,7 +457,7 @@ describe("resume, given an item that waits for the approval of changes to the wo
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: このタスクはワークフローの変更の確認を待っています。",
+        "afktory: このタスクはワークフローの変更の確認を待っています。",
         "  承認は、画面の「承認して進める」で行います",
         "",
       ].join("\n"),
@@ -478,7 +478,7 @@ describe("retry of an item split into children", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "afkctl: サブタスクに分けたタスクはやり直せません。\n  サブタスクをやり直すか、新しいタスクを追加してください。\n",
+      "afktory: サブタスクに分けたタスクはやり直せません。\n  サブタスクをやり直すか、新しいタスクを追加してください。\n",
     ]);
   });
 
@@ -490,7 +490,7 @@ describe("retry of an item split into children", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: AFK-16 「ログインを直す」: サブタスクに分けたタスクはやり直せません。（サブタスクをやり直すか、新しいタスクを追加してください。）",
+      "afktory: AFK-16 「ログインを直す」: サブタスクに分けたタスクはやり直せません。（サブタスクをやり直すか、新しいタスクを追加してください。）",
     );
   });
 });
@@ -516,7 +516,7 @@ describe("the commands that change the status, given several items", () => {
         "AFK-12 「別のタスク」を保留にしました。",
         "",
       ].join("\n"),
-      "保留を解くには: afkctl release 16 12\n",
+      "保留を解くには: afktory release 16 12\n",
     ]);
   });
 
@@ -551,7 +551,7 @@ describe("the commands that change the status, given several items", () => {
     ]).toEqual([
       1,
       [],
-      "afkctl: 指定を解けないタスクがあるので何も変えていません。",
+      "afktory: 指定を解けないタスクがあるので何も変えていません。",
     ]);
   });
 
@@ -565,9 +565,9 @@ describe("the commands that change the status, given several items", () => {
       1,
       "AFK-12 「別のタスク」を保留にしました。\n",
       [
-        "afkctl: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
-        "保留を解くには: afkctl release 12",
-        "afkctl: 2件のうち1件ができませんでした。",
+        "afktory: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
+        "保留を解くには: afktory release 12",
+        "afktory: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),
     ]);
@@ -584,8 +584,8 @@ describe("the commands that change the status, given several items", () => {
       1,
       "",
       [
-        "afkctl: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
-        "afkctl: AFK-12 「別のタスク」: 見つかりません。（別の画面で削除されたかもしれません。）",
+        "afktory: AFK-16 「ログインを直す」: 今は保留にできません。（今の状態: 失敗）",
+        "afktory: AFK-12 「別のタスク」: 見つかりません。（別の画面で削除されたかもしれません。）",
         "",
       ].join("\n"),
     ]);
@@ -620,7 +620,7 @@ describe("the commands that change the status, given several items", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "保留を解くには: afkctl release 16",
+      "保留を解くには: afktory release 16",
     );
   });
 
@@ -634,7 +634,7 @@ describe("the commands that change the status, given several items", () => {
   });
 });
 
-describe("afkctl delete", () => {
+describe("afktory delete", () => {
   test("deletes the item and shows the command to bring it back", async () => {
     const result = await cli(["delete", "16"], {
       ...LISTS,
@@ -644,7 +644,7 @@ describe("afkctl delete", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "AFK-16 「ログインを直す」を削除しました。\n",
-      `30日の間は戻せます: afkctl restore ${ITEM.id}\n`,
+      `30日の間は戻せます: afktory restore ${ITEM.id}\n`,
     ]);
   });
 
@@ -662,7 +662,7 @@ describe("afkctl delete", () => {
         "AFK-12 「別のタスク」を削除しました。",
         "",
       ].join("\n"),
-      `30日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
+      `30日の間は戻せます: afktory restore ${ITEM.id} ${OTHER.id}\n`,
     ]);
   });
 
@@ -674,7 +674,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[1]).toBe(
-      `30日の間は戻せます: afkctl restore ${OTHER.id}`,
+      `30日の間は戻せます: afktory restore ${OTHER.id}`,
     );
   });
 
@@ -686,7 +686,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      `30日の間は戻せます: afkctl restore ${ITEM.id}`,
+      `30日の間は戻せます: afktory restore ${ITEM.id}`,
     );
   });
 
@@ -700,7 +700,7 @@ describe("afkctl delete", () => {
   });
 });
 
-describe("afkctl restore", () => {
+describe("afktory restore", () => {
   const ROUTES: Record<string, Route> = {
     [`POST /api/work-items/${ITEM.id}/restore`]: noContent(),
     [`GET /api/work-items/${ITEM.id}`]: json(
@@ -758,7 +758,7 @@ describe("afkctl restore", () => {
     const result = await cli(["restore", ITEM.id, "0192ce07", "16"], ROUTES);
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 完全な ID ではない指定があります: 0192ce07、16",
+      "afktory: 完全な ID ではない指定があります: 0192ce07、16",
     );
   });
 
@@ -806,8 +806,8 @@ describe("afkctl restore", () => {
       1,
       "AFK-16 「ログインを直す」を元に戻しました。\n",
       [
-        `afkctl: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していないタスクです。）`,
-        "afkctl: 2件のうち1件ができませんでした。",
+        `afktory: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していないタスクです。）`,
+        "afktory: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),
     ]);
@@ -825,7 +825,7 @@ describe("afkctl restore", () => {
   });
 });
 
-describe("afkctl move", () => {
+describe("afktory move", () => {
   test("puts the item at the top", async () => {
     const result = await cli(["move", "16", "--top"], {
       ...LISTS,

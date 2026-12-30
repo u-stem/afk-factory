@@ -23,8 +23,8 @@ import {
   hasCommitSignature,
 } from "@/server/domain/commit-signature";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
-import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { createLastUpdateFile } from "@/server/infrastructure/cli/last-update-file";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import {
@@ -97,7 +97,7 @@ describe("writeFakes", () => {
   // macOS が新しい実行ファイルの初回の起動を検査する時間を、置き場ごとに払わないため。
   test("places every command as a link to one shared entry", () => {
     const commands = [
-      "afkctl",
+      "afktory",
       "caffeinate",
       "claude",
       "gh",
@@ -376,17 +376,17 @@ describe("fake tailscale", () => {
   });
 });
 
-describe("afkctl wrapper", () => {
+describe("the CLI wrapper", () => {
   const CHECK = ["update", "--check", "--json", "--server-pid", "4321"];
 
   test("prints the report file as it is", async () => {
-    writeFileSync(fakes.afkctlReport, "written by the test\n");
+    writeFileSync(fakes.cliReport, "written by the test\n");
 
-    expect(await run("afkctl", CHECK)).toBe("written by the test\n");
+    expect(await run("afktory", CHECK)).toBe("written by the test\n");
   });
 
   test("starts with a report that has a new release", async () => {
-    expect(JSON.parse(await run("afkctl", CHECK))).toMatchObject({
+    expect(JSON.parse(await run("afktory", CHECK))).toMatchObject({
       update: true,
       latest: { tag: "v0.22.0" },
     });
@@ -401,7 +401,7 @@ describe("afkctl wrapper", () => {
   ])(
     "refuses %s, so that it can never change anything",
     async (_name, args) => {
-      expect(await exitCode("afkctl", args)).toBe(2);
+      expect(await exitCode("afktory", args)).toBe(2);
     },
   );
 
@@ -431,7 +431,7 @@ describe("afkctl wrapper", () => {
     async function background(
       env: Record<string, string>,
     ): Promise<{ code: number; stderr: string }> {
-      const child = Bun.spawn([join(fakes.bin, "afkctl"), ...BACKGROUND], {
+      const child = Bun.spawn([join(fakes.bin, "afktory"), ...BACKGROUND], {
         stdout: "ignore",
         stderr: "pipe",
         env: { PATH: process.env["PATH"] ?? "", ...env },
@@ -477,7 +477,7 @@ describe("afkctl wrapper", () => {
       ["unconfirmed", "stop"],
     ])("writes a record that ends as %s", async (scenario, phase) => {
       const { xdg, data } = serverFolders();
-      writeFileSync(fakes.afkctlUpdate, `${scenario}\n`);
+      writeFileSync(fakes.cliUpdate, `${scenario}\n`);
 
       await background({ XDG_DATA_HOME: xdg });
 
@@ -496,7 +496,7 @@ describe("afkctl wrapper", () => {
       "writes the time of the last update only when the service would have stopped (%s)",
       async (scenario, written) => {
         const { xdg, data } = serverFolders();
-        writeFileSync(fakes.afkctlUpdate, `${scenario}\n`);
+        writeFileSync(fakes.cliUpdate, `${scenario}\n`);
 
         await background({ XDG_DATA_HOME: xdg });
 
@@ -509,7 +509,7 @@ describe("afkctl wrapper", () => {
 
     test("gives a reason of its own to a record that ended", async () => {
       const { xdg, data } = serverFolders();
-      writeFileSync(fakes.afkctlUpdate, "refused\n");
+      writeFileSync(fakes.cliUpdate, "refused\n");
 
       await background({ XDG_DATA_HOME: xdg });
 
@@ -528,7 +528,7 @@ describe("afkctl wrapper", () => {
 
     test("is refused with a sentence, and writes nothing, when the scenario is not-started", async () => {
       const { xdg, data } = serverFolders();
-      writeFileSync(fakes.afkctlUpdate, "not-started\n");
+      writeFileSync(fakes.cliUpdate, "not-started\n");
 
       const result = await background({ XDG_DATA_HOME: xdg });
 
@@ -536,12 +536,12 @@ describe("afkctl wrapper", () => {
         result.code,
         result.stderr,
         existsSync(join(data, "update.json")),
-      ]).toEqual([1, "afkctl: 更新は、すでに動いています。\n", false]);
+      ]).toEqual([1, "afktory: 更新は、すでに動いています。\n", false]);
     });
 
     test("ends with 0 and writes nothing when the scenario is lost", async () => {
       const { xdg, data } = serverFolders();
-      writeFileSync(fakes.afkctlUpdate, "lost\n");
+      writeFileSync(fakes.cliUpdate, "lost\n");
 
       const result = await background({ XDG_DATA_HOME: xdg });
 
@@ -553,7 +553,7 @@ describe("afkctl wrapper", () => {
 
     test("refuses a scenario that it does not know", async () => {
       const { xdg } = serverFolders();
-      writeFileSync(fakes.afkctlUpdate, "explode\n");
+      writeFileSync(fakes.cliUpdate, "explode\n");
 
       expect((await background({ XDG_DATA_HOME: xdg })).code).toBe(2);
     });
@@ -571,7 +571,7 @@ describe("afkctl wrapper", () => {
 
     test("never touches launchd: it does not run launchctl", async () => {
       expect(
-        readFileSync(join(fakes.bin, "afkctl.body"), "utf8").includes(
+        readFileSync(join(fakes.bin, "afktory.body"), "utf8").includes(
           "launchctl",
         ),
       ).toBe(false);

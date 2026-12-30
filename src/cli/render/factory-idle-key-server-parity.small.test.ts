@@ -10,7 +10,7 @@ import type { StartIdleReason } from "@/server/application/start-state";
 import { IDLE_REASONS } from "@/shared/idle-reasons.test-support";
 import { idleStatus } from "@/shared/idle-status";
 
-// `afkctl status` は、着手しない理由が人の出番にあるかを、鍵(`idle:<理由>`)を作って探す。
+// `afktory status` は、着手しない理由が人の出番にあるかを、鍵(`idle:<理由>`)を作って探す。
 // 鍵はサーバーの `listAttention` が作る。2つが食い違わないことを、ここで確かめる(テストはどの層も import できる)。
 // 理由を足すと、理由の一覧(`IDLE_REASONS`)が型検査で落ちる。
 
@@ -49,7 +49,7 @@ function serverAttention(reason: StartIdleReason) {
   });
 }
 
-describe("the key of an idle reason in the status of afkctl", () => {
+describe("the key of an idle reason in the status of the CLI", () => {
   test.each(IDLE_REASONS)(
     "%s is the one the server gives to the attention",
     (reason) => {

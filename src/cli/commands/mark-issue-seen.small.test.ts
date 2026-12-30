@@ -58,7 +58,7 @@ const CHANGED = {
   latestAt: "2026-12-10T10:00:00.000Z",
 };
 
-describe("afkctl mark-issue-seen", () => {
+describe("afktory mark-issue-seen", () => {
   test("acknowledges the changes and says so", async () => {
     const result = await cli(["mark-issue-seen", "16"], {
       ...withChanges(CHANGED),
@@ -105,7 +105,7 @@ describe("afkctl mark-issue-seen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: AFK-16 「検索を足す」は、GitHub の Issue から追加したタスクではありません。\n  元の Issue の変更を確認できるのは、Issue から追加したタスクだけです。\n",
+      "afktory: AFK-16 「検索を足す」は、GitHub の Issue から追加したタスクではありません。\n  元の Issue の変更を確認できるのは、Issue から追加したタスクだけです。\n",
     ]);
   });
 

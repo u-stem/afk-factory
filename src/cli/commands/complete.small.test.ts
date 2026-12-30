@@ -30,7 +30,7 @@ const ROUTES: Record<string, Route> = {
   }),
 };
 
-describe("afkctl __complete", () => {
+describe("afktory __complete", () => {
   test("lists the numbers of the items with their titles", async () => {
     const result = await cli(["__complete", "item"], ROUTES);
 

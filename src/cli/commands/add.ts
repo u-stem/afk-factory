@@ -40,6 +40,7 @@ import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
+import { COMMAND_NAME } from "@/shared/app-name";
 import {
   descriptionTemplate,
   finishDescription,
@@ -124,18 +125,18 @@ function warnUnverified(
 ): void {
   if (hold) {
     context.io.err(
-      "保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。afkctl list で確認してください。\n",
+      `保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。${COMMAND_NAME} list で確認してください。\n`,
     );
   }
   if (startAfter !== undefined) {
     context.io.err(
-      "追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。afkctl list で確認してください。\n",
+      `追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。${COMMAND_NAME} list で確認してください。\n`,
     );
   }
   // 一覧には出さない値なので、詳細で確かめてもらう。
   if (recording) {
     context.io.err(
-      `追加したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が有効になったかは確認していません。afkctl show ${toSafe(id)} で確認してください。\n`,
+      `追加したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が有効になったかは確認していません。${COMMAND_NAME} show ${toSafe(id)} で確認してください。\n`,
     );
   }
 }
@@ -214,7 +215,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       printDetail(
         context,
         context.style.dim(
-          `${FIELD_LABELS.pattern}: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit ${added.number} --pattern <パターン>）`,
+          `${FIELD_LABELS.pattern}: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: ${COMMAND_NAME} edit ${added.number} --pattern <パターン>）`,
         ),
       );
     }
@@ -266,42 +267,51 @@ export const addCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl add ログインのエラーを直す --kind bug", "種別を選んで追加する"],
     [
-      "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
+      `${COMMAND_NAME} add ログインのエラーを直す --kind bug`,
+      "種別を選んで追加する",
+    ],
+    [
+      `${COMMAND_NAME} add 決済の二重請求を直す --kind bug --caused-by 16`,
       "原因のタスク（不具合だけが持てる）を関連付けて追加する",
     ],
     [
-      "afkctl add 依存を上げる --start-after '12-24 17:00'",
+      `${COMMAND_NAME} add 依存を上げる --start-after '12-24 17:00'`,
       "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
     ],
     [
-      "afkctl add 検索を追加する --pattern implementation",
+      `${COMMAND_NAME} add 検索を追加する --pattern implementation`,
       "実装の前に何も書かせない（ファクトリーに選ばせない）",
     ],
     [
-      "afkctl add 検索を追加する --pattern design_first",
+      `${COMMAND_NAME} add 検索を追加する --pattern design_first`,
       "実装の前に設計を書かせる",
     ],
     [
-      "afkctl add 検索を追加する --pattern requirements_first",
+      `${COMMAND_NAME} add 検索を追加する --pattern requirements_first`,
       "実装の前に要件を書かせる",
     ],
     [
-      "afkctl add 検索を追加する --pattern requirements_design_first",
+      `${COMMAND_NAME} add 検索を追加する --pattern requirements_design_first`,
       "実装の前に要件と設計を書かせる",
     ],
-    ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で追加する"],
     [
-      "afkctl add 仕様を実装する --description-file spec.md",
+      `${COMMAND_NAME} add 在庫の表示を直す --product ストア --hold`,
+      "保留で追加する",
+    ],
+    [
+      `${COMMAND_NAME} add 仕様を実装する --description-file spec.md`,
       "説明をファイルから読む",
     ],
     [
-      "cat spec.md | afkctl add 仕様を実装する --description-file -",
+      `cat spec.md | ${COMMAND_NAME} add 仕様を実装する --description-file -`,
       "説明を標準入力から読む",
     ],
-    ["afkctl add 仕様を実装する --edit", "説明をエディタで書く"],
-    ["afkctl add -- -fix の挙動を直す", "- で始まるタイトルは -- の後ろに書く"],
+    [`${COMMAND_NAME} add 仕様を実装する --edit`, "説明をエディタで書く"],
+    [
+      `${COMMAND_NAME} add -- -fix の挙動を直す`,
+      "- で始まるタイトルは -- の後ろに書く",
+    ],
   ],
   run,
 };

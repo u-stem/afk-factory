@@ -372,7 +372,7 @@ const CASES: readonly Case[] = [
       parent:
         "The item that a sub-item was split from, which decides where the row stands on the screen; the caller reads parentNumber with get_work_item.",
       origin:
-        "The item that made the pull request of a review or an audit, which decides where the row stands on the screen and in afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The item that made the pull request of a review or an audit, which decides where the row stands on the screen and in the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
     },
   },
   {
@@ -406,7 +406,7 @@ const CASES: readonly Case[] = [
       parent:
         "The link to the parent of a child; the MCP entry returns its number only (parentNumber), and the caller reads the parent with get_work_item.",
       siblingBlocks:
-        "The links to the siblings that block a child and to the ones that wait for it, for the screen and afkctl; the caller reads predecessor_unmerged in startBlocker, and each sibling through the parent.",
+        "The links to the siblings that block a child and to the ones that wait for it, for the screen and the CLI; the caller reads predecessor_unmerged in startBlocker, and each sibling through the parent.",
       children:
         "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
       childrenProgress:
@@ -426,45 +426,45 @@ const CASES: readonly Case[] = [
       inputRequest:
         "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/reference/mcp.md).",
       issue:
-        "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
+        "The link to the Issue that the item came from, for the screen and the CLI; the caller reads source to tell that an item came from an Issue.",
       pullRequest:
-        "The link to the pull request that the review item came from or that the audit looks at, for the screen and afkctl; the caller reads source to tell that an item came from a pull request or is an audit.",
+        "The link to the pull request that the review item came from or that the audit looks at, for the screen and the CLI; the caller reads source to tell that an item came from a pull request or is an audit.",
       cancelReason:
-        "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
+        "Why the factory canceled the item, for the screen and the CLI; the caller reads the status of the item.",
       relabelKept:
-        "Whether a reported review item keeps a re-label that waits for the post, for the screen and afkctl; the caller reads the status of the item.",
+        "Whether a reported review item keeps a re-label that waits for the post, for the screen and the CLI; the caller reads the status of the item.",
       rereviewPending:
-        "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
+        "Which re-review a waiting review item waits for, for the screen and the CLI; the caller reads the status of the item.",
       findingFixWait:
-        "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and afkctl; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
+        "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and the CLI; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
       continuationWait:
-        "Why the factory does not start the continuation of an item yet, for the screen and afkctl; the MCP entry has no continue operation (docs/development/entries.md).",
+        "Why the factory does not start the continuation of an item yet, for the screen and the CLI; the MCP entry has no continue operation (docs/development/entries.md).",
       factoryWait:
-        "Whether a pull request in review waits for the factory to move its review or its change request, for the screen and afkctl; the caller reads the status of the item.",
+        "Whether a pull request in review waits for the factory to move its review or its change request, for the screen and the CLI; the caller reads the status of the item.",
       pullRequestWait:
-        "What a pull request in review waits for in its review and its change request, what stops it and who moves it next, for the screen and afkctl; a caller that reads without waiting needs only the count of the pull requests in review and the items (docs/development/entries.md).",
+        "What a pull request in review waits for in its review and its change request, what stops it and who moves it next, for the screen and the CLI; a caller that reads without waiting needs only the count of the pull requests in review and the items (docs/development/entries.md).",
       runningFix:
-        "Whether a review can start after the fix that runs, for the line of afkctl show about what happens next; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "Whether a review can start after the fix that runs, for the line of afktory show about what happens next; the MCP entry does not carry change requests (docs/development/entries.md).",
       doneReason:
-        "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
+        "Why the item was completed (without a change, or because its pull request ended), for the screen and the CLI; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:
-        "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
+        "What happens to the Issue of an item that was completed without a change, for the screen and the CLI; the MCP entry has no complete operation (docs/development/entries.md).",
       issueLeftover:
-        "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and afkctl. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
+        "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and the CLI. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
       review:
-        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
       audit:
-        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and afkctl; the MCP entry does not return audit results (docs/reference/mcp.md).",
+        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and the CLI; the MCP entry does not return audit results (docs/reference/mcp.md).",
       auditRequestable:
-        "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
+        "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and the CLI; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
       rereviewRequestable:
-        "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
+        "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and the CLI; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
       finishedAt:
         "When the item was completed or canceled, for the attributes of the screen; the list of the finished items already gives this time to the MCP entry (docs/development/entries.md).",
       originItem:
-        "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
+        "The link from a review item to the item that made the reviewed pull request, for the screen and the CLI; the MCP entry does not return review results (docs/reference/mcp.md).",
       postMerge:
-        "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and afkctl; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
+        "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and the CLI; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
       images:
         "The images attached to the item, for the screen; no MCP entry takes or returns an image (docs/development/entries.md).",
       imageFailures:
@@ -477,7 +477,7 @@ const CASES: readonly Case[] = [
     mcp: workItemDetail.shape.cause.unwrap(),
     hidden: {
       title:
-        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
+        "The title of the linked item, for the screen and the CLI; the caller reads it with get_work_item of the linked item.",
     },
   },
   {
@@ -486,7 +486,7 @@ const CASES: readonly Case[] = [
     mcp: workItemDetail.shape.defects.element,
     hidden: {
       title:
-        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
+        "The title of the linked item, for the screen and the CLI; the caller reads it with get_work_item of the linked item.",
     },
   },
   {
@@ -505,9 +505,9 @@ const CASES: readonly Case[] = [
       recording:
         "Whether the operation of the screen was recorded, or why not; it only goes with the video, which only the screen plays (docs/development/entries.md).",
       efforts:
-        "The effort that was asked for and the one that was used, for the screen and afkctl; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
+        "The effort that was asked for and the one that was used, for the screen and the CLI; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
       costBreakdown:
-        "The cost of each step with the model and the effort that it ran on, for the screen and afkctl; it carries the effort, which this entry does not return, and the caller reads the total in costUsd (docs/reference/mcp.md).",
+        "The cost of each step with the model and the effort that it ran on, for the screen and the CLI; it carries the effort, which this entry does not return, and the caller reads the total in costUsd (docs/reference/mcp.md).",
       changeRequest:
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       noCommitEnding:
@@ -571,14 +571,14 @@ const CASES: readonly Case[] = [
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
       update:
-        "Whether a newer release exists, for the version row of the settings screen; updating the server is done on the Mac with afkctl update, and the MCP entry has no operation for it (docs/development/entries.md).",
+        "Whether a newer release exists, for the version row of the settings screen; updating the server is done on the Mac with afktory update, and the MCP entry has no operation for it (docs/development/entries.md).",
       away: "The away curtain is a screen state; going away turns the auto-run on, which no MCP entry does (docs/development/entries.md).",
       hasLastAway:
         "Tells the screen whether a summary of the last away can be opened again; no use for the caller.",
       scheduledChecks:
         "A hint for the screen to keep refreshing while a scheduled check is on or runs; the MCP entry has no operation for the scheduled checks (docs/development/entries.md).",
       checkablePullRequests:
-        "Pull requests that a person can check now, for afkctl wait on the Mac; the caller reads inReviewCount and the items in review instead.",
+        "Pull requests that a person can check now, for afktory wait on the Mac; the caller reads inReviewCount and the items in review instead.",
       githubIntake:
         "The state of the reads of the labeled Issues and pull requests, for the GitHub page of the settings screen; the caller gets it from read_github_now, which asks for the read.",
     },
@@ -659,7 +659,7 @@ const CASES: readonly Case[] = [
     mcp: metrics.shape.modelCalls,
     hidden: {
       byEffort:
-        "The calls split by the actual effort, for the screen and afkctl; the MCP entry does not return the effort that was used, and the caller reads the calls by model in models (docs/reference/mcp.md).",
+        "The calls split by the actual effort, for the screen and the CLI; the MCP entry does not return the effort that was used, and the caller reads the calls by model in models (docs/reference/mcp.md).",
     },
   },
   {

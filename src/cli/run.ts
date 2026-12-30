@@ -16,6 +16,7 @@ import { failureLine, hintText } from "@/cli/lib/message";
 import { createScreen, type Screen, stepMode } from "@/cli/lib/step";
 import { colorEnabled, createStyle } from "@/cli/lib/style";
 import { excerpt, stripControl } from "@/cli/lib/text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 想定外の例外のときの、次の手。多くは、`git pull` の後にサーバーを起こし直していないことによる。
 const UNEXPECTED_HINT =
@@ -58,7 +59,7 @@ function writeLines(write: (text: string) => void, lines: readonly string[]) {
   write(`${lines.join("\n")}\n`);
 }
 
-// 失敗の文と、次の手を、標準エラーに書く。端末では `✗ 文`、端末でなければ `afkctl: 文` で始める。
+// 失敗の文と、次の手を、標準エラーに書く。端末では `✗ 文`、端末でなければ `afktory: 文` で始める。
 // 文と次の手には、利用者が書いた値や、サーバーが返した値が入りうる。端末の制御に使える文字は、色を付ける前に、ここで必ず除く。
 function reportError(
   error: unknown,
@@ -78,7 +79,9 @@ function reportError(
   }
   if (known?.exitCode === 2) {
     const usage =
-      command === undefined ? "afkctl --help" : `afkctl ${command.name} --help`;
+      command === undefined
+        ? `${COMMAND_NAME} --help`
+        : `${COMMAND_NAME} ${command.name} --help`;
     lines.push(`  ${hintText(style, `使い方: ${usage}`)}`);
   }
   writeLines(io.err, lines);
@@ -110,20 +113,20 @@ function offlineUrl(io: Io): string {
 }
 
 /**
- * `afkctl` を実行する。
+ * CLI を実行する。
  *
  * コマンドの本体が投げた失敗(`CliError`)は、標準エラーに文と次の手を書き、その終了コードを返す。
  * 想定外の例外も、内容を書いて 1 を返す。
  *
- * @param argv `afkctl` より後の引数。
+ * @param argv CLI より後の引数。
  * @param io 端末と環境への入出力。
  * @returns 終了コード。0 は成功、1 は実行時の失敗、2 は使い方の誤り、5 は届かず何も変わっていない。
- *   3 と 4 と 6 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。
+ *   3 と 4 と 6 は、`afktory wait` だけが使う(`WAIT_EXIT_CODES`)。
  */
 export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   const taken = takeNoColor(argv);
   const [first, ...rest] = taken.argv;
-  // `afkctl help <コマンド>` は、`afkctl <コマンド> --help` と同じ。
+  // `afktory help <コマンド>` は、`afktory <コマンド> --help` と同じ。
   const [name, args]: readonly [string | undefined, readonly string[]] =
     first === "help" ? [rest[0], ["--help"]] : [commandOf(first), rest];
   let spec: CommandSpec | undefined;
@@ -150,7 +153,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       );
       throw usageError(
         `不明なコマンドです: ${excerpt(name)}`,
-        near === undefined ? undefined : `もしかして: afkctl ${near}`,
+        near === undefined ? undefined : `もしかして: ${COMMAND_NAME} ${near}`,
       );
     }
     const parsed = parseCommandArgs(spec, args);

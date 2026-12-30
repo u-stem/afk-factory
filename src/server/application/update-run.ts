@@ -97,7 +97,7 @@ export type UpdateRun = {
  * - 更新を始められなかったとき
  * - 始めた更新が、終わったとき、失敗したとき、途中で消えたとき
  * 解くのは、最後に自分が置いた止めだけである。
- * そのあとに、端末の `afkctl update` や `afkctl service restart` が置き直した止めは、解かない。
+ * そのあとに、端末の `afktory update` や `afktory service restart` が置き直した止めは、解かない。
  * 止めを延ばすときも、ほかの長い止めは、縮めない。
  * ほかの止めを、見張りのたびに解かないため。
  *
@@ -180,7 +180,7 @@ export function createUpdateRun(deps: {
     return resolved;
   };
 
-  // 止めを置く。ほかの止め(端末の `afkctl update` が頼んだ長い止め)は、縮めない。
+  // 止めを置く。ほかの止め(端末の `afktory update` が頼んだ長い止め)は、縮めない。
   const extendHold = () => {
     const current = deps.hold.untilMs();
     const wanted = deps.clock.now().getTime() + RESERVATION_HOLD_SECONDS * 1000;

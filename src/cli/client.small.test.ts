@@ -1883,7 +1883,7 @@ describe("the time to wait", () => {
 
     expect([error.message, error.hint]).toEqual([
       "afktory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
-      "変更の操作はサーバー側で完了している可能性があります。afkctl list か afkctl show で確認してから、やり直してください。",
+      "変更の操作はサーバー側で完了している可能性があります。afktory list か afktory show で確認してから、やり直してください。",
     ]);
   });
 

@@ -75,7 +75,7 @@ describe("ADDABLE_KINDS", () => {
     ]);
   });
 
-  // 画面と `afkctl` は、サーバーの値を import できない(層の向き)。値が食い違えば、ここで見つける。
+  // 画面と CLI は、サーバーの値を import できない(層の向き)。値が食い違えば、ここで見つける。
   test("is the same as the kinds that the server accepts", () => {
     expect(ADDABLE_KINDS).toEqual([...SERVER_ADDABLE_KINDS]);
   });
@@ -106,7 +106,7 @@ describe("the labels of the pattern", () => {
     expect(FLOW_FIELD_LABEL).toBe("流れ");
   });
 
-  test("keeps the words of the errors of afkctl for the chosen documents", () => {
+  test("keeps the words of the errors of the CLI for the chosen documents", () => {
     expect(FIELD_LABELS.pattern).toBe("実装の前に");
   });
 

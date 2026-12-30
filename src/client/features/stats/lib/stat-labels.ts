@@ -2,7 +2,7 @@
  * 画面の「統計」だけが使う、PR と実行の数字の名前。大きな数字、推移の凡例、表の列が、同じ名前で呼ぶ。
  *
  * 割合の数字は、「%」と「7 / 12」の形が割合だと言うので、名前に「割合」を付けない。
- * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `METRIC_LABELS` にある。
+ * `afktory metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `METRIC_LABELS` にある。
  */
 export const STAT_LABELS = {
   mergedCount: "マージした PR",

@@ -418,7 +418,7 @@ describe("a service that was not running", () => {
 
     expect(run.out.slice(-3)).toEqual([
       `更新しました: ${OLD} → ${NEW}`,
-      "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起動していません。afkctl service start で起動すると、新しいバージョンで動きます。",
+      "サービスは読み込まれていなかった（afktory service stop で止めたものなど）ので、起動していません。afktory service start で起動すると、新しいバージョンで動きます。",
       "起動していないので、サーバーのバージョンは確認していません。",
     ]);
   });
@@ -469,7 +469,7 @@ describe("a service that was not running", () => {
     const run = runUpdate({ ...STOPPED, mergeFails: true, rewindFails: true });
 
     expect((await refusalOf(run.result)).hint).not.toContain(
-      "afkctl service start",
+      "afktory service start",
     );
   });
 });
@@ -770,7 +770,7 @@ describe("an update that the new server refuses the access key of", () => {
     const error = await refusalOf(run.result);
 
     expect(error.hint).toContain(
-      "afkctl service restart --now で起こし直してください。",
+      "afktory service restart --now で起こし直してください。",
     );
   });
 });
@@ -818,7 +818,7 @@ describe("an update that fails after the database moved", () => {
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-01.db`,
         "サービスは、止めたままです。",
         `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
-        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
+        "原因を直して、新しいバージョンのまま起動するときは、afktory service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -850,7 +850,7 @@ describe("an update that fails after the database moved", () => {
         `フォルダ: ${BACKUPS}`,
         "サービスは、止めたままです。",
         `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
-        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
+        "原因を直して、新しいバージョンのまま起動するときは、afktory service start を実行してください。",
       ].join("\n"),
     ]);
   });
@@ -956,7 +956,7 @@ describe("when the database may have been created by the failed start", () => {
         "戻す DB の退避は、ありません。元のバージョンに戻すなら、DB（と -wal、-shm）を消すと、元のバージョンが作り直します。",
         "サービスは、止めたままです。",
         `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
-        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
+        "原因を直して、新しいバージョンのまま起動するときは、afktory service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -1063,7 +1063,7 @@ describe("an update that cannot go back", () => {
         "サービスは、止めたままです。手で戻すときは、次を実行してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
-        "  afkctl service start",
+        "  afktory service start",
       ].join("\n"),
     );
   });
@@ -1079,7 +1079,7 @@ describe("an update that cannot go back", () => {
     expect(run.memory.texts.get(UNIT)).toBe(installedPlist());
   });
 
-  test("tells which afkctl to use only when it cannot write the definition back", async () => {
+  test("tells which CLI to use only when it cannot write the definition back", async () => {
     const run = runUpdate({
       bunAfterUpdate: NEW_BUN,
       rewindFails: true,
@@ -1094,9 +1094,9 @@ describe("an update that cannot go back", () => {
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
         "  定義の Bun のパスを、元に戻せませんでした。次で、書き直してください。",
-        `    ${ROOT}/bin/afkctl service install`,
-        "    サービスにしているチェックアウトの afkctl で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
-        "  afkctl service start",
+        `    ${ROOT}/bin/afktory service install`,
+        "    サービスにしているチェックアウトの CLI で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
+        "  afktory service start",
       ].join("\n"),
     );
   });

@@ -28,7 +28,7 @@ export const RUN_LIMIT_PLACE_TEXT =
 /**
  * 失敗にしない工程が、上限で終わったか見送った理由から、その上限を変えられる場所の文を決める。
  *
- * 画面と `afkctl show` だけが使う。PR に載せる文には足さない。
+ * 画面と `afktory show` だけが使う。PR に載せる文には足さない。
  *
  * @param reason 理由の値。上限のほかの理由も渡してよい。
  * @returns 場所の文。上限の理由でなければ undefined。

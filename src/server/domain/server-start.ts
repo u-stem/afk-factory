@@ -6,7 +6,7 @@ export const STOP_MARKERS = ["update", "manual"] as const;
 // 止める印の種類の1つ。
 type StopMarker = (typeof STOP_MARKERS)[number];
 
-/** `afkctl` が、サーバーを止める前に残す印。 */
+/** CLI が、サーバーを止める前に残す印。 */
 export type StopMark = {
   /** 止める相手のサーバーの pid。 */
   readonly pid: number;

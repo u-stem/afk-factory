@@ -9,6 +9,7 @@ import { CliError, failure } from "@/cli/errors";
 import type { OpenResult } from "@/cli/opener";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { signInScreenUrl } from "@/shared/sign-in-url";
 
 // 開けなかった理由。次の手は、URL を自分で開くことである。
@@ -87,9 +88,12 @@ export const openCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl open 16", "タスクの画面を既定のブラウザで開く"],
-    ["afkctl open", "画面の入口を開く"],
-    ["afkctl open --no-browser", "ほかのブラウザで開く URL を表示する"],
+    [`${COMMAND_NAME} open 16`, "タスクの画面を既定のブラウザで開く"],
+    [`${COMMAND_NAME} open`, "画面の入口を開く"],
+    [
+      `${COMMAND_NAME} open --no-browser`,
+      "ほかのブラウザで開く URL を表示する",
+    ],
   ],
   run,
 };

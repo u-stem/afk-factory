@@ -30,7 +30,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl close-and-retry", () => {
+describe("afktory close-and-retry", () => {
   test("closes the pull request, starts over and says where the branch stays", async () => {
     const result = await cli(
       ["close-and-retry", "16", "--pr", "7", "--reason", "approach"],
@@ -82,7 +82,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: PR を閉じた理由を渡してください。\n  --reason で渡します: intent（意図違い）、approach（方針違い）、defect（不具合）、too_big（大きすぎる）、other（その他）\n  使い方: afkctl close-and-retry --help\n",
+      "afktory: PR を閉じた理由を渡してください。\n  --reason で渡します: intent（意図違い）、approach（方針違い）、defect（不具合）、too_big（大きすぎる）、other（その他）\n  使い方: afktory close-and-retry --help\n",
     ]);
   });
 
@@ -94,7 +94,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 閉じる PR の番号を渡してください。\n  --pr で渡します。番号は afkctl show 16 の「PR」の行にあります。\n  使い方: afkctl close-and-retry --help\n",
+      "afktory: 閉じる PR の番号を渡してください。\n  --pr で渡します。番号は afktory show 16 の「PR」の行にあります。\n  使い方: afktory close-and-retry --help\n",
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -174,7 +174,7 @@ describe("afkctl close-and-retry", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        "afkctl: このタスクは、今は PR を閉じてやり直せません。\n  今の状態: 確認待ち\n",
+        "afktory: このタスクは、今は PR を閉じてやり直せません。\n  今の状態: 確認待ち\n",
       ]);
     },
   );
@@ -190,7 +190,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR は閉じましたが、やり直せませんでした。\n  タスクは中止になっています。やり直すには: afkctl retry 16\n",
+      "afktory: PR は閉じましたが、やり直せませんでした。\n  タスクは中止になっています。やり直すには: afktory retry 16\n",
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクの PR は、確認したときから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確認してください。\n",
+      "afktory: このタスクの PR は、確認したときから変わっています。\n  何も閉じていません。afktory show 16 で今の PR を確認してください。\n",
     ]);
   });
 
@@ -214,7 +214,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 更新の準備のため、今は PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度試してください。\n",
+      "afktory: 更新の準備のため、今は PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度試してください。\n",
     ]);
   });
 
@@ -226,7 +226,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR は閉じましたが、タスクはまだ中止になっていません。\n  タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。\n",
+      "afktory: PR は閉じましたが、タスクはまだ中止になっていません。\n  タスクは次の確認で中止になります。閉じた理由は「状況」タブで選べます。\n",
     ]);
   });
 
@@ -238,7 +238,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられたか確認できませんでした。\n  GitHub で PR を確認してください。タスクは変えていません。\n",
+      "afktory: PR を閉じられたか確認できませんでした。\n  GitHub で PR を確認してください。タスクは変えていません。\n",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確認してもう一度試してください。\n",
+      "afktory: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確認してもう一度試してください。\n",
     ]);
   });
 });

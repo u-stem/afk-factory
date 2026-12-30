@@ -96,7 +96,7 @@ describe("splitDocSections", () => {
 describe("docHeadingAnchor", () => {
   test.each([
     "始まらないとき",
-    "`afkctl` の使い方",
+    "CLI の使い方",
     "CLI と MCP を、入れる(2つ)",
     "A_b-c 1.2",
   ])("gives the anchor that the screen gives (%s)", (heading) => {

@@ -248,7 +248,7 @@ describe("resolveItems", () => {
       [
         "98: AFK-98 のタスクは見つかりません。",
         "99: AFK-99 のタスクは見つかりません。",
-        "一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
+        "一覧は afktory list（終わったタスクは afktory list --done）で見られます。",
       ].join("\n"),
     ]);
   });

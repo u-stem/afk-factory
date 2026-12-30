@@ -1,7 +1,7 @@
 import type { Metrics, ReviewFinding, ReviewReport } from "@/shared/api-types";
 
 /**
- * レビュー報告の指摘の印の並び。直す必要の強い順で、`afkctl metrics` の表が、この順に並べる。
+ * レビュー報告の指摘の印の並び。直す必要の強い順で、`afktory metrics` の表が、この順に並べる。
  *
  * サーバーの `FINDING_LABELS`(`src/server/domain/pull-request-review.ts`)を写したものである。
  * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。テストが、サーバーの並びと突き合わせる。
@@ -13,7 +13,7 @@ export const REVIEW_FINDING_LABELS: readonly ReviewFinding["label"][] = [
   "q",
 ];
 
-/** レビュー報告の指摘の印の表示名。画面と `afkctl show` が、同じ言葉を使う。 */
+/** レビュー報告の指摘の印の表示名。画面と `afktory show` が、同じ言葉を使う。 */
 export const REVIEW_FINDING_LABEL_TEXT = {
   must: "MUST",
   nits: "NITS",
@@ -21,7 +21,7 @@ export const REVIEW_FINDING_LABEL_TEXT = {
   q: "Q",
 } as const satisfies Record<ReviewFinding["label"], string>;
 
-/** `must` の指摘を、どこまで確かめたかの表示名。画面と `afkctl show` が、GitHub に書く文(`src/server/domain/pull-request-review.ts` の `FINDING_DEPTH_TEXTS`)と同じ言葉を使う。テストが突き合わせる。 */
+/** `must` の指摘を、どこまで確かめたかの表示名。画面と `afktory show` が、GitHub に書く文(`src/server/domain/pull-request-review.ts` の `FINDING_DEPTH_TEXTS`)と同じ言葉を使う。テストが突き合わせる。 */
 export const REVIEW_FINDING_DEPTH_TEXT = {
   reproduced: "再現した",
   traced: "道筋を示した",
@@ -32,7 +32,7 @@ export const REVIEW_FINDING_DEPTH_TEXT = {
 type MustDepthKey = keyof Metrics["reviews"]["mustDepthCounts"];
 
 /**
- * `must` の指摘を、確かめた深さで分けた件数の行の名前。`afkctl metrics` が、この順に並べる。
+ * `must` の指摘を、確かめた深さで分けた件数の行の名前。`afktory metrics` が、この順に並べる。
  *
  * 順は、サーバーの `MUST_DEPTH_KEYS`(`src/server/domain/metrics.ts`)と同じである。テストが突き合わせる。
  */
@@ -144,7 +144,7 @@ export function shortSha(sha: string): string {
 }
 
 /**
- * レビュー報告の見出し。画面のレビュー結果のタブと、`afkctl show` が、同じ名前を同じ順(概要、指摘、確かめていないこと、確かめたこと)で使う。
+ * レビュー報告の見出し。画面のレビュー結果のタブと、`afktory show` が、同じ名前を同じ順(概要、指摘、確かめていないこと、確かめたこと)で使う。
  *
  * キーの並びが、報告に出す順である。
  */

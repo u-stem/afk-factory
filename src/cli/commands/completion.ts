@@ -3,6 +3,7 @@ import { renderCompletion, type Shell, SHELLS } from "@/cli/completion";
 import { type Context, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 function isShell(text: string): text is Shell {
   return SHELLS.some((shell) => shell === text);
@@ -35,8 +36,14 @@ export function createCompletionCommand(
     ],
     options: {},
     examples: [
-      ["afkctl completion zsh > ~/.zfunc/_afkctl", "zsh の補完を置き場に書く"],
-      ['eval "$(afkctl completion bash)"', "bash の補完を今のシェルに入れる"],
+      [
+        `${COMMAND_NAME} completion zsh > ~/.zfunc/_${COMMAND_NAME}`,
+        "zsh の補完を置き場に書く",
+      ],
+      [
+        `eval "$(${COMMAND_NAME} completion bash)"`,
+        "bash の補完を今のシェルに入れる",
+      ],
     ],
     async run(args: ParsedArgs, context: Context) {
       const text = takeOne(spec, args.positionals);

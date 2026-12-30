@@ -35,7 +35,7 @@ describe("Phrases", () => {
 
   test("puts no break mark before a phrase that starts with a space", () => {
     const html = renderToStaticMarkup(
-      <Phrases text="`afkctl` が `RangeError` で終わる" />,
+      <Phrases text="CLI が `RangeError` で終わる" />,
     );
 
     expect(html).not.toContain("<wbr/> ");

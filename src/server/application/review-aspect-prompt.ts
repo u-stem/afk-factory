@@ -71,6 +71,6 @@ export function aspectLines(
  */
 export function aspectFieldLine(aspects: readonly ReviewAspect[]): string {
   // 理由: 書かないと、どの観点が不具合を見つけているかを数えられず、観点を足すか外すかを決められないため。
-  // 消してよい条件: 観点ごとの指摘の数を、`afkctl metrics` に出すのをやめたとき。
+  // 消してよい条件: 観点ごとの指摘の数を、`afktory metrics` に出すのをやめたとき。
   return `  - \`aspect\`(観点): その点に気づいた立場です。${aspects.map((aspect) => `\`${aspect}\``).join("、")} のどれかを1つ書いてください。2つ以上に当たるときは、害が起きる側を選びます。`;
 }

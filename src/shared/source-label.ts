@@ -1,6 +1,6 @@
 import type { WorkItemSource } from "@/shared/api-types";
 
-// null は、画面から作ったタスク。`afkctl show` は、「追加元」の行を出さない。
+// null は、画面から作ったタスク。`afktory show` は、「追加元」の行を出さない。
 // タスクの大半は画面から作るので、毎回「画面」と出すと、ほかの行より目立つ情報にならないため。
 const LABELS: Record<WorkItemSource, string | null> = {
   ui: null,
@@ -15,7 +15,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
 };
 
 /**
- * `afkctl show` の「追加元」に出す文字を決める。画面の詳細は、元の Issue か PR へのリンクだけを出す。
+ * `afktory show` の「追加元」に出す文字を決める。画面の詳細は、元の Issue か PR へのリンクだけを出す。
  *
  * @param source タスクを作った入口。
  * @returns 画面以外から作ったタスクの入口の名前。画面から作ったタスクは、行を出さないので null。
@@ -50,7 +50,7 @@ export function issueReferenceParts(issue: {
 }
 
 /**
- * Issue を指す短い表記を作る。`afkctl show` の行が使う。
+ * Issue を指す短い表記を作る。`afktory show` の行が使う。
  *
  * @param issue Issue のリポジトリの正式な表記(`owner/name`)と、番号。
  * @returns `owner/name#12` の形の表記。

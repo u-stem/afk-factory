@@ -90,7 +90,7 @@ export type FetchSource = {
 // 別の git が同じ参照を更新していて、取得が失敗したときの、標準エラーの文。
 // - `cannot lock ref`: 更新の前の値が、ほかの git に変えられた(`is at X but expected Y`)
 // - `Unable to create '….lock'`: 参照の鍵を、ほかの git が持っている
-// 文は、利用者の言語で訳される。`afkctl update` は、git の環境に `LC_ALL=C` を渡して、いつも同じ文にする。
+// 文は、利用者の言語で訳される。`afktory update` は、git の環境に `LC_ALL=C` を渡して、いつも同じ文にする。
 const REF_CLASH = /cannot lock ref|Unable to create '[^']*\.lock'/;
 
 // 取得を、取り直す回数の上限(最初の1回を含む)。
@@ -135,7 +135,7 @@ function fetchArguments(source: FetchSource): string[] {
  *
  * `origin` の設定には頼らず、URL を直に渡す。`origin` が SSH でも、同じ HTTPS で取る。
  * サービスの環境では、SSH の鍵が使えるとは限らないためである。
- * `afkctl update` とサーバーの見張りの取得が重なると、一方の参照の更新が、もう一方の読んだ値とずれて失敗する。
+ * `afktory update` とサーバーの見張りの取得が重なると、一方の参照の更新が、もう一方の読んだ値とずれて失敗する。
  * 標準エラーが、ほかの git との参照の取り合い(`REF_CLASH`)を示すときだけ、短く待って、取り直す。
  * ネットワークとログインの失敗、時間切れ、起動の失敗は、取り直さない。
  *

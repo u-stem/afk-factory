@@ -79,7 +79,7 @@ describe("insertPhraseBreaks", () => {
   test("puts no break before a phrase that starts with a space", () => {
     const tree = paragraph({
       type: "text",
-      value: "`afkctl` が `RangeError` で終わる",
+      value: "CLI が `RangeError` で終わる",
     });
 
     const children = insertPhraseBreaks(tree).children ?? [];

@@ -86,8 +86,8 @@ describe("renderCompletion", () => {
   );
 
   test.each([
-    ["zsh", "afkctl __complete item", "afkctl __complete product"],
-    ["bash", "__afkctl_dynamic item", "__afkctl_dynamic product"],
+    ["zsh", "afktory __complete item", "afktory __complete product"],
+    ["bash", "__afktory_dynamic item", "__afktory_dynamic product"],
   ] as const)(
     "asks the tool itself for the items and the products (%s)",
     (shell, item, product) => {
@@ -107,7 +107,7 @@ describe("renderCompletion", () => {
         .split("\n")
         .filter((line) => !line.startsWith("#"))
         .filter((line) => line.includes("__complete"))
-        .filter((line) => !line.includes("command afkctl __complete"));
+        .filter((line) => !line.includes("command afktory __complete"));
 
       expect(offered).toEqual([]);
     },
@@ -116,7 +116,7 @@ describe("renderCompletion", () => {
   test("defines each function of zsh once", () => {
     const zsh = renderCompletion("zsh", COMMANDS);
     const names = zsh
-      .filter((line) => /^_afkctl\w*\(\) \{$/.test(line))
+      .filter((line) => /^_afktory\w*\(\) \{$/.test(line))
       .map((line) => line.replace("() {", ""));
 
     expect(new Set(names).size).toBe(names.length);
@@ -125,7 +125,7 @@ describe("renderCompletion", () => {
   test("completes the command names after help in zsh", () => {
     const zsh = renderCompletion("zsh", COMMANDS).join("\n");
 
-    expect(zsh).toContain("_afkctl_cmd_help() {");
+    expect(zsh).toContain("_afktory_cmd_help() {");
   });
 
   test("offers help itself among the names after help", () => {
@@ -157,7 +157,7 @@ describe("renderCompletion", () => {
 
   test("does not start a process for each candidate in bash", () => {
     const script = renderCompletion("bash", COMMANDS);
-    const start = script.indexOf("__afkctl_dynamic() {");
+    const start = script.indexOf("__afktory_dynamic() {");
     const body = script.slice(start, script.indexOf("}", start));
 
     expect(body.filter((line) => line.includes("$("))).toEqual([]);
@@ -168,10 +168,10 @@ describe("renderCompletion", () => {
 
     expect(
       [
-        "_afkctl_retryable_items() {",
-        "_afkctl_canceled_items() {",
-        "afkctl __complete retryable-item",
-        "afkctl __complete canceled-item",
+        "_afktory_retryable_items() {",
+        "_afktory_canceled_items() {",
+        "afktory __complete retryable-item",
+        "afktory __complete canceled-item",
       ].filter((text) => !zsh.includes(text)),
     ).toEqual([]);
   });
@@ -181,8 +181,8 @@ describe("renderCompletion", () => {
 
     expect(
       [
-        "_afkctl_in_review_items() {",
-        "afkctl __complete in-review-item",
+        "_afktory_in_review_items() {",
+        "afktory __complete in-review-item",
       ].filter((text) => !zsh.includes(text)),
     ).toEqual([]);
   });
@@ -192,8 +192,8 @@ describe("renderCompletion", () => {
 
     expect(
       [
-        "_afkctl_awaiting_input_items() {",
-        "afkctl __complete awaiting-input-item",
+        "_afktory_awaiting_input_items() {",
+        "afktory __complete awaiting-input-item",
       ].filter((text) => !zsh.includes(text)),
     ).toEqual([]);
   });
@@ -202,7 +202,7 @@ describe("renderCompletion", () => {
     const zsh = renderCompletion("zsh", COMMANDS).join("\n");
 
     expect(
-      ["_afkctl_done_items() {", "afkctl __complete done-item"].filter(
+      ["_afktory_done_items() {", "afktory __complete done-item"].filter(
         (text) => !zsh.includes(text),
       ),
     ).toEqual([]);
@@ -222,12 +222,12 @@ describe("renderCompletion", () => {
   );
 
   test("tells zsh which command the file completes", () => {
-    expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
+    expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afktory");
   });
 
   test("registers the function for bash", () => {
     expect(renderCompletion("bash", COMMANDS).at(-1)).toBe(
-      "complete -F _afkctl afkctl",
+      "complete -F _afktory afktory",
     );
   });
 
@@ -276,8 +276,8 @@ describe("renderCompletion", () => {
   });
 
   test.each([
-    ["zsh", ":パス:_files", ":プロダクト:_afkctl_products"],
-    ["bash", "compgen -f", "__afkctl_dynamic product"],
+    ["zsh", ":パス:_files", ":プロダクト:_afktory_products"],
+    ["bash", "compgen -f", "__afktory_dynamic product"],
   ] as const)(
     "completes an argument that is a file or a product (%s)",
     (shell, file, product) => {

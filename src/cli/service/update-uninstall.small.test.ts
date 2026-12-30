@@ -10,7 +10,7 @@ import {
   UNIT,
 } from "@/cli/service/service.test-support";
 
-// `afkctl service uninstall` が、更新の job の残りを、どう扱うか。
+// `afktory service uninstall` が、更新の job の残りを、どう扱うか。
 
 const LOGS = `${HOME}/Library/Logs/afk-factory`;
 const JOB_PLIST = `${LOGS}/update.plist`;

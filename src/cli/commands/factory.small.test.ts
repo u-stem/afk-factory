@@ -8,7 +8,7 @@ import {
   product,
 } from "@/cli/fakes.test-support";
 
-describe("afkctl products", () => {
+describe("afktory products", () => {
   test("lists the products", async () => {
     const result = await cli(["products"], {
       "GET /api/products": json({
@@ -30,7 +30,7 @@ describe("afkctl products", () => {
   });
 });
 
-describe("afkctl status", () => {
+describe("afktory status", () => {
   test("shows the state of the factory", async () => {
     const result = await cli(["status"], {
       "GET /api/factory": json(factory({ inReviewCount: 2 })),
@@ -87,7 +87,7 @@ describe("afkctl status", () => {
   });
 });
 
-describe("afkctl auto", () => {
+describe("afktory auto", () => {
   test.each([
     ["on", true, "自動進行を始めました。\n"],
     ["off", false, "自動進行を止めました。\n"],

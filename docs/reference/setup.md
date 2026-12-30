@@ -46,8 +46,8 @@ Bun も、`node_modules` も、先に要りません。
   - 足すのは、`PATH` にまだないフォルダだけです
   - シェルの設定のファイルは、書き換えません
   - 足した `PATH` が、サービスの定義に写ります
-- `afkctl setup` に引き継ぎます
-  - `afkctl` を、`PATH` にあるフォルダに置きます
+- `afktory setup` に引き継ぎます
+  - `afktory` を、`PATH` にあるフォルダに置きます
   - `gh` と `claude` のログインを確かめます
   - macOS では、サーバーをサービスとして入れます
   - macOS では、更新が止まったときの通知を、「AFK Factory」のアイコンで出す設定もします
@@ -58,7 +58,7 @@ Bun も、`node_modules` も、先に要りません。
     - 始めなければ、何も入れません
   - 詳しくは、[cli.md](./cli.md) の「初めての準備をする」にあります
 
-`./setup` の引数は、`afkctl setup` に、そのまま渡します。
+`./setup` の引数は、`afktory setup` に、そのまま渡します。
 何度実行しても、整った項目は、2度目に何も変えません。
 通知とデバイスだけは、設定を済ませるまで、ターミナルでの実行のたびに聞きます。
 
@@ -67,7 +67,7 @@ Bun も、`node_modules` も、先に要りません。
   - ないときは、入れる場所を示して、終了コード 1 で止まります
 - `mise` を有効にしていないシェルでも、`./setup` は動きます
   - `claude` と `git` は、先に `PATH` に要ります
-  - 後で `afkctl setup` だけを実行して、`gh` が見つからないときは、`./setup` を案内します
+  - 後で `afktory setup` だけを実行して、`gh` が見つからないときは、`./setup` を案内します
 - 何かが失敗したときは、どの手順が失敗したかと、次の手を示します
   - 直してから、もう一度 `./setup` を実行します
 - `mise install` は、このリポジトリの `mise.toml` の道具だけを入れます
@@ -82,12 +82,12 @@ mise trust <リポジトリ>/mise.toml
 ```
 
 - `./setup` へのリンクを置いて呼んでも、リポジトリの場所を、リンクをたどって求めます
-- 何も変えずに確かめるときは、`afkctl setup --check` を使います
+- 何も変えずに確かめるときは、`afktory setup --check` を使います
   - `./setup --check` も、`mise install` と `bun install` は実行します
 
-`afkctl setup` が「要対応」と示した項目は、自分で済ませます。
+`afktory setup` が「要対応」と示した項目は、自分で済ませます。
 たとえば、次の `gh` のログインと、「ログイン」の節の `claude` のログインです。
-済ませた後に、もう一度 `./setup` か `afkctl setup` を実行すると、確かめられます。
+済ませた後に、もう一度 `./setup` か `afktory setup` を実行すると、確かめられます。
 
 `gh`（[GitHub CLI](https://cli.github.com/)）は、`mise install` で入ります。
 `gh auth login` で、GitHub にログインします。
@@ -106,7 +106,7 @@ mise trust <リポジトリ>/mise.toml
 - `gh auth login` でブラウザからログインしたときは、そのまま使えます
 - `GH_TOKEN` などで fine-grained のトークンを使うときは、Actions の「Read and write」を付けます
 - 権限がなければ、流し直さずに、CI が落ちたことを通知します
-  - タスクの画面と `afkctl show` は、権限を確かめるよう案内します
+  - タスクの画面と `afktory show` は、権限を確かめるよう案内します
 
 GitHub の認証は `gh` に任せ、ファクトリーは GitHub の認証情報を持ちません。
 
@@ -144,7 +144,7 @@ CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude aut
 - 「サインイン」を押すと、ブラウザに新しいタブが開き、そのままサインインします
   - 元のタブも、自動で切り替わります
   - 開くのは、この Mac の既定のブラウザです
-- ターミナルで `afkctl open` を実行しても、サインインした画面が開きます
+- ターミナルで `afktory open` を実行しても、サインインした画面が開きます
 - 鍵を入力したり、貼ったりすることはありません
 - サインインは、ブラウザに残ります
   - ポートが違う画面（`bun dev`）は、別にサインインします

@@ -7,6 +7,7 @@ import {
   renderSettingChanges,
   settingChangesNotice,
 } from "@/cli/render/setting-changes";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -42,12 +43,12 @@ export const historyCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl history", "最近の設定の変更を、新しい順に見る"],
+    [`${COMMAND_NAME} history`, "最近の設定の変更を、新しい順に見る"],
     [
-      "afkctl history --since 2026-12-01 --until 2026-12-06",
+      `${COMMAND_NAME} history --since 2026-12-01 --until 2026-12-06`,
       "期間を決めて見る。日付は日本時間",
     ],
-    ["afkctl history -L 500 --json", "件数を増やして、JSON で読む"],
+    [`${COMMAND_NAME} history -L 500 --json`, "件数を増やして、JSON で読む"],
   ],
   run,
 };

@@ -4,20 +4,21 @@ import { shellWord } from "@/cli/lib/shell";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import type { EntryKind, ServiceHost } from "@/cli/service/host";
 import type { NextLine, Outcome } from "@/cli/setup/outcome";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // リンクを置く先。ホームの下の、この順で、最初に使えるものを選ぶ。
 // PATH にあって、書き込めるフォルダだけを使う。mise の置き場所のような、ほかの道具のフォルダには置かない。
 const PLACES = [".local/bin", ".bun/bin"] as const;
 
-/** `PATH` の、`afkctl` についての状態。 */
+/** `PATH` の、`afktory` についての状態。 */
 export type PathLink =
   | {
-      /** PATH の `afkctl` が、このチェックアウトのものに行き着く。 */
+      /** PATH の `afktory` が、このチェックアウトのものに行き着く。 */
       readonly kind: "linked";
       readonly path: string;
     }
   | {
-      /** PATH に、このチェックアウトのものでない `afkctl` がある。 */
+      /** PATH に、このチェックアウトのものでない `afktory` がある。 */
       readonly kind: "elsewhere";
       readonly path: string;
       readonly entry: EntryKind;
@@ -25,7 +26,7 @@ export type PathLink =
       readonly target: string | undefined;
     }
   | {
-      /** PATH になく、リンクを置くフォルダに、`afkctl` という名前の、使えないものがある。 */
+      /** PATH になく、リンクを置くフォルダに、`afktory` という名前の、使えないものがある。 */
       readonly kind: "blocked";
       readonly path: string;
       readonly entry: EntryKind;
@@ -45,12 +46,12 @@ export type PathLink =
     };
 
 /**
- * このチェックアウトの `bin/afkctl` の絶対パス。
+ * このチェックアウトの `bin/afktory` の絶対パス。
  *
  * @param host 環境。
  */
 export function launcherPath(host: ServiceHost): string {
-  return join(host.root, "bin", "afkctl");
+  return join(host.root, "bin", COMMAND_NAME);
 }
 
 // PATH の絶対パスの要素を、正規にして、重複を除いて並べる。相対パスと空の要素は、シェルの作業のフォルダで意味が変わるので、見ない。
@@ -65,13 +66,13 @@ function pathDirs(path: string | undefined): string[] {
 }
 
 /**
- * PATH の `afkctl` が、このチェックアウトのものかを調べる。何も書かない。
+ * PATH の `afktory` が、このチェックアウトのものかを調べる。何も書かない。
  *
- * PATH の順に探して、最初に見つかった、実行できる `afkctl` だけを見る。シェルが呼ぶのは、それだからである。
+ * PATH の順に探して、最初に見つかった、実行できる `afktory` だけを見る。シェルが呼ぶのは、それだからである。
  * 実行できないファイルと、フォルダと、壊れたリンクは、シェルと同じく、飛ばす。
- * リンクをたどった本当のパスが、このチェックアウトの `bin/afkctl` と同じなら、このチェックアウトのものとする。
+ * リンクをたどった本当のパスが、このチェックアウトの `bin/afktory` と同じなら、このチェックアウトのものとする。
  * `bun link` の2段のリンクも、`ln -s` のリンクも、同じに扱える。
- * 見つからなければ、リンクを置けるフォルダを探す。そこに使えない `afkctl` があれば、置けないと伝える。
+ * 見つからなければ、リンクを置けるフォルダを探す。そこに使えない `afktory` があれば、置けないと伝える。
  *
  * @param host 環境。
  */
@@ -80,7 +81,7 @@ export async function inspectPathLink(host: ServiceHost): Promise<PathLink> {
   const ownReal = (await host.files.realPath(own)) ?? own;
   const dirs = pathDirs(host.env["PATH"]);
   for (const dir of dirs) {
-    const candidate = join(dir, "afkctl");
+    const candidate = join(dir, COMMAND_NAME);
     const entry = await host.files.entryKind(candidate);
     if (entry === undefined || !(await host.files.isExecutable(candidate))) {
       continue;
@@ -94,7 +95,7 @@ export async function inspectPathLink(host: ServiceHost): Promise<PathLink> {
     if (!dirs.includes(dir) || !(await host.files.isWritableDirectory(dir))) {
       continue;
     }
-    const path = join(dir, "afkctl");
+    const path = join(dir, COMMAND_NAME);
     const entry = await host.files.entryKind(path);
     if (entry === undefined) return { kind: "place", dir };
     return {
@@ -118,9 +119,9 @@ function pathLine(dir: string): string {
 }
 
 /**
- * `service install` の後に添える、`afkctl` が PATH にないことを知らせる1行。
+ * `service install` の後に添える、`afktory` が PATH にないことを知らせる1行。
  *
- * PATH の `afkctl` が、このチェックアウトのものなら、何も返さない。
+ * PATH の `afktory` が、このチェックアウトのものなら、何も返さない。
  *
  * @param host 環境。
  * @returns 助言の1行。要らなければ undefined。
@@ -130,11 +131,11 @@ export async function pathHint(host: ServiceHost): Promise<string | undefined> {
   if (found.kind === "linked") return undefined;
   const command = shellWord(launcherPath(host));
   return found.kind === "elsewhere"
-    ? `PATH の afkctl は、別のチェックアウトのものです。${command} setup --check で確認できます。`
-    : `afkctl が PATH にありません。${command} setup で、PATH に置けます。`;
+    ? `PATH の ${COMMAND_NAME} は、別のチェックアウトのものです。${command} setup --check で確認できます。`
+    : `${COMMAND_NAME} が PATH にありません。${command} setup で、PATH に置けます。`;
 }
 
-const LABEL = "afkctl";
+const LABEL = "CLI";
 
 function elsewhereOutcome(
   host: ServiceHost,
@@ -160,7 +161,7 @@ function elsewhereOutcome(
   return {
     state: "needs",
     label: LABEL,
-    text: "別の afkctl が PATH にあります",
+    text: `別の ${COMMAND_NAME} が PATH にあります`,
     sub: toOneLine(found.path),
     next: [
       what,
@@ -171,7 +172,7 @@ function elsewhereOutcome(
   };
 }
 
-// リンクを置くフォルダにある、`afkctl` という名前の使えないものを伝える。自動では、外さず、移さない。
+// リンクを置くフォルダにある、`afktory` という名前の使えないものを伝える。自動では、外さず、移さない。
 function blockedOutcome(
   found: Extract<PathLink, { readonly kind: "blocked" }>,
 ): Outcome {
@@ -211,7 +212,7 @@ function blockedOutcome(
   return {
     state: "needs",
     label: LABEL,
-    text: "afkctl という実行できないものがあり、リンクを置けません",
+    text: `${COMMAND_NAME} という実行できないものがあり、リンクを置けません`,
     sub,
     next: [
       found.entry === "directory"
@@ -242,7 +243,7 @@ function noPlaceOutcome(
       "PATH にあるフォルダにリンクを置いてください。次の例は、~/.local/bin に置きます。",
       { command: `mkdir -p ${shellWord(dir)}` },
       {
-        command: `ln -s ${shellWord(launcherPath(host))} ${shellWord(join(dir, "afkctl"))}`,
+        command: `ln -s ${shellWord(launcherPath(host))} ${shellWord(join(dir, COMMAND_NAME))}`,
       },
       ...(found.suggestedOnPath
         ? []
@@ -256,16 +257,16 @@ function noPlaceOutcome(
 }
 
 /**
- * `afkctl` を PATH に置く。`check` なら、調べるだけで、何も置かない。
+ * `afktory` を PATH に置く。`check` なら、調べるだけで、何も置かない。
  *
- * 置くのは、ホームの下の `~/.local/bin`、なければ `~/.bun/bin` に、このチェックアウトの `bin/afkctl` へのリンクである。
- * ほかの `afkctl` がすでにあるときは、上書きせず、伝える。
+ * 置くのは、ホームの下の `~/.local/bin`、なければ `~/.bun/bin` に、このチェックアウトの `bin/afktory` へのリンクである。
+ * ほかの `afktory` がすでにあるときは、上書きせず、伝える。
  *
  * @param host 環境。
  * @param check 調べるだけにするか。
  * @returns 結果。
  */
-export async function placeAfkctl(
+export async function placeCli(
   host: ServiceHost,
   check: boolean,
 ): Promise<Outcome> {
@@ -285,7 +286,7 @@ export async function placeAfkctl(
     case "none":
       return noPlaceOutcome(host, found);
     case "place": {
-      const link = join(found.dir, "afkctl");
+      const link = join(found.dir, COMMAND_NAME);
       const own = launcherPath(host);
       if (check) {
         return {

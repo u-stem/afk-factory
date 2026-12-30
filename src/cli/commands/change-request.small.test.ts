@@ -37,7 +37,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl request-changes", () => {
+describe("afktory request-changes", () => {
   test("files the request and tells what happens next", async () => {
     const result = await cli(
       ["request-changes", "16", "--content", "名前を直す"],
@@ -47,7 +47,7 @@ describe("afkctl request-changes", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "AFK-16 「ログインを直す」に修正を依頼しました。\n",
-      "始まるまでの様子を見るには: afkctl show 16。取り下げるには: afkctl withdraw-change-request 16\n",
+      "始まるまでの様子を見るには: afktory show 16。取り下げるには: afktory withdraw-change-request 16\n",
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
       1,
-      "afkctl: 修正依頼の内容が大きすぎます（標準入力）。512 KiB までです。",
+      "afktory: 修正依頼の内容が大きすぎます（標準入力）。512 KiB までです。",
       [],
     ]);
   });
@@ -99,7 +99,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 修正か質問の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
+      "afktory: 修正か質問の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afktory request-changes --help\n",
     ]);
   });
 
@@ -111,7 +111,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --content と --content-file はどちらか一方だけ付けてください。",
+      "afktory: --content と --content-file はどちらか一方だけ付けてください。",
     ]);
   });
 
@@ -132,7 +132,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力に誤りがあります。\n  修正依頼の内容: 入力してください。\n",
+      "afktory: 入力に誤りがあります。\n  修正依頼の内容: 入力してください。\n",
     ]);
   });
 
@@ -144,7 +144,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -177,7 +177,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      `afkctl: ${message}\n  ${hint}\n`,
+      `afktory: ${message}\n  ${hint}\n`,
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("afkctl request-changes", () => {
 
 const RESOLVE = `POST /api/work-items/${ITEM.id}/conflict-resolution`;
 
-describe("afkctl resolve-conflict", () => {
+describe("afktory resolve-conflict", () => {
   test("asks for the resolution and tells what happens next", async () => {
     const result = await cli(["resolve-conflict", "16"], {
       ...LISTS,
@@ -203,7 +203,7 @@ describe("afkctl resolve-conflict", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "AFK-16 「ログインを直す」の衝突の解消を依頼しました。\n",
-      "始まると既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
+      "始まると既定のブランチを取り込んで解消します。取り下げるには: afktory withdraw-change-request 16\n",
     ]);
   });
 
@@ -230,7 +230,7 @@ describe("afkctl resolve-conflict", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -257,7 +257,7 @@ describe("afkctl resolve-conflict", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      `afkctl: ${message}\n  今の状態: 確認待ち\n`,
+      `afktory: ${message}\n  今の状態: 確認待ち\n`,
     ]);
   });
 
@@ -271,7 +271,7 @@ describe("afkctl resolve-conflict", () => {
   });
 });
 
-describe("afkctl withdraw-change-request", () => {
+describe("afktory withdraw-change-request", () => {
   test("withdraws the queued request", async () => {
     const result = await cli(["withdraw-change-request", "16"], {
       ...LISTS,
@@ -310,7 +310,7 @@ describe("afkctl withdraw-change-request", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
+      "afktory: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
     ]);
   });
 
@@ -325,8 +325,8 @@ describe("afkctl withdraw-change-request", () => {
       1,
       "AFK-12 「別のタスク」の修正依頼を取り下げました。\n",
       [
-        "afkctl: AFK-16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は取り下げられません。）",
-        "afkctl: 2件のうち1件ができませんでした。",
+        "afktory: AFK-16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は取り下げられません。）",
+        "afktory: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),
     ]);
@@ -340,7 +340,7 @@ describe("afkctl withdraw-change-request", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 

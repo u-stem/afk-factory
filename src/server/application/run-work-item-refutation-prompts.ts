@@ -320,7 +320,7 @@ export function objectionAnswersPrompt(
 /**
  * 設計のやり直しに渡す、前の設計への反論と、その答え。
  *
- * 直した反論も渡す。番号を、画面と `afkctl show` で人が見た番号と同じにするためである。
+ * 直した反論も渡す。番号を、画面と `afktory show` で人が見た番号と同じにするためである。
  *
  * @param objections 前の設計の反証の、すべての反論。記録の並びのまま渡す。
  * @returns 頼みの文に足す区切りと行。反論がなければ undefined。

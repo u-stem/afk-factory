@@ -16,7 +16,7 @@ import {
 import type { LinePrompt } from "@/cli/setup/prompt";
 import { runSetup } from "@/cli/setup/setup";
 
-const LAUNCHER = `${ROOT}/bin/afkctl`;
+const LAUNCHER = `${ROOT}/bin/afktory`;
 const LOCAL = `${HOME}/.local/bin`;
 const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
 const PATH = `${LOCAL}:${TOOLS_DIR}:/usr/bin:/bin`;
@@ -89,7 +89,7 @@ describe("runSetup", () => {
         const name = /^ {2}\[[^\]]+\] +(\S+)/.exec(line)?.[1];
         return name === undefined ? [] : [name];
       }),
-    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知", "デバイス"]);
+    ).toEqual(["CLI", "GitHub", "Claude", "サービス", "通知", "デバイス"]);
   });
 
   test("tells the name and the checkout in the first lines", async () => {
@@ -144,7 +144,7 @@ describe("runSetup", () => {
   test("says everything is in order when a check finds nothing", async () => {
     const run = await setup(
       {
-        links: { [`${LOCAL}/afkctl`]: LAUNCHER },
+        links: { [`${LOCAL}/afktory`]: LAUNCHER },
         texts: { [UNIT]: installedPlist({ PATH }) },
         launchd: { loaded: true, running: true },
         server: FACTORY_IDLE,
@@ -473,7 +473,7 @@ describe("runSetup when the definition cannot be read", () => {
     const run = await unreadable(false);
 
     expect(run.out).toContain(
-      `  [完了]   afkctl      PATH に置きました  ${LOCAL}/afkctl`,
+      `  [完了]   CLI         PATH に置きました  ${LOCAL}/afktory`,
     );
   });
 
@@ -508,7 +508,7 @@ describe("runSetup refuses", () => {
       ),
     );
 
-    expect(error.message).toBe("root では、afkctl setup を使えません。");
+    expect(error.message).toBe("root では、afktory setup を使えません。");
   });
 
   test("to run as root off macOS", async () => {

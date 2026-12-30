@@ -10,6 +10,7 @@ import { failure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import { CONTINUE_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -43,7 +44,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         CONTINUE_CONFLICT_TEXTS[result.reason],
         result.reason === "input_request_changed"
-          ? `何も変えていません。afkctl show ${item.number} で今の入力待ちの内容を読んでください。`
+          ? `何も変えていません。${COMMAND_NAME} show ${item.number} で今の入力待ちの内容を読んでください。`
           : `今の状態: ${STATUS_LABELS[detail.status]}`,
       );
     case "ok":
@@ -56,7 +57,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       advise(
         context,
         // 始まる時期は言わない。枠が空いていても、更新や利用の上限などで始まらないことがあり、渡した後の詳細は読まないため。
-        `始まるまでの様子を見るには: afkctl show ${item.number}`,
+        `始まるまでの様子を見るには: ${COMMAND_NAME} show ${item.number}`,
       );
   }
 }
@@ -82,10 +83,10 @@ export const continueCommand: CommandSpec = {
   },
   examples: [
     [
-      'afkctl continue 16 --note "検証は npm run test:ci で実行する"',
+      `${COMMAND_NAME} continue 16 --note "検証は npm run test:ci で実行する"`,
       "補足を渡して枠が空いたら続きを始める",
     ],
-    ["afkctl continue 16", "補足なしで続ける"],
+    [`${COMMAND_NAME} continue 16`, "補足なしで続ける"],
   ],
   run,
 };

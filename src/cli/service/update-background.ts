@@ -19,6 +19,7 @@ import {
   withJobLock,
 } from "@/cli/service/update-job";
 import { defaultReportPath } from "@/cli/service/update-record";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** 更新の job を、スリープさせずに動かす道具。PATH からではなく、絶対パスで動かす。 */
 export const CAFFEINATE = "/usr/bin/caffeinate";
@@ -91,15 +92,15 @@ async function register(
 /**
  * 更新を、サーバーとは別の launchd の job として登録して、すぐ返る。
  *
- * 更新そのものは、job が行う。job は、`afkctl update --report <記録>` を、`caffeinate -i` の下で動かす。
+ * 更新そのものは、job が行う。job は、`afktory update --report <記録>` を、`caffeinate -i` の下で動かす。
  * 別のラベルの job は、サービスを外しても、止まらない。
- * 呼んだ `afkctl` が、更新で止めるサーバーの子であっても、登録が済むまでが、この関数の仕事である。
+ * 呼んだ CLI が、更新で止めるサーバーの子であっても、登録が済むまでが、この関数の仕事である。
  * 登録した後は、何も書かず、何も消さない。
  *
  * 何かを書く前に、確かめる。
  * - サービスが入っていること
  * - `serverPid` があれば、それがサービスのサーバーであること
- * - `caffeinate` と、サービスのチェックアウトの `afkctl` を、実行できること
+ * - `caffeinate` と、サービスのチェックアウトの CLI を、実行できること
  *
  * 登録は、鍵(`withJobLock`)を持って行う。
  * 動いている更新があれば、断る。終わった更新の登録が残っていれば、外してから登録する。
@@ -123,7 +124,7 @@ export async function startBackgroundUpdate(
     await requireServer(backend, options.serverPid);
   }
   const root = definition.installed.workingDirectory;
-  const afkctl = join(root, "bin", "afkctl");
+  const cli = join(root, "bin", COMMAND_NAME);
   await requireExecutable(
     host,
     CAFFEINATE,
@@ -131,10 +132,10 @@ export async function startBackgroundUpdate(
   );
   await requireExecutable(
     host,
-    afkctl,
-    "サービスのチェックアウトが、壊れているか、動かされています。afkctl service install で、書き直してください。",
+    cli,
+    `サービスのチェックアウトが、壊れているか、動かされています。${COMMAND_NAME} service install で、書き直してください。`,
   );
-  // 記録は、いつも既定の場所に書く。`afkctl service status` が、そこだけを読むためである。
+  // 記録は、いつも既定の場所に書く。`afktory service status` が、そこだけを読むためである。
   const report = defaultReportPath(
     locationsOf(definition.installed.environment, root, host.home).dataDir,
   );
@@ -142,14 +143,7 @@ export async function startBackgroundUpdate(
   let text: string;
   try {
     text = job.render({
-      programArguments: [
-        CAFFEINATE,
-        "-i",
-        afkctl,
-        "update",
-        "--report",
-        report,
-      ],
+      programArguments: [CAFFEINATE, "-i", cli, "update", "--report", report],
       workingDirectory: root,
       environment: carriedEnvironment(definition.installed.environment),
     });
@@ -167,5 +161,5 @@ export async function startBackgroundUpdate(
   say.line("更新を、裏で始めました。");
   say.line(`  ログ: ${toOneLine(job.logPath)}`);
   say.line(`  記録: ${toOneLine(report)}`);
-  say.line("経過は afkctl service status で見られます。");
+  say.line(`経過は ${COMMAND_NAME} service status で見られます。`);
 }

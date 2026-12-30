@@ -136,7 +136,7 @@ describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
     });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
+      "ほかの CLI の操作（update）が、サービスを変えています（pid 777）。",
     );
   });
 
@@ -302,7 +302,7 @@ describe("withServiceLock", () => {
     });
 
     expect(inner).toBe(
-      "ほかの afkctl の操作（stop）が、サービスを変えています（pid 4321）。",
+      "ほかの CLI の操作（stop）が、サービスを変えています（pid 4321）。",
     );
   });
 
@@ -323,7 +323,7 @@ describe("withServiceLock", () => {
       );
 
       expect(error.message).toBe(
-        "ほかの afkctl の操作が、サービスを変えています。",
+        "ほかの CLI の操作が、サービスを変えています。",
       );
     },
   );
@@ -339,7 +339,7 @@ describe("withServiceLock", () => {
     );
 
     expect(error.message).toBe(
-      "ほかの afkctl の操作が、サービスを変えています（pid 777）。",
+      "ほかの CLI の操作が、サービスを変えています（pid 777）。",
     );
   });
 

@@ -91,8 +91,8 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
     : undefined;
 }
 
-// 本文がタスクの名前のときだけ、名前の前に添えるタスクの番号(`AFK-84 `)。`afkctl show` に渡せるようにするため。
-// 添えるかは、`afkctl wait` と同じく `attentionItem` で決める。
+// 本文がタスクの名前のときだけ、名前の前に添えるタスクの番号(`AFK-84 `)。`afktory show` に渡せるようにするため。
+// 添えるかは、`afktory wait` と同じく `attentionItem` で決める。
 function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
   const item = attentionItem(attention);
   return item === undefined ? "" : `${workItemRef(item.number)} `;

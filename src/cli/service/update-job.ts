@@ -8,6 +8,7 @@ import type {
 } from "@/cli/service/backend";
 import type { ServiceHost } from "@/cli/service/host";
 import { startBudget } from "@/cli/service/wait-budget";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 更新の job を登録する操作の鍵のファイルの名前。サービスのログのフォルダに置く。
 // 登録の確かめから登録までの間と、終わった登録の片づけの間に、ほかの操作が入らないようにする。
@@ -43,7 +44,7 @@ export async function withJobLock<T>(
   );
   if (lock === undefined) {
     throw failure(
-      "ほかの afkctl が、更新の job を登録しているところです。",
+      "ほかの CLI が、更新の job を登録しているところです。",
       "終わるのを待ってから、もう一度実行してください。",
     );
   }
@@ -101,7 +102,7 @@ export function jobBusyFailure(
             "ないときは、次で登録を外せます。",
             `  ${job.removeCommand}`,
           ]),
-      "経過は afkctl service status で見られます。",
+      `経過は ${COMMAND_NAME} service status で見られます。`,
       `ログ: ${job.logPath}`,
     ].join("\n"),
   );

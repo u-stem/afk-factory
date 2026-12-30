@@ -22,6 +22,7 @@ import {
 } from "@/cli/service/service";
 import type { NextLine, Outcome } from "@/cli/setup/outcome";
 import { launcherPath } from "@/cli/setup/path-link";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /**
  * 入っているサービスの定義の、読み取りの結果。
@@ -64,10 +65,10 @@ export type ServiceStepOptions = {
 const LABEL = "サービス";
 
 /**
- * 文の中の、素の `afkctl service` と `afkctl setup` を、このチェックアウトの `bin/afkctl` のパスに替える。
+ * 文の中の、素の `afktory service` と `afktory setup` を、このチェックアウトの `bin/afktory` のパスに替える。
  *
  * セットアップの出力が勧めるコマンドは、貼ればそのまま動くものにする。
- * 1つ目の確かめで PATH に置けていなければ、素の `afkctl` は見つからない。
+ * 1つ目の確かめで PATH に置けていなければ、素の `afktory` は見つからない。
  * すでに、パスの付いたものと、引用符で囲んだものは、替えない。
  *
  * @param host 環境。
@@ -75,7 +76,10 @@ const LABEL = "サービス";
  */
 function qualify(host: ServiceHost, text: string): string {
   return text.replaceAll(
-    /(?<![\w/'-])afkctl (?=service\b|setup\b)/g,
+    new RegExp(
+      String.raw`(?<![\w/'-])${COMMAND_NAME} (?=service\b|setup\b)`,
+      "g",
+    ),
     `${shellWord(launcherPath(host))} `,
   );
 }
@@ -169,9 +173,9 @@ function runningOutcome(
         : "入っていますが、動いているかを読めませんでした",
     next: [
       "起こすには、次を実行してください。",
-      { command: "afkctl service start" },
+      { command: `${COMMAND_NAME} service start` },
       "起動しても止まるときは、次で理由を確認してください。",
-      { command: "afkctl service logs" },
+      { command: `${COMMAND_NAME} service logs` },
     ],
   };
 }
@@ -355,7 +359,7 @@ async function checkInstalled(
         text: "定義はありますが、読み込まれていません",
         next: [
           "起こすには、次を実行してください。",
-          { command: "afkctl service start" },
+          { command: `${COMMAND_NAME} service start` },
         ],
       };
 }
@@ -363,7 +367,7 @@ async function checkInstalled(
 /**
  * サービスを確かめる。`check` でなく、まだ入っていなければ、入れる。
  *
- * 入れるのは `afkctl service install` と同じ処理である。
+ * 入れるのは `afktory service install` と同じ処理である。
  * 入っていて読めるときは、書き直さず、`checkInstalled` の4つだけを確かめる。
  * 動いているサーバーを、起こし直さない。
  * macOS でなければ、対象外として、`bun start` を案内する。
@@ -471,7 +475,7 @@ async function outcomeOfService(
       // 入れる操作の文は、書かない。ほかの場所は、`service status` が見せる。
       const where: NextLine[] = [
         "定義、ログ、Bun の場所は、次で見られます。",
-        { command: "afkctl service status" },
+        { command: `${COMMAND_NAME} service status` },
       ];
       if (!running) {
         return {
@@ -480,7 +484,7 @@ async function outcomeOfService(
           text: "入れましたが、動いていることを確認できません",
           next: [
             "起動の状況を次で確認してください。",
-            { command: "afkctl service logs" },
+            { command: `${COMMAND_NAME} service logs` },
             ...where,
             ...notes,
           ],
@@ -503,7 +507,7 @@ async function outcomeOfService(
             text: "入れましたが、サーバーがまだ答えていません",
             next: [
               "起動が終わったかを次で確認してください。",
-              { command: "afkctl service logs" },
+              { command: `${COMMAND_NAME} service logs` },
               ...places,
               ...where,
               ...notes,
@@ -552,7 +556,7 @@ function unusable(
       "書き替えません。",
       "元の場所とポートは、読み取れません。",
       "外すには、次を実行してください。",
-      { command: "afkctl service uninstall" },
+      { command: `${COMMAND_NAME} service uninstall` },
       "入れ直すときは、場所とポートを自分で決めて、渡してください。",
       "渡さないと、場所が既定になります。",
       { command: placeholderCommand(host) },

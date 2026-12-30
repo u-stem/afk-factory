@@ -13,7 +13,7 @@ import {
   UPDATE_RECORD_OUTCOMES as SERVER_OUTCOMES,
   UPDATE_RECORD_PHASES as SERVER_PHASES,
 } from "@/server/domain/update-run";
-import { parseUpdateRecord } from "@/server/infrastructure/afkctl/update-record-file";
+import { parseUpdateRecord } from "@/server/infrastructure/cli/update-record-file";
 
 // サーバーは CLI を import できないので、更新の記録の形はサーバー側にも書いてある。
 // CLI が書いた記録を、サーバーの読み方に通して、食い違いを見つける。

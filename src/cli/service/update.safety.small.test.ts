@@ -119,7 +119,7 @@ describe("leaving the service stopped", () => {
     });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "サービスを止められませんでした。afkctl service stop で、止めてください。",
+      "サービスを止められませんでした。afktory service stop で、止めてください。",
     );
   });
 
@@ -146,10 +146,10 @@ describe("leaving the service stopped", () => {
     expect((await refusalOf(run.result)).hint).toBe(
       [
         "元のバージョンに戻す操作も失敗しました: サービスを止められなかったので、チェックアウトを動かしていません。",
-        "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
+        "サービスを止められませんでした。先に afktory service stop で止めてから、手で戻してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
-        "  afkctl service start",
+        "  afktory service start",
       ].join("\n"),
     );
   });
@@ -200,9 +200,9 @@ describe("a timeout while the new server is still starting", () => {
         "停止も、元に戻すこともしていません。更新後のバージョンは、まだ確認できていません。",
         `DB の退避: ${BACKUPS}/2026-12-19T00-00-01.db（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
         "起動が終わったかは、次で確認してください。",
-        "  afkctl version（サーバーのバージョンが更新先になれば完了です）",
-        "  afkctl service status",
-        "  afkctl service logs",
+        "  afktory version（サーバーのバージョンが更新先になれば完了です）",
+        "  afktory service status",
+        "  afktory service logs",
       ].join("\n"),
     );
   });
@@ -300,7 +300,7 @@ describe("a backup that appears while the service is being stopped", () => {
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-09-late.db（書いている途中で止めたので、完全とは限りません）`,
         "サービスは、止めたままです。",
         `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
-        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
+        "原因を直して、新しいバージョンのまま起動するときは、afktory service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -415,7 +415,7 @@ describe("the lock of the update", () => {
     });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "ほかの afkctl の操作（install）が、サービスを変えています（pid 777）。",
+      "ほかの CLI の操作（install）が、サービスを変えています（pid 777）。",
     );
   });
 
@@ -441,7 +441,7 @@ describe("the lock of the update", () => {
     });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
+      "ほかの CLI の操作（update）が、サービスを変えています（pid 777）。",
     );
   });
 

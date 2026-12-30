@@ -10,7 +10,7 @@ import {
   short,
 } from "@/cli/service/update.test-support";
 
-// `afkctl update --check --json`。サーバーの見張りが読む報告と、サービスの pid の確かめ。
+// `afktory update --check --json`。サーバーの見張りが読む報告と、サービスの pid の確かめ。
 
 // 偽の launchd が答える、サービスの pid。
 const SERVICE_PID = 4242;
@@ -266,7 +266,7 @@ describe("what the report does not change", () => {
       `チェックアウト  v1.0.0 (${short(1)})`,
       `サーバー        v1.0.0 (${short(1)})`,
       `最新のリリース  v1.1.0 (${short(2)})`,
-      "更新があります。afkctl update で、更新できます。",
+      "更新があります。afktory update で、更新できます。",
     ]);
   });
 });

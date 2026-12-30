@@ -216,7 +216,7 @@ function PullRequestProperty({
 
 // タスクの元になった Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
-// 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
+// 文字の形は、`afktory show` と同じ `issueReferenceParts` で決める。
 function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
   const { owner, name, number } = issueReferenceParts(issue);
   return (

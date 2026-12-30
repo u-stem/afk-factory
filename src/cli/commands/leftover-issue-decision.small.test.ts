@@ -35,7 +35,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl close-issue", () => {
+describe("afktory close-issue", () => {
   test("asks the server to close the Issue", async () => {
     const result = await cli(["close-issue", "16"], routes(noContent()));
 
@@ -48,7 +48,7 @@ describe("afkctl close-issue", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "AFK-16 「並べ替えを足す」の元の Issue を閉じる依頼を受け付けました。\n",
-      "閉じ終えると知らせが消えます。afkctl show 16 で確認してください。\n",
+      "閉じ終えると知らせが消えます。afktory show 16 で確認してください。\n",
     ]);
   });
 
@@ -61,13 +61,13 @@ describe("afkctl close-issue", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "afkctl: 元の Issue は PR と違うリポジトリにあるので、ファクトリーからは閉じられません。\n" +
-        "  何も変えていません。閉じるなら GitHub で、残すなら afkctl keep-issue 16 です。\n",
+      "afktory: 元の Issue は PR と違うリポジトリにあるので、ファクトリーからは閉じられません。\n" +
+        "  何も変えていません。閉じるなら GitHub で、残すなら afktory keep-issue 16 です。\n",
     ]);
   });
 });
 
-describe("afkctl keep-issue", () => {
+describe("afktory keep-issue", () => {
   test("asks the server to keep the Issue", async () => {
     const result = await cli(["keep-issue", "16"], routes(noContent()));
 
@@ -84,7 +84,7 @@ describe("afkctl keep-issue", () => {
   });
 });
 
-describe.each(["close-issue", "keep-issue"])("afkctl %s", (command) => {
+describe.each(["close-issue", "keep-issue"])("afktory %s", (command) => {
   test("exits with 2 when no item is given", async () => {
     const result = await cli([command], routes(noContent()));
 
@@ -99,7 +99,7 @@ describe.each(["close-issue", "keep-issue"])("afkctl %s", (command) => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -111,8 +111,8 @@ describe.each(["close-issue", "keep-issue"])("afkctl %s", (command) => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクの元の Issue は、今は閉じるか残すかを選べません。\n" +
-        "  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
+      "afktory: このタスクの元の Issue は、今は閉じるか残すかを選べません。\n" +
+        "  何も変えていません。afktory show 16 で今の状態を読んでください。\n",
     ]);
   });
 });

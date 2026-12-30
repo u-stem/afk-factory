@@ -1,7 +1,7 @@
 /**
- * `afkctl update --check --json` が標準出力に出す報告の形。
+ * `afktory update --check --json` が標準出力に出す報告の形。
  *
- * サーバーの見張りが、この報告を読む(`src/server/infrastructure/afkctl/afkctl-updater.ts`)。
+ * サーバーの見張りが、この報告を読む(`src/server/infrastructure/cli/cli-updater.ts`)。
  * サーバーは CLI を import できないので、形はサーバー側にも写してある。
  * 食い違いは、`update-report.small.test.ts` が、CLI の出力をサーバーの読み方に通して見つける。
  */

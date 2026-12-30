@@ -58,9 +58,9 @@ describe("advise", () => {
   test("writes the line as it is when the output is not a terminal", () => {
     const { context, stderr } = fakeContext();
 
-    advise(context, "戻すには: afkctl release 3");
+    advise(context, "戻すには: afktory release 3");
 
-    expect(stderr()).toBe("戻すには: afkctl release 3\n");
+    expect(stderr()).toBe("戻すには: afktory release 3\n");
   });
 
   test("dims the sentence and paints the command on a terminal", () => {
@@ -69,10 +69,10 @@ describe("advise", () => {
       { errStyle: createStyle(true) },
     );
 
-    advise(context, "戻すには: afkctl release 3");
+    advise(context, "戻すには: afktory release 3");
 
     expect(stderr()).toBe(
-      "\u001b[2m戻すには: \u001b[22m\u001b[36mafkctl release 3\u001b[39m\n",
+      "\u001b[2m戻すには: \u001b[22m\u001b[36mafktory release 3\u001b[39m\n",
     );
   });
 
@@ -82,10 +82,10 @@ describe("advise", () => {
       { errStyle: createStyle(true) },
     );
 
-    advise(context, "a\u001b[2Jb afkctl list");
+    advise(context, "a\u001b[2Jb afktory list");
 
     expect(stderr()).toBe(
-      "\u001b[2ma[2Jb \u001b[22m\u001b[36mafkctl list\u001b[39m\n",
+      "\u001b[2ma[2Jb \u001b[22m\u001b[36mafktory list\u001b[39m\n",
     );
   });
 });

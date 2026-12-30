@@ -36,8 +36,8 @@ describe("outcomeLines in a pipe", () => {
 
   test("adds the value after the text", () => {
     expect(
-      outcomeLines({ ...BASE, label: "afkctl", sub: "/a/afkctl" }, PIPE)[0],
-    ).toBe("  [済み]   afkctl      ログインしています  /a/afkctl");
+      outcomeLines({ ...BASE, label: "CLI", sub: "/a/afktory" }, PIPE)[0],
+    ).toBe("  [済み]   CLI         ログインしています  /a/afktory");
   });
 
   test("puts the next steps under the line, deeper", () => {
@@ -81,11 +81,11 @@ describe("outcomeLines in a terminal", () => {
   test("adds the value dimly and shortens a path", () => {
     expect(
       outcomeLines(
-        { ...BASE, sub: "/Users/example/.local/bin/afkctl" },
+        { ...BASE, sub: "/Users/example/.local/bin/afktory" },
         COLORED,
       )[0],
     ).toBe(
-      "  \u001b[32m✓\u001b[39m GitHub      ログインしています  \u001b[2m~/.local/bin/afkctl\u001b[22m",
+      "  \u001b[32m✓\u001b[39m GitHub      ログインしています  \u001b[2m~/.local/bin/afktory\u001b[22m",
     );
   });
 
@@ -101,11 +101,11 @@ describe("outcomeLines in a terminal", () => {
   test("writes a sentence dimly and a command in it in cyan", () => {
     expect(
       outcomeLines(
-        { ...BASE, state: "needs", next: ["試すには afkctl setup で"] },
+        { ...BASE, state: "needs", next: ["試すには afktory setup で"] },
         COLORED,
       )[1],
     ).toBe(
-      "                \u001b[2m試すには \u001b[22m\u001b[36mafkctl setup\u001b[39m\u001b[2m で\u001b[22m",
+      "                \u001b[2m試すには \u001b[22m\u001b[36mafktory setup\u001b[39m\u001b[2m で\u001b[22m",
     );
   });
 

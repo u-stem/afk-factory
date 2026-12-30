@@ -133,7 +133,7 @@ async function writeAtomic(
 
 /** `createFiles` のオプション。 */
 type FilesOptions = {
-  /** `follow` を止める合図。本物の `afkctl` は渡さず、Ctrl-C で終える。 */
+  /** `follow` を止める合図。本物の CLI は渡さず、Ctrl-C で終える。 */
   readonly signal?: AbortSignal;
   /** `follow` が、ファイルを見に行く間隔(ミリ秒)。 */
   readonly intervalMs?: number;
@@ -239,7 +239,7 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
           "サービスの操作の鍵のファイルを使えません。",
           [
             `鍵のファイル: ${toOneLine(path)}`,
-            "ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
+            "ほかの CLI の操作が動いていなければ、このファイルを消してください。",
           ].join("\n"),
         );
       }
