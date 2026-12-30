@@ -25,6 +25,7 @@ import {
   REVIEW_SAME_KIND_LINE,
   REVIEW_SCOPE_LINE,
   REVIEW_TAMPERING_LINE,
+  REVIEW_WAIT_REASONS_LINE,
   reviewReportFieldLines,
   reviewReportFormatLines,
   reviewReportTotalLine,
@@ -270,6 +271,7 @@ function usualReader(nonce: string, input: ReaderInput): ReaderText {
       REVIEW_COPIES_LINE,
       REVIEW_REASON_TEXT_LINE,
       REVIEW_SAME_KIND_LINE,
+      REVIEW_WAIT_REASONS_LINE,
     ],
   };
 }
