@@ -6,7 +6,7 @@ import {
   type SurfaceHistory,
 } from "@/client/lib/surface-history";
 
-// 閉じる動きを止めておく長さ(ms)。面は、戻った知らせの中で閉じ始めるので、数フレームあれば足りる。
+// 閉じた画面を描き始めてから、閉じる動きを止めておく長さ(ms)。面は、戻った知らせの中で閉じ始めるので、数フレームあれば足りる。
 const SKIP_MOTION_MS = 100;
 
 let surfaceHistory: SurfaceHistory | undefined;
@@ -17,10 +17,13 @@ function closeAtOnce(close: () => void): void {
   MotionGlobalConfig.skipAnimations = true;
   dataset.closingAtOnce = "";
   close();
-  window.setTimeout(() => {
-    MotionGlobalConfig.skipAnimations = false;
-    delete dataset.closingAtOnce;
-  }, SKIP_MOTION_MS);
+  // 描き始めてから数える。遅い端末で、閉じ始める前に時間が過ぎないようにするため。
+  requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      MotionGlobalConfig.skipAnimations = false;
+      delete dataset.closingAtOnce;
+    }, SKIP_MOTION_MS);
+  });
 }
 
 /** 「戻る」で面だけを閉じられるようにする(`createSurfaceHistory`)。ルーターより先に、1度だけ呼ぶ。 */

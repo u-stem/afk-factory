@@ -209,25 +209,39 @@ test("a surface that a swipe has slid away does not show its closing motion", as
     }),
   );
 
-  // 戻ってから、面が外れるまでの長さ(ms)。
-  const took = await page.evaluate(
-    (selector) =>
-      new Promise<number>((resolve) => {
-        const start = performance.now();
+  // せり上がり終えてから戻る。
+  const sheet = page.locator("[data-sheet]");
+  const top = async () => (await sheet.boundingBox())?.y ?? Number.NaN;
+  let last = Number.NaN;
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = await top();
+      return last - before;
+    })
+    .toBe(0);
+
+  // 戻ってから外れるまでの、面の上端の位置を、1フレームずつ集める。
+  const tops = await page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) => {
+        const seen: number[] = [];
         const look = () => {
-          if (document.querySelector(selector) === null) {
-            resolve(performance.now() - start);
+          const shown = document.querySelector("[data-sheet]");
+          if (shown === null) {
+            resolve(seen);
           } else {
+            seen.push(shown.getBoundingClientRect().top);
             requestAnimationFrame(look);
           }
         };
         window.history.back();
         look();
       }),
-    LAYERS,
   );
 
-  expect(took).toBeLessThan(120);
+  // 下がる途中の位置には、一度も見えない。
+  expect(tops.filter((y) => y > last + 1 && y < 844)).toEqual([]);
 });
 
 test("on a wide screen, going back leaves the screen as before", async ({
