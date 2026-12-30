@@ -54,8 +54,9 @@ const CLOSING_BRACKETS_THEN_PUNCTUATION = new RegExp(
   "gu",
 );
 // ASCII の開きかっこと、その後の1文字。行の終わりに、開きかっこだけが残らないため。
+// `<` は、`名前 <メールアドレス>` のように、すぐ後に文字が続くときだけ当たる(`a < b` には当たらない)。
 const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
-  `[([{][^\\s)\\]}]${MARKS}`,
+  `[([{<][^\\s)\\]}]${MARKS}`,
   "gu",
 );
 // 中黒の区切りと、その後の空白と、後ろの1文字(付いている印を含む)。

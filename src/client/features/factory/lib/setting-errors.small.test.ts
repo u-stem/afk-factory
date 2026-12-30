@@ -177,6 +177,11 @@ describe("commitSignatureFailureMessages", () => {
       "Issue を閉じる語の後に、Issue の番号や URL を続けないでください。",
     ],
     [
+      "a co-author line that GitHub cannot read",
+      { field: "commitSignature", code: "malformed_co_author" },
+      "Co-Authored-By の行は「名前 <メールアドレス>」の形で書いてください。",
+    ],
+    [
       "a value that is not text",
       { field: "commitSignature", code: "invalid_value" },
       "入力の形式が正しくありません。",

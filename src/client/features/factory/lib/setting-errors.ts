@@ -41,6 +41,7 @@ function describeIssueLabelError(error: SettingsFieldError): string {
     case "too_many_lines":
     case "unusable_character":
     case "closing_reference":
+    case "malformed_co_author":
       return describeIssueLabelPrefixError({ code: "invalid_type" });
     case "required":
     case "invalid_value":
@@ -92,6 +93,8 @@ function describeCommitSignatureError(error: SettingsFieldError): string {
       return "タブか見えない文字が入っています。一部の絵文字も、見えない文字を含むため使えません。";
     case "closing_reference":
       return "Issue を閉じる語の後に、Issue の番号や URL を続けないでください。";
+    case "malformed_co_author":
+      return "Co-Authored-By の行は「名前 <メールアドレス>」の形で書いてください。";
     case "out_of_range":
     case "locked":
     case "too_long":

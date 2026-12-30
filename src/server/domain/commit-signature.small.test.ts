@@ -7,7 +7,9 @@ import {
   countHumanCommits,
   hasAnyCommitSignature,
   hasCommitSignature,
+  hasMalformedCoAuthor,
   normalizeCommitSignature,
+  UNRECORDED_COMMIT_TRAILER,
 } from "@/server/domain/commit-signature";
 
 const FIELD = "commitSignature";
@@ -260,6 +262,35 @@ describe("checkCommitSignature", () => {
         { field: FIELD, code: "closing_reference" },
       ],
     });
+  });
+});
+
+describe("hasMalformedCoAuthor", () => {
+  test.each([
+    ["the default", COMMIT_TRAILER],
+    ["the line of the former name", UNRECORDED_COMMIT_TRAILER],
+    ["a name of several words", "Co-Authored-By: A B C <a@example.com>"],
+    ["a lower case key", "co-authored-by: A <a@example.com>"],
+    ["no co-author", "Made by the factory\n\nReviewed-by: a@example.com"],
+    ["the words in a sentence", "The Co-Authored-By: line is below"],
+  ])("is false for %s", (_case, signature) => {
+    expect(hasMalformedCoAuthor(signature)).toBe(false);
+  });
+
+  test.each([
+    ["no brackets", "Co-Authored-By: A 1+a@users.noreply.github.com"],
+    ["no closing bracket", "Co-Authored-By: A <a@example.com"],
+    ["no name", "Co-Authored-By: <a@example.com>"],
+    ["no address", "Co-Authored-By: A"],
+    ["nothing", "Co-Authored-By:"],
+    ["no at sign", "Co-Authored-By: A <example.com>"],
+    ["text after the address", "Co-Authored-By: A <a@example.com> B"],
+    ["a lower case key", "co-authored-by: A a@example.com"],
+    ["a space before the key", " Co-Authored-By: A a@example.com"],
+    ["a space before the colon", "Co-Authored-By : A a@example.com"],
+    ["one of several lines", `${COMMIT_TRAILER}\nCo-Authored-By: A`],
+  ])("is true for %s", (_case, signature) => {
+    expect(hasMalformedCoAuthor(signature)).toBe(true);
   });
 });
 
