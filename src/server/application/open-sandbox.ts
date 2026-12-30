@@ -32,7 +32,7 @@ export type SandboxRequest = {
 };
 
 /** 開いた結果。`made` は、新しく作ったか。作ったときは、準備のコマンド(`setup`)を流し直す。 */
-type OpenedSandbox =
+export type OpenedSandbox =
   | { readonly ok: true; readonly place: RunPlace; readonly made: boolean }
   | { readonly ok: false; readonly detail: string };
 
