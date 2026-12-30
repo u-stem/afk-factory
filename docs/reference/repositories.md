@@ -16,6 +16,7 @@
 
 - `.afk-factory/config.json` のコマンドは、あなたの Mac の上で動きます
   - `setup`、`checks`、`mutation`、`recording` のコマンドです
+    - `requires` に `docker` があるリポジトリでは、VM の中で動きます
   - 動くのは、あなたのユーザーとしてです
   - `scheduledChecks` のコマンドは、あなたが認めたものだけが動きます（[scheduled-checks.md](./scheduled-checks.md)）
 - `.mcp.json` の MCP サーバーは、エージェントに渡ります
@@ -459,6 +460,8 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 
 | キー              | 中身                                                        | 必須 |
 | ----------------- | ----------------------------------------------------------- | ---- |
+| `requires`        | 作業に要る仕組み。`docker` があると、VM の中で動かす        | 任意 |
+| `services`        | 先に起こしておくサービスのコマンドの列。`requires` が要る   | 任意 |
 | `setup`           | 着手の前に、作業のフォルダの中で順に流すコマンドの列        | 任意 |
 | `checks`          | 検証のコマンド。名前とコマンドの組を、流す順に1つ以上並べる | 必須 |
 | `mutation`        | ミューテーションテストのコマンド。`run` に1つ書く           | 任意 |
@@ -468,6 +471,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
 | `scheduledChecks` | 決めた頻度で実行する点検の登録                              | 任意 |
 
+- `requires` と `services` は、下の「Docker を使うリポジトリ」にあります
 - `checks` の各行には、`kind` を足せます
   - 値は `format` だけで、整形の検証に付けます
   - 省くと、ふつうの検証として流します
@@ -565,9 +569,63 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 - PR の本文のテンプレートの決まり: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
 - `mutation` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「ミューテーションテスト」
 - `recording` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「操作の録画」
+- `requires` と `services` の扱い: [docs/factory/pipeline.md](../factory/pipeline.md) の「VM の中で動かす実行」
 - `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「注意が必要な変更」
 - `workflowChanges` の効き方: [docs/factory/pipeline.md](../factory/pipeline.md) の「push の前の確かめ」
 - 初期設定のタスクの流れ: [docs/factory/pipeline.md](../factory/pipeline.md) の「初期設定の実行」
+
+### Docker を使うリポジトリ
+
+テストに DB のコンテナなどが要るリポジトリは、設定に `requires` と `services` を書きます。
+
+```json
+{
+  "requires": ["docker"],
+  "services": ["docker compose -f .afk-factory/compose.yaml up -d --wait"],
+  "checks": [{ "name": "test", "run": "bun test" }]
+}
+```
+
+`requires` に `docker` があると、ファクトリーは、実行ごとに VM（仮想のコンピューター）を1台作ります。
+VM の中では、Mac の Docker とは別の Docker が動きます。
+
+- 使うには、Docker Sandboxes（`sbx`）が要ります
+  - `brew trust docker/tap` の後に、`brew install docker/tap/sbx` で入れます
+  - `sbx login` で、Docker にログインします
+  - VM で使う Claude にも、一度だけログインします
+    - 空のフォルダで `sbx run claude` を開き、`/login` を打ちます
+    - 終えたら、できた VM を `sbx rm` で消します
+  - 足りないと、実行は「作業を動かす VM を使えなくなりました」で失敗します
+- VM の中で動くものは、次のとおりです
+  - `services`、`setup`、`checks`、`mutation`、`recording` のコマンド
+  - 作業するエージェント
+  - コードを動かす、PR のレビュー
+- 次のものは、これまでどおり、この Mac の上で動きます
+  - push と PR の作成
+  - PR 前のレビューと、読むだけの PR のレビュー
+  - 点検（`scheduledChecks`）のコマンド
+    - 点検のコマンドでは、この VM の Docker を使えません
+- `services` には、先に起こしておくサービスのコマンドを並べます
+  - 流すのは、`setup` の前と、検証のたびと、止めた実行を続けるときです
+  - 動いているサービスに流しても、何も起きないコマンドにします
+    - 例は `docker compose up -d --wait` です
+  - 1つのコマンドは、20分まで待ちます
+  - `setup` の前に通らないと、実行は失敗になります
+  - 検証のときに通らないと、検証の失敗と同じように、エージェントに直させます
+  - `requires` に `docker` がないのに書くと、設定の誤りになります
+- コンテナのポートには、コマンドから `127.0.0.1` で届きます
+- サービスのデータは、実行が終わるまで残ります
+  - 検証をやり直しても、消えません
+  - テストは、前のデータが残っていても通るように書いておきます
+- VM には、次の道具が入っています
+  - zsh、git、mise、Node.js、Bun、Python、uv
+  - `mise.toml` に書いた版は、mise が VM の中に入れます
+  - Mac にだけ入れた道具と、Mac の環境変数は、VM の中にはありません
+- コンテナのイメージは、VM を作るたびに取り直します
+  - 小さいイメージを選ぶと、始まるのが早くなります
+- VM は、Mac のメモリと CPU の半分までを使います
+- VM は、PR ができたとき、失敗したとき、中止したときに消えます
+  - 一時停止と入力待ちの間は、止めて残します
 
 ### ミューテーションテストのコマンド
 
