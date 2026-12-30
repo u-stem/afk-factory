@@ -350,7 +350,7 @@ describe("runMutationTest", () => {
     [
       "lost its sandbox",
       { result: new RunFailure("sandbox_failed", "no daemon") },
-      "timed_out",
+      "sandbox_failed",
     ],
   ] as const)(
     "goes on without a result and records why when the command %s",
