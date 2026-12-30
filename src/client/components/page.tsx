@@ -8,6 +8,7 @@ import {
   useProvidePageCommands,
 } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
+import { TabBody, TabSwipe } from "@/client/components/tab-swipe";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
 
@@ -160,12 +161,16 @@ export function Page({
           className={aside === undefined ? undefined : "mt-6 @3xl:col-start-1"}
         >
           {/* 見出しとの間は、`aside` があるときは本文の列の余白(mt-6)で取る。どちらでも同じ間にするため。 */}
-          {tabs !== undefined && (
-            <div className={aside === undefined ? "mt-6" : undefined}>
-              {tabs}
-            </div>
+          {tabs === undefined ? (
+            children
+          ) : (
+            <TabSwipe>
+              <div className={aside === undefined ? "mt-6" : undefined}>
+                {tabs}
+              </div>
+              <TabBody>{children}</TabBody>
+            </TabSwipe>
           )}
-          {children}
         </div>
       </div>
     </div>
