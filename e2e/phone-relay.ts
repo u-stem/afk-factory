@@ -41,6 +41,8 @@ export function startPhoneRelay(
         method: request.method,
         headers,
         redirect: "manual",
+        // 本物と同じく、圧縮された答えを、開かずに渡す。
+        decompress: false,
         ...(body !== undefined && { body }),
       });
     },
