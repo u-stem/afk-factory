@@ -14,7 +14,11 @@ export type SandboxSpec = {
   readonly memoryMib: number;
   /** 道具を入れたひな形の名前。null なら、`sbx` の既定のイメージから作る。 */
   readonly template: string | null;
-  /** VM から届いてよい、この Mac のポート。ほかのポートには届かない。 */
+  /**
+   * VM から届いてよい、この Mac のポート。80 と 443 は選べない。
+   *
+   * ほかのポートには届かない。例外は 80 と 443 で、`127.0.0.1` を指す外の名前を使えば届きうる。
+   */
   readonly hostPort: number;
 };
 
@@ -54,7 +58,8 @@ export interface RunSandbox {
    * VM を作り、通信の決まりを付けて、動かし続ける。
    *
    * 途中で失敗したか、時間内に終わらなければ、作りかけの VM を消す。
-   * 同じ名前の VM が既にあれば、触れずに `refused` を返す。
+   * サーバーが途中で落ちると、作りかけが残りうる。呼ぶ側が、次の起動で `list` から見つけて消す。
+   * 同じ名前の VM が既にあるか、今ある VM を読めなければ、何にも触れずに失敗を返す。
    */
   create(spec: SandboxSpec): Promise<SandboxOutcome>;
   /** 止めた VM を起こす。動いていれば、何も変わらない。止まる前に動いていたコンテナは、起動しない。 */

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -11,6 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { SandboxSpec } from "@/server/application/ports/run-sandbox";
+import {
+  createProcessRegistry,
+  type ProcessRegistry,
+} from "@/server/infrastructure/process/process-registry";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 
 const SPEC: SandboxSpec = {
@@ -26,16 +32,14 @@ const SPEC: SandboxSpec = {
   hostPort: 23500,
 };
 
-const listOf = (...names: string[]) =>
-  JSON.stringify(
-    names.map((name) => ({
-      name,
-      status: "running",
-      cpus: 6,
-      memory_mib: 8192,
-      created_at: "2026-12-30T01:05:41Z",
-    })),
-  );
+const entryOf = (name: string) =>
+  JSON.stringify({
+    name,
+    status: "running",
+    cpus: 6,
+    memory_mib: 8192,
+    created_at: "2026-12-30T01:05:41Z",
+  });
 
 let folder: string;
 beforeEach(() => {
@@ -45,20 +49,43 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-// 呼ばれた引数を1行ずつ控え、`script` の `case` で答えを変える、偽の sbx。
-function sandboxWith(script = "", timeoutMs?: number) {
+// 呼ばれた引数を1行ずつ控え、本物と同じく VM を持つ、偽の sbx。
+// VM は `boxes` のフォルダのファイルで表す。`script` は、答える前に流す `sh` で、`$2` に操作の名前が入る。
+function sandboxWith(
+  script = "",
+  options: { timeoutMs?: number; registry?: ProcessRegistry } = {},
+) {
   const command = join(folder, "sbx");
+  mkdirSync(join(folder, "boxes"), { recursive: true });
   writeFileSync(
     command,
-    `#!/bin/sh\necho "$*" >> "${folder}/calls"\nenv > "${folder}/env"\n${script}\n`,
+    `#!/bin/sh
+echo "$*" >> "${folder}/calls"
+env > "${folder}/env"
+boxes="${folder}/boxes"
+if [ "$2" = ls ]; then answer=""; for box in $(ls "$boxes"); do answer="$answer,$(cat "$boxes/$box")"; done; list="[\${answer#,}]"; fi
+${script}
+case "$2" in
+  create) echo '${entryOf("afk-1")}' > "$boxes/afk-1" ;;
+  rm) rm "$boxes/$4" ;;
+  ls) echo "$list" ;;
+esac
+`,
   );
   chmodSync(command, 0o755);
   return createSbxSandbox({
     command,
     env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...options,
   });
 }
+
+function placeBox(name: string): void {
+  mkdirSync(join(folder, "boxes"), { recursive: true });
+  writeFileSync(join(folder, "boxes", name), entryOf(name));
+}
+
+const boxes = () => readdirSync(join(folder, "boxes"));
 
 function calls(): string[] {
   const file = join(folder, "calls");
@@ -72,8 +99,9 @@ describe("create", () => {
     await sandboxWith().create(SPEC);
 
     expect(calls()).toEqual([
+      "--no-input ls --json",
       "--no-input create --name afk-1 --cpus 6 --memory 8192m --skills off --no-progress claude /runs/1/worktree /repos/1 /runs/1/ext:ro",
-      "--no-input policy deny network --sandbox afk-1 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16",
+      "--no-input policy deny network --sandbox afk-1 localhost:80,localhost:443,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,fc00::/7,fe80::/10",
       "--no-input policy allow network --sandbox afk-1 **:443,**:80,localhost:23500",
       "--no-input run --detach --name afk-1",
     ]);
@@ -87,7 +115,7 @@ describe("create", () => {
   test("uses a saved template without pulling it", async () => {
     await sandboxWith().create({ ...SPEC, template: "afk-factory:1" });
 
-    expect(calls()[0]).toContain(
+    expect(calls()[1]).toContain(
       "--pull never --template afk-factory:1 claude",
     );
   });
@@ -109,47 +137,89 @@ describe("create", () => {
   });
 
   test("tells why sbx refused", async () => {
-    const sandbox = sandboxWith(`echo "error: already exists" >&2; exit 1`);
+    const sandbox = sandboxWith(
+      `[ "$2" = create ] && { echo "error: no space" >&2; exit 1; }`,
+    );
 
     expect(await sandbox.create(SPEC)).toEqual({
       ok: false,
       reason: "refused",
-      output: "error: already exists\n",
+      output: "error: no space\n",
     });
   });
 
-  // 同じ名前の、ほかの実行の VM を消さないため。
-  test("removes nothing when it could not make the sandbox", async () => {
-    await sandboxWith("exit 1").create(SPEC);
+  test("tells that sbx is not installed", async () => {
+    const sandbox = createSbxSandbox({ command: join(folder, "no"), env: {} });
 
-    expect(calls()).toHaveLength(1);
+    expect(await sandbox.create(SPEC)).toMatchObject({
+      ok: false,
+      reason: "not_installed",
+    });
   });
 
-  // 待つのをやめた後に、できあがることがあるため。
-  test("removes what may be half made when it takes too long", async () => {
-    const sandbox = sandboxWith(
-      `case "$*" in *create*) exec sleep 30;; *"ls --json"*) echo '${listOf("afk-1")}';; esac`,
-      300,
-    );
+  // 今ある VM が分からないまま作ると、失敗したときに、消してよいかを決められないため。
+  test("makes nothing when the list cannot be read", async () => {
+    await sandboxWith(`[ "$2" = ls ] && list=broken`).create(SPEC);
 
-    await sandbox.create(SPEC);
-
-    expect(calls().at(-1)).toBe("--no-input rm --force afk-1");
+    expect(calls()).toEqual(["--no-input ls --json"]);
   });
 
-  test("removes the sandbox when its network could not be closed", async () => {
+  test("refuses a name that is taken", async () => {
+    placeBox("afk-1");
+
+    expect(await sandboxWith().create(SPEC)).toMatchObject({
+      ok: false,
+      reason: "refused",
+    });
+  });
+
+  // ほかの実行のファイルとコンテナを、消さないため。
+  test("does not touch the sandbox that has the name", async () => {
+    placeBox("afk-1");
+
+    await sandboxWith().create(SPEC);
+
+    expect(calls()).toEqual(["--no-input ls --json"]);
+  });
+
+  const HALF_MADE = `echo '${entryOf("afk-1")}' > "$boxes/afk-1"`;
+
+  test.each([
+    [
+      "sbx fails after making it",
+      `[ "$2" = create ] && { ${HALF_MADE}; exit 1; }`,
+    ],
+    [
+      "sbx does not finish",
+      `[ "$2" = create ] && { ${HALF_MADE}; exec sleep 30; }`,
+    ],
+    ["its network cannot be closed", `[ "$2" = policy ] && exit 1`],
+    ["it does not start", `[ "$2" = run ] && exit 1`],
+  ])("leaves no sandbox behind when %s", async (_, script) => {
+    await sandboxWith(script, { timeoutMs: 1000 }).create(SPEC);
+
+    expect(boxes()).toEqual([]);
+  });
+
+  // サーバーは、止まるときに、動いているコマンドをまとめて止める。
+  test("leaves no sandbox behind when the server stops its commands", async () => {
+    const registry = createProcessRegistry();
     const sandbox = sandboxWith(
-      `case "$*" in *"policy deny"*) exit 1;; *"ls --json"*) echo '${listOf("afk-1")}';; esac`,
+      `[ "$2" = create ] && { ${HALF_MADE}; exec sleep 30; }`,
+      { registry },
     );
 
-    await sandbox.create(SPEC);
+    const creating = sandbox.create(SPEC);
+    while (!existsSync(join(folder, "boxes", "afk-1"))) await Bun.sleep(5);
+    registry.stopAll();
+    await creating;
 
-    expect(calls().at(-1)).toBe("--no-input rm --force afk-1");
+    expect(boxes()).toEqual([]);
   });
 
   test("answers with the first failure, not with the removal", async () => {
     const sandbox = sandboxWith(
-      `case "$*" in *"policy deny"*) echo "bad rule"; exit 1;; *"ls --json"*) echo '[]';; esac`,
+      `[ "$2" = policy ] && { echo "bad rule"; exit 1; }; [ "$2" = rm ] && exit 1`,
     );
 
     expect(await sandbox.create(SPEC)).toEqual({
@@ -174,7 +244,9 @@ describe("start and stop", () => {
   });
 
   test("does not wait forever", async () => {
-    const outcome = await sandboxWith("exec sleep 30", 100).stop("afk-1");
+    const outcome = await sandboxWith("exec sleep 30", {
+      timeoutMs: 100,
+    }).stop("afk-1");
 
     expect(outcome).toMatchObject({ ok: false, reason: "timed_out" });
   });
@@ -194,44 +266,47 @@ describe("start and stop", () => {
 
 describe("remove", () => {
   test("removes a sandbox with everything in it", async () => {
-    await sandboxWith(
-      `case "$*" in *"ls --json"*) echo '${listOf("afk-1")}';; esac`,
-    ).remove("afk-1");
+    placeBox("afk-1");
+
+    await sandboxWith().remove("afk-1");
 
     expect(calls().at(-1)).toBe("--no-input rm --force afk-1");
   });
 
   // 片付けは、途中で止まった後にもう一度流れるため。
   test("is done when the sandbox is already gone", async () => {
-    const sandbox = sandboxWith(
-      `case "$*" in *"ls --json"*) echo '${listOf("afk-2")}';; *) exit 1;; esac`,
-    );
+    placeBox("afk-2");
 
-    expect(await sandbox.remove("afk-1")).toEqual({ ok: true });
+    expect(await sandboxWith().remove("afk-1")).toEqual({ ok: true });
   });
 
   test("still tries when the list cannot be read", async () => {
-    const sandbox = sandboxWith(
-      `case "$*" in *"ls --json"*) echo broken;; esac`,
-    );
+    placeBox("afk-1");
 
-    await sandbox.remove("afk-1");
+    await sandboxWith(`[ "$2" = ls ] && list=broken`).remove("afk-1");
 
-    expect(calls().at(-1)).toBe("--no-input rm --force afk-1");
+    expect(boxes()).toEqual([]);
   });
 });
 
 describe("list", () => {
   test("reads the sandboxes of this Mac", async () => {
-    const sandbox = sandboxWith(`echo '${listOf("afk-1", "mine")}'`);
+    placeBox("afk-1");
+    placeBox("mine");
 
-    expect((await sandbox.list())?.map(({ name }) => name)).toEqual([
+    expect((await sandboxWith().list())?.map(({ name }) => name)).toEqual([
       "afk-1",
       "mine",
     ]);
   });
 
   test("is undefined when sbx fails", async () => {
-    expect(await sandboxWith("echo '[]'; exit 1").list()).toBeUndefined();
+    expect(await sandboxWith("exit 1").list()).toBeUndefined();
+  });
+
+  test("is undefined when the answer has another shape", async () => {
+    expect(
+      await sandboxWith(`[ "$2" = ls ] && list=broken`).list(),
+    ).toBeUndefined();
   });
 });

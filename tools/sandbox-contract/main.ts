@@ -32,6 +32,8 @@ if (command === undefined) {
 
 const registry = createProcessRegistry();
 const sandbox = createSbxSandbox({ command, env: process.env, registry });
+// 後始末は、シグナルで `registry` のコマンドを止めた後にも流すので、`registry` を渡さない。
+const cleaner = createSbxSandbox({ command, env: process.env });
 const name = `afk-contract-${crypto.randomUUID().slice(0, 8)}`;
 const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
 const work = join(folder, "work");
@@ -75,14 +77,21 @@ const statusOf = (url: string) =>
   outputOf(`curl -s -o /dev/null -m 15 -w '%{http_code}' ${url}`);
 const listed = async () =>
   (await sandbox.list())?.find((one) => one.name === name);
+// 一覧を読めなければ undefined。ないことと取り違えないためである。
+const isListed = async () =>
+  (await cleaner.list())?.some((one) => one.name === name);
 
 const failures: string[] = [];
+// シグナルを受けたか。受けた後は、確かめの続きを流さない。
+let stopping = false;
 async function check(
   what: string,
   actual: () => Promise<unknown>,
   expected: unknown,
 ): Promise<void> {
+  if (stopping) return;
   const value = await actual();
+  if (stopping) return;
   const ok = Bun.deepEquals(value, expected);
   console.log(`${ok ? "PASS" : "FAIL"} ${what}`);
   if (ok) return;
@@ -90,6 +99,20 @@ async function check(
   console.log(
     `  expected ${JSON.stringify(expected)}, got ${JSON.stringify(value)}`,
   );
+}
+
+// 閉じているはずの先に、どれも届かないか。
+async function checkClosed(when: string): Promise<void> {
+  const host = "http://host.docker.internal";
+  const places = [
+    ["another port of the Mac", `${host}:${closed.port}/`],
+    ["the web port of the Mac", `${host}/`],
+    ["the home network", "http://192.168.0.1/"],
+    ["the Tailscale network", "http://100.100.100.100/"],
+  ] as const;
+  for (const [place, url] of places) {
+    await check(`does not reach ${place}${when}`, () => statusOf(url), "403");
+  }
 }
 
 async function checkAll(): Promise<void> {
@@ -150,16 +173,7 @@ async function checkAll(): Promise<void> {
     () => statusOf(`${host}:${open.port}/`),
     "200",
   );
-  await check(
-    "does not reach another port",
-    () => statusOf(`${host}:${closed.port}/`),
-    "403",
-  );
-  await check(
-    "does not reach the home network",
-    () => statusOf("http://192.168.0.1/"),
-    "403",
-  );
+  await checkClosed("");
 
   await exitCodeOf(
     "docker run -d --name kept alpine sleep 600 >/dev/null 2>&1",
@@ -194,18 +208,36 @@ async function checkAll(): Promise<void> {
     () => outputOf("docker ps -a --format '{{.Names}} {{.State}}'"),
     "kept exited",
   );
+  // 通信の決まりは、作ったときに付けただけなので、起こし直した後も残っているかを見る。
+  await checkClosed(" after a restart");
+  await check(
+    "answers that a missing one is removed",
+    () => sandbox.remove(`${name}-none`),
+    { ok: true },
+  );
 }
 
-async function cleanUp(): Promise<void> {
-  await check("removes it", () => sandbox.remove(name), { ok: true });
-  await check("removes what is gone", () => sandbox.remove(name), { ok: true });
-  await check("does not list it any more", listed, undefined);
-  await Promise.all([open.stop(true), closed.stop(true)]);
-  rmSync(folder, { recursive: true, force: true });
+// 片付けは、1回だけ流す。シグナルと、確かめの終わりの、どちらからも呼ばれる。
+let cleaning: Promise<void> | undefined;
+function cleanUp(): Promise<void> {
+  cleaning ??= (async () => {
+    const removed = await cleaner.remove(name);
+    const gone = removed.ok && (await isListed()) === false;
+    console.log(
+      gone
+        ? "PASS removes it"
+        : `FAIL removes it. Remove it by hand: sbx rm --force ${name}`,
+    );
+    if (!gone) failures.push("removes it");
+    await Promise.all([open.stop(true), closed.stop(true)]);
+    rmSync(folder, { recursive: true, force: true });
+  })();
+  return cleaning;
 }
 
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
+    stopping = true;
     registry.stopAll();
     void cleanUp().finally(() => process.exit(1));
   });

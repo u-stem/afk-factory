@@ -22,15 +22,23 @@ const OUTPUT_LIMIT = 2000;
 // 使った分だけ Mac のディスクを使うので、大きめにする。
 const DISK_ENV = { DOCKER_SANDBOXES_DOCKER_SIZE: "40g" };
 
-// 家のネットワークと、同じ回線の機器。断る決まりは、許す決まりより強い。
-const PRIVATE_NETWORKS = [
+// この Mac と、家のネットワークと、Tailscale でつながる機器。断る決まりは、許す決まりより強い。
+// 範囲で断った先は、そこを指す名前を使っても届かない。
+// `127.0.0.0/8` は断れない。断ると、名指しで許した `localhost:<ポート>` まで届かなくなる。範囲にポートは付けられない。
+// そのため、`127.0.0.1` を指す外の名前を使うと、この Mac の 80 と 443 には届く。どれも sbx 0.57.0 で確かめた。
+const CLOSED_HOSTS = [
+  "localhost:80",
+  "localhost:443",
   "10.0.0.0/8",
   "172.16.0.0/12",
   "192.168.0.0/16",
   "169.254.0.0/16",
+  "100.64.0.0/10",
+  "fc00::/7",
+  "fe80::/10",
 ].join(",");
 
-// Web はすべて許す。ポートを付けずに `**` と書くと、この Mac のすべてのポートにも届く。
+// Web はすべて許す。ポートを付けずに `**` と書くと、上で断る先のほかに、Web でない通信も通る。
 const allowedHosts = (hostPort: number) =>
   ["**:443", "**:80", `localhost:${hostPort}`].join(",");
 
@@ -62,7 +70,7 @@ type Answer =
   | { readonly ok: true; readonly stdout: string }
   | Extract<SandboxOutcome, { readonly ok: false }>;
 
-const outcomeOf = (answer: Answer): SandboxOutcome =>
+const outcomeOf = (answer: Answer | SandboxOutcome): SandboxOutcome =>
   answer.ok ? { ok: true } : answer;
 
 /**
@@ -85,25 +93,26 @@ export function createSbxSandbox(options: {
   readonly timeoutMs?: number;
 }): RunSandbox {
   // 作業フォルダは、一時フォルダにする。サーバーを起動したフォルダの設定(`sbx.yaml`)を読ませないため。
+  // `outlivesServer` が真なら、`registry` に登録しない。サーバーが止まるときも、終わりまで動く。
   async function call(
     args: readonly string[],
-    limitMs = TIMEOUT_MS,
+    how: { readonly limitMs?: number; readonly outlivesServer?: boolean } = {},
   ): Promise<Answer> {
-    const timeoutMs = options.timeoutMs ?? limitMs;
+    const timeoutMs = options.timeoutMs ?? how.limitMs ?? TIMEOUT_MS;
     const result = await runCommandResult(
       [options.command, "--no-input", ...args],
       {
         cwd: tmpdir(),
         env: childEnv(options.env, DISK_ENV),
         timeoutMs,
-        registry: options.registry,
+        registry: how.outlivesServer === true ? undefined : options.registry,
       },
     );
     if (result === "not_started") {
       return { ok: false, reason: "not_installed", output: "" };
     }
     if (result === "stopped") {
-      const output = `sbx ${args[0]} did not finish within ${timeoutMs} ms`;
+      const output = `sbx ${args[0]} was stopped, or did not finish within ${timeoutMs} ms`;
       return { ok: false, reason: "timed_out", output };
     }
     if (result.exitCode === 0) return { ok: true, stdout: result.stdout };
@@ -114,6 +123,22 @@ export function createSbxSandbox(options: {
   async function list() {
     const answer = await call(["ls", "--json"]);
     return answer.ok ? parseSandboxList(answer.stdout) : undefined;
+  }
+
+  // 作ってよいか。同じ名前の VM がなく、一覧を読めたときだけ、作ってよい。
+  async function checkFree(name: string): Promise<SandboxOutcome> {
+    const answer = await call(["ls", "--json"]);
+    if (!answer.ok) return answer;
+    const sandboxes = parseSandboxList(answer.stdout);
+    if (sandboxes === undefined) {
+      const output = "the list of sandboxes could not be read";
+      return { ok: false, reason: "refused", output };
+    }
+    if (sandboxes.some((sandbox) => sandbox.name === name)) {
+      const output = `the sandbox ${name} already exists`;
+      return { ok: false, reason: "refused", output };
+    }
+    return { ok: true };
   }
 
   // `--detach` で動かさないと、最後のコマンドが終わって30秒で、中のコンテナごと止まる。
@@ -130,25 +155,23 @@ export function createSbxSandbox(options: {
 
   return {
     async create(spec) {
-      const made = await call(createArgs(spec), CREATE_TIMEOUT_MS);
-      if (!made.ok) {
-        // 断られたときは、同じ名前の別の VM かもしれないので、触れない。
-        if (made.reason === "timed_out") await remove(spec.name);
-        return made;
-      }
-      // 中で何かを動かす前に、通信を閉じる。
+      const free = await checkFree(spec.name);
+      if (!free.ok) return free;
       const policy = (kind: "allow" | "deny", hosts: string) =>
         call(["policy", kind, "network", "--sandbox", spec.name, hosts]);
+      // 中で何かを動かす前に、通信を閉じる。
       const steps = [
-        async () => outcomeOf(await policy("deny", PRIVATE_NETWORKS)),
-        async () =>
-          outcomeOf(await policy("allow", allowedHosts(spec.hostPort))),
+        () => call(createArgs(spec), { limitMs: CREATE_TIMEOUT_MS }),
+        () => policy("deny", CLOSED_HOSTS),
+        () => policy("allow", allowedHosts(spec.hostPort)),
         () => start(spec.name),
       ];
       for (const step of steps) {
-        const outcome = await step();
+        const outcome = outcomeOf(await step());
         if (!outcome.ok) {
-          await remove(spec.name);
+          // なかった名前なので、残っているのは、作りかけのものだけである。
+          // まだできていなければ、断られるだけである。
+          await call(["rm", "--force", spec.name], { outlivesServer: true });
           return outcome;
         }
       }
