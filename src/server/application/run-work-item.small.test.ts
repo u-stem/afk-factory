@@ -11223,6 +11223,47 @@ describe("a run of a repository that needs Docker", () => {
     expect(world.created).toHaveLength(1);
   });
 
+  // 前の実行の作業を持っているので、VM を開けないだけで捨てない。
+  test("waits for input when no sandbox opens for a continuation", async () => {
+    const world = setUp({
+      run: {
+        ...RUN,
+        startSha: SHA,
+        defaultBranch: "main",
+        continuesRunId: "run-0",
+      },
+      stop: {
+        id: "input-1",
+        workItemId: "item-1",
+        runId: "run-0",
+        failureKind: "checks_failed",
+        facts: null,
+        factsUnreadable: false,
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: NOW,
+        note: null,
+        answeredAt: NOW,
+        continuationRunId: "run-1",
+        closedAt: null,
+      },
+      config: DOCKER,
+      opened: { ok: false, detail: "refused: busy" },
+    });
+
+    await world.start();
+
+    expect([
+      world.parks.map(({ request }) => request.failureKind),
+      world.statuses,
+      world.cleanups,
+    ]).toEqual([
+      ["sandbox_failed"],
+      [],
+      ["patch /data/runs/run-1/changes.patch"],
+    ]);
+  });
+
   // 続ける作業があるので、作り直した VM の準備のために捨てない。
   test("waits for input when the setup fails in a sandbox that had to be made again", async () => {
     const world = setUp({
