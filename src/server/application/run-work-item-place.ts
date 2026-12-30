@@ -4,6 +4,7 @@ import type {
 } from "@/server/application/open-sandbox";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import {
+  type FailedPreparation,
   MS_PER_MINUTE,
   outputTail,
   type ReviewContext,
@@ -19,7 +20,7 @@ const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
 /** VM を開いた結果のうち、準備のコマンドを流す側が使うもの。 */
 type OpenedPlace = Pick<
   Extract<OpenedSandbox, { readonly ok: true }>,
-  "made" | "markPrepared"
+  "needsSetup" | "markPrepared"
 >;
 
 /**
@@ -60,7 +61,7 @@ export async function openPlace(
 export async function findFailedService(
   usage: RunUsage,
   config: Pick<RepoConfig, "services"> | null,
-): Promise<{ command: string; output: string } | undefined> {
+): Promise<FailedPreparation | undefined> {
   for (const command of config?.services ?? []) {
     const result = await usage.runCommand(command, {
       timeoutMs: SERVICE_TIMEOUT_MS,
@@ -83,20 +84,16 @@ async function startServices(
   );
 }
 
-// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止め、`setup_failed` の失敗を投げる。
-async function runSetup(
+// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止めて、そのコマンドを返す。
+async function findFailedSetup(
   usage: RunUsage,
   config: Pick<RepoConfig, "setup"> | null,
-): Promise<void> {
+): Promise<FailedPreparation | undefined> {
   for (const command of config?.setup ?? []) {
     const result = await usage.runCommand(command);
-    if (!result.ok) {
-      throw new RunFailure(
-        "setup_failed",
-        `setup command ${command} failed:\n${outputTail(result.output)}`,
-      );
-    }
+    if (!result.ok) return { command, output: outputTail(result.output) };
   }
+  return undefined;
 }
 
 /**
@@ -114,7 +111,13 @@ export async function preparePlace(
 ): Promise<void> {
   const opened = await openPlace(flow, config, "new");
   await startServices(usage, config);
-  await runSetup(usage, config);
+  const failed = await findFailedSetup(usage, config);
+  if (failed !== undefined) {
+    throw new RunFailure(
+      "setup_failed",
+      `setup command ${failed.command} failed:\n${failed.output}`,
+    );
+  }
   opened?.markPrepared();
 }
 
@@ -123,7 +126,8 @@ export async function preparePlace(
  *
  * 続ける会話があれば、同じ VM がなければ失敗にする。会話の記録が、その中にしかないためである。
  * 会話がなければ(入力待ちの続きなど)、VM がなくなっていても作り直し、準備のコマンドを流し直す。
- * サービスは、通らなくても進む。前の作業が compose のファイルを壊していれば、検証のときに、エージェントに直させるためである。
+ * サービスも準備のコマンドも、通らなくても進む。前の作業が compose のファイルやロックファイルを壊していれば、エージェントにしか直せないためである。
+ * 準備のコマンドが通らなかった VM には、準備を終えた印を付けない。次の続きが、もう1度流す。
  *
  * レビューの実行は、コードを動かすものだけが VM を使う。サービスと準備のコマンドは、動かす段階が流す。
  *
@@ -131,25 +135,34 @@ export async function preparePlace(
  * @param usage 実行の金額と時間を数えるもの。
  * @param config 準備で決めたコミットの設定。なければ null。
  * @param review レビューの実行の、準備で決まった値。ほかの実行は null。
+ * @returns 通らなかったコマンド。エージェントへの頼みに添える。すべて通れば空。
  */
 export async function reopenPlace(
   flow: RunFlow,
   usage: RunUsage,
   config: RepoConfig | null,
   review: Pick<ReviewContext, "mode"> | null,
-): Promise<void> {
-  if (review?.mode === "read_only") return;
+): Promise<readonly FailedPreparation[]> {
+  if (review?.mode === "read_only") return [];
   const mode = usage.sessionId() === null ? "reuse" : "resume";
   const opened = await openPlace(flow, config, mode);
-  if (review !== null) return;
-  const failed = await findFailedService(usage, config);
-  if (failed !== undefined) {
+  if (review !== null) return [];
+  const failedService = await findFailedService(usage, config);
+  const failedSetup =
+    opened?.needsSetup === true
+      ? await findFailedSetup(usage, config)
+      : undefined;
+  if (opened?.needsSetup === true && failedSetup === undefined) {
+    opened.markPrepared();
+  }
+  const failed = [failedService, failedSetup].filter(
+    (one) => one !== undefined,
+  );
+  for (const { command, output } of failed) {
     flow.deps.logError(
-      `A service command of run ${flow.run.id} failed when the run went on:`,
-      new Error(failed.output),
+      `${command} failed when run ${flow.run.id} went on:`,
+      new Error(output),
     );
   }
-  if (opened?.made !== true) return;
-  await runSetup(usage, config);
-  opened.markPrepared();
+  return failed;
 }

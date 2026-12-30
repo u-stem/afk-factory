@@ -72,6 +72,7 @@ import {
   type PrTemplate,
   prTextPrompt,
   revisionPrompt,
+  withFailedPreparation,
 } from "@/server/application/run-work-item-prompts";
 import {
   type AnswerRefusal,
@@ -1199,6 +1200,16 @@ export const PROMPT_TARGETS = {
     }
   },
   CONTINUE_PROMPT: () => [CONTINUE_PROMPT],
+  // 添える分だけを測る。もとの頼みの文は、それぞれの対象で測っている。
+  withFailedPreparation: ({ word, body }) =>
+    (["change", "investigation"] as const).map((work) =>
+      withFailedPreparation(
+        "",
+        [{ command: word, output: body }],
+        sampleNonce,
+        work,
+      ),
+    ),
   continuationPrompt: continuations,
   revisionPrompt: revisions,
   *entryRepliesPrompt(sample) {

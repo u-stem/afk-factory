@@ -7,6 +7,7 @@ import type { FailedCheckLog } from "@/server/application/review-ci";
 import type { RunStop } from "@/server/application/run-control";
 import {
   type ConflictResolutionContext,
+  type FailedPreparation,
   type PinnedExtension,
   type ReviewContext,
   RunFailure,
@@ -69,6 +70,8 @@ export type PreparedRun = {
   readonly review: ReviewContext | null;
   /** 既定のブランチを取り込む前に読んだ、落ちた CI のログ(`RunContext.ciLogs`)。 */
   readonly ciLogs?: readonly FailedCheckLog[] | undefined;
+  /** 続きの準備で、通らなかったコマンド(`RunContext.failedPreparation`)。 */
+  readonly failedPreparation?: readonly FailedPreparation[] | undefined;
   readonly usage: RunUsage;
 };
 
