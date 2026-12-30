@@ -173,7 +173,7 @@ describe("afktory update --background", () => {
     const result = await run(["--background"]);
 
     expect(result.stdout).toContain(
-      "  記録: /Users/example/.local/share/afk-factory/update.json",
+      "  記録: /Users/example/.local/share/afktory/update.json",
     );
   });
 

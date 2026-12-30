@@ -20,7 +20,7 @@ const MARKED: RenderEnv = { ...PLAIN, style: createStyle(false, true) };
 
 // サーバーが返すログインのコマンドの形。ログインのフォルダを指定して、`claude auth login` を動かす。
 const LOGIN_COMMAND =
-  "CLAUDE_CONFIG_DIR=/Users/example/.local/share/afk-factory/claude claude auth login";
+  "CLAUDE_CONFIG_DIR=/Users/example/.local/share/afktory/claude claude auth login";
 
 function withAutoRun(overrides: Partial<Factory>): Factory {
   const base = factory(overrides);

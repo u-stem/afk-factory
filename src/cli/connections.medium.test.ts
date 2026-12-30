@@ -38,7 +38,7 @@ function port(): number {
 }
 
 function placeKey(dataHome: string, key: string): void {
-  const folder = join(dataHome, "afk-factory", "access-keys");
+  const folder = join(dataHome, "afktory", "access-keys");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, String(port())), `${key}\n`);
 }

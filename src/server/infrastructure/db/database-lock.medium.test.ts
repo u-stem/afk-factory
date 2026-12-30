@@ -50,7 +50,7 @@ const taken: DatabaseLock[] = [];
 beforeEach(() => {
   // macOS の `/var` は `/private/var` へのリンクなので、たどった先で作る。
   dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-lock-")));
-  databasePath = join(dir, "afk-factory.db");
+  databasePath = join(dir, "afktory.db");
 });
 
 afterEach(() => {
@@ -168,7 +168,7 @@ describe("takeDatabaseLock in this process", () => {
   test("creates only the lock file, with mode 0600", () => {
     take(databasePath);
 
-    expect(readdirSync(dir)).toEqual(["afk-factory.db.lock"]);
+    expect(readdirSync(dir)).toEqual(["afktory.db.lock"]);
   });
 
   test("restricts the lock file to its owner", () => {
@@ -188,7 +188,7 @@ describe("takeDatabaseLock in this process", () => {
     if (result.kind === "acquired") result.lock.connection.close();
     taken.length = 0;
 
-    expect(readdirSync(dir)).toEqual(["afk-factory.db.lock"]);
+    expect(readdirSync(dir)).toEqual(["afktory.db.lock"]);
   });
 
   test("is taken again after the connection closed", () => {
@@ -223,7 +223,7 @@ describe("takeDatabaseLock in this process", () => {
     const notFolder = join(dir, "not-a-folder");
     writeFileSync(notFolder, "");
 
-    expect(() => takeDatabaseLock(join(notFolder, "afk-factory.db"))).toThrow(
+    expect(() => takeDatabaseLock(join(notFolder, "afktory.db"))).toThrow(
       LockFileUnusableError,
     );
   });
@@ -291,8 +291,8 @@ describe("the holder file", () => {
     writeHolder(acquired(), holder);
 
     expect(readdirSync(dir).toSorted()).toEqual([
-      "afk-factory.db.lock",
-      "afk-factory.db.lock.json",
+      "afktory.db.lock",
+      "afktory.db.lock.json",
     ]);
   });
 
@@ -429,7 +429,7 @@ describe("acquireDatabaseLock", () => {
   });
 
   test("creates the folder of the database", () => {
-    const nested = join(dir, "a", "b", "afk-factory.db");
+    const nested = join(dir, "a", "b", "afktory.db");
     const result = acquireDatabaseLock({}, nested);
     if (result.kind === "acquired") taken.push(result.lock);
 
@@ -439,19 +439,19 @@ describe("acquireDatabaseLock", () => {
   test("makes two spellings of one database share a lock", () => {
     mkdirSync(join(dir, "real"));
     symlinkSync(join(dir, "real"), join(dir, "link"));
-    const first = acquireDatabaseLock({}, join(dir, "real", "afk-factory.db"));
+    const first = acquireDatabaseLock({}, join(dir, "real", "afktory.db"));
     if (first.kind === "acquired") taken.push(first.lock);
 
-    expect(
-      acquireDatabaseLock({}, join(dir, "link", "afk-factory.db")).kind,
-    ).toBe("held");
+    expect(acquireDatabaseLock({}, join(dir, "link", "afktory.db")).kind).toBe(
+      "held",
+    );
   });
 
   test("makes a database that is itself a link share the lock of its target", () => {
     mkdirSync(join(dir, "real"));
-    writeFileSync(join(dir, "real", "afk-factory.db"), "");
-    symlinkSync(join(dir, "real", "afk-factory.db"), join(dir, "link.db"));
-    const first = acquireDatabaseLock({}, join(dir, "real", "afk-factory.db"));
+    writeFileSync(join(dir, "real", "afktory.db"), "");
+    symlinkSync(join(dir, "real", "afktory.db"), join(dir, "link.db"));
+    const first = acquireDatabaseLock({}, join(dir, "real", "afktory.db"));
     if (first.kind === "acquired") taken.push(first.lock);
 
     expect(acquireDatabaseLock({}, join(dir, "link.db")).kind).toBe("held");
@@ -591,7 +591,7 @@ await Bun.sleep(60000);`,
     const wrong: string[] = [];
     for (let pair = 0; pair < 30; pair += 1) {
       const folder = mkdtempSync(join(dir, "pair-"));
-      const path = join(folder, "afk-factory.db");
+      const path = join(folder, "afktory.db");
       const existing = takeDatabaseLock(path, { attempts: 1 });
       if (existing.kind === "acquired") existing.lock.connection.close();
       const gate = join(folder, "go");
@@ -711,8 +711,8 @@ describe("writing the holder file", () => {
     writeHolderOrWarn(lock, HOLDER, () => undefined);
 
     expect(readdirSync(dir).toSorted()).toEqual([
-      "afk-factory.db.lock",
-      "afk-factory.db.lock.json",
+      "afktory.db.lock",
+      "afktory.db.lock.json",
     ]);
   });
 

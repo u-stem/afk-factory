@@ -18,7 +18,7 @@ import {
 // 記録する更新が、サービスを止めたまま終わったときと、状態を確かめられないまま終わったときに、通知を出すこと。
 // 本物の `osascript` は動かさない。偽の環境の `runTool` が、呼ばれた引数を残すだけである。
 
-const REPORT = "/Users/example/.local/share/afk-factory/update.json";
+const REPORT = "/Users/example/.local/share/afktory/update.json";
 const OSASCRIPT = "/usr/bin/osascript";
 const OPEN = "/usr/bin/open";
 const APP = `${HOME}/Library/Application Support/afktory/afktory.app`;

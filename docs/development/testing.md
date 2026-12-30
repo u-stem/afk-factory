@@ -252,7 +252,7 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 ```bash
 root=$(mktemp -d)
 NODE_ENV=production PORT=23999 \
-  DATABASE_PATH="$root/afk-factory.db" \
+  DATABASE_PATH="$root/afktory.db" \
   AFKTORY_DATA_DIR="$root/data" \
   bun src/server/main.ts
 ```

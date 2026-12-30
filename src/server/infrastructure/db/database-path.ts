@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 
+import { APP_NAME } from "@/server/domain/app-name";
 import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
 const IN_MEMORY = ":memory:";
@@ -32,7 +33,7 @@ export function resolveDatabasePath(
       : resolve(repositoryRoot, configured);
   }
   if (env["NODE_ENV"] !== "production") {
-    return join(repositoryRoot, "data", "afk-factory.dev.db");
+    return join(repositoryRoot, "data", `${APP_NAME}.dev.db`);
   }
-  return join(resolveDataHome(env, homeDirectory), "afk-factory.db");
+  return join(resolveDataHome(env, homeDirectory), `${APP_NAME}.db`);
 }

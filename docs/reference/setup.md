@@ -124,7 +124,7 @@ push の前の秘密の値の走査に使います（[safety.md](./safety.md)）
 ファクトリーがこのログインをどう使うかも、同じ節にあります。
 
 ```bash
-CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude auth login
+CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afktory/claude claude auth login
 ```
 
 - このコマンドは、`XDG_DATA_HOME` がないか、絶対パスであることを前提にしています

@@ -51,7 +51,7 @@ describe("preparePostText", () => {
   test("removes the path of an image of a run, also when it is split by a hidden character", () => {
     expect(
       text(
-        `See /Users/alice/.local/share/afk-factory/runs/01a2afe9-8f04-760a-bf67-019af4430f31/ima${ZERO_WIDTH}ges/image-1.png`,
+        `See /Users/alice/.local/share/afktory/runs/01a2afe9-8f04-760a-bf67-019af4430f31/ima${ZERO_WIDTH}ges/image-1.png`,
       ),
     ).toBe("See");
   });
