@@ -61,6 +61,7 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 import {
+  adoptProblemsOfCheckedRepository,
   adoptProblemsOfRepository,
   detachProblemsOfRepository,
   moveProblemsToRepository,
@@ -1030,6 +1031,22 @@ export function createSqliteProductRepository(
                   ),
                 )
                 .run();
+            }
+            // 先に外した行の問題は、上の `removals` に出ないので、ここで結び直す。
+            // 書き換えなかった行も含める。結び直さない版が、先に ID と名前を書いた行もあるため。
+            const sameRows = tx
+              .select({
+                id: repositories.id,
+                productId: repositories.productId,
+              })
+              .from(repositories)
+              .where(eq(repositories.githubId, identity.githubId))
+              .all();
+            for (const row of sameRows) {
+              adoptProblemsOfCheckedRepository(tx, {
+                ...row,
+                githubId: identity.githubId,
+              });
             }
           }
           // 結果は、同じリポジトリのすべての行に書く。どのプロダクトから着手しても、同じ結果を使い回すため。

@@ -1,6 +1,9 @@
 import type { NewWorkItem } from "@/server/domain/work-item";
 
-/** 点検の登録。流し方を消して決め直しても、リポジトリを外して同じプロダクトに登録し直しても、同じ登録である。 */
+/**
+ * 点検の登録。流し方を消して決め直しても、リポジトリを外して同じプロダクトに登録し直しても、同じ登録である。
+ * 外した後に、同じプロダクトに残した行が、同じリポジトリだと分かったときも、同じ登録である。
+ */
 type Registration = { readonly repositoryId: string; readonly name: string };
 
 /** 見つけた問題と、足すタスク。 */

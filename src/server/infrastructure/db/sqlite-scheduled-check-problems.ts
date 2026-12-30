@@ -1,4 +1,4 @@
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 import {
   isSameRepository,
@@ -10,7 +10,7 @@ import {
   scheduledCheckProblems,
 } from "@/server/infrastructure/db/schema";
 
-// リポジトリの行が増えるか消えるときの、点検が見つけた問題の扱い。
+// リポジトリの行が増えるか、消えるか、どのリポジトリかが分かったときの、点検が見つけた問題の扱い。
 // 外部キーが、問題の残るリポジトリとプロダクトの削除を止めるので、どれも、行を書くのと同じトランザクションで呼ぶ。
 
 type Writer = Pick<AppDatabase, "select" | "update" | "delete">;
@@ -18,7 +18,7 @@ type Writer = Pick<AppDatabase, "select" | "update" | "delete">;
 /**
  * リポジトリを外す前に、その行の問題を行から外し、リポジトリを見分ける値を残す。
  *
- * 登録し直したときに、終わっていないタスクと見送った問題を思い出せるようにするため(`adoptProblemsOfRepository`)。
+ * 登録し直したときと、残した行が同じリポジトリだと分かったときに、終わっていないタスクと見送った問題を思い出せるようにするため(`adoptProblemsOfRepository` と `adoptProblemsOfCheckedRepository`)。
  *
  * @param tx トランザクション。
  * @param repository 外すリポジトリの行。
@@ -71,6 +71,38 @@ export function adoptProblemsOfRepository(
       formerFullName: null,
     })
     .where(inArray(scheduledCheckProblems.id, ids))
+    .run();
+}
+
+/**
+ * リポジトリを GitHub で確かめた後に、同じプロダクトから前に外した、同じ GitHub の ID の問題を、その行に結び直す。
+ *
+ * 登録のときと違い、名前では見分けない。確かめは改名に追って名前を書き換えるので、ID のない行を外した後に、別のリポジトリが同じ名前になりうるため。
+ *
+ * @param tx トランザクション。
+ * @param repository 確かめたリポジトリの行と、GitHub が答えた ID。
+ */
+export function adoptProblemsOfCheckedRepository(
+  tx: Writer,
+  repository: {
+    readonly id: string;
+    readonly productId: string;
+    readonly githubId: string;
+  },
+): void {
+  tx.update(scheduledCheckProblems)
+    .set({
+      repositoryId: repository.id,
+      formerProductId: null,
+      formerGithubId: null,
+      formerFullName: null,
+    })
+    .where(
+      and(
+        eq(scheduledCheckProblems.formerProductId, repository.productId),
+        eq(scheduledCheckProblems.formerGithubId, repository.githubId),
+      ),
+    )
     .run();
 }
 
