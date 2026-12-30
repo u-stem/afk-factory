@@ -1963,7 +1963,6 @@ PR のレビュー（[pull-request-reviews.md](./pull-request-reviews.md)）を�
 費用や予算の判断には、使いません。
 画面の統計にはモデルごとの費用を、`afktory metrics` には effort も分けた内訳を出します。
 実際に使われた effort は、画面の「状況」と「作業ログ」、`afktory show` の実行の行にも出します。
-設定の画面にも、effort を指定していない最近の実行で使われた値を出します。
 工程ごとの費用の内訳も、`afktory show` の実行の行の下に出します。
 仕組みは、[docs/factory/agent.md](../factory/agent.md) の「モデルの呼び出しの記録」にあります。
 

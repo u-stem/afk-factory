@@ -55,7 +55,11 @@ for (const [screen, viewport, heading, note] of [
       await sizeOf(page.getByRole("heading", { name: "アクセント色" })),
     ).toBe(heading);
     expect(
-      await sizeOf(page.locator("main p", { hasText: "使います" }).first()),
+      await sizeOf(
+        page
+          .locator("main p", { hasText: "対応が必要になったら通知します" })
+          .first(),
+      ),
     ).toBe(note);
   });
 }

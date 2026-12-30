@@ -6,7 +6,6 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { SettingGroup } from "@/client/components/setting-group";
 import { SETTING_ROW_BELOW, SettingRow } from "@/client/components/setting-row";
-import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
   BASE_NOTE,
@@ -14,7 +13,6 @@ import {
   effortOptions,
   type LaunchChoices,
   modelOptions,
-  recentEffortsNote,
   selectName,
   selectValue,
   shownRows,
@@ -80,15 +78,8 @@ function BelowNote({ text }: { text: string | undefined }) {
  * 作業ごと(要件と設計、レビュー、PR の本文と回答、進め方の判断)のモデルの行は、基本を選んでいる間だけ、基本の下に足す。押せない見た目では並べない。
  * 基本は、多くの人が選ぶ1つの選択で、作業ごとの選び方は、その次の段である。
  * 足すときは、高さごと現れ(`HeightReveal`)、下の行を飛ばさない。ページを開いたときは動かさない(`initial={false}`)。
- * 基本が「指定しない」の間だけ、最近の実行で使われた effort を、基本の行に添える。レビューの値を言っていると読ませないため、レビューの行には置かない。
- * モデルと effort の名前は、記録の送り手が書くので、文字としてだけ出す。
- * `recentEfforts` は、effort を指定していない最近の実行で使われた値。一度も読めていなければ null。
  */
-export function LaunchChoiceGroup({
-  choices,
-  onChoose,
-  recentEfforts,
-}: Props & { recentEfforts: RecentEfforts | null }) {
+export function LaunchChoiceGroup({ choices, onChoose }: Props) {
   const [base, ...overrides] = shownRows(choices);
   const [baseEffort, reviewEffort] = EFFORT_ROWS;
 
@@ -98,7 +89,7 @@ export function LaunchChoiceGroup({
         <ChoiceRow
           row={base}
           options={modelOptions(base.override)}
-          description="指定しないときは、ログインしているアカウントの既定のモデルを使います。選ぶと、作業ごとにも選べます。実行は、始めたときの選びのまま動きます。"
+          description="指定しないときは、アカウントの既定のモデルを使います。選ぶと、作業ごとにも変えられます。"
           below={
             <BelowNote text={overrides.length > 0 ? BASE_NOTE : undefined} />
           }
@@ -127,8 +118,7 @@ export function LaunchChoiceGroup({
       <ChoiceRow
         row={baseEffort}
         options={effortOptions(baseEffort.override)}
-        description="モデルが考える深さです。指定しないときは、ローカルの設定ではなく Claude Code の既定で動きます。深くするほど時間と費用が増えます。"
-        below={<BelowNote text={recentEffortsNote(choices, recentEfforts)} />}
+        description="モデルが考える深さです。深くするほど時間と費用が増えます。"
         choices={choices}
         onChoose={onChoose}
       />

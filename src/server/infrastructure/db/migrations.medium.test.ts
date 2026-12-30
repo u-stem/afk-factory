@@ -2338,8 +2338,8 @@ describe("0180_rename_risk_reasons", () => {
   });
 });
 
-describe("0187_allow_problems_without_repository", () => {
-  const FILE = "0187_allow_problems_without_repository.sql";
+describe("0188_allow_problems_without_repository", () => {
+  const FILE = "0188_allow_problems_without_repository.sql";
 
   test("keeps the problems when it rebuilds the table", () => {
     migrateBefore(FILE);

@@ -58,14 +58,14 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
     <>
       <SwitchSettingRow
         title="レビューの投稿"
-        description="レビューの結果をあなたのアカウントで PR に投稿します。1つのレビューにまとめます。承認と変更の依頼はしません。"
+        description="結果をあなたのアカウントで PR に投稿します。承認と変更の依頼はしません。"
         checked={posting.checked}
         onCheckedChange={(next) => void posting.setChecked(next)}
       />
       <SettingRow
         labelId={draftTitleId}
         title="レビューの投稿方法"
-        description="レビューを下書きにするか、すぐに送信するかです。下書きは、あなたが GitHub で読んで送信します。"
+        description="下書きは、あなたが GitHub で読んで送信します。"
       >
         <Select
           value={draft.value}
@@ -99,7 +99,7 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
       </SettingRow>
       <SwitchSettingRow
         title="指摘の自動修正"
-        description="ファクトリーが作った PR のレビューの指摘を元のタスクに渡して直し、直した後にもう一度レビューします。「レビューの投稿」が無効でも直します。"
+        description="ファクトリーの PR への指摘を自動で直し、もう一度レビューします。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
       />
@@ -134,16 +134,16 @@ function ReviewSettingGroups({
       <SettingGroup title="PR を出す前">
         <SwitchSettingRow
           title="PR 前のレビュー"
-          description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。注意が必要な変更、大きい変更、要件を承認したタスクは、無効でもレビューします。"
+          description="変更をレビューし、指摘を直してから PR を出します。注意が必要な変更などは、無効でもレビューします。"
           checked={prePrReview.checked}
           onCheckedChange={(next) => void prePrReview.setChecked(next)}
         />
       </SettingGroup>
       <SettingGroup title="PR を出した後">
-        {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
+        {/* GitHub に書くかは、この行ではなく、次の「レビューの投稿」が決める。 */}
         <SwitchSettingRow
           title="PR のレビュー"
-          description="ラベルを付けた PR を読んでレビューします。結果はファクトリーの画面で読めます。"
+          description="ラベルを付けた PR をレビューします。"
           checked={pullRequestReview.checked}
           onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
         />
@@ -167,7 +167,7 @@ function ReviewSettingGroups({
       <SettingGroup title="マージした後">
         <SwitchSettingRow
           title="マージした PR の監査"
-          description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。注意が必要な変更と大きい変更を先に選び、ほかは1日の数を決めて抜き取ります。"
+          description="ファクトリーの PR をマージ後に見直し、結果を調査として残します。"
           checked={mergedAudit.checked}
           onCheckedChange={(next) => void mergedAudit.setChecked(next)}
         />

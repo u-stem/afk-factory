@@ -38,7 +38,7 @@ export function ParallelDockerRunsRow({
     <SettingRow
       labelId={titleId}
       title="Docker を使う作業の数"
-      description="Docker を使うリポジトリで、同時に進める作業の数です。作業ごとに VM を1台使い、2件にすると1台のメモリが半分になります。同時に進める数を超えては進めません。"
+      description="2件にすると、VM 1台のメモリが半分になります。"
     >
       <Select
         value={String(runs.value)}

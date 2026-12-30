@@ -76,11 +76,7 @@ export function RunLimitsRow({
   const factoryNote = runLimitFactoryNote(form.fields, runLimits.factory);
 
   return (
-    <SettingRow
-      labelId={titleId}
-      title="1回の実行の上限"
-      description="1回の実行に使える時間と金額です。次に始めるか再開した実行から効きます。"
-    >
+    <SettingRow labelId={titleId} title="1回の実行の上限">
       <form
         noValidate
         className="contents"

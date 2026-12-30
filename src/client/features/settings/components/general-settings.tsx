@@ -21,12 +21,7 @@ export function GeneralSettings({ children }: { children?: ReactNode }) {
         <SettingRow labelId={themeId} title="テーマ" layout="stack">
           <ThemePicker labelledBy={themeId} />
         </SettingRow>
-        <SettingRow
-          labelId={accentId}
-          title="アクセント色"
-          description="選択中の項目、フォーカスの枠線、ボタンに使います。"
-          layout="stack"
-        >
+        <SettingRow labelId={accentId} title="アクセント色" layout="stack">
           <AccentPicker labelledBy={accentId} />
         </SettingRow>
       </SettingGroup>
