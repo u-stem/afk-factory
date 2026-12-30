@@ -85,6 +85,7 @@ describe("mutationTestLine", () => {
     ["time_short", "1回の実行の残りの時間が足りなかったため"],
     ["diff_unreadable", "変更の差分を読めなかったため"],
     ["timed_out", "コマンドが時間の上限までに終わらなかったため"],
+    ["sandbox_failed", "コマンドを流す VM を使えなくなったため"],
     ["no_report", "コマンドが報告を書かなかったため"],
     ["report_invalid", "報告の形が合わなかったため"],
     ["report_unreadable", "報告を読めないか、前の報告を消せなかったため"],

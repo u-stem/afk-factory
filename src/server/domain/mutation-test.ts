@@ -41,6 +41,7 @@ export function hasTimeForMutationTest(
  * - `time_short`: 実行の時間の残りが足りず、流さなかった
  * - `diff_unreadable`: 変えた行を求める差分を読めず、流さなかった
  * - `timed_out`: コマンドが時間の上限までに終わらなかった
+ * - `sandbox_failed`: コマンドを流す VM を使えなくなった
  * - `no_report`: コマンドが、報告を書かなかった
  * - `report_invalid`: 報告の形が合わない
  * - `report_unreadable`: 報告を読めないか、前の報告を消せなかった(消せないときは、流さない)
@@ -51,6 +52,7 @@ const MUTATION_TEST_REASONS = [
   "time_short",
   "diff_unreadable",
   "timed_out",
+  "sandbox_failed",
   "no_report",
   "report_invalid",
   "report_unreadable",
@@ -73,6 +75,7 @@ const REASON_TEXTS = {
   time_short: "1回の実行の残りの時間が足りなかったため",
   diff_unreadable: "変更の差分を読めなかったため",
   timed_out: "コマンドが時間の上限までに終わらなかったため",
+  sandbox_failed: "コマンドを流す VM を使えなくなったため",
   no_report: "コマンドが報告を書かなかったため",
   report_invalid: "報告の形が合わなかったため",
   report_unreadable: "報告を読めないか、前の報告を消せなかったため",

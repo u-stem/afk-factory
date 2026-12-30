@@ -452,6 +452,7 @@ describe("a refutation that is not possible", () => {
     ["run_budget", new RunFailure("budget_exceeded", "over")],
     ["run_time", new RunFailure("time_exceeded", "over")],
     ["agent_error", new RunFailure("agent_error", "broken")],
+    ["agent_error", new RunFailure("sandbox_failed", "no daemon")],
   ] as const)(
     "is recorded as a failure (%s), and the draft goes on",
     async (reason, thrown) => {

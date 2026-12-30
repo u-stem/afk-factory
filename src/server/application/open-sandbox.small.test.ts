@@ -287,17 +287,21 @@ describe("createOpenSandbox with a sandbox that is left", () => {
     ]);
   });
 
+  // 続ける会話の記録と、サービスのデータは、その VM の中にしかない。
   test.each(["stop", "start", "mount"])(
-    "tells why when it fails to %s",
+    "tells why when it fails to %s, and keeps the sandbox",
     async (fails) => {
-      const { opened } = await open({
+      const { opened, calls } = await open({
         mode: "reuse",
         owner: "run-1",
         existing: [OWNERS],
         fails,
       });
 
-      expect(opened).toEqual({ ok: false, detail: "refused: busy" });
+      expect([
+        opened,
+        calls.filter((call) => call.startsWith("remove")),
+      ]).toEqual([{ ok: false, detail: "refused: busy" }, []]);
     },
   );
 });
