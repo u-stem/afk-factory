@@ -14,7 +14,10 @@ describe("readSystemTempFolders", () => {
     expect(readSystemTempFolders("/usr/bin/false")).toEqual([]);
   });
 
-  test.skipIf(process.platform !== "darwin")("knows both on macOS", () => {
-    expect(readSystemTempFolders()).toHaveLength(2);
+  // 既定のコマンドを通るテストは、これだけである。macOS でない CI でも流す。
+  test("knows both on macOS, and none elsewhere", () => {
+    expect(readSystemTempFolders()).toHaveLength(
+      process.platform === "darwin" ? 2 : 0,
+    );
   });
 });
