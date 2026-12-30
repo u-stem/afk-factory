@@ -180,6 +180,7 @@ function checkCommands(
         check.name,
         check.run,
       ]),
+      ...(context.config?.services ?? []),
       ...(context.config?.setup ?? []),
       ...log.commands.map((one) => one.command),
     ]);

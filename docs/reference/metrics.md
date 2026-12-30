@@ -213,7 +213,8 @@ afktory metrics --since 2026-11-01 --by week
 | 内部エラーの場所と種類                | `internalErrorGroups`                 | 内部エラーを、起きた場所と種類で分けた数です。「失敗の数字」を見てください                                                             |
 
 - 「動いていた時間」は、実行の画面や `afktory show` の時間と違います
-  - 動いていた時間は、エージェントと `setup`、`checks`、`mutation`、`recording` のコマンドが動いた時間です
+  - 動いていた時間は、エージェントと、設定に書いたコマンドが動いた時間です
+    - コマンドは、`services`、`setup`、`checks`、`mutation`、`recording` です
   - 一時停止していた間と、複製の更新、push、PR の作成は、入りません
   - 画面の時間は、始めてから終わるまでです
 - `averageFixCount` は、整形の検証だけが通らなかった直しを、数えません

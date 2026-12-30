@@ -105,6 +105,10 @@ const HEAD_READ_WAIT_MS = 2000;
 const SETUP_FAILED_REASON =
   "setup のコマンドが通らなかったので、コードを動かしませんでした";
 
+// サービスを起動するコマンドが通らなかったときに、報告に書く文。画面に出る。動かし始めた後にも使う。
+const SERVICES_FAILED_REASON =
+  "サービスを起動するコマンドが通らなかったので、コードを動かすのをやめました";
+
 // VM を使えなくなったときに、報告に書く文。画面に出る。動かし始めた後にも使う。
 const SANDBOX_FAILED_REASON =
   "VM を使えなくなったので、コードを動かすのをやめました";
@@ -740,8 +744,13 @@ async function runReviewedCode(
   setPhase(context, "verifying");
   const setup = context.config?.setup ?? [];
   // 止めた VM のコンテナは、起こしても戻らないので、再開のときも流す。
-  if ((await findFailedService(context.usage, context.config)) !== undefined) {
-    return decline(SETUP_FAILED_REASON);
+  const failedService = await findFailedService(context.usage, context.config);
+  if (failedService !== undefined) {
+    context.deps.logError(
+      `${failedService.command} failed when review run ${context.run.id} was about to run the code:`,
+      new Error(failedService.output),
+    );
+    return decline(SERVICES_FAILED_REASON, resumed);
   }
   if (!resumed) {
     for (const command of setup) {

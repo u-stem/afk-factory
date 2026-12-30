@@ -1647,8 +1647,8 @@ const runWorkItem = createRunWorkItem({
     ]),
   factoryStage: FACTORY_STAGE,
   factorySetupStage: FACTORY_SETUP_STAGE,
-  // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
   openSandbox,
+  // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
   factoryMcpServers: (run, place) =>
     factoryMcpServers(
       urlFrom(place, `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`),
