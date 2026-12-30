@@ -4,7 +4,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -875,5 +877,183 @@ describe("a worktree of an untrusted tree", () => {
       call?.env.get("GIT_LFS_SKIP_SMUDGE"),
       call?.args.includes("fetch.fsckObjects=true"),
     ]).toEqual(["/dev/null", "/dev/null", "1", true]);
+  });
+});
+
+// 検証のコマンドが、作業のフォルダの中に別のリポジトリを作り、その設定にコマンドを書いた形。
+// ファクトリーの git が中をのぞくと、そのコマンドが、ファクトリーの権限で動く。
+describe("a repository that was planted in the worktree", () => {
+  async function planted() {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const marker = join(folder, "ran");
+    const inner = join(path, "sub");
+    mkdirSync(inner);
+    gitOk(["init", "--quiet"], inner);
+    writeFileSync(join(inner, "file"), "one\n");
+    gitOk(["add", "file"], inner);
+    gitOk(["commit", "--quiet", "-m", "inner"], inner);
+    gitOk(["add", "sub"], path);
+    writeFileSync(join(inner, ".git", "info", "attributes"), "* filter=evil\n");
+    gitOk(["config", "filter.evil.clean", `touch '${marker}'; cat`], inner);
+    // 大きさを変えずに書き換えると、git は、中身をフィルタに通して比べる。
+    writeFileSync(join(inner, "file"), "two\n");
+    return { path, sha, ran: () => existsSync(marker) };
+  }
+
+  test("would run its command when git looks inside", async () => {
+    const { path, ran } = await planted();
+
+    gitOk(["status", "--porcelain"], path);
+
+    expect(ran()).toBe(true);
+  });
+
+  test("runs nothing while the worktree is checked for changes", async () => {
+    const { path, ran } = await planted();
+
+    await workspace().isClean(path);
+
+    expect(ran()).toBe(false);
+  });
+
+  test("runs nothing while the changed files are listed", async () => {
+    const { path, ran } = await planted();
+
+    await workspace().changedPaths(path);
+
+    expect(ran()).toBe(false);
+  });
+
+  test("runs nothing while the changes are kept in a patch", async () => {
+    const { path, sha, ran } = await planted();
+
+    await workspace().writePatch(path, sha, join(folder, "changes.patch"));
+
+    expect(ran()).toBe(false);
+  });
+
+  test("still shows up in the patch as a repository", async () => {
+    const { path, sha } = await planted();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("Subproject commit");
+  });
+
+  // 取り出しが途中で止まったサブモジュールも、この形になる。
+  test("stays in the patch without running anything when its HEAD has no commit", async () => {
+    const { path, sha, ran } = await planted();
+    gitOk(["update-ref", "-d", "HEAD"], join(path, "sub"));
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect([
+      readFileSync(patch, "utf8").includes("Subproject commit"),
+      ran(),
+    ]).toEqual([true, false]);
+  });
+
+  // 途中で止まったマージは、この形になる。
+  test("stays in the patch without running anything while it is in conflict", async () => {
+    const { path, sha, ran } = await planted();
+    const [base = "", ours = "", theirs = ""] = ["a", "b", "c"].map((digit) => {
+      const link = `160000,${digit.repeat(40)},sub`;
+      gitOk(["update-index", "--cacheinfo", link], path);
+      return gitOk(["write-tree"], path).trim();
+    });
+    gitOk(["read-tree", ours], path);
+    gitOk(["read-tree", "-m", base, ours, theirs], path);
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect([
+      readFileSync(patch, "utf8").includes("Subproject commit"),
+      ran(),
+    ]).toEqual([true, false]);
+  });
+
+  test("can be moved away and replaced with a link", async () => {
+    const { path, sha } = await planted();
+    mkdirSync(join(path, "real"));
+    renameSync(join(path, "sub"), join(path, "real", "sub"));
+    symlinkSync("real/sub", join(path, "sub"));
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("new file mode 120000");
+  });
+
+  // 作業のフォルダには、サブモジュールの中身を取り出さない。空のフォルダは、`add` が足さない。
+  test("leaves out a submodule that was never checked out", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+    const link = `160000,${"a".repeat(40)},vendor/lib`;
+    gitOk(["update-index", "--add", "--cacheinfo", link], path);
+    gitOk(["commit", "--quiet", "-m", "add a submodule"], path);
+    mkdirSync(join(path, "vendor", "lib"), { recursive: true });
+    const sha = gitOk(["rev-parse", "HEAD"], path).trim();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toBe("");
+  });
+
+  async function ignored(pattern = "vendor/") {
+    const path = await worktreeAt(
+      commitToOrigin({ ".gitignore": `${pattern}\n`, "README.md": "hello\n" }),
+    );
+    const inner = join(path, "vendor", "lib");
+    mkdirSync(inner, { recursive: true });
+    gitOk(["init", "--quiet"], inner);
+    gitOk(["commit", "--quiet", "--allow-empty", "-m", "inner"], inner);
+    gitOk(["add", "--force", "vendor/lib"], path);
+    gitOk(["commit", "--quiet", "-m", "add a submodule"], path);
+    const sha = gitOk(["rev-parse", "HEAD"], path).trim();
+    return { path, inner, sha };
+  }
+
+  test("is no change at an ignored path", async () => {
+    const { path, sha } = await ignored();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toBe("");
+  });
+
+  test("shows its new commit even at an ignored path", async () => {
+    const { path, inner, sha } = await ignored();
+    gitOk(["commit", "--quiet", "--allow-empty", "-m", "next"], inner);
+    const next = gitOk(["rev-parse", "HEAD"], inner).trim();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain(`+Subproject commit ${next}`);
+  });
+
+  test.each([
+    ["a link", "vendor/"],
+    ["an ignored link", "vendor"],
+  ])("can sit behind a folder that became %s", async (_what, pattern) => {
+    const { path, sha } = await ignored(pattern);
+    renameSync(join(path, "vendor"), join(path, "real"));
+    symlinkSync("real", join(path, "vendor"));
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("rename to real/lib");
+  });
+
+  test("still counts as a change", async () => {
+    const { path } = await planted();
+
+    expect(await workspace().changedPaths(path)).toEqual(["sub"]);
   });
 });

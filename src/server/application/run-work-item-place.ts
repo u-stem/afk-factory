@@ -12,7 +12,7 @@ import {
   type RunUsage,
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
-import { needsDocker } from "@/server/domain/config-rules";
+import { needsConfinement, needsDocker } from "@/server/domain/config-rules";
 import { setsUpDocker } from "@/server/domain/work-item";
 
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
@@ -24,15 +24,24 @@ type OpenedPlace = Pick<
   "needsSetup" | "markPrepared"
 >;
 
+// 以後のコマンドを、囲いの中で動かすようにする。囲いが効かなければ、外で動かさずに失敗にする。
+async function openConfinement({ deps, run, stop, place }: RunFlow) {
+  const opened = await deps.openConfinement(run);
+  stop.check();
+  if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
+  place.current = opened.place;
+}
+
 /**
- * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。使わなければ、Mac のままにする。
+ * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。
+ * 設定が囲いを求めるなら、以後のコマンドの場所にする。どちらでもなければ、Mac のままにする。
  * 初期設定の実行は、設定をこれから書くので、タスクの選び(`setsUpDocker`)で決める。
  *
  * @param flow 実行の流れ。
  * @param config 準備で決めたコミットの設定。なければ null。
  * @param mode 残っている VM の扱い(`SandboxRequest`)。
- * @returns 開いた結果。Mac のままなら undefined。
- * @throws VM を開けなければ、`sandbox_failed` の失敗。
+ * @returns VM を開いた結果。VM を使わなければ undefined。
+ * @throws VM か囲いを使えなければ、`sandbox_failed` の失敗。
  */
 export async function openPlace(
   flow: RunFlow,
@@ -40,7 +49,10 @@ export async function openPlace(
   mode: SandboxRequest["mode"],
 ): Promise<OpenedPlace | undefined> {
   const { deps, run, stop, item } = flow;
-  if (!needsDocker(config) && !setsUpDocker(item)) return undefined;
+  if (!needsDocker(config) && !setsUpDocker(item)) {
+    if (needsConfinement(config)) await openConfinement(flow);
+    return undefined;
+  }
   const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
   stop.check();
   if (opened === undefined) {

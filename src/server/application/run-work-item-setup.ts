@@ -59,7 +59,7 @@ export type SetupFindings = {
  * - 設定のファイルが、検証するコミットにあり、形が合うこと。着手のコミットから読まず、エージェントがコミットした中身を読む
  * - 設定が、上限と形を守り、シェルの記号を含まず、`workflowChanges` を `allow` にしていないこと(`configViolations`)。
  *   守らない設定は、コマンドを流さずに返す
- * - 設定が Docker を求めるか(`needsDocker`)が、タスクの選び(`setsUpDocker`)と同じこと。違う設定も、コマンドを流さずに返す
+ * - 設定が Docker を求めるか(`needsDocker`)が、タスクの選び(`setsUpDocker`)と同じことと、囲いを求めていないこと。違う設定も、コマンドを流さずに返す
  * - 検証に、何も確かめないものがないこと(`isNoOpCheck`)。検証は、コミット済みのきれいな作業ツリーで流れるため。
  *   シェルの記号を断った後なので、最初の語を見るこの判定は、記号でつないだ迂回に破られない
  * 設定が読めれば、その `services`、`setup`、`checks` を、実行の上限の中で流す。前のものが落ちたら、後のものは流さない。
@@ -94,8 +94,11 @@ export async function findSetupProblems(
     problems.push(brokenConfig(broken));
     return { problems, config: NO_CONFIG };
   }
-  // 選びと違う設定は、書いたとおりの場所で確かめられない。
-  if (needsDocker(config) !== setsUpDocker(context.item)) {
+  // 選びと違う設定と、囲いを求める設定は、書いたとおりの場所で確かめられない。囲いは、設定がマージされた後の実行から使う。
+  if (
+    needsDocker(config) !== setsUpDocker(context.item) ||
+    config.requires?.includes("confinement") === true
+  ) {
     problems.push(dockerProblem(context.item));
     return { problems, config: NO_CONFIG };
   }
@@ -218,12 +221,12 @@ function brokenConfig(violations: readonly ConfigViolation[]): Problem {
   };
 }
 
-// 設定が Docker を求めるかが、タスクの選びと違う問題。
+// `requires` が、タスクの選びと違う問題。
 function dockerProblem(item: RunContext["item"]): Problem {
   return {
     kind: "checks_failed",
     detail: setsUpDocker(item)
-      ? `${CONFIG_PATH} must have "requires": ["docker"], because this item sets up a repository that uses Docker`
+      ? `${CONFIG_PATH} must have exactly "requires": ["docker"], because this item sets up a repository that uses Docker`
       : `${CONFIG_PATH} must not have requires and services, because this item does not set up Docker`,
   };
 }

@@ -43,6 +43,8 @@ type FactoryDirs = {
   readonly children: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
   readonly login: string;
+  /** 囲いの中で動かすコマンドの、道具のキャッシュを置く。利用者のキャッシュに書かせないため。 */
+  readonly cache: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
   readonly emptyGhConfig: string;
 };
@@ -81,6 +83,7 @@ export function resolveFactoryDirs(
     runs: join(base, "runs"),
     scratch: join(base, "scratch"),
     children: join(base, "children"),
+    cache: join(base, "cache"),
     login: join(dataHome, "claude"),
     emptyGhConfig: join(base, "gh-empty"),
   };
@@ -103,6 +106,7 @@ export function ensureFactoryDirs(
     dirs.runs,
     dirs.scratch,
     dirs.children,
+    dirs.cache,
     dirs.emptyGhConfig,
   ]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });

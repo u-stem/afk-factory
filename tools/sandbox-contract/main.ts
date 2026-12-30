@@ -75,6 +75,8 @@ const templateCleaner = createSbxTemplates(templateOptions);
 const commands = createShellCommandRunner({
   env: {},
   registry,
+  // この契約は、VM だけを使う。
+  confinement: { wrap: (_folders, argv) => [...argv], env: {} },
   sandbox: {
     command,
     env: process.env,
