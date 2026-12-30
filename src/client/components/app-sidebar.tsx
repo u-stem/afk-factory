@@ -47,6 +47,7 @@ import {
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
+import { drawnLocation } from "@/client/lib/navigation-state";
 import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 import { staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
@@ -244,17 +245,20 @@ function SelectionBackdrop({ active }: { active: boolean }) {
 
 /**
  * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
+ * `readsAhead` の行き先は、指すか、フォーカスが着いたときに、読み始める。開いている画面へのリンクでは、読まない。
  */
 function SidebarNavLink({
   to,
   icon: Icon,
   label,
+  readsAhead = false,
   isActive,
   onClick,
 }: {
   to: NavScreen["to"];
   icon: LucideIcon;
   label: string;
+  readsAhead?: boolean;
   isActive: boolean;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
@@ -271,6 +275,7 @@ function SidebarNavLink({
           >
             <MotionLink
               to={to}
+              preload={readsAhead && !isActive ? "intent" : false}
               aria-current={isActive ? "page" : undefined}
               onClick={onClick}
               {...tapMotion(reduceMotion)}
@@ -288,9 +293,9 @@ function SidebarNavLink({
 
 function WorkItemsLink() {
   // 一覧と、履歴と、詳細のどのタブからも、一覧に属する画面として選ばれた状態にする。
-  // `matchRoute` と同じく、読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
+  // `matchRoute` と同じ位置を読む。
   const pathname = useRouterState({
-    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+    select: (state) => drawnLocation(state).pathname,
   });
   const isActive = isWorkItemsPath(pathname);
   const stayOnList = useStayOnList("");

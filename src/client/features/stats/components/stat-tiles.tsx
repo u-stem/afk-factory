@@ -3,6 +3,7 @@ import { useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
+import { Skeleton } from "@/client/components/ui/skeleton";
 import { TileSparkline } from "@/client/features/stats/components/tile-sparkline";
 import type { StatValue } from "@/client/features/stats/lib/stat-format";
 import {
@@ -44,6 +45,59 @@ function ValueText({ value }: { value: StatValue }) {
   });
 }
 
+// 数字を収める枠。線は、枠の背景と、数字の間の隙間(1px)で引く。数字の背景は地の色にして、隙間だけに枠の色を見せる。
+// 背景は、枠の線の内側だけに塗る。線の下にも塗ると、線だけ濃く(ダークでは明るく)重なるため。
+function gridClass(count: number): string {
+  return cn(
+    "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding",
+    count === 3 ? "@2xl:grid-cols-3" : "@2xl:grid-cols-4",
+  );
+}
+
+// 数字1つの枠。3つの数字は、狭い幅の2列の枠に、空きを残さない。
+function tileClass(count: number): string {
+  return cn(
+    "row-span-4 grid grid-rows-subgrid gap-y-0 bg-background px-4 py-4 text-left",
+    count === 3 && "last:col-span-2 @2xl:last:col-span-1",
+  );
+}
+
+// 数字の4つの行。待つ間の骨組みも、同じ高さにする。
+const LABEL_ROW = "block text-note leading-snug text-muted-foreground";
+const VALUE_ROW =
+  "mt-2 block text-2xl leading-8 font-semibold tracking-tight tabular-nums";
+const DETAIL_ROW =
+  "mt-0.5 block min-h-5 text-note leading-5 text-muted-foreground tabular-nums";
+
+/**
+ * 数字を読み込む間の、大きな数字の骨組み。名前はすぐに出し、値と小さな行の場所だけを、淡い形で示す。
+ *
+ * 枠と行の高さは `StatTiles` と同じで、数字が出ても、下の節が動かない。
+ * 飾りなので、読み込み中であることは、置く側が読み上げに伝える。
+ *
+ * @param labels 並べる数字の名前。
+ */
+export function StatTilesSkeleton({ labels }: { labels: readonly string[] }) {
+  return (
+    <div className={gridClass(labels.length)}>
+      {labels.map((label) => (
+        <div key={label} className={tileClass(labels.length)}>
+          <span className={LABEL_ROW}>
+            <Phrases text={label} />
+          </span>
+          <span className={cn(VALUE_ROW, "flex h-8 items-center")}>
+            <Skeleton className="h-6 w-16" />
+          </span>
+          <span className={cn(DETAIL_ROW, "flex items-center")}>
+            <Skeleton className="h-3 w-24" />
+          </span>
+          <TileSparkline sparkline={undefined} selected={false} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * 画面の上に大きく並べる数字。1つを選ぶと、その数の推移が、下のグラフに出る。
  *
@@ -71,16 +125,11 @@ export function StatTiles({
   const layoutGroupId = useId();
   return (
     <LayoutGroup id={layoutGroupId}>
-      {/* 線は、枠の背景と、数字の間の隙間(1px)で引く。数字の背景は地の色にして、隙間だけに枠の色を見せる。 */}
-      {/* 背景は、枠の線の内側だけに塗る。線の下にも塗ると、線だけ濃く(ダークでは明るく)重なるため。 */}
       <RadioGroup
         value={selected}
         onValueChange={trendMetricChangeHandler(onSelect)}
         aria-label="推移に出す数字"
-        className={cn(
-          "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding",
-          tiles.length === 3 ? "@2xl:grid-cols-3" : "@2xl:grid-cols-4",
-        )}
+        className={gridClass(tiles.length)}
       >
         {tiles.map((tile) => (
           <RadioGroupItem
@@ -89,9 +138,8 @@ export function StatTiles({
             aria-label={tileName(tile)}
             // 地は、isolate の中の -z-10 に置く。数字の背景(地の色)の上、文字の下になる。
             className={cn(
-              "relative isolate row-span-4 grid grid-rows-subgrid gap-y-0 bg-background px-4 py-4 text-left outline-none select-text focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-              // 3つの数字は、狭い幅の2列の枠に、空きを残さない。
-              tiles.length === 3 && "last:col-span-2 @2xl:last:col-span-1",
+              tileClass(tiles.length),
+              "relative isolate outline-none select-text focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
             )}
           >
             {selected === tile.id && (
@@ -102,14 +150,14 @@ export function StatTiles({
                 className="pointer-events-none absolute inset-0 -z-10 bg-muted-foreground/10"
               />
             )}
-            <span className="block text-note leading-snug text-muted-foreground">
+            <span className={LABEL_ROW}>
               <Phrases text={tile.label} />
             </span>
-            <span className="mt-2 block text-2xl leading-8 font-semibold tracking-tight tabular-nums">
+            <span className={VALUE_ROW}>
               <ValueText value={tile.value} />
             </span>
             {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す(名前は、枠が持つ)。 */}
-            <span className="mt-0.5 block min-h-5 text-note leading-5 text-muted-foreground tabular-nums">
+            <span className={DETAIL_ROW}>
               {tile.detail !== undefined && <Phrases text={tile.detail} />}
             </span>
             <TileSparkline

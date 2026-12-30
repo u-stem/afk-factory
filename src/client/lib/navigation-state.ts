@@ -14,3 +14,45 @@ export function isNavigating(
 ): boolean {
   return location !== resolvedLocation;
 }
+
+/**
+ * 今描いている画面の位置。ルーターの `matchRoute` が見る位置と、同じ決め方である。
+ *
+ * 移り先の読み込みを待つ間は、前の画面が出ているので、解決済みの位置である。
+ * 移り先の骨組みが出ると、読み込みが終わる前でも、移り先の位置になる。
+ *
+ * @param state ルーターの状態。
+ */
+export function drawnLocation<T>(state: {
+  readonly isLoading: boolean;
+  readonly location: T;
+  readonly resolvedLocation?: T | undefined;
+}): T {
+  return state.isLoading
+    ? (state.resolvedLocation ?? state.location)
+    : state.location;
+}
+
+/**
+ * 移り先を待つ間、上端の線の代わりに、移り先の骨組み(`pendingComponent`)が出るか。
+ *
+ * どちらも、待ちが同じだけ続いたときに出る。両方を出さないよう、待ち始めから、移り先のルートで決める。
+ * アプリの最上位のレイアウトがまだ描かれていない間(最初の読み込み)は、骨組みを出せる場所がないので、線を出す。
+ *
+ * @param options.shellReady 最上位のルートの読み込みが済んでいるか。
+ * @param options.targets 移り先に当たるルート。最上位から順に並ぶ。
+ */
+export function waitsInSkeleton({
+  shellReady,
+  targets,
+}: {
+  readonly shellReady: boolean;
+  readonly targets: readonly {
+    readonly options: { pendingComponent?: unknown };
+  }[];
+}): boolean {
+  return (
+    shellReady &&
+    targets.some(({ options }) => options.pendingComponent !== undefined)
+  );
+}
