@@ -28,6 +28,8 @@ type World = {
   docker?: readonly string[];
   /** VM を使う準備の不足。 */
   readonly dockerProblem?: DockerProblem;
+  /** もう作ってある VM の大きさ。作業のフォルダを持つ実行の ID ごと。 */
+  readonly sandboxes?: Readonly<Record<string, number>>;
 };
 
 function reads(world: World) {
@@ -56,6 +58,9 @@ function reads(world: World) {
     usesDocker: (repository: string, ownerId: string | null) =>
       world.docker?.includes(`${repository} ${ownerId}`) === true,
     dockerProblem: () => world.dockerProblem ?? null,
+    sandboxes: {
+      sharedByOf: (ownerId: string) => world.sandboxes?.[ownerId] ?? null,
+    },
   };
 }
 
@@ -138,6 +143,7 @@ describe("describeRun", () => {
         workTreeOwnerId: "run-0",
         pullRequest: null,
         usesDocker: false,
+        sandboxSharedBy: null,
       },
     );
   });
@@ -217,6 +223,7 @@ describe("describeRun", () => {
       workTreeOwnerId: "run-0",
       pullRequest: null,
       usesDocker: false,
+      sandboxSharedBy: null,
     });
   });
 
@@ -246,6 +253,19 @@ describe("describeRun of a setup item", () => {
   });
 });
 
+test.each(["feature", undefined] as const)(
+  "describes the size of the sandbox that a run of a %s has",
+  (kind) => {
+    const run = runFixture({ id: "run-3", continuesRunId: "run-1" });
+    const kinds = kind === undefined ? {} : { "item-0": kind };
+
+    expect(
+      describeRun(reads({ kinds, sandboxes: { "run-1": 2 } }), run)
+        .sandboxSharedBy,
+    ).toBe(2);
+  },
+);
+
 describe("listOccupyingRuns", () => {
   test("adds the id of the run to what it describes", () => {
     const run = runFixture();
@@ -262,6 +282,7 @@ describe("listOccupyingRuns", () => {
         workTreeOwnerId: "run-0",
         pullRequest: null,
         usesDocker: false,
+        sandboxSharedBy: null,
       },
     ]);
   });
@@ -275,6 +296,7 @@ describe("listOccupyingRuns", () => {
         workTreeOwnerId: "run-9",
         pullRequest: null,
         usesDocker: true,
+        sandboxSharedBy: null,
       },
     ]);
   });

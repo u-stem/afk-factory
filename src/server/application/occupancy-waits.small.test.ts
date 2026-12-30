@@ -28,6 +28,7 @@ function placement(
     workTreeOwnerId: null,
     pullRequest: null,
     usesDocker: false,
+    sandboxSharedBy: null,
     ...overrides,
   };
 }
@@ -56,6 +57,7 @@ function occupying(overrides: Partial<OccupyingRun> = {}): OccupyingRun {
     workTreeOwnerId: "run-1",
     pullRequest: null,
     usesDocker: false,
+    sandboxSharedBy: null,
     ...overrides,
   };
 }
@@ -296,6 +298,23 @@ describe("occupancyWaitOf", () => {
         dockerProblem: null,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
+        blockedPullRequests: [SEVEN],
+      }),
+    ).toBe("pull_request_busy");
+  });
+
+  test("tells of the held fix before the limit of Docker", () => {
+    expect(
+      occupancyWaitOf({
+        writeLimit: 1,
+        dockerLimit: 1,
+        dockerProblem: null,
+        candidate: placement({
+          writes: false,
+          pullRequest: SEVEN,
+          usesDocker: true,
+        }),
+        occupied: [occupying({ usesDocker: true })],
         blockedPullRequests: [SEVEN],
       }),
     ).toBe("pull_request_busy");

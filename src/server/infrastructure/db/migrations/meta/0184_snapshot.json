@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "527111f4-ddbe-45c1-b553-7a76420fe485",
+  "id": "01916af2-6555-4b0a-8e3d-ecf554c65e0b",
   "prevId": "e4785a08-d67b-4236-913c-9b6a194ed734",
   "tables": {
     "audit_defects": {
@@ -5213,6 +5213,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "shared_by": {
+          "name": "shared_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         }
       },
       "indexes": {},

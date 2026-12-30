@@ -1640,6 +1640,8 @@ export const runSandboxes = sqliteTable("run_sandboxes", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   // 準備のコマンドまで終えた時刻。UTC のミリ秒。NULL は、作る途中か、準備の途中であること。
   preparedAt: integer("prepared_at", { mode: "timestamp_ms" }),
+  // VM の大きさ。Mac の半分を、何台で分けたものか。作ったときの設定(`parallelDockerRuns`)を写す。この列の前に作った VM は、半分をすべて使う。
+  sharedBy: integer("shared_by").notNull().default(1),
 });
 
 // ファクトリーが足した、再発防止(繰り返す失敗を直すタスク)の元になった失敗。再発防止のタスク1つにつき1行で、タスクと同じトランザクションで足す。
