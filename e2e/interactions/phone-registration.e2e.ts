@@ -123,3 +123,35 @@ test("a refused phone is told, and can ask again", async ({
     await close();
   }
 });
+
+test("a phone gets the screen compressed, and reaches no other entry of the Mac through its files", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, url, close } = await startOnBoth(factory, page, browser);
+  try {
+    const files = await phone.evaluate(() =>
+      [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map(
+        (each) => each.getAttribute("src") ?? each.getAttribute("href") ?? "",
+      ),
+    );
+    const read = (path: string) =>
+      fetch(new URL(path, url), {
+        headers: { "Accept-Encoding": "br" },
+        decompress: false,
+      });
+
+    const encodings = await Promise.all(
+      files.map(async (path) =>
+        (await read(path)).headers.get("Content-Encoding"),
+      ),
+    );
+    expect(encodings).toEqual(["br", "br"]);
+    expect((await read("/mcp")).headers.get("Content-Type")).toContain(
+      "text/html",
+    );
+  } finally {
+    await close();
+  }
+});

@@ -532,6 +532,8 @@ import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createAssistantMcp } from "@/server/presentation/assistant-mcp";
 import { createBodyLimit } from "@/server/presentation/body-limit";
+import { createClientFiles } from "@/server/presentation/client-files";
+import { createAnswerCompressor } from "@/server/presentation/compressed-answers";
 import { createDiagramRoutes } from "@/server/presentation/diagram-routes";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
@@ -3526,23 +3528,36 @@ const phoneApi = createPhoneApi(apiUseCases, {
 
 let phoneServer: ReturnType<typeof servePhones> | undefined;
 
+// デバイスは外の回線も通るので、応答を圧縮する。圧縮した画面のファイルは、入口を開き直しても使い回す。
+const compressed = createAnswerCompressor();
+
 // 載せるのは、画面のファイルと、デバイスの API だけである。MCP と、実行の中のエージェントの入口は載せない。
 function servePhones(path: string) {
+  const diagram = createDiagramRoutes(
+    Bun.fileURLToPath(new URL("../client/diagram/worker.ts", import.meta.url)),
+    false,
+    errorLogOf("diagram").logError,
+  );
+  const answerApi = bodyLimit.limit(
+    compressed((request) => phoneApi.fetch(request)),
+  );
   return serve({
     unix: path,
     maxRequestBodySize: MAX_IMAGE_REQUEST_BODY_BYTES,
     routes: {
       ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
-      ...createDiagramRoutes(
-        Bun.fileURLToPath(
-          new URL("../client/diagram/worker.ts", import.meta.url),
-        ),
-        false,
-        errorLogOf("diagram").logError,
-      ),
-      "/api": bodyLimit.limit((request) => phoneApi.fetch(request)),
-      "/api/*": bodyLimit.limit((request) => phoneApi.fetch(request)),
-      "/*": index,
+      "/diagram-worker.js": compressed(diagram["/diagram-worker.js"]),
+      "/api": answerApi,
+      "/api/*": answerApi,
+      // 画面のファイルは、Mac の画面のサーバーから取る。`index` のままだと、Bun が直接返すので、圧縮できないためである。
+      // 開発モードの Mac の画面は、差し替えの仕組みを含むので、取らずに、ここで本番の形に作る。
+      "/*": development
+        ? index
+        : compressed(
+            createClientFiles((file, init) =>
+              fetch(`http://127.0.0.1:${server.port}${file}`, init),
+            ),
+          ),
     },
     error: (error) => {
       errorLogOf("phone").logError("Unexpected error in a route:", error);
@@ -3563,6 +3578,15 @@ async function listenForPhones(): Promise<void> {
   sealPhoneSocket(path);
   phoneServer = opened;
   Reflect.set(globalThis, PHONE_SERVER_SLOT, () => opened.stop(true));
+  if (!development) void buildClientAhead();
+}
+
+// 画面は、最初に開かれたときに、Bun が作る。更新のたびに、開いた人を約0.5秒待たせるので、先に開いて作らせておく。
+// 作れなくても、次に開いたときに作り直すので、何もしない。
+async function buildClientAhead(): Promise<void> {
+  try {
+    await (await fetch(`http://127.0.0.1:${server.port}/`)).bytes();
+  } catch {}
 }
 
 const server = serveOrExit();

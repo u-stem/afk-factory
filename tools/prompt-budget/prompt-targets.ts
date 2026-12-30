@@ -1510,7 +1510,7 @@ export const PROMPT_TARGETS = {
           },
         ],
         changedPaths: [sample.body],
-        diff: sample.body,
+        diff: `${sample.body}\u200b`,
         basePaths: [sample.body],
       },
       sampleNonce,

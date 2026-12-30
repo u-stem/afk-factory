@@ -59,7 +59,7 @@ const EMACS_VARIABLES_END = /(?<![a-z0-9])end:/i;
  */
 export function findModelines(text: string): Modeline[] {
   // 先頭の BOM は、エディタが読み込むときに外す。行頭の位置を決めるのに邪魔なので、外して調べる。
-  const body = text.startsWith("﻿") ? text.slice(1) : text;
+  const body = text.startsWith("\ufeff") ? text.slice(1) : text;
   // 行は LF で分ける(vim も Emacs も、LF と CRLF が行の終わりで、CR だけでは分けない)。
   const lines = body.split("\n");
   // 最後が改行で終わる説明は、空の行が1つ余分にできる。エディタには、その行はない。

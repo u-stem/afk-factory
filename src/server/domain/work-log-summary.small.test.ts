@@ -175,7 +175,7 @@ describe("summarizeToolInput", () => {
   });
 
   test("strips invisible characters", () => {
-    expect(summarizeToolInput("Bash", { command: "a‮b" })).toEqual({
+    expect(summarizeToolInput("Bash", { command: "a\u202eb" })).toEqual({
       text: "ab",
       form: "code",
     });
@@ -184,7 +184,7 @@ describe("summarizeToolInput", () => {
   test("falls to the next field when the first is only invisible characters", () => {
     expect(
       summarizeToolInput("NotebookEdit", {
-        notebook_path: "‮",
+        notebook_path: "\u202e",
         file_path: "a.ipynb",
       }),
     ).toEqual({ text: "a.ipynb", form: "path" });

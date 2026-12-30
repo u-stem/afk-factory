@@ -4515,7 +4515,7 @@ describe("the text of the agent as Markdown", () => {
   });
 
   test("removes control characters from the text", async () => {
-    addReview("1", { report: report({ summary: "a\u0000b‮c" }) });
+    addReview("1", { report: report({ summary: "a\u0000b\u202ec" }) });
     const { world, run } = setUp();
 
     await run();

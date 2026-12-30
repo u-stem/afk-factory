@@ -642,7 +642,7 @@ describe("shouldJudgeIssue", () => {
 describe("cleanIssueText", () => {
   test("removes invisible characters from the title and the body", () => {
     expect(
-      cleanIssueText({ title: "Add​ search", body: "Search‮ it" }),
+      cleanIssueText({ title: "Add\u200b search", body: "Search\u202e it" }),
     ).toEqual({ title: "Add search", body: "Search it" });
   });
 
@@ -700,7 +700,7 @@ describe("cleanIssueText", () => {
 
   test("removes a comment that an invisible character tried to hide the opening of", () => {
     expect(
-      cleanIssueText({ title: "T", body: "a<!​-- hidden -->b" }).body,
+      cleanIssueText({ title: "T", body: "a<!\u200b-- hidden -->b" }).body,
     ).toBe("ab");
   });
 

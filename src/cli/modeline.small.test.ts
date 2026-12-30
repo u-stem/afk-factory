@@ -56,7 +56,9 @@ describe("findModelines for vim", () => {
   });
 
   test("finds a modeline after a byte order mark at the start", () => {
-    expect(findModelines("﻿vim: ts=4\nb")).toEqual([{ line: 1, kind: "vim" }]);
+    expect(findModelines("\ufeffvim: ts=4\nb")).toEqual([
+      { line: 1, kind: "vim" },
+    ]);
   });
 
   test.each([
@@ -137,7 +139,7 @@ describe("findModelines for vim", () => {
     ["a URL with a port", "https://x.com/vi:80"],
     ["a non-breaking space before it", "text vim: ts=4"],
     ["a mark before it", "#vim: ts=4"],
-    ["ex: after a byte order mark at the start", "﻿ex: ts=4"],
+    ["ex: after a byte order mark at the start", "\ufeffex: ts=4"],
     ["a Markdown table separator", "|---|---|"],
     ["a command that opens vim", "```sh vim notes.md ```"],
     ["a name in a sentence", "Open it in vim and save."],

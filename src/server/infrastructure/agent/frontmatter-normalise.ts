@@ -67,7 +67,7 @@ function asciiLiteral(value: string): string {
 
 // 先頭の BOM を1つ外し、改行を `\\n` にそろえる。
 function foldText(content: string): string {
-  return content.replace(/^﻿/, "").replaceAll(/\r\n?/g, "\n");
+  return content.replace(/^\ufeff/, "").replaceAll(/\r\n?/g, "\n");
 }
 
 // 閉じる区切りの行。`---` と、同じ行の空白と tab だけ。

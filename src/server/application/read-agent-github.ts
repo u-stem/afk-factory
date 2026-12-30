@@ -40,6 +40,7 @@ import {
 } from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFactoryPost } from "@/server/domain/github-comment";
+import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import type { ReviewChanges } from "@/server/domain/pull-request-review";
 import { truncateText } from "@/server/domain/untrusted-text";
 
@@ -192,6 +193,14 @@ const UNTRUSTED_AUTHOR = `someone GitHub does not mark as an owner, member or co
 const WITHHELD_FOLLOW_UP =
   "Do not guess what was withheld. Do not fetch it by other means, such as gh, curl, git, any network access, or the factory's database or run records. Say in your final summary what was withheld and what you could not check because of it.";
 
+// 差分に、描いても見えない文字があることを、エージェントに伝える文。
+// 数を書くのは、印と同じ形の文がコードに元からあるときと、見分けられるようにするため。
+// 理由: 書かないと、印の意味が分からず、隠れたコードを指摘しないか、印を提案のコードに写すことがあるため。
+// 消してよい条件: この文を外したレビューで、隠れた文字を足した PR を指摘し、印を提案に写さないことを確かめたとき。
+function hiddenCharactersNotice(count: number): string {
+  return `This diff has ${count} characters that are not shown when the text is displayed (such as zero-width characters, variation selectors and marks that change the direction of text). They are written here as <hidden U+XXXX>; the files have the characters themselves. People who review the change cannot see them, so they can hide code. If an added line has them and nothing visible explains the need, say so in your review or report, and check what the code around does with them. Do not copy a <hidden …> mark into code that you write or suggest.`;
+}
+
 /**
  * エージェントに返す PR の一覧の1件。
  *
@@ -244,11 +253,17 @@ type TrimmedIssue = Omit<
   readonly notice?: string;
 };
 
-/** 差分の1ページ。 */
+/**
+ * 差分の1ページ。
+ *
+ * 描いても見えない文字は、印(`<hidden U+202E>`)に置き換えてある。`nextOffset` と `total` は、置き換えた後の文で数える。
+ * 置き換えた文字があれば、`notice` に、エージェントへの文を持つ。
+ */
 type DiffPage = {
   readonly text: string;
   readonly nextOffset: number | null;
   readonly total: number;
+  readonly notice?: string;
 };
 
 /**
@@ -960,7 +975,11 @@ export function createReadAgentGithub(deps: {
       local: string | null;
       readonly pages: Map<
         string,
-        { readonly text: string; readonly ranges: readonly TextRange[] }
+        {
+          readonly rawDiff: string;
+          readonly shown: ReturnType<typeof showHiddenCharacters>;
+          readonly ranges: readonly TextRange[];
+        }
       >;
     }
   >();
@@ -977,30 +996,35 @@ export function createReadAgentGithub(deps: {
     return created;
   }
 
-  // 差分のページを切り、返した範囲を覚えて、範囲を合わせて初めて節をまるごと返したファイルを、実行の記録に足す。
+  // 差分の見えない文字を印に置き換え、ページを切る。返した範囲を覚えて、範囲を合わせて初めて節をまるごと返したファイルを、実行の記録に足す。
+  // 置き換えは、切る前にする。後にすると、印で延びた分だけ、ページが上限より長くなるため。
   // 記録に書けなくても、ページは返す。書けなかった分は、読まなかったファイルとして数えられる(多めに出る側に倒れる)。
   function pageAndMark(
-    scoped: string,
+    rawDiff: string,
     request: { readonly path: string | null; readonly offset: number },
     reader: {
       readonly runId: string;
       readonly source: "local" | "github";
     } | null,
   ): DiffPage {
+    const pages =
+      reader === null ? null : reviewedDiffStateOf(reader.runId).pages;
+    const key = JSON.stringify([reader?.source, request.path]);
+    const last = pages?.get(key);
+    // 同じ差分なら、前のページで置き換えた文を使い回す。大きな差分を、ページごとに置き換え直さないため。
+    const known = last?.rawDiff === rawDiff ? last : undefined;
+    const shown = known?.shown ?? showHiddenCharacters(rawDiff);
+    const { text: scoped, count } = shown;
     const page = pageOfText(
       scoped,
       request.offset,
       AGENT_GITHUB_DIFF_PAGE_SIZE,
     );
-    if (reader !== null) {
+    if (reader !== null && pages !== null) {
       const end = page.nextOffset ?? page.total;
-      const { pages } = reviewedDiffStateOf(reader.runId);
-      const key = JSON.stringify([reader.source, request.path]);
-      const known = pages.get(key);
-      const before =
-        known !== undefined && known.text === scoped ? known.ranges : [];
+      const before = known?.ranges ?? [];
       const after = [...before, { start: end - page.text.length, end }];
-      pages.set(key, { text: scoped, ranges: after });
+      pages.set(key, { rawDiff, shown, ranges: after });
       const read = new Set(filesCoveredBy(scoped, before));
       try {
         deps.reviews.markDiffRead(
@@ -1016,7 +1040,9 @@ export function createReadAgentGithub(deps: {
         );
       }
     }
-    return page;
+    return count === 0
+      ? page
+      : { ...page, notice: hiddenCharactersNotice(count) };
   }
 
   // 手元の複製から、レビューする PR の差分を作って返す。作れなければ undefined を返し、呼ぶ側が GitHub から読む。

@@ -907,6 +907,28 @@ describe("getPullRequestDiff of the pull request under review", () => {
     ]);
   });
 
+  test("records a file with hidden characters as read to the end", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: `${FILE_A}+a\u202eb\n`,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(world.marked).toEqual([["run-1", ["a.ts"]]]);
+  });
+
+  test("shows the hidden characters of the local diff as marks", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: `${FILE_A}+a\u202eb\n`,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(pageOf(answer).text).toBe(`${FILE_A}+a<hidden U+202E>b\n`);
+  });
+
   test("does not check the pull request on GitHub in a run that may run code", async () => {
     const world = setUp(
       OFFLINE,
@@ -1357,6 +1379,38 @@ describe("getPullRequestDiff", () => {
     );
 
     expect([value.text.length, value.nextOffset]).toEqual([10, null]);
+  });
+
+  test("shows the hidden characters of the diff as marks", async () => {
+    const { read } = setUp({
+      diff: { ok: true, value: `${FILE_A}+a\u202eb\u{e0100}\u{e0101}\n` },
+    });
+
+    const value = pageOf(await read.getPullRequestDiff(TOKEN, DIFF_REQUEST));
+
+    expect(value.text).toBe(
+      `${FILE_A}+a<hidden U+202E>b<hidden U+E0100 U+E0101>\n`,
+    );
+  });
+
+  test("tells how many hidden characters the whole diff has on every page", async () => {
+    const diff = `\u200b${"x".repeat(AGENT_GITHUB_DIFF_PAGE_SIZE)}\u200b`;
+    const { read } = setUp({ diff: { ok: true, value: diff } });
+
+    const value = pageOf(
+      await read.getPullRequestDiff(TOKEN, { ...DIFF_REQUEST, offset: 40_000 }),
+    );
+
+    expect(value.notice).toStartWith("This diff has 2 characters that ");
+  });
+
+  test("keeps a page within its size when the marks make the diff longer", async () => {
+    const diff = "a\u200b".repeat(AGENT_GITHUB_DIFF_PAGE_SIZE / 2);
+    const { read } = setUp({ diff: { ok: true, value: diff } });
+
+    const value = pageOf(await read.getPullRequestDiff(TOKEN, DIFF_REQUEST));
+
+    expect(value.text).toHaveLength(AGENT_GITHUB_DIFF_PAGE_SIZE);
   });
 
   test("pages the narrowed diff, not the whole diff", async () => {

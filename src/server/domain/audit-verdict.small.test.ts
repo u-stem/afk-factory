@@ -97,7 +97,7 @@ describe("isCleanAudit", () => {
     ],
     [
       "the other conclusion with a zero-width character in it",
-      "問題なし\n指​摘あり",
+      "問題なし\n指\u200b摘あり",
     ],
     [
       "the other conclusion with a full-width space in it",
