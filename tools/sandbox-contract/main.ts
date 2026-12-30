@@ -459,6 +459,18 @@ async function checkTemplates(): Promise<void> {
       }),
     { ok: true },
   );
+  // VM が自分で流す `apt-get` と重ならないことを見るので、作った直後に流す。
+  await check(
+    "lets the setup of a repository use apt-get at once",
+    async () =>
+      (
+        await runCommandAt(
+          { name: toolsName, cwd: tools },
+          "sudo apt-get -qq update && sudo apt-get install -y -qq libnss3",
+        )
+      ).ok,
+    true,
+  );
   const linesOf = async (script: string) =>
     (await runCommandAt({ name: toolsName, cwd: tools }, script)).output
       .trimEnd()
