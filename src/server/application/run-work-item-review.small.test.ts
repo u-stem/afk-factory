@@ -439,6 +439,8 @@ type Options = {
   commandsFail?: boolean;
   /** VM を開いたときに、新しく作ったか。省くと、作った。 */
   sandboxKept?: boolean;
+  /** `setup` のコマンドの途中で、VM を使えなくなるか。 */
+  sandboxFails?: boolean;
   /** タスクが、先に中止などへ動かされているか。状態の移し替えが断られる。 */
   workItemMoved?: boolean;
   /** タスクの、ほかの実行。省くと、ない。 */
@@ -853,6 +855,9 @@ function setUp(options: Options = {}) {
       run: async (_cwd, command) => {
         events.push("command");
         commands.push(command);
+        if (options.sandboxFails === true) {
+          return { ok: false, output: "no daemon", sandboxFailed: true };
+        }
         return options.commandsFail === true
           ? { ok: false, output: "failed" }
           : { ok: true, output: "" };
@@ -1153,6 +1158,15 @@ function setUp(options: Options = {}) {
 
 // 読む、判断、報告まで、実行の順に返す答え。
 const READ = completed(null, "Read the diff.");
+// エージェントの起動の途中で、VM を使えなくなった答え。
+const SANDBOX_LOST: AgentOutcome = {
+  kind: "sandbox_failed",
+  sessionId: "session-1",
+  totalCostUsd: 1,
+  detail: "no daemon",
+  durationMs: 1,
+  rateLimit: null,
+};
 const REPORT_ANSWER = completed(ANSWER);
 
 // 読むだけの起動に渡す道具。
@@ -3358,6 +3372,51 @@ describe("a review that may run the code", () => {
         },
       ],
     ]);
+  });
+
+  test.each([
+    [
+      "during the setup",
+      { sandboxFails: true, outcomes: [READ, completed(SAFE), REPORT_ANSWER] },
+      false,
+    ],
+    [
+      "while the agent runs the code",
+      { outcomes: [READ, completed(SAFE), SANDBOX_LOST, REPORT_ANSWER] },
+      true,
+    ],
+  ] as const)(
+    "goes on to the report when the sandbox fails %s",
+    async (_case, options, executed) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect([
+        world.settled.at(-1),
+        world.statuses.map((status) => status.to),
+      ]).toEqual([
+        {
+          executed,
+          stopReason: "VM を使えなくなったので、コードを動かすのをやめました",
+        },
+        ["reported"],
+      ]);
+    },
+  );
+
+  test("fails when the agent runs out of money while it runs the code", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed(SAFE),
+        { ...SANDBOX_LOST, kind: "budget_exceeded" },
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("budget_exceeded");
   });
 
   test("goes on to the report when the setup fails", async () => {

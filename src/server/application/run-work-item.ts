@@ -141,7 +141,10 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
-import { toAgentMessage } from "@/server/domain/input-request";
+import {
+  type InputRequest,
+  toAgentMessage,
+} from "@/server/domain/input-request";
 import {
   finishedPreparing,
   isParkableStop,
@@ -1008,23 +1011,38 @@ async function askForWork(context: RunContext): Promise<void> {
   );
 }
 
+// 続きの実行のエージェントに、まだ渡していない止まり。古い順。
+// セッションが始まる前に止まった続きは、エージェントに何も渡していない。その続きが受けた止まりの理由と補足は、次の続きが渡す。
+// 段階では見分けない。エージェントを起こす前に、実装の段階へ移すためである。
+function undeliveredStops(
+  deps: RunWorkItemDeps,
+  runId: string,
+): readonly InputRequest[] {
+  const stop = deps.inputRequests.findByContinuationRunId(runId);
+  if (stop === undefined) return [];
+  return deps.runs.findById(stop.runId)?.sessionId === null
+    ? [...undeliveredStops(deps, stop.runId), stop]
+    : [stop];
+}
+
 // 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
 // 通らなかった検証の出力は、止まった実行が失敗の詳細に残している。
 async function continuationTask(context: RunContext): Promise<string> {
   const { deps, run, item } = context;
-  const stop = deps.inputRequests.findByContinuationRunId(run.id);
+  const [stop, ...later] = undeliveredStops(deps, run.id);
   if (stop === undefined) {
     throw new RunFailure(
       "agent_error",
       "the stop that the run continues is gone",
     );
   }
+  const notes = [stop, ...later].flatMap(({ note }) => note ?? []);
   const failedCheck = stop.facts?.failedCheck ?? null;
   return continuationPrompt(
     item,
     {
       failureKind: stop.failureKind,
-      note: stop.note,
+      note: notes.length === 0 ? null : notes.join("\n\n"),
       failedCheck:
         failedCheck === null
           ? null
@@ -1374,7 +1392,7 @@ function cancelForTakenPullRequest(deps: RunWorkItemDeps, run: Run): void {
 }
 
 // 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。
-// 入力待ちにするのは、実装のタスク(初期設定と調査と修正の実行は除く)が、作業の段階で止まったときと、PR の段階で VM が使えなくなったときだけ(`isParkableStop`)。
+// 入力待ちにするのは、実装のタスク(初期設定と調査と修正の実行は除く)が、作業の段階で止まったときと、PR の段階か続きの準備で VM が使えなくなったときと、前の作業を続ける準備が通らなかったときだけ(`isParkableStop`)。
 // `run` は流れを始めた時の行で、段階が古い。止まったときの行とタスクを読み直して決める。
 // タスクが進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
 // 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。
@@ -1395,7 +1413,11 @@ async function park(
     // 入力待ちで止めてよいかは、流れの性質で、工程の組み立てではないので、パターンでなく流れを読む。
     flowOf(item.kind) !== "implementation" ||
     isRevision(current) ||
-    !isParkableStop(failure.kind, current.phase)
+    !isParkableStop(
+      failure.kind,
+      current.phase,
+      deps.inputRequests.findByContinuationRunId(run.id) !== undefined,
+    )
   ) {
     return false;
   }
