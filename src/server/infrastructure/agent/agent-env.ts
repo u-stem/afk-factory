@@ -129,6 +129,19 @@ export const AGENT_CACHE_ENV: Readonly<Record<string, string>> = {
   FORCE_PROMPT_CACHING_5M: "1",
 };
 
+/**
+ * エージェント(claude)に、利用状況とエラーの報告を Anthropic へ送らせない環境変数。
+ *
+ * 利用者が自分の設定で止めていても、エージェントは利用者の設定を読まないので、ここで渡す。
+ * まとめて止める `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` は、版の自動の更新まで止めるので、使わない。
+ * ファクトリーに送らせる記録(`agentTelemetryEnv`)は、これを渡しても届く。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation と recording と点検のコマンドにも渡すため。
+ */
+export const AGENT_REPORTS_OFF_ENV: Readonly<Record<string, string>> = {
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+};
+
 // エージェントのシェル。どの Mac にもあるものを使い、利用者が入れた版に頼らない。
 // macOS の `/bin/bash` は 3.2 で、claude が古すぎるとみなし、込み入ったコマンドの実行を断るので、使わない。
 const AGENT_SHELL = "/bin/zsh";

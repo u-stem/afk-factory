@@ -19,6 +19,7 @@ import {
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
   AGENT_CACHE_ENV,
+  AGENT_REPORTS_OFF_ENV,
   agentEnv,
 } from "@/server/infrastructure/agent/agent-env";
 import { readAssistantLine } from "@/server/infrastructure/agent/assistant-stream";
@@ -141,6 +142,7 @@ function spawnAssistant(options: RunnerOptions, request: AssistantRequest) {
   const env = {
     ...agentEnv({ ...options, disableGitHooks: true }),
     ...AGENT_CACHE_ENV,
+    ...AGENT_REPORTS_OFF_ENV,
     ...ASSISTANT_ENV,
   };
   const command = Bun.which(options.command, {
