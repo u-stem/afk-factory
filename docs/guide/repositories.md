@@ -106,7 +106,26 @@
   - リポジトリが求めるバージョンは、先に `mise install` でインストールしておきます
 - 検証にサーバーが必要なときは、同じコマンドの中で起動して止めます
 - 検証に DB のコンテナが必要なときは、`requires` と `services` を書きます
-  - 書き方と必要なものは、afktory の `docs/reference/repositories.md` にあります
+  - 書き方は、afktory の `docs/reference/repositories.md` にあります
+  - 先に、下の [準備](#docker-を使う準備) をします
+
+## Docker を使う準備
+
+`requires` に `docker` を書いたリポジトリの作業には、Docker Sandboxes（`sbx`）が必要です。
+足りないものがある間、そのタスクは始まらず、足りないものが理由に出ます。
+
+1. 端末で、Docker Sandboxes をインストールします
+
+   ```bash
+   brew trust docker/tap
+   brew install docker/tap/sbx
+   ```
+
+2. `sbx login` で、Docker にログインします
+3. 空のフォルダで `sbx run claude` を実行し、`/login` で Claude にログインします
+   - 終えたら、`sbx ls` に出る VM を、`sbx rm` で消します
+
+準備を終えると、待っていたタスクが、ひとりでに始まります。
 
 ## 登録した行に理由が出たとき
 

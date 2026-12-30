@@ -57,6 +57,8 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
   docker_busy: "VM が空くのを待っています",
+  docker_not_ready: "Docker Sandboxes の準備ができていません",
+  docker_login_missing: "VM で使う Claude にログインしていません",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

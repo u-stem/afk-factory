@@ -2,6 +2,7 @@ import {
   isSameRepository,
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
+import type { DockerProblem } from "@/server/domain/start-blocker";
 
 /** 実行が読む PR か、書く PR。リポジトリと番号で見分ける。 */
 export type PullRequestRef = {
@@ -45,11 +46,16 @@ export type PlacementCandidate = Omit<
  * - `repository_busy`: 同じリポジトリで、PR を書く実行が上限(`parallelWrites`)に達している
  * - `pull_request_busy`: 同じ PR を、書く実行が別の実行と取り合っている(書く実行どうしか、レビューと書く実行)
  * - `docker_busy`: VM を使う実行が上限(`parallelDockerRuns`)に達している
+ * - `docker_not_ready`、`docker_login_missing`: VM を使う実行なのに、VM を使う準備が足りない(`DockerProblem`)
  *
  * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
  */
 export type PlacementBlock =
-  "worktree_in_use" | "repository_busy" | "pull_request_busy" | "docker_busy";
+  | "worktree_in_use"
+  | "repository_busy"
+  | "pull_request_busy"
+  | "docker_busy"
+  | DockerProblem;
 
 // 2つの PR が同じか。リポジトリは GitHub の ID、なければ名前で見分ける。
 function samePullRequest(a: PullRequestRef, b: PullRequestRef): boolean {
@@ -68,6 +74,7 @@ function overlaps(
  * 枠が空いていても、実行を始められない理由を答える。枠の数は見ない。
  *
  * 次の順に確かめる。
+ * - VM を使う実行は、VM を使う準備が足りているか(人が直すまで、待っても始まらないため、先に言う)
  * - 同じ worktree の持ち主の実行が、枠を使っていないか(同じ worktree を2つの流れで触らないため)
  * - 同じ PR を、書く実行が別の実行と重ならないか
  *   - 書く実行どうしは、同じ PR を2つの実行で直さないため
@@ -78,6 +85,7 @@ function overlaps(
  *
  * @param input `candidate` は始めようとする実行。`occupied` は枠を使っている実行。
  *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。
+ *   `dockerProblem` は、VM を使う準備の不足。足りていれば null。
  * @returns 始められない理由。始められれば undefined。
  */
 export function placementBlock(input: {
@@ -85,8 +93,10 @@ export function placementBlock(input: {
   readonly occupied: readonly OccupyingRun[];
   readonly writeLimit: number;
   readonly dockerLimit: number;
+  readonly dockerProblem: DockerProblem | null;
 }): PlacementBlock | undefined {
-  const { candidate, occupied, writeLimit, dockerLimit } = input;
+  const { candidate, occupied, writeLimit, dockerLimit, dockerProblem } = input;
+  if (candidate.usesDocker && dockerProblem !== null) return dockerProblem;
   if (
     candidate.workTreeOwnerId !== null &&
     occupied.some((run) => run.workTreeOwnerId === candidate.workTreeOwnerId)

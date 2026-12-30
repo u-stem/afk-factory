@@ -10,6 +10,7 @@ import {
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
+import type { DockerProblem } from "@/server/domain/start-blocker";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 type World = {
@@ -25,6 +26,8 @@ type World = {
   readonly pullRequests?: Readonly<Record<string, PullRequestTarget>>;
   /** VM を使う実行。`<リポジトリ> <作業のフォルダを持つ実行の ID>` の形。 */
   docker?: readonly string[];
+  /** VM を使う準備の不足。 */
+  readonly dockerProblem?: DockerProblem;
 };
 
 function reads(world: World) {
@@ -52,6 +55,7 @@ function reads(world: World) {
     },
     usesDocker: (repository: string, ownerId: string | null) =>
       world.docker?.includes(`${repository} ${ownerId}`) === true,
+    dockerProblem: () => world.dockerProblem ?? null,
   };
 }
 
@@ -303,6 +307,20 @@ describe("occupancyWaitOfFix", () => {
       );
 
     expect([waitUnder(1), waitUnder(2)]).toEqual(["docker_busy", undefined]);
+  });
+
+  test("waits for the preparation of Docker", () => {
+    expect(
+      occupancyWaitOfFix(
+        reads({
+          kinds: { "item-1": "feature" },
+          docker: ["acme/web run-1"],
+          dockerProblem: "docker_not_ready",
+        }),
+        ORIGIN,
+        { parallelWrites: 1, parallelDockerRuns: 1 },
+      ),
+    ).toBe("docker_not_ready");
   });
 
   test("waits for nothing while no run takes a slot", () => {

@@ -12,7 +12,10 @@ import type {
   OccupyingRun,
   PlacementCandidate,
 } from "@/server/domain/run-occupancy";
-import type { OverlapBlock } from "@/server/domain/start-blocker";
+import type {
+  DockerProblem,
+  PlacementWait,
+} from "@/server/domain/start-blocker";
 import { type WorkItem, writesPullRequest } from "@/server/domain/work-item";
 
 /** タスクの種別だけを読む口。`WorkItemRepository` が満たす。 */
@@ -71,6 +74,12 @@ type PlacementSources = {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   /** 実行を閉じ込める VM を使うかの答え方(`createDockerUse`)。 */
   readonly usesDocker: DockerUse;
+};
+
+/** 実行を今始めるとしたら何を待つかを、決めるのに要るもの。 */
+type FixWaitSources = Parameters<typeof listOccupyingRuns>[0] & {
+  /** VM を使う準備の不足。足りていれば null。 */
+  readonly dockerProblem: () => DockerProblem | null;
 };
 
 /**
@@ -180,15 +189,16 @@ export function listOccupyingRuns(
  * @returns 着手の確かめが付けるのと同じ印。重ならなければ undefined。
  */
 export function occupancyWaitOfFix(
-  deps: Parameters<typeof listOccupyingRuns>[0],
+  deps: FixWaitSources,
   origin: Run,
   limits: Pick<FactorySettings, "parallelWrites" | "parallelDockerRuns">,
-): OverlapBlock | undefined {
+): PlacementWait | undefined {
   return occupancyWaitOf({
     candidate: describeRun(deps, origin),
     occupied: listOccupyingRuns(deps),
     writeLimit: limits.parallelWrites,
     dockerLimit: limits.parallelDockerRuns,
+    dockerProblem: deps.dockerProblem(),
     blockedPullRequests: [],
   });
 }

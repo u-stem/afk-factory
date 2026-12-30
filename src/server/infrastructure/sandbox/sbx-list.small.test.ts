@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   parseSandboxList,
+  parseSecretList,
   parseTemplateList,
 } from "@/server/infrastructure/sandbox/sbx-list";
 
@@ -73,5 +74,35 @@ describe("parseTemplateList", () => {
 
   test("refuses what is not JSON", () => {
     expect(parseTemplateList("No templates found")).toBeUndefined();
+  });
+});
+
+describe("parseSecretList", () => {
+  const entry = (name: string, scope = "global") => ({
+    scope,
+    type: "service",
+    name,
+    secret: "****",
+  });
+  const listOf = (secrets: readonly unknown[]) => JSON.stringify({ secrets });
+
+  test("reads the names of the logins", () => {
+    expect(parseSecretList(listOf([entry("anthropic")]))).toEqual([
+      "anthropic",
+    ]);
+  });
+
+  test("leaves out a login that only one sandbox can use", () => {
+    expect(parseSecretList(listOf([entry("anthropic", "afk-1")]))).toEqual([]);
+  });
+
+  test("refuses the whole list when one entry has another shape", () => {
+    expect(
+      parseSecretList(listOf([entry("anthropic"), { type: "service" }])),
+    ).toBeUndefined();
+  });
+
+  test("refuses what is not JSON", () => {
+    expect(parseSecretList("No secrets found")).toBeUndefined();
   });
 });

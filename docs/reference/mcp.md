@@ -260,6 +260,11 @@ Claude に、消す操作として伝わります。
     - 先に進んでいる初期設定（`setup_in_progress`）
   - 相手の実行が終わると、ひとりでに外れます
     - どれも、人が直すものではありません
+- Docker を使うタスクで、VM を使う準備が足りないと、`startBlocker` に次の名前が入ります
+  - `docker_not_ready` は、`sbx` が入っていないか、Docker にログインしていないときです
+  - `docker_login_missing` は、VM で使う Claude にログインしていないときです
+  - 人が Mac の端末で直すまで、外れません
+  - 直し方は、[リポジトリの準備](../guide/repositories.md) の「Docker を使う準備」にあります
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります
 - 入力待ちのタスクの状態は、`awaiting_input` で返ります
   - まだ答えていない入力待ちの数は、`get_factory_status` の `awaitingInputCount` で読めます

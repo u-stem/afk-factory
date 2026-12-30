@@ -1437,9 +1437,22 @@ describe("stallReasonText", () => {
   test.each([
     ["repository_busy", "同じリポジトリの作業が終わるのを待っています"],
     ["pull_request_busy", "この PR の別の作業が終わるのを待っています"],
+    ["docker_busy", "VM が空くのを待っています"],
   ] as const)("tells the wait for another run: %s", (startBlocker, text) => {
     expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(text);
   });
+
+  test.each([
+    ["docker_not_ready", "Docker Sandboxes の準備ができていません"],
+    ["docker_login_missing", "VM で使う Claude にログインしていません"],
+  ] as const)(
+    "tells what a run that uses Docker lacks: %s",
+    (startBlocker, text) => {
+      expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(
+        text,
+      );
+    },
+  );
 
   test.each(["paused", "awaiting_input"] as const)(
     "tells the wait for another run before the stop of an item that is %s",
@@ -1746,6 +1759,9 @@ describe("revisionStateOf", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["docker_busy", "waiting_docker"],
+    ["docker_not_ready", "waiting_docker_setup"],
+    ["docker_login_missing", "waiting_docker_login"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -1880,6 +1896,9 @@ describe("changeRequestWaitText", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["docker_busy", "waiting_docker"],
+    ["docker_not_ready", "waiting_docker_setup"],
+    ["docker_login_missing", "waiting_docker_login"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(

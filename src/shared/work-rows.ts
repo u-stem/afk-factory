@@ -164,7 +164,7 @@ function attachedByOrigin<T extends WorkListItem>(
   return attached;
 }
 
-// 人が設定か編集で直すまで、始まらない理由。画面の行が、次にすること(「設定を直す」「編集する」)を出すものである。
+// 人が直すまで、始まらない理由。設定か編集で直すものは、画面の行が、次にすること(「設定を直す」「編集する」)を出す。
 const FIXED_BY_PERSON: ReadonlySet<StartBlocker> = new Set<StartBlocker>([
   "no_product",
   "no_repository",
@@ -178,6 +178,8 @@ const FIXED_BY_PERSON: ReadonlySet<StartBlocker> = new Set<StartBlocker>([
   "owner_outside",
   "no_push",
   "archived",
+  "docker_not_ready",
+  "docker_login_missing",
 ]);
 
 // 人が直すまで始まらない、着手待ちのレビューか監査か。元のタスクの行に入れると、直すことが見えなくなる。

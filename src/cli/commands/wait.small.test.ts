@@ -948,6 +948,8 @@ describe("afktory wait --for checkable", () => {
     repository_busy: 3,
     pull_request_busy: 3,
     docker_busy: 3,
+    docker_not_ready: 6,
+    docker_login_missing: 6,
     not_found: 6,
     owner_outside: 6,
     no_push: 6,

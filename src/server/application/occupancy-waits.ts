@@ -8,8 +8,9 @@ import {
   type PullRequestRef,
 } from "@/server/domain/run-occupancy";
 import {
-  isOverlapBlock,
-  type OverlapBlock,
+  type DockerProblem,
+  isPlacementWait,
+  type PlacementWait,
 } from "@/server/domain/start-blocker";
 
 /**
@@ -32,7 +33,7 @@ export type PlacedWork = {
  *
  * @param block 始められない理由。
  */
-export function waitOf(block: PlacementBlock): OverlapBlock {
+export function waitOf(block: PlacementBlock): PlacementWait {
   return block === "worktree_in_use" ? "repository_busy" : block;
 }
 
@@ -93,7 +94,7 @@ export function applyOccupancyMarks(
       continue;
     }
     kept.delete(workItemId);
-    if (isOverlapBlock(blocks.reasonOf(workItemId))) {
+    if (isPlacementWait(blocks.reasonOf(workItemId))) {
       blocks.clearWait(workItemId);
     }
   }
@@ -114,7 +115,7 @@ export function dropStaleOccupancyMarks(
   kept: ReadonlySet<string>,
 ): void {
   for (const { workItemId, reason } of blocks.list()) {
-    if (isOverlapBlock(reason) && !kept.has(workItemId)) {
+    if (isPlacementWait(reason) && !kept.has(workItemId)) {
       blocks.clearWait(workItemId);
     }
   }
@@ -128,7 +129,7 @@ export function dropStaleOccupancyMarks(
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
  * @param input `candidate` はタスクの材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
- *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。`dockerProblem` は、VM を使う準備の不足。足りていれば null。
  * @returns 付ける印。待たなければ undefined。
  */
 export function occupancyWaitOf(input: {
@@ -136,8 +137,9 @@ export function occupancyWaitOf(input: {
   readonly occupied: readonly OccupyingRun[];
   readonly writeLimit: number;
   readonly dockerLimit: number;
+  readonly dockerProblem: DockerProblem | null;
   readonly blockedPullRequests: readonly PullRequestRef[];
-}): OverlapBlock | undefined {
+}): PlacementWait | undefined {
   const block =
     placementBlock(input) ??
     (heldByBlockedWork(input.candidate, input.blockedPullRequests)

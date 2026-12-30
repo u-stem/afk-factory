@@ -25,6 +25,7 @@ import {
   resolveSbxCommand,
   sandboxExecArgv,
 } from "@/server/infrastructure/sandbox/sbx-command";
+import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
@@ -35,8 +36,8 @@ const COMMAND_TIMEOUT_MS = 120_000;
 // シェルが、コマンドを見つけられないときの終了コード。
 const EXIT_SBX_MISSING = 127;
 
-const command = resolveSbxCommand(process.env, existsSync);
-if (command === undefined) {
+const command = resolveSbxCommand(process.env);
+if (command === undefined || !existsSync(command)) {
   console.error("sbx is not installed");
   process.exit(EXIT_SBX_MISSING);
 }
@@ -45,6 +46,7 @@ const registry = createProcessRegistry();
 const sandbox = createSbxSandbox({ command, env: process.env, registry });
 // 後始末は、シグナルで `registry` のコマンドを止めた後にも流すので、`registry` を渡さない。
 const cleaner = createSbxSandbox({ command, env: process.env });
+const readiness = createSbxReadiness({ command, env: process.env, registry });
 const name = `afk-contract-${crypto.randomUUID().slice(0, 8)}`;
 const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
 const work = join(folder, "work");
@@ -193,6 +195,12 @@ async function checkClosed(when: string): Promise<void> {
 }
 
 async function checkAll(): Promise<void> {
+  // Claude にログインしていない Mac では `docker_login_missing` になる。どちらでも、2つの一覧の形は読めている。
+  await check(
+    "reads whether the logins are there",
+    async () => (await readiness.read()) !== "docker_not_ready",
+    true,
+  );
   await check(
     "makes a sandbox",
     () =>

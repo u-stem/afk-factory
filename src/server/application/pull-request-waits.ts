@@ -53,10 +53,10 @@ import {
 } from "@/server/domain/pull-request-wait";
 import { latestImplementationRun } from "@/server/domain/run";
 import {
-  isOverlapBlock,
-  type OverlapBlock,
+  isPlacementWait,
+  type PlacementWait,
+  type StartBlocker,
 } from "@/server/domain/start-blocker";
-import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
 /** 待ちを決めるのに使う、PR のタスクの値。 */
@@ -209,7 +209,7 @@ export function createPullRequestWaits(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
-  readonly overlapOf: (origin: Run) => OverlapBlock | undefined;
+  readonly overlapOf: (origin: Run) => PlacementWait | undefined;
   /** PR の、まだ片づいていない CI の失敗を読む。 */
   readonly ciRepair: CurrentCiRepair;
   readonly clock: Clock;
@@ -414,7 +414,7 @@ export function createPullRequestWaits(deps: {
     workItemId: string,
   ): PullRequestWaitCause | undefined => {
     const mark = deps.blocks.reasonOf(workItemId);
-    return isOverlapBlock(mark) ? mark : undefined;
+    return isPlacementWait(mark) ? mark : undefined;
   };
 
   const requestWaitOf: PullRequestWaits["requestWaitOf"] = (

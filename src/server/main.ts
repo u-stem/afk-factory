@@ -72,6 +72,7 @@ import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-it
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteScheduledCheck } from "@/server/application/delete-scheduled-check";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createDockerCheck } from "@/server/application/docker-check";
 import { createDockerUse } from "@/server/application/docker-use";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -468,6 +469,7 @@ import {
 import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
 import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
+import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
@@ -1369,6 +1371,7 @@ function repositoryRegistered() {
 function runSettled() {
   // 終わった実行は、ログインが切れて終わったかもしれない。次の確かめで、ログインを聞き直す。
   factoryStatus.forgetLogin();
+  dockerCheck.forget();
   if (stopped) return;
   watchCleanUp();
   sandboxesWatcher.request();
@@ -1401,8 +1404,8 @@ const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   github: githubRepositories,
 });
-// VM の中へ入る口。`sbx` が入っていなければ undefined で、VM の中では何も動かせない。
-const sbxCommand = resolveSbxCommand(process.env, existsSync);
+// VM の中へ入る口。VM を使わないサーバー(見本など)では undefined で、VM の中では何も動かせない。
+const sbxCommand = resolveSbxCommand(process.env);
 const sandboxEntry =
   sbxCommand === undefined
     ? undefined
@@ -1439,7 +1442,7 @@ const sandboxes = sandboxEntry && {
   records: sandboxRecords,
   turn: createKeyedLock(),
 };
-// 実行を閉じ込める VM を開く。`sbx` が入っていなければ undefined で、Docker を使うリポジトリの実行は失敗する。
+// 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined で、Docker を使うリポジトリの実行は失敗する。
 const openSandbox =
   sandboxEntry &&
   sandboxes &&
@@ -1701,6 +1704,11 @@ const usesDocker = createDockerUse({
   configs: repositoryConfigs,
   records: sandboxRecords,
 });
+// VM を使う準備ができているか。着手の確かめが確かめ直し、PR の待ちの答えが、最後の答えを読む。
+const dockerCheck = createDockerCheck({
+  readiness: createSbxReadiness(sandboxEntry && { ...sandboxEntry, registry }),
+  clock: systemClock,
+});
 // 拡張リポジトリの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 // 拡張を読むときは、作業するリポジトリの拡張と同じに、このサーバー自身の MCP の入口を指すサーバーを捨てる。
 const productExtensionChecks = createProductExtensionChecks({
@@ -1764,6 +1772,7 @@ const startNextWorkItem = createStartNextWorkItem({
   products: productRepository,
   pullRequests: pullRequestIntakeStore,
   usesDocker,
+  docker: dockerCheck,
   status: factoryStatus,
   git,
   ghLogin,
@@ -2203,6 +2212,7 @@ const pullRequestWaits = createPullRequestWaits({
         workItems: repository,
         pullRequests: pullRequestIntakeStore,
         usesDocker,
+        dockerProblem: () => dockerCheck.problem(),
       },
       origin,
       settingsRepository.get(),
@@ -3641,7 +3651,7 @@ const watchCleanUp = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 実行を閉じ込めた VM のうち、要らなくなったものを止めるか消す。`sbx` が入っていなければ、VM もないので、何もしない。
+// 実行を閉じ込めた VM のうち、要らなくなったものを止めるか消す。VM を使わないサーバーでは、何もしない。
 // 実行の終わりは、流れの外(中止、PR のマージなど)にもあるので、間隔でも流す。控えがなければ、`sbx` を呼ばずに終わる。
 const tendSandboxes =
   sandboxes === undefined

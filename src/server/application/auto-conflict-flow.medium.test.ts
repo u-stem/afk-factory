@@ -282,6 +282,7 @@ function build(settings: { autoRun: boolean }) {
     products: { list: () => [], findById: () => undefined },
     pullRequests: { findByWorkItem: () => undefined },
     usesDocker: () => false,
+    docker: { refresh: async () => undefined, problem: () => null },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,

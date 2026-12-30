@@ -8,33 +8,27 @@ import {
 } from "@/server/infrastructure/sandbox/sbx-command";
 
 describe("resolveSbxCommand", () => {
-  test("finds the one of Homebrew", () => {
-    const found = resolveSbxCommand({}, (path) => path.startsWith("/opt/"));
-
-    expect(found).toBe("/opt/homebrew/bin/sbx");
-  });
-
-  test("is undefined when it is not installed", () => {
-    expect(resolveSbxCommand({}, () => false)).toBeUndefined();
+  test("takes the one of Homebrew", () => {
+    expect(resolveSbxCommand({})).toBe("/opt/homebrew/bin/sbx");
   });
 
   test("takes the given one first", () => {
     const env = { [SBX_PATH_VARIABLE]: "/fake/sbx" };
 
-    expect(resolveSbxCommand(env, () => true)).toBe("/fake/sbx");
+    expect(resolveSbxCommand(env)).toBe("/fake/sbx");
   });
 
   test("reads an empty path as not given", () => {
     const env = { [SBX_PATH_VARIABLE]: "" };
 
-    expect(resolveSbxCommand(env, () => false)).toBeUndefined();
+    expect(resolveSbxCommand(env)).toBe("/opt/homebrew/bin/sbx");
   });
 
   // 見本の画面に、利用者の VM を出さないため。
-  test("does not look for the real one on a server with a fixed version", () => {
+  test("does not take the real one on a server with a fixed version", () => {
     const env = { [VERSION_OVERRIDE_VARIABLE]: "0.2.0" };
 
-    expect(resolveSbxCommand(env, () => true)).toBeUndefined();
+    expect(resolveSbxCommand(env)).toBeUndefined();
   });
 });
 

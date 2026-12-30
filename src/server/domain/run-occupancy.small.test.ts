@@ -41,6 +41,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [occupying()],
       }),
@@ -52,6 +53,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -63,6 +65,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 8 } })],
       }),
@@ -74,6 +77,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ repository: API }),
         occupied: [occupying()],
       }),
@@ -85,6 +89,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ writes: false }),
         occupied: [occupying()],
       }),
@@ -96,6 +101,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [occupying({ writes: false })],
       }),
@@ -107,6 +113,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "Acme/Web" },
         }),
@@ -120,6 +127,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "acme/storefront" },
         }),
@@ -133,6 +141,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           repository: { githubId: "R_other", fullName: "acme/web" },
         }),
@@ -146,6 +155,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           repository: { githubId: null, fullName: "ACME/web" },
         }),
@@ -159,6 +169,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [occupying({ repository: null })],
       }),
@@ -170,6 +181,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ repository: null }),
         occupied: [occupying({ repository: API })],
       }),
@@ -181,6 +193,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ writes: false, repository: null }),
         occupied: [occupying({ repository: null })],
       }),
@@ -192,6 +205,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -211,6 +225,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           repository: API,
           pullRequest: { repository: WEB, number: 7 },
@@ -230,6 +245,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -244,6 +260,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -258,6 +275,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ repository: API }),
         occupied: [
           occupying({
@@ -274,6 +292,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -293,6 +312,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({
           writes: false,
           workTreeOwnerId: "run-1",
@@ -307,6 +327,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ writes: false, workTreeOwnerId: null }),
         occupied: [occupying()],
       }),
@@ -318,6 +339,7 @@ describe("placementBlock", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ workTreeOwnerId: "run-1" }),
         occupied: [occupying()],
       }),
@@ -331,6 +353,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 8 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -342,6 +365,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -356,6 +380,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -379,6 +404,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -397,6 +423,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -408,6 +435,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [
           occupying({ pullRequest: { repository: WEB, number: 7 } }),
@@ -426,6 +454,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [
           occupying({
@@ -442,6 +471,7 @@ describe("placementBlock with two writers per repository", () => {
       placementBlock({
         writeLimit: 2,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ workTreeOwnerId: "run-1" }),
         occupied: [occupying()],
       }),
@@ -461,6 +491,7 @@ describe("placementBlock of runs that use Docker", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit,
+        dockerProblem: null,
         candidate: candidate(apart),
         occupied: [occupying({ usesDocker })],
       }),
@@ -472,8 +503,34 @@ describe("placementBlock of runs that use Docker", () => {
       placementBlock({
         writeLimit: 1,
         dockerLimit: 1,
+        dockerProblem: null,
         candidate: candidate({ repository: API }),
         occupied: [occupying({ usesDocker: true })],
+      }),
+    ).toBeUndefined();
+  });
+
+  // 人が直すまで始まらないので、ひとりでに解ける待ちより先に言う。
+  test("tells the missing preparation before the other blocks", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit: 1,
+        dockerProblem: "docker_not_ready",
+        candidate: candidate({ usesDocker: true }),
+        occupied: [occupying({ usesDocker: true })],
+      }),
+    ).toBe("docker_not_ready");
+  });
+
+  test("does not ask a run without Docker for the preparation", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit: 1,
+        dockerProblem: "docker_not_ready",
+        candidate: candidate(),
+        occupied: [],
       }),
     ).toBeUndefined();
   });

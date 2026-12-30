@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import type { DockerCheck } from "@/server/application/docker-check";
 import type { DockerUse } from "@/server/application/docker-use";
 import {
   extensionStartOf,
@@ -189,6 +190,8 @@ type StartNextDeps = {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   /** 実行を閉じ込める VM を使うかの答え方。重なりを決めるときに使う。 */
   readonly usesDocker: DockerUse;
+  /** VM を使う準備の確かめ。VM を使う作業があるときだけ、確かめ直す。 */
+  readonly docker: Pick<DockerCheck, "refresh" | "problem">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
@@ -379,6 +382,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
+ * VM を使う準備が足りないときも、VM を使う実行を始めない(`docker_not_ready`、`docker_login_missing`)。確かめるのは、VM を使う作業があるときだけである。
  * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
@@ -495,6 +499,11 @@ async function decideNext(
   if (listOccupiedRuns(deps).length === 0 && deps.update.reserveAutomatic()) {
     return { idle: "held" };
   }
+  // 準備の不足で始められない作業は、人が頼んだ作業に数えない。自動進行が切れていると、その回は、下の確かめまで進まない。
+  // 先に確かめ直さないと、人が準備を終えても、始まらないままになる。
+  if (deps.docker.problem() !== null && dockerAsked(deps, memory)) {
+    await deps.docker.refresh();
+  }
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
   const works = readyHumanWork(deps, memory, paused, settings);
@@ -555,6 +564,10 @@ async function startRound(
   // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、使ってはいけないこと、取り込めないこと、中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
+  // 設定のファイルを読んだ後に確かめる。VM を使うかは、設定で決まるため。
+  if (dockerAsked(deps, memory) || dockerToStart(deps)) {
+    await deps.docker.refresh();
+  }
   const now = deps.clock.now();
   const rateLimit = deps.status.lastRateLimit();
   const usage = usageStopOf(stops());
@@ -712,6 +725,7 @@ async function startFromCandidates(
       occupied,
       writeLimit: settings.parallelWrites,
       dockerLimit: settings.parallelDockerRuns,
+      dockerProblem: deps.docker.problem(),
       blockedPullRequests: heldPullRequests,
     });
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
@@ -1115,6 +1129,7 @@ function placeWork(
       occupied,
       writeLimit: settings.parallelWrites,
       dockerLimit: settings.parallelDockerRuns,
+      dockerProblem: deps.docker.problem(),
     }),
   };
 }
@@ -1163,6 +1178,22 @@ function readyHumanWork(
   ];
   applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
   return works;
+}
+
+// 再開、入力待ちの続き、修正依頼のどれかが、VM を使うか。
+function dockerAsked(deps: StartNextDeps, memory: Memory): boolean {
+  const paused = livePausedRuns(deps);
+  return readyHumanWork(deps, memory, paused, deps.settings.get()).some(
+    (work) => work.placement.usesDocker,
+  );
+}
+
+// 着手待ちのタスクのどれかが、VM を使うか。
+function dockerToStart(deps: StartNextDeps): boolean {
+  return readyCandidates(deps).some(
+    (ready) =>
+      ready.status === "todo" && deps.usesDocker(ready.repository, null),
+  );
 }
 
 // 今始められる再開、入力待ちの続き、修正依頼を、書く直前に読み直す。
