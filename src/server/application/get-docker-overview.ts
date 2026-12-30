@@ -71,7 +71,8 @@ export function createGetDockerOverview(deps: {
     const run = deps.runs.findById(ownerId);
     const item = run && deps.workItems.findById(run.workItemId);
     if (item === undefined) return [];
-    const working = item.status === "running";
+    const working = () =>
+      deps.workItems.findById(item.id)?.status === "running";
     const status = await readRunSandboxStatus(reads, ownerId, working);
     if (status === null) return [];
     const sandbox = status === "unreadable" ? null : status;
