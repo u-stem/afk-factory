@@ -65,6 +65,30 @@ function setUp(
 }
 
 describe("createUpdateFactorySettings", () => {
+  test("refuses a signature with a co-author line that GitHub cannot read", () => {
+    const { update, saved } = setUp();
+
+    const result = update({ commitSignature: "Co-Authored-By: A a@b.example" });
+
+    expect({ result, saved }).toEqual({
+      result: {
+        ok: false,
+        errors: [{ field: "commitSignature", code: "malformed_co_author" }],
+      },
+      saved: [],
+    });
+  });
+
+  test("changes another setting while the stored signature has such a line", () => {
+    const { update, saved } = setUp(false, {
+      commitSignature: "Co-Authored-By: A a@b.example",
+    });
+
+    update({ budgetUsd: 20 });
+
+    expect(saved).toEqual([{ budgetUsd: 20 }]);
+  });
+
   test.each<SettingChangeEntry>(["api", "mcp"])(
     "saves the changes with the entry that it was made for (%s)",
     (entry) => {

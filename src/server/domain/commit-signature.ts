@@ -48,6 +48,8 @@ export type CommitSignatureFieldError = { readonly field: string } & (
   | { readonly code: "unusable_character" }
   /** Issue を閉じる語に、Issue の参照が続いている。 */
   | { readonly code: "closing_reference" }
+  /** `Co-Authored-By` の行が、「名前 <メールアドレス>」の形でない。 */
+  | { readonly code: "malformed_co_author" }
 );
 
 function unifyLineBreaks(text: string): string {
@@ -122,6 +124,27 @@ export function checkCommitSignature(
     errors.push({ field, code: "closing_reference" });
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
+}
+
+// 共著者の行。鍵の大文字と小文字は、git も GitHub も区別しない。
+const CO_AUTHOR_LINE = /^co-authored-by\s*:(.*)$/i;
+
+// 共著者の値の形。「名前 <メールアドレス>」である。
+const CO_AUTHOR_VALUE = /^[^<>\s][^<>]*\s<[^<>\s@]+@[^<>\s@]+>$/;
+
+/**
+ * 署名に、GitHub が共著者として読めない `Co-Authored-By` の行があるかを答える。
+ *
+ * 保存するときだけ確かめ、`checkCommitSignature` には入れない。`checkCommitSignature` は、保存済みの設定を読むときも使うため。
+ * この決まりの前に保存した署名で、設定を読む操作が止まらないようにする。
+ *
+ * @param signature 整えた署名。
+ */
+export function hasMalformedCoAuthor(signature: string): boolean {
+  return signature.split("\n").some((line) => {
+    const value = CO_AUTHOR_LINE.exec(line.trim())?.[1];
+    return value !== undefined && !CO_AUTHOR_VALUE.test(value.trim());
+  });
 }
 
 // NFC に揃えるのは、macOS の git が、`-m` で受けた文の、濁点が分かれた文字(NFD)を、合成済みの文字に直すため。

@@ -2968,6 +2968,11 @@ describe("assembled factory API", () => {
     ["too many lines", "a\n".repeat(11), { code: "too_many_lines", max: 10 }],
     ["a tab", "a\tb", { code: "unusable_character" }],
     ["a closing word", "fixes GH-12", { code: "closing_reference" }],
+    [
+      "a co-author without brackets",
+      "Co-Authored-By: A a@b.example",
+      { code: "malformed_co_author" },
+    ],
     ["not a string", 1, { code: "invalid_value" }],
   ])(
     "refuses to save a commit signature that breaks the rules (%s)",

@@ -444,6 +444,20 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(repository.get().commitSignature).toBe(UNRECORDED_COMMIT_TRAILER);
   });
 
+  // この決まりは、後から足した。読むときに断ると、前に保存した環境で、設定を読む操作がすべて止まる。
+  test("reads a signature whose co-author line cannot be saved any more", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, commit_signature) VALUES (1, 0, 60, 10, 80, 3, 'Co-Authored-By: A a@b.example')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().commitSignature).toBe(
+      "Co-Authored-By: A a@b.example",
+    );
+  });
+
   test("throws for a row with a commit signature that breaks the rules", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, commit_signature) VALUES (1, 0, 60, 10, 80, 3, 'Fixes #12')`,
