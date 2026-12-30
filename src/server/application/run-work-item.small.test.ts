@@ -10077,8 +10077,8 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    describe("after a continuation that stopped while it prepared", () => {
-      // 準備で止まった続きの実行 run-b。その前の止まり(`STOP`)の補足を、エージェントに渡していない。
+    describe("after a continuation that stopped before its agent began", () => {
+      // エージェントを起こせずに止まった続きの実行 run-b。その前の止まり(`STOP`)の補足を、エージェントに渡していない。
       const UNDELIVERED = {
         run: CONTINUATION,
         earlierStop: { ...STOP, continuationRunId: "run-b" },
@@ -10093,7 +10093,8 @@ describe("createRunWorkItem", () => {
           ...STOPPED,
           id: "run-b",
           failureKind: "sandbox_failed",
-          phase: "preparing",
+          phase: "implementing",
+          sessionId: null,
         },
       } satisfies Options;
       const continuedWith = (note: string) =>
@@ -10115,6 +10116,28 @@ describe("createRunWorkItem", () => {
 
         expect(world.requests[0]?.prompt).toBe(
           continuedWith("Use the second option.\n\nDocker is back."),
+        );
+      });
+
+      test("hands over only the last stop when the agent had begun", async () => {
+        const world = setUp({
+          ...UNDELIVERED,
+          stoppedRun: { ...UNDELIVERED.stoppedRun, sessionId: "session-b" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "sandbox_failed",
+              note: "Docker is back.",
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+          ),
         );
       });
 
