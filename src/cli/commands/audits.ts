@@ -36,9 +36,9 @@ function isAction(word: string): word is Action {
 // 「対応する」は、タスクを作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
 const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
   open: undefined,
-  accepted: "次の監査の頼みの文で、提案の一覧の先頭に載ります。",
+  accepted: "次の監査の指示で、提案の一覧の先頭に載ります。",
   dismissed:
-    "次の監査の頼みの文に載せません。同じ題が挙がったら、回数だけ増えます。",
+    "次の監査の指示には載せません。同じ題が挙がったら、回数だけ増えます。",
 };
 
 // 「対応する」にしたが、タスクを作らなかったときの助言。作るのは、設定に行き先があり、提案に生きているタスクがないときだけである。
@@ -75,7 +75,7 @@ async function setTreatment(
   ) {
     throw usageError(
       "--since と --until は、扱いを変えるときは使えません。",
-      "提案の番号は、期間にかかわらず、いまある提案を指します。",
+      "提案の番号は、期間にかかわらず今ある提案を指します。",
     );
   }
   const number = readNumber(numberText);
@@ -84,7 +84,7 @@ async function setTreatment(
   if (result.kind === "not_found") {
     throw failure(
       `提案 #${number} は見つかりません。`,
-      "afkctl audits で、提案の番号を確かめてください。",
+      "afkctl audits で提案の番号を確認してください。",
     );
   }
   if (result.kind === "invalid") {
@@ -137,7 +137,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (proposal === undefined) {
     throw failure(
       `提案 #${number} は、この期間に見つかりません。`,
-      "afkctl audits で、この期間の提案の番号を確かめてください。",
+      "afkctl audits でこの期間の提案の番号を確認してください。",
     );
   }
   if (context.json) return printJson(context, proposal);

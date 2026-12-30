@@ -29,7 +29,7 @@ function conflictFailure(
     case "pr_changed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.prChanged,
-        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確かめてください。`,
+        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確認してください。`,
       );
     case "factory_held":
       return failure(

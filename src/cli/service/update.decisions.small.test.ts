@@ -38,7 +38,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "ネットワークと、gh のログインを確かめてください。",
+      "ネットワークと gh のログインを確認してください。",
     );
   });
 
@@ -72,7 +72,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "origin から最新の版を取得できませんでした。",
+      "origin から最新のバージョンを取得できませんでした。",
     );
   });
 
@@ -263,7 +263,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ gh: "fails" });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "リリースの CI の結果を、GitHub から確かめられませんでした。",
+      "リリースの CI の結果を GitHub から確認できませんでした。",
     );
   });
 
@@ -277,7 +277,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ gh: "garbled" });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "リリースの CI の結果を、GitHub から確かめられませんでした。",
+      "リリースの CI の結果を GitHub から確認できませんでした。",
     );
   });
 
@@ -285,7 +285,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ gh: "unlisted" });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "リリースの CI の結果を、GitHub から確かめられませんでした。",
+      "リリースの CI の結果を GitHub から確認できませんでした。",
     );
   });
 
@@ -451,7 +451,7 @@ describe("afkctl update --check", () => {
     );
     await run.result;
 
-    expect(run.out).toContain("サーバー        版を知らせません");
+    expect(run.out).toContain("サーバー        バージョンを返しません");
   });
 
   test("shows only the tag when the server does not tell its commit", async () => {
@@ -557,7 +557,7 @@ describe("afkctl update when there is nothing to update to", () => {
     await run.result;
 
     expect(run.out.slice(-2)).toEqual([
-      "サーバーは、まだ古い版（v1.0.0 (0101010)）で動いています。",
+      "サーバーは、まだ古いバージョン（v1.0.0 (0101010)）で動いています。",
       "afkctl service restart で、起こし直してください。",
     ]);
   });

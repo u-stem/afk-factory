@@ -41,7 +41,7 @@ export function createLaunchctlRunner(
     if (child.signalCode !== null) {
       throw failure(
         `launchctl が時間内に終わりませんでした（${Math.round(timeoutMs / 1000)}秒）。`,
-        "もう一度試してください。続くときは、afkctl service status で状態を確かめてください。",
+        "もう一度試してください。続くときは、afkctl service status で状態を確認してください。",
       );
     }
     return { code, stdout, stderr };

@@ -47,7 +47,7 @@ const OPERATION_NOTES: Readonly<Record<Operation, string>> = {
   stop: "サービスを止める。start するまで止まったままにする",
   restart: "サービスを起こし直す",
   status: "サービスの状態を見る。動いていなければ、終了コード 1",
-  logs: "サーバーのログの終わりを出す",
+  logs: "サーバーのログの末尾を表示する",
 };
 
 function operationOf(text: string): Operation | undefined {
@@ -246,16 +246,16 @@ export const serviceCommand: CommandSpec = {
       short: "n",
       value: "行数",
       numeric: true,
-      description: "logs: 終わりから出す行数（既定は 100）",
+      description: "logs: 末尾から表示する行数（既定は 100）",
     },
     follow: {
       type: "boolean",
       short: "f",
-      description: "logs: 足された行を出し続ける（Ctrl-C で止める）",
+      description: "logs: 追加された行を表示し続ける（Ctrl-C で止める）",
     },
     json: {
       type: "boolean",
-      description: "status: 状態を JSON で出す",
+      description: "status: 状態を JSON で出力する",
     },
   },
   examples: [
@@ -265,8 +265,8 @@ export const serviceCommand: CommandSpec = {
       "場所とポートを決めて入れる。試験用で、DB とフォルダは一緒に指定する",
     ],
     ["afkctl service status", "動いているか、どこを使っているかを見る"],
-    ["afkctl service logs -n 50", "ログの終わりの50行を出す"],
-    ["afkctl service logs -f", "ログを出し続ける。Ctrl-C で止める"],
+    ["afkctl service logs -n 50", "ログの末尾の50行を表示する"],
+    ["afkctl service logs -f", "ログを表示し続ける。Ctrl-C で止める"],
     ["afkctl service restart --now", "実行が進行中でも、起こし直す"],
     [
       "afkctl service uninstall",

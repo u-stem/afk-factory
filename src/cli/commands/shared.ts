@@ -493,7 +493,7 @@ async function readText(
     case "unreadable":
       throw failure(
         `${input.noun}のファイルを読めません: ${path}`,
-        "パスと読む権限を確かめてください。",
+        "パスと読む権限を確認してください。",
       );
   }
 }
@@ -699,7 +699,7 @@ export function readLimit(
 /** 応答の本文を持つコマンドが受ける `--json` の定義。 */
 export const JSON_OPTION = {
   type: "boolean",
-  description: "API の応答をそのまま JSON で出す",
+  description: "API の応答をそのまま JSON で出力する",
 } as const;
 
 /** 人が読んだ結果の実行を指す `--run` のオプション。`afkctl confirm` と `afkctl post-review` が、同じ名前と同じ意味で持つ。 */
@@ -707,7 +707,7 @@ export const RUN_OPTION = {
   type: "string",
   value: "回",
   numeric: true,
-  description: "確かめた結果の回（必須。afkctl show の「実行」の表）",
+  description: "確認した結果の回（必須。afkctl show の「実行」の表）",
 } as const satisfies OptionSpec;
 
 // `--run` の値を、実行の回(何回目か)として読む。正の整数だけを受ける。
@@ -742,7 +742,7 @@ export async function resolveSeenRun(
   const attemptOption = stringOption(args, "run");
   if (attemptOption === undefined) {
     throw usageError(
-      "確かめた結果の回を渡してください。",
+      "確認した結果の回を指定してください。",
       `--run で渡します。結果と回は afkctl show ${ref} にあります。`,
     );
   }

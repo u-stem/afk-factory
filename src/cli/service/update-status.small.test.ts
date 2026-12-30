@@ -179,14 +179,14 @@ describe("a failed update that is over", () => {
 
   test("tells the reason and the place of the log", async () => {
     expect(await problemsOf({ job: FINISHED }, ROLLED_BACK)).toEqual([
-      `最後の更新: 元の版に戻しました。更新に失敗しました: bun install が失敗しました。（ログ: ${JOB_LOG}）`,
+      `最後の更新: 元のバージョンに戻しました。更新に失敗しました: bun install が失敗しました。（ログ: ${JOB_LOG}）`,
     ]);
   });
 
   test.each([
-    ["refused", "何も変えずに断りました"],
+    ["refused", "何も変えずに終了しました"],
     ["left-stopped", "サービスを止めたままにしました"],
-    ["unconfirmed", "サービスの状態を確かめられていません"],
+    ["unconfirmed", "サービスの状態を確認できていません"],
   ] as const)("says what %s means", async (outcome, text) => {
     const problems = await problemsOf(
       { ...DOWN, job: FINISHED },
@@ -266,7 +266,7 @@ describe("a failed update that is over", () => {
         record({ outcome: "unconfirmed", message: null }),
       ),
     ).toEqual([
-      `最後の更新: サービスの状態を確かめられていません。（ログ: ${JOB_LOG}）`,
+      `最後の更新: サービスの状態を確認できていません。（ログ: ${JOB_LOG}）`,
     ]);
   });
 });

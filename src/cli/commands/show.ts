@@ -68,12 +68,15 @@ export const showCommand: CommandSpec = {
     json: JSON_OPTION,
     result: {
       type: "boolean",
-      description: "レビューの結果を端末でなくても出す",
+      description: "レビューの結果を端末でなくても表示する",
     },
   },
   examples: [
     ["afkctl show 16", "番号で指す"],
-    ["afkctl show 16 --result | less", "レビューの結果を端末でなくても出す"],
+    [
+      "afkctl show 16 --result | less",
+      "レビューの結果を端末でなくても表示する",
+    ],
     ["afkctl show 01a24f38", "ID の先頭で指す"],
   ],
   run,

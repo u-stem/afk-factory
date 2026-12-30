@@ -78,7 +78,7 @@ const TIMEOUT_OPTION = {
 
 /** `--for` に書ける条件。 */
 const FOR_CHOICES = [
-  { value: "checkable", note: "PR を確かめられる" },
+  { value: "checkable", note: "PR を確認できる" },
   { value: "pull-request", note: "PR ができた" },
 ] as const satisfies readonly Choice[];
 
@@ -87,9 +87,9 @@ type WaitCondition = (typeof FOR_CHOICES)[number]["value"];
 /** 条件ごとの文。 */
 const CONDITION_TEXTS = {
   checkable: {
-    waiting: "を確かめられるまで待っています",
-    timedOut: "は、まだ確かめられません",
-    stalled: "待っても PR を確かめられるようになりません",
+    waiting: "を確認できるまで待っています",
+    timedOut: "は、まだ確認できません",
+    stalled: "待っても PR を確認できるようになりません",
   },
   "pull-request": {
     waiting: "ができるまで待っています",
@@ -381,7 +381,7 @@ function describeChange(
       `${workItemRef(item.number)} ${status}`,
       changed?.text,
       ...added.map(
-        (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
+        (entry) => `対応が必要: ${toOneLine(attentionText(entry).title)}`,
       ),
     ]
       .filter((part) => part !== undefined)
@@ -456,7 +456,7 @@ function stopReason(now: Snapshot): string | undefined {
         : blockerReason(now);
     case "in_review":
       if (!isCheckableReview(now)) {
-        return "初期設定の PR は、確かめられるかを見分けません";
+        return "初期設定の PR は、確認できるかを判定しません";
       }
       return now.pullRequestWait?.actor === "person"
         ? pullRequestWaitText(now.pullRequestWait)
@@ -584,13 +584,15 @@ function describeCondition(
       [
         `${workItemRef(item.number)} ${STATUS_LABELS[now.status]}`,
         reason === undefined
-          ? "人の出番があるので、待つのをやめました"
+          ? "対応が必要なので、待つのを終了しました"
           : CONDITION_TEXTS[condition].stalled,
         reason,
         ...own.map(
-          (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
+          (entry) => `対応が必要: ${toOneLine(attentionText(entry).title)}`,
         ),
-        ...now.reviewStops.map((entry) => `人の出番: ${attentionLine(entry)}`),
+        ...now.reviewStops.map(
+          (entry) => `対応が必要: ${attentionLine(entry)}`,
+        ),
       ]
         .filter((part) => part !== undefined)
         .join(" · "),
@@ -821,7 +823,7 @@ function attentionLine(entry: AttentionEntry): string {
  */
 function checkableLine(entry: CheckablePullRequest): string {
   return stripControl(
-    `${workItemRef(entry.workItemNumber)} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
+    `${workItemRef(entry.workItemNumber)} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確認できます`,
   );
 }
 
@@ -913,7 +915,7 @@ async function waitFactory(
   const startedAt = context.io.clock.now();
   const start = await readFactoryEvents(context);
   const step = context.screen.step(
-    `新しい人の出番と、確かめられる PR を待っています（今は${start.events.length}件）`,
+    `新しく対応が必要なものと、確認できる PR を待っています（今は${start.events.length}件）`,
     { liveOnly: true },
   );
   const keys = createKnownKeys(
@@ -948,7 +950,7 @@ async function waitFactory(
       timedOut: () =>
         timeoutFailure(
           context,
-          "待つ上限に達しました。新しい人の出番は来ていません。",
+          "待つ上限に達しました。新しく対応が必要になったものはありません。",
         ),
     });
   } finally {
@@ -970,27 +972,27 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const waitCommand: CommandSpec = {
   name: "wait",
   group: "見る",
-  summary: "タスクに何か起きるか、全体に新しい出番が来るまで待つ",
+  summary: "タスクに何か起きるか、新しく対応が必要になるまで待つ",
   positionals: [{ name: "タスク", optional: true, candidates: "item" }],
   options: {
     timeout: TIMEOUT_OPTION,
     for: FOR_OPTION,
     json: {
       type: "boolean",
-      description: "起きたことを、JSON の1つのオブジェクトで出す",
+      description: "起きたことを JSON の1つのオブジェクトで出力する",
     },
   },
   examples: [
     ["afkctl wait 16", "AFK-16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
-      "PR を確かめられるまで待つ。進まないか、確認待ち前に出番があれば終了コード 6",
+      "PR を確認できるまで待つ。進まないか、先に対応が必要になれば終了コード 6",
     ],
     [
       "afkctl wait 16 --for pull-request",
       "PR ができるまで待つ。人が動くまでできなければ、終了コード 6",
     ],
-    ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
+    ["afkctl wait", "新しく対応が必要になるか、PR を確認できるまで待つ"],
     [
       "afkctl wait 16 --timeout 9m",
       "9分で上限にする。上限で返ると、終了コード 3",

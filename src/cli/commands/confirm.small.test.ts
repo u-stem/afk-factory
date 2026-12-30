@@ -63,7 +63,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 確かめた結果の回を渡してください。\n  --run で渡します。結果と回は afkctl show 16 にあります。\n  使い方: afkctl confirm --help\n",
+      "afkctl: 確認した結果の回を指定してください。\n  --run で渡します。結果と回は afkctl show 16 にあります。\n  使い方: afkctl confirm --help\n",
     ]);
   });
 

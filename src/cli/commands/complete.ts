@@ -110,7 +110,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
  */
 export const completeCommand: CommandSpec = {
   name: COMPLETE_COMMAND,
-  group: "そのほか",
+  group: "その他",
   summary: "補完の候補をサーバーから引く（隠しコマンド）",
   timeouts: {
     read: COMPLETION_TIMEOUT_MS,

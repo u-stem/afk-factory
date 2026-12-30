@@ -12,15 +12,15 @@ import { displayWidth, padEnd } from "@/cli/lib/text";
 // コマンドの名前の前後に付けられるオプション。
 const TOP_OPTIONS: readonly (readonly [string, string])[] = [
   ["-h, --help", COMMON_OPTION_NOTES.help],
-  ["-V, --version", "版を出す"],
+  ["-V, --version", "バージョンを表示する"],
   ["    --no-color", COMMON_OPTION_NOTES.noColor],
 ];
 
 // よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
 const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
-  ["afkctl list", "終わっていないタスクを要対応から順に出す"],
-  ["afkctl add ログインを直す --kind bug", "タスクを足す"],
-  ["afkctl show 16", "タスクの説明と実行の履歴を出す"],
+  ["afkctl list", "終わっていないタスクを要対応から表示する"],
+  ["afkctl add ログインを直す --kind bug", "タスクを追加する"],
+  ["afkctl show 16", "タスクの説明と実行の履歴を表示する"],
   ["afkctl hold 3 4", "いくつかをまとめて保留にする"],
 ];
 

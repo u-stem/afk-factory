@@ -105,7 +105,7 @@ export async function runSetup(
   say.title(TITLE);
   say.plain(TITLE);
   say.line(style.dim(say.place(host.root)));
-  if (options.check) say.line(style.dim("確かめるだけで、何も変えません"));
+  if (options.check) say.line(style.dim("確認だけで、何も変えません"));
   say.blank();
 
   let needs = 0;
@@ -115,7 +115,7 @@ export async function runSetup(
     label: string,
     check: (prompter: Prompter) => Promise<Outcome>,
   ): Promise<Outcome> => {
-    const step = say.step(`${padEnd(label, NAME_WIDTH)}確かめています`);
+    const step = say.step(`${padEnd(label, NAME_WIDTH)}確認しています`);
     const prompter: Prompter = {
       line: (text) => {
         step.clear();
@@ -184,7 +184,7 @@ export async function runSetup(
     const done = options.check
       ? "すべて整っています。"
       : unconfirmed
-        ? "あとは、サーバーの起動を確かめるだけです。"
+        ? "あとはサーバーの起動を確認するだけです。"
         : "準備ができました。";
     say.conclude(done, done, undefined);
     return { needs };

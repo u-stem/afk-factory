@@ -74,7 +74,7 @@
     - 新しいモデルが動いたときに足す、指示の見直しのタスクも、同じ文書にある
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/reference/safety.md](./reference/safety.md)
     - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
-  - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/reference/upgrading.md](./reference/upgrading.md)
+  - 新しいバージョンに上げる手順と、古いバージョンに戻すときの注意: [docs/reference/upgrading.md](./reference/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/reference/metrics.md](./reference/metrics.md)
   - 繰り返している失敗の報告の出し方と、数え方: [docs/reference/repeated-failures.md](./reference/repeated-failures.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)

@@ -51,7 +51,7 @@ async function runSeries(
 ): Promise<void> {
   const { since, until } = readPeriod(args);
   if (since === undefined) {
-    throw usageError("--by には --since が要ります。");
+    throw usageError("--by には --since が必要です。");
   }
   const result = await context.api.getMetricsSeries({ since, until, by });
   if (result.kind === "invalid") throw seriesRefused(result.errors);
@@ -83,7 +83,7 @@ export const metricsCommand: CommandSpec = {
     by: {
       type: "string",
       value: "単位",
-      description: "区切りごとに並べる（day か week）。--since が要る",
+      description: "区切りごとに並べる（day か week）。--since が必要",
       candidates: BY_CHOICES,
     },
     json: JSON_OPTION,
@@ -92,7 +92,7 @@ export const metricsCommand: CommandSpec = {
     ["afkctl metrics", "すべての期間の数字を見る"],
     [
       "afkctl metrics --since 2026-12-01 --until 2026-12-06",
-      "段階を足す前後を、期間を分けて比べる",
+      "段階を追加する前後を、期間を分けて比べる",
     ],
     [
       "afkctl metrics --since 2026-11-01 --by week",

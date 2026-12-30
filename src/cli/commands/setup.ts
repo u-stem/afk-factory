@@ -40,7 +40,7 @@ export const setupCommand: CommandSpec = {
   options: {
     check: {
       type: "boolean",
-      description: "何も変えず、整っているかだけを確かめる",
+      description: "何も変えず、準備ができているかだけを確認する",
     },
     database: {
       type: "string",
@@ -63,9 +63,9 @@ export const setupCommand: CommandSpec = {
   examples: [
     [
       "afkctl setup",
-      "PATH、ログイン、サービス、通知、デバイスを、順に確かめて整える",
+      "PATH、ログイン、サービス、通知、デバイスを順に確認して設定する",
     ],
-    ["afkctl setup --check", "何も変えず、整っているかだけを確かめる"],
+    ["afkctl setup --check", "何も変えず、準備ができているかだけを確認する"],
     [
       "afkctl setup --database /abs/a.db --data-dir /abs/data --port 23999",
       "場所とポートを決めて入れる。DB とフォルダは一緒に指定する",

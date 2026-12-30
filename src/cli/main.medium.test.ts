@@ -167,7 +167,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("really holds an item added with --hold", async () => {
-    const number = await addItem("保留で足すタスク", "--hold");
+    const number = await addItem("保留で追加するタスク", "--hold");
 
     expect((await itemOf(number)).status).toBe("on_hold");
   });

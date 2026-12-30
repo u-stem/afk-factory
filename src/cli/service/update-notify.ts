@@ -30,7 +30,7 @@ function noticeOf(outcome: UpdateOutcome): string | undefined {
     case "left-stopped":
       return "更新に失敗し、ファクトリーが止まっています。ターミナルで afkctl service status を実行してください。";
     case "unconfirmed":
-      return "更新の後、ファクトリーが動いているか確かめられません。ターミナルで afkctl service status を実行してください。";
+      return "更新の後、ファクトリーが動いているか確認できません。ターミナルで afkctl service status を実行してください。";
     default:
       return undefined;
   }

@@ -101,13 +101,13 @@ describe("runSetup", () => {
   test("tells in the third line that a check changes nothing", async () => {
     const run = await setup({}, { check: true });
 
-    expect(run.out[2]).toBe("確かめるだけで、何も変えません");
+    expect(run.out[2]).toBe("確認だけで、何も変えません");
   });
 
   test("does not tell that in a run that changes things", async () => {
     const run = await setup();
 
-    expect(run.out[2]).not.toBe("確かめるだけで、何も変えません");
+    expect(run.out[2]).not.toBe("確認だけで、何も変えません");
   });
 
   test("counts the things that need the user", async () => {

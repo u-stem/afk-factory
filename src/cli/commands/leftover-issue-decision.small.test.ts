@@ -47,8 +47,8 @@ describe("afkctl close-issue", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "AFK-16 「並べ替えを足す」の元の Issue を閉じる頼みを受け付けました。\n",
-      "閉じ終えると知らせが消えます。afkctl show 16 で確かめてください。\n",
+      "AFK-16 「並べ替えを足す」の元の Issue を閉じる依頼を受け付けました。\n",
+      "閉じ終えると知らせが消えます。afkctl show 16 で確認してください。\n",
     ]);
   });
 
@@ -79,7 +79,7 @@ describe("afkctl keep-issue", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "AFK-16 「並べ替えを足す」の元の Issue を開いたまま残します。もう知らせません。\n",
+      "AFK-16 「並べ替えを足す」の元の Issue を開いたまま残します。今後は知らせません。\n",
     ]);
   });
 });

@@ -130,7 +130,7 @@ export async function pathHint(host: ServiceHost): Promise<string | undefined> {
   if (found.kind === "linked") return undefined;
   const command = shellWord(launcherPath(host));
   return found.kind === "elsewhere"
-    ? `PATH の afkctl は、別のチェックアウトのものです。${command} setup --check で、確かめられます。`
+    ? `PATH の afkctl は、別のチェックアウトのものです。${command} setup --check で確認できます。`
     : `afkctl が PATH にありません。${command} setup で、PATH に置けます。`;
 }
 
@@ -247,7 +247,7 @@ function noPlaceOutcome(
       ...(found.suggestedOnPath
         ? []
         : [
-            "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を足してください。",
+            "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を追加してください。",
             { command: pathLine(dir) },
           ]),
       "シェルの設定は、書き換えません。",

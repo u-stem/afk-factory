@@ -202,7 +202,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクの PR は、確認したときから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
+      "afkctl: このタスクの PR は、確認したときから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確認してください。\n",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確かめてもう一度試してください。\n",
+      "afkctl: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確認してもう一度試してください。\n",
     ]);
   });
 });

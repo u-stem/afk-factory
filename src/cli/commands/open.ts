@@ -58,7 +58,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (flagOption(args, "no-browser")) {
     println(
       context,
-      await signedInUrl(context, url, "番号のない URL を出します"),
+      await signedInUrl(context, url, "番号のない URL を表示します"),
     );
     return;
   }
@@ -83,13 +83,13 @@ export const openCommand: CommandSpec = {
   options: {
     "no-browser": {
       type: "boolean",
-      description: "開かずに、サインインの番号を添えた URL を出す",
+      description: "開かずに、サインインの番号を添えた URL を表示する",
     },
   },
   examples: [
     ["afkctl open 16", "タスクの画面を既定のブラウザで開く"],
     ["afkctl open", "画面の入口を開く"],
-    ["afkctl open --no-browser", "ほかのブラウザで開く URL を出す"],
+    ["afkctl open --no-browser", "ほかのブラウザで開く URL を表示する"],
   ],
   run,
 };

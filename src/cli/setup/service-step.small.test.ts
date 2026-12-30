@@ -102,7 +102,7 @@ describe("checkService when the service is not installed", () => {
       label: "サービス",
       text: "入れましたが、サーバーがまだ答えていません",
       next: [
-        "起動が終わったかを、次で確かめてください。",
+        "起動が終わったかを次で確認してください。",
         { command: `${LAUNCHER} service logs` },
       ],
     });
@@ -225,9 +225,9 @@ describe("checkService when the service is not installed", () => {
     expect(outcome).toMatchObject({
       state: "needs",
       label: "サービス",
-      text: "入れましたが、動いていることを確かめられません",
+      text: "入れましたが、動いていることを確認できません",
       next: [
-        "起動のようすを、次で確かめてください。",
+        "起動の状況を次で確認してください。",
         { command: `${LAUNCHER} service logs` },
         "定義、ログ、Bun の場所は、次で見られます。",
         { command: `${LAUNCHER} service status` },
@@ -482,7 +482,7 @@ describe("checkService and what stops the install", () => {
     );
 
     expect(run.outcomes[0]?.text).toBe(
-      "ほかのサーバーがデータベースを使っていないかを確かめられませんでした。",
+      "ほかのサーバーがデータベースを使っていないかを確認できませんでした。",
     );
   });
 
@@ -563,8 +563,8 @@ describe("checkService when the definition could not be read", () => {
         next: [
           "EACCES: permission denied",
           { label: "定義のファイル", path: UNIT },
-          "権限と、ファイルの中身を確かめてください。",
-          "確かめるまで、入れず、書き替えません。",
+          "権限とファイルの中身を確認してください。",
+          "確認できるまで、入れることも書き換えることもしません。",
         ],
       },
       [],
@@ -709,7 +709,7 @@ describe("checkService when the service is installed", () => {
         next: [
           "起こすには、次を実行してください。",
           { command: `${LAUNCHER} service start` },
-          "起こしても止まるときは、次で、理由を確かめてください。",
+          "起動しても止まるときは、次で理由を確認してください。",
           { command: `${LAUNCHER} service logs` },
         ],
       },

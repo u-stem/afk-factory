@@ -12,8 +12,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (detail === undefined) throw itemNotFound();
   if (detail.issue === null) {
     throw failure(
-      `${nameOf(item)}は、GitHub の Issue から足したタスクではありません。`,
-      "元の Issue の変更を確認できるのは、Issue から足したタスクだけです。",
+      `${nameOf(item)}は、GitHub の Issue から追加したタスクではありません。`,
+      "元の Issue の変更を確認できるのは、Issue から追加したタスクだけです。",
     );
   }
   const { changes } = detail.issue;

@@ -199,7 +199,7 @@ describe("afkctl metrics --by", () => {
   });
 
   test.each([
-    ["no start", ["--by", "week"], "afkctl: --by には --since が要ります。"],
+    ["no start", ["--by", "week"], "afkctl: --by には --since が必要です。"],
     [
       "a unit that is not offered",
       ["--since", "2026-12-01", "--by", "month"],

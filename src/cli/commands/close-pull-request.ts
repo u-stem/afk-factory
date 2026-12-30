@@ -101,7 +101,7 @@ export function closeFailureOf(
     case "close_failed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.closeFailed,
-        "何も変えていません。gh のログインと接続を確かめてもう一度試してください。",
+        "何も変えていません。gh のログインと接続を確認してもう一度試してください。",
       );
     case "close_unconfirmed":
       return failure(

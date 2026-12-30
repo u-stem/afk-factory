@@ -170,7 +170,7 @@ function runningOutcome(
     next: [
       "起こすには、次を実行してください。",
       { command: "afkctl service start" },
-      "起こしても止まるときは、次で、理由を確かめてください。",
+      "起動しても止まるときは、次で理由を確認してください。",
       { command: "afkctl service logs" },
     ],
   };
@@ -409,8 +409,8 @@ async function outcomeOfService(
       next: [
         previous.message,
         { label: "定義のファイル", path: toOneLine(backend.unitPath) },
-        "権限と、ファイルの中身を確かめてください。",
-        "確かめるまで、入れず、書き替えません。",
+        "権限とファイルの中身を確認してください。",
+        "確認できるまで、入れることも書き換えることもしません。",
       ],
     };
   }
@@ -477,9 +477,9 @@ async function outcomeOfService(
         return {
           state: "needs",
           label: LABEL,
-          text: "入れましたが、動いていることを確かめられません",
+          text: "入れましたが、動いていることを確認できません",
           next: [
-            "起動のようすを、次で確かめてください。",
+            "起動の状況を次で確認してください。",
             { command: "afkctl service logs" },
             ...where,
             ...notes,
@@ -502,7 +502,7 @@ async function outcomeOfService(
             label: LABEL,
             text: "入れましたが、サーバーがまだ答えていません",
             next: [
-              "起動が終わったかを、次で確かめてください。",
+              "起動が終わったかを次で確認してください。",
               { command: "afkctl service logs" },
               ...places,
               ...where,

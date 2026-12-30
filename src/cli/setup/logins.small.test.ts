@@ -192,10 +192,10 @@ describe("checkLogins for gh", () => {
     expect(outcomes[0]).toEqual({
       state: "needs",
       label: "GitHub",
-      text: "ログインを確かめられませんでした",
+      text: "ログインを確認できませんでした",
       next: [
-        "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
-        "つながっていても続くときは、次を手で実行して、確かめてください。",
+        "gh auth status は、GitHub に問い合わせます。ネットワークに接続しているかを確認してください。",
+        "接続していても続くときは、次を手で実行して確認してください。",
         { command: "gh auth status" },
       ],
     });
@@ -210,13 +210,13 @@ describe("checkLogins for gh", () => {
   test("says it could not check when gh does not answer in time", async () => {
     const { outcomes } = await check({ gh: "unavailable" });
 
-    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
+    expect(outcomes[0]?.text).toBe("ログインを確認できませんでした");
   });
 
   test("says it could not check when the answer is not JSON", async () => {
     const { outcomes } = await check({ gh: "garbled" });
 
-    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
+    expect(outcomes[0]?.text).toBe("ログインを確認できませんでした");
   });
 
   test("says it could not check when the answer has another shape", async () => {
@@ -233,7 +233,7 @@ describe("checkLogins for gh", () => {
       false,
     );
 
-    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
+    expect(outcomes[0]?.text).toBe("ログインを確認できませんでした");
   });
 
   test("says gh is missing when it is not on the PATH", async () => {
@@ -245,7 +245,7 @@ describe("checkLogins for gh", () => {
         label: "GitHub",
         text: "gh が PATH に見つかりません",
         next: [
-          "このリポジトリの道具（gh、Bun）は、次を実行すると、その実行の PATH に足されます。",
+          "このリポジトリのツール（gh、Bun）は、次を実行すると、その実行の PATH に追加されます。",
           { command: `${ROOT}/setup` },
           "mise の shims か activate で、PATH に通すこともできます。",
         ],
@@ -396,10 +396,10 @@ describe("checkLogins for claude", () => {
     expect(outcomes[1]).toEqual({
       state: "needs",
       label: "Claude",
-      text: "ログインを確かめられませんでした",
+      text: "ログインを確認できませんでした",
       sub: "ファクトリー専用",
       next: [
-        "次を手で実行して、確かめてください。",
+        "次を手で実行して確認してください。",
         { command: "claude auth status" },
       ],
     });

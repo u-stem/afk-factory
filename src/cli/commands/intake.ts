@@ -13,10 +13,10 @@ export const FAILURE_LIMIT = 5;
 // 種類ごとの行。頼んだか、止めが解けるのを待つか、切れているかと、最後に読み終えた時刻。
 // 答えは頼んだ直後のもので、読み終えたことは含まない。最後に読み終えた回で読めなかったものがあれば、続く行に並べる。
 function linesOf(name: string, read: Read, context: Context): string[] {
-  if (!read.enabled) return [`${name}  設定で切れているので、読みません`];
+  if (!read.enabled) return [`${name}  設定が無効なので、読みません`];
   const state = read.held
     ? "新しい作業を止めているので、止めが解けてから読みます"
-    : "読むよう頼みました";
+    : "読み込みを依頼しました";
   if (read.lastReadAt === null) {
     return [`${name}  ${state}`];
   }
@@ -62,8 +62,8 @@ export const intakeCommand: CommandSpec = {
   positionals: [],
   options: { json: JSON_OPTION },
   examples: [
-    ["afkctl intake", "ラベルを付けた直後に、タスクとして足させる"],
-    ["afkctl intake --json", "頼んだ直後の様子を JSON で読む"],
+    ["afkctl intake", "ラベルを付けた直後に、タスクとして追加させる"],
+    ["afkctl intake --json", "依頼した直後の状況を JSON で読む"],
   ],
   run,
 };

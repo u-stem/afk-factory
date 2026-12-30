@@ -400,7 +400,7 @@ function attributes(
       pairs.push([
         { text: "" },
         {
-          text: `確かめたら: afkctl confirm ${detail.number} --run ${confirmRun.attempt}`,
+          text: `確認したら: afkctl confirm ${detail.number} --run ${confirmRun.attempt}`,
           paint: style.dim,
         },
       ]);
@@ -1600,7 +1600,7 @@ function reviewLines(
           `  ${style.dim(`${reviewStopReasonLabel(report)}(引用)`)}`,
           ...bordered(report.stopReason, "", env),
         ]),
-    `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
+    `  ${style.dim(`レビューしたコミット: ${shortSha(report.headSha)}`)}`,
     "",
     `  ${style.bold(REVIEW_REPORT_HEADINGS.summary)}`,
     ...bordered(report.summary, "概要はありません。", env),
@@ -1667,7 +1667,7 @@ function postLines(
 
 // 結果を出さない出力で、レビューの指摘への答えの代わりに出す1行。
 function replyWithheldText(number: number): string {
-  return `答えは端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;
+  return `答えは端末でないため表示していません。端末で afkctl show ${number} を開いて読んでください`;
 }
 
 /**
@@ -1701,7 +1701,7 @@ function resultLines(
         heading,
         when,
         ...dimSentence(
-          `結果は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+          `結果は端末でないため表示していません。端末で afkctl show ${detail.number} を開いて読んでください`,
           env,
         ),
         ...postLines(run.reviewPost, env, canRetry),
@@ -1884,7 +1884,7 @@ function prReviewLines(
   const headline = summaryHeadline(report.summary, env);
   const summary = !showReview
     ? dimSentence(
-        `総評は端末でないため出していません。端末で afkctl show ${review.number} を開いて読んでください`,
+        `総評は端末でないため表示していません。端末で afkctl show ${review.number} を開いて読んでください`,
         env,
       )
     : [
@@ -1933,7 +1933,7 @@ function leftoverCommandLines(
           env,
         )),
     ...dimSentence(
-      `開いたまま残し、もう知らせないなら: afkctl keep-issue ${number}`,
+      `開いたまま残し、今後知らせないなら: afkctl keep-issue ${number}`,
       env,
     ),
   ];
@@ -1964,7 +1964,7 @@ function issueLeftoverLines(
   if (omissions.kind === "unknown") {
     if (pullRequestUrl !== null) {
       lines.push(
-        ...dimSentence(`PR の本文で確かめてください: ${pullRequestUrl}`, env),
+        ...dimSentence(`PR の本文で確認してください: ${pullRequestUrl}`, env),
       );
     }
   } else if (omissions.parts.length > 0) {
@@ -1984,7 +1984,7 @@ function issueLeftoverLines(
             env,
           )
         : dimSentence(
-            `部分と理由は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+            `部分と理由は端末でないため表示していません。端末で afkctl show ${detail.number} を開いて読んでください`,
             env,
           )),
     );

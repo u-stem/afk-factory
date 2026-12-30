@@ -175,7 +175,7 @@ describe("renderMetrics", () => {
     const lines = renderMetrics(old, PERIOD, PLAIN);
 
     expect(sectionOf(lines, "費用")).toEqual([
-      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+      "  サーバーが古いバージョンのため、表示できません。サーバーを再起動してください。",
     ]);
   });
 
@@ -1086,7 +1086,7 @@ describe("renderMetrics of the model calls", () => {
     const title = lines.indexOf("モデルごとの呼び出し");
 
     expect(lines.slice(title + 1)).toEqual([
-      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+      "  サーバーが古いバージョンのため、表示できません。サーバーを再起動してください。",
     ]);
     // ほかの節は、今のサーバーの応答と同じに出る。
     expect(lines.slice(0, title)).toEqual(
@@ -1376,7 +1376,7 @@ describe("renderMetrics by the coverage of the audits", () => {
 
     expect(blockOf(renderMetrics(old, PERIOD, PLAIN), COVERAGE_TITLE)).toEqual([
       "  監査の指摘",
-      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+      "  サーバーが古いバージョンのため、表示できません。サーバーを再起動してください。",
     ]);
   });
 });

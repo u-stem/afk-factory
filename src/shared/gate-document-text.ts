@@ -420,7 +420,7 @@ export function gateWithheldText(
   document: GateDocument,
   number: number,
 ): string {
-  return `${GATE_DOCUMENT_TEXTS[document].label}は端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;
+  return `${GATE_DOCUMENT_TEXTS[document].label}は端末でないため表示していません。端末で afkctl show ${number} を開いて読んでください`;
 }
 
 /**

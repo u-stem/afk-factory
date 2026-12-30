@@ -213,7 +213,7 @@ describe("a check that fails", () => {
     const refusal = await refusalOf(run.result);
 
     expect([refusal.message, run.out]).toEqual([
-      "origin から最新の版を取得できませんでした。",
+      "origin から最新のバージョンを取得できませんでした。",
       [],
     ]);
   });
@@ -223,7 +223,7 @@ describe("a check that fails", () => {
     const refusal = await refusalOf(run.result);
 
     expect([refusal.message, run.out]).toEqual([
-      "リリースの CI の結果を、GitHub から確かめられませんでした。",
+      "リリースの CI の結果を GitHub から確認できませんでした。",
       [],
     ]);
   });

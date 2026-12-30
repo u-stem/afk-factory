@@ -24,10 +24,10 @@ function render(env: RenderEnv = PLAIN): string[] {
 describe("renderSettingChanges", () => {
   test("puts a change on a row, with the one who changed and the value before and after", () => {
     expect(render()).toEqual([
-      "日時            入口               対象                項目            前  後",
-      "12月10日 19:00  ファクトリー       Docs（プロダクト）  完全に削除      —   —",
-      "12月10日 18:30  API（画面か CLI）  Web（プロダクト）   拡張リポジトリ  —   acme/ext",
-      "12月10日 7:00   MCP                ファクトリー        レビューの投稿  切  入",
+      "日時            入口               対象                項目            前    後",
+      "12月10日 19:00  ファクトリー       Docs（プロダクト）  完全に削除      —     —",
+      "12月10日 18:30  API（画面か CLI）  Web（プロダクト）   拡張リポジトリ  —     acme/ext",
+      "12月10日 7:00   MCP                ファクトリー        レビューの投稿  無効  有効",
     ]);
   });
 
@@ -43,7 +43,7 @@ describe("renderSettingChanges", () => {
     );
 
     expect(lines[2]).toBe(
-      "—               —                  読めない行（#9）    読めなかった列: before  —   —",
+      "—               —                  読めない行（#9）    読めなかった列: before  —     —",
     );
   });
 
@@ -107,7 +107,7 @@ describe("renderSettingChanges", () => {
       "                Docs（プロダクト） · ファクトリー",
       "12月10日 18:30  拡張リポジトリ  — → acme/ext",
       "                Web（プロダクト） · API（画面か CLI）",
-      "12月10日 7:00   レビューの投稿  切 → 入",
+      "12月10日 7:00   レビューの投稿  無効 → 有効",
       "                ファクトリー · MCP",
     ]);
   });
@@ -200,7 +200,7 @@ describe("renderSettingChanges", () => {
 
   test("keeps the table for the output that is not a terminal", () => {
     expect(render()[0]).toBe(
-      "日時            入口               対象                項目            前  後",
+      "日時            入口               対象                項目            前    後",
     );
   });
 

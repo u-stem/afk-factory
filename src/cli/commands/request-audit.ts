@@ -16,12 +16,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "conflict":
       throw failure(
         AUDIT_REQUEST_CONFLICT_TEXTS[result.reason],
-        `何も足していません。afkctl show ${item.number} で今の状態を読んでください。`,
+        `何も追加していません。afkctl show ${item.number} で今の状態を読んでください。`,
       );
     case "ok":
       printSuccess(
         context,
-        `${nameOf(item)}の PR の監査を ${workItemRef(result.number)} として足しました。`,
+        `${nameOf(item)}の PR の監査を ${workItemRef(result.number)} として追加しました。`,
       );
   }
 }
@@ -30,7 +30,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const requestAuditCommand: CommandSpec = {
   name: "request-audit",
   group: "状態を変える",
-  summary: "完了したタスクの、マージした PR の監査を頼む",
+  summary: "完了したタスクのマージした PR の監査を依頼する",
   positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [["afkctl request-audit 16", "16 番のタスクの PR を監査する"]],

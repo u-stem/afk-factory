@@ -486,7 +486,7 @@ describe("afkctl service in a terminal", () => {
     });
 
     expect(result.stdout).toContain(
-      "  ✗ サーバーは、時間内に答えませんでした\n  ! サービスを読み込みましたが、サーバーは、まだ答えていません。\n    afkctl service logs で、起動のようすを確かめてください。\n",
+      "  ✗ サーバーは、時間内に答えませんでした\n  ! サービスを読み込みましたが、サーバーは、まだ答えていません。\n    afkctl service logs で起動の状況を確認してください。\n",
     );
   });
 
@@ -542,7 +542,7 @@ describe("afkctl service in a terminal", () => {
     });
 
     expect(result.stdout.split("\n")[1]).toBe(
-      "  ! 起動に失敗し続けているかもしれません。afkctl service logs で、理由を確かめて",
+      "  ! 起動に失敗し続けているかもしれません。afkctl service logs で理由を確認してく",
     );
   });
 

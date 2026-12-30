@@ -48,8 +48,8 @@ export const failuresCommand: CommandSpec = {
     until: UNTIL_OPTION,
     "claude-code-version": {
       type: "string",
-      value: "版",
-      description: "この版を使った失敗だけを数える（例: 2.1.348）",
+      value: "番号",
+      description: "このバージョンの失敗だけ（例: 2.1.348）",
     },
     json: JSON_OPTION,
   },
@@ -61,7 +61,7 @@ export const failuresCommand: CommandSpec = {
     ],
     [
       "afkctl failures --claude-code-version 2.1.348",
-      "その版を使った失敗だけを数え、版が変わった後に増えたかを見る",
+      "そのバージョンを使った失敗だけを数え、バージョンが変わった後に増えたかを見る",
     ],
   ],
   run,

@@ -55,6 +55,11 @@ export const FORMER_WORDS: readonly FormerWord[] = [
     pattern: /(?<!期限が)切れて(?:い|も)/g,
     instead: "無効",
   },
+  {
+    word: "入と切",
+    pattern: /(?<=["'`])[入切](?=["'`])/g,
+    instead: "有効、無効",
+  },
   { word: "上限に当たる", pattern: /上限に当た/g, instead: "上限に達する" },
   {
     word: "GitHub に書く",

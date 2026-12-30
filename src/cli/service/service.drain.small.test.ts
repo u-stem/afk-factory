@@ -123,7 +123,7 @@ describe("stopping the service while only a process of the server is working", (
     const error = await refusalOf(run.result);
 
     expect(error.message).toBe(
-      "確かめや判断など、ファクトリーの処理が動いています。30秒待ちましたが、終わりませんでした。今止めると、その処理は途中で止まります。",
+      "確認や判断など、ファクトリーの処理が動いています。30秒待ちましたが、終わりませんでした。今止めると、その処理は途中で止まります。",
     );
   });
 
@@ -202,7 +202,7 @@ describe("stopping the service when the server cannot hold new work", () => {
       const error = await refusalOf(run.result);
 
       expect(error.message).toBe(
-        "確かめや判断など、ファクトリーの処理が動いています。今止めると、その処理は途中で止まります。",
+        "確認や判断など、ファクトリーの処理が動いています。今止めると、その処理は途中で止まります。",
       );
     },
   );

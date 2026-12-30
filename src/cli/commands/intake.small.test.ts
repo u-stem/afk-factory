@@ -26,8 +26,8 @@ describe("afkctl intake", () => {
 
     expect([result.code, result.stdout, result.calls[0]?.body]).toEqual([
       0,
-      "Issue  読むよう頼みました  最後に読み終えたのは 12月7日 12:00\n" +
-        "PR  読むよう頼みました  最後に読み終えたのは 12月7日 12:10\n",
+      "Issue  読み込みを依頼しました  最後に読み終えたのは 12月7日 12:00\n" +
+        "PR  読み込みを依頼しました  最後に読み終えたのは 12月7日 12:10\n",
       {},
     ]);
   });
@@ -48,11 +48,11 @@ describe("afkctl intake", () => {
     });
 
     expect(result.stdout).toBe(
-      "Issue  読むよう頼みました  最後に読み終えたのは 12月7日 12:00\n" +
+      "Issue  読み込みを依頼しました  最後に読み終えたのは 12月7日 12:00\n" +
         "  その回で読めなかったものが2件あります\n" +
         "  - プロダクト「Blog」: ラベルの接頭辞が決まりに合わないので、読んでいません\n" +
         "  - acme/blog: GitHub に接続できません\n" +
-        "PR  設定で切れているので、読みません\n",
+        "PR  設定が無効なので、読みません\n",
     );
   });
 
@@ -119,7 +119,7 @@ describe("afkctl intake", () => {
     });
 
     expect([result.stdout, result.stderr]).toEqual([
-      "Issue  読むよう頼みました\nPR  設定で切れているので、読みません\n",
+      "Issue  読み込みを依頼しました\nPR  設定が無効なので、読みません\n",
       "",
     ]);
   });
@@ -134,7 +134,7 @@ describe("afkctl intake", () => {
 
     expect(result.stdout).toBe(
       "Issue  新しい作業を止めているので、止めが解けてから読みます\n" +
-        "PR  設定で切れているので、読みません\n",
+        "PR  設定が無効なので、読みません\n",
     );
   });
 

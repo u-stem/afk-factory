@@ -74,7 +74,7 @@ describe("afkctl show of an item whose pull request has a review", () => {
     const result = await cli(["show", "16"], routes(REVIEW_RUNS));
 
     expect(result.stdout).toContain(
-      "  総評は端末でないため出していません。端末で afkctl show 21 を開いて読んでください\n",
+      "  総評は端末でないため表示していません。端末で afkctl show 21 を開いて読んでください\n",
     );
     expect(result.stdout).not.toContain("総評: 読みました");
   });

@@ -114,7 +114,7 @@ describe("afkctl audits", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 提案 #9 は、この期間に見つかりません。\n  afkctl audits で、この期間の提案の番号を確かめてください。\n",
+      "afkctl: 提案 #9 は、この期間に見つかりません。\n  afkctl audits でこの期間の提案の番号を確認してください。\n",
     ]);
   });
 
@@ -312,7 +312,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 提案 #9 は見つかりません。\n  afkctl audits で、提案の番号を確かめてください。\n",
+      "afkctl: 提案 #9 は見つかりません。\n  afkctl audits で提案の番号を確認してください。\n",
     ]);
   });
 

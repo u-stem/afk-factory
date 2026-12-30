@@ -177,7 +177,7 @@ describe("renderStatus", () => {
 
     expect(render(state).slice(3)).toEqual([
       "",
-      "    自動進行  入",
+      "    自動進行  有効",
       "    ログイン  ログインしています（期限: 12月27日）",
     ]);
   });
@@ -314,12 +314,12 @@ describe("renderStatus: what needs the user", () => {
   });
 
   test("counts what needs the user under the state line", () => {
-    expect(render(needing, MARKED)[3]).toBe("  ! あなたの出番が2件あります");
+    expect(render(needing, MARKED)[3]).toBe("  ! 対応が必要なもの: 2件");
   });
 
   test("lists what needs the user, as the browser notification says it", () => {
     expect(render(needing).slice(3, 11)).toEqual([
-      "  あなたの出番が2件あります",
+      "  対応が必要なもの: 2件",
       "",
       "    gh にログインしてください",
       "    自動進行が止まっています",
@@ -351,7 +351,7 @@ describe("renderStatus: what needs the user", () => {
     });
 
     expect(render(state).slice(3, 7)).toEqual([
-      "  あなたの出番が1件あります",
+      "  対応が必要なもの: 1件",
       "",
       "    内部エラーが急に増えています",
       "    12月4日 15:04 から増えています。統計の「失敗」で内訳を見られます。",
@@ -361,7 +361,7 @@ describe("renderStatus: what needs the user", () => {
   test("does not list anything when nobody is needed", () => {
     const lines = render(withAutoRun({ running: true }));
 
-    expect(lines.some((line) => line.includes("あなたの出番"))).toBe(false);
+    expect(lines.some((line) => line.includes("対応が必要なもの"))).toBe(false);
   });
 
   test("lists a change of the Issue with the name of the item", () => {
@@ -506,7 +506,7 @@ describe("renderStatus: entries with the same title", () => {
       "    AFK-16 b",
       "    AFK-17 c",
       "",
-      "    自動進行  切",
+      "    自動進行  無効",
       "    ログイン  ログインしています（期限: 12月27日）",
     ]);
   });
@@ -516,7 +516,7 @@ describe("renderStatus: entries with the same title", () => {
       attention: [input(15, "a"), input(16, "b"), input(17, "c")],
     });
 
-    expect(render(state)[3]).toBe("  あなたの出番が3件あります");
+    expect(render(state)[3]).toBe("  対応が必要なもの: 3件");
   });
 
   test("keeps the order of the first entry of each group and the order inside a group", () => {
@@ -537,7 +537,7 @@ describe("renderStatus: entries with the same title", () => {
       "    AFK-2 b",
       "    AFK-4 d",
       "",
-      "    自動進行  切",
+      "    自動進行  無効",
     ]);
   });
 
@@ -702,7 +702,7 @@ describe("renderStatus: the login", () => {
       style: createStyle(true),
     }).slice(4);
 
-    expect(first).toBe("    \u001b[2m自動進行\u001b[22m  切");
+    expect(first).toBe("    \u001b[2m自動進行\u001b[22m  無効");
   });
 
   test("keeps every line within the width by wrapping a long sentence", () => {

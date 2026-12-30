@@ -43,22 +43,22 @@ export type UpdateStatus =
 
 // 段階を、人が読む形にする。
 const PHASE_TEXT: Readonly<Record<UpdatePhase, string>> = {
-  fetch: "取得と、止める前の確かめ",
+  fetch: "取得と停止前の確認",
   hold: "新しい作業の開始を止めて、動いている処理を待つ",
   stop: "サービスを外す",
   swap: "チェックアウトを進める",
-  tools: "道具と依存を入れる",
+  tools: "ツールと依存をインストールする",
   start: "サービスを起こす",
-  verify: "新しいサーバーの版を確かめる",
-  rollback: "元の版に戻す",
+  verify: "新しいサーバーのバージョンを確認する",
+  rollback: "元のバージョンに戻す",
 };
 
 // 失敗の終わりの形を、人が読む形にする。
 const OUTCOME_TEXT: Readonly<Record<FailedOutcome, string>> = {
-  refused: "何も変えずに断りました",
-  "rolled-back": "元の版に戻しました",
+  refused: "何も変えずに終了しました",
+  "rolled-back": "元のバージョンに戻しました",
   "left-stopped": "サービスを止めたままにしました",
-  unconfirmed: "サービスの状態を確かめられていません",
+  unconfirmed: "サービスの状態を確認できていません",
 };
 
 function isFailed(outcome: UpdateOutcome | null): outcome is FailedOutcome {

@@ -90,7 +90,7 @@ export const updateCommand: CommandSpec = {
   options: {
     check: {
       type: "boolean",
-      description: "サービスとチェックアウトを変えず、版を比べるだけ",
+      description: "何も変えず、バージョンを比べるだけ",
     },
     now: {
       type: "boolean",
@@ -98,7 +98,7 @@ export const updateCommand: CommandSpec = {
     },
     json: {
       type: "boolean",
-      description: "--check の結果を、JSON の1行で出す",
+      description: "--check の結果を JSON の1行で出力する",
     },
     background: {
       type: "boolean",
@@ -117,8 +117,8 @@ export const updateCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl update --check", "動いている版と、最新のリリースを比べる"],
-    ["afkctl update --check --json", "同じ結果を、JSON の1行で出す"],
+    ["afkctl update --check", "動いているバージョンと最新のリリースを比べる"],
+    ["afkctl update --check --json", "同じ結果を JSON の1行で出力する"],
     ["afkctl update", "最新のリリースに更新して、起こし直す"],
     ["afkctl update --now", "実行が進行中でも、止めて更新する"],
     ["afkctl update --background", "更新を裏で始めて、すぐ返る"],

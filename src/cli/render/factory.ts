@@ -138,7 +138,7 @@ function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
   const room =
     env.width === undefined ? undefined : env.width - BODY_INDENT.length;
-  const heading = `あなたの出番が${factory.attention.length}件あります`;
+  const heading = `対応が必要なもの: ${factory.attention.length}件`;
   const lines = [
     `${INDENT}${withMark(style, "attention", style.bold(heading))}`,
   ];
@@ -215,7 +215,7 @@ function countRows(factory: Safe<Factory>): Row[] {
 function rows(factory: Safe<Factory>, env: RenderEnv): Row[] {
   const mark = loginMark(factory, env);
   return [
-    { label: "自動進行", value: factory.settings.autoRun ? "入" : "切" },
+    { label: "自動進行", value: factory.settings.autoRun ? "有効" : "無効" },
     {
       label: "ログイン",
       value: loginSentence(factory.login, env.now, env.timeZone),

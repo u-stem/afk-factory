@@ -109,8 +109,8 @@ describe("settingChangeEntryText", () => {
 describe("settingValueText", () => {
   test.each([
     ["nothing", null, "—"],
-    ["a switch that is on", true, "入"],
-    ["a switch that is off", false, "切"],
+    ["a switch that is on", true, "有効"],
+    ["a switch that is off", false, "無効"],
     ["a number", 2.5, "2.5"],
     ["a text", "others", "others"],
     [

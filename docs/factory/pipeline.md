@@ -1387,7 +1387,7 @@ PR の確認待ちのタスクは、ファクトリーが PR を進めるのを�
 - `outlook` と `runningFix` は、`afkctl show` の「次に」の行が、文を選ぶのに使う
   - 決める関数は、`src/server/domain/request-outlook.ts` と `findingPlacementOf` である
 - `afkctl wait --for checkable` は、動く側が人なら、理由を出して待つのをやめる
-  - 使い方は、[cli.md](../reference/cli.md) の「1つの PR を確かめられるまで待つ」にある
+  - 使い方は、[cli.md](../reference/cli.md) の「1つの PR を確認できるまで待つ」にある
 - 確かめられる PR（`checkablePullRequests`）は、同じ読みで決める
   - 待つものがある間は、動く側によらず、挙げない
   - 読むのは、`src/server/application/pull-request-waits.ts` である

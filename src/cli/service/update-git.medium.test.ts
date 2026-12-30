@@ -410,7 +410,7 @@ describe("moving the checkout", () => {
 
     expect(
       (await refusalOf(advanceTo(git, await readHead(git), tip))).message,
-    ).toBe("チェックアウトを新しい版に進められませんでした。");
+    ).toBe("チェックアウトを新しいバージョンに進められませんでした。");
   });
 
   test("goes back on a branch", async () => {
@@ -434,7 +434,7 @@ describe("moving the checkout", () => {
     await writeFile(join(clone, "scratch.txt"), "x");
 
     expect((await refusalOf(rewindTo(git, before))).message).toBe(
-      "チェックアウトを元の版に戻した後の状態が、元と違います。",
+      "チェックアウトを元のバージョンに戻した後の状態が、元と違います。",
     );
   });
 
@@ -464,7 +464,7 @@ describe("moving the checkout", () => {
           }),
         )
       ).message,
-    ).toBe("チェックアウトを元の版に戻せませんでした。");
+    ).toBe("チェックアウトを元のバージョンに戻せませんでした。");
   });
 });
 

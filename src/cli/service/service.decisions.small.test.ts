@@ -420,7 +420,7 @@ describe("the database lock and the port for install, start and restart", () => 
         other: {},
         lock: { kind: "unknown" },
         held: false,
-        refusal: "確かめられませんでした",
+        refusal: "確認できませんでした",
       },
     ],
     [

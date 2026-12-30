@@ -257,7 +257,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 作業のフォルダにエージェントの変更が残っています。変更を破棄するときは「中止」を選んでください。\n  何も変えていません。生かすときは afkctl continue 16、捨てるときは afkctl cancel 16 です。\n",
+      "afkctl: 作業のフォルダにエージェントの変更が残っています。変更を破棄するときは「中止」を選んでください。\n  何も変えていません。続けるときは afkctl continue 16、破棄するときは afkctl cancel 16 を実行してください。\n",
     ]);
   });
 

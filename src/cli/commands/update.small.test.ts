@@ -43,7 +43,7 @@ describe("afkctl update", () => {
     const result = await run([], { fetchFails: true });
 
     expect(result.stderr).toContain(
-      "origin から最新の版を取得できませんでした。",
+      "origin から最新のバージョンを取得できませんでした。",
     );
   });
 
@@ -253,8 +253,8 @@ describe("afkctl update in a terminal", () => {
         "  v1.0.0 → v1.1.0",
         "",
         "  ✓ 作業の区切りで止めました",
-        "  ✓ 道具と依存を入れました",
-        "  ✓ 新しい版で動き始めました",
+        "  ✓ ツールと依存をインストールしました",
+        "  ✓ 新しいバージョンで起動しました",
         "",
         "  v1.1.0 に更新しました。  0.0秒",
         "",
@@ -270,9 +270,9 @@ describe("afkctl update in a terminal", () => {
         "  v1.0.0 → v1.1.0",
         "",
         "  ✓ 作業の区切りで止めました",
-        "  ✗ 道具と依存を入れられませんでした",
-        "  ✓ 元の版に戻しました",
-        "  ✓ 元の版で動き始めました",
+        "  ✗ ツールと依存をインストールできませんでした",
+        "  ✓ 元のバージョンに戻しました",
+        "  ✓ 元のバージョンで起動しました",
         "",
       ].join("\n"),
     );
@@ -311,7 +311,7 @@ describe("afkctl update in a terminal", () => {
     const result = await runInTerminal([], {}, { AFK_FACTORY_NO_MOTION: "1" });
 
     expect(result.stdout).toContain(
-      "  › 道具と依存を入れています\n  ✓ 道具と依存を入れました\n",
+      "  › ツールと依存をインストールしています\n  ✓ ツールと依存をインストールしました\n",
     );
   });
 
@@ -323,7 +323,7 @@ describe("afkctl update in a terminal", () => {
         "origin から、最新のリリースを取得します…",
         `更新します: v1.0.0 (${short(1)}) → v1.1.0 (${short(2)})`,
         `チェックアウトを進めます: v1.1.0 (${short(2)})`,
-        "道具と依存を入れます（mise install、bun install）…",
+        "ツールと依存をインストールします（mise install、bun install）…",
         "サーバーが答えるのを待っています（最長120秒）…",
         `更新しました: v1.0.0 (${short(1)}) → v1.1.0 (${short(2)})`,
         "",
