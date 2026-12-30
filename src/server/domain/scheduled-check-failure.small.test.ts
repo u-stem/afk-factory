@@ -129,6 +129,9 @@ describe("judgeCommand", () => {
     "error: POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk - 404",
     "npm error code E404",
     "npm warn audit 404 Not Found - POST https://registry.npmjs.org/-/npm/v1/security/audits/quick\nnpm error audit endpoint returned an error",
+    // 権限が足りないときも返り、流し直しても直らない。
+    "error: POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk - 403",
+    "gh: Forbidden (HTTP 403)",
     // 点検の対象のサービスが返した誤りかもしれない。
     "curl: (22) The requested URL returned error: 503",
     // コマンドが、自分の試験の失敗として書く番号。
