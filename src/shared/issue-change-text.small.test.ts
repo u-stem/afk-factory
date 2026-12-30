@@ -155,8 +155,8 @@ describe("ISSUE_CHANGED_ROW_TEXT", () => {
 
 describe("issueChangeHint", () => {
   test("tells the summary and how to acknowledge", () => {
-    expect(issueChangeHint(BOTH, "afkctl mark-issue-seen 16")).toBe(
-      "元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afkctl mark-issue-seen 16",
+    expect(issueChangeHint(BOTH, "afktory mark-issue-seen 16")).toBe(
+      "元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afktory mark-issue-seen 16",
     );
   });
 });

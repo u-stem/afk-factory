@@ -6,6 +6,7 @@ import { toSafe } from "@/cli/lib/safe";
 import { renderDetail } from "@/cli/render/show";
 import { createItemResolver } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(showCommand, args.positionals);
@@ -19,7 +20,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     throw itemNotFound();
   }
   // レビューの結果と、その指摘に修正の実行が書いた文は、エージェントが書いた文である。端末に出すときと、頼まれたときだけ出す。
-  // シェルを使えるエージェントが `afkctl show` を打っても、その文が、出力に混ざらないようにするため。
+  // シェルを使えるエージェントが `afktory show` を打っても、その文が、出力に混ざらないようにするため。
   const showReview = context.io.outIsTty || args.values.result === true;
   if (context.json) {
     const shown = { item: detail, runs };
@@ -72,12 +73,12 @@ export const showCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl show 16", "番号で指す"],
+    [`${COMMAND_NAME} show 16`, "番号で指す"],
     [
-      "afkctl show 16 --result | less",
+      `${COMMAND_NAME} show 16 --result | less`,
       "レビューの結果を端末でなくても表示する",
     ],
-    ["afkctl show 01a24f38", "ID の先頭で指す"],
+    [`${COMMAND_NAME} show 01a24f38`, "ID の先頭で指す"],
   ],
   run,
 };

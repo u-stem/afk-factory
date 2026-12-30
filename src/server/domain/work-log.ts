@@ -45,7 +45,7 @@ const NAMED_LAUNCHES = [
  *
  * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`NAMED_LAUNCHES`)である。
  * 要件と設計の起動(`requirements` と `design` の役割のセッション)は、実行の段階が要件(`defining_requirements`)と設計(`designing`)なので、その段階の名前を使う。
- * 実行の段階の並び(`RUN_PHASES`)は、状況のタブと `afkctl show` の段階の行の元である。
+ * 実行の段階の並び(`RUN_PHASES`)は、状況のタブと `afktory show` の段階の行の元である。
  * 何のための起動かを、段階が言えないときだけ、段階でない名前を足す。
  */
 export type LaunchLabel = RunPhase | (typeof NAMED_LAUNCHES)[number];

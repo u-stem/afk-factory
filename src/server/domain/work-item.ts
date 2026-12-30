@@ -69,7 +69,7 @@ export const WORK_ITEM_STATUSES = [
  *
  * - `ui`: 画面
  * - `mcp`: MCP の入口
- * - `cli`: CLI(`afkctl`)
+ * - `cli`: CLI(CLI)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューのタスクとして足した
  * - `improvement`: 再発防止。同じ失敗が繰り返されたときに、ファクトリーが保留のタスクとして足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しのタスクも含む(`model-review.ts`)
@@ -563,7 +563,7 @@ export type WorkItem = NewWorkItem & {
 /**
  * 原因のタスクと不具合のタスクが、互いを指すときの、相手へのリンク。
  *
- * タイトルは、画面と `afkctl show` が、相手を見分けるために出す。
+ * タイトルは、画面と `afktory show` が、相手を見分けるために出す。
  */
 export type WorkItemLink = Pick<WorkItem, "id" | "number" | "title" | "status">;
 

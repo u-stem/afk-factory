@@ -1,8 +1,8 @@
 /**
- * `afkctl` の入口。端末と環境を `runCli` に渡して、終了コードを返すだけにする。
+ * CLI の入口。端末と環境を `runCli` に渡して、終了コードを返すだけにする。
  *
  * 判断は `run.ts` 以下に置き、ここには置かない。テストが読み込まないファイルなので、ここの行は短く保つ。
- * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
+ * `bin/afktory` が、リポジトリの Bun でこのファイルを動かす。
  */
 import { read } from "node:fs";
 import { homedir } from "node:os";
@@ -30,14 +30,14 @@ import { readVersion } from "@/cli/version";
 // `fetch` を呼ぶ前に設定する。
 Object.assign(process.env, loopbackNoProxy(process.env));
 
-// `afkctl list | head` のように、読み手が先に閉じても、失敗にしない。
+// `afktory list | head` のように、読み手が先に閉じても、失敗にしない。
 // 端末を閉じた後の書き込みの失敗も、更新の途中で、プロセスを終わらせない。
 tolerateOutputErrors(
   { stdout: process.stdout, stderr: process.stderr },
   { guarded: isGuarded, exit: (code) => process.exit(code) },
 );
 
-// チェックアウトの一番上。`bin/afkctl` が、リンクをたどって求めた場所で、このファイルは `src/cli/` にある。
+// チェックアウトの一番上。`bin/afktory` が、リンクをたどって求めた場所で、このファイルは `src/cli/` にある。
 const root = join(import.meta.dir, "..", "..");
 
 // 標準入力を1行ずつ読む口。読んだ後は、開いた流れを、終わりに手放す。

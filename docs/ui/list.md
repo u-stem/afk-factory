@@ -43,7 +43,7 @@
   - 行のない区切りは、見出しも出さない
 
 - 1行は、1つの仕事である
-  - 組み立てる関数は `src/shared/work-rows.ts` の `workListOf` で、`afkctl list` も使う
+  - 組み立てる関数は `src/shared/work-rows.ts` の `workListOf` で、`afktory list` も使う
 - 人の番かどうかは、サーバーが決める（一覧の API の `turn`）
   - 「おかえり」の「あなたの番」と同じ答えである
   - 決め方は `src/server/domain/human-turn.ts` の `humanTurnOf` にある
@@ -172,7 +172,7 @@
 - 状態は、動いているときと、いつもと違うときだけ出す
   - 確かめるだけの PR と、承認と、着手待ちには出さない
     - 区切りの見出しと、次にすることが言うため
-  - 決める関数は `src/shared/work-state.ts` の `workStateOf` で、`afkctl list` も使う
+  - 決める関数は `src/shared/work-state.ts` の `workStateOf` で、`afktory list` も使う
 - 色は、次のとおりにする
   - 動いているものは文字の色、待っているものは控えめな色にする
   - 人が直すもの（衝突、失敗など）は、アイコンだけをアクセント色にする
@@ -430,7 +430,8 @@
   - 追加のボタンは上の帯にあるので、空の表示には重ねない
   - 最近終了したものは、その下に残す
   - プロダクトのページでは、文の先頭に「このプロダクトの」を足す
-  - 文の SSOT は `src/shared/empty-text.ts` の `unfinishedEmptyText` で、`afkctl list` も使う
+  - 文の SSOT は `src/shared/empty-text.ts` の `unfinishedEmptyText` である
+    - `afktory list` も使う
     - タスクがまだ1件もなければ、「タスクはまだありません。」にする
     - 終わったタスクがあれば、「タスクはすべて終了しています。」にする
       - 下に最近終了したものが並ぶので、「タスクはありません」とは言わない

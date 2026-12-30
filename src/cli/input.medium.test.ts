@@ -8,7 +8,7 @@ import { readFileLimited } from "@/cli/input";
 let root = "";
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "afkctl-input-"));
+  root = await mkdtemp(join(tmpdir(), "afktory-input-"));
   await writeFile(join(root, "spec.md"), "説明\n");
   await writeFile(join(root, "bom.md"), "﻿説明");
   await writeFile(join(root, "big.md"), "x".repeat(11));

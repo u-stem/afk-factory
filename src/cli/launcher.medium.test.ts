@@ -15,11 +15,11 @@ import { placeFakeCommand } from "@tools/test-support/fake-command.test-support"
 
 import { detail, product } from "@/cli/fakes.test-support";
 
-// `bin/afkctl` を、リンクと、空白の入ったパスと、別のフォルダから動かして、リポジトリの Bun で `src/cli/main.ts` が動くことを確かめる。
+// `bin/afktory` を、リンクと、空白の入ったパスと、別のフォルダから動かして、リポジトリの Bun で `src/cli/main.ts` が動くことを確かめる。
 // サーバーの代わりに、決まった答えを返す小さなサーバーを立てる。mise は PATH にあるものを使う(CI は mise-action が入れる)。
 
 const ROOT = join(import.meta.dir, "..", "..");
-const LAUNCHER = join(ROOT, "bin", "afkctl");
+const LAUNCHER = join(ROOT, "bin", "afktory");
 const NEW_ID = "01a24f38-0000-7000-8000-0000000000aa";
 
 let scratch = "";
@@ -29,13 +29,13 @@ let stub: Bun.Server<unknown> | undefined;
 const posted: unknown[] = [];
 
 beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), "afkctl-launcher-"));
+  scratch = await mkdtemp(join(tmpdir(), "afktory-launcher-"));
   // 空白の入ったパスにリンクを置く。呼んだ場所は、リポジトリの外の別のフォルダにする。
   linkDir = join(scratch, "my links");
   workDir = join(scratch, "work dir");
   await mkdir(linkDir);
   await mkdir(workDir);
-  await symlink(LAUNCHER, join(linkDir, "afkctl"));
+  await symlink(LAUNCHER, join(linkDir, "afktory"));
   await writeFile(join(workDir, "spec.md"), "仕様の本文\n");
   stub = Bun.serve({
     port: 0,
@@ -98,7 +98,7 @@ async function launch(
   return { stdout, stderr, code };
 }
 
-describe("bin/afkctl", () => {
+describe("bin/afktory", () => {
   test("runs by its own path", async () => {
     const result = await launch([LAUNCHER, "products", "--json"], {
       cwd: workDir,
@@ -111,7 +111,7 @@ describe("bin/afkctl", () => {
 
   test("runs through a link in a path with spaces", async () => {
     const result = await launch(
-      [join(linkDir, "afkctl"), "products", "--json"],
+      [join(linkDir, "afktory"), "products", "--json"],
       { cwd: workDir },
     );
 
@@ -120,19 +120,19 @@ describe("bin/afkctl", () => {
 
   test("runs through the links that bun link makes", async () => {
     // `bun link` は、グローバルの置き場の `node_modules/afk-factory` からリポジトリへのリンクと、
-    // `bin/afkctl` からそのリンクの先のファイルへの、相対のリンクを作る。同じ並びを、使い捨ての置き場に作る。
+    // `bin/afktory` からそのリンクの先のファイルへの、相対のリンクを作る。同じ並びを、使い捨ての置き場に作る。
     const home = join(scratch, "bun home");
     const modules = join(home, "install", "global", "node_modules");
     await mkdir(modules, { recursive: true });
     await mkdir(join(home, "bin"));
     await symlink(ROOT, join(modules, "afk-factory"));
     await symlink(
-      "../install/global/node_modules/afk-factory/bin/afkctl",
-      join(home, "bin", "afkctl"),
+      "../install/global/node_modules/afk-factory/bin/afktory",
+      join(home, "bin", "afktory"),
     );
 
     const result = await launch(
-      [join(home, "bin", "afkctl"), "products", "--json"],
+      [join(home, "bin", "afktory"), "products", "--json"],
       {
         cwd: workDir,
       },
@@ -146,7 +146,7 @@ describe("bin/afkctl", () => {
   test("prints the version through a link from another folder", async () => {
     const version = (await Bun.file(join(ROOT, "package.json")).json()).version;
 
-    const result = await launch([join(linkDir, "afkctl"), "--version"], {
+    const result = await launch([join(linkDir, "afktory"), "--version"], {
       cwd: workDir,
     });
 
@@ -155,16 +155,30 @@ describe("bin/afkctl", () => {
       expect.stringMatching(
         new RegExp(
           // タグとコミット、コミットだけ、git を読めないときの `package.json` の版、のどれか。
-          `^afkctl (v\\d+\\.\\d+\\.\\d+ \\([0-9a-f]{7,40}\\)|[0-9a-f]{7,40}|${version.replaceAll(".", "\\.")})\\n$`,
+          `^afktory (v\\d+\\.\\d+\\.\\d+ \\([0-9a-f]{7,40}\\)|[0-9a-f]{7,40}|${version.replaceAll(".", "\\.")})\\n$`,
         ),
       ),
+    ]);
+  });
+
+  test("passes a call of the former name on, also through a link", async () => {
+    const link = join(linkDir, "afkctl");
+    await symlink(join(ROOT, "bin", "afkctl"), link);
+
+    const result = await launch([link, "add", "a b", "--json"], {
+      cwd: workDir,
+    });
+
+    expect([result.code, posted.at(-1)]).toEqual([
+      0,
+      expect.objectContaining({ title: "a b" }),
     ]);
   });
 
   test("reads a relative description file from the folder it was called from", async () => {
     const result = await launch(
       [
-        join(linkDir, "afkctl"),
+        join(linkDir, "afktory"),
         "add",
         "t",
         "--description-file",
@@ -188,7 +202,7 @@ describe("bin/afkctl", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: mise が見つかりません。",
+      "afktory: mise が見つかりません。",
     ]);
   });
 
@@ -202,14 +216,14 @@ describe("bin/afkctl", () => {
   });
 });
 
-// リポジトリの代わりの置き場を作り、`bin/afkctl` だけを写す。本物の mise と bun は使わず、渡された引数を書き出す偽物を置く。
+// リポジトリの代わりの置き場を作り、`bin/afktory` だけを写す。本物の mise と bun は使わず、渡された引数を書き出す偽物を置く。
 // 本物のリポジトリの `node_modules` は、触らない。
 async function layout(name: string, options: { readonly modules: boolean }) {
   const repo = join(scratch, name, "repo");
   const fakes = join(scratch, name, "fakes");
   await mkdir(join(repo, "bin"), { recursive: true });
   await mkdir(fakes, { recursive: true });
-  await copyFile(LAUNCHER, join(repo, "bin", "afkctl"));
+  await copyFile(LAUNCHER, join(repo, "bin", "afktory"));
   if (options.modules) await mkdir(join(repo, "node_modules"));
   const bun = join(fakes, "bun");
   placeFakeCommand(bun, `printf '%s\\n' "$@"`);
@@ -217,14 +231,14 @@ async function layout(name: string, options: { readonly modules: boolean }) {
   placeFakeCommand(mise, `echo '${bun}'`);
   const path = `${fakes}:${await bareBin()}`;
   return {
-    launcher: join(repo, "bin", "afkctl"),
+    launcher: join(repo, "bin", "afktory"),
     path,
     // 起動の道具は、リンクを解いた場所を使う。
     repo: await realpath(repo),
   };
 }
 
-describe("bin/afkctl without the dependencies", () => {
+describe("bin/afktory without the dependencies", () => {
   test("stops and says to run bun install when node_modules is missing", async () => {
     const { launcher, path } = await layout("no-modules", { modules: false });
 
@@ -234,7 +248,7 @@ describe("bin/afkctl without the dependencies", () => {
       1,
       "",
       expect.arrayContaining([
-        expect.stringMatching(/^afkctl: リポジトリの依存が入っていません/),
+        expect.stringMatching(/^afktory: リポジトリの依存が入っていません/),
         "  リポジトリのフォルダで bun install を実行してください。",
       ]),
     ]);

@@ -222,7 +222,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
       )
       .toBe("todo,ci_running");
     expect(await readRuns(factory.url, review)).toEqual([]);
-    // 待つ間も、自分の行は持たず、画面と `afkctl list` では、元のタスクの行に入る。
+    // 待つ間も、自分の行は持たず、画面と `afktory list` では、元のタスクの行に入る。
     const { sections } = workListOf(await listItems(factory.url), Date.now());
     expect(
       sections.flatMap(({ rows }) => rows.map(({ work }) => work.id)),

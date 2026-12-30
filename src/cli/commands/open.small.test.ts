@@ -35,7 +35,7 @@ function opener(result: OpenResult = { kind: "ok" }) {
   };
 }
 
-describe("afkctl open", () => {
+describe("afktory open", () => {
   test("opens the screen of the item", async () => {
     const { opened, overrides } = opener();
 
@@ -188,17 +188,17 @@ describe("afkctl open", () => {
     [
       "an OS that has no way to open",
       { kind: "unsupported", platform: "win32" },
-      "afkctl: この OS（win32）ではブラウザを開けません。",
+      "afktory: この OS（win32）ではブラウザを開けません。",
     ],
     [
       "a missing command",
       { kind: "missing", command: "xdg-open" },
-      "afkctl: ブラウザを開く xdg-open が見つかりません。",
+      "afktory: ブラウザを開く xdg-open が見つかりません。",
     ],
     [
       "a command that failed",
       { kind: "failed", command: "open" },
-      "afkctl: open が失敗しました。",
+      "afktory: open が失敗しました。",
     ],
   ] as const)(
     "tells the URL to open by hand for %s",

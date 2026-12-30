@@ -6,9 +6,9 @@ import type { LastUpdate } from "@/server/application/ports/last-update";
 import {
   MAX_RECORD_BYTES,
   timeOf,
-} from "@/server/infrastructure/afkctl/update-record-file";
+} from "@/server/infrastructure/cli/update-record-file";
 
-// `afkctl update` が書く時刻。CLI のコード(`src/cli/service/last-update.ts`)は import せず、形をここに写す。
+// `afktory update` が書く時刻。CLI のコード(`src/cli/service/last-update.ts`)は import せず、形をここに写す。
 // 食い違いは、`last-update-parity.small.test.ts` が、CLI が書いたものをこの読み方に通して見つける。
 // 知らない欄は、読み捨てる。形を変えるときは、版(`format`)を上げる。
 const LastUpdateSchema = z.object({ format: z.literal(1), at: z.string() });

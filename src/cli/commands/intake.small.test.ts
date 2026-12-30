@@ -15,7 +15,7 @@ function read(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-describe("afkctl intake", () => {
+describe("afktory intake", () => {
   test("tells that it asked to read, with the time of the last read", async () => {
     const result = await cli(["intake"], {
       "POST /api/github-intake": json({

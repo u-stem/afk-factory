@@ -80,7 +80,7 @@ export function AttemptReportNote({
 }
 
 // 回の見出しの下に付け足す、小さな一行。リンクは付けないので、押しても回は開閉する。
-// 次の一行に使う。文は、結果のタブと `afkctl show` と同じ決まりから作る。
+// 次の一行に使う。文は、結果のタブと `afktory show` と同じ決まりから作る。
 // - 結果が破棄された回の、投稿の状態(`attemptPostNote`)
 // - 指摘を元のタスクの修正に渡したか(`reviewHandoffLine`)
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)

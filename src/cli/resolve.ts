@@ -3,6 +3,7 @@ import { CliError, failure } from "@/cli/errors";
 import { type Safe, type SafeText, toSafe } from "@/cli/lib/safe";
 import { excerpt, toOneLine, truncate } from "@/cli/lib/text";
 import type { WorkItemSummary } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 import { workItemDigits, workItemRef } from "@/shared/work-item-ref";
 
@@ -26,8 +27,7 @@ const FULL_ID =
  */
 export class RefFailure extends CliError {}
 
-const REF_HINT =
-  "番号（16 や AFK-16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
+const REF_HINT = `番号（16 や AFK-16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は ${COMMAND_NAME} list で分かります。`;
 
 /** 指されたタスク。操作に使う欄だけを持つ。 */
 export type ResolvedItem = Safe<
@@ -84,7 +84,7 @@ export type ItemResolver = {
    *
    * 番号は、終わっていないタスクから、なければ終わったタスクから探す。ID の先頭は、両方から探し、複数に当たれば止まる。
    * 終わったタスクは、新しい1000件までしか読まない。完全な ID(UUID)で指すと、古いタスクも、1件を直に引く。
-   * 消したタスクは、一覧に出ないので引けない(`afkctl restore` は完全な ID を受ける)。
+   * 消したタスクは、一覧に出ないので引けない(`afktory restore` は完全な ID を受ける)。
    *
    * @param text 利用者が書いた指定。
    * @throws {CliError} 指定を読めないとき(2)、見つからないとき、複数に当たったとき(1)。
@@ -117,7 +117,7 @@ export function createItemResolver(
   // 見つからなかったときの失敗。終わったタスクを新しい1000件までしか読んでいないときは、そのことを添える。
   function notFound(ref: ItemRef, text: string, truncated: boolean) {
     const lines = [
-      "一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
+      `一覧は ${COMMAND_NAME} list（終わったタスクは ${COMMAND_NAME} list --done）で見られます。`,
     ];
     if (truncated) {
       lines.push(
@@ -269,6 +269,6 @@ export function resolveProduct(
   }
   throw failure(
     `プロダクト「${toOneLine(wanted)}」は見つかりません。`,
-    "名前と ID は afkctl products で見られます。プロダクトの登録は画面でします。",
+    `名前と ID は ${COMMAND_NAME} products で見られます。プロダクトの登録は画面でします。`,
   );
 }

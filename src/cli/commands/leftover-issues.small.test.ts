@@ -7,7 +7,7 @@ function routes(items: readonly LeftoverIssue[] = [leftoverIssue()]) {
   return { "GET /api/work-items/leftover-issues": json({ items }) };
 }
 
-describe("afkctl leftover-issues", () => {
+describe("afktory leftover-issues", () => {
   test("lists the items whose source Issue is left", async () => {
     const result = await cli(["leftover-issues"], routes());
 
@@ -25,7 +25,7 @@ describe("afkctl leftover-issues", () => {
   test("tells how to read the parts on the standard error", async () => {
     const result = await cli(["leftover-issues"], routes());
 
-    expect(result.stderr).toContain("afkctl show <番号>");
+    expect(result.stderr).toContain("afktory show <番号>");
   });
 
   test("says that nothing is left, without a hint", async () => {

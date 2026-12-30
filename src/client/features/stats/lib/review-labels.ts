@@ -5,7 +5,7 @@ import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
  * 画面の「統計」だけが使う、レビューの数字の名前。
  *
  * 画面は、内訳も普通の行に並べ、字下げしない。1行だけで意味が通るよう、数えるものを名前に含める。
- * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
+ * `afktory metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
  */
 export const REVIEW_ROW_LABELS = {
   findingBase: "指摘を数えたレビュー",
@@ -15,7 +15,7 @@ export const REVIEW_ROW_LABELS = {
  * レビューの、大きな数字の名前と、割合の小さな行の名前。
  *
  * 画面の「統計」だけが使う。割合の数字は、「%」と「7 / 12」の形が割合だと言うので、名前に「割合」を付けない。
- * `afkctl metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
+ * `afktory metrics` と同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` にある。
  * 小さな行の名前は、分母のレビューを短く言う。分母は「指摘を数えたレビュー」で、推移の凡例と吹き出しが、その名前で呼ぶ。
  */
 export const REVIEW_TILE_LABELS = {

@@ -8,7 +8,7 @@ const sumOf = (items: readonly Costed[]): number =>
   items.reduce((sum, { costUsd = 0 }) => sum + costUsd, 0);
 
 /**
- * 見出しに添える、その見出しの下に並ぶものの費用の合計。画面と `afkctl show` が使う。
+ * 見出しに添える、その見出しの下に並ぶものの費用の合計。画面と `afktory show` が使う。
  *
  * @param items 見出しの下に並ぶもののすべて。
  * @returns 「合計 $56.43」の形の文。四捨五入して $0.00 になれば undefined。

@@ -33,7 +33,7 @@ const ROUTES = {
   "GET /api/work-items": json(UNFINISHED),
 };
 
-describe("afkctl list", () => {
+describe("afktory list", () => {
   test("lists the unfinished items in sections", async () => {
     const result = await cli(["list"], ROUTES);
 
@@ -203,7 +203,7 @@ describe("afkctl list", () => {
   test("points to the finished items on the standard error", async () => {
     const result = await cli(["list"], ROUTES);
 
-    expect(result.stderr).toBe("終わったタスク3件（afkctl list --done）\n");
+    expect(result.stderr).toBe("終わったタスク3件（afktory list --done）\n");
   });
 
   test("prints the response as it is with --json", async () => {
@@ -229,7 +229,7 @@ describe("afkctl list", () => {
 
     expect([result.stdout, result.stderr]).toEqual([
       "要対応 1\n  AFK-1  壊れた  ストア  失敗\n",
-      "終わったタスク1件（afkctl list --done）\n",
+      "終わったタスク1件（afktory list --done）\n",
     ]);
   });
 
@@ -521,7 +521,7 @@ describe("afkctl list", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 1)]).toEqual([
       2,
       [
-        "afkctl: --done の一覧には完了と中止のタスクだけが表示されます。失敗のタスクは --done を付けずに表示できます。",
+        "afktory: --done の一覧には完了と中止のタスクだけが表示されます。失敗のタスクは --done を付けずに表示できます。",
       ],
     ]);
   });
@@ -544,7 +544,7 @@ describe("afkctl list", () => {
     const result = await cli(["list", "--done", "-L", "-5"], ROUTES);
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: --limit は 1 から 1000 の整数にしてください: -5",
+      "afktory: --limit は 1 から 1000 の整数にしてください: -5",
     );
   });
 

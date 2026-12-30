@@ -39,12 +39,12 @@ const transport: Transport = async () => {
 };
 
 async function setup() {
-  const home = await mkdtemp(join(tmpdir(), "afkctl-job-"));
+  const home = await mkdtemp(join(tmpdir(), "afktory-job-"));
   folders.push(home);
   const root = join(home, "My Tools", "repo & <co>");
   await mkdir(join(root, "bin"), { recursive: true });
-  await writeFile(join(root, "bin", "afkctl"), "#!/bin/sh\n");
-  await chmod(join(root, "bin", "afkctl"), 0o755);
+  await writeFile(join(root, "bin", "afktory"), "#!/bin/sh\n");
+  await chmod(join(root, "bin", "afktory"), 0o755);
   const record = join(home, "calls.txt");
   const registered = join(home, "registered");
   const launchctl = join(home, "launchctl");
@@ -121,7 +121,7 @@ describe.skipIf(process.platform !== "darwin")(
       ).toEqual([
         "/usr/bin/caffeinate",
         "-i",
-        join(root, "bin", "afkctl"),
+        join(root, "bin", "afktory"),
         "update",
         "--report",
         join(home, ".local", "share", "afk-factory", "update.json"),

@@ -250,28 +250,28 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 利用者のブラウザは、開かない
 - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
 - パスの先頭に、作業を始めない偽のコマンドの包みを置く
-  - `gh`、`claude`、`caffeinate`、`git`、`afkctl`、`open`、`tailscale` である
+  - `gh`、`claude`、`caffeinate`、`git`、`afktory`、`open`、`tailscale` である
   - `git` の包みは、本物の GitHub に出る引数を見つけたら、git を動かさずに失敗する
   - 偽の `gh` と `claude` は、ログインしている答えを返す
   - そのため、画面の外枠は、ふだんの形で出る
-- 新しい版の見張りと、画面の「更新する」は、偽の `afkctl` で動かす（環境変数 `AFK_FACTORY_AFKCTL_PATH`）
-  - 偽の `afkctl` は、次の2つの呼び出しにだけ答える
+- 新しい版の見張りと、画面の「更新する」は、偽の CLI で動かす（環境変数 `AFK_FACTORY_CLI_PATH`）
+  - 偽の CLI は、次の2つの呼び出しにだけ答える
     - 見張りが動かす `update --check --json --server-pid`
     - 画面の「更新する」が動かす `update --background --server-pid`
   - ほかの引数では、何もせず、2 で終わる
-  - 本物の `afkctl` は、動かさない
+  - 本物の CLI は、動かさない
     - 本物の HOME の launchd と、動かしているチェックアウトに、触れないため
-  - 偽の `afkctl` は、launchd も、`launchctl` も使わない
-  - 見張りへの答えは、一時フォルダの `fakes/afkctl-report.json` を、そのまま出す
+  - 偽の CLI は、launchd も、`launchctl` も使わない
+  - 見張りへの答えは、一時フォルダの `fakes/cli-report.json` を、そのまま出す
     - 見本の中身は、新しいリリース（`v0.22.0`）があり、更新できる報告である
     - 設定の「全般」の「版の行」で、その状態を見られる
     - 別の状態を見るときは、このファイルを書き換えて、サーバーを起こし直す
       - ファイルの場所は、起動のときに出る
       - `src/` の下でファイルを足すか消すと、サーバーが起こし直される
       - 起こし直しの後も、このファイルは同じ場所にある
-  - 「更新する」への答えは、一時フォルダの `fakes/afkctl-update` の1語で決まる
+  - 「更新する」への答えは、一時フォルダの `fakes/cli-update` の1語で決まる
     - 見本の中身は `updating` である
-    - 記録（`update.json`）は、サーバーのデータのフォルダに、偽の `afkctl` が1回だけ書く
+    - 記録（`update.json`）は、サーバーのデータのフォルダに、偽の CLI が1回だけ書く
     - `rolled-back` と `unconfirmed` では、更新が終わった時刻（`last-update.json`）も書く
       - 自動の更新は、その時刻から、設定の間隔を待つ
     - 書き換えたら、サーバーを起こし直さずに、次の「更新する」から効く
@@ -297,7 +297,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 押して待ち、取り消すまでの通しは、`e2e/interactions/update.e2e.ts` が確かめる
   - 「自動で更新する」を入れると、見本でも、同じ偽の更新が始まる
     - 動いている作業がなければ、次の着手の確かめ（15秒の間隔）で始まる
-    - 動くのは偽の `afkctl` だけで、本物の更新は動かない
+    - 動くのは偽の CLI だけで、本物の更新は動かない
     - 同じ版は、一度始めたら繰り返さない
       - 一度始めた版は、見本の DB に残る
       - もう一度見るときは、`bun preview` を起こし直す
@@ -437,7 +437,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 ## 偽の claude が答える呼び出し
 
 - 自動進行を切ったまま、画面から起こせる呼び出しは、次のとおりである
-  - 足す前の確かめ（`afkctl check`）
+  - 足す前の確かめ（`afktory check`）
     - 説明が空なら、足りない点を2つ答える
     - 説明があれば、足りないものなしと答える
     - 確かめは、タスクを保存しない

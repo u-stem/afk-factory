@@ -4,8 +4,8 @@ const TIMEOUT_MS = 10_000;
 /**
  * チェックアウトの `mise.toml` が決める Bun の絶対パスを求める。
  *
- * `bin/afkctl` が Bun を選ぶのと同じ問い合わせ(`mise -C <root> which bun`)をする。
- * `afkctl` を動かしている Bun(`process.execPath`)は使わない。直に呼ばれたときに、別の版を指しうるため。
+ * `bin/afktory` が Bun を選ぶのと同じ問い合わせ(`mise -C <root> which bun`)をする。
+ * CLI を動かしている Bun(`process.execPath`)は使わない。直に呼ばれたときに、別の版を指しうるため。
  *
  * @param root チェックアウトの絶対パス。
  * @param env 環境変数。`mise` を PATH から探すのに使う。

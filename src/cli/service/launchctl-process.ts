@@ -1,6 +1,7 @@
 import { failure } from "@/cli/errors";
 import { excerpt, stripControl } from "@/cli/lib/text";
 import type { LaunchctlRun } from "@/cli/service/launchd";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** macOS の `launchctl`。名前ではなく、絶対パスで動かす。PATH 上の同名の実行ファイルを、動かさないため。 */
 const LAUNCHCTL = "/bin/launchctl";
@@ -41,7 +42,7 @@ export function createLaunchctlRunner(
     if (child.signalCode !== null) {
       throw failure(
         `launchctl が時間内に終わりませんでした（${Math.round(timeoutMs / 1000)}秒）。`,
-        "もう一度試してください。続くときは、afkctl service status で状態を確認してください。",
+        `もう一度試してください。続くときは、${COMMAND_NAME} service status で状態を確認してください。`,
       );
     }
     return { code, stdout, stderr };

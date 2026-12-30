@@ -151,7 +151,7 @@ function failedSentence(post: ReviewPostRecord): string {
 }
 
 /**
- * 投稿の状態を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ * 投稿の状態を、画面と `afktory show` が同じ言葉で出す、文の並びにする。
  *
  * 記録がなければ、人が投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
  * 頼んであれば、受け付けたことと、次の回に書くことを伝える。「PR のレビュー」が切れている間は、見張りが流さないので、入れると書くことを伝える。
@@ -251,7 +251,7 @@ export function reviewPostFacts(
  * 送った(`posted`)投稿のときだけ、真である。リンクの有無は問わない。
  * 未送信の下書き、書けなかった、止めた、投稿していない、記録がない投稿は、偽である。
  * 画面は、真のときだけ、結果のタブを縮める。概要も確かめていないことも、GitHub のレビューにあるためである。
- * `afkctl show` は、縮めない。端末には、報告を読む場所がほかにないためである。
+ * `afktory show` は、縮めない。端末には、報告を読む場所がほかにないためである。
  *
  * @param view 実行の、投稿の状態。レビューの実行でなければ null。
  */
@@ -265,7 +265,7 @@ export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
  * 送った投稿は、ふつうの場合なので、何も出さない。リンクも出さない。右の欄の「PR」が指す。
  * ただし、ふつうでない添え書きは出す。指摘を本文にまとめたこと、あとから書いたこと、コミットステータスの失敗である。
  * 送っていない投稿(投稿していない、頼んだ、待っている、止めた、書けなかった、下書き)は、`reviewPostFacts` の文とリンクを、そのまま出す。
- * `afkctl show` は、`reviewPostFacts` で、すべての文を出す。
+ * `afktory show` は、`reviewPostFacts` で、すべての文を出す。
  *
  * @param view 実行の、投稿の状態。
  * @param canRetry 読む人が、タスクを「やり直す」で、やり直せるか(`reviewPostFacts`)。
@@ -323,7 +323,7 @@ export function reviewUnreadFilesNote(view: ReviewPostView): {
  * 作業のフォルダの中だけを読んだふつうの場合(と、確かめない実行)は、null を返す。ふつうの場合は、状況のタブの回が出す。
  * 読んだ場所のために投稿を止めた(`reads_` で始まる理由の `held`)ときも、null を返す。
  * 止めた文(`reviewPostFacts`)が、同じことをすでに言っているためである。
- * `afkctl show` は、ラベルの付いた事実の表なので、`reviewReadsText` で、この場合も出す。
+ * `afktory show` は、ラベルの付いた事実の表なので、`reviewReadsText` で、この場合も出す。
  *
  * @param view 実行の、投稿の状態。
  */
@@ -348,7 +348,7 @@ function heldForReads(view: ReviewPostView): boolean {
  *
  * 達した後の返信は、読まれず、再レビューも始まらない。人には、返信の後に何も起きない理由になるので、状況のタブの回が出す。
  * 上限に達していないとき、返信が再レビューを始めない投稿(行のコメントがない、数が分からない)には、null を返す。
- * 文は、`afkctl show` の「再レビュー」の行と同じである。
+ * 文は、`afktory show` の「再レビュー」の行と同じである。
  *
  * @param view 実行の、投稿の状態。
  * @returns 文。上限に達していなければ null。
@@ -388,7 +388,7 @@ export function reviewReadsText(view: ReviewPostView): string | null {
 }
 
 /**
- * 再レビューの始まり方を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ * 再レビューの始まり方を、画面と `afktory show` が同じ言葉で出す、文の並びにする。
  *
  * 最初のレビュー(`label`)は、再レビューではないので、null を返す。
  * ラベルの付け直しを受けた再レビューは、そのことと、前のレビューの版を伝える。
@@ -427,7 +427,7 @@ function retryText(retry: boolean): string {
 }
 
 /**
- * 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ * 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果を、画面と `afktory show` が同じ言葉で出す、文の並びにする。
  *
  * 結果(状態と理由と試し直すか)ごとに、1行にする。ふつうは、解決した件数の1行だけである。
  * 解決を試していなければ、空の並びを返す。

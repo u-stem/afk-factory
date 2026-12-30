@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { planEnvironment } from "@/cli/service/definition";
-import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
+import { releaseWatchEnv } from "@/server/infrastructure/cli/release-watch-env";
 
 const SHELL = {
   PATH: "/opt/homebrew/bin:/usr/bin",

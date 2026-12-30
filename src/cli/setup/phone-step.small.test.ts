@@ -12,7 +12,7 @@ import { checkPhone } from "@/cli/setup/phone-step";
 
 // デバイスの準備。Tailscale の様子と、道具と、利用者の答えは、偽物である。本物は動かさない。
 
-const SETUP = `${ROOT}/bin/afkctl setup`;
+const SETUP = `${ROOT}/bin/afktory setup`;
 const SCREEN = "http://127.0.0.1:23500/settings/devices";
 const DATA_HOME = `${HOME}/.local/share/afk-factory`;
 const BREW = "/opt/homebrew/bin/brew";

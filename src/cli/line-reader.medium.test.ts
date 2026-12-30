@@ -27,7 +27,7 @@ async function drive(
   code: number | null;
   signal: number | string | null;
 }> {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-line-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-line-"));
   folders.push(folder);
   const file = join(folder, "ask.ts");
   await writeFile(file, script);

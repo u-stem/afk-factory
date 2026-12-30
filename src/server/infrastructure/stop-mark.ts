@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { StopMarks } from "@/server/application/ports/stop-marks";
 import { STOP_MARKERS, type StopMark } from "@/server/domain/server-start";
 
-// `afkctl` が、サーバーを止める前に書く印。CLI のコード(`src/cli/service/stop-mark.ts`)は import せず、形と場所をここに写す。
+// CLI が、サーバーを止める前に書く印。CLI のコード(`src/cli/service/stop-mark.ts`)は import せず、形と場所をここに写す。
 // 食い違いは、`src/cli/service/stop-mark-parity.medium.test.ts` が見つける。
 const fileSchema = z.object({ marks: z.array(z.unknown()) });
 const markSchema = z.object({

@@ -58,7 +58,7 @@ guard.release();
 
 describe("a terminal that closes while an operation must not stop", () => {
   test("lets the operation finish its work and end with 0", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "afkctl-gone-"));
+    const folder = await mkdtemp(join(tmpdir(), "afktory-gone-"));
     folders.push(folder);
     const script = join(folder, "work.ts");
     const record = join(folder, "record.txt");

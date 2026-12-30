@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function folder(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), "afkctl-files-"));
+  const path = await mkdtemp(join(tmpdir(), "afktory-files-"));
   folders.push(path);
   return path;
 }

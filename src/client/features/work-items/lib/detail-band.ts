@@ -87,7 +87,7 @@ export type BandReasonItem = Pick<
  *
  * 変更不要で完了にしたタスクと、PR が終わって完了にしたレビューのタスクは、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
  * 着手待ちで再レビューを待つレビューのタスクも、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
- * `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
+ * `afktory show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
  * 文の優先は、進まない理由、完了の理由、再レビューの待ちの順である。
  *
  * @param item タスクの状態と、完了の理由、再レビューの待ち。

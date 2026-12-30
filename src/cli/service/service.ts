@@ -38,6 +38,7 @@ import {
 } from "@/cli/service/update-status";
 import { startBudget } from "@/cli/service/wait-budget";
 import { formatPairs } from "@/cli/table";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /**
  * 操作の結果を書く先。
@@ -137,15 +138,15 @@ const ENV_FILES = [".env", ".env.production"] as const;
 
 /**
  * `install` が、終わりに添える助言。コマンドの前後に分けて持つ。
- * `afkctl setup` が、コマンドを水色の行にして、助言の下に置くために使う。
+ * `afktory setup` が、コマンドを水色の行にして、助言の下に置くために使う。
  */
 export const REINSTALL_NOTE = {
   before: "PATH や Bun の場所が変わったら、",
-  command: "afkctl service install",
+  command: `${COMMAND_NAME} service install`,
   after: " をもう一度実行してください。",
 } as const;
 
-const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
+const NOT_INSTALLED_HINT = `${COMMAND_NAME} service install で入れてください。`;
 
 /**
  * root で動いていたら、断る。
@@ -153,7 +154,7 @@ const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
  * サービスも、PATH に置くリンクも、ユーザーごとのものなので、root の置き場所には置かない。
  *
  * @param host 環境。
- * @param what 断る文に入れる、使えないものの名前と助詞。例: `afkctl setup を`
+ * @param what 断る文に入れる、使えないものの名前と助詞。例: `afktory setup を`
  * @throws {CliError} uid が 0 のとき。
  */
 export function refuseRoot(host: ServiceHost, what: string): void {
@@ -248,7 +249,7 @@ export function requireDefinition(
   if (definition.kind === "unreadable") {
     throw failure(
       "インストール済みの定義を読めません。",
-      "afkctl service install で、書き直してください。",
+      `${COMMAND_NAME} service install で、書き直してください。`,
     );
   }
   return definition;
@@ -306,8 +307,7 @@ const UNKNOWN_ANSWER = {
  *
  * 断るのは、多くは、サービスの定義と違う置き場でサーバーが動いているときか、鍵のファイルがサーバーの起動の後に変わったときである。
  */
-export const KEY_MISMATCH_HINT =
-  "サービスの定義と違う XDG_DATA_HOME で起こしたサーバーが、動いているかもしれません。そのサーバーを止めて、もう一度実行してください。鍵のファイルを、サーバーを動かしたまま消すか書き換えたときは、afkctl service restart --now で起こし直してください。";
+export const KEY_MISMATCH_HINT = `サービスの定義と違う XDG_DATA_HOME で起こしたサーバーが、動いているかもしれません。そのサーバーを止めて、もう一度実行してください。鍵のファイルを、サーバーを動かしたまま消すか書き換えたときは、${COMMAND_NAME} service restart --now で起こし直してください。`;
 
 /**
  * 待つ処理を、待つ間の1行で包む。
@@ -583,7 +583,7 @@ export async function waitUntilUnloaded(
     if (budget.exhausted()) {
       throw failure(
         "サービスの読み込みが、消えませんでした。止まるのを待ちましたが、終わりませんでした。",
-        "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確認してください。",
+        `しばらくしてから、もう一度実行してください。続くときは、${COMMAND_NAME} service status で状態を確認してください。`,
       );
     }
     await host.sleep(UNLOAD_POLL_MS);
@@ -654,7 +654,7 @@ async function reportStarted(
       "attention",
       "サービスを読み込みましたが、サーバーは、まだ答えていません。",
     );
-    say.detail("afkctl service logs で起動の状況を確認してください。");
+    say.detail(`${COMMAND_NAME} service logs で起動の状況を確認してください。`);
     return;
   }
   let state: ServiceState | undefined;
@@ -666,7 +666,7 @@ async function reportStarted(
   if (state === undefined) {
     say.mark(
       "done",
-      `${verb}。状態は afkctl service status で確認してください。`,
+      `${verb}。状態は ${COMMAND_NAME} service status で確認してください。`,
     );
   } else if (
     state.loaded &&
@@ -677,7 +677,7 @@ async function reportStarted(
   } else {
     say.mark(
       "done",
-      `${verb}。動き始めたかは、afkctl service status で確認してください。`,
+      `${verb}。動き始めたかは、${COMMAND_NAME} service status で確認してください。`,
     );
   }
 }
@@ -742,7 +742,7 @@ export async function refuseDisposableCheckout(
 ): Promise<void> {
   const marker = join(host.root, ".git");
   if (await host.files.isDirectory(marker)) return;
-  const hint = "残す方のチェックアウトの afkctl で、もう一度実行してください。";
+  const hint = "残す方のチェックアウトの CLI で、もう一度実行してください。";
   if (await host.files.isFile(marker)) {
     throw failure(
       "このチェックアウトは、git の worktree です。サービスの置き場所にはできません。",
@@ -1054,7 +1054,7 @@ export type StopOptions = {
  * 定義のファイルが読めなくても、ないときも、launchd が読み込んでいれば、外す。
  * 終わった更新の登録と定義(`update.plist`)も、片づける。更新が動いていれば、何も外さずに断る。
  * 更新の記録とログは、データとログなので、残す。
- * 通知のアプリと印(`afkctl setup` が作ったもの)も、消す。消せなくても、外すことは、失敗にしない。
+ * 通知のアプリと印(`afktory setup` が作ったもの)も、消す。消せなくても、外すことは、失敗にしない。
  *
  * @throws {CliError} 動いている実行があって `--now` がないとき、更新が動いているとき、操作に失敗したとき。
  */
@@ -1204,7 +1204,7 @@ async function stopLocked(
   );
   say.mark(
     "done",
-    "止めました。afkctl service start で動かすまで、ログインしても止まったままです。",
+    `止めました。${COMMAND_NAME} service start で動かすまで、ログインしても止まったままです。`,
   );
 }
 
@@ -1315,13 +1315,13 @@ async function missingParts(
   const [bun, entry] = installed.programArguments;
   if (bun !== undefined && !(await host.files.isExecutable(bun))) {
     problems.push(
-      `Bun が見つかりません: ${toOneLine(bun)}。afkctl service install をやり直してください。`,
+      `Bun が見つかりません: ${toOneLine(bun)}。${COMMAND_NAME} service install をやり直してください。`,
     );
   }
   const entryPath = join(installed.workingDirectory, entry ?? SERVER_ENTRY);
   if (!(await host.files.isFile(entryPath))) {
     problems.push(
-      `サーバーの入口が見つかりません: ${toOneLine(entryPath)}。afkctl service install をやり直してください。`,
+      `サーバーの入口が見つかりません: ${toOneLine(entryPath)}。${COMMAND_NAME} service install をやり直してください。`,
     );
   }
   return problems;
@@ -1393,12 +1393,12 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
   const loaded = state === undefined ? null : state.loaded;
   if (definition.kind === "unreadable") {
     problems.push(
-      "定義のファイルを読めません。afkctl service install で、書き直してください。",
+      `定義のファイルを読めません。${COMMAND_NAME} service install で、書き直してください。`,
     );
   }
   if (definition.kind === "missing" && state?.loaded === true) {
     problems.push(
-      "launchd には読み込まれていますが、定義のファイルがありません。afkctl service uninstall で外せます。",
+      `launchd には読み込まれていますが、定義のファイルがありません。${COMMAND_NAME} service uninstall で外せます。`,
     );
   }
   // 最後の終了が「ほかのサーバーがデータを使っていた」なら、一般の失敗の注意の代わりに、それを伝える。
@@ -1409,7 +1409,7 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     state.lastExit === String(DATA_LOCKED_EXIT_CODE);
   if (state?.loaded === true && maybeFailing(state) && !exitedForData) {
     problems.push(
-      "起動に失敗し続けているかもしれません。afkctl service logs で理由を確認してください。",
+      `起動に失敗し続けているかもしれません。${COMMAND_NAME} service logs で理由を確認してください。`,
     );
   }
   let server: StatusReport["server"] = null;

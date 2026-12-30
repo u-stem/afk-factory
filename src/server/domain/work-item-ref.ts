@@ -7,7 +7,7 @@ const WORK_ITEM_REF = new RegExp(`^(?:#|${WORK_ITEM_KEY}-)?(\\d+)$`, "i");
  * タスクの番号を、人に見せる形にする。
  *
  * `#` は付けない。GitHub の Issue と PR の番号と、見分けられなくなるため。
- * 画面と `afkctl` は、`shared/work-item-ref.ts` に同じものを持つ。server は shared を import できないため。揃っていることは、`src/work-item-ref-parity.small.test.ts` が確かめる。
+ * 画面と CLI は、`shared/work-item-ref.ts` に同じものを持つ。server は shared を import できないため。揃っていることは、`src/work-item-ref-parity.small.test.ts` が確かめる。
  *
  * @param number タスクの通し番号。
  * @returns `AFK-12` の形の表記。

@@ -9,7 +9,7 @@ import { COMMANDS } from "@/cli/commands";
 import { renderCompletion, type Shell } from "@/cli/completion";
 
 // 出したスクリプトを、本物のシェルに読ませる。構文を確かめ、bash と zsh は、補完の関数を直に呼んで、候補を確かめる。
-// サーバーの代わりに、決まった候補を出す偽の `afkctl` を PATH の先頭に置く。
+// サーバーの代わりに、決まった候補を出す偽の `afktory` を PATH の先頭に置く。
 // シェルが入っていなければ、手元では、そのシェルの検査を飛ばす。CI では飛ばさず、失敗にする。
 
 let root = "";
@@ -42,12 +42,12 @@ async function exists(path: string): Promise<boolean> {
 
 const script = (shell: Shell, name: string) => join(root, name + "." + shell);
 
-// 偽の `afkctl` が出す候補。種類ごとの `bin/<種類>.tsv` を、そのまま出す。
+// 偽の `afktory` が出す候補。種類ごとの `bin/<種類>.tsv` を、そのまま出す。
 const ITEMS = "16\tログインを直す\n12\t別のタスク\n";
 const PRODUCTS =
   "ストア\tacme/store-web\nMy Shop\tacme/shop\nストア 日本\tacme/jp\n";
 
-// 本物の `afkctl __complete` と同じく、どの行も改行で終える。
+// 本物の `afktory __complete` と同じく、どの行も改行で終える。
 async function writeCandidates(kind: string, text: string) {
   await writeFile(
     join(bin, `${kind}.tsv`),
@@ -56,19 +56,19 @@ async function writeCandidates(kind: string, text: string) {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "afkctl-completion-"));
+  root = await mkdtemp(join(tmpdir(), "afktory-completion-"));
   bin = join(root, "bin");
   marker = join(root, "marker");
   await mkdir(bin);
   placeFakeCommand(
-    join(bin, "afkctl"),
+    join(bin, "afktory"),
     ['here=$(dirname "$0")', 'cat "$here/$2.tsv" 2>/dev/null'].join("\n"),
   );
   await writeCandidates("item", ITEMS);
   await writeCandidates("product", PRODUCTS);
   for (const shell of ["zsh", "bash"] as const) {
     await writeFile(
-      script(shell, "afkctl"),
+      script(shell, "afktory"),
       `${renderCompletion(shell, COMMANDS).join("\n")}\n`,
     );
   }
@@ -103,7 +103,7 @@ describe.each(["zsh", "bash"] as const)("the script for %s", (shell) => {
   const skipped = skipsMissingShell(Bun.which(shell) !== null, IN_CI);
 
   test.skipIf(skipped)("has no syntax error", async () => {
-    const result = await run([shell, "-n", script(shell, "afkctl")]);
+    const result = await run([shell, "-n", script(shell, "afktory")]);
 
     expect([result.code, result.stderr]).toEqual([0, ""]);
   });
@@ -132,16 +132,16 @@ describe("the shells in CI", () => {
 
 describe("the script for zsh, loaded", () => {
   test.skipIf(ZSH_SKIPPED)(
-    "defines the function that completes afkctl",
+    "defines the function that completes afktory",
     async () => {
       const result = await run([
         "zsh",
         "-f",
         "-c",
-        `source ${script("zsh", "afkctl")} && whence -w _afkctl`,
+        `source ${script("zsh", "afktory")} && whence -w _afktory`,
       ]);
 
-      expect([result.code, result.stdout]).toEqual([0, "_afkctl: function\n"]);
+      expect([result.code, result.stdout]).toEqual([0, "_afktory: function\n"]);
     },
   );
 });
@@ -159,7 +159,7 @@ for (const path of ["/bin/bash", Bun.which("bash")]) {
 }
 
 describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
-  // `afkctl <words>` の最後の語を、補完の途中として、候補を並べる。
+  // `afktory <words>` の最後の語を、補完の途中として、候補を並べる。
   async function candidates(...words: string[]): Promise<string[]> {
     const list = words.map((word) => `'${word}'`).join(" ");
     const result = await run([
@@ -167,10 +167,10 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
       "--norc",
       "-c",
       [
-        `source ${script("bash", "afkctl")}`,
-        `COMP_WORDS=(afkctl ${list})`,
+        `source ${script("bash", "afktory")}`,
+        `COMP_WORDS=(afktory ${list})`,
         `COMP_CWORD=${words.length}`,
-        "_afkctl",
+        "_afktory",
         'printf "%s\\n" "${COMPREPLY[@]}"',
       ].join("\n"),
     ]);
@@ -279,9 +279,9 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
   });
 
   test("offers files after --description-file", async () => {
-    const found = await candidates("add", "t", "-F", `${root}/afkctl.b`);
+    const found = await candidates("add", "t", "-F", `${root}/afktory.b`);
 
-    expect(found).toEqual([`${root}/afkctl.bash`]);
+    expect(found).toEqual([`${root}/afktory.bash`]);
   });
 
   test("offers nothing for the title of add", async () => {
@@ -294,11 +294,11 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
       "--norc",
       "-c",
       [
-        `source ${script("bash", "afkctl")}`,
+        `source ${script("bash", "afktory")}`,
         `PATH=${join(root, "nowhere")}:/usr/bin:/bin`,
-        "COMP_WORDS=(afkctl hold '')",
+        "COMP_WORDS=(afktory hold '')",
         "COMP_CWORD=2",
-        "_afkctl",
+        "_afktory",
         'printf "%s\\n" "${COMPREPLY[@]}"',
       ].join("\n"),
     ]);
@@ -332,10 +332,10 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
       "--norc",
       "-c",
       [
-        `source ${script("bash", "afkctl")}`,
-        "COMP_WORDS=(afkctl list -p '')",
+        `source ${script("bash", "afktory")}`,
+        "COMP_WORDS=(afktory list -p '')",
         "COMP_CWORD=3",
-        "_afkctl",
+        "_afktory",
         'for entry in "${COMPREPLY[@]}"; do eval "printf \'%s\\n\' $entry"; done',
       ].join("\n"),
     ]);
@@ -376,7 +376,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
       "zsh",
       "-f",
       "-c",
-      `${STUBS}\nsource ${script("zsh", "afkctl")}\n${fn}`,
+      `${STUBS}\nsource ${script("zsh", "afktory")}\n${fn}`,
     ]);
     return result.stdout.split("\n").filter((line) => line !== "");
   }
@@ -384,7 +384,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
   test.skipIf(ZSH_SKIPPED)(
     "gives the numbers as the values and the titles with them",
     async () => {
-      expect(await fetched("_afkctl_items")).toEqual([
+      expect(await fetched("_afktory_items")).toEqual([
         "V:16",
         "V:12",
         "D:16  ログインを直す",
@@ -408,7 +408,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
         .map((title, index) => `${index + 1}\t${title}`)
         .join("\n"),
     );
-    const lines = await fetched("_afkctl_items");
+    const lines = await fetched("_afktory_items");
     await writeCandidates("item", ITEMS);
     return { lines, made: await exists(marker) };
   }
@@ -436,7 +436,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
   test.skipIf(ZSH_SKIPPED)(
     "gives the names of the products as the values",
     async () => {
-      const lines = await fetched("_afkctl_products");
+      const lines = await fetched("_afktory_products");
 
       expect(lines.filter((line) => line.startsWith("V:"))).toEqual([
         "V:ストア",
@@ -453,11 +453,11 @@ describe("the functions of zsh that fetch the candidates, run", () => {
         "zsh",
         "-f",
         "-c",
-        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items _afkctl_in_review_items _afkctl_awaiting_input_items`,
+        `source ${script("zsh", "afktory")} && whence -w _afktory_canceled_items _afktory_retryable_items _afktory_in_review_items _afktory_awaiting_input_items`,
       ]);
 
       expect(result.stdout).toBe(
-        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n_afkctl_in_review_items: function\n_afkctl_awaiting_input_items: function\n",
+        "_afktory_canceled_items: function\n_afktory_retryable_items: function\n_afktory_in_review_items: function\n_afktory_awaiting_input_items: function\n",
       );
     },
   );

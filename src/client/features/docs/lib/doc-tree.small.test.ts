@@ -35,12 +35,12 @@ describe("rehypeDocTree", () => {
 describe("transformDocTree", () => {
   test("gives a heading the anchor of its text", () => {
     const heading = element("h2", [
-      element("code", [text("afkctl")]),
+      element("code", [text("afktory")]),
       text(" を入れる"),
     ]);
 
     expect(transformDocTree(root(heading)).children?.[0]?.properties).toEqual({
-      id: "afkctl-を入れる",
+      id: "afktory-を入れる",
     });
   });
 

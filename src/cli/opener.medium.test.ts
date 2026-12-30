@@ -20,7 +20,7 @@ async function stub(name: string, body: string) {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "afkctl-opener-"));
+  root = await mkdtemp(join(tmpdir(), "afktory-opener-"));
   bin = join(root, "bin");
   record = join(root, "record");
   done = join(root, "slow-done");

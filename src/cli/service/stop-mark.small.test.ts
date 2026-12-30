@@ -218,7 +218,7 @@ describe.each<[Operation, object]>([
   ["restart", {}],
   ["uninstall", {}],
   ["install", { flags: { port: 23600 } }],
-])("afkctl service %s", (operation, extra) => {
+])("afktory service %s", (operation, extra) => {
   const texts = { [UNIT]: installedPlist() };
 
   test("leaves the mark of a person for the next start", async () => {
@@ -300,7 +300,7 @@ test("the mark is next to the usual database when the definition cannot be read"
   expect(marksIn(run.memory.texts)).toHaveLength(1);
 });
 
-describe("afkctl update", () => {
+describe("afktory update", () => {
   // 起こすたびに、サーバーの pid が変わる。
   async function updated(options: Parameters<typeof fakeUpdate>[0]) {
     const fake = fakeUpdate(options);

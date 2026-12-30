@@ -31,7 +31,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl request-audit", () => {
+describe("afktory request-audit", () => {
   test("asks for the audit and names the item that it added", async () => {
     const result = await cli(["request-audit", "16"], {
       ...ROUTES,
@@ -87,7 +87,7 @@ describe("afkctl request-audit", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      `afkctl: ${text}\n  何も追加していません。afkctl show 16 で今の状態を読んでください。\n`,
+      `afktory: ${text}\n  何も追加していません。afktory show 16 で今の状態を読んでください。\n`,
     ]);
   });
 });

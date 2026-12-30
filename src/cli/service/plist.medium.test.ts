@@ -36,7 +36,7 @@ const SPEC = {
 };
 
 async function written(): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-plist-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-plist-"));
   folders.push(folder);
   const path = join(folder, "afk-factory.server.plist");
   await writeFile(path, renderPlist(SPEC));
@@ -88,7 +88,7 @@ const JOB_SPEC = {
   programArguments: [
     "/usr/bin/caffeinate",
     "-i",
-    "/Users/example/My Tools/a&b <repo>/bin/afkctl",
+    "/Users/example/My Tools/a&b <repo>/bin/afktory",
     "update",
     "--report",
     "/Users/example/a & b/<update>.json",
@@ -103,7 +103,7 @@ describe.skipIf(process.platform !== "darwin")(
   "renderPlist of the update job with plutil",
   () => {
     async function jobPlist(): Promise<string> {
-      const folder = await mkdtemp(join(tmpdir(), "afkctl-plist-"));
+      const folder = await mkdtemp(join(tmpdir(), "afktory-plist-"));
       folders.push(folder);
       const path = join(folder, "afk-factory.update.plist");
       await writeFile(path, renderPlist(JOB_SPEC));

@@ -46,7 +46,7 @@ async function setup(): Promise<{
   home: string;
   opened: string;
 }> {
-  const home = await mkdtemp(join(tmpdir(), "afkctl-notifier-"));
+  const home = await mkdtemp(join(tmpdir(), "afktory-notifier-"));
   folders.push(home);
   const stub = async (name: string, body: string): Promise<string> => {
     const path = join(home, name);

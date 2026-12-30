@@ -16,7 +16,7 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 import { createPhoneApi } from "@/server/presentation/phone-api";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 
-// 画面、CLI(`afkctl`)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
+// 画面、CLI(CLI)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
 // CLI と MCP に出すかを決め忘れないよう、API のすべての操作を、ここで分類する。
 // 決まりと基準は docs/development/entries.md にある。
 //
@@ -61,11 +61,11 @@ const REASONS = {
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   finished_works:
-    "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. afkctl and MCP clients read the items one by one, so that each of them can be pointed at.",
+    "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. the CLI and MCP clients read the items one by one, so that each of them can be pointed at.",
   filter_matches:
-    "It returns only the ids of the items on the list of the screen that match its filter. The screen already holds the items and picks its rows by the ids. afkctl and MCP clients read the items themselves, and can pick by their fields.",
+    "It returns only the ids of the items on the list of the screen that match its filter. The screen already holds the items and picks its rows by the ids. the CLI and MCP clients read the items themselves, and can pick by their fields.",
   saved_filters:
-    "A saved filter is a name for the conditions that the lists of the screen use. No other entry has those lists, and afkctl and MCP clients read the items themselves.",
+    "A saved filter is a name for the conditions that the lists of the screen use. No other entry has those lists, and the CLI and MCP clients read the items themselves.",
   leftover_issues:
     "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
   human_issue_decision:
@@ -83,37 +83,37 @@ const REASONS = {
   human_audit_decision:
     "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
   proposal_findings:
-    "Only the page of one proposal reads it, to show the problems that the audits found. At the terminal, afkctl audits <number> lists the audits that raised the proposal, and afkctl show prints what each audit found.",
+    "Only the page of one proposal reads it, to show the problems that the audits found. At the terminal, afktory audits <number> lists the audits that raised the proposal, and afktory show prints what each audit found.",
   proposal_draft:
     "Only the add dialog reads it, to start from a proposal when a person presses the button of its page. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   update_hold_cli:
-    "Only afkctl update calls it, to hold new work while it waits for the server to be idle. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it.",
+    "Only afktory update calls it, to hold new work while it waits for the server to be idle. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it.",
   update_hold_mcp:
-    "It is an operation for the update of the server, not a state that an agent is asked to use. It belongs to the same family as afkctl service, which no MCP entry operates. The MCP entry offers an agent only what it is meant to use, and keeping it out is not a guard (an agent with a shell on the same Mac can call the loopback API).",
+    "It is an operation for the update of the server, not a state that an agent is asked to use. It belongs to the same family as afktory service, which no MCP entry operates. The MCP entry offers an agent only what it is meant to use, and keeping it out is not a guard (an agent with a shell on the same Mac can call the loopback API).",
   update_from_screen:
-    "Starting the update of the server stops the service, swaps the checkout of the factory and starts it again, on the Mac of the user. It is the user's own decision on the screen, the same as the local commands afkctl service and afkctl update, which no MCP entry operates. The CLI has its own commands for it, and the screen is the only entry that asks the server to do it after the running work ended. Keeping it out of the entries is not a guard (an agent with a shell on the same Mac can call the loopback API); the guard is the check of the request (the host, the origin and the content type) that every operation has.",
+    "Starting the update of the server stops the service, swaps the checkout of the factory and starts it again, on the Mac of the user. It is the user's own decision on the screen, the same as the local commands afktory service and afktory update, which no MCP entry operates. The CLI has its own commands for it, and the screen is the only entry that asks the server to do it after the running work ended. Keeping it out of the entries is not a guard (an agent with a shell on the same Mac can call the loopback API); the guard is the check of the request (the host, the origin and the content type) that every operation has.",
   away_curtain:
     "Going away and coming back belong to the curtain and the summary of the screen. Going away turns the auto-run on, which only the user may do (the MCP entry can only stop it), and the summary holds the titles of work items, which are text that others wrote. A terminal user turns the auto-run on and off with the settings commands, and no entry needs the pair that the screen keeps together.",
   local_paths:
-    "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afkctl service status. No MCP entry hands a local path to another agent.",
+    "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afktory service status. No MCP entry hands a local path to another agent.",
   setting_hint:
-    "Only the settings page reads it, to show beside the effort setting which effort the recent runs used while none was chosen. No other entry changes that setting, and no MCP entry returns the effort that was used. At the terminal, afkctl show prints the effort of each run.",
+    "Only the settings page reads it, to show beside the effort setting which effort the recent runs used while none was chosen. No other entry changes that setting, and no MCP entry returns the effort that was used. At the terminal, afktory show prints the effort of each run.",
   stage_usage:
-    "Only the settings page reads it, to show beside the limits of the stages how much the recent runs used and how often a limit stopped them. No other entry changes those limits, and no MCP entry returns the limits of money and time. At the terminal, afkctl show prints the cost and the stop of each run.",
+    "Only the settings page reads it, to show beside the limits of the stages how much the recent runs used and how often a limit stopped them. No other entry changes those limits, and no MCP entry returns the limits of money and time. At the terminal, afktory show prints the cost and the stop of each run.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, the commit signature, and the limits of money and time. An MCP entry that returned it would show those settings.",
   screen_chat:
-    "It is the chat of the screen, which answers a person who does not want to leave the screen. A terminal has afkctl status and afkctl show, and the other side of the MCP entry is an agent that can read the state and the documents by itself. Each question also starts an agent, which spends the usage and the money of the user.",
+    "It is the chat of the screen, which answers a person who does not want to leave the screen. A terminal has afktory status and afktory show, and the other side of the MCP entry is an agent that can read the state and the documents by itself. Each question also starts an agent, which spends the usage and the money of the user.",
   sign_in:
-    "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. afkctl and MCP clients already hold the key and have no use for them.",
+    "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. the CLI and MCP clients already hold the key and have no use for them.",
   sign_in_code:
-    "It mints a one-time code that becomes the access key. afkctl open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
+    "It mints a one-time code that becomes the access key. afktory open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
   phones:
     "Allowing a phone gives a device outside this Mac the power to add and approve work. The user compares the number on the phone with the number on the screen, so only the screen has it. An agent that could allow a phone would open a way in from outside.",
   phone_state_cli:
-    "Only afkctl setup reads it, to learn how far the connection of this Mac to phones has come before it offers the next step in the terminal. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it. It cannot allow a phone: the user still does that on the screen.",
+    "Only afktory setup reads it, to learn how far the connection of this Mac to phones has come before it offers the next step in the terminal. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it. It cannot allow a phone: the user still does that on the screen.",
   screen_presence:
     "It says that a person is using the screen of the Mac right now, so that the phone stays quiet. Only the screen knows that. An agent or a command that said so would keep the notifications away from the user.",
 } as const;
@@ -123,7 +123,7 @@ type Reason = keyof typeof REASONS;
 type McpTool = { readonly tool: string };
 
 type Row = {
-  /** `true` は、`afkctl` が呼ぶ。理由は、画面だけに残す訳。 */
+  /** `true` は、CLI が呼ぶ。理由は、画面だけに残す訳。 */
   readonly cli: true | Reason;
   /** ツールは、MCP の入口に登録した名前。理由は、画面だけに残す訳。 */
   readonly mcp: McpTool | Reason;
@@ -315,11 +315,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
   // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
   "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
-  // 更新の準備のために、新しい作業の開始を、期限つきで止める。使うのは `afkctl update` だけで、サービスのポートへ直に呼ぶ(`AfkApi` は通らない)。
+  // 更新の準備のために、新しい作業の開始を、期限つきで止める。使うのは `afktory update` だけで、サービスのポートへ直に呼ぶ(`AfkApi` は通らない)。
   // 進行中の実行は止めない。期限が来れば、自分で解ける。
   "PUT /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
   "DELETE /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
-  // 画面の「更新する」。予約と取り消し。端末では `afkctl update` が同じ更新を行う。どちらの入口にも出さない。
+  // 画面の「更新する」。予約と取り消し。端末では `afktory update` が同じ更新を行う。どちらの入口にも出さない。
   "POST /factory/update": screenOnly("update_from_screen"),
   "DELETE /factory/update": screenOnly("update_from_screen"),
   "POST /away": screenOnly("away_curtain"),
@@ -358,7 +358,7 @@ const PHONE_REASONS = {
   this_mac: "It shows or changes the Mac itself.",
   key: "It hands out the key of the Mac, or lets another phone in. A phone that could call it would get out of its own limits.",
   no_screen:
-    "No screen calls it, only afkctl and MCP do. Each call starts an agent, so it stays out of reach of a phone.",
+    "No screen calls it, only the CLI and MCP do. Each call starts an agent, so it stays out of reach of a phone.",
 } as const;
 
 // デバイスの入口に出さない操作と、その訳。出す操作は `PHONE_ROUTES`(`src/server/presentation/phone-routes.ts`)にある。
@@ -748,11 +748,11 @@ describe("absent", () => {
   });
 });
 
-describe("the three entries (screen, afkctl, MCP)", () => {
+describe("the three entries (screen, the CLI, MCP)", () => {
   test("every route of the API is classified in OPERATIONS", () => {
     const problems = absent(apiRoutes(), new Set(Object.keys(OPERATIONS))).map(
       (route) =>
-        `The API has the route "${route}", but OPERATIONS has no row for it. Add the row to OPERATIONS in ${ROW_FILE}: both("<MCP tool>") if afkctl and the MCP entry expose it, or screenOnly("<reason>") if only the screen has it. ${SEE}`,
+        `The API has the route "${route}", but OPERATIONS has no row for it. Add the row to OPERATIONS in ${ROW_FILE}: both("<MCP tool>") if the CLI and the MCP entry expose it, or screenOnly("<reason>") if only the screen has it. ${SEE}`,
     );
 
     expect(problems).toEqual([]);
@@ -785,7 +785,7 @@ describe("the three entries (screen, afkctl, MCP)", () => {
     expect(problems).toEqual([]);
   });
 
-  test("afkctl calls only the routes that OPERATIONS gives to the CLI", async () => {
+  test("the CLI calls only the routes that OPERATIONS gives to the CLI", async () => {
     const problems = absent(
       await afkApiRequests(),
       rowsWhere((row) => row.cli === true),
@@ -797,13 +797,13 @@ describe("the three entries (screen, afkctl, MCP)", () => {
     expect(problems).toEqual([]);
   });
 
-  test("afkctl calls every route that OPERATIONS gives to the CLI", async () => {
+  test("the CLI calls every route that OPERATIONS gives to the CLI", async () => {
     const problems = absent(
       rowsWhere((row) => row.cli === true),
       await afkApiRequests(),
     ).map(
       (route) =>
-        `OPERATIONS says that afkctl exposes "${route}", but AfkApi (src/cli/client.ts) never calls it. Add a method to AfkApi and to CALLS in ${ROW_FILE}, or give the row a reason. ${SEE}`,
+        `OPERATIONS says that the CLI exposes "${route}", but AfkApi (src/cli/client.ts) never calls it. Add a method to AfkApi and to CALLS in ${ROW_FILE}, or give the row a reason. ${SEE}`,
     );
 
     expect(problems).toEqual([]);
@@ -925,7 +925,7 @@ describe("the guides list what the entries have", () => {
     expect(problems).toEqual([]);
   });
 
-  test("docs/reference/cli.md lists every command of afkctl", async () => {
+  test("docs/reference/cli.md lists every command of the CLI", async () => {
     const section = await guideSection(
       "docs/reference/cli.md",
       "## コマンド",
@@ -934,16 +934,16 @@ describe("the guides list what the entries have", () => {
 
     const problems = absent(
       COMMANDS.map((command) => command.name),
-      namesInTable(section, /^\| `afkctl ([a-z-]+)/gm),
+      namesInTable(section, /^\| `afktory ([a-z-]+)/gm),
     ).map(
       (name) =>
-        `afkctl has the command "${name}", but the tables of "コマンド" in docs/reference/cli.md do not list it. Add a row.`,
+        `afktory has the command "${name}", but the tables of "コマンド" in docs/reference/cli.md do not list it. Add a row.`,
     );
 
     expect(problems).toEqual([]);
   });
 
-  test("docs/reference/cli.md lists no command that afkctl lacks", async () => {
+  test("docs/reference/cli.md lists no command that the CLI lacks", async () => {
     const section = await guideSection(
       "docs/reference/cli.md",
       "## コマンド",
@@ -951,11 +951,11 @@ describe("the guides list what the entries have", () => {
     );
 
     const problems = absent(
-      namesInTable(section, /^\| `afkctl ([a-z-]+)/gm),
+      namesInTable(section, /^\| `afktory ([a-z-]+)/gm),
       new Set(COMMANDS.map((command) => command.name)),
     ).map(
       (name) =>
-        `docs/reference/cli.md lists the command "${name}", but afkctl has no such command. Remove or rename the row.`,
+        `docs/reference/cli.md lists the command "${name}", but the CLI has no such command. Remove or rename the row.`,
     );
 
     expect(problems).toEqual([]);

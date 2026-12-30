@@ -1,7 +1,7 @@
 import type { Run } from "@/shared/api-types";
 import { workItemRef } from "@/shared/work-item-ref";
 
-/** 省いて完了にした再レビューを、人が始めるボタンの名前。`afkctl show` の案内も同じ語で始める。 */
+/** 省いて完了にした再レビューを、人が始めるボタンの名前。`afktory show` の案内も同じ語で始める。 */
 export const REREVIEW_ASK_LABEL = "もう一度レビューする";
 
 /** レビューの実行の、指摘を元のタスクの修正に渡す判断。API の実行の `handoff` である。 */

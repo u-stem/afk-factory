@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { keepingLastUpdate, lastUpdatePath } from "@/cli/service/last-update";
 import { fakeHost } from "@/cli/service/service.test-support";
 import { NO_RECORDER } from "@/cli/service/update-record";
-import { parseLastUpdate } from "@/server/infrastructure/afkctl/last-update-file";
+import { parseLastUpdate } from "@/server/infrastructure/cli/last-update-file";
 
 // サーバーは CLI を import できないので、前の更新の時刻の形はサーバー側にも書いてある。
 // CLI が書いたものを、サーバーの読み方に通して、食い違いを見つける。

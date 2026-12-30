@@ -36,6 +36,7 @@ import {
   type Modeline,
 } from "@/cli/modeline";
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 // 同じタスクを、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
@@ -55,7 +56,7 @@ function modelineFailure(number: number, found: readonly Modeline[]) {
     [
       `該当: ${describeModelines(found)}`,
       "別のエージェントが書いた説明かもしれません。modeline は開いたエディタの設定を書き換えます。",
-      `読むには afkctl show ${number}、置き換えるには afkctl edit ${number} --description-file <パス> を使ってください。`,
+      `読むには ${COMMAND_NAME} show ${number}、置き換えるには ${COMMAND_NAME} edit ${number} --description-file <パス> を使ってください。`,
     ].join("\n"),
   );
 }
@@ -118,7 +119,7 @@ async function confirmRecorded(
   const updated = await readBack(context, id);
   if (updated === undefined) {
     context.io.err(
-      `タスクを読み戻せなかったので、${labelsOf(fields)}が変わったかは確認していません。afkctl show で確認してください。\n`,
+      `タスクを読み戻せなかったので、${labelsOf(fields)}が変わったかは確認していません。${COMMAND_NAME} show で確認してください。\n`,
     );
     return;
   }
@@ -282,37 +283,46 @@ export const editCommand: CommandSpec = {
     "no-recording": { type: "boolean", description: "録画を残すのをやめる" },
   },
   examples: [
-    ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
-    ["afkctl edit 16 --edit", "説明をエディタで直す"],
-    ["afkctl edit 16 --pattern design_first", "実装の前に設計を書かせる"],
-    ["afkctl edit 16 --pattern requirements_first", "実装の前に要件を書かせる"],
+    [`${COMMAND_NAME} edit 16 --title 新しいタイトル`, "タイトルを直す"],
+    [`${COMMAND_NAME} edit 16 --edit`, "説明をエディタで直す"],
     [
-      "afkctl edit 16 --pattern requirements_design_first",
+      `${COMMAND_NAME} edit 16 --pattern design_first`,
+      "実装の前に設計を書かせる",
+    ],
+    [
+      `${COMMAND_NAME} edit 16 --pattern requirements_first`,
+      "実装の前に要件を書かせる",
+    ],
+    [
+      `${COMMAND_NAME} edit 16 --pattern requirements_design_first`,
       "実装の前に要件と設計を書かせる",
     ],
     [
-      "afkctl edit 16 --pattern implementation",
+      `${COMMAND_NAME} edit 16 --pattern implementation`,
       "実装の前に何も書かせない（既定に戻す）",
     ],
     [
-      "afkctl edit 16 --no-pattern",
+      `${COMMAND_NAME} edit 16 --no-pattern`,
       "選んだパターンを外し、ファクトリーに選ばせる",
     ],
     [
-      "afkctl edit 16 --product ストア --repo acme/store-web",
+      `${COMMAND_NAME} edit 16 --product ストア --repo acme/store-web`,
       "プロダクトとリポジトリを決める",
     ],
     [
-      "afkctl edit 16 --start-after '12-24 17:00'",
+      `${COMMAND_NAME} edit 16 --start-after '12-24 17:00'`,
       "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
     ],
     [
-      "afkctl edit 16 --no-start-after",
+      `${COMMAND_NAME} edit 16 --no-start-after`,
       "開始日時を消し、すぐ始められるようにする",
     ],
-    ["afkctl edit 31 --caused-by 16", "不具合 31 の原因をタスク 16 にする"],
     [
-      "afkctl edit 31 --kind feature --no-caused-by",
+      `${COMMAND_NAME} edit 31 --caused-by 16`,
+      "不具合 31 の原因をタスク 16 にする",
+    ],
+    [
+      `${COMMAND_NAME} edit 31 --kind feature --no-caused-by`,
       "種別を変えるときに、原因の関連付けを外す",
     ],
   ],

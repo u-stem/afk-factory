@@ -354,7 +354,7 @@ describe("renderDetail", () => {
 
     expect(
       lines.some((line) =>
-        line.endsWith("監査するなら: afkctl request-audit 16"),
+        line.endsWith("監査するなら: afktory request-audit 16"),
       ),
     ).toBe(true);
   });
@@ -385,7 +385,9 @@ describe("renderDetail", () => {
 
       expect(
         lines.filter((line) =>
-          line.endsWith("もう一度レビューするなら: afkctl request-rereview 16"),
+          line.endsWith(
+            "もう一度レビューするなら: afktory request-rereview 16",
+          ),
         ),
       ).toHaveLength(count);
     },
@@ -525,7 +527,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
         "  1回目 · $0.50",
-        "  要件は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
+        "  要件は端末でないため表示していません。端末で afktory show 12 を開いて読んでください",
       ]);
     });
 
@@ -540,7 +542,7 @@ describe("renderDetail", () => {
         "  直してほしい点",
         "  │ Include the empty state.",
         "",
-        "  要件は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
+        "  要件は端末でないため表示していません。端末で afktory show 12 を開いて読んでください",
       ]);
     });
 
@@ -870,7 +872,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
         "  1回目 · $0.50",
-        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afktory show 12 を開いて読んでください",
         "",
         "  分ける案",
         "  1. 要件 1",
@@ -928,7 +930,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
         "  1回目 · $0.50",
-        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afktory show 12 を開いて読んでください",
         "",
         "  反証: 記録なし",
       ]);
@@ -981,7 +983,7 @@ describe("renderDetail", () => {
         "  直してほしい点",
         "  │ Keep the API as it is.",
         "",
-        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afktory show 12 を開いて読んでください",
         "",
         "  反証: 記録なし",
       ]);
@@ -1907,7 +1909,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            確認したら: afkctl confirm 16 --run 2",
+        "            確認したら: afktory confirm 16 --run 2",
       );
     });
 
@@ -1925,7 +1927,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            確認したら: afkctl confirm 16 --run 2",
+        "            確認したら: afktory confirm 16 --run 2",
       );
     });
 
@@ -1989,7 +1991,9 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.some((line) => line.includes("afkctl confirm"))).toBe(false);
+      expect(lines.some((line) => line.includes("afktory confirm"))).toBe(
+        false,
+      );
     });
 
     test("tells in one line what changed, with the command to acknowledge", () => {
@@ -2012,7 +2016,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afkctl mark-issue-seen 16",
+        "            元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afktory mark-issue-seen 16",
       );
     });
 
@@ -3937,7 +3941,7 @@ describe("renderDetail", () => {
     test("tells the command to continue while nobody answered", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
-      expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
+      expect(sectionOf(lines)).toContain("  続けるには: afktory continue 16");
     });
 
     test("says what continuing does, in lines of one sentence", () => {
@@ -3955,7 +3959,7 @@ describe("renderDetail", () => {
       const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain(
-        "  変更不要で完了にするには: afkctl complete-no-change 16",
+        "  変更不要で完了にするには: afktory complete-no-change 16",
       );
     });
 
@@ -3978,7 +3982,7 @@ describe("renderDetail", () => {
       );
 
       expect(sectionOf(lines)).toContain(
-        "  元の Issue も閉じます。閉じないときは: afkctl complete-no-change 16 --keep-issue",
+        "  元の Issue も閉じます。閉じないときは: afktory complete-no-change 16 --keep-issue",
       );
     });
 
@@ -4224,7 +4228,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  このままではマージできません。「afkctl resolve-conflict 16」を実行するとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub かローカルで解消して push することもできます。",
+        "  このままではマージできません。「afktory resolve-conflict 16」を実行するとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub かローカルで解消して push することもできます。",
       );
     });
 
@@ -4256,7 +4260,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "「afkctl resolve-conflict 1」を実行すると実行の枠が空いたときに始めます。",
+        "「afktory resolve-conflict 1」を実行すると実行の枠が空いたときに始めます。",
       );
     });
 
@@ -4289,7 +4293,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "「afkctl resolve-conflict 1」を実行すると利用の上限が解除されたときに始めます。",
+        "「afktory resolve-conflict 1」を実行すると利用の上限が解除されたときに始めます。",
       );
     });
 
@@ -4870,8 +4874,8 @@ describe("the source Issue that is left after the merge", () => {
         "  │   - エージェントの判断で対応しなかった",
         "  │ - MARK-second",
         "  │   - 人が承認した要件で外した",
-        "  閉じるなら: afkctl close-issue 16",
-        "  開いたまま残し、今後知らせないなら: afkctl keep-issue 16",
+        "  閉じるなら: afktory close-issue 16",
+        "  開いたまま残し、今後知らせないなら: afktory keep-issue 16",
       ]
     `);
   });
@@ -4879,7 +4883,7 @@ describe("the source Issue that is left after the merge", () => {
   test("offers no command while the Issue is being closed", () => {
     expect(
       sectionOf({ state: "closing", closable: false }).join("\n"),
-    ).not.toContain("afkctl");
+    ).not.toContain("afktory");
   });
 
   test("offers only to keep an Issue that the factory does not close", () => {
@@ -4889,7 +4893,7 @@ describe("the source Issue that is left after the merge", () => {
         .map((line) => line.trim()),
     ).toEqual([
       "PR と違うリポジトリの Issue なので、閉じるなら GitHub で閉じてください",
-      "開いたまま残し、今後知らせないなら: afkctl keep-issue 16",
+      "開いたまま残し、今後知らせないなら: afktory keep-issue 16",
     ]);
   });
 
@@ -4931,7 +4935,7 @@ describe("the source Issue that is left after the merge", () => {
   test("does not print the text that the agent wrote outside a terminal", () => {
     const text = sectionOf({}, { showReview: false }).join("\n");
 
-    expect([text.includes("MARK-"), text.includes("afkctl show 16")]).toEqual([
+    expect([text.includes("MARK-"), text.includes("afktory show 16")]).toEqual([
       false,
       true,
     ]);

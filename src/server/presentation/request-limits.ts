@@ -1,6 +1,6 @@
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 
-// 画面と `afkctl` が、同じ値を写して持つ、サーバーの入口の上限。
+// 画面と CLI が、同じ値を写して持つ、サーバーの入口の上限。
 // 写しは `src/shared/server-limits.ts` にある。型でこの値と結んであるので、ここを変えると型検査が落ちる。
 // 値を変えるときは、写しも同じ値に直す。
 

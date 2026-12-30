@@ -8,7 +8,7 @@ import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import { hintText } from "@/cli/lib/message";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, padEnd } from "@/cli/lib/text";
-import { APP_NAME } from "@/shared/app-name";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // コマンドの名前の前後に付けられるオプション。
 const TOP_OPTIONS: readonly (readonly [string, string])[] = [
@@ -17,12 +17,12 @@ const TOP_OPTIONS: readonly (readonly [string, string])[] = [
   ["    --no-color", COMMON_OPTION_NOTES.noColor],
 ];
 
-// よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
+// よく使う呼び方。コマンドごとの例は、`afktory <コマンド> --help` にある。
 const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
-  ["afkctl list", "終わっていないタスクを要対応から表示する"],
-  ["afkctl add ログインを直す --kind bug", "タスクを追加する"],
-  ["afkctl show 16", "タスクの説明と実行の履歴を表示する"],
-  ["afkctl hold 3 4", "いくつかをまとめて保留にする"],
+  [`${COMMAND_NAME} list`, "残っているタスクを要対応から表示する"],
+  [`${COMMAND_NAME} add ログインを直す --kind bug`, "タスクを追加する"],
+  [`${COMMAND_NAME} show 16`, "タスクの説明と実行の履歴を表示する"],
+  [`${COMMAND_NAME} hold 3 4`, "いくつかをまとめて保留にする"],
 ];
 
 // 幅をそろえる空白には、色を掛けない。色は、文字にだけ掛ける。
@@ -35,7 +35,7 @@ function paintPadded(
 }
 
 /**
- * コマンドの一覧のヘルプ。`afkctl` だけを打ったときと、`--help` に出す。
+ * コマンドの一覧のヘルプ。`afktory` だけを打ったときと、`--help` に出す。
  *
  * 接続先の値が使えなくても、ヘルプは出す。使えない値は、印を付けて見せる。
  *
@@ -51,10 +51,10 @@ export function renderTopHelp(
     ...COMMANDS.map((command) => displayWidth(command.name)),
   );
   const lines = [
-    `${style.bold("afkctl")} — ${APP_NAME} を端末から操作します`,
+    `${style.bold(COMMAND_NAME)} — タスクとサービスを端末から操作します`,
     "",
     style.bold("使い方"),
-    "  afkctl <コマンド> [引数] [オプション]",
+    `  ${COMMAND_NAME} <コマンド> [引数] [オプション]`,
   ];
   for (const group of GROUP_ORDER) {
     lines.push("", style.bold(group));
@@ -96,11 +96,16 @@ export function renderTopHelp(
     "",
     hintText(
       style,
-      "コマンドの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも可）",
+      `コマンドの使い方: ${COMMAND_NAME} <コマンド> --help（${COMMAND_NAME} help <コマンド> でも可）`,
     ),
   );
   return lines;
 }
+
+const OPTIONS_MARK = "[オプション]";
+
+// ヘルプの1行の幅の上限。ふつうの端末の桁数である。
+const MAX_WIDTH = 80;
 
 // どのコマンドにも付けられるオプション。コマンドごとのオプションとは分けて、末尾の節に出す。
 const COMMON_OPTIONS: readonly (readonly [string, string])[] = [
@@ -108,7 +113,8 @@ const COMMON_OPTIONS: readonly (readonly [string, string])[] = [
   ["    --no-color", COMMON_OPTION_NOTES.noColor],
 ];
 
-function usageLine(spec: HelpSource): string {
+// 使い方の行。端末の幅を超えるときは、オプションの印を次の行に送る。
+function usageLines(spec: HelpSource): string[] {
   const positionals = spec.positionals
     .map((slot) => {
       const name = `<${slot.name}>${slot.many === true ? "..." : ""}`;
@@ -116,7 +122,12 @@ function usageLine(spec: HelpSource): string {
     })
     .join("");
   const hasOptions = Object.keys(spec.options).length > 0;
-  return `  afkctl ${spec.name}${positionals}${hasOptions ? " [オプション]" : ""}`;
+  const usage = `  ${COMMAND_NAME} ${spec.name}${positionals}`;
+  if (!hasOptions) return [usage];
+  const line = `${usage} ${OPTIONS_MARK}`;
+  return displayWidth(line) <= MAX_WIDTH
+    ? [line]
+    : [usage, `    ${OPTIONS_MARK}`];
 }
 
 // 短い名前のないオプションは、長い名前の頭を、短い名前のあるオプションにそろえる(`-k, --kind` と `    --hold`)。
@@ -158,10 +169,10 @@ export function renderCommandHelp(spec: HelpSource, style: Style): string[] {
     ),
   ];
   const lines = [
-    `${style.bold(`afkctl ${spec.name}`)} — ${spec.summary}`,
+    `${style.bold(`${COMMAND_NAME} ${spec.name}`)} — ${spec.summary}`,
     "",
     style.bold("使い方"),
-    usageLine(spec),
+    ...usageLines(spec),
     ...(own.length === 0 ? [] : section("オプション", own)),
     ...section("共通のオプション", COMMON_OPTIONS),
   ];

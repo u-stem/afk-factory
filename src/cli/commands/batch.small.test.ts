@@ -20,7 +20,7 @@ describe("applyAll", () => {
       target === "a" ? done("a: ok") : rejected("b"),
     ).catch(() => {});
 
-    expect(stderr().split("\n")[0]).toBe("afkctl: b: できません。");
+    expect(stderr().split("\n")[0]).toBe("afktory: b: できません。");
   });
 
   test("starts the line of a rejected item with a red mark on a terminal", async () => {
@@ -45,11 +45,11 @@ describe("applyAll", () => {
     );
 
     await applyAll(context, ["a", "b"], async (target) =>
-      target === "a" ? done("a: ok") : rejected("b", "afkctl list で確かめる"),
+      target === "a" ? done("a: ok") : rejected("b", "afktory list で確かめる"),
     ).catch(() => {});
 
     expect(stderr().split("\n")[0]).toBe(
-      "\u001b[31m✗\u001b[39m b: できません。\u001b[2m（\u001b[22m\u001b[36mafkctl list\u001b[39m\u001b[2m で確かめる）\u001b[22m",
+      "\u001b[31m✗\u001b[39m b: できません。\u001b[2m（\u001b[22m\u001b[36mafktory list\u001b[39m\u001b[2m で確かめる）\u001b[22m",
     );
   });
 
@@ -76,7 +76,7 @@ describe("applyAll", () => {
 
     expect([stdout(), stderr()]).toEqual([
       "a: ok\n",
-      "afkctl: b: できません。\nnext a\n",
+      "afktory: b: できません。\nnext a\n",
     ]);
   });
 

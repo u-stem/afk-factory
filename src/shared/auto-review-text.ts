@@ -11,7 +11,7 @@ export type AutoReviewView = {
 };
 
 /**
- * PR 後のレビューを自動で頼んだことを、1行にする。`afkctl show` が使う。
+ * PR 後のレビューを自動で頼んだことを、1行にする。`afktory show` が使う。
  *
  * @param autoReview API の実行の `autoReview`。
  * @returns 「PR 後のレビューを自動で依頼（注意が必要な変更、大きい変更）」の形の文。

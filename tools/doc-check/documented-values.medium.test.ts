@@ -718,7 +718,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/reference/cli.md",
-    `AFK_FACTORY_URL=http://127.0.0.1:${development} afkctl list`,
+    `AFK_FACTORY_URL=http://127.0.0.1:${development} afktory list`,
   ],
   [
     "docs/ui/principles.md",

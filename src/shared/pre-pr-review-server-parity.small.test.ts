@@ -7,7 +7,7 @@ import {
 } from "@/server/domain/pre-pr-review";
 import { prePrReviewResultText } from "@/shared/pre-pr-review-text";
 
-// サーバーは `shared` を import できないので、画面と `afkctl show` の理由の文は、PR の本文の文の写しである。
+// サーバーは `shared` を import できないので、画面と `afktory show` の理由の文は、PR の本文の文の写しである。
 // 2つの文が食い違わないことを、ここで確かめる(テストはどの層も import できる)。
 
 describe("the reason of a review that was skipped", () => {

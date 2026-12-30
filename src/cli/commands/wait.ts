@@ -25,6 +25,7 @@ import type {
   PullRequestWait,
   StartBlocker,
 } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import {
   type AttentionEntry,
   attentionItem,
@@ -250,7 +251,7 @@ function readFor(
   if (ref === undefined) {
     throw usageError(
       "--for は、タスクを指して使います。",
-      `例: afkctl wait 16 --for ${choice.value}`,
+      `例: ${COMMAND_NAME} wait 16 --for ${choice.value}`,
     );
   }
   return choice.value;
@@ -802,7 +803,7 @@ async function waitItem(
  * 人の出番の1件を、1行にする。
  *
  * タスクの出番は、番号とタイトルと理由を出す。
- * タスクを指さない出番は、理由と本文を出す。タスクを指すかは、`afkctl status` と同じく `attentionItem` で決める。
+ * タスクを指さない出番は、理由と本文を出す。タスクを指すかは、`afktory status` と同じく `attentionItem` で決める。
  * 端末の制御に使える文字は、除いて返す。
  */
 function attentionLine(entry: AttentionEntry): string {
@@ -983,21 +984,27 @@ export const waitCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl wait 16", "AFK-16 に何か起きるまで待つ"],
+    [`${COMMAND_NAME} wait 16`, "AFK-16 に何か起きるまで待つ"],
     [
-      "afkctl wait 16 --for checkable",
+      `${COMMAND_NAME} wait 16 --for checkable`,
       "PR を確認できるまで待つ。進まないか、先に対応が必要になれば終了コード 6",
     ],
     [
-      "afkctl wait 16 --for pull-request",
+      `${COMMAND_NAME} wait 16 --for pull-request`,
       "PR ができるまで待つ。人が動くまでできなければ、終了コード 6",
     ],
-    ["afkctl wait", "新しく対応が必要になるか、PR を確認できるまで待つ"],
     [
-      "afkctl wait 16 --timeout 9m",
+      `${COMMAND_NAME} wait`,
+      "新しく対応が必要になるか、PR を確認できるまで待つ",
+    ],
+    [
+      `${COMMAND_NAME} wait 16 --timeout 9m`,
       "9分で上限にする。上限で返ると、終了コード 3",
     ],
-    ["afkctl wait --json", "起きたことを、スクリプトが読める形で受け取る"],
+    [
+      `${COMMAND_NAME} wait --json`,
+      "起きたことを、スクリプトが読める形で受け取る",
+    ],
   ],
   run,
 };

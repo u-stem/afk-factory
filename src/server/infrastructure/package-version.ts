@@ -7,7 +7,7 @@ const PackageJson = z.object({ version: z.string() });
 /**
  * リポジトリの `package.json` の版を読む。MCP の入口が、`initialize` の答えに載せる。
  *
- * 版の SSOT は `package.json` で、`afkctl version` も同じファイルを読む。
+ * 版の SSOT は `package.json` で、`afktory version` も同じファイルを読む。
  *
  * @param root リポジトリの絶対パス。
  * @returns 版。ファイルを読めないか、版がなければ `unknown`。

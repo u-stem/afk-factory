@@ -36,7 +36,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl post-review", () => {
+describe("afktory post-review", () => {
   test("asks for the post and says so", async () => {
     const result = await cli(["post-review", "16", "--run", "2"], {
       ...ROUTES,
@@ -63,7 +63,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 確認した結果の回を指定してください。\n  --run で渡します。結果と回は afkctl show 16 にあります。\n  使い方: afkctl post-review --help\n",
+      "afktory: 確認した結果の回を指定してください。\n  --run で渡します。結果と回は afktory show 16 にあります。\n  使い方: afktory post-review --help\n",
     ]);
   });
 
@@ -84,7 +84,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: レビューの結果が、確認したときから変わっています。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
+      "afktory: レビューの結果が、確認したときから変わっています。\n  何も変えていません。afktory show 16 で今の状態を読んでください。\n",
     ]);
   });
 
@@ -96,7 +96,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR の先頭がレビューしたコミットから動いたので投稿できません。報告は古いコミットについてのものです。「やり直す」でもう一度レビューできます。\n  何も変えていません。やり直すには afkctl retry 16 を実行してください。\n",
+      "afktory: PR の先頭がレビューしたコミットから動いたので投稿できません。報告は古いコミットについてのものです。「やり直す」でもう一度レビューできます。\n  何も変えていません。やり直すには afktory retry 16 を実行してください。\n",
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このレビューは、今は GitHub に投稿できません。\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n",
+      "afktory: このレビューは、今は GitHub に投稿できません。\n  何も変えていません。afktory show 16 で今の状態を読んでください。\n",
     ]);
   });
 
@@ -120,7 +120,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: GitHub で PR を読めませんでした。もう一度試してください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
+      "afktory: GitHub で PR を読めませんでした。もう一度試してください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
     ]);
   });
 });

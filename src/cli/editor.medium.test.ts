@@ -32,7 +32,7 @@ file=$1
 `;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "afkctl-editor-"));
+  root = await mkdtemp(join(tmpdir(), "afktory-editor-"));
   scripts = join(root, "fake editors");
   await mkdir(scripts);
   record = join(root, "record");
@@ -156,13 +156,13 @@ describe("editInEditor", () => {
 
   test("reports a command that does not exist", async () => {
     const outcome = await editInEditor("x", 1000, {
-      EDITOR: "afkctl-no-such-editor",
+      EDITOR: "afktory-no-such-editor",
       PATH: root,
     });
 
     expect(outcome).toEqual({
       kind: "not_found",
-      command: "afkctl-no-such-editor",
+      command: "afktory-no-such-editor",
     });
   });
 
@@ -390,7 +390,7 @@ describe("editInEditor in a process of its own", () => {
     const code = await child.exited;
 
     const left = await Array.fromAsync(
-      new Bun.Glob("afkctl-*").scan({ cwd: root, onlyFiles: false }),
+      new Bun.Glob("afktory-*").scan({ cwd: root, onlyFiles: false }),
     );
     expect([code, left]).toEqual([143, []]);
   });

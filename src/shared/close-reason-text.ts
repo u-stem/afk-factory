@@ -1,7 +1,7 @@
 import type { CloseReason } from "@/shared/api-types";
 
 /**
- * PR を閉じた理由の並び。画面の選択肢と、`afkctl metrics` の表を、この順に並べる。
+ * PR を閉じた理由の並び。画面の選択肢と、`afktory metrics` の表を、この順に並べる。
  *
  * サーバーの `CLOSE_REASONS`(`src/server/domain/run.ts`)を写したものである。
  * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。

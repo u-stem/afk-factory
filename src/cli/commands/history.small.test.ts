@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { cli, json, settingChanges } from "@/cli/fakes.test-support";
 
-describe("afkctl history", () => {
+describe("afktory history", () => {
   test("shows the newest change first", async () => {
     const result = await cli(["history"], {
       "GET /api/setting-changes?limit=50": json(settingChanges()),
