@@ -13,6 +13,17 @@ export type RunPlace =
 /** この Mac で動かす。 */
 export const ON_MAC: RunPlace = { kind: "mac" };
 
+/**
+ * 実行を閉じ込める VM の名前。
+ *
+ * 続きの実行と修正の実行は、同じ作業のフォルダを使うので、VM も同じものになる。
+ *
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+ */
+export function sandboxNameOf(ownerId: string): string {
+  return `afk-${ownerId}`;
+}
+
 /** VM の中から見た、この Mac の名前。VM の中の `127.0.0.1` は、VM 自身である。 */
 export const HOST_IN_SANDBOX = "host.docker.internal";
 

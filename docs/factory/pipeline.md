@@ -12854,6 +12854,8 @@ PR をマージして完了したタスクの、元の Issue が開いたまま�
 - エージェントのセッションは片付けない
   - セッションは専用のログインのフォルダにあり、ファクトリーはそのフォルダを書き換えないため（[agent.md](./agent.md) の「専用のログイン」）
 - 片付けの SSOT は `src/server/application/clean-up-runs.ts` である
+- 実行を閉じ込めた VM は、別の見回りが止めるか消す
+  - いつ止めて、いつ消すかの SSOT は、`src/server/application/tend-sandboxes.ts` である
 
 ## サーバーが止まったとき
 

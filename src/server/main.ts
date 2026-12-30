@@ -217,6 +217,7 @@ import {
 } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { createTendSandboxes } from "@/server/application/tend-sandboxes";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createFindUnhandedFindings } from "@/server/application/unhanded-findings";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -370,6 +371,7 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteRunSandboxRecords } from "@/server/infrastructure/db/sqlite-run-sandbox-records";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
@@ -413,7 +415,7 @@ import {
   PRODUCTION_PORT,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
-import { createLock } from "@/server/infrastructure/lock";
+import { createKeyedLock, createLock } from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
@@ -454,6 +456,7 @@ import {
 import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
 import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
+import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
@@ -577,6 +580,8 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 
 // 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// 要らなくなった VM を見回る間隔。止まった VM が、メモリと数 GB のディスクを使い続けないようにする。
+const TEND_SANDBOXES_INTERVAL_MS = 5 * 60 * 1000;
 
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と点検)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
@@ -1353,6 +1358,7 @@ function runSettled() {
   factoryStatus.forgetLogin();
   if (stopped) return;
   watchCleanUp();
+  sandboxesWatcher.request();
   watchStart.request();
   watchReplies();
   // 終わったレビューの結果を、次の間隔を待たずに書く。
@@ -3578,6 +3584,29 @@ const watchCleanUp = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 実行を閉じ込めた VM のうち、要らなくなったものを止めるか消す。`sbx` が入っていなければ、VM もないので、何もしない。
+// 実行の終わりは、流れの外(中止、PR のマージなど)にもあるので、間隔でも流す。控えがなければ、`sbx` を呼ばずに終わる。
+const tendSandboxes =
+  sandboxEntry === undefined
+    ? undefined
+    : createTendSandboxes({
+        records: createSqliteRunSandboxRecords(db),
+        sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
+        turn: createKeyedLock(),
+        runs: runRepository,
+        workItems: repository,
+        control,
+        onError: errorLogOf("clean_up").logError,
+      });
+const sandboxesWatcher = createRequestableWatcher(
+  "tend the sandboxes",
+  async () => {
+    if (!stopped) await tendSandboxes?.();
+  },
+  errorLogOf("clean_up").logError,
+  WATCH_UNLESS_HELD,
+);
+
 // 失敗してもサーバーは止めない。次の回にまた試す。
 function tryPurge(label: string, purgeExpired: () => number) {
   try {
@@ -3618,6 +3647,7 @@ function flushHeldRequests() {
   issueIntakeWatcher.flush();
   pullRequestReviewWatcher.flush();
   scheduledChecksWatcher.flush();
+  sandboxesWatcher.flush();
 }
 
 // 流れがないのに進行中のまま残った実行(終わりを書けなかった実行)を、起こし直さずに一時停止にする。
@@ -3985,6 +4015,7 @@ const runnerWatchers = [
   { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
   { run: watchCallTotals, everyMs: CALL_TOTALS_INTERVAL_MS },
+  { run: sandboxesWatcher.tick, everyMs: TEND_SANDBOXES_INTERVAL_MS },
   { run: watchInternalErrorSurge, everyMs: INTERNAL_ERROR_SURGE_INTERVAL_MS },
   { run: watchPhonePush, everyMs: PHONE_PUSH_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },

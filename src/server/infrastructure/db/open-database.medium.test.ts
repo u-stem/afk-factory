@@ -443,6 +443,7 @@ describe("openDatabase", () => {
       ["run_mutation_tests"],
       ["run_recordings"],
       ["run_requirements"],
+      ["run_sandboxes"],
       ["run_sessions"],
       ["runs"],
       ["saved_filters"],
