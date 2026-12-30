@@ -44,6 +44,8 @@ type RunOptions = {
   readonly host?: Parameters<typeof fakeHost>[0];
   readonly check?: boolean;
   readonly ready?: boolean;
+  /** 端末につながない `sbx` の呼び出しを受けた時に動かす。 */
+  readonly onQuiet?: (words: string) => void;
   /** 利用者の答え。順に返し、尽きたら入力が閉じたことにする。なければ、端末でない。 */
   readonly answers?: readonly string[];
 };
@@ -68,6 +70,7 @@ async function run(options: RunOptions = {}) {
     ...fake.host,
     runTool: async (command, toolOptions) => {
       record(command);
+      options.onQuiet?.(order.at(-1) ?? "");
       return await runTool(command, toolOptions);
     },
     runAttached: async (command) => {
@@ -258,6 +261,46 @@ describe("the login of Claude", () => {
         "  - 通信の決まりがまだなければ、`sbx policy init balanced` で決めます。",
         "  変えた後に起動し直すので、動いている VM は止まります。",
       ]),
+    );
+  });
+
+  test("changes no setting after Ctrl-C at the beginning", async () => {
+    const { outcome, order } = await run({
+      host: NEEDED,
+      answers: ["y", ""],
+      onQuiet: (words) => {
+        if (words.startsWith("policy")) process.emit("SIGINT");
+      },
+    });
+
+    expect([outcome.text, order]).toEqual(["準備の途中でやめました", QUIET]);
+  });
+
+  // 受けた道具が、成功として終わることもあるため。
+  test("runs no further command after Ctrl-C, even when the command ends well", async () => {
+    const { order } = await run({
+      host: {
+        ...NEEDED,
+        attachedCode: () => {
+          process.emit("SIGINT");
+          return 0;
+        },
+      },
+      answers: ["y", ""],
+    });
+
+    expect(order.slice(2)).toEqual([
+      "settings set telemetry.disabled true",
+      "rm --force afktory-login",
+    ]);
+  });
+
+  // Ctrl-C を重ねて押しても、VM を残さないため。
+  test("keeps Ctrl-C away from the calls that clean up", async () => {
+    const { fake } = await run({ host: NEEDED, answers: ["y", ""] });
+
+    expect(fake.toolCalls.map(({ killGroup }) => killGroup)).toEqual(
+      QUIET.map(() => true),
     );
   });
 

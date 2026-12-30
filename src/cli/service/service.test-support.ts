@@ -684,6 +684,7 @@ type ToolCall = {
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   readonly cwd?: string;
+  readonly killGroup?: boolean;
 };
 
 /**

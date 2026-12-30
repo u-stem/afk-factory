@@ -123,21 +123,25 @@ export async function confirm(
  *
  * @param guide 手順。
  * @param commands コマンドごとの、道具の名前と引数。シェルは通さない。
+ * @param stopped 途中でやめるか。コマンドを始める前ごとに確かめる。省くと、最後まで動かす。
  * @returns 終わらせる結果。最後まで動けば undefined。
  */
 export async function runAll(
-  { host, label }: Guide,
+  guide: Guide,
   commands: readonly (readonly string[])[],
+  stopped: () => boolean = () => false,
 ): Promise<Outcome | undefined> {
   for (const command of commands) {
-    if ((await host.runAttached(command)) !== 0) {
-      return skipped(label, "コマンドが失敗しました", [
+    if (stopped()) break;
+    const code = await guide.host.runAttached(command);
+    if (code !== 0 && !stopped()) {
+      return skipped(guide.label, "コマンドが失敗しました", [
         "上に出た理由を確認して、次をもう一度実行してください。",
         SETUP,
       ]);
     }
   }
-  return undefined;
+  return stopped() ? stoppedOutcome(guide) : undefined;
 }
 
 /**

@@ -10,7 +10,6 @@ import {
   settle,
   SETUP,
   skipped,
-  stoppedOutcome,
   withoutBrew,
 } from "@/cli/setup/guide";
 import type { Outcome, Prompter } from "@/cli/setup/outcome";
@@ -61,6 +60,7 @@ function stageOf({ installed, problem }: DockerAnswer): Stage {
 }
 
 // 結果を見ずに動かす。済んでいれば失敗する決めごとと、後片付けに使う。
+// 自分のプロセスグループで動かし、Ctrl-C を届かせない。重ねて押しても、後片付けを終わらせるためである。
 async function runQuietly(
   host: ServiceHost,
   args: readonly string[],
@@ -68,6 +68,7 @@ async function runQuietly(
   await host.runTool([SBX, "--no-input", ...args], {
     env: { PATH: host.env["PATH"] ?? "", HOME: host.home },
     timeoutMs: QUIET_LIMIT_MS,
+    killGroup: true,
   });
 }
 
@@ -128,10 +129,7 @@ async function signInToClaude(guide: Guide): Promise<Outcome | undefined> {
     await runQuietly(host, ["policy", "init", "balanced"]);
     // 前に途中で止めたときの VM が残っていると、同じ名前で作れない。
     await runQuietly(host, ["rm", "--force", LOGIN_VM]);
-    const ended = guard.interrupted()
-      ? undefined
-      : await runAll(guide, commands);
-    return guard.interrupted() ? stoppedOutcome(guide) : ended;
+    return await runAll(guide, commands, guard.interrupted);
   } finally {
     await runQuietly(host, ["rm", "--force", LOGIN_VM]);
     guard.release();
