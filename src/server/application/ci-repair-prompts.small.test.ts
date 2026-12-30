@@ -76,7 +76,15 @@ describe("ciDiagnosisPrompt", () => {
 
   test("tells how many hidden characters the marks stand for", () => {
     expect(promptOf({ diff: "+ a\u200b\u200bb\u200b" })).toContain(
-      "見えない文字3個",
+      "見えない文字が3個",
+    );
+  });
+
+  test("tells that the count covers the part of the diff that was left out", () => {
+    const diff = `${"x".repeat(CI_DIAGNOSIS_LIMITS.diff)}\u200b`;
+
+    expect(promptOf({ diff })).toContain(
+      "省いた所も含めた差分の全体に、見えない文字が1個あります。",
     );
   });
 
