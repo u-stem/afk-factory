@@ -12,7 +12,7 @@ afktory failures --since 2026-12-01 --until 2026-12-06
 
 - 動いている afktory のサーバーに、繰り返している失敗を問い合わせて、表にして出します
   - 接続先は、ほかの CLI のコマンドと同じです（[cli.md](./cli.md) の「使う前に」）
-    - 別のサーバー（`bun dev` のサーバーなど）は、`AFK_FACTORY_URL` で指します
+    - 別のサーバー（`bun dev` のサーバーなど）は、`AFKTORY_URL` で指します
   - サーバーに届かなければ、そのことを出して、終了コード 5 で止まります
 - `--since` と `--until` の決まりは、下の「期間」にあります
 - `--claude-code-version` の決まりは、下の「Claude Code の版」にあります

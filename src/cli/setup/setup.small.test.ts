@@ -160,7 +160,7 @@ describe("runSetup", () => {
 
     expect([run.memory.log, run.launchd.calls]).toEqual([
       [],
-      ["print gui/501/afk-factory.server"],
+      ["print gui/501/afktory.server"],
     ]);
   });
 
@@ -214,7 +214,7 @@ describe("runSetup", () => {
     );
 
     expect(fake.launchd.calls.slice(before)).toEqual([
-      "print gui/501/afk-factory.server",
+      "print gui/501/afktory.server",
     ]);
   });
 

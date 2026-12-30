@@ -12,14 +12,14 @@ import {
 
 // `afktory service uninstall` が、更新の job の残りを、どう扱うか。
 
-const LOGS = `${HOME}/Library/Logs/afk-factory`;
+const LOGS = `${HOME}/Library/Logs/afktory`;
 const JOB_PLIST = `${LOGS}/update.plist`;
 const JOB_LOG = `${LOGS}/update.log`;
 const JOB_LOCK_DB = `${LOGS}/update.lock.db`;
 const SERVICE_LOCK_DB = `${LOGS}/service.lock.db`;
 const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
-const SERVICE_TARGET = "gui/501/afk-factory.server";
-const JOB_TARGET = "gui/501/afk-factory.update";
+const SERVICE_TARGET = "gui/501/afktory.server";
+const JOB_TARGET = "gui/501/afktory.update";
 
 const FINISHED = {
   loaded: true,
@@ -99,7 +99,7 @@ describe("an update that is running", () => {
     });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "  launchctl bootout gui/501/afk-factory.update",
+      "  launchctl bootout gui/501/afktory.update",
     );
   });
 

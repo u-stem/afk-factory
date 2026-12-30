@@ -59,9 +59,9 @@ beforeAll(async () => {
       NODE_ENV: "production",
       PORT: "0",
       DATABASE_PATH: join(root, "afk-factory.db"),
-      AFK_FACTORY_DATA_DIR: join(root, "data"),
+      AFKTORY_DATA_DIR: join(root, "data"),
       XDG_DATA_HOME: join(root, "xdg"),
-      AFK_FACTORY_CLI_PATH: fakeCli,
+      AFKTORY_CLI_PATH: fakeCli,
     },
     stdin: "ignore",
     stdout: "pipe",
@@ -108,7 +108,7 @@ async function runCli(
 
 const run = (args: readonly string[], stdin?: string) =>
   runCli(args, {
-    env: { AFK_FACTORY_URL: url },
+    env: { AFKTORY_URL: url },
     ...(stdin === undefined ? {} : { stdin }),
   });
 
@@ -331,7 +331,7 @@ describe("the CLI against a real server", () => {
 
   test("exits with 5 and names the URL when the server is not running", async () => {
     const result = await runCli(["list"], {
-      env: { AFK_FACTORY_URL: "http://127.0.0.1:1" },
+      env: { AFKTORY_URL: "http://127.0.0.1:1" },
     });
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
@@ -342,15 +342,15 @@ describe("the CLI against a real server", () => {
 
   test("exits with 2 for a URL outside the Mac", async () => {
     const result = await runCli(["list"], {
-      env: { AFK_FACTORY_URL: "http://example.com:23500" },
+      env: { AFKTORY_URL: "http://example.com:23500" },
     });
 
     expect(result.code).toBe(2);
   });
 
-  test("prints the help even when AFK_FACTORY_URL cannot be used", async () => {
+  test("prints the help even when AFKTORY_URL cannot be used", async () => {
     const result = await runCli(["--help"], {
-      env: { AFK_FACTORY_URL: "ftp://example.com" },
+      env: { AFKTORY_URL: "ftp://example.com" },
     });
 
     expect(result.code).toBe(0);
@@ -459,7 +459,7 @@ describe("the connection of the CLI", () => {
     try {
       const result = await runCli(["products"], {
         env: {
-          AFK_FACTORY_URL: url,
+          AFKTORY_URL: url,
           HTTP_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
           http_proxy: `http://127.0.0.1:${proxy.listener.port}`,
           ALL_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
@@ -506,7 +506,7 @@ describe("the connection of the CLI", () => {
     });
     try {
       const result = await runCli(["add", "t"], {
-        env: { AFK_FACTORY_URL: `http://127.0.0.1:${redirector.port}` },
+        env: { AFKTORY_URL: `http://127.0.0.1:${redirector.port}` },
       });
 
       expect([result.code, target.hits()]).toEqual([1, 0]);
@@ -539,7 +539,7 @@ describe("the access key the CLI sends", () => {
     try {
       const result = await runCli(["status"], {
         env: {
-          AFK_FACTORY_URL: `http://127.0.0.1:${listener.port}`,
+          AFKTORY_URL: `http://127.0.0.1:${listener.port}`,
           XDG_DATA_HOME: xdg,
         },
       });

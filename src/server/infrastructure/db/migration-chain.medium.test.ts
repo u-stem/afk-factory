@@ -43,7 +43,7 @@ const snapshotFile = z.object({ id: z.string(), prevId: z.string() });
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-migration-chain-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-migration-chain-"));
 });
 
 afterEach(() => {

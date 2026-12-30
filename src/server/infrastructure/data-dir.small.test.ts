@@ -42,7 +42,7 @@ describe("resolveFactoryDirs", () => {
   test.each<[string, Record<string, string>]>([
     ["NODE_ENV unset", {}],
     ["development", { NODE_ENV: "development" }],
-    ["empty AFK_FACTORY_DATA_DIR", { AFK_FACTORY_DATA_DIR: "" }],
+    ["empty AFKTORY_DATA_DIR", { AFKTORY_DATA_DIR: "" }],
   ])(
     "keeps the development folders next to the data folder (%s)",
     (_case, env) => {
@@ -109,9 +109,9 @@ describe("resolveFactoryDirs", () => {
     ["absolute path", "/tmp/scratch", "/tmp/scratch"],
     ["relative path", "tmp/scratch", "/work/afk-factory/tmp/scratch"],
   ])(
-    "puts the folders under AFK_FACTORY_DATA_DIR but keeps the login (%s)",
+    "puts the folders under AFKTORY_DATA_DIR but keeps the login (%s)",
     (_case, configured, base) => {
-      const env = { NODE_ENV: "production", AFK_FACTORY_DATA_DIR: configured };
+      const env = { NODE_ENV: "production", AFKTORY_DATA_DIR: configured };
 
       expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
         repos: `${base}/repos`,

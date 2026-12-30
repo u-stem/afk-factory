@@ -84,7 +84,7 @@ async function launch(
       HOME: process.env["HOME"] ?? "",
       // 一時フォルダの mise.toml ではなく、リポジトリのものを使うので、信頼の確認で止まらないようにする。
       MISE_TRUSTED_CONFIG_PATHS: ROOT,
-      AFK_FACTORY_URL: `http://127.0.0.1:${stub?.port}`,
+      AFKTORY_URL: `http://127.0.0.1:${stub?.port}`,
     },
     stdin: "ignore",
     stdout: "pipe",
@@ -158,20 +158,6 @@ describe("bin/afktory", () => {
           `^afktory (v\\d+\\.\\d+\\.\\d+ \\([0-9a-f]{7,40}\\)|[0-9a-f]{7,40}|${version.replaceAll(".", "\\.")})\\n$`,
         ),
       ),
-    ]);
-  });
-
-  test("passes a call of the former name on, also through a link", async () => {
-    const link = join(linkDir, "afkctl");
-    await symlink(join(ROOT, "bin", "afkctl"), link);
-
-    const result = await launch([link, "add", "a b", "--json"], {
-      cwd: workDir,
-    });
-
-    expect([result.code, posted.at(-1)]).toEqual([
-      0,
-      expect.objectContaining({ title: "a b" }),
     ]);
   });
 

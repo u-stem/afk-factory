@@ -43,11 +43,11 @@ describe("runCli", () => {
     expect(result.stdout).toBe("afktory 1.2.3\n");
   });
 
-  test("prints the version even when AFK_FACTORY_URL cannot be used", async () => {
+  test("prints the version even when AFKTORY_URL cannot be used", async () => {
     const result = await cli(
       ["--version"],
       {},
-      { env: { AFK_FACTORY_URL: "http://example.com" } },
+      { env: { AFKTORY_URL: "http://example.com" } },
     );
 
     expect(result.code).toBe(0);
@@ -64,7 +64,7 @@ describe("runCli", () => {
       ["--help"],
       {},
       {
-        env: { AFK_FACTORY_URL: "http://127.0.0.1:9999" },
+        env: { AFKTORY_URL: "http://127.0.0.1:9999" },
       },
     );
 
@@ -180,20 +180,20 @@ describe("runCli", () => {
       [
         "afktory: afktory に接続できませんでした（http://127.0.0.1:23500）。",
         "  サーバーを起動してください: bun start",
-        "  別の接続先は AFK_FACTORY_URL で指せます。",
+        "  別の接続先は AFKTORY_URL で指せます。",
         "",
       ].join("\n"),
     ]);
   });
 
-  test("connects to the URL in AFK_FACTORY_URL", async () => {
+  test("connects to the URL in AFKTORY_URL", async () => {
     const requested: string[] = [];
 
     const result = await cli(
       ["status"],
       {},
       {
-        env: { AFK_FACTORY_URL: "http://127.0.0.1:9999/" },
+        env: { AFKTORY_URL: "http://127.0.0.1:9999/" },
         transport: async (input) => {
           requested.push(urlOf(input));
           return json(factory());
@@ -207,14 +207,14 @@ describe("runCli", () => {
     ]);
   });
 
-  test("uses the default URL when AFK_FACTORY_URL is empty", async () => {
+  test("uses the default URL when AFKTORY_URL is empty", async () => {
     const requested: string[] = [];
 
     await cli(
       ["status"],
       {},
       {
-        env: { AFK_FACTORY_URL: "" },
+        env: { AFKTORY_URL: "" },
         transport: async (input) => {
           requested.push(urlOf(input));
           return json(factory());
@@ -230,7 +230,7 @@ describe("runCli", () => {
       ["status"],
       {},
       {
-        env: { AFK_FACTORY_URL: "not a url" },
+        env: { AFKTORY_URL: "not a url" },
       },
     );
 
@@ -374,23 +374,23 @@ describe("runCli", () => {
     expect(result.code).toBe(0);
   });
 
-  test("prints the help even when AFK_FACTORY_URL cannot be used, and marks the value", async () => {
+  test("prints the help even when AFKTORY_URL cannot be used, and marks the value", async () => {
     const result = await cli(
       ["--help"],
       {},
-      { env: { AFK_FACTORY_URL: "not a url" } },
+      { env: { AFKTORY_URL: "not a url" } },
     );
 
     expect(result.stdout).toContain(
-      "  AFK_FACTORY_URL の値は使えません: not a url（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
+      "  AFKTORY_URL の値は使えません: not a url（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
     );
   });
 
-  test("prints the help even when AFK_FACTORY_URL points outside the Mac", async () => {
+  test("prints the help even when AFKTORY_URL points outside the Mac", async () => {
     const result = await cli(
       [],
       {},
-      { env: { AFK_FACTORY_URL: "http://example.com:23500" } },
+      { env: { AFKTORY_URL: "http://example.com:23500" } },
     );
 
     expect(result.code).toBe(0);
@@ -402,7 +402,7 @@ describe("runCli", () => {
       {},
       {
         env: {
-          AFK_FACTORY_URL: `http://example.com/\u001b[2J${"a".repeat(80)}`,
+          AFKTORY_URL: `http://example.com/\u001b[2J${"a".repeat(80)}`,
         },
       },
     );
@@ -414,7 +414,7 @@ describe("runCli", () => {
     const result = await cli(
       ["list"],
       {},
-      { env: { AFK_FACTORY_URL: "http://example.com:23500" } },
+      { env: { AFKTORY_URL: "http://example.com:23500" } },
     );
 
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
@@ -433,7 +433,7 @@ describe("runCli", () => {
       ["add", "t"],
       {},
       {
-        env: { AFK_FACTORY_URL: "https://example.com" },
+        env: { AFKTORY_URL: "https://example.com" },
         transport: async (input) => {
           requested.push(urlOf(input));
           return json({});

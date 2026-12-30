@@ -48,15 +48,15 @@ type FactoryDirs = {
 /**
  * ファクトリーが作業に使うフォルダの場所を決める。フォルダは作らない。
  *
- * - `AFK_FACTORY_DATA_DIR` があれば、ログイン以外をその下に置く。相対パスはリポジトリ直下を基準にする
+ * - `AFKTORY_DATA_DIR` があれば、ログイン以外をその下に置く。相対パスはリポジトリ直下を基準にする
  * - `NODE_ENV` が `production` なら、リポジトリの外のデータの置き場に置く
  * - それ以外では、データの置き場の隣の `afk-factory-dev` に置く。開発のサーバーが、普段使う複製と実行に触れないようにするため
  * - 開発でも、リポジトリの中には置かない。実行の中のコマンドが、afktory のフォルダを親としてたどらないようにするため
  *   (mise が `mise.toml` を、モジュールの解決が `node_modules` を、tsc が `tsconfig` を、親のフォルダへさかのぼって探す。対象のリポジトリにない設定で検証が通ってしまう)
  * - ログインは、どの場合もデータの置き場に置く。開発と本番で、二度ログインせずに済むようにするため
  *
- * @param env 環境変数。`AFK_FACTORY_DATA_DIR`、`NODE_ENV`、`XDG_DATA_HOME` を読む。
- *     空文字の `AFK_FACTORY_DATA_DIR` は、ないものとみなす。
+ * @param env 環境変数。`AFKTORY_DATA_DIR`、`NODE_ENV`、`XDG_DATA_HOME` を読む。
+ *     空文字の `AFKTORY_DATA_DIR` は、ないものとみなす。
  * @param repositoryRoot リポジトリ直下の絶対パス。
  * @param homeDirectory ホームディレクトリの絶対パス。
  * @returns 各フォルダの絶対パス。
@@ -67,7 +67,7 @@ export function resolveFactoryDirs(
   homeDirectory: string,
 ): FactoryDirs {
   const dataHome = resolveDataHome(env, homeDirectory);
-  const configured = env["AFK_FACTORY_DATA_DIR"];
+  const configured = env["AFKTORY_DATA_DIR"];
   const base =
     configured !== undefined && configured !== ""
       ? resolve(repositoryRoot, configured)

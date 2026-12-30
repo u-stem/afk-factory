@@ -871,7 +871,7 @@ describe("the transport", () => {
     });
 
     expect(await resultOf(response)).toMatchObject({
-      serverInfo: { name: "afk-factory" },
+      serverInfo: { name: "afktory" },
     });
   });
 
@@ -897,7 +897,7 @@ describe("the transport", () => {
     );
 
     expect(await resultOf(response)).toMatchObject({
-      serverInfo: { name: "afk-factory", version: "3.4.5" },
+      serverInfo: { name: "afktory", version: "3.4.5" },
     });
   });
 

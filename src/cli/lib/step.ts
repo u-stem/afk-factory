@@ -104,7 +104,7 @@ function nonEmpty(value: string | undefined): boolean {
  *
  * 標準出力が端末でなければ、今までの文をそのまま出す(`plain`)。
  * 標準出力が端末でも、標準エラーが端末でないとき、`TERM=dumb` のとき、`CI` が空でないときは、書き換えない。
- * 環境変数 `AFK_FACTORY_NO_MOTION` が空でないときも、書き換えない。画面の読み上げソフトが、コマの書き換えを読み上げないようにする。
+ * 環境変数 `AFKTORY_NO_MOTION` が空でないときも、書き換えない。画面の読み上げソフトが、コマの書き換えを読み上げないようにする。
  *
  * @param io 出力先が端末か、環境変数。
  */
@@ -119,7 +119,7 @@ export function stepMode(io: {
     !io.errIsTty ||
     env["TERM"] === "dumb" ||
     nonEmpty(env["CI"]) ||
-    nonEmpty(env["AFK_FACTORY_NO_MOTION"]);
+    nonEmpty(env["AFKTORY_NO_MOTION"]);
   return still ? "static" : "spinner";
 }
 

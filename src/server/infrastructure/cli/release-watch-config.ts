@@ -8,9 +8,9 @@ import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-o
  *
  * 値は、実行ファイルの絶対パスである。本物のファクトリーは、この変数を使わない。
  */
-export const CLI_PATH_VARIABLE = "AFK_FACTORY_CLI_PATH";
+export const CLI_PATH_VARIABLE = "AFKTORY_CLI_PATH";
 
-/** `AFK_FACTORY_CLI_PATH` が、絶対パスでないときに投げる。 */
+/** `AFKTORY_CLI_PATH` が、絶対パスでないときに投げる。 */
 export class InvalidCliPathError extends Error {
   constructor(value: string) {
     super(
@@ -27,8 +27,8 @@ export type ReleaseWatchConfig =
 /**
  * 環境から、新しい版の見張りの動かし方を決める。
  *
- * - `AFK_FACTORY_CLI_PATH` があれば、その CLI で動かす。偽物を渡す口である
- * - なければ、動かさない場合がある。`bun preview` と e2e のサーバーは、版を固定する(`AFK_FACTORY_VERSION_OVERRIDE`)。
+ * - `AFKTORY_CLI_PATH` があれば、その CLI で動かす。偽物を渡す口である
+ * - なければ、動かさない場合がある。`bun preview` と e2e のサーバーは、版を固定する(`AFKTORY_VERSION_OVERRIDE`)。
  *   本物の HOME と launchd と、動かしているチェックアウトに、触れさせないためである
  * - 本番のモード(`NODE_ENV=production`)でなければ、動かさない。`bun dev` と、テストが起こすサーバーが当たる
  * - どれにも当たらなければ、チェックアウトの `bin/afktory` で動かす。サービスと、手で起こした `bun start` が当たる。
@@ -36,7 +36,7 @@ export type ReleaseWatchConfig =
  *
  * @param env 環境変数。空文字は、ないものとみなす。
  * @param root サーバーを動かしているチェックアウトの絶対パス。
- * @throws {InvalidCliPathError} `AFK_FACTORY_CLI_PATH` が絶対パスでないとき。
+ * @throws {InvalidCliPathError} `AFKTORY_CLI_PATH` が絶対パスでないとき。
  */
 export function resolveReleaseWatch(
   env: Readonly<Record<string, string | undefined>>,

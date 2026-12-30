@@ -32,7 +32,7 @@ type Outcome = {
 async function startRefused(
   extraEnv: (root: string) => Record<string, string>,
 ): Promise<{ outcome: Outcome; root: string }> {
-  const root = await mkdtemp(join(tmpdir(), "afk-factory-isolation-"));
+  const root = await mkdtemp(join(tmpdir(), "afktory-isolation-"));
   await mkdir(join(root, "home"));
   await mkdir(join(root, "xdg"));
   const child = Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], {
@@ -44,7 +44,7 @@ async function startRefused(
       NODE_ENV: "production",
       PORT: "0",
       // 断るのは、見張りを始める前だが、断る処理が壊れても、本物の CLI を動かさないよう、版を固定する。
-      AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
+      AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
       // Bun が `$HOME/Library/Caches/bun` に作る変換の保存を止める。ファクトリーが作ったものだけを見るため。
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       ...extraEnv(root),
@@ -69,33 +69,33 @@ async function startRefused(
 
 describe.each([
   [
-    "only AFK_FACTORY_DATA_DIR",
-    (root: string) => ({ AFK_FACTORY_DATA_DIR: join(root, "data") }),
-    "AFK_FACTORY_DATA_DIR is set but DATABASE_PATH is not",
+    "only AFKTORY_DATA_DIR",
+    (root: string) => ({ AFKTORY_DATA_DIR: join(root, "data") }),
+    "AFKTORY_DATA_DIR is set but DATABASE_PATH is not",
   ],
   [
     "only DATABASE_PATH",
     (root: string) => ({ DATABASE_PATH: join(root, "afk-factory.db") }),
-    "DATABASE_PATH is set but AFK_FACTORY_DATA_DIR is not",
+    "DATABASE_PATH is set but AFKTORY_DATA_DIR is not",
   ],
   [
     // どちらも指定して、隔離の確かめを通す。レジストリの URL の確かめが、DB を開く前に断ることを見る。
     "an npm registry URL that is not a loopback address",
     (root: string) => ({
       DATABASE_PATH: join(root, "afk-factory.db"),
-      AFK_FACTORY_DATA_DIR: join(root, "data"),
-      AFK_FACTORY_NPM_REGISTRY_URL: "https://evil.example",
+      AFKTORY_DATA_DIR: join(root, "data"),
+      AFKTORY_NPM_REGISTRY_URL: "https://evil.example",
     }),
-    'Invalid AFK_FACTORY_NPM_REGISTRY_URL "https://evil.example"',
+    'Invalid AFKTORY_NPM_REGISTRY_URL "https://evil.example"',
   ],
   [
     "the access key turned off",
     (root: string) => ({
       DATABASE_PATH: join(root, "afk-factory.db"),
-      AFK_FACTORY_DATA_DIR: join(root, "data"),
-      AFK_FACTORY_OPEN_ACCESS: "1",
+      AFKTORY_DATA_DIR: join(root, "data"),
+      AFKTORY_OPEN_ACCESS: "1",
     }),
-    "Refusing to start in production mode: AFK_FACTORY_OPEN_ACCESS=1 turns off the access key.",
+    "Refusing to start in production mode: AFKTORY_OPEN_ACCESS=1 turns off the access key.",
   ],
 ])("a production start with %s", (_case, extraEnv, reason) => {
   let outcome: Outcome | undefined;
@@ -150,8 +150,8 @@ function spawnServer(
       NODE_ENV: "production",
       PORT: "0",
       DATABASE_PATH: join(root, "afk-factory.db"),
-      AFK_FACTORY_DATA_DIR: join(root, "data"),
-      AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
+      AFKTORY_DATA_DIR: join(root, "data"),
+      AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       ...extraEnv,
     },
@@ -178,7 +178,7 @@ async function untilOutput(server: Server, expected: string): Promise<void> {
 }
 
 async function makeRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "afk-factory-lock-main-"));
+  const root = await mkdtemp(join(tmpdir(), "afktory-lock-main-"));
   for (const name of ["bin", "home", "xdg"]) await mkdir(join(root, name));
   return root;
 }
@@ -405,7 +405,7 @@ describe("a server that is killed while it cleans up after a signal", () => {
       "--preload",
       await failingPreload(
         root,
-        `Reflect.set(globalThis, Symbol.for("afk-factory.runner"), () => process.kill(process.pid, "SIGKILL")); process.kill(process.pid, "SIGTERM");`,
+        `Reflect.set(globalThis, Symbol.for("afktory.runner"), () => process.kill(process.pid, "SIGKILL")); process.kill(process.pid, "SIGTERM");`,
       ),
     ]);
     try {
@@ -683,7 +683,7 @@ describe("the entries of a real server and the access key", () => {
       `printf '%s\\n' "$1" >> '${root}/opened'`,
     );
     server = spawnServer(root, {
-      AFK_FACTORY_OPENER_PATH: join(root, "open"),
+      AFKTORY_OPENER_PATH: join(root, "open"),
     });
     url = await listeningUrl(server);
     const port = Number(new URL(url).port);
@@ -920,7 +920,7 @@ describe("a start on a file that is not a database", () => {
       writeFileSync(path, "not a database ".repeat(100));
       return {
         DATABASE_PATH: path,
-        AFK_FACTORY_DATA_DIR: join(dir, "data"),
+        AFKTORY_DATA_DIR: join(dir, "data"),
       };
     });
     outcome = result.outcome;

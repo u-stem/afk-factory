@@ -10,7 +10,7 @@ import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-o
  *
  * @public
  */
-export const TAILSCALE_PATH_VARIABLE = "AFK_FACTORY_TAILSCALE_PATH";
+export const TAILSCALE_PATH_VARIABLE = "AFKTORY_TAILSCALE_PATH";
 
 // サービスの PATH は、入れたときのシェルのものなので、後から入れた Tailscale が見えない。よく入る場所を、絶対パスで見る。
 // Homebrew(Apple シリコンと Intel)と、Mac のアプリの順である。

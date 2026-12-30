@@ -61,8 +61,8 @@ function spawnServer(root: string, bunArgs: readonly string[]) {
         NODE_ENV: "production",
         PORT: "0",
         DATABASE_PATH: join(root, "db", "afk-factory.db"),
-        AFK_FACTORY_DATA_DIR: join(root, "data"),
-        AFK_FACTORY_VERSION_OVERRIDE: `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`,
+        AFKTORY_DATA_DIR: join(root, "data"),
+        AFKTORY_VERSION_OVERRIDE: `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`,
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       },
       stdin: "ignore",
@@ -105,7 +105,7 @@ describe("the text of an exception on a real server", () => {
   const range = statsRange("7d", Date.now());
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "afk-factory-privacy-"));
+    root = await mkdtemp(join(tmpdir(), "afktory-privacy-"));
     for (const name of ["bin", "home", "xdg", "db"]) {
       await mkdir(join(root, name));
     }

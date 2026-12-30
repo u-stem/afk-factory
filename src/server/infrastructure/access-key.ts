@@ -2,7 +2,7 @@
  * サーバーごとのアクセスキー。
  *
  * ポートごとに1つのファイルを、`<置き場>/access-keys/<ポート>` に置く。
- * 置き場は `resolveDataHome` で、`NODE_ENV` と `AFK_FACTORY_DATA_DIR` では変わらない(Claude のログインと同じ)。
+ * 置き場は `resolveDataHome` で、`NODE_ENV` と `AFKTORY_DATA_DIR` では変わらない(Claude のログインと同じ)。
  * CLI が同じ場所を読む(`src/cli/access-key.ts`)。食い違いは `src/cli/access-key-parity.medium.test.ts` が見つける。
  * 鍵の値は、ログにも、エラーの文にも書かない。
  *
@@ -21,6 +21,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { APP_NAME } from "@/server/domain/app-name";
 
 const KEY_BYTES = 32;
 
@@ -131,7 +133,7 @@ export function ensureAccessKey(
 }
 
 // 終わるときに消すパスを置く場所。`bun --hot` が `main.ts` を評価し直しても残る。
-const REMOVAL_SLOT = Symbol.for("afk-factory.access-key-removal");
+const REMOVAL_SLOT = Symbol.for(`${APP_NAME}.access-key-removal`);
 
 /**
  * プロセスが終わるときに、アクセスキーを消す。

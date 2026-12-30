@@ -2,6 +2,7 @@
 // ログは、サーバーの標準出力と標準エラーである。書く側(ユースケース、保存先、入口)は、日時を気にせず `console` に書く。
 
 import type { Clock } from "@/server/application/ports/clock";
+import { APP_NAME } from "@/server/domain/app-name";
 import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
 
 // 包む口。サーバーのコードが使うのは、この4つだけである。
@@ -11,7 +12,7 @@ type LogConsole = Pick<Console, (typeof METHODS)[number]>;
 
 // もう包んだかの印。`bun --hot` は main.ts を評価し直すが、globalThis と console は残る。
 // 重ねて包むと、1行に日時がいくつも付く。
-const LOG_TIME_SLOT = Symbol.for("afk-factory.log-time");
+const LOG_TIME_SLOT = Symbol.for(`${APP_NAME}.log-time`);
 
 // `console` が、入れ子の中身を省かずに書く深さ。Bun の既定(`--console-depth`)に合わせる。
 const INSPECT_DEPTH = 2;

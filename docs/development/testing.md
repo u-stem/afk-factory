@@ -253,13 +253,13 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 root=$(mktemp -d)
 NODE_ENV=production PORT=23999 \
   DATABASE_PATH="$root/afk-factory.db" \
-  AFK_FACTORY_DATA_DIR="$root/data" \
+  AFKTORY_DATA_DIR="$root/data" \
   bun src/server/main.ts
 ```
 
 - Claude のログインは、別にならない
   - 置き場は `<置き場>/claude` である
-  - `AFK_FACTORY_DATA_DIR` を指定しても、変わらない
+  - `AFKTORY_DATA_DIR` を指定しても、変わらない
   - 決めているのは `src/server/infrastructure/data-dir.ts` である
   - 実行は、本物のログインの使用量を使う
   - 実行のセッションの記録も、`<置き場>/claude` の下に残る
@@ -267,7 +267,7 @@ NODE_ENV=production PORT=23999 \
   - `<置き場>/access-keys/<ポート>` に作り、止めた後も残る（[data.md](../reference/data.md) の「保存するもの」）
   - API と MCP の入口は、この鍵を求める
   - 画面は、「サインイン」を押してサインインする
-    - 利用者のブラウザを開きたくないときは、`AFK_FACTORY_OPENER_PATH` に偽のコマンドを渡す
+    - 利用者のブラウザを開きたくないときは、`AFKTORY_OPENER_PATH` に偽のコマンドを渡す
   - 別にしたいときは、`XDG_DATA_HOME` も一時フォルダに指定する
     - `<置き場>` が丸ごと替わるので、Claude のログインも別になる
 - 起こした直後に、プロセスが開いているファイルを確かめる
@@ -903,7 +903,7 @@ NODE_ENV=production PORT=23999 \
 - 鍵は、利用者ごとに1つで、リポジトリの外にある
   - 置き場は `~/.cache/afk-factory/run-queue/` である
   - 作業のフォルダによらないので、どの worktree からも同じ鍵になる
-  - 環境変数 `AFK_FACTORY_RUN_QUEUE_DIR` で置き場を替えられる
+  - 環境変数 `AFKTORY_RUN_QUEUE_DIR` で置き場を替えられる
     - 置き場を替えるのは、テストが本物の鍵に触れないためである
 - 同じ worktree では、`bun run e2e` を流している間に、次の `bun run e2e` を始めない
   - Playwright は、鍵を待つ前に `test-results/` を空にする
@@ -922,13 +922,13 @@ NODE_ENV=production PORT=23999 \
   - 待たずに取れたときは、何も出さない
 - 待っている間に Ctrl-C か SIGTERM で止めると、何も残さずに終わる
   - 終了コードは、シェルの慣例の 130 と 143 である
-- `AFK_FACTORY_SKIP_RUN_QUEUE=1` で、順番待ちを飛ばせる
+- `AFKTORY_SKIP_RUN_QUEUE=1` で、順番待ちを飛ばせる
   - 鍵がなくても動く場合にだけ使う
   - `CI` が設定されているときも、飛ばす
 - 鍵を持つ実行が起こした子は、同じ鍵を取り直さない
-  - 持つ実行が、環境変数 `AFK_FACTORY_RUN_QUEUE_HELD` に鍵のパスを入れて渡す
+  - 持つ実行が、環境変数 `AFKTORY_RUN_QUEUE_HELD` に鍵のパスを入れて渡す
   - 入口は、互いを呼ばない
-  - 入口を起こすテストは、`AFK_FACTORY_SKIP_RUN_QUEUE` を渡して、本物の鍵に触れない
+  - 入口を起こすテストは、`AFKTORY_SKIP_RUN_QUEUE` を渡して、本物の鍵に触れない
 - 置き場が使えないなど、順番待ちが働かないときは、警告を出して、待たずに進める
   - 順番待ちの失敗で、テストを止めないため
 - `bun preview` は、鍵を持たない
@@ -945,7 +945,7 @@ NODE_ENV=production PORT=23999 \
     - 子は鍵を引き継がないので、次の実行が、残った子と並んで始まることがある
   - 止まった（SIGSTOP）まま動かない、待ち行列の先頭の実行
     - 動き出すまで、後ろの実行は待ち続ける
-    - 待ちたくないときは、`AFK_FACTORY_SKIP_RUN_QUEUE=1` で飛ばす
+    - 待ちたくないときは、`AFKTORY_SKIP_RUN_QUEUE=1` で飛ばす
 
 ### エラーの行番号
 

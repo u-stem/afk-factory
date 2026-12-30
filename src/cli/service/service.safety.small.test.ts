@@ -211,7 +211,7 @@ describe("the lock that the service holds itself", () => {
         texts: {
           [UNIT]: installedPlist({
             DATABASE_PATH: "/Users/example/trial/a.db",
-            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+            AFKTORY_DATA_DIR: "/Users/example/trial/d",
           }),
         },
         server: FACTORY_IDLE,
@@ -237,7 +237,7 @@ describe("the lock that the service holds itself", () => {
         texts: {
           [UNIT]: installedPlist({
             DATABASE_PATH: "/Users/example/trial/a.db",
-            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+            AFKTORY_DATA_DIR: "/Users/example/trial/d",
           }),
         },
         server: FACTORY_IDLE,
@@ -266,7 +266,7 @@ describe("the lock that the service holds itself", () => {
         texts: {
           [UNIT]: installedPlist({
             DATABASE_PATH: "/Users/example/trial/a.db",
-            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+            AFKTORY_DATA_DIR: "/Users/example/trial/d",
           }),
         },
         server: FACTORY_IDLE,
@@ -327,7 +327,7 @@ describe("the database that is checked", () => {
       texts: {
         [UNIT]: installedPlist({
           DATABASE_PATH: "/Users/example/trial/a.db",
-          AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          AFKTORY_DATA_DIR: "/Users/example/trial/d",
         }),
       },
     });
@@ -340,7 +340,7 @@ describe("the database that is checked", () => {
     const run = runOperation("restart", {
       texts: {
         [UNIT]: installedPlist(
-          { DATABASE_PATH: "data/a.db", AFK_FACTORY_DATA_DIR: "data" },
+          { DATABASE_PATH: "data/a.db", AFKTORY_DATA_DIR: "data" },
           "/Users/example/other-checkout",
         ),
       },
@@ -640,9 +640,7 @@ describe("restart", () => {
     });
     await run.result;
 
-    expect(run.memory.log).toContain(
-      `mkdir ${HOME}/Library/Logs/afk-factory 700`,
-    );
+    expect(run.memory.log).toContain(`mkdir ${HOME}/Library/Logs/afktory 700`);
   });
 });
 
@@ -651,9 +649,7 @@ describe("start", () => {
     const run = runOperation("start", { texts: { [UNIT]: installedPlist() } });
     await run.result;
 
-    expect(run.memory.log).toContain(
-      `mkdir ${HOME}/Library/Logs/afk-factory 700`,
-    );
+    expect(run.memory.log).toContain(`mkdir ${HOME}/Library/Logs/afktory 700`);
   });
 
   test("uses plain kickstart for a job that is loaded but stopped", async () => {
@@ -1167,7 +1163,7 @@ describe("the checkout to install from", () => {
 describe("what was not copied", () => {
   test.each([
     ["DATABASE_PATH", "--database"],
-    ["AFK_FACTORY_DATA_DIR", "--data-dir"],
+    ["AFKTORY_DATA_DIR", "--data-dir"],
     ["PORT", "--port"],
   ])(
     "says that %s was not copied and which flag to use",
@@ -1188,14 +1184,14 @@ describe("what was not copied", () => {
       env: {
         PATH: PATH_OF_TOOLS,
         DATABASE_PATH: "/Users/example/x.db",
-        AFK_FACTORY_DATA_DIR: "/Users/example/d",
+        AFKTORY_DATA_DIR: "/Users/example/d",
         PORT: "9999",
       },
     });
     await run.result;
 
     expect(run.memory.texts.get(UNIT)).not.toMatch(
-      /DATABASE_PATH|AFK_FACTORY_DATA_DIR|9999/,
+      /DATABASE_PATH|AFKTORY_DATA_DIR|9999/,
     );
   });
 
@@ -1533,7 +1529,7 @@ describe("locations in a definition of another checkout", () => {
     const { host } = fakeHost({
       texts: {
         [UNIT]: installedPlist(
-          { DATABASE_PATH: "data/a.db", AFK_FACTORY_DATA_DIR: "data" },
+          { DATABASE_PATH: "data/a.db", AFKTORY_DATA_DIR: "data" },
           OTHER,
         ),
       },

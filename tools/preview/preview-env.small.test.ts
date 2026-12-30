@@ -23,7 +23,7 @@ describe("previewEnv", () => {
   });
 
   test("asks for no access key, so that the screens open without signing in", () => {
-    expect(envFor(40000)["AFK_FACTORY_OPEN_ACCESS"]).toBe("1");
+    expect(envFor(40000)["AFKTORY_OPEN_ACCESS"]).toBe("1");
   });
 
   test("passes the port", () => {
@@ -35,7 +35,7 @@ describe("previewEnv", () => {
   });
 
   test("points the data directory at the showcase root", () => {
-    expect(envFor(40000)["AFK_FACTORY_DATA_DIR"]).toBe("/tmp/root/data");
+    expect(envFor(40000)["AFKTORY_DATA_DIR"]).toBe("/tmp/root/data");
   });
 
   test("points the login directory at the showcase root", () => {
@@ -47,9 +47,7 @@ describe("previewEnv", () => {
   });
 
   test("gives the server the fake CLI, so that the release watch runs in development", () => {
-    expect(envFor(40000)["AFK_FACTORY_CLI_PATH"]).toBe(
-      "/tmp/fakes/bin/afktory",
-    );
+    expect(envFor(40000)["AFKTORY_CLI_PATH"]).toBe("/tmp/fakes/bin/afktory");
   });
 
   test("does not pass variables outside the allowlist", () => {

@@ -29,7 +29,7 @@
 - `DATABASE_PATH` で、DB の場所を変えられます
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
-- `AFK_FACTORY_DATA_DIR` で、`repos/` などを置くフォルダを変えられます
+- `AFKTORY_DATA_DIR` で、`repos/` などを置くフォルダを変えられます
   - 変わるのは、`repos/`、`runs/`、`scratch/`、`children/`、`gh-empty/` です
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
@@ -57,7 +57,7 @@
 
 - 片方だけを指定すると、サーバーは、DB もフォルダも作らずに、起動を断ります
   - 試験用に隔離したつもりで、片方だけを動かすと、もう片方は本物のままだからです
-  - `AFK_FACTORY_DATA_DIR` だけなら、試験用のデータが、ふだん使う DB に書かれます
+  - `AFKTORY_DATA_DIR` だけなら、試験用のデータが、ふだん使う DB に書かれます
   - `DATABASE_PATH` だけなら、複製と実行のフォルダが、ふだん使う置き場の下に作られます
 - 空の値は、指定しなかったものとして扱うので、空の値と指定なしの組み合わせも断ります
 - `bun dev` は、確かめません
@@ -227,7 +227,7 @@ DB とバックアップには含まれません。
   - エージェントには渡しません（[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」）
 - サーバーのログは、手で動かしたときは、ファイルに書きません
   - サーバーを動かした端末に出ます
-  - サービスとして動かしているときは、`~/Library/Logs/afk-factory/server.log` に書きます
+  - サービスとして動かしているときは、`~/Library/Logs/afktory/server.log` に書きます
     - 行の形、大きくなり方、大きいときの扱いは、[running.md](./running.md) の「ログ」にあります
     - バックアップには、含めません
   - エージェントの出力は、`runs/<実行の ID>/agent.jsonl` に、行ごとに書きます
@@ -403,7 +403,7 @@ DB とデータのフォルダを、別の場所へ移す手順です。
   - サービスを入れていれば、`afktory service stop` も実行します
 - 手順7: 2つの環境変数を、一緒に付けて起動します
   ```bash
-  DATABASE_PATH="<新>/afk-factory.db" AFK_FACTORY_DATA_DIR="<新>" bun start
+  DATABASE_PATH="<新>/afk-factory.db" AFKTORY_DATA_DIR="<新>" bun start
   ```
   - 片方だけだと、サーバーは起動を断ります
   - 起動のたびに、同じ値を付けます

@@ -324,7 +324,7 @@ const LOCAL: LocalNames = {
   folders: [
     {
       path: "/Users/tester/.local/share/afk",
-      placeholder: "AFK_FACTORY_DATA",
+      placeholder: "AFKTORY_DATA",
     },
     { path: "/Users/tester", placeholder: "~" },
   ],
@@ -1465,7 +1465,7 @@ describe("the gates on the text of the agent", () => {
     expect([post()?.state, world.created[0]?.body]).toEqual([
       "posted",
       expect.stringContaining(
-        "It reads AFK_FACTORY_DATA/runs/1/a.ts and ~/work/b.ts.",
+        "It reads AFKTORY_DATA/runs/1/a.ts and ~/work/b.ts.",
       ),
     ]);
   });

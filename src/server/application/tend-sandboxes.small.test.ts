@@ -28,7 +28,8 @@ type World = {
   /** 動いている VM の名前。undefined なら、一覧を読めない。 */
   running?: readonly string[] | undefined;
   stopped?: readonly string[];
-  outcome?: SandboxOutcome;
+  /** `run-1` の VM を止めるか消した結果。見回りの回ごとに1つ。省くと、1回の成功。 */
+  outcomes?: readonly SandboxOutcome[];
   /** 順番を待つ間に起きること。 */
   whileWaiting?: (world: { runs: Run[] }) => void;
 };
@@ -49,8 +50,10 @@ async function tend(world: World) {
   const records = [...(world.records ?? ["run-1"])];
   const calls: string[] = [];
   const errors: string[] = [];
+  const turns: string[] = [];
+  let outcome: SandboxOutcome = { ok: true };
   const { running = ["afk-run-1"], stopped = [] } = world;
-  await createTendSandboxes({
+  const tendSandboxes = createTendSandboxes({
     records: {
       list: () => [...records],
       remove: (ownerId) => {
@@ -69,16 +72,15 @@ async function tend(world: World) {
       },
       stop: async (name) => {
         calls.push(`stop ${name}`);
-        return world.outcome ?? { ok: true };
+        return outcome;
       },
       remove: async (name) => {
         calls.push(`remove ${name}`);
-        return name === "afk-run-1" && world.outcome !== undefined
-          ? world.outcome
-          : { ok: true };
+        return name === "afk-run-1" ? outcome : { ok: true };
       },
     },
-    turn: async (_name, task) => {
+    turn: async (name, task) => {
+      turns.push(name);
       world.whileWaiting?.({ runs });
       return task();
     },
@@ -98,8 +100,9 @@ async function tend(world: World) {
     onError: (message, error) => {
       errors.push(`${message} ${String(error)}`);
     },
-  })();
-  return { calls: calls.slice(1), all: calls, records, errors };
+  });
+  for (outcome of world.outcomes ?? [outcome]) await tendSandboxes();
+  return { calls: calls.slice(1), all: calls, records, errors, turns };
 }
 
 describe("createTendSandboxes", () => {
@@ -140,10 +143,16 @@ describe("createTendSandboxes", () => {
     expect(calls).toEqual([]);
   });
 
-  test("stops the sandbox when it cannot tell whether it runs", async () => {
-    const { calls } = await tend({ status: "paused", running: undefined });
+  test("touches no sandbox when it cannot list them", async () => {
+    const { calls, errors } = await tend({
+      status: "done",
+      running: undefined,
+    });
 
-    expect(calls).toEqual(["stop afk-run-1"]);
+    expect([calls, errors]).toEqual([
+      [],
+      ["Failed to tend the sandboxes: Error: could not list them"],
+    ]);
   });
 
   test("leaves the sandbox of a task that is in progress", async () => {
@@ -167,6 +176,18 @@ describe("createTendSandboxes", () => {
     const runs = [runFixture({ id: "run-2", originRunId: "run-1" }), ended()];
 
     expect((await tend({ status: "running", runs })).calls).toEqual([]);
+  });
+
+  // 流れが使うのは、作業のフォルダを持つ実行の VM である。
+  test("leaves the sandbox until the flow of a stopped fix has ended", async () => {
+    const runs = [
+      ended({ id: "run-2", originRunId: "run-1", result: "canceled" }),
+      ended(),
+    ];
+
+    expect(
+      (await tend({ status: "canceled", runs, active: ["run-2"] })).calls,
+    ).toEqual([]);
   });
 
   test("keeps the sandbox for a continuation that waits again", async () => {
@@ -209,11 +230,38 @@ describe("createTendSandboxes", () => {
     expect(calls).toEqual([]);
   });
 
+  // VM を起こす側と、同じ名前で待ち合わせる。
+  test("waits for the turn of the sandbox by its name", async () => {
+    expect((await tend({ status: "done" })).turns).toEqual(["afk-run-1"]);
+  });
+
+  // 見回りのたびに記録すると、内部エラーの急増に見える。
+  test("reports a failure that goes on only once", async () => {
+    const { calls, errors } = await tend({
+      status: "done",
+      outcomes: [FAILED, FAILED],
+    });
+
+    expect([calls, errors]).toEqual([
+      ["remove afk-run-1", "list", "remove afk-run-1"],
+      ["Failed to tend the sandbox of run run-1: Error: refused busy"],
+    ]);
+  });
+
+  test("reports a failure again after a round that went well", async () => {
+    const { errors } = await tend({
+      status: "paused",
+      outcomes: [FAILED, { ok: true }, FAILED],
+    });
+
+    expect(errors).toHaveLength(2);
+  });
+
   test("keeps the record and goes on when a sandbox cannot be removed", async () => {
     const result = await tend({
       records: ["run-1", "run-9"],
       status: "done",
-      outcome: FAILED,
+      outcomes: [FAILED],
     });
 
     expect(result).toMatchObject({

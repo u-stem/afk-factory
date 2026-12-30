@@ -107,7 +107,7 @@ bun start
 1. `afktory service status` で、起きたことを確認します
    - 更新が動いていると出たら、終わるのを待ちます
 2. 止まった理由を読みます
-   - 更新の途中の失敗は、`~/Library/Logs/afk-factory/update.log` に出ます
+   - 更新の途中の失敗は、`~/Library/Logs/afktory/update.log` に出ます
    - サーバーの起動の失敗は、`afktory service logs` で読めます
 3. 理由を直してから、afktory のフォルダで実行します
    - 起動してもまた止まるなら、下の手順で、古いバージョンに戻します
