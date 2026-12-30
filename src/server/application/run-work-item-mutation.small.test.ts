@@ -347,6 +347,11 @@ describe("runMutationTest", () => {
       { result: new RunFailure("time_exceeded", "used up") },
       "timed_out",
     ],
+    [
+      "lost its sandbox",
+      { result: new RunFailure("sandbox_failed", "no daemon") },
+      "timed_out",
+    ],
   ] as const)(
     "goes on without a result and records why when the command %s",
     async (_case, options, reason) => {

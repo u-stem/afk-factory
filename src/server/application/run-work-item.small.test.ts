@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import { loggableError } from "@/server/application/loggable-error";
+import type { OpenedSandbox } from "@/server/application/open-sandbox";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -601,6 +602,8 @@ type Options = {
   pushTarget?: PushTargetOutcome;
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
+  /** VM を開いた結果。省くと、VM を使えない Mac である。 */
+  opened?: OpenedSandbox;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -653,6 +656,10 @@ function setUp(options: Options = {}) {
   }[] = [];
   const written: MergedExtensions[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
+  // VM を開いた頼みと、GitHub の道具を渡した場所。
+  const openings: [string, string][] = [];
+  const mcpPlaces: string[] = [];
+  const events: string[] = [];
   const sources: ExtensionSources[] = [];
   // 拡張の設定に書かせた、コミットの署名。
   const signatures: string[] = [];
@@ -990,10 +997,17 @@ function setUp(options: Options = {}) {
         if (options.restoreThrows === true) throw new Error("index.lock");
       },
     },
-    openSandbox: undefined,
+    openSandbox:
+      options.opened &&
+      (async ({ run: { id }, mode }) => {
+        openings.push([id, mode]);
+        events.push("open");
+        return options.opened ?? { ok: false, detail: "unused" };
+      }),
     commands: {
-      run: async (_cwd, command, timeoutMs, _signal, { env }) => {
+      run: async (_cwd, command, timeoutMs, _signal, { env, place }) => {
         commands.push(command);
+        events.push(`${place.kind}: ${command}`);
         stopAt("command");
         commandTimeouts.push(timeoutMs);
         elapsedMs +=
@@ -1016,6 +1030,7 @@ function setUp(options: Options = {}) {
           });
         }
         requests.push(request);
+        events.push(`${request.place.kind}: agent`);
         stopAt("agent");
         if (requests.length === 2) stopAt("textLaunch");
         const outcome = nextOutcome();
@@ -1190,8 +1205,9 @@ function setUp(options: Options = {}) {
     },
     factoryStage: FACTORY_STAGE,
     factorySetupStage: SETUP_FACTORY_STAGE,
-    factoryMcpServers: (target) => {
+    factoryMcpServers: (target, place) => {
       mcpTargets.push(target);
+      mcpPlaces.push(place.kind);
       return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
     },
     factoryPrTemplate: "factory template",
@@ -1353,6 +1369,9 @@ function setUp(options: Options = {}) {
     rateLimits,
     created,
     written,
+    openings,
+    mcpPlaces,
+    events,
     mcpTargets,
     sources,
     signatures,
@@ -10910,5 +10929,186 @@ describe("createRunWorkItem with a product extension", () => {
         promptWith("product template"),
       );
     });
+  });
+});
+
+describe("a run of a repository that needs Docker", () => {
+  const PLACE = { kind: "sandbox", name: "afk-run-1" } as const;
+  const MADE = { ok: true, place: PLACE, made: true } as const;
+  const KEPT = { ...MADE, made: false } as const;
+  const DOCKER: RepoConfig = {
+    ...CONFIG,
+    requires: ["docker"],
+    services: ["docker compose up"],
+  };
+
+  test("prepares, works and checks in a new sandbox", async () => {
+    const world = setUp({ config: DOCKER, opened: MADE });
+
+    await world.start();
+
+    expect([world.openings, world.events.slice(0, 7)]).toEqual([
+      [["run-1", "new"]],
+      [
+        "open",
+        "sandbox: docker compose up",
+        "sandbox: bun install",
+        "sandbox: agent",
+        "sandbox: docker compose up",
+        "sandbox: bun lint",
+        "sandbox: bun test",
+      ],
+    ]);
+  });
+
+  test("gives the agent the GitHub tools at the address that a sandbox reaches", async () => {
+    const world = setUp({ config: DOCKER, opened: MADE });
+
+    await world.start();
+
+    expect(world.mcpPlaces).toEqual(["sandbox"]);
+  });
+
+  test("opens no sandbox for a repository that does not need one", async () => {
+    const world = setUp({ opened: MADE });
+
+    await world.start();
+
+    expect([
+      world.openings,
+      world.events.filter((event) => event.startsWith("sandbox")),
+    ]).toEqual([[], []]);
+  });
+
+  // 黙って Mac で動かすと、閉じ込めたはずの作業が、外で動く。
+  test("runs nothing when the Mac cannot open a sandbox", async () => {
+    const world = setUp({ config: DOCKER });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.events,
+    ]).toEqual(["sandbox_failed", "sbx is not installed", []]);
+  });
+
+  test("fails with the reason when the sandbox does not open", async () => {
+    const world = setUp({
+      config: DOCKER,
+      opened: { ok: false, detail: "refused: busy" },
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.events,
+    ]).toEqual(["sandbox_failed", "refused: busy", ["open"]]);
+  });
+
+  test("fails before the setup when a service does not start", async () => {
+    const world = setUp({
+      config: DOCKER,
+      opened: MADE,
+      commandResults: {
+        "docker compose up": [{ ok: false, output: "no image" }],
+      },
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.commands,
+    ]).toEqual([
+      "services_failed",
+      "service command docker compose up failed:\nno image",
+      ["docker compose up"],
+    ]);
+  });
+
+  // 直しで compose のファイルを壊したときは、エージェントが直せる。
+  test("has a service that stopped working fixed, instead of the checks", async () => {
+    const world = setUp({
+      config: DOCKER,
+      opened: MADE,
+      commandResults: {
+        "docker compose up": [
+          { ok: true, output: "" },
+          { ok: false, output: "bad compose file" },
+          { ok: true, output: "" },
+        ],
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[1]?.prompt).toContain("bad compose file");
+    expect(world.commands).toEqual([
+      "docker compose up",
+      "bun install",
+      "docker compose up",
+      "docker compose up",
+      "bun lint",
+      "bun test",
+    ]);
+  });
+
+  test("goes on in the same sandbox, with its services started again", async () => {
+    const world = setUp({ run: RESUMED, config: DOCKER, opened: KEPT });
+
+    await world.start();
+
+    expect([world.openings, world.events.slice(0, 3)]).toEqual([
+      [["run-1", "resume"]],
+      ["open", "sandbox: docker compose up", "sandbox: agent"],
+    ]);
+  });
+
+  test("goes on when a service does not start again, and leaves it to the checks", async () => {
+    const world = setUp({
+      run: RESUMED,
+      config: DOCKER,
+      opened: KEPT,
+      commandResults: {
+        "docker compose up": [
+          { ok: false, output: "bad compose file" },
+          { ok: true, output: "" },
+        ],
+      },
+    });
+
+    await world.start();
+
+    expect(world.logged).toEqual([
+      [
+        "A service command of run run-1 failed when the run went on:",
+        new Error("bad compose file"),
+      ],
+    ]);
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("sets up a sandbox that had to be made again", async () => {
+    const world = setUp({
+      run: { ...RESUMED, sessionId: null },
+      config: DOCKER,
+      opened: MADE,
+    });
+
+    await world.start();
+
+    expect([world.openings, world.events.slice(0, 4)]).toEqual([
+      [["run-1", "reuse"]],
+      [
+        "open",
+        "sandbox: docker compose up",
+        "sandbox: bun install",
+        "sandbox: agent",
+      ],
+    ]);
   });
 });

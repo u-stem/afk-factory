@@ -6,6 +6,7 @@ import {
   holdsWorkflowChanges,
   isCheckName,
   isNoOpCheck,
+  needsDocker,
   WORKFLOW_CHANGES,
 } from "@/server/domain/config-rules";
 
@@ -124,6 +125,30 @@ describe("configViolations", () => {
     const run = "a".repeat(CONFIG_LIMITS.commandLength);
 
     expect(configViolations({ ...OK, setup: [run] })).toEqual([]);
+  });
+
+  test("accepts service commands that keep the rules", () => {
+    const services = Array.from(
+      { length: CONFIG_LIMITS.serviceCommands },
+      () => "docker compose up -d --wait",
+    );
+
+    expect(configViolations({ ...OK, services })).toEqual([]);
+  });
+
+  test("reports a service command that has a shell symbol", () => {
+    expect(
+      configViolations({ ...OK, services: ["docker compose up || true"] }),
+    ).toEqual([{ field: "services.0", rule: "shell_symbols" }]);
+  });
+
+  test("reports more service commands than the limit", () => {
+    const max = CONFIG_LIMITS.serviceCommands;
+    const services = Array.from({ length: max + 1 }, () => "docker ps");
+
+    expect(configViolations({ ...OK, services })).toEqual([
+      { field: "services", rule: "too_many", max },
+    ]);
   });
 
   test("accepts a recording command that keeps the rules", () => {
@@ -264,5 +289,16 @@ describe("holdsWorkflowChanges", () => {
 
   test("holds when there is no config, as in a setup item", () => {
     expect(holdsWorkflowChanges(null)).toBe(true);
+  });
+});
+
+describe("needsDocker", () => {
+  test.each([
+    [{ requires: ["docker"] as const }, true],
+    [{ requires: [] }, false],
+    [{}, false],
+    [null, false],
+  ])("answers for %j", (config, expected) => {
+    expect(needsDocker(config)).toBe(expected);
   });
 });

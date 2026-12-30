@@ -6,6 +6,10 @@ import type {
   OpenPullRequestStatus,
 } from "@/server/application/join-conflict-resolution";
 import type {
+  OpenedSandbox,
+  SandboxRequest,
+} from "@/server/application/open-sandbox";
+import type {
   AgentOutcome,
   AgentRequest,
   RateLimitInfo,
@@ -937,6 +941,17 @@ function setUp(options: Options = {}) {
       },
     },
     git,
+    openSandbox: async ({
+      run: { id },
+      mode,
+    }: SandboxRequest): Promise<OpenedSandbox> => {
+      prepareOrder.push(`open ${id} ${mode}`);
+      return {
+        ok: true,
+        place: { kind: "sandbox", name: "afk-run-1" },
+        made: true,
+      };
+    },
     commands: {
       run: async (_cwd: string, command: string) => {
         commands.push(command);
@@ -1721,6 +1736,28 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.commands).toEqual(["bun install", "bun test"]);
+    });
+
+    // PR を作ったときに、前の VM は消えている。
+    test("prepares in a new sandbox when the repository needs Docker", async () => {
+      const world = setUp({
+        config: {
+          ...CONFIG,
+          requires: ["docker"],
+          services: ["docker compose up"],
+        },
+      });
+
+      await world.start();
+
+      const from = world.prepareOrder.indexOf(`open ${REVISION.id} new`);
+      expect([
+        world.prepareOrder.slice(from, from + 3),
+        world.requests[0]?.place.kind,
+      ]).toEqual([
+        [`open ${REVISION.id} new`, "run docker compose up", "run bun install"],
+        "sandbox",
+      ]);
     });
 
     test("verifies the commits from the range base to the head of the branch", async () => {
