@@ -686,7 +686,7 @@ function setUp(options: Options = {}) {
   const readPaths: string[] = [];
   const symlinkReads: [string, string][] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
-    ".afk-factory/config.json": "config",
+    ".afktory/config.json": "config",
   };
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
@@ -1929,14 +1929,26 @@ describe("createRunWorkItem", () => {
   });
 
   test("fails with setup_failed and says the config is malformed", async () => {
-    const world = setUp({ files: { ".afk-factory/config.json": "malformed" } });
+    const world = setUp({ files: { ".afktory/config.json": "malformed" } });
 
     await world.start();
 
     expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
       "setup_failed",
-      ".afk-factory/config.json is malformed",
+      ".afktory/config.json is malformed",
     ]);
+  });
+
+  test("reads the config of the former folder", async () => {
+    const world = setUp({
+      files: { ".afk-factory/config.json": "malformed" },
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      ".afktory/config.json is malformed",
+    );
   });
 
   test("says the config could not be read when the file is missing", async () => {
@@ -1945,7 +1957,7 @@ describe("createRunWorkItem", () => {
     await world.start();
 
     expect(world.latest().failureDetail).toBe(
-      "could not read .afk-factory/config.json",
+      "could not read .afktory/config.json",
     );
   });
 
@@ -3761,7 +3773,7 @@ describe("createRunWorkItem", () => {
       const world = setUp({
         config: CONFIGURED,
         files: {
-          ".afk-factory/config.json": "config",
+          ".afktory/config.json": "config",
           "docs/pr.md": "config template",
         },
       });
@@ -3782,7 +3794,7 @@ describe("createRunWorkItem", () => {
       async (path) => {
         const world = setUp({
           files: {
-            ".afk-factory/config.json": "config",
+            ".afktory/config.json": "config",
             [path]: "repository template",
           },
         });
@@ -3815,7 +3827,7 @@ describe("createRunWorkItem", () => {
       const world = setUp({
         config: CONFIGURED,
         files: {
-          ".afk-factory/config.json": "config",
+          ".afktory/config.json": "config",
           "docs/PR.md": "config template",
         },
       });
@@ -3828,7 +3840,7 @@ describe("createRunWorkItem", () => {
     test("adds no sections when the template named in the config is blank", async () => {
       const world = setUp({
         config: CONFIGURED,
-        files: { ".afk-factory/config.json": "config", "docs/pr.md": " \n" },
+        files: { ".afktory/config.json": "config", "docs/pr.md": " \n" },
       });
 
       await world.start();
@@ -3867,7 +3879,7 @@ describe("createRunWorkItem", () => {
       const world = setUp({
         config: CONFIGURED,
         files: {
-          ".afk-factory/config.json": "config",
+          ".afktory/config.json": "config",
           "docs/pr.md": "config template",
         },
       });
@@ -10041,7 +10053,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.readRefs).toContain(`${SHA}:.afk-factory/config.json`);
+      expect(world.readRefs).toContain(`${SHA}:.afktory/config.json`);
     });
 
     test("keeps the start commit and the default branch of the run", async () => {
@@ -11017,7 +11029,7 @@ describe("createRunWorkItem with a product extension", () => {
           productTemplate: "product template",
           config: { ...CONFIG, prTemplate: "docs/pr.md" },
           files: {
-            ".afk-factory/config.json": "config",
+            ".afktory/config.json": "config",
             "docs/pr.md": "configured template",
           },
         }),

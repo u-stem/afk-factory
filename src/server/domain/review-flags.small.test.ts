@@ -78,9 +78,9 @@ describe("reviewFlags", () => {
     ],
     [".mcp.json", ".mcp.json", "MCP の設定（.mcp.json）を変えた"],
     [
-      ".afk-factory",
-      ".afk-factory/config.json",
-      "ファクトリーの設定（.afk-factory/）を変えた",
+      ".afktory",
+      ".afktory/config.json",
+      "ファクトリーの設定（.afktory/）を変えた",
     ],
     ["bunfig", "bunfig.toml", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     [
@@ -333,6 +333,7 @@ describe("reviewFlags", () => {
     ["CLAUDE.md", "agent_instructions"],
     [".claude/settings.json", "claude_settings"],
     [".mcp.json", "mcp_config"],
+    [".afktory/config.json", "factory_config"],
     [".afk-factory/config.json", "factory_config"],
     ["tsconfig.json", "tooling_config"],
     ["package.json", "dependencies"],

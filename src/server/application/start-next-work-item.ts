@@ -192,7 +192,7 @@ type StartNextDeps = {
   readonly ghLogin: GhLogin;
   /** push の前の走査に使う betterleaks。着手と再開の前に、起動できるかを確かめる。 */
   readonly leakScanner: Pick<LeakScanner, "available">;
-  /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
+  /** 使うリポジトリを、GitHub で確かめる。`.afktory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
@@ -352,7 +352,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のあるタスクのリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、タスクが今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
- * 選んだタスクのリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
+ * 選んだタスクのリポジトリの `.afktory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。

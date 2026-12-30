@@ -837,8 +837,8 @@ describe("rowNoteOf", () => {
     ["no_product", "プロダクトを選んでください"],
     ["no_repository", "プロダクトにリポジトリがありません"],
     ["repository_not_chosen", "リポジトリを選んでください"],
-    ["missing_config", ".afk-factory/config.json がありません"],
-    ["invalid_config", ".afk-factory/config.json の形が正しくありません"],
+    ["missing_config", ".afktory/config.json がありません"],
+    ["invalid_config", ".afktory/config.json の形が正しくありません"],
     ["not_found", "リポジトリが見つかりません"],
     ["owner_outside", "リポジトリがあなたか所属する組織の下にありません"],
     ["no_push", "リポジトリに push できません"],
@@ -1465,7 +1465,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "missing_config" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      ".afk-factory/config.json がありません",
+      ".afktory/config.json がありません",
     );
   });
 

@@ -34,7 +34,7 @@ describe("repositoryBlockerTitle", () => {
     ],
     [
       { kind: "invalid_config", issues: ISSUES },
-      ".afk-factory/config.json の形が正しくありません",
+      ".afktory/config.json の形が正しくありません",
     ],
   ] as const)(
     "says what is wrong with the repository (%o)",
@@ -87,7 +87,7 @@ describe("CONFIG_FIX_GUIDANCE", () => {
   test("says the file is fixed in the repository", () => {
     expect(CONFIG_FIX_GUIDANCE).toEqual([
       plain("リポジトリの "),
-      code(".afk-factory/config.json"),
+      code(".afktory/config.json"),
       plain(" を直して、既定のブランチに入れてから、"),
       quotedLabel("再確認"),
       plain("を押してください。"),
@@ -123,7 +123,7 @@ describe("repositoryCheckedAtText", () => {
 describe("configFileUrl", () => {
   test("points at the config file on the default branch", () => {
     expect(configFileUrl("acme/web")).toBe(
-      "https://github.com/acme/web/blob/HEAD/.afk-factory/config.json",
+      "https://github.com/acme/web/blob/HEAD/.afktory/config.json",
     );
   });
 });

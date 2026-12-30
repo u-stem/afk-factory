@@ -115,7 +115,7 @@ export function StallNotice({
                       status={status}
                       className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                     />
-                    {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、`/` の後で折る。 */}
+                    {/* 理由の文は `.afktory/config.json` のようなパスを含むので、`/` の後で折る。 */}
                     <span className="min-w-0">
                       <Phrases text={text} breakPaths />
                     </span>
