@@ -9814,6 +9814,12 @@ describe("GET /api/work-items/:id/sandbox", () => {
 
     expect((await send(useCases, PATH)).status).toBe(404);
   });
+
+  test("returns 503 when the sandboxes cannot be listed", async () => {
+    const useCases = fakeUseCases({ getRunSandbox: async () => "unreadable" });
+
+    expect((await send(useCases, PATH)).status).toBe(503);
+  });
 });
 
 describe("GET /api/work-items/:id/runs/:runId/log", () => {

@@ -48,12 +48,13 @@ export function sandboxViewOf(sandbox: RunSandbox): SandboxView {
       note: "続けると、同じ VM を使います",
     };
   }
-  const usage = sandbox.state === "running" ? sandbox.usage : null;
-  if (usage === null)
+  if (sandbox.state === "making") {
     return { fact: undefined, containers: [], note: undefined };
+  }
+  const { usage } = sandbox;
   return {
-    fact: usage.memory === null ? undefined : sandboxMemoryText(usage.memory),
-    containers: usage.containers ?? [],
+    fact: usage?.memory == null ? undefined : sandboxMemoryText(usage.memory),
+    containers: usage?.containers ?? [],
     note: containersNoteOf(usage),
   };
 }

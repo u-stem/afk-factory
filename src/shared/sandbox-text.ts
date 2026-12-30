@@ -37,13 +37,15 @@ export function sandboxMemoryText(
 /**
  * コンテナの並びの代わりか、並びの下に添える文を決める。
  *
- * @param usage 動いている VM の中の様子。
+ * @param usage 動いている VM の中の様子。中を読めなければ null。
  * @returns 添える文。並びだけで足りれば undefined。
  */
 export function containersNoteOf(
-  usage: Pick<SandboxUsage, "containers" | "omittedContainers">,
+  usage: Pick<SandboxUsage, "containers" | "omittedContainers"> | null,
 ): string | undefined {
-  if (usage.containers === null) return "Docker の様子を読めません";
+  if (usage === null || usage.containers === null) {
+    return "Docker の様子を読めません";
+  }
   if (usage.containers.length === 0) return "コンテナはありません";
   return usage.omittedContainers > 0
     ? `ほか${usage.omittedContainers}件`

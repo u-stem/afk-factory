@@ -28,12 +28,12 @@ export function sandboxLines(
     ...(usage?.memory == null ? [] : [sandboxMemoryText(usage.memory)]),
   ].join(" · ");
   const heading = `${style.bold("VM")} ${style.dim(facts)}`;
-  if (usage === null) return [heading];
+  if (sandbox.state !== "running") return [heading];
   const note = containersNoteOf(usage);
   return [
     heading,
     ...formatTable(
-      (usage.containers ?? []).map(({ name, state, memoryBytes }) => ({
+      (usage?.containers ?? []).map(({ name, state, memoryBytes }) => ({
         cells: [
           { text: name },
           { text: CONTAINER_STATE_LABELS[state] },

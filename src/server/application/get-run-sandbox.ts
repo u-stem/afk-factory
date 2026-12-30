@@ -23,11 +23,13 @@ type RunSandboxStatus =
  * タスクの最新の実行が使う VM の様子を読む。
  *
  * @param workItemId タスクの ID。
- * @returns VM の様子。VM がないか、読めなければ `sandbox` が null。タスクがなければ undefined。
+ * @returns VM の様子。VM がなければ `sandbox` が null。VM の一覧を読めなければ `unreadable`。タスクがなければ undefined。
  */
 export type GetRunSandbox = (
   workItemId: string,
-) => Promise<{ readonly sandbox: RunSandboxStatus | null } | undefined>;
+) => Promise<
+  { readonly sandbox: RunSandboxStatus | null } | "unreadable" | undefined
+>;
 
 /**
  * タスクの最新の実行が使う VM の様子を読むユースケースを作る。
@@ -42,7 +44,7 @@ export function createGetRunSandbox(deps: {
     readonly findById: (id: string) => Pick<WorkItem, "status"> | undefined;
   };
   readonly runs: Pick<RunRepository, "listLatest">;
-  /** VM の控え、VM の一覧と中の読み口、VM の名前ごとに仕事を1つずつ流す錠。VM を使わないサーバー(見本など)では undefined。 */
+  /** VM の控え、VM の一覧と中の読み口、VM の名前ごとに仕事を1つずつ流す錠。VM を使わないサーバーでは undefined。 */
   readonly sandboxes: SandboxReads | undefined;
 }): GetRunSandbox {
   return async (workItemId) => {
@@ -58,7 +60,8 @@ export function createGetRunSandbox(deps: {
     }
     const name = sandboxNameOf(ownerId);
     const working = item.status === "running";
-    return { sandbox: await statusOf(deps.sandboxes, name, working) };
+    const sandbox = await statusOf(deps.sandboxes, name, working);
+    return sandbox === "unreadable" ? sandbox : { sandbox };
   };
 }
 
@@ -74,19 +77,23 @@ async function statusOf(
   deps: SandboxReads,
   name: string,
   working: boolean,
-): Promise<RunSandboxStatus | null> {
-  const sandboxes = await deps.sandbox.list();
-  if (sandboxes === undefined) return null;
-  const found = sandboxes.find((one) => one.name === name);
-  if (found?.running !== true) {
+): Promise<RunSandboxStatus | null | "unreadable"> {
+  const restingOf = async (): Promise<
+    RunSandboxStatus | null | "unreadable" | undefined
+  > => {
+    const sandboxes = await deps.sandbox.list();
+    if (sandboxes === undefined) return "unreadable";
+    const found = sandboxes.find((one) => one.name === name);
+    if (found?.running === true) return undefined;
     if (working) return { state: "making" };
     return found === undefined ? null : { state: "stopped" };
-  }
+  };
+  const resting = await restingOf();
+  if (resting !== undefined) return resting;
   return deps.turn(name, async () => {
     // 錠を待つ間に、片付けが止めたかもしれない。
-    const now = await deps.sandbox.list();
-    const still = now?.some((one) => one.name === name && one.running);
-    if (still !== true) return null;
+    const stopped = await restingOf();
+    if (stopped !== undefined) return stopped;
     return { state: "running", usage: (await deps.usage.read(name)) ?? null };
   });
 }
