@@ -9,9 +9,12 @@ export type CommandPart = {
 // - `Z`: 普通の空白と見分けられない空白(NBSP、全角の空白など)と、行と段落の区切り
 // - `Default_Ignorable_Code_Point`: 異体字選択子、ハングルの埋め字など、描画で無視される文字
 // - U+2800: 点字の空白
+// - U+FFFC: 埋め込みの場所を示す文字。記号に分類されるが、描くと空白に見える
+// - U+FA2E、U+FA2F: 互換漢字。macOS の字体に字形がなく、空白に見える
+// 後ろの2行は、分類の名前では選べない。残りの文字を macOS の Chromium で1つずつ描き、何も見えなかったものを足した。
 // 絵文字を組み立てる文字(U+200D、U+FE0F)も含む。絵文字の見た目より、隠れた文字を残さないことを優先する。
 const UNCLEAR =
-  /(?![ \n\t])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+  /(?![ \n\t])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800\uFA2E\uFA2F\uFFFC]/gu;
 
 function codePointText(char: string): string {
   // 正規表現が合った1文字だけが来るので、`undefined` にはならない。`Number()` は型を絞るために使う。
