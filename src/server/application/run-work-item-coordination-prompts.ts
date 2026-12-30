@@ -1,4 +1,8 @@
 import {
+  hiddenCharactersLines,
+  quotedHiddenMarkLines,
+} from "@/server/application/hidden-characters-prompt";
+import {
   type AnswerForm,
   JSON_BLOCK_ONLY_LINE,
   JSON_LINE_BREAK_LINE,
@@ -44,6 +48,8 @@ export function coordinationPrompt(
   input: {
     readonly item: Pick<WorkItem, "title" | "description">;
     readonly patchPath: string;
+    /** パッチで印に置き換えた、見えない文字の数。省くと、ない。 */
+    readonly hiddenCharacters?: number;
     readonly headSha: string;
     readonly criteria: readonly string[];
     readonly constraints: readonly string[];
@@ -75,6 +81,10 @@ export function coordinationPrompt(
     [
       "- 読むだけです。結果は、ファクトリーが記録します。",
       `- 変更は、パッチのファイル(${input.patchPath})にあります。作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。Read、Grep、Glob で読めます。`,
+      ...hiddenCharactersLines(input.hiddenCharacters ?? 0),
+      ...quotedHiddenMarkLines(input.findings.map(findingLine)).map(
+        (line) => `- ${line}`,
+      ),
       `- タスクのタイトルは ${tag("work-item-title")} の区切りの中に、説明は ${tag("work-item-description")} の区切りの中にあります。`,
       ...(criteria.length === 0
         ? []

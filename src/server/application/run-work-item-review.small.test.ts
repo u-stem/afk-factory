@@ -797,6 +797,7 @@ function setUp(options: Options = {}) {
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
       },
+      writeReviewPatch: async () => 0,
       writeTextDiff: async () => "",
       textDiff: async (_repository, from, to) =>
         options.textDiff?.(from, to) ?? "",

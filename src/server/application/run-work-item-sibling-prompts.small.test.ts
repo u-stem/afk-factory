@@ -8,7 +8,13 @@ import type { CombinedChanges } from "@/server/application/run-work-item-sibling
 
 const COMBINED: CombinedChanges = {
   siblings: [
-    { order: 1, title: "Add the box", file: "/runs/1.patch", lines: 12 },
+    {
+      order: 1,
+      title: "Add the box",
+      file: "/runs/1.patch",
+      lines: 12,
+      hiddenCharacters: 0,
+    },
     { order: 3, title: "Hide it", missing: "canceled" },
   ],
   criteria: [{ text: "The list narrows", order: 3 }],

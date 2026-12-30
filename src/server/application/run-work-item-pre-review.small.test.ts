@@ -114,6 +114,8 @@ type Options = {
   )[];
   readonly readThrows?: Error;
   readonly patchThrows?: Error;
+  /** パッチにある、見えない文字の数。省くと 0。 */
+  readonly hiddenCharacters?: number;
   /** 読む起動のキャッシュを読めるか。真なら、報告を文で答える。省くと、読めない。 */
   readonly keeps?: boolean;
   /** 報告を頼む起動が、役割の行に足す金額と時間。 */
@@ -367,10 +369,11 @@ function setUp(options: Options = {}) {
           throw new Error("index.lock");
         },
         readTreeFile: async () => ({ kind: "text", text: "x\n" }),
-        writePatch: async (path, sha, file) => {
+        writeReviewPatch: async (path, sha, file) => {
           calls.push("writePatch");
           patches.push({ path, sha, file });
           if (options.patchThrows !== undefined) throw options.patchThrows;
+          return options.hiddenCharacters ?? 0;
         },
       },
       reviewReport: {
@@ -1092,6 +1095,14 @@ describe("reviewBeforePullRequest", () => {
       expect(world.prompts[0]).toContain(
         "/data/runs/run-1/pre-pr-review.patch",
       );
+    });
+
+    test("tells the reader how many hidden characters the patch has", async () => {
+      const world = setUp({ hiddenCharacters: 4 });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain("見えない文字が4個あります。");
     });
 
     test("opens the session with the role of the pre-PR review", async () => {

@@ -42,6 +42,62 @@ describe("preReviewPrompt", () => {
     expect(task()).toContain(PATCH);
   });
 
+  test("tells how many hidden characters all the patches have", () => {
+    const prompt = preReviewPrompt(
+      {
+        methods: REVIEW_METHODS,
+        item: { title: "Add search", description: "" },
+        patchPath: PATCH,
+        hiddenCharacters: 2,
+        headSha: HEAD,
+        aspects: ALWAYS,
+        combined: {
+          siblings: [
+            {
+              order: 1,
+              title: "Add the box",
+              file: "/runs/1.patch",
+              lines: 5,
+              hiddenCharacters: 3,
+            },
+            { order: 2, title: "Hide it", missing: "canceled" },
+          ],
+          criteria: [],
+          impact: "",
+          nameUses: null,
+        },
+      },
+      () => "n1",
+    );
+
+    expect(prompt).toContain("見えない文字が5個あります。");
+  });
+
+  test("asks to treat an unexplained hidden character as a flaw, and not to copy a mark", () => {
+    const prompt = preReviewPrompt(
+      {
+        methods: REVIEW_METHODS,
+        item: { title: "Add search", description: "" },
+        patchPath: PATCH,
+        hiddenCharacters: 1,
+        headSha: HEAD,
+        aspects: ALWAYS,
+      },
+      () => "n1",
+    );
+
+    expect(
+      [
+        "欠陥として扱ってください。",
+        "印を、書くコードや提案に写さないでください。",
+      ].filter((part) => !prompt.includes(part)),
+    ).toEqual([]);
+  });
+
+  test("does not speak of hidden characters when the patches have none", () => {
+    expect(task()).not.toContain("見えない文字");
+  });
+
   test("tells the commit that the work tree holds", () => {
     expect(task()).toContain(HEAD);
   });

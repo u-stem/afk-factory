@@ -97,6 +97,7 @@ export const NO_GIT: GitWorkspace = {
   isClean: unused,
   changesSince: unused,
   writePatch: unused,
+  writeReviewPatch: unused,
   treeDiff: unused,
   textDiff: unused,
   writeTextDiff: unused,

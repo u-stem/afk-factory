@@ -87,6 +87,8 @@ export type ReadingTarget = {
   readonly survivors: Survivors | undefined;
   /** 変更のパッチのファイルの絶対パス。 */
   readonly patchPath: string;
+  /** パッチで印に置き換えた、見えない文字の数。 */
+  readonly hiddenCharacters: number;
   readonly nameUses: NameUses | null;
   readonly combined: CombinedChanges | null;
   /** 設計に添えた画面のモックアップの、ファイルの絶対パス。なければ undefined。 */
@@ -359,6 +361,7 @@ async function askReader(
       {
         item,
         patchPath,
+        hiddenCharacters: target.hiddenCharacters,
         headSha: head,
         criteria,
         constraints,
@@ -496,6 +499,7 @@ async function askCoordinator(
       {
         item,
         patchPath: target.patchPath,
+        hiddenCharacters: target.hiddenCharacters,
         headSha: target.head,
         criteria,
         constraints,

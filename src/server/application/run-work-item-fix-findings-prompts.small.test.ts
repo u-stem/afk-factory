@@ -43,6 +43,27 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
+  test("tells what the mark of a hidden character in a finding stands for", () => {
+    expect(
+      prompt([finding(), finding({ body: "It has <hidden U+202E>." })]),
+    ).toContain("ファイルには、印ではなく、その番号の文字そのものがあります。");
+  });
+
+  test("tells that a file may hold the text of a mark, and not to copy a mark", () => {
+    const text = prompt([finding({ body: "It has <hidden U+202E>." })]);
+
+    expect(
+      [
+        "同じ形の文が元から書いてあるファイルもあるので、ファイルで確かめてください。",
+        "印を、書くコードに写さないでください。",
+      ].filter((part) => !text.includes(part)),
+    ).toEqual([]);
+  });
+
+  test("does not speak of marks when no finding quotes one", () => {
+    expect(prompt()).not.toContain("その番号の文字そのもの");
+  });
+
   test("puts each finding in its own fence", () => {
     expect(
       prompt([finding(), finding({ title: "Second" })]).match(

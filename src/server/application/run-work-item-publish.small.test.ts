@@ -271,8 +271,9 @@ function setUp(options: Options = {}) {
         ...NO_GIT,
         textDiff: async () => "",
         nameUses: async () => [],
-        writePatch: async () => {
+        writeReviewPatch: async () => {
           order.push("patch");
+          return 0;
         },
         changesSince: async (_path, from) => {
           diffFrom.push(from);
