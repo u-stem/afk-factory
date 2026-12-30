@@ -548,6 +548,55 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("tells what the mark of a hidden character in a request stands for", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      { entries: [{ kind: "screen", body: "Remove <hidden U+200B>." }] },
+      START,
+      nonce,
+    );
+
+    expect(prompt).toContain(
+      "ファイルには、印ではなく、その番号の文字そのものがあります。",
+    );
+  });
+
+  test("tells it too when only a finding that is still open quotes the mark", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      REQUEST,
+      START,
+      nonce,
+      undefined,
+      undefined,
+      [
+        {
+          number: 1,
+          finding: {
+            path: "src/a.ts",
+            line: 3,
+            label: "must",
+            depth: null,
+            aspect: null,
+            title: "Hides <hidden U+202E>",
+            body: "",
+            checked: [],
+          },
+        },
+      ],
+    );
+
+    expect(prompt).toContain(
+      "ファイルには、印ではなく、その番号の文字そのものがあります。",
+    );
+  });
+
+  test("does not speak of marks when nothing quotes one", () => {
+    expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
+      "その番号の文字そのもの",
+    );
+  });
+
   test("hands the uses of the changed names and the conditions to keep", () => {
     const prompt = revisionPrompt(
       ITEM,

@@ -311,7 +311,7 @@ async function review(
   context: RunContext,
   target: Omit<
     ReadingTarget,
-    "patchPath" | "nameUses" | "combined" | "mockupFile"
+    "patchPath" | "hiddenCharacters" | "nameUses" | "combined" | "mockupFile"
   > & {
     readonly siblings: readonly SplitSibling[];
   },
@@ -320,9 +320,14 @@ async function review(
   const { siblings, ...rest } = target;
   const { deps, run } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
+  let hiddenCharacters: number;
   try {
     // 空かどうかを測った差分(`treeDiff`)と同じ起点(`configSha`)から書く。別の起点だと、見送りの判断と、レビューが読む変更が、食い違う。
-    await deps.git.writePatch(context.worktree, context.configSha, patchPath);
+    hiddenCharacters = await deps.git.writeReviewPatch(
+      context.worktree,
+      context.configSha,
+      patchPath,
+    );
   } catch (error) {
     // 止めた後の失敗は、誤りではない。止めることは、呼ぶ側が通す。
     context.stop.check();
@@ -343,6 +348,7 @@ async function review(
     {
       ...rest,
       patchPath,
+      hiddenCharacters,
       nameUses,
       combined,
       mockupFile: await writeMockupFile(context, target.design?.mockupRunId),

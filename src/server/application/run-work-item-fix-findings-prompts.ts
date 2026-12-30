@@ -1,3 +1,4 @@
+import { quotedHiddenMarkLines } from "@/server/application/hidden-characters-prompt";
 import {
   AFTER_FIX_CHECK,
   type AnswerForm,
@@ -91,6 +92,9 @@ export function fixFindingsPrompt(
     // 消してよい条件: この指示を外した実行で、正しい指摘を、挙げた3つの場合のほかに見送らないことを確かめたとき。
     "- `must` と `nits` は、直してください。直さなくてよいのは、誤りだと示せるとき、頼まれた範囲を大きく超えるとき、直しが大きいとき(下の決まり)、人か別の作業の決定が要るときだけです。",
     ...mustDepthLines(findings, "後で `unconfirmed` と答えます").map(
+      (line) => `- ${line}`,
+    ),
+    ...quotedHiddenMarkLines(findings.map(findingText)).map(
       (line) => `- ${line}`,
     ),
     // 理由: 書かないと、提案まで、すべて直しの対象と読み、良くならない変更を足すことがあるため。

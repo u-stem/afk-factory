@@ -4,6 +4,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import { collectSiblingNameUses } from "@/server/application/run-work-item-name-uses";
 import { findSplitParentRecords } from "@/server/application/split-parent-records";
+import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import type { NameUses } from "@/server/domain/name-uses";
 import type { Requirements } from "@/server/domain/requirements";
 import {
@@ -24,10 +25,14 @@ import {
 export type MissingChangeReason =
   "deleted" | "canceled" | "unrecorded" | "unreadable";
 
-/** ほかのサブタスクの1件の、レビューに渡す変更。`file` は、パッチのファイルの絶対パス。`lines` は、パッチの行数。 */
+/** ほかのサブタスクの1件の、レビューに渡す変更。`file` は、パッチのファイルの絶対パス。`lines` は、パッチの行数。`hiddenCharacters` は、パッチで印に置き換えた、見えない文字の数。 */
 export type SiblingChange = Pick<SplitSibling, "order" | "title"> &
   (
-    | { readonly file: string; readonly lines: number }
+    | {
+        readonly file: string;
+        readonly lines: number;
+        readonly hiddenCharacters: number;
+      }
     | { readonly missing: MissingChangeReason }
   );
 
@@ -96,6 +101,7 @@ export async function collectCombinedChanges(
       title,
       file: written.file,
       lines: written.diff.split("\n").length - 1,
+      hiddenCharacters: showHiddenCharacters(written.diff).count,
     });
   }
   const parent = findSplitParentRecords(deps, item.id);

@@ -1,4 +1,5 @@
 import { ciLogLines } from "@/server/application/ci-job-log-prompt";
+import { quotedHiddenMarkLines } from "@/server/application/hidden-characters-prompt";
 import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
 import { methodLines } from "@/server/application/method-prompt";
 import {
@@ -976,6 +977,10 @@ export function revisionPrompt(
       resolution,
       entries.some((entry) => isConflictEntryKind(entry.kind)),
     ),
+    ...quotedHiddenMarkLines([
+      ...entries.map(({ body }) => body),
+      ...openFindings.map(({ finding }) => finding.title),
+    ]),
     "修正依頼は、ここに書いたものがすべてです。PR の会話やコメントから、ほかを探さないでください。",
     ...openFindingsWorkLines(
       openFindings,

@@ -892,6 +892,20 @@ describe("writeTextDiff", () => {
     const text = await workspace().textDiff(FULL_NAME, from, to);
     expect([returned, readFileSync(file, "utf8")]).toEqual([text, text]);
   });
+
+  test("shows the hidden characters as marks only in the file", async () => {
+    const from = commitToOrigin({ "a.ts": "one\n" });
+    const to = commitToOrigin({ "a.ts": "one\u200b\n" });
+    await synced();
+    const file = join(folder, "sibling-1.patch");
+
+    const returned = await workspace().writeTextDiff(FULL_NAME, from, to, file);
+
+    expect([
+      returned.includes("+one\u200b\n"),
+      readFileSync(file, "utf8").includes("+one<hidden U+200B>\n"),
+    ]).toEqual([true, true]);
+  });
 });
 
 describe("nameUses", () => {

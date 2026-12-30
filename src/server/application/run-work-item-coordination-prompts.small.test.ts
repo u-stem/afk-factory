@@ -69,6 +69,23 @@ describe("coordinationPrompt", () => {
     ).toEqual([]);
   });
 
+  test("tells how many hidden characters the patch has", () => {
+    expect(promptOf({ hiddenCharacters: 2 })).toContain(
+      "見えない文字が2個あります。",
+    );
+  });
+
+  // いつもの読み手は、ほかのサブタスクのパッチも読む。まとめ役のパッチに印がなくても、指摘には印が出る。
+  test("tells what a mark stands for when only a finding quotes one", () => {
+    expect(
+      promptOf({ findings: [finding("Uses <hidden U+200B> in a name")] }),
+    ).toContain("ファイルには、印ではなく、その番号の文字そのものがあります。");
+  });
+
+  test("does not speak of hidden characters when the patch has none", () => {
+    expect(promptOf()).not.toContain("見えない文字");
+  });
+
   test("numbers the findings from 1, one line each", () => {
     const lines = promptOf()
       .split("\n")

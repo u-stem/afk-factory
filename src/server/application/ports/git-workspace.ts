@@ -455,6 +455,17 @@ export interface GitWorkspace {
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
   /**
+   * `writePatch` と同じ差分を、レビューのエージェントに読ませる形で、ファイルに書く。
+   *
+   * 描いても見えない文字を、印に置き換える(`showHiddenCharacters`)。置き換えた patch は、`git apply` では当てられない。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param sha 比べる元のコミット。
+   * @param file 書く patch のファイルの絶対パス。フォルダがなければ作る。
+   * @returns 置き換えた文字の数。
+   */
+  writeReviewPatch(path: string, sha: string, file: string): Promise<number>;
+  /**
    * 複製で、2つのコミットの木の差分を返す。作業のフォルダは使わない。
    *
    * 名前の変更を追わない。textconv と外部の差分コマンドは使わない。
@@ -487,13 +498,15 @@ export interface GitWorkspace {
    */
   textDiff(fullName: string, from: string, to: string): Promise<string>;
   /**
-   * 複製で、2つのコミットの差分を、`textDiff` と同じ文でファイルに書く。作業のフォルダは使わない。
+   * 複製で、2つのコミットの差分を、レビューのエージェントに読ませる形で、ファイルに書く。作業のフォルダは使わない。
+   *
+   * 書くのは、`textDiff` の文の、描いても見えない文字を、印に置き換えたものである(`showHiddenCharacters`)。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param from 比べる元のコミット。
    * @param to 比べる先のコミット。
    * @param file 書くファイルの絶対パス。フォルダがなければ作る。
-   * @returns 書いた文。
+   * @returns 置き換える前の文。`textDiff` と同じである。
    */
   writeTextDiff(
     fullName: string,

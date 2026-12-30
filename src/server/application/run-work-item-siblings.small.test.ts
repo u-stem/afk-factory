@@ -105,9 +105,27 @@ describe("collectCombinedChanges", () => {
 
     const file = "/data/runs/run-1/sibling-1.patch";
     expect([combined?.siblings, written, patchFilesOf(combined)]).toEqual([
-      [{ order: 1, title: "Add the box", file, lines: 5 }],
+      [
+        {
+          order: 1,
+          title: "Add the box",
+          file,
+          lines: 5,
+          hiddenCharacters: 0,
+        },
+      ],
       [["b".repeat(40), "c".repeat(40), file]],
       [file],
+    ]);
+  });
+
+  test("counts the hidden characters of the change of another child", async () => {
+    const { collect } = setUp({
+      git: { writeTextDiff: async () => `${DIFF}+a\u200b\u200b\n` },
+    });
+
+    expect((await collect())?.siblings).toMatchObject([
+      { hiddenCharacters: 2 },
     ]);
   });
 

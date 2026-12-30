@@ -26,6 +26,7 @@ import {
   type GitIdentity,
   parseGitIdentity,
 } from "@/server/domain/git-identity";
+import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { NameUse } from "@/server/domain/name-uses";
 import { isFullName } from "@/server/domain/repository-name";
@@ -1118,6 +1119,46 @@ export function createGitWorkspace(options: {
     );
   }
 
+  async function writePatch(
+    path: string,
+    sha: string,
+    file: string,
+  ): Promise<void> {
+    // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
+    // worktree の索引そのものは変えない。
+    mkdirSync(dirname(file), { recursive: true });
+    const index = `${file}.index`;
+    const source = await must(
+      "rev-parse",
+      ["--path-format=absolute", "--git-path", "index"],
+      { cwd: path },
+    );
+    copyFileSync(source.trim(), index);
+    try {
+      const env = { GIT_INDEX_FILE: index };
+      await must("add", ["--all"], { cwd: path, env });
+      // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
+      await must(
+        "diff",
+        [
+          "--cached",
+          "--binary",
+          "--no-color",
+          "--no-ext-diff",
+          // 属性の `diff=<名前>` が、利用者の設定の textconv を動かさないようにする。
+          "--no-textconv",
+          "--src-prefix=a/",
+          "--dst-prefix=b/",
+          `--output=${file}`,
+          sha,
+        ],
+        { cwd: path, env },
+      );
+    } finally {
+      rmSync(index, { force: true });
+    }
+  }
+
   return {
     async sync(fullName, branch) {
       if (!isFullName(fullName)) {
@@ -1546,40 +1587,14 @@ export function createGitWorkspace(options: {
       throw new Error(failureDetail("check-ignore", outcome));
     },
 
-    async writePatch(path, sha, file) {
-      // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
-      // worktree の索引そのものは変えない。
-      mkdirSync(dirname(file), { recursive: true });
-      const index = `${file}.index`;
-      const source = await must(
-        "rev-parse",
-        ["--path-format=absolute", "--git-path", "index"],
-        { cwd: path },
-      );
-      copyFileSync(source.trim(), index);
-      try {
-        const env = { GIT_INDEX_FILE: index };
-        await must("add", ["--all"], { cwd: path, env });
-        // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
-        await must(
-          "diff",
-          [
-            "--cached",
-            "--binary",
-            "--no-color",
-            "--no-ext-diff",
-            // 属性の `diff=<名前>` が、利用者の設定の textconv を動かさないようにする。
-            "--no-textconv",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            `--output=${file}`,
-            sha,
-          ],
-          { cwd: path, env },
-        );
-      } finally {
-        rmSync(index, { force: true });
-      }
+    writePatch,
+
+    async writeReviewPatch(path, sha, file) {
+      await writePatch(path, sha, file);
+      const shown = showHiddenCharacters(await Bun.file(file).text());
+      // 書き直すのは、置き換えたときだけにする。UTF-8 として読めないバイトを、要らないときまで失わないため。
+      if (shown.count > 0) await Bun.write(file, shown.text);
+      return shown.count;
     },
 
     treeDiff,
@@ -1587,7 +1602,7 @@ export function createGitWorkspace(options: {
 
     async writeTextDiff(fullName, from, to, file) {
       const text = await textDiff(fullName, from, to);
-      await Bun.write(file, text);
+      await Bun.write(file, showHiddenCharacters(text).text);
       return text;
     },
 

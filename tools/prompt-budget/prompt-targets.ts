@@ -303,7 +303,13 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
 const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
   const { word, number, body } = sample;
   const siblings: CombinedChanges["siblings"] = [
-    { order: number, title: word, file: word, lines: number },
+    {
+      order: number,
+      title: word,
+      file: word,
+      lines: number,
+      hiddenCharacters: 1,
+    },
     { order: number, title: word, missing: "unreadable" },
   ];
   return [
@@ -342,6 +348,13 @@ const findingsOf = (sample: Sample): readonly ReviewFinding[] =>
   FINDING_LABELS.map((label) =>
     findingOf(sample, label, label === "must" ? "guessed" : null),
   );
+
+// 見えない文字の印を引いた指摘。印の意味を伝える行も、入れて測るため。
+const quotingFindingsOf = (sample: Sample): readonly ReviewFinding[] =>
+  findingsOf(sample).map((finding) => ({
+    ...finding,
+    title: `${finding.title}<hidden U+200B>`,
+  }));
 
 // PR 前のレビューの、直していない指摘。ないときと、あるとき。
 const openFindingsOf = (
@@ -566,7 +579,13 @@ function* revisions(sample: Sample): Iterable<string> {
   ) =>
     revisionPrompt(
       item,
-      { entries: entries.map(({ entry }) => entry) },
+      // 見えない文字の印を引いた文があるときだけ足す行も、入れて測る。
+      {
+        entries: entries.map(({ entry }) => ({
+          ...entry,
+          body: `${entry.body}<hidden U+200B>`,
+        })),
+      },
       word,
       sampleNonce,
       resolution,
@@ -766,6 +785,7 @@ function extraReaderPrompts(sample: Sample): string[] {
           methods: METHODS,
           item: itemOf(sample),
           patchPath: sample.word,
+          hiddenCharacters: 1,
           headSha: sample.word,
           criteria,
           constraints,
@@ -1323,11 +1343,12 @@ export const PROMPT_TARGETS = {
         {
           item: itemOf(sample),
           patchPath: sample.word,
+          hiddenCharacters: 1,
           headSha: sample.word,
           criteria,
           constraints: criteria,
           reports: [],
-          findings: findingsOf(sample),
+          findings: quotingFindingsOf(sample),
         },
         sampleNonce,
       ),
@@ -1352,6 +1373,7 @@ export const PROMPT_TARGETS = {
                   methods: METHODS,
                   item: itemOf(sample),
                   patchPath: sample.word,
+                  hiddenCharacters: 1,
                   headSha: sample.word,
                   criteria,
                   constraints: criteria,
@@ -1396,7 +1418,7 @@ export const PROMPT_TARGETS = {
       ),
     ),
   fixFindingsPrompt: (sample) => [
-    fixFindingsPrompt(findingsOf(sample), sampleNonce),
+    fixFindingsPrompt(quotingFindingsOf(sample), sampleNonce),
   ],
   findingAnswersPrompt: (sample) =>
     BOTH.flatMap((retry) =>

@@ -43,6 +43,16 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
+  test("tells what the mark of a hidden character in a finding stands for", () => {
+    expect(
+      prompt([finding(), finding({ body: "It has <hidden U+202E>." })]),
+    ).toContain("ファイルには、印ではなく、その番号の文字そのものがあります。");
+  });
+
+  test("does not speak of marks when no finding quotes one", () => {
+    expect(prompt()).not.toContain("その番号の文字そのもの");
+  });
+
   test("puts each finding in its own fence", () => {
     expect(
       prompt([finding(), finding({ title: "Second" })]).match(

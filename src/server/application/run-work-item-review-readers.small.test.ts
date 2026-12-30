@@ -197,6 +197,7 @@ function setUp(
     verifiedChecks: [],
     survivors: undefined,
     patchPath: PATCH,
+    hiddenCharacters: 0,
     nameUses: null,
     combined: null,
     mockupFile: undefined,
@@ -246,7 +247,13 @@ const coordinated = (over: object = {}): Act => ({
 // 最後に着いたサブタスクに渡す、ほかのサブタスクの変更。
 const COMBINED: CombinedChanges = {
   siblings: [
-    { order: 2, title: "List", file: "/data/sibling.patch", lines: 3 },
+    {
+      order: 2,
+      title: "List",
+      file: "/data/sibling.patch",
+      lines: 3,
+      hiddenCharacters: 0,
+    },
   ],
   criteria: [],
   impact: "",
@@ -295,6 +302,21 @@ describe("readChange with more aspects", () => {
       true,
       true,
     ]);
+  });
+
+  test("tells every session how many hidden characters the patch has", async () => {
+    const world = setUp([...THREE, coordinated()], {
+      target: { hiddenCharacters: 3 },
+    });
+
+    await world.read();
+
+    // 読む頼みと、報告を書く頼みが、起動ごとに1つずつ並ぶ。
+    expect(
+      world.prompts.filter((prompt) =>
+        prompt.includes("見えない文字が3個あります。"),
+      ),
+    ).toHaveLength(4);
   });
 
   test("caps each session on top of what the ones before it spent", async () => {
