@@ -14,7 +14,7 @@ import type { Fakes } from "./fakes";
 /** 1つの origin の中身。 */
 type Origin = {
   readonly fullName: string;
-  /** `.afk-factory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
+  /** `.afktory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
   readonly check: string | null;
   /** 設定に置く、録画のコマンド(`recording`)。省くと、キーを置かない。 */
   readonly recording?: string;
@@ -93,7 +93,7 @@ export const STORE_ORIGINS: readonly Origin[] = [
     check: null,
     mode: "commit",
     // JSON として読めるが、形が合わない。誤りの場所が `checks` の1つだけ出る。
-    files: { ".afk-factory/config.json": '{"checks": []}\n' },
+    files: { ".afktory/config.json": '{"checks": []}\n' },
   },
 ];
 
@@ -240,7 +240,7 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
     );
     if (origin.check !== null) {
       await Bun.write(
-        join(work, ".afk-factory", "config.json"),
+        join(work, ".afktory", "config.json"),
         configText(origin.check, origin),
       );
     }

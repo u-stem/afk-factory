@@ -25,22 +25,22 @@
 
 次のファイルを、リポジトリの既定のブランチに追加します。
 
-| したいこと                                 | 書く所                                     |
-| ------------------------------------------ | ------------------------------------------ |
-| 書き方や決まりを守らせる                   | `CLAUDE.md`（なければ `AGENTS.md`）        |
-| 必ず通す検証を決める                       | `.afk-factory/config.json` の `checks`     |
-| 作業の前にコマンドを実行する               | `.afk-factory/config.json` の `setup`      |
-| PR の本文に欄を追加する                    | `.afk-factory/config.json` の `prTemplate` |
-| 作業の手順を教える                         | `.claude/skills/`                          |
-| 使わせないツールやコマンドを決める         | `.claude/settings.json` の `permissions`   |
-| 要件、設計、実装、レビューの進め方を変える | `.afk-factory/methods/`                    |
+| したいこと                                 | 書く所                                   |
+| ------------------------------------------ | ---------------------------------------- |
+| 書き方や決まりを守らせる                   | `CLAUDE.md`（なければ `AGENTS.md`）      |
+| 必ず通す検証を決める                       | `.afktory/config.json` の `checks`       |
+| 作業の前にコマンドを実行する               | `.afktory/config.json` の `setup`        |
+| PR の本文に欄を追加する                    | `.afktory/config.json` の `prTemplate`   |
+| 作業の手順を教える                         | `.claude/skills/`                        |
+| 使わせないツールやコマンドを決める         | `.claude/settings.json` の `permissions` |
+| 要件、設計、実装、レビューの進め方を変える | `.afktory/methods/`                      |
 
 - サブフォルダにある `CLAUDE.md` は、読みません
   - `@` で取り込んだファイルも、読みません
 - skill を使えるのは、実装と直しの工程です
   - 要件、設計、PR 前のレビューで守らせたいことは、指示のファイルに書きます
 - リポジトリのフックは、動かしません
-- `.afk-factory/methods/` に同じ名前のファイルを置くと、同梱のものと入れ替わります
+- `.afktory/methods/` に同じ名前のファイルを置くと、同梱のものと入れ替わります
   - 例: `afk-implement.md` は、実装の進め方です
     - 直しには渡さないので、直しでも守らせる決まりは、指示のファイルに書きます
   - 例: `afk-design-data.md` は、設計の、データの節の書き方です

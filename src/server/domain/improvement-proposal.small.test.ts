@@ -553,7 +553,7 @@ describe("improvementProposalText", () => {
 
   test("tells where the cause may lie", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "- `.afk-factory/config.json` の `services`、`setup`、`checks`\n- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）\n- コード",
+      "- `.afktory/config.json` の `services`、`setup`、`checks`\n- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）\n- コード",
     );
   });
 

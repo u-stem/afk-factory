@@ -768,7 +768,7 @@ CLI（[cli.md](./cli.md)）は、あなたが端末で打つ道具です。
 - 何が残るかは、[database.md](../development/database.md) の「setting_changes」にあります
 - 履歴で追えない変更は、次のとおりです
   - コードの定数（各種の上限の値など）
-  - リポジトリの設定のファイル（`.afk-factory/config.json`）
+  - リポジトリの設定のファイル（`.afktory/config.json`）
     - git の履歴と、PR の印の「ファクトリー設定」（`factory_config`）で追えます（[metrics.md](./metrics.md)）
   - 履歴を残し始める前の変更
 - 入口は、サーバーが見分けられるものだけを書きます
@@ -2378,7 +2378,7 @@ Claude Code が Anthropic に自動で送る報告は、エージェントとア
 
 - ワークフローなどの CI のファイルの変更は、既定で、push の前に止まります
   - 止まったときは、「状況」のタブで変更を読み、「承認して進める」を押すと、続きから push します
-- 止める決まりは、リポジトリの `.afk-factory/config.json` の `workflowChanges` が決めます
+- 止める決まりは、リポジトリの `.afktory/config.json` の `workflowChanges` が決めます
   - `hold`（既定）: 止めます
   - `allow`: 止めずに push します
   - 書き方は、[repositories.md](./repositories.md) の「リポジトリの設定」にあります

@@ -1,4 +1,5 @@
 import type { CommitClosingRead } from "@/server/domain/closing-reference";
+import { CONFIG_DIR, FORMER_CONFIG_DIR } from "@/server/domain/config-rules";
 import { matchesGlob } from "@/server/domain/glob";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
@@ -46,7 +47,7 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   agent_instructions: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
   claude_settings: "Claude Code の設定（.claude/）を変えた",
   mcp_config: "MCP の設定（.mcp.json）を変えた",
-  factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
+  factory_config: `ファクトリーの設定（${CONFIG_DIR}/）を変えた`,
   test_deleted: "テストのファイルを消した",
   test_skipped:
     "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
@@ -228,10 +229,10 @@ const RULES: readonly FlagRule[] = [
     patterns: ["**/.mcp.json"],
     statuses: ANY_STATUS,
   },
-  // ファクトリーが読むのは、リポジトリ直下の `.afk-factory/` だけ。
+  // ファクトリーが読むのは、リポジトリ直下の、設定のフォルダだけ。前の名前のものも読む。
   {
     kind: "factory_config",
-    patterns: [".afk-factory/**"],
+    patterns: [`${CONFIG_DIR}/**`, `${FORMER_CONFIG_DIR}/**`],
     statuses: ANY_STATUS,
   },
   {
@@ -374,7 +375,7 @@ export function touchedFlagKinds(
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
  * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点、既定のブランチを取り込んだ実行は取り込んだ先頭)から作業ブランチの先頭までに変わったファイル。
- * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
+ * @param protectedPaths リポジトリの `.afktory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
  * @param testScan 変わったテストのファイルの中身を、呼ぶ側が読んで確かめた結果(`TestScan`)。飛ばす書き方を足したファイルと、確かめられなかったファイルのパスである。

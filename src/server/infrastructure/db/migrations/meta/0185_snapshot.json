@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fb650a9e-2a25-4679-b01a-113568376d40",
-  "prevId": "527111f4-ddbe-45c1-b553-7a76420fe485",
+  "id": "b6456905-4cdb-4bf4-aa20-95da528af9cf",
+  "prevId": "01916af2-6555-4b0a-8e3d-ecf554c65e0b",
   "tables": {
     "audit_defects": {
       "name": "audit_defects",
@@ -5213,6 +5213,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "shared_by": {
+          "name": "shared_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         }
       },
       "indexes": {},

@@ -11,9 +11,14 @@ export interface RunSandboxRecords {
    * VM を作る前に書く。作る途中でサーバーが終わっても、作りかけの VM を見つけられるようにするため。
    *
    * @param ownerId 作業のフォルダを持つ実行の ID。VM の名前は、これから決まる(`sandboxNameOf`)。
-   * @param at 控える時刻。
+   * @param made `at` は控える時刻。`sharedBy` は VM の大きさで、Mac の半分を何台で分けたものか(`sandboxSizeOf`)。
    */
-  add(ownerId: string, at: Date): void;
+  add(
+    ownerId: string,
+    made: { readonly at: Date; readonly sharedBy: number },
+  ): void;
+  /** VM の大きさ。Mac の半分を、何台で分けたものか。控えがなければ null。 */
+  sharedByOf(ownerId: string): number | null;
   /** VM の準備のコマンド(`setup`)まで終えたことを控える。控えがなければ、何もしない。 */
   markPrepared(ownerId: string): void;
   /**

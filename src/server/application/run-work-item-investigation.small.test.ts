@@ -59,7 +59,7 @@ import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 const NOW = new Date("2026-12-10T09:00:00.000Z");
 const SHA = "a".repeat(40);
 const NONCE = "0190-nonce";
-const CONFIG_PATH = ".afk-factory/config.json";
+const CONFIG_PATH = ".afktory/config.json";
 // プロダクトの拡張リポジトリと、着手の前の確かめが決めた、その先頭のコミット。
 const EXTENSION = "acme/blog-kit";
 const EXTENSION_SHA = "e".repeat(40);

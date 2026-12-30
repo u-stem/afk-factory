@@ -82,7 +82,8 @@ const NOW = new Date("2026-12-03T09:00:00.000Z");
 const LATER = new Date("2026-12-03T12:00:00.000Z");
 const SHA = "a".repeat(40);
 const NEW_SHA = "b".repeat(40);
-const CONFIG_PATH = ".afk-factory/config.json";
+const CONFIG_PATH = ".afktory/config.json";
+const FORMER_CONFIG_PATH = ".afk-factory/config.json";
 
 const CONFIG: RepoConfig = {
   setup: [],
@@ -273,6 +274,10 @@ type Options = {
   dockerRepositories?: readonly string[];
   /** VM を使う準備の不足。テストが `problem` を書き換えると、次の確かめが、その答えになる。確かめた回数は、結果の `dockerChecks` にある。 */
   docker?: { problem: DockerProblem | null };
+  /** 複製を最新にした後に、VM を使うと分かるリポジトリ。既定のブランチに `requires` が入った直後のとき。 */
+  dockerAfterSync?: readonly string[];
+  /** もう作ってある VM の大きさ。作業のフォルダを持つ実行の ID ごと。 */
+  sandboxes?: Readonly<Record<string, number>>;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
@@ -723,7 +728,12 @@ function setUp(options: Options = {}) {
     },
     pullRequests: { findByWorkItem: (id) => options.pullRequests?.[id] },
     usesDocker: (repository) =>
-      options.dockerRepositories?.includes(repository) === true,
+      options.dockerRepositories?.includes(repository) === true ||
+      (synced.includes(repository) &&
+        options.dockerAfterSync?.includes(repository) === true),
+    sandboxes: {
+      sharedByOf: (ownerId) => options.sandboxes?.[ownerId] ?? null,
+    },
     docker: {
       refresh: async () => {
         dockerChecks.push(options.docker?.problem ?? null);
@@ -3348,10 +3358,10 @@ describe("createStartNextWorkItem", () => {
 
       await startNext();
 
-      expect(read).toEqual([
-        `acme/web@${SHA}:${CONFIG_PATH}`,
-        `acme/web@${SHA}:${CONFIG_PATH}`,
-      ]);
+      const both = [CONFIG_PATH, FORMER_CONFIG_PATH];
+      expect(read).toEqual(
+        [...both, ...both].map((path) => `acme/web@${SHA}:${path}`),
+      );
     });
 
     test("starts an item whose missing config reads at the same default branch", async () => {
@@ -8035,6 +8045,98 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    // 既定のブランチに `requires` が入った後の、最初の着手である。前に読んだ設定では、VM を使わないことになっている。
+    test.each([
+      ["a task", { ...API_TODO }],
+      ["an investigation", { ...API_TODO, kind: "investigation" as const }],
+    ])(
+      "waits when the config that is read last asks for Docker: %s",
+      async (_name, todo) => {
+        const world = setUp({
+          settings: TWO,
+          running: WEB_WRITER,
+          candidates: [todo],
+          dockerRepositories: ["acme/web"],
+          dockerAfterSync: ["acme/api"],
+          githubIds: IDS,
+        });
+
+        const result = await world.startNext();
+
+        expect([result, world.blocks.reasonOf("item-b")]).toEqual([
+          { idle: "busy" },
+          "docker_busy",
+        ]);
+      },
+    );
+
+    // 準備の確かめは、VM を使う作業があるときだけ流れる。初めて分かった回でも、確かめてから始める。
+    test("checks the preparation when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        candidates: [API_TODO],
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/api"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("docker_not_ready");
+    });
+
+    test("checks the preparation of a revision that starts to use Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_not_ready", 0],
+      );
+    });
+
+    test("makes a revision wait when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: API_WRITER,
+        dockerRepositories: ["acme/api"],
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_busy", 0],
+      );
+    });
+
+    // 1件のときに作った VM の続きは、ほかの VM が全部なくなるまで始められない。
+    test("does not pass a resume that waits for the others to end", async () => {
+      const world = setUp({
+        settings: { parallelRuns: 3, parallelWrites: 2, parallelDockerRuns: 2 },
+        running: API_WRITER,
+        paused: [REQUESTED_PAUSE],
+        candidates: [PAUSED_ITEM, API_TODO],
+        dockerRepositories: BOTH,
+        sandboxes: { [REQUESTED_PAUSE.id]: 1 },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(
+        [REQUESTED_PAUSE.workItemId, "item-b"].map((id) =>
+          world.blocks.reasonOf(id),
+        ),
+      ).toEqual(["docker_busy", "docker_busy"]);
     });
 
     test("makes a revision wait", async () => {

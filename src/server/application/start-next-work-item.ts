@@ -24,6 +24,7 @@ import { CountedFailure } from "@/server/application/loggable-error";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
+  dockerIsClaimed,
   dropStaleOccupancyMarks,
   occupancyWaitOf,
   type PlacedWork,
@@ -57,6 +58,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunSandboxRecords } from "@/server/application/ports/run-sandbox-records";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type {
@@ -129,7 +131,6 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import {
-  heldByBlockedWork,
   placementBlock,
   type PlacementCandidate,
 } from "@/server/domain/run-occupancy";
@@ -193,13 +194,15 @@ type StartNextDeps = {
   readonly usesDocker: DockerUse;
   /** VM を使う準備の確かめ。VM を使う作業があるときだけ、確かめ直す。 */
   readonly docker: Pick<DockerCheck, "refresh" | "problem">;
+  /** もう作ってある VM の大きさの読み口。重なりを決めるときに使う。 */
+  readonly sandboxes: Pick<RunSandboxRecords, "sharedByOf">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
   /** push の前の走査に使う betterleaks。着手と再開の前に、起動できるかを確かめる。 */
   readonly leakScanner: Pick<LeakScanner, "available">;
-  /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
+  /** 使うリポジトリを、GitHub で確かめる。`.afktory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
@@ -359,7 +362,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のあるタスクのリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、タスクが今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
- * 選んだタスクのリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
+ * 選んだタスクのリポジトリの `.afktory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
@@ -384,7 +387,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
  * VM を使う準備が足りないときも、VM を使う実行を始めない(`docker_not_ready`、`docker_login_missing`)。確かめるのは、VM を使う作業があるときだけである。
- * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決め、設定を読み直した後、始める直前に、もう一度決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちのタスクを止めないため。
@@ -654,11 +657,11 @@ async function startFromCandidates(
   // 枠を使っている実行は、回の間に減ることしかない(始めるのは、この回だけである)。そのため、候補ごとに読み直さず、1回だけ読む。
   // 減った分は、次の回が拾う。待ちの印が、1回余計に残るだけである。
   const occupied = listOccupyingRuns(deps);
-  // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
   // 人が頼んだ作業の待ちの印も、ここで付け外しされる。
-  const heldPullRequests = blockedPullRequests(
-    readyHumanWork(deps, memory, paused, settings, occupied),
-  );
+  const works = readyHumanWork(deps, memory, paused, settings, occupied);
+  // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
+  const heldPullRequests = blockedPullRequests(works);
+  const dockerClaimed = dockerIsClaimed(works);
   // 候補のリポジトリの GitHub の ID は、プロダクトごとに1回だけ引く。
   const repositoryIds = repositoryIdsOf(deps);
   forgetStaleBlocks(
@@ -728,6 +731,7 @@ async function startFromCandidates(
       dockerLimit: settings.parallelDockerRuns,
       dockerProblem: deps.docker.problem(),
       blockedPullRequests: heldPullRequests,
+      dockerClaimed,
     });
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
@@ -773,7 +777,7 @@ async function startFromCandidates(
     // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、タスクは古い名前のまま残る。
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
-    if (!(await hasConfig(deps, configRound, ready, unthrottled))) continue;
+    if (!(await passesConfig(deps, configRound, ready, unthrottled))) continue;
     // 拡張リポジトリは、設定のファイルより後に確かめる。ネットワークの不通は、作業するリポジトリが先に見つける。
     const extension = await hasExtension(
       deps,
@@ -1277,6 +1281,7 @@ function candidatePlacement(
         ? pullRequestOf(deps, candidate.id)
         : null,
     usesDocker: candidateUsesDocker(deps, candidate),
+    sandboxSharedBy: null,
   };
 }
 
@@ -1448,6 +1453,10 @@ async function reviseOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  // 既定のブランチを取り込む修正は、PR を作った後に入った設定で動く。VM を使うかを、下で今の設定から決め直すために読む。
+  // 読めなくても、前に読んだ結果で進む。
+  await deps.configs.beginRound().check(origin.repository, { throttle: false });
+  if (describeRun(deps, origin).usesDocker) await deps.docker.refresh();
   // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
   // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
@@ -1872,6 +1881,19 @@ function syncedAnyway(
   );
 }
 
+// 設定のファイルを確かめ(`hasConfig`)、その設定で VM を使うなら、VM を使う準備も確かめ直す。
+// 読み直した設定で、VM を使うと初めて分かったときは、準備をまだ確かめていないため。足りないかは、始める直前に、重なりと一緒に決める。
+async function passesConfig(
+  deps: StartNextDeps,
+  round: ConfigRound,
+  candidate: ReadyCandidate,
+  unthrottled: ReadonlySet<string>,
+): Promise<boolean> {
+  if (!(await hasConfig(deps, round, candidate, unthrottled))) return false;
+  if (candidateUsesDocker(deps, candidate)) await deps.docker.refresh();
+  return true;
+}
+
 // リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
 // 印のあるタスクのリポジトリは、最近取り込んだなら、取り込まずに、着手できないものとして答える。
 // ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
@@ -1886,8 +1908,12 @@ async function hasConfig(
   const flow = flowOf(candidate.kind);
   // 調査とレビューは、設定のファイルを求めない。あってもなくても、壊れていても着手する(`run-work-item-investigation.ts`、`run-work-item-review.ts`)。
   // 設定のファイルの印は、ほかの理由のものが残らないよう外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
+  // それでも読むのは、VM を使うかを、始める直前に、今の設定から決め直すためである。読めなくても、前に読んだ結果で進む。
   if (flow === "investigation" || flow === "review") {
     clearConfigBlock(deps, id);
+    await round.check(repository, {
+      throttle: hasBlockOf(deps.blocks, id, "extension"),
+    });
     return true;
   }
   const outcome = await round.check(repository, {
@@ -2123,14 +2149,21 @@ async function start(
   // 枠を使っている実行のせいで始められない作業は、着手待ちのタスクを止めない。
   const works = readyHumanWork(deps, memory, livePausedRuns(deps), settings);
   if (startableWork(works, "all").length > 0) return "resume";
-  // レビューは、同じ PR を直す作業が、重なりのせいで待っている間は、始めない。
-  // GitHub の確かめの間に、その作業が並んだかもしれないので、実行を足す直前に、もう一度確かめる。
-  if (
-    heldByBlockedWork(
-      candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
-      blockedPullRequests(works),
-    )
-  ) {
+  // 重なりを、実行を足す直前に、もう一度確かめる。候補を選んだ後に、次のことが変わりうるため。
+  // - GitHub の確かめの間に、同じ PR を直す作業が並んだ
+  // - 読み直した設定が、Docker を使うものに変わっていた。VM を使う準備も、足りないかもしれない
+  const wait = occupancyWaitOf({
+    candidate: candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
+    occupied: listOccupyingRuns(deps),
+    writeLimit: settings.parallelWrites,
+    dockerLimit: settings.parallelDockerRuns,
+    dockerProblem: deps.docker.problem(),
+    blockedPullRequests: blockedPullRequests(works),
+    dockerClaimed: dockerIsClaimed(works),
+  });
+  if (wait !== undefined) {
+    deps.blocks.setWait(candidate.id, wait);
+    memory.occupancyMarked.add(candidate.id);
     return "skipped";
   }
   const { item, attempt } = now;

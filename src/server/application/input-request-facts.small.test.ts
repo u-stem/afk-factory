@@ -441,7 +441,7 @@ describe("gatherFacts", () => {
 
     expect([
       flags?.some((flag) => flag.paths.includes("db/schema.sql")),
-      calls.includes(`readFile acme/blog ${BASE} .afk-factory/config.json`),
+      calls.includes(`readFile acme/blog ${BASE} .afktory/config.json`),
     ]).toEqual([true, true]);
   });
 

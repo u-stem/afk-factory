@@ -57,7 +57,7 @@
     - 追加するときに出す説明のテンプレートは、目的、受け入れ条件、手がかり、変えないことの節を持つ
     - コーディングエージェントへの指示に、共通して要る要素であるため
     - 検証のコマンドは、節にしない
-      - `.afk-factory/config.json` が持つため
+      - `.afktory/config.json` が持つため
     - コードの書き方の決まりも、節にしない
       - リポジトリの `CLAUDE.md` が持つため
     - テンプレートの本文と、整える処理の SSOT は、`src/shared/description-template.ts` である
@@ -447,7 +447,7 @@
     - 検証のコマンドの名前は、頼みに書かない
       - リポジトリごとに違うため
       - 置き場所だけを伝える
-      - 置き場所は、`.afk-factory/config.json` の `checks` か、リポジトリの案内である
+      - 置き場所は、`.afktory/config.json` の `checks` か、リポジトリの案内である
     - 修正の実行と直しの実行には、伝えない
       - 修正の実行が足すのは、次の直しだけのため
         - 頼まれた直し
@@ -874,7 +874,7 @@
 - ファクトリーが動かす git は、自動の保守を動かさない
   - 理由は `src/server/infrastructure/git/remote-auth.ts` の `FACTORY_GIT_CONFIG` の横にある
 - そのため、リポジトリの `pre-push` などのフックは、ファクトリーの push では動かない
-  - push の前に流れるのは、`.afk-factory/config.json` の検証のコマンドである
+  - push の前に流れるのは、`.afktory/config.json` の検証のコマンドである
 - origin と話す git は、複製の設定を読まない
   - エージェントが複製の設定を書き換えて、通信の行き先を変えられないようにするため
 - 複製が、ほかのリポジトリのオブジェクトを借りる設定（alternates）を持っていれば、fetch を断る
@@ -2053,7 +2053,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 - `.claude/agents/<名前>.md` のサブエージェント
 - `.mcp.json` の `mcpServers`
 - `.claude/settings.json` の `permissions.allow` と `permissions.deny`
-- `.afk-factory/methods/<名前>.md` の手法（下の「工程の手法」）
+- `.afktory/methods/<名前>.md` の手法（下の「工程の手法」）
 
 - 指示のファイルの名前は、大文字と小文字を区別せずに探す
   - 読んだコミットで追跡しているパスから、3つの名前のそれぞれに合うものを選ぶ
@@ -2207,10 +2207,11 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 - 置き場は、次のとおりである
   - 本体: `src/server/infrastructure/agent/factory-stage/methods/`
   - プロダクトの拡張: `methods/`
-  - リポジトリの拡張: `.afk-factory/methods/`
+  - リポジトリの拡張: `.afktory/methods/`
     - `.claude/skills/` には置かない
       - 人の手元のセッションにも、skill として現れるため
-    - `.afk-factory/` の変更は、注意が必要な変更として PR に出る
+    - `.afktory/` の変更は、注意が必要な変更として PR に出る
+    - ここに何もないときだけ、前の名前の `.afk-factory/methods/` を読む
 - 名前の一覧の SSOT は `src/server/domain/stage-methods.ts` の `METHOD_NAMES` である
   - 利用者向けの一覧は、[repositories.md](../reference/repositories.md) の「工程の手法」にある
   - 食い違うと、`tools/doc-check/stage-methods.medium.test.ts` が落ちる
@@ -2233,7 +2234,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - 本体は、サーバーを起動しない
   - プロダクトの拡張は、壊れている拡張とする（下の「読めない部品」）
   - リポジトリの拡張は、捨てて、理由を実行の記録の `skipped` に残す
-    - 次のときは、`.afk-factory/methods` を読めないので、フォルダごとに1行を残す
+    - 次のときは、`.afktory/methods` を読めないので、フォルダごとに1行を残す
       - 名前が、大文字と小文字だけ違う
       - リンク、サブモジュール、ファイルのどれかである
 - 「理由:」で始まるコメントは、どちらの拡張でも、本体と同じに除いてから使う
