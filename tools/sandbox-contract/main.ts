@@ -343,6 +343,8 @@ async function checkAll(): Promise<void> {
     async () => [stopped.ok, stopped.sandboxFailed],
     [false, true],
   );
+  // 途中で切れたコマンドの後始末が、止めた VM を起こし直すので、もう1度止める。
+  await check("stops again", () => sandbox.stop(name), { ok: true });
   const lost = await runCommandAt({ name: `${name}-none`, cwd: work }, "true");
   await check(
     "blames the sandbox for a command in one that is missing",
