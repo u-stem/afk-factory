@@ -1,11 +1,25 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import {
   COMMAND_LENGTH_LIMIT,
   COMMAND_PATTERN,
   hasShellSymbols,
 } from "@/server/domain/command-rules";
 
-/** リポジトリの設定のファイルの、リポジトリ直下からのパス。 */
-export const CONFIG_PATH = ".afk-factory/config.json";
+/** リポジトリに置く、ファクトリーの設定のフォルダ。設定のファイルと、手法のファイルを置く。 */
+export const CONFIG_DIR = `.${APP_NAME}`;
+
+/**
+ * 設定のフォルダの、前の名前。`CONFIG_DIR` に読むものがないときだけ読む。
+ *
+ * 登録したリポジトリがすべて新しい名前に変わったら、消してよい。
+ */
+export const FORMER_CONFIG_DIR = ".afk-factory";
+
+/** リポジトリの設定のファイルの、リポジトリ直下からのパス。画面と CLI の写しは `src/shared/config-path.ts` にある。 */
+export const CONFIG_PATH = `${CONFIG_DIR}/config.json`;
+
+/** 前の名前のフォルダにある、設定のファイルのパス。 */
+export const FORMER_CONFIG_PATH = `${FORMER_CONFIG_DIR}/config.json`;
 
 /**
  * `workflowChanges` の値。ワークフローなど CI のファイルの変更を、push の前に止めるかを決める。

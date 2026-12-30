@@ -218,7 +218,7 @@
 
 ### 初期設定
 
-- 意味: `.afk-factory/config.json` を足す、種別 `setup` のタスク
+- 意味: `.afktory/config.json` を足す、種別 `setup` のタスク
 - 定義: [pipeline.md](./factory/pipeline.md) の「初期設定の実行」
 
 ### 調査
@@ -572,7 +572,7 @@
 
 #### 設定のファイルの確かめ
 
-- 意味: `.afk-factory/config.json` の有無と形を確かめること
+- 意味: `.afktory/config.json` の有無と形を確かめること
 - 定義: [limits.md](./factory/limits.md) の「設定のファイルの確かめ方」
 
 ### アシスタント

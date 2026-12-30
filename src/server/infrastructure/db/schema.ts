@@ -204,7 +204,7 @@ export const runs = sqliteTable(
     // 要件か設計の工程が上限で失敗したときの、届いた上限(工程、金額か時間か、工程の上限か実行の上限か)の JSON 文字列。
     // ほかの失敗と、この列を足す前の失敗では NULL。上限の額は入れない。
     limitStop: text("limit_stop"),
-    // 最後の検証で通らなかった検証の名前(`.afk-factory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
+    // 最後の検証で通らなかった検証の名前(`.afktory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
     failedCheck: text("failed_check"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),

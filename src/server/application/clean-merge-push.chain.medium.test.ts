@@ -77,7 +77,7 @@ function movedHistory(): ReturnType<typeof diverge> {
   if (restored !== undefined) return restored;
   const history = diverge({
     base: [
-      put(".afk-factory/config.json", "config"),
+      put(".afktory/config.json", "config"),
       put("docs/guide/data.md", MANY_LINES),
     ],
     head: [put("docs/guide/data.md", EDITED)],

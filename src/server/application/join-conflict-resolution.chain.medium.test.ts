@@ -99,7 +99,7 @@ function conflicting(kind: Conflict): ReturnType<typeof diverge> {
     kind === "binary" ? [put("logo.bin", new Uint8Array([0, byte, 0]))] : [];
   const history = diverge({
     base: [
-      put(".afk-factory/config.json", "config"),
+      put(".afktory/config.json", "config"),
       put("a.txt", TEXT),
       ...image(1),
       ...(busy
