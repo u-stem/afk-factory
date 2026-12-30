@@ -95,7 +95,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
       info["CFBundleIdentifier"],
       info["CFBundleName"],
       info["LSUIElement"],
-    ]).toEqual(["afk-factory.notifier", "AFK Factory", true]);
+    ]).toEqual(["afktory.notifier", "afktory", true]);
   }, 60_000);
 
   test("asks for no permission but the one of the notification", async () => {
@@ -123,7 +123,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
     expect(infoOf(notifierPaths(home).app)["CFBundleIconFile"]).toBe("applet");
   }, 60_000);
 
-  test("puts the icon of AFK Factory in the resources", async () => {
+  test("puts the icon of afktory in the resources", async () => {
     const { host, home } = await setup();
     await buildNotifier(host);
 
@@ -167,9 +167,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
       notifierPaths(home).app,
     ]);
 
-    expect(result.stderr.toString()).toContain(
-      "Identifier=afk-factory.notifier",
-    );
+    expect(result.stderr.toString()).toContain("Identifier=afktory.notifier");
   }, 60_000);
 
   test("replaces an app that is already there and keeps it signed", async () => {
@@ -196,9 +194,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
     const { host, home } = await setup();
     await buildNotifier(host);
 
-    expect(await readdir(notifierPaths(home).folder)).toEqual([
-      "AFK Factory.app",
-    ]);
+    expect(await readdir(notifierPaths(home).folder)).toEqual(["afktory.app"]);
   }, 60_000);
 
   test("gives the build of the icon and the script of the checkout", async () => {
@@ -240,7 +236,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
       const { home } = await failing();
 
       expect(await readdir(notifierPaths(home).folder)).toEqual([
-        "AFK Factory.app",
+        "afktory.app",
       ]);
     }, 60_000);
   });
@@ -255,7 +251,7 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
       files: {
         ...host.files,
         rename: async (from, to) => {
-          if (to === app && from.endsWith("/AFK Factory.app")) {
+          if (to === app && from.endsWith("/afktory.app")) {
             throw new Error("denied");
           }
           await host.files.rename(from, to);
@@ -267,28 +263,28 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
     expect([
       await readFile(join(app, "Contents", "stale"), "utf8"),
       await readdir(folder),
-    ]).toEqual(["x", ["AFK Factory.app"]]);
+    ]).toEqual(["x", ["afktory.app"]]);
   }, 60_000);
 
   test("clears the folder that a stopped build left behind", async () => {
     const { host, home } = await setup();
     const { folder } = notifierPaths(home);
-    await mkdir(join(folder, ".build-1", "AFK Factory.app"), {
+    await mkdir(join(folder, ".build-1", "afktory.app"), {
       recursive: true,
     });
     await buildNotifier(host);
 
-    expect(await readdir(folder)).toEqual(["AFK Factory.app"]);
+    expect(await readdir(folder)).toEqual(["afktory.app"]);
   }, 60_000);
 
   test("opens the app with the arguments through the given open", async () => {
     const { host, home, opened } = await setup();
     await buildNotifier(host);
 
-    await launchNotifier(host, ["AFK Factory", "本文"], 5_000);
+    await launchNotifier(host, ["afktory", "本文"], 5_000);
 
     expect(await readFile(opened, "utf8")).toBe(
-      `-n -g ${notifierPaths(home).app} --args AFK Factory 本文\n`,
+      `-n -g ${notifierPaths(home).app} --args afktory 本文\n`,
     );
   }, 60_000);
 });
@@ -332,7 +328,7 @@ describe("the marker and the removal on real files", () => {
   test("removes the folders of stopped builds and keeps the other files", async () => {
     const { host, home } = await setup();
     const { folder } = notifierPaths(home);
-    await mkdir(join(folder, ".build-1", "AFK Factory.app"), {
+    await mkdir(join(folder, ".build-1", "afktory.app"), {
       recursive: true,
     });
     await writeFile(join(folder, "other"), "x");

@@ -2,10 +2,10 @@
 export type Segment = { readonly text: string };
 
 /** 文の走査の、見張りの行に当たるルールの ID。 */
-export const CANARY_RULE_ID = "afk-factory-canary";
+export const CANARY_RULE_ID = "factory-canary";
 
 // 見張りの行。ファクトリーのルールだけが当たる、決まった文字列。
-const CANARY = "afk-factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
+const CANARY = "factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
 
 // 1回の betterleaks に渡す入力(1つのファイル)の上限(UTF-8 のバイト数)。見張りの行と区切りも含める。
 // Betterleaks は、長い入力を途中で切り、境目をまたぐ値を見落とす。見張りの行は両方出るので、見張りでは気づけない。
@@ -26,7 +26,7 @@ export const CANARY_RULE = [
   "",
   "[[rules]]",
   `id = "${CANARY_RULE_ID}"`,
-  'description = "afk-factory canary line"',
+  'description = "canary line"',
   `regex = '''${CANARY}'''`,
   "",
 ].join("\n");

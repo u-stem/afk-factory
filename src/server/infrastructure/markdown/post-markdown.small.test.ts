@@ -18,7 +18,7 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 
 const NAMES: LocalNames = {
   folders: [
-    { path: "/Users/alice/data", placeholder: "AFK_FACTORY_DATA" },
+    { path: "/Users/alice/data", placeholder: "AFKTORY_DATA" },
     { path: "/Users/alice", placeholder: "~" },
   ],
   userName: "alice",
@@ -647,7 +647,7 @@ describe("preparePostText: open fences are closed", () => {
 describe("preparePostText: local folders", () => {
   test("a folder outside code is replaced", () => {
     expect(block("see /Users/alice/data/repos/x and /Users/alice/notes")).toBe(
-      "see AFK_FACTORY_DATA/repos/x and ~/notes",
+      "see AFKTORY_DATA/repos/x and ~/notes",
     );
   });
 

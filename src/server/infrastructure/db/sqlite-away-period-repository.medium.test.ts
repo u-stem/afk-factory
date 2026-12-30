@@ -33,7 +33,7 @@ let unreadable: string[] = [];
 
 beforeEach(() => {
   unreadable = [];
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-away-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-away-"));
   db = openDatabase(join(dir, "afk.db"));
 });
 

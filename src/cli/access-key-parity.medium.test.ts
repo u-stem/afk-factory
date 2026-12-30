@@ -22,7 +22,7 @@ describe("the place of the access key", () => {
     ["empty XDG_DATA_HOME", { XDG_DATA_HOME: "" }],
     [
       "a production server with its own data folder",
-      { NODE_ENV: "production", AFK_FACTORY_DATA_DIR: "/t/d" },
+      { NODE_ENV: "production", AFKTORY_DATA_DIR: "/t/d" },
     ],
   ])("agrees with the server (%s)", (_case, env) => {
     expect(accessKeyFile(env, HOME, 23500)).toBe(

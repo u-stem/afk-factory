@@ -2,6 +2,7 @@ import type {
   FetchedIssueImage,
   IssueImageFetcher,
 } from "@/server/application/ports/issue-image-fetcher";
+import { APP_NAME } from "@/server/domain/app-name";
 import {
   isAttachedImageUrl,
   isImageHostUrl,
@@ -71,7 +72,7 @@ export function createGithubImageFetcher(options: {
   // 転送なら、許した行き先を1回だけたどった答えを返す。許さない行き先なら undefined。
   const request = async (address: string): Promise<Response | undefined> => {
     const init: RequestInit = {
-      headers: { accept: "image/*", "user-agent": "afk-factory" },
+      headers: { accept: "image/*", "user-agent": APP_NAME },
       redirect: "manual",
       signal: AbortSignal.timeout(options.timeoutMs),
     };

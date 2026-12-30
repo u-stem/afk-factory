@@ -24,10 +24,10 @@ import {
   TOOLS_DIR,
 } from "@/cli/service/service.test-support";
 
-const LABEL = "afk-factory.server";
+const LABEL = "afktory.server";
 const TARGET = `gui/501/${LABEL}`;
 const UNIT = `${HOME}/Library/LaunchAgents/${LABEL}.plist`;
-const LOG = `${HOME}/Library/Logs/afk-factory/server.log`;
+const LOG = `${HOME}/Library/Logs/afktory/server.log`;
 const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 const NO_FLAGS: InstallFlags = {
   database: undefined,
@@ -115,9 +115,7 @@ describe("installService on a fresh machine", () => {
     const run = install();
     await run.result;
 
-    expect(run.memory.log).toContain(
-      `mkdir ${HOME}/Library/Logs/afk-factory 700`,
-    );
+    expect(run.memory.log).toContain(`mkdir ${HOME}/Library/Logs/afktory 700`);
   });
 
   test("checks, enables, bootstraps and checks again, in this order", async () => {
@@ -622,7 +620,7 @@ describe("installService when it is already installed", () => {
     const run = install({ texts: { [UNIT]: "not a plist" } });
     await run.result;
 
-    expect(run.memory.texts.get(UNIT)).toContain("afk-factory.server");
+    expect(run.memory.texts.get(UNIT)).toContain("afktory.server");
   });
 
   test("moves a large log aside before it starts the service", async () => {
@@ -888,7 +886,7 @@ describe("startService", () => {
     await run.result;
 
     expect(run.memory.log).toEqual([
-      "mkdir /Users/example/Library/Logs/afk-factory 700",
+      "mkdir /Users/example/Library/Logs/afktory 700",
       `rename ${LOG} ${LOG}.1`,
     ]);
   });
@@ -1157,7 +1155,7 @@ describe("restartService", () => {
     await run.result;
 
     expect(run.memory.log).toEqual([
-      "mkdir /Users/example/Library/Logs/afk-factory 700",
+      "mkdir /Users/example/Library/Logs/afktory 700",
       `rename ${LOG} ${LOG}.1`,
     ]);
   });
@@ -1197,7 +1195,7 @@ describe("serviceStatus", () => {
       update: null,
       definition: UNIT,
       log: LOG,
-      updateLog: `${HOME}/Library/Logs/afk-factory/update.log`,
+      updateLog: `${HOME}/Library/Logs/afktory/update.log`,
       problems: [],
     });
   });

@@ -29,7 +29,7 @@ const AT = Date.UTC(2026, 11, 25, 9, 0, 0);
 let dir: string;
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "afk-factory-stop-parity-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-stop-parity-")));
 });
 
 afterEach(() => {

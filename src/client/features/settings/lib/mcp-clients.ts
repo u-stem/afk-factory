@@ -1,7 +1,8 @@
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import { APP_NAME } from "@/shared/app-name";
 
 // MCP の入口に付ける名前。docs/reference/mcp.md の登録の例と揃える。
-const SERVER_NAME = "afk-factory";
+const SERVER_NAME = APP_NAME;
 
 /** 登録の形を出すエージェント。設定の画面の選択欄に、この順で並べる。 */
 export const MCP_CLIENT_IDS = [

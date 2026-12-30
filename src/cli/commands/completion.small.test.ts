@@ -42,11 +42,11 @@ describe("afktory completion", () => {
     ]);
   });
 
-  test("works when AFK_FACTORY_URL cannot be used", async () => {
+  test("works when AFKTORY_URL cannot be used", async () => {
     const result = await cli(
       ["completion", "zsh"],
       {},
-      { env: { AFK_FACTORY_URL: "http://example.com" } },
+      { env: { AFKTORY_URL: "http://example.com" } },
     );
 
     expect(result.code).toBe(0);

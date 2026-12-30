@@ -23,11 +23,16 @@ export type TendSandboxes = () => Promise<void>;
  *
  * - 実行の流れが動いているか、タスクが進行中: 触れない
  * - 一時停止か、入力待ち: 止める。続きが、同じ VM を使うため
- * - ほか(終わった、やり直した、削除した): 消して、控えも消す
+ * - ほか(終わった、やり直した、中止した、削除した): 消して、控えも消す
+ *
+ * 中止と削除は、元に戻せる間でも消す。1台が数 GB を使うためである。
+ * 作業のフォルダは残るので、元に戻した後は、新しい VM で続けられる。失うのは、会話の続きと、サービスのデータである。
  *
  * 見るのは、控えのある VM だけである。ほかの VM は、利用者か、別のサーバーのものかもしれないので、触れない。
  * VM ごとに順番(`turn`)を待ってから決める。待つ間に再開した実行の VM を、止めないためである。
  * 1つの失敗で、ほかの VM の片付けを止めない。失敗したものは、次の回にまた試す。
+ * 続く失敗は、初めの1回だけ記録する。見回りのたびに記録すると、1台の失敗だけで、内部エラーの急増に見えるため。
+ * 一覧を読めなければ、`sbx` を使えないので、その回は何もしない。
  *
  * @param deps VM の控え、VM を操作する ports、VM の名前ごとに仕事を1つずつ流す錠、実行とタスクの保存先、実行の流れ、失敗の記録先。
  *   VM を起こす側も、同じ錠を通すこと。
@@ -42,7 +47,7 @@ export function createTendSandboxes(deps: {
     readonly findById: (id: string) => Pick<WorkItem, "status"> | undefined;
   };
   readonly control: Pick<RunControl, "activeRunIds">;
-  /** `message` は、どの VM かを書いた英語の文。 */
+  /** `message` は、何に失敗したかを書いた英語の文。 */
   readonly onError: (message: string, error: unknown) => void;
 }): TendSandboxes {
   function fateOf(ownerId: string): "keep" | "stop" | "remove" {
@@ -67,20 +72,30 @@ export function createTendSandboxes(deps: {
     }
   }
 
+  // 前の回から失敗が続いているものの文。
+  const failing = new Set<string>();
+  async function attempt(
+    message: string,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await task();
+      failing.delete(message);
+    } catch (error) {
+      if (!failing.has(message)) deps.onError(message, error);
+      failing.add(message);
+    }
+  }
+
   async function tend(
     ownerId: string,
-    sandboxes: readonly SandboxInfo[] | undefined,
+    sandboxes: readonly SandboxInfo[],
   ): Promise<void> {
     const name = sandboxNameOf(ownerId);
     const fate = fateOf(ownerId);
     if (fate === "keep") return;
-    if (fate === "stop") {
-      // 一覧を読めなければ、動いているかもしれないので止める。
-      const running =
-        sandboxes === undefined ||
-        sandboxes.some((one) => one.name === name && one.running);
-      if (!running) return;
-    }
+    const running = sandboxes.some((one) => one.name === name && one.running);
+    if (fate === "stop" && !running) return;
     const outcome = await deps.sandbox[fate](name);
     if (!outcome.ok) throw new Error(`${outcome.reason} ${outcome.output}`);
     if (fate === "remove") deps.records.remove(ownerId);
@@ -89,13 +104,14 @@ export function createTendSandboxes(deps: {
   return async () => {
     const ownerIds = deps.records.list();
     if (ownerIds.length === 0) return;
-    const sandboxes = await deps.sandbox.list();
-    for (const ownerId of ownerIds) {
-      try {
-        await deps.turn(sandboxNameOf(ownerId), () => tend(ownerId, sandboxes));
-      } catch (error) {
-        deps.onError(`Failed to tend the sandbox of run ${ownerId}:`, error);
+    await attempt("Failed to tend the sandboxes:", async () => {
+      const sandboxes = await deps.sandbox.list();
+      if (sandboxes === undefined) throw new Error("could not list them");
+      for (const ownerId of ownerIds) {
+        await attempt(`Failed to tend the sandbox of run ${ownerId}:`, () =>
+          deps.turn(sandboxNameOf(ownerId), () => tend(ownerId, sandboxes)),
+        );
       }
-    }
+    });
   };
 }

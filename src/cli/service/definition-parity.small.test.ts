@@ -22,15 +22,12 @@ describe("locationsOf", () => {
     ["defaults", {}],
     ["absolute XDG_DATA_HOME", { XDG_DATA_HOME: "/Users/example/xdg" }],
     ["relative XDG_DATA_HOME", { XDG_DATA_HOME: "xdg" }],
-    [
-      "both locations",
-      { DATABASE_PATH: "/t/a.db", AFK_FACTORY_DATA_DIR: "/t/d" },
-    ],
+    ["both locations", { DATABASE_PATH: "/t/a.db", AFKTORY_DATA_DIR: "/t/d" }],
     [
       "relative locations",
-      { DATABASE_PATH: "data/a.db", AFK_FACTORY_DATA_DIR: "data" },
+      { DATABASE_PATH: "data/a.db", AFKTORY_DATA_DIR: "data" },
     ],
-    ["empty locations", { DATABASE_PATH: "", AFK_FACTORY_DATA_DIR: "" }],
+    ["empty locations", { DATABASE_PATH: "", AFKTORY_DATA_DIR: "" }],
   ])("agrees with the server on the database (%s)", (_case, extra) => {
     const environment = { NODE_ENV: "production", ...extra };
 
@@ -43,8 +40,8 @@ describe("locationsOf", () => {
     ["defaults", {}],
     ["absolute XDG_DATA_HOME", { XDG_DATA_HOME: "/Users/example/xdg" }],
     ["relative XDG_DATA_HOME", { XDG_DATA_HOME: "xdg" }],
-    ["a data folder", { AFK_FACTORY_DATA_DIR: "/t/d" }],
-    ["a relative data folder", { AFK_FACTORY_DATA_DIR: "data" }],
+    ["a data folder", { AFKTORY_DATA_DIR: "/t/d" }],
+    ["a relative data folder", { AFKTORY_DATA_DIR: "data" }],
   ])("agrees with the server on the data folder (%s)", (_case, extra) => {
     const environment = { NODE_ENV: "production", ...extra };
 
@@ -56,7 +53,7 @@ describe("locationsOf", () => {
   test.each([
     ["defaults", {}],
     ["absolute XDG_DATA_HOME", { XDG_DATA_HOME: "/Users/example/xdg" }],
-    ["a data folder", { AFK_FACTORY_DATA_DIR: "/t/d" }],
+    ["a data folder", { AFKTORY_DATA_DIR: "/t/d" }],
   ])("agrees with the server on the login folder (%s)", (_case, extra) => {
     const environment = { NODE_ENV: "production", ...extra };
 

@@ -31,7 +31,7 @@ let databasePath: string;
 let holder: LockHolderProcess | undefined;
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "afk-factory-reset-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-reset-")));
   repositoryRoot = join(dir, "repo");
   mkdirSync(join(repositoryRoot, "data"), { recursive: true });
   databasePath = join(repositoryRoot, "data", "dev.db");

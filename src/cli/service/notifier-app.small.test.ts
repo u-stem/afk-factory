@@ -27,7 +27,7 @@ import {
 
 const PATHS = notifierPaths(HOME);
 const WORK = `${PATHS.folder}/.build-4321`;
-const BUILT = `${WORK}/AFK Factory.app`;
+const BUILT = `${WORK}/afktory.app`;
 const PLIST = `${BUILT}/Contents/Info.plist`;
 const RESOURCES = `${BUILT}/Contents/Resources`;
 const MARKER_TEXT = (build: string) =>
@@ -69,9 +69,9 @@ function throwing(
 describe("notifierPaths", () => {
   test("puts the app and the marker in one folder under the home", () => {
     expect(notifierPaths("/Users/x")).toEqual({
-      folder: "/Users/x/Library/Application Support/afk-factory",
-      app: "/Users/x/Library/Application Support/afk-factory/AFK Factory.app",
-      marker: "/Users/x/Library/Application Support/afk-factory/notifier.json",
+      folder: "/Users/x/Library/Application Support/afktory",
+      app: "/Users/x/Library/Application Support/afktory/afktory.app",
+      marker: "/Users/x/Library/Application Support/afktory/notifier.json",
     });
   });
 });
@@ -135,8 +135,8 @@ describe("buildNotifier", () => {
     expect(sentences(fake)).toEqual([
       `/usr/bin/osacompile -o ${BUILT} ${WORK}/notifier.applescript`,
       `/usr/bin/plutil -convert json -o - ${PLIST}`,
-      `/usr/bin/plutil -replace CFBundleIdentifier -string afk-factory.notifier ${PLIST}`,
-      `/usr/bin/plutil -replace CFBundleName -string AFK Factory ${PLIST}`,
+      `/usr/bin/plutil -replace CFBundleIdentifier -string afktory.notifier ${PLIST}`,
+      `/usr/bin/plutil -replace CFBundleName -string afktory ${PLIST}`,
       `/usr/bin/plutil -replace LSUIElement -bool true ${PLIST}`,
       `/usr/bin/plutil -remove CFBundleIconName ${PLIST}`,
       `/usr/bin/plutil -remove NSAppleEventsUsageDescription ${PLIST}`,
@@ -262,7 +262,7 @@ describe("buildNotifier", () => {
     await buildNotifier(fake.host);
 
     expect(await fake.host.files.listDirectory(PATHS.folder)).toEqual([
-      "AFK Factory.app",
+      "afktory.app",
     ]);
   });
 
@@ -550,10 +550,10 @@ describe("launchNotifier", () => {
   test("opens a new instance of the app in the background with the arguments", async () => {
     const fake = fakeHost();
 
-    await launchNotifier(fake.host, ["AFK Factory", "本文"], 5_000);
+    await launchNotifier(fake.host, ["afktory", "本文"], 5_000);
 
     expect(sentences(fake)).toEqual([
-      `/usr/bin/open -n -g ${PATHS.app} --args AFK Factory 本文`,
+      `/usr/bin/open -n -g ${PATHS.app} --args afktory 本文`,
     ]);
   });
 

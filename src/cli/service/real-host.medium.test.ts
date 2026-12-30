@@ -111,7 +111,7 @@ describe("createServiceHost", () => {
     const { host, home } = await setup();
 
     expect(host.backend?.unitPath).toBe(
-      join(home, "Library", "LaunchAgents", "afk-factory.server.plist"),
+      join(home, "Library", "LaunchAgents", "afktory.server.plist"),
     );
   });
 
@@ -121,7 +121,7 @@ describe("createServiceHost", () => {
     await host.backend?.inspect();
 
     expect(await readFile(record, "utf8")).toBe(
-      "print gui/501/afk-factory.server\n",
+      "print gui/501/afktory.server\n",
     );
   });
 
@@ -156,7 +156,7 @@ describe("createServiceHost", () => {
 
     // 本物の `launchctl` は、動かさない。バックエンドを持つことだけを確かめる。
     expect(host.backend?.logPath).toBe(
-      join(home, "Library", "Logs", "afk-factory", "server.log"),
+      join(home, "Library", "Logs", "afktory", "server.log"),
     );
   });
 

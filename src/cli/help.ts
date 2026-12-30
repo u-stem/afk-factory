@@ -91,8 +91,8 @@ export function renderTopHelp(
     "  失敗は終了コード 1、使い方の誤りは 2 です",
     "  5 はサーバーに届かず何も変わっていないので、そのままやり直せます",
     url.valid
-      ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`
-      : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
+      ? `  接続先は ${url.text} です。AFKTORY_URL で変えられます`
+      : `  AFKTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
     "",
     hintText(
       style,

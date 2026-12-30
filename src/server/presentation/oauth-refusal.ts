@@ -1,3 +1,5 @@
+import { APP_NAME } from "@/server/domain/app-name";
+
 /**
  * OAuth を始めようとする MCP のクライアントへの答え。
  *
@@ -7,8 +9,7 @@
  * 確かめは、`oauth-refusal.medium.test.ts` にある。
  */
 
-const MESSAGE =
-  "afk-factory does not use OAuth. Register this server again with the header `Authorization: Bearer <access key>`; the MCP page of the settings screen shows the exact form.";
+const MESSAGE = `${APP_NAME} does not use OAuth. Register this server again with the header \`Authorization: Bearer <access key>\`; the MCP page of the settings screen shows the exact form.`;
 
 /** `Bun.serve` の `routes` に足すルート。画面の HTML の全部受けより前に置く。 */
 export const OAUTH_REFUSAL_ROUTES = {

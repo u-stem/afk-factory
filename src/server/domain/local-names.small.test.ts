@@ -30,7 +30,7 @@ describe("replaceLocalFolders", () => {
   test("replaces the data folder inside the home folder with its own name", () => {
     expect(
       replaceLocalFolders("at /Users/alice/Library/afk/runs/1/a.ts", names),
-    ).toBe("at AFK_FACTORY_DATA/runs/1/a.ts");
+    ).toBe("at AFKTORY_DATA/runs/1/a.ts");
   });
 
   test("replaces a path in another case", () => {
@@ -239,6 +239,6 @@ describe("localNamesOf", () => {
   test("rewrites a path inside the source folder to the source name, not to the home", () => {
     expect(
       replaceLocalFolders("see /Users/alice/src/afk-factory/a.ts", composed),
-    ).toBe("see AFK_FACTORY_SOURCE/a.ts");
+    ).toBe("see AFKTORY_SOURCE/a.ts");
   });
 });

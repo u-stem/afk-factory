@@ -11,9 +11,9 @@ import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-o
  *
  * @public
  */
-export const OPENER_PATH_VARIABLE = "AFK_FACTORY_OPENER_PATH";
+export const OPENER_PATH_VARIABLE = "AFKTORY_OPENER_PATH";
 
-/** `AFK_FACTORY_OPENER_PATH` が、絶対パスでないときに投げる。 */
+/** `AFKTORY_OPENER_PATH` が、絶対パスでないときに投げる。 */
 export class InvalidOpenerPathError extends Error {
   constructor(value: string) {
     super(
@@ -29,14 +29,14 @@ const MACOS_OPEN = "/usr/bin/open";
 /**
  * 既定のブラウザを開くコマンドを、環境と OS から決める。
  *
- * - `AFK_FACTORY_OPENER_PATH` があれば、そのコマンド
+ * - `AFKTORY_OPENER_PATH` があれば、そのコマンド
  * - 版を固定したサーバー(`bun preview` と e2e)は、利用者のブラウザを開かないので、開けない
  * - macOS は `/usr/bin/open`。ほかの OS では、開けない
  *
  * @param env 環境変数。空文字は、ないものとみなす。
  * @param platform OS の名前(`process.platform`)。
  * @returns コマンドの絶対パス。開けなければ undefined。
- * @throws {InvalidOpenerPathError} `AFK_FACTORY_OPENER_PATH` が絶対パスでないとき。
+ * @throws {InvalidOpenerPathError} `AFKTORY_OPENER_PATH` が絶対パスでないとき。
  */
 export function resolveOpenerCommand(
   env: Readonly<Record<string, string | undefined>>,

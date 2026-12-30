@@ -14,8 +14,8 @@ import {
   UNIT,
 } from "@/cli/service/service.test-support";
 
-const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
-const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
+const LOCK = `${HOME}/Library/Logs/afktory/service.lock`;
+const LOCK_DB = `${HOME}/Library/Logs/afktory/service.lock.db`;
 const RUNNING = { loaded: true, running: true } as const;
 const BOOTOUT_FAILS = {
   bootout: { code: 5, stdout: "", stderr: "Boot-out failed: 5" },
@@ -95,7 +95,7 @@ describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
     await run.result;
 
     expect(run.memory.lockLog.slice(0, 2)).toEqual([
-      `mkdir ${HOME}/Library/Logs/afk-factory 700`,
+      `mkdir ${HOME}/Library/Logs/afktory 700`,
       `lock ${LOCK_DB}`,
     ]);
   });

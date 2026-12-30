@@ -50,7 +50,7 @@ describe("afktory setup", () => {
         "      PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
         "      /Users/example/afk-factory/bin/afktory service install",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
-        "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+        "      afktory のアイコンに変えるには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
@@ -106,7 +106,7 @@ describe("afktory setup", () => {
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [済み]   サービス    動いています  http://127.0.0.1:23500",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
-        "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+        "      afktory のアイコンに変えるには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
@@ -160,7 +160,7 @@ describe("afktory setup", () => {
         "      入れるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
-        "      AFK Factory のアイコンに変えるには、次を実行してください。",
+        "      afktory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    サーバーが応答しないので、確認していません",
         "あと2件で準備ができます。",
@@ -208,7 +208,7 @@ describe("afktory setup", () => {
         [UNIT]: installedPlist({
           PATH: `/usr/local/bin:${TOOLS_DIR}`,
           DATABASE_PATH: "/Users/example/t/a.db",
-          AFK_FACTORY_DATA_DIR: "/Users/example/t",
+          AFKTORY_DATA_DIR: "/Users/example/t",
         }),
       },
       launchd: { loaded: true, running: true },
@@ -224,7 +224,7 @@ describe("afktory setup", () => {
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [済み]   サービス    動いています  http://127.0.0.1:23500",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
-        "      AFK Factory のアイコンに変えるには、次を実行してください。",
+        "      afktory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
@@ -293,7 +293,7 @@ describe("afktory setup", () => {
     const result = await cli(
       ["setup", "--check"],
       {},
-      { service: fake.host, env: { AFK_FACTORY_URL: "http://example.com" } },
+      { service: fake.host, env: { AFKTORY_URL: "http://example.com" } },
     );
 
     expect(result.code).toBe(1);
@@ -489,8 +489,8 @@ describe("afktory setup in a terminal", () => {
         "                PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
         "                /Users/example/afk-factory/bin/afktory service install",
         "  - 通知        スクリプトエディタのアイコンで出ます",
-        "                AFK Factory のアイコンに変えるには、ターミナルで、次を実行してく",
-        "                ださい。",
+        "                afktory のアイコンに変えるには、ターミナルで、次を実行してくださ",
+        "                い。",
         "                /Users/example/afk-factory/bin/afktory setup",
         "  - デバイス    使う準備をしていません",
         "                ほかの項目が整ったら、始めるかを聞きます。",
@@ -530,7 +530,7 @@ describe("afktory setup in a terminal", () => {
     const result = await runInTerminal(
       [],
       {},
-      { env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" } },
+      { env: { NO_COLOR: "1", AFKTORY_NO_MOTION: "1" } },
     );
 
     expect(result.stdout).toContain(
