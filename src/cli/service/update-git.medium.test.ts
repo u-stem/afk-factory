@@ -40,6 +40,8 @@ function env(home: string): Record<string, string> {
     HOME: home,
     // 標準エラーの文を、訳させない(`afktory update` が git に渡す環境と同じ)。
     LC_ALL: "C",
+    // 一時フォルダの上に、ほかのプロセスのリポジトリがあっても、「リポジトリでないフォルダ」を、そのリポジトリの中と見なさせない。
+    GIT_CEILING_DIRECTORIES: dirname(home),
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_AUTHOR_NAME: "Test",
