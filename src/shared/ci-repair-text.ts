@@ -207,8 +207,12 @@ function fixText(repair: CiRepair): string | null {
 }
 
 // 終わった失敗と、直している失敗の、原因の文。始めなかった理由は、もう当てはまらないので、言わない。
-function causeSentence({ cause }: CiRepair): string {
-  return cause === null ? "原因は調べていません。" : `${CAUSE_TEXTS[cause]}。`;
+// 流し直すのは、原因を調べた失敗だけである。流し直した記録があって原因がないのは、また失敗して原因を消したときなので、調べていない範囲を言う。
+function causeSentence({ cause, rerun }: CiRepair): string {
+  if (cause !== null) return `${CAUSE_TEXTS[cause]}。`;
+  return rerun
+    ? "また失敗した後の原因は調べていません。"
+    : "原因は調べていません。";
 }
 
 /**

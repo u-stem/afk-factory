@@ -181,7 +181,13 @@ describe("ciRepairNotice", () => {
       "a head that failed again after the rerun passed, and changed",
       { state: "superseded", reason: "review_pending", rerun: true },
       "CI が失敗した後に、PR の先頭が替わりました",
-      "原因は調べていません。ファクトリーが CI を一度再実行しました。",
+      "また失敗した後の原因は調べていません。ファクトリーが CI を一度再実行しました。",
+    ],
+    [
+      "a rerun that failed again, and passed before it was looked into",
+      { state: "recovered", reason: "auto_run_off", rerun: true },
+      "失敗した CI は、その後に通りました",
+      "また失敗した後の原因は調べていません。ファクトリーが CI を一度再実行しました。",
     ],
     [
       "a fix that goes on",
