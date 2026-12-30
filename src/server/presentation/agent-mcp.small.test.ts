@@ -675,6 +675,19 @@ describe("the session token", () => {
 });
 
 describe("the request guard", () => {
+  test("answers an agent in a sandbox", async () => {
+    const { github } = fakeGithub();
+
+    const response = await rpc(
+      github,
+      "tools/list",
+      {},
+      { ...JSON_RPC, Host: "localhost:23500" },
+    );
+
+    expect(response.status).toBe(200);
+  });
+
   test.each<[string, Record<string, string>, number]>([
     ["another host", { ...JSON_RPC, Host: "evil.example" }, 403],
     [

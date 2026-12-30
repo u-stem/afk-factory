@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,9 +15,11 @@ import { placeFakeCommand } from "@tools/test-support/fake-command.test-support"
 
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import type { ExpectedInit } from "@/server/domain/extension";
+import { ON_MAC } from "@/server/domain/run-place";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
 
 // 利用の枠を重ねるときの今の時刻。RATE_LIMIT の解除(Unix 秒 1_800_000_000)より前。
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -149,6 +152,7 @@ function fakeClaude(stream: string, after = ""): string {
 function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
   return {
     cwd: folder,
+    place: ON_MAC,
     prompt: "Implement #12",
     extensionDir: "/run/ext",
     audience: "work",
@@ -1834,5 +1838,119 @@ describe("createClaudeRunner reading audit", () => {
         unknown: 0,
       },
     });
+  });
+});
+
+describe("createClaudeRunner in a sandbox", () => {
+  const IN_SANDBOX = { kind: "sandbox", name: "afk-1" } as const;
+
+  // VM の代わりに、偽の sbx が、`folder` に置いた偽の claude を、この Mac で動かす。
+  function sandboxRunner(resultGraceMs?: number) {
+    return createClaudeRunner({
+      command: "/opt/mac/bin/claude",
+      ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
+      sandbox: { command: placeFakeSbx(folder, "afk-1"), env: {} },
+      clock: { now: () => NOW },
+      log: () => {},
+    });
+  }
+
+  test("completes with the output of the claude inside", async () => {
+    fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+
+    const outcome = await sandboxRunner().run(request({ place: IN_SANDBOX }));
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      sessionId: "session-1",
+      resultText: "Done.",
+    });
+  });
+
+  test("passes the same arguments as on the Mac", async () => {
+    await runner(fakeClaude(lines(INIT, SUCCESS))).run(request());
+    const onMac = writtenArgs();
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX }));
+
+    expect(writtenArgs()).toEqual(onMac);
+  });
+
+  // VM の中に、この Mac の場所はない。ログインは、`sbx` が Mac の側で付ける。
+  test("leaves out what points to this Mac", async () => {
+    fakeClaude(lines(INIT, SUCCESS));
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX }));
+
+    const names = Object.keys(writtenEnv());
+    expect(
+      ["HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"].filter((name) =>
+        names.includes(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test("hides the token that the sandbox makes up", async () => {
+    fakeClaude(lines(INIT, SUCCESS));
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX }));
+
+    expect(writtenEnv()["GH_TOKEN"]).toBe("");
+  });
+
+  test("keeps the rules that hold on the Mac too", async () => {
+    fakeClaude(lines(INIT, SUCCESS));
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX }));
+
+    expect(writtenEnv()).toMatchObject({
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+      CLAUDE_CODE_SHELL: "/bin/zsh",
+      CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
+      DISABLE_TELEMETRY: "1",
+      GIT_CONFIG_COUNT: "4",
+    });
+  });
+
+  test("sends the records of the calls back to the Mac", async () => {
+    fakeClaude(lines(INIT, SUCCESS));
+
+    await sandboxRunner().run(
+      request({
+        place: IN_SANDBOX,
+        telemetry: {
+          endpoint: "http://127.0.0.1:23500/agent-telemetry",
+          token: "launch-token-1",
+        },
+      }),
+    );
+
+    expect(writtenEnv()["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"]).toBe(
+      "http://host.docker.internal:23500/agent-telemetry",
+    );
+  });
+
+  test("stops the claude inside when the time is up", async () => {
+    fakeClaude(lines(INIT), "exec sleep 60");
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX, timeoutMs: 1000 }));
+
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  test("starts nothing when the sandboxes cannot be used", async () => {
+    const outcome = await runner(fakeClaude(lines(INIT, SUCCESS))).run(
+      request({ place: IN_SANDBOX }),
+    );
+
+    expect([outcome.kind, existsSync(join(folder, "args"))]).toEqual([
+      "error",
+      false,
+    ]);
   });
 });

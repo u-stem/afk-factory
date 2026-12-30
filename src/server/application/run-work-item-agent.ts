@@ -43,6 +43,7 @@ import {
 } from "@/server/domain/read-guard";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { LaunchToolSet, PreviousLaunch } from "@/server/domain/run-launch";
+import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
 import {
   launchLabelOfRole,
   type SecondarySessionRole,
@@ -260,6 +261,8 @@ function createAgentSession(
     readonly runId: string;
     readonly usage: SessionUsage;
     readonly cwd: string;
+    /** エージェントを動かす場所。セッションの記録はその場所にだけ残るので、途中で替えない。 */
+    readonly place: RunPlace;
     readonly extensions: WrittenExtensions;
     /** 指示の届け先。セッションのすべての起動に、同じものを渡す。 */
     readonly audience: InstructionAudience;
@@ -358,6 +361,7 @@ function createAgentSession(
         model: choice.model,
         effort: choice.effort,
         cwd: input.cwd,
+        place: input.place,
         extensionDir: extensions.dir,
         audience: input.audience,
         budgetUsd: usage.budgetLeft(),
@@ -578,6 +582,7 @@ function createAgentSession(
  * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、主のセッションのものだけである。
  * 読んだ場所の確かめは、実行の記録(`reads`)には、主のセッションのものだけを書く。役割を持つセッションの確かめは、`SecondarySessionOptions.onReadAudit` で、呼ぶ側に渡す。
  * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
+ * 役割を持つセッションは、主のセッションが VM の中でも、いつも Mac で動く。
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。起動に名前(`label`)を渡せば、それを使う。
  *
  * @param deps `createAgentSession` の `deps` と同じ。
@@ -631,6 +636,8 @@ export function createAgentSessions(
         launchLabel: launchLabelOfRole(role),
         // どの役割も、読む道具だけか、道具なしで動く。MCP サーバーも渡さない。
         audience: "read",
+        // コマンドを動かさないので、VM は要らない。VM のメモリも使わない。
+        place: ON_MAC,
         assumedWorkPurpose: null,
         sharing: null,
         onWorkCompleted: () => {},

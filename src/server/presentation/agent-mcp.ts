@@ -34,7 +34,7 @@ import {
   jsonRpcError,
   serveStatelessMcp,
 } from "@/server/presentation/mcp-transport";
-import { requestGuard } from "@/server/presentation/request-guard";
+import { agentRequestGuard } from "@/server/presentation/request-guard";
 
 /**
  * エージェントの入口が呼ぶユースケース。`main.ts` が組み立てて渡す。
@@ -374,7 +374,7 @@ export function createAgentMcp(
   const deadlineMs = options.deadlineMs ?? AGENT_MCP_REQUEST_DEADLINE_MS;
   const version = options.version ?? "unknown";
   const app = new Hono();
-  app.use(requestGuard);
+  app.use(agentRequestGuard);
   app.onError((error, c) => {
     logError(UNEXPECTED_ERROR, error);
     return c.json({ error: "Internal Server Error" }, 500);

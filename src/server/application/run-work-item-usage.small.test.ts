@@ -17,8 +17,10 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { RunPlace } from "@/server/domain/run-place";
 
 const NOW = new Date("2026-12-14T00:00:00.000Z");
+const PLACE: RunPlace = { kind: "sandbox", name: "afk-1" };
 
 const REVIEW_SESSION: RunSession = {
   runId: "run-1",
@@ -46,6 +48,7 @@ function setup(
     timeoutMs: number;
     env: Readonly<Record<string, string>> | undefined;
   }[] = [];
+  const places: RunPlace[] = [];
   const updates: RunChanges[] = [];
   const runSessions = createFakeRunSessions(options.sessions, (totals) =>
     updates.push(totals),
@@ -65,8 +68,9 @@ function setup(
       },
       runSessions,
       commands: {
-        run: async (_cwd, command, timeoutMs, _signal, env) => {
+        run: async (_cwd, command, timeoutMs, _signal, { place, env }) => {
           commandRuns.push({ command, timeoutMs, env });
+          places.push(place);
           return { ok: true, output: "" };
         },
       },
@@ -86,10 +90,11 @@ function setup(
         timeLimitMinutes: options.timeLimitMinutes ?? 60,
       },
       worktree: "/data/runs/run-1/worktree",
+      place: PLACE,
       stop: createRunControl().begin("run-1"),
     },
   );
-  return { usage, updates, runSessions, commandRuns };
+  return { usage, updates, runSessions, commandRuns, places };
 }
 
 // 投げた例外を取り出す。投げなければ、投げなかったことを知らせる値を返す。
@@ -108,6 +113,14 @@ const outcome = (totalCostUsd: number | null, durationMs: number) => ({
 });
 
 describe("createRunUsage of a command", () => {
+  test("runs a command at the place of the run", async () => {
+    const { usage, places } = setup();
+
+    await usage.runCommand("bun test");
+
+    expect(places).toEqual([PLACE]);
+  });
+
   test("gives a command the time left of the run", async () => {
     const { usage, commandRuns } = setup({ timeLimitMinutes: 60 });
 

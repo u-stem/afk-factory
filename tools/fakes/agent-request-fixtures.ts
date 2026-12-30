@@ -5,6 +5,7 @@
  */
 
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
+import { ON_MAC } from "@/server/domain/run-place";
 
 /**
  * 作業の起動の値を作る。省いた値は、道具と権限を持つ、ふつうの作業の起動になる。
@@ -17,6 +18,7 @@ export function agentRequest(
 ): AgentRequest {
   return {
     cwd: "/work",
+    place: ON_MAC,
     prompt: "do the work",
     extensionDir: "/ext",
     audience: "work",

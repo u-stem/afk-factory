@@ -1,11 +1,15 @@
 import { createMiddleware } from "hono/factory";
 
+import { HOST_IN_SANDBOX } from "@/server/domain/run-place";
 import { isImageUpload } from "@/server/presentation/body-limit";
 
 // ポートは比べない。`bun preview` と e2e が空いているポートでサーバーを起動するため。
 // `localhost` は受けない。`::1` にも解決されうるので、そちらで待ち受けるほかのものが、画面と同じオリジンになれる。
 // `localhost` で開いた画面は `127.0.0.1` へ移り、`afkctl` は置き換えてから送る。
 const LOOPBACK_HOST = /^127\.0\.0\.1(?::\d+)?$/;
+
+const PORT = /:\d+$/;
+const SANDBOX_HOSTS: readonly string[] = [HOST_IN_SANDBOX, "localhost"];
 
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
@@ -32,12 +36,12 @@ export function hasAcceptedContentType(request: Request): boolean {
 }
 
 /**
- * ブラウザを経由した攻撃から API を守る middleware。
+ * ブラウザを経由した攻撃から API を守る middleware を作る。
  *
  * ループバックだけで待ち受けていても、DNS rebinding や、別のサイトのページからの
  * 送信は届く。次の順に検査し、合わなければ本文を読まずに断る。
  *
- * 1. `Host` のホスト名が `127.0.0.1` でなければ 403
+ * 1. `Host` のホスト名が、受けるものでなければ 403
  * 2. `Origin` があり、`http://<Host>` と一致しなければ 403
  * 3. `Sec-Fetch-Site` があり、`same-origin` でなければ 403
  * 4. 本文を持つメソッド（POST、PUT、PATCH）で、`Content-Type` が `application/json` でなければ 415。
@@ -50,24 +54,43 @@ export function hasAcceptedContentType(request: Request): boolean {
  *
  * 前提として、API には状態を変える GET を作らない。
  * 古いブラウザは `Sec-Fetch-Site` を送らず、GET は `Origin` も付かないので、この middleware は GET を通す。
+ *
+ * @param accepts `Host` の値を受けるか。
  */
-export const requestGuard = createMiddleware(async (c, next) => {
-  const forbidden = () => c.json({ error: "Forbidden" }, 403);
+const guardOf = (accepts: (host: string) => boolean) =>
+  createMiddleware(async (c, next) => {
+    const forbidden = () => c.json({ error: "Forbidden" }, 403);
 
-  const host = c.req.header("Host");
-  if (host === undefined || !LOOPBACK_HOST.test(host)) {
-    return forbidden();
-  }
-  const origin = c.req.header("Origin");
-  if (origin !== undefined && origin !== `http://${host}`) {
-    return forbidden();
-  }
-  const site = c.req.header("Sec-Fetch-Site");
-  if (site !== undefined && site !== "same-origin") {
-    return forbidden();
-  }
-  if (!hasAcceptedContentType(c.req.raw)) {
-    return c.json({ error: "Unsupported Media Type" }, 415);
-  }
-  return next();
-});
+    const host = c.req.header("Host");
+    if (host === undefined || !accepts(host)) {
+      return forbidden();
+    }
+    const origin = c.req.header("Origin");
+    if (origin !== undefined && origin !== `http://${host}`) {
+      return forbidden();
+    }
+    const site = c.req.header("Sec-Fetch-Site");
+    if (site !== undefined && site !== "same-origin") {
+      return forbidden();
+    }
+    if (!hasAcceptedContentType(c.req.raw)) {
+      return c.json({ error: "Unsupported Media Type" }, 415);
+    }
+    return next();
+  });
+
+const isLoopback = (host: string) => LOOPBACK_HOST.test(host);
+
+/** 画面、CLI、MCP の入口の検査。`Host` は `127.0.0.1` だけを受ける。 */
+export const requestGuard = guardOf(isLoopback);
+
+/**
+ * 実行のエージェントが呼ぶ入口の検査。VM の中のエージェントの要求も受ける。
+ *
+ * VM の中から `HOST_IN_SANDBOX` へ送った要求は、送り方によって、`Host` がそのまま届くことも、`localhost` に書き換わることもある。
+ * sbx 0.57.0 では、Claude Code 2.1.358 の記録はそのまま、`curl` の要求は書き換わって届いた。
+ * 起動ごとの接続の値で守っている入口にだけ使う。画面の入口が `localhost` を受けない理由は、`LOOPBACK_HOST` にある。
+ */
+export const agentRequestGuard = guardOf(
+  (host) => isLoopback(host) || SANDBOX_HOSTS.includes(host.replace(PORT, "")),
+);

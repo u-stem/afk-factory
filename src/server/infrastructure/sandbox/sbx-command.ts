@@ -19,7 +19,6 @@ const CANDIDATES = ["/opt/homebrew/bin/sbx"] as const;
  * 版を固定したサーバー(`bun preview` と e2e)は、偽のコマンドを渡されなければ、入っていないものとする。
  * 利用者の VM を、見本の画面に出さず、触れもしないためである。
  *
- * @public
  * @param env 環境変数。空文字は、ないものとみなす。
  * @param exists ファイルがあるかを答える関数。
  * @returns コマンドの絶対パス。入っていなければ undefined。
@@ -53,7 +52,6 @@ export type SandboxTarget = {
  * 終了コードは、中のコマンドのものが、そのまま返る。125 だけは、`sbx` が流せなかったことを表す。
  * 包んだコマンドを止めても、中で始まったプロセスは残る。中まで止めるには、VM を止める。
  *
- * @public
  * @param target 流す VM と、その中の場所。
  * @param argv 実行するコマンドの、VM の中のパスか名前と、その引数。
  * @returns `sbx` を先頭にした、引数の並び。

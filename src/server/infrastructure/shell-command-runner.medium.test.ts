@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ON_MAC } from "@/server/domain/run-place";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -28,7 +36,30 @@ function runShell(
 ) {
   return createShellCommandRunner({
     env: { PATH: process.env.PATH ?? "", ...env },
-  }).run(folder, command, timeoutMs, new AbortController().signal);
+  }).run(folder, command, timeoutMs, new AbortController().signal, {
+    place: ON_MAC,
+  });
+}
+
+// VM の代わりに、偽の sbx が、この Mac で動かす。
+function runInSandbox(
+  command: string,
+  options: { timeoutMs?: number; env?: Record<string, string> } = {},
+) {
+  return createShellCommandRunner({
+    env: { ON_MAC: "1" },
+    sandbox: {
+      command: placeFakeSbx(folder, "afk-1"),
+      env: {},
+      commandEnv: { IN_SANDBOX: "1" },
+    },
+  }).run(
+    folder,
+    command,
+    options.timeoutMs ?? TIMEOUT_MS,
+    new AbortController().signal,
+    { place: { kind: "sandbox", name: "afk-1" }, env: options.env ?? {} },
+  );
 }
 
 // 番号のプロセスが、少しの間に消えるか。止める合図を送ってから、消えるまでに間がある。
@@ -115,7 +146,7 @@ describe("createShellCommandRunner", () => {
       `printf '%s|%s' "$BASE" "$EXTRA"`,
       TIMEOUT_MS,
       new AbortController().signal,
-      { EXTRA: "2" },
+      { place: ON_MAC, env: { EXTRA: "2" } },
     );
 
     expect(result.output).toBe("1|2");
@@ -127,6 +158,7 @@ describe("createShellCommandRunner", () => {
       "true",
       TIMEOUT_MS,
       new AbortController().signal,
+      { place: ON_MAC },
     );
 
     expect([result.ok, result.timedOut]).toEqual([false, undefined]);
@@ -146,6 +178,7 @@ describe("createShellCommandRunner", () => {
       // 時間切れでも子は消える。合図で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
       aborts ? 60_000 : SHORT_TIMEOUT_MS,
       controller.signal,
+      { place: ON_MAC },
     );
     // 子の番号が書かれるまで待ってから、止める。
     let pid = Number.NaN;
@@ -173,6 +206,7 @@ describe("createShellCommandRunner", () => {
       "exec sleep 5",
       10_000,
       new AbortController().signal,
+      { place: ON_MAC },
     );
     registry.stopAll();
 
@@ -183,10 +217,80 @@ describe("createShellCommandRunner", () => {
     const controller = new AbortController();
     const pending = createShellCommandRunner({
       env: { PATH: process.env.PATH ?? "" },
-    }).run(folder, "exec sleep 5", 10_000, controller.signal);
+    }).run(folder, "exec sleep 5", 10_000, controller.signal, {
+      place: ON_MAC,
+    });
 
     controller.abort();
 
     expect(await pending).toEqual({ ok: false, output: "command was stopped" });
+  });
+});
+
+describe("createShellCommandRunner in a sandbox", () => {
+  test("runs the command in the sandbox of the run", async () => {
+    await runInSandbox("true");
+
+    expect(readFileSync(join(folder, "sbx-calls"), "utf8")).toContain(
+      " afk-1 ",
+    );
+  });
+
+  test("reports the output and the failure of the command", async () => {
+    expect(await runInSandbox("echo broken; exit 2")).toEqual({
+      ok: false,
+      output: "broken\n",
+    });
+  });
+
+  test("gives the command the environment for sandboxes only", async () => {
+    const command = `printf '%s|%s' "$IN_SANDBOX" "\${ON_MAC-unset}"`;
+
+    expect((await runInSandbox(command)).output).toBe("1|unset");
+  });
+
+  test("adds the environment of the call", async () => {
+    const result = await runInSandbox('echo "$EXTRA"', {
+      env: { EXTRA: "one" },
+    });
+
+    expect(result.output).toBe("one\n");
+  });
+
+  test("stops the command inside when the time is up", async () => {
+    const pidFile = join(folder, "inside");
+
+    await runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, {
+      timeoutMs: SHORT_TIMEOUT_MS,
+    });
+
+    expect(await isGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
+  });
+
+  test("removes the file with the environment", async () => {
+    await runInSandbox("true");
+
+    const envFile = / --env-file (\S+) /.exec(
+      readFileSync(join(folder, "sbx-calls"), "utf8"),
+    )?.[1];
+    expect(existsSync(envFile ?? folder)).toBe(false);
+  });
+
+  // 黙って Mac で動かすと、閉じ込めたはずの作業が、外で動くため。
+  test("runs nothing when the sandboxes cannot be used", async () => {
+    const result = await createShellCommandRunner({
+      env: { PATH: "/usr/bin:/bin" },
+    }).run(
+      folder,
+      `touch "${folder}/ran"`,
+      TIMEOUT_MS,
+      new AbortController().signal,
+      { place: { kind: "sandbox", name: "afk-1" } },
+    );
+
+    expect([result.ok, existsSync(join(folder, "ran"))]).toEqual([
+      false,
+      false,
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import type {
   ExpectedInit,
   InstructionAudience,
 } from "@/server/domain/extension";
+import type { RunPlace } from "@/server/domain/run-place";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
@@ -49,6 +50,12 @@ export type AgentTelemetryTarget = {
 export type AgentRequest = {
   /** エージェントが作業するフォルダの絶対パス。 */
   readonly cwd: string;
+  /**
+   * 動かす場所。
+   *
+   * セッションの記録は、動かした場所にだけ残る。続ける起動には、前と同じ場所を渡す。
+   */
+  readonly place: RunPlace;
   readonly prompt: string;
   /** 拡張を書いたフォルダ(`<runDir>/ext`)の絶対パス。 */
   readonly extensionDir: string;

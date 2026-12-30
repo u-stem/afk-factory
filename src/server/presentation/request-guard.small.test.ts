@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { Hono } from "hono";
 
-import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  agentRequestGuard,
+  requestGuard,
+} from "@/server/presentation/request-guard";
 
 const HOST = "127.0.0.1:3000";
 
@@ -41,6 +44,7 @@ describe("requestGuard", () => {
     // `localhost` は `::1` にも解決され、そちらで待ち受けるほかのものが、同じオリジンになる。
     ["localhost", { Host: "localhost:3000" }],
     ["localhost without a port", { Host: "localhost" }],
+    ["the Mac as a sandbox names it", { Host: "host.docker.internal:3000" }],
     [
       "host that starts with the loopback address",
       { Host: "127.0.0.1.evil.test" },
@@ -153,5 +157,34 @@ describe("requestGuard", () => {
     });
 
     expect(status).toBe(200);
+  });
+});
+
+describe("agentRequestGuard", () => {
+  const statusFor = async (headers: Record<string, string>) => {
+    const app = new Hono()
+      .use(agentRequestGuard)
+      .all("*", (c) => c.text("passed"));
+    return (await app.request("/agent-telemetry", { headers })).status;
+  };
+
+  // VM の中からの要求は、送り方によって、`Host` が書き換わることがある。
+  test.each([HOST, "localhost:3000", "localhost", "host.docker.internal:3000"])(
+    "passes an agent that calls %s",
+    async (host) => {
+      expect(await statusFor({ Host: host })).toBe(200);
+    },
+  );
+
+  test.each<[string, Record<string, string>]>([
+    ["another host", { Host: "evil.test" }],
+    ["a host that starts with localhost", { Host: "localhost.evil.test" }],
+    [
+      "a host that ends with the name of the Mac",
+      { Host: "evil-host.docker.internal" },
+    ],
+    ["another origin", { Host: "localhost:3000", Origin: "http://evil.test" }],
+  ])("rejects %s", async (_case, headers) => {
+    expect(await statusFor(headers)).toBe(403);
   });
 });

@@ -65,6 +65,34 @@ export function agentEnv(options: {
   return childEnv(options.env, {
     ...(path === undefined ? {} : { PATH: withoutMiseInstalls(path) }),
     CLAUDE_CONFIG_DIR: options.loginDir,
+    GH_CONFIG_DIR: options.emptyGhConfig,
+    ...placeIndependentEnv(options),
+  });
+}
+
+/**
+ * VM の中で動かすコマンドとエージェントに渡す環境変数を組み立てる。
+ *
+ * `agentEnv` のうち、この Mac の場所を指すもの(`PATH`、ログインのフォルダ、gh の設定のフォルダ)を除いたものである。
+ * Claude のログインは、`sbx` が Mac の側で付ける。gh のログインは、VM の中にない。
+ * `GH_TOKEN` は、`sbx` が偽の値を入れるので、空で上書きする。gh が、偽の値で GitHub に尋ねるのを防ぐためである。
+ *
+ * @param options `agentEnv` と同じ。
+ * @returns VM の環境に足す環境変数のすべて。
+ */
+export function sandboxedAgentEnv(options: {
+  readonly runsDir: string;
+  readonly disableGitHooks: boolean;
+}): Record<string, string> {
+  return { ...placeIndependentEnv(options), GH_TOKEN: "" };
+}
+
+// 動かす場所によらず、同じ値を渡すもの。1つずつの理由は、`agentEnv` にある。
+function placeIndependentEnv(options: {
+  readonly runsDir: string;
+  readonly disableGitHooks: boolean;
+}): Record<string, string> {
+  return {
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
@@ -72,7 +100,6 @@ export function agentEnv(options: {
     BASH_DEFAULT_TIMEOUT_MS: String(BASH_DEFAULT_TIMEOUT_MS),
     BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS),
     GIT_TERMINAL_PROMPT: "0",
-    GH_CONFIG_DIR: options.emptyGhConfig,
     GIT_CONFIG_COUNT: options.disableGitHooks ? "4" : "1",
     GIT_CONFIG_KEY_0: "credential.helper",
     GIT_CONFIG_VALUE_0: "",
@@ -87,7 +114,7 @@ export function agentEnv(options: {
         }
       : {}),
     MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
-  });
+  };
 }
 
 /**

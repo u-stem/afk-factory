@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { HOST_IN_SANDBOX } from "@/server/domain/run-place";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import {
@@ -17,6 +18,7 @@ import {
   sandboxExecArgv,
 } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // `sbx` は、つながらない VM を30秒で止める。それより長く待つ。
 const IDLE_MS = 40_000;
@@ -45,7 +47,7 @@ const answering = () =>
   Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () => new Response("ok"),
+    fetch: (request) => new Response(request.headers.get("Host")),
   });
 const open = answering();
 const closed = answering();
@@ -103,7 +105,7 @@ async function check(
 
 // 閉じているはずの先に、どれも届かないか。
 async function checkClosed(when: string): Promise<void> {
-  const host = "http://host.docker.internal";
+  const host = `http://${HOST_IN_SANDBOX}`;
   const places = [
     ["another port of the Mac", `${host}:${closed.port}/`],
     ["the web port of the Mac", `${host}/`],
@@ -171,7 +173,7 @@ async function checkAll(): Promise<void> {
       ) >= 35,
     true,
   );
-  const host = "http://host.docker.internal";
+  const host = `http://${HOST_IN_SANDBOX}`;
   await check(
     "reaches the web",
     () => statusOf("https://www.iana.org/"),
@@ -195,6 +197,46 @@ async function checkAll(): Promise<void> {
       await outputOf("docker ps --format '{{.Names}}'"),
     ],
     [true, "kept"],
+  );
+
+  const commands = createShellCommandRunner({
+    env: {},
+    registry,
+    sandbox: {
+      command: command ?? "",
+      env: process.env,
+      commandEnv: { GH_TOKEN: "", GREETING: "a=b c" },
+    },
+  });
+  const runCommand = (script: string, timeoutMs = COMMAND_TIMEOUT_MS) =>
+    commands.run(work, script, timeoutMs, new AbortController().signal, {
+      place: { kind: "sandbox", name },
+    });
+  await check(
+    "runs a command of the repository with its environment",
+    () => runCommand('pwd; echo "[$GH_TOKEN] $GREETING"; exit 3'),
+    { ok: false, output: `${work}\n[] a=b c\n` },
+  );
+  await check(
+    "brings a call to the factory with a Host that it accepts",
+    async () => {
+      const url = `http://${HOST_IN_SANDBOX}:${open.port}/`;
+      const { output } = await runCommand(`curl -s ${url}`);
+      return [`localhost:${open.port}`, new URL(url).host].includes(output);
+    },
+    true,
+  );
+  await check(
+    "stops a command that takes too long, but not the containers",
+    async () => {
+      const { timedOut } = await runCommand("sleep 987", 2000);
+      return [
+        timedOut,
+        await outputOf("pgrep -xa sleep | grep -c 987"),
+        await outputOf("docker ps --format '{{.Names}}'"),
+      ];
+    },
+    [true, "0", "kept"],
   );
 
   const checking = inside("sleep 600");

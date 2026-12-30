@@ -260,7 +260,10 @@ import {
 } from "@/server/infrastructure/afkctl/release-watch-config";
 import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
 import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
-import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import {
+  agentEnv,
+  sandboxedAgentEnv,
+} from "@/server/infrastructure/agent/agent-env";
 import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
@@ -449,6 +452,7 @@ import {
 } from "@/server/infrastructure/review-report";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
+import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
@@ -1375,16 +1379,27 @@ const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   github: githubRepositories,
 });
+// VM の中へ入る口。`sbx` が入っていなければ undefined で、VM の中では何も動かせない。
+const sbxCommand = resolveSbxCommand(process.env, existsSync);
+const sandboxEntry =
+  sbxCommand === undefined
+    ? undefined
+    : { command: sbxCommand, env: process.env };
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
+  sandbox: sandboxEntry && {
+    ...sandboxEntry,
+    commandEnv: sandboxedAgentEnv({ ...agentDirs, disableGitHooks: false }),
+  },
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
 const agentRunner = createClaudeRunner({
   command: "claude",
   ...agentDirs,
   registry,
+  sandbox: sandboxEntry,
   clock: systemClock,
   log: logLine,
 });

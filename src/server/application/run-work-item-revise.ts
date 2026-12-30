@@ -128,6 +128,7 @@ import { carriedOver } from "@/server/domain/pr-claim-check";
 import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 import { changedTestFiles } from "@/server/domain/review-flags";
 import { type RunLimit, workTreeOwnerId } from "@/server/domain/run";
+import { ON_MAC } from "@/server/domain/run-place";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
@@ -699,6 +700,7 @@ export async function prepareRevision<Opened>(
     run,
     settings: flow.settings,
     worktree: workTreePath(deps.dirs, workTreeOwnerId(run)),
+    place: ON_MAC,
     stop,
   });
   const prepareOn = async (chosen: PreparedMerge | undefined) => {

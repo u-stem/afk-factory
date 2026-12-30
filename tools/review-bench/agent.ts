@@ -10,6 +10,7 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
 import { mergeExtensions } from "@/server/domain/extension";
+import { ON_MAC } from "@/server/domain/run-place";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import {
   createExtensionStore,
@@ -93,6 +94,8 @@ export async function launch(
   }
   return agent.runner.run({
     ...request,
+    // 本番も、PR 前のレビューは Mac で動かす。
+    place: ON_MAC,
     extensionDir: agent.extensions.dir,
     // 測るのは PR 前のレビューなので、本番の役割を持つセッションと同じ届け先にする。
     audience: "read",

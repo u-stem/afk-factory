@@ -13,7 +13,7 @@ import {
   type LogEntryError,
   writeEntryError,
 } from "@/server/presentation/entry-error";
-import { requestGuard } from "@/server/presentation/request-guard";
+import { agentRequestGuard } from "@/server/presentation/request-guard";
 
 // OTLP/HTTP の JSON(`ExportLogsServiceRequest`)のうち、読む部分だけの形。
 // 知らない鍵は読み飛ばす。空の配列は、JSON では省かれることがあるので、省いてよい。
@@ -151,7 +151,7 @@ export function createAgentTelemetry(
   logError: LogEntryError = writeEntryError,
 ) {
   const app = new Hono();
-  app.use(requestGuard);
+  app.use(agentRequestGuard);
   app.onError((error, c) => {
     // 本文と、例外のメッセージは、返さない。ログには、例外だけを出す。
     logError("Unexpected error in the agent telemetry entry:", error);

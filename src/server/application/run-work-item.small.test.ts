@@ -986,7 +986,7 @@ function setUp(options: Options = {}) {
       },
     },
     commands: {
-      run: async (_cwd, command, timeoutMs, _signal, env) => {
+      run: async (_cwd, command, timeoutMs, _signal, { env }) => {
         commands.push(command);
         stopAt("command");
         commandTimeouts.push(timeoutMs);

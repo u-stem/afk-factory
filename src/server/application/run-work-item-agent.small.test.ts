@@ -26,9 +26,11 @@ import type { RunImages } from "@/server/application/run-work-item-image-prompts
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { RunPlace } from "@/server/domain/run-place";
 import { launchPurposeOfRole } from "@/server/domain/run-session";
 
 const NOW = new Date("2026-12-14T00:00:00.000Z");
+const PLACE: RunPlace = { kind: "sandbox", name: "afk-1" };
 
 // 失敗した約束の理由を取り出す。成功したら、失敗として知らせる。
 async function caught(promise: Promise<unknown>): Promise<unknown> {
@@ -190,7 +192,13 @@ function scenario(
         runSessions,
         clock: { now: () => NOW },
       },
-      { run, settings, worktree: "/data/runs/run-1/worktree", stop },
+      {
+        run,
+        settings,
+        worktree: "/data/runs/run-1/worktree",
+        place: PLACE,
+        stop,
+      },
     );
     const sessions = createAgentSessions(
       {
@@ -214,6 +222,7 @@ function scenario(
         usage,
         settings,
         cwd: "/data/runs/run-1/worktree",
+        place: PLACE,
         extensions: {
           dir: "/data/runs/run-1/ext",
           expected: {

@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type {
@@ -24,6 +25,7 @@ import {
   SETTINGS_READ_GUARD_FILE,
   supportsReadGuard,
 } from "@/server/domain/read-guard";
+import { urlFromSandbox } from "@/server/domain/run-place";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
   AGENT_CACHE_ENV,
@@ -31,6 +33,7 @@ import {
   agentEnv,
   agentShellEnv,
   agentTelemetryEnv,
+  sandboxedAgentEnv,
 } from "@/server/infrastructure/agent/agent-env";
 import { createGuardedCallWatcher } from "@/server/infrastructure/agent/guarded-calls";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
@@ -48,6 +51,10 @@ import { forEachLine } from "@/server/infrastructure/process/for-each-line";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
+import {
+  enterSandbox,
+  type SandboxEntry,
+} from "@/server/infrastructure/sandbox/sandbox-process";
 
 type RunnerOptions = {
   readonly command: string;
@@ -58,6 +65,8 @@ type RunnerOptions = {
   /** 利用の枠を重ねるときに、解けた枠を見分ける今の時刻を決める。利用の上限の知らせを受け取った時刻(`RateLimitInfo.observedAt`)も、この時計で決める。 */
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
+  /** VM の中へ入る口。なければ、VM の中では起動できない。 */
+  readonly sandbox?: SandboxEntry | undefined;
   readonly resultGraceMs?: number;
   /** ファクトリーの記録に残す受け口。知らない種類の出力の行の、種類の名前を残す。 */
   readonly log: (message: string) => void;
@@ -184,35 +193,93 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
   ];
 }
 
-// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
-// 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
-// サーバーより低い優先度で起動する(`lowPriorityArgv`)。
-// `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
-function spawnClaude(options: RunnerOptions, request: AgentRequest) {
-  // シェルを切り離す変数、キャッシュの保存の長さを決める変数、Anthropic への報告を止める変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
-  // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
-  const env = {
-    ...agentEnv({ ...options, disableGitHooks: true }),
+/** 起動する claude。`inside` は、VM の中で動かすときだけ持つ。 */
+type Launch = {
+  readonly argv: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  readonly cwd: string;
+  readonly inside?: ReturnType<typeof enterSandbox>;
+};
+
+// claude の起動にだけ足す環境変数。動かす場所によらず、同じにする。道具を渡さない起動にも足す。使われないだけで、害はないため。
+// シェルを切り離す変数、キャッシュの保存の長さを決める変数、Anthropic への報告を止める変数である。
+// 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
+function launchEnv(
+  request: AgentRequest,
+  telemetry: AgentRequest["telemetry"],
+): Record<string, string> {
+  return {
     ...agentShellEnv(request.extensionDir),
     ...AGENT_CACHE_ENV,
     ...AGENT_REPORTS_OFF_ENV,
-    ...(request.telemetry === null ? {} : agentTelemetryEnv(request.telemetry)),
+    ...(telemetry === null ? {} : agentTelemetryEnv(telemetry)),
   };
-  const command = Bun.which(options.command, {
-    PATH: env.PATH ?? "",
-    cwd: request.cwd,
-  });
+}
+
+// サーバーより低い優先度で起動する(`lowPriorityArgv`)。
+// `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
+function launchOnMac(
+  options: RunnerOptions,
+  request: AgentRequest,
+): Launch | undefined {
+  const env = {
+    ...agentEnv({ ...options, disableGitHooks: true }),
+    ...launchEnv(request, request.telemetry),
+  };
+  const { cwd } = request;
+  const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
   if (command === null) return undefined;
+  return { argv: lowPriorityArgv(claudeArgs(command, request)), env, cwd };
+}
+
+// VM の中の claude は、VM の `PATH` から探す。Mac の claude のパス(`options.command`)は、VM の中にない。
+function launchInSandbox(
+  options: RunnerOptions,
+  request: AgentRequest,
+  name: string,
+): Launch | undefined {
+  if (options.sandbox === undefined) return undefined;
+  const { telemetry } = request;
+  const env = {
+    ...sandboxedAgentEnv({ ...options, disableGitHooks: true }),
+    ...launchEnv(
+      request,
+      telemetry === null
+        ? null
+        : { ...telemetry, endpoint: urlFromSandbox(telemetry.endpoint) },
+    ),
+  };
+  const inside = enterSandbox(
+    options.sandbox,
+    { name, cwd: request.cwd, env },
+    claudeArgs("claude", request),
+  );
+  return { argv: inside.argv, env: inside.env, cwd: tmpdir(), inside };
+}
+
+// 起動した claude と、VM の中を止める口を返す。起動できなければ undefined。
+// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
+// 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
+function startClaude(options: RunnerOptions, request: AgentRequest) {
+  const { place } = request;
+  const launch =
+    place.kind === "sandbox"
+      ? launchInSandbox(options, request, place.name)
+      : launchOnMac(options, request);
+  if (launch === undefined) return undefined;
+  const { argv, env, cwd, inside } = launch;
   try {
-    return Bun.spawn(lowPriorityArgv(claudeArgs(command, request)), {
-      cwd: request.cwd,
+    const child = Bun.spawn([...argv], {
+      cwd,
       detached: true,
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env,
+      env: { ...env },
     });
+    return { child, inside };
   } catch {
+    inside?.dispose();
     return undefined;
   }
 }
@@ -263,6 +330,7 @@ type Ending =
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
+ * VM の中の起動は、途中で止めたときに、VM の中のプロセスも止めてから返す。続きの起動と、重ならないようにするため。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -271,6 +339,7 @@ type Ending =
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
  *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
+ *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `error` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
  */
@@ -292,8 +361,8 @@ async function runClaude(
       `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
     );
   }
-  const child = spawnClaude(options, request);
-  if (child === undefined) {
+  const started = startClaude(options, request);
+  if (started === undefined) {
     return {
       kind: "error",
       sessionId: null,
@@ -304,6 +373,7 @@ async function runClaude(
     };
   }
 
+  const { child, inside } = started;
   const expected = expectedFor(request);
   const seen: Observed = {
     sessionId: null,
@@ -335,9 +405,11 @@ async function runClaude(
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
+  let stopping: Promise<void> | undefined;
   const interrupt = (ending: Ending) => {
     closed = true;
     killProcessGroup(child.pid);
+    stopping ??= inside?.stop();
     resolve(ending);
   };
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -408,12 +480,14 @@ async function runClaude(
 
   try {
     const ending = await Promise.race([exited, interrupted]);
+    await stopping;
     const outcome = toOutcome(ending, seen, request.timeoutMs, elapsed());
     return audit === undefined
       ? outcome
       : { ...outcome, readAudit: audit.result() };
   } finally {
     closed = true;
+    inside?.dispose();
     clearTimeout(timer);
     clearTimeout(grace);
     untrack?.();
