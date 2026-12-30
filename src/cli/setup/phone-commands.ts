@@ -1,5 +1,3 @@
-import { shellWord } from "@/cli/lib/shell";
-
 /** この手順が動かすコマンドを持つ、Tailscale の様子。 */
 export type CommandKind =
   "missing" | "not_running" | "signed_out" | "not_served";
@@ -54,15 +52,4 @@ export function phoneCommands(
     case "not_served":
       return [["sudo", tailscale, "serve", "--bg", `unix:${socket}`]];
   }
-}
-
-/**
- * コマンドを、利用者に見せる1行にする。シェルに貼っても、同じことが起きる。
- *
- * @param commands `phoneCommands` の答え。
- */
-export function commandText(commands: readonly (readonly string[])[]): string {
-  return commands
-    .map((command) => command.map(shellWord).join(" "))
-    .join(" && ");
 }

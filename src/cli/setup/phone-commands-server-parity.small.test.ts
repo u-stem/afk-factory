@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { commandText } from "@/cli/setup/guide";
 import {
-  commandText,
   phoneCommands,
   phoneSocketOf,
   TAILSCALE_PLACES,

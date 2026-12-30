@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 
 /**
- * Docker を使う作業の、準備と VM の様子のルート。画面だけの読み出しである。
+ * Docker を使う作業の、準備と VM の様子のルート。画面と `afktory setup` だけの読み出しである。
  *
  * ファクトリーの状態(`GET /factory`)には足さない。数秒ごとに読まれ、読むたびに `sbx` を動かすためである。
  *

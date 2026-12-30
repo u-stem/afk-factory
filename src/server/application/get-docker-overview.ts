@@ -46,7 +46,7 @@ export type GetDockerOverview = () => Promise<DockerOverview>;
 /**
  * Docker を使う作業の、準備と VM の様子を読むユースケースを作る。
  *
- * 人がページを開いている間だけ呼ぶ。1回に、道具を何度か動かすためである。
+ * 人がページを開いている間と、`afktory setup` の間だけ呼ぶ。1回に、道具を何度か動かすためである。
  * VM は、控えのあるものだけを返す。ほかの VM は、利用者か、別のサーバーのものかもしれないためである。
  *
  * @param deps 道具と準備の読み口、タスクと実行の保存先、VM を読むもの。`docker` は、VM を使わないサーバーでは undefined。

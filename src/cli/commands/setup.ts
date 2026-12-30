@@ -64,7 +64,7 @@ export const setupCommand: CommandSpec = {
   examples: [
     [
       `${COMMAND_NAME} setup`,
-      "PATH、ログイン、サービス、通知、デバイスを順に確認して設定する",
+      "PATH、ログイン、サービス、通知、デバイス、Docker を順に確認して設定する",
     ],
     [
       `${COMMAND_NAME} setup --check`,

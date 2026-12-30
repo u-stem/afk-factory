@@ -1,18 +1,24 @@
-import type { Style } from "@/cli/lib/style";
 import type { PhonesAnswer, ServiceHost, TunnelKind } from "@/cli/service/host";
 import type { ServiceDeps } from "@/cli/service/service";
-import { findTool } from "@/cli/service/tools";
+import {
+  askLine,
+  type Guide,
+  runAsked,
+  settle,
+  SETUP,
+  skipped as skippedItem,
+  stoppedOutcome,
+  withoutBrew,
+} from "@/cli/setup/guide";
 import type { NextLine, Outcome, Prompter } from "@/cli/setup/outcome";
 import {
   type CommandKind,
-  commandText,
   phoneCommands,
   phoneSocketOf,
   TAILSCALE_PLACES,
 } from "@/cli/setup/phone-commands";
 import { isYes, type LinePrompt } from "@/cli/setup/prompt";
 import { qualifiedOutcome } from "@/cli/setup/service-step";
-import { COMMAND_NAME } from "@/shared/app-name";
 
 /** デバイスの確かめと準備のオプション。 */
 export type PhoneStepOptions = {
@@ -31,12 +37,7 @@ export type PhoneStepOptions = {
 };
 
 const LABEL = "デバイス";
-const SETUP: NextLine = { command: `${COMMAND_NAME} setup` };
 const TAILSCALE_DNS_PAGE = "https://login.tailscale.com/admin/dns";
-
-// 道具を動かした後に、様子が変わるのを待つ回数と、間(ミリ秒)。
-const SETTLE_TRIES = 8;
-const SETTLE_INTERVAL_MS = 1000;
 
 /** コマンドで進める様子ごとの、説明と、進んだとはまだ言えない様子。 */
 type CommandStep = {
@@ -82,22 +83,8 @@ const canGuide = (kind: TunnelKind) =>
 
 const screenOf = (port: number) => `http://127.0.0.1:${port}/settings/devices`;
 
-const skipped = (text: string, next: readonly NextLine[]): Outcome => ({
-  state: "skipped",
-  label: LABEL,
-  text,
-  next,
-});
-
-const stopped = skipped("準備の途中でやめました", [
-  "続きは、次を、もう一度実行すると、ここから始められます。",
-  SETUP,
-]);
-
-const failed = skipped("コマンドが失敗しました", [
-  "上に出た理由を確認して、次をもう一度実行してください。",
-  SETUP,
-]);
+const skipped = (text: string, next: readonly NextLine[]): Outcome =>
+  skippedItem(LABEL, text, next);
 
 const unchanged = (port: number) =>
   skipped("Tailscale の様子が変わりませんでした", [
@@ -139,85 +126,43 @@ const notReadyText = ({ registered }: PhonesAnswer) =>
     ? "登録したデバイスと接続していません"
     : "使う準備をしていません";
 
-/** 手順の中で、変わらないもの。 */
-type Guide = {
-  readonly host: ServiceHost;
-  /** 見せるコマンドの色に使う。 */
-  readonly style: Style;
-  readonly options: PhoneStepOptions;
-  readonly prompt: LinePrompt;
-  readonly prompter: Prompter;
-};
+/** デバイスの手順の中で、変わらないもの。 */
+type PhoneGuide = Guide & { readonly options: PhoneStepOptions };
 
-// 1行の答えを待つ。入力が閉じたら、質問の行を終わらせる。
-async function askLine(
-  { prompt, prompter }: Guide,
-  question: string,
-): Promise<string | undefined> {
-  prompter.ask(`  ${question} `);
-  const answer = await prompt.readLine();
-  if (answer === undefined) prompter.line("");
-  return answer;
-}
-
-// 様子が `passing` の外へ出るのを待つ。出なければ、最後の答えを返す。
-async function settle(
-  { host, options, prompter }: Guide,
-  passing: readonly TunnelKind[],
-): Promise<PhonesAnswer | undefined> {
-  prompter.line("  確認しています…");
-  let answer = await host.readPhones(options.port);
-  for (let tries = 1; tries < SETTLE_TRIES; tries += 1) {
-    if (answer !== undefined && !passing.includes(answer.kind)) break;
-    await host.sleep(SETTLE_INTERVAL_MS);
-    answer = await host.readPhones(options.port);
-  }
-  return answer;
-}
+// 様子が `passing` の外へ出るのを待つ。
+const settlePhone = (guide: PhoneGuide, passing: readonly TunnelKind[]) =>
+  settle(
+    guide,
+    () => guide.host.readPhones(guide.options.port),
+    (answer) => passing.includes(answer.kind),
+  );
 
 /** 1つの段の終わり。次の様子か、そこで終わる結果。 */
 type StepEnd =
   { readonly next: PhonesAnswer | undefined } | { readonly outcome: Outcome };
 
-async function runCommands(guide: Guide, kind: CommandKind): Promise<StepEnd> {
-  const { host, style, options, prompter } = guide;
-  if (
-    kind === "missing" &&
-    (await findTool(
-      "brew",
-      host.env["PATH"] ?? "",
-      host.files.isExecutable,
-    )) === undefined
-  ) {
-    return {
-      outcome: skipped("Homebrew が見つかりません", [
-        "Tailscale は、Homebrew で入れます。",
-        "Homebrew を入れてから、次を、もう一度実行してください（https://brew.sh/）。",
-        SETUP,
-      ]),
-    };
-  }
+async function runCommands(
+  guide: PhoneGuide,
+  kind: CommandKind,
+): Promise<StepEnd> {
+  const { host, options } = guide;
+  const noBrew =
+    kind === "missing" ? await withoutBrew(guide, "Tailscale") : undefined;
+  if (noBrew !== undefined) return { outcome: noBrew };
   const tailscale = await tailscaleOf(host);
   // サーバーだけが、別の場所の Tailscale を見ている。同じものを動かせないので、画面の案内に任せる。
   if (kind !== "missing" && tailscale === undefined) {
     return { outcome: leftToUser(options.port) };
   }
-  const commands = phoneCommands(
-    kind,
-    tailscale ?? "",
-    phoneSocketOf(options.dataHome, options.port),
-  );
   const { lines, passing } = COMMAND_STEPS[kind];
-  prompter.line("");
-  for (const line of lines) prompter.line(`  ${line}`);
-  prompter.line(`    ${style.cyan(commandText(commands))}`);
-  if (!isYes(await askLine(guide, "実行しますか？ [Y/n]"), true)) {
-    return { outcome: stopped };
-  }
-  for (const command of commands) {
-    if ((await host.runAttached(command)) !== 0) return { outcome: failed };
-  }
-  return { next: await settle(guide, passing) };
+  const socket = phoneSocketOf(options.dataHome, options.port);
+  const ended = await runAsked(
+    guide,
+    lines,
+    phoneCommands(kind, tailscale ?? "", socket),
+  );
+  if (ended !== undefined) return { outcome: ended };
+  return { next: await settlePhone(guide, passing) };
 }
 
 async function tailscaleOf(host: ServiceHost): Promise<string | undefined> {
@@ -228,7 +173,7 @@ async function tailscaleOf(host: ServiceHost): Promise<string | undefined> {
 }
 
 // 証明書は、Tailscale の管理画面でだけ有効にできる。有効になるか、やめるまで、聞き直す。
-async function waitForCertificate(guide: Guide): Promise<StepEnd> {
+async function waitForCertificate(guide: PhoneGuide): Promise<StepEnd> {
   const { prompter } = guide;
   prompter.line("");
   prompter.line(
@@ -240,14 +185,17 @@ async function waitForCertificate(guide: Guide): Promise<StepEnd> {
       guide,
       "有効にしたら、Enter を押してください。やめるときは、n を入力します。",
     );
-    if (!isYes(answer, true)) return { outcome: stopped };
-    const next = await settle(guide, ["no_https"]);
+    if (!isYes(answer, true)) return { outcome: stoppedOutcome(guide) };
+    const next = await settlePhone(guide, ["no_https"]);
     if (next?.kind !== "no_https") return { next };
     prompter.line("  まだ有効になっていません。");
   }
 }
 
-async function finish(guide: Guide, answer: PhonesAnswer): Promise<Outcome> {
+async function finish(
+  guide: PhoneGuide,
+  answer: PhonesAnswer,
+): Promise<Outcome> {
   const { port, openScreen } = guide.options;
   const base = {
     state: "done",
@@ -270,7 +218,7 @@ async function finish(guide: Guide, answer: PhonesAnswer): Promise<Outcome> {
 }
 
 // 様子が1つ進むたびに、次の段へ移る。前にいた様子へ戻ったら、回り続けないように終える。
-async function walk(guide: Guide, start: PhonesAnswer): Promise<Outcome> {
+async function walk(guide: PhoneGuide, start: PhonesAnswer): Promise<Outcome> {
   const { port } = guide.options;
   const visited = new Set<TunnelKind>();
   let answer = start;
@@ -295,7 +243,7 @@ const INTRODUCTION = [
 ] as const;
 
 async function askAndWalk(
-  guide: Guide,
+  guide: PhoneGuide,
   answer: PhonesAnswer,
 ): Promise<Outcome> {
   for (const line of INTRODUCTION) guide.prompter.line(`  ${line}`);
@@ -339,7 +287,7 @@ async function outcomeOfPhone(
     ]);
   }
   return await askAndWalk(
-    { host, style: say.style, options, prompt, prompter },
+    { host, label: LABEL, paint: say.style.cyan, options, prompt, prompter },
     answer,
   );
 }

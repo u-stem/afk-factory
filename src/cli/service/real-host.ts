@@ -4,6 +4,7 @@ import { runAttached } from "@/cli/service/attached-process";
 import type { ServiceBackend } from "@/cli/service/backend";
 import { resolveBun } from "@/cli/service/bun-path";
 import { isProcessAlive, probeDataLock } from "@/cli/service/data-lock";
+import { readDocker } from "@/cli/service/docker-probe";
 import { createFiles, pause } from "@/cli/service/files";
 import type { ServiceFiles, ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
@@ -98,6 +99,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     holdServer: (port, seconds) => holdServer(port, seconds, transport),
     releaseServer: (port) => releaseServer(port, transport),
     readPhones: (port) => readPhones(port, transport),
+    readDocker: (port) => readDocker(port, transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
     runTool: (command, toolOptions) =>
       runTool(
