@@ -147,6 +147,9 @@ const AGENT_CONFIG: RepoConfig = {
 
 // Docker を使う初期設定で、エージェントが書いた設定。
 const UP = "docker compose up -d --wait";
+// `CLAUDE.md` を足さず、Docker も使わない初期設定の PR。
+const PLAIN = { addedClaudeMd: false, usesDocker: false };
+
 const DOCKER_CONFIG: RepoConfig = {
   ...AGENT_CONFIG,
   requires: ["docker"],
@@ -1780,7 +1783,7 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toStartWith(`${setupPrNotice(false)}\n\n`);
+      expect(world.created[0]?.body).toStartWith(`${setupPrNotice(PLAIN)}\n\n`);
     });
 
     test("puts the body of the agent after a rule", async () => {
@@ -1995,7 +1998,7 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toContain(setupPrNotice(false));
+      expect(world.created[0]?.body).toContain(setupPrNotice(PLAIN));
     });
 
     test("carries the fixed notice with the CLAUDE.md line when CLAUDE.md was added", async () => {
@@ -2005,7 +2008,9 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toContain(setupPrNotice(true));
+      expect(world.created[0]?.body).toContain(
+        setupPrNotice({ ...PLAIN, addedClaudeMd: true }),
+      );
     });
 
     test("leaves the CLAUDE.md line out when CLAUDE.md was deleted", async () => {
@@ -2015,7 +2020,7 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toContain(setupPrNotice(false));
+      expect(world.created[0]?.body).toContain(setupPrNotice(PLAIN));
     });
 
     describe("a body of the agent that tries to swallow or fake the sections of the factory", () => {
@@ -2035,7 +2040,7 @@ describe("a setup item", () => {
 
         expect(factoryPart(world.created[0]?.body)).toBe(
           [
-            setupPrNotice(false),
+            setupPrNotice(PLAIN),
             "#### 見てほしい点\n\n- e2e の検証を入れるか",
             "#### 入れなかったコマンド\n\n- `bun e2e`: secrets が要る",
             ciSection([]),
@@ -2365,6 +2370,16 @@ describe("a setup item that uses Docker", () => {
       kind: "sandbox",
       name: "afk-run-1",
     });
+  });
+
+  test("says in the pull request that the commands run in a VM", async () => {
+    const world = setUp(withConfig(DOCKER_CONFIG));
+
+    await world.start();
+
+    expect(world.created[0]?.body).toContain(
+      setupPrNotice({ ...PLAIN, usesDocker: true }),
+    );
   });
 
   test("may add the file that defines the services", async () => {
