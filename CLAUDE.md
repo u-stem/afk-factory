@@ -18,6 +18,7 @@
 | 整形の確認             | `bun fmt --check`                                                                           |
 | lint                   | `bunx oxlint --deny-warnings`                                                               |
 | 関数の複雑さの検査     | `bun tools/complexity/main.ts`                                                              |
+| 見えない文字の検査     | `bun tools/hidden-characters/main.ts`                                                       |
 | 型検査                 | `bunx tsc --noEmit`                                                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
 | 未使用コードの検出     | `bunx knip`                                                                                 |
@@ -104,6 +105,12 @@
     - 下げたら、そこの値も下げる
     - 関数を別のファイルに移したときは、値もそのファイルの行に移す
   - `*.test.*` と `*.test-support.*` のファイルには、掛けない
+- 描いても見えない文字（ゼロ幅の空白、異体字選択子、向きを変える文字など）を、そのまま書かない
+  - どのファイルにも当てはまる
+    - 読む人から、コードを隠せるため
+  - コードで要るときは、`\u200b` のようなエスケープで書く
+  - 絵文字の中の文字は、そのままでよい
+  - `tools/hidden-characters/main.ts` が検査する
 - 値の一覧と、その型は、`as const` の配列1つから作る
   - 型は、その配列から導く
   - zod の enum、JSON Schema の enum、型ガードも、その配列から作る

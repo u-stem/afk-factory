@@ -70,7 +70,7 @@ describe("toAgentMessage", () => {
   });
 
   test("removes the control characters but keeps the line breaks", () => {
-    expect(toAgentMessage("one\u001b[31m\r\ntwo‮")).toEqual({
+    expect(toAgentMessage("one\u001b[31m\r\ntwo\u202e")).toEqual({
       text: "one[31m\ntwo",
       truncated: false,
     });
@@ -105,7 +105,7 @@ describe("toAgentMessage", () => {
   test.each([
     ["an empty message", ""],
     ["a message of spaces only", " \n "],
-    ["a message of control characters only", "\u001b‮"],
+    ["a message of control characters only", "\u001b\u202e"],
   ])("gives null for %s", (_case, text) => {
     expect(toAgentMessage(text)).toBeNull();
   });

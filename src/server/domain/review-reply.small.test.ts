@@ -265,7 +265,7 @@ describe("judgeReplyContent", () => {
   });
 
   test("removes the hidden comment and the invisible characters from the text", () => {
-    expect(content({ body: "Look<!-- secret -->​ at it" })).toEqual({
+    expect(content({ body: "Look<!-- secret -->\u200b at it" })).toEqual({
       verdict: "counted",
       body: "Look at it",
     });

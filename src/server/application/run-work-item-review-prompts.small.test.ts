@@ -959,8 +959,11 @@ describe("reviewExecutePrompt", () => {
   test.each([
     ["a line break in the name", { name: "a\nb", run: "bun test" }],
     ["a control character in the command", { name: "a", run: "bun\u001b[2J" }],
-    ["a line separator in the command", { name: "a", run: "bun test" }],
-    ["an invisible format character in the name", { name: "a‮b", run: "bun" }],
+    ["a line separator in the command", { name: "a", run: "bun\u2028test" }],
+    [
+      "an invisible format character in the name",
+      { name: "a\u202eb", run: "bun" },
+    ],
     ["a name over the bound", { name: "n".repeat(101), run: "bun test" }],
     ["a command over the bound", { name: "a", run: "c".repeat(1001) }],
   ])("withholds a check with %s", (_label, withheld) => {
@@ -2171,7 +2174,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
 
   test("removes the control characters, the invisible characters and the hidden HTML from an answer", () => {
     const text = answeredWith(
-      "a\u001b[31mb‮c\u{E0041}d<!-- hidden -->e",
+      "a\u001b[31mb\u202ec\u{E0041}d<!-- hidden -->e",
       () => "n1",
     );
 
