@@ -9,9 +9,9 @@ import type { Page } from "@playwright/test";
 const FIRST_SCREEN_MS = 15_000;
 
 /**
- * 画面を開き、見出し(h1)が出るまで待つ。
+ * 画面を開き、見出し(h1)が出て、待ちの表示がなくなるまで待つ。
  *
- * 見出しは、ルーターの読み込みが終わった後にしか出ないので、この後の操作は、描き終えた画面に行う。
+ * 待ちの表示がなくなるのは、ルーターの読み込みが終わった後なので、この後の操作は、描き終えた画面に行う。
  *
  * @param page 開くページ。
  * @param path `baseURL` からのパス。
@@ -26,4 +26,7 @@ export async function openScreen(
   await expect(
     page.getByRole("heading", { level: 1, name: title }),
   ).toBeVisible({ timeout: FIRST_SCREEN_MS });
+  await expect(
+    page.getByRole("progressbar", { name: "読み込み中" }),
+  ).toHaveCount(0);
 }

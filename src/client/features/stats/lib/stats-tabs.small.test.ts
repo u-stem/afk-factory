@@ -5,11 +5,13 @@ import {
   metrics,
   metricsBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
+import { trendFormOf } from "@/client/features/stats/lib/stats-chart";
 import {
   activeStatsTab,
   resolveTrendMetric,
   STATS_TABS,
   statsPeriodNavigation,
+  statsTabLabels,
   statsTabLink,
   statsTabView,
 } from "@/client/features/stats/lib/stats-tabs";
@@ -50,6 +52,21 @@ describe("activeStatsTab", () => {
   test("is the overview when none is matched", () => {
     expect(activeStatsTab(NONE)).toBe("overview");
   });
+});
+
+describe("statsTabLabels", () => {
+  test.each(["overview", "quality", "costs", "failures"] as const)(
+    "are the names of the numbers of the tab, in the same order (%s)",
+    (tab) => {
+      const { tiles } = statsTabView(
+        tab,
+        STATS,
+        resolveTrendMetric(tab, undefined),
+      );
+
+      expect(statsTabLabels(tab)).toEqual(tiles.map(({ label }) => label));
+    },
+  );
 });
 
 describe("statsTabLink", () => {
@@ -150,4 +167,11 @@ describe("resolveTrendMetric", () => {
   test("uses the first tile when nothing is chosen", () => {
     expect(resolveTrendMetric("overview", undefined)).toBe("mergedCount");
   });
+
+  test.each(["overview", "quality", "costs", "failures"] as const)(
+    "starts with a number that is charted as bars, like the skeleton (%s)",
+    (tab) => {
+      expect(trendFormOf(resolveTrendMetric(tab, undefined))).toBe("bars");
+    },
+  );
 });

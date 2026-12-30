@@ -29,6 +29,17 @@ export type OverviewSummary = {
 
 type Ratio = Metrics["laterDefects"];
 
+// 要点1行の決まり。名前と棒の有無は、数字を読む前から決まっている。
+type RowDef = Pick<BoxedRow, "id" | "label"> & {
+  /** 棒を引くか。棒の長さは、`read` が決める。 */
+  readonly hasBar: boolean;
+  readonly read: (metrics: Metrics) => Pick<BoxedRow, "value" | "bar">;
+};
+
+type SummaryDef = Pick<OverviewSummary, "tab" | "title"> & {
+  readonly rows: readonly RowDef[];
+};
+
 function addRatios(ratios: readonly Ratio[]): Ratio {
   return {
     numerator: ratios.reduce((sum, ratio) => sum + ratio.numerator, 0),
@@ -37,85 +48,112 @@ function addRatios(ratios: readonly Ratio[]): Ratio {
 }
 
 // 割合の行。名前が長いので、割合だけを書く。数は、詳しいタブが出す。
-function shareRow(id: string, label: string, ratio: Ratio): BoxedRow {
+function shareRow(
+  id: string,
+  label: string,
+  ratioOf: (metrics: Metrics) => Ratio,
+): RowDef {
   return {
     id,
     label,
-    value: ratioShortText(ratio),
-    bar: ratioBar(ratio),
+    hasBar: true,
+    read: (metrics) => {
+      const ratio = ratioOf(metrics);
+      return { value: ratioShortText(ratio), bar: ratioBar(ratio) };
+    },
   };
 }
 
 // 後からの不具合は、変更の大きさで2つに分ける。大きい変更に偏るかどうかが、変更を分けるかの判断になるため。
 // 大きさの記録がない PR は、どちらにも数えない。
-function qualityRows(metrics: Metrics): readonly BoxedRow[] {
-  const { bySize } = metrics.byChange.pullRequests;
-  return [
-    shareRow(
-      "laterDefects.large",
-      `${STAT_LABELS.laterDefects}（${CHANGE_SIZE_LABELS["500_or_more"]}）`,
-      bySize["500_or_more"].laterDefects,
-    ),
-    shareRow(
-      "laterDefects.small",
-      `${STAT_LABELS.laterDefects}（500行未満）`,
+const QUALITY_ROWS: readonly RowDef[] = [
+  shareRow(
+    "laterDefects.large",
+    `${STAT_LABELS.laterDefects}（${CHANGE_SIZE_LABELS["500_or_more"]}）`,
+    ({ byChange }) => byChange.pullRequests.bySize["500_or_more"].laterDefects,
+  ),
+  shareRow(
+    "laterDefects.small",
+    `${STAT_LABELS.laterDefects}（500行未満）`,
+    ({ byChange: { pullRequests } }) =>
       addRatios([
-        bySize.under_50.laterDefects,
-        bySize["50_to_199"].laterDefects,
-        bySize["200_to_499"].laterDefects,
+        pullRequests.bySize.under_50.laterDefects,
+        pullRequests.bySize["50_to_199"].laterDefects,
+        pullRequests.bySize["200_to_499"].laterDefects,
       ]),
-    ),
-    shareRow("withMust", reviewWithMustTileLabel(), metrics.reviews.withMust),
-  ];
-}
+  ),
+  shareRow(
+    "withMust",
+    reviewWithMustTileLabel(),
+    ({ reviews }) => reviews.withMust,
+  ),
+];
 
-// 調査は額が小さく、監査も調べる作業なので、1行にまとめる。
-function costRows({ spending }: Metrics): readonly BoxedRow[] {
-  const { byWork, totalUsd } = spending;
-  const names = SPENDING_TEXT.byWork;
-  return [
-    {
-      id: "implementation",
-      label: names.implementation,
-      usd: byWork.implementation,
-    },
-    { id: "review", label: names.review, usd: byWork.review },
-    {
-      id: "inquiry",
-      label: `${names.investigation}と${names.audit}`,
-      usd: byWork.investigation + byWork.audit,
-    },
-  ].map(({ id, label, usd }) => ({
+// 費用の行。棒は、費用の合計に対する割合である。
+function costRow(
+  id: string,
+  label: string,
+  usdOf: (byWork: Metrics["spending"]["byWork"]) => number,
+): RowDef {
+  return {
     id: `spending.${id}`,
     label,
-    value: shortUsdText(usd),
-    bar: shareBar(usd, totalUsd),
-  }));
+    hasBar: true,
+    read: ({ spending: { byWork, totalUsd } }) => {
+      const usd = usdOf(byWork);
+      return { value: shortUsdText(usd), bar: shareBar(usd, totalUsd) };
+    },
+  };
 }
 
-function failureRows(metrics: Metrics): readonly BoxedRow[] {
-  const { stoppedRuns } = metrics;
-  return [
-    {
-      id: "stoppedRuns",
-      label: STAT_LABELS.stoppedRuns,
+const WORK = SPENDING_TEXT.byWork;
+
+// 調査は額が小さく、監査も調べる作業なので、1行にまとめる。
+const COST_ROWS: readonly RowDef[] = [
+  costRow("implementation", WORK.implementation, (usd) => usd.implementation),
+  costRow("review", WORK.review, (usd) => usd.review),
+  costRow(
+    "inquiry",
+    `${WORK.investigation}と${WORK.audit}`,
+    (usd) => usd.investigation + usd.audit,
+  ),
+];
+
+const FAILURE_ROWS: readonly RowDef[] = [
+  {
+    id: "stoppedRuns",
+    label: STAT_LABELS.stoppedRuns,
+    hasBar: true,
+    read: ({ stoppedRuns }) => ({
       value: ratioRowText(stoppedRuns),
       bar: ratioBar(stoppedRuns),
-    },
-    ...[FAILURE_COUNTS.internalErrors, FAILURE_COUNTS.unexpectedStops].map(
-      ({ id, label, of }) => ({
-        id,
-        label,
+    }),
+  },
+  ...[FAILURE_COUNTS.internalErrors, FAILURE_COUNTS.unexpectedStops].map(
+    ({ id, label, of }): RowDef => ({
+      id,
+      label,
+      hasBar: false,
+      read: (metrics) => ({
         value: valueText(recordedCountValue(of(metrics))),
       }),
-    ),
-  ];
-}
+    }),
+  ),
+];
 
 /**
- * 「概要」のタブに並べる、ほかのタブの要点を作る。タブの並びの順に並べる。
+ * 「概要」のタブに並べる要点の、名前と行。数字は持たない。数字を待つ間の骨組みも、これを出す。
  *
- * 要点は、次に何を見るかを決めるための数字だけにする。数えたものがなくても、行は残す。
+ * タブの並びの順に並べる。要点は、次に何を見るかを決めるための数字だけにする。
+ */
+export const OVERVIEW_OUTLINE: readonly SummaryDef[] = [
+  { tab: "quality", title: "品質", rows: QUALITY_ROWS },
+  { tab: "costs", title: SPENDING_TEXT.title, rows: COST_ROWS },
+  { tab: "failures", title: FAILURE_TEXT.title, rows: FAILURE_ROWS },
+];
+
+/**
+ * 「概要」のタブに並べる、ほかのタブの要点を作る。並びは `OVERVIEW_OUTLINE` と同じで、数えたものがなくても、行は残す。
  *
  * @param metrics 期間の数字。
  * @returns 「品質」「費用」「失敗」の要点。
@@ -123,9 +161,9 @@ function failureRows(metrics: Metrics): readonly BoxedRow[] {
 export function overviewSummaries(
   metrics: Metrics,
 ): readonly OverviewSummary[] {
-  return [
-    { tab: "quality", title: "品質", rows: qualityRows(metrics) },
-    { tab: "costs", title: SPENDING_TEXT.title, rows: costRows(metrics) },
-    { tab: "failures", title: FAILURE_TEXT.title, rows: failureRows(metrics) },
-  ];
+  return OVERVIEW_OUTLINE.map(({ tab, title, rows }) => ({
+    tab,
+    title,
+    rows: rows.map(({ id, label, read }) => ({ id, label, ...read(metrics) })),
+  }));
 }

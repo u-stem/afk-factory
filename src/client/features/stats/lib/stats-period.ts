@@ -112,3 +112,16 @@ export function statsRange(period: StatsPeriod, nowMs: number): StatsRange {
     by,
   };
 }
+
+/**
+ * 期間の、推移の区切りの単位と数。数字を読む前に、グラフの骨組みを描くために使う。
+ *
+ * @param period 選んだ期間。
+ */
+export function statsBuckets(period: StatsPeriod): {
+  readonly by: StatsStep;
+  readonly count: number;
+} {
+  const { days, by } = PERIOD_SPANS[period];
+  return { by, count: by === "week" ? days / 7 : days };
+}
