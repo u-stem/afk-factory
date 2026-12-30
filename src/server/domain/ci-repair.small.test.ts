@@ -313,7 +313,7 @@ describe("judgeCiRerun", () => {
     ["a new job next to one that did not start", [failure(11), failure(13)]],
     ["a check that is not a job", [STATUS]],
   ])("tells that it failed again by %s", (_name, checks) => {
-    expect(judge(checks, 0)).toBe("rerun_failed");
+    expect(judge(checks, 0)).toBe("failed_again");
   });
 
   test.each<[string, readonly CommitCheck[], number]>([
@@ -324,7 +324,7 @@ describe("judgeCiRerun", () => {
     "waits ten minutes for a new attempt while %s",
     (_name, checks, omitted) => {
       expect(judge(checks, CI_RERUN_APPEAR_MS - 1, omitted)).toBeNull();
-      expect(judge(checks, CI_RERUN_APPEAR_MS, omitted)).toBe("rerun_missing");
+      expect(judge(checks, CI_RERUN_APPEAR_MS, omitted)).toBe("missing");
     },
   );
 
@@ -358,7 +358,7 @@ describe("judgeCiRerun", () => {
     "waits for the jobs that follow ten minutes after %s",
     (_name, checks, fromMs) => {
       expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS - 1)).toBeNull();
-      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS)).toBe("rerun_missing");
+      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS)).toBe("missing");
     },
   );
 

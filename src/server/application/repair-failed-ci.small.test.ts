@@ -302,6 +302,9 @@ function setUp(change: Partial<World> = {}) {
       giveUpRerun: (id, { reason }) => {
         writes.push([id, reason]);
       },
+      reopenRerun: (id) => {
+        writes.push([id, "reopened"]);
+      },
       startFix: (id, { cause, request }) => {
         writes.push([id, cause, "fix"]);
         requested.push(request);
@@ -1015,7 +1018,7 @@ describe("an unrelated failure", () => {
     expect(writes).toEqual([CLEARED, RERUN[0]]);
   });
 
-  test("is not rerun again after the same head passed and failed", async () => {
+  test("is not rerun again after the same head was rerun and failed", async () => {
     const { round, writes } = setUp({
       ...UNRELATED,
       repair: { ...REPAIR, rerun: { jobIds: [9], at: new Date(NOW_MS) } },
@@ -1210,7 +1213,7 @@ describe("a rerun", () => {
     value: { ...CHECKS, checks: [failedJob("test", 21)] },
   };
 
-  test("goes to a person when it failed again, without another rerun", async () => {
+  test("goes back to be divided again when it failed again, without another rerun", async () => {
     const { round, writes, prompts } = setUp({
       ...STARTED,
       checks: FAILED_AGAIN,
@@ -1218,7 +1221,7 @@ describe("a rerun", () => {
 
     await round();
 
-    expect(writes).toEqual([["repair-1", "rerun_failed"]]);
+    expect(writes).toEqual([["repair-1", "reopened"]]);
     expect(prompts).toEqual([]);
   });
 
@@ -1252,7 +1255,7 @@ describe("a rerun", () => {
 
     await round();
 
-    expect(writes).toEqual([["repair-1", "rerun_failed"]]);
+    expect(writes).toEqual([["repair-1", "reopened"]]);
   });
 
   test.each<[string, Partial<World>]>([
