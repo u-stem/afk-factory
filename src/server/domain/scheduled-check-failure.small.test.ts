@@ -249,6 +249,14 @@ describe("comparableProblem", () => {
     expect(compare("tmp-1", "bad\nbad")).not.toBe(compare("bad"));
   });
 
+  test("does not count empty lines", () => {
+    expect(compare("bad\n\n\n12ms\nother")).toBe(compare("bad\nother"));
+  });
+
+  test("does not take an empty line for a line that came out twice", () => {
+    expect(compare("tmp-1\n\na", "tmp-2\n\nb")).toBe(compare("tmp-2\nb"));
+  });
+
   test("uses the whole second output when no line came out twice", () => {
     expect(compare("tmp-1", "tmp-2")).toBe(compare("tmp-2"));
     expect(compare("tmp-1", "tmp-2")).not.toBe(compare("tmp-1"));
