@@ -6,9 +6,9 @@ import { isReleaseTag } from "@/server/domain/release-tag";
  *
  * 値は `<タグ>@<コミット>` で、どちらも空にできる。本物のファクトリーは、この変数を使わない。
  */
-export const VERSION_OVERRIDE_VARIABLE = "AFK_FACTORY_VERSION_OVERRIDE";
+export const VERSION_OVERRIDE_VARIABLE = "AFKTORY_VERSION_OVERRIDE";
 
-/** `AFK_FACTORY_VERSION_OVERRIDE` が、`<タグ>@<コミット>` の形でないときに投げる。 */
+/** `AFKTORY_VERSION_OVERRIDE` が、`<タグ>@<コミット>` の形でないときに投げる。 */
 export class InvalidVersionOverrideError extends Error {
   constructor(value: string) {
     super(

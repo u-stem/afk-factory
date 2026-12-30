@@ -1,8 +1,10 @@
+import { APP_NAME } from "@/shared/app-name";
+
 /** サーバーを動かすサービスのラベル。plist のファイル名と、launchd での名前になる。 */
-export const SERVICE_LABEL = "afk-factory.server";
+export const SERVICE_LABEL = `${APP_NAME}.server`;
 
 /** 更新を裏で動かす job のラベル。plist のファイル名ではなく、launchd での名前になる。 */
-export const UPDATE_JOB_LABEL = "afk-factory.update";
+export const UPDATE_JOB_LABEL = `${APP_NAME}.update`;
 
 /** plist に書くサービスの定義。 */
 export type PlistSpec = {

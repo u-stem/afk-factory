@@ -11,7 +11,7 @@ import {
 } from "@/server/infrastructure/betterleaks/text-batch";
 
 describe("joinTexts", () => {
-  const CANARY = "afk-factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
+  const CANARY = "factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
 
   test("puts a canary line first, the texts apart by an empty line, and a canary line last", () => {
     expect(joinTexts([{ text: "a" }, { text: "b\nc" }])).toBe(

@@ -41,7 +41,7 @@ function isPathVariable(name: string): boolean {
  */
 const FLAG_ONLY = [
   { name: "DATABASE_PATH", flag: "--database" },
-  { name: "AFK_FACTORY_DATA_DIR", flag: "--data-dir" },
+  { name: "AFKTORY_DATA_DIR", flag: "--data-dir" },
   { name: "PORT", flag: "--port" },
 ] as const;
 
@@ -126,7 +126,7 @@ function locationFlags(flags: InstallFlags): Record<string, string> {
   }
   return {
     DATABASE_PATH: absolutePath("--database", database),
-    AFK_FACTORY_DATA_DIR: absolutePath("--data-dir", dataDir),
+    AFKTORY_DATA_DIR: absolutePath("--data-dir", dataDir),
   };
 }
 
@@ -147,7 +147,7 @@ function portFlag(flags: InstallFlags): Record<string, string> {
  * - `NODE_ENV=production` を、いつも書く。書き忘れると、開発のモードで別の DB を使う
  * - `PATH` は、インストールしたシェルのものを写す。launchd は、シェルの設定を読まず、PATH は最小である
  * - `LANG` と、データと設定の場所の変数(`XDG_DATA_HOME`、`XDG_CONFIG_HOME`、`GH_CONFIG_DIR`)は、あれば写す
- * - `DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` は、オプションで渡したときだけ書く。シェルの値は、写さない
+ * - `DATABASE_PATH` と `AFKTORY_DATA_DIR` は、オプションで渡したときだけ書く。シェルの値は、写さない
  * - `PORT` は、オプションで渡したときだけ書く
  * - トークン(`GH_TOKEN`、`GITHUB_TOKEN`、`ANTHROPIC_API_KEY`)は、書かない
  *
@@ -221,7 +221,7 @@ export function planEnvironment(
 /**
  * サービスの定義の環境から、更新の job に運ぶ変数だけを取り出す。
  *
- * `NODE_ENV`、`DATABASE_PATH`、`AFK_FACTORY_DATA_DIR`、`PORT` は、サーバーを動かすためのもので、取り出さない。
+ * `NODE_ENV`、`DATABASE_PATH`、`AFKTORY_DATA_DIR`、`PORT` は、サーバーを動かすためのもので、取り出さない。
  * トークンは、定義に書かない(`TOKENS`)が、手で書き足されていても、取り出さない。
  * job は、gh のログインを、`GH_CONFIG_DIR` と `XDG_CONFIG_HOME` の指す設定で使う。
  *
@@ -285,7 +285,7 @@ export function locationsOf(
 ): Locations {
   const dataHome = dataHomeOf(environment, home);
   const database = valueOf(environment, "DATABASE_PATH");
-  const dataDir = valueOf(environment, "AFK_FACTORY_DATA_DIR");
+  const dataDir = valueOf(environment, "AFKTORY_DATA_DIR");
   const port = valueOf(environment, "PORT");
   return {
     database:

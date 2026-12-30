@@ -84,7 +84,7 @@ async function launch(
       HOME: process.env["HOME"] ?? "",
       // 一時フォルダの mise.toml ではなく、リポジトリのものを使うので、信頼の確認で止まらないようにする。
       MISE_TRUSTED_CONFIG_PATHS: ROOT,
-      AFK_FACTORY_URL: `http://127.0.0.1:${stub?.port}`,
+      AFKTORY_URL: `http://127.0.0.1:${stub?.port}`,
     },
     stdin: "ignore",
     stdout: "pipe",

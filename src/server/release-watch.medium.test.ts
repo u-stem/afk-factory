@@ -91,8 +91,8 @@ async function start(
         NODE_ENV: "production",
         PORT: "0",
         DATABASE_PATH: join(folder, "afk-factory.db"),
-        AFK_FACTORY_DATA_DIR: join(folder, "data"),
-        AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
+        AFKTORY_DATA_DIR: join(folder, "data"),
+        AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
         ...extraEnv(folder),
       },
@@ -193,7 +193,7 @@ describe("the release watch of a real server", () => {
       // 版は、チェックアウトの git から読む(読むだけ)。動かしていれば、「確認できない」になる。
       const { url } = await start(() => ({
         NODE_ENV: "development",
-        AFK_FACTORY_VERSION_OVERRIDE: "",
+        AFKTORY_VERSION_OVERRIDE: "",
       }));
       await Bun.sleep(1500);
 
@@ -206,7 +206,7 @@ describe("the release watch of a real server", () => {
     "runs the CLI that is given, with the pid of the server, and shows what it reports",
     async () => {
       const { url, pid, folder } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         (dir) => ({
           afktory: `printf '%s' "$*" > '${dir}/args'\nprintf '%s\\n' '${REPORT}'`,
         }),
@@ -233,7 +233,7 @@ describe("the release watch of a real server", () => {
         blocker: null,
       });
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         () => ({ afktory: `printf '%s\\n' '${current}'` }),
       );
 
@@ -263,7 +263,7 @@ describe("the release watch of a real server", () => {
         blocker: null,
       });
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         () => ({ afktory: `printf '%s\\n' '${current}'` }),
       );
 
@@ -276,7 +276,7 @@ describe("the release watch of a real server", () => {
     "says unknown when the CLI fails",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         () => ({ afktory: "exit 1" }),
       );
 
@@ -289,7 +289,7 @@ describe("the release watch of a real server", () => {
     "is checking while the CLI has not answered",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         () => ({ afktory: "sleep 30 &\nwait" }),
       );
 
@@ -302,7 +302,7 @@ describe("the release watch of a real server", () => {
     "does not count a check that is still running as work in flight",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         () => ({ afktory: "sleep 30 &\nwait" }),
       );
       await Bun.sleep(500);
@@ -319,7 +319,7 @@ describe("the release watch of a real server", () => {
     "stops the CLI and its child when the server is stopped",
     async () => {
       const { server, folder } = await start(
-        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
         (dir) => ({
           afktory: `sleep 60 &\necho $! > '${dir}/child'\nwait`,
         }),
@@ -364,9 +364,9 @@ describe("the release watch of a real server", () => {
               NODE_ENV: "production",
               PORT: "0",
               DATABASE_PATH: join(folder, "afk-factory.db"),
-              AFK_FACTORY_DATA_DIR: join(folder, "data"),
-              AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
-              AFK_FACTORY_CLI_PATH: "bin/afktory",
+              AFKTORY_DATA_DIR: join(folder, "data"),
+              AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
+              AFKTORY_CLI_PATH: "bin/afktory",
               BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
             },
             stdin: "ignore",
@@ -382,7 +382,7 @@ describe("the release watch of a real server", () => {
         expect([code, stderr]).toEqual([
           1,
           expect.stringContaining(
-            'Invalid AFK_FACTORY_CLI_PATH "bin/afktory": expected an absolute path.',
+            'Invalid AFKTORY_CLI_PATH "bin/afktory": expected an absolute path.',
           ),
         ]);
       } finally {
@@ -451,7 +451,7 @@ async function untilRecorded(folder: string): Promise<void> {
 
 async function startUpdatable() {
   const result = await start(
-    (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+    (dir) => ({ AFKTORY_CLI_PATH: join(dir, "afktory") }),
     (dir) => ({ afktory: updatingCli(dir) }),
   );
   await untilKind(result.url, ["available"]);

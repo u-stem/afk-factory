@@ -87,9 +87,9 @@ function reportError(
   writeLines(io.err, lines);
 }
 
-// 接続先に書かれた値。`AFK_FACTORY_URL` が空なら、既定を使う。
+// 接続先に書かれた値。`AFKTORY_URL` が空なら、既定を使う。
 function configuredUrl(io: Io): string {
-  const text = io.env["AFK_FACTORY_URL"];
+  const text = io.env["AFKTORY_URL"];
   return text === undefined || text === "" ? DEFAULT_URL : text;
 }
 

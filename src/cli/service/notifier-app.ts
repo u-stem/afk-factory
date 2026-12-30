@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { z } from "zod";
 
 import type { ServiceHost } from "@/cli/service/host";
+import { APP_NAME } from "@/shared/app-name";
 
 /** アプリを起こす道具。名前ではなく、絶対パスで動かす。PATH 上の同名の実行ファイルを、動かさないため。 */
 export const OPEN = "/usr/bin/open";
@@ -23,14 +24,10 @@ const BUILD_TOOL_TIMEOUT_MS = 60_000;
 // 組み立ての途中のものを置く、フォルダの名前の頭。終わりには消すが、途中で止まると残る。
 const WORK_PREFIX = ".build-";
 
-const BUNDLE_ID = "afk-factory.notifier";
+const BUNDLE_ID = `${APP_NAME}.notifier`;
 
-/**
- * 通知の題。通知を出すアプリの名前でもある。
- *
- * 製品の前の名前のままにしている。macOS は、通知の許可をアプリごとに覚えるので、変えると、組み立てと許可のやり直しが要るためである。
- */
-export const NOTICE_TITLE = "AFK Factory";
+/** 通知の題。通知を出すアプリの名前でもある。 */
+export const NOTICE_TITLE = APP_NAME;
 
 const APP_FILE = `${NOTICE_TITLE}.app`;
 
@@ -100,7 +97,7 @@ export function notifierPaths(home: string): {
   readonly app: string;
   readonly marker: string;
 } {
-  const folder = join(home, "Library", "Application Support", "afk-factory");
+  const folder = join(home, "Library", "Application Support", APP_NAME);
   return {
     folder,
     app: join(folder, APP_FILE),

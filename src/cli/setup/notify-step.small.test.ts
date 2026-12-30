@@ -120,7 +120,7 @@ describe("a check", () => {
         label: "通知",
         text: FALLBACK_TEXT,
         next: [
-          "AFK Factory のアイコンに変えるには、次を実行してください。",
+          "afktory のアイコンに変えるには、次を実行してください。",
           { command: SETUP },
         ],
       },
@@ -138,7 +138,7 @@ describe("a check", () => {
     const { outcomes } = await run({ check: true, installed: build });
 
     expect(outcomes).toEqual([
-      { state: "ok", label: "通知", text: "AFK Factory のアイコンで出ます" },
+      { state: "ok", label: "通知", text: "afktory のアイコンで出ます" },
     ]);
   });
 
@@ -149,7 +149,7 @@ describe("a check", () => {
       {
         state: "ok",
         label: "通知",
-        text: "AFK Factory のアイコンで出ます",
+        text: "afktory のアイコンで出ます",
         next: [
           "アプリの作りが新しくなっています。次を実行すると、作り直せます。",
           { command: SETUP },
@@ -321,7 +321,7 @@ describe("when the input is not a terminal", () => {
         label: "通知",
         text: FALLBACK_TEXT,
         next: [
-          "AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+          "afktory のアイコンに変えるには、ターミナルで、次を実行してください。",
           { command: SETUP },
         ],
       },
@@ -340,7 +340,7 @@ describe("on a terminal", () => {
     const { trace } = await run({ answers: ["n"] });
 
     expect(trace).toEqual([
-      "line   更新に失敗して止まったときの通知を、AFK Factory のアイコンで出します。",
+      "line   更新に失敗して止まったときの通知を、afktory のアイコンで出します。",
       "line   小さなアプリを作り、macOS が画面の右上で、通知の許可を求めます。",
       "line   許可を求める画面は、30秒ほどで消えます。出たら、すぐ「許可」を押してください。",
       "raw   始めますか？ [Y/n] ",
@@ -419,7 +419,7 @@ describe("on a terminal", () => {
         "open --request-permission",
         "line   「許可」を押したら、Enter を押してください。",
         "read",
-        `open AFK Factory | ${SAMPLE_BODY}`,
+        `open afktory | ${SAMPLE_BODY}`,
         "raw   見本の通知は見えましたか？ [y/N] ",
         "read",
       ]);
@@ -434,7 +434,7 @@ describe("on a terminal", () => {
     test("goes on to the sample when the input closes at the permission", async () => {
       const { trace } = await run({ answers: [""] });
 
-      expect(trace.some((entry) => entry.startsWith("open AFK Factory"))).toBe(
+      expect(trace.some((entry) => entry.startsWith("open afktory"))).toBe(
         true,
       );
     });
@@ -466,7 +466,7 @@ describe("on a terminal", () => {
         {
           state: "done",
           label: "通知",
-          text: "AFK Factory のアイコンで出るようにしました",
+          text: "afktory のアイコンで出るようにしました",
         },
       ]);
     });
@@ -498,7 +498,7 @@ describe("on a terminal", () => {
           text: "見本の通知が見えなかったので、設定を終えていません",
           next: [
             UNCHANGED_LINE,
-            "システム設定 → 通知 → AFK Factory で、通知を許可してください。",
+            "システム設定 → 通知 → afktory で、通知を許可してください。",
             "許可したら、次を、もう一度実行してください。",
             { command: SETUP },
           ],

@@ -22,15 +22,15 @@ describe("stepMode", () => {
     ["the error output is not a terminal", { ...tty, errIsTty: false }],
     ["TERM is dumb", { ...tty, env: { TERM: "dumb" } }],
     ["CI is set", { ...tty, env: { CI: "true" } }],
-    ["motion is switched off", { ...tty, env: { AFK_FACTORY_NO_MOTION: "1" } }],
+    ["motion is switched off", { ...tty, env: { AFKTORY_NO_MOTION: "1" } }],
   ])("does not move the line when %s", (_case, io) => {
     expect(stepMode(io)).toBe("static");
   });
 
   test("moves the line when CI and the switch are empty", () => {
-    expect(
-      stepMode({ ...tty, env: { CI: "", AFK_FACTORY_NO_MOTION: "" } }),
-    ).toBe("spinner");
+    expect(stepMode({ ...tty, env: { CI: "", AFKTORY_NO_MOTION: "" } })).toBe(
+      "spinner",
+    );
   });
 });
 

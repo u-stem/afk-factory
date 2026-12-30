@@ -88,12 +88,12 @@ describe("planEnvironment", () => {
     expect(plan.notCopiedTokens).toEqual(["GH_TOKEN", "ANTHROPIC_API_KEY"]);
   });
 
-  test("does not copy DATABASE_PATH or AFK_FACTORY_DATA_DIR from the shell", () => {
+  test("does not copy DATABASE_PATH or AFKTORY_DATA_DIR from the shell", () => {
     const plan = planEnvironment(
       {
         ...ENV,
         DATABASE_PATH: "/Users/example/other.db",
-        AFK_FACTORY_DATA_DIR: "/Users/example/other",
+        AFKTORY_DATA_DIR: "/Users/example/other",
         PORT: "9999",
       },
       NONE,
@@ -116,7 +116,7 @@ describe("planEnvironment", () => {
       NODE_ENV: "production",
       PATH: ENV.PATH,
       DATABASE_PATH: "/Users/example/t/afk.db",
-      AFK_FACTORY_DATA_DIR: "/Users/example/t/data",
+      AFKTORY_DATA_DIR: "/Users/example/t/data",
       PORT: "23999",
     });
   });
@@ -254,7 +254,7 @@ describe("planEnvironment and what the flags are for", () => {
       {
         ...ENV,
         DATABASE_PATH: "/x/a.db",
-        AFK_FACTORY_DATA_DIR: "/x/d",
+        AFKTORY_DATA_DIR: "/x/d",
         PORT: "9999",
       },
       NONE,
@@ -262,7 +262,7 @@ describe("planEnvironment and what the flags are for", () => {
 
     expect(plan.notCopiedWithoutFlag).toEqual([
       { name: "DATABASE_PATH", flag: "--database" },
-      { name: "AFK_FACTORY_DATA_DIR", flag: "--data-dir" },
+      { name: "AFKTORY_DATA_DIR", flag: "--data-dir" },
       { name: "PORT", flag: "--port" },
     ]);
   });
@@ -330,10 +330,10 @@ describe("locationsOf", () => {
     ).toBe("/Users/example/.local/share/afk-factory");
   });
 
-  test("uses DATABASE_PATH and AFK_FACTORY_DATA_DIR when they are set", () => {
+  test("uses DATABASE_PATH and AFKTORY_DATA_DIR when they are set", () => {
     expect(
       locationsOf(
-        { DATABASE_PATH: "/t/a.db", AFK_FACTORY_DATA_DIR: "/t/d" },
+        { DATABASE_PATH: "/t/a.db", AFKTORY_DATA_DIR: "/t/d" },
         "/r",
         "/Users/example",
       ),

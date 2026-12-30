@@ -189,7 +189,7 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   list_work_items: written("mcp", "一覧と"),
   list_finished_work_items: written("mcp", "一覧と"),
   get_work_item: written("mcp", "進み具合と"),
-  get_factory_status: written("mcp", "afk-factory の状態を教えて"),
+  get_factory_status: written("mcp", "afktory の状態を教えて"),
   get_metrics: written("mcp", "期間の数字を読む"),
   get_metrics_series: written("mcp", "期間の数字を読む"),
   hold_work_item: written("mcp", "保留、"),
@@ -325,9 +325,9 @@ describe.each(pages.map((page) => [page.slug, page] as const))(
       const lines = [
         ...inlineCodes(page.body),
         ...Array.from(
-          page.body.matchAll(/^\s*(?:eval "\$\()?(afktory .+)$/gm),
+          page.body.matchAll(/^\s*(?:eval "\$\()?(afktory [!-~].*)$/gm),
         ).map((match) => match[1] ?? ""),
-      ].filter((code) => code.startsWith("afktory "));
+      ].filter((code) => /^afktory [!-~]/.test(code));
       const unknown = lines.filter((line) => {
         const [, name = "", ...rest] = line.split(/\s+/);
         if (name === "help") return false;

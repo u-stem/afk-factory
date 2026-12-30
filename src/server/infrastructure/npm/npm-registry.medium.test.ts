@@ -379,7 +379,7 @@ describe("createNpmRegistry", () => {
       seen.get("user-agent"),
       seen.get("authorization"),
       seen.get("cookie"),
-    ]).toEqual(["afk-factory", null, null]);
+    ]).toEqual(["afktory", null, null]);
   });
 
   test("ignores a trailing slash of the base URL", async () => {

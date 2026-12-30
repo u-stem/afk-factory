@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import type { RememberedAway } from "@/client/features/away/lib/away-return";
+import { APP_NAME } from "@/shared/app-name";
 
 /** 離席の幕が出たときのパスを、タブごとに残す sessionStorage のキー。読み込み直しても、同じタブなら残る。 */
-export const AWAY_MEMORY_KEY = "afk-factory:away-start";
+export const AWAY_MEMORY_KEY = `${APP_NAME}:away-start`;
 
 const rememberedSchema = z.object({ id: z.string(), path: z.string() });
 

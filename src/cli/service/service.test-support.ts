@@ -109,14 +109,13 @@ const JOB_NOT_LOADED_RESULT: LaunchctlResult = {
   code: 113,
   stdout: "Bad request.\n",
   stderr:
-    'Could not find service "afk-factory.update" in domain for user gui: 501\n',
+    'Could not find service "afktory.update" in domain for user gui: 501\n',
 };
 
 // 更新の job への呼び出しか。ラベルか、定義のファイルの名前で見分ける。
 function isJobCall(args: readonly string[]): boolean {
   return args.some(
-    (arg) =>
-      arg.endsWith("/afk-factory.update") || arg.endsWith("/update.plist"),
+    (arg) => arg.endsWith("/afktory.update") || arg.endsWith("/update.plist"),
   );
 }
 
@@ -125,7 +124,7 @@ const NOT_LOADED_RESULT: LaunchctlResult = {
   code: 113,
   stdout: "Bad request.\n",
   stderr:
-    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+    'Could not find service "afktory.server" in domain for user gui: 501\n',
 };
 
 /** ログインのセッションがないときに返すもの。実機の出力の写し。 */
@@ -182,7 +181,7 @@ function fakeLaunchd(
   const printJob = (): LaunchctlResult => ({
     code: 0,
     stdout: [
-      "gui/501/afk-factory.update = {",
+      "gui/501/afktory.update = {",
       `\tstate = ${job.state}`,
       ...(job.state === "running" ? [`\tpid = ${job.pid}`] : []),
       `\truns = ${job.runs}`,
@@ -231,9 +230,9 @@ function fakeLaunchd(
   const printLoaded = () => ({
     code: 0,
     stdout: state.unreadable
-      ? "gui/501/afk-factory.server = {\n\tsomething = else\n}\n"
+      ? "gui/501/afktory.server = {\n\tsomething = else\n}\n"
       : [
-          "gui/501/afk-factory.server = {",
+          "gui/501/afktory.server = {",
           `\tstate = ${state.stateName ?? (state.running ? "running" : "waiting")}`,
           ...(state.running && state.pid > 0 ? [`\tpid = ${state.pid}`] : []),
           `\truns = ${state.runs}`,
@@ -307,7 +306,7 @@ const LOCK_FILE_PARTS = ["/service.lock", "/update.lock"] as const;
 function isLockPath(path: string): boolean {
   return LOCK_FILE_PARTS.some((part) => path.includes(part));
 }
-const LOG_FOLDER_SUFFIX = "/Library/Logs/afk-factory";
+const LOG_FOLDER_SUFFIX = "/Library/Logs/afktory";
 
 /**
  * メモリの上のファイル。操作を記録する。
@@ -926,10 +925,10 @@ export function fakeHost(
   };
 }
 
-const LABEL = "afk-factory.server";
+const LABEL = "afktory.server";
 export const TARGET = `gui/501/${LABEL}`;
 export const UNIT = `${HOME}/Library/LaunchAgents/${LABEL}.plist`;
-export const LOG = `${HOME}/Library/Logs/afk-factory/server.log`;
+export const LOG = `${HOME}/Library/Logs/afktory/server.log`;
 const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 
 /** 実行が進行中の、ファクトリーのサーバーの答え。 */

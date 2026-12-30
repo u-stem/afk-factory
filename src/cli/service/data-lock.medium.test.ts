@@ -48,7 +48,7 @@ const children: LockHolderProcess[] = [];
 const taken: DatabaseLock[] = [];
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "afk-factory-data-lock-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-data-lock-")));
   databasePath = join(dir, "afk-factory.db");
 });
 

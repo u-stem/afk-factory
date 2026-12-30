@@ -176,7 +176,7 @@ describe("createRunControl", () => {
 });
 
 describe("flows kept across evaluations", () => {
-  const SLOT = Symbol.for("afk-factory.test-run-flows");
+  const SLOT = Symbol.for("afktory.test-run-flows");
 
   test("sees a flow of the previous evaluation that is still draining", () => {
     const holder = {};

@@ -8,9 +8,9 @@ import {
 
 // `launchctl print` の出力の見本。書式は文書にない(変わりうる)ので、見本は、手元で見た形を写したもの。
 const RUNNING = [
-  "gui/501/afk-factory.server = {",
+  "gui/501/afktory.server = {",
   "\tactive count = 1",
-  "\tpath = /Users/example/Library/LaunchAgents/afk-factory.server.plist",
+  "\tpath = /Users/example/Library/LaunchAgents/afktory.server.plist",
   "\ttype = LaunchAgent",
   "\tstate = running",
   "",
@@ -33,7 +33,7 @@ const RUNNING = [
 ].join("\n");
 
 const WAITING = [
-  "gui/501/afk-factory.server = {",
+  "gui/501/afktory.server = {",
   "\tstate = waiting",
   "\tlast exit code = 1",
   "}",
@@ -128,7 +128,7 @@ const REAL_NOT_FOUND = {
   code: 113,
   stdout: "Bad request.\n",
   stderr:
-    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+    'Could not find service "afktory.server" in domain for user gui: 501\n',
 };
 const REAL_NO_DOMAIN = {
   code: 112,
@@ -213,7 +213,7 @@ describe("isNoDomain", () => {
 // 実機で捕まえた `print` の、書式の写し(捨てのラベル。ほかの欄は省いた)。
 // 動いている job の、起動の1.5秒後。入れ子の欄は、タブ2つの字下げで、`state` を繰り返す。
 const CAPTURED_RUNNING = [
-  "gui/501/afk-factory.test = {",
+  "gui/501/afktory.test = {",
   "\tactive count = 1",
   "\tstate = running",
   "\truns = 1",
@@ -227,7 +227,7 @@ const CAPTURED_RUNNING = [
 
 // すぐに終わる job が、KeepAlive と ThrottleInterval 30 で、再び起こされるのを待っているところ。
 const CAPTURED_LOOP_FIRST = [
-  "gui/501/afk-factory.test = {",
+  "gui/501/afktory.test = {",
   "\tstate = spawn scheduled",
   "\truns = 1",
   "\tlast exit code = 1",

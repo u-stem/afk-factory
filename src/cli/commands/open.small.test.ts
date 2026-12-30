@@ -65,7 +65,7 @@ describe("afktory open", () => {
 
     await cli(["open"], CODE, {
       ...overrides,
-      env: { AFK_FACTORY_URL: "http://localhost:23501" },
+      env: { AFKTORY_URL: "http://localhost:23501" },
     });
 
     expect(opened).toEqual(["http://127.0.0.1:23501/#sign-in=once"]);
@@ -148,7 +148,7 @@ describe("afktory open", () => {
 
     const result = await cli(["open"], refused, {
       ...overrides,
-      env: { AFK_FACTORY_URL: "http://127.0.0.1", XDG_DATA_HOME: "/data" },
+      env: { AFKTORY_URL: "http://127.0.0.1", XDG_DATA_HOME: "/data" },
     });
 
     expect(result.stderr).toContain("/data/afk-factory/access-keys/80");

@@ -68,7 +68,7 @@ async function connectError(): Promise<string> {
 describe("an MCP client that tries OAuth after the 401", () => {
   test("ends with the reason and the next step", async () => {
     expect(await connectError()).toBe(
-      'Dynamic Client Registration rejected (HTTP 400): {"error":"invalid_request","error_description":"afk-factory does not use OAuth. Register this server again with the header `Authorization: Bearer <access key>`; the MCP page of the settings screen shows the exact form."}',
+      'Dynamic Client Registration rejected (HTTP 400): {"error":"invalid_request","error_description":"afktory does not use OAuth. Register this server again with the header `Authorization: Bearer <access key>`; the MCP page of the settings screen shows the exact form."}',
     );
   });
 

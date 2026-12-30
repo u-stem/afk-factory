@@ -43,10 +43,10 @@ const NOTIFIER = notifierPaths(HOME);
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
 
 /** サービスの操作の持ち主を書くファイル。 */
-export const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+export const LOCK = `${HOME}/Library/Logs/afktory/service.lock`;
 
 /** サービスの操作の排他の鍵に使うファイル。 */
-export const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
+export const LOCK_DB = `${HOME}/Library/Logs/afktory/service.lock.db`;
 
 /** 偽のサービスが使う DB。 */
 export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
