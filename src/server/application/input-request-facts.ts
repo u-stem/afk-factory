@@ -5,12 +5,12 @@ import {
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
+import { readConfigText } from "@/server/application/read-config-text";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import type { Workspace } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { scanTestFiles } from "@/server/application/scan-test-files";
-import { CONFIG_PATH } from "@/server/domain/config-rules";
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   INPUT_REQUEST_LIMITS,
@@ -81,7 +81,7 @@ async function flagsOf(
 ): Promise<InputRequestFacts["reviewFlags"]> {
   return tryRead(async () => {
     const config = deps.parseRepoConfig(
-      await deps.git.readFile(run.repository, base, CONFIG_PATH),
+      await readConfigText(deps.git, run.repository, base),
     );
     if (config.kind !== "present") return null;
     const links = await readCiLinks(deps.git, run.repository, base, base);

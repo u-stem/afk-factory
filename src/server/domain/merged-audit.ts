@@ -25,6 +25,7 @@ import {
 } from "@/server/domain/audit-verdict";
 import { isLargeChange } from "@/server/domain/change-size";
 import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
+import { CONFIG_DIR } from "@/server/domain/config-rules";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { foldedCodeBlock } from "@/server/domain/markdown-code";
@@ -639,7 +640,7 @@ export function mergedAuditText(
     // - 直した指摘を載せた監査が10件続いて、誤った指摘を直した例が出ない
     // - 例が2〜3件見つかり、修正の頼みに決まりを足した後の、直した指摘を載せた監査10件で、新しい例が出ない
     "3. レビューの指摘のうち、見送ったものが妥当だったか。PR 前のレビューと、PR を作った後のレビューの、両方を見る。直さなかった指摘と、直せなかった指摘が、見送ってよいものだったか、PR の本文に書かれていたかを確かめる。直した指摘も、指摘が正しかったか、直しが別の所を壊していないかを見る。誤った指摘を直した例は、害がなくても指摘に挙げる。レビューの見逃しがないか。指摘は、背景の区切りにある。GitHub の道具は、ファクトリーのレビューを返さないことがある",
-    "4. 安全に関わる所を変えていないか。CI の設定、依存、秘密の値の扱い、`.afk-factory/`、`.claude/` が当たる",
+    `4. 安全に関わる所を変えていないか。CI の設定、依存、秘密の値の扱い、\`${CONFIG_DIR}/\`、\`.claude/\` が当たる`,
     "",
     `マージの後に、同じファイルを変えたコミットも見てください。作業のフォルダで \`git log ${candidate.mergeCommitSha}..HEAD -- <ファイル>\` として読めます。`,
     "問題が、後の変更ですでに直っていたときは、指摘に、直したコミットを書いてください。",

@@ -79,7 +79,8 @@ const NOW = new Date("2026-12-03T09:00:00.000Z");
 const LATER = new Date("2026-12-03T12:00:00.000Z");
 const SHA = "a".repeat(40);
 const NEW_SHA = "b".repeat(40);
-const CONFIG_PATH = ".afk-factory/config.json";
+const CONFIG_PATH = ".afktory/config.json";
+const FORMER_CONFIG_PATH = ".afk-factory/config.json";
 
 const CONFIG: RepoConfig = {
   setup: [],
@@ -270,6 +271,8 @@ type Options = {
   dockerRepositories?: readonly string[];
   /** 複製を最新にした後に、VM を使うと分かるリポジトリ。既定のブランチに `requires` が入った直後のとき。 */
   dockerAfterSync?: readonly string[];
+  /** もう作ってある VM の大きさ。作業のフォルダを持つ実行の ID ごと。 */
+  sandboxes?: Readonly<Record<string, number>>;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
@@ -722,7 +725,9 @@ function setUp(options: Options = {}) {
       options.dockerRepositories?.includes(repository) === true ||
       (synced.includes(repository) &&
         options.dockerAfterSync?.includes(repository) === true),
-    sandboxes: { sharedByOf: () => null },
+    sandboxes: {
+      sharedByOf: (ownerId) => options.sandboxes?.[ownerId] ?? null,
+    },
     products: {
       list: () => [...listedProducts.list],
       findById: (id) => {
@@ -3340,10 +3345,10 @@ describe("createStartNextWorkItem", () => {
 
       await startNext();
 
-      expect(read).toEqual([
-        `acme/web@${SHA}:${CONFIG_PATH}`,
-        `acme/web@${SHA}:${CONFIG_PATH}`,
-      ]);
+      const both = [CONFIG_PATH, FORMER_CONFIG_PATH];
+      expect(read).toEqual(
+        [...both, ...both].map((path) => `acme/web@${SHA}:${path}`),
+      );
     });
 
     test("starts an item whose missing config reads at the same default branch", async () => {
@@ -8069,6 +8074,27 @@ describe("running several runs at once", () => {
       expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
         ["docker_busy", 0],
       );
+    });
+
+    // 1件のときに作った VM の続きは、ほかの VM が全部なくなるまで始められない。
+    test("does not pass a resume that waits for the others to end", async () => {
+      const world = setUp({
+        settings: { parallelRuns: 3, parallelWrites: 2, parallelDockerRuns: 2 },
+        running: API_WRITER,
+        paused: [REQUESTED_PAUSE],
+        candidates: [PAUSED_ITEM, API_TODO],
+        dockerRepositories: BOTH,
+        sandboxes: { [REQUESTED_PAUSE.id]: 1 },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(
+        [REQUESTED_PAUSE.workItemId, "item-b"].map((id) =>
+          world.blocks.reasonOf(id),
+        ),
+      ).toEqual(["docker_busy", "docker_busy"]);
     });
 
     test("makes a revision wait", async () => {

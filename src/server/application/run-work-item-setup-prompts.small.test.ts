@@ -30,7 +30,7 @@ describe("setupPrompt", () => {
 
   test("asks to write the config file and commit it on the work branch", () => {
     expect(prompt).toContain(
-      "`.afk-factory/config.json` を書き、手順に当てはまるときだけ `CLAUDE.md` を足して、作業ブランチにコミットまで行ってください。",
+      "`.afktory/config.json` を書き、手順に当てはまるときだけ `CLAUDE.md` を足して、作業ブランチにコミットまで行ってください。",
     );
   });
 

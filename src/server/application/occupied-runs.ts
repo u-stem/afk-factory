@@ -197,5 +197,6 @@ export function occupancyWaitOfFix(
     writeLimit: limits.parallelWrites,
     dockerLimit: limits.parallelDockerRuns,
     blockedPullRequests: [],
+    dockerClaimed: false,
   });
 }

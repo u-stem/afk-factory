@@ -427,7 +427,7 @@ describe("mergedAuditText", () => {
       "a wrong finding that was fixed",
       "誤った指摘を直した例は、害がなくても指摘に挙げる。",
     ],
-    ["the safety files", "`.afk-factory/`、`.claude/`"],
+    ["the safety files", "`.afktory/`、`.claude/`"],
     ["a change by nobody", "自分では何も直さないでください"],
     ["the severity as harm", "直す手間でなく、起きたときの害で選びます"],
     [

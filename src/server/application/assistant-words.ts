@@ -1,6 +1,7 @@
 import type { Attention } from "@/server/application/attention";
 import type { ContinuationWait } from "@/server/application/continuation-wait";
 import type { StartIdleReason } from "@/server/application/start-state";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
 import type { ScheduledCheckBlock } from "@/server/domain/scheduled-check-round";
@@ -43,8 +44,8 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   no_repository: "プロダクトにリポジトリがありません",
   repository_not_chosen: "リポジトリを選んでください",
   scheduled: "開始日時になるのを待っています",
-  missing_config: ".afk-factory/config.json がありません",
-  invalid_config: ".afk-factory/config.json の形が正しくありません",
+  missing_config: `${CONFIG_PATH} がありません`,
+  invalid_config: `${CONFIG_PATH} の形が正しくありません`,
   config_present: "設定のファイルはすでにあります",
   setup_in_progress: "このリポジトリの初期設定がすでに進んでいます",
   extension_denied: "拡張リポジトリを使えません",

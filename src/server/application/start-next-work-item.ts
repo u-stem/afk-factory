@@ -23,6 +23,7 @@ import { CountedFailure } from "@/server/application/loggable-error";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
+  dockerIsClaimed,
   dropStaleOccupancyMarks,
   occupancyWaitOf,
   type PlacedWork,
@@ -197,7 +198,7 @@ type StartNextDeps = {
   readonly ghLogin: GhLogin;
   /** push の前の走査に使う betterleaks。着手と再開の前に、起動できるかを確かめる。 */
   readonly leakScanner: Pick<LeakScanner, "available">;
-  /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
+  /** 使うリポジトリを、GitHub で確かめる。`.afktory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
@@ -357,7 +358,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のあるタスクのリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、タスクが今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
- * 選んだタスクのリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
+ * 選んだタスクのリポジトリの `.afktory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
@@ -642,11 +643,11 @@ async function startFromCandidates(
   // 枠を使っている実行は、回の間に減ることしかない(始めるのは、この回だけである)。そのため、候補ごとに読み直さず、1回だけ読む。
   // 減った分は、次の回が拾う。待ちの印が、1回余計に残るだけである。
   const occupied = listOccupyingRuns(deps);
-  // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
   // 人が頼んだ作業の待ちの印も、ここで付け外しされる。
-  const heldPullRequests = blockedPullRequests(
-    readyHumanWork(deps, memory, paused, settings, occupied),
-  );
+  const works = readyHumanWork(deps, memory, paused, settings, occupied);
+  // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
+  const heldPullRequests = blockedPullRequests(works);
+  const dockerClaimed = dockerIsClaimed(works);
   // 候補のリポジトリの GitHub の ID は、プロダクトごとに1回だけ引く。
   const repositoryIds = repositoryIdsOf(deps);
   forgetStaleBlocks(
@@ -715,6 +716,7 @@ async function startFromCandidates(
       writeLimit: settings.parallelWrites,
       dockerLimit: settings.parallelDockerRuns,
       blockedPullRequests: heldPullRequests,
+      dockerClaimed,
     });
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
@@ -2103,6 +2105,7 @@ async function start(
     writeLimit: settings.parallelWrites,
     dockerLimit: settings.parallelDockerRuns,
     blockedPullRequests: blockedPullRequests(works),
+    dockerClaimed: dockerIsClaimed(works),
   });
   if (wait !== undefined) {
     deps.blocks.setWait(candidate.id, wait);

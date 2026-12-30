@@ -95,6 +95,6 @@ describe("rowStateSentence", () => {
         setupInProgress: false,
         blocker: { kind: "invalid_config", issues: { items: [], omitted: 0 } },
       }),
-    ).toBe(".afk-factory/config.json の形が正しくありません");
+    ).toBe(".afktory/config.json の形が正しくありません");
   });
 });

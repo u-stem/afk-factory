@@ -5,6 +5,7 @@ import type {
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import type { Destination } from "@/client/lib/audit-item-destination";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import { CONFIG_PATH } from "@/shared/config-path";
 
 /**
  * 追加のダイアログで選んだリポジトリ。選んでいないときは `none`。
@@ -171,8 +172,6 @@ export function choosableKindsAt(
     hasAnyRepository(products),
   ).choosable;
 }
-
-const CONFIG_PATH = ".afk-factory/config.json";
 
 /**
  * 種別を絞っている理由の文。種別の選択欄の下に1文だけ出す。

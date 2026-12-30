@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
+  dockerIsClaimed,
   dropStaleOccupancyMarks,
   occupancyWaitOf,
   startableWork,
@@ -241,6 +242,17 @@ describe("dropStaleOccupancyMarks", () => {
   });
 });
 
+describe("dockerIsClaimed", () => {
+  test.each([
+    ["that a person asked for", { block: "docker_busy" }, true],
+    ["of the factory", { block: "docker_busy", humanAsked: false }, false],
+    ["that waits for something else", { block: "repository_busy" }, false],
+    ["that can start", {}, false],
+  ] as const)("looks at work %s", (_name, options, expected) => {
+    expect(dockerIsClaimed([work("a", options)])).toBe(expected);
+  });
+});
+
 describe("occupancyWaitOf", () => {
   test("gives no wait when nothing is in the way", () => {
     expect(
@@ -250,6 +262,7 @@ describe("occupancyWaitOf", () => {
         candidate: placement(),
         occupied: [],
         blockedPullRequests: [],
+        dockerClaimed: false,
       }),
     ).toBeUndefined();
   });
@@ -262,6 +275,7 @@ describe("occupancyWaitOf", () => {
         candidate: placement(),
         occupied: [occupying()],
         blockedPullRequests: [],
+        dockerClaimed: false,
       }),
     ).toBe("repository_busy");
   });
@@ -274,6 +288,7 @@ describe("occupancyWaitOf", () => {
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [SEVEN],
+        dockerClaimed: false,
       }),
     ).toBe("pull_request_busy");
   });
@@ -290,9 +305,30 @@ describe("occupancyWaitOf", () => {
         }),
         occupied: [occupying({ usesDocker: true })],
         blockedPullRequests: [SEVEN],
+        dockerClaimed: false,
       }),
     ).toBe("pull_request_busy");
   });
+
+  // 人が頼んだ作業が VM の空きを待つ間に、新しいタスクが VM を取らないようにする。
+  test.each([
+    ["uses Docker", true, "docker_busy"],
+    ["uses no Docker", false, undefined],
+  ] as const)(
+    "waits while work that a person asked for waits for Docker, if it %s",
+    (_name, usesDocker, expected) => {
+      expect(
+        occupancyWaitOf({
+          writeLimit: 1,
+          dockerLimit: 2,
+          candidate: placement({ usesDocker }),
+          occupied: [],
+          blockedPullRequests: [],
+          dockerClaimed: true,
+        }),
+      ).toBe(expected);
+    },
+  );
 
   test("lets a review start when no fix is held back", () => {
     expect(
@@ -302,6 +338,7 @@ describe("occupancyWaitOf", () => {
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [],
+        dockerClaimed: false,
       }),
     ).toBeUndefined();
   });
