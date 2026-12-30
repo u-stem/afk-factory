@@ -198,8 +198,18 @@ test("a task made from a proposal stays only once its text is rewritten", async 
 test("a dialog that cannot be closed while it saves comes back up", async ({
   page,
 }) => {
-  // 答えを返さず、作っている途中のままにする。GitHub には何も作らない。
-  await page.route(/\/extension\/repository$/, () => undefined);
+  // 作っている途中のままにし、最後に偽の答えを返す。返さないと、ページを閉じるときにサーバーへ届き、見本のプロダクトが変わる。
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/\/extension\/repository$/, async (route) => {
+    await held;
+    await route.fulfill({
+      status: 201,
+      json: { fullName: "acme/store-extension", templatePushed: true },
+    });
+  });
   const store = stableId("product", "store");
   await openScreen(page, `/products/${store}/settings`, /ストア/);
   await page.getByRole("button", { name: "新しく作る" }).tap();
@@ -214,6 +224,9 @@ test("a dialog that cannot be closed while it saves comes back up", async ({
   });
 
   await expectFilled(page);
+
+  answer();
+  await expect(dialog(page)).toHaveCount(0);
 });
 
 test("a dialog that grows wide while it is pulled goes back, with all its corners alike", async ({
