@@ -379,6 +379,15 @@ describe("workItemParts", () => {
       "- 入力待ち: 答えを受け取りました。リポジトリを使えないため続きはまだ始めません",
     ],
     [
+      "that the preparation of Docker is missing for an answered item",
+      {
+        inputRequest: { state: "queued", agentMessage: null },
+        startBlocker: "docker_not_ready",
+        continuationWait: "update_pending",
+      },
+      "- 入力待ち: 答えを受け取りました。VM を使う準備が足りないため続きはまだ始めません",
+    ],
+    [
       "that the factory is the one to move",
       { findingFixWait: "fix_queued" },
       "- ファクトリーが進めるのを待っています（人の番ではない）",
