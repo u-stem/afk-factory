@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import { UNRECORDED_COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -204,6 +204,7 @@ describe("createSqliteFactorySettingsRepository", () => {
         ...DEFAULT_FACTORY_SETTINGS,
         autoRun: true,
         timeLimitMinutes: 45,
+        commitSignature: UNRECORDED_COMMIT_TRAILER,
       });
     },
   );
@@ -367,6 +368,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       reviewBacklogLimit: 4,
       autoUpdate: true,
       autoUpdateIntervalHours: 3,
+      commitSignature: UNRECORDED_COMMIT_TRAILER,
     });
   });
 
@@ -419,7 +421,7 @@ describe("createSqliteFactorySettingsRepository", () => {
     );
   });
 
-  test("reads the commit signature as the default for a row saved without it", () => {
+  test("reads the commit signature as the former default for a row saved without it", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
     );
@@ -427,7 +429,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       clock: systemClock,
     });
 
-    expect(repository.get().commitSignature).toBe(COMMIT_TRAILER);
+    expect(repository.get().commitSignature).toBe(UNRECORDED_COMMIT_TRAILER);
   });
 
   test("throws for a row with a commit signature that breaks the rules", () => {

@@ -30,7 +30,7 @@ const SIGNED = `feat: add search\n\n${COMMIT_TRAILER}`;
 describe("COMMIT_TRAILER", () => {
   test("names the factory as the co-author", () => {
     expect(COMMIT_TRAILER).toBe(
-      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     );
   });
 });
@@ -323,8 +323,16 @@ describe("hasCommitSignature", () => {
 describe("commitSignatureOf", () => {
   test.each([
     ["the recorded one", { commitSignature: "By: me" }, "By: me"],
-    ["the default for null", { commitSignature: null }, COMMIT_TRAILER],
-    ["the default for a run without the field", {}, COMMIT_TRAILER],
+    [
+      "the line of the former name for null",
+      { commitSignature: null },
+      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    ],
+    [
+      "the line of the former name for a run without the field",
+      {},
+      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    ],
   ])("returns the signature of the run (%s)", (_case, run, expected) => {
     expect(commitSignatureOf(run)).toBe(expected);
   });

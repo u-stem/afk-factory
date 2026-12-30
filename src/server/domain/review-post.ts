@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import {
   REVIEW_DRAFTS,
   type ReviewDraft,
@@ -858,7 +859,7 @@ export function reviewFooter(
   >,
 ): string {
   const parts = [
-    "AFK Factory による自動レビュー",
+    `${APP_NAME} による自動レビュー`,
     ...(input.executed && input.stopReason === null && input.ranPrCode !== false
       ? ["コードを動かして確認"]
       : []),

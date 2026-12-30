@@ -254,7 +254,7 @@ describe("a reply to a review comment", () => {
     expect(posted).toEqual([
       {
         threadId: "THREAD_e1",
-        body: `<!-- afk-factory -->\n**✅ 対応しました** ― ${PUSHED_SHA}\n\nボタンの色を青にしました。\n\n<sub>AFK Factory による自動の返信です</sub>`,
+        body: `<!-- afk-factory -->\n**✅ 対応しました** ― ${PUSHED_SHA}\n\nボタンの色を青にしました。\n\n<sub>afktory による自動の返信です</sub>`,
       },
     ]);
   });
@@ -321,7 +321,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。\n\n<sub>afktory による自動の返信です</sub>",
       },
     ]);
   });
@@ -343,7 +343,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "<!-- afk-factory -->\n**↩️ 対応を見送りました**\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**↩️ 対応を見送りました**\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。\n\n<sub>afktory による自動の返信です</sub>",
       },
     ]);
   });
@@ -448,7 +448,7 @@ describe("the text of the reply", () => {
     await post();
 
     expect(posted[0]?.body).toBe(
-      `<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n${MARKDOWN}\n\n<sub>AFK Factory による自動の返信です</sub>`,
+      `<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n${MARKDOWN}\n\n<sub>afktory による自動の返信です</sub>`,
     );
   });
 
@@ -527,15 +527,13 @@ describe("the text of the reply", () => {
   test("does not let the agent write the footer of the factory again", async () => {
     const { post, posted } = setUp();
     seed({
-      entries: [
-        replying("はい。\n\n<sub>AFK Factory による自動の返信です</sub>"),
-      ],
+      entries: [replying("はい。\n\n<sub>afktory による自動の返信です</sub>")],
     });
 
     await post();
 
     expect(
-      posted[0]?.body.split("<sub>AFK Factory による自動の返信です</sub>"),
+      posted[0]?.body.split("<sub>afktory による自動の返信です</sub>"),
     ).toHaveLength(2);
   });
 
@@ -659,7 +657,7 @@ describe("the gate of the scan for secrets", () => {
     expect(scans).toEqual([
       {
         title: "ghp_abc を使います",
-        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\nghp_abc を使います\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\nghp_abc を使います\n\n<sub>afktory による自動の返信です</sub>",
       },
     ]);
   });

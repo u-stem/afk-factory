@@ -240,7 +240,7 @@ describe("mergeForResolution", () => {
         mergeCommit,
       ).trim(),
     ).toBe(
-      "afk-factory <noreply@afk-factory.invalid> 0 | afk-factory <noreply@afk-factory.invalid> 0 | Merge the target into the head for the resolution of the conflict",
+      "afktory <375400908+afktory@users.noreply.github.com> 0 | afktory <375400908+afktory@users.noreply.github.com> 0 | Merge the target into the head for the resolution of the conflict",
     );
   });
 

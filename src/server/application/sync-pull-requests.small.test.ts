@@ -22,7 +22,10 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import type { CiProgress } from "@/server/domain/commit-checks";
-import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import {
+  COMMIT_TRAILER,
+  UNRECORDED_COMMIT_TRAILER,
+} from "@/server/domain/commit-signature";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 type PullRequestState = PullRequestStatus["state"];
@@ -223,10 +226,12 @@ function setUp(options: Options = {}) {
       listRevising: () => options.revising ?? [],
       findById: (id) => options.byId?.[id],
       listByWorkItem: (workItemId) =>
-        (options.signatures ?? [null]).map((commitSignature, index) => ({
-          ...run(`run-${index}`, workItemId, 7),
-          commitSignature,
-        })),
+        (options.signatures ?? [COMMIT_TRAILER]).map(
+          (commitSignature, index) => ({
+            ...run(`run-${index}`, workItemId, 7),
+            commitSignature,
+          }),
+        ),
     },
     control: {
       canStop: () =>
@@ -633,12 +638,16 @@ describe("createSyncPullRequests", () => {
   test("counts only the commits that have the signature of no run of the item", async () => {
     const { sync, statuses } = setUp({
       states: { 7: "merged" },
-      signatures: ["By: the new setting", null],
+      signatures: ["By: the new setting", COMMIT_TRAILER, null],
       read: {
         ok: true,
         commits: [
           AGENT_COMMIT,
           { ...AGENT_COMMIT, message: "fix: a\n\nBy: the new setting" },
+          {
+            ...AGENT_COMMIT,
+            message: `fix: before the record\n\n${UNRECORDED_COMMIT_TRAILER}`,
+          },
           { ...AGENT_COMMIT, message: "fix: b\n\nBy: another setting" },
           HUMAN_COMMIT,
           { ...HUMAN_COMMIT, parentCount: 2 },

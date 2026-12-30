@@ -643,7 +643,7 @@ describe("a review without findings", () => {
     expect(input?.body.startsWith("<!-- afk-factory -->\n")).toBe(true);
     expect(
       input?.body.endsWith(
-        `\n\n<sub>AFK Factory による自動レビュー ・ 対象 ${HEAD}</sub>`,
+        `\n\n<sub>afktory による自動レビュー ・ 対象 ${HEAD}</sub>`,
       ),
     ).toBe(true);
     expect(input?.body).toContain(reviewMarker("id-1"));

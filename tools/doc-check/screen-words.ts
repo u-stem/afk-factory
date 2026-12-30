@@ -87,6 +87,7 @@ export const FORMER_WORDS: readonly FormerWord[] = [
     pattern: /切替|取消|読込/g,
     instead: "切り替え、取り消し、読み込み",
   },
+  { word: "AFK Factory", pattern: /AFK Factory/g, instead: "afktory" },
 ];
 
 /** 見つけた、前の言い方。 */

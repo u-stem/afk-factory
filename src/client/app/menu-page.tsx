@@ -24,6 +24,7 @@ import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { ROUND_ON_PHONE } from "@/client/lib/floating-surface";
 import { MENU_SCREEN } from "@/client/lib/menu-screen";
 import type { SwitchState } from "@/client/lib/switch-state";
+import { APP_NAME } from "@/shared/app-name";
 
 /** 「メニュー」の画面に並べるプロダクト。`failed` は、一度も読めていないこと。 */
 type MenuProducts =
@@ -221,7 +222,7 @@ export function MenuPage({
         </MenuGroup>
         {serverVersion !== null && (
           <p className="text-center text-note text-muted-foreground tabular-nums">
-            AFK Factory {serverVersion}
+            {APP_NAME} {serverVersion}
           </p>
         )}
       </div>

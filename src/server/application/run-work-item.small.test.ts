@@ -81,6 +81,10 @@ import {
 } from "@/server/application/run-work-item-requirements-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import {
+  COMMIT_TRAILER,
+  UNRECORDED_COMMIT_TRAILER,
+} from "@/server/domain/commit-signature";
 import type { RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
@@ -134,7 +138,7 @@ const WRITTEN_SKIP = {
   stage: "repository",
   sha: SHA,
 } as const;
-const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
+const TRAILER = COMMIT_TRAILER;
 const RUNS_DIR = "/data/runs";
 const WORKTREE = "/data/runs/run-1/worktree";
 const SCHEMA = '{"type":"object"}';
@@ -186,6 +190,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  commitSignature: TRAILER,
 };
 
 const NONCE = "0190-nonce";
@@ -9889,7 +9894,11 @@ describe("createRunWorkItem", () => {
 
     test.each([
       ["its record", SIGNATURE, SIGNATURE],
-      ["the default line without a record", null, TRAILER],
+      [
+        "the former default line without a record",
+        null,
+        UNRECORDED_COMMIT_TRAILER,
+      ],
     ])(
       "asks the agent for the signature of %s",
       async (_case, commitSignature, expected) => {
@@ -9903,7 +9912,11 @@ describe("createRunWorkItem", () => {
 
     test.each([
       ["its record", SIGNATURE, SIGNATURE],
-      ["the default line without a record", null, TRAILER],
+      [
+        "the former default line without a record",
+        null,
+        UNRECORDED_COMMIT_TRAILER,
+      ],
     ])(
       "passes the checks with the signature of %s",
       async (_case, commitSignature, signature) => {

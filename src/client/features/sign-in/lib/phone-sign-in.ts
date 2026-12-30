@@ -1,3 +1,5 @@
+import { APP_NAME } from "@/shared/app-name";
+
 /**
  * デバイスの登録の画面が出す場面。
  *
@@ -44,8 +46,7 @@ export const PHONE_SIGN_IN_TEXTS: Readonly<
   },
   unreachable: {
     title: "Mac に接続できません",
-    description:
-      "Mac がスリープしているか、AFK Factory が止まっています。Mac を確認してください。",
+    description: `Mac がスリープしているか、${APP_NAME} が止まっています。Mac を確認してください。`,
   },
 };
 

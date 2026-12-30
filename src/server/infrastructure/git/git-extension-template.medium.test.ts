@@ -209,7 +209,7 @@ describe("createGitExtensionTemplate", () => {
     await template().push(FULL_NAME);
 
     expect(inOrigin(["log", "-1", "--format=%B", "main"])).toBe(
-      "chore: add the extension layout\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
+      "chore: add the extension layout\n\nCo-Authored-By: afktory <375400908+afktory@users.noreply.github.com>\n\n",
     );
   });
 
@@ -233,7 +233,7 @@ describe("createGitExtensionTemplate", () => {
         "--format=%(trailers:key=Co-Authored-By,valueonly)",
         "main",
       ]).trim(),
-    ).toBe("afk-factory <noreply@afk-factory.invalid>");
+    ).toBe("afktory <375400908+afktory@users.noreply.github.com>");
   });
 
   describe("with a git configuration of the user", () => {

@@ -1,4 +1,5 @@
 import type { GuidePage } from "@/server/application/ports/document-library";
+import { APP_NAME } from "@/server/domain/app-name";
 import { SOURCES_MARK } from "@/server/domain/assistant";
 import {
   fenceUntrusted,
@@ -22,7 +23,7 @@ export type AssistantTurn = {
  */
 export function assistantSystemPrompt(guide: readonly GuidePage[]): string {
   const rules = [
-    "あなたは、AFK Factory の画面の中で、利用者の質問に答えるアシスタントです。AFK Factory は、積んだ作業を Claude Code が PR まで進める、1人用のツールです。答えるのは、AFK Factory の使い方と決まり、今のファクトリーとタスクの状況だけです。",
+    `あなたは、${APP_NAME} の画面の中で、利用者の質問に答えるアシスタントです。${APP_NAME} は、積んだ作業を Claude Code が PR まで進める、1人用のツールです。答えるのは、${APP_NAME} の使い方と決まり、今のファクトリーとタスクの状況だけです。`,
     "",
     "# 答え方",
     "",

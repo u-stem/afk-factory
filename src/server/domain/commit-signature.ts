@@ -8,11 +8,18 @@ import type { FieldError, Result } from "@/server/domain/validation";
 /**
  * 設定 `commitSignature` の既定の値。ファクトリーを共著者とする1行である。
  *
- * 署名を記録する前に足した実行も、この行を使ったものとみなす(`commitSignatureOf`)。
  * 署名は、エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのテンプレートのコミットに付く。
  * エージェントのコミットには、設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
  */
 export const COMMIT_TRAILER = `Co-Authored-By: ${FACTORY_IDENTITY.name} <${FACTORY_IDENTITY.email}>`;
+
+/**
+ * 署名を記録する前の実行が、コミットに付けていた行。製品の前の名前である。
+ *
+ * 名前を変えても、書き換えない。書き換えると、その実行のコミットを、人のコミットと数え違える(`countHumanCommits`)。
+ */
+export const UNRECORDED_COMMIT_TRAILER =
+  "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
 // 1行の長さの上限。commitlint の `body-max-line-length` と `footer-max-line-length` に合わせて、`.length` で数える。
 const MAX_LINE_LENGTH = 100;
@@ -166,12 +173,12 @@ export function hasAnyCommitSignature(
  * 実行の記録から、その実行のコミットに付ける署名を決める。
  *
  * @param run 実行の記録。署名を記録する前に足した実行は、`commitSignature` が null か、欄がない。
- * @returns 記録した署名。なければ `COMMIT_TRAILER`。
+ * @returns 記録した署名。なければ `UNRECORDED_COMMIT_TRAILER`。
  */
 export function commitSignatureOf(run: {
   readonly commitSignature?: string | null | undefined;
 }): string {
-  return run.commitSignature ?? COMMIT_TRAILER;
+  return run.commitSignature ?? UNRECORDED_COMMIT_TRAILER;
 }
 
 /**

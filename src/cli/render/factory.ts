@@ -5,6 +5,7 @@ import { displayWidth, toOneLine } from "@/cli/lib/text";
 import { wrapText } from "@/cli/lib/wrap";
 import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
+import { APP_NAME } from "@/shared/app-name";
 import { attentionItem, attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
@@ -282,7 +283,7 @@ export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
           commit: server.commit ?? null,
         });
   const lines = [
-    `${INDENT}${style.bold("AFK Factory")}${version === null ? "" : `${LABEL_GAP}${style.dim(version)}`}`,
+    `${INDENT}${style.bold(APP_NAME)}${version === null ? "" : `${LABEL_GAP}${style.dim(version)}`}`,
     "",
     ...stateLines(factory, env, reasonOf(factory, env)),
   ];

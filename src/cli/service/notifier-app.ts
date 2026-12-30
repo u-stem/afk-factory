@@ -24,10 +24,15 @@ const BUILD_TOOL_TIMEOUT_MS = 60_000;
 const WORK_PREFIX = ".build-";
 
 const BUNDLE_ID = "afk-factory.notifier";
-const APP_FILE = "AFK Factory.app";
 
-/** 通知の題。アプリの名前でもある。 */
+/**
+ * 通知の題。通知を出すアプリの名前でもある。
+ *
+ * 製品の前の名前のままにしている。macOS は、通知の許可をアプリごとに覚えるので、変えると、組み立てと許可のやり直しが要るためである。
+ */
 export const NOTICE_TITLE = "AFK Factory";
+
+const APP_FILE = `${NOTICE_TITLE}.app`;
 
 // `--request-permission` で起こしたアプリが、許可を求める画面を出したまま動き続ける長さ(秒)。
 // macOS は、許可を求める画面を約30秒で消す。それより長く動かして、消えるまで待つ。
