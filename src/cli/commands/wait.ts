@@ -147,6 +147,7 @@ const NEEDS_PERSON = {
   docker_busy: false,
   docker_not_ready: true,
   docker_login_missing: true,
+  docker_github_login: true,
   not_found: true,
   owner_outside: true,
   no_push: true,

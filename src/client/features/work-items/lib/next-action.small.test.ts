@@ -127,6 +127,11 @@ describe("nextActionOf", () => {
       { status: "todo", startBlocker: "docker_login_missing" },
       "原因を確認",
     ],
+    [
+      "an item whose VM could use a login of GitHub",
+      { status: "todo", startBlocker: "docker_github_login" },
+      "原因を確認",
+    ],
   ] as const)("opens the item for %s", (_, overrides, label) => {
     expect(nextActionOf(item(overrides))).toEqual({
       label,

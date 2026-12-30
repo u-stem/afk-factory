@@ -21,7 +21,20 @@ describe("preparationTextOf", () => {
       tool: "0.57.0",
       dockerLogin: "ログイン済み",
       claudeLogin: "ログイン済み",
+      hasGithubLogin: false,
       lacks: false,
+    });
+  });
+
+  test("shows a login of GitHub that the user has to remove", () => {
+    expect(
+      preparationTextOf({ ...READY, problem: "docker_github_login" }),
+    ).toEqual({
+      tool: "0.57.0",
+      dockerLogin: "ログイン済み",
+      claudeLogin: "ログイン済み",
+      hasGithubLogin: true,
+      lacks: true,
     });
   });
 
@@ -58,6 +71,7 @@ describe("preparationTextOf", () => {
         tool,
         dockerLogin,
         claudeLogin,
+        hasGithubLogin: false,
         lacks: true,
       });
     },
@@ -71,6 +85,7 @@ describe("preparationTextOf", () => {
       tool: text,
       dockerLogin: text,
       claudeLogin: text,
+      hasGithubLogin: false,
       lacks: false,
     });
   });

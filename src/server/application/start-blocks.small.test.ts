@@ -411,6 +411,7 @@ describe("isStartWait", () => {
     "no_product",
     "docker_not_ready",
     "docker_login_missing",
+    "docker_github_login",
   ] as const)("does not take %s for a wait", (reason) => {
     expect(isStartWait(reason)).toBe(false);
   });

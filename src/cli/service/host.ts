@@ -168,6 +168,7 @@ export type TunnelKind = (typeof TUNNEL_KINDS)[number];
 export const DOCKER_PROBLEMS = [
   "docker_not_ready",
   "docker_login_missing",
+  "docker_github_login",
 ] as const;
 
 /** VM を使う準備の答え。 */

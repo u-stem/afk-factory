@@ -78,6 +78,7 @@ const START_LABELS: ReadonlyMap<string | null | undefined, string> = new Map([
   ["repository_not_chosen", "編集する"],
   ["docker_not_ready", "原因を確認"],
   ["docker_login_missing", "原因を確認"],
+  ["docker_github_login", "原因を確認"],
 ]);
 
 // 着手待ちのタスクを、始められるようにするためにすること。

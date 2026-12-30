@@ -291,6 +291,10 @@ describe("pullRequestConflictNotice", () => {
         "docker_login_missing",
         "VM で使う Claude にログインしたときに始めます。",
       ],
+      [
+        "docker_github_login",
+        "Docker Sandboxes から GitHub の認証を消したときに始めます。",
+      ],
       ["held", "更新の準備が終わったときに始めます。"],
       ["update_pending", "新しいバージョンへの更新が終わったときに始めます。"],
       // 表にない値は、新しいサーバーの知らない値と同じに扱う。
