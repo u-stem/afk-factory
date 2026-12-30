@@ -29,7 +29,7 @@ export const REVIEW_METHODS: readonly MethodFile[] = [
   {
     name: "afk-review-security.md",
     content:
-      "外からの入力、権限のない人の操作、秘密の値と個人情報の出る先を、悪用できないかを見ます。",
+      "外からの入力、権限のない人の操作、秘密の値と個人情報の出る先、開くだけで動くコマンドを、悪用できないかを見ます。",
   },
   {
     name: "afk-review-migration.md",

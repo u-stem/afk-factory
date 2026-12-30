@@ -5205,7 +5205,8 @@ push する前に、Betterleaks で、秘密の値が入っていないかを確
     - 当たるのは、次の操作で読まれるファイルである
       - エディタやエージェントで、フォルダを開く（例: `.vscode/`、`.cursor/`）
       - コミットや push をする（例: `.husky/`、`lefthook.yml`）
-      - 端末でフォルダに入る（例: `.envrc`、`.mise.toml`）
+      - 端末でフォルダに入る（例: `.envrc`、`mise.toml`）
+        - `mise.toml` は、依存の宣言にも数える
       - 依存を入れる（例: `.npmrc`、`.yarnrc.yml`）
     - 名前の一覧は、`src/server/domain/review-flags.ts` にある
     - 名前だけで決め、中身に動かすコマンドがあるかは見ない

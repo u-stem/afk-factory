@@ -401,6 +401,7 @@ describe("reviewFlags", () => {
     ["lefthook-local.yml", "implicit_commands"],
     [".pre-commit-config.yaml", "implicit_commands"],
     [".envrc", "implicit_commands"],
+    ["Mise.toml", "implicit_commands"],
     [".mise.toml", "implicit_commands"],
     ["mise.local.toml", "implicit_commands"],
     [".mise.local.toml", "implicit_commands"],
@@ -442,6 +443,14 @@ describe("reviewFlags", () => {
     "src/dockerfile.ts",
   ])("leaves out a file that no tool runs by itself (%s)", (path) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
+  });
+
+  test("counts mise.toml both as a setting that runs commands and as a dependency", () => {
+    expect(
+      reviewFlags([modified("mise.toml")], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).toEqual(["implicit_commands", "dependencies"]);
   });
 
   test("tells the letter case apart in protectedPaths", () => {

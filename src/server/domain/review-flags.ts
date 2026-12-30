@@ -299,8 +299,9 @@ const RULES: readonly FlagRule[] = [
             (type) => `**/${name}.${type}`,
           ),
       ),
-      // フォルダに入ると動くもの。`mise.toml` は、道具の版の指定として、依存(`dependencies`)に数える
+      // フォルダに入ると動くもの。`mise.toml` は、道具の版の指定として、依存(`dependencies`)にも数える
       "**/.envrc",
+      "**/mise.toml",
       "**/.mise.toml",
       "**/mise.*.toml",
       "**/.mise.*.toml",
