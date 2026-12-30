@@ -1438,6 +1438,7 @@ const confinement = createConfinement({
   home: homedir(),
   // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
   dataFolders: [dirname(dirs.runs), dirname(dirs.login)],
+  databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,
   systemTempFolders: readSystemTempFolders(),

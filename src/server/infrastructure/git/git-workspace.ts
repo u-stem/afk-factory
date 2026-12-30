@@ -1123,8 +1123,9 @@ export function createGitWorkspace(options: {
     );
   }
 
-  // 索引から、中のリポジトリ(サブモジュール)の項目を外す。
+  // 索引から、中に本物のリポジトリがある項目(サブモジュール)を外す。
   // `add --all` は、項目のあるリポジトリの中をのぞき、その設定のフィルタを動かすため。外しても、`add` が、コミットだけを足し直す。
+  // 取り出していないサブモジュールは、外さない。空のフォルダは `add` が足し直さず、差分に、消したことになって出るため。
   async function forgetSubmodules(
     path: string,
     env: Readonly<Record<string, string>>,
@@ -1134,7 +1135,8 @@ export function createGitWorkspace(options: {
     // 項目は `<mode> <blob> <段>\t<path>` の形。
     const submodules = splitNul(entries)
       .filter((entry) => entry.startsWith("160000 "))
-      .map((entry) => entry.slice(entry.indexOf("\t") + 1));
+      .map((entry) => entry.slice(entry.indexOf("\t") + 1))
+      .filter((submodule) => existsSync(join(path, submodule, ".git")));
     if (submodules.length === 0) return;
     await must("update-index", ["--force-remove", "--", ...submodules], call);
   }

@@ -48,7 +48,12 @@ beforeEach(() => {
     ["home/data/repos/clone.git/worktrees/w/commondir", "../.."],
     ["home/data/cache/bun/zod", "cached"],
     ["home/data/gh-empty/config.yml", "empty"],
+    ["home/.moved/live.db", "secret"],
+    ["home/.moved/live.db-wal", "secret"],
+    ["home/.moved/backups/old.db", "secret"],
+    ["home/.moved/tool", "tool"],
     ["temp/file", "temp"],
+    ["temp/live.db", "secret"],
     ["temp/xcrun_db", "tools"],
   ] as const) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
@@ -65,11 +70,16 @@ const at = (path: string) => join(folder, path);
 // どのテストも待ち受けないポート。
 const UNUSED_PORT = 1;
 
-function confinement(command = SANDBOX_EXEC, deniedPort = UNUSED_PORT) {
+function confinement(
+  command = SANDBOX_EXEC,
+  deniedPort = UNUSED_PORT,
+  databasePath = "home/.moved/live.db",
+) {
   return createConfinement({
     command,
     home: at("home"),
     dataFolders: [at("home/data")],
+    databasePath: at(databasePath),
     readableFolders: [at("home/data/gh-empty")],
     cacheDir: at("home/data/cache"),
     systemTempFolders: [at("temp")],
@@ -109,6 +119,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the empty settings of gh", "/bin/cat $DATA/gh-empty/config.yml"],
     ["a tool in a hidden folder of the home", "/bin/cat ~/.tools/bin"],
     ["the settings of the shell", "/bin/cat ~/.zshrc"],
+    ["another file next to a moved database", "/bin/cat ~/.moved/tool"],
     ["a cache of the user", "/bin/cat ~/Library/Caches/tool"],
     ["the names in the folders above the run", "/bin/ls ../../.. ../.. ~"],
   ])("reads %s", (_what, command) => {
@@ -121,6 +132,9 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["another repository of the user", "/bin/cat ~/ws/other/.env"],
     ["the login of the factory", "/bin/cat $DATA/claude/login"],
     ["another run", "/bin/cat $DATA/runs/other/file"],
+    ["a database that was moved", "/bin/cat ~/.moved/live.db"],
+    ["the files next to that database", "/bin/cat ~/.moved/live.db-wal"],
+    ["the backups of that database", "/bin/cat ~/.moved/backups/old.db"],
   ])("cannot read %s", (_what, command) => {
     expect(works(command)).toBe(false);
   });
@@ -162,6 +176,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "echo 1 > ../agent.jsonl",
     ],
     ["the place of the tools of Xcode", "echo 1 > $TEMP/xcrun_db"],
+    [
+      "that place in capitals before it is there",
+      "echo 1 > $TEMP/XCRUN_DB-new",
+    ],
   ])("cannot write %s", (_what, command) => {
     expect(works(command)).toBe(false);
   });
@@ -182,6 +200,9 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "the place of the settings of the clone",
       "echo x > $DATA/repos/clone.git/commondir",
     ],
+    // macOS のディスクは、大文字と小文字を区別しない。
+    ["the same place in capitals", "echo x > $DATA/repos/clone.git/COMMONDIR"],
+    ["the settings in capitals", "echo 1 > $DATA/repos/clone.git/CONFIG"],
     ["the attributes", "echo 1 > $DATA/repos/clone.git/info/attributes"],
     [
       "the place of the clone",
@@ -205,6 +226,20 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     confined(`/bin/rm -rf ${root}; /bin/ln -s ~ ${root}`);
 
     expect(works(`[ -L ${root} ]`)).toBe(false);
+  });
+
+  test("cannot touch a database that was moved to a temporary folder", () => {
+    const tried = ["/bin/cat", "/bin/rm"].map(
+      (tool) =>
+        Bun.spawnSync(
+          confinement(SANDBOX_EXEC, UNUSED_PORT, "temp/live.db").wrap(paths(), [
+            tool,
+            at("temp/live.db"),
+          ]),
+        ).success,
+    );
+
+    expect(tried).toEqual([false, false]);
   });
 
   test("cannot reach a forbidden port of this Mac", async () => {
@@ -254,6 +289,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       command: SANDBOX_EXEC,
       home: at("home"),
       dataFolders: [at("home/.link")],
+      databasePath: at("home/data/live.db"),
       readableFolders: [],
       cacheDir: at("home/.link/cache"),
       systemTempFolders: [],

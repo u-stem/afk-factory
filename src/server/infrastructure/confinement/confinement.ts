@@ -34,6 +34,11 @@ function real(path: string): string {
   }
 }
 
+// ファイルのパス。まだないこともあるので、フォルダだけをたどる。
+function realFile(path: string): string {
+  return join(real(dirname(path)), basename(path));
+}
+
 /** コマンドを、囲いの中で動かす形にするもの。 */
 export type ConfinedCommands = {
   /**
@@ -56,7 +61,7 @@ export type ConfinedCommands = {
  * 利用者のキャッシュに書かせると、そこに仕込まれたコードを、利用者とファクトリーが、囲いの外で動かしうるため。
  *
  * @param options `command` は `sandbox-exec` のパス。`home` は利用者のホーム。`dataFolders` は、ファクトリーのデータの置き場で、先頭に確かめの目印を書く。
- *   `readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
+ *   `databasePath` は、ファクトリーの DB のファイル。`readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
  *   `systemTempFolders` は、macOS が決めた一時フォルダとキャッシュのフォルダ。
  *   `deniedPorts` は、つながせないポート。待ち受けを始めた後に決まるので、使うときに読む。
  * @returns 囲いの確かめと、コマンドの包み方。
@@ -65,6 +70,7 @@ export function createConfinement(options: {
   readonly command: string;
   readonly home: string;
   readonly dataFolders: readonly [string, ...string[]];
+  readonly databasePath: string;
   readonly readableFolders: readonly string[];
   readonly cacheDir: string;
   readonly systemTempFolders: readonly string[];
@@ -79,11 +85,10 @@ export function createConfinement(options: {
       dataFolders: options.dataFolders.map(real),
       worktree: real(paths.worktree),
       clone: real(paths.clone),
-      outputs: paths.outputs.map((path) =>
-        join(real(dirname(path)), basename(path)),
-      ),
+      outputs: paths.outputs.map(realFile),
       runFolders: paths.runFolders.map(real),
       cacheDir: real(cacheDir),
+      databasePath: realFile(options.databasePath),
       readableFolders: options.readableFolders.map(real),
       systemTempFolders: options.systemTempFolders.map(real),
       deniedPorts: options.deniedPorts(),

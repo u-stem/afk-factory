@@ -14,6 +14,7 @@ const SCOPE: ConfinementScope = {
   clone: `${DATA}/repos/clone.git`,
   outputs: [`${DATA}/runs/r1/report.json`],
   runFolders: [`${DATA}/runs/r1`],
+  databasePath: `${DATA}/afktory.db`,
   cacheDir: `${DATA}/cache`,
   readableFolders: [`${DATA}/gh-empty`],
   systemTempFolders: ["/private/var/folders/x/T"],

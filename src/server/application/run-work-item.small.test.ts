@@ -607,8 +607,9 @@ type Options = {
   pushTarget?: PushTargetOutcome;
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
-  /** VM を開いた結果。省くと、VM を使えない Mac である。 */
+  /** 囲いを開いた結果。省くと、囲いが効かない。 */
   confined?: Awaited<ReturnType<RunWorkItemDeps["openConfinement"]>>;
+  /** VM を開いた結果。省くと、VM を使えない Mac である。 */
   opened?:
     | Omit<Extract<OpenedSandbox, { ok: true }>, "markPrepared">
     | Extract<OpenedSandbox, { ok: false }>;

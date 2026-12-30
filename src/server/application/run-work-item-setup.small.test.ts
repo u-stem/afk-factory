@@ -1242,6 +1242,24 @@ describe("a setup item", () => {
         ]);
       });
 
+      // 設定がマージされるまで、囲いの中で確かめられない。
+      test("refuses a config that asks for the confinement", async () => {
+        const config: RepoConfig = {
+          ...AGENT_CONFIG,
+          requires: ["confinement"],
+        };
+
+        const result = await failure({
+          heads: [{ text: "confined" }],
+          reads: { confined: { kind: "present", config } },
+        });
+
+        expect([result.kind, result.detail]).toEqual([
+          "checks_failed",
+          expect.stringContaining("must not have requires and services"),
+        ]);
+      });
+
       test("fails with checks_failed for a check that verifies nothing", async () => {
         const result = await failure({
           heads: [{ text: "noop" }],
@@ -2445,7 +2463,7 @@ describe("a setup item that uses Docker", () => {
 
     expect([result.kind, result.detail]).toEqual([
       "checks_failed",
-      expect.stringContaining('must have "requires": ["docker"]'),
+      expect.stringContaining('must have exactly "requires": ["docker"]'),
     ]);
   });
 });

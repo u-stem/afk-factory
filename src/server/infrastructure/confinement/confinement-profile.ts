@@ -8,6 +8,8 @@ export type ConfinementScope = ConfinedPaths & {
   readonly home: string;
   /** ファクトリーのデータの置き場。DB、ログイン、鍵、ほかの実行がある。 */
   readonly dataFolders: readonly string[];
+  /** ファクトリーの DB のファイル。置き場の外にも置けるので、別に受ける。 */
+  readonly databasePath: string;
   /** 囲いの中のコマンドだけが使う、道具のキャッシュ。 */
   readonly cacheDir: string;
   /** ファクトリーの置き場の中で、どの実行にも読ませるフォルダ。 */
@@ -146,7 +148,8 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
  *   - 複製と作業のフォルダの、git の設定は断る(`gitSettings`)
  *   - `xcrun_db` も断る。`/usr/bin/git` などが、囲いの外で動かす道具の場所を、そこから読むため
  *   - `~/.cache` も断る。シェルが起動のときに読むファイル(テーマのキャッシュなど)を、置く道具があるため
- * - 読み取り: 認証と個人の記録、ホームの見えるフォルダ、ファクトリーの置き場
+ * - 読み取り: 認証と個人の記録、ホームの見えるフォルダ、ファクトリーの置き場と DB
+ *   - DB は、名前の先頭で断る。隣に、`-wal` などのファイルができるため
  *   - 置き場の途中のフォルダは、名前の一覧だけを読ませる。たどれないと、設定のファイルを黙って読み落とす道具があるため(knip)
  * - 通信: ファクトリーのポートと、書いてよいフォルダの外のソケット(Docker など)
  *   - 外の Web は断らない。断ると、依存を入れられないため
@@ -168,6 +171,8 @@ export function confinementProfile(scope: ConfinementScope): string {
   ];
   const temp = each("subpath", systemTempFolders);
   const roots = [...ownFolders, ...systemTempFolders, SHARED_TEMP];
+  const { databasePath } = scope;
+  const backups = join(dirname(databasePath), "backups");
   const toolPlaces = systemTempFolders.map((folder) =>
     join(folder, "xcrun_db"),
   );
@@ -182,6 +187,7 @@ export function confinementProfile(scope: ConfinementScope): string {
 (deny file-write* (regex #"${OUTSIDE_TEMP}"))
 (allow file-write* ${own} ${each("prefix", scope.outputs)})
 (deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
+(deny file-read* file-write* ${each("prefix", [databasePath])} ${each("subpath", [backups])})
 (deny user-preference-write)
 (deny file-read* (regex #"^${inPattern(home)}/[^.]"))
 (allow file-read* ${each("subpath", inHome(TOOL_FOLDERS))})

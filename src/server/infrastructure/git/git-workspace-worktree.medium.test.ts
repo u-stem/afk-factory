@@ -940,6 +940,21 @@ describe("a repository that was planted in the worktree", () => {
     expect(readFileSync(patch, "utf8")).toContain("Subproject commit");
   });
 
+  // 作業のフォルダには、サブモジュールの中身を取り出さない。空のフォルダは、`add` が足さない。
+  test("leaves out a submodule that was never checked out", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+    const link = `160000,${"a".repeat(40)},vendor/lib`;
+    gitOk(["update-index", "--add", "--cacheinfo", link], path);
+    gitOk(["commit", "--quiet", "-m", "add a submodule"], path);
+    mkdirSync(join(path, "vendor", "lib"), { recursive: true });
+    const sha = gitOk(["rev-parse", "HEAD"], path).trim();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toBe("");
+  });
+
   test("still counts as a change", async () => {
     const { path } = await planted();
 
