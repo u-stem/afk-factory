@@ -47,11 +47,6 @@ const TEXT_ALLOWLIST: readonly {
   readonly reason: string;
 }[] = [
   {
-    file: "src/shared/metrics-text.ts",
-    text: "着手の前の確かめ",
-    reason: "a name in the glossary",
-  },
-  {
     file: "src/server/application/assistant-status.ts",
     text: "- 人の出番として知らせていること（PR の確認待ちは、ここになくても人の出番である）",
     reason: "a term of the glossary, in the facts that the assistant reads",
