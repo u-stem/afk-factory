@@ -541,7 +541,7 @@ export async function reviewPullRequest(
     const read = await context.session.read(
       sentFirstPrompt ? await prompt() : REVIEW_CONTINUE_PROMPT,
       "review",
-      // 画面の見本は、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
+      // 画面のモックアップは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
       [mockupFilePath(context.deps.dirs, context.run.id)],
     );
     workTexts = [read.resultText];

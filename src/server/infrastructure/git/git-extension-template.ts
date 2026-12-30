@@ -29,11 +29,11 @@ import {
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
 
-// ひな形のコミットの題。手で作る手順(`docs/reference/repositories.md`)のコミットと同じにする。
+// テンプレートのコミットの題。手で作る手順(`docs/reference/repositories.md`)のコミットと同じにする。
 // 題の後に、ファクトリーが関わったことを示す署名を、別の段落として足す。
 const COMMIT_SUBJECT = "chore: add the extension layout";
 
-// ひな形を置くブランチ。作った直後のリポジトリの既定のブランチ名は、利用者の GitHub の設定で変わるので、固定の名前で送る。
+// テンプレートを置くブランチ。作った直後のリポジトリの既定のブランチ名は、利用者の GitHub の設定で変わるので、固定の名前で送る。
 const BRANCH = "main";
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
@@ -43,7 +43,7 @@ const MAX_STDERR_LENGTH = 2000;
  * 作った直後の送信が、GitHub の側の遅れで断られたときに、もう1度送るまで待つ時間(ミリ秒)。
  *
  * 作ったばかりのリポジトリは、GitHub が少しの間、「Repository not found」と答えることがある。
- * 待つのは1回だけで、その後も断られたら、ひな形を送れなかったものとする。
+ * 待つのは1回だけで、その後も断られたら、テンプレートを送れなかったものとする。
  */
 export const PUSH_RETRY_DELAY_MS = 3000;
 
@@ -51,20 +51,20 @@ export const PUSH_RETRY_DELAY_MS = 3000;
 // ほかの失敗は、遅れではないので、送り直さない。
 const NOT_FOUND_TEXT = /repository not found|repository '.*' not found/i;
 
-/** ひな形の1つのファイル。`path` は、ひな形のフォルダの直下のファイルの名前。 */
+/** テンプレートの1つのファイル。`path` は、テンプレートのフォルダの直下のファイルの名前。 */
 export type TemplateFile = {
   readonly path: string;
   readonly content: Uint8Array;
 };
 
 /**
- * 同梱のひな形のフォルダを読む。
+ * 同梱のテンプレートのフォルダを読む。
  *
  * 読むのは、`names` のファイルだけである。1つでも足りないか、ふつうのファイルでなければ、読めないものとする。
  * フォルダに、`names` にないものがあるときも、読めないものとする。エディタや OS が置いた余分なファイルを、利用者のリポジトリに送らないため。
  * リポジトリを作る要求のたびに読む(小さなファイルだけである)。
  *
- * @param directory ひな形のフォルダの絶対パス(`templates/product-extension/`)。
+ * @param directory テンプレートのフォルダの絶対パス(`templates/product-extension/`)。
  * @param names 読むファイルの名前。フォルダの直下にあるものだけである。
  * @returns `names` の順に並べたファイル。
  * @throws フォルダを読めないとき、ファイルが足りないか、ふつうのファイルでないとき、`names` にないものがあるとき。
@@ -116,9 +116,9 @@ function failureDetail(
 }
 
 /**
- * ひな形を、git で最初のコミットにして、`gh` のログインで送る `ExtensionTemplate` を作る。
+ * テンプレートを、git で最初のコミットにして、`gh` のログインで送る `ExtensionTemplate` を作る。
  *
- * ひな形は、`prepare` のたびに読む(`readExtensionTemplate`)。読めなければ、`prepare` が理由を返す。
+ * テンプレートは、`prepare` のたびに読む(`readExtensionTemplate`)。読めなければ、`prepare` が理由を返す。
  * コミットは、一時フォルダの中で作る。利用者の作業のフォルダや、サーバーを起動したフォルダでは作らない。
  * 一時フォルダは、システムの一時フォルダの下に、本人だけが読み書きできる権限で作り、どの結果でも消す。
  * コミットを作る git は、利用者の git の設定(名前、署名、フック、改行の変換、既定のブランチ名)を読まない。
@@ -130,13 +130,13 @@ function failureDetail(
  * すべての git に、フックと fsmonitor と自動の保守を動かさない設定を付ける(`FACTORY_GIT_CONFIG`)。
  * 例外は投げない。
  *
- * @param options `directory` はひな形のフォルダ。`names` は、その中のファイルの名前。
+ * @param options `directory` はテンプレートのフォルダ。`names` は、その中のファイルの名前。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
  *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
  *   `sleep` は、送り直すまで待つ関数。`main.ts` は `Bun.sleep` を渡し、テストは待たない関数を渡す。
  *   `pushUrl` は `owner/name` から送る先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
- * @returns ひな形を読んで送る ports。
+ * @returns テンプレートを読んで送る ports。
  */
 export function createGitExtensionTemplate(options: {
   readonly directory: string;
@@ -176,7 +176,7 @@ export function createGitExtensionTemplate(options: {
     });
   }
 
-  // 作業のフォルダに、ひな形のファイルを書く。
+  // 作業のフォルダに、テンプレートのファイルを書く。
   function writeFiles(work: string, files: readonly TemplateFile[]): void {
     for (const file of files) {
       writeFileSync(join(work, file.path), file.content);
@@ -245,7 +245,7 @@ export function createGitExtensionTemplate(options: {
     return sent?.exitCode === 0 ? undefined : failureDetail("git push", sent);
   }
 
-  // 作業のフォルダに、ひな形を書いて、コミットして、送る。作業のフォルダは、どの結果でも消す。例外は、理由にして返す。
+  // 作業のフォルダに、テンプレートを書いて、コミットして、送る。作業のフォルダは、どの結果でも消す。例外は、理由にして返す。
   async function pushFiles(
     files: readonly TemplateFile[],
     fullName: string,

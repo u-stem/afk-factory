@@ -239,7 +239,7 @@ describe("the messages of the result", () => {
 
   test("says in one sentence that the template could not be pushed", () => {
     expect(createdMessage("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を作って設定しましたが、ひな形を push できませんでした。",
+      "「acme/blog-extension」を作って設定しましたが、テンプレートを push できませんでした。",
     );
   });
 
@@ -257,7 +257,7 @@ describe("the messages of the result", () => {
 
   test("tells that the template is missing from a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、拡張リポジトリにも設定できませんでした。欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。",
+      "「acme/blog-extension」を GitHub に作りましたが、テンプレートを push できず、拡張リポジトリにも設定できませんでした。欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。",
     );
   });
 

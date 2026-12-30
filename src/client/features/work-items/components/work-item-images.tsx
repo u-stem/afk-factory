@@ -58,7 +58,7 @@ function LoadingImage() {
   );
 }
 
-// 広げた画像。開閉の動きは、画面の見本を大きく開くダイアログ(`design-mockup-view.tsx`)と揃える。
+// 広げた画像。開閉の動きは、画面のモックアップを大きく開くダイアログ(`design-mockup-view.tsx`)と揃える。
 function LargeImageDialog({
   name,
   url,

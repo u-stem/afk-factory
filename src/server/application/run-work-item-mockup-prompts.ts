@@ -13,7 +13,7 @@ import { fenceUntrusted } from "@/server/domain/untrusted-text";
 const SCREEN_LABEL = "design-screen";
 
 /**
- * 設計のエージェントに、画面の見本を書く材料を読むよう頼む文を作る。設計を書いたセッションの続きで頼む。
+ * 設計のエージェントに、画面のモックアップを書く材料を読むよう頼む文を作る。設計を書いたセッションの続きで頼む。
  *
  * 記録した設計の「画面と出力」の節も渡す。反論への答えを受け取れなかったときは、反証の前の設計を記録するので、セッションの最後に書いた設計とは違うことがあるためである。
  *
@@ -59,7 +59,7 @@ const REFUSAL_TEXTS = {
 } as const satisfies Record<MockupRefusal, string>;
 
 /**
- * 画面の見本を、決まった形で書くよう頼む文を作る。`mockupPrompt` の続きで頼む。
+ * 画面のモックアップを、決まった形で書くよう頼む文を作る。`mockupPrompt` の続きで頼む。
  *
  * @param answer 答えの渡し方。`text` のときは、答えの形も頼む。
  * @param refusal 頼み直しのときの、前の答えを受け取らなかった理由。
@@ -72,7 +72,7 @@ export function mockupReportPrompt(
   const limits = MOCKUP_LIMITS;
   return [
     ...(refusal === undefined ? [] : [REFUSAL_TEXTS[refusal]]),
-    "読み終えたら、画面の見本を、決まった形の JSON で書いてください。",
+    "読み終えたら、画面のモックアップを、決まった形の JSON で書いてください。",
     ...(answer === "text"
       ? [
           JSON_BLOCK_ONLY_LINE,

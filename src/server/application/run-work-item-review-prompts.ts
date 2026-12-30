@@ -513,7 +513,7 @@ export function reviewPrompt(
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
     readonly methods: readonly MethodFile[];
-    /** 元の依頼の設計に添えた、画面の見本のファイルの絶対パス。省くと、ない。 */
+    /** 元の依頼の設計に添えた、画面のモックアップのファイルの絶対パス。省くと、ない。 */
     readonly mockupFile?: string | undefined;
   } & Partial<ReviewFacts>,
   nextNonce: () => string,

@@ -32,7 +32,7 @@ export const REVIEW_ASPECT_STANCES = {
   ui: "使う人",
   security: "攻撃する人",
   migration: "切り替え作業をする人",
-  interface: "つなぐ相手側の開発者",
+  interface: "連携先の開発者",
   operation: "運用する人",
 } as const satisfies Record<ReviewAspect, string>;
 

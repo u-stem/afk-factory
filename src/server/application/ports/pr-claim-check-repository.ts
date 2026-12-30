@@ -1,6 +1,6 @@
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 
-/** PR の本文の確かめの結果の保存先。実行ごとに1行である。 */
+/** PR の本文の確認の結果の保存先。実行ごとに1行である。 */
 export interface PrClaimCheckRepository {
   /**
    * 実行の結果を保存する。同じ実行の結果があれば、置き換える。

@@ -1608,7 +1608,7 @@ async function publishRevision(
           files: counted,
         })
       : undefined;
-  // 本文の確かめ(新しいセッションを起こす、3分までかかる確かめ)を先に済ませ、PR の状態は、その後に読む。
+  // 本文の確認(新しいセッションを起こす、3分までかかる確かめ)を先に済ませ、PR の状態は、その後に読む。
   // 確かめの間に、人が承認するか、自動マージを設定することがある。ファクトリーが並べた依頼は、push の直前の状態で確かめる。
   const status = await deps.pullRequests.state(run.repository, prNumber);
   context.stop.check();

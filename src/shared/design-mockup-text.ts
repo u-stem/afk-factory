@@ -1,11 +1,11 @@
 import type { DesignView } from "@/shared/gate-document-text";
 import { limitPlaceText } from "@/shared/limit-place-text";
 
-/** 画面の見本を作った結果。API の実行の `design.mockup` である。 */
+/** 画面のモックアップを作った結果。API の実行の `design.mockup` である。 */
 export type MockupView = NonNullable<DesignView["mockup"]>;
 
 /** 見本の名前。画面の見出しと、`afkctl show` の行と、枠の読み上げの名前が使う。 */
-export const MOCKUP_LABEL = "画面の見本";
+export const MOCKUP_LABEL = "画面のモックアップ";
 
 /** 見本の上に添える文。見本は、描いて確かめたものではないので、実物と違いうることを、承認の前に伝える。 */
 export const MOCKUP_NOTE =
@@ -13,14 +13,14 @@ export const MOCKUP_NOTE =
 
 // 作らなかったか、作れなかった理由の文。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
-  budget_cap: "画面の見本の金額の上限に達したため",
-  time_cap: "画面の見本の時間の上限に達したため",
+  budget_cap: "画面のモックアップの金額の上限に達したため",
+  time_cap: "画面のモックアップの時間の上限に達したため",
   run_budget: "1回の実行の金額の上限に達したため",
   run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
-  no_mockup: "決まった形の見本が得られなかったため",
-  unreadable_record: "保存した見本を読み込めなかったため",
+  no_mockup: "決まった形のモックアップが得られなかったため",
+  unreadable_record: "保存したモックアップを読み込めなかったため",
   budget_short: "1回の実行の残りの金額が足りなかったため",
   time_short: "1回の実行の残りの時間が足りなかったため",
 } as const satisfies Record<

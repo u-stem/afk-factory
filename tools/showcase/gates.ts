@@ -153,12 +153,12 @@ function recordRefuted(
   );
 }
 
-// 画面の見本の HTML。見本の設計(`redoneDesignOutput`)の画面を、変更の前と後で描く。
+// 画面のモックアップの HTML。見本の設計(`redoneDesignOutput`)の画面を、変更の前と後で描く。
 const MOCKUP_HTML = await Bun.file(
   new URL("mockup.html", import.meta.url),
 ).text();
 
-// 設計に添える、画面の見本の記録を足す。サーバーと同じく、設計を書いた後に足す。
+// 設計に添える、画面のモックアップの記録を足す。サーバーと同じく、設計を書いた後に足す。
 function recordMockup(
   { db, runId, ago }: ShowcaseContext,
   input: { readonly runKey: string; readonly agoMinutes: number },

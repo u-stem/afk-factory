@@ -232,7 +232,7 @@ const WITH_OPERATION: OriginRequest = {
   },
 };
 
-// 画面の見本を持つ設計がある依頼。
+// 画面のモックアップを持つ設計がある依頼。
 const WITH_MOCKUP: OriginRequest = {
   ...ORIGIN_REQUEST,
   design: {

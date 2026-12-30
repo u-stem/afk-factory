@@ -28,10 +28,10 @@ const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog-extension";
 
-// ひな形のコミットの作者にする、利用者の名前。
+// テンプレートのコミットの作者にする、利用者の名前。
 const AUTHOR = { name: "Reviewer", email: "r@example.com" };
 
-// 同梱のひな形の置き場。本番の起動(`main.ts`)も、リポジトリ直下からこの相対で探す。
+// 同梱のテンプレートの置き場。本番の起動(`main.ts`)も、リポジトリ直下からこの相対で探す。
 const BUNDLED_TEMPLATE = join(
   import.meta.dir,
   "..",
@@ -124,7 +124,7 @@ function recorded(): string {
 
 const NAMES = ["README.md", "settings.json"];
 
-// ひな形を読んで、送る道具を返す。送り直すまでの待ちは、待たずに記録する(`slept`)。
+// テンプレートを読んで、送る道具を返す。送り直すまでの待ちは、待たずに記録する(`slept`)。
 const slept: number[] = [];
 
 function template(

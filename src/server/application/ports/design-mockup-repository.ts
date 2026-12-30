@@ -1,6 +1,6 @@
 import type { DesignMockup } from "@/server/domain/design-mockup";
 
-/** 設計に添える画面の見本の保存先。実行ごとに1件である。 */
+/** 設計に添える画面のモックアップの保存先。実行ごとに1件である。 */
 export interface DesignMockupRepository {
   /**
    * 見本か、作らなかった理由を記録する。追加だけで、書き換えない。

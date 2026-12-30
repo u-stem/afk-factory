@@ -154,7 +154,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
       {mockup.kind === "failed" ? (
         <div className="mt-2">
           <LoadFailed
-            text="見本を読み込めませんでした"
+            text="モックアップを読み込めませんでした"
             reloading={mockup.reloading}
             onReload={reload}
           />
@@ -175,7 +175,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
 }
 
 /**
- * 設計の「画面と出力」の節の下に出す、画面の見本。
+ * 設計の「画面と出力」の節の下に出す、画面のモックアップ。
  *
  * 見本は、隔離した枠の中に、決まった高さで出す。枠の中の高さは、スクリプトを止めているので測れない。「大きく開く」で、画面いっぱいに出す。
  * 見本がないときは、理由を1行で出す。画面がない変更だという理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。

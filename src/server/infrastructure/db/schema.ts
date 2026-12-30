@@ -677,7 +677,7 @@ export const runRecordings = sqliteTable("run_recordings", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
+// PR の本文の確認の結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prClaimChecks = sqliteTable("pr_claim_checks", {
@@ -772,7 +772,7 @@ export const runDesigns = sqliteTable("run_designs", {
   approvedDigest: text("approved_digest"),
 });
 
-// 設計に添える、画面の見本。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。
+// 設計に添える、画面のモックアップ。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。
 // 実行ごとに1行で、足すだけで書き換えない。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 // 設計の JSON に入れないのは、実行の一覧を読むたびに、数万文字の HTML を運ばないため。
 export const runDesignMockups = sqliteTable("run_design_mockups", {

@@ -130,7 +130,7 @@ function ProseSection({ label, source }: { label: string; source: string }) {
 }
 
 // 設計の影響の範囲と、当てはまる節。最後に、当てはまらない節の名前を1行で出す。
-// 欄を足す前に保存した設計は、何も出さない。画面の見本は、「画面と出力」の節のすぐ下に出す。
+// 欄を足す前に保存した設計は、何も出さない。画面のモックアップは、「画面と出力」の節のすぐ下に出す。
 function DesignDetailsContent({
   details,
   mockup,
@@ -169,7 +169,7 @@ function DesignDetailsContent({
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。`mockup` は、画面の見本。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証に渡す(`GateDocumentContent`)。
+ * @param props `design` は、実行の設計。`mockup` は、画面のモックアップ。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証に渡す(`GateDocumentContent`)。
  */
 function DesignContent({
   design,
@@ -373,7 +373,7 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`mockup` は、設計に添えた画面の見本(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論の開閉(`useDesignDisclosure`)。
  */
 export function GateDocumentContent({
   mockup,

@@ -80,7 +80,7 @@ function digestOfMockup(mockup: DrawnMockup): string {
  * SQLite に保存する `DesignMockupRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 画面の見本の保存先。
+ * @returns 画面のモックアップの保存先。
  */
 export function createSqliteDesignMockupRepository(
   db: AppDatabase,

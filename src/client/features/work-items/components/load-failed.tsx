@@ -11,7 +11,7 @@ import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
- * 録画や画面の見本を読めなかったときに、代わりに出す枠。形は「ワークフローの変更」の読めなかった枠と揃える。
+ * 録画や画面のモックアップを読めなかったときに、代わりに出す枠。形は「ワークフローの変更」の読めなかった枠と揃える。
  *
  * @param props `text` は、読めなかったことを言う文。`reloading` は、読み直している途中か。`onReload` は、「再読み込み」を押したときに呼ぶ。`children` は、「再読み込み」の後に並べるボタン。`textId` は、`children` のボタンから文を指すための、文の ID。
  */

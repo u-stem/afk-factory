@@ -30,7 +30,7 @@ import { designMethodsIn } from "@/server/domain/stage-methods";
 import { DRAWING_MOCKUP_LAUNCH } from "@/server/domain/work-log";
 
 /**
- * 画面を変える設計に、画面の見本を1枚書かせて、記録する。設計を記録した後、門の前に流す。
+ * 画面を変える設計に、画面のモックアップを1枚書かせて、記録する。設計を記録した後、門の前に流す。
  *
  * 見本は、承認する人の判断を助けるためのものである。作れなかったときは、理由を記録して、見本なしで進む。
  * 次の設計には、頼まない。

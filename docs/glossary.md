@@ -100,12 +100,12 @@
 - 定義: [products.md](./ui/products.md) の「拡張リポジトリ」
 - 拡張の定義: [agent.md](./factory/agent.md) の「拡張」
 
-### ひな形
+### 拡張リポジトリのテンプレート
 
 - 意味: 拡張リポジトリを作るときに写す、AFK Factory に同梱したフォルダ（`templates/product-extension/`）
-- 違い: 「テンプレート」は、PR の本文の型である
-  - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
-- 定義: [repositories.md](./reference/repositories.md) の「ひな形から作る」
+- 違い: PR のテンプレート（`prTemplate`）は、PR の本文の型である
+  - 拡張リポジトリのテンプレートは、リポジトリの中身の見本であり、PR の本文には関わらない
+- 定義: [repositories.md](./reference/repositories.md) の「テンプレートから作る」
 
 ### 手法
 
@@ -388,13 +388,13 @@
 - 違い: 反論がなかったことは、設計が正しい証明ではない
 - 定義: [pipeline.md](./factory/pipeline.md) の「設計の反証」
 
-### 画面の見本
+### 画面のモックアップ
 
 - 意味: 設計に添える、変更の前と後の画面を描いた1枚の HTML
   - エージェントがコードを読んで書いたもので、実際の画面を撮ったものではない
 - 違い: `bun preview` の見本は、このアプリの画面を確かめるための、作り物のデータである
-- 定義: [pipeline.md](./factory/pipeline.md) の「画面の見本」
-  - 画面での出し方は、[detail.md](./ui/detail.md) の「画面の見本」にある
+- 定義: [pipeline.md](./factory/pipeline.md) の「画面のモックアップ」
+  - 画面での出し方は、[detail.md](./ui/detail.md) の「画面のモックアップ」にある
 
 ### 設計のやり直し
 

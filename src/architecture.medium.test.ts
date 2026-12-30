@@ -136,7 +136,7 @@ function startsServerWithRealWatch(source: string): boolean {
   );
 }
 
-// テストの準備で開く DB は、マイグレーション済みのひな形の写し（`openTestDatabase`）にする。
+// テストの準備で開く DB は、マイグレーション済みのテンプレートの写し（`openTestDatabase`）にする。
 // `openDatabase(":memory:")` は、開くたびにすべてのマイグレーションを当てて遅いため（docs/development/testing.md）。
 // `openDatabase` そのものと、写しが `openDatabase` と揃うことを確かめるテストだけは、呼んでよい。
 // 見つけられるのは、`openDatabase(` に `:memory:` の文字列を直に渡した呼び出しだけである。

@@ -71,7 +71,7 @@ describe("costBreakdownRows", () => {
         step("fixing", null, part(null, null, null)),
       ]),
     ).toEqual([
-      ["step", "本文の確かめ", null, "記録なし"],
+      ["step", "本文の確認", null, "記録なし"],
       ["step", "PR", "claude-opus-5-6 · effort low", "$0.00"],
       ["step", "直し", "モデル名なし · effort 記録なし", "記録なし"],
     ]);
@@ -106,13 +106,13 @@ describe("costBreakdownRows", () => {
       "要件",
       "設計",
       "設計の反証",
-      "画面の見本",
+      "画面のモックアップ",
       "実装",
       "直し",
       "PR 前のレビュー",
       "指摘の直し",
       "PR",
-      "本文の確かめ",
+      "本文の確認",
       "回答",
     ]);
   });

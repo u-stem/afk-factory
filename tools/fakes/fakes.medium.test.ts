@@ -1148,7 +1148,7 @@ describe("gh wrapper written to by the real writer", () => {
   });
 });
 
-// 偽の gh と git の包みが、拡張リポジトリを新しく作る流れの、本物の道具(作る gh、ひな形を push する git、名前で引く gh)を受けて動くことを確かめる。
+// 偽の gh と git の包みが、拡張リポジトリを新しく作る流れの、本物の道具(作る gh、テンプレートを push する git、名前で引く gh)を受けて動くことを確かめる。
 describe("wrappers used by the creation of an extension repository", () => {
   const TEMPLATE_DIR = join(
     import.meta.dir,

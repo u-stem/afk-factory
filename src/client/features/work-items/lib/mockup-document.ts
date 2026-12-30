@@ -7,7 +7,7 @@ const LINK_STYLE =
   ":where(a){color:LinkText;text-decoration:underline;cursor:pointer}";
 
 /**
- * 画面の見本の HTML を、隔離した枠(`iframe` の `srcdoc`)に渡す文書にする。
+ * 画面のモックアップの HTML を、隔離した枠(`iframe` の `srcdoc`)に渡す文書にする。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。次の4つを重ねて、外へ通信させない。
  *

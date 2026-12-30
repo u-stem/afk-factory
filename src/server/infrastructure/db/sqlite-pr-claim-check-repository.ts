@@ -43,7 +43,7 @@ function parseClaims(json: string): readonly Claim[] | undefined {
 }
 
 /**
- * 保存した行から、本文の確かめの結果を読み戻す。
+ * 保存した行から、本文の確認の結果を読み戻す。
  *
  * 結果が `complete` の行は、理由を持たない。ほかの結果の行は、理由を持つ。
  * 読み戻せない行(結果や理由の値を知らない、結果と理由の組が合わない、主張の形が合わない)は、
@@ -51,7 +51,7 @@ function parseClaims(json: string): readonly Claim[] | undefined {
  *
  * @param row 保存した行。
  * @param onUnreadable 読み戻せない行を見つけたときに呼ぶ。
- * @returns 本文の確かめの結果。
+ * @returns 本文の確認の結果。
  */
 function readClaimCheck(
   row: Row,
@@ -83,7 +83,7 @@ function readClaimCheck(
  * SQLite に保存する `PrClaimCheckRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 本文の確かめの結果の保存先。
+ * @returns 本文の確認の結果の保存先。
  */
 export function createSqlitePrClaimCheckRepository(
   db: AppDatabase,

@@ -679,7 +679,7 @@ const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 // 着手の前に、betterleaks を起動できるかを確かめるのを諦めるまでの時間。
 const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
-// ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
+// テンプレートを push する git のコマンドを1つ諦めるまでの時間。テンプレートは数 KB なので、PR の push より短くてよい。
 const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
 
 // 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に5,000回)を、1つの実行が使い切らないため。
@@ -1400,7 +1400,7 @@ const extensionStore = createExtensionStore();
 const runRecordingRepository = createSqliteRunRecordingRepository(db);
 const recordingFiles = createRecordingFiles();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
-// 実行のエージェントの出力を読む。実行が本文の確かめに、画面が作業ログに使う。
+// 実行のエージェントの出力を読む。実行が本文の確認に、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
@@ -2658,9 +2658,9 @@ const apiUseCases: ApiUseCases = {
     creator: githubRepositoryCreator,
     hold: factoryHold,
     github: githubRepositories,
-    // ひな形のコミットの作者にする、利用者の git の名前とメールアドレスを読む。
+    // テンプレートのコミットの作者にする、利用者の git の名前とメールアドレスを読む。
     git,
-    // ひな形は、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
+    // テンプレートは、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
     // リポジトリ直下からの相対で探す。読めなければ、その要求だけが何も作らずに断られる。起動は止めない。
     template: countTemplatePushFailures(
       createGitExtensionTemplate({
@@ -3021,7 +3021,7 @@ const apiUseCases: ApiUseCases = {
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
-  // 設計に添えた画面の見本を返す。画面だけが読む。
+  // 設計に添えた画面のモックアップを返す。画面だけが読む。
   readDesignMockup: createReadDesignMockup({
     workItems: repository,
     runs: runRepository,

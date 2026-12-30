@@ -64,7 +64,7 @@ function addLaunch(models: Partial<RunLaunch>) {
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "afk-model-review-"));
   path = join(folder, "test.sqlite");
-  // 開き直せるように、ファイルの DB を使う。ひな形から始め、マイグレーションを当て直さない。
+  // 開き直せるように、ファイルの DB を使う。テンプレートから始め、マイグレーションを当て直さない。
   await Bun.write(path, migratedTemplate());
   db = openDatabase(path, { backup: false });
   ids = 0;

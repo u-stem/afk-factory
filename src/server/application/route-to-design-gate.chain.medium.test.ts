@@ -228,7 +228,7 @@ function world(setup: Setup = {}) {
     resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
   });
   const launched: AgentRequest["launchLabel"][] = [];
-  // 実行のフォルダに書いた、画面の見本。
+  // 実行のフォルダに書いた、画面のモックアップ。
   const files: { readonly path: string; readonly text: string }[] = [];
   const prompts: string[] = [];
   // 1つの設計は、考える起動と、書く起動の2回で書く。
@@ -668,7 +668,7 @@ describe("a large item from an Issue that the factory routes", () => {
     await resume();
 
     expect(prompts[0]).toContain(
-      `前の設計には、画面の見本がありました。人は、この見本も見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
+      `前の設計には、画面のモックアップがありました。人は、このモックアップも見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
     );
   });
 

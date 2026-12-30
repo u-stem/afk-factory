@@ -191,7 +191,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
   // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
-  // 設計に添えた、画面の見本の HTML。隔離した枠でだけ描くので、画面だけに出す。
+  // 設計に添えた、画面のモックアップの HTML。隔離した枠でだけ描くので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。

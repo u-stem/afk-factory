@@ -939,7 +939,7 @@ function placeLines(place: string | undefined, env: RenderEnv): string[] {
   return place === undefined ? [] : dimSentence(place, env);
 }
 
-// 画面の見本の1行。見本は端末で描けないので、画面で見るよう伝える。欄を持たない古いサーバーの応答では undefined なので、何も出さない。
+// 画面のモックアップの1行。見本は端末で描けないので、画面で見るよう伝える。欄を持たない古いサーバーの応答では undefined なので、何も出さない。
 function mockupLines(
   { mockup }: NonNullable<Run["design"]>,
   env: RenderEnv,

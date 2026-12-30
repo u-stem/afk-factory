@@ -43,11 +43,11 @@ export const GIT_FAILURE_JUDGES: Partial<FailureJudges<GitWorkspace>> = {
 };
 
 /**
- * 拡張リポジトリのひな形の push の失敗を、答え1つにつき1件と数えるように包む。
+ * 拡張リポジトリのテンプレートの push の失敗を、答え1つにつき1件と数えるように包む。
  *
- * @param template 包むひな形。
+ * @param template 包むテンプレート。
  * @param count 失敗を1件数える関数。
- * @returns 同じ動きをするひな形。
+ * @returns 同じ動きをするテンプレート。
  */
 export function countTemplatePushFailures(
   template: ExtensionTemplate,

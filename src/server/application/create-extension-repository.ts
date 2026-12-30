@@ -35,11 +35,11 @@ import type { GitIdentity } from "@/server/domain/git-identity";
  * - `unavailable`: gh で GitHub に問い合わせられなかった(欄のエラーを持つ)
  * - `unconfirmed`: 作ったかどうか分からない(GitHub に残っているかもしれない)
  * - `not_linked`: GitHub には作ったが、プロダクトに結べなかった。`fullName` を持つ。作った後の手順で例外が出たときも、これにする
- * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
+ * - `template_unreadable`: 同梱のテンプレートを読めない。何も作っていない
  * - `git_identity_unusable`: 利用者の git の名前かメールアドレスが、ないか、使えない形である。何も作っていない
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も作っていない
  *
- * 成功と `not_linked` は、ひな形を push できたか(`templatePushed`)を持つ。
+ * 成功と `not_linked` は、テンプレートを push できたか(`templatePushed`)を持つ。
  */
 type CreateExtensionRepositoryResult =
   | {
@@ -61,9 +61,9 @@ type CreateExtensionRepositoryResult =
       readonly errors: readonly ExtensionRepositoryFieldError[];
     }
   | { readonly ok: false; readonly reason: "unconfirmed" }
-  // 同梱のひな形を読めない。何も作っていない。
+  // 同梱のテンプレートを読めない。何も作っていない。
   | { readonly ok: false; readonly reason: "template_unreadable" }
-  // 利用者の git の名前かメールアドレスを読めない。ひな形のコミットの作者にできず、何も作っていない。
+  // 利用者の git の名前かメールアドレスを読めない。テンプレートのコミットの作者にできず、何も作っていない。
   | { readonly ok: false; readonly reason: "git_identity_unusable" }
   // 新しい作業の開始を止めている。何も作っていない。
   | { readonly ok: false; readonly reason: "factory_held" }
@@ -85,14 +85,14 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
 >(["name_taken", "owner_denied", "rejected"]);
 
 /**
- * プロダクトに、新しい非公開のリポジトリを、ひな形つきで作って、拡張リポジトリとして結ぶユースケースを作る。
+ * プロダクトに、新しい非公開のリポジトリを、テンプレートつきで作って、拡張リポジトリとして結ぶユースケースを作る。
  *
  * タスクを介さずに GitHub へ作る、ファクトリーで唯一の経路である。
- * 作るのは、非公開のリポジトリだけで、中身は、同梱のひな形だけである(`ExtensionTemplate`)。
- * 順は、確かめる(プロダクト、まだ結んでいないこと、名前、利用者の git の名前とメールアドレス、ひな形を読めること、1時間の上限)、作る、ひな形を push する、結ぶ、である。
- * 利用者の git の名前とメールアドレスは、ひな形のコミットの作者にする。GitHub に作った後は、ファクトリーが消せないので、作る前に読む。
+ * 作るのは、非公開のリポジトリだけで、中身は、同梱のテンプレートだけである(`ExtensionTemplate`)。
+ * 順は、確かめる(プロダクト、まだ結んでいないこと、名前、利用者の git の名前とメールアドレス、テンプレートを読めること、1時間の上限)、作る、テンプレートを push する、結ぶ、である。
+ * 利用者の git の名前とメールアドレスは、テンプレートのコミットの作者にする。GitHub に作った後は、ファクトリーが消せないので、作る前に読む。
  * 読めなければ(ないか、使えない形)、何も作らずに `git_identity_unusable` を返し、枠も取らない。
- * ひな形は、要求のたびに読む(`ExtensionTemplate.prepare`)。読めなければ、何も作らずに `template_unreadable` を返す。
+ * テンプレートは、要求のたびに読む(`ExtensionTemplate.prepare`)。読めなければ、何も作らずに `template_unreadable` を返す。
  * 同じプロダクトの作る操作は、同時に1つだけ動く。2つ目は、`occupied` を返し、gh を動かさない。
  * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も作らず、`factory_held` を返す。リポジトリを作るのは、GitHub への書き込みだからである。
  * 更新の前の確かめが、書き込みの途中を見落とさないよう、作る直前(枠を取る前)にも確かめる。作った後の手順は、止めない。
@@ -101,7 +101,7 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  * 持ち主と権限の確かめ、作業するリポジトリと兼ねない決まり、忘れる記憶、着手の確かめは、そちらがそのまま行う。
  *
  * 作ったリポジトリは、どの失敗でも消さない。
- * - ひな形を push できなくても、結んで成功を返す(`templatePushed` が false)。設定の画面の行が、コミットがないことを案内する
+ * - テンプレートを push できなくても、結んで成功を返す(`templatePushed` が false)。設定の画面の行が、コミットがないことを案内する
  * - 作った後に結べなければ、作ったリポジトリの名前を持つ `not_linked` を返す。利用者が、結ぶか消す
  * - 作ったかどうか分からなければ、`unconfirmed` を返す
  *
@@ -110,8 +110,8 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  * 枠は gh を呼ぶ前に取る。同時に届いた要求が、上限を超えて作れないようにするため。
  * 上限と名前の決まりの SSOT は、`domain/extension-repository.ts` である。
  *
- * @param deps プロダクトの保存先と、リポジトリを作る道具と、新しい作業の開始を止めている印と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、ひな形を push する道具と、設定の保存先と、
- *   結ぶユースケースと、時計と、記録を残す関数(ひな形を push できなかったことと、結べなかったことを残す)。
+ * @param deps プロダクトの保存先と、リポジトリを作る道具と、新しい作業の開始を止めている印と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、テンプレートを push する道具と、設定の保存先と、
+ *   結ぶユースケースと、時計と、記録を残す関数(テンプレートを push できなかったことと、結べなかったことを残す)。
  * @returns リポジトリを作る関数。
  */
 export function createCreateExtensionRepository(deps: {
@@ -122,7 +122,7 @@ export function createCreateExtensionRepository(deps: {
   readonly github: Pick<GithubRepositories, "findByName">;
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly template: ExtensionTemplate;
-  /** ひな形のコミットに付ける署名を、作る時点の設定から読む。 */
+  /** テンプレートのコミットに付ける署名を、作る時点の設定から読む。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly link: SetProductExtension;
   readonly clock: Clock;
@@ -153,7 +153,7 @@ export function createCreateExtensionRepository(deps: {
   // 作っている最中のプロダクト。同じプロダクトへの2つ目の要求が、もう1つリポジトリを作って、結べないまま残さないための印。
   const inFlight = new Set<string>();
 
-  // 作った後の手順(ひな形の push、名前で引く、結ぶ)。どこで例外が出ても、作ったリポジトリの名前を持つ `not_linked` にする。
+  // 作った後の手順(テンプレートの push、名前で引く、結ぶ)。どこで例外が出ても、作ったリポジトリの名前を持つ `not_linked` にする。
   async function finish(
     productId: string,
     created: string,
@@ -162,7 +162,7 @@ export function createCreateExtensionRepository(deps: {
     let fullName = created;
     let templatePushed = false;
     try {
-      // 結べなくても、ひな形は、作ったリポジトリに入れておく。
+      // 結べなくても、テンプレートは、作ったリポジトリに入れておく。
       const pushed = await push(created);
       if (!pushed.ok) {
         deps.log(`Failed to push the template to ${created}: ${pushed.detail}`);
@@ -210,7 +210,7 @@ export function createCreateExtensionRepository(deps: {
         errors: [{ field: "name", ...name.error }],
       };
     }
-    // 何も作る前に、ひな形のコミットの作者を読む。GitHub に作った後では、取り消せないため。枠も取らない。
+    // 何も作る前に、テンプレートのコミットの作者を読む。GitHub に作った後では、取り消せないため。枠も取らない。
     let author: GitIdentity;
     try {
       author = await deps.git.readIdentity();
@@ -218,7 +218,7 @@ export function createCreateExtensionRepository(deps: {
       deps.logError("Cannot read the git identity of the user:", error);
       return { ok: false, reason: "git_identity_unusable" };
     }
-    // 何も作る前に、ひな形を読めるかを確かめる。読めなければ、空のリポジトリを作らない。枠も取らない。
+    // 何も作る前に、テンプレートを読めるかを確かめる。読めなければ、空のリポジトリを作らない。枠も取らない。
     let prepared: TemplatePreparation;
     try {
       prepared = deps.template.prepare(
