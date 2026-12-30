@@ -3,11 +3,13 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
 import { Button } from "@/client/components/ui/button";
+import { useBackCloses } from "@/client/hooks/use-back-closes";
 import { cn } from "@/client/lib/utils";
 
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  useBackCloses(props.open === true ? 1 : 0, () => props.onOpenChange?.(false));
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 

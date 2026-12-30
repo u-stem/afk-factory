@@ -4,12 +4,19 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 
+import { useMenuOpen } from "@/client/hooks/use-back-closes";
 import { cn } from "@/client/lib/utils";
 
 function Select({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
+  return (
+    <SelectPrimitive.Root
+      data-slot="select"
+      {...props}
+      {...useMenuOpen(props)}
+    />
+  );
 }
 
 function SelectGroup({
