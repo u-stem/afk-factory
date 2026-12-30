@@ -17,7 +17,7 @@ const JOB_PLIST = `${LOGS}/update.plist`;
 const JOB_LOG = `${LOGS}/update.log`;
 const JOB_LOCK_DB = `${LOGS}/update.lock.db`;
 const SERVICE_LOCK_DB = `${LOGS}/service.lock.db`;
-const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
+const REPORT = `${HOME}/.local/share/afktory/update.json`;
 const SERVICE_TARGET = "gui/501/afktory.server";
 const JOB_TARGET = "gui/501/afktory.update";
 

@@ -137,7 +137,7 @@ describe("createServiceHost", () => {
   test("looks at the lock of a database that no server ever used", async () => {
     const { host, home } = await setup();
 
-    expect(await host.databaseLock(join(home, "afk-factory.db"))).toEqual({
+    expect(await host.databaseLock(join(home, "afktory.db"))).toEqual({
       kind: "free",
     });
   });

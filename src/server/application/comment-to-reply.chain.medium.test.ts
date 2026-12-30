@@ -263,8 +263,8 @@ function setUp() {
     // 実機と同じ組み方(`localNamesOf`)で、手元の名前を決める。
     local: localNamesOf(
       {
-        data: "/Users/alice/.local/share/afk-factory",
-        login: "/Users/alice/.local/share/afk-factory/claude",
+        data: "/Users/alice/.local/share/afktory",
+        login: "/Users/alice/.local/share/afktory/claude",
         source: "/Users/alice/src/afk-factory",
         home: "/Users/alice",
       },

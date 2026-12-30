@@ -251,7 +251,7 @@ describe("the dearu config", () => {
 
   test.each([
     ["a code", "- `afk-factory` を消す。\n"],
-    ["a path", "- ~/.local/share/afk-factory/ を読む。\n"],
+    ["a path", "- ~/.local/share/afktory/ を読む。\n"],
     ["a longer name", "- afk-factory-dev を読む。\n"],
   ])("lets %s keep the name as it is", async (_case, text) => {
     const findings = await findingsOf(dearuLinter, text, SAMPLE_FILE);

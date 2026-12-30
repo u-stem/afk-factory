@@ -553,7 +553,7 @@ describe("afktory service in a terminal", () => {
     });
 
     expect(result.stdout).toContain(
-      "    データベース       ~/.local/share/afk-factory/afk-factory.db\n",
+      "    データベース       ~/.local/share/afktory/afktory.db\n",
     );
   });
 

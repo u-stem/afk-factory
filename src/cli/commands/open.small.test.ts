@@ -151,7 +151,7 @@ describe("afktory open", () => {
       env: { AFKTORY_URL: "http://127.0.0.1", XDG_DATA_HOME: "/data" },
     });
 
-    expect(result.stderr).toContain("/data/afk-factory/access-keys/80");
+    expect(result.stderr).toContain("/data/afktory/access-keys/80");
   });
 
   // `AfkApi` の失敗は `CliError` である。ほかの例外は、誤りなので、隠さずに投げる。

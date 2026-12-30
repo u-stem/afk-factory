@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
+import {
+  checkFormerDataHome,
+  checkStartIsolation,
+} from "@/server/infrastructure/start-isolation";
 
 const PRODUCTION = { NODE_ENV: "production" };
 
@@ -10,7 +13,7 @@ describe("checkStartIsolation", () => {
       "both set",
       {
         ...PRODUCTION,
-        DATABASE_PATH: "/tmp/x/afk-factory.db",
+        DATABASE_PATH: "/tmp/x/afktory.db",
         AFKTORY_DATA_DIR: "/tmp/x/data",
       },
     ],
@@ -22,7 +25,7 @@ describe("checkStartIsolation", () => {
     ],
     [
       "NODE_ENV not production, only the database set",
-      { DATABASE_PATH: "/tmp/x/afk-factory.db" },
+      { DATABASE_PATH: "/tmp/x/afktory.db" },
     ],
     ["NODE_ENV not production, neither set", {}],
   ])("allows the start (%s)", (_case, env) => {
@@ -63,13 +66,13 @@ describe("checkStartIsolation", () => {
     ],
     [
       "only the database set",
-      { ...PRODUCTION, DATABASE_PATH: "/tmp/x/afk-factory.db" },
+      { ...PRODUCTION, DATABASE_PATH: "/tmp/x/afktory.db" },
     ],
     [
       "only the database set and an empty data folder",
       {
         ...PRODUCTION,
-        DATABASE_PATH: "/tmp/x/afk-factory.db",
+        DATABASE_PATH: "/tmp/x/afktory.db",
         AFKTORY_DATA_DIR: "",
       },
     ],
@@ -100,7 +103,7 @@ describe("checkStartIsolation", () => {
   test("names both variables and the real folders when only the database is set", () => {
     const result = checkStartIsolation({
       ...PRODUCTION,
-      DATABASE_PATH: "/tmp/x/afk-factory.db",
+      DATABASE_PATH: "/tmp/x/afktory.db",
     });
 
     expect(result).toEqual({
@@ -111,5 +114,48 @@ describe("checkStartIsolation", () => {
         "Set AFKTORY_DATA_DIR too (both inside the same temporary folder), or unset DATABASE_PATH.",
       ].join("\n"),
     });
+  });
+});
+
+describe("checkFormerDataHome", () => {
+  const FORMER = "/Users/example/.local/share/afk-factory";
+  const DATA_HOME = "/Users/example/.local/share/afktory";
+  const check = (...existing: readonly string[]) =>
+    checkFormerDataHome(DATA_HOME, (path) => existing.includes(path));
+
+  test.each([
+    ["the database", `${FORMER}/afk-factory.db`],
+    ["the login", `${FORMER}/claude`],
+  ])(
+    "refuses the start while %s is only in the former place",
+    (_case, left) => {
+      expect(check(left)).toMatchObject({
+        ok: false,
+        message: expect.stringContaining(`${left} has not been moved`),
+      });
+    },
+  );
+
+  test("tells where the data goes", () => {
+    expect(check(`${FORMER}/afk-factory.db`)).toMatchObject({
+      message: expect.stringContaining(`${DATA_HOME}/afktory.db`),
+    });
+  });
+
+  test.each([
+    ["nothing is left", []],
+    [
+      "everything is in the new place too",
+      [
+        `${FORMER}/afk-factory.db`,
+        `${DATA_HOME}/afktory.db`,
+        `${FORMER}/claude`,
+        `${DATA_HOME}/claude`,
+      ],
+    ],
+    // 前の版の開発のサーバーが、鍵だけを、前の場所に作り直すことがある。
+    ["only the access keys are left", [`${FORMER}/access-keys`]],
+  ])("allows the start when %s", (_case, existing) => {
+    expect(check(...existing)).toEqual({ ok: true });
   });
 });

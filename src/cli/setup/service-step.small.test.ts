@@ -73,11 +73,11 @@ describe("checkService when the service is not installed", () => {
     expect(run.outcomes[0]?.next?.slice(0, 2)).toEqual([
       {
         label: "データベース",
-        path: "/Users/example/.local/share/afk-factory/afk-factory.db",
+        path: "/Users/example/.local/share/afktory/afktory.db",
       },
       {
         label: "データのフォルダ",
-        path: "/Users/example/.local/share/afk-factory",
+        path: "/Users/example/.local/share/afktory",
       },
     ]);
   });
@@ -471,7 +471,7 @@ describe("checkService and what stops the install", () => {
     const run = await step({}, { check: true });
 
     expect(run.locks).toEqual([
-      "/Users/example/.local/share/afk-factory/afk-factory.db",
+      "/Users/example/.local/share/afktory/afktory.db",
     ]);
   });
 
@@ -628,7 +628,7 @@ describe("checkService when the service is installed", () => {
   };
   const ASK = `${LAUNCHER} service install`;
   // 場所とポートが既定のサービスを入れ直すコマンド。既定の値も、省かずに書く。
-  const DEFAULT_ASK = `${ASK} --database /Users/example/.local/share/afk-factory/afk-factory.db --data-dir /Users/example/.local/share/afk-factory --port 23500`;
+  const DEFAULT_ASK = `${ASK} --database /Users/example/.local/share/afktory/afktory.db --data-dir /Users/example/.local/share/afktory --port 23500`;
 
   test("leaves a running service as it is", async () => {
     const run = await step({ ...same, launchd: RUNNING });
@@ -823,9 +823,8 @@ describe("checkService when the service is installed", () => {
       texts: {
         [UNIT]: installedPlist(
           {
-            DATABASE_PATH:
-              "/Users/example/.local/share/afk-factory/afk-factory.db",
-            AFKTORY_DATA_DIR: "/Users/example/.local/share/afk-factory",
+            DATABASE_PATH: "/Users/example/.local/share/afktory/afktory.db",
+            AFKTORY_DATA_DIR: "/Users/example/.local/share/afktory",
             PORT: "23500",
           },
           "/Users/example/other",
@@ -851,7 +850,7 @@ describe("checkService when the service is installed", () => {
     });
 
     expect(run.outcomes[0]?.next?.at(-1)).toEqual({
-      command: `${ASK} --database /Users/example/xdg/afk-factory/afk-factory.db --data-dir /Users/example/xdg/afk-factory --port 23500`,
+      command: `${ASK} --database /Users/example/xdg/afktory/afktory.db --data-dir /Users/example/xdg/afktory --port 23500`,
     });
   });
 
