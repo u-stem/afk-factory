@@ -105,7 +105,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   commitSignature: written("pull-requests", "「コミットの署名」"),
   mergedAudit: "reference",
   auditItemDestination: "reference",
-  autoUpdate: written("upgrading", "「自動で更新する」を入れると"),
+  autoUpdate: written("upgrading", "「自動で更新する」を有効にすると"),
   autoUpdateIntervalHours: written("upgrading", "「更新の間隔」"),
 };
 
@@ -171,7 +171,7 @@ const NOTICE_ROWS: Record<AttentionEntry["kind"], string> = {
   comment_intake_paused: "自動の処理が止まった",
   reply_held: "自動の処理が止まった",
   pull_request_conflicting: "PR が衝突した",
-  pull_request_ci_failed: "PR の CI が落ちた",
+  pull_request_ci_failed: "PR の CI が失敗した",
   investigation_reported: "内容の確認を待つ",
   review_reported: "内容の確認を待つ",
   scheduled_check_stopped: "点検が止まった",
@@ -183,7 +183,7 @@ const NOTICE_ROWS: Record<AttentionEntry["kind"], string> = {
 
 // MCP の入口のツール。足すと、下のテストが、ここに足すまで落ちる。
 const TOOL_PLACES: Readonly<Record<string, Place>> = {
-  add_work_item: written("mcp", "タスクを足し"),
+  add_work_item: written("mcp", "タスクを追加し"),
   update_work_item: written("mcp", "直し、並べ替える"),
   move_work_item: written("mcp", "並べ替える"),
   list_work_items: written("mcp", "一覧と"),
@@ -257,7 +257,7 @@ describe("the tables of the guide pages", () => {
   });
 
   test("explain every kind of work, in the order of the screen", () => {
-    expect(firstColumn("overview", "何を頼めるか")).toEqual(
+    expect(firstColumn("overview", "何を依頼できるか")).toEqual(
       ADDABLE_KINDS.map((kind) => KIND_LABELS[kind]),
     );
   });

@@ -258,7 +258,7 @@ function dashHint(spec: CommandSpec): string | undefined {
   if (valued.length > 0) {
     const example = valued.includes("description") ? "description" : valued[0];
     lines.push(
-      `- で始まるオプションの値は = でつなぎます（--${example}=-x）。`,
+      `- で始まるオプションの値は = で指定します（--${example}=-x）。`,
     );
   }
   return lines.length === 0 ? undefined : lines.join("\n");
