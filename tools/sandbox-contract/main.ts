@@ -333,14 +333,23 @@ async function checkAll(): Promise<void> {
     [{ ok: true }, "new"],
   );
 
-  const checking = inside("sleep 600");
+  const checking = runCommand("sleep 600");
   await Bun.sleep(2000);
   await check("stops", () => sandbox.stop(name), { ok: true });
   const stopped = await checking;
+  // リポジトリのコマンドの失敗と取り違えると、エージェントに直させてしまう。
   await check(
-    "fails a command that was running when it stopped",
-    async () => typeof stopped !== "string" && stopped.exitCode !== 0,
-    true,
+    "blames the sandbox for a command that was running when it stopped",
+    async () => [stopped.ok, stopped.sandboxFailed],
+    [false, true],
+  );
+  // 途中で切れたコマンドの後始末が、止めた VM を起こし直すので、もう1度止める。
+  await check("stops again", () => sandbox.stop(name), { ok: true });
+  const lost = await runCommandAt({ name: `${name}-none`, cwd: work }, "true");
+  await check(
+    "blames the sandbox for a command in one that is missing",
+    async () => [lost.ok, lost.sandboxFailed],
+    [false, true],
   );
   await check(
     "lists it as stopped",

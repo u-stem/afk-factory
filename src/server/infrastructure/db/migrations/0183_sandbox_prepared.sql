@@ -1,0 +1,1 @@
+ALTER TABLE `run_sandboxes` ADD `prepared_at` integer;

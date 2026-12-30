@@ -1256,18 +1256,22 @@ describe("fixPrePrFindings", () => {
   });
 
   describe("when the agent or a limit stops the fix", () => {
-    test("records a failure of the agent and goes on", async () => {
-      const world = setUp({
-        works: [{ throws: new RunFailure("agent_error", "boom") }],
-      });
+    // VM の失敗を検証の失敗と記録すると、流していない検証が落ちたことになる。
+    test.each(["agent_error", "sandbox_failed"] as const)(
+      "records %s as a failure of the agent and goes on",
+      async (kind) => {
+        const world = setUp({
+          works: [{ throws: new RunFailure(kind, "boom") }],
+        });
 
-      await world.run();
+        await world.run();
 
-      expect(recordOf(world)).toMatchObject({
-        outcome: "not_fixed",
-        reason: "agent_error",
-      });
-    });
+        expect(recordOf(world)).toMatchObject({
+          outcome: "not_fixed",
+          reason: "agent_error",
+        });
+      },
+    );
 
     test("returns nothing after a failure of the agent", async () => {
       const world = setUp({

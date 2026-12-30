@@ -23,17 +23,27 @@ export type SandboxRequest = {
    * 残っている VM の扱い。
    *
    * - `new`: 残っていても消して、新しく作る
-   * - `reuse`: 残っていれば使い、なければ新しく作る
+   * - `reuse`: 準備まで終えた VM が残っていれば使い、なければ新しく作る
    * - `resume`: 残っているものだけを使う。続ける会話の記録が、その中にしかないため
    */
   readonly mode: "new" | "reuse" | "resume";
-  /** 止める合図。VM を作るコマンドを、途中でやめるのに使う。 */
+  /** 止める合図。VM を作る手順の間と、作者を入れる間に見る。始めた VM の作成は、終わるまで待つ。 */
   readonly signal: AbortSignal;
 };
 
-/** 開いた結果。`made` は、新しく作ったか。作ったときは、準備のコマンド(`setup`)を流し直す。 */
+/**
+ * 開いた結果。
+ *
+ * `made` は、新しく作ったか。作ったときは、準備のコマンド(`setup`)を流し直し、終えたら `markPrepared` を呼ぶ。
+ * 呼ばなければ、次の `reuse` は、その VM を使わずに作り直す。
+ */
 export type OpenedSandbox =
-  | { readonly ok: true; readonly place: RunPlace; readonly made: boolean }
+  | {
+      readonly ok: true;
+      readonly place: RunPlace;
+      readonly made: boolean;
+      readonly markPrepared: () => void;
+    }
   | { readonly ok: false; readonly detail: string };
 
 export type OpenSandbox = (request: SandboxRequest) => Promise<OpenedSandbox>;
@@ -56,6 +66,7 @@ const detailOf = (outcome: Extract<SandboxOutcome, { readonly ok: false }>) =>
  * 残っている VM は、いつも1度止めてから起こす。サーバーが強制終了した後は、前のコマンドが中で動き続けているためである。
  * VM の片付け(`createTendSandboxes`)と同じ錠を通し、開いている途中の VM を、片付けさせない。
  * 作る前に控えるので、途中でサーバーが終わっても、残った VM は後で片付く。
+ * 作る途中で失敗したら、作りかけを消す。消せなくても、準備を終えた控えがないので、使える VM とは取り違えない。
  *
  * @param deps VM を操作する ports、ひな形、VM の控え、VM の名前ごとに仕事を1つずつ流す錠、作者を入れるコマンド、作者の読み口、実行の場所、時刻の ports。
  * @returns VM を開く関数。投げない。
@@ -66,7 +77,10 @@ export function createOpenSandbox(deps: {
     "list" | "create" | "start" | "stop" | "remove" | "mount"
   >;
   readonly templates: Pick<SandboxTemplates, "prepare">;
-  readonly records: Pick<RunSandboxRecords, "add">;
+  readonly records: Pick<
+    RunSandboxRecords,
+    "add" | "markPrepared" | "isPrepared"
+  >;
   readonly turn: <T>(name: string, task: () => Promise<T>) => Promise<T>;
   readonly commands: CommandRunner;
   readonly git: Pick<GitWorkspace, "readIdentity">;
@@ -93,6 +107,7 @@ export function createOpenSandbox(deps: {
     deps.records.add(ownerId, deps.clock.now());
     const prepared = await deps.templates.prepare();
     if (!prepared.ok) return detailOf(prepared);
+    if (signal.aborted) return "stopped before the sandbox was made";
     const folder = await deps.folders.create(ownerId);
     const made = await sandbox.create({
       name,
@@ -127,6 +142,18 @@ export function createOpenSandbox(deps: {
     return undefined;
   }
 
+  // ほかの実行の作業のフォルダを使う実行に、自分の実行の場所も見せる。
+  async function showOwnFolder(
+    name: string,
+    ownerId: string,
+    runId: string,
+  ): Promise<string | undefined> {
+    if (runId === ownerId) return undefined;
+    const path = await deps.folders.create(runId);
+    const shown = await sandbox.mount(name, { path, readOnly: false });
+    return shown.ok ? undefined : detailOf(shown);
+  }
+
   async function open(request: SandboxRequest): Promise<OpenedSandbox> {
     const { run, mode } = request;
     const ownerId = workTreeOwnerId(run);
@@ -135,23 +162,29 @@ export function createOpenSandbox(deps: {
     if (sandboxes === undefined) {
       return { ok: false, detail: "the list of sandboxes could not be read" };
     }
-    const kept = mode !== "new" && sandboxes.some((one) => one.name === name);
-    if (!kept && mode === "resume") {
+    const left = sandboxes.some((one) => one.name === name);
+    if (!left && mode === "resume") {
       return {
         ok: false,
         detail: `the sandbox ${name} is gone, so the session in it cannot continue`,
       };
     }
-    const problem = kept
-      ? await restart(name)
-      : await make(name, ownerId, request);
-    if (problem !== undefined) return { ok: false, detail: problem };
-    if (run.id !== ownerId) {
-      const path = await deps.folders.create(run.id);
-      const shown = await sandbox.mount(name, { path, readOnly: false });
-      if (!shown.ok) return { ok: false, detail: detailOf(shown) };
+    // 続けるセッションは、作り終えた VM の中でしか始まらない。
+    const usable = mode === "resume" || deps.records.isPrepared(ownerId);
+    const kept = mode !== "new" && left && usable;
+    const problem =
+      (kept ? await restart(name) : await make(name, ownerId, request)) ??
+      (await showOwnFolder(name, ownerId, run.id));
+    if (problem !== undefined) {
+      if (!kept) await sandbox.remove(name);
+      return { ok: false, detail: problem };
     }
-    return { ok: true, place: { kind: "sandbox", name }, made: !kept };
+    return {
+      ok: true,
+      place: { kind: "sandbox", name },
+      made: !kept,
+      markPrepared: () => deps.records.markPrepared(ownerId),
+    };
   }
 
   return (request) =>

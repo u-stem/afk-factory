@@ -54,11 +54,7 @@ import {
   readConfig,
 } from "@/server/application/run-work-item-flow";
 import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
-import {
-  openPlace,
-  runSetup,
-  startServices,
-} from "@/server/application/run-work-item-place";
+import { preparePlace } from "@/server/application/run-work-item-place";
 import {
   type ConflictResolution,
   type EntryDecline,
@@ -713,9 +709,7 @@ export async function prepareRevision<Opened>(
     };
     // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
     if (chosen?.kind !== "clean" || !asksOnlyToResolve(request)) {
-      await openPlace(flow, prepared.config, "new");
-      await startServices(usage, prepared.config);
-      await runSetup(usage, prepared.config);
+      await preparePlace(flow, usage, prepared.config);
     }
     answerUnmerged(deps, request, chosen);
     return open(prepared);

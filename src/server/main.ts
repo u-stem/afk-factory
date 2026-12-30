@@ -1433,7 +1433,7 @@ const agentVersion = createClaudeVersion({
 });
 const runFolders = createRunFolders({ runsDir: dirs.runs });
 // VM を開く側と見回る側が、同じ控えと同じ錠を使う。開いている途中の VM を、見回りが片付けないためである。
-const sandboxRecords = createSqliteRunSandboxRecords(db);
+const sandboxRecords = createSqliteRunSandboxRecords(db, systemClock);
 const sandboxes = sandboxEntry && {
   sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
   records: sandboxRecords,

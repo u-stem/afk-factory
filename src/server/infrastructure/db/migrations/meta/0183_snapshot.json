@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "58f416f1-c249-4d6f-adca-e8872fd6ebdd",
+  "id": "e4785a08-d67b-4236-913c-9b6a194ed734",
   "prevId": "1eafa048-f4d9-4b1a-b454-4c0a6feb05f9",
   "tables": {
     "audit_defects": {
@@ -1275,14 +1275,6 @@
         },
         "parallel_writes": {
           "name": "parallel_writes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "parallel_docker_runs": {
-          "name": "parallel_docker_runs",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -5205,6 +5197,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "prepared_at": {
+          "name": "prepared_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

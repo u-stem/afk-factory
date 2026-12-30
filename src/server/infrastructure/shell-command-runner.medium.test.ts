@@ -51,13 +51,15 @@ function runInSandbox(
     timeoutMs?: number;
     env?: Record<string, string>;
     registry?: ProcessRegistry;
+    /** `sbx` のパス。省くと、偽の `sbx`。 */
+    sbx?: string;
   } = {},
 ) {
   return createShellCommandRunner({
     env: { ON_MAC: "1" },
     ...(options.registry === undefined ? {} : { registry: options.registry }),
     sandbox: {
-      command: placeFakeSbx(folder, "afk-1"),
+      command: options.sbx ?? placeFakeSbx(folder, "afk-1"),
       env: {},
       log: () => {},
       commandEnv: { IN_SANDBOX: "1" },
@@ -326,6 +328,17 @@ describe("createShellCommandRunner in a sandbox", () => {
 
     expect(gone).toBe(true);
     await running;
+  });
+
+  // 起動のときにはあった `sbx` が、後で消されたとき。エージェントには直せない。
+  test("blames the sandbox when sbx has gone", async () => {
+    const result = await runInSandbox("true", { sbx: join(folder, "gone") });
+
+    expect(result).toEqual({
+      ok: false,
+      output: "command could not start",
+      sandboxFailed: true,
+    });
   });
 
   // 黙って Mac で動かすと、閉じ込めたはずの作業が、外で動くため。

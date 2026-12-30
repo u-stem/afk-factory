@@ -63,11 +63,12 @@ function unrecordedSpend(context: RunContext): Spend {
 }
 
 // 失敗の種類から、直しの理由を決める。
-// 上限で止まった失敗は、先に分けてある(`limitStopOf`)。エージェントの起動の失敗はエージェントの失敗、ほかは、直した後の検証が通らなかった(検証の種類)ものとする。
+// 上限で止まった失敗は、先に分けてある(`limitStopOf`)。エージェントの起動の失敗(VM の失敗も)はエージェントの失敗、ほかは、直した後の検証が通らなかった(検証の種類)ものとする。
 function reasonOfKind(kind: FailureKind): PrePrFixStopReason {
   switch (kind) {
     case "agent_error":
     case "extension_mismatch":
+    case "sandbox_failed":
       return "agent_error";
     default:
       return "verification_failed";

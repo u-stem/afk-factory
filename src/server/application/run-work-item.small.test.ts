@@ -603,7 +603,9 @@ type Options = {
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
   /** VM を開いた結果。省くと、VM を使えない Mac である。 */
-  opened?: OpenedSandbox;
+  opened?:
+    | Omit<Extract<OpenedSandbox, { ok: true }>, "markPrepared">
+    | Extract<OpenedSandbox, { ok: false }>;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -1002,7 +1004,11 @@ function setUp(options: Options = {}) {
       (async ({ run: { id }, mode }) => {
         openings.push([id, mode]);
         events.push("open");
-        return options.opened ?? { ok: false, detail: "unused" };
+        const { opened } = options;
+        if (opened?.ok !== true) {
+          return opened ?? { ok: false, detail: "unused" };
+        }
+        return { ...opened, markPrepared: () => events.push("prepared") };
       }),
     commands: {
       run: async (_cwd, command, timeoutMs, _signal, { env, place }) => {
@@ -10947,12 +10953,13 @@ describe("a run of a repository that needs Docker", () => {
 
     await world.start();
 
-    expect([world.openings, world.events.slice(0, 7)]).toEqual([
+    expect([world.openings, world.events.slice(0, 8)]).toEqual([
       [["run-1", "new"]],
       [
         "open",
         "sandbox: docker compose up",
         "sandbox: bun install",
+        "prepared",
         "sandbox: agent",
         "sandbox: docker compose up",
         "sandbox: bun lint",
@@ -11030,6 +11037,23 @@ describe("a run of a repository that needs Docker", () => {
     ]);
   });
 
+  // 準備を終えていない VM を、次の実行に使わせないため。
+  test("does not count a sandbox as prepared when its setup fails", async () => {
+    const world = setUp({
+      config: DOCKER,
+      opened: MADE,
+      commandResults: { "bun install": [{ ok: false, output: "no lock" }] },
+    });
+
+    await world.start();
+
+    expect(world.events).toEqual([
+      "open",
+      "sandbox: docker compose up",
+      "sandbox: bun install",
+    ]);
+  });
+
   // 直しで compose のファイルを壊したときは、エージェントが直せる。
   test("has a service that stopped working fixed, instead of the checks", async () => {
     const world = setUp({
@@ -11101,12 +11125,13 @@ describe("a run of a repository that needs Docker", () => {
 
     await world.start();
 
-    expect([world.openings, world.events.slice(0, 4)]).toEqual([
+    expect([world.openings, world.events.slice(0, 5)]).toEqual([
       [["run-1", "reuse"]],
       [
         "open",
         "sandbox: docker compose up",
         "sandbox: bun install",
+        "prepared",
         "sandbox: agent",
       ],
     ]);
