@@ -46,7 +46,7 @@ export type ExtensionBlock =
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
  * 待ちの印(`StartWait`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
-type StartBlock =
+export type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
   | { readonly reason: "config_present"; readonly repository: string }
   | { readonly reason: "setup_in_progress"; readonly repository: string }
