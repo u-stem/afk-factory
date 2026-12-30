@@ -80,6 +80,7 @@ type Deps = ToollessJudgementDeps & {
     | "giveUp"
     | "startRerun"
     | "giveUpRerun"
+    | "reopenRerun"
     | "startFix"
     | "listFixes"
     | "finishFix"
@@ -212,7 +213,8 @@ const MAYBE_SENT: readonly GhFailure[] = [
  * - 頼む直前に、失敗したジョブが、原因を分けたときと同じかを読み直す
  * - 記録(`startRerun`)は、GitHub に頼む前に書く。途中でサーバーが止まっても、2回頼まないため
  * - 通ったことは、PR の取り込みが書く。見張りは、取り込みが失敗と答えたときだけジョブを読み、また落ちたか(`judgeCiRerun`)を決める
- * - 断られたか、また落ちたか、新しい試行が現れなければ、人に渡す
+ * - 断られたか、新しい試行が現れなければ、人に渡す
+ * - また落ちたら、原因を分ける前に戻し(`reopenRerun`)、新しい失敗のログで、初めから分け直す。前の失敗に隠れていた、別の失敗のことがあるため。2回目は流し直さず、また PR に関わらなければ、人に渡す
  *
  * 人に渡した失敗も、人が CI を流し直して、また落ちれば、PR の取り込みが `detected` に戻す(`CiRepairStore.recordFailed`)。原因を、初めから分け直す。
  *
@@ -479,8 +481,10 @@ async function followRerun(
   }
   memory.unreadSince.delete(key);
   if (read.kind !== "checks") return;
-  const reason = judgeCiRerun(rerun, read.checks, deps.clock.now().getTime());
-  if (reason !== null) giveUpRerun(deps, repair, reason);
+  const result = judgeCiRerun(rerun, read.checks, deps.clock.now().getTime());
+  if (result === "missing") giveUpRerun(deps, repair, "rerun_missing");
+  // 分け直しは、次の回に、始めてよいかを確かめてから行う。
+  if (result === "failed_again") deps.ciRepairs.reopenRerun(repair.id);
 }
 
 // 始めない理由。始めてよければ null。タスクが削除されていれば `item_gone`。
@@ -580,7 +584,7 @@ function unrelatedVerdict(
   { checks }: HeadChecks,
 ): Verdict {
   const cause = "unrelated";
-  // もう頼んだ先頭が、落ち直した。2回目は頼まない。頼みが始まっていなければ、流し直したとは言わず、その理由を残す。
+  // もう頼んだ先頭が、また落ちた(一度通った後も含む)。2回目は頼まない。頼みが始まっていなければ、流し直したとは言わず、その理由を残す。
   if (rerun !== null) return { cause, reason: rerun.problem ?? "rerun_failed" };
   const targets = ciRerunTargets(checks);
   return targets === undefined

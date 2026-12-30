@@ -126,7 +126,7 @@ const FACTORY_HOLDS = [
  * - `repair_unsupported`: 原因は分かったが、ファクトリーが自分で直す動きを持たない。前の版が書いた値で、今は書かない
  * - `fix_withdrawn`: 並べた修正の依頼を、始まる前に人が取り下げた
  * - `fix_not_pushed`: 修正の実行が、何も push せずに終わった
- * - `rerun_failed`: PR に関わらない失敗を1回流し直したが、また落ちた
+ * - `rerun_failed`: PR に関わらない失敗を1回流し直したが、また落ち、原因を分け直しても PR に関わらない
  * - `rerun_refused`: 流し直しを、GitHub に断られたか、頼めなかった
  * - `rerun_missing`: 流し直しを頼んだが、新しい試行が始まったことを確かめられない
  * - `rerun_unavailable`: 流し直すジョブか、それが属するワークフローの実行を、確かめられない
@@ -498,21 +498,21 @@ function lastMoveMs(
  * @param rerun 流し直しの頼み。
  * @param read 流し直した後に読んだチェック。
  * @param nowMs 今の時刻(UTC のミリ秒)。
- * @returns 断念する理由。まだ待つか、失敗が残っていなければ null。
+ * @returns `failed_again` は、新しい試行が落ちた。前と別の失敗のことがあるので、原因を分け直す。`missing` は、新しい試行を確かめられない。まだ待つか、失敗が残っていなければ null。
  */
 export function judgeCiRerun(
   rerun: CiRerunRequest,
   read: Pick<HeadChecks, "checks" | "omitted">,
   nowMs: number,
-): Extract<CiRepairGiveUp, "rerun_failed" | "rerun_missing"> | null {
+): "failed_again" | "missing" | null {
   const failed = read.checks.filter(({ outcome }) => isFailedOutcome(outcome));
   // ジョブの情報を断られたチェックは、新しい試行かを見分けられないので、数えない。
   const failedAgain = failed.some(({ job, jobRefused }) =>
     job === undefined ? jobRefused !== true : !rerun.jobIds.includes(job.id),
   );
-  if (failedAgain) return "rerun_failed";
+  if (failedAgain) return "failed_again";
   if (failed.length === 0 && read.omitted === 0) return null;
   return nowMs - lastMoveMs(rerun, read.checks) >= CI_RERUN_APPEAR_MS
-    ? "rerun_missing"
+    ? "missing"
     : null;
 }

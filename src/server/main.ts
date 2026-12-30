@@ -1431,11 +1431,19 @@ const sandboxEntry =
     : { command: sbxCommand, env: process.env, log: logLine };
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
-  env: agentEnv({ ...agentDirs, disableGitHooks: false }),
+  env: agentEnv({
+    ...agentDirs,
+    disableGitHooks: false,
+    readsMiseConfig: true,
+  }),
   registry,
   sandbox: sandboxEntry && {
     ...sandboxEntry,
-    commandEnv: sandboxedAgentEnv({ ...agentDirs, disableGitHooks: false }),
+    commandEnv: sandboxedAgentEnv({
+      ...agentDirs,
+      disableGitHooks: false,
+      readsMiseConfig: true,
+    }),
   },
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
@@ -4024,7 +4032,11 @@ const runScheduledChecks = createRunScheduledChecks({
   folders: runFolders,
   dirs,
   commands: createScheduledCommandRunner({
-    env: agentEnv({ ...agentDirs, disableGitHooks: false }),
+    env: agentEnv({
+      ...agentDirs,
+      disableGitHooks: false,
+      readsMiseConfig: true,
+    }),
     ghLogin: ghLoginEnv(process.env),
     registry,
   }),

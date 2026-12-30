@@ -265,6 +265,7 @@ describe("what the assistant is started with", () => {
     "ENABLE_TOOL_SEARCH=false",
     "CLAUDE_CODE_DISABLE_ATTACHMENTS=1",
     "CLAUDE_CODE_DISABLE_FILE_MENTIONS=1",
+    "MISE_IGNORED_CONFIG_PATHS=/data/runs",
   ])("is the environment with %s", async (line) => {
     await answer(fakeClaude([INIT, RESULT]));
 

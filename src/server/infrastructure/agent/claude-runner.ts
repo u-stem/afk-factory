@@ -218,6 +218,12 @@ function launchEnv(
   };
 }
 
+// 作業のフォルダの mise の設定を使わせてよい起動か。読むだけの起動と、道具のない起動は、ほかの人の PR のフォルダで動くことがあるので、使わせない。
+// 道具の呼び出しを断る起動(`denyToolCalls`)は、続ける起動と同じにする。作業の続きなら、もうコマンドを動かしたフォルダで、同じ MCP サーバーを起こすため。
+function readsMiseConfig(request: AgentRequest): boolean {
+  return !request.readOnly && request.expected.tools.length > 0;
+}
+
 // サーバーより低い優先度で起動する(`lowPriorityArgv`)。
 // `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function launchOnMac(
@@ -225,7 +231,11 @@ function launchOnMac(
   request: AgentRequest,
 ): Launch | SandboxProblem {
   const env = {
-    ...agentEnv({ ...options, disableGitHooks: true }),
+    ...agentEnv({
+      ...options,
+      disableGitHooks: true,
+      readsMiseConfig: readsMiseConfig(request),
+    }),
     ...launchEnv(request, request.telemetry),
   };
   const { cwd } = request;
@@ -244,7 +254,11 @@ function launchInSandbox(
 ): Launch | SandboxProblem {
   const { telemetry } = request;
   const env = {
-    ...sandboxedAgentEnv({ ...options, disableGitHooks: true }),
+    ...sandboxedAgentEnv({
+      ...options,
+      disableGitHooks: true,
+      readsMiseConfig: readsMiseConfig(request),
+    }),
     ...launchEnv(
       request,
       telemetry === null

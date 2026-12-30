@@ -794,6 +794,8 @@ git config --get commit.cleanup
 - mise の shims のフォルダを `PATH` に入れておきます
   - mise で入れたツールは、mise の shims を通して見つけるためです
 - 作業するリポジトリの `mise.toml` にないツールは、mise のグローバルの設定の版を使います
+- claude を mise で入れているときは、グローバルの設定にも版を書いておきます
+  - 読むだけのレビューなどは、作業するリポジトリの `mise.toml` を読まずに起動するためです
 - `checks` がその版を使えるよう、作業するリポジトリが求める版を、前もって `mise install` で入れておきます
 
 ## 拡張

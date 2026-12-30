@@ -262,6 +262,12 @@ export function createSqliteCiRepairStore(db: AppDatabase): CiRepairStore {
         .where(and(eq(ciRepairs.id, id), eq(ciRepairs.state, RERUN)))
         .run();
     },
+    reopenRerun(id) {
+      db.update(ciRepairs)
+        .set({ ...UNDIVIDED, state: DETECTED })
+        .where(and(eq(ciRepairs.id, id), eq(ciRepairs.state, RERUN)))
+        .run();
+    },
     startFix(id, { cause, at, request }) {
       return db.transaction(
         (tx) => {

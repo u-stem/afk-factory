@@ -95,6 +95,9 @@
     "textlint-rule-prh": "6.1.1",
     "typescript": "7.0.2"
   },
+  "trustedDependencies": [
+    "lefthook"
+  ],
   "overrides": {
     "domutils": "4.1.2",
     "esbuild": "0.25.12",

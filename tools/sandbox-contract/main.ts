@@ -80,7 +80,11 @@ const commands = createShellCommandRunner({
     env: process.env,
     log: console.log,
     commandEnv: {
-      ...sandboxedAgentEnv({ runsDir: folder, disableGitHooks: false }),
+      ...sandboxedAgentEnv({
+        runsDir: folder,
+        disableGitHooks: false,
+        readsMiseConfig: true,
+      }),
       GREETING: "a=b c",
     },
   },

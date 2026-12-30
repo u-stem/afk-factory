@@ -140,7 +140,11 @@ function writeFiles(request: AssistantRequest, mcpUrl: string): void {
 // 標準エラーは読まない。質問の文を含みうるので、ログにも残さないため。
 function spawnAssistant(options: RunnerOptions, request: AssistantRequest) {
   const env = {
-    ...agentEnv({ ...options, disableGitHooks: true }),
+    ...agentEnv({
+      ...options,
+      disableGitHooks: true,
+      readsMiseConfig: false,
+    }),
     ...AGENT_CACHE_ENV,
     ...AGENT_REPORTS_OFF_ENV,
     ...ASSISTANT_ENV,

@@ -114,7 +114,7 @@ const FIX_RESULTS: readonly (Reason | null)[] = [
   "fix_not_pushed",
 ];
 
-// 流し直しの結果を言う理由。理由の文が原因も言う。終わった失敗でも、流し直したことの代わりに、この理由の文を出す。
+// 流し直しの結果を言う理由。理由の文が原因も言う。どの状態でも、流し直したことの代わりに、この理由の文を出す。
 const RERUN_RESULTS: readonly (Reason | null)[] = [
   "rerun_failed",
   "rerun_refused",
@@ -159,14 +159,16 @@ export type CiRepairNotice = {
 // 失敗1つの、原因と、したことと、次にすること。
 function detailOf(repair: CiRepair, runsAgain = false): string {
   const why = whyText(repair);
-  if (repair.state === "detected") return `${why ?? LOOKING_TEXT}。`;
+  if (repair.state === "detected") {
+    return `${why ?? LOOKING_TEXT}。${rerunSentence(repair)}`;
+  }
   if (repair.state !== "gave_up") return doneSentences(repair);
   if (runsAgain) return `${doneSentences(repair)}${RUNNING_AGAIN_TEXT}。`;
   const told = FIX_RESULTS.includes(repair.reason)
     ? doneSentences(repair)
     : why === null
       ? ""
-      : `${why}。`;
+      : `${why}。${rerunSentence(repair)}`;
   return `${told}${ADVICE_TEXT}。${
     repair.reason === "rerun_refused" ? `${REFUSED_ADVICE_TEXT}。` : ""
   }`;
@@ -175,14 +177,19 @@ function detailOf(repair: CiRepair, runsAgain = false): string {
 // 原因と、ファクトリーがしたことと、その結果。
 function doneSentences(repair: CiRepair): string {
   if (RERUN_RESULTS.includes(repair.reason)) return `${whyText(repair)}。`;
-  // 流し直している間は、題が、流し直していることを言う。
-  const rerun = repair.rerun && repair.state !== "rerun" ? RERUN_TEXT : null;
+  const fix = fixText(repair);
   return [
     causeSentence(repair),
-    ...[rerun, fixText(repair)].flatMap((text) =>
-      text === null ? [] : [`${text}。`],
-    ),
+    rerunSentence(repair),
+    fix === null ? "" : `${fix}。`,
   ].join("");
+}
+
+// ファクトリーが流し直したこと。流し直している間は題が、結果を言う理由があればその文が言うので、空にする。
+function rerunSentence({ rerun, state, reason }: CiRepair): string {
+  return rerun && state !== "rerun" && !RERUN_RESULTS.includes(reason)
+    ? `${RERUN_TEXT}。`
+    : "";
 }
 
 // 修正について、題が言わないこと。なければ null。
@@ -200,8 +207,12 @@ function fixText(repair: CiRepair): string | null {
 }
 
 // 終わった失敗と、直している失敗の、原因の文。始めなかった理由は、もう当てはまらないので、言わない。
-function causeSentence({ cause }: CiRepair): string {
-  return cause === null ? "原因は調べていません。" : `${CAUSE_TEXTS[cause]}。`;
+// 流し直すのは、原因を調べた失敗だけである。流し直した記録があって原因がないのは、また失敗して原因を消したときなので、調べていない範囲を言う。
+function causeSentence({ cause, rerun }: CiRepair): string {
+  if (cause !== null) return `${CAUSE_TEXTS[cause]}。`;
+  return rerun
+    ? "また失敗した後の原因は調べていません。"
+    : "原因は調べていません。";
 }
 
 /**
