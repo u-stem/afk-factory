@@ -19,6 +19,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `docker_busy` は、VM を使う作業が上限(`parallelDockerRuns`)に達していて、減るのを待っていること。
  * `docker_not_ready` は、VM を使う作業なのに、VM の道具(Docker Sandboxes)が入っていないか、Docker にログインしていないこと。人が直すまで解けない。
  * `docker_login_missing` は、VM の道具は使えるが、VM で使う Claude にログインしていないこと。人が直すまで解けない。
+ * `docker_github_login` は、VM の道具に、GitHub の認証が全体用として登録されていること。どの VM からの通信にも付き、エージェントがその権限で GitHub を操作できるため。人が消すまで解けない。
  */
 export type StartBlockReason =
   | "missing_config"
@@ -36,6 +37,7 @@ export type StartBlockReason =
   | "docker_busy"
   | "docker_not_ready"
   | "docker_login_missing"
+  | "docker_github_login"
   | RepositoryDenial;
 
 // ほかの実行を待つ印の一覧。人が何もしなくても、その実行が終わると外れる。
@@ -49,6 +51,7 @@ const OVERLAP_BLOCKS = [
 const DOCKER_PROBLEMS = [
   "docker_not_ready",
   "docker_login_missing",
+  "docker_github_login",
 ] as const satisfies readonly StartBlockReason[];
 
 /** VM を使う作業を、始められない準備の不足。人が直すまで解けない。 */

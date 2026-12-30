@@ -68,6 +68,7 @@ const START_WAITS = [
   "docker_busy",
   "docker_not_ready",
   "docker_login_missing",
+  "docker_github_login",
 ] as const satisfies readonly StartBlockReason[];
 
 /**
@@ -80,7 +81,7 @@ const START_WAITS = [
  * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
  * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる
  * - `docker_busy`: VM を使う作業が上限(`parallelDockerRuns`)に達していて、VM を使う作業を始めない。リポジトリは問わない。使う作業が上限より減ると外れる
- * - `docker_not_ready`、`docker_login_missing`: VM を使う準備が足りないので、VM を使う作業を始めない。人が準備を終えると、次の確かめで外れる
+ * - `docker_not_ready`、`docker_login_missing`、`docker_github_login`: VM を使う準備が足りないので、VM を使う作業を始めない。人が準備を終えると、次の確かめで外れる
  */
 type StartWait = (typeof START_WAITS)[number];
 
@@ -102,7 +103,7 @@ export function isStartWait(blocker: StartBlocker): boolean {
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブタスクのマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`)、VM を使う準備の不足(`docker_not_ready`、`docker_login_missing`)。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前のサブタスクのマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`)、VM を使う準備の不足(`docker_not_ready`、`docker_login_missing`、`docker_github_login`)。リポジトリを持たない
  *
  * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
  * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印のタスクの確かめを、飛ばすため。

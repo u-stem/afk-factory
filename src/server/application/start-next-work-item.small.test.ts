@@ -8184,7 +8184,11 @@ describe("running several runs at once", () => {
       githubIds: IDS,
     };
 
-    test.each(["docker_not_ready", "docker_login_missing"] as const)(
+    test.each([
+      "docker_not_ready",
+      "docker_login_missing",
+      "docker_github_login",
+    ] as const)(
       "keeps a task that uses Docker waiting: %s",
       async (problem) => {
         const world = setUp({ ...WEB_DOCKER, docker: { problem } });

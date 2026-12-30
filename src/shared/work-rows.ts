@@ -180,6 +180,7 @@ const FIXED_BY_PERSON: ReadonlySet<StartBlocker> = new Set<StartBlocker>([
   "archived",
   "docker_not_ready",
   "docker_login_missing",
+  "docker_github_login",
 ]);
 
 // 人が直すまで始まらない、着手待ちのレビューか監査か。元のタスクの行に入れると、直すことが見えなくなる。

@@ -125,6 +125,7 @@ const WAIT_OF_CAUSE = {
   docker_busy: "docker_busy",
   docker_not_ready: "docker_not_ready",
   docker_login_missing: "docker_login_missing",
+  docker_github_login: "docker_github_login",
   paused_by_person: null,
   resume_needed: null,
   held: "held",
@@ -136,7 +137,8 @@ const WAIT_OF_CAUSE = {
   | "pull_request_busy"
   | "docker_busy"
   | "docker_not_ready"
-  | "docker_login_missing",
+  | "docker_login_missing"
+  | "docker_github_login",
   string | null
 >;
 
@@ -179,7 +181,7 @@ export function changeRequestWaitOfCause(
  * - `held`: 更新の準備のために、新しい作業の開始を止めている。ひとりでに解ける
  * - `update_pending`: 新しい版への自動の更新を待っている。ひとりでに解ける
  * - `repository_busy`、`pull_request_busy`、`docker_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
- * - `docker_not_ready`、`docker_login_missing`: VM を使う準備が足りない。人が準備を終えると始まる
+ * - `docker_not_ready`、`docker_login_missing`、`docker_github_login`: VM を使う準備が足りない。人が準備を終えると始まる
  *
  * @param request 並んでいる依頼(詳細の応答の `changeRequest`)。なければ null。`wait` は、欄を持たない古いサーバーでは undefined である。
  * @returns 待っているもの。枠を待つだけのときと、欄がないときは undefined。
