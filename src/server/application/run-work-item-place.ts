@@ -20,7 +20,7 @@ const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
 /** VM を開いた結果のうち、準備のコマンドを流す側が使うもの。 */
 type OpenedPlace = Pick<
   Extract<OpenedSandbox, { readonly ok: true }>,
-  "made" | "markPrepared"
+  "needsSetup" | "markPrepared"
 >;
 
 /**
@@ -127,7 +127,7 @@ export async function preparePlace(
  * 続ける会話があれば、同じ VM がなければ失敗にする。会話の記録が、その中にしかないためである。
  * 会話がなければ(入力待ちの続きなど)、VM がなくなっていても作り直し、準備のコマンドを流し直す。
  * サービスも準備のコマンドも、通らなくても進む。前の作業が compose のファイルやロックファイルを壊していれば、エージェントにしか直せないためである。
- * 準備のコマンドが通らなかった VM には、準備を終えた印を付けない。次の続きが、作り直して流し直す。
+ * 準備のコマンドが通らなかった VM には、準備を終えた印を付けない。次の続きが、もう1度流す。
  *
  * レビューの実行は、コードを動かすものだけが VM を使う。サービスと準備のコマンドは、動かす段階が流す。
  *
@@ -149,8 +149,12 @@ export async function reopenPlace(
   if (review !== null) return [];
   const failedService = await findFailedService(usage, config);
   const failedSetup =
-    opened?.made === true ? await findFailedSetup(usage, config) : undefined;
-  if (opened?.made === true && failedSetup === undefined) opened.markPrepared();
+    opened?.needsSetup === true
+      ? await findFailedSetup(usage, config)
+      : undefined;
+  if (opened?.needsSetup === true && failedSetup === undefined) {
+    opened.markPrepared();
+  }
   const failed = [failedService, failedSetup].filter(
     (one) => one !== undefined,
   );

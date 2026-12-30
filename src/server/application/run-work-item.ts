@@ -1019,6 +1019,7 @@ async function askForWork(context: RunContext): Promise<void> {
       asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
       context.failedPreparation ?? [],
       () => context.deps.ids.generate(),
+      "change",
     ),
     "build",
   );

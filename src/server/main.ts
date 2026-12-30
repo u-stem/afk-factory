@@ -596,7 +596,7 @@ const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 要らなくなった VM を見回る間隔。止まった VM が、メモリと数 GB のディスクを使い続けないようにする。
 const TEND_SANDBOXES_INTERVAL_MS = 5 * 60 * 1000;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と点検)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、設定のファイルに書いたコマンド)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for(`${APP_NAME}.runner`);
 

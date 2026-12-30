@@ -45,7 +45,7 @@ description: 初期設定のタスクで、リポジトリの検証の設定（.
 消してよい条件: 初期設定で Docker を使うかを選べるようになり、この skill に書き方が入ったとき。
 -->
 
-- `requires` と `services` は、書かないでください。
+- `requires` と `services` を書くと、通りません。
 - 何も確かめない検証は、通りません。
   - 流すときの作業ツリーは、いつもコミット済みできれいです。
   - そのため、HEAD との差分（`git diff`、`git diff --check HEAD` など）と `git status` は、いつも空です。
