@@ -1,8 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
 import { stripControl } from "@/cli/lib/text";
-import { commandParts } from "@/client/features/products/lib/command-parts";
+import {
+  commandParts,
+  hasUnclearCharacter,
+} from "@/client/features/products/lib/command-parts";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
+
+describe("hasUnclearCharacter", () => {
+  test.each([
+    ["bun\u{200b} audit", true],
+    ["bun audit", false],
+    ["echo U+200B", false],
+  ])("tells for %j: %p", (command, expected) => {
+    expect(hasUnclearCharacter(command)).toBe(expected);
+  });
+});
 
 describe("commandParts", () => {
   test("keeps an ordinary command whole", () => {

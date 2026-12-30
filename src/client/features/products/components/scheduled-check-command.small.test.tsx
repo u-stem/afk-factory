@@ -13,8 +13,10 @@ describe("CommandText", () => {
     const html = render("bun\u{200b} audit \u{202e}x");
 
     expect(html).not.toMatch(/[\u{200b}\u{202e}]/u);
-    expect(html).toMatch(/bun<span [^>]*>U\+200B<\/span> audit /);
-    expect(html).toMatch(/<span [^>]*>U\+202E<\/span>x/);
+    expect(html).toMatch(
+      /bun<span [^>]*><span class="sr-only">見えない文字 <\/span>U\+200B<\/span> audit /,
+    );
+    expect(html).toMatch(/U\+202E<\/span>x/);
   });
 
   test("does not mark a code point that the command spells out", () => {

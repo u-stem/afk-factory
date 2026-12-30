@@ -41,3 +41,12 @@ export function commandParts(text: string): readonly CommandPart[] {
   if (from < text.length) parts.push({ kind: "text", text: text.slice(from) });
   return parts;
 }
+
+/**
+ * コマンドに、符号で見せる文字があるか。
+ *
+ * @param text コマンドの全文。
+ */
+export function hasUnclearCharacter(text: string): boolean {
+  return commandParts(text).some(({ kind }) => kind === "code");
+}

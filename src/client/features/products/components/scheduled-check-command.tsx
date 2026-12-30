@@ -3,6 +3,7 @@ import { cn } from "@/client/lib/utils";
 
 /**
  * 承認するコマンドの文字。見えない文字は、地の色を付けた符号(`U+200B` など)で見せる。
+ * 文字で書いた `U+200B` と、色だけで見分けさせないよう、読み上げの語と、強制カラーでも残る枠線を付ける。
  *
  * 右から左へ書く文字があっても並びが変わらないよう、`bdo` で、実行される順のまま左から右へ描く。
  * コマンドを承認の前に見せる所は、どこもこれで描く。
@@ -16,8 +17,9 @@ export function CommandCharacters({ text }: { text: string }) {
         ) : (
           <span
             key={index}
-            className="mx-px rounded-sm bg-foreground px-1 text-background"
+            className="relative mx-px rounded-sm border border-foreground bg-foreground px-1 text-background"
           >
+            <span className="sr-only">見えない文字 </span>
             {part.text}
           </span>
         ),
