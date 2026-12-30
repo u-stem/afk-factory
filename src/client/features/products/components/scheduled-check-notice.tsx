@@ -7,6 +7,8 @@ import { useOnPhone } from "@/client/components/phone-mode";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import { CHECK_ACTION_LABELS } from "@/client/features/products/components/scheduled-check-action-buttons";
+import { CommandCharacters } from "@/client/features/products/components/scheduled-check-command";
+import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
 import type { CheckActionControl } from "@/client/features/products/hooks/use-scheduled-check-actions";
 import type { CheckNotice } from "@/client/features/products/lib/scheduled-check-view";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -36,7 +38,7 @@ function CommandSide({
             {sign}
           </span>
           <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
-            {line}
+            <CommandCharacters text={line} />
           </span>
         </div>
       ))}
@@ -134,6 +136,9 @@ export function ScheduledCheckNotice({
             className="bg-[var(--diff-add)]"
           />
         </div>
+      )}
+      {change !== undefined && (
+        <UnclearCommandNote command={change.after} setting={null} />
       )}
       {!onPhone && actions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">

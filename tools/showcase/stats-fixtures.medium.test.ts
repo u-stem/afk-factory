@@ -33,14 +33,14 @@ function dayPeriod(daysAgo: number): MetricsPeriod {
 }
 
 function read(period: MetricsPeriod = { since: null, until: null }) {
-  return createSqliteMetricsSource(db).read(period, "series");
+  return createSqliteMetricsSource(db).read(period);
 }
 
 function outcomeCounts() {
-  const input = createSqliteMetricsSource(db).read(
-    { since: null, until: null },
-    "full",
-  );
+  const input = createSqliteMetricsSource(db).read({
+    since: null,
+    until: null,
+  });
   return computeMetrics(input).reviews.findingOutcomes.counts;
 }
 
@@ -128,7 +128,7 @@ describe("seedStatsHistory", () => {
 
   test("spreads the merges over every size, with the defects only in large ones", () => {
     const { bySize } = computeMetrics(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+      createSqliteMetricsSource(db).read({ since: null, until: null }),
     ).byChange.pullRequests;
 
     expect(
@@ -148,7 +148,7 @@ describe("seedStatsHistory", () => {
 
   test("marks some of the merges as changes that need caution", () => {
     const { byFlag } = computeMetrics(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+      createSqliteMetricsSource(db).read({ since: null, until: null }),
     ).byChange.pullRequests;
 
     expect([byFlag.flagged.mergedCount, byFlag.unflagged.mergedCount]).toEqual([
@@ -158,7 +158,7 @@ describe("seedStatsHistory", () => {
 
   test("gives the reviews the size of the change that they read", () => {
     const { bySize } = computeMetrics(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+      createSqliteMetricsSource(db).read({ since: null, until: null }),
     ).byChange.reviews;
 
     expect(Object.values(bySize).map((group) => group.count)).toEqual([
@@ -175,7 +175,7 @@ describe("seedStatsHistory", () => {
 
   test("hands off eight findings of the added reviews", () => {
     expect(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full")
+      createSqliteMetricsSource(db).read({ since: null, until: null })
         .handedOffFindings,
     ).toHaveLength(8);
   });
@@ -193,7 +193,7 @@ describe("seedStatsHistory", () => {
 
   test("splits the calls of one model by the effort, with a row without one", () => {
     const { byEffort } = computeMetrics(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+      createSqliteMetricsSource(db).read({ since: null, until: null }),
     ).modelCalls;
 
     expect(
@@ -205,7 +205,7 @@ describe("seedStatsHistory", () => {
 
   test("leaves some launches without records", () => {
     const { launches, launchesWithRecords } = computeMetrics(
-      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+      createSqliteMetricsSource(db).read({ since: null, until: null }),
     ).modelCalls;
 
     expect([launches, launchesWithRecords]).toEqual([11, 9]);

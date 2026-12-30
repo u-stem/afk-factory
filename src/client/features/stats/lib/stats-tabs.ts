@@ -12,6 +12,7 @@ import {
 import {
   type StatTile,
   statTile,
+  TILE_LABELS,
 } from "@/client/features/stats/lib/stats-view";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { FAILURE_TEXT, SPENDING_TEXT } from "@/shared/metrics-text";
@@ -116,6 +117,16 @@ const TAB_METRICS: Readonly<
     "medianMsInReview",
   ],
 };
+
+/**
+ * 数字を読み込む間に出す、タブの大きな数字の名前。
+ *
+ * @param tab 開くタブ。
+ * @returns 数字の名前。並びは、読み終えた後の大きな数字と同じである。
+ */
+export function statsTabLabels(tab: StatsTab): readonly string[] {
+  return TAB_METRICS[tab].map((id) => TILE_LABELS[id]);
+}
 
 /**
  * 推移に出す数を決める。

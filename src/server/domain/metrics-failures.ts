@@ -81,8 +81,7 @@ export type FailureRecordInput = {
   readonly internalErrors: {
     /** 記録が揃っている始まり。一度も始めていなければ null。 */
     readonly recordedSince: Date | null;
-    /** 場所と種類ごとの件数。多い順。 */
-    readonly counts: readonly InternalErrorCount[];
+    readonly count: number;
   };
   readonly unexpectedStops: {
     /** 記録が揃っている始まり。一度も始めていなければ null。 */
@@ -177,7 +176,7 @@ export function computeFailureCounts(input: FailureRecordInput): {
     internalErrors: recordedCount(
       period,
       internalErrors.recordedSince,
-      internalErrors.counts.reduce((sum, row) => sum + row.count, 0),
+      internalErrors.count,
     ),
     unexpectedStops: recordedCount(
       period,

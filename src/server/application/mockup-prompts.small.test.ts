@@ -44,6 +44,15 @@ test.each(["implementation", "review"] as const)(
   },
 );
 
+test.each(["implementation", "review"] as const)(
+  "the lines for the %s keep the boxes that only hold the mockup out of the real screen",
+  (reader) => {
+    expect(linesOf[reader](FILE).join("\n")).toContain(
+      "見本の画面を収める箱（幅、横の動き、その属性）は、",
+    );
+  },
+);
+
 describe.each(["implementation", "review"] as const)(
   "the lines on the mockup of a parent for the %s",
   (reader) => {

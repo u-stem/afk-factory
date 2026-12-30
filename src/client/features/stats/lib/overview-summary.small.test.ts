@@ -6,7 +6,10 @@ import {
   pullRequestGroup,
   reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
-import { overviewSummaries } from "@/client/features/stats/lib/overview-summary";
+import {
+  OVERVIEW_OUTLINE,
+  overviewSummaries,
+} from "@/client/features/stats/lib/overview-summary";
 import { shareBar } from "@/client/features/stats/lib/share-bar";
 import type { Metrics } from "@/shared/api-types";
 
@@ -109,5 +112,17 @@ describe("overviewSummaries", () => {
       summary.rows.map((row) => row.id),
     );
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("OVERVIEW_OUTLINE", () => {
+  test("tells beforehand which rows will have a bar", () => {
+    expect(
+      OVERVIEW_OUTLINE.map(({ rows }) => rows.map(({ hasBar }) => hasBar)),
+    ).toEqual(
+      overviewSummaries(FULL).map(({ rows }) =>
+        rows.map(({ bar }) => bar !== undefined),
+      ),
+    );
   });
 });

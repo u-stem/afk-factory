@@ -10,6 +10,7 @@ import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
 import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
 import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
+import { drawnLocation } from "@/client/lib/navigation-state";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
 
@@ -82,10 +83,9 @@ export function BottomBar({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const layoutGroupId = useId();
-  // 移る先の読み込みを待つ間は、前の画面が出ているので、解決済みの位置を読む。
   const shown = useRouterState({
     select: (state) => {
-      const { pathname } = state.resolvedLocation ?? state.location;
+      const { pathname } = drawnLocation(state);
       if (isWorkItemsPath(pathname)) return "workItems";
       return isMenuPath(pathname) ? "menu" : undefined;
     },

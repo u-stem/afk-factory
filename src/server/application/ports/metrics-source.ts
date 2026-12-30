@@ -1,7 +1,7 @@
 import type {
   MetricsInput,
   MetricsPeriod,
-  MetricsScope,
+  SeriesMetricsInput,
 } from "@/server/domain/metrics";
 
 /** 期間の数字の計算に使うものを、記録から読む。 */
@@ -21,7 +21,17 @@ export interface MetricsSource {
    * 読み戻した値が正しくなければ、行の ID を付けた例外を投げる。
    *
    * @param period 期間。
-   * @param scope どこまで読むか。省くと `full`。`series` は、期間だけの欄(`PeriodOnlyMetric`)だけが使う分を読まず、空か null にする。区切りは100まであり、区切りごとに読むため。
    */
-  read(period: MetricsPeriod, scope?: MetricsScope): MetricsInput;
+  read(period: MetricsPeriod): MetricsInput;
+
+  /**
+   * 期間の並びの、期間ごとの数字の計算に使うものを、まとめて読む。
+   *
+   * 期間が増えても、記録を読む回数は増えない。期間は100まであり、期間ごとに読むと、同じ記録の表を、その数だけ読み直すためである。
+   * 期間への入れ方は、`read` と同じである。期間だけの欄(`PeriodOnlyMetric`)が使う分は、読まない。変更の要約もその1つで、null にする。
+   *
+   * @param periods 古い順で、重ならない期間。
+   * @returns `periods` と同じ順の、期間ごとに読んだもの。
+   */
+  readSeries(periods: readonly MetricsPeriod[]): readonly SeriesMetricsInput[];
 }

@@ -81,14 +81,15 @@
 
 ## minimatch
 
-- minimatch は、`package.json` の `overrides` で 11.0.10 に固定している
+- minimatch は、`package.json` の `overrides` で 11.0.25 に固定している
   - 理由: @stryker-mutator/core 10.2.0 が、脆弱性のある minimatch 10.2.6 を引き込むため
     - 脆弱性は、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 である（11.0.7 以前が対象）
+    - 11.0.24 以前の 11 系には、GHSA-p9q2-3w37-w9wr がある
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: @stryker-mutator/core が、脆弱性のない minimatch（11.0.8 以降）を指定したとき
-  - 11.0.10 は @stryker-mutator/core 自身の指定（~10.2.4）の範囲から外れる
+  - 見直す時期: @stryker-mutator/core が、脆弱性のない minimatch（11.0.25 以降）を指定したとき
+  - 11.0.25 は @stryker-mutator/core 自身の指定（~10.2.4）の範囲から外れる
     - Stryker は、変異をかけるファイルと、写さないファイルを選ぶのに使う
-  - 11.0.10 は glob 14 自身の指定（^11.0.5）の範囲に入る
+  - 11.0.25 は glob 14 自身の指定（^11.0.5）の範囲に入る
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `COVERAGE=off bun test tools/mutation/main.medium.test.ts` が通ること
     - 本物の Stryker を流す

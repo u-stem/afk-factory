@@ -1,5 +1,5 @@
 /**
- * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることと、スマートフォンの幅で横にはみ出さないことを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
@@ -109,6 +109,79 @@ test("the mockup opens large from the keyboard, and Escape gives the focus back"
 
   await expect(dialog).toHaveCount(0);
   await expect(enlarge).toBeFocused();
+});
+
+// 見本の枠を、画面いっぱいに開く。枠の幅は、狭い画面では、画面の幅と同じになる。
+async function enlargeMockup(page: Page) {
+  await openMockup(page);
+  await page.getByRole("button", { name: "大きく開く" }).press("Enter");
+  return page
+    .getByRole("dialog", { name: "画面のモックアップ" })
+    .frameLocator("iframe");
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the mockup fits its frame, and only the wide screens scroll sideways", async ({
+    page,
+  }) => {
+    const mockup = await enlargeMockup(page);
+    await expect(mockup.locator(".narrow")).toBeVisible();
+
+    const widths = await mockup.locator("html").evaluate((root) => ({
+      frame: root.clientWidth,
+      content: root.scrollWidth,
+    }));
+    expect(widths).toEqual({ frame: 390, content: 390 });
+    const wide = await mockup
+      .locator(".wide")
+      .evaluateAll((boxes) =>
+        boxes.map((box) => box.scrollWidth > box.clientWidth),
+      );
+    expect(wide).toEqual([true, true]);
+  });
+
+  test("the arrow keys scroll a wide screen that has a field in it", async ({
+    page,
+  }) => {
+    const mockup = await enlargeMockup(page);
+    const wide = mockup.locator(".wide").nth(1);
+    await expect(wide.locator("input")).toHaveCount(1);
+
+    // 前の箱から Tab で移る。直に `focus()` すると、Tab では止まらない箱でも通る。
+    await mockup.locator(".wide").first().focus();
+    await page.keyboard.press("Tab");
+    await expect(wide).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+
+    await expect
+      .poll(() => wide.evaluate((box) => box.scrollLeft))
+      .toBeGreaterThan(0);
+  });
+});
+
+test("the wide screens fit the frame in the page on a desktop", async ({
+  page,
+}) => {
+  await openMockup(page);
+  const wide = page
+    .frameLocator('iframe[title="画面のモックアップ"]')
+    .locator(".wide");
+  await expect(wide).toHaveCount(2);
+
+  const hidden = await wide.evaluateAll((boxes) =>
+    boxes.map((box) => box.scrollWidth - box.clientWidth),
+  );
+  expect(hidden).toEqual([0, 0]);
+});
+
+test("the narrow screen of the mockup is 375px wide in a wide frame", async ({
+  page,
+}) => {
+  const mockup = await enlargeMockup(page);
+
+  await expect(mockup.locator(".narrow")).toHaveCSS("width", "375px");
 });
 
 test.describe("when the mockup cannot be read at first", () => {

@@ -495,6 +495,7 @@ import {
   scheduleWatchers,
 } from "@/server/infrastructure/watcher-schedule";
 import { createWorkspaceMeter } from "@/server/infrastructure/workspace-usage";
+import { createWorkspaceUsageFile } from "@/server/infrastructure/workspace-usage-file";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
@@ -775,8 +776,9 @@ const REPLY_POST_INTERVAL_MS = 60 * 1000;
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
-// データのフォルダの大きさを測る時間の上限。30万ファイルで、コールドでも約5秒かかる。超えたら諦めて、画面には「不明」と出す。
-const WORKSPACE_USAGE_TIMEOUT_MS = 30_000;
+// データのフォルダの大きさを測る時間の上限。66万ファイルで約12秒かかり、実行が動いていると延びる。
+// 画面は、待つ間も前に測れた値を出すので、長めにとる。超えたら諦める。
+const WORKSPACE_USAGE_TIMEOUT_MS = 2 * 60_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -2313,6 +2315,10 @@ const startFixRereviews = createStartFixRereviews({
 });
 // 失敗した実行を読む。画面の API と MCP の入口の報告と、再発防止の見張りが、同じものを使う。
 const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
+// データのフォルダの、最後に測れた大きさ。
+const workspaceUsageFile = createWorkspaceUsageFile(
+  join(dirname(dirs.repos), "workspace-usage.json"),
+);
 const metricsSource = createSqliteMetricsSource(db);
 const getMetrics = createGetMetrics({ source: metricsSource });
 const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -2761,8 +2767,10 @@ const apiUseCases: ApiUseCases = {
   getMetrics,
   getMetricsSeries: createGetMetricsSeries({
     // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
-    getSeriesMetrics: (since, until) =>
-      getSeriesMetrics(jstPeriod(since, until)),
+    getSeriesMetrics: (ranges) =>
+      getSeriesMetrics(
+        ranges.map(({ since, until }) => jstPeriod(since, until)),
+      ),
     clock: systemClock,
   }),
   getRepeatedFailures: createGetRepeatedFailures({
@@ -2820,14 +2828,16 @@ const apiUseCases: ApiUseCases = {
     onSaved: reconcileKeepAwake,
   }),
   getLastAway: awayState.last,
-  // 設定の「データの場所」が読む。場所と DB の量と空きは、すぐに答える。データのフォルダの量は、測り終えてから答える。MCP の入口には渡さない。
+  // 設定の「データの場所」が読む。場所と DB の量と空きと、データのフォルダの前に測れた量は、すぐに答える。今の量は、測り終えてから答える。MCP の入口には渡さない。
   getDataLocation: createGetDataLocation({
     source: createDataLocationSource({
       databasePath,
       workspaceDir: dirname(dirs.repos),
     }),
+    store: workspaceUsageFile,
   }),
   getWorkspaceUsage: createGetWorkspaceUsage({
+    store: workspaceUsageFile,
     meter: createWorkspaceMeter({
       // データのフォルダには、DB やログイン、人が置いたものが入りうる。大きくなる3つだけを測る。
       dirs: [dirs.repos, dirs.runs, dirs.scratch],

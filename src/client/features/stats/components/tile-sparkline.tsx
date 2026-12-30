@@ -1,6 +1,9 @@
 import type { Sparkline } from "@/client/features/stats/lib/line-shape";
 import { cn } from "@/client/lib/utils";
 
+/** 小さな推移の行の、上の余白と高さ。骨組みも使う。 */
+export const SPARKLINE_ROW = "relative mt-3 block h-6";
+
 /**
  * 大きな数字の下の、小さな推移。棒の数は棒で、折れ線の数は線で描く。
  *
@@ -21,7 +24,7 @@ export function TileSparkline({
   selected: boolean;
 }) {
   return (
-    <span aria-hidden="true" className="relative mt-3 block h-6">
+    <span aria-hidden="true" className={SPARKLINE_ROW}>
       {sparkline?.form === "bars" && (
         <span className="flex h-full items-end">
           {sparkline.heights.map((height, index) => (
