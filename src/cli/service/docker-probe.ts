@@ -4,7 +4,7 @@ import type { Transport } from "@/cli/client";
 import { DOCKER_PROBLEMS, type DockerAnswer } from "@/cli/service/host";
 
 const Body = z.object({
-  version: z.string().nullable(),
+  installed: z.boolean(),
   problem: z.enum(DOCKER_PROBLEMS).nullable(),
 });
 

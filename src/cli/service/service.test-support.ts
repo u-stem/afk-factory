@@ -572,7 +572,7 @@ export const NO_TAILSCALE: PhonesAnswer = {
 
 /** `sbx` が入っていない Mac の、VM を使う準備の様子。 */
 export const NO_SBX: DockerAnswer = {
-  version: null,
+  installed: false,
   problem: "docker_not_ready",
 };
 

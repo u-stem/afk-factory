@@ -172,8 +172,8 @@ export const DOCKER_PROBLEMS = [
 
 /** VM を使う準備の答え。 */
 export type DockerAnswer = {
-  /** VM を動かす道具(`sbx`)の版。見つからなければ null。 */
-  readonly version: string | null;
+  /** VM を動かす道具(`sbx`)が入っているか。 */
+  readonly installed: boolean;
   /** 足りない準備。足りていれば null。 */
   readonly problem: (typeof DOCKER_PROBLEMS)[number] | null;
 };

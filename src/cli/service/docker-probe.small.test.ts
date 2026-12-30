@@ -19,7 +19,12 @@ const answering =
   async () =>
     Response.json(body, { status });
 
-const view = { version: "0.57.0", sandboxes: [], diskBytes: null };
+const view = {
+  installed: true,
+  version: "0.57.0",
+  sandboxes: [],
+  diskBytes: null,
+};
 
 describe("readDocker", () => {
   test("knows every problem that the server answers", () => {
@@ -39,14 +44,14 @@ describe("readDocker", () => {
     expect(asked).toEqual(["http://127.0.0.1:23999/api/docker"]);
   });
 
-  test("gives the version and what is missing", async () => {
+  test("tells whether the tool is there, and what is missing", async () => {
     const answer = await readDocker(
       23500,
       answering({ ...view, problem: "docker_login_missing" }),
     );
 
     expect(answer).toEqual({
-      version: "0.57.0",
+      installed: true,
       problem: "docker_login_missing",
     });
   });

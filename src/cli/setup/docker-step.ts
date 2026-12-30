@@ -44,8 +44,8 @@ const QUIET_LIMIT_MS = 60_000;
 /** 準備の段。前の段が済むまで、後の段は確かめられない。 */
 type Stage = "missing" | "signed_out" | "claude_signed_out" | "ready";
 
-function stageOf({ version, problem }: DockerAnswer): Stage {
-  if (version === null) return "missing";
+function stageOf({ installed, problem }: DockerAnswer): Stage {
+  if (!installed) return "missing";
   switch (problem) {
     case "docker_not_ready":
       return "signed_out";

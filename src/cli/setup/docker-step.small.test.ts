@@ -18,14 +18,14 @@ const SCREEN = "http://127.0.0.1:23500/settings/docker";
 const BREW = "/opt/homebrew/bin/brew";
 
 const SIGNED_OUT: DockerAnswer = {
-  version: "0.57.0",
+  installed: true,
   problem: "docker_not_ready",
 };
 const NO_CLAUDE: DockerAnswer = {
-  version: "0.57.0",
+  installed: true,
   problem: "docker_login_missing",
 };
-const READY: DockerAnswer = { version: "0.57.0", problem: null };
+const READY: DockerAnswer = { installed: true, problem: null };
 
 const INSTALL = [
   ["brew", "trust", "docker/tap"],
