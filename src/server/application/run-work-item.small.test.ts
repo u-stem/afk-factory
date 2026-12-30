@@ -608,6 +608,7 @@ type Options = {
   /** 設計から分けたサブタスクの実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
   /** VM を開いた結果。省くと、VM を使えない Mac である。 */
+  confined?: Awaited<ReturnType<RunWorkItemDeps["openConfinement"]>>;
   opened?:
     | Omit<Extract<OpenedSandbox, { ok: true }>, "markPrepared">
     | Extract<OpenedSandbox, { ok: false }>;
@@ -1012,6 +1013,10 @@ function setUp(options: Options = {}) {
         restores.push(sha);
         if (options.restoreThrows === true) throw new Error("index.lock");
       },
+    },
+    openConfinement: async ({ id }) => {
+      events.push(`confine ${id}`);
+      return options.confined ?? { ok: false, detail: "unused" };
     },
     openSandbox:
       options.opened &&
@@ -11058,6 +11063,68 @@ describe("createRunWorkItem with a product extension", () => {
         promptWith("product template"),
       );
     });
+  });
+});
+
+describe("a run of a repository that needs the confinement", () => {
+  const CONFINED = {
+    ok: true,
+    place: { kind: "confined", folders: ["/data/runs/run-1"] },
+  } as const;
+  const CONFIG_CONFINED: RepoConfig = { ...CONFIG, requires: ["confinement"] };
+
+  test("prepares, works and checks with its commands in the confinement", async () => {
+    const world = setUp({ config: CONFIG_CONFINED, confined: CONFINED });
+
+    await world.start();
+
+    expect(world.events.slice(0, 5)).toEqual([
+      "confine run-1",
+      "confined: bun install",
+      "confined: agent",
+      "confined: bun lint",
+      "confined: bun test",
+    ]);
+  });
+
+  test("opens no confinement for a repository that does not ask for it", async () => {
+    const world = setUp({ confined: CONFINED });
+
+    await world.start();
+
+    expect(world.events).not.toContain("confine run-1");
+  });
+
+  // 黙って外で動かすと、閉じ込めたはずのコマンドが、認証に届く。
+  test("runs nothing when the confinement does not work", async () => {
+    const world = setUp({
+      config: CONFIG_CONFINED,
+      confined: { ok: false, detail: "not effective" },
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.events,
+    ]).toEqual(["sandbox_failed", "not effective", ["confine run-1"]]);
+  });
+
+  test("uses only the sandbox when the repository also needs Docker", async () => {
+    const world = setUp({
+      config: { ...CONFIG, requires: ["confinement", "docker"] },
+      confined: CONFINED,
+      opened: {
+        ok: true,
+        place: { kind: "sandbox", name: "afk-run-1" },
+        needsSetup: true,
+      },
+    });
+
+    await world.start();
+
+    expect(world.events.slice(0, 2)).toEqual(["open", "sandbox: bun install"]);
   });
 });
 

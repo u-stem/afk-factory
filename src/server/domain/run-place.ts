@@ -2,12 +2,14 @@
  * 実行のコマンドとエージェントを動かす場所。
  *
  * - `mac`: この Mac で、そのまま動かす
+ * - `confined`: この Mac で、コマンドを囲い(`sandbox-exec`)の中で動かす。`folders` は、読み書きしてよいフォルダの絶対パス。エージェント自身は、囲いの外で動かす
  * - `sandbox`: `name` の VM の中で動かす。作業のフォルダは、Mac と同じ絶対パスで見える
  *
  * 省けない値として渡す。渡し忘れて、VM のはずの作業が Mac で動くことを、型で防ぐためである。
  */
 export type RunPlace =
   | { readonly kind: "mac" }
+  | { readonly kind: "confined"; readonly folders: readonly string[] }
   | { readonly kind: "sandbox"; readonly name: string };
 
 /** この Mac で動かす。 */
@@ -35,7 +37,7 @@ export const HOST_IN_SANDBOX = "host.docker.internal";
  * @returns VM なら、名前だけを `HOST_IN_SANDBOX` に替えた URL。Mac なら、そのまま。
  */
 export function urlFrom(place: RunPlace, url: string): string {
-  return place.kind === "mac"
-    ? url
-    : url.replace("//127.0.0.1:", `//${HOST_IN_SANDBOX}:`);
+  return place.kind === "sandbox"
+    ? url.replace("//127.0.0.1:", `//${HOST_IN_SANDBOX}:`)
+    : url;
 }

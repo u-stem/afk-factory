@@ -473,6 +473,7 @@ function setUp(options: Options = {}) {
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
+    openConfinement: async () => ({ ok: false, detail: "unused" }),
     openSandbox:
       options.opened &&
       (async () => options.opened ?? { ok: false, detail: "unused" }),

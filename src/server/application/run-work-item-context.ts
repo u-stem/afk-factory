@@ -3,6 +3,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
+import type { OpenConfinement } from "@/server/application/open-confinement";
 import type { OpenSandbox } from "@/server/application/open-sandbox";
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type {
@@ -359,6 +360,8 @@ export type RunWorkItemDeps = {
   readonly factoryPrTemplate: string;
   /** 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined。 */
   readonly openSandbox: OpenSandbox | undefined;
+  /** 実行のコマンドを閉じ込める囲いを開く。 */
+  readonly openConfinement: OpenConfinement;
   /** `.afktory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;

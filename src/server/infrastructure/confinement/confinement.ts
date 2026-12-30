@@ -1,0 +1,120 @@
+import { realpathSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import type { Confinement } from "@/server/application/ports/confinement";
+import {
+  confinementProfile,
+  type ConfinementScope,
+} from "@/server/infrastructure/confinement/confinement-profile";
+import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+
+const CHECK_TIMEOUT_MS = 10_000;
+
+// 囲いの確かめの、目印のファイルの名前。データの置き場に書くので、囲いの中からは読めない。
+const CANARY = "confinement-check";
+
+// `$1` を読めたら、囲いが効いていない。`$2` に書けなければ、作業ができない。
+const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
+: > "$2" || exit 4
+/bin/rm -f "$2"`;
+
+const PROBLEMS: ReadonlyMap<number, string> = new Map([
+  [3, "the commands could still read the data of the factory"],
+  [4, "the commands could not write in the folder of the run"],
+]);
+
+// リンクをたどった後のパス。`sandbox-exec` は、たどった後のパスで比べる。なければ、そのまま使う。
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/** コマンドを、囲いの中で動かす形にするもの。 */
+export type ConfinedCommands = {
+  /**
+   * コマンドを、囲いの中で起動する引数の並びに包む。
+   *
+   * `sandbox-exec` は、自分を指定のコマンドに置き換えるので、pid、プロセスグループ、終了コードは、包む前と同じである。
+   *
+   * @param folders 実行の場所と複製の絶対パス(`RunPlace` の `folders`)。
+   * @param argv 実行するコマンドのパスか名前と、その引数。
+   */
+  wrap(folders: readonly string[], argv: readonly string[]): string[];
+  /** 足す環境変数。道具のキャッシュを、利用者のものから分ける。 */
+  readonly env: Readonly<Record<string, string>>;
+};
+
+/**
+ * リポジトリのコマンドを閉じ込める囲いを、macOS の `sandbox-exec` で作る。
+ *
+ * 道具のキャッシュは、ファクトリーの置き場に分ける。
+ * 利用者のキャッシュに書かせると、そこに仕込まれたコードを、利用者とファクトリーが、囲いの外で動かしうるため。
+ *
+ * @param options `command` は `sandbox-exec` のパス。`home` は利用者のホーム。`dataFolders` は、ファクトリーのデータの置き場で、先頭に確かめの目印を書く。
+ *   `readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
+ *   `systemTempFolders` は、macOS が決めた一時フォルダとキャッシュのフォルダ。
+ *   `deniedPorts` は、つながせないポート。待ち受けを始めた後に決まるので、使うときに読む。
+ * @returns 囲いの確かめと、コマンドの包み方。
+ */
+export function createConfinement(options: {
+  readonly command: string;
+  readonly home: string;
+  readonly dataFolders: readonly [string, ...string[]];
+  readonly readableFolders: readonly string[];
+  readonly cacheDir: string;
+  readonly systemTempFolders: readonly string[];
+  readonly deniedPorts: () => ConfinementScope["deniedPorts"];
+}): Confinement & ConfinedCommands {
+  const { cacheDir } = options;
+  const wrap = (folders: readonly string[], argv: readonly string[]) => [
+    options.command,
+    "-p",
+    confinementProfile({
+      home: real(options.home),
+      dataFolders: options.dataFolders.map(real),
+      ownFolders: [...folders, cacheDir].map(real),
+      readableFolders: options.readableFolders.map(real),
+      systemTempFolders: options.systemTempFolders.map(real),
+      deniedPorts: options.deniedPorts(),
+    }),
+    ...argv,
+  ];
+  return {
+    wrap,
+    env: {
+      BUN_INSTALL_CACHE_DIR: join(cacheDir, "bun"),
+      MISE_CACHE_DIR: join(cacheDir, "mise"),
+      MISE_STATE_DIR: join(cacheDir, "mise-state"),
+      XDG_CACHE_HOME: join(cacheDir, "xdg"),
+      npm_config_cache: join(cacheDir, "npm"),
+    },
+    async check(folder, folders) {
+      const canary = join(options.dataFolders[0], CANARY);
+      await mkdir(cacheDir, { recursive: true });
+      await writeFile(canary, "");
+      const result = await runCommandResult(
+        wrap(folders, [
+          "/bin/sh",
+          "-c",
+          CHECK,
+          "afk-check",
+          canary,
+          join(folder, `.${CANARY}`),
+        ]),
+        { cwd: folder, env: {}, timeoutMs: CHECK_TIMEOUT_MS },
+      );
+      if (typeof result === "string") {
+        return `the check of the confinement was ${result}`;
+      }
+      if (result.exitCode === 0) return undefined;
+      return (
+        PROBLEMS.get(result.exitCode) ??
+        `sandbox-exec failed with exit code ${result.exitCode}: ${result.stderr.trim()}`
+      );
+    },
+  };
+}

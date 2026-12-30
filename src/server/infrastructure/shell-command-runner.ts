@@ -2,6 +2,7 @@ import { tmpdir } from "node:os";
 
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { RunPlace } from "@/server/domain/run-place";
+import type { ConfinedCommands } from "@/server/infrastructure/confinement/confinement";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -26,12 +27,14 @@ const OUTPUT_LIMIT = 8000;
  *
  * @param options `env` は子に渡す環境変数。流すときに足す分(`run` の `env`)のほかは、これがすべてである。エージェントと同じ環境を渡す。
  *   `registry` があれば、流している間のコマンドを登録し、`stopAll` で止められるようにする。
+ *   `confinement` は、コマンドを囲いの中で動かす形にするもの。
  *   `sandbox` は、VM の中へ入る口。その `commandEnv` は、VM の中で足す環境変数である。省くと、VM を使えない。
  * @returns コマンドの ports。
  */
 export function createShellCommandRunner(options: {
   readonly env: Readonly<Record<string, string>>;
   readonly registry?: ProcessRegistry;
+  readonly confinement: ConfinedCommands;
   readonly sandbox?:
     | (SandboxEntry & { readonly commandEnv: Readonly<Record<string, string>> })
     | undefined;
@@ -90,9 +93,20 @@ export function createShellCommandRunner(options: {
     limits: Limits,
   ): Promise<CommandResult | SandboxProblem> {
     const argv = ["/bin/sh", "-c", command];
-    return place.kind === "sandbox"
-      ? runInSandbox(place.name, cwd, argv, env, limits)
-      : start(cwd, lowPriorityArgv(argv), { ...options.env, ...env }, limits);
+    if (place.kind === "sandbox") {
+      return runInSandbox(place.name, cwd, argv, env, limits);
+    }
+    if (place.kind === "mac") {
+      const all = { ...options.env, ...env };
+      return start(cwd, lowPriorityArgv(argv), all, limits);
+    }
+    const { confinement } = options;
+    return start(
+      cwd,
+      lowPriorityArgv(confinement.wrap(place.folders, argv)),
+      { ...options.env, ...confinement.env, ...env },
+      limits,
+    );
   }
 
   return {

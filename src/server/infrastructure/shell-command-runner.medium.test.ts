@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ON_MAC } from "@/server/domain/run-place";
+import { NO_CONFINEMENT } from "@/server/infrastructure/confinement/confinement.test-support";
 import {
   createProcessRegistry,
   type ProcessRegistry,
@@ -38,6 +39,7 @@ function runShell(
   timeoutMs = TIMEOUT_MS,
 ) {
   return createShellCommandRunner({
+    confinement: NO_CONFINEMENT,
     env: { PATH: process.env.PATH ?? "", ...env },
   }).run(folder, command, timeoutMs, new AbortController().signal, {
     place: ON_MAC,
@@ -56,6 +58,7 @@ function runInSandbox(
   } = {},
 ) {
   return createShellCommandRunner({
+    confinement: NO_CONFINEMENT,
     env: { ON_MAC: "1" },
     ...(options.registry === undefined ? {} : { registry: options.registry }),
     sandbox: {
@@ -156,6 +159,7 @@ describe("createShellCommandRunner", () => {
 
   test("adds the environment of one command", async () => {
     const result = await createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
       env: { PATH: process.env.PATH ?? "", BASE: "1" },
     }).run(
       folder,
@@ -169,7 +173,10 @@ describe("createShellCommandRunner", () => {
   });
 
   test("tells a command that could not start from a slow one", async () => {
-    const result = await createShellCommandRunner({ env: {} }).run(
+    const result = await createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
+      env: {},
+    }).run(
       join(folder, "missing"),
       "true",
       TIMEOUT_MS,
@@ -187,6 +194,7 @@ describe("createShellCommandRunner", () => {
     const controller = new AbortController();
     const pidFile = join(folder, "pid");
     const pending = createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
       env: { PATH: process.env.PATH ?? "" },
     }).run(
       folder,
@@ -213,6 +221,7 @@ describe("createShellCommandRunner", () => {
   test("stops the command when the registry stops every process", async () => {
     const registry = createProcessRegistry();
     const runner = createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
       env: { PATH: process.env.PATH ?? "" },
       registry,
     });
@@ -232,6 +241,7 @@ describe("createShellCommandRunner", () => {
   test("reports a stopped command", async () => {
     const controller = new AbortController();
     const pending = createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
       env: { PATH: process.env.PATH ?? "" },
     }).run(folder, "exec sleep 5", 10_000, controller.signal, {
       place: ON_MAC,
@@ -344,6 +354,7 @@ describe("createShellCommandRunner in a sandbox", () => {
   // 黙って Mac で動かすと、閉じ込めたはずの作業が、外で動くため。
   test("runs nothing when the sandboxes cannot be used", async () => {
     const result = await createShellCommandRunner({
+      confinement: NO_CONFINEMENT,
       env: { PATH: "/usr/bin:/bin" },
     }).run(
       folder,
@@ -361,5 +372,43 @@ describe("createShellCommandRunner in a sandbox", () => {
       },
       false,
     ]);
+  });
+});
+
+describe("a command that runs in the confinement", () => {
+  // 囲いの代わりに、渡されたフォルダを環境変数に入れて、そのまま動かす。
+  const run = (command: string, env?: Record<string, string>) =>
+    createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "", CACHE: "mine" },
+      confinement: {
+        wrap: (folders, argv) => [
+          "/usr/bin/env",
+          `WRAPPED=${folders.join(",")}`,
+          ...argv,
+        ],
+        env: { CACHE: "factory" },
+      },
+    }).run(folder, command, TIMEOUT_MS, new AbortController().signal, {
+      place: { kind: "confined", folders: ["/a", "/b"] },
+      env,
+    });
+
+  test("is wrapped with the folders of the run", async () => {
+    expect((await run('printf %s "$WRAPPED"')).output).toBe("/a,/b");
+  });
+
+  test("uses the caches of the factory", async () => {
+    expect((await run('printf %s "$CACHE"')).output).toBe("factory");
+  });
+
+  test("gets the variables that are added for the command", async () => {
+    expect((await run('printf %s "$MORE"', { MORE: "1" })).output).toBe("1");
+  });
+
+  test("fails with the output when the command fails", async () => {
+    expect(await run("echo broken; exit 1")).toEqual({
+      ok: false,
+      output: "broken\n",
+    });
   });
 });

@@ -471,6 +471,7 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
+    openConfinement: async () => ({ ok: false, detail: "unused" }),
     openSandbox: async ({ mode }) => {
       events.push(`open ${mode}`);
       return {

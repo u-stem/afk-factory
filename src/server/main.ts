@@ -132,6 +132,7 @@ import { createManagePhones } from "@/server/application/manage-phones";
 import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { occupancyWaitOfFix } from "@/server/application/occupied-runs";
+import { createOpenConfinement } from "@/server/application/open-confinement";
 import { createOpenSandbox } from "@/server/application/open-sandbox";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseLostRuns } from "@/server/application/pause-lost-runs";
@@ -306,6 +307,8 @@ import {
 } from "@/server/infrastructure/cli/release-watch-config";
 import { releaseWatchEnv } from "@/server/infrastructure/cli/release-watch-env";
 import { createUpdateRecordFile } from "@/server/infrastructure/cli/update-record-file";
+import { createConfinement } from "@/server/infrastructure/confinement/confinement";
+import { readSystemTempFolders } from "@/server/infrastructure/confinement/system-temp-folders";
 import { createConnectivity } from "@/server/infrastructure/connectivity";
 import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
@@ -1429,6 +1432,17 @@ const sandboxEntry =
   sbxCommand === undefined
     ? undefined
     : { command: sbxCommand, env: process.env, log: logLine };
+// 設定が囲いを求めるリポジトリの、コマンドを閉じ込める囲い。
+const confinement = createConfinement({
+  command: "/usr/bin/sandbox-exec",
+  home: homedir(),
+  // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
+  dataFolders: [dirname(dirs.runs), dirname(dirs.login)],
+  readableFolders: [dirs.emptyGhConfig],
+  cacheDir: dirs.cache,
+  systemTempFolders: readSystemTempFolders(),
+  deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
+});
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
   env: agentEnv({
@@ -1437,6 +1451,7 @@ const shellCommands = createShellCommandRunner({
     readsMiseConfig: true,
   }),
   registry,
+  confinement,
   sandbox: sandboxEntry && {
     ...sandboxEntry,
     commandEnv: sandboxedAgentEnv({
@@ -1692,6 +1707,11 @@ const runWorkItem = createRunWorkItem({
   factoryStage: FACTORY_STAGE,
   factorySetupStage: FACTORY_SETUP_STAGE,
   openSandbox,
+  openConfinement: createOpenConfinement({
+    confinement,
+    folders: runFolders,
+    clonePath: (fullName) => cloneDir(dirs.repos, fullName),
+  }),
   // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
   factoryMcpServers: (run, place) =>
     factoryMcpServers(

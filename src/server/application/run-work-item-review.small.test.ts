@@ -842,6 +842,7 @@ function setUp(options: Options = {}) {
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
+    openConfinement: async () => ({ ok: false, detail: "unused" }),
     openSandbox: async ({ run: { id }, mode }) => {
       events.push(`open ${id} ${mode}`);
       return {
