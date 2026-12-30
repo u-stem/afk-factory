@@ -33,21 +33,35 @@ export const PR_NOTE_GUIDANCE = [
 ] as const;
 
 /**
+ * 決まった文に反映する、PR の中身。
+ *
+ * `addedClaudeMd` は、この PR が `CLAUDE.md` を足した(か変えた)か。`usesDocker` は、設定のコマンドを VM の中で流すか。
+ */
+export type SetupPrFacts = {
+  readonly addedClaudeMd: boolean;
+  readonly usesDocker: boolean;
+};
+
+/**
  * 初期設定の PR の本文に、いつも足す決まった文。短い前置きと、1文ずつの箇条書きである。
  *
  * 箇条書きは、次のことを伝える。
  * - 見てほしい点と入れなかった理由は、エージェントの説明で、ファクトリーは確かめていない
- * - 設定のコマンドは、マージの後、タスクごとにこのマシンで流れる
+ * - 設定のコマンドは、マージの後、タスクごとにこのマシンか、その VM の中で流れる
  * - 足した `CLAUDE.md` は、マージの後に、実装のエージェントが従う指示になる(足したときだけ)
  *
- * @param addedClaudeMd この PR が `CLAUDE.md` を足した(か変えた)か。
+ * @param facts PR の中身。
  * @returns 前置きの行と、箇条書きの行を、改行でつないだ文。空の行は含まない。
  */
-export function setupPrNotice(addedClaudeMd: boolean): string {
+export function setupPrNotice({
+  addedClaudeMd,
+  usesDocker,
+}: SetupPrFacts): string {
+  const place = usesDocker ? "このマシンの VM の中" : "このマシン";
   return [
     "この PR はエージェントが書いた初期設定です。マージの前に次の点を確認してください。",
     "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
-    "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで実行します。",
+    `- マージするとファクトリーがこの設定のコマンドをタスクごとに${place}で実行します。`,
     ...(addedClaudeMd
       ? [
           "- 追加した `CLAUDE.md` はこのリポジトリで作業するエージェントが従う指示になります。",
@@ -92,14 +106,14 @@ type SetupPrNotes = {
  *
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
  * @param ci CI の節(`ciSection`)。
- * @param addedClaudeMd この PR が `CLAUDE.md` を足したか。足したときだけ、決まった文が、それを伝える。
+ * @param facts PR の中身。決まった文が、それを伝える。
  * @param limitReached PR の文を書く段が、上限に達したか。`notes` がないとき、2つの節に、決まった形で返さなかったとは書かず、上限に達したと書く。
  * @returns 本文の後に足す、空の行でつないだ文。
  */
 export function setupPrSections(
   notes: SetupPrNotes | undefined,
   ci: string,
-  addedClaudeMd: boolean,
+  facts: SetupPrFacts,
   limitReached = false,
 ): string {
   const missing = limitReached ? NOT_ASKED_AT_LIMIT : NOT_REPORTED;
@@ -117,7 +131,7 @@ export function setupPrSections(
               `${codeSpanWithoutImages(command.run, HIDDEN_COMMAND)}: ${reasonText(command.reason)}`,
           );
   return [
-    setupPrNotice(addedClaudeMd),
+    setupPrNotice(facts),
     "#### 見てほしい点",
     bulletsOrNone(points),
     "#### 入れなかったコマンド",
@@ -135,7 +149,7 @@ export function setupPrSections(
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
  * @param body エージェントが書いた本文。
  * @param ci CI の節(`ciSection`)。
- * @param addedClaudeMd この PR が `CLAUDE.md` を足したか。
+ * @param facts PR の中身(`setupPrNotice`)。
  * @param limitReached PR の文を書く段が、上限に達したか(`setupPrSections`)。
  * @returns PR の本文。この後に、ファクトリーの記録が足される。
  */
@@ -143,14 +157,12 @@ export function setupPrBody(
   notes: SetupPrNotes | undefined,
   body: string,
   ci: string,
-  addedClaudeMd: boolean,
+  facts: SetupPrFacts,
   limitReached = false,
 ): string {
-  return [
-    setupPrSections(notes, ci, addedClaudeMd, limitReached),
-    "---",
-    body,
-  ].join("\n\n");
+  return [setupPrSections(notes, ci, facts, limitReached), "---", body].join(
+    "\n\n",
+  );
 }
 
 // 画像への参照だけで、除くと空になるコマンドの代わりに書く、決まった文。

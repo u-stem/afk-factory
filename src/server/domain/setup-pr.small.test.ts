@@ -15,38 +15,49 @@ const NOTES = {
   excluded: [{ run: "bun e2e", reason: "secrets が要る" }],
 };
 
+const ADDED = { addedClaudeMd: true, usesDocker: false };
+const NOT_ADDED = { addedClaudeMd: false, usesDocker: false };
+
 describe("setupPrNotice", () => {
   test("starts with a lead line", () => {
-    expect(setupPrNotice(true).split("\n")[0]).toBe(
+    expect(setupPrNotice(ADDED).split("\n")[0]).toBe(
       "この PR はエージェントが書いた初期設定です。マージの前に次の点を確認してください。",
     );
   });
 
   test("says that the notes are the explanation of the agent and are not verified", () => {
-    expect(setupPrNotice(false).split("\n")[1]).toBe(
+    expect(setupPrNotice(NOT_ADDED).split("\n")[1]).toBe(
       "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
     );
   });
 
   test("says that merging runs the commands on this machine for every work item", () => {
-    expect(setupPrNotice(false).split("\n")[2]).toBe(
+    expect(setupPrNotice(NOT_ADDED).split("\n")[2]).toBe(
       "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで実行します。",
     );
   });
 
+  test("says that the commands run in a VM when the setup uses Docker", () => {
+    expect(
+      setupPrNotice({ ...NOT_ADDED, usesDocker: true }).split("\n")[2],
+    ).toBe(
+      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンの VM の中で実行します。",
+    );
+  });
+
   test("says that CLAUDE.md becomes instructions when it was added", () => {
-    expect(setupPrNotice(true).split("\n")[3]).toBe(
+    expect(setupPrNotice(ADDED).split("\n")[3]).toBe(
       "- 追加した `CLAUDE.md` はこのリポジトリで作業するエージェントが従う指示になります。",
     );
   });
 
   test("does not mention CLAUDE.md when it was not added", () => {
-    expect(setupPrNotice(false)).not.toContain("CLAUDE.md");
+    expect(setupPrNotice(NOT_ADDED)).not.toContain("CLAUDE.md");
   });
 
   test("keeps every bullet to one sentence", () => {
     expect(
-      setupPrNotice(true)
+      setupPrNotice(ADDED)
         .split("\n")
         .slice(1)
         .map((line) => line.split("。").length - 1),
@@ -56,19 +67,19 @@ describe("setupPrNotice", () => {
 
 describe("setupPrSections", () => {
   test("starts with the notice", () => {
-    expect(setupPrSections(NOTES, CI, true).split("\n\n")[0]).toBe(
-      setupPrNotice(true),
+    expect(setupPrSections(NOTES, CI, ADDED).split("\n\n")[0]).toBe(
+      setupPrNotice(ADDED),
     );
   });
 
   test("leaves CLAUDE.md out of the notice when it was not added", () => {
-    expect(setupPrSections(NOTES, CI, false).split("\n\n")[0]).toBe(
-      setupPrNotice(false),
+    expect(setupPrSections(NOTES, CI, NOT_ADDED).split("\n\n")[0]).toBe(
+      setupPrNotice(NOT_ADDED),
     );
   });
 
   test("lists the points that need a decision before the left out commands", () => {
-    expect(setupPrSections(NOTES, CI, true).split("\n\n").slice(1)).toEqual([
+    expect(setupPrSections(NOTES, CI, ADDED).split("\n\n").slice(1)).toEqual([
       "#### 見てほしい点",
       "- e2e のテストを入れるか",
       "#### 入れなかったコマンド",
@@ -80,7 +91,7 @@ describe("setupPrSections", () => {
 
   test("tells that the agent did not return the form when there are no notes", () => {
     expect(
-      setupPrSections(undefined, CI, true).split("\n\n").slice(1, 5),
+      setupPrSections(undefined, CI, ADDED).split("\n\n").slice(1, 5),
     ).toEqual([
       "#### 見てほしい点",
       "- エージェントは決まった形で返しませんでした",
@@ -91,7 +102,7 @@ describe("setupPrSections", () => {
 
   test("tells that the limit was reached, not that the form was not returned, when there are no notes", () => {
     expect(
-      setupPrSections(undefined, CI, true, true).split("\n\n").slice(1, 5),
+      setupPrSections(undefined, CI, ADDED, true).split("\n\n").slice(1, 5),
     ).toEqual([
       "#### 見てほしい点",
       "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
@@ -101,13 +112,13 @@ describe("setupPrSections", () => {
   });
 
   test("passes the limit to the sections of the body", () => {
-    expect(setupPrBody(undefined, "text", CI, true, true)).toContain(
+    expect(setupPrBody(undefined, "text", CI, ADDED, true)).toContain(
       "実行の上限に達したため",
     );
   });
 
   test("puts the CI section after the left out commands", () => {
-    expect(setupPrSections(NOTES, CI, true)).toEndWith(
+    expect(setupPrSections(NOTES, CI, ADDED)).toEndWith(
       "- `bun e2e`: secrets が要る\n\n#### CI\n\nCI の節",
     );
   });
@@ -116,7 +127,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: ["`bun build` を足すか"], excluded: [] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- `bun build` を足すか");
@@ -126,7 +137,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: ["@org/team <!-- #12"], excluded: [] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- `@org/team` \\<\\!\\-\\- `#12`");
@@ -136,7 +147,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: [], excluded: [{ run: "bun e2e", reason: "@org/team" }] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- `bun e2e`: `@org/team`");
@@ -146,7 +157,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: [], excluded: [{ run: "bun e2e <b>", reason: "x" }] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- `bun e2e <b>`: x");
@@ -156,7 +167,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: ["# 見出し"], excluded: [] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- \\# 見出し");
@@ -166,7 +177,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: ["一行目\n\n# 二行目"], excluded: [] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- 一行目 \\# 二行目");
@@ -176,7 +187,7 @@ describe("setupPrSections", () => {
     const sections = setupPrSections(
       { reviewPoints: [], excluded: [] },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
@@ -196,7 +207,7 @@ describe("setupPrSections", () => {
         excluded: [{ run: "bun e2e", reason: "  " }],
       },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections).toContain("- `bun e2e`: 理由なし");
@@ -209,7 +220,7 @@ describe("setupPrSections", () => {
         excluded: [{ run: "", reason: "x" }],
       },
       CI,
-      true,
+      ADDED,
     );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
@@ -223,28 +234,28 @@ describe("setupPrSections", () => {
   });
 
   test("tells that the agent did not report in the form when it did not", () => {
-    expect(setupPrSections(undefined, CI, true).split("\n\n").slice(1)).toEqual(
-      [
-        "#### 見てほしい点",
-        "- エージェントは決まった形で返しませんでした",
-        "#### 入れなかったコマンド",
-        "- エージェントは決まった形で返しませんでした",
-        "#### CI",
-        "CI の節",
-      ],
-    );
+    expect(
+      setupPrSections(undefined, CI, ADDED).split("\n\n").slice(1),
+    ).toEqual([
+      "#### 見てほしい点",
+      "- エージェントは決まった形で返しませんでした",
+      "#### 入れなかったコマンド",
+      "- エージェントは決まった形で返しませんでした",
+      "#### CI",
+      "CI の節",
+    ]);
   });
 });
 
 describe("setupPrBody", () => {
   test("puts the sections of the factory before the body of the agent", () => {
-    const body = setupPrBody(NOTES, "エージェントの本文", CI, true);
+    const body = setupPrBody(NOTES, "エージェントの本文", CI, ADDED);
 
-    expect(body.split("\n\n").slice(0, 1)).toEqual([setupPrNotice(true)]);
+    expect(body.split("\n\n").slice(0, 1)).toEqual([setupPrNotice(ADDED)]);
   });
 
   test("separates the body of the agent with a rule", () => {
-    expect(setupPrBody(NOTES, "エージェントの本文", CI, true)).toEndWith(
+    expect(setupPrBody(NOTES, "エージェントの本文", CI, ADDED)).toEndWith(
       "#### CI\n\nCI の節\n\n---\n\nエージェントの本文",
     );
   });
@@ -254,7 +265,7 @@ describe("setupPrBody", () => {
       NOTES,
       "#### 見てほしい点\n\n- 何もありません",
       CI,
-      true,
+      ADDED,
     );
 
     expect(body.indexOf("- e2e のテストを入れるか")).toBeLessThan(
@@ -294,7 +305,7 @@ describe("the size of the pull request body", () => {
         notes,
         limitBody("b".repeat(PR_BODY_LIMIT * 2)),
         CI,
-        true,
+        ADDED,
       );
 
       expect(body.length).toBeLessThan(GITHUB_LIMIT - RECORD_ROOM);
@@ -313,7 +324,7 @@ describe("a reference to an image of the item in setupPrSections", () => {
         excluded: [{ run: `${ADDRESS}\`x @org/team`, reason: "x" }],
       },
       "",
-      false,
+      NOT_ADDED,
     );
 
     expect(text).toContain("- `` `x @org/team ``: x");
@@ -323,7 +334,7 @@ describe("a reference to an image of the item in setupPrSections", () => {
     const text = setupPrSections(
       { reviewPoints: [], excluded: [{ run: ADDRESS, reason: "x" }] },
       "",
-      false,
+      NOT_ADDED,
     );
 
     expect(text).toContain("- 表示できないコマンド: x");
@@ -333,7 +344,7 @@ describe("a reference to an image of the item in setupPrSections", () => {
     const text = setupPrSections(
       { reviewPoints: [`${ADDRESS}\`x @org/team`], excluded: [] },
       "",
-      false,
+      NOT_ADDED,
     );
 
     expect(text).not.toContain("user-attachments");
