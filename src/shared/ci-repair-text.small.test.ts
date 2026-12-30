@@ -91,6 +91,36 @@ describe("ciRepairNotice", () => {
       "PR の CI が失敗しています",
       "PR と関わらない失敗とみて CI を一度再実行しましたが、また失敗しました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
+    ...(
+      [
+        ["cause_undecided", "原因を決められませんでした。"],
+        [
+          "materials_unreadable",
+          "原因を調べるためのログか差分を読めませんでした。",
+        ],
+        [
+          "diagnosis_failed",
+          "原因を調べるエージェントが答えを出せませんでした。",
+        ],
+      ] as const
+    ).map(([reason, why]): [string, Partial<CiRepair>, string, string] => [
+      `a rerun that failed again without a cause: ${reason}`,
+      { state: "gave_up", cause: "undecided", reason, rerun: true },
+      "PR の CI が失敗しています",
+      `${why}ファクトリーが CI を一度再実行しました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。`,
+    ]),
+    [
+      "a rerun that failed again and is looked into",
+      { rerun: true },
+      "PR の CI が失敗しています",
+      "原因を調べています。ファクトリーが CI を一度再実行しました。",
+    ],
+    [
+      "a rerun that failed again and is not looked into",
+      { reason: "auto_run_off", rerun: true },
+      "PR の CI が失敗しています",
+      "自動進行が無効だったので、まだ原因を調べていません。ファクトリーが CI を一度再実行しました。",
+    ],
     [
       "a rerun that GitHub refused",
       {
