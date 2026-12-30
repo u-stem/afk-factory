@@ -158,6 +158,14 @@ describe("prepare of createSbxTemplates", () => {
     ]);
   });
 
+  test("goes on when it cannot tell what was left behind", async () => {
+    const templates = templatesWith();
+    const name = await nameOf(templates);
+    writeFileSync(join(folder, "boxes"), "not a list");
+
+    expect(await nameOf(templates)).toBe(name);
+  });
+
   test("builds only once when it is asked twice", async () => {
     const templates = templatesWith();
 
