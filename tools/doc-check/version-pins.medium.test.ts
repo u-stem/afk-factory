@@ -13,6 +13,7 @@ const packageSchema = z.object({
   dependencies: versions,
   devDependencies: versions,
   overrides: versions,
+  trustedDependencies: z.array(z.string()),
 });
 const miseSchema = z.object({ tools: z.object({ bun: z.string() }) });
 
@@ -36,6 +37,10 @@ function dependencyVersion(name: string): string {
 function overrideVersion(name: string): string {
   return pkg.overrides[name] ?? "(not overridden)";
 }
+
+test("only lefthook may run a script during the install, as dependencies.md says", () => {
+  expect(pkg.trustedDependencies).toEqual(["lefthook"]);
+});
 
 describe("the versions that dependencies.md says are pinned", () => {
   test("pins @tanstack/react-router", () => {
