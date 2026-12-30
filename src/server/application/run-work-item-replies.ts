@@ -23,6 +23,7 @@ import {
   type ChangeRequest,
   type ChangeRequestEntry,
   type ChangeRequestReplyKind,
+  CI_FIX_DECLINED_REPLY_BODY,
   CLEAN_MERGE_FOR_CI_REPLY_BODY,
   CLEAN_MERGE_REPLY_BODY,
   CONFLICT_GONE_REPLY_BODY,
@@ -103,6 +104,46 @@ export function clearConflictReplies(
     .filter((entry) => isConflictEntryKind(entry.kind) && entry.reply !== null)
     .map((entry) => entry.id);
   if (answered.length > 0) deps.changeRequests.clearReplies(answered);
+}
+
+/**
+ * 落ちた CI の修正を見送らせるかを決めた結果を、その中身の答えに残す。
+ *
+ * 見送らせるなら、`decline` を決まった文で先に保存する。エージェントの答えを得られなくても、直した回数に数えないため(`ciFixStreak`)。
+ * 見送らせないなら、前の準備が保存した答えを消す。準備をやり直して、判断が変わったときのためである。
+ *
+ * @param deps ports。
+ * @param entry 落ちた CI の修正の中身。
+ * @param declined 見送らせるか。
+ */
+export function recordCiFixDecline(
+  deps: Pick<RunContext["deps"], "changeRequests" | "clock">,
+  entry: ChangeRequestEntry,
+  declined: boolean,
+): void {
+  if (declined) {
+    deps.changeRequests.recordReplies(
+      [
+        {
+          entryId: entry.id,
+          kind: "decline",
+          body: CI_FIX_DECLINED_REPLY_BODY,
+        },
+      ],
+      deps.clock.now(),
+    );
+  } else if (entry.reply !== null) {
+    deps.changeRequests.clearReplies([entry.id]);
+  }
+}
+
+/**
+ * ファクトリーが先に保存した、CI の修正の見送り(`recordCiFixDecline`)が、答えとして残っているか。
+ *
+ * @param entry 依頼の中身。
+ */
+export function hasCiFixDecline(entry: ChangeRequestEntry): boolean {
+  return entry.reply?.body === CI_FIX_DECLINED_REPLY_BODY;
 }
 
 // 取り込みのマージを push した後に答える中身か。答えの文が「push しました」と言うので、push が通るまで保存しない。
@@ -246,12 +287,17 @@ async function askPrBodyAlone(
 }
 
 // コミットを足した実行が、答えを得られなかったときに、すべての中身へ決まった文の答えを保存する。本文は書き直さない。
+// ファクトリーが見送らせた CI の修正は、直したことにせず、先に保存した見送りのままにする。
 function recordStandIns(
   context: RunContext,
   entries: readonly ChangeRequestEntry[],
   body: string,
 ): RepliesResult {
-  const replies = entries.map((entry) => replyOf(context, entry, "fix", body));
+  const replies = entries.map((entry) =>
+    hasCiFixDecline(entry)
+      ? replyOf(context, entry, "decline", CI_FIX_DECLINED_REPLY_BODY)
+      : replyOf(context, entry, "fix", body),
+  );
   return {
     kinds: saveReplies(context, entries, replies),
     prBody: undefined,
@@ -268,6 +314,7 @@ function recordStandIns(
  * 2回とも形に沿わなければ、コミットがあるときは、すべての中身を「直した」(`fix`)にし、決まった文を答えにする。
  * 頼む起動が、実行の金額か時間の上限に達したときも、コミットがあれば投げず、答えを書けなかったと分かる決まった文を、すべての中身の答えにする(`limitedReplyBody`)。検証を通ったコミットを、答えが書けないことで失わないため。コミットがなければ、上限の失敗をそのまま投げる。
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
+ * どちらのときも、ファクトリーが見送らせた CI の修正だけは、先に保存した見送りのままにする(`recordCiFixDecline`)。
  * 取り込みのマージをしなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`unmergedReplyOf`)。
  * 衝突なしに取り込めたマージのコミットを push する実行(`mergedCleanly`)では、同じ中身の答えを保存せず、種別だけを `fix` として返す。保存は、push の後に行う(`recordPushedMergeReplies`)。
  * 保存は、残りのすべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
