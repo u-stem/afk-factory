@@ -136,6 +136,10 @@ export const CONTINUATION_WAIT_WORDS: Readonly<
 export const CONTINUATION_DENIED_WORDS =
   "リポジトリを使えないため続きはまだ始めません";
 
+/** 続きが、VM を使う準備が足りなくて始まらない間の文。人が直すまで始まらないので、いつ始めるかを言わない。 */
+export const CONTINUATION_UNPREPARED_WORDS =
+  "VM を使う準備が足りないため続きはまだ始めません";
+
 /** ファクトリーが止まった一時停止を、自分では再開しないときの文。 */
 export const STOP_GAVE_UP_WORDS = "自動では再開しませんでした";
 

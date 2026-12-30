@@ -9,7 +9,7 @@ let folder: string;
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "check-main-"));
-  mkdirSync(join(folder, ".afk-factory"));
+  mkdirSync(join(folder, ".afktory"));
 });
 
 afterEach(() => {
@@ -24,7 +24,7 @@ function spawnMain() {
 // 一時フォルダに設定を置いてから、入口を動かす。
 function runMain(checks: readonly object[]) {
   writeFileSync(
-    join(folder, ".afk-factory", "config.json"),
+    join(folder, ".afktory", "config.json"),
     JSON.stringify({ checks }),
   );
   return spawnMain();
@@ -57,7 +57,7 @@ describe("bun run check", () => {
     expect(exitCode).toBe(1);
     // Bun は、投げた行のコードも stderr に出す。文だけを見るため、`error: ` から比べる。
     expect(stderr.toString()).toContain(
-      "error: .afk-factory/config.json is missing.",
+      "error: .afktory/config.json is missing.",
     );
   });
 });
