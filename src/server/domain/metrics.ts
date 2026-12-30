@@ -13,6 +13,7 @@ import {
   type FindingFixStatus,
   judgeFindingFixOfOrigin,
 } from "@/server/domain/finding-fix-status";
+import type { InternalErrorCount } from "@/server/domain/internal-error";
 import {
   type AspectInput,
   type AspectMetrics,
@@ -441,16 +442,8 @@ type ModelCallsInput = {
   readonly totals: ModelCallTotals;
 };
 
-/**
- * 記録から、どこまで読むか。
- *
- * - `full`: 期間の数字のすべて
- * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。期間だけの欄(`PeriodOnlyMetric`)の分は読まない
- */
-export type MetricsScope = "full" | "series";
-
-/** 数字の計算に使う、記録から読んだもの。 */
-export type MetricsInput = {
+/** 区切りごとの数字(`SeriesMetrics`)の計算に使う、記録から読んだもの。期間の数字も、これを使う。 */
+export type SeriesMetricsInput = {
   readonly pullRequests: readonly PullRequestOutcome[];
   readonly startedRuns: readonly StartedRun[];
   /** 期間の中の、利用者の「やり直す」の数。 */
@@ -464,6 +457,14 @@ export type MetricsInput = {
    * 渡していない指摘と、レビューのタスクを完全に消して実行が分からなくなった指摘は入らない。
    */
   readonly handedOffFindings: readonly HandedOffFinding[];
+  /** 期間の中に始めた実行の費用。種別と追加元ごとに足してある。 */
+  readonly spending: readonly SpendingRecord[];
+  /** 内部エラーと、予期しない停止。 */
+  readonly failures: FailureRecordInput;
+};
+
+/** 期間の数字の計算に使う、記録から読んだもの。足した分は、期間だけの欄(`PeriodOnlyMetric`)が使う。 */
+export type MetricsInput = SeriesMetricsInput & {
   /** PR 前のレビュー。 */
   readonly prePrReviews: PrePrReviewInput;
   /** モデルごとの呼び出し。起動を始めた時刻で期間に入れる。 */
@@ -474,10 +475,8 @@ export type MetricsInput = {
   readonly auditAspects: AspectInput["audits"];
   /** 期間の中に記録した PR 前のレビューで、まとめ役が落とした指摘の観点。 */
   readonly droppedAspects: AspectInput["dropped"];
-  /** 期間の中に始めた実行の費用。種別と追加元ごとに足してある。 */
-  readonly spending: readonly SpendingRecord[];
-  /** 内部エラーと、予期しない停止。 */
-  readonly failures: FailureRecordInput;
+  /** 内部エラーの、場所と種類ごとの件数。多い順。 */
+  readonly internalErrorCounts: readonly InternalErrorCount[];
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -1128,10 +1127,10 @@ function computePrePrReviewMetrics(
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
  * 期間だけの欄(`PeriodOnlyMetric`)は、ここでは数えない(`computeMetrics`)。
  *
- * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
+ * @param input 記録から読んだもの。
  * @returns 区切りごとの数字に入る数字。
  */
-export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
+export function computeSeriesMetrics(input: SeriesMetricsInput): SeriesMetrics {
   const merged = input.pullRequests.filter((pr) => pr.outcome === "merged");
   const closed = input.pullRequests.filter((pr) => pr.outcome === "closed");
   const counts = merged.flatMap((pr) =>
@@ -1319,7 +1318,7 @@ function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
  * モデルごとの呼び出しは、実行の費用の数字とは別の出どころなので、混ぜずに、並べ替えて米ドルにするだけである。
  * 差し戻しは、戻り方ごとに数え、比べるための分母を添える(`computeSendBacks`)。
  *
- * @param input 記録から読んだもの。`full` の範囲で読んだもの。
+ * @param input 記録から読んだもの。
  * @returns 期間の数字。
  */
 export function computeMetrics(input: MetricsInput): Metrics {
@@ -1345,9 +1344,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
       dropped: input.droppedAspects,
     }),
     stopReasons: computeStopReasons(input.startedRuns),
-    internalErrorGroups: groupInternalErrors(
-      input.failures.internalErrors.counts,
-    ),
+    internalErrorGroups: groupInternalErrors(input.internalErrorCounts),
   };
 }
 

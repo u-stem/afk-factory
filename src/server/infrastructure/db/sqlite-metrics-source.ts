@@ -41,7 +41,6 @@ import {
   inReviewMs,
   type MetricsInput,
   type MetricsPeriod,
-  type MetricsScope,
   MODEL_CALL_GROUPS_READ,
   prePrFindingLabelsOfRun,
   prePrRecordsByRun,
@@ -50,6 +49,7 @@ import {
   type PullRequestOutcome,
   type ReviewOutcome,
   reviewOutcomeOf,
+  type SeriesMetricsInput,
   type StatusStep,
 } from "@/server/domain/metrics";
 import type { AuditReading } from "@/server/domain/metrics-aspects";
@@ -57,7 +57,6 @@ import type {
   FailureRecordInput,
   StartedRun,
 } from "@/server/domain/metrics-failures";
-import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { SpendingRecord } from "@/server/domain/metrics-spending";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
@@ -70,7 +69,10 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   EXCEPT_SETUP,
   IMPLEMENTATION_ONLY,
+  periodIndexOf,
   REVIEW_ONLY,
+  rowsByPeriod,
+  spanOf,
   within,
 } from "@/server/infrastructure/db/run-filters";
 import {
@@ -80,6 +82,7 @@ import {
   designRedos,
   githubPullRequests,
   inputRequests,
+  internalErrorCounts,
   prePrReviewCoordinations,
   prePrReviewReaders,
   prePrReviews,
@@ -315,20 +318,27 @@ function summaryOf(stored: string | null): ChangeSummary | null {
   return parsed.kind === "summary" ? parsed.summary : null;
 }
 
+// 期間の番号を受け取り、その期間に読んだものを返す。期間の並びを1回で読んだ後に、期間ごとに分けるために使う。
+type ByPeriod<T> = (index: number) => T;
+
+// 期間ごとの集計の行の数を出す。1件もない期間は、行がないので 0 にする。
+function sumOf(rows: readonly { readonly total: number }[]): number {
+  return rows.reduce((sum, row) => sum + row.total, 0);
+}
+
 function readPullRequests(
   db: AppDatabase,
-  period: MetricsPeriod,
-  scope: MetricsScope,
-): PullRequestOutcome[] {
+  periods: readonly MetricsPeriod[],
+  options: { readonly summaries: boolean },
+): ByPeriod<PullRequestOutcome[]> {
   // PR の変更の要約は、PR を push した実行(PR を作った実行と、その修正の実行)のうち、要約を持つ最新の実行のもの。
   // 修正の実行は、PR を作った実行を `origin_run_id` で指す。要約を持たない実行(差分を読めなかった実行など)は、読み飛ばす。
   // 行ごとの相関副問い合わせで引く。`runs_origin_run_id_idx` と主キーで引けるので、PR ごとに実行を読み直さない。
   const pushRuns = alias(runs, "push_runs");
-  // 区切りごとの数字(`series`)は、要約を使わないので、副問い合わせを流さない。
-  const latestSummary =
-    scope === "series"
-      ? sql<string | null>`null`
-      : sql<string | null>`(
+  // 要約を使わない読み出しでは、副問い合わせを流さない。
+  const latestSummary = !options.summaries
+    ? sql<string | null>`null`
+    : sql<string | null>`(
     select ${pushRuns.changeSummary}
     from ${runs} as push_runs
     where (${pushRuns.id} = ${runs.id} or ${pushRuns.originRunId} = ${runs.id})
@@ -338,6 +348,7 @@ function readPullRequests(
   )`;
   const rows = db
     .select({
+      periodIndex: periodIndexOf(workItemStatusChanges.changedAt, periods),
       runId: runs.id,
       workItemId: runs.workItemId,
       endId: workItemStatusChanges.id,
@@ -355,7 +366,7 @@ function readPullRequests(
     .where(
       and(
         inArray(workItemStatusChanges.reason, ["pr_merged", "pr_closed"]),
-        within(workItemStatusChanges.changedAt, period),
+        within(workItemStatusChanges.changedAt, spanOf(periods)),
         IMPLEMENTATION_ONLY,
       ),
     )
@@ -369,7 +380,7 @@ function readPullRequests(
   const requested = humanChangeRequestCounts(db, runIds);
   const findingRevisions = findingRevisionCounts(db, runIds);
   const inputs = humanInputCounts(db, runIds);
-  return rows.map((row) => {
+  const toOutcome = (row: (typeof rows)[number]): PullRequestOutcome => {
     const { closeReason } = row;
     // 閉じた理由は DB では検査しない文字列なので、読み戻すときに確かめる(保存先の `toRun` と同じ)。
     if (closeReason !== null && !isCloseReason(closeReason)) {
@@ -407,7 +418,72 @@ function readPullRequests(
       hasLaterDefect: withDefects.has(row.workItemId),
       changeSummary: summaryOf(row.changeSummary),
     };
-  });
+  };
+  const inPeriod = rowsByPeriod(rows);
+  return (index) => inPeriod(index).map(toOutcome);
+}
+
+// 期間の中でマージされたタスクの、すべての実行の費用と時間。実行を始めた時刻は問わない。
+function readMergedItemRuns(
+  db: AppDatabase,
+  periods: readonly MetricsPeriod[],
+): ByPeriod<SeriesMetricsInput["mergedItemRuns"]> {
+  const mergeRuns = alias(runs, "merge_runs");
+  // 1つのタスクが、同じ期間に2回マージされても、実行は1回だけ数える。
+  const merged = db
+    .selectDistinct({
+      workItemId: mergeRuns.workItemId,
+      periodIndex: periodIndexOf(workItemStatusChanges.changedAt, periods),
+    })
+    .from(workItemStatusChanges)
+    .innerJoin(mergeRuns, eq(mergeRuns.id, workItemStatusChanges.runId))
+    .innerJoin(workItems, eq(workItems.id, mergeRuns.workItemId))
+    .where(
+      and(
+        eq(workItemStatusChanges.reason, "pr_merged"),
+        within(workItemStatusChanges.changedAt, spanOf(periods)),
+        IMPLEMENTATION_ONLY,
+      ),
+    )
+    .as("merged");
+  const inPeriod = rowsByPeriod(
+    db
+      .select({
+        periodIndex: merged.periodIndex,
+        costUsd: runs.costUsd,
+        activeMs: runs.activeMs,
+      })
+      .from(runs)
+      .innerJoin(merged, eq(merged.workItemId, runs.workItemId))
+      .orderBy(asc(runs.startedAt), asc(runs.id))
+      .all(),
+  );
+  return (index) =>
+    inPeriod(index).map(({ costUsd, activeMs }) => ({ costUsd, activeMs }));
+}
+
+// 期間の中の、利用者の「やり直す」の数。
+function countRetries(
+  db: AppDatabase,
+  periods: readonly MetricsPeriod[],
+): ByPeriod<number> {
+  const periodIndex = periodIndexOf(workItemStatusChanges.changedAt, periods);
+  const inPeriod = rowsByPeriod(
+    db
+      .select({ periodIndex, total: count() })
+      .from(workItemStatusChanges)
+      .innerJoin(workItems, eq(workItems.id, workItemStatusChanges.workItemId))
+      .where(
+        and(
+          eq(workItemStatusChanges.reason, "retry"),
+          within(workItemStatusChanges.changedAt, spanOf(periods)),
+          IMPLEMENTATION_ONLY,
+        ),
+      )
+      .groupBy(sql`${periodIndex}`)
+      .all(),
+  );
+  return (index) => sumOf(inPeriod(index));
 }
 
 // 人が要件か設計のやり直しを頼んで終えた実行。実行は、文書を書き直す新しい実行に替わるので、始めた実行の数に入れない。
@@ -434,7 +510,10 @@ const APPROVAL_WAIT_REASONS = GATE_DOCUMENT_NAMES.map(
 );
 
 // ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
-function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
+function readStartedRuns(
+  db: AppDatabase,
+  periods: readonly MetricsPeriod[],
+): ByPeriod<StartedRun[]> {
   const paused = new Set(
     db
       .selectDistinct({ id: runs.id })
@@ -446,7 +525,7 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
       .innerJoin(workItems, eq(workItems.id, runs.workItemId))
       .where(
         and(
-          within(runs.startedAt, period),
+          within(runs.startedAt, spanOf(periods)),
           eq(workItemStatusChanges.toStatus, "paused"),
           eq(workItemStatusChanges.actor, "factory"),
           notInArray(workItemStatusChanges.reason, APPROVAL_WAIT_REASONS),
@@ -456,9 +535,10 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
       .all()
       .map((row) => row.id),
   );
-  return (
+  const inPeriod = rowsByPeriod(
     db
       .select({
+        periodIndex: periodIndexOf(runs.startedAt, periods),
         id: runs.id,
         result: runs.result,
         failureKind: runs.failureKind,
@@ -470,49 +550,55 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
       .leftJoin(inputRequests, eq(inputRequests.runId, runs.id))
       .where(
         and(
-          within(runs.startedAt, period),
+          within(runs.startedAt, spanOf(periods)),
           IMPLEMENTATION_ONLY,
           endedByGateRedo(db),
         ),
       )
       .orderBy(asc(runs.startedAt), asc(runs.id))
-      .all()
-      .map((row) => {
-        if (!isRunResult(row.result)) {
-          throw new Error(`Invalid run row ${row.id}: result invalid_value`);
-        }
-        // 読めない理由は、ほかの数字を読めなくしないよう、投げずに、理由の記録がないものにする。
-        return {
-          result: row.result,
-          pausedByFactory: paused.has(row.id),
-          failureKind:
-            row.failureKind !== null && isFailureKind(row.failureKind)
-              ? row.failureKind
-              : null,
-          awaitedInput: row.inputRequestId !== null,
-        };
-      })
+      .all(),
   );
+  return (index) =>
+    inPeriod(index).map((row) => {
+      if (!isRunResult(row.result)) {
+        throw new Error(`Invalid run row ${row.id}: result invalid_value`);
+      }
+      // 読めない理由は、ほかの数字を読めなくしないよう、投げずに、理由の記録がないものにする。
+      return {
+        result: row.result,
+        pausedByFactory: paused.has(row.id),
+        failureKind:
+          row.failureKind !== null && isFailureKind(row.failureKind)
+            ? row.failureKind
+            : null,
+        awaitedInput: row.inputRequestId !== null,
+      };
+    });
 }
 
 // 期間の中に始めた、すべての実行の費用。タスクの種別と追加元ごとに足す。
 function readSpending(
   db: AppDatabase,
-  period: MetricsPeriod,
-): SpendingRecord[] {
-  return db
-    .select({
-      kind: workItems.kind,
-      source: workItems.source,
-      costUsd: sum(runs.costUsd).mapWith(Number),
-    })
-    .from(runs)
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(within(runs.startedAt, period))
-    .groupBy(workItems.kind, workItems.source)
-    .orderBy(asc(workItems.kind), asc(workItems.source))
-    .all()
-    .map(({ kind, source, costUsd }) => {
+  periods: readonly MetricsPeriod[],
+): ByPeriod<SpendingRecord[]> {
+  const periodIndex = periodIndexOf(runs.startedAt, periods);
+  const inPeriod = rowsByPeriod(
+    db
+      .select({
+        periodIndex,
+        kind: workItems.kind,
+        source: workItems.source,
+        costUsd: sum(runs.costUsd).mapWith(Number),
+      })
+      .from(runs)
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      .where(within(runs.startedAt, spanOf(periods)))
+      .groupBy(sql`${periodIndex}`, workItems.kind, workItems.source)
+      .orderBy(asc(workItems.kind), asc(workItems.source))
+      .all(),
+  );
+  return (index) =>
+    inPeriod(index).map(({ kind, source, costUsd }) => {
       // 種別と追加元は、DB では検査しない文字列なので、読み戻すときに確かめる。
       if (!isWorkItemKind(kind)) {
         throw new Error("Invalid work item row: kind invalid_value");
@@ -526,35 +612,52 @@ function readSpending(
 
 const UNEXPECTED: ServerStartReason = "unexpected";
 
-// 内部エラーと、予期しない停止。
+// 内部エラーと、予期しない停止の件数。
 function readFailures(
   db: AppDatabase,
-  period: MetricsPeriod,
-): FailureRecordInput {
-  const errors = createSqliteInternalErrorStore(db);
+  periods: readonly MetricsPeriod[],
+): (index: number, period: MetricsPeriod) => FailureRecordInput {
+  const errorsSince = failureRecordedSince(db, "internal_errors");
   const startsSince = failureRecordedSince(db, "server_starts");
-  return {
+  const errorPeriod = periodIndexOf(internalErrorCounts.bucketStart, periods);
+  const errors = rowsByPeriod(
+    db
+      .select({
+        periodIndex: errorPeriod,
+        total: sum(internalErrorCounts.count).mapWith(Number),
+      })
+      .from(internalErrorCounts)
+      .where(within(internalErrorCounts.bucketStart, spanOf(periods)))
+      .groupBy(sql`${errorPeriod}`)
+      .all(),
+  );
+  const startPeriod = periodIndexOf(serverStarts.startedAt, periods);
+  const stops = rowsByPeriod(
+    db
+      .select({ periodIndex: startPeriod, total: count() })
+      .from(serverStarts)
+      .where(
+        and(
+          eq(serverStarts.reason, UNEXPECTED),
+          within(serverStarts.startedAt, spanOf(periods)),
+          // 掃除は、いちばん新しい起動を、古くても残す。記録が揃っている始まりより前の行は、数えない。
+          within(serverStarts.startedAt, { since: startsSince, until: null }),
+        ),
+      )
+      .groupBy(sql`${startPeriod}`)
+      .all(),
+  );
+  return (index, period) => ({
     period,
     internalErrors: {
-      recordedSince: errors.recordedSince(),
-      counts: errors.countIn(period),
+      recordedSince: errorsSince,
+      count: sumOf(errors(index)),
     },
     unexpectedStops: {
       recordedSince: startsSince,
-      count: db
-        .select({ id: serverStarts.id })
-        .from(serverStarts)
-        .where(
-          and(
-            eq(serverStarts.reason, UNEXPECTED),
-            within(serverStarts.startedAt, period),
-            // 掃除は、いちばん新しい起動を、古くても残す。記録が揃っている始まりより前の行は、数えない。
-            within(serverStarts.startedAt, { since: startsSince, until: null }),
-          ),
-        )
-        .all().length,
+      count: sumOf(stops(index)),
     },
-  };
+  });
 }
 
 // レビューの流れのタスクの実行のうち、期間の中に始めて、報告を残したもの。
@@ -563,28 +666,32 @@ function readFailures(
 // 動かしたかは、報告の事実を使う。報告は、レビューの記録(`pull_request_reviews`)の事実を書き写したもので、記録のない実行は報告を持たない。
 function readReviews(
   db: AppDatabase,
-  period: MetricsPeriod,
-  scope: MetricsScope,
-): ReviewOutcome[] {
-  return db
-    .select({
-      reviewReport: runs.reviewReport,
-      costUsd: runs.costUsd,
-      activeMs: runs.activeMs,
-      changeSummary: runs.changeSummary,
-    })
-    .from(runs)
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(
-      and(
-        within(runs.startedAt, period),
-        isNotNull(runs.reviewReport),
-        REVIEW_ONLY,
-      ),
-    )
-    .orderBy(asc(runs.startedAt), asc(runs.id))
-    .all()
-    .flatMap((row) => {
+  periods: readonly MetricsPeriod[],
+  options: { readonly summaries: boolean },
+): ByPeriod<ReviewOutcome[]> {
+  const inPeriod = rowsByPeriod(
+    db
+      .select({
+        periodIndex: periodIndexOf(runs.startedAt, periods),
+        reviewReport: runs.reviewReport,
+        costUsd: runs.costUsd,
+        activeMs: runs.activeMs,
+        changeSummary: runs.changeSummary,
+      })
+      .from(runs)
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      .where(
+        and(
+          within(runs.startedAt, spanOf(periods)),
+          isNotNull(runs.reviewReport),
+          REVIEW_ONLY,
+        ),
+      )
+      .orderBy(asc(runs.startedAt), asc(runs.id))
+      .all(),
+  );
+  return (index) =>
+    inPeriod(index).flatMap((row) => {
       const stored = parseStoredReviewReport(row.reviewReport);
       return stored.kind === "report"
         ? [
@@ -592,8 +699,7 @@ function readReviews(
               stored.report,
               row.costUsd,
               row.activeMs,
-              // 区切りごとの数字(`series`)は、要約を使わない。
-              scope === "series" ? null : summaryOf(row.changeSummary),
+              options.summaries ? summaryOf(row.changeSummary) : null,
             ),
           ]
         : [];
@@ -606,12 +712,27 @@ function readReviews(
 // 状態はここで決めない。指摘ごとに、運んだ依頼の中身をすべて集める。同じ指摘は持ち越しで複数の中身を持ち、いちばん新しい中身で決める(`judgeFindingFixOfOrigin`)。
 function readHandedOffFindings(
   db: AppDatabase,
-  period: MetricsPeriod,
-): HandedOffFinding[] {
+  periods: readonly MetricsPeriod[],
+): ByPeriod<HandedOffFinding[]> {
   const reviewRuns = alias(runs, "review_runs");
+  // 指摘の中身の問い合わせは、列をほかの読み手と共有するので、期間に入る実行は、別に読む。
+  const runsInPeriod = rowsByPeriod(
+    db
+      .selectDistinct({
+        id: reviewRuns.id,
+        periodIndex: periodIndexOf(reviewRuns.startedAt, periods),
+      })
+      .from(reviewFindingHandoffs)
+      .innerJoin(
+        reviewRuns,
+        eq(reviewRuns.id, reviewFindingHandoffs.reviewRunId),
+      )
+      .where(within(reviewRuns.startedAt, spanOf(periods)))
+      .all(),
+  );
   const rows = findingEntryQuery(db)
     .innerJoin(reviewRuns, eq(reviewRuns.id, reviewFindingHandoffs.reviewRunId))
-    .where(within(reviewRuns.startedAt, period))
+    .where(within(reviewRuns.startedAt, spanOf(periods)))
     .orderBy(
       asc(reviewRuns.startedAt),
       asc(reviewRuns.id),
@@ -622,6 +743,7 @@ function readHandedOffFindings(
   const findings = new Map<
     string,
     {
+      reviewRunId: string | null;
       label: HandedOffFinding["label"];
       entries: FindingEntryFacts[];
       originExists: boolean;
@@ -643,12 +765,24 @@ function readHandedOffFindings(
       continue;
     }
     findings.set(key, {
+      reviewRunId: row.reviewRunId,
       label: row.label,
       entries: [facts],
       originExists: row.originId !== null && row.originDeletedAt === null,
     });
   }
-  return [...findings.values()];
+  return (index) => {
+    const runIds = new Set<string | null>(
+      runsInPeriod(index).map(({ id }) => id),
+    );
+    return [...findings.values()]
+      .filter(({ reviewRunId }) => runIds.has(reviewRunId))
+      .map(({ label, entries, originExists }) => ({
+        label,
+        entries,
+        originExists,
+      }));
+  };
 }
 
 // PR 前のレビューの記録の行を、数える1件にする。
@@ -836,7 +970,7 @@ function readPrePrPairs(
 // 初期設定のタスクは、ほかの数字と同じく数えない。実装、レビュー、調査、監査の起動は、どれも数える。
 // 数える記録の種類は、`request` と `error` だけである。ほかの種類の行は、読み戻せないものとして数えない。
 // 行は、SQL で集計して受け取る。モデル名と effort は、送り手が決めるので、数千の名前がありうる。
-// そのため、行は、並びの先頭から `MODEL_CALL_GROUPS_READ` までしか読まない。全体の合計は、別の集計で数える。
+// そのため、行は、並びの先頭から `MODEL_CALL_GROUPS_READ` までしか読まない。全体の合計は、打ち切る前の行から数える。
 
 // 呼び出しの記録の行を、起動の記録に結ぶ条件。
 // 単項の `+` は、実行の列の項に索引を使わせない。実行ごとの索引で引くと、起動ごとに実行の全記録を読むため、起動の鍵の索引で引かせる。
@@ -847,7 +981,7 @@ function callBelongsToLaunch(): SQL | undefined {
   );
 }
 
-// 依頼の数、失敗の数、依頼の費用の合計の式。集計と、並びと、全体の合計で使う。
+// 依頼の数、失敗の数、依頼の費用の合計の式。
 const REQUESTS = sql<number>`count(case when ${runApiCalls.kind} = 'request' then 1 end)`;
 const FAILURES = sql<number>`count(case when ${runApiCalls.kind} = 'error' then 1 end)`;
 const COST_MICROS = sql<
@@ -879,94 +1013,152 @@ function readModelCalls(
       }),
       { launches: 0, withRecords: 0 },
     );
-  // 並びは、画面の並び(`computeMetrics`)と同じにする。名前のない行は最後で、費用の高い順、依頼の多い順、名前の順である。
-  const models = db
-    .select({
-      model: runApiCalls.model,
-      requests: REQUESTS,
-      failures: FAILURES,
-      costUsdMicros: COST_MICROS,
-    })
-    .from(runApiCalls)
-    .innerJoin(runLaunches, callBelongsToLaunch())
-    .innerJoin(runs, eq(runs.id, runLaunches.runId))
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(inPeriod, counted))
-    .groupBy(runApiCalls.model)
-    .orderBy(
-      sql`${runApiCalls.model} is null`,
-      sql`coalesce(${COST_MICROS}, 0) desc`,
-      sql`${REQUESTS} desc`,
-      asc(runApiCalls.model),
-    )
-    .limit(MODEL_CALL_GROUPS_READ)
-    .all();
-  // 並びは、上のモデルごとの並びに、effort の名前の順を足す。effort のない行は、同じモデルの中で後ろに置く。
-  // effort のない呼び出し(記録する前の版の記録と、effort を知らせない失敗)も、1つの組として残す。落とすと、合計が合わなくなる。
-  const byEffort = db
-    .select({
-      model: runApiCalls.model,
-      effort: runApiCalls.effort,
-      requests: REQUESTS,
-      failures: FAILURES,
-      costUsdMicros: COST_MICROS,
-    })
-    .from(runApiCalls)
-    .innerJoin(runLaunches, callBelongsToLaunch())
-    .innerJoin(runs, eq(runs.id, runLaunches.runId))
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(inPeriod, counted))
-    .groupBy(runApiCalls.model, runApiCalls.effort)
-    .orderBy(
-      sql`${runApiCalls.model} is null`,
-      sql`coalesce(${COST_MICROS}, 0) desc`,
-      sql`${REQUESTS} desc`,
-      asc(runApiCalls.model),
-      sql`${runApiCalls.effort} is null`,
-      asc(runApiCalls.effort),
-    )
-    .limit(MODEL_CALL_GROUPS_READ)
-    .all();
-  // 全体の合計。名前の数は、名前のない行も1つに数える。組の数は、null と文字を取り違えない形(JSON の配列)で数える。集計は常に1行を返す。
-  const totals = db
-    .select({
-      models: sql<number>`count(distinct ${runApiCalls.model}) + coalesce(max(${runApiCalls.model} is null), 0)`,
-      groups: sql<number>`count(distinct json_array(${runApiCalls.model}, ${runApiCalls.effort}))`,
-      requests: REQUESTS,
-      failures: FAILURES,
-      costUsdMicros: COST_MICROS,
-    })
-    .from(runApiCalls)
-    .innerJoin(runLaunches, callBelongsToLaunch())
-    .innerJoin(runs, eq(runs.id, runLaunches.runId))
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(inPeriod, counted))
-    .all()
-    .reduce<MetricsInput["modelCalls"]["totals"]>(
-      (total, row) => ({
-        models: total.models + row.models,
-        groups: total.groups + row.groups,
-        requests: total.requests + row.requests,
-        failures: total.failures + row.failures,
-        costUsdMicros:
-          row.costUsdMicros === null
-            ? total.costUsdMicros
-            : (total.costUsdMicros ?? 0) + row.costUsdMicros,
-      }),
-      {
-        models: 0,
-        groups: 0,
-        requests: 0,
-        failures: 0,
-        costUsdMicros: null,
-      },
-    );
   return {
     launches: launchCounts.launches,
     launchesWithRecords: launchCounts.withRecords,
-    models,
-    byEffort,
-    totals,
+    ...readModelCallSums(db, and(inPeriod, counted)),
+  };
+}
+
+// モデルごとの合計、モデルと effort の組ごとの合計、全体の合計。
+// 記録を通して読むのは、組ごとに足す1回だけである。モデルごとの合計と全体の合計は、組ごとの合計から足す。
+// 3つを1つの文で読むのは、組ごとの合計を、SQLite に1回だけ作らせるため。2回以上使う `with` の表は、1回だけ作られる。別の文に分けると、文ごとに、記録を読み直す。
+function readModelCallSums(
+  db: AppDatabase,
+  condition: SQL | undefined,
+): Pick<MetricsInput["modelCalls"], "models" | "byEffort" | "totals"> {
+  // effort のない呼び出し(記録する前の版の記録と、effort を知らせない失敗)も、1つの組として残す。落とすと、合計が合わなくなる。
+  const pairs = db.$with("call_pairs").as(
+    db
+      .select({
+        model: runApiCalls.model,
+        effort: runApiCalls.effort,
+        requests: REQUESTS.as("requests"),
+        failures: FAILURES.as("failures"),
+        costUsdMicros: COST_MICROS.as("cost_usd_micros"),
+      })
+      .from(runApiCalls)
+      .innerJoin(runLaunches, callBelongsToLaunch())
+      .innerJoin(runs, eq(runs.id, runLaunches.runId))
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      .where(condition)
+      .groupBy(runApiCalls.model, runApiCalls.effort),
+  );
+  // 費用の分からない行だけなら、合計も null のままにする(SQLite の `sum` の決まり)。
+  const sums = {
+    requests: sql<number>`coalesce(sum(${pairs.requests}), 0)`,
+    failures: sql<number>`coalesce(sum(${pairs.failures}), 0)`,
+    costUsdMicros: sql<number | null>`sum(${pairs.costUsdMicros})`,
+  };
+  const models = db.$with("call_models").as(
+    db
+      .select({
+        model: pairs.model,
+        requests: sums.requests.as("requests"),
+        failures: sums.failures.as("failures"),
+        costUsdMicros: sums.costUsdMicros.as("cost_usd_micros"),
+      })
+      .from(pairs)
+      .groupBy(pairs.model),
+  );
+  // 並びは、画面の並び(`computeMetrics`)と同じにする。名前のない行は最後で、費用の高い順、依頼の多い順、名前の順である。
+  const topModels = db
+    .select()
+    .from(models)
+    .orderBy(
+      sql`${models.model} is null`,
+      sql`coalesce(${models.costUsdMicros}, 0) desc`,
+      desc(models.requests),
+      asc(models.model),
+    )
+    .limit(MODEL_CALL_GROUPS_READ)
+    .as("top_models");
+  // 並びは、上のモデルごとの並びに、effort の名前の順を足す。effort のない行は、同じモデルの中で後ろに置く。
+  const topPairs = db
+    .select()
+    .from(pairs)
+    .orderBy(
+      sql`${pairs.model} is null`,
+      sql`coalesce(${pairs.costUsdMicros}, 0) desc`,
+      desc(pairs.requests),
+      asc(pairs.model),
+      sql`${pairs.effort} is null`,
+      asc(pairs.effort),
+    )
+    .limit(MODEL_CALL_GROUPS_READ)
+    .as("top_pairs");
+  const rows = db
+    .with(pairs, models)
+    .select({
+      part: sql<"total" | "model" | "pair">`'total'`,
+      model: sql<string | null>`null`,
+      effort: sql<string | null>`null`,
+      ...sums,
+      // 名前の数は、名前のない行も1つに数える。
+      models: sql<number>`(select count(*) from ${models})`,
+      groups: sql<number>`count(*)`,
+    })
+    .from(pairs)
+    .unionAll(
+      db
+        .select({
+          part: sql<"total" | "model" | "pair">`'model'`,
+          model: topModels.model,
+          effort: sql<string | null>`null`,
+          requests: topModels.requests,
+          failures: topModels.failures,
+          costUsdMicros: topModels.costUsdMicros,
+          models: sql<number>`0`,
+          groups: sql<number>`0`,
+        })
+        .from(topModels),
+    )
+    .unionAll(
+      db
+        .select({
+          part: sql<"total" | "model" | "pair">`'pair'`,
+          model: topPairs.model,
+          effort: topPairs.effort,
+          requests: topPairs.requests,
+          failures: topPairs.failures,
+          costUsdMicros: topPairs.costUsdMicros,
+          models: sql<number>`0`,
+          groups: sql<number>`0`,
+        })
+        .from(topPairs),
+    )
+    .all();
+  const rowsOf = (part: (typeof rows)[number]["part"]) =>
+    rows.filter((row) => row.part === part);
+  return {
+    models: rowsOf("model").map(
+      ({ model, requests, failures, costUsdMicros }) => ({
+        model,
+        requests,
+        failures,
+        costUsdMicros,
+      }),
+    ),
+    byEffort: rowsOf("pair").map(
+      ({ model, effort, requests, failures, costUsdMicros }) => ({
+        model,
+        effort,
+        requests,
+        failures,
+        costUsdMicros,
+      }),
+    ),
+    // 全体の合計は、いつも1行ある。型の上で行がないことを考えずに済むよう、畳み込む。
+    totals: rowsOf("total").reduce<MetricsInput["modelCalls"]["totals"]>(
+      (_, { models: names, groups, requests, failures, costUsdMicros }) => ({
+        models: names,
+        groups,
+        requests,
+        failures,
+        costUsdMicros,
+      }),
+      { models: 0, groups: 0, requests: 0, failures: 0, costUsdMicros: null },
+    ),
   };
 }
 
@@ -1137,6 +1329,34 @@ function readDroppedAspects(
     });
 }
 
+// 期間の並びの、期間ごとに読むもの。期間の数字と、区切りごとの数字が、同じものを使う。
+// 期間が増えても、問い合わせの数は増えない。全部を1回ずつ読んでから、期間に分ける。
+// 変更の要約は、期間だけの欄が使うので、使うときだけ読む。
+function sharedReader(
+  db: AppDatabase,
+  periods: readonly MetricsPeriod[],
+  options: { readonly summaries: boolean },
+): (period: MetricsPeriod, index: number) => SeriesMetricsInput {
+  const pullRequests = readPullRequests(db, periods, options);
+  const startedRuns = readStartedRuns(db, periods);
+  const retryCount = countRetries(db, periods);
+  const mergedItemRuns = readMergedItemRuns(db, periods);
+  const reviews = readReviews(db, periods, options);
+  const handedOffFindings = readHandedOffFindings(db, periods);
+  const spending = readSpending(db, periods);
+  const failures = readFailures(db, periods);
+  return (period, index) => ({
+    pullRequests: pullRequests(index),
+    startedRuns: startedRuns(index),
+    retryCount: retryCount(index),
+    mergedItemRuns: mergedItemRuns(index),
+    reviews: reviews(index),
+    handedOffFindings: handedOffFindings(index),
+    spending: spending(index),
+    failures: failures(index, period),
+  });
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -1144,88 +1364,31 @@ function readDroppedAspects(
  * @returns 計算に使うものを読む ports。
  */
 export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
+  const errors = createSqliteInternalErrorStore(db);
   return {
-    read(period, scope = "full") {
-      const pullRequests = readPullRequests(db, period, scope);
-      const mergedItemIds = [
-        ...new Set(
-          pullRequests
-            .filter((pr) => pr.outcome === "merged")
-            .map((pr) => pr.workItemId),
-        ),
-      ];
+    read(period) {
+      const shared = sharedReader(db, [period], { summaries: true })(period, 0);
       return {
-        pullRequests,
-        startedRuns: readStartedRuns(db, period),
-        // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
-        retryCount: db
-          .select({ total: count() })
-          .from(workItemStatusChanges)
-          .innerJoin(
-            workItems,
-            eq(workItems.id, workItemStatusChanges.workItemId),
-          )
-          .where(
-            and(
-              eq(workItemStatusChanges.reason, "retry"),
-              within(workItemStatusChanges.changedAt, period),
-              IMPLEMENTATION_ONLY,
-            ),
-          )
-          .all()
-          .reduce((sum, row) => sum + row.total, 0),
-        mergedItemRuns:
-          mergedItemIds.length === 0
-            ? []
-            : db
-                .select({ costUsd: runs.costUsd, activeMs: runs.activeMs })
-                .from(runs)
-                .where(inArray(runs.workItemId, mergedItemIds))
-                .orderBy(asc(runs.startedAt), asc(runs.id))
-                .all(),
-        reviews: readReviews(db, period, scope),
-        handedOffFindings: readHandedOffFindings(db, period),
-        // 区切りごとの数字(`series`)は、PR 前のレビューを使わないので、読まない。
-        prePrReviews:
-          scope === "series"
-            ? { records: [], atPullRequests: [], pairs: [] }
-            : {
-                records: readPrePrRecords(db, period),
-                atPullRequests: readPrePrRecordsOfRuns(
-                  db,
-                  pullRequests.map((pr) => pr.runId),
-                ),
-                pairs: readPrePrPairs(db, period),
-              },
-        // 区切りごとの数字(`series`)は、モデルごとの呼び出しを使わないので、読まない。
-        modelCalls:
-          scope === "series"
-            ? {
-                launches: 0,
-                launchesWithRecords: 0,
-                models: [],
-                byEffort: [],
-                totals: {
-                  models: 0,
-                  groups: 0,
-                  requests: 0,
-                  failures: 0,
-                  costUsdMicros: null,
-                },
-              }
-            : readModelCalls(db, period),
-        // 区切りごとの数字(`series`)は、差し戻しを使わないので、読まない。
-        sendBacks:
-          scope === "series"
-            ? EMPTY_SEND_BACK_INPUT
-            : readSendBacks(db, period),
-        // 区切りごとの数字(`series`)は、観点ごとの数字を使わないので、読まない。
-        auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
-        droppedAspects:
-          scope === "series" ? [] : readDroppedAspects(db, period),
-        spending: readSpending(db, period),
-        failures: readFailures(db, period),
+        ...shared,
+        prePrReviews: {
+          records: readPrePrRecords(db, period),
+          atPullRequests: readPrePrRecordsOfRuns(
+            db,
+            shared.pullRequests.map((pr) => pr.runId),
+          ),
+          pairs: readPrePrPairs(db, period),
+        },
+        modelCalls: readModelCalls(db, period),
+        sendBacks: readSendBacks(db, period),
+        auditAspects: readAuditAspects(db, period),
+        droppedAspects: readDroppedAspects(db, period),
+        internalErrorCounts: errors.countIn(period),
       };
     },
+    readSeries: (periods) =>
+      // 空の並びは、端のない期間になり、すべてを読んでしまうので、読まずに返す。
+      periods.length === 0
+        ? []
+        : periods.map(sharedReader(db, periods, { summaries: false })),
   };
 }

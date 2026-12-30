@@ -38,6 +38,7 @@ const EMPTY: MetricsInput = {
   droppedAspects: [],
   spending: [],
   failures: NO_FAILURE_RECORDS,
+  internalErrorCounts: [],
 };
 
 function row(overrides: Partial<ModelCallRow> = {}): ModelCallRow {

@@ -2746,8 +2746,10 @@ const apiUseCases: ApiUseCases = {
   getMetrics,
   getMetricsSeries: createGetMetricsSeries({
     // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
-    getSeriesMetrics: (since, until) =>
-      getSeriesMetrics(jstPeriod(since, until)),
+    getSeriesMetrics: (ranges) =>
+      getSeriesMetrics(
+        ranges.map(({ since, until }) => jstPeriod(since, until)),
+      ),
     clock: systemClock,
   }),
   getRepeatedFailures: createGetRepeatedFailures({

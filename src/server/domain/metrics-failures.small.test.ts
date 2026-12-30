@@ -98,13 +98,7 @@ describe("computeFailureCounts", () => {
   ) {
     const input: FailureRecordInput = {
       period: { since, until },
-      internalErrors: {
-        recordedSince,
-        counts: [
-          { source: "github", kind: "gh_network", count: 2 },
-          { source: "npm", kind: "npm_timeout", count: 1 },
-        ],
-      },
+      internalErrors: { recordedSince, count: 3 },
       unexpectedStops: { recordedSince, count: 4 },
     };
     return computeFailureCounts(input);

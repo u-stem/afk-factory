@@ -7,7 +7,7 @@ export type SeriesStep = (typeof SERIES_STEPS)[number];
 export const MAX_SERIES_BUCKETS = 100;
 
 /** JST の暦の日で数えた、含む両端の範囲。日付は `YYYY-MM-DD`。 */
-type DayRange = {
+export type DayRange = {
   readonly since: string;
   readonly until: string;
 };

@@ -1,4 +1,4 @@
-import { and, gte, inArray, lt, notInArray, type SQL } from "drizzle-orm";
+import { and, gte, inArray, lt, notInArray, type SQL, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsPeriod } from "@/server/domain/metrics";
@@ -44,4 +44,50 @@ export function within(
     period.since === null ? undefined : gte(column, period.since),
     period.until === null ? undefined : lt(column, period.until),
   );
+}
+
+/**
+ * 期間の並びを、端から端まで覆う期間。並びを1回の問い合わせで読むときに、`within` に渡す。
+ *
+ * @param periods 古い順の期間。空なら、端のない期間になるので、呼ぶ側が先に除く。
+ * @returns 最初の期間の始まりから、最後の期間の終わりまで。
+ */
+export function spanOf(periods: readonly MetricsPeriod[]): MetricsPeriod {
+  return {
+    since: periods.at(0)?.since ?? null,
+    until: periods.at(-1)?.until ?? null,
+  };
+}
+
+/**
+ * 列の時刻が入る期間の番号の列。行を期間に分けるのは `rowsByPeriod` で、集計は、この列でまとめる。
+ *
+ * @param column 時刻の列。
+ * @param periods 重ならない期間の並び。
+ * @returns 並びの中の番号(0 から)。どの期間にも入らない行は null。
+ */
+export function periodIndexOf(
+  column: AnySQLiteColumn,
+  periods: readonly MetricsPeriod[],
+) {
+  const cases = periods.map(
+    (period, index) =>
+      sql`when ${within(column, period) ?? sql`true`} then ${index}`,
+  );
+  return sql<number | null>`case ${sql.join(cases, sql` `)} end`.as(
+    "period_index",
+  );
+}
+
+/**
+ * `periodIndexOf` の列を持つ行を、期間に分ける。
+ *
+ * @param rows 読んだ行。順は、期間の中でも保つ。
+ * @returns 期間の番号を受け取り、その期間の行を返す関数。
+ */
+export function rowsByPeriod<T extends { readonly periodIndex: number | null }>(
+  rows: readonly T[],
+): (index: number) => readonly T[] {
+  const groups = Map.groupBy(rows, (row) => row.periodIndex);
+  return (index) => groups.get(index) ?? [];
 }

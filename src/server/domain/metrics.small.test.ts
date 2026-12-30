@@ -50,6 +50,7 @@ const EMPTY: MetricsInput = {
   droppedAspects: [],
   spending: [],
   failures: NO_FAILURE_RECORDS,
+  internalErrorCounts: [],
 };
 
 function merged(
