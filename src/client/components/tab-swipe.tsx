@@ -118,6 +118,9 @@ export function useTabSwipe(options: {
     if (swipe === null || leaving.current === 0) return;
     const side = leaving.current;
     leaving.current = 0;
+    // 本文を替えるのと同じ描画で、先頭へ移す。ルーターも先頭へ戻すが、少し遅れる。
+    // その間に短い本文が描かれると、iPhone ではスクロールの位置が行き来し、見出しがちらつき、下の帯の地が上から降ってくる。
+    window.scrollTo({ top: 0, behavior: "instant" });
     swipe.x.stop();
     swipe.opacity.stop();
     swipe.x.set(latest.current.reduced ? 0 : side * ENTER_FROM);
