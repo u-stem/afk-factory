@@ -13,7 +13,6 @@ import { SettingGroup } from "@/client/components/setting-group";
 import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
 import { LaunchChoiceGroup } from "@/client/features/factory/components/launch-choice-group";
@@ -108,30 +107,21 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 }
 
 // 起動のモデルと effort のまとまり。選んだらすぐ保存する(`useLaunchChoices`)。
-function LaunchChoices({
-  settings,
-  recentEfforts,
-}: {
-  settings: Factory["settings"];
-  recentEfforts: RecentEfforts | null;
-}) {
+function LaunchChoices({ settings }: { settings: Factory["settings"] }) {
   const { choices, choose } = useLaunchChoices(launchChoicesOf(settings));
   return (
     <LaunchChoiceGroup
       choices={choices}
       onChoose={(key, raw) => void choose(key, raw)}
-      recentEfforts={recentEfforts}
     />
   );
 }
 
 function WorkSettingGroups({
   factory,
-  recentEfforts,
   keepAwake,
 }: {
   factory: Factory;
-  recentEfforts: RecentEfforts | null;
   keepAwake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
@@ -140,7 +130,7 @@ function WorkSettingGroups({
 
   return (
     <>
-      <LaunchChoices settings={settings} recentEfforts={recentEfforts} />
+      <LaunchChoices settings={settings} />
       <SettingGroup title="進め方">
         <ParallelRunsRow current={settings.parallelRuns} />
         <ParallelWritesRow current={settings.parallelWrites} />
@@ -182,7 +172,7 @@ function WorkSettingGroups({
         />
         <CountLimitRow
           field="reportedInvestigationLimit"
-          description="結果の確認を待つ調査の数です。控えるのは、新しい調査だけです。"
+          description="この数に達したら、新しい調査だけを控えます。"
           factory={factory}
         />
       </SettingGroup>
@@ -199,25 +189,18 @@ function WorkSettingGroups({
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。選択欄とスイッチは、選ぶか押したらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`、`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
- * `recentEfforts` は、effort を指定していない最近の実行で使われた値。このページのルートの loader が読む。一度も読めていなければ null で、添える文を出さない。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
 export function WorkSettings({
   factory,
-  recentEfforts,
   keepAwake,
 }: {
   factory: Factory | null;
-  recentEfforts: RecentEfforts | null;
   keepAwake: SwitchState;
 }) {
   return factory === null ? (
     <SettingsLoadFailed message="作業の設定を読めませんでした。" />
   ) : (
-    <WorkSettingGroups
-      factory={factory}
-      recentEfforts={recentEfforts}
-      keepAwake={keepAwake}
-    />
+    <WorkSettingGroups factory={factory} keepAwake={keepAwake} />
   );
 }

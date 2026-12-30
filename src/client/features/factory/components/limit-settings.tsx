@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 
 import { SettingGroup } from "@/client/components/setting-group";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import type { StageUsages } from "@/client/features/factory/api/stage-usage-api";
 import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
 import {
   limitFields,
@@ -19,13 +18,7 @@ import { stageStartTexts } from "@/shared/stage-limit-text";
 
 const LIMIT_FIELDS = limitFields("timeLimitMinutes", "budgetUsd");
 
-function LimitSettingGroups({
-  factory,
-  stageUsages,
-}: {
-  factory: Factory;
-  stageUsages: StageUsages | null;
-}) {
+function LimitSettingGroups({ factory }: { factory: Factory }) {
   const { settings } = factory;
   // まだ保存していない欄の文字。始められない組と合計の知らせを、保存の前に出すために持つ。
   const [texts, setTexts] = useState<SettingTexts<NumberSettingField>>({});
@@ -41,7 +34,7 @@ function LimitSettingGroups({
       <SettingGroup title="1つの作業の上限">
         <NumberSettingRow
           title="1回の実行の上限"
-          description="1回の実行に使える時間と金額です。やり直すと新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
+          description="金額は API の料金に換算した目安で、請求される額ではありません。"
           fields={LIMIT_FIELDS}
           initial={settings}
           notes={stageStartTexts(typed, typed, factory.limitDefaults.starts)}
@@ -71,7 +64,7 @@ function LimitSettingGroups({
         />
         <CountLimitRow
           field="rereviewLimit"
-          description="人の操作を挟まずに再レビューを続ける回数です。増やすと、上限で止まっていた PR の再レビューが始まることがあります。"
+          description="増やすと、上限で止まっていた PR の再レビューが始まることがあります。"
           factory={factory}
         />
       </SettingGroup>
@@ -87,7 +80,7 @@ function LimitSettingGroups({
       <SettingGroup title="監査の数">
         <CountLimitRow
           field="auditOpenItemLimit"
-          description="終わっていない監査がこの数に達したら、減るまで自動では追加しません。あなたが依頼する監査には、この上限はありません。"
+          description="この数に達したら、減るまで自動では追加しません。"
           factory={factory}
         />
         <CountLimitRow
@@ -101,7 +94,6 @@ function LimitSettingGroups({
         typed={typed}
         run={typed}
         defaults={factory.limitDefaults}
-        usages={stageUsages}
         onTexts={onTexts}
       />
     </>
@@ -115,18 +107,11 @@ function LimitSettingGroups({
  * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
- * `stageUsages` は、工程ごとの最近の実績。このページのルートの loader が読む。一度も読めていなければ null で、読めなかったことを書く。上限の欄と保存は、そのまま使える。
  */
-export function LimitSettings({
-  factory,
-  stageUsages,
-}: {
-  factory: Factory | null;
-  stageUsages: StageUsages | null;
-}) {
+export function LimitSettings({ factory }: { factory: Factory | null }) {
   return factory === null ? (
     <SettingsLoadFailed message="上限の設定を読めませんでした。" />
   ) : (
-    <LimitSettingGroups factory={factory} stageUsages={stageUsages} />
+    <LimitSettingGroups factory={factory} />
   );
 }

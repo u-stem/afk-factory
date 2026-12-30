@@ -391,7 +391,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
- * VM を使う準備が足りないときも、VM を使う実行を始めない(`docker_not_ready`、`docker_login_missing`)。確かめるのは、VM を使う作業があるときだけである。
+ * VM を使う準備が足りないときも、VM を使う実行を始めない(`docker_not_ready`、`docker_login_missing`、`docker_github_login`)。確かめるのは、VM を使う作業があるときだけである。
  * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決め、設定を読み直した後、始める直前に、もう一度決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印と、VM を使う準備の不足の印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。

@@ -58,6 +58,13 @@ function PreparationGroup({ seen }: { seen: SeenDocker }) {
         description="この Mac の Claude のログインとは別です。"
         state={text.claudeLogin}
       />
+      {text.hasGithubLogin && (
+        <StateRow
+          title="GitHub の認証"
+          description="VM の中から GitHub を操作できてしまうため、消すまで作業を始めません。"
+          state="登録あり"
+        />
+      )}
       {text.lacks && (
         <p className="border-t border-border px-4 py-3.5 text-note">
           <Link

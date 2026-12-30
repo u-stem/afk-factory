@@ -620,8 +620,6 @@
     - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
     - `START_INTERVAL_MS` ごとの着手の前の確かめ
   - 実行は増え続けるので、表を総なめにしないようにする
-- `limit_stop` が NULL でない行だけの部分索引（`runs_limit_stop_idx`）を、`id` に置く
-  - 工程ごとの実績が、上限で失敗した実行を、表を総なめにせずに探すため
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - `attempt` は、実行を足すとき、タスクの実行の数に1を足した値にする
   - 実行は、タスクを完全に消すときのほか、消さない
@@ -1129,10 +1127,6 @@
   - 進行中の実行では、`call_totals` が NULL の起動を外す
   - `call_totals` を持つ起動が1つもない実行は、内訳を持たない
   - 決まりの SSOT は、`src/server/domain/run-cost.ts` の `costBreakdownOf` である
-- 設定に添える、最近使われた effort は、`call_totals` から読む
-  - 読むのは、`requested_effort` が NULL で、`call_totals` を持つ行である
-  - すべての実行から、`id` の新しい順に、上限の数まで読む（`listRecentTotalsWithoutEffort`）
-  - 上限の数と、値の選び方の SSOT は、`src/server/application/get-recent-efforts.ts` である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）

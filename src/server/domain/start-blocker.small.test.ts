@@ -160,6 +160,7 @@ describe("startBlocker for the waits of a run that is about to start", () => {
             "docker_busy",
             "docker_not_ready",
             "docker_login_missing",
+            "docker_github_login",
           ] as const
         ).map((block) => [block, status] as const),
     ),

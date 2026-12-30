@@ -35,7 +35,7 @@ export function ParallelRunsRow({ current }: { current: ParallelRunsChoice }) {
     <SettingRow
       labelId={titleId}
       title="同時に進める数"
-      description="同じ PR を、2つの作業が同時に書き換えることはありません。"
+      description="すべてのリポジトリを合わせた数です。"
     >
       <Select
         value={String(runs.value)}

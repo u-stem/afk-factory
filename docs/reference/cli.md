@@ -2392,6 +2392,8 @@ afktory setup [--check]
     - Homebrew で Docker Sandboxes（`sbx`）を入れます
     - `sbx login` で、Docker にログインします
     - VM で使う Claude にログインします
+  - `sbx` に GitHub の認証が登録されていれば、消し方を案内します
+    - 自分の VM で使っていることもあるので、CLI は消しません
   - Claude のログインの前に、`sbx` の設定を変えます
     - 利用状況を Docker に送らないようにします
     - この Mac の SSH の鍵を、VM から使えないようにします

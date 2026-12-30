@@ -634,18 +634,6 @@ const DATA_LOCATION = {
   freeBytes: 418_000_000_000,
 };
 
-const NO_STAGE_USAGE: ReturnType<ApiUseCases["getStageUsage"]> = {
-  requirements: null,
-  design: null,
-  refutation: null,
-  refutationAnswer: null,
-  mockup: null,
-  prePrReview: null,
-  prePrReviewTotal: null,
-  prePrFix: null,
-  claimCheck: null,
-};
-
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -807,8 +795,6 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getDataLocation: async () => DATA_LOCATION,
     getDockerOverview: async () => DOCKER_OVERVIEW,
     getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
-    getRecentEfforts: () => [],
-    getStageUsage: () => NO_STAGE_USAGE,
     listLeftoverIssues: () => [],
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
@@ -12933,48 +12919,6 @@ describe("GET /api/data-location/usage", () => {
     const result = await send(useCases, "/api/data-location/usage");
 
     expect(result.body).toEqual({ workspaceBytes: null });
-  });
-});
-
-describe("GET /api/recent-efforts", () => {
-  test("returns the model and the effort of each pair, and nothing else", async () => {
-    const pair = { model: "claude-opus-5-6", effort: "medium" };
-    const stored = { ...pair, extra: "x" };
-    const useCases = fakeUseCases({ getRecentEfforts: () => [stored] });
-
-    expect(await send(useCases, "/api/recent-efforts")).toEqual({
-      status: 200,
-      body: { efforts: [pair] },
-    });
-  });
-
-  test("returns an empty list when there is no record", async () => {
-    expect(await send(fakeUseCases(), "/api/recent-efforts")).toEqual({
-      status: 200,
-      body: { efforts: [] },
-    });
-  });
-});
-
-describe("GET /api/stage-usage", () => {
-  test("returns the usage of each stage, with null for a stage without a record", async () => {
-    const stages = {
-      ...NO_STAGE_USAGE,
-      design: {
-        count: 2,
-        averageCostUsd: 1.5,
-        averageActiveMs: 60_000,
-        maxCostUsd: 2,
-        maxActiveMs: 90_000,
-        stoppedCount: 0,
-      },
-    };
-    const useCases = fakeUseCases({ getStageUsage: () => stages });
-
-    expect(await send(useCases, "/api/stage-usage")).toEqual({
-      status: 200,
-      body: { stages },
-    });
   });
 });
 

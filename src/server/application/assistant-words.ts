@@ -60,6 +60,7 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   docker_busy: "VM が空くのを待っています",
   docker_not_ready: "Docker Sandboxes の準備ができていません",
   docker_login_missing: "VM で使う Claude にログインしていません",
+  docker_github_login: "Docker Sandboxes に GitHub の認証が登録されています",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

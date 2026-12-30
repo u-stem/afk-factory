@@ -12,7 +12,11 @@ type DockerRoute = ReturnType<typeof hc<AppType>>["api"]["docker"]["$get"];
 // サーバーの答えの型から作る。サーバーが準備の不足を増やすか減らすと、型が合わなくなる。
 const SERVER_PROBLEMS: Readonly<
   Record<NonNullable<InferResponseType<DockerRoute, 200>["problem"]>, true>
-> = { docker_not_ready: true, docker_login_missing: true };
+> = {
+  docker_not_ready: true,
+  docker_login_missing: true,
+  docker_github_login: true,
+};
 
 const answering =
   (body: unknown, status = 200): Transport =>

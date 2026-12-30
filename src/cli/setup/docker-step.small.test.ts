@@ -25,6 +25,10 @@ const NO_CLAUDE: DockerAnswer = {
   installed: true,
   problem: "docker_login_missing",
 };
+const GITHUB_STORED: DockerAnswer = {
+  installed: true,
+  problem: "docker_github_login",
+};
 const READY: DockerAnswer = { installed: true, problem: null };
 
 const INSTALL = [
@@ -325,6 +329,31 @@ describe("the login of Claude", () => {
       ]);
     },
   );
+});
+
+describe("a GitHub login that is stored for every VM", () => {
+  // 利用者が、自分の VM のために登録したものかもしれないため。
+  test("is left to the user", async () => {
+    const { outcome, order } = await run({
+      host: { docker: () => GITHUB_STORED },
+      answers: ["y"],
+    });
+
+    expect([outcome.text, outcome.next?.at(-1), order]).toEqual([
+      "GitHub の認証が登録されています",
+      { command: "sbx secret rm github" },
+      [],
+    ]);
+  });
+
+  test("is told also when it shows only after the logins", async () => {
+    const { outcome } = await run({
+      host: { docker: advancing([0, NO_CLAUDE], [5, GITHUB_STORED]) },
+      answers: ["y", ""],
+    });
+
+    expect(outcome.text).toBe("GitHub の認証が登録されています");
+  });
 });
 
 test("hands no more than the PATH and the home to the quiet calls", async () => {

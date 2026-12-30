@@ -38,8 +38,6 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "GET /audit-defects",
   "GET /audit-defects/:number",
   "GET /setting-changes",
-  "GET /recent-efforts",
-  "GET /stage-usage",
   "GET /away/last",
 
   // フィルターを保存する

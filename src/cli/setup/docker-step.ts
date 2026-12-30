@@ -45,7 +45,8 @@ const LOGIN_VM = `${APP_NAME}-login`;
 const QUIET_LIMIT_MS = 60_000;
 
 /** 準備の段。前の段が済むまで、後の段は確かめられない。 */
-type Stage = "missing" | "signed_out" | "claude_signed_out" | "ready";
+type Stage =
+  "missing" | "signed_out" | "claude_signed_out" | "github_stored" | "ready";
 
 function stageOf({ installed, problem }: DockerAnswer): Stage {
   if (!installed) return "missing";
@@ -54,6 +55,8 @@ function stageOf({ installed, problem }: DockerAnswer): Stage {
       return "signed_out";
     case "docker_login_missing":
       return "claude_signed_out";
+    case "docker_github_login":
+      return "github_stored";
     case null:
       return "ready";
   }
@@ -136,6 +139,13 @@ async function signInToClaude(guide: Guide): Promise<Outcome | undefined> {
   }
 }
 
+// 消すのは、利用者に任せる。自分の VM のために登録したものかもしれないためである。
+const GITHUB_STORED = skipped(LABEL, "GitHub の認証が登録されています", [
+  "VM の中から GitHub を操作できてしまうため、Docker を使う作業は始まりません。",
+  "消すときは、次を実行してください。",
+  { command: "sbx secret rm github" },
+]);
+
 const STAGES: Readonly<
   Record<
     Exclude<Stage, "ready">,
@@ -145,6 +155,7 @@ const STAGES: Readonly<
   missing: install,
   signed_out: signIn,
   claude_signed_out: signInToClaude,
+  github_stored: async () => GITHUB_STORED,
 };
 
 const screenOf = (port: number) => `http://127.0.0.1:${port}/settings/docker`;
@@ -215,6 +226,7 @@ async function outcomeOfDocker(
   if (stage === "ready") {
     return { state: "ok", label: LABEL, text: "準備ができています" };
   }
+  if (stage === "github_stored") return GITHUB_STORED;
   if (!options.ready) {
     return skipped(LABEL, NOT_READY, [
       "ほかの項目が整ったら、始めるかを聞きます。",

@@ -10,6 +10,8 @@ export type PreparationText = {
   readonly tool: string;
   readonly dockerLogin: string;
   readonly claudeLogin: string;
+  /** VM の道具に、GitHub の認証が登録されているか。真のときだけ、行を出す。 */
+  readonly hasGithubLogin: boolean;
   /** 足りないものがあって、人が準備をするか。 */
   readonly lacks: boolean;
 };
@@ -30,13 +32,20 @@ const NOT_CHECKED = "未確認";
 export function preparationTextOf(seen: SeenDocker): PreparationText {
   if (seen === "reading" || seen === "unreadable") {
     const text = seen === "reading" ? "確認中" : UNREADABLE;
-    return { tool: text, dockerLogin: text, claudeLogin: text, lacks: false };
+    return {
+      tool: text,
+      dockerLogin: text,
+      claudeLogin: text,
+      hasGithubLogin: false,
+      lacks: false,
+    };
   }
   if (!seen.installed) {
     return {
       tool: "見つかりません",
       dockerLogin: NOT_CHECKED,
       claudeLogin: NOT_CHECKED,
+      hasGithubLogin: false,
       lacks: true,
     };
   }
@@ -49,6 +58,7 @@ export function preparationTextOf(seen: SeenDocker): PreparationText {
         tool,
         dockerLogin: UNREADABLE,
         claudeLogin: NOT_CHECKED,
+        hasGithubLogin: false,
         lacks: true,
       };
     case "docker_login_missing":
@@ -56,15 +66,20 @@ export function preparationTextOf(seen: SeenDocker): PreparationText {
         tool,
         dockerLogin: LOGGED_IN,
         claudeLogin: "未ログイン",
+        hasGithubLogin: false,
         lacks: true,
       };
-    case null:
+    case "docker_github_login":
+    case null: {
+      const hasGithubLogin = seen.problem !== null;
       return {
         tool,
         dockerLogin: LOGGED_IN,
         claudeLogin: LOGGED_IN,
-        lacks: false,
+        hasGithubLogin,
+        lacks: hasGithubLogin,
       };
+    }
   }
 }
 

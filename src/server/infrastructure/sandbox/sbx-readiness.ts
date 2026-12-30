@@ -13,11 +13,13 @@ const READ_LIMIT_MS = 10_000;
 
 // VM の中の Claude Code が使うログインの名前。
 const CLAUDE_SERVICE = "anthropic";
+// GitHub の認証の名前。登録があると、`sbx` が、どの VM からの通信にも付ける。API だけでなく、git の読み書きにも付く(sbx 0.57.0 で確かめた)。
+const GITHUB_SERVICE = "github";
 
 /**
  * `sbx` に聞く `DockerReadiness` を作る。
  *
- * Docker にログインしていないと、`sbx ls` が失敗する。Claude のログインは、`sbx secret ls` に名前だけが出る。
+ * Docker にログインしていないと、`sbx ls` が失敗する。Claude のログインと GitHub の認証は、`sbx secret ls` に名前だけが出る。
  *
  * @param options `sbx` を呼ぶのに要るもの。VM を使わないサーバーでは undefined。
  */
@@ -37,7 +39,8 @@ export function createSbxReadiness(
       });
       const names = stored.ok ? parseSecretList(stored.stdout) : undefined;
       if (names === undefined) return "docker_not_ready";
-      return names.includes(CLAUDE_SERVICE) ? null : "docker_login_missing";
+      if (!names.includes(CLAUDE_SERVICE)) return "docker_login_missing";
+      return names.includes(GITHUB_SERVICE) ? "docker_github_login" : null;
     },
   };
 }

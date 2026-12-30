@@ -111,6 +111,7 @@ const CAUSE_ACTORS = {
   docker_busy: "factory",
   docker_not_ready: "person",
   docker_login_missing: "person",
+  docker_github_login: "person",
   not_found: "person",
   owner_outside: "person",
   no_push: "person",

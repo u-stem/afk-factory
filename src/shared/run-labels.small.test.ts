@@ -1446,6 +1446,10 @@ describe("stallReasonText", () => {
   test.each([
     ["docker_not_ready", "Docker Sandboxes の準備ができていません"],
     ["docker_login_missing", "VM で使う Claude にログインしていません"],
+    [
+      "docker_github_login",
+      "Docker Sandboxes に GitHub の認証が登録されています",
+    ],
   ] as const)(
     "tells what a run that uses Docker lacks: %s",
     (startBlocker, text) => {
@@ -1763,6 +1767,7 @@ describe("revisionStateOf", () => {
     ["docker_busy", "waiting_docker"],
     ["docker_not_ready", "waiting_docker_setup"],
     ["docker_login_missing", "waiting_docker_login"],
+    ["docker_github_login", "waiting_docker_github"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -1900,6 +1905,7 @@ describe("changeRequestWaitText", () => {
     ["docker_busy", "waiting_docker"],
     ["docker_not_ready", "waiting_docker_setup"],
     ["docker_login_missing", "waiting_docker_login"],
+    ["docker_github_login", "waiting_docker_github"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(

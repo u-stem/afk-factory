@@ -71,6 +71,20 @@ describe("createSbxReadiness", () => {
     );
   });
 
+  const withGithub = (scope: string) =>
+    `echo '{"secrets":[{"scope":"global","type":"service","name":"anthropic"},{"scope":"${scope}","type":"service","name":"github"}]}'`;
+
+  // `sbx` が、どの VM からの通信にも付けるので、エージェントが GitHub を操作できてしまうため。
+  test("refuses a login of GitHub that every VM can use", async () => {
+    expect(await readWith({ secrets: withGithub("global") })).toBe(
+      "docker_github_login",
+    );
+  });
+
+  test("allows a login of GitHub for another VM only", async () => {
+    expect(await readWith({ secrets: withGithub("mine") })).toBeNull();
+  });
+
   test.each([
     ["are refused", "exit 1"],
     ["have another shape", "echo hello"],

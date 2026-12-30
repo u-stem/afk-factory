@@ -213,6 +213,7 @@ export const START_BLOCKER_LABELS = {
   docker_busy: "VM が空くのを待っています",
   docker_not_ready: "Docker Sandboxes の準備ができていません",
   docker_login_missing: "VM で使う Claude にログインしていません",
+  docker_github_login: "Docker Sandboxes に GitHub の認証が登録されています",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -338,6 +339,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_docker`: VM を使う実行が上限(`parallelDockerRuns`)に達しているので、減るまで始まらない。人の手は要らない
  * - `waiting_docker_setup`: VM を使う準備が足りないので、人が準備を終えるまで始まらない
  * - `waiting_docker_login`: VM で使う Claude にログインしていないので、人がログインするまで始まらない
+ * - `waiting_docker_github`: VM の道具に GitHub の認証が登録されているので、人が消すまで始まらない
  * - `waiting_hold`: 更新の準備のために、新しい作業の開始を止めているので、解けるまで始まらない。人の手は要らない
  * - `waiting_update`: 自動の更新を予約できるので、更新が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
@@ -359,6 +361,7 @@ export type RevisionState =
   | "waiting_docker"
   | "waiting_docker_setup"
   | "waiting_docker_login"
+  | "waiting_docker_github"
   | "waiting_hold"
   | "waiting_update"
   | "failed";
@@ -381,6 +384,7 @@ const REVISION_ROW_TEXTS = {
   waiting_docker: REVISION_QUEUED_RESULT,
   waiting_docker_setup: REVISION_QUEUED_RESULT,
   waiting_docker_login: REVISION_QUEUED_RESULT,
+  waiting_docker_github: REVISION_QUEUED_RESULT,
   waiting_hold: REVISION_QUEUED_RESULT,
   waiting_update: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
@@ -413,6 +417,7 @@ const REVISION_NOTICE_TEXTS = {
   waiting_docker: `${START_BLOCKER_LABELS.docker_busy}。空くと修正を始めます`,
   waiting_docker_setup: `${START_BLOCKER_LABELS.docker_not_ready}。準備ができると修正を始めます`,
   waiting_docker_login: `${START_BLOCKER_LABELS.docker_login_missing}。ログインすると修正を始めます`,
+  waiting_docker_github: `${START_BLOCKER_LABELS.docker_github_login}。消すと修正を始めます`,
   waiting_hold: "更新の準備のためまだ始めません。終わると始めます",
   waiting_update:
     "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
@@ -484,6 +489,7 @@ const QUEUED_STATES = {
   docker_busy: "waiting_docker",
   docker_not_ready: "waiting_docker_setup",
   docker_login_missing: "waiting_docker_login",
+  docker_github_login: "waiting_docker_github",
   held: "waiting_hold",
   update_pending: "waiting_update",
 } as const satisfies Record<ChangeRequestWait, RevisionState>;
@@ -585,6 +591,7 @@ export function continuationHoldOf(
       return "repository_denied";
     case "docker_not_ready":
     case "docker_login_missing":
+    case "docker_github_login":
       return "docker_unprepared";
     default:
       return item.continuationWait ?? null;

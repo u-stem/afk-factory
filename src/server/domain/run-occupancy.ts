@@ -48,7 +48,7 @@ export type PlacementCandidate = Omit<
  * - `repository_busy`: 同じリポジトリで、PR を書く実行が上限(`parallelWrites`)に達している
  * - `pull_request_busy`: 同じ PR を、書く実行が別の実行と取り合っている(書く実行どうしか、レビューと書く実行)
  * - `docker_busy`: VM を使う実行が上限(`parallelDockerRuns`)に達しているか、VM の大きさの合計が Mac の半分を超える
- * - `docker_not_ready`、`docker_login_missing`: VM を使う実行なのに、VM を使う準備が足りない(`DockerProblem`)
+ * - `docker_not_ready`、`docker_login_missing`、`docker_github_login`: VM を使う実行なのに、VM を使う準備が足りない(`DockerProblem`)
  *
  * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
  */
