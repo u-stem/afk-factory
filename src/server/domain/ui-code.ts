@@ -8,6 +8,15 @@ const UI_CODE_FILE =
 const TEST_FILE = /\.(?:test|spec|e2e)\./i;
 
 /**
+ * 画面のコードの拡張子を持つファイルか答える。テストのファイルも、拡張子だけで決める。
+ *
+ * @param path ファイルのパス。
+ */
+export function hasUiCodeExtension(path: string): boolean {
+  return UI_CODE_FILE.test(path);
+}
+
+/**
  * 変わったファイルに、画面のコードがあるかを返す。
  *
  * 画面のコードは、拡張子で見分ける(コンポーネント、スタイル、マークアップとテンプレート)。
@@ -17,5 +26,7 @@ const TEST_FILE = /\.(?:test|spec|e2e)\./i;
  * @param files 変わったファイルのパス。
  */
 export function touchesUiCode(files: readonly string[]): boolean {
-  return files.some((file) => UI_CODE_FILE.test(file) && !TEST_FILE.test(file));
+  return files.some(
+    (file) => hasUiCodeExtension(file) && !TEST_FILE.test(file),
+  );
 }

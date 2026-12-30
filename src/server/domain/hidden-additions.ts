@@ -1,15 +1,16 @@
 import type { TreeChange } from "@/server/domain/ci-files";
 import { type DiffHunk, diffHunks } from "@/server/domain/diff-hunks";
 import { hiddenCharacterRuns } from "@/server/domain/hidden-characters";
+import { hasUiCodeExtension } from "@/server/domain/ui-code";
 
 // 中身が文として差分に出るはずのファイル。コード、設定、文書の拡張子と、拡張子のない名前である。
 // バイナリの拡張子を除く形にはしない。知らない種類の素材を足すたびに、当たってしまうため。
 const TEXT_FILE = new RegExp(
   [
-    // コード
-    String.raw`\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|php|go|rs|java|kts?|swift|[chmr]|cc|cpp|hpp|cs|mm|scala|lua|p[lm]|[a-z]{0,2}sh|ps1|psm1|bat|cmd|sql|exs?|dart|zig|nix|clj|hs|ml|el|vim|jl|sol|proto|graphql|gql|ejs|erb|hbs|html?|s?css|less|svg)$`,
+    // コード。画面のコードは、`ui-code.ts` の決まりを使い、ここには書かない。
+    String.raw`\.(?:[cm]?[jt]sx?|pyi?|rb|php|go|rs|java|kts?|swift|[chmr]|cc|cpp|cxx|hh|hpp|hxx|cs|fsx?|vb|mm|scala|groovy|lua|p[lm]|[a-z]{0,2}sh|ps1|psm1|bat|cmd|sql|exs?|dart|zig|nix|clj|hs|ml|el|vim|jl|sol|proto|graphql|gql|prisma|svg)$`,
     // 設定と文書
-    String.raw`\.(?:mdx?|rst|adoc|txt|csv|tsv|xml|jsonc?|ya?ml|toml|ini|cfg|conf|env|properties|tf|gradle|cmake|mod|sum|lock|npmrc|editorconfig|gitattributes|gitignore)$`,
+    String.raw`\.(?:mdx?|rst|adoc|txt|csv|tsv|xml|jsonc?|ya?ml|toml|ini|cfg|conf|env|properties|tf|tfvars|hcl|gradle|cmake|mod|sum|lock|npmrc|editorconfig|gitattributes|gitignore)$`,
     String.raw`(?:^|\/)(?:Makefile|Dockerfile[^/]*|Gemfile|Rakefile|Procfile)$`,
     String.raw`(?:^|\/)\.husky\/[^/.]+$`,
   ].join("|"),
@@ -32,7 +33,9 @@ export function isTextFile({
   newMode,
 }: Pick<TreeChange, "path" | "newMode">): boolean {
   return (
-    TEXT_FILE.test(path) || (newMode === "100755" && NO_EXTENSION.test(path))
+    TEXT_FILE.test(path) ||
+    hasUiCodeExtension(path) ||
+    (newMode === "100755" && NO_EXTENSION.test(path))
   );
 }
 

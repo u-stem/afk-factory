@@ -86,6 +86,24 @@ describe("scanContents", () => {
     ).toEqual({ hidden: [], unread: ["src/a.ts"] });
   });
 
+  test("leaves out a binary file whose mode alone changed", async () => {
+    const { scan } = setUp("");
+    const oid = "d".repeat(40);
+
+    expect(
+      await scan([
+        entry("bin/tool", {
+          status: "M",
+          newMode: "100755",
+          oldOid: oid,
+          newOid: oid,
+          added: null,
+          deleted: null,
+        }),
+      ]),
+    ).toEqual({ hidden: [], unread: [] });
+  });
+
   test("returns a link whose target hides a character", async () => {
     const { scan } = setUp(diffOf("link.ts", "a\u200b.ts"));
 

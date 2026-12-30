@@ -41,13 +41,17 @@ export async function scanContents(
 ): Promise<ContentScan> {
   const present = diff.changes.filter(({ status }) => status !== "D");
   const adding = await addingHidden(deps, repository, range);
-  // 行の数は、バイナリのファイルでは null になる。差分がなければ、どれがバイナリか分からない。
+  // 行の数は、バイナリのファイルでは null になる。中身が同じで、権限だけが変わったものも null なので、除く。
+  // 差分がなければ、どれがバイナリか分からない。
   const uncounted =
     adding === undefined || diff.counted === undefined
       ? undefined
       : new Set(
           diff.counted
-            .filter(({ added }) => added === null)
+            .filter(
+              ({ added, oldOid, newOid }) =>
+                added === null && oldOid !== newOid,
+            )
             .map(({ path }) => path),
         );
   return {
