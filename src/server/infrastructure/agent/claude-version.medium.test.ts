@@ -50,6 +50,14 @@ describe("createClaudeVersion", () => {
     ).toBe("2.1.354");
   });
 
+  test("keeps mise from reading the folder of the launch", async () => {
+    expect(
+      await read(
+        '[ "$MISE_IGNORED_CONFIG_PATHS" = /data/runs ] && echo 2.1.354',
+      ),
+    ).toBe("2.1.354");
+  });
+
   test.each([
     ["the command fails", "echo 2.1.354; exit 1"],
     ["the output is empty", "true"],

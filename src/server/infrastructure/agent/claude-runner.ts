@@ -218,6 +218,15 @@ function launchEnv(
   };
 }
 
+// コマンドを動かせる起動か。道具がないか、読むだけか、道具の呼び出しをすべて断る起動は、動かせない。
+function runsCommands(request: AgentRequest): boolean {
+  return (
+    !request.readOnly &&
+    request.denyToolCalls !== true &&
+    request.expected.tools.length > 0
+  );
+}
+
 // サーバーより低い優先度で起動する(`lowPriorityArgv`)。
 // `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function launchOnMac(
@@ -225,7 +234,11 @@ function launchOnMac(
   request: AgentRequest,
 ): Launch | SandboxProblem {
   const env = {
-    ...agentEnv({ ...options, disableGitHooks: true }),
+    ...agentEnv({
+      ...options,
+      disableGitHooks: true,
+      readsMiseConfig: runsCommands(request),
+    }),
     ...launchEnv(request, request.telemetry),
   };
   const { cwd } = request;
@@ -244,7 +257,11 @@ function launchInSandbox(
 ): Launch | SandboxProblem {
   const { telemetry } = request;
   const env = {
-    ...sandboxedAgentEnv({ ...options, disableGitHooks: true }),
+    ...sandboxedAgentEnv({
+      ...options,
+      disableGitHooks: true,
+      readsMiseConfig: runsCommands(request),
+    }),
     ...launchEnv(
       request,
       telemetry === null

@@ -1439,6 +1439,26 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test.each<[string, Partial<AgentRequest>]>([
+    ["only reads", { readOnly: true }],
+    ["has every tool call refused", { denyToolCalls: true }],
+    ["has no tools", { expected: { ...EXPECTED, tools: [], mcpServers: [] } }],
+  ])(
+    "keeps mise from reading the folder of a launch that %s",
+    async (_, over) => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request(over));
+
+      const { MISE_TRUSTED_CONFIG_PATHS, MISE_IGNORED_CONFIG_PATHS } =
+        writtenEnv();
+      expect([MISE_TRUSTED_CONFIG_PATHS, MISE_IGNORED_CONFIG_PATHS]).toEqual([
+        undefined,
+        "/data/runs",
+      ]);
+    },
+  );
+
   test("points the shell file at the folder of the extension of the request", async () => {
     const command = fakeClaude(lines(INIT, SUCCESS));
 

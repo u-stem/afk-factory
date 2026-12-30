@@ -28,8 +28,12 @@ function withoutMiseInstalls(path: string): string {
  *
  * どれも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
  * - `PATH` から、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
- * - `MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
+ * - `readsMiseConfig` が真なら、`MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
+ * - `readsMiseConfig` が偽なら、`MISE_IGNORED_CONFIG_PATHS` で、worktree の mise の設定を読ませない
+ *   - 信頼された `mise.toml` は、mise の shim を1つ動かすだけで、そこに書かれたコマンドを動かすため
+ *   - コマンドを動かさない起動は、ほかの人の PR を読むことがある。そのリポジトリの道具の版も、要らない
+ *   - 信頼を渡さないだけにしない。`[env]` のある `mise.toml` で shim が失敗し、claude を shim で入れた人は、起動できないため
  * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
  *   - 終わりの通知を待つと書いて終えると、コミットのないまま実行が失敗する
  * - `CLAUDE_CODE_DISABLE_FILE_MENTIONS` で、頼む文の中の `@パス` を、ファイルの中身に展開させない。頼む文は、Issue の本文など、ほかの人の文を含むため
@@ -52,6 +56,7 @@ function withoutMiseInstalls(path: string): string {
  *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks と mutation と recording と点検は偽。
  *   2つを1つの値で切り替えるのは、残るコミットを作るのが、エージェントだけだから。setup と checks は、コミットしない前提なので、止める必要がない。
  *   mutation と recording と点検はコミットしうるが、残したコミットと変更は、流した後に消すので、フックは止めない。gc と保守は、複製の設定でも止めている(`CLONE_MAINTENANCE_CONFIG`)。
+ *   `readsMiseConfig` は、worktree の mise の設定を使わせるか。コマンドを動かせる起動と、setup と checks と mutation と recording と点検は真。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {
@@ -60,6 +65,7 @@ export function agentEnv(options: {
   readonly emptyGhConfig: string;
   readonly runsDir: string;
   readonly disableGitHooks: boolean;
+  readonly readsMiseConfig: boolean;
 }): Record<string, string> {
   const path = options.env["PATH"];
   return childEnv(options.env, {
@@ -83,6 +89,7 @@ export function agentEnv(options: {
 export function sandboxedAgentEnv(options: {
   readonly runsDir: string;
   readonly disableGitHooks: boolean;
+  readonly readsMiseConfig: boolean;
 }): Record<string, string> {
   return { ...placeIndependentEnv(options), GH_TOKEN: "" };
 }
@@ -91,6 +98,7 @@ export function sandboxedAgentEnv(options: {
 function placeIndependentEnv(options: {
   readonly runsDir: string;
   readonly disableGitHooks: boolean;
+  readonly readsMiseConfig: boolean;
 }): Record<string, string> {
   return {
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
@@ -113,7 +121,9 @@ function placeIndependentEnv(options: {
           GIT_CONFIG_VALUE_3: "false",
         }
       : {}),
-    MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
+    [options.readsMiseConfig
+      ? "MISE_TRUSTED_CONFIG_PATHS"
+      : "MISE_IGNORED_CONFIG_PATHS"]: options.runsDir,
   };
 }
 

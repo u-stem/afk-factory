@@ -28,7 +28,12 @@ export function createClaudeVersion(options: {
 }): AgentVersionSource {
   return {
     async read(cwd) {
-      const env = agentEnv({ ...options, disableGitHooks: true });
+      // 版だけを読むので、作業のフォルダの mise の設定は要らない。
+      const env = agentEnv({
+        ...options,
+        disableGitHooks: true,
+        readsMiseConfig: false,
+      });
       const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
       if (command === null) return null;
       const outcome = await runCommand([command, "--version"], {

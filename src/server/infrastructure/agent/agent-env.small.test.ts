@@ -9,9 +9,11 @@ import {
 function envFrom(
   env: Readonly<Record<string, string | undefined>>,
   disableGitHooks = true,
+  readsMiseConfig = true,
 ) {
   return agentEnv({
     disableGitHooks,
+    readsMiseConfig,
     env,
     loginDir: "/data/claude",
     emptyGhConfig: "/data/gh-empty",
@@ -41,6 +43,24 @@ describe("agentEnv", () => {
     expect(envFrom({ PATH: "/usr/bin" })["MISE_TRUSTED_CONFIG_PATHS"]).toBe(
       "/data/runs",
     );
+  });
+
+  test("ignores no mise config file when it trusts them", () => {
+    expect(
+      envFrom({ PATH: "/usr/bin" })["MISE_IGNORED_CONFIG_PATHS"],
+    ).toBeUndefined();
+  });
+
+  test("ignores the mise config files under the runs folder when told not to read them", () => {
+    expect(envFrom({}, true, false)["MISE_IGNORED_CONFIG_PATHS"]).toBe(
+      "/data/runs",
+    );
+  });
+
+  test("trusts no mise config file when told not to read them", () => {
+    expect(
+      envFrom({}, true, false)["MISE_TRUSTED_CONFIG_PATHS"],
+    ).toBeUndefined();
   });
 
   test("passes four git config entries to the agent", () => {
