@@ -24,9 +24,12 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
 /**
  * 着手の印の付いた着手待ちのタスクが、この Mac の前で誰かが何かをしなくても進むか。印の理由が増えると、型の検査が落ちる。
  *
+ * 真が効くのは、待ちの印(`StartBlocks.setWait`)の理由だけである。確かめの印(`StartBlocks.set`)のあるタスクは、この値によらず、進むとみなさない(`proceedsByItself`)。
+ *
  * - `ci_running`: 人が何もしなくても解ける
  * - `predecessor_unmerged`: 人が別の場所から、前のサブタスクの PR をマージすると解ける
  * - `setup_in_progress`: 先の初期設定の PR がマージされると、後の初期設定は要らなくなり、着手しないので、進むとみなさない
+ * - `extension_unavailable`: 通信の一時的な失敗なら待てば解けるが、コミットが1つもないときなど、人が直すまで解けないものと見分けられないので、進むとみなさない
  * - 重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`): 相手の実行が動いている間は、`working` で防ぐので、進むとみなさない
  */
 const PROCEEDS_BY_ITSELF = {
