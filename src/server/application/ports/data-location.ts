@@ -33,3 +33,19 @@ export interface WorkspaceMeter {
    */
   measure(): Promise<number | null>;
 }
+
+/** 最後に測れたデータのフォルダの大きさの置き場。サーバーを起動し直しても残る。 */
+export interface WorkspaceUsageStore {
+  /**
+   * 最後に測れた大きさを読む。
+   *
+   * @returns 合計(バイト)。一度も測れていないときと、読めないときは null。例外は投げない。
+   */
+  read(): Promise<number | null>;
+  /**
+   * 測れた大きさを残す。残せなくても、例外は投げない。次に測れたときに、また残すためである。
+   *
+   * @param bytes 合計(バイト)。
+   */
+  write(bytes: number): Promise<void>;
+}

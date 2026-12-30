@@ -11,7 +11,7 @@ afterEach(() => {
 
 const LOCATION = {
   database: { path: "/data/afk-factory.db", bytes: 2_200_000 },
-  workspace: { path: "/data" },
+  workspace: { path: "/data", lastBytes: 3_300_000_000 },
   freeBytes: 418_000_000_000,
 };
 

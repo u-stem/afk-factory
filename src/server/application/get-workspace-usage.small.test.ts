@@ -10,6 +10,7 @@ import type { WorkspaceMeter } from "@/server/application/ports/data-location";
 function setup(answers: (number | null)[]) {
   const state = { nowMs: Date.parse("2026-12-20T00:00:00.000Z"), calls: 0 };
   const release: (() => void)[] = [];
+  const written: number[] = [];
   const meter: WorkspaceMeter = {
     measure: () => {
       state.calls += 1;
@@ -21,11 +22,16 @@ function setup(answers: (number | null)[]) {
   };
   const getWorkspaceUsage = createGetWorkspaceUsage({
     meter,
+    store: {
+      write: async (bytes) => {
+        written.push(bytes);
+      },
+    },
     clock: { now: () => new Date(state.nowMs) },
   });
   // 測り終えるまで答えを返さない偽物なので、呼んだ後に1つずつ終わらせる。
   const finish = () => release.shift()?.();
-  return { state, getWorkspaceUsage, finish };
+  return { state, written, getWorkspaceUsage, finish };
 }
 
 describe("createGetWorkspaceUsage", () => {
@@ -36,6 +42,26 @@ describe("createGetWorkspaceUsage", () => {
     finish();
 
     expect(await answer).toEqual({ workspaceBytes: 4_400_000_000 });
+  });
+
+  test("keeps the measured bytes for the next time the page is opened", async () => {
+    const { written, getWorkspaceUsage, finish } = setup([10]);
+
+    const answer = getWorkspaceUsage();
+    finish();
+    await answer;
+
+    expect(written).toEqual([10]);
+  });
+
+  test("keeps nothing when it could not measure", async () => {
+    const { written, getWorkspaceUsage, finish } = setup([null]);
+
+    const answer = getWorkspaceUsage();
+    finish();
+    await answer;
+
+    expect(written).toEqual([]);
   });
 
   test("does not measure again while a measurement is running", async () => {
