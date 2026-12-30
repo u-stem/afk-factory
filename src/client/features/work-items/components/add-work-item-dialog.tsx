@@ -135,6 +135,7 @@ function AddDialog({
       }
       showsDescription={seeded}
       lifecycle={lifecycle}
+      losesInput={form.losesInput}
       onSave={() => {
         void form.save(continuous);
       }}

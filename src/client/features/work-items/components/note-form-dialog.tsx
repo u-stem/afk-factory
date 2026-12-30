@@ -112,6 +112,8 @@ export function NoteFormDialog({
       // 説明は、文節の切れ目でだけ改行する。
       description={<Phrases text={description} />}
       {...dialogProps}
+      // 下書きか、画面のメモリに残る。
+      losesInput={false}
       onSubmit={send}
       onKeyDown={handleKeyDown}
       composer={

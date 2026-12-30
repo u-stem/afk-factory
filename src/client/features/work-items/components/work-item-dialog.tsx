@@ -34,6 +34,7 @@ type DialogProps = {
   controls: WorkItemDialogControls;
   emptied?: number;
   images?: { readonly attached: AttachedImages; readonly dragging: boolean };
+  losesInput: boolean;
   onSave: () => void;
 };
 
@@ -177,10 +178,19 @@ function usePaperLayout({
  * @param showsDescription その文を見せるか。書く人が知らないこと(元にした提案など)を言うときに見せ、ほかでは、読み上げだけに残す。
  * @param emptied 開いたまま、入力を空に戻した回数。
  * @param images 付けている画像と、ファイルを運んでいる途中か。画像を付けられないダイアログでは省く。
+ * @param losesInput 閉じると消える書きかけがあるか(`FormDialog`)。
  * @param onSave 保存する関数。
  */
 export function WorkItemDialog(props: DialogProps) {
-  const { open, onOpenChange, title, description, lifecycle, onSave } = props;
+  const {
+    open,
+    onOpenChange,
+    title,
+    description,
+    lifecycle,
+    losesInput,
+    onSave,
+  } = props;
   const { tabs, dialogProps } = lifecycle;
   const onPhone = usePhoneWidth();
   const id = useId();
@@ -213,6 +223,7 @@ export function WorkItemDialog(props: DialogProps) {
         title={title}
         description={description}
         {...dialogProps}
+        losesInput={losesInput}
         onSubmit={onSave}
         onKeyDown={onKeyDown}
         {...layout}

@@ -144,6 +144,31 @@ export function isBlankAdd(values: AddFormValues, imageCount: number): boolean {
 }
 
 /**
+ * 用意した入力から開いて、まだ書き足していないかを判定する。閉じると消える書きかけがあるかに使う。
+ *
+ * 用意した文は、開き直せば作れるので、書いたものとみなさない。種別などの選びも、`isBlankForm` と同じく見ない。
+ *
+ * @param values 調べる入力。
+ * @param seed 用意した、タイトルと説明。
+ * @param imageCount 付けている画像の枚数。
+ */
+export function isUntouchedSeed(
+  values: AddFormValues,
+  seed: { readonly title: string; readonly description: string },
+  imageCount: number,
+): boolean {
+  return isBlankAdd(
+    {
+      ...values,
+      title: values.title === seed.title ? "" : values.title,
+      description:
+        values.description === seed.description ? "" : values.description,
+    },
+    imageCount,
+  );
+}
+
+/**
  * 初期設定のタスクのタイトルの初めの文。
  *
  * @param repository 設定のファイルを足すリポジトリの `owner/name`。
