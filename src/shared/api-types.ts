@@ -109,6 +109,19 @@ export type Run = InferResponseType<
   200
 >["items"][number];
 
+/** 最新の実行が使う VM の様子。 */
+export type RunSandbox = NonNullable<
+  InferResponseType<WorkItemsRoute[":id"]["sandbox"]["$get"], 200>["sandbox"]
+>;
+
+/** VM の中の、メモリとコンテナの様子。 */
+export type SandboxUsage = NonNullable<
+  Extract<RunSandbox, { state: "running" }>["usage"]
+>;
+
+/** VM の中のコンテナの1つ。 */
+export type ContainerUsage = NonNullable<SandboxUsage["containers"]>[number];
+
 /** 実行の作業ログ。エージェントの出力を整えたもので、`headCut` は、大きいので先頭を読まなかったか。 */
 export type WorkLog = InferResponseType<
   WorkItemsRoute[":id"]["runs"][":runId"]["log"]["$get"],

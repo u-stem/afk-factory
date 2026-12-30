@@ -825,6 +825,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
+    getRunSandbox: async () => ({ sandbox: null }),
     readRecording: async () => undefined,
     readDesignMockup: () => undefined,
     addWorkItemWithImages: () => ({ ok: true, value: { id: ID } }),
@@ -9783,6 +9784,35 @@ describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
         )
       ).status,
     ).toBe(400);
+  });
+});
+
+describe("GET /api/work-items/:id/sandbox", () => {
+  const PATH = `/api/work-items/${ID}/sandbox`;
+
+  test("returns the state of the sandbox of the latest run", async () => {
+    const sandbox = {
+      state: "running",
+      usage: {
+        memory: { used: 1, total: 2 },
+        containers: [{ name: "db", state: "running", memoryBytes: 1 }],
+        omittedContainers: 0,
+      },
+    } as const;
+    const useCases = fakeUseCases({
+      getRunSandbox: async (id) => (id === ID ? { sandbox } : undefined),
+    });
+
+    expect(await send(useCases, PATH)).toEqual({
+      status: 200,
+      body: { sandbox },
+    });
+  });
+
+  test("returns 404 for an item that is gone", async () => {
+    const useCases = fakeUseCases({ getRunSandbox: async () => undefined });
+
+    expect((await send(useCases, PATH)).status).toBe(404);
   });
 });
 

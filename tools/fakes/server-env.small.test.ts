@@ -33,6 +33,7 @@ describe("serverEnv", () => {
         "AFKTORY_DATA_DIR",
         "AFKTORY_NPM_REGISTRY_URL",
         "AFKTORY_OPENER_PATH",
+        "AFKTORY_SBX_PATH",
         "AFKTORY_TAILSCALE_PATH",
         "AFKTORY_VERSION_OVERRIDE",
         "ALL_PROXY",

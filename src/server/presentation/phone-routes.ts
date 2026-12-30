@@ -17,6 +17,7 @@ export const PHONE_ROUTES: ReadonlySet<string> = new Set([
   "GET /work-items/:id",
   "GET /work-items/:id/images/:imageId",
   "GET /work-items/:id/runs",
+  "GET /work-items/:id/sandbox",
   "GET /work-items/:id/runs/:runId/ci-files",
   "GET /work-items/:id/runs/:runId/ci-files/content",
   "GET /work-items/:id/runs/:runId/log",

@@ -250,7 +250,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 利用者のブラウザは、開かない
 - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
 - パスの先頭に、作業を始めない偽のコマンドの包みを置く
-  - `gh`、`claude`、`caffeinate`、`git`、`afktory`、`open`、`tailscale` である
+  - `gh`、`claude`、`caffeinate`、`git`、`afktory`、`open`、`tailscale`、`sbx` である
   - `git` の包みは、本物の GitHub に出る引数を見つけたら、git を動かさずに失敗する
   - 偽の `gh` と `claude` は、ログインしている答えを返す
   - そのため、画面の外枠は、ふだんの形で出る
@@ -351,6 +351,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
       - 指定なしの回と、統計の見本の起動の値が並ぶ
     - 工程ごとの上限に添える実績は、`/settings/limits` にある
   - 入力待ちの止まり
+  - 実行が使う VM の様子（`tools/showcase/sandboxes.ts`）
+    - 動いている VM は、`/items/:ci-fixing/runs` にある
+    - 止めた VM は、`/items/:awaiting-input/runs` にある
+    - 答えるのは偽の `sbx` で、VM は1台も動かない
   - 操作の録画（`tools/showcase/recordings.ts`）
     - 見るのは、`/items/:recorded/runs` である
     - 2回目が録画のある実行で、1回目が録れなかった実行である

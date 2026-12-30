@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { CLI_PATH_VARIABLE } from "@/server/infrastructure/cli/release-watch-config";
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
+import { SBX_PATH_VARIABLE } from "@/server/infrastructure/sandbox/sbx-command";
 import { OPENER_PATH_VARIABLE } from "@/server/infrastructure/system-browser-config";
 import { TAILSCALE_PATH_VARIABLE } from "@/server/infrastructure/tailscale-command";
 
@@ -19,8 +20,8 @@ const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
  * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
  *
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
- * @param fakesBin 偽の claude、gh、git の包み、CLI、ブラウザを開く `open` を置いたフォルダ。PATH の先頭に足す。
- *   偽の CLI と偽の `open` は、ここから見つけて、サーバーに渡す。
+ * @param fakesBin 偽の claude、gh、git の包み、CLI、ブラウザを開く `open`、`sbx` を置いたフォルダ。PATH の先頭に足す。
+ *   偽の CLI、`open`、`sbx` は、ここから見つけて、サーバーに渡す。
  * @param parent 呼び出し側の環境(`process.env`)。許した変数だけを写す。
  * @param network 偽のレジストリの URL と、外への通信の見張りの URL(`fake-registry.ts`)。
  * @param port サーバーが待ち受けるポート。省くと、OS が選ぶ空きポートにする。
@@ -61,6 +62,8 @@ export function serverEnv(
     [OPENER_PATH_VARIABLE]: join(fakesBin, "open"),
     // デバイスの入口は、偽の Tailscale で確かめる。利用者の Tailscale の名前とログイン名は、読まない。
     [TAILSCALE_PATH_VARIABLE]: join(fakesBin, "tailscale"),
+    // 実行の VM は、偽の sbx が答える。利用者の Docker のログインと VM には、触れない。
+    [SBX_PATH_VARIABLE]: join(fakesBin, "sbx"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
     // npm のレジストリは、手元の偽物に向ける。追加した依存の確認が、本物のレジストリに出ないため。

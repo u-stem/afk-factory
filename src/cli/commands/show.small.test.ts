@@ -110,6 +110,87 @@ describe("afktory show", () => {
     ]);
   });
 
+  describe("the sandbox of the run", () => {
+    const SANDBOX = `GET /api/work-items/${ITEM.id}/sandbox`;
+    const RUNNING = {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: json(
+        detail({ id: ITEM.id, number: 16, status: "running" }),
+      ),
+    };
+
+    test("comes last, with its containers", async () => {
+      const result = await cli(["show", "16"], {
+        ...RUNNING,
+        [SANDBOX]: json({
+          sandbox: {
+            state: "running",
+            usage: {
+              memory: { used: 1_200_000_000, total: 8_600_000_000 },
+              containers: [
+                { name: "db", state: "running", memoryBytes: 410_000_000 },
+                { name: "migrate", state: "finished", memoryBytes: null },
+              ],
+              omittedContainers: 2,
+            },
+          },
+        }),
+      });
+
+      expect(result.stdout.split("\n\n").at(-1)?.split("\n")).toEqual([
+        "VM 動作中 · メモリ 1.2 GB / 8.6 GB",
+        "  db       動作中  410 MB",
+        "  migrate  終了",
+        "  ほか2件",
+        "",
+      ]);
+    });
+
+    test.each([
+      [{ state: "making" }, "VM 用意しています"],
+      [{ state: "stopped" }, "VM 停止中"],
+      [{ state: "running", usage: null }, "VM 動作中"],
+      [
+        {
+          state: "running",
+          usage: { memory: null, containers: null, omittedContainers: 0 },
+        },
+        "VM 動作中\n  Docker の様子を読めません",
+      ],
+      [
+        {
+          state: "running",
+          usage: {
+            memory: null,
+            containers: [{ name: "db", state: "starting", memoryBytes: null }],
+            omittedContainers: 0,
+          },
+        },
+        "VM 動作中\n  db  起動中",
+      ],
+    ])("is told in short: %j", async (sandbox, text) => {
+      const result = await cli(["show", "16"], {
+        ...RUNNING,
+        [SANDBOX]: json({ sandbox }),
+      });
+
+      expect(result.stdout.split("\n\n").at(-1)?.trimEnd()).toBe(text);
+    });
+
+    test.each([
+      ["there is none", json({ sandbox: null })],
+      ["the server is old", json({ error: "Not Found" }, 404)],
+      ["it cannot be read", json({ error: "Internal Server Error" }, 500)],
+    ])("is left out when %s", async (_case, answer) => {
+      const result = await cli(["show", "16"], {
+        ...RUNNING,
+        [SANDBOX]: answer,
+      });
+
+      expect([result.code, result.stdout.includes("VM")]).toEqual([0, false]);
+    });
+  });
+
   test("lists the runs", async () => {
     const result = await cli(["show", "16"], ROUTES);
 

@@ -33,6 +33,7 @@ import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-rev
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { RunRecording } from "@/client/features/work-items/components/run-recording";
+import { RunSandboxPart } from "@/client/features/work-items/components/run-sandbox-box";
 import {
   criteriaOfDesign,
   recordedDocumentsOf,
@@ -54,6 +55,7 @@ import {
   stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
 import { pausedRunHint } from "@/client/features/work-items/lib/run-labels";
+import { mayUseSandbox } from "@/client/features/work-items/lib/run-sandbox";
 import {
   runStagesOfRun,
   stageProgress,
@@ -292,6 +294,11 @@ export function Attempt({
               </BodyPart>
             )}
           </AnimatePresence>
+          {/* VM の様子は、今動いているもののことなので、段階の並びと止まった理由のすぐ下に置く。 */}
+          <RunSandboxPart
+            itemId={itemId}
+            asks={mayUseSandbox(run, itemStatus, newest)}
+          />
           <AttemptInput run={run} />
           <AnimatePresence initial={false}>
             {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
