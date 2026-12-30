@@ -141,6 +141,39 @@ test.describe("on a phone", () => {
       );
     expect(wide).toEqual([true, true]);
   });
+
+  test("the arrow keys scroll a wide screen that has a field in it", async ({
+    page,
+  }) => {
+    const mockup = await enlargeMockup(page);
+    const wide = mockup.locator(".wide").nth(1);
+    await expect(wide.locator("input")).toHaveCount(1);
+
+    // 前の箱から Tab で移る。直に `focus()` すると、Tab では止まらない箱でも通る。
+    await mockup.locator(".wide").first().focus();
+    await page.keyboard.press("Tab");
+    await expect(wide).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+
+    await expect
+      .poll(() => wide.evaluate((box) => box.scrollLeft))
+      .toBeGreaterThan(0);
+  });
+});
+
+test("the wide screens fit the frame in the page on a desktop", async ({
+  page,
+}) => {
+  await openMockup(page);
+  const wide = page
+    .frameLocator('iframe[title="画面のモックアップ"]')
+    .locator(".wide");
+  await expect(wide).toHaveCount(2);
+
+  const hidden = await wide.evaluateAll((boxes) =>
+    boxes.map((box) => box.scrollWidth - box.clientWidth),
+  );
+  expect(hidden).toEqual([0, 0]);
 });
 
 test("the narrow screen of the mockup is 375px wide in a wide frame", async ({

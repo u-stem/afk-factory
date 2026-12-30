@@ -39,7 +39,7 @@
         overflow-x: auto;
       }
       .wide .screen {
-        min-width: 640px;
+        min-width: 560px;
         box-sizing: border-box;
       }
       .row {
@@ -88,7 +88,7 @@
     </p>
 
     <h2>変更の前（広い幅）</h2>
-    <div class="wide">
+    <div class="wide" tabindex="0" role="region" aria-label="変更の前">
       <div class="screen">
         <div class="title">注文の履歴</div>
         <div class="row">
@@ -104,7 +104,7 @@
     </div>
 
     <h2>変更の後（広い幅）</h2>
-    <div class="wide">
+    <div class="wide" tabindex="0" role="region" aria-label="変更の後">
       <div class="screen">
         <div class="title">注文の履歴</div>
         <input class="field new" value="山" aria-label="名前で絞り込む" />
@@ -117,7 +117,7 @@
       </div>
     </div>
 
-    <h2>変更の後（狭い幅、375px）</h2>
+    <h2>変更の後（狭い幅、最大 375px）</h2>
     <div class="screen narrow">
       <div class="title">注文の履歴</div>
       <input class="field new" value="山" aria-label="名前で絞り込む" />
