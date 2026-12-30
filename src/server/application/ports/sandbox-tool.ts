@@ -6,14 +6,18 @@ export type SandboxDisk = {
   readonly bytesByName: ReadonlyMap<string, number>;
 };
 
+/** 道具が入っているかと、その版(`0.57.0`)。入っていても、答えないか、読めない答えなら、版は null。 */
+export type SandboxToolVersion = {
+  readonly installed: boolean;
+  readonly version: string | null;
+};
+
 /** VM を動かす道具(`sbx`)そのものの様子を読む。 */
 export interface SandboxTool {
   /**
-   * 道具の版を読む。
-   *
-   * @returns 版(`0.57.0`)。道具がないか、読めなければ undefined。例外は投げない。
+   * 道具が入っているかと、その版を読む。例外は投げない。
    */
-  version(): Promise<string | undefined>;
+  version(): Promise<SandboxToolVersion>;
   /**
    * 道具が使っているディスクの量を読む。
    *

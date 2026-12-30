@@ -614,10 +614,12 @@ const AWAY_SUMMARY: AwaySummary = {
 };
 
 const DOCKER_OVERVIEW = {
+  installed: true,
   version: "0.57.0",
   problem: null,
   sandboxes: [
     {
+      id: "run-1",
       workItem: { id: "item-1", number: 1, title: "Add a form" },
       sandbox: { state: "stopped" },
       diskBytes: 1_200_000_000,

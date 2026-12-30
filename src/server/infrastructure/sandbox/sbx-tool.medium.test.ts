@@ -38,19 +38,38 @@ describe("version of createSbxTool", () => {
   test("reads the version without its mark", async () => {
     const tool = toolAnswering({ client: { version: "v0.57.0" } });
 
-    expect(await tool.version()).toBe("0.57.0");
+    expect(await tool.version()).toEqual({
+      installed: true,
+      version: "0.57.0",
+    });
   });
 
   test("has none when the tool is not installed", async () => {
-    expect(await missingTool().version()).toBeUndefined();
+    expect(await missingTool().version()).toEqual({
+      installed: false,
+      version: null,
+    });
   });
 
   // 画面に出すので、版の形をしていない文は通さない。
   test.each([
     ["is not a version", { client: { version: "development" } }],
     ["is not JSON", "hello"],
-  ])("has none when the answer %s", async (_case, answer) => {
-    expect(await toolAnswering(answer).version()).toBeUndefined();
+  ])(
+    "is installed, without a version, when the answer %s",
+    async (_case, answer) => {
+      expect(await toolAnswering(answer).version()).toEqual({
+        installed: true,
+        version: null,
+      });
+    },
+  );
+
+  test("is installed, without a version, when it fails", async () => {
+    const tool = toolAnswering("");
+    writeFileSync(join(folder, "sbx"), "#!/bin/sh\nexit 1\n");
+
+    expect(await tool.version()).toEqual({ installed: true, version: null });
   });
 });
 

@@ -351,7 +351,7 @@ async function checkAll(): Promise<void> {
       const disk = await tool.disk();
       const taken = disk?.bytesByName.get(name) ?? 0;
       return [
-        /^\d+\.\d+\.\d+/.test((await tool.version()) ?? ""),
+        /^\d+\.\d+\.\d+/.test((await tool.version()).version ?? ""),
         // 中の Docker が、イメージを1つは持っている。
         taken > 1024 ** 2,
         (disk?.totalBytes ?? 0) > taken,
