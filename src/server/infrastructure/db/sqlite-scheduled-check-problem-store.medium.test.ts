@@ -417,6 +417,21 @@ describe("the problems of scheduled checks", () => {
       expect(find("old", "w2")).toBe("previous_open");
     });
 
+    test("pass to it even if the checked row is in another product", () => {
+      const { products, find, register } = setUpOldRow("p2");
+      register("kept");
+      find("web", "w1");
+      products.removeRepository("p1", "web", true);
+      db.update(repositories)
+        .set(CHECKED.identity)
+        .where(eq(repositories.id, "kept"))
+        .run();
+
+      products.recordRepositoryCheck("old", CHECKED);
+
+      expect(find("kept", "w2")).toBe("previous_open");
+    });
+
     test.each([
       [
         "it is another repository",
