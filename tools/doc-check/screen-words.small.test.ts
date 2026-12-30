@@ -66,6 +66,10 @@ const SAMPLES: Readonly<
     good: "もう一度試してください",
   },
   送り仮名の省略: { bad: "表示の切替", good: "表示の切り替え" },
+  "AFK Factory": {
+    bad: "AFK Factory に接続できません",
+    good: "afk-factory のフォルダと afktory の画面です",
+  },
 };
 
 describe("formerWordsIn", () => {

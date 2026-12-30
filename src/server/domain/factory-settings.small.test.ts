@@ -39,7 +39,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       textModel: null,
       readinessModel: null,
       commitSignature:
-        "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+        "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
       requirementsBudgetUsd: 2,
       requirementsTimeMinutes: 10,
       designBudgetUsd: 5,

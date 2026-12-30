@@ -47,6 +47,7 @@ import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { StageExtensions } from "@/server/domain/extension";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -61,7 +62,7 @@ import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
+const TRAILER = COMMIT_TRAILER;
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 
@@ -112,6 +113,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  commitSignature: TRAILER,
 };
 
 const ITEM: WorkItem = {

@@ -15,7 +15,7 @@
 
 ### ファクトリー
 
-- 意味: AFK Factory の全体（エージェントも含む）
+- 意味: afktory の全体（エージェントも含む）
 - 違い: 「オーケストレーター」は、その中の、コードで動く部分だけを指す
   - 文書は、エージェントと対比しないときは、コードの動きも「ファクトリー」と書く
 - 定義: [pipeline.md](./factory/pipeline.md) の「全体」
@@ -102,7 +102,7 @@
 
 ### 拡張リポジトリのテンプレート
 
-- 意味: 拡張リポジトリを作るときに写す、AFK Factory に同梱したフォルダ（`templates/product-extension/`）
+- 意味: 拡張リポジトリを作るときに写す、afktory に同梱したフォルダ（`templates/product-extension/`）
 - 違い: PR のテンプレート（`prTemplate`）は、PR の本文の型である
   - 拡張リポジトリのテンプレートは、リポジトリの中身の見本であり、PR の本文には関わらない
 - 定義: [repositories.md](./reference/repositories.md) の「テンプレートから作る」

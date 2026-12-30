@@ -92,7 +92,7 @@ describe("sealMerge", () => {
     const sealed = await git.sealMerge(FULL_NAME, input);
 
     expect(inClone("log", "-1", "--format=%B", sealed)).toBe(
-      "Merge branch 'trunk' into feature\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
+      "Merge branch 'trunk' into feature\n\nCo-Authored-By: afktory <375400908+afktory@users.noreply.github.com>\n\n",
     );
   });
 
@@ -119,7 +119,7 @@ describe("sealMerge", () => {
         "--format=%(trailers:key=Co-Authored-By,valueonly)",
         sealed,
       ).trim(),
-    ).toBe("afk-factory <noreply@afk-factory.invalid>");
+    ).toBe("afktory <375400908+afktory@users.noreply.github.com>");
   });
 
   test("writes the author it was given as the author and the committer", async () => {
@@ -358,7 +358,8 @@ describe("readCommitObject", () => {
 });
 
 describe("the pull request after a conflict resolution", () => {
-  const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
+  const TRAILER =
+    "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>";
 
   test("lists the commits of the pull request, with the merge commit that has two parents, along the first parent only", async () => {
     writeFileSync(

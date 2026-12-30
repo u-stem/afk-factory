@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import {
   FACTORY_POST_MARKER,
@@ -303,7 +304,7 @@ const DECLINE_LINE = "**↩️ 対応を見送りました**";
  *
  * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
  */
-export const REPLY_FOOTER = "<sub>AFK Factory による自動の返信です</sub>";
+export const REPLY_FOOTER = `<sub>${APP_NAME} による自動の返信です</sub>`;
 
 /** 実行が失敗か中止で終わったときに、PR に1回だけ書く、決まった文。 */
 export const FAILURE_NOTICE = `${FACTORY_POST_MARKER}\n**❌ 対応できませんでした**\n\nPR は変わっていません。\n\n${REPLY_FOOTER}`;

@@ -484,7 +484,7 @@ describe("the findings of a review, from the post to the replies", () => {
       ].map(
         (body) =>
           body.startsWith("<!-- afk-factory -->\n") &&
-          body.endsWith("\n\n<sub>AFK Factory による自動の返信です</sub>"),
+          body.endsWith("\n\n<sub>afktory による自動の返信です</sub>"),
       ),
     ).toEqual([true, true]);
   });

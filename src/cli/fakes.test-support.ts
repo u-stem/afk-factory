@@ -569,13 +569,13 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       textModel: null,
       readinessModel: null,
       commitSignature:
-        "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+        "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
       ...LIMIT_DEFAULTS.values,
       ...COUNT_LIMIT_DEFAULTS,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
-      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      "Co-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     limitDefaults: LIMIT_DEFAULTS,
     countLimitDefaults: COUNT_LIMIT_DEFAULTS,
     login: {

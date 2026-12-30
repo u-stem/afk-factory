@@ -52,7 +52,7 @@ export type NewRun = {
   /**
    * 実行のコミットに付ける署名。実行を足すときの設定(`commitSignature`)の値で、前の実行からは写さない。
    * 実行の間に設定が変わっても動かさない。コミットに付けるときも、検証でも、この値を使う(`commitSignatureOf`)。
-   * 省くか null なら、記録がない。この列を足す前の実行で、`COMMIT_TRAILER` を使ったものとして読む。
+   * 省くか null なら、記録がない。この列を足す前の実行で、`UNRECORDED_COMMIT_TRAILER` を使ったものとして読む。
    */
   readonly commitSignature?: string | null;
   /**

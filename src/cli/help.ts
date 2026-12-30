@@ -8,6 +8,7 @@ import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import { hintText } from "@/cli/lib/message";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, padEnd } from "@/cli/lib/text";
+import { APP_NAME } from "@/shared/app-name";
 
 // コマンドの名前の前後に付けられるオプション。
 const TOP_OPTIONS: readonly (readonly [string, string])[] = [
@@ -50,7 +51,7 @@ export function renderTopHelp(
     ...COMMANDS.map((command) => displayWidth(command.name)),
   );
   const lines = [
-    `${style.bold("afkctl")} — AFK Factory を端末から操作します`,
+    `${style.bold("afkctl")} — ${APP_NAME} を端末から操作します`,
     "",
     style.bold("使い方"),
     "  afkctl <コマンド> [引数] [オプション]",

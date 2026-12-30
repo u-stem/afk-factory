@@ -11,19 +11,19 @@ function render(serverVersion: string | null): string {
 describe("BrandLabel", () => {
   test("writes only the name, as it always was, when there is no version", () => {
     expect(render(null)).toBe(
-      '<span class="font-semibold tracking-tight">AFK Factory</span>',
+      '<span class="font-semibold tracking-tight">afktory</span>',
     );
   });
 
   test("keeps the name in the first line", () => {
     expect(render("v0.2.0")).toStartWith(
-      '<span class="font-semibold tracking-tight block truncate">AFK Factory</span>',
+      '<span class="font-semibold tracking-tight block truncate">afktory</span>',
     );
   });
 
   test("cuts the name with an ellipsis when a version is shown", () => {
     expect(render("v0.2.0")).toContain(
-      'tracking-tight block truncate">AFK Factory',
+      'tracking-tight block truncate">afktory',
     );
   });
 

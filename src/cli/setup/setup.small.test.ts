@@ -95,7 +95,7 @@ describe("runSetup", () => {
   test("tells the name and the checkout in the first lines", async () => {
     const run = await setup();
 
-    expect(run.out.slice(0, 2)).toEqual(["AFK Factory のセットアップ", ROOT]);
+    expect(run.out.slice(0, 2)).toEqual(["afktory のセットアップ", ROOT]);
   });
 
   test("tells in the third line that a check changes nothing", async () => {

@@ -27,6 +27,7 @@ import {
   checkService,
   readInstalledDefinition,
 } from "@/cli/setup/service-step";
+import { APP_NAME } from "@/shared/app-name";
 
 /** `afkctl setup` のオプション。 */
 export type SetupOptions = {
@@ -45,7 +46,7 @@ export type SetupResult = {
   readonly needs: number;
 };
 
-const TITLE = "AFK Factory のセットアップ";
+const TITLE = `${APP_NAME} のセットアップ`;
 
 // 項目の名前。回っている行にも使う。
 const NAME_WIDTH = 12;

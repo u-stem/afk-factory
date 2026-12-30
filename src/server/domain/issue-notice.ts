@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   ISSUE_SETTLE_WINDOW_MS,
@@ -22,7 +23,7 @@ import { workItemRef } from "@/server/domain/work-item-ref";
 export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
-    `AFK Factory がこの Issue をタスク ${workItemRef(workItemNumber)} として追加しました。`,
+    `${APP_NAME} がこの Issue をタスク ${workItemRef(workItemNumber)} として追加しました。`,
     "追加した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
     "タスクには自動では反映しません。",
   ].join("\n");
@@ -31,7 +32,7 @@ export function addedNoticeText(workItemNumber: number): string {
 const SETTLE_MINUTES = ISSUE_SETTLE_WINDOW_MS / 60_000;
 
 // 断ったことを書く行。理由の行と、やり直し方の行が続く。
-const NOT_ADDED = "AFK Factory はこの Issue をタスクとして追加しませんでした。";
+const NOT_ADDED = `${APP_NAME} はこの Issue をタスクとして追加しませんでした。`;
 
 // ラベルを付け直す書き方。ラベルを付けた時刻が新しくなったときだけ、確かめ直すため(`shouldJudgeIssue`)。
 const RELABEL = "ラベルをいったん外して付け直してください。";

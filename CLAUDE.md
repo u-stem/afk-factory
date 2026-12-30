@@ -1,4 +1,4 @@
-# AFK Factory
+# afktory
 
 概要は [README.md](./README.md) にある。
 

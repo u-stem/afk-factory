@@ -225,7 +225,7 @@ export function createPhonePushSwitch({
 /** 入れられなかった理由を伝える文。 */
 export const TURN_ON_FAILURE_TEXTS = {
   blocked:
-    "通知が許可されていません。端末の設定の「通知」で AFK Factory を許可してから、もう一度試してください。",
+    "通知が許可されていません。端末の設定の「通知」で、このアプリを許可してから、もう一度試してください。",
   undelivered:
     "Apple に通知を渡せませんでした。時間をおいてから、もう一度試してください。",
   refused: "このブラウザの通知には対応していません。",
@@ -257,6 +257,6 @@ export function pushUnavailableReason(device: {
       : "このブラウザは通知に対応していません。";
   }
   return device.permission === "denied"
-    ? "通知が許可されていません。端末の設定の「通知」で AFK Factory を許可してください。"
+    ? "通知が許可されていません。端末の設定の「通知」で、このアプリを許可してください。"
     : undefined;
 }

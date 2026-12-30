@@ -650,7 +650,7 @@ describe("checkWorkItemReadiness", () => {
     const error = await errorOf(api.checkWorkItemReadiness(INPUT));
 
     expect([error.message, error.hint]).toEqual([
-      "AFK Factory から、2分待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      "afktory から、2分待っても答えがありませんでした（http://127.0.0.1:23500）。",
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。",
     ]);
   });
@@ -1454,7 +1454,7 @@ describe("failures of the connection", () => {
     const error = await errorOf(api.listWorkItems());
 
     expect([error.message, error.hint, error.exitCode]).toEqual([
-      "AFK Factory に接続できませんでした（http://127.0.0.1:23500）。",
+      "afktory に接続できませんでした（http://127.0.0.1:23500）。",
       "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
       5,
     ]);
@@ -1466,7 +1466,7 @@ describe("failures of the connection", () => {
     const error = await errorOf(api.getFactory());
 
     expect([error.message, error.hint?.includes("bun start")]).toEqual([
-      "AFK Factory が想定外の応答を返しました（HTTP 404）。",
+      "afktory が想定外の応答を返しました（HTTP 404）。",
       true,
     ]);
   });
@@ -1477,7 +1477,7 @@ describe("failures of the connection", () => {
     });
 
     expect((await errorOf(api.listProducts())).message).toBe(
-      "AFK Factory が要求を拒否しました（HTTP 403）。",
+      "afktory が要求を拒否しました（HTTP 403）。",
     );
   });
 
@@ -1575,7 +1575,7 @@ describe("failures of the connection", () => {
       const error = await errorOf(call(api));
 
       expect(error.message).toBe(
-        `AFK Factory が想定外の応答を返しました（HTTP ${status}）。`,
+        `afktory が想定外の応答を返しました（HTTP ${status}）。`,
       );
     },
   );
@@ -1657,7 +1657,7 @@ describe("failures of the connection", () => {
       const error = await errorOf(call(api));
 
       expect(error.message).toBe(
-        "AFK Factory が想定外の応答を返しました（HTTP 400）。",
+        "afktory が想定外の応答を返しました（HTTP 400）。",
       );
     },
   );
@@ -1670,7 +1670,7 @@ describe("failures of the connection", () => {
     const error = await errorOf(api.requestReviewPost(ID, OTHER));
 
     expect(error.message).toBe(
-      "AFK Factory が想定外の応答を返しました（HTTP 503）。",
+      "afktory が想定外の応答を返しました（HTTP 503）。",
     );
   });
 
@@ -1766,7 +1766,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.listWorkItems());
 
     expect([error.message, error.exitCode]).toEqual([
-      "AFK Factory から、0.01秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      "afktory から、0.01秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
       5,
     ]);
   });
@@ -1882,7 +1882,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect([error.message, error.hint]).toEqual([
-      "AFK Factory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
+      "afktory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
       "変更の操作はサーバー側で完了している可能性があります。afkctl list か afkctl show で確認してから、やり直してください。",
     ]);
   });
@@ -1897,7 +1897,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect(error.message).toBe(
-      "AFK Factory に接続できませんでした（http://127.0.0.1:23500）。",
+      "afktory に接続できませんでした（http://127.0.0.1:23500）。",
     );
   });
 
@@ -2017,7 +2017,7 @@ describe("the options of every request", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect([error.message, error.exitCode]).toEqual([
-      "AFK Factory の接続先が別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
+      "afktory の接続先が別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
       1,
     ]);
   });
@@ -2099,7 +2099,7 @@ describe("a server that refuses the access key", () => {
     const api = createClient(DEFAULT_URL, fakeServer(refused).transport);
 
     expect((await errorOf(api.getFactory())).message).toBe(
-      "AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+      "afktory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
     );
   });
 

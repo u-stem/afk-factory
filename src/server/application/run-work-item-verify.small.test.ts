@@ -13,6 +13,7 @@ import {
   committedShas,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
+import { UNRECORDED_COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { RunKind } from "@/server/domain/run-kind";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -137,11 +138,11 @@ describe("verifyWithFixes with the signature of the run", () => {
     );
   });
 
-  test("asks a run without a record for the default line", async () => {
+  test("asks a run without a record for the former default line", async () => {
     const run = { commitSignature: null };
 
     expect([
-      await verifyOf(`feat: a\n\n${TRAILER}`, { run }).result,
+      await verifyOf(`feat: a\n\n${UNRECORDED_COMMIT_TRAILER}`, { run }).result,
       await verifyOf(`feat: a\n\n${OWN}`, { run }).result,
     ]).toEqual([
       "passed",
@@ -180,8 +181,8 @@ describe("verifyWithFixes with the signature of the run", () => {
       expect(await result).toBe("passed");
     });
 
-    test("passes the default line of an earlier run without a record", async () => {
-      const { result } = verifyOf(`feat: a\n\n${TRAILER}`, {
+    test("passes the former default line of an earlier run without a record", async () => {
+      const { result } = verifyOf(`feat: a\n\n${UNRECORDED_COMMIT_TRAILER}`, {
         ...CONTINUED,
         others: [earlier({ commitSignature: null })],
       });

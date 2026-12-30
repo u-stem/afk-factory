@@ -1,11 +1,10 @@
-/** タブのタイトルの末尾に付けるアプリの名前。index.html の `<title>` と同じにする。 */
-export const APP_NAME = "AFK Factory";
+import { APP_NAME } from "@/shared/app-name";
 
 /**
  * タブのタイトルを組み立てる。
  *
  * @param pageTitle 画面の名前。
- * @returns 「<画面名> - AFK Factory」。
+ * @returns 「<画面名> - <アプリの名前>」。
  */
 export function formatDocumentTitle(pageTitle: string): string {
   return `${pageTitle} - ${APP_NAME}`;

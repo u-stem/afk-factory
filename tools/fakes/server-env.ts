@@ -7,7 +7,7 @@ import { OPENER_PATH_VARIABLE } from "@/server/infrastructure/system-browser-con
 import { TAILSCALE_PATH_VARIABLE } from "@/server/infrastructure/tailscale-command";
 
 // サーバーに写す、呼び出し側の環境の変数。
-// ほかの変数(利用者のトークンや、AFK Factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
+// ほかの変数(利用者のトークンや、afktory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
 const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
 
 // サイドバーの上端に出る、サーバーの版。チェックアウトの状態に画面が左右されないよう、git を読ませず、決まった値を渡す。

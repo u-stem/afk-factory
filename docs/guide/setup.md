@@ -1,6 +1,6 @@
 # セットアップ
 
-AFK Factory を Mac にインストールして、画面を開くまでの手順です。
+afktory を Mac にインストールして、画面を開くまでの手順です。
 
 ## 必要なもの
 
@@ -22,10 +22,10 @@ git config --global user.email "<メールアドレス>"
 
 ## インストールする
 
-1. AFK Factory を clone して、そのフォルダに移ります
+1. afktory を clone して、そのフォルダに移ります
 
    ```bash
-   git clone <AFK Factory の URL>
+   git clone <afktory の URL>
    cd afk-factory
    ```
 
@@ -61,7 +61,7 @@ git config --global user.email "<メールアドレス>"
    - ファクトリー専用のログインなので、ふだんの Claude Code とは別に必要です
 3. もう一度 `./setup` を実行して、`!` の行がなくなったかを見ます
 
-`gh` が見つからないときは、AFK Factory のフォルダで、次を実行します。
+`gh` が見つからないときは、afktory のフォルダで、次を実行します。
 
 ```bash
 mise exec -- gh auth login
@@ -109,7 +109,7 @@ mise exec -- gh auth login
 
 ## 途中で止まったとき
 
-次のコマンドは、AFK Factory のフォルダで実行します。
+次のコマンドは、afktory のフォルダで実行します。
 直したら、もう一度 `./setup` を実行します。
 
 | 起きること                     | すること                                                          |

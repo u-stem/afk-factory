@@ -42,9 +42,9 @@ describe("validateProductName", () => {
   });
 
   test("keeps the case of the name", () => {
-    expect(validateProductName("AFK Factory")).toEqual({
+    expect(validateProductName("afktory")).toEqual({
       ok: true,
-      value: "AFK Factory",
+      value: "afktory",
     });
   });
 

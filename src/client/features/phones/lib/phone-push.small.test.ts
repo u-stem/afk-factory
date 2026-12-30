@@ -347,7 +347,7 @@ describe("pushUnavailableReason", () => {
     [
       "a phone that refused",
       { supported: true, apple: true, permission: "denied" },
-      "通知が許可されていません。端末の設定の「通知」で AFK Factory を許可してください。",
+      "通知が許可されていません。端末の設定の「通知」で、このアプリを許可してください。",
     ],
   ] as const)("tells what to do on %s", (_case, device, reason) => {
     expect(pushUnavailableReason(device)).toBe(reason);
