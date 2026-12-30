@@ -10,7 +10,7 @@ const VERSION_TIMEOUT_MS = 10_000;
 /**
  * `claude --version` で版を読む `AgentVersionSource` を作る。
  *
- * 起動(`createClaudeRunner`)と同じ環境と同じ探し方で、同じ claude を動かす。
+ * 読むだけの起動(`createClaudeRunner` の `readOnly`)と同じ環境と同じ探し方で、同じ claude を動かす。
  *
  * @param options `command`、`loginDir`、`emptyGhConfig`、`runsDir`、`env` は、`createClaudeRunner` と同じ。
  *   `registry` があれば、動いている間の止め方を登録する。
@@ -28,7 +28,11 @@ export function createClaudeVersion(options: {
 }): AgentVersionSource {
   return {
     async read(cwd) {
-      const env = agentEnv({ ...options, disableGitHooks: true });
+      const env = agentEnv({
+        ...options,
+        disableGitHooks: true,
+        readsMiseConfig: false,
+      });
       const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
       if (command === null) return null;
       const outcome = await runCommand([command, "--version"], {

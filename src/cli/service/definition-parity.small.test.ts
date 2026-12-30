@@ -103,6 +103,7 @@ describe("agentPath", () => {
       emptyGhConfig: "/e",
       runsDir: "/r",
       disableGitHooks: false,
+      readsMiseConfig: true,
     });
 
     expect(agentPath(path)).toBe(env["PATH"] ?? "unset");

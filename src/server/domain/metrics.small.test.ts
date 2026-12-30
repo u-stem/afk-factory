@@ -1388,6 +1388,7 @@ describe("computeMetrics by the flags of the change", () => {
       "agent_instructions",
       "claude_settings",
       "mcp_config",
+      "implicit_commands",
       "factory_config",
       "test_deleted",
       "test_skipped",
@@ -1430,7 +1431,7 @@ describe("computeMetrics by the flags of the change", () => {
 
     expect(
       Object.values(byFlagKind).map((group) => group.pullRequestCount),
-    ).toEqual(Array.from({ length: 18 }, () => 0));
+    ).toEqual(Array.from({ length: 19 }, () => 0));
   });
 });
 

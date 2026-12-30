@@ -501,6 +501,7 @@ afktory metrics --since 2026-11-01 --by week
 | `agent_instructions` | エージェント指示 |
 | `claude_settings`    | Claude 設定      |
 | `mcp_config`         | MCP 設定         |
+| `implicit_commands`  | 自動で動く設定   |
 | `factory_config`     | ファクトリー設定 |
 | `test_deleted`       | テスト削除       |
 | `test_skipped`       | テスト飛ばし     |

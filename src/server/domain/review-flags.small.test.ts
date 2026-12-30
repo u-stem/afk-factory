@@ -381,6 +381,43 @@ describe("reviewFlags", () => {
     ["CLAUDE.md", "agent_instructions"],
     [".claude/settings.json", "claude_settings"],
     [".mcp.json", "mcp_config"],
+    [".vscode/tasks.json", "implicit_commands"],
+    ["apps/web/.vscode/settings.json", "implicit_commands"],
+    ["app.code-workspace", "implicit_commands"],
+    [".cursor/hooks.json", "implicit_commands"],
+    [".gemini/settings.json", "implicit_commands"],
+    [".codex/config.toml", "implicit_commands"],
+    [".windsurf/hooks.json", "implicit_commands"],
+    [".zed/tasks.json", "implicit_commands"],
+    [".devcontainer/devcontainer.json", "implicit_commands"],
+    [".devcontainer.json", "implicit_commands"],
+    [".husky/pre-commit", "implicit_commands"],
+    [".githooks/pre-push", "implicit_commands"],
+    ["lefthook.yml", "implicit_commands"],
+    [".lefthook.toml", "implicit_commands"],
+    ["lefthook.jsonc", "implicit_commands"],
+    [".lefthook/pre-commit/check.sh", "implicit_commands"],
+    [".lefthook-local/pre-commit/check.sh", "implicit_commands"],
+    ["lefthook-local.yml", "implicit_commands"],
+    [".pre-commit-config.yaml", "implicit_commands"],
+    [".envrc", "implicit_commands"],
+    ["Mise.toml", "implicit_commands"],
+    [".mise.toml", "implicit_commands"],
+    ["mise.local.toml", "implicit_commands"],
+    [".mise.local.toml", "implicit_commands"],
+    [".mise/config.toml", "implicit_commands"],
+    [".config/mise/config.toml", "implicit_commands"],
+    [".config/mise/config.local.toml", "implicit_commands"],
+    ["mise/conf.d/tools.toml", "implicit_commands"],
+    [".npmrc", "implicit_commands"],
+    [".yarnrc", "implicit_commands"],
+    [".yarnrc.yml", "implicit_commands"],
+    [".yarn/releases/yarn-4.cjs", "implicit_commands"],
+    [".yarn/plugins/plugin.cjs", "implicit_commands"],
+    [".pnpmfile.cjs", "implicit_commands"],
+    [".VSCode/Tasks.json", "implicit_commands"],
+    [".Claude/settings.json", "claude_settings"],
+    [".MCP.json", "mcp_config"],
     [".afktory/config.json", "factory_config"],
     [".afk-factory/config.json", "factory_config"],
     ["tsconfig.json", "tooling_config"],
@@ -394,6 +431,32 @@ describe("reviewFlags", () => {
         (flag) => flag.kind,
       ),
     ).toEqual([kind]);
+  });
+
+  test.each([
+    "src/vscode/tasks.json",
+    "docs/lefthook.md",
+    "src/mise/index.ts",
+    "npmrc.ts",
+    ".yarn/cache/left-pad.zip",
+    "docs/agents.md",
+    "src/dockerfile.ts",
+  ])("leaves out a file that no tool runs by itself (%s)", (path) => {
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
+  });
+
+  test("counts mise.toml both as a setting that runs commands and as a dependency", () => {
+    expect(
+      reviewFlags([modified("mise.toml")], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).toEqual(["implicit_commands", "dependencies"]);
+  });
+
+  test("tells the letter case apart in protectedPaths", () => {
+    expect(
+      reviewFlags([modified("Infra/main.ts")], ["infra/**"], [], NO_CLOSING),
+    ).toEqual([]);
   });
 
   test("gives the test_deleted kind to a deleted test file", () => {
