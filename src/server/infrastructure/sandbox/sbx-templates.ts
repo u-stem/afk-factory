@@ -28,14 +28,19 @@ const MISE_SHA256 =
 const NODE_VERSION = "24";
 
 // 道具を入れる手順。土台は Debian で、zsh、mise、Bun、Node がない。sbx が動く Mac は Apple シリコンだけなので、arm64 を取る。
+// - `apt-get` は、間を置いてやり直す。配布元との通信が途切れることも、VM が自分で流すもの(`sbx-sandbox.ts`)と重なることもあるため
 // - Node がないと、Node 用の道具を Bun が代わりに動かし、VM の中継と合わずに失敗することがある
 // - Bun は、Mac のサーバーが動いているのと同じ絶対パスにも置く。フックのコマンドが、そのパスで起こすため(`extension-files.ts`)
 // - mise の道具は、shims から見つける。`PATH` には、コマンドを流すときに足す(`sandbox-process.ts`)
 const RECIPE = `set -eu
 bun_path=$1 bun_version=$2 claude_version=$3
 apt() { sudo DEBIAN_FRONTEND=noninteractive apt-get -qq "$@"; }
-apt update
-apt install -y --no-install-recommends zsh
+tries=0
+until apt update && apt install -y --no-install-recommends zsh; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 20 ] || exit 1
+  sleep 3
+done
 curl -fsSL -o /tmp/mise https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-arm64
 echo "${MISE_SHA256}  /tmp/mise" | sha256sum -c --quiet
 sudo install -m 755 /tmp/mise /usr/local/bin/mise

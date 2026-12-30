@@ -113,7 +113,11 @@
 
 ## Docker を使う準備
 
-`requires` に `docker` を書いたリポジトリの作業には、Docker Sandboxes（`sbx`）が必要です。
+次のどちらかの作業には、Docker Sandboxes（`sbx`）が必要です。
+
+- `requires` に `docker` を書いたリポジトリの作業
+- 「Docker を使う」を選んだ「初期設定」のタスク
+
 足りないものがある間、そのタスクは始まらず、足りないものが理由に出ます。
 
 1. 端末で、`./setup` か `afktory setup` を実行します

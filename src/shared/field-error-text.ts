@@ -29,6 +29,42 @@ function lockedText(field: string): string {
   }
 }
 
+// 選べない値の文。欄ごとに、理由が違う。
+function invalidValueText(field: ApiFieldError["field"]): string {
+  // プロダクトの欄の invalid_value は、選んだプロダクトが別のタブなどで消されたことを表す。
+  // リポジトリの欄の invalid_value は、選んだリポジトリがプロダクトから外されたか、プロダクトが変わったことを表す。
+  switch (field) {
+    case "productId":
+      return "選んだプロダクトは削除されました。選び直してください。";
+    case "repository":
+      return "このリポジトリは選べません。選び直してください。";
+    // 原因のタスクの invalid_value は、結べないタスクを選んだこと(ない、削除した、実装のタスクでない、自分自身)と、不具合以外のタスクに結ぼうとしたことを表す。
+    case "causedBy":
+      return "原因に選べません。不具合のタスクに、削除していない機能、不具合、改善のタスクだけを関連付けられます。";
+    // 開始日時の invalid_value は、過ぎているか、上限(サーバーの `START_AFTER_MAX_AHEAD_MS`)より先であることを表す。
+    case "startAfter":
+      return "今より後で、366日以内の日時にしてください。";
+    // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査のタスクは、パターンを選べない)。
+    case "pattern":
+      return "この種別では選べません。";
+    // Docker を使うかの invalid_value は、初期設定でないタスクで選んだことを表す。
+    case "docker":
+      return "「初期設定」のタスクだけで選べます。";
+    // ファクトリーに選び直させる変更の invalid_value は、ファクトリーがパターンを選ばないタスク(サーバーの `routesPattern` が偽のタスク)に送ったことを表す。
+    // 選び手の invalid_value は、パターンを選ぶことと、ファクトリーに任せることを、同じ変更で送ったことを表す。
+    case "patternChosenBy":
+      return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
+    case "returnPatternToFactory":
+      return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。";
+    // 提案の invalid_value は、案の詳細から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
+    // 案の欄は画面にないので、文はダイアログの下端に出る。
+    case "auditProposal":
+      return "元にする提案が見つかりません。";
+    default:
+      return "選択肢から選んでください。";
+  }
+}
+
 /**
  * サーバーのエラーのコードから、画面に出す文を作る。
  *
@@ -44,35 +80,7 @@ export function describeFieldError(error: ApiFieldError): string {
     case "too_long":
       return `${error.max}文字以内で入力してください。`;
     case "invalid_value":
-      // プロダクトの欄の invalid_value は、選んだプロダクトが別のタブなどで消されたことを表す。
-      // リポジトリの欄の invalid_value は、選んだリポジトリがプロダクトから外されたか、プロダクトが変わったことを表す。
-      switch (error.field) {
-        case "productId":
-          return "選んだプロダクトは削除されました。選び直してください。";
-        case "repository":
-          return "このリポジトリは選べません。選び直してください。";
-        // 原因のタスクの invalid_value は、結べないタスクを選んだこと(ない、削除した、実装のタスクでない、自分自身)と、不具合以外のタスクに結ぼうとしたことを表す。
-        case "causedBy":
-          return "原因に選べません。不具合のタスクに、削除していない機能、不具合、改善のタスクだけを関連付けられます。";
-        // 開始日時の invalid_value は、過ぎているか、上限(サーバーの `START_AFTER_MAX_AHEAD_MS`)より先であることを表す。
-        case "startAfter":
-          return "今より後で、366日以内の日時にしてください。";
-        // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査のタスクは、パターンを選べない)。
-        case "pattern":
-          return "この種別では選べません。";
-        // ファクトリーに選び直させる変更の invalid_value は、ファクトリーがパターンを選ばないタスク(サーバーの `routesPattern` が偽のタスク)に送ったことを表す。
-        // 選び手の invalid_value は、パターンを選ぶことと、ファクトリーに任せることを、同じ変更で送ったことを表す。
-        case "patternChosenBy":
-          return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
-        case "returnPatternToFactory":
-          return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue、点検から追加した、機能、不具合、改善のタスクだけです。設計から分けたサブタスクは、選ばせられません。";
-        // 提案の invalid_value は、案の詳細から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
-        // 案の欄は画面にないので、文はダイアログの下端に出る。
-        case "auditProposal":
-          return "元にする提案が見つかりません。";
-        default:
-          return "選択肢から選んでください。";
-      }
+      return invalidValueText(error.field);
     case "locked":
       return lockedText(error.field);
     // out_of_range は、タスクの API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
