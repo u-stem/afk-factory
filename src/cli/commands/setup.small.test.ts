@@ -13,7 +13,7 @@ import {
 } from "@/cli/service/service.test-support";
 
 const LOCAL = `${HOME}/.local/bin`;
-const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
+const LOGIN = `${HOME}/.local/share/afktory/claude`;
 const PATH = `${LOCAL}:${TOOLS_DIR}:/usr/bin:/bin`;
 
 async function run(
@@ -43,8 +43,8 @@ describe("afktory setup", () => {
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [完了]   サービス    入れて、起こしました  http://127.0.0.1:23500",
-        "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
-        "      データのフォルダ: /Users/example/.local/share/afk-factory",
+        "      データベース: /Users/example/.local/share/afktory/afktory.db",
+        "      データのフォルダ: /Users/example/.local/share/afktory",
         "      定義、ログ、Bun の場所は、次で見られます。",
         "      /Users/example/afk-factory/bin/afktory service status",
         "      PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
@@ -482,8 +482,8 @@ describe("afktory setup in a terminal", () => {
         "                gh auth login",
         "  ✓ Claude      ログインしています  ファクトリー専用",
         "  ✓ サービス    入れて、起こしました  http://127.0.0.1:23500",
-        "                データベース: ~/.local/share/afk-factory/afk-factory.db",
-        "                データのフォルダ: ~/.local/share/afk-factory",
+        "                データベース: ~/.local/share/afktory/afktory.db",
+        "                データのフォルダ: ~/.local/share/afktory",
         "                定義、ログ、Bun の場所は、次で見られます。",
         "                /Users/example/afk-factory/bin/afktory service status",
         "                PATH や Bun の場所が変わったら、次を、もう一度実行してください。",

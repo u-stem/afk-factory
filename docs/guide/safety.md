@@ -100,7 +100,7 @@
 1. `afktory service stop` で、サーバーを止めます
    - `bun start` で動かしているときは、Ctrl-C で止めます
 2. 鍵のファイルを消します
-   - ふつうは `~/.local/share/afk-factory/access-keys/23500` です
+   - ふつうは `~/.local/share/afktory/access-keys/23500` です
    - 最後の数字は、サーバーのポートです
 3. `afktory service start` か `bun start` で起動します
 4. 画面でサインインし直し、MCP を登録し直します

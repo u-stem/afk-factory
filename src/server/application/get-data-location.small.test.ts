@@ -4,7 +4,7 @@ import { createGetDataLocation } from "@/server/application/get-data-location";
 import type { DataLocation } from "@/server/application/ports/data-location";
 
 const LOCATION: DataLocation = {
-  database: { path: "/data/afk-factory.db", bytes: 2_200_000 },
+  database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data" },
   freeBytes: 418_000_000_000,
 };

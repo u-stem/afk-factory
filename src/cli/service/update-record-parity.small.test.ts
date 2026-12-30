@@ -18,7 +18,7 @@ import { parseUpdateRecord } from "@/server/infrastructure/cli/update-record-fil
 // サーバーは CLI を import できないので、更新の記録の形はサーバー側にも書いてある。
 // CLI が書いた記録を、サーバーの読み方に通して、食い違いを見つける。
 
-const PATH = "/Users/example/.local/share/afk-factory/update.json";
+const PATH = "/Users/example/.local/share/afktory/update.json";
 const FROM = { tag: "v1.0.0", commit: "a".repeat(40) };
 const TO = { tag: null, commit: "b".repeat(40) };
 

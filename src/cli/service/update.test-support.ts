@@ -40,7 +40,7 @@ export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
 const NOTIFIER = notifierPaths(HOME);
 
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
-export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
+export const BACKUPS = `${HOME}/.local/share/afktory/backups`;
 
 /** サービスの操作の持ち主を書くファイル。 */
 export const LOCK = `${HOME}/Library/Logs/afktory/service.lock`;
@@ -49,7 +49,7 @@ export const LOCK = `${HOME}/Library/Logs/afktory/service.lock`;
 export const LOCK_DB = `${HOME}/Library/Logs/afktory/service.lock.db`;
 
 /** 偽のサービスが使う DB。 */
-export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
+export const DATABASE = `${HOME}/.local/share/afktory/afktory.db`;
 
 /** 偽の `origin` の URL。 */
 const ORIGIN = "git@github.com:example-owner/example-repo.git";

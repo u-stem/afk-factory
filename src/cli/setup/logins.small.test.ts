@@ -16,7 +16,7 @@ import {
 } from "@/cli/setup/logins";
 import type { Outcome } from "@/cli/setup/outcome";
 
-const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
+const LOGIN = `${HOME}/.local/share/afktory/claude`;
 const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 const LOGIN_FILE = `${LOGIN}/.claude.json`;
 

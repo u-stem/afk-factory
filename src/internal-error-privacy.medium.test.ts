@@ -60,7 +60,7 @@ function spawnServer(root: string, bunArgs: readonly string[]) {
         XDG_DATA_HOME: join(root, "xdg"),
         NODE_ENV: "production",
         PORT: "0",
-        DATABASE_PATH: join(root, "db", "afk-factory.db"),
+        DATABASE_PATH: join(root, "db", "afktory.db"),
         AFKTORY_DATA_DIR: join(root, "data"),
         AFKTORY_VERSION_OVERRIDE: `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`,
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
@@ -116,7 +116,7 @@ describe("the text of an exception on a real server", () => {
     await Promise.all([new Response(failing.stdout).text(), failing.exited]);
 
     // ふだんを決めるには1日の記録が要るので、記録の始まりを2日前にする。
-    const db = new Database(join(root, "db", "afk-factory.db"));
+    const db = new Database(join(root, "db", "afktory.db"));
     db.run(
       "UPDATE failure_recording SET since = since - 172800000 WHERE subject = 'internal_errors'",
     );
@@ -127,7 +127,7 @@ describe("the text of an exception on a real server", () => {
     const url = await listeningUrl(server);
     const port = new URL(url).port;
     const key = await Bun.file(
-      join(root, "xdg", "afk-factory", "access-keys", port),
+      join(root, "xdg", "afktory", "access-keys", port),
     ).text();
     const client = createClient(url, (input, init) => {
       const request = new Request(input, init);

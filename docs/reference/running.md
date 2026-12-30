@@ -41,7 +41,7 @@ bun start  # 本番モード
   - 例は、次のとおりです
 
     ```text
-    Another server already holds the database /Users/example/.local/share/afk-factory/afk-factory.db (pid 4242, port 23500, checkout /Users/example/repo, started 2026-12-18T01:02:03.000Z). Stop it first. This server did not start.
+    Another server already holds the database /Users/example/.local/share/afktory/afktory.db (pid 4242, port 23500, checkout /Users/example/repo, started 2026-12-18T01:02:03.000Z). Stop it first. This server did not start.
     ```
 
   - 終了コードは 75 です（一般の失敗は 1 です）

@@ -310,9 +310,9 @@ describe("locationsOf", () => {
         "/Users/example",
       ),
     ).toEqual({
-      database: "/Users/example/.local/share/afk-factory/afk-factory.db",
-      dataDir: "/Users/example/.local/share/afk-factory",
-      login: "/Users/example/.local/share/afk-factory/claude",
+      database: "/Users/example/.local/share/afktory/afktory.db",
+      dataDir: "/Users/example/.local/share/afktory",
+      login: "/Users/example/.local/share/afktory/claude",
       port: DEFAULT_PORT,
     });
   });
@@ -321,13 +321,13 @@ describe("locationsOf", () => {
     expect(
       locationsOf({ XDG_DATA_HOME: "/Users/example/x" }, "/r", "/Users/example")
         .dataDir,
-    ).toBe("/Users/example/x/afk-factory");
+    ).toBe("/Users/example/x/afktory");
   });
 
   test("ignores XDG_DATA_HOME when it is relative", () => {
     expect(
       locationsOf({ XDG_DATA_HOME: "x" }, "/r", "/Users/example").dataDir,
-    ).toBe("/Users/example/.local/share/afk-factory");
+    ).toBe("/Users/example/.local/share/afktory");
   });
 
   test("uses DATABASE_PATH and AFKTORY_DATA_DIR when they are set", () => {
@@ -340,7 +340,7 @@ describe("locationsOf", () => {
     ).toEqual({
       database: "/t/a.db",
       dataDir: "/t/d",
-      login: "/Users/example/.local/share/afk-factory/claude",
+      login: "/Users/example/.local/share/afktory/claude",
       port: DEFAULT_PORT,
     });
   });
