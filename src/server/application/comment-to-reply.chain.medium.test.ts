@@ -391,7 +391,7 @@ describe("comments on a pull request, from the receipt to the reply", () => {
     expect(
       world.fake.written.map(
         (body) =>
-          body.startsWith("<!-- afk-factory -->\n") &&
+          body.startsWith("<!-- afktory -->\n") &&
           body.endsWith("\n\n<sub>afktory による自動の返信です</sub>"),
       ),
     ).toEqual([true, true]);

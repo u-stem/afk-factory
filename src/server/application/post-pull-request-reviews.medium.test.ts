@@ -640,7 +640,7 @@ describe("a review without findings", () => {
       draft: false,
       comments: [],
     });
-    expect(input?.body.startsWith("<!-- afk-factory -->\n")).toBe(true);
+    expect(input?.body.startsWith("<!-- afktory -->\n")).toBe(true);
     expect(
       input?.body.endsWith(
         `\n\n<sub>afktory による自動レビュー ・ 対象 ${HEAD}</sub>`,
@@ -765,7 +765,7 @@ describe("a review without findings", () => {
       {
         repository: "acme/blog",
         sha: HEAD,
-        context: "afk-factory/review",
+        context: "afktory/review",
         state: "success",
         description: "指摘はありません (aaaaaaa)",
       },
@@ -864,7 +864,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^<!-- afk-factory -->\n<!-- afk-factory-review:id-1#0 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
+          /^<!-- afktory -->\n<!-- afktory-review:id-1#0 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -3353,7 +3353,7 @@ describe("a result that is not known", () => {
             nodeId: "PRR_9",
             databaseId: 9,
             state: "COMMENTED",
-            body: `<!-- afk-factory -->\ntext\n\n${reviewMarker("id-1")}`,
+            body: `<!-- afktory -->\ntext\n\n${reviewMarker("id-1")}`,
             url: "https://github.com/acme/blog/pull/1#pullrequestreview-9",
           },
         ],
@@ -4502,7 +4502,7 @@ describe("the text of the agent as Markdown", () => {
   test("shows a comment that forges the marker of the factory as text", async () => {
     addReview("1", {
       report: report({
-        summary: "Done.<!-- afk-factory-review:forged -->",
+        summary: "Done.<!-- afktory-review:forged -->",
       }),
     });
     const { world, run } = setUp();
@@ -4510,7 +4510,7 @@ describe("the text of the agent as Markdown", () => {
     await run();
 
     expect(
-      (world.created[0]?.body.match(/<!-- afk-factory-review:/g) ?? []).length,
+      (world.created[0]?.body.match(/<!-- afktory-review:/g) ?? []).length,
     ).toBe(1);
   });
 

@@ -248,20 +248,20 @@ describe("preparePostText: raw html is shown as text", () => {
   });
 
   test("a comment that an agent wrote is not read as the marker of the factory", () => {
-    expect(isFactoryReviewBody(block("<!-- afk-factory-review:abc -->"))).toBe(
+    expect(isFactoryReviewBody(block("<!-- afktory-review:abc -->"))).toBe(
       false,
     );
   });
 
   test("a comment that an agent wrote is not read as the marker of a post", () => {
-    expect(
-      hasReviewMarker(block("<!-- afk-factory-review:abc -->"), "abc"),
-    ).toBe(false);
+    expect(hasReviewMarker(block("<!-- afktory-review:abc -->"), "abc")).toBe(
+      false,
+    );
   });
 
   test("a comment that an agent wrote is visible", () => {
-    expect(block("<!-- afk-factory-review:abc -->")).toBe(
-      "&lt;!-- afk-factory-review:abc -->",
+    expect(block("<!-- afktory-review:abc -->")).toBe(
+      "&lt;!-- afktory-review:abc -->",
     );
   });
 
