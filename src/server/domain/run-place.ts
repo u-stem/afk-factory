@@ -1,0 +1,27 @@
+/**
+ * 実行のコマンドとエージェントを動かす場所。
+ *
+ * - `mac`: この Mac で、そのまま動かす
+ * - `sandbox`: `name` の VM の中で動かす。作業のフォルダは、Mac と同じ絶対パスで見える
+ *
+ * 省けない値として渡す。渡し忘れて、VM のはずの作業が Mac で動くことを、型で防ぐためである。
+ */
+export type RunPlace =
+  | { readonly kind: "mac" }
+  | { readonly kind: "sandbox"; readonly name: string };
+
+/** この Mac で動かす。 */
+export const ON_MAC: RunPlace = { kind: "mac" };
+
+/** VM の中から見た、この Mac の名前。VM の中の `127.0.0.1` は、VM 自身である。 */
+export const HOST_IN_SANDBOX = "host.docker.internal";
+
+/**
+ * このサーバーの入口の URL を、VM の中から届くものにする。
+ *
+ * @param url `http://127.0.0.1:<ポート>` で始まる URL。
+ * @returns 名前だけを `HOST_IN_SANDBOX` に替えた URL。
+ */
+export function urlFromSandbox(url: string): string {
+  return url.replace("//127.0.0.1:", `//${HOST_IN_SANDBOX}:`);
+}

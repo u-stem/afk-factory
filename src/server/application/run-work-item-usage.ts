@@ -10,6 +10,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { BUDGET_USED_UP_DETAIL_PREFIX } from "@/server/domain/run";
+import type { RunPlace } from "@/server/domain/run-place";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import { ownerOf } from "@/server/domain/stage-cap";
 
@@ -37,6 +38,8 @@ export function createRunUsage(
     readonly run: Run;
     readonly settings: FactorySettings;
     readonly worktree: string;
+    /** コマンドを動かす場所。 */
+    readonly place: RunPlace;
     readonly stop: RunStop;
   },
 ): RunUsage {
@@ -287,7 +290,7 @@ export function createRunUsage(
         command,
         timeoutMs,
         input.stop.signal,
-        options.env,
+        { place: input.place, env: options.env },
       );
       const elapsedMs = deps.clock.now().getTime() - startedAt;
       activeMs += elapsedMs;

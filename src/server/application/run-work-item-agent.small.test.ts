@@ -26,9 +26,11 @@ import type { RunImages } from "@/server/application/run-work-item-image-prompts
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
 import { launchPurposeOfRole } from "@/server/domain/run-session";
 
 const NOW = new Date("2026-12-14T00:00:00.000Z");
+const PLACE: RunPlace = { kind: "sandbox", name: "afk-1" };
 
 // 失敗した約束の理由を取り出す。成功したら、失敗として知らせる。
 async function caught(promise: Promise<unknown>): Promise<unknown> {
@@ -190,7 +192,13 @@ function scenario(
         runSessions,
         clock: { now: () => NOW },
       },
-      { run, settings, worktree: "/data/runs/run-1/worktree", stop },
+      {
+        run,
+        settings,
+        worktree: "/data/runs/run-1/worktree",
+        place: PLACE,
+        stop,
+      },
     );
     const sessions = createAgentSessions(
       {
@@ -214,6 +222,7 @@ function scenario(
         usage,
         settings,
         cwd: "/data/runs/run-1/worktree",
+        place: PLACE,
         extensions: {
           dir: "/data/runs/run-1/ext",
           expected: {
@@ -327,6 +336,34 @@ describe("createAgentSessions", () => {
     await world.open().secondarySession("pre_review").read("review", "review");
 
     expect(world.requests[0]?.audience).toBe("read");
+  });
+
+  // VM のはずの作業が、黙って Mac で動くと、閉じ込めたことにならないため。
+  test("runs every launch of the main session where the run works", async () => {
+    const world = scenario([MAIN, ANSWER, ANSWER]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+    await cappedSession({ budgetUsd: 1, timeMs: MS_PER_MINUTE }).work(
+      "fix",
+      "build",
+      "fixing_findings",
+    );
+
+    await session.answer("write the pull request text", "{}", "text");
+
+    expect(world.requests.map(({ place }) => place)).toEqual([
+      PLACE,
+      PLACE,
+      PLACE,
+    ]);
+  });
+
+  test("runs a secondary session on the Mac", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").read("review", "review");
+
+    expect(world.requests[0]?.place).toEqual(ON_MAC);
   });
 
   test("starts a secondary session without the main session", async () => {

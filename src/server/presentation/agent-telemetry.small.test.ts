@@ -724,6 +724,17 @@ describe("the token", () => {
 });
 
 describe("the request check", () => {
+  test("takes the records of an agent in a sandbox", async () => {
+    const { record } = fakeRecord();
+
+    const response = await post(createAgentTelemetry(record), "{}", {
+      ...HEADERS,
+      Host: "host.docker.internal:23500",
+    });
+
+    expect(response.status).not.toBe(403);
+  });
+
   test("answers 403 for a Host that is not the loopback", async () => {
     const { record } = fakeRecord();
 

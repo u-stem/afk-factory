@@ -24,6 +24,7 @@ import {
   launchChoiceOf,
   type LaunchPurpose,
 } from "@/server/domain/launch-purpose";
+import { ON_MAC } from "@/server/domain/run-place";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 
 /** 道具を渡さない判断の起動が使う、保存先とポート。 */
@@ -275,6 +276,7 @@ async function judge<Answer>(
     const choice = launchChoiceOf(deps.settings.get(), spec.purpose);
     const request: AgentRequest = {
       cwd: space.dir,
+      place: ON_MAC,
       prompt: spec.prompt(),
       extensionDir: extensions.dir,
       audience: "read",

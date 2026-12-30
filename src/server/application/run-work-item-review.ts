@@ -67,6 +67,7 @@ import {
 import { isSameRepository } from "@/server/domain/repository-identity";
 import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind } from "@/server/domain/run";
+import { ON_MAC } from "@/server/domain/run-place";
 
 // 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const TRIAGE_UNREADABLE_REASON =
@@ -242,6 +243,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     run,
     settings: flow.settings,
     worktree,
+    place: ON_MAC,
     stop,
   });
   return {

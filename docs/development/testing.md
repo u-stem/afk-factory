@@ -555,6 +555,8 @@ NODE_ENV=production PORT=23999 \
 
 - 流すのは、次のときである
   - VM の部品（`src/server/infrastructure/sandbox/`）を変えたとき
+  - VM の中でコマンドを流す部品を、VM の経路で変えたとき
+    - `src/server/infrastructure/shell-command-runner.ts` である
   - `sbx` の版を上げたとき
 - CI と `bun run test:parallel` では流さない
   - 利用者の Docker のログインと、仮想化と、外のネットワークを使うためである

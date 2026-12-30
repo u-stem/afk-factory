@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { HOST_IN_SANDBOX } from "@/server/domain/run-place";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import {
@@ -17,6 +18,7 @@ import {
   sandboxExecArgv,
 } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // `sbx` は、つながらない VM を30秒で止める。それより長く待つ。
 const IDLE_MS = 40_000;
@@ -45,23 +47,33 @@ const answering = () =>
   Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () => new Response("ok"),
+    fetch: (request) => new Response(request.headers.get("Host")),
   });
 const open = answering();
 const closed = answering();
 
 // VM の中でシェルのコマンドを流し、終了コードと出力を返す。流せなければ、理由の文字列を返す。
 async function inside(script: string, signal?: AbortSignal) {
-  const argv = sandboxExecArgv(
-    { command: command ?? "", name, cwd: work, envFile: null },
-    ["/bin/sh", "-c", script],
-  );
+  const argv = sandboxExecArgv({ command: command ?? "", name, cwd: work }, [
+    "/bin/sh",
+    "-c",
+    script,
+  ]);
   return runCommandResult(argv, {
     cwd: folder,
     env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" },
     timeoutMs: COMMAND_TIMEOUT_MS,
     registry,
     signal,
+  });
+}
+
+// 引数に `script` を持つ `sbx` を、落ちたように止める。
+async function killClientOf(script: string): Promise<void> {
+  await runCommandResult(["/usr/bin/pkill", "-KILL", "-f", `sbx .*${script}`], {
+    cwd: folder,
+    env: {},
+    timeoutMs: COMMAND_TIMEOUT_MS,
   });
 }
 
@@ -103,7 +115,7 @@ async function check(
 
 // 閉じているはずの先に、どれも届かないか。
 async function checkClosed(when: string): Promise<void> {
-  const host = "http://host.docker.internal";
+  const host = `http://${HOST_IN_SANDBOX}`;
   const places = [
     ["another port of the Mac", `${host}:${closed.port}/`],
     ["the web port of the Mac", `${host}/`],
@@ -171,7 +183,7 @@ async function checkAll(): Promise<void> {
       ) >= 35,
     true,
   );
-  const host = "http://host.docker.internal";
+  const host = `http://${HOST_IN_SANDBOX}`;
   await check(
     "reaches the web",
     () => statusOf("https://www.iana.org/"),
@@ -195,6 +207,67 @@ async function checkAll(): Promise<void> {
       await outputOf("docker ps --format '{{.Names}}'"),
     ],
     [true, "kept"],
+  );
+
+  const commands = createShellCommandRunner({
+    env: {},
+    registry,
+    sandbox: {
+      command: command ?? "",
+      env: process.env,
+      log: console.log,
+      commandEnv: { GH_TOKEN: "", GREETING: "a=b c" },
+    },
+  });
+  const runCommand = (script: string, timeoutMs = COMMAND_TIMEOUT_MS) =>
+    commands.run(work, script, timeoutMs, new AbortController().signal, {
+      place: { kind: "sandbox", name },
+    });
+  await check(
+    "runs a command of the repository with its environment",
+    () => runCommand('pwd; echo "[$GH_TOKEN] $GREETING"; exit 3'),
+    { ok: false, output: `${work}\n[] a=b c\n` },
+  );
+  await check(
+    "brings a call to the factory with a Host that it accepts",
+    async () => {
+      const url = `http://${HOST_IN_SANDBOX}:${open.port}/`;
+      const { output } = await runCommand(`curl -s ${url}`);
+      return [`localhost:${open.port}`, new URL(url).host].includes(output);
+    },
+    true,
+  );
+  await check(
+    "stops a command that takes too long, but not the containers",
+    async () => {
+      const { timedOut } = await runCommand("sleep 987", 2000);
+      return [
+        timedOut,
+        await outputOf("pgrep -xa sleep | grep -c 987"),
+        await outputOf("docker ps --format '{{.Names}}'"),
+      ];
+    },
+    [true, "0", "kept"],
+  );
+
+  await check(
+    "stops a command when only its client dies",
+    async () => {
+      const running = runCommand("echo started; sleep 986");
+      await Bun.sleep(2000);
+      await killClientOf("sleep 986");
+      const { output } = await running;
+      return [output, await outputOf("pgrep -xa sleep | grep -c 986")];
+    },
+    ["started\nthe sandbox could not finish the command", "0"],
+  );
+  await check(
+    "stops what a command started as the administrator",
+    async () => {
+      await runCommand("sudo -n sleep 985", 2000);
+      return outputOf("pgrep -xa sleep | grep -c 985");
+    },
+    "0",
   );
 
   const checking = inside("sleep 600");

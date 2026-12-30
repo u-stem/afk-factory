@@ -1,7 +1,18 @@
+import { tmpdir } from "node:os";
+
 import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { RunPlace } from "@/server/domain/run-place";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import {
+  type CommandResult,
+  runCommandResult,
+} from "@/server/infrastructure/process/spawn-command";
+import {
+  enterSandbox,
+  type SandboxEntry,
+  type SandboxProblem,
+} from "@/server/infrastructure/sandbox/sandbox-process";
 
 // 結果に残す出力の長さ(文字数)。エージェントに渡すときと記録に残すときに、長すぎないようにする。
 // 失敗の理由は出力の終わりに出ることが多いので、末尾を残す。
@@ -11,36 +22,96 @@ const OUTPUT_LIMIT = 8000;
  * `sh -c` でコマンドを流す `CommandRunner` を作る。
  *
  * 出力は、標準出力の後に標準エラーをつなげる。2つの順は混ざらない。
- * コマンドは、サーバーより低い優先度で流す(`lowPriorityArgv`)。
+ * Mac で動かすコマンドは、サーバーより低い優先度で流す(`lowPriorityArgv`)。VM の中では、VM に割り当てた CPU の数が抑える。
  *
  * @param options `env` は子に渡す環境変数。流すときに足す分(`run` の `env`)のほかは、これがすべてである。エージェントと同じ環境を渡す。
  *   `registry` があれば、流している間のコマンドを登録し、`stopAll` で止められるようにする。
+ *   `sandbox` は、VM の中へ入る口。その `commandEnv` は、VM の中で足す環境変数である。省くと、VM を使えない。
  * @returns コマンドの ports。
  */
 export function createShellCommandRunner(options: {
   readonly env: Readonly<Record<string, string>>;
   readonly registry?: ProcessRegistry;
+  readonly sandbox?:
+    | (SandboxEntry & { readonly commandEnv: Readonly<Record<string, string>> })
+    | undefined;
 }): CommandRunner {
+  type Limits = { readonly timeoutMs: number; readonly signal: AbortSignal };
+
+  function start(
+    cwd: string,
+    argv: readonly string[],
+    env: Readonly<Record<string, string>>,
+    limits: Limits & { readonly stdin?: string },
+  ): Promise<CommandResult> {
+    const { registry } = options;
+    return runCommandResult(argv, { cwd, env, registry, ...limits });
+  }
+
+  async function runInSandbox(
+    name: string,
+    cwd: string,
+    argv: readonly string[],
+    env: Readonly<Record<string, string>>,
+    limits: Limits,
+  ): Promise<CommandResult | SandboxProblem> {
+    const { sandbox, registry } = options;
+    const target = { name, cwd, env: { ...sandbox?.commandEnv, ...env } };
+    const inside = enterSandbox(sandbox, target, argv);
+    if ("problem" in inside) return inside;
+    // サーバーが終わるときは、下の待ちの先へ進めない。中を止めるコマンドだけは、`stopAll` の中で起動しておく。
+    const untrack = registry?.trackWait(() => void inside.close());
+    try {
+      const { stdin } = inside;
+      const result = await start(tmpdir(), inside.argv, inside.env, {
+        ...limits,
+        stdin,
+      });
+      const ended = await inside.close();
+      if (typeof result === "string" || result.exitCode === 0 || ended) {
+        return result;
+      }
+      // 長い出力は末尾だけを残すので、理由を後ろに置く。
+      const output = `${result.stdout}${result.stderr}`.trimEnd();
+      return {
+        problem: `${output}\nthe sandbox could not finish the command`,
+      };
+    } finally {
+      await inside.close();
+      untrack?.();
+    }
+  }
+
+  function runAt(
+    place: RunPlace,
+    cwd: string,
+    command: string,
+    env: Readonly<Record<string, string>>,
+    limits: Limits,
+  ): Promise<CommandResult | SandboxProblem> {
+    const argv = ["/bin/sh", "-c", command];
+    return place.kind === "sandbox"
+      ? runInSandbox(place.name, cwd, argv, env, limits)
+      : start(cwd, lowPriorityArgv(argv), { ...options.env, ...env }, limits);
+  }
+
   return {
-    async run(cwd, command, timeoutMs, signal, env = {}) {
-      const outcome = await runCommandResult(
-        lowPriorityArgv(["/bin/sh", "-c", command]),
-        {
-          cwd,
-          env: { ...options.env, ...env },
-          timeoutMs,
-          registry: options.registry,
-          signal,
-        },
-      );
-      if (typeof outcome === "string") {
+    async run(cwd, command, timeoutMs, signal, { place, env = {} }) {
+      const limits = { timeoutMs, signal };
+      const outcome = await runAt(place, cwd, command, env, limits);
+      if (outcome === "not_started") {
+        return { ok: false, output: "command could not start" };
+      }
+      if (outcome === "stopped") {
         if (signal.aborted) return { ok: false, output: "command was stopped" };
         return {
           ok: false,
           output: `command did not finish within ${timeoutMs} ms`,
-          // 起動できなかったときは、時間切れではない。
-          ...(outcome === "stopped" ? { timedOut: true } : {}),
+          timedOut: true,
         };
+      }
+      if ("problem" in outcome) {
+        return { ok: false, output: outcome.problem.slice(-OUTPUT_LIMIT) };
       }
       return {
         ok: outcome.exitCode === 0,

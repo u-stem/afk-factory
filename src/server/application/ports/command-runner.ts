@@ -1,3 +1,5 @@
+import type { RunPlace } from "@/server/domain/run-place";
+
 /** コマンドを流した結果。 */
 type CommandResult = {
   /** 0 で終わったか。時間切れは失敗とする。 */
@@ -19,7 +21,8 @@ export interface CommandRunner {
    * @param command シェルに渡すコマンドの文字列。
    * @param timeoutMs 諦めるまでのミリ秒。
    * @param signal 止める合図。合図が出たら、コマンドをプロセスグループごと止め、失敗として返す。
-   * @param env 足す環境変数。同じ名前は、上書きする。省くと、足さない。
+   * @param options `place` は動かす場所。VM が使えないときも、Mac では動かさず、失敗として返す。
+   *   `env` は足す環境変数。同じ名前は、上書きする。省くと、足さない。
    * @returns 成功したかと、出力の末尾と、時間切れか。
    */
   run(
@@ -27,6 +30,9 @@ export interface CommandRunner {
     command: string,
     timeoutMs: number,
     signal: AbortSignal,
-    env?: Readonly<Record<string, string>>,
+    options: {
+      readonly place: RunPlace;
+      readonly env?: Readonly<Record<string, string>> | undefined;
+    },
   ): Promise<CommandResult>;
 }

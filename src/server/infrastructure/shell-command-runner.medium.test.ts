@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { ON_MAC } from "@/server/domain/run-place";
+import {
+  createProcessRegistry,
+  type ProcessRegistry,
+} from "@/server/infrastructure/process/process-registry";
+import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -28,17 +39,51 @@ function runShell(
 ) {
   return createShellCommandRunner({
     env: { PATH: process.env.PATH ?? "", ...env },
-  }).run(folder, command, timeoutMs, new AbortController().signal);
+  }).run(folder, command, timeoutMs, new AbortController().signal, {
+    place: ON_MAC,
+  });
+}
+
+// VM の代わりに、偽の sbx が、この Mac で動かす。
+function runInSandbox(
+  command: string,
+  options: {
+    timeoutMs?: number;
+    env?: Record<string, string>;
+    registry?: ProcessRegistry;
+  } = {},
+) {
+  return createShellCommandRunner({
+    env: { ON_MAC: "1" },
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
+    sandbox: {
+      command: placeFakeSbx(folder, "afk-1"),
+      env: {},
+      log: () => {},
+      commandEnv: { IN_SANDBOX: "1" },
+    },
+  }).run(
+    folder,
+    command,
+    options.timeoutMs ?? TIMEOUT_MS,
+    new AbortController().signal,
+    { place: { kind: "sandbox", name: "afk-1" }, env: options.env ?? {} },
+  );
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // 番号のプロセスが、少しの間に消えるか。止める合図を送ってから、消えるまでに間がある。
 async function isGone(pid: number): Promise<boolean> {
   for (let tries = 0; tries < 200; tries += 1) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return true;
-    }
+    if (!isAlive(pid)) return true;
     await Bun.sleep(10);
   }
   return false;
@@ -115,21 +160,22 @@ describe("createShellCommandRunner", () => {
       `printf '%s|%s' "$BASE" "$EXTRA"`,
       TIMEOUT_MS,
       new AbortController().signal,
-      { EXTRA: "2" },
+      { place: ON_MAC, env: { EXTRA: "2" } },
     );
 
     expect(result.output).toBe("1|2");
   });
 
-  test("does not call a command that could not start timed out", async () => {
+  test("tells a command that could not start from a slow one", async () => {
     const result = await createShellCommandRunner({ env: {} }).run(
       join(folder, "missing"),
       "true",
       TIMEOUT_MS,
       new AbortController().signal,
+      { place: ON_MAC },
     );
 
-    expect([result.ok, result.timedOut]).toEqual([false, undefined]);
+    expect(result).toEqual({ ok: false, output: "command could not start" });
   });
 
   test.each([
@@ -146,6 +192,7 @@ describe("createShellCommandRunner", () => {
       // 時間切れでも子は消える。合図で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
       aborts ? 60_000 : SHORT_TIMEOUT_MS,
       controller.signal,
+      { place: ON_MAC },
     );
     // 子の番号が書かれるまで待ってから、止める。
     let pid = Number.NaN;
@@ -173,6 +220,7 @@ describe("createShellCommandRunner", () => {
       "exec sleep 5",
       10_000,
       new AbortController().signal,
+      { place: ON_MAC },
     );
     registry.stopAll();
 
@@ -183,10 +231,117 @@ describe("createShellCommandRunner", () => {
     const controller = new AbortController();
     const pending = createShellCommandRunner({
       env: { PATH: process.env.PATH ?? "" },
-    }).run(folder, "exec sleep 5", 10_000, controller.signal);
+    }).run(folder, "exec sleep 5", 10_000, controller.signal, {
+      place: ON_MAC,
+    });
 
     controller.abort();
 
     expect(await pending).toEqual({ ok: false, output: "command was stopped" });
+  });
+});
+
+describe("createShellCommandRunner in a sandbox", () => {
+  test("runs the command in the sandbox of the run", async () => {
+    await runInSandbox("true");
+
+    expect(readFileSync(join(folder, "sbx-calls"), "utf8")).toContain(
+      " afk-1 ",
+    );
+  });
+
+  test("reports the output and the failure of the command", async () => {
+    expect(await runInSandbox("echo broken; exit 2")).toEqual({
+      ok: false,
+      output: "broken\n",
+    });
+  });
+
+  test("gives the command the environment for sandboxes only", async () => {
+    const command = `printf '%s|%s' "$IN_SANDBOX" "\${ON_MAC-unset}"`;
+
+    expect((await runInSandbox(command)).output).toBe("1|unset");
+  });
+
+  test("adds the environment of the call", async () => {
+    const result = await runInSandbox('echo "$EXTRA"', {
+      env: { EXTRA: "one" },
+    });
+
+    expect(result.output).toBe("one\n");
+  });
+
+  test("stops the command inside when the time is up", async () => {
+    const pidFile = join(folder, "inside");
+
+    await runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, {
+      timeoutMs: SHORT_TIMEOUT_MS,
+    });
+
+    expect(await isGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
+  });
+
+  // `sbx` だけが落ちると、中のコマンドは動き続ける。
+  test("stops the command inside when sbx dies", async () => {
+    const pidFile = join(folder, "inside");
+    const running = runInSandbox(
+      `echo started; echo $$ > "${pidFile}"; exec sleep 60 >/dev/null 2>&1`,
+    );
+    while (!existsSync(pidFile)) await Bun.sleep(5);
+
+    const group = Number(readFileSync(join(folder, "sbx-group"), "utf8"));
+    process.kill(-group, "SIGKILL");
+    const result = await running;
+
+    expect([
+      await isGone(Number(readFileSync(pidFile, "utf8"))),
+      result,
+    ]).toEqual([
+      true,
+      {
+        ok: false,
+        output: "started\nthe sandbox could not finish the command",
+      },
+    ]);
+  });
+
+  // サーバーは、止めると決めたら、待たずに終わる。待ちの先で止めるのでは、間に合わない。
+  test("stops the command inside without waiting when the server ends", async () => {
+    const pidFile = join(folder, "inside");
+    const registry = createProcessRegistry();
+    const running = runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, {
+      registry,
+    });
+    while (!existsSync(pidFile)) await Bun.sleep(5);
+    const pid = Number(readFileSync(pidFile, "utf8"));
+
+    registry.stopAll();
+    // 待ちの先へ進ませないよう、`await` を使わずに見る。
+    let gone = false;
+    for (let tries = 0; tries < 500 && !gone; tries += 1) {
+      Bun.sleepSync(10);
+      gone = !isAlive(pid);
+    }
+
+    expect(gone).toBe(true);
+    await running;
+  });
+
+  // 黙って Mac で動かすと、閉じ込めたはずの作業が、外で動くため。
+  test("runs nothing when the sandboxes cannot be used", async () => {
+    const result = await createShellCommandRunner({
+      env: { PATH: "/usr/bin:/bin" },
+    }).run(
+      folder,
+      `touch "${folder}/ran"`,
+      TIMEOUT_MS,
+      new AbortController().signal,
+      { place: { kind: "sandbox", name: "afk-1" } },
+    );
+
+    expect([result.output, existsSync(join(folder, "ran"))]).toEqual([
+      "the sandbox is not available: sbx is not installed",
+      false,
+    ]);
   });
 });

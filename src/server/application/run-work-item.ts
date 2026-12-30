@@ -146,6 +146,7 @@ import {
   rangeBaseOf,
   workTreeOwnerId,
 } from "@/server/domain/run";
+import { ON_MAC } from "@/server/domain/run-place";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import {
   limitStopOfFailure,
@@ -315,6 +316,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
+    place: ON_MAC,
     stop,
   });
   for (const command of config?.setup ?? []) {
@@ -412,6 +414,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
+    place: ON_MAC,
     stop,
   });
   return openSession(flow, {
@@ -775,6 +778,7 @@ async function openSession(
       // モデルと effort は、上限と同じく、実行が始まったとき、または再開したときの設定で選ぶ。
       settings: flow.settings,
       cwd: prepared.worktree,
+      place: ON_MAC,
       extensions,
       // 読むだけのレビューの主のセッションは、読む道具と GitHub だけを持つ。ほかの主のセッションは、作業の道具を持つ。
       audience: prepared.review?.mode === "read_only" ? "github" : "work",
