@@ -881,7 +881,7 @@
   - 足した後は、設定が変わっても動かさない
     - コミットに付けた署名と、検証が求める署名を、食い違わせないため
   - NULL は、この列を足す前に始めた実行である
-    - domain の `COMMIT_TRAILER` を使ったものとして読む（`commitSignatureOf`）
+    - domain の `UNRECORDED_COMMIT_TRAILER` を使ったものとして読む（`commitSignatureOf`）
   - 使い方は、[agent.md](../factory/agent.md) の「コミット」にある
 - `recording` は、着手のときに、タスクの値（`work_items.recording`）から写す
   - 足した後は、タスクの値が変わっても動かさない
