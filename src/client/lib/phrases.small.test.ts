@@ -94,6 +94,12 @@ describe("splitKeptTogether", () => {
       [kept("(セ"), loose("ール後の")],
     ],
     [
+      "an opening angle bracket and the letter after it",
+      "名前 <アドレス>",
+      [loose("名"), kept("前 <ア"), loose("ドレス>")],
+    ],
+    ["a less-than sign with spaces", "a < b", [loose("a < b")]],
+    [
       "a closing bracket and the full stop after a Japanese letter",
       "勧める)。",
       [loose("勧め"), kept("る)。")],
