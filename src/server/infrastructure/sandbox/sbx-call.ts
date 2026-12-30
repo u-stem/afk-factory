@@ -23,7 +23,7 @@ export type SbxOptions = {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** あれば、動いている `sbx` を登録し、`stopAll` で止められるようにする。 */
   readonly registry?: ProcessRegistry | undefined;
-  /** 1つのコマンドを待つ時間の上限(ミリ秒)。テストが縮める。 */
+  /** 1つのコマンドを待つ時間の上限(ミリ秒)。省くと、コマンドごとの上限を使う。画面の読み出しとテストが縮める。 */
   readonly timeoutMs?: number;
 };
 
