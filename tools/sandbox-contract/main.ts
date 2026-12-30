@@ -350,8 +350,16 @@ async function checkAll(): Promise<void> {
     async () => {
       // `kept` は、前の項目が動かしたままにしたコンテナである。
       await inside("docker run --name ended alpine false");
+      // ヘルスチェックが通らないものと、まだ1度も流れていないもの。
+      await inside(
+        "docker run -d --name ill --health-cmd false --health-interval 1s --health-retries 1 alpine sleep 600",
+      );
+      await inside(
+        "docker run -d --name rising --health-cmd true --health-interval 10m alpine sleep 600",
+      );
+      await Bun.sleep(4000);
       const read = await usage.read(name);
-      await inside("docker rm ended");
+      await inside("docker rm --force ended ill rising");
       return [
         (read?.memory?.total ?? 0) > 1024 ** 3,
         read?.containers?.map((one) => [
@@ -365,7 +373,9 @@ async function checkAll(): Promise<void> {
       true,
       [
         ["ended", "failed", false],
+        ["ill", "unhealthy", true],
         ["kept", "running", true],
+        ["rising", "starting", true],
       ],
     ],
   );
