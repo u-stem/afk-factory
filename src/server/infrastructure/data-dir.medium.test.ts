@@ -22,6 +22,7 @@ function dirsUnder(root: string) {
     scratch: join(root, "scratch"),
     login: join(root, "claude"),
     children: join(root, "children"),
+    cache: join(root, "cache"),
     emptyGhConfig: join(root, "gh-empty"),
   };
 }
@@ -32,7 +33,7 @@ function permissionsOf(path: string): number {
 }
 
 describe("ensureFactoryDirs", () => {
-  test.each(["repos", "runs", "scratch", "children", "gh-empty"])(
+  test.each(["repos", "runs", "scratch", "children", "cache", "gh-empty"])(
     "creates the %s folder for its owner only",
     (name) => {
       ensureFactoryDirs(dirsUnder(join(base, "nested", "data")));
@@ -41,7 +42,7 @@ describe("ensureFactoryDirs", () => {
     },
   );
 
-  test.each(["repos", "runs", "scratch", "children", "gh-empty"])(
+  test.each(["repos", "runs", "scratch", "children", "cache", "gh-empty"])(
     "tightens the permissions of an existing %s folder",
     (name) => {
       for (const folder of [

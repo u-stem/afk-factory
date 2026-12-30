@@ -6,6 +6,7 @@ import {
   holdsWorkflowChanges,
   isCheckName,
   isNoOpCheck,
+  needsConfinement,
   needsDocker,
   WORKFLOW_CHANGES,
 } from "@/server/domain/config-rules";
@@ -289,6 +290,18 @@ describe("holdsWorkflowChanges", () => {
 
   test("holds when there is no config, as in a setup item", () => {
     expect(holdsWorkflowChanges(null)).toBe(true);
+  });
+});
+
+describe("needsConfinement", () => {
+  test.each([
+    [{ requires: ["confinement"] as const }, true],
+    [{ requires: ["docker"] as const }, false],
+    [{ requires: ["confinement", "docker"] as const }, false],
+    [{}, false],
+    [null, false],
+  ])("answers for %j", (config, expected) => {
+    expect(needsConfinement(config)).toBe(expected);
   });
 });
 

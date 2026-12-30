@@ -2,12 +2,30 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { BackClosesSlot } from "@/client/components/back-closes-slot";
 import { cn } from "@/client/lib/utils";
 
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  // スマホの「戻る」で閉じられるよう、使う側が持たないときは、開いているかをここで持つ。
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = props.open ?? ownOpen;
+  const onOpenChange = (next: boolean) => {
+    setOwnOpen(next);
+    props.onOpenChange?.(next);
+  };
+  return (
+    <>
+      <BackClosesSlot open={open} onClose={() => onOpenChange(false)} />
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        {...props}
+        open={open}
+        onOpenChange={onOpenChange}
+      />
+    </>
+  );
 }
 
 function DropdownMenuPortal({

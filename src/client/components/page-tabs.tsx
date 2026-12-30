@@ -2,6 +2,8 @@ import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 
+import { useTabSwipe } from "@/client/components/tab-swipe";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -40,6 +42,45 @@ export function PageTabs({
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
   const layoutGroupId = useId();
   const list = useRef<HTMLUListElement>(null);
+  const underline = useRef<HTMLSpanElement>(null);
+  // スマホの幅では、タブを移っても履歴を足さない。端からのスワイプ1回で、ページを開く前の画面へ戻れるようにするため。
+  const onPhone = usePhoneWidth();
+  useTabSwipe({
+    current,
+    count: tabs.length,
+    go: async (index) => {
+      const tab = tabs[index];
+      if (tab === undefined) return;
+      // 指で払って着いたタブには、フォーカスの輪を出さない。タブを押したときと同じにするため。
+      // 次にキーを押したら、また出す。
+      list.current?.setAttribute("data-swiped", "");
+      window.addEventListener(
+        "keydown",
+        () => list.current?.removeAttribute("data-swiped"),
+        { once: true },
+      );
+      await router.navigate({ ...tab.link, replace: onPhone });
+    },
+    // 払っている間、下線も、向かっているタブへ、指と同じ割合だけ寄せる。
+    onProgress: (next, ratio) => {
+      const row = list.current;
+      const line = underline.current;
+      const from = row?.children[current];
+      const to = next === undefined ? undefined : row?.children[next];
+      if (line === null) return;
+      if (!(from instanceof HTMLElement) || !(to instanceof HTMLElement)) {
+        line.style.removeProperty("left");
+        line.style.removeProperty("right");
+        return;
+      }
+      const left = (to.offsetLeft - from.offsetLeft) * ratio;
+      const right =
+        (to.offsetLeft + to.offsetWidth - from.offsetLeft - from.offsetWidth) *
+        ratio;
+      line.style.left = `${left}px`;
+      line.style.right = `${-right}px`;
+    },
+  });
   // 横へ流れているとき、選ばれているタブを見える所に置く。
   // `scrollIntoView` は使わない。タブの並びが画面の外にあると、ページも縦に動かすため。
   useEffect(() => {
@@ -81,6 +122,7 @@ export function PageTabs({
               <li key={index}>
                 <Link
                   {...tab.link}
+                  replace={onPhone}
                   // 既定の前方一致では、子のタブを開いているときに最初のタブも選ばれた扱いになるため、完全一致にする。
                   // 作業ログの回(`?run=`)が URL にあっても選ばれた扱いにするため、検索の部分は比べない。
                   activeOptions={{ exact: true, includeSearch: false }}
@@ -95,18 +137,23 @@ export function PageTabs({
                   )}
                 >
                   {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
-                  <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
+                  <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset in-data-[swiped]:ring-0!">
                     {tab.label}
                   </span>
                   {selected && (
-                    <m.span
-                      layoutId="page-tab-underline"
+                    <span
+                      ref={underline}
                       aria-hidden="true"
-                      transition={SELECTION_SLIDE}
-                      // 角の丸みは style に書く。className の値は、下線の伸び縮みで歪む。
-                      style={{ borderRadius: 1 }}
-                      className="pointer-events-none absolute inset-x-3 bottom-0 h-0.5 bg-foreground"
-                    />
+                      className="pointer-events-none absolute inset-x-0 bottom-0"
+                    >
+                      <m.span
+                        layoutId="page-tab-underline"
+                        transition={SELECTION_SLIDE}
+                        // 角の丸みは style に書く。className の値は、下線の伸び縮みで歪む。
+                        style={{ borderRadius: 1 }}
+                        className="absolute inset-x-3 bottom-0 h-0.5 bg-foreground"
+                      />
+                    </span>
                   )}
                 </Link>
               </li>

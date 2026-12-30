@@ -20,8 +20,8 @@ import {
   REVIEW_COPIES_LINE,
   REVIEW_GENERAL_LINE,
   REVIEW_NO_TASTE_SENTENCE,
-  REVIEW_OUTSIDE_FAILURES_LINE,
   REVIEW_REMEMBER_LINE,
+  REVIEW_SAME_KIND_LINE,
   REVIEW_SCOPE_LINE,
   REVIEW_TAMPERING_LINE,
   reviewReportFieldLines,
@@ -121,7 +121,7 @@ function survivorsText(tag: string, omitted: number): string {
  * 変えた行に、テストが見つけなかった変異(`survivors`)があるときは、区切りに入れて、1件1行の JSON で渡す。
  * コードは、リポジトリのコマンドが書いた報告と、リポジトリの中身なので、データとして区切りに入れる。
  *
- * 当てはまる観点が増えたときは、いくつもの読み手に分けて頼む。足した読み手(`extra`)には、自分の立場だけを読ませ、条件ごとの確かめと、どの立場でも見る点は、いつもの読み手に任せる。
+ * 当てはまる観点が増えたときは、いくつもの読み手に分けて頼む。足した読み手(`extra`)には、自分の立場だけを読ませ、条件ごとの確かめと、どの立場でも見る点は、いつもの読み手に任せる。指摘の絞り方と、漏れの試し方の行は、どの読み手にも渡す。
  *
  * @param input `item` はタスク。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は、どれも省く。`basis` は、要件の残りの欄と設計。省くと、どれもない。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けたサブタスクのうち、最後に着いたサブタスクに渡す、ほかのサブタスクの変更。最後に着いたサブタスクでなければ省くか、null にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
@@ -267,7 +267,7 @@ function usualReader(nonce: string, input: ReaderInput): ReaderText {
       REVIEW_GENERAL_LINE,
       REVIEW_TAMPERING_LINE,
       REVIEW_COPIES_LINE,
-      REVIEW_OUTSIDE_FAILURES_LINE,
+      REVIEW_SAME_KIND_LINE,
     ],
   };
 }
@@ -293,7 +293,11 @@ function extraReader(
             `- 人が承認した受け入れ条件と守る条件が、${tags.join(" と ")} の区切りの中にあります。条件ごとに満たしているかは、別のエージェントが確かめます。`,
           ]),
     ],
-    everyStance: [REVIEW_SCOPE_LINE, `- ${REVIEW_NO_TASTE_SENTENCE}`],
+    everyStance: [
+      REVIEW_SCOPE_LINE,
+      `- ${REVIEW_NO_TASTE_SENTENCE}`,
+      REVIEW_SAME_KIND_LINE,
+    ],
   };
 }
 
