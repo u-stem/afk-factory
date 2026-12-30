@@ -19,6 +19,38 @@ import {
   type StartState,
 } from "@/server/application/start-state";
 import { waitsForStartAfter } from "@/server/domain/start-after";
+import type { StartBlockReason } from "@/server/domain/start-blocker";
+
+/**
+ * 着手の印の付いた着手待ちのタスクが、この Mac の前で誰かが何かをしなくても進むか。印の理由が増えると、型の検査が落ちる。
+ *
+ * - `ci_running`: 人が何もしなくても解ける
+ * - `predecessor_unmerged`: 人が別の場所から、前のサブタスクの PR をマージすると解ける
+ * - `setup_in_progress`: 先の初期設定の PR がマージされると、後の初期設定は要らなくなり、着手しないので、進むとみなさない
+ * - 重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`): 相手の実行が動いている間は、`working` で防ぐので、進むとみなさない
+ */
+const PROCEEDS_BY_ITSELF = {
+  missing_config: false,
+  invalid_config: false,
+  config_present: false,
+  setup_in_progress: false,
+  extension_denied: false,
+  extension_unavailable: false,
+  extension_invalid: false,
+  investigation_backlog: false,
+  predecessor_unmerged: true,
+  ci_running: true,
+  repository_busy: false,
+  pull_request_busy: false,
+  docker_busy: false,
+  docker_not_ready: false,
+  docker_login_missing: false,
+  docker_github_login: false,
+  not_found: false,
+  owner_outside: false,
+  no_push: false,
+  archived: false,
+} as const satisfies Record<StartBlockReason, boolean>;
 
 /**
  * スリープを防ぐ理由を決める。
@@ -74,15 +106,12 @@ export function createKeepAwake(deps: {
   readonly clock: Clock;
 }): () => void {
   // 着手待ちのタスクが、着手の印に止められずに、この Mac の前で誰かが何かをしなくても進むか。
-  // CI の待ちは人が何もしなくても解け、前のサブタスクのマージの待ちは人が別の場所から PR をマージすると解けるので、進むとみなす。
   // 待ちの印は、確かめの印を隠す(`StartBlocks.reasonOf`)。待ちが解けても確かめの印で止まるタスクは、進まない。
-  // 初期設定の待ち(`setup_in_progress`)は、進むとみなさない。先の初期設定の PR がマージされると、後の初期設定は要らなくなり、着手しないため。
   function proceedsByItself(workItemId: string): boolean {
     const reason = deps.blocks.reasonOf(workItemId);
     return (
       reason === undefined ||
-      ((reason === "ci_running" || reason === "predecessor_unmerged") &&
-        deps.blocks.get(workItemId) === undefined)
+      (PROCEEDS_BY_ITSELF[reason] && deps.blocks.get(workItemId) === undefined)
     );
   }
 
