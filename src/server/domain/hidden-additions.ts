@@ -8,7 +8,7 @@ import { hasUiCodeExtension } from "@/server/domain/ui-code";
 const TEXT_FILE = new RegExp(
   [
     // コード。画面のコードは、`ui-code.ts` の決まりを使い、ここには書かない。
-    String.raw`\.(?:[cm]?[jt]sx?|pyi?|rb|php|go|rs|java|kts?|swift|[chmr]|cc|cpp|cxx|hh|hpp|hxx|cs|fsx?|vb|mm|scala|groovy|lua|p[lm]|[a-z]{0,2}sh|ps1|psm1|bat|cmd|sql|exs?|dart|zig|nix|clj|hs|ml|el|vim|jl|sol|proto|graphql|gql|prisma|svg)$`,
+    String.raw`\.(?:[cm]?[jt]sx?|pyi?|rb|php|go|rs|java|kts?|swift|[chmr]|cc|cpp|cxx|hh|hpp|hxx|cs|fsx?|vb|mm|scala|groovy|lua|p[lm]|(?:a|ba|c|da|fi|k|tc|z)?sh|ps1|psm1|bat|cmd|sql|exs?|dart|zig|nix|clj|hs|ml|el|vim|jl|sol|proto|graphql|gql|prisma|svg)$`,
     // 設定と文書
     String.raw`\.(?:mdx?|rst|adoc|txt|csv|tsv|xml|jsonc?|ya?ml|toml|ini|cfg|conf|env|properties|tf|tfvars|hcl|gradle|cmake|mod|sum|lock|npmrc|editorconfig|gitattributes|gitignore)$`,
     String.raw`(?:^|\/)(?:Makefile|Dockerfile[^/]*|Gemfile|Rakefile|Procfile)$`,

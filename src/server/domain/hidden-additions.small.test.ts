@@ -158,12 +158,16 @@ describe("isTextFile", () => {
     expect(isTextFile({ path, newMode: "100644" })).toBe(true);
   });
 
-  test.each(["logo.png", "font.woff2", "bun.lockb", "data.sqlite", "LICENSE"])(
-    "does not hold for %s",
-    (path) => {
-      expect(isTextFile({ path, newMode: "100644" })).toBe(false);
-    },
-  );
+  test.each([
+    "logo.png",
+    "font.woff2",
+    "bun.lockb",
+    "data.sqlite",
+    "assets/hero.mesh",
+    "LICENSE",
+  ])("does not hold for %s", (path) => {
+    expect(isTextFile({ path, newMode: "100644" })).toBe(false);
+  });
 
   test.each([
     ["bin/tool", true],
