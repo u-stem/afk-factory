@@ -10,12 +10,15 @@ import {
   type RunSandboxReads,
   type RunSandboxStatus,
 } from "@/server/application/run-sandbox-status";
+import { workTreeOwnerId } from "@/server/domain/run";
 import { sandboxNameOf } from "@/server/domain/run-place";
 import type { DockerProblem } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 実行が使う VM の1台。 */
 type SandboxOfWorkItem = {
+  /** 作業のフォルダを持つ実行の ID。1つのタスクに、やり直す前の VM が残っていることもあるので、VM はこれで見分ける。 */
+  readonly id: string;
   readonly workItem: Pick<WorkItem, "id" | "number" | "title">;
   /** 今の様子。読めなければ null。 */
   readonly sandbox: RunSandboxStatus | null;
@@ -25,7 +28,9 @@ type SandboxOfWorkItem = {
 
 /** Docker を使う作業の、準備と VM の様子。 */
 type DockerOverview = {
-  /** VM を動かす道具の版。道具がないか、読めなければ null で、ほかの欄も、読まずに空にする。 */
+  /** VM を動かす道具が入っているか。入っていなければ、ほかの欄は、読まずに空にする。 */
+  readonly installed: boolean;
+  /** 道具の版。読めなければ null。 */
   readonly version: string | null;
   /** 足りない準備。足りていれば null。 */
   readonly problem: DockerProblem | null;
@@ -52,7 +57,7 @@ export function createGetDockerOverview(deps: {
       id: string,
     ) => Pick<WorkItem, "id" | "number" | "title" | "status"> | undefined;
   };
-  readonly runs: Pick<RunRepository, "findById">;
+  readonly runs: Pick<RunRepository, "findById" | "listLatest">;
   readonly docker:
     | (RunSandboxReads & {
         readonly tool: SandboxTool;
@@ -63,28 +68,42 @@ export function createGetDockerOverview(deps: {
 }): GetDockerOverview {
   const { docker } = deps;
 
+  // `listed` は、読み始めている VM の一覧。VM ごとに読み直さず、分け合う。読んでも無駄なら null で、様子は「読めない」になる。
   async function sandboxOf(
     reads: RunSandboxReads,
     ownerId: string,
     disk: SandboxDisk | undefined,
+    listed: ReturnType<RunSandboxReads["sandbox"]["list"]> | null,
   ): Promise<readonly SandboxOfWorkItem[]> {
     const run = deps.runs.findById(ownerId);
     const item = run && deps.workItems.findById(run.workItemId);
     if (item === undefined) return [];
-    const working = () =>
-      deps.workItems.findById(item.id)?.status === "running";
-    const status = await readRunSandboxStatus(reads, ownerId, working);
+    // やり直す前の VM は、タスクが進行中でも、もう使わない。
+    const working = () => {
+      const latest = deps.runs.listLatest([item.id]).get(item.id);
+      return (
+        deps.workItems.findById(item.id)?.status === "running" &&
+        latest !== undefined &&
+        workTreeOwnerId(latest) === ownerId
+      );
+    };
+    const status =
+      listed === null
+        ? "unreadable"
+        : await readRunSandboxStatus(reads, ownerId, working, listed);
     if (status === null) return [];
     const sandbox = status === "unreadable" ? null : status;
     const { id, number, title } = item;
     const diskBytes = disk?.bytesByName.get(sandboxNameOf(ownerId)) ?? null;
-    return [{ workItem: { id, number, title }, sandbox, diskBytes }];
+    const workItem = { id, number, title };
+    return [{ id: ownerId, workItem, sandbox, diskBytes }];
   }
 
   return async () => {
-    const version = await docker?.tool.version();
-    if (docker === undefined || version === undefined) {
+    const tool = await docker?.tool.version();
+    if (docker === undefined || tool?.installed !== true) {
       return {
+        installed: false,
         version: null,
         problem: "docker_not_ready",
         sandboxes: [],
@@ -95,11 +114,17 @@ export function createGetDockerOverview(deps: {
       docker.readiness.read(),
       docker.tool.disk(),
     ]);
+    const ownerIds = docker.records.list();
+    // 準備の確かめも一覧を読む。それが答えなかったすぐ後に読み直すと、画面を1分以上待たせる。
+    const listed =
+      problem === "docker_not_ready" || ownerIds.length === 0
+        ? null
+        : docker.sandbox.list();
     const sandboxes = await Promise.all(
-      docker.records.list().map((id) => sandboxOf(docker, id, disk)),
+      ownerIds.map((id) => sandboxOf(docker, id, disk, listed)),
     );
     return {
-      version,
+      ...tool,
       problem,
       sandboxes: sandboxes.flat(),
       diskBytes: disk?.totalBytes ?? null,

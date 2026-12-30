@@ -10322,9 +10322,11 @@ VM は、作業のフォルダを持つ実行ごとに1台である。
 - 今の VM の様子は、画面と `afktory show` に出す
   - 控えのない実行では、`sbx` を呼ばない
     - Docker を使わない人の Mac で、`sbx` を動かさないためである
+    - 設定の「Docker」のページだけは、開いている間、控えがなくても `sbx` を動かす
   - 動いている VM の中は、見回りと同じ順番を通して読む
     - 止めた VM の中でコマンドを流すと、VM が起きてしまうためである
-  - 決める関数は、`src/server/application/get-run-sandbox.ts` の `createGetRunSandbox` である
+  - 決める関数は、`readRunSandboxStatus` である
+    - 場所は、`src/server/application/run-sandbox-status.ts` である
 - VM の失敗は、エージェントに直させない（「失敗の種類」）
   - 作業の中身では、直せないためである
 

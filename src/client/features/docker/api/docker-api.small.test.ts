@@ -17,6 +17,7 @@ function stubFetch(answer: Response) {
 describe("fetchDockerOverview", () => {
   test("returns what the server answered", async () => {
     const overview = {
+      installed: true,
       version: "0.57.0",
       problem: null,
       sandboxes: [],

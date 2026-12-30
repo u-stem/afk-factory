@@ -8,6 +8,7 @@ import {
 import type { DockerOverview } from "@/shared/api-types";
 
 const READY: DockerOverview = {
+  installed: true,
   version: "0.57.0",
   problem: null,
   sandboxes: [],
@@ -27,8 +28,18 @@ describe("preparationTextOf", () => {
   test.each([
     [
       "the tool",
-      { ...READY, version: null, problem: "docker_not_ready" },
+      {
+        ...READY,
+        installed: false,
+        version: null,
+        problem: "docker_not_ready",
+      },
       ["見つかりません", "未確認", "未確認"],
+    ],
+    [
+      "what the tool lacks, which does not answer",
+      { ...READY, version: null, problem: "docker_not_ready" },
+      ["確認できません", "確認できません", "未確認"],
     ],
     [
       "the login to Docker",
@@ -83,6 +94,7 @@ describe("sandboxFactsOf", () => {
 
     expect(
       sandboxFactsOf({
+        id: "run-1",
         workItem,
         sandbox: { state: "running", usage },
         diskBytes: 1_200_000_000,
@@ -95,6 +107,8 @@ describe("sandboxFactsOf", () => {
     ["the VM is being made", { state: "making" }],
     ["the state is unreadable", null],
   ] as const)("shows nothing when %s", (_case, sandbox) => {
-    expect(sandboxFactsOf({ workItem, sandbox, diskBytes: null })).toEqual([]);
+    expect(
+      sandboxFactsOf({ id: "run-1", workItem, sandbox, diskBytes: null }),
+    ).toEqual([]);
   });
 });

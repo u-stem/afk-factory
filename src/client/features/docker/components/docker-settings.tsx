@@ -108,7 +108,7 @@ function SandboxGroup({ overview }: { overview: DockerOverview }) {
   return (
     <SettingGroup title="VM">
       {sandboxes.map((entry) => (
-        <SandboxRow key={entry.workItem.id} entry={entry} />
+        <SandboxRow key={entry.id} entry={entry} />
       ))}
       {sandboxes.length === 0 && (
         <p className="px-4 py-3.5 text-sm text-muted-foreground">
@@ -135,7 +135,7 @@ export function DockerSettings() {
   return (
     <>
       <PreparationGroup seen={seen} />
-      {typeof seen !== "string" && seen.version !== null && (
+      {typeof seen !== "string" && seen.installed && (
         <SandboxGroup overview={seen} />
       )}
     </>
