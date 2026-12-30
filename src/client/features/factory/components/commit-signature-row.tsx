@@ -41,7 +41,7 @@ export function CommitSignatureRow({
     <SettingRow
       labelId={rowTitleId}
       title="コミットの署名"
-      description="ファクトリーが関わったコミットの末尾に付ける文です。変えた署名は、その後に始まった実行から使います。"
+      description="ファクトリーが関わったコミットの末尾に付ける文です。"
       layout="stack"
     >
       <form

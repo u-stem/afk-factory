@@ -29,15 +29,12 @@ import {
   FIRST_DOC_SLUG,
 } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
-import { fetchRecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
-import { fetchStageUsage } from "@/client/features/factory/api/stage-usage-api";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { LimitSettings } from "@/client/features/factory/components/limit-settings";
 import { ReviewSettings } from "@/client/features/factory/components/review-settings";
 import { UpdateGroup } from "@/client/features/factory/components/update-group";
 import { WorkSettings } from "@/client/features/factory/components/work-settings";
-import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import { fetchPhones } from "@/client/features/phones/api/phones-api";
 import { PhoneNotificationsGroup } from "@/client/features/phones/components/phone-notifications-group";
 import { PhoneSettings } from "@/client/features/phones/components/phone-settings";
@@ -1274,29 +1271,18 @@ function SettingsGeneralRoute() {
   );
 }
 
-// 最近使われた effort。添えるだけの文なので、読めなくても投げず、ページを開く。
-// 読み直しの失敗では、最後に読めた値を出し続ける。文が消えると、下の行が動くため(docs/ui/principles.md の「ちらつかせない」)。
-const loadRecentEfforts = createLastGoodLoader(fetchRecentEfforts);
 const settingsWorkRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/settings/work",
-  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にし、文を添えない。
-  loader: async ({ route }) => {
-    const efforts = await loadRecentEfforts();
-    markStale(route.id, showsStaleEfforts(efforts));
-    return { recentEfforts: efforts.value };
-  },
   component: SettingsWorkRoute,
 });
 
 function SettingsWorkRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
   const { keepAwake } = useShellSwitches();
-  const { recentEfforts } = settingsWorkRoute.useLoaderData<typeof router>();
   return (
     <WorkSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
-      recentEfforts={recentEfforts}
       keepAwake={keepAwake}
     />
   );
@@ -1320,28 +1306,15 @@ function SettingsReviewRoute() {
   );
 }
 
-// 工程ごとの実績。読めなくても上限を変えられるよう、設定とは別に読み、投げない。
-const loadStageUsage = createLastGoodLoader(fetchStageUsage);
 const settingsLimitsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/settings/limits",
-  // 工程ごとの実績は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にし、読めなかったことを書く。
-  loader: async ({ route }) => {
-    const usage = await loadStageUsage();
-    markStale(route.id, usage.stale);
-    return { stageUsages: usage.value };
-  },
   component: SettingsLimitsRoute,
 });
 
 function SettingsLimitsRoute() {
   return (
-    <LimitSettings
-      factory={rootRoute.useLoaderData<typeof router>().factory}
-      stageUsages={
-        settingsLimitsRoute.useLoaderData<typeof router>().stageUsages
-      }
-    />
+    <LimitSettings factory={rootRoute.useLoaderData<typeof router>().factory} />
   );
 }
 

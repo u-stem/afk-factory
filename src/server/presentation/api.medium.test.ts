@@ -896,12 +896,6 @@ beforeEach(() => {
     getWorkspaceUsage: () => {
       throw new Error("The workspace usage is not under test here.");
     },
-    getRecentEfforts: () => {
-      throw new Error("The recent efforts are not under test here.");
-    },
-    getStageUsage: () => {
-      throw new Error("The stage usage is not under test here.");
-    },
     listRuns: createListRuns({
       findingFixes,
       runs: runRepository,

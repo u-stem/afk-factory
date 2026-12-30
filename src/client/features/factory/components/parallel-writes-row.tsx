@@ -38,7 +38,7 @@ export function ParallelWritesRow({
     <SettingRow
       labelId={titleId}
       title="同じリポジトリで書く数"
-      description="同じリポジトリで、同時に PR を書き換える作業の数です。同時に進める数を超えては進めません。"
+      description="同じリポジトリで、同時に PR を書き換える作業の数です。"
     >
       <Select
         value={String(writes.value)}
