@@ -264,6 +264,26 @@ describe("start and stop", () => {
   });
 });
 
+describe("mount", () => {
+  test.each([
+    [false, "rw"],
+    [true, "ro"],
+  ])(
+    "shows a folder at the same path (read only: %s)",
+    async (readOnly, as) => {
+      const outcome = await sandboxWith().mount("afk-1", {
+        path: "/runs/2",
+        readOnly,
+      });
+
+      expect([outcome, calls()]).toEqual([
+        { ok: true },
+        [`--no-input mount afk-1 /runs/2:/runs/2:${as}`],
+      ]);
+    },
+  );
+});
+
 describe("remove", () => {
   test("removes a sandbox with everything in it", async () => {
     placeBox("afk-1");

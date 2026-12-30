@@ -2743,6 +2743,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   conflict_unsupported: true,
   conflict_unresolved: true,
   review_state_unsafe: true,
+  sandbox_failed: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

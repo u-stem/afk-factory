@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { RunFolders } from "@/server/application/ports/run-folders";
@@ -22,6 +22,11 @@ export function createRunFolders(options: {
   };
   return {
     path,
+    async create(runId) {
+      const folder = path(runId);
+      await mkdir(folder, { recursive: true });
+      return folder;
+    },
     async remove(runId) {
       await rm(path(runId), { recursive: true, force: true });
     },

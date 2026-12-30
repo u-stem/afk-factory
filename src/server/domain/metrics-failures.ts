@@ -136,6 +136,7 @@ export function computeStopReasons(
     conflict_unsupported: 0,
     conflict_unresolved: 0,
     review_state_unsafe: 0,
+    sandbox_failed: 0,
     paused_without_failure: 0,
     unrecorded: 0,
   };

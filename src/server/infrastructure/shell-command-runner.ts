@@ -111,7 +111,8 @@ export function createShellCommandRunner(options: {
         };
       }
       if ("problem" in outcome) {
-        return { ok: false, output: outcome.problem.slice(-OUTPUT_LIMIT) };
+        const output = outcome.problem.slice(-OUTPUT_LIMIT);
+        return { ok: false, output, sandboxFailed: true };
       }
       return {
         ok: outcome.exitCode === 0,

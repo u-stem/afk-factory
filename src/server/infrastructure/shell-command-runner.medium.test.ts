@@ -301,6 +301,7 @@ describe("createShellCommandRunner in a sandbox", () => {
       {
         ok: false,
         output: "started\nthe sandbox could not finish the command",
+        sandboxFailed: true,
       },
     ]);
   });
@@ -339,8 +340,12 @@ describe("createShellCommandRunner in a sandbox", () => {
       { place: { kind: "sandbox", name: "afk-1" } },
     );
 
-    expect([result.output, existsSync(join(folder, "ran"))]).toEqual([
-      "the sandbox is not available: sbx is not installed",
+    expect([result, existsSync(join(folder, "ran"))]).toEqual([
+      {
+        ok: false,
+        output: "the sandbox is not available: sbx is not installed",
+        sandboxFailed: true,
+      },
       false,
     ]);
   });

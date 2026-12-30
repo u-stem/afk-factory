@@ -3,6 +3,7 @@ import type { RunSession } from "@/server/application/ports/run-session-reposito
 import type { RunStop } from "@/server/application/run-control";
 import {
   MS_PER_MINUTE,
+  outputTail,
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
@@ -301,6 +302,10 @@ export function createRunUsage(
       // 止めたコマンドと時間切れのコマンドを、setup や検証の失敗と取り違えないようにする。
       input.stop.check();
       timeLeft();
+      // VM の失敗は、リポジトリのコマンドの失敗ではないので、エージェントに直させない。
+      if (result.sandboxFailed === true) {
+        throw new RunFailure("sandbox_failed", outputTail(result.output));
+      }
       return result;
     },
   };

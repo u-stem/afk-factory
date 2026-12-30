@@ -24,6 +24,7 @@ export const FAILURE_KINDS = [
   "conflict_unsupported",
   "conflict_unresolved",
   "review_state_unsafe",
+  "sandbox_failed",
 ] as const;
 
 export const RUN_PHASES = [
@@ -182,6 +183,7 @@ const WORKING_PHASES: readonly RunPhase[] = [
  * 入力待ちにするのは、作業を残して人が補足を渡せば進められる止まり方だけである。
  * - `checks_failed`、`missing_trailer`、`no_commits`: 作業の段階(実装、検証、直し)で、直しを使い切ったか、直せなかった
  * - `time_exceeded`、`budget_exceeded`: 作業の段階(実装、検証、直し)で、上限に達した
+ * - `sandbox_failed`: 作業の段階(実装、検証、直し)で、VM を使えなくなった。作業のせいではないので、そのまま続ければ進みうる
  *
  * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、要件と設計の段階の失敗(時間切れ、金額の上限、要件や設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
  * PR の文を書かせている間(`publishing`)に上限に達したときは、入力待ちにも失敗にもせず、代わりの文で PR を作る(`writePrText`)。修正の実行は、もともと入力待ちにしないが、コミットがあれば、同じく失敗にせず push する(`recordEntryReplies`)。
@@ -199,6 +201,7 @@ export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
     case "no_commits":
     case "time_exceeded":
     case "budget_exceeded":
+    case "sandbox_failed":
       return WORKING_PHASES.includes(phase);
     default:
       return false;

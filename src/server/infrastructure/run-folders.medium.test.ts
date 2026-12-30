@@ -34,6 +34,20 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe("createRunFolders", () => {
+  test("makes the run folder and tells where it is", async () => {
+    const path = await createRunFolders({ runsDir }).create(RUN_ID);
+
+    expect([path, existsSync(path)]).toEqual([join(runsDir, RUN_ID), true]);
+  });
+
+  test("leaves what is in an existing run folder", async () => {
+    mkdirSync(join(runsDir, RUN_ID, "ext"), { recursive: true });
+
+    await createRunFolders({ runsDir }).create(RUN_ID);
+
+    expect(existsSync(join(runsDir, RUN_ID, "ext"))).toBe(true);
+  });
+
   test("removes the run folder with its contents", async () => {
     mkdirSync(join(runsDir, RUN_ID, "ext"), { recursive: true });
     writeFileSync(join(runsDir, RUN_ID, "agent.jsonl"), "{}\n");

@@ -308,6 +308,7 @@ const STOP_REASON_TEXTS: Readonly<Partial<Record<FailureKind, string>>> = {
   no_commits: "コミットがありませんでした",
   time_exceeded: "時間の上限に達しました",
   budget_exceeded: "金額の上限に達しました",
+  sandbox_failed: "作業を動かす VM を使えなくなりました",
 };
 
 // 止まった理由がどれにも当たらないときの文。
