@@ -26,7 +26,7 @@ git config --global user.email "<メールアドレス>"
 
    ```bash
    git clone <afktory の URL>
-   cd afk-factory
+   cd afktory
    ```
 
 2. セットアップを実行します

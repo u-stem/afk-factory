@@ -4276,7 +4276,7 @@ describe("GET /api/products", () => {
   test("returns the products in order", async () => {
     const useCases = fakeUseCases({
       listProducts: () => [
-        { id: ID, name: "afk-factory", repositories: ["acme/api", "acme/web"] },
+        { id: ID, name: "afktory", repositories: ["acme/api", "acme/web"] },
         { id: ANCHOR, name: "ブログ", repositories: [] },
       ],
     });
@@ -4289,7 +4289,7 @@ describe("GET /api/products", () => {
         items: [
           {
             id: ID,
-            name: "afk-factory",
+            name: "afktory",
             repositories: ["acme/api", "acme/web"],
           },
           { id: ANCHOR, name: "ブログ", repositories: [] },

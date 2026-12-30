@@ -30,7 +30,7 @@ import {
 } from "@/cli/service/service";
 import { CAFFEINATE } from "@/cli/service/update-background";
 
-export const ROOT = "/Users/example/afk-factory";
+export const ROOT = "/Users/example/afktory";
 export const HOME = "/Users/example";
 /** 偽のシェルの利用者の名前。 */
 export const USER = "example";

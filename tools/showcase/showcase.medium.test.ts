@@ -97,7 +97,7 @@ describe("buildShowcase", () => {
     });
 
     expect(products.list().map((product) => product.name)).toEqual([
-      "afk-factory",
+      "afktory",
       "ブログ",
       "ストア",
     ]);

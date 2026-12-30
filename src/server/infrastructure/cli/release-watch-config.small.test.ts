@@ -7,7 +7,7 @@ import {
 } from "@/server/infrastructure/cli/release-watch-config";
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 
-const ROOT = "/Users/example/afk-factory";
+const ROOT = "/Users/example/afktory";
 const FIXED = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
 
 describe("resolveReleaseWatch", () => {

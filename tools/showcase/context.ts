@@ -46,7 +46,7 @@ const MINUTE_MS = 60 * 1000;
  */
 export function stableId(kind: string, key: string): string {
   const bytes = new Bun.CryptoHasher("sha1")
-    .update(`afk-factory-showcase:${kind}:${key}`)
+    .update(`afktory-showcase:${kind}:${key}`)
     .digest();
   // 版(上位4ビット)を5に、変種(上位2ビット)を10にする。
   const version = ((bytes[6] ?? 0) & 0x0f) | 0x50;

@@ -39,7 +39,7 @@ export type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
  * 最初と最後のタスクに「ブログ」を付け、間のタスクは未定にする。
  * 行のプロダクト名と詳細の属性が出て、プロダクトのページで全体の順位が飛ぶ(1、3)ようにするため。
  * 最初のタスクでは、「ブログ」の2つのリポジトリから1つを選ぶ。詳細の画面に、リポジトリの属性が出るようにするため。
- * 「afk-factory」には付けない。そのプロダクトのページで、タスクが0件の表示を見せるため。
+ * 「afktory」には付けない。そのプロダクトのページで、タスクが0件の表示を見せるため。
  */
 export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
@@ -125,7 +125,7 @@ export const SEED_PRODUCTS: readonly {
   readonly timeLimitMinutes?: number;
 }[] = [
   {
-    name: "afk-factory",
+    name: "afktory",
     repositories: [],
     extension: FIRST_EXTENSION,
     issueLabelPrefix: "factory",
