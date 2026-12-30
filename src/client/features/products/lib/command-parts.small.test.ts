@@ -10,6 +10,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 describe("hasUnclearCharacter", () => {
   test.each([
     ["bun\u{200b} audit", true],
+    ["bun\u{fffc} audit", true],
     ["bun audit", false],
     ["echo U+200B", false],
   ])("tells for %j: %p", (command, expected) => {
@@ -46,8 +47,11 @@ describe("commandParts", () => {
     ["\u{2800}", "U+2800"],
     ["\u{3000}", "U+3000"],
     ["\u{3164}", "U+3164"],
-    ["\u{fe0f}", "U+FE0F"],
     ["\u{e000}", "U+E000"],
+    ["\u{fa2e}", "U+FA2E"],
+    ["\u{fa2f}", "U+FA2F"],
+    ["\u{fe0f}", "U+FE0F"],
+    ["\u{fffc}", "U+FFFC"],
     ["\u{d800}", "U+D800"],
   ])("shows %j as %s", (char, code) => {
     expect(commandParts(char)).toEqual([{ kind: "code", text: code }]);
