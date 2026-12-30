@@ -1,3 +1,4 @@
+import { refusedFetchForms } from "@/server/domain/refused-fetch";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 /**
@@ -39,7 +40,7 @@ export type CommandEnd =
  * コマンドの終わり方から分かること。
  *
  * - `unverified`: 確かめられなかった。間を空けて流し直す
- * - `failed`: 終わり方だけでは、つながらなかったためか分からない失敗
+ * - `failed`: 終わり方だけでは、相手に問い合わせられなかったためか分からない失敗
  */
 export type CommandVerdict =
   | { readonly kind: "passed" }
@@ -53,7 +54,7 @@ const EXIT_UNVERIFIED = 75;
 // シェルが、コマンドを実行できないときと、見つけられないときの終了コード。
 const NOT_STARTED_EXITS: ReadonlySet<number> = new Set([126, 127]);
 
-// 標準エラーの終わりから、つながらない文を探す行の数。
+// 標準エラーの終わりから、つながらない文と、相手が誤りを返した行を探す行の数。
 const NETWORK_TEXT_LINES = 20;
 
 // つながらないときに、コマンドが標準エラーに書く文。大文字と小文字は区別しない。
@@ -75,23 +76,48 @@ const NETWORK_TEXT = new RegExp(
     "connection refused",
     "connection reset",
     "no such host",
-    // GitHub の側の障害。gh が書いた行だけに当てる。コマンドが、自分の試験の失敗として、状態の番号を書くことがあるため。
-    "(?<![a-z])gh: .*HTTP 5\\d\\d\\b",
   ].join("|"),
   "i",
 );
 
+// 相手の側の都合の誤り。回数の上限と、サーバーの障害。
+// 403 は入れない。権限が足りないときも返り、流し直しても直らないため。
+const REFUSING_STATUSES = String.raw`429|5\d\d`;
+
+// 相手が誤りを返したときに、道具が書く行。
+// 番号だけでは当てない。コマンドが、自分の試験の失敗として、状態の番号を書くことがあるため。
+// `curl: (22)` の行は入れない。URL がなく、点検の対象のサービスが返した誤りと見分けられないため。
+const REFUSED_LINES: readonly RegExp[] = [
+  // `bun audit` は POST で問い合わせる。
+  ...refusedFetchForms(REFUSING_STATUSES, "[A-Z]+"),
+  // `npm audit` が書く行。`npm error code` の行は出ない。
+  new RegExp(
+    `^npm (?:warn|WARN) audit (?:${REFUSING_STATUSES}) .{0,500}- [A-Z]+ https?://`,
+  ),
+  // `gh api` が書く行。
+  new RegExp(`(?<![a-z])gh: .*HTTP (?:${REFUSING_STATUSES})\\b`, "i"),
+  // gh のほかのコマンドが書く行。前に `failed to get runs: ` などが付くことがある。文の長さを限るのは、長い行で遅くならないため。
+  new RegExp(
+    `(?:^|: )HTTP (?:${REFUSING_STATUSES})(?:: .{0,500})? \\(https://api\\.github\\.com/\\S*\\)$`,
+  ),
+];
+
 // 標準出力は見ない。脆弱性の題などに、同じ語が入りうるため。
-function saysUnreachable(stderr: string): boolean {
+function saysUnanswered(stderr: string): boolean {
   const lines = stderr.trimEnd().split("\n").slice(-NETWORK_TEXT_LINES);
-  return NETWORK_TEXT.test(lines.join("\n"));
+  return (
+    NETWORK_TEXT.test(lines.join("\n")) ||
+    lines
+      .map((line) => line.replaceAll(TERMINAL_SEQUENCE, "").trim())
+      .some((line) => REFUSED_LINES.some((form) => form.test(line)))
+  );
 }
 
 /**
  * コマンドの終わり方を見分ける。
  *
  * `failed` のときは、呼ぶ側が、つながるかを確かめてから、失敗とする。
- * つながらない文があれば、つながっていても `unverified` にする。特定の相手だけが落ちていることがあるため。
+ * つながらない文か、相手が誤りを返した行があれば、つながっていても `unverified` にする。特定の相手だけが落ちていることがあるため。
  *
  * @param step `setup` のコマンドか、点検のコマンドか。
  * @param end コマンドの終わり方。
@@ -108,7 +134,7 @@ export function judgeCommand(
     return { kind: "cannot_run", reason };
   }
   if (end.exitCode === 0) return { kind: "passed" };
-  if (end.exitCode === EXIT_UNVERIFIED || saysUnreachable(end.stderr)) {
+  if (end.exitCode === EXIT_UNVERIFIED || saysUnanswered(end.stderr)) {
     return { kind: "unverified" };
   }
   const { exitCode, stdout, stderr } = end;
