@@ -38,7 +38,7 @@ function env(home: string): Record<string, string> {
   return {
     PATH,
     HOME: home,
-    // 標準エラーの文を、訳させない(`afkctl update` が git に渡す環境と同じ)。
+    // 標準エラーの文を、訳させない(`afktory update` が git に渡す環境と同じ)。
     LC_ALL: "C",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -76,7 +76,7 @@ async function gitPath(): Promise<string> {
 
 // origin と、そのクローンを作る。origin の main に、v1.0.0 のコミットがある。
 async function repositories() {
-  const home = await mkdtemp(join(tmpdir(), "afkctl-update-git-"));
+  const home = await mkdtemp(join(tmpdir(), "afktory-update-git-"));
   folders.push(home);
   const origin = join(home, "origin.git");
   const work = join(home, "work");

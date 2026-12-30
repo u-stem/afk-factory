@@ -89,7 +89,7 @@ const WAITED_BLOCKERS: ReadonlySet<StartBlocker> = new Set([
 ]);
 
 /**
- * 待つ間の状態を、読み直すたびに次へ進める偽のサーバーと、時計を作って、`afkctl wait` を動かす。
+ * 待つ間の状態を、読み直すたびに次へ進める偽のサーバーと、時計を作って、`afktory wait` を動かす。
  *
  * `ref` が null なら、タスクを指さずに動かす。
  * 最初の状態は、待ち始める前に読む。最後の状態の後は、最後の状態のままにする。
@@ -187,7 +187,7 @@ async function wait(
   return { ...result, sleeps, endedAt: time };
 }
 
-describe("afkctl wait", () => {
+describe("afktory wait", () => {
   test("returns when the status of the item changes", async () => {
     const result = await wait([{}, {}, { status: "in_review" }]);
 
@@ -545,7 +545,7 @@ describe("afkctl wait", () => {
   });
 });
 
-describe("afkctl wait without an item", () => {
+describe("afktory wait without an item", () => {
   const CHECKABLE = {
     key: `checkable:0192ce07-1111-7000-8000-000000000168:${"a".repeat(40)}`,
     workItemId: "0192ce07-0000-7000-8000-000000000168",
@@ -719,7 +719,7 @@ describe("afkctl wait without an item", () => {
   });
 });
 
-describe("afkctl wait --for checkable", () => {
+describe("afktory wait --for checkable", () => {
   const FOR = ["--for", "checkable"];
   const PR = {
     prNumber: 7,
@@ -1301,7 +1301,7 @@ describe("afkctl wait --for checkable", () => {
   });
 });
 
-describe("afkctl wait --for pull-request", () => {
+describe("afktory wait --for pull-request", () => {
   const FOR = ["--for", "pull-request"];
   // 返らなくなったときに、テストが終わらずに止まらないよう、上限を付ける。
   const LIMITED = [...FOR, "--timeout", "15s"];
@@ -1582,7 +1582,7 @@ describe("afkctl wait --for pull-request", () => {
   });
 });
 
-describe("afkctl wait --json", () => {
+describe("afktory wait --json", () => {
   const WAITED = { number: 16, id: ITEM.id, title: ITEM.title };
   const NOTHING = {
     item: null,
@@ -1971,7 +1971,7 @@ describe("afkctl wait --json", () => {
 describe.each([
   ["with an item", "16"],
   ["without an item", null],
-] as const)("afkctl wait across a restart of the server, %s", (_, ref) => {
+] as const)("afktory wait across a restart of the server, %s", (_, ref) => {
   const KNOWN = [INPUT_NEEDED];
   const OTHER = {
     ...INPUT_NEEDED,

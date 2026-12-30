@@ -21,7 +21,7 @@ export const PRE_PR_FINDING_REPLY_LABELS = {
 /** PR 前のレビューの指摘を直した結果。記録に、直しの記録がなければ null。 */
 type PrePrFixView = NonNullable<PrePrReviewView["fix"]>;
 
-/** 指摘を直した結果のうち、画面と `afkctl show` が言葉にするもの。読むだけの形で受ける。 */
+/** 指摘を直した結果のうち、画面と `afktory show` が言葉にするもの。読むだけの形で受ける。 */
 type PrePrFixInput = {
   readonly reason: PrePrFixView["reason"];
   readonly findings: readonly {
@@ -40,7 +40,7 @@ export type PrePrFindingFix = {
   readonly reply: string;
 };
 
-/** PR 前のレビューの名前。画面と `afkctl show` が、同じ言葉を使う。 */
+/** PR 前のレビューの名前。画面と `afktory show` が、同じ言葉を使う。 */
 export const PRE_PR_REVIEW_LABEL = "PR 前のレビュー";
 
 /** PR 前のレビューの、パスのない指摘の場所の言葉。まだ PR がないので、「PR 全体」とは言わない。 */
@@ -49,7 +49,7 @@ export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
 /**
  * 設定が切れていたのに、レビューの対象にした理由ごとの言葉。理由は、サーバーの `PRE_PR_REVIEW_FORCED_REASONS`(src/server/domain/pre-pr-review.ts)と同じである。
  *
- * 見送りと失敗の記録にも付くので、「実施」とは言わず、「対象」と言う。画面と `afkctl show` は、`prePrReviewResultWithNote` で、同じ言葉を使う。
+ * 見送りと失敗の記録にも付くので、「実施」とは言わず、「対象」と言う。画面と `afktory show` は、`prePrReviewResultWithNote` で、同じ言葉を使う。
  * 理由が増えたら、型検査が言葉を足すまで通らない。
  */
 const FORCED_TEXTS = {
@@ -81,7 +81,7 @@ const REASON_TEXTS = {
 /**
  * 直し全体の、コミットを残さなかった理由の文。理由は、サーバーの `PRE_PR_FIX_STOP_REASONS`(src/server/domain/pre-pr-review-fix.ts)と同じである。
  *
- * 画面と `afkctl show` が、直せなかった指摘の理由に使う。理由が増えたら、型検査が文を足すまで通らない。
+ * 画面と `afktory show` が、直せなかった指摘の理由に使う。理由が増えたら、型検査が文を足すまで通らない。
  */
 const FIX_REASON_TEXTS = {
   budget_short: "1回の実行の残りの金額が足りず、直しを始められなかったため",
@@ -127,7 +127,7 @@ export function prePrFindingFixes(
 }
 
 /**
- * 直した結果を、画面と `afkctl show` が書く、件数の句にする。
+ * 直した結果を、画面と `afktory show` が書く、件数の句にする。
  *
  * 直した件数、直していない件数、答えた件数を、0件でないものだけ言う。
  * 見送った指摘と、確かめられなかった指摘と、直せなかった指摘は、直していない件数に数える。
@@ -189,7 +189,7 @@ export function prePrReviewResultText(
  *
  * 理由を持つ記録(`forcedReason`)は、結果の後ろに「 · 」で続けて、理由の言葉(`FORCED_TEXTS`)を添える。
  * 指摘を直した結果(`fix`)を持つ記録は、その後ろに「 · 」で続けて、件数の句(`prePrFixCountText`)を添える。
- * 画面(`prePrReviewLine`)と `afkctl show` が、この関数で同じ句を作る。
+ * 画面(`prePrReviewLine`)と `afktory show` が、この関数で同じ句を作る。
  *
  * @param review 記録の、結果と、理由と、報告と、対象にした理由。
  */

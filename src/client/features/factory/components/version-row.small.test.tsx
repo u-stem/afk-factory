@@ -85,7 +85,7 @@ describe("VersionRow", () => {
         { commit: COMMIT, tag: "v0.2.0" },
         { kind: "restart-needed", tag: "v0.22.0", commit: COMMIT },
       ),
-    ).toMatch(/<code[^>]*>afkctl service restart<\/code>/);
+    ).toMatch(/<code[^>]*>afktory service restart<\/code>/);
   });
 
   test("puts the action after the sentence", () => {

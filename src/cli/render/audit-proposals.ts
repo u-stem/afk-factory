@@ -107,7 +107,7 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
  * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
  * 案から足したタスクが、生きていれば、見出しの次の行に、番号と状態を書く。
  * そのタスクが完了した後に案が再発していれば、同じ行の終わりに「修正後に2回」のように書く。
- * 監査の番号とタスクの番号は、`afkctl show` に渡せる。
+ * 監査の番号とタスクの番号は、`afktory show` に渡せる。
  *
  * @param proposal 提案。
  * @param env 端末の状態。

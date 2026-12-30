@@ -1924,7 +1924,7 @@ describe("the reason of an item that the factory canceled", () => {
     );
   });
 
-  test("is the text that afkctl show shares", () => {
+  test("is the text that afktory show shares", () => {
     expect(ISSUE_CLOSED_CANCEL_TEXT).toBe(
       "Issue が閉じられたので中止しました。",
     );

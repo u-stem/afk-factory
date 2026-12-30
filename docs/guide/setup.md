@@ -82,8 +82,8 @@ mise exec -- gh auth login
 パスワードや鍵を、入力することはありません。
 サインインはブラウザに残るので、ふだんは一度で済みます。
 
-- 端末で `afkctl open` を実行しても、サインインした画面が開きます
-- 既定でないブラウザでは、`afkctl open --no-browser` で出た URL を開きます
+- 端末で `afktory open` を実行しても、サインインした画面が開きます
+- 既定でないブラウザでは、`afktory open --no-browser` で出た URL を開きます
   - この URL は、1分以内に、1回だけ使えます
 
 ## サーバーを動かす、止める
@@ -91,13 +91,13 @@ mise exec -- gh auth login
 `./setup` は、サーバーを Mac のサービスとしてインストールします。
 自分で止めていなければ、Mac にログインしたときに起動します。
 
-| コマンド                 | すること                              |
-| ------------------------ | ------------------------------------- |
-| `afkctl service status`  | 動いているかを見る                    |
-| `afkctl service stop`    | 止める。次に `start` するまで起きない |
-| `afkctl service start`   | 止めたサーバーを起動する              |
-| `afkctl service restart` | 再起動する                            |
-| `afkctl service logs`    | ログの終わりを見る                    |
+| コマンド                  | すること                              |
+| ------------------------- | ------------------------------------- |
+| `afktory service status`  | 動いているかを見る                    |
+| `afktory service stop`    | 止める。次に `start` するまで起きない |
+| `afktory service start`   | 止めたサーバーを起動する              |
+| `afktory service restart` | 再起動する                            |
+| `afktory service logs`    | ログの終わりを見る                    |
 
 - 作業が進んでいる間は、`stop` と `restart` は実行できません
   - 待たずに止めるときは、`--now` を付けます

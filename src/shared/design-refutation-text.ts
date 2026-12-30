@@ -14,7 +14,7 @@ export type DesignRefutationView = NonNullable<DesignView["refutation"]>;
 export type ObjectionView = DesignRefutationView["objections"][number];
 
 /**
- * 設計の反証の言葉。画面と `afkctl show` が、同じ言葉を使う。
+ * 設計の反証の言葉。画面と `afktory show` が、同じ言葉を使う。
  *
  * - `label`: 反証の節の見出しと、結果の行の名前
  * - `evidence`: 反論の証拠の見出し

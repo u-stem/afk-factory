@@ -318,7 +318,7 @@ describe("the usage errors of the options", () => {
 
   test("tells how to write a title that starts with a dash", () => {
     expect(usageOf(["16", "t", "-fix"]).hint).toContain(
-      "- で始まるタイトルは -- の後ろに書きます（afkctl demo -- -fix を直す）。",
+      "- で始まるタイトルは -- の後ろに書きます（afktory demo -- -fix を直す）。",
     );
   });
 

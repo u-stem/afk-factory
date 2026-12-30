@@ -14,6 +14,7 @@ import type {
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
+import { COMMAND_NAME } from "@/server/domain/app-name";
 import {
   type FinishedDesignRefutation,
   objectionCountsOf,
@@ -853,8 +854,7 @@ function registerTools(
     "get_repeated_failures",
     {
       title: "Get repeated failures",
-      description:
-        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository and failure kind. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt, claudeCodeVersions (the Claude Code versions the failed runs used, earliest failure first; empty when none is known) and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Pass claudeCodeVersion to count only the failed runs that used that version in at least one launch, to see whether a failure follows a version change. Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
+      description: `Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository and failure kind. A group is listed only when at least \`threshold\` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt, claudeCodeVersions (the Claude Code versions the failed runs used, earliest failure first; empty when none is known) and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Pass claudeCodeVersion to count only the failed runs that used that version in at least one launch, to see whether a failure follows a version change. Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with ${COMMAND_NAME} show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.`,
       inputSchema: repeatedFailuresInput,
       outputSchema: repeatedFailures,
       annotations: READ_ONLY,
@@ -996,7 +996,7 @@ function registerTools(
     {
       title: "Delete a work item",
       description:
-        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read and for an item that waits for input (only the user can delete those). Fails with reason split_not_deletable for a child that the factory split out of an item and for an item that waits for its children (status awaiting_children): ask the user to delete it on the screen or with afkctl, so that the link between the parent and its children is not broken unseen.",
+        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read and for an item that waits for input (only the user can delete those). Fails with reason split_not_deletable for a child that the factory split out of an item and for an item that waits for its children (status awaiting_children): ask the user to delete it on the screen or with the CLI, so that the link between the parent and its children is not broken unseen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -1107,7 +1107,7 @@ function registerTools(
     {
       title: "Resume a paused work item",
       description:
-        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Calling it again succeeds, also once the item is running. Fails with reason not_resumable for items that are neither paused nor running, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here fails with not_resumable until the user approves it. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
+        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Calling it again succeeds, also once the item is running. Fails with reason not_resumable for items that are neither paused nor running, including an item that waits for input (the user gives it input on the screen or with the CLI). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here fails with not_resumable until the user approves it. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,

@@ -12,6 +12,7 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { accessKeyStore } from "@/client/lib/access-key";
 import { focusMainHeading, MAIN_CONTENT_ID } from "@/client/lib/main-content";
 import { code, partsKey, plain, type TextPart } from "@/client/lib/text-parts";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 押した後に伝える文。1文を1行にする。続けて流すと、狭い幅で、コマンドの名前が途中で折れるため。
 // タブは、この Mac の既定のブラウザで開く。ほかのブラウザで使う人にだけ要る手は、開いた後に添える。
@@ -20,13 +21,13 @@ const MESSAGES: Readonly<
 > = {
   opened: [
     [plain("この画面は自動で切り替わります。")],
-    [plain("別のブラウザには "), code("afkctl open --no-browser")],
+    [plain("別のブラウザには "), code(`${COMMAND_NAME} open --no-browser`)],
   ],
   unavailable: [
     [plain("タブを開けませんでした。")],
     [
       plain("ターミナルで "),
-      code("afkctl open"),
+      code(`${COMMAND_NAME} open`),
       plain(" を実行してください。"),
     ],
   ],

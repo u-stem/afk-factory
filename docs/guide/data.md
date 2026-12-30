@@ -38,7 +38,7 @@
 削除したタスクは、30日の間は戻せます。
 
 - 画面では、削除した直後に出る「元に戻す」を押します
-- `afkctl delete` で消したときは、戻すコマンドが出力に出ます
+- `afktory delete` で消したときは、戻すコマンドが出力に出ます
 
 ## 大きくなったら
 
@@ -96,11 +96,11 @@
 1. サーバーを止めます
 
    ```bash
-   afkctl service stop
+   afktory service stop
    ```
 
    - 止められなかったら、実行が終わるのを待って、もう一度止めます
-   - 止まったことを `afkctl service status` で確認してから、次に進みます
+   - 止まったことを `afktory service status` で確認してから、次に進みます
    - `bun start` で動かしているときは、その端末で Ctrl-C を押し、終わるのを待ちます
 
 2. 今のデータベースを、別の場所へ動かします
@@ -126,7 +126,7 @@
    - `bun start` で動かすときは、`bun start` で起動します
 
    ```bash
-   afkctl service start
+   afktory service start
    ```
 
 5. 着手待ちに終わった作業があれば中止し、それから自動進行を始めます

@@ -34,7 +34,7 @@ const MISSING = {
   ready: false,
 };
 
-describe("afkctl check", () => {
+describe("afktory check", () => {
   test("says that nothing is missing and exits with 0", async () => {
     const result = await cli(["check", "ログインを直す"], routes());
 
@@ -357,7 +357,7 @@ describe("afkctl check", () => {
 });
 
 // 標準出力と標準エラーが端末のとき、答えを待つ間の1行を、標準エラーに描く。
-describe("afkctl check while it waits for the answer", () => {
+describe("afktory check while it waits for the answer", () => {
   // 答えを待つ間に、2秒たって、タイマーが1回動いたことにする。
   async function waiting(answer: Response) {
     const ticks: (() => void)[] = [];

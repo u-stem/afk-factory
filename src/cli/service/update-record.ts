@@ -8,7 +8,7 @@ import type { ServiceHost } from "@/cli/service/host";
 /**
  * 更新の記録(`update.json`)の形の版。形を変えるときに上げる。
  *
- * 記録は、古い版の `afkctl` が書き、新しい版が読むことがある。
+ * 記録は、古い版の CLI が書き、新しい版が読むことがある。
  * 読み手は、知らない版と、知らない段階や結果の値を、「記録がない」とみなす。
  */
 export const UPDATE_RECORD_FORMAT = 1;
@@ -101,7 +101,7 @@ export type UpdateRecord = z.infer<typeof UpdateRecordSchema>;
 
 /**
  * 記録の、既定のファイル。サービスのデータのフォルダに置く。
- * 書くのは `afkctl update --report`、読むのは `afkctl service status` である。
+ * 書くのは `afktory update --report`、読むのは `afktory service status` である。
  *
  * @param dataDir サービスのデータのフォルダ。
  * @returns 記録のファイルの絶対パス。

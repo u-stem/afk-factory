@@ -20,16 +20,16 @@ import {
   outcomeLines,
   type Prompter,
 } from "@/cli/setup/outcome";
-import { launcherPath, placeAfkctl } from "@/cli/setup/path-link";
+import { launcherPath, placeCli } from "@/cli/setup/path-link";
 import { checkPhone } from "@/cli/setup/phone-step";
 import type { LinePrompt } from "@/cli/setup/prompt";
 import {
   checkService,
   readInstalledDefinition,
 } from "@/cli/setup/service-step";
-import { APP_NAME } from "@/shared/app-name";
+import { APP_NAME, COMMAND_NAME } from "@/shared/app-name";
 
-/** `afkctl setup` のオプション。 */
+/** `afktory setup` のオプション。 */
 export type SetupOptions = {
   readonly flags: InstallFlags;
   /** 調べるだけにするか。何も変えない。 */
@@ -56,7 +56,7 @@ const NAME_WIDTH = 12;
  *
  * 項目は、次の6つで、1項目が1行である。確かめている間は、その行で回す。
  *
- * 1. `afkctl` を PATH に置く
+ * 1. CLI を PATH に置く
  * 2. `gh` のログインを確かめる
  * 3. `claude` のログインを確かめる
  * 4. サービスを確かめて、なければ入れる(macOS だけ)
@@ -77,7 +77,7 @@ export async function runSetup(
   options: SetupOptions,
 ): Promise<SetupResult> {
   const { host, say } = deps;
-  refuseRoot(host, "afkctl setup を");
+  refuseRoot(host, `${COMMAND_NAME} setup を`);
   await refuseDisposableCheckout(host);
   // 書く前に、オプションの誤りを断る。
   const plan = planEnvironment(host.env, options.flags);
@@ -139,7 +139,7 @@ export async function runSetup(
     }
   };
 
-  await item("afkctl", () => placeAfkctl(host, options.check));
+  await item("CLI", () => placeCli(host, options.check));
   await item("GitHub", () =>
     checkGhLogin(host, environment, installed !== undefined),
   );

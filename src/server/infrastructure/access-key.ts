@@ -3,7 +3,7 @@
  *
  * ポートごとに1つのファイルを、`<置き場>/access-keys/<ポート>` に置く。
  * 置き場は `resolveDataHome` で、`NODE_ENV` と `AFK_FACTORY_DATA_DIR` では変わらない(Claude のログインと同じ)。
- * `afkctl` が同じ場所を読む(`src/cli/access-key.ts`)。食い違いは `src/cli/access-key-parity.medium.test.ts` が見つける。
+ * CLI が同じ場所を読む(`src/cli/access-key.ts`)。食い違いは `src/cli/access-key-parity.medium.test.ts` が見つける。
  * 鍵の値は、ログにも、エラーの文にも書かない。
  *
  * デバイスへの通知の鍵(`pushKeyPath`)も、同じ形と権限のファイルなので、`ensureAccessKey` で作る。

@@ -1,4 +1,5 @@
 import type { Run } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 
 /** 実行の要件。API の実行の `requirements` である。 */
@@ -42,12 +43,12 @@ export function byDocument<Requirements, Design>(
 }
 
 /**
- * 文書ごとの言葉。画面の実行の回の行と、`afkctl show` の節が、同じ言葉を使う。
+ * 文書ごとの言葉。画面の実行の回の行と、`afktory show` の節が、同じ言葉を使う。
  *
- * - `label`: 文書の名前。実行の回の行と、`afkctl show` の節の見出し
+ * - `label`: 文書の名前。実行の回の行と、`afktory show` の節の見出し
  * - `heading`: 確認を待つ回の、画面の節の見出し
  * - `approveLabel`: 承認する、画面のボタンの文字
- * - `approvalHint`: 確認を待つタスクに、`afkctl show` と、`afkctl resume` の断りの文が添える1行。承認は、画面だけでする
+ * - `approvalHint`: 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。承認は、画面だけでする
  * - `approvalEffect`: 決まっていない点がある文書の、承認のボタンに添える1行。承認が、文書の勧めを受け入れることになる
  * - `redoLabel`: やり直しの、画面の操作と、ダイアログの題
  * - `redoMark`: やり直しで足された回の見出しに添える、短い印
@@ -117,7 +118,7 @@ export const GATE_DOCUMENT_TEXTS = {
  * 要件と設計の門をまとめた確認の言葉。要件の承認がまだない設計の確認である。
  *
  * - `heading`: 確認を待つ回の、画面の節の見出し
- * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う。`afkctl show` と `afkctl resume` の承認の案内も、同じ文を続ける
+ * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う。`afktory show` と `afktory resume` の承認の案内も、同じ文を続ける
  * - `openQuestionsEffect`: 決まっていない点があるときに、続けて添える文。引数は、要件と設計の件数である。0件の側は書かない
  */
 export const COMBINED_GATE_TEXTS = {
@@ -187,7 +188,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
     "設定の金額か時間の上限が低く、要件と設計を書き直せません。この設計で進めるか、上限（プロダクトが上書きしていれば、プロダクトの設定の上限）を上げてください。",
 } as const;
 
-/** 要件の節の見出し。画面の開いた中身と、`afkctl show` が、同じ言葉を使う。 */
+/** 要件の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",
   acceptanceCriteria: "受け入れ条件",
@@ -196,7 +197,7 @@ export const REQUIREMENTS_SECTION_LABELS = {
   openQuestions: "決まっていない点",
 } as const;
 
-/** 設計の節の見出し。画面の開いた中身と、`afkctl show` が、同じ言葉を使う。 */
+/** 設計の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */
 export const DESIGN_SECTION_LABELS = {
   summary: "要約",
   approach: "方針",
@@ -208,7 +209,7 @@ export const DESIGN_SECTION_LABELS = {
 type DesignSectionView = NonNullable<DesignView["details"]>["sections"][number];
 
 /**
- * 設計の、当てはまる節の見出し。並びは、画面と `afkctl show` に出す順である。
+ * 設計の、当てはまる節の見出し。並びは、画面と `afktory show` に出す順である。
  *
  * サーバーの `DESIGN_SECTIONS`(src/server/domain/design-sections.ts)と同じ並びと呼び名である。層の向きで import できないので、同じ値かを、テストで確かめる。
  */
@@ -244,13 +245,13 @@ export function notApplicableSectionsText(
 }
 
 /**
- * 設計の分ける案の言葉。画面の「設計の確認」と実行の回の設計の行と、`afkctl show` が、同じ言葉を使う。
+ * 設計の分ける案の言葉。画面の「設計の確認」と実行の回の設計の行と、`afktory show` が、同じ言葉を使う。
  *
  * - `heading`: 分ける案の節の見出し
  * - `noSplitReason`: 分けない設計の、理由の節の見出し
  * - `criteria`: 画面でサブタスクを開いたときの、受け持つ受け入れ条件の本文の見出し。サブタスクの説明の見出しと同じ言葉で、テストが確かめる
  * - `approveLabel`: サブタスクに分ける案のある設計の、承認のボタンの文字。押すと、サブタスクを足して、親はサブタスクを待つ
- * - `approvalHint`: サブタスクに分ける案のある設計の確認を待つタスクに、`afkctl show` と、`afkctl resume` の断りの文が添える1行
+ * - `approvalHint`: サブタスクに分ける案のある設計の確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行
  * - `splitEffect`: サブタスクに分ける案を承認すると起きること。引数は、足すサブタスクの件数である
  * - `approvalEffect`: サブタスクに分ける案のある設計の、承認のボタンに添える1行。引数は、足すサブタスクの件数である
  */
@@ -297,7 +298,7 @@ export function approveLabelOf(
 }
 
 /**
- * 確認を待つタスクに、`afkctl show` と、`afkctl resume` の断りの文が添える1行。サブタスクに分ける案のある設計は、「分けて進める」で承認することを言う。
+ * 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。サブタスクに分ける案のある設計は、「分けて進める」で承認することを言う。
  *
  * 要件と設計の門をまとめた確認では、1回の承認が両方を受け入れることを、画面の承認のボタンの上の文と同じ言葉で続ける。
  *
@@ -399,7 +400,7 @@ export function splitChildFactsText(child: SplitChildFacts): string {
 }
 
 /**
- * 分ける案のサブタスクを、順番の順に並べる。案の並びが順番どおりでなくても、画面と `afkctl show` は順番の順に出す。
+ * 分ける案のサブタスクを、順番の順に並べる。案の並びが順番どおりでなくても、画面と `afktory show` は順番の順に出す。
  *
  * @param split 設計の分ける案。
  * @returns 順番の順のサブタスク。
@@ -420,7 +421,7 @@ export function gateWithheldText(
   document: GateDocument,
   number: number,
 ): string {
-  return `${GATE_DOCUMENT_TEXTS[document].label}は端末でないため表示していません。端末で afkctl show ${number} を開いて読んでください`;
+  return `${GATE_DOCUMENT_TEXTS[document].label}は端末でないため表示していません。端末で ${COMMAND_NAME} show ${number} を開いて読んでください`;
 }
 
 /**

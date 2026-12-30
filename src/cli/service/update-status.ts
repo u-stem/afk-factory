@@ -16,7 +16,7 @@ import {
 type FailedOutcome = (typeof FAILED_OUTCOMES)[number];
 
 /**
- * `afkctl service status` が伝える、更新の状態。伝えることがなければ null。
+ * `afktory service status` が伝える、更新の状態。伝えることがなければ null。
  *
  * - `running`: 更新が動いている。`phase` は、動いている更新が書いた段階で、まだ書いていなければ null
  * - `failed`: 最後の更新が、失敗で終わった
@@ -132,7 +132,7 @@ export async function readUpdateStatus(
     };
   }
   // サービスが動いていれば、止まったとは言わない。失敗の理由だけを、伝える。
-  // 記録がなく、0 以外で終わった job は、記録を書く前に失敗した(`afkctl` が mise を見つけられないなど)。
+  // 記録がなく、0 以外で終わった job は、記録を書く前に失敗した(CLI が mise を見つけられないなど)。
   // サービスには触れていないので、サーバーは答えるが、更新が失敗したことは、伝える。
   if (server !== null) {
     if (record === undefined) {

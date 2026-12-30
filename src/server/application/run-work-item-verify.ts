@@ -467,7 +467,7 @@ function signatureProblems(
   return [
     {
       kind: "missing_trailer",
-      // 署名は、改行を `\n` と書いた1行にする。詳細の末尾だけを出す所(`afkctl show`)で、前に並ぶ検証の出力を押し出さないため。
+      // 署名は、改行を `\n` と書いた1行にする。詳細の末尾だけを出す所(`afktory show`)で、前に並ぶ検証の出力を押し出さないため。
       // 端末の幅で切れても、足りないコミットが残るよう、SHA を先に書く。
       detail: `commits without the commit signature: ${unsigned} (the signature: ${JSON.stringify(signature)})`,
       fix: {

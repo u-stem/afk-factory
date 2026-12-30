@@ -1,5 +1,5 @@
 /**
- * 確認待ちの PR が、人が動くまで進まないときの理由の文。`afkctl wait --for checkable` が使う。
+ * 確認待ちの PR が、人が動くまで進まないときの理由の文。`afktory wait --for checkable` が使う。
  *
  * 何が止めているかと、次に動く側は、サーバーが決める(詳細の応答の `pullRequestWait`)。ここでは、その答えから文を選ぶだけである。
  */

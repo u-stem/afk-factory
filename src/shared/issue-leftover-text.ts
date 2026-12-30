@@ -8,7 +8,7 @@ type Decider = Extract<
 >["parts"][number]["decidedBy"];
 
 /**
- * マージの後に残った元の Issue の状態を言う題。文の終わりの句点は、付けない。画面の知らせと `afkctl show` が、同じ文を使う。
+ * マージの後に残った元の Issue の状態を言う題。文の終わりの句点は、付けない。画面の知らせと `afktory show` が、同じ文を使う。
  * 状態を確かめられないときは、開いているとも閉じたとも言わない。
  */
 export const LEFTOVER_STATE_TITLES = {

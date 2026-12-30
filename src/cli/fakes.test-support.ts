@@ -1171,9 +1171,9 @@ export function metricsSeries(by: MetricsSeries["by"] = "week"): MetricsSeries {
 }
 
 /**
- * 偽のサーバーと偽の入出力で、`afkctl` を1回動かす。
+ * 偽のサーバーと偽の入出力で、CLI を1回動かす。
  *
- * @param argv `afkctl` より後の引数。
+ * @param argv CLI より後の引数。
  * @param routes 偽のサーバーの経路と答え。
  * @param overrides 変えたい入出力の項目。
  * @returns 終了コード、標準出力、標準エラー、偽のサーバーが受けた要求。

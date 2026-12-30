@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function stub(body: string): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-tool-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-tool-"));
   folders.push(folder);
   const path = join(folder, "tool");
   placeFakeCommand(path, body);
@@ -94,7 +94,7 @@ describe("runTool", () => {
 
   test("runs in the folder that it was given", async () => {
     const tool = await stub("pwd -P");
-    const folder = await mkdtemp(join(tmpdir(), "afkctl-cwd-"));
+    const folder = await mkdtemp(join(tmpdir(), "afktory-cwd-"));
     folders.push(folder);
 
     const result = await runTool([tool], {
@@ -151,7 +151,7 @@ describe("runTool with killGroup", () => {
   });
 
   test("stops a grandchild too when the tool does not end in time", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "afkctl-group-"));
+    const folder = await mkdtemp(join(tmpdir(), "afktory-group-"));
     folders.push(folder);
     const pidFile = join(folder, "grandchild.pid");
     // 孫が、標準出力を持ったまま、長く生きる。

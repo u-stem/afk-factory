@@ -109,7 +109,7 @@ describe("the section of the latest review of the pull request", () => {
       "  指摘3件を AFK-16 の修正に渡しました",
       "  概要(引用)",
       "  │ 総評: 直す点が1つある",
-      "  全文を読むには: afkctl show 21 --result",
+      "  全文を読むには: afktory show 21 --result",
     ]);
   });
 
@@ -127,7 +127,7 @@ describe("the section of the latest review of the pull request", () => {
     );
   });
 
-  test("reads the current run, as afkctl show --result of the review does", () => {
+  test("reads the current run, as afktory show --result of the review does", () => {
     const lines = show(
       [
         run({ attempt: 2, result: "running" }),
@@ -185,8 +185,8 @@ describe("the section of the latest review of the pull request", () => {
       "PR のレビュー",
       "  AFK-21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
       "  指摘: MUST 1 · IMO 2",
-      "  総評は端末でないため表示していません。端末で afkctl show 21 を開いて読んでください",
-      "  全文を読むには: afkctl show 21 --result",
+      "  総評は端末でないため表示していません。端末で afktory show 21 を開いて読んでください",
+      "  全文を読むには: afktory show 21 --result",
     ]);
     expect(lines.join("\n")).not.toContain("総評: 直す点");
   });
@@ -222,7 +222,7 @@ describe("the section of the latest review of the pull request", () => {
     expect(sectionOf(lines).slice(2)).toEqual([
       "  概要(引用)",
       "  │ 平文の報告",
-      "  全文を読むには: afkctl show 21 --result",
+      "  全文を読むには: afktory show 21 --result",
     ]);
   });
 

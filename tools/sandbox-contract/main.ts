@@ -2,7 +2,7 @@
  * 本物の `sbx` との契約の確かめ。`bun run contract:sandbox` で動かす。CI と `test:parallel` では流さない。
  *
  * 使い捨ての VM とひな形を作り、ファクトリーが頼る振る舞いを、本物のアダプターで1つずつ確かめて、消す。
- * ほかの VM とひな形には触れない。
+ * ほかの VM とひな形には触れない。ただし、1時間より古い `afk-template-` の VM は、ひな形を作る部品が残りものとして消す。
  * 決まりと、いつ流すかは docs/development/testing.md の「本物の sbx との契約」にある。
  */
 
@@ -134,20 +134,19 @@ const statusOf = (url: string) =>
   outputOf(`curl -s -o /dev/null -m 15 -w '%{http_code}' ${url}`);
 const listed = async () =>
   (await sandbox.list())?.find((one) => one.name === name);
-// ひな形を作る間だけ使う VM。名前は作る側が決めるので、始める前からあったものと比べて見分ける。
-const builders = async () =>
-  (await cleaner.list())
-    ?.map((one) => one.name)
-    .filter((one) => one.startsWith("afk-template-"));
-const buildersBefore = (await builders()) ?? [];
-// この確かめが作った VM が残っているか。一覧を読めなければ undefined。ないことと取り違えないためである。
-const areListed = async () => {
-  const listed = (await cleaner.list())?.map((one) => one.name);
-  const left = await builders();
-  return listed === undefined || left === undefined
-    ? undefined
-    : [name, toolsName].some((one) => listed.includes(one)) ||
-        left.some((one) => !buildersBefore.includes(one));
+const namesNow = async () => (await cleaner.list())?.map((one) => one.name);
+const namesBefore = await namesNow();
+// 残っている VM の名前。一覧を読めなければ undefined。ないことと取り違えないためである。
+// ひな形を作る間の VM（`afk-template-`）の名前は、作る側が決める。始める前になかったものを、この確かめのものとみなす。
+// ほかのサーバーが途中で作り始めたものも、これに入る。名前からは見分けられない。
+const leftBehind = async () => {
+  const names = await namesNow();
+  if (names === undefined || namesBefore === undefined) return undefined;
+  return names.filter(
+    (one) =>
+      [name, toolsName].includes(one) ||
+      (one.startsWith("afk-template-") && !namesBefore.includes(one)),
+  );
 };
 
 const failures: string[] = [];
@@ -422,13 +421,17 @@ function cleanUp(): Promise<void> {
     await templatesChecked.catch(() => {});
     // 途中で止めると、作る側の片付けと重なり、先に消されていることがある。消えたかは、一覧だけで決める。
     await Promise.all([cleaner.remove(name), cleaner.remove(toolsName)]);
-    const gone = (await areListed()) === false;
-    console.log(
-      gone
-        ? "PASS removes them"
-        : `FAIL removes them. Remove them by hand: sbx ls, and sbx rm --force for ${name}* and afk-template-*`,
-    );
-    if (!gone) failures.push("removes them");
+    const left = await leftBehind();
+    if (left === undefined) {
+      console.log("FAIL removes them. Could not list them. Look with: sbx ls");
+    } else if (left.length > 0) {
+      console.log(
+        `FAIL removes them. Still there: ${left.join(", ")}. Remove them by hand: sbx rm --force. An afk-template-* may belong to a factory that is making its template now`,
+      );
+    } else {
+      console.log("PASS removes them");
+    }
+    if (left?.length !== 0) failures.push("removes them");
     const removed = await templateCleaner.removeAll();
     console.log(
       removed.ok

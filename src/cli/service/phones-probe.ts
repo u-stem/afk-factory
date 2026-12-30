@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Transport } from "@/cli/client";
 import { type PhonesAnswer, TUNNEL_KINDS } from "@/cli/service/host";
 
-// サーバーは、次に流すコマンドも答えるが、読まない。`afkctl` は、管理者の権限で動かすものを、自分の表から組み立てる。
+// サーバーは、次に流すコマンドも答えるが、読まない。CLI は、管理者の権限で動かすものを、自分の表から組み立てる。
 const Body = z.object({
   phones: z.array(z.unknown()),
   tunnel: z.object({ kind: z.enum(TUNNEL_KINDS), host: z.string().nullable() }),

@@ -57,16 +57,16 @@ describe("renderTopHelp", () => {
         .slice(lines.indexOf("例") + 1, lines.indexOf("覚えておくこと") - 1)
         .map((line) => line.trim().split("  ")[0]),
     ).toEqual([
-      "afkctl list",
-      "afkctl add ログインを直す --kind bug",
-      "afkctl show 16",
-      "afkctl hold 3 4",
+      "afktory list",
+      "afktory add ログインを直す --kind bug",
+      "afktory show 16",
+      "afktory hold 3 4",
     ]);
   });
 
   test("tells that help can be asked in two ways", () => {
     expect(renderTopHelp(PLAIN, URL).at(-1)).toBe(
-      "コマンドの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも可）",
+      "コマンドの使い方: afktory <コマンド> --help（afktory help <コマンド> でも可）",
     );
   });
 
@@ -74,13 +74,13 @@ describe("renderTopHelp", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1)).toBe(
-      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていないタスクを要対応から表示する\u001b[22m",
+      "  \u001b[36mafktory list\u001b[39m                           \u001b[2m残っているタスクを要対応から表示する\u001b[22m",
     );
   });
 
   test("paints the commands of the footer cyan on a terminal", () => {
     expect(renderTopHelp(createStyle(true), URL).at(-1)).toBe(
-      "\u001b[2mコマンドの使い方: \u001b[22m\u001b[36mafkctl <コマンド> --help\u001b[39m\u001b[2m（\u001b[22m\u001b[36mafkctl help <コマンド>\u001b[39m\u001b[2m でも可）\u001b[22m",
+      "\u001b[2mコマンドの使い方: \u001b[22m\u001b[36mafktory <コマンド> --help\u001b[39m\u001b[2m（\u001b[22m\u001b[36mafktory help <コマンド>\u001b[39m\u001b[2m でも可）\u001b[22m",
     );
   });
 
@@ -140,10 +140,10 @@ describe("renderCommandHelp", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN);
 
     expect(lines.slice(0, 7)).toEqual([
-      "afkctl add — タスクを追加する",
+      "afktory add — タスクを追加する",
       "",
       "使い方",
-      "  afkctl add <タイトル> [オプション]",
+      "  afktory add <タイトル> [オプション]",
       "",
       "オプション",
       "  -k, --kind <種別>              feature(既定)、bug、chore、setup、investigation",
@@ -187,9 +187,9 @@ describe("renderCommandHelp", () => {
       "      --no-color  色を使わない（NO_COLOR でも消せる）",
       "",
       "例",
-      "  afkctl hold 16",
+      "  afktory hold 16",
       "    着手されないよう保留にする",
-      "  afkctl hold 3 4 7",
+      "  afktory hold 3 4 7",
       "    いくつかをまとめて保留にする",
     ]);
   });
@@ -214,10 +214,10 @@ describe("renderCommandHelp", () => {
     const lines = renderCommandHelp(HELP_COMMAND, PLAIN);
 
     expect(lines.slice(0, 5)).toEqual([
-      "afkctl help — コマンドのヘルプを表示する",
+      "afktory help — コマンドのヘルプを表示する",
       "",
       "使い方",
-      "  afkctl help [<コマンド>]",
+      "  afktory help [<コマンド>]",
       "",
     ]);
   });
@@ -225,13 +225,13 @@ describe("renderCommandHelp", () => {
   test("leaves out the options mark for a command without options", () => {
     const lines = renderCommandHelp(commandNamed("auto"), PLAIN);
 
-    expect(lines).toContain("  afkctl auto <on|off>");
+    expect(lines).toContain("  afktory auto <on|off>");
   });
 
   test("marks a value that takes one or more with dots", () => {
     const lines = renderCommandHelp(commandNamed("hold"), PLAIN);
 
-    expect(lines).toContain("  afkctl hold <タスク>...");
+    expect(lines).toContain("  afktory hold <タスク>...");
   });
 
   test("marks a value that can be left out with brackets", () => {
@@ -241,7 +241,7 @@ describe("renderCommandHelp", () => {
     };
 
     expect(renderCommandHelp(spec, PLAIN)).toContain(
-      "  afkctl show [<タスク>] [オプション]",
+      "  afktory show [<タスク>] [オプション]",
     );
   });
 
@@ -283,6 +283,6 @@ describe("renderTopHelp for the URL", () => {
   test("tells how to write a title that starts with a dash in the help of add", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN).join("\n");
 
-    expect(lines).toContain("afkctl add -- -fix の挙動を直す");
+    expect(lines).toContain("afktory add -- -fix の挙動を直す");
   });
 });

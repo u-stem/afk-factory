@@ -4,3 +4,7 @@
  * サーバーは `shared` を import できないので、画面と CLI の `APP_NAME`(`src/shared/app-name.ts`)とは別に持つ。
  */
 export const APP_NAME = "afktory";
+
+/** CLI のコマンドの名前。画面と CLI の `COMMAND_NAME`(`src/shared/app-name.ts`)と同じにする。 */
+
+export const COMMAND_NAME = "afktory";

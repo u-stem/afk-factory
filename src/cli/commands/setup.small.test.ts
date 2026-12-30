@@ -30,7 +30,7 @@ async function run(
   return { ...result, fake };
 }
 
-describe("afkctl setup", () => {
+describe("afktory setup", () => {
   test("sets a fresh machine up and says what it did", async () => {
     const result = await run([]);
 
@@ -38,23 +38,23 @@ describe("afkctl setup", () => {
       [
         "afktory のセットアップ",
         "/Users/example/afk-factory",
-        "  [完了]   afkctl      PATH に置きました  /Users/example/.local/bin/afkctl",
-        "      リンク先: /Users/example/afk-factory/bin/afkctl",
+        "  [完了]   CLI         PATH に置きました  /Users/example/.local/bin/afktory",
+        "      リンク先: /Users/example/afk-factory/bin/afktory",
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [完了]   サービス    入れて、起こしました  http://127.0.0.1:23500",
         "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
         "      データのフォルダ: /Users/example/.local/share/afk-factory",
         "      定義、ログ、Bun の場所は、次で見られます。",
-        "      /Users/example/afk-factory/bin/afkctl service status",
+        "      /Users/example/afk-factory/bin/afktory service status",
         "      PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl service install",
+        "      /Users/example/afk-factory/bin/afktory service install",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -101,16 +101,16 @@ describe("afkctl setup", () => {
       [
         "afktory のセットアップ",
         "/Users/example/afk-factory",
-        "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
+        "  [済み]   CLI         PATH にあります  /Users/example/.local/bin/afktory",
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [済み]   サービス    動いています  http://127.0.0.1:23500",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -136,7 +136,7 @@ describe("afkctl setup", () => {
 
     expect(result.stdout.split("\n").slice(-3)).toEqual([
       "あと2件で準備ができます。",
-      "済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",
+      "済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afktory setup",
       "",
     ]);
   });
@@ -150,21 +150,21 @@ describe("afkctl setup", () => {
         "afktory のセットアップ",
         "/Users/example/afk-factory",
         "確認だけで、何も変えません",
-        "  [要対応] afkctl      PATH にありません",
-        "      置き場所: /Users/example/.local/bin/afkctl",
+        "  [要対応] CLI         PATH にありません",
+        "      置き場所: /Users/example/.local/bin/afktory",
         "      置くには、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [要対応] サービス    入っていません",
         "      入れるには、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    サーバーが応答しないので、確認していません",
         "あと2件で準備ができます。",
-        "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup",
+        "整えるには、実行してください: /Users/example/afk-factory/bin/afktory setup",
         "手で済ませる項目は、各項目の下に書いてあります。",
         "",
       ].join("\n"),
@@ -192,7 +192,7 @@ describe("afkctl setup", () => {
 
   test("exits with 0 when it checks a machine that is ready", async () => {
     const result = await run(["--check"], {
-      links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
+      links: { [`${LOCAL}/afktory`]: `${ROOT}/bin/afktory` },
       texts: { [UNIT]: installedPlist({ PATH }) },
       launchd: { loaded: true, running: true },
       server: FACTORY_IDLE,
@@ -203,7 +203,7 @@ describe("afkctl setup", () => {
 
   test("is ready for a service that was installed with places and from another PATH", async () => {
     const result = await run(["--check"], {
-      links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
+      links: { [`${LOCAL}/afktory`]: `${ROOT}/bin/afktory` },
       texts: {
         [UNIT]: installedPlist({
           PATH: `/usr/local/bin:${TOOLS_DIR}`,
@@ -219,16 +219,16 @@ describe("afkctl setup", () => {
       0,
       [
         "確認だけで、何も変えません",
-        "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
+        "  [済み]   CLI         PATH にあります  /Users/example/.local/bin/afktory",
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
         "  [済み]   サービス    動いています  http://127.0.0.1:23500",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
-        "      /Users/example/afk-factory/bin/afkctl setup",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "すべて整っています。",
         "",
       ],
@@ -275,7 +275,7 @@ describe("afkctl setup", () => {
   test("refuses to run as root", async () => {
     const result = await run([], { uid: 0 });
 
-    expect(result.stderr).toContain("root では、afkctl setup を使えません。");
+    expect(result.stderr).toContain("root では、afktory setup を使えません。");
   });
 
   test("refuses to run from a git worktree", async () => {
@@ -312,8 +312,8 @@ describe("afkctl setup", () => {
   });
 });
 
-describe("afkctl service install and the PATH", () => {
-  test("points to setup when afkctl is not on the PATH", async () => {
+describe("afktory service install and the PATH", () => {
+  test("points to setup when the CLI is not on the PATH", async () => {
     const fake = fakeHost();
 
     const result = await cli(
@@ -323,16 +323,16 @@ describe("afkctl service install and the PATH", () => {
     );
 
     expect(result.stderr).toContain(
-      `afkctl が PATH にありません。${ROOT}/bin/afkctl setup で、PATH に置けます。`,
+      `afktory が PATH にありません。${ROOT}/bin/afktory setup で、PATH に置けます。`,
     );
   });
 
-  test("points to setup when the afkctl on the PATH is another checkout", async () => {
+  test("points to setup when the CLI on the PATH is another checkout", async () => {
     const fake = fakeHost({
       env: { PATH, HOME, USER },
       directories: [LOCAL],
-      links: { [`${LOCAL}/afkctl`]: "/Users/example/other/bin/afkctl" },
-      extraExecutables: ["/Users/example/other/bin/afkctl"],
+      links: { [`${LOCAL}/afktory`]: "/Users/example/other/bin/afktory" },
+      extraExecutables: ["/Users/example/other/bin/afktory"],
     });
 
     const result = await cli(
@@ -342,15 +342,15 @@ describe("afkctl service install and the PATH", () => {
     );
 
     expect(result.stderr).toContain(
-      `PATH の afkctl は、別のチェックアウトのものです。${ROOT}/bin/afkctl setup --check で確認できます。`,
+      `PATH の afktory は、別のチェックアウトのものです。${ROOT}/bin/afktory setup --check で確認できます。`,
     );
   });
 
-  test("says nothing about setup when afkctl is on the PATH", async () => {
+  test("says nothing about setup when the CLI is on the PATH", async () => {
     const fake = fakeHost({
       env: { PATH, HOME, USER },
       directories: [LOCAL],
-      links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
+      links: { [`${LOCAL}/afktory`]: `${ROOT}/bin/afktory` },
     });
 
     const result = await cli(
@@ -467,7 +467,7 @@ async function runInTerminal(
   return { ...result, fake };
 }
 
-describe("afkctl setup in a terminal", () => {
+describe("afktory setup in a terminal", () => {
   test("shows one line for each item with a mark and the next steps under them", async () => {
     const result = await runInTerminal([], { gh: "logged-out" });
 
@@ -476,8 +476,8 @@ describe("afkctl setup in a terminal", () => {
         "  afktory のセットアップ",
         "  ~/afk-factory",
         "",
-        "  ✓ afkctl      PATH に置きました  ~/.local/bin/afkctl",
-        "                リンク先: ~/afk-factory/bin/afkctl",
+        "  ✓ CLI         PATH に置きました  ~/.local/bin/afktory",
+        "                リンク先: ~/afk-factory/bin/afktory",
         "  ! GitHub      ログインしていません  github.com",
         "                gh auth login",
         "  ✓ Claude      ログインしています  ファクトリー専用",
@@ -485,18 +485,18 @@ describe("afkctl setup in a terminal", () => {
         "                データベース: ~/.local/share/afk-factory/afk-factory.db",
         "                データのフォルダ: ~/.local/share/afk-factory",
         "                定義、ログ、Bun の場所は、次で見られます。",
-        "                /Users/example/afk-factory/bin/afkctl service status",
+        "                /Users/example/afk-factory/bin/afktory service status",
         "                PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
-        "                /Users/example/afk-factory/bin/afkctl service install",
+        "                /Users/example/afk-factory/bin/afktory service install",
         "  - 通知        スクリプトエディタのアイコンで出ます",
         "                AFK Factory のアイコンに変えるには、ターミナルで、次を実行してく",
         "                ださい。",
-        "                /Users/example/afk-factory/bin/afkctl setup",
+        "                /Users/example/afk-factory/bin/afktory setup",
         "  - デバイス    使う準備をしていません",
         "                ほかの項目が整ったら、始めるかを聞きます。",
         "",
         "  あと1件で準備ができます。",
-        "  済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",
+        "  済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afktory setup",
         "",
       ].join("\n"),
     );
@@ -506,7 +506,7 @@ describe("afkctl setup in a terminal", () => {
     const result = await runInTerminal([], { afterStart: { kind: "none" } });
 
     expect(result.stdout).toContain(
-      "  ! サービス    入れましたが、サーバーがまだ答えていません\n                起動が終わったかを次で確認してください。\n                /Users/example/afk-factory/bin/afkctl service logs\n",
+      "  ! サービス    入れましたが、サーバーがまだ答えていません\n                起動が終わったかを次で確認してください。\n                /Users/example/afk-factory/bin/afktory service logs\n",
     );
   });
 
@@ -550,7 +550,7 @@ describe("afkctl setup in a terminal", () => {
   });
 });
 
-describe("afkctl setup asks in a terminal", () => {
+describe("afktory setup asks in a terminal", () => {
   // 描く時計。時刻を聞くたびに進めるので、書くたびに、回っている行が描き直される。
   function drawingClock() {
     let time = 0;

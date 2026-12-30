@@ -262,15 +262,6 @@ import {
   ensureAccessKey,
   removeAccessKeyOnExit,
 } from "@/server/infrastructure/access-key";
-import { createAfkctlUpdateStarter } from "@/server/infrastructure/afkctl/afkctl-update-starter";
-import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
-import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
-import {
-  InvalidAfkctlPathError,
-  resolveReleaseWatch,
-} from "@/server/infrastructure/afkctl/release-watch-config";
-import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
-import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
 import {
   agentEnv,
   sandboxedAgentEnv,
@@ -303,6 +294,15 @@ import { createApplePushSender } from "@/server/infrastructure/apple-push-sender
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
+import { createCliUpdateStarter } from "@/server/infrastructure/cli/cli-update-starter";
+import { createCliUpdater } from "@/server/infrastructure/cli/cli-updater";
+import { createLastUpdateFile } from "@/server/infrastructure/cli/last-update-file";
+import {
+  InvalidCliPathError,
+  resolveReleaseWatch,
+} from "@/server/infrastructure/cli/release-watch-config";
+import { releaseWatchEnv } from "@/server/infrastructure/cli/release-watch-env";
+import { createUpdateRecordFile } from "@/server/infrastructure/cli/update-record-file";
 import { createConnectivity } from "@/server/infrastructure/connectivity";
 import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
@@ -626,10 +626,10 @@ const RELEASE_WATCH_TICK_MS = 60 * 1000;
 // 読むのは、メモリと、小さな記録のファイルだけである。
 const UPDATE_RUN_TICK_MS = 5 * 1000;
 
-// 更新を始める登録(`afkctl update --background`)を諦めるまでの時間。登録だけを行い、更新そのものは待たない。
+// 更新を始める登録(`afktory update --background`)を諦めるまでの時間。登録だけを行い、更新そのものは待たない。
 const UPDATE_START_TIMEOUT_MS = 30 * 1000;
 
-// 新しいリリースの確かめを諦めるまでの時間。子の `afkctl` が、取得(90秒)と gh の問い合わせを待つ長さに、余裕を足す。
+// 新しいリリースの確かめを諦めるまでの時間。子の CLI が、取得(90秒)と gh の問い合わせを待つ長さに、余裕を足す。
 // 更新の準備が、動いている処理の終わりを待つ間(最長30秒)に、長く掛からないよう、これより長くしない。
 const RELEASE_CHECK_TIMEOUT_MS = 2 * 60 * 1000;
 
@@ -857,13 +857,13 @@ function resolveRegistryUrlOrExit(): string | undefined {
 
 const registryUrl = resolveRegistryUrlOrExit();
 
-// 新しい版の見張りを、動かすか、どの `afkctl` で動かすか。本物のサービスは、チェックアウトの `bin/afkctl` で動かす。
-// 版を固定した見本と e2e のサーバーは、偽の `afkctl` を渡されなければ動かさない(`resolveReleaseWatch`)。
+// 新しい版の見張りを、動かすか、どの CLI で動かすか。本物のサービスは、チェックアウトの `bin/afktory` で動かす。
+// 版を固定した見本と e2e のサーバーは、偽の CLI を渡されなければ動かさない(`resolveReleaseWatch`)。
 function resolveReleaseWatchOrExit() {
   try {
     return resolveReleaseWatch(process.env, REPOSITORY_ROOT);
   } catch (error) {
-    if (error instanceof InvalidAfkctlPathError) {
+    if (error instanceof InvalidCliPathError) {
       console.error(error.message);
       process.exit(1);
     }
@@ -1248,15 +1248,15 @@ const keepAwake = createKeepAwake({
 });
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
-// 新しいリリースがあるかの見張り。自分のチェックアウトの `afkctl` を子のプロセスで動かして確かめる。
+// 新しいリリースがあるかの見張り。自分のチェックアウトの CLI を子のプロセスで動かして確かめる。
 // 子のプロセスは `registry` に登録するので、終わるときと時間切れで、孫まで止まる。環境は、サービスの定義が運ぶ変数と、gh のログインの変数だけにする。
-// `afkctl` は、渡した pid がサービスのものと違えば、git も gh も呼ばない。
+// CLI は、渡した pid がサービスのものと違えば、git も gh も呼ばない。
 const releaseWatch = createReleaseWatch({
   updater:
     releaseWatchConfig.kind === "off"
       ? undefined
-      : createAfkctlUpdater({
-          afkctl: releaseWatchConfig.afkctl,
+      : createCliUpdater({
+          cli: releaseWatchConfig.cli,
           cwd: REPOSITORY_ROOT,
           env: releaseWatchEnv(process.env),
           pid: process.pid,
@@ -1272,9 +1272,9 @@ const releaseWatch = createReleaseWatch({
   onFailure: errorLogOf("release_check").countError,
 });
 // 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
-// 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
+// 更新を始める口(`afktory update --background`)は、見張りと同じ CLI で、同じ条件のときだけ作る。
 // 見張りを動かさないサーバー(`bun dev`、版を固定した見本とテスト)は、更新を始める口も持たず、予約を断る。
-// 更新の記録と、前の更新が終わった時刻は、サービスの定義が決めるデータのフォルダの `update.json` と `last-update.json` で、`afkctl` が書く。
+// 更新の記録と、前の更新が終わった時刻は、サービスの定義が決めるデータのフォルダの `update.json` と `last-update.json` で、CLI が書く。
 // 動いているかの答えは、ファクトリーの状態(`Factory.inFlight`)と同じものを使う。待つ側と画面が、違う答えを見ないため。
 const updateRun = createUpdateRun({
   updates: releaseWatch,
@@ -1282,8 +1282,8 @@ const updateRun = createUpdateRun({
   starter:
     releaseWatchConfig.kind === "off"
       ? undefined
-      : createAfkctlUpdateStarter({
-          afkctl: releaseWatchConfig.afkctl,
+      : createCliUpdateStarter({
+          cli: releaseWatchConfig.cli,
           cwd: REPOSITORY_ROOT,
           env: releaseWatchEnv(process.env),
           pid: process.pid,
@@ -2081,7 +2081,7 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
     onMergedAuditEnabled: mergedAuditSoon,
   });
 }
-// 画面と `afkctl` は、同じ API を通る。サーバーからは、見分けられない。
+// 画面と CLI は、同じ API を通る。サーバーからは、見分けられない。
 const updateFactorySettings = updateFactorySettingsFrom("api");
 // MCP の入口の、自動進行を止める操作。
 const stopAutoRun = updateFactorySettingsFrom("mcp");

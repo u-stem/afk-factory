@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
+import { createUpdateRecordFile } from "@/server/infrastructure/cli/update-record-file";
 
 const RECORD = {
   format: 1,

@@ -12,6 +12,7 @@ import type { ServiceDeps } from "@/cli/service/service";
 import type { Outcome, Prompter } from "@/cli/setup/outcome";
 import { isYes, type LinePrompt } from "@/cli/setup/prompt";
 import { qualifiedOutcome } from "@/cli/setup/service-step";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** 通知の確かめと設定のオプション。 */
 export type NotifyStepOptions = {
@@ -76,7 +77,7 @@ async function setUp(
       next: [
         UNCHANGED,
         "作るときは、次を、もう一度実行してください。",
-        { command: "afkctl setup" },
+        { command: `${COMMAND_NAME} setup` },
       ],
     };
   }
@@ -105,7 +106,7 @@ async function setUp(
         UNCHANGED,
         `システム設定 → 通知 → ${NOTICE_TITLE} で、通知を許可してください。`,
         "許可したら、次を、もう一度実行してください。",
-        { command: "afkctl setup" },
+        { command: `${COMMAND_NAME} setup` },
       ],
     };
   }
@@ -133,7 +134,7 @@ async function keepUpToDate(
       ...ok,
       next: [
         "アプリの作りが新しくなっています。次を実行すると、作り直せます。",
-        { command: "afkctl setup" },
+        { command: `${COMMAND_NAME} setup` },
       ],
     };
   }
@@ -211,7 +212,7 @@ async function outcomeOfNotifier(
           options.check
             ? `${NOTICE_TITLE} のアイコンに変えるには、次を実行してください。`
             : `${NOTICE_TITLE} のアイコンに変えるには、ターミナルで、次を実行してください。`,
-          { command: "afkctl setup" },
+          { command: `${COMMAND_NAME} setup` },
         ],
       };
     }

@@ -7,14 +7,15 @@ import {
   LEFTOVER_ISSUE_CONFLICT_TEXTS,
   type LeftoverIssueConflict,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 断られたときの、次にすることの案内。
 function conflictHint(reason: LeftoverIssueConflict, number: number): string {
   switch (reason) {
     case "issue_not_decidable":
-      return `何も変えていません。afkctl show ${number} で今の状態を読んでください。`;
+      return `何も変えていません。${COMMAND_NAME} show ${number} で今の状態を読んでください。`;
     case "issue_in_other_repository":
-      return `何も変えていません。閉じるなら GitHub で、残すなら afkctl keep-issue ${number} です。`;
+      return `何も変えていません。閉じるなら GitHub で、残すなら ${COMMAND_NAME} keep-issue ${number} です。`;
   }
 }
 
@@ -25,7 +26,7 @@ async function runClose(args: ParsedArgs, context: Context): Promise<void> {
   printSuccess(context, `${name}の元の Issue を閉じる依頼を受け付けました。`);
   advise(
     context,
-    `閉じ終えると知らせが消えます。afkctl show ${item.number} で確認してください。`,
+    `閉じ終えると知らせが消えます。${COMMAND_NAME} show ${item.number} で確認してください。`,
   );
 }
 
@@ -64,7 +65,7 @@ export const closeIssueCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl close-issue 16",
+      `${COMMAND_NAME} close-issue 16`,
       "入れなかった部分を読んで、元の Issue を閉じてよいと決めた",
     ],
   ],
@@ -79,7 +80,10 @@ export const keepIssueCommand: CommandSpec = {
   positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [
-    ["afkctl keep-issue 16", "残りの作業があるので、元の Issue を開いておく"],
+    [
+      `${COMMAND_NAME} keep-issue 16`,
+      "残りの作業があるので、元の Issue を開いておく",
+    ],
   ],
   run: runKeep,
 };

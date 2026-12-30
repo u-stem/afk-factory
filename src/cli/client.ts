@@ -50,7 +50,7 @@ import type {
   WorkItemList,
   WorkItemReadiness,
 } from "@/shared/api-types";
-import { APP_NAME } from "@/shared/app-name";
+import { APP_NAME, COMMAND_NAME } from "@/shared/app-name";
 import {
   noBody,
   type NoExtraStatus,
@@ -401,7 +401,7 @@ export type AfkApi = {
   readonly setAutoRun: (on: boolean) => Promise<void>;
   /** ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。読み終えるのは待たず、頼んだ直後の様子を返す。 */
   readonly readGithubNow: () => Promise<GithubIntake>;
-  /** 画面をサインインさせる、1回だけ使える番号を作る。`afkctl open` が、開く URL に添える。 */
+  /** 画面をサインインさせる、1回だけ使える番号を作る。`afktory open` が、開く URL に添える。 */
   readonly createSignInCode: () => Promise<string>;
 };
 
@@ -550,8 +550,7 @@ function waited(ms: number): string {
 }
 
 // 変える要求の答えを受け取れなかったときに添える文。
-const MAY_HAVE_CHANGED_HINT =
-  "変更の操作はサーバー側で完了している可能性があります。afkctl list か afkctl show で確認してから、やり直してください。";
+const MAY_HAVE_CHANGED_HINT = `変更の操作はサーバー側で完了している可能性があります。${COMMAND_NAME} list か ${COMMAND_NAME} show で確認してから、やり直してください。`;
 
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
 // `harmless` は、何も変わっておらず、やり直せると言えるか。終了コードだけを分け、文は変えない。

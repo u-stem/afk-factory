@@ -154,7 +154,7 @@ export async function seedImplementation(
         seed: "b",
         summary: LARGE_CHANGE,
       }),
-      // 注意が必要な変更で、大きい変更でもあるので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afkctl show` が出す。
+      // 注意が必要な変更で、大きい変更でもあるので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afktory show` が出す。
       autoReviewReasons: ["caution", "many_lines"],
       // 右の欄の「PR」の下に、見てほしい点の数が写る。
       prBody: [

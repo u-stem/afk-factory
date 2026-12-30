@@ -16,6 +16,7 @@ import {
   type Row,
 } from "@/cli/table";
 import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import {
   childrenCountText,
   childrenHoldText,
@@ -123,7 +124,7 @@ function stateCell(row: ListRow, section: WorkSectionId, env: RenderEnv): Cell {
   return { text: section === "turn" ? STATUS_LABELS[item.status] : "" };
 }
 
-// 行がどのタスクにつながるか。`afkctl show` に渡せるよう、番号で言う。
+// 行がどのタスクにつながるか。`afktory show` に渡せるよう、番号で言う。
 function linkText(row: ListRow): string | undefined {
   const { item, parent } = row;
   if (isAttached(row)) return `${checkName(item)} ${workItemRef(item.number)}`;
@@ -298,7 +299,7 @@ export function unfinishedNotice(
   if (list.items.length === 0) return undefined;
   const doneCount = doneCountOf(list, product);
   return doneCount > 0
-    ? `終わったタスク${doneCount}件（afkctl list --done）`
+    ? `終わったタスク${doneCount}件（${COMMAND_NAME} list --done）`
     : undefined;
 }
 

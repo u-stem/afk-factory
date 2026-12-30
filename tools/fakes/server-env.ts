@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { AFKCTL_PATH_VARIABLE } from "@/server/infrastructure/afkctl/release-watch-config";
+import { CLI_PATH_VARIABLE } from "@/server/infrastructure/cli/release-watch-config";
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
 import { OPENER_PATH_VARIABLE } from "@/server/infrastructure/system-browser-config";
@@ -19,8 +19,8 @@ const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
  * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
  *
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
- * @param fakesBin 偽の claude、gh、git の包み、afkctl、ブラウザを開く `open` を置いたフォルダ。PATH の先頭に足す。
- *   偽の afkctl と偽の `open` は、ここから見つけて、サーバーに渡す。
+ * @param fakesBin 偽の claude、gh、git の包み、CLI、ブラウザを開く `open` を置いたフォルダ。PATH の先頭に足す。
+ *   偽の CLI と偽の `open` は、ここから見つけて、サーバーに渡す。
  * @param parent 呼び出し側の環境(`process.env`)。許した変数だけを写す。
  * @param network 偽のレジストリの URL と、外への通信の見張りの URL(`fake-registry.ts`)。
  * @param port サーバーが待ち受けるポート。省くと、OS が選ぶ空きポートにする。
@@ -49,14 +49,14 @@ export function serverEnv(
     // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
     DATABASE_PATH: join(root, "afk-factory.db"),
     // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
-    // 偽の afkctl は、更新の記録を、`XDG_DATA_HOME` の隣のこのフォルダに書く(`tools/fakes/fakes.ts`)。2つは、並べておく。
+    // 偽の CLI は、更新の記録を、`XDG_DATA_HOME` の隣のこのフォルダに書く(`tools/fakes/fakes.ts`)。2つは、並べておく。
     AFK_FACTORY_DATA_DIR: join(root, "data"),
     // ログインのフォルダ(`CLAUDE_CONFIG_DIR`)を、利用者のデータの置き場から外す。設定画面のログインのコマンドにも、この場所が出る。
     XDG_DATA_HOME: join(root, "xdg"),
     // サーバーの版は、手元のチェックアウトの状態に頼らず、決まった値にする。
     [VERSION_OVERRIDE_VARIABLE]: FIXED_VERSION,
-    // 新しい版の見張りは、偽の afkctl で動かす。本物の afkctl は、本物の HOME の launchd と、動かしているチェックアウトを読むため、いつも偽物を渡す。
-    [AFKCTL_PATH_VARIABLE]: join(fakesBin, "afkctl"),
+    // 新しい版の見張りは、偽の CLI で動かす。本物の CLI は、本物の HOME の launchd と、動かしているチェックアウトを読むため、いつも偽物を渡す。
+    [CLI_PATH_VARIABLE]: join(fakesBin, "afktory"),
     // サインインで画面を開くのは、偽の `open` である。利用者のブラウザは、開かない。
     [OPENER_PATH_VARIABLE]: join(fakesBin, "open"),
     // デバイスの入口は、偽の Tailscale で確かめる。利用者の Tailscale の名前とログイン名は、読まない。

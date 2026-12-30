@@ -4,7 +4,7 @@ import type { ReviewFlagKind } from "@/server/domain/review-flags";
 /**
  * 変更の大きさの区分の鍵。小さい順で、最後が、要約を持たないもの。
  *
- * 保存はしない。数字の集計(`computeMetrics`)の鍵として、API と `afkctl metrics` が使う。
+ * 保存はしない。数字の集計(`computeMetrics`)の鍵として、API と `afktory metrics` が使う。
  * 鍵に境界の数字を含めるので、境界を変えるときは、鍵も変える。
  */
 export const CHANGE_SIZE_KEYS = [

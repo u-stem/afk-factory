@@ -15,7 +15,7 @@ import {
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
 
-// サーバーは `shared` を import できないので、画面と `afkctl show` の文は、PR の本文の文の写しである。
+// サーバーは `shared` を import できないので、画面と `afktory show` の文は、PR の本文の文の写しである。
 // 理由の文と件数の句が、PR の本文と食い違わないことを、ここで確かめる(テストはどの層も import できる)。
 
 type SharedFix = NonNullable<PrePrReviewView["fix"]>;

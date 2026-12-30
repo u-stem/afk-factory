@@ -20,7 +20,7 @@ describe("pathReferences", () => {
   test.each([
     ["tools", "tools/dev/main.ts"],
     ["docs", "docs/README.md"],
-    ["bin", "bin/afkctl"],
+    ["bin", "bin/afktory"],
     [".github", ".github/workflows/ci.yml"],
     ["templates", "templates/product-extension/README.md"],
   ])("accepts the %s folder", (_case, path) => {

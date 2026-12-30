@@ -8,6 +8,7 @@ import { sayOn } from "@/cli/commands/service";
 import type { Context } from "@/cli/context";
 import { ReportedFailure } from "@/cli/errors";
 import { runSetup } from "@/cli/setup/setup";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const { needs } = await runSetup(
@@ -62,12 +63,15 @@ export const setupCommand: CommandSpec = {
   },
   examples: [
     [
-      "afkctl setup",
+      `${COMMAND_NAME} setup`,
       "PATH、ログイン、サービス、通知、デバイスを順に確認して設定する",
     ],
-    ["afkctl setup --check", "何も変えず、準備ができているかだけを確認する"],
     [
-      "afkctl setup --database /abs/a.db --data-dir /abs/data --port 23999",
+      `${COMMAND_NAME} setup --check`,
+      "何も変えず、準備ができているかだけを確認する",
+    ],
+    [
+      `${COMMAND_NAME} setup --database /abs/a.db --data-dir /abs/data --port 23999`,
       "場所とポートを決めて入れる。DB とフォルダは一緒に指定する",
     ],
   ],

@@ -21,7 +21,7 @@ export type HostOptions = {
   /** `process.platform`。`darwin` のときだけ、launchd の仕組みを持つ。 */
   readonly platform: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** この `afkctl` が属するチェックアウトの絶対パス。 */
+  /** この CLI が属するチェックアウトの絶対パス。 */
   readonly root: string;
   readonly home: string;
   /** このユーザーの uid。持たない環境では undefined。 */
@@ -54,7 +54,7 @@ async function serviceEnvironment(
 }
 
 /**
- * サービスのコマンドと `afkctl setup` が使う、本物の環境を作る。
+ * サービスのコマンドと `afktory setup` が使う、本物の環境を作る。
  *
  * macOS(`darwin`)でなければ、動かす仕組みを持たない。コマンドは、それを見て、対応していないと伝える。
  * サーバーへの要求には、インストール済みの定義の置き場の鍵を添える。

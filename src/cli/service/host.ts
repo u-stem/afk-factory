@@ -12,7 +12,7 @@ type FileLock = {
   readonly release: () => Promise<void>;
 };
 
-/** サービスの操作と `afkctl setup` が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
+/** サービスの操作と `afktory setup` が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
 export type ServiceFiles = {
   /** ファイルを読む。なければ undefined。 */
   readonly readText: (path: string) => Promise<string | undefined>;
@@ -180,20 +180,20 @@ export type ToolResult = {
 };
 
 /**
- * サービスのコマンドと `afkctl setup` が使う、環境とのつなぎ目をまとめたもの。
+ * サービスのコマンドと `afktory setup` が使う、環境とのつなぎ目をまとめたもの。
  *
  * `main.ts` が本物(`real-host.ts`)を渡し、テストは偽物を渡す。
  */
 export type ServiceHost = {
   /** コマンドを実行したシェルの環境変数。PATH を写すのに使う。 */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** この `afkctl` が属するチェックアウトの絶対パス。サービスが動かすサーバーの場所になる。 */
+  /** この CLI が属するチェックアウトの絶対パス。サービスが動かすサーバーの場所になる。 */
   readonly root: string;
   /** ホームフォルダの絶対パス。 */
   readonly home: string;
   /** このユーザーの uid。持たない環境では undefined。 */
   readonly uid: number | undefined;
-  /** この `afkctl` のプロセスの pid。ほかのプロセスとの排他で、持ち主として書く。 */
+  /** この CLI のプロセスの pid。ほかのプロセスとの排他で、持ち主として書く。 */
   readonly pid: number;
   /** その pid のプロセスが、生きているか。 */
   readonly isProcessAlive: (pid: number) => Promise<boolean>;

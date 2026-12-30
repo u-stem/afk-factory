@@ -66,7 +66,7 @@ describe("the end of the failure detail under a run", () => {
 
     expect(lines.slice(2)).toEqual([
       "    通らなかった検証: test",
-      "    先頭の12行を省きました。全文: afkctl show 108 --json",
+      "    先頭の12行を省きました。全文: afktory show 108 --json",
       "    │ line 13",
       "    │ line 14",
       "    │ line 15",

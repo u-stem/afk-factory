@@ -13,18 +13,18 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl — afktory を端末から操作します",
+      "afktory — タスクとサービスを端末から操作します",
     ]);
   });
 
   test.each([
-    ["--version", ["--version"]],
-    ["-V", ["-V"]],
-    ["version", ["version"]],
-  ])("prints the version for %s", async (_case, argv) => {
+    ["--version", ["--version"], "afktory"],
+    ["-V", ["-V"], "afktory"],
+    ["version", ["version"], "CLI"],
+  ])("prints the version for %s", async (_case, argv, label) => {
     const result = await cli(argv);
 
-    expect([result.code, result.stdout]).toEqual([0, "afkctl abc1234\n"]);
+    expect([result.code, result.stdout]).toEqual([0, `${label} abc1234\n`]);
   });
 
   test("leaves out the commit when there is none", async () => {
@@ -40,7 +40,7 @@ describe("runCli", () => {
       },
     );
 
-    expect(result.stdout).toBe("afkctl 1.2.3\n");
+    expect(result.stdout).toBe("afktory 1.2.3\n");
   });
 
   test("prints the version even when AFK_FACTORY_URL cannot be used", async () => {
@@ -80,7 +80,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl add — タスクを追加する",
+      "afktory add — タスクを追加する",
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl help — コマンドのヘルプを表示する",
+      "afktory help — コマンドのヘルプを表示する",
     ]);
   });
 
@@ -104,7 +104,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
       2,
-      ["afkctl: 不明なコマンドです: lst", "  もしかして: afkctl list"],
+      ["afktory: 不明なコマンドです: lst", "  もしかして: afktory list"],
     ]);
   });
 
@@ -114,9 +114,9 @@ describe("runCli", () => {
     expect([result.code, result.stderr]).toEqual([
       2,
       [
-        "afkctl: 不明なコマンドです: lst",
-        "  もしかして: afkctl list",
-        "  使い方: afkctl --help",
+        "afktory: 不明なコマンドです: lst",
+        "  もしかして: afktory list",
+        "  使い方: afktory --help",
         "",
       ].join("\n"),
     ]);
@@ -127,8 +127,8 @@ describe("runCli", () => {
 
     expect(result.stderr).toBe(
       [
-        "afkctl: 不明なコマンドです: zzzzzz",
-        "  使い方: afkctl --help",
+        "afktory: 不明なコマンドです: zzzzzz",
+        "  使い方: afktory --help",
         "",
       ].join("\n"),
     );
@@ -140,9 +140,9 @@ describe("runCli", () => {
     expect([result.code, result.stderr]).toEqual([
       2,
       [
-        "afkctl: 不明なオプションです: --dnoe",
+        "afktory: 不明なオプションです: --dnoe",
         "  もしかして: --done",
-        "  使い方: afkctl list --help",
+        "  使い方: afktory list --help",
         "",
       ].join("\n"),
     ]);
@@ -152,7 +152,7 @@ describe("runCli", () => {
     const result = await cli(["add", "t", "--kind"]);
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: --kind には値が必要です。",
+      "afktory: --kind には値が必要です。",
     );
   });
 
@@ -160,7 +160,7 @@ describe("runCli", () => {
     const result = await cli(["list", "--done=yes"]);
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: --done には値を付けません。",
+      "afktory: --done には値を付けません。",
     );
   });
 
@@ -178,7 +178,7 @@ describe("runCli", () => {
     expect([result.code, result.stderr]).toEqual([
       5,
       [
-        "afkctl: afktory に接続できませんでした（http://127.0.0.1:23500）。",
+        "afktory: afktory に接続できませんでした（http://127.0.0.1:23500）。",
         "  サーバーを起動してください: bun start",
         "  別の接続先は AFK_FACTORY_URL で指せます。",
         "",
@@ -244,7 +244,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: afktory が想定外の応答を返しました（HTTP 500）。",
+      "afktory: afktory が想定外の応答を返しました（HTTP 500）。",
     ]);
   });
 
@@ -255,7 +255,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      expect.stringContaining("afkctl: 予期しないエラーが起きました"),
+      expect.stringContaining("afktory: 予期しないエラーが起きました"),
     ]);
   });
 
@@ -271,7 +271,7 @@ describe("runCli", () => {
     const result = await cli(["lst"], {}, { errIsTty: true });
 
     expect(result.stderr.split("\n")[1]).toBe(
-      "  \u001b[2mもしかして: \u001b[22m\u001b[36mafkctl list\u001b[39m",
+      "  \u001b[2mもしかして: \u001b[22m\u001b[36mafktory list\u001b[39m",
     );
   });
 
@@ -279,7 +279,7 @@ describe("runCli", () => {
     const result = await cli(["list", "--dnoe"], {}, { errIsTty: true });
 
     expect(result.stderr).toContain(
-      "\u001b[2m使い方: \u001b[22m\u001b[36mafkctl list --help\u001b[39m",
+      "\u001b[2m使い方: \u001b[22m\u001b[36mafktory list --help\u001b[39m",
     );
   });
 
@@ -287,7 +287,7 @@ describe("runCli", () => {
     const result = await cli(["lst"], {}, { outIsTty: true });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 不明なコマンドです: lst",
+      "afktory: 不明なコマンドです: lst",
     );
   });
 
@@ -420,7 +420,7 @@ describe("runCli", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
       2,
       [
-        "afkctl: 接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
+        "afktory: 接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
         "  タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を拒否します。",
       ],
     ]);

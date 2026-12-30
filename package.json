@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "afkctl": "bin/afkctl"
+    "afktory": "bin/afktory"
   },
   "scripts": {
     "check": "bun tools/check/main.ts",

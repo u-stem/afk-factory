@@ -24,6 +24,7 @@ import { failure, ReportedFailure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { withMark } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import {
   READINESS_AGENT_NOTES,
   readinessItemText,
@@ -112,15 +113,15 @@ export const checkCommand: CommandSpec = {
   options: { ...ITEM_FIELD_OPTIONS, json: JSON_OPTION },
   examples: [
     [
-      "afkctl check ログインのエラーを直す --kind bug",
+      `${COMMAND_NAME} check ログインのエラーを直す --kind bug`,
       "追加する前に足りないものを確認する",
     ],
     [
-      "afkctl check 仕様を実装する --description-file spec.md",
+      `${COMMAND_NAME} check 仕様を実装する --description-file spec.md`,
       "説明をファイルから読んで確認する",
     ],
     [
-      "afkctl check 在庫の表示を直す && afkctl add 在庫の表示を直す",
+      `${COMMAND_NAME} check 在庫の表示を直す && ${COMMAND_NAME} add 在庫の表示を直す`,
       "足りないものがなければ追加する",
     ],
   ],

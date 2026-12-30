@@ -158,7 +158,7 @@ describe("rereviewLimitNote", () => {
     ).toBe(LIMIT);
   });
 
-  test("says the same as the line of the re-review of afkctl show", () => {
+  test("says the same as the line of the re-review of afktory show", () => {
     expect(
       rereviewFacts(view({}, { trigger: "reply", rereviewsLeft: 0 })),
     ).toContain(LIMIT);

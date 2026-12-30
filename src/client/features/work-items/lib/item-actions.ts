@@ -362,10 +362,10 @@ export function acceptsActionClick(
 }
 
 /**
- * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
+ * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、CLI と同じ文である(`shared/action-conflict-text`)。
  *
  * タスクがないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
- * サブタスクに分けた親のやり直しを断られたときは、`afkctl` と同じく、サブタスクに分けたタスクはやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
+ * サブタスクに分けた親のやり直しを断られたときは、CLI と同じく、サブタスクに分けたタスクはやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
  * そのため、読み直して今の状態を出してから知らせる。
  *
  * @param action 操作。
@@ -388,7 +388,7 @@ export function itemActionFailureOf(
  * 調査の結果を完了にする操作に失敗したときの扱いを決める。
  *
  * タスクがないときと、今の状態ではできないときは、読み直して今の状態を出してから知らせる。
- * 文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
+ * 文は、CLI と同じ文である(`shared/action-conflict-text`)。
  * タスクがないときは、「いま完了にできません」と言う。読み直した画面が、見つからないことを伝える。
  *
  * @param failure 失敗した結果。

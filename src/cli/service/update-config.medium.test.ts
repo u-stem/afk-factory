@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { migrationsFolderOf } from "@/cli/service/update";
 
-// `afkctl update` は、`drizzle.config.ts` の `out` から、マイグレーションのフォルダを読む。
+// `afktory update` は、`drizzle.config.ts` の `out` から、マイグレーションのフォルダを読む。
 // 設定の書き方が変わって読めなくなると、新しい版がマイグレーションを足したかを調べられず、戻す判断が、止めたままの側に倒れる。
 // 本物の設定ファイルで、読めることを確かめる。
 const ROOT = join(import.meta.dir, "..", "..", "..");

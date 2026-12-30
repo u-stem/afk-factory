@@ -16,7 +16,7 @@ const CLI_AT_SERVER_COMMIT = {
   }),
 };
 
-describe("afkctl version", () => {
+describe("afktory version", () => {
   test("prints both commits with the same seven digits", async () => {
     const result = await cli(
       ["version"],
@@ -25,7 +25,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stdout).toBe(
-      "afkctl v0.2.0 (cb88c21)\nサーバー v0.2.0 (cb88c21)\n",
+      "CLI v0.2.0 (cb88c21)\nサーバー v0.2.0 (cb88c21)\n",
     );
   });
 
@@ -42,7 +42,7 @@ describe("afkctl version", () => {
       },
     );
 
-    expect(result.stdout).toBe("afkctl abc1234\n");
+    expect(result.stdout).toBe("CLI abc1234\n");
   });
 
   test("prints the package version when git cannot be read", async () => {
@@ -58,7 +58,7 @@ describe("afkctl version", () => {
       },
     );
 
-    expect(result.stdout).toBe("afkctl 0.1.0\n");
+    expect(result.stdout).toBe("CLI 0.1.0\n");
   });
 
   test("prints the tag alone when the checkout has a tag but no commit", async () => {
@@ -74,7 +74,7 @@ describe("afkctl version", () => {
       },
     );
 
-    expect(result.stdout).toBe("afkctl v0.2.0\n");
+    expect(result.stdout).toBe("CLI v0.2.0\n");
   });
 
   test("prints the commit alone for a server without a tag", async () => {
@@ -104,7 +104,7 @@ describe("afkctl version", () => {
       CLI_AT_SERVER_COMMIT,
     );
 
-    expect(result.stdout).toBe("afkctl v0.2.0 (cb88c21)\n");
+    expect(result.stdout).toBe("CLI v0.2.0 (cb88c21)\n");
   });
 
   test.each([["--version"], ["-V"]])(
@@ -117,7 +117,7 @@ describe("afkctl version", () => {
       );
 
       expect([result.stdout, result.calls]).toEqual([
-        "afkctl v0.2.0 (cb88c21)\n",
+        "afktory v0.2.0 (cb88c21)\n",
         [],
       ]);
     },
@@ -147,7 +147,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
+      "CLI とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afktory update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
     );
   });
 
@@ -165,7 +165,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
+      "CLI とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afktory update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
     );
   });
 
@@ -206,7 +206,7 @@ describe("afkctl version", () => {
       "GET /api/factory": json({}, 500),
     });
 
-    expect([result.code, result.stdout]).toEqual([0, "afkctl abc1234\n"]);
+    expect([result.code, result.stdout]).toEqual([0, "CLI abc1234\n"]);
   });
 
   test("exits with 0 and prints only the checkout line when the server cannot be reached", async () => {
@@ -222,7 +222,7 @@ describe("afkctl version", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "afkctl abc1234\n",
+      "CLI abc1234\n",
       "",
     ]);
   });
@@ -237,7 +237,7 @@ describe("afkctl version", () => {
     expect([result.code, result.calls, result.stdout]).toEqual([
       0,
       [],
-      "afkctl abc1234\n",
+      "afktory abc1234\n",
     ]);
   });
 
@@ -246,7 +246,7 @@ describe("afkctl version", () => {
 
     const result = await cli(["version"], { "GET /api/factory": json(older) });
 
-    expect(result.stdout).toBe("afkctl abc1234\n");
+    expect(result.stdout).toBe("CLI abc1234\n");
   });
 
   test.each([
@@ -260,7 +260,7 @@ describe("afkctl version", () => {
         "GET /api/factory": json({ ...factory(), version }),
       });
 
-      expect(result.stdout).toBe("afkctl abc1234\n");
+      expect(result.stdout).toBe("CLI abc1234\n");
     },
   );
 
@@ -269,7 +269,7 @@ describe("afkctl version", () => {
       "GET /api/factory": json({ ...factory(), version: "v0.2.0" }),
     });
 
-    expect(result.stdout).toBe("afkctl abc1234\n");
+    expect(result.stdout).toBe("CLI abc1234\n");
   });
 
   test("leaves out a tag that is not a release tag", async () => {
@@ -340,21 +340,21 @@ describe("afkctl version", () => {
       );
 
       expect(result.stdout).toBe(
-        "afkctl    v0.2.0 (cb88c21)\nサーバー  v0.2.0 (cb88c21)\n",
+        "CLI       v0.2.0 (cb88c21)\nサーバー  v0.2.0 (cb88c21)\n",
       );
     });
 
-    test("prints the version of afkctl alone when the server knows nothing", async () => {
+    test("prints the version of the CLI alone when the server knows nothing", async () => {
       const result = await cli(
         ["version"],
         serverRoute({ tag: null, commit: null }),
         { ...CLI_AT_SERVER_COMMIT, outIsTty: true, env: { NO_COLOR: "1" } },
       );
 
-      expect(result.stdout).toBe("afkctl    v0.2.0 (cb88c21)\n");
+      expect(result.stdout).toBe("CLI       v0.2.0 (cb88c21)\n");
     });
 
-    test("writes the line of afkctl before it asks the server", async () => {
+    test("writes the line of the CLI before it asks the server", async () => {
       const events: string[] = [];
 
       await cli(["version"], serverRoute({ tag: null, commit: null }), {
@@ -368,7 +368,7 @@ describe("afkctl version", () => {
         },
       });
 
-      expect(events[0]).toBe("afkctl    v0.2.0 (cb88c21)\n");
+      expect(events[0]).toBe("CLI       v0.2.0 (cb88c21)\n");
     });
 
     test("puts a mark before the line that says the commits differ, and indents the line under it", async () => {
@@ -379,7 +379,7 @@ describe("afkctl version", () => {
       );
 
       expect(result.stderr).toBe(
-        "! afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\n  そろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
+        "! CLI とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\n  そろえるには: afktory update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
       );
     });
 
@@ -391,7 +391,7 @@ describe("afkctl version", () => {
       );
 
       expect(result.stderr.split("\n")[1]).toBe(
-        "  \u001b[2mそろえるには: \u001b[22m\u001b[36mafkctl update\u001b[39m\u001b[2m（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\u001b[22m",
+        "  \u001b[2mそろえるには: \u001b[22m\u001b[36mafktory update\u001b[39m\u001b[2m（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\u001b[22m",
       );
     });
   });

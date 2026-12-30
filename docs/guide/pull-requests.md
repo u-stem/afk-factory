@@ -38,7 +38,7 @@ PR の本文の見てほしい点の欄には、あなたの決めることを�
 端末からも依頼できます。
 
 ```bash
-afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"
+afktory request-changes 16 --content "ヘルパーの名前を findPosts に直す"
 ```
 
 - 実行の枠が空くと、自動進行が無効でも始まります
@@ -64,7 +64,7 @@ GitHub で PR に書いたあなたのコメントも、依頼として受け取
 依頼するには、「状況」のタブの「衝突の解消を依頼」を押すか、次のコマンドを使います。
 
 ```bash
-afkctl resolve-conflict 16
+afktory resolve-conflict 16
 ```
 
 GitHub か自分の環境で解消して、PR のブランチに push してもかまいません。

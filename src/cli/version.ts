@@ -2,11 +2,11 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-/** `afkctl` の版。ソースから動かすので、チェックアウトの git のタグとコミットと、`package.json` の版を持つ。 */
+/** CLI の版。ソースから動かすので、チェックアウトの git のタグとコミットと、`package.json` の版を持つ。 */
 export type VersionInfo = {
   /**
    * `package.json` の版。リリースでは書き換えないので、動いている版の正ではない。
-   * git のチェックアウトを読めないときにだけ、画面に出す(`afkctl version`)。
+   * git のチェックアウトを読めないときにだけ、画面に出す(`afktory version`)。
    */
   readonly version: string;
   /** チェックアウトの HEAD を指すリリースのタグ(`vX.Y.Z`)。なければ undefined。 */
@@ -114,7 +114,7 @@ async function gitOutput(
       stdout: "pipe",
       stderr: "ignore",
       timeout: timeoutMs,
-      // 終了の合図(SIGTERM)を無視する git でも、`afkctl` を止めたままにしないため。
+      // 終了の合図(SIGTERM)を無視する git でも、CLI を止めたままにしないため。
       killSignal: "SIGKILL",
     });
     const [text, code] = await Promise.all([
@@ -153,7 +153,7 @@ async function atTopOfCheckout(git: Git): Promise<boolean> {
 }
 
 /**
- * `afkctl` の版を読む。
+ * CLI の版を読む。
  *
  * @param root リポジトリの絶対パス。`package.json` と git のチェックアウトがある場所。
  * @param env 環境変数。git を探すのに使う。

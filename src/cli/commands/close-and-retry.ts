@@ -12,6 +12,7 @@ import {
   CLOSE_PULL_REQUEST_TEXTS,
   type CloseAndRetryConflict,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 409 の断られ方を、失敗の文にする。PR を閉じた後に止まったときだけ、PR は閉じている。ほかの理由は、何も閉じる前に断られている。
@@ -24,7 +25,7 @@ function conflictFailure(
     case "closed_not_retryable":
       return failure(
         CLOSE_AND_RETRY_TEXTS.closed,
-        `タスクは中止になっています。やり直すには: afkctl retry ${itemNumber}`,
+        `タスクは中止になっています。やり直すには: ${COMMAND_NAME} retry ${itemNumber}`,
       );
     case "closed_not_finished":
       return failure(
@@ -34,7 +35,7 @@ function conflictFailure(
     case "pr_changed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.prChanged,
-        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確認してください。`,
+        `何も閉じていません。${COMMAND_NAME} show ${itemNumber} で今の PR を確認してください。`,
       );
     case "factory_held":
       return failure(
@@ -81,7 +82,7 @@ export const closeAndRetryCommand: CommandSpec = {
   options: CLOSE_PULL_REQUEST_OPTIONS,
   examples: [
     [
-      "afkctl close-and-retry 16 --pr 42 --reason approach",
+      `${COMMAND_NAME} close-and-retry 16 --pr 42 --reason approach`,
       "PR を閉じて新しいブランチで作り直す",
     ],
   ],
