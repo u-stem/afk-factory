@@ -29,10 +29,22 @@ function sizeText(bytes: number | null): string {
   return bytes === null ? UNKNOWN : formatByteSize(bytes);
 }
 
+function workspaceText(
+  usage: WorkspaceUsage,
+  lastBytes: number | null,
+): string {
+  const bytes = usage.kind === "measured" ? usage.bytes : null;
+  if (bytes === null && lastBytes === null && usage.kind === "measuring") {
+    return "計測中";
+  }
+  return sizeText(bytes ?? lastBytes);
+}
+
 /**
  * サーバーが答えた場所と、データのフォルダの測りの様子から、行に出す文字を決める。
  *
- * データのフォルダの量は、測っている間は「計測中」と書く。測れなければ「不明」と書き、ほかの値は出したままにする。
+ * データのフォルダの量は、測り終えるまでと、測れなかったときは、前に測れた値を書く。
+ * 前に測れた値もなければ、測っている間は「計測中」、測れなければ「不明」と書き、ほかの値は出したままにする。
  * 量の文字は、どれも1行に収まる短い語にする。値が入っても、行の高さと並びが動かないため。
  *
  * @param location サーバーが答えた場所。
@@ -51,7 +63,7 @@ export function describeDataLocation(
     },
     workspace: {
       path: location.workspace.path,
-      amount: usage.kind === "measuring" ? "計測中" : sizeText(usage.bytes),
+      amount: workspaceText(usage, location.workspace.lastBytes),
     },
     free: sizeText(location.freeBytes),
   };

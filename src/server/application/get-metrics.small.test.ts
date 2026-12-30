@@ -4,11 +4,8 @@ import {
   createGetMetrics,
   createGetSeriesMetrics,
 } from "@/server/application/get-metrics";
-import type {
-  MetricsInput,
-  MetricsPeriod,
-  MetricsScope,
-} from "@/server/domain/metrics";
+import type { MetricsSource } from "@/server/application/ports/metrics-source";
+import type { MetricsInput, MetricsPeriod } from "@/server/domain/metrics";
 import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 
@@ -43,18 +40,27 @@ const INPUT: MetricsInput = {
   droppedAspects: [],
   spending: [],
   failures: NO_FAILURE_RECORDS,
+  internalErrorCounts: [],
 };
+
+// 読み出しの代わり。使わない方を呼んだら投げる。
+function sourceOf(changes: Partial<MetricsSource>): MetricsSource {
+  const unused = () => {
+    throw new Error("Not used in this test");
+  };
+  return { read: unused, readSeries: unused, ...changes };
+}
 
 describe("createGetMetrics", () => {
   test("reads the records of the period", () => {
     const periods: MetricsPeriod[] = [];
     const getMetrics = createGetMetrics({
-      source: {
+      source: sourceOf({
         read: (period) => {
           periods.push(period);
           return INPUT;
         },
-      },
+      }),
     });
 
     getMetrics(PERIOD);
@@ -63,60 +69,58 @@ describe("createGetMetrics", () => {
   });
 
   test("computes the numbers from what it read", () => {
-    const getMetrics = createGetMetrics({ source: { read: () => INPUT } });
+    const getMetrics = createGetMetrics({
+      source: sourceOf({ read: () => INPUT }),
+    });
 
     expect(getMetrics(PERIOD).retryCount).toBe(2);
   });
 });
 
-describe("createGetMetrics", () => {
-  test("reads everything for the numbers of a period", () => {
-    const scopes: (MetricsScope | undefined)[] = [];
-    const getMetrics = createGetMetrics({
-      source: {
-        read: (_period, scope) => {
-          scopes.push(scope);
-          return INPUT;
-        },
-      },
-    });
-
-    getMetrics(PERIOD);
-
-    expect(scopes).toEqual(["full"]);
-  });
-});
-
 describe("createGetSeriesMetrics", () => {
-  test("reads only what the numbers of a bucket use", () => {
-    const scopes: (MetricsScope | undefined)[] = [];
+  const NEXT: MetricsPeriod = {
+    since: PERIOD.until,
+    until: new Date("2026-12-13T15:00:00.000Z"),
+  };
+
+  test("reads the records of all the periods at once", () => {
+    const asked: (readonly MetricsPeriod[])[] = [];
     const getSeriesMetrics = createGetSeriesMetrics({
-      source: {
-        read: (_period, scope) => {
-          scopes.push(scope);
-          return INPUT;
+      source: sourceOf({
+        readSeries: (periods) => {
+          asked.push(periods);
+          return periods.map(() => INPUT);
         },
-      },
+      }),
     });
 
-    getSeriesMetrics(PERIOD);
+    getSeriesMetrics([PERIOD, NEXT]);
 
-    expect(scopes).toEqual(["series"]);
+    expect(asked).toEqual([[PERIOD, NEXT]]);
   });
 
-  test("computes the numbers from what it read, without the breakdowns", () => {
+  test("computes the numbers of each period in the order it read them", () => {
     const getSeriesMetrics = createGetSeriesMetrics({
-      source: { read: () => INPUT },
+      source: sourceOf({
+        readSeries: () => [INPUT, { ...INPUT, retryCount: 5 }],
+      }),
     });
 
-    expect(Object.keys(getSeriesMetrics(PERIOD))).not.toContain("byChange");
+    expect(
+      getSeriesMetrics([PERIOD, NEXT]).map(({ retryCount }) => retryCount),
+    ).toEqual([2, 5]);
   });
 
-  test("computes the numbers without the model calls", () => {
-    const getSeriesMetrics = createGetSeriesMetrics({
-      source: { read: () => INPUT },
-    });
+  test.each(["byChange", "modelCalls"])(
+    "computes the numbers without %s, which only a whole period has",
+    (key) => {
+      const getSeriesMetrics = createGetSeriesMetrics({
+        source: sourceOf({ readSeries: () => [INPUT] }),
+      });
 
-    expect(Object.keys(getSeriesMetrics(PERIOD))).not.toContain("modelCalls");
-  });
+      expect(getSeriesMetrics([PERIOD]).flatMap(Object.keys)).not.toContain(
+        key,
+      );
+    },
+  );
 });

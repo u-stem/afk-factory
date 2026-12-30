@@ -449,8 +449,8 @@ describe("createSqliteMetricsSource of the send-backs", () => {
     const source = createSqliteMetricsSource(db);
 
     expect(source.read(PERIOD).sendBacks.pullRequestsInReview).toBe(1);
-    expect(source.read(PERIOD, "series").sendBacks).toEqual(
-      EMPTY_SEND_BACK_INPUT,
-    );
+    expect(
+      source.readSeries([PERIOD]).filter((input) => "sendBacks" in input),
+    ).toEqual([]);
   });
 });

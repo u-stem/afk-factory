@@ -7,7 +7,7 @@ import type { AppType } from "@/server/presentation/api";
 // 同じオリジンの API を呼ぶ。`/api/data-location` のような、オリジンからのパスになる。
 const dataLocation = createApiClient<AppType>().api["data-location"];
 
-/** データの場所と、DB の大きさと、ディスクの空き。データのフォルダの大きさは含まない。 */
+/** データの場所と、DB の大きさと、ディスクの空き。データのフォルダの大きさは、最後に測れた値だけを持つ。 */
 export type DataLocation = InferResponseType<typeof dataLocation.$get, 200>;
 
 /**
@@ -23,7 +23,7 @@ export async function fetchDataLocation(): Promise<DataLocation | null> {
 }
 
 /**
- * データのフォルダの大きさを読む。サーバーが測り終えてから答えるので、数秒かかる。
+ * データのフォルダの大きさを読む。サーバーが測り終えてから答えるので、10秒以上かかることがある。
  *
  * @param signal 待つのをやめる合図。出たら、通信を切る。
  * @returns 大きさ(バイト)。サーバーが測れなかったときと、読めなかったときは null。例外は投げない。

@@ -29,14 +29,11 @@ afterEach(() => {
   db.$client.close();
 });
 
-function failuresOf(daysAgo: number, untilDaysAgo = 0) {
-  return createSqliteMetricsSource(db).read(
-    {
-      since: new Date(NOW.getTime() - daysAgo * DAY_MS),
-      until: new Date(NOW.getTime() - untilDaysAgo * DAY_MS),
-    },
-    "series",
-  ).failures;
+function readDays(daysAgo: number, untilDaysAgo = 0) {
+  return createSqliteMetricsSource(db).read({
+    since: new Date(NOW.getTime() - daysAgo * DAY_MS),
+    until: new Date(NOW.getTime() - untilDaysAgo * DAY_MS),
+  });
 }
 
 describe("seedFailures", () => {
@@ -45,7 +42,7 @@ describe("seedFailures", () => {
     ["a week", 7, 0, "full"],
     ["the days before the record", 28, 20, "none"],
   ] as const)("shows a record for %s", (_case, since, until, recording) => {
-    const counts = computeFailureCounts(failuresOf(since, until));
+    const counts = computeFailureCounts(readDays(since, until).failures);
 
     expect([
       counts.internalErrors.recording,
@@ -54,7 +51,7 @@ describe("seedFailures", () => {
   });
 
   test("adds errors of different places and kinds", () => {
-    const { rows } = groupInternalErrors(failuresOf(28).internalErrors.counts);
+    const { rows } = groupInternalErrors(readDays(28).internalErrorCounts);
 
     expect(rows.map(({ source, count }) => [source, count])).toEqual([
       ["github", 31],
@@ -79,7 +76,7 @@ describe("seedFailures", () => {
   });
 
   test("adds two starts after an unexpected stop", () => {
-    expect(failuresOf(28).unexpectedStops.count).toBe(2);
+    expect(readDays(28).failures.unexpectedStops.count).toBe(2);
   });
 
   test("does not make the real start look like one after an unexpected stop", () => {

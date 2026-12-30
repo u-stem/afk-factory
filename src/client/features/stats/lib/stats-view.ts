@@ -84,24 +84,21 @@ type TileSource = {
   readonly series: MetricsSeries;
 };
 
-type TileText = Pick<StatTile, "label" | "value" | "detail">;
+type TileText = Pick<StatTile, "value" | "detail">;
 
-function countTile(label: string, count: number, detail?: string): TileText {
-  return { label, value: [{ text: String(count), kind: "amount" }], detail };
+function countTile(count: number, detail?: string): TileText {
+  return { value: [{ text: String(count), kind: "amount" }], detail };
 }
 
 // 値が「—」の数字には、小さな行を付けない。
-function usdTile(label: string, usd: number | null, detail?: string): TileText {
+function usdTile(usd: number | null, detail?: string): TileText {
   return usd === null
-    ? { label, value: NO_VALUE, detail: undefined }
-    : { label, value: [{ text: shortUsdText(usd), kind: "amount" }], detail };
+    ? { value: NO_VALUE, detail: undefined }
+    : { value: [{ text: shortUsdText(usd), kind: "amount" }], detail };
 }
 
-function failureTile(
-  { label, of }: FailureCountDef,
-  metrics: Metrics,
-): TileText {
-  return { label, value: recordedCountValue(of(metrics)), detail: undefined };
+function failureTile({ of }: FailureCountDef, metrics: Metrics): TileText {
+  return { value: recordedCountValue(of(metrics)), detail: undefined };
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -117,67 +114,61 @@ function costPerDayText({ metrics, series }: TileSource): string | undefined {
   return `1日あたり ${shortUsdText(metrics.spending.totalUsd / days)}`;
 }
 
-// 数の鍵ごとの、名前、値、小さな行。
+/** 大きな数字の名前。数字を待つ間の骨組みも、同じ名前を出す。 */
+export const TILE_LABELS: Readonly<Record<TrendMetricId, string>> = {
+  mergedCount: STAT_LABELS.mergedCount,
+  mergedUntouched: METRIC_LABELS.mergedUntouched,
+  laterDefects: STAT_LABELS.laterDefects,
+  postMergeCiFailures: STAT_LABELS.postMergeCiFailures,
+  totalCost: SPENDING_TEXT.total,
+  costUsdPerMerge: METRIC_LABELS.costUsdPerMerge,
+  costUsdPerReview: REVIEW_METRIC_LABELS.costUsdPerReview,
+  withoutFindings: REVIEW_TILE_LABELS.withoutFindings,
+  withMust: reviewWithMustTileLabel(),
+  stoppedRuns: STAT_LABELS.stoppedRuns,
+  internalErrors: FAILURE_COUNTS.internalErrors.label,
+  unexpectedStops: FAILURE_COUNTS.unexpectedStops.label,
+  medianMsInReview: METRIC_LABELS.medianMsInReview,
+};
+
+// 数の鍵ごとの、値と小さな行。
 const TILE_TEXTS: Readonly<
   Record<TrendMetricId, (source: TileSource) => TileText>
 > = {
   mergedCount: ({ metrics }) =>
     countTile(
-      STAT_LABELS.mergedCount,
       metrics.mergedCount,
       `${STAT_LABELS.closedCount} ${metrics.closedCount}`,
     ),
   // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
-  mergedUntouched: ({ metrics }) => ({
-    label: METRIC_LABELS.mergedUntouched,
-    ...ratioTile(metrics.mergedUntouched, "PR"),
-  }),
-  laterDefects: ({ metrics }) => ({
-    label: STAT_LABELS.laterDefects,
-    ...ratioTile(metrics.laterDefects, "PR"),
-  }),
-  postMergeCiFailures: ({ metrics }) => ({
-    label: STAT_LABELS.postMergeCiFailures,
-    ...ratioTile(metrics.postMergeCiFailures, "PR"),
-  }),
+  mergedUntouched: ({ metrics }) => ratioTile(metrics.mergedUntouched, "PR"),
+  laterDefects: ({ metrics }) => ratioTile(metrics.laterDefects, "PR"),
+  postMergeCiFailures: ({ metrics }) =>
+    ratioTile(metrics.postMergeCiFailures, "PR"),
   totalCost: (source) =>
-    usdTile(
-      SPENDING_TEXT.total,
-      source.metrics.spending.totalUsd,
-      costPerDayText(source),
-    ),
+    usdTile(source.metrics.spending.totalUsd, costPerDayText(source)),
   // 数えるのは、マージしたタスクの実行だけである。すぐ横の費用の合計をマージの件数で割った額と、合わない訳を伝える。
   costUsdPerMerge: ({ metrics }) =>
     usdTile(
-      METRIC_LABELS.costUsdPerMerge,
       metrics.costUsdPerMerge,
       `${SPENDING_TEXT.byWork.implementation}のみ`,
     ),
   costUsdPerReview: ({ metrics }) =>
     usdTile(
-      REVIEW_METRIC_LABELS.costUsdPerReview,
       metrics.reviews.costUsdPerReview,
       `レビュー${metrics.reviews.count}回`,
     ),
   // 2つの割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがある。
-  withoutFindings: ({ metrics }) => ({
-    label: REVIEW_TILE_LABELS.withoutFindings,
-    ...ratioTile(metrics.reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
-  }),
-  withMust: ({ metrics }) => ({
-    label: reviewWithMustTileLabel(),
-    ...ratioTile(metrics.reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
-  }),
-  stoppedRuns: ({ metrics }) => ({
-    label: STAT_LABELS.stoppedRuns,
-    ...ratioTile(metrics.stoppedRuns, "実行"),
-  }),
+  withoutFindings: ({ metrics }) =>
+    ratioTile(metrics.reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
+  withMust: ({ metrics }) =>
+    ratioTile(metrics.reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
+  stoppedRuns: ({ metrics }) => ratioTile(metrics.stoppedRuns, "実行"),
   internalErrors: ({ metrics }) =>
     failureTile(FAILURE_COUNTS.internalErrors, metrics),
   unexpectedStops: ({ metrics }) =>
     failureTile(FAILURE_COUNTS.unexpectedStops, metrics),
   medianMsInReview: ({ metrics }) => ({
-    label: METRIC_LABELS.medianMsInReview,
     value: durationParts(metrics.medianMsInReview),
     detail: undefined,
   }),
@@ -196,6 +187,7 @@ const TILE_TEXTS: Readonly<
 export function statTile(id: TrendMetricId, source: TileSource): StatTile {
   return {
     id,
+    label: TILE_LABELS[id],
     ...TILE_TEXTS[id](source),
     sparkline: sparklineFor(source.series, id),
   };

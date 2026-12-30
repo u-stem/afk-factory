@@ -89,6 +89,7 @@ import { OverviewSummaries } from "@/client/features/stats/components/overview-s
 import { QualitySections } from "@/client/features/stats/components/quality-sections";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
+import { StatsSkeleton } from "@/client/features/stats/components/stats-skeleton";
 import {
   DEFAULT_STATS_PERIOD,
   readStatsSearch,
@@ -143,6 +144,7 @@ import {
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
+import { PENDING_DELAY_MS } from "@/client/hooks/use-pending-delay";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
@@ -715,8 +717,7 @@ const loadStats = reloadSafe(
 
 // 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
 // タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。どのタブも、同じ数字を、別の組で見せる。タブを移っても、数字を読み直さない。
-// 「品質」のタブだけは、期間の監査の数を、自分の loader で足して読む(`statsQualityRoute`)。
+// 数字は、間に挟んだルート(`statsDataRoute`)が読む。枠は読むものがないので、数字を待たずに出せる。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -725,8 +726,27 @@ const statsRoute = createRoute({
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
-  loader: (context) => loadStats(context.deps.period, context),
   component: StatsRoute,
+});
+
+// 骨組みを出し始めるまでの待ちと、出したら残す時間。残すのは、一瞬で消えて、ちらついて見えるのを防ぐため。
+const SKELETON_TIMING = {
+  pendingMs: PENDING_DELAY_MS,
+  pendingMinMs: 400,
+} as const;
+
+// 統計の数字を読むルート。URL には出ない。
+// 数字は、ここで1回だけ読む。どのタブも、同じ数字を、別の組で見せる。タブを移っても、数字を読み直さない。
+// 「品質」のタブだけは、期間の監査の数を、自分の loader で足して読む(`statsQualityRoute`)。
+const statsDataRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  id: "data",
+  loaderDeps: ({ search }) => ({
+    period: search.period ?? DEFAULT_STATS_PERIOD,
+  }),
+  loader: (context) => loadStats(context.deps.period, context),
+  pendingComponent: StatsLoading,
+  ...SKELETON_TIMING,
 });
 
 // タブごとの行き先。今の期間を引き継ぐ(`statsTabLink`)。タブの並びと、「概要」の「詳しく見る」が使う。
@@ -739,15 +759,28 @@ function statsLinks(period: StatsPeriod) {
   };
 }
 
-function StatsRoute() {
-  const { period } = statsRoute.useLoaderDeps<typeof router>();
-  const navigate = statsRoute.useNavigate();
-  // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
-  const tab: StatsTab = activeStatsTab({
+// 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
+function useStatsTab(): StatsTab {
+  return activeStatsTab({
     quality: useIsDrawn(statsQualityRoute.id),
     costs: useIsDrawn(statsCostsRoute.id),
     failures: useIsDrawn(statsFailuresRoute.id),
   });
+}
+
+function StatsRoute() {
+  const { period } = statsRoute.useLoaderDeps<typeof router>();
+  const navigate = statsRoute.useNavigate();
+  const tab = useStatsTab();
+  // 数字を読めなかったときは、枠を出さず、エラーの画面だけにする。エラーの画面は、自分の見出しを持つため。
+  const failed = useRouterState({
+    select: (state) =>
+      state.matches.some(
+        (match) =>
+          match.routeId === statsDataRoute.id && match.status === "error",
+      ),
+  });
+  if (failed) return <Outlet />;
   return (
     <StatsPage
       period={period}
@@ -759,6 +792,18 @@ function StatsRoute() {
     >
       <Outlet />
     </StatsPage>
+  );
+}
+
+// 数字を待つ間の本文。待ちが続いたときだけ、ルーターが出す(`SKELETON_TIMING`)。
+function StatsLoading() {
+  const { period } = statsRoute.useLoaderDeps<typeof router>();
+  const tab = useStatsTab();
+  return (
+    <>
+      {tab === "failures" && <StatsSurgeNotice />}
+      <StatsSkeleton tab={tab} period={period} />
+    </>
   );
 }
 
@@ -777,7 +822,7 @@ const statsIndexRoute = createRoute({
 
 function StatsOverviewRoute() {
   const { period } = statsRoute.useLoaderDeps<typeof router>();
-  const stats = statsRoute.useLoaderData<typeof router>();
+  const stats = statsDataRoute.useLoaderData<typeof router>();
   return (
     <StatsBody tab="overview" stats={stats}>
       <OverviewSummaries metrics={stats.metrics} links={statsLinks(period)} />
@@ -786,7 +831,7 @@ function StatsOverviewRoute() {
 }
 
 const statsOverviewRoute = createRoute({
-  getParentRoute: () => statsRoute,
+  getParentRoute: () => statsDataRoute,
   path: "overview",
   component: StatsOverviewRoute,
 });
@@ -800,7 +845,7 @@ const loadAudits = reloadSafe(
 );
 
 function StatsQualityRoute() {
-  const stats = statsRoute.useLoaderData<typeof router>();
+  const stats = statsDataRoute.useLoaderData<typeof router>();
   return (
     <StatsBody tab="quality" stats={stats}>
       <QualitySections
@@ -817,17 +862,19 @@ function StatsQualityRoute() {
 }
 
 const statsQualityRoute = createRoute({
-  getParentRoute: () => statsRoute,
+  getParentRoute: () => statsDataRoute,
   path: "quality",
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),
   loader: (context) => loadAudits(context.deps.period, context),
   component: StatsQualityRoute,
+  pendingComponent: StatsLoading,
+  ...SKELETON_TIMING,
 });
 
 function StatsCostsRoute() {
-  const stats = statsRoute.useLoaderData<typeof router>();
+  const stats = statsDataRoute.useLoaderData<typeof router>();
   return (
     <StatsBody tab="costs" stats={stats}>
       <CostSections metrics={stats.metrics} />
@@ -836,32 +883,36 @@ function StatsCostsRoute() {
 }
 
 const statsCostsRoute = createRoute({
-  getParentRoute: () => statsRoute,
+  getParentRoute: () => statsDataRoute,
   path: "costs",
   component: StatsCostsRoute,
 });
 
-function StatsFailuresRoute() {
+// 内部エラーが急に増えたときの知らせ。最上位のルートが読んだものなので、数字を待つ間も出せる。
+function StatsSurgeNotice() {
   const { factory } = rootRoute.useLoaderData<typeof router>();
-  const stats = statsRoute.useLoaderData<typeof router>();
-  const now = new Date();
   const surge = factory?.attention.find(
     (entry) => entry.kind === "internal_error_surge",
   );
+  return surge === undefined ? null : (
+    <FailureSurgeNotice startedAt={surge.startedAt} now={new Date()} />
+  );
+}
+
+function StatsFailuresRoute() {
+  const stats = statsDataRoute.useLoaderData<typeof router>();
   return (
     <>
-      {surge !== undefined && (
-        <FailureSurgeNotice startedAt={surge.startedAt} now={now} />
-      )}
+      <StatsSurgeNotice />
       <StatsBody tab="failures" stats={stats}>
-        <FailureSections metrics={stats.metrics} now={now} />
+        <FailureSections metrics={stats.metrics} now={new Date()} />
       </StatsBody>
     </>
   );
 }
 
 const statsFailuresRoute = createRoute({
-  getParentRoute: () => statsRoute,
+  getParentRoute: () => statsDataRoute,
   path: "failures",
   component: StatsFailuresRoute,
 });
@@ -1617,10 +1668,12 @@ const routeTree = rootRoute.addChildren([
   ]),
   statsRoute.addChildren([
     statsIndexRoute,
-    statsOverviewRoute,
-    statsQualityRoute,
-    statsCostsRoute,
-    statsFailuresRoute,
+    statsDataRoute.addChildren([
+      statsOverviewRoute,
+      statsQualityRoute,
+      statsCostsRoute,
+      statsFailuresRoute,
+    ]),
   ]),
   menuRoute,
   proposalsRoute,
