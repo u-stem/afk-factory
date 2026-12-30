@@ -166,7 +166,7 @@
     - 見る点に、既存の判定や決まりの写しを、元とほかの写しに照らすことと、まとめられる写しを挙げることを足す
       - 観点の中身と理由は、[pipeline.md](./pipeline.md) の「レビューの実行」にある
       - PR 前のレビューと、同じ行を共有する
-    - 見る点に、外の失敗の見分けの漏れを足す
+    - 漏れを見つけたら、同じ種類のほかの場合もすべて試させる
       - 観点の中身と理由は、[pipeline.md](./pipeline.md) の「レビューの実行」にある
       - PR 前のレビューと、同じ行を共有する
     - 使う人の立場（`ui`）には、画面の決まりと先例に照らすことを足す
@@ -272,8 +272,8 @@
       - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_GENERAL_LINE` である
       - 写しが揃っているかと、1つにまとめられないかも、見させる
       - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_COPIES_LINE` である
-      - 外の失敗の見分けに漏れがあれば、ほかの出力も確かめるよう、指摘に書かせる
-      - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_OUTSIDE_FAILURES_LINE` である
+      - 漏れを見つけたら、同じ種類のほかの場合もすべて試させる
+      - 共有する行は `run-work-item-review-prompts.ts` の `REVIEW_SAME_KIND_LINE` である
     - 読み終えた後に、決まった形の報告を、別の起動で頼む
     - 指摘の印と、欄の決まりは、レビューのタスクの報告と共有する
       - GitHub に書く文の決まりは、伝えない
@@ -282,7 +282,9 @@
       - 共有する決まりは `run-work-item-review-prompts.ts` の `reviewReportFieldLines` である
     - 足した読み手には、自分の立場だけを読むよう頼む
       - 受け入れ条件ごとの確かめと、共有する見る点の行は、いつもの読み手だけに渡す
-        - 指摘を、この変更が原因の問題に絞る行だけは、足した読み手にも渡す
+        - 次の2つの行だけは、足した読み手にも渡す
+          - 指摘を、この変更が原因の問題に絞る行
+          - 同じ種類の漏れを、すべて試させる行
     - 起動の流れの SSOT は、次の2つである
       - 行うかと、記録: `src/server/application/run-work-item-pre-review.ts`
       - 読み手とまとめ役: `src/server/application/run-work-item-review-readers.ts`
