@@ -7,7 +7,10 @@ import {
   type PlacementCandidate,
   type PullRequestRef,
 } from "@/server/domain/run-occupancy";
-import type { StartBlockReason } from "@/server/domain/start-blocker";
+import {
+  isOverlapBlock,
+  type OverlapBlock,
+} from "@/server/domain/start-blocker";
 
 /**
  * 人が頼んだ作業(再開、入力待ちの続き、修正依頼)を、重なりを決める材料と一緒に持つ形。
@@ -22,12 +25,6 @@ export type PlacedWork = {
   readonly block: PlacementBlock | undefined;
 };
 
-/** 重なりの待ちとして、タスクに付ける印。 */
-export type OccupancyWait = Extract<
-  StartBlockReason,
-  "repository_busy" | "pull_request_busy"
->;
-
 /**
  * 重なりの理由を、タスクに付ける待ちの印にする。
  *
@@ -35,10 +32,8 @@ export type OccupancyWait = Extract<
  *
  * @param block 始められない理由。
  */
-export function waitOf(block: PlacementBlock): OccupancyWait {
-  return block === "pull_request_busy"
-    ? "pull_request_busy"
-    : "repository_busy";
+export function waitOf(block: PlacementBlock): OverlapBlock {
+  return block === "worktree_in_use" ? "repository_busy" : block;
 }
 
 /**
@@ -98,8 +93,7 @@ export function applyOccupancyMarks(
       continue;
     }
     kept.delete(workItemId);
-    const reason = blocks.reasonOf(workItemId);
-    if (reason === "repository_busy" || reason === "pull_request_busy") {
+    if (isOverlapBlock(blocks.reasonOf(workItemId))) {
       blocks.clearWait(workItemId);
     }
   }
@@ -120,10 +114,7 @@ export function dropStaleOccupancyMarks(
   kept: ReadonlySet<string>,
 ): void {
   for (const { workItemId, reason } of blocks.list()) {
-    if (
-      (reason === "repository_busy" || reason === "pull_request_busy") &&
-      !kept.has(workItemId)
-    ) {
+    if (isOverlapBlock(reason) && !kept.has(workItemId)) {
       blocks.clearWait(workItemId);
     }
   }
@@ -137,15 +128,16 @@ export function dropStaleOccupancyMarks(
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
  * @param input `candidate` はタスクの材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
- *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。
  * @returns 付ける印。待たなければ undefined。
  */
 export function occupancyWaitOf(input: {
   readonly candidate: PlacementCandidate;
   readonly occupied: readonly OccupyingRun[];
   readonly writeLimit: number;
+  readonly dockerLimit: number;
   readonly blockedPullRequests: readonly PullRequestRef[];
-}): OccupancyWait | undefined {
+}): OverlapBlock | undefined {
   const block =
     placementBlock(input) ??
     (heldByBlockedWork(input.candidate, input.blockedPullRequests)

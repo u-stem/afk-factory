@@ -23,6 +23,8 @@ type World = {
   readonly kinds?: Readonly<Record<string, WorkItemKind>>;
   /** タスクの ID ごとの、レビューが読む PR。 */
   readonly pullRequests?: Readonly<Record<string, PullRequestTarget>>;
+  /** VM を使う実行。`<リポジトリ> <作業のフォルダを持つ実行の ID>` の形。 */
+  docker?: readonly string[];
 };
 
 function reads(world: World) {
@@ -48,6 +50,8 @@ function reads(world: World) {
     pullRequests: {
       findByWorkItem: (id: string) => world.pullRequests?.[id],
     },
+    usesDocker: (repository: string, ownerId: string | null) =>
+      world.docker?.includes(`${repository} ${ownerId}`) === true,
   };
 }
 
@@ -129,6 +133,7 @@ describe("describeRun", () => {
         repository: { githubId: "R_web", fullName: "acme/web" },
         workTreeOwnerId: "run-0",
         pullRequest: null,
+        usesDocker: false,
       },
     );
   });
@@ -207,8 +212,22 @@ describe("describeRun", () => {
       repository: null,
       workTreeOwnerId: "run-0",
       pullRequest: null,
+      usesDocker: false,
     });
   });
+
+  test.each(["feature", undefined] as const)(
+    "asks by the owner of the worktree whether a run of a %s uses Docker",
+    (kind) => {
+      const run = runFixture({ id: "run-3", continuesRunId: "run-1" });
+      const kinds = kind === undefined ? {} : { "item-0": kind };
+
+      expect(
+        describeRun(reads({ kinds, docker: ["acme/web run-1"] }), run)
+          .usesDocker,
+      ).toBe(true);
+    },
+  );
 });
 
 describe("listOccupyingRuns", () => {
@@ -226,6 +245,7 @@ describe("listOccupyingRuns", () => {
         repository: { githubId: "R_web", fullName: "acme/web" },
         workTreeOwnerId: "run-0",
         pullRequest: null,
+        usesDocker: false,
       },
     ]);
   });
@@ -238,6 +258,7 @@ describe("listOccupyingRuns", () => {
         repository: null,
         workTreeOwnerId: "run-9",
         pullRequest: null,
+        usesDocker: true,
       },
     ]);
   });
@@ -246,7 +267,7 @@ describe("listOccupyingRuns", () => {
 describe("occupancyWaitOfFix", () => {
   const ORIGIN = runFixture({ id: "run-1", workItemId: "item-1", prNumber: 7 });
   const OTHER = runFixture({ id: "run-2", workItemId: "item-2", prNumber: 8 });
-  const waitOf = (kind: WorkItemKind | null, writeLimit = 1) =>
+  const waitOf = (kind: WorkItemKind | null, parallelWrites: 1 | 2 = 1) =>
     occupancyWaitOfFix(
       reads({
         running: kind === null ? [] : [OTHER],
@@ -254,7 +275,7 @@ describe("occupancyWaitOfFix", () => {
         pullRequests: { "item-2": REVIEWED },
       }),
       ORIGIN,
-      writeLimit,
+      { parallelWrites, parallelDockerRuns: 1 },
     );
 
   test("waits for a run that writes to the same repository, up to the limit", () => {
@@ -266,6 +287,22 @@ describe("occupancyWaitOfFix", () => {
 
   test("waits for a review of the same pull request that runs", () => {
     expect(waitOf("review")).toBe("pull_request_busy");
+  });
+
+  test("waits for a run that uses Docker, up to the limit", () => {
+    const docker = ["acme/web run-1", "acme/web run-2"];
+    const waitUnder = (parallelDockerRuns: 1 | 2) =>
+      occupancyWaitOfFix(
+        reads({
+          running: [OTHER],
+          kinds: { "item-1": "feature", "item-2": "feature" },
+          docker,
+        }),
+        ORIGIN,
+        { parallelWrites: 2, parallelDockerRuns },
+      );
+
+    expect([waitUnder(1), waitUnder(2)]).toEqual(["docker_busy", undefined]);
   });
 
   test("waits for nothing while no run takes a slot", () => {

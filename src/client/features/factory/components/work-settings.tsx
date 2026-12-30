@@ -21,6 +21,7 @@ import {
   type FieldSpec,
   NumberSettingRow,
 } from "@/client/features/factory/components/number-setting-row";
+import { ParallelDockerRunsRow } from "@/client/features/factory/components/parallel-docker-runs-row";
 import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
 import { ParallelWritesRow } from "@/client/features/factory/components/parallel-writes-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
@@ -143,6 +144,7 @@ function WorkSettingGroups({
       <SettingGroup title="進め方">
         <ParallelRunsRow current={settings.parallelRuns} />
         <ParallelWritesRow current={settings.parallelWrites} />
+        <ParallelDockerRunsRow current={settings.parallelDockerRuns} />
         {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
         <SwitchSettingRow
           title="スリープの防止"

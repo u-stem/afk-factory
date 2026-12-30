@@ -17,6 +17,7 @@ function occupying(overrides: Partial<OccupyingRun> = {}): OccupyingRun {
     repository: WEB,
     workTreeOwnerId: "run-1",
     pullRequest: null,
+    usesDocker: false,
     ...overrides,
   };
 }
@@ -29,6 +30,7 @@ function candidate(
     repository: WEB,
     workTreeOwnerId: "run-new",
     pullRequest: null,
+    usesDocker: false,
     ...overrides,
   };
 }
@@ -38,6 +40,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [occupying()],
       }),
@@ -48,6 +51,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -58,6 +62,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 8 } })],
       }),
@@ -68,6 +73,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ repository: API }),
         occupied: [occupying()],
       }),
@@ -78,6 +84,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ writes: false }),
         occupied: [occupying()],
       }),
@@ -88,6 +95,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [occupying({ writes: false })],
       }),
@@ -98,6 +106,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "Acme/Web" },
         }),
@@ -110,6 +119,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "acme/storefront" },
         }),
@@ -122,6 +132,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_other", fullName: "acme/web" },
         }),
@@ -134,6 +145,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           repository: { githubId: null, fullName: "ACME/web" },
         }),
@@ -146,6 +158,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [occupying({ repository: null })],
       }),
@@ -156,6 +169,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ repository: null }),
         occupied: [occupying({ repository: API })],
       }),
@@ -166,6 +180,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ writes: false, repository: null }),
         occupied: [occupying({ repository: null })],
       }),
@@ -176,6 +191,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -194,6 +210,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           repository: API,
           pullRequest: { repository: WEB, number: 7 },
@@ -212,6 +229,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -225,6 +243,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -238,6 +257,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ repository: API }),
         occupied: [
           occupying({
@@ -253,6 +273,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -271,6 +292,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({
           writes: false,
           workTreeOwnerId: "run-1",
@@ -284,6 +306,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ writes: false, workTreeOwnerId: null }),
         occupied: [occupying()],
       }),
@@ -294,6 +317,7 @@ describe("placementBlock", () => {
     expect(
       placementBlock({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: candidate({ workTreeOwnerId: "run-1" }),
         occupied: [occupying()],
       }),
@@ -306,6 +330,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 8 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -316,6 +341,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -329,6 +355,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -351,6 +378,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate(),
         occupied: [
           occupying(),
@@ -368,6 +396,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
@@ -378,6 +407,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [
           occupying({ pullRequest: { repository: WEB, number: 7 } }),
@@ -395,6 +425,7 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [
           occupying({
@@ -410,10 +441,41 @@ describe("placementBlock with two writers per repository", () => {
     expect(
       placementBlock({
         writeLimit: 2,
+        dockerLimit: 1,
         candidate: candidate({ workTreeOwnerId: "run-1" }),
         occupied: [occupying()],
       }),
     ).toBe("worktree_in_use");
+  });
+});
+
+describe("placementBlock of runs that use Docker", () => {
+  const apart = { repository: API, usesDocker: true };
+
+  test.each([
+    ["blocks a run while the limit is reached", 1, true, "docker_busy"],
+    ["lets a run start under the limit", 2, true, undefined],
+    ["counts only the runs that use Docker", 1, false, undefined],
+  ] as const)("%s", (_name, dockerLimit, usesDocker, expected) => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit,
+        candidate: candidate(apart),
+        occupied: [occupying({ usesDocker })],
+      }),
+    ).toBe(expected);
+  });
+
+  test("lets a run without Docker start next to one that uses it", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit: 1,
+        candidate: candidate({ repository: API }),
+        occupied: [occupying({ usesDocker: true })],
+      }),
+    ).toBeUndefined();
   });
 });
 

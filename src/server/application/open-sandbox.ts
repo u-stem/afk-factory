@@ -74,8 +74,8 @@ export function createOpenSandbox(deps: {
   readonly clock: Clock;
   /** リポジトリの複製の絶対パス。 */
   readonly clonePath: (repository: string) => string;
-  /** 1台に割り当てる大きさ。 */
-  readonly size: Pick<SandboxSpec, "cpus" | "memoryMib">;
+  /** 1台に割り当てる大きさ。同時に動かす数の設定で変わるので、作るときに読む。 */
+  readonly size: () => Pick<SandboxSpec, "cpus" | "memoryMib">;
   /** VM から届いてよい、このサーバーのポート。待ち受けを始めた後に決まるので、開くときに読む。 */
   readonly hostPort: () => number;
 }): OpenSandbox {
@@ -100,7 +100,7 @@ export function createOpenSandbox(deps: {
         { path: folder, readOnly: false },
         { path: deps.clonePath(run.repository), readOnly: false },
       ],
-      ...deps.size,
+      ...deps.size(),
       template: prepared.template,
       hostPort: deps.hostPort(),
     });

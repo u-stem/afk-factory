@@ -2914,6 +2914,7 @@
 | `review_backlog_limit`           | integer | PR の確認待ちのタスクがこの数に達したら、新しい実行を始めない。NOT NULL                    |
 | `parallel_runs`                  | integer | 同時に進める実行の数。NOT NULL。1、2、3。既定値 1                                          |
 | `parallel_writes`                | integer | 同じリポジトリで同時に PR を書く実行の数。NOT NULL。1、2。既定値 1                         |
+| `parallel_docker_runs`           | integer | 同時に VM を使う実行の数。NOT NULL。1、2。既定値 1                                         |
 | `keep_awake`                     | integer | 実行と点検の間と、待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1             |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                                             |
 | `issue_intake`                   | integer | Issue からタスクを足すか。NOT NULL。0 か 1。既定値 0                                       |
@@ -2946,6 +2947,7 @@
   - `weekly_usage_threshold_percent`
   - `parallel_runs`
   - `parallel_writes`
+  - `parallel_docker_runs`
   - `issue_label_prefix`
   - `issue_intake`
   - `pull_request_review`

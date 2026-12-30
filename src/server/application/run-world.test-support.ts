@@ -324,6 +324,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     inputRequests: { listAnswered: () => [], countUnanswered: () => 0 },
     products: options.products ?? { list: () => [], findById: () => undefined },
     pullRequests: { findByWorkItem: () => undefined },
+    usesDocker: () => false,
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,

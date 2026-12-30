@@ -240,13 +240,15 @@ Claude に、消す操作として伝わります。
     - 前のサブタスクの PR のマージと、先に進んでいる初期設定の待ちも、同じです
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「レビューの CI の待ち」にあります
 - ほかの実行と重なって始められないタスクは、`startBlocker` に待ちの名前が入ります
-  - 名前は、`repository_busy` と `pull_request_busy` です
+  - 名前は、`repository_busy`、`pull_request_busy`、`docker_busy` です
   - `repository_busy` は、同じリポジトリで PR を書く実行が、「同じリポジトリで書く数」に達しているときです
     - PR を書く作業（実装、初期設定、再開、続き、修正依頼）が持ちます
   - 同じ worktree の持ち主の実行が動いているときも、`repository_busy` です
     - このときは、PR を書かない作業も持ちます
   - `pull_request_busy` は、同じ PR で、PR を書く作業が別の作業と重なるときです
     - 重なる相手は、PR を書く別の作業か、レビューです
+  - `docker_busy` は、Docker を使う作業が、「Docker を使う作業の数」に達しているときです
+    - PR を書かない作業も持ちます
   - 持つのは、次のタスクです
     - 着手待ちのタスク
     - 一時停止のタスク
@@ -257,7 +259,7 @@ Claude に、消す操作として伝わります。
     - 前のサブタスクの PR のマージ（`predecessor_unmerged`）
     - 先に進んでいる初期設定（`setup_in_progress`）
   - 相手の実行が終わると、ひとりでに外れます
-    - どちらも、人が直すものではありません
+    - どれも、人が直すものではありません
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります
 - 入力待ちのタスクの状態は、`awaiting_input` で返ります
   - まだ答えていない入力待ちの数は、`get_factory_status` の `awaitingInputCount` で読めます

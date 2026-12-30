@@ -109,7 +109,7 @@ export function hasGithubEntry(
 }
 
 // 依頼を止めているものごとの、待っているもの。修正依頼を止めないもの(レビューだけを止めるもの)は、null にする。
-// 止めているものを足したときの漏れは、型が断る。着手できない理由は、修正依頼も止める2つだけを載せる。
+// 止めているものを足したときの漏れは、型が断る。着手できない理由は、修正依頼も止める3つだけを載せる。
 const WAIT_OF_CAUSE = {
   repository_unavailable: "repository_unavailable",
   finding_off: "finding_off",
@@ -122,6 +122,7 @@ const WAIT_OF_CAUSE = {
   usage_threshold: "usage_threshold",
   repository_busy: "repository_busy",
   pull_request_busy: "pull_request_busy",
+  docker_busy: "docker_busy",
   paused_by_person: null,
   resume_needed: null,
   held: "held",
@@ -130,7 +131,8 @@ const WAIT_OF_CAUSE = {
 } as const satisfies Record<
   | Exclude<ChangeRequestStop["cause"], StartBlocker>
   | "repository_busy"
-  | "pull_request_busy",
+  | "pull_request_busy"
+  | "docker_busy",
   string | null
 >;
 
@@ -172,7 +174,7 @@ export function changeRequestWaitOfCause(
  * - `usage_threshold`、`usage_limited`: 使用率が新しく着手しない値以上か、利用の上限に達している。ひとりでに解ける
  * - `held`: 更新の準備のために、新しい作業の開始を止めている。ひとりでに解ける
  * - `update_pending`: 新しい版への自動の更新を待っている。ひとりでに解ける
- * - `repository_busy`、`pull_request_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
+ * - `repository_busy`、`pull_request_busy`、`docker_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
  *
  * @param request 並んでいる依頼(詳細の応答の `changeRequest`)。なければ null。`wait` は、欄を持たない古いサーバーでは undefined である。
  * @returns 待っているもの。枠を待つだけのときと、欄がないときは undefined。

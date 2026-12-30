@@ -27,6 +27,7 @@ function placement(
     repository: WEB,
     workTreeOwnerId: null,
     pullRequest: null,
+    usesDocker: false,
     ...overrides,
   };
 }
@@ -54,6 +55,7 @@ function occupying(overrides: Partial<OccupyingRun> = {}): OccupyingRun {
     repository: WEB,
     workTreeOwnerId: "run-1",
     pullRequest: null,
+    usesDocker: false,
     ...overrides,
   };
 }
@@ -63,6 +65,7 @@ describe("waitOf", () => {
     ["repository_busy", "repository_busy"],
     ["worktree_in_use", "repository_busy"],
     ["pull_request_busy", "pull_request_busy"],
+    ["docker_busy", "docker_busy"],
   ] as const)("names the wait of %s", (block, expected) => {
     expect(waitOf(block)).toBe(expected);
   });
@@ -241,6 +244,7 @@ describe("occupancyWaitOf", () => {
     expect(
       occupancyWaitOf({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: placement(),
         occupied: [],
         blockedPullRequests: [],
@@ -252,6 +256,7 @@ describe("occupancyWaitOf", () => {
     expect(
       occupancyWaitOf({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: placement(),
         occupied: [occupying()],
         blockedPullRequests: [],
@@ -263,6 +268,7 @@ describe("occupancyWaitOf", () => {
     expect(
       occupancyWaitOf({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [SEVEN],
@@ -274,6 +280,7 @@ describe("occupancyWaitOf", () => {
     expect(
       occupancyWaitOf({
         writeLimit: 1,
+        dockerLimit: 1,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [],

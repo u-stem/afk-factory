@@ -32,6 +32,7 @@ import { DESIGN_LIMITS } from "@/server/domain/design";
 import { DESIGN_REFUTATION_LIMITS } from "@/server/domain/design-refutation";
 import {
   DEFAULT_FACTORY_SETTINGS,
+  PARALLEL_DOCKER_RUNS,
   PARALLEL_RUNS,
   PARALLEL_WRITES,
 } from "@/server/domain/factory-settings";
@@ -408,6 +409,10 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/guide/auto-run.md",
     `同時に PR を書く数。${Math.max(...PARALLEL_WRITES)}件まで | ${defaults.parallelWrites}件 |`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `同時に進める作業の数。${Math.max(...PARALLEL_DOCKER_RUNS)}件まで | ${defaults.parallelDockerRuns}件 |`,
   ],
   [
     "docs/guide/pull-requests.md",

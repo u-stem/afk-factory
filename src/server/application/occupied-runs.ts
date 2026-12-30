@@ -1,18 +1,18 @@
-import {
-  type OccupancyWait,
-  occupancyWaitOf,
-} from "@/server/application/occupancy-waits";
+import type { DockerUse } from "@/server/application/docker-use";
+import { occupancyWaitOf } from "@/server/application/occupancy-waits";
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { RunControl } from "@/server/application/run-control";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type {
   OccupyingRun,
   PlacementCandidate,
 } from "@/server/domain/run-occupancy";
+import type { OverlapBlock } from "@/server/domain/start-blocker";
 import { type WorkItem, writesPullRequest } from "@/server/domain/work-item";
 
 /** タスクの種別だけを読む口。`WorkItemRepository` が満たす。 */
@@ -65,6 +65,14 @@ export function workTreeOwnerOf(occupied: OccupiedRun): string {
     : workTreeOwnerId(occupied.run);
 }
 
+/** 実行の、重なりを決める材料を読む口。 */
+type PlacementSources = {
+  readonly workItems: ItemKinds;
+  readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  /** 実行を閉じ込める VM を使うかの答え方(`createDockerUse`)。 */
+  readonly usesDocker: DockerUse;
+};
+
 /**
  * 実行の、重なりを決める材料を作る。
  *
@@ -72,17 +80,15 @@ export function workTreeOwnerOf(occupied: OccupiedRun): string {
  * 書くか書かないかは、タスクの種別で決める(`writesPullRequest`)。レビューが読む PR は、PR の記録から読む。
  * タスクが消えていれば、リポジトリの分からない、書く実行として扱う。ほかの書く実行と重なる側に倒すため。
  *
- * @param deps タスクの読み口と、レビューが読む PR の読み口。
+ * @param deps 材料を読む口。
  * @param run 材料にする実行。
  */
 export function describeRun(
-  deps: {
-    readonly workItems: ItemKinds;
-    readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
-  },
+  deps: PlacementSources,
   run: Run,
 ): Omit<OccupyingRun, "runId"> {
   const owner = workTreeOwnerId(run);
+  const usesDocker = deps.usesDocker(run.repository, owner);
   const item = deps.workItems.findById(run.workItemId);
   if (item === undefined) {
     return {
@@ -90,6 +96,7 @@ export function describeRun(
       repository: null,
       workTreeOwnerId: owner,
       pullRequest: null,
+      usesDocker,
     };
   }
   const repository = {
@@ -106,6 +113,7 @@ export function describeRun(
         ? null
         : { repository, number: run.prNumber }
       : pullRequestOf(deps, run.workItemId),
+    usesDocker,
   };
 }
 
@@ -137,14 +145,16 @@ export function pullRequestOf(
 /**
  * 枠を使っている実行を、重なりを決める材料(`OccupyingRun`)にして返す。
  *
+ * 行のない実行は、VM を使うものとして扱う。上限を超えて VM を動かさない側に倒すため。
+ *
  * @param deps 枠を使っている実行と、実行の材料を読む口。
  */
-export function listOccupyingRuns(deps: {
-  readonly runs: Pick<RunRepository, "listRunning" | "findById">;
-  readonly control: Pick<RunControl, "activeRunIds">;
-  readonly workItems: ItemKinds;
-  readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
-}): readonly OccupyingRun[] {
+export function listOccupyingRuns(
+  deps: PlacementSources & {
+    readonly runs: Pick<RunRepository, "listRunning" | "findById">;
+    readonly control: Pick<RunControl, "activeRunIds">;
+  },
+): readonly OccupyingRun[] {
   return listOccupiedRuns(deps).map(({ runId, run }) =>
     run === undefined
       ? {
@@ -153,6 +163,7 @@ export function listOccupyingRuns(deps: {
           repository: null,
           workTreeOwnerId: runId,
           pullRequest: null,
+          usesDocker: true,
         }
       : { runId, ...describeRun(deps, run) },
   );
@@ -165,18 +176,19 @@ export function listOccupyingRuns(deps: {
  *
  * @param deps 枠を使っている実行と、実行の材料を読む口。
  * @param origin PR を作った実行。
- * @param writeLimit 同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
+ * @param limits 同じリポジトリで同時に書ける実行の数と、同時に VM を使える実行の数。
  * @returns 着手の確かめが付けるのと同じ印。重ならなければ undefined。
  */
 export function occupancyWaitOfFix(
   deps: Parameters<typeof listOccupyingRuns>[0],
   origin: Run,
-  writeLimit: number,
-): OccupancyWait | undefined {
+  limits: Pick<FactorySettings, "parallelWrites" | "parallelDockerRuns">,
+): OverlapBlock | undefined {
   return occupancyWaitOf({
     candidate: describeRun(deps, origin),
     occupied: listOccupyingRuns(deps),
-    writeLimit,
+    writeLimit: limits.parallelWrites,
+    dockerLimit: limits.parallelDockerRuns,
     blockedPullRequests: [],
   });
 }

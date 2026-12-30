@@ -144,6 +144,7 @@ const NEEDS_PERSON = {
   ci_running: false,
   repository_busy: false,
   pull_request_busy: false,
+  docker_busy: false,
   not_found: true,
   owner_outside: true,
   no_push: true,

@@ -24,6 +24,8 @@ export type OccupyingRun = {
   readonly workTreeOwnerId: string;
   /** 書く PR か、レビューが読む PR。持たなければ null。 */
   readonly pullRequest: PullRequestRef | null;
+  /** 実行を閉じ込める VM を使うか。 */
+  readonly usesDocker: boolean;
 };
 
 /**
@@ -42,11 +44,12 @@ export type PlacementCandidate = Omit<
  * - `worktree_in_use`: 同じ worktree の持ち主の実行が、枠を使っている
  * - `repository_busy`: 同じリポジトリで、PR を書く実行が上限(`parallelWrites`)に達している
  * - `pull_request_busy`: 同じ PR を、書く実行が別の実行と取り合っている(書く実行どうしか、レビューと書く実行)
+ * - `docker_busy`: VM を使う実行が上限(`parallelDockerRuns`)に達している
  *
  * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
  */
 export type PlacementBlock =
-  "worktree_in_use" | "repository_busy" | "pull_request_busy";
+  "worktree_in_use" | "repository_busy" | "pull_request_busy" | "docker_busy";
 
 // 2つの PR が同じか。リポジトリは GitHub の ID、なければ名前で見分ける。
 function samePullRequest(a: PullRequestRef, b: PullRequestRef): boolean {
@@ -70,18 +73,20 @@ function overlaps(
  *   - 書く実行どうしは、同じ PR を2つの実行で直さないため
  *   - レビューと書く実行は、動く先頭をレビューしないため
  * - 書く実行は、同じリポジトリで書く実行が、上限(`writeLimit`)に達していないか
+ * - VM を使う実行は、VM を使う実行が、上限(`dockerLimit`)に達していないか(メモリを分け合うため。リポジトリは見ない)
  * リポジトリの見分けは `isSameRepository` と同じである。分からないリポジトリで書く実行は、ほかの書く実行と重なる。
  *
  * @param input `candidate` は始めようとする実行。`occupied` は枠を使っている実行。
- *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。
  * @returns 始められない理由。始められれば undefined。
  */
 export function placementBlock(input: {
   readonly candidate: PlacementCandidate;
   readonly occupied: readonly OccupyingRun[];
   readonly writeLimit: number;
+  readonly dockerLimit: number;
 }): PlacementBlock | undefined {
-  const { candidate, occupied, writeLimit } = input;
+  const { candidate, occupied, writeLimit, dockerLimit } = input;
   if (
     candidate.workTreeOwnerId !== null &&
     occupied.some((run) => run.workTreeOwnerId === candidate.workTreeOwnerId)
@@ -107,6 +112,12 @@ export function placementBlock(input: {
     ).length >= writeLimit
   ) {
     return "repository_busy";
+  }
+  if (
+    candidate.usesDocker &&
+    occupied.filter((run) => run.usesDocker).length >= dockerLimit
+  ) {
+    return "docker_busy";
   }
   return undefined;
 }

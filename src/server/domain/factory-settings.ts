@@ -50,6 +50,16 @@ export const PARALLEL_WRITES = [1, 2] as const;
  */
 type ParallelWrites = (typeof PARALLEL_WRITES)[number];
 
+/** `ParallelDockerRuns` の値の一覧。画面の選択肢の並びでもある。 */
+export const PARALLEL_DOCKER_RUNS = [1, 2] as const;
+
+/**
+ * 同時に VM を使える実行の数。
+ *
+ * 3以上は許さない。VM は Mac のメモリの半分を分け合うので、1台の分が足りなくなるため。
+ */
+type ParallelDockerRuns = (typeof PARALLEL_DOCKER_RUNS)[number];
+
 /** `AutoUpdateIntervalHours` の値の一覧。画面の選択肢の並びでもある。 */
 export const AUTO_UPDATE_INTERVAL_HOURS = [0, 1, 3, 6, 12, 24] as const;
 
@@ -149,6 +159,12 @@ export type FactorySettings = LimitSettings & {
    * 下げても、動いている実行は止めない。書く実行が、この数より少なくなるまで、同じリポジトリで新しく書く実行を始めない。
    */
   readonly parallelWrites: ParallelWrites;
+  /**
+   * Docker を使うリポジトリの実行を、同時に進められる数。1台の VM の大きさも、この数で決まる(`sandboxSizeOf`)。
+   * 同時に進められる実行の数(`parallelRuns`)を超えては進まない。
+   * 下げても、動いている実行は止めない。変えても、もうある VM の大きさは変わらない。
+   */
+  readonly parallelDockerRuns: ParallelDockerRuns;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
@@ -210,6 +226,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   reviewBacklogLimit: 3,
   parallelRuns: 1,
   parallelWrites: 1,
+  parallelDockerRuns: 1,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
   auditItemDestination: null,
   agentModel: null,
@@ -271,25 +288,16 @@ const SIGNATURE_FIELDS = [
   "commitSignature",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
-// 選択肢の項目。数の項目は、`NumberSettingKey` が除かない残りの項目である。
-const CHOICE_FIELDS = [
+// 一覧の値だけを受ける項目。確かめ方は `LISTED_CHECKS` にある。数の項目は、`NumberSettingKey` が除かない残りの項目である。
+const LISTED_FIELDS = [
   "reviewDraft",
-] as const satisfies readonly (keyof FactorySettings)[];
-
-// 同時に進める実行の数の項目。一覧(`PARALLEL_RUNS`)の値だけを受ける。
-const PARALLEL_FIELDS = [
   "parallelRuns",
-] as const satisfies readonly (keyof FactorySettings)[];
-
-// 同じリポジトリで同時に書く実行の数の項目。一覧(`PARALLEL_WRITES`)の値だけを受ける。
-const PARALLEL_WRITE_FIELDS = [
   "parallelWrites",
-] as const satisfies readonly (keyof FactorySettings)[];
-
-// 自動の更新の間隔の項目。一覧(`AUTO_UPDATE_INTERVAL_HOURS`)の値だけを受ける。
-const UPDATE_INTERVAL_FIELDS = [
+  "parallelDockerRuns",
   "autoUpdateIntervalHours",
 ] as const satisfies readonly (keyof FactorySettings)[];
+
+type ListedField = (typeof LISTED_FIELDS)[number];
 
 // モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
 const MODEL_FIELDS = [
@@ -329,10 +337,7 @@ type NumberSettingKey = Exclude<
   | (typeof BOOLEAN_FIELDS)[number]
   | (typeof TEXT_FIELDS)[number]
   | (typeof SIGNATURE_FIELDS)[number]
-  | (typeof CHOICE_FIELDS)[number]
-  | (typeof PARALLEL_FIELDS)[number]
-  | (typeof PARALLEL_WRITE_FIELDS)[number]
-  | (typeof UPDATE_INTERVAL_FIELDS)[number]
+  | ListedField
   | (typeof MODEL_FIELDS)[number]
   | (typeof EFFORT_FIELDS)[number]
   | (typeof DESTINATION_FIELDS)[number]
@@ -387,6 +392,15 @@ function isParallelRuns(value: unknown): value is ParallelRuns {
  */
 function isParallelWrites(value: unknown): value is ParallelWrites {
   return isOneOf(PARALLEL_WRITES, value);
+}
+
+/**
+ * 値が `ParallelDockerRuns` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+function isParallelDockerRuns(value: unknown): value is ParallelDockerRuns {
+  return isOneOf(PARALLEL_DOCKER_RUNS, value);
 }
 
 /**
@@ -449,38 +463,38 @@ type MutableChanges = {
   -readonly [K in keyof FactorySettings]?: FactorySettings[K];
 };
 
-// 一覧の値だけを受ける項目を確かめる。合えば `value` に、合わなければ `errors` に足す。
-function checkListedFields(
-  input: Partial<Record<keyof FactorySettings, unknown>>,
-  value: MutableChanges,
+// 一覧の値だけを受ける項目の、確かめ方。
+const LISTED_CHECKS: {
+  readonly [K in ListedField]: (value: unknown) => value is FactorySettings[K];
+} = {
+  reviewDraft: isReviewDraft,
+  parallelRuns: isParallelRuns,
+  parallelWrites: isParallelWrites,
+  parallelDockerRuns: isParallelDockerRuns,
+  autoUpdateIntervalHours: isAutoUpdateIntervalHours,
+};
+
+// 一覧の値だけを受ける項目1つを確かめる。合えば `changes` に、合わなければ `errors` に足す。
+function checkListedField<K extends ListedField>(
+  field: K,
+  sent: unknown,
+  changes: MutableChanges,
   errors: FactorySettingsFieldError[],
 ): void {
-  for (const field of CHOICE_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isReviewDraft(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
+  if (sent === undefined) return;
+  const isListed: (value: unknown) => value is FactorySettings[K] =
+    LISTED_CHECKS[field];
+  if (isListed(sent)) changes[field] = sent;
+  else errors.push({ field, code: "invalid_value" });
+}
 
-  for (const field of PARALLEL_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isParallelRuns(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
-
-  for (const field of PARALLEL_WRITE_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isParallelWrites(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
-
-  for (const field of UPDATE_INTERVAL_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isAutoUpdateIntervalHours(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
+function checkListedFields(
+  input: Partial<Record<keyof FactorySettings, unknown>>,
+  changes: MutableChanges,
+  errors: FactorySettingsFieldError[],
+): void {
+  for (const field of LISTED_FIELDS) {
+    checkListedField(field, input[field], changes, errors);
   }
 }
 

@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import type { DockerUse } from "@/server/application/docker-use";
 import {
   extensionStartOf,
   refreshExtensionMarks,
@@ -186,6 +187,8 @@ type StartNextDeps = {
   readonly products: Pick<ProductRepository, "list" | "findById">;
   /** レビューのタスクが読む PR。重なりを決めるときに使う。 */
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  /** 実行を閉じ込める VM を使うかの答え方。重なりを決めるときに使う。 */
+  readonly usesDocker: DockerUse;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
@@ -375,7 +378,8 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠を使うのは、進行中の実行と、止めた後も流れが終わっていない実行である。数は設定(`parallelRuns`)で決める。
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
- * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
+ * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちのタスクを止めないため。
@@ -707,6 +711,7 @@ async function startFromCandidates(
       candidate: candidatePlacement(deps, candidate, repositoryIds),
       occupied,
       writeLimit: settings.parallelWrites,
+      dockerLimit: settings.parallelDockerRuns,
       blockedPullRequests: heldPullRequests,
     });
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
@@ -1012,8 +1017,11 @@ function resumeCandidates(
  */
 type RevisionScope = "human_asked" | "all";
 
-/** 人が頼んだ作業を読む関数が、受け取る設定。自動進行と、同じリポジトリで同時に書く実行の数である。 */
-type StartSettings = Pick<FactorySettings, "autoRun" | "parallelWrites">;
+/** 人が頼んだ作業を読む関数が、受け取る設定。自動進行と、同じリポジトリで同時に書く実行の数と、同時に VM を使う実行の数である。 */
+type StartSettings = Pick<
+  FactorySettings,
+  "autoRun" | "parallelWrites" | "parallelDockerRuns"
+>;
 
 /** 始められる修正依頼と、その依頼が指す、PR を作った実行。`humanAsked` は、人が今頼んだ中身を持つか。 */
 type RevisionCandidate = {
@@ -1096,13 +1104,18 @@ type RevisionWork = Extract<HumanWork, { readonly kind: "revision" }>;
 function placeWork(
   deps: StartNextDeps,
   occupied: ReturnType<typeof listOccupyingRuns>,
-  writeLimit: number,
+  settings: StartSettings,
   run: Run,
 ): Pick<PlacedWork, "placement" | "block"> {
   const placement = describeRun(deps, run);
   return {
     placement,
-    block: placementBlock({ candidate: placement, occupied, writeLimit }),
+    block: placementBlock({
+      candidate: placement,
+      occupied,
+      writeLimit: settings.parallelWrites,
+      dockerLimit: settings.parallelDockerRuns,
+    }),
   };
 }
 
@@ -1130,7 +1143,7 @@ function readyHumanWork(
         run,
         workItemId: run.workItemId,
         humanAsked: true,
-        ...placeWork(deps, occupied, settings.parallelWrites, run),
+        ...placeWork(deps, occupied, settings, run),
       }),
     ),
     ...continuationCandidates(deps, memory).map((candidate): HumanWork => ({
@@ -1138,14 +1151,14 @@ function readyHumanWork(
       candidate,
       workItemId: candidate.stopped.workItemId,
       humanAsked: true,
-      ...placeWork(deps, occupied, settings.parallelWrites, candidate.stopped),
+      ...placeWork(deps, occupied, settings, candidate.stopped),
     })),
     ...revisionCandidates(deps, memory).map((candidate): HumanWork => ({
       kind: "revision",
       candidate,
       workItemId: candidate.origin.workItemId,
       humanAsked: candidate.humanAsked,
-      ...placeWork(deps, occupied, settings.parallelWrites, candidate.origin),
+      ...placeWork(deps, occupied, settings, candidate.origin),
     })),
   ];
   applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
@@ -1224,6 +1237,7 @@ function candidatePlacement(
       flowOf(candidate.kind) === "review"
         ? pullRequestOf(deps, candidate.id)
         : null,
+    usesDocker: deps.usesDocker(candidate.repository, null),
   };
 }
 

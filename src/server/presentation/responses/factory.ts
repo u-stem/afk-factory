@@ -105,6 +105,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       reviewBacklogLimit: settings.reviewBacklogLimit,
       parallelRuns: settings.parallelRuns,
       parallelWrites: settings.parallelWrites,
+      parallelDockerRuns: settings.parallelDockerRuns,
       issueLabelPrefix: settings.issueLabelPrefix,
       auditItemDestination: settings.auditItemDestination,
       agentModel: settings.agentModel,

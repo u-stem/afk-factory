@@ -6549,6 +6549,7 @@ describe("GET /api/factory", () => {
           reviewBacklogLimit: 3,
           parallelRuns: 1,
           parallelWrites: 1,
+          parallelDockerRuns: 1,
           issueLabelPrefix: "afk",
           auditItemDestination: null,
           agentModel: null,
