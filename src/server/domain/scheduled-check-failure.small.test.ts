@@ -223,12 +223,30 @@ describe("comparableProblem", () => {
     ["Decoding 3 files failed", "Decoding 4 files failed"],
     ["3 Separate failures", "4 Separate failures"],
     ["Monitor Dec 2", "Sunset Dec 2"],
+    // 場所も名前も件数も出さない行は、出た回数だけが、増えたことを示す。
+    [
+      "trailing whitespace\nfailed",
+      "trailing whitespace\ntrailing whitespace\nfailed",
+    ],
+    ["bad (1ms)\nfailed", "bad (1ms)\nbad (2ms)\nfailed"],
   ])("tells %p from %p", (one, other) => {
     expect(compare(one)).not.toBe(compare(other));
   });
 
   test("uses only the lines that came out both times", () => {
     expect(compare("bad\ntmp-1", "bad\ntmp-2")).toBe(compare("bad"));
+  });
+
+  test("counts a line as often as it came out in both runs", () => {
+    const twice = compare("bad\nbad\nother");
+
+    expect(compare("bad\nbad\nbad\nother", "bad\nother\nbad")).toBe(twice);
+    expect(compare("bad\nother\nbad", "bad\nbad\nbad\nother")).toBe(twice);
+  });
+
+  test("counts every line of the second output when no line came out twice", () => {
+    expect(compare("tmp-1", "bad\nbad")).toBe(compare("bad\nbad"));
+    expect(compare("tmp-1", "bad\nbad")).not.toBe(compare("bad"));
   });
 
   test("uses the whole second output when no line came out twice", () => {
