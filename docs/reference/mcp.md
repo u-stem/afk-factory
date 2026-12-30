@@ -271,7 +271,8 @@ Claude に、消す操作として伝わります。
 - Docker を使うタスクで、VM を使う準備が足りないと、`startBlocker` に次の名前が入ります
   - `docker_not_ready` は、`sbx` が入っていないか、Docker にログインしていないときです
   - `docker_login_missing` は、VM で使う Claude にログインしていないときです
-  - 人が Mac の端末で直すまで、外れません
+  - 自動進行が入っていれば、人が Mac の端末で直すまで、外れません
+    - 切れている間は、着手待ちのタスクには付きません
   - 直し方は、[リポジトリの準備](../guide/repositories.md) の「Docker を使う準備」にあります
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります
 - 入力待ちのタスクの状態は、`awaiting_input` で返ります
