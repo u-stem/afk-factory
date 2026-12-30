@@ -218,7 +218,7 @@ describe("the answers to the findings that the review wrote in its body", () => 
 
     expect(comments).toEqual([
       [
-        "<!-- afk-factory -->",
+        "<!-- afktory -->",
         "レビューの本文に書いた指摘に回答します。",
         `返信先: ${REVIEW_LINK}`,
         "",

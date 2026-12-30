@@ -431,7 +431,7 @@ describe("the drafts of the factory", () => {
     );
 
     expect(JSON.parse(answer.stdout).data.node.reviews.nodes[0].body).toContain(
-      "<!-- afk-factory-review:",
+      "<!-- afktory-review:",
     );
   });
 
