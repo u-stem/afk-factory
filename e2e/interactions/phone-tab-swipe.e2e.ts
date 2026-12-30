@@ -71,6 +71,34 @@ for (const [name, move] of [
   });
 }
 
+test("a swipe from far down a tab shows the next one from its top at once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await openScreen(page, showcasePath("/items/:review"), /./);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  // 本文が替わった、その描画での位置を残す。後から先頭へ戻すと、iPhone では、見出しがちらつき、下の帯の地が降ってくる。
+  // 着くタブの印は、本文より先に付く。前のタブの印は、本文と同時に外れる。
+  await page.evaluate(() => {
+    const { dataset } = document.documentElement;
+    const tabs = document.querySelector("main nav");
+    if (tabs === null) throw new Error("no tabs");
+    new MutationObserver(() => {
+      const [chosen, ...others] = tabs.querySelectorAll("[aria-current]");
+      if (others.length > 0 || chosen?.textContent !== "状況") return;
+      dataset["arrivedAt"] ??= String(window.scrollY);
+    }).observe(tabs, { subtree: true, attributeFilter: ["aria-current"] });
+  });
+
+  await drawFinger(page, { x: 320, y: 300 }, { x: 80, y: 300 });
+  await expectTab(page, "状況");
+
+  await expect(page.locator("html")).toHaveAttribute("data-arrived-at", "0");
+});
+
 test("the last tab stays when there is nothing after it", async ({ page }) => {
   await openScreen(page, "/stats/failures", "統計");
 
