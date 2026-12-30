@@ -2310,6 +2310,18 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
+  test.each([
+    ["known", REVISE],
+    ["unknown", { ...REVISE, since: undefined }],
+  ])(
+    "tells to keep a screen that was not looked at again, with the reason, when the time of the body is %s",
+    (_, ask) => {
+      expect(entryRepliesPrompt(1, false, ask)).toContain(
+        "消すか、未確認と書いてください。ただし、この PR が今も変える画面の確認は、消さずに、この実行で見直していなければ、見ていない画面として、理由を添えて書いてください。",
+      );
+    },
+  );
+
   test("does not tell to delete what was not run without the other way", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).not.toContain(
       "動かしていないものは、今の本文にあっても消してください。",
