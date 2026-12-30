@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 // ひな形を、`templates` のフォルダのファイル(名前は ID)で持つ、偽の sbx。
-// 呼ばれた操作を1行ずつ控える。手順の文は長いので、控えない。`script` は、答える前に流す `sh` で、`$did` に操作が入る。
+// 呼ばれた操作を1行ずつ控える。手順の文は長いので、`recipe` とだけ控える。`script` は、答える前に流す `sh` で、`$did` に操作が入る。
 function templatesWith(
   script = "",
   options: Partial<Parameters<typeof createSbxTemplates>[0]> = {},
@@ -39,7 +39,7 @@ function templatesWith(
 shift
 did="$1"; [ "$1" = template ] && did="$1 $2"
 templates="${folder}/templates"
-if [ "$did" = exec ]; then echo "exec $3 $8 $9 \${10}"; else echo "$*"; fi >> "${folder}/calls"
+if [ "$did" = exec ]; then echo "exec $3 \${7:-wait}\${8:+ $8 $9 \${10}}"; else echo "$*"; fi >> "${folder}/calls"
 ${script}
 case "$did" in
   ls) cat "${folder}/boxes" 2>/dev/null || echo "[]" ;;
@@ -90,7 +90,8 @@ describe("prepare of createSbxTemplates", () => {
 
     const done = calls();
     expect(done.slice(done.indexOf("run --detach --name VM") + 1)).toEqual([
-      "exec VM /mac/bun 1.5.0 2.1.358",
+      "exec VM wait",
+      "exec VM recipe /mac/bun 1.5.0 2.1.358",
       "stop VM",
       `template save VM ${name}`,
       "rm --force VM",
@@ -190,7 +191,9 @@ if [ "$did" = rm ]; then sleep 0.2; touch "${folder}/removed"; fi`,
 
     await Promise.all([templates.prepare(), templates.prepare()]);
 
-    expect(calls().filter((call) => call.startsWith("exec "))).toHaveLength(1);
+    expect(calls().filter((call) => call.startsWith("create "))).toHaveLength(
+      1,
+    );
   });
 
   test("tries again after a failure", async () => {

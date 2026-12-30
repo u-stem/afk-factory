@@ -98,7 +98,7 @@ function confirmedFields(
               (updated.recording ?? false) === recording,
             needsStop: recording,
             print: (updated: Safe<WorkItemDetail>) =>
-              printSwitches(context, updated),
+              printSwitches(context, updated, ["recording"]),
           },
         ]),
   ];

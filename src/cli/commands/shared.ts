@@ -171,12 +171,14 @@ export const RECORDING_OPTION = {
  *
  * @param context 呼び出しの文脈。
  * @param item サーバーが記録したタスク。
+ * @param fields 出す欄。直したときは、直した欄だけを渡す。
  */
 export function printSwitches(
   context: Context,
   item: Pick<WorkItemDetail, "recording" | "docker">,
+  fields: readonly ("recording" | "docker")[],
 ): void {
-  for (const field of ["recording", "docker"] as const) {
+  for (const field of fields) {
     if (item[field]) {
       printDetail(
         context,

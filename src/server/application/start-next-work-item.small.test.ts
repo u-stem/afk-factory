@@ -8015,6 +8015,21 @@ describe("running several runs at once", () => {
   describe("a second run that uses Docker", () => {
     const BOTH = ["acme/web", "acme/api"];
 
+    // 設定をこれから書くので、リポジトリの設定からは、VM を使うか分からない。
+    test("waits when it is a setup item that chose Docker", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [{ ...API_TODO, kind: "setup", docker: true }],
+        dockerRepositories: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("docker_busy");
+    });
+
     test("waits while a run in another repository uses Docker", async () => {
       const world = setUp({
         settings: TWO,

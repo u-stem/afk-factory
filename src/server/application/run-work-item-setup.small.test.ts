@@ -1218,6 +1218,17 @@ describe("a setup item", () => {
         );
       });
 
+      test("refuses a file for services when the item did not choose Docker", async () => {
+        const result = await failure({
+          changes: [[CONFIG_CHANGE, change("A", ".afktory/compose.yaml")]],
+        });
+
+        expect([result.kind, result.detail]).toEqual([
+          "checks_failed",
+          expect.stringContaining("but it changed 1 other file(s)"),
+        ]);
+      });
+
       test("refuses a config that asks for Docker when the item did not", async () => {
         const result = await failure({
           heads: [{ text: "docker" }],
@@ -2391,6 +2402,27 @@ describe("a setup item that uses Docker", () => {
     await world.start();
 
     expect(world.statuses).toEqual(["in_review"]);
+  });
+
+  test("goes on in the VM of the paused run", async () => {
+    const world = setUp({
+      ...withConfig(DOCKER_CONFIG),
+      run: {
+        ...RUN,
+        startSha: SHA,
+        defaultBranch: "trunk",
+        phase: "implementing",
+        sessionId: "session-0",
+        extensions: "[]",
+      },
+    });
+
+    await world.start();
+
+    expect([world.events[0], world.requests[0]?.place.kind]).toEqual([
+      "open resume",
+      "sandbox",
+    ]);
   });
 
   test("runs nothing after a service that does not start, and asks to fix it", async () => {

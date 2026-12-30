@@ -430,7 +430,11 @@ import {
   PRODUCTION_PORT,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
-import { createKeyedLock, createLock } from "@/server/infrastructure/lock";
+import {
+  createKeyedLock,
+  createLock,
+  limitWait,
+} from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
@@ -814,6 +818,8 @@ const WORKSPACE_USAGE_TIMEOUT_MS = 2 * 60_000;
 
 // 画面に出すために、VM の一覧を読むのを待つ上限。画面が待つので、実行のときより短くする。
 const SANDBOX_LIST_TIMEOUT_MS = 10_000;
+// 画面に出すために、片付けか用意の途中の VM を待つ上限。用意には、10分かかることもある。
+const SANDBOX_TURN_LIMIT_MS = 10_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -1465,6 +1471,7 @@ const sandboxReads = sandboxEntry &&
       registry,
       timeoutMs: SANDBOX_LIST_TIMEOUT_MS,
     }),
+    turn: limitWait(sandboxes.turn, SANDBOX_TURN_LIMIT_MS),
     usage: createSbxUsageReader({ ...sandboxEntry, registry }),
   };
 // 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined で、Docker を使うリポジトリの実行は失敗する。

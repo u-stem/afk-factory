@@ -50,3 +50,33 @@ export function createKeyedLock(): <T>(
     }
   };
 }
+
+/**
+ * 鍵ごとの錠を、順番を待つ時間に上限のあるものに包む。
+ *
+ * 画面のための読み出しのように、待ち続けるより、読めないと答えるほうがよい仕事に使う。
+ * 上限は、順番を待つ間だけに掛かる。順番が来て始まった仕事は、終わるまで待つ。
+ *
+ * @param lock 鍵ごとの錠(`createKeyedLock`)。
+ * @param limitMs 順番を待つ時間の上限(ミリ秒)。
+ * @returns 錠と同じ形の関数。上限までに順番が来なければ undefined を返し、その仕事は、後で順番が来ても流さない。
+ */
+export function limitWait(
+  lock: ReturnType<typeof createKeyedLock>,
+  limitMs: number,
+): <T>(key: string, task: () => Promise<T>) => Promise<T | undefined> {
+  return async <T>(key: string, task: () => Promise<T>) => {
+    const { promise: gaveUp, resolve: giveUp } =
+      Promise.withResolvers<undefined>();
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      giveUp(undefined);
+    }, limitMs);
+    const done = lock(key, async () => {
+      clearTimeout(timer);
+      return late ? undefined : task();
+    });
+    return Promise.race([done, gaveUp]);
+  };
+}

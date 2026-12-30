@@ -12,7 +12,7 @@ import type { WorkItem } from "@/server/domain/work-item";
  * タスクの最新の実行が使う VM の様子を読む。
  *
  * @param workItemId タスクの ID。
- * @returns VM の様子。VM がなければ `sandbox` が null。VM の一覧を読めなければ `unreadable`。タスクがなければ undefined。
+ * @returns VM の様子。VM がなければ `sandbox` が null。VM の様子を読めなければ `unreadable`。タスクがなければ undefined。
  */
 export type GetRunSandbox = (
   workItemId: string,

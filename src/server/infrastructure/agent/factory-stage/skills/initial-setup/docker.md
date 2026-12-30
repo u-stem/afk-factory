@@ -12,7 +12,10 @@
 {
   "requires": ["docker"],
   "services": ["docker compose up -d --wait db"],
-  "setup": ["bun install --frozen-lockfile", "bun run db:migrate"],
+  "setup": [
+    "bun install --frozen-lockfile",
+    "DATABASE_URL=mysql://root:root@127.0.0.1:3306/app bun run db:migrate"
+  ],
   "checks": [
     { "name": "lint", "run": "bun run lint" },
     {
@@ -25,6 +28,12 @@
 
 - コマンドは、この Mac ではなく、Docker の入った VM の中で流れます。
   - 流す順は、`services`、`setup`、`checks` です。前のものが落ちると、後のものは流れません。
+  - ほかの決まりが「この Mac の上で」と言う所は、「VM の中で」と読み替えます。`CLAUDE.md` に書くコマンドも同じです。
+- マージの後のタスクは、毎回、新しい VM から始まります。
+  - 自分の手で行った準備は、残りません。
+    - 例: データベースの作成、マイグレーション、`apt-get install`
+  - 要る準備は、すべて `services`、`setup`、compose のファイルに書きます。
+  - コミットの前に、作ったコンテナとボリュームを消し、書いたコマンドを最初から順に流して確かめます。
 - 変えてよいファイルに、`.afktory/compose.yaml` が加わります。
 - `services` には、検証に要るサービス（DB など）を起こすコマンドだけを書きます。
   - 検証のたびに流すので、動いているサービスに流しても、何も起きないコマンドにします。
@@ -41,3 +50,8 @@
   - サービスのデータは、検証をやり直しても残ります。
 - VM には、mise、Node.js、Bun、Python、uv があります。
   - リポジトリの `mise.toml` に書いた版は、mise が入れます。
+  - `mise.toml` がなく、リポジトリが別の版を求めるなら、`setup` の最初に、その版を入れるコマンドを書きます。
+    - 例: `mise use --global node@22`
+  - OS のライブラリが要るなら、`setup` に書きます。
+    - 例: `sudo apt-get update`、`sudo apt-get install -y libnss3`
+  - この2つは、作業ツリーの外に書き込みますが、VM の中だけなので、入れてかまいません。
