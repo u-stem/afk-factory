@@ -117,7 +117,7 @@ function SandboxGroup({ overview }: { overview: DockerOverview }) {
       )}
       <StateRow
         title="使っているディスク"
-        description="VM と、VM のひな形を合わせた量です。"
+        description="VM と、VM のテンプレートを合わせた量です。"
         state={diskBytes === null ? "不明" : formatByteSize(diskBytes)}
       />
     </SettingGroup>
