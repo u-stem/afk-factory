@@ -39,6 +39,12 @@ export type ChangeRequestMark = {
   /** 落ちた CI の修正(`auto_ci`)を持つか。CI の失敗を直した回数を数えるのに使う。 */
   readonly hasCiEntry: boolean;
   /**
+   * ほかの中身と並んだ、落ちた CI の修正に、直さないと答えたか(`decline`)。CI の失敗を直した回数に数えない。
+   *
+   * 落ちた CI の修正だけの依頼は、見送っても false である。その実行は、CI を直すためだけに動いたため。
+   */
+  readonly ciFixDeclined: boolean;
+  /**
    * 中身のすべてが、持ち越しが飛ばす種別(`isSkippedForCarryOver`: `auto_conflict` と `auto_ci`)か。
    *
    * 人が足した中身も、GitHub のコメントも、レビューの指摘も、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。

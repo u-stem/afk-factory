@@ -531,6 +531,14 @@ export const CLEAN_MERGE_REPLY_BODY =
 export const CLEAN_MERGE_FOR_CI_REPLY_BODY =
   "既定のブランチを取り込み、マージのコミットを PR に push しました。手元では、衝突なしに取り込めました。";
 
+/**
+ * ほかの依頼と並んだ、落ちた CI の修正を、ファクトリーが見送らせると決めたときに、先に保存する答えの文。
+ *
+ * エージェントが答えを書けば、その答えに替わる。見送る理由(`CiDeclineReason`)のどれにも当たる文にする。
+ */
+export const CI_FIX_DECLINED_REPLY_BODY =
+  "修正を始めるときに、CI の失敗を直してよい状態だと確認できなかったため、CI の修正は見送りました。";
+
 export const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
 /**

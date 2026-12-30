@@ -339,6 +339,7 @@ function setUp(change: Partial<World> = {}) {
           hasHumanEntry: false,
           countsTowardStreak: true,
           hasCiEntry: true,
+          ciFixDeclined: false,
           skippedForCarryOver: true,
         })),
     },

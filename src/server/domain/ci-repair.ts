@@ -215,8 +215,10 @@ export const CI_FIX_LIMIT = 2;
  *
  * 依頼の記録から数えるので、サーバーを起こし直しても変わらない。
  * 実行を始めた修正は、push せずに終わっても数える。始まる前に取り下げた依頼は、数えない。
+ * ほかの中身と並んだ修正を見送った依頼も、数えない。ログを読めないなどの理由でファクトリーが見送らせただけで、一度も直さずに上限に達するのを防ぐため。
+ * エージェントが自分の判断で見送った依頼も、同じに数えない。保存した答えからは、見送らせたものと見分けられないため。
  *
- * @param newestFirst 同じ PR の、すべての依頼の印。新しい順。`hasHumanEntry` は人が今頼んだ中身を持つか、`hasCiEntry` は落ちた CI の修正を持つか。
+ * @param newestFirst 同じ PR の、すべての依頼の印。新しい順。`hasHumanEntry` は人が今頼んだ中身を持つか、`hasCiEntry` は落ちた CI の修正を持つか、`ciFixDeclined` はほかの中身と並んだその修正を見送ったか。
  */
 export function ciFixStreak(
   newestFirst: readonly {
@@ -224,13 +226,20 @@ export function ciFixStreak(
     readonly withdrawn: boolean;
     readonly hasHumanEntry: boolean;
     readonly hasCiEntry: boolean;
+    readonly ciFixDeclined: boolean;
   }[],
 ): number {
   let streak = 0;
   for (const request of newestFirst) {
     if (request.runId === null && request.withdrawn) continue;
     if (request.hasHumanEntry) break;
-    if (request.runId !== null && request.hasCiEntry) streak += 1;
+    if (
+      request.runId !== null &&
+      request.hasCiEntry &&
+      !request.ciFixDeclined
+    ) {
+      streak += 1;
+    }
   }
   return streak;
 }
