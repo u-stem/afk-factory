@@ -20,10 +20,14 @@ export type FormElements = {
  * 入力欄へフォーカスを移し、文字の末尾にカーソルを置く。
  *
  * @param input 移す先の入力欄。null なら何もしない。
+ * @param options `focus` に渡す指定。
  */
-export function focusInput(input: HTMLTextAreaElement | null) {
+export function focusInput(
+  input: HTMLTextAreaElement | null,
+  options?: FocusOptions,
+) {
   if (input === null) return;
-  input.focus();
+  input.focus(options);
   const end = input.value.length;
   input.setSelectionRange(end, end);
 }
@@ -54,7 +58,7 @@ function focusField(field: ErrorField, elements: FormElements) {
 /**
  * タスクの入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
- * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
+ * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`、開いたときにタイトルへ移す `focusTitle`。
  *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、ほかの欄では、その欄の札へ移す。
  */
 export function useFormElements() {
@@ -73,5 +77,7 @@ export function useFormElements() {
   return {
     elements: elements.current,
     focusField: (field: ErrorField) => focusField(field, elements.current),
+    focusTitle: (options?: FocusOptions) =>
+      focusInput(elements.current.title, options),
   };
 }
