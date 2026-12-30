@@ -14,7 +14,7 @@ import { checkPhone } from "@/cli/setup/phone-step";
 
 const SETUP = `${ROOT}/bin/afktory setup`;
 const SCREEN = "http://127.0.0.1:23500/settings/devices";
-const DATA_HOME = `${HOME}/.local/share/afk-factory`;
+const DATA_HOME = `${HOME}/.local/share/afktory`;
 const BREW = "/opt/homebrew/bin/brew";
 const TAILSCALE = "/opt/homebrew/bin/tailscale";
 const MAC = "mac.example.ts.net";

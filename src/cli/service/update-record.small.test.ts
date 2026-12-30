@@ -12,7 +12,7 @@ import {
 
 // 更新の記録(update.json)。書き方と、読み方と、読めない形の扱い。
 
-const PATH = "/Users/example/.local/share/afk-factory/update.json";
+const PATH = "/Users/example/.local/share/afktory/update.json";
 const FROM = { tag: "v1.0.0", commit: "a".repeat(40) };
 const TO = { tag: "v1.1.0", commit: "b".repeat(40) };
 
@@ -184,7 +184,7 @@ describe("the recorder", () => {
     await recorder.enter("fetch");
 
     expect(fake.memory.log).toContain(
-      "mkdir /Users/example/.local/share/afk-factory 700",
+      "mkdir /Users/example/.local/share/afktory 700",
     );
   });
 });

@@ -18,7 +18,7 @@ import {
 
 // `--report` を付けた更新が、経過と終わりの形を、記録に書くこと。
 
-const REPORT = "/Users/example/.local/share/afk-factory/update.json";
+const REPORT = "/Users/example/.local/share/afktory/update.json";
 const NO_ANSWER = { answerAfterStart: () => ({ kind: "none" as const }) };
 const SIGNALS = ["SIGINT", "SIGHUP", "SIGTERM"] as const;
 

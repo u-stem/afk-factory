@@ -76,7 +76,7 @@ describe("the question about the claude login", () => {
 
 describe("claudeLoginCommand", () => {
   test.each([
-    ["/Users/example/.local/share/afk-factory/claude"],
+    ["/Users/example/.local/share/afktory/claude"],
     ["/Users/my name/claude"],
     ["/Users/it's/claude"],
     ["/Users/$HOME/claude"],

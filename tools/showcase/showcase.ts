@@ -62,7 +62,7 @@ export type Showcase = {
  */
 export function showcasePlaces(root: string): ShowcasePlaces {
   return {
-    databasePath: join(root, "afk-factory.db"),
+    databasePath: join(root, "afktory.db"),
     dataDir: join(root, "data"),
     xdgDir: join(root, "xdg"),
   };

@@ -19,16 +19,16 @@ const HOLDER = {
 
 describe("lockPathOf", () => {
   test("puts the lock file next to the database", () => {
-    expect(lockPathOf("/Users/example/data/afk-factory.db")).toBe(
-      "/Users/example/data/afk-factory.db.lock",
+    expect(lockPathOf("/Users/example/data/afktory.db")).toBe(
+      "/Users/example/data/afktory.db.lock",
     );
   });
 });
 
 describe("holderPathOf", () => {
   test("puts the holder file next to the lock file", () => {
-    expect(holderPathOf("/Users/example/data/afk-factory.db")).toBe(
-      "/Users/example/data/afk-factory.db.lock.json",
+    expect(holderPathOf("/Users/example/data/afktory.db")).toBe(
+      "/Users/example/data/afktory.db.lock.json",
     );
   });
 });
@@ -81,19 +81,19 @@ describe("heldMessage", () => {
   test("names the database and the holder", () => {
     expect(
       heldMessage(
-        "/Users/example/data/afk-factory.db",
+        "/Users/example/data/afktory.db",
         HOLDER,
         "This server did not start.",
       ),
     ).toBe(
-      "Another server already holds the database /Users/example/data/afk-factory.db (pid 4242, port 23500, checkout /Users/example/repo, started 2026-12-18T01:02:03.000Z). Stop it first. This server did not start.",
+      "Another server already holds the database /Users/example/data/afktory.db (pid 4242, port 23500, checkout /Users/example/repo, started 2026-12-18T01:02:03.000Z). Stop it first. This server did not start.",
     );
   });
 
   test("leaves out the port when the holder did not record one", () => {
     expect(
       heldMessage(
-        "/Users/example/data/afk-factory.db",
+        "/Users/example/data/afktory.db",
         { ...HOLDER, port: null },
         "This server did not start.",
       ),
@@ -103,19 +103,19 @@ describe("heldMessage", () => {
   test("says the holder is unknown when nothing was recorded", () => {
     expect(
       heldMessage(
-        "/Users/example/data/afk-factory.db",
+        "/Users/example/data/afktory.db",
         undefined,
         "This server did not start.",
       ),
     ).toBe(
-      "Another server already holds the database /Users/example/data/afk-factory.db (the holder is unknown). Stop it first. This server did not start.",
+      "Another server already holds the database /Users/example/data/afktory.db (the holder is unknown). Stop it first. This server did not start.",
     );
   });
 
   test("ends with the consequence the caller gave", () => {
     expect(
       heldMessage(
-        "/Users/example/data/afk-factory.db",
+        "/Users/example/data/afktory.db",
         HOLDER,
         "The database was not reset.",
       ),
@@ -124,7 +124,7 @@ describe("heldMessage", () => {
 
   test("strips control characters from what the holder wrote", () => {
     const message = heldMessage(
-      "/Users/example/data/afk-factory.db",
+      "/Users/example/data/afktory.db",
       { ...HOLDER, checkout: "/Users/example/\u001b[31mrepo" },
       "This server did not start.",
     );

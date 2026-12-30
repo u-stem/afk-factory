@@ -1,6 +1,8 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
+import { APP_NAME } from "@/server/domain/app-name";
+
 /**
  * リポジトリの外の、ファクトリーのデータの置き場を返す。
  *
@@ -9,13 +11,13 @@ import { isAbsolute, join, resolve } from "node:path";
  * @param env 環境変数。`XDG_DATA_HOME` を読む。
  * @param homeDirectory ホームディレクトリの絶対パス。
  *     `XDG_DATA_HOME` がないか、絶対パスでないときの基準にする。
- * @returns `<XDG_DATA_HOME か ~/.local/share>/afk-factory` の絶対パス。
+ * @returns `<XDG_DATA_HOME か ~/.local/share>/afktory` の絶対パス。
  */
 export function resolveDataHome(
   env: Readonly<Record<string, string | undefined>>,
   homeDirectory: string,
 ): string {
-  return join(userDataHome(env, homeDirectory), "afk-factory");
+  return join(userDataHome(env, homeDirectory), APP_NAME);
 }
 
 // XDG Base Directory の決まりに従い、相対パスの XDG_DATA_HOME は無視する。
@@ -50,7 +52,7 @@ type FactoryDirs = {
  *
  * - `AFKTORY_DATA_DIR` があれば、ログイン以外をその下に置く。相対パスはリポジトリ直下を基準にする
  * - `NODE_ENV` が `production` なら、リポジトリの外のデータの置き場に置く
- * - それ以外では、データの置き場の隣の `afk-factory-dev` に置く。開発のサーバーが、普段使う複製と実行に触れないようにするため
+ * - それ以外では、データの置き場の隣の `afktory-dev` に置く。開発のサーバーが、普段使う複製と実行に触れないようにするため
  * - 開発でも、リポジトリの中には置かない。実行の中のコマンドが、afktory のフォルダを親としてたどらないようにするため
  *   (mise が `mise.toml` を、モジュールの解決が `node_modules` を、tsc が `tsconfig` を、親のフォルダへさかのぼって探す。対象のリポジトリにない設定で検証が通ってしまう)
  * - ログインは、どの場合もデータの置き場に置く。開発と本番で、二度ログインせずに済むようにするため
@@ -73,7 +75,7 @@ export function resolveFactoryDirs(
       ? resolve(repositoryRoot, configured)
       : env["NODE_ENV"] === "production"
         ? dataHome
-        : join(userDataHome(env, homeDirectory), "afk-factory-dev");
+        : join(userDataHome(env, homeDirectory), `${APP_NAME}-dev`);
   return {
     repos: join(base, "repos"),
     runs: join(base, "runs"),

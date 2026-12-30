@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -75,14 +75,14 @@ describe.each([
   ],
   [
     "only DATABASE_PATH",
-    (root: string) => ({ DATABASE_PATH: join(root, "afk-factory.db") }),
+    (root: string) => ({ DATABASE_PATH: join(root, "afktory.db") }),
     "DATABASE_PATH is set but AFKTORY_DATA_DIR is not",
   ],
   [
     // どちらも指定して、隔離の確かめを通す。レジストリの URL の確かめが、DB を開く前に断ることを見る。
     "an npm registry URL that is not a loopback address",
     (root: string) => ({
-      DATABASE_PATH: join(root, "afk-factory.db"),
+      DATABASE_PATH: join(root, "afktory.db"),
       AFKTORY_DATA_DIR: join(root, "data"),
       AFKTORY_NPM_REGISTRY_URL: "https://evil.example",
     }),
@@ -91,7 +91,7 @@ describe.each([
   [
     "the access key turned off",
     (root: string) => ({
-      DATABASE_PATH: join(root, "afk-factory.db"),
+      DATABASE_PATH: join(root, "afktory.db"),
       AFKTORY_DATA_DIR: join(root, "data"),
       AFKTORY_OPEN_ACCESS: "1",
     }),
@@ -128,6 +128,27 @@ describe.each([
   });
 });
 
+test(
+  "refuses to start while the data is only in the former place, and creates nothing",
+  async () => {
+    const { outcome, root } = await startRefused((folder) => {
+      mkdirSync(join(folder, "xdg", "afk-factory", "claude"), {
+        recursive: true,
+      });
+      return {};
+    });
+    await rm(root, { recursive: true, force: true });
+
+    expect(outcome).toEqual({
+      code: 1,
+      stderr: expect.stringContaining("has not been moved"),
+      created: [],
+      createdInside: ["afk-factory"],
+    });
+  },
+  EXIT_TIMEOUT_MS,
+);
+
 // 本物の `main.ts` を、使い捨ての置き場で動かし、同じ DB を使う2つ目の起動が断られることを確かめる。
 // PATH は空のフォルダだけにして、`gh` や `claude` に触れないようにする。版は、決まった値を渡して、git を読ませない。
 const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
@@ -149,7 +170,7 @@ function spawnServer(
       XDG_DATA_HOME: join(root, "xdg"),
       NODE_ENV: "production",
       PORT: "0",
-      DATABASE_PATH: join(root, "afk-factory.db"),
+      DATABASE_PATH: join(root, "afktory.db"),
       AFKTORY_DATA_DIR: join(root, "data"),
       AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
@@ -217,12 +238,12 @@ describe("a second start on a database a live server holds", () => {
 
   test("names the database and the holder", () => {
     expect(refused?.stderr).toContain(
-      `Another server already holds the database ${join(root, "afk-factory.db")} (pid ${first?.pid}`,
+      `Another server already holds the database ${join(root, "afktory.db")} (pid ${first?.pid}`,
     );
   });
 
   test("leaves the holder file of the live server alone", async () => {
-    const text = await Bun.file(join(root, "afk-factory.db.lock.json")).json();
+    const text = await Bun.file(join(root, "afktory.db.lock.json")).json();
 
     expect(text.pid).toBe(first?.pid);
   });
@@ -254,9 +275,7 @@ describe("a server that was stopped with SIGTERM", () => {
   });
 
   test("lets the next server take the database", async () => {
-    const holder = await Bun.file(
-      join(root, "afk-factory.db.lock.json"),
-    ).json();
+    const holder = await Bun.file(join(root, "afktory.db.lock.json")).json();
 
     expect(holder.pid).toBe(next?.pid);
   });
@@ -264,7 +283,7 @@ describe("a server that was stopped with SIGTERM", () => {
 
 // 記録された起動の、理由と終わり方。古い順に並べる。
 function startsIn(root: string): unknown[] {
-  const db = new Database(join(root, "afk-factory.db"));
+  const db = new Database(join(root, "afktory.db"));
   try {
     return db
       .query("SELECT reason, ended_by FROM server_starts ORDER BY id")
@@ -296,7 +315,7 @@ describe("the reasons of the starts of a real server", () => {
   async function mark(server: Server, by: string, confirmed: boolean) {
     const at = new Date().toISOString();
     await Bun.write(
-      join(root, "afk-factory.db.stop.json"),
+      join(root, "afktory.db.stop.json"),
       JSON.stringify({ marks: [{ pid: server.pid, by, at, confirmed }] }),
     );
   }
@@ -315,7 +334,7 @@ describe("the reasons of the starts of a real server", () => {
     await stop(forced, "SIGKILL");
     await stop(await start(), "SIGTERM");
     await start();
-    marksLeft = await Bun.file(join(root, "afk-factory.db.stop.json")).exists();
+    marksLeft = await Bun.file(join(root, "afktory.db.stop.json")).exists();
   }, 2 * LISTENING_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -494,7 +513,7 @@ describe.each([
   });
 
   test(`counts ${counted.length} internal error(s)`, () => {
-    const db = new Database(join(root, "afk-factory.db"));
+    const db = new Database(join(root, "afktory.db"));
     try {
       expect(
         db
@@ -544,15 +563,15 @@ describe("a start that stops after it took the lock", () => {
   });
 
   test("removes its holder file, so that no dead pid is left behind", async () => {
-    expect(
-      await Bun.file(join(root, "afk-factory.db.lock.json")).exists(),
-    ).toBe(false);
+    expect(await Bun.file(join(root, "afktory.db.lock.json")).exists()).toBe(
+      false,
+    );
   });
 });
 
 // アクセスキーの場所。サーバーの `XDG_DATA_HOME` の下に、ポートごとに置く。
 function accessKeyOf(root: string, port: number): string {
-  return join(root, "xdg", "afk-factory", "access-keys", String(port));
+  return join(root, "xdg", "afktory", "access-keys", String(port));
 }
 
 describe("the access key of a server on a port the OS chose", () => {
@@ -566,9 +585,7 @@ describe("the access key of a server on a port the OS chose", () => {
     const server = spawnServer(root);
     try {
       await untilListening(server);
-      const holder = await Bun.file(
-        join(root, "afk-factory.db.lock.json"),
-      ).json();
+      const holder = await Bun.file(join(root, "afktory.db.lock.json")).json();
       const path = accessKeyOf(root, holder.port);
       mode = (await stat(path)).mode & 0o777;
       text = await Bun.file(path).text();
@@ -628,7 +645,7 @@ describe.each([
       server.kill("SIGKILL");
     }
     created = await Bun.file(accessKeyOf(root, port)).exists();
-    database = await Bun.file(join(root, "afk-factory.db")).exists();
+    database = await Bun.file(join(root, "afktory.db")).exists();
   }, LISTENING_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -883,9 +900,7 @@ describe("the listening address of a real server", () => {
     server = spawnServer(root);
     // 出す URL は、待ち受ける名前で変わるので、URL でなく、持ち主の情報からポートを読む。
     await untilListening(server);
-    const holder = await Bun.file(
-      join(root, "afk-factory.db.lock.json"),
-    ).json();
+    const holder = await Bun.file(join(root, "afktory.db.lock.json")).json();
     port = holder.port;
   }, LISTENING_TIMEOUT_MS);
 
@@ -916,7 +931,7 @@ describe("a start on a file that is not a database", () => {
 
   beforeAll(async () => {
     const result = await startRefused((dir) => {
-      const path = join(dir, "afk-factory.db");
+      const path = join(dir, "afktory.db");
       writeFileSync(path, "not a database ".repeat(100));
       return {
         DATABASE_PATH: path,
@@ -978,7 +993,7 @@ describe("a running run without a flow on a real server", () => {
     const url = await listeningUrl(server);
     const port = Number(new URL(url).port);
     const key = (await Bun.file(accessKeyOf(root, port)).text()).trim();
-    const read = addRunningRun(join(root, "afk-factory.db"));
+    const read = addRunningRun(join(root, "afktory.db"));
     // 止めるのをやめる操作は、着手の見張りをすぐ流す。次の間隔を待たないために呼ぶ。
     await fetch(`${url}api/factory/hold`, {
       method: "DELETE",

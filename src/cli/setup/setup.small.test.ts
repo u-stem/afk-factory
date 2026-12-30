@@ -18,7 +18,7 @@ import { runSetup } from "@/cli/setup/setup";
 
 const LAUNCHER = `${ROOT}/bin/afktory`;
 const LOCAL = `${HOME}/.local/bin`;
-const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
+const LOGIN = `${HOME}/.local/share/afktory/claude`;
 const PATH = `${LOCAL}:${TOOLS_DIR}:/usr/bin:/bin`;
 // 画面を開かない。
 const noScreen = async () => {};
@@ -282,7 +282,7 @@ describe("runSetup", () => {
   });
 
   test("looks for the login where the installed service keeps it", async () => {
-    const login = "/Users/example/xdg/afk-factory/claude";
+    const login = "/Users/example/xdg/afktory/claude";
     const run = await setup({
       directories: [LOCAL, login],
       texts: {
@@ -296,7 +296,7 @@ describe("runSetup", () => {
   });
 
   test("looks for the login where the planned service will keep it", async () => {
-    const login = "/Users/example/xdg/afk-factory/claude";
+    const login = "/Users/example/xdg/afktory/claude";
     const run = await setup({
       env: { PATH, HOME, USER, XDG_DATA_HOME: "/Users/example/xdg" },
       directories: [LOCAL, login],
@@ -632,8 +632,8 @@ describe("the phone at the end of runSetup", () => {
     const run = await setup(
       {
         env: { PATH, HOME, USER, XDG_DATA_HOME: "/Volumes/data" },
-        directories: [LOCAL, "/Volumes/data/afk-factory/claude"],
-        texts: { "/Volumes/data/afk-factory/claude/.claude.json": "{}" },
+        directories: [LOCAL, "/Volumes/data/afktory/claude"],
+        texts: { "/Volumes/data/afktory/claude/.claude.json": "{}" },
         serverPort: 23999,
         extraExecutables: [tailscale],
         phones: (attached) => ({
@@ -655,7 +655,7 @@ describe("the phone at the end of runSetup", () => {
           tailscale,
           "serve",
           "--bg",
-          "unix:/Volumes/data/afk-factory/phone/23999.sock",
+          "unix:/Volumes/data/afktory/phone/23999.sock",
         ],
       ],
       ["http://127.0.0.1:23999/settings/devices"],

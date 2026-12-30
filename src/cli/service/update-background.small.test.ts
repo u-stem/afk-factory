@@ -23,7 +23,7 @@ const JOB_PLIST = `${LOGS}/update.plist`;
 const JOB_LOG = `${LOGS}/update.log`;
 const JOB_LOCK_DB = `${LOGS}/update.lock.db`;
 const SERVICE_LOCK_DB = `${LOGS}/service.lock.db`;
-const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
+const REPORT = `${HOME}/.local/share/afktory/update.json`;
 const SERVICE_PID = 4242;
 
 type HostOptions = Parameters<typeof fakeHost>[0];
@@ -284,7 +284,7 @@ describe("a checkout with a strange path", () => {
         `${ODD_ROOT}/bin/afktory`,
         "update",
         "--report",
-        "/Users/example/a & b/<data>/afk-factory/update.json",
+        "/Users/example/a & b/<data>/afktory/update.json",
       ],
       workingDirectory: ODD_ROOT,
     });
