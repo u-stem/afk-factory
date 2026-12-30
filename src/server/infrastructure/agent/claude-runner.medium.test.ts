@@ -17,6 +17,7 @@ import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import type { ExpectedInit } from "@/server/domain/extension";
 import { ON_MAC } from "@/server/domain/run-place";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
@@ -1878,11 +1879,114 @@ describe("createClaudeRunner reading audit", () => {
   });
 });
 
+describe("createClaudeRunner with its commands in the confinement", () => {
+  const paths = { worktree: "/w", clone: "/c", outputs: [], runFolders: [] };
+  const CONFINED = { kind: "confined", paths } as const;
+  const confined = () =>
+    request({ place: CONFINED, extensionDir: join(folder, "ext") });
+
+  function confinedRunner(
+    confinement: ConfinedAgent | undefined = {
+      wrapAgent: (...given) => ({ GIVEN: JSON.stringify(given) }),
+    },
+  ) {
+    return createClaudeRunner({
+      command: fakeClaude(lines(INIT, SUCCESS)),
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin", HOME: "/home/me" },
+      confinement,
+      clock: { now: () => NOW },
+      log: () => {},
+    });
+  }
+
+  test("has the commands wrapped with the folders of the run", async () => {
+    await confinedRunner().run(confined());
+
+    expect(JSON.parse(writtenEnv()["GIVEN"] ?? "")).toEqual([
+      paths,
+      {
+        dir: join(folder, "claude"),
+        loginDir: "/data/claude",
+        env: {
+          MISE_IGNORED_CONFIG_PATHS: null,
+          MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
+        },
+      },
+    ]);
+  });
+
+  // claude 自身は囲いの外で動く。作業のフォルダの `mise.toml` は、書いたコマンドを、囲いの外で動かしうる。
+  test("keeps mise outside the confinement from reading the worktree", async () => {
+    await confinedRunner().run(confined());
+
+    expect(writtenEnv()).toMatchObject({
+      MISE_IGNORED_CONFIG_PATHS: "/data/runs",
+    });
+  });
+
+  test("wraps nothing on the Mac", async () => {
+    await confinedRunner().run(request());
+
+    expect(writtenEnv()).not.toHaveProperty("GIVEN");
+  });
+
+  // 囲いのせいではないので、囲いを直す案内につながる失敗にはしない。
+  test("tells a missing claude apart from a confinement that does not work", async () => {
+    const outcome = await createClaudeRunner({
+      command: "missing-claude",
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin" },
+      confinement: { wrapAgent: () => ({}) },
+      clock: { now: () => NOW },
+      log: () => {},
+    }).run(confined());
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      detail: "claude could not start: missing-claude",
+    });
+  });
+
+  test.each([
+    ["there is no confinement", undefined, "the confinement is not available"],
+    [
+      "the commands cannot be wrapped",
+      {
+        wrapAgent: () => {
+          throw new Error("disk full");
+        },
+      },
+      "the commands of claude could not be confined: Error: disk full",
+    ],
+  ])("starts nothing when %s", async (_when, confinement, detail) => {
+    const outcome = await createClaudeRunner({
+      command: fakeClaude(lines(INIT, SUCCESS)),
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin" },
+      confinement,
+      clock: { now: () => NOW },
+      log: () => {},
+    }).run(confined());
+
+    expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
+      { kind: "sandbox_failed", detail },
+      false,
+    ]);
+  });
+});
+
 describe("createClaudeRunner in a sandbox", () => {
   const IN_SANDBOX = { kind: "sandbox", name: "afk-1" } as const;
 
   // VM の代わりに、偽の sbx が、`folder` に置いた偽の claude を、この Mac で動かす。
-  function sandboxRunner(resultGraceMs?: number) {
+  function sandboxRunner(resultGraceMs?: number, sbx?: string) {
     return createClaudeRunner({
       command: "/opt/mac/bin/claude",
       ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
@@ -1891,7 +1995,7 @@ describe("createClaudeRunner in a sandbox", () => {
       runsDir: "/data/runs",
       env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
       sandbox: {
-        command: placeFakeSbx(folder, "afk-1"),
+        command: sbx ?? placeFakeSbx(folder, "afk-1"),
         env: {},
         log: () => {},
       },
@@ -2037,6 +2141,15 @@ describe("createClaudeRunner in a sandbox", () => {
     await expect(running).rejects.toThrow("no database");
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
     expect(await disappearsWithin(pid, 3000)).toBe(true);
+  });
+
+  test("takes an sbx that cannot start for a failure of the sandbox", async () => {
+    const outcome = await sandboxRunner(
+      undefined,
+      join(folder, "missing-sbx"),
+    ).run(request({ place: IN_SANDBOX }));
+
+    expect(outcome.kind).toBe("sandbox_failed");
   });
 
   test("starts nothing when the sandboxes cannot be used", async () => {

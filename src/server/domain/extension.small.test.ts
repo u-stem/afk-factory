@@ -9,6 +9,7 @@ import {
   isValidPermissionRule,
   mergeExtensions,
   type ProductStageExtensions,
+  serverWithHeadersHelper,
   type StageExtensions,
 } from "@/server/domain/extension";
 
@@ -906,5 +907,22 @@ describe("collidingNames", () => {
 
   test("ignores the same spelling twice", () => {
     expect(collidingNames(["foo", "foo"])).toEqual([]);
+  });
+});
+
+describe("serverWithHeadersHelper", () => {
+  test("names the first server that has a command for its headers", () => {
+    expect(
+      serverWithHeadersHelper({
+        docs: { url: "https://a.test" },
+        wiki: { url: "https://b.test", headersHelper: "x" },
+      }),
+    ).toBe("wiki");
+  });
+
+  test("finds none among servers without one, and among broken ones", () => {
+    expect(
+      serverWithHeadersHelper({ docs: { command: "bunx" }, broken: null }),
+    ).toBeUndefined();
   });
 });

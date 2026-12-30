@@ -579,6 +579,31 @@ NODE_ENV=production PORT=23999 \
   - 1: 期待と違うものがある
   - 127: `sbx` がない
 
+## 本物の claude との契約
+
+`bun run contract:claude` が、エージェントのコマンドの囲いを、本物の `claude` で確かめる。
+囲いは、文書にない `claude` の振る舞いにも頼るので、`claude` の更新で壊れうる。
+
+- 流すのは、次のときである
+  - 囲いの部品（`src/server/infrastructure/confinement/`）を変えたとき
+  - エージェントを起動する部品か、`shell-env.sh` を変えたとき
+  - 囲いを使う実行で、エージェントのコマンドがどれも失敗したとき
+- CI と `bun run test:parallel` では流さない
+  - macOS の `sandbox-exec` と、入っている `claude` を使うためである
+- モデルの API は、この道具が起こす偽物である
+  - 費用も、ログインも要らない
+- ホームとデータの置き場は、作り物である
+  - 本物の認証には触れない
+  - 終わりに消す
+- 数秒で終わる
+- 断られるはずのコマンドは、囲いの外でも動かし、そこでは通ることを確かめる
+  - 囲いと関係のない失敗を、断られたと取り違えないためである
+- 項目の SSOT は、`tools/claude-contract/main.ts` である
+- 終了コードは、次のとおりである
+  - 0: すべて期待どおりである
+  - 1: 期待と違うものがある
+  - 127: `claude` か `sandbox-exec` がない
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
