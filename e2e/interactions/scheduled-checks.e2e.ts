@@ -9,6 +9,7 @@
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定ファイルの登録と、点検の設定は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
  * 設定をサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
+ * コマンドの中の見えない文字を、承認する所のどこでも符号で見せ、案内を添えることも確かめる。
  * 決まりの SSOT は docs/ui/scheduled-checks.md にある。
  */
 
@@ -432,6 +433,47 @@ test("a command that changed waits until the user approves the new one", async (
   await expect(page.getByText("予定", { exact: true })).toBeVisible();
   await expect(action(page, "今すぐ点検")).toBeVisible();
   await expect(heading(page, "決済の API との契約")).toBeFocused();
+});
+
+test("characters that cannot be seen are shown wherever a command is approved", async ({
+  factory,
+  page,
+}) => {
+  // 前と今の違いを、幅のない文字だけにする。
+  await rewriteList(page, (items) =>
+    items.map((item) =>
+      item.registration === null || item.setting === null
+        ? item
+        : {
+            ...item,
+            registration: { ...item.registration, run: "bun\u{200b} audit" },
+            setting: { ...item.setting, approvedCommand: "bun audit" },
+          },
+    ),
+  );
+  await openCheck(page, factory.url, "決済の API との契約");
+
+  await expect(
+    page.getByRole("group", { name: "前回承認したコマンド" }),
+  ).toHaveText("−bun audit");
+  await expect(page.getByRole("group", { name: "新しいコマンド" })).toHaveText(
+    "+bun見えない文字 U+200B audit",
+  );
+  await expect(
+    page.getByRole("region", { name: "実行するコマンド" }),
+  ).toHaveText("bun見えない文字 U+200B audit");
+
+  const note = "見えない文字を符号で表示しています。";
+  await expect(page.getByText(note)).toBeVisible();
+
+  await openCheck(page, factory.url, "依存の脆弱性");
+  await action(page, "設定").click();
+  const dialog = page.getByRole("dialog", { name: "点検の設定" });
+  // 有効な点検は、閉じるだけでは実行され続けるので、無効にするよう勧める。
+  await expect(dialog.getByText(note)).toContainText("点検を無効にして");
+  await expect(
+    dialog.getByRole("region", { name: "実行するコマンド" }),
+  ).toHaveText("bun見えない文字 U+200B audit");
 });
 
 test("a refused save keeps the dialog and what was typed, and tells why", async ({

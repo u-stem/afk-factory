@@ -20,6 +20,7 @@ import {
 import { Switch } from "@/client/components/ui/switch";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { CommandText } from "@/client/features/products/components/scheduled-check-command";
+import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
 import { useScheduledCheckForm } from "@/client/features/products/hooks/use-scheduled-check-form";
 import { CADENCE_OPTIONS } from "@/client/features/products/lib/scheduled-check-form";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
@@ -198,6 +199,10 @@ export function ScheduledCheckDialog({
         <CommandText
           text={form.shown?.run ?? ""}
           labelledBy={`${id}-command`}
+        />
+        <UnclearCommandNote
+          command={form.shown?.run ?? ""}
+          setting={row.setting}
         />
         <p className="mt-2 text-note text-pretty text-muted-foreground">
           <Phrases text="このコマンドをこの Mac で定期的に実行します。内容を確認してください。" />
