@@ -38,6 +38,39 @@ test("a swipe to the left opens the next tab, and to the right the one before", 
   await expectTab(page, "説明");
 });
 
+for (const [name, move] of [
+  ["swiping", (page: Page, _tab: string) => drawFinger(page, RIGHT, LEFT)],
+  [
+    "pressing",
+    (page: Page, tab: string) =>
+      page.getByRole("main").getByRole("link", { name: tab }).click(),
+  ],
+] as const) {
+  test(`one step back leaves a task after ${name} through its tabs`, async ({
+    page,
+  }) => {
+    // 詳細が右から重なる動きの間は、指が画面に届かないので、動かさずに移る。
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openScreen(page, "/", "タスク");
+    await page
+      .getByRole("main")
+      .locator(`a[href^="${showcasePath("/items/:review")}"]`)
+      .first()
+      .click();
+    await expectTab(page, "説明");
+    await move(page, "状況");
+    await expectTab(page, "状況");
+    await move(page, "作業ログ");
+    await expectTab(page, "作業ログ");
+
+    await page.goBack();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "タスク" }),
+    ).toBeVisible();
+  });
+}
+
 test("the last tab stays when there is nothing after it", async ({ page }) => {
   await openScreen(page, "/stats/failures", "統計");
 

@@ -3,6 +3,7 @@ import { LayoutGroup, m } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 
 import { useTabSwipe } from "@/client/components/tab-swipe";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -42,6 +43,8 @@ export function PageTabs({
   const layoutGroupId = useId();
   const list = useRef<HTMLUListElement>(null);
   const underline = useRef<HTMLSpanElement>(null);
+  // スマホの幅では、タブを移っても履歴を足さない。端からのスワイプ1回で、ページを開く前の画面へ戻れるようにするため。
+  const onPhone = usePhoneWidth();
   useTabSwipe({
     current,
     count: tabs.length,
@@ -56,7 +59,7 @@ export function PageTabs({
         () => list.current?.removeAttribute("data-swiped"),
         { once: true },
       );
-      await router.navigate(tab.link);
+      await router.navigate({ ...tab.link, replace: onPhone });
     },
     // 払っている間、下線も、向かっているタブへ、指と同じ割合だけ寄せる。
     onProgress: (next, ratio) => {
@@ -119,6 +122,7 @@ export function PageTabs({
               <li key={index}>
                 <Link
                   {...tab.link}
+                  replace={onPhone}
                   // 既定の前方一致では、子のタブを開いているときに最初のタブも選ばれた扱いになるため、完全一致にする。
                   // 作業ログの回(`?run=`)が URL にあっても選ばれた扱いにするため、検索の部分は比べない。
                   activeOptions={{ exact: true, includeSearch: false }}
