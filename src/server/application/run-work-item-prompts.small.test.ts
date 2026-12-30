@@ -369,7 +369,10 @@ describe("continuationPrompt", () => {
     ["no_commits", "コミットがありませんでした"],
     ["time_exceeded", "時間の上限に達しました"],
     ["budget_exceeded", "金額の上限に達しました"],
-    ["sandbox_failed", "作業を動かす VM を使えなくなりました"],
+    [
+      "sandbox_failed",
+      "作業を動かす VM か、コマンドの囲いを使えなくなりました",
+    ],
     ["setup_failed", "準備のコマンドが通りませんでした"],
     ["agent_error", "作業が止まりました"],
   ])("tells the reason of a %s stop", (failureKind, text) => {
@@ -1220,7 +1223,7 @@ describe("revisionPrompt", () => {
     expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
   });
 
-  // 修正の実行は、頼まれた直しと、それで生じた食い違いと、この PR にある同じ誤りの直しだけを足す。共有の型を広げて締める進め方は、実装と続きの実行にだけ頼む。
+  // 修正の実行は、頼まれた直しと、それで生じた食い違いと、この PR にある同じ誤りの直しと、別の書き方で出る同じ症状の直しだけを足す。共有の型を広げて締める進め方は、実装と続きの実行にだけ頼む。
   test("does not add the rules about a shared shape", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
@@ -1240,6 +1243,14 @@ describe("revisionPrompt", () => {
 
     expect(prompt).toContain(
       "\n\n直した誤りと同じ誤りを、この PR の変更と、同じ役割の隣の関数や判定から検索してください。変更にあれば範囲内として直し、前からあれば、直さずに、場所と起きることを後で答えてください。\n\n",
+    );
+  });
+
+  test("tells to try other forms that could show the same symptom, and to report what is left", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "\n\n不具合を直したら、直した所で、同じ症状が、別の書き方(入力の形や文言、並べ方、呼ぶ順など)でも起きないかを、実際に動かしていくつか試してください。起きれば、前からあった書き方でも範囲内として直し、残すなら、その書き方と起きることを後で答えてください。試せなければ、そのことも後で答えてください。\n\n",
     );
   });
 
@@ -2126,6 +2137,26 @@ describe("entryRepliesPrompt", () => {
       .find((text) => text.startsWith("- `fix` は"));
 
     expect(line).toContain(SAME_FLAW_ANSWER);
+  });
+
+  test("asks a fix that left the same symptom to tell which form shows it", () => {
+    const line = entryRepliesPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fix` は"));
+
+    expect(line).toContain(
+      "残した同じ誤りか症状があれば、その場所か書き方と、起きることも書いてください。",
+    );
+  });
+
+  test("asks a fix that could not try other forms to tell so", () => {
+    const line = entryRepliesPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fix` は"));
+
+    expect(line).toContain(
+      "不具合を直し、別の書き方を試せなかったときは、そのことも書いてください。",
+    );
   });
 
   test("asks a fix to carry the answer to a question in the entry", () => {

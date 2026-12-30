@@ -8,7 +8,7 @@ import {
 } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   REVIEW_COPIES_LINE,
-  REVIEW_OUTSIDE_FAILURES_LINE,
+  REVIEW_SAME_KIND_LINE,
   REVIEW_SCOPE_LINE,
   REVIEW_WAIT_REASONS_LINE,
   reviewPrompt,
@@ -191,10 +191,10 @@ describe("preReviewPrompt", () => {
     ).toEqual([true, true]);
   });
 
-  test("shares the viewpoint about failures of the outside with the review of a pull request", () => {
+  test("shares the line that has every gap of the same kind tried with the review of a pull request", () => {
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
-        text.includes(`\n\n${REVIEW_OUTSIDE_FAILURES_LINE}\n\n`),
+        text.includes(`\n\n${REVIEW_SAME_KIND_LINE}\n\n`),
       ),
     ).toEqual([true, true]);
   });
@@ -321,12 +321,12 @@ describe("preReviewPrompt for several readers", () => {
         "どの立場でも、",
         "課題を解いていない変更も探してください",
         REVIEW_COPIES_LINE,
-        REVIEW_OUTSIDE_FAILURES_LINE,
         REVIEW_WAIT_REASONS_LINE,
         "そのタスクを満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
         "\n\n- 好みは避け、直す理由を言えるものだけを挙げてください。\n\n",
         `\n\n${REVIEW_SCOPE_LINE}\n\n`,
+        `\n\n${REVIEW_SAME_KIND_LINE}\n\n`,
       ].map((part) => prompt.includes(part)),
     ).toEqual([
       true,
@@ -338,7 +338,7 @@ describe("preReviewPrompt for several readers", () => {
       false,
       false,
       false,
-      false,
+      true,
       true,
       true,
     ]);

@@ -836,6 +836,7 @@ export function fakeContext(
       findingHolds: { labelOf: () => "present" },
       git: NO_GIT,
       openSandbox: undefined,
+      openConfinement: async () => ({ ok: false, detail: "not used" }),
       commands: { run: unused },
       mutationReport: { clear: unused, read: unused },
       mutationTests: createFakeMutationTests(),

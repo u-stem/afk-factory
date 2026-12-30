@@ -5,6 +5,8 @@ import { FramedPage } from "@/client/app/framed-page";
 import { router } from "@/client/app/router";
 import { SignInGate } from "@/client/app/sign-in-gate";
 import { startSignIn } from "@/client/app/start-sign-in";
+import { BackCloses } from "@/client/components/back-closes";
+import { BackClosesProvider } from "@/client/components/back-closes-slot";
 import { Diagram } from "@/client/components/diagram";
 import { DiagramProvider } from "@/client/components/diagram-slot";
 import { NavigationProgress } from "@/client/components/navigation-progress";
@@ -36,7 +38,9 @@ export function App() {
         <PhoneModeProvider value={isPhoneEntry(window.location.hostname)}>
           <SignInGate>
             <DiagramProvider value={Diagram}>
-              <RouterProvider router={router} />
+              <BackClosesProvider value={BackCloses}>
+                <RouterProvider router={router} />
+              </BackClosesProvider>
             </DiagramProvider>
             {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
             <NavigationProgress router={router} />

@@ -471,6 +471,7 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
+    openConfinement: async () => ({ ok: false, detail: "unused" }),
     openSandbox: async ({ mode }) => {
       events.push(`open ${mode}`);
       return {
@@ -1233,6 +1234,24 @@ describe("a setup item", () => {
         const result = await failure({
           heads: [{ text: "docker" }],
           reads: { docker: { kind: "present", config: DOCKER_CONFIG } },
+        });
+
+        expect([result.kind, result.detail]).toEqual([
+          "checks_failed",
+          expect.stringContaining("must not have requires and services"),
+        ]);
+      });
+
+      // 設定がマージされるまで、囲いの中で確かめられない。
+      test("refuses a config that asks for the confinement", async () => {
+        const config: RepoConfig = {
+          ...AGENT_CONFIG,
+          requires: ["confinement"],
+        };
+
+        const result = await failure({
+          heads: [{ text: "confined" }],
+          reads: { confined: { kind: "present", config } },
         });
 
         expect([result.kind, result.detail]).toEqual([
@@ -2444,7 +2463,7 @@ describe("a setup item that uses Docker", () => {
 
     expect([result.kind, result.detail]).toEqual([
       "checks_failed",
-      expect.stringContaining('must have "requires": ["docker"]'),
+      expect.stringContaining('must have exactly "requires": ["docker"]'),
     ]);
   });
 });

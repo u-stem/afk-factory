@@ -130,6 +130,11 @@
   mix-blend-mode: normal;
 }
 
+/* 端からのスワイプで面を閉じたときは、閉じる動きを見せない。もう滑って消えた面が、また見えるため(`phone-back.ts`)。 */
+:root[data-closing-at-once] [data-state="closed"] {
+  animation: none;
+}
+
 /* スマホの画面の切り替わり。向きは、screen-moves.ts が種類として渡す。決まりは docs/ui/principles.md の「スマホの画面の切り替わり」にある。 */
 /* 画面を1枚の絵として動かす。部品ごとに動かすと、流した後の画面で、始まりの位置がずれる(WebKit の bug 285400)。 */
 :root:active-view-transition-type(screen-forward, screen-back) {

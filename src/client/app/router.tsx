@@ -151,6 +151,7 @@ import {
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
 import type { ListView } from "@/client/lib/list-paths";
+import { startSurfaceHistory } from "@/client/lib/phone-back";
 import { isPhoneEntry } from "@/client/lib/phone-entry";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
@@ -1686,6 +1687,8 @@ const routeTree = rootRoute.addChildren([
   productSettingsRoute,
 ]);
 
+// 画面の切り替わりより先に、`popstate` を受けさせる。面だけを閉じる「戻る」を、画面の移動と取り違えないため。
+startSurfaceHistory();
 const screenMoves = createScreenMoves();
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
