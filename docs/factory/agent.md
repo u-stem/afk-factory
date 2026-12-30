@@ -752,6 +752,16 @@
   - `setup`、`checks`、`mutation`、`recording`、点検のコマンドには渡さない
   - 登録の前の確かめにも渡さない
   - 詳しくは、下の「モデルの呼び出しの記録」にある
+- 利用状況とエラーの報告を、Anthropic に送らせない
+  - どの起動にも、環境変数を2つ渡す（`AGENT_REPORTS_OFF_ENV`）
+    - `DISABLE_TELEMETRY` と `DISABLE_ERROR_REPORTING` である
+  - 利用者が自分の設定で止めていても、エージェントは、その設定を読まないため
+  - ファクトリーに送らせる記録は、止まらない
+    - Claude Code 2.1.358 で、記録と、利用の枠の知らせが届くことを確かめた
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` は使わない
+    - Claude Code の自動の更新まで止まるため
+  - 渡すのは、エージェントとアシスタントの起動だけである
+    - ログインと版を確かめる短いコマンドには、渡さない
 - gh の設定フォルダには、空のフォルダを渡す
   - 利用者の gh のログインを、エージェントから隠すため
 - git の認証の補助（`credential.helper`）を空にする
