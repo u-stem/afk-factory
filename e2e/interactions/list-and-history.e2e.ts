@@ -328,3 +328,34 @@ test("the rows below the empty text come up without a jump at the end", async ({
   expect(steps.length).toBeGreaterThan(5);
   expect(steps.at(-1)).toBeLessThan(5);
 });
+
+test("the arrow of a next step follows its words, and every row ends at the same place", async ({
+  page,
+}) => {
+  await openScreen(page, "/", "タスク");
+
+  // 文字の右端から矢印までの間と、矢印から行の右端までの間。
+  const places = await page
+    .locator("main svg.lucide-chevron-right, main svg.lucide-arrow-up-right")
+    .evaluateAll((arrows) =>
+      arrows.flatMap((arrow) => {
+        const words = arrow.parentElement?.firstChild;
+        const row = arrow.closest("li");
+        if (words?.nodeType !== Node.TEXT_NODE || row === null) return [];
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const at = arrow.getBoundingClientRect();
+        return [
+          {
+            gap: Math.round(at.left - range.getBoundingClientRect().right),
+            end: Math.round(row.getBoundingClientRect().right - at.right),
+          },
+        ];
+      }),
+    );
+
+  expect(places.length).toBeGreaterThan(10);
+  expect(new Set(places.map(({ gap }) => gap)).size).toBe(1);
+  expect(Math.max(...places.map(({ gap }) => gap))).toBeLessThanOrEqual(8);
+  expect(new Set(places.map(({ end }) => end)).size).toBe(1);
+});

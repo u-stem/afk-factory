@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 
 import {
+  NEXT_ACTION_ARROW,
   NEXT_ACTION_SHAPE,
   NextActionLabel,
 } from "@/client/components/next-action-label";
@@ -46,7 +47,7 @@ export function RowAction({
         >
           {label}
           <span className="sr-only">(新しいタブで開く)</span>
-          <ArrowUpRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <ArrowUpRightIcon aria-hidden="true" className={NEXT_ACTION_ARROW} />
         </a>
       );
     case "settings":
@@ -63,7 +64,7 @@ export function RowAction({
           className={cn(NEXT_ACTION_SHAPE, ABOVE_ROW, "hover:bg-primary/9")}
         >
           {label}
-          <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <ChevronRightIcon aria-hidden="true" className={NEXT_ACTION_ARROW} />
         </Link>
       );
     case "item":

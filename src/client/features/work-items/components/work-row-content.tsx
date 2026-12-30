@@ -351,7 +351,8 @@ function RowLine({
       )}
       <StateCell view={view} id={ids.state} progress={progress} />
       {view.action !== undefined && (
-        <span className="flex min-w-0 [grid-area:action]">
+        // 列より長い言葉は、左の余白へ伸ばす。右端の矢印の位置は変えない。
+        <span className="flex min-w-0 justify-end [grid-area:action]">
           <RowAction id={ids.action} action={view.action} />
         </span>
       )}
