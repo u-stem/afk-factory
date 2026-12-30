@@ -140,17 +140,20 @@ type FlagRule = {
   readonly statuses: readonly FileChange["status"][];
   /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
   readonly onlyPaths?: ReadonlySet<string>;
-  /** パスの大文字と小文字を区別するか。省くと、区別しない。 */
-  readonly caseSensitive?: true;
+  /**
+   * パスの大文字と小文字を区別しないか。省くと、区別する。
+   *
+   * macOS のファイルシステムは区別しないので、`.VSCode/tasks.json` も、道具が読む。コマンドを動かせる設定だけに使う。
+   */
+  readonly ignoresCase?: true;
 };
 
 // パスが、決まりの glob のどれかに当たるか。
-// 大文字と小文字は、ふつう区別しない。macOS のファイルシステムは区別しないので、`.VSCode/tasks.json` も、道具が読むため。
 function matchesRule(
-  { patterns, caseSensitive }: Pick<FlagRule, "patterns" | "caseSensitive">,
+  { patterns, ignoresCase }: Pick<FlagRule, "patterns" | "ignoresCase">,
   path: string,
 ): boolean {
-  const fold = (text: string) => (caseSensitive ? text : text.toLowerCase());
+  const fold = (text: string) => (ignoresCase ? text.toLowerCase() : text);
   return patterns.some((pattern) => matchesGlob(fold(pattern), fold(path)));
 }
 
@@ -261,11 +264,13 @@ const RULES: readonly FlagRule[] = [
     kind: "claude_settings",
     patterns: ["**/.claude/**"],
     statuses: ANY_STATUS,
+    ignoresCase: true,
   },
   {
     kind: "mcp_config",
     patterns: ["**/.mcp.json"],
     statuses: ANY_STATUS,
+    ignoresCase: true,
   },
   // 盗んだログインで広がるワームが、開いた人の手元で動くように植え込む設定。
   // 名前だけで決める。中身に、動かすコマンドがあるかは見ない。
@@ -281,13 +286,18 @@ const RULES: readonly FlagRule[] = [
       "**/.gemini/**",
       "**/.codex/**",
       "**/.devcontainer/**",
+      "**/.devcontainer.json",
       // コミットや push で動く、git のフック
       "**/.husky/**",
       "**/.githooks/**",
       "**/.pre-commit-config.yaml",
+      "**/.lefthook/**",
+      "**/.lefthook-local/**",
       ...["lefthook", ".lefthook", "lefthook-local", ".lefthook-local"].flatMap(
         (name) =>
-          ["yml", "yaml", "toml", "json"].map((type) => `**/${name}.${type}`),
+          ["yml", "yaml", "toml", "json", "jsonc"].map(
+            (type) => `**/${name}.${type}`,
+          ),
       ),
       // フォルダに入ると動くもの。`mise.toml` は、道具の版の指定として、依存(`dependencies`)に数える
       "**/.envrc",
@@ -295,16 +305,18 @@ const RULES: readonly FlagRule[] = [
       "**/mise.*.toml",
       "**/.mise.*.toml",
       "**/.mise/**",
-      "**/mise/config.toml",
+      "**/mise/config*.toml",
+      "**/mise/conf.d/**",
       // 依存を入れると動くもの
       "**/.npmrc",
       "**/.yarnrc",
       "**/.yarnrc.yml",
       "**/.yarn/releases/**",
       "**/.yarn/plugins/**",
-      "**/.pnpmfile.cjs",
+      "**/.pnpmfile.*",
     ],
     statuses: ANY_STATUS,
+    ignoresCase: true,
   },
   // ファクトリーが読むのは、リポジトリ直下の、設定のフォルダだけ。前の名前のものも読む。
   {
@@ -478,7 +490,6 @@ export function reviewFlags(
       kind: "protected_paths",
       patterns: protectedPaths,
       statuses: ANY_STATUS,
-      caseSensitive: true,
     },
   ];
   const flags = rules.flatMap((rule) => {

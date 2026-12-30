@@ -1441,7 +1441,10 @@ describe("createClaudeRunner", () => {
 
   test.each<[string, Partial<AgentRequest>]>([
     ["only reads", { readOnly: true }],
-    ["has every tool call refused", { denyToolCalls: true }],
+    [
+      "only reads and has every tool call refused",
+      { readOnly: true, denyToolCalls: true },
+    ],
     ["has no tools", { expected: { ...EXPECTED, tools: [], mcpServers: [] } }],
   ])(
     "keeps mise from reading the folder of a launch that %s",
@@ -1458,6 +1461,14 @@ describe("createClaudeRunner", () => {
       ]);
     },
   );
+
+  test("trusts the mise config of the folder when it continues the work with every tool call refused", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request({ denyToolCalls: true }));
+
+    expect(writtenEnv()["MISE_TRUSTED_CONFIG_PATHS"]).toBe("/data/runs");
+  });
 
   test("points the shell file at the folder of the extension of the request", async () => {
     const command = fakeClaude(lines(INIT, SUCCESS));
@@ -1908,6 +1919,14 @@ describe("createClaudeRunner in a sandbox", () => {
     await sandboxRunner().run(request({ place: IN_SANDBOX }));
 
     expect(writtenArgs()).toEqual(onMac);
+  });
+
+  test("keeps mise in the sandbox from reading the folder of a launch that only reads", async () => {
+    fakeClaude(lines(INIT, SUCCESS));
+
+    await sandboxRunner().run(request({ place: IN_SANDBOX, readOnly: true }));
+
+    expect(writtenEnv()["MISE_IGNORED_CONFIG_PATHS"]).toBe("/data/runs");
   });
 
   // VM の中に、この Mac の場所はない。ログインは、`sbx` が Mac の側で付ける。

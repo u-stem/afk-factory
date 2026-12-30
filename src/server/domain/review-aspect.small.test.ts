@@ -19,6 +19,8 @@ describe("aspectsOf", () => {
     ["ui", "src/list.tsx"],
     ["security", "src/server/checkPermission.ts"],
     ["security", ".vscode/tasks.json"],
+    ["security", ".claude/settings.json"],
+    ["security", ".mcp.json"],
     ["security", "src/auth/callback.ts"],
     ["security", "app/sign-in/page.ts"],
     ["security", "src/signIn.ts"],
