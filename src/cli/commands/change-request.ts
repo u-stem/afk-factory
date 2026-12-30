@@ -64,7 +64,7 @@ export const requestChangesCommand: CommandSpec = {
     content: {
       type: "string",
       value: "文",
-      description: "直してほしいことか質問。- で始まる文は = でつなぐ",
+      description: "直してほしいことか質問。- で始まる文は = で指定する",
     },
     "content-file": {
       type: "string",

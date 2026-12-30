@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { FORMER_WORDS, formerWordsIn } from "./screen-words";
+import {
+  FORMER_WORDS,
+  formerWordsIn,
+  formerWordsInMarkdown,
+} from "./screen-words";
 
 const namesIn = (text: string) =>
   formerWordsIn(`const text = ${JSON.stringify(text)};`, "ts").map(
@@ -112,5 +116,21 @@ describe("formerWordsIn", () => {
         "tsx",
       ).map(({ text }) => text),
     ).toEqual(["タスクを 足す", "版を選ぶ"]);
+  });
+});
+
+describe("formerWordsInMarkdown", () => {
+  test("gives the line without its spaces, for a heading, a list and a code block", () => {
+    expect(
+      formerWordsInMarkdown(
+        "# 足す\n\n確認します。\n\n  - 版を選びます\n\n```text\nこれを頼む\n```\n",
+      ).map(({ text }) => text),
+    ).toEqual(["# 足す", "これを頼む", "- 版を選びます"]);
+  });
+
+  test("gives what to write instead", () => {
+    expect(formerWordsInMarkdown("結果を確かめます。")).toEqual([
+      { word: "確かめる", instead: "確認する", text: "結果を確かめます。" },
+    ]);
   });
 });

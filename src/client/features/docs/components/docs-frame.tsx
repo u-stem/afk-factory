@@ -29,7 +29,8 @@ export function DocsFrame({
       {back !== undefined && (
         <HeaderBack back={back} pinsHeader={pinsHeader === true} />
       )}
-      <div className="@3xl:grid @3xl:grid-cols-[11.5rem_minmax(0,1fr)] @3xl:gap-x-12">
+      {/* 一覧の列は、いちばん長い題が1行に収まる幅にする。 */}
+      <div className="@3xl:grid @3xl:grid-cols-[12.75rem_minmax(0,1fr)] @3xl:gap-x-12">
         <DocNavSelect current={current} className="mb-8 @3xl:hidden" />
         <div className="hidden @3xl:block">
           {/* 文字の左端を、上の帯の左端にそろえる。地は、その分だけ左へはみ出す。 */}

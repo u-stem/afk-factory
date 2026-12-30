@@ -10,11 +10,11 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
   - Bun と依存の導入、`afkctl` の PATH への設置、サービスの導入まで進みます
 - 使い始めるときは、[セットアップ](./docs/guide/setup.md) から読んでください
 - 自動進行を始める前に、[安全と権限](./docs/guide/safety.md) を読んでください
-- GitHub の Issue からタスクを足すときは、[GitHub の Issue から足す](./docs/guide/issues.md) を読んでください
+- GitHub の Issue からタスクを追加するときは、[GitHub の Issue から追加する](./docs/guide/issues.md) を読んでください
 - ラベルを付けた GitHub の PR をレビューしてもらうときは、[PR とレビュー](./docs/guide/pull-requests.md) を読んでください
 - 端末から操作するときは、[CLI（afkctl）](./docs/guide/cli.md) を使えます
   - 全部のコマンドは、[CLI の詳細](./docs/reference/cli.md) にあります
-- 新しい版に上げるときは、[新しい版に上げる](./docs/guide/upgrading.md) を読んでください
+- 新しいバージョンに更新するときは、[新しいバージョンに更新する](./docs/guide/upgrading.md) を読んでください
 - DB とデータのフォルダの場所と、バックアップは、[データとバックアップ](./docs/guide/data.md) にあります
 - 同じページは、アプリの「ドキュメント」でも読めます
 - 細かい条件と例外は、[docs/reference/](./docs/reference/) にあります

@@ -32,7 +32,7 @@
     - 一覧と履歴を絞る方法: [docs/guide/filter.md](./guide/filter.md)
     - 自動進行、上限、モデル、離席の使い方: [docs/guide/auto-run.md](./guide/auto-run.md)
     - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
-    - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)
+    - Issue から追加する手順: [docs/guide/issues.md](./guide/issues.md)
     - 点検の登録、失敗の見分け方、チームでの使い方: [docs/guide/scheduled-checks.md](./guide/scheduled-checks.md)
     - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
     - 画面の右下のアシスタントへの聞き方: [docs/guide/assistant.md](./guide/assistant.md)

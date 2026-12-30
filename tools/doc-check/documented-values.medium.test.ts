@@ -258,7 +258,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/reference/mcp.md", `${startAfterMaxDays}日より先の日時は`],
   [
     "docs/guide/mcp.md",
-    `MCP から足せる、終わっていないタスクは、初めは${openItems}件までです`,
+    `MCP から追加できる、終わっていないタスクは、初めは${openItems}件までです`,
   ],
   [
     "src/shared/field-error-text.ts",
@@ -451,11 +451,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/stage-requirements.md",
-    `頼めるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
+    `依頼できるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
   ],
   [
     "docs/guide/stage-design.md",
-    `頼めるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
+    `依頼できるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
   ],
   ...(
     [
@@ -565,7 +565,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/upgrading.md",
-    `その後は${UPDATE_CHECK_INTERVAL_MS / MS_PER_MINUTE}分ごとに確かめます`,
+    `その後は${UPDATE_CHECK_INTERVAL_MS / MS_PER_MINUTE}分ごとに確認します`,
   ],
   ["docs/guide/setup.md", `http://127.0.0.1:${production}`],
   ["docs/guide/safety.md", `access-keys/${production}`],
