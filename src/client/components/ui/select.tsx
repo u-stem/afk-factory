@@ -4,18 +4,29 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 
-import { useMenuOpen } from "@/client/hooks/use-back-closes";
+import { BackClosesSlot } from "@/client/components/back-closes-slot";
 import { cn } from "@/client/lib/utils";
 
 function Select({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  // スマホの「戻る」で閉じられるよう、使う側が持たないときは、開いているかをここで持つ。
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = props.open ?? ownOpen;
+  const onOpenChange = (next: boolean) => {
+    setOwnOpen(next);
+    props.onOpenChange?.(next);
+  };
   return (
-    <SelectPrimitive.Root
-      data-slot="select"
-      {...props}
-      {...useMenuOpen(props)}
-    />
+    <>
+      <BackClosesSlot open={open} onClose={() => onOpenChange(false)} />
+      <SelectPrimitive.Root
+        data-slot="select"
+        {...props}
+        open={open}
+        onOpenChange={onOpenChange}
+      />
+    </>
   );
 }
 

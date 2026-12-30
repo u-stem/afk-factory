@@ -275,6 +275,25 @@ test("a surface that opens as another closes takes over its entry", () => {
   });
 });
 
+test("a surface that opens while an entry is being taken away gets its own", () => {
+  const { browser, surfaces, open } = onDetail();
+  open("sheet").remove();
+  browser.tick();
+
+  surfaces.add(() => undefined);
+  browser.settle();
+
+  expect(browser.position).toBe(2);
+});
+
+test("a state that is not an object is replaced by the depth alone", () => {
+  const { browser } = onDetail();
+
+  browser.history.replaceState("text", "");
+
+  expect(browser.entry.state).toEqual({ surfaceDepth: 0 });
+});
+
 test("a screen opened from a surface takes the place of its entry", () => {
   const { browser, open } = onDetail();
   open("sheet");
