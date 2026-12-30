@@ -157,6 +157,7 @@ describe("changeRequestWaitOf", () => {
     ["usage_threshold", "usage_threshold"],
     ["repository_busy", "repository_busy"],
     ["pull_request_busy", "pull_request_busy"],
+    ["docker_busy", "docker_busy"],
     ["held", "held"],
     ["update_pending", "update_pending"],
   ])("tells what stops the request: %s", (cause, expected) => {

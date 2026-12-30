@@ -18,6 +18,7 @@ function occupying(overrides: Partial<OccupyingRun> = {}): OccupyingRun {
     workTreeOwnerId: "run-1",
     pullRequest: null,
     usesDocker: false,
+    sandboxSharedBy: null,
     ...overrides,
   };
 }
@@ -31,6 +32,7 @@ function candidate(
     workTreeOwnerId: "run-new",
     pullRequest: null,
     usesDocker: false,
+    sandboxSharedBy: null,
     ...overrides,
   };
 }
@@ -465,6 +467,50 @@ describe("placementBlock of runs that use Docker", () => {
         occupied: [occupying({ usesDocker })],
       }),
     ).toBe(expected);
+  });
+
+  // 上限を1件から2件に変えても、前に作った VM は、Mac の半分をすべて使う大きさのままである。
+  test.each([
+    ["a new sandbox next to a large one", null, 1, "docker_busy"],
+    ["a large one that goes on next to a small one", 1, 2, "docker_busy"],
+    ["two large ones that go on", 1, 1, "docker_busy"],
+    ["two small ones", 2, 2, undefined],
+    ["a new one next to one that is not made yet", null, null, undefined],
+  ] as const)(
+    "keeps the sum of the sizes within half of the Mac: %s",
+    (_name, mine, other, expected) => {
+      expect(
+        placementBlock({
+          writeLimit: 1,
+          dockerLimit: 2,
+          candidate: candidate({ ...apart, sandboxSharedBy: mine }),
+          occupied: [occupying({ usesDocker: true, sandboxSharedBy: other })],
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  test("lets a large sandbox go on when no other runs", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit: 2,
+        candidate: candidate({ ...apart, sandboxSharedBy: 1 }),
+        occupied: [occupying({ usesDocker: false, sandboxSharedBy: 1 })],
+      }),
+    ).toBeUndefined();
+  });
+
+  // 2件から1件に変えた後に、小さい VM を1台ずつ続ける。
+  test("blocks a small sandbox next to a small one when the limit is one", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        dockerLimit: 1,
+        candidate: candidate({ ...apart, sandboxSharedBy: 2 }),
+        occupied: [occupying({ usesDocker: true, sandboxSharedBy: 2 })],
+      }),
+    ).toBe("docker_busy");
   });
 
   test("lets a run without Docker start next to one that uses it", () => {

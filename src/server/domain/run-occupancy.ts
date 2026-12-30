@@ -26,6 +26,8 @@ export type OccupyingRun = {
   readonly pullRequest: PullRequestRef | null;
   /** 実行を閉じ込める VM を使うか。 */
   readonly usesDocker: boolean;
+  /** もう作ってある VM の大きさ。Mac の半分を、何台で分けたものか(`sandboxSizeOf`)。まだ作っていなければ null。 */
+  readonly sandboxSharedBy: number | null;
 };
 
 /**
@@ -44,7 +46,7 @@ export type PlacementCandidate = Omit<
  * - `worktree_in_use`: 同じ worktree の持ち主の実行が、枠を使っている
  * - `repository_busy`: 同じリポジトリで、PR を書く実行が上限(`parallelWrites`)に達している
  * - `pull_request_busy`: 同じ PR を、書く実行が別の実行と取り合っている(書く実行どうしか、レビューと書く実行)
- * - `docker_busy`: VM を使う実行が上限(`parallelDockerRuns`)に達している
+ * - `docker_busy`: VM を使う実行が上限(`parallelDockerRuns`)に達しているか、VM の大きさの合計が Mac の半分を超える
  *
  * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
  */
@@ -64,6 +66,21 @@ function overlaps(
   return a === null || b === null || isSameRepository(a, b);
 }
 
+// VM を使う実行を、もう1つ動かせないか。
+// 台数が上限の内でも、上限を増やす前に作った大きい VM が残っていれば、合計が Mac の半分を超える。大きさは作ったときに決まり、後から変わらないため。
+function dockerIsFull(
+  candidate: PlacementCandidate,
+  occupied: readonly OccupyingRun[],
+  dockerLimit: number,
+): boolean {
+  const others = occupied.filter((run) => run.usesDocker);
+  const total = [candidate, ...others].reduce(
+    (sum, run) => sum + 1 / (run.sandboxSharedBy ?? dockerLimit),
+    0,
+  );
+  return others.length >= dockerLimit || total > 1;
+}
+
 /**
  * 枠が空いていても、実行を始められない理由を答える。枠の数は見ない。
  *
@@ -73,7 +90,8 @@ function overlaps(
  *   - 書く実行どうしは、同じ PR を2つの実行で直さないため
  *   - レビューと書く実行は、動く先頭をレビューしないため
  * - 書く実行は、同じリポジトリで書く実行が、上限(`writeLimit`)に達していないか
- * - VM を使う実行は、VM を使う実行が、上限(`dockerLimit`)に達していないか(メモリを分け合うため。リポジトリは見ない)
+ * - VM を使う実行は、VM を使う実行が、上限(`dockerLimit`)に達していないか(メモリを分け合うため。リポジトリは見ない)。
+ *   もう作ってある VM と合わせた大きさが、Mac の半分を超えないか
  * リポジトリの見分けは `isSameRepository` と同じである。分からないリポジトリで書く実行は、ほかの書く実行と重なる。
  *
  * @param input `candidate` は始めようとする実行。`occupied` は枠を使っている実行。
@@ -113,10 +131,7 @@ export function placementBlock(input: {
   ) {
     return "repository_busy";
   }
-  if (
-    candidate.usesDocker &&
-    occupied.filter((run) => run.usesDocker).length >= dockerLimit
-  ) {
+  if (candidate.usesDocker && dockerIsFull(candidate, occupied, dockerLimit)) {
     return "docker_busy";
   }
   return undefined;

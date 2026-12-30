@@ -138,10 +138,13 @@ export function occupancyWaitOf(input: {
   readonly dockerLimit: number;
   readonly blockedPullRequests: readonly PullRequestRef[];
 }): OverlapBlock | undefined {
-  const block =
-    placementBlock(input) ??
-    (heldByBlockedWork(input.candidate, input.blockedPullRequests)
-      ? "pull_request_busy"
-      : undefined);
+  const block = placementBlock(input);
+  // VM の待ちは、ほかの重なりがなくなってから言う。
+  if (
+    (block === undefined || block === "docker_busy") &&
+    heldByBlockedWork(input.candidate, input.blockedPullRequests)
+  ) {
+    return "pull_request_busy";
+  }
   return block === undefined ? undefined : waitOf(block);
 }

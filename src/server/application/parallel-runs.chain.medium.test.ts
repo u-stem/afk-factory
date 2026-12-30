@@ -183,6 +183,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
     products,
     pullRequests: createSqlitePullRequestIntakeStore(db),
     usesDocker: () => false,
+    sandboxes: { sharedByOf: () => null },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,

@@ -56,6 +56,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunSandboxRecords } from "@/server/application/ports/run-sandbox-records";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type {
@@ -128,7 +129,6 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import {
-  heldByBlockedWork,
   placementBlock,
   type PlacementCandidate,
 } from "@/server/domain/run-occupancy";
@@ -189,6 +189,8 @@ type StartNextDeps = {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   /** 実行を閉じ込める VM を使うかの答え方。重なりを決めるときに使う。 */
   readonly usesDocker: DockerUse;
+  /** もう作ってある VM の大きさの読み口。重なりを決めるときに使う。 */
+  readonly sandboxes: Pick<RunSandboxRecords, "sharedByOf">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
@@ -379,7 +381,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * VM を使う実行が上限(`parallelDockerRuns`)に達しているときは、VM を使う実行を始めない(`docker_busy`)。リポジトリは問わない。
- * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * 重なりで始められない作業は、飛ばして残りから選び、タスクに待ちの印(`repository_busy`、`pull_request_busy`、`docker_busy`)を付ける。重なりは、GitHub に問い合わせる前に決め、設定を読み直した後、始める直前に、もう一度決める。
  * ただし、着手待ちのタスクが、前のサブタスクのマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印は、回の終わりに、着手待ちのすべてのタスクで今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上のタスクを始めて、下のタスクを確かめなかった回のためである。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちのタスクを止めないため。
@@ -1238,6 +1240,7 @@ function candidatePlacement(
         ? pullRequestOf(deps, candidate.id)
         : null,
     usesDocker: deps.usesDocker(candidate.repository, null),
+    sandboxSharedBy: null,
   };
 }
 
@@ -1409,6 +1412,9 @@ async function reviseOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  // 既定のブランチを取り込む修正は、PR を作った後に入った設定で動く。VM を使うかを、下で今の設定から決め直すために読む。
+  // 読めなくても、前に読んだ結果で進む。
+  await deps.configs.beginRound().check(origin.repository, { throttle: false });
   // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
   // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
@@ -1847,8 +1853,12 @@ async function hasConfig(
   const flow = flowOf(candidate.kind);
   // 調査とレビューは、設定のファイルを求めない。あってもなくても、壊れていても着手する(`run-work-item-investigation.ts`、`run-work-item-review.ts`)。
   // 設定のファイルの印は、ほかの理由のものが残らないよう外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
+  // それでも読むのは、VM を使うかを、始める直前に、今の設定から決め直すためである。読めなくても、前に読んだ結果で進む。
   if (flow === "investigation" || flow === "review") {
     clearConfigBlock(deps, id);
+    await round.check(repository, {
+      throttle: hasBlockOf(deps.blocks, id, "extension"),
+    });
     return true;
   }
   const outcome = await round.check(repository, {
@@ -2084,14 +2094,19 @@ async function start(
   // 枠を使っている実行のせいで始められない作業は、着手待ちのタスクを止めない。
   const works = readyHumanWork(deps, memory, livePausedRuns(deps), settings);
   if (startableWork(works, "all").length > 0) return "resume";
-  // レビューは、同じ PR を直す作業が、重なりのせいで待っている間は、始めない。
-  // GitHub の確かめの間に、その作業が並んだかもしれないので、実行を足す直前に、もう一度確かめる。
-  if (
-    heldByBlockedWork(
-      candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
-      blockedPullRequests(works),
-    )
-  ) {
+  // 重なりを、実行を足す直前に、もう一度確かめる。候補を選んだ後に、次のことが変わりうるため。
+  // - GitHub の確かめの間に、同じ PR を直す作業が並んだ
+  // - 読み直した設定が、Docker を使うものに変わっていた
+  const wait = occupancyWaitOf({
+    candidate: candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
+    occupied: listOccupyingRuns(deps),
+    writeLimit: settings.parallelWrites,
+    dockerLimit: settings.parallelDockerRuns,
+    blockedPullRequests: blockedPullRequests(works),
+  });
+  if (wait !== undefined) {
+    deps.blocks.setWait(candidate.id, wait);
+    memory.occupancyMarked.add(candidate.id);
     return "skipped";
   }
   const { item, attempt } = now;

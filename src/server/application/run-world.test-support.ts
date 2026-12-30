@@ -325,6 +325,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     products: options.products ?? { list: () => [], findById: () => undefined },
     pullRequests: { findByWorkItem: () => undefined },
     usesDocker: () => false,
+    sandboxes: { sharedByOf: () => null },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,

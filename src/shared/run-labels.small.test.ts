@@ -1437,6 +1437,7 @@ describe("stallReasonText", () => {
   test.each([
     ["repository_busy", "同じリポジトリの作業が終わるのを待っています"],
     ["pull_request_busy", "この PR の別の作業が終わるのを待っています"],
+    ["docker_busy", "VM が空くのを待っています"],
   ] as const)("tells the wait for another run: %s", (startBlocker, text) => {
     expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(text);
   });
@@ -1746,6 +1747,7 @@ describe("revisionStateOf", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["docker_busy", "waiting_docker"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -1880,6 +1882,7 @@ describe("changeRequestWaitText", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["docker_busy", "waiting_docker"],
     ["held", "waiting_hold"],
     ["update_pending", "waiting_update"],
   ] as const)(
@@ -2248,7 +2251,7 @@ describe("an item whose continuation the factory holds", () => {
     },
   );
 
-  test.each(["repository_busy", "pull_request_busy"] as const)(
+  test.each(["repository_busy", "pull_request_busy", "docker_busy"] as const)(
     "is told before the overlap with another run (%s)",
     (startBlocker) => {
       const facts = { continuationWait: "held", startBlocker } as const;
