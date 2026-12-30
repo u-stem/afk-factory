@@ -220,9 +220,24 @@ describe("git wrapper", () => {
     expect(output.split("\n").slice(0, args.length)).toEqual(args);
   });
 
+  test("passes the public address of a GitHub account in a commit message", async () => {
+    const args = [
+      "commit",
+      "-m",
+      "fix: a\n\nCo-Authored-By: a <1+a@users.noreply.github.com>\nCo-Authored-By: b <2+b@users.noreply.github.com>",
+    ];
+    const output = await run("git", args);
+    expect(output).toStartWith(args.join("\n"));
+  });
+
   test.each([
     ["an SSH remote", "git@github.com:acme/store-web.git"],
     ["a URL without .git", "https://github.com/acme/store-web"],
+    [
+      "a URL beside a public address",
+      "<1+a@users.noreply.github.com> https://github.com/acme/store-web",
+    ],
+    ["a public address without brackets", "ssh://a@users.noreply.github.com"],
   ])("refuses other arguments that reach GitHub (%s)", async (_case, arg) => {
     expect(await exitCode("git", ["ls-remote", arg])).toBe(2);
   });

@@ -588,7 +588,7 @@
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                    |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
 | `pattern`              | text    | 実行を始めたときに決めた、実行が通る工程のパターン。NULL なら、記録がなく、種別の既定                                         |
-| `commit_signature`     | text    | 実行のコミットに付ける署名。複数行になりうる。NULL なら、記録がなく、既定の行                                                 |
+| `commit_signature`     | text    | 実行のコミットに付ける署名。複数行になりうる。NULL なら、記録がなく、前の既定の行                                             |
 | `recording`            | integer | 「録画を残す」の入切。着手のときにタスクから写す。NOT NULL。0 か 1。既定値 0                                                  |
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
@@ -2982,7 +2982,9 @@
   - 項目と既定は、domain の `stage-limits.ts` と `count-limits.ts` にある
   - 書き方と読み方は、domain の `limit-overrides.ts` にある
 - `commit_signature` は、整えた後の値を持つ
-  - 既定値は、domain の `COMMIT_TRAILER` と同じ行である
+  - 新しい行には、domain の `COMMIT_TRAILER` を書く
+  - DB の既定値は、製品の前の名前の行（domain の `UNRECORDED_COMMIT_TRAILER`）である
+    - この列を足す前からあった行だけが、この値を持つ
   - 整え方と、保存を断る決まりは、`src/server/domain/commit-signature.ts` にある
     - 保存の前に確かめ、読み戻すときも確かめる
   - 履歴にも、整えた後の値を書く
