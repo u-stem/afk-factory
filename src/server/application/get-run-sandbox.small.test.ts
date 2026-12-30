@@ -15,6 +15,8 @@ const USAGE: SandboxUsage = {
 
 type World = {
   readonly status?: WorkItemStatus;
+  /** 錠を待つ間に変わる、タスクの状態。 */
+  readonly statusAfterWait?: WorkItemStatus;
   /** 読むたびの、VM が動いているか。null は、VM がないとき。"unreadable" は、一覧を読めないとき。最後の値は、繰り返す。 */
   readonly running?: readonly (boolean | null | "unreadable")[];
   readonly usage?: SandboxUsage;
@@ -28,6 +30,7 @@ type World = {
 
 async function read(world: World = {}, id = "item-1") {
   const calls: string[] = [];
+  let status = world.status ?? "running";
   const answers = [...(world.running ?? [true])];
   const run = runFixture({
     id: "run-2",
@@ -37,8 +40,7 @@ async function read(world: World = {}, id = "item-1") {
   const owner = world.continues ?? "run-2";
   const get = createGetRunSandbox({
     workItems: {
-      findById: (one) =>
-        one === "item-1" ? { status: world.status ?? "running" } : undefined,
+      findById: (one) => (one === "item-1" ? { status } : undefined),
     },
     runs: {
       listLatest: () =>
@@ -73,6 +75,7 @@ async function read(world: World = {}, id = "item-1") {
           },
           turn: async (name, task) => {
             calls.push(`turn ${name}`);
+            status = world.statusAfterWait ?? status;
             return task();
           },
         },
@@ -107,10 +110,22 @@ describe("createGetRunSandbox", () => {
   });
 
   test("does not wake a sandbox that was stopped while it waited", async () => {
-    const { answer, calls } = await read({ running: [true, false] });
+    const { answer, calls } = await read({
+      running: [true, false],
+      statusAfterWait: "paused",
+    });
 
-    expect(answer).toEqual({ sandbox: { state: "making" } });
+    expect(answer).toEqual({ sandbox: { state: "stopped" } });
     expect(calls).not.toContain("usage afk-run-2");
+  });
+
+  test("tells of no sandbox when the run ended while it waited", async () => {
+    const { answer } = await read({
+      running: [true, null],
+      statusAfterWait: "in_review",
+    });
+
+    expect(answer).toEqual({ sandbox: null });
   });
 
   test.each([
