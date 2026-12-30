@@ -92,26 +92,32 @@ const REASON_TEXTS = {
 const LOOKING_TEXT = "原因を調べています";
 const ADVICE_TEXT =
   "GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください";
+// 下の表で、修正か CI の再実行を勧める理由が共有する文。
+const HOLD_FIX_ADVICE_TEXT =
+  `修正も CI の再実行も進んでいなければ、${ADVICE_TEXT}` as const;
 // 直し始めずに人に知らせた失敗(`detected`)で、人が次にすること。文末の句点は付けない。
-// 理由が解けた後も、原因を書くまで残るので、解けた後に読んでも誤りにならない文にする。
+// 理由が解けた後も、原因を書くまで残り、頼んだ修正か CI の再実行が進む間も出る。済ませた人に求めないよう、「まだなら」の条件を付けて言う。
 // 待てばファクトリーが進める理由と、直さないと決めた理由(`gave_up` の文が言う)は null にする。どの理由が人の番かは、サーバーの `ciRepairActor` が決め、揃うことをテストが確かめる。
 const HOLD_ADVICE_TEXTS = {
   // 初期設定のタスクには、修正依頼を出せない(`judgeChangeRequest`)。
   setup_item:
-    "GitHub で CI の結果を確認し、PR のブランチを直して push するか、CI を再実行してください",
-  auto_run_off: "自動進行を有効にするか、修正を依頼してください",
-  base_not_default: ADVICE_TEXT,
-  head_unverified: ADVICE_TEXT,
-  review_state_unsafe: ADVICE_TEXT,
-  ci_fix_limit: ADVICE_TEXT,
-  limit_reached: ADVICE_TEXT,
-  findings_not_fixed: ADVICE_TEXT,
-  review_unsent: "GitHub に残っているレビューを送信するか破棄してください",
+    "CI の再実行が進んでいなければ、GitHub で CI の結果を確認し、PR のブランチを直して push するか、CI を再実行してください",
+  auto_run_off:
+    "自動進行が無効のままで修正も進んでいなければ、自動進行を有効にするか、修正を依頼してください",
+  base_not_default: HOLD_FIX_ADVICE_TEXT,
+  head_unverified: HOLD_FIX_ADVICE_TEXT,
+  review_state_unsafe: HOLD_FIX_ADVICE_TEXT,
+  ci_fix_limit: HOLD_FIX_ADVICE_TEXT,
+  limit_reached: HOLD_FIX_ADVICE_TEXT,
+  findings_not_fixed: HOLD_FIX_ADVICE_TEXT,
+  review_unsent:
+    "そのレビューが GitHub に残っていれば、送信するか破棄してください",
   review_needs_person:
-    "レビューのタスクを開き、求められている操作をしてください",
-  conflict_needs_person: "PR の衝突を解消してください",
-  state_unreadable: ADVICE_TEXT,
-  not_logged_in: START_BLOCKED_TEXTS.not_logged_in,
+    "まだ操作を待っていれば、レビューのタスクを開いて操作してください",
+  conflict_needs_person:
+    "自動では解消されない衝突が残っていれば、解消してください",
+  state_unreadable: HOLD_FIX_ADVICE_TEXT,
+  not_logged_in: `まだログインしていなければ、${START_BLOCKED_TEXTS.not_logged_in}`,
   review_pending: null,
   request_queued: null,
   conflicting: null,
