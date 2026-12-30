@@ -150,7 +150,7 @@ describe("composeReply", () => {
 
   test("words the footer of a reply and the marker as fixed", () => {
     expect([FACTORY_POST_MARKER, REPLY_FOOTER]).toEqual([
-      "<!-- afk-factory -->",
+      "<!-- afktory -->",
       "<sub>afktory による自動の返信です</sub>",
     ]);
   });

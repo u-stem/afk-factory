@@ -65,6 +65,7 @@ afktory を、新しい版に上げる手順です。
 - コマンド: `v0.276.0` より後の版
 - データのフォルダと DB: `v0.281.0` より後の版
 - リポジトリの設定のフォルダ: `v0.283.0` より後の版
+- GitHub の投稿の印とステータス: `v0.286.1` より後の版
 - ほかのもの: `v0.278.1` より後の版
 
 | 対象                   | 前の名前                     | 新しい名前               |
@@ -74,6 +75,8 @@ afktory を、新しい版に上げる手順です。
 | DB                     | `afk-factory.db`             | `afktory.db`             |
 | 環境変数の頭           | `AFK_FACTORY_`               | `AFKTORY_`               |
 | リポジトリの設定       | `.afk-factory/`              | `.afktory/`              |
+| 投稿の見えない印       | `<!-- afk-factory -->`       | `<!-- afktory -->`       |
+| レビューのステータス   | `afk-factory/review`         | `afktory/review`         |
 | サービスのラベル       | `afk-factory.server`         | `afktory.server`         |
 | ログのフォルダ         | `~/Library/Logs/afk-factory` | `~/Library/Logs/afktory` |
 | 更新の通知を出すアプリ | 「AFK Factory」              | 「afktory」              |
@@ -90,6 +93,10 @@ afktory を、新しい版に上げる手順です。
     - 前の版は、新しい名前のフォルダを読まないためです
   - `git mv .afk-factory .afktory` で変えて、既定のブランチに入れます
   - 中のファイルを指すパス（`prTemplate` など）があれば、一緒に直します
+- GitHub に書いた投稿は、前の印のままでも、ファクトリーのものとして読みます
+  - 前に付けたステータスも、前の名前のまま残ります
+  - 印を見てファクトリーのコメントを除くワークフローがあれば、式を直します
+    - 式の例は、[safety.md](./safety.md) の「GitHub への投稿について」にあります
 
 サービスとして動かしているときは、次の順で上げます。
 

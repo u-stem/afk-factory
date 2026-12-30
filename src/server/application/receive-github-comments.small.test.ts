@@ -950,7 +950,7 @@ describe("the gates that keep a comment out", () => {
     ["an empty body", " \n"],
     [
       "a body that starts with the hidden marker of a post of the factory",
-      "<!-- afk-factory -->\nDone.",
+      "<!-- afktory -->\nDone.",
     ],
     [
       "a body that starts with the first line of the older posts of the factory",
@@ -991,7 +991,7 @@ describe("the gates that keep a comment out", () => {
   test("does not receive a comment that starts with the hidden marker of a post of the factory", async () => {
     const world = setUp({
       ...received("IC_1"),
-      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
+      contents: [content("IC_1", { body: "<!-- afktory -->\nDone." })],
     });
 
     await world.receive();
@@ -1114,7 +1114,7 @@ describe("the reaction of eyes to the comments that were received", () => {
         ok: true,
         value: snapshot([meta("IC_1")]),
       },
-      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
+      contents: [content("IC_1", { body: "<!-- afktory -->\nDone." })],
     });
 
     await world.receive();

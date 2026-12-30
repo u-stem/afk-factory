@@ -1553,10 +1553,10 @@ describe("a run that may run code", () => {
       ...OWN_DETAIL,
       comments: [
         MINE,
-        { ...MINE, body: "<!-- afk-factory -->\nA reply of the factory" },
+        { ...MINE, body: "<!-- afktory -->\nA reply of the factory" },
         {
           ...MINE,
-          body: "  <!-- afk-factory -->\nA reply with a space before",
+          body: "  <!-- afktory -->\nA reply with a space before",
         },
         { ...MINE, body: "[自動返信] A reply of the factory that is older" },
       ],
@@ -1564,7 +1564,7 @@ describe("a run that may run code", () => {
         MY_REVIEW,
         {
           ...MY_REVIEW,
-          body: "<!-- afk-factory -->\n\nThe summary of a review",
+          body: "<!-- afktory -->\n\nThe summary of a review",
         },
       ],
     });
@@ -1585,7 +1585,7 @@ describe("a run that may run code", () => {
 
   const FACTORY_REVIEW: PullRequestReview = {
     ...MY_REVIEW,
-    body: "<!-- afk-factory -->\n\nThe summary of an earlier review",
+    body: "<!-- afktory -->\n\nThe summary of an earlier review",
   };
 
   test("does not call the factory's own earlier reviews the text of other people", async () => {
@@ -1642,7 +1642,7 @@ describe("a run that may run code", () => {
       reviews: [
         {
           ...MALLORY_REVIEW,
-          body: "<!-- afk-factory -->\n\nA review that looks like the factory's",
+          body: "<!-- afktory -->\n\nA review that looks like the factory's",
         },
       ],
     });
@@ -3327,7 +3327,7 @@ describe("a read-only review reads the pull request under review whole", () => {
 });
 
 describe("what the factory posted under the name of the user", () => {
-  const MARKER = "<!-- afk-factory -->";
+  const MARKER = "<!-- afktory -->";
   const POSTED = {
     author: VIEWER,
     authorAssociation: "NONE",

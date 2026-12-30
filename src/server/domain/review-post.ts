@@ -3,7 +3,10 @@ import {
   REVIEW_DRAFTS,
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
-import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
+import {
+  FACTORY_POST_MARKER,
+  isPostMarkerLine,
+} from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { codeSpan } from "@/server/domain/markdown-code";
 import {
@@ -405,11 +408,14 @@ export const REVIEW_DRAFT_WATCH_MS = 30 * 24 * 60 * 60 * 1000;
  * @param body レビューの本文。
  */
 export function isFactoryReviewBody(body: string): boolean {
-  return body.includes(REVIEW_MARKER_PREFIX);
+  return (
+    body.includes(REVIEW_MARKER_PREFIX) ||
+    body.includes(FORMER_REVIEW_MARKER_PREFIX)
+  );
 }
 
 /** 投稿の枠を作る、コミットステータスの文脈。 */
-export const REVIEW_STATUS_CONTEXT = "afk-factory/review";
+export const REVIEW_STATUS_CONTEXT = `${APP_NAME}/review`;
 
 /** 行のコメントの数の上限。これを超えた指摘は、本文にまとめる。 */
 export const MAX_REVIEW_INLINE_COMMENTS = 20;
@@ -418,7 +424,10 @@ export const MAX_REVIEW_INLINE_COMMENTS = 20;
 export const REVIEW_BODY_MAX_LENGTH = 60_000;
 
 // ファクトリーの印の、postId の前までの部分。
-const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
+const REVIEW_MARKER_PREFIX = `<!-- ${APP_NAME}-review:`;
+
+// 前の名前の印の、同じ部分。GitHub に残っている投稿を読むためだけに持つ。データの互換のためである。
+const FORMER_REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
 
 /**
  * レビューの本文に書く、ファクトリーの印。行のコメントの印は、別である(`findingMarker`)。
@@ -432,18 +441,30 @@ export function reviewMarker(postId: string): string {
 }
 
 /**
- * 本文が、この投稿の印(`reviewMarker`)を含むかを答える。
+ * 本文が、この投稿の印(`reviewMarker`)を含むかを答える。前の名前の印も含む。
  *
  * @param body レビューの本文。
  * @param postId 投稿の記録の ID。
  */
 export function hasReviewMarker(body: string, postId: string): boolean {
-  return body.includes(reviewMarker(postId));
+  return (
+    body.includes(reviewMarker(postId)) ||
+    body.includes(`${FORMER_REVIEW_MARKER_PREFIX}${postId} -->`)
+  );
 }
 
-// 行のコメントの印を読む形。投稿の ID と、指摘の位置の間は `#` で区切る。
-const FINDING_MARKER_LINE =
-  /^<!-- afk-factory-review:([^#\s]+)#(0|[1-9]\d*) -->$/;
+// 行のコメントの印の、先頭より後の形。投稿の ID と、指摘の位置の間は `#` で区切る。
+const FINDING_MARKER_REST = /^([^#\s]+)#(0|[1-9]\d*) -->$/;
+
+// 行のコメントの印の、先頭より後を読む。印でなければ null。
+function findingMarkerRest(line: string): RegExpExecArray | null {
+  const prefix = [REVIEW_MARKER_PREFIX, FORMER_REVIEW_MARKER_PREFIX].find(
+    (candidate) => line.startsWith(candidate),
+  );
+  return prefix === undefined
+    ? null
+    : FINDING_MARKER_REST.exec(line.slice(prefix.length));
+}
 
 /**
  * 行のコメントに書く、ファクトリーの印。本文の印(`reviewMarker`)の末尾に、指摘の位置を足す。
@@ -461,7 +482,7 @@ export function findingMarker(postId: string, index: number): string {
 /**
  * 行のコメントの本文から、ファクトリーの印(`findingMarker`)を読む。
  *
- * 1行目がファクトリーの印(`FACTORY_POST_MARKER`)で、2行目が行のコメントの印のときだけ読む。
+ * 1行目がファクトリーの印(`isPostMarkerLine`)で、2行目が行のコメントの印のときだけ読む。
  * エージェントの文は、この2行より後に置くので、偽の印は読まない。
  * 位置を持たない、前の形の印(`reviewMarker`)は、読めない。
  *
@@ -472,8 +493,8 @@ export function parseFindingMarker(
   body: string,
 ): { readonly postId: string; readonly index: number } | null {
   const [first, second] = body.split(/\r?\n/);
-  if (first !== FACTORY_POST_MARKER || second === undefined) return null;
-  const matched = FINDING_MARKER_LINE.exec(second);
+  if (!isPostMarkerLine(first) || second === undefined) return null;
+  const matched = findingMarkerRest(second);
   const postId = matched?.[1];
   const index = Number(matched?.[2]);
   if (postId === undefined || !Number.isSafeInteger(index)) return null;

@@ -1122,7 +1122,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().replyToThread({
         threadId: "PRRT_PRRC_1",
-        body: "<!-- afk-factory -->",
+        body: "<!-- afktory -->",
       }),
     ).toEqual({
       ok: true,
@@ -1139,7 +1139,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().commentOnPullRequest({
         pullRequestId: "PR_5",
-        body: "<!-- afk-factory -->",
+        body: "<!-- afktory -->",
       }),
     ).toEqual({
       ok: true,
@@ -1457,7 +1457,7 @@ describe("gh wrapper read by the real Issue reader", () => {
 
     const answer = await reader().commentOnIssue({
       issueId: "I_blog_1",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
 
     expect(answer).toEqual({
@@ -1474,7 +1474,7 @@ describe("gh wrapper read by the real Issue reader", () => {
 
     await reader().commentOnIssue({
       issueId: "I_blog_1",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
 
     expect(
@@ -1483,7 +1483,7 @@ describe("gh wrapper read by the real Issue reader", () => {
       JSON.stringify({
         repository: "acme/blog",
         number: 14,
-        body: "<!-- afk-factory -->",
+        body: "<!-- afktory -->",
       }),
     );
   });

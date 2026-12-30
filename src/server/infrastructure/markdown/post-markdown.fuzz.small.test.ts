@@ -143,7 +143,7 @@ const HTML_PIECES = [
   "<img src=x onerror=y>",
   "<video src=x></video>",
   "<iframe src=x>",
-  "<!-- afk-factory-review:x -->",
+  "<!-- afktory-review:x -->",
   "<https://x/@y>",
   "<mailto:a@b.co>",
   "<a href=x>@victim</a>",
