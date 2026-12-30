@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 async function folder(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), "afkctl-lock-"));
+  const path = await mkdtemp(join(tmpdir(), "afktory-lock-"));
   folders.push(path);
   return path;
 }
@@ -196,7 +196,7 @@ describe("lockExclusive", () => {
     expect(error.hint).toBe(
       [
         `鍵のファイル: ${join(dir, "lock.db")}`,
-        "ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
+        "ほかの CLI の操作が動いていなければ、このファイルを消してください。",
       ].join("\n"),
     );
   });

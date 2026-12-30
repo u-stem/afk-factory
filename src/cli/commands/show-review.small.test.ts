@@ -134,7 +134,7 @@ const LABELS = [
   "  確認したこと",
 ];
 
-describe("afkctl show of a review", () => {
+describe("afktory show of a review", () => {
   test("prints the sections of the review in order, each with its label", async () => {
     const result = await cli(
       ["show", "16", "--result"],
@@ -604,7 +604,7 @@ describe("afkctl show of a review", () => {
       routesOf({ confirmRunId: "run-1" }, { reviewReport: REPORT }),
     );
 
-    expect(result.stdout).toContain("読んだら: afkctl confirm 16 --run 1");
+    expect(result.stdout).toContain("読んだら: afktory confirm 16 --run 1");
   });
 
   test("tells how to post the review when a human can ask for it", async () => {
@@ -620,7 +620,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "GitHub に投稿するには: afkctl post-review 16 --run 1",
+      "GitHub に投稿するには: afktory post-review 16 --run 1",
     );
   });
 
@@ -630,7 +630,7 @@ describe("afkctl show of a review", () => {
       routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
     );
 
-    expect(result.stdout).not.toContain("afkctl post-review");
+    expect(result.stdout).not.toContain("afktory post-review");
   });
 
   test("names the origin by the pull request", async () => {
@@ -657,7 +657,7 @@ describe("afkctl show of a review", () => {
   });
 });
 
-describe("afkctl show of a review whose result is withheld", () => {
+describe("afktory show of a review whose result is withheld", () => {
   const routes = () =>
     routesOf({ confirmRunId: "run-1" }, { reviewReport: REPORT });
 
@@ -671,7 +671,7 @@ describe("afkctl show of a review whose result is withheld", () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  結果は端末でないため表示していません。端末で afkctl show 16 を開いて読んでください\n",
+      "  結果は端末でないため表示していません。端末で afktory show 16 を開いて読んでください\n",
     );
   });
 
@@ -696,7 +696,7 @@ describe("afkctl show of a review whose result is withheld", () => {
   test("does not tell how to confirm what was not shown", async () => {
     const result = await cli(["show", "16"], routes());
 
-    expect(result.stdout).not.toContain("読んだら: afkctl confirm");
+    expect(result.stdout).not.toContain("読んだら: afktory confirm");
   });
 
   test("prints the result on a terminal", async () => {
@@ -738,7 +738,7 @@ describe("afkctl show of a review whose result is withheld", () => {
   });
 });
 
-describe("afkctl show --json of a run with a review before its pull request", () => {
+describe("afktory show --json of a run with a review before its pull request", () => {
   const PRE: Run["prePrReviews"][number] = {
     headSha: "a".repeat(40),
     outcome: "reviewed",
@@ -813,7 +813,7 @@ describe("afkctl show --json of a run with a review before its pull request", ()
   });
 });
 
-describe("afkctl show of a review that did not run the code", () => {
+describe("afktory show of a review that did not run the code", () => {
   const STOPPED: NonNullable<Run["reviewReport"]> = {
     ...REPORT,
     mode: "executing",

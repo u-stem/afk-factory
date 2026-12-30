@@ -11,6 +11,7 @@ import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { renderStatus } from "@/cli/render/factory";
 import { productsNotice, renderProducts } from "@/cli/render/products";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 export const productsCommand: CommandSpec = {
   name: "products",
@@ -18,7 +19,9 @@ export const productsCommand: CommandSpec = {
   summary: "プロダクトの一覧（名前、リポジトリ、ID）",
   positionals: [],
   options: { json: JSON_OPTION },
-  examples: [["afkctl products", "add の --product に渡せる名前を調べる"]],
+  examples: [
+    [`${COMMAND_NAME} products`, "add の --product に渡せる名前を調べる"],
+  ],
   async run(_args: ParsedArgs, context: Context) {
     const products = await context.api.listProducts();
     if (context.json) return printJson(context, { items: products });
@@ -37,7 +40,9 @@ export const statusCommand: CommandSpec = {
   summary: "ファクトリーの状態（自動進行、ログイン、要対応）",
   positionals: [],
   options: { json: JSON_OPTION },
-  examples: [["afkctl status", "席に戻ったときに何が止まっているかを見る"]],
+  examples: [
+    [`${COMMAND_NAME} status`, "席に戻ったときに何が止まっているかを見る"],
+  ],
   async run(_args: ParsedArgs, context: Context) {
     const factory = await context.api.getFactory();
     if (context.json) return printJson(context, factory);
@@ -62,8 +67,11 @@ export const autoCommand: CommandSpec = {
   ],
   options: {},
   examples: [
-    ["afkctl auto on", "着手待ちのタスクを上から順に始めさせる"],
-    ["afkctl auto off", "新しい着手を止める。進行中のタスクは進み続ける"],
+    [`${COMMAND_NAME} auto on`, "着手待ちのタスクを上から順に始めさせる"],
+    [
+      `${COMMAND_NAME} auto off`,
+      "新しい着手を止める。進行中のタスクは進み続ける",
+    ],
   ],
   async run(args: ParsedArgs, context: Context) {
     const text = takeOne(autoCommand, args.positionals);

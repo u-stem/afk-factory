@@ -5,7 +5,7 @@ import {
 } from "@/server/domain/work-item";
 
 /**
- * 費用を分ける、作業の種類の鍵。並びは、画面と `afkctl metrics` が出す順である。
+ * 費用を分ける、作業の種類の鍵。並びは、画面と `afktory metrics` が出す順である。
  *
  * - `implementation`: コードを書く作業。初期設定も入る
  * - `review`: PR のレビュー

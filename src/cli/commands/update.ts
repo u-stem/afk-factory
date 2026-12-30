@@ -12,6 +12,7 @@ import { usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import { updateService } from "@/cli/service/update";
 import { startBackgroundUpdate } from "@/cli/service/update-background";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // pid の形。先頭が 0 でない、10桁までの10進数。
 const PID = /^[1-9]\d{0,9}$/;
@@ -66,7 +67,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (report !== undefined && background) {
     throw usageError(
       "--report は、--background とは使えません。",
-      "--background は、いつも既定の場所に記録します。afkctl service status が、そこを読みます。",
+      `--background は、いつも既定の場所に記録します。${COMMAND_NAME} service status が、そこを読みます。`,
     );
   }
   // JSON と、裏で始める更新の出力は、端末でも、字下げも印も付けない。
@@ -117,11 +118,17 @@ export const updateCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl update --check", "動いているバージョンと最新のリリースを比べる"],
-    ["afkctl update --check --json", "同じ結果を JSON の1行で出力する"],
-    ["afkctl update", "最新のリリースに更新して、起こし直す"],
-    ["afkctl update --now", "実行が進行中でも、止めて更新する"],
-    ["afkctl update --background", "更新を裏で始めて、すぐ返る"],
+    [
+      `${COMMAND_NAME} update --check`,
+      "動いているバージョンと最新のリリースを比べる",
+    ],
+    [
+      `${COMMAND_NAME} update --check --json`,
+      "同じ結果を JSON の1行で出力する",
+    ],
+    [`${COMMAND_NAME} update`, "最新のリリースに更新して、起こし直す"],
+    [`${COMMAND_NAME} update --now`, "実行が進行中でも、止めて更新する"],
+    [`${COMMAND_NAME} update --background`, "更新を裏で始めて、すぐ返る"],
   ],
   run,
 };

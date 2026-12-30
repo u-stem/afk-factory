@@ -407,7 +407,7 @@ NODE_ENV=production PORT=23999 \
 
 ## サーバーの値の写し
 
-サーバーの値を、画面と `afkctl` が写して持つとき、食い違いを防ぐ方法は2つある。
+サーバーの値を、画面と CLI が写して持つとき、食い違いを防ぐ方法は2つある。
 
 - 値そのものが要るときは、型で結ぶ
   - 例: 一覧の件数の上限、要求の本文の上限
@@ -415,7 +415,7 @@ NODE_ENV=production PORT=23999 \
   - 写しは、`src/shared/server-limits.ts` にある
   - 写しは、`import type` と `typeof` で、サーバーの値の型に結ぶ
   - サーバーの値を変えると、写しの数が合わず、型検査が落ちる
-  - 画面と `afkctl` は、この写しから読み、同じ数を書き直さない
+  - 画面と CLI は、この写しから読み、同じ数を書き直さない
 - 文が値に触れるだけのときは、テストで結ぶ
   - 例: 文に書いた期間、着手しない理由の重さ、人の出番の鍵
   - テストは、`*-server-parity.small.test.ts` という名前で、写しの隣に置く
@@ -562,8 +562,12 @@ NODE_ENV=production PORT=23999 \
   - 利用者の Docker のログインと、仮想化と、外のネットワークを使うためである
 - 使い捨ての VM と、道具を入れたひな形を作り、終わりに消す
   - ほかの VM とひな形には触れない
+    - 1時間より古い `afk-template-` の VM だけは、残りものとして消す
+      - ひな形を作る部品が、作る前に片付けるためである
   - 名前は `afk-contract-` で始まる
     - ひな形を作る間の VM だけは、`afk-template-` で始まる
+  - 同じ Mac のサーバーがひな形を作っていると、VM が残ったと誤って出ることがある
+    - 名前からは、どちらのものかを見分けられないためである
   - SIGKILL で止めたときは、VM とひな形が残る
     - VM は `sbx rm` で、ひな形は `sbx template rm` で消す
 - 2分ほどかかる
@@ -606,7 +610,7 @@ NODE_ENV=production PORT=23999 \
 
 ## 画面の文の言葉
 
-`tools/doc-check/screen-words.medium.test.ts` が、画面、`afkctl`、GitHub に出す文を確かめる。
+`tools/doc-check/screen-words.medium.test.ts` が、画面、CLI、GitHub に出す文を確かめる。
 前の言い方が残っていれば、落ちる。
 
 - 決まりの本文は、`docs/development/writing.md` の「画面の文言」にある

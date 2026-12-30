@@ -70,6 +70,10 @@ const SAMPLES: Readonly<
     bad: "AFK Factory に接続できません",
     good: "afk-factory のフォルダと afktory の画面です",
   },
+  afkctl: {
+    bad: "afkctl show で確認できます",
+    good: "CLI の afktory show で確認できます",
+  },
 };
 
 describe("formerWordsIn", () => {

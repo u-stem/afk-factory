@@ -353,7 +353,7 @@ describe("states", () => {
     ).toBe(expected);
   });
 
-  // `afkctl wait` が読む「確かめられる PR」は、`PullRequestCi` の `finishedHead` で決まる。
+  // `afktory wait` が読む「確かめられる PR」は、`PullRequestCi` の `finishedHead` で決まる。
   test("does not make a pull request checkable while another check runs after one failed", async () => {
     const command = fakeGh([
       pulls(

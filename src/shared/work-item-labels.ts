@@ -26,7 +26,7 @@ export const PRE_IMPLEMENTATION_LABELS = {
 } as const satisfies Record<GateDocument, string>;
 
 /**
- * パターンが実装の前に書く文書を、名前で言う。詳細の属性の値と、`afkctl` の出力が使う。
+ * パターンが実装の前に書く文書を、名前で言う。詳細の属性の値と、CLI の出力が使う。
  * 名前は「、」でつなぐ(「要件、設計」)。何も書かないパターンは「なし」である。
  *
  * @param pattern パターン。
@@ -72,7 +72,7 @@ export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
   Object.keys(KIND_LABELS).filter(isWorkItemKind);
 
 /**
- * 画面、`afkctl`、MCP から足せる種別。`WORK_ITEM_KINDS` から、レビューを除いたもの。
+ * 画面、CLI、MCP から足せる種別。`WORK_ITEM_KINDS` から、レビューを除いたもの。
  * レビューのタスクは、ラベルを付けた PR から、ファクトリーだけが足す。
  * サーバーの `ADDABLE_KINDS`(src/server/domain/work-item.ts)と同じ並びである。層の向きで import できないので、同じ並びかを、テストで確かめる。
  */
@@ -82,7 +82,7 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 
 /**
  * 追加と編集のダイアログの、流れの欄の見出し。欄は、実装の前に書かせる文書の選びを含む、流れ全体を見せる。
- * 詳細の属性と `afkctl` は、選びの結果(書かせる文書)だけを言うので、別の言葉(`FIELD_LABELS.pattern`)を使う。
+ * 詳細の属性と CLI は、選びの結果(書かせる文書)だけを言うので、別の言葉(`FIELD_LABELS.pattern`)を使う。
  */
 export const FLOW_FIELD_LABEL = "流れ";
 
@@ -96,7 +96,7 @@ export const FACTORY_CHOICE_LABEL = "ファクトリーに任せる";
 export const FACTORY_CHOICE_PENDING_TEXT = "着手の前に選びます";
 
 /**
- * 入力の欄の見出し。`afkctl` の入力の誤りの文と、詳細の属性の見出しが使う。画面の追加と編集の欄も同じ言葉を使うが、パターンの欄だけは、流れ全体を見せるので、`FLOW_FIELD_LABEL` を使う。
+ * 入力の欄の見出し。CLI の入力の誤りの文と、詳細の属性の見出しが使う。画面の追加と編集の欄も同じ言葉を使うが、パターンの欄だけは、流れ全体を見せるので、`FLOW_FIELD_LABEL` を使う。
  * 鍵は、API が誤りで返す欄の名前である。
  */
 export const FIELD_LABELS = {
@@ -122,7 +122,7 @@ export const RECORDING_NOTE = "画面を変えたときだけ録ります";
 /** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
 export const RECORDING_ON_TEXT = "有効";
 
-/** 詳細の属性の見出し。画面の詳細と、`afkctl show` が、同じ言葉を使う。どちらか一方だけが出す行もある。 */
+/** 詳細の属性の見出し。画面の詳細と、`afktory show` が、同じ言葉を使う。どちらか一方だけが出す行もある。 */
 export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
   pattern: FIELD_LABELS.pattern,

@@ -1,4 +1,4 @@
-// タスクの番号の形を、server の domain と、画面と `afkctl` の shared が、別に持つ。食い違わないことを確かめる。
+// タスクの番号の形を、server の domain と、画面と CLI の shared が、別に持つ。食い違わないことを確かめる。
 import { describe, expect, test } from "bun:test";
 
 import * as server from "@/server/domain/work-item-ref";

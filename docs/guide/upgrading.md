@@ -16,7 +16,7 @@
 端末からも、何も更新せずに確認できます。
 
 ```bash
-afkctl update --check
+afktory update --check
 ```
 
 ## 画面から更新する
@@ -39,7 +39,7 @@ afkctl update --check
 どのフォルダからでも実行できます。
 
 ```bash
-afkctl update
+afktory update
 ```
 
 進行中の実行があると、更新せずに終了します。
@@ -56,7 +56,7 @@ afkctl update
 
 - 進行中の実行は止めず、作業の合間に更新します
 - 更新を控えて待つ間は、新しい作業を始めません
-  - 待っていることは、画面の上端か、`afkctl status` で分かります
+  - 待っていることは、画面の上端か、`afktory status` で分かります
 - 自動進行が無効でも、更新します
 - 前の更新から、「全般」の「更新の間隔」の時間（初めは3時間）は、作業を進め、いつ以降に更新するかを「バージョン」に出します
 - 失敗して元のバージョンに戻ったときは、同じバージョンを自動では試しません
@@ -64,12 +64,12 @@ afkctl update
 
 ## 進行中の作業はどうなるか
 
-| 更新のしかた          | 進行中の実行があるとき       |
-| --------------------- | ---------------------------- |
-| 「更新する」          | 終わるのを待って、更新します |
-| 「自動で更新する」    | 終わるまで、更新しません     |
-| `afkctl update`       | 更新せずに終了します         |
-| `afkctl update --now` | 実行を止めて、更新します     |
+| 更新のしかた           | 進行中の実行があるとき       |
+| ---------------------- | ---------------------------- |
+| 「更新する」           | 終わるのを待って、更新します |
+| 「自動で更新する」     | 終わるまで、更新しません     |
+| `afktory update`       | 更新せずに終了します         |
+| `afktory update --now` | 実行を止めて、更新します     |
 
 止めた実行は、一時停止になります。
 自動進行が有効なら、ふつうは、更新の後に続きから再開します。
@@ -84,7 +84,7 @@ afkctl update
 | コミットしていない変更がある                   | afktory のフォルダで、変更を片づけます          |
 | 独自のコミットがある                           | 別のブランチに残し、main を公開の状態に戻します |
 | 新しいバージョンを確認できない                 | ネットワークと `gh auth status` を確認します    |
-| サーバーだけが、前のバージョンのまま動いている | `afkctl service restart` を実行します           |
+| サーバーだけが、前のバージョンのまま動いている | `afktory service restart` を実行します          |
 
 ## 手動で更新する
 
@@ -104,18 +104,18 @@ bun start
 元のバージョンに戻ったときと、何も変えずに終了したときは、理由を直して、もう一度更新します。
 サーバーが止まったままのときは、次の手順で起動します。
 
-1. `afkctl service status` で、起きたことを確認します
+1. `afktory service status` で、起きたことを確認します
    - 更新が動いていると出たら、終わるのを待ちます
 2. 止まった理由を読みます
    - 更新の途中の失敗は、`~/Library/Logs/afk-factory/update.log` に出ます
-   - サーバーの起動の失敗は、`afkctl service logs` で読めます
+   - サーバーの起動の失敗は、`afktory service logs` で読めます
 3. 理由を直してから、afktory のフォルダで実行します
    - 起動してもまた止まるなら、下の手順で、古いバージョンに戻します
 
    ```bash
    mise install
    bun install --frozen-lockfile
-   afkctl service start
+   afktory service start
    ```
 
 ## 古いバージョンに戻すとき
@@ -128,7 +128,7 @@ bun start
 なければ、`backups/` に、更新のときの退避があるかを確認します。
 バックアップの後に追加したタスクと、実行の記録は、なくなります。
 
-1. `afkctl service stop` で、サーバーを止めます
+1. `afktory service stop` で、サーバーを止めます
 2. afktory のフォルダで、コードを戻します
    - `v0.90.0` は、戻したいバージョンに置き換えます
    - 自分のコミットがあれば、先に別のブランチに残します
@@ -147,4 +147,4 @@ bun start
    sqlite3 ~/.local/share/afk-factory/afk-factory.db "UPDATE factory_settings SET auto_update = 0"
    ```
 
-5. `afkctl service start` で起動します
+5. `afktory service start` で起動します

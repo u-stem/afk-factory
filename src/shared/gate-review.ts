@@ -28,7 +28,7 @@ export type RequirementsSourceFields = Pick<
 >;
 
 /**
- * 要件か設計の確認を待っている実行を決める。画面の「要件の確認」「設計の確認」の節と、`afkctl show` が、同じ判断を使う。
+ * 要件か設計の確認を待っている実行を決める。画面の「要件の確認」「設計の確認」の節と、`afktory show` が、同じ判断を使う。
  *
  * 一番新しい実行が、要件か設計の門で止めた一時停止(`requirements_review`、`design_review`)で、その文書を持ち、「再開」を求めていないときだけ。
  * この条件は、サーバーが承認を受け付けるための必要な条件(止めた実行、止めた理由、その文書があること)である。十分ではない。
@@ -88,7 +88,7 @@ export function requirementsRunOf<T extends RequirementsSourceFields>(
  * 設計の確認で、設計と一緒に承認する要件を返す。
  *
  * ファクトリーがパターンを選んだタスクは、要件の後で止まらないので、設計の確認に、承認のない要件がある。
- * 画面の「要件と設計の確認」の節と、`afkctl show` と `afkctl resume` の承認の案内が、同じ判断を使う。
+ * 画面の「要件と設計の確認」の節と、`afktory show` と `afktory resume` の承認の案内が、同じ判断を使う。
  * 人が要件を承認した後の設計の確認では、返さない。
  *
  * @param runs タスクの実行。並びは問わない。

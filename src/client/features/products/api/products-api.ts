@@ -22,7 +22,7 @@ export type ProductDetail = InferResponseType<
   200
 >;
 
-// 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。`afkctl` と同じ `shared/api-types` から導く。
+// 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。CLI と同じ `shared/api-types` から導く。
 export type { ProductSummary };
 
 /**

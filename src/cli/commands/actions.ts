@@ -26,6 +26,7 @@ import {
   conflictText,
   SPLIT_NOT_RETRYABLE_TEXTS,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import {
   approvalHintOf,
   GATE_DOCUMENT_TEXTS,
@@ -55,50 +56,52 @@ const COPY = {
     done: "をやり直します。着手待ちに戻しました。",
     candidates: "retryable-item",
     examples: [
-      ["afkctl retry 16", "失敗したタスクを最初からやり直す"],
-      ["afkctl retry 16 17", "いくつかをまとめてやり直す"],
+      [`${COMMAND_NAME} retry 16`, "失敗したタスクを最初からやり直す"],
+      [`${COMMAND_NAME} retry 16 17`, "いくつかをまとめてやり直す"],
     ],
   },
   hold: {
     summary: "着手待ちのタスクを保留にする",
     done: "を保留にしました。",
-    next: (numbers) => `保留を解くには: afkctl release ${numbers}`,
+    next: (numbers) => `保留を解くには: ${COMMAND_NAME} release ${numbers}`,
     examples: [
-      ["afkctl hold 16", "着手されないよう保留にする"],
-      ["afkctl hold 3 4 7", "いくつかをまとめて保留にする"],
+      [`${COMMAND_NAME} hold 16`, "着手されないよう保留にする"],
+      [`${COMMAND_NAME} hold 3 4 7`, "いくつかをまとめて保留にする"],
     ],
   },
   release: {
     summary: "保留のタスクを着手待ちに戻す",
     done: "の保留を解きました。",
-    examples: [["afkctl release 16", "保留を解いて着手待ちに戻す"]],
+    examples: [[`${COMMAND_NAME} release 16`, "保留を解いて着手待ちに戻す"]],
   },
   pause: {
     summary: "進行中のタスクを一時停止にする",
     done: "を一時停止しました。",
-    next: (numbers) => `続けるには: afkctl resume ${numbers}`,
-    examples: [["afkctl pause 16", "動いているエージェントを止める"]],
+    next: (numbers) => `続けるには: ${COMMAND_NAME} resume ${numbers}`,
+    examples: [[`${COMMAND_NAME} pause 16`, "動いているエージェントを止める"]],
   },
   resume: {
     summary: "一時停止のタスクの「再開」を受け付ける",
     done: "の再開を受け付けました。",
-    examples: [["afkctl resume 16", "枠が空いたら続きから進む"]],
+    examples: [[`${COMMAND_NAME} resume 16`, "枠が空いたら続きから進む"]],
   },
   cancel: {
     summary: "進行中、一時停止、失敗のタスクを中止する",
     done: "を中止しました。",
-    next: (numbers) => `元に戻すには: afkctl uncancel ${numbers}`,
-    examples: [["afkctl cancel 16", "動いているエージェントを止めて中止する"]],
+    next: (numbers) => `元に戻すには: ${COMMAND_NAME} uncancel ${numbers}`,
+    examples: [
+      [`${COMMAND_NAME} cancel 16`, "動いているエージェントを止めて中止する"],
+    ],
   },
   uncancel: {
     summary: "中止したタスクを中止の前に戻す",
     done: "の中止を元に戻しました。",
     candidates: "canceled-item",
-    examples: [["afkctl uncancel 16", "中止を取り消す"]],
+    examples: [[`${COMMAND_NAME} uncancel 16`, "中止を取り消す"]],
   },
 } as const satisfies Record<ItemAction, ActionCopy>;
 
-// 人の承認を待つ止まりを、`afkctl` が言う文と、承認の仕方にしたもの。
+// 人の承認を待つ止まりを、CLI が言う文と、承認の仕方にしたもの。
 type Waiting = { readonly text: string; readonly hint: string };
 
 // 一時停止のタスクが、人の承認を待つ要件か設計の門か、CI のファイルの変更で止まっているとき、その文と承認の仕方を返す。止まりの理由は、実行が持つ。
@@ -235,7 +238,7 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
     },
     // 削除したタスクは一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
-      `30日の間は戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
+      `30日の間は戻せます: ${COMMAND_NAME} restore ${done.map((item) => item.id).join(" ")}`,
   );
 }
 
@@ -246,8 +249,8 @@ export const deleteCommand: CommandSpec = {
   positionals: [{ name: "タスク", many: true, candidates: "item" }],
   options: {},
   examples: [
-    ["afkctl delete 16", "削除する。戻すコマンドが出る"],
-    ["afkctl delete 16 17", "いくつかをまとめて削除する"],
+    [`${COMMAND_NAME} delete 16`, "削除する。戻すコマンドが出る"],
+    [`${COMMAND_NAME} delete 16 17`, "いくつかをまとめて削除する"],
   ],
   run: runDelete,
 };
@@ -258,7 +261,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
   if (others.length > 0) {
     throw usageError(
       `完全な ID ではない指定があります: ${others.map((text) => excerpt(text)).join("、")}`,
-      "削除したタスクは完全な ID で指してください。一覧に表示されないので番号では指せません。afkctl delete が表示した元に戻すコマンドをそのまま使ってください。",
+      `削除したタスクは完全な ID で指してください。一覧に表示されないので番号では指せません。${COMMAND_NAME} delete が表示した元に戻すコマンドをそのまま使ってください。`,
     );
   }
   // 大文字と小文字だけが違う ID は、同じタスクなので、小文字にそろえてから重複を除く。
@@ -292,7 +295,7 @@ export const restoreCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c",
+      `${COMMAND_NAME} restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c`,
       "削除したタスクをもとの位置に戻す",
     ],
   ],
@@ -346,8 +349,8 @@ export const moveCommand: CommandSpec = {
     top: { type: "boolean", description: "先頭に置く" },
   },
   examples: [
-    ["afkctl move 16 --top", "先頭に置く"],
-    ["afkctl move 16 --after 12", "AFK-12 のすぐ後ろに置く"],
+    [`${COMMAND_NAME} move 16 --top`, "先頭に置く"],
+    [`${COMMAND_NAME} move 16 --after 12`, "AFK-12 のすぐ後ろに置く"],
   ],
   run: runMove,
 };

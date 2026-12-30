@@ -439,7 +439,7 @@ describe("the update job", () => {
 
   test("renders a one-shot plist with the label of the job and its log", () => {
     const definition = {
-      programArguments: ["/usr/bin/caffeinate", "-i", "/r/bin/afkctl"],
+      programArguments: ["/usr/bin/caffeinate", "-i", "/r/bin/afktory"],
       workingDirectory: "/r",
       environment: { PATH: "/usr/bin" },
     };

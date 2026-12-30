@@ -47,7 +47,7 @@ function conflict(reason: string): Response {
   return json({ error: "Conflict", reason }, 409);
 }
 
-describe("afkctl continue", () => {
+describe("afktory continue", () => {
   test("takes the note and tells what happens next", async () => {
     const result = await cli(["continue", "16", "--note", "2つ目にする"], {
       ...WAITING,
@@ -57,7 +57,7 @@ describe("afkctl continue", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "AFK-16 「ログインを直す」に補足を渡しました。\n",
-      "始まるまでの様子を見るには: afkctl show 16\n",
+      "始まるまでの様子を見るには: afktory show 16\n",
     ]);
   });
 
@@ -141,7 +141,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
       1,
-      "afkctl: 補足が大きすぎます（標準入力）。512 KiB までです。",
+      "afktory: 補足が大きすぎます（標準入力）。512 KiB までです。",
       [],
     ]);
   });
@@ -154,7 +154,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --note と --note-file はどちらか一方だけ付けてください。",
+      "afktory: --note と --note-file はどちらか一方だけ付けてください。",
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力に誤りがあります。\n  補足: 10000文字以内で入力してください。\n",
+      "afktory: 入力に誤りがあります。\n  補足: 10000文字以内で入力してください。\n",
     ]);
   });
 
@@ -187,7 +187,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -199,7 +199,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: このタスクは見つかりません。",
+      "afktory: このタスクは見つかりません。",
     ]);
   });
 
@@ -218,7 +218,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は続けられません。\n  今の状態: 失敗\n",
+      "afktory: このタスクは、今は続けられません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
+      "afktory: このタスクは、今は続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -272,7 +272,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+      "afktory: このタスクは、今は続けられません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
     );
   });
 
@@ -292,7 +292,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stderr).toBe(
-      "afkctl: このタスクは、今は続けられません。\n  補足は受け取り済みです。リポジトリを使えないため続きはまだ始めません。\n",
+      "afktory: このタスクは、今は続けられません。\n  補足は受け取り済みです。リポジトリを使えないため続きはまだ始めません。\n",
     );
   });
 
@@ -304,7 +304,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は続けられません。\n  今の状態: 入力待ち\n",
+      "afktory: このタスクは、今は続けられません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -316,7 +316,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afkctl show 16 で今の入力待ちの内容を読んでください。\n",
+      "afktory: 入力待ちの中身が変わりました。もう一度確認してください。\n  何も変えていません。afktory show 16 で今の入力待ちの内容を読んでください。\n",
     ]);
   });
 

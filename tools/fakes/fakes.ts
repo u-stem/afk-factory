@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl`、`open`、`tailscale` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、CLI、`open`、`tailscale` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -26,12 +26,12 @@ export type Fakes = {
   /** git の包みが、利用者の設定の代わりに読ませる設定のファイル。 */
   readonly gitConfig: string;
   /**
-   * 偽の `afkctl` が、標準出力にそのまま出す報告のファイル。新しい版の見張りが読む。
+   * 偽の CLI が、標準出力にそのまま出す報告のファイル。新しい版の見張りが読む。
    * 見本は、新しいリリースがある報告を置く。ほかの状態を見るときは、この中身を書き換える。
    */
-  readonly afkctlReport: string;
+  readonly cliReport: string;
   /**
-   * 偽の `afkctl update --background` が、どう終わるかを決めるファイル。中身は、次のどれか1語である。
+   * 偽の `afktory update --background` が、どう終わるかを決めるファイル。中身は、次のどれか1語である。
    * 見本は `updating` を置く。ほかの状態を見るときは、この中身を書き換えて、もう一度「更新する」を押す。
    *
    * - `updating`: 更新が動いている記録を書く。更新中の状態になる
@@ -41,7 +41,7 @@ export type Fakes = {
    * - `not-started`: 記録を書かず、断りの文を出して、0 以外で終わる
    * - `lost`: 記録を書かずに、0 で終わる。記録が現れない失敗になる
    */
-  readonly afkctlUpdate: string;
+  readonly cliUpdate: string;
   /**
    * 偽の `tailscale` の置き場。
    *
@@ -65,9 +65,9 @@ const GIT_CONFIG = [
   "",
 ].join("\n");
 
-// 偽の afkctl が出す、既定の報告。新しいリリース(v0.22.0)があって、更新できる。
+// 偽の CLI が出す、既定の報告。新しいリリース(v0.22.0)があって、更新できる。
 // 動いている版は、見本のサーバーの版(`server-env.ts` の `FIXED_VERSION`)と同じタグにする。
-const AFKCTL_REPORT = JSON.stringify({
+const CLI_REPORT = JSON.stringify({
   format: 1,
   service: { port: 23500 },
   head: { tag: "v0.2.0", commit: "0123456789abcdef".repeat(2) + "01234567" },
@@ -187,8 +187,8 @@ function gitScript(realGit: string, fakes: Fakes): string {
   ].join("\n");
 }
 
-// 偽の afkctl。サーバーが動かす2つの呼び出しにだけ答える。ほかの引数では、何もせずに 2 で終わる。
-// 本物の afkctl、git、gh、launchd には触れない。
+// 偽の CLI。サーバーが動かす2つの呼び出しにだけ答える。ほかの引数では、何もせずに 2 で終わる。
+// 本物の CLI、git、gh、launchd には触れない。
 //
 // - `update --check --json --server-pid <pid>`: 報告のファイルの中身を、そのまま標準出力に出す(新しい版の見張り)
 // - `update --background --server-pid <pid>`: 更新の記録(`update.json`)を、シナリオに従って書いて終わる(画面の「更新する」)
@@ -199,7 +199,7 @@ function gitScript(realGit: string, fakes: Fakes): string {
 // 記録の時刻は、ミリ秒を 999 にする。サーバーが更新を始めると決めた時刻より、前に見えないためである。
 // 止める段階に進むシナリオ(`rolled-back`、`unconfirmed`)では、本物と同じく、更新が終わった時刻(`last-update.json`)も書く。
 // こちらのミリ秒は 000 にする。今より後の時刻は、サーバーが間隔を待たないためである。
-function afkctlScript(fakes: Fakes): string {
+function cliScript(fakes: Fakes): string {
   const from =
     '{"tag":"v0.2.0","commit":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}';
   const to =
@@ -207,18 +207,18 @@ function afkctlScript(fakes: Fakes): string {
   return [
     "#!/bin/sh",
     'if [ "$#" -eq 5 ] && [ "$1" = update ] && [ "$2" = --check ] && [ "$3" = --json ] && [ "$4" = --server-pid ]; then',
-    `  exec cat ${shellQuote(fakes.afkctlReport)}`,
+    `  exec cat ${shellQuote(fakes.cliReport)}`,
     "fi",
     'if [ "$#" -ne 4 ] || [ "$1" != update ] || [ "$2" != --background ] || [ "$3" != --server-pid ]; then',
-    '  echo "fake afkctl: unexpected arguments: $*" >&2',
+    '  echo "fake afktory: unexpected arguments: $*" >&2',
     "  exit 2",
     "fi",
     'data="${XDG_DATA_HOME%/*}/data"',
     '[ -n "${XDG_DATA_HOME:-}" ] && [ -d "$data/repos" ] || {',
-    '  echo "fake afkctl: no data folder of the server" >&2',
+    '  echo "fake afktory: no data folder of the server" >&2',
     "  exit 2",
     "}",
-    `scenario=$(cat ${shellQuote(fakes.afkctlUpdate)})`,
+    `scenario=$(cat ${shellQuote(fakes.cliUpdate)})`,
     "second=$(date -u +%Y-%m-%dT%H:%M:%S)",
     'now="$second.999Z"',
     'case "$scenario" in',
@@ -226,9 +226,9 @@ function afkctlScript(fakes: Fakes): string {
     `  rolled-back) phase=rollback; outcome='"rolled-back"'; message='"更新に失敗しました: 新しいサーバーが答えませんでした。"' ;;`,
     `  refused) phase=hold; outcome='"refused"'; message='"実行が進行中です。今更新すると、進行中の実行は一時停止になります。"' ;;`,
     `  unconfirmed) phase=stop; outcome='"unconfirmed"'; message='"サービスを外す途中で、状態を確かめられなくなりました。"' ;;`,
-    '  not-started) echo "afkctl: 更新は、すでに動いています。" >&2; exit 1 ;;',
+    '  not-started) echo "afktory: 更新は、すでに動いています。" >&2; exit 1 ;;',
     "  lost) exit 0 ;;",
-    '  *) echo "fake afkctl: unknown scenario: $scenario" >&2; exit 2 ;;',
+    '  *) echo "fake afktory: unknown scenario: $scenario" >&2; exit 2 ;;',
     "esac",
     `from='${from}'`,
     `to='${to}'`,
@@ -292,7 +292,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate`、`afkctl`、`open`、`tailscale` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate`、CLI、`open`、`tailscale` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -309,8 +309,8 @@ export async function writeFakes(
     claudeState: join(folder, "claude"),
     caffeinateState: join(folder, "caffeinate"),
     gitConfig: join(folder, "gitconfig"),
-    afkctlReport: join(folder, "afkctl-report.json"),
-    afkctlUpdate: join(folder, "afkctl-update"),
+    cliReport: join(folder, "cli-report.json"),
+    cliUpdate: join(folder, "cli-update"),
     tailscaleState: join(folder, "tailscale"),
     openedUrls: join(folder, "opened-urls"),
   };
@@ -328,8 +328,8 @@ export async function writeFakes(
     await mkdir(join(fakes.claudeState, dir), { recursive: true });
   }
   await Bun.write(fakes.gitConfig, GIT_CONFIG);
-  await Bun.write(fakes.afkctlReport, `${AFKCTL_REPORT}\n`);
-  await Bun.write(fakes.afkctlUpdate, "updating\n");
+  await Bun.write(fakes.cliReport, `${CLI_REPORT}\n`);
+  await Bun.write(fakes.cliUpdate, "updating\n");
   await writeExecutable(
     join(fakes.bin, "claude"),
     bunScript(join(import.meta.dir, "fake-claude.ts"), [fakes.claudeState]),
@@ -347,7 +347,7 @@ export async function writeFakes(
     join(fakes.bin, "caffeinate"),
     caffeinateScript(fakes.caffeinateState, CAFFEINATE_LIMIT_SECONDS),
   );
-  await writeExecutable(join(fakes.bin, "afkctl"), afkctlScript(fakes));
+  await writeExecutable(join(fakes.bin, "afktory"), cliScript(fakes));
   await writeExecutable(join(fakes.bin, "open"), openScript(fakes));
   await Bun.write(join(fakes.tailscaleState, "status.json"), TAILSCALE_STATUS);
   await Bun.write(join(fakes.tailscaleState, "serve.json"), "{}");

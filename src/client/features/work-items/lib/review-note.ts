@@ -9,7 +9,7 @@ import { findingsText, reviewStateText } from "@/shared/review-link-text";
  * - 人が見る指摘がある: 件数だけを言う。「確認待ち」と添えると、このタスクの状態に読めるため
  * - 指摘がないか、終わっている: 添えない
  *
- * `afkctl show` は、見出しの並びで読むので、いつも状態を言う(`reviewStateText`)。
+ * `afktory show` は、見出しの並びで読むので、いつも状態を言う(`reviewStateText`)。
  *
  * @param review 詳細の API の `review`。
  * @returns 添える文字。添えないときは undefined。

@@ -7,7 +7,7 @@ const SOURCE = [
   "",
   "端末から操作します。",
   "",
-  "## `afkctl` を入れる",
+  "## CLI を入れる",
   "",
   "本文です。",
   "",
@@ -22,7 +22,7 @@ const SOURCE = [
 describe("headingAnchor", () => {
   test.each([
     ["入れ方", "入れ方"],
-    ["`afkctl` を入れる", "afkctl-を入れる"],
+    ["CLI を入れる", "cli-を入れる"],
     ["Set Up", "set-up"],
     ["始まらないときは？", "始まらないときは"],
   ])("names %p as GitHub does", (heading, anchor) => {
@@ -40,14 +40,12 @@ describe("parseDocText", () => {
   });
 
   test("leaves the title and the lead out of the body", () => {
-    expect(parseDocText(SOURCE).body.startsWith("## `afkctl` を入れる")).toBe(
-      true,
-    );
+    expect(parseDocText(SOURCE).body.startsWith("## CLI を入れる")).toBe(true);
   });
 
   test("lists the second and third level headings, but not the lines of a code block", () => {
     expect(parseDocText(SOURCE).headings).toEqual([
-      { id: "afkctl-を入れる", text: "afkctl を入れる", level: 2 },
+      { id: "cli-を入れる", text: "CLI を入れる", level: 2 },
       { id: "確かめる", text: "確かめる", level: 3 },
     ]);
   });

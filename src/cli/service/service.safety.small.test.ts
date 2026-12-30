@@ -913,7 +913,7 @@ describe("status shows trouble", () => {
         launchd: { ...RUNNING, runs: 5, lastExit: "1" },
         server: FACTORY_IDLE,
       }),
-    ).toContain("起動に失敗し続けているかもしれません。afkctl service logs");
+    ).toContain("起動に失敗し続けているかもしれません。afktory service logs");
   });
 
   test("does not warn about one start that never exited", async () => {
@@ -958,7 +958,7 @@ describe("status shows trouble", () => {
         bunExecutable: false,
       }),
     ).toContain(
-      `Bun が見つかりません: ${BUN}。afkctl service install をやり直してください。`,
+      `Bun が見つかりません: ${BUN}。afktory service install をやり直してください。`,
     );
   });
 
@@ -971,7 +971,7 @@ describe("status shows trouble", () => {
         entryExists: false,
       }),
     ).toContain(
-      `サーバーの入口が見つかりません: ${ROOT}/src/server/main.ts。afkctl service install をやり直してください。`,
+      `サーバーの入口が見つかりません: ${ROOT}/src/server/main.ts。afktory service install をやり直してください。`,
     );
   });
 
@@ -1003,7 +1003,7 @@ describe("status shows trouble", () => {
         launchd: RUNNING,
         server: { kind: "unknown", reason: "unauthorized" },
       }),
-    ).toContain("afkctl service restart --now で起こし直してください。");
+    ).toContain("afktory service restart --now で起こし直してください。");
   });
 
   test("says the same when the service is not loaded at all", async () => {
@@ -1061,7 +1061,7 @@ describe("a job that is loaded while its plist is missing", () => {
     const { host } = fakeHost({ launchd: RUNNING });
 
     expect((await serviceStatus(host)).problems.join("\n")).toContain(
-      "afkctl service uninstall で外せます",
+      "afktory service uninstall で外せます",
     );
   });
 
@@ -1130,12 +1130,12 @@ describe("the checkout to install from", () => {
     );
   });
 
-  test("tells to run the afkctl of the checkout that stays", async () => {
+  test("tells to run the CLI of the checkout that stays", async () => {
     const run = runOperation("install", { git: "file" });
     const error = await refusalOf(run.result);
 
     expect(error.hint).toBe(
-      "残す方のチェックアウトの afkctl で、もう一度実行してください。",
+      "残す方のチェックアウトの CLI で、もう一度実行してください。",
     );
   });
 
@@ -1273,7 +1273,7 @@ describe("the check that the server answers", () => {
 
     expect(run.out.slice(-2)).toEqual([
       "サービスを読み込みましたが、サーバーは、まだ答えていません。",
-      "afkctl service logs で起動の状況を確認してください。",
+      "afktory service logs で起動の状況を確認してください。",
     ]);
   });
 
@@ -1650,7 +1650,7 @@ describe("a crash loop as launchd shows it", () => {
     });
 
     expect((await serviceStatus(host)).problems.join("\n")).toContain(
-      "起動に失敗し続けているかもしれません。afkctl service logs",
+      "起動に失敗し続けているかもしれません。afktory service logs",
     );
   });
 

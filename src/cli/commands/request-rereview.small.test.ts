@@ -32,7 +32,7 @@ const ROUTES: Record<string, Route> = {
 
 const POST = `POST /api/work-items/${ITEM.id}/rereview`;
 
-describe("afkctl request-rereview", () => {
+describe("afktory request-rereview", () => {
   test("asks for the re-review and says that the item is back in the queue", async () => {
     const result = await cli(["request-rereview", "16"], {
       ...ROUTES,
@@ -71,7 +71,7 @@ describe("afkctl request-rereview", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        `afkctl: ${text}\n  何も変えていません。afkctl show 16 で今の状態を読んでください。\n`,
+        `afktory: ${text}\n  何も変えていません。afktory show 16 で今の状態を読んでください。\n`,
       ]);
     },
   );
@@ -84,7 +84,7 @@ describe("afkctl request-rereview", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: GitHub で PR を読めませんでした。もう一度試してください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
+      "afktory: GitHub で PR を読めませんでした。もう一度試してください。\n  何も変えていません。しばらくしてから、もう一度試してください。\n",
     ]);
   });
 });

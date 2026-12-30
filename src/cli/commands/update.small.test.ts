@@ -12,7 +12,7 @@ async function run(
   return { ...result, fake };
 }
 
-describe("afkctl update", () => {
+describe("afktory update", () => {
   test("shows the versions with --check", async () => {
     const result = await run(["--check"]);
 
@@ -84,7 +84,7 @@ describe("afkctl update", () => {
   test("shows help for the command", async () => {
     const result = await run(["--help"]);
 
-    expect(result.stdout).toContain("afkctl update");
+    expect(result.stdout).toContain("afktory update");
   });
 
   test("prints the json report with --check --json", async () => {
@@ -138,7 +138,7 @@ describe("afkctl update", () => {
   });
 });
 
-describe("afkctl update --background", () => {
+describe("afktory update --background", () => {
   test("registers the job and tells it", async () => {
     const result = await run(["--background"]);
 
@@ -201,7 +201,7 @@ describe("afkctl update --background", () => {
   });
 });
 
-describe("afkctl update --report", () => {
+describe("afktory update --report", () => {
   test("writes the record of the update to the file", async () => {
     const result = await run(["--report", "/tmp/x/u.json"]);
 
@@ -244,7 +244,7 @@ async function runInTerminal(
   return { ...result, fake };
 }
 
-describe("afkctl update in a terminal", () => {
+describe("afktory update in a terminal", () => {
   test("shows the versions as a title and the stages as quiet lines", async () => {
     const result = await runInTerminal([]);
 
@@ -301,7 +301,7 @@ describe("afkctl update in a terminal", () => {
         "  サーバー        v1.0.0 (0101010)",
         "  最新のリリース  v1.1.0 (0202020)",
         "",
-        "  ! 更新があります。afkctl update で、更新できます。",
+        "  ! 更新があります。afktory update で、更新できます。",
         "",
       ].join("\n"),
     );

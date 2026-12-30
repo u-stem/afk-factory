@@ -18,6 +18,7 @@ import {
   requestConflictText,
   resolutionConflictText,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 取り下げられないときの文。
@@ -49,7 +50,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
       advise(
         context,
         // 始まる時期は言わない。枠が空いていても、更新や利用の上限などで始まらないことがあり、ここではそれを読まないため。
-        `始まるまでの様子を見るには: afkctl show ${item.number}。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        `始まるまでの様子を見るには: ${COMMAND_NAME} show ${item.number}。取り下げるには: ${COMMAND_NAME} withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -75,11 +76,11 @@ export const requestChangesCommand: CommandSpec = {
   },
   examples: [
     [
-      'afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"',
+      `${COMMAND_NAME} request-changes 16 --content "ヘルパーの名前を findPosts に直す"`,
       "同じ PR への修正を依頼する",
     ],
     [
-      "afkctl request-changes 16 --content-file review.md",
+      `${COMMAND_NAME} request-changes 16 --content-file review.md`,
       "長い依頼をファイルから渡す",
     ],
   ],
@@ -120,7 +121,10 @@ export const withdrawChangeRequestCommand: CommandSpec = {
   positionals: [{ name: "タスク", many: true, candidates: "in-review-item" }],
   options: {},
   examples: [
-    ["afkctl withdraw-change-request 16", "並んでいる依頼を取り下げる"],
+    [
+      `${COMMAND_NAME} withdraw-change-request 16`,
+      "並んでいる依頼を取り下げる",
+    ],
   ],
   run: runWithdraw,
 };
@@ -144,7 +148,7 @@ async function runResolveConflict(
       printSuccess(context, `${nameOf(item)}の衝突の解消を依頼しました。`);
       advise(
         context,
-        `始まると既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        `始まると既定のブランチを取り込んで解消します。取り下げるには: ${COMMAND_NAME} withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -158,7 +162,7 @@ export const resolveConflictCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl resolve-conflict 16",
+      `${COMMAND_NAME} resolve-conflict 16`,
       "既定のブランチを取り込んで衝突を解消し、PR に push するよう依頼する",
     ],
   ],

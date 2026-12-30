@@ -39,7 +39,7 @@ describe("readVersion", () => {
   });
 
   test("falls back when there is no package.json and no repository", async () => {
-    const empty = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const empty = await mkdtemp(join(tmpdir(), "afktory-version-"));
 
     const info = await readVersion(empty, { PATH });
 
@@ -54,7 +54,7 @@ describe("readVersion", () => {
 
 describe("readVersion in a repository with tags", () => {
   async function repository(tags: readonly string[]): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const root = await mkdtemp(join(tmpdir(), "afktory-version-"));
     const env = {
       PATH,
       HOME: root,
@@ -128,7 +128,7 @@ describe("readVersion in a repository with tags", () => {
   });
 
   test("has no commit in a repository that has none yet", async () => {
-    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const root = await mkdtemp(join(tmpdir(), "afktory-version-"));
     Bun.spawnSync(["git", "init", "--quiet"], {
       cwd: root,
       env: { PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" },
@@ -141,7 +141,7 @@ describe("readVersion in a repository with tags", () => {
   });
 
   test("stops a git that ignores the request to end", async () => {
-    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const root = await mkdtemp(join(tmpdir(), "afktory-version-"));
     const bin = join(root, "stubborn");
     await mkdir(bin);
     placeFakeCommand(join(bin, "git"), "trap '' TERM\nwhile :; do :; done");

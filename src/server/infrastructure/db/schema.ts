@@ -2223,7 +2223,7 @@ export const serverStarts = sqliteTable("server_starts", {
   id: integer("id").primaryKey(),
   startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
   pid: integer("pid").notNull(),
-  // なぜ起動したか。前の行と、`afkctl` が残した印から、起動のときに決める。
+  // なぜ起動したか。前の行と、CLI が残した印から、起動のときに決める。
   reason: text("reason").notNull(),
   // サーバーが合図を受けたときに、自分で書く。書かずに終わったら、どちらも NULL。
   endedAt: integer("ended_at", { mode: "timestamp_ms" }),

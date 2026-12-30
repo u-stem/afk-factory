@@ -78,7 +78,7 @@ export function toSummaryResponse(item: ListedWorkItem) {
     continuationWait: item.continuationWait,
     // 確認待ちのレビューのタスクが、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、タスクを置く区切りと、行の状態を決める。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
-    // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元のタスク。`afkctl` が、相手の番号を出す。MCP の入口には出さない。
+    // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元のタスク。CLI が、相手の番号を出す。MCP の入口には出さない。
     findingFixOrigin: item.findingFixOrigin,
     // 前のサブタスクの PR のマージを待つサブタスクを、今止めているタスクの番号。一覧の行の理由が、どのタスクを待っているかを言う。MCP の入口には出さない。
     blockedBy: item.blockedBy,

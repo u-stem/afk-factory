@@ -11,7 +11,7 @@ import type { Metrics, Run, WorkItemSummary } from "@/shared/api-types";
  */
 export type FindingFixStatus = Run["findingFixes"][number]["status"];
 
-/** 指摘の直し方の状態の表示名。結果のタブと、状況のタブの修正の回と、`afkctl show` が、指摘に添える。 */
+/** 指摘の直し方の状態の表示名。結果のタブと、状況のタブの修正の回と、`afktory show` が、指摘に添える。 */
 export const FINDING_FIX_LABELS = {
   fixing: "修正中",
   fixed: "修正済み",
@@ -29,7 +29,7 @@ export type FindingOutcome =
   keyof Metrics["reviews"]["findingOutcomes"]["counts"];
 
 /**
- * 指摘の結果の並び。`afkctl metrics` の表の列と、画面の行が、この順に並べる。
+ * 指摘の結果の並び。`afktory metrics` の表の列と、画面の行が、この順に並べる。
  *
  * サーバーの `FINDING_OUTCOMES`(`src/server/domain/metrics.ts`)を写したものである。
  * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。テストが、サーバーの並びと突き合わせる。

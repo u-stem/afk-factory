@@ -10,7 +10,7 @@ export type GithubIntakeFailure = GithubIntake["issues"]["failures"][number];
 type GithubIntakeFailureReason = GithubIntakeFailure["reason"];
 
 /**
- * 読めなかった理由の文。画面の「同期」のツールチップと、`afkctl intake` が使う。
+ * 読めなかった理由の文。画面の「同期」のツールチップと、`afktory intake` が使う。
  *
  * gh やエージェントの文は出さず、理由の種類ごとに、この決まった文だけを出す。
  * 文の終わりの「。」は付けない。

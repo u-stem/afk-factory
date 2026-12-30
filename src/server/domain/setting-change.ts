@@ -13,7 +13,7 @@ export type SettingChangeScope = (typeof SETTING_CHANGE_SCOPES)[number];
 /**
  * 設定を変えた入口。サーバーが確かに見分けられるものだけを持つ。
  *
- * - `api`: HTTP の API。画面と `afkctl` が通る。サーバーからは、2つを見分けられない
+ * - `api`: HTTP の API。画面と CLI が通る。サーバーからは、2つを見分けられない
  * - `mcp`: 利用者の側の MCP の入口
  * - `factory`: ファクトリー自身。人の操作を経ずに書いた
  */

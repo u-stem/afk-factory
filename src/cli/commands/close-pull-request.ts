@@ -15,6 +15,7 @@ import { type CliError, failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import { CLOSE_PULL_REQUEST_TEXTS } from "@/shared/action-conflict-text";
 import type { CloseReason } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { CLOSE_REASONS } from "@/shared/close-reason-text";
 
 /**
@@ -35,7 +36,7 @@ export const CLOSE_PULL_REQUEST_OPTIONS = {
     type: "string",
     value: "番号",
     numeric: true,
-    description: "閉じる PR の番号（必須。afkctl show の「PR」の行）",
+    description: `閉じる PR の番号（必須。${COMMAND_NAME} show の「PR」の行）`,
   },
 } as const satisfies Readonly<Record<string, OptionSpec>>;
 
@@ -45,7 +46,7 @@ function parsePrNumber(text: string): number {
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
       `PR の番号は 1 以上の整数にしてください: ${excerpt(text)}`,
-      "番号は afkctl show <タスク> の「PR」の行にあります。",
+      `番号は ${COMMAND_NAME} show <タスク> の「PR」の行にあります。`,
     );
   }
   return number;
@@ -80,7 +81,7 @@ export function readClosingArguments(
   if (prText === undefined) {
     throw usageError(
       "閉じる PR の番号を渡してください。",
-      `--pr で渡します。番号は afkctl show ${ref} の「PR」の行にあります。`,
+      `--pr で渡します。番号は ${COMMAND_NAME} show ${ref} の「PR」の行にあります。`,
     );
   }
   return { ref, reason, prNumber: parsePrNumber(prText) };

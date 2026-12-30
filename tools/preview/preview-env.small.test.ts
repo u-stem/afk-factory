@@ -46,9 +46,9 @@ describe("previewEnv", () => {
     expect(envFor(40000)["PATH"]).toBe("/tmp/fakes/bin:/usr/bin");
   });
 
-  test("gives the server the fake afkctl, so that the release watch runs in development", () => {
-    expect(envFor(40000)["AFK_FACTORY_AFKCTL_PATH"]).toBe(
-      "/tmp/fakes/bin/afkctl",
+  test("gives the server the fake CLI, so that the release watch runs in development", () => {
+    expect(envFor(40000)["AFK_FACTORY_CLI_PATH"]).toBe(
+      "/tmp/fakes/bin/afktory",
     );
   });
 

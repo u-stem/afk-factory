@@ -1,5 +1,5 @@
 /**
- * 画面と `afkctl` が、コミットを書くときの桁数。
+ * 画面と CLI が、コミットを書くときの桁数。
  *
  * 小さなリポジトリでの `git rev-parse --short` と同じ桁である。
  * `--short` は、リポジトリが大きくなると桁を増やすので、使わずに、この桁で切る。
@@ -15,7 +15,7 @@ type ServerVersionLike = {
 /**
  * コミットを、短く切る。
  *
- * @param commit 40桁のコミット。サーバーが返したものと、`afkctl` のチェックアウトから読んだものがある。
+ * @param commit 40桁のコミット。サーバーが返したものと、CLI のチェックアウトから読んだものがある。
  */
 export function shortCommit(commit: string): string {
   return commit.slice(0, SHORT_COMMIT_LENGTH);
@@ -25,8 +25,8 @@ export function shortCommit(commit: string): string {
  * サイドバーの上端に出す、サーバーの版の文字を決める。
  *
  * タグがあればタグだけ、タグがなければ短いコミット、どちらも分からなければ null。
- * コミットを添えた形は、画面には出さない。`afkctl version` と `afkctl service status` が出すため。
- * `afkctl version` は、書き方が違う(`v0.2.0 (cb88c21)`)ので、これを使わず、`shortCommit` だけを共有する。
+ * コミットを添えた形は、画面には出さない。`afktory version` と `afktory service status` が出すため。
+ * `afktory version` は、書き方が違う(`v0.2.0 (cb88c21)`)ので、これを使わず、`shortCommit` だけを共有する。
  *
  * @param version サーバーが返した版。
  * @returns 出す文字。出すものがなければ null。

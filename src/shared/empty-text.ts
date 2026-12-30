@@ -1,5 +1,5 @@
 /**
- * 終わっていないタスクがないときの文を決める。画面の一覧と `afkctl list` が使う。
+ * 終わっていないタスクがないときの文を決める。画面の一覧と `afktory list` が使う。
  *
  * 終わったタスクがあれば、「タスクはありません」とは言わない。画面では、すぐ下に、最近終了したものが並ぶためである。
  *
@@ -21,7 +21,7 @@ export function unfinishedEmptyText(
 const DONE_EMPTY_TEXT = "終了したタスクはまだありません。";
 
 /**
- * 終わったタスクがないときの文を決める。画面の履歴と `afkctl list --done` が使う。
+ * 終わったタスクがないときの文を決める。画面の履歴と `afktory list --done` が使う。
  *
  * @param inProduct プロダクトのページか。
  * @returns 空の表示の文。

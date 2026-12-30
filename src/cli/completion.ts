@@ -7,6 +7,7 @@ import {
   HELP_COMMAND,
   type HelpSource,
 } from "@/cli/command";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** 補完のスクリプトを出せるシェル。 */
 export const SHELLS = ["zsh", "bash"] as const;
@@ -15,7 +16,7 @@ export const SHELLS = ["zsh", "bash"] as const;
 export type Shell = (typeof SHELLS)[number];
 
 /**
- * 補完の入口の名前。`afkctl __complete <種類>` が、サーバーから引いた候補を出す。
+ * 補完の入口の名前。`afktory __complete <種類>` が、サーバーから引いた候補を出す。
  * 利用者が打つコマンドではないので、ヘルプにも補完にも出さない。
  */
 export const COMPLETE_COMMAND = "__complete";
@@ -81,7 +82,7 @@ function namesOf(flag: Flag): string[] {
   ];
 }
 
-// `afkctl help <コマンド>` の定義。補完は、`help` の次に、コマンドの名前を出す。
+// `afktory help <コマンド>` の定義。補完は、`help` の次に、コマンドの名前を出す。
 function helpSpec(commands: readonly CommandSpec[]): HelpSource {
   return {
     ...HELP_COMMAND,
@@ -98,7 +99,7 @@ function helpSpec(commands: readonly CommandSpec[]): HelpSource {
   };
 }
 
-// `afkctl` の次に書けるコマンドの名前。`help` を含める。
+// `afktory` の次に書けるコマンドの名前。`help` を含める。
 function commandNames(commands: readonly CommandSpec[]): string[] {
   return [...commands.map((command) => command.name), HELP_COMMAND.name];
 }
@@ -152,8 +153,7 @@ function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
-const HEADER =
-  "afkctl のシェル補完。`afkctl completion <シェル>` が出す。生成物なので、直接は書き換えない。";
+const HEADER = `${COMMAND_NAME} のシェル補完。\`${COMMAND_NAME} completion <シェル>\` が出す。生成物なので、直接は書き換えない。`;
 
 // ---- zsh ----
 
@@ -169,7 +169,8 @@ function zshField(text: string): string {
 
 // 値を引く動作。固定の候補は `((値\:"説明" …))`、サーバーから引くものは関数、自由な文は、補完しない印の空白。
 function zshAction(candidates: Candidates | undefined): string {
-  if (isDynamic(candidates)) return `_afkctl_${DYNAMIC[candidates].name}`;
+  if (isDynamic(candidates))
+    return `_${COMMAND_NAME}_${DYNAMIC[candidates].name}`;
   if (candidates === "file") return "_files";
   if (candidates === undefined) return " ";
   const entries = candidates.map(
@@ -212,7 +213,7 @@ function zshCommandFunction(spec: HelpSource): string[] {
     ...zshPositionals(spec),
   ].map((line) => `    ${line}`);
   return [
-    `_afkctl_cmd_${spec.name}() {`,
+    `_${COMMAND_NAME}_cmd_${spec.name}() {`,
     "  _arguments -S \\",
     specs.join(" \\\n"),
     "}",
@@ -220,13 +221,13 @@ function zshCommandFunction(spec: HelpSource): string[] {
   ];
 }
 
-// サーバーから引く候補。`afkctl __complete` の出力は、1行に `値<タブ>説明`。
+// サーバーから引く候補。`afktory __complete` の出力は、1行に `値<タブ>説明`。
 function zshDynamic(name: string, kind: string, message: string): string[] {
   return [
-    `_afkctl_${name}() {`,
+    `_${COMMAND_NAME}_${name}() {`,
     "  local -a values displays",
     "  local line",
-    `  for line in "\${(@f)$(command afkctl ${COMPLETE_COMMAND} ${kind} 2>/dev/null)}"; do`,
+    `  for line in "\${(@f)$(command ${COMMAND_NAME} ${COMPLETE_COMMAND} ${kind} 2>/dev/null)}"; do`,
     "    [[ -n $line ]] || continue",
     "    values+=(\"${line%%$'\\t'*}\")",
     "    displays+=(\"${line%%$'\\t'*}  ${line#*$'\\t'}\")",
@@ -246,24 +247,24 @@ function zshScript(commands: readonly CommandSpec[]): string[] {
     ([name, summary]) => `    ${shellQuote(`${zshField(name)}:${summary}`)}`,
   );
   return [
-    "#compdef afkctl",
+    `#compdef ${COMMAND_NAME}`,
     `# ${HEADER}`,
     "",
-    "(( $+functions[compdef] )) && compdef _afkctl afkctl",
+    `(( $+functions[compdef] )) && compdef _${COMMAND_NAME} ${COMMAND_NAME}`,
     "",
     ...DYNAMIC_KINDS.flatMap((kind) =>
       zshDynamic(DYNAMIC[kind].name, kind, DYNAMIC[kind].message),
     ),
-    "_afkctl_commands() {",
+    `_${COMMAND_NAME}_commands() {`,
     "  local -a commands",
     "  commands=(",
     ...described,
     "  )",
-    "  _describe -t commands 'afkctl のコマンド' commands",
+    `  _describe -t commands '${COMMAND_NAME} のコマンド' commands`,
     "}",
     "",
     ...[...commands, helpSpec(commands)].flatMap(zshCommandFunction),
-    "_afkctl() {",
+    `_${COMMAND_NAME}() {`,
     '  local curcontext="$curcontext" state state_descr line ret=1',
     "  typeset -A opt_args",
     "  _arguments -C \\",
@@ -276,20 +277,22 @@ function zshScript(commands: readonly CommandSpec[]): string[] {
     "    '*:: :->args' && ret=0",
     "  case $state in",
     "    command)",
-    "      _afkctl_commands && ret=0",
+    `      _${COMMAND_NAME}_commands && ret=0`,
     "      ;;",
     "    args)",
-    '      curcontext="${curcontext%:*:*}:afkctl-$words[1]:"',
+    `      curcontext="\${curcontext%:*:*}:${COMMAND_NAME}-$words[1]:"`,
     "      case $words[1] in",
-    ...names.map((name) => `        ${name}) _afkctl_cmd_${name} && ret=0 ;;`),
+    ...names.map(
+      (name) => `        ${name}) _${COMMAND_NAME}_cmd_${name} && ret=0 ;;`,
+    ),
     "      esac",
     "      ;;",
     "  esac",
     "  return ret",
     "}",
     "",
-    'if [ "$funcstack[1]" = "_afkctl" ]; then',
-    '  _afkctl "$@"',
+    `if [ "$funcstack[1]" = "_${COMMAND_NAME}" ]; then`,
+    `  _${COMMAND_NAME} "$@"`,
     "fi",
   ];
 }
@@ -306,7 +309,7 @@ function bashPositional(spec: HelpSource): string[] {
   const [slot] = spec.positionals;
   const candidates = slot?.candidates;
   if (isDynamic(candidates)) {
-    return [`      __afkctl_dynamic ${candidates} "$cur"`];
+    return [`      __${COMMAND_NAME}_dynamic ${candidates} "$cur"`];
   }
   if (candidates === "file")
     return ['      COMPREPLY=($(compgen -f -- "$cur"))'];
@@ -323,11 +326,11 @@ function bashValue(flag: Flag): string[] {
   const { candidates } = flag;
   if (isDynamic(candidates)) {
     return [
-      `        ${pattern}) __afkctl_dynamic ${candidates} "$cur"; return 0 ;;`,
+      `        ${pattern}) __${COMMAND_NAME}_dynamic ${candidates} "$cur"; return 0 ;;`,
     ];
   }
   if (candidates === "file") {
-    return [`        ${pattern}) __afkctl_files "$cur"; return 0 ;;`];
+    return [`        ${pattern}) __${COMMAND_NAME}_files "$cur"; return 0 ;;`];
   }
   if (candidates === undefined) return [`        ${pattern}) return 0 ;;`];
   return [
@@ -361,7 +364,7 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
     "# 空白やシェルの記号を含む値を、シェルに読める形に直して、REPLY に入れる。",
     "# `printf %q` は使わない。bash 3.2（macOS の /bin/bash）は、日本語などを $'\\343…' の形にしてしまう。",
     "# 非 ASCII の文字は、そのまま残す。候補ごとに外部のコマンドを呼ばない。",
-    "__afkctl_quote() {",
+    `__${COMMAND_NAME}_quote() {`,
     "  local text=$1 char",
     "  text=${text//\\\\/\\\\\\\\}",
     `  for char in ' ' '"' "'" '\`' '$' '!' '&' '|' ';' '<' '>' '(' ')' '*' '?' '[' ']' '{' '}' '~' '#' '^'; do`,
@@ -370,26 +373,26 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
     "  REPLY=$text",
     "}",
     "",
-    "# サーバーから引いた候補を、COMPREPLY に追加する。`afkctl __complete` の出力は、1行に `値<タブ>説明`。",
+    `# サーバーから引いた候補を、COMPREPLY に追加する。\`${COMMAND_NAME} __complete\` の出力は、1行に \`値<タブ>説明\`。`,
     "# 打ちかけの語は、引用符と \\ を除いてから、値の頭と比べる。サーバーが止まっていても、何も出さずに戻る。",
-    "__afkctl_dynamic() {",
+    `__${COMMAND_NAME}_dynamic() {`,
     "  local line value typed=${2//\\\\/}",
     "  typed=${typed#[\\\"\\']}",
     "  while IFS= read -r line; do",
     `    value=\${line%%$'\\t'*}`,
     '    [[ $value == "$typed"* ]] || continue',
-    '    __afkctl_quote "$value"',
+    `    __${COMMAND_NAME}_quote "$value"`,
     '    COMPREPLY+=("$REPLY")',
-    `  done < <(command afkctl ${COMPLETE_COMMAND} "$1" 2>/dev/null)`,
+    `  done < <(command ${COMMAND_NAME} ${COMPLETE_COMMAND} "$1" 2>/dev/null)`,
     "}",
     "",
     "# ファイル名を補完する。bash 4 以上では、フォルダに / を付ける。",
-    "__afkctl_files() {",
+    `__${COMMAND_NAME}_files() {`,
     "  type compopt >/dev/null 2>&1 && compopt -o filenames",
     '  COMPREPLY=($(compgen -f -- "$1"))',
     "}",
     "",
-    "_afkctl() {",
+    `_${COMMAND_NAME}() {`,
     "  local cur prev cmd i",
     "  COMPREPLY=()",
     "  cur=${COMP_WORDS[COMP_CWORD]}",
@@ -411,7 +414,7 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
     "  return 0",
     "}",
     "",
-    "complete -F _afkctl afkctl",
+    `complete -F _${COMMAND_NAME} ${COMMAND_NAME}`,
   ];
 }
 
@@ -419,7 +422,7 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
  * シェルの補完のスクリプトを作る。
  *
  * コマンドの定義(名前、説明、オプションの短い名前と長い名前、値の候補)から作るので、ヘルプと食い違わない。
- * タスクの番号とプロダクトの名前は、`afkctl __complete` が、補完のたびにサーバーから引く。
+ * タスクの番号とプロダクトの名前は、`afktory __complete` が、補完のたびにサーバーから引く。
  *
  * @param shell 出すシェル。
  * @param commands コマンドの定義。ヘルプに出る順。

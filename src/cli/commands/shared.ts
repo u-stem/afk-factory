@@ -17,6 +17,7 @@ import {
   resolveProduct,
 } from "@/cli/resolve";
 import type { CloseReason, WorkItemKind } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
@@ -90,9 +91,9 @@ function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
 }
 
 /**
- * `--caused-by` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ * `--caused-by` のオプション。`afktory add` と `afktory edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、タスクの指定（番号か ID）で、`afkctl edit` の `--no-caused-by` で外す。
+ * 値は、タスクの指定（番号か ID）で、`afktory edit` の `--no-caused-by` で外す。
  */
 export const CAUSED_BY_OPTION = {
   type: "string",
@@ -102,9 +103,9 @@ export const CAUSED_BY_OPTION = {
 } as const satisfies OptionSpec;
 
 /**
- * `--start-after` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ * `--start-after` のオプション。`afktory add` と `afktory edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、この Mac の時間帯の日時で、`afkctl edit` の `--no-start-after` で消す。
+ * 値は、この Mac の時間帯の日時で、`afktory edit` の `--no-start-after` で消す。
  */
 export const START_AFTER_OPTION = {
   type: "string",
@@ -158,7 +159,7 @@ export function printStartAfter(
 }
 
 /**
- * `--recording` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ * `--recording` のオプション。`afktory add` と `afktory edit` が、同じ名前と同じ意味で持つ。
  */
 export const RECORDING_OPTION = {
   type: "boolean",
@@ -213,16 +214,16 @@ export async function readBack(
 export function remedyFor(item: Safe<WorkItemDetail>): string[] {
   switch (item.status) {
     case "todo":
-      return [`すぐ保留にするには: afkctl hold ${item.number}`];
+      return [`すぐ保留にするには: ${COMMAND_NAME} hold ${item.number}`];
     case "running":
-      return [`すぐ止めるには: afkctl pause ${item.number}`];
+      return [`すぐ止めるには: ${COMMAND_NAME} pause ${item.number}`];
     default:
       return [];
   }
 }
 
 /**
- * `--pattern` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ * `--pattern` のオプション。`afktory add` と `afktory edit` が、同じ名前と同じ意味で持つ。
  *
  * 値は、パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)である。MCP の入口は、パターンを選ばせない。
  */
@@ -233,14 +234,14 @@ export const PATTERN_OPTION = {
   candidates: PATTERN_CHOICES,
 } as const satisfies OptionSpec;
 
-/** `afkctl add` の `--pattern`。省くと、ファクトリーが選ぶことも伝える。 */
+/** `afktory add` の `--pattern`。省くと、ファクトリーが選ぶことも伝える。 */
 export const ADD_PATTERN_OPTION = {
   ...PATTERN_OPTION,
   description: "実装の前に書く文書。省くとファクトリーが選ぶ",
 } as const satisfies OptionSpec;
 
 /**
- * タスクの内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
+ * タスクの内容を決めるオプション。`afktory add` と `afktory check` が、同じ名前と同じ意味で持つ。
  *
  * タイトルは、位置で渡す。説明をエディタで書く `--edit` と、保留で足す `--hold` は、足すコマンドだけが持つ。
  */
@@ -702,12 +703,12 @@ export const JSON_OPTION = {
   description: "API の応答をそのまま JSON で出力する",
 } as const;
 
-/** 人が読んだ結果の実行を指す `--run` のオプション。`afkctl confirm` と `afkctl post-review` が、同じ名前と同じ意味で持つ。 */
+/** 人が読んだ結果の実行を指す `--run` のオプション。`afktory confirm` と `afktory post-review` が、同じ名前と同じ意味で持つ。 */
 export const RUN_OPTION = {
   type: "string",
   value: "回",
   numeric: true,
-  description: "確認した結果の回（必須。afkctl show の「実行」の表）",
+  description: `確認した結果の回（必須。${COMMAND_NAME} show の「実行」の表）`,
 } as const satisfies OptionSpec;
 
 // `--run` の値を、実行の回(何回目か)として読む。正の整数だけを受ける。
@@ -716,7 +717,7 @@ function parseAttempt(text: string): number {
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
       `実行の回は 1 以上の整数にしてください: ${excerpt(text)}`,
-      "回は afkctl show <タスク> の「実行」の表にあります。",
+      `回は ${COMMAND_NAME} show <タスク> の「実行」の表にあります。`,
     );
   }
   return number;
@@ -743,7 +744,7 @@ export async function resolveSeenRun(
   if (attemptOption === undefined) {
     throw usageError(
       "確認した結果の回を指定してください。",
-      `--run で渡します。結果と回は afkctl show ${ref} にあります。`,
+      `--run で渡します。結果と回は ${COMMAND_NAME} show ${ref} にあります。`,
     );
   }
   const attempt = parseAttempt(attemptOption);
@@ -754,7 +755,7 @@ export async function resolveSeenRun(
   if (seen === undefined) {
     throw usageError(
       `${attemptText(attempt)}の実行はありません。`,
-      `回は afkctl show ${ref} の「実行」の表にあります。`,
+      `回は ${COMMAND_NAME} show ${ref} の「実行」の表にあります。`,
     );
   }
   return { item, runId: seen.id };

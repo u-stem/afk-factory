@@ -8,7 +8,7 @@ import {
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
 
-/** レビューの数字を、観点で分ける鍵。`unrecorded` は、観点の記録がないレビューと指摘である。並びは、`afkctl metrics` が出す順である。 */
+/** レビューの数字を、観点で分ける鍵。`unrecorded` は、観点の記録がないレビューと指摘である。並びは、`afktory metrics` が出す順である。 */
 export const ASPECT_KEYS = [...REVIEW_ASPECTS, "unrecorded"] as const;
 
 /** 監査の指摘を、観点で分ける鍵。`none` は、どの観点にも当たらないと監査が答えた指摘である。 */

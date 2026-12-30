@@ -64,7 +64,7 @@
 - 端末の次のコマンド
 
 ```bash
-afkctl intake
+afktory intake
 ```
 
 - どれも、レビューを依頼した PR も一緒に読みます
@@ -115,8 +115,8 @@ PR が、リポジトリの既定のブランチへマージされるときだ�
 端末では、一覧と、入れなかった部分を読んでから、最後の2つのどちらかを選びます。
 
 ```bash
-afkctl leftover-issues
-afkctl show 16
-afkctl close-issue 16
-afkctl keep-issue 16
+afktory leftover-issues
+afktory show 16
+afktory close-issue 16
+afktory keep-issue 16
 ```

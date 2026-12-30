@@ -10,7 +10,7 @@ import type { Factory, GithubIntake } from "@/shared/api-types";
 const api = createApiClient<AppType>().api;
 const factory = api.factory;
 
-// ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。`afkctl` と同じ `shared/api-types` から導く。
+// ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。CLI と同じ `shared/api-types` から導く。
 export type { Factory };
 
 /** ファクトリーの設定の項目。 */

@@ -7,6 +7,7 @@ import {
   REREVIEW_CONFLICT_TEXTS,
   REVIEW_POST_READ_FAILED_TEXT,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(requestRereviewCommand, args.positionals);
@@ -23,7 +24,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "conflict":
       throw failure(
         REREVIEW_CONFLICT_TEXTS[result.reason],
-        `何も変えていません。afkctl show ${item.number} で今の状態を読んでください。`,
+        `何も変えていません。${COMMAND_NAME} show ${item.number} で今の状態を読んでください。`,
       );
     case "ok":
       printSuccess(
@@ -42,7 +43,7 @@ export const requestRereviewCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl request-rereview 16",
+      `${COMMAND_NAME} request-rereview 16`,
       "16 番のレビューのタスクを、もう一度レビューする",
     ],
   ],

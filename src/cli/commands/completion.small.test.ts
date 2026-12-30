@@ -4,7 +4,7 @@ import { COMMANDS } from "@/cli/commands";
 import { renderCompletion, SHELLS } from "@/cli/completion";
 import { cli } from "@/cli/fakes.test-support";
 
-describe("afkctl completion", () => {
+describe("afktory completion", () => {
   test.each(SHELLS)("prints the script for %s", async (shell) => {
     const result = await cli(["completion", shell]);
 
@@ -27,7 +27,7 @@ describe("afkctl completion", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
       2,
       [
-        "afkctl: シェルを読めません: tcsh[2J",
+        "afktory: シェルを読めません: tcsh[2J",
         "  次のどれかにしてください: zsh、bash",
       ],
     ]);
@@ -38,7 +38,7 @@ describe("afkctl completion", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: シェルを読めません: fish",
+      "afktory: シェルを読めません: fish",
     ]);
   });
 

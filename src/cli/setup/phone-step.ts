@@ -12,6 +12,7 @@ import {
 } from "@/cli/setup/phone-commands";
 import { isYes, type LinePrompt } from "@/cli/setup/prompt";
 import { qualifiedOutcome } from "@/cli/setup/service-step";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** デバイスの確かめと準備のオプション。 */
 export type PhoneStepOptions = {
@@ -30,7 +31,7 @@ export type PhoneStepOptions = {
 };
 
 const LABEL = "デバイス";
-const SETUP: NextLine = { command: "afkctl setup" };
+const SETUP: NextLine = { command: `${COMMAND_NAME} setup` };
 const TAILSCALE_DNS_PAGE = "https://login.tailscale.com/admin/dns";
 
 // 道具を動かした後に、様子が変わるのを待つ回数と、間(ミリ秒)。

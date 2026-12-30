@@ -171,7 +171,7 @@ export type WorkItemDetail = WorkItem & {
     readonly willStart: boolean;
     /** 依頼を止めているものと、それを解く側(`PullRequestWaits.requestWaitOf`)。枠を待つだけなら null。`pullRequestWait` が、レビューの待ちを先に言うときも、依頼の理由を読めるように持つ。 */
     readonly wait: PullRequestWaitStop | null;
-    /** 並んだ依頼に、この後起こりうること。`afkctl show` の「次に」の行が、文を選ぶのに使う。MCP の入口には出さない。 */
+    /** 並んだ依頼に、この後起こりうること。`afktory show` の「次に」の行が、文を選ぶのに使う。MCP の入口には出さない。 */
     readonly outlook: {
       /** PR がマージ済みなので、依頼を始めないか(`isPullRequestMerged`)。 */
       readonly neverStarts: boolean;
@@ -187,7 +187,7 @@ export type WorkItemDetail = WorkItem & {
   } | null;
   /**
    * 動いているか、一時停止している修正。修正の実行でないときと、動いていないときは null。
-   * `reviewMayFollow` は、修正が終わった後に、レビューが始まりうるか(`reviewMayRunAfterFix`)。`afkctl show` の「次に」の行が使う。MCP の入口には出さない。
+   * `reviewMayFollow` は、修正が終わった後に、レビューが始まりうるか(`reviewMayRunAfterFix`)。`afktory show` の「次に」の行が使う。MCP の入口には出さない。
    */
   readonly runningFix: { readonly reviewMayFollow: boolean } | null;
   /**
@@ -213,7 +213,7 @@ export type WorkItemDetail = WorkItem & {
   readonly splitParent: boolean;
   /**
    * 設計でサブタスクに分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときに見ていた設計の指紋。分けていなければ null。
-   * 画面と `afkctl show` と MCP の入口が、承認したことを出すのに使う。MCP の入口には、時刻だけを出す。
+   * 画面と `afktory show` と MCP の入口が、承認したことを出すのに使う。MCP の入口には、時刻だけを出す。
    */
   readonly split: {
     readonly runId: string;
@@ -222,13 +222,13 @@ export type WorkItemDetail = WorkItem & {
   } | null;
   /**
    * 設計で分けたサブタスクの、親へのリンクと、このサブタスクの順番。分けたサブタスクでないときと、親を削除したとき(ごみ箱を含む)は null。
-   * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
+   * 画面と `afktory show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
    */
   readonly parent: (WorkItemLink & Pick<SplitChildLink, "order">) | null;
   /**
    * 設計で分けたサブタスクを、今止めている前のサブタスク(`blockedBy`)と、このサブタスクが止めているサブタスク(`blocking`)。決めるのは `siblingBlocksOf` である。分けたサブタスクでなければ null。
    * 親を削除しても、前のサブタスクを待つことは変わらないので、`parent` とは別の欄にする。
-   * 画面と `afkctl show` が、何を待っているかを出し、そのタスクへたどるのに使う。MCP の入口には出さない(着手できない理由と、親のサブタスクから読める)。
+   * 画面と `afktory show` が、何を待っているかを出し、そのタスクへたどるのに使う。MCP の入口には出さない(着手できない理由と、親のサブタスクから読める)。
    */
   readonly siblingBlocks: {
     readonly blockedBy: readonly (WorkItemLink & {
@@ -241,12 +241,12 @@ export type WorkItemDetail = WorkItem & {
   } | null;
   /**
    * 設計でサブタスクに分けた親のサブタスク。順番の順で、ごみ箱のサブタスクも含む(`deleted`)。今止まっているサブタスクは、止めているタスクの番号(`blockedBy`)を持つ。分けていなければ空。
-   * 画面と `afkctl show` と MCP の入口が、サブタスクの状態と順番を出し、サブタスクへたどるのに使う。MCP の入口には、サブタスクの番号だけを出す。
+   * 画面と `afktory show` と MCP の入口が、サブタスクの状態と順番を出し、サブタスクへたどるのに使う。MCP の入口には、サブタスクの番号だけを出す。
    */
   readonly children: readonly BlockableChild[];
   /**
    * 設計でサブタスクに分けた親の、サブタスクの進み具合(`childrenProgressOf`)。ごみ箱のサブタスクは、分母に入れ、分子に入れない。分けていなければ null。
-   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にないサブタスクは番号を引けば読め、ごみ箱のサブタスクは数 `trashedChildCount` で読める)。
+   * 画面と `afktory show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にないサブタスクは番号を引けば読め、ごみ箱のサブタスクは数 `trashedChildCount` で読める)。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
@@ -365,7 +365,7 @@ export type WorkItemDetail = WorkItem & {
   readonly issueLeftover: IssueLeftover | null;
   /**
    * ファクトリーが作った PR のタスクが、その PR のレビューのタスクを持つとき、そのタスクへのリンク(いちばん新しい、削除していないタスク)。ほかは null。
-   * 画面と `afkctl show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
+   * 画面と `afktory show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
    */
   readonly review:
     (ReviewLink & { readonly findingFixWait: FindingFixWait | null }) | null;
@@ -373,7 +373,7 @@ export type WorkItemDetail = WorkItem & {
    * ファクトリーが作った PR のタスクが、マージした PR の監査のタスクを持つとき、そのタスクへのリンク。ほかは null。
    * マージした PR は、いちばん新しいマージの実行の PR で、監査を足した理由(自動か、人が頼んだか)は問わない。
    * 監査のタスクを完全に消したときと、削除の印を付けたときも null。
-   * 画面と `afkctl show` が、監査へのリンクと状態を出すのに使う。MCP の入口には出さない(監査の結果を返さないため)。
+   * 画面と `afktory show` が、監査へのリンクと状態を出すのに使う。MCP の入口には出さない(監査の結果を返さないため)。
    */
   readonly audit: {
     readonly id: string;
@@ -384,37 +384,37 @@ export type WorkItemDetail = WorkItem & {
    * 人が「監査する」で、このタスクのマージした PR の監査を頼めるか(`judgeAuditRequest`)。
    * タスクが完了で、マージした PR を持ち、まだ監査しておらず、PR のリポジトリが、生きているプロダクトの、ちょうど1つのリポジトリに当たるときだけ真である。
    * 設定の「マージした PR の監査」には従わない。人が押すことが、この1件の同意だからである。
-   * 画面と `afkctl show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
    */
   readonly auditRequestable: boolean;
   /**
    * 人が「もう一度レビューする」で、省いた再レビューを頼めるか。
    * 直しが軽くて再レビューを省き、完了にしたままのタスク(`doneReason` が `review_nits_fixed`)で、PR の今のレビューで、「PR のレビュー」と「指摘の自動修正」が入っていて、PR の終わりを記録していないときだけ真である。
    * 記録だけから決める。PR の今の姿は、頼まれたときに GitHub で確かめる(`createRequestRereview`)。
-   * 画面と `afkctl show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   * 画面と `afktory show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
    */
   readonly rereviewRequestable: boolean;
   /**
    * レビューのタスクと、マージした PR の監査(追加元が `audit`)のタスクが持つ、その PR を作ったタスクへのリンク。
    * レビューのタスクは、ファクトリーが作った PR でなければ null。監査のタスクは、PR を作ったタスクを削除していれば null。ほかのタスクは null。
-   * 画面と `afkctl show` が、元のタスクへのリンクを出すのに使う。画面は、監査の指摘から足す不具合のタスクの、原因にも使う。MCP の入口には出さない。
+   * 画面と `afktory show` が、元のタスクへのリンクを出すのに使う。画面は、監査の指摘から足す不具合のタスクの、原因にも使う。MCP の入口には出さない。
    */
   readonly originItem: OriginItemLink | null;
   /**
    * 不具合のタスクが、原因として結んだタスクへのリンク。結んでいなければ、結んだタスクを削除していれば null。
-   * 画面と `afkctl show` と MCP の入口が使う。削除したタスクは指さない。
+   * 画面と `afktory show` と MCP の入口が使う。削除したタスクは指さない。
    */
   readonly cause: WorkItemLink | null;
   /**
    * このタスクを原因として結んだ不具合のタスクへのリンク。古い順。削除したタスクは含めない。
-   * 実装の流れのタスクだけが持つ。ほかは空。画面と `afkctl show` と MCP の入口が使う。
+   * 実装の流れのタスクだけが持つ。ほかは空。画面と `afktory show` と MCP の入口が使う。
    */
   readonly defects: readonly WorkItemLink[];
   /**
    * マージした PR の、マージのコミットの CI の様子(`PostMergeDetailState`)。
    * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)、失敗したが見張っていない(`failed_unwatched`)のどれか。
    * 結果が決まっていなくて、CI を待つ状態でもないタスク(マージを取り込んでいないものと、結果を決めずに完了にしたもの)は null。
-   * 画面が知らせの帯と状態のラベルを決めるのと、`afkctl show` が「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+   * 画面が知らせの帯と状態のラベルを決めるのと、`afktory show` が「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
   readonly postMerge: PostMergeDetailState | null;
   /** 付けた画像。並び順で、中身は含まない。画面が、画像を読んで並べるのに使う。MCP の入口には出さない。 */

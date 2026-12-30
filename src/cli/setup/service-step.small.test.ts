@@ -19,7 +19,7 @@ import {
   readInstalledDefinition,
 } from "@/cli/setup/service-step";
 
-const LAUNCHER = `${ROOT}/bin/afkctl`;
+const LAUNCHER = `${ROOT}/bin/afktory`;
 const NO_FLAGS: InstallFlags = {
   database: undefined,
   dataDir: undefined,
@@ -410,7 +410,7 @@ describe("checkService and the lock of the service operations", () => {
 
     expect(run.outcomes[0]).toMatchObject({
       state: "needs",
-      text: "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
+      text: "ほかの CLI の操作（update）が、サービスを変えています（pid 777）。",
     });
   });
 
@@ -537,7 +537,7 @@ describe("checkService and the commands that it suggests", () => {
     );
 
     expect(outcome.next?.[1]).toEqual({
-      command: `'${root}/bin/afkctl' service start`,
+      command: `'${root}/bin/afktory' service start`,
     });
   });
 });

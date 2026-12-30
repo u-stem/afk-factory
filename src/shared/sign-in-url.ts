@@ -1,5 +1,5 @@
 /**
- * サインインの番号を画面に渡す URL。`afkctl` が作り、画面が読む。
+ * サインインの番号を画面に渡す URL。CLI が作り、画面が読む。
  *
  * ハッシュの形は、サーバー(`server/domain/sign-in.ts`)にも写しがある。サーバーは `shared` を import できないためである。
  * 食い違いは、`sign-in-url-server-parity.small.test.ts` が見つける。

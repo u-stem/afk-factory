@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 async function stub(body: string): Promise<{ path: string; record: string }> {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-launchctl-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-launchctl-"));
   folders.push(folder);
   const path = join(folder, "launchctl");
   const record = join(folder, "args.txt");

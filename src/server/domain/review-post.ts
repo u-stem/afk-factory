@@ -1028,7 +1028,7 @@ function findingPlace(finding: TextFinding): string[] {
 /**
  * コードを動かす段階を終えたが、この PR のコードもテストも動かさなかったレビューの文。
  *
- * `afkctl show` の文(`src/shared/review-report-text.ts` の `reviewModeText`)と同じ文にする。画面には、この文を出さない。
+ * `afktory show` の文(`src/shared/review-report-text.ts` の `reviewModeText`)と同じ文にする。画面には、この文を出さない。
  */
 export const REVIEW_NOT_RUN_TEXT =
   "コードは動かせましたが、動かさずに終えました。";

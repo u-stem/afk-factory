@@ -10,6 +10,7 @@ import type {
   UpdateOutcome,
   UpdateRecorder,
 } from "@/cli/service/update-record";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** macOS の通知を出す道具。名前ではなく、絶対パスで動かす。PATH 上の同名の実行ファイルを、動かさないため。 */
 export const OSASCRIPT = "/usr/bin/osascript";
@@ -28,9 +29,9 @@ const NOTICE_SCRIPT = [
 function noticeOf(outcome: UpdateOutcome): string | undefined {
   switch (outcome) {
     case "left-stopped":
-      return "更新に失敗し、ファクトリーが止まっています。ターミナルで afkctl service status を実行してください。";
+      return `更新に失敗し、ファクトリーが止まっています。ターミナルで ${COMMAND_NAME} service status を実行してください。`;
     case "unconfirmed":
-      return "更新の後、ファクトリーが動いているか確認できません。ターミナルで afkctl service status を実行してください。";
+      return `更新の後、ファクトリーが動いているか確認できません。ターミナルで ${COMMAND_NAME} service status を実行してください。`;
     default:
       return undefined;
   }
@@ -86,7 +87,7 @@ async function show(
  * サーバーが止まっていると、画面は何も伝えられない。裏で動く更新の最後の手段として、通知を出す。
  * 通知を出すのは、終わりの形(`left-stopped`、`unconfirmed`)を記録に書いた後である。
  * 終わりの形は、最初の1回だけが有効で、通知もその1回だけである。
- * 通知は、使ってよい通知のアプリ(`afkctl setup` が組み立てる)があれば、そのアプリで出す。AFK Factory のアイコンになる。
+ * 通知は、使ってよい通知のアプリ(`afktory setup` が組み立てる)があれば、そのアプリで出す。AFK Factory のアイコンになる。
  * アプリがないとき、使ってよい印がないとき、アプリを起こせないときは、`osascript` で出す。スクリプトエディタのアイコンになる。
  * 通知を出せなくても、更新の終わりの形、記録、終了コードは変わらない。出せなかったことだけを、`note` に伝える。
  * SIGKILL で消された更新は、終わりの形を書けないので、通知も出せない。

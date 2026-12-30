@@ -1,5 +1,5 @@
 /**
- * `afkctl wait` が、待ち終えずに返るときの終了コード。
+ * `afktory wait` が、待ち終えずに返るときの終了コード。
  *
  * `timeout` は、待つ上限に達した。`deleted` は、待っている間にタスクが消された。
  * `stalled` は、条件を満たすまで待つ指定(`--for`)で、待っても進まなくなったか、人の出番がある。確認待ちの PR では、人の出番だけでは返らない。
@@ -29,10 +29,10 @@ type ExitCode =
   | typeof UNREACHABLE_EXIT_CODE;
 
 /**
- * 利用者に見せて終える失敗。`afkctl` はこの例外を受けて、文と次の手を stderr に出し、終了コードを返す。
+ * 利用者に見せて終える失敗。CLI はこの例外を受けて、文と次の手を stderr に出し、終了コードを返す。
  *
  * 終了コード: 1 は実行時の失敗(見つからない、今はできない、入力の誤り)、2 は使い方の誤り。
- * 3 と 4 と 6 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。5 は、届かず何も変わっていない(`unreachable`)。
+ * 3 と 4 と 6 は、`afktory wait` だけが使う(`WAIT_EXIT_CODES`)。5 は、届かず何も変わっていない(`unreachable`)。
  */
 export class CliError extends Error {
   readonly exitCode: ExitCode;
@@ -52,7 +52,7 @@ export class CliError extends Error {
 }
 
 /**
- * 利用者に伝え終えた失敗。`afkctl` は、何も書かずに、終了コード 1 を返す。
+ * 利用者に伝え終えた失敗。CLI は、何も書かずに、終了コード 1 を返す。
  *
  * 複数のタスクを順に操作して、できなかったタスクをそれぞれ伝えた後に、終了コードだけを 1 にするために使う。
  */

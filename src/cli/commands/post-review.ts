@@ -11,6 +11,7 @@ import {
   REVIEW_POST_CONFLICT_TEXTS,
   REVIEW_POST_READ_FAILED_TEXT,
 } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(postReviewCommand, args.positionals);
@@ -28,8 +29,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         REVIEW_POST_CONFLICT_TEXTS[result.reason],
         result.reason === "head_moved"
-          ? `何も変えていません。やり直すには afkctl retry ${item.number} を実行してください。`
-          : `何も変えていません。afkctl show ${item.number} で今の状態を読んでください。`,
+          ? `何も変えていません。やり直すには ${COMMAND_NAME} retry ${item.number} を実行してください。`
+          : `何も変えていません。${COMMAND_NAME} show ${item.number} で今の状態を読んでください。`,
       );
     case "ok":
       printSuccess(
@@ -48,7 +49,7 @@ export const postReviewCommand: CommandSpec = {
   options: { run: RUN_OPTION },
   examples: [
     [
-      "afkctl post-review 16 --run 1",
+      `${COMMAND_NAME} post-review 16 --run 1`,
       "1回目のレビューを読んだので、GitHub に投稿するよう依頼する",
     ],
   ],

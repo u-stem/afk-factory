@@ -11,6 +11,7 @@ import { usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import { renderMetrics, renderMetricsSeries } from "@/cli/render/metrics";
 import type { MetricsSeries } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // `--by` に渡せる単位。API の `by` と同じ名前で、補完に出す。
 const BY_CHOICES: readonly Choice[] = [
@@ -89,13 +90,13 @@ export const metricsCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl metrics", "すべての期間の数字を見る"],
+    [`${COMMAND_NAME} metrics`, "すべての期間の数字を見る"],
     [
-      "afkctl metrics --since 2026-12-01 --until 2026-12-06",
+      `${COMMAND_NAME} metrics --since 2026-12-01 --until 2026-12-06`,
       "段階を追加する前後を、期間を分けて比べる",
     ],
     [
-      "afkctl metrics --since 2026-11-01 --by week",
+      `${COMMAND_NAME} metrics --since 2026-11-01 --by week`,
       "7日ごとの数字を並べて、推移を見る",
     ],
   ],

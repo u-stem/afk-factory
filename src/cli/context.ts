@@ -36,18 +36,18 @@ export type Io = {
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
   /** テキストを、利用者のエディタで編集してもらう。上限(バイト)を超える結果は、読み切らずに止める。 */
   readonly edit: (initial: string, maxBytes: number) => Promise<EditOutcome>;
-  /** `afkctl` の版を読む。 */
+  /** CLI の版を読む。 */
   readonly version: () => Promise<VersionInfo>;
   /** URL を、既定のブラウザで開く。 */
   readonly openUrl: (url: string) => Promise<OpenResult>;
-  /** `afkctl service` が使う、ファイルと `launchctl` などへのつなぎ目。 */
+  /** `afktory service` が使う、ファイルと `launchctl` などへのつなぎ目。 */
   readonly service: ServiceHost;
   /** HTTP を送る関数。 */
   readonly transport: Transport;
   readonly now: () => Date;
   /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
   readonly timeZone: string | undefined;
-  /** 待つ間の1行を描くための、時計とタイマー。`afkctl wait` は、待った長さを、この時計で測る。 */
+  /** 待つ間の1行を描くための、時計とタイマー。`afktory wait` は、待った長さを、この時計で測る。 */
   readonly clock: Clock;
   /** `ms` ミリ秒たつまで待つ。待つ間は、プロセスを終わらせない(`clock` のタイマーとは違う)。 */
   readonly sleep: (ms: number) => Promise<void>;
@@ -161,7 +161,7 @@ export function printDetail(context: Context, line: string): void {
 }
 
 /**
- * 次の手などの助言を、標準エラーに薄く書く。文の中の `afkctl …` のコマンドは、水色にする。
+ * 次の手などの助言を、標準エラーに薄く書く。文の中の `afktory …` のコマンドは、水色にする。
  *
  * 結果(足したタスク、一覧の表、タスクごとの成否)は標準出力、助言は標準エラーに分ける。`gh` と同じ決まりである。
  * 結果をパイプに渡しても、助言が混ざらない。

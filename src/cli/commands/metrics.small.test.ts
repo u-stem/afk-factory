@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { cli, json, metrics, metricsSeries } from "@/cli/fakes.test-support";
 
-describe("afkctl metrics", () => {
+describe("afktory metrics", () => {
   test("shows the numbers of the whole time", async () => {
     const result = await cli(["metrics"], {
       "GET /api/metrics": json(metrics()),
@@ -52,27 +52,27 @@ describe("afkctl metrics", () => {
     [
       "a date in the wrong shape",
       ["--since", "12/01"],
-      "afkctl: --since を読めません: 12/01",
+      "afktory: --since を読めません: 12/01",
     ],
     [
       "a date that is not in the calendar",
       ["--until", "2026-02-30"],
-      "afkctl: --until を読めません: 2026-02-30",
+      "afktory: --until を読めません: 2026-02-30",
     ],
     [
       "a month that does not exist",
       ["--since", "2026-13-01"],
-      "afkctl: --since を読めません: 2026-13-01",
+      "afktory: --since を読めません: 2026-13-01",
     ],
     [
       "a year with fewer than four digits",
       ["--since", "0026-12-01"],
-      "afkctl: --since を読めません: 0026-12-01",
+      "afktory: --since を読めません: 0026-12-01",
     ],
     [
       "a start after the end",
       ["--since", "2026-12-06", "--until", "2026-12-01"],
-      "afkctl: --since は --until より後にできません。",
+      "afktory: --since は --until より後にできません。",
     ],
   ])(
     "exits with 2 before asking the server for %s",
@@ -150,7 +150,7 @@ describe("afkctl metrics", () => {
   });
 });
 
-describe("afkctl metrics --by", () => {
+describe("afktory metrics --by", () => {
   const WEEKS = "GET /api/metrics/series?since=2026-12-01&by=week";
 
   test("shows a table with one row for each bucket", async () => {
@@ -199,16 +199,16 @@ describe("afkctl metrics --by", () => {
   });
 
   test.each([
-    ["no start", ["--by", "week"], "afkctl: --by には --since が必要です。"],
+    ["no start", ["--by", "week"], "afktory: --by には --since が必要です。"],
     [
       "a unit that is not offered",
       ["--since", "2026-12-01", "--by", "month"],
-      "afkctl: --by を読めません: month",
+      "afktory: --by を読めません: month",
     ],
     [
       "a start after the end",
       ["--since", "2026-12-06", "--until", "2026-12-01", "--by", "day"],
-      "afkctl: --since は --until より後にできません。",
+      "afktory: --since は --until より後にできません。",
     ],
   ])(
     "exits with 2 before asking the server for %s",
@@ -235,7 +235,7 @@ describe("afkctl metrics --by", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
       2,
       [
-        "afkctl: 区切りの数が上限を超えています。",
+        "afktory: 区切りの数が上限を超えています。",
         "  --since を新しい日にするか、--by week にして、期間を短くしてください。",
       ],
     ]);
@@ -254,7 +254,7 @@ describe("afkctl metrics --by", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --until を省いたときは、--since を今日より後にできません。",
+      "afktory: --until を省いたときは、--since を今日より後にできません。",
     ]);
   });
 

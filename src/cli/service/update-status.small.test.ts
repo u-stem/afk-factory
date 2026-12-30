@@ -11,7 +11,7 @@ import {
 } from "@/cli/service/service.test-support";
 import type { UpdateRecord } from "@/cli/service/update-record";
 
-// `afkctl service status` が伝える、更新の状態。更新の job と記録の、組み合わせごとに確かめる。
+// `afktory service status` が伝える、更新の状態。更新の job と記録の、組み合わせごとに確かめる。
 
 const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
 const JOB_LOG = `${HOME}/Library/Logs/afk-factory/update.log`;
@@ -282,7 +282,7 @@ describe("a service that is up again", () => {
     expect(await updateOf({ job: FINISHED })).toBeNull();
   });
 
-  test("still says that a job ended without a record when it ended with an error, as the afkctl does before it can write one", async () => {
+  test("still says that a job ended without a record when it ended with an error, as the CLI does before it can write one", async () => {
     expect(await updateOf({ job: { ...FINISHED, lastExit: "1" } })).toEqual({
       state: "no-record",
       exit: "1",

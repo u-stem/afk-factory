@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function stubMise(body: string) {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-mise-"));
+  const folder = await mkdtemp(join(tmpdir(), "afktory-mise-"));
   folders.push(folder);
   const record = join(folder, "args.txt");
   placeFakeCommand(

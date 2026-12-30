@@ -16,7 +16,7 @@ import {
   startBackgroundUpdate,
 } from "@/cli/service/update-background";
 
-// `afkctl update --background`。更新の job を登録して、すぐ返ること。
+// `afktory update --background`。更新の job を登録して、すぐ返ること。
 
 const LOGS = `${HOME}/Library/Logs/afk-factory`;
 const JOB_PLIST = `${LOGS}/update.plist`;
@@ -94,7 +94,7 @@ describe("registering the job", () => {
       "更新を、裏で始めました。",
       `  ログ: ${JOB_LOG}`,
       `  記録: ${REPORT}`,
-      "経過は afkctl service status で見られます。",
+      "経過は afktory service status で見られます。",
     ]);
   });
 
@@ -107,7 +107,7 @@ describe("registering the job", () => {
       programArguments: [
         CAFFEINATE,
         "-i",
-        `${ROOT}/bin/afkctl`,
+        `${ROOT}/bin/afktory`,
         "update",
         "--report",
         REPORT,
@@ -266,7 +266,7 @@ describe("a checkout with a strange path", () => {
 
   test("writes a plist that reads back as the same arguments", async () => {
     const run = launch(
-      { extraExecutables: [`${ODD_ROOT}/bin/afkctl`] },
+      { extraExecutables: [`${ODD_ROOT}/bin/afktory`] },
       {},
       {
         plist: installedPlist(
@@ -281,7 +281,7 @@ describe("a checkout with a strange path", () => {
       programArguments: [
         CAFFEINATE,
         "-i",
-        `${ODD_ROOT}/bin/afkctl`,
+        `${ODD_ROOT}/bin/afktory`,
         "update",
         "--report",
         "/Users/example/a & b/<data>/afk-factory/update.json",
@@ -362,7 +362,7 @@ describe("refusing before anything is written", () => {
     ]);
   });
 
-  test("refuses when the checkout of the service has no afkctl", async () => {
+  test("refuses when the checkout of the service has no CLI", async () => {
     const run = launch(
       { extraExecutables: [] },
       {},
@@ -372,7 +372,7 @@ describe("refusing before anything is written", () => {
     );
 
     expect((await refusalOf(run.result)).message).toBe(
-      "/Users/example/elsewhere/bin/afkctl を実行できません。",
+      "/Users/example/elsewhere/bin/afktory を実行できません。",
     );
   });
 
@@ -555,7 +555,7 @@ describe("two launches", () => {
     expect([
       (await refusalOf(run.result)).message,
       run.launchd.jobCalls,
-    ]).toEqual(["ほかの afkctl が、更新の job を登録しているところです。", []]);
+    ]).toEqual(["ほかの CLI が、更新の job を登録しているところです。", []]);
   });
 
   test("does not mind a lock of the service, which the update itself will take", async () => {

@@ -111,7 +111,7 @@ export type StatusStep = {
 /** 実行の費用(米ドル)と、動いていた時間(ミリ秒)。 */
 type RunCost = { readonly costUsd: number; readonly activeMs: number };
 
-/** `must` の指摘を、確かめた深さで分ける鍵。`unrecorded` は、深さの記録がない指摘である。並びは、画面と `afkctl metrics` が出す順である。 */
+/** `must` の指摘を、確かめた深さで分ける鍵。`unrecorded` は、深さの記録がない指摘である。並びは、画面と `afktory metrics` が出す順である。 */
 export const MUST_DEPTH_KEYS = [...FINDING_DEPTHS, "unrecorded"] as const;
 
 /** `must` の指摘を、確かめた深さで分ける鍵の1つ。 */
@@ -225,7 +225,7 @@ export function reviewOutcomeOf(
  *
  * 状態を言えないのは、人が取り下げた依頼、答えのない成功、上限に達して書けなかった返事、コミットのない `fix`、実行が消えた依頼、元のタスクが消えた「修正中」である(`judgeFindingFixOfOrigin`)。
  * 足すことで、結果の件数の合計が、渡した指摘の件数と必ず一致する。
- * 並びは、画面と `afkctl metrics` が出す順である。
+ * 並びは、画面と `afktory metrics` が出す順である。
  */
 export const FINDING_OUTCOMES = [
   "fixed",
@@ -575,7 +575,7 @@ type ChangeBreakdown = {
 };
 
 /**
- * PR を、PR を作った実行の、PR 前のレビューの結果で分けた区分。並びは、画面と `afkctl metrics` が出す順である。
+ * PR を、PR を作った実行の、PR 前のレビューの結果で分けた区分。並びは、画面と `afktory metrics` が出す順である。
  *
  * - `with_must`: レビューして、`must` の指摘が1件以上あった
  * - `without_must`: レビューして、`must` の指摘が1件もなかった

@@ -3,6 +3,7 @@ import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(markIssueSeenCommand, args.positionals);
@@ -44,7 +45,7 @@ export const markIssueSeenCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl mark-issue-seen 16",
+      `${COMMAND_NAME} mark-issue-seen 16`,
       "元の Issue の編集とコメントを GitHub で読んだので、知らせを消す",
     ],
   ],

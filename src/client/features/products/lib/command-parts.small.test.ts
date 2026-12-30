@@ -53,8 +53,8 @@ describe("commandParts", () => {
     expect(commandParts(char)).toEqual([{ kind: "code", text: code }]);
   });
 
-  // 見えない文字の一覧は、除く側(サーバーと `afkctl`)にもある。除かれる文字を、ここで見落とさない。
-  test("shows every character that the server or afkctl strips as invisible", () => {
+  // 見えない文字の一覧は、除く側(サーバーと CLI)にもある。除かれる文字を、ここで見落とさない。
+  test("shows every character that the server or the CLI strips as invisible", () => {
     const missed: string[] = [];
     for (let point = 0; point <= 0x10ffff; point += 1) {
       const char = String.fromCodePoint(point);

@@ -82,7 +82,7 @@ export type Attention =
       readonly reason: AwaitedDecision;
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -95,7 +95,7 @@ export type Attention =
       readonly kind: "input_needed";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -111,7 +111,7 @@ export type Attention =
       /** 新しい方の実行のタスク。 */
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -121,7 +121,7 @@ export type Attention =
       readonly failureKind: FailureKind;
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -130,7 +130,7 @@ export type Attention =
       readonly kind: "change_request_answered";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -139,7 +139,7 @@ export type Attention =
       readonly kind: "change_request_declined";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -152,7 +152,7 @@ export type Attention =
       readonly kind: "comment_intake_paused";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -164,7 +164,7 @@ export type Attention =
       readonly kind: "investigation_reported";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -176,7 +176,7 @@ export type Attention =
       readonly kind: "review_reported";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -188,19 +188,19 @@ export type Attention =
       readonly kind: "reply_held";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
       readonly key: string;
       /**
        * 確認待ちのタスクの PR が、既定のブランチと衝突している。このままではマージできない。
-       * 解くには、衝突の解消を頼む(画面か `afkctl resolve-conflict`)か、GitHub かローカルで衝突を解消して、PR のブランチに push する。
+       * 解くには、衝突の解消を頼む(画面か `afktory resolve-conflict`)か、GitHub かローカルで衝突を解消して、PR のブランチに push する。
        */
       readonly kind: "pull_request_conflicting";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
     }
   | {
@@ -234,7 +234,7 @@ export type Attention =
       readonly kind: "issue_changed";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
       /** 本文が編集されたか。文に書く。 */
       readonly bodyEdited: boolean;
@@ -253,7 +253,7 @@ export type Attention =
       readonly kind: "post_merge_problem";
       readonly workItemId: string;
       readonly title: string;
-      /** タスクの番号。画面と `afkctl` がタスクを指す番号で、`afkctl show` に渡せる。 */
+      /** タスクの番号。画面と CLI がタスクを指す番号で、`afktory show` に渡せる。 */
       readonly workItemNumber: number;
       /** 起きた問題。文に書く。 */
       readonly problem: PostMergeProblem;

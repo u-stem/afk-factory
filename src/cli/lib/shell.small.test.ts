@@ -4,8 +4,8 @@ import { shellWord } from "@/cli/lib/shell";
 
 describe("shellWord", () => {
   test("leaves a word of safe characters as it is", () => {
-    expect(shellWord("/Users/example/.local/bin/afkctl")).toBe(
-      "/Users/example/.local/bin/afkctl",
+    expect(shellWord("/Users/example/.local/bin/afktory")).toBe(
+      "/Users/example/.local/bin/afktory",
     );
   });
 

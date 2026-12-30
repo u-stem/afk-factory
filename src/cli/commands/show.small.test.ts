@@ -36,7 +36,7 @@ const ROUTES = {
   "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
 };
 
-describe("afkctl show", () => {
+describe("afktory show", () => {
   test("shows the item found by its number", async () => {
     const result = await cli(["show", "16"], ROUTES);
 
@@ -149,8 +149,8 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: AFK-99 のタスクは見つかりません。",
-        "  一覧は afkctl list（終わったタスクは afkctl list --done）で見られます。",
+        "afktory: AFK-99 のタスクは見つかりません。",
+        "  一覧は afktory list（終わったタスクは afktory list --done）で見られます。",
         "",
       ].join("\n"),
     ]);
@@ -162,15 +162,15 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       2,
       [
-        "afkctl: <タスク> を指定してください。",
-        "  使い方: afkctl show --help",
+        "afktory: <タスク> を指定してください。",
+        "  使い方: afktory show --help",
         "",
       ].join("\n"),
     ]);
   });
 });
 
-describe("afkctl show of an investigation", () => {
+describe("afktory show of an investigation", () => {
   const INVESTIGATION = summary({
     id: ITEM.id,
     number: 16,
@@ -485,7 +485,7 @@ describe("afkctl show of an investigation", () => {
       routesOf({ confirmRunId: "run-1" }, { report: REPORT }),
     );
 
-    expect(result.stdout).toContain("読んだら: afkctl confirm 16 --run 1");
+    expect(result.stdout).toContain("読んだら: afktory confirm 16 --run 1");
   });
 
   test("does not tell how to finish the item when it cannot be confirmed", async () => {
@@ -494,7 +494,7 @@ describe("afkctl show of an investigation", () => {
       routesOf({ status: "done" }, { report: REPORT }),
     );
 
-    expect(result.stdout).not.toContain("afkctl confirm");
+    expect(result.stdout).not.toContain("afktory confirm");
   });
 
   test("strips the control characters that the agent wrote", async () => {

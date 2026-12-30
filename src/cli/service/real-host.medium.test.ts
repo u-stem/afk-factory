@@ -48,7 +48,7 @@ function listening(): Promise<{ port: number; close: () => Promise<void> }> {
 async function setup(
   overrides: { platform?: string; uid?: number | undefined } = {},
 ) {
-  const home = await mkdtemp(join(tmpdir(), "afkctl-home-"));
+  const home = await mkdtemp(join(tmpdir(), "afktory-home-"));
   folders.push(home);
   const record = join(home, "calls.txt");
   const launchctl = join(home, "launchctl");
@@ -143,7 +143,7 @@ describe("createServiceHost", () => {
   });
 
   test("falls back to the launchctl of the system when no path is given", async () => {
-    const home = await mkdtemp(join(tmpdir(), "afkctl-home-"));
+    const home = await mkdtemp(join(tmpdir(), "afktory-home-"));
     folders.push(home);
     const host = createServiceHost({
       platform: "darwin",

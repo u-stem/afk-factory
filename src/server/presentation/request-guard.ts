@@ -5,7 +5,7 @@ import { isImageUpload } from "@/server/presentation/body-limit";
 
 // ポートは比べない。`bun preview` と e2e が空いているポートでサーバーを起動するため。
 // `localhost` は受けない。`::1` にも解決されうるので、そちらで待ち受けるほかのものが、画面と同じオリジンになれる。
-// `localhost` で開いた画面は `127.0.0.1` へ移り、`afkctl` は置き換えてから送る。
+// `localhost` で開いた画面は `127.0.0.1` へ移り、CLI は置き換えてから送る。
 const LOOPBACK_HOST = /^127\.0\.0\.1(?::\d+)?$/;
 
 const PORT = /:\d+$/;

@@ -1,6 +1,6 @@
 # 入口の揃え方
 
-この文書が、画面、CLI（`afkctl`）、MCP の入口の間で、どの操作を出すかを決める基準と、入口の作り方の SSOT である。
+この文書が、画面、CLI（`afktory`）、MCP の入口の間で、どの操作を出すかを決める基準と、入口の作り方の SSOT である。
 
 - 3つの入口は、同じ API の操作の上にある
   - ルートは、`src/server/presentation/routes/` にある
@@ -9,18 +9,18 @@
   - MCP の入口は、API と同じユースケースを呼ぶ
 - API の操作でない CLI のコマンドは、分類表に行を持たない
   - 例は、次のコマンドである
-    - `afkctl service`、`afkctl setup`、`afkctl update`
-    - `afkctl version`、`afkctl completion`
+    - `afktory service`、`afktory setup`、`afktory update`
+    - `afktory version`、`afktory completion`
   - コマンドの一覧は、[cli.md](../reference/cli.md) の「コマンド」の表が持つ
     - 足し忘れは、`src/entry-parity.medium.test.ts` が見つける
-  - `afkctl service` は、この Mac のサービス（launchd）を操作する、ローカルのコマンドである
+  - `afktory service` は、この Mac のサービス（launchd）を操作する、ローカルのコマンドである
     - サーバーの API は、止める前の確かめに、`GET /api/factory` を読むだけである
     - MCP の入口には、出さない
       - 利用者の Mac の launchd を、エージェントに操作させないため
       - 止める操作は、実行を一時停止にする
-  - `afkctl update` は、この Mac のサービスを、最新のリリースに更新する、ローカルのコマンドである
+  - `afktory update` は、この Mac のサービスを、最新のリリースに更新する、ローカルのコマンドである
     - 更新は、`git` と `gh` と `mise` を、この Mac で動かして行う
-    - `afkctl update --check --json` は、サーバーが新しい版を見張るために動かす
+    - `afktory update --check --json` は、サーバーが新しい版を見張るために動かす
       - 結果を JSON の1行で出し、サーバーの API は呼ばない
     - サーバーの API は、次の2つのために呼ぶ
       - 止める前の確かめに、`GET /api/factory` を読む
@@ -28,10 +28,10 @@
       - 呼ぶのは、サービスのポートへ直にである
       - `AfkApi`（`src/cli/client.ts`）は通らない
       - 分類表の CLI の列は、`true` にせず、理由を書く
-    - サービスの操作は、`afkctl service` と同じ処理を通す
+    - サービスの操作は、`afktory service` と同じ処理を通す
     - MCP の入口には、出さない
       - 利用者の Mac のサービスとチェックアウトを、エージェントに更新させないため
-  - `afkctl setup` は、この Mac の PATH とサービスを整える、ローカルのコマンドである
+  - `afktory setup` は、この Mac の PATH とサービスを整える、ローカルのコマンドである
     - サーバーの API は、次の2つのために読むだけである
       - 画面の URL を出すために、`GET /api/factory` を読む
       - デバイスの準備がどこまで進んだかを知るために、`GET /api/phones` を読む
@@ -41,10 +41,10 @@
       - 管理者の権限で動かすものを、サーバーの答えから作らないため
       - コマンドは、`src/cli/setup/phone-commands.ts` の表から組み立てる
       - サーバーの表との食い違いは、`phone-commands-server-parity.small.test.ts` が見つける
-    - サービスの操作は、`afkctl service install` と同じ処理を通す
+    - サービスの操作は、`afktory service install` と同じ処理を通す
     - MCP の入口には、出さない
       - PATH にリンクを置くことと、サービスを入れることは、エージェントに任せないため
-- `afkctl wait` は、API の読む操作を、間隔を空けて呼ぶだけのコマンドである
+- `afktory wait` は、API の読む操作を、間隔を空けて呼ぶだけのコマンドである
   - 読むのは、タスクの詳細と実行の記録と、`GET /api/factory` である
     - どのルートも、分類表に行がある
   - タスクを省くと、`GET /api/factory` だけを読む
@@ -87,14 +87,14 @@
   - 合う理由がなければ、`REASONS` に足す
 - 表が決めるのは、操作の単位の有無である
   - 応答の中の項目の違いは、決めない
-    - 例は、`afkctl show --json` が返す項目と、MCP の入口が返さない項目である
+    - 例は、`afktory show --json` が返す項目と、MCP の入口が返さない項目である
     - サーバーの版（`version`）は、新しいルートを足さず、`GET /api/factory` に持たせた
       - MCP の入口の `get_factory_status` も、同じ形で返す
       - 読むだけの事実で、操作ではないため
       - 決め方は、[release.md](./release.md) の「サーバーが版を知る」にある
     - 新しいリリースがあるかの状態（`update`）も、`GET /api/factory` に持たせた
       - 画面の設定の「バージョン」の行だけが読み、MCP の入口の `get_factory_status` は返さない
-      - 更新は、利用者の Mac で `afkctl update` が行う操作で、MCP の入口には出さないため
+      - 更新は、利用者の Mac で `afktory update` が行う操作で、MCP の入口には出さないため
       - 決め方は、[release.md](./release.md) の「新しい版の見張り」にある
   - 入力の既定と形の違いも、決めない
     - 例は、`kind` を省いたときの扱いである
@@ -278,7 +278,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - どちらも、何も書かず、タスクも作らない
   - 返さないものは、[mcp.md](../reference/mcp.md) の「返さないもの」にある
 - 足す前の確かめ（`POST /api/work-items/readiness`）も、これに当たる
-  - `afkctl check` と、MCP の入口の `check_work_item` である
+  - `afktory check` と、MCP の入口の `check_work_item` である
   - 画面は使わないので、デバイスの入口には出さない
   - 何も足さず、何も変えない
     - ただし、ファクトリーのエージェントを起こし、利用の枠と金額を使う
@@ -293,7 +293,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 1時間に10回までで、超えたら `too_many_checks` の失敗を返す
     - CLI には掛けない
 - 設定の履歴の読み取り（`GET /api/setting-changes`）は、CLI にだけ出す
-  - `afkctl history` である
+  - `afktory history` である
   - 何も書かず、タスクも作らない
   - MCP の入口には、出さない
     - 履歴は、MCP の入口が入力にも結果にも出さない設定の値を含むため
@@ -301,17 +301,17 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 画面には、置かない
   - 履歴の残し方は、[database.md](./database.md) の「setting_changes」にある
 - マージの後に残った元の Issue の一覧は、画面と CLI に出す
-  - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afkctl leftover-issues` である
+  - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afktory leftover-issues` である
   - 画面は、一覧の要対応の末尾に使う（[list.md](../ui/list.md) の「区切り」）
     - プロダクトのページで絞るために、応答はタスクのプロダクト（`productId`）を持つ
-  - タスクごとの知らせは、詳細の `issueLeftover` で、詳細の「状況」のタブと `afkctl show` が出す
-    - `afkctl show` は、閉じるか残すかを選ぶコマンドも添える
+  - タスクごとの知らせは、詳細の `issueLeftover` で、詳細の「状況」のタブと `afktory show` が出す
+    - `afktory show` は、閉じるか残すかを選ぶコマンドも添える
   - 何も書かず、タスクも作らない
   - MCP の入口には、一覧も `issueLeftover` も出さない
     - 入れなかった部分の文は、エージェントが書いた文で、別のエージェントに渡さないため
   - 端末でない出力では、CLI も、部分と理由の文を外す
 - 監査の提案の読み取り（`GET /api/audit-proposals`）は、画面と CLI に出す
-  - 画面は、サイドバーの「提案」（`/proposals`）で、CLI は `afkctl audits` である
+  - 画面は、サイドバーの「提案」（`/proposals`）で、CLI は `afktory audits` である
   - 画面は、期間を指定せずに読む
   - 統計の「品質」のタブは、期間を指定して、監査の数だけを使う
   - 案は、ファクトリーの状態（`GET /api/factory`）と、要対応の数には、入れない
@@ -329,7 +329,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 - 提案1つの読み取り（`GET /api/audit-proposals/:number`）は、画面にだけ出す
   - 案の事実に、案を挙げた指摘の文を添えて返す
   - CLI には、出さない
-    - 案を挙げた監査は `afkctl audits <番号>` で、指摘の文は `afkctl show` で読めるため
+    - 案を挙げた監査は `afktory audits <番号>` で、指摘の文は `afktory show` で読めるため
   - MCP の入口には、出さない
     - 指摘の文は、監査のエージェントが書いた文で、別のエージェントに渡さないため
   - 何も書かず、タスクも作らない
@@ -342,7 +342,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 応答は、監査の提案の扱いを選ぶ操作と同じ形である
   - CLI には、出さない
     - 根拠を画面で読んでから、決めるためである
-    - 不具合の文は、`afkctl show` で監査の報告としても読める
+    - 不具合の文は、`afktory show` で監査の報告としても読める
   - MCP の入口には、出さない
     - 不具合の文は、監査のエージェントが書いた文で、別のエージェントに渡さないため
     - 渡すと、エージェントが、人が頼まないタスクを、自分で作らせられる
@@ -351,19 +351,19 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 足すダイアログの初めの入力を、サーバーが作る
   - CLI には、出さない
     - 案から足す入口が、CLI にないため
-    - `afkctl add` は、案に結ばない
+    - `afktory add` は、案に結ばない
   - MCP の入口には、出さない
     - 下書きは、監査のエージェントが書いた指摘の文を含み、別のエージェントに渡さないため
   - 何も書かず、タスクも作らない
     - 足すのは、`POST /api/work-items` である
   - 足すときの案の番号（`auditProposal`）は、HTTP の API の本文が受ける
     - 送るのは、画面だけである
-    - `afkctl add` は、送らない
+    - `afktory add` は、送らない
     - MCP の入口の `add_work_item` は、入力に持たない
     - MCP の入口の追加のユースケースは、案の番号を渡されても、`locked` で断る
     - ファクトリーの状態（`GET /api/factory`）と、タスクの詳細には、結びを入れない
 - ラベルを付けた Issue と PR を今すぐ読む操作（`POST /api/github-intake`）も、これに当たる
-  - `afkctl intake` と、MCP の入口の `read_github_now` である
+  - `afktory intake` と、MCP の入口の `read_github_now` である
   - 監督のセッションが、ラベルを付けた直後に、タスクにするために使う
   - 間隔ごとに読むのと同じ見張りに、すぐの回を頼むだけである
     - 設定が切れている種類は、読まない
@@ -381,12 +381,12 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 止めている間は、人が頼んだ作業も始まらない
     - 進行中の実行は、止めない
     - 決まりは、[limits.md](../factory/limits.md) の「更新の準備の止め」にある
-  - CLI は、`afkctl update` だけが呼ぶ
+  - CLI は、`afktory update` だけが呼ぶ
     - サービスのポートへ直に呼ぶので、`AfkApi` には、メソッドがない
     - そのため、分類表の CLI の列は、`true` ではなく、理由である
   - MCP の入口には、出さない
     - 更新する側の操作であって、エージェントに頼む状態の操作ではないため
-    - 更新は、サーバーを動かす Mac の操作で、`afkctl service` と同じ側にある
+    - 更新は、サーバーを動かす Mac の操作で、`afktory service` と同じ側にある
     - MCP の入口は、エージェントが使うために決めた操作だけを渡す
     - 出さないことは、使えなくする仕組みではない
       - 同じ Mac のシェルを持つエージェントは、ループバックの API を直に呼べる
@@ -406,13 +406,13 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 始めた後の取り消しは、409 を返す
     - 決まりは、[release.md](./release.md) の「画面から始める更新」にある
   - CLI にも MCP の入口にも、出さない
-    - 端末では、`afkctl update` が同じ更新をする
-    - MCP の入口に出さない理由は、`afkctl update` と同じである
+    - 端末では、`afktory update` が同じ更新をする
+    - MCP の入口に出さない理由は、`afktory update` と同じである
     - 出さないことは、守りではない
       - 守りは、すべての操作が通る要求の確かめ（ホスト、オリジン、本文の型、アクセスキー）である
   - 進み具合は、ファクトリーの状態（`GET /api/factory`）の `update` にある
     - MCP の入口には、返さない
-  - サーバーは、`afkctl update --background` を、自分のチェックアウトの `afkctl` で動かす
+  - サーバーは、`afktory update --background` を、自分のチェックアウトの CLI で動かす
     - 動かす条件は、新しい版の見張りと同じである（[release.md](./release.md)）
 
 - 離席の操作は、画面だけに残す
@@ -426,7 +426,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 自動進行を入れることは、MCP の入口には渡していない（止めることだけを渡している）
     - 要約は、タスクのタイトルを持つ
       - タイトルは、ほかの人やエージェントが書いた文である
-    - 端末では、`afkctl auto on` と `afkctl auto off` が、入切をする
+    - 端末では、`afktory auto on` と `afktory auto off` が、入切をする
     - 出さないことは、守りではない
       - 守りは、すべての操作が通る要求の確かめ（ホスト、オリジン、本文の型、アクセスキー）である
   - 状態は、ファクトリーの状態（`GET /api/factory`）の `away` と `hasLastAway` にある
@@ -436,7 +436,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 - アシスタントへの質問（`POST /api/assistant/questions`）は、画面だけに残す
   - 画面を離れずに、状況と使い方を聞くためのものである
   - CLI には、出さない
-    - 端末には、`afkctl status` と `afkctl show` があるため
+    - 端末には、`afktory status` と `afktory show` があるため
   - MCP の入口には、出さない
     - 相手は、状況と文書を自分で読めるエージェントであるため
   - 質問ごとにエージェントを起こし、利用の枠と金額を使う
@@ -454,7 +454,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - CLI にも MCP の入口にも、出さない
     - 2つとも、この Mac の絶対パスか、その下の大きさを返す
     - MCP の入口は、絶対パスを、ほかのエージェントに渡さない
-    - 端末では、`afkctl service status` が、使っている場所を出す
+    - 端末では、`afktory service status` が、使っている場所を出す
     - 出さないことは、守りではない
       - 守りは、すべての操作が通る要求の確かめ（ホスト、オリジン、本文の型、アクセスキー）である
   - ファクトリーの状態（`GET /api/factory`）には、足さない
@@ -471,7 +471,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 設定の「effort」の行に添える値で、エージェントの設定のページだけが読む
   - CLI には、出さない
     - 端末には、effort の設定を変える操作がないため
-    - 実行ごとの値は、`afkctl show` が出す
+    - 実行ごとの値は、`afktory show` が出す
   - MCP の入口には、出さない
     - MCP の入口は、実際に使われた effort を返さないため
   - ファクトリーの状態（`GET /api/factory`）には、足さない
@@ -483,7 +483,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 設定の「工程ごとの上限」に添える値で、エージェントの設定のページだけが読む
   - CLI には、出さない
     - 端末には、上限を変える操作がないため
-    - 実行ごとの費用と止まった理由は、`afkctl show` が出す
+    - 実行ごとの費用と止まった理由は、`afktory show` が出す
   - MCP の入口には、出さない
     - MCP の入口は、金額と時間の上限を返さないため
   - 返すのは、集計した数だけである
@@ -602,7 +602,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - ⌘K（コマンドパレット）にも、置かない
   - 注文は、人が書いた文である
     - API の実行の記録には、注文（`requirementsRedo` と `designRedo`）を返す
-    - `afkctl show` は、端末の外でも出す（入力待ちの補足と同じ）
+    - `afktory show` は、端末の外でも出す（入力待ちの補足と同じ）
     - MCP の入口は、返さない
 - マージした PR の監査の設定
   - 設定の項目は `mergedAudit` である
@@ -630,8 +630,8 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - MCP の入口の入力にも、結果にも出さない
   - 更新の間に空ける時間（`autoUpdateIntervalHours`）も、同じ扱いにする
     - 渡すと、エージェントが、更新の時を、黙って早めたり遅らせたりできる
-    - `afkctl` にも、変える操作を足さない
-      - 前と後の値は、設定の履歴（`afkctl history`）で読める
+    - CLI にも、変える操作を足さない
+      - 前と後の値は、設定の履歴（`afktory history`）で読める
 - コミットの署名の設定
   - 設定の項目は `commitSignature` である
   - ファクトリーが関わったコミットの末尾に付ける文である
@@ -645,7 +645,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 既定の値（`defaultCommitSignature`）も出さない
       - 画面で、既定に戻すときにだけ使う値だからである
   - CLI にも、専用の操作を足さない
-    - 前と後の値は、設定の履歴（`afkctl history`）で読める
+    - 前と後の値は、設定の履歴（`afktory history`）で読める
 - プロダクトとリポジトリの管理
   - GitHub の権限と、どのリポジトリを動かすかを決める操作だからである
   - 拡張リポジトリを新しく作る操作も、ここに入る
@@ -682,7 +682,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 画像の一覧と、取り込めなかった枚数も、`get_work_item` は返さない
   - CLI にも出さない
     - 端末では、画像を見せられないため
-    - `afkctl show --json` は、中身を除いた一覧と、取り込めなかった枚数を出す
+    - `afktory show --json` は、中身を除いた一覧と、取り込めなかった枚数を出す
   - 返す中身の型は、保存した形式から決め、`nosniff` と `no-store` を付ける
     - ブラウザが、中身を別の型として扱わず、写しも残さないようにするため
   - ごみ箱のタスクの画像は、404 にする
@@ -698,7 +698,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 録ったコミット、録れたか、録れなかった理由も、画面にだけ出す
     - 録画と一緒に読むものであるため
     - 実行の一覧の API は、`recording` に入れて返す
-    - `afkctl show` は `--json` でも外し、MCP の入口の `get_work_item` も返さない
+    - `afktory show` は `--json` でも外し、MCP の入口の `get_work_item` も返さない
 - 設計に添えた、画面のモックアップ
   - 経路は `GET /api/work-items/<ID>/runs/<実行の ID>/mockup` である
   - エージェントが書いた HTML で、画面の隔離した枠の中だけで描く
@@ -708,7 +708,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 別のエージェントに、エージェントが書いた文を渡すことになるため
   - CLI にも出さない
     - 端末では、描けないため
-    - 見本があるかと、ない理由は、`afkctl show` が1行で出す
+    - 見本があるかと、ない理由は、`afktory show` が1行で出す
 - 画面の中のためだけの操作
   - 例: 追加のダイアログが種別を絞るための、リポジトリごとの読み取り（`GET /repository-setups`）
     - 録画の欄を出すかも、この読み取りで決める
@@ -716,7 +716,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 - サインインの2つの経路（`POST /api/sign-in/open` と `POST /api/sign-in/key`）
   - まだ鍵を持たない画面のためのもので、鍵を持つ CLI と MCP のクライアントには要らない
 - サインインの番号を作る経路（`POST /api/sign-in/codes`）は、CLI にだけ出す
-  - `afkctl open` が、サインインした画面を開くために呼ぶ
+  - `afktory open` が、サインインした画面を開くために呼ぶ
   - MCP の入口には、出さない
     - エージェントに、サインインした画面を開かせる理由がないため
 
@@ -762,7 +762,7 @@ MCP の入口には、さらに次の操作を渡さない。
     - 送っても無視し、パターンを選ばずに足したタスクとして扱う
     - 変更で `pattern` だけを送ると、変える欄がないので断る
   - 人の選びを外して、ファクトリーに選び直させる入力（`returnPatternToFactory`）も、同じ分類である
-    - 画面と CLI の変更（`afkctl edit --no-pattern`）は、受ける
+    - 画面と CLI の変更（`afktory edit --no-pattern`）は、受ける
     - MCP の入口は、変更の入力に持たない
       - 送っても、無視する
       - 変更でこれだけを送ると、変える欄がないので断る
@@ -934,20 +934,20 @@ CLI は、利用者が端末で打つ入口であり、画面と同じ立場に�
 MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口である。
 
 - 修正依頼を出す操作と取り下げる操作は、CLI に出す
-  - `afkctl request-changes` と `afkctl withdraw-change-request` である
+  - `afktory request-changes` と `afktory withdraw-change-request` である
   - 画面と同じ立場の入口なので、人の手として数えてよいため
 - 衝突の解消を頼む操作も、CLI に出す
-  - `afkctl resolve-conflict` である
+  - `afktory resolve-conflict` である
   - 画面と同じ立場の入口なので、人の手として数えてよいため
 - PR を閉じてやり直す操作も、CLI に出す
-  - `afkctl close-and-retry` である
+  - `afktory close-and-retry` である
   - 画面と同じ立場の入口なので、人が選んだ操作として扱ってよいため
 - PR を閉じて中止にする操作も、CLI に出す
-  - `afkctl close-and-cancel` である
+  - `afktory close-and-cancel` である
   - 分類は、PR を閉じてやり直す操作と同じである
   - 閉じた理由と、人が確かめた PR の番号を、必ず渡す
 - 監査の提案の扱いを選ぶ操作も、CLI に出す
-  - `afkctl audits accept`、`afkctl audits dismiss`、`afkctl audits reopen` である
+  - `afktory audits accept`、`afktory audits dismiss`、`afktory audits reopen` である
   - 画面と同じ立場の入口なので、人が選んだ操作として扱ってよいため
   - 本文の `source` は、`cli` だけを受ける
     - 省くと、画面（`ui`）である
@@ -957,7 +957,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - 作ったときは、`workItem`（`id` と `number`）を持つ 200 である
     - 作るタスクが決まりに合わなければ、扱いを変えずに、400 で断る
 - 入力待ちのタスクを続ける操作も、CLI に出す
-  - `afkctl continue` である
+  - `afktory continue` である
   - 画面と同じ立場の入口なので、人が補足を書いて選んだ操作として扱ってよいため
   - 補足は、本文の `note` で渡す
     - `note` は必須の文字列で、省けない
@@ -971,7 +971,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - CLI は、詳細の `inputRequest` から読んで送る
     - 渡した ID が、今の開いた止まりと違えば、サーバーが断る
 - 入力待ちのタスクを、変更不要で完了にする操作も、CLI に出す
-  - `afkctl complete-no-change` である
+  - `afktory complete-no-change` である
   - 画面と同じ立場の入口なので、人が止まりを読んで選んだ操作として扱ってよいため
   - 画面が見せた止まりの ID（`inputRequestId`）を、必ず渡す
     - CLI は、詳細の `inputRequest` から読んで送る
@@ -987,16 +987,16 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
   - 作業のフォルダが手つかずかは、サーバーが git の今の状態で決める
     - 画面の `inputRequest.completable` は、止まったときの写しから決めた、ボタンを出すかの目安である
 - 調査とレビューの結果を完了にする操作も、CLI に出す
-  - `afkctl confirm` である
+  - `afktory confirm` である
   - 画面と同じ立場の入口なので、人が結果を読んで選んだ操作として扱ってよいため
   - 人が読んだ結果の実行の回を、`--run` で必ず渡す
     - 画面が、見せた実行の ID を送るのと同じ働きである
     - 渡した回が、最新の実行と違えば、サーバーが断る
   - マージのコミットの CI が失敗したか、終わらないタスクにも、同じコマンドを使う
     - 回は、PR を作った実行の回である
-    - コマンドは、`afkctl show` の「マージ後」の行の下に出る
+    - コマンドは、`afktory show` の「マージ後」の行の下に出る
 - 投稿していないレビューを、あとから投稿する操作も、CLI に出す
-  - `afkctl post-review` である
+  - `afktory post-review` である
   - 画面と同じ立場の入口なので、人が結果を読んで選んだ操作として扱ってよいため
   - 人が読んだ結果の実行の回を、`--run` で必ず渡す
     - 画面が、見せた実行の ID を送るのと同じ働きである
@@ -1004,7 +1004,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
   - 書くのは、サーバーの見張りである
     - CLI は、頼みを受け付けたことだけを伝える
 - 省いた再レビューを頼む操作も、CLI に出す
-  - `afkctl request-rereview` である
+  - `afktory request-rereview` である
   - 画面と同じ立場の入口なので、人が選んだ操作として扱ってよいため
   - タスクは、完了したタスクである
     - 番号か ID の頭で指す
@@ -1014,16 +1014,16 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - 古い画面から頼んでも、PR の今のレビューでなければ、サーバーが断る
   - 成功は、本文のない 204 である
 - マージした PR の監査を頼む操作も、CLI に出す
-  - `afkctl request-audit` である
+  - `afktory request-audit` である
   - 画面と同じ立場の入口なので、人が選んだ操作として扱ってよいため
   - タスクは、完了したタスクである
     - 番号か ID の頭で指す
     - 補完は、完了したタスクを出す（`done-item`）
   - 成功は、足した監査のタスクを 201 で返す（`id` と `number`）
     - 成功の文は、足した監査の番号を言う
-  - 足した後は、`afkctl show` の「監査」の行に、番号と状態が出る
+  - 足した後は、`afktory show` の「監査」の行に、番号と状態が出る
 - 元の Issue の変更の知らせを、確認済みにする操作も、CLI に出す
-  - `afkctl mark-issue-seen` である
+  - `afktory mark-issue-seen` である
   - 画面と同じ立場の入口なので、人が元の Issue を読んで選んだ操作として扱ってよいため
   - 見た変化のいちばん新しい時刻（`latestAt`）を、必ず渡す
     - 画面は、詳細の `issue.changes.latestAt` を送る
@@ -1034,7 +1034,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
   - 経路は `POST /api/work-items/:id/leftover-issue` である
     - 本文の `action` は、`close` か `keep` である
   - 画面は、詳細の「状況」のタブの知らせの「閉じる」と「残す」である
-  - CLI で閉じるのは `afkctl close-issue` で、残すのは `afkctl keep-issue` である
+  - CLI で閉じるのは `afktory close-issue` で、残すのは `afktory keep-issue` である
   - 人が入れなかった部分を読んで選んだ操作として扱ってよいため
   - 閉じる方の成功は、頼みを受けたことだけを表す
     - GitHub で閉じるのは、見張りの回である
@@ -1043,8 +1043,8 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - 閉じる操作は、人の GitHub のアカウントで Issue を閉じるため
     - 残す操作は、人に読ませるための知らせを消すため
   - 流れは、[pipeline.md](../factory/pipeline.md) の「マージの後に残った元の Issue」にある
-- シェルを使えるエージェントは、ここに挙げた操作も `afkctl` で打てる
-  - 打てることは、[safety.md](../reference/safety.md) の「`afkctl` をエージェントに使わせるとき」にある
+- シェルを使えるエージェントは、ここに挙げた操作も CLI で打てる
+  - 打てることは、[safety.md](../reference/safety.md) の「CLI をエージェントに使わせるとき」にある
 - 渡さない理由は、この文書の「出す基準」にだけ書く
 - 利用者に向けた、各入口が持たない操作の一覧は、[mcp.md](../reference/mcp.md) の「渡していない操作」と、[cli.md](../reference/cli.md) の「できないこと」にある
   - 一覧には操作だけを書き、理由は書かずに、この文書へリンクする
@@ -1498,7 +1498,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - `AfkApi`（`src/cli/client.ts`）が送る要求と、表が CLI に出すと決めたルートが、過不足なく同じであること
   - 要求は、本物の `createClient` を、要求を記録する偽の HTTP で動かして導く
   - `AfkApi` にメソッドを足すと、テストの `CALLS` に足すまで、型の検査が失敗する
-- 利用者向けの文書の表が、MCP の入口のツールと `afkctl` のコマンドと、過不足なく同じであること
+- 利用者向けの文書の表が、MCP の入口のツールと CLI のコマンドと、過不足なく同じであること
   - 表は、[mcp.md](../reference/mcp.md) の「ツール」と、[cli.md](../reference/cli.md) の「コマンド」である
 - [mcp.md](../reference/mcp.md) の各ツールが、合図に合う見出しの表にあること
   - 合図は、`tools/list` が返す `annotations` である

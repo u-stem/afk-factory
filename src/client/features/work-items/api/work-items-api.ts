@@ -57,7 +57,7 @@ import type {
 import { byDocument, type GateDocument } from "@/shared/gate-document-text";
 import { noBody, tolerant, unexpectedStatus } from "@/shared/response-reading";
 
-// 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
+// 応答の型は、CLI と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
 export type {
   ApiFieldError,
   CloseReason,
@@ -91,7 +91,7 @@ const workItems = createApiClient<AppType>().api["work-items"];
 const repositorySetups = createApiClient<AppType>().api["repository-setups"];
 
 // 状態ごとの読み方のうち、操作をまたいで同じものの名前。`settle` の表の中で使う。
-// 画面の結果の `reason` は、失敗の種類である。`afkctl` の結果とは、言葉が違う。
+// 画面の結果の `reason` は、失敗の種類である。CLI の結果とは、言葉が違う。
 const DONE = noBody({ ok: true } as const);
 const NOT_FOUND = noBody({ ok: false, reason: "not_found" } as const);
 const CONFLICT = noBody({ ok: false, reason: "conflict" } as const);

@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { formerWordsIn, formerWordsInMarkdown } from "./screen-words";
 
-// 画面、`afkctl`、GitHub に出す文と、アプリの「ドキュメント」のページに、前の言い方が残っていないことを確かめる。
+// 画面、CLI、GitHub に出す文と、アプリの「ドキュメント」のページに、前の言い方が残っていないことを確かめる。
 // 言い方の表は screen-words.ts に、言葉の選び方は docs/development/writing.md の「画面の文言」にある。
 // 検査の決まりと限界は docs/development/testing.md の「画面の文の言葉」にある。
 
@@ -13,7 +13,7 @@ const REPO_ROOT = join(import.meta.dir, "..", "..");
 const HOW_TO_FIX =
   "Write the word after the arrow. The words are in tools/doc-check/screen-words.ts, and the basis is in docs/development/writing.md (画面の文言). A name of the glossary or another meaning goes to TEXT_ALLOWLIST with a reason.";
 
-// 文を出す所。画面、`afkctl`、GitHub に書く文は、どれも `src/` にある。
+// 文を出す所。画面、CLI、GitHub に書く文は、どれも `src/` にある。
 const SOURCES = "src/**/*.{ts,tsx}";
 
 // アプリの「ドキュメント」に出すページ。
@@ -109,7 +109,7 @@ const isAllowed = (use: { readonly file: string; readonly text: string }) =>
     ({ file, text }) => file === use.file && text === use.text,
   );
 
-describe("the texts of the screen, of afkctl and of GitHub", () => {
+describe("the texts of the screen, of the CLI and of GitHub", () => {
   test("do not use the former words", () => {
     expect(
       uses.filter((use) => !isAllowed(use)).map(report),

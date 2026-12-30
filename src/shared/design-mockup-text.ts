@@ -4,7 +4,7 @@ import { limitPlaceText } from "@/shared/limit-place-text";
 /** 画面のモックアップを作った結果。API の実行の `design.mockup` である。 */
 export type MockupView = NonNullable<DesignView["mockup"]>;
 
-/** 見本の名前。画面の見出しと、`afkctl show` の行と、枠の読み上げの名前が使う。 */
+/** 見本の名前。画面の見出しと、`afktory show` の行と、枠の読み上げの名前が使う。 */
 export const MOCKUP_LABEL = "画面のモックアップ";
 
 /** 見本の上に添える文。見本は、描いて確かめたものではないので、実物と違いうることを、承認の前に伝える。 */
@@ -43,7 +43,7 @@ export function missingMockupText(
 }
 
 /**
- * `afkctl show` に出す1行。見本そのものは、端末では描けないので、画面で見るよう伝える。
+ * `afktory show` に出す1行。見本そのものは、端末では描けないので、画面で見るよう伝える。
  *
  * @param mockup 見本を作った結果。
  * @param showText エージェントが書いた文を出してよいか。端末の外では偽で、画面がない変更の理由を「なし」にする。

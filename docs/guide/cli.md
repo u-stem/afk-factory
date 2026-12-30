@@ -4,12 +4,12 @@
 
 ## インストールする
 
-`./setup` でセットアップを済ませていれば、`afkctl` はすでに入っています。
+`./setup` でセットアップを済ませていれば、`afktory` コマンドはすでに入っています。
 
 1. 入っているかを確認します
 
    ```bash
-   afkctl version
+   afktory version
    ```
 
 2. 見つからないときは、afktory のフォルダで、もう一度セットアップします
@@ -23,16 +23,16 @@
    - 足りないものがあれば、次にすることが出ます
 
    ```bash
-   afkctl setup --check
+   afktory setup --check
    ```
 
-`afkctl` は、動いているサーバーに接続します。
+CLI は、動いているサーバーに接続します。
 アクセスキーは自分で読むので、入力することはありません。
 
 接続できないときは、サーバーを起動します。
 
 ```bash
-afkctl service start
+afktory service start
 ```
 
 サービスとしてインストールしていないときは、afktory のフォルダで `bun start` を実行します。
@@ -40,7 +40,7 @@ afkctl service start
 ## タスクを追加する
 
 ```bash
-afkctl add ログインのエラーを直す --kind bug --product ストア
+afktory add ログインのエラーを直す --kind bug --product ストア
 ```
 
 - `--kind` には、機能、不具合、改善、初期設定、調査のどれかを書きます
@@ -51,20 +51,20 @@ afkctl add ログインのエラーを直す --kind bug --product ストア
 - 長い説明は、ファイルから読めます
 
 ```bash
-afkctl add 仕様を実装する --description-file spec.md
+afktory add 仕様を実装する --description-file spec.md
 ```
 
 追加する前に、説明が足りているかも確認できます。
 確認するたびに、Claude の利用の枠を使います。
 
 ```bash
-afkctl check 仕様を実装する --description-file spec.md
+afktory check 仕様を実装する --description-file spec.md
 ```
 
 ## 進み具合を見る
 
 ```bash
-afkctl status
+afktory status
 ```
 
 ファクトリーの状態、対応が必要なもの、自動進行の設定を見られます。
@@ -72,37 +72,37 @@ afkctl status
 タスクは、画面の一覧に出る番号で指します。
 
 ```bash
-afkctl show 16
+afktory show 16
 ```
 
 タスクに何か起きるまで待つこともできます。
 
 ```bash
-afkctl wait 16
+afktory wait 16
 ```
 
 ## よく使うコマンド
 
-| コマンド                | すること                                |
-| ----------------------- | --------------------------------------- |
-| `afkctl list`           | 終わっていないタスクを並べる            |
-| `afkctl list --done`    | 終わったタスクを、新しい順に並べる      |
-| `afkctl open 16`        | タスクの画面を、ブラウザで開く          |
-| `afkctl hold 16`        | 保留にする。戻すのは `release`          |
-| `afkctl pause 16`       | 一時停止にする。続けるのは `resume`     |
-| `afkctl cancel 16`      | 中止する。戻すのは `uncancel`           |
-| `afkctl retry 16`       | 最初からやり直す                        |
-| `afkctl continue 16`    | 入力待ちのタスクを続ける                |
-| `afkctl auto on`        | 自動進行を始める。止めるのは `auto off` |
-| `afkctl metrics`        | 期間の数字と、失敗の件数を見る          |
-| `afkctl service status` | サーバーが動いているかを見る            |
+| コマンド                 | すること                                |
+| ------------------------ | --------------------------------------- |
+| `afktory list`           | 終わっていないタスクを並べる            |
+| `afktory list --done`    | 終わったタスクを、新しい順に並べる      |
+| `afktory open 16`        | タスクの画面を、ブラウザで開く          |
+| `afktory hold 16`        | 保留にする。戻すのは `release`          |
+| `afktory pause 16`       | 一時停止にする。続けるのは `resume`     |
+| `afktory cancel 16`      | 中止する。戻すのは `uncancel`           |
+| `afktory retry 16`       | 最初からやり直す                        |
+| `afktory continue 16`    | 入力待ちのタスクを続ける                |
+| `afktory auto on`        | 自動進行を始める。止めるのは `auto off` |
+| `afktory metrics`        | 期間の数字と、失敗の件数を見る          |
+| `afktory service status` | サーバーが動いているかを見る            |
 
 - PR の確認待ちのタスクは、`close-and-cancel` で中止し、`close-and-retry` でやり直します
   - どちらも、PR を閉じます
 - 承認を待つタスクは、`resume` では進みません
   - 画面で読んで、承認します
 
-すべてのコマンドは、`afkctl help` に出ます。
+すべてのコマンドは、`afktory help` に出ます。
 コマンドごとの使い方は、後ろに `--help` を付けると出ます。
 
 ## 補完を設定する
@@ -111,7 +111,7 @@ zsh では、補完のファイルを置きます。
 
 ```bash
 mkdir -p ~/.zfunc
-afkctl completion zsh > ~/.zfunc/_afkctl
+afktory completion zsh > ~/.zfunc/_afktory
 ```
 
 `~/.zshrc` の、`compinit` より前に、次の行を追加します。
@@ -123,7 +123,7 @@ fpath=(~/.zfunc $fpath)
 bash では、`~/.bashrc` に次の行を追加します。
 
 ```bash
-eval "$(afkctl completion bash)"
+eval "$(afktory completion bash)"
 ```
 
 ## 画面だけでできること

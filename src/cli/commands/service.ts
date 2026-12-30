@@ -25,6 +25,7 @@ import {
 } from "@/cli/service/service";
 import { statusScene } from "@/cli/service/status-scene";
 import { pathHint } from "@/cli/setup/path-link";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 操作の名前。ヘルプと補完に出す順である。
 const OPERATIONS = [
@@ -100,7 +101,7 @@ const SCENE_INDENT = "  ";
 /**
  * コマンドの出力先を、サービスの操作が書く先(`Say`)にする。
  *
- * 標準出力が端末なら、行に場面の字下げと印を付け、文の中の `afkctl …` のコマンドを水色にして、パスを `~/…` に短くする。
+ * 標準出力が端末なら、行に場面の字下げと印を付け、文の中の `afktory …` のコマンドを水色にして、パスを `~/…` に短くする。
  * 端末でなければ、今までの文をそのまま書く。
  *
  * @param context 呼び出しの文脈。
@@ -167,7 +168,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         },
         now,
       });
-      // 入れた後で、`afkctl` が PATH から呼べなければ、初めての準備の入口を教える。
+      // 入れた後で、CLI が PATH から呼べなければ、初めての準備の入口を教える。
       const hint = await pathHint(context.io.service);
       if (hint !== undefined) advise(context, hint);
       return;
@@ -200,7 +201,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         for (const line of lines) println(context, line);
       }
       if (!report.installed && report.loaded !== true) {
-        advise(context, "afkctl service install で、入れられます。");
+        advise(context, `${COMMAND_NAME} service install で、入れられます。`);
       }
       // 動いていなければ、終了コード 1 にする。結果は、もう書いた。
       if (report.running !== true) throw new ReportedFailure();
@@ -259,21 +260,27 @@ export const serviceCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl service install", "サーバーをサービスとして入れて、起こす"],
     [
-      "afkctl service install --database /abs/a.db --data-dir /abs/data --port 23999",
+      `${COMMAND_NAME} service install`,
+      "サーバーをサービスとして入れて、起こす",
+    ],
+    [
+      `${COMMAND_NAME} service install --database /abs/a.db --data-dir /abs/data --port 23999`,
       "場所とポートを決めて入れる。試験用で、DB とフォルダは一緒に指定する",
     ],
-    ["afkctl service status", "動いているか、どこを使っているかを見る"],
-    ["afkctl service logs -n 50", "ログの末尾の50行を表示する"],
-    ["afkctl service logs -f", "ログを表示し続ける。Ctrl-C で止める"],
-    ["afkctl service restart --now", "実行が進行中でも、起こし直す"],
     [
-      "afkctl service uninstall",
+      `${COMMAND_NAME} service status`,
+      "動いているか、どこを使っているかを見る",
+    ],
+    [`${COMMAND_NAME} service logs -n 50`, "ログの末尾の50行を表示する"],
+    [`${COMMAND_NAME} service logs -f`, "ログを表示し続ける。Ctrl-C で止める"],
+    [`${COMMAND_NAME} service restart --now`, "実行が進行中でも、起こし直す"],
+    [
+      `${COMMAND_NAME} service uninstall`,
       "サービスと通知のアプリを外す。ログとデータは残る",
     ],
     [
-      "afkctl service stop",
+      `${COMMAND_NAME} service stop`,
       "止める。start するまで、ログインしても止まったまま",
     ],
   ],

@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 // リポジトリ直下の `setup` を、偽の `mise` と `bun` で動かす。
-// 本物の `mise install` は動かさず、ネットワークにも触れない。リポジトリの代わりの置き場に、`setup` と `bin/afkctl` だけを写す。
+// 本物の `mise install` は動かさず、ネットワークにも触れない。リポジトリの代わりの置き場に、`setup` と `bin/afktory` だけを写す。
 // 本物のリポジトリの `node_modules` は、触らない。
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -26,7 +26,7 @@ let scratch = "";
 let counter = 0;
 
 beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), "afkctl-first-setup-"));
+  scratch = await mkdtemp(join(tmpdir(), "afktory-first-setup-"));
 });
 
 afterAll(async () => {
@@ -58,7 +58,7 @@ async function layout(name: string, behavior: Behavior = {}) {
   await mkdir(fakes, { recursive: true });
   await copyFile(SETUP, join(repo, "setup"));
   await chmod(join(repo, "setup"), 0o755);
-  await copyFile(join(ROOT, "bin", "afkctl"), join(repo, "bin", "afkctl"));
+  await copyFile(join(ROOT, "bin", "afktory"), join(repo, "bin", "afktory"));
   await writeFile(join(repo, "mise.toml"), "[tools]\n");
   await writeFile(record, "");
 
@@ -172,7 +172,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
         "setup: mise install を実行します（このリポジトリの mise.toml のツールだけをインストールします）。",
         "setup: bun install を実行します（依存をインストールします）。",
         `setup: このリポジトリのツールのフォルダを、この実行の PATH に追加します: ${BUN_BIN}、${GH_BIN}`,
-        "setup: afkctl setup に引き継ぎます。",
+        "setup: afktory setup に引き継ぎます。",
         "",
       ].join("\n"),
     );
@@ -199,7 +199,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
     ]);
   });
 
-  test("passes its arguments to afkctl setup", async () => {
+  test("passes its arguments to afktory setup", async () => {
     const lay = await layout("repo");
 
     await run([join(lay.repo, "setup"), "--check", "--port", "23999"], {
@@ -578,7 +578,7 @@ describe("the setup file", () => {
     expect(info.mode & 0o111).toBe(0o111);
   });
 
-  test("starts with the shell that bin/afkctl uses", async () => {
+  test("starts with the shell that bin/afktory uses", async () => {
     expect((await Bun.file(SETUP).text()).split("\n")[0]).toBe("#!/bin/sh");
   });
 });

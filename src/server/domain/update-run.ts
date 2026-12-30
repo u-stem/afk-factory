@@ -3,7 +3,7 @@ import type { UpdateStatus } from "@/server/domain/update-status";
 /**
  * 更新の記録(`update.json`)の形の版。
  *
- * 書くのは `afkctl update --report` で、サーバーは読むだけである。
+ * 書くのは `afktory update --report` で、サーバーは読むだけである。
  * `src/cli/service/update-record.ts` の `UPDATE_RECORD_FORMAT` の写しで、食い違いは `update-record-parity.small.test.ts` が見つける。
  * 知らない版の記録は、「記録なし」として扱う。
  */
@@ -260,7 +260,7 @@ export function resolveUpdateView(input: {
         if (updatedAtMs === null || nowMs - updatedAtMs >= UPDATE_STALL_MS) {
           // 更新するプロセスが消えた。サーバーが始めた更新なら、止めを延ばしたので、失敗として示す。
           // サーバーが始めていない更新は、すでに直した後かもしれない(新しいサーバーが答えている、手で起こし直した)。
-          // 古い記録が、直した後も、失敗を言い続けないよう、示さない(`afkctl service status` と同じ)。
+          // 古い記録が、直した後も、失敗を言い続けないよう、示さない(`afktory service status` と同じ)。
           return own
             ? failed("unconfirmed", found, found.message)
             : { view: status, holds: false, settled: false };

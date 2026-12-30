@@ -109,32 +109,32 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   autoUpdateIntervalHours: written("upgrading", "「更新の間隔」"),
 };
 
-// `afkctl` のコマンド。足すと、下のテストが、ここに足すまで落ちる。
+// CLI のコマンド。足すと、下のテストが、ここに足すまで落ちる。
 const COMMAND_PLACES: Readonly<Record<string, Place>> = {
-  list: written("cli", "afkctl list"),
-  show: written("cli", "afkctl show"),
-  wait: written("cli", "afkctl wait"),
-  open: written("cli", "afkctl open"),
-  add: written("cli", "afkctl add"),
-  check: written("cli", "afkctl check"),
-  hold: written("cli", "afkctl hold"),
+  list: written("cli", "afktory list"),
+  show: written("cli", "afktory show"),
+  wait: written("cli", "afktory wait"),
+  open: written("cli", "afktory open"),
+  add: written("cli", "afktory add"),
+  check: written("cli", "afktory check"),
+  hold: written("cli", "afktory hold"),
   release: written("cli", "release"),
-  pause: written("cli", "afkctl pause"),
+  pause: written("cli", "afktory pause"),
   resume: written("cli", "続けるのは `resume`"),
-  cancel: written("cli", "afkctl cancel"),
+  cancel: written("cli", "afktory cancel"),
   uncancel: written("cli", "uncancel"),
-  retry: written("cli", "afkctl retry"),
-  continue: written("cli", "afkctl continue"),
-  status: written("cli", "afkctl status"),
-  auto: written("cli", "afkctl auto on"),
-  setup: written("cli", "afkctl setup"),
-  service: written("cli", "afkctl service status"),
-  completion: written("cli", "afkctl completion"),
-  version: written("cli", "afkctl version"),
-  update: written("upgrading", "afkctl update --check"),
-  intake: written("issues", "afkctl intake"),
-  "request-changes": written("pull-requests", "afkctl request-changes"),
-  "resolve-conflict": written("pull-requests", "afkctl resolve-conflict"),
+  retry: written("cli", "afktory retry"),
+  continue: written("cli", "afktory continue"),
+  status: written("cli", "afktory status"),
+  auto: written("cli", "afktory auto on"),
+  setup: written("cli", "afktory setup"),
+  service: written("cli", "afktory service status"),
+  completion: written("cli", "afktory completion"),
+  version: written("cli", "afktory version"),
+  update: written("upgrading", "afktory update --check"),
+  intake: written("issues", "afktory intake"),
+  "request-changes": written("pull-requests", "afktory request-changes"),
+  "resolve-conflict": written("pull-requests", "afktory resolve-conflict"),
   products: "reference",
   edit: "reference",
   move: "reference",
@@ -147,12 +147,12 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   "request-audit": "reference",
   "complete-no-change": "reference",
   "mark-issue-seen": "reference",
-  "leftover-issues": written("issues", "afkctl leftover-issues"),
-  "close-issue": written("issues", "afkctl close-issue"),
-  "keep-issue": written("issues", "afkctl keep-issue"),
+  "leftover-issues": written("issues", "afktory leftover-issues"),
+  "close-issue": written("issues", "afktory close-issue"),
+  "keep-issue": written("issues", "afktory keep-issue"),
   delete: "reference",
   restore: "reference",
-  metrics: written("cli", "afkctl metrics"),
+  metrics: written("cli", "afktory metrics"),
   failures: "reference",
   audits: "reference",
   history: "reference",
@@ -268,7 +268,7 @@ describe("the tables of the guide pages", () => {
     );
   });
 
-  test("list every kind of work that afkctl add takes", () => {
+  test("list every kind of work that afktory add takes", () => {
     const kinds = ADDABLE_KINDS.map((kind) => KIND_LABELS[kind]).join("、");
 
     expect(bodyOf("cli")).toContain(`${kinds}のどれかを書きます`);
@@ -321,13 +321,13 @@ describe.each(pages.map((page) => [page.slug, page] as const))(
       expect(gone).toEqual([]);
     });
 
-    test("names only commands and options that afkctl has", () => {
+    test("names only commands and options that the CLI has", () => {
       const lines = [
         ...inlineCodes(page.body),
         ...Array.from(
-          page.body.matchAll(/^\s*(?:eval "\$\()?(afkctl .+)$/gm),
+          page.body.matchAll(/^\s*(?:eval "\$\()?(afktory .+)$/gm),
         ).map((match) => match[1] ?? ""),
-      ].filter((code) => code.startsWith("afkctl "));
+      ].filter((code) => code.startsWith("afktory "));
       const unknown = lines.filter((line) => {
         const [, name = "", ...rest] = line.split(/\s+/);
         if (name === "help") return false;
@@ -365,7 +365,7 @@ const places: readonly (readonly [string, Place])[] = [
 ];
 
 describe("the places of the features", () => {
-  test("cover every command of afkctl", () => {
+  test("cover every command of the CLI", () => {
     expect(Object.keys(COMMAND_PLACES).toSorted()).toEqual(
       COMMANDS.map((command) => command.name).toSorted(),
     );

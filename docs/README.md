@@ -66,7 +66,7 @@
     - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
   - 通知の入れ方と、アプリとしてのインストール: [docs/reference/notifications.md](./reference/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録の条件、ツール、渡していない操作）: [docs/reference/mcp.md](./reference/mcp.md)
-  - 端末から操作する CLI（`afkctl`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)
+  - 端末から操作する CLI（`afktory`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)
   - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/reference/change-requests.md](./reference/change-requests.md)
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/reference/investigation.md](./reference/investigation.md)
   - マージされた自分の PR を、調査として見直す監査（一部は必ず、ほかは抜き取り）: [docs/reference/audit.md](./reference/audit.md)

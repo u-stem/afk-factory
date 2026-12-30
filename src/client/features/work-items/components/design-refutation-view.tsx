@@ -28,7 +28,7 @@ import {
 } from "@/shared/design-refutation-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
-// 反論と、その番号。番号は、`afkctl show` と、設計をやり直す頼みの番号と同じである。人が注文で反論を指せるように出す。
+// 反論と、その番号。番号は、`afktory show` と、設計をやり直す頼みの番号と同じである。人が注文で反論を指せるように出す。
 type NumberedObjection = {
   readonly number: number;
   readonly objection: ObjectionView;
