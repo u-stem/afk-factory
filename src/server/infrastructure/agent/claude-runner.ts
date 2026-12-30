@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import type { Subprocess } from "bun";
 import { z } from "zod";
 
 import type {
@@ -58,7 +59,6 @@ import { killProcessGroup } from "@/server/infrastructure/process/spawn-command"
 import {
   enterSandbox,
   type SandboxEntry,
-  type SandboxProblem,
   type SandboxProcess,
 } from "@/server/infrastructure/sandbox/sandbox-process";
 
@@ -126,6 +126,14 @@ function guardMismatches(
     : [];
 }
 
+// 渡す MCP の設定のファイル。渡さない起動では null。
+// 読むだけの起動で、サーバーを1つも期待しないときも、渡さない。
+function mcpFileOf({ expected, readOnly }: AgentRequest): string | null {
+  if (expected.tools.length === 0) return null;
+  if (!readOnly) return "mcp.json";
+  return expected.mcpServers.length === 0 ? null : MCP_READ_ONLY_FILE;
+}
+
 /**
  * claude の起動引数を作る。
  *
@@ -153,9 +161,7 @@ function guardMismatches(
 export function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
   const noTools = request.expected.tools.length === 0;
-  // 読むだけの起動で、サーバーを1つも期待しないときも、MCP の設定を渡さない。
-  const noMcp =
-    noTools || (request.readOnly && request.expected.mcpServers.length === 0);
+  const mcpFile = mcpFileOf(request);
   return [
     command,
     "-p",
@@ -176,12 +182,7 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
     join(ext, INSTRUCTION_FILES[request.audience]),
     "--settings",
     join(ext, settingsFileOf(request, noTools)),
-    ...(noMcp
-      ? []
-      : [
-          "--mcp-config",
-          join(ext, request.readOnly ? MCP_READ_ONLY_FILE : "mcp.json"),
-        ]),
+    ...(mcpFile === null ? [] : ["--mcp-config", join(ext, mcpFile)]),
     "--plugin-dir",
     join(ext, "plugin"),
     "--max-budget-usd",
@@ -200,6 +201,13 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
     request.prompt,
   ];
 }
+
+/** claude を起動できなかったこと。 */
+type StartFailure = {
+  /** `sandbox_failed` は、VM か囲いを使えなかったこと。`extension_mismatch` は、囲いに入れられない拡張があること。 */
+  readonly kind: "error" | "sandbox_failed" | "extension_mismatch";
+  readonly problem: string;
+};
 
 /** 起動する claude。`inside` は、VM の中で動かすときだけ持つ。 */
 type Launch = {
@@ -237,10 +245,12 @@ const mcpHelpersSchema = z.object({
   ),
 });
 
-// 見出しを作るコマンド(`headersHelper`)を持つ、最初の MCP サーバーの名前。
+// 起動に渡す MCP サーバーのうち、見出しを作るコマンド(`headersHelper`)を持つ、最初のものの名前。
 // claude は、このコマンドだけは、前置きを通さずに動かす(claude 2.1.358 で確かめた)。
-function serverWithHelper(extensionDir: string): string | undefined {
-  const text = readFileSync(join(extensionDir, "mcp.json"), "utf8");
+function serverWithHelper(request: AgentRequest): string | undefined {
+  const file = mcpFileOf(request);
+  if (file === null) return undefined;
+  const text = readFileSync(join(request.extensionDir, file), "utf8");
   const { mcpServers } = mcpHelpersSchema.parse(JSON.parse(text));
   return Object.keys(mcpServers).find(
     (name) => mcpServers[name]?.headersHelper !== undefined,
@@ -251,27 +261,33 @@ function serverWithHelper(extensionDir: string): string | undefined {
 // 前置きと一時ファイルは、実行の場所に置く。囲いの中からは、読むだけの場所である。
 function confinementEnv(
   { confinement, loginDir, runsDir }: RunnerOptions,
-  { place, extensionDir }: AgentRequest,
-): { readonly env: Record<string, string> } | SandboxProblem {
+  request: AgentRequest,
+): { readonly env: Record<string, string> } | StartFailure {
+  const { place } = request;
   if (place.kind !== "confined") return { env: {} };
   if (confinement === undefined) {
-    return { problem: "the confinement is not available" };
+    return {
+      kind: "sandbox_failed",
+      problem: "the confinement is not available",
+    };
   }
   try {
-    const server = serverWithHelper(extensionDir);
+    const server = serverWithHelper(request);
     if (server !== undefined) {
       return {
+        kind: "extension_mismatch",
         problem: `the headersHelper of the MCP server ${server} would run outside the confinement`,
       };
     }
     const env = confinement.wrapAgent(place.paths, {
-      dir: join(dirname(extensionDir), "claude"),
+      dir: join(dirname(request.extensionDir), "claude"),
       loginDir,
       env: confinedShellEnv(runsDir),
     });
     return { env };
   } catch (error) {
     return {
+      kind: "sandbox_failed",
       problem: `the commands of claude could not be confined: ${String(error)}`,
     };
   }
@@ -282,7 +298,7 @@ function confinementEnv(
 function launchOnMac(
   options: RunnerOptions,
   request: AgentRequest,
-): Launch | SandboxProblem {
+): Launch | StartFailure {
   const confined = confinementEnv(options, request);
   if ("problem" in confined) return confined;
   const env = {
@@ -297,7 +313,10 @@ function launchOnMac(
   const { cwd } = request;
   const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
   if (command === null) {
-    return { problem: `claude could not start: ${options.command}` };
+    return {
+      kind: "error",
+      problem: `claude could not start: ${options.command}`,
+    };
   }
   return { argv: lowPriorityArgv(claudeArgs(command, request)), env, cwd };
 }
@@ -307,7 +326,7 @@ function launchInSandbox(
   options: RunnerOptions,
   request: AgentRequest,
   name: string,
-): Launch | SandboxProblem {
+): Launch | StartFailure {
   const { telemetry } = request;
   const env = {
     ...sandboxedAgentEnv({
@@ -330,14 +349,22 @@ function launchInSandbox(
     { name, cwd: request.cwd, env },
     claudeArgs("claude", request),
   );
-  if ("problem" in inside) return inside;
+  if ("problem" in inside) return { kind: "sandbox_failed", ...inside };
   return { argv: inside.argv, env: inside.env, cwd: tmpdir(), inside };
 }
 
 // 起動した claude と、VM の中を止める口を返す。起動できなければ、その理由を返す。
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
 // 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
-function startClaude(options: RunnerOptions, request: AgentRequest) {
+function startClaude(
+  options: RunnerOptions,
+  request: AgentRequest,
+):
+  | {
+      readonly child: Subprocess<"ignore" | Uint8Array, "pipe", "pipe">;
+      readonly inside: SandboxProcess | undefined;
+    }
+  | StartFailure {
   const { place } = request;
   const launch =
     place.kind === "sandbox"
@@ -359,7 +386,10 @@ function startClaude(options: RunnerOptions, request: AgentRequest) {
     });
     return { child, inside };
   } catch {
-    return { problem: `claude could not start: ${options.command}` };
+    return {
+      kind: place.kind === "sandbox" ? "sandbox_failed" : "error",
+      problem: `claude could not start: ${options.command}`,
+    };
   }
 }
 
@@ -434,6 +464,7 @@ async function settle(
  *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `confinement` は、claude が動かすコマンドを、囲いに通させるもの。省くと、囲いを使う起動は、囲わずに動かさず `sandbox_failed` にする。
+ *   囲いに入れられない拡張(`headersHelper` を持つ MCP サーバー)があれば、起動せずに `extension_mismatch` にする。
  *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `sandbox_failed` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
@@ -458,14 +489,17 @@ async function runClaude(
   }
   const started = startClaude(options, request);
   if ("problem" in started) {
-    return {
-      kind: request.place.kind === "mac" ? "error" : "sandbox_failed",
-      sessionId: null,
-      totalCostUsd: null,
-      detail: started.problem,
-      durationMs: elapsed(),
-      rateLimit: null,
-    };
+    const { kind, problem } = started;
+    const failure = { sessionId: null, durationMs: elapsed() };
+    return kind === "extension_mismatch"
+      ? { ...failure, kind, mismatches: [problem] }
+      : {
+          ...failure,
+          kind,
+          totalCostUsd: null,
+          detail: problem,
+          rateLimit: null,
+        };
   }
 
   const { child, inside } = started;

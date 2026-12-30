@@ -57,7 +57,8 @@ function withoutMiseInstalls(path: string): string {
  *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks と mutation と recording と点検は偽。
  *   2つを1つの値で切り替えるのは、残るコミットを作るのが、エージェントだけだから。setup と checks は、コミットしない前提なので、止める必要がない。
  *   mutation と recording と点検はコミットしうるが、残したコミットと変更は、流した後に消すので、フックは止めない。gc と保守は、複製の設定でも止めている(`CLONE_MAINTENANCE_CONFIG`)。
- *   `readsMiseConfig` は、worktree の mise の設定を使わせるか。作業の起動と、setup と checks と mutation と recording と点検は真。読むだけの起動と、道具のない起動は偽。
+ *   `readsMiseConfig` は、worktree の mise の設定を使わせるか。作業の起動と、setup と checks と mutation と recording と点検は真。
+ *   読むだけの起動と、道具のない起動と、コマンドを囲いの中で動かす起動は偽。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {

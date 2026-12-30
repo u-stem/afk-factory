@@ -1953,12 +1953,44 @@ describe("createClaudeRunner with its commands in the confinement", () => {
 
     expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
       {
-        kind: "sandbox_failed",
-        detail:
+        kind: "extension_mismatch",
+        mismatches: [
           "the headersHelper of the MCP server docs would run outside the confinement",
+        ],
       },
       false,
     ]);
+  });
+
+  test("starts a launch that does not get that MCP server", async () => {
+    writeMcpConfig({ type: "http", url: "http://a.test", headersHelper: "x" });
+
+    await confinedRunner().run({
+      ...confined(),
+      readOnly: true,
+      expected: { ...EXPECTED, mcpServers: [] },
+    });
+
+    expect(existsSync(join(folder, "args"))).toBe(true);
+  });
+
+  // 囲いのせいではないので、囲いを直す案内につながる失敗にはしない。
+  test("tells a missing claude apart from a confinement that does not work", async () => {
+    const outcome = await createClaudeRunner({
+      command: "missing-claude",
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin" },
+      confinement: { wrapAgent: () => ({}) },
+      clock: { now: () => NOW },
+      log: () => {},
+    }).run(confined());
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      detail: "claude could not start: missing-claude",
+    });
   });
 
   test.each([
