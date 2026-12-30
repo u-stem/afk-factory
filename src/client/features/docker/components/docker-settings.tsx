@@ -7,12 +7,12 @@ import { useDockerOverview } from "@/client/features/docker/hooks/use-docker-ove
 import {
   preparationTextOf,
   sandboxFactsOf,
+  sandboxStateTextOf,
   type SeenDocker,
 } from "@/client/features/docker/lib/docker-text";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import type { DockerOverview } from "@/shared/api-types";
 import { formatByteSize } from "@/shared/byte-size";
-import { SANDBOX_STATE_LABELS } from "@/shared/sandbox-text";
 import { workItemRef } from "@/shared/work-item-ref";
 
 // 名前の右端に、今の様子を置く行。
@@ -98,7 +98,7 @@ function SandboxRow({ entry }: { entry: DockerOverview["sandboxes"][number] }) {
           </p>
         )
       }
-      state={SANDBOX_STATE_LABELS[entry.sandbox.state]}
+      state={sandboxStateTextOf(entry)}
     />
   );
 }

@@ -17,7 +17,8 @@ import type { WorkItem } from "@/server/domain/work-item";
 /** 実行が使う VM の1台。 */
 type SandboxOfWorkItem = {
   readonly workItem: Pick<WorkItem, "id" | "number" | "title">;
-  readonly sandbox: RunSandboxStatus;
+  /** 今の様子。読めなければ null。 */
+  readonly sandbox: RunSandboxStatus | null;
   /** 使っているディスク(バイト)。読めないか、まだ作っていなければ null。 */
   readonly diskBytes: number | null;
 };
@@ -71,8 +72,9 @@ export function createGetDockerOverview(deps: {
     const item = run && deps.workItems.findById(run.workItemId);
     if (item === undefined) return [];
     const working = item.status === "running";
-    const sandbox = await readRunSandboxStatus(reads, ownerId, working);
-    if (sandbox === null) return [];
+    const status = await readRunSandboxStatus(reads, ownerId, working);
+    if (status === null) return [];
+    const sandbox = status === "unreadable" ? null : status;
     const { id, number, title } = item;
     const diskBytes = disk?.bytesByName.get(sandboxNameOf(ownerId)) ?? null;
     return [{ workItem: { id, number, title }, sandbox, diskBytes }];

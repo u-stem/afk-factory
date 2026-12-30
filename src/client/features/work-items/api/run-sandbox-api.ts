@@ -20,6 +20,7 @@ export async function fetchRunSandbox(
     {
       200: ({ sandbox }) => ({ ok: true, sandbox }) as const,
       404: () => ({ ok: false }) as const,
+      503: () => ({ ok: false }) as const,
     },
   );
   return result.ok ? result.sandbox : undefined;

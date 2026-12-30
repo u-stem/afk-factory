@@ -64,13 +64,14 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     showReview,
     reviewRuns,
   );
-  // 付け足した節のために、読めたものまで出せなくならないようにする。
-  const sandbox = USES_SANDBOX.has(detail.status)
-    ? await context.api.getRunSandbox(detail.id).catch(() => null)
-    : null;
-  const sandboxSection =
-    sandbox == null ? [] : ["", ...sandboxLines(toSafe(sandbox), context)];
-  for (const line of [...lines, ...sandboxSection]) {
+  for (const line of lines) println(context, line);
+  if (!USES_SANDBOX.has(detail.status)) return;
+  // 付け足した節のために、読めたものまで出せなくならないようにする。答えは遅いことがあるので、ほかの節を出した後に読む。
+  const sandbox = await context.api
+    .getRunSandbox(detail.id)
+    .catch(() => undefined);
+  if (sandbox == null) return;
+  for (const line of ["", ...sandboxLines(toSafe(sandbox), context)]) {
     println(context, line);
   }
 }

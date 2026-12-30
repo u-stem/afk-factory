@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   preparationTextOf,
   sandboxFactsOf,
+  sandboxStateTextOf,
 } from "@/client/features/docker/lib/docker-text";
 import type { DockerOverview } from "@/shared/api-types";
 
@@ -64,6 +65,15 @@ describe("preparationTextOf", () => {
   });
 });
 
+describe("sandboxStateTextOf", () => {
+  test.each([
+    [{ state: "stopped" }, "停止中"],
+    [null, "確認できません"],
+  ] as const)("tells %j as %s", (sandbox, text) => {
+    expect(sandboxStateTextOf({ sandbox })).toBe(text);
+  });
+});
+
 describe("sandboxFactsOf", () => {
   const workItem = { id: "item-1", number: 1, title: "Add a form" };
   const memory = { used: 3_200_000_000, total: 8_600_000_000 };
@@ -83,6 +93,7 @@ describe("sandboxFactsOf", () => {
   test.each([
     ["the inside is unreadable", { state: "running", usage: null }],
     ["the VM is being made", { state: "making" }],
+    ["the state is unreadable", null],
   ] as const)("shows nothing when %s", (_case, sandbox) => {
     expect(sandboxFactsOf({ workItem, sandbox, diskBytes: null })).toEqual([]);
   });

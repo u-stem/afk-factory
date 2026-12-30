@@ -62,8 +62,12 @@ function SandboxBox({ sandbox }: { sandbox: RunSandbox }) {
           aria-label="コンテナ"
           className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6 border-t border-border pt-2"
         >
-          {containers.map((container) => (
-            <ContainerRow key={container.name} container={container} />
+          {/* 同じサービスのコンテナが2つ以上あると、名前が重なる。行は状態を持たないので、順番も鍵に使う。 */}
+          {containers.map((container, index) => (
+            <ContainerRow
+              key={`${index} ${container.name}`}
+              container={container}
+            />
           ))}
         </ul>
       )}

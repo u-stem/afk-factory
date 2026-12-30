@@ -32,7 +32,7 @@ clone した後は、リポジトリのフォルダで、`./setup` を実行し�
 
 ```bash
 git clone <リポジトリの URL>
-cd afk-factory
+cd afktory
 ./setup
 ```
 

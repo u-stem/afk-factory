@@ -109,7 +109,7 @@ describe("createGetRunSandbox", () => {
   test("does not wake a sandbox that was stopped while it waited", async () => {
     const { answer, calls } = await read({ running: [true, false] });
 
-    expect(answer).toEqual({ sandbox: null });
+    expect(answer).toEqual({ sandbox: { state: "making" } });
     expect(calls).not.toContain("usage afk-run-2");
   });
 
@@ -118,13 +118,23 @@ describe("createGetRunSandbox", () => {
     ["is being started", false, "running", { state: "making" }],
     ["is kept", false, "paused", { state: "stopped" }],
     ["is gone", null, "paused", null],
-    ["cannot be listed", "unreadable", "running", null],
   ] as const)(
     "tells the state of a sandbox that %s",
     async (_case, running, status, sandbox) => {
       const { answer } = await read({ running: [running], status });
 
       expect(answer).toEqual({ sandbox });
+    },
+  );
+
+  // VM がないことと取り違えると、画面から箱が消えるため。
+  test.each([
+    ["at first", ["unreadable"]],
+    ["after it waited for its turn", [true, "unreadable"]],
+  ] as const)(
+    "tells that the sandboxes could not be listed %s",
+    async (_case, running) => {
+      expect((await read({ running })).answer).toBe("unreadable");
     },
   );
 

@@ -42,29 +42,24 @@ describe("sandboxViewOf", () => {
     });
   });
 
-  test("says what it could not read", () => {
-    expect(
-      sandboxViewOf({
-        state: "running",
-        usage: { memory: null, containers: null, omittedContainers: 0 },
-      }),
-    ).toEqual({
-      fact: undefined,
-      containers: [],
-      note: "Docker の様子を読めません",
-    });
-  });
-
-  test.each([{ state: "making" }, { state: "running", usage: null }] as const)(
-    "shows the state alone: %j",
-    (sandbox) => {
-      expect(sandboxViewOf(sandbox)).toEqual({
+  test.each([{ memory: null, containers: null, omittedContainers: 0 }, null])(
+    "says what it could not read: %j",
+    (usage) => {
+      expect(sandboxViewOf({ state: "running", usage })).toEqual({
         fact: undefined,
         containers: [],
-        note: undefined,
+        note: "Docker の様子を読めません",
       });
     },
   );
+
+  test("shows the state alone while the sandbox is being made", () => {
+    expect(sandboxViewOf({ state: "making" })).toEqual({
+      fact: undefined,
+      containers: [],
+      note: undefined,
+    });
+  });
 
   test("tells what happens to a stopped sandbox", () => {
     expect(sandboxViewOf({ state: "stopped" }).note).toBe(

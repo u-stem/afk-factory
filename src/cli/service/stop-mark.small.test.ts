@@ -30,7 +30,7 @@ function heldBy(pid: number): DataLockState {
       pid,
       startedAt: "2026-12-18T01:02:03.000Z",
       port: 23500,
-      checkout: "/Users/example/afk-factory",
+      checkout: "/Users/example/afktory",
       tag: null,
       commit: null,
     },
