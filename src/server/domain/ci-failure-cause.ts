@@ -1,4 +1,5 @@
 import type { CiFailureCause } from "@/server/domain/ci-repair";
+import { refusedFetchForms } from "@/server/domain/refused-fetch";
 
 /** CI の失敗の原因を分ける判断の、上限。 */
 export const CI_DIAGNOSIS_LIMITS = {
@@ -27,15 +28,13 @@ export const CI_REVIEW_GRACE_MS = 10 * 60 * 1000;
 // 依存の取得が、相手の側の都合で失敗した行。403、429、5xx、名前解決の失敗だけである。
 // 404 は、版の指定の誤りでも出るので、入れない。
 const FETCH_FAILURES: readonly RegExp[] = [
-  // Bun
-  /^error: (?:GET|HEAD) https?:\/\/\S+ - (?:403|429|5\d\d)$/,
+  ...refusedFetchForms(String.raw`403|429|5\d\d`, "GET|HEAD"),
   // npm
-  /^npm (?:ERR!|error) code E(?:403|429|5\d\d|NOTFOUND|AI_AGAIN)$/,
+  /^npm (?:ERR!|error) code E(?:NOTFOUND|AI_AGAIN)$/,
   // curl
-  /^curl: \(22\) The requested URL returned error: (?:403|429|5\d\d)\b/,
   /^curl: \(6\) Could not resolve host: /,
   // git
-  /^fatal: unable to access '[^']+': (?:The requested URL returned error: (?:403|429|5\d\d)|Could not resolve host: \S+)$/,
+  /^fatal: unable to access '[^']+': Could not resolve host: \S+$/,
 ];
 
 // 取得の失敗に続けて出る行。それだけでは、ほかの失敗とは言えない。

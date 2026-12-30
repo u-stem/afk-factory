@@ -99,6 +99,19 @@ describe("judgeCommand", () => {
     "read tcp 10.0.0.2:5000->10.0.0.3:443: read: connection reset by peer",
     "gh: HTTP 502",
     "gh: Server Error (HTTP 503)",
+    "gh: Too Many Requests (HTTP 429)",
+    "HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)",
+    "HTTP 503 (https://api.github.com/graphql)",
+    "failed to get runs: HTTP 429: Too Many Requests (https://api.github.com/repos/a/b/actions/runs)",
+    // 下の5つは、503 か 429 を返すサーバーへ、Bun 1.5.0、curl、git をつないだ出力の写し。
+    "error: POST http://localhost:64838/-/npm/v1/security/advisories/bulk - 503",
+    "error: POST http://localhost:64857/-/npm/v1/security/advisories/bulk - 429",
+    "error: GET http://localhost:64838/hono - 503\nerror: hono@4.9.6 failed to resolve",
+    "curl: (22) The requested URL returned error: 503",
+    "remote: x\nfatal: unable to access 'http://localhost:64857/a.git/': The requested URL returned error: 429",
+    "npm error code E503",
+    // 色を強いる環境変数があるとき。
+    "\u001B[31merror\u001B[0m: POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk - 502",
   ])("takes the words for a lost network (%s)", (stderr) => {
     expect(judgeCommand("command", exited(1, `${stderr}\n`))).toEqual({
       kind: "unverified",
@@ -111,14 +124,20 @@ describe("judgeCommand", () => {
     "WriteTimedOut",
     "expected 200, but got HTTP 502",
     "gh: Not Found (HTTP 404)",
-  ])(
-    "does not take a part of another word for a lost network (%s)",
-    (stderr) => {
-      expect(judgeCommand("command", exited(1, `${stderr}\n`)).kind).toBe(
-        "failed",
-      );
-    },
-  );
+    "HTTP 404: Not Found (https://api.github.com/repos/a/b)",
+    "error: POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk - 404",
+    "npm error code E404",
+    "curl: (22) The requested URL returned error: 404",
+    // コマンドが、自分の試験の失敗として書く番号。
+    "expected 200, got HTTP 502: Bad Gateway (https://api.github.com/graphql)",
+    "HTTP 502: Bad Gateway (https://app.example.com/health)",
+    "(fail) error: GET https://app.example.com/health - 503",
+    "error: GET https://app.example.com/health - 503 is not 200",
+  ])("does not take other words for a lost network (%s)", (stderr) => {
+    expect(judgeCommand("command", exited(1, `${stderr}\n`)).kind).toBe(
+      "failed",
+    );
+  });
 
   test("looks only at the last 20 lines", () => {
     const judge = (after: number) =>

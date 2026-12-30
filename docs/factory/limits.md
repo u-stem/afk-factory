@@ -1752,12 +1752,17 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 離席の間は、始めた後の結果を消さず、離席を終えるときに消す
   - 値の SSOT は、`SCHEDULED_CHECK_RESULTS_KEPT` である
     - 置き場は、`src/server/domain/scheduled-check-round.ts` である
-- つながらない文は、標準エラーの終わりの20行から探す
+- つながらない文と、相手が誤りを返した行は、標準エラーの終わりの20行から探す
   - 標準出力は見ない
     - 脆弱性の題などに、同じ語が入りうるため
   - `ENOTFOUND` などの誤りの番号は、ほかの語の一部なら数えない
     - 例: `ModuleNotFoundError`
+  - 相手が誤りを返した行は、HTTP の 429 と 5xx だけを数える
+    - 403 は、権限が足りないときも返り、流し直しても直らないため、数えない
+    - 道具が書く行の形にも合うものだけを数える
+      - コマンドが、自分の試験の失敗として、番号を書くことがあるため
   - 文の一覧の SSOT は、`src/server/domain/scheduled-check-failure.ts` である
+    - CI の失敗の見分けと共有する行の形は、`src/server/domain/refused-fetch.ts` にある
 - つながるかは、`github.com` の443番に接続できるかで決める
   - 10秒でつながらなければ、つながらないとする
 - 寝たかは、5秒ごとに時刻を見て決める
