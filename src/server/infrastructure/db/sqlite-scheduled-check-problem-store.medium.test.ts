@@ -6,6 +6,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  repositories,
   scheduledCheckProblems,
   scheduledChecks,
 } from "@/server/infrastructure/db/schema";
@@ -39,18 +40,24 @@ function setUp() {
   const store = createSqliteScheduledCheckProblemStore(db);
   const items = createSqliteWorkItemRepository(db);
   products.add({ id: "p1", name: "store", createdAt: AT, updatedAt: AT });
-  for (const name of ["web", "api"]) {
-    products.addRepository({
-      id: name,
-      productId: "p1",
-      fullName: `acme/${name}`,
-      githubId: `R_${name}`,
-      createdAt: AT,
-    });
+  // リポジトリを登録し、点検を1つ入にする。`id` は行の ID で、登録し直すと変わる。
+  const register = (
+    id: string,
+    { githubId = `R_${id}`, fullName = `acme/${id}`, productId = "p1" } = {},
+  ) => {
+    expect(
+      products.addRepository({
+        id,
+        productId,
+        fullName,
+        githubId,
+        createdAt: AT,
+      }),
+    ).toBe("added");
     checks.save({
-      id: `check-${name}`,
-      productId: "p1",
-      repositoryId: name,
+      id: `check-${id}`,
+      productId,
+      repositoryId: id,
       name: "audit",
       enabled: true,
       approvedCommand: "bun audit",
@@ -58,8 +65,9 @@ function setUp() {
       passGhLogin: false,
       nextDueAt: AT,
     });
-  }
-  const find = (repository: "web" | "api", id: string, comparable = "bad") => {
+  };
+  for (const name of ["web", "api"]) register(name);
+  const find = (repository: string, id: string, comparable = "bad") => {
     db.update(scheduledChecks).set({ runningAttemptId: null }).run();
     db.update(scheduledChecks)
       .set({ runningAttemptId: "a1" })
@@ -107,7 +115,7 @@ function setUp() {
     items.purgeDeletedBefore(AT.getTime(), AT.getTime());
     expect(items.findById(id)).toBeUndefined();
   };
-  return { products, store, items, find, finish, purge };
+  return { products, store, items, register, find, finish, purge };
 }
 
 function rows() {
@@ -124,6 +132,9 @@ describe("the problems of scheduled checks", () => {
       {
         id: "problem-w1",
         repositoryId: "web",
+        formerProductId: null,
+        formerGithubId: null,
+        formerFullName: null,
         name: "audit",
         workItemId: "w1",
         fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -211,20 +222,142 @@ describe("the problems of scheduled checks", () => {
     ]);
   });
 
-  test("go with their repository, and leave the item", () => {
+  test("outlive their repository, and leave the item", () => {
     const { products, items, find } = setUp();
     find("web", "w1");
     find("api", "w2");
 
     products.removeRepository("p1", "web", true);
 
-    expect(rows().map(({ id }) => id)).toEqual(["problem-w2"]);
+    expect(
+      rows().map((row) => [
+        row.id,
+        row.repositoryId,
+        row.formerProductId,
+        row.formerGithubId,
+        row.formerFullName,
+      ]),
+    ).toEqual([
+      ["problem-w1", null, "p1", "R_web", "acme/web"],
+      ["problem-w2", "api", null, null, null],
+    ]);
     expect(items.findById("w1")).toBeDefined();
+  });
+
+  describe("when the repository is removed and registered again", () => {
+    const AGAIN = { githubId: "R_web", fullName: "acme/web" };
+
+    test("keep the check from adding a second item while the first is open", () => {
+      const { products, store, find, register } = setUp();
+      find("web", "w1");
+
+      products.removeRepository("p1", "web", true);
+      register("web2", AGAIN);
+
+      expect(store.hasOpenItem({ repositoryId: "web2", name: "audit" })).toBe(
+        true,
+      );
+      expect(find("web2", "w2")).toBe("previous_open");
+      expect(rows()).toMatchObject([
+        {
+          repositoryId: "web2",
+          formerProductId: null,
+          formerGithubId: null,
+          formerFullName: null,
+        },
+      ]);
+    });
+
+    test("keep a declined problem declined, even if its item is purged in between", () => {
+      const { products, find, register, finish, purge } = setUp();
+      find("web", "w1");
+      finish("w1", "canceled", "cancel");
+
+      products.removeRepository("p1", "web", true);
+      purge("w1");
+      register("web2", AGAIN);
+
+      expect(find("web2", "w2")).toBe("same_as_declined");
+      expect(find("web2", "w3", "other")).toBe("item_added");
+    });
+
+    test("survive doing it twice", () => {
+      const { products, find, register } = setUp();
+      find("web", "w1");
+
+      products.removeRepository("p1", "web", true);
+      register("web2", AGAIN);
+      products.removeRepository("p1", "web2", true);
+      register("web3", AGAIN);
+
+      expect(find("web3", "w2")).toBe("previous_open");
+    });
+
+    test("follow the GitHub ID when it was renamed meanwhile", () => {
+      const { products, find, register } = setUp();
+      find("web", "w1");
+
+      products.removeRepository("p1", "web", true);
+      register("web2", { githubId: "R_web", fullName: "acme/site" });
+
+      expect(find("web2", "w2")).toBe("previous_open");
+    });
+
+    test("follow the name when the old row had no GitHub ID", () => {
+      const { products, find, register } = setUp();
+      find("web", "w1");
+      db.update(repositories)
+        .set({ githubId: null })
+        .where(eq(repositories.id, "web"))
+        .run();
+
+      products.removeRepository("p1", "web", true);
+      register("web2", AGAIN);
+
+      expect(find("web2", "w2")).toBe("previous_open");
+    });
+
+    test.each([
+      [
+        "another repository with the same name",
+        { githubId: "R_new", fullName: "acme/web" },
+      ],
+      ["another product", { ...AGAIN, productId: "p2" }],
+    ])("do not pass to %s", (_case, registration) => {
+      const { products, find, register } = setUp();
+      products.add({ id: "p2", name: "blog", createdAt: AT, updatedAt: AT });
+      find("web", "w1");
+
+      products.removeRepository("p1", "web", true);
+      register("web2", registration);
+
+      expect(find("web2", "w2")).toBe("item_added");
+    });
+  });
+
+  // ID のない古い行と、新しい名前で登録し直した行が、同じリポジトリだと分かったとき。
+  test("pass to the row that stays when two rows turn out to be one repository", () => {
+    const { products, find } = setUp();
+    find("web", "w1");
+    db.update(repositories)
+      .set({ githubId: null })
+      .where(eq(repositories.id, "web"))
+      .run();
+
+    products.recordRepositoryCheck("web", {
+      check: { result: "ok", checkedAt: AT },
+      identity: { githubId: "R_api", fullName: "acme/api" },
+    });
+
+    expect(rows().map(({ repositoryId }) => repositoryId)).toEqual(["api"]);
+    expect(find("api", "w2")).toBe("previous_open");
   });
 
   test("go with their product when it is purged", () => {
     const { products, find } = setUp();
     find("web", "w1");
+    find("api", "w2");
+    products.removeRepository("p1", "web", true);
     products.markDeleted("p1", AT);
 
     products.purgeDeletedBefore(AT.getTime(), "factory");

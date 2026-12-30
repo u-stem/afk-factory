@@ -1303,6 +1303,20 @@
       "when": 1798620434412,
       "tag": "0185_work_item_docker",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "6",
+      "when": 1798634519951,
+      "tag": "0186_keep_problems_of_removed_repositories",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1798634520601,
+      "tag": "0187_allow_problems_without_repository",
+      "breakpoints": true
     }
   ]
 }

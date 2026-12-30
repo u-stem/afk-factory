@@ -15,12 +15,15 @@ export type StoredRepository = {
 /**
  * ID と名前を書き戻すために、同じトランザクションで書くもの。
  *
- * `removals` は消す行の ID。同じプロダクトに同じリポジトリの行が2つあるときの、残さない方。
+ * `removals` は、消す行の ID(`id`)と、代わりに残す行の ID(`keptId`)。同じプロダクトに同じリポジトリの行が2つあるときに出る。
  * `updates` は、名前と ID を書き換える行。
  * `renames` は、プロダクトごとに、タスクの `repository` を `from` から `to` へ書き換えること。
  */
 export type IdentityWrite = {
-  readonly removals: readonly string[];
+  readonly removals: readonly {
+    readonly id: string;
+    readonly keptId: string;
+  }[];
   readonly updates: readonly {
     readonly id: string;
     readonly fullName: string;
@@ -58,7 +61,7 @@ export function planRepositoryIdentity(
     const linked = row.githubId === identity.githubId || row.id === checkedId;
     if (linked && !anchors.has(row.productId)) anchors.set(row.productId, row);
   }
-  const removals: string[] = [];
+  const removals: IdentityWrite["removals"][number][] = [];
   const updates: IdentityWrite["updates"][number][] = [];
   const renames: IdentityWrite["renames"][number][] = [];
   for (const [productId, anchor] of anchors) {
@@ -81,7 +84,9 @@ export function planRepositoryIdentity(
       group.find((row) => row.fullName === identity.fullName) ??
       anchor;
     removals.push(
-      ...group.filter((row) => row.id !== keeper.id).map((row) => row.id),
+      ...group
+        .filter((row) => row.id !== keeper.id)
+        .map((row) => ({ id: row.id, keptId: keeper.id })),
     );
     if (
       keeper.fullName !== identity.fullName ||

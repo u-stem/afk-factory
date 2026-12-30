@@ -96,11 +96,11 @@ describe("schema", () => {
   });
 
   test.each([
-    ["a problem", scheduledCheckProblems],
-    ["a result", scheduledCheckResults],
+    ["a problem", scheduledCheckProblems, ["products"]],
+    ["a result", scheduledCheckResults, []],
   ])(
-    "stops the delete of a repository or a work item that has %s of a scheduled check",
-    (_case, table) => {
+    "stops the delete of a row that has %s of a scheduled check",
+    (_case, table, others) => {
       const { foreignKeys } = getTableConfig(table);
 
       expect(
@@ -110,6 +110,7 @@ describe("schema", () => {
         ]),
       ).toEqual([
         ["repositories", undefined],
+        ...others.map((name) => [name, undefined]),
         ["work_items", undefined],
       ]);
     },

@@ -2337,3 +2337,29 @@ describe("0180_rename_risk_reasons", () => {
     ]);
   });
 });
+
+describe("0187_allow_problems_without_repository", () => {
+  const FILE = "0187_allow_problems_without_repository.sql";
+
+  test("keeps the problems when it rebuilds the table", () => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+    db.run(
+      `INSERT INTO scheduled_check_problems (id, repository_id, name, work_item_id, fingerprint, added_at, resolved_at)
+       VALUES ('open', 'r', 'audit', 'w', 'f1', 1000, NULL), ('purged', 'r', 'audit', NULL, 'f2', 2000, 3000)`,
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT id, repository_id, former_product_id, former_github_id, former_full_name, name, work_item_id, fingerprint, added_at, resolved_at FROM scheduled_check_problems ORDER BY id",
+        )
+        .values(),
+    ).toEqual([
+      ["open", "r", null, null, null, "audit", "w", "f1", 1000, null],
+      ["purged", "r", null, null, null, "audit", null, "f2", 2000, 3000],
+    ]);
+  });
+});

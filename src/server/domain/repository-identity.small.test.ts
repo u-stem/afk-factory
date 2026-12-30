@@ -67,7 +67,7 @@ describe("planRepositoryIdentity", () => {
     ];
 
     expect(planRepositoryIdentity("legacy", NEW, rows)).toEqual({
-      removals: ["legacy"],
+      removals: [{ id: "legacy", keptId: "current" }],
       updates: [],
       renames: [{ productId: "p", from: "acme/old", to: "acme/new" }],
     });
@@ -80,7 +80,7 @@ describe("planRepositoryIdentity", () => {
     ];
 
     expect(planRepositoryIdentity("checked", NEW, rows)).toEqual({
-      removals: ["same-name"],
+      removals: [{ id: "same-name", keptId: "checked" }],
       updates: [{ id: "checked", fullName: "acme/new", githubId: "R_1" }],
       renames: [{ productId: "p", from: "acme/old", to: "acme/new" }],
     });
