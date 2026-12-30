@@ -81,7 +81,7 @@ describe("runSetup", () => {
     expect(run.out).toContain("準備ができました。");
   });
 
-  test("goes through the six items in order", async () => {
+  test("goes through the seven items in order", async () => {
     const run = await setup();
 
     expect(
@@ -89,7 +89,15 @@ describe("runSetup", () => {
         const name = /^ {2}\[[^\]]+\] +(\S+)/.exec(line)?.[1];
         return name === undefined ? [] : [name];
       }),
-    ).toEqual(["CLI", "GitHub", "Claude", "サービス", "通知", "デバイス"]);
+    ).toEqual([
+      "CLI",
+      "GitHub",
+      "Claude",
+      "サービス",
+      "通知",
+      "デバイス",
+      "Docker",
+    ]);
   });
 
   test("tells the name and the checkout in the first lines", async () => {

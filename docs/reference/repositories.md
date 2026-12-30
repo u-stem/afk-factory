@@ -597,6 +597,7 @@ VM の中では、Mac の Docker とは別の Docker が動きます。
 
 - 使うには、Docker Sandboxes（`sbx`）が要ります
   - Docker と、VM で使う Claude にも、一度ずつログインします
+  - `afktory setup` が、インストールとログインを、順に進めます
   - 手順は、[リポジトリの準備](../guide/repositories.md) の「Docker を使う準備」にあります
   - 足りないと、タスクは着手待ちのままで、足りないものが理由に出ます
     - 準備を終えると、ひとりでに始まります
@@ -628,6 +629,10 @@ VM の中では、Mac の Docker とは別の Docker が動きます。
   - zsh、git、mise、Node.js、Bun、Python、uv
   - `mise.toml` に書いた版は、mise が VM の中に入れます
   - Mac にだけ入れた道具と、Mac の環境変数は、VM の中にはありません
+- VM から、この Mac の SSH の鍵は使えません
+  - `afktory setup` が、Claude のログインの前に、`sbx` の設定で止めます
+  - `afktory setup` を使わずに準備したときは、次を実行します
+    - `sbx settings set ssh.agentForwardingEnabled false`
 - コンテナのイメージは、VM を作るたびに取り直します
   - 小さいイメージを選ぶと、始まるのが早くなります
 - VM は、合わせて、Mac のメモリと CPU の半分までを使います

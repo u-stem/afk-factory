@@ -116,16 +116,16 @@
 `requires` に `docker` を書いたリポジトリの作業には、Docker Sandboxes（`sbx`）が必要です。
 足りないものがある間、そのタスクは始まらず、足りないものが理由に出ます。
 
-1. 端末で、Docker Sandboxes をインストールします
+1. 端末で、`./setup` か `afktory setup` を実行します
+2. Docker の説明の後に、準備を始めるかを聞かれたら、`y` を入力します
+   - 聞かれるのは、ほかの項目がすべて整っているときです
+3. 出てくるコマンドを確認して、Enter を押します
+   - インストールと、2つのログインが、順に進みます
+   - 1つ目は Docker、2つ目は VM で使う Claude のログインです
+   - 途中で出る URL は、ブラウザで開きます
 
-   ```bash
-   brew trust docker/tap
-   brew install docker/tap/sbx
-   ```
-
-2. `sbx login` で、Docker にログインします
-3. 空のフォルダで `sbx run claude` を実行し、`/login` で Claude にログインします
-   - 終えたら、`sbx ls` に出る VM を、`sbx rm` で消します
+- 途中でやめても、もう一度実行すると、続きから始まります
+- Docker のアカウントが必要です
 
 準備を終えると、待っていたタスクが、ひとりでに始まります。
 足りないものは、設定の「Docker」で確認できます。

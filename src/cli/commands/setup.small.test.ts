@@ -55,6 +55,9 @@ describe("afktory setup", () => {
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
+        "  [省略]   Docker      使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -111,6 +114,9 @@ describe("afktory setup", () => {
         "  [省略]   デバイス    使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
+        "  [省略]   Docker      使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afktory setup",
         "準備ができました。",
         "",
       ].join("\n"),
@@ -163,6 +169,7 @@ describe("afktory setup", () => {
         "      afktory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    サーバーが応答しないので、確認していません",
+        "  [省略]   Docker      サーバーが応答しないので、確認していません",
         "あと2件で準備ができます。",
         "整えるには、実行してください: /Users/example/afk-factory/bin/afktory setup",
         "手で済ませる項目は、各項目の下に書いてあります。",
@@ -215,7 +222,7 @@ describe("afktory setup", () => {
       server: FACTORY_IDLE,
     });
 
-    expect([result.code, result.stdout.split("\n").slice(-13)]).toEqual([
+    expect([result.code, result.stdout.split("\n").slice(-16)]).toEqual([
       0,
       [
         "確認だけで、何も変えません",
@@ -227,6 +234,9 @@ describe("afktory setup", () => {
         "      afktory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "  [省略]   デバイス    使う準備をしていません",
+        "      準備するには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afktory setup",
+        "  [省略]   Docker      使う準備をしていません",
         "      準備するには、ターミナルで、次を実行してください。",
         "      /Users/example/afk-factory/bin/afktory setup",
         "すべて整っています。",
@@ -403,13 +413,14 @@ describe("afktory service install and the PATH", () => {
       return { ...result, asked };
     }
 
-    test("asks about the notification and the phone on a terminal", async () => {
+    test("asks about the notification, the phone and Docker on a terminal", async () => {
       const { asked } = await ask({ inIsTty: true, outIsTty: true }, [
+        "n",
         "n",
         "n",
       ]);
 
-      expect(asked).toEqual(["read", "read"]);
+      expect(asked).toEqual(["read", "read", "read"]);
     });
 
     test("skips the question on a terminal that says no", async () => {
@@ -493,6 +504,8 @@ describe("afktory setup in a terminal", () => {
         "                い。",
         "                /Users/example/afk-factory/bin/afktory setup",
         "  - デバイス    使う準備をしていません",
+        "                ほかの項目が整ったら、始めるかを聞きます。",
+        "  - Docker      使う準備をしていません",
         "                ほかの項目が整ったら、始めるかを聞きます。",
         "",
         "  あと1件で準備ができます。",
