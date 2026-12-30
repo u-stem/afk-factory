@@ -64,6 +64,16 @@ export function TabBody({ children }: { children: ReactNode }) {
   );
 }
 
+// 本文の上か、その下の空いた所から始まったか。本文に重なる帯と、浮いた操作の上は、本文とみなさない。
+function startsOnBody(event: PointerEvent, body: HTMLElement) {
+  const { target } = event;
+  return (
+    target instanceof Node &&
+    (body.contains(target) || target.contains(body)) &&
+    event.clientY >= body.getBoundingClientRect().top
+  );
+}
+
 // 横へ流せるもの(表、図、コード)の中か。その中の横の動きは、流すためのものである。
 function scrollsSideways(target: EventTarget | null, body: HTMLElement) {
   let element = target instanceof Element ? target : null;
@@ -82,10 +92,11 @@ function scrollsSideways(target: EventTarget | null, body: HTMLElement) {
 /**
  * 本文を横へ払ったときに、隣のタブへ移る。
  *
- * @param options.current 選ばれているタブの位置。
- * @param options.count タブの数。
- * @param options.go タブへ移る関数。移り終えたら解決する。
- * @param options.onProgress 指が動くたびに呼ぶ。`next` は向かっているタブ、`ratio` は画面の幅に対する、動かした割合。離したら `undefined`。
+ * タブの並びが、`TabSwipe` の中で呼ぶ。外で呼ぶと、何もしない。
+ *
+ * @param options `current` は選ばれているタブの位置、`count` はタブの数。
+ *   `go` は、タブへ移る関数で、移り終えたら解決する Promise を返す。
+ *   `onProgress` は、指が動くたびに呼ぶ関数。向かっているタブの位置(なければ undefined)と、画面の幅に対する、動かした割合(0 から 1)を渡す。離して戻るときは、undefined と 0 を渡す。
  */
 export function useTabSwipe(options: {
   readonly current: number;
@@ -144,7 +155,7 @@ export function useTabSwipe(options: {
       }
       start =
         leaving.current !== 0 ||
-        event.clientY < body.getBoundingClientRect().top ||
+        !startsOnBody(event, body) ||
         startsAtEdge(event.clientX, window.innerWidth) ||
         scrollsSideways(event.target, area)
           ? undefined
