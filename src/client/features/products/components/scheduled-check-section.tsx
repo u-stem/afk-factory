@@ -127,7 +127,7 @@ function CheckRow({
           </span>
         )}
         {action !== undefined && (
-          <span className="-mr-1 shrink-0 @xl:w-32">
+          <span className="-mr-1 flex shrink-0 justify-end @xl:w-32">
             {leads ? (
               <NextActionLabel label={action} />
             ) : (
