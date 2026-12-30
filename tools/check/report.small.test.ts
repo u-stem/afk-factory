@@ -66,7 +66,7 @@ describe("invalidConfigMessage", () => {
       }),
     ).toBe(
       [
-        ".afk-factory/config.json is invalid:",
+        ".afktory/config.json is invalid:",
         "- checks.0.run: missing",
         "- (the whole file): invalid",
         "- and 3 more",
@@ -77,6 +77,6 @@ describe("invalidConfigMessage", () => {
   test("says that the file is not JSON", () => {
     expect(
       invalidConfigMessage({ items: [{ kind: "json" }], omitted: 0 }),
-    ).toBe(".afk-factory/config.json is invalid:\n- not valid JSON");
+    ).toBe(".afktory/config.json is invalid:\n- not valid JSON");
   });
 });
