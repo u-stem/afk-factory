@@ -407,6 +407,30 @@ test("does not rerun again when the CI that a person reran fails the same way", 
   world.end("failed");
   await world.pass(3);
 
-  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_failed"]);
+  // ファクトリーは流し直せていないので、また落ちたとは言わない。
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_refused"]);
+  expect(world.reruns).toEqual([RUN_ID]);
+
+  // 何度落ち直しても、通った後に落ち直しても、同じである。
+  world.begin();
+  world.end("passed");
+  await world.pass(1);
+  world.begin();
+  world.end("failed");
+  await world.pass(2);
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_refused"]);
+  expect(world.reruns).toEqual([RUN_ID]);
+});
+
+test("keeps telling that the rerun never appeared when the CI that a person reran fails", async () => {
+  const world = setUp();
+  await world.pass(1 + CI_RERUN_APPEAR_MS / MINUTE);
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_missing"]);
+
+  world.begin();
+  world.end("failed");
+  await world.pass(3);
+
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_missing"]);
   expect(world.reruns).toEqual([RUN_ID]);
 });

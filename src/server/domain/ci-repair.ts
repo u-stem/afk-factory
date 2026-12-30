@@ -412,12 +412,37 @@ export function judgeCiRepair(facts: CiRepairFacts): CiRepairHold | null {
  */
 export const CI_RERUN_APPEAR_MS = 10 * 60 * 1000;
 
-/** 失敗したジョブを流し直した記録。1つの先頭のコミットに、1回だけである。 */
-export type CiRerun = {
+/**
+ * 頼んだ流し直しが、始まったと言えない理由。断念した理由のうち、流し直して落ちた(`rerun_failed`)とは言えないもの。
+ */
+const CI_RERUN_PROBLEMS = [
+  "rerun_refused",
+  "rerun_missing",
+] as const satisfies readonly CiRepairGiveUp[];
+
+export type CiRerunProblem = (typeof CI_RERUN_PROBLEMS)[number];
+
+/**
+ * 値が `CiRerunProblem` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+export function isCiRerunProblem(value: unknown): value is CiRerunProblem {
+  return isOneOf(CI_RERUN_PROBLEMS, value);
+}
+
+/** 失敗したジョブの流し直しの頼み。1つの先頭のコミットに、1回だけである。 */
+export type CiRerunRequest = {
   /** 流し直しを頼んだときに、失敗していたジョブの ID。 */
   readonly jobIds: readonly number[];
   /** 頼む直前の時刻。 */
   readonly at: Date;
+};
+
+/** 失敗したジョブの流し直しを頼んだ記録。 */
+export type CiRerun = CiRerunRequest & {
+  /** 始まったと言えない理由。始まったか、結果を待っていれば null。人が流し直して、原因を分け直しても残る。 */
+  readonly problem: CiRerunProblem | null;
 };
 
 /** 流し直すジョブと、それが属するワークフローの実行の ID。 */
@@ -451,7 +476,10 @@ export function ciRerunTargets(
 }
 
 // 流し直しを頼んだ時刻と、その後にジョブが始まったか終わった時刻のうち、いちばん新しいもの(UTC のミリ秒)。
-function lastMoveMs({ at }: CiRerun, checks: HeadChecks["checks"]): number {
+function lastMoveMs(
+  { at }: CiRerunRequest,
+  checks: HeadChecks["checks"],
+): number {
   return Math.max(
     at.getTime(),
     ...checks.flatMap(({ job }) =>
@@ -467,13 +495,13 @@ function lastMoveMs({ at }: CiRerun, checks: HeadChecks["checks"]): number {
  *
  * GitHub は、流し直したジョブに新しい ID を付ける。前の ID の失敗だけが見えるうちは、そのジョブの新しい試行がまだ現れていない。
  *
- * @param rerun 流し直した記録。
+ * @param rerun 流し直しの頼み。
  * @param read 流し直した後に読んだチェック。
  * @param nowMs 今の時刻(UTC のミリ秒)。
  * @returns 断念する理由。まだ待つか、失敗が残っていなければ null。
  */
 export function judgeCiRerun(
-  rerun: CiRerun,
+  rerun: CiRerunRequest,
   read: Pick<HeadChecks, "checks" | "omitted">,
   nowMs: number,
 ): Extract<CiRepairGiveUp, "rerun_failed" | "rerun_missing"> | null {

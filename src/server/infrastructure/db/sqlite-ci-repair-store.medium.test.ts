@@ -339,7 +339,7 @@ describe("a rerun", () => {
         state: "rerun",
         cause: "unrelated",
         reason: null,
-        rerun: { jobIds: [11, 12], at: LATER },
+        rerun: { jobIds: [11, 12], at: LATER, problem: null },
         diagnosedAt: LATER,
         finishedAt: null,
       }),
@@ -368,6 +368,30 @@ describe("a rerun", () => {
     );
   });
 
+  test.each([
+    ["rerun_refused", "rerun_refused"],
+    ["rerun_missing", "rerun_missing"],
+    ["rerun_failed", null],
+  ] as const)(
+    "given up by %s leaves the problem %s after a check failed again",
+    (reason, problem) => {
+      const { store, fail } = setup();
+      fail("one", HEAD);
+      store.startRerun("one", RERUN);
+      store.giveUpRerun("one", { reason, at: LATER });
+
+      fail("two", HEAD, AFTER, "item-a", AFTER);
+
+      expect(repairOf(store.listByOrigin("run-of-item-a"))).toEqual(
+        expect.objectContaining({
+          state: "detected",
+          reason: null,
+          rerun: { jobIds: [11, 12], at: LATER, problem },
+        }),
+      );
+    },
+  );
+
   test("stays recorded when the same head fails again after it passed", () => {
     const { store, fail } = setup();
     fail("one", HEAD);
@@ -383,7 +407,7 @@ describe("a rerun", () => {
       expect.objectContaining({
         state: "detected",
         cause: null,
-        rerun: { jobIds: [11, 12], at: LATER },
+        rerun: { jobIds: [11, 12], at: LATER, problem: null },
       }),
     );
     expect(store.startRerun("one", RERUN)).toBe(false);
@@ -395,6 +419,11 @@ describe("a rerun", () => {
     ["jobs that are not JSON", { rerunJobIds: "[", rerunAt: LATER }],
     ["jobs in a wrong shape", { rerunJobIds: "[]", rerunAt: LATER }],
     ["the state without a record", { state: "rerun" }],
+    ["a problem without a record", { rerunProblem: "rerun_refused" }],
+    [
+      "an unknown problem",
+      { rerunJobIds: "[11]", rerunAt: LATER, rerunProblem: "rerun_failed" },
+    ],
   ])("is invalid with %s", (_name, change) => {
     const { store, fail } = setup();
     fail("one", HEAD);

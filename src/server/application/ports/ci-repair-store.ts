@@ -8,6 +8,7 @@ import type {
   CiRepairReason,
   CiRepairState,
   CiRerun,
+  CiRerunRequest,
 } from "@/server/domain/ci-repair";
 
 /** 確認待ちの PR の、CI の失敗1つ。PR を作った実行と、先頭のコミットの組ごとに1つある。 */
@@ -22,7 +23,7 @@ export type CiRepair = {
   readonly cause: CiFailureCause | null;
   /** 直し始めない理由か、直さないと決めた理由。なければ null。 */
   readonly reason: CiRepairReason | null;
-  /** 失敗したジョブを流し直した記録。流し直していなければ null。同じ先頭が通った後に落ち直しても、残る。 */
+  /** 失敗したジョブの流し直しを頼んだ記録。断られても残る。頼んでいなければ null。同じ先頭が通った後に落ち直しても、残る。 */
   readonly rerun: CiRerun | null;
   readonly detectedAt: Date;
   readonly diagnosedAt: Date | null;
@@ -107,10 +108,14 @@ export interface CiRepairStore {
    */
   startRerun(
     id: string,
-    rerun: CiRerun & { readonly cause: CiFailureCause },
+    rerun: CiRerunRequest & { readonly cause: CiFailureCause },
   ): boolean;
 
-  /** 流し直した行(`rerun`)に、自動では直さないと決めたことを書く。ほかの状態の行は変えない。 */
+  /**
+   * 流し直した行(`rerun`)に、自動では直さないと決めたことを書く。ほかの状態の行は変えない。
+   *
+   * 流し直しが始まったと言えない理由(`CiRerunProblem`)は、流し直した記録にも残す。原因を分け直すと、`reason` が消えるため。
+   */
   giveUpRerun(
     id: string,
     outcome: { readonly reason: CiRepairGiveUp; readonly at: Date },

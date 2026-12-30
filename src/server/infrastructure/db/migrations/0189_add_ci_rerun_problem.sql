@@ -1,0 +1,1 @@
+ALTER TABLE `ci_repairs` ADD `rerun_problem` text;
