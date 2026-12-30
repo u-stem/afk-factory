@@ -12,6 +12,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { scanContents } from "@/server/application/scan-contents";
 import { scanTestFiles } from "@/server/application/scan-test-files";
 import {
   canSkipFixRereview,
@@ -79,7 +80,7 @@ export function createStartFixRereviews(deps: {
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly pullRequests: Pick<PullRequestHost, "state">;
   /** 直しが変えたファイルを、複製から読む。 */
-  readonly git: Pick<GitWorkspace, "readBlob" | "treeDiff">;
+  readonly git: Pick<GitWorkspace, "readBlob" | "treeDiff" | "textDiff">;
   /** 待っている理由の書き先。画面が、状況の行に理由を出すために読む。 */
   readonly waits: Pick<FixRereviewWaits, "record" | "retain">;
   readonly clock: Clock;
@@ -137,12 +138,20 @@ export function createStartFixRereviews(deps: {
         report.headSha,
         candidate.fixRun.pushedSha,
       );
-      const scan = await scanTestFiles(
-        { git: deps.git, logError: (_message, error) => deps.onError(error) },
+      const reading = {
+        git: deps.git,
+        logError: (_message: string, error: unknown) => deps.onError(error),
+      };
+      const scan = await scanTestFiles(reading, repository, changes);
+      if (!changesOnlyDocsAndTests(changes, scan)) return false;
+      // 文書とテストだけでも、読む人に見えない変更があれば、再レビューさせる。
+      const contents = await scanContents(
+        reading,
         repository,
-        changes,
+        { from: report.headSha, to: candidate.fixRun.pushedSha },
+        { changes, counted: changes },
       );
-      return changesOnlyDocsAndTests(changes, scan);
+      return contents.hidden.length === 0 && contents.unread.length === 0;
     } catch (error) {
       deps.onError(error);
       return false;

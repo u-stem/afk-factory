@@ -979,12 +979,11 @@ function setUp(options: Options = {}) {
         return options.diff ?? [];
       },
       textDiff: async () => "",
-      writeReviewPatch: async (_path, from, file) => {
+      writeTextDiff: async (_fullName, from, _to, file) => {
         patchStarts.push(from);
         cleanups.push(`patch ${file}`);
-        return 0;
+        return "";
       },
-      writeTextDiff: async () => "",
       listSymlinks: async (fullName, sha) => {
         symlinkReads.push([fullName, sha]);
         stopAt("listSymlinks");

@@ -2,6 +2,7 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
+import { scanContents } from "@/server/application/scan-contents";
 import { scanTestFiles } from "@/server/application/scan-test-files";
 import {
   type ChangeSummary,
@@ -44,6 +45,7 @@ type ReviewRangeTarget = {
  * 注意が必要な変更の印は、ほかの人の PR について分かることだけで決める。
  * - 当たりうる印は、ファイルの決め、CI のファイル、既定のブランチの設定の `protectedPaths` である
  * - テストを飛ばす書き方の印(`test_skipped`)は、差分のテストのファイルの blob を読んで決める(`scanTestFiles`)
+ * - 差分を読む人に見えない変更の印(`hidden_characters`、`contents_unread`)は、差分の文と行の数から決める(`scanContents`)
  * - `closing_reference` と `unread_commits` は、決めない。コミットのメッセージを読まないため
  * 設定は、既定のブランチの先頭から読んだもの(PR の設定ではない)を使う。PR を書いた人が、印を減らせないため。
  *
@@ -87,6 +89,12 @@ export async function readReviewChangeSummary(
       ciFilePaths(diff, links),
       { references: [], unread: [] },
       await scanTestFiles(deps, run.repository, diff),
+      await scanContents(
+        deps,
+        run.repository,
+        { from: mergeBase, to: headSha },
+        { changes: diff, counted: diff },
+      ),
     );
     return toChangeSummary(diff, flags);
   } catch (error) {

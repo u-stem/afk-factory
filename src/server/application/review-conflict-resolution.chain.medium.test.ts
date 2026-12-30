@@ -326,6 +326,7 @@ function setUp(duringReview: () => void = () => undefined) {
     git: {
       treeDiff: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
+      textDiff: async () => "",
     },
     clock: { now: () => now },
     onMayStart: () => undefined,

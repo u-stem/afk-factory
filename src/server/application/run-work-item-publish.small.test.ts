@@ -87,6 +87,8 @@ type Options = {
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
   /** 比べる起点のコミットごとの、行の数を添えた差分。ないコミットは、空。Error なら、読めない。 */
   readonly counts?: Readonly<Record<string, readonly TreeDiffEntry[]>> | Error;
+  /** 範囲から、差分の文を作る関数。省くと、空の文を返す。 */
+  readonly textDiff?: (from: string, to: string) => string;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** リポジトリのファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
@@ -269,11 +271,12 @@ function setUp(options: Options = {}) {
       },
       git: {
         ...NO_GIT,
-        textDiff: async () => "",
+        textDiff: async (_repository, from, to) =>
+          options.textDiff?.(from, to) ?? "",
         nameUses: async () => [],
-        writeReviewPatch: async () => {
+        writeTextDiff: async () => {
           order.push("patch");
-          return 0;
+          return "";
         },
         changesSince: async (_path, from) => {
           diffFrom.push(from);
@@ -626,6 +629,23 @@ describe("publish", () => {
       expect(world.written).toEqual([[MANIFEST]]);
     });
 
+    test("flags a character that the changes since the start commit hide", async () => {
+      const world = setUp({
+        changes: { [START]: [change("src/a.ts")], [BASE]: [] },
+        counts: { [START]: [counted("src/a.ts", 1, 0)] },
+        textDiff: (from, to) =>
+          from === START && to === HEAD
+            ? "+++ b/src/a.ts\n@@ -0,0 +1 @@\n+a\u200b\n"
+            : "",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "画面に出ない文字（ゼロ幅の文字、異体字選択子など）を追加した",
+      );
+    });
+
     test("flags the changes since the start commit", async () => {
       const world = setUp({ changes: { [START]: [MANIFEST], [BASE]: [] } });
 
@@ -959,7 +979,8 @@ describe("the summary of the changes", () => {
 
   test("writes the same pull request whether or not the diff can be read", async () => {
     // 依存の定義の `package.json` は、差分を読めないと、足した依存を確かめられなかったと記録に書く。ここでは、ロックファイルを使う。
-    const lockfile = change("bun.lock");
+    // 文として差分に出るロックファイルは、中身を確かめられなかったと記録に書く。バイナリのものを使う。
+    const lockfile = change("bun.lockb");
     const read = setUp({ changes: { [START]: [lockfile] } });
     const failed = setUp({
       changes: { [START]: [lockfile] },
@@ -2198,7 +2219,7 @@ describe("the added dependencies in the record", () => {
     ]).toEqual([false, []]);
   });
 
-  test("differs from the pull request of a readable diff only by the section and the heading mark, when the diff cannot be read", async () => {
+  test("differs from the pull request of a readable diff only by the section, the heading mark and the flag of what was not seen, when the diff cannot be read", async () => {
     const read = setUp({ changes: { [START]: [MANIFEST] } });
     const failed = setUp({
       changes: { [START]: [MANIFEST] },
@@ -2213,6 +2234,10 @@ describe("the added dependencies in the record", () => {
         ?.replace(
           "（注意が必要な変更あり）",
           "（注意が必要な変更あり、追加した依存に要確認）",
+        )
+        .replace(
+          "- 依存の宣言かロックファイルを変えた",
+          "- 差分で中身を確認できないファイルを変えた（バイナリとして扱われたコードなど）: `package.json`\n- 依存の宣言かロックファイルを変えた",
         )
         .replace(
           "\n\n#### 本文の主張の確認",

@@ -39,7 +39,7 @@ export type TreeEntry = {
  * 2つのコミットの木の差分の1件。
  *
  * `oldOid` と `newOid` は、前と後のオブジェクトの ID。ない側は null。サブモジュールでは、コミットの ID。
- * `added` と `deleted` は、足した行と消した行の数。バイナリ(中身に NUL がある、属性でバイナリとされた、`core.bigFileThreshold` を超えた)のファイルは、git が数えないので null。
+ * `added` と `deleted` は、足した行と消した行の数。バイナリ(中身に NUL がある、`core.bigFileThreshold` を超えた)のファイルは、git が数えないので null。
  */
 export type TreeDiffEntry = TreeChange & {
   readonly oldOid: string | null;
@@ -454,17 +454,6 @@ export interface GitWorkspace {
    * @param file 書く patch のファイルの絶対パス。フォルダがなければ作る。
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
-  /**
-   * `writePatch` と同じ差分を、レビューのエージェントに読ませる形で、ファイルに書く。
-   *
-   * 描いても見えない文字を、印に置き換える(`showHiddenCharacters`)。置き換えた patch は、`git apply` では当てられない。
-   *
-   * @param path worktree のフォルダの絶対パス。
-   * @param sha 比べる元のコミット。
-   * @param file 書く patch のファイルの絶対パス。フォルダがなければ作る。
-   * @returns 置き換えた文字の数。
-   */
-  writeReviewPatch(path: string, sha: string, file: string): Promise<number>;
   /**
    * 複製で、2つのコミットの木の差分を返す。作業のフォルダは使わない。
    *

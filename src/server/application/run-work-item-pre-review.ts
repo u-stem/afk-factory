@@ -30,6 +30,7 @@ import { isLargeChange } from "@/server/domain/change-size";
 import { type ChangeSummary, hasCaution } from "@/server/domain/change-summary";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
+import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import {
   type PrePrReview,
   type PrePrReviewFailureReason,
@@ -323,11 +324,14 @@ async function review(
   let hiddenCharacters: number;
   try {
     // 空かどうかを測った差分(`treeDiff`)と同じ起点(`configSha`)から書く。別の起点だと、見送りの判断と、レビューが読む変更が、食い違う。
-    hiddenCharacters = await deps.git.writeReviewPatch(
-      context.worktree,
+    // 作業のフォルダからは作らない。フォルダの属性(`-diff` など)が効き、読み手に中身を隠せるため。
+    const diff = await deps.git.writeTextDiff(
+      run.repository,
       context.configSha,
+      target.head,
       patchPath,
     );
+    hiddenCharacters = showHiddenCharacters(diff).count;
   } catch (error) {
     // 止めた後の失敗は、誤りではない。止めることは、呼ぶ側が通す。
     context.stop.check();

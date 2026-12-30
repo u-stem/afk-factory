@@ -91,6 +91,8 @@ type Options = {
   readonly messages?: readonly string[] | "throws";
   /** タスクの元の Issue の番号。同じリポジトリに登録した行がある。 */
   readonly issueNumber?: number;
+  /** 範囲から、差分の文を作る関数。省くと、空の文を返す。 */
+  readonly textDiff?: (from: string, to: string) => string;
   /** blob の ID から中身への表。`readBlob` が読む。 */
   readonly blobs?: Readonly<Record<string, string>>;
 };
@@ -111,6 +113,7 @@ function setUp(options: Options = {}) {
     GitWorkspace,
     | "branchHead"
     | "treeDiff"
+    | "textDiff"
     | "changedPaths"
     | "readFile"
     | "listSymlinks"
@@ -127,6 +130,7 @@ function setUp(options: Options = {}) {
       if (options.diff === "throws") throw new Error("treeDiff failed");
       return options.diff ?? [entry("src/a.ts")];
     },
+    textDiff: async (_fullName, from, to) => options.textDiff?.(from, to) ?? "",
     changedPaths: async (path) => {
       calls.push(`changedPaths ${path}`);
       if (options.uncommitted === "throws") {
@@ -405,6 +409,19 @@ describe("gatherFacts", () => {
 
     expect((await gather()).reviewFlags?.map((flag) => flag.reason)).toEqual([
       "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
+    ]);
+  });
+
+  test("flags a file that hides a character from the reader of the diff", async () => {
+    const { gather } = setUp({
+      textDiff: (from, to) =>
+        from === BASE && to === HEAD
+          ? "+++ b/src/a.ts\n@@ -0,0 +1 @@\n+a\u200b\n"
+          : "",
+    });
+
+    expect((await gather()).reviewFlags?.map((flag) => flag.reason)).toEqual([
+      "画面に出ない文字（ゼロ幅の文字、異体字選択子など）を追加した",
     ]);
   });
 

@@ -1483,7 +1483,7 @@ describe("a revision run", () => {
         expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${NEW_COMMIT}`]);
       });
 
-      test("writes the same record into the pull request body whether or not the diff can be read", async () => {
+      test("writes the same record into the pull request body, and that it was not seen, when the diff cannot be read", async () => {
         const read = setUp({ prChanges: [fileChange("CLAUDE.md")] });
         const failed = setUp({
           prChanges: [fileChange("CLAUDE.md")],
@@ -1493,7 +1493,12 @@ describe("a revision run", () => {
         await read.start();
         await failed.start();
 
-        expect(failed.rewritten[0]?.body).toBe(read.rewritten[0]?.body);
+        expect(failed.rewritten[0]?.body).toBe(
+          read.rewritten[0]?.body.replace(
+            "- エージェントへの指示",
+            "- 差分で中身を確認できないファイルを変えた（バイナリとして扱われたコードなど）: `CLAUDE.md`\n- エージェントへの指示",
+          ),
+        );
       });
     });
 

@@ -1072,7 +1072,7 @@ export function createGitWorkspace(options: {
     return inView(fullName, async (view) => {
       const call = { gitDir: view, env: ISOLATED_GIT_ENV };
       const raw = await must("diff", rawDiffArgs(from, to), call);
-      // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
+      // textconv と外部の差分コマンドを効かせずに数える。NUL のあるバイナリのファイルは、git が数えず null になる。見るためのリポジトリは、リポジトリの属性(`.gitattributes`)を読まない。
       const numstat = await must(
         "diff",
         [
@@ -1588,14 +1588,6 @@ export function createGitWorkspace(options: {
     },
 
     writePatch,
-
-    async writeReviewPatch(path, sha, file) {
-      await writePatch(path, sha, file);
-      const shown = showHiddenCharacters(await Bun.file(file).text());
-      // 書き直すのは、置き換えたときだけにする。UTF-8 として読めないバイトを、要らないときまで失わないため。
-      if (shown.count > 0) await Bun.write(file, shown.text);
-      return shown.count;
-    },
 
     treeDiff,
     textDiff,

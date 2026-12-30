@@ -229,39 +229,6 @@ describe("isClean", () => {
   );
 });
 
-describe("writeReviewPatch", () => {
-  test("shows the hidden characters as marks, and returns how many there are", async () => {
-    const sha = commitToOrigin({ "a.ts": "one\n" });
-    const path = await worktreeAt(sha);
-    writeFileSync(join(path, "a.ts"), "one\ntwo\u200b\u202e\n");
-    const patch = join(folder, "review.patch");
-
-    const count = await workspace().writeReviewPatch(path, sha, patch);
-
-    expect([
-      count,
-      readFileSync(patch, "utf8").includes("+two<hidden U+200B U+202E>\n"),
-    ]).toEqual([2, true]);
-  });
-
-  test("writes the same patch as writePatch when nothing is hidden", async () => {
-    const sha = commitToOrigin({ "a.ts": "one\n" });
-    const path = await worktreeAt(sha);
-    // UTF-8 として読めないバイトも、そのまま残ることを確かめる。
-    writeFileSync(join(path, "b.txt"), Buffer.from([0x61, 0xe9, 0x0a]));
-    const plain = join(folder, "changes.patch");
-    const review = join(folder, "review.patch");
-    await workspace().writePatch(path, sha, plain);
-
-    const count = await workspace().writeReviewPatch(path, sha, review);
-
-    expect([count, readFileSync(review).equals(readFileSync(plain))]).toEqual([
-      0,
-      true,
-    ]);
-  });
-});
-
 describe("writePatch", () => {
   // `sha` の時点の新しい worktree に patch を当て、`paths` の中身を返す。ないファイルは null。
   async function applied(

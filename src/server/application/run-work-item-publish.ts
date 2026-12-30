@@ -57,6 +57,7 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
+import { scanContents } from "@/server/application/scan-contents";
 import {
   scanTestFiles,
   unreadWithoutDiff,
@@ -119,6 +120,7 @@ import {
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   changedTestFiles,
+  type ContentScan,
   type ReviewFlag,
   reviewFlags,
   type TestScan,
@@ -455,11 +457,11 @@ async function planPush(
     context.configSha,
     verified.head,
   );
-  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
-    context,
-    verified.head,
-    { counted, changes },
-  );
+  const { skippedTests, contents, dependencies } =
+    await readScansAndDependencies(context, verified.head, {
+      counted,
+      changes,
+    });
   context.stop.check();
   await checkBeforePush(
     context,
@@ -474,6 +476,7 @@ async function planPush(
       ciPaths,
       closingReferences,
       skippedTests,
+      contents,
     });
   return {
     flagChanges,
@@ -664,18 +667,18 @@ export async function readPushScope(
 }
 
 /**
- * 飛ばす書き方を足したテストのファイルと、足した依存を読む。どちらも、PR の記録の印に使う。
+ * 飛ばす書き方を足したテストのファイルと、差分を読む人に見えない変更と、足した依存を読む。どれも、PR の記録の印に使う。
  *
- * どちらも、印と同じ範囲の差分(`counted`)から読む。
+ * どれも、印と同じ範囲の差分から読む。
  * 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
  * 変わった `package.json` も、読めなかったものとして知らせる(`readAddedDependencies`)。
  *
  * @param context 検証を通った実行。
  * @param head 検証したコミット。
  * @param input `counted` は行の数を添えた差分(読めなかったときは undefined)、`changes` は同じ範囲の、変わったファイルの一覧。
- * @returns 飛ばす書き方を足したテストのファイルと、追加した依存の確認の結果。
+ * @returns 飛ばす書き方を足したテストのファイルと、差分を読む人に見えない変更と、追加した依存の確認の結果。
  */
-export async function readSkippedTestsAndDependencies(
+export async function readScansAndDependencies(
   context: RunContext,
   head: string,
   input: {
@@ -684,6 +687,7 @@ export async function readSkippedTestsAndDependencies(
   },
 ): Promise<{
   readonly skippedTests: TestScan;
+  readonly contents: ContentScan;
   readonly dependencies: DependencyCheck;
 }> {
   const { counted, changes } = input;
@@ -691,13 +695,19 @@ export async function readSkippedTestsAndDependencies(
     counted === undefined
       ? unreadWithoutDiff(changes)
       : await scanTestFiles(context.deps, context.run.repository, counted);
+  const contents = await scanContents(
+    context.deps,
+    context.run.repository,
+    { from: changesBaseOf(context), to: head },
+    input,
+  );
   const dependencies = await readAddedDependencies(
     context,
     head,
     counted,
     changes,
   );
-  return { skippedTests, dependencies };
+  return { skippedTests, contents, dependencies };
 }
 
 // push の直前に、向かう先が正しいリポジトリかを確かめる。確かめられなければ、`publish_failed` にする。
@@ -1496,6 +1506,7 @@ export function factoryRecord(
  * @param input.ciPaths CI のファイルのパス。
  * @param input.closingReferences コミットの閉じる語の参照。
  * @param input.skippedTests 飛ばす書き方を足したテストのファイル。
+ * @param input.contents 差分を読む人に見えない変更。
  * @returns 印と、変更の要約。要約は、作らなかったときは undefined。
  */
 export function decideFlags(
@@ -1506,16 +1517,17 @@ export function decideFlags(
     readonly ciPaths: readonly string[];
     readonly closingReferences: CommitClosingRead;
     readonly skippedTests: TestScan;
+    readonly contents: ContentScan;
   },
 ): FlagsAndSummary {
-  const { flagChanges, counted, ciPaths, closingReferences, skippedTests } =
-    input;
+  const { flagChanges, counted, ciPaths, closingReferences } = input;
   const flags = reviewFlags(
     flagChanges,
     verified.config.protectedPaths,
     ciPaths,
     closingReferences,
-    skippedTests,
+    input.skippedTests,
+    input.contents,
   );
   // 印を決めた範囲の大きさを、実行に残す。読めなければ、残さない。ここでは待たない。
   const summary =

@@ -28,6 +28,8 @@ export const REVIEW_FLAG_KINDS = [
   "test_deleted",
   "test_skipped",
   "test_unread",
+  "hidden_characters",
+  "contents_unread",
   "tooling_config",
   "dependencies",
   "deploy_config",
@@ -52,6 +54,10 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   test_skipped:
     "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を追加した",
   test_unread: "テストのファイルを読めず、飛ばす書き方を確認していない",
+  hidden_characters:
+    "画面に出ない文字（ゼロ幅の文字、異体字選択子など）を追加した",
+  contents_unread:
+    "差分で中身を確認できないファイルを変えた（バイナリとして扱われたコードなど）",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
   dependencies: "依存の宣言かロックファイルを変えた",
   deploy_config: "デプロイの設定を変えた",
@@ -84,6 +90,8 @@ const LABELS = {
   test_deleted: "テスト削除",
   test_skipped: "テスト飛ばし",
   test_unread: "テスト未確認",
+  hidden_characters: "見えない文字",
+  contents_unread: "中身未確認",
   tooling_config: "ツール設定",
   dependencies: "依存",
   deploy_config: "デプロイ設定",
@@ -116,6 +124,7 @@ export type ReviewFlag = {
    * 読めなかった印(`unread_commits`)だけは、パスの代わりに、コミットの短い SHA を持つ。
    * 飛ばす書き方の印(`test_skipped`)は、その書き方を足したテストのファイルのパスを持つ。
    * 読めなかった印(`test_unread`)は、足した行を確かめられなかったテストのファイルのパスを持つ。
+   * 見えない文字の印(`hidden_characters`)は、それを足したファイルか、名前に持つ新しいファイルのパスを持つ。
    */
   readonly paths: readonly string[];
 };
@@ -159,6 +168,19 @@ export type TestScan = {
 
 /** 中身を読んだファイルがない結果。 */
 export const NO_TEST_SCAN: TestScan = { skipped: [], unread: [] };
+
+/**
+ * 変更の中身が、差分を読む人に見えるかを確かめた結果。パスは、リポジトリ直下からの、変わったファイルのパスである。
+ */
+export type ContentScan = {
+  /** 描いても見えない文字を足したファイルと、名前に持つ新しいファイル。 */
+  readonly hidden: readonly string[];
+  /** 文として差分に出るはずなのに、中身を差分で確かめられなかったファイル。git がバイナリとして扱ったか、差分を読めなかった。 */
+  readonly unread: readonly string[];
+};
+
+/** 当たるファイルがない結果。 */
+export const NO_CONTENT_SCAN: ContentScan = { hidden: [], unread: [] };
 
 /**
  * パスが、テストのファイルの形か答える。
@@ -369,9 +391,9 @@ export function touchedFlagKinds(
  * エージェントの変更のうち、注意が必要なものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
- * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`)。
+ * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)と、差分を読む人に見えるか(`hidden_characters`、`contents_unread`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`、`filesAddingHidden`)。
  * 閾値の引き下げなど、ほかの中身は見ない。
- * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
+ * CI のファイルの印は、ほかの印より先に置く。その次に、差分を読む人に見えない変更の印、コミットのメッセージの閉じる語の印、長すぎて読めなかった印の順に置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
  * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点、既定のブランチを取り込んだ実行は取り込んだ先頭)から作業ブランチの先頭までに変わったファイル。
@@ -379,7 +401,8 @@ export function touchedFlagKinds(
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
  * @param testScan 変わったテストのファイルの中身を、呼ぶ側が読んで確かめた結果(`TestScan`)。飛ばす書き方を足したファイルと、確かめられなかったファイルのパスである。
- * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
+ * @param contentScan 変更の中身が、差分を読む人に見えるかを、呼ぶ側が確かめた結果(`ContentScan`)。
+ * @returns 当たるパスのある理由。CI のファイル、見えない変更、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
   changes: readonly FileChange[],
@@ -387,6 +410,7 @@ export function reviewFlags(
   ciPaths: readonly string[],
   closing: CommitClosingRead,
   testScan: TestScan,
+  contentScan: ContentScan,
 ): readonly ReviewFlag[] {
   const onlyPaths: Partial<Record<ReviewFlagKind, ReadonlySet<string>>> = {
     test_skipped: new Set(testScan.skipped),
@@ -413,6 +437,8 @@ export function reviewFlags(
   // CI のファイルの決め方は、パスの形だけでなく mode とリンク先にもよるので、呼ぶ側が `isCiFile` で決めて渡す。
   return [
     ...flagOf("ci_files", ciPaths),
+    ...flagOf("hidden_characters", contentScan.hidden),
+    ...flagOf("contents_unread", contentScan.unread),
     ...flagOf("closing_reference", closing.references),
     ...flagOf(
       "unread_commits",
