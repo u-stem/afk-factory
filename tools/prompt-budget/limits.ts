@@ -176,5 +176,6 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-review-ui.md": 300,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_700,
-  "skills/initial-setup/docker.md": 1_200,
+  // 新しい VM から始まることと、道具と OS のライブラリの入れ方が要る。書かないと、手で行った準備に頼る設定になり、次のタスクの準備が失敗することがある。Docker を使う初期設定だけが読む。
+  "skills/initial-setup/docker.md": 1_800,
 };

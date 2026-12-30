@@ -228,7 +228,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
     printStartAfter(context, added);
-    printSwitches(context, added);
+    printSwitches(context, added, ["recording", "docker"]);
     // 判断を待つかは、サーバーの答えで決める。選べない種別と、判断を知らない古いサーバーでは、出さない。
     if (added.patternJudgementPending) {
       printDetail(
