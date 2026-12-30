@@ -5167,6 +5167,9 @@ push する前に、Betterleaks で、秘密の値が入っていないかを確
   - 画面の「状況」のタブの回と、離席の要約と、`afktory show`
     - 種類の短い名前だけを並べる（例: 「注意が必要な変更: マイグレーション、依存」）
     - 名前の SSOT は、`src/server/domain/review-flags.ts` の `reviewFlagLabel` である
+- パスは、大文字と小文字を区別せずに比べる
+  - macOS では、`.VSCode/` に置いたファイルも、エディタが読むため
+  - `protectedPaths` だけは、区別する
 - エージェントが次のものを変えた PR には、印を付ける
   - CI のファイル（「push の前の確かめ」の決まり）
     - 止めずに push したときも付ける
@@ -5201,6 +5204,16 @@ push する前に、Betterleaks で、秘密の値が入っていないかを確
     - 参照は、`#12` か `acme/api#3` の形である
     - ファイルのパスの代わりに、参照を並べる
   - エージェントへの指示（`CLAUDE.md`、`AGENTS.md`）と、Claude Code と MCP の設定
+  - ふつうの操作だけで、コマンドを動かせる設定（`implicit_commands`）
+    - 当たるのは、次の操作で読まれるファイルである
+      - エディタやエージェントで、フォルダを開く（例: `.vscode/`、`.cursor/`）
+      - コミットや push をする（例: `.husky/`、`lefthook.yml`）
+      - 端末でフォルダに入る（例: `.envrc`、`.mise.toml`）
+      - 依存を入れる（例: `.npmrc`、`.yarnrc.yml`）
+    - 名前の一覧は、`src/server/domain/review-flags.ts` にある
+    - 名前だけで決め、中身に動かすコマンドがあるかは見ない
+    - 印を付けるのは、開いた人の手元で動くように、ワームが植え込む場所だからである
+    - PR 前のレビューには、安全の観点も足す
   - ファクトリーの設定（`.afktory/`）
   - テストのファイルの削除
   - テストを飛ばす書き方を足したテストのファイル
@@ -6010,6 +6023,7 @@ PR の本文に書いた、コマンドと事実の主張を、ファクトリ�
       - `agent_instructions`
       - `claude_settings`
       - `mcp_config`
+      - `implicit_commands`
       - `factory_config`
       - `test_deleted`
       - `tooling_config`

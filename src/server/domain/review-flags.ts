@@ -24,6 +24,7 @@ export const REVIEW_FLAG_KINDS = [
   "agent_instructions",
   "claude_settings",
   "mcp_config",
+  "implicit_commands",
   "factory_config",
   "test_deleted",
   "test_skipped",
@@ -49,6 +50,8 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   agent_instructions: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
   claude_settings: "Claude Code の設定（.claude/）を変えた",
   mcp_config: "MCP の設定（.mcp.json）を変えた",
+  implicit_commands:
+    "フォルダを開く、依存を入れる、コミットするなどの操作だけで、コマンドを動かせる設定（.vscode/、.husky/、.npmrc など）を変えた",
   factory_config: `ファクトリーの設定（${CONFIG_DIR}/）を変えた`,
   test_deleted: "テストのファイルを消した",
   test_skipped:
@@ -86,6 +89,7 @@ const LABELS = {
   agent_instructions: "エージェント指示",
   claude_settings: "Claude 設定",
   mcp_config: "MCP 設定",
+  implicit_commands: "自動で動く設定",
   factory_config: "ファクトリー設定",
   test_deleted: "テスト削除",
   test_skipped: "テスト飛ばし",
@@ -136,7 +140,19 @@ type FlagRule = {
   readonly statuses: readonly FileChange["status"][];
   /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
   readonly onlyPaths?: ReadonlySet<string>;
+  /** パスの大文字と小文字を区別するか。省くと、区別しない。 */
+  readonly caseSensitive?: true;
 };
+
+// パスが、決まりの glob のどれかに当たるか。
+// 大文字と小文字は、ふつう区別しない。macOS のファイルシステムは区別しないので、`.VSCode/tasks.json` も、道具が読むため。
+function matchesRule(
+  { patterns, caseSensitive }: Pick<FlagRule, "patterns" | "caseSensitive">,
+  path: string,
+): boolean {
+  const fold = (text: string) => (caseSensitive ? text : text.toLowerCase());
+  return patterns.some((pattern) => matchesGlob(fold(pattern), fold(path)));
+}
 
 // 消した行があるか。数えていないか、数えられなかったときは、あるものとして扱う。
 function lostLines(change: FileChange): boolean {
@@ -249,6 +265,45 @@ const RULES: readonly FlagRule[] = [
   {
     kind: "mcp_config",
     patterns: ["**/.mcp.json"],
+    statuses: ANY_STATUS,
+  },
+  // 盗んだログインで広がるワームが、開いた人の手元で動くように植え込む設定。
+  // 名前だけで決める。中身に、動かすコマンドがあるかは見ない。
+  {
+    kind: "implicit_commands",
+    patterns: [
+      // エディタとエージェントが、フォルダを開くと読むもの
+      "**/.vscode/**",
+      "**/*.code-workspace",
+      "**/.zed/**",
+      "**/.cursor/**",
+      "**/.windsurf/**",
+      "**/.gemini/**",
+      "**/.codex/**",
+      "**/.devcontainer/**",
+      // コミットや push で動く、git のフック
+      "**/.husky/**",
+      "**/.githooks/**",
+      "**/.pre-commit-config.yaml",
+      ...["lefthook", ".lefthook", "lefthook-local", ".lefthook-local"].flatMap(
+        (name) =>
+          ["yml", "yaml", "toml", "json"].map((type) => `**/${name}.${type}`),
+      ),
+      // フォルダに入ると動くもの。`mise.toml` は、道具の版の指定として、依存(`dependencies`)に数える
+      "**/.envrc",
+      "**/.mise.toml",
+      "**/mise.*.toml",
+      "**/.mise.*.toml",
+      "**/.mise/**",
+      "**/mise/config.toml",
+      // 依存を入れると動くもの
+      "**/.npmrc",
+      "**/.yarnrc",
+      "**/.yarnrc.yml",
+      "**/.yarn/releases/**",
+      "**/.yarn/plugins/**",
+      "**/.pnpmfile.cjs",
+    ],
     statuses: ANY_STATUS,
   },
   // ファクトリーが読むのは、リポジトリ直下の、設定のフォルダだけ。前の名前のものも読む。
@@ -378,11 +433,9 @@ export function touchedFlagKinds(
 ): ReadonlySet<ReviewFlagKind> {
   return new Set(
     RULES.filter(
-      ({ patterns }) =>
-        patterns !== TEST_FILE_PATTERNS &&
-        paths.some((path) =>
-          patterns.some((pattern) => matchesGlob(pattern, path)),
-        ),
+      (rule) =>
+        rule.patterns !== TEST_FILE_PATTERNS &&
+        paths.some((path) => matchesRule(rule, path)),
     ).map(({ kind }) => kind),
   );
 }
@@ -421,7 +474,12 @@ export function reviewFlags(
       const only = onlyPaths[rule.kind];
       return only === undefined ? rule : { ...rule, onlyPaths: only };
     }),
-    { kind: "protected_paths", patterns: protectedPaths, statuses: ANY_STATUS },
+    {
+      kind: "protected_paths",
+      patterns: protectedPaths,
+      statuses: ANY_STATUS,
+      caseSensitive: true,
+    },
   ];
   const flags = rules.flatMap((rule) => {
     const paths = changes
@@ -429,7 +487,7 @@ export function reviewFlags(
         (change) =>
           rule.statuses.includes(change.status) &&
           (rule.onlyPaths === undefined || rule.onlyPaths.has(change.path)) &&
-          rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
+          matchesRule(rule, change.path),
       )
       .map((change) => change.path);
     return flagOf(rule.kind, paths);

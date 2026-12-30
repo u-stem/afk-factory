@@ -113,10 +113,10 @@ function aspectsOfFiles(files: readonly string[]): readonly ReviewAspect[] {
     files.some(matches) ? [aspect] : [];
   return [
     ...(touchesUiCode(files) ? (["ui"] as const) : []),
-    ...some(
-      (path) => wordsOf(path).some((word) => SECURITY_WORDS.has(word)),
-      "security",
-    ),
+    ...(flags.has("implicit_commands") ||
+    files.some((path) => wordsOf(path).some((word) => SECURITY_WORDS.has(word)))
+      ? (["security"] as const)
+      : []),
     ...(flags.has("migrations") ? (["migration"] as const) : []),
     ...some(
       (path) =>

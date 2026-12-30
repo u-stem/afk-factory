@@ -52,6 +52,7 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       agent_instructions: NO_PULL_REQUESTS,
       claude_settings: NO_PULL_REQUESTS,
       mcp_config: NO_PULL_REQUESTS,
+      implicit_commands: NO_PULL_REQUESTS,
       factory_config: NO_PULL_REQUESTS,
       test_deleted: NO_PULL_REQUESTS,
       test_skipped: NO_PULL_REQUESTS,

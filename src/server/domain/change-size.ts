@@ -138,6 +138,7 @@ export function mapReviewFlagKinds<Value>(
     agent_instructions: make("agent_instructions"),
     claude_settings: make("claude_settings"),
     mcp_config: make("mcp_config"),
+    implicit_commands: make("implicit_commands"),
     factory_config: make("factory_config"),
     test_deleted: make("test_deleted"),
     test_skipped: make("test_skipped"),
