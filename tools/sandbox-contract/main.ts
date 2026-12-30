@@ -54,16 +54,26 @@ const closed = answering();
 
 // VM の中でシェルのコマンドを流し、終了コードと出力を返す。流せなければ、理由の文字列を返す。
 async function inside(script: string, signal?: AbortSignal) {
-  const argv = sandboxExecArgv(
-    { command: command ?? "", name, cwd: work, envFile: null },
-    ["/bin/sh", "-c", script],
-  );
+  const argv = sandboxExecArgv({ command: command ?? "", name, cwd: work }, [
+    "/bin/sh",
+    "-c",
+    script,
+  ]);
   return runCommandResult(argv, {
     cwd: folder,
     env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" },
     timeoutMs: COMMAND_TIMEOUT_MS,
     registry,
     signal,
+  });
+}
+
+// 引数に `script` を持つ `sbx` を、落ちたように止める。
+async function killClientOf(script: string): Promise<void> {
+  await runCommandResult(["/usr/bin/pkill", "-KILL", "-f", `sbx .*${script}`], {
+    cwd: folder,
+    env: {},
+    timeoutMs: COMMAND_TIMEOUT_MS,
   });
 }
 
@@ -205,6 +215,7 @@ async function checkAll(): Promise<void> {
     sandbox: {
       command: command ?? "",
       env: process.env,
+      log: console.log,
       commandEnv: { GH_TOKEN: "", GREETING: "a=b c" },
     },
   });
@@ -237,6 +248,26 @@ async function checkAll(): Promise<void> {
       ];
     },
     [true, "0", "kept"],
+  );
+
+  await check(
+    "stops a command when only its client dies",
+    async () => {
+      const running = runCommand("echo started; sleep 986");
+      await Bun.sleep(2000);
+      await killClientOf("sleep 986");
+      const { output } = await running;
+      return [output, await outputOf("pgrep -xa sleep | grep -c 986")];
+    },
+    ["started\nthe sandbox could not finish the command", "0"],
+  );
+  await check(
+    "stops what a command started as the administrator",
+    async () => {
+      await runCommand("sudo -n sleep 985", 2000);
+      return outputOf("pgrep -xa sleep | grep -c 985");
+    },
+    "0",
   );
 
   const checking = inside("sleep 600");

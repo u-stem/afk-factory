@@ -1384,7 +1384,7 @@ const sbxCommand = resolveSbxCommand(process.env, existsSync);
 const sandboxEntry =
   sbxCommand === undefined
     ? undefined
-    : { command: sbxCommand, env: process.env };
+    : { command: sbxCommand, env: process.env, log: logLine };
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),

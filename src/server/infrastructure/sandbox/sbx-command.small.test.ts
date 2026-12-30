@@ -45,7 +45,7 @@ describe("sandboxExecArgv", () => {
         command: "/bin/sbx",
         name: "afk-1",
         cwd: "/runs/1/worktree",
-        envFile: "/runs/1/env",
+        envFromStdin: true,
       },
       ["/bin/sh", "-c", "bun test"],
     );
@@ -58,7 +58,7 @@ describe("sandboxExecArgv", () => {
       "--workdir",
       "/runs/1/worktree",
       "--env-file",
-      "/runs/1/env",
+      "/dev/stdin",
       "afk-1",
       "/bin/sh",
       "-c",
@@ -66,12 +66,30 @@ describe("sandboxExecArgv", () => {
     ]);
   });
 
-  test("leaves the environment out when there is none", () => {
+  test("adds nothing that was not asked for", () => {
     const argv = sandboxExecArgv(
-      { command: "sbx", name: "afk-1", cwd: "/work", envFile: null },
+      { command: "sbx", name: "afk-1", cwd: "/work" },
       ["true"],
     );
 
-    expect(argv).not.toContain("--env-file");
+    expect(argv).toEqual([
+      "sbx",
+      "--no-input",
+      "exec",
+      "--no-progress",
+      "--workdir",
+      "/work",
+      "afk-1",
+      "true",
+    ]);
+  });
+
+  test("runs a command as the administrator when asked", () => {
+    const argv = sandboxExecArgv(
+      { command: "sbx", name: "afk-1", cwd: "/work", asRoot: true },
+      ["true"],
+    );
+
+    expect(argv.slice(-4)).toEqual(["--user", "root", "afk-1", "true"]);
   });
 });

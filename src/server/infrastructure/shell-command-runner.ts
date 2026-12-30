@@ -11,6 +11,7 @@ import {
 import {
   enterSandbox,
   type SandboxEntry,
+  type SandboxProblem,
 } from "@/server/infrastructure/sandbox/sandbox-process";
 
 // 結果に残す出力の長さ(文字数)。エージェントに渡すときと記録に残すときに、長すぎないようにする。
@@ -41,7 +42,7 @@ export function createShellCommandRunner(options: {
     cwd: string,
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
-    limits: Limits,
+    limits: Limits & { readonly stdin?: string },
   ): Promise<CommandResult> {
     const { registry } = options;
     return runCommandResult(argv, { cwd, env, registry, ...limits });
@@ -53,17 +54,31 @@ export function createShellCommandRunner(options: {
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
     limits: Limits,
-  ): Promise<CommandResult> {
-    const { sandbox } = options;
-    if (sandbox === undefined) return "not_started";
-    const target = { name, cwd, env: { ...sandbox.commandEnv, ...env } };
+  ): Promise<CommandResult | SandboxProblem> {
+    const { sandbox, registry } = options;
+    const target = { name, cwd, env: { ...sandbox?.commandEnv, ...env } };
     const inside = enterSandbox(sandbox, target, argv);
+    if ("problem" in inside) return inside;
+    // サーバーが終わるときは、下の待ちの先へ進めない。中を止めるコマンドだけは、`stopAll` の中で起動しておく。
+    const untrack = registry?.trackWait(() => void inside.close());
     try {
-      const result = await start(tmpdir(), inside.argv, inside.env, limits);
-      if (result === "stopped") await inside.stop();
-      return result;
+      const { stdin } = inside;
+      const result = await start(tmpdir(), inside.argv, inside.env, {
+        ...limits,
+        stdin,
+      });
+      const ended = await inside.close();
+      if (typeof result === "string" || result.exitCode === 0 || ended) {
+        return result;
+      }
+      // 長い出力は末尾だけを残すので、理由を後ろに置く。
+      const output = `${result.stdout}${result.stderr}`.trimEnd();
+      return {
+        problem: `${output}\nthe sandbox could not finish the command`,
+      };
     } finally {
-      inside.dispose();
+      await inside.close();
+      untrack?.();
     }
   }
 
@@ -73,7 +88,7 @@ export function createShellCommandRunner(options: {
     command: string,
     env: Readonly<Record<string, string>>,
     limits: Limits,
-  ): Promise<CommandResult> {
+  ): Promise<CommandResult | SandboxProblem> {
     const argv = ["/bin/sh", "-c", command];
     return place.kind === "sandbox"
       ? runInSandbox(place.name, cwd, argv, env, limits)
@@ -84,14 +99,19 @@ export function createShellCommandRunner(options: {
     async run(cwd, command, timeoutMs, signal, { place, env = {} }) {
       const limits = { timeoutMs, signal };
       const outcome = await runAt(place, cwd, command, env, limits);
-      if (typeof outcome === "string") {
+      if (outcome === "not_started") {
+        return { ok: false, output: "command could not start" };
+      }
+      if (outcome === "stopped") {
         if (signal.aborted) return { ok: false, output: "command was stopped" };
         return {
           ok: false,
           output: `command did not finish within ${timeoutMs} ms`,
-          // 起動できなかったときは、時間切れではない。
-          ...(outcome === "stopped" ? { timedOut: true } : {}),
+          timedOut: true,
         };
+      }
+      if ("problem" in outcome) {
+        return { ok: false, output: outcome.problem.slice(-OUTPUT_LIMIT) };
       }
       return {
         ok: outcome.exitCode === 0,

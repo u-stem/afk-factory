@@ -1853,7 +1853,11 @@ describe("createClaudeRunner in a sandbox", () => {
       emptyGhConfig: "/data/gh-empty",
       runsDir: "/data/runs",
       env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
-      sandbox: { command: placeFakeSbx(folder, "afk-1"), env: {} },
+      sandbox: {
+        command: placeFakeSbx(folder, "afk-1"),
+        env: {},
+        log: () => {},
+      },
       clock: { now: () => NOW },
       log: () => {},
     });
@@ -1943,13 +1947,57 @@ describe("createClaudeRunner in a sandbox", () => {
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
+  // `sbx` だけが落ちると、中の claude は動き続け、続きの起動と重なる。
+  test("stops the claude inside when sbx dies", async () => {
+    fakeClaude(lines(INIT), "exec sleep 60 >/dev/null 2>&1");
+    const running = sandboxRunner().run(
+      request({
+        place: IN_SANDBOX,
+        onInit: () => {
+          const group = Number(readFileSync(join(folder, "sbx-group"), "utf8"));
+          process.kill(-group, "SIGKILL");
+        },
+      }),
+    );
+
+    const outcome = await running;
+
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+    expect(outcome).toMatchObject({
+      kind: "error",
+      sessionId: "session-1",
+      detail: "the sandbox could not finish claude (code 137)",
+    });
+  });
+
+  test("stops the claude inside when the start cannot be recorded", async () => {
+    fakeClaude(lines(INIT), "exec sleep 60");
+
+    const running = sandboxRunner().run(
+      request({
+        place: IN_SANDBOX,
+        onInit: () => {
+          throw new Error("no database");
+        },
+      }),
+    );
+
+    await expect(running).rejects.toThrow("no database");
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
   test("starts nothing when the sandboxes cannot be used", async () => {
     const outcome = await runner(fakeClaude(lines(INIT, SUCCESS))).run(
       request({ place: IN_SANDBOX }),
     );
 
-    expect([outcome.kind, existsSync(join(folder, "args"))]).toEqual([
-      "error",
+    expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
+      {
+        kind: "error",
+        detail: "the sandbox is not available: sbx is not installed",
+      },
       false,
     ]);
   });

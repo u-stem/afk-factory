@@ -2,42 +2,57 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
-import { enterSandbox } from "@/server/infrastructure/sandbox/sandbox-process";
+import {
+  enterSandbox,
+  type SandboxProcess,
+} from "@/server/infrastructure/sandbox/sandbox-process";
 
 let folder: string;
+let logged: string[];
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "sandbox-process-"));
+  logged = [];
 });
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function enter(script: string, env: Record<string, string> = {}) {
-  return enterSandbox(
+function enter(
+  script: string,
+  env: Record<string, string> = {},
+  command = placeFakeSbx(folder, "afk-1"),
+): SandboxProcess {
+  const inside = enterSandbox(
     {
-      command: placeFakeSbx(folder, "afk-1"),
+      command,
       env: { HOME: "/home/me", TOKEN: "x" },
+      log: (message) => logged.push(message),
     },
     { name: "afk-1", cwd: folder, env },
     ["/bin/sh", "-c", script],
   );
+  if ("problem" in inside) throw new Error(inside.problem);
+  return inside;
 }
 
-const run = (inside: ReturnType<typeof enter>, timeoutMs = 10_000) =>
-  runCommandResult(inside.argv, { cwd: folder, env: inside.env, timeoutMs });
-
-const envFileOf = (inside: ReturnType<typeof enter>) =>
-  inside.argv[inside.argv.indexOf("--env-file") + 1] ?? "";
+const run = (inside: SandboxProcess) =>
+  runCommandResult(inside.argv, {
+    cwd: folder,
+    env: inside.env,
+    stdin: inside.stdin,
+    timeoutMs: 60_000,
+  });
 
 async function isGone(pidFile: string): Promise<boolean> {
   const pid = Number(readFileSync(pidFile, "utf8"));
@@ -80,23 +95,22 @@ describe("enterSandbox", () => {
     );
   });
 
-  test("keeps the values from other users of the Mac", () => {
-    const inside = enter("true", { NAME: "value-1" });
-
-    expect(statSync(envFileOf(inside)).mode & 0o777).toBe(0o600);
-  });
-
-  test("removes the file with the values", () => {
-    const inside = enter("true", { NAME: "value-1" });
-
-    inside.dispose();
-
-    expect(existsSync(envFileOf(inside))).toBe(false);
-  });
-
   // 1行に1つしか書けないので、続きの行が、別の変数として読まれる。
   test("refuses a value with a line break", () => {
-    expect(() => enter("true", { NAME: "a\nOTHER=b" })).toThrow("line break");
+    const entry = { command: "sbx", env: {}, log: () => {} };
+    const target = { name: "afk-1", cwd: folder, env: { NAME: "a\nOTHER=b" } };
+
+    expect(enterSandbox(entry, target, ["true"])).toEqual({
+      problem: "the value of NAME has a line break",
+    });
+  });
+
+  test("says why when there are no sandboxes on this Mac", () => {
+    const target = { name: "afk-1", cwd: folder, env: {} };
+
+    expect(enterSandbox(undefined, target, ["true"])).toEqual({
+      problem: "the sandbox is not available: sbx is not installed",
+    });
   });
 
   test("does not pass the environment of the server on", () => {
@@ -110,17 +124,91 @@ describe("enterSandbox", () => {
 
     expect(await isGone(pidFile)).toBe(true);
   });
+});
+
+describe("closing a command in a sandbox", () => {
+  // 失敗したコマンドと、`sbx` が落ちたことを、取り違えないため。
+  test("tells that a failed command ended by itself", async () => {
+    const inside = enter("exit 125");
+    await run(inside);
+
+    expect(await inside.close()).toBe(true);
+  });
+
+  test("leaves no file behind when the command ended by itself", async () => {
+    const inside = enter("true");
+    await run(inside);
+
+    await inside.close();
+
+    expect(
+      readdirSync(folder).filter((name) => name.startsWith("afk-")),
+    ).toEqual([]);
+  });
 
   // `sbx` を止めても、VM の中のコマンドは残るため。
-  test("stops the command inside when its caller gave up", async () => {
+  test("stops the command inside and tells that it was cut", async () => {
     const pidFile = join(folder, "inside");
     const inside = enter(`echo $$ > "${pidFile}"; exec sleep 60`);
-    const running = run(inside, 60_000);
+    const running = run(inside);
     while (!existsSync(pidFile)) await Bun.sleep(5);
 
-    await inside.stop();
+    const ended = await inside.close();
 
-    expect(await isGone(pidFile)).toBe(true);
+    expect([ended, await isGone(pidFile)]).toEqual([false, true]);
     await running;
+  });
+
+  // 止めた後に、遅れて始まったコマンドが、次の起動と重なるため。
+  test("keeps a command that has not started from starting", async () => {
+    const inside = enter(`touch "${folder}/ran"`);
+
+    const ended = await inside.close();
+    await run(inside);
+
+    expect([ended, existsSync(join(folder, "ran"))]).toEqual([false, false]);
+  });
+
+  test("stops the command only once", async () => {
+    const inside = enter("true");
+
+    await Promise.all([inside.close(), inside.close()]);
+
+    expect(
+      readFileSync(join(folder, "sbx-calls"), "utf8").match(/ afk-close /g),
+    ).toHaveLength(1);
+  });
+
+  // `sudo` で始まったプロセスは、ふつうの利用者には止められない。
+  test("stops the command as the administrator", async () => {
+    await enter("true").close();
+
+    expect(readFileSync(join(folder, "sbx-calls"), "utf8")).toContain(
+      "--user root afk-1",
+    );
+  });
+
+  test("records that it could not ask the sandbox", async () => {
+    const broken = join(folder, "broken-sbx");
+    writeFileSync(broken, "#!/bin/sh\necho no daemon >&2\nexit 125\n", {
+      mode: 0o755,
+    });
+
+    const ended = await enter("true", {}, broken).close();
+
+    expect([ended, logged]).toEqual([
+      false,
+      [
+        "Could not confirm that a command in the sandbox afk-1 has stopped (exit code 125: no daemon)",
+      ],
+    ]);
+  });
+
+  test("records that sbx could not start", async () => {
+    await enter("true", {}, join(folder, "missing")).close();
+
+    expect(logged).toEqual([
+      "Could not confirm that a command in the sandbox afk-1 has stopped (not_started)",
+    ]);
   });
 });

@@ -14,8 +14,10 @@ exit(($? & 127) ? ($? & 127) : ($? >> 8));
 /**
  * VM の代わりに、この Mac でコマンドを動かす、偽の `sbx exec` を置く。
  *
- * 環境変数は、本物と同じく、渡されたファイルのものと、VM のもの(ここでは `PATH` だけ)だけになる。
+ * 環境変数は、本物と同じく、標準入力で渡されたものと、VM のもの(ここでは `PATH` だけ)だけになる。
+ * VM の `/dev/shm` の代わりには、`folder` を使う。
  * 呼ばれた引数は、`folder` の `sbx-calls` に、1回を1行で控える。
+ * 動いている `sbx` のプロセスグループの番号は、`folder` の `sbx-group` に控える。`sbx` だけが落ちた場面を作るために使う。
  *
  * @param folder 偽のコマンドを置くフォルダ。VM の中の `PATH` の先頭にもなる。
  * @param name 受ける VM の名前。
@@ -33,23 +35,26 @@ export function placeFakeSbx(folder: string, name: string): string {
     "sbx",
     `#!/bin/sh
 echo "$*" | tr '\\n' ' ' >> "${folder}/sbx-calls"; echo >> "${folder}/sbx-calls"
-env_file=/dev/null
+echo $$ > "${folder}/sbx-group"
+reads_env=
 while [ "$1" != "${name}" ]; do
   case "$1" in
-    --env-file) env_file=$2 ;;
+    --env-file) reads_env=1 ;;
     --workdir) [ -d "$2" ] && workdir=$2 ;;
   esac
   shift
 done
 shift
 exec /usr/bin/perl -e '
-  my ($file, $dir, $path) = splice(@ARGV, 0, 3);
-  open(my $lines, "<", $file);
+  my ($reads, $dir, $path, $shm) = splice(@ARGV, 0, 4);
   %ENV = (PATH => $path);
-  while (<$lines>) { chomp; my ($key, $value) = split(/=/, $_, 2); $ENV{$key} = $value; }
+  if ($reads) {
+    while (<STDIN>) { chomp; my ($key, $value) = split(/=/, $_, 2); $ENV{$key} = $value; }
+  }
+  s{^/dev/shm}{$shm} for @ARGV;
   chdir($dir);
   exec @ARGV;
-' "$env_file" "\${workdir:-/}" "${folder}:/usr/bin:/bin" "$@"
+' "$reads_env" "\${workdir:-/}" "${folder}:/usr/bin:/bin" "${folder}" "$@"
 `,
   );
 }

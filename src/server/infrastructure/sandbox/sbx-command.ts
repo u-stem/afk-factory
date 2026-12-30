@@ -42,15 +42,17 @@ export type SandboxTarget = {
   readonly name: string;
   /** VM の中の作業フォルダの絶対パス。 */
   readonly cwd: string;
-  /** 渡す環境変数を書いたファイル。引数に書くと、`ps` で値が見えるので、ファイルで渡す。なければ null。 */
-  readonly envFile: string | null;
+  /** 真なら、足す環境変数を、標準入力から `名前=値` の行で読む。引数に書くと、`ps` で値が見えるためである。 */
+  readonly envFromStdin?: boolean;
+  /** 真なら、VM の中の管理者として流す。 */
+  readonly asRoot?: boolean;
 };
 
 /**
  * コマンドを、VM の中で流す引数の並びに包む。
  *
  * 終了コードは、中のコマンドのものが、そのまま返る。125 だけは、`sbx` が流せなかったことを表す。
- * 包んだコマンドを止めても、中で始まったプロセスは残る。中まで止めるには、VM を止める。
+ * 包んだコマンドを止めても、中で始まったプロセスは残る。中まで止めるには、`enterSandbox` の `close` を使う。
  *
  * @param target 流す VM と、その中の場所。
  * @param argv 実行するコマンドの、VM の中のパスか名前と、その引数。
@@ -67,7 +69,8 @@ export function sandboxExecArgv(
     "--no-progress",
     "--workdir",
     target.cwd,
-    ...(target.envFile === null ? [] : ["--env-file", target.envFile]),
+    ...(target.envFromStdin === true ? ["--env-file", "/dev/stdin"] : []),
+    ...(target.asRoot === true ? ["--user", "root"] : []),
     target.name,
     ...argv,
   ];

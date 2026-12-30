@@ -4,29 +4,29 @@
 
 ## コマンド
 
-| 目的                   | コマンド                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| 開発サーバー           | `bun dev`                                                                                               |
-| 本番モードのサーバー   | `bun start`                                                                                             |
-| 見本の確認             | `bun preview`（見た目を変えたとき。下の「フロントエンド」）                                             |
-| 操作の録画             | `bun --no-install tools/recording/main.ts`（下の「フロントエンド」）                                    |
-| 画面の通し確認         | `bun run e2e`（CI で落ちたものを再現するとき。下の「テスト」）                                          |
-| マイグレーションの作成 | `bun run db:generate --name <名前>`                                                                     |
-| 開発用の DB の作り直し | `bun run db:reset`                                                                                      |
-| テスト以外の検査       | `bun run check`（まとめて流す）                                                                         |
-| 整形                   | `bun fmt`                                                                                               |
-| 整形の確認             | `bun fmt --check`                                                                                       |
-| lint                   | `bunx oxlint --deny-warnings`                                                                           |
-| 関数の複雑さの検査     | `bun tools/complexity/main.ts`                                                                          |
-| 型検査                 | `bunx tsc --noEmit`                                                                                     |
-| 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                             |
-| 未使用コードの検出     | `bunx knip`                                                                                             |
-| テスト                 | `bun run test:parallel`                                                                                 |
-| 依存の脆弱性の検査     | `bun audit`                                                                                             |
-| GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）                         |
-| sbx との契約の確認     | `bun run contract:sandbox`（`src/server/infrastructure/sandbox/` を変えたとき。`sbx` の版を上げたとき） |
-| PR 前のレビューの比較  | `bun run review:bench`（費用がかかる。`docs/development/review-bench.md`）                              |
-| 指示の長さの表示       | `bun run prompt:sizes`                                                                                  |
+| 目的                   | コマンド                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| 開発サーバー           | `bun dev`                                                                                   |
+| 本番モードのサーバー   | `bun start`                                                                                 |
+| 見本の確認             | `bun preview`（見た目を変えたとき。下の「フロントエンド」）                                 |
+| 操作の録画             | `bun --no-install tools/recording/main.ts`（下の「フロントエンド」）                        |
+| 画面の通し確認         | `bun run e2e`（CI で落ちたものを再現するとき。下の「テスト」）                              |
+| マイグレーションの作成 | `bun run db:generate --name <名前>`                                                         |
+| 開発用の DB の作り直し | `bun run db:reset`                                                                          |
+| テスト以外の検査       | `bun run check`（まとめて流す）                                                             |
+| 整形                   | `bun fmt`                                                                                   |
+| 整形の確認             | `bun fmt --check`                                                                           |
+| lint                   | `bunx oxlint --deny-warnings`                                                               |
+| 関数の複雑さの検査     | `bun tools/complexity/main.ts`                                                              |
+| 型検査                 | `bunx tsc --noEmit`                                                                         |
+| 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
+| 未使用コードの検出     | `bunx knip`                                                                                 |
+| テスト                 | `bun run test:parallel`                                                                     |
+| 依存の脆弱性の検査     | `bun audit`                                                                                 |
+| GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）             |
+| sbx との契約の確認     | `bun run contract:sandbox`（VM でコマンドを動かす部品を変えたとき。`sbx` の版を上げたとき） |
+| PR 前のレビューの比較  | `bun run review:bench`（費用がかかる。`docs/development/review-bench.md`）                  |
+| 指示の長さの表示       | `bun run prompt:sizes`                                                                      |
 
 変更を終える前に、次の順に実行して、すべて通すこと。
 

@@ -54,6 +54,8 @@ import { killProcessGroup } from "@/server/infrastructure/process/spawn-command"
 import {
   enterSandbox,
   type SandboxEntry,
+  type SandboxProblem,
+  type SandboxProcess,
 } from "@/server/infrastructure/sandbox/sandbox-process";
 
 type RunnerOptions = {
@@ -198,7 +200,7 @@ type Launch = {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly cwd: string;
-  readonly inside?: ReturnType<typeof enterSandbox>;
+  readonly inside?: SandboxProcess;
 };
 
 // claude の起動にだけ足す環境変数。動かす場所によらず、同じにする。道具を渡さない起動にも足す。使われないだけで、害はないため。
@@ -221,14 +223,16 @@ function launchEnv(
 function launchOnMac(
   options: RunnerOptions,
   request: AgentRequest,
-): Launch | undefined {
+): Launch | SandboxProblem {
   const env = {
     ...agentEnv({ ...options, disableGitHooks: true }),
     ...launchEnv(request, request.telemetry),
   };
   const { cwd } = request;
   const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
-  if (command === null) return undefined;
+  if (command === null) {
+    return { problem: `claude could not start: ${options.command}` };
+  }
   return { argv: lowPriorityArgv(claudeArgs(command, request)), env, cwd };
 }
 
@@ -237,8 +241,7 @@ function launchInSandbox(
   options: RunnerOptions,
   request: AgentRequest,
   name: string,
-): Launch | undefined {
-  if (options.sandbox === undefined) return undefined;
+): Launch | SandboxProblem {
   const { telemetry } = request;
   const env = {
     ...sandboxedAgentEnv({ ...options, disableGitHooks: true }),
@@ -254,10 +257,11 @@ function launchInSandbox(
     { name, cwd: request.cwd, env },
     claudeArgs("claude", request),
   );
+  if ("problem" in inside) return inside;
   return { argv: inside.argv, env: inside.env, cwd: tmpdir(), inside };
 }
 
-// 起動した claude と、VM の中を止める口を返す。起動できなければ undefined。
+// 起動した claude と、VM の中を止める口を返す。起動できなければ、その理由を返す。
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
 // 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
 function startClaude(options: RunnerOptions, request: AgentRequest) {
@@ -266,21 +270,23 @@ function startClaude(options: RunnerOptions, request: AgentRequest) {
     place.kind === "sandbox"
       ? launchInSandbox(options, request, place.name)
       : launchOnMac(options, request);
-  if (launch === undefined) return undefined;
+  if ("problem" in launch) return launch;
   const { argv, env, cwd, inside } = launch;
   try {
     const child = Bun.spawn([...argv], {
       cwd,
       detached: true,
-      stdin: "ignore",
+      stdin:
+        inside === undefined
+          ? "ignore"
+          : new TextEncoder().encode(inside.stdin),
       stdout: "pipe",
       stderr: "pipe",
       env: { ...env },
     });
     return { child, inside };
   } catch {
-    inside?.dispose();
-    return undefined;
+    return { problem: `claude could not start: ${options.command}` };
   }
 }
 
@@ -304,12 +310,27 @@ type Observed = {
   result: ResultJudgement | undefined;
 };
 
-/** エージェントの止まり方。`decided` は、出力を見て止めたとき。 */
+/** エージェントの止まり方。`decided` は、出力を見て止めたとき。`lost` は、VM の中の claude が、自分で終わる前に切れたとき。 */
 type Ending =
   | { readonly kind: "decided"; readonly outcome: AgentOutcome }
-  | { readonly kind: "exited"; readonly code: number; readonly stderr: string }
+  | {
+      readonly kind: "exited" | "lost";
+      readonly code: number;
+      readonly stderr: string;
+    }
   | { readonly kind: "timed_out" }
   | { readonly kind: "stopped" };
+
+// VM の中を止めてから、止まり方を決める。`sbx` が終わっても、中の claude が自分で終わったとは限らないため。
+async function settle(
+  ending: Ending,
+  inside: SandboxProcess | undefined,
+): Promise<Ending> {
+  const ended = (await inside?.close()) ?? true;
+  return ending.kind === "exited" && !ended
+    ? { ...ending, kind: "lost" }
+    : ending;
+}
 
 /**
  * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
@@ -330,7 +351,7 @@ type Ending =
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
- * VM の中の起動は、途中で止めたときに、VM の中のプロセスも止めてから返す。続きの起動と、重ならないようにするため。
+ * VM の中の起動は、どう終わっても、VM の中のプロセスを止めてから返す。続きの起動と、重ならないようにするため。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -362,12 +383,12 @@ async function runClaude(
     );
   }
   const started = startClaude(options, request);
-  if (started === undefined) {
+  if ("problem" in started) {
     return {
       kind: "error",
       sessionId: null,
       totalCostUsd: null,
-      detail: `claude could not start: ${options.command}`,
+      detail: started.problem,
       durationMs: elapsed(),
       rateLimit: null,
     };
@@ -405,11 +426,11 @@ async function runClaude(
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
-  let stopping: Promise<void> | undefined;
   const interrupt = (ending: Ending) => {
     closed = true;
     killProcessGroup(child.pid);
-    stopping ??= inside?.stop();
+    // サーバーが終わるときは、下の待ちの先へ進めない。中を止めるコマンドだけは、ここで起動しておく。
+    void inside?.close();
     resolve(ending);
   };
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -479,21 +500,23 @@ async function runClaude(
   if (request.signal.aborted) onAbort();
 
   try {
-    const ending = await Promise.race([exited, interrupted]);
-    await stopping;
+    const ending = await settle(
+      await Promise.race([exited, interrupted]),
+      inside,
+    );
     const outcome = toOutcome(ending, seen, request.timeoutMs, elapsed());
     return audit === undefined
       ? outcome
       : { ...outcome, readAudit: audit.result() };
   } finally {
     closed = true;
-    inside?.dispose();
     clearTimeout(timer);
     clearTimeout(grace);
     untrack?.();
     request.signal.removeEventListener("abort", onAbort);
     // 例外で抜けたときも、子を残さない。
     killProcessGroup(child.pid);
+    await inside?.close();
   }
 }
 
@@ -613,6 +636,13 @@ function toOutcome(
         kind: "error",
         detail:
           `claude exited with code ${ending.code} without a result\n${ending.stderr}`.trimEnd(),
+      };
+    case "lost":
+      return {
+        ...failure,
+        kind: "error",
+        detail:
+          `the sandbox could not finish claude (code ${ending.code})\n${ending.stderr}`.trimEnd(),
       };
     case "timed_out":
       return {
