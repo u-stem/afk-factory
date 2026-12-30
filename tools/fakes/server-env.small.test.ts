@@ -11,7 +11,7 @@ const PARENT = {
   SHELL: "/bin/zsh",
   GH_TOKEN: "secret",
   CLAUDE_CONFIG_DIR: "/home/me/.claude",
-  DATABASE_PATH: "/home/me/afk-factory.db",
+  DATABASE_PATH: "/home/me/afktory.db",
   HTTPS_PROXY: "http://proxy.example:8080",
   AFKTORY_NPM_REGISTRY_URL: "https://registry.npmjs.org",
 };
@@ -59,7 +59,7 @@ describe("serverEnv", () => {
   });
 
   test.each([
-    ["DATABASE_PATH", "/tmp/root/afk-factory.db"],
+    ["DATABASE_PATH", "/tmp/root/afktory.db"],
     ["AFKTORY_DATA_DIR", "/tmp/root/data"],
     ["XDG_DATA_HOME", "/tmp/root/xdg"],
   ])("keeps %s inside the throwaway folder", (name, value) => {

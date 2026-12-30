@@ -23,7 +23,7 @@ describe("resolveDatabasePath", () => {
     ["empty DATABASE_PATH", { DATABASE_PATH: "" }],
   ])("keeps a development database in the repository (%s)", (_case, env) => {
     expect(resolveDatabasePath(env, REPOSITORY_ROOT, HOME)).toBe(
-      "/work/afk-factory/data/afk-factory.dev.db",
+      "/work/afk-factory/data/afktory.dev.db",
     );
   });
 
@@ -31,7 +31,7 @@ describe("resolveDatabasePath", () => {
     const env = { NODE_ENV: "production", XDG_DATA_HOME: "/data/xdg" };
 
     expect(resolveDatabasePath(env, REPOSITORY_ROOT, HOME)).toBe(
-      "/data/xdg/afk-factory/afk-factory.db",
+      "/data/xdg/afktory/afktory.db",
     );
   });
 
@@ -43,7 +43,7 @@ describe("resolveDatabasePath", () => {
     ],
   ])("falls back to ~/.local/share in production (%s)", (_case, env) => {
     expect(resolveDatabasePath(env, REPOSITORY_ROOT, HOME)).toBe(
-      "/home/me/.local/share/afk-factory/afk-factory.db",
+      "/home/me/.local/share/afktory/afktory.db",
     );
   });
 });

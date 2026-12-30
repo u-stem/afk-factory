@@ -23,7 +23,7 @@ const PATH_OF_TOOLS = `${BIN}:/usr/bin:/bin`;
 const RUNNING = { loaded: true, running: true } as const;
 const CHANGED = { LANG: "C" } as const;
 
-const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
+const DATABASE = `${HOME}/.local/share/afktory/afktory.db`;
 
 // ほかのサーバーが持つ鍵の、見本。
 const OTHER_HOLDER = {

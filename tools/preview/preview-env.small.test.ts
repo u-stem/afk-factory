@@ -31,7 +31,7 @@ describe("previewEnv", () => {
   });
 
   test("points the database at the showcase root", () => {
-    expect(envFor(40000)["DATABASE_PATH"]).toBe("/tmp/root/afk-factory.db");
+    expect(envFor(40000)["DATABASE_PATH"]).toBe("/tmp/root/afktory.db");
   });
 
   test("points the data directory at the showcase root", () => {

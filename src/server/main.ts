@@ -481,7 +481,10 @@ import {
 } from "@/server/infrastructure/scratch-spaces";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { createSleepWatch } from "@/server/infrastructure/sleep-watch";
-import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
+import {
+  checkFormerDataHome,
+  checkStartIsolation,
+} from "@/server/infrastructure/start-isolation";
 import { createStopMarks } from "@/server/infrastructure/stop-mark";
 import { createSystemBrowser } from "@/server/infrastructure/system-browser";
 import {
@@ -544,9 +547,13 @@ reportUncaughtErrors(process, globalThis);
 
 // 日時の次に確かめる。DB もフォルダも、これより前には開かず、作らない。
 // 本番モードで DB とデータのフォルダの片方だけを動かすと、試験用のつもりのサーバーが、本物の側に書く。
-const isolation = checkStartIsolation(process.env);
-if (!isolation.ok) {
-  console.error(isolation.message);
+// 前の場所にデータが残ったまま始めると、空の DB と、ログインのないフォルダを、新しい場所に作る。
+for (const check of [
+  checkStartIsolation(process.env),
+  checkFormerDataHome(resolveDataHome(process.env, homedir()), existsSync),
+]) {
+  if (check.ok) continue;
+  console.error(check.message);
   process.exit(1);
 }
 
@@ -1502,8 +1509,8 @@ function osUserName(): string {
 }
 // GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
 // データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
-// ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
-// データのフォルダは、開発では `afk-factory-dev` で、`AFKTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
+// ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afktory`)の下にある。
+// データのフォルダは、開発では `afktory-dev` で、`AFKTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
 const local = localNamesOf(
   {
     data: dirname(dirs.repos),

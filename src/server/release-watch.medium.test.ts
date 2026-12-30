@@ -90,7 +90,7 @@ async function start(
         XDG_DATA_HOME: join(folder, "xdg"),
         NODE_ENV: "production",
         PORT: "0",
-        DATABASE_PATH: join(folder, "afk-factory.db"),
+        DATABASE_PATH: join(folder, "afktory.db"),
         AFKTORY_DATA_DIR: join(folder, "data"),
         AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
@@ -120,7 +120,7 @@ async function start(
   const keyFile = join(
     folder,
     "xdg",
-    "afk-factory",
+    "afktory",
     "access-keys",
     new URL(url).port,
   );
@@ -363,7 +363,7 @@ describe("the release watch of a real server", () => {
               HOME: join(folder, "home"),
               NODE_ENV: "production",
               PORT: "0",
-              DATABASE_PATH: join(folder, "afk-factory.db"),
+              DATABASE_PATH: join(folder, "afktory.db"),
               AFKTORY_DATA_DIR: join(folder, "data"),
               AFKTORY_VERSION_OVERRIDE: FIXED_VERSION,
               AFKTORY_CLI_PATH: "bin/afktory",

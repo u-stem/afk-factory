@@ -49,7 +49,7 @@ const taken: DatabaseLock[] = [];
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-data-lock-")));
-  databasePath = join(dir, "afk-factory.db");
+  databasePath = join(dir, "afktory.db");
 });
 
 afterEach(() => {
@@ -154,7 +154,7 @@ describe("the copy of the path that names the lock agrees with the server", () =
       "a plain folder",
       () => {
         mkdirSync(join(dir, "plain"));
-        return join(dir, "plain", "afk-factory.db");
+        return join(dir, "plain", "afktory.db");
       },
     ],
     [
@@ -162,26 +162,23 @@ describe("the copy of the path that names the lock agrees with the server", () =
       () => {
         mkdirSync(join(dir, "real"));
         symlinkSync(join(dir, "real"), join(dir, "link"));
-        return join(dir, "link", "afk-factory.db");
+        return join(dir, "link", "afktory.db");
       },
     ],
-    [
-      "a database file that does not exist yet",
-      () => join(dir, "afk-factory.db"),
-    ],
+    ["a database file that does not exist yet", () => join(dir, "afktory.db")],
     [
       "a database file that exists",
       () => {
-        writeFileSync(join(dir, "afk-factory.db"), "");
-        return join(dir, "afk-factory.db");
+        writeFileSync(join(dir, "afktory.db"), "");
+        return join(dir, "afktory.db");
       },
     ],
     [
       "a database file that is itself a symbolic link",
       () => {
         mkdirSync(join(dir, "real"));
-        writeFileSync(join(dir, "real", "afk-factory.db"), "");
-        symlinkSync(join(dir, "real", "afk-factory.db"), join(dir, "link.db"));
+        writeFileSync(join(dir, "real", "afktory.db"), "");
+        symlinkSync(join(dir, "real", "afktory.db"), join(dir, "link.db"));
         return join(dir, "link.db");
       },
     ],
@@ -201,13 +198,11 @@ describe("the copy of the path that names the lock agrees with the server", () =
   });
 
   test("has no lock to look at when the folder does not exist", () => {
-    expect(
-      canonicalPath(join(dir, "missing", "afk-factory.db")),
-    ).toBeUndefined();
+    expect(canonicalPath(join(dir, "missing", "afktory.db"))).toBeUndefined();
   });
 
   test("agrees with the server once the server has made the folder", () => {
-    const input = join(dir, "missing", "afk-factory.db");
+    const input = join(dir, "missing", "afktory.db");
     const target = lockTargetOf(input);
 
     expect(canonicalPath(input)).toBe(target);
@@ -253,7 +248,7 @@ describe("probeDataLock", () => {
   });
 
   test("says the database is free when its folder does not exist", () => {
-    expect(probeDataLock(join(dir, "missing", "afk-factory.db"))).toEqual({
+    expect(probeDataLock(join(dir, "missing", "afktory.db"))).toEqual({
       kind: "free",
     });
   });
@@ -359,13 +354,11 @@ describe("probeDataLock", () => {
   });
 
   test("follows a link to the folder of the database", async () => {
-    databasePath = join(dir, "real", "afk-factory.db");
+    databasePath = join(dir, "real", "afktory.db");
     await holdInChild();
     symlinkSync(join(dir, "real"), join(dir, "link"));
 
-    expect(probeDataLock(join(dir, "link", "afk-factory.db")).kind).toBe(
-      "held",
-    );
+    expect(probeDataLock(join(dir, "link", "afktory.db")).kind).toBe("held");
   });
 
   test("says it cannot tell when the lock file is not a database", () => {

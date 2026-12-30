@@ -48,7 +48,7 @@ export function serverEnv(
     PORT: String(port),
     // 本番モードでは普段使う DB を開くので、使い捨ての DB にする。
     // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
-    DATABASE_PATH: join(root, "afk-factory.db"),
+    DATABASE_PATH: join(root, "afktory.db"),
     // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
     // 偽の CLI は、更新の記録を、`XDG_DATA_HOME` の隣のこのフォルダに書く(`tools/fakes/fakes.ts`)。2つは、並べておく。
     AFKTORY_DATA_DIR: join(root, "data"),

@@ -144,7 +144,7 @@ bun start
    - 有効なままだと、起動した直後か「更新の間隔」が過ぎた後に、また新しいバージョンに更新されます
 
    ```bash
-   sqlite3 ~/.local/share/afk-factory/afk-factory.db "UPDATE factory_settings SET auto_update = 0"
+   sqlite3 ~/.local/share/afktory/afktory.db "UPDATE factory_settings SET auto_update = 0"
    ```
 
 5. `afktory service start` で起動します

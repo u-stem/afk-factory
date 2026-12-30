@@ -4,17 +4,17 @@
 
 ## どこに保存されるか
 
-ふつうは、`~/.local/share/afk-factory/` に集まります。
+ふつうは、`~/.local/share/afktory/` に集まります。
 今の場所と大きさは、設定の「全般」の「データの場所」に出ます。
 
-| 名前             | 中身                                        |
-| ---------------- | ------------------------------------------- |
-| `afk-factory.db` | タスクと画像、プロダクト、実行の記録、設定  |
-| `repos/`         | 作業するリポジトリの複製                    |
-| `runs/`          | 実行ごとの作業のフォルダ、作業ログ、録画    |
-| `backups/`       | 更新のときに退避した、前のデータベース      |
-| `claude/`        | エージェントが使う Claude のログイン        |
-| `access-keys/`   | 画面、CLI、MCP が接続するときのアクセスキー |
+| 名前           | 中身                                        |
+| -------------- | ------------------------------------------- |
+| `afktory.db`   | タスクと画像、プロダクト、実行の記録、設定  |
+| `repos/`       | 作業するリポジトリの複製                    |
+| `runs/`        | 実行ごとの作業のフォルダ、作業ログ、録画    |
+| `backups/`     | 更新のときに退避した、前のデータベース      |
+| `claude/`      | エージェントが使う Claude のログイン        |
+| `access-keys/` | 画面、CLI、MCP が接続するときのアクセスキー |
 
 次のものは、ここにはありません。
 
@@ -67,8 +67,8 @@
 2. 1つのファイルに書き出します
 
    ```bash
-   backup="$HOME/afk-factory-$(date +%Y%m%d-%H%M%S).db"
-   sqlite3 ~/.local/share/afk-factory/afk-factory.db "VACUUM INTO '$backup'"
+   backup="$HOME/afktory-$(date +%Y%m%d-%H%M%S).db"
+   sqlite3 ~/.local/share/afktory/afktory.db "VACUUM INTO '$backup'"
    chmod 600 "$backup"
    ls -lh "$backup"
    ```
@@ -77,7 +77,7 @@
 
 3. 自動進行をもう一度始めます
 
-- `afk-factory.db` だけをコピーしても、バックアップになりません
+- `afktory.db` だけをコピーしても、バックアップになりません
   - 新しい記録が、隣の `-wal` のファイルにあることがあるためです
 - タスクに付けた画像は、このバックアップに入ります
   - 画像が多いと、バックアップも大きくなります
@@ -106,9 +106,9 @@
 2. 今のデータベースを、別の場所へ動かします
 
    ```bash
-   old="$HOME/afk-factory-old-$(date +%Y%m%d-%H%M%S)"
+   old="$HOME/afktory-old-$(date +%Y%m%d-%H%M%S)"
    mkdir -m 700 "$old"
-   mv ~/.local/share/afk-factory/afk-factory.db{,-wal,-shm} "$old"
+   mv ~/.local/share/afktory/afktory.db{,-wal,-shm} "$old"
    ```
 
    - `-wal` と `-shm` がないというエラーは、そのままで構いません
@@ -119,7 +119,7 @@
    - エラーが出たら、直るまで、サーバーを起動しないでください
 
    ```bash
-   cp ~/afk-factory-20261223-090000.db ~/.local/share/afk-factory/afk-factory.db
+   cp ~/afktory-20261223-090000.db ~/.local/share/afktory/afktory.db
    ```
 
 4. サーバーを起動して、タスクが並ぶかを確認します
@@ -138,4 +138,4 @@
   - 「やり直す」か「中止」を選びます
 - GitHub の PR とブランチは、元に戻りません
 - 戻すのをやめるときは、サーバーを止めて、手順2と同じように今のものを動かします
-  - その後で、初めに作った `afk-factory-old-` のフォルダの中身を、元の場所に戻します
+  - その後で、初めに作った `afktory-old-` のフォルダの中身を、元の場所に戻します

@@ -19,16 +19,16 @@ const HOLDER = {
 
 describe("lockPathOf", () => {
   test("puts the lock file next to the database", () => {
-    expect(lockPathOf("/Users/example/data/afk-factory.db")).toBe(
-      "/Users/example/data/afk-factory.db.lock",
+    expect(lockPathOf("/Users/example/data/afktory.db")).toBe(
+      "/Users/example/data/afktory.db.lock",
     );
   });
 });
 
 describe("holderPathOf", () => {
   test("puts the holder file next to the lock file", () => {
-    expect(holderPathOf("/Users/example/data/afk-factory.db")).toBe(
-      "/Users/example/data/afk-factory.db.lock.json",
+    expect(holderPathOf("/Users/example/data/afktory.db")).toBe(
+      "/Users/example/data/afktory.db.lock.json",
     );
   });
 });
