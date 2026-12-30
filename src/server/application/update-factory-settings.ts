@@ -1,6 +1,7 @@
 import { resolveAuditItemDestination } from "@/server/application/audit-item-destination";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { hasMalformedCoAuthor } from "@/server/domain/commit-signature";
 import {
   type FactorySettings,
   type FactorySettingsFieldError,
@@ -25,6 +26,26 @@ const START_LIMITS = [
   "automatedRevisionLimit",
 ] as const;
 
+// 項目の決まりに合っていても、保存を断る理由。新しく送られた値だけを確かめ、保存済みの値は見ない。
+function refusalOnSave(
+  changes: Partial<FactorySettings>,
+  products: Pick<ProductRepository, "findById">,
+): FactorySettingsFieldError | undefined {
+  const { commitSignature, auditItemDestination } = changes;
+  if (commitSignature !== undefined && hasMalformedCoAuthor(commitSignature)) {
+    return { field: "commitSignature", code: "malformed_co_author" };
+  }
+  // 行き先は、いま使えるものだけを受ける。読んでから書くまでに、await はないので、プロダクトは消されない。
+  if (
+    auditItemDestination !== undefined &&
+    auditItemDestination !== null &&
+    resolveAuditItemDestination(auditItemDestination, products) === undefined
+  ) {
+    return { field: "auditItemDestination", code: "invalid_value" };
+  }
+  return undefined;
+}
+
 /**
  * ファクトリー全体の設定を変えるユースケースを作る。
  *
@@ -45,6 +66,8 @@ const START_LIMITS = [
  *
  * 保存の後に、マージした PR の監査が、切れていたところから入ったときは、監査を足すかを調べるよう知らせる。
  * 調べても、終わっていない監査が上限(`auditOpenItemLimit`)に達していれば、足さない。抜き取りは、1日の数の上限(`auditDailySampleLimit`)に達していれば足さないので、入れ切りを繰り返しても、抜き取りの数は増えない。
+ *
+ * コミットの署名(`commitSignature`)は、送られたら、GitHub が共著者として読めない行がないかも確かめる(`hasMalformedCoAuthor`)。
  *
  * 提案のタスクの行き先(`auditItemDestination`)は、送られたら、プロダクトが生きていて、リポジトリがそのプロダクトの作業するリポジトリかを、保存の前に確かめる。合わなければ、何も変えない。null を送ると、行き先を外す。
  *
@@ -72,18 +95,8 @@ export function createUpdateFactorySettings(deps: {
     const before = deps.settings.get();
     const changes = validateFactorySettingsChanges(input, before);
     if (!changes.ok) return changes;
-    // 行き先は、いま使えるものだけを受ける。読んでから書くまでに、await はないので、プロダクトは消されない。
-    const destination = changes.value.auditItemDestination;
-    if (
-      destination !== undefined &&
-      destination !== null &&
-      resolveAuditItemDestination(destination, deps.products) === undefined
-    ) {
-      return {
-        ok: false,
-        errors: [{ field: "auditItemDestination", code: "invalid_value" }],
-      };
-    }
+    const refusal = refusalOnSave(changes.value, deps.products);
+    if (refusal !== undefined) return { ok: false, errors: [refusal] };
     const value = deps.settings.update(changes.value, deps.entry);
     const mayStart =
       !before.autoRun ||
