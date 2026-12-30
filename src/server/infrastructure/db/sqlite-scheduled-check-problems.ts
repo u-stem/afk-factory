@@ -10,7 +10,7 @@ import {
   scheduledCheckProblems,
 } from "@/server/infrastructure/db/schema";
 
-// リポジトリの行が増えるか消えるときの、点検が見つけた問題の扱い。
+// リポジトリの行が増えるか、消えるか、どのリポジトリかが分かったときの、点検が見つけた問題の扱い。
 // 外部キーが、問題の残るリポジトリとプロダクトの削除を止めるので、どれも、行を書くのと同じトランザクションで呼ぶ。
 
 type Writer = Pick<AppDatabase, "select" | "update" | "delete">;
@@ -18,7 +18,7 @@ type Writer = Pick<AppDatabase, "select" | "update" | "delete">;
 /**
  * リポジトリを外す前に、その行の問題を行から外し、リポジトリを見分ける値を残す。
  *
- * 登録し直したときに、終わっていないタスクと見送った問題を思い出せるようにするため(`adoptProblemsOfRepository`)。
+ * 登録し直したときと、残した行が同じリポジトリだと分かったときに、終わっていないタスクと見送った問題を思い出せるようにするため(`adoptProblemsOfRepository`)。
  *
  * @param tx トランザクション。
  * @param repository 外すリポジトリの行。
@@ -39,10 +39,10 @@ export function detachProblemsOfRepository(
 }
 
 /**
- * リポジトリを登録した後に、同じプロダクトから前に外した、同じリポジトリの問題を、新しい行に結び直す。
+ * リポジトリを登録するか、GitHub で確かめた後に、同じプロダクトから前に外した、同じリポジトリの問題を、その行に結び直す。
  *
  * @param tx トランザクション。
- * @param repository 登録したリポジトリの行。
+ * @param repository 登録したか、確かめたリポジトリの、書いた後の行。
  */
 export function adoptProblemsOfRepository(
   tx: Writer,

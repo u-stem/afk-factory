@@ -353,6 +353,90 @@ describe("the problems of scheduled checks", () => {
     expect(find("api", "w2")).toBe("previous_open");
   });
 
+  // 改名の前に登録した ID のない行と、改名の後に登録した行のうち、後の行を先に外したとき。
+  describe("when a row of the same repository stays after the removal", () => {
+    const CHECKED = {
+      check: { result: "ok", checkedAt: AT },
+      identity: { githubId: "R_web", fullName: "acme/web" },
+    } as const;
+
+    // `old` は、同じリポジトリだとまだ分かっていない、古い名前の行である。
+    const setUpOldRow = (productId = "p1") => {
+      const context = setUp();
+      const { products, register } = context;
+      products.add({ id: "p2", name: "blog", createdAt: AT, updatedAt: AT });
+      register("old", { productId });
+      db.update(repositories)
+        .set({ githubId: null })
+        .where(eq(repositories.id, "old"))
+        .run();
+      return context;
+    };
+
+    test("pass to it once GitHub tells they are one repository", () => {
+      const { products, find } = setUpOldRow();
+      find("web", "w1");
+      products.removeRepository("p1", "web", true);
+
+      products.recordRepositoryCheck("old", CHECKED);
+
+      expect(rows()).toMatchObject([
+        {
+          repositoryId: "old",
+          formerProductId: null,
+          formerGithubId: null,
+          formerFullName: null,
+        },
+      ]);
+      expect(find("old", "w2")).toBe("previous_open");
+    });
+
+    test("stay declined", () => {
+      const { products, find, finish } = setUpOldRow();
+      find("web", "w1");
+      finish("w1", "canceled", "cancel");
+      products.removeRepository("p1", "web", true);
+
+      products.recordRepositoryCheck("old", CHECKED);
+
+      expect(find("old", "w2")).toBe("same_as_declined");
+    });
+
+    // 結び直さない版が、先に ID と名前を書いた行。
+    test("pass to it even if its ID and name are already up to date", () => {
+      const { products, find } = setUpOldRow();
+      find("web", "w1");
+      products.removeRepository("p1", "web", true);
+      db.update(repositories)
+        .set(CHECKED.identity)
+        .where(eq(repositories.id, "old"))
+        .run();
+
+      products.recordRepositoryCheck("old", CHECKED);
+
+      expect(find("old", "w2")).toBe("previous_open");
+    });
+
+    test.each([
+      [
+        "it is another repository",
+        "p1",
+        { githubId: "R_old", fullName: "acme/old" },
+      ],
+      ["it is in another product", "p2", CHECKED.identity],
+    ])("do not pass to it when %s", (_case, productId, identity) => {
+      const { products, find } = setUpOldRow(productId);
+      find("web", "w1");
+      products.removeRepository("p1", "web", true);
+
+      products.recordRepositoryCheck("old", { ...CHECKED, identity });
+
+      expect(rows()).toMatchObject([
+        { repositoryId: null, formerProductId: "p1", formerGithubId: "R_web" },
+      ]);
+    });
+  });
+
   test("go with their product when it is purged", () => {
     const { products, find } = setUp();
     find("web", "w1");

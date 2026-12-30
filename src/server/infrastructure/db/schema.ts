@@ -2107,9 +2107,9 @@ export const scheduledCheckProblems = sqliteTable(
   {
     id: text("id").primaryKey(),
     // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
-    // リポジトリを外した後は NULL。同じプロダクトに登録し直すと、新しい行に結び直す。
+    // リポジトリを外した後は NULL。同じプロダクトに登録し直すか、残した行が同じリポジトリだと分かると、その行に結び直す。
     repositoryId: text("repository_id").references(() => repositories.id),
-    // リポジトリを外した後の、登録し直しを見分ける値。登録している間は、3つとも NULL。
+    // リポジトリを外した後の、同じリポジトリの行を見分ける値。登録している間は、3つとも NULL。
     // GitHub の ID は、持たずに外した行では、外した後も NULL。
     formerProductId: text("former_product_id").references(() => products.id),
     formerGithubId: text("former_github_id"),
