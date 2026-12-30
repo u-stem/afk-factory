@@ -155,6 +155,15 @@ describe("auditProposalDraft", () => {
     );
   });
 
+  test.each([
+    ["with a finding", TEXT],
+    ["when no finding could be read", null],
+  ])("asks to check first that it is not dealt with yet, %s", (_case, text) => {
+    expect(draftOf([sighting()], text).description).toContain(
+      "はじめに、今のコードで対応済みでないかを確認してください。",
+    );
+  });
+
   test("names the stage that could have prevented the problem", () => {
     expect(draftOf([sighting()]).description).toContain("- 防げた段: レビュー");
   });
