@@ -39,6 +39,7 @@ function mark(runId: string, hasHumanEntry: boolean): ChangeRequestMark {
     withdrawn: false,
     hasHumanEntry,
     hasCiEntry: false,
+    ciFixDeclined: false,
     countsTowardStreak: true,
     skippedForCarryOver: false,
   };

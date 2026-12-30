@@ -119,6 +119,7 @@ describe("ciFixStreak", () => {
     withdrawn: false,
     hasHumanEntry: false,
     hasCiEntry: true,
+    ciFixDeclined: false,
   };
   const COMMENT = { ...FIX, hasCiEntry: false };
   const HUMAN = { ...COMMENT, hasHumanEntry: true };
@@ -129,6 +130,11 @@ describe("ciFixStreak", () => {
     ["fixes with a comment between them", [FIX, COMMENT, FIX], 2],
     ["fixes before a request of a person", [FIX, HUMAN, FIX, FIX], 1],
     ["a person who added to a fix", [{ ...FIX, hasHumanEntry: true }, FIX], 0],
+    [
+      "a fix that was declined next to a comment",
+      [{ ...FIX, ciFixDeclined: true }, FIX],
+      1,
+    ],
     ["a queued fix", [{ ...FIX, ...QUEUED }, FIX], 1],
     ["a queued request of a person", [{ ...HUMAN, ...QUEUED }, FIX, FIX], 0],
     [

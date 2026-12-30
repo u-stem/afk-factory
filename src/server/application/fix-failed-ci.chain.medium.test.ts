@@ -554,8 +554,18 @@ function setUp() {
       unreadJob = true;
     },
     // GitHub のコメントと、レビューの指摘を、並んでいる依頼に足す。指摘は、渡さなければ、別の先頭のもの。
-    addComment: () =>
-      changeRequests.appendToQueued("item-1", [COMMENT_ENTRY], 50),
+    addComment: (id: string = COMMENT_ENTRY.id) =>
+      changeRequests.appendToQueued(
+        "item-1",
+        [
+          {
+            ...COMMENT_ENTRY,
+            id,
+            github: { ...COMMENT_ENTRY.github, nodeId: `IC_${id}` },
+          },
+        ],
+        50,
+      ),
     addFinding: (
       reviewedHeadSha: string = FINDING_ENTRY.finding.reviewedHeadSha,
     ) =>
@@ -867,6 +877,31 @@ describe("a request of a person next to the fix", () => {
     expect(world.results()).toEqual([["succeeded", null]]);
     expect(world.tasks[0]).toContain("Rename it, please");
     expect(world.tasks[0]).toContain("PR が承認済みか承認を読めないので");
+  });
+
+  test("does not use up the fixes while the factory has them declined next to comments", async () => {
+    const world = setUp();
+    world.replyWith("decline", "fix");
+    for (const id of ["comment-1", "comment-2"]) {
+      await world.watch();
+      world.addComment(id);
+      world.holdReads();
+      await world.start();
+      expect(world.tasks.at(-1)).toContain(LOG_UNREADABLE);
+    }
+    world.replyWith();
+
+    await world.pass(3);
+
+    expect(world.tasks).toHaveLength(3);
+    expect(world.tasks[2]).toContain("(fail) adds");
+    expect(world.repairs()).toEqual([
+      ["a", "superseded", null],
+      ["1", "superseded", null],
+      ["2", "pushed", null],
+      // 人の依頼を挟まない修正の回数には、見送った回も数える。
+      ["3", "detected", "limit_reached"],
+    ]);
   });
 
   test("declines only the fix for the logs that cannot be read", async () => {
