@@ -169,7 +169,7 @@ describe("afktory setup", () => {
         "      afktory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afktory/bin/afktory setup",
         "  [省略]   デバイス    サーバーが応答しないので、確認していません",
-        "  [省略]   Docker      サーバーが応答しないので、確認していません",
+        "  [省略]   Docker      サーバーから様子を読めないので、確認していません",
         "あと2件で準備ができます。",
         "整えるには、実行してください: /Users/example/afktory/bin/afktory setup",
         "手で済ませる項目は、各項目の下に書いてあります。",

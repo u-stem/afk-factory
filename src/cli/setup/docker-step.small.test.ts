@@ -31,13 +31,11 @@ const INSTALL = [
   ["brew", "trust", "docker/tap"],
   ["brew", "install", "docker/tap/sbx"],
 ];
-const SIGN_IN = [
-  [SBX, "login"],
-  [SBX, "settings", "set", "telemetry.disabled", "true"],
-  [SBX, "daemon", "restart"],
-];
+const SIGN_IN = [[SBX, "login"]];
 const CLAUDE_SIGN_IN = [
+  [SBX, "settings", "set", "telemetry.disabled", "true"],
   [SBX, "settings", "set", "ssh.agentForwardingEnabled", "false"],
+  [SBX, "daemon", "restart"],
   [SBX, "create", "--name", "afktory-login", "claude"],
   [SBX, "exec", "-it", "afktory-login", "claude", "auth", "login"],
 ];
@@ -59,8 +57,26 @@ async function run(options: RunOptions = {}) {
   });
   const said: string[] = [];
   const answers = [...(options.answers ?? [])];
+  // `sbx` の呼び出しを、端末につないだものも、そうでないものも、動いた順に控える。
+  const order: string[] = [];
+  const { runTool, runAttached } = fake.host;
+  const record = (command: readonly string[]) => {
+    const words = command.filter((word) => word !== "--no-input");
+    if (command[0] === SBX) order.push(words.slice(1).join(" "));
+  };
+  const host: typeof fake.host = {
+    ...fake.host,
+    runTool: async (command, toolOptions) => {
+      record(command);
+      return await runTool(command, toolOptions);
+    },
+    runAttached: async (command) => {
+      record(command);
+      return await runAttached(command);
+    },
+  };
   const outcome = await checkDocker(
-    { host: fake.host, say: fakeSay().say },
+    { host, say: fakeSay().say },
     {
       check: options.check ?? false,
       ready: options.ready ?? true,
@@ -72,11 +88,15 @@ async function run(options: RunOptions = {}) {
     },
     { line: (text) => said.push(text), ask: (text) => said.push(text) },
   );
-  const quiet = fake.toolCalls
-    .filter(({ command }) => command[0] === SBX)
-    .map(({ command }) => command.slice(2).join(" "));
-  return { fake, outcome, said, quiet, left: answers.length };
+  return { fake, outcome, said, order };
 }
+
+// Claude のログインの段で、道具の外で動かすもの。
+const QUIET = [
+  "policy init balanced",
+  "rm --force afktory-login",
+  "rm --force afktory-login",
+];
 
 // コマンドを `after` 個動かすと、次の様子へ進む。
 const advancing =
@@ -96,9 +116,9 @@ describe("without a question", () => {
       "macOS だけが対象です",
     ],
     [
-      "when the server does not answer",
+      "when the state cannot be read",
       { docker: () => undefined },
-      "サーバーが応答しないので、確認していません",
+      "サーバーから様子を読めないので、確認していません",
     ],
   ])("skips %s", async (_case, host, text) => {
     const { outcome } = await run({ host });
@@ -156,7 +176,7 @@ describe("the question", () => {
   test("goes from nothing to ready", async () => {
     const { outcome, fake } = await run({
       host: {
-        docker: advancing([2, SIGNED_OUT], [5, NO_CLAUDE], [8, READY]),
+        docker: advancing([2, SIGNED_OUT], [3, NO_CLAUDE], [8, READY]),
       },
       answers: ["y", "", "", ""],
     });
@@ -176,7 +196,7 @@ describe("the question", () => {
 
   test("starts from what is missing now", async () => {
     const { fake } = await run({
-      host: { docker: advancing([0, SIGNED_OUT], [3, READY]) },
+      host: { docker: advancing([0, SIGNED_OUT], [1, READY]) },
       answers: ["y", ""],
     });
 
@@ -185,58 +205,97 @@ describe("the question", () => {
 });
 
 describe("the login to Docker", () => {
-  // 全体の決まりがないと、VM を作れない。
-  test("sets the network policy once it is signed in", async () => {
-    const { quiet } = await run({
-      host: { docker: advancing([0, SIGNED_OUT], [3, READY]) },
-      answers: ["y", ""],
-    });
-
-    expect(quiet).toEqual(["policy init balanced"]);
-  });
-
-  test("changes nothing more when the login fails", async () => {
-    const { outcome, fake, quiet } = await run({
+  test("goes no further when the login fails", async () => {
+    const { outcome, order } = await run({
       host: { docker: () => SIGNED_OUT, attachedCode: () => 1 },
       answers: ["y", ""],
     });
 
-    expect([outcome.text, fake.attached, quiet]).toEqual([
+    expect([outcome.text, order]).toEqual([
       "コマンドが失敗しました",
-      [[SBX, "login"]],
-      [],
+      ["login"],
     ]);
   });
 });
 
 describe("the login of Claude", () => {
-  test.each([
-    ["the login ends", {}, ""],
-    ["the login fails", { attachedCode: () => 1 }, ""],
-    ["the user stops", {}, "n"],
-  ])("leaves no VM when %s", async (_case, host, answer) => {
-    const { quiet } = await run({
-      host: { docker: advancing([0, NO_CLAUDE], [3, READY]), ...host },
-      answers: ["y", answer],
-    });
+  const NEEDED = { docker: advancing([0, NO_CLAUDE], [5, READY]) };
 
-    expect(quiet).toEqual([
-      "rm --force afktory-login",
+  // 通信の決まりがないと、VM を作れない。前から Docker にログインしていた Mac では、この段から始まる。
+  test("makes the VM after the settings, and removes it at the end", async () => {
+    const { order } = await run({ host: NEEDED, answers: ["y", ""] });
+
+    expect(order).toEqual([
+      ...QUIET.slice(0, 2),
+      ...CLAUDE_SIGN_IN.map((command) => command.slice(1).join(" ")),
       "rm --force afktory-login",
     ]);
   });
+
+  test("removes the VM when a command fails", async () => {
+    const { order } = await run({
+      host: { ...NEEDED, attachedCode: () => 1 },
+      answers: ["y", ""],
+    });
+
+    expect(order.slice(-1)).toEqual(["rm --force afktory-login"]);
+  });
+
+  // 利用者の設定と、同じ名前の VM を、断ったのに変えないため。
+  test("touches nothing when the user says no", async () => {
+    const { order } = await run({ host: NEEDED, answers: ["y", "n"] });
+
+    expect(order).toEqual([]);
+  });
+
+  test("says what it changes for the VMs of the user", async () => {
+    const { said } = await run({ host: NEEDED, answers: ["y", "n"] });
+
+    expect(said).toEqual(
+      expect.arrayContaining([
+        "  - 利用状況を、Docker に送らないようにします。",
+        "  - この Mac の SSH の鍵を、VM から使えないようにします。",
+        "  - 通信の決まりがまだなければ、`sbx policy init balanced` で決めます。",
+        "  変えた後に起動し直すので、動いている VM は止まります。",
+      ]),
+    );
+  });
+
+  test.each(["SIGINT", "SIGHUP"] as const)(
+    "removes the VM and stops after %s",
+    async (signal) => {
+      const { outcome, order } = await run({
+        host: {
+          ...NEEDED,
+          attachedCode: (command) => {
+            if (command[1] !== "exec") return 0;
+            process.emit(signal);
+            return 130;
+          },
+        },
+        answers: ["y", ""],
+      });
+
+      expect([outcome.text, order.at(-1)]).toEqual([
+        "準備の途中でやめました",
+        "rm --force afktory-login",
+      ]);
+    },
+  );
 });
 
 test("hands no more than the PATH and the home to the quiet calls", async () => {
   const { fake } = await run({
     host: {
       env: { HOME, GH_TOKEN: "x" },
-      docker: advancing([0, SIGNED_OUT], [3, READY]),
+      docker: advancing([0, NO_CLAUDE], [5, READY]),
     },
     answers: ["y", ""],
   });
 
-  expect(fake.toolCalls.map(({ env }) => env)).toEqual([{ PATH: "", HOME }]);
+  expect(fake.toolCalls.map(({ env }) => env)).toEqual(
+    QUIET.map(() => ({ PATH: "", HOME })),
+  );
 });
 
 describe("the end before it is ready", () => {

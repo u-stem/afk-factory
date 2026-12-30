@@ -1,12 +1,16 @@
 import type { DockerAnswer, ServiceHost } from "@/cli/service/host";
 import type { ServiceDeps } from "@/cli/service/service";
+import { guardSignals } from "@/cli/service/signal-guard";
 import {
   askLine,
+  confirm,
   type Guide,
+  runAll,
   runAsked,
   settle,
   SETUP,
   skipped,
+  stoppedOutcome,
   withoutBrew,
 } from "@/cli/setup/guide";
 import type { Outcome, Prompter } from "@/cli/setup/outcome";
@@ -81,49 +85,56 @@ const install = async (guide: Guide): Promise<Outcome | undefined> =>
     ],
   );
 
-async function signIn(guide: Guide): Promise<Outcome | undefined> {
-  const ended = await runAsked(
+const signIn = (guide: Guide): Promise<Outcome | undefined> =>
+  runAsked(
     guide,
     [
       "Docker にログインします。URL が出たら、ブラウザで開いて、ログインしてください。",
-      "続けて、Docker Sandboxes が利用状況を Docker に送らないように、設定を変えます。",
     ],
-    [
-      [SBX, "login"],
-      [SBX, "settings", "set", "telemetry.disabled", "true"],
-      [SBX, "daemon", "restart"],
-    ],
+    [[SBX, "login"]],
   );
-  // 全体の通信の決まりがないと、VM を作れない。もう決めてあれば、失敗して、何も変わらない。
-  if (ended === undefined) {
-    await runQuietly(guide.host, ["policy", "init", "balanced"]);
-  }
-  return ended;
-}
 
+// 設定は、ログインの段でなく、ここでまとめて変える。前から `sbx` にログインしていた Mac でも、途中で失敗してやり直したときも、変わるようにするためである。
 async function signInToClaude(guide: Guide): Promise<Outcome | undefined> {
   const { host } = guide;
-  // 前に途中で止めたときの VM が残っていると、同じ名前で作れない。
-  await runQuietly(host, ["rm", "--force", LOGIN_VM]);
+  const commands = [
+    [SBX, "settings", "set", "telemetry.disabled", "true"],
+    [SBX, "settings", "set", "ssh.agentForwardingEnabled", "false"],
+    [SBX, "daemon", "restart"],
+    [SBX, "create", "--name", LOGIN_VM, "claude"],
+    [SBX, "exec", "-it", LOGIN_VM, "claude", "auth", "login"],
+  ];
+  const refused = await confirm(
+    guide,
+    [
+      "VM で使う Claude にログインします。この Mac の Claude のログインとは別です。",
+      "",
+      "先に、Docker Sandboxes の設定を変えます。自分で使っている VM にも効きます。",
+      "- 利用状況を、Docker に送らないようにします。",
+      "- この Mac の SSH の鍵を、VM から使えないようにします。",
+      "- 通信の決まりがまだなければ、`sbx policy init balanced` で決めます。",
+      "変えた後に起動し直すので、動いている VM は止まります。",
+      "",
+      `ログインのためだけの VM「${LOGIN_VM}」を作ります。同じ名前の VM があれば消し、終わったときにも消します。`,
+      "URL が出たら、ブラウザで開いて、ログインしてください。",
+    ],
+    commands,
+  );
+  if (refused !== undefined) return refused;
+  // Ctrl-C で終えると、VM が残る。動かしている道具には届くので、そこで止まり、下で消してから終える。
+  const guard = guardSignals(() => undefined);
   try {
-    return await runAsked(
-      guide,
-      [
-        "VM で使う Claude にログインします。この Mac の Claude のログインとは別です。",
-        "ログインのためだけに VM を1つ作り、終わったら消します。",
-        "先に、この Mac の SSH の鍵を、VM から使えないように、設定を変えます。",
-        "URL が出たら、ブラウザで開いて、ログインしてください。",
-      ],
-      [
-        // ログインの段でなく、ここで変える。前から `sbx` にログインしていた Mac でも、変わるようにするためである。
-        // 止める向きの変更は、`sbx` を起こし直さなくても、新しくつなぐ分から効く。
-        [SBX, "settings", "set", "ssh.agentForwardingEnabled", "false"],
-        [SBX, "create", "--name", LOGIN_VM, "claude"],
-        [SBX, "exec", "-it", LOGIN_VM, "claude", "auth", "login"],
-      ],
-    );
+    // 全体の通信の決まりがないと、VM を作れない。もう決めてあれば、失敗して、何も変わらない。
+    await runQuietly(host, ["policy", "init", "balanced"]);
+    // 前に途中で止めたときの VM が残っていると、同じ名前で作れない。
+    await runQuietly(host, ["rm", "--force", LOGIN_VM]);
+    const ended = guard.interrupted()
+      ? undefined
+      : await runAll(guide, commands);
+    return guard.interrupted() ? stoppedOutcome(guide) : ended;
   } finally {
     await runQuietly(host, ["rm", "--force", LOGIN_VM]);
+    guard.release();
   }
 }
 
@@ -199,7 +210,7 @@ async function outcomeOfDocker(
     return {
       state: "skipped",
       label: LABEL,
-      text: "サーバーが応答しないので、確認していません",
+      text: "サーバーから様子を読めないので、確認していません",
     };
   }
   const stage = stageOf(answer);

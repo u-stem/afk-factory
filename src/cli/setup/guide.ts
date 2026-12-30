@@ -98,25 +98,37 @@ export function commandText(commands: readonly (readonly string[])[]): string {
 }
 
 /**
- * 説明とコマンドを見せ、聞いてから、この端末につないで順に動かす。
+ * 説明とコマンドを見せて、動かしてよいかを聞く。
  *
  * @param guide 手順。
- * @param lines コマンドの前に書く説明。
- * @param commands コマンドごとの、道具の名前と引数。シェルは通さない。
- * @returns 終わらせる結果。最後まで動けば undefined。
+ * @param lines コマンドの前に書く説明。空文字は、空行になる。
+ * @param commands コマンドごとの、道具の名前と引数。
+ * @returns 終わらせる結果。動かしてよければ undefined。
  */
-export async function runAsked(
+export async function confirm(
   guide: Guide,
   lines: readonly string[],
   commands: readonly (readonly string[])[],
 ): Promise<Outcome | undefined> {
-  const { host, label, prompter } = guide;
+  const { prompter } = guide;
   prompter.line("");
-  for (const line of lines) prompter.line(`  ${line}`);
+  for (const line of lines) prompter.line(line === "" ? "" : `  ${line}`);
   prompter.line(`    ${guide.paint(commandText(commands))}`);
-  if (!isYes(await askLine(guide, "実行しますか？ [Y/n]"), true)) {
-    return stoppedOutcome(guide);
-  }
+  const answer = await askLine(guide, "実行しますか？ [Y/n]");
+  return isYes(answer, true) ? undefined : stoppedOutcome(guide);
+}
+
+/**
+ * コマンドを、この端末につないで順に動かす。1つ失敗したら、後は動かさない。
+ *
+ * @param guide 手順。
+ * @param commands コマンドごとの、道具の名前と引数。シェルは通さない。
+ * @returns 終わらせる結果。最後まで動けば undefined。
+ */
+export async function runAll(
+  { host, label }: Guide,
+  commands: readonly (readonly string[])[],
+): Promise<Outcome | undefined> {
   for (const command of commands) {
     if ((await host.runAttached(command)) !== 0) {
       return skipped(label, "コマンドが失敗しました", [
@@ -127,6 +139,21 @@ export async function runAsked(
   }
   return undefined;
 }
+
+/**
+ * 説明とコマンドを見せ、聞いてから、この端末につないで順に動かす。
+ *
+ * @param guide 手順。
+ * @param lines コマンドの前に書く説明。
+ * @param commands コマンドごとの、道具の名前と引数。シェルは通さない。
+ * @returns 終わらせる結果。最後まで動けば undefined。
+ */
+export const runAsked = async (
+  guide: Guide,
+  lines: readonly string[],
+  commands: readonly (readonly string[])[],
+): Promise<Outcome | undefined> =>
+  (await confirm(guide, lines, commands)) ?? (await runAll(guide, commands));
 
 /**
  * Homebrew がなければ、終わらせる結果を作る。
