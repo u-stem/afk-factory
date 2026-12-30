@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { useBackCloses } from "@/client/hooks/use-back-closes";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   keyboardStyle,
@@ -36,7 +37,8 @@ const CLOSE_VELOCITY = 500;
  * @param title 面の見出し。読み上げの名前になる。
  * @param description 見出しの下に添える文。読み上げの説明にもなる。
  * @param role 面の役割。答えを求める確かめ(`ConfirmDialog`)では `alertdialog` にする。
- * @param onBack 面の中で、前の段へ戻る関数。渡すと、見出しの左に「戻る」を置く。
+ * @param step 面の中で、いくつ段を進めたか。進めていれば、見出しの左に「戻る」を置く。
+ * @param onBack 面の中で、前の段へ戻る関数。「戻る」のボタンと、スマホの「戻る」の操作が呼ぶ。
  * @param onClosed 閉じる動きが終わったときに呼ぶ。フォーカスを移すのも、呼ばれた側に任せる。省くと、開く前の要素へ戻す。
  */
 export function BottomSheet({
@@ -45,6 +47,7 @@ export function BottomSheet({
   title,
   description,
   role = "dialog",
+  step = 0,
   onBack,
   onClosed,
   children,
@@ -54,11 +57,14 @@ export function BottomSheet({
   title: string;
   description?: string;
   role?: "dialog" | "alertdialog";
-  onBack?: (() => void) | undefined;
+  step?: number;
+  onBack?: () => void;
   onClosed?: () => void;
   children: ReactNode;
 }) {
   const viewport = useVisualViewport(open);
+  // 面そのものの分は、`Dialog` が載せる。
+  useBackCloses(open ? step : 0, () => onBack?.());
   const content = useRef<HTMLDivElement>(null);
   // 開く前にフォーカスを持っていた要素。Radix は、`DialogTrigger` から開かない面のフォーカスを戻さないので、代わりに戻す。
   const opener = useRef<Element>(null);
@@ -143,7 +149,7 @@ export function BottomSheet({
                   </DialogTitle>
                 </div>
                 {/* 引く所の外に置く。中に置くと、押した指が、引き始めと取り合う。 */}
-                {onBack !== undefined && (
+                {step > 0 && (
                   <Button
                     type="button"
                     variant="ghost"

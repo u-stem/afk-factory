@@ -2,13 +2,22 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { BackClosesSlot } from "@/client/components/back-closes-slot";
 import { Button } from "@/client/components/ui/button";
 import { cn } from "@/client/lib/utils";
 
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  return (
+    <>
+      <BackClosesSlot
+        open={props.open === true}
+        onClose={() => props.onOpenChange?.(false)}
+      />
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </>
+  );
 }
 
 function DialogTrigger({

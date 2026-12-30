@@ -387,7 +387,8 @@ export function WorkFilterSheet({ control }: { control: WorkFilterControl }) {
         if (!next) close();
       }}
       title={managed?.name ?? filterPageTitle(page)}
-      onBack={pages.length > 1 ? back : undefined}
+      step={pages.length - 1}
+      onBack={back}
     >
       <m.div
         key={page}
