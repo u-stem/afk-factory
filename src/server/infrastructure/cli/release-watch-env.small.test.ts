@@ -13,7 +13,7 @@ const SHELL = {
   GH_CONFIG_DIR: "/Users/example/gh",
   GH_TOKEN: "token",
   DATABASE_PATH: "/Users/example/afk.db",
-  AFK_FACTORY_DATA_DIR: "/Users/example/afk",
+  AFKTORY_DATA_DIR: "/Users/example/afk",
   PORT: "23500",
   ANTHROPIC_API_KEY: "key",
   MISE_DATA_DIR: "/Users/example/mise",
@@ -52,7 +52,7 @@ describe("releaseWatchEnv", () => {
 
   test.each([
     "DATABASE_PATH",
-    "AFK_FACTORY_DATA_DIR",
+    "AFKTORY_DATA_DIR",
     "PORT",
     "ANTHROPIC_API_KEY",
     "MISE_DATA_DIR",

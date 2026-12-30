@@ -21,7 +21,7 @@ import {
 const REPORT = "/Users/example/.local/share/afk-factory/update.json";
 const OSASCRIPT = "/usr/bin/osascript";
 const OPEN = "/usr/bin/open";
-const APP = `${HOME}/Library/Application Support/afk-factory/AFK Factory.app`;
+const APP = `${HOME}/Library/Application Support/afktory/afktory.app`;
 const LEFT_STOPPED =
   "更新に失敗し、ファクトリーが止まっています。ターミナルで afktory service status を実行してください。";
 const UNCONFIRMED =
@@ -88,7 +88,7 @@ describe("the notification of an update that left the factory stopped", () => {
         "display notification (item 2 of argv) with title (item 1 of argv)",
         "-e",
         "end run",
-        "AFK Factory",
+        "afktory",
         LEFT_STOPPED,
       ],
     ]);
@@ -276,7 +276,7 @@ describe("a notification with the app of the notifier", () => {
     });
 
     expect(opened.map((call) => call.command)).toEqual([
-      [OPEN, "-n", "-g", APP, "--args", "AFK Factory", LEFT_STOPPED],
+      [OPEN, "-n", "-g", APP, "--args", "afktory", LEFT_STOPPED],
     ]);
   });
 

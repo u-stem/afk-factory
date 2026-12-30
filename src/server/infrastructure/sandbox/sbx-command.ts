@@ -7,7 +7,7 @@ import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-o
  *
  * @public
  */
-export const SBX_PATH_VARIABLE = "AFK_FACTORY_SBX_PATH";
+export const SBX_PATH_VARIABLE = "AFKTORY_SBX_PATH";
 
 // サービスの PATH は、入れたときのシェルのものなので、後から入れた sbx が見えない。Homebrew が置く場所を、絶対パスで見る。
 // sbx が動く Mac は Apple シリコンだけなので、Intel の Homebrew の場所は見ない。

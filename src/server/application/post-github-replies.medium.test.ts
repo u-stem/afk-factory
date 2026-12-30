@@ -138,7 +138,7 @@ function setUp(
     folders: [
       {
         path: "/Users/alice/.local/share/afk",
-        placeholder: "AFK_FACTORY_DATA",
+        placeholder: "AFKTORY_DATA",
       },
       { path: "/Users/alice", placeholder: "~" },
     ],
@@ -619,7 +619,7 @@ describe("the gate of the names of this Mac", () => {
 
     await post();
 
-    expect(posted[0]?.body).toContain("in AFK_FACTORY_DATA/runs/1/a.ts");
+    expect(posted[0]?.body).toContain("in AFKTORY_DATA/runs/1/a.ts");
   });
 
   test("does not write the typed text of the screen specially", async () => {

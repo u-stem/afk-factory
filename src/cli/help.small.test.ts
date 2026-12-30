@@ -265,7 +265,7 @@ describe("renderCommandHelp", () => {
 describe("renderTopHelp for the URL", () => {
   test("names the URL in use", () => {
     expect(renderTopHelp(PLAIN, URL)).toContain(
-      "  接続先は http://127.0.0.1:23500 です。AFK_FACTORY_URL で変えられます",
+      "  接続先は http://127.0.0.1:23500 です。AFKTORY_URL で変えられます",
     );
   });
 
@@ -276,7 +276,7 @@ describe("renderTopHelp for the URL", () => {
     });
 
     expect(lines).toContain(
-      "  AFK_FACTORY_URL の値は使えません: http://example.com（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
+      "  AFKTORY_URL の値は使えません: http://example.com（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
     );
   });
 

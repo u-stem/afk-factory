@@ -1,4 +1,4 @@
-// ループバックの名前。`AFK_FACTORY_URL` に書けるものと同じ(`client.ts` の `LOOPBACK_HOSTS`)。
+// ループバックの名前。`AFKTORY_URL` に書けるものと同じ(`client.ts` の `LOOPBACK_HOSTS`)。
 const LOOPBACK_NO_PROXY = "127.0.0.1,localhost";
 
 /**

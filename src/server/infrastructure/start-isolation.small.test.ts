@@ -11,17 +11,14 @@ describe("checkStartIsolation", () => {
       {
         ...PRODUCTION,
         DATABASE_PATH: "/tmp/x/afk-factory.db",
-        AFK_FACTORY_DATA_DIR: "/tmp/x/data",
+        AFKTORY_DATA_DIR: "/tmp/x/data",
       },
     ],
     ["neither set", PRODUCTION],
-    [
-      "both empty",
-      { ...PRODUCTION, DATABASE_PATH: "", AFK_FACTORY_DATA_DIR: "" },
-    ],
+    ["both empty", { ...PRODUCTION, DATABASE_PATH: "", AFKTORY_DATA_DIR: "" }],
     [
       "NODE_ENV not production, only the data folder set",
-      { NODE_ENV: "development", AFK_FACTORY_DATA_DIR: "/tmp/x/data" },
+      { NODE_ENV: "development", AFKTORY_DATA_DIR: "/tmp/x/data" },
     ],
     [
       "NODE_ENV not production, only the database set",
@@ -33,13 +30,36 @@ describe("checkStartIsolation", () => {
   });
 
   test.each([
+    ["production", PRODUCTION],
+    ["development", {}],
+  ])(
+    "refuses the former name of the data folder variable (%s)",
+    (_case, env) => {
+      expect(
+        checkStartIsolation({ ...env, AFK_FACTORY_DATA_DIR: "/tmp/x/data" }),
+      ).toMatchObject({
+        ok: false,
+        message: expect.stringContaining(
+          "AFK_FACTORY_DATA_DIR was renamed to AFKTORY_DATA_DIR",
+        ),
+      });
+    },
+  );
+
+  test("ignores an empty value of the former name", () => {
+    expect(checkStartIsolation({ AFK_FACTORY_DATA_DIR: "" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test.each([
     [
       "only the data folder set",
-      { ...PRODUCTION, AFK_FACTORY_DATA_DIR: "/tmp/x/data" },
+      { ...PRODUCTION, AFKTORY_DATA_DIR: "/tmp/x/data" },
     ],
     [
       "only the data folder set and an empty database path",
-      { ...PRODUCTION, AFK_FACTORY_DATA_DIR: "/tmp/x/data", DATABASE_PATH: "" },
+      { ...PRODUCTION, AFKTORY_DATA_DIR: "/tmp/x/data", DATABASE_PATH: "" },
     ],
     [
       "only the database set",
@@ -50,7 +70,7 @@ describe("checkStartIsolation", () => {
       {
         ...PRODUCTION,
         DATABASE_PATH: "/tmp/x/afk-factory.db",
-        AFK_FACTORY_DATA_DIR: "",
+        AFKTORY_DATA_DIR: "",
       },
     ],
     [
@@ -64,15 +84,15 @@ describe("checkStartIsolation", () => {
   test("names both variables and the real database when only the data folder is set", () => {
     const result = checkStartIsolation({
       ...PRODUCTION,
-      AFK_FACTORY_DATA_DIR: "/tmp/x/data",
+      AFKTORY_DATA_DIR: "/tmp/x/data",
     });
 
     expect(result).toEqual({
       ok: false,
       message: [
-        "Refusing to start in production mode: AFK_FACTORY_DATA_DIR is set but DATABASE_PATH is not.",
-        "The database would be the real one in the data home, while repos/, runs/ and scratch/ would be in AFK_FACTORY_DATA_DIR.",
-        "Set DATABASE_PATH too (both inside the same temporary folder), or unset AFK_FACTORY_DATA_DIR.",
+        "Refusing to start in production mode: AFKTORY_DATA_DIR is set but DATABASE_PATH is not.",
+        "The database would be the real one in the data home, while repos/, runs/ and scratch/ would be in AFKTORY_DATA_DIR.",
+        "Set DATABASE_PATH too (both inside the same temporary folder), or unset AFKTORY_DATA_DIR.",
       ].join("\n"),
     });
   });
@@ -86,9 +106,9 @@ describe("checkStartIsolation", () => {
     expect(result).toEqual({
       ok: false,
       message: [
-        "Refusing to start in production mode: DATABASE_PATH is set but AFK_FACTORY_DATA_DIR is not.",
+        "Refusing to start in production mode: DATABASE_PATH is set but AFKTORY_DATA_DIR is not.",
         "repos/, runs/ and scratch/ would be the real ones in the data home, while the database would be DATABASE_PATH.",
-        "Set AFK_FACTORY_DATA_DIR too (both inside the same temporary folder), or unset DATABASE_PATH.",
+        "Set AFKTORY_DATA_DIR too (both inside the same temporary folder), or unset DATABASE_PATH.",
       ].join("\n"),
     });
   });

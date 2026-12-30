@@ -11,7 +11,7 @@ const NOT_LOADED: LaunchctlResult = {
   code: 113,
   stdout: "Bad request.\n",
   stderr:
-    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+    'Could not find service "afktory.server" in domain for user gui: 501\n',
 };
 const NO_DOMAIN: LaunchctlResult = {
   code: 112,
@@ -20,7 +20,7 @@ const NO_DOMAIN: LaunchctlResult = {
 };
 const LOADED_PRINT: LaunchctlResult = {
   code: 0,
-  stdout: "gui/501/afk-factory.server = {\n\tstate = running\n\tpid = 77\n}\n",
+  stdout: "gui/501/afktory.server = {\n\tstate = running\n\tpid = 77\n}\n",
   stderr: "",
 };
 
@@ -49,7 +49,7 @@ describe("createLaunchdBackend", () => {
 
   test("puts the log in the Logs folder of the home", () => {
     expect(backendWith(fakeLaunchctl().run).logPath).toBe(
-      "/Users/example/Library/Logs/afk-factory/server.log",
+      "/Users/example/Library/Logs/afktory/server.log",
     );
   });
 
@@ -66,7 +66,7 @@ describe("createLaunchdBackend", () => {
         programArguments: ["/b/bun", "src/server/main.ts"],
         workingDirectory: "/r",
         environment: { NODE_ENV: "production" },
-        logPath: "/Users/example/Library/Logs/afk-factory/server.log",
+        logPath: "/Users/example/Library/Logs/afktory/server.log",
       }),
     );
   });
@@ -149,9 +149,7 @@ describe("a failure without output", () => {
 
     expect(
       (await rejection(backendWith(launchctl.run).kick())).message,
-    ).toContain(
-      "launchctl kickstart gui/501/afk-factory.server が失敗しました",
-    );
+    ).toContain("launchctl kickstart gui/501/afktory.server が失敗しました");
   });
 });
 
@@ -401,11 +399,11 @@ describe("failures as launchctl printed them on a real Mac", () => {
 
 // 更新を裏で動かす job。サービスとは別のラベルで、LaunchAgents には置かない。
 describe("the update job", () => {
-  const JOB_TARGET = "gui/501/afk-factory.update";
+  const JOB_TARGET = "gui/501/afktory.update";
   const FINISHED_PRINT: LaunchctlResult = {
     code: 0,
     stdout: [
-      "gui/501/afk-factory.update = {",
+      "gui/501/afktory.update = {",
       "\tstate = not running",
       "\truns = 1",
       "\tlast exit code = 0",
@@ -421,19 +419,19 @@ describe("the update job", () => {
 
   test("keeps the plist in the folder of the logs, not in LaunchAgents", () => {
     expect(jobWith().job.unitPath).toBe(
-      "/Users/example/Library/Logs/afk-factory/update.plist",
+      "/Users/example/Library/Logs/afktory/update.plist",
     );
   });
 
   test("writes the output to update.log beside the log of the server", () => {
     expect(jobWith().job.logPath).toBe(
-      "/Users/example/Library/Logs/afk-factory/update.log",
+      "/Users/example/Library/Logs/afktory/update.log",
     );
   });
 
   test("tells the command that boots its registration out by hand", () => {
     expect(jobWith().job.removeCommand).toBe(
-      "launchctl bootout gui/501/afk-factory.update",
+      "launchctl bootout gui/501/afktory.update",
     );
   });
 
@@ -447,8 +445,8 @@ describe("the update job", () => {
     expect(jobWith().job.render(definition)).toBe(
       renderPlist({
         ...definition,
-        label: "afk-factory.update",
-        logPath: "/Users/example/Library/Logs/afk-factory/update.log",
+        label: "afktory.update",
+        logPath: "/Users/example/Library/Logs/afktory/update.log",
         oneShot: true,
       }),
     );
@@ -473,8 +471,7 @@ describe("the update job", () => {
   test("is running with the pid that launchd reports", async () => {
     const running: LaunchctlResult = {
       code: 0,
-      stdout:
-        "gui/501/afk-factory.update = {\n\tstate = running\n\tpid = 88\n}\n",
+      stdout: "gui/501/afktory.update = {\n\tstate = running\n\tpid = 88\n}\n",
       stderr: "",
     };
 
@@ -495,7 +492,7 @@ describe("the update job", () => {
     const scheduled: LaunchctlResult = {
       code: 0,
       stdout:
-        "gui/501/afk-factory.update = {\n\tstate = spawn scheduled\n\truns = 0\n\tlast exit code = (never exited)\n}\n",
+        "gui/501/afktory.update = {\n\tstate = spawn scheduled\n\truns = 0\n\tlast exit code = (never exited)\n}\n",
       stderr: "",
     };
 
@@ -507,7 +504,7 @@ describe("the update job", () => {
   test("is unknown when the output cannot be read", async () => {
     const odd: LaunchctlResult = {
       code: 0,
-      stdout: "gui/501/afk-factory.update = {\n\tsomething = else\n}\n",
+      stdout: "gui/501/afktory.update = {\n\tsomething = else\n}\n",
       stderr: "",
     };
 
@@ -519,7 +516,7 @@ describe("the update job", () => {
   test("is unknown when it is not running and the number of runs is not printed", async () => {
     const noRuns: LaunchctlResult = {
       code: 0,
-      stdout: "gui/501/afk-factory.update = {\n\tstate = not running\n}\n",
+      stdout: "gui/501/afktory.update = {\n\tstate = not running\n}\n",
       stderr: "",
     };
 
@@ -549,7 +546,7 @@ describe("the update job", () => {
       [
         "bootstrap",
         "gui/501",
-        "/Users/example/Library/Logs/afk-factory/update.plist",
+        "/Users/example/Library/Logs/afktory/update.plist",
       ],
     ]);
   });

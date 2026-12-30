@@ -46,7 +46,7 @@ command -v mise >/dev/null 2>&1 ||
 # 利用者の全体の設定(MISE_CONFIG_DIR の config.toml)と、親のフォルダの mise.toml(MISE_CEILING_PATHS で打ち切る)の道具は、見ない。
 # 全体の設定の場所は、存在しえないパスにして、読ませない。
 repo_mise() {
-  MISE_CONFIG_DIR=/dev/null/afk-factory-no-global-config \
+  MISE_CONFIG_DIR=/dev/null/afktory-no-global-config \
     MISE_CEILING_PATHS=$(dirname -- "$root") \
     mise -C "$root" "$@"
 }

@@ -38,7 +38,7 @@ let dir: string;
 let closeAll: (() => void | Promise<void>)[];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-open-database-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-open-database-"));
   closeAll = [];
 });
 

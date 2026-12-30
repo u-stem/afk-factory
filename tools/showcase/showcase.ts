@@ -40,7 +40,7 @@ import { seedStops } from "./stops";
 export type ShowcasePlaces = {
   /** 見本の DB のパス。 */
   readonly databasePath: string;
-  /** `AFK_FACTORY_DATA_DIR` に渡すフォルダ。 */
+  /** `AFKTORY_DATA_DIR` に渡すフォルダ。 */
   readonly dataDir: string;
   /** `XDG_DATA_HOME` に渡すフォルダ。 */
   readonly xdgDir: string;

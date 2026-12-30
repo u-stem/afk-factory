@@ -238,15 +238,15 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 
 - DB、データの置き場、ログインのフォルダは、一時フォルダの中に置く
   - 普段使うものには、触れない
-- 見本のサーバーは、アクセスキーを求めない（環境変数 `AFK_FACTORY_OPEN_ACCESS`）
+- 見本のサーバーは、アクセスキーを求めない（環境変数 `AFKTORY_OPEN_ACCESS`）
   - 開いてすぐ、画面を見られるようにするためである
   - 開発モードだけで効き、本番モードでは、サーバーが起動を断る
-  - 版の固定（`AFK_FACTORY_VERSION_OVERRIDE`）がないサーバーも、起動を断る
+  - 版の固定（`AFKTORY_VERSION_OVERRIDE`）がないサーバーも、起動を断る
     - 見本は版を必ず固定するので、残った指定で、ふだんの鍵が外れないようにする
   - そのため、サインインの画面は、見本では出ない
     - 確かめるのは、`e2e/interactions/sign-in.e2e.ts` である
   - MCP のページの「コピー」は、鍵の代わりに `YOUR_ACCESS_KEY` を写す
-- ブラウザを開くのは、偽の `open` である（環境変数 `AFK_FACTORY_OPENER_PATH`）
+- ブラウザを開くのは、偽の `open` である（環境変数 `AFKTORY_OPENER_PATH`）
   - 利用者のブラウザは、開かない
 - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
 - パスの先頭に、作業を始めない偽のコマンドの包みを置く
@@ -254,7 +254,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - `git` の包みは、本物の GitHub に出る引数を見つけたら、git を動かさずに失敗する
   - 偽の `gh` と `claude` は、ログインしている答えを返す
   - そのため、画面の外枠は、ふだんの形で出る
-- 新しい版の見張りと、画面の「更新する」は、偽の CLI で動かす（環境変数 `AFK_FACTORY_CLI_PATH`）
+- 新しい版の見張りと、画面の「更新する」は、偽の CLI で動かす（環境変数 `AFKTORY_CLI_PATH`）
   - 偽の CLI は、次の2つの呼び出しにだけ答える
     - 見張りが動かす `update --check --json --server-pid`
     - 画面の「更新する」が動かす `update --background --server-pid`

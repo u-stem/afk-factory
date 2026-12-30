@@ -171,7 +171,7 @@ export function expandTabs(
 /**
  * 利用者が書いた値を、誤りの文に添える形にする。制御文字を除いて1行にし、長ければ切る。
  *
- * @param text 利用者が書いた値(`AFK_FACTORY_URL` や、コマンドの名前など)。
+ * @param text 利用者が書いた値(`AFKTORY_URL` や、コマンドの名前など)。
  * @param width 収める桁数。
  */
 export function excerpt(text: string, width = 60): string {

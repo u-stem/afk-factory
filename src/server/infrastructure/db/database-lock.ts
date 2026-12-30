@@ -44,6 +44,8 @@ import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { APP_NAME } from "@/server/domain/app-name";
+
 const IN_MEMORY = ":memory:";
 
 /**
@@ -401,7 +403,7 @@ export function removeOwnHolder(lock: DatabaseLock): void {
 }
 
 // `bun --hot` が `main.ts` を評価し直しても残る、取った鍵を置く場所。
-const LOCK_SLOT = Symbol.for("afk-factory.database-lock");
+const LOCK_SLOT = Symbol.for(`${APP_NAME}.database-lock`);
 
 /** 評価し直しの間に、DB の場所が変わったことを表す。 */
 export class DatabasePathChangedError extends Error {

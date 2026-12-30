@@ -22,7 +22,7 @@ export type EnterOptions = {
   readonly cwd?: string;
   /** 環境変数。既定は `process.env`。 */
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** 鍵の置き場。既定は、環境変数 `AFK_FACTORY_RUN_QUEUE_DIR` か、利用者のキャッシュの下。 */
+  /** 鍵の置き場。既定は、環境変数 `AFKTORY_RUN_QUEUE_DIR` か、利用者のキャッシュの下。 */
   readonly dir?: string;
   /** 鍵を取りに行く間隔(ミリ秒)。 */
   readonly pollMs?: number;
@@ -42,9 +42,9 @@ function defaultDir(): string {
 /**
  * 重い実行を始める前に呼ぶ。マシン全体で、同時に進む重い実行を1つにする。
  *
- * 飛ばす条件は、環境変数 `AFK_FACTORY_SKIP_RUN_QUEUE`、`CI`、親が同じ鍵を持つことである。
+ * 飛ばす条件は、環境変数 `AFKTORY_SKIP_RUN_QUEUE`、`CI`、親が同じ鍵を持つことである。
  * 待っている間に Ctrl-C などで止められたら、札を片付けて、シグナルの慣例の終了コードで終わる。
- * 鍵を取った後は、子のプロセスへ `AFK_FACTORY_RUN_QUEUE_HELD` を渡す。子は、同じ鍵を取り直さない。
+ * 鍵を取った後は、子のプロセスへ `AFKTORY_RUN_QUEUE_HELD` を渡す。子は、同じ鍵を取り直さない。
  * 置き場が使えないなど、待つ仕組みが働かないときは、警告を出して、待たずに進める。
  *
  * @param options - 実行の名前と、置き場などの指定。

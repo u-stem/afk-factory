@@ -55,7 +55,7 @@ async function setup() {
       'case "$1" in',
       "  print)",
       `    if [ -f '${registered}' ]; then`,
-      "      printf 'gui/501/afk-factory.update = {\\n\\tstate = running\\n\\tpid = 321\\n}\\n'",
+      "      printf 'gui/501/afktory.update = {\\n\\tstate = running\\n\\tpid = 321\\n}\\n'",
       "      exit 0",
       "    fi",
       "    echo 'Could not find service' >&2",
@@ -133,7 +133,7 @@ describe.skipIf(process.platform !== "darwin")(
       await launch(host);
 
       expect(await readdir(join(home, "Library", "LaunchAgents"))).toEqual([
-        "afk-factory.server.plist",
+        "afktory.server.plist",
       ]);
     });
 
@@ -142,7 +142,7 @@ describe.skipIf(process.platform !== "darwin")(
       await launch(host);
 
       expect((await readFile(record, "utf8")).trim().split("\n")).toEqual([
-        "print gui/501/afk-factory.update",
+        "print gui/501/afktory.update",
         `bootstrap gui/501 ${backend.updateJob.unitPath}`,
       ]);
     });

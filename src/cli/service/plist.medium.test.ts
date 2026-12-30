@@ -32,13 +32,13 @@ const SPEC = {
     LANG: "ja_JP.UTF-8",
     EMPTY: "",
   },
-  logPath: "/Users/example/Library/Logs/afk-factory/server.log",
+  logPath: "/Users/example/Library/Logs/afktory/server.log",
 };
 
 async function written(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "afktory-plist-"));
   folders.push(folder);
-  const path = join(folder, "afk-factory.server.plist");
+  const path = join(folder, "afktory.server.plist");
   await writeFile(path, renderPlist(SPEC));
   return path;
 }
@@ -95,7 +95,7 @@ const JOB_SPEC = {
   ],
   workingDirectory: "/Users/example/My Tools/a&b <repo>",
   environment: { PATH: "/Users/example/a&b:/Users/example/<c>:/usr/bin" },
-  logPath: "/Users/example/Library/Logs/afk-factory/update.log",
+  logPath: "/Users/example/Library/Logs/afktory/update.log",
   oneShot: true,
 };
 
@@ -105,7 +105,7 @@ describe.skipIf(process.platform !== "darwin")(
     async function jobPlist(): Promise<string> {
       const folder = await mkdtemp(join(tmpdir(), "afktory-plist-"));
       folders.push(folder);
-      const path = join(folder, "afk-factory.update.plist");
+      const path = join(folder, "afktory.update.plist");
       await writeFile(path, renderPlist(JOB_SPEC));
       return path;
     }

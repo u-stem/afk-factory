@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
+import { APP_NAME } from "@/server/domain/app-name";
 import { bearerToken } from "@/server/presentation/bearer-token";
 
 /**
@@ -19,7 +20,7 @@ export type Authorize = (token: string) => boolean;
  */
 export function unauthorized(c: Context): Response {
   return c.json({ error: "Unauthorized" }, 401, {
-    "WWW-Authenticate": 'Bearer realm="afk-factory"',
+    "WWW-Authenticate": `Bearer realm="${APP_NAME}"`,
   });
 }
 

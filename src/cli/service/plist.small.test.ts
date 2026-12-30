@@ -14,7 +14,7 @@ const SPEC = {
   programArguments: ["/Users/example/.mise/bin/bun", "src/server/main.ts"],
   workingDirectory: "/Users/example/afk-factory",
   environment: { NODE_ENV: "production", PATH: "/usr/bin:/bin" },
-  logPath: "/Users/example/Library/Logs/afk-factory/server.log",
+  logPath: "/Users/example/Library/Logs/afktory/server.log",
 } as const;
 
 describe("renderPlist", () => {
@@ -24,7 +24,7 @@ describe("renderPlist", () => {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>afk-factory.server</string>
+  <string>afktory.server</string>
   <key>ProgramArguments</key>
   <array>
     <string>/Users/example/.mise/bin/bun</string>
@@ -48,9 +48,9 @@ describe("renderPlist", () => {
   <key>ProcessType</key>
   <string>Interactive</string>
   <key>StandardOutPath</key>
-  <string>/Users/example/Library/Logs/afk-factory/server.log</string>
+  <string>/Users/example/Library/Logs/afktory/server.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/example/Library/Logs/afk-factory/server.log</string>
+  <string>/Users/example/Library/Logs/afktory/server.log</string>
 </dict>
 </plist>
 `);
@@ -399,7 +399,7 @@ describe("parsePlist tolerates a hand-edited file", () => {
 <plist version="1.0" >
   <dict >
     <!-- edited by hand -->
-    <key>Label</key><string>afk-factory.server</string>
+    <key>Label</key><string>afktory.server</string>
     <key>ProgramArguments</key>
     <array >
       <string><![CDATA[/Users/example/My Tools/bun]]></string >
@@ -413,7 +413,7 @@ describe("parsePlist tolerates a hand-edited file", () => {
 </plist>`;
 
     expect(readInstalled(text)).toEqual({
-      label: "afk-factory.server",
+      label: "afktory.server",
       programArguments: ["/Users/example/My Tools/bun", "src/server/main.ts"],
       workingDirectory: "/Users/example/afk",
       environment: { PORT: "23999" },

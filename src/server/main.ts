@@ -235,6 +235,7 @@ import {
 } from "@/server/application/work-item-lineage";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
+import { APP_NAME } from "@/server/domain/app-name";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
@@ -568,11 +569,11 @@ const reportedVersion =
 // 前の評価で開いた接続をここに置く。
 // 新しい接続でルートを切り替えてから閉じる。閉じてから切り替えると、その間のリクエストが閉じた接続に届く。
 // import.meta.hot は bun --hot のサーバー側では undefined なので使えない（Bun 1.5.0 で確認）。
-const DATABASE_SLOT = Symbol.for("afk-factory.database");
+const DATABASE_SLOT = Symbol.for(`${APP_NAME}.database`);
 
 // 前の評価で始めた掃除の予定を止める関数を、ここに置く。
 // 残すと、閉じた接続で掃除が走り続け、評価し直すたびに予定が増えるため。
-const PURGE_SLOT = Symbol.for("afk-factory.purge");
+const PURGE_SLOT = Symbol.for(`${APP_NAME}.purge`);
 
 // 見張りと掃除の、間隔のタイマー。
 const intervalTimers = { set: setInterval, clear: clearInterval };
@@ -584,25 +585,25 @@ const TEND_SANDBOXES_INTERVAL_MS = 5 * 60 * 1000;
 
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と点検)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
-const RUNNER_SLOT = Symbol.for("afk-factory.runner");
+const RUNNER_SLOT = Symbol.for(`${APP_NAME}.runner`);
 
 // 動いている実行の流れの集まりを、ここに置く。
 // 評価し直すと、前の評価の `registry.stopAll()` が、登録した子のプロセスをすべて SIGKILL で止める。起動した子のプロセスは、止まる。
 // 止まらないのは、前の評価の流れ自身である。流れは、同じプロセスの中で、止める合図と子の失敗を受けて抜けるまで、動き続ける。
 // 集まりを残して、新しい評価の `hasActive` が、その流れが抜けるまで true を返し、同じ worktree への再開を控えられるようにする。
-const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
+const RUN_FLOWS_SLOT = Symbol.for(`${APP_NAME}.run-flows`);
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
-const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
+const SIGNALS_SLOT = Symbol.for(`${APP_NAME}.signals`);
 
 // このプロセスの起動の記録の ID を、ここに置く。評価し直しは起動ではないので、2つ目の行を足さないため。
-const SERVER_START_SLOT = Symbol.for("afk-factory.server-start");
+const SERVER_START_SLOT = Symbol.for(`${APP_NAME}.server-start`);
 
 // 終わりの記録を書く関数を、ここに置く。合図を受ける関数は1回だけ置くので、評価し直した後も、新しい保存先に書くため。
-const SERVER_END_SLOT = Symbol.for("afk-factory.server-end");
+const SERVER_END_SLOT = Symbol.for(`${APP_NAME}.server-end`);
 
 // デバイスの待ち受けを止める関数の置き場。評価し直したサーバーが、前の待ち受けを止めてから、同じソケットを使うため。
-const PHONE_SERVER_SLOT = Symbol.for("afk-factory.phone-server");
+const PHONE_SERVER_SLOT = Symbol.for(`${APP_NAME}.phone-server`);
 
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
 // 確かめる間隔(5分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
@@ -908,7 +909,7 @@ function holderOf(listeningPort: number) {
 }
 
 // 終わるときに、持ち主の情報を消す関数を、もう置いたかの印。評価し直すたびに足すと、同じ後片づけを何度も行うため。
-const HOLDER_CLEANUP_SLOT = Symbol.for("afk-factory.holder-cleanup");
+const HOLDER_CLEANUP_SLOT = Symbol.for(`${APP_NAME}.holder-cleanup`);
 
 function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
   try {
@@ -1447,7 +1448,7 @@ function osUserName(): string {
 // GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
 // データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
 // ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
-// データのフォルダは、開発では `afk-factory-dev` で、`AFK_FACTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
+// データのフォルダは、開発では `afk-factory-dev` で、`AFKTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
 const local = localNamesOf(
   {
     data: dirname(dirs.repos),

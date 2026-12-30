@@ -134,7 +134,7 @@ afktory service install
 CLI を呼んだチェックアウトの、サーバーを動かします。
 入れると、次のことをします。
 
-- 定義のファイルを、`~/Library/LaunchAgents/afk-factory.server.plist` に書きます
+- 定義のファイルを、`~/Library/LaunchAgents/afktory.server.plist` に書きます
   - 権限は、本人だけが読み書きできる 0600 です
   - 作業のフォルダは、チェックアウトの一番上です
   - 動かすのは、そのチェックアウトの `mise.toml` が決める Bun の絶対パスと、`src/server/main.ts` です
@@ -152,7 +152,7 @@ CLI を呼んだチェックアウトの、サーバーを動かします。
 | `PATH`                                              | 入れたシェルの `PATH`                         |
 | `LANG`                                              | 入れたシェルにあれば、その値                  |
 | `XDG_DATA_HOME`、`XDG_CONFIG_HOME`、`GH_CONFIG_DIR` | 入れたシェルにあり、絶対パスなら、その値      |
-| `DATABASE_PATH`、`AFK_FACTORY_DATA_DIR`             | `--database` と `--data-dir` を付けたときだけ |
+| `DATABASE_PATH`、`AFKTORY_DATA_DIR`                 | `--database` と `--data-dir` を付けたときだけ |
 | `PORT`                                              | `--port` を付けたときだけ                     |
 
 - launchd は、シェルの設定を読まず、`PATH` も最小です
@@ -161,13 +161,13 @@ CLI を呼んだチェックアウトの、サーバーを動かします。
     - サービスの中では、チェックアウトの下を指してしまうためです
     - 除いた数を、標準エラーに伝えます
     - 道具の確かめも、この書く `PATH` で行います
-- `DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` は、シェルの値を写しません
+- `DATABASE_PATH` と `AFKTORY_DATA_DIR` は、シェルの値を写しません
   - 別の場所を使うときだけ、`--database` と `--data-dir` を、一緒に、絶対パスで渡します
     - 使うのは、試験用の場所と、置き場所を移すときです
     - 移す手順は、[data.md](./data.md) の「置き場所を移す」にあります
   - 片方だけと、相対パスは、何も書かずに断ります
   - 付けなければ、ふだんの置き場所を使います（[data.md](./data.md) の「置き場所」）
-  - 入れたシェルに、`DATABASE_PATH`、`AFK_FACTORY_DATA_DIR`、`PORT` があっても、写しません
+  - 入れたシェルに、`DATABASE_PATH`、`AFKTORY_DATA_DIR`、`PORT` があっても、写しません
     - 写さなかったことと、使うオプションを、1つずつ標準エラーに伝えます
 - チェックアウトに `.env` か `.env.production` があるときは、知らせます
   - サーバーは、起動のときに読み込みます
@@ -360,7 +360,7 @@ CLI を呼んだチェックアウトの、サーバーを動かします。
 
 ### ログ
 
-サーバーのログは、`~/Library/Logs/afk-factory/server.log` に書きます。
+サーバーのログは、`~/Library/Logs/afktory/server.log` に書きます。
 標準出力と標準エラーは、同じファイルです。
 
 - どの行の頭にも、書いた日時が付きます
@@ -404,7 +404,7 @@ CLI を呼んだチェックアウトの、サーバーを動かします。
 - 起動に失敗し続ける job は、`spawn scheduled` の状態で、`runs` が増えます
   - 最後の終了は、数の終了コードです
 
-更新を裏で動かす job（`afk-factory.update`）も、使い捨てのラベルで確かめました。
+更新を裏で動かす job（`afktory.update`）も、使い捨てのラベルで確かめました。
 
 - 別のラベルの job は、起こした側のサービスを `bootout` した後も、動き続けます
   - 親は launchd で、プロセスグループは job 自身です

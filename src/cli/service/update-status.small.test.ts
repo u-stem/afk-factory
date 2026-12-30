@@ -14,7 +14,7 @@ import type { UpdateRecord } from "@/cli/service/update-record";
 // `afktory service status` が伝える、更新の状態。更新の job と記録の、組み合わせごとに確かめる。
 
 const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
-const JOB_LOG = `${HOME}/Library/Logs/afk-factory/update.log`;
+const JOB_LOG = `${HOME}/Library/Logs/afktory/update.log`;
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
 const JOB_PID = 5151;
@@ -157,7 +157,7 @@ describe("an update that is running", () => {
     const run = statusOf({ job: RUNNING }, record());
     await run.report;
 
-    expect(run.launchd.jobCalls).toEqual(["print gui/501/afk-factory.update"]);
+    expect(run.launchd.jobCalls).toEqual(["print gui/501/afktory.update"]);
   });
 });
 
@@ -526,7 +526,7 @@ describe("status without the service", () => {
         texts: {
           [UNIT]: installedPlist({
             DATABASE_PATH: "/data/x/a.db",
-            AFK_FACTORY_DATA_DIR: "/data/x",
+            AFKTORY_DATA_DIR: "/data/x",
           }),
           "/data/x/update.json": record({
             outcome: "refused",

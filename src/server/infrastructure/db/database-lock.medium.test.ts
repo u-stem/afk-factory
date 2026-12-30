@@ -49,7 +49,7 @@ const taken: DatabaseLock[] = [];
 
 beforeEach(() => {
   // macOS の `/var` は `/private/var` へのリンクなので、たどった先で作る。
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "afk-factory-lock-")));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "afktory-lock-")));
   databasePath = join(dir, "afk-factory.db");
 });
 

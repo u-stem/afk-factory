@@ -63,8 +63,8 @@ ln -s <リポジトリ>/bin/afktory ~/.bun/bin/afktory
     - サービスとして入れているときは、`afktory service start` で起こします
   - 止まっているときは、つなごうとした URL と `bun start` を示して、終了コード 5 で止まります
 - 接続先の既定は `http://127.0.0.1:23500`（`bun start` のポート）です
-  - 変えるときは、`AFK_FACTORY_URL` に URL を書きます
-  - 例: `AFK_FACTORY_URL=http://127.0.0.1:23501 afktory list`
+  - 変えるときは、`AFKTORY_URL` に URL を書きます
+  - 例: `AFKTORY_URL=http://127.0.0.1:23501 afktory list`
   - ポートの決まりは [running.md](./running.md) の「起動」にあります
   - 書けるのは、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけです
     - `localhost` は、`127.0.0.1` に置き換えて使います
@@ -2294,13 +2294,13 @@ afktory setup [--check]
     - 素の `service install` は示しません
     - 定義のファイルの場所を示し、場所とポートを読み取って渡すよう伝えます
   - macOS でなければ、対象外として、`bun start` を案内します
-- 4つ目は、更新が止まったときの通知を、「AFK Factory」のアイコンで出す設定です（macOS だけ）
+- 4つ目は、更新が止まったときの通知を、「afktory」のアイコンで出す設定です（macOS だけ）
   - 設定しなくても、通知は届きます
     - そのときは、スクリプトエディタのアイコンで出ます
     - この項目は、要対応に数えません
     - 終了コードも、変わりません
   - 設定は、小さなアプリを作ることです
-    - 置き場所は、`~/Library/Application Support/afk-factory/AFK Factory.app` です
+    - 置き場所は、`~/Library/Application Support/afktory/afktory.app` です
     - アイコンは、このチェックアウトの画像から作ります
     - 作るのは、macOS の道具（`osacompile`、`iconutil`、`plutil`、`codesign`）です
     - 同じフォルダの一時のフォルダで作り、全部できてから置き換えます
@@ -2320,7 +2320,7 @@ afktory setup [--check]
     - 「y」と答えたときだけ、アプリの隣の `notifier.json` に、印を書きます
     - 印があるときだけ、更新の通知は、アプリで出ます
     - 見えなかったときは、アプリを残して、今までの通知のままにします
-      - システム設定の「通知」の「AFK Factory」で許可してから、もう一度実行します
+      - システム設定の「通知」の「afktory」で許可してから、もう一度実行します
   - 入力か出力がターミナルでないときは、聞かずに、何も変えません
     - 設定できることだけを伝えます
   - 答えが閉じた（Ctrl-D）ときは、「n」と同じに扱います
@@ -2423,7 +2423,7 @@ afktory service <install|uninstall|start|stop|restart|status|logs>
 入れるもの、書くもの、確かめること、ログの扱いは、[running.md](./running.md) の「サービスとして動かす」にあります。
 
 - サーバーを呼ばずに動きます
-  - `AFK_FACTORY_URL` が使えない値でも、動きます
+  - `AFKTORY_URL` が使えない値でも、動きます
   - 止める前の確かめだけ、サービスのポートの `GET /api/factory` を読みます
     - 読めなければ、守るものがないので、そのまま進みます
   - 起こす前の確かめでは、サービスが使う DB の鍵を、読み取るだけで調べます
@@ -2515,7 +2515,7 @@ afktory update [--check] [--now] [--background]
 手順、更新先の決め方、失敗したときの扱いは、[upgrading.md](./upgrading.md) の「サービスとして動かしているとき」にあります。
 
 - サーバーの API は、止める前の確かめと、止めてもらう頼みにだけ使います
-  - `AFK_FACTORY_URL` が使えない値でも、動きます
+  - `AFKTORY_URL` が使えない値でも、動きます
   - 呼ぶのは、サービスのポートの `GET /api/factory` と、`PUT` と `DELETE` の `/api/factory/hold` です
   - 作業のフォルダの更新は、サーバーを呼ばずに、`git` で行います
 - macOS だけが対象です
@@ -2681,7 +2681,7 @@ afktory update [--check] [--now] [--background]
   - 標準出力と標準エラーが、どちらも端末のときだけ、コマを回します
     - パイプやファイルには、書き換えずに、文をそのまま出します
     - `TERM=dumb` のときと、`CI` が空でないときも、コマは回しません
-  - `AFK_FACTORY_NO_MOTION` を空でない値にすると、コマを回しません
+  - `AFKTORY_NO_MOTION` を空でない値にすると、コマを回しません
     - 段階ごとに、`› 文` を1行、終わりに `✓ 文` を1行出します
     - 画面の読み上げソフトが、書き換えを読み上げないようにするためです
 - サーバーが返した文字列は、端末の制御に使える文字と、文字の並びを偽れる文字を、取り除いて出します

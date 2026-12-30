@@ -14,7 +14,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "afk-factory-reset-target-"));
+  dir = mkdtempSync(join(tmpdir(), "afktory-reset-target-"));
 });
 
 afterEach(() => {

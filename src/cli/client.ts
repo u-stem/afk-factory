@@ -500,7 +500,7 @@ function conflictBy<Reason>(read: (body: unknown) => Reason) {
   return (body: unknown) => ({ kind: "conflict" as const, reason: read(body) });
 }
 
-const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書いてください。`;
+const URL_HINT = `AFKTORY_URL には ${DEFAULT_URL} のような URL を書いてください。`;
 
 /**
  * 接続先の URL を確かめる。
@@ -508,7 +508,7 @@ const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書�
  * タスクのタイトルや説明を、この Mac の外に出さないよう、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけを受ける。
  * サーバーも、それ以外の宛先を断る(`server/presentation/request-guard.ts`)。
  *
- * @param text `AFK_FACTORY_URL` の値。
+ * @param text `AFKTORY_URL` の値。
  * @returns 末尾の `/` と、パスを除いた URL。`localhost` は `127.0.0.1` に置き換える。
  * @throws {CliError} 読めない URL、http でない URL、ループバックでない宛先のとき(使い方の誤り)。
  */
@@ -573,7 +573,7 @@ function transportFailure(
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
       `${APP_NAME} の接続先が別の宛先へ移そうとしました（${base}）。`,
-      "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確認してください。",
+      "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFKTORY_URL で確認してください。",
     );
   }
   // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。
@@ -586,7 +586,7 @@ function transportFailure(
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
   return fail(
     `${APP_NAME} に接続できませんでした（${base}）。`,
-    "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
+    "サーバーを起動してください: bun start\n別の接続先は AFKTORY_URL で指せます。",
   );
 }
 
