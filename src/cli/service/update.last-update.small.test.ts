@@ -12,7 +12,7 @@ import {
 
 // 更新が、終わった時刻(`last-update.json`)を残すこと。端末の更新と、記録する更新(裏の job)の両方。
 
-const FOLDER = "/Users/example/.local/share/afk-factory";
+const FOLDER = "/Users/example/.local/share/afktory";
 const LAST_UPDATE = `${FOLDER}/last-update.json`;
 const REPORT = `${FOLDER}/update.json`;
 

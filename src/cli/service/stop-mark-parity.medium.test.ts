@@ -83,7 +83,7 @@ test("both sides name the same file", () => {
 test.each([...STOP_MARKERS])(
   "the server reads a mark of %s that the CLI wrote",
   async (by) => {
-    const database = join(dir, "afk-factory.db");
+    const database = join(dir, "afktory.db");
     writeFileSync(database, "");
     await stop(database, by);
 

@@ -68,8 +68,8 @@ function minutesLater(minutes: number): Date {
 
 const LOCAL = localNamesOf(
   {
-    data: "/Users/alice/.local/share/afk-factory",
-    login: "/Users/alice/.local/share/afk-factory/claude",
+    data: "/Users/alice/.local/share/afktory",
+    login: "/Users/alice/.local/share/afktory/claude",
     source: "/Users/alice/src/afk-factory",
     home: "/Users/alice",
   },

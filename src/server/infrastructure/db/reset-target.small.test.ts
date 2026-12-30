@@ -9,7 +9,7 @@ const REPOSITORY_ROOT = "/work/afk-factory";
 
 describe("resetRefusal", () => {
   test.each([
-    ["default development path", "/work/afk-factory/data/afk-factory.dev.db"],
+    ["default development path", "/work/afk-factory/data/afktory.dev.db"],
     ["custom path inside data/", "/work/afk-factory/data/nested/other.db"],
     ["file name that starts with ..", "/work/afk-factory/data/..foo.db"],
   ])("allows a file inside data/ (%s)", (_case, path) => {
@@ -20,20 +20,20 @@ describe("resetRefusal", () => {
     [
       "production",
       { NODE_ENV: "production" },
-      "/work/afk-factory/data/afk-factory.dev.db",
+      "/work/afk-factory/data/afktory.dev.db",
       "NODE_ENV is production",
     ],
     ["in-memory database", {}, ":memory:", "in memory"],
     [
       "everyday database",
       {},
-      "/home/me/.local/share/afk-factory/afk-factory.db",
+      "/home/me/.local/share/afktory/afktory.db",
       "only files inside /work/afk-factory/data",
     ],
     [
       "path that escapes data/ via ..",
       {},
-      "/work/afk-factory/data/../afk-factory.db",
+      "/work/afk-factory/data/../afktory.db",
       "only files inside /work/afk-factory/data",
     ],
     [
@@ -45,7 +45,7 @@ describe("resetRefusal", () => {
     [
       "sibling folder that starts with data",
       {},
-      "/work/afk-factory/data-old/afk-factory.dev.db",
+      "/work/afk-factory/data-old/afktory.dev.db",
       "only files inside /work/afk-factory/data",
     ],
   ])("refuses to reset (%s)", (_case, env, path, reason) => {

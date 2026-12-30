@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function place(port: number, content: string): void {
-  const folder = join(home, ".local", "share", "afk-factory", "access-keys");
+  const folder = join(home, ".local", "share", "afktory", "access-keys");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, String(port)), content);
 }
@@ -35,8 +35,8 @@ describe("accessKeyReader", () => {
 
   test("reads under XDG_DATA_HOME when it is set", async () => {
     const xdg = join(home, "xdg");
-    mkdirSync(join(xdg, "afk-factory", "access-keys"), { recursive: true });
-    writeFileSync(join(xdg, "afk-factory", "access-keys", "23999"), KEY);
+    mkdirSync(join(xdg, "afktory", "access-keys"), { recursive: true });
+    writeFileSync(join(xdg, "afktory", "access-keys", "23999"), KEY);
 
     expect(await accessKeyReader({ XDG_DATA_HOME: xdg }, home)(23999)).toBe(
       KEY,
@@ -60,9 +60,7 @@ describe("accessKeyReader", () => {
 
   test("finds no key when the place is a folder", async () => {
     place(1, KEY);
-    mkdirSync(
-      join(home, ".local", "share", "afk-factory", "access-keys", "23999"),
-    );
+    mkdirSync(join(home, ".local", "share", "afktory", "access-keys", "23999"));
 
     expect(await accessKeyReader({}, home)(23999)).toBeUndefined();
   });

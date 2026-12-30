@@ -206,8 +206,8 @@ describe("revealsLocalName: another way of writing", () => {
 describe("localNamesOf", () => {
   const composed = localNamesOf(
     {
-      data: "/Users/alice/.local/share/afk-factory-dev",
-      login: "/Users/alice/.local/share/afk-factory/claude",
+      data: "/Users/alice/.local/share/afktory-dev",
+      login: "/Users/alice/.local/share/afktory/claude",
       source: "/Users/alice/src/afk-factory",
       home: "/Users/alice",
     },
@@ -217,11 +217,11 @@ describe("localNamesOf", () => {
   test("names the four places with their own placeholders", () => {
     expect(composed.folders).toEqual([
       {
-        path: "/Users/alice/.local/share/afk-factory-dev",
+        path: "/Users/alice/.local/share/afktory-dev",
         placeholder: DATA_PLACEHOLDER,
       },
       {
-        path: "/Users/alice/.local/share/afk-factory/claude",
+        path: "/Users/alice/.local/share/afktory/claude",
         placeholder: LOGIN_PLACEHOLDER,
       },
       {

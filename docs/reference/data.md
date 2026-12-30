@@ -5,14 +5,14 @@
 ## 置き場所
 
 保存するものは、DB と、エージェントの作業に使うフォルダに分かれます。
-下の表の `<置き場>` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory` です。
+下の表の `<置き場>` は、`${XDG_DATA_HOME:-~/.local/share}/afktory` です。
 
-| もの                                                    | `bun start`               | `bun dev`                                                |
-| ------------------------------------------------------- | ------------------------- | -------------------------------------------------------- |
-| DB                                                      | `<置き場>/afk-factory.db` | リポジトリの `data/afk-factory.dev.db`                   |
-| `repos/`、`runs/`、`scratch/`、`children/`、`gh-empty/` | `<置き場>/` の下          | `${XDG_DATA_HOME:-~/.local/share}/afk-factory-dev/` の下 |
-| Claude のログイン                                       | `<置き場>/claude`         | `<置き場>/claude`                                        |
-| アクセスキー                                            | `<置き場>/access-keys/`   | `<置き場>/access-keys/`                                  |
+| もの                                                    | `bun start`             | `bun dev`                                            |
+| ------------------------------------------------------- | ----------------------- | ---------------------------------------------------- |
+| DB                                                      | `<置き場>/afktory.db`   | リポジトリの `data/afktory.dev.db`                   |
+| `repos/`、`runs/`、`scratch/`、`children/`、`gh-empty/` | `<置き場>/` の下        | `${XDG_DATA_HOME:-~/.local/share}/afktory-dev/` の下 |
+| Claude のログイン                                       | `<置き場>/claude`       | `<置き場>/claude`                                    |
+| アクセスキー                                            | `<置き場>/access-keys/` | `<置き場>/access-keys/`                              |
 
 - `XDG_DATA_HOME` 環境変数が絶対パスなら、`~/.local/share` の代わりにそれを使います
 - 相対パスの `XDG_DATA_HOME` は無視し、`~/.local/share` を使います
@@ -186,7 +186,7 @@ DB には、次のものを保存します。
   - DB のあるフォルダの下に、`<時刻>.db` の名前で置きます
 - `<DB>.lock` と `<DB>.lock.json` は、DB の隣に置く、2つのファイルです
   - 1つの DB を使うサーバーを、1つだけにするためのものです
-  - `afk-factory.db` なら、`afk-factory.db.lock` と `afk-factory.db.lock.json` です
+  - `afktory.db` なら、`afktory.db.lock` と `afktory.db.lock.json` です
   - `.lock` は、サーバーが使っている間、サーバーが鍵を掛けるファイルです
     - 1ページ分（4096バイト）の SQLite のファイルで、データは入っていません
     - サーバーが終わると、鍵は自動で外れます
@@ -241,8 +241,8 @@ DB とバックアップには含まれません。
 ## バックアップ
 
 DB は、WAL というモードで動きます。
-データは、`afk-factory.db` のほかに、`afk-factory.db-wal` と `afk-factory.db-shm` にも入ります。
-`afk-factory.db` だけを写すと、中身が欠けます。
+データは、`afktory.db` のほかに、`afktory.db-wal` と `afktory.db-shm` にも入ります。
+`afktory.db` だけを写すと、中身が欠けます。
 
 サーバーが動いている間も、止まっている間も、次の方法で、1つのファイルに書き出せます。
 
@@ -261,9 +261,9 @@ sqlite3 <DB のパス> "VACUUM INTO '<書き出すファイルのパス>'"
 
 サーバーが止まっているときは、次の3つを一緒に写しても、同じです。
 
-- `afk-factory.db`
-- `afk-factory.db-wal`（あれば）
-- `afk-factory.db-shm`（あれば）
+- `afktory.db`
+- `afktory.db-wal`（あれば）
+- `afktory.db-shm`（あれば）
 
 DB のバックアップで戻るのは、タスク、プロダクト、実行の記録、設定です。
 
@@ -285,10 +285,10 @@ DB は、マイグレーションを当てる前に、ファクトリーが自�
 
 1. サーバーを止めます
 2. DB の場所の、次のファイルを、別の場所へ動かすか、消します
-   - `afk-factory.db`
-   - `afk-factory.db-wal` と `afk-factory.db-shm`
+   - `afktory.db`
+   - `afktory.db-wal` と `afktory.db-shm`
      - この2つは、前の DB のファイルと組になるもので、戻したファイルとは組にならないためです
-3. バックアップのファイルを、`afk-factory.db` の名前で、DB の場所に置きます
+3. バックアップのファイルを、`afktory.db` の名前で、DB の場所に置きます
 4. サーバーを起動します
 
 - 戻した DB が、動かしているコードより古いときは、起動のときに、足りないマイグレーションを当てます
@@ -361,8 +361,8 @@ DB とデータのフォルダを、別の場所へ移す手順です。
    ```
 5. DB を、1つのファイルに書き出します
    ```bash
-   sqlite3 "<古い DB のパス>" "VACUUM INTO '<新>/afk-factory.db'"
-   chmod 600 "<新>/afk-factory.db"
+   sqlite3 "<古い DB のパス>" "VACUUM INTO '<新>/afktory.db'"
+   chmod 600 "<新>/afktory.db"
    ```
    - 書き出しの決まりは、「バックアップ」と同じです
 6. `runs/` を写します
@@ -373,7 +373,7 @@ DB とデータのフォルダを、別の場所へ移す手順です。
    - `worktree/` は、写しません
 7. 新しい場所を指定して、サービスを入れ直します
    ```bash
-   afktory service install --database "<新>/afk-factory.db" --data-dir "<新>" --port <控えたポート>
+   afktory service install --database "<新>/afktory.db" --data-dir "<新>" --port <控えたポート>
    ```
    - 入れ直すと、サービスが起動します
    - `--database`、`--data-dir`、`--port` は、定義に引き継がれません
@@ -403,7 +403,7 @@ DB とデータのフォルダを、別の場所へ移す手順です。
   - サービスを入れていれば、`afktory service stop` も実行します
 - 手順7: 2つの環境変数を、一緒に付けて起動します
   ```bash
-  DATABASE_PATH="<新>/afk-factory.db" AFKTORY_DATA_DIR="<新>" bun start
+  DATABASE_PATH="<新>/afktory.db" AFKTORY_DATA_DIR="<新>" bun start
   ```
   - 片方だけだと、サーバーは起動を断ります
   - 起動のたびに、同じ値を付けます
@@ -448,10 +448,10 @@ DB とデータのフォルダを、別の場所へ移す手順です。
 次のものを、1つずつ消します。
 
 - 古い DB のあるフォルダの、次のもの
-  - `afk-factory.db`
-  - `afk-factory.db-wal` と `afk-factory.db-shm`
-  - `afk-factory.db.lock` と `afk-factory.db.lock.json`
-  - `afk-factory.db.stop.json`（あれば）
+  - `afktory.db`
+  - `afktory.db-wal` と `afktory.db-shm`
+  - `afktory.db.lock` と `afktory.db.lock.json`
+  - `afktory.db.stop.json`（あれば）
   - `backups/`
     - マイグレーションの前の退避なので、要るなら、消さずに残すか、写します
 - 古いデータのフォルダの、次のもの
@@ -463,7 +463,7 @@ DB とデータのフォルダを、別の場所へ移す手順です。
   - `update.json`
   - `last-update.json`
 
-DB の名前が `afk-factory.db` でないときは、その名前に読み替えます。
+DB の名前が `afktory.db` でないときは、その名前に読み替えます。
 
 ### 元の場所へ戻す
 
@@ -483,7 +483,7 @@ afktory service install --database "<古い DB のパス>" --data-dir "<古い�
 ## 最初からやり直す
 
 1. サーバーを止めます
-2. `afk-factory.db` と `afk-factory.db-wal`、`afk-factory.db-shm` を消します
+2. `afktory.db` と `afktory.db-wal`、`afktory.db-shm` を消します
 3. サーバーを起動します
 
 - 空の DB が、マイグレーションを当てて作られます

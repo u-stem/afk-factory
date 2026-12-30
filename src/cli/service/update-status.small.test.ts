@@ -13,7 +13,7 @@ import type { UpdateRecord } from "@/cli/service/update-record";
 
 // `afktory service status` が伝える、更新の状態。更新の job と記録の、組み合わせごとに確かめる。
 
-const REPORT = `${HOME}/.local/share/afk-factory/update.json`;
+const REPORT = `${HOME}/.local/share/afktory/update.json`;
 const JOB_LOG = `${HOME}/Library/Logs/afktory/update.log`;
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
