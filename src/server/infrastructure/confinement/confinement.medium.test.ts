@@ -228,6 +228,29 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     expect(works(`[ -L ${root} ]`)).toBe(false);
   });
 
+  test.each([
+    ["in a folder that tools may read", "home/Library/live.db"],
+    ["behind a link", "home/.link.db"],
+  ])("cannot read a database %s", (_where, path) => {
+    writeFileSync(at("home/Library/live.db"), "secret");
+    symlinkSync(at("home/Library/live.db"), at("home/.link.db"));
+
+    const { success } = Bun.spawnSync(
+      confinement(SANDBOX_EXEC, UNUSED_PORT, path).wrap(paths(), [
+        "/bin/cat",
+        at("home/Library/live.db"),
+      ]),
+    );
+
+    expect(success).toBe(false);
+  });
+
+  test("cannot read a login that is kept elsewhere behind a link", () => {
+    symlinkSync(at("home/.tools"), at("home/.aws"));
+
+    expect(works("/bin/cat ~/.tools/bin")).toBe(false);
+  });
+
   test("cannot touch a database that was moved to a temporary folder", () => {
     const tried = ["/bin/cat", "/bin/rm"].map(
       (tool) =>

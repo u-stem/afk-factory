@@ -1123,10 +1123,11 @@ export function createGitWorkspace(options: {
     );
   }
 
-  // 索引から、中に本物のリポジトリがある項目(サブモジュール)を外す。
-  // `add --all` は、項目のあるリポジトリの中をのぞき、その設定のフィルタを動かすため。外しても、`add` が、コミットだけを足し直す。
-  // 取り出していないサブモジュールは、外さない。空のフォルダは `add` が足し直さず、差分に、消したことになって出るため。
-  async function forgetSubmodules(
+  // 作業のフォルダの変更を、すべて索引に足す。
+  // 中に本物のリポジトリがある項目(サブモジュール)は、先に外し、後で足し直す。
+  // `add --all` は、項目のあるリポジトリの中をのぞき、その設定のフィルタを動かすため。`update-index` は、のぞかずに、コミットだけを足す。
+  // 取り出していないサブモジュールは、外さない。空のフォルダは足し直せず、差分に、消したことになって出るため。
+  async function addAll(
     path: string,
     env: Readonly<Record<string, string>>,
   ): Promise<void> {
@@ -1137,8 +1138,9 @@ export function createGitWorkspace(options: {
       .filter((entry) => entry.startsWith("160000 "))
       .map((entry) => entry.slice(entry.indexOf("\t") + 1))
       .filter((submodule) => existsSync(join(path, submodule, ".git")));
-    if (submodules.length === 0) return;
     await must("update-index", ["--force-remove", "--", ...submodules], call);
+    await must("add", ["--all"], call);
+    await must("update-index", ["--add", "--", ...submodules], call);
   }
 
   async function writePatch(
@@ -1158,8 +1160,7 @@ export function createGitWorkspace(options: {
     copyFileSync(source.trim(), index);
     try {
       const env = { GIT_INDEX_FILE: index };
-      await forgetSubmodules(path, env);
-      await must("add", ["--all"], { cwd: path, env });
+      await addAll(path, env);
       // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
       await must(
         "diff",

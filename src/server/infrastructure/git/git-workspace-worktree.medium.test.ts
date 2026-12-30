@@ -955,6 +955,25 @@ describe("a repository that was planted in the worktree", () => {
     expect(readFileSync(patch, "utf8")).toBe("");
   });
 
+  // 無視されるパスは、外した項目を、`add` が足し直さない。
+  test("keeps a submodule at an ignored path", async () => {
+    const path = await worktreeAt(
+      commitToOrigin({ ".gitignore": "vendor/\n", "README.md": "hello\n" }),
+    );
+    const inner = join(path, "vendor", "lib");
+    mkdirSync(inner, { recursive: true });
+    gitOk(["init", "--quiet"], inner);
+    gitOk(["commit", "--quiet", "--allow-empty", "-m", "inner"], inner);
+    gitOk(["add", "--force", "vendor/lib"], path);
+    gitOk(["commit", "--quiet", "-m", "add a submodule"], path);
+    const sha = gitOk(["rev-parse", "HEAD"], path).trim();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toBe("");
+  });
+
   test("still counts as a change", async () => {
     const { path } = await planted();
 

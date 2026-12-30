@@ -9,12 +9,13 @@ const DATA = "/Users/me/.local/share/afktory";
 
 const SCOPE: ConfinementScope = {
   home: "/Users/me",
+  privatePaths: ["/Users/me/.ssh"],
   dataFolders: [DATA],
   worktree: `${DATA}/runs/r1/worktree`,
   clone: `${DATA}/repos/clone.git`,
   outputs: [`${DATA}/runs/r1/report.json`],
   runFolders: [`${DATA}/runs/r1`],
-  databasePath: `${DATA}/afktory.db`,
+  databaseFiles: [`${DATA}/afktory.db`],
   cacheDir: `${DATA}/cache`,
   readableFolders: [`${DATA}/gh-empty`],
   systemTempFolders: ["/private/var/folders/x/T"],

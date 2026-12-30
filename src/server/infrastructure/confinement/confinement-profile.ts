@@ -6,10 +6,12 @@ import type { ConfinedPaths } from "@/server/domain/run-place";
 export type ConfinementScope = ConfinedPaths & {
   /** 利用者のホーム。 */
   readonly home: string;
+  /** 認証と、個人の記録の置き場。ファイルのこともある。 */
+  readonly privatePaths: readonly string[];
   /** ファクトリーのデータの置き場。DB、ログイン、鍵、ほかの実行がある。 */
   readonly dataFolders: readonly string[];
-  /** ファクトリーの DB のファイル。置き場の外にも置けるので、別に受ける。 */
-  readonly databasePath: string;
+  /** ファクトリーの DB のファイル。置き場の外にも置けるので、別に受ける。リンクなら、リンクとその先の両方。 */
+  readonly databaseFiles: readonly string[];
   /** 囲いの中のコマンドだけが使う、道具のキャッシュ。 */
   readonly cacheDir: string;
   /** ファクトリーの置き場の中で、どの実行にも読ませるフォルダ。 */
@@ -22,57 +24,6 @@ export type ConfinementScope = ConfinedPaths & {
 
 // ホームの直下の、見えるフォルダのうち、道具が使うもの。ほか(書類、ほかのリポジトリなど)は読ませない。
 const TOOL_FOLDERS = ["Applications", "Library", "go"];
-
-// 認証と、個人の記録の置き場。ホームからの相対パス。
-// ここにない秘密は守れない。新しい道具の置き場を知ったら足す。
-const PRIVATE_PATHS = [
-  ".aws",
-  ".azure",
-  ".bash_history",
-  ".boto",
-  ".cargo/credentials",
-  ".cargo/credentials.toml",
-  ".circleci",
-  ".claude",
-  ".claude.json",
-  ".claude.json.backup",
-  ".codex",
-  ".config/1Password",
-  ".config/gcloud",
-  ".config/gh",
-  ".config/op",
-  ".copilot",
-  ".cursor",
-  ".docker",
-  ".gemini",
-  ".git-credentials",
-  ".gnupg",
-  ".gradle/gradle.properties",
-  ".kube",
-  ".local/share/atuin",
-  ".m2/settings.xml",
-  ".netrc",
-  ".npmrc",
-  ".orbstack",
-  ".pgpass",
-  ".pypirc",
-  ".sbx",
-  ".ssh",
-  ".zsh_history",
-  ".zsh_sessions",
-  "Library/Application Support",
-  "Library/Containers",
-  "Library/Cookies",
-  "Library/Group Containers",
-  "Library/HTTPStorages",
-  "Library/Keychains",
-  "Library/Mail",
-  "Library/Messages",
-  "Library/Preferences/.wrangler",
-  "Library/Preferences/netlify",
-  "Library/Safari",
-  "Library/WebKit",
-];
 
 // 共用の一時フォルダ。`/tmp` と書いたスクリプトが使う。
 const SHARED_TEMP = "/private/tmp";
@@ -150,6 +101,7 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
  *   - `~/.cache` も断る。シェルが起動のときに読むファイル(テーマのキャッシュなど)を、置く道具があるため
  * - 読み取り: 認証と個人の記録、ホームの見えるフォルダ、ファクトリーの置き場と DB
  *   - DB は、名前の先頭で断る。隣に、`-wal` などのファイルができるため
+ *   - DB の決まりは、読み取りを許す決まりの後に書く。許すフォルダ(`~/Library` など)の中にも、置けるため
  *   - 置き場の途中のフォルダは、名前の一覧だけを読ませる。たどれないと、設定のファイルを黙って読み落とす道具があるため(knip)
  * - 通信: ファクトリーのポートと、書いてよいフォルダの外のソケット(Docker など)
  *   - 外の Web は断らない。断ると、依存を入れられないため
@@ -171,14 +123,13 @@ export function confinementProfile(scope: ConfinementScope): string {
   ];
   const temp = each("subpath", systemTempFolders);
   const roots = [...ownFolders, ...systemTempFolders, SHARED_TEMP];
-  const { databasePath } = scope;
-  const backups = join(dirname(databasePath), "backups");
+  const { databaseFiles } = scope;
+  const backups = databaseFiles.map((file) => join(dirname(file), "backups"));
   const toolPlaces = systemTempFolders.map((folder) =>
     join(folder, "xcrun_db"),
   );
   const above = [...new Set(readable.flatMap(ancestorsOf))];
-  const inHome = (names: readonly string[]) =>
-    names.map((name) => join(home, name));
+  const tools = TOOL_FOLDERS.map((name) => join(home, name));
   const ports = scope.deniedPorts.map((port) => `localhost:${port}`);
   return `(version 1)
 (allow default)
@@ -187,13 +138,13 @@ export function confinementProfile(scope: ConfinementScope): string {
 (deny file-write* (regex #"${OUTSIDE_TEMP}"))
 (allow file-write* ${own} ${each("prefix", scope.outputs)})
 (deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
-(deny file-read* file-write* ${each("prefix", [databasePath])} ${each("subpath", [backups])})
 (deny user-preference-write)
 (deny file-read* (regex #"^${inPattern(home)}/[^.]"))
-(allow file-read* ${each("subpath", inHome(TOOL_FOLDERS))})
-(deny file-read* ${each("subpath", inHome(PRIVATE_PATHS))} ${each("subpath", scope.dataFolders)})
+(allow file-read* ${each("subpath", tools)})
+(deny file-read* ${each("subpath", scope.privatePaths)} ${each("subpath", scope.dataFolders)})
 (allow file-read* ${each("subpath", readable)})
 (allow file-read-data file-read-metadata ${each("literal", above)})
+(deny file-read* file-write* ${each("prefix", databaseFiles)} ${each("subpath", backups)})
 (deny network-outbound ${each("remote ip", ports)})
 (deny network-outbound (remote unix-socket))
 (allow network-outbound ${temp} (subpath "${SHARED_TEMP}") ${each("literal", SYSTEM_SOCKETS)})
