@@ -18,7 +18,9 @@ import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import {
   type ChangeRequestReplyKind,
+  CI_FIX_DECLINED_REPLY_BODY,
   CLEAN_MERGE_FOR_CI_REPLY_BODY,
+  FALLBACK_FIX_REPLY_BODY,
 } from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { HeadChecks } from "@/server/domain/commit-checks";
@@ -126,6 +128,8 @@ function setUp() {
   let brokenMerge = false;
   let checksPass = true;
   let kinds: readonly ChangeRequestReplyKind[] = [];
+  // 答えが、決まった形に沿わないか。
+  let formless = false;
   // 作業のフォルダの先頭。
   let tree = FIRST_HEAD;
   const merges: string[] = [];
@@ -209,7 +213,7 @@ function setUp() {
     repository: REPOSITORY,
     branch: "feature/afk-1",
     replies: (count) =>
-      Array.from({ length: count }, (_, index) => ({
+      Array.from({ length: formless ? 0 : count }, (_, index) => ({
         entry: index + 1,
         kind: kinds[index] ?? ("fix" as const),
         body: "Fixed it.",
@@ -434,6 +438,21 @@ function setUp() {
     replyWith: (...answers: readonly ChangeRequestReplyKind[]) => {
       kinds = answers;
     },
+    replyOutOfForm: (happens = true) => {
+      formless = happens;
+    },
+    // 前の準備が、CI の修正を見送ると決めている。
+    declineEarlier: () =>
+      changeRequests.recordReplies(
+        (changeRequests.findQueued("item-1")?.entries ?? [])
+          .filter(({ kind }) => kind === "auto_ci")
+          .map(({ id }) => ({
+            entryId: id,
+            kind: "decline" as const,
+            body: CI_FIX_DECLINED_REPLY_BODY,
+          })),
+        clock.now(),
+      ),
     addNoCommits: () => {
       commitless = true;
     },
@@ -536,8 +555,8 @@ function setUp() {
         { id: crypto.randomUUID(), kind: "screen", github: null, body },
         { carryOver: true },
       ),
-    approve: () => {
-      approved = true;
+    approve: (happens = true) => {
+      approved = happens;
     },
     setAutoMerge: () => {
       autoMerge = true;
@@ -554,8 +573,18 @@ function setUp() {
       unreadJob = true;
     },
     // GitHub のコメントと、レビューの指摘を、並んでいる依頼に足す。指摘は、渡さなければ、別の先頭のもの。
-    addComment: () =>
-      changeRequests.appendToQueued("item-1", [COMMENT_ENTRY], 50),
+    addComment: (id: string = COMMENT_ENTRY.id) =>
+      changeRequests.appendToQueued(
+        "item-1",
+        [
+          {
+            ...COMMENT_ENTRY,
+            id,
+            github: { ...COMMENT_ENTRY.github, nodeId: `IC_${id}` },
+          },
+        ],
+        50,
+      ),
     addFinding: (
       reviewedHeadSha: string = FINDING_ENTRY.finding.reviewedHeadSha,
     ) =>
@@ -869,6 +898,87 @@ describe("a request of a person next to the fix", () => {
     expect(world.tasks[0]).toContain("PR が承認済みか承認を読めないので");
   });
 
+  test("does not use up the fixes while the factory has them declined next to comments", async () => {
+    const world = setUp();
+    world.replyWith("decline", "fix");
+    for (const id of ["comment-1", "comment-2"]) {
+      await world.watch();
+      world.addComment(id);
+      world.holdReads();
+      await world.start();
+      expect(world.tasks.at(-1)).toContain(LOG_UNREADABLE);
+    }
+    world.replyWith();
+
+    await world.pass(3);
+
+    expect(world.tasks).toHaveLength(3);
+    expect(world.tasks[2]).toContain("(fail) adds");
+    expect(world.repairs()).toEqual([
+      ["a", "superseded", null],
+      ["1", "superseded", null],
+      ["2", "pushed", null],
+      // 人の依頼を挟まない修正の回数には、見送った回も数える。
+      ["3", "detected", "limit_reached"],
+    ]);
+  });
+
+  test("does not use up the fixes that it had declined when the answers are out of form", async () => {
+    const world = setUp();
+    world.replyOutOfForm();
+    for (const id of ["comment-1", "comment-2"]) {
+      await world.watch();
+      world.addComment(id);
+      world.holdReads();
+      await world.start();
+    }
+    expect(world.replies()).toEqual(
+      [1, 2].flatMap(() => [
+        ["auto_ci", "decline", CI_FIX_DECLINED_REPLY_BODY],
+        ["issue_comment", "fix", FALLBACK_FIX_REPLY_BODY],
+      ]),
+    );
+    world.replyOutOfForm(false);
+
+    await world.pass();
+
+    expect(world.tasks).toHaveLength(3);
+    expect(world.tasks[2]).toContain("(fail) adds");
+  });
+
+  test("keeps that it had the fix declined when the run fails without answers", async () => {
+    const world = setUp();
+    await world.watch();
+    world.addComment();
+    world.holdReads();
+    world.addNoCommits();
+    world.replyOutOfForm();
+
+    await world.start();
+
+    expect(world.results()).toEqual([["failed", "no_commits"]]);
+    expect(world.replies()).toEqual([
+      ["auto_ci", "decline", CI_FIX_DECLINED_REPLY_BODY],
+      ["issue_comment", undefined, undefined],
+    ]);
+  });
+
+  test("forgets that an earlier preparation declined the fix when it asks for the fix", async () => {
+    const world = setUp();
+    await world.watch();
+    world.addComment();
+    world.declineEarlier();
+    world.replyOutOfForm();
+
+    await world.start();
+
+    expect(world.tasks[0]).toContain("(fail) adds");
+    expect(world.replies()).toEqual([
+      ["auto_ci", "fix", FALLBACK_FIX_REPLY_BODY],
+      ["issue_comment", "fix", FALLBACK_FIX_REPLY_BODY],
+    ]);
+  });
+
   test("declines only the fix for the logs that cannot be read", async () => {
     const world = setUp();
     await world.watch();
@@ -1058,6 +1168,25 @@ describe("a failure that the combination with the default branch caused", () => 
       expect(world.tasks[0]).toContain(note);
     },
   );
+
+  test("keeps that it had the fix declined after the merge when the checks made the agent work again", async () => {
+    const world = combined();
+    await world.watch();
+    world.ask("Rename it");
+    // 承認は、始めるときだけ付いている。
+    world.beforeRead(2, () => world.approve());
+    world.during(() => world.approve(false));
+    world.leaveChanges();
+    world.replyOutOfForm();
+
+    await world.start();
+
+    expect(world.results()).toEqual([["succeeded", null]]);
+    expect(world.replies()).toEqual([
+      ["auto_ci", "decline", CI_FIX_DECLINED_REPLY_BODY],
+      ["screen", "fix", FALLBACK_FIX_REPLY_BODY],
+    ]);
+  });
 
   describe.each([APPROVED, AUTO_MERGED])(
     "when %s while the agent works",

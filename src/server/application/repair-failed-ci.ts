@@ -584,8 +584,8 @@ function unrelatedVerdict(
   { checks }: HeadChecks,
 ): Verdict {
   const cause = "unrelated";
-  // 流し直した後に、同じ先頭がまた落ちた(一度通った後も含む)。2回目は流し直さない。
-  if (rerun !== null) return { cause, reason: "rerun_failed" };
+  // もう頼んだ先頭が、また落ちた(一度通った後も含む)。2回目は頼まない。頼みが始まっていなければ、流し直したとは言わず、その理由を残す。
+  if (rerun !== null) return { cause, reason: rerun.problem ?? "rerun_failed" };
   const targets = ciRerunTargets(checks);
   return targets === undefined
     ? { cause, reason: "rerun_unavailable" }

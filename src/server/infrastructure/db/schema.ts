@@ -951,6 +951,8 @@ export const ciRepairs = sqliteTable(
     // 流し直したジョブの ID(GitHub の整数)の JSON の配列。流し直していなければ NULL。
     rerunJobIds: text("rerun_job_ids"),
     rerunAt: integer("rerun_at", { mode: "timestamp_ms" }),
+    // 頼んだ流し直しが、始まったと言えない理由(`CiRerunProblem`)。なければ NULL。`reason` は原因を分け直すと消えるので、別に持つ。
+    rerunProblem: text("rerun_problem"),
     // 直すために並べた修正依頼。なければ NULL。
     changeRequestId: text("change_request_id").references(
       () => changeRequests.id,

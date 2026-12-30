@@ -2013,4 +2013,48 @@ describe("a fix of the failed CI", () => {
 
     expect(marks()).toEqual([false, true]);
   });
+
+  const COMMENT = {
+    id: "entry-comment",
+    kind: "issue_comment",
+    github: githubOrigin("IC_comment"),
+    body: "Look.",
+  } as const;
+
+  test.each([
+    ["declined next to a comment", [CI_ENTRY, COMMENT], "decline", true],
+    ["fixed next to a comment", [CI_ENTRY, COMMENT], "fix", false],
+    ["without an answer next to a comment", [CI_ENTRY, COMMENT], null, false],
+    ["declined alone", [CI_ENTRY], "decline", false],
+  ] as const)(
+    "tells by the marks whether it was set aside when %s",
+    (_name, entries, kind, expected) => {
+      const requests = repository();
+      requests.add(request("req-1", { entries }));
+      requests.recordReplies(
+        [
+          ...(kind === null
+            ? []
+            : [{ entryId: CI_ENTRY.id, kind, body: "Answer." }]),
+          // ほかの中身の見送りは、CI の修正の見送りに数えない。
+          ...(entries.length > 1
+            ? [
+                {
+                  entryId: COMMENT.id,
+                  kind: "decline" as const,
+                  body: "Answer.",
+                },
+              ]
+            : []),
+        ],
+        LATER,
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.ciFixDeclined),
+      ).toEqual([expected]);
+    },
+  );
 });

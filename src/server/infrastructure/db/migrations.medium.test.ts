@@ -2363,3 +2363,31 @@ describe("0188_allow_problems_without_repository", () => {
     ]);
   });
 });
+
+describe("0190_backfill_ci_rerun_problem", () => {
+  const FILE = "0190_backfill_ci_rerun_problem.sql";
+
+  test.each([
+    ["rerun_refused", "rerun_refused"],
+    ["rerun_missing", "rerun_missing"],
+    ["rerun_failed", null],
+    [null, null],
+  ])(
+    "fills the problem of a rerun with the reason %s by %s",
+    (reason, problem) => {
+      migrateBefore(FILE);
+      db.run("PRAGMA foreign_keys = OFF");
+      db.run(
+        `INSERT INTO ci_repairs (id, work_item_id, origin_run_id, head_sha, state, cause, reason, rerun_job_ids, rerun_at, detected_at)
+       VALUES ('repair', 'item', 'run', 'head', 'gave_up', 'unrelated', ?, '[11]', 2000, 1000)`,
+        [reason],
+      );
+
+      runMigration(FILE);
+
+      expect(db.query("SELECT rerun_problem FROM ci_repairs").values()).toEqual(
+        [[problem]],
+      );
+    },
+  );
+});

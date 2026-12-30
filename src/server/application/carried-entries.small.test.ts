@@ -347,6 +347,7 @@ describe("carriedEntries", () => {
                 withdrawn: false,
                 hasHumanEntry: false,
                 hasCiEntry: false,
+                ciFixDeclined: false,
                 countsTowardStreak: true,
                 skippedForCarryOver: false,
               },

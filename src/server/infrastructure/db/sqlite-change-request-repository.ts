@@ -23,6 +23,7 @@ import {
   type ChangeRequestEntry,
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  type ChangeRequestReplyKind,
   type CiEntryOrigin,
   CONFLICT_ENTRY_KINDS,
   entryKindsAnswering,
@@ -51,6 +52,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 
 const AUTO_CI: ChangeRequestEntryKind = "auto_ci";
+const DECLINE: ChangeRequestReplyKind = "decline";
 const BASE_COMBINATION: CiFailureCause = "base_combination";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
@@ -615,6 +617,8 @@ export function createSqliteChangeRequestRepository(
             "countsTowardAutomatedStreak",
           )}))`,
           hasCiEntry: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = ${AUTO_CI})`,
+          // 落ちた CI の修正だけの依頼は、見送っても当たらない(`isAutoCiOnly` と同じ分け方)。
+          ciFixDeclined: sql<number>`(exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = ${AUTO_CI} and e.reply_kind = ${DECLINE}) and exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind <> ${AUTO_CI}))`,
           // 持ち越しが飛ばす種別(`isSkippedForCarryOver`)以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
           skippedForCarryOver: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${kindList(
             "isSkippedForCarryOver",
@@ -636,6 +640,7 @@ export function createSqliteChangeRequestRepository(
           hasHumanEntry: row.hasHumanEntry === 1,
           countsTowardStreak: row.countsTowardStreak === 1,
           hasCiEntry: row.hasCiEntry === 1,
+          ciFixDeclined: row.ciFixDeclined === 1,
           skippedForCarryOver: row.skippedForCarryOver === 1,
         }));
     },

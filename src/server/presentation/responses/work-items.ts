@@ -269,8 +269,8 @@ export function toDetailResponse(item: WorkItemDetail) {
         state,
         cause,
         reason,
-        // ファクトリーが、CI の流し直しを頼んだか。断られたときも真で、結果は `reason` が言う。
-        rerun: rerun !== null,
+        // ファクトリーが、CI を流し直したか。断られたか、始まったことを確かめられなければ偽で、そのことは `reason` が言う。
+        rerun: rerun !== null && rerun.problem === null,
       }),
     ),
     // 確認待ちのタスクの PR の本文に並ぶ、人が決める点の数。画面と CLI が、マージの前に答えを決めるよう伝える。MCP の入口には出さない。

@@ -1569,12 +1569,14 @@
 | `reason`            | text    | 始めない理由か、自動では直さない理由。なければ NULL                |
 | `rerun_job_ids`     | text    | 流し直したジョブの ID の JSON の配列。流し直していなければ NULL    |
 | `rerun_at`          | integer | 流し直しを頼む直前の時刻。流し直していなければ NULL。UTC のミリ秒  |
+| `rerun_problem`     | text    | 頼んだ流し直しが始まったと言えない理由。なければ NULL              |
 | `change_request_id` | text    | 直す依頼。並べていなければ NULL。`change_requests.id` への外部キー |
 | `detected_at`       | integer | 失敗を見つけた時刻。NOT NULL。UTC のミリ秒                         |
 | `diagnosed_at`      | integer | 原因を分けた時刻。分けていなければ NULL。UTC のミリ秒              |
 | `finished_at`       | integer | 扱いが終わった時刻。終わっていなければ NULL。UTC のミリ秒          |
 
-- `state` と `cause` と `reason` の値の SSOT は、`src/server/domain/ci-repair.ts` である
+- 次の列の値の SSOT は、`src/server/domain/ci-repair.ts` である
+  - `state`、`cause`、`reason`、`rerun_problem`
 - 一意の索引を、`origin_run_id` と `head_sha` の組に置く
   - 同じ失敗を読み直しても、行が増えない
 - 人に渡した行（`gave_up`）は、`finished_at` より後にチェックが落ちたら、`detected` に戻す
@@ -1586,6 +1588,11 @@
   - 一度書いたら、消さない
     - 同じコミットの CI がまた落ちても、2回目を流し直さないためである
   - 片方だけがある行と、形の正しくない行は、読めない行として扱う
+- `rerun_problem` は、流し直しを断られたか、始まったことを確かめられなかったときに書く
+  - 値は、そのとき `reason` に書く値と同じである
+  - 一度書いたら、消さない
+    - 原因を分け直すと `reason` が消え、流し直したと誤って伝えるためである
+  - `rerun_job_ids` と `rerun_at` のない行にあれば、読めない行として扱う
 - `change_request_id` は、修正の依頼を並べるときに、状態と一緒に書く
   - 並べた依頼は、`state` が `fixing` の間、追う
   - 依頼の中身を指摘に差し替えるか、依頼を取り下げると、NULL に戻す
@@ -1726,6 +1733,8 @@
   - CHECK 制約は付けない（「列と制約の決まり」）
   - 3つのうち、一部だけが NULL の行は、正しくない行として、読み戻すときに弾く
   - 衝突の解消の依頼の答えは、準備をやり直してマージに進むときに、3つとも NULL に戻す
+  - ファクトリーが見送らせた CI の修正の答えは、作業を頼む前に、先に書く
+    - 準備をやり直して見送らせなくなれば、3つとも NULL に戻す
 - `kind` の値は、domain が決める
   - 値は、`src/server/domain/change-request.ts` の `ChangeRequestEntryKind` にある
   - CHECK 制約は付けない（「列と制約の決まり」）

@@ -2,6 +2,7 @@ import type { ChangeRequestMark } from "@/server/application/ports/change-reques
 import {
   type ChangeRequest,
   everyEntryAnswers,
+  isAutoCiOnly,
   isCiEntryKind,
   someEntryAnswers,
 } from "@/server/domain/change-request";
@@ -28,6 +29,11 @@ export function marksOf(
         request.entries,
       ),
       hasCiEntry: request.entries.some(({ kind }) => isCiEntryKind(kind)),
+      ciFixDeclined:
+        !isAutoCiOnly(request.entries) &&
+        request.entries.some(
+          ({ kind, reply }) => isCiEntryKind(kind) && reply?.kind === "decline",
+        ),
       skippedForCarryOver: everyEntryAnswers(
         "isSkippedForCarryOver",
         request.entries,

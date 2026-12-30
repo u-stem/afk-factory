@@ -88,6 +88,8 @@ import {
 } from "@/server/application/run-work-item-publish";
 import {
   clearConflictReplies,
+  hasCiFixDecline,
+  recordCiFixDecline,
   recordConflictView,
   recordEntryReplies,
   recordPushedMergeReplies,
@@ -105,6 +107,7 @@ import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
+  type ChangeRequestEntry,
   type ChangeRequestReplyKind,
   isAutoCiOnly,
   isCiEntryKind,
@@ -909,11 +912,26 @@ export type RevisionAsk = {
  * ログは、始めるときに読み直す。原因を分けたときのログは、保存していないため。既定のブランチを取り込んだ準備が読んでいれば、それを使う。
  * 読めるログが1つもなければ、CI の修正だけの依頼は、エージェントを起こさずに失敗にする。ほかの中身と並んでいれば、CI の修正だけを見送らせる。
  *
+ * CI の修正を見送らせるかは、その中身の答えにも残す(`recordCiFixDecline`)。
+ *
  * @param context 準備を終えた、修正の実行。
  * @returns 見送らせる理由と、渡すログ。
  */
 export async function revisionAskOf(context: RunContext): Promise<RevisionAsk> {
   const { entries } = requestOf(context);
+  const ask = await decideRevisionAsk(context, entries);
+  entries.forEach((entry, index) => {
+    if (!isCiEntryKind(entry.kind)) return;
+    recordCiFixDecline(context.deps, entry, ask.declines[index] !== undefined);
+  });
+  return ask;
+}
+
+// 見送らせる理由と、渡すログを決める。何も保存しない。
+async function decideRevisionAsk(
+  context: RunContext,
+  entries: readonly ChangeRequestEntry[],
+): Promise<RevisionAsk> {
   const declines = await entryDeclinesOf(context);
   const ciEntry = entries.findIndex(({ kind }) => isCiEntryKind(kind));
   if (ciEntry < 0 || declines[ciEntry] !== undefined) {
@@ -1244,11 +1262,14 @@ async function verifyOrFinish(
     return await verifyWithFixes(context, {
       introduction: () => revisionTask(context, originRunId),
       // 検証の前に聞いた答え(取り込みだけで直った)は、直させると正しくなくなる。直しの途中で止まっても残らないよう、直させる前に消し、後で聞き直す。
+      // ファクトリーが見送らせた CI の修正の答えは、直させても変わらないので、残す。
       beforeFix: () => {
         const request = requestOf(context);
         if (!mergedForCi(context.resolution, request)) return;
         context.deps.changeRequests.clearReplies(
-          request.entries.map(({ id }) => id),
+          request.entries
+            .filter((entry) => !hasCiFixDecline(entry))
+            .map(({ id }) => id),
         );
       },
     });
