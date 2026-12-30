@@ -5,6 +5,7 @@ import type { Context } from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { valueAt } from "@/cli/lib/array";
 import { excerpt } from "@/cli/lib/text";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** 補完で出す固定の候補1つ。 */
 export type Choice = {
@@ -61,7 +62,7 @@ export type CommandGroup =
 /**
  * ヘルプと補完を作るのに足りる、コマンドの定義。本体(`run`)は含まない。
  *
- * `afkctl help` のように、実行の入口が特別に扱って、本体を持たないコマンドを、同じ道具で書くために使う。
+ * `afktory help` のように、実行の入口が特別に扱って、本体を持たないコマンドを、同じ道具で書くために使う。
  */
 export type HelpSource = Pick<
   CommandSpec,
@@ -249,7 +250,7 @@ function dashHint(spec: CommandSpec): string | undefined {
   const lines: string[] = [];
   if (spec.positionals.some((slot) => slot.joined === true)) {
     lines.push(
-      `- で始まるタイトルは -- の後ろに書きます（afkctl ${spec.name} -- -fix を直す）。`,
+      `- で始まるタイトルは -- の後ろに書きます（${COMMAND_NAME} ${spec.name} -- -fix を直す）。`,
     );
   }
   const valued = Object.keys(spec.options).filter(
@@ -438,7 +439,7 @@ export function flagOption(args: ParsedArgs, name: string): boolean {
 }
 
 /**
- * `afkctl help <コマンド>` の定義。`afkctl <コマンド> --help` と同じ内容を出す。
+ * `afktory help <コマンド>` の定義。`afktory <コマンド> --help` と同じ内容を出す。
  *
  * 実行の入口(`run.ts`)が特別に扱うので、本体を持たず、コマンドの一覧(`COMMANDS`)にも入れない。
  * ヘルプと補完が、ほかのコマンドと同じ形で扱えるよう、定義だけを持つ。
@@ -449,7 +450,10 @@ export const HELP_COMMAND: HelpSource = {
   positionals: [{ name: "コマンド", optional: true }],
   options: {},
   examples: [
-    ["afkctl help add", "afkctl add --help と同じ内容を表示する"],
-    ["afkctl help", "コマンドの一覧を表示する"],
+    [
+      `${COMMAND_NAME} help add`,
+      `${COMMAND_NAME} add --help と同じ内容を表示する`,
+    ],
+    [`${COMMAND_NAME} help`, "コマンドの一覧を表示する"],
   ],
 };

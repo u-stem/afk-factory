@@ -152,7 +152,7 @@ function mustDepthParts(
   );
 }
 
-// レビューの数字の行。指摘の印の見出しは、画面と `afkctl show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
+// レビューの数字の行。指摘の印の見出しは、画面と `afktory show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
 function reviewRows(reviews: Metrics["reviews"]): Row[] {
   return [
     row(REVIEW_METRIC_LABELS.count, countValue(reviews.count)),
@@ -660,7 +660,7 @@ function modelCallLines(
   ];
 }
 
-// 差し戻しの節の言葉。`afkctl metrics` だけが出す。画面の「統計」は、差し戻しを出さない。
+// 差し戻しの節の言葉。`afktory metrics` だけが出す。画面の「統計」は、差し戻しを出さない。
 const SEND_BACK_TEXT = {
   title: "差し戻し",
   gateRoute: "文書のやり直し",

@@ -1,5 +1,5 @@
 /**
- * GitHub への返信の投稿の状態を、返信の下の1行にする文。画面と `afkctl` が使う。
+ * GitHub への返信の投稿の状態を、返信の下の1行にする文。画面と CLI が使う。
  *
  * 状態と理由の値は、サーバーの `ReplyPostState` と `ReplyPostReason`(`src/server/domain/github-reply.ts`)である。
  * 型は、API の応答から導くので、サーバーが値を足すと、ここに文を足すまで型検査が通らない(理由は `CAUSE_TEXTS`、状態は `replyPostLine` の `switch`)。

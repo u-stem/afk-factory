@@ -77,7 +77,7 @@ export const SETTING_CHANGE_SCOPE_LABELS: Readonly<
 /**
  * 設定を変えた入口の呼び名。
  *
- * `api` は、画面と `afkctl` が通る。サーバーからは2つを見分けられないので、1つにまとめて書く。
+ * `api` は、画面と CLI が通る。サーバーからは2つを見分けられないので、1つにまとめて書く。
  */
 export const SETTING_CHANGE_ENTRY_LABELS: Readonly<
   Record<SettingChange["entry"], string>

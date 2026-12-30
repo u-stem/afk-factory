@@ -11,7 +11,7 @@ import type { ProcessRegistry } from "@/server/infrastructure/process/process-re
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // 報告の形の版。`src/cli/service/update-report.ts` の `UPDATE_REPORT_FORMAT` の写しで、
-// CLI の出力をこの読み方に通して、食い違いを見つける(`afkctl-updater.small.test.ts`)。
+// CLI の出力をこの読み方に通して、食い違いを見つける(`cli-updater.small.test.ts`)。
 const REPORT_FORMAT = 1;
 
 // 報告の大きさの上限(バイト)。1行の小さな JSON なので、これを超える出力は読まない。
@@ -22,7 +22,7 @@ type ReleaseCheckFailure = Extract<ReturnedFailure, `release_${string}`>;
 
 const commit = z.string().min(1);
 
-// `afkctl update --check --json` の標準出力。CLI のコードは import せず、形をここに写す。
+// `afktory update --check --json` の標準出力。CLI のコードは import せず、形をここに写す。
 const Report = z.object({
   format: z.literal(REPORT_FORMAT),
   service: z.object({ port: z.number().int() }).nullable(),
@@ -52,7 +52,7 @@ function observationOf(
 }
 
 /**
- * `afkctl update --check --json` の標準出力を、確かめた結果として読む。
+ * `afktory update --check --json` の標準出力を、確かめた結果として読む。
  *
  * @param stdout 標準出力の全体。
  * @returns 確かめた結果。JSON でないとき、形が合わないとき、知らない形の版のとき、欄の組み合わせが合わないときは undefined。
@@ -71,22 +71,22 @@ export function parseUpdateReport(
 }
 
 /**
- * 自分のチェックアウトの `bin/afkctl` を子のプロセスで動かして、新しい版を確かめる実装を作る。
+ * 自分のチェックアウトの `bin/afktory` を子のプロセスで動かして、新しい版を確かめる実装を作る。
  *
- * 動かすのは `afkctl update --check --json --server-pid <このサーバーの pid>` だけである。
+ * 動かすのは `afktory update --check --json --server-pid <このサーバーの pid>` だけである。
  * 選ぶ規則は CLI にあり、ここには書かない。報告を読むだけである。
- * `afkctl` は、自分がサービスの pid と違えば、git も gh も呼ばず、サービスではないと答える。
+ * CLI は、自分がサービスの pid と違えば、git も gh も呼ばず、サービスではないと答える。
  * 子は自分のプロセスグループで動き、時間切れと、`registry` の `stopAll` で、孫まで止まる。
  * 子は作業として数えない(`background`)。読むだけなので、更新や再起動を、待たせず、断らせない。
  * 失敗(起動できない、時間切れ、終了コードが 0 でない、読めない報告)は、投げずに undefined にして、理由を `log` に1行出す。
  *
- * @param options `afkctl` は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
+ * @param options CLI は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
  *   `env` は子に渡す環境変数のすべて。`pid` はこのサーバーの pid。`timeoutMs` は1回を諦めるまでのミリ秒。
  *   `registry` は子の止め方を登録する先。`log` は失敗の理由の出し先。
  *   `onFailure` は、失敗の種類を渡す先。同じ理由のログを抑えた回でも、毎回渡す。
  */
-export function createAfkctlUpdater(options: {
-  readonly afkctl: string;
+export function createCliUpdater(options: {
+  readonly cli: string;
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly pid: number;
@@ -108,7 +108,7 @@ export function createAfkctlUpdater(options: {
     check: async () => {
       const outcome = await runCommand(
         [
-          options.afkctl,
+          options.cli,
           "update",
           "--check",
           "--json",

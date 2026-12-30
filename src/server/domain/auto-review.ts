@@ -44,7 +44,7 @@ export function autoReviewReasons(
 }
 
 /**
- * 理由の鍵の、人に見せる短い名前を返す。API の `reason` と、画面と `afkctl` が、同じ名前を使う。
+ * 理由の鍵の、人に見せる短い名前を返す。API の `reason` と、画面と CLI が、同じ名前を使う。
  *
  * @param reason 自動で頼んだ理由の鍵。
  * @returns 名詞の短い名前。

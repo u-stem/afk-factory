@@ -5,7 +5,7 @@ const MODEL_LABEL = "モデル";
 const MODEL_MISMATCH_MARK = "（指定と違うモデル）";
 
 /**
- * 実行の起動で動いたモデルを、画面と `afkctl show` が同じ書き方で出す(`モデル claude-sonnet-5-5、claude-haiku-5-5`)。effort と並べる文は `modelAndEffortText` が作る。
+ * 実行の起動で動いたモデルを、画面と `afktory show` が同じ書き方で出す(`モデル claude-sonnet-5-5、claude-haiku-5-5`)。effort と並べる文は `modelAndEffortText` が作る。
  *
  * 版の書き方(`claudeCodeVersionsText`)と同じ形にする。
  * 頼んだモデルと違う系統のモデルだけが動いた起動があれば、名前の直後に印を足す。

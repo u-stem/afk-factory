@@ -6,7 +6,7 @@ import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /**
- * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
+ * 期間の数字の名前。`afktory metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
  *
  * どの数字を、どの期間に、どう数えるかの SSOT は `docs/reference/metrics.md` にある。ここは名前だけを持つ。
  * 画面だけが使う言葉(節の見出し、凡例など)は、ここに置かない。
@@ -60,10 +60,10 @@ export const SPENDING_TEXT = {
 };
 
 /**
- * レビューの数字のうち、`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶものの名前。
+ * レビューの数字のうち、`afktory metrics` と画面の「統計」が、同じ名前で呼ぶものの名前。
  *
  * 画面だけが使う名前(内訳の行など)は、画面の側(`src/client/features/stats/lib/review-labels.ts`)が持つ。
- * `afkctl metrics` だけが使う、字下げした内訳の短い名前は、`src/cli/render/metrics.ts` が持つ。
+ * `afktory metrics` だけが使う、字下げした内訳の短い名前は、`src/cli/render/metrics.ts` が持つ。
  */
 export const REVIEW_METRIC_LABELS = {
   count: "レビューの回数",
@@ -76,7 +76,7 @@ export const REVIEW_METRIC_LABELS = {
 
 /**
  * `must` の指摘が1件以上あったレビューの割合の名前を作る。
- * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ * `afktory metrics` と画面の「統計」が、同じ名前で呼ぶ。
  *
  * @returns 行の名前。
  */
@@ -88,7 +88,7 @@ export function reviewWithMustLabel(): string {
 export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";
 
 /**
- * 閉じた PR の、理由ごとの数の行の名前を作る。`afkctl metrics` が使う。
+ * 閉じた PR の、理由ごとの数の行の名前を作る。`afktory metrics` が使う。
  *
  * @param reasonLabel 理由の表示名。選んだ理由は `CLOSE_REASON_LABELS`、選んでいないものは `CLOSE_REASON_UNSET_LABEL` にある。
  * @returns 行の名前。
@@ -154,7 +154,7 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 } as const satisfies Record<ChangeFlagGroupKey, string>;
 
 /**
- * 区分の表の見出し。`afkctl metrics` が使う。画面は、分け方を選ぶ1つの表にするので、別の名前で呼ぶ。
+ * 区分の表の見出し。`afktory metrics` が使う。画面は、分け方を選ぶ1つの表にするので、別の名前で呼ぶ。
  *
  * 括弧の中は、何を数えた表かを言う。PR の表とレビューの表は、数える対象も列も違う。
  */
@@ -228,7 +228,7 @@ export const PRE_PR_RESULT_KEYS: readonly PrePrResultKey[] = [
 ];
 
 /**
- * PR 前のレビューの結果の区分の表示名。`afkctl metrics` と画面の「品質」のタブが、同じ名前で呼ぶ。
+ * PR 前のレビューの結果の区分の表示名。`afktory metrics` と画面の「品質」のタブが、同じ名前で呼ぶ。
  *
  * どの名前も、その行だけで意味が通るよう、何があったかを含める。表の見出し(`CHANGE_TABLE_TITLES.prePrResult`)が、PR 前のレビューの結果で分けた表だと言う。
  * 「レビューなし」には、レビューを終えられなかったものと、見送ったものと、`must` の有無を言えなかったものも入る(`docs/reference/metrics.md`)。
@@ -292,7 +292,7 @@ export const PRE_PR_REASON_LABELS = {
 } as const satisfies Record<PrePrFailureReason | PrePrSkipReason, string>;
 
 /**
- * PR 前のレビューの、理由ごとの件数の行の名前を作る。`afkctl metrics` が使う。
+ * PR 前のレビューの、理由ごとの件数の行の名前を作る。`afktory metrics` が使う。
  *
  * @param outcome 理由の種類。終えられなかった(`failed`)か、見送った(`skipped`)。
  * @param reason 理由。
@@ -307,7 +307,7 @@ export function prePrReasonRowLabel(
 }
 
 /**
- * PR 前のレビューの数字の名前。`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ * PR 前のレビューの数字の名前。`afktory metrics` と画面の「統計」が、同じ名前で呼ぶ。
  *
  * どの名前も、その行だけで意味が通るよう、「PR 前のレビュー」を含める。割合の名前に「割合」は付けない。値の形が、割合だと言うため。
  * 数字の意味と数え方は `docs/reference/metrics.md` の「PR 前のレビュー」にある。
@@ -345,7 +345,7 @@ export function prePrReviewFindingLabel(
 }
 
 /**
- * モデルごとの呼び出しの言葉。`afkctl metrics` の表が使う。画面の「費用」のタブは、名前のない行だけを、同じ名前で呼ぶ。
+ * モデルごとの呼び出しの言葉。`afktory metrics` の表が使う。画面の「費用」のタブは、名前のない行だけを、同じ名前で呼ぶ。
  *
  * 数字の意味と数え方は `docs/reference/metrics.md` の「モデルごとの呼び出し」にある。
  */
@@ -366,7 +366,7 @@ export const MODEL_CALL_TEXT = {
 } as const;
 
 /**
- * 記録が届いた起動の数の文を作る。`afkctl metrics` は表の下にいつも出し、画面は届いた数が少ないときだけ出す。
+ * 記録が届いた起動の数の文を作る。`afktory metrics` は表の下にいつも出し、画面は届いた数が少ないときだけ出す。
  * 記録は欠けることがあるので、数字が、期間のすべての起動のものではないと言う。
  *
  * @param launches 期間の中に始めた起動の数。
@@ -394,7 +394,7 @@ export function modelCallEmptyText(launches: number): string {
 
 /**
  * 行の上限を超えて、1つにまとめた行の名前を作る。
- * `afkctl metrics` はモデルと effort の組を、画面の「費用」のタブはモデルを、同じ書き方で呼ぶ。
+ * `afktory metrics` はモデルと effort の組を、画面の「費用」のタブはモデルを、同じ書き方で呼ぶ。
  *
  * @param groups まとめた数。
  * @returns 行の名前。
@@ -407,7 +407,7 @@ export function modelCallOthersLabel(groups: number): string {
 type AspectRowKey = keyof Metrics["byAspect"]["audits"]["findings"];
 
 /**
- * 観点ごとの数字の行。`afkctl metrics` が、この順に並べる。
+ * 観点ごとの数字の行。`afktory metrics` が、この順に並べる。
  *
  * 順は、サーバーの `AUDIT_ASPECT_KEYS`(`src/server/domain/metrics-aspects.ts`)と同じである。テストが突き合わせる。
  * 観点の ID は、レビューの頼みと監査の指摘に書かせる値なので、名前と一緒に出す。
@@ -425,7 +425,7 @@ export const ASPECT_ROWS = [
   { key: "unrecorded", label: "記録なし" },
 ] as const satisfies readonly { key: AspectRowKey; label: string }[];
 
-/** 観点ごとの数字の節の、見出しと説明。`afkctl metrics` だけが出す。 */
+/** 観点ごとの数字の節の、見出しと説明。`afktory metrics` だけが出す。 */
 export const ASPECT_TEXT = {
   title: "観点",
   /** 表の列の読み方。「PR 前」と「PR 後」は、指摘の数ではない。 */
@@ -433,7 +433,7 @@ export const ASPECT_TEXT = {
 } as const;
 
 /**
- * 監査の指摘を、レビューにその観点を見させたかで分けた表の、見出しと説明。`afkctl metrics` だけが出す。
+ * 監査の指摘を、レビューにその観点を見させたかで分けた表の、見出しと説明。`afktory metrics` だけが出す。
  *
  * 列の名前は、3桁の数でも80桁に収まるように縮めてある。意味は、docs/reference/metrics.md の「観点ごとの数字」にある。
  */
@@ -510,7 +510,7 @@ export type FailureCountDef = {
 };
 
 /**
- * 失敗の3つの件数。`afkctl metrics` と画面の「失敗」のタブが、同じ名前で、同じ数字を、この順に並べる。
+ * 失敗の3つの件数。`afktory metrics` と画面の「失敗」のタブが、同じ名前で、同じ数字を、この順に並べる。
  *
  * 作業の失敗か停止は、止まった割合の分子である。実行の記録から数えるので、いつの期間でも揃っている。
  */
@@ -536,7 +536,7 @@ export const FAILURE_COUNTS = {
   },
 } as const satisfies { readonly [Id in FailureCountId]: FailureCountDef };
 
-/** 失敗の節の言葉。`afkctl metrics` と画面の「失敗」のタブが、同じ言葉を使う。 */
+/** 失敗の節の言葉。`afktory metrics` と画面の「失敗」のタブが、同じ言葉を使う。 */
 export const FAILURE_TEXT = {
   /** 節とタブの名前。 */
   title: "失敗",
@@ -597,7 +597,7 @@ function recordingStart(
 /**
  * いつからの記録かの文を作る(`12月25日からの記録`)。日付は日本時間で書く。
  *
- * `afkctl metrics` が、件数に添える。画面の大きな数字には、添えない(`docs/ui/stats.md` の「失敗のタブ」)。
+ * `afktory metrics` が、件数に添える。画面の大きな数字には、添えない(`docs/ui/stats.md` の「失敗のタブ」)。
  *
  * @param recorded 記録の揃い方を添えた件数。
  * @param now 今の時刻。日付に年を書くかを決める。

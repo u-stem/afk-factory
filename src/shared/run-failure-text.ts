@@ -51,7 +51,7 @@ export const NO_COMMITS_DETAIL = "the agent made no commits";
  * サーバーの `src/server/application/run-work-item-verify.ts` が詳細に残す形と、同じでなければならない。
  * `runChecks` は、改行のない `check <名前> failed:` だけを書き、`problemText` が、改行と出力をつなぐ。
  * この行は、そのつなぎ方に頼っている。
- * 画面の箱(`failureOutput`)と `afkctl show` は、名前を別の行に出すので、詳細の先頭のこの行を省く。
+ * 画面の箱(`failureOutput`)と `afktory show` は、名前を別の行に出すので、詳細の先頭のこの行を省く。
  *
  * @param name 通らなかった検証の名前。
  * @returns 末尾の改行までを含む見出しの行。
@@ -90,7 +90,7 @@ export const DECISION_PAUSE_TEXTS = {
   design_review: GATE_DOCUMENT_TEXTS.design.waitingText,
 } as const;
 
-/** CI のファイルの変更で止めたタスクを、`afkctl` が言う文と、承認の仕方。承認は、画面の「承認して進める」だけが書く。 */
+/** CI のファイルの変更で止めたタスクを、CLI が言う文と、承認の仕方。承認は、画面の「承認して進める」だけが書く。 */
 export const PUSH_WAITING_TEXT = "ワークフローの変更の確認を待っています";
 export const PUSH_APPROVAL_HINT = "承認は、画面の「承認して進める」で行います";
 
@@ -103,7 +103,7 @@ export const APPROVED_TEXT = "承認しました。";
  * 承認は、「再開」を押した時刻を書く(承認と同じトランザクション)が、人が再開を押すのではない。
  * 実行の枠が空けば、ファクトリーが自分で続きを始める。
  * ファクトリー全体の理由で始まらない間は、この文ではなく、その理由を言う(`continuationWaitText`)。
- * 一覧の行、詳細の帯、`afkctl` が、同じ文を使う(`pauseText`)。
+ * 一覧の行、詳細の帯、CLI が、同じ文を使う(`pauseText`)。
  */
 export const APPROVED_WAITING_TEXT = `${APPROVED_TEXT}実行の枠が空いたら続きを進めます`;
 

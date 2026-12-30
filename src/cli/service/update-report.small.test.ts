@@ -8,7 +8,7 @@ import {
   type UpdateReport,
 } from "@/cli/service/update-report";
 import { UPDATE_BLOCKERS as SERVER_BLOCKERS } from "@/server/domain/update-status";
-import { parseUpdateReport } from "@/server/infrastructure/afkctl/afkctl-updater";
+import { parseUpdateReport } from "@/server/infrastructure/cli/cli-updater";
 
 // サーバーは CLI を import できないので、報告の形はサーバー側にも書いてある。
 // CLI が出す報告を、サーバーの読み方に通して、食い違いを見つける。

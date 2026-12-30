@@ -21,7 +21,7 @@ export const addWorkItemBody = z.object({
 });
 
 // 開始日時。ISO 8601 の日時で、`Z` か、UTC からのずれ(`+09:00`)が要る。どの時間帯の時刻かを、サーバーが推し量らないため。
-// 文字列のまま持つ。送る側(`afkctl` の型)が、送る値と同じ文字列の型で読めるようにするため。日時にするのは `withStartAfter` である。
+// 文字列のまま持つ。送る側(CLI の型)が、送る値と同じ文字列の型で読めるようにするため。日時にするのは `withStartAfter` である。
 // 過ぎていないかと、先すぎないかは domain が見る。
 export const startAfterText = z.iso.datetime({ offset: true });
 

@@ -13,6 +13,7 @@ import {
   type CompleteNoChangeConflict,
 } from "@/shared/action-conflict-text";
 import type { WorkItemStatus } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -66,9 +67,9 @@ function conflictHint(
 ): string {
   switch (reason) {
     case "input_request_changed":
-      return `何も変えていません。afkctl show ${number} で今の入力待ちの内容を読んでください。`;
+      return `何も変えていません。${COMMAND_NAME} show ${number} で今の入力待ちの内容を読んでください。`;
     case "work_changed":
-      return `何も変えていません。続けるときは afkctl continue ${number}、破棄するときは afkctl cancel ${number} を実行してください。`;
+      return `何も変えていません。続けるときは ${COMMAND_NAME} continue ${number}、破棄するときは ${COMMAND_NAME} cancel ${number} を実行してください。`;
     case "not_completable":
       return `今の状態: ${STATUS_LABELS[status]}`;
   }
@@ -88,11 +89,11 @@ export const completeNoChangeCommand: CommandSpec = {
   },
   examples: [
     [
-      "afkctl complete-no-change 16",
+      `${COMMAND_NAME} complete-no-change 16`,
       "エージェントがすでに解消済みと結論して止まったタスクを完了にする",
     ],
     [
-      "afkctl complete-no-change 16 --keep-issue",
+      `${COMMAND_NAME} complete-no-change 16 --keep-issue`,
       "元の Issue は開いたままにする",
     ],
   ],

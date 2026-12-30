@@ -6,6 +6,7 @@ import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
 import { renderRepeatedFailures } from "@/cli/render/repeated-failures";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const claudeCodeVersion = stringOption(args, "claude-code-version");
@@ -54,13 +55,13 @@ export const failuresCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl failures", "同じ失敗が繰り返していないかを見る"],
+    [`${COMMAND_NAME} failures`, "同じ失敗が繰り返していないかを見る"],
     [
-      "afkctl failures --since 2026-12-01 --until 2026-12-06",
-      "期間を決めて見る。タスクの ID は afkctl show に渡せる",
+      `${COMMAND_NAME} failures --since 2026-12-01 --until 2026-12-06`,
+      `期間を決めて見る。タスクの ID は ${COMMAND_NAME} show に渡せる`,
     ],
     [
-      "afkctl failures --claude-code-version 2.1.348",
+      `${COMMAND_NAME} failures --claude-code-version 2.1.348`,
       "そのバージョンを使った失敗だけを数え、バージョンが変わった後に増えたかを見る",
     ],
   ],

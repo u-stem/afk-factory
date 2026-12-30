@@ -95,7 +95,7 @@ const LABELS = {
 } as const satisfies Record<ReviewFlagKind, string>;
 
 /**
- * 種類の、人に見せる短い名前を返す。画面と `afkctl` の1行と、監査の頼みが使う。
+ * 種類の、人に見せる短い名前を返す。画面と CLI の1行と、監査の頼みが使う。
  *
  * @param kind 注意が必要な変更の種類。
  * @returns 名詞の短い名前。

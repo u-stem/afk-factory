@@ -23,7 +23,7 @@ async function run(
   return { ...result, fake };
 }
 
-describe("afkctl service", () => {
+describe("afktory service", () => {
   test("asks for the operation when there is none", async () => {
     const result = await run([]);
 
@@ -72,7 +72,7 @@ describe("afkctl service", () => {
   test("shows help for the command", async () => {
     const result = await run(["--help"]);
 
-    expect(result.stdout).toContain("afkctl service");
+    expect(result.stdout).toContain("afktory service");
   });
 
   test("does not call the server", async () => {
@@ -93,7 +93,7 @@ describe("afkctl service", () => {
   });
 });
 
-describe("afkctl service on an unsupported platform", () => {
+describe("afktory service on an unsupported platform", () => {
   test.each([
     "install",
     "uninstall",
@@ -106,7 +106,7 @@ describe("afkctl service on an unsupported platform", () => {
     const result = await run([operation], { supported: false });
 
     expect(result.stderr).toBe(
-      "afkctl: サービスのコマンドは、今のところ macOS だけに対応しています。\n",
+      "afktory: サービスのコマンドは、今のところ macOS だけに対応しています。\n",
     );
   });
 
@@ -117,7 +117,7 @@ describe("afkctl service on an unsupported platform", () => {
   });
 });
 
-describe("afkctl service install", () => {
+describe("afktory service install", () => {
   test("installs and starts the service", async () => {
     const result = await run(["install"]);
 
@@ -179,7 +179,7 @@ describe("afkctl service install", () => {
   });
 });
 
-describe("afkctl service status", () => {
+describe("afktory service status", () => {
   test("exits with 0 when the service runs", async () => {
     const text = await installedText();
     const result = await run(["status"], {
@@ -252,7 +252,7 @@ describe("afkctl service status", () => {
   test("exits with 1 and points at install when nothing is installed", async () => {
     const result = await run(["status"]);
 
-    expect(result.stderr).toContain("afkctl service install");
+    expect(result.stderr).toContain("afktory service install");
   });
 
   test("exits with 1 when nothing is installed", async () => {
@@ -296,7 +296,7 @@ describe("afkctl service status", () => {
   });
 });
 
-describe("afkctl service stop, start, restart and uninstall", () => {
+describe("afktory service stop, start, restart and uninstall", () => {
   test("stops the service", async () => {
     const text = await installedText();
     const result = await run(["stop"], {
@@ -373,7 +373,7 @@ describe("afkctl service stop, start, restart and uninstall", () => {
   });
 });
 
-describe("afkctl service logs", () => {
+describe("afktory service logs", () => {
   test("prints the last 100 lines by default", async () => {
     const lines = Array.from({ length: 150 }, (_, index) => `line ${index}`);
     const result = await run(["logs"], {
@@ -461,7 +461,7 @@ async function runInTerminal(
 
 const RUNNING = { loaded: true, running: true } as const;
 
-describe("afkctl service in a terminal", () => {
+describe("afktory service in a terminal", () => {
   test("leaves a quiet line for each wait and a line for the result", async () => {
     const result = await runInTerminal(["restart"], {
       texts: { [UNIT]: await installedText() },
@@ -486,7 +486,7 @@ describe("afkctl service in a terminal", () => {
     });
 
     expect(result.stdout).toContain(
-      "  ✗ サーバーは、時間内に答えませんでした\n  ! サービスを読み込みましたが、サーバーは、まだ答えていません。\n    afkctl service logs で起動の状況を確認してください。\n",
+      "  ✗ サーバーは、時間内に答えませんでした\n  ! サービスを読み込みましたが、サーバーは、まだ答えていません。\n    afktory service logs で起動の状況を確認してください。\n",
     );
   });
 
@@ -542,7 +542,7 @@ describe("afkctl service in a terminal", () => {
     });
 
     expect(result.stdout.split("\n")[1]).toBe(
-      "  ! 起動に失敗し続けているかもしれません。afkctl service logs で理由を確認してく",
+      "  ! 起動に失敗し続けているかもしれません。afktory service logs で理由を確認して",
     );
   });
 

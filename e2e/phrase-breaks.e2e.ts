@@ -14,7 +14,7 @@ import { expect, test } from "./fixtures";
 
 // 切れ目の後に空白が来る文。空白の前に `<wbr>` を置くと、どれも落ちた。
 const TEXTS = [
-  "古いサーバーの応答に `startAfter` がないと、`afkctl` が `RangeError` で終わる",
+  "古いサーバーの応答に `startAfter` がないと、CLI が `RangeError` で終わる",
   "`GH_TOKEN` か `GITHUB_TOKEN` があれば、そのトークンだけを使う",
   "指摘を直した後の最初の再レビューでは、NITS と IMO だけでも1回は自動で修正に渡す",
 ];

@@ -16,7 +16,7 @@ let server: ReturnType<typeof Bun.serve>;
 let headers: (string | null)[];
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "afkctl-connections-"));
+  home = mkdtempSync(join(tmpdir(), "afktory-connections-"));
   headers = [];
   server = Bun.serve({
     hostname: "127.0.0.1",
@@ -83,7 +83,7 @@ function connect() {
 
 type Connections = ReturnType<typeof createConnections>;
 
-// `afkctl update`、`service stop`、`service restart` は、この3つでサーバーに触れる。
+// `afktory update`、`service stop`、`service restart` は、この3つでサーバーに触れる。
 const SERVICE_CALLS = [
   ["probe", ({ service }: Connections) => service.probeServer(port())],
   ["hold", ({ service }: Connections) => service.holdServer(port(), 30)],

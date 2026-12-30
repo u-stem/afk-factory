@@ -5,6 +5,7 @@ import type {
   workItemDetail,
 } from "@/server/presentation/mcp-results";
 import type { IssueLeftover, Run, WorkItemDetail } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 // 端末でない出力(エージェントが読みうる)から外す文を決める。
 // 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文と、PR に入れなかった部分の文である(docs/reference/safety.md の「PR のレビューについて」)。
@@ -31,8 +32,8 @@ type McpDesign = NonNullable<McpRun["design"]>;
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
 
 const SAFETY =
-  "docs/reference/safety.md, section about letting an agent use afkctl";
-const SHOWN_BY_DESIGN = `Text of the agent or the repository, which afkctl show returns on purpose (${SAFETY}).`;
+  "docs/reference/safety.md, section about letting an agent use the CLI";
+const SHOWN_BY_DESIGN = `Text of the agent or the repository, which ${COMMAND_NAME} show returns on purpose (${SAFETY}).`;
 const FACTORY =
   "Made by the factory: a state word, a number, a time or a link.";
 

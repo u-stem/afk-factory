@@ -6,7 +6,7 @@
   - 不具合は、プロダクトのコードの問題で、使う人が困っているものである
   - 残す不具合と扱いは、[pipeline.md](../factory/pipeline.md) の「監査が見つけた不具合」にある
   - 提案の意味と数え方は、[docs/reference/audit.md](../reference/audit.md) の「提案を読む」にある
-  - 重さと、修正後の回数は、画面と `afkctl audits` が、同じ語で呼ぶ
+  - 重さと、修正後の回数は、画面と `afktory audits` が、同じ語で呼ぶ
     - 語は、`src/shared/audit-proposal-text.ts` に1つだけ持つ
 - 2つ以上の画面にまたがる決まりは [principles.md](./principles.md) にある
 

@@ -3,6 +3,7 @@ import { type Context, println } from "@/cli/context";
 import { withMark } from "@/cli/lib/style";
 import { padEnd } from "@/cli/lib/text";
 import { parseServerVersion } from "@/cli/server-version";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { shortCommit } from "@/shared/version-text";
 
 // 端末で、版の桁をそろえる。見出しの幅は、「サーバー」の8桁で、見出しと版の間は空白2つである。
@@ -38,10 +39,10 @@ function adviseMismatch(context: Context): void {
   const { errStyle: style, io } = context;
   const lead = style.marked ? "  " : "";
   io.err(
-    `${withMark(style, "attention", style.dim("afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。"))}\n`,
+    `${withMark(style, "attention", style.dim("CLI とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。"))}\n`,
   );
   io.err(
-    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）")}\n`,
+    `${lead}${style.dim("そろえるには: ")}${style.cyan(`${COMMAND_NAME} update`)}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）")}\n`,
   );
 }
 
@@ -54,12 +55,13 @@ async function run(_args: unknown, context: Context): Promise<void> {
       local.tag,
       local.commit === undefined ? undefined : shortCommit(local.commit),
     ) ?? local.version;
-  // 見出しの幅は、決まっている。`afkctl` の行は、サーバーを待たずに、先に書く。
+  // 見出しの幅は、決まっている。CLI の行は、サーバーを待たずに、先に書く。
   const row = (label: string, value: string) =>
     context.style.marked
       ? `${context.style.dim(padEnd(label, LABEL_WIDTH))}${GAP}${value}`
       : `${label} ${value}`;
-  println(context, row("afkctl", own));
+  // 1行だけを出す `--version` では、ほかの道具と同じく、コマンドの名前を見出しにする。2行のときは、サーバーと区別する。
+  println(context, row(context.mayCallServer ? "CLI" : COMMAND_NAME, own));
   const server = await readServerVersion(context);
   const line =
     server === undefined
@@ -85,7 +87,7 @@ async function run(_args: unknown, context: Context): Promise<void> {
 export const versionCommand: CommandSpec = {
   name: "version",
   group: "その他",
-  summary: "afkctl とサーバーのバージョンとコミットを表示する",
+  summary: "CLI とサーバーのバージョンとコミットを表示する",
   offline: true,
   timeouts: {
     read: SERVER_TIMEOUT_MS,
@@ -96,12 +98,12 @@ export const versionCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl version",
-      "バージョンを表示する。サーバーに接続できなければ afkctl の分だけ表示する",
+      `${COMMAND_NAME} version`,
+      "バージョンを表示する。サーバーに接続できなければ CLI の分だけ表示する",
     ],
     [
-      "afkctl --version",
-      "afkctl のバージョンだけを表示する。サーバーは呼ばない。-V でも同じ",
+      `${COMMAND_NAME} --version`,
+      "CLI のバージョンだけを表示する。サーバーは呼ばない。-V でも同じ",
     ],
   ],
   run,

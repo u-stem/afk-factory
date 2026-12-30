@@ -186,7 +186,7 @@ describe("installService on a fresh machine", () => {
     const run = install();
     await run.result;
 
-    expect(run.notes.join("\n")).toContain("afkctl service install");
+    expect(run.notes.join("\n")).toContain("afktory service install");
   });
 
   test("never writes a token, and says it did not", async () => {
@@ -817,7 +817,7 @@ describe("startService", () => {
     const run = start();
     const error = await failureOf(run.result);
 
-    expect(error.hint).toContain("afkctl service install");
+    expect(error.hint).toContain("afktory service install");
   });
 
   test("enables and bootstraps a service that is not loaded", async () => {
@@ -901,7 +901,7 @@ describe("startService", () => {
     await run.result;
 
     expect(run.out.at(-1)).toBe(
-      "起動しました。動き始めたかは、afkctl service status で確認してください。",
+      "起動しました。動き始めたかは、afktory service status で確認してください。",
     );
   });
 });
@@ -931,7 +931,7 @@ describe("a launchd that does not answer after the start", () => {
     await run.result;
 
     expect(run.out.at(-1)).toBe(
-      "起動しました。状態は afkctl service status で確認してください。",
+      "起動しました。状態は afktory service status で確認してください。",
     );
   });
 });

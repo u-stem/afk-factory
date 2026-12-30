@@ -5,10 +5,10 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
+import { createCliUpdater } from "@/server/infrastructure/cli/cli-updater";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
-// 本物のプロセスで、偽の afkctl(シェルのスクリプト)を動かす。本物の afkctl、git、gh、launchd には触れない。
+// 本物のプロセスで、偽の CLI(シェルのスクリプト)を動かす。本物の CLI、git、gh、launchd には触れない。
 
 const folders: string[] = [];
 
@@ -29,17 +29,17 @@ const AVAILABLE = JSON.stringify({
   blocker: "dirty",
 });
 
-// 偽の afkctl を、使い捨てのフォルダに置く。`body` は、`/bin/sh` で実行するスクリプトの本文。
+// 偽の CLI を、使い捨てのフォルダに置く。`body` は、`/bin/sh` で実行するスクリプトの本文。
 async function fake(body: string) {
-  const folder = await mkdtemp(join(tmpdir(), "afkctl-updater-"));
+  const folder = await mkdtemp(join(tmpdir(), "cli-updater-"));
   folders.push(folder);
-  const afkctl = join(folder, "afkctl");
-  placeFakeCommand(afkctl, body);
-  return { folder, afkctl };
+  const cli = join(folder, "afktory");
+  placeFakeCommand(cli, body);
+  return { folder, cli };
 }
 
 function updaterOf(
-  afkctl: string,
+  cli: string,
   folder: string,
   options: {
     timeoutMs?: number;
@@ -49,11 +49,11 @@ function updaterOf(
   const logs: string[] = [];
   const registry = options.registry ?? createProcessRegistry();
   const failures: string[] = [];
-  const updater = createAfkctlUpdater({
+  const updater = createCliUpdater({
     onFailure: (kind) => {
       failures.push(kind);
     },
-    afkctl,
+    cli,
     cwd: folder,
     env: { PATH: process.env["PATH"] ?? "", MARKER: "seen" },
     pid: 4321,
@@ -92,10 +92,10 @@ async function untilGone(pid: number): Promise<boolean> {
   return false;
 }
 
-describe("createAfkctlUpdater", () => {
-  test("reads what the afkctl reports", async () => {
-    const { afkctl, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'`);
-    const { updater } = updaterOf(afkctl, folder);
+describe("createCliUpdater", () => {
+  test("reads what the CLI reports", async () => {
+    const { cli, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'`);
+    const { updater } = updaterOf(cli, folder);
 
     expect(await updater.check()).toEqual({
       kind: "available",
@@ -104,22 +104,22 @@ describe("createAfkctlUpdater", () => {
     });
   });
 
-  test("gives the afkctl the arguments of the check and the pid of the server", async () => {
-    const { afkctl, folder } = await fake(
+  test("gives the CLI the arguments of the check and the pid of the server", async () => {
+    const { cli, folder } = await fake(
       `printf '%s' "$*" > "$(dirname "$0")/args"; printf '%s\\n' '${AVAILABLE}'`,
     );
-    await updaterOf(afkctl, folder).updater.check();
+    await updaterOf(cli, folder).updater.check();
 
     expect(await readFile(join(folder, "args"), "utf8")).toBe(
       "update --check --json --server-pid 4321",
     );
   });
 
-  test("runs the afkctl in the folder that is given, with the environment that is given", async () => {
-    const { afkctl, folder } = await fake(
+  test("runs the CLI in the folder that is given, with the environment that is given", async () => {
+    const { cli, folder } = await fake(
       `printf '%s %s' "$(pwd -P)" "$MARKER" > "$(dirname "$0")/where"; printf '%s\\n' '${AVAILABLE}'`,
     );
-    await updaterOf(afkctl, folder).updater.check();
+    await updaterOf(cli, folder).updater.check();
 
     expect(await readFile(join(folder, "where"), "utf8")).toBe(
       `${await realpath(folder)} seen`,
@@ -127,10 +127,10 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("gives up on an exit code that is not 0, and says why", async () => {
-    const { afkctl, folder } = await fake(
+    const { cli, folder } = await fake(
       `echo 'gh is not logged in' >&2; exit 1`,
     );
-    const { updater, logs } = updaterOf(afkctl, folder);
+    const { updater, logs } = updaterOf(cli, folder);
 
     expect([await updater.check(), logs]).toEqual([
       undefined,
@@ -139,16 +139,14 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("does not read a half report from a check that failed", async () => {
-    const { afkctl, folder } = await fake(
-      `printf '%s\\n' '${AVAILABLE}'; exit 1`,
-    );
+    const { cli, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'; exit 1`);
 
-    expect(await updaterOf(afkctl, folder).updater.check()).toBeUndefined();
+    expect(await updaterOf(cli, folder).updater.check()).toBeUndefined();
   });
 
   test("gives up on a report that cannot be read", async () => {
-    const { afkctl, folder } = await fake(`echo 'not json'`);
-    const { updater, logs } = updaterOf(afkctl, folder);
+    const { cli, folder } = await fake(`echo 'not json'`);
+    const { updater, logs } = updaterOf(cli, folder);
 
     expect([await updater.check(), logs]).toEqual([
       undefined,
@@ -157,12 +155,12 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("gives up on an output that is too large", async () => {
-    const { afkctl, folder } = await fake(`yes 'x' | head -c 100000`);
+    const { cli, folder } = await fake(`yes 'x' | head -c 100000`);
 
-    expect(await updaterOf(afkctl, folder).updater.check()).toBeUndefined();
+    expect(await updaterOf(cli, folder).updater.check()).toBeUndefined();
   });
 
-  test("gives up when the afkctl does not exist", async () => {
+  test("gives up when the CLI does not exist", async () => {
     const { folder } = await fake("true");
     const { updater, logs } = updaterOf(join(folder, "missing"), folder);
 
@@ -172,25 +170,25 @@ describe("createAfkctlUpdater", () => {
     ]);
   });
 
-  test("stops the afkctl and its child at the time limit", async () => {
-    const { afkctl, folder } = await fake(
+  test("stops the CLI and its child at the time limit", async () => {
+    const { cli, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
     // 時間切れは、起動から数える。短すぎると、負荷の下で、スクリプトが孫の pid を書く前に止められ、
     // pid を待つ間(最長5秒)に、直に流す `bun test` の既定の上限(5秒)を超える。起動に余裕を持たせる。
-    const { updater } = updaterOf(afkctl, folder, { timeoutMs: 2000 });
+    const { updater } = updaterOf(cli, folder, { timeoutMs: 2000 });
     const result = await updater.check();
     const child = await readPid(join(folder, "child"));
 
     expect([result, await untilGone(child)]).toEqual([undefined, true]);
   });
 
-  test("stops the afkctl and its child when the registry stops everything", async () => {
-    const { afkctl, folder } = await fake(
+  test("stops the CLI and its child when the registry stops everything", async () => {
+    const { cli, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
     // 時間切れでも同じ結果になる。登録で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
-    const { updater, registry } = updaterOf(afkctl, folder, {
+    const { updater, registry } = updaterOf(cli, folder, {
       timeoutMs: 60_000,
     });
     const checking = updater.check();
@@ -200,11 +198,11 @@ describe("createAfkctlUpdater", () => {
     expect([await checking, await untilGone(child)]).toEqual([undefined, true]);
   });
 
-  test("does not count the afkctl as a working child while it runs", async () => {
-    const { afkctl, folder } = await fake(
+  test("does not count the CLI as a working child while it runs", async () => {
+    const { cli, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
-    const { updater, registry } = updaterOf(afkctl, folder);
+    const { updater, registry } = updaterOf(cli, folder);
     const checking = updater.check();
     await readPid(join(folder, "child"));
     const active = registry.activeCount();
@@ -215,8 +213,8 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("records the same failure once, however often the check fails", async () => {
-    const { afkctl, folder } = await fake(`echo 'no network' >&2; exit 1`);
-    const { updater, logs } = updaterOf(afkctl, folder);
+    const { cli, folder } = await fake(`echo 'no network' >&2; exit 1`);
+    const { updater, logs } = updaterOf(cli, folder);
     await updater.check();
     await updater.check();
     await updater.check();
@@ -225,8 +223,8 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("tells the kind of every failure, however often the check fails", async () => {
-    const { afkctl, folder } = await fake(`echo 'no network' >&2; exit 1`);
-    const { updater, failures } = updaterOf(afkctl, folder);
+    const { cli, folder } = await fake(`echo 'no network' >&2; exit 1`);
+    const { updater, failures } = updaterOf(cli, folder);
     await updater.check();
     await updater.check();
 
@@ -234,8 +232,8 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("tells a report that cannot be read from a check that did not run", async () => {
-    const { afkctl, folder } = await fake(`echo 'not json'`);
-    const unreadable = updaterOf(afkctl, folder);
+    const { cli, folder } = await fake(`echo 'not json'`);
+    const unreadable = updaterOf(cli, folder);
     const missing = updaterOf(join(folder, "missing"), folder);
     await unreadable.updater.check();
     await missing.updater.check();
@@ -247,18 +245,18 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("tells no failure of a check that worked", async () => {
-    const { afkctl, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'`);
-    const { updater, failures } = updaterOf(afkctl, folder);
+    const { cli, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'`);
+    const { updater, failures } = updaterOf(cli, folder);
     await updater.check();
 
     expect(failures).toEqual([]);
   });
 
   test("records a failure again when the reason changes", async () => {
-    const { afkctl, folder } = await fake(
+    const { cli, folder } = await fake(
       `if [ -f "${"$"}(dirname "${"$"}0")/second" ]; then echo 'bad login' >&2; else touch "${"$"}(dirname "${"$"}0")/second"; echo 'no network' >&2; fi; exit 1`,
     );
-    const { updater, logs } = updaterOf(afkctl, folder);
+    const { updater, logs } = updaterOf(cli, folder);
     await updater.check();
     await updater.check();
 
@@ -269,10 +267,10 @@ describe("createAfkctlUpdater", () => {
   });
 
   test("records once that the check works again, and then records a new failure", async () => {
-    const { afkctl, folder } = await fake(
+    const { cli, folder } = await fake(
       `n=$(cat "$(dirname "$0")/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$(dirname "$0")/n"; case $n in 1|2) printf '%s\\n' '${AVAILABLE}';; *) echo 'down' >&2; exit 1;; esac`,
     );
-    const { updater, logs } = updaterOf(afkctl, folder);
+    const { updater, logs } = updaterOf(cli, folder);
     for (let round = 0; round < 5; round += 1) await updater.check();
 
     expect(logs).toEqual([

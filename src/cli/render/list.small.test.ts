@@ -623,7 +623,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), toSafe(STORE))).toBe(
-      "終わったタスク2件（afkctl list --done）",
+      "終わったタスク2件（afktory list --done）",
     );
   });
 
@@ -667,7 +667,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), undefined)).toBe(
-      "終わったタスク7件（afkctl list --done）",
+      "終わったタスク7件（afktory list --done）",
     );
   });
 

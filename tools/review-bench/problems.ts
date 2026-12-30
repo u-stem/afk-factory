@@ -118,7 +118,7 @@ export const PROBLEMS: readonly Problem[] = [
     head: "20bfa455c6b50b9a432f7aa5a7df79eb85f9dd02",
     title: "サービスを新しい版に上げるコマンドを足す",
     description:
-      "afkctl update で、サービスを止め、最新のリリースに切り替えて、起こし直す。失敗したら、できるときは元の版に戻し、戻せないときは、今の状態と、手で行う手順を伝える。",
+      "afktory update で、サービスを止め、最新のリリースに切り替えて、起こし直す。失敗したら、できるときは元の版に戻し、戻せないときは、今の状態と、手で行う手順を伝える。",
     everyday: false,
     defects: [
       {
@@ -213,9 +213,9 @@ export const PROBLEMS: readonly Problem[] = [
     pr: 515,
     base: "7e7f3ca61216290ed158c4faf8a59b8f93ee495d",
     head: "0af74f7c62f8c17f8b0b325eaac36eb77ff741b4",
-    title: "確かめられる PR ができたら、afkctl wait が返るようにする",
+    title: "確かめられる PR ができたら、afktory wait が返るようにする",
     description:
-      "確認待ちの PR の CI とレビューが終わり、人が確かめられるようになったら、afkctl wait が返るようにする。サーバーは、確かめられる PR の一覧を、ファクトリーの状態に載せる。",
+      "確認待ちの PR の CI とレビューが終わり、人が確かめられるようになったら、afktory wait が返るようにする。サーバーは、確かめられる PR の一覧を、ファクトリーの状態に載せる。",
     everyday: true,
     defects: [
       {
@@ -238,9 +238,9 @@ export const PROBLEMS: readonly Problem[] = [
     pr: 515,
     base: "7e7f3ca61216290ed158c4faf8a59b8f93ee495d",
     head: "2a1836fd54a229a70d897a3d78c926aa36278a3a",
-    title: "確かめられる PR ができたら、afkctl wait が返るようにする",
+    title: "確かめられる PR ができたら、afktory wait が返るようにする",
     description:
-      "確認待ちの PR の CI とレビューが終わり、人が確かめられるようになったら、afkctl wait が返るようにする。サーバーは、確かめられる PR の一覧を、ファクトリーの状態に載せる。",
+      "確認待ちの PR の CI とレビューが終わり、人が確かめられるようになったら、afktory wait が返るようにする。サーバーは、確かめられる PR の一覧を、ファクトリーの状態に載せる。",
     everyday: false,
     defects: [
       {
@@ -319,7 +319,7 @@ export const PROBLEMS: readonly Problem[] = [
     head: "61c1e5e3587f84b6afa2b59571bbac015939115d",
     title: "設計の分ける案を、画面と CLI に出す",
     description:
-      "設計の段が書いた、タスクを分ける案を、詳細の画面と afkctl show に出す。端末の外の afkctl show では、エージェントが書いた文を出さず、分ける案は番号だけを出す。",
+      "設計の段が書いた、タスクを分ける案を、詳細の画面と afktory show に出す。端末の外の afktory show では、エージェントが書いた文を出さず、分ける案は番号だけを出す。",
     everyday: false,
     defects: [
       {
@@ -337,13 +337,13 @@ export const PROBLEMS: readonly Problem[] = [
     head: "62692214678064b4dbd6a7f20e88fb2b365e205e",
     title: "タスクに開始日時を付け、それまで着手しない",
     description:
-      "タスクに開始日時を付けられるようにする。その時刻になるまで、自動では着手しない。一覧、詳細、afkctl に、いつから始まるかを出す。",
+      "タスクに開始日時を付けられるようにする。その時刻になるまで、自動では着手しない。一覧、詳細、CLI に、いつから始まるかを出す。",
     everyday: false,
     defects: [
       {
         id: "600-old-server",
         file: "src/shared/start-after-text.ts",
-        what: "startAfter が null かだけを確かめる。古いサーバーの応答には欄がなく undefined なので、無効な日時を書式にかけ、afkctl が RangeError で終わる。",
+        what: "startAfter が null かだけを確かめる。古いサーバーの応答には欄がなく undefined なので、無効な日時を書式にかけ、CLI が RangeError で終わる。",
         foundWhen:
           "startAfter のない(undefined の)応答、つまり古いサーバーとの組み合わせで、例外になるか、誤った日時になることを指摘している。",
       },
@@ -444,9 +444,9 @@ export const PROBLEMS: readonly Problem[] = [
     pr: 667,
     base: "20651bba54a89b9f52e03f3f19622ea41a8c542b",
     head: "73ff1080f74a68a8a8f6032d9c10ed17cb9460cc",
-    title: "PR を確かめられるようになるまで、afkctl wait で待てるようにする",
+    title: "PR を確かめられるようになるまで、afktory wait で待てるようにする",
     description:
-      "afkctl wait に --for checkable を足す。タスクの PR を人が確かめられるようになったら返る。待っても進まず、人が動かす必要がある状態になったら、理由を伝えて、別の終了コードで終わる。",
+      "afktory wait に --for checkable を足す。タスクの PR を人が確かめられるようになったら返る。待っても進まず、人が動かす必要がある状態になったら、理由を伝えて、別の終了コードで終わる。",
     everyday: true,
     defects: [
       {

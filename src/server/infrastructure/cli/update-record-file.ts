@@ -8,7 +8,7 @@ import {
   type UpdateRecord,
 } from "@/server/domain/update-run";
 
-/** `afkctl` が書くファイルの大きさの上限(バイト)。小さな JSON なので、これを超えるファイルは読まない。 */
+/** CLI が書くファイルの大きさの上限(バイト)。小さな JSON なので、これを超えるファイルは読まない。 */
 export const MAX_RECORD_BYTES = 16 * 1024;
 
 // 記録に書かれる文の長さの上限(文字)。書き手も切るが、読み手も守る。
@@ -16,7 +16,7 @@ const MESSAGE_LIMIT = 300;
 
 const Version = z.object({ tag: z.string().nullable(), commit: z.string() });
 
-// `afkctl update --report` が書く記録。CLI のコードは import せず、形をここに写す。
+// `afktory update --report` が書く記録。CLI のコードは import せず、形をここに写す。
 // 食い違いは、`update-record-parity.small.test.ts` が、CLI が書いた記録をこの読み方に通して見つける。
 // 知らない欄は、読み捨てる。形を変えるときは、版(`format`)を上げる。
 const RecordSchema = z.object({
@@ -46,7 +46,7 @@ function reasonOf(message: string | null): string | null {
 }
 
 /**
- * `afkctl` が書いた ISO 8601 の時刻を、ミリ秒にする。
+ * CLI が書いた ISO 8601 の時刻を、ミリ秒にする。
  *
  * @param iso 時刻の文字列。
  * @returns UTC のミリ秒。読めなければ null。

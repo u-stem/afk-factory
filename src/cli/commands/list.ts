@@ -19,6 +19,7 @@ import {
 } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import {
@@ -97,7 +98,7 @@ async function readSectionFactory(
 }
 
 // 状態とプロダクトで絞った一覧。
-// 終わったタスクの数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
+// 終わったタスクの数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afktory list --done`)と同じ数え方である。
 function narrowedList(
   list: WorkItemList,
   statuses: readonly WorkItemStatus[] | undefined,
@@ -244,10 +245,13 @@ export const listCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl list", "終わっていないタスクを要対応から順に表示する"],
-    ["afkctl list --status 失敗", "失敗したタスクだけを表示する"],
-    ["afkctl list --status 完了", "完了したタスクを新しい順に表示する"],
-    ["afkctl list --done --limit 10", "最近終わった10件を表示する"],
+    [`${COMMAND_NAME} list`, "終わっていないタスクを要対応から順に表示する"],
+    [`${COMMAND_NAME} list --status 失敗`, "失敗したタスクだけを表示する"],
+    [
+      `${COMMAND_NAME} list --status 完了`,
+      "完了したタスクを新しい順に表示する",
+    ],
+    [`${COMMAND_NAME} list --done --limit 10`, "最近終わった10件を表示する"],
   ],
   run,
 };

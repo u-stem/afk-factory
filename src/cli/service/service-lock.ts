@@ -89,8 +89,8 @@ async function refusal(host: ServiceHost, ownerPath: string) {
   const known = owner !== undefined && (await host.isProcessAlive(owner.pid));
   return failure(
     known
-      ? `ほかの afkctl の操作${operationText(owner)}が、サービスを変えています（pid ${owner.pid}）。`
-      : "ほかの afkctl の操作が、サービスを変えています。",
+      ? `ほかの CLI の操作${operationText(owner)}が、サービスを変えています（pid ${owner.pid}）。`
+      : "ほかの CLI の操作が、サービスを変えています。",
     "終わるのを待ってから、もう一度実行してください。",
   );
 }

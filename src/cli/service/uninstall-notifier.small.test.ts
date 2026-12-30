@@ -13,7 +13,7 @@ import {
   UNIT,
 } from "@/cli/service/service.test-support";
 
-// `afkctl service uninstall` が、通知のアプリと印を、どう扱うか。
+// `afktory service uninstall` が、通知のアプリと印を、どう扱うか。
 
 const PATHS = notifierPaths(HOME);
 const MARKER_TEXT = `${JSON.stringify({ format: 1, build: "abc" })}\n`;

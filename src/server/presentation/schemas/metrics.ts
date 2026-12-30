@@ -5,7 +5,7 @@ import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
 import { JST_DAY_PATTERN, parseJstDay } from "@/server/presentation/jst-date";
 
 // 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` で、暦にない日付は断る。文字列のまま持つ。
-// 送る側(`afkctl` の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
+// 送る側(CLI の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
 // MCP の入口も、ツールの入力に使う。
 export const jstDay = z
   .string()

@@ -17,6 +17,7 @@ import {
   markedCell,
   type Row,
 } from "@/cli/table";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { autoReviewLine } from "@/shared/auto-review-text";
 import { cautionLine } from "@/shared/caution-text";
 import { changeSummaryLine } from "@/shared/change-summary-text";
@@ -163,7 +164,7 @@ import {
 } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-// 属性の見出し。画面の詳細と同じ言葉である(`shared/work-item-labels`)。画面が行にしないものも、端末では1行ずつ出す。「画面」の行は、`afkctl show` だけにある。
+// 属性の見出し。画面の詳細と同じ言葉である(`shared/work-item-labels`)。画面が行にしないものも、端末では1行ずつ出す。「画面」の行は、`afktory show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 
 // ごみ箱のサブタスクに添える文字。サブタスクの進み具合では、完了していないサブタスクとして数える。
@@ -350,7 +351,7 @@ function attributes(
     pairs.push([
       { text: "" },
       {
-        text: `${REREVIEW_ASK_LABEL}なら: afkctl request-rereview ${detail.number}`,
+        text: `${REREVIEW_ASK_LABEL}なら: ${COMMAND_NAME} request-rereview ${detail.number}`,
         paint: style.dim,
       },
     ]);
@@ -400,7 +401,7 @@ function attributes(
       pairs.push([
         { text: "" },
         {
-          text: `確認したら: afkctl confirm ${detail.number} --run ${confirmRun.attempt}`,
+          text: `確認したら: ${COMMAND_NAME} confirm ${detail.number} --run ${confirmRun.attempt}`,
           paint: style.dim,
         },
       ]);
@@ -425,7 +426,7 @@ function attributes(
     pairs.push([
       { text: "" },
       {
-        text: `監査するなら: afkctl request-audit ${detail.number}`,
+        text: `監査するなら: ${COMMAND_NAME} request-audit ${detail.number}`,
         paint: style.dim,
       },
     ]);
@@ -448,7 +449,7 @@ function attributes(
       {
         text: issueChangeHint(
           detail.issue.changes,
-          `afkctl mark-issue-seen ${detail.number}`,
+          `${COMMAND_NAME} mark-issue-seen ${detail.number}`,
         ),
         paint: style.dim,
       },
@@ -624,7 +625,7 @@ function pullRequestConflictLines(
 ): string[] {
   const notice = pullRequestConflictNotice(
     { ...detail, run: runs[0] ?? null },
-    `「afkctl resolve-conflict ${detail.number}」を実行する`,
+    `「${COMMAND_NAME} resolve-conflict ${detail.number}」を実行する`,
   );
   if (notice === undefined) return [];
   return [env.style.bold(notice.title), ...dimSentence(notice.detail, env), ""];
@@ -709,20 +710,20 @@ function inputRequestTail(
     return [
       ...head,
       "",
-      ...sentence(`続けるには: afkctl continue ${number}`, env),
+      ...sentence(`続けるには: ${COMMAND_NAME} continue ${number}`, env),
       ...INPUT_REQUEST_TEXTS.continueHint.flatMap((line) =>
         sentence(line, env),
       ),
       ...(request.completable
         ? sentence(
-            `変更不要で完了にするには: afkctl complete-no-change ${number}`,
+            `変更不要で完了にするには: ${COMMAND_NAME} complete-no-change ${number}`,
             env,
           )
         : []),
       ...(request.completable && detail.issue !== null
         ? sentence(
             "元の Issue も閉じます。閉じないときは: " +
-              `afkctl complete-no-change ${number} --keep-issue`,
+              `${COMMAND_NAME} complete-no-change ${number} --keep-issue`,
             env,
           )
         : []),
@@ -1401,7 +1402,7 @@ function failureTailLines(
     ...(omitted === 0
       ? []
       : [
-          `    ${style.dim(`先頭の${omitted}行を省きました。全文: afkctl show ${itemNumber} --json`)}`,
+          `    ${style.dim(`先頭の${omitted}行を省きました。全文: ${COMMAND_NAME} show ${itemNumber} --json`)}`,
         ]),
     ...shown.map((line) => {
       // 前置きと同じく、全角か半角か決まらない文字を全角と数える。全角で出す端末でも、折り返さないようにする。
@@ -1667,7 +1668,7 @@ function postLines(
 
 // 結果を出さない出力で、レビューの指摘への答えの代わりに出す1行。
 function replyWithheldText(number: number): string {
-  return `答えは端末でないため表示していません。端末で afkctl show ${number} を開いて読んでください`;
+  return `答えは端末でないため表示していません。端末で ${COMMAND_NAME} show ${number} を開いて読んでください`;
 }
 
 /**
@@ -1701,7 +1702,7 @@ function resultLines(
         heading,
         when,
         ...dimSentence(
-          `結果は端末でないため表示していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+          `結果は端末でないため表示していません。端末で ${COMMAND_NAME} show ${detail.number} を開いて読んでください`,
           env,
         ),
         ...postLines(run.reviewPost, env, canRetry),
@@ -1723,7 +1724,7 @@ function resultLines(
         : [
             "",
             ...dimSentence(
-              `読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`,
+              `読んだら: ${COMMAND_NAME} confirm ${detail.number} --run ${run.attempt}`,
               env,
             ),
           ]),
@@ -1732,7 +1733,7 @@ function resultLines(
         ? [
             "",
             ...dimSentence(
-              `GitHub に投稿するには: afkctl post-review ${detail.number} --run ${run.attempt}`,
+              `GitHub に投稿するには: ${COMMAND_NAME} post-review ${detail.number} --run ${run.attempt}`,
               env,
             ),
           ]
@@ -1760,7 +1761,7 @@ function resultLines(
       : [
           "",
           ...dimSentence(
-            `読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`,
+            `読んだら: ${COMMAND_NAME} confirm ${detail.number} --run ${run.attempt}`,
             env,
           ),
         ]),
@@ -1840,7 +1841,7 @@ function prReviewLines(
   if (reviewRuns === "unreadable") {
     return [heading, ...sentence(PR_REVIEW_UNREADABLE_TEXT, env), ""];
   }
-  // 選ぶ回は、レビューのタスクの `afkctl show --result` と同じ、今の回である(`currentRunOf`)。案内するコマンドの中身と食い違わないようにするため。
+  // 選ぶ回は、レビューのタスクの `afktory show --result` と同じ、今の回である(`currentRunOf`)。案内するコマンドの中身と食い違わないようにするため。
   const current = currentRunOf(review.status, reviewRuns);
   const run =
     current !== undefined &&
@@ -1849,7 +1850,7 @@ function prReviewLines(
       : undefined;
   const state = `${workItemRef(review.number)} ${reviewStateText(review)}`;
   const command = dimSentence(
-    `全文を読むには: afkctl show ${review.number} --result`,
+    `全文を読むには: ${COMMAND_NAME} show ${review.number} --result`,
     env,
   );
   if (run === undefined) {
@@ -1884,7 +1885,7 @@ function prReviewLines(
   const headline = summaryHeadline(report.summary, env);
   const summary = !showReview
     ? dimSentence(
-        `総評は端末でないため表示していません。端末で afkctl show ${review.number} を開いて読んでください`,
+        `総評は端末でないため表示していません。端末で ${COMMAND_NAME} show ${review.number} を開いて読んでください`,
         env,
       )
     : [
@@ -1927,13 +1928,13 @@ function leftoverCommandLines(
   if (leftover.state === "closing") return [];
   return [
     ...(leftover.closable
-      ? dimSentence(`閉じるなら: afkctl close-issue ${number}`, env)
+      ? dimSentence(`閉じるなら: ${COMMAND_NAME} close-issue ${number}`, env)
       : dimSentence(
           "PR と違うリポジトリの Issue なので、閉じるなら GitHub で閉じてください",
           env,
         )),
     ...dimSentence(
-      `開いたまま残し、今後知らせないなら: afkctl keep-issue ${number}`,
+      `開いたまま残し、今後知らせないなら: ${COMMAND_NAME} keep-issue ${number}`,
       env,
     ),
   ];
@@ -1984,7 +1985,7 @@ function issueLeftoverLines(
             env,
           )
         : dimSentence(
-            `部分と理由は端末でないため表示していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+            `部分と理由は端末でないため表示していません。端末で ${COMMAND_NAME} show ${detail.number} を開いて読んでください`,
             env,
           )),
     );

@@ -107,11 +107,11 @@ describe("statusScene problems", () => {
 
   test("paints the command of a problem", () => {
     const colored = statusScene(
-      { ...BASE, problems: ["afkctl service logs で確認してください。"] },
+      { ...BASE, problems: ["afktory service logs で確認してください。"] },
       { style: createStyle(true), width: 80, place: (path) => path },
     );
 
-    expect(colored[1]).toContain("\u001b[36mafkctl service logs\u001b[39m");
+    expect(colored[1]).toContain("\u001b[36mafktory service logs\u001b[39m");
   });
 });
 

@@ -140,12 +140,18 @@
   - 名前を変えるときに、直す所を減らすためである
   - 直に書くと、`src/architecture.medium.test.ts` が失敗する
   - テストの期待値は、直に書いてよい
+- CLI のコマンドの名前も `afktory` である
+  - コードでは、同じファイルの定数 `COMMAND_NAME` を使う
+  - 打つコマンドは、`afktory show` のように、コードとして囲んで書く
+  - 道具の全体を指すときは、「CLI」と書く
+    - `afktory` とだけ書くと、製品の名前と見分けられないためである
 - 前の名前（`AFK Factory`、`afk-factory`）を書くのは、実際の名前を指すときだけである
   - 例: リポジトリ、フォルダ、ファイル、MCP サーバー、更新の通知を出すアプリの名前
   - 文書では、コードとして囲むか、鉤括弧で囲む
 - 文書の検査は `prh-notation.yml` が持つ
   - 鉤括弧で引用した文字列と、コードとして囲んだ文字列は、確かめない
-- 画面と CLI の文言に残った `AFK Factory` は、`tools/doc-check/screen-words.ts` が見つける
+- 画面と CLI の文言に残った、前の名前（`AFK Factory`、`afkctl`）も検査する
+  - `tools/doc-check/screen-words.ts` が見つける
 
 ## 画面の文言
 

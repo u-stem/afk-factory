@@ -42,7 +42,7 @@ describe("a key the server created", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("is read by afkctl", async () => {
+  test("is read by the CLI", async () => {
     const key = ensureAccessKey(
       accessKeyPath(resolveDataHome({}, home), 23999),
     );

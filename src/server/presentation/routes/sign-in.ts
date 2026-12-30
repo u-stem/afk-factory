@@ -46,7 +46,7 @@ export function signInRoutes(useCases: ApiUseCases) {
 }
 
 /**
- * アクセスキーを持つ相手が、サインインの番号を作るルート(`POST /sign-in/codes`)。`afkctl open` が使う。
+ * アクセスキーを持つ相手が、サインインの番号を作るルート(`POST /sign-in/codes`)。`afktory open` が使う。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。

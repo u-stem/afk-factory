@@ -2,7 +2,7 @@ import type { WorkItemDetail } from "@/shared/api-types";
 import { formatMinutes, formatUsd } from "@/shared/duration";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
-/** 入力待ちの止まりの、ファクトリーが確かめた事実。画面と `afkctl` が、同じ並びで出す。 */
+/** 入力待ちの止まりの、ファクトリーが確かめた事実。画面と CLI が、同じ並びで出す。 */
 export type InputFacts = NonNullable<
   NonNullable<WorkItemDetail["inputRequest"]>["facts"]
 >;
@@ -13,10 +13,10 @@ type InputFailureKind = NonNullable<
 >["failureKind"];
 
 /**
- * 入力待ちのカードと、`afkctl show` の節が使う、小見出しと注意書きの文。
+ * 入力待ちのカードと、`afktory show` の節が使う、小見出しと注意書きの文。
  *
  * エージェントの最後の文は、エージェントが書いたもので、ファクトリーが確かめていない。そのことを、小見出しの下に添える。
- * `continueHint` は、「続ける」が何をするかを言う文で、1文ずつの並び。画面は、つなげて1行にする。`afkctl show` は、1文ずつの行にする。
+ * `continueHint` は、「続ける」が何をするかを言う文で、1文ずつの並び。画面は、つなげて1行にする。`afktory show` は、1文ずつの行にする。
  */
 export const INPUT_REQUEST_TEXTS = {
   factsHeading: "ファクトリーが確認したこと",
@@ -170,7 +170,7 @@ function costBoundsRun(failureKind: InputFailureKind, facts: InputFacts) {
 }
 
 /**
- * 止まりの事実を、画面と `afkctl` が並べる行にする。
+ * 止まりの事実を、画面と CLI が並べる行にする。
  *
  * 読めなかった欄は、「読めませんでした」と書く。コミットしていない変更だけは、ないときに行を出さない。
  * 事実を丸ごと読めなかったときは、止まった理由の行(あれば)と、読めなかったことを言う1行だけを返す。
@@ -185,7 +185,7 @@ function costBoundsRun(failureKind: InputFailureKind, facts: InputFacts) {
  *
  * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。`informativeOnly` では、何もコミットしなかった止まりと、時間の上限の止まりかも決める。
  * @param facts 事実。保存した値を読み戻せなかったときは null。
- * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。`informativeOnly` は、画面のカードだけが真にする。`afkctl show` は、隣に回の行も帯もないので、省かない。`bandSaysFixLimit` は、知らせの帯が直しの上限に達したことを言っているか。`informativeOnly` のときだけ読む。
+ * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afktory show` は置く。`informativeOnly` は、画面のカードだけが真にする。`afktory show` は、隣に回の行も帯もないので、省かない。`bandSaysFixLimit` は、知らせの帯が直しの上限に達したことを言っているか。`informativeOnly` のときだけ読む。
  * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、注意が必要な変更の順。
  */
 export function inputFactRows(

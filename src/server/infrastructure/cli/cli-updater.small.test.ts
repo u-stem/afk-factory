@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseUpdateReport } from "@/server/infrastructure/afkctl/afkctl-updater";
+import { parseUpdateReport } from "@/server/infrastructure/cli/cli-updater";
 
 const COMMIT = "ab".repeat(20);
 

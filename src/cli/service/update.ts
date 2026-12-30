@@ -68,6 +68,7 @@ import {
 } from "@/cli/service/update-verify";
 import { formatPairs } from "@/cli/table";
 import { highestReleaseTag } from "@/cli/version";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /**
  * 更新した後、新しいサーバーが答えるのを待つ上限(ミリ秒)。
@@ -156,7 +157,7 @@ type Choice =
   | { readonly kind: "none" };
 
 // 道具に渡す環境変数を作る。
-// `afkctl update` は、利用者のシェルで動き、手で更新するときと同じ道具を動かす。
+// `afktory update` は、利用者のシェルで動き、手で更新するときと同じ道具を動かす。
 // そのため、シェルの環境をすべて渡す(`MISE_*`、トークン、プロキシ、`SSL_CERT_FILE` など)。
 // `resolveBun` も、シェルの環境で `mise which bun` を動かす。インストールと探す側が、食い違わないためである。
 // `without` の変数だけは、渡さない。`extra` は、シェルの値に勝つ。
@@ -335,7 +336,9 @@ function reportStaleServer(
       "attention",
       `サーバーは、まだ古いバージョン（${versionText(server.tag, server.commit)}）で動いています。`,
     );
-    deps.say.detail("afkctl service restart で、起こし直してください。");
+    deps.say.detail(
+      `${COMMAND_NAME} service restart で、起こし直してください。`,
+    );
   }
 }
 
@@ -414,7 +417,7 @@ async function installDependencies(
   return bun;
 }
 
-// サービスを止める(無効にして、外す)。次の `afkctl service start` まで、ログインしても、起きない。
+// サービスを止める(無効にして、外す)。次の `afktory service start` まで、ログインしても、起きない。
 // 外す操作だけでは、ログインのたびに launchd が起こすため。
 // 本当に外れたかを返す。失敗しても、投げない。
 async function stopForGood(run: UpdateRun): Promise<boolean> {
@@ -448,11 +451,11 @@ type UpdateRun = {
   readonly release: Release;
   /**
    * 更新の前に、サービスが読み込まれていたか。
-   * 読み込まれていないのは、`afkctl service stop` で止めたものなので、更新しても、起こさない。
+   * 読み込まれていないのは、`afktory service stop` で止めたものなので、更新しても、起こさない。
    * 読み込まれていれば、動いていなくても(起動に失敗し続けていても)、更新の後に起こす。
    */
   readonly wasLoaded: boolean;
-  /** シグナルの見張り。更新の間、`afkctl` が半端なまま終わらないようにする。 */
+  /** シグナルの見張り。更新の間、CLI が半端なまま終わらないようにする。 */
   readonly guard: SignalGuard;
   /** 経過を書く口。記録しない更新では、何も書かない。 */
   readonly record: UpdateRecorder;
@@ -612,7 +615,7 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
       say.line("定義の PATH を新しいツールの場所に書き換えました");
     }
   }
-  // 読み込まれていなかったサービスは、起こさない。`afkctl service stop` で止めたのは、利用者の判断のため。
+  // 読み込まれていなかったサービスは、起こさない。`afktory service stop` で止めたのは、利用者の判断のため。
   if (!run.wasLoaded) return;
   stopIfInterrupted(run);
   await startingServer(run, progress);
@@ -737,11 +740,11 @@ function manualSteps(run: UpdateRun, definitionNeedsHand: boolean): string[] {
     ...(definitionNeedsHand
       ? [
           "  定義の Bun のパスを、元に戻せませんでした。次で、書き直してください。",
-          `    ${shellWord(join(root, "bin/afkctl"))} service install`,
-          "    サービスにしているチェックアウトの afkctl で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
+          `    ${shellWord(join(root, `bin/${COMMAND_NAME}`))} service install`,
+          "    サービスにしているチェックアウトの CLI で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
         ]
       : []),
-    ...(run.wasLoaded ? ["  afkctl service start"] : []),
+    ...(run.wasLoaded ? [`  ${COMMAND_NAME} service start`] : []),
   ];
 }
 
@@ -855,9 +858,9 @@ async function stillStarting(
         `DB の退避: ${toOneLine(join(run.backupsFolder, name))}（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
     ),
     "起動が終わったかは、次で確認してください。",
-    "  afkctl version（サーバーのバージョンが更新先になれば完了です）",
-    "  afkctl service status",
-    "  afkctl service logs",
+    `  ${COMMAND_NAME} version（サーバーのバージョンが更新先になれば完了です）`,
+    `  ${COMMAND_NAME} service status`,
+    `  ${COMMAND_NAME} service logs`,
   ];
 }
 
@@ -877,9 +880,9 @@ function stayStoppedFailure(
       ...evidence,
       stopped
         ? "サービスは、止めたままです。"
-        : "サービスを止められませんでした。afkctl service stop で、止めてください。",
+        : `サービスを止められませんでした。${COMMAND_NAME} service stop で、止めてください。`,
       `元のバージョンに戻すときは、${join(run.root, "docs/reference/data.md")} の「戻す」と、${join(run.root, "docs/reference/upgrading.md")} の「古いバージョンに戻すとき」に従ってください。`,
-      "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
+      `原因を直して、新しいバージョンのまま起動するときは、${COMMAND_NAME} service start を実行してください。`,
     ].join("\n"),
   );
 }
@@ -949,7 +952,7 @@ async function settle(
           ...keyHintOf(error, rollbackError),
           stopped
             ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
-            : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
+            : `サービスを止められませんでした。先に ${COMMAND_NAME} service stop で止めてから、手で戻してください。`,
           ...manualSteps(run, definitionNeedsHand),
         ].join("\n"),
       ),
@@ -1048,7 +1051,7 @@ async function runUpdate(
   say.plain(
     `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
-  // 外してから、起こし直しか、元に戻すまでの間に、`afkctl` が終わると、半端な状態が残る。その間は、シグナルで終わらない。
+  // 外してから、起こし直しか、元に戻すまでの間に、CLI が終わると、半端な状態が残る。その間は、シグナルで終わらない。
   // 記録する更新は、取得の前から見張っているので(`early`)、その見張りを引き継ぐ。
   const guard =
     early ??
@@ -1112,7 +1115,7 @@ async function runUpdate(
     if (!full.wasLoaded) {
       say.mark(
         "attention",
-        "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起動していません。afkctl service start で起動すると、新しいバージョンで動きます。",
+        `サービスは読み込まれていなかった（${COMMAND_NAME} service stop で止めたものなど）ので、起動していません。${COMMAND_NAME} service start で起動すると、新しいバージョンで動きます。`,
       );
       say.detail(
         "起動していないので、サーバーのバージョンは確認していません。",
@@ -1137,7 +1140,7 @@ async function runUpdate(
  * サービスのチェックアウトを、最新のリリースに更新して、起こし直す。
  *
  * 更新先は、`origin` の `main` に含まれ、CI の `check` が成功した、いちばん新しいリリースのタグである。
- * 更新の対象は、サービスの定義の作業のフォルダである。`afkctl` を動かしているチェックアウトとは限らない。
+ * 更新の対象は、サービスの定義の作業のフォルダである。CLI を動かしているチェックアウトとは限らない。
  * まず `origin` から取る。取れなければ、チェックアウトとサービスを変えずに断る。
  * `check` なら、版を伝えるだけで終わる。サービスを止めることも、チェックアウトを動かすこともない(取得は、する)。
  *
@@ -1388,7 +1391,10 @@ async function checkOrUpdate(
   if (options.check) {
     reportVersions(deps, head, server, choice);
     if (choice.kind === "update") {
-      say.mark("attention", "更新があります。afkctl update で、更新できます。");
+      say.mark(
+        "attention",
+        `更新があります。${COMMAND_NAME} update で、更新できます。`,
+      );
     } else {
       reportNoUpdate(deps, head, server, choice);
     }

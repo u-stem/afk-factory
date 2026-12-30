@@ -6,8 +6,8 @@ const HOME = "/Users/example";
 
 describe("homeRelative", () => {
   test("shortens a path under the home", () => {
-    expect(homeRelative(`${HOME}/.local/bin/afkctl`, HOME)).toBe(
-      "~/.local/bin/afkctl",
+    expect(homeRelative(`${HOME}/.local/bin/afktory`, HOME)).toBe(
+      "~/.local/bin/afktory",
     );
   });
 

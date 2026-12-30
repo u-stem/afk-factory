@@ -8,6 +8,7 @@ import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { nameOf } from "@/cli/resolve";
 import { CONFIRM_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -21,7 +22,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         CONFIRM_CONFLICT_TEXTS[result.reason],
         result.reason === "run_changed"
-          ? `何も変えていません。afkctl show ${item.number} で今の結果を読んでください。`
+          ? `何も変えていません。${COMMAND_NAME} show ${item.number} で今の結果を読んでください。`
           : `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
@@ -39,7 +40,7 @@ export const confirmCommand: CommandSpec = {
     run: RUN_OPTION,
   },
   examples: [
-    ["afkctl confirm 16 --run 1", "1回目の結果を読んだので完了にする"],
+    [`${COMMAND_NAME} confirm 16 --run 1`, "1回目の結果を読んだので完了にする"],
   ],
   run,
 };

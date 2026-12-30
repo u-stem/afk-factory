@@ -150,7 +150,7 @@ function routes(runs: readonly Run[] = [RUN]) {
   };
 }
 
-describe("afkctl show --json outside a terminal", () => {
+describe("afktory show --json outside a terminal", () => {
   test.each(WITHHELD)("does not print %s", async (mark) => {
     const result = await cli(["show", "16", "--json"], routes());
 
@@ -163,20 +163,20 @@ describe("afkctl show --json outside a terminal", () => {
     expect(JSON.parse(result.stdout).reviewResultWithheld).toBe(true);
   });
 
-  test("keeps the report of an investigation, which afkctl show prints on purpose", async () => {
+  test("keeps the report of an investigation, which afktory show prints on purpose", async () => {
     const result = await cli(["show", "16", "--json"], routes());
 
     expect(result.stdout).toContain("MARK-investigation-overview");
   });
 
-  test("keeps the heading of a finding, which afkctl show prints on purpose", async () => {
+  test("keeps the heading of a finding, which afktory show prints on purpose", async () => {
     const result = await cli(["show", "16", "--json"], routes());
 
     expect(result.stdout).toContain("MARK-heading");
   });
 });
 
-describe("afkctl show --json on a terminal or with --result", () => {
+describe("afktory show --json on a terminal or with --result", () => {
   test.each(WITHHELD)("prints %s on a terminal", async (mark) => {
     const result = await cli(["show", "16", "--json"], routes(), {
       outIsTty: true,
@@ -200,7 +200,7 @@ describe("afkctl show --json on a terminal or with --result", () => {
   });
 });
 
-describe("afkctl show outside a terminal", () => {
+describe("afktory show outside a terminal", () => {
   test.each(WITHHELD)("does not print %s", async (mark) => {
     const result = await cli(["show", "16"], routes());
 
@@ -211,12 +211,12 @@ describe("afkctl show outside a terminal", () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  答えは端末でないため表示していません。端末で afkctl show 16 を開いて読んでください\n",
+      "  答えは端末でないため表示していません。端末で afktory show 16 を開いて読んでください\n",
     );
   });
 });
 
-describe("afkctl show outside a terminal with two answers to findings", () => {
+describe("afktory show outside a terminal with two answers to findings", () => {
   test("tells once that the answers were not printed", async () => {
     const entries = [...ENTRIES, { ...ENTRIES[0], id: "e-2" }];
     const result = await cli(
@@ -236,7 +236,7 @@ describe("afkctl show outside a terminal with two answers to findings", () => {
   });
 });
 
-describe("afkctl show outside a terminal with an answer to an entry that has a finding record", () => {
+describe("afktory show outside a terminal with an answer to an entry that has a finding record", () => {
   test("does not print the answer although the kind is not the finding kind", async () => {
     const result = await cli(
       ["show", "16"],
@@ -255,7 +255,7 @@ describe("afkctl show outside a terminal with an answer to an entry that has a f
   });
 });
 
-describe("afkctl show --json on a terminal or with --result, as it is", () => {
+describe("afktory show --json on a terminal or with --result, as it is", () => {
   test("prints the item and the runs as they are on a terminal", async () => {
     const result = await cli(["show", "16", "--json"], routes(), {
       outIsTty: true,
@@ -277,7 +277,7 @@ describe("afkctl show --json on a terminal or with --result, as it is", () => {
   });
 });
 
-describe("afkctl show on a terminal or with --result", () => {
+describe("afktory show on a terminal or with --result", () => {
   test.each(["MARK-fix-reply", "MARK-review-summary", "MARK-entry-reply"])(
     "prints %s on a terminal",
     async (mark) => {

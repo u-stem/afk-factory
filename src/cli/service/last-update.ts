@@ -9,7 +9,7 @@ const LAST_UPDATE_FORMAT = 1;
 
 /**
  * 前の更新が終わった時刻の、ファイル。サービスのデータのフォルダに置く。
- * 書くのは `afkctl update`、読むのはサーバー(自動の更新の間隔)である。
+ * 書くのは `afktory update`、読むのはサーバー(自動の更新の間隔)である。
  *
  * @param dataDir サービスのデータのフォルダ。
  * @returns ファイルの絶対パス。

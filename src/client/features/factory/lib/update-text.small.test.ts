@@ -82,12 +82,12 @@ describe("the sentence of the state", () => {
     [
       "a checkout that waits for a restart",
       { kind: "restart-needed", tag: "v0.22.0", commit: "ab".repeat(20) },
-      "チェックアウトは v0.22.0 です。`afkctl service restart` で切り替わります。",
+      "チェックアウトは v0.22.0 です。`afktory service restart` で切り替わります。",
     ],
     [
       "a checkout without a tag that waits for a restart",
       { kind: "restart-needed", tag: null, commit: "ab".repeat(20) },
-      "チェックアウトは abababa です。`afkctl service restart` で切り替わります。",
+      "チェックアウトは abababa です。`afktory service restart` で切り替わります。",
     ],
     [
       "unknown",
@@ -145,7 +145,7 @@ describe("the sentence of the state", () => {
     [
       "an update that stopped in the middle",
       failed({ outcome: "unconfirmed" }),
-      "更新が途中で止まりました。`afkctl service status` で確認してください。",
+      "更新が途中で止まりました。`afktory service status` で確認してください。",
     ],
   ])("says %s", (_name, update, sentence) => {
     expect(textOf(update)).toBe(sentence);
@@ -400,7 +400,7 @@ describe("while the server does not answer", () => {
       display({ kind: "updating", tag: "v0.22.0" }, { outage: "lost" })
         .parts.filter((part) => part.code)
         .map((part) => part.text),
-    ).toEqual(["afkctl service status"]);
+    ).toEqual(["afktory service status"]);
   });
 
   test("has no action after the limit", () => {
@@ -419,7 +419,7 @@ describe("the code face", () => {
       display({ kind: "restart-needed", tag: null, commit: "ab".repeat(20) })
         .parts.filter((part) => part.code)
         .map((part) => part.text),
-    ).toEqual(["afkctl service restart"]);
+    ).toEqual(["afktory service restart"]);
   });
 
   test("puts only the command in the code face for an update that stopped", () => {
@@ -427,7 +427,7 @@ describe("the code face", () => {
       display(failed({ outcome: "unconfirmed" }))
         .parts.filter((part) => part.code)
         .map((part) => part.text),
-    ).toEqual(["afkctl service status"]);
+    ).toEqual(["afktory service status"]);
   });
 });
 

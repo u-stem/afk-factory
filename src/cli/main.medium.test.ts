@@ -41,14 +41,14 @@ async function waitForUrl(stream: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "afkctl-medium-"));
+  root = await mkdtemp(join(tmpdir(), "afktory-medium-"));
   workDir = join(root, "work dir");
   await mkdir(workDir);
-  // 新しい版の見張りは、本物の `bin/afkctl` ではなく、サービスではないと答えるだけの偽物で動かす。
+  // 新しい版の見張りは、本物の `bin/afktory` ではなく、サービスではないと答えるだけの偽物で動かす。
   // 本物は、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
-  const fakeAfkctl = join(root, "afkctl");
+  const fakeCli = join(root, "afktory");
   placeFakeCommand(
-    fakeAfkctl,
+    fakeCli,
     `echo '{"format":1,"service":null,"head":null,"latest":null,"update":false,"blocker":null}'`,
   );
   server = Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], {
@@ -61,7 +61,7 @@ beforeAll(async () => {
       DATABASE_PATH: join(root, "afk-factory.db"),
       AFK_FACTORY_DATA_DIR: join(root, "data"),
       XDG_DATA_HOME: join(root, "xdg"),
-      AFK_FACTORY_AFKCTL_PATH: fakeAfkctl,
+      AFK_FACTORY_CLI_PATH: fakeCli,
     },
     stdin: "ignore",
     stdout: "pipe",
@@ -78,8 +78,8 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-// `afkctl` を子のプロセスで動かす。
-async function afkctl(
+// CLI を子のプロセスで動かす。
+async function runCli(
   args: readonly string[],
   options: {
     readonly env?: Record<string, string>;
@@ -107,7 +107,7 @@ async function afkctl(
 }
 
 const run = (args: readonly string[], stdin?: string) =>
-  afkctl(args, {
+  runCli(args, {
     env: { AFK_FACTORY_URL: url },
     ...(stdin === undefined ? {} : { stdin }),
   });
@@ -128,14 +128,14 @@ async function itemOf(number: number) {
   return JSON.parse(shown.stdout).item;
 }
 
-describe("afkctl against a real server", () => {
+describe("the CLI against a real server", () => {
   test("adds an item with its kind and says how it was recorded", async () => {
     const added = await run(["add", "ログインを直す", "--kind", "bug"]);
 
     expect([added.code, added.stdout]).toEqual([
       0,
       expect.stringMatching(
-        /^AFK-\d+ 「ログインを直す」を追加しました（不具合、着手待ち）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
+        /^AFK-\d+ 「ログインを直す」を追加しました（不具合、着手待ち）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afktory edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
       ),
     ]);
   });
@@ -200,7 +200,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は修正を依頼できません。\n  今の状態: 着手待ち\n",
+      "afktory: このタスクは、今は修正を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
@@ -211,7 +211,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: このタスクは、今は衝突の解消を依頼できません。\n  今の状態: 着手待ち\n",
+      "afktory: このタスクは、今は衝突の解消を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
@@ -233,14 +233,14 @@ describe("afkctl against a real server", () => {
 
     expect([withdrawn.code, withdrawn.stderr]).toEqual([
       1,
-      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
+      "afktory: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
     ]);
   });
 
   test("deletes an item and restores it from the command it prints", async () => {
     const number = await addItem("消して戻すタスク");
     const deleted = await run(["delete", String(number)]);
-    const id = /afkctl restore (\S+)/.exec(deleted.stderr)?.[1] ?? "";
+    const id = /afktory restore (\S+)/.exec(deleted.stderr)?.[1] ?? "";
 
     const restored = await run(["restore", id]);
 
@@ -255,7 +255,7 @@ describe("afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: エディタを開けません。標準入力か標準出力が端末ではありません。",
+      "afktory: エディタを開けません。標準入力か標準出力が端末ではありません。",
     ]);
   });
 
@@ -313,7 +313,7 @@ describe("afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: 不明なオプションです: -fix",
+      "afktory: 不明なオプションです: -fix",
     ]);
   });
 
@@ -330,18 +330,18 @@ describe("afkctl against a real server", () => {
   });
 
   test("exits with 5 and names the URL when the server is not running", async () => {
-    const result = await afkctl(["list"], {
+    const result = await runCli(["list"], {
       env: { AFK_FACTORY_URL: "http://127.0.0.1:1" },
     });
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       5,
-      "afkctl: afktory に接続できませんでした（http://127.0.0.1:1）。",
+      "afktory: afktory に接続できませんでした（http://127.0.0.1:1）。",
     ]);
   });
 
   test("exits with 2 for a URL outside the Mac", async () => {
-    const result = await afkctl(["list"], {
+    const result = await runCli(["list"], {
       env: { AFK_FACTORY_URL: "http://example.com:23500" },
     });
 
@@ -349,7 +349,7 @@ describe("afkctl against a real server", () => {
   });
 
   test("prints the help even when AFK_FACTORY_URL cannot be used", async () => {
-    const result = await afkctl(["--help"], {
+    const result = await runCli(["--help"], {
       env: { AFK_FACTORY_URL: "ftp://example.com" },
     });
 
@@ -357,7 +357,7 @@ describe("afkctl against a real server", () => {
   });
 });
 
-describe("the description of afkctl against a real server", () => {
+describe("the description of the CLI against a real server", () => {
   test("is read from a file named by a path relative to the folder it was called from", async () => {
     await writeFile(join(workDir, "spec.md"), "仕様の本文\n二行目\n");
     const number = await addItem(
@@ -386,7 +386,7 @@ describe("the description of afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: 説明のファイルが通常のファイルではありません: folder",
+      "afktory: 説明のファイルが通常のファイルではありません: folder",
     ]);
   });
 
@@ -397,7 +397,7 @@ describe("the description of afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: 説明が大きすぎます（big.md）。512 KiB までです。",
+      "afktory: 説明が大きすぎます（big.md）。512 KiB までです。",
     ]);
   });
 
@@ -409,12 +409,12 @@ describe("the description of afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: 説明が大きすぎます（標準入力）。512 KiB までです。",
+      "afktory: 説明が大きすぎます（標準入力）。512 KiB までです。",
     ]);
   });
 });
 
-describe("the safety of afkctl against a real server", () => {
+describe("the safety of the CLI against a real server", () => {
   // 端末の制御や、文字の並びの偽装に使える文字。
   const HOSTILE = "\u001b[2J\u{202e}\u007f\u{2028}\u009b";
   const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{3164}\u{180e}]/u;
@@ -439,7 +439,7 @@ describe("the safety of afkctl against a real server", () => {
   });
 });
 
-describe("the connection of afkctl", () => {
+describe("the connection of the CLI", () => {
   // 受けた要求の数を数える小さなサーバー。
   function countingServer() {
     let hits = 0;
@@ -457,7 +457,7 @@ describe("the connection of afkctl", () => {
   test("does not send a request through the proxy of the environment", async () => {
     const proxy = countingServer();
     try {
-      const result = await afkctl(["products"], {
+      const result = await runCli(["products"], {
         env: {
           AFK_FACTORY_URL: url,
           HTTP_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
@@ -505,7 +505,7 @@ describe("the connection of afkctl", () => {
         Response.redirect(`http://127.0.0.1:${target.listener.port}/x`, 307),
     });
     try {
-      const result = await afkctl(["add", "t"], {
+      const result = await runCli(["add", "t"], {
         env: { AFK_FACTORY_URL: `http://127.0.0.1:${redirector.port}` },
       });
 
@@ -517,7 +517,7 @@ describe("the connection of afkctl", () => {
   });
 });
 
-describe("the access key afkctl sends", () => {
+describe("the access key the CLI sends", () => {
   const key = "a".repeat(43);
   let sent: string | null | undefined;
   let printed = "";
@@ -537,7 +537,7 @@ describe("the access key afkctl sends", () => {
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, String(listener.port)), `${key}\n`);
     try {
-      const result = await afkctl(["status"], {
+      const result = await runCli(["status"], {
         env: {
           AFK_FACTORY_URL: `http://127.0.0.1:${listener.port}`,
           XDG_DATA_HOME: xdg,

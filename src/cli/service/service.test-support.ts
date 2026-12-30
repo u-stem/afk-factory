@@ -288,7 +288,7 @@ function fakeLaunchd(
   return { run, calls, state, job, jobCalls };
 }
 
-/** メモリの上のファイルの、`afkctl setup` のための取り決め。 */
+/** メモリの上のファイルの、`afktory setup` のための取り決め。 */
 type FakeFileOptions = {
   /** 記号リンク。リンクのパスから、指す先(絶対パス)へ。 */
   readonly links?: Readonly<Record<string, string>>;
@@ -775,7 +775,7 @@ export function fakeHost(
   const bun = "bun" in options ? options.bun : BUN;
   const executables = [
     ...tools,
-    `${ROOT}/bin/afkctl`,
+    `${ROOT}/bin/afktory`,
     ...(options.noCaffeinate === true ? [] : [CAFFEINATE]),
     ...(options.extraExecutables ?? []),
     ...(bun !== undefined && options.bunExecutable !== false ? [bun] : []),

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { auditProposals, cli, json, noContent } from "@/cli/fakes.test-support";
 
-describe("afkctl audits", () => {
+describe("afktory audits", () => {
   test("lists the proposals of the whole time, with the audits first", async () => {
     const result = await cli(["audits"], {
       "GET /api/audit-proposals": json(auditProposals()),
@@ -114,7 +114,7 @@ describe("afkctl audits", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 提案 #9 は、この期間に見つかりません。\n  afkctl audits でこの期間の提案の番号を確認してください。\n",
+      "afktory: 提案 #9 は、この期間に見つかりません。\n  afktory audits でこの期間の提案の番号を確認してください。\n",
     ]);
   });
 
@@ -162,7 +162,7 @@ describe("afkctl audits", () => {
   });
 });
 
-describe("afkctl audits accept, dismiss and reopen", () => {
+describe("afktory audits accept, dismiss and reopen", () => {
   const ROUTE = "PATCH /api/audit-proposals/3";
 
   test.each([
@@ -312,7 +312,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 提案 #9 は見つかりません。\n  afkctl audits で提案の番号を確認してください。\n",
+      "afktory: 提案 #9 は見つかりません。\n  afktory audits で提案の番号を確認してください。\n",
     ]);
   });
 

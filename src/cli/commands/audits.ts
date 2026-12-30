@@ -16,6 +16,7 @@ import {
   renderAuditProposals,
 } from "@/cli/render/audit-proposals";
 import type { AuditProposalTreatment } from "@/shared/api-types";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { AUDIT_TREATMENT_LABELS } from "@/shared/audit-proposal-text";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -84,7 +85,7 @@ async function setTreatment(
   if (result.kind === "not_found") {
     throw failure(
       `提案 #${number} は見つかりません。`,
-      "afkctl audits で提案の番号を確認してください。",
+      `${COMMAND_NAME} audits で提案の番号を確認してください。`,
     );
   }
   if (result.kind === "invalid") {
@@ -137,7 +138,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (proposal === undefined) {
     throw failure(
       `提案 #${number} は、この期間に見つかりません。`,
-      "afkctl audits でこの期間の提案の番号を確認してください。",
+      `${COMMAND_NAME} audits でこの期間の提案の番号を確認してください。`,
     );
   }
   if (context.json) return printJson(context, proposal);
@@ -168,15 +169,15 @@ export const auditsCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl audits", "提案を、挙げられた回数の多い順に見る"],
-    ["afkctl audits 3", "提案 #3 を挙げた監査と、見直した PR を見る"],
+    [`${COMMAND_NAME} audits`, "提案を、挙げられた回数の多い順に見る"],
+    [`${COMMAND_NAME} audits 3`, "提案 #3 を挙げた監査と、見直した PR を見る"],
     [
-      "afkctl audits --since 2026-12-01 --until 2026-12-06",
+      `${COMMAND_NAME} audits --since 2026-12-01 --until 2026-12-06`,
       "期間を決めて見る。日付は日本時間",
     ],
-    ["afkctl audits accept 3", "提案 #3 に対応すると決める"],
-    ["afkctl audits dismiss 3", "提案 #3 を見送る"],
-    ["afkctl audits reopen 3", "提案 #3 を未決に戻す"],
+    [`${COMMAND_NAME} audits accept 3`, "提案 #3 に対応すると決める"],
+    [`${COMMAND_NAME} audits dismiss 3`, "提案 #3 を見送る"],
+    [`${COMMAND_NAME} audits reopen 3`, "提案 #3 を未決に戻す"],
   ],
   run,
 };

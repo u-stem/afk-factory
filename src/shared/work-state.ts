@@ -9,7 +9,7 @@ import {
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
 /**
- * 状態の種類。画面はアイコンを、`afkctl list` は印を、これで選ぶ。
+ * 状態の種類。画面はアイコンを、`afktory list` は印を、これで選ぶ。
  *
  * - `running`: ファクトリーが動かしている
  * - `waiting`: 待てば、ひとりでに動く

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
+import { createLastUpdateFile } from "@/server/infrastructure/cli/last-update-file";
 
 const AT = "2026-12-25T03:20:00.000Z";
 

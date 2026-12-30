@@ -17,7 +17,7 @@ import {
 import { type UpdateOptions, updateService } from "@/cli/service/update";
 
 /**
- * `afkctl update` のテストが使う、偽の環境。
+ * `afktory update` のテストが使う、偽の環境。
  *
  * 本番のコードからは import しない。
  * git、gh、mise、bun は、状態を持つ偽物で動く。本物の git、gh、ネットワーク、launchd には触れない。
@@ -560,7 +560,7 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
  * 偽の環境で、更新を動かす。
  *
  * @param options 偽の環境の決め方。
- * @param flags `afkctl update` のオプション。
+ * @param flags `afktory update` のオプション。
  */
 export function runUpdate(
   options: UpdateFakeOptions = {},

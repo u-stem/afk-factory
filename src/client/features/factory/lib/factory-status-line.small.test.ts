@@ -835,7 +835,7 @@ describe("factoryStatusLine", () => {
       const factory = idleFactory({ update: UPDATING });
 
       expect(factoryStatusLine(factory, NOW, true, "lost")).toEqual({
-        text: "サーバーが応答しません。ターミナルで afkctl service status を実行してください。",
+        text: "サーバーが応答しません。ターミナルで afktory service status を実行してください。",
         link: null,
         tone: "action",
       });

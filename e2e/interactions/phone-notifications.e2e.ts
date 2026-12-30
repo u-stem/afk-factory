@@ -10,7 +10,7 @@
 import { createECDH } from "node:crypto";
 
 import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { openRegisteredPhone } from "./phone";
 
@@ -97,6 +97,15 @@ async function watchSaves(phone: Page, delivers: { now: boolean }) {
   return saves;
 }
 
+// トーストが下から滑り込んで、止まるまで待つ。
+// 動いている間に入切を押すと、押す途中でトーストが上に重なり、押したことにならない。止まっていれば、Playwright が、重ならない所まで流してから押す。
+async function waitForToast(toast: Locator): Promise<void> {
+  await expect(toast).toHaveAttribute("data-mounted", "true");
+  await toast.evaluate((item) =>
+    Promise.all(item.getAnimations().map(({ finished }) => finished)),
+  );
+}
+
 test("a phone turns its notifications on, keeps them after a reload and turns them off", async ({
   factory,
   page,
@@ -121,9 +130,11 @@ test("a phone turns its notifications on, keeps them after a reload and turns th
       await open();
       await expect(toggle).not.toBeChecked();
       await toggle.click();
-      await expect(
-        phone.getByText(/Apple に通知を渡せませんでした/),
-      ).toBeVisible();
+      await waitForToast(
+        phone
+          .getByRole("listitem")
+          .filter({ hasText: "Apple に通知を渡せませんでした" }),
+      );
       await expect(toggle).not.toBeChecked();
     });
 

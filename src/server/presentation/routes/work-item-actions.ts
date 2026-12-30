@@ -142,7 +142,7 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       (c) => {
         const result = useCases.requestMergedAudit(c.req.valid("param").id);
-        // 足した監査のタスクを返す。画面と `afkctl` が、どのタスクを足したかを言うため。
+        // 足した監査のタスクを返す。画面と CLI が、どのタスクを足したかを言うため。
         if (result.ok) return c.json(result.item, 201);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);

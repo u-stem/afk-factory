@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { cli, json, repeatedFailures } from "@/cli/fakes.test-support";
 
-describe("afkctl failures", () => {
+describe("afktory failures", () => {
   test("shows the failures that repeat in the whole time", async () => {
     const result = await cli(["failures"], {
       "GET /api/repeated-failures": json(repeatedFailures()),

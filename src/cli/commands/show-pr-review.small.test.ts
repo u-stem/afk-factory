@@ -61,12 +61,12 @@ const REVIEW_RUNS = json({
   items: [run({ result: "succeeded", reviewReport: REPORT })],
 });
 
-describe("afkctl show of an item whose pull request has a review", () => {
+describe("afktory show of an item whose pull request has a review", () => {
   test("reads the runs of the review and prints its latest result", async () => {
     const result = await cli(["show", "16", "--result"], routes(REVIEW_RUNS));
 
     expect(result.stdout).toContain(
-      "PR のレビュー\n  AFK-21 指摘なし · 1回目 · 12月4日 9:10\n  指摘はありません。\n  概要(引用)\n  │ 総評: 読みました\n  全文を読むには: afkctl show 21 --result\n",
+      "PR のレビュー\n  AFK-21 指摘なし · 1回目 · 12月4日 9:10\n  指摘はありません。\n  概要(引用)\n  │ 総評: 読みました\n  全文を読むには: afktory show 21 --result\n",
     );
   });
 
@@ -74,7 +74,7 @@ describe("afkctl show of an item whose pull request has a review", () => {
     const result = await cli(["show", "16"], routes(REVIEW_RUNS));
 
     expect(result.stdout).toContain(
-      "  総評は端末でないため表示していません。端末で afkctl show 21 を開いて読んでください\n",
+      "  総評は端末でないため表示していません。端末で afktory show 21 を開いて読んでください\n",
     );
     expect(result.stdout).not.toContain("総評: 読みました");
   });

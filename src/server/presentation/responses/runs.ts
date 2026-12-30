@@ -234,9 +234,9 @@ export function toRunResponse(run: ListedRun) {
     reviewPost: toReviewPostResponse(run.reviewPost),
     // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
     reviewPostState: run.reviewPost?.post?.state ?? null,
-    // push した変更の大きさと、注意が必要な変更の種類(`label` は、種類の短い名前)。画面の状況のタブの回と、離席の要約と、`afkctl show` が読む。残していない実行は null。
+    // push した変更の大きさと、注意が必要な変更の種類(`label` は、種類の短い名前)。画面の状況のタブの回と、離席の要約と、`afktory show` が読む。残していない実行は null。
     changeSummary: toChangeSummaryResponse(run.changeSummary),
-    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。`afkctl show` が読む。画面は、頼んだレビューへのリンクだけを出す。頼んでいない実行は null。
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。`afktory show` が読む。画面は、頼んだレビューへのリンクだけを出す。頼んでいない実行は null。
     autoReview:
       run.autoReviewReasons === null
         ? null
@@ -319,7 +319,7 @@ export function toRunResponse(run: ListedRun) {
     designRedo: run.designRedo,
     // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
     designRedone: run.designRedone,
-    // 終えた操作の録画の、録ったコミット、録れたか、録れなかった理由の値。画面が、回の中身に、録画か理由の文を出す。録る条件に当たらなかった実行と、録っている途中の実行は null。録画の中身は、別のルートが返す。`afkctl show` と MCP の入口には出さない。
+    // 終えた操作の録画の、録ったコミット、録れたか、録れなかった理由の値。画面が、回の中身に、録画か理由の文を出す。録る条件に当たらなかった実行と、録っている途中の実行は null。録画の中身は、別のルートが返す。`afktory show` と MCP の入口には出さない。
     recording: run.screenRecording,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,

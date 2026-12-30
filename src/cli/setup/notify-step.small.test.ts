@@ -15,7 +15,7 @@ import type { LinePrompt } from "@/cli/setup/prompt";
 // 通知の確かめと設定。道具(`osacompile`、`open` など)と、利用者の答えは、偽物である。本物は動かさない。
 
 const PATHS = notifierPaths(HOME);
-const LAUNCHER = `${ROOT}/bin/afkctl`;
+const LAUNCHER = `${ROOT}/bin/afktory`;
 const SETUP = `${LAUNCHER} setup`;
 const FALLBACK_TEXT = "スクリプトエディタのアイコンで出ます";
 const UNCHANGED_LINE =

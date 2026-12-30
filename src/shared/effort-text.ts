@@ -11,7 +11,7 @@ type Effort = {
 };
 
 /**
- * 実行の起動で動いたモデルと、実際に使われた effort を、画面と `afkctl show` が同じ1文で出す(`モデル claude-opus-5-6 · effort medium（指定なし）`)。
+ * 実行の起動で動いたモデルと、実際に使われた effort を、画面と `afktory show` が同じ1文で出す(`モデル claude-opus-5-6 · effort medium（指定なし）`)。
  *
  * 実際の値が分からないときは、推測せず、頼んだ値と、分からない理由(起動中か、記録なし)を書く。
  *

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readFileLimited } from "@/cli/input";
+import { COMMAND_NAME } from "@/shared/app-name";
 
 /** エディタで書いた結果。 */
 export type EditOutcome =
@@ -147,7 +148,7 @@ export function chooseEditor(
  *
  * エディタが動いている間、`SIGINT` と `SIGQUIT` は無視する。Ctrl-C は、端末を使っているエディタが受ける(git と同じ)。
  * `SIGTERM` と `SIGHUP` を受けたら、エディタに同じシグナルを送り、一時フォルダを消して、128 + 番号で終える。
- * 一時フォルダが残るのは、`SIGKILL` や電源断など、処理を挟めずに `afkctl` が終えられたときだけである。
+ * 一時フォルダが残るのは、`SIGKILL` や電源断など、処理を挟めずに CLI が終えられたときだけである。
  * `SIGINT` と `SIGQUIT` を受けたエディタが終わらないときは、エディタが戻るまで待つので、フォルダは残るのではなく、まだ使われている。
  *
  * エディタが `QUICK_RETURN_MS` より前に 0 で終わり、ファイルも変わっていなければ、開いただけで戻ったと見なして、`returned_early` を返す。
@@ -167,7 +168,7 @@ export async function editInEditor(
   const chosen = chooseEditor(env);
   if (chosen.kind === "invalid_command") return chosen;
   const { command, args } = chosen;
-  const directory = await mkdtemp(join(tmpdir(), "afkctl-"));
+  const directory = await mkdtemp(join(tmpdir(), `${COMMAND_NAME}-`));
   let child: Bun.Subprocess | undefined;
   const ignore = () => {};
   const terminators = TERMINATING_SIGNALS.map(([signal, number]) => {

@@ -119,7 +119,7 @@ function finishedFixOf(
  * `reviewOn` は、「PR のレビュー」が入っているか。切れている間は、見張りが投稿を流さないので、頼んだ投稿も書かれない。
  * `handoff` は、レビューの実行の、指摘を元のタスクの修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
- * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
+ * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と CLI が、実行の回に出す。
  * 記録ごとに、その指摘を直した結果(`fix`)を添える。直しの途中の記録と、直しの記録がないコミットは null。
  * `claudeCodeVersions` は、実行の起動が使った claude の版を、使った順に、重ねずに並べたもの。版を知らない起動は含めず、`system/init` まで届いた起動がなければ空。ファクトリーが `system/init` から読み、版の形を確かめた値である。
  * `models` は、実行の起動で動いたモデルの完全な名前を、使った順に、重ねずに並べたもの。起動が呼んだモデル(`result` の `modelUsage` から読む)があればそれを、なければ `system/init` のモデルを使う。どちらも知らない起動は含めず、`system/init` まで届いた起動がなければ空。
@@ -143,7 +143,7 @@ export type ListedRun = Run & {
   readonly prClosed: boolean;
   /**
    * ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
-   * `will_resume` のとき、画面と `afkctl` と MCP は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
+   * `will_resume` のとき、画面と CLI と MCP は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
   readonly stopResume: StopResumeState;
   readonly noCommitEnding: NoCommitEnding | null;
@@ -329,22 +329,22 @@ function findingStatusesOf(
  * コミットを足さずに成功で終えた修正の実行には、終わり方(`noCommitEnding`)を添える。画面が、回の印を終わり方で決めるため。
  * 修正の実行には、始めた依頼の中身と依頼した時刻(`changeRequest`)を添える。画面が、実行ごとに何を頼んだかを出すため。
  *
- * 修正の実行の依頼には、GitHub への返信の投稿の記録(`posts`、`notice`)を添える。画面と `afkctl` が、返信の下に、1行の状態を出すため。
- * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と `afkctl` が、結果の下に、投稿の状態を出すため。
- * レビューの実行には、指摘を元のタスクに渡したか(`handoff`)も添える。画面と `afkctl` が、結果の下に、1行で出すため。
+ * 修正の実行の依頼には、GitHub への返信の投稿の記録(`posts`、`notice`)を添える。画面と CLI が、返信の下に、1行の状態を出すため。
+ * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と CLI が、結果の下に、投稿の状態を出すため。
+ * レビューの実行には、指摘を元のタスクに渡したか(`handoff`)も添える。画面と CLI が、結果の下に、1行で出すため。
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
- * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
- * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
- * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と `afkctl` が、実行の回に出し、版が変わったことに気づけるようにするため。
+ * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と CLI が、結果の指摘の横に出すため。
+ * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と CLI が、実行の回に、結果と指摘を出すため。
+ * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と CLI が、実行の回に出し、版が変わったことに気づけるようにするため。
  * 動いたモデル(`models`)と、頼んだモデルとの食い違い(`modelMismatch`)と、effort の組(`efforts`)も、同じ理由で、実行ごとに添える。
- * 費用の内訳(`costBreakdown`)も添える。`afkctl` が、実行の行の下に、工程ごとの費用を出すため。
- * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
- * 設計の反証の記録(`designRefutation`)も添える。画面と `afkctl` が、設計の後に、反論と答えを出すため。
+ * 費用の内訳(`costBreakdown`)も添える。CLI が、実行の行の下に、工程ごとの費用を出すため。
+ * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と CLI が、実行の回に、文書を出すため。
+ * 設計の反証の記録(`designRefutation`)も添える。画面と CLI が、設計の後に、反論と答えを出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 操作の録画の記録(`screenRecording`)も、実行ごとに添える。画面が、実行の回に、録画か、録れなかった理由を出すため。
- * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
+ * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と CLI が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、操作の録画の記録と、設定と、入力待ちの止まりの保存先と、タスクの保存先と、止まった後に自分で再開する実行と、時計。タスクの保存先は、タスクがあるかを確かめるのに使う。
  * @returns タスクの実行を、新しい順に返す関数。タスクがないか、削除してあれば `undefined` を返す。

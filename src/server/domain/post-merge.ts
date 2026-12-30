@@ -48,7 +48,7 @@ export function canReplacePostMergeCi(
 }
 
 /**
- * マージの後の CI を待つタスクの、様子。画面の知らせの帯と、`afkctl show` の「マージ後」の行が使う。
+ * マージの後の CI を待つタスクの、様子。画面の知らせの帯と、`afktory show` の「マージ後」の行が使う。
  *
  * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない
  * - `pending`: 結果が出ないまま、知らせるまでの長さが過ぎた
@@ -97,7 +97,7 @@ export function postMergeStateOf(
  * 詳細が見せる、マージの後の CI の様子。
  *
  * `failed_unwatched` は、失敗が決まったまま待つタスクのリポジトリを、プロダクトから外したことである。
- * 見張らないので、後で CI が通っても、自動では完了にならない。画面と `afkctl show` が、人のすることを言い分けるのに使う。
+ * 見張らないので、後で CI が通っても、自動では完了にならない。画面と `afktory show` が、人のすることを言い分けるのに使う。
  */
 export type PostMergeDetailState = PostMergeState | "failed_unwatched";
 

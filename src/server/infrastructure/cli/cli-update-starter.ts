@@ -2,6 +2,7 @@ import type {
   UpdateStart,
   UpdateStarter,
 } from "@/server/application/ports/update-starter";
+import { COMMAND_NAME } from "@/server/domain/app-name";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -11,12 +12,12 @@ const MAX_OUTPUT_BYTES = 16 * 1024;
 // 画面に出す理由の長さの上限(文字)。
 const REASON_LIMIT = 300;
 
-// 標準エラーの1行目を、理由にする。`afkctl:` で始まる行の、その先の文である。
+// 標準エラーの1行目を、理由にする。`afktory:` で始まる行の、その先の文である。
 // 制御に使える文字は、画面に渡す前に除く。
 function reasonOf(stderr: string): string | undefined {
   const first = stderr.trim().split("\n", 1).join("");
   const text = first
-    .replace(/^afkctl:\s*/, "")
+    .replace(new RegExp(String.raw`^${COMMAND_NAME}:\s*`), "")
     // oxlint-disable-next-line no-control-regex -- 端末の制御に使える文字を除く
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .trim();
@@ -24,22 +25,22 @@ function reasonOf(stderr: string): string | undefined {
 }
 
 /**
- * 自分のチェックアウトの `bin/afkctl` を子のプロセスで動かして、更新を始める実装を作る。
+ * 自分のチェックアウトの `bin/afktory` を子のプロセスで動かして、更新を始める実装を作る。
  *
- * 動かすのは `afkctl update --background --server-pid <このサーバーの pid>` だけである。
+ * 動かすのは `afktory update --background --server-pid <このサーバーの pid>` だけである。
  * `--background` は、更新を、サーバーとは別の launchd の job に登録して、すぐ返る。
  * 更新そのもの、入れる版の選び方、止めてよいかの確かめは、CLI にあり、ここには書かない。
- * `afkctl` は、自分がサービスの pid と違えば、何も変えずに断る。手で動かしたサーバーは、サービスを更新できない。
+ * CLI は、自分がサービスの pid と違えば、何も変えずに断る。手で動かしたサーバーは、サービスを更新できない。
  * 子は作業として数えない(`background`)。数えると、動いている作業が終わるのを待つ更新が、自分を待つ。
  * 子は、更新の登録が済めば終わる。時間切れと、`registry` の `stopAll` で、孫まで止まる。
  * 失敗(起動できない、時間切れ、終了コードが 0 でない)は、投げずに、理由の1行を返す。
  *
- * @param options `afkctl` は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
+ * @param options CLI は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
  *   `env` は子に渡す環境変数のすべて。`pid` はこのサーバーの pid。`timeoutMs` は登録を諦めるまでのミリ秒。
  *   `registry` は子の止め方を登録する先。`log` は失敗の理由の出し先。
  */
-export function createAfkctlUpdateStarter(options: {
-  readonly afkctl: string;
+export function createCliUpdateStarter(options: {
+  readonly cli: string;
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly pid: number;
@@ -55,7 +56,7 @@ export function createAfkctlUpdateStarter(options: {
     start: async () => {
       const result = await runCommandResult(
         [
-          options.afkctl,
+          options.cli,
           "update",
           "--background",
           "--server-pid",
@@ -73,13 +74,13 @@ export function createAfkctlUpdateStarter(options: {
       if (typeof result === "string") {
         return fail(
           `The update did not start: ${result}.`,
-          "更新を始める afkctl が動かないか、時間内に終わりませんでした。",
+          "更新を始める CLI が動かないか、時間内に終わりませんでした。",
         );
       }
       if (result.exitCode !== 0) {
         const reason = reasonOf(result.stderr);
         return fail(
-          `The update did not start: afkctl exited with ${result.exitCode}.`,
+          `The update did not start: the CLI exited with ${result.exitCode}.`,
           reason ??
             `更新を始められませんでした（終了コード ${result.exitCode}）。`,
         );

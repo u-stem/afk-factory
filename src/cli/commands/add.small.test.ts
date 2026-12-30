@@ -50,7 +50,7 @@ const BODY = {
   hold: false,
 };
 
-describe("afkctl add", () => {
+describe("afktory add", () => {
   test("indents the line of the screen under the check on a terminal", async () => {
     const result = await cli(["add", "ログインを直す"], routes(), {
       outIsTty: true,
@@ -133,7 +133,7 @@ describe("afkctl add", () => {
     );
 
     expect(result.stdout).toContain(
-      "実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit 27 --pattern <パターン>）\n",
+      "実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afktory edit 27 --pattern <パターン>）\n",
     );
   });
 
@@ -166,7 +166,7 @@ describe("afkctl add", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 入力に誤りがあります。",
+        "afktory: 入力に誤りがあります。",
         "  実装の前に: この種別では選べません。",
         "",
       ].join("\n"),
@@ -276,7 +276,7 @@ describe("afkctl add", () => {
       result.code,
       result.calls.some((call) => call.method === "POST"),
       result.stderr.split("\n")[0],
-    ]).toEqual([2, false, "afkctl: 開始日時を読めません: tomorrow"]);
+    ]).toEqual([2, false, "afktory: 開始日時を読めません: tomorrow"]);
   });
 
   test("adds the item on hold", async () => {
@@ -405,7 +405,7 @@ describe("afkctl add", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 説明のファイルを読めません: gone.md",
+        "afktory: 説明のファイルを読めません: gone.md",
         "  パスと読む権限を確認してください。",
         "",
       ].join("\n"),
@@ -455,7 +455,7 @@ describe("afkctl add", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 入力に誤りがあります。",
+        "afktory: 入力に誤りがあります。",
         "  タイトル: 200文字以内で入力してください。",
         "  リポジトリ: このリポジトリは選べません。選び直してください。",
         "",
@@ -504,7 +504,7 @@ function withEditor(outcome: EditOutcome) {
   };
 }
 
-describe("afkctl add --edit", () => {
+describe("afktory add --edit", () => {
   test("opens the editor on the template and sends what was written", async () => {
     const { shown, overrides } = withEditor({
       kind: "ok",
@@ -608,7 +608,7 @@ describe("afkctl add --edit", () => {
       result.calls.some((call) => call.method === "POST"),
     ]).toEqual([
       1,
-      "afkctl: エディタ code が開いてすぐに戻りました。何も送っていません。",
+      "afktory: エディタ code が開いてすぐに戻りました。何も送っていません。",
       false,
     ]);
   });
@@ -628,7 +628,7 @@ describe("afkctl add --edit", () => {
       result.calls.some((call) => call.method === "POST"),
     ]).toEqual([
       1,
-      "afkctl: エディタ vi が終了コード 1 で終わりました。",
+      "afktory: エディタ vi が終了コード 1 で終わりました。",
       false,
     ]);
   });
@@ -655,7 +655,7 @@ describe("afkctl add --edit", () => {
   });
 });
 
-describe("afkctl add reading back what the server recorded", () => {
+describe("afktory add reading back what the server recorded", () => {
   test("shows the status the server recorded, not the one asked for", async () => {
     const result = await cli(
       ["add", "t", "--kind", "bug"],
@@ -678,9 +678,9 @@ describe("afkctl add reading back what the server recorded", () => {
         "",
       ].join("\n"),
       [
-        "afkctl: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
+        "afktory: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
         "  自動進行が有効だと、このまま着手されることがあります。",
-        "  すぐ保留にするには: afkctl hold 27",
+        "  すぐ保留にするには: afktory hold 27",
         "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
@@ -714,8 +714,8 @@ describe("afkctl add reading back what the server recorded", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 開始日時の設定を依頼しましたが、AFK-27 「ログインを直す」には設定されませんでした。",
-        "  すぐ保留にするには: afkctl hold 27",
+        "afktory: 開始日時の設定を依頼しましたが、AFK-27 「ログインを直す」には設定されませんでした。",
+        "  すぐ保留にするには: afktory hold 27",
         "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
@@ -728,7 +728,7 @@ describe("afkctl add reading back what the server recorded", () => {
       routes(undefined, { status: "on_hold" }),
     );
 
-    expect(result.stderr).not.toContain("afkctl hold");
+    expect(result.stderr).not.toContain("afktory hold");
   });
 
   test("tells how to stop an item that already started", async () => {
@@ -737,7 +737,7 @@ describe("afkctl add reading back what the server recorded", () => {
       routes(undefined, { status: "running" }),
     );
 
-    expect(result.stderr).toContain("すぐ止めるには: afkctl pause 27");
+    expect(result.stderr).toContain("すぐ止めるには: afktory pause 27");
   });
 
   test("gives no remedy for a status that cannot be held or paused", async () => {
@@ -754,7 +754,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: 追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
+      "afktory: 追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
     ]);
   });
 
@@ -765,7 +765,7 @@ describe("afkctl add reading back what the server recorded", () => {
     );
 
     expect(result.stderr.split("\n").slice(0, 3)).toEqual([
-      "afkctl: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
+      "afktory: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
       "  追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
       "  自動進行が有効だと、このまま着手されることがあります。",
     ]);
@@ -816,7 +816,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。afkctl list で確認してください。\n",
+      "保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。afktory list で確認してください。\n",
     ]);
   });
 
@@ -828,7 +828,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。afkctl list で確認してください。\n",
+      "追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。afktory list で確認してください。\n",
     ]);
   });
 
@@ -842,7 +842,7 @@ describe("afkctl add reading back what the server recorded", () => {
   });
 });
 
-describe("afkctl add reading the description", () => {
+describe("afktory add reading the description", () => {
   test("asks for at most what the server accepts", async () => {
     const limits: number[] = [];
 
@@ -876,7 +876,7 @@ describe("afkctl add reading the description", () => {
       {
         readFile: async () => ({ kind: "too_large" as const }),
       },
-      "afkctl: 説明が大きすぎます（big.md）。512 KiB までです。",
+      "afktory: 説明が大きすぎます（big.md）。512 KiB までです。",
     ],
     [
       "the standard input that is too large",
@@ -884,7 +884,7 @@ describe("afkctl add reading the description", () => {
       {
         readStdin: async () => ({ kind: "too_large" as const }),
       },
-      "afkctl: 説明が大きすぎます（標準入力）。512 KiB までです。",
+      "afktory: 説明が大きすぎます（標準入力）。512 KiB までです。",
     ],
     [
       "a path that is not a regular file",
@@ -892,7 +892,7 @@ describe("afkctl add reading the description", () => {
       {
         readFile: async () => ({ kind: "not_file" as const }),
       },
-      "afkctl: 説明のファイルが通常のファイルではありません: dir",
+      "afktory: 説明のファイルが通常のファイルではありません: dir",
     ],
   ])("exits with 1 for %s", async (_case, argv, overrides, firstLine) => {
     const result = await cli(argv, routes(), overrides);
@@ -917,12 +917,12 @@ describe("afkctl add reading the description", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+      "afktory: 説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
     );
   });
 });
 
-describe("afkctl add --recording", () => {
+describe("afktory add --recording", () => {
   test("sends the choice and shows it", async () => {
     const result = await cli(
       ["add", "t", "--recording"],
@@ -968,8 +968,8 @@ describe("afkctl add --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 「録画を残す」を有効にするよう依頼しましたが、AFK-27 「ログインを直す」に記録されませんでした。",
-        "  すぐ保留にするには: afkctl hold 27",
+        "afktory: 「録画を残す」を有効にするよう依頼しましたが、AFK-27 「ログインを直す」に記録されませんでした。",
+        "  すぐ保留にするには: afktory hold 27",
         "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
@@ -982,7 +982,7 @@ describe("afkctl add --recording", () => {
       routes(),
     );
 
-    expect(result.stderr.split("afkctl hold 27")).toHaveLength(2);
+    expect(result.stderr.split("afktory hold 27")).toHaveLength(2);
   });
 
   test("adds an item through an old server that does not know the choice", async () => {
@@ -1004,7 +1004,7 @@ describe("afkctl add --recording", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      `追加したタスクを読み戻せなかったので、「録画を残す」が有効になったかは確認していません。afkctl show ${NEW_ID} で確認してください。\n`,
+      `追加したタスクを読み戻せなかったので、「録画を残す」が有効になったかは確認していません。afktory show ${NEW_ID} で確認してください。\n`,
     ]);
   });
 });

@@ -1,6 +1,7 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import { COMMAND_NAME } from "@/shared/app-name";
 import { formatReleaseTime } from "@/shared/date-format";
 import { shortCommit } from "@/shared/version-text";
 
@@ -11,8 +12,7 @@ const BLOCKER_SENTENCES = {
 } as const;
 
 /** サーバーが答えず、長く戻らないときの文。ファクトリーの知らせも、同じ文を出す。 */
-export const OUTAGE_LOST_TEXT =
-  "サーバーが応答しません。ターミナルで afkctl service status を実行してください。";
+export const OUTAGE_LOST_TEXT = `サーバーが応答しません。ターミナルで ${COMMAND_NAME} service status を実行してください。`;
 
 /**
  * 更新しているときの文。設定の「バージョン」の行と、ファクトリーの知らせが、同じ文を出す。
@@ -87,7 +87,7 @@ export type UpdateDisplay = {
   readonly action: "start" | "cancel" | null;
 };
 
-const COMMAND = "afkctl service status";
+const COMMAND = `${COMMAND_NAME} service status`;
 
 function sentence(
   parts: TextPart[],
@@ -99,7 +99,7 @@ function sentence(
 /**
  * 設定の「バージョン」の行に出す、状態の文と、操作を決める。
  *
- * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
+ * 更新の手順の名前(`afktory service status` など)は、コードの字体の片にする。
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
  * サーバーが答えない間(`outage`)は、更新の状態に関わらず、更新中か、戻らないことを出す。
  * 自動の更新が入っていて、サーバーがその版を自分で始めるとき(`automatic`)は、作業の合間に更新することを添える。実行が進行中かには、よらない。
@@ -142,7 +142,7 @@ export function describeUpdate(
           plain(
             `チェックアウトは ${update.tag ?? shortCommit(update.commit)} です。`,
           ),
-          code("afkctl service restart"),
+          code(`${COMMAND_NAME} service restart`),
           plain(" で切り替わります。"),
         ],
         reason: null,

@@ -74,7 +74,7 @@ const WITH_DESCRIPTION = {
   ),
 };
 
-describe("afkctl edit --edit", () => {
+describe("afktory edit --edit", () => {
   test("opens the editor on the current description and sends the new one", async () => {
     const { shown, overrides } = withEditor({
       kind: "ok",
@@ -278,10 +278,10 @@ describe("afkctl edit --edit", () => {
 
     expect(result.stderr).toBe(
       [
-        "afkctl: 説明にエディタの設定を書き換える行があるので、エディタでは開きません。",
+        "afktory: 説明にエディタの設定を書き換える行があるので、エディタでは開きません。",
         "  該当: 1行目（Emacs のファイル変数）、3行目（vim の modeline）",
         "  別のエージェントが書いた説明かもしれません。modeline は開いたエディタの設定を書き換えます。",
-        "  読むには afkctl show 16、置き換えるには afkctl edit 16 --description-file <パス> を使ってください。",
+        "  読むには afktory show 16、置き換えるには afktory edit 16 --description-file <パス> を使ってください。",
         "",
       ].join("\n"),
     );
@@ -326,7 +326,7 @@ describe("afkctl edit --edit", () => {
     ]).toEqual([
       1,
       [
-        "afkctl: エディタ code が開いてすぐに戻りました。何も送っていません。",
+        "afktory: エディタ code が開いてすぐに戻りました。何も送っていません。",
         '  ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
       ],
       false,
@@ -365,7 +365,7 @@ describe("afkctl edit --edit", () => {
 
     expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
       1,
-      "afkctl: エディタを開けません。標準入力か標準出力が端末ではありません。",
+      "afktory: エディタを開けません。標準入力か標準出力が端末ではありません。",
       [],
     ]);
   });
@@ -386,7 +386,7 @@ describe("afkctl edit --edit", () => {
   });
 });
 
-describe("afkctl edit", () => {
+describe("afktory edit", () => {
   test("changes the title and names the new one", async () => {
     const result = await cli(
       ["edit", "16", "--title", "新しいタイトル"],
@@ -565,8 +565,8 @@ describe("afkctl edit", () => {
   });
 
   test.each([
-    ["todo", ["  すぐ保留にするには: afkctl hold 16"]],
-    ["running", ["  すぐ止めるには: afkctl pause 16"]],
+    ["todo", ["  すぐ保留にするには: afktory hold 16"]],
+    ["running", ["  すぐ止めるには: afktory pause 16"]],
     ["on_hold", []],
   ] as const)(
     "fails when the server did not record the start time (%s)",
@@ -589,7 +589,7 @@ describe("afkctl edit", () => {
         1,
         false,
         [
-          "afkctl: 開始日時の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
+          "afktory: 開始日時の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
           ...remedy,
           "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
           "",
@@ -604,7 +604,7 @@ describe("afkctl edit", () => {
       recorded({ startAfter: "2026-12-24T08:00:00.000Z" }),
     );
 
-    expect([result.code, result.stderr.includes("afkctl hold")]).toEqual([
+    expect([result.code, result.stderr.includes("afktory hold")]).toEqual([
       1,
       false,
     ]);
@@ -622,7 +622,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       expect.not.stringContaining("開始日時"),
-      "タスクを読み戻せなかったので、開始日時が変わったかは確認していません。afkctl show で確認してください。\n",
+      "タスクを読み戻せなかったので、開始日時が変わったかは確認していません。afktory show で確認してください。\n",
     ]);
   });
 
@@ -713,7 +713,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 入力に誤りがあります。",
+        "afktory: 入力に誤りがあります。",
         "  プロダクト: 進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。",
         "",
       ].join("\n"),
@@ -759,7 +759,7 @@ describe("afkctl edit", () => {
   });
 });
 
-describe("afkctl edit --recording", () => {
+describe("afktory edit --recording", () => {
   test("turns the choice on and shows it", async () => {
     const result = await cli(
       ["edit", "16", "--recording"],
@@ -800,7 +800,7 @@ describe("afkctl edit --recording", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --recording と --no-recording はどちらか一方だけ付けてください。",
+      "afktory: --recording と --no-recording はどちらか一方だけ付けてください。",
     ]);
   });
 
@@ -815,8 +815,8 @@ describe("afkctl edit --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 「録画を残す」の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
-        "  すぐ保留にするには: afkctl hold 16",
+        "afktory: 「録画を残す」の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
+        "  すぐ保留にするには: afktory hold 16",
         "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
@@ -844,7 +844,7 @@ describe("afkctl edit --recording", () => {
     );
 
     expect(result.stderr).toBe(
-      "タスクを読み戻せなかったので、開始日時と「録画を残す」が変わったかは確認していません。afkctl show で確認してください。\n",
+      "タスクを読み戻せなかったので、開始日時と「録画を残す」が変わったかは確認していません。afktory show で確認してください。\n",
     );
   });
 
@@ -860,7 +860,7 @@ describe("afkctl edit --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 入力に誤りがあります。",
+        "afktory: 入力に誤りがあります。",
         "  録画を残す: 変えられるのは、着手待ちと保留の間だけです。",
         "",
       ].join("\n"),

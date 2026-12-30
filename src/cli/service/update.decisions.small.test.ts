@@ -405,7 +405,7 @@ describe("choosing the release to update to", () => {
   });
 });
 
-describe("afkctl update --check", () => {
+describe("afktory update --check", () => {
   test("shows the checkout, the server and the newest release", async () => {
     const run = runUpdate({}, { check: true });
     await run.result;
@@ -415,7 +415,7 @@ describe("afkctl update --check", () => {
       `チェックアウト  v1.0.0 (${short(1)})`,
       `サーバー        v1.0.0 (${short(1)})`,
       `最新のリリース  v1.1.0 (${short(2)})`,
-      "更新があります。afkctl update で、更新できます。",
+      "更新があります。afktory update で、更新できます。",
     ]);
   });
 
@@ -526,7 +526,7 @@ describe("afkctl update --check", () => {
   });
 });
 
-describe("afkctl update when there is nothing to update to", () => {
+describe("afktory update when there is nothing to update to", () => {
   test("says that it is up to date", async () => {
     const run = runUpdate({ head: 2 });
     await run.result;
@@ -558,7 +558,7 @@ describe("afkctl update when there is nothing to update to", () => {
 
     expect(run.out.slice(-2)).toEqual([
       "サーバーは、まだ古いバージョン（v1.0.0 (0101010)）で動いています。",
-      "afkctl service restart で、起こし直してください。",
+      "afktory service restart で、起こし直してください。",
     ]);
   });
 

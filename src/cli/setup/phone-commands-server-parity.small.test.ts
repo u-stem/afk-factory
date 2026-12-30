@@ -12,7 +12,7 @@ import {
   resolveTailscaleCommand,
 } from "@/server/infrastructure/tailscale-command";
 
-// `afkctl` は、サーバーの内側を import しない(docs/development/dependency-rules.md)。写しが、サーバーと食い違わないことを、ここで確かめる。
+// CLI は、サーバーの内側を import しない(docs/development/dependency-rules.md)。写しが、サーバーと食い違わないことを、ここで確かめる。
 
 const SOCKET = "/Users/example/.local/share/afk-factory/phone/23500.sock";
 

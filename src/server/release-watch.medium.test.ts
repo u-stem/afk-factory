@@ -12,9 +12,9 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-// 本物の `main.ts` を本番モードで起動し、新しい版の見張りが、どの `afkctl` を、どんな引数で動かすかを確かめる。
-// 本物の `bin/afkctl`、git、gh、launchd には触れない。PATH は空のフォルダだけにし、HOME は使い捨てにする。
-// 偽の `afkctl` は、シェルのスクリプトである。
+// 本物の `main.ts` を本番モードで起動し、新しい版の見張りが、どの CLI を、どんな引数で動かすかを確かめる。
+// 本物の `bin/afktory`、git、gh、launchd には触れない。PATH は空のフォルダだけにし、HOME は使い捨てにする。
+// 偽の CLI は、シェルのスクリプトである。
 
 const ROOT = join(import.meta.dir, "..", "..");
 const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
@@ -74,7 +74,7 @@ async function start(
 ): Promise<Started> {
   const folder = await mkdtemp(join(tmpdir(), "afk-release-watch-"));
   for (const name of ["bin", "home", "xdg"]) await mkdir(join(folder, name));
-  // PATH は空のフォルダだけなので、偽の afkctl が使う sleep と date だけを、置く。
+  // PATH は空のフォルダだけなので、偽の CLI が使う sleep と date だけを、置く。
   await symlink("/bin/sleep", join(folder, "bin", "sleep"));
   await symlink("/bin/date", join(folder, "bin", "date"));
   for (const [name, text] of Object.entries(files(folder))) {
@@ -176,9 +176,9 @@ async function untilKind(url: string, kinds: readonly string[]) {
 
 describe("the release watch of a real server", () => {
   test(
-    "does not run any afkctl when the version is fixed and none is given",
+    "does not run any the CLI when the version is fixed and none is given",
     async () => {
-      // 動かしていれば、チェックアウトの `bin/afkctl` が、mise が見つからず失敗して、「確認できない」になる。
+      // 動かしていれば、チェックアウトの `bin/afktory` が、mise が見つからず失敗して、「確認できない」になる。
       const { url } = await start(() => ({}));
       await Bun.sleep(1500);
 
@@ -188,7 +188,7 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "does not run any afkctl in the development mode, even without a fixed version",
+    "does not run any the CLI in the development mode, even without a fixed version",
     async () => {
       // 版は、チェックアウトの git から読む(読むだけ)。動かしていれば、「確認できない」になる。
       const { url } = await start(() => ({
@@ -203,12 +203,12 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "runs the afkctl that is given, with the pid of the server, and shows what it reports",
+    "runs the CLI that is given, with the pid of the server, and shows what it reports",
     async () => {
       const { url, pid, folder } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
         (dir) => ({
-          afkctl: `printf '%s' "$*" > '${dir}/args'\nprintf '%s\\n' '${REPORT}'`,
+          afktory: `printf '%s' "$*" > '${dir}/args'\nprintf '%s\\n' '${REPORT}'`,
         }),
       );
       const update = await untilKind(url, ["available"]);
@@ -233,8 +233,8 @@ describe("the release watch of a real server", () => {
         blocker: null,
       });
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: `printf '%s\\n' '${current}'` }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        () => ({ afktory: `printf '%s\\n' '${current}'` }),
       );
 
       expect(await untilKind(url, ["restart-needed"])).toEqual({
@@ -263,8 +263,8 @@ describe("the release watch of a real server", () => {
         blocker: null,
       });
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: `printf '%s\\n' '${current}'` }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        () => ({ afktory: `printf '%s\\n' '${current}'` }),
       );
 
       expect(await untilKind(url, ["current"])).toEqual({ kind: "current" });
@@ -273,11 +273,11 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "says unknown when the afkctl fails",
+    "says unknown when the CLI fails",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "exit 1" }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        () => ({ afktory: "exit 1" }),
       );
 
       expect(await untilKind(url, ["unknown"])).toEqual({ kind: "unknown" });
@@ -286,11 +286,11 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "is checking while the afkctl has not answered",
+    "is checking while the CLI has not answered",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "sleep 30 &\nwait" }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        () => ({ afktory: "sleep 30 &\nwait" }),
       );
 
       expect(await updateOf(url)).toEqual({ kind: "checking" });
@@ -302,8 +302,8 @@ describe("the release watch of a real server", () => {
     "does not count a check that is still running as work in flight",
     async () => {
       const { url } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "sleep 30 &\nwait" }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+        () => ({ afktory: "sleep 30 &\nwait" }),
       );
       await Bun.sleep(500);
 
@@ -316,12 +316,12 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "stops the afkctl and its child when the server is stopped",
+    "stops the CLI and its child when the server is stopped",
     async () => {
       const { server, folder } = await start(
-        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+        (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
         (dir) => ({
-          afkctl: `sleep 60 &\necho $! > '${dir}/child'\nwait`,
+          afktory: `sleep 60 &\necho $! > '${dir}/child'\nwait`,
         }),
       );
       let child = 0;
@@ -350,7 +350,7 @@ describe("the release watch of a real server", () => {
   );
 
   test(
-    "refuses to start with an afkctl path that is not absolute",
+    "refuses to start with an CLI path that is not absolute",
     async () => {
       const folder = await mkdtemp(join(tmpdir(), "afk-release-watch-"));
       try {
@@ -366,7 +366,7 @@ describe("the release watch of a real server", () => {
               DATABASE_PATH: join(folder, "afk-factory.db"),
               AFK_FACTORY_DATA_DIR: join(folder, "data"),
               AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
-              AFK_FACTORY_AFKCTL_PATH: "bin/afkctl",
+              AFK_FACTORY_CLI_PATH: "bin/afktory",
               BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
             },
             stdin: "ignore",
@@ -382,7 +382,7 @@ describe("the release watch of a real server", () => {
         expect([code, stderr]).toEqual([
           1,
           expect.stringContaining(
-            'Invalid AFK_FACTORY_AFKCTL_PATH "bin/afkctl": expected an absolute path.',
+            'Invalid AFK_FACTORY_CLI_PATH "bin/afktory": expected an absolute path.',
           ),
         ]);
       } finally {
@@ -393,9 +393,9 @@ describe("the release watch of a real server", () => {
   );
 });
 
-// 更新の登録(`--background`)に答える偽の afkctl。確かめ(`--check`)には報告を出し、登録には、引数を残して、更新の記録を書く。
+// 更新の登録(`--background`)に答える偽の CLI。確かめ(`--check`)には報告を出し、登録には、引数を残して、更新の記録を書く。
 // 記録の時刻は、ミリ秒を 999 にする。サーバーが始めると決めた時刻より前に見えないためである。
-function updatingAfkctl(dir: string): string {
+function updatingCli(dir: string): string {
   const record = [
     '{"format":1,"pid":4321,"from":null,"to":null,"phase":"tools","outcome":null,"message":null,',
     '"startedAt":"\'"$now"\'","updatedAt":"\'"$now"\'"}',
@@ -436,7 +436,7 @@ async function holdOf(url: string): Promise<unknown> {
   return body.hold;
 }
 
-// 偽の afkctl が、更新の記録を書き終えるのを待つ。書く前に、記録を書き換えると、後から上書きされる。
+// 偽の CLI が、更新の記録を書き終えるのを待つ。書く前に、記録を書き換えると、後から上書きされる。
 async function untilRecorded(folder: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const text = await readFile(
@@ -446,13 +446,13 @@ async function untilRecorded(folder: string): Promise<void> {
     if (text.endsWith("\n")) return;
     await Bun.sleep(50);
   }
-  throw new Error("the fake afkctl did not write the record");
+  throw new Error("the fake CLI did not write the record");
 }
 
 async function startUpdatable() {
   const result = await start(
-    (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-    (dir) => ({ afkctl: updatingAfkctl(dir) }),
+    (dir) => ({ AFK_FACTORY_CLI_PATH: join(dir, "afktory") }),
+    (dir) => ({ afktory: updatingCli(dir) }),
   );
   await untilKind(result.url, ["available"]);
   return result;
@@ -570,7 +570,7 @@ describe("the update that the screen starts, on a real server", () => {
   );
 
   test(
-    "refuses a press when the server has no afkctl to run, and runs nothing",
+    "refuses a press when the server has no CLI to run, and runs nothing",
     async () => {
       const { url } = await start(() => ({}));
 
@@ -637,7 +637,7 @@ async function untilStartRound(url: string): Promise<void> {
 
 describe("the interval between automatic updates, on a real server", () => {
   test(
-    "waits after the last update that afkctl wrote, and starts once the interval is 0",
+    "waits after the last update that the CLI wrote, and starts once the interval is 0",
     async () => {
       const { url, pid, folder } = await startUpdatable();
       await writeFile(

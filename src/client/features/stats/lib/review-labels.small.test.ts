@@ -9,7 +9,7 @@ import {
 import { REVIEW_METRIC_LABELS } from "@/shared/metrics-text";
 
 describe("REVIEW_ROW_LABELS", () => {
-  test("never repeats a name the afkctl table shares", () => {
+  test("never repeats a name the CLI table shares", () => {
     const shared = new Set<string>(Object.values(REVIEW_METRIC_LABELS));
     const own = Object.values(REVIEW_ROW_LABELS);
     expect(own.filter((label) => shared.has(label))).toEqual([]);
@@ -28,7 +28,7 @@ describe("reviewFindingRowLabel", () => {
 });
 
 describe("REVIEW_TILE_LABELS", () => {
-  test("never repeats a name the afkctl table shares", () => {
+  test("never repeats a name the CLI table shares", () => {
     const shared = new Set<string>(Object.values(REVIEW_METRIC_LABELS));
     const own = [
       ...Object.values(REVIEW_TILE_LABELS),

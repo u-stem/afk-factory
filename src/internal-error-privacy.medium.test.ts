@@ -1,4 +1,4 @@
-// 例外の文が、内部エラーの記録、画面、`afkctl`、通知のどこにも出ないことを、本物のサーバーを起こして通しで確かめる。
+// 例外の文が、内部エラーの記録、画面、CLI、通知のどこにも出ないことを、本物のサーバーを起こして通しで確かめる。
 // サーバー、CLI、画面の3つの層を通すので、どの層のテストにも置けず、ここに置く。
 
 import { Database } from "bun:sqlite";
@@ -188,7 +188,7 @@ describe("the text of an exception on a real server", () => {
     expect(MARKS.filter((mark) => bytes.includes(mark))).toEqual([]);
   });
 
-  test("is not in the answers of the API, the screen, afkctl or the notifications", () => {
+  test("is not in the answers of the API, the screen, the CLI or the notifications", () => {
     const { factory, metrics, series } = answers();
     const env = {
       style: createStyle(false),
