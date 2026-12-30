@@ -2395,12 +2395,17 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - `.claude/settings.json` の `hooks` は、読まない
   - skill とサブエージェントの frontmatter の `hooks` は、ほかの渡さないキーと一緒に捨てる（「リポジトリの拡張として読むもの」）
     - 呼び出されたときに、道具の呼び出しの外で、ホストのコマンドを動かせるため
-- プロダクトの拡張の skill とサブエージェントは、frontmatter の `hooks` を持てる
+- プロダクトの拡張の skill は、frontmatter の `hooks` を持てる
   - プロダクトの拡張は、利用者だけが書く場所で、フックと同じく信頼するため
   - 検査も、作り直しもしない
+- プロダクトの拡張のサブエージェントは、frontmatter に `hooks` を書いても、動かない
+  - Claude Code が、plugin のサブエージェントの次のキーを無視するため
+    - `hooks`、`mcpServers`、`permissionMode`
+  - `hooks` と `mcpServers` が動かないことは、Claude Code 2.1.358 で確かめた
+  - 根拠は、[公式の文書](https://code.claude.com/docs/en/sub-agents)にもある
 - 作業するリポジトリは、フックの定義（`hooks/hooks.json`）を足せず、消せず、置き換えられない
   - ただし、同じ名前の skill かサブエージェントを置いて、プロダクトの拡張のものを置き換えられる
-    - 置き換えた部品が、プロダクトの拡張の frontmatter の `hooks` を持っていても、置き換えると、その `hooks` は動かない
+    - プロダクトの拡張の skill の frontmatter に `hooks` があっても、置き換えると動かない
   - 守りのフックは、frontmatter ではなく、`hooks/hooks.json` に置く
 - 形は、着手の前の確かめと、準備と再開で確かめる
   - 形が合わなければ、壊れている拡張として扱う（下の「読めない部品」）
