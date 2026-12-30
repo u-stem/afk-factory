@@ -28,6 +28,7 @@ import {
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
+import { createSbxTool } from "@/server/infrastructure/sandbox/sbx-tool";
 import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
@@ -49,6 +50,7 @@ const sandbox = createSbxSandbox({ command, env: process.env, registry });
 const cleaner = createSbxSandbox({ command, env: process.env });
 const readiness = createSbxReadiness({ command, env: process.env, registry });
 const usage = createSbxUsageReader({ command, env: process.env, registry });
+const tool = createSbxTool({ command, env: process.env, registry });
 const name = `afk-contract-${crypto.randomUUID().slice(0, 8)}`;
 const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
 const work = join(folder, "work");
@@ -343,6 +345,20 @@ async function checkAll(): Promise<void> {
     [{ ok: true }, "new"],
   );
 
+  await check(
+    "tells its version and the disk that the VM takes",
+    async () => {
+      const disk = await tool.disk();
+      const taken = disk?.bytesByName.get(name) ?? 0;
+      return [
+        /^\d+\.\d+\.\d+/.test((await tool.version()) ?? ""),
+        // 中の Docker が、イメージを1つは持っている。
+        taken > 1024 ** 2,
+        (disk?.totalBytes ?? 0) > taken,
+      ];
+    },
+    [true, true, true],
+  );
   const checking = runCommand("sleep 600");
   await Bun.sleep(2000);
   await check(

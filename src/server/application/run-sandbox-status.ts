@@ -1,0 +1,55 @@
+import type { RunSandbox } from "@/server/application/ports/run-sandbox";
+import type { SandboxUsageReader } from "@/server/application/ports/sandbox-usage-reader";
+import { sandboxNameOf } from "@/server/domain/run-place";
+import type { SandboxUsage } from "@/server/domain/sandbox-usage";
+
+/**
+ * 実行が使う VM の様子。
+ *
+ * - `making`: 用意している(作っているか、起こしている)
+ * - `running`: 動いている。`usage` は、中を読めなければ null
+ * - `stopped`: 止めて残してある。続きが、同じ VM を使う
+ */
+export type RunSandboxStatus =
+  | { readonly state: "making" }
+  | { readonly state: "running"; readonly usage: SandboxUsage | null }
+  | { readonly state: "stopped" };
+
+/** VM の様子を読むのに要るもの。`turn` は、VM の名前ごとに仕事を1つずつ流す錠。 */
+export type RunSandboxReads = {
+  readonly sandbox: Pick<RunSandbox, "list">;
+  readonly usage: SandboxUsageReader;
+  readonly turn: <T>(name: string, task: () => Promise<T>) => Promise<T>;
+};
+
+/**
+ * 実行が使う VM の様子を読む。
+ *
+ * 動いている VM の中は、片付けと同じ錠を通して読む。読む途中で片付けが止めると、読むコマンドが、止めた VM を起こすためである。
+ *
+ * @param deps VM の一覧と中の読み口と、錠。
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+ * @param working タスクが進行中か。進行中なら、動いていない VM は、これから動く。
+ * @returns VM の様子。VM がないか、一覧を読めなければ null。
+ */
+export async function readRunSandboxStatus(
+  deps: RunSandboxReads,
+  ownerId: string,
+  working: boolean,
+): Promise<RunSandboxStatus | null> {
+  const name = sandboxNameOf(ownerId);
+  const sandboxes = await deps.sandbox.list();
+  if (sandboxes === undefined) return null;
+  const found = sandboxes.find((one) => one.name === name);
+  if (found?.running !== true) {
+    if (working) return { state: "making" };
+    return found === undefined ? null : { state: "stopped" };
+  }
+  return deps.turn(name, async () => {
+    // 錠を待つ間に、片付けが止めたかもしれない。
+    const now = await deps.sandbox.list();
+    const still = now?.some((one) => one.name === name && one.running);
+    if (still !== true) return null;
+    return { state: "running", usage: (await deps.usage.read(name)) ?? null };
+  });
+}

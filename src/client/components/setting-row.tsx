@@ -54,7 +54,7 @@ export function SettingRow({
   children,
 }: {
   labelId: string;
-  title: string;
+  title: ReactNode;
   description?: string | undefined;
   descriptionId?: string;
   note?: ReactNode;

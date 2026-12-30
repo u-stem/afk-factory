@@ -41,6 +41,7 @@ import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createSbxTool } from "@/server/infrastructure/sandbox/sbx-tool";
 import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { tailscaleState } from "@/server/infrastructure/tailscale-state";
 
@@ -409,6 +410,25 @@ describe("the sbx wrapper", () => {
         ["search", "unhealthy"],
       ],
     ]);
+  });
+
+  test("tells its version, and that it uses no disk", async () => {
+    const tool = createSbxTool(options());
+
+    expect([await tool.version(), await tool.disk()]).toEqual([
+      "0.57.0",
+      { totalBytes: 0, bytesByName: new Map() },
+    ]);
+  });
+
+  test("answers the disk of the sample sandboxes", async () => {
+    await writeSandboxes(fakes.sbxState);
+    const listed = await createSbxSandbox(options()).list();
+    const disk = await createSbxTool(options()).disk();
+
+    expect([...(disk?.bytesByName.keys() ?? [])]).toEqual(
+      (listed ?? []).map((one) => one.name),
+    );
   });
 
   test("lets the server stop and remove a sandbox", async () => {

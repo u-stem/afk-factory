@@ -1,7 +1,7 @@
 /**
  * 実行が使う VM の見本。
  *
- * 控えは見本の DB に、VM の一覧と中の様子は、偽の `sbx` の置き場に書く。本物の `sbx` は動かさないので、VM は1台もない。
+ * 控えは見本の DB に、VM の一覧、中の様子、ディスクの量は、偽の `sbx` の置き場に書く。本物の `sbx` は動かさないので、VM は1台もない。
  * 2つは別のプロセスで書くので、VM の名前は、見本の実行の鍵から決める。
  */
 
@@ -59,6 +59,10 @@ const USAGE = [
   "",
 ].join("\n");
 
+// 見本のひな形と、VM の1台が使うディスク(バイト)。
+const TEMPLATE_BYTES = 2_700_000_000;
+const VM_BYTES = 1_900_000_000;
+
 /**
  * 見本の実行に、VM の控えを付ける。
  *
@@ -75,7 +79,7 @@ export function seedSandboxes(context: ShowcaseContext): void {
 }
 
 /**
- * VM の一覧と中の様子を、偽の `sbx` の置き場に書く。
+ * VM の一覧、中の様子、ディスクの量を、偽の `sbx` の置き場に書く。
  *
  * @param sbxState 偽の `sbx` の置き場。
  */
@@ -88,5 +92,11 @@ export async function writeSandboxes(sbxState: string): Promise<void> {
     created_at: "2026-12-30T00:00:00Z",
   }));
   await Bun.write(join(sbxState, "ls.json"), JSON.stringify(listed));
+  const df = {
+    summaries: [{ size: TEMPLATE_BYTES }, { size: listed.length * VM_BYTES }],
+    containers: listed.map(({ name }) => ({ name, size: VM_BYTES })),
+    volumes: [],
+  };
+  await Bun.write(join(sbxState, "df.json"), JSON.stringify(df));
   await Bun.write(join(sbxState, "usage"), USAGE);
 }

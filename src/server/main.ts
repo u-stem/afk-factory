@@ -91,6 +91,7 @@ import { createGetAuditProposal } from "@/server/application/get-audit-proposal"
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetDataLocation } from "@/server/application/get-data-location";
+import { createGetDockerOverview } from "@/server/application/get-docker-overview";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -473,6 +474,7 @@ import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
+import { createSbxTool } from "@/server/infrastructure/sandbox/sbx-tool";
 import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
@@ -1444,6 +1446,12 @@ const sandboxes = sandboxEntry && {
   records: sandboxRecords,
   turn: createKeyedLock(),
 };
+// VM の様子を、画面に出すために読む。VM を使わないサーバーでは undefined。
+const sandboxReads = sandboxEntry &&
+  sandboxes && {
+    ...sandboxes,
+    usage: createSbxUsageReader({ ...sandboxEntry, registry }),
+  };
 // 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined で、Docker を使うリポジトリの実行は失敗する。
 const openSandbox =
   sandboxEntry &&
@@ -1707,8 +1715,11 @@ const usesDocker = createDockerUse({
   records: sandboxRecords,
 });
 // VM を使う準備ができているか。着手の確かめが確かめ直し、PR の待ちの答えが、最後の答えを読む。
+const dockerReadiness = createSbxReadiness(
+  sandboxEntry && { ...sandboxEntry, registry },
+);
 const dockerCheck = createDockerCheck({
-  readiness: createSbxReadiness(sandboxEntry && { ...sandboxEntry, registry }),
+  readiness: dockerReadiness,
   clock: systemClock,
 });
 // 拡張リポジトリの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
@@ -2913,6 +2924,17 @@ const apiUseCases: ApiUseCases = {
     }),
     store: workspaceUsageFile,
   }),
+  // 設定の「Docker」のページだけが読む。MCP の入口には渡さない。
+  getDockerOverview: createGetDockerOverview({
+    workItems: repository,
+    runs: runRepository,
+    docker: sandboxEntry &&
+      sandboxReads && {
+        ...sandboxReads,
+        tool: createSbxTool({ ...sandboxEntry, registry }),
+        readiness: dockerReadiness,
+      },
+  }),
   getWorkspaceUsage: createGetWorkspaceUsage({
     store: workspaceUsageFile,
     meter: createWorkspaceMeter({
@@ -3149,11 +3171,7 @@ const apiUseCases: ApiUseCases = {
   getRunSandbox: createGetRunSandbox({
     workItems: repository,
     runs: runRepository,
-    sandboxes: sandboxEntry &&
-      sandboxes && {
-        ...sandboxes,
-        usage: createSbxUsageReader({ ...sandboxEntry, registry }),
-      },
+    sandboxes: sandboxReads,
   }),
   // 実行のエージェントの出力を、整えて返す。画面だけが読む。
   readWorkLog: createReadWorkLog({

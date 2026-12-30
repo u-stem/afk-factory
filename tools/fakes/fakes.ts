@@ -56,6 +56,7 @@ export type Fakes = {
    *
    * - `ls.json`: `sbx ls --json` の答え。最初は、VM が1台もない
    * - `usage`: 動いている VM の中を読むコマンドの答え。最初は空で、何も読めない
+   * - `df.json`: `sbx df --json` の答え。最初は、何も使っていない
    */
   readonly sbxState: string;
   /** 偽の `open` が、開くように頼まれた URL を、1行ずつ書き足すファイル。最初はない。 */
@@ -281,9 +282,12 @@ function tailscaleScript(stateDir: string): string {
 // 止めたり消したりしても、一覧は変えない。見本の VM が、見回りで消えないためである。
 function sbxScript(stateDir: string): string {
   const secrets = '{"secrets":[{"scope":"global","name":"anthropic"}]}';
+  const version = '{"client":{"version":"v0.57.0"}}';
   return [
     "#!/bin/sh",
     'case "$*" in',
+    `  "--no-input version --json") echo ${shellQuote(version)} ;;`,
+    `  "--no-input df --json") exec cat ${shellQuote(join(stateDir, "df.json"))} ;;`,
     `  "--no-input ls --json") exec cat ${shellQuote(join(stateDir, "ls.json"))} ;;`,
     `  "--no-input secret ls --json") echo ${shellQuote(secrets)} ;;`,
     `  "--no-input exec --no-progress afk-"*) exec cat ${shellQuote(join(stateDir, "usage"))} ;;`,
@@ -383,6 +387,10 @@ export async function writeFakes(
   );
   await Bun.write(join(fakes.sbxState, "ls.json"), "[]");
   await Bun.write(join(fakes.sbxState, "usage"), "");
+  await Bun.write(
+    join(fakes.sbxState, "df.json"),
+    '{"summaries":[],"containers":[],"volumes":[]}',
+  );
   await writeExecutable(join(fakes.bin, "sbx"), sbxScript(fakes.sbxState));
   return fakes;
 }

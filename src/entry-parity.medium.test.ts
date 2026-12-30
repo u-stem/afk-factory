@@ -38,6 +38,8 @@ const REASONS = {
     "The defects that the audits found are texts that an audit agent wrote, and the audits are a setting that the MCP entry does not show. Making a task from one is the choice of the user: an agent that could choose would make the factory work on something that nobody asked for. The CLI does not have it, because the user reads the evidence on the screen before choosing.",
   run_sandbox:
     "What runs in the VM of a run and how much memory it takes tells the user how the Mac is used. An agent decides nothing with it, and the names of the containers are texts of the repository.",
+  docker_overview:
+    "Only the settings page reads it, to show whether the Mac is ready to run the work that needs Docker, and which VMs take its memory and its disk. An agent decides nothing with it. At the terminal, afktory show prints the VM of one item, and sbx prints the rest.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -333,6 +335,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
+  // 設定の「Docker」のページ。
+  "GET /docker": screenOnly("docker_overview"),
   // 設定の「作業」の「effort」の行に添える、最近の実行で使われた値。
   "GET /recent-efforts": screenOnly("setting_hint"),
   // 設定の「上限」の「工程ごとの上限」に添える、最近の実績。
@@ -396,6 +400,7 @@ const KEPT_FROM_PHONES: Readonly<Record<string, keyof typeof PHONE_REASONS>> = {
   "DELETE /factory/update": "this_mac",
   "GET /data-location": "this_mac",
   "GET /data-location/usage": "this_mac",
+  "GET /docker": "this_mac",
   "POST /sign-in/open": "key",
   "POST /sign-in/key": "key",
   "POST /sign-in/codes": "key",
@@ -418,6 +423,7 @@ const API_USE_CASES: ApiUseCases = {
   addWorkItem: unused,
   addWorkItemWithImages: unused,
   readWorkItemImage: unused,
+  getDockerOverview: unused,
   removeWorkItemImage: unused,
   answerQuestion: unused,
   checkWorkItemReadiness: unused,

@@ -10,6 +10,7 @@ describe("needsNoIdleTimeout", () => {
     ["candidate list", "GET", "/api/github/repositories"],
     ["candidate list by HEAD", "HEAD", "/api/github/repositories"],
     ["size of the workspace", "GET", "/api/data-location/usage"],
+    ["state of Docker", "GET", "/api/docker"],
     [
       "recheck of the repository",
       "POST",

@@ -122,6 +122,12 @@ export type SandboxUsage = NonNullable<
 /** VM の中のコンテナの1つ。 */
 export type ContainerUsage = NonNullable<SandboxUsage["containers"]>[number];
 
+/** Docker を使う作業の、準備と VM の様子。 */
+export type DockerOverview = InferResponseType<
+  Client["api"]["docker"]["$get"],
+  200
+>;
+
 /** 実行の作業ログ。エージェントの出力を整えたもので、`headCut` は、大きいので先頭を読まなかったか。 */
 export type WorkLog = InferResponseType<
   WorkItemsRoute[":id"]["runs"][":runId"]["log"]["$get"],

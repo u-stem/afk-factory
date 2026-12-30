@@ -354,6 +354,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 実行が使う VM の様子（`tools/showcase/sandboxes.ts`）
     - 動いている VM は、`/items/:ci-fixing/runs` にある
     - 止めた VM は、`/items/:awaiting-input/runs` にある
+    - 2台とも、`/settings/docker` に並ぶ
     - 答えるのは偽の `sbx` で、VM は1台も動かない
   - 操作の録画（`tools/showcase/recordings.ts`）
     - 見るのは、`/items/:recorded/runs` である

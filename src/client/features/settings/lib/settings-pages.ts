@@ -2,7 +2,7 @@
 export const SETTINGS_SECTIONS = [
   { label: undefined, views: ["general", "devices"] },
   { label: "ファクトリー", views: ["work", "review", "limits"] },
-  { label: "連携", views: ["github", "mcp"] },
+  { label: "連携", views: ["github", "docker", "mcp"] },
 ] as const;
 
 /** 設定の画面のページ。 */
@@ -20,5 +20,6 @@ export const SETTINGS_LABELS: Readonly<Record<SettingsView, string>> = {
   review: "レビュー",
   limits: "上限",
   github: "GitHub",
+  docker: "Docker",
   mcp: "MCP",
 };

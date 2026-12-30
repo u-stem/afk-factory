@@ -21,6 +21,7 @@ import { MacOnlyPage, useOnPhone } from "@/client/components/phone-mode";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
 import { LiveDataLocationGroup } from "@/client/features/data-location/components/live-data-location-group";
+import { DockerSettings } from "@/client/features/docker/components/docker-settings";
 import { DocPageView } from "@/client/features/docs/components/doc-page-view";
 import { DocsFrame } from "@/client/features/docs/components/docs-frame";
 import {
@@ -1182,11 +1183,15 @@ const SETTINGS_LINKS: SettingsLinks = {
     link: linkOptions({ to: "/settings/github" }),
     path: "/settings/github",
   },
+  docker: {
+    link: linkOptions({ to: "/settings/docker" }),
+    path: "/settings/docker",
+  },
   mcp: { link: linkOptions({ to: "/settings/mcp" }), path: "/settings/mcp" },
 };
 
 // 設定の画面のページの枠。目次を持ち、ページの本文を `Outlet` に描く。
-// 7つのページを子のルートにして、ページを移っても枠を作り直さない。
+// 8つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。ファクトリーの状態は、ルートの loader が読んだものを使い、そのページだけが使うものは、子のルートの loader が読む。
 // 枠の loader は、ファクトリーの状態を読み直す。「全般」の「更新」が、新しい版の状態を出すため。
 // 根の loader は、設定へ移っただけでは動かないので、設定を開くたびに、ここで読む。読めなくても投げず、最後に読めた値を返す。
@@ -1211,6 +1216,7 @@ function SettingsRoute() {
     review: useIsDrawn(settingsReviewRoute.id),
     limits: useIsDrawn(settingsLimitsRoute.id),
     github: useIsDrawn(settingsGitHubRoute.id),
+    docker: useIsDrawn(settingsDockerRoute.id),
     mcp: useIsDrawn(settingsMcpRoute.id),
   };
   const view =
@@ -1354,6 +1360,12 @@ function SettingsGitHubRoute() {
     />
   );
 }
+
+const settingsDockerRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/settings/docker",
+  component: DockerSettings,
+});
 
 const settingsMcpRoute = createRoute({
   getParentRoute: () => settingsRoute,
@@ -1691,6 +1703,7 @@ const routeTree = rootRoute.addChildren([
     settingsReviewRoute,
     settingsLimitsRoute,
     settingsGitHubRoute,
+    settingsDockerRoute,
     settingsMcpRoute,
   ]),
   productRoute,
