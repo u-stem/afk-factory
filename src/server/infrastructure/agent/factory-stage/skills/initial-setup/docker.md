@@ -6,7 +6,7 @@
 -->
 
 頼みの文が、Docker を使うと伝えたタスクだけの決まりです。
-`.afk-factory/config.json` は、次の形にします。
+`.afktory/config.json` は、次の形にします。
 
 ```json
 {
@@ -25,15 +25,15 @@
 
 - コマンドは、この Mac ではなく、Docker の入った VM の中で流れます。
   - 流す順は、`services`、`setup`、`checks` です。前のものが落ちると、後のものは流れません。
-- 変えてよいファイルに、`.afk-factory/compose.yaml` が加わります。
+- 変えてよいファイルに、`.afktory/compose.yaml` が加わります。
 - `services` には、検証に要るサービス（DB など）を起こすコマンドだけを書きます。
   - 検証のたびに流すので、動いているサービスに流しても、何も起きないコマンドにします。
   - 使えるようになるまで待つコマンドにします（例: `--wait` と `healthcheck`）。
   - 依存の取得とマイグレーションは、`setup` に書きます。
 - リポジトリに compose のファイルがあれば、それを使います。
   - 起こすのは、検証に要るサービスだけです。
-  - なければ、`.afk-factory/compose.yaml` を足します。
-    - `docker compose -f .afk-factory/compose.yaml up -d --wait` で起こします。
+  - なければ、`.afktory/compose.yaml` を足します。
+    - `docker compose -f .afktory/compose.yaml up -d --wait` で起こします。
     - イメージは、リポジトリの文書か CI が使う版に合わせ、版を固定します。
     - パスワードは、テストだけの値にします。
 - 接続先がないと飛ばされるテストは、接続先を付けて `checks` に入れます。

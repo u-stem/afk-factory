@@ -2370,7 +2370,7 @@ describe("a setup item that uses Docker", () => {
   test("may add the file that defines the services", async () => {
     const world = setUp({
       ...withConfig(DOCKER_CONFIG),
-      changes: [[CONFIG_CHANGE, change("A", ".afk-factory/compose.yaml")]],
+      changes: [[CONFIG_CHANGE, change("A", ".afktory/compose.yaml")]],
     });
 
     await world.start();
