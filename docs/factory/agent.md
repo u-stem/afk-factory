@@ -2402,7 +2402,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - Claude Code が、plugin のサブエージェントの次のキーを無視するため
     - `hooks`、`mcpServers`、`permissionMode`
   - `hooks` と `mcpServers` が動かないことは、Claude Code 2.1.358 で確かめた
-  - 根拠は、[公式の文書](https://code.claude.com/docs/en/sub-agents)にもある
+  - 公式の文書にも書いてある
+    - https://code.claude.com/docs/en/sub-agents
 - 作業するリポジトリは、フックの定義（`hooks/hooks.json`）を足せず、消せず、置き換えられない
   - ただし、同じ名前の skill かサブエージェントを置いて、プロダクトの拡張のものを置き換えられる
     - プロダクトの拡張の skill の frontmatter に `hooks` があっても、置き換えると動かない
