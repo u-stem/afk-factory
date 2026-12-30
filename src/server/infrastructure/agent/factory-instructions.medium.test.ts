@@ -64,6 +64,16 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to test what the documents say is shown, from the response, in every state of the item", () => {
+    expect(instructions).toContain(
+      `- いつ何を表示するかを文書に書いたか、文書に書いてある表示に関わる処理を変えたら、その表示を、項目の全ての状態でテストしてください。
+  - 状態は、型か一覧からすべて並べ、時刻を過ぎて始まるのを待つ間など、値の組み合わせで決まる状態も足してください。
+  - 状態ごとに、本物の処理が返す応答（API の応答など）から、文書のとおりに表示されるか、表示されないかを確かめてください。手で作った応答を、画面の部品に渡すだけで済ませないでください。
+  - 今あるテストの期待も、文書と照らしてください。
+`,
+    );
+  });
+
   test("tell the agent to check what the request says about the code", () => {
     expect(instructions).toContain(
       "- 依頼にある今のコードの説明は、コードで確かめてください。違えば、最後のメッセージに書いてください。",
