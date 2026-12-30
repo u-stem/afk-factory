@@ -84,7 +84,7 @@ const SOURCES: readonly {
     ],
   },
   {
-    title: "つなぐ",
+    title: "連携",
     pages: [
       ["cli", cli],
       ["mcp", mcp],

@@ -1,5 +1,5 @@
 /**
- * 画面の文に残った、前の言い方の取り出し。
+ * 画面の文と、アプリに出す文書に残った、前の言い方の取り出し。
  *
  * 言葉の選び方は `docs/development/writing.md` の「画面の文言」にある。どのファイルを読むかは `screen-words.medium.test.ts` にある。
  */
@@ -38,7 +38,7 @@ export const FORMER_WORDS: readonly FormerWord[] = [
     pattern: /もう(?!一|1|少し)/g,
     instead: "すでに（なくても通じるなら消す）",
   },
-  { word: "つながる", pattern: /つなが/g, instead: "接続する" },
+  { word: "つながる", pattern: /つな(?:が|ぎま)/g, instead: "接続する" },
   { word: "版", pattern: /(?<!出)版/g, instead: "バージョン、コミット" },
   { word: "捨てる", pattern: /捨て/g, instead: "破棄する" },
   { word: "断る", pattern: /断(?:っ|る|ら|り|れ)/g, instead: "拒否する" },
@@ -87,19 +87,27 @@ export const FORMER_WORDS: readonly FormerWord[] = [
 type FormerWordUse = {
   readonly word: string;
   readonly instead: string;
-  /** 前の言い方を含む文字列。補間は、書かれたままの形で残る。 */
+  /** 前の言い方を含む文。補間は、書かれたままの形で残る。 */
   readonly text: string;
 };
 const transpiler = new Bun.Transpiler({ deadCodeElimination: false });
 
-// 文字列の前後の区切り。変換した後のコードでは、文字列はどれかの引用符で囲まれる。
-const EDGE = /["'`\n]/;
+// `at` の位置を含む文を、前後の区切りの手前まで取り出す。
+function textAround(text: string, at: number, edge: RegExp): string {
+  const before = text.slice(0, at).split(edge).at(-1) ?? "";
+  const after = text.slice(at).split(edge, 1).join("");
+  return `${before}${after}`.trim();
+}
 
-// `at` の位置を含む文字列を、前後の区切りの手前まで取り出す。
-function textAround(code: string, at: number): string {
-  const before = code.slice(0, at).split(EDGE).at(-1) ?? "";
-  const after = code.slice(at).split(EDGE, 1).join("");
-  return `${before}${after}`;
+// `edge` は、1つの文と数える範囲の区切り。
+function usesIn(text: string, edge: RegExp): FormerWordUse[] {
+  return FORMER_WORDS.flatMap(({ word, pattern, instead }) =>
+    Array.from(text.matchAll(pattern), (match) => ({
+      word,
+      instead,
+      text: textAround(text, match.index, edge),
+    })),
+  );
 }
 
 /**
@@ -116,12 +124,16 @@ export function formerWordsIn(
   source: string,
   loader: "ts" | "tsx",
 ): FormerWordUse[] {
-  const code = transpiler.transformSync(source, loader);
-  return FORMER_WORDS.flatMap(({ word, pattern, instead }) =>
-    Array.from(code.matchAll(pattern), (match) => ({
-      word,
-      instead,
-      text: textAround(code, match.index),
-    })),
-  );
+  // 変換した後のコードでは、文字列はどれかの引用符で囲まれる。
+  return usesIn(transpiler.transformSync(source, loader), /["'`\n]/);
+}
+
+/**
+ * Markdown に残った、前の言い方を返す。コードの囲みの中も読む。
+ *
+ * @param markdown 文書の本文。
+ * @returns 見つけた言い方。言い方の表の順に並ぶ。`text` は、当たった行である。
+ */
+export function formerWordsInMarkdown(markdown: string): FormerWordUse[] {
+  return usesIn(markdown, /\n/);
 }

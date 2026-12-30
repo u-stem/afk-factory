@@ -247,7 +247,7 @@ export const editCommand: CommandSpec = {
       type: "string",
       short: "d",
       value: "文",
-      description: "新しい説明。- で始まる文は = でつなぐ",
+      description: "新しい説明。- で始まる文は = で指定する",
     },
     "description-file": {
       type: "string",

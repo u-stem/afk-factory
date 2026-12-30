@@ -289,7 +289,7 @@ async function walk(guide: Guide, start: PhonesAnswer): Promise<Outcome> {
 
 const INTRODUCTION = [
   "スマートフォンなどほかのデバイスからも、作業を見たり、追加したり、承認したりできます。",
-  "Tailscale というサービスで、この Mac とほかのデバイスを直接つなぎます。",
+  "Tailscale というサービスで、この Mac とほかのデバイスを直接接続します。",
   "Tailscale のアカウントが必要です。個人の利用は無料です。",
 ] as const;
 

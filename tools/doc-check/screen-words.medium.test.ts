@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { formerWordsIn } from "./screen-words";
+import { formerWordsIn, formerWordsInMarkdown } from "./screen-words";
 
-// 画面、`afkctl`、GitHub に出す文に、前の言い方が残っていないことを確かめる。
+// 画面、`afkctl`、GitHub に出す文と、アプリの「ドキュメント」のページに、前の言い方が残っていないことを確かめる。
 // 言い方の表は screen-words.ts に、言葉の選び方は docs/development/writing.md の「画面の文言」にある。
 // 検査の決まりと限界は docs/development/testing.md の「画面の文の言葉」にある。
 
@@ -15,6 +15,9 @@ const HOW_TO_FIX =
 
 // 文を出す所。画面、`afkctl`、GitHub に書く文は、どれも `src/` にある。
 const SOURCES = "src/**/*.{ts,tsx}";
+
+// アプリの「ドキュメント」に出すページ。
+const GUIDE = "docs/guide/*.md";
 
 // 読まないファイル。人に見せる文を持たないものだけである。理由を添える。
 const ALLOWLIST: readonly {
@@ -90,6 +93,22 @@ const uses = (
   )
 ).flat();
 
+const guideUses = (
+  await Promise.all(
+    Array.from(new Bun.Glob(GUIDE).scanSync({ cwd: REPO_ROOT }))
+      .sort()
+      .map(async (file) =>
+        formerWordsInMarkdown(await Bun.file(join(REPO_ROOT, file)).text()).map(
+          (use) => ({ file, ...use }),
+        ),
+      ),
+  )
+).flat();
+
+// 失敗に出す1行。
+const report = ({ file, word, instead, text }: (typeof uses)[number]): string =>
+  `${file} 「${text}」 ${word} → ${instead}`;
+
 const isAllowed = (use: { readonly file: string; readonly text: string }) =>
   TEXT_ALLOWLIST.some(
     ({ file, text }) => file === use.file && text === use.text,
@@ -98,12 +117,7 @@ const isAllowed = (use: { readonly file: string; readonly text: string }) =>
 describe("the texts of the screen, of afkctl and of GitHub", () => {
   test("do not use the former words", () => {
     expect(
-      uses
-        .filter((use) => !isAllowed(use))
-        .map(
-          ({ file, word, instead, text }) =>
-            `${file} 「${text}」 ${word} → ${instead}`,
-        ),
+      uses.filter((use) => !isAllowed(use)).map(report),
       HOW_TO_FIX,
     ).toEqual([]);
   });
@@ -116,4 +130,10 @@ describe("the texts of the screen, of afkctl and of GitHub", () => {
       );
     },
   );
+});
+
+describe("the pages that the app shows", () => {
+  test("do not use the former words", () => {
+    expect(guideUses.map(report), HOW_TO_FIX).toEqual([]);
+  });
 });

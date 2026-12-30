@@ -71,7 +71,7 @@ export const continueCommand: CommandSpec = {
     note: {
       type: "string",
       value: "文",
-      description: "エージェントに渡す補足。- で始まる文は = でつなぐ",
+      description: "エージェントに渡す補足。- で始まる文は = で指定する",
     },
     "note-file": {
       type: "string",

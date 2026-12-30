@@ -272,7 +272,7 @@ export const ITEM_FIELD_OPTIONS = {
     type: "string",
     short: "d",
     value: "文",
-    description: "説明（Markdown）。- で始まる文は = でつなぐ",
+    description: "説明（Markdown）。- で始まる文は = で指定する",
   },
   "description-file": {
     type: "string",
