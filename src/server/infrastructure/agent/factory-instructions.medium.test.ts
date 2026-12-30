@@ -64,6 +64,16 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to check by itself what it can run, instead of leaving it to a person", () => {
+    expect(instructions).toContain(
+      `- 条件を壊すとテストが落ちるかなど、自分で動かせば答えが出ることは、作業を終える前に確かめてください。未確認のまま残したり、人に聞いたりしないでください。
+  - 確かめるために変えた所は、元に戻してください。
+  - 頼みかリポジトリの決まりが止める確かめと、ファクトリーが後で流す検証は、流さなくてかまいません。
+  - 確かめられなかったことは、理由を最後のメッセージに書いてください。
+`,
+    );
+  });
+
   test("tell the agent to check what the request says about the code", () => {
     expect(instructions).toContain(
       "- 依頼にある今のコードの説明は、コードで確かめてください。違えば、最後のメッセージに書いてください。",

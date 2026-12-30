@@ -170,7 +170,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "instructions.md": 500,
   "instructions-github.md": 700,
   // 変えた画面を、最後のコードで見てから終えることと、見られなかった理由が要る。書かないと、見られる画面を見ないまま PR を出すことがある。
-  "instructions-work.md": 1_800,
+  // 自分で動かせば分かることを、作業の間に確かめさせる文を足したので、さらに上げた。書かないと、流せば分かる確認が人への問いに混ざり、人が決める点が埋もれる。
+  "instructions-work.md": 2_000,
   // 設計の節の書き方。当てはまる節を書くときだけ、エージェントが読む。
   "methods/afk-design-data.md": 300,
   "methods/afk-design-flow.md": 300,
