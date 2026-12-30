@@ -303,6 +303,25 @@ async function checkAll(): Promise<void> {
     "0",
   );
 
+  await check(
+    "shows a folder later, and what is made anew in it",
+    async () => {
+      const later = join(folder, "later");
+      const inner = join(later, "ext");
+      mkdirSync(inner, { recursive: true });
+      const mounted = await sandbox.mount(name, {
+        path: later,
+        readOnly: false,
+      });
+      // 拡張のフォルダは、再開のたびに作り直す。
+      rmSync(inner, { recursive: true });
+      mkdirSync(inner);
+      writeFileSync(join(inner, "a"), "new");
+      return [mounted, await outputOf(`cat ${inner}/a`)];
+    },
+    [{ ok: true }, "new"],
+  );
+
   const checking = inside("sleep 600");
   await Bun.sleep(2000);
   await check("stops", () => sandbox.stop(name), { ok: true });
@@ -318,6 +337,11 @@ async function checkAll(): Promise<void> {
     false,
   );
   await check("starts again", () => sandbox.start(name), { ok: true });
+  await check(
+    "still shows the folder that was shown later",
+    () => outputOf(`cat ${join(folder, "later", "ext", "a")}`),
+    "new",
+  );
   await check(
     "keeps the containers, but does not start them",
     () => outputOf("docker ps -a --format '{{.Names}} {{.State}}'"),

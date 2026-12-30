@@ -223,16 +223,23 @@ describe("isParkableStop", () => {
     ]);
   });
 
-  test.each([
-    "checks_failed",
-    "missing_trailer",
-    "no_commits",
-    "sandbox_failed",
-  ] as const)("fails %s before the work and from the publishing on", (kind) => {
+  // 検証を通った作業を、VM のために捨てない。
+  test("parks a sandbox that failed while the pull request is made", () => {
     expect(
-      PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase)),
-    ).toEqual([false, false, false]);
+      PREPARING_OR_LATER.map((phase) =>
+        isParkableStop("sandbox_failed", phase),
+      ),
+    ).toEqual([false, true, false]);
   });
+
+  test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
+    "fails %s before the work and from the publishing on",
+    (kind) => {
+      expect(
+        PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase)),
+      ).toEqual([false, false, false]);
+    },
+  );
 
   test.each(["time_exceeded", "budget_exceeded"] as const)(
     "parks %s while the agent works",
