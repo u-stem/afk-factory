@@ -267,6 +267,7 @@ Claude に、消す操作として伝わります。
     - 先に進んでいる初期設定（`setup_in_progress`）
   - 相手の実行が終わると、ひとりでに外れます
     - どれも、人が直すものではありません
+  - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります
 - Docker を使うタスクで、VM を使う準備が足りないと、`startBlocker` に次の名前が入ります
   - `docker_not_ready` は、`sbx` が入っていないか、Docker にログインしていないときです
   - `docker_login_missing` は、VM で使う Claude にログインしていないときです

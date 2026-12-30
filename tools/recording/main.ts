@@ -1,5 +1,5 @@
 /**
- * 見本の画面で台本の操作を流し、録画を残す道具。`.afk-factory/config.json` の `recording` のコマンドである。
+ * 見本の画面で台本の操作を流し、録画を残す道具。`.afktory/config.json` の `recording` のコマンドである。
  *
  * 環境変数の `AFK_RECORDING_SCRIPT`(台本)と `AFK_RECORDING_OUTPUT`(録画を書くファイル)を読む。どちらも絶対パスである。
  * 台本の形と使い方は docs/development/preview.md の「操作を録画する」にある。

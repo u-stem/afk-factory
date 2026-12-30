@@ -551,8 +551,9 @@ const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
 /** 続きを止めているファクトリー全体の理由。一覧と詳細の API の `continuationWait` である。値の意味は、サーバーの `ContinuationWait` の定義にある。 */
 export type ContinuationWait = NonNullable<WorkItemSummary["continuationWait"]>;
 
-/** 続きを止めているもの。ファクトリー全体の理由か、リポジトリを使えないこと(`repository_denied`)。 */
-export type ContinuationHold = ContinuationWait | "repository_denied";
+/** 続きを止めているもの。ファクトリー全体の理由か、リポジトリを使えないこと(`repository_denied`)か、VM を使う準備の不足(`docker_unprepared`)。 */
+export type ContinuationHold =
+  ContinuationWait | "repository_denied" | "docker_unprepared";
 
 /** 続きを待つタスクの文を決めるのに使う欄。欄を持たない古いサーバーと、枠を待つだけのときは、待ちを言わない。 */
 type ContinuationWaitField = {
@@ -567,7 +568,7 @@ type BlockedByField = {
 /**
  * 続きを待つタスクの、続きを止めているものを決める。
  *
- * リポジトリを使えない間は、枠が空いても、更新が終わっても始まらないので、ファクトリー全体の理由より先に答える。
+ * リポジトリを使えない間と、VM を使う準備が足りない間は、枠が空いても、更新が終わっても始まらないので、ファクトリー全体の理由より先に答える。
  * 知らせの帯と一覧の行は、着手できない理由を先に言うので、これを使わない。それより後に続きのことを言う、回の下の文と CLI が使う。
  *
  * @param item 着手できない理由と、続きを止めているファクトリー全体の理由。
@@ -582,6 +583,9 @@ export function continuationHoldOf(
     case "no_push":
     case "archived":
       return "repository_denied";
+    case "docker_not_ready":
+    case "docker_login_missing":
+      return "docker_unprepared";
     default:
       return item.continuationWait ?? null;
   }
@@ -591,7 +595,7 @@ export function continuationHoldOf(
  * 続きを止めているものがある間の文を書く。句点は付けない。
  *
  * 答えた後の入力待ちと、「再開」か承認の後の一時停止に使う。画面の帯、一覧の行、回の下の文、CLI が、同じ文を使う。
- * リポジトリを使えないときは、人が直すまで始まらないので、いつ始めるかを言わない。
+ * リポジトリを使えないときと、VM を使う準備が足りないときは、人が直すまで始まらないので、いつ始めるかを言わない。
  *
  * @param wait 止めている理由。
  * @param subject まだ始めないもの。省くと「続き」。
@@ -610,6 +614,8 @@ export function continuationWaitText(
       return `利用の上限に達しているため${subject}はまだ始めません。解除されると始めます`;
     case "repository_denied":
       return `リポジトリを使えないため${subject}はまだ始めません`;
+    case "docker_unprepared":
+      return `VM を使う準備が足りないため${subject}はまだ始めません`;
   }
 }
 

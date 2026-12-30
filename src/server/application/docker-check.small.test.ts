@@ -75,4 +75,13 @@ describe("createDockerCheck", () => {
 
     expect(check.problem()).toBe("docker_login_missing");
   });
+
+  test("tells nothing after the problem was dismissed", async () => {
+    const { check } = checkWith("docker_not_ready");
+    await check.refresh();
+
+    check.dismiss();
+
+    expect(check.problem()).toBeNull();
+  });
 });

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   attentionWords,
   CONTINUATION_DENIED_WORDS,
+  CONTINUATION_UNPREPARED_WORDS,
   CONTINUATION_WAIT_WORDS,
   FAILURE_WORDS,
   IDLE_WORDS,
@@ -97,6 +98,9 @@ describe("the words that tell the assistant the state", () => {
     });
     expect(CONTINUATION_DENIED_WORDS).toBe(
       continuationWaitText("repository_denied"),
+    );
+    expect(CONTINUATION_UNPREPARED_WORDS).toBe(
+      continuationWaitText("docker_unprepared"),
     );
   });
 

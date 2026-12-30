@@ -1,6 +1,7 @@
 import {
   attentionWords,
   CONTINUATION_DENIED_WORDS,
+  CONTINUATION_UNPREPARED_WORDS,
   CONTINUATION_WAIT_WORDS,
   FAILURE_WORDS,
   IDLE_WORDS,
@@ -20,6 +21,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { REPOSITORY_DENIALS } from "@/server/domain/repository-access";
+import { isDockerProblem } from "@/server/domain/start-blocker";
 import {
   cleanUntrustedText,
   stripInvisibleCharacters,
@@ -224,7 +226,7 @@ function waitNotes(
     : [FACTORY_WAITS];
 }
 
-// 入力待ちの文。リポジトリを使えないか、ファクトリー全体の理由で続きが始まらない間は、枠のことを言わず、その理由を言う。
+// 入力待ちの文。リポジトリを使えないか、VM を使う準備が足りないか、ファクトリー全体の理由で続きが始まらない間は、枠のことを言わず、その理由を言う。
 function inputNote(
   state: "unanswered" | "queued",
   {
@@ -235,6 +237,9 @@ function inputNote(
   if (state === "unanswered") return "人の答えを待っています";
   if (startBlocker !== null && isOneOf(REPOSITORY_DENIALS, startBlocker)) {
     return `答えを受け取りました。${CONTINUATION_DENIED_WORDS}`;
+  }
+  if (isDockerProblem(startBlocker)) {
+    return `答えを受け取りました。${CONTINUATION_UNPREPARED_WORDS}`;
   }
   return continuationWait === null
     ? "答えを受け取り、実行の枠が空くのを待っています"
