@@ -18,8 +18,8 @@ import {
   JSON_OPTION,
   kindOption,
   parsePattern,
-  printRecording,
   printStartAfter,
+  printSwitches,
   readBack,
   readDescription,
   RECORDING_OPTION,
@@ -57,13 +57,17 @@ type Requested = {
   readonly hold: boolean;
   readonly startAfter: string | undefined;
   readonly recording: boolean;
+  readonly docker: boolean;
 };
 
-// 古いサーバーは、知らない `hold` と `source` と `startAfter` と `recording` を黙って捨て、着手待ちのタスクを作る。
+// 入切の指定。
+const SWITCHES = ["recording", "docker"] as const;
+
+// 古いサーバーは、知らない `hold`、`source`、`startAfter`、`recording`、`docker` を黙って捨て、着手待ちのタスクを作る。
 // 頼んだとおりに足せたかを、読み戻したタスクで確かめ、食い違いを失敗の文にする。
 function mismatch(
   added: Safe<WorkItemDetail>,
-  { hold: holdRequested, startAfter, recording }: Requested,
+  { hold: holdRequested, startAfter, recording, docker }: Requested,
   json: boolean,
 ): CliError | undefined {
   const problems: string[] = [];
@@ -84,10 +88,12 @@ function mismatch(
     );
   }
   // 古いサーバーの応答には、この欄がない。切と同じに扱う。
-  if (recording && !added.recording) {
-    unrecorded.push(
-      `「${FIELD_LABELS.recording}」を有効にするよう依頼しましたが、${nameOf(added)}に記録されませんでした。`,
-    );
+  for (const field of SWITCHES) {
+    if ({ recording, docker }[field] && !added[field]) {
+      unrecorded.push(
+        `「${FIELD_LABELS[field]}」を有効にするよう依頼しましたが、${nameOf(added)}に記録されませんでした。`,
+      );
+    }
   }
   problems.push(...unrecorded);
   // 着手した後は、どちらも変えられないので、止める手を添える。
@@ -121,7 +127,7 @@ function printScreen(context: Context, id: string): void {
 function warnUnverified(
   context: Context,
   id: string,
-  { hold, startAfter, recording }: Requested,
+  { hold, startAfter, recording, docker }: Requested,
 ): void {
   if (hold) {
     context.io.err(
@@ -134,11 +140,24 @@ function warnUnverified(
     );
   }
   // 一覧には出さない値なので、詳細で確かめてもらう。
-  if (recording) {
-    context.io.err(
-      `追加したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が有効になったかは確認していません。${COMMAND_NAME} show ${toSafe(id)} で確認してください。\n`,
-    );
+  for (const field of SWITCHES) {
+    if ({ recording, docker }[field]) {
+      context.io.err(
+        `追加したタスクを読み戻せなかったので、「${FIELD_LABELS[field]}」が有効になったかは確認していません。${COMMAND_NAME} show ${toSafe(id)} で確認してください。\n`,
+      );
+    }
   }
+}
+
+// 入切の指定のうち、送るもの。付けなければ送らず、切はサーバーの既定に任せる。
+function switchesToSend({
+  recording,
+  docker,
+}: Requested): Pick<AddInput, "recording" | "docker"> {
+  return {
+    ...(recording ? { recording } : {}),
+    ...(docker ? { docker } : {}),
+  };
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -152,7 +171,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const hold = flagOption(args, "hold");
   const startAfter = startAfterOption(args, context);
   const recording = flagOption(args, "recording");
-  const requested: Requested = { hold, startAfter, recording };
+  const docker = flagOption(args, "docker");
+  const requested: Requested = { hold, startAfter, recording, docker };
   const causeText = stringOption(args, "caused-by");
   const patternText = stringOption(args, "pattern");
   const pattern =
@@ -178,8 +198,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(cause === undefined ? {} : { causedBy: cause.id }),
     ...(pattern === undefined ? {} : { pattern }),
     ...(startAfter === undefined ? {} : { startAfter }),
-    // 付けなければ送らず、切はサーバーの既定に任せる。
-    ...(recording ? { recording } : {}),
+    ...switchesToSend(requested),
   };
 
   const result = await context.api.addWorkItem(input, hold);
@@ -209,7 +228,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
     printStartAfter(context, added);
-    printRecording(context, added);
+    printSwitches(context, added, ["recording", "docker"]);
     // 判断を待つかは、サーバーの答えで決める。選べない種別と、判断を知らない古いサーバーでは、出さない。
     if (added.patternJudgementPending) {
       printDetail(
@@ -259,6 +278,10 @@ export const addCommand: CommandSpec = {
     pattern: ADD_PATTERN_OPTION,
     "start-after": START_AFTER_OPTION,
     recording: RECORDING_OPTION,
+    docker: {
+      type: "boolean",
+      description: "初期設定で、Docker を使う設定を書く",
+    },
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",

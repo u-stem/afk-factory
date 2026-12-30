@@ -38,6 +38,9 @@ const allowedHosts = (hostPort: number | null) =>
     ...(hostPort === null ? [] : [`localhost:${hostPort}`]),
   ].join(",");
 
+// VM は、起きるたびに、自分で `apt-get update` を流す(作った直後は6秒ほど)。その間は、ほかの `apt-get` が失敗する。
+const WAIT_FOR_OWN_APT = "while pgrep -x apt-get; do sleep 1; done";
+
 const mountArg = ({ path, readOnly }: SandboxMount) =>
   readOnly ? `${path}:ro` : path;
 
@@ -100,8 +103,16 @@ export function createSbxSandbox(options: SbxOptions): RunSandbox {
   }
 
   // `--detach` で動かさないと、最後のコマンドが終わって30秒で、中のコンテナごと止まる。
-  const start = async (name: string) =>
-    outcomeOf(await call(["run", "--detach", "--name", name]));
+  // リポジトリの準備が `apt-get` を使えるよう、VM の `apt-get` が終わるのを待つ。
+  // 待てなくても、起きてはいるので、成功を返す。使わないリポジトリには、関わりがないためである。
+  async function start(name: string): Promise<SandboxOutcome> {
+    const started = outcomeOf(await call(["run", "--detach", "--name", name]));
+    if (started.ok) {
+      const wait = ["/bin/sh", "-c", WAIT_FOR_OWN_APT];
+      await call(["exec", "--no-progress", name, ...wait]);
+    }
+    return started;
+  }
 
   async function remove(name: string): Promise<SandboxOutcome> {
     const sandboxes = await list();

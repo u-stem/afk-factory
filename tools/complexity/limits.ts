@@ -10,7 +10,7 @@ export const MAX_COMPLEXITY = 15;
  * 行を足してよいのは、記録した関数を別のファイルに移したときだけである。
  */
 export const RECORDED: RecordedComplexity = {
-  "src/cli/commands/add.ts": [23],
+  "src/cli/commands/add.ts": [22],
   "src/cli/commands/check.ts": [17],
   "src/cli/commands/edit.ts": [27],
   "src/cli/commands/list.ts": [18],

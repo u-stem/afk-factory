@@ -140,6 +140,8 @@ type StartCandidate = {
   readonly awaitsPatternJudgement: boolean;
   /** 開始日時。来るまで着手しない。待たないなら null。 */
   readonly startAfter: Date | null;
+  /** 初期設定で、Docker を使う設定を書くか。省くと、使わない。保存先は、いつも返す。 */
+  readonly docker?: boolean;
 };
 
 /** 終わったタスクの一覧の中の位置。そのタスクの、終わった時刻と番号である。 */

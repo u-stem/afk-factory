@@ -91,6 +91,27 @@ function placedItem(status: WorkItemStatus): EditableItem {
 }
 
 describe("validateWorkItemInput", () => {
+  test("takes the choice to use Docker for a setup", () => {
+    const result = validateWorkItemInput(
+      { ...input(), kind: "setup", docker: true },
+      repositoriesOf,
+    );
+
+    expect(result).toMatchObject({ ok: true, value: { docker: true } });
+  });
+
+  test("refuses the choice to use Docker for another kind", () => {
+    const result = validateWorkItemInput(
+      { ...input(), kind: "feature", docker: true },
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "docker", code: "invalid_value" }],
+    });
+  });
+
   test("returns the input as it is when it is valid", () => {
     const result = validateWorkItemInput(input(), repositoriesOf);
 
@@ -107,6 +128,7 @@ describe("validateWorkItemInput", () => {
         patternChosenBy: null,
         startAfter: null,
         recording: false,
+        docker: false,
       },
     });
   });
@@ -309,6 +331,7 @@ describe("createWorkItem", () => {
     patternChosenBy: null,
     startAfter: null,
     recording: false,
+    docker: false,
   } as const;
 
   const supply = {
@@ -338,6 +361,7 @@ describe("createWorkItem", () => {
       patternJudgedAt: null,
       startAfter: null,
       recording: false,
+      docker: false,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -390,6 +414,7 @@ describe("createWorkItem", () => {
         patternChosenBy: null,
         startAfter: null,
         recording: false,
+        docker: false,
       },
       supply,
       UI_TODO,

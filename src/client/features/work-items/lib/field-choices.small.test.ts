@@ -41,6 +41,7 @@ function setup(changes: Partial<WorkItemInputs> = {}) {
       causedBy: null,
       description: null,
       recording: null,
+      docker: null,
       startAfter: null,
     },
     session: 0,
@@ -66,6 +67,7 @@ function setup(changes: Partial<WorkItemInputs> = {}) {
     onDescriptionChange: record("description"),
     showsRecording: true,
     onRecordingChange: record("recording"),
+    dockerChoice: { checked: false, onChange: record("docker") },
     onStartAfterChange: record("startAfter"),
     ...changes,
   };
@@ -93,6 +95,7 @@ describe("fieldChoicesOf", () => {
     ["kind", ["機能", "初期設定"]],
     ["pattern", ["ファクトリーに任せる", "要件を決める", "設計を書く"]],
     ["recording", ["録画を残す"]],
+    ["docker", ["Docker を使う"]],
   ])("lists what can be chosen for %s", (field, expected) => {
     expect(
       fieldChoicesOf(field, setup().inputs).choices.map(({ label }) => label),
@@ -105,6 +108,7 @@ describe("fieldChoicesOf", () => {
     ["kind", ["機能"]],
     ["pattern", ["ファクトリーに任せる"]],
     ["recording", []],
+    ["docker", []],
   ])("checks what is chosen for %s", (field, expected) => {
     expect(checkedOf(field, setup().inputs)).toEqual(expected);
   });
@@ -115,18 +119,19 @@ describe("fieldChoicesOf", () => {
     ]);
   });
 
-  test("takes several only for the flow and the recording", () => {
+  test("takes several only for the flow, the recording and Docker", () => {
     const fields = [
       "productId",
       "repository",
       "kind",
       "pattern",
       "recording",
+      "docker",
     ] as const;
 
     expect(
       fields.filter((field) => fieldChoicesOf(field, setup().inputs).multiple),
-    ).toEqual(["pattern", "recording"]);
+    ).toEqual(["pattern", "recording", "docker"]);
   });
 
   test.each<[ChoiceField, string, unknown[]]>([
@@ -137,6 +142,7 @@ describe("fieldChoicesOf", () => {
     ["pattern", "ファクトリーに任せる", ["factory", false]],
     ["pattern", "要件を決める", ["pattern", "requirements_first"]],
     ["recording", "録画を残す", ["recording", true]],
+    ["docker", "Docker を使う", ["docker", true]],
   ])("tells the choice for %s (%s)", (field, label, expected) => {
     expect(callsOf(field, label)).toEqual([expected]);
   });
@@ -153,6 +159,12 @@ describe("fieldChoicesOf", () => {
     expect(fieldChoicesOf("kind", setup({ kindNote }).inputs).note).toBe(
       kindNote,
     );
+  });
+
+  test("has nothing to choose for Docker in a form that does not offer it", () => {
+    const { inputs } = setup({ dockerChoice: undefined });
+
+    expect(fieldChoicesOf("docker", inputs).choices).toEqual([]);
   });
 
   test("has no kind to choose when the kind cannot be changed", () => {

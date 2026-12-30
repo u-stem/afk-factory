@@ -30,10 +30,10 @@ import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 import { startAfterText } from "@/shared/start-after-text";
 import {
   ADDABLE_KINDS,
+  CHOSEN_TEXT,
   FIELD_LABELS,
   KIND_LABELS,
   preImplementationText,
-  RECORDING_ON_TEXT,
 } from "@/shared/work-item-labels";
 
 /**
@@ -167,20 +167,24 @@ export const RECORDING_OPTION = {
 } as const satisfies OptionSpec;
 
 /**
- * タスクの「録画を残す」が入なら、薄い行で出す。
+ * タスクの「録画を残す」と「Docker を使う」のうち、入のものを、薄い行で出す。
  *
  * @param context 呼び出しの文脈。
  * @param item サーバーが記録したタスク。
+ * @param fields 出す欄。直したときは、直した欄だけを渡す。
  */
-export function printRecording(
+export function printSwitches(
   context: Context,
-  item: Pick<WorkItemDetail, "recording">,
+  item: Pick<WorkItemDetail, "recording" | "docker">,
+  fields: readonly ("recording" | "docker")[],
 ): void {
-  if (item.recording) {
-    printDetail(
-      context,
-      context.style.dim(`${FIELD_LABELS.recording}: ${RECORDING_ON_TEXT}`),
-    );
+  for (const field of fields) {
+    if (item[field]) {
+      printDetail(
+        context,
+        context.style.dim(`${FIELD_LABELS[field]}: ${CHOSEN_TEXT}`),
+      );
+    }
   }
 }
 

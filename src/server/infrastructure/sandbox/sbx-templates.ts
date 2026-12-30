@@ -28,8 +28,7 @@ const MISE_SHA256 =
 const NODE_VERSION = "24";
 
 // 道具を入れる手順。土台は Debian で、zsh、mise、Bun、Node がない。sbx が動く Mac は Apple シリコンだけなので、arm64 を取る。
-// - 作った直後の VM は、自分で `apt-get` を動かしていることがある。鍵が空くまで、間を置いてやり直す
-//   - `DPkg::Lock::Timeout` は、一覧の取得の鍵を待たないので、使わない
+// - `apt-get` は、間を置いてやり直す。配布元との通信が途切れることも、VM が自分で流すもの(`sbx-sandbox.ts`)と重なることもあるため
 // - Node がないと、Node 用の道具を Bun が代わりに動かし、VM の中継と合わずに失敗することがある
 // - Bun は、Mac のサーバーが動いているのと同じ絶対パスにも置く。フックのコマンドが、そのパスで起こすため(`extension-files.ts`)
 // - mise の道具は、shims から見つける。`PATH` には、コマンドを流すときに足す(`sandbox-process.ts`)

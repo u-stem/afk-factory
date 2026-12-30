@@ -68,7 +68,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   investigationPrompt: 1_100,
   INVESTIGATION_CONTINUE_PROMPT: 100,
   reportPrompt: 2_000,
-  setupPrompt: 600,
+  // Docker を使う初期設定の1文を足したので上げた。書かないと、`docker.md` を読まず、`requires` のない設定を書くため。使わない初期設定には足さない。
+  setupPrompt: 700,
   setupPrTextPrompt: 2_000,
   // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
   // 生き残った変異の読み方と、指摘にするときの決まりを足したので、さらに上げた。書かないと、変異の一覧をそのまま指摘に写し、意味のないテストを足させることがある。変えた行に生き残りがある実行だけに足す。
@@ -179,5 +180,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-review-security.md": 100,
   "methods/afk-review-ui.md": 300,
   "pr-template.md": 800,
-  "skills/initial-setup/SKILL.md": 6_600,
+  "skills/initial-setup/SKILL.md": 6_700,
+  // 新しい VM から始まることと、道具と OS のライブラリの入れ方が要る。書かないと、手で行った準備に頼る設定になり、次のタスクの準備が失敗することがある。Docker を使う初期設定だけが読む。
+  "skills/initial-setup/docker.md": 1_800,
 };

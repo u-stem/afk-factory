@@ -111,6 +111,7 @@ export const FIELD_LABELS = {
   causedBy: "原因のタスク",
   startAfter: "開始日時",
   recording: "録画を残す",
+  docker: "Docker を使う",
   description: "説明",
   content: "修正依頼の内容",
   note: "補足",
@@ -119,8 +120,14 @@ export const FIELD_LABELS = {
 /** 追加と編集のダイアログで、「録画を残す」のチェックボックスに添える説明。 */
 export const RECORDING_NOTE = "画面を変えたときだけ録ります";
 
-/** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
-export const RECORDING_ON_TEXT = "有効";
+/** 初期設定の追加のダイアログで、「Docker を使う」のチェックボックスに添える説明。 */
+export const DOCKER_NOTE = "DB などを使うコマンドを、VM で実行します";
+
+/** 「録画を残す」と「Docker を使う」が入であることの言葉。切のときは、行を出さない。 */
+export const CHOSEN_TEXT = "有効";
+
+/** Docker を使う初期設定の、属性の行(`ATTRIBUTE_LABELS.docker`)の値。使わないときは、行を出さない。 */
+export const DOCKER_ATTRIBUTE_TEXT = "使う";
 
 /** 詳細の属性の見出し。画面の詳細と、`afktory show` が、同じ言葉を使う。どちらか一方だけが出す行もある。 */
 export const ATTRIBUTE_LABELS = {
@@ -129,6 +136,8 @@ export const ATTRIBUTE_LABELS = {
   status: "状態",
   startAfter: FIELD_LABELS.startAfter,
   recording: FIELD_LABELS.recording,
+  // 詳細の右の欄の見出しは、幅が狭い。値の「使う」と合わせて、欄の名前と同じ意味にする。
+  docker: "Docker",
   pullRequest: "PR",
   postMerge: "マージ後",
   review: "レビュー",

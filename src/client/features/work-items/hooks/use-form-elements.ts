@@ -12,6 +12,7 @@ export type FormElements = {
   causedBy: HTMLButtonElement | null;
   description: HTMLTextAreaElement | null;
   recording: HTMLButtonElement | null;
+  docker: HTMLButtonElement | null;
   startAfter: HTMLButtonElement | null;
 };
 
@@ -35,6 +36,7 @@ export const CHIP_ELEMENTS = {
   causedBy: "causedBy",
   pattern: "pattern",
   recording: "recording",
+  docker: "docker",
   startAfter: "startAfter",
 } as const satisfies Record<
   Exclude<ErrorField, "title" | "description">,
@@ -65,6 +67,7 @@ export function useFormElements() {
     causedBy: null,
     description: null,
     recording: null,
+    docker: null,
     startAfter: null,
   });
   return {

@@ -19,6 +19,7 @@ const OPENED: Input = {
   needsRepositoryChoice: false,
   patternLocked: false,
   showsRecording: false,
+  showsDocker: false,
   startAfterLocked: false,
   errors: NO_ERRORS,
 };
@@ -63,6 +64,11 @@ describe("shownFieldsOf", () => {
       "a repository that records",
       { showsRecording: true },
       ["productId", "pattern", "recording", "startAfter"],
+    ],
+    [
+      "a setup that offers Docker",
+      { kind: "setup", showsDocker: true },
+      ["productId", "docker", "startAfter"],
     ],
   ])("shows the fields for %s", (_case, input, expected) => {
     expect(namesOf(shownFieldsOf({ ...OPENED, ...input }))).toEqual(expected);

@@ -241,6 +241,18 @@ describe("describeRun", () => {
   );
 });
 
+// 設定をこれから書くので、リポジトリの設定からは分からない。
+describe("describeRun of a setup item", () => {
+  test.each([true, false])("uses Docker as the item chose (%p)", (docker) => {
+    const deps = {
+      ...reads({}),
+      workItems: { findById: () => ({ kind: "setup", docker }) as const },
+    };
+
+    expect(describeRun(deps, runFixture()).usesDocker).toBe(docker);
+  });
+});
+
 test.each(["feature", undefined] as const)(
   "describes the size of the sandbox that a run of a %s has",
   (kind) => {

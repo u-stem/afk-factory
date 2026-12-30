@@ -22,3 +22,24 @@ export type VerifiedConfig = Pick<RepoConfig, "checks" | "protectedPaths">;
 
 /** 設定を読めなかった検証が返す、空の設定。問題を返すので、PR の段階には渡らない。 */
 export const NO_CONFIG: VerifiedConfig = { checks: [], protectedPaths: [] };
+
+/**
+ * サービスを起こせなかった問題を作る。検証は流さずに、直させる。
+ *
+ * コマンドと出力は、リポジトリが決めた文なので、区切りの中だけで渡す。
+ *
+ * @param failed 通らなかったコマンドと、その出力の末尾。
+ */
+export function serviceProblem(failed: {
+  readonly command: string;
+  readonly output: string;
+}): Problem {
+  return {
+    kind: "checks_failed",
+    detail: "a service command failed, so the checks did not run:",
+    check: {
+      name: "services",
+      output: `$ ${failed.command}\n${failed.output}`,
+    },
+  };
+}

@@ -84,6 +84,7 @@ function newItem(id: string): NewWorkItem {
     patternJudgedAt: null,
     startAfter: null,
     recording: false,
+    docker: false,
     textUpdatedAt: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
@@ -417,6 +418,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternJudgedAt: null,
       startAfter: null,
       recording: false,
+      docker: false,
       updatedAt: new Date("2026-12-02T08:00:00.000Z"),
     } as const;
 
@@ -456,6 +458,16 @@ describe("createSqliteWorkItemRepository", () => {
       true,
       false,
     ]);
+  });
+
+  test("keeps the choice to use Docker, also in the start candidates", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), kind: "setup", docker: true });
+
+    expect([
+      repository.findById("item-a")?.docker,
+      repository.listStartCandidates().map((candidate) => candidate.docker),
+    ]).toEqual([true, [true]]);
   });
 
   test("turns the recording off for an item that did not choose it", () => {
@@ -1066,6 +1078,7 @@ describe("number", () => {
         repository: "acme/web",
         awaitsPatternJudgement: true,
         startAfter: null,
+        docker: false,
       },
     ]);
   });

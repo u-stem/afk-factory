@@ -12,7 +12,8 @@ import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
-import { setupPrBody } from "@/server/domain/setup-pr";
+import { setupPrBody, type SetupPrFacts } from "@/server/domain/setup-pr";
+import { setsUpDocker } from "@/server/domain/work-item";
 
 /**
  * エージェントに、初期設定のタスクの PR のタイトルと本文を書かせる。
@@ -59,13 +60,16 @@ export async function writeSetupPrText(
   // 読む間に、一時停止か中止を頼まれていれば、ここで受ける。
   context.stop.check();
   const ci = ciSection(read.ok ? judgeCiExposure(read.value) : null);
-  const addedClaudeMd = changes.some(
-    (change) => change.path === CLAUDE_MD_PATH && change.status !== "D",
-  );
+  const facts: SetupPrFacts = {
+    addedClaudeMd: changes.some(
+      (change) => change.path === CLAUDE_MD_PATH && change.status !== "D",
+    ),
+    usesDocker: setsUpDocker(context.item),
+  };
   const limited = asked.kind === "limited";
   return {
     title: text.title,
-    body: setupPrBody(parsed, text.body, ci, addedClaudeMd, limited),
+    body: setupPrBody(parsed, text.body, ci, facts, limited),
     claimText: text.body,
     ...(asked.kind === "limited"
       ? {
@@ -74,7 +78,7 @@ export async function writeSetupPrText(
             undefined,
             standInBody(context, asked.limit, true),
             ci,
-            addedClaudeMd,
+            facts,
             true,
           ),
         }

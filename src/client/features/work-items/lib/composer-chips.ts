@@ -5,11 +5,11 @@ import { shownPatternOf } from "@/client/features/work-items/lib/work-item-patte
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { documentsOf } from "@/shared/flow-pattern";
 import {
+  CHOSEN_TEXT,
   FIELD_LABELS,
   FLOW_FIELD_LABEL,
   KIND_LABELS,
   preImplementationText,
-  RECORDING_ON_TEXT,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
@@ -37,6 +37,7 @@ export const COMPOSER_FIELD_LABELS = {
   pattern: FLOW_FIELD_LABEL,
   images: "画像を付ける",
   recording: FIELD_LABELS.recording,
+  docker: FIELD_LABELS.docker,
   startAfter: FIELD_LABELS.startAfter,
 } as const satisfies Record<ComposerField, string>;
 
@@ -49,6 +50,8 @@ type ChipInput = {
   >;
   /** 「ファクトリーに任せる」が入っているか。 */
   readonly factoryChooses: boolean;
+  /** 「Docker を使う」が入っているか。 */
+  readonly docker: boolean;
   /** 選んだプロダクト。未定なら undefined。 */
   readonly product: ProductOption | undefined;
   /** 選んだリポジトリの `owner/name`。未定なら null。 */
@@ -124,6 +127,7 @@ function workChips(input: ChipInput): readonly ComposerChip[] {
 
 function extraChips({
   values: { recording, startAfter },
+  docker,
   imageCount = 0,
   now,
 }: ChipInput): readonly ComposerChip[] {
@@ -156,9 +160,17 @@ function extraChips({
       field: "recording",
       text: recording ? COMPOSER_FIELD_LABELS.recording : "録画",
       name: recording
-        ? nameOf("recording", RECORDING_ON_TEXT)
+        ? nameOf("recording", CHOSEN_TEXT)
         : COMPOSER_FIELD_LABELS.recording,
       chosen: recording,
+    },
+    {
+      field: "docker",
+      text: docker ? COMPOSER_FIELD_LABELS.docker : "Docker",
+      name: docker
+        ? nameOf("docker", CHOSEN_TEXT)
+        : COMPOSER_FIELD_LABELS.docker,
+      chosen: docker,
     },
   ];
 }
@@ -167,7 +179,7 @@ function extraChips({
  * 説明の下に並べる札を作る。
  *
  * 並びは、エラーのある最初の欄を決める順(`FIELD_ORDER`)と同じにする。
- * 録画は、リポジトリによって出入りするので、最後に置く。
+ * 録画と Docker は、リポジトリと種別によって出入りするので、最後に置く。2つが並ぶことはない。
  *
  * @param input 今の入力と、欄を出す条件。
  * @returns 出す札。種別は、いつも出す。

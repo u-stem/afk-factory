@@ -104,6 +104,7 @@ describe("create", () => {
       "--no-input policy deny network --sandbox afk-1 localhost:80,localhost:443,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,fc00::/7,fe80::/10",
       "--no-input policy allow network --sandbox afk-1 **:443,**:80,localhost:23500",
       "--no-input run --detach --name afk-1",
+      "--no-input exec --no-progress afk-1 /bin/sh -c while pgrep -x apt-get; do sleep 1; done",
     ]);
   });
 
@@ -232,7 +233,22 @@ describe("start and stop", () => {
   test("starts a sandbox so that it stays without a session", async () => {
     await sandboxWith().start("afk-1");
 
-    expect(calls()).toEqual(["--no-input run --detach --name afk-1"]);
+    expect(calls()[0]).toBe("--no-input run --detach --name afk-1");
+  });
+
+  // 起きた VM が自分で流す `apt-get` と重なると、リポジトリの準備の `apt-get` が失敗するため。
+  test("waits until the sandbox has finished its own apt-get", async () => {
+    await sandboxWith().start("afk-1");
+
+    expect(calls().slice(1)).toEqual([
+      "--no-input exec --no-progress afk-1 /bin/sh -c while pgrep -x apt-get; do sleep 1; done",
+    ]);
+  });
+
+  test("counts as started even when the wait fails", async () => {
+    const sandbox = sandboxWith(`[ "$2" = exec ] && exit 1`);
+
+    expect(await sandbox.start("afk-1")).toEqual({ ok: true });
   });
 
   test("stops a sandbox", async () => {

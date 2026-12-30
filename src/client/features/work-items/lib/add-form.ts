@@ -21,6 +21,7 @@ export const DEFAULT_KIND: WorkItemKind = "feature";
  * string と null(未定)は、利用者が選んだ値。
  * `repository` も同じく、undefined なら選んでいないこと。プロダクトを変えると、選んでいない状態に戻る。
  * 保存するときは、`resolveRepositoryChoice` で決めた値を使う。
+ * `docker` は、「Docker を使う」が入っているか。初期設定だけが持ち、ほかの種別に変えると切れる。
  * `titlePrefilled` は、タイトルが初期設定の初めの文(`setupTitle`)で、人が手を入れていないこと。
  * 人が書き換えると偽になる。真の間は、何も書いていないものとして扱い(`isBlankForm`)、種別や
  * リポジトリが替わったときに、一緒に替える(`changeKind`、`reconcileKind`)。
@@ -28,6 +29,7 @@ export const DEFAULT_KIND: WorkItemKind = "feature";
 export type AddFormValues = WorkItemFormValues & {
   readonly productId: string | null | undefined;
   readonly repository: string | null | undefined;
+  readonly docker: boolean;
   readonly titlePrefilled: boolean;
 };
 
@@ -47,6 +49,7 @@ export function createEmptyForm(): AddFormValues {
     factoryChooses: true,
     startAfter: "",
     recording: false,
+    docker: false,
     productId: undefined,
     repository: undefined,
     titlePrefilled: false,
@@ -114,7 +117,7 @@ export function seededDescription(auditProposal: number): string {
  * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因のタスクは見ない。
  * 見出しを入れただけの説明も、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
- * 開始日時と「録画を残す」は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときのタスクに付かないよう、「破棄」を出すため。
+ * 開始日時、「録画を残す」、「Docker を使う」は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときのタスクに付かないよう、「破棄」を出すため。
  *
  * @param values 調べる入力。
  */
@@ -123,6 +126,7 @@ export function isBlankForm(values: AddFormValues): boolean {
     (values.title === "" || values.titlePrefilled) &&
     values.startAfter === "" &&
     !values.recording &&
+    !values.docker &&
     isBlankDescription(values.description)
   );
 }
@@ -149,7 +153,7 @@ export function setupTitle(repository: string): string {
 }
 
 /**
- * 種別を変える。見出しを入れて、まだ何も書いていない説明は、新しい種別の見出しに替える。
+ * 種別を変える。見出しを入れて、まだ何も書いていない説明は、新しい種別の見出しに替える。「Docker を使う」は切る。
  * 空の説明と、何か書いた説明には触れない。
  *
  * @param values 今の入力。
@@ -162,9 +166,10 @@ export function withKind(
 ): AddFormValues {
   if (kind === values.kind) return values;
   const { description } = values;
+  const next = { ...values, kind, docker: false };
   return description.trim() !== "" && isBlankDescription(description)
-    ? { ...values, kind, description: descriptionTemplate(kind) }
-    : { ...values, kind };
+    ? { ...next, description: descriptionTemplate(kind) }
+    : next;
 }
 
 /**

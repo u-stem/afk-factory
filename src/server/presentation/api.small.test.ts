@@ -1972,6 +1972,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         startAfter: null,
         recording: false,
+        docker: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
@@ -4325,6 +4326,7 @@ describe("GET /api/repository-setups", () => {
           config: "missing",
           setupInProgress: false,
           recording: false,
+          docker: false,
         },
         {
           productId: ID,
@@ -4348,6 +4350,7 @@ describe("GET /api/repository-setups", () => {
             config: "missing",
             setupInProgress: false,
             recording: false,
+            docker: false,
           },
           {
             productId: ID,

@@ -773,6 +773,16 @@ describe("afktory edit --recording", () => {
     ]).toEqual([0, { recording: true }, "録画を残す: 有効"]);
   });
 
+  // 直していない欄を出すと、いっしょに変わったように見えるため。
+  test("does not show the choice of Docker, which it did not change", async () => {
+    const result = await cli(
+      ["edit", "16", "--recording"],
+      recorded({ kind: "setup", docker: true, recording: true }),
+    );
+
+    expect(result.stdout).not.toContain("Docker");
+  });
+
   test("turns the choice off with --no-recording", async () => {
     const result = await cli(
       ["edit", "16", "--no-recording"],

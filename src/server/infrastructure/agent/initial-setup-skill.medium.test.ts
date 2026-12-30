@@ -9,10 +9,12 @@ import {
 } from "@/server/domain/claude-md";
 import { hasShellSymbols } from "@/server/domain/command-rules";
 import {
+  COMPOSE_PATH,
   CONFIG_LIMITS,
   CONFIG_PATH,
   configViolations,
   isNoOpCheck,
+  needsDocker,
 } from "@/server/domain/config-rules";
 import { foldName, SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
@@ -29,14 +31,14 @@ const SKILL_DIR = join(
 );
 
 // 理由のコメントを除いた、エージェントに渡る文を読む。
-const skill = removeInstructionNotes(
-  await Bun.file(join(SKILL_DIR, "SKILL.md")).text(),
-  "SKILL.md",
-);
+const readSkillFile = async (name: string) =>
+  removeInstructionNotes(await Bun.file(join(SKILL_DIR, name)).text(), name);
+const skill = await readSkillFile("SKILL.md");
+const dockerRules = await readSkillFile("docker.md");
 
 // 手順の中の、```json の囲みの中身。
 const jsonExamples = Array.from(
-  skill.matchAll(/```json\n([\s\S]*?)\n```/g),
+  `${skill}\n${dockerRules}`.matchAll(/```json\n([\s\S]*?)\n```/g),
   (match) => match[1] ?? "",
 );
 
@@ -64,6 +66,19 @@ describe("the frontmatter of the setup skill", () => {
     expect(fields).toMatchObject({
       description: expect.stringContaining("初期設定のタスクを頼まれたら"),
     });
+  });
+});
+
+describe("the rules for a setup that uses Docker", () => {
+  test("shows a config that asks for Docker", () => {
+    const [example = ""] = jsonExamples.slice(-1);
+    const read = parseRepoConfig(example);
+
+    expect(read.kind === "present" && needsDocker(read.config)).toBe(true);
+  });
+
+  test("names the file that the item may add", () => {
+    expect(dockerRules).toContain(`\`${COMPOSE_PATH}\``);
   });
 });
 
@@ -170,6 +185,12 @@ describe("the numbers of the setup skill", () => {
     ],
   ])("states %s", (sentence) => {
     expect(skill).toContain(sentence);
+  });
+
+  test("states how many services a config may have", () => {
+    expect(dockerRules).toContain(
+      `${CONFIG_LIMITS.serviceCommands}件までです。`,
+    );
   });
 });
 
