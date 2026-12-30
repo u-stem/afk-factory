@@ -211,6 +211,7 @@ export function useChangeRequestForm(
       requested.current = false;
       return result;
     },
-    focusField: () => focusInput(textarea.current),
+    focusField: (options?: FocusOptions) =>
+      focusInput(textarea.current, options),
   };
 }

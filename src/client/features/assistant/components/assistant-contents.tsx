@@ -7,6 +7,7 @@ import type { useConversation } from "@/client/features/assistant/hooks/use-conv
 import { answeringOf } from "@/client/features/assistant/lib/conversation";
 import { spokenText } from "@/client/features/assistant/lib/wording";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { IN_VIEW } from "@/client/lib/focus-in-view";
 import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
 
 /**
@@ -47,11 +48,11 @@ export function AssistantContents({
     if (element === null || focusRequest === focusedRequest.current) return;
     return whenShownToScreenReaders(element, () => {
       focusedRequest.current = focusRequest;
-      element.focus();
+      element.focus(IN_VIEW);
     });
   }, [focusRequest, focusedRequest, input]);
 
-  const focusInput = () => input.current?.focus();
+  const focusInput = () => input.current?.focus(IN_VIEW);
   const submit = () => {
     if (answering || draft.trim() === "") return;
     ask(draft, path);

@@ -229,7 +229,7 @@ export function useAddWorkItemForm(
     if (addedToast !== undefined) dismissToast(addedToast);
     addedToast = undefined;
   }, [open]);
-  const { elements, focusField } = useFormElements();
+  const { elements, focusField, focusTitle } = useFormElements();
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -585,7 +585,7 @@ export function useAddWorkItemForm(
       change({ startAfter });
       setErrors(dropStartAfterError);
     },
-    focusTitle: () => focusField("title"),
+    focusTitle,
     save,
     discard,
     resetAfterClose,

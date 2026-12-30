@@ -79,7 +79,7 @@ export function useScheduledCheckForm({
 
   const dialogProps = useFormDialogLifecycle({
     open,
-    focusFirst: () => firstRef.current?.focus(),
+    focusFirst: (options) => firstRef.current?.focus(options),
     // 閉じる動きが終わってから戻す。動きの途中で戻すと、入力が替わるちらつきになる。
     resetAfterClose: () => {
       saveState.markCloseSettled();

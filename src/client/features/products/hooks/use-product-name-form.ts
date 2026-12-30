@@ -30,9 +30,9 @@ type SubmitName = (
 ) => Promise<NameSaveFailure | undefined>;
 
 // 入力欄へフォーカスを移し、文字の末尾にカーソルを置く。
-function focusAtEnd(input: HTMLInputElement | null) {
+function focusAtEnd(input: HTMLInputElement | null, options?: FocusOptions) {
   if (input === null) return;
-  input.focus();
+  input.focus(options);
   const end = input.value.length;
   input.setSelectionRange(end, end);
 }
@@ -71,8 +71,9 @@ export function useProductNameForm({
   const saveState = useSaveState(open);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const focusName = () => focusAtEnd(inputRef.current);
-  const requestNameFocus = useFocusAfterRender<"name">(focusName);
+  const focusName = (options?: FocusOptions) =>
+    focusAtEnd(inputRef.current, options);
+  const requestNameFocus = useFocusAfterRender<"name">(() => focusName());
 
   // 入力とエラーを、初めの値に戻す。
   const restart = () => {

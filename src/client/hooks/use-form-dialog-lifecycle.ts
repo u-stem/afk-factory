@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { useDialogFocusLifecycle } from "@/client/hooks/use-dialog-focus-lifecycle";
+import { IN_VIEW } from "@/client/lib/focus-in-view";
 
 /**
  * 入力のダイアログで、開閉に合わせてフォーカスとフォームを扱う。
@@ -12,7 +13,7 @@ import { useDialogFocusLifecycle } from "@/client/hooks/use-dialog-focus-lifecyc
  * 画面を移ったせいで閉じたときは、フォーカスを戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
  *
  * @param open ダイアログが開いているか。
- * @param focusFirst 最初の欄へフォーカスを移す関数。
+ * @param focusFirst 最初の欄へフォーカスを移す関数。渡す指定を、そのまま `focus` に渡す。
  * @param resetAfterClose 閉じる動きが終わったときに、フォームを戻す関数。
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。開いたときから別の画面へ移っていれば呼ばない。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
@@ -30,7 +31,7 @@ export function useFormDialogLifecycle({
   onRestart,
 }: {
   open: boolean;
-  focusFirst: () => void;
+  focusFirst: (options: FocusOptions) => void;
   resetAfterClose: () => void;
   restoreFocus: () => void;
   discardFocusReturn: () => void;
@@ -39,7 +40,7 @@ export function useFormDialogLifecycle({
   const { isMounted, markUnmounted, returnFocusAfterClose } =
     useDialogFocusLifecycle({
       open,
-      focusFirst,
+      focusFirst: () => focusFirst(IN_VIEW),
       restoreFocus,
       discardFocusReturn,
     });
@@ -71,7 +72,7 @@ export function useFormDialogLifecycle({
     contentRef,
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
-      focusFirst();
+      focusFirst(IN_VIEW);
     },
     onCloseAutoFocus: (event: Event) => {
       // Radix は DialogTrigger へ戻そうとするが、このダイアログには無い。戻す先へ自分で移す。

@@ -247,3 +247,35 @@ test("turning the phone sideways keeps what was chosen", async ({ page }) => {
 
   await expect(reason).toBeChecked();
 });
+
+// 後ろの画面が流れるのは iPhone の Safari だけで、ここでは起きない。流さない指定が付いているかで確かめる。
+for (const [name, path, title, button] of [
+  ["the dialog to add a task", "/", "タスク", "タスクを追加"],
+  ["the dialog to add a product", "/menu", "メニュー", "プロダクトを追加"],
+  ["the assistant", "/", "タスク", "アシスタントに聞く"],
+] as const) {
+  test(`${name} takes the focus without scrolling the screen behind`, async ({
+    page,
+  }) => {
+    await openScreen(page, path, title);
+    await page.evaluate(() => {
+      // oxlint-disable-next-line typescript/unbound-method -- 下の call で、呼ばれた要素を渡す
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (options) {
+        if (this.closest('[role="dialog"]') !== null) {
+          document.documentElement.dataset["scrolls"] = String(
+            options?.preventScroll !== true,
+          );
+        }
+        focus.call(this, options);
+      };
+    });
+
+    await page.getByRole("button", { name: button }).click();
+    await expect(
+      page.getByRole("dialog").getByRole("textbox").first(),
+    ).toBeFocused();
+
+    await expect(page.locator("html")).toHaveAttribute("data-scrolls", "false");
+  });
+}

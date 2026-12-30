@@ -15,6 +15,7 @@ import type { useConversation } from "@/client/features/assistant/hooks/use-conv
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isPlainClick } from "@/client/lib/click";
+import { IN_VIEW } from "@/client/lib/focus-in-view";
 import { EASE_OUT } from "@/client/lib/motion";
 
 const TITLE = "アシスタント";
@@ -80,7 +81,7 @@ export function AssistantPanel({
       onClick={() => {
         chat.clear();
         // 押したボタンが消えるので、入力欄へ移す。
-        input.current?.focus();
+        input.current?.focus(IN_VIEW);
       }}
     >
       会話を消す

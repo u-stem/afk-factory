@@ -36,7 +36,7 @@ export function useWorkItemDialogLifecycle({
     elements: FormElements;
     errors: FormErrors;
     failures: number;
-    focusTitle: () => void;
+    focusTitle: (options: FocusOptions) => void;
     resetAfterClose: () => void;
   };
   restoreFocus: () => void;
@@ -46,7 +46,7 @@ export function useWorkItemDialogLifecycle({
   const tabs = useDescriptionTabs(() => form.elements.description);
   const dialogProps = useFormDialogLifecycle({
     open,
-    focusFirst: () => form.focusTitle(),
+    focusFirst: (options) => form.focusTitle(options),
     resetAfterClose: () => form.resetAfterClose(),
     restoreFocus,
     discardFocusReturn,
