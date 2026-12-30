@@ -61,6 +61,12 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 import {
+  adoptProblemsOfRepository,
+  detachProblemsOfRepository,
+  moveProblemsToRepository,
+  removeProblemsOfProducts,
+} from "@/server/infrastructure/db/sqlite-scheduled-check-problems";
+import {
   removeChecksOfRepositories,
   switchOffChecksOfProduct,
 } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
@@ -583,7 +589,7 @@ export function createSqliteProductRepository(
 
     purgeDeletedBefore(thresholdMs, by) {
       // 外部キーが、タスクとリポジトリの残るプロダクトの削除を止める。
-      // タスクを未定にし、点検の流し方、リポジトリ、プロダクトの順に消す。
+      // タスクを未定にし、点検の流し方と問題、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
@@ -610,6 +616,10 @@ export function createSqliteProductRepository(
             .where(inArray(repositories.productId, expiredIds()))
             .all()
             .map((row) => row.id);
+          removeProblemsOfProducts(
+            tx,
+            doomed.map(({ id }) => id),
+          );
           removeChecksOfRepositories(tx, doomedRepositories, {
             at: clock.now(),
             entry: by,
@@ -666,6 +676,7 @@ export function createSqliteProductRepository(
             REPOSITORY_CONFLICTS,
           );
           if (added === CONFLICT) return "already_registered";
+          adoptProblemsOfRepository(tx, repository);
           record(
             tx,
             entry,
@@ -697,7 +708,12 @@ export function createSqliteProductRepository(
           const owner = aliveProduct(tx, productId).get();
           if (owner === undefined) return { kind: "not_found" };
           const registered = tx
-            .select({ id: repositories.id, fullName: repositories.fullName })
+            .select({
+              id: repositories.id,
+              productId: repositories.productId,
+              fullName: repositories.fullName,
+              githubId: repositories.githubId,
+            })
             .from(repositories)
             .where(eq(repositories.productId, productId))
             .all();
@@ -717,6 +733,7 @@ export function createSqliteProductRepository(
               workItemCount: decision.workItemCount,
             };
           }
+          detachProblemsOfRepository(tx, target);
           removeChecksOfRepositories(tx, [repositoryId], {
             at: clock.now(),
             entry,
@@ -983,12 +1000,17 @@ export function createSqliteProductRepository(
             if (plan.removals.length > 0) {
               // 消す行は、同じリポジトリの重なりで、同じリポジトリは残る。範囲は変わらないので、履歴には書かない。
               // その行の点検の流し方は、残る行に移さない。認め直しを求めるほうが、別の行の設定を上書きするより安全なため。
-              removeChecksOfRepositories(tx, plan.removals, {
+              // 見つけた問題は、残る行に移す。終わっていないタスクと見送った問題を、忘れないため。
+              for (const { id, keptId } of plan.removals) {
+                moveProblemsToRepository(tx, id, keptId);
+              }
+              const removed = plan.removals.map(({ id }) => id);
+              removeChecksOfRepositories(tx, removed, {
                 at: check.checkedAt,
                 entry: "factory",
               });
               tx.delete(repositories)
-                .where(inArray(repositories.id, [...plan.removals]))
+                .where(inArray(repositories.id, removed))
                 .run();
             }
             for (const update of plan.updates) {

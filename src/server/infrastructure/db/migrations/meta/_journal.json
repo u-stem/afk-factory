@@ -1310,6 +1310,20 @@
       "when": 1798633602391,
       "tag": "0186_drop_runs_limit_stop_index",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1798635242747,
+      "tag": "0187_keep_problems_of_removed_repositories",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "6",
+      "when": 1798635243044,
+      "tag": "0188_allow_problems_without_repository",
+      "breakpoints": true
     }
   ]
 }

@@ -94,6 +94,7 @@ export interface ProductRepository {
    * どれかのプロダクトの拡張リポジトリと同じリポジトリなら、書かずに `registered_as_extension` を返す。
    * 拡張リポジトリは、消したプロダクトのものも数える。見分け方は domain の `isSameRepository` と同じ。
    * 足すときは、同じトランザクションで、前のリポジトリの名前をタスクに書く。書くタスクは domain の `judgeRepositoryAddition` が決める。
+   * 同じプロダクトから前に外したリポジトリなら、点検が見つけた問題も引き継ぐ。
    */
   addRepository(
     repository: NewRepository,
@@ -159,6 +160,7 @@ export interface ProductRepository {
    *
    * 使うタスクを数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
    * 確かめのダイアログを開いている間に状況が変わっても、この判断が勝つ。
+   * 点検の流し方と結果も消す。点検が見つけた問題は、登録し直したときに引き継ぐために残す。
    *
    * @param confirmed 利用者が、着手待ち、失敗、マージ後の CI 待ちのタスクが使うことを確かめたか。
    */

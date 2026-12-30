@@ -498,29 +498,38 @@
 
 点検が見つけた問題を、追加したタスク1つにつき1行で持つ。
 
-| 列              | 型      | 意味                                                               |
-| --------------- | ------- | ------------------------------------------------------------------ |
-| `id`            | text    | 主キー。NOT NULL                                                   |
-| `repository_id` | text    | 登録を持つリポジトリの行。NOT NULL。`repositories.id` への外部キー |
-| `name`          | text    | 登録の名前。NOT NULL                                               |
-| `work_item_id`  | text    | 足したタスク。`work_items.id` への外部キー。NULL なら、消した後    |
-| `fingerprint`   | text    | 同じ問題かを比べる文の SHA-256。NOT NULL                           |
-| `added_at`      | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）               |
-| `resolved_at`   | integer | 足した後に、点検が初めて成功した時刻。NULL なら、まだ              |
+| 列                  | 型      | 意味                                                                            |
+| ------------------- | ------- | ------------------------------------------------------------------------------- |
+| `id`                | text    | 主キー。NOT NULL                                                                |
+| `repository_id`     | text    | 登録を持つリポジトリの行。`repositories.id` への外部キー。NULL なら、外した後   |
+| `former_product_id` | text    | 外したリポジトリのプロダクト。`products.id` への外部キー。外していなければ NULL |
+| `former_github_id`  | text    | 外したリポジトリの GitHub の ID。外していないか、ID がなければ NULL             |
+| `former_full_name`  | text    | 外したときのリポジトリの正式な表記。外していなければ NULL                       |
+| `name`              | text    | 登録の名前。NOT NULL                                                            |
+| `work_item_id`      | text    | 足したタスク。`work_items.id` への外部キー。NULL なら、消した後                 |
+| `fingerprint`       | text    | 同じ問題かを比べる文の SHA-256。NOT NULL                                        |
+| `added_at`          | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                            |
+| `resolved_at`       | integer | 足した後に、点検が初めて成功した時刻。NULL なら、まだ                           |
 
 - 設定の行（`scheduled_checks`）ではなく、リポジトリと登録の名前に結ぶ
   - 設定を消して「元に戻す」と、設定の行の ID が変わるため
   - ID に結ぶと、前のタスクが終わっていないことも、見送ったことも忘れる
+- リポジトリを外しても、行を残す
+  - 登録し直したときに、同じ問題のタスクを重ねて足さないため
+  - 外すときは、`repository_id` を NULL にし、`former_` で始まる3つの列を書く
+  - 同じプロダクトに登録し直すと、`repository_id` を新しい行にし、3つの列を NULL に戻す
+  - 登録し直さなければ、見送った問題の行は、プロダクトを完全に消すまで残る
 - タスクを足すのと同じトランザクションで書く
   - 使う決まりは、[pipeline.md](../factory/pipeline.md) の「点検が追加するタスク」にある
 - 出力そのものは残さない
-- `(repository_id, name)` と `work_item_id` に索引を置く
-  - 登録ごとの読み出しと、リポジトリかタスクを消すときの確かめが、表を総なめにしないため
-- 行を消す場面は、次の3つである
-  - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
+- `(repository_id, name)`、`work_item_id`、`former_product_id` に索引を置く
+  - 登録ごとの読み出しと、結んだ先の行を消すときの確かめが、表を総なめにしないため
+- 行を消す場面は、次の2つである
   - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
   - 直して完了にしたタスクを、完全に消すとき（「削除」）
 - 保存先は、`src/server/infrastructure/db/sqlite-scheduled-check-problem-store.ts` である
+- リポジトリとプロダクトの行を書くときの扱いは、次にある
+  - `src/server/infrastructure/db/sqlite-scheduled-check-problems.ts`
 
 ### repository_candidate_cache
 
@@ -3838,14 +3847,16 @@
 - リポジトリを外すときは、行を消す
   - 先に、同じトランザクションで、点検の次の行を消す
     - 設定（`scheduled_checks`）
-    - 見つけた問題（`scheduled_check_problems`）
     - 結果（`scheduled_check_results`）
+  - 点検が見つけた問題は、消さずに、リポジトリの行への結びだけを外す
+    - 理由と書く列は、「scheduled_check_problems」にある
   - 使うタスクを数えるのと、行を消すのは、1つのトランザクションで行う
     - 判断は `src/server/domain/repository-removal.ts` にある
   - 同じトランザクションで、外すリポジトリの名前をタスクの `repository` に書く
     - 書くタスクは、[limits.md](../factory/limits.md) の「タスクごとの理由」にある
     - `updated_at` は変えない
       - タスク自身の値の変更ではないため
+- リポジトリを登録するときは、同じトランザクションで、前に外したときの点検の問題を結び直す
 - リポジトリを登録するときは、同じトランザクションで、前のリポジトリの名前をタスクの `repository` に書く
   - 判断は `src/server/domain/repository-addition.ts` にある
   - 書くタスクは、[limits.md](../factory/limits.md) の「タスクごとの理由」にある
@@ -3868,7 +3879,8 @@
       - タスク自身の値の変更ではないため
   - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
-    - 消す行の、点検の設定と見つけた問題と結果も、先に消す
+    - 消す行の、点検の設定と結果も、先に消す
+    - 消す行の、点検が見つけた問題は、残す行に移す
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
   - 次の列は、書いたときの名前のまま残す
     - `runs.repository`
@@ -3882,6 +3894,7 @@
   - 次の順に消す
     1. 消すプロダクトに属するタスクの `product_id` を NULL にする
     2. 消すプロダクトのリポジトリの、点検の設定と見つけた問題と結果を消す
+       - 前に外したリポジトリの、見つけた問題も消す
     3. 消すプロダクトのリポジトリを消す
     4. プロダクトを消す
   - タスクを NULL にするときは、論理削除したタスクも含める

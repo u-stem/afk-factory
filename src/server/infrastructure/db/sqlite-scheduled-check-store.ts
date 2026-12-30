@@ -113,9 +113,10 @@ function handOverCleanup(tx: Writer, row: Row, repository: string): void {
 }
 
 /**
- * リポジトリの行を消す前に、その行の点検の流し方と、見つけた問題と、結果を消し、流し方の履歴に足す。
+ * リポジトリの行を消す前に、その行の点検の流し方と、結果を消し、流し方の履歴に足す。
  *
  * 外部キーが、どれかの残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
+ * 見つけた問題は、消す訳によって扱いが違うので、呼ぶ側が決める(`sqlite-scheduled-check-problems.ts`)。
  *
  * @param tx トランザクション。
  * @param repositoryIds 消すリポジトリの行の ID。
@@ -137,9 +138,6 @@ export function removeChecksOfRepositories(
     .orderBy(asc(scheduledChecks.id))
     .all();
   tx.delete(scheduledChecks).where(ofRepositories).run();
-  tx.delete(scheduledCheckProblems)
-    .where(inArray(scheduledCheckProblems.repositoryId, [...repositoryIds]))
-    .run();
   removeResultsOfRepositories(tx, repositoryIds);
   for (const { check, fullName } of rows) {
     const repository = { id: check.repositoryId, fullName };

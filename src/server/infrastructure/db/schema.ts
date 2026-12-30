@@ -2107,9 +2107,13 @@ export const scheduledCheckProblems = sqliteTable(
   {
     id: text("id").primaryKey(),
     // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
-    repositoryId: text("repository_id")
-      .notNull()
-      .references(() => repositories.id),
+    // リポジトリを外した後は NULL。同じプロダクトに登録し直すと、新しい行に結び直す。
+    repositoryId: text("repository_id").references(() => repositories.id),
+    // リポジトリを外した後の、登録し直しを見分ける値。登録している間は、3つとも NULL。
+    // GitHub の ID は、持たずに外した行では、外した後も NULL。
+    formerProductId: text("former_product_id").references(() => products.id),
+    formerGithubId: text("former_github_id"),
+    formerFullName: text("former_full_name"),
     // 登録の名前。
     name: text("name").notNull(),
     // 足したタスク。人が見送ったタスクを完全に消した後は NULL。
@@ -2126,6 +2130,9 @@ export const scheduledCheckProblems = sqliteTable(
       table.name,
     ),
     index("scheduled_check_problems_work_item_id_idx").on(table.workItemId),
+    index("scheduled_check_problems_former_product_id_idx").on(
+      table.formerProductId,
+    ),
   ],
 );
 
