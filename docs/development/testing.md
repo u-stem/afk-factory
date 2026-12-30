@@ -548,6 +548,29 @@ NODE_ENV=production PORT=23999 \
   - zod の中の作りに頼る
   - 控えられない版になったら、実行の初めに知らせる
 
+## 本物の sbx との契約
+
+`bun run contract:sandbox` が、VM を操作する部品を、本物の `sbx`（Docker Sandboxes）で確かめる。
+単体のテストは偽の `sbx` を使うので、本物とのずれは、この確かめでしか見つからない。
+
+- 流すのは、次のときである
+  - VM の部品（`src/server/infrastructure/sandbox/`）を変えたとき
+  - `sbx` の版を上げたとき
+- CI と `bun run test:parallel` では流さない
+  - 利用者の Docker のログインと、仮想化と、外のネットワークを使うためである
+- 使い捨ての VM を1台作り、終わりに消す
+  - ほかの VM には触れない
+  - 名前は `afk-contract-` で始まる
+  - SIGKILL で止めたときは、その VM が残るので、`sbx rm` で消す
+- 1分ほどかかる
+  - 40秒は、つないでいない間も VM が止まらないことを見るために待つ
+- 確かめるのは、ファクトリーが頼る振る舞いだけである
+  - 項目の SSOT は、`tools/sandbox-contract/main.ts` である
+- 終了コードは、次のとおりである
+  - 0: すべて期待どおりである
+  - 1: 期待と違うものがある
+  - 127: `sbx` がない
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
