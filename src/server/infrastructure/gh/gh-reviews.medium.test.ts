@@ -646,11 +646,9 @@ function input(overrides: Record<string, unknown> = {}) {
     repository: "acme/blog",
     number: 7,
     commitId: SHA,
-    body: "<!-- afk-factory -->\ntext",
+    body: "<!-- afktory -->\ntext",
     draft: false,
-    comments: [
-      { path: "src/a.ts", line: 3, body: "<!-- afk-factory -->\nlook" },
-    ],
+    comments: [{ path: "src/a.ts", line: 3, body: "<!-- afktory -->\nlook" }],
     ...overrides,
   };
 }
@@ -677,14 +675,14 @@ describe("createReview", () => {
       ],
       {
         commit_id: SHA,
-        body: "<!-- afk-factory -->\ntext",
+        body: "<!-- afktory -->\ntext",
         event: "COMMENT",
         comments: [
           {
             path: "src/a.ts",
             line: 3,
             side: "RIGHT",
-            body: "<!-- afk-factory -->\nlook",
+            body: "<!-- afktory -->\nlook",
           },
         ],
       },
@@ -707,7 +705,7 @@ describe("createReview", () => {
     await created({ stdout: CREATED }, { comments: [], commitId: null });
 
     expect(stdin()).toEqual({
-      body: "<!-- afk-factory -->\ntext",
+      body: "<!-- afktory -->\ntext",
       event: "COMMENT",
     });
   });
@@ -1103,7 +1101,7 @@ describe("setStatus", () => {
   const status = {
     repository: "acme/blog",
     sha: SHA,
-    context: "afk-factory/review",
+    context: "afktory/review",
     state: "success" as const,
     description: "指摘はありません (aaaaaaa)",
   };
@@ -1125,7 +1123,7 @@ describe("setStatus", () => {
       ],
       {
         state: "success",
-        context: "afk-factory/review",
+        context: "afktory/review",
         description: "指摘はありません (aaaaaaa)",
       },
     ]);
@@ -1142,7 +1140,7 @@ describe("setStatus", () => {
 
     expect(stdin()).toEqual({
       state: "pending",
-      context: "afk-factory/review",
+      context: "afktory/review",
       description: "指摘があります (aaaaaaa)",
     });
   });

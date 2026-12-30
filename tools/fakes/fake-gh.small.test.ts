@@ -1237,18 +1237,18 @@ describe("comment queries", () => {
 describe("writes", () => {
   const thread = JSON.stringify({
     query: REPLY_TO_THREAD_MUTATION,
-    variables: { thread: "PRRT_PRRC_1", body: "<!-- afk-factory -->" },
+    variables: { thread: "PRRT_PRRC_1", body: "<!-- afktory -->" },
   });
   const comment = JSON.stringify({
     query: ADD_COMMENT_MUTATION,
-    variables: { subject: "PR_7", body: "<!-- afk-factory -->" },
+    variables: { subject: "PR_7", body: "<!-- afktory -->" },
   });
 
   test("reads a reply in a thread", () => {
     expect(parseMutation(thread)).toEqual({
       kind: "thread_reply",
       thread: "PRRT_PRRC_1",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
   });
 
@@ -1256,7 +1256,7 @@ describe("writes", () => {
     expect(parseMutation(comment)).toEqual({
       kind: "add_comment",
       subject: "PR_7",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
   });
 

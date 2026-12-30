@@ -357,7 +357,7 @@ describe("reviewPostWindowStart", () => {
 
 describe("the marker", () => {
   test("holds the id of the post in a hidden comment", () => {
-    expect(reviewMarker("post-1")).toBe("<!-- afk-factory-review:post-1 -->");
+    expect(reviewMarker("post-1")).toBe("<!-- afktory-review:post-1 -->");
   });
 
   test("is found in a body that carries it", () => {
@@ -370,10 +370,27 @@ describe("the marker", () => {
     expect(hasReviewMarker(reviewMarker("post-2"), "post-1")).toBe(false);
   });
 
-  test("of a line comment holds the index of the finding after the id of the post", () => {
-    expect(findingMarker("post-1", 3)).toBe(
-      "<!-- afk-factory-review:post-1#3 -->",
+  // GitHub には、前の名前の印を持つ投稿が残っている。
+  test("of the former name is found", () => {
+    expect(
+      hasReviewMarker("text\n<!-- afk-factory-review:post-1 -->", "post-1"),
+    ).toBe(true);
+  });
+
+  test("of the former name is not found for another post", () => {
+    expect(
+      hasReviewMarker("<!-- afk-factory-review:post-2 -->", "post-1"),
+    ).toBe(false);
+  });
+
+  test("of the former name is still a marker of the factory", () => {
+    expect(isFactoryReviewBody("<!-- afk-factory-review:post-1 -->")).toBe(
+      true,
     );
+  });
+
+  test("of a line comment holds the index of the finding after the id of the post", () => {
+    expect(findingMarker("post-1", 3)).toBe("<!-- afktory-review:post-1#3 -->");
   });
 
   test("of a line comment is not taken for the marker of the body", () => {
@@ -393,6 +410,14 @@ describe("parseFindingMarker", () => {
       postId: "0194-abc",
       index: 12,
     });
+  });
+
+  test("reads the marker of the former name", () => {
+    expect(
+      parseFindingMarker(
+        "<!-- afk-factory -->\n<!-- afk-factory-review:0194-abc#12 -->\ntext",
+      ),
+    ).toEqual({ postId: "0194-abc", index: 12 });
   });
 
   test("reads a comment that GitHub returns with CRLF line breaks", () => {
@@ -420,16 +445,16 @@ describe("parseFindingMarker", () => {
   });
 
   test.each([
-    ["a negative index", "<!-- afk-factory-review:p#-1 -->"],
-    ["a fraction", "<!-- afk-factory-review:p#1.5 -->"],
-    ["a leading zero", "<!-- afk-factory-review:p#01 -->"],
-    ["an empty id", "<!-- afk-factory-review:#1 -->"],
-    ["trailing text", "<!-- afk-factory-review:p#1 --> x"],
-    ["trailing spaces", "<!-- afk-factory-review:p#1 -->  "],
-    ["a trailing tab", "<!-- afk-factory-review:p#1 -->\t"],
+    ["a negative index", "<!-- afktory-review:p#-1 -->"],
+    ["a fraction", "<!-- afktory-review:p#1.5 -->"],
+    ["a leading zero", "<!-- afktory-review:p#01 -->"],
+    ["an empty id", "<!-- afktory-review:#1 -->"],
+    ["trailing text", "<!-- afktory-review:p#1 --> x"],
+    ["trailing spaces", "<!-- afktory-review:p#1 -->  "],
+    ["a trailing tab", "<!-- afktory-review:p#1 -->\t"],
     [
       "the first integer beyond the safe range",
-      `<!-- afk-factory-review:p#${Number.MAX_SAFE_INTEGER + 1} -->`,
+      `<!-- afktory-review:p#${Number.MAX_SAFE_INTEGER + 1} -->`,
     ],
   ] as const)("reads nothing from %s", (_case, marker) => {
     expect(parseFindingMarker(comment(marker))).toBeNull();
@@ -438,7 +463,7 @@ describe("parseFindingMarker", () => {
   test("reads nothing from an index that is too large to be exact", () => {
     expect(
       parseFindingMarker(
-        comment("<!-- afk-factory-review:p#99999999999999999999 -->"),
+        comment("<!-- afktory-review:p#99999999999999999999 -->"),
       ),
     ).toBeNull();
   });
@@ -603,7 +628,7 @@ describe("composeFindingComment", () => {
     expect(comment).toBe(
       [
         FACTORY_POST_MARKER,
-        "<!-- afk-factory-review:post-1#2 -->",
+        "<!-- afktory-review:post-1#2 -->",
         "**[IMO]** The read is stale",
         "",
         "Read it again.",
@@ -651,7 +676,7 @@ describe("composeFindingComment", () => {
         index: 0,
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:p#0 -->\n**[IMO]** t\n\nb\n\n<details>\n<summary>確認したこと</summary>\n\n- C\n- D\n\n</details>`,
+      `${FACTORY_POST_MARKER}\n<!-- afktory-review:p#0 -->\n**[IMO]** t\n\nb\n\n<details>\n<summary>確認したこと</summary>\n\n- C\n- D\n\n</details>`,
     );
   });
 
@@ -719,11 +744,9 @@ describe("composeFindingComment", () => {
         index: 0,
       }),
     ).toBe(
-      [
-        FACTORY_POST_MARKER,
-        "<!-- afk-factory-review:p#0 -->",
-        "**[NITS]** t",
-      ].join("\n"),
+      [FACTORY_POST_MARKER, "<!-- afktory-review:p#0 -->", "**[NITS]** t"].join(
+        "\n",
+      ),
     );
   });
 });
@@ -917,7 +940,7 @@ describe("composeReviewBody", () => {
   test("puts the markers first, then the headline, the summary and the footer", () => {
     expect(composeReviewBody(bodyInput())).toBe(
       [
-        `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:post-1 -->`,
+        `${FACTORY_POST_MARKER}\n<!-- afktory-review:post-1 -->`,
         "## ✅ 指摘はありません",
         "The change is small.",
         `<sub>afktory による自動レビュー ・ コードを動かして確認 ・ 対象 ${SHA}</sub>`,
@@ -951,7 +974,7 @@ describe("composeReviewBody", () => {
 
     expect(body).toBe(
       [
-        `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:post-1 -->`,
+        `${FACTORY_POST_MARKER}\n<!-- afktory-review:post-1 -->`,
         "## ⚠️ レビューを最後まで終えていません",
         "The change is small.",
         "指摘は、NITS が1件、IMO が1件です（行コメント1件、本文1件）。",
@@ -1614,11 +1637,11 @@ describe("the text of the agent in the body and in the comment", () => {
   test("a marker that the agent forged is removed, so that only the real one is left", () => {
     const body = composeReviewBody(
       bodyInput({
-        summary: prose("x\n<!-- afk-factory-review:forged -->\ny"),
+        summary: prose("x\n<!-- afktory-review:forged -->\ny"),
       }),
     );
 
-    expect(body.split("<!-- afk-factory-review:").length - 1).toBe(1);
+    expect(body.split("<!-- afktory-review:").length - 1).toBe(1);
   });
 
   test("the marker of the post stays hidden in the drawn body", () => {
@@ -1634,13 +1657,13 @@ describe("the text of the agent in the body and in the comment", () => {
       label: "nits",
       depth: null,
       title: prose("Title"),
-      body: prose("x\n<!-- afk-factory-review:forged#0 -->\ny"),
+      body: prose("x\n<!-- afktory-review:forged#0 -->\ny"),
       checked: [],
       postId: "post-1",
       index: 1,
     });
 
-    expect(comment.split("<!-- afk-factory-review:").length - 1).toBe(1);
+    expect(comment.split("<!-- afktory-review:").length - 1).toBe(1);
   });
 });
 
