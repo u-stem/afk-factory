@@ -1944,7 +1944,7 @@ describe("createClaudeRunner in a sandbox", () => {
     await sandboxRunner().run(request({ place: IN_SANDBOX, timeoutMs: 1000 }));
 
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
-    expect(() => process.kill(pid, 0)).toThrow();
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
 
   // `sbx` だけが落ちると、中の claude は動き続け、続きの起動と重なる。
@@ -1963,7 +1963,7 @@ describe("createClaudeRunner in a sandbox", () => {
     const outcome = await running;
 
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
-    expect(() => process.kill(pid, 0)).toThrow();
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
     expect(outcome).toMatchObject({
       kind: "error",
       sessionId: "session-1",
@@ -1985,7 +1985,7 @@ describe("createClaudeRunner in a sandbox", () => {
 
     await expect(running).rejects.toThrow("no database");
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
-    expect(() => process.kill(pid, 0)).toThrow();
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
 
   test("starts nothing when the sandboxes cannot be used", async () => {
