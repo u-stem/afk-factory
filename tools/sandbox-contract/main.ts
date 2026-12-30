@@ -1,0 +1,266 @@
+/**
+ * 本物の `sbx` との契約の確かめ。`bun run contract:sandbox` で動かす。CI と `test:parallel` では流さない。
+ *
+ * 使い捨ての VM を1台作り、ファクトリーが頼る振る舞いを、本物のアダプターで1つずつ確かめて、消す。
+ * ほかの VM には触れない。
+ * 決まりと、いつ流すかは docs/development/testing.md の「本物の sbx との契約」にある。
+ */
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import {
+  resolveSbxCommand,
+  sandboxExecArgv,
+} from "@/server/infrastructure/sandbox/sbx-command";
+import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+
+// `sbx` は、つながらない VM を30秒で止める。それより長く待つ。
+const IDLE_MS = 40_000;
+const COMMAND_TIMEOUT_MS = 120_000;
+// シェルが、コマンドを見つけられないときの終了コード。
+const EXIT_SBX_MISSING = 127;
+
+const command = resolveSbxCommand(process.env, existsSync);
+if (command === undefined) {
+  console.error("sbx is not installed");
+  process.exit(EXIT_SBX_MISSING);
+}
+
+const registry = createProcessRegistry();
+const sandbox = createSbxSandbox({ command, env: process.env, registry });
+// 後始末は、シグナルで `registry` のコマンドを止めた後にも流すので、`registry` を渡さない。
+const cleaner = createSbxSandbox({ command, env: process.env });
+const name = `afk-contract-${crypto.randomUUID().slice(0, 8)}`;
+const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
+const work = join(folder, "work");
+const shared = join(folder, "shared");
+mkdirSync(work);
+mkdirSync(shared);
+
+const answering = () =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response("ok"),
+  });
+const open = answering();
+const closed = answering();
+
+// VM の中でシェルのコマンドを流し、終了コードと出力を返す。流せなければ、理由の文字列を返す。
+async function inside(script: string, signal?: AbortSignal) {
+  const argv = sandboxExecArgv(
+    { command: command ?? "", name, cwd: work, envFile: null },
+    ["/bin/sh", "-c", script],
+  );
+  return runCommandResult(argv, {
+    cwd: folder,
+    env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" },
+    timeoutMs: COMMAND_TIMEOUT_MS,
+    registry,
+    signal,
+  });
+}
+
+const outputOf = async (script: string) => {
+  const result = await inside(script);
+  return typeof result === "string" ? result : result.stdout.trim();
+};
+const exitCodeOf = async (script: string) => {
+  const result = await inside(script);
+  return typeof result === "string" ? result : result.exitCode;
+};
+const statusOf = (url: string) =>
+  outputOf(`curl -s -o /dev/null -m 15 -w '%{http_code}' ${url}`);
+const listed = async () =>
+  (await sandbox.list())?.find((one) => one.name === name);
+// 一覧を読めなければ undefined。ないことと取り違えないためである。
+const isListed = async () =>
+  (await cleaner.list())?.some((one) => one.name === name);
+
+const failures: string[] = [];
+// シグナルを受けたか。受けた後は、確かめの続きを流さない。
+let stopping = false;
+async function check(
+  what: string,
+  actual: () => Promise<unknown>,
+  expected: unknown,
+): Promise<void> {
+  if (stopping) return;
+  const value = await actual();
+  if (stopping) return;
+  const ok = Bun.deepEquals(value, expected);
+  console.log(`${ok ? "PASS" : "FAIL"} ${what}`);
+  if (ok) return;
+  failures.push(what);
+  console.log(
+    `  expected ${JSON.stringify(expected)}, got ${JSON.stringify(value)}`,
+  );
+}
+
+// 閉じているはずの先に、どれも届かないか。
+async function checkClosed(when: string): Promise<void> {
+  const host = "http://host.docker.internal";
+  const places = [
+    ["another port of the Mac", `${host}:${closed.port}/`],
+    ["the web port of the Mac", `${host}/`],
+    ["the home network", "http://192.168.0.1/"],
+    ["the Tailscale network", "http://100.100.100.100/"],
+  ] as const;
+  for (const [place, url] of places) {
+    await check(`does not reach ${place}${when}`, () => statusOf(url), "403");
+  }
+  // HTTPS を断る中継は、つなぐ所までは 200 と答えて、すぐに切る。許していて相手がいなければ、つなぐ所が 502 になる。
+  await check(
+    `does not reach the HTTPS port of the Mac${when}`,
+    () =>
+      outputOf(
+        "curl -s -o /dev/null -m 15 -w '%{http_code} %{http_connect}' https://host.docker.internal/",
+      ),
+    "000 200",
+  );
+}
+
+async function checkAll(): Promise<void> {
+  await check(
+    "makes a sandbox",
+    () =>
+      sandbox.create({
+        name,
+        mounts: [
+          { path: work, readOnly: false },
+          { path: shared, readOnly: true },
+        ],
+        cpus: 2,
+        memoryMib: 2048,
+        template: null,
+        hostPort: open.port ?? 0,
+      }),
+    { ok: true },
+  );
+  const made = await listed();
+  await check(
+    "lists it with its size",
+    async () => [made?.running, made?.cpus, made?.memoryMib],
+    [true, 2, 2048],
+  );
+  await check("passes the exit code on", () => exitCodeOf("exit 7"), 7);
+  await check(
+    "writes to the folder of the work",
+    async () => [await exitCodeOf(`touch ${work}/a`), existsSync(`${work}/a`)],
+    [0, true],
+  );
+  await check(
+    "does not write to a read-only folder",
+    async () => [
+      await exitCodeOf(`touch ${shared}/a 2>/dev/null`),
+      existsSync(`${shared}/a`),
+    ],
+    [1, false],
+  );
+  await check(
+    "gives Docker the larger disk",
+    async () =>
+      Number(
+        await outputOf(
+          "df -BG --output=size /var/lib/docker | tail -1 | tr -dc 0-9",
+        ),
+      ) >= 35,
+    true,
+  );
+  const host = "http://host.docker.internal";
+  await check(
+    "reaches the web",
+    () => statusOf("https://www.iana.org/"),
+    "200",
+  );
+  await check(
+    "reaches the port of the factory",
+    () => statusOf(`${host}:${open.port}/`),
+    "200",
+  );
+  await checkClosed("");
+
+  await exitCodeOf(
+    "docker run -d --name kept alpine sleep 600 >/dev/null 2>&1",
+  );
+  await Bun.sleep(IDLE_MS);
+  await check(
+    "stays up with its containers when nobody is connected",
+    async () => [
+      (await listed())?.running,
+      await outputOf("docker ps --format '{{.Names}}'"),
+    ],
+    [true, "kept"],
+  );
+
+  const checking = inside("sleep 600");
+  await Bun.sleep(2000);
+  await check("stops", () => sandbox.stop(name), { ok: true });
+  const stopped = await checking;
+  await check(
+    "fails a command that was running when it stopped",
+    async () => typeof stopped !== "string" && stopped.exitCode !== 0,
+    true,
+  );
+  await check(
+    "lists it as stopped",
+    async () => (await listed())?.running,
+    false,
+  );
+  await check("starts again", () => sandbox.start(name), { ok: true });
+  await check(
+    "keeps the containers, but does not start them",
+    () => outputOf("docker ps -a --format '{{.Names}} {{.State}}'"),
+    "kept exited",
+  );
+  // 通信の決まりは、作ったときに付けただけなので、起こし直した後も残っているかを見る。
+  await checkClosed(" after a restart");
+  await check(
+    "answers that a missing one is removed",
+    () => sandbox.remove(`${name}-none`),
+    { ok: true },
+  );
+}
+
+// 片付けは、1回だけ流す。シグナルと、確かめの終わりの、どちらからも呼ばれる。
+let cleaning: Promise<void> | undefined;
+function cleanUp(): Promise<void> {
+  cleaning ??= (async () => {
+    // 途中で止めると、作る側の片付けと重なり、先に消されていることがある。消えたかは、一覧だけで決める。
+    await cleaner.remove(name);
+    const gone = (await isListed()) === false;
+    console.log(
+      gone
+        ? "PASS removes it"
+        : `FAIL removes it. Remove it by hand: sbx rm --force ${name}`,
+    );
+    if (!gone) failures.push("removes it");
+    await Promise.all([open.stop(true), closed.stop(true)]);
+    rmSync(folder, { recursive: true, force: true });
+  })();
+  return cleaning;
+}
+
+for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    stopping = true;
+    registry.stopAll();
+    void cleanUp().finally(() => process.exit(1));
+  });
+}
+
+try {
+  await checkAll();
+} finally {
+  await cleanUp();
+}
+console.log(
+  failures.length === 0
+    ? "\nThe real sbx behaves as the factory expects."
+    : `\n${failures.length} checks failed.`,
+);
+process.exitCode = failures.length === 0 ? 0 : 1;
