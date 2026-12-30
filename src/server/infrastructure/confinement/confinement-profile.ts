@@ -120,8 +120,19 @@ function ancestorsOf(folder: string): readonly string[] {
 // 囲いの外の git が、コマンドを動かす設定として読むもの。書かせると、囲いの中から、外でコードを動かせる。
 // フックは断らない。ファクトリーとエージェントの git は、フックを動かさないため。
 function gitSettings({ worktree, clone }: ConfinedPaths): string {
+  const files = [
+    join(worktree, ".git"),
+    ...[
+      // 複製の設定の置き場を、丸ごと差し替えられる。
+      "commondir",
+      "config",
+      "config.worktree",
+      "info",
+      "info/attributes",
+    ].map((name) => join(clone, name)),
+  ];
   const pointers = String.raw`/worktrees(/[^/]+(/(commondir|config\.worktree|gitdir))?)?$`;
-  return `${each("literal", [join(worktree, ".git"), join(clone, "config"), join(clone, "config.worktree")])} (subpath ${quoted(join(clone, "info"))}) (regex #"^${inPattern(clone)}${pointers}")`;
+  return `${each("literal", files)} (regex #"^${inPattern(clone)}${pointers}")`;
 }
 
 /**

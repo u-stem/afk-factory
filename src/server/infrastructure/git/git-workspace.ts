@@ -117,6 +117,10 @@ const CONFIG_LOCK_HELD = ": File exists";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// 作業のフォルダの中のリポジトリ(サブモジュール)は、指すコミットだけを見る。
+// 中のファイルまで見ると、git は、そのリポジトリの設定のフィルタを動かす。設定は、コマンドとエージェントが書ける。
+const SHALLOW_SUBMODULES = "--ignore-submodules=dirty";
+
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
 // `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
 // `-O/dev/null` は、`diff.orderFile` を効かせず、パスの名前の順に並べる。
@@ -1119,6 +1123,22 @@ export function createGitWorkspace(options: {
     );
   }
 
+  // 索引から、中のリポジトリ(サブモジュール)の項目を外す。
+  // `add --all` は、項目のあるリポジトリの中をのぞき、その設定のフィルタを動かすため。外しても、`add` が、コミットだけを足し直す。
+  async function forgetSubmodules(
+    path: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    const call = { cwd: path, env };
+    const entries = await must("ls-files", ["--stage", "-z"], call);
+    // 項目は `<mode> <blob> <段>\t<path>` の形。
+    const submodules = splitNul(entries)
+      .filter((entry) => entry.startsWith("160000 "))
+      .map((entry) => entry.slice(entry.indexOf("\t") + 1));
+    if (submodules.length === 0) return;
+    await must("update-index", ["--force-remove", "--", ...submodules], call);
+  }
+
   async function writePatch(
     path: string,
     sha: string,
@@ -1136,6 +1156,7 @@ export function createGitWorkspace(options: {
     copyFileSync(source.trim(), index);
     try {
       const env = { GIT_INDEX_FILE: index };
+      await forgetSubmodules(path, env);
       await must("add", ["--all"], { cwd: path, env });
       // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
       await must(
@@ -1532,7 +1553,7 @@ export function createGitWorkspace(options: {
       // 利用者の設定の `status.showUntrackedFiles` に左右されず、新しいファイルも数える。
       const stdout = await must(
         "status",
-        ["--porcelain", "-z", "--untracked-files=normal"],
+        ["--porcelain", "-z", "--untracked-files=normal", SHALLOW_SUBMODULES],
         { cwd: path },
       );
       return stdout === "";
@@ -1562,7 +1583,13 @@ export function createGitWorkspace(options: {
     async changedPaths(path) {
       const result = await attempt(
         "status",
-        ["--porcelain", "-z", "--untracked-files=all", "--no-renames"],
+        [
+          "--porcelain",
+          "-z",
+          "--untracked-files=all",
+          "--no-renames",
+          SHALLOW_SUBMODULES,
+        ],
         { cwd: path },
       );
       if (!result.ok) return undefined;

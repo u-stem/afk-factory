@@ -877,3 +877,72 @@ describe("a worktree of an untrusted tree", () => {
     ]).toEqual(["/dev/null", "/dev/null", "1", true]);
   });
 });
+
+// 検証のコマンドが、作業のフォルダの中に別のリポジトリを作り、その設定にコマンドを書いた形。
+// ファクトリーの git が中をのぞくと、そのコマンドが、ファクトリーの権限で動く。
+describe("a repository that was planted in the worktree", () => {
+  async function planted() {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const marker = join(folder, "ran");
+    const inner = join(path, "sub");
+    mkdirSync(inner);
+    gitOk(["init", "--quiet"], inner);
+    writeFileSync(join(inner, "file"), "one\n");
+    gitOk(["add", "file"], inner);
+    gitOk(["commit", "--quiet", "-m", "inner"], inner);
+    gitOk(["add", "sub"], path);
+    writeFileSync(join(inner, ".git", "info", "attributes"), "* filter=evil\n");
+    gitOk(["config", "filter.evil.clean", `touch '${marker}'; cat`], inner);
+    // 大きさを変えずに書き換えると、git は、中身をフィルタに通して比べる。
+    writeFileSync(join(inner, "file"), "two\n");
+    return { path, sha, ran: () => existsSync(marker) };
+  }
+
+  test("would run its command when git looks inside", async () => {
+    const { path, ran } = await planted();
+
+    gitOk(["status", "--porcelain"], path);
+
+    expect(ran()).toBe(true);
+  });
+
+  test("runs nothing while the worktree is checked for changes", async () => {
+    const { path, ran } = await planted();
+
+    await workspace().isClean(path);
+
+    expect(ran()).toBe(false);
+  });
+
+  test("runs nothing while the changed files are listed", async () => {
+    const { path, ran } = await planted();
+
+    await workspace().changedPaths(path);
+
+    expect(ran()).toBe(false);
+  });
+
+  test("runs nothing while the changes are kept in a patch", async () => {
+    const { path, sha, ran } = await planted();
+
+    await workspace().writePatch(path, sha, join(folder, "changes.patch"));
+
+    expect(ran()).toBe(false);
+  });
+
+  test("still shows up in the patch as a repository", async () => {
+    const { path, sha } = await planted();
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("Subproject commit");
+  });
+
+  test("still counts as a change", async () => {
+    const { path } = await planted();
+
+    expect(await workspace().changedPaths(path)).toEqual(["sub"]);
+  });
+});

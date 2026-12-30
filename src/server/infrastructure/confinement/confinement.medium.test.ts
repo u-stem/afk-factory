@@ -139,6 +139,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ],
     ["the caches of the factory", "echo 1 > $DATA/cache/bun/zod"],
     ["the temporary folder of macOS", "echo 1 > $TEMP/file"],
+    [
+      "what a tool for hooks keeps next to the attributes",
+      "echo 1 > $DATA/repos/clone.git/info/lefthook.checksum",
+    ],
   ])("writes %s", (_what, command) => {
     expect(works(command)).toBe(true);
   });
@@ -173,6 +177,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     [
       "the settings of a worktree",
       "echo 1 > $DATA/repos/clone.git/worktrees/w/config.worktree",
+    ],
+    [
+      "the place of the settings of the clone",
+      "echo x > $DATA/repos/clone.git/commondir",
     ],
     ["the attributes", "echo 1 > $DATA/repos/clone.git/info/attributes"],
     [
@@ -295,6 +303,17 @@ describe("the check of the confinement", () => {
 
   test("finds nothing wrong when the command inside succeeds", async () => {
     expect(await check("exit 0")).toBeUndefined();
+  });
+
+  test("takes a folder of the run that is not there yet", async () => {
+    placeFakeCommand(at("fake"), "exit 0");
+
+    expect(
+      await confinement(at("fake")).check({
+        ...paths(),
+        runFolders: [at("home/data/runs/later")],
+      }),
+    ).toBeUndefined();
   });
 
   test("tells that the data of the factory can still be read", async () => {
