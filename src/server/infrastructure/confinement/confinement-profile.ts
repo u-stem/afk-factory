@@ -1,14 +1,16 @@
 import { dirname, join } from "node:path";
 
+import type { ConfinedPaths } from "@/server/domain/run-place";
+
 /** 囲いの決まりを作る材料。パスはどれも、シンボリックリンクをたどった後の絶対パス。 */
-export type ConfinementScope = {
+export type ConfinementScope = ConfinedPaths & {
   /** 利用者のホーム。 */
   readonly home: string;
   /** ファクトリーのデータの置き場。DB、ログイン、鍵、ほかの実行がある。 */
   readonly dataFolders: readonly string[];
-  /** コマンドが読み書きしてよいフォルダ。実行の場所、複製、道具のキャッシュである。 */
-  readonly ownFolders: readonly string[];
-  /** 置き場の中で、読むだけならよいフォルダ。 */
+  /** 囲いの中のコマンドだけが使う、道具のキャッシュ。 */
+  readonly cacheDir: string;
+  /** ファクトリーの置き場の中で、どの実行にも読ませるフォルダ。 */
   readonly readableFolders: readonly string[];
   /** macOS が利用者ごとに決めた、一時フォルダとキャッシュのフォルダ。`mktemp` や `codesign` は、環境変数を見ずに、ここへ書く。 */
   readonly systemTempFolders: readonly string[];
@@ -25,6 +27,10 @@ const PRIVATE_PATHS = [
   ".aws",
   ".azure",
   ".bash_history",
+  ".boto",
+  ".cargo/credentials",
+  ".cargo/credentials.toml",
+  ".circleci",
   ".claude",
   ".claude.json",
   ".claude.json.backup",
@@ -39,11 +45,15 @@ const PRIVATE_PATHS = [
   ".gemini",
   ".git-credentials",
   ".gnupg",
+  ".gradle/gradle.properties",
   ".kube",
   ".local/share/atuin",
+  ".m2/settings.xml",
   ".netrc",
   ".npmrc",
   ".orbstack",
+  ".pgpass",
+  ".pypirc",
   ".sbx",
   ".ssh",
   ".zsh_history",
@@ -56,6 +66,8 @@ const PRIVATE_PATHS = [
   "Library/Keychains",
   "Library/Mail",
   "Library/Messages",
+  "Library/Preferences/.wrangler",
+  "Library/Preferences/netlify",
   "Library/Safari",
   "Library/WebKit",
 ];
@@ -105,17 +117,27 @@ function ancestorsOf(folder: string): readonly string[] {
   return parent === folder ? [] : [parent, ...ancestorsOf(parent)];
 }
 
+// 囲いの外の git が、コマンドを動かす設定として読むもの。書かせると、囲いの中から、外でコードを動かせる。
+// フックは断らない。ファクトリーとエージェントの git は、フックを動かさないため。
+function gitSettings({ worktree, clone }: ConfinedPaths): string {
+  const pointers = String.raw`/worktrees(/[^/]+(/(commondir|config\.worktree|gitdir))?)?$`;
+  return `${each("literal", [join(worktree, ".git"), join(clone, "config"), join(clone, "config.worktree")])} (subpath ${quoted(join(clone, "info"))}) (regex #"^${inPattern(clone)}${pointers}")`;
+}
+
 /**
  * リポジトリのコマンドを閉じ込める、`sandbox-exec` の決まりを作る。
  *
  * 依存のコードが、利用者の認証を盗み、囲いの外で動くものを植え込むのを防ぐ。
  * 後に書いた決まりが勝つ。全部を許すところから始め、次を断る。
  *
- * - 書き込み: 実行の場所、複製、道具のキャッシュ、一時フォルダのほか
+ * - 書き込み: 作業のフォルダ、複製、道具のキャッシュ、一時フォルダ、報告と録画のほか
+ *   - 書いてよいフォルダも、根そのものは断る。リンクに差し替えて、次のコマンドの囲いを広げられるため
+ *   - 複製と作業のフォルダの、git の設定は断る(`gitSettings`)
+ *   - `xcrun_db` も断る。`/usr/bin/git` などが、囲いの外で動かす道具の場所を、そこから読むため
  *   - `~/.cache` も断る。シェルが起動のときに読むファイル(テーマのキャッシュなど)を、置く道具があるため
  * - 読み取り: 認証と個人の記録、ホームの見えるフォルダ、ファクトリーの置き場
  *   - 置き場の途中のフォルダは、名前の一覧だけを読ませる。たどれないと、設定のファイルを黙って読み落とす道具があるため(knip)
- * - 通信: ファクトリーのポートと、自分のフォルダの外のソケット(Docker など)
+ * - 通信: ファクトリーのポートと、書いてよいフォルダの外のソケット(Docker など)
  *   - 外の Web は断らない。断ると、依存を入れられないため
  * - 囲いの外でプログラムを起こすこと
  *
@@ -125,10 +147,19 @@ function ancestorsOf(folder: string): readonly string[] {
  * @returns `sandbox-exec -p` に渡す文。
  */
 export function confinementProfile(scope: ConfinementScope): string {
-  const { home, ownFolders, dataFolders, systemTempFolders } = scope;
+  const { home, worktree, clone, cacheDir, systemTempFolders } = scope;
+  const ownFolders = [worktree, clone, cacheDir];
   const own = each("subpath", ownFolders);
-  const readable = [...ownFolders, ...scope.readableFolders];
+  const readable = [
+    ...ownFolders,
+    ...scope.runFolders,
+    ...scope.readableFolders,
+  ];
   const temp = each("subpath", systemTempFolders);
+  const roots = [...ownFolders, ...systemTempFolders, SHARED_TEMP];
+  const toolPlaces = systemTempFolders.map((folder) =>
+    join(folder, "xcrun_db"),
+  );
   const above = [...new Set(readable.flatMap(ancestorsOf))];
   const inHome = (names: readonly string[]) =>
     names.map((name) => join(home, name));
@@ -138,10 +169,12 @@ export function confinementProfile(scope: ConfinementScope): string {
 (deny file-write*)
 (allow file-write* ${temp} (subpath "${SHARED_TEMP}") (subpath "/dev"))
 (deny file-write* (regex #"${OUTSIDE_TEMP}"))
-(allow file-write* ${own})
+(allow file-write* ${own} ${each("prefix", scope.outputs)})
+(deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
+(deny user-preference-write)
 (deny file-read* (regex #"^${inPattern(home)}/[^.]"))
 (allow file-read* ${each("subpath", inHome(TOOL_FOLDERS))})
-(deny file-read* ${each("subpath", inHome(PRIVATE_PATHS))} ${each("subpath", dataFolders)})
+(deny file-read* ${each("subpath", inHome(PRIVATE_PATHS))} ${each("subpath", scope.dataFolders)})
 (allow file-read* ${each("subpath", readable)})
 (allow file-read-data file-read-metadata ${each("literal", above)})
 (deny network-outbound ${each("remote ip", ports)})

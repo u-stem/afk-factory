@@ -103,7 +103,7 @@ export function createShellCommandRunner(options: {
     const { confinement } = options;
     return start(
       cwd,
-      lowPriorityArgv(confinement.wrap(place.folders, argv)),
+      lowPriorityArgv(confinement.wrap(place.paths, argv)),
       { ...options.env, ...confinement.env, ...env },
       limits,
     );

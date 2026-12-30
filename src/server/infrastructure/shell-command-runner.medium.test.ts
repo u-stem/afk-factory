@@ -376,25 +376,28 @@ describe("createShellCommandRunner in a sandbox", () => {
 });
 
 describe("a command that runs in the confinement", () => {
-  // 囲いの代わりに、渡されたフォルダを環境変数に入れて、そのまま動かす。
+  // 囲いの代わりに、渡された作業のフォルダを環境変数に入れて、そのまま動かす。
   const run = (command: string, env?: Record<string, string>) =>
     createShellCommandRunner({
       env: { PATH: process.env.PATH ?? "", CACHE: "mine" },
       confinement: {
-        wrap: (folders, argv) => [
+        wrap: ({ worktree }, argv) => [
           "/usr/bin/env",
-          `WRAPPED=${folders.join(",")}`,
+          `WRAPPED=${worktree}`,
           ...argv,
         ],
         env: { CACHE: "factory" },
       },
     }).run(folder, command, TIMEOUT_MS, new AbortController().signal, {
-      place: { kind: "confined", folders: ["/a", "/b"] },
+      place: {
+        kind: "confined",
+        paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+      },
       env,
     });
 
-  test("is wrapped with the folders of the run", async () => {
-    expect((await run('printf %s "$WRAPPED"')).output).toBe("/a,/b");
+  test("is wrapped with the paths of the run", async () => {
+    expect((await run('printf %s "$WRAPPED"')).output).toBe("/w");
   });
 
   test("uses the caches of the factory", async () => {

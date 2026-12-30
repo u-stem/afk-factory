@@ -11069,7 +11069,10 @@ describe("createRunWorkItem with a product extension", () => {
 describe("a run of a repository that needs the confinement", () => {
   const CONFINED = {
     ok: true,
-    place: { kind: "confined", folders: ["/data/runs/run-1"] },
+    place: {
+      kind: "confined",
+      paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+    },
   } as const;
   const CONFIG_CONFINED: RepoConfig = { ...CONFIG, requires: ["confinement"] };
 

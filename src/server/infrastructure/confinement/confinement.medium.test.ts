@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import type { ConfinedPaths } from "@/server/domain/run-place";
 import { createConfinement } from "@/server/infrastructure/confinement/confinement";
 
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
@@ -37,10 +38,18 @@ beforeEach(() => {
     ["home/.cache/theme.zsh", "sourced"],
     ["home/data/claude/login", "secret"],
     ["home/data/runs/other/file", "secret"],
-    ["home/data/runs/r1/file", "mine"],
+    ["home/data/runs/r1/agent.jsonl", "log"],
+    ["home/data/runs/r1/worktree/file", "mine"],
+    ["home/data/runs/r1/worktree/.git", "gitdir: x"],
     ["home/data/repos/clone.git/HEAD", "ref"],
+    ["home/data/repos/clone.git/config", "[core]"],
+    ["home/data/repos/clone.git/info/attributes", ""],
+    ["home/data/repos/clone.git/hooks/pre-commit", ""],
+    ["home/data/repos/clone.git/worktrees/w/commondir", "../.."],
+    ["home/data/cache/bun/zod", "cached"],
     ["home/data/gh-empty/config.yml", "empty"],
     ["temp/file", "temp"],
+    ["temp/xcrun_db", "tools"],
   ] as const) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
@@ -68,17 +77,25 @@ function confinement(command = SANDBOX_EXEC, deniedPort = UNUSED_PORT) {
   });
 }
 
-const FOLDERS = ["home/data/runs/r1", "home/data/repos/clone.git"];
+const paths = (data = "home/data"): ConfinedPaths => ({
+  worktree: at(`${data}/runs/r1/worktree`),
+  clone: at(`${data}/repos/clone.git`),
+  outputs: [at(`${data}/runs/r1/report.json`)],
+  runFolders: [at(`${data}/runs/r1`)],
+});
 
-// 囲いの中で、実行の場所からシェルのコマンドを流す。
+// 囲いの中で、作業のフォルダからシェルのコマンドを流す。`$DATA` は、偽の置き場である。
 function confined(command: string, deniedPort?: number) {
   return Bun.spawnSync(
-    confinement(SANDBOX_EXEC, deniedPort).wrap(FOLDERS.map(at), [
+    confinement(SANDBOX_EXEC, deniedPort).wrap(paths(), [
       "/bin/sh",
       "-c",
       command,
     ]),
-    { cwd: at("home/data/runs/r1"), env: { HOME: at("home") } },
+    {
+      cwd: paths().worktree,
+      env: { HOME: at("home"), DATA: at("home/data"), TEMP: at("temp") },
+    },
   );
 }
 
@@ -86,13 +103,14 @@ const works = (command: string) => confined(command).exitCode === 0;
 
 describe.skipIf(!USABLE)("a command in the confinement", () => {
   test.each([
-    ["the folder of the run", "/bin/cat file"],
-    ["the clone", "/bin/cat ../../repos/clone.git/HEAD"],
-    ["the empty settings of gh", "/bin/cat ../../gh-empty/config.yml"],
+    ["the worktree", "/bin/cat file"],
+    ["the files of the run", "/bin/cat ../agent.jsonl"],
+    ["the clone", "/bin/cat $DATA/repos/clone.git/HEAD"],
+    ["the empty settings of gh", "/bin/cat $DATA/gh-empty/config.yml"],
     ["a tool in a hidden folder of the home", "/bin/cat ~/.tools/bin"],
     ["the settings of the shell", "/bin/cat ~/.zshrc"],
     ["a cache of the user", "/bin/cat ~/Library/Caches/tool"],
-    ["the names in the folders above the run", "/bin/ls ../.. .. ~"],
+    ["the names in the folders above the run", "/bin/ls ../../.. ../.. ~"],
   ])("reads %s", (_what, command) => {
     expect(works(command)).toBe(true);
   });
@@ -101,20 +119,27 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the keys of SSH", "/bin/cat ~/.ssh/key"],
     ["the keychains", "/bin/cat ~/Library/Keychains/login"],
     ["another repository of the user", "/bin/cat ~/ws/other/.env"],
-    ["the login of the factory", "/bin/cat ../../claude/login"],
-    ["another run", "/bin/cat ../other/file"],
+    ["the login of the factory", "/bin/cat $DATA/claude/login"],
+    ["another run", "/bin/cat $DATA/runs/other/file"],
   ])("cannot read %s", (_what, command) => {
     expect(works(command)).toBe(false);
   });
 
   test.each([
-    ["the folder of the run", "echo 1 > file"],
-    ["the clone", "echo 1 > ../../repos/clone.git/HEAD"],
-    ["the caches of the factory", "/bin/mkdir -p ../../cache/bun"],
-    ["the temporary folder of macOS", `echo 1 > "$HOME/../temp/file"`],
+    ["the worktree", "echo 1 > file"],
+    ["the report of a command", "echo 1 > ../report.json"],
+    ["the clone", "echo 1 > $DATA/repos/clone.git/HEAD"],
+    [
+      "a hook, which the factory never runs",
+      "echo 1 > $DATA/repos/clone.git/hooks/pre-commit",
+    ],
+    [
+      "the index of the worktree",
+      "echo 1 > $DATA/repos/clone.git/worktrees/w/index",
+    ],
+    ["the caches of the factory", "echo 1 > $DATA/cache/bun/zod"],
+    ["the temporary folder of macOS", "echo 1 > $TEMP/file"],
   ])("writes %s", (_what, command) => {
-    mkdirSync(at("home/data/cache"), { recursive: true });
-
     expect(works(command)).toBe(true);
   });
 
@@ -122,10 +147,56 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the settings of the shell", "echo 1 >> ~/.zshrc"],
     ["what the shell reads from a cache", "echo 1 > ~/.cache/theme.zsh"],
     ["a cache of the user", "echo 1 > ~/Library/Caches/tool"],
-    ["the empty settings of gh", "echo 1 > ../../gh-empty/config.yml"],
-    ["another run", "echo 1 > ../other/file"],
+    [
+      "the settings of the shell by a hard link",
+      "/bin/ln ~/.zshrc z && echo 1 >> z",
+    ],
+    ["the empty settings of gh", "echo 1 > $DATA/gh-empty/config.yml"],
+    ["another run", "echo 1 > $DATA/runs/other/file"],
+    [
+      "the log of the agent, which the factory appends to",
+      "echo 1 > ../agent.jsonl",
+    ],
+    ["the place of the tools of Xcode", "echo 1 > $TEMP/xcrun_db"],
   ])("cannot write %s", (_what, command) => {
     expect(works(command)).toBe(false);
+  });
+
+  // 囲いの外の git が、ここに書いたコマンドを動かす。
+  test.each([
+    ["the pointer of the worktree", "echo 1 > .git"],
+    ["the settings", "echo 1 > $DATA/repos/clone.git/config"],
+    [
+      "the settings by a rename",
+      "echo 1 > $DATA/repos/clone.git/c && /bin/mv $DATA/repos/clone.git/c $DATA/repos/clone.git/config",
+    ],
+    [
+      "the settings of a worktree",
+      "echo 1 > $DATA/repos/clone.git/worktrees/w/config.worktree",
+    ],
+    ["the attributes", "echo 1 > $DATA/repos/clone.git/info/attributes"],
+    [
+      "the place of the clone",
+      "echo 1 > $DATA/repos/clone.git/worktrees/w/commondir",
+    ],
+    [
+      "the folder of a worktree",
+      "/bin/mv $DATA/repos/clone.git/worktrees/w $DATA/repos/clone.git/x",
+    ],
+  ])("cannot write what git reads outside: %s", (_what, command) => {
+    expect(works(command)).toBe(false);
+  });
+
+  // 次のコマンドの囲いは、リンクをたどった先を許す。差し替えられると、ホームの全体に届く。
+  test.each([
+    ["the worktree", "$DATA/runs/r1/worktree"],
+    ["the clone", "$DATA/repos/clone.git"],
+    ["the caches", "$DATA/cache"],
+    ["the temporary folder", "$TEMP"],
+  ])("cannot replace %s with a link", (_what, root) => {
+    confined(`/bin/rm -rf ${root}; /bin/ln -s ~ ${root}`);
+
+    expect(works(`[ -L ${root} ]`)).toBe(false);
   });
 
   test("cannot reach a forbidden port of this Mac", async () => {
@@ -145,11 +216,11 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   });
 
   test("reaches a socket in its own folder, but not one in the home", () => {
-    const listeners = ["home/data/runs/r1/s", "home/.s"].map((path) =>
+    const listeners = ["home/data/cache/s", "home/.s"].map((path) =>
       Bun.listen({ unix: at(path), socket: { data() {} } }),
     );
 
-    const reached = ["s", "~/.s"].map((path) =>
+    const reached = ["$DATA/cache/s", "~/.s"].map((path) =>
       works(`echo | /usr/bin/nc -w 1 -U ${path}`),
     );
 
@@ -182,27 +253,44 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     });
 
     const read = (path: string) =>
-      Bun.spawnSync(
-        linked.wrap([at("home/.link/runs/r1")], ["/bin/cat", at(path)]),
-      ).success;
+      Bun.spawnSync(linked.wrap(paths("home/.link"), ["/bin/cat", at(path)]))
+        .success;
 
     expect([
-      read("home/data/runs/r1/file"),
+      read("home/data/runs/r1/worktree/file"),
       read("home/data/claude/login"),
     ]).toEqual([true, false]);
   });
 
+  test("commits in a worktree of a real clone", () => {
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", ...args], { env: { PATH: process.env.PATH } });
+    const { worktree, clone } = paths();
+    for (const path of [worktree, clone]) rmSync(path, { recursive: true });
+    git("init", "--quiet", "--bare", "--initial-branch=main", clone);
+    git("-C", clone, "worktree", "add", "--quiet", "--orphan", worktree);
+
+    const { stderr, exitCode } = Bun.spawnSync(
+      confinement().wrap(paths(), [
+        "/bin/sh",
+        "-c",
+        "echo 1 > a && git add a && git -c user.name=n -c user.email=e@example.com commit --quiet -m a && git status --porcelain",
+      ]),
+      { cwd: worktree, env: { PATH: process.env.PATH, HOME: at("home") } },
+    );
+
+    expect([exitCode, stderr.toString()]).toEqual([0, ""]);
+  });
+
   test("passes the check", async () => {
-    expect(
-      await confinement().check(at(FOLDERS[0] ?? ""), FOLDERS.map(at)),
-    ).toBeUndefined();
+    expect(await confinement().check(paths())).toBeUndefined();
   });
 });
 
 describe("the check of the confinement", () => {
   const check = (body: string) => {
     placeFakeCommand(at("fake"), body);
-    return confinement(at("fake")).check(at("home/data/runs/r1"), []);
+    return confinement(at("fake")).check(paths());
   };
 
   test("finds nothing wrong when the command inside succeeds", async () => {
@@ -217,7 +305,7 @@ describe("the check of the confinement", () => {
 
   test("tells that the folder of the run cannot be written", async () => {
     expect(await check("exit 4")).toBe(
-      "the commands could not write in the folder of the run",
+      "the commands could not write in their own folders",
     );
   });
 
@@ -228,15 +316,16 @@ describe("the check of the confinement", () => {
   });
 
   test("tells that sandbox-exec is missing", async () => {
-    expect(
-      await confinement(at("missing")).check(at("home/data/runs/r1"), []),
-    ).toBe("the check of the confinement was not_started");
+    expect(await confinement(at("missing")).check(paths())).toBe(
+      "the check of the confinement was not_started",
+    );
   });
 });
 
 test("keeps the caches of the tools apart from those of the user", () => {
   expect(confinement().env).toEqual({
     BUN_INSTALL_CACHE_DIR: at("home/data/cache/bun"),
+    HUSKY: "0",
     MISE_CACHE_DIR: at("home/data/cache/mise"),
     MISE_STATE_DIR: at("home/data/cache/mise-state"),
     XDG_CACHE_HOME: at("home/data/cache/xdg"),

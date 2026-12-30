@@ -1,8 +1,9 @@
 import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type { Confinement } from "@/server/application/ports/confinement";
+import type { ConfinedPaths } from "@/server/domain/run-place";
 import {
   confinementProfile,
   type ConfinementScope,
@@ -21,7 +22,7 @@ const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
 
 const PROBLEMS: ReadonlyMap<number, string> = new Map([
   [3, "the commands could still read the data of the factory"],
-  [4, "the commands could not write in the folder of the run"],
+  [4, "the commands could not write in their own folders"],
 ]);
 
 // リンクをたどった後のパス。`sandbox-exec` は、たどった後のパスで比べる。なければ、そのまま使う。
@@ -40,11 +41,11 @@ export type ConfinedCommands = {
    *
    * `sandbox-exec` は、自分を指定のコマンドに置き換えるので、pid、プロセスグループ、終了コードは、包む前と同じである。
    *
-   * @param folders 実行の場所と複製の絶対パス(`RunPlace` の `folders`)。
+   * @param paths コマンドが使う場所。
    * @param argv 実行するコマンドのパスか名前と、その引数。
    */
-  wrap(folders: readonly string[], argv: readonly string[]): string[];
-  /** 足す環境変数。道具のキャッシュを、利用者のものから分ける。 */
+  wrap(paths: ConfinedPaths, argv: readonly string[]): string[];
+  /** 足す環境変数。道具のキャッシュを利用者のものから分け、囲いの中でできない準備を、道具に省かせる。 */
   readonly env: Readonly<Record<string, string>>;
 };
 
@@ -70,13 +71,19 @@ export function createConfinement(options: {
   readonly deniedPorts: () => ConfinementScope["deniedPorts"];
 }): Confinement & ConfinedCommands {
   const { cacheDir } = options;
-  const wrap = (folders: readonly string[], argv: readonly string[]) => [
+  const wrap = (paths: ConfinedPaths, argv: readonly string[]) => [
     options.command,
     "-p",
     confinementProfile({
       home: real(options.home),
       dataFolders: options.dataFolders.map(real),
-      ownFolders: [...folders, cacheDir].map(real),
+      worktree: real(paths.worktree),
+      clone: real(paths.clone),
+      outputs: paths.outputs.map((path) =>
+        join(real(dirname(path)), basename(path)),
+      ),
+      runFolders: paths.runFolders.map(real),
+      cacheDir: real(cacheDir),
       readableFolders: options.readableFolders.map(real),
       systemTempFolders: options.systemTempFolders.map(real),
       deniedPorts: options.deniedPorts(),
@@ -87,25 +94,27 @@ export function createConfinement(options: {
     wrap,
     env: {
       BUN_INSTALL_CACHE_DIR: join(cacheDir, "bun"),
+      // husky は、複製の git の設定にフックの場所を書くので、囲いの中では失敗する。フックは動かさないので、省かせる。
+      HUSKY: "0",
       MISE_CACHE_DIR: join(cacheDir, "mise"),
       MISE_STATE_DIR: join(cacheDir, "mise-state"),
       XDG_CACHE_HOME: join(cacheDir, "xdg"),
       npm_config_cache: join(cacheDir, "npm"),
     },
-    async check(folder, folders) {
+    async check(paths) {
       const canary = join(options.dataFolders[0], CANARY);
       await mkdir(cacheDir, { recursive: true });
       await writeFile(canary, "");
       const result = await runCommandResult(
-        wrap(folders, [
+        wrap(paths, [
           "/bin/sh",
           "-c",
           CHECK,
           "afk-check",
           canary,
-          join(folder, `.${CANARY}`),
+          join(cacheDir, CANARY),
         ]),
-        { cwd: folder, env: {}, timeoutMs: CHECK_TIMEOUT_MS },
+        { cwd: paths.worktree, env: {}, timeoutMs: CHECK_TIMEOUT_MS },
       );
       if (typeof result === "string") {
         return `the check of the confinement was ${result}`;

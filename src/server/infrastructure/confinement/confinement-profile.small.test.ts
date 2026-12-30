@@ -5,11 +5,17 @@ import {
   type ConfinementScope,
 } from "@/server/infrastructure/confinement/confinement-profile";
 
+const DATA = "/Users/me/.local/share/afktory";
+
 const SCOPE: ConfinementScope = {
   home: "/Users/me",
-  dataFolders: ["/Users/me/.local/share/afktory"],
-  ownFolders: ["/Users/me/.local/share/afktory/runs/r1"],
-  readableFolders: ["/Users/me/.local/share/afktory/gh-empty"],
+  dataFolders: [DATA],
+  worktree: `${DATA}/runs/r1/worktree`,
+  clone: `${DATA}/repos/clone.git`,
+  outputs: [`${DATA}/runs/r1/report.json`],
+  runFolders: [`${DATA}/runs/r1`],
+  cacheDir: `${DATA}/cache`,
+  readableFolders: [`${DATA}/gh-empty`],
   systemTempFolders: ["/private/var/folders/x/T"],
   deniedPorts: [23500, 23501],
 };
@@ -27,37 +33,38 @@ describe("confinementProfile", () => {
     );
   });
 
-  test("allows a folder of the run after it denies the folders of the factory", () => {
-    const profile = confinementProfile(SCOPE);
-
-    expect(
-      profile.indexOf(
-        '(allow file-read* (subpath "/Users/me/.local/share/afktory/runs/r1")',
-      ),
-    ).toBeGreaterThan(
-      profile.indexOf('(subpath "/Users/me/.local/share/afktory"))'),
-    );
+  // 本物の仕組みに触れないと、動きでは確かめられないもの。
+  test.each([
+    '(global-name "com.apple.SecurityServer")',
+    "(deny user-preference-write)",
+    "(deny lsopen)",
+    "(deny appleevent-send)",
+    "(deny job-creation)",
+  ])("closes a way out: %s", (rule) => {
+    expect(confinementProfile(SCOPE)).toContain(rule);
   });
 
   test.each(["file-write*", "network-outbound"])(
-    "lets the run use its own folder even among the files of other programs (%s)",
+    "lets the commands use their own folder even among the files of other programs (%s)",
     (operation) => {
       const profile = confinementProfile({
         ...SCOPE,
-        ownFolders: ["/private/tmp/claude-1/run"],
+        worktree: "/private/tmp/claude-1/run",
       });
 
       expect(
         profile.indexOf(
-          `(allow ${operation} (subpath "/private/tmp/claude-1/run"))`,
+          `(allow ${operation} (subpath "/private/tmp/claude-1/run")`,
         ),
-      ).toBeGreaterThan(profile.lastIndexOf(`(deny ${operation} (regex`));
+      ).toBeGreaterThan(
+        profile.indexOf(`(deny ${operation} (regex #"^/private/tmp/`),
+      );
     },
   );
 
   test("escapes a quote and a backslash in a path", () => {
     expect(
-      confinementProfile({ ...SCOPE, ownFolders: [String.raw`/a"b\c`] }),
+      confinementProfile({ ...SCOPE, worktree: String.raw`/a"b\c` }),
     ).toContain(String.raw`(subpath "/a\"b\\c")`);
   });
 

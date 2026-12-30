@@ -1709,7 +1709,7 @@ const runWorkItem = createRunWorkItem({
   openSandbox,
   openConfinement: createOpenConfinement({
     confinement,
-    folders: runFolders,
+    dirs,
     clonePath: (fullName) => cloneDir(dirs.repos, fullName),
   }),
   // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。

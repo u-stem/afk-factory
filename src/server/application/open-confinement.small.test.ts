@@ -9,40 +9,48 @@ const RUN = {
   continuesRunId: null,
 };
 
+const PATHS = {
+  worktree: "/runs/run-2/worktree",
+  clone: "/repos/acme/web.git",
+  outputs: ["/runs/run-2/mutation-report.json", "/runs/run-2/recording.webm"],
+  runFolders: ["/runs/run-2", "/runs/run-2"],
+};
+
 function setUp(problem?: string | Error) {
-  const checks: unknown[][] = [];
+  const checked: unknown[] = [];
   const open = createOpenConfinement({
     confinement: {
-      check: async (...given) => {
-        checks.push(given);
+      check: async (paths) => {
+        checked.push(paths);
         if (problem instanceof Error) throw problem;
         return problem;
       },
     },
-    folders: { create: async (id) => `/runs/${id}` },
+    dirs: { runs: "/runs" },
     clonePath: (repository) => `/repos/${repository}.git`,
   });
-  return { open, checks };
+  return { open, checked };
 }
 
 describe("createOpenConfinement", () => {
-  test("lets the commands use the folder of the run and the clone", async () => {
+  test("lets the commands use the worktree, the clone and the files that they report to", async () => {
     expect(await setUp().open(RUN)).toEqual({
       ok: true,
-      place: {
-        kind: "confined",
-        folders: ["/runs/run-2", "/repos/acme/web.git"],
-      },
+      place: { kind: "confined", paths: PATHS },
     });
   });
 
-  test("adds the folder of the run that owns the worktree", async () => {
-    const { open, checks } = setUp();
+  test("uses the worktree of the run that owns it", async () => {
+    const { open, checked } = setUp();
 
     await open({ ...RUN, continuesRunId: "run-1" });
 
-    expect(checks).toEqual([
-      ["/runs/run-1", ["/runs/run-1", "/runs/run-2", "/repos/acme/web.git"]],
+    expect(checked).toEqual([
+      {
+        ...PATHS,
+        worktree: "/runs/run-1/worktree",
+        runFolders: ["/runs/run-1", "/runs/run-2"],
+      },
     ]);
   });
 
