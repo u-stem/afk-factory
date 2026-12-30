@@ -264,6 +264,11 @@ describe("drawMockup", () => {
       new RunFailure("agent_error", "x"),
       "agent_error",
     ],
+    [
+      "a failure of its sandbox",
+      new RunFailure("sandbox_failed", "x"),
+      "agent_error",
+    ],
   ])(
     "records a failure and goes on after %s",
     async (_name, readThrows, reason) => {

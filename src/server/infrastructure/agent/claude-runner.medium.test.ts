@@ -1965,7 +1965,7 @@ describe("createClaudeRunner in a sandbox", () => {
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
     expect(await disappearsWithin(pid, 3000)).toBe(true);
     expect(outcome).toMatchObject({
-      kind: "error",
+      kind: "sandbox_failed",
       sessionId: "session-1",
       detail: "the sandbox could not finish claude (code 137)",
     });
@@ -1995,7 +1995,7 @@ describe("createClaudeRunner in a sandbox", () => {
 
     expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
       {
-        kind: "error",
+        kind: "sandbox_failed",
         detail: "the sandbox is not available: sbx is not installed",
       },
       false,

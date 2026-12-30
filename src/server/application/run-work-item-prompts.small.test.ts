@@ -368,6 +368,7 @@ describe("continuationPrompt", () => {
     ["no_commits", "コミットがありませんでした"],
     ["time_exceeded", "時間の上限に達しました"],
     ["budget_exceeded", "金額の上限に達しました"],
+    ["sandbox_failed", "作業を動かす VM を使えなくなりました"],
     ["agent_error", "作業が止まりました"],
   ])("tells the reason of a %s stop", (failureKind, text) => {
     expect(prompt({ failureKind })).toContain(`「${text}」で止まりました。`);

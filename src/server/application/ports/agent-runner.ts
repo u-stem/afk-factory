@@ -196,8 +196,13 @@ export type AgentOutcome = (
       readonly rateLimit: RateLimitInfo | null;
     }
   | {
+      /** `sandbox_failed` は、VM を使えなかったか、VM がエージェントを終わりまで動かせなかったこと。 */
       readonly kind:
-        "budget_exceeded" | "timed_out" | "error" | "usage_limited";
+        | "budget_exceeded"
+        | "timed_out"
+        | "error"
+        | "sandbox_failed"
+        | "usage_limited";
       /** `system/init` を受ける前に終わったときは null。 */
       readonly sessionId: string | null;
       /** 結果を受ける前に終わったときは null。 */

@@ -3590,7 +3590,7 @@ const tendSandboxes =
   sandboxEntry === undefined
     ? undefined
     : createTendSandboxes({
-        records: createSqliteRunSandboxRecords(db),
+        records: createSqliteRunSandboxRecords(db, systemClock),
         sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
         turn: createKeyedLock(),
         runs: runRepository,

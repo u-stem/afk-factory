@@ -80,12 +80,12 @@ async function prepare(
   return changed;
 }
 
-// コマンドを流す。時間切れで止めたかを返す。終了コードは見ない。生き残りがあると 0 以外で終わる道具が多いため。
+// コマンドを流す。最後まで流せなかったら、理由を返す。終了コードは見ない。生き残りがあると 0 以外で終わる道具が多いため。
 async function runInTime(
   context: RunContext,
   command: string,
   reportPath: string,
-): Promise<boolean> {
+): Promise<"timed_out" | "sandbox_failed" | undefined> {
   try {
     const result = await context.usage.runCommand(command, {
       timeoutMs: MUTATION_TEST_LIMITS.capMs,
@@ -94,12 +94,12 @@ async function runInTime(
         AFK_MUTATION_REPORT: reportPath,
       },
     });
-    return result.timedOut !== true;
+    return result.timedOut === true ? "timed_out" : undefined;
   } catch (error) {
-    // 流した後に、実行の時間が尽きた。ここで投げると、作業のフォルダを戻せない。残りがないことは、次の起動の前の確かめが見つける。
-    if (error instanceof RunFailure && error.kind === "time_exceeded") {
-      return false;
-    }
+    // 流した後に、実行の時間が尽きたか、VM が使えなくなった。ここで投げると、作業のフォルダを戻せない。どちらも、次の起動が見つける。
+    const kind = error instanceof RunFailure ? error.kind : undefined;
+    if (kind === "time_exceeded") return "timed_out";
+    if (kind === "sandbox_failed") return kind;
     throw error;
   }
 }
@@ -207,9 +207,9 @@ export async function runMutationTest(
   const changed = await prepare(context, head, reportPath);
   if (typeof changed === "string") return giveUp(changed);
   deps.mutationTests.save({ ...base, state: "started" });
-  const inTime = await runInTime(context, command, reportPath);
+  const cut = await runInTime(context, command, reportPath);
   await settleWorktree(context, head, AFTER_COMMAND);
-  if (!inTime) return giveUp("timed_out");
+  if (cut !== undefined) return giveUp(cut);
   const report = await deps.mutationReport.read(reportPath);
   context.stop.check();
   switch (report.kind) {

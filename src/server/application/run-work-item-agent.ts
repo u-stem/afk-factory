@@ -54,6 +54,7 @@ const FAILURE_KINDS = {
   budget_exceeded: "budget_exceeded",
   timed_out: "time_exceeded",
   error: "agent_error",
+  sandbox_failed: "sandbox_failed",
 } as const satisfies Record<
   Exclude<
     AgentOutcome["kind"],

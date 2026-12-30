@@ -360,7 +360,7 @@ async function settle(
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
  *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
- *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `error` にする。
+ *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `sandbox_failed` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
  */
@@ -385,7 +385,7 @@ async function runClaude(
   const started = startClaude(options, request);
   if ("problem" in started) {
     return {
-      kind: "error",
+      kind: request.place.kind === "sandbox" ? "sandbox_failed" : "error",
       sessionId: null,
       totalCostUsd: null,
       detail: started.problem,
@@ -640,7 +640,7 @@ function toOutcome(
     case "lost":
       return {
         ...failure,
-        kind: "error",
+        kind: "sandbox_failed",
         detail:
           `the sandbox could not finish claude (code ${ending.code})\n${ending.stderr}`.trimEnd(),
       };

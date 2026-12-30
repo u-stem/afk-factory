@@ -137,6 +137,14 @@ export function createSbxSandbox(options: SbxOptions): RunSandbox {
     },
     start,
     stop: async (name) => outcomeOf(await call(["stop", name])),
+    mount: async (name, { path, readOnly }) =>
+      outcomeOf(
+        await call([
+          "mount",
+          name,
+          `${path}:${path}:${readOnly ? "ro" : "rw"}`,
+        ]),
+      ),
     remove,
     list,
   };

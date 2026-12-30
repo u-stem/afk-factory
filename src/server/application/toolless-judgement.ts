@@ -360,6 +360,7 @@ function interpret<Answer>(
       return notJudged("timed_out", failedTrace(outcome));
     case "budget_exceeded":
     case "error":
+    case "sandbox_failed":
       return notJudged("failed", failedTrace(outcome));
     case "extension_mismatch":
       return notJudged("failed", {

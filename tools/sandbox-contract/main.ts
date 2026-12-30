@@ -314,14 +314,42 @@ async function checkAll(): Promise<void> {
     "0",
   );
 
-  const checking = inside("sleep 600");
+  await check(
+    "shows a folder later, and what is made anew in it",
+    async () => {
+      const later = join(folder, "later");
+      const inner = join(later, "ext");
+      mkdirSync(inner, { recursive: true });
+      const mounted = await sandbox.mount(name, {
+        path: later,
+        readOnly: false,
+      });
+      // 拡張のフォルダは、再開のたびに作り直す。
+      rmSync(inner, { recursive: true });
+      mkdirSync(inner);
+      writeFileSync(join(inner, "a"), "new");
+      return [mounted, await outputOf(`cat ${inner}/a`)];
+    },
+    [{ ok: true }, "new"],
+  );
+
+  const checking = runCommand("sleep 600");
   await Bun.sleep(2000);
   await check("stops", () => sandbox.stop(name), { ok: true });
   const stopped = await checking;
+  // リポジトリのコマンドの失敗と取り違えると、エージェントに直させてしまう。
   await check(
-    "fails a command that was running when it stopped",
-    async () => typeof stopped !== "string" && stopped.exitCode !== 0,
-    true,
+    "blames the sandbox for a command that was running when it stopped",
+    async () => [stopped.ok, stopped.sandboxFailed],
+    [false, true],
+  );
+  // 途中で切れたコマンドの後始末が、止めた VM を起こし直すので、もう1度止める。
+  await check("stops again", () => sandbox.stop(name), { ok: true });
+  const lost = await runCommandAt({ name: `${name}-none`, cwd: work }, "true");
+  await check(
+    "blames the sandbox for a command in one that is missing",
+    async () => [lost.ok, lost.sandboxFailed],
+    [false, true],
   );
   await check(
     "lists it as stopped",
@@ -329,6 +357,11 @@ async function checkAll(): Promise<void> {
     false,
   );
   await check("starts again", () => sandbox.start(name), { ok: true });
+  await check(
+    "still shows the folder that was shown later",
+    () => outputOf(`cat ${join(folder, "later", "ext", "a")}`),
+    "new",
+  );
   await check(
     "keeps the containers, but does not start them",
     () => outputOf("docker ps -a --format '{{.Names}} {{.State}}'"),

@@ -71,6 +71,13 @@ export interface RunSandbox {
   stop(name: string): Promise<SandboxOutcome>;
   /** VM を、中のファイルとコンテナごと消す。なければ、何もしない。見せたフォルダは消さない。 */
   remove(name: string): Promise<SandboxOutcome>;
+  /**
+   * 動いている VM に、フォルダを1つ足して見せる。VM の中でも、同じ絶対パスで見える。既に見せていれば、何も変わらない。
+   *
+   * 止めて起こしても残る。フォルダは、VM を消すまで残すこと。なくなると、VM を起こせない。
+   * フォルダ自身を作り直すと、VM からは古いものを指したままで読めないので、作り直さないフォルダを渡す。
+   */
+  mount(name: string, mount: SandboxMount): Promise<SandboxOutcome>;
   /** 今ある VM の一覧。ファクトリーが作っていないものも含む。読めなければ undefined。 */
   list(): Promise<readonly SandboxInfo[] | undefined>;
 }

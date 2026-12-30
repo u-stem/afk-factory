@@ -84,10 +84,11 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
   budget_exceeded: "the report call used up the budget",
   time_exceeded: "the report call used up the time limit",
   agent_error: "the report call failed",
+  sandbox_failed: "the sandbox failed during the report call",
 };
 
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
-// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを結論に入れて終える。
+// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りか VM の失敗で終わったときは、平文があれば、それを結論に入れて終える。
 // 調べた作業を、報告の起動の失敗で捨てないため。
 // 平文は、形に沿った結果で答えさせたときは、報告の起動の最後の文、調査の最後の文の順に使う。
 // 文で答えさせたときは、調査の最後の文、報告の起動の最後の文の順に使う。

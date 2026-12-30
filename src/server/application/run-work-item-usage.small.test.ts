@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type {
   Run,
   RunChanges,
@@ -40,6 +41,8 @@ function setup(
     timeLimitMinutes?: number;
     /** 時計を読むたびに進む長さ(ミリ秒)。省くと、進まない。 */
     clockStepMs?: number;
+    /** コマンドの結果。省くと、出力のない成功。 */
+    result?: Awaited<ReturnType<CommandRunner["run"]>>;
   } = {},
 ) {
   let nowMs = NOW.getTime();
@@ -71,7 +74,7 @@ function setup(
         run: async (_cwd, command, timeoutMs, _signal, { place, env }) => {
           commandRuns.push({ command, timeoutMs, env });
           places.push(place);
-          return { ok: true, output: "" };
+          return options.result ?? { ok: true, output: "" };
         },
       },
       clock: {
@@ -119,6 +122,24 @@ describe("createRunUsage of a command", () => {
     await usage.runCommand("bun test");
 
     expect(places).toEqual([PLACE]);
+  });
+
+  // コマンドの失敗として返すと、エージェントに、直しようのないものを直させるため。
+  test("ends the run when the sandbox fails, and counts the time", async () => {
+    const { usage, updates } = setup({
+      clockStepMs: 500,
+      result: { ok: false, output: "no daemon", sandboxFailed: true },
+    });
+
+    const error: unknown = await usage
+      .runCommand("bun test")
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toMatchObject({
+      kind: "sandbox_failed",
+      message: "no daemon",
+    });
+    expect(updates).toMatchObject([{ activeMs: 500 }]);
   });
 
   test("gives a command the time left of the run", async () => {

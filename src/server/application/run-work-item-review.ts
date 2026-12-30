@@ -102,6 +102,10 @@ const HEAD_READ_WAIT_MS = 2000;
 const SETUP_FAILED_REASON =
   "setup のコマンドが通らなかったので、コードを動かしませんでした";
 
+// VM を使えなくなったときに、報告に書く文。画面に出る。動かし始めた後にも使う。
+const SANDBOX_FAILED_REASON =
+  "VM を使えなくなったので、コードを動かすのをやめました";
+
 /**
  * レビューの実行を準備する。
  *
@@ -499,6 +503,7 @@ export function reviewTargetOf(
  * 判断と報告は、直前の起動のキャッシュを読めるときは、直前の起動と同じ道具で、呼び出しを断り、文の中の JSON で答えさせる。読めないときは、道具を渡さずに答えさせる(`askInForm`)。
  * 動かしてよいかの判断(`triagePrompt`)は、道具を使わせずに答えさせる。判断は、エージェントの判断であり、境界ではない。
  * 判断が「動かさない」か、読めないか、`setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
+ * VM を使えなくなったときも、動かし始めた後でも、そこでやめて報告まで進む。
  * 方式が `read_only` なら、動かさず、`setup` も流さない。
  * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
  *
@@ -687,13 +692,40 @@ function previousHeadOfFix(context: RunContext): string | null {
 // 設定の検証のコマンドも渡す。設定は、既定のブランチの先頭から読んだもので、PR を書いた人は変えられない。
 // 動かす起動には、最後のメッセージにレビューの報告を書かせる(`reviewExecuteReportLines`)。報告のためだけに、起動を起こさないため。
 // 動かした起動の最後の文(`text`)も返す。動かさなかったときは、null にする。
+// 途中で VM を使えなくなったら、そこでやめる。読み終えた結果を、報告に残すためである。
 async function execute(
   context: RunContext,
   resumed: boolean,
-): Promise<{
+): Promise<ExecutedReview> {
+  const progress = { begun: resumed };
+  try {
+    return await runReviewedCode(context, resumed, progress);
+  } catch (error) {
+    if (!(error instanceof RunFailure) || error.kind !== "sandbox_failed") {
+      throw error;
+    }
+    return {
+      execution: declineToExecute(
+        context,
+        SANDBOX_FAILED_REASON,
+        progress.begun,
+      ),
+      text: null,
+    };
+  }
+}
+
+type ExecutedReview = {
   readonly execution: ReviewExecution;
   readonly text: string | null;
-}> {
+};
+
+// `execute` の中身。エージェントに動かさせ始めたら、`progress` に印を付ける。
+async function runReviewedCode(
+  context: RunContext,
+  resumed: boolean,
+  progress: { begun: boolean },
+): Promise<ExecutedReview> {
   const decline = (reason: string, executed?: boolean) => ({
     execution: declineToExecute(context, reason, executed),
     text: null,
@@ -711,6 +743,7 @@ async function execute(
       executed: true,
       stopReason: null,
     });
+    progress.begun = true;
   }
   const ran = await context.session.work(
     resumed && context.usage.sessionId() !== null
@@ -742,6 +775,7 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
   budget_exceeded: "the report call used up the budget",
   time_exceeded: "the report call used up the time limit",
   agent_error: "the report call failed",
+  sandbox_failed: "the sandbox failed during the report call",
 };
 
 // 前のレビューの結果を、最初の頼みでエージェントに見せた再レビューの、見せた前のレビューと件数。ほかのレビューは null。
@@ -777,7 +811,7 @@ async function ranCommandOf(
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
 // コードを動かし終えた起動の最後の文(`executedText`)が、決まった形の報告なら、報告の起動を起こさずに、それを使う。
 // 読めなければ、そのことをログに残し、報告の起動で書かせる。報告の起動の印(`reporting`)も、作業ログに残る。
-// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを概要に入れて終える。
+// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りか VM の失敗で終わったときは、平文があれば、それを概要に入れて終える。
 // 読んだ作業を、報告の起動の失敗で捨てないため。平文を使う順は、調査の報告(`run-work-item-investigation.ts`)と同じ決まりである。
 // 終えたことの印(`note`)は、エージェントの文を含まない決まった文にする。
 async function writeReport(

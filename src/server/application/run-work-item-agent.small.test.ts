@@ -47,7 +47,7 @@ type Reply = {
   readonly totalCostUsd: number;
   readonly durationMs: number;
   /** 完了せず、この終わり方で止まる。費用は知らせない。 */
-  readonly stop?: "budget_exceeded" | "timed_out";
+  readonly stop?: "budget_exceeded" | "timed_out" | "sandbox_failed";
   /** 読むだけの起動が、結果に持たせる、読んだ場所の確かめ。 */
   readonly audit?: ReadAudit;
   /** `system/init` が知らせる claude の版。省くと、知らせない。 */
@@ -906,6 +906,14 @@ describe("answerKeepingCache of createAgentSessions", () => {
     );
 
     expect(error).toMatchObject({ kind: "budget_exceeded" });
+  });
+
+  test("tells a sandbox that failed from an agent that failed", async () => {
+    const world = scenario([{ ...MAIN, stop: "sandbox_failed" }]);
+
+    const error = await caught(world.open().session.work("implement", "build"));
+
+    expect(error).toMatchObject({ kind: "sandbox_failed" });
   });
 });
 
