@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
 
 const BUN = { path: "/mac/bun", version: "1.5.0" };
@@ -41,7 +42,7 @@ templates="${folder}/templates"
 if [ "$did" = exec ]; then echo "exec $3 $8 $9 \${10}"; else echo "$*"; fi >> "${folder}/calls"
 ${script}
 case "$did" in
-  ls) echo "[]" ;;
+  ls) cat "${folder}/boxes" 2>/dev/null || echo "[]" ;;
   "template ls") echo "[$(cat "$templates"/* 2>/dev/null | paste -sd , -)]" ;;
   "template save") echo "{\\"id\\":\\"new\\",\\"repository\\":\\"docker.io/library/\${4%%:*}\\",\\"tag\\":\\"\${4##*:}\\"}" > "$templates/new" ;;
   "template rm") rm "$templates/$4" ;;
@@ -54,6 +55,7 @@ esac
     env: { PATH: "/usr/bin:/bin" },
     claudeVersion: async () => "2.1.358",
     bun: BUN,
+    repository: "afk-factory",
     ...options,
   });
 }
@@ -110,7 +112,7 @@ describe("prepare of createSbxTemplates", () => {
 
     expect([await nameOf(templates), calls()]).toEqual([
       name,
-      ["template ls --json"],
+      ["template ls --json", "ls --json"],
     ]);
   });
 
@@ -131,6 +133,56 @@ describe("prepare of createSbxTemplates", () => {
     await templatesWith().prepare();
 
     expect(templateIds().toSorted()).toEqual(["new", "other"]);
+  });
+
+  // 作る途中でサーバーが強制終了すると、残るため。新しいものは、別のサーバーが作っている最中かもしれない。
+  test("removes a VM that an earlier build left behind", async () => {
+    const box = (name: string, minutesAgo: number) => ({
+      name,
+      status: "running",
+      cpus: 2,
+      memory_mib: 2048,
+      created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    });
+    writeFileSync(
+      join(folder, "boxes"),
+      JSON.stringify([
+        box("afk-template-old", 61),
+        box("afk-template-new", 30),
+        box("afk-run-1", 61),
+      ]),
+    );
+
+    await templatesWith().prepare();
+
+    expect(calls().filter((call) => /^rm .*-(old|new|1)$/.test(call))).toEqual([
+      "rm --force afk-template-old",
+    ]);
+  });
+
+  test("goes on when it cannot tell what was left behind", async () => {
+    const templates = templatesWith();
+    const name = await nameOf(templates);
+    writeFileSync(join(folder, "boxes"), "not a list");
+
+    expect(await nameOf(templates)).toBe(name);
+  });
+
+  test("leaves no VM behind when the server stops its commands", async () => {
+    const registry = createProcessRegistry();
+    const templates = templatesWith(
+      `if [ "$did" = exec ]; then touch "${folder}/started"; exec sleep 60; fi
+if [ "$did" = rm ]; then sleep 0.2; touch "${folder}/removed"; fi`,
+      { registry },
+    );
+    const preparing = templates.prepare();
+    while (!existsSync(join(folder, "started"))) await Bun.sleep(5);
+
+    registry.stopAll();
+
+    expect([(await preparing).ok, existsSync(join(folder, "removed"))]).toEqual(
+      [false, true],
+    );
   });
 
   test("builds only once when it is asked twice", async () => {
@@ -229,17 +281,26 @@ describe("removeAll of createSbxTemplates", () => {
     expect([outcome, templateIds()]).toEqual([{ ok: true }, ["other"]]);
   });
 
-  test("tells that a template could not be removed", async () => {
+  test("tells that a template could not be removed, and removes the others", async () => {
     place("one", "afk-factory");
+    place("two", "afk-factory");
     const templates = templatesWith(
-      `if [ "$did" = "template rm" ]; then echo busy; exit 1; fi`,
+      `if [ "$did $4" = "template rm one" ]; then echo busy; exit 1; fi`,
     );
 
-    expect(await templates.removeAll()).toEqual({
-      ok: false,
-      reason: "refused",
-      output: "busy\n",
-    });
+    expect([await templates.removeAll(), templateIds()]).toEqual([
+      { ok: false, reason: "refused", output: "busy\n" },
+      ["one"],
+    ]);
+  });
+
+  test("removes the template that is being built", async () => {
+    const templates = templatesWith();
+    const preparing = templates.prepare();
+
+    await templates.removeAll();
+
+    expect([(await preparing).ok, templateIds()]).toEqual([true, []]);
   });
 
   test("tells that the templates could not be listed", async () => {

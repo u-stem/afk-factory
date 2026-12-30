@@ -52,6 +52,11 @@ sudo mkdir -p "$(dirname "$bun_path")"
 sudo cp "$(mise which bun)" "$bun_path"
 [ "$(claude --version | cut -d" " -f1)" = "$claude_version" ] || claude install "$claude_version"`;
 
+// ひな形を作る間だけ使う VM の名前の始まり。
+const BUILDER_PREFIX = "afk-template-";
+// 作る途中でサーバーが強制終了すると、その VM が残る。これより古ければ、だれも作っていない。上の待つ時間の上限をすべて足しても、30分に届かないためである。
+const LEFT_BEHIND_MS = 60 * 60 * 1000;
+
 const refused = (output: string): SbxFailure => ({
   ok: false,
   reason: "refused",
@@ -67,19 +72,20 @@ const refused = (output: string): SbxFailure => ({
  * @param options `sbx` を呼ぶのに要るもの。
  *   `claudeVersion` は、この Mac の claude の版を読む関数。読めなければ null。同じ版を、VM にも入れる。
  *   `bun` は、この Mac のサーバーが動いている Bun の絶対パスと版。
- *   `repository` は、ひな形の名前の前半。省くと `afk-factory`。同じ名前のほかの版は、古いものとして消す。
+ *   `repository` は、ひな形の名前の前半。同じ名前のほかの版は、古いものとして消す。
+ *   同じ Mac で動くほかのサーバー(開発用など)とは、分けて渡すこと。同じにすると、互いのひな形を消し合う。
  * @returns ひな形の ports。
  */
 export function createSbxTemplates(
   options: SbxOptions & {
     readonly claudeVersion: () => Promise<string | null>;
     readonly bun: { readonly path: string; readonly version: string };
-    readonly repository?: string;
+    readonly repository: string;
   },
 ): SandboxTemplates {
   const call = createSbxCall(options);
   const sandbox = createSbxSandbox(options);
-  const { bun, repository = "afk-factory" } = options;
+  const { bun, repository } = options;
 
   // ファクトリーが作ったひな形だけの一覧。
   async function listOwn(): Promise<
@@ -100,14 +106,16 @@ export function createSbxTemplates(
   }
 
   // ID で消す。名前で消すと、VM を作ったときに `sbx` が同じ中身に付けた、別の名前が残る。
+  // 消せないものがあっても、残りを消す。返すのは、最初の失敗である。
   async function discard(
     templates: readonly SbxTemplate[],
   ): Promise<SandboxOutcome> {
+    let outcome: SandboxOutcome = { ok: true };
     for (const { id } of templates) {
       const answer = await call(["template", "rm", "--force", id]);
-      if (!answer.ok) return answer;
+      if (!answer.ok && outcome.ok) outcome = answer;
     }
-    return { ok: true };
+    return outcome;
   }
 
   // 道具を入れた VM を1台作り、保存して、消す。
@@ -115,7 +123,7 @@ export function createSbxTemplates(
     template: string,
     claudeVersion: string,
   ): Promise<SandboxOutcome> {
-    const name = `afk-template-${crypto.randomUUID().slice(0, 8)}`;
+    const name = `${BUILDER_PREFIX}${crypto.randomUUID().slice(0, 8)}`;
     // VM には、見せるフォルダが1つ要る。
     const folder = mkdtempSync(join(tmpdir(), "afk-template-"));
     try {
@@ -152,6 +160,15 @@ export function createSbxTemplates(
     }
   }
 
+  // 消せなくても、ディスクを使うだけなので、次に用意するときにまた消す。
+  async function removeLeftBehind(): Promise<void> {
+    const before = Date.now() - LEFT_BEHIND_MS;
+    for (const one of (await sandbox.list()) ?? []) {
+      if (!one.name.startsWith(BUILDER_PREFIX)) continue;
+      if (one.createdAt.getTime() < before) await sandbox.remove(one.name);
+    }
+  }
+
   async function prepareOnce(): ReturnType<SandboxTemplates["prepare"]> {
     const claudeVersion = await options.claudeVersion();
     if (claudeVersion === null) {
@@ -164,6 +181,7 @@ export function createSbxTemplates(
     const template = `${repository}:${tag}`;
     const listed = await listOwn();
     if (!listed.ok) return listed;
+    await removeLeftBehind();
     if (!listed.own.some((one) => one.tag === tag)) {
       const built = await build(template, claudeVersion);
       if (!built.ok) return built;
@@ -182,6 +200,8 @@ export function createSbxTemplates(
       return preparing;
     },
     async removeAll() {
+      // 作っている途中のものも消すために、作り終わるのを待つ。
+      await Promise.allSettled([preparing]);
       const listed = await listOwn();
       return listed.ok ? discard(listed.own) : listed;
     },

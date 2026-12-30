@@ -134,9 +134,21 @@ const statusOf = (url: string) =>
   outputOf(`curl -s -o /dev/null -m 15 -w '%{http_code}' ${url}`);
 const listed = async () =>
   (await sandbox.list())?.find((one) => one.name === name);
-// どちらかの VM が残っているか。一覧を読めなければ undefined。ないことと取り違えないためである。
-const areListed = async () =>
-  (await cleaner.list())?.some((one) => [name, toolsName].includes(one.name));
+// ひな形を作る間だけ使う VM。名前は作る側が決めるので、始める前からあったものと比べて見分ける。
+const builders = async () =>
+  (await cleaner.list())
+    ?.map((one) => one.name)
+    .filter((one) => one.startsWith("afk-template-"));
+const buildersBefore = (await builders()) ?? [];
+// この確かめが作った VM が残っているか。一覧を読めなければ undefined。ないことと取り違えないためである。
+const areListed = async () => {
+  const listed = (await cleaner.list())?.map((one) => one.name);
+  const left = await builders();
+  return listed === undefined || left === undefined
+    ? undefined
+    : [name, toolsName].some((one) => listed.includes(one)) ||
+        left.some((one) => !buildersBefore.includes(one));
+};
 
 const failures: string[] = [];
 // シグナルを受けたか。受けた後は、確かめの続きを流さない。
@@ -390,7 +402,7 @@ function cleanUp(): Promise<void> {
     console.log(
       gone
         ? "PASS removes them"
-        : `FAIL removes them. Remove them by hand: sbx rm --force ${name} ${toolsName}`,
+        : `FAIL removes them. Remove them by hand: sbx ls, and sbx rm --force for ${name}* and afk-template-*`,
     );
     if (!gone) failures.push("removes them");
     const removed = await templateCleaner.removeAll();
