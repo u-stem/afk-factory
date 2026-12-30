@@ -812,6 +812,9 @@ const API_LOGIN_TIMEOUT_MS = 5_000;
 // 画面は、待つ間も前に測れた値を出すので、長めにとる。超えたら諦める。
 const WORKSPACE_USAGE_TIMEOUT_MS = 2 * 60_000;
 
+// 画面に出すために、VM の一覧を読むのを待つ上限。画面が待つので、実行のときより短くする。
+const SANDBOX_LIST_TIMEOUT_MS = 10_000;
+
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
 function openOrExit(path: string): AppDatabase {
@@ -1457,6 +1460,11 @@ const sandboxes = sandboxEntry && {
 const sandboxReads = sandboxEntry &&
   sandboxes && {
     ...sandboxes,
+    sandbox: createSbxSandbox({
+      ...sandboxEntry,
+      registry,
+      timeoutMs: SANDBOX_LIST_TIMEOUT_MS,
+    }),
     usage: createSbxUsageReader({ ...sandboxEntry, registry }),
   };
 // 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined で、Docker を使うリポジトリの実行は失敗する。

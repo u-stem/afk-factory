@@ -68,12 +68,12 @@ export function createGetDockerOverview(deps: {
 }): GetDockerOverview {
   const { docker } = deps;
 
-  // `listed` は、読み始めている VM の一覧。VM ごとに読み直さず、分け合う。読んでも無駄なら null で、様子は「読めない」になる。
+  // `listed` は、読み始めている VM の一覧。VM ごとに読み直さず、分け合う。
   async function sandboxOf(
     reads: RunSandboxReads,
     ownerId: string,
     disk: SandboxDisk | undefined,
-    listed: ReturnType<RunSandboxReads["sandbox"]["list"]> | null,
+    listed: ReturnType<RunSandboxReads["sandbox"]["list"]>,
   ): Promise<readonly SandboxOfWorkItem[]> {
     const run = deps.runs.findById(ownerId);
     const item = run && deps.workItems.findById(run.workItemId);
@@ -87,10 +87,7 @@ export function createGetDockerOverview(deps: {
         workTreeOwnerId(latest) === ownerId
       );
     };
-    const status =
-      listed === null
-        ? "unreadable"
-        : await readRunSandboxStatus(reads, ownerId, working, listed);
+    const status = await readRunSandboxStatus(reads, ownerId, working, listed);
     if (status === null) return [];
     const sandbox = status === "unreadable" ? null : status;
     const { id, number, title } = item;
@@ -110,16 +107,14 @@ export function createGetDockerOverview(deps: {
         diskBytes: null,
       };
     }
+    const ownerIds = docker.records.list();
+    // 準備の答えを待たずに、同時に読む。足りない準備があっても、VM の様子は読めることがある。
+    const listed =
+      ownerIds.length === 0 ? Promise.resolve([]) : docker.sandbox.list();
     const [problem, disk] = await Promise.all([
       docker.readiness.read(),
       docker.tool.disk(),
     ]);
-    const ownerIds = docker.records.list();
-    // 準備の確かめも一覧を読む。それが答えなかったすぐ後に読み直すと、画面を1分以上待たせる。
-    const listed =
-      problem === "docker_not_ready" || ownerIds.length === 0
-        ? null
-        : docker.sandbox.list();
     const sandboxes = await Promise.all(
       ownerIds.map((id) => sandboxOf(docker, id, disk, listed)),
     );

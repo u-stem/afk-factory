@@ -9,7 +9,7 @@ import { entityId } from "@/server/presentation/entity-id";
 // 「もう一度レビューする」は、gh で PR の姿を読んだ後に、承認と自動マージを読む。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でテンプレートを push し、gh で引いてから結ぶ。
 // データのフォルダの大きさは、測り終えてから答える。ファイルが多いと、10秒を超える(上限は `WORKSPACE_USAGE_TIMEOUT_MS`)。
-// Docker の様子は、`sbx` を何度か待つ。答えない `sbx` では、1つごとの時間切れの合計が10秒を超える。
+// Docker の様子と、タスクの VM の様子は、`sbx` を何度か待つ。答えない `sbx` では、1つごとの時間切れの合計が10秒を超える。
 // 登録の前の確かめと、アシスタントへの質問も、エージェントを1回起こして長引く(`READINESS_LIMITS`、`ASSISTANT_LIMITS`)。ただし、ここには載せない。
 // 検査を通っていない要求と、本文を読み終えていない要求まで外さないよう、API が、検査と本文の検証の後に外す(`createApi`)。
 const LONG_REQUESTS: readonly {
@@ -22,6 +22,11 @@ const LONG_REQUESTS: readonly {
   { methods: ["GET", "HEAD"], pathname: /^\/api\/github\/repositories$/ },
   { methods: ["GET", "HEAD"], pathname: /^\/api\/data-location\/usage$/ },
   { methods: ["GET", "HEAD"], pathname: /^\/api\/docker$/ },
+  {
+    methods: ["GET", "HEAD"],
+    pathname: /^\/api\/work-items\/([^/]+)\/sandbox$/,
+    idAt: true,
+  },
   {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/repositories\/[^/]+\/repository-check$/,
