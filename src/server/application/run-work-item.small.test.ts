@@ -11115,6 +11115,42 @@ describe("a run of a repository that needs the confinement", () => {
     ]).toEqual(["sandbox_failed", "not effective", ["confine run-1"]]);
   });
 
+  // claude は、このコマンドを囲いの外で動かす。最初の起動の前に止め、終えた作業を捨てさせない。
+  describe("with an MCP server that has a command for its headers", () => {
+    const repositoryStage: StageExtensions = {
+      ...REPOSITORY_STAGE,
+      mcpServers: { wiki: { url: "https://a.test", headersHelper: "x" } },
+    };
+
+    test("starts no agent", async () => {
+      const world = setUp({
+        config: CONFIG_CONFINED,
+        confined: CONFINED,
+        repositoryStage,
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.events,
+      ]).toEqual([
+        "extension_mismatch",
+        "the headersHelper of the MCP server wiki would run outside the confinement",
+        ["confine run-1", "confined: bun install"],
+      ]);
+    });
+
+    test("goes on when the repository does not ask for the confinement", async () => {
+      const world = setUp({ repositoryStage });
+
+      await world.start();
+
+      expect(world.events).toContain("mac: agent");
+    });
+  });
+
   test("uses only the sandbox when the repository also needs Docker", async () => {
     const world = setUp({
       config: { ...CONFIG, requires: ["confinement", "docker"] },

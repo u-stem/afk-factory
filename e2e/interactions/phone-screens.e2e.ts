@@ -104,6 +104,10 @@ test("a phone is not offered what only the Mac may change", async ({
         }),
       ).toHaveCount(0);
       await phone.keyboard.press("Escape");
+      // 閉じた一覧は、履歴に足した項目を、1つ戻って片づける。戻り終わる前に画面を開くと、その読み込みが取り消される。
+      await expect
+        .poll(() => phone.evaluate(() => history.state?.surfaceDepth ?? 0))
+        .toBe(0);
     });
 
     await test.step("the settings keep only what belongs to this phone", async () => {
