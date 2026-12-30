@@ -1,4 +1,7 @@
-import { hiddenCharactersLines } from "@/server/application/hidden-characters-prompt";
+import {
+  hiddenCharactersLines,
+  hiddenCharactersReviewLines,
+} from "@/server/application/hidden-characters-prompt";
 import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
 import {
   nameUsesPart,
@@ -161,6 +164,7 @@ export function preReviewPrompt(
     input.survivors?.mutants.length === 0 ? undefined : input.survivors;
   const nameUses = input.nameUses ?? null;
   const combined = input.combined ?? null;
+  const hiddenCharacters = hiddenCharactersOf(input);
   const fenced = fenceUntrusted(
     [
       ...workItemRequestParts(input.item, criteria, constraints),
@@ -186,7 +190,8 @@ export function preReviewPrompt(
     PRE_REVIEW_OPENING,
     "- 読むだけです。結果は、ファクトリーが記録します。",
     `- 変更は、パッチのファイル(${input.patchPath})にあります。大きいときは、Read の offset と limit で分けて読んでください。`,
-    ...hiddenCharactersLines(hiddenCharactersOf(input)),
+    ...hiddenCharactersLines(hiddenCharacters),
+    ...hiddenCharactersReviewLines(hiddenCharacters),
     `- 作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダを Read、Grep、Glob で読んでください。`,
     `- タスクのタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。${reader.onItem}`,
     ...reader.scope,

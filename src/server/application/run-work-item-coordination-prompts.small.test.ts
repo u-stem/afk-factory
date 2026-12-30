@@ -86,6 +86,13 @@ describe("coordinationPrompt", () => {
     expect(promptOf()).not.toContain("見えない文字");
   });
 
+  // まとめ役は、新しい指摘を足せない。
+  test("does not ask to treat the hidden characters as a flaw", () => {
+    expect(promptOf({ hiddenCharacters: 2 })).not.toContain(
+      "欠陥として扱ってください",
+    );
+  });
+
   test("numbers the findings from 1, one line each", () => {
     const lines = promptOf()
       .split("\n")
