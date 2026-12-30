@@ -39,7 +39,9 @@ const REASONS = {
   run_sandbox:
     "What runs in the VM of a run and how much memory it takes tells the user how the Mac is used. An agent decides nothing with it, and the names of the containers are texts of the repository.",
   docker_overview:
-    "Only the settings page reads it, to show whether the Mac is ready to run the work that needs Docker, and which VMs take its memory and its disk. An agent decides nothing with it. At the terminal, afktory show prints the VM of one item, and sbx prints the rest.",
+    "The settings page reads it, to show whether the Mac is ready to run the work that needs Docker, and which VMs take its memory and its disk. An agent decides nothing with it.",
+  docker_state_cli:
+    "Only afktory setup reads it, to learn how far the preparation of Docker has come before it offers the next step in the terminal. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it. For the VMs, afktory show prints the one of an item, and sbx prints the rest.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -331,8 +333,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
-  // 設定の「Docker」のページ。
-  "GET /docker": screenOnly("docker_overview"),
+  // 設定の「Docker」のページ。`afktory setup` も読むが、サービスのポートへ直に呼ぶ(`AfkApi` は通らない)。
+  "GET /docker": { cli: "docker_state_cli", mcp: "docker_overview" },
   // アシスタント。答えは、1行に1つの JSON の流れで返す。
   "POST /assistant/questions": screenOnly("screen_chat"),
   // サインイン。はじめの2つは、アクセスキーの確かめの外にある。

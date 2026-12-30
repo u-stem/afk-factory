@@ -160,6 +160,24 @@ export const TUNNEL_KINDS = [
 /** `TUNNEL_KINDS` のどれか。 */
 export type TunnelKind = (typeof TUNNEL_KINDS)[number];
 
+/**
+ * サーバーが答える、VM を使う準備の不足。意味は、サーバーの `DockerProblem` にある。
+ *
+ * サーバーが増やしたことは、`docker-probe.small.test.ts` の型が見つける。
+ */
+export const DOCKER_PROBLEMS = [
+  "docker_not_ready",
+  "docker_login_missing",
+] as const;
+
+/** VM を使う準備の答え。 */
+export type DockerAnswer = {
+  /** VM を動かす道具(`sbx`)が入っているか。 */
+  readonly installed: boolean;
+  /** 足りない準備。足りていれば null。 */
+  readonly problem: (typeof DOCKER_PROBLEMS)[number] | null;
+};
+
 /** デバイスをつなぐ様子の答え。 */
 export type PhonesAnswer = {
   readonly kind: TunnelKind;
@@ -215,6 +233,12 @@ export type ServiceHost = {
   readonly releaseServer: (port: number) => Promise<void>;
   /** そのポートのサーバーに、デバイスをつなぐ様子を問い合わせる。答えないか、読めなければ undefined。 */
   readonly readPhones: (port: number) => Promise<PhonesAnswer | undefined>;
+  /**
+   * ポートのサーバーに、VM を使う準備の様子を聞く。
+   *
+   * @returns 様子。答えないか、読めなければ undefined。投げない。
+   */
+  readonly readDocker: (port: number) => Promise<DockerAnswer | undefined>;
   /** その DB の鍵を、サーバーが持っているか。鍵は取らず、何も書かない。 */
   readonly databaseLock: (databasePath: string) => Promise<DataLockState>;
   /**
@@ -242,7 +266,7 @@ export type ServiceHost = {
     },
   ) => Promise<ToolResult | undefined>;
   /**
-   * 道具を、呼んだシェルの環境で、この端末につないだまま動かして、終わりを待つ。
+   * 道具を、呼んだシェルの環境で、この端末につないだまま動かして、終わりを待つ。作業のフォルダは、一時フォルダである。
    *
    * @returns 終了コード。起動できなければ undefined。
    */

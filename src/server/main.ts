@@ -2948,7 +2948,7 @@ const apiUseCases: ApiUseCases = {
     }),
     store: workspaceUsageFile,
   }),
-  // 設定の「Docker」のページだけが読む。MCP の入口には渡さない。
+  // 設定の「Docker」のページと、`afktory setup` が読む。MCP の入口には渡さない。
   getDockerOverview: createGetDockerOverview({
     workItems: repository,
     runs: runRepository,

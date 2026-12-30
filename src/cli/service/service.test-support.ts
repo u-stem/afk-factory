@@ -4,6 +4,7 @@ import { createStyle } from "@/cli/lib/style";
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
+  DockerAnswer,
   HoldResult,
   PhonesAnswer,
   ServerAnswer,
@@ -569,6 +570,12 @@ export const NO_TAILSCALE: PhonesAnswer = {
   registered: 0,
 };
 
+/** `sbx` が入っていない Mac の、VM を使う準備の様子。 */
+export const NO_SBX: DockerAnswer = {
+  installed: false,
+  problem: "docker_not_ready",
+};
+
 /** 偽の道具の、ログインの答え。`unverified` は、`gh` が GitHub に問い合わせられなかった答え。 */
 export type FakeLogin =
   "logged-in" | "logged-out" | "unverified" | "garbled" | "unavailable";
@@ -677,6 +684,7 @@ type ToolCall = {
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   readonly cwd?: string;
+  readonly killGroup?: boolean;
 };
 
 /**
@@ -723,6 +731,10 @@ export function fakeHost(
     readonly phones?: (
       attached: readonly (readonly string[])[],
     ) => PhonesAnswer | undefined;
+    /** VM を使う準備の様子の答え。既定は、`sbx` が入っていない様子で、答え方は `phones` と同じである。 */
+    readonly docker?: (
+      attached: readonly (readonly string[])[],
+    ) => DockerAnswer | undefined;
     /** 端末につないで動かす道具の終了コード。既定は 0。undefined は、起動できない道具である。 */
     readonly attachedCode?: (command: readonly string[]) => number | undefined;
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
@@ -817,6 +829,13 @@ export function fakeHost(
   const holds: number[] = [];
   const locks: string[] = [];
   const attached: (readonly string[])[] = [];
+  // サーバーが答えていれば、その答えを返す。
+  const answered = <T>(answer: T): T | undefined => {
+    const { kind } = launchd.state.started
+      ? (options.afterStart ?? FACTORY_IDLE)
+      : (options.server ?? { kind: "none" });
+    return kind === "factory" ? answer : undefined;
+  };
   const sleeps: number[] = [];
   let clock = 0;
   const serverPort = options.serverPort ?? 23500;
@@ -870,13 +889,14 @@ export function fakeHost(
       locks.push(databasePath);
       return options.databaseLock ?? { kind: "free" };
     },
-    readPhones: async () => {
-      if (options.phones !== undefined) return options.phones(attached);
-      const { kind } = launchd.state.started
-        ? (options.afterStart ?? FACTORY_IDLE)
-        : (options.server ?? { kind: "none" });
-      return kind === "factory" ? NO_TAILSCALE : undefined;
-    },
+    readDocker: async () =>
+      options.docker === undefined
+        ? answered(NO_SBX)
+        : options.docker(attached),
+    readPhones: async () =>
+      options.phones === undefined
+        ? answered(NO_TAILSCALE)
+        : options.phones(attached),
     runAttached: async (command) => {
       attached.push(command);
       return options.attachedCode === undefined

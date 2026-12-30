@@ -283,6 +283,13 @@ describe("createServiceHost", () => {
     expect(await host.readPhones(23500)).toBeUndefined();
   });
 
+  test("asks the server on the port about Docker", async () => {
+    const { host } = await setup();
+
+    // 偽のサーバーの答えは、上と同じく、Docker の様子ではない。
+    expect(await host.readDocker(23500)).toBeUndefined();
+  });
+
   test("runs a command on the terminal with the environment of the shell", async () => {
     const { host } = await setup();
 
