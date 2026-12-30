@@ -160,7 +160,12 @@ function setUp(options: Options = {}) {
   }[] = [];
   const prompts: string[] = [];
   const readable: (readonly string[] | undefined)[] = [];
-  const patches: { path: string; sha: string; file: string }[] = [];
+  const patches: {
+    repository: string;
+    from: string;
+    to: string;
+    file: string;
+  }[] = [];
   const logged: string[] = [];
   const parsed: unknown[] = [];
   const child =
@@ -356,7 +361,14 @@ function setUp(options: Options = {}) {
       runSessions: sessions,
       git: {
         ...NO_GIT,
-        writeTextDiff: async () => "",
+        writeTextDiff: async (repository, from, to, file) => {
+          // ほかのサブタスクの変更も、同じ関数で書く。
+          if (!file.endsWith("/pre-pr-review.patch")) return "";
+          calls.push("writePatch");
+          patches.push({ repository, from, to, file });
+          if (options.patchThrows !== undefined) throw options.patchThrows;
+          return "\u200b".repeat(options.hiddenCharacters ?? 0);
+        },
         // 使用箇所を集める範囲と、変えた行を読む範囲を見分けるため、起点によって、宣言を変えた差分を返す。
         textDiff: async (_repository, from) =>
           `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -${from === TAKEN_IN ? 1 : "0,0"} +1 @@\n+${from === TAKEN_IN ? "const isReady = 1;\n-const isReady = 0;" : "x"}\n`,
@@ -369,12 +381,6 @@ function setUp(options: Options = {}) {
           throw new Error("index.lock");
         },
         readTreeFile: async () => ({ kind: "text", text: "x\n" }),
-        writeReviewPatch: async (path, sha, file) => {
-          calls.push("writePatch");
-          patches.push({ path, sha, file });
-          if (options.patchThrows !== undefined) throw options.patchThrows;
-          return options.hiddenCharacters ?? 0;
-        },
       },
       reviewReport: {
         jsonSchema: '{"type":"object"}',
@@ -1072,8 +1078,9 @@ describe("reviewBeforePullRequest", () => {
 
       expect(world.patches).toEqual([
         {
-          path: "/data/runs/run-1/worktree",
-          sha: START,
+          repository: "acme/blog",
+          from: START,
+          to: HEAD,
           file: "/data/runs/run-1/pre-pr-review.patch",
         },
       ]);

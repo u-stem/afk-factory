@@ -103,7 +103,7 @@ export type PreparedProblem = {
 /**
  * 問題の作業のフォルダと、パッチを作る。
  *
- * パッチの形は、本番の `src/server/infrastructure/git/git-workspace.ts` の `writeReviewPatch` と揃える。
+ * パッチの形は、本番の `src/server/infrastructure/git/git-workspace.ts` の `writeTextDiff` と揃える。
  * 見えない文字は、印に置き換えない。比べるのは指示の文で、見えない文字の扱いではないため。
  *
  * @param context 用意に使うもの。
@@ -125,8 +125,8 @@ export async function prepareProblem(
   rmSync(join(cwd, BENCH_FOLDER), { recursive: true, force: true });
   await git(context, [
     "diff",
-    "--binary",
     "--no-color",
+    "--no-renames",
     "--no-ext-diff",
     "--no-textconv",
     "--src-prefix=a/",

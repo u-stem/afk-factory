@@ -10,6 +10,7 @@ import type { RunWorkItemDeps } from "@/server/application/run-work-item-context
 import type { Workspace } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import { scanContents } from "@/server/application/scan-contents";
 import { scanTestFiles } from "@/server/application/scan-test-files";
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
@@ -28,6 +29,7 @@ type FactsDeps = {
     GitWorkspace,
     | "branchHead"
     | "treeDiff"
+    | "textDiff"
     | "changedPaths"
     | "readFile"
     | "listSymlinks"
@@ -91,6 +93,12 @@ async function flagsOf(
       ciFilePaths(diff, links),
       await readCommitClosingReferences(deps, run, productId, base, head),
       await scanTestFiles(deps, run.repository, diff),
+      await scanContents(
+        deps,
+        run.repository,
+        { from: base, to: head },
+        { changes: diff, counted: diff },
+      ),
     );
     return flags.map((flag) => {
       const limited = limitedPaths(flag.paths);

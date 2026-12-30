@@ -505,6 +505,8 @@ afktory metrics --since 2026-11-01 --by week
 | `test_deleted`       | テスト削除       |
 | `test_skipped`       | テスト飛ばし     |
 | `test_unread`        | テスト未確認     |
+| `hidden_characters`  | 見えない文字     |
+| `contents_unread`    | 中身未確認       |
 | `tooling_config`     | ツール設定       |
 | `dependencies`       | 依存             |
 | `deploy_config`      | デプロイ設定     |

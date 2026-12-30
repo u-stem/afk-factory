@@ -893,6 +893,22 @@ describe("writeTextDiff", () => {
     expect([returned, readFileSync(file, "utf8")]).toEqual([text, text]);
   });
 
+  // 属性で差分から外したコードを、レビューの読み手に隠させないため。
+  test("shows a file that the attributes of the repository leave out of diffs", async () => {
+    const from = commitToOrigin({ ".gitattributes": "*.ts -diff\n" });
+    const to = commitToOrigin({ "a.ts": "one\n" });
+    await synced();
+
+    const text = await workspace().writeTextDiff(
+      FULL_NAME,
+      from,
+      to,
+      join(folder, "review.patch"),
+    );
+
+    expect(text).toContain("+one\n");
+  });
+
   test("shows the hidden characters as marks only in the file", async () => {
     const from = commitToOrigin({ "a.ts": "one\n" });
     const to = commitToOrigin({ "a.ts": "one\u200b\n" });

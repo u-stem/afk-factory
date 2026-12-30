@@ -447,7 +447,6 @@ function setUp(options: Options = {}) {
         if (options.patchFails === true) throw new Error("disk full");
       },
       treeDiff: async () => [],
-      writeReviewPatch: async () => 0,
       writeTextDiff: async () => "",
       textDiff: async () =>
         "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const isReady = 0;\n+const isReady = 1;\n",

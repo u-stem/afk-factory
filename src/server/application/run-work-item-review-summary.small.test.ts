@@ -52,6 +52,8 @@ type Options = {
   mergeBase?: string | undefined;
   symlinks?: readonly { path: string }[];
   treeDiffFails?: boolean;
+  /** 範囲から、差分の文を作る関数。省くと、空の文を返す。 */
+  textDiff?: (from: string, to: string) => string;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   blobs?: Readonly<Record<string, string>>;
   /** 差分を読んでいる間に、実行を止めるか。 */
@@ -83,6 +85,8 @@ function setUp(options: Options = {}) {
       }
       return options.diff ?? DIFF;
     },
+    textDiff: async (_repository, from, to) =>
+      options.textDiff?.(from, to) ?? "",
     readBlob: async (_repository, oid) => {
       const text = options.blobs?.[oid];
       if (text === undefined) throw new Error("git failed");
@@ -192,6 +196,36 @@ describe("the change summary of a reviewed pull request", () => {
     const summary = await readReviewChangeSummary(world.context, TARGET);
 
     expect(summary?.flags).toEqual([{ kind: "test_skipped", count: 1 }]);
+  });
+
+  test("flags a file that hides a character from the reader of the diff", async () => {
+    const world = setUp({
+      diff: [entry("src/a.ts", { added: 1, deleted: 0 })],
+      // 範囲が違えば、足した行がない差分になる。
+      textDiff: (from, to) =>
+        from === MERGE_BASE && to === HEAD
+          ? "+++ b/src/a.ts\n@@ -0,0 +1 @@\n+a\u200b\n"
+          : "",
+    });
+
+    const summary = await readReviewChangeSummary(world.context, TARGET);
+
+    expect(summary?.flags).toEqual([{ kind: "hidden_characters", count: 1 }]);
+  });
+
+  test("flags a code file that git takes as binary", async () => {
+    const world = setUp({
+      diff: [
+        {
+          ...entry("src/a.ts", { added: null, deleted: null }),
+          newOid: "c".repeat(40),
+        },
+      ],
+    });
+
+    const summary = await readReviewChangeSummary(world.context, TARGET);
+
+    expect(summary?.flags).toEqual([{ kind: "contents_unread", count: 1 }]);
   });
 
   test("flags the files of the CI", async () => {

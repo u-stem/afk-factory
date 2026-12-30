@@ -78,7 +78,7 @@ import {
   type ProseNotice,
   publicText,
   readPushScope,
-  readSkippedTestsAndDependencies,
+  readScansAndDependencies,
   refreshedLines,
   scanForLeaks,
   scanMergeCommitObject,
@@ -1577,11 +1577,11 @@ async function publishRevision(
   const { changes, counted } =
     body.read ?? (await readRangeChanges(context, verified.head));
   // 飛ばす書き方を足したテストのファイルと足した依存は、差分を読んだ直後に読む。push の直前に待つことを増やさないため。
-  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
-    context,
-    verified.head,
-    { counted, changes },
-  );
+  const { skippedTests, contents, dependencies } =
+    await readScansAndDependencies(context, verified.head, {
+      counted,
+      changes,
+    });
   const { added, links } = await readPushScope(context, verified.head, changes);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
@@ -1635,6 +1635,7 @@ async function publishRevision(
       ciPaths: ciFilePaths(changes, links),
       closingReferences,
       skippedTests,
+      contents,
     });
   const decisions = {
     closing: decide(closingReadings.closing),

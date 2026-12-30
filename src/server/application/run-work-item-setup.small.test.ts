@@ -442,7 +442,6 @@ function setUp(options: Options = {}) {
       writePatch: async () => {},
       treeDiff: async () => [],
       textDiff: async () => "",
-      writeReviewPatch: async () => 0,
       writeTextDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),

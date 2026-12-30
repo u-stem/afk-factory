@@ -358,6 +358,8 @@ function setUp(
     readonly treeDiff?: GitWorkspace["treeDiff"];
     /** 変わったテストのファイルの中身の読み出し。省くと、空の文を返す。 */
     readonly readBlob?: GitWorkspace["readBlob"];
+    /** 修正の差分の文の読み出し。省くと、空の文を返す。 */
+    readonly textDiff?: GitWorkspace["textDiff"];
   } = {},
 ) {
   const world: World = {
@@ -407,6 +409,7 @@ function setUp(
       treeDiff: overrides.treeDiff ?? (async () => [fileChange("docs/a.md")]),
       readBlob:
         overrides.readBlob ?? (async () => ({ kind: "text", text: "" })),
+      textDiff: overrides.textDiff ?? (async () => ""),
     },
     clock: { now: () => world.now },
     onMayStart: () => {
@@ -611,6 +614,33 @@ describe("skipping the re-review after a light fix", () => {
       expect(decision(reviewRunId)).toEqual([[expected, fixId]]);
     },
   );
+
+  test("starts the re-review when the fix hides a character in a document", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { run } = setUp({
+      textDiff: async (_repository, from, to) =>
+        from === report().headSha && to === PUSHED
+          ? "+++ b/docs/a.md\n@@ -0,0 +1 @@\n+a\u200b\n"
+          : "",
+    });
+
+    await run();
+
+    expect(decision(reviewRunId)).toEqual([["started", fixId]]);
+  });
+
+  test("starts the re-review when the diff does not show the document that the fix changed", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { run } = setUp({
+      treeDiff: async () => [
+        { ...fileChange("docs/a.md"), added: null, deleted: null },
+      ],
+    });
+
+    await run();
+
+    expect(decision(reviewRunId)).toEqual([["started", fixId]]);
+  });
 
   test("starts the re-review and reports the error when a test file cannot be read", async () => {
     const { reviewRunId, fixId } = seedNits();

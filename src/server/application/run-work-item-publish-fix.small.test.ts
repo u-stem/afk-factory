@@ -254,7 +254,7 @@ function setUp(options: Options = {}) {
       },
       git: {
         ...NO_GIT,
-        writeReviewPatch: async () => 0,
+        writeTextDiff: async () => "",
         changesSince: async (_repo, from, to) => {
           diffs.push({ from, to });
           if (from === HEAD) {

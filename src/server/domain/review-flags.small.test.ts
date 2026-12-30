@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   changedTestFiles,
   type FileChange,
+  NO_CONTENT_SCAN,
   NO_TEST_SCAN,
   type ReviewFlagKind,
   reviewFlagReason,
@@ -12,15 +13,23 @@ import {
 
 const NO_CLOSING = { references: [], unread: [] };
 
-// 飛ばす書き方を足したテストのファイルは、指定しなければ、ないものとする。
+// 中身を読んで確かめた結果は、指定しなければ、当たるものがないものとする。
 function reviewFlags(
   changes: Parameters<typeof reviewFlagsOf>[0],
   protectedPaths: Parameters<typeof reviewFlagsOf>[1],
   ciPaths: Parameters<typeof reviewFlagsOf>[2],
   closing: Parameters<typeof reviewFlagsOf>[3],
   testScan: Parameters<typeof reviewFlagsOf>[4] = NO_TEST_SCAN,
+  contentScan: Parameters<typeof reviewFlagsOf>[5] = NO_CONTENT_SCAN,
 ) {
-  return reviewFlagsOf(changes, protectedPaths, ciPaths, closing, testScan);
+  return reviewFlagsOf(
+    changes,
+    protectedPaths,
+    ciPaths,
+    closing,
+    testScan,
+    contentScan,
+  );
 }
 
 // `deletedLines` を省くと、消した行の数を数えていない変更になる。
@@ -305,6 +314,45 @@ describe("reviewFlags", () => {
         unread: ["src/a.test.ts"],
       }).map((flag) => flag.kind),
     ).toEqual(["test_deleted"]);
+  });
+
+  test("flags the files that added a hidden character, and those that the diff does not show", () => {
+    expect(
+      reviewFlags([added("src/a.ts")], [], [], NO_CLOSING, NO_TEST_SCAN, {
+        hidden: ["src/a.ts"],
+        unread: ["src/b.ts"],
+      }),
+    ).toEqual([
+      {
+        kind: "hidden_characters",
+        reason: "画面に出ない文字（ゼロ幅の文字、異体字選択子など）を追加した",
+        paths: ["src/a.ts"],
+      },
+      {
+        kind: "contents_unread",
+        reason:
+          "差分で中身を確認できないファイルを変えた（バイナリとして扱われたコードなど）",
+        paths: ["src/b.ts"],
+      },
+    ]);
+  });
+
+  test("puts the kinds of the contents right after ci_files", () => {
+    expect(
+      reviewFlags(
+        [],
+        [],
+        [".github/workflows/ci.yml"],
+        { references: ["#1"], unread: [] },
+        NO_TEST_SCAN,
+        { hidden: ["a.ts"], unread: ["b.ts"] },
+      ).map((flag) => flag.kind),
+    ).toEqual([
+      "ci_files",
+      "hidden_characters",
+      "contents_unread",
+      "closing_reference",
+    ]);
   });
 
   test("puts the test kinds right after test_deleted", () => {
