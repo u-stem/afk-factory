@@ -32,6 +32,14 @@
       }
       .narrow {
         width: 375px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .wide {
+        overflow-x: auto;
+      }
+      .wide .screen {
+        min-width: 640px;
         box-sizing: border-box;
       }
       .row {
@@ -80,28 +88,32 @@
     </p>
 
     <h2>変更の前（広い幅）</h2>
-    <div class="screen">
-      <div class="title">注文の履歴</div>
-      <div class="row">
-        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
-      </div>
-      <div class="row">
-        <span>#1041</span><span>みなと食堂</span><span>¥12,800</span>
-      </div>
-      <div class="row">
-        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+    <div class="wide">
+      <div class="screen">
+        <div class="title">注文の履歴</div>
+        <div class="row">
+          <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+        </div>
+        <div class="row">
+          <span>#1041</span><span>みなと食堂</span><span>¥12,800</span>
+        </div>
+        <div class="row">
+          <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+        </div>
       </div>
     </div>
 
     <h2>変更の後（広い幅）</h2>
-    <div class="screen">
-      <div class="title">注文の履歴</div>
-      <input class="field new" value="山" aria-label="名前で絞り込む" />
-      <div class="row">
-        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
-      </div>
-      <div class="row">
-        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+    <div class="wide">
+      <div class="screen">
+        <div class="title">注文の履歴</div>
+        <input class="field new" value="山" aria-label="名前で絞り込む" />
+        <div class="row">
+          <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+        </div>
+        <div class="row">
+          <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+        </div>
       </div>
     </div>
 
