@@ -240,7 +240,7 @@ describe("isParkableStop", () => {
     },
   );
 
-  // 作業の段階で準備が通らないのは、VM を作り直した実行などである。
+  // 作業の段階で準備が通らないのは、再開した実行である。
   test("parks a setup that failed for a run that already has work", () => {
     expect(
       [...WORKING, ...PREPARING_OR_LATER].map((phase) =>

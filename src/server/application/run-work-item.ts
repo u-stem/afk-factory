@@ -74,6 +74,7 @@ import {
   continuationPrompt,
   CONTINUE_PROMPT,
   implementPrompt,
+  withFailedPreparation,
 } from "@/server/application/run-work-item-prompts";
 import {
   publish,
@@ -174,7 +175,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
  * - 検証が、エージェントの書いた設定を読んで、その `setup` と `checks` を流す
- * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
+ * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。例外は、VM を作り直したときである(`reopenPlace`)。
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。例外は、レビューの実行が、CI の結果を読み直すときである(`reopenReview`)。
  * 時間と金額の上限は、流れを始めるたびに、タスクのプロダクトの上書きと全体の設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行とタスクを失敗にする。
@@ -343,6 +344,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
 // 入力待ちから続けた実行を準備する。連なりの最初の実行の worktree と着手のコミットを引き継いで開く。
 // ネットワークには出ない。複製を最新にせず、worktree を消して作り直さず、setup も流し直さない。
 // エージェントが壊した設定で `setup_failed` になり、続きで直せなくなるのを避けるため。止めた実行の再開(`reopen`)と同じ扱いである。
+// VM を作り直したときだけは、setup を流し直す。通らなくても進み、エージェントに直させる(`reopenPlace`)。
 // worktree がなければ、`reopen` と同じく `worktree_missing` にする。
 // 着手のコミットは、始めるときに止まった実行から写してある。ないときは、続ける先がないので失敗にする。
 async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
@@ -356,7 +358,7 @@ async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
   return reopen(flow, startSha);
 }
 
-// 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
+// 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は、VM を作り直したときだけ流し直す(`reopenPlace`)。
 // ネットワークには出ない。例外は、レビューの実行が、CI の結果を読み直すときである(`reopenReview`)。複製を最新にしないので、着手のコミットも、拡張リポジトリのコミットも、読む設定と拡張も変わらない。
 // 修正の実行の PR の基点は、実行に書いた既定のブランチの先頭と PR の先頭から、準備のときと同じに決まる。
 // 修正の実行は、PR を作った実行の worktree を使う。
@@ -416,7 +418,12 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     place: flow.place,
     stop,
   });
-  await reopenPlace(flow, usage, config, reviewing?.review ?? null);
+  const failedPreparation = await reopenPlace(
+    flow,
+    usage,
+    config,
+    reviewing?.review ?? null,
+  );
   return openSession(flow, {
     configSha: readFrom,
     base,
@@ -426,6 +433,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     extension: pinnedExtension(run),
     resolution,
     review: reviewing?.review ?? null,
+    failedPreparation,
     usage,
   });
 }
@@ -769,6 +777,7 @@ async function openSession(
     resolution: prepared.resolution,
     review: prepared.review,
     ciLogs: prepared.ciLogs,
+    failedPreparation: prepared.failedPreparation,
     record: extensions.record,
     extensionDir: extensions.dir,
     methods: merged.value.methods,
@@ -1006,7 +1015,12 @@ async function askForWork(context: RunContext): Promise<void> {
       : undefined;
   if (phase !== "fixing") setPhase(context, "implementing");
   await context.session.work(
-    asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
+    withFailedPreparation(
+      asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
+      context.failedPreparation ?? [],
+      () => context.deps.ids.generate(),
+      "change",
+    ),
     "build",
   );
 }

@@ -847,7 +847,7 @@ function setUp(options: Options = {}) {
       return {
         ok: true,
         place: { kind: "sandbox", name: `afk-${id}` },
-        made: options.sandboxKept !== true,
+        needsSetup: options.sandboxKept !== true,
         markPrepared: () => {},
       };
     },
@@ -4037,6 +4037,8 @@ describe("a review that resumes", () => {
   });
 
   describe("of a repository that needs Docker", () => {
+    const SERVICES_FAILED =
+      "サービスを起動するコマンドが通らなかったので、コードを動かすのをやめました";
     const DOCKER: RepoConfigRead = {
       kind: "present",
       config: {
@@ -4087,9 +4089,33 @@ describe("a review that resumes", () => {
 
       await world.start();
 
-      expect([world.commands, world.settled]).toMatchObject([
+      expect([world.commands, world.settled, world.logged]).toEqual([
         ["docker compose up"],
-        [{ executed: false }],
+        [{ executed: false, stopReason: SERVICES_FAILED }],
+        [
+          [
+            "docker compose up failed when review run run-1 was about to run the code:",
+            new Error("failed"),
+          ],
+        ],
+      ]);
+    });
+
+    // 一時停止の前に、PR のコードを動かし始めている。
+    test("still says that the code was run when a service does not start again", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        sandboxKept: true,
+        commandsFail: true,
+        run: pausedAt("verifying", "session-1"),
+        record: record({ executed: true }),
+        outcomes: [REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.settled).toEqual([
+        { executed: true, stopReason: SERVICES_FAILED },
       ]);
     });
 

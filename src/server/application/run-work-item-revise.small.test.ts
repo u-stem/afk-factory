@@ -949,7 +949,7 @@ function setUp(options: Options = {}) {
       return {
         ok: true,
         place: { kind: "sandbox", name: "afk-run-1" },
-        made: true,
+        needsSetup: true,
         markPrepared: () => prepareOrder.push("prepared"),
       };
     },
@@ -6534,6 +6534,34 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
         REMOTE_HEAD,
         [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
         [],
+      ]);
+    });
+
+    // 衝突の印が compose のファイルに入ると、`setup` より先に、サービスが落ちる。
+    test("goes back to the head of the pull request when a service does not start on the merge", async () => {
+      const world = setUp({
+        ...JOINED,
+        config: {
+          ...CONFIG,
+          requires: ["docker"],
+          services: ["docker compose up"],
+        },
+        commandResults: { "docker compose up": [false, true] },
+      });
+
+      await world.start();
+
+      expect([world.prepareOrder.slice(0, 7), world.pushes]).toEqual([
+        [
+          `restore ${M0}`,
+          `open ${REVISION.id} new`,
+          "run docker compose up",
+          `restore ${REMOTE_HEAD}`,
+          `open ${REVISION.id} new`,
+          "run docker compose up",
+          "run bun install",
+        ],
+        [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
       ]);
     });
 

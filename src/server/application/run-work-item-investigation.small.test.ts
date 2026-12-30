@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { OpenedSandbox } from "@/server/application/open-sandbox";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -257,6 +258,10 @@ type Options = {
   outcomes?: readonly AgentOutcome[];
   /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
   startConfig?: RepoConfigRead;
+  /** VM を開いた結果。省くと、VM を使わないサーバー。 */
+  opened?: OpenedSandbox;
+  /** 通らないコマンド。省くと、どれも通る。 */
+  failingCommand?: string;
   /** 作業のフォルダに、コミットがあるか。 */
   committed?: boolean;
   /** 作業のフォルダに、コミットしていない変更がないか。省くと、きれい。 */
@@ -468,11 +473,15 @@ function setUp(options: Options = {}) {
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
-    openSandbox: undefined,
+    openSandbox:
+      options.opened &&
+      (async () => options.opened ?? { ok: false, detail: "unused" }),
     commands: {
       run: async (_cwd, command) => {
         commands.push(command);
-        return { ok: true, output: "" };
+        return command === options.failingCommand
+          ? { ok: false, output: "it broke" }
+          : { ok: true, output: "" };
       },
     },
     agentVersion: { read: async () => null },
@@ -1787,6 +1796,34 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.commands).toEqual(["bun install"]);
+    });
+
+    // 環境が壊れたまま調べた結果を、確かめたことのように報告しないため。
+    test("tells the agent what failed while a paused run was prepared again", async () => {
+      const world = setUp({
+        run: PAUSED_RUN,
+        startConfig: {
+          kind: "present",
+          config: {
+            ...CONFIG,
+            requires: ["docker"],
+            services: ["docker compose up"],
+          },
+        },
+        opened: {
+          ok: true,
+          place: { kind: "sandbox", name: "afk-run-1" },
+          needsSetup: false,
+          markPrepared: () => {},
+        },
+        failingCommand: "docker compose up",
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "$ docker compose up\nit broke",
+      );
     });
 
     test("reads the config file again when it continues a paused run", async () => {

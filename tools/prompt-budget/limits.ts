@@ -17,6 +17,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 画面のモックアップの場所と扱いの行を足したので、さらに上げた。書かないと、見本をブラウザで開いて隔離のない所で動かすことと、見本の印や作り物の値まで実装することがある。見本のある設計だけに足す。親の見本を渡すサブタスクには、ほかのサブタスクの分を作らせない文も足す。
   implementPrompt: 4_600,
   CONTINUE_PROMPT: 100,
+  withFailedPreparation: 400,
   // `implementPrompt` と同じ4つの決まりを足したので上げた。
   // 進め方のファイルを、`implementPrompt` と同じに印で囲んだので、さらに上げた。
   // 画面のモックアップの行を、`implementPrompt` と同じに足したので、さらに上げた。
