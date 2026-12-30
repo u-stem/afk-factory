@@ -519,6 +519,12 @@ const addInput = z.object({
   recording: recordingInput
     .optional()
     .describe(`${RECORDING_TEXT} Omit it for false.`),
+  docker: z
+    .boolean()
+    .optional()
+    .describe(
+      "Only for a setup item: write a config whose commands run in a VM that has Docker, so that the checks can use a database or another service. The Mac needs Docker Sandboxes. Omit it for false.",
+    ),
 });
 
 // 確かめの入力。追加の入力から、保留の指定を除いたもの。何も足さないので、保留は意味を持たない。

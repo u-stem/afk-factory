@@ -1308,7 +1308,10 @@ export const PROMPT_TARGETS = {
     BOTH.flatMap((retry) =>
       ANSWER_FORMS.map((answer) => reportPrompt(retry, answer)),
     ),
-  setupPrompt: (sample) => [setupPrompt(itemOf(sample), sampleNonce)],
+  setupPrompt: (sample) =>
+    BOTH.map((docker) =>
+      setupPrompt({ ...itemOf(sample), kind: "setup", docker }, sampleNonce),
+    ),
   setupPrTextPrompt: (sample) =>
     templatesOf(sample).flatMap((template) =>
       ANSWER_FORMS.flatMap((answer) =>

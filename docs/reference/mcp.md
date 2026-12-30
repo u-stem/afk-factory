@@ -196,6 +196,13 @@ Claude に、消す操作として伝わります。
   - 録画と、録れたかどうかは、どのツールも返しません
     - 画面の「状況」のタブで見ます
   - `check_work_item` は、`recording` を受けません
+- 初期設定で Docker を使う設定を書くかは `docker` で、値は真偽値です
+  - `add_work_item` だけが受けます
+    - 省くと、使いません（false）
+    - `kind` が `setup` のときだけ、真にできます
+    - ほかの種別で真にすると、欄 `docker` の `invalid_value` で断ります
+  - `get_work_item` が、足したときの値を返します
+  - `check_work_item` は、`docker` を受けません
 - `get_work_item` は、原因のタスクと、見つかった不具合へのリンクを返します
   - 不具合のタスクの `cause` は、結んだ原因のタスクです
   - 原因のタスクの `defects` は、結んだ不具合のタスクです

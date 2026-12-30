@@ -141,6 +141,7 @@ import {
   keepsRecording,
   kindsOfFlow,
   leavesResultText,
+  setsUpDocker,
   type WorkItem,
   type WorkItemStatus,
   writesPullRequest,
@@ -1191,8 +1192,7 @@ function dockerAsked(deps: StartNextDeps, memory: Memory): boolean {
 // 着手待ちのタスクのどれかが、VM を使うか。
 function dockerToStart(deps: StartNextDeps): boolean {
   return readyCandidates(deps).some(
-    (ready) =>
-      ready.status === "todo" && deps.usesDocker(ready.repository, null),
+    (ready) => ready.status === "todo" && candidateUsesDocker(deps, ready),
   );
 }
 
@@ -1251,6 +1251,14 @@ function startableRevision(
     ?.candidate;
 }
 
+// 着手待ちのタスクが、VM を使うか。初期設定は、設定がまだないので、タスクの選びで決める。
+function candidateUsesDocker(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): boolean {
+  return setsUpDocker(candidate) || deps.usesDocker(candidate.repository, null);
+}
+
 // 着手待ちのタスクの、重なりを決める材料。新しい worktree を作るので、持ち主の実行は持たない。
 function candidatePlacement(
   deps: StartNextDeps,
@@ -1268,7 +1276,7 @@ function candidatePlacement(
       flowOf(candidate.kind) === "review"
         ? pullRequestOf(deps, candidate.id)
         : null,
-    usesDocker: deps.usesDocker(candidate.repository, null),
+    usesDocker: candidateUsesDocker(deps, candidate),
   };
 }
 

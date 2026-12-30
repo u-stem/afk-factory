@@ -1,0 +1,1 @@
+ALTER TABLE `work_items` ADD `docker` integer DEFAULT false NOT NULL;

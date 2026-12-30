@@ -40,6 +40,8 @@ const draftSchema = z.strictObject({
   startAfter: z.string().optional(),
   // 入れたときだけ持つ。キーのない下書き(録画の欄を足す前のものも含む)は、切として読む。
   recording: z.boolean().optional(),
+  // 入れたときだけ持つ。キーのない下書きは、切として読む。
+  docker: z.boolean().optional(),
   // 初期設定の初めのタイトルのまま、人が手を入れていないとき真。偽のときは持たない。
   titlePrefilled: z.boolean().optional(),
 });
@@ -66,6 +68,7 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
     factoryChooses: draft.factoryChooses ?? choosesByDefault(pattern),
     startAfter: draft.startAfter ?? "",
     recording: draft.recording === true,
+    docker: draft.docker === true,
     titlePrefilled: draft.titlePrefilled === true,
   };
 }
@@ -78,7 +81,7 @@ function choosesByDefault(pattern: AddFormValues["pattern"]): boolean {
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトとリポジトリと原因のタスクとパターンと開始日時と「録画を残す」は、選んだときだけ保存する。「ファクトリーに任せる」は、キーがないときの読み方と違うときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
+ * プロダクトとリポジトリと原因のタスクとパターンと開始日時と「録画を残す」と「Docker を使う」は、選んだときだけ保存する。「ファクトリーに任せる」は、キーがないときの読み方と違うときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
  *
  * @param values ダイアログの入力。
  * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因のタスクだけを選んだ入力も、何も書いていないとみなす。
@@ -103,6 +106,7 @@ export function serializeDraft(values: AddFormValues): string | null {
       : { factoryChooses: values.factoryChooses }),
     ...(values.startAfter === "" ? {} : { startAfter: values.startAfter }),
     ...(values.recording ? { recording: true } : {}),
+    ...(values.docker ? { docker: true } : {}),
     ...(values.titlePrefilled ? { titlePrefilled: true } : {}),
   });
 }

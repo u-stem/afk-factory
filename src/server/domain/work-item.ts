@@ -517,6 +517,12 @@ export type NewWorkItem = {
    * 省くと、偽と同じ(切)。保存先が読み戻すタスクは、いつも持つ。
    */
   readonly recording?: boolean;
+  /**
+   * 初期設定で、Docker を使う設定を書くか。初期設定のタスクだけが、真を持つ。後からは変えられない。
+   *
+   * 省くと、偽と同じ(使わない)。保存先が読み戻すタスクは、いつも持つ。
+   */
+  readonly docker?: boolean;
   readonly createdAt: Date;
   /**
    * タスク自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因のタスク、開始日時、「録画を残す」)を最後に変えた時刻。
@@ -586,6 +592,7 @@ export type WorkItemSummary = Omit<
   | "textUpdatedAt"
   | "finishedAt"
   | "recording"
+  | "docker"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -606,6 +613,8 @@ type WorkItemInput = {
   readonly startAfter?: Date | null | undefined;
   /** 「録画を残す」の入切。省くと、切。 */
   readonly recording?: boolean | undefined;
+  /** 初期設定で、Docker を使う設定を書くか。省くと、使わない。真にできるのは、初期設定だけ。 */
+  readonly docker?: boolean | undefined;
 };
 
 /**
@@ -627,6 +636,8 @@ export type ValidWorkItemInput = {
   readonly startAfter: Date | null;
   /** 「録画を残す」の入切。 */
   readonly recording: boolean;
+  /** 初期設定で、Docker を使う設定を書くか。 */
+  readonly docker: boolean;
 };
 
 /**
@@ -634,7 +645,7 @@ export type ValidWorkItemInput = {
  *
  * パターンの理由と、戻しにくい変更かと、判断の印は、変更の入力にはなく、今の値から引き継ぐか、選び手が変わるときに消える。
  */
-export type ChangedWorkItemValues = ValidWorkItemInput & {
+export type ChangedWorkItemValues = Omit<ValidWorkItemInput, "docker"> & {
   readonly patternReason: string | null;
   readonly patternHardToUndo: boolean | null;
   readonly patternJudgedAt: Date | null;
@@ -858,6 +869,13 @@ export function storedPatternOf(
   return choice.errors.length > 0 ? undefined : choice.value;
 }
 
+// Docker を使う設定を書けるのは、初期設定だけである。
+function dockerErrors(input: WorkItemInput): FieldError[] {
+  return input.docker === true && !setsUpDocker(input)
+    ? invalidValue("docker")
+    : [];
+}
+
 /**
  * タスクにする入力が、決まりに合うかを確かめる。
  *
@@ -904,6 +922,7 @@ export function validateWorkItemInput(
       : []),
     ...patternIssue.errors,
     ...startAfterErrors(input.startAfter, now),
+    ...dockerErrors(input),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -921,6 +940,7 @@ export function validateWorkItemInput(
       patternChosenBy: input.pattern === undefined ? null : "human",
       startAfter: input.startAfter ?? null,
       recording: input.recording ?? false,
+      docker: setsUpDocker(input),
     },
   };
 }
@@ -1305,6 +1325,18 @@ export function keepsRecording(source: {
   return source.recording ?? false;
 }
 
+/**
+ * Docker を使う設定を書く、初期設定のタスクかを答える。その実行は、設定がまだなくても、VM の中で動かす。
+ *
+ * @param item タスクか、確かめる入力。
+ */
+export function setsUpDocker(item: {
+  readonly kind: string;
+  readonly docker?: boolean | undefined;
+}): boolean {
+  return item.kind === SETUP_KIND && item.docker === true;
+}
+
 // 当てた後の、着手の前にだけ効く値(開始日時と「録画を残す」)。送らなければ、今の値を残す。
 function nextPreStartFields(
   item: WorkItem,
@@ -1482,6 +1514,7 @@ export function createWorkItem(
     patternJudgedAt: null,
     startAfter: input.startAfter,
     recording: input.recording,
+    docker: input.docker,
     createdAt: now,
     updatedAt: now,
   };

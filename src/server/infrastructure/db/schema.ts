@@ -82,6 +82,9 @@ export const workItems = sqliteTable(
     recording: integer("recording", { mode: "boolean" })
       .notNull()
       .default(false),
+    // 初期設定で、Docker を使う設定を書くか。登録のときにだけ書く。真を持つのは、初期設定のタスクだけで、決まりは domain が持つ。
+    // 既定値 0 を付ける訳は、`recording` と同じ。
+    docker: integer("docker", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),

@@ -442,6 +442,7 @@ export function useAddWorkItemForm(
         startAfter: startAfterToSend(submitted.startAfter),
         // 欄が隠れていても、入力の値のまま送る。
         recording: submitted.recording,
+        docker: submitted.docker,
         // 提案の詳細から足すときだけ、案に結ぶ。
         ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
       };
@@ -572,6 +573,7 @@ export function useAddWorkItemForm(
       change({ recording });
       setErrors(dropRecordingError);
     },
+    setDocker: (docker: boolean) => change({ docker }),
     // 直した後に、前の日時のエラーを残さない。
     setStartAfter: (startAfter: string) => {
       change({ startAfter });

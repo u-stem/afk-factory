@@ -15,6 +15,7 @@ import { findSetupProblems } from "@/server/application/run-work-item-setup";
 import {
   NO_CONFIG,
   type Problem,
+  serviceProblem,
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
 import {
@@ -429,7 +430,7 @@ async function findProblems(
       detail: "the worktree has uncommitted changes",
     });
   }
-  // 初期設定のタスクは、エージェントが書いた設定を読み、その `setup` と `checks` を流す。
+  // 初期設定のタスクは、エージェントが書いた設定を読み、そのコマンドを流す。
   let config: VerifiedConfig;
   if (context.config === null) {
     const setup = await findSetupProblems(context, head, clean, (found) =>
@@ -495,21 +496,6 @@ function acceptedSignatures(context: RunContext): readonly string[] {
         workTreeOwnerId(other) === owner,
     );
   return [own, ...earlier.map(commitSignatureOf)];
-}
-
-// サービスを起こせなかった問題。コマンドは、着手のコミットの設定から読んだものだが、出力と同じく、区切りの中だけで渡す。
-function serviceProblem(failed: {
-  readonly command: string;
-  readonly output: string;
-}): Problem {
-  return {
-    kind: "checks_failed",
-    detail: "a service command failed, so the checks did not run:",
-    check: {
-      name: "services",
-      output: `$ ${failed.command}\n${failed.output}`,
-    },
-  };
 }
 
 // 検証のコマンドを順に流す。整形の検証が通らなくても続け、整形でない検証が最初に通らなかったところで止める。

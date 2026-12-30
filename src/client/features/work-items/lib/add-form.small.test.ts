@@ -32,6 +32,7 @@ describe("createEmptyForm", () => {
       factoryChooses: true,
       startAfter: "",
       recording: false,
+      docker: false,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
@@ -150,6 +151,18 @@ describe("the recording choice in the add form", () => {
   );
 });
 
+describe("the Docker choice in the add form", () => {
+  // 初期設定のほかでは意味がなく、欄も消えるため。
+  test.each([
+    ["is dropped when the kind changes", "feature", false],
+    ["stays while the kind is the same", "setup", true],
+  ] as const)("%s", (_case, kind, docker) => {
+    const setup = formWith({ kind: "setup", docker: true });
+
+    expect(changeKind(setup, kind, null).docker).toBe(docker);
+  });
+});
+
 describe("isBlankForm", () => {
   test.each<[string, AddFormValues, boolean]>([
     ["empty", createEmptyForm(), true],
@@ -157,6 +170,7 @@ describe("isBlankForm", () => {
     ["description", formWith({ description: "a" }), false],
     ["start time", formWith({ startAfter: "2026-12-24T17:00" }), false],
     ["recording only", formWith({ recording: true }), false],
+    ["Docker only", formWith({ kind: "setup", docker: true }), false],
     ["empty description", formWith({ description: "" }), true],
     [
       "cause only",

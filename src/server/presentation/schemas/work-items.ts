@@ -50,6 +50,7 @@ export function withStartAfter<
 // `auditProposal` は、提案の番号で、省くと結ばない。案の詳細の「タスクにする」が開くダイアログから足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。
 // `recording` は、「録画を残す」の入切で、省くと切にする。足す前の確かめには持たせない。確かめは、録画を使わないため。
+// `docker` は、初期設定で Docker を使う設定を書くかで、省くと使わない。種別に合うかは domain が見る。
 export const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
@@ -58,6 +59,7 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
   auditProposal: z.number().int().positive().optional(),
   startAfter: startAfterText.nullable().optional(),
   recording: z.boolean().optional(),
+  docker: z.boolean().optional(),
 });
 
 // 画像つきの追加の本文(multipart)。`item` は、追加の本文(`addWorkItemApiBody`)の JSON の文字列。`image` は、画像のファイルで、1枚以上を付ける順に並べる。

@@ -16,11 +16,17 @@ import type {
   DockerProblem,
   PlacementWait,
 } from "@/server/domain/start-blocker";
-import { type WorkItem, writesPullRequest } from "@/server/domain/work-item";
+import {
+  setsUpDocker,
+  type WorkItem,
+  writesPullRequest,
+} from "@/server/domain/work-item";
 
-/** タスクの種別だけを読む口。`WorkItemRepository` が満たす。 */
+/** タスクの、重なりを決める値だけを読む口。`WorkItemRepository` が満たす。 */
 type ItemKinds = {
-  readonly findById: (id: string) => Pick<WorkItem, "kind"> | undefined;
+  readonly findById: (
+    id: string,
+  ) => Pick<WorkItem, "kind" | "docker"> | undefined;
 };
 
 /**
@@ -122,7 +128,7 @@ export function describeRun(
         ? null
         : { repository, number: run.prNumber }
       : pullRequestOf(deps, run.workItemId),
-    usesDocker,
+    usesDocker: usesDocker || setsUpDocker(item),
   };
 }
 

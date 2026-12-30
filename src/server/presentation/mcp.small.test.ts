@@ -1503,6 +1503,7 @@ describe("tools/list", () => {
       "causedBy",
       "startAfter",
       "recording",
+      "docker",
     ]);
   });
 
@@ -2449,6 +2450,7 @@ describe("tools/call: results", () => {
         startBlocker: "no_product",
         startAfter: null,
         recording: false,
+        docker: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,

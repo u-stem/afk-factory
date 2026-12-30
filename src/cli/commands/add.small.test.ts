@@ -1008,3 +1008,34 @@ describe("afktory add --recording", () => {
     ]);
   });
 });
+
+describe("afktory add --docker", () => {
+  test("sends the choice and shows it", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "setup", "--docker"],
+      routes(undefined, { kind: "setup", docker: true }),
+    );
+
+    expect([
+      result.code,
+      result.calls.find((call) => call.method === "POST")?.body,
+      result.stdout.split("\n")[1],
+    ]).toEqual([
+      0,
+      expect.objectContaining({ kind: "setup", docker: true }),
+      "Docker を使う: 有効",
+    ]);
+  });
+
+  test("fails when an old server did not record the choice", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "setup", "--docker"],
+      routes(undefined, { kind: "setup" }),
+    );
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afktory: 「Docker を使う」を有効にするよう依頼しましたが、AFK-27 「ログインを直す」に記録されませんでした。",
+    ]);
+  });
+});

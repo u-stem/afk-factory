@@ -156,9 +156,9 @@ import { issueReference, sourceLabel } from "@/shared/source-label";
 import { runsTotalCostText } from "@/shared/total-cost-text";
 import {
   ATTRIBUTE_LABELS,
+  CHOSEN_TEXT,
   KIND_LABELS,
   preImplementationText,
-  RECORDING_ON_TEXT,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -233,9 +233,9 @@ function repositoryText(
     : undefined;
 }
 
-// 「録画を残す」の行。入のときだけ出す。切は既定なので、行を出さない(`--json` は、いつも値を返す)。
-function recordingText(detail: Detail): string | undefined {
-  return detail.recording ? RECORDING_ON_TEXT : undefined;
+// 「録画を残す」と「Docker を使う」の行。入のときだけ出す。切は既定なので、行を出さない(`--json` は、いつも値を返す)。
+function chosenText(on: boolean): string | undefined {
+  return on ? CHOSEN_TEXT : undefined;
 }
 
 // 原因のタスクと、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
@@ -373,7 +373,9 @@ function attributes(
       },
     ]);
   }
-  add(LABELS.recording, recordingText(detail));
+  add(LABELS.recording, chosenText(detail.recording));
+  // 古いサーバーの応答には、この欄がない。
+  add(LABELS.docker, chosenText(detail.docker));
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }

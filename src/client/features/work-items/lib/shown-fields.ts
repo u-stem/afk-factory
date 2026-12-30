@@ -13,6 +13,7 @@ export type ShownFields = Readonly<
     | "causedBy"
     | "pattern"
     | "recording"
+    | "docker"
     | "startAfter",
     boolean
   >
@@ -28,6 +29,7 @@ export type ShownFields = Readonly<
  * - 原因のタスク: 種別が不具合のとき
  * - 流れ: 選べるパターンが2つ以上の種別で、変えられる間
  * - 録画: 使う側の決めた条件(`showsRecording`)に当たるとき。エラーがあるときに出すことも、その条件が決める
+ * - Docker: 使う側の決めた条件(`showsDocker`)に当たるとき
  * - 開始日時: 変えられる間
  */
 export function shownFieldsOf({
@@ -37,6 +39,7 @@ export function shownFieldsOf({
   needsRepositoryChoice,
   patternLocked,
   showsRecording,
+  showsDocker,
   startAfterLocked,
   errors,
 }: {
@@ -46,6 +49,7 @@ export function shownFieldsOf({
   needsRepositoryChoice: boolean;
   patternLocked: boolean;
   showsRecording: boolean;
+  showsDocker: boolean;
   startAfterLocked: boolean;
   errors: FormErrors;
 }): ShownFields {
@@ -60,6 +64,7 @@ export function shownFieldsOf({
       (showsPatternField(kind) && !patternLocked) ||
       fields.pattern !== undefined,
     recording: showsRecording,
+    docker: showsDocker || fields.docker !== undefined,
     startAfter: !startAfterLocked || fields.startAfter !== undefined,
   };
 }

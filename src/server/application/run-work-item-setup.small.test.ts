@@ -144,6 +144,14 @@ const AGENT_CONFIG: RepoConfig = {
   workflowChanges: "hold",
 };
 
+// Docker を使う初期設定で、エージェントが書いた設定。
+const UP = "docker compose up -d --wait";
+const DOCKER_CONFIG: RepoConfig = {
+  ...AGENT_CONFIG,
+  requires: ["docker"],
+  services: [UP],
+};
+
 const FACTORY_STAGE: StageExtensions = {
   stage: "factory",
   sha: null,
@@ -224,6 +232,8 @@ function sequence<T>(values: readonly T[], fallback: T): () => T {
 
 type Options = {
   run?: Run;
+  /** Docker を使う初期設定か。真なら、VM が開く。 */
+  docker?: boolean;
   /** 確かめるたびの、HEAD で読む設定のファイルの文面。省くと、いつもエージェントの設定を指す文面。text が undefined なら、ない。 */
   heads?: readonly { text: string | undefined }[];
   /** 文面ごとの、設定の読み方。 */
@@ -269,6 +279,8 @@ function setUp(options: Options = {}) {
   // PR の本文の主張の判定の起動。ほかの起動と数えない。
   const claimRequests: AgentRequest[] = [];
   const commands: string[] = [];
+  const places: string[] = [];
+  const item = { ...ITEM, docker: options.docker ?? false };
   const created: { title: string; body: string; base: string }[] = [];
   const pushes: string[] = [];
   const statuses: string[] = [];
@@ -369,7 +381,7 @@ function setUp(options: Options = {}) {
     workItems: {
       finish: () => true,
       parkForInput: () => false,
-      findById: (id) => (id === ITEM.id ? ITEM : undefined),
+      findById: (id) => (id === ITEM.id ? item : undefined),
       setStatus: (_id, _from, to, status) => {
         statuses.push(to);
         failures.push({ reason: String(status.reason), run: status.run });
@@ -450,9 +462,18 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
-    openSandbox: undefined,
+    openSandbox: async ({ mode }) => {
+      events.push(`open ${mode}`);
+      return {
+        ok: true,
+        place: { kind: "sandbox", name: "afk-run-1" },
+        needsSetup: mode === "new",
+        markPrepared: () => events.push("prepared"),
+      };
+    },
     commands: {
-      run: async (_cwd, command) => {
+      run: async (_cwd, command, _timeoutMs, _signal, { place }) => {
+        places.push(place.kind);
         events.push(`command ${command}`);
         commands.push(command);
         return commandResults.get(command)?.() ?? PASSED;
@@ -673,6 +694,7 @@ function setUp(options: Options = {}) {
     requests,
     claimRequests,
     commands,
+    places,
     created,
     pushes,
     statuses,
@@ -1181,19 +1203,10 @@ describe("a setup item", () => {
         );
       });
 
-      test("runs no command of a config that asks for Docker", async () => {
+      test("refuses a config that asks for Docker when the item did not", async () => {
         const result = await failure({
           heads: [{ text: "docker" }],
-          reads: {
-            docker: {
-              kind: "present",
-              config: {
-                ...AGENT_CONFIG,
-                requires: ["docker"],
-                services: ["docker compose up -d --wait"],
-              },
-            },
-          },
+          reads: { docker: { kind: "present", config: DOCKER_CONFIG } },
         });
 
         expect([result.kind, result.detail]).toEqual([
@@ -2316,5 +2329,63 @@ describe("a setup item", () => {
         "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`\n- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
       );
     });
+  });
+});
+
+describe("a setup item that uses Docker", () => {
+  const withConfig = (config: RepoConfig): Options => ({
+    docker: true,
+    heads: [{ text: "docker" }],
+    reads: { docker: { kind: "present", config } },
+  });
+
+  test("works in a new VM, and verifies the config there from its services on", async () => {
+    const world = setUp(withConfig(DOCKER_CONFIG));
+
+    await world.start();
+
+    expect([world.places, world.commands, world.statuses]).toEqual([
+      ["sandbox", "sandbox", "sandbox", "sandbox"],
+      [UP, "bun install --frozen-lockfile", "bun lint", "bun test"],
+      ["in_review"],
+    ]);
+    expect(world.requests[0]?.place).toEqual({
+      kind: "sandbox",
+      name: "afk-run-1",
+    });
+  });
+
+  test("may add the file that defines the services", async () => {
+    const world = setUp({
+      ...withConfig(DOCKER_CONFIG),
+      changes: [[CONFIG_CHANGE, change("A", ".afk-factory/compose.yaml")]],
+    });
+
+    await world.start();
+
+    expect(world.statuses).toEqual(["in_review"]);
+  });
+
+  test("runs nothing after a service that does not start, and asks to fix it", async () => {
+    const world = setUp({
+      ...withConfig(DOCKER_CONFIG),
+      commandResults: {
+        [UP]: [{ ok: false, output: "no such image" }, PASSED],
+      },
+    });
+
+    await world.start();
+
+    expect(world.commands.slice(0, 2)).toEqual([UP, UP]);
+    expect(world.requests[1]?.prompt).toContain(`$ ${UP}\nno such image`);
+  });
+
+  test("refuses a config that does not ask for Docker", async () => {
+    const result = await failure(withConfig(AGENT_CONFIG));
+
+    expect([result.kind, result.detail]).toEqual([
+      "checks_failed",
+      expect.stringContaining('must have "requires": ["docker"]'),
+    ]);
   });
 });

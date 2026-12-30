@@ -234,6 +234,18 @@ describe("describeRun", () => {
   );
 });
 
+// 設定をこれから書くので、リポジトリの設定からは分からない。
+describe("describeRun of a setup item", () => {
+  test.each([true, false])("uses Docker as the item chose (%p)", (docker) => {
+    const deps = {
+      ...reads({}),
+      workItems: { findById: () => ({ kind: "setup", docker }) as const },
+    };
+
+    expect(describeRun(deps, runFixture()).usesDocker).toBe(docker);
+  });
+});
+
 describe("listOccupyingRuns", () => {
   test("adds the id of the run to what it describes", () => {
     const run = runFixture();

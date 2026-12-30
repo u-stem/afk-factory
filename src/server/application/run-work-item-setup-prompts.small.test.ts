@@ -12,7 +12,7 @@ const nonce = () => NONCE;
 
 describe("setupPrompt", () => {
   const prompt = setupPrompt(
-    { title: "Set up", description: "Use bun, not npm." },
+    { title: "Set up", description: "Use bun, not npm.", kind: "setup" },
     nonce,
   );
 
@@ -32,6 +32,18 @@ describe("setupPrompt", () => {
     expect(prompt).toContain(
       "`.afk-factory/config.json` を書き、手順に当てはまるときだけ `CLAUDE.md` を足して、作業ブランチにコミットまで行ってください。",
     );
+  });
+
+  test.each([
+    ["says nothing about Docker when it is not chosen", false],
+    ["points to the rules of the skill for Docker when it is chosen", true],
+  ])("%s", (_case, docker) => {
+    const asked = setupPrompt(
+      { title: "Set up", description: "", kind: "setup", docker },
+      nonce,
+    );
+
+    expect(asked.includes("`docker.md`")).toBe(docker);
   });
 
   test("fences the title and the description", () => {

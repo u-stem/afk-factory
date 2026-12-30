@@ -37,10 +37,21 @@ describe("parseDraft", () => {
       factoryChooses: true,
       startAfter: "",
       recording: false,
+      docker: false,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+
+  test("restores the Docker choice that was turned on", () => {
+    const values = {
+      ...createEmptyForm(),
+      kind: "setup",
+      docker: true,
+    } as const;
+
+    expect(parseDraft(serializeDraft(values))?.docker).toBe(true);
   });
 
   test("restores the recording choice that was turned on, even without other input", () => {

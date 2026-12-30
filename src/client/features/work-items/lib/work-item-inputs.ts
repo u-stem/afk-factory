@@ -48,6 +48,13 @@ export type WorkItemInputs = {
         readonly pending: boolean;
       }
     | undefined;
+  /** 「Docker を使う」の状態と、入れ替えたときに呼ぶ関数。初期設定の追加だけが渡し、渡せば欄を出す。 */
+  dockerChoice?:
+    | {
+        readonly checked: boolean;
+        readonly onChange: (checked: boolean) => void;
+      }
+    | undefined;
   /** 原因のタスクを選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
   onCausedByChange: (cause: CauseChoice | null) => void;
   /** 編集しているタスクの ID。原因の候補から除く。追加のときは undefined。 */

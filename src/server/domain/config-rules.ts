@@ -54,6 +54,9 @@ export type CheckKind = (typeof CHECK_KINDS)[number];
  */
 export const REPO_REQUIREMENTS = ["docker"] as const;
 
+/** Docker を使う初期設定が、サービスの定義を足してよいファイル。 */
+export const COMPOSE_PATH = ".afk-factory/compose.yaml";
+
 /** `requires` の値。 */
 export type RepoRequirement = (typeof REPO_REQUIREMENTS)[number];
 

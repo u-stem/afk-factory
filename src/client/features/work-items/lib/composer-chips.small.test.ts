@@ -17,6 +17,7 @@ const UNSET: Input = {
     causedBy: true,
     pattern: true,
     recording: true,
+    docker: true,
     startAfter: true,
   },
   values: {
@@ -27,6 +28,7 @@ const UNSET: Input = {
     recording: false,
   },
   factoryChooses: true,
+  docker: false,
   product: undefined,
   repository: null,
   imageCount: 0,
@@ -43,6 +45,7 @@ const CHOSEN: Input = {
     recording: true,
   },
   factoryChooses: false,
+  docker: true,
   product: { id: "p1", name: "ストア", repositories: ["acme/web"] },
   repository: "acme/web",
   imageCount: 2,
@@ -66,6 +69,7 @@ describe("composerChipsOf", () => {
       "images",
       "startAfter",
       "recording",
+      "docker",
     ]);
   });
 
@@ -79,6 +83,7 @@ describe("composerChipsOf", () => {
       "画像",
       "開始日時",
       "録画",
+      "Docker",
     ]);
   });
 
@@ -100,6 +105,7 @@ describe("composerChipsOf", () => {
       "2枚",
       "12月29日 9:00 から",
       "録画を残す",
+      "Docker を使う",
     ]);
   });
 
@@ -113,6 +119,7 @@ describe("composerChipsOf", () => {
       "画像を付ける（2枚）",
       "開始日時: 12月29日 9:00 から",
       "録画を残す: 有効",
+      "Docker を使う: 有効",
     ]);
   });
 
@@ -126,6 +133,7 @@ describe("composerChipsOf", () => {
       "画像を付ける",
       "開始日時",
       "録画を残す",
+      "Docker を使う",
     ]);
   });
 
@@ -145,6 +153,7 @@ describe("composerChipsOf", () => {
       causedBy: false,
       pattern: false,
       recording: false,
+      docker: false,
       startAfter: false,
     };
 

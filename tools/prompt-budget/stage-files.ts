@@ -29,6 +29,7 @@ export const STAGE_FILES = [
   "methods/afk-review-ui.md",
   "pr-template.md",
   "skills/initial-setup/SKILL.md",
+  "skills/initial-setup/docker.md",
 ] as const;
 
 /**

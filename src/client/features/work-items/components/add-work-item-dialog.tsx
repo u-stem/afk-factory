@@ -185,6 +185,10 @@ function AddDialog({
               pending: factoryChoicePending(values.factoryChooses, null),
             }
           : undefined,
+        dockerChoice:
+          values.kind === "setup"
+            ? { checked: values.docker, onChange: form.setDocker }
+            : undefined,
         onCausedByChange: form.setCausedBy,
         onDescriptionChange: form.setDescription,
         showsRecording: form.showsRecording,
