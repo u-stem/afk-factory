@@ -56,8 +56,8 @@
   - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/reference/running.md](./reference/running.md)
   - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/reference/data.md](./reference/data.md)
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
-    - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
-    - ひな形の `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
+    - 拡張リポジトリの作り方と、そのテンプレート（`templates/product-extension/`）の使い方も、同じ文書にある
+    - テンプレートの `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
   - 点検の登録と設定、失敗の見分け方、タスクを追加する条件: [docs/reference/scheduled-checks.md](./reference/scheduled-checks.md)
   - ラベルを付けた GitHub の Issue から、タスクを足す設定と、ラベルの決め方、足す条件: [docs/reference/issues.md](./reference/issues.md)
   - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/reference/pull-request-reviews.md](./reference/pull-request-reviews.md)
@@ -98,7 +98,7 @@
   - エージェントへの指示を足すときと直すときの決まり（理由、消してよい条件、長さ）: [docs/development/agent-instructions.md](./development/agent-instructions.md)
   - PR 前のレビューの指示文とモデルの比べ方（使い方、結果の読み方、問題の足し方）: [docs/development/review-bench.md](./development/review-bench.md)
   - 端末の出力の決まり（印、色、成功と失敗の行、助言）: [docs/development/cli-output.md](./development/cli-output.md)
-  - 画面の見本（`bun preview`）の使い方と、操作の録画の台本の書き方: [docs/development/preview.md](./development/preview.md)
+  - 画面のモックアップ（`bun preview`）の使い方と、操作の録画の台本の書き方: [docs/development/preview.md](./development/preview.md)
     - 見本が持つものと、見せられないものも含む
   - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
   - リリースの作り方（版の名前、版を決める規則）と、動いているサーバーが自分の版を知る仕組み: [docs/development/release.md](./development/release.md)

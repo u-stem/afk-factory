@@ -59,7 +59,7 @@ type Options = {
   linked?: Awaited<ReturnType<SetProductExtension>>;
   /** 利用者の git の名前とメールアドレス。`Error` を渡すと、読めない。 */
   identity?: GitIdentity | Error;
-  /** 読めないひな形の理由。渡すと、ひな形を読めない。 */
+  /** 読めないテンプレートの理由。渡すと、テンプレートを読めない。 */
   unreadable?: string;
   /** 例外を投げる手順が投げる値。省くと、手順の名前を持つ例外。 */
   failure?: Error;

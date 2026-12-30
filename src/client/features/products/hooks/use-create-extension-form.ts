@@ -30,7 +30,7 @@ function focusAndSelect(input: HTMLInputElement | null) {
  * 開くたびに、プロダクトの名前から作った名前を入力欄に入れる(`defaultRepositoryName`)。下書きは持たない。
  * 保存中の表示は `useSaveState` が扱う。速い保存では出さず、成功して閉じるときは、閉じる動きが終わるまで変えない。
  * 結果ごとの扱いは次のとおり。
- * - 作って結べた: 読み直しを待ってから閉じ、1文のトーストで知らせる。ひな形を push できなかったときは、エラーのトーストで、同じ文に言う
+ * - 作って結べた: 読み直しを待ってから閉じ、1文のトーストで知らせる。テンプレートを push できなかったときは、エラーのトーストで、同じ文に言う
  * - 名前の欄の理由(決まりに合わない、GitHub が断った、gh で問い合わせられない): 欄の下に出し、名前の欄へフォーカスを移す。ダイアログは開いたまま
  * - 上限、作ったかどうか分からない: 保存の操作の近くに出す。ダイアログは開いたまま
  * - もう結んでいる、プロダクトがない: 何も作っていないので、読み直してから閉じる
@@ -119,7 +119,7 @@ export function useCreateExtensionForm({
       if (result.ok) {
         await reloadAndClose();
         const message = createdMessage(result.fullName, result.templatePushed);
-        // ひな形を push できなかったときは、見落とされないよう、エラーのトーストにする。
+        // テンプレートを push できなかったときは、見落とされないよう、エラーのトーストにする。
         if (result.templatePushed) notifyDone(message);
         else notifyError(message);
         return;

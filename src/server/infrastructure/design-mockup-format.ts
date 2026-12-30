@@ -9,7 +9,7 @@ const mockupAsked = z.object({
   openPoints: z.array(z.string()),
 });
 
-/** 画面の見本の形。長さと件数の上限は、頼む文で伝え、`readMockup` が見る。 */
+/** 画面のモックアップの形。長さと件数の上限は、頼む文で伝え、`readMockup` が見る。 */
 export const DESIGN_MOCKUP_FORMAT: DesignMockupFormat = {
   jsonSchema: toAgentJsonSchema(mockupAsked),
   parse: (value) => mockupAsked.safeParse(value).data,

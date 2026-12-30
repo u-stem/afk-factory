@@ -46,9 +46,9 @@ describe("launchLabelOf", () => {
   );
 
   test.each<WorkItemKind>(["feature", "investigation", "review"])(
-    "names the launch that checks the claims of the body 本文の確かめ for a %s",
+    "names the launch that checks the claims of the body 本文の確認 for a %s",
     (kind) => {
-      expect(launchLabelOf("claim_checking", kind)).toBe("本文の確かめ");
+      expect(launchLabelOf("claim_checking", kind)).toBe("本文の確認");
     },
   );
 
@@ -67,9 +67,9 @@ describe("launchLabelOf", () => {
   );
 
   test.each<WorkItemKind>(["feature", "bug"])(
-    "names the launch that draws the mockup of the design 画面の見本 for a %s",
+    "names the launch that draws the mockup of the design 画面のモックアップ for a %s",
     (kind) => {
-      expect(launchLabelOf("drawing_mockup", kind)).toBe("画面の見本");
+      expect(launchLabelOf("drawing_mockup", kind)).toBe("画面のモックアップ");
     },
   );
 });

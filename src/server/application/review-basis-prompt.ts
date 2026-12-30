@@ -16,7 +16,7 @@ export type ReviewBasis = {
   readonly design: ReviewDesign | null;
   /** 要件に、設計で分けた親から引き継いだものがあるか。省くと、ない。 */
   readonly inherited?: boolean;
-  /** 設計に添えた画面の見本の、ファイルの絶対パス。省くと、ない。 */
+  /** 設計に添えた画面のモックアップの、ファイルの絶対パス。省くと、ない。 */
   readonly mockupFile?: string | undefined;
 };
 

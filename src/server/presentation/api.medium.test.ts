@@ -212,7 +212,7 @@ let readinessAgent: {
 // PR が衝突しているタスクの印。取り込みが付け外しするものを、テストが直に付け外しする。
 let pullRequestConflicts: PullRequestConflicts;
 
-// 偽の GitHub に、作るよう頼まれたリポジトリの引数と、ひな形を push した先。実物の gh と git には出ない。
+// 偽の GitHub に、作るよう頼まれたリポジトリの引数と、テンプレートを push した先。実物の gh と git には出ない。
 let createdRepositories: { created: string[]; templates: string[] };
 
 // 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。

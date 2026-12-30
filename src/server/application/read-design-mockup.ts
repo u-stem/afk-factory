@@ -2,14 +2,14 @@ import type { DesignMockupRepository } from "@/server/application/ports/design-m
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 
-/** 実行の設計に添えた、画面の見本の HTML を返す。見本がなければ undefined。 */
+/** 実行の設計に添えた、画面のモックアップの HTML を返す。見本がなければ undefined。 */
 export type ReadDesignMockup = (
   workItemId: string,
   runId: string,
 ) => { readonly html: string } | undefined;
 
 /**
- * 画面の見本の HTML を返すユースケースを作る。
+ * 画面のモックアップの HTML を返すユースケースを作る。
  *
  * タスクがないか削除してある、実行がないかほかのタスクのものである、作った見本がない、のどれかなら、ないものとして扱う。
  *

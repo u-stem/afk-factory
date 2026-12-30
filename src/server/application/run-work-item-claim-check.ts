@@ -48,8 +48,8 @@ import { grantedCap } from "@/server/domain/stage-cap";
 // 本文の主張の判定のセッションの役割。
 const ROLE: SecondarySessionRole = "claim_check";
 
-// 本文の確かめに使う読み書きを、失敗しても投げずに、ログに残して続ける。
-// 本文の確かめは記録するだけなので、保存や読み出しの失敗で、PR を作る流れを止めない。
+// 本文の確認に使う読み書きを、失敗しても投げずに、ログに残して続ける。
+// 本文の確認は記録するだけなので、保存や読み出しの失敗で、PR を作る流れを止めない。
 function guarded<T>(
   context: RunContext,
   what: string,
@@ -64,7 +64,7 @@ function guarded<T>(
 }
 
 /**
- * 本文の確かめの結果を、実行に保存する。同じ実行の結果は、置き換える。
+ * 本文の確認の結果を、実行に保存する。同じ実行の結果は、置き換える。
  *
  * 保存できなくても、投げずに、ログに残す。
  *
@@ -81,7 +81,7 @@ export function saveClaimCheck(context: RunContext, check: ClaimCheck): void {
   });
 }
 
-/** 本文の確かめが挙げる主張の数の上限。 */
+/** 本文の確認が挙げる主張の数の上限。 */
 const CLAIMS_MAX = 50;
 
 // 作業ログの読み出しの結果。読めた(`read`)、不完全(`incomplete`)、想定しない失敗(`error`)。
@@ -431,7 +431,7 @@ export async function checkBodyClaims(
 }
 
 /**
- * この実行が保存した、本文の確かめの結果を読む。
+ * この実行が保存した、本文の確認の結果を読む。
  *
  * 再開した実行が、見つけた PR を使うときに、前の流れが書いた記録を、確かめ直さずに作るために使う。
  * 読めなければ、なかったことにして、ログに残す。
@@ -446,7 +446,7 @@ export function savedClaimCheck(context: RunContext): ClaimCheck | undefined {
 }
 
 /**
- * この実行が保存した、本文の確かめの結果を消す。
+ * この実行が保存した、本文の確認の結果を消す。
  *
  * 確かめた本文を、PR に書かなかったときに使う。結果が、PR の本文の結果として、次の修正の実行に引き継がれないようにするため。
  *
@@ -459,7 +459,7 @@ export function forgetClaimCheck(context: RunContext): void {
 }
 
 /**
- * 同じ PR の、前の実行が保存した、本文の確かめの結果を返す。
+ * 同じ PR の、前の実行が保存した、本文の確認の結果を返す。
  *
  * 同じ PR の実行は、PR を作った実行と、その修正の実行である。この実行は含めない。
  * そのうち、結果を持つ、いちばん新しい実行の値を選ぶ。

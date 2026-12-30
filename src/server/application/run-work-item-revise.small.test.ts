@@ -8280,7 +8280,7 @@ describe("the claims of the body, in the record of a revision run", () => {
     claims: [{ quote: "bun run e2e", verdict: "unsupported", source: "rule" }],
   };
   const ORIGIN: Run = { ...BASE_RUN, id: "run-1" };
-  // 前の流れの記録は、引用を含む。今の本文の確かめに、記録を数えないことを、確かめるために使う。
+  // 前の流れの記録は、引用を含む。今の本文の確認に、記録を数えないことを、確かめるために使う。
   const RECORD_WITH_CLAIM =
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない\n\n</details>";
 

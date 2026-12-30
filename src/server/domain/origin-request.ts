@@ -32,7 +32,7 @@ export type ReviewDesign = {
   readonly sections: readonly DesignSectionKind[];
   /** 設計で分けた親の、全体の設計か。 */
   readonly shared: boolean;
-  /** 変更に当てはまる画面の見本を持つ、設計を書いた実行の ID。見本がないか、変更が「画面と出力」の節を受け持たなければ、持たない。 */
+  /** 変更に当てはまる画面のモックアップを持つ、設計を書いた実行の ID。見本がないか、変更が「画面と出力」の節を受け持たなければ、持たない。 */
   readonly mockupRunId?: string;
 };
 

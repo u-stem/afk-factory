@@ -197,7 +197,7 @@ describe("index.html", () => {
     );
   });
 
-  // 画面の見本の枠が、リンクで外へ移るのを止める(`mockupDocument`)。
+  // 画面のモックアップの枠が、リンクで外へ移るのを止める(`mockupDocument`)。
   test("lets no frame of the page go anywhere", async () => {
     const html = await Bun.file(INDEX_HTML).text();
 

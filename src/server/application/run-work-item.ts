@@ -1042,7 +1042,7 @@ async function continuationTask(context: RunContext): Promise<string> {
 // 自分で書いた文書は、自分の文書を使う。
 // 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
 // やり直しの後は、やり直しの文書である。要件を書き直した後は、古い要件に合わせた設計を使わない(`findCurrentDesignOfFlow`)。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
-// 設計に画面の見本があれば、ファイルに書いて、場所を最後に添える。
+// 設計に画面のモックアップがあれば、ファイルに書いて、場所を最後に添える。
 async function plannedOf(
   context: RunContext,
 ): Promise<readonly PlannedDocument[]> {

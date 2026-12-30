@@ -32,7 +32,7 @@
  * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
  * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
  * owner を省くと、ログインしているユーザーの下に作る。同じ名前があれば、GitHub と同じ文で断る。作ったリポジトリは、非公開で答える。
- * 作った origin に、ひな形の push が届き、結ぶ問い合わせにも答えられる。URL は標準出力に出す。
+ * 作った origin に、テンプレートの push が届き、結ぶ問い合わせにも答えられる。URL は標準出力に出す。
  * ラベルを付けた Issue を読む問い合わせ(`gh-issues.ts` の `QUERY`)は、置き場の `issues/<owner>/<name>.json` から答える。
  * Issue のラベルは、問い合わせたラベルとし、ラベルを付けたのは、ログインしているユーザーで、ほかの人の編集も、タイトルの変更もない。
  * 置き場の Issue の `state` が `CLOSED` なら、ラベルを付けた Issue の一覧から外す。Issue の状態を読む問い合わせ(`gh-issues.ts` の `STATE_QUERY`)は、置き場の Issue から答える。置き場にない ID は、null で答える。

@@ -6,7 +6,7 @@ const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
 const INSIDE = /^(?:#|data:image\/)/;
 
 /**
- * 画面の見本の HTML から、外とつながりうるものを取り除く。
+ * 画面のモックアップの HTML から、外とつながりうるものを取り除く。
  *
  * 枠の隔離(`mockupDocument`)だけでは、次の2つが残る。どちらも、行き先の名前に、読んだ値を載せられる。
  *

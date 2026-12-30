@@ -103,7 +103,7 @@ export type Claim =
 export type JudgeClaim = Extract<Claim, { readonly source: "judge" }>;
 
 /**
- * 本文の確かめの結果。`examined` は、本文で見つけて、確かめの対象にしたコマンドの数。
+ * 本文の確認の結果。`examined` は、本文で見つけて、確かめの対象にしたコマンドの数。
  *
  * 確かめは、2つある。本文のコマンドの確かめ(規則)と、主張の確かめ(判定)である。
  * - `complete`: 2つとも行った
@@ -161,7 +161,7 @@ export function hasContradiction(check: ClaimCheck): boolean {
 }
 
 /**
- * 本文の確かめを、確かめなかったことにする。見つけたコマンドの数は、そのままにする。
+ * 本文の確認を、確かめなかったことにする。見つけたコマンドの数は、そのままにする。
  *
  * @param check 元の結果。
  * @param reason 確かめなかった理由。
@@ -403,7 +403,7 @@ function sectionLines(check: ClaimCheck): readonly string[] {
 }
 
 /**
- * 本文の確かめの結果を、ファクトリーの記録の節にする。
+ * 本文の確認の結果を、ファクトリーの記録の節にする。
  *
  * 本文が空で、確かめるものがなかったとき(`isNothingToCheck`)は、何も書かない。
  * 本文の文(引用と、判定の理由)は、コードの範囲にして書く。メンションと HTML と、Issue を閉じる語が、効かないようにするため。

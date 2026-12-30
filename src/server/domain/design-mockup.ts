@@ -125,7 +125,7 @@ export function isMockupFailureReason(
 }
 
 /**
- * 画面の見本を作った結果。HTML は含まない。
+ * 画面のモックアップを作った結果。HTML は含まない。
  *
  * - `drawn`: 作った
  * - `not_needed`: 画面がない変更なので、作らなかった。`reason` は、エージェントが書いた1行の文で、信頼しない
@@ -152,12 +152,12 @@ export type DrawnMockup = {
   readonly openPoints: readonly string[];
 };
 
-/** 画面の見本を作った結果。作ったときは、見本を持つ。 */
+/** 画面のモックアップを作った結果。作ったときは、見本を持つ。 */
 export type MockupResult =
   | (Extract<MockupSummary, { outcome: "drawn" }> & DrawnMockup)
   | Exclude<MockupSummary, { outcome: "drawn" }>;
 
-/** 設計に添える、画面の見本の記録。実行ごとに1件である。 */
+/** 設計に添える、画面のモックアップの記録。実行ごとに1件である。 */
 export type DesignMockup = {
   readonly runId: string;
   /** 見本の起動が使った金額(米ドル)。 */

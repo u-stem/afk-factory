@@ -235,7 +235,7 @@ describe("renderDetail", () => {
       "                       claude-opus-5-6 · effort medium        $0.80",
       "                       claude-haiku-5-5 · effort 記録なし     $0.10",
       "      PR 前のレビュー  claude-opus-5-6 · effort medium        $0.13",
-      "      本文の確かめ                                         記録なし",
+      "      本文の確認                                           記録なし",
       "      内訳の記録なし                                          $0.20",
     ]);
   });
@@ -657,7 +657,7 @@ describe("renderDetail", () => {
       ).toEqual([
         "  │ Keep the list sorted.",
         "",
-        "  画面の見本: Only the wording changes.",
+        "  画面のモックアップ: Only the wording changes.",
         "",
       ]);
     });
@@ -674,7 +674,7 @@ describe("renderDetail", () => {
         false,
       );
 
-      expect(lines).toContain("  画面の見本: なし");
+      expect(lines).toContain("  画面のモックアップ: なし");
     });
 
     test("prints the refutation after the design, with every objection in full", () => {

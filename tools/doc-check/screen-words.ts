@@ -71,6 +71,12 @@ export const FORMER_WORDS: readonly FormerWord[] = [
     pattern: /結(?:ば|び|ぶ|べ|ぼ|ん)/g,
     instead: "設定する、関連付ける",
   },
+  { word: "ひな形", pattern: /ひな形|雛形/g, instead: "テンプレート" },
+  {
+    word: "画面の見本",
+    pattern: /画面の見本/g,
+    instead: "画面のモックアップ",
+  },
   { word: "見張る", pattern: /見張/g, instead: "監視する" },
   { word: "持ち主", pattern: /持ち主/g, instead: "所有者" },
   { word: "そのほか", pattern: /そのほか/g, instead: "その他" },

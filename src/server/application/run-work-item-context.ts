@@ -174,11 +174,11 @@ export type RunWorkItemDeps = {
     "save" | "find" | "remove"
   >;
   /**
-   * PR の本文の確かめが、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。
+   * PR の本文の確認が、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。
    * 主のセッションに条件を渡し直すかを決めるのに、会話が要約に置き換えられた回数も読む。
    */
   readonly workLog: Pick<WorkLogReader, "read" | "countSummaries">;
-  /** PR の本文の確かめが、起動したのに作業ログが空の実行を見つけるために、タスクの起動の記録を読む。 */
+  /** PR の本文の確認が、起動したのに作業ログが空の実行を見つけるために、タスクの起動の記録を読む。 */
   readonly launchRecords: Pick<RunLaunchRepository, "listByWorkItem">;
   /**
    * 実行ごとの要件を、要件の段階が書き、再開と実装の頼みが読む。
@@ -201,7 +201,7 @@ export type RunWorkItemDeps = {
     DesignRefutationRepository,
     "findByRun" | "start" | "recordObjections" | "finish"
   >;
-  /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
+  /** 画面を変える設計に添える、画面のモックアップ。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
   readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
   /** タスクに付けた画像と、取り込めなかった枚数を、エージェントに渡すために読む。 */
   readonly images: Pick<
@@ -210,7 +210,7 @@ export type RunWorkItemDeps = {
   >;
   /** その画像を、実行のフォルダに書き、流れの終わりに消す。 */
   readonly imageFiles: RunImageFiles;
-  /** 画面の見本を、エージェントが読むファイルに書く。前のファイルは、消してから作り直す。 */
+  /** 画面のモックアップを、エージェントが読むファイルに書く。前のファイルは、消してから作り直す。 */
   readonly replaceFile: (path: string, text: string) => Promise<void>;
   readonly runDesigns: Pick<
     RunDesignRepository,

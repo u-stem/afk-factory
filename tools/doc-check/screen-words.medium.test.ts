@@ -47,11 +47,6 @@ const TEXT_ALLOWLIST: readonly {
   readonly reason: string;
 }[] = [
   {
-    file: "src/shared/launch-label.ts",
-    text: "本文の確かめ",
-    reason: "a name in the glossary",
-  },
-  {
     file: "src/shared/metrics-text.ts",
     text: "着手の前の確かめ",
     reason: "a name in the glossary",

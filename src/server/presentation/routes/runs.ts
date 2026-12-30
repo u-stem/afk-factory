@@ -34,7 +34,7 @@ const VIDEO_HEADERS = {
 const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 /**
- * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面の見本、push と要件と設計の承認ややり直し。
+ * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面のモックアップ、push と要件と設計の承認ややり直し。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。

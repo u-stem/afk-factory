@@ -671,7 +671,7 @@ export type CreateExtensionFieldError = InferResponseType<
  * - `occupied`: もう拡張リポジトリを結んでいる。何も作っていない
  * - `rate_limited`: 1時間に作れる数(`limit`)に達している。何も作っていない
  * - `unconfirmed`: gh が、作ったかどうかを答えなかった
- * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
+ * - `template_unreadable`: 同梱のテンプレートを読めない。何も作っていない
  * - `git_identity_unusable`: 利用者の git の名前かメールアドレスが、ないか、使えない形である。何も作っていない
  * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。何も作っていない
  */
@@ -707,14 +707,14 @@ export type CreateExtensionFailure =
     };
 
 /**
- * プロダクトに、新しい非公開のリポジトリを、ひな形つきで作って結ぶ。失敗しても例外は投げず、理由を返す。
+ * プロダクトに、新しい非公開のリポジトリを、テンプレートつきで作って結ぶ。失敗しても例外は投げず、理由を返す。
  *
- * サーバーが gh でリポジトリを作り、ひな形を push して、結ぶ。数秒から数十秒かかることがある。
+ * サーバーが gh でリポジトリを作り、テンプレートを push して、結ぶ。数秒から数十秒かかることがある。
  * 作ったリポジトリは、失敗でも消えない。
  *
  * @param productId プロダクトの ID。
  * @param body 作るリポジトリの名前。`name` か `owner/name`。形の確かめは、サーバーが行う。
- * @returns 作って結んだ名前と、ひな形を push できたか。失敗なら、その理由。
+ * @returns 作って結んだ名前と、テンプレートを push できたか。失敗なら、その理由。
  */
 export async function createExtensionRepository(
   productId: string,
@@ -743,7 +743,7 @@ export async function createExtensionRepository(
   }
   if (response.status === 400) return readFieldErrors(response);
   if (response.status === 503) {
-    // 503 は3つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のひな形を読めないときと、
+    // 503 は3つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のテンプレートを読めないときと、
     // 利用者の git の名前とメールアドレスが使えないとき(どちらも `code`)。
     const payload = await response.json().catch(() => undefined);
     if (payload === undefined) return { ok: false, reason: "server" };

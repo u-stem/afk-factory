@@ -11,7 +11,7 @@ import {
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 
 /**
- * ひな形のファイル。`templates/product-extension/` の直下にあるものと同じで、`tools/templates` のテストが突き合わせる。
+ * テンプレートのファイル。`templates/product-extension/` の直下にあるものと同じで、`tools/templates` のテストが突き合わせる。
  *
  * ダイアログは、作る前に、何を push するかをこの名前で言う。
  */
@@ -57,7 +57,7 @@ export function defaultRepositoryName(productName: string): string {
  * 形の決まりはここで確かめない。サーバーが確かめる。
  *
  * @param input 名前の入力欄の文字。
- * @returns 文ごとの片の並び。上から、作る、ひな形を push する、結ぶ。
+ * @returns 文ごとの片の並び。上から、作る、テンプレートを push する、結ぶ。
  */
 export function createPlan(input: string): readonly (readonly TextPart[])[] {
   const trimmed = input.trim();
@@ -123,14 +123,14 @@ export function describeCreateError(error: CreateExtensionFieldError): string {
 export const UNKNOWN_RESULT_MESSAGE =
   "作成できたか分かりません。GitHub でリポジトリを確認してからもう一度試してください。";
 
-/** 同梱のひな形を読めないときの文。何も作っていない。 */
+/** 同梱のテンプレートを読めないときの文。何も作っていない。 */
 export const TEMPLATE_UNREADABLE_MESSAGE =
-  "ひな形を読めないので何も作っていません。ファクトリーのファイルがそろっていないようです。";
+  "テンプレートを読めないので何も作っていません。ファクトリーのファイルがそろっていないようです。";
 
 /**
  * 利用者の git の名前かメールアドレスが、ないか、使えない形のときの文。何も作っていない。
  *
- * ひな形のコミットの作者にするので、作る前に確かめる。
+ * テンプレートのコミットの作者にするので、作る前に確かめる。
  */
 export const GIT_IDENTITY_UNUSABLE_MESSAGE =
   "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度試してください。";
@@ -214,10 +214,10 @@ export function createFailureErrors(
 /**
  * 作って結んだことを知らせる、1文のトーストの文。
  *
- * ひな形を push できなかったときは、そのことを同じ文で言う。設定の画面の行が、コミットがないことを案内する。
+ * テンプレートを push できなかったときは、そのことを同じ文で言う。設定の画面の行が、コミットがないことを案内する。
  *
  * @param fullName 作ったリポジトリの `owner/name`。
- * @param templatePushed ひな形を push できたか。
+ * @param templatePushed テンプレートを push できたか。
  */
 export function createdMessage(
   fullName: string,
@@ -225,7 +225,7 @@ export function createdMessage(
 ): string {
   return templatePushed
     ? `「${fullName}」を作って拡張リポジトリに設定しました。`
-    : `「${fullName}」を作って設定しましたが、ひな形を push できませんでした。`;
+    : `「${fullName}」を作って設定しましたが、テンプレートを push できませんでした。`;
 }
 
 /**
@@ -241,7 +241,7 @@ export function notLinkedToast(fullName: string): string {
  * 作ったが結べなかったことを、拡張リポジトリの欄の下に出す文。結ぶ方法を添える。
  *
  * @param fullName 作ったリポジトリの `owner/name`。
- * @param templatePushed ひな形を push できたか。
+ * @param templatePushed テンプレートを push できたか。
  */
 export function notLinkedNotice(
   fullName: string,
@@ -252,5 +252,5 @@ export function notLinkedNotice(
     "欄の一覧を再読み込みして選ぶと設定できます。それでも設定できないときは GitHub で確認してください。不要なら GitHub で削除できます。";
   return templatePushed
     ? `「${fullName}」を GitHub に作りましたが、拡張リポジトリに設定できませんでした。${how}`
-    : `「${fullName}」を GitHub に作りましたが、ひな形を push できず、拡張リポジトリにも設定できませんでした。${how}`;
+    : `「${fullName}」を GitHub に作りましたが、テンプレートを push できず、拡張リポジトリにも設定できませんでした。${how}`;
 }

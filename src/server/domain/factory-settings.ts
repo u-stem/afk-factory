@@ -181,7 +181,7 @@ export type FactorySettings = LimitSettings & {
   readonly reviewEffort: AgentEffort | null;
   /**
    * ファクトリーが関わったコミットの末尾に付ける署名。整えた後の値を持つ。決まりは `commit-signature.ts` にある。
-   * 実行を足すときに実行へ写すので、変えた値は、その後に足した実行から使う。拡張リポジトリのひな形のコミットには、作る時点の値を使う。
+   * 実行を足すときに実行へ写すので、変えた値は、その後に足した実行から使う。拡張リポジトリのテンプレートのコミットには、作る時点の値を使う。
    * MCP の入口からは変えられない。エージェントが、ファクトリーのコミットを見分ける印を、自分で決められないようにするため。
    */
   readonly commitSignature: string;

@@ -153,7 +153,7 @@ export const REFUTATION_SKIP_REASONS = SHORT_REASONS;
 
 export type RefutationSkipReason = (typeof REFUTATION_SKIP_REASONS)[number];
 
-/** 起動を終えられなかった理由の値。反証役の起動と、答えの起動と、画面の見本の起動が、同じ値を使う。 */
+/** 起動を終えられなかった理由の値。反証役の起動と、答えの起動と、画面のモックアップの起動が、同じ値を使う。 */
 export const LAUNCH_STOP_REASONS = [
   ...LIMIT_STOP_REASONS,
   "agent_error",

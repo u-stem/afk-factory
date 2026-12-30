@@ -9,7 +9,7 @@ import type { FieldError, Result } from "@/server/domain/validation";
  * 設定 `commitSignature` の既定の値。ファクトリーを共著者とする1行である。
  *
  * 署名を記録する前に足した実行も、この行を使ったものとみなす(`commitSignatureOf`)。
- * 署名は、エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのひな形のコミットに付く。
+ * 署名は、エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのテンプレートのコミットに付く。
  * エージェントのコミットには、設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
  */
 export const COMMIT_TRAILER = `Co-Authored-By: ${FACTORY_IDENTITY.name} <${FACTORY_IDENTITY.email}>`;

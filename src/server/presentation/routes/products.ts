@@ -305,11 +305,11 @@ export function productRoutes(useCases: ApiUseCases) {
             429,
           );
         }
-        // 同梱のひな形を読めない。サーバーの側の前提が崩れていて、何も作っていない。gh で問い合わせられないときと同じに 503 にする。
+        // 同梱のテンプレートを読めない。サーバーの側の前提が崩れていて、何も作っていない。gh で問い合わせられないときと同じに 503 にする。
         if (result.reason === "template_unreadable") {
           return c.json({ code: "template_unreadable" as const }, 503);
         }
-        // 利用者の git の名前かメールアドレスが使えない。手元の環境の前提が足りず、何も作っていない。ひな形を読めないときと同じに 503 にする。
+        // 利用者の git の名前かメールアドレスが使えない。手元の環境の前提が足りず、何も作っていない。テンプレートを読めないときと同じに 503 にする。
         if (result.reason === "git_identity_unusable") {
           return c.json({ code: "git_identity_unusable" as const }, 503);
         }

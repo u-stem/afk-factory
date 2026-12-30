@@ -5,7 +5,7 @@ import { mockupDocument } from "@/client/features/work-items/lib/mockup-document
 import { sanitizeMockup } from "@/client/features/work-items/lib/sanitize-mockup";
 
 /**
- * 画面の見本の読み込みの状態。
+ * 画面のモックアップの読み込みの状態。
  *
  * - `loading`: 最初の読み込みの途中
  * - `failed`: 読めなかった。`reloading` は、読み直している途中か
@@ -17,7 +17,7 @@ type MockupLoad =
   | { readonly kind: "ready"; readonly document: string };
 
 /**
- * 実行の設計に添えた、画面の見本を読み、枠に渡す文書にする。
+ * 実行の設計に添えた、画面のモックアップを読み、枠に渡す文書にする。
  *
  * 見本は書き換わらないので、読めたら、部品が外れるまで読み直さない。
  *

@@ -2,7 +2,7 @@ import { mockupFilePath } from "@/server/application/run-paths";
 import type { RunContext } from "@/server/application/run-work-item-context";
 
 /**
- * 設計に添えた画面の見本を、この実行のフォルダのファイルに書く。エージェントには、場所だけを渡して読ませる。
+ * 設計に添えた画面のモックアップを、この実行のフォルダのファイルに書く。エージェントには、場所だけを渡して読ませる。
  *
  * HTML を頼みの文に入れないのは、長いので、要らない起動にまで運ばないためである。
  * 書けなくても、実行は止めない。見本は、設計の文を補うものだからである。

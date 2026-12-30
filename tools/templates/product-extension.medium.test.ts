@@ -11,12 +11,12 @@ import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 
 import { readmeExamples } from "./readme-examples";
 
-// 拡張リポジトリのひな形(templates/product-extension/)が、ファクトリーの読み方に合っていることを確かめる。
-// ひな形は、利用者が写して使う。読み方が変わったときに、ひな形と README の例が古くならないための検査。
-// - ひな形そのものを、本物の git のリポジトリにして、`readProductStage` で読む。
+// 拡張リポジトリのテンプレート(templates/product-extension/)が、ファクトリーの読み方に合っていることを確かめる。
+// テンプレートは、利用者が写して使う。読み方が変わったときに、テンプレートと README の例が古くならないための検査。
+// - テンプレートそのものを、本物の git のリポジトリにして、`readProductStage` で読む。
 // - README に「`<パス>` の例です。」の印を付けて書いた、1つのファイル全体の例を、空の拡張リポジトリの同じパスに置いて読む。
-// ひな形の使い方と、ひな形に置かないものの理由は docs/reference/repositories.md の「ひな形から作る」にある。
-// このフォルダのファイルは、`bun fmt` が整形する。oxlint、knip、depcruise は `src/` だけを読むので、ひな形には掛からない。
+// テンプレートの使い方と、テンプレートに置かないものの理由は docs/reference/repositories.md の「テンプレートから作る」にある。
+// このフォルダのファイルは、`bun fmt` が整形する。oxlint、knip、depcruise は `src/` だけを読むので、テンプレートには掛からない。
 // README の行と文体は、tools/doc-check の検査に含める。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -27,7 +27,7 @@ const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog-kit";
 
-// このサーバーが待ち受けているポート。ひな形と例は、自分自身を指すサーバーを持たない。
+// このサーバーが待ち受けているポート。テンプレートと例は、自分自身を指すサーバーを持たない。
 const FACTORY_PORTS = [23501, 23500];
 
 let folder: string;
@@ -152,7 +152,7 @@ async function templateFiles(): Promise<Record<string, string>> {
 }
 
 describe("the template", () => {
-  // 置かないものは、docs/reference/repositories.md の「ひな形から作る」に理由がある。
+  // 置かないものは、docs/reference/repositories.md の「テンプレートから作る」に理由がある。
   // 手を入れずに残った置き場所が、そのまま全実行に渡ることと、見本の欄がすべての PR に足されること、
   // この Mac でコマンドが動き始めることを、防ぐため。
   test("holds only the README and empty permission rules", async () => {

@@ -150,7 +150,7 @@ export async function refuteDesign(
 }
 
 /**
- * 起動を流し、段か実行の上限と、エージェントの誤りで終わったときだけ、理由にして返す。反証と、画面の見本が使う。
+ * 起動を流し、段か実行の上限と、エージェントの誤りで終わったときだけ、理由にして返す。反証と、画面のモックアップが使う。
  *
  * ログには、理由の語だけを残す。エージェントの文は含めない。
  *
@@ -323,7 +323,7 @@ async function askForAnswers(
   await session.read(
     objectionsPrompt(objections, () => deps.ids.generate()),
     purpose,
-    // 設計のやり直しでは、前の設計の画面の見本も、同じセッションで読んでいる。
+    // 設計のやり直しでは、前の設計の画面のモックアップも、同じセッションで読んでいる。
     [
       ...Object.values(designMethodsIn(context.extensionDir, context.methods)),
       mockupFilePath(deps.dirs, context.run.id),

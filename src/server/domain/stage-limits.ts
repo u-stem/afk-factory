@@ -44,7 +44,7 @@ import {
  * - `design`: 設計
  * - `refutation`: 設計の反証
  * - `refutationAnswer`: 反論への答え
- * - `mockup`: 画面の見本
+ * - `mockup`: 画面のモックアップ
  * - `prePrReview`: PR 前のレビューの読み手1人。足した読み手も同じである
  * - `prePrReviewTotal`: PR 前のレビューを分けて読むときの、全体
  * - `prePrFix`: PR 前のレビューの指摘の直し

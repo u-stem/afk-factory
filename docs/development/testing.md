@@ -674,17 +674,17 @@ NODE_ENV=production PORT=23999 \
   - 頼みの関数に足した条件が、見本の組み合わせにあること
   - `CLAUDE.md` の長さ
 
-## ひな形の検査
+## テンプレートの検査
 
-`tools/templates/product-extension.medium.test.ts` が、拡張リポジトリのひな形を確かめる。
+`tools/templates/product-extension.medium.test.ts` が、拡張リポジトリのテンプレートを確かめる。
 
-- 確かめるのは、ひな形が読み方に合っていることである
+- 確かめるのは、テンプレートが読み方に合っていることである
   - 対象は、`templates/product-extension/` である
-  - 使い方と、置かないものの理由は、`docs/reference/repositories.md` の「ひな形から作る」にある
-- ひな形を、本物の git のリポジトリにして、`readProductStage` で読む
+  - 使い方と、置かないものの理由は、`docs/reference/repositories.md` の「テンプレートから作る」にある
+- テンプレートを、本物の git のリポジトリにして、`readProductStage` で読む
   - 読めることと、何も重ねないことを確かめる
   - 持つファイルが、`README.md` と、規則が空の `settings.json` だけであることも確かめる
-- ひな形の `README.md` に書いた、1つのファイル全体の例も確かめる
+- テンプレートの `README.md` に書いた、1つのファイル全体の例も確かめる
   - 例は、コードブロックの直前の行で示す
     - その行は、パスをバッククォートで囲み、「の例です。」を続けた1行である
   - 取り出しは、`tools/templates/readme-examples.ts` にある
@@ -697,7 +697,7 @@ NODE_ENV=production PORT=23999 \
 - 印のないコードブロックは、コマンドや抜粋とみなし、確かめない
 - 確かめないもの
   - 例の意味（フックのスクリプトが、書いたとおりに止めること）
-  - 作ったリポジトリが、ひな形の新しい版に追いつくこと
+  - 作ったリポジトリが、テンプレートの新しい版に追いつくこと
 
 ## 基準
 

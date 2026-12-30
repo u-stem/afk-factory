@@ -12,7 +12,7 @@ import type { GateContent } from "@/shared/gate-review";
  * 見た目は、`GateDocumentRow` が決める。開閉の状態は、保存しない。回の中身を畳むと、決め直す。
  * 人が承認した文書には、行に、承認した時刻を添える。
  *
- * @param props `document` と `content` は、実行の文書。`itemId` と `runId` は、設計に添えた画面の見本を読むのに使う。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`now` は、今の時刻(エポックからのミリ秒)。承認の日付を、今日なら省いて書くのに使う。
+ * @param props `document` と `content` は、実行の文書。`itemId` と `runId` は、設計に添えた画面のモックアップを読むのに使う。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`now` は、今の時刻(エポックからのミリ秒)。承認の日付を、今日なら省いて書くのに使う。
  */
 export function RunGateDocument({
   itemId,

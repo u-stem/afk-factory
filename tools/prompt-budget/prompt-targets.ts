@@ -159,7 +159,7 @@ const METHODS = FACTORY_STAGE.methods ?? [];
 /** 見本から、条件の組み合わせごとの頼みの文を作る関数。最も長いものが、対象の長さになる。 */
 export type PromptSamples = (sample: Sample) => Iterable<string>;
 
-// 実行のフォルダに書いた、画面の見本の場所。
+// 実行のフォルダに書いた、画面のモックアップの場所。
 const MOCKUP = "/runs/run-1/mockup.html";
 
 const BOTH = [false, true] as const;

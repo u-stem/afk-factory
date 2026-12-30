@@ -26,7 +26,7 @@ export const LIMITED_STAGE_LABELS = {
   design: "設計",
   refutation: "設計の反証",
   refutationAnswer: "反論への答え",
-  mockup: "画面の見本",
+  mockup: "画面のモックアップ",
   prePrReview: "PR 前のレビュー（1人）",
   prePrReviewTotal: "分けて読むレビューの全体",
   prePrFix: "指摘の直し",

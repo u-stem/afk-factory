@@ -209,7 +209,7 @@ export function createFakeRunLaunches(): Pick<
 }
 
 /**
- * メモリに持つ、PR の本文の確かめの結果の保存先。
+ * メモリに持つ、PR の本文の確認の結果の保存先。
  *
  * @returns 保存先。`rows` は、実行の ID ごとの今の結果を返す。
  */
@@ -540,7 +540,7 @@ export function createFakeDesignRefutations(
 }
 
 /**
- * メモリに持つ、画面の見本の保存先。
+ * メモリに持つ、画面のモックアップの保存先。
  *
  * @param initial はじめから持つ記録。
  * @returns 保存先と、足した記録を並べる `rows`。
@@ -606,7 +606,7 @@ export function createFakeRunImages(
   return { deps, files, written };
 }
 
-/** エージェントが、いつも画面のない変更だと答える、結果の形。画面の見本を確かめないテストが使う。 */
+/** エージェントが、いつも画面のない変更だと答える、結果の形。画面のモックアップを確かめないテストが使う。 */
 export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
   jsonSchema: '{"title":"mockup"}',
   parse: () => ({ html: null, reason: "No screen.", openPoints: [] }),

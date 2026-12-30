@@ -89,7 +89,7 @@ export type ReadingTarget = {
   readonly patchPath: string;
   readonly nameUses: NameUses | null;
   readonly combined: CombinedChanges | null;
-  /** 設計に添えた画面の見本の、ファイルの絶対パス。なければ undefined。 */
+  /** 設計に添えた画面のモックアップの、ファイルの絶対パス。なければ undefined。 */
   readonly mockupFile: string | undefined;
 };
 
@@ -347,7 +347,7 @@ async function askReader(
   const { acceptanceCriteria: criteria, constraints } = measure;
   // ほかのサブタスクの変更と、生き残った変異は、いつもの読み手だけに渡す。
   const combined = extra ? null : target.combined;
-  // 画面の見本は、設計した人か、使う人の立場を受け持つ読み手だけに渡す。
+  // 画面のモックアップは、設計した人か、使う人の立場を受け持つ読み手だけに渡す。
   const mockupFile = aspects.some((one) => one === "design" || one === "ui")
     ? target.mockupFile
     : undefined;

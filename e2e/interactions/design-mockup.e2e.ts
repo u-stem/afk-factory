@@ -1,5 +1,5 @@
 /**
- * 設計に添えた画面の見本が、外へ通信しないことと、キーボードで大きく開けることを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
@@ -59,7 +59,7 @@ test.describe("a mockup that tries to reach the network", () => {
     await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
     await openMockup(page);
     const opened = page.url();
-    const mockup = page.frameLocator('iframe[title="画面の見本"]');
+    const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
     const targets = mockup.locator("[data-press]");
     await expect(targets).toHaveCount(5);
 
@@ -83,7 +83,7 @@ test("a mockup keeps its styles, its icons and its embedded images", async ({
 <svg><symbol id="close"><path d="M0 0h9v9z"/></symbol><use href="#close"/><image href="data:image/png;base64,AA=="/></svg><b>太い字</b>`;
   await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
   await openMockup(page);
-  const mockup = page.frameLocator('iframe[title="画面の見本"]');
+  const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
 
   await expect(mockup.locator("b")).toHaveCSS("color", "rgb(1, 2, 3)");
   await expect(mockup.locator("b")).toHaveCSS("background-image", /<svg/);
@@ -99,7 +99,7 @@ test("the mockup opens large from the keyboard, and Escape gives the focus back"
   const enlarge = page.getByRole("button", { name: "大きく開く" });
 
   await enlarge.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "画面の見本" });
+  const dialog = page.getByRole("dialog", { name: "画面のモックアップ" });
   await expect(
     dialog
       .frameLocator("iframe")

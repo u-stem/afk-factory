@@ -227,7 +227,7 @@ export async function fetchRecording(
 }
 
 /**
- * 実行の設計に添えた、画面の見本の HTML を読む。
+ * 実行の設計に添えた、画面のモックアップの HTML を読む。
  *
  * @param id タスクの ID。
  * @param runId 実行の ID。
