@@ -54,6 +54,16 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to look at every changed screen it can see, with the final code, before it ends", () => {
+    expect(instructions).toContain(
+      `- 画面の見た目か、画面に出る文を変えたら、変えた画面を見てから作業を終えてください。
+  - 依頼か受け入れ条件が名指しする幅、配色、開いた状態なども見てください。
+  - 見た後に見た目が変わる変更をしたら、変わる画面を、最後のコードで見直してください。
+  - リポジトリの手順で見られる画面は、見ないまま残さないでください。見られなかった画面は、1つずつ、理由を最後のメッセージに書いてください。
+`,
+    );
+  });
+
   test("tell the agent to check what the request says about the code", () => {
     expect(instructions).toContain(
       "- 依頼にある今のコードの説明は、コードで確かめてください。違えば、最後のメッセージに書いてください。",

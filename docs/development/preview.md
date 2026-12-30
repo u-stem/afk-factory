@@ -121,6 +121,7 @@ pw screenshot --filename="$SHOTS/assistant.png" || exit 1
   - 理由: 覆いが見えている範囲の高さで切れ、崩れのように写るため
 - 1枚で終えず、`resize` と `set-color-scheme` を変えて、`pw screenshot` を繰り返す
   - 広い幅の明るい配色と暗い配色、狭い幅の3つを撮る
+    - 受け入れ条件が名指しする組み合わせも撮る
   - 画像のファイル名は、1枚ごとに変える
   - 幅で押す相手が変わるときは、開き直してから撮る
 - 流した後に、`bunx --bun playwright cli list` に `preview` が出ないことを確かめる

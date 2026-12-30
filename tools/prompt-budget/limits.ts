@@ -156,10 +156,10 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   childBackground: 200,
   improvementProposalText: 700,
   modelReviewText: 400,
-  // 本体の指示の3つは、合わせて、分ける前の上限(2,700)を超えない。
   "instructions.md": 500,
   "instructions-github.md": 700,
-  "instructions-work.md": 1_500,
+  // 変えた画面を、最後のコードで見てから終えることと、見られなかった理由が要る。書かないと、見られる画面を見ないまま PR を出すことがある。
+  "instructions-work.md": 1_800,
   // 設計の節の書き方。当てはまる節を書くときだけ、エージェントが読む。
   "methods/afk-design-data.md": 300,
   "methods/afk-design-flow.md": 300,
@@ -179,7 +179,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-review-operation.md": 100,
   "methods/afk-review-security.md": 100,
   "methods/afk-review-ui.md": 300,
-  "pr-template.md": 800,
+  // 見ていない画面に、理由を添えさせる文が要る。書かないと、見られない画面だったのかを、読む人が見分けられない。
+  "pr-template.md": 900,
   "skills/initial-setup/SKILL.md": 6_700,
   // 新しい VM から始まることと、道具と OS のライブラリの入れ方が要る。書かないと、手で行った準備に頼る設定になり、次のタスクの準備が失敗することがある。Docker を使う初期設定だけが読む。
   "skills/initial-setup/docker.md": 1_800,
