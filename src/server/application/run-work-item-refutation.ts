@@ -150,8 +150,9 @@ export async function refuteDesign(
 }
 
 /**
- * 起動を流し、段か実行の上限と、エージェントの誤りで終わったときだけ、理由にして返す。反証と、画面のモックアップが使う。
+ * 起動を流し、段か実行の上限と、エージェントの誤りか VM の失敗で終わったときだけ、理由にして返す。反証と、画面のモックアップが使う。
  *
+ * VM の失敗も、エージェントの誤りとして返す。書けた設計を捨てないためで、使えないままなら、次の起動が見つける。
  * ログには、理由の語だけを残す。エージェントの文は含めない。
  *
  * @param context 実行。
@@ -183,7 +184,8 @@ export async function untilStop<T>(
 function stopOf(error: unknown): RefutationLaunchStop | undefined {
   const limit = limitStopOf(error);
   if (limit !== undefined) return limit;
-  return error instanceof RunFailure && error.kind === "agent_error"
+  return error instanceof RunFailure &&
+    (error.kind === "agent_error" || error.kind === "sandbox_failed")
     ? "agent_error"
     : undefined;
 }

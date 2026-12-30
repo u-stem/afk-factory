@@ -216,7 +216,7 @@ describe("isParkableStop", () => {
     "no_commits",
     "sandbox_failed",
   ] as const)("parks %s while the agent and the checks work", (kind) => {
-    expect(WORKING.map((phase) => isParkableStop(kind, phase))).toEqual([
+    expect(WORKING.map((phase) => isParkableStop(kind, phase, false))).toEqual([
       true,
       true,
       true,
@@ -227,16 +227,33 @@ describe("isParkableStop", () => {
   test("parks a sandbox that failed while the pull request is made", () => {
     expect(
       PREPARING_OR_LATER.map((phase) =>
-        isParkableStop("sandbox_failed", phase),
+        isParkableStop("sandbox_failed", phase, false),
       ),
     ).toEqual([false, true, false]);
+  });
+
+  // 続きの実行は、準備の段階でも、前の実行の作業を持っている。
+  test.each(["sandbox_failed", "setup_failed", "time_exceeded"] as const)(
+    "parks %s while a continuation prepares",
+    (kind) => {
+      expect(isParkableStop(kind, "preparing", true)).toBe(true);
+    },
+  );
+
+  // 作業の段階で準備が通らないのは、VM を作り直した実行などである。
+  test("parks a setup that failed for a run that already has work", () => {
+    expect(
+      [...WORKING, ...PREPARING_OR_LATER].map((phase) =>
+        isParkableStop("setup_failed", phase, false),
+      ),
+    ).toEqual([true, true, true, false, false, false]);
   });
 
   test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
     "fails %s before the work and from the publishing on",
     (kind) => {
       expect(
-        PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase)),
+        PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase, false)),
       ).toEqual([false, false, false]);
     },
   );
@@ -244,18 +261,16 @@ describe("isParkableStop", () => {
   test.each(["time_exceeded", "budget_exceeded"] as const)(
     "parks %s while the agent works",
     (kind) => {
-      expect(WORKING.map((phase) => isParkableStop(kind, phase))).toEqual([
-        true,
-        true,
-        true,
-      ]);
+      expect(
+        WORKING.map((phase) => isParkableStop(kind, phase, false)),
+      ).toEqual([true, true, true]);
     },
   );
 
   test.each(["time_exceeded", "budget_exceeded"] as const)(
     "does not park %s while the text of the pull request is written, which falls back to a text instead",
     (kind) => {
-      expect(isParkableStop(kind, "publishing")).toBe(false);
+      expect(isParkableStop(kind, "publishing", false)).toBe(false);
     },
   );
 
@@ -266,7 +281,7 @@ describe("isParkableStop", () => {
     "time_exceeded",
     "budget_exceeded",
   ] as const)("fails %s while the design is written", (kind) => {
-    expect(isParkableStop(kind, "designing")).toBe(false);
+    expect(isParkableStop(kind, "designing", false)).toBe(false);
   });
 
   test.each(["time_exceeded", "budget_exceeded"] as const)(
@@ -274,7 +289,7 @@ describe("isParkableStop", () => {
     (kind) => {
       expect(
         (["preparing", "reporting"] as const).map((phase) =>
-          isParkableStop(kind, phase),
+          isParkableStop(kind, phase, false),
         ),
       ).toEqual([false, false]);
     },
@@ -289,11 +304,14 @@ describe("isParkableStop", () => {
         "time_exceeded",
         "budget_exceeded",
         "sandbox_failed",
+        "setup_failed",
       ].includes(kind),
   );
 
   test.each(OTHERS)("never parks %s", (kind) => {
-    expect(RUN_PHASES.some((phase) => isParkableStop(kind, phase))).toBe(false);
+    expect(RUN_PHASES.some((phase) => isParkableStop(kind, phase, false))).toBe(
+      false,
+    );
   });
 });
 

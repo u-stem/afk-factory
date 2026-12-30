@@ -41,6 +41,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   outputTail,
+  RunFailure,
   type RunWorkItemDeps,
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
@@ -520,6 +521,8 @@ type Options = {
   removeWorktree?: () => Promise<void>;
   /** 作業のフォルダがあるかの確かめが投げる。 */
   worktreeCheckThrows?: boolean;
+  /** 設定のファイルを読むときに投げる失敗。準備の途中の失敗を起こす。省くと、読める。 */
+  readConfigThrows?: Error;
   /** タスクの種別。省くと、`ITEM` の種別。 */
   kind?: WorkItemKind;
   /** 止まりの事実を集めるときに、複製から読む、コミットした差分。省くと、空。 */
@@ -584,6 +587,8 @@ type Options = {
   stop?: InputRequest | undefined;
   /** 止まりが指す、止まった実行。省くと、ない。 */
   stoppedRun?: Run | undefined;
+  /** `stop` の実行が、さらに前の止まりの続きだったときの、前の止まり。省くと、ない。 */
+  earlierStop?: InputRequest;
   /** 作業のフォルダの上で、続きを始めた止まりの数。省くと 0。 */
   humanInputs?: number;
   /** 開いている PR を探したときの答え。省くと、ない。 */
@@ -843,7 +848,9 @@ function setUp(options: Options = {}) {
     designRedos,
     inputRequests: {
       findByContinuationRunId: (id) =>
-        options.stop?.continuationRunId === id ? options.stop : undefined,
+        [options.stop, options.earlierStop].find(
+          (stop) => stop?.continuationRunId === id,
+        ),
       countContinuedOn: (ownerRunId) => {
         humanInputQueries.push(ownerRunId);
         return options.humanInputs ?? 0;
@@ -911,6 +918,9 @@ function setUp(options: Options = {}) {
         readRefs.push(`${sha}:${path}`);
         stopAt("readFile");
         if (path === "docs/pr.md") stopAt("readTemplate");
+        if (options.readConfigThrows !== undefined) {
+          throw options.readConfigThrows;
+        }
         if (fullName === EXTENSION) {
           return path === "pr-template.md"
             ? options.productTemplate
@@ -10074,6 +10084,103 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test("waits for input again when the sandbox fails while it prepares", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        readConfigThrows: new RunFailure("sandbox_failed", "no daemon"),
+      });
+
+      await world.start();
+
+      expect([
+        world.parks.map(({ request }) => request.failureKind),
+        world.cleanups,
+        world.statuses,
+      ]).toEqual([
+        ["sandbox_failed"],
+        ["patch /data/runs/run-1/changes.patch"],
+        [],
+      ]);
+    });
+
+    describe("after a continuation that stopped before its agent began", () => {
+      // エージェントを起こせずに止まった続きの実行 run-b。その前の止まり(`STOP`)の補足を、エージェントに渡していない。
+      const UNDELIVERED = {
+        run: CONTINUATION,
+        earlierStop: { ...STOP, continuationRunId: "run-b" },
+        stop: {
+          ...STOP,
+          id: "input-2",
+          runId: "run-b",
+          failureKind: "sandbox_failed",
+          note: "Docker is back.",
+        },
+        stoppedRun: {
+          ...STOPPED,
+          id: "run-b",
+          failureKind: "sandbox_failed",
+          phase: "implementing",
+          sessionId: null,
+        },
+      } satisfies Options;
+      const continuedWith = (note: string) =>
+        continuationPrompt(
+          ITEM,
+          {
+            failureKind: "checks_failed",
+            note,
+            failedCheck: null,
+            facts: null,
+          },
+          () => NONCE,
+        );
+
+      test("hands over the reason and the notes that no agent got", async () => {
+        const world = setUp(UNDELIVERED);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuedWith("Use the second option.\n\nDocker is back."),
+        );
+      });
+
+      test("hands over only the last stop when the agent had begun", async () => {
+        const world = setUp({
+          ...UNDELIVERED,
+          stoppedRun: { ...UNDELIVERED.stoppedRun, sessionId: "session-b" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "sandbox_failed",
+              note: "Docker is back.",
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+          ),
+        );
+      });
+
+      test("hands over the earlier note alone when no note was added", async () => {
+        const world = setUp({
+          ...UNDELIVERED,
+          stop: { ...UNDELIVERED.stop, note: null },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuedWith("Use the second option."),
+        );
+      });
+    });
+
     test("tells the continuation to write the script of the first run", async () => {
       const world = setUp({
         ...WITH_STOP,
@@ -11114,6 +11221,64 @@ describe("a run of a repository that needs Docker", () => {
       ],
     ]);
     expect(world.created).toHaveLength(1);
+  });
+
+  // 前の実行の作業を持っているので、VM を開けないだけで捨てない。
+  test("waits for input when no sandbox opens for a continuation", async () => {
+    const world = setUp({
+      run: {
+        ...RUN,
+        startSha: SHA,
+        defaultBranch: "main",
+        continuesRunId: "run-0",
+      },
+      stop: {
+        id: "input-1",
+        workItemId: "item-1",
+        runId: "run-0",
+        failureKind: "checks_failed",
+        facts: null,
+        factsUnreadable: false,
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: NOW,
+        note: null,
+        answeredAt: NOW,
+        continuationRunId: "run-1",
+        closedAt: null,
+      },
+      config: DOCKER,
+      opened: { ok: false, detail: "refused: busy" },
+    });
+
+    await world.start();
+
+    expect([
+      world.parks.map(({ request }) => request.failureKind),
+      world.statuses,
+      world.cleanups,
+    ]).toEqual([
+      ["sandbox_failed"],
+      [],
+      ["patch /data/runs/run-1/changes.patch"],
+    ]);
+  });
+
+  // 続ける作業があるので、作り直した VM の準備のために捨てない。
+  test("waits for input when the setup fails in a sandbox that had to be made again", async () => {
+    const world = setUp({
+      run: { ...RESUMED, sessionId: null },
+      config: DOCKER,
+      opened: MADE,
+      commandResults: { "bun install": [{ ok: false, output: "no network" }] },
+    });
+
+    await world.start();
+
+    expect([
+      world.parks.map(({ request }) => request.failureKind),
+      world.statuses,
+    ]).toEqual([["setup_failed"], []]);
   });
 
   test("sets up a sandbox that had to be made again", async () => {

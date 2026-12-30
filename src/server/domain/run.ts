@@ -183,29 +183,40 @@ const WORKING_PHASES: readonly RunPhase[] = [
  *
  * 入力待ちにするのは、作業を残して人が補足を渡せば進められる止まり方だけである。
  * - `checks_failed`、`missing_trailer`、`no_commits`: 作業の段階(実装、検証、直し)で、直しを使い切ったか、直せなかった
- * - `time_exceeded`、`budget_exceeded`: 作業の段階(実装、検証、直し)で、上限に達した
- * - `sandbox_failed`: 作業の段階(実装、検証、直し)か、PR の段階で、VM を使えなくなった。作業のせいではないので、そのまま続ければ進みうる
+ * - `time_exceeded`、`budget_exceeded`: 作業の段階(実装、検証、直し)で、上限に達した。時間だけは、入力待ちの続きの準備で達したときも含む
+ * - `sandbox_failed`: 作業の段階(実装、検証、直し)か、PR の段階か、入力待ちの続きの準備で、VM を使えなくなった。作業のせいではないので、そのまま続ければ進みうる
+ * - `setup_failed`: 前の作業を続ける実行の準備が、通らなかった(作り直した VM で、`setup` のコマンドを流し直したときなど)
  *
- * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、要件と設計の段階の失敗(時間切れ、金額の上限、要件や設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 初めての準備の段階の失敗(`setup` のコマンドの時間切れなど)と、要件と設計の段階の失敗(時間切れ、金額の上限、要件や設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
  * PR の文を書かせている間(`publishing`)に上限に達したときは、入力待ちにも失敗にもせず、代わりの文で PR を作る(`writePrText`)。修正の実行は、もともと入力待ちにしないが、コミットがあれば、同じく失敗にせず push する(`recordEntryReplies`)。
  * 要件と設計の段階は、作業を何も書かず、人が補足を渡しても、同じ文書をやり直すだけなので、作業の段階に数えない。
  * 拡張の食い違い、秘密の値の検出、push の失敗、作業のフォルダがない、エージェントの失敗は、種類が失敗である。
  *
  * @param kind 失敗の種類。
  * @param phase 失敗したときの実行の段階。流れを始めた時の行ではなく、止まったときの行から読む。
+ * @param continuesWork 入力待ちの続きの実行か。準備の段階でも、前の実行の作業を持っている。
  * @returns 入力待ちにして止めるなら true。失敗にするなら false。
  */
-export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
+export function isParkableStop(
+  kind: FailureKind,
+  phase: RunPhase,
+  continuesWork: boolean,
+): boolean {
+  // 続きの実行は、準備の段階でも、前の実行の作業を持っている。
+  const hasWork =
+    WORKING_PHASES.includes(phase) || (phase === "preparing" && continuesWork);
   switch (kind) {
     case "checks_failed":
     case "missing_trailer":
     case "no_commits":
-    case "time_exceeded":
     case "budget_exceeded":
       return WORKING_PHASES.includes(phase);
+    case "setup_failed":
+    case "time_exceeded":
+      return hasWork;
     case "sandbox_failed":
       // PR の段階では、検証を通った作業ができている。VM のために捨てない。
-      return phase === "publishing" || WORKING_PHASES.includes(phase);
+      return phase === "publishing" || hasWork;
     default:
       return false;
   }

@@ -309,6 +309,7 @@ const STOP_REASON_TEXTS: Readonly<Partial<Record<FailureKind, string>>> = {
   time_exceeded: "時間の上限に達しました",
   budget_exceeded: "金額の上限に達しました",
   sandbox_failed: "作業を動かす VM を使えなくなりました",
+  setup_failed: "準備のコマンドが通りませんでした",
 };
 
 // 止まった理由がどれにも当たらないときの文。

@@ -142,14 +142,7 @@ export function createOpenSandbox(deps: {
     return undefined;
   }
 
-  // ほかの実行の作業のフォルダを使う実行に、自分の実行の場所も見せる。
-  async function showOwnFolder(
-    name: string,
-    ownerId: string,
-    runId: string,
-  ): Promise<string | undefined> {
-    if (runId === ownerId) return undefined;
-    const path = await deps.folders.create(runId);
+  async function show(name: string, path: string): Promise<string | undefined> {
     const shown = await sandbox.mount(name, { path, readOnly: false });
     return shown.ok ? undefined : detailOf(shown);
   }
@@ -172,9 +165,13 @@ export function createOpenSandbox(deps: {
     // 続けるセッションは、作り終えた VM の中でしか始まらない。
     const usable = mode === "resume" || deps.records.isPrepared(ownerId);
     const kept = mode !== "new" && left && usable;
+    // ほかの実行の作業のフォルダを使う実行には、自分の実行の場所も見せる。
+    // 投げうるので、VM を作る前に用意する。作った後に投げると、作った VM が残るためである。
+    const ownFolder =
+      run.id === ownerId ? undefined : await deps.folders.create(run.id);
     const problem =
       (kept ? await restart(name) : await make(name, ownerId, request)) ??
-      (await showOwnFolder(name, ownerId, run.id));
+      (ownFolder === undefined ? undefined : await show(name, ownFolder));
     if (problem !== undefined) {
       if (!kept) await sandbox.remove(name);
       return { ok: false, detail: problem };
