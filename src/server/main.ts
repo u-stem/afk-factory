@@ -3646,6 +3646,7 @@ function flushHeldRequests() {
   issueIntakeWatcher.flush();
   pullRequestReviewWatcher.flush();
   scheduledChecksWatcher.flush();
+  sandboxesWatcher.flush();
 }
 
 // 流れがないのに進行中のまま残った実行(終わりを書けなかった実行)を、起こし直さずに一時停止にする。
