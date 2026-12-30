@@ -1,4 +1,4 @@
-// 重い実行(`bun run test:parallel`、`bun run e2e`)の入口が呼ぶ、順番待ち。
+// 重い実行(`bun run test:parallel`、`bun run e2e`、`bun run check`)の入口が呼ぶ、順番待ち。
 // 置き場の決め方、飛ばす条件、待っている間のシグナルを扱い、本体は `queue.ts` に任せる。
 // 仕組みと理由は docs/development/testing.md の「重い実行の順番待ち」にある。
 
@@ -18,6 +18,8 @@ const NO_LEASE: Lease = { release: () => {} };
 export type EnterOptions = {
   /** 持ち主の記録に出す、実行の名前。 */
   readonly label: string;
+  /** 並ぶ列。同じ列の実行だけを待つ。省くと、テスト全体の列。 */
+  readonly lane?: "check";
   /** 持ち主の記録に出す、作業の場所。既定は今のフォルダ。 */
   readonly cwd?: string;
   /** 環境変数。既定は `process.env`。 */
@@ -40,7 +42,7 @@ function defaultDir(): string {
 }
 
 /**
- * 重い実行を始める前に呼ぶ。マシン全体で、同時に進む重い実行を1つにする。
+ * 重い実行を始める前に呼ぶ。マシン全体で、同時に進む重い実行を、列ごとに1つにする。
  *
  * 飛ばす条件は、環境変数 `AFKTORY_SKIP_RUN_QUEUE`、`CI`、親が同じ鍵を持つことである。
  * 待っている間に Ctrl-C などで止められたら、札を片付けて、シグナルの慣例の終了コードで終わる。
@@ -58,7 +60,11 @@ export async function enterHeavyRun(options: EnterOptions): Promise<Lease> {
     pollMs,
     log = (line: string) => console.error(line),
   } = options;
-  const dir = options.dir ?? env[DIR_ENV] ?? defaultDir();
+  // 列ごとに、鍵と札の置き場を分ける。
+  const dir = join(
+    options.dir ?? env[DIR_ENV] ?? defaultDir(),
+    options.lane ?? "",
+  );
   const lockPath = join(dir, "lock");
   if (decideQueueUse(env, lockPath) !== "queue") return NO_LEASE;
 

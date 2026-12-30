@@ -886,22 +886,28 @@ NODE_ENV=production PORT=23999 \
 
 ### 重い実行の順番待ち
 
-- 次の2つは、マシン全体で、同時に1つしか流れない
-  - `bun run test:parallel`
-  - `bun run e2e`
+- 重い実行は、マシン全体で、列ごとに、同時に1つしか流れない
+  - テスト全体の列には、`bun run test:parallel` と `bun run e2e` が並ぶ
+  - 検査の列には、`bun run check` が並ぶ
+  - 列が違う実行は、互いを待たない
+    - 1つの worktree で、検査とテスト全体を、同時に流せるようにするため
 - 理由は、複数の worktree とセッションが、同時に流すと遅くなり、結果を信じられなくなるため
   - `bun run test:parallel` は、すべてのコアを使う
   - 2つが重なると、テストが時間切れで落ち、流し直しになることがある
     - 上限は、「テスト1本の時間の上限」にある
+  - `bun run check` も、型検査などを同時に流すので、1つで多くのコアとメモリを使う
+    - 3つの worktree で重なったときに、単独で1秒もかからないテストまで時間切れになった
 - 流す前に、鍵を取る
   - 鍵を持つ実行が終わるまで、次の実行は自動で待つ
   - 待つ実行は、着いた順に始まる
-  - 入口は、次の2つである
+  - 入口は、次の3つである
     - `tools/coverage/run.ts`
     - `e2e/global-setup.ts`
+    - `tools/check/main.ts`
   - 仕組みは `tools/run-queue/` にある
-- 鍵は、利用者ごとに1つで、リポジトリの外にある
+- 鍵は、利用者ごとに、列に1つずつで、リポジトリの外にある
   - 置き場は `~/.cache/afk-factory/run-queue/` である
+    - 検査の列の鍵は、その下の `check/` にある
   - 作業のフォルダによらないので、どの worktree からも同じ鍵になる
   - 環境変数 `AFKTORY_RUN_QUEUE_DIR` で置き場を替えられる
     - 置き場を替えるのは、テストが本物の鍵に触れないためである
@@ -934,7 +940,7 @@ NODE_ENV=production PORT=23999 \
 - `bun preview` は、鍵を持たない
   - 見本を起こしたままにするだけで、重くないため
 - 守らないもの
-  - 軽い確認（`tsc`、`oxlint`、`knip` など）
+  - 1つずつ流す検査（`bunx tsc --noEmit`、`bunx oxlint`、`bunx knip` など）
   - パスを指した `bun test <パス>` と、`COVERAGE=off bun test <パス>`
   - ミューテーションテスト（`bun tools/mutation/main.ts`）
     - 時間の上限が短く、待つと流せずに終わるため
