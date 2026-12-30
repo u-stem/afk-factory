@@ -38,20 +38,23 @@ function parseWith<T>(shape: z.ZodType<T>, text: string): T | undefined {
  */
 export function createSbxTool(options: SbxOptions): SandboxTool {
   const call = createSbxCall(options);
-  async function read<T>(
-    args: readonly string[],
-    shape: z.ZodType<T>,
-  ): Promise<T | undefined> {
-    const answer = await call(args, { limitMs: READ_LIMIT_MS });
-    return answer.ok ? parseWith(shape, answer.stdout) : undefined;
-  }
   return {
     async version() {
-      const found = await read(["version", "--json"], versionShape);
-      return found?.client.version.replace(/^v/, "");
+      const answer = await call(["version", "--json"], {
+        limitMs: READ_LIMIT_MS,
+      });
+      if (!answer.ok) {
+        return { installed: answer.reason !== "not_installed", version: null };
+      }
+      const found = parseWith(versionShape, answer.stdout);
+      return {
+        installed: true,
+        version: found?.client.version.replace(/^v/, "") ?? null,
+      };
     },
     async disk() {
-      const found = await read(["df", "--json"], diskShape);
+      const answer = await call(["df", "--json"], { limitMs: READ_LIMIT_MS });
+      const found = answer.ok ? parseWith(diskShape, answer.stdout) : undefined;
       if (found === undefined) return undefined;
       const volumes = new Map(found.volumes.map((one) => [one.name, one.size]));
       return {

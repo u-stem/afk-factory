@@ -32,7 +32,7 @@ export function preparationTextOf(seen: SeenDocker): PreparationText {
     const text = seen === "reading" ? "確認中" : UNREADABLE;
     return { tool: text, dockerLogin: text, claudeLogin: text, lacks: false };
   }
-  if (seen.version === null) {
+  if (!seen.installed) {
     return {
       tool: "見つかりません",
       dockerLogin: NOT_CHECKED,
@@ -40,25 +40,27 @@ export function preparationTextOf(seen: SeenDocker): PreparationText {
       lacks: true,
     };
   }
+  // 入っていても、答えないことがある。
+  const tool = seen.version ?? UNREADABLE;
   switch (seen.problem) {
     case "docker_not_ready":
       // ログインしていないときのほかに、道具が答えないときもある。
       return {
-        tool: seen.version,
+        tool,
         dockerLogin: UNREADABLE,
         claudeLogin: NOT_CHECKED,
         lacks: true,
       };
     case "docker_login_missing":
       return {
-        tool: seen.version,
+        tool,
         dockerLogin: LOGGED_IN,
         claudeLogin: "未ログイン",
         lacks: true,
       };
     case null:
       return {
-        tool: seen.version,
+        tool,
         dockerLogin: LOGGED_IN,
         claudeLogin: LOGGED_IN,
         lacks: false,

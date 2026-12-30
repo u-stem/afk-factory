@@ -416,7 +416,7 @@ describe("the sbx wrapper", () => {
     const tool = createSbxTool(options());
 
     expect([await tool.version(), await tool.disk()]).toEqual([
-      "0.57.0",
+      { installed: true, version: "0.57.0" },
       { totalBytes: 0, bytesByName: new Map() },
     ]);
   });
