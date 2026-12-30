@@ -368,6 +368,38 @@ describe("a rerun", () => {
     );
   });
 
+  test("goes back to be divided again and stays recorded, only while it is a rerun", () => {
+    const { store, fail } = setup();
+    fail("one", HEAD);
+    const before = repairOf(store.listByOrigin("run-of-item-a"));
+    store.startRerun("one", RERUN);
+
+    store.reopenRerun("one");
+
+    expect(repairOf(store.listByOrigin("run-of-item-a"))).toEqual(
+      expect.objectContaining({
+        state: "detected",
+        cause: null,
+        reason: null,
+        rerun: { jobIds: [11, 12], at: LATER },
+        detectedAt: before?.detectedAt,
+        diagnosedAt: null,
+        finishedAt: null,
+      }),
+    );
+    expect(store.startRerun("one", RERUN)).toBe(false);
+
+    store.giveUp("one", {
+      cause: "unrelated",
+      reason: "rerun_failed",
+      at: LATER,
+    });
+    store.reopenRerun("one");
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
+      ["one", "gave_up", "rerun_failed"],
+    ]);
+  });
+
   test("stays recorded when the same head fails again after it passed", () => {
     const { store, fail } = setup();
     fail("one", HEAD);

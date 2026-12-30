@@ -15,7 +15,11 @@ import { createRecordCiResult } from "@/server/application/record-ci-result";
 import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
-import { CI_RERUN_APPEAR_MS, ciRepairActor } from "@/server/domain/ci-repair";
+import {
+  CI_RERUN_APPEAR_MS,
+  type CiFailureCause,
+  ciRepairActor,
+} from "@/server/domain/ci-repair";
 import type { HeadChecks } from "@/server/domain/commit-checks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
@@ -109,6 +113,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
   let ci: "failed" | "running" | "passed" = "failed";
   let failedAt = new Date(START_MS);
   let log = NPM_FORBIDDEN;
+  let answer: CiFailureCause = "undecided";
   const reruns: number[] = [];
   const agentRuns: string[] = [];
   const errors: unknown[] = [];
@@ -182,7 +187,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
               totalCostUsd: 0.01,
               resultText: "",
               structuredOutput: {
-                jobs: [{ number: 1, cause: "undecided" }],
+                jobs: [{ number: 1, cause: answer }],
               },
             };
           },
@@ -285,6 +290,9 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
     fetches: (fails: boolean) => {
       log = fails ? NPM_FORBIDDEN : TEST_FAILED;
     },
+    answers: (cause: CiFailureCause) => {
+      answer = cause;
+    },
     // 流し直したジョブが動き出す。GitHub は、新しい ID を付ける。
     begin: () => {
       jobId += 1;
@@ -336,6 +344,37 @@ test("hands it to a person when it failed again, also over a restart", async () 
   expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_failed"]);
   expect(world.reruns).toEqual([RUN_ID]);
 });
+
+test.each<[CiFailureCause, readonly unknown[]]>([
+  ["pull_request", ["fixing", "pull_request", null]],
+  ["undecided", ["gave_up", "undecided", "cause_undecided"]],
+  ["unrelated", ["gave_up", "unrelated", "rerun_failed"]],
+])(
+  "divides the cause again, without another rerun, when its rerun fails in another way: %s",
+  async (cause, expected) => {
+    const world = setUp();
+    await world.pass(1);
+    expect(world.repair()).toEqual(["rerun", "unrelated", null]);
+    const detectedAt = world.detectedAt();
+    world.begin();
+    await world.pass(1);
+    // 依存を入れられて、テストまで進んでから落ちた。
+    world.fetches(false);
+    world.answers(cause);
+    world.end("failed");
+
+    await world.pass(1);
+    expect(world.actor()).toBe("factory");
+    await world.pass(3);
+
+    expect<unknown>(world.repair()).toEqual(expected);
+    expect(world.agentRuns).toHaveLength(1);
+    expect(world.agentRuns[0]).toContain("(fail) adds");
+    expect(world.reruns).toEqual([RUN_ID]);
+    expect(world.detectedAt()).toEqual(detectedAt);
+    expect(world.errors).toEqual([]);
+  },
+);
 
 test("does not rerun the same head again after it passed and failed", async () => {
   const world = setUp();

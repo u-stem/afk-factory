@@ -91,6 +91,36 @@ describe("ciRepairNotice", () => {
       "PR の CI が失敗しています",
       "PR と関わらない失敗とみて CI を一度再実行しましたが、また失敗しました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
     ],
+    ...(
+      [
+        ["cause_undecided", "原因を決められませんでした。"],
+        [
+          "materials_unreadable",
+          "原因を調べるためのログか差分を読めませんでした。",
+        ],
+        [
+          "diagnosis_failed",
+          "原因を調べるエージェントが答えを出せませんでした。",
+        ],
+      ] as const
+    ).map(([reason, why]): [string, Partial<CiRepair>, string, string] => [
+      `a rerun that failed again without a cause: ${reason}`,
+      { state: "gave_up", cause: "undecided", reason, rerun: true },
+      "PR の CI が失敗しています",
+      `${why}ファクトリーが CI を一度再実行しました。GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。`,
+    ]),
+    [
+      "a rerun that failed again and is looked into",
+      { rerun: true },
+      "PR の CI が失敗しています",
+      "原因を調べています。ファクトリーが CI を一度再実行しました。",
+    ],
+    [
+      "a rerun that failed again and is not looked into",
+      { reason: "auto_run_off", rerun: true },
+      "PR の CI が失敗しています",
+      "自動進行が無効だったので、まだ原因を調べていません。ファクトリーが CI を一度再実行しました。",
+    ],
     [
       "a rerun that GitHub refused",
       {
@@ -151,7 +181,13 @@ describe("ciRepairNotice", () => {
       "a head that failed again after the rerun passed, and changed",
       { state: "superseded", reason: "review_pending", rerun: true },
       "CI が失敗した後に、PR の先頭が替わりました",
-      "原因は調べていません。ファクトリーが CI を一度再実行しました。",
+      "また失敗した後の原因は調べていません。ファクトリーが CI を一度再実行しました。",
+    ],
+    [
+      "a rerun that failed again, and passed before it was looked into",
+      { state: "recovered", reason: "auto_run_off", rerun: true },
+      "失敗した CI は、その後に通りました",
+      "また失敗した後の原因は調べていません。ファクトリーが CI を一度再実行しました。",
     ],
     [
       "a fix that goes on",
