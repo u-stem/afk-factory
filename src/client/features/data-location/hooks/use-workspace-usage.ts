@@ -7,7 +7,7 @@ import { settleWorkspaceUsage } from "@/client/features/data-location/lib/worksp
 /**
  * データのフォルダの大きさを、サーバーに測らせて受け取る。
  *
- * 測るのに数秒かかるので、行を出した後に頼み、答えるまでは `measuring` にする。
+ * 測るのに10秒以上かかることがあるので、行を出した後に頼み、答えるまでは `measuring` にする。
  * 測れなかったときと、通信が届かなかったときは、`bytes` が null の `measured` にする。
  * ページを離れたら、通信を切り、遅れて届いた答えは捨てる。
  *

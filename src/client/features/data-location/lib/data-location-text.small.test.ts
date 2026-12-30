@@ -8,7 +8,7 @@ import {
 
 const LOCATION: DataLocation = {
   database: { path: "/data/afk-factory.db", bytes: 2_200_000 },
-  workspace: { path: "/data" },
+  workspace: { path: "/data", lastBytes: null },
   freeBytes: 418_000_000_000,
 };
 
@@ -65,10 +65,37 @@ describe("describeDataLocation", () => {
     );
   });
 
-  test("writes 計測中 while the workspace is measured", () => {
+  test("writes 計測中 while the workspace is measured for the first time", () => {
     expect(describeDataLocation(LOCATION, MEASURING).workspace.amount).toBe(
       "計測中",
     );
+  });
+
+  describe("when the workspace was measured before", () => {
+    const MEASURED_BEFORE: DataLocation = {
+      ...LOCATION,
+      workspace: { path: "/data", lastBytes: 3_300_000_000 },
+    };
+
+    test("writes the last size while it is measured again", () => {
+      expect(
+        describeDataLocation(MEASURED_BEFORE, MEASURING).workspace.amount,
+      ).toBe("3.3 GB");
+    });
+
+    test("writes the new size once it is measured", () => {
+      expect(
+        describeDataLocation(MEASURED_BEFORE, MEASURED).workspace.amount,
+      ).toBe("4.4 GB");
+    });
+
+    test("keeps the last size when it could not be measured again", () => {
+      const usage: WorkspaceUsage = { kind: "measured", bytes: null };
+
+      expect(
+        describeDataLocation(MEASURED_BEFORE, usage).workspace.amount,
+      ).toBe("3.3 GB");
+    });
   });
 
   test("writes 不明 when the workspace could not be measured", () => {
