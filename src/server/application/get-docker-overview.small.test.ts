@@ -178,23 +178,22 @@ describe("createGetDockerOverview", () => {
     );
   });
 
-  // 準備の確かめが答えなかったすぐ後なので、読み直しても待つだけである。
-  test("does not list the VMs when Docker is not ready", async () => {
-    const { answer, calls } = await read({
+  // 準備の確かめは、ログインの一覧だけを読めないときも、同じ答えを返すためである。
+  test("still tells the state of the VMs when Docker is not ready", async () => {
+    const { answer } = await read({
       problem: "docker_not_ready",
-      recorded: ["run-1"],
+      recorded: ["run-2"],
     });
 
-    expect([answer.sandboxes.map(({ sandbox }) => sandbox), calls]).toEqual([
-      [null],
-      ["version", "disk"],
+    expect(answer.sandboxes.map(({ sandbox }) => sandbox)).toEqual([
+      { state: "stopped" },
     ]);
   });
 
   test("lists the VMs once for all that rest", async () => {
     const { calls } = await read({ recorded: ["run-2", "run-4", "run-5"] });
 
-    expect(calls).toEqual(["version", "disk", "list"]);
+    expect(calls.filter((call) => call === "list")).toEqual(["list"]);
   });
 
   test("tells the VM of a retried item from the one before", async () => {
