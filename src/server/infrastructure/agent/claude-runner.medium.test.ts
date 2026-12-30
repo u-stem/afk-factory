@@ -2027,7 +2027,7 @@ describe("createClaudeRunner in a sandbox", () => {
   const IN_SANDBOX = { kind: "sandbox", name: "afk-1" } as const;
 
   // VM の代わりに、偽の sbx が、`folder` に置いた偽の claude を、この Mac で動かす。
-  function sandboxRunner(resultGraceMs?: number) {
+  function sandboxRunner(resultGraceMs?: number, sbx?: string) {
     return createClaudeRunner({
       command: "/opt/mac/bin/claude",
       ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
@@ -2036,7 +2036,7 @@ describe("createClaudeRunner in a sandbox", () => {
       runsDir: "/data/runs",
       env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
       sandbox: {
-        command: placeFakeSbx(folder, "afk-1"),
+        command: sbx ?? placeFakeSbx(folder, "afk-1"),
         env: {},
         log: () => {},
       },
@@ -2182,6 +2182,15 @@ describe("createClaudeRunner in a sandbox", () => {
     await expect(running).rejects.toThrow("no database");
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
     expect(await disappearsWithin(pid, 3000)).toBe(true);
+  });
+
+  test("takes an sbx that cannot start for a failure of the sandbox", async () => {
+    const outcome = await sandboxRunner(
+      undefined,
+      join(folder, "missing-sbx"),
+    ).run(request({ place: IN_SANDBOX }));
+
+    expect(outcome.kind).toBe("sandbox_failed");
   });
 
   test("starts nothing when the sandboxes cannot be used", async () => {
