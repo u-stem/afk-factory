@@ -41,12 +41,12 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
 
   await test.step("one item stops to wait for input and another fails", async () => {
     await commitToOrigin(factory.fakes, "acme/store-web", {
-      ".afk-factory/config.json": JSON.stringify({
+      ".afktory/config.json": JSON.stringify({
         checks: [{ name: "test", run: `test -f ${CHECK_PASSING_FILE}` }],
       }),
     });
     await commitToOrigin(factory.fakes, "acme/blog-web", {
-      ".afk-factory/config.json": JSON.stringify({
+      ".afktory/config.json": JSON.stringify({
         setup: ["false"],
         checks: [{ name: "test", run: "true" }],
       }),

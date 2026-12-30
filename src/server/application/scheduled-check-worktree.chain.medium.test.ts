@@ -47,7 +47,7 @@ const COMMAND = `ls | tr '\\n' ' ' >> "$SEEN"; cat version >> "$SEEN"; touch lef
 function originFiles(version: string): Record<string, string> {
   return {
     version: `${version}\n`,
-    ".afk-factory/config.json": JSON.stringify({
+    ".afktory/config.json": JSON.stringify({
       setup: ["touch made-by-setup"],
       checks: [{ name: "test", run: "true" }],
       scheduledChecks: [{ name: "audit", run: COMMAND, prompt: "Fix it" }],

@@ -10,6 +10,7 @@ describe("codeKindOf", () => {
     ["CLAUDE.md", "production"],
     ["apps/web/AGENTS.md", "production"],
     [".claude/skills/release/SKILL.md", "production"],
+    [".afktory/pr-template.md", "production"],
     [".afk-factory/pr-template.md", "production"],
     ["src/agent/instructions.md", "production"],
     ["Makefile", "production"],

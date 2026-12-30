@@ -77,7 +77,7 @@ function setUp({ history, check, fix }: Failure, idleFirst = false) {
     join(home, ".gitconfig"),
     `[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`,
   );
-  const config = put(".afk-factory/config.json", "config");
+  const config = put(".afktory/config.json", "config");
   const commits = diverge({ ...history, base: [config, ...history.base] });
   createSqliteWorkItemRepository(db).add({
     id: "item-1",

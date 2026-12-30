@@ -383,7 +383,7 @@ describe("keepTogetherClassName", () => {
 
 describe("splitAfterHyphens", () => {
   test.each<[string, string, readonly string[]]>([
-    ["one hyphen", ".afk-factory/", [".afk-", "factory/"]],
+    ["one hyphen", "store-docs", ["store-", "docs"]],
     ["several hyphens", "a-b-c", ["a-", "b-", "c"]],
     ["a run of hyphens", "--flag", ["-", "-", "flag"]],
     ["only hyphens", "--", ["-", "-"]],
@@ -403,8 +403,8 @@ describe("breakAfterPathSlashes", () => {
   test.each<[string, readonly string[], readonly string[]]>([
     [
       "a path",
-      [".afk-factory/config.json がありません"],
-      [".afk-factory/", "config.json がありません"],
+      [".afktory/config.json がありません"],
+      [".afktory/", "config.json がありません"],
     ],
     ["several slashes", ["a/b/c"], ["a/", "b/", "c"]],
     ["a double slash", ["https://x"], ["https://", "x"]],

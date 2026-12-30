@@ -1,4 +1,4 @@
-import { isCheckName } from "@/server/domain/config-rules";
+import { CONFIG_PATH, isCheckName } from "@/server/domain/config-rules";
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { RepeatedFailureGroup } from "@/server/domain/repeated-failures";
 import type { FailureKind } from "@/server/domain/run";
@@ -319,7 +319,7 @@ export function improvementProposalText(choice: ProposalChoice): {
       "",
       "原因は、次のどれかにあります。",
       "",
-      "- `.afk-factory/config.json` の `services`、`setup`、`checks`",
+      `- \`${CONFIG_PATH}\` の \`services\`、\`setup\`、\`checks\``,
       "- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）",
       "- コード",
       "",
