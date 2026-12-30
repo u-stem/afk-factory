@@ -11,6 +11,7 @@ import {
   INVESTIGATION_CONTINUE_PROMPT,
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
+import { withFailedPreparation } from "@/server/application/run-work-item-prompts";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type InvestigationReport,
@@ -65,10 +66,17 @@ export async function investigate(
   let workText: string | undefined;
   if (phase !== "reporting") {
     setPhase(context, "implementing");
-    const worked = await context.session.work(
+    const asked =
       phase === "preparing" || context.usage.sessionId() === null
         ? await prompt()
-        : INVESTIGATION_CONTINUE_PROMPT,
+        : INVESTIGATION_CONTINUE_PROMPT;
+    const worked = await context.session.work(
+      withFailedPreparation(
+        asked,
+        context.failedPreparation ?? [],
+        () => context.deps.ids.generate(),
+        "investigation",
+      ),
       "build",
     );
     workText = worked.resultText;

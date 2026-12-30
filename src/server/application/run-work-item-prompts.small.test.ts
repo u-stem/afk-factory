@@ -19,6 +19,7 @@ import {
   revisionPrompt,
   SAME_FLAW_ANSWER,
   SMALLEST_FIX_CHECK,
+  withFailedPreparation,
 } from "@/server/application/run-work-item-prompts";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
@@ -3145,5 +3146,42 @@ describe("the script of the recording", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("withFailedPreparation", () => {
+  test("leaves the prompt as it is when nothing failed", () => {
+    expect(withFailedPreparation(CONTINUE_PROMPT, [], nonce, "change")).toBe(
+      CONTINUE_PROMPT,
+    );
+  });
+
+  test("adds the commands and their output as data", () => {
+    const prompt = withFailedPreparation(
+      CONTINUE_PROMPT,
+      [
+        { command: "docker compose up", output: "bad file" },
+        { command: "bun install", output: "no lock" },
+      ],
+      () => "n1",
+      "change",
+    );
+
+    expect(prompt).toStartWith(`${CONTINUE_PROMPT}\n\n`);
+    expect(prompt).toContain(
+      "<failed-preparation-n1>\n$ docker compose up\nbad file\n\n$ bun install\nno lock\n</failed-preparation-n1>",
+    );
+  });
+
+  // 調査は、ファイルを変えない。
+  test.each([
+    ["change", "リポジトリのファイルのせいなら直し"],
+    ["investigation", "確かめられなかったことがあれば、報告に書いて"],
+  ] as const)("tells what to do about it in a run for %s", (work, advice) => {
+    const failed = [{ command: "bun install", output: "no lock" }];
+
+    expect(withFailedPreparation("Go on.", failed, nonce, work)).toContain(
+      advice,
+    );
   });
 });

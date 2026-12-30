@@ -17,11 +17,11 @@ type World = {
   readonly recorded?: readonly string[];
 };
 
-// run-1 は進行中で VM が動いていて、run-2 は一時停止で VM を止めてある。run-3 のタスクは消えている。run-4 は進行中で、VM がまだない。
+// run-1 は進行中で VM が動いていて、run-2 は一時停止で VM を止めてある。run-3 のタスクは消えている。run-4 は進行中で、VM がまだない。run-5 は一時停止で、VM が消えている。
 async function read(world: World = {}) {
   const calls: string[] = [];
   const items = new Map(
-    (["running", "paused", undefined, "running"] as const).flatMap(
+    (["running", "paused", undefined, "running", "paused"] as const).flatMap(
       (status, index) => {
         const number = index + 1;
         const id = `item-${number}`;
@@ -132,6 +132,7 @@ describe("createGetDockerOverview", () => {
   test.each([
     ["the run is gone", "run-9"],
     ["the work item is gone", "run-3"],
+    ["it was stopped and removed by hand", "run-5"],
   ])("leaves out a VM when %s", async (_case, ownerId) => {
     expect((await read({ recorded: [ownerId] })).answer.sandboxes).toEqual([]);
   });

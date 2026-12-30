@@ -11,6 +11,7 @@ src/client/features/assistant/hooks/use-follow-latest.ts
 src/client/features/away/api/away-api.ts
 src/client/features/away/hooks/use-away.ts
 src/client/features/data-location/hooks/use-workspace-usage.ts
+src/client/features/docker/hooks/use-docker-overview.ts
 src/client/features/factory/api/factory-api.ts
 src/client/features/factory/hooks/use-factory-choice.ts
 src/client/features/factory/hooks/use-factory-notice.ts
@@ -89,6 +90,7 @@ src/client/features/work-items/hooks/use-land-on-last-statement.ts
 src/client/features/work-items/hooks/use-push-approval.ts
 src/client/features/work-items/hooks/use-recording-video.ts
 src/client/features/work-items/hooks/use-remove-work-item-image.ts
+src/client/features/work-items/hooks/use-run-sandbox.ts
 src/client/features/work-items/hooks/use-work-filter.ts
 src/client/features/work-items/hooks/use-work-item-dialog-lifecycle.ts
 src/client/features/work-items/hooks/use-work-item-image.ts
