@@ -38,8 +38,7 @@ export function createGetRunSandbox(deps: {
     | undefined;
 }): GetRunSandbox {
   return async (workItemId) => {
-    const item = deps.workItems.findById(workItemId);
-    if (item === undefined) return undefined;
+    if (deps.workItems.findById(workItemId) === undefined) return undefined;
     const run = deps.runs.listLatest([workItemId]).get(workItemId);
     if (run === undefined || deps.sandboxes === undefined) {
       return { sandbox: null };
@@ -48,7 +47,8 @@ export function createGetRunSandbox(deps: {
     if (!deps.sandboxes.records.list().includes(ownerId)) {
       return { sandbox: null };
     }
-    const working = item.status === "running";
+    const working = () =>
+      deps.workItems.findById(workItemId)?.status === "running";
     const sandbox = await readRunSandboxStatus(
       deps.sandboxes,
       ownerId,

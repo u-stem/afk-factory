@@ -29,13 +29,13 @@ export type RunSandboxReads = {
  *
  * @param deps VM の一覧と中の読み口と、錠。
  * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
- * @param working タスクが進行中か。進行中なら、動いていない VM は、これから動く。
+ * @param working タスクが今進行中かを読む関数。進行中なら、動いていない VM は、これから動く。錠を待つ間に変わりうるので、使うたびに読む。
  * @returns VM の様子。VM がなければ null。一覧を読めなければ `unreadable`。
  */
 export async function readRunSandboxStatus(
   deps: RunSandboxReads,
   ownerId: string,
-  working: boolean,
+  working: () => boolean,
 ): Promise<RunSandboxStatus | null | "unreadable"> {
   const name = sandboxNameOf(ownerId);
   const restingOf = async (): Promise<
@@ -45,7 +45,7 @@ export async function readRunSandboxStatus(
     if (sandboxes === undefined) return "unreadable";
     const found = sandboxes.find((one) => one.name === name);
     if (found?.running === true) return undefined;
-    if (working) return { state: "making" };
+    if (working()) return { state: "making" };
     return found === undefined ? null : { state: "stopped" };
   };
   const resting = await restingOf();
