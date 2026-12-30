@@ -613,6 +613,21 @@ const AWAY_SUMMARY: AwaySummary = {
   transitions: 4,
 };
 
+const DOCKER_OVERVIEW = {
+  installed: true,
+  version: "0.57.0",
+  problem: null,
+  sandboxes: [
+    {
+      id: "run-1",
+      workItem: { id: "item-1", number: 1, title: "Add a form" },
+      sandbox: { state: "stopped" },
+      diskBytes: 1_200_000_000,
+    },
+  ],
+  diskBytes: 5_100_000_000,
+} as const;
+
 const DATA_LOCATION = {
   database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data", lastBytes: 3_300_000_000 },
@@ -790,6 +805,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     returnFromAway: () => ({ ok: false, reason: "not_found" }),
     getLastAway: () => null,
     getDataLocation: async () => DATA_LOCATION,
+    getDockerOverview: async () => DOCKER_OVERVIEW,
     getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
     getRecentEfforts: () => [],
     getStageUsage: () => NO_STAGE_USAGE,
@@ -12839,6 +12855,14 @@ describe("GET /api/away/last", () => {
     const result = await send(useCases, "/api/away/last");
 
     expect(result.body).toMatchObject({ id: AWAY_VIEW.id, transitions: 4 });
+  });
+});
+
+describe("GET /api/docker", () => {
+  test("returns the preparation and the VMs", async () => {
+    const result = await send(fakeUseCases(), "/api/docker");
+
+    expect(result).toEqual({ status: 200, body: DOCKER_OVERVIEW });
   });
 });
 

@@ -890,6 +890,9 @@ beforeEach(() => {
     getDataLocation: () => {
       throw new Error("The data location is not under test here.");
     },
+    getDockerOverview: () => {
+      throw new Error("The overview of Docker is not under test here.");
+    },
     getWorkspaceUsage: () => {
       throw new Error("The workspace usage is not under test here.");
     },

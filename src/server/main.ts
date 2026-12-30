@@ -91,6 +91,7 @@ import { createGetAuditProposal } from "@/server/application/get-audit-proposal"
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetDataLocation } from "@/server/application/get-data-location";
+import { createGetDockerOverview } from "@/server/application/get-docker-overview";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -429,7 +430,11 @@ import {
   PRODUCTION_PORT,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
-import { createKeyedLock, createLock } from "@/server/infrastructure/lock";
+import {
+  createKeyedLock,
+  createLock,
+  limitWait,
+} from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
@@ -473,6 +478,7 @@ import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
 import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
+import { createSbxTool } from "@/server/infrastructure/sandbox/sbx-tool";
 import { createSbxUsageReader } from "@/server/infrastructure/sandbox/sbx-usage";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
@@ -809,6 +815,11 @@ const API_LOGIN_TIMEOUT_MS = 5_000;
 // データのフォルダの大きさを測る時間の上限。66万ファイルで約12秒かかり、実行が動いていると延びる。
 // 画面は、待つ間も前に測れた値を出すので、長めにとる。超えたら諦める。
 const WORKSPACE_USAGE_TIMEOUT_MS = 2 * 60_000;
+
+// 画面に出すために、VM の一覧を読むのを待つ上限。画面が待つので、実行のときより短くする。
+const SANDBOX_LIST_TIMEOUT_MS = 10_000;
+// 画面に出すために、片付けか用意の途中の VM を待つ上限。用意には、10分かかることもある。
+const SANDBOX_TURN_LIMIT_MS = 10_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -1451,6 +1462,18 @@ const sandboxes = sandboxEntry && {
   records: sandboxRecords,
   turn: createKeyedLock(),
 };
+// VM の様子を、画面に出すために読む。VM を使わないサーバーでは undefined。
+const sandboxReads = sandboxEntry &&
+  sandboxes && {
+    ...sandboxes,
+    sandbox: createSbxSandbox({
+      ...sandboxEntry,
+      registry,
+      timeoutMs: SANDBOX_LIST_TIMEOUT_MS,
+    }),
+    turn: limitWait(sandboxes.turn, SANDBOX_TURN_LIMIT_MS),
+    usage: createSbxUsageReader({ ...sandboxEntry, registry }),
+  };
 // 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined で、Docker を使うリポジトリの実行は失敗する。
 const openSandbox =
   sandboxEntry &&
@@ -1715,8 +1738,11 @@ const usesDocker = createDockerUse({
   records: sandboxRecords,
 });
 // VM を使う準備ができているか。着手の確かめが確かめ直し、PR の待ちの答えが、最後の答えを読む。
+const dockerReadiness = createSbxReadiness(
+  sandboxEntry && { ...sandboxEntry, registry },
+);
 const dockerCheck = createDockerCheck({
-  readiness: createSbxReadiness(sandboxEntry && { ...sandboxEntry, registry }),
+  readiness: dockerReadiness,
   clock: systemClock,
 });
 // 拡張リポジトリの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
@@ -2923,6 +2949,17 @@ const apiUseCases: ApiUseCases = {
     }),
     store: workspaceUsageFile,
   }),
+  // 設定の「Docker」のページだけが読む。MCP の入口には渡さない。
+  getDockerOverview: createGetDockerOverview({
+    workItems: repository,
+    runs: runRepository,
+    docker: sandboxEntry &&
+      sandboxReads && {
+        ...sandboxReads,
+        tool: createSbxTool({ ...sandboxEntry, registry }),
+        readiness: dockerReadiness,
+      },
+  }),
   getWorkspaceUsage: createGetWorkspaceUsage({
     store: workspaceUsageFile,
     meter: createWorkspaceMeter({
@@ -3159,11 +3196,7 @@ const apiUseCases: ApiUseCases = {
   getRunSandbox: createGetRunSandbox({
     workItems: repository,
     runs: runRepository,
-    sandboxes: sandboxEntry &&
-      sandboxes && {
-        ...sandboxes,
-        usage: createSbxUsageReader({ ...sandboxEntry, registry }),
-      },
+    sandboxes: sandboxReads,
   }),
   // 実行のエージェントの出力を、整えて返す。画面だけが読む。
   readWorkLog: createReadWorkLog({

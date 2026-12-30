@@ -2786,6 +2786,7 @@
     - VM を使わない回では、何も出ないためである
   - ディスクの量は出さない
     - 1つのタスクを見ていて、その量で決めることはないためである
+    - 量を見るのは、設定の「Docker」のページである（[settings.md](./settings.md)）
   - 文の SSOT は、`src/shared/sandbox-text.ts` である
 - 操作の録画の記録を持つ回は、録画か、録れなかった理由を出す
   - 働きは、[pipeline.md](../factory/pipeline.md) の「操作の録画」にある

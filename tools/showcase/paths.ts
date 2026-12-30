@@ -49,6 +49,7 @@ const FIXED_PATHS = [
   "/settings/review",
   "/settings/limits",
   "/settings/github",
+  "/settings/docker",
   "/settings/mcp",
   "/nope",
 ] as const;

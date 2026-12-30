@@ -24,6 +24,7 @@ import { auditDefectRoutes } from "@/server/presentation/routes/audit-defects";
 import { auditProposalRoutes } from "@/server/presentation/routes/audit-proposals";
 import { awayRoutes } from "@/server/presentation/routes/away";
 import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
+import { dockerRoutes } from "@/server/presentation/routes/docker";
 import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { phoneRoutes } from "@/server/presentation/routes/phones";
@@ -158,6 +159,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", factoryRoutes(useCases))
     .route("/", awayRoutes(useCases))
     .route("/", dataLocationRoutes(useCases))
+    .route("/", dockerRoutes(useCases))
     .route("/", recentEffortRoutes(useCases))
     .route("/", stageUsageRoutes(useCases))
     .route("/", metricsRoutes(useCases))

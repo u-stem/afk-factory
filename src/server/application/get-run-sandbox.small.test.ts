@@ -26,6 +26,8 @@ type World = {
   readonly continues?: string;
   readonly hasRun?: boolean;
   readonly usesNoSandbox?: boolean;
+  /** 錠を待ちきれないか。 */
+  readonly busy?: boolean;
 };
 
 async function read(world: World = {}, id = "item-1") {
@@ -76,7 +78,7 @@ async function read(world: World = {}, id = "item-1") {
           turn: async (name, task) => {
             calls.push(`turn ${name}`);
             status = world.statusAfterWait ?? status;
-            return task();
+            return world.busy ? undefined : task();
           },
         },
   });
@@ -152,6 +154,11 @@ describe("createGetRunSandbox", () => {
       expect((await read({ running })).answer).toBe("unreadable");
     },
   );
+
+  // 片付けの途中の VM を待って、画面を止めないため。
+  test("tells that it could not be read when its turn does not come", async () => {
+    expect((await read({ busy: true })).answer).toBe("unreadable");
+  });
 
   // Docker を使わない利用者の Mac で、`sbx` を動かさないため。
   test.each([

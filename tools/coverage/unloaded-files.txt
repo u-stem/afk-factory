@@ -11,6 +11,7 @@ src/client/features/assistant/hooks/use-follow-latest.ts
 src/client/features/away/api/away-api.ts
 src/client/features/away/hooks/use-away.ts
 src/client/features/data-location/hooks/use-workspace-usage.ts
+src/client/features/docker/hooks/use-docker-overview.ts
 src/client/features/factory/api/factory-api.ts
 src/client/features/factory/hooks/use-factory-choice.ts
 src/client/features/factory/hooks/use-factory-notice.ts

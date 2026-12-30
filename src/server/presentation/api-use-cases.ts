@@ -29,6 +29,7 @@ import type { GetAuditProposal } from "@/server/application/get-audit-proposal";
 import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
 import type { GetDataLocation } from "@/server/application/get-data-location";
+import type { GetDockerOverview } from "@/server/application/get-docker-overview";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
@@ -167,6 +168,7 @@ export type ApiUseCases = {
   readonly returnFromAway: ReturnFromAway;
   readonly getLastAway: GetLastAway;
   readonly getDataLocation: GetDataLocation;
+  readonly getDockerOverview: GetDockerOverview;
   readonly getWorkspaceUsage: GetWorkspaceUsage;
   readonly getRecentEfforts: GetRecentEfforts;
   readonly getStageUsage: GetStageUsage;
