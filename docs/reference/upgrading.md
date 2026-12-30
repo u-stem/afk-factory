@@ -655,8 +655,7 @@ afktory を、新しい版に上げる手順です。
    - 置き場所は、`~/.local/bin/afkctl` か `~/.bun/bin/afkctl` です
 3. シェルの補完を使っていれば、入れ直します（[cli.md](./cli.md) の「補完を入れる」）
 
-- 手順を行うまでは、前の名前でも動きます
-  - `bin/afkctl` が、`bin/afktory` に渡します
+- 前の名前の `afkctl` は、使えなくなります
 
 ## MCP の入口
 
