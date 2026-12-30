@@ -490,6 +490,10 @@ describe("createKeepAwake", () => {
     "investigation_backlog",
     "repository_busy",
     "pull_request_busy",
+    "docker_busy",
+    "docker_not_ready",
+    "docker_login_missing",
+    "docker_github_login",
   ] as const)(
     "holds nothing when the only todo item carries another wait (%s)",
     (wait) => {
