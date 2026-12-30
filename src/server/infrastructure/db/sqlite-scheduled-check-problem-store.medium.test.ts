@@ -450,6 +450,28 @@ describe("the problems of scheduled checks", () => {
         { repositoryId: null, formerProductId: "p1", formerGithubId: "R_web" },
       ]);
     });
+
+    // 名前は、別のリポジトリが後から使えるので、同じリポジトリだとは言えない。
+    test("do not pass to it by name alone if the removed row had no ID", () => {
+      const { products, find } = setUpOldRow();
+      find("web", "w1");
+      db.update(repositories)
+        .set({ githubId: null })
+        .where(eq(repositories.id, "web"))
+        .run();
+      products.removeRepository("p1", "web", true);
+
+      products.recordRepositoryCheck("old", CHECKED);
+
+      expect(rows()).toMatchObject([
+        {
+          repositoryId: null,
+          formerProductId: "p1",
+          formerGithubId: null,
+          formerFullName: "acme/web",
+        },
+      ]);
+    });
   });
 
   test("go with their product when it is purged", () => {

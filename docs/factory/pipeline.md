@@ -12235,9 +12235,10 @@ PR の変更が原因の失敗と、既定のブランチとの組み合わせ�
   - リポジトリは、プロダクトごとの行（`repositories.id`）で見分ける
     - 同じ GitHub のリポジトリでも、別のプロダクトの登録とは、引き継がない
   - 外したリポジトリを、同じプロダクトに登録し直したら、前のタスクと問題を引き継ぐ
-    - 残した行が、GitHub での確かめで、同じリポジトリだと分かったときも、引き継ぐ
     - 同じリポジトリかは、`isSameRepository` で見分ける
     - 置き場は、`src/server/domain/repository-identity.ts` である
+  - 残した行が、GitHub での確かめで、同じリポジトリだと分かったときも、引き継ぐ
+    - このときは、GitHub の ID だけで見分け、名前では見分けない
 - 足すかを判断する決まりは、`ScheduledCheckProblemStore` の `add` にある
   - 置き場は、`src/server/application/ports/scheduled-check-problem-store.ts` である
 

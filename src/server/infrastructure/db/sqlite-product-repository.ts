@@ -61,6 +61,7 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 import {
+  adoptProblemsOfCheckedRepository,
   adoptProblemsOfRepository,
   detachProblemsOfRepository,
   moveProblemsToRepository,
@@ -1037,13 +1038,16 @@ export function createSqliteProductRepository(
               .select({
                 id: repositories.id,
                 productId: repositories.productId,
-                fullName: repositories.fullName,
-                githubId: repositories.githubId,
               })
               .from(repositories)
               .where(eq(repositories.githubId, identity.githubId))
               .all();
-            for (const row of sameRows) adoptProblemsOfRepository(tx, row);
+            for (const row of sameRows) {
+              adoptProblemsOfCheckedRepository(tx, {
+                ...row,
+                githubId: identity.githubId,
+              });
+            }
           }
           // 結果は、同じリポジトリのすべての行に書く。どのプロダクトから着手しても、同じ結果を使い回すため。
           const githubId = identity?.githubId ?? checked?.githubId ?? null;
