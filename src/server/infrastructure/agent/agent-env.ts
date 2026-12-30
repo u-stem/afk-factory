@@ -33,6 +33,7 @@ function withoutMiseInstalls(path: string): string {
  * - `readsMiseConfig` が偽なら、`MISE_IGNORED_CONFIG_PATHS` で、worktree の mise の設定を読ませない
  *   - 信頼された `mise.toml` は、mise の shim を1つ動かすだけで、そこに書かれたコマンドを動かすため
  *   - コマンドを動かさない起動は、ほかの人の PR を読むことがある。そのリポジトリの道具の版も、要らない
+ *   - コマンドを囲いの中で動かす起動も、偽にする。囲いの外で動く claude 自身に、囲いの中から書き換えられる設定を読ませないため
  *   - 信頼を渡さないだけにしない。`[env]` のある `mise.toml` で shim が失敗し、claude を shim で入れた人は、起動できないため
  * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
  *   - 終わりの通知を待つと書いて終えると、コミットのないまま実行が失敗する
@@ -124,6 +125,24 @@ function placeIndependentEnv(options: {
     [options.readsMiseConfig
       ? "MISE_TRUSTED_CONFIG_PATHS"
       : "MISE_IGNORED_CONFIG_PATHS"]: options.runsDir,
+  };
+}
+
+/**
+ * claude が囲いの中で動かすコマンドにだけ、作業のフォルダの mise の設定を使わせる環境変数を作る。
+ *
+ * 囲いの外で動く claude 自身には、使わせない(`agentEnv` の `readsMiseConfig` を偽にする)。
+ * `mise.toml` は囲いの中から書き換えられ、mise の shim を1つ動かすだけで、そこに書かれたコマンドが動くため。
+ *
+ * @param runsDir 実行の場所を置くフォルダ。
+ * @returns 囲いの中で足す環境変数。null は、消す変数。
+ */
+export function confinedShellEnv(
+  runsDir: string,
+): Record<string, string | null> {
+  return {
+    MISE_IGNORED_CONFIG_PATHS: null,
+    MISE_TRUSTED_CONFIG_PATHS: runsDir,
   };
 }
 

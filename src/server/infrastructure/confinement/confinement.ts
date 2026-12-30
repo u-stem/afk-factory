@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -8,12 +8,16 @@ import {
   confinementProfile,
   type ConfinementScope,
 } from "@/server/infrastructure/confinement/confinement-profile";
+import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 const CHECK_TIMEOUT_MS = 10_000;
 
 // 囲いの確かめの、目印のファイルの名前。データの置き場に書くので、囲いの中からは読めない。
 const CANARY = "confinement-check";
+
+// claude が、シェルの設定の写しを置くフォルダ。ログインのフォルダからの相対パス。
+const SHELL_SNAPSHOTS = "shell-snapshots";
 
 // `$1` を読めたら、囲いが効いていない。`$2` に書けなければ、作業ができない。
 const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
@@ -105,6 +109,51 @@ export type ConfinedCommands = {
   readonly env: Readonly<Record<string, string>>;
 };
 
+/** claude が自分で動かすコマンドを、囲いの中で動かさせるもの。 */
+export type ConfinedAgent = {
+  /**
+   * claude が自分で動かすコマンド(Bash の道具、フック、MCP サーバー)を、囲いに通す前置きを書く。
+   *
+   * claude 自身は、囲いの外で動く。ログインが、囲いで閉じるキーチェーンにあるため。
+   * 前置きは、起動のたびに書き直す。
+   *
+   * @param paths コマンドが使う場所。
+   * @param launch `dir` は、前置きと、claude の一時フォルダを置くフォルダ。囲いの中から書けない場所にする。
+   *   `loginDir` は、claude のログインのフォルダ。シェルの設定の写しを、コマンドがここから読む。
+   *   `env` は、囲いの中のコマンドだけに足す環境変数。null は、消す変数。
+   * @returns claude の起動に足す環境変数。
+   */
+  wrapAgent(
+    paths: ConfinedPaths,
+    launch: {
+      readonly dir: string;
+      readonly loginDir: string;
+      readonly env: Readonly<Record<string, string | null>>;
+    },
+  ): Record<string, string>;
+};
+
+// claude の `CLAUDE_CODE_SHELL_PREFIX` に渡すスクリプト。claude は、コマンドの文を、1つの引数で渡す。
+// 文を書いたシェルに合わせて動かす。フックと MCP サーバーは `/bin/sh` の文で、claude は、この2つにだけ `CLAUDE_PROJECT_DIR` を渡す。
+// 残りは Bash の道具の文で、`/bin/zsh` のものである(`agentShellEnv`)。利用者の設定は、外側のシェルがもう読んだので、`-f` で飛ばす。
+function prefixScript(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | null>>,
+): string {
+  const variables = Object.entries(env).map(([name, value]) =>
+    value === null ? `unset ${name}` : `export ${name}=${shellWord(value)}`,
+  );
+  return `#!/bin/sh
+${variables.join("\n")}
+if [ -n "\${CLAUDE_PROJECT_DIR:-}" ]; then
+  set -- /bin/sh -c "$1"
+else
+  set -- /bin/zsh -f -c "$1"
+fi
+exec ${argv.map(shellWord).join(" ")} "$@"
+`;
+}
+
 /**
  * リポジトリのコマンドを閉じ込める囲いを、macOS の `sandbox-exec` で作る。
  *
@@ -115,7 +164,7 @@ export type ConfinedCommands = {
  *   `databasePath` は、ファクトリーの DB のファイル。`readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
  *   `systemTempFolders` は、macOS が決めた一時フォルダとキャッシュのフォルダ。
  *   `deniedPorts` は、つながせないポート。待ち受けを始めた後に決まるので、使うときに読む。
- * @returns 囲いの確かめと、コマンドの包み方。
+ * @returns 囲いの確かめと、コマンドの包み方と、claude が動かすコマンドの包ませ方。
  */
 export function createConfinement(options: {
   readonly command: string;
@@ -126,9 +175,13 @@ export function createConfinement(options: {
   readonly cacheDir: string;
   readonly systemTempFolders: readonly string[];
   readonly deniedPorts: () => ConfinementScope["deniedPorts"];
-}): Confinement & ConfinedCommands {
+}): Confinement & ConfinedCommands & ConfinedAgent {
   const { cacheDir } = options;
-  const wrap = (paths: ConfinedPaths, argv: readonly string[]) => [
+  const canary = join(options.dataFolders[0], CANARY);
+  const enter = (
+    paths: ConfinedPaths,
+    claude: Pick<ConfinementScope, "claudeTemp" | "readableFolders">,
+  ) => [
     options.command,
     "-p",
     confinementProfile({
@@ -144,25 +197,48 @@ export function createConfinement(options: {
         realFile(options.databasePath),
         real(options.databasePath),
       ],
-      readableFolders: options.readableFolders.map(real),
+      readableFolders: [
+        ...options.readableFolders.map(real),
+        ...claude.readableFolders,
+      ],
       systemTempFolders: options.systemTempFolders.map(real),
+      claudeTemp: claude.claudeTemp,
       deniedPorts: options.deniedPorts(),
     }),
+  ];
+  const wrap = (paths: ConfinedPaths, argv: readonly string[]) => [
+    ...enter(paths, { claudeTemp: null, readableFolders: [] }),
     ...argv,
   ];
+  const env = {
+    BUN_INSTALL_CACHE_DIR: join(cacheDir, "bun"),
+    // husky は、複製の git の設定にフックの場所を書くので、囲いの中では失敗する。フックは動かさないので、省かせる。
+    HUSKY: "0",
+    MISE_CACHE_DIR: join(cacheDir, "mise"),
+    MISE_STATE_DIR: join(cacheDir, "mise-state"),
+    XDG_CACHE_HOME: join(cacheDir, "xdg"),
+    npm_config_cache: join(cacheDir, "npm"),
+  };
   return {
     wrap,
-    env: {
-      BUN_INSTALL_CACHE_DIR: join(cacheDir, "bun"),
-      // husky は、複製の git の設定にフックの場所を書くので、囲いの中では失敗する。フックは動かさないので、省かせる。
-      HUSKY: "0",
-      MISE_CACHE_DIR: join(cacheDir, "mise"),
-      MISE_STATE_DIR: join(cacheDir, "mise-state"),
-      XDG_CACHE_HOME: join(cacheDir, "xdg"),
-      npm_config_cache: join(cacheDir, "npm"),
+    env,
+    wrapAgent(paths, launch) {
+      const temp = join(launch.dir, "tmp");
+      const prefix = join(launch.dir, "confine.sh");
+      mkdirSync(temp, { recursive: true });
+      const argv = enter(paths, {
+        claudeTemp: real(temp),
+        readableFolders: [realFile(join(launch.loginDir, SHELL_SNAPSHOTS))],
+      });
+      writeFileSync(prefix, prefixScript(argv, { ...env, ...launch.env }));
+      chmodSync(prefix, 0o700);
+      return {
+        CLAUDE_CODE_SHELL_PREFIX: prefix,
+        CLAUDE_CODE_TMPDIR: temp,
+        AFK_CONFINEMENT_CANARY: canary,
+      };
     },
     async check(paths) {
-      const canary = join(options.dataFolders[0], CANARY);
       await mkdir(cacheDir, { recursive: true });
       await writeFile(canary, "");
       const result = await runCommandResult(

@@ -9,6 +9,7 @@
   "scripts": {
     "check": "bun tools/check/main.ts",
     "contract": "bun tools/contract/main.ts",
+    "contract:claude": "bun tools/claude-contract/main.ts",
     "contract:sandbox": "bun tools/sandbox-contract/main.ts",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:reset": "bun tools/db/reset.ts",

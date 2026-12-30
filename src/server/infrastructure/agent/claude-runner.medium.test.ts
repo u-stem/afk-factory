@@ -17,6 +17,7 @@ import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import type { ExpectedInit } from "@/server/domain/extension";
 import { ON_MAC } from "@/server/domain/run-place";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
@@ -1875,6 +1876,118 @@ describe("createClaudeRunner reading audit", () => {
         unknown: 0,
       },
     });
+  });
+});
+
+describe("createClaudeRunner with its commands in the confinement", () => {
+  const paths = { worktree: "/w", clone: "/c", outputs: [], runFolders: [] };
+  const CONFINED = { kind: "confined", paths } as const;
+  const confined = () =>
+    request({ place: CONFINED, extensionDir: join(folder, "ext") });
+
+  function writeMcpConfig(server: unknown): void {
+    mkdirSync(join(folder, "ext"), { recursive: true });
+    writeFileSync(
+      join(folder, "ext/mcp.json"),
+      JSON.stringify({ mcpServers: { docs: server } }),
+    );
+  }
+
+  beforeEach(() => {
+    writeMcpConfig({ type: "http", url: "http://127.0.0.1/mcp" });
+  });
+
+  function confinedRunner(
+    confinement: ConfinedAgent | undefined = {
+      wrapAgent: (...given) => ({ GIVEN: JSON.stringify(given) }),
+    },
+  ) {
+    return createClaudeRunner({
+      command: fakeClaude(lines(INIT, SUCCESS)),
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin", HOME: "/home/me" },
+      confinement,
+      clock: { now: () => NOW },
+      log: () => {},
+    });
+  }
+
+  test("has the commands wrapped with the folders of the run", async () => {
+    await confinedRunner().run(confined());
+
+    expect(JSON.parse(writtenEnv()["GIVEN"] ?? "")).toEqual([
+      paths,
+      {
+        dir: join(folder, "claude"),
+        loginDir: "/data/claude",
+        env: {
+          MISE_IGNORED_CONFIG_PATHS: null,
+          MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
+        },
+      },
+    ]);
+  });
+
+  // claude 自身は囲いの外で動く。作業のフォルダの `mise.toml` は、書いたコマンドを、囲いの外で動かしうる。
+  test("keeps mise outside the confinement from reading the worktree", async () => {
+    await confinedRunner().run(confined());
+
+    expect(writtenEnv()).toMatchObject({
+      MISE_IGNORED_CONFIG_PATHS: "/data/runs",
+    });
+  });
+
+  test("wraps nothing on the Mac", async () => {
+    await confinedRunner().run(request());
+
+    expect(writtenEnv()).not.toHaveProperty("GIVEN");
+  });
+
+  // claude は、これを、前置きを通さずに動かす。
+  test("starts nothing when an MCP server has a command that claude does not wrap", async () => {
+    writeMcpConfig({ type: "http", url: "http://a.test", headersHelper: "x" });
+
+    const outcome = await confinedRunner().run(confined());
+
+    expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
+      {
+        kind: "sandbox_failed",
+        detail:
+          "the headersHelper of the MCP server docs would run outside the confinement",
+      },
+      false,
+    ]);
+  });
+
+  test.each([
+    ["there is no confinement", undefined, "the confinement is not available"],
+    [
+      "the commands cannot be wrapped",
+      {
+        wrapAgent: () => {
+          throw new Error("disk full");
+        },
+      },
+      "the commands of claude could not be confined: Error: disk full",
+    ],
+  ])("starts nothing when %s", async (_when, confinement, detail) => {
+    const outcome = await createClaudeRunner({
+      command: fakeClaude(lines(INIT, SUCCESS)),
+      loginDir: "/data/claude",
+      emptyGhConfig: "/data/gh-empty",
+      runsDir: "/data/runs",
+      env: { PATH: "/usr/bin:/bin" },
+      confinement,
+      clock: { now: () => NOW },
+      log: () => {},
+    }).run(confined());
+
+    expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
+      { kind: "sandbox_failed", detail },
+      false,
+    ]);
   });
 });
 

@@ -1467,6 +1467,7 @@ const agentRunner = createClaudeRunner({
   command: "claude",
   ...agentDirs,
   registry,
+  confinement,
   sandbox: sandboxEntry,
   clock: systemClock,
   log: logLine,
