@@ -20,8 +20,12 @@ pre-commit:
       priority: 5
       glob: "{*.ts,*.tsx,.dependency-cruiser.cjs,tsconfig.json}"
       run: bunx --bun depcruise --config .dependency-cruiser.cjs src
-    betterleaks:
+    # 隠れた文字は、どの種類のファイルにも入りうるので、`glob` で絞らない。
+    hidden-characters:
       priority: 6
+      run: bun tools/hidden-characters/main.ts
+    betterleaks:
+      priority: 7
       # Betterleaks は、コミット前の変更を自分では読まないので、git の差分を渡す。
       # pipefail がないと、git の失敗が、空の差分として通ってしまう。
       run: >-

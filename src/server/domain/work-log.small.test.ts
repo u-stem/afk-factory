@@ -217,7 +217,7 @@ describe("buildWorkLog", () => {
     test.each([
       ["empty", ""],
       ["blank", " \n\t "],
-      ["only invisible characters", "​‮"],
+      ["only invisible characters", "\u200b\u202e"],
     ])("skips a text that is %s", (_case, value) => {
       expect(buildWorkLog([text(value), thinking(value)])).toEqual([]);
     });
@@ -229,7 +229,7 @@ describe("buildWorkLog", () => {
     });
 
     test("strips invisible characters", () => {
-      expect(buildWorkLog([text("a‮b\u001B[31mc")])).toMatchObject([
+      expect(buildWorkLog([text("a\u202eb\u001B[31mc")])).toMatchObject([
         { text: "ab[31mc" },
       ]);
     });
@@ -450,7 +450,7 @@ describe("buildWorkLog", () => {
 
     test("strips invisible characters", () => {
       expect(
-        buildWorkLog([use("t1", "Bash", { command: "a‮b" })]),
+        buildWorkLog([use("t1", "Bash", { command: "a\u202eb" })]),
       ).toMatchObject([{ input: "command: ab" }]);
     });
 
@@ -509,7 +509,7 @@ describe("buildWorkLog", () => {
     });
 
     test("strips invisible characters", () => {
-      expect(shown("a‮b")).toMatchObject([{ result: { head: "ab" } }]);
+      expect(shown("a\u202eb")).toMatchObject([{ result: { head: "ab" } }]);
     });
 
     test("does not cut a result of exactly 4000 code points", () => {

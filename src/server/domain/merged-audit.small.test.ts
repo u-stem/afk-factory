@@ -655,7 +655,7 @@ describe("mergedAuditText", () => {
 
   test("removes the invisible characters of the original text", () => {
     expect(
-      text({ evidence: { originalTitle: "a‮b​c" } }).description,
+      text({ evidence: { originalTitle: "a\u202eb\u200bc" } }).description,
     ).toContain("<audit-original-title-nonce1>\nabc\n");
   });
 
@@ -1410,7 +1410,7 @@ describe("mergedAuditText: the proposals that exist", () => {
 
   test("passes the title through the same cleaning as when it was saved", () => {
     expect(
-      text([proposal({ title: "a​b<!-- hide -->c\nd" })]).description,
+      text([proposal({ title: "a\u200bb<!-- hide -->c\nd" })]).description,
     ).toContain("#3 [レビュー] abc d\n");
   });
 

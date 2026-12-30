@@ -58,6 +58,7 @@ describe("the checks of this repository", () => {
     "format",
     "lint",
     "complexity",
+    "hidden-characters",
     "typecheck",
     "depcruise",
     "knip",

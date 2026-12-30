@@ -181,8 +181,8 @@ describe("excerptReviewFindings", () => {
 
   test("removes the invisible characters and the hidden HTML of the texts", () => {
     expect(
-      textOf([finding({ title: "a‮b", body: "x <!-- hide --> y" })]),
-    ).not.toMatch(/‮|hide/);
+      textOf([finding({ title: "a\u202eb", body: "x <!-- hide --> y" })]),
+    ).not.toMatch(/\u202e|hide/);
   });
 
   test("says in the entry that an unclosed HTML construct cut the text", () => {

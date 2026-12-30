@@ -247,13 +247,13 @@ describe("editInEditor for an editor that returns at once", () => {
     const command = await editor("slow-bom", "exit 0");
 
     const outcome = await editInEditor(
-      "﻿same",
+      "\ufeffsame",
       1000,
       { EDITOR: command },
       { now: clock(QUICK_RETURN_MS), exit: () => {} },
     );
 
-    expect(outcome).toEqual({ kind: "ok", text: "﻿same" });
+    expect(outcome).toEqual({ kind: "ok", text: "\ufeffsame" });
   });
 
   test("returns the text when the editor ends at once but changed the file", async () => {
