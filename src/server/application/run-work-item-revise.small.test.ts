@@ -688,7 +688,7 @@ function setUp(options: Options = {}) {
             : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha, path) => {
       // PR の本文に足す欄は、いつもないものとする。設定を読んだ回数には数えない。
-      if (path !== ".afk-factory/config.json") {
+      if (path !== ".afktory/config.json") {
         if (options.stopDuring === "readTemplate") control.stop(run.id);
         return undefined;
       }

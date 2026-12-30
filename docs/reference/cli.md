@@ -282,7 +282,7 @@ cat spec.md | afktory add 仕様を実装する --description-file -
 - 種別は、API の名前でも、画面の名前でも書けます
   - API の名前は、`feature`、`bug`、`chore`、`setup`、`investigation` です
   - 画面の名前は、機能、不具合、改善、初期設定、調査です
-  - `setup`（初期設定）は、`.afk-factory/config.json` を足すタスクです
+  - `setup`（初期設定）は、`.afktory/config.json` を足すタスクです
   - 設定のファイルがあるリポジトリでは、着手しません
   - `investigation`（調査）は、調べて、結果を文で残すタスクです
     - PR を作らず、何も push しません
@@ -1751,7 +1751,7 @@ afktory failures --claude-code-version 2.1.348
     - プロダクトかリポジトリが、決まっていない
     - リポジトリを使えない（見つからない、push できない、アーカイブされているなど）
       - 再開か続きを待つタスクでも、このときは返ります
-    - `.afk-factory/config.json` がないか、形が正しくない
+    - `.afktory/config.json` がないか、形が正しくない
     - 初期設定のタスクで、設定のファイルがもうある
     - 拡張リポジトリを使えない
       - 見つからない、持ち主が違う、push できない、アーカイブされているのどれかです

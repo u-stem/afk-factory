@@ -55,7 +55,7 @@
   - 必要なもの、インストール、ログイン: [docs/reference/setup.md](./reference/setup.md)
   - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/reference/running.md](./reference/running.md)
   - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/reference/data.md](./reference/data.md)
-  - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
+  - `.afktory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
     - 拡張リポジトリの作り方と、そのテンプレート（`templates/product-extension/`）の使い方も、同じ文書にある
     - テンプレートの `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
   - 点検の登録と設定、失敗の見分け方、タスクを追加する条件: [docs/reference/scheduled-checks.md](./reference/scheduled-checks.md)

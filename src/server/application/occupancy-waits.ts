@@ -73,6 +73,18 @@ export function blockedPullRequests(
 }
 
 /**
+ * 人が今頼んだ作業が、VM の空きを待っているかを答える。
+ *
+ * 待つ間は、VM を使う着手待ちのタスクを始めない(`occupancyWaitOf`)。
+ * 前の大きさの VM の続きは、ほかの VM が全部なくなるまで始められない。新しいタスクを先に始めると、いつまでも空かないためである。
+ *
+ * @param works 人が頼んだ作業。
+ */
+export function dockerIsClaimed(works: readonly PlacedWork[]): boolean {
+  return works.some((work) => work.humanAsked && work.block === "docker_busy");
+}
+
+/**
  * 人が頼んだ作業のタスクに、重なりの待ちの印を付け外しする。
  *
  * 始められない作業には、理由の印を付け、`kept` に入れる。始められる作業からは、重なりの印だけを外し、`kept` から除く。
@@ -128,7 +140,10 @@ export function dropStaleOccupancyMarks(
  * レビューは、同じ PR を直す作業が、枠のせいで始められずに待っていても、待つ(`blockedPullRequests`)。
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
+ * VM を使うタスクは、人が今頼んだ作業が VM の空きを待っている間も、待つ(`dockerIsClaimed`)。
+ *
  * @param input `candidate` はタスクの材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
+ *   `dockerClaimed` は、人が今頼んだ作業が、VM の空きを待っているか。
  *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。`dockerProblem` は、VM を使う準備の不足。足りていれば null。
  * @returns 付ける印。待たなければ undefined。
  */
@@ -139,8 +154,13 @@ export function occupancyWaitOf(input: {
   readonly dockerLimit: number;
   readonly dockerProblem: DockerProblem | null;
   readonly blockedPullRequests: readonly PullRequestRef[];
+  readonly dockerClaimed: boolean;
 }): PlacementWait | undefined {
-  const block = placementBlock(input);
+  const block =
+    placementBlock(input) ??
+    (input.dockerClaimed && input.candidate.usesDocker
+      ? "docker_busy"
+      : undefined);
   // VM の待ちは、ほかの重なりがなくなってから言う。
   if (
     (block === undefined || block === "docker_busy") &&
