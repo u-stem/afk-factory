@@ -5,6 +5,7 @@ import {
   metrics,
   metricsBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
+import { trendFormOf } from "@/client/features/stats/lib/stats-chart";
 import {
   activeStatsTab,
   resolveTrendMetric,
@@ -166,4 +167,11 @@ describe("resolveTrendMetric", () => {
   test("uses the first tile when nothing is chosen", () => {
     expect(resolveTrendMetric("overview", undefined)).toBe("mergedCount");
   });
+
+  test.each(["overview", "quality", "costs", "failures"] as const)(
+    "starts with a number that is charted as bars, like the skeleton (%s)",
+    (tab) => {
+      expect(trendFormOf(resolveTrendMetric(tab, undefined))).toBe("bars");
+    },
+  );
 });

@@ -4,7 +4,10 @@ import { useId } from "react";
 import { Phrases } from "@/client/components/phrases";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { Skeleton } from "@/client/components/ui/skeleton";
-import { TileSparkline } from "@/client/features/stats/components/tile-sparkline";
+import {
+  SPARKLINE_ROW,
+  TileSparkline,
+} from "@/client/features/stats/components/tile-sparkline";
 import type { StatValue } from "@/client/features/stats/lib/stat-format";
 import {
   trendMetricChangeHandler,
@@ -15,6 +18,7 @@ import {
   tileName,
 } from "@/client/features/stats/lib/stats-view";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { waveAt } from "@/client/lib/skeleton-wave";
 import { cn } from "@/client/lib/utils";
 
 // 数は大きく、単位は小さく控えめにする。出せない数字の印は、控えめな色の細い字にする。
@@ -69,8 +73,16 @@ const VALUE_ROW =
 const DETAIL_ROW =
   "mt-0.5 block min-h-5 text-note leading-5 text-muted-foreground tabular-nums";
 
+// 値と小さな行の、骨組みの幅。どれも同じ幅だと、表の罫線のように見えるので、少しずつ変える。
+const SKELETON_WIDTHS = [
+  { value: "w-10", detail: "w-20" },
+  { value: "w-16", detail: "w-24" },
+  { value: "w-14", detail: "w-20" },
+  { value: "w-20", detail: "w-28" },
+] as const;
+
 /**
- * 数字を読み込む間の、大きな数字の骨組み。名前はすぐに出し、値と小さな行の場所だけを、淡い形で示す。
+ * 数字を読み込む間の、大きな数字の骨組み。名前はすぐに出し、値、小さな行、小さな推移の場所だけを、淡い形で示す。
  *
  * 枠と行の高さは `StatTiles` と同じで、数字が出ても、下の節が動かない。
  * 飾りなので、読み込み中であることは、置く側が読み上げに伝える。
@@ -80,20 +92,26 @@ const DETAIL_ROW =
 export function StatTilesSkeleton({ labels }: { labels: readonly string[] }) {
   return (
     <div className={gridClass(labels.length)}>
-      {labels.map((label) => (
-        <div key={label} className={tileClass(labels.length)}>
-          <span className={LABEL_ROW}>
-            <Phrases text={label} />
-          </span>
-          <span className={cn(VALUE_ROW, "flex h-8 items-center")}>
-            <Skeleton className="h-6 w-16" />
-          </span>
-          <span className={cn(DETAIL_ROW, "flex items-center")}>
-            <Skeleton className="h-3 w-24" />
-          </span>
-          <TileSparkline sparkline={undefined} selected={false} />
-        </div>
-      ))}
+      {labels.map((label, index) => {
+        const widths = SKELETON_WIDTHS[index];
+        const wave = waveAt(index / (labels.length - 1));
+        return (
+          <div key={label} className={tileClass(labels.length)}>
+            <span className={LABEL_ROW}>
+              <Phrases text={label} />
+            </span>
+            <div className={cn(VALUE_ROW, "flex h-8 items-center")}>
+              <Skeleton className={cn("h-6", widths?.value)} style={wave} />
+            </div>
+            <div className={cn(DETAIL_ROW, "flex items-center")}>
+              <Skeleton className={cn("h-3", widths?.detail)} style={wave} />
+            </div>
+            <div className={cn(SPARKLINE_ROW, "flex items-end")}>
+              <Skeleton className="h-0.5 w-full" style={wave} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

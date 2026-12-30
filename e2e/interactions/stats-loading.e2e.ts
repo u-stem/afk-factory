@@ -85,24 +85,28 @@ test("a quick answer opens the statistics without any sign of waiting", async ({
   await expect(page.locator("html[data-saw-waiting]")).toHaveCount(0);
 });
 
-test("the numbers take the place of the skeleton without moving the sections", async ({
+test("the numbers take the place of the skeleton without moving anything", async ({
   page,
 }) => {
   await openScreen(page, "/", "タスク");
   const numbers = await holdNumbers(page);
-  const topOf = async (name: string) =>
-    (await page.getByRole("heading", { level: 2, name }).boundingBox())?.y;
   await sidebarLink(page, "統計").click();
   await expect(waiting(page)).toBeVisible();
-  // 骨組みの中身は読み上げに出さないので、役割ではなく、要素で探す。
-  const inSkeleton = async (name: string) =>
-    (await waiting(page).locator("h2", { hasText: name }).boundingBox())?.y;
-  const before = [await inSkeleton("日ごとの推移"), await inSkeleton("品質")];
+  // 骨組みの中身は読み上げに出さないので、役割ではなく、文字で探す。
+  const placesOf = async () => {
+    const main = page.getByRole("main");
+    return Promise.all(
+      ["マージした PR", "日ごとの推移", "調査と監査", "予期しない停止"].map(
+        async (text) => (await main.getByText(text).first().boundingBox())?.y,
+      ),
+    );
+  };
+  const before = await placesOf();
 
   numbers.release();
   await expect(firstNumber(page)).toBeVisible();
 
-  expect([await topOf("日ごとの推移"), await topOf("品質")]).toEqual(before);
+  expect(await placesOf()).toEqual(before);
 });
 
 test("pointing at the link reads the numbers, and pressing it does not read them again", async ({

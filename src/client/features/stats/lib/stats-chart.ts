@@ -425,6 +425,19 @@ const TREND_DEFS: Readonly<
 };
 
 /**
+ * 横軸に、区切りごとの日の目印を出すか。出さなければ、両端の日だけを出す。
+ *
+ * @param by 区切りの単位。
+ * @param count 区切りの数。
+ */
+export function labelsEveryDay(
+  by: MetricsSeries["by"],
+  count: number,
+): boolean {
+  return by === "day" && count <= MAX_DAY_LABELS;
+}
+
+/**
  * 数を、棒にするか、折れ線にするかを答える。
  *
  * @param metric 推移に出す数の鍵。
@@ -760,12 +773,11 @@ export function trendModel(
   const first = series.buckets[0];
   const last = series.buckets.at(-1);
   const frame: TrendFrame = {
-    dayLabels:
-      series.by === "day" && series.buckets.length <= MAX_DAY_LABELS
-        ? series.buckets.map((bucket, index) =>
-            dayLabel(bucket.since, series.buckets[index - 1]?.since),
-          )
-        : undefined,
+    dayLabels: labelsEveryDay(series.by, series.buckets.length)
+      ? series.buckets.map((bucket, index) =>
+          dayLabel(bucket.since, series.buckets[index - 1]?.since),
+        )
+      : undefined,
     startLabel: first === undefined ? "" : dayText(first.since, now),
     endLabel: last === undefined ? "" : dayText(last.until, now),
   };

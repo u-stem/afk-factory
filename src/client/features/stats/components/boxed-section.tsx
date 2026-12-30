@@ -1,8 +1,10 @@
 import { type ReactNode, useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { Skeleton } from "@/client/components/ui/skeleton";
 import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
 import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
+import { waveAt } from "@/client/lib/skeleton-wave";
 import { cn } from "@/client/lib/utils";
 import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
 
@@ -38,6 +40,61 @@ export function BoxedSection({
   );
 }
 
+const BOX = "divide-y divide-border rounded-xl border border-border text-sm";
+
+// 1行の枠。棒のある行は、文字の下に、棒とその上の空きの分の高さを足す。
+function rowClass(hasBar: boolean): string {
+  return cn(
+    "relative flex items-baseline justify-between gap-4 px-4 pt-3",
+    hasBar ? "pb-6" : "pb-3",
+  );
+}
+
+// 棒は、行の幅いっぱいに、文字の下へ置く。
+const BAR_PLACE = "absolute inset-x-4 bottom-3";
+
+/**
+ * 数字を読み込む間の、名前と値の行の箱。名前と棒の溝はすぐに出し、値の場所だけを、淡い形で示す。
+ *
+ * 行の高さは `BoxedRows` と同じで、数字が出ても、周りの要素が動かない。
+ *
+ * @param props.rows 行の名前と、棒を引くか。
+ * @param props.x 箱の横の位置(`waveAt`)。
+ */
+export function BoxedRowsSkeleton({
+  rows,
+  x,
+}: {
+  rows: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly hasBar: boolean;
+  }[];
+  x: number;
+}) {
+  return (
+    <div className={BOX}>
+      {rows.map(({ id, label, hasBar }) => (
+        <div key={id} className={rowClass(hasBar)}>
+          <span className="min-w-0 wrap-anywhere text-muted-foreground">
+            {label}
+          </span>
+          <div className="flex h-5 shrink-0 items-center self-center">
+            <Skeleton className="h-3.5 w-10" style={waveAt(x)} />
+          </div>
+          {hasBar && (
+            <ShareBarTrack
+              bar={{ percent: 0 }}
+              tone="rest"
+              className={BAR_PLACE}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * 名前と値の行を並べた箱。棒を持つ行は、文字の下に、行の幅いっぱいの棒を引く。
  * 値の横の小さな文字(`note`)は、桁の違う行でも、値の右端がそろう幅を取る。
@@ -46,24 +103,17 @@ export function BoxedSection({
  */
 export function BoxedRows({ rows }: { rows: readonly BoxedRow[] }) {
   return (
-    <dl className="divide-y divide-border rounded-xl border border-border text-sm">
+    <dl className={BOX}>
       {rows.map((row) => (
-        <div
-          key={row.id}
-          className={cn(
-            "relative flex items-baseline justify-between gap-4 px-4 pt-3",
-            // 棒のある行は、文字の下に、棒とその上の空きの分の高さを足す。
-            row.bar === undefined ? "pb-3" : "pb-6",
-          )}
-        >
+        <div key={row.id} className={rowClass(row.bar !== undefined)}>
           {/* モデルの名前は、空白のない長い語なので、語の途中でも折る。 */}
           <dt className="min-w-0 wrap-anywhere text-muted-foreground">
             {row.label}
-            {/* 棒は、行の幅いっぱいに、文字の下へ置く。`dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描く。 */}
+            {/* `dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描く。 */}
             <ShareBarTrack
               bar={row.bar}
               tone={row.subdued === true ? "rest" : "accent"}
-              className="absolute inset-x-4 bottom-3"
+              className={BAR_PLACE}
             />
           </dt>
           {/* 全角のかっこの字の空きを詰める(`halt`)。ほかの行の値と、右端をそろえるため。 */}

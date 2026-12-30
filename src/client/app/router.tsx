@@ -802,7 +802,7 @@ function StatsLoading() {
   return (
     <>
       {tab === "failures" && <StatsSurgeNotice />}
-      <StatsSkeleton tab={tab} by={statsRange(period, Date.now()).by} />
+      <StatsSkeleton tab={tab} period={period} />
     </>
   );
 }

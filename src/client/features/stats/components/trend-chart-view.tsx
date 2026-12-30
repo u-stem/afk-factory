@@ -10,6 +10,22 @@ import { TrendTooltip } from "@/client/features/stats/components/trend-tooltip";
 import type { TrendModel } from "@/client/features/stats/lib/stats-chart";
 import { cn } from "@/client/lib/utils";
 
+/** グラフの枠の、上端と真ん中の目安の線。底の線より薄くする。グラフの骨組みも使う。 */
+export function ChartGuides() {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 border-t border-dashed border-border"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-1/2 border-t border-dashed border-border"
+      />
+    </>
+  );
+}
+
 /** グラフの操作を受ける関数。状態は、呼ぶ側(`TrendChart`)が持つ。 */
 export type ChartHandlers = {
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -71,15 +87,7 @@ export function TrendChartView({
           </span>
         </div>
         <div className="relative h-40 border-b border-border">
-          {/* 上端と真ん中の目安の線。底の線より薄くする。 */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 border-t border-dashed border-border"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-1/2 border-t border-dashed border-border"
-          />
+          <ChartGuides />
           <div
             className={cn(
               "absolute inset-0 flex items-end rounded-sm outline-none",
