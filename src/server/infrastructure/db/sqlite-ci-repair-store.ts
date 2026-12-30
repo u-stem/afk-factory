@@ -27,6 +27,7 @@ import {
   isCiFailureCause,
   isCiRepairReason,
   isCiRepairState,
+  isCiRerunProblem,
 } from "@/server/domain/ci-repair";
 import type { RunResult } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -94,16 +95,22 @@ function invalidRow(id: string, field: string): CiRepairRead {
 
 const jobIdsSchema = z.array(z.number().int().positive()).min(1);
 
-// 流し直した記録。流し直していなければ null。片方の列だけがあるか、形が正しくなければ undefined。
+// 流し直した記録。流し直していなければ null。一部の列だけがあるか、形が正しくなければ undefined。
 function rerunOf({
   rerunJobIds,
   rerunAt,
+  rerunProblem: problem,
 }: typeof ciRepairs.$inferSelect): CiRerun | null | undefined {
-  if (rerunJobIds === null && rerunAt === null) return null;
+  if (problem !== null && !isCiRerunProblem(problem)) return undefined;
+  if (rerunJobIds === null && rerunAt === null) {
+    return problem === null ? null : undefined;
+  }
   if (rerunJobIds === null || rerunAt === null) return undefined;
   try {
     const jobIds = jobIdsSchema.safeParse(JSON.parse(rerunJobIds));
-    return jobIds.success ? { jobIds: jobIds.data, at: rerunAt } : undefined;
+    return jobIds.success
+      ? { jobIds: jobIds.data, at: rerunAt, problem }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -246,7 +253,12 @@ export function createSqliteCiRepairStore(db: AppDatabase): CiRepairStore {
     },
     giveUpRerun(id, { reason, at }) {
       db.update(ciRepairs)
-        .set({ state: GAVE_UP, reason, finishedAt: at })
+        .set({
+          state: GAVE_UP,
+          reason,
+          rerunProblem: isCiRerunProblem(reason) ? reason : null,
+          finishedAt: at,
+        })
         .where(and(eq(ciRepairs.id, id), eq(ciRepairs.state, RERUN)))
         .run();
     },

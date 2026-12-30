@@ -1021,7 +1021,10 @@ describe("an unrelated failure", () => {
   test("is not rerun again after the same head was rerun and failed", async () => {
     const { round, writes } = setUp({
       ...UNRELATED,
-      repair: { ...REPAIR, rerun: { jobIds: [9], at: new Date(NOW_MS) } },
+      repair: {
+        ...REPAIR,
+        rerun: { jobIds: [9], at: new Date(NOW_MS), problem: null },
+      },
     });
 
     await round();
@@ -1204,7 +1207,7 @@ describe("a rerun", () => {
       ...REPAIR,
       state: "rerun",
       cause: "unrelated",
-      rerun: { jobIds: [11], at: new Date(NOW_MS) },
+      rerun: { jobIds: [11], at: new Date(NOW_MS), problem: null },
     },
   };
   const { ciFailed: _ciFailed, ...PASSED } = OPEN;
