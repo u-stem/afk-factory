@@ -1415,7 +1415,7 @@ const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   github: githubRepositories,
 });
-// VM の中へ入る口。VM を使わないサーバー(見本など)では undefined で、VM の中では何も動かせない。
+// VM の中へ入る口。VM を使わないサーバーでは undefined で、VM の中では何も動かせない。
 const sbxCommand = resolveSbxCommand(process.env);
 const sandboxEntry =
   sbxCommand === undefined

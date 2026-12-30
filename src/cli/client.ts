@@ -289,7 +289,7 @@ export type AfkApi = {
   readonly getWorkItem: (id: string) => Promise<WorkItemDetail | undefined>;
   /** ないタスクなら undefined。新しい順。 */
   readonly listRuns: (id: string) => Promise<readonly Run[] | undefined>;
-  /** 最新の実行が使う VM の様子。VM がなければ null。ないタスクと、VM を知らない古いサーバーでは undefined。 */
+  /** 最新の実行が使う VM の様子。VM がなければ null。ないタスクと、様子を読めないときと、VM を知らない古いサーバーでは undefined。 */
   readonly getRunSandbox: (
     id: string,
   ) => Promise<RunSandbox | null | undefined>;
@@ -733,6 +733,7 @@ export function createClient(
       return resultOf(response, {
         200: (body) => body.sandbox,
         404: noBody(undefined),
+        503: noBody(undefined),
       });
     },
     async addWorkItem(input, hold) {

@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 
-const REPOSITORY_ROOT = "/work/afk-factory";
+const REPOSITORY_ROOT = "/work/afktory";
 const HOME = "/home/me";
 
 describe("resolveDatabasePath", () => {
   test.each([
-    ["relative path", "tmp/a.db", "/work/afk-factory/tmp/a.db"],
+    ["relative path", "tmp/a.db", "/work/afktory/tmp/a.db"],
     ["absolute path", "/var/db/a.db", "/var/db/a.db"],
     ["in-memory database", ":memory:", ":memory:"],
   ])("uses DATABASE_PATH when it is set (%s)", (_case, configured, path) => {
@@ -23,7 +23,7 @@ describe("resolveDatabasePath", () => {
     ["empty DATABASE_PATH", { DATABASE_PATH: "" }],
   ])("keeps a development database in the repository (%s)", (_case, env) => {
     expect(resolveDatabasePath(env, REPOSITORY_ROOT, HOME)).toBe(
-      "/work/afk-factory/data/afktory.dev.db",
+      "/work/afktory/data/afktory.dev.db",
     );
   });
 

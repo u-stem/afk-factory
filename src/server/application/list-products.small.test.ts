@@ -6,7 +6,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 describe("createListProducts", () => {
   test("returns the products from the repository", () => {
     const products = [
-      { id: "product-a", name: "afk-factory", repositories: ["acme/web"] },
+      { id: "product-a", name: "afktory", repositories: ["acme/web"] },
       { id: "product-b", name: "ブログ", repositories: [] },
     ];
     const repository: ProductRepository = {

@@ -119,15 +119,15 @@ describe("bin/afktory", () => {
   });
 
   test("runs through the links that bun link makes", async () => {
-    // `bun link` は、グローバルの置き場の `node_modules/afk-factory` からリポジトリへのリンクと、
+    // `bun link` は、グローバルの置き場の `node_modules/afktory` からリポジトリへのリンクと、
     // `bin/afktory` からそのリンクの先のファイルへの、相対のリンクを作る。同じ並びを、使い捨ての置き場に作る。
     const home = join(scratch, "bun home");
     const modules = join(home, "install", "global", "node_modules");
     await mkdir(modules, { recursive: true });
     await mkdir(join(home, "bin"));
-    await symlink(ROOT, join(modules, "afk-factory"));
+    await symlink(ROOT, join(modules, "afktory"));
     await symlink(
-      "../install/global/node_modules/afk-factory/bin/afktory",
+      "../install/global/node_modules/afktory/bin/afktory",
       join(home, "bin", "afktory"),
     );
 

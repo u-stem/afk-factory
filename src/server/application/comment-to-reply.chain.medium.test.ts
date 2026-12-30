@@ -265,7 +265,7 @@ function setUp() {
       {
         data: "/Users/alice/.local/share/afktory",
         login: "/Users/alice/.local/share/afktory/claude",
-        source: "/Users/alice/src/afk-factory",
+        source: "/Users/alice/src/afktory",
         home: "/Users/alice",
       },
       "alice",

@@ -208,7 +208,7 @@ describe("localNamesOf", () => {
     {
       data: "/Users/alice/.local/share/afktory-dev",
       login: "/Users/alice/.local/share/afktory/claude",
-      source: "/Users/alice/src/afk-factory",
+      source: "/Users/alice/src/afktory",
       home: "/Users/alice",
     },
     "alice",
@@ -225,7 +225,7 @@ describe("localNamesOf", () => {
         placeholder: LOGIN_PLACEHOLDER,
       },
       {
-        path: "/Users/alice/src/afk-factory",
+        path: "/Users/alice/src/afktory",
         placeholder: SOURCE_PLACEHOLDER,
       },
       { path: "/Users/alice", placeholder: HOME_PLACEHOLDER },
@@ -238,7 +238,7 @@ describe("localNamesOf", () => {
 
   test("rewrites a path inside the source folder to the source name, not to the home", () => {
     expect(
-      replaceLocalFolders("see /Users/alice/src/afk-factory/a.ts", composed),
+      replaceLocalFolders("see /Users/alice/src/afktory/a.ts", composed),
     ).toBe("see AFKTORY_SOURCE/a.ts");
   });
 });

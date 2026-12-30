@@ -1,6 +1,6 @@
 import type { DockerOverview } from "@/shared/api-types";
 import { formatByteSize } from "@/shared/byte-size";
-import { sandboxMemoryText } from "@/shared/sandbox-text";
+import { SANDBOX_STATE_LABELS, sandboxMemoryText } from "@/shared/sandbox-text";
 
 /** 画面が知っている、準備と VM の様子。まだ読んでいなければ `reading`、一度も読めていなければ `unreadable`。 */
 export type SeenDocker = DockerOverview | "reading" | "unreadable";
@@ -67,6 +67,17 @@ export function preparationTextOf(seen: SeenDocker): PreparationText {
 }
 
 /**
+ * VM の行の右端に置く、今の様子の文を決める。
+ *
+ * @param entry VM の1台。
+ */
+export function sandboxStateTextOf({
+  sandbox,
+}: Pick<DockerOverview["sandboxes"][number], "sandbox">): string {
+  return sandbox === null ? UNREADABLE : SANDBOX_STATE_LABELS[sandbox.state];
+}
+
+/**
  * VM の行の、使っているメモリとディスクの文を決める。
  *
  * @param entry VM の1台。
@@ -77,7 +88,7 @@ export function sandboxFactsOf(
 ): readonly string[] {
   const { sandbox, diskBytes } = entry;
   const memory =
-    sandbox.state === "running" ? (sandbox.usage?.memory ?? null) : null;
+    sandbox?.state === "running" ? (sandbox.usage?.memory ?? null) : null;
   return [
     ...(memory === null ? [] : [sandboxMemoryText(memory)]),
     ...(diskBytes === null ? [] : [`ディスク ${formatByteSize(diskBytes)}`]),

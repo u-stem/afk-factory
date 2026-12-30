@@ -357,7 +357,7 @@ export type RunWorkItemDeps = {
   ) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
-  /** 実行を閉じ込める VM を開く。VM を使わないサーバー(見本など)では undefined。 */
+  /** 実行を閉じ込める VM を開く。VM を使わないサーバーでは undefined。 */
   readonly openSandbox: OpenSandbox | undefined;
   /** `.afktory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
