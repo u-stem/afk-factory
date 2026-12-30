@@ -243,6 +243,7 @@ import {
 } from "@/server/application/work-item-lineage";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
+import { APP_NAME } from "@/server/domain/app-name";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
@@ -1450,7 +1451,7 @@ const openSandbox =
       claudeVersion: () => agentVersion.read(tmpdir()),
       bun: { path: process.execPath, version: Bun.version },
       // データの置き場ごとに分ける。同じ Mac の開発用のサーバーと、互いのひな形を消し合わないためである。
-      repository: `afk-factory-${Bun.hash(dirs.runs).toString(16)}`,
+      repository: `${APP_NAME}-${Bun.hash(dirs.runs).toString(16)}`,
     }),
     commands: shellCommands,
     git,

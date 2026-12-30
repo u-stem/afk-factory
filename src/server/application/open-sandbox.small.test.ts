@@ -58,7 +58,7 @@ async function open(world: World = {}) {
       prepare: async () => {
         const outcome = await step("template");
         return outcome.ok
-          ? { ok: true, template: "afk-factory:1" }
+          ? { ok: true, template: "afktory:1" }
           : { ok: false, reason: "refused", output: "busy" };
       },
     },
@@ -143,7 +143,7 @@ describe("createOpenSandbox making a sandbox", () => {
         ],
         cpus: 5,
         memoryMib: 8192,
-        template: "afk-factory:1",
+        template: "afktory:1",
         hostPort: 23500,
       },
     ]);
