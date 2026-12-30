@@ -69,7 +69,7 @@ export function seedSandboxes(context: ShowcaseContext): void {
     now: () => context.now,
   });
   for (const runKey of Object.values(OWNER_RUN_KEYS)) {
-    records.add(context.runId(runKey), context.now);
+    records.add(context.runId(runKey), { at: context.now, sharedBy: 1 });
     records.markPrepared(context.runId(runKey));
   }
 }
