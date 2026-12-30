@@ -111,7 +111,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 指摘を絞る行と、作り込みを見させる語を、`preReviewPrompt` と同じに足したので、さらに上げた。
   // 画面のモックアップと照らす行を、`preReviewPrompt` と同じに足したので、さらに上げた。
   // 外の失敗の見分けの漏れの行を、`preReviewPrompt` と同じに足したので、さらに上げた。
-  reviewPrompt: 8_600,
+  // テストの名前が言う場合を、準備の値が作るかを見させる文を足したので、さらに上げた。書かないと、名前と違う場合を試すテストを見落とすことがある。
+  reviewPrompt: 8_700,
   REVIEW_CONTINUE_PROMPT: 100,
   // 大きさを理由にした見送りの扱いを足したので上げた。書かないと、同じ理由で見送った指摘を、また挙げることがある。修正の実行の答えを渡すときだけに足す。
   rereviewPrompt: 1_300,
