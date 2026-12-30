@@ -1012,14 +1012,15 @@ async function askForWork(context: RunContext): Promise<void> {
 }
 
 // 続きの実行のエージェントに、まだ渡していない止まり。古い順。
-// 準備で止まった続きは、エージェントを起こしていない。その続きが受けた止まりの理由と補足は、次の続きが渡す。
+// セッションが始まる前に止まった続きは、エージェントに何も渡していない。その続きが受けた止まりの理由と補足は、次の続きが渡す。
+// 段階では見分けない。エージェントを起こす前に、実装の段階へ移すためである。
 function undeliveredStops(
   deps: RunWorkItemDeps,
   runId: string,
 ): readonly InputRequest[] {
   const stop = deps.inputRequests.findByContinuationRunId(runId);
   if (stop === undefined) return [];
-  return deps.runs.findById(stop.runId)?.phase === "preparing"
+  return deps.runs.findById(stop.runId)?.sessionId === null
     ? [...undeliveredStops(deps, stop.runId), stop]
     : [stop];
 }
