@@ -24,7 +24,7 @@ export function AutoUpdateRow({
   return (
     <SwitchSettingRow
       title="自動で更新する"
-      description="新しいバージョンが出たら、作業の合間に更新します。更新中、サーバーは数秒から数分停止します。"
+      description="新しいバージョンが出たら、作業の合間に更新します。"
       checked={checked}
       onCheckedChange={onCheckedChange}
       unavailableReason={autoUpdateUnavailableReason(update)}

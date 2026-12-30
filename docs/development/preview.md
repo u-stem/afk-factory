@@ -347,9 +347,6 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - effort だけが途中で指定と違った回は、`/items/:failed/runs` にある
     - 指定どおりの回は、`/items/:merged/runs` にある
       - モデルの行は出ない
-    - 設定に添える、最近使われた effort は、`/settings/work` にある
-      - 指定なしの回と、統計の見本の起動の値が並ぶ
-    - 工程ごとの上限に添える実績は、`/settings/limits` にある
   - 入力待ちの止まり
   - 実行が使う VM の様子（`tools/showcase/sandboxes.ts`）
     - 動いている VM は、`/items/:ci-fixing/runs` にある

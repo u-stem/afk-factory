@@ -125,7 +125,7 @@ export function RepositoriesGroup({
   return (
     <SettingGroup
       title="リポジトリ"
-      description="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。"
+      description="作業を進める GitHub のリポジトリです。手元のフォルダには触りません。"
     >
       <div className={ROW_LIST_FIELD}>
         <Label htmlFor={inputId} className="sr-only">

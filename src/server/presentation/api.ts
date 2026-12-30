@@ -30,14 +30,12 @@ import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { phoneRoutes } from "@/server/presentation/routes/phones";
 import { presenceRoutes } from "@/server/presentation/routes/presence";
 import { productRoutes } from "@/server/presentation/routes/products";
-import { recentEffortRoutes } from "@/server/presentation/routes/recent-efforts";
 import { runRoutes } from "@/server/presentation/routes/runs";
 import { savedFilterRoutes } from "@/server/presentation/routes/saved-filters";
 import {
   signInCodeRoutes,
   signInRoutes,
 } from "@/server/presentation/routes/sign-in";
-import { stageUsageRoutes } from "@/server/presentation/routes/stage-usage";
 import { workItemActionRoutes } from "@/server/presentation/routes/work-item-actions";
 import { workItemRoutes } from "@/server/presentation/routes/work-items";
 
@@ -160,8 +158,6 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", awayRoutes(useCases))
     .route("/", dataLocationRoutes(useCases))
     .route("/", dockerRoutes(useCases))
-    .route("/", recentEffortRoutes(useCases))
-    .route("/", stageUsageRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", auditDefectRoutes(useCases))

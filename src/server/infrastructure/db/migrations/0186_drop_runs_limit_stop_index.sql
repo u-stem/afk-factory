@@ -1,0 +1,1 @@
+DROP INDEX `runs_limit_stop_idx`;
