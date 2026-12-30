@@ -34,7 +34,7 @@ import { openPointsText } from "@/shared/open-points-text";
 import { issueReferenceParts } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
-  CHOSEN_TEXT,
+  DOCKER_ATTRIBUTE_TEXT,
   KIND_LABELS,
   STATUS_LABELS,
   UNDECIDED_TEXT,
@@ -354,7 +354,9 @@ export function DetailProperties({
       )}
       <PatternProperty item={item} beforeStart={beforeStart} />
       {item.docker && (
-        <Property label={ATTRIBUTE_LABELS.docker}>{CHOSEN_TEXT}</Property>
+        <Property label={ATTRIBUTE_LABELS.docker}>
+          {DOCKER_ATTRIBUTE_TEXT}
+        </Property>
       )}
       <StartAfterProperty
         startAfter={beforeStart ? (item.startAfter ?? null) : null}

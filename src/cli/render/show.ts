@@ -157,6 +157,7 @@ import { runsTotalCostText } from "@/shared/total-cost-text";
 import {
   ATTRIBUTE_LABELS,
   CHOSEN_TEXT,
+  DOCKER_ATTRIBUTE_TEXT,
   KIND_LABELS,
   preImplementationText,
   STATUS_LABELS,
@@ -234,8 +235,8 @@ function repositoryText(
 }
 
 // 「録画を残す」と「Docker を使う」の行。入のときだけ出す。切は既定なので、行を出さない(`--json` は、いつも値を返す)。
-function chosenText(on: boolean): string | undefined {
-  return on ? CHOSEN_TEXT : undefined;
+function textIf(on: boolean, text: string): string | undefined {
+  return on ? text : undefined;
 }
 
 // 原因のタスクと、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
@@ -373,9 +374,9 @@ function attributes(
       },
     ]);
   }
-  add(LABELS.recording, chosenText(detail.recording));
+  add(LABELS.recording, textIf(detail.recording, CHOSEN_TEXT));
   // 古いサーバーの応答には、この欄がない。
-  add(LABELS.docker, chosenText(detail.docker));
+  add(LABELS.docker, textIf(detail.docker, DOCKER_ATTRIBUTE_TEXT));
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }

@@ -95,6 +95,25 @@ describe("afktory show", () => {
     },
   );
 
+  test.each([
+    ["chose Docker", true, "  Docker  使う"],
+    ["did not", false, undefined],
+  ])("shows whether a setup %s", async (_case, docker, line) => {
+    const result = await cli(["show", "16"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: json(
+        detail({ id: ITEM.id, number: 16, kind: "setup", docker }),
+      ),
+    });
+
+    expect(
+      result.stdout
+        .split("\n")
+        .find((text) => text.includes("Docker"))
+        ?.replaceAll(/ {2,}/g, "  "),
+    ).toBe(line);
+  });
+
   test("shows a queued item of an old server that does not know the start time", async () => {
     const result = await cli(["show", "16"], {
       ...ROUTES,

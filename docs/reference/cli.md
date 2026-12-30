@@ -400,7 +400,7 @@ cat spec.md | afktory add 仕様を実装する --description-file -
   - 何が変わるかは、[repositories.md](./repositories.md) の「リポジトリの設定」にあります
   - 画面では、タスクを足すダイアログの「Docker」で選びます
   - 足した後には、変えられません
-  - 選んだタスクには、`afktory show` が「Docker を使う」の行を出します
+  - 選んだタスクには、`afktory show` が「Docker」の行を出します
 - 説明は、`--description` の文か、`--description-file` のファイルで渡します
   - `--description-file -` は、標準入力から読みます
   - ファイルの相対パスは、呼んだ場所から読みます
