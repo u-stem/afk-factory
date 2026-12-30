@@ -186,6 +186,12 @@ describe("the numbers of the setup skill", () => {
   ])("states %s", (sentence) => {
     expect(skill).toContain(sentence);
   });
+
+  test("states how many services a config may have", () => {
+    expect(dockerRules).toContain(
+      `${CONFIG_LIMITS.serviceCommands}件までです。`,
+    );
+  });
 });
 
 describe("the lists of the setup skill", () => {
