@@ -32,6 +32,7 @@ const FETCH_FAILURES: readonly RegExp[] = [
   // npm
   /^npm (?:ERR!|error) code E(?:NOTFOUND|AI_AGAIN)$/,
   // curl
+  /^curl: \(22\) The requested URL returned error: (?:403|429|5\d\d)\b/,
   /^curl: \(6\) Could not resolve host: /,
   // git
   /^fatal: unable to access '[^']+': Could not resolve host: \S+$/,

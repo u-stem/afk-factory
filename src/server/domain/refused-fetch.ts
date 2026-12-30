@@ -6,7 +6,7 @@
  *
  * @param statuses 数える番号の、正規表現の断片。
  * @param bunMethods Bun の行で数える HTTP の操作の、正規表現の断片。
- * @returns 1行ずつ、前後の空白を除いて当てる形。Bun、npm、curl、git の順。
+ * @returns 1行ずつ、前後の空白を除いて当てる形。Bun、npm、git の順。
  */
 export function refusedFetchForms(
   statuses: string,
@@ -15,7 +15,6 @@ export function refusedFetchForms(
   return [
     `^error: (?:${bunMethods}) https?://\\S+ - (?:${statuses})$`,
     `^npm (?:ERR!|error) code E(?:${statuses})$`,
-    `^curl: \\(22\\) The requested URL returned error: (?:${statuses})\\b`,
     `^fatal: unable to access '[^']+': The requested URL returned error: (?:${statuses})$`,
   ].map((form) => new RegExp(form));
 }

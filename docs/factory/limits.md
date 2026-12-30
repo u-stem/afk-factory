@@ -1761,6 +1761,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 403 は、権限が足りないときも返り、流し直しても直らないため、数えない
     - 道具が書く行の形にも合うものだけを数える
       - コマンドが、自分の試験の失敗として、番号を書くことがあるため
+    - `curl` の行は、数えない
+      - URL がなく、点検の対象のサービスが返した誤りと、見分けられないため
   - 文の一覧の SSOT は、`src/server/domain/scheduled-check-failure.ts` である
     - CI の失敗の見分けと共有する行の形は、`src/server/domain/refused-fetch.ts` にある
 - つながるかは、`github.com` の443番に接続できるかで決める

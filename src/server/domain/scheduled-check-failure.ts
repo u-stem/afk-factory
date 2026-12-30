@@ -86,9 +86,14 @@ const REFUSING_STATUSES = String.raw`429|5\d\d`;
 
 // 相手が誤りを返したときに、道具が書く行。
 // 番号だけでは当てない。コマンドが、自分の試験の失敗として、状態の番号を書くことがあるため。
+// `curl: (22)` の行は入れない。URL がなく、点検の対象のサービスが返した誤りと見分けられないため。
 const REFUSED_LINES: readonly RegExp[] = [
   // `bun audit` は POST で問い合わせる。
   ...refusedFetchForms(REFUSING_STATUSES, "[A-Z]+"),
+  // `npm audit` が書く行。`npm error code` の行は出ない。
+  new RegExp(
+    `^npm (?:warn|WARN) audit (?:${REFUSING_STATUSES}) .{0,500}- [A-Z]+ https?://`,
+  ),
   // `gh api` が書く行。
   new RegExp(`(?<![a-z])gh: .*HTTP (?:${REFUSING_STATUSES})\\b`, "i"),
   // gh のほかのコマンドが書く行。前に `failed to get runs: ` などが付くことがある。文の長さを限るのは、長い行で遅くならないため。
