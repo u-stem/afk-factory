@@ -1,4 +1,7 @@
-import type { SandboxRequest } from "@/server/application/open-sandbox";
+import type {
+  OpenedSandbox,
+  SandboxRequest,
+} from "@/server/application/open-sandbox";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import {
   MS_PER_MINUTE,
@@ -13,21 +16,27 @@ import { needsDocker } from "@/server/domain/config-rules";
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
 const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
 
+/** VM を開いた結果のうち、準備のコマンドを流す側が使うもの。 */
+type OpenedPlace = Pick<
+  Extract<OpenedSandbox, { readonly ok: true }>,
+  "made" | "markPrepared"
+>;
+
 /**
  * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。使わなければ、Mac のままにする。
  *
  * @param flow 実行の流れ。
  * @param config 準備で決めたコミットの設定。なければ null。
  * @param mode 残っている VM の扱い(`SandboxRequest`)。
- * @returns 新しい VM を作ったら真。準備のコマンドを、流し直す必要がある。
+ * @returns 開いた結果。Mac のままなら undefined。
  * @throws VM を開けなければ、`sandbox_failed` の失敗。
  */
 export async function openPlace(
   flow: RunFlow,
   config: RepoConfig | null,
   mode: SandboxRequest["mode"],
-): Promise<boolean> {
-  if (!needsDocker(config)) return false;
+): Promise<OpenedPlace | undefined> {
+  if (!needsDocker(config)) return undefined;
   const { deps, run, stop } = flow;
   const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
   stop.check();
@@ -36,7 +45,7 @@ export async function openPlace(
   }
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
   flow.place.current = opened.place;
-  return opened.made;
+  return opened;
 }
 
 /**
@@ -61,14 +70,8 @@ export async function findFailedService(
   return undefined;
 }
 
-/**
- * 準備で、サービスを起こす。
- *
- * @param usage 実行の金額と時間を数えるもの。
- * @param config 準備で決めたコミットの設定。なければ null。
- * @throws 通らなければ、`services_failed` の失敗。
- */
-export async function startServices(
+// 準備で、サービスを起こす。通らなければ、`services_failed` の失敗を投げる。
+async function startServices(
   usage: RunUsage,
   config: RepoConfig | null,
 ): Promise<void> {
@@ -80,14 +83,8 @@ export async function startServices(
   );
 }
 
-/**
- * 設定の `setup` のコマンドを、順に流す。
- *
- * @param usage 実行の金額と時間を数えるもの。
- * @param config 準備で決めたコミットの設定。なければ null。
- * @throws 通らなければ、そこで止め、`setup_failed` の失敗。
- */
-export async function runSetup(
+// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止め、`setup_failed` の失敗を投げる。
+async function runSetup(
   usage: RunUsage,
   config: Pick<RepoConfig, "setup"> | null,
 ): Promise<void> {
@@ -100,6 +97,25 @@ export async function runSetup(
       );
     }
   }
+}
+
+/**
+ * 実行の場所を新しく用意する。VM を作り(Docker を使うときだけ)、サービスを起こし、`setup` のコマンドを流す。
+ *
+ * @param flow 実行の流れ。
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。なければ null。
+ * @throws 通らなければ、`sandbox_failed`、`services_failed`、`setup_failed` のどれかの失敗。
+ */
+export async function preparePlace(
+  flow: RunFlow,
+  usage: RunUsage,
+  config: RepoConfig | null,
+): Promise<void> {
+  const opened = await openPlace(flow, config, "new");
+  await startServices(usage, config);
+  await runSetup(usage, config);
+  opened?.markPrepared();
 }
 
 /**
@@ -124,7 +140,7 @@ export async function reopenPlace(
 ): Promise<void> {
   if (review?.mode === "read_only") return;
   const mode = usage.sessionId() === null ? "reuse" : "resume";
-  const made = await openPlace(flow, config, mode);
+  const opened = await openPlace(flow, config, mode);
   if (review !== null) return;
   const failed = await findFailedService(usage, config);
   if (failed !== undefined) {
@@ -133,5 +149,7 @@ export async function reopenPlace(
       new Error(failed.output),
     );
   }
-  if (made) await runSetup(usage, config);
+  if (opened?.made !== true) return;
+  await runSetup(usage, config);
+  opened.markPrepared();
 }

@@ -22,10 +22,15 @@ type World = {
   /** 失敗する操作の名前。 */
   fails?: string;
   authorMissing?: boolean;
+  /** 残っている VM が、準備の途中で止まったものか。 */
+  unprepared?: boolean;
+  /** ひな形を用意する間に、止める合図が出るか。 */
+  aborts?: boolean;
 };
 
 async function open(world: World = {}) {
   const calls: string[] = [];
+  const controller = new AbortController();
   const specs: SandboxSpec[] = [];
   const step = async (name: string, ...rest: readonly string[]) => {
     calls.push([name, ...rest].join(" "));
@@ -57,6 +62,7 @@ async function open(world: World = {}) {
     templates: {
       prepare: async () => {
         const outcome = await step("template");
+        if (world.aborts === true) controller.abort();
         return outcome.ok
           ? { ok: true, template: "afktory:1" }
           : { ok: false, reason: "refused", output: "busy" };
@@ -64,6 +70,8 @@ async function open(world: World = {}) {
     },
     records: {
       add: (ownerId, at) => calls.push(`record ${ownerId} ${at.getTime()}`),
+      markPrepared: (ownerId) => calls.push(`prepared ${ownerId}`),
+      isPrepared: () => world.unprepared !== true,
     },
     turn: async (name, task) => {
       calls.push(`turn ${name}`);
@@ -107,7 +115,7 @@ async function open(world: World = {}) {
       repository: "acme/web",
     },
     mode: world.mode ?? "new",
-    signal: new AbortController().signal,
+    signal: controller.signal,
   });
   return { opened, calls: calls.slice(1), all: calls, specs };
 }
@@ -120,16 +128,18 @@ describe("createOpenSandbox making a sandbox", () => {
   test("removes what is left, writes it down, and makes it with an author", async () => {
     const { opened, calls } = await open({ existing: [OWN] });
 
-    expect([opened, calls]).toEqual([
-      { ok: true, place: { kind: "sandbox", name: OWN }, made: true },
-      [
-        `remove ${OWN}`,
-        `record run-2 ${NOW.getTime()}`,
-        "template",
-        "folder run-2",
-        `create ${OWN}`,
-        `author /runs/run-2 {"kind":"sandbox","name":"${OWN}"} Someone,someone@example.com`,
-      ],
+    expect(opened).toMatchObject({
+      ok: true,
+      place: { kind: "sandbox", name: OWN },
+      made: true,
+    });
+    expect(calls).toEqual([
+      `remove ${OWN}`,
+      `record run-2 ${NOW.getTime()}`,
+      "template",
+      "folder run-2",
+      `create ${OWN}`,
+      `author /runs/run-2 {"kind":"sandbox","name":"${OWN}"} Someone,someone@example.com`,
     ]);
   });
 
@@ -168,6 +178,33 @@ describe("createOpenSandbox making a sandbox", () => {
     expect((await open({ fails })).opened).toEqual({ ok: false, detail });
   });
 
+  // 作者か、自分の場所のない VM を、次に開く実行に使わせないため。
+  test.each(["author", "mount"])(
+    "leaves no half made sandbox when it fails to %s",
+    async (fails) => {
+      const { calls } = await open({ mode: "reuse", owner: "run-1", fails });
+
+      expect(calls.at(-1)).toBe(`remove ${OWNERS}`);
+    },
+  );
+
+  test("makes nothing more after it was told to stop", async () => {
+    const { opened, calls } = await open({ aborts: true });
+
+    expect([opened, calls.some((call) => call.startsWith("create"))]).toEqual([
+      { ok: false, detail: "stopped before the sandbox was made" },
+      false,
+    ]);
+  });
+
+  test("writes down that the preparation has ended when it is told", async () => {
+    const { opened, all } = await open();
+
+    if (opened.ok) opened.markPrepared();
+
+    expect(all.at(-1)).toBe("prepared run-2");
+  });
+
   // 作者がないと、エージェントのコミットが、終わりになって失敗する。
   test("makes nothing without an author of the commits", async () => {
     const { opened, calls } = await open({ authorMissing: true });
@@ -186,12 +223,27 @@ describe("createOpenSandbox with a sandbox that is left", () => {
     async (mode) => {
       const { opened, calls } = await open({ mode, existing: [OWN] });
 
-      expect([opened, calls]).toEqual([
-        { ok: true, place: { kind: "sandbox", name: OWN }, made: false },
-        [`stop ${OWN}`, `start ${OWN}`],
-      ]);
+      expect(opened).toMatchObject({
+        ok: true,
+        place: { kind: "sandbox", name: OWN },
+        made: false,
+      });
+      expect(calls).toEqual([`stop ${OWN}`, `start ${OWN}`]);
     },
   );
+
+  test("makes one anew when the preparation of the left one did not end", async () => {
+    const { opened, calls } = await open({
+      mode: "reuse",
+      existing: [OWN],
+      unprepared: true,
+    });
+
+    expect([opened.ok && opened.made, calls[0]]).toEqual([
+      true,
+      `remove ${OWN}`,
+    ]);
+  });
 
   test("shows the folder of a run that continues another one", async () => {
     const { opened, calls } = await open({
@@ -200,14 +252,16 @@ describe("createOpenSandbox with a sandbox that is left", () => {
       existing: [OWNERS],
     });
 
-    expect([opened, calls]).toEqual([
-      { ok: true, place: { kind: "sandbox", name: OWNERS }, made: false },
-      [
-        `stop ${OWNERS}`,
-        `start ${OWNERS}`,
-        "folder run-2",
-        `mount ${OWNERS} /runs/run-2 false`,
-      ],
+    expect(opened).toMatchObject({
+      ok: true,
+      place: { kind: "sandbox", name: OWNERS },
+      made: false,
+    });
+    expect(calls).toEqual([
+      `stop ${OWNERS}`,
+      `start ${OWNERS}`,
+      "folder run-2",
+      `mount ${OWNERS} /runs/run-2 false`,
     ]);
   });
 

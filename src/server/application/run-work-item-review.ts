@@ -751,6 +751,7 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
   budget_exceeded: "the report call used up the budget",
   time_exceeded: "the report call used up the time limit",
   agent_error: "the report call failed",
+  sandbox_failed: "the sandbox failed during the report call",
 };
 
 // 前のレビューの結果を、最初の頼みでエージェントに見せた再レビューの、見せた前のレビューと件数。ほかのレビューは null。

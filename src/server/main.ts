@@ -1436,7 +1436,7 @@ const runFolders = createRunFolders({ runsDir: dirs.runs });
 // VM を開く側と見回る側が、同じ控えと同じ錠を使う。開いている途中の VM を、見回りが片付けないためである。
 const sandboxes = sandboxEntry && {
   sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
-  records: createSqliteRunSandboxRecords(db),
+  records: createSqliteRunSandboxRecords(db, systemClock),
   turn: createKeyedLock(),
 };
 // 実行を閉じ込める VM を開く。`sbx` が入っていなければ undefined で、Docker を使うリポジトリの実行は失敗する。
