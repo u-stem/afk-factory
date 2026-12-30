@@ -182,7 +182,7 @@ describe("replyToThread", () => {
   test("sends the mutation with the thread and the body, and returns the comment", async () => {
     const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
+      body: "<!-- afktory -->\n**💬 質問に回答します**",
     });
 
     expect(answer).toEqual({
@@ -197,14 +197,14 @@ describe("replyToThread", () => {
   test("puts the whole request on the standard input", async () => {
     await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
+      body: "<!-- afktory -->\n**💬 質問に回答します**",
     });
 
     expect(request()).toEqual({
       query: REPLY_TO_THREAD_MUTATION,
       variables: {
         thread: "PRRT_1",
-        body: "<!-- afk-factory -->\n**💬 質問に回答します**",
+        body: "<!-- afktory -->\n**💬 質問に回答します**",
       },
     });
   });
@@ -236,7 +236,7 @@ describe("commentOnPullRequest", () => {
       fakeGh({ stdout: COMMENT_OK }),
     ).commentOnPullRequest({
       pullRequestId: "PR_1",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
 
     expect(answer).toEqual({
@@ -251,12 +251,12 @@ describe("commentOnPullRequest", () => {
   test("puts the whole request on the standard input", async () => {
     await replies(fakeGh({ stdout: COMMENT_OK })).commentOnPullRequest({
       pullRequestId: "PR_1",
-      body: "<!-- afk-factory -->",
+      body: "<!-- afktory -->",
     });
 
     expect(request()).toEqual({
       query: ADD_COMMENT_MUTATION,
-      variables: { subject: "PR_1", body: "<!-- afk-factory -->" },
+      variables: { subject: "PR_1", body: "<!-- afktory -->" },
     });
   });
 });

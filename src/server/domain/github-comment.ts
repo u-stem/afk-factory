@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/server/domain/app-name";
 import type {
   GithubEntryKind,
   NewGithubEntry,
@@ -30,7 +31,10 @@ export const INTAKE_QUIET_PERIOD_MS = 2 * 60 * 1000;
  * 投稿が、ファクトリーのものだと見分けるために置く。この印で始まる自分のコメントは、依頼として受け取らない。
  * エージェントの文は、HTML のタグを文字にして書くので(`rewriteMarkdown`)、この印を偽造できない。
  */
-export const FACTORY_POST_MARKER = "<!-- afk-factory -->";
+export const FACTORY_POST_MARKER = `<!-- ${APP_NAME} -->`;
+
+// 前の名前の印。GitHub には、この印で始まる投稿が残っているので、見分けるためだけに持つ。データの互換のためである。
+const FORMER_POST_MARKER = "<!-- afk-factory -->";
 
 // 以前の投稿が、1行目に置いていた、見える印。
 // 今の投稿は置かないが、GitHub には、この印で始まる投稿が残っているので、見分けるためだけに持つ。データの互換のためである。
@@ -39,7 +43,7 @@ const LEGACY_POST_LINE = "[自動返信]";
 /**
  * 本文が、ファクトリーの投稿の印で始まるかを答える。前後の空白は除いて見る。
  *
- * 印は、今の印(`FACTORY_POST_MARKER`)と、以前の1行目(`[自動返信]`)である。
+ * 印は、今の印(`FACTORY_POST_MARKER`)と、前の名前の印と、以前の1行目(`[自動返信]`)である。
  * 書いた人は見ない。ファクトリーの投稿かの判定は、`isFactoryPost` が、書いた人も見て決める。
  *
  * @param body コメントの本文。
@@ -47,8 +51,19 @@ const LEGACY_POST_LINE = "[自動返信]";
 export function hasFactoryMarker(body: string): boolean {
   const head = body.trim();
   return (
-    head.startsWith(FACTORY_POST_MARKER) || head.startsWith(LEGACY_POST_LINE)
+    head.startsWith(FACTORY_POST_MARKER) ||
+    head.startsWith(FORMER_POST_MARKER) ||
+    head.startsWith(LEGACY_POST_LINE)
   );
+}
+
+/**
+ * 行が、ファクトリーの投稿の見えない印そのものかを答える。前の名前の印も含む。
+ *
+ * @param line 本文の1行。
+ */
+export function isPostMarkerLine(line: string | undefined): boolean {
+  return line === FACTORY_POST_MARKER || line === FORMER_POST_MARKER;
 }
 
 /**

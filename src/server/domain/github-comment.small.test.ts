@@ -659,6 +659,7 @@ describe("hasFactoryMarker", () => {
   test.each([
     ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
     ["the hidden marker after blanks", `\n  ${FACTORY_POST_MARKER}`],
+    ["the marker of the former name", "<!-- afk-factory -->\nDone."],
     [
       "the old first line, which posts on GitHub still carry",
       "[自動返信]\nDone.",
@@ -671,7 +672,11 @@ describe("hasFactoryMarker", () => {
     ["a plain body", "Rename it."],
     ["a marker in the middle", `See ${FACTORY_POST_MARKER}`],
     ["a quote of the marker", `> ${FACTORY_POST_MARKER}`],
-    ["another HTML comment", "<!-- afk-factory-review:p -->"],
+    ["another HTML comment", "<!-- afktory-review:p -->"],
+    [
+      "another HTML comment of the former name",
+      "<!-- afk-factory-review:p -->",
+    ],
     ["an empty body", ""],
   ] as const)("is false for %s", (_case, body) => {
     expect(hasFactoryMarker(body)).toBe(false);

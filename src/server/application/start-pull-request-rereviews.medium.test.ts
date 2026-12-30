@@ -1078,7 +1078,7 @@ describe("the text of a reply", () => {
     ["it is empty", { body: "  " }, "empty"],
     [
       "the factory wrote it with the hidden marker",
-      { body: "<!-- afk-factory -->\nfixed" },
+      { body: "<!-- afktory -->\nfixed" },
       "auto_reply",
     ],
     [
@@ -1136,7 +1136,7 @@ describe("the text of a reply", () => {
       contents: (ids) => ({
         ok: true,
         value: ids.map((id) =>
-          content(id, { body: "<!-- afk-factory -->\nlook again" }),
+          content(id, { body: "<!-- afktory -->\nlook again" }),
         ),
       }),
     });
@@ -1163,7 +1163,7 @@ describe("the text of a reply", () => {
       contents: (ids) => ({
         ok: true,
         value: ids.map((id) =>
-          content(id, { body: "<!-- afk-factory -->\nfixed" }),
+          content(id, { body: "<!-- afktory -->\nfixed" }),
         ),
       }),
     });
