@@ -12,7 +12,10 @@ import type {
 } from "@/server/application/ports/sleep-guard";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import type {
+  StartBlock,
+  StartBlocks,
+} from "@/server/application/start-blocks";
 import {
   classifyIdleReason,
   type StartIdleReason,
@@ -24,7 +27,7 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
 /**
  * 着手の印の付いた着手待ちのタスクが、この Mac の前で誰かが何かをしなくても進むか。印の理由が増えると、型の検査が落ちる。
  *
- * 真が効くのは、待ちの印(`StartBlocks.setWait`)の理由だけである。確かめの印(`StartBlocks.set`)のあるタスクは、この値によらず、進むとみなさない(`proceedsByItself`)。
+ * 真にできるのは、待ちの印(`StartBlocks.setWait`)の理由だけである。確かめの印(`StartBlocks.set`)のあるタスクは、いつも進むとみなさない(`proceedsByItself`)ので、その理由を真にすると、型の検査が落ちる。
  *
  * - `ci_running`: 人が何もしなくても解ける
  * - `predecessor_unmerged`: 人が別の場所から、前のサブタスクの PR をマージすると解ける
@@ -53,7 +56,8 @@ const PROCEEDS_BY_ITSELF = {
   owner_outside: false,
   no_push: false,
   archived: false,
-} as const satisfies Record<StartBlockReason, boolean>;
+} as const satisfies Record<StartBlockReason, boolean> &
+  Record<StartBlock["reason"], false>;
 
 /**
  * スリープを防ぐ理由を決める。
