@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import { isXmlText } from "@/cli/service/plist";
+import { APP_NAME } from "@/shared/app-name";
 
 /** サービスが動かすサーバーの入口。`bun start` と同じファイルで、作業のフォルダからの相対パスで書く。 */
 export const SERVER_ENTRY = "src/server/main.ts";
@@ -254,7 +255,7 @@ export function dataHomeOf(
   const xdg = valueOf(environment, "XDG_DATA_HOME");
   return join(
     xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".local", "share"),
-    "afk-factory",
+    APP_NAME,
   );
 }
 
@@ -272,7 +273,7 @@ export type Locations = {
  * サービスの環境変数から、サーバーが使う場所を求める。
  *
  * サーバーの本番モードの決め方(`resolveDatabasePath`、`resolveFactoryDirs`)の写しで、食い違いは `definition-parity.small.test.ts` が見つける。
- * ホームの下の既定の場所は、`XDG_DATA_HOME` が絶対パスならその下、そうでなければ `~/.local/share` の下の `afk-factory` である。
+ * ホームの下の既定の場所は、`XDG_DATA_HOME` が絶対パスならその下、そうでなければ `~/.local/share` の下の `afktory` である。
  *
  * @param environment サービスの環境変数。
  * @param root チェックアウトの絶対パス。相対パスの基準になる。
@@ -290,7 +291,7 @@ export function locationsOf(
   return {
     database:
       database === undefined
-        ? join(dataHome, "afk-factory.db")
+        ? join(dataHome, `${APP_NAME}.db`)
         : resolve(root, database),
     dataDir: dataDir === undefined ? dataHome : resolve(root, dataDir),
     login: join(dataHome, "claude"),

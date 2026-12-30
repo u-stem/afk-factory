@@ -7,7 +7,7 @@ import {
 } from "@/client/features/data-location/lib/data-location-text";
 
 const LOCATION: DataLocation = {
-  database: { path: "/data/afk-factory.db", bytes: 2_200_000 },
+  database: { path: "/data/afktory.db", bytes: 2_200_000 },
   workspace: { path: "/data", lastBytes: null },
   freeBytes: 418_000_000_000,
 };
@@ -24,7 +24,7 @@ describe("describeDataLocation", () => {
 
   test("keeps the path of the database", () => {
     expect(describeDataLocation(LOCATION, MEASURED).database.path).toBe(
-      "/data/afk-factory.db",
+      "/data/afktory.db",
     );
   });
 

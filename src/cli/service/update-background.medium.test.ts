@@ -124,7 +124,7 @@ describe.skipIf(process.platform !== "darwin")(
         join(root, "bin", "afktory"),
         "update",
         "--report",
-        join(home, ".local", "share", "afk-factory", "update.json"),
+        join(home, ".local", "share", "afktory", "update.json"),
       ]);
     });
 
@@ -149,14 +149,8 @@ describe.skipIf(process.platform !== "darwin")(
 
     test("moves the log of the previous update aside and takes the previous record away", async () => {
       const { host, backend, home } = await setup();
-      const report = join(
-        home,
-        ".local",
-        "share",
-        "afk-factory",
-        "update.json",
-      );
-      await mkdir(join(home, ".local", "share", "afk-factory"), {
+      const report = join(home, ".local", "share", "afktory", "update.json");
+      await mkdir(join(home, ".local", "share", "afktory"), {
         recursive: true,
       });
       await writeFile(report, "{}");

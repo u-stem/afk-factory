@@ -58,7 +58,7 @@ beforeAll(async () => {
       HOME: process.env["HOME"] ?? "",
       NODE_ENV: "production",
       PORT: "0",
-      DATABASE_PATH: join(root, "afk-factory.db"),
+      DATABASE_PATH: join(root, "afktory.db"),
       AFKTORY_DATA_DIR: join(root, "data"),
       XDG_DATA_HOME: join(root, "xdg"),
       AFKTORY_CLI_PATH: fakeCli,
@@ -533,7 +533,7 @@ describe("the access key the CLI sends", () => {
       },
     });
     const xdg = join(root, "xdg-of-the-key");
-    const folder = join(xdg, "afk-factory", "access-keys");
+    const folder = join(xdg, "afktory", "access-keys");
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, String(listener.port)), `${key}\n`);
     try {

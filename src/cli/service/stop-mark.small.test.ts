@@ -19,7 +19,7 @@ import { fakeUpdate } from "@/cli/service/update.test-support";
 import { serverStartReason } from "@/server/domain/server-start";
 import { parseStopMarks } from "@/server/infrastructure/stop-mark";
 
-const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
+const DATABASE = `${HOME}/.local/share/afktory/afktory.db`;
 const MARKS = `${DATABASE}.stop.json`;
 const PID = 4242;
 

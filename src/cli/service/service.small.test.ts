@@ -142,7 +142,7 @@ describe("installService on a fresh machine", () => {
     await run.result;
 
     expect(run.out.join("\n")).toContain(
-      `${HOME}/.local/share/afk-factory/afk-factory.db`,
+      `${HOME}/.local/share/afktory/afktory.db`,
     );
   });
 
@@ -1186,9 +1186,9 @@ describe("serviceStatus", () => {
       checkout: ROOT,
       bun: BUN,
       locations: {
-        database: `${HOME}/.local/share/afk-factory/afk-factory.db`,
-        dataDir: `${HOME}/.local/share/afk-factory`,
-        login: `${HOME}/.local/share/afk-factory/claude`,
+        database: `${HOME}/.local/share/afktory/afktory.db`,
+        dataDir: `${HOME}/.local/share/afktory`,
+        login: `${HOME}/.local/share/afktory/claude`,
         port: 23777,
       },
       server: { tag: "v0.2.0", commit: "abcdef1234567" },

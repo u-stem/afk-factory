@@ -10,7 +10,7 @@ const RUN = "01a2afe9-8f04-760a-bf67-019af4430f31";
 const ASSET = `https://github.com/user-attachments/assets/${ID}`;
 const PRIVATE = `https://private-user-images.githubusercontent.com/1/2-${ID}.png?jwt=ey.J-x_y`;
 const OLD = `https://user-images.githubusercontent.com/1/2-${ID}.png`;
-const FILE = `/Users/me/.local/share/afk-factory/runs/${RUN}/images/image-1.png`;
+const FILE = `/Users/me/.local/share/afktory/runs/${RUN}/images/image-1.png`;
 
 describe("withoutImageReferences", () => {
   describe.each([

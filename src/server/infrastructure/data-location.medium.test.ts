@@ -21,7 +21,7 @@ function writeBytes(path: string, size: number): void {
 
 describe("createDataLocationSource", () => {
   test("returns the path of the database file", async () => {
-    const databasePath = join(base, "afk-factory.db");
+    const databasePath = join(base, "afktory.db");
     writeBytes(databasePath, 10);
 
     const location = await createDataLocationSource({
@@ -33,7 +33,7 @@ describe("createDataLocationSource", () => {
   });
 
   test("returns the folder of the workspace", async () => {
-    const databasePath = join(base, "afk-factory.db");
+    const databasePath = join(base, "afktory.db");
     writeBytes(databasePath, 10);
 
     const location = await createDataLocationSource({
@@ -45,7 +45,7 @@ describe("createDataLocationSource", () => {
   });
 
   test("adds the wal and shm files to the size of the database", async () => {
-    const databasePath = join(base, "afk-factory.db");
+    const databasePath = join(base, "afktory.db");
     writeBytes(databasePath, 100);
     writeBytes(`${databasePath}-wal`, 20);
     writeBytes(`${databasePath}-shm`, 3);
@@ -59,7 +59,7 @@ describe("createDataLocationSource", () => {
   });
 
   test("counts a missing wal and shm file as zero", async () => {
-    const databasePath = join(base, "afk-factory.db");
+    const databasePath = join(base, "afktory.db");
     writeBytes(databasePath, 100);
 
     const location = await createDataLocationSource({
@@ -84,7 +84,7 @@ describe("createDataLocationSource", () => {
     writeBytes(join(base, "file"), 1);
 
     const location = await createDataLocationSource({
-      databasePath: join(base, "file", "afk-factory.db"),
+      databasePath: join(base, "file", "afktory.db"),
       workspaceDir: base,
     }).read();
 
@@ -101,7 +101,7 @@ describe("createDataLocationSource", () => {
   });
 
   test("returns the free bytes of the disk of the workspace", async () => {
-    const databasePath = join(base, "afk-factory.db");
+    const databasePath = join(base, "afktory.db");
     writeBytes(databasePath, 10);
 
     const location = await createDataLocationSource({
