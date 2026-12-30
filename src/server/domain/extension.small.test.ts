@@ -914,8 +914,8 @@ describe("serverWithHeadersHelper", () => {
   test("names the first server that has a command for its headers", () => {
     expect(
       serverWithHeadersHelper({
-        docs: { type: "http", url: "https://a.test" },
-        wiki: { type: "http", url: "https://b.test", headersHelper: "x" },
+        docs: { url: "https://a.test" },
+        wiki: { url: "https://b.test", headersHelper: "x" },
       }),
     ).toBe("wiki");
   });
