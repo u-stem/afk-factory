@@ -4291,7 +4291,7 @@ describe("GET /api/products", () => {
   test("returns the products in order", async () => {
     const useCases = fakeUseCases({
       listProducts: () => [
-        { id: ID, name: "afk-factory", repositories: ["acme/api", "acme/web"] },
+        { id: ID, name: "afktory", repositories: ["acme/api", "acme/web"] },
         { id: ANCHOR, name: "ブログ", repositories: [] },
       ],
     });
@@ -4304,7 +4304,7 @@ describe("GET /api/products", () => {
         items: [
           {
             id: ID,
-            name: "afk-factory",
+            name: "afktory",
             repositories: ["acme/api", "acme/web"],
           },
           { id: ANCHOR, name: "ブログ", repositories: [] },
@@ -9830,6 +9830,12 @@ describe("GET /api/work-items/:id/sandbox", () => {
     const useCases = fakeUseCases({ getRunSandbox: async () => undefined });
 
     expect((await send(useCases, PATH)).status).toBe(404);
+  });
+
+  test("returns 503 when the sandboxes cannot be listed", async () => {
+    const useCases = fakeUseCases({ getRunSandbox: async () => "unreadable" });
+
+    expect((await send(useCases, PATH)).status).toBe(503);
   });
 });
 

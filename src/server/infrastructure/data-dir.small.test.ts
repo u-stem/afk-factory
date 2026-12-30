@@ -5,7 +5,7 @@ import {
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 
-const REPOSITORY_ROOT = "/work/afk-factory";
+const REPOSITORY_ROOT = "/work/afktory";
 const HOME = "/home/me";
 
 describe("resolveDataHome", () => {
@@ -105,7 +105,7 @@ describe("resolveFactoryDirs", () => {
 
   test.each([
     ["absolute path", "/tmp/scratch", "/tmp/scratch"],
-    ["relative path", "tmp/scratch", "/work/afk-factory/tmp/scratch"],
+    ["relative path", "tmp/scratch", "/work/afktory/tmp/scratch"],
   ])(
     "puts the folders under AFKTORY_DATA_DIR but keeps the login (%s)",
     (_case, configured, base) => {

@@ -12,6 +12,7 @@ type World = {
   readonly version?: string | null;
   readonly problem?: DockerProblem;
   readonly diskUnreadable?: boolean;
+  readonly listUnreadable?: boolean;
   readonly usesNoSandbox?: boolean;
   /** 控えのある、作業のフォルダを持つ実行の ID。 */
   readonly recorded?: readonly string[];
@@ -67,12 +68,15 @@ async function read(world: World = {}) {
           readiness: { read: async () => world.problem ?? null },
           records: { list: () => world.recorded ?? [] },
           sandbox: {
-            list: async () => [
-              sandboxInfo("afk-run-1", true),
-              sandboxInfo("afk-run-2", false),
-              sandboxInfo("afk-run-3", false),
-              sandboxInfo("mine", true),
-            ],
+            list: async () =>
+              world.listUnreadable
+                ? undefined
+                : [
+                    sandboxInfo("afk-run-1", true),
+                    sandboxInfo("afk-run-2", false),
+                    sandboxInfo("afk-run-3", false),
+                    sandboxInfo("mine", true),
+                  ],
           },
           usage: { read: async () => undefined },
           turn: (_name, task) => task(),
@@ -126,6 +130,16 @@ describe("createGetDockerOverview", () => {
     const { answer } = await read({ diskUnreadable: true });
 
     expect(answer).toMatchObject({ version: "0.57.0", diskBytes: null });
+  });
+
+  // 行を外すと、VM がなくなったように見えるため。
+  test("keeps a VM whose state cannot be read", async () => {
+    const { answer } = await read({
+      listUnreadable: true,
+      recorded: ["run-1"],
+    });
+
+    expect(answer.sandboxes.map(({ sandbox }) => sandbox)).toEqual([null]);
   });
 
   // 控えは、見回りが消すまで残る。

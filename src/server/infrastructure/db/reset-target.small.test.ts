@@ -5,13 +5,13 @@ import {
   resolutionFailure,
 } from "@/server/infrastructure/db/reset-target";
 
-const REPOSITORY_ROOT = "/work/afk-factory";
+const REPOSITORY_ROOT = "/work/afktory";
 
 describe("resetRefusal", () => {
   test.each([
-    ["default development path", "/work/afk-factory/data/afktory.dev.db"],
-    ["custom path inside data/", "/work/afk-factory/data/nested/other.db"],
-    ["file name that starts with ..", "/work/afk-factory/data/..foo.db"],
+    ["default development path", "/work/afktory/data/afktory.dev.db"],
+    ["custom path inside data/", "/work/afktory/data/nested/other.db"],
+    ["file name that starts with ..", "/work/afktory/data/..foo.db"],
   ])("allows a file inside data/ (%s)", (_case, path) => {
     expect(resetRefusal({}, REPOSITORY_ROOT, path)).toBeUndefined();
   });
@@ -20,7 +20,7 @@ describe("resetRefusal", () => {
     [
       "production",
       { NODE_ENV: "production" },
-      "/work/afk-factory/data/afktory.dev.db",
+      "/work/afktory/data/afktory.dev.db",
       "NODE_ENV is production",
     ],
     ["in-memory database", {}, ":memory:", "in memory"],
@@ -28,25 +28,25 @@ describe("resetRefusal", () => {
       "everyday database",
       {},
       "/home/me/.local/share/afktory/afktory.db",
-      "only files inside /work/afk-factory/data",
+      "only files inside /work/afktory/data",
     ],
     [
       "path that escapes data/ via ..",
       {},
-      "/work/afk-factory/data/../afktory.db",
-      "only files inside /work/afk-factory/data",
+      "/work/afktory/data/../afktory.db",
+      "only files inside /work/afktory/data",
     ],
     [
       "the data/ folder itself",
       {},
-      "/work/afk-factory/data",
-      "only files inside /work/afk-factory/data",
+      "/work/afktory/data",
+      "only files inside /work/afktory/data",
     ],
     [
       "sibling folder that starts with data",
       {},
-      "/work/afk-factory/data-old/afktory.dev.db",
-      "only files inside /work/afk-factory/data",
+      "/work/afktory/data-old/afktory.dev.db",
+      "only files inside /work/afktory/data",
     ],
   ])("refuses to reset (%s)", (_case, env, path, reason) => {
     expect(resetRefusal(env, REPOSITORY_ROOT, path)).toContain(reason);

@@ -168,7 +168,10 @@ describe("afktory show", () => {
     test.each([
       [{ state: "making" }, "VM 用意しています"],
       [{ state: "stopped" }, "VM 停止中"],
-      [{ state: "running", usage: null }, "VM 動作中"],
+      [
+        { state: "running", usage: null },
+        "VM 動作中\n  Docker の様子を読めません",
+      ],
       [
         {
           state: "running",
@@ -199,6 +202,7 @@ describe("afktory show", () => {
     test.each([
       ["there is none", json({ sandbox: null })],
       ["the server is old", json({ error: "Not Found" }, 404)],
+      ["the VMs cannot be listed", json({ error: "x" }, 503)],
       ["it cannot be read", json({ error: "Internal Server Error" }, 500)],
     ])("is left out when %s", async (_case, answer) => {
       const result = await cli(["show", "16"], {
@@ -207,6 +211,29 @@ describe("afktory show", () => {
       });
 
       expect([result.code, result.stdout.includes("VM")]).toEqual([0, false]);
+    });
+
+    // VM の様子は、読むのに十数秒かかることがある。
+    test("is read after the rest was printed", async () => {
+      let printed = "";
+      let printedBefore = "";
+      await cli(
+        ["show", "16"],
+        {
+          ...RUNNING,
+          [SANDBOX]: () => {
+            printedBefore = printed;
+            return Response.json({ sandbox: { state: "stopped" } });
+          },
+        },
+        {
+          out: (text) => {
+            printed += text;
+          },
+        },
+      );
+
+      expect(printed.slice(printedBefore.length)).toBe("\nVM 停止中\n");
     });
   });
 

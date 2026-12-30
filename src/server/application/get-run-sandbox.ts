@@ -12,11 +12,13 @@ import type { WorkItem } from "@/server/domain/work-item";
  * タスクの最新の実行が使う VM の様子を読む。
  *
  * @param workItemId タスクの ID。
- * @returns VM の様子。VM がないか、読めなければ `sandbox` が null。タスクがなければ undefined。
+ * @returns VM の様子。VM がなければ `sandbox` が null。VM の一覧を読めなければ `unreadable`。タスクがなければ undefined。
  */
 export type GetRunSandbox = (
   workItemId: string,
-) => Promise<{ readonly sandbox: RunSandboxStatus | null } | undefined>;
+) => Promise<
+  { readonly sandbox: RunSandboxStatus | null } | "unreadable" | undefined
+>;
 
 /**
  * タスクの最新の実行が使う VM の様子を読むユースケースを作る。
@@ -30,7 +32,7 @@ export function createGetRunSandbox(deps: {
     readonly findById: (id: string) => Pick<WorkItem, "status"> | undefined;
   };
   readonly runs: Pick<RunRepository, "listLatest">;
-  /** VM の控えと、様子の読み口。VM を使わないサーバー(見本など)では undefined。 */
+  /** VM の控えと、様子の読み口。VM を使わないサーバーでは undefined。 */
   readonly sandboxes:
     | (RunSandboxReads & { readonly records: Pick<RunSandboxRecords, "list"> })
     | undefined;
@@ -47,8 +49,11 @@ export function createGetRunSandbox(deps: {
       return { sandbox: null };
     }
     const working = item.status === "running";
-    return {
-      sandbox: await readRunSandboxStatus(deps.sandboxes, ownerId, working),
-    };
+    const sandbox = await readRunSandboxStatus(
+      deps.sandboxes,
+      ownerId,
+      working,
+    );
+    return sandbox === "unreadable" ? sandbox : { sandbox };
   };
 }

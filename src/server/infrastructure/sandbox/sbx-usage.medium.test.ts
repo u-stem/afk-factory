@@ -59,10 +59,10 @@ describe("parseSandboxUsage", () => {
       Names: ["/work-db-1"],
       Labels: { "com.docker.compose.service": "db" },
     });
-    const text = outputOf([container(), db]);
+    const text = outputOf([db, container()]);
 
     expect(parseSandboxUsage(text).containers?.map(({ name }) => name)).toEqual(
-      ["cache", "db"].toSorted(),
+      ["cache", "db"],
     );
   });
 

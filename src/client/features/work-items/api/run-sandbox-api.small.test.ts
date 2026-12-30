@@ -26,7 +26,7 @@ describe("fetchRunSandbox", () => {
     expect(await fetchRunSandbox("item-1")).toBeNull();
   });
 
-  test.each([404, 500])(
+  test.each([404, 500, 503])(
     "returns undefined when the server answers %d",
     async (status) => {
       stubFetch(Response.json({ error: "x" }, { status }));
