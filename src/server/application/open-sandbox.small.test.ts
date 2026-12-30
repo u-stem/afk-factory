@@ -24,6 +24,8 @@ type World = {
   authorMissing?: boolean;
   /** 残っている VM が、準備の途中で止まったものか。 */
   unprepared?: boolean;
+  /** 自分の実行の場所だけ、作れないか。 */
+  ownFolderFails?: boolean;
   /** ひな形を用意する間に、止める合図が出るか。 */
   aborts?: boolean;
 };
@@ -99,6 +101,9 @@ async function open(world: World = {}) {
     folders: {
       create: async (runId) => {
         calls.push(`folder ${runId}`);
+        if (world.ownFolderFails === true && runId === "run-2") {
+          throw new Error("ENOSPC");
+        }
         return `/runs/${runId}`;
       },
     },
@@ -124,6 +129,19 @@ const OWN = sandboxNameOf("run-2");
 const OWNERS = sandboxNameOf("run-1");
 
 describe("createOpenSandbox making a sandbox", () => {
+  // 作った後に落ちると、使われない VM が残るため。
+  test("makes no sandbox when the folder of the run cannot be made", async () => {
+    const { opened, calls } = await open({
+      owner: "run-1",
+      ownFolderFails: true,
+    });
+
+    expect([opened, calls]).toEqual([
+      { ok: false, detail: "Error: ENOSPC" },
+      ["folder run-2"],
+    ]);
+  });
+
   // 控えを先に書くのは、作る途中でサーバーが終わっても、残った VM を見つけるため。
   test("removes what is left, writes it down, and makes it with an author", async () => {
     const { opened, calls } = await open({ existing: [OWN] });
@@ -258,9 +276,9 @@ describe("createOpenSandbox with a sandbox that is left", () => {
       made: false,
     });
     expect(calls).toEqual([
+      "folder run-2",
       `stop ${OWNERS}`,
       `start ${OWNERS}`,
-      "folder run-2",
       `mount ${OWNERS} /runs/run-2 false`,
     ]);
   });
