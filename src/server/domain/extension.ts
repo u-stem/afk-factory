@@ -624,7 +624,7 @@ export function instructionsOnly(stage: StageExtensions): StageExtensions {
 /**
  * 見出しを作るコマンド(`headersHelper`)を持つ MCP サーバーを探す。
  *
- * claude は、このコマンドだけは、コマンドの囲いを通さずに動かす(claude 2.1.358 で確かめた)。
+ * claude は、このコマンドを、コマンドの囲いを通さずに動かす(claude 2.1.358 で確かめた)。
  * 囲いを使う実行は、これがあれば、エージェントを起こさない。
  *
  * @param servers 重ねた後の、名前ごとの MCP サーバー。
