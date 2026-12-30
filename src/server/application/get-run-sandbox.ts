@@ -48,8 +48,7 @@ export function createGetRunSandbox(deps: {
   readonly sandboxes: SandboxReads | undefined;
 }): GetRunSandbox {
   return async (workItemId) => {
-    const item = deps.workItems.findById(workItemId);
-    if (item === undefined) return undefined;
+    if (deps.workItems.findById(workItemId) === undefined) return undefined;
     const run = deps.runs.listLatest([workItemId]).get(workItemId);
     if (run === undefined || deps.sandboxes === undefined) {
       return { sandbox: null };
@@ -59,7 +58,8 @@ export function createGetRunSandbox(deps: {
       return { sandbox: null };
     }
     const name = sandboxNameOf(ownerId);
-    const working = item.status === "running";
+    const working = () =>
+      deps.workItems.findById(workItemId)?.status === "running";
     const sandbox = await statusOf(deps.sandboxes, name, working);
     return sandbox === "unreadable" ? sandbox : { sandbox };
   };
@@ -72,11 +72,11 @@ type SandboxReads = {
   readonly turn: <T>(name: string, task: () => Promise<T>) => Promise<T>;
 };
 
-// `working` は、タスクが進行中か。進行中なら、動いていない VM は、これから動く。
+// `working` は、タスクが今進行中かを読む。進行中なら、動いていない VM は、これから動く。錠を待つ間に変わりうるので、使うたびに読む。
 async function statusOf(
   deps: SandboxReads,
   name: string,
-  working: boolean,
+  working: () => boolean,
 ): Promise<RunSandboxStatus | null | "unreadable"> {
   const restingOf = async (): Promise<
     RunSandboxStatus | null | "unreadable" | undefined
@@ -85,7 +85,7 @@ async function statusOf(
     if (sandboxes === undefined) return "unreadable";
     const found = sandboxes.find((one) => one.name === name);
     if (found?.running === true) return undefined;
-    if (working) return { state: "making" };
+    if (working()) return { state: "making" };
     return found === undefined ? null : { state: "stopped" };
   };
   const resting = await restingOf();
