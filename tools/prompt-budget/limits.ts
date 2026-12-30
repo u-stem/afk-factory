@@ -158,7 +158,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design-migration.md": 300,
   // 見本の書き方も入れるので、ほかの節より長い。画面を変える設計だけが読む。
   // 箱の幅の決まりを足したので上げた。書かないと、スマートフォンで見本の全体が横にはみ出す。
-  "methods/afk-design-screen.md": 800,
+  // 広い幅の画面の余白と枠線を、最小の幅に含めさせる宣言を足したので、さらに上げた。書かないと、PC の詳細画面の枠で右端が切れる。
+  "methods/afk-design-screen.md": 900,
   "methods/afk-design-security.md": 300,
   "methods/afk-design.md": 300,
   "methods/afk-implement.md": 400,
