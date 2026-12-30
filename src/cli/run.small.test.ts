@@ -80,7 +80,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl add — タスクを足す",
+      "afkctl add — タスクを追加する",
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl help — コマンドのヘルプを出す",
+      "afkctl help — コマンドのヘルプを表示する",
     ]);
   });
 
@@ -314,7 +314,7 @@ describe("runCli", () => {
       { outIsTty: true, columns: 80 },
     );
 
-    expect(result.stdout.split("\n")[4]).toBe("    自動進行  切");
+    expect(result.stdout.split("\n")[4]).toBe("    自動進行  無効");
   });
 
   test("does not paint the error with --no-color", async () => {
@@ -354,7 +354,7 @@ describe("runCli", () => {
     );
 
     expect(result.stdout.split("\n")[4]).toBe(
-      "    \u001b[2m自動進行\u001b[22m  切",
+      "    \u001b[2m自動進行\u001b[22m  無効",
     );
   });
 
@@ -421,7 +421,7 @@ describe("runCli", () => {
       2,
       [
         "afkctl: 接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
-        "  タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
+        "  タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を拒否します。",
       ],
     ]);
   });

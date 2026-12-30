@@ -169,9 +169,9 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
 
     expect(result.stdout).toBe(
       [
-        "setup: mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。",
-        "setup: bun install を実行します（依存を入れます）。",
-        `setup: このリポジトリの道具のフォルダを、この実行の PATH に足します: ${BUN_BIN}、${GH_BIN}`,
+        "setup: mise install を実行します（このリポジトリの mise.toml のツールだけをインストールします）。",
+        "setup: bun install を実行します（依存をインストールします）。",
+        `setup: このリポジトリのツールのフォルダを、この実行の PATH に追加します: ${BUN_BIN}、${GH_BIN}`,
         "setup: afkctl setup に引き継ぎます。",
         "",
       ].join("\n"),
@@ -346,7 +346,7 @@ describe("setup and the PATH of the tools of this repository", () => {
     });
 
     expect(result.stdout.split("\n")[2]).toBe(
-      `setup: このリポジトリの道具のフォルダを、この実行の PATH に足します: ${BUN_BIN}、${GH_BIN}`,
+      `setup: このリポジトリのツールのフォルダを、この実行の PATH に追加します: ${BUN_BIN}、${GH_BIN}`,
     );
   });
 
@@ -426,7 +426,7 @@ describe("setup and the PATH of the tools of this repository", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "setup: mise が、このリポジトリの道具の場所を答えませんでした。",
+      "setup: mise が、このリポジトリのツールの場所を返しませんでした。",
     ]);
   });
 
@@ -497,8 +497,8 @@ describe("setup when something is missing", () => {
 
     expect(result.stderr.split("\n")).toEqual([
       "setup: mise install に失敗しました。",
-      "  上の mise の出力を確かめてください。",
-      `  設定が信頼されていないと出ているときは、確かめたうえで、次を自分で実行してください: mise trust '${lay.repo}/mise.toml'`,
+      "  上の mise の出力を確認してください。",
+      `  設定が信頼されていないと出ているときは、内容を確認したうえで、次を自分で実行してください: mise trust '${lay.repo}/mise.toml'`,
       `  直したら、${join(lay.repo, "setup")} をもう一度実行してください。`,
       "",
     ]);

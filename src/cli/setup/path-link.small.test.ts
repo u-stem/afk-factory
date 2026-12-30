@@ -512,7 +512,7 @@ describe("placeAfkctl", () => {
         "PATH にあるフォルダにリンクを置いてください。次の例は、~/.local/bin に置きます。",
         { command: `mkdir -p ${LOCAL}` },
         { command: `ln -s ${LAUNCHER} ${LOCAL}/afkctl` },
-        "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を足してください。",
+        "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を追加してください。",
         { command: `export PATH="${LOCAL}:$PATH"` },
         "シェルの設定は、書き換えません。",
       ],

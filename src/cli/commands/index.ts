@@ -93,8 +93,8 @@ export const COMMANDS: readonly CommandSpec[] = [
 /** ヘルプの区切りの並び。 */
 export const GROUP_ORDER: readonly CommandGroup[] = [
   "見る",
-  "足す・直す",
+  "追加・編集",
   "状態を変える",
   "ファクトリー",
-  "そのほか",
+  "その他",
 ];

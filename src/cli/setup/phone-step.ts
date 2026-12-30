@@ -64,7 +64,7 @@ const COMMAND_STEPS: Readonly<Record<CommandKind, CommandStep>> = {
   },
   not_served: {
     lines: [
-      "この Mac の画面を、あなたの端末だけがつながる入口に載せます。",
+      "この Mac の画面を、あなたのデバイスだけが接続できる入口に載せます。",
       "Mac のパスワードを聞かれることがあります。",
     ],
     passing: ["not_served"],
@@ -94,7 +94,7 @@ const stopped = skipped("準備の途中でやめました", [
 ]);
 
 const failed = skipped("コマンドが失敗しました", [
-  "上に出た理由を確かめて、次を、もう一度実行してください。",
+  "上に出た理由を確認して、次をもう一度実行してください。",
   SETUP,
 ]);
 
@@ -135,7 +135,7 @@ function readyOutcome(answer: PhonesAnswer, port: number): Outcome {
 
 const notReadyText = ({ registered }: PhonesAnswer) =>
   registered > 0
-    ? "登録したデバイスとつながっていません"
+    ? "登録したデバイスと接続していません"
     : "使う準備をしていません";
 
 /** 手順の中で、変わらないもの。 */
@@ -164,7 +164,7 @@ async function settle(
   { host, options, prompter }: Guide,
   passing: readonly TunnelKind[],
 ): Promise<PhonesAnswer | undefined> {
-  prompter.line("  確かめています…");
+  prompter.line("  確認しています…");
   let answer = await host.readPhones(options.port);
   for (let tries = 1; tries < SETTLE_TRIES; tries += 1) {
     if (answer !== undefined && !passing.includes(answer.kind)) break;
@@ -254,7 +254,7 @@ async function finish(guide: Guide, answer: PhonesAnswer): Promise<Outcome> {
     ...addressOf(answer),
   } as const;
   if (answer.registered > 0) {
-    return { ...base, text: "登録したデバイスとつながりました" };
+    return { ...base, text: "登録したデバイスと接続しました" };
   }
   await openScreen(screenOf(port));
   return {
@@ -288,9 +288,9 @@ async function walk(guide: Guide, start: PhonesAnswer): Promise<Outcome> {
 }
 
 const INTRODUCTION = [
-  "スマートフォンなど、ほかのデバイスからも、作業を見たり、足したり、承認したりできます。",
+  "スマートフォンなどほかのデバイスからも、作業を見たり、追加したり、承認したりできます。",
   "Tailscale というサービスで、この Mac とほかのデバイスを直接つなぎます。",
-  "Tailscale のアカウントが要ります。個人の利用は、無料です。",
+  "Tailscale のアカウントが必要です。個人の利用は無料です。",
 ] as const;
 
 async function askAndWalk(
@@ -320,7 +320,7 @@ async function outcomeOfPhone(
     return {
       state: "skipped",
       label: LABEL,
-      text: "サーバーが答えないので、確かめていません",
+      text: "サーバーが応答しないので、確認していません",
     };
   }
   if (answer.kind === "ready") return readyOutcome(answer, options.port);

@@ -73,7 +73,7 @@ describe("an update whose machine sleeps in the middle", () => {
     );
 
     expect(failure.hint).toContain(
-      `元の版 v1.0.0 (${short(1)}) に戻しました。`,
+      `元のバージョン v1.0.0 (${short(1)}) に戻しました。`,
     );
   });
 

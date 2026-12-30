@@ -525,7 +525,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
         "  1回目 · $0.50",
-        "  要件は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "  要件は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
       ]);
     });
 
@@ -540,7 +540,7 @@ describe("renderDetail", () => {
         "  直してほしい点",
         "  │ Include the empty state.",
         "",
-        "  要件は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "  要件は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
       ]);
     });
 
@@ -870,7 +870,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
         "  1回目 · $0.50",
-        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
         "",
         "  分ける案",
         "  1. 要件 1",
@@ -928,7 +928,7 @@ describe("renderDetail", () => {
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
         "  1回目 · $0.50",
-        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
         "",
         "  反証: 記録なし",
       ]);
@@ -981,7 +981,7 @@ describe("renderDetail", () => {
         "  直してほしい点",
         "  │ Keep the API as it is.",
         "",
-        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "  設計は端末でないため表示していません。端末で afkctl show 12 を開いて読んでください",
         "",
         "  反証: 記録なし",
       ]);
@@ -1907,7 +1907,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            確かめたら: afkctl confirm 16 --run 2",
+        "            確認したら: afkctl confirm 16 --run 2",
       );
     });
 
@@ -1925,7 +1925,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            確かめたら: afkctl confirm 16 --run 2",
+        "            確認したら: afkctl confirm 16 --run 2",
       );
     });
 
@@ -4871,7 +4871,7 @@ describe("the source Issue that is left after the merge", () => {
         "  │ - MARK-second",
         "  │   - 人が承認した要件で外した",
         "  閉じるなら: afkctl close-issue 16",
-        "  開いたまま残し、もう知らせないなら: afkctl keep-issue 16",
+        "  開いたまま残し、今後知らせないなら: afkctl keep-issue 16",
       ]
     `);
   });
@@ -4889,7 +4889,7 @@ describe("the source Issue that is left after the merge", () => {
         .map((line) => line.trim()),
     ).toEqual([
       "PR と違うリポジトリの Issue なので、閉じるなら GitHub で閉じてください",
-      "開いたまま残し、もう知らせないなら: afkctl keep-issue 16",
+      "開いたまま残し、今後知らせないなら: afkctl keep-issue 16",
     ]);
   });
 
@@ -4916,7 +4916,7 @@ describe("the source Issue that is left after the merge", () => {
         .map((line) => line.trim()),
     ).toEqual([
       "PR に入れなかった部分: 確認できません",
-      "PR の本文で確かめてください: https://github.com/acme/web/pull/12",
+      "PR の本文で確認してください: https://github.com/acme/web/pull/12",
     ]);
   });
 

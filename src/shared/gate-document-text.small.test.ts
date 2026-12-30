@@ -294,8 +294,8 @@ describe("the words of the documents", () => {
   });
 
   test.each([
-    ["requirements", "要件は端末でないため出していません"],
-    ["design", "設計は端末でないため出していません"],
+    ["requirements", "要件は端末でないため表示していません"],
+    ["design", "設計は端末でないため表示していません"],
   ] as const)(
     "tells how to read the %s that is withheld",
     (document, start) => {

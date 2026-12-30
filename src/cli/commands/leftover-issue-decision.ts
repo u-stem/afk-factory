@@ -22,10 +22,10 @@ async function runClose(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(closeIssueCommand, args.positionals);
   const { item, name } = await decide(ref, "close", context);
   // 閉じるのは、サーバーの見張りである。まだ閉じていないので、閉じたとは言わない。
-  printSuccess(context, `${name}の元の Issue を閉じる頼みを受け付けました。`);
+  printSuccess(context, `${name}の元の Issue を閉じる依頼を受け付けました。`);
   advise(
     context,
-    `閉じ終えると知らせが消えます。afkctl show ${item.number} で確かめてください。`,
+    `閉じ終えると知らせが消えます。afkctl show ${item.number} で確認してください。`,
   );
 }
 
@@ -34,7 +34,7 @@ async function runKeep(args: ParsedArgs, context: Context): Promise<void> {
   const { name } = await decide(ref, "keep", context);
   printSuccess(
     context,
-    `${name}の元の Issue を開いたまま残します。もう知らせません。`,
+    `${name}の元の Issue を開いたまま残します。今後は知らせません。`,
   );
 }
 
@@ -75,7 +75,7 @@ export const closeIssueCommand: CommandSpec = {
 export const keepIssueCommand: CommandSpec = {
   name: "keep-issue",
   group: "状態を変える",
-  summary: "マージの後に残った元の Issue を残し、もう知らせない",
+  summary: "マージの後に残った元の Issue を残し、今後は知らせない",
   positionals: [{ name: "タスク", candidates: "done-item" }],
   options: {},
   examples: [

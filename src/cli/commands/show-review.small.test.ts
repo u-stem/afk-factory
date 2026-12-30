@@ -153,7 +153,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  コードは動かしていません。この PR は読むだけにしています。\n  レビューした版: 0123456\n\n",
+      "  コードは動かしていません。この PR は読むだけにしています。\n  レビューしたコミット: 0123456\n\n",
     );
   });
 
@@ -671,7 +671,7 @@ describe("afkctl show of a review whose result is withheld", () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  結果は端末でないため出していません。端末で afkctl show 16 を開いて読んでください\n",
+      "  結果は端末でないため表示していません。端末で afkctl show 16 を開いて読んでください\n",
     );
   });
 

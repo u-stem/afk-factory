@@ -258,7 +258,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
   if (others.length > 0) {
     throw usageError(
       `完全な ID ではない指定があります: ${others.map((text) => excerpt(text)).join("、")}`,
-      "削除したタスクは完全な ID で指してください。一覧に出ないので番号では指せません。afkctl delete が出した元に戻すコマンドをそのまま使ってください。",
+      "削除したタスクは完全な ID で指してください。一覧に表示されないので番号では指せません。afkctl delete が表示した元に戻すコマンドをそのまま使ってください。",
     );
   }
   // 大文字と小文字だけが違う ID は、同じタスクなので、小文字にそろえてから重複を除く。
@@ -319,8 +319,8 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
   if (result.kind === "not_found") throw itemNotFound();
   if (result.kind === "conflict") {
     throw failure(
-      "動かせませんでした。後ろに置くタスクがもうありません。",
-      "一覧を確かめてもう一度試してください。",
+      "動かせませんでした。後ろに置くタスクがありません。",
+      "一覧を確認してもう一度試してください。",
     );
   }
   printSuccess(
@@ -333,7 +333,7 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
 
 export const moveCommand: CommandSpec = {
   name: "move",
-  group: "足す・直す",
+  group: "追加・編集",
   summary: "並び順を変える（上のタスクから着手される）",
   positionals: [{ name: "タスク", candidates: "item" }],
   options: {

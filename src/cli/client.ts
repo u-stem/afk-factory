@@ -452,7 +452,7 @@ function unauthorized(base: string, keyPath: string | undefined): Error {
 function unexpected(status: number, base: string): Error {
   if (status === 403) {
     return failure(
-      "AFK Factory が要求を断りました（HTTP 403）。",
+      "AFK Factory が要求を拒否しました（HTTP 403）。",
       `接続先は 127.0.0.1 か localhost にしてください。今の接続先: ${base}`,
     );
   }
@@ -464,7 +464,7 @@ function unexpected(status: number, base: string): Error {
   }
   return failure(
     `AFK Factory が想定外の応答を返しました（HTTP ${status}）。`,
-    "git pull の後ならサーバーを再起動してください（bun start）。CLI とサーバーの版が食い違っている可能性があります。",
+    "git pull の後ならサーバーを再起動してください（bun start）。CLI とサーバーのバージョンが食い違っている可能性があります。",
   );
 }
 
@@ -527,7 +527,7 @@ export function parseBaseUrl(text: string): string {
   if (!LOOPBACK_HOSTS.includes(url.hostname)) {
     throw usageError(
       `接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: ${excerpt(text)}`,
-      "タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
+      "タスクのタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を拒否します。",
     );
   }
   // `localhost` は `::1` にも解決されうる。サーバーは 127.0.0.1 だけで待ち受けるので、
@@ -550,7 +550,7 @@ function waited(ms: number): string {
 
 // 変える要求の答えを受け取れなかったときに添える文。
 const MAY_HAVE_CHANGED_HINT =
-  "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。";
+  "変更の操作はサーバー側で完了している可能性があります。afkctl list か afkctl show で確認してから、やり直してください。";
 
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
 // `harmless` は、何も変わっておらず、やり直せると言えるか。終了コードだけを分け、文は変えない。
@@ -573,7 +573,7 @@ function transportFailure(
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
       `AFK Factory の接続先が別の宛先へ移そうとしました（${base}）。`,
-      "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
+      "移し先には従いません。タスクの内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確認してください。",
     );
   }
   // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。

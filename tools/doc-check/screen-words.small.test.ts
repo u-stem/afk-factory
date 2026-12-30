@@ -38,6 +38,7 @@ const SAMPLES: Readonly<
     bad: "自動進行が切れています",
     good: "ログインの期限が切れています",
   },
+  入と切: { bad: "入", good: "有効" },
   上限に当たる: { bad: "上限に当たりました", good: "上限に達しました" },
   "GitHub に書く": {
     bad: "GitHub に書きました",

@@ -69,23 +69,23 @@ function mismatch(
   const hints: string[] = [];
   if (holdRequested && added.status !== "on_hold") {
     problems.push(
-      `保留で足すよう頼みましたが、${nameOf(added)}は「${STATUS_LABELS[added.status]}」になりました。`,
+      `保留での追加を依頼しましたが、${nameOf(added)}は「${STATUS_LABELS[added.status]}」になりました。`,
     );
     hints.push(
-      "自動進行が入っているとこのまま着手されることがあります。",
+      "自動進行が有効だと、このまま着手されることがあります。",
       ...remedyFor(added),
     );
   }
   const unrecorded: string[] = [];
   if (startAfter !== undefined && added.startAfter !== startAfter) {
     unrecorded.push(
-      `開始日時を付けるよう頼みましたが、${nameOf(added)}に付きませんでした。`,
+      `開始日時の設定を依頼しましたが、${nameOf(added)}には設定されませんでした。`,
     );
   }
   // 古いサーバーの応答には、この欄がない。切と同じに扱う。
   if (recording && !added.recording) {
     unrecorded.push(
-      `「${FIELD_LABELS.recording}」を入にするよう頼みましたが、${nameOf(added)}に記録されませんでした。`,
+      `「${FIELD_LABELS.recording}」を有効にするよう依頼しましたが、${nameOf(added)}に記録されませんでした。`,
     );
   }
   problems.push(...unrecorded);
@@ -101,9 +101,9 @@ function mismatch(
   if (first === undefined) return undefined;
   hints.unshift(...others);
   // `--json` は、失敗では何も出さない。足したタスクは残るので、手を打てるよう、ID は失敗の文に添える。
-  if (json) hints.push(`足したタスクの ID: ${added.id}`);
+  if (json) hints.push(`追加したタスクの ID: ${added.id}`);
   hints.push(
-    "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+    "サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
   );
   return failure(first, hints.join("\n"));
 }
@@ -124,18 +124,18 @@ function warnUnverified(
 ): void {
   if (hold) {
     context.io.err(
-      "保留で足すよう頼みましたが、足したタスクを読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+      "保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。afkctl list で確認してください。\n",
     );
   }
   if (startAfter !== undefined) {
     context.io.err(
-      "足したタスクを読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      "追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。afkctl list で確認してください。\n",
     );
   }
   // 一覧には出さない値なので、詳細で確かめてもらう。
   if (recording) {
     context.io.err(
-      `足したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が入になったかは確かめていません。afkctl show ${toSafe(id)} で確かめてください。\n`,
+      `追加したタスクを読み戻せなかったので、「${FIELD_LABELS.recording}」が有効になったかは確認していません。afkctl show ${toSafe(id)} で確認してください。\n`,
     );
   }
 }
@@ -249,8 +249,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 
 export const addCommand: CommandSpec = {
   name: "add",
-  group: "足す・直す",
-  summary: "タスクを足す",
+  group: "追加・編集",
+  summary: "タスクを追加する",
   positionals: [{ name: "タイトル", joined: true }],
   options: {
     ...ITEM_FIELD_OPTIONS,
@@ -261,37 +261,37 @@ export const addCommand: CommandSpec = {
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
-      description: "保留で足す。自動進行でも見るまで始まらない",
+      description: "保留で追加する。解除するまで始まらない",
     },
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl add ログインのエラーを直す --kind bug", "種別を選んで足す"],
+    ["afkctl add ログインのエラーを直す --kind bug", "種別を選んで追加する"],
     [
       "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
-      "原因のタスク（不具合だけが持てる）を結んで足す",
+      "原因のタスク（不具合だけが持てる）を関連付けて追加する",
     ],
     [
       "afkctl add 依存を上げる --start-after '12-24 17:00'",
       "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
     ],
     [
-      "afkctl add 検索を足す --pattern implementation",
+      "afkctl add 検索を追加する --pattern implementation",
       "実装の前に何も書かせない（ファクトリーに選ばせない）",
     ],
     [
-      "afkctl add 検索を足す --pattern design_first",
+      "afkctl add 検索を追加する --pattern design_first",
       "実装の前に設計を書かせる",
     ],
     [
-      "afkctl add 検索を足す --pattern requirements_first",
+      "afkctl add 検索を追加する --pattern requirements_first",
       "実装の前に要件を書かせる",
     ],
     [
-      "afkctl add 検索を足す --pattern requirements_design_first",
+      "afkctl add 検索を追加する --pattern requirements_design_first",
       "実装の前に要件と設計を書かせる",
     ],
-    ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で足す"],
+    ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で追加する"],
     [
       "afkctl add 仕様を実装する --description-file spec.md",
       "説明をファイルから読む",

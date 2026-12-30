@@ -185,7 +185,7 @@ describe("the section of the latest review of the pull request", () => {
       "PR のレビュー",
       "  AFK-21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
       "  指摘: MUST 1 · IMO 2",
-      "  総評は端末でないため出していません。端末で afkctl show 21 を開いて読んでください",
+      "  総評は端末でないため表示していません。端末で afkctl show 21 を開いて読んでください",
       "  全文を読むには: afkctl show 21 --result",
     ]);
     expect(lines.join("\n")).not.toContain("総評: 直す点");

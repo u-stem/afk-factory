@@ -156,7 +156,7 @@ export async function startBackgroundUpdate(
   } catch {
     throw failure(
       "更新の job の定義に書けない文字が、パスに含まれています。",
-      "チェックアウトか、記録のパスに、制御文字がないかを確かめてください。",
+      "チェックアウトか、記録のパスに、制御文字がないかを確認してください。",
     );
   }
   await makeLogDir(host, backend);

@@ -589,9 +589,9 @@ describe("afkctl edit", () => {
         1,
         false,
         [
-          "afkctl: 開始日時を変えるよう頼みましたが、AFK-16 「古いタイトル」に記録されませんでした。",
+          "afkctl: 開始日時の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
           ...remedy,
-          "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+          "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
           "",
         ].join("\n"),
       ]);
@@ -622,7 +622,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       expect.not.stringContaining("開始日時"),
-      "タスクを読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+      "タスクを読み戻せなかったので、開始日時が変わったかは確認していません。afkctl show で確認してください。\n",
     ]);
   });
 
@@ -815,9 +815,9 @@ describe("afkctl edit --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 「録画を残す」を変えるよう頼みましたが、AFK-16 「古いタイトル」に記録されませんでした。",
+        "afkctl: 「録画を残す」の変更を依頼しましたが、AFK-16 「古いタイトル」に記録されませんでした。",
         "  すぐ保留にするには: afkctl hold 16",
-        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
     ]);
@@ -844,7 +844,7 @@ describe("afkctl edit --recording", () => {
     );
 
     expect(result.stderr).toBe(
-      "タスクを読み戻せなかったので、開始日時と「録画を残す」が変わったかは確かめていません。afkctl show で確かめてください。\n",
+      "タスクを読み戻せなかったので、開始日時と「録画を残す」が変わったかは確認していません。afkctl show で確認してください。\n",
     );
   });
 

@@ -56,7 +56,7 @@ describe("elapsed time", () => {
 describe("a spinner step", () => {
   test("draws nothing before 150 ms have passed", () => {
     const { screen, advance, written } = testScreen("spinner");
-    screen.step("道具と依存を入れています");
+    screen.step("ツールと依存をインストールしています");
 
     advance(120);
 
@@ -65,12 +65,12 @@ describe("a spinner step", () => {
 
   test("draws the first frame in cyan once 150 ms have passed", () => {
     const { screen, advance, text } = testScreen("spinner", 80, true);
-    screen.step("道具と依存を入れています", { indent: "  " });
+    screen.step("ツールと依存をインストールしています", { indent: "  " });
 
     advance(160);
 
     expect(text("err")).toBe(
-      `${HIDE}${ERASE}  \u001b[36m⠹\u001b[39m 道具と依存を入れています`,
+      `${HIDE}${ERASE}  \u001b[36m⠹\u001b[39m ツールと依存をインストールしています`,
     );
   });
 
@@ -96,17 +96,19 @@ describe("a spinner step", () => {
 
   test("keeps a quiet line on the output when it is done", () => {
     const { screen, advance, text } = testScreen("spinner");
-    const step = screen.step("道具と依存を入れています", { indent: "  " });
+    const step = screen.step("ツールと依存をインストールしています", {
+      indent: "  ",
+    });
     advance(1400);
 
-    step.done("道具と依存を入れました");
+    step.done("ツールと依存をインストールしました");
 
-    expect(text("out")).toBe("  ✓ 道具と依存を入れました  1.4秒\n");
+    expect(text("out")).toBe("  ✓ ツールと依存をインストールしました  1.4秒\n");
   });
 
   test("does not add the time to a step that took less than a second", () => {
     const { screen, advance, text } = testScreen("spinner");
-    const step = screen.step("確かめています");
+    const step = screen.step("確認しています");
     advance(600);
 
     step.done("確かめました");
@@ -352,11 +354,13 @@ describe("a static step", () => {
   test("writes a line when it starts and a line when it ends", () => {
     const { screen, text } = testScreen("static");
 
-    const step = screen.step("道具と依存を入れています", { indent: "  " });
-    step.done("道具と依存を入れました");
+    const step = screen.step("ツールと依存をインストールしています", {
+      indent: "  ",
+    });
+    step.done("ツールと依存をインストールしました");
 
     expect(text("out")).toBe(
-      "  › 道具と依存を入れています\n  ✓ 道具と依存を入れました\n",
+      "  › ツールと依存をインストールしています\n  ✓ ツールと依存をインストールしました\n",
     );
   });
 

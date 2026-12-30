@@ -351,7 +351,7 @@ function runInProgress(verb: string): CliError {
   return failure(
     `実行が進行中です。今${verb}と、進行中の実行は一時停止になります。`,
     [
-      "自動進行が入っていれば、サーバーを起こし直した後に、自分で再開します。",
+      "自動進行が有効なら、サーバーを再起動した後に自動で再開します。",
       "実行が終わるのを待つか、--now を付けて、もう一度実行してください。",
     ].join("\n"),
   );
@@ -367,12 +367,12 @@ function processesRunning(
       ? ""
       : `${waitedMs / 1000}秒待ちましたが、終わりませんでした。`;
   return failure(
-    `確かめや判断など、ファクトリーの処理が動いています。${waited}今${verb}と、その処理は途中で止まります。`,
+    `確認や判断など、ファクトリーの処理が動いています。${waited}今${verb}と、その処理は途中で止まります。`,
     [
       "実行は進行中ではありません。",
       ...(waitedMs === undefined
         ? []
-        : ["新しい処理を始めないよう頼んだ止めは、外しました。"]),
+        : ["新しい処理を止める依頼は取り消しました。"]),
       "処理が終わるのを待つか、--now を付けて、もう一度実行してください。",
     ].join("\n"),
   );
@@ -523,11 +523,11 @@ export async function refuseWhileDataHeld(
   if (lock.kind === "free") return;
   if (lock.kind === "unknown") {
     throw failure(
-      "ほかのサーバーがデータベースを使っていないかを確かめられませんでした。",
+      "ほかのサーバーがデータベースを使っていないかを確認できませんでした。",
       [
         `データベース: ${toOneLine(database)}`,
         `鍵のファイルを読み取れませんでした: ${toOneLine(lockPathOf(database))}`,
-        "権限とファイルの中身を確かめてください。",
+        "権限とファイルの中身を確認してください。",
       ].join("\n"),
     );
   }
@@ -583,7 +583,7 @@ export async function waitUntilUnloaded(
     if (budget.exhausted()) {
       throw failure(
         "サービスの読み込みが、消えませんでした。止まるのを待ちましたが、終わりませんでした。",
-        "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確かめてください。",
+        "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確認してください。",
       );
     }
     await host.sleep(UNLOAD_POLL_MS);
@@ -654,7 +654,7 @@ async function reportStarted(
       "attention",
       "サービスを読み込みましたが、サーバーは、まだ答えていません。",
     );
-    say.detail("afkctl service logs で、起動のようすを確かめてください。");
+    say.detail("afkctl service logs で起動の状況を確認してください。");
     return;
   }
   let state: ServiceState | undefined;
@@ -666,7 +666,7 @@ async function reportStarted(
   if (state === undefined) {
     say.mark(
       "done",
-      `${verb}。状態は afkctl service status で確かめてください。`,
+      `${verb}。状態は afkctl service status で確認してください。`,
     );
   } else if (
     state.loaded &&
@@ -677,7 +677,7 @@ async function reportStarted(
   } else {
     say.mark(
       "done",
-      `${verb}。動き始めたかは、afkctl service status で確かめてください。`,
+      `${verb}。動き始めたかは、afkctl service status で確認してください。`,
     );
   }
 }
@@ -767,7 +767,7 @@ export async function bunOf(host: ServiceHost, root: string): Promise<string> {
   if (bun === undefined || !isAbsolute(bun)) {
     throw failure(
       "このリポジトリの Bun を見つけられませんでした。",
-      "mise が PATH にあることを確かめて、リポジトリで mise install を実行してください。",
+      "mise が PATH にあることを確認して、リポジトリで mise install を実行してください。",
     );
   }
   if (!(await host.files.isExecutable(bun))) {
@@ -935,7 +935,7 @@ export async function prepareInstall(
   } catch {
     throw failure(
       "サービスの定義に書けない文字が、パスに含まれています。",
-      "チェックアウトか Bun のパスに、制御文字がないかを確かめてください。",
+      "チェックアウトか Bun のパスに、制御文字がないかを確認してください。",
     );
   }
   return { backend, plan, bun, text };
@@ -1342,8 +1342,8 @@ async function dataProblems(
   if (lock.kind === "unknown") {
     return [
       exitedForData
-        ? `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは、確かめられませんでした。鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}`
-        : `データベースの鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}。サーバーが起動を断ることがあります。`,
+        ? `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは確認できませんでした。鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}`
+        : `データベースの鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}。サーバーが起動しないことがあります。`,
     ];
   }
   if (exitedForData) {
@@ -1409,7 +1409,7 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     state.lastExit === String(DATA_LOCKED_EXIT_CODE);
   if (state?.loaded === true && maybeFailing(state) && !exitedForData) {
     problems.push(
-      "起動に失敗し続けているかもしれません。afkctl service logs で、理由を確かめてください。",
+      "起動に失敗し続けているかもしれません。afkctl service logs で理由を確認してください。",
     );
   }
   let server: StatusReport["server"] = null;
@@ -1557,7 +1557,7 @@ export function statusLines(report: StatusReport): string[] {
       "ポート",
       report.locations === null ? UNKNOWN : String(report.locations.port),
     ]);
-    rows.push(["サーバーの版", serverText(report)]);
+    rows.push(["サーバーのバージョン", serverText(report)]);
     rows.push(["更新", updateRow(report.update)]);
   }
   rows.push(["ログ", toOneLine(report.log)]);

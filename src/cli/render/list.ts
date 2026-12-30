@@ -377,7 +377,7 @@ export function finishedNotice(
     case "limit":
       return "さらに古いタスクがあります。--limit で件数を増やせます。";
     case "ceiling":
-      return `新しい${ceiling}件までを読みました。それより古いタスクは一覧に出せません。`;
+      return `新しい${ceiling}件までを読みました。それより古いタスクは一覧に表示できません。`;
     case undefined:
       return undefined;
   }

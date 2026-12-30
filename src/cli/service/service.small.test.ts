@@ -901,7 +901,7 @@ describe("startService", () => {
     await run.result;
 
     expect(run.out.at(-1)).toBe(
-      "起動しました。動き始めたかは、afkctl service status で確かめてください。",
+      "起動しました。動き始めたかは、afkctl service status で確認してください。",
     );
   });
 });
@@ -931,7 +931,7 @@ describe("a launchd that does not answer after the start", () => {
     await run.result;
 
     expect(run.out.at(-1)).toBe(
-      "起動しました。状態は afkctl service status で確かめてください。",
+      "起動しました。状態は afkctl service status で確認してください。",
     );
   });
 });
@@ -998,7 +998,7 @@ describe("stopService", () => {
     });
     const error = await failureOf(run.result);
 
-    expect(error.hint).toContain("自分で再開します");
+    expect(error.hint).toContain("自動で再開します");
   });
 
   test("stops while a run is in progress with --now", async () => {
@@ -1367,7 +1367,7 @@ describe("statusLines", () => {
       },
     });
 
-    expect(text).toContain("サーバーの版");
+    expect(text).toContain("サーバーのバージョン");
   });
 
   test("shows the last exit of a stopped service", async () => {

@@ -67,7 +67,9 @@ describe("another server that holds the database", () => {
     });
     const error = await refusalOf(run.result);
 
-    expect(error.hint).toContain("使っているサーバー: 持ち主は分かりません");
+    expect(error.hint).toContain(
+      "使っているサーバー: 使っているプロセスは分かりません",
+    );
   });
 
   test("changes nothing when it refuses", async () => {
@@ -84,7 +86,7 @@ describe("another server that holds the database", () => {
     const run = runOperation("install", { databaseLock: { kind: "unknown" } });
     const error = await refusalOf(run.result);
 
-    expect(error.message).toContain("確かめられませんでした");
+    expect(error.message).toContain("確認できませんでした");
   });
 
   test.each(["start", "restart"] as const)(
@@ -1271,7 +1273,7 @@ describe("the check that the server answers", () => {
 
     expect(run.out.slice(-2)).toEqual([
       "サービスを読み込みましたが、サーバーは、まだ答えていません。",
-      "afkctl service logs で、起動のようすを確かめてください。",
+      "afkctl service logs で起動の状況を確認してください。",
     ]);
   });
 
@@ -1411,7 +1413,7 @@ describe("the ports of other servers", () => {
     const run = runOperation("install", { slowProbeMs: 40 });
     await run.result;
 
-    expect(run.notes.some((line) => line.includes("確かめています"))).toBe(
+    expect(run.notes.some((line) => line.includes("確認しています"))).toBe(
       false,
     );
   });
@@ -1708,7 +1710,7 @@ describe("status when another server holds the database", () => {
           databaseLock: { kind: "held", holder: undefined },
         })
       ).join("\n"),
-    ).toContain("持ち主は分かりません");
+    ).toContain("使っているプロセスは分かりません");
   });
 
   test("says that the database is not used any more when the holder is gone", async () => {
@@ -1742,7 +1744,7 @@ describe("status when another server holds the database", () => {
         databaseLock: { kind: "unknown" },
       }),
     ).toEqual([
-      `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは、確かめられませんでした。鍵のファイルを読めません: ${DATABASE}.lock`,
+      `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは確認できませんでした。鍵のファイルを読めません: ${DATABASE}.lock`,
     ]);
   });
 

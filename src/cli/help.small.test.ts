@@ -43,8 +43,8 @@ describe("renderTopHelp", () => {
     expect(
       lines.slice(lines.indexOf("オプション") + 1, lines.indexOf("例") - 1),
     ).toEqual([
-      "  -h, --help      このヘルプを出す",
-      "  -V, --version   版を出す",
+      "  -h, --help      このヘルプを表示する",
+      "  -V, --version   バージョンを表示する",
       "      --no-color  色を使わない（NO_COLOR でも消せる）",
     ]);
   });
@@ -74,7 +74,7 @@ describe("renderTopHelp", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1)).toBe(
-      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていないタスクを要対応から順に出す\u001b[22m",
+      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていないタスクを要対応から表示する\u001b[22m",
     );
   });
 
@@ -140,7 +140,7 @@ describe("renderCommandHelp", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN);
 
     expect(lines.slice(0, 7)).toEqual([
-      "afkctl add — タスクを足す",
+      "afkctl add — タスクを追加する",
       "",
       "使い方",
       "  afkctl add <タイトル> [オプション]",
@@ -183,7 +183,7 @@ describe("renderCommandHelp", () => {
 
     expect(lines.slice(lines.indexOf("共通のオプション"))).toEqual([
       "共通のオプション",
-      "  -h, --help      このヘルプを出す",
+      "  -h, --help      このヘルプを表示する",
       "      --no-color  色を使わない（NO_COLOR でも消せる）",
       "",
       "例",
@@ -214,7 +214,7 @@ describe("renderCommandHelp", () => {
     const lines = renderCommandHelp(HELP_COMMAND, PLAIN);
 
     expect(lines.slice(0, 5)).toEqual([
-      "afkctl help — コマンドのヘルプを出す",
+      "afkctl help — コマンドのヘルプを表示する",
       "",
       "使い方",
       "  afkctl help [<コマンド>]",

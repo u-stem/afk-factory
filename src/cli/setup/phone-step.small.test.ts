@@ -90,7 +90,7 @@ describe("without a question", () => {
     expect(outcome).toEqual({
       state: "skipped",
       label: "デバイス",
-      text: "サーバーが答えないので、確かめていません",
+      text: "サーバーが応答しないので、確認していません",
     });
   });
 
@@ -159,7 +159,7 @@ describe("when it may not ask", () => {
     text:
       registered === 0
         ? "使う準備をしていません"
-        : "登録したデバイスとつながっていません",
+        : "登録したデバイスと接続していません",
     next: [
       "準備するには、ターミナルで、次を実行してください。",
       { command: SETUP },
@@ -214,9 +214,9 @@ describe("the question", () => {
     const { said } = await run({ answers: [""] });
 
     expect(said).toEqual([
-      "  スマートフォンなど、ほかのデバイスからも、作業を見たり、足したり、承認したりできます。",
+      "  スマートフォンなどほかのデバイスからも、作業を見たり、追加したり、承認したりできます。",
       "  Tailscale というサービスで、この Mac とほかのデバイスを直接つなぎます。",
-      "  Tailscale のアカウントが要ります。個人の利用は、無料です。",
+      "  Tailscale のアカウントが必要です。個人の利用は無料です。",
       "  準備を始めますか？ [y/N] ",
     ]);
   });
@@ -317,7 +317,7 @@ describe("the steps", () => {
       {
         state: "done",
         label: "デバイス",
-        text: "登録したデバイスとつながりました",
+        text: "登録したデバイスと接続しました",
         sub: `https://${MAC}`,
       },
       [],
@@ -360,7 +360,7 @@ describe("the steps", () => {
           label: "デバイス",
           text: "コマンドが失敗しました",
           next: [
-            "上に出た理由を確かめて、次を、もう一度実行してください。",
+            "上に出た理由を確認して、次をもう一度実行してください。",
             { command: SETUP },
           ],
         },
@@ -498,7 +498,7 @@ describe("the certificate", () => {
       "  Tailscale の管理画面で、MagicDNS と HTTPS の証明書を有効にしてください。",
       "    https://login.tailscale.com/admin/dns",
       "  有効にしたら、Enter を押してください。やめるときは、n を入力します。 ",
-      "  確かめています…",
+      "  確認しています…",
     ]);
   });
 

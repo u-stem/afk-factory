@@ -406,7 +406,7 @@ describe("afkctl add", () => {
       1,
       [
         "afkctl: 説明のファイルを読めません: gone.md",
-        "  パスと読む権限を確かめてください。",
+        "  パスと読む権限を確認してください。",
         "",
       ].join("\n"),
     ]);
@@ -678,10 +678,10 @@ describe("afkctl add reading back what the server recorded", () => {
         "",
       ].join("\n"),
       [
-        "afkctl: 保留で足すよう頼みましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
-        "  自動進行が入っているとこのまま着手されることがあります。",
+        "afkctl: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
+        "  自動進行が有効だと、このまま着手されることがあります。",
         "  すぐ保留にするには: afkctl hold 27",
-        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
     ]);
@@ -714,9 +714,9 @@ describe("afkctl add reading back what the server recorded", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 開始日時を付けるよう頼みましたが、AFK-27 「ログインを直す」に付きませんでした。",
+        "afkctl: 開始日時の設定を依頼しましたが、AFK-27 「ログインを直す」には設定されませんでした。",
         "  すぐ保留にするには: afkctl hold 27",
-        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
     ]);
@@ -765,9 +765,9 @@ describe("afkctl add reading back what the server recorded", () => {
     );
 
     expect(result.stderr.split("\n").slice(0, 3)).toEqual([
-      "afkctl: 保留で足すよう頼みましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
+      "afkctl: 保留での追加を依頼しましたが、AFK-27 「ログインを直す」は「着手待ち」になりました。",
       "  追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
-      "  自動進行が入っているとこのまま着手されることがあります。",
+      "  自動進行が有効だと、このまま着手されることがあります。",
     ]);
   });
 
@@ -780,7 +780,7 @@ describe("afkctl add reading back what the server recorded", () => {
   test("names the id of the added item in the failure with --json", async () => {
     const result = await cli(["add", "t", "--hold", "--json"], routes());
 
-    expect(result.stderr).toContain(`足したタスクの ID: ${NEW_ID}`);
+    expect(result.stderr).toContain(`追加したタスクの ID: ${NEW_ID}`);
   });
 
   test("does not repeat the id in the failure without --json", async () => {
@@ -816,7 +816,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "保留で足すよう頼みましたが、足したタスクを読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+      "保留での追加を依頼しましたが、追加したタスクを読み戻せなかったので、保留になったかは確認していません。afkctl list で確認してください。\n",
     ]);
   });
 
@@ -828,7 +828,7 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      "足したタスクを読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      "追加したタスクを読み戻せなかったので、開始日時が設定されたかは確認していません。afkctl list で確認してください。\n",
     ]);
   });
 
@@ -968,9 +968,9 @@ describe("afkctl add --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 「録画を残す」を入にするよう頼みましたが、AFK-27 「ログインを直す」に記録されませんでした。",
+        "afkctl: 「録画を残す」を有効にするよう依頼しましたが、AFK-27 「ログインを直す」に記録されませんでした。",
         "  すぐ保留にするには: afkctl hold 27",
-        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "  サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
     ]);
@@ -1004,7 +1004,7 @@ describe("afkctl add --recording", () => {
 
     expect([result.code, result.stderr]).toEqual([
       0,
-      `足したタスクを読み戻せなかったので、「録画を残す」が入になったかは確かめていません。afkctl show ${NEW_ID} で確かめてください。\n`,
+      `追加したタスクを読み戻せなかったので、「録画を残す」が有効になったかは確認していません。afkctl show ${NEW_ID} で確認してください。\n`,
     ]);
   });
 });

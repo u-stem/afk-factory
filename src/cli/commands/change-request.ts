@@ -76,7 +76,7 @@ export const requestChangesCommand: CommandSpec = {
   examples: [
     [
       'afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"',
-      "同じ PR に直しを足すよう頼む",
+      "同じ PR への修正を依頼する",
     ],
     [
       "afkctl request-changes 16 --content-file review.md",
@@ -141,7 +141,7 @@ async function runResolveConflict(
         `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
-      printSuccess(context, `${nameOf(item)}の衝突の解消を頼みました。`);
+      printSuccess(context, `${nameOf(item)}の衝突の解消を依頼しました。`);
       advise(
         context,
         `始まると既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
@@ -153,13 +153,13 @@ async function runResolveConflict(
 export const resolveConflictCommand: CommandSpec = {
   name: "resolve-conflict",
   group: "状態を変える",
-  summary: "確認待ちの PR の、既定のブランチとの衝突の解消を頼む",
+  summary: "確認待ちの PR の衝突の解消を依頼する",
   positionals: [{ name: "タスク", candidates: "in-review-item" }],
   options: {},
   examples: [
     [
       "afkctl resolve-conflict 16",
-      "既定のブランチを取り込んで衝突を解消し、PR に push するよう頼む",
+      "既定のブランチを取り込んで衝突を解消し、PR に push するよう依頼する",
     ],
   ],
   run: runResolveConflict,

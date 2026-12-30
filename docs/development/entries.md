@@ -75,7 +75,7 @@
       - 実行の `resolvesConflict`
   - 何を「起きた」とみなすかは、[cli.md](../reference/cli.md) の次の節にある
     - 「待つ」
-    - 「1つの PR を確かめられるまで待つ」
+    - 「1つの PR を確認できるまで待つ」
     - 「PR ができるまで待つ」
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する

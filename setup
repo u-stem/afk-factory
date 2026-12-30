@@ -51,22 +51,22 @@ repo_mise() {
     mise -C "$root" "$@"
 }
 
-step "mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。"
+step "mise install を実行します（このリポジトリの mise.toml のツールだけをインストールします）。"
 repo_mise install ||
   fail "mise install に失敗しました。" \
-    "上の mise の出力を確かめてください。" \
-    "設定が信頼されていないと出ているときは、確かめたうえで、次を自分で実行してください: mise trust '$root/mise.toml'" \
+    "上の mise の出力を確認してください。" \
+    "設定が信頼されていないと出ているときは、内容を確認したうえで、次を自分で実行してください: mise trust '$root/mise.toml'" \
     "直したら、$0 をもう一度実行してください。"
 
 bun=$(mise -C "$root" which bun) ||
   fail "mise が、このリポジトリの Bun を見つけられませんでした。" \
-    "mise install の出力を確かめてください。" \
+    "mise install の出力を確認してください。" \
     "直したら、$0 をもう一度実行してください。"
 
-step "bun install を実行します（依存を入れます）。"
+step "bun install を実行します（依存をインストールします）。"
 "$bun" install --cwd="$root" --frozen-lockfile ||
   fail "bun install に失敗しました。" \
-    "上の bun の出力を確かめてください。" \
+    "上の bun の出力を確認してください。" \
     "直したら、$0 をもう一度実行してください。"
 
 # mise を有効にしていないシェルの PATH には、mise が入れた gh や Bun がない。
@@ -74,8 +74,8 @@ step "bun install を実行します（依存を入れます）。"
 # このリポジトリの道具のフォルダだけを、この実行の PATH の先頭に足す。すでにあるものは、足さない。
 # シェルの設定のファイルは、書き換えない。
 bins=$(repo_mise bin-paths) ||
-  fail "mise が、このリポジトリの道具の場所を答えませんでした。" \
-    "mise bin-paths の出力を確かめてください。" \
+  fail "mise が、このリポジトリのツールの場所を返しませんでした。" \
+    "mise bin-paths の出力を確認してください。" \
     "直したら、$0 をもう一度実行してください。"
 prefix=
 added=
@@ -94,7 +94,7 @@ EOF
 if [ -n "$prefix" ]; then
   PATH=$prefix$PATH
   export PATH
-  step "このリポジトリの道具のフォルダを、この実行の PATH に足します: $added"
+  step "このリポジトリのツールのフォルダを、この実行の PATH に追加します: $added"
 fi
 
 step "afkctl setup に引き継ぎます。"

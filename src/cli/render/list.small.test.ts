@@ -787,7 +787,7 @@ describe("renderFinished", () => {
 
   test("says what the ceiling is when --limit cannot show older items", () => {
     expect(finishedNotice("ceiling", 1000)).toBe(
-      "新しい1000件までを読みました。それより古いタスクは一覧に出せません。",
+      "新しい1000件までを読みました。それより古いタスクは一覧に表示できません。",
     );
   });
 

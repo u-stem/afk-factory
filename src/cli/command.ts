@@ -56,7 +56,7 @@ export type OptionSpec = {
 
 /** ヘルプの区切り。 */
 export type CommandGroup =
-  "見る" | "足す・直す" | "状態を変える" | "ファクトリー" | "そのほか";
+  "見る" | "追加・編集" | "状態を変える" | "ファクトリー" | "その他";
 
 /**
  * ヘルプと補完を作るのに足りる、コマンドの定義。本体(`run`)は含まない。
@@ -108,7 +108,7 @@ export type CommandSpec = {
 
 /** どのコマンドにも付けられるオプションの説明。ヘルプと補完が、同じ文を出す。 */
 export const COMMON_OPTION_NOTES = {
-  help: "このヘルプを出す",
+  help: "このヘルプを表示する",
   noColor: "色を使わない（NO_COLOR でも消せる）",
 } as const;
 
@@ -445,11 +445,11 @@ export function flagOption(args: ParsedArgs, name: string): boolean {
  */
 export const HELP_COMMAND: HelpSource = {
   name: "help",
-  summary: "コマンドのヘルプを出す",
+  summary: "コマンドのヘルプを表示する",
   positionals: [{ name: "コマンド", optional: true }],
   options: {},
   examples: [
-    ["afkctl help add", "afkctl add --help と同じ内容を出す"],
-    ["afkctl help", "コマンドの一覧を出す"],
+    ["afkctl help add", "afkctl add --help と同じ内容を表示する"],
+    ["afkctl help", "コマンドの一覧を表示する"],
   ],
 };

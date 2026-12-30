@@ -21,8 +21,8 @@ export function createCompletionCommand(
 ): CommandSpec {
   const spec: CommandSpec = {
     name: "completion",
-    group: "そのほか",
-    summary: "シェルの補完のスクリプトを出す（zsh、bash）",
+    group: "その他",
+    summary: "シェルの補完のスクリプトを出力する（zsh、bash）",
     offline: true,
     positionals: [
       {

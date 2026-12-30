@@ -78,7 +78,7 @@ export function parseHolder(text: string): DataHolder | undefined {
  * @param holder 持ち主。分からなければ undefined。
  */
 export function holderText(holder: DataHolder | undefined): string {
-  if (holder === undefined) return "持ち主は分かりません";
+  if (holder === undefined) return "使っているプロセスは分かりません";
   return [
     `pid ${holder.pid}`,
     ...(holder.port === null ? [] : [`ポート ${holder.port}`]),

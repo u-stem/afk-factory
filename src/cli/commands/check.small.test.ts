@@ -304,7 +304,7 @@ describe("afkctl check", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        expect.stringContaining("ほかの確かめが動いています。"),
+        expect.stringContaining("ほかの確認が実行中です。"),
       ]);
     });
 
@@ -394,7 +394,7 @@ describe("afkctl check while it waits for the answer", () => {
   test("draws the waiting line with the time on the error output", async () => {
     const result = await waiting(json(READY));
 
-    expect(result.err).toContain("⠴ 足りないものを確かめています  2秒");
+    expect(result.err).toContain("⠴ 足りないものを確認しています  2秒");
   });
 
   test("erases the line and brings the cursor back before the result", async () => {
@@ -417,7 +417,7 @@ describe("afkctl check while it waits for the answer", () => {
     });
 
     expect(result.stdout).toBe(
-      "› 足りないものを確かめています\n✓ 足りないものはありません。\n",
+      "› 足りないものを確認しています\n✓ 足りないものはありません。\n",
     );
   });
 

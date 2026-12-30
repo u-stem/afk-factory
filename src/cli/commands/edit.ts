@@ -118,17 +118,17 @@ async function confirmRecorded(
   const updated = await readBack(context, id);
   if (updated === undefined) {
     context.io.err(
-      `タスクを読み戻せなかったので、${labelsOf(fields)}が変わったかは確かめていません。afkctl show で確かめてください。\n`,
+      `タスクを読み戻せなかったので、${labelsOf(fields)}が変わったかは確認していません。afkctl show で確認してください。\n`,
     );
     return;
   }
   const missed = fields.filter((field) => !field.recorded(updated));
   if (missed.length > 0) {
     throw failure(
-      `${labelsOf(missed)}を変えるよう頼みましたが、${nameOf(updated)}に記録されませんでした。`,
+      `${labelsOf(missed)}の変更を依頼しましたが、${nameOf(updated)}に記録されませんでした。`,
       [
         ...(missed.some((field) => field.needsStop) ? remedyFor(updated) : []),
-        "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "サーバーが古いバージョンのままの可能性があります。git pull の後はサーバーを再起動してください（bun start）。",
       ].join("\n"),
     );
   }
@@ -221,7 +221,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 
 export const editCommand: CommandSpec = {
   name: "edit",
-  group: "足す・直す",
+  group: "追加・編集",
   summary: "タスクのタイトル、種別、パターン、説明などを直す",
   positionals: [{ name: "タスク", candidates: "item" }],
   options: {
@@ -274,7 +274,7 @@ export const editCommand: CommandSpec = {
     "caused-by": CAUSED_BY_OPTION,
     "no-caused-by": {
       type: "boolean",
-      description: "原因のタスクの結びを外す",
+      description: "原因のタスクの関連付けを外す",
     },
     "start-after": START_AFTER_OPTION,
     "no-start-after": { type: "boolean", description: "開始日時を消す" },
@@ -313,7 +313,7 @@ export const editCommand: CommandSpec = {
     ["afkctl edit 31 --caused-by 16", "不具合 31 の原因をタスク 16 にする"],
     [
       "afkctl edit 31 --kind feature --no-caused-by",
-      "種別を変えるときは、原因の結びを外す",
+      "種別を変えるときに、原因の関連付けを外す",
     ],
   ],
   run,

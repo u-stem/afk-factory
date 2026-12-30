@@ -107,7 +107,7 @@ describe("statusScene problems", () => {
 
   test("paints the command of a problem", () => {
     const colored = statusScene(
-      { ...BASE, problems: ["afkctl service logs で確かめてください。"] },
+      { ...BASE, problems: ["afkctl service logs で確認してください。"] },
       { style: createStyle(true), width: 80, place: (path) => path },
     );
 
@@ -163,7 +163,7 @@ describe("statusScene places", () => {
     }).join("\n");
 
     expect(text).toContain(
-      "更新               動いています（道具と依存を入れる）",
+      "更新               動いています（ツールと依存をインストールする）",
     );
   });
 

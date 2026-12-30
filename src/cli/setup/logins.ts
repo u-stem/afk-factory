@@ -136,7 +136,7 @@ async function ghOutcome(
       GH_LABEL,
       "gh",
       [
-        "このリポジトリの道具（gh、Bun）は、次を実行すると、その実行の PATH に足されます。",
+        "このリポジトリのツール（gh、Bun）は、次を実行すると、その実行の PATH に追加されます。",
         { command: shellWord(join(host.root, "setup")) },
         "mise の shims か activate で、PATH に通すこともできます。",
       ],
@@ -169,10 +169,10 @@ async function ghOutcome(
   return {
     state: "needs",
     label: GH_LABEL,
-    text: "ログインを確かめられませんでした",
+    text: "ログインを確認できませんでした",
     next: [
-      "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
-      "つながっていても続くときは、次を手で実行して、確かめてください。",
+      "gh auth status は、GitHub に問い合わせます。ネットワークに接続しているかを確認してください。",
+      "接続していても続くときは、次を手で実行して確認してください。",
       { command: "gh auth status" },
     ],
   };
@@ -244,10 +244,10 @@ async function claudeOutcome(
     return {
       state: "needs",
       label: CLAUDE_LABEL,
-      text: "ログインを確かめられませんでした",
+      text: "ログインを確認できませんでした",
       sub: CLAUDE_SUB,
       next: [
-        "次を手で実行して、確かめてください。",
+        "次を手で実行して確認してください。",
         { command: "claude auth status" },
       ],
     };

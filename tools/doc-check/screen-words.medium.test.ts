@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { formerWordsIn } from "./screen-words";
 
-// 画面と GitHub に出す文に、前の言い方が残っていないことを確かめる。
+// 画面、`afkctl`、GitHub に出す文に、前の言い方が残っていないことを確かめる。
 // 言い方の表は screen-words.ts に、言葉の選び方は docs/development/writing.md の「画面の文言」にある。
 // 検査の決まりと限界は docs/development/testing.md の「画面の文の言葉」にある。
 
@@ -13,14 +13,8 @@ const REPO_ROOT = join(import.meta.dir, "..", "..");
 const HOW_TO_FIX =
   "Write the word after the arrow. The words are in tools/doc-check/screen-words.ts, and the basis is in docs/development/writing.md (画面の文言). A name of the glossary or another meaning goes to TEXT_ALLOWLIST with a reason.";
 
-// 文を出す所。`src/cli` は、`afkctl` だけが出す文に前の言い方が多く残るので、まだ読まない。
-// 読まない間は、画面と `afkctl` で同じことを言う文は `src/shared` にあるので、そちらで当たる。
-// 消してよい条件: `src/cli` の文を直したとき。`src/**/*.{ts,tsx}` にまとめる。
-const SOURCES = [
-  "src/client/**/*.{ts,tsx}",
-  "src/shared/**/*.{ts,tsx}",
-  "src/server/**/*.{ts,tsx}",
-];
+// 文を出す所。画面、`afkctl`、GitHub に書く文は、どれも `src/` にある。
+const SOURCES = "src/**/*.{ts,tsx}";
 
 // 読まないファイル。人に見せる文を持たないものだけである。理由を添える。
 const ALLOWLIST: readonly {
@@ -81,9 +75,7 @@ const TEXT_ALLOWLIST: readonly {
   },
 ];
 
-const files = SOURCES.flatMap((pattern) =>
-  Array.from(new Bun.Glob(pattern).scanSync({ cwd: REPO_ROOT })),
-)
+const files = Array.from(new Bun.Glob(SOURCES).scanSync({ cwd: REPO_ROOT }))
   .filter((file) => !ALLOWLIST.some(({ pattern }) => pattern.test(file)))
   .sort();
 
@@ -103,7 +95,7 @@ const isAllowed = (use: { readonly file: string; readonly text: string }) =>
     ({ file, text }) => file === use.file && text === use.text,
   );
 
-describe("the texts of the screen and of GitHub", () => {
+describe("the texts of the screen, of afkctl and of GitHub", () => {
   test("do not use the former words", () => {
     expect(
       uses

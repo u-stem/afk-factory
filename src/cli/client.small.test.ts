@@ -1477,7 +1477,7 @@ describe("failures of the connection", () => {
     });
 
     expect((await errorOf(api.listProducts())).message).toBe(
-      "AFK Factory が要求を断りました（HTTP 403）。",
+      "AFK Factory が要求を拒否しました（HTTP 403）。",
     );
   });
 
@@ -1777,7 +1777,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect(error.hint).toContain(
-      "変更の操作はサーバーの側では済んでいるかもしれません。",
+      "変更の操作はサーバー側で完了している可能性があります。",
     );
   });
 
@@ -1883,7 +1883,7 @@ describe("the time to wait", () => {
 
     expect([error.message, error.hint]).toEqual([
       "AFK Factory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
-      "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。",
+      "変更の操作はサーバー側で完了している可能性があります。afkctl list か afkctl show で確認してから、やり直してください。",
     ]);
   });
 

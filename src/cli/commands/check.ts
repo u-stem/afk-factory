@@ -42,7 +42,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   // `--json` は、結果を標準出力に JSON だけで出すので、段階の行は付けない。
   const waiting = context.json
     ? undefined
-    : context.screen.step("足りないものを確かめています");
+    : context.screen.step("足りないものを確認しています");
   const result = await context.api
     .checkWorkItemReadiness({
       title,
@@ -57,8 +57,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
   if (result.kind === "busy") {
     throw failure(
-      "ほかの確かめが動いています。",
-      "確かめは1つずつ流れます。終わるまで待ってもう一度試してください。",
+      "ほかの確認が実行中です。",
+      "確認は1つずつ実行されます。終わるまで待ってもう一度試してください。",
     );
   }
 
@@ -105,23 +105,23 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 
 export const checkCommand: CommandSpec = {
   name: "check",
-  group: "足す・直す",
-  summary: "足す前に足りないものを確かめる",
+  group: "追加・編集",
+  summary: "追加する前に足りないものを確認する",
   timeouts: { ...DEFAULT_TIMEOUTS, slow: CHECK_TIMEOUT_MS },
   positionals: [{ name: "タイトル", joined: true }],
   options: { ...ITEM_FIELD_OPTIONS, json: JSON_OPTION },
   examples: [
     [
       "afkctl check ログインのエラーを直す --kind bug",
-      "足す前に足りないものを確かめる",
+      "追加する前に足りないものを確認する",
     ],
     [
       "afkctl check 仕様を実装する --description-file spec.md",
-      "説明をファイルから読んで確かめる",
+      "説明をファイルから読んで確認する",
     ],
     [
       "afkctl check 在庫の表示を直す && afkctl add 在庫の表示を直す",
-      "足りないものがなければ足す",
+      "足りないものがなければ追加する",
     ],
   ],
   run,

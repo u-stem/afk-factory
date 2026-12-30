@@ -151,7 +151,7 @@ const NAME_FIELDS = ["fullName", "productName", "repository"];
  */
 export function settingValueText(value: SettingChange["before"]): string {
   if (value === null) return NONE;
-  if (typeof value === "boolean") return value ? "入" : "切";
+  if (typeof value === "boolean") return value ? "有効" : "無効";
   if (typeof value === "object") {
     const scheduledCheck = scheduledCheckHistoryText(value);
     if (scheduledCheck !== undefined) return scheduledCheck;

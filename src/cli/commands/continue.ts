@@ -82,7 +82,7 @@ export const continueCommand: CommandSpec = {
   },
   examples: [
     [
-      'afkctl continue 16 --note "検証は npm run test:ci で流す"',
+      'afkctl continue 16 --note "検証は npm run test:ci で実行する"',
       "補足を渡して枠が空いたら続きを始める",
     ],
     ["afkctl continue 16", "補足なしで続ける"],

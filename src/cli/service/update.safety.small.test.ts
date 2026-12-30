@@ -38,9 +38,11 @@ describe("a signal during the update", () => {
     await refusalOf(run.result);
 
     expect(
-      run.steps.find((step) => step.doing === "道具と依存を入れています"),
+      run.steps.find(
+        (step) => step.doing === "ツールと依存をインストールしています",
+      ),
     ).toEqual({
-      doing: "道具と依存を入れています",
+      doing: "ツールと依存をインストールしています",
       ended: "fail",
       text: "中断の合図を受けたので、止めました",
     });
@@ -143,7 +145,7 @@ describe("leaving the service stopped", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "元の版に戻す操作も、失敗しました: サービスを止められなかったので、チェックアウトを動かしていません。",
+        "元のバージョンに戻す操作も失敗しました: サービスを止められなかったので、チェックアウトを動かしていません。",
         "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
@@ -195,10 +197,10 @@ describe("a timeout while the new server is still starting", () => {
     expect((await refusalOf(run.result)).hint).toBe(
       [
         "新しいサーバーは、まだ起動の途中です。マイグレーションを当てている途中と見られます。",
-        "止めず、元にも戻していません。更新の版は、まだ確かめられていません。",
+        "停止も、元に戻すこともしていません。更新後のバージョンは、まだ確認できていません。",
         `DB の退避: ${BACKUPS}/2026-12-19T00-00-01.db（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
-        "起動が終わったかは、次で確かめてください。",
-        "  afkctl version（サーバーの版が、更新先になれば、終わりです）",
+        "起動が終わったかは、次で確認してください。",
+        "  afkctl version（サーバーのバージョンが更新先になれば完了です）",
         "  afkctl service status",
         "  afkctl service logs",
       ].join("\n"),
@@ -294,11 +296,11 @@ describe("a backup that appears while the service is being stopped", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "DB のマイグレーションが始まっていたので、元の版には戻していません。",
+        "DB のマイグレーションが始まっていたので、元のバージョンには戻していません。",
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-09-late.db（書いている途中で止めたので、完全とは限りません）`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
-        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+        `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
+        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -340,7 +342,7 @@ describe("the old server after a rollback", () => {
     const run = runUpdate(WRONG_THEN({ tag: "v1.1.0", commit: short(2) }));
 
     expect((await refusalOf(run.result)).hint).toContain(
-      `元の版に戻す操作も、失敗しました: 元の版のサーバーが、違う版を名乗っています。元の版: ${OLD}、サーバー: v1.1.0 (${short(2)})`,
+      `元のバージョンに戻す操作も失敗しました: 元のバージョンのサーバーが、違うバージョンを返しています。元のバージョン: ${OLD}、サーバー: v1.1.0 (${short(2)})`,
     );
   });
 
@@ -348,7 +350,7 @@ describe("the old server after a rollback", () => {
     const run = runUpdate(WRONG_THEN({ tag: "v1.0.0", commit: short(1) }));
 
     expect((await refusalOf(run.result)).hint).toBe(
-      `元の版 ${OLD} に戻しました。\nサービスは、元の版で動いています。`,
+      `元のバージョン ${OLD} に戻しました。\nサービスは元のバージョンで動いています。`,
     );
   });
 
@@ -356,7 +358,7 @@ describe("the old server after a rollback", () => {
     const run = runUpdate(WRONG_THEN({ tag: undefined, commit: undefined }));
 
     expect((await refusalOf(run.result)).hint).toBe(
-      `元の版 ${OLD} に戻しました。\nサービスは、元の版で動いています。`,
+      `元のバージョン ${OLD} に戻しました。\nサービスは元のバージョンで動いています。`,
     );
   });
 });

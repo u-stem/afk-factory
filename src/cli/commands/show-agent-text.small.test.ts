@@ -211,7 +211,7 @@ describe("afkctl show outside a terminal", () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  答えは端末でないため出していません。端末で afkctl show 16 を開いて読んでください\n",
+      "  答えは端末でないため表示していません。端末で afkctl show 16 を開いて読んでください\n",
     );
   });
 });

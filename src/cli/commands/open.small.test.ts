@@ -102,7 +102,7 @@ describe("afkctl open", () => {
     expect([result.code, result.stdout, result.stderr.split("\n")[0]]).toEqual([
       0,
       "http://127.0.0.1:23500\n",
-      "サインインの番号を作れなかったので、番号のない URL を出します。AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+      "サインインの番号を作れなかったので、番号のない URL を表示します。AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
     ]);
   });
 

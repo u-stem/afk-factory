@@ -34,7 +34,7 @@ export const productsCommand: CommandSpec = {
 export const statusCommand: CommandSpec = {
   name: "status",
   group: "ファクトリー",
-  summary: "ファクトリーの状態（自動進行、ログイン、人の出番）",
+  summary: "ファクトリーの状態（自動進行、ログイン、要対応）",
   positionals: [],
   options: { json: JSON_OPTION },
   examples: [["afkctl status", "席に戻ったときに何が止まっているかを見る"]],
@@ -50,12 +50,12 @@ export const statusCommand: CommandSpec = {
 export const autoCommand: CommandSpec = {
   name: "auto",
   group: "ファクトリー",
-  summary: "自動進行を入れる（on）か、止める（off）",
+  summary: "自動進行を始める（on）か、止める（off）",
   positionals: [
     {
       name: "on|off",
       candidates: [
-        { value: "on", note: "自動進行を入れる" },
+        { value: "on", note: "自動進行を始める" },
         { value: "off", note: "自動進行を止める" },
       ],
     },

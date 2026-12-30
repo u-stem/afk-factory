@@ -121,7 +121,7 @@ function locationFlags(flags: InstallFlags): Record<string, string> {
   if (database === undefined || dataDir === undefined) {
     throw usageError(
       "--database と --data-dir は、一緒に指定してください。",
-      "片方だけだと、サーバーが起動を断ります。どちらも指定しなければ、ふだんの置き場所を使います。",
+      "片方だけだと、サーバーは起動しません。どちらも指定しなければ、既定の保存先を使います。",
     );
   }
   return {

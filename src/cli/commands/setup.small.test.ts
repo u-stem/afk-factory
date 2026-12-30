@@ -77,7 +77,7 @@ describe("afkctl setup", () => {
     const result = await run([], { afterStart: { kind: "none" } });
 
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "あとは、サーバーの起動を確かめるだけです。",
+      "あとはサーバーの起動を確認するだけです。",
     );
   });
 
@@ -149,7 +149,7 @@ describe("afkctl setup", () => {
       [
         "AFK Factory のセットアップ",
         "/Users/example/afk-factory",
-        "確かめるだけで、何も変えません",
+        "確認だけで、何も変えません",
         "  [要対応] afkctl      PATH にありません",
         "      置き場所: /Users/example/.local/bin/afkctl",
         "      置くには、次を実行してください。",
@@ -162,7 +162,7 @@ describe("afkctl setup", () => {
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
         "      AFK Factory のアイコンに変えるには、次を実行してください。",
         "      /Users/example/afk-factory/bin/afkctl setup",
-        "  [省略]   デバイス    サーバーが答えないので、確かめていません",
+        "  [省略]   デバイス    サーバーが応答しないので、確認していません",
         "あと2件で準備ができます。",
         "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup",
         "手で済ませる項目は、各項目の下に書いてあります。",
@@ -218,7 +218,7 @@ describe("afkctl setup", () => {
     expect([result.code, result.stdout.split("\n").slice(-13)]).toEqual([
       0,
       [
-        "確かめるだけで、何も変えません",
+        "確認だけで、何も変えません",
         "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
         "  [済み]   GitHub      ログインしています  github.com",
         "  [済み]   Claude      ログインしています  ファクトリー専用",
@@ -342,7 +342,7 @@ describe("afkctl service install and the PATH", () => {
     );
 
     expect(result.stderr).toContain(
-      `PATH の afkctl は、別のチェックアウトのものです。${ROOT}/bin/afkctl setup --check で、確かめられます。`,
+      `PATH の afkctl は、別のチェックアウトのものです。${ROOT}/bin/afkctl setup --check で確認できます。`,
     );
   });
 
@@ -506,7 +506,7 @@ describe("afkctl setup in a terminal", () => {
     const result = await runInTerminal([], { afterStart: { kind: "none" } });
 
     expect(result.stdout).toContain(
-      "  ! サービス    入れましたが、サーバーがまだ答えていません\n                起動が終わったかを、次で確かめてください。\n                /Users/example/afk-factory/bin/afkctl service logs\n",
+      "  ! サービス    入れましたが、サーバーがまだ答えていません\n                起動が終わったかを次で確認してください。\n                /Users/example/afk-factory/bin/afkctl service logs\n",
     );
   });
 
@@ -534,7 +534,7 @@ describe("afkctl setup in a terminal", () => {
     );
 
     expect(result.stdout).toContain(
-      "  › GitHub      確かめています\n  ✓ GitHub      ログインしています",
+      "  › GitHub      確認しています\n  ✓ GitHub      ログインしています",
     );
   });
 
@@ -544,7 +544,7 @@ describe("afkctl setup in a terminal", () => {
     expect(result.stdout.split("\n").slice(0, 4)).toEqual([
       "  AFK Factory のセットアップ",
       "  ~/afk-factory",
-      "  確かめるだけで、何も変えません",
+      "  確認だけで、何も変えません",
       "",
     ]);
   });

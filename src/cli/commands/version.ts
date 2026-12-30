@@ -84,8 +84,8 @@ async function run(_args: unknown, context: Context): Promise<void> {
 
 export const versionCommand: CommandSpec = {
   name: "version",
-  group: "そのほか",
-  summary: "afkctl とサーバーの版とコミットを出す",
+  group: "その他",
+  summary: "afkctl とサーバーのバージョンとコミットを表示する",
   offline: true,
   timeouts: {
     read: SERVER_TIMEOUT_MS,
@@ -97,11 +97,11 @@ export const versionCommand: CommandSpec = {
   examples: [
     [
       "afkctl version",
-      "版を出す。サーバーにつながらなくても、afkctl の版は出す",
+      "バージョンを表示する。サーバーに接続できなければ afkctl の分だけ表示する",
     ],
     [
       "afkctl --version",
-      "afkctl の版だけを出す。サーバーは呼ばない。-V でも同じ",
+      "afkctl のバージョンだけを表示する。サーバーは呼ばない。-V でも同じ",
     ],
   ],
   run,

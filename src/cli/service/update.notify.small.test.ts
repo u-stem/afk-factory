@@ -25,7 +25,7 @@ const APP = `${HOME}/Library/Application Support/afk-factory/AFK Factory.app`;
 const LEFT_STOPPED =
   "更新に失敗し、ファクトリーが止まっています。ターミナルで afkctl service status を実行してください。";
 const UNCONFIRMED =
-  "更新の後、ファクトリーが動いているか確かめられません。ターミナルで afkctl service status を実行してください。";
+  "更新の後、ファクトリーが動いているか確認できません。ターミナルで afkctl service status を実行してください。";
 
 // マイグレーションを始めた疑いで、止めたままにする失敗。
 const LEFT_STOPPED_RUN: UpdateFakeOptions = {

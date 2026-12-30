@@ -50,10 +50,18 @@ describe("the stages of an update as steps", () => {
     expect(
       run.steps.map((step) => [step.doing, step.ended, step.text]),
     ).toEqual([
-      ["最新のリリースを確かめています", "clear", undefined],
+      ["最新のリリースを確認しています", "clear", undefined],
       ["作業の区切りを待っています", "done", "作業の区切りで止めました"],
-      ["道具と依存を入れています", "done", "道具と依存を入れました"],
-      ["サーバーの答えを待っています", "done", "新しい版で動き始めました"],
+      [
+        "ツールと依存をインストールしています",
+        "done",
+        "ツールと依存をインストールしました",
+      ],
+      [
+        "サーバーの答えを待っています",
+        "done",
+        "新しいバージョンで起動しました",
+      ],
     ]);
   });
 
@@ -64,12 +72,16 @@ describe("the stages of an update as steps", () => {
     expect(
       run.steps.slice(2).map((step) => [step.doing, step.ended, step.text]),
     ).toEqual([
-      ["道具と依存を入れています", "fail", "道具と依存を入れられませんでした"],
-      ["元の版に戻しています", "done", "元の版に戻しました"],
       [
-        "元の版のサーバーの答えを待っています",
+        "ツールと依存をインストールしています",
+        "fail",
+        "ツールと依存をインストールできませんでした",
+      ],
+      ["元のバージョンに戻しています", "done", "元のバージョンに戻しました"],
+      [
+        "元のバージョンのサーバーの応答を待っています",
         "done",
-        "元の版で動き始めました",
+        "元のバージョンで起動しました",
       ],
     ]);
   });
@@ -94,7 +106,7 @@ describe("the stages of an update as steps", () => {
     expect(
       run.steps.find((step) => step.doing === "サーバーの答えを待っています")
         ?.text,
-    ).toBe("新しいサーバーの版が、更新先と違います");
+    ).toBe("新しいサーバーのバージョンが更新先と違います");
   });
 
   test("leaves nothing of the stop when a run in progress refuses it", async () => {
@@ -300,7 +312,7 @@ describe("a successful update", () => {
       await run.result;
 
       expect(run.out).toContain(
-        "定義の PATH を、新しい道具の場所に書き換えました",
+        "定義の PATH を新しいツールの場所に書き換えました",
       );
     });
 
@@ -331,7 +343,7 @@ describe("a successful update", () => {
 
       expect([
         run.memory.texts.get(UNIT),
-        run.out.some((line) => line.includes("PATH は、変えていません")),
+        run.out.some((line) => line.includes("PATH は変えていません")),
       ]).toEqual([installedPlist({ PATH: OLD_PATH }), true]);
     });
 
@@ -406,8 +418,8 @@ describe("a service that was not running", () => {
 
     expect(run.out.slice(-3)).toEqual([
       `更新しました: ${OLD} → ${NEW}`,
-      "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
-      "起こしていないので、サーバーの版の確認は、していません。",
+      "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起動していません。afkctl service start で起動すると、新しいバージョンで動きます。",
+      "起動していないので、サーバーのバージョンは確認していません。",
     ]);
   });
 
@@ -449,7 +461,7 @@ describe("a service that was not running", () => {
     ]).toEqual([
       sha(1),
       false,
-      `元の版 ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、読み込まれていませんでした。`,
+      `元のバージョン ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、読み込まれていませんでした。`,
     ]);
   });
 
@@ -587,7 +599,7 @@ describe("an update that fails before the database moves", () => {
     const run = runUpdate(WRONG_VERSION);
 
     expect((await refusalOf(run.result)).message).toBe(
-      `更新に失敗しました: 新しいサーバーの版が、更新先と違います。更新先: ${NEW}、サーバー: v0.9.0 (abcdef0)`,
+      `更新に失敗しました: 新しいサーバーのバージョンが更新先と違います。更新先: ${NEW}、サーバー: v0.9.0 (abcdef0)`,
     );
   });
 
@@ -646,7 +658,7 @@ describe("an update that fails before the database moves", () => {
     const run = runUpdate(WRONG_VERSION);
 
     expect((await refusalOf(run.result)).hint).toBe(
-      `元の版 ${OLD} に戻しました。\nサービスは、元の版で動いています。`,
+      `元のバージョン ${OLD} に戻しました。\nサービスは元のバージョンで動いています。`,
     );
   });
 
@@ -671,7 +683,7 @@ describe("an update that fails before the database moves", () => {
     [
       "the fast-forward fails",
       { mergeFails: true },
-      "チェックアウトを新しい版に進められませんでした。",
+      "チェックアウトを新しいバージョンに進められませんでした。",
     ],
   ])("goes back when %s", async (_name, options, message) => {
     const run = runUpdate(options);
@@ -735,7 +747,7 @@ describe("an update that the new server refuses the access key of", () => {
     const error = await refusalOf(run.result);
 
     expect(error.hint).toContain(
-      "元の版に戻す操作も、失敗しました: 元の版のサーバーが、アクセスキーを受け付けませんでした。",
+      "元のバージョンに戻す操作も失敗しました: 元のバージョンのサーバーがアクセスキーを受け付けませんでした。",
     );
   });
 
@@ -802,11 +814,11 @@ describe("an update that fails after the database moved", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "DB のマイグレーションが始まっていたので、元の版には戻していません。",
+        "DB のマイグレーションが始まっていたので、元のバージョンには戻していません。",
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-01.db`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
-        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+        `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
+        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -834,11 +846,11 @@ describe("an update that fails after the database moved", () => {
       sha(2),
       false,
       [
-        "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを、確かめられませんでした。",
+        "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを確認できませんでした。",
         `フォルダ: ${BACKUPS}`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
-        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+        `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
+        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
       ].join("\n"),
     ]);
   });
@@ -938,13 +950,13 @@ describe("when the database may have been created by the failed start", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "更新の前には DB がなく、新しい版は、マイグレーションを足しています。",
-        "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元の版には戻していません。",
+        "更新の前には DB がなく、新しいバージョンはマイグレーションを追加しています。",
+        "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元のバージョンには戻していません。",
         `DB: ${DATABASE}`,
-        "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
+        "戻す DB の退避は、ありません。元のバージョンに戻すなら、DB（と -wal、-shm）を消すと、元のバージョンが作り直します。",
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
-        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+        `元のバージョンに戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古いバージョンに戻すとき」に従ってください。`,
+        "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
       ].join("\n"),
     );
   });
@@ -1047,7 +1059,7 @@ describe("an update that cannot go back", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "元の版に戻す操作も、失敗しました: チェックアウトを元の版に戻せませんでした。",
+        "元のバージョンに戻す操作も失敗しました: チェックアウトを元のバージョンに戻せませんでした。",
         "サービスは、止めたままです。手で戻すときは、次を実行してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
@@ -1077,7 +1089,7 @@ describe("an update that cannot go back", () => {
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
-        "元の版に戻す操作も、失敗しました: チェックアウトを元の版に戻せませんでした。",
+        "元のバージョンに戻す操作も失敗しました: チェックアウトを元のバージョンに戻せませんでした。",
         "サービスは、止めたままです。手で戻すときは、次を実行してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
@@ -1104,7 +1116,7 @@ describe("an update that cannot go back", () => {
       const run = runUpdate({ ...NO_ANSWER, ...extra });
 
       expect((await refusalOf(run.result)).hint).toContain(
-        "元の版に戻す操作も、失敗しました: チェックアウトを元の版に戻した後の状態が、元と違います。",
+        "元のバージョンに戻す操作も失敗しました: チェックアウトを元のバージョンに戻した後の状態が、元と違います。",
       );
     },
   );
@@ -1166,7 +1178,7 @@ describe("an update that cannot go back", () => {
     const error = await refusalOf(run.result);
 
     expect(error.hint).toContain(
-      "元の版に戻す操作も、失敗しました: 元の版のサーバーが、時間内に答えませんでした。",
+      "元のバージョンに戻す操作も失敗しました: 元のバージョンのサーバーが時間内に応答しませんでした。",
     );
   });
 });

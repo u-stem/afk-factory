@@ -204,7 +204,8 @@ function sameCommit(short: string, full: string): boolean {
 function serverText(answer: ServerAnswer): string {
   if (answer.kind === "none") return "動いていません";
   if (answer.kind === "unknown") return "答えを読めません";
-  if (answer.commit === undefined) return answer.tag ?? "版を知らせません";
+  if (answer.commit === undefined)
+    return answer.tag ?? "バージョンを返しません";
   return versionText(answer.tag, answer.commit);
 }
 
@@ -276,11 +277,11 @@ async function checkReason(
   if (verdict.kind === "passed") return undefined;
   if (verdict.kind === "not-passed") return verdict.reason;
   throw failure(
-    "リリースの CI の結果を、GitHub から確かめられませんでした。",
+    "リリースの CI の結果を GitHub から確認できませんでした。",
     [
-      "gh が動くか、GitHub にログインしているかを、確かめてください。",
+      "gh が動くか、GitHub にログインしているかを確認してください。",
       "  gh auth status",
-      "ネットワークにつながっているかも、確かめてください。",
+      "ネットワークに接続しているかも確認してください。",
       "チェックアウトとサービスは、変えていません。",
     ].join("\n"),
   );
@@ -332,7 +333,7 @@ function reportStaleServer(
   ) {
     deps.say.mark(
       "attention",
-      `サーバーは、まだ古い版（${versionText(server.tag, server.commit)}）で動いています。`,
+      `サーバーは、まだ古いバージョン（${versionText(server.tag, server.commit)}）で動いています。`,
     );
     deps.say.detail("afkctl service restart で、起こし直してください。");
   }
@@ -396,7 +397,7 @@ async function installDependencies(
   if (installed?.code !== 0) {
     throw failure(
       "mise install が失敗しました。",
-      "チェックアウトで mise install を手で実行して、理由を確かめてください。",
+      "チェックアウトで mise install を手で実行して、理由を確認してください。",
     );
   }
   const bun = await bunOf(host, root);
@@ -407,7 +408,7 @@ async function installDependencies(
   if (dependencies?.code !== 0) {
     throw failure(
       "bun install が失敗しました。",
-      "チェックアウトで bun install --frozen-lockfile を手で実行して、理由を確かめてください。",
+      "チェックアウトで bun install --frozen-lockfile を手で実行して、理由を確認してください。",
     );
   }
   return bun;
@@ -484,7 +485,7 @@ async function installingTools(
 ): Promise<string> {
   const { deps, root, git, mise, env, head, release } = run;
   const { host, say } = deps;
-  const step = say.step("道具と依存を入れています", {
+  const step = say.step("ツールと依存をインストールしています", {
     plain: `チェックアウトを進めます: ${versionText(release.tag, release.commit)}`,
   });
   try {
@@ -493,16 +494,16 @@ async function installingTools(
     await run.record.enter("swap");
     await advanceTo(git, head, release.commit);
     stopIfInterrupted(run);
-    say.plain("道具と依存を入れます（mise install、bun install）…");
+    say.plain("ツールと依存をインストールします（mise install、bun install）…");
     await run.record.enter("tools");
     const bun = await installDependencies(host, mise, root, env);
-    step.done("道具と依存を入れました");
+    step.done("ツールと依存をインストールしました");
     return bun;
   } catch (error) {
     step.fail(
       error instanceof CliError && error.message === INTERRUPTED_MESSAGE
         ? "中断の合図を受けたので、止めました"
-        : "道具と依存を入れられませんでした",
+        : "ツールと依存をインストールできませんでした",
     );
     throw error;
   } finally {
@@ -545,14 +546,14 @@ async function startingServer(
       throw failure("新しいサーバーが、時間内に答えませんでした。");
     }
     if (!reportsRelease(answer, release)) {
-      step.fail("新しいサーバーの版が、更新先と違います");
+      step.fail("新しいサーバーのバージョンが更新先と違います");
       throw failure(
-        `新しいサーバーの版が、更新先と違います。更新先: ${versionText(release.tag, release.commit)}、サーバー: ${serverText(answer)}`,
+        `新しいサーバーのバージョンが更新先と違います。更新先: ${versionText(release.tag, release.commit)}、サーバー: ${serverText(answer)}`,
       );
     }
-    step.done("新しい版で動き始めました");
+    step.done("新しいバージョンで起動しました");
   } catch (error) {
-    step.fail("新しい版で動き始められませんでした");
+    step.fail("新しいバージョンで起動できませんでした");
     throw error;
   } finally {
     step.clear();
@@ -576,7 +577,7 @@ async function refreshEnvironment(
   });
   if (listed?.code !== 0) {
     deps.say.line(
-      "道具の場所を mise に確かめられなかったので、定義の PATH は、変えていません。",
+      "ツールの場所を mise で確認できなかったので、定義の PATH は変えていません。",
     );
     return environment;
   }
@@ -608,7 +609,7 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
       say.line(`定義の Bun を書き換えました: ${toOneLine(say.place(bun))}`);
     }
     if (environment !== installed) {
-      say.line("定義の PATH を、新しい道具の場所に書き換えました");
+      say.line("定義の PATH を新しいツールの場所に書き換えました");
     }
   }
   // 読み込まれていなかったサービスは、起こさない。`afkctl service stop` で止めたのは、利用者の判断のため。
@@ -629,8 +630,8 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition, root, git, mise, env, head } = run;
   const { host, say } = deps;
   await run.record.enter("rollback");
-  const step = say.step("元の版に戻しています", {
-    plain: `元の版に戻します: ${versionText(head.tag, head.commit)}`,
+  const step = say.step("元のバージョンに戻しています", {
+    plain: `元のバージョンに戻します: ${versionText(head.tag, head.commit)}`,
   });
   try {
     // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
@@ -653,16 +654,16 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
       await host.files.writeText(backend.unitPath, definition.text, 0o600);
     }
     if (!run.wasLoaded) {
-      step.done("元の版に戻しました");
+      step.done("元のバージョンに戻しました");
       return;
     }
     await backend.start();
-    step.done("元の版に戻しました");
+    step.done("元のバージョンに戻しました");
   } catch (error) {
     step.fail(
       error instanceof MigrationSuspected
-        ? "元の版には、戻していません"
-        : "元の版に戻せませんでした",
+        ? "元のバージョンには戻していません"
+        : "元のバージョンに戻せませんでした",
     );
     throw error;
   } finally {
@@ -674,7 +675,7 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
 // 元の版のサーバーが答えるのを待つ。起こす前と同じ長さだけ待つ。起動の途中の元のサーバーを、止めてしまわないため。
 async function waitForOriginal(run: UpdateRun): Promise<void> {
   const { deps, definition, head } = run;
-  const step = deps.say.step("元の版のサーバーの答えを待っています");
+  const step = deps.say.step("元のバージョンのサーバーの応答を待っています");
   try {
     const answer = await waitForFactory(
       deps.host,
@@ -682,27 +683,27 @@ async function waitForOriginal(run: UpdateRun): Promise<void> {
       UPDATE_ANSWER_WAIT_MS,
     );
     if (answer === "unauthorized") {
-      step.fail("元の版のサーバーが、アクセスキーを受け付けませんでした");
+      step.fail("元のバージョンのサーバーがアクセスキーを受け付けませんでした");
       throw failure(
-        "元の版のサーバーが、アクセスキーを受け付けませんでした。",
+        "元のバージョンのサーバーがアクセスキーを受け付けませんでした。",
         KEY_MISMATCH_HINT,
       );
     }
     if (answer === undefined) {
-      step.fail("元の版のサーバーが、答えませんでした");
-      throw failure("元の版のサーバーが、時間内に答えませんでした。");
+      step.fail("元のバージョンのサーバーが応答しませんでした");
+      throw failure("元のバージョンのサーバーが時間内に応答しませんでした。");
     }
     // 版を知らせない古いサーバーは、確かめられないので、答えたことだけで足りるとする。
     if (
       answer.commit !== undefined &&
       !sameCommit(answer.commit, head.commit)
     ) {
-      step.fail("元の版のサーバーが、違う版を名乗っています");
+      step.fail("元のバージョンのサーバーが、違うバージョンを返しています");
       throw failure(
-        `元の版のサーバーが、違う版を名乗っています。元の版: ${versionText(head.tag, head.commit)}、サーバー: ${serverText(answer)}`,
+        `元のバージョンのサーバーが、違うバージョンを返しています。元のバージョン: ${versionText(head.tag, head.commit)}、サーバー: ${serverText(answer)}`,
       );
     }
-    step.done("元の版で動き始めました");
+    step.done("元のバージョンで起動しました");
   } finally {
     step.clear();
   }
@@ -802,14 +803,14 @@ async function migrationEvidence(
   const after = await readBackups(run.deps.host, run.backupsFolder);
   if (after === undefined) {
     return [
-      "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを、確かめられませんでした。",
+      "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを確認できませんでした。",
       `フォルダ: ${toOneLine(run.backupsFolder)}`,
     ];
   }
   const added = after.filter((name) => !run.backupsBefore.includes(name));
   if (added.length > 0) {
     return [
-      "DB のマイグレーションが始まっていたので、元の版には戻していません。",
+      "DB のマイグレーションが始まっていたので、元のバージョンには戻していません。",
       ...added.map(
         (name) =>
           `マイグレーションの前の DB: ${toOneLine(join(run.backupsFolder, name))}${progress.answerTimedOut ? "（書いている途中で止めたので、完全とは限りません）" : ""}`,
@@ -818,10 +819,10 @@ async function migrationEvidence(
   }
   if (run.databaseExisted || !(await addsMigrations(run))) return undefined;
   return [
-    "更新の前には DB がなく、新しい版は、マイグレーションを足しています。",
-    "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元の版には戻していません。",
+    "更新の前には DB がなく、新しいバージョンはマイグレーションを追加しています。",
+    "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元のバージョンには戻していません。",
     `DB: ${toOneLine(run.definition.database)}`,
-    "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
+    "戻す DB の退避は、ありません。元のバージョンに戻すなら、DB（と -wal、-shm）を消すと、元のバージョンが作り直します。",
   ];
 }
 
@@ -848,13 +849,13 @@ async function stillStarting(
   if (added === undefined || added.length !== 1) return undefined;
   return [
     "新しいサーバーは、まだ起動の途中です。マイグレーションを当てている途中と見られます。",
-    "止めず、元にも戻していません。更新の版は、まだ確かめられていません。",
+    "停止も、元に戻すこともしていません。更新後のバージョンは、まだ確認できていません。",
     ...added.map(
       (name) =>
         `DB の退避: ${toOneLine(join(run.backupsFolder, name))}（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
     ),
-    "起動が終わったかは、次で確かめてください。",
-    "  afkctl version（サーバーの版が、更新先になれば、終わりです）",
+    "起動が終わったかは、次で確認してください。",
+    "  afkctl version（サーバーのバージョンが更新先になれば完了です）",
     "  afkctl service status",
     "  afkctl service logs",
   ];
@@ -877,8 +878,8 @@ function stayStoppedFailure(
       stopped
         ? "サービスは、止めたままです。"
         : "サービスを止められませんでした。afkctl service stop で、止めてください。",
-      `元の版に戻すときは、${join(run.root, "docs/reference/data.md")} の「戻す」と、${join(run.root, "docs/reference/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
-      "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+      `元のバージョンに戻すときは、${join(run.root, "docs/reference/data.md")} の「戻す」と、${join(run.root, "docs/reference/upgrading.md")} の「古いバージョンに戻すとき」に従ってください。`,
+      "原因を直して、新しいバージョンのまま起動するときは、afkctl service start を実行してください。",
     ].join("\n"),
   );
 }
@@ -944,7 +945,7 @@ async function settle(
       failure: failure(
         message,
         [
-          `元の版に戻す操作も、失敗しました: ${reasonOf(rollbackError)}`,
+          `元のバージョンに戻す操作も失敗しました: ${reasonOf(rollbackError)}`,
           ...keyHintOf(error, rollbackError),
           stopped
             ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
@@ -959,9 +960,9 @@ async function settle(
     failure: failure(
       message,
       [
-        `元の版 ${versionText(head.tag, head.commit)} に戻しました。`,
+        `元のバージョン ${versionText(head.tag, head.commit)} に戻しました。`,
         run.wasLoaded
-          ? "サービスは、元の版で動いています。"
+          ? "サービスは元のバージョンで動いています。"
           : "サービスは、止めたままです。更新の前から、読み込まれていませんでした。",
         ...keyHintOf(error),
       ].join("\n"),
@@ -1017,7 +1018,7 @@ async function runUpdate(
       "DB の退避のフォルダを読めませんでした。",
       [
         `フォルダ: ${toOneLine(backupsFolder)}`,
-        "権限を確かめてください。チェックアウトとサービスは、変えていません。",
+        "権限を確認してください。チェックアウトとサービスは変えていません。",
       ].join("\n"),
     );
   }
@@ -1111,9 +1112,11 @@ async function runUpdate(
     if (!full.wasLoaded) {
       say.mark(
         "attention",
-        "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+        "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起動していません。afkctl service start で起動すると、新しいバージョンで動きます。",
       );
-      say.detail("起こしていないので、サーバーの版の確認は、していません。");
+      say.detail(
+        "起動していないので、サーバーのバージョンは確認していません。",
+      );
       return;
     }
     const after = (await readBackups(host, backupsFolder)) ?? [];
@@ -1326,7 +1329,7 @@ async function findRelease(
     );
   }
   // 終えたら、何も残さない。結果(題か、版の表)が、その行に代わる。
-  const step = say.step("最新のリリースを確かめています", {
+  const step = say.step("最新のリリースを確認しています", {
     plain: "origin から、最新のリリースを取得します…",
   });
   const skipped: Skipped[] = [];

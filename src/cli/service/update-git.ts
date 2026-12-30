@@ -168,9 +168,9 @@ export async function fetchRelease(
   }
   // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
   throw failure(
-    "origin から最新の版を取得できませんでした。",
+    "origin から最新のバージョンを取得できませんでした。",
     [
-      "ネットワークと、gh のログインを確かめてください。",
+      "ネットワークと gh のログインを確認してください。",
       "  gh auth status",
       "理由は、次のコマンドを手で実行すると、見えます。",
       `  git -C ${shellWord(root)} ${args.map(shellWord).join(" ")}`,
@@ -189,7 +189,7 @@ export async function readOriginUrl(git: Git): Promise<string> {
   if (result?.code !== 0 || result.stdout.trim() === "") {
     throw failure(
       "origin の URL を読めませんでした。",
-      "チェックアウトに origin があるかを、確かめてください。",
+      "チェックアウトに origin があるかを確認してください。",
     );
   }
   return result.stdout.trim();
@@ -304,7 +304,7 @@ export async function advanceTo(
     MOVE,
   );
   if (result?.code !== 0) {
-    throw failure("チェックアウトを新しい版に進められませんでした。");
+    throw failure("チェックアウトを新しいバージョンに進められませんでした。");
   }
 }
 
@@ -324,12 +324,14 @@ export async function rewindTo(git: Git, head: Head): Promise<void> {
     MOVE,
   );
   if (result?.code !== 0) {
-    throw failure("チェックアウトを元の版に戻せませんでした。");
+    throw failure("チェックアウトを元のバージョンに戻せませんでした。");
   }
   // 途中で止まった操作は、ファイルだけを書き換えて、HEAD を動かさないことがある。戻した後の状態を確かめる。
   const commit = commitOf(await git(["rev-parse", "HEAD"]));
   if (commit !== head.commit || !(await isClean(git))) {
-    throw failure("チェックアウトを元の版に戻した後の状態が、元と違います。");
+    throw failure(
+      "チェックアウトを元のバージョンに戻した後の状態が、元と違います。",
+    );
   }
 }
 
