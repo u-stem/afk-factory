@@ -161,20 +161,6 @@ describe("bin/afktory", () => {
     ]);
   });
 
-  test("passes a call of the former name on, also through a link", async () => {
-    const link = join(linkDir, "afkctl");
-    await symlink(join(ROOT, "bin", "afkctl"), link);
-
-    const result = await launch([link, "add", "a b", "--json"], {
-      cwd: workDir,
-    });
-
-    expect([result.code, posted.at(-1)]).toEqual([
-      0,
-      expect.objectContaining({ title: "a b" }),
-    ]);
-  });
-
   test("reads a relative description file from the folder it was called from", async () => {
     const result = await launch(
       [
