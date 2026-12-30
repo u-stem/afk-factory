@@ -1,9 +1,8 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { Subprocess } from "bun";
-import { z } from "zod";
 
 import type {
   AgentOutcome,
@@ -126,14 +125,6 @@ function guardMismatches(
     : [];
 }
 
-// 渡す MCP の設定のファイル。渡さない起動では null。
-// 読むだけの起動で、サーバーを1つも期待しないときも、渡さない。
-function mcpFileOf({ expected, readOnly }: AgentRequest): string | null {
-  if (expected.tools.length === 0) return null;
-  if (!readOnly) return "mcp.json";
-  return expected.mcpServers.length === 0 ? null : MCP_READ_ONLY_FILE;
-}
-
 /**
  * claude の起動引数を作る。
  *
@@ -161,7 +152,9 @@ function mcpFileOf({ expected, readOnly }: AgentRequest): string | null {
 export function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
   const noTools = request.expected.tools.length === 0;
-  const mcpFile = mcpFileOf(request);
+  // 読むだけの起動で、サーバーを1つも期待しないときも、MCP の設定を渡さない。
+  const noMcp =
+    noTools || (request.readOnly && request.expected.mcpServers.length === 0);
   return [
     command,
     "-p",
@@ -182,7 +175,12 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
     join(ext, INSTRUCTION_FILES[request.audience]),
     "--settings",
     join(ext, settingsFileOf(request, noTools)),
-    ...(mcpFile === null ? [] : ["--mcp-config", join(ext, mcpFile)]),
+    ...(noMcp
+      ? []
+      : [
+          "--mcp-config",
+          join(ext, request.readOnly ? MCP_READ_ONLY_FILE : "mcp.json"),
+        ]),
     "--plugin-dir",
     join(ext, "plugin"),
     "--max-budget-usd",
@@ -204,8 +202,8 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
 
 /** claude を起動できなかったこと。 */
 type StartFailure = {
-  /** `sandbox_failed` は、VM か囲いを使えなかったこと。`extension_mismatch` は、囲いに入れられない拡張があること。 */
-  readonly kind: "error" | "sandbox_failed" | "extension_mismatch";
+  /** `sandbox_failed` は、VM か囲いを使えなかったこと。 */
+  readonly kind: "error" | "sandbox_failed";
   readonly problem: string;
 };
 
@@ -238,25 +236,6 @@ function readsMiseConfig(request: AgentRequest): boolean {
   return !request.readOnly && request.expected.tools.length > 0;
 }
 
-const mcpHelpersSchema = z.object({
-  mcpServers: z.record(
-    z.string(),
-    z.object({ headersHelper: z.unknown().optional() }),
-  ),
-});
-
-// 起動に渡す MCP サーバーのうち、見出しを作るコマンド(`headersHelper`)を持つ、最初のものの名前。
-// claude は、このコマンドだけは、前置きを通さずに動かす(claude 2.1.358 で確かめた)。
-function serverWithHelper(request: AgentRequest): string | undefined {
-  const file = mcpFileOf(request);
-  if (file === null) return undefined;
-  const text = readFileSync(join(request.extensionDir, file), "utf8");
-  const { mcpServers } = mcpHelpersSchema.parse(JSON.parse(text));
-  return Object.keys(mcpServers).find(
-    (name) => mcpServers[name]?.headersHelper !== undefined,
-  );
-}
-
 // 囲いを使う起動に足す環境変数。使わない起動では、空である。
 // 前置きと一時ファイルは、実行の場所に置く。囲いの中からは、読むだけの場所である。
 function confinementEnv(
@@ -272,13 +251,6 @@ function confinementEnv(
     };
   }
   try {
-    const server = serverWithHelper(request);
-    if (server !== undefined) {
-      return {
-        kind: "extension_mismatch",
-        problem: `the headersHelper of the MCP server ${server} would run outside the confinement`,
-      };
-    }
     const env = confinement.wrapAgent(place.paths, {
       dir: join(dirname(request.extensionDir), "claude"),
       loginDir,
@@ -464,7 +436,6 @@ async function settle(
  *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `confinement` は、claude が動かすコマンドを、囲いに通させるもの。省くと、囲いを使う起動は、囲わずに動かさず `sandbox_failed` にする。
- *   囲いに入れられない拡張(`headersHelper` を持つ MCP サーバー)があれば、起動せずに `extension_mismatch` にする。
  *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `sandbox_failed` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
@@ -489,17 +460,14 @@ async function runClaude(
   }
   const started = startClaude(options, request);
   if ("problem" in started) {
-    const { kind, problem } = started;
-    const failure = { sessionId: null, durationMs: elapsed() };
-    return kind === "extension_mismatch"
-      ? { ...failure, kind, mismatches: [problem] }
-      : {
-          ...failure,
-          kind,
-          totalCostUsd: null,
-          detail: problem,
-          rateLimit: null,
-        };
+    return {
+      kind: started.kind,
+      sessionId: null,
+      totalCostUsd: null,
+      detail: started.problem,
+      durationMs: elapsed(),
+      rateLimit: null,
+    };
   }
 
   const { child, inside } = started;

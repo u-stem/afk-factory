@@ -1885,18 +1885,6 @@ describe("createClaudeRunner with its commands in the confinement", () => {
   const confined = () =>
     request({ place: CONFINED, extensionDir: join(folder, "ext") });
 
-  function writeMcpConfig(server: unknown): void {
-    mkdirSync(join(folder, "ext"), { recursive: true });
-    writeFileSync(
-      join(folder, "ext/mcp.json"),
-      JSON.stringify({ mcpServers: { docs: server } }),
-    );
-  }
-
-  beforeEach(() => {
-    writeMcpConfig({ type: "http", url: "http://127.0.0.1/mcp" });
-  });
-
   function confinedRunner(
     confinement: ConfinedAgent | undefined = {
       wrapAgent: (...given) => ({ GIVEN: JSON.stringify(given) }),
@@ -1943,35 +1931,6 @@ describe("createClaudeRunner with its commands in the confinement", () => {
     await confinedRunner().run(request());
 
     expect(writtenEnv()).not.toHaveProperty("GIVEN");
-  });
-
-  // claude は、これを、前置きを通さずに動かす。
-  test("starts nothing when an MCP server has a command that claude does not wrap", async () => {
-    writeMcpConfig({ type: "http", url: "http://a.test", headersHelper: "x" });
-
-    const outcome = await confinedRunner().run(confined());
-
-    expect([outcome, existsSync(join(folder, "args"))]).toMatchObject([
-      {
-        kind: "extension_mismatch",
-        mismatches: [
-          "the headersHelper of the MCP server docs would run outside the confinement",
-        ],
-      },
-      false,
-    ]);
-  });
-
-  test("starts a launch that does not get that MCP server", async () => {
-    writeMcpConfig({ type: "http", url: "http://a.test", headersHelper: "x" });
-
-    await confinedRunner().run({
-      ...confined(),
-      readOnly: true,
-      expected: { ...EXPECTED, mcpServers: [] },
-    });
-
-    expect(existsSync(join(folder, "args"))).toBe(true);
   });
 
   // 囲いのせいではないので、囲いを直す案内につながる失敗にはしない。
