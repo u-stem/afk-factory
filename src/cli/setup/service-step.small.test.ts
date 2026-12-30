@@ -520,7 +520,7 @@ describe("checkService and the commands that it suggests", () => {
   });
 
   test("writes a path with a space in quotes", async () => {
-    const root = "/Users/my name/afk-factory";
+    const root = "/Users/my name/afktory";
     const fake = fakeHost({
       launchd: { loaded: true, running: false },
       texts: { [UNIT]: installedPlist({}, root) },

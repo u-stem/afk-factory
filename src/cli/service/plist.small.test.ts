@@ -12,7 +12,7 @@ import {
 const SPEC = {
   label: SERVICE_LABEL,
   programArguments: ["/Users/example/.mise/bin/bun", "src/server/main.ts"],
-  workingDirectory: "/Users/example/afk-factory",
+  workingDirectory: "/Users/example/afktory",
   environment: { NODE_ENV: "production", PATH: "/usr/bin:/bin" },
   logPath: "/Users/example/Library/Logs/afktory/server.log",
 } as const;
@@ -31,7 +31,7 @@ describe("renderPlist", () => {
     <string>src/server/main.ts</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/example/afk-factory</string>
+  <string>/Users/example/afktory</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>NODE_ENV</key>
