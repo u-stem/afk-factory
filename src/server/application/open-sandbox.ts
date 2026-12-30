@@ -88,8 +88,12 @@ export function createOpenSandbox(deps: {
   readonly clock: Clock;
   /** リポジトリの複製の絶対パス。 */
   readonly clonePath: (repository: string) => string;
-  /** 1台に割り当てる大きさ。同時に動かす数の設定で変わるので、作るときに読む。 */
-  readonly size: () => Pick<SandboxSpec, "cpus" | "memoryMib">;
+  /** 同時に動かす VM の数の設定。Mac の半分を、この数で分ける。人が変えられるので、作るときに読む。 */
+  readonly sharedBy: () => number;
+  /** Mac の半分を `sharedBy` 台で分けた、1台の大きさ。 */
+  readonly sizeOf: (
+    sharedBy: number,
+  ) => Pick<SandboxSpec, "cpus" | "memoryMib">;
   /** VM から届いてよい、このサーバーのポート。待ち受けを始めた後に決まるので、開くときに読む。 */
   readonly hostPort: () => number;
 }): OpenSandbox {
@@ -104,7 +108,9 @@ export function createOpenSandbox(deps: {
     const author = await deps.git.readIdentity();
     const removed = await sandbox.remove(name);
     if (!removed.ok) return detailOf(removed);
-    deps.records.add(ownerId, deps.clock.now());
+    // ひな形を作る間に設定が変わっても、控えと VM の大きさが食い違わないよう、1度だけ読む。
+    const sharedBy = deps.sharedBy();
+    deps.records.add(ownerId, { at: deps.clock.now(), sharedBy });
     const prepared = await deps.templates.prepare();
     if (!prepared.ok) return detailOf(prepared);
     if (signal.aborted) return "stopped before the sandbox was made";
@@ -115,7 +121,7 @@ export function createOpenSandbox(deps: {
         { path: folder, readOnly: false },
         { path: deps.clonePath(run.repository), readOnly: false },
       ],
-      ...deps.size(),
+      ...deps.sizeOf(sharedBy),
       template: prepared.template,
       hostPort: deps.hostPort(),
     });
