@@ -10,6 +10,7 @@ import {
   REVIEW_COPIES_LINE,
   REVIEW_OUTSIDE_FAILURES_LINE,
   REVIEW_SCOPE_LINE,
+  REVIEW_WAIT_REASONS_LINE,
   reviewPrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import type { Survivors } from "@/server/domain/mutation-test";
@@ -197,6 +198,14 @@ describe("preReviewPrompt", () => {
       ),
     ).toEqual([true, true]);
   });
+
+  test("shares the viewpoint about every reason for not proceeding with the review of a pull request", () => {
+    expect(
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
+        text.includes(`\n\n${REVIEW_WAIT_REASONS_LINE}\n\n`),
+      ),
+    ).toEqual([true, true]);
+  });
 });
 
 function reviewInput() {
@@ -313,6 +322,7 @@ describe("preReviewPrompt for several readers", () => {
         "課題を解いていない変更も探してください",
         REVIEW_COPIES_LINE,
         REVIEW_OUTSIDE_FAILURES_LINE,
+        REVIEW_WAIT_REASONS_LINE,
         "そのタスクを満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
         "\n\n- 好みは避け、直す理由を言えるものだけを挙げてください。\n\n",
@@ -321,6 +331,7 @@ describe("preReviewPrompt for several readers", () => {
     ).toEqual([
       true,
       true,
+      false,
       false,
       false,
       false,
