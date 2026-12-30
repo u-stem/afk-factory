@@ -5,6 +5,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunSandboxRecords } from "@/server/application/ports/run-sandbox-records";
 import type { RunControl } from "@/server/application/run-control";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { workTreeOwnerId } from "@/server/domain/run";
@@ -74,6 +75,8 @@ type PlacementSources = {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   /** 実行を閉じ込める VM を使うかの答え方(`createDockerUse`)。 */
   readonly usesDocker: DockerUse;
+  /** もう作ってある VM の大きさの読み口。 */
+  readonly sandboxes: Pick<RunSandboxRecords, "sharedByOf">;
 };
 
 /** 実行を今始めるとしたら何を待つかを、決めるのに要るもの。 */
@@ -97,7 +100,10 @@ export function describeRun(
   run: Run,
 ): Omit<OccupyingRun, "runId"> {
   const owner = workTreeOwnerId(run);
-  const usesDocker = deps.usesDocker(run.repository, owner);
+  const docker = {
+    usesDocker: deps.usesDocker(run.repository, owner),
+    sandboxSharedBy: deps.sandboxes.sharedByOf(owner),
+  };
   const item = deps.workItems.findById(run.workItemId);
   if (item === undefined) {
     return {
@@ -105,7 +111,7 @@ export function describeRun(
       repository: null,
       workTreeOwnerId: owner,
       pullRequest: null,
-      usesDocker,
+      ...docker,
     };
   }
   const repository = {
@@ -122,7 +128,7 @@ export function describeRun(
         ? null
         : { repository, number: run.prNumber }
       : pullRequestOf(deps, run.workItemId),
-    usesDocker,
+    ...docker,
   };
 }
 
@@ -173,6 +179,7 @@ export function listOccupyingRuns(
           workTreeOwnerId: runId,
           pullRequest: null,
           usesDocker: true,
+          sandboxSharedBy: deps.sandboxes.sharedByOf(runId),
         }
       : { runId, ...describeRun(deps, run) },
   );

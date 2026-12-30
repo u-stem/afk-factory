@@ -273,6 +273,8 @@ type Options = {
   dockerRepositories?: readonly string[];
   /** VM を使う準備の不足。テストが `problem` を書き換えると、次の確かめが、その答えになる。確かめた回数は、結果の `dockerChecks` にある。 */
   docker?: { problem: DockerProblem | null };
+  /** 複製を最新にした後に、VM を使うと分かるリポジトリ。既定のブランチに `requires` が入った直後のとき。 */
+  dockerAfterSync?: readonly string[];
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
@@ -723,7 +725,10 @@ function setUp(options: Options = {}) {
     },
     pullRequests: { findByWorkItem: (id) => options.pullRequests?.[id] },
     usesDocker: (repository) =>
-      options.dockerRepositories?.includes(repository) === true,
+      options.dockerRepositories?.includes(repository) === true ||
+      (synced.includes(repository) &&
+        options.dockerAfterSync?.includes(repository) === true),
+    sandboxes: { sharedByOf: () => null },
     docker: {
       refresh: async () => {
         dockerChecks.push(options.docker?.problem ?? null);
@@ -8035,6 +8040,77 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    // 既定のブランチに `requires` が入った後の、最初の着手である。前に読んだ設定では、VM を使わないことになっている。
+    test.each([
+      ["a task", { ...API_TODO }],
+      ["an investigation", { ...API_TODO, kind: "investigation" as const }],
+    ])(
+      "waits when the config that is read last asks for Docker: %s",
+      async (_name, todo) => {
+        const world = setUp({
+          settings: TWO,
+          running: WEB_WRITER,
+          candidates: [todo],
+          dockerRepositories: ["acme/web"],
+          dockerAfterSync: ["acme/api"],
+          githubIds: IDS,
+        });
+
+        const result = await world.startNext();
+
+        expect([result, world.blocks.reasonOf("item-b")]).toEqual([
+          { idle: "busy" },
+          "docker_busy",
+        ]);
+      },
+    );
+
+    // 準備の確かめは、VM を使う作業があるときだけ流れる。初めて分かった回でも、確かめてから始める。
+    test("checks the preparation when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        candidates: [API_TODO],
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/api"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("docker_not_ready");
+    });
+
+    test("checks the preparation of a revision that starts to use Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        docker: { problem: "docker_not_ready" },
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_not_ready", 0],
+      );
+    });
+
+    test("makes a revision wait when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: API_WRITER,
+        dockerRepositories: ["acme/api"],
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_busy", 0],
+      );
     });
 
     test("makes a revision wait", async () => {

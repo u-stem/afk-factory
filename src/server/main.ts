@@ -1468,13 +1468,14 @@ const openSandbox =
     folders: runFolders,
     clock: systemClock,
     clonePath: (fullName) => cloneDir(dirs.repos, fullName),
-    size: () =>
+    sharedBy: () => settingsRepository.get().parallelDockerRuns,
+    sizeOf: (sharedBy) =>
       sandboxSizeOf(
         {
           cpus: availableParallelism(),
           memoryMib: Math.floor(totalmem() / 1024 ** 2),
         },
-        settingsRepository.get().parallelDockerRuns,
+        sharedBy,
       ),
     hostPort: () => server.port ?? PRODUCTION_PORT,
   });
@@ -1780,6 +1781,7 @@ const startNextWorkItem = createStartNextWorkItem({
   pullRequests: pullRequestIntakeStore,
   usesDocker,
   docker: dockerCheck,
+  sandboxes: sandboxRecords,
   status: factoryStatus,
   git,
   ghLogin,
@@ -2220,6 +2222,7 @@ const pullRequestWaits = createPullRequestWaits({
         pullRequests: pullRequestIntakeStore,
         usesDocker,
         dockerProblem: () => dockerCheck.problem(),
+        sandboxes: sandboxRecords,
       },
       origin,
       settingsRepository.get(),

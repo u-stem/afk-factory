@@ -2267,7 +2267,7 @@ describe("an item whose continuation the factory holds", () => {
     },
   );
 
-  test.each(["repository_busy", "pull_request_busy"] as const)(
+  test.each(["repository_busy", "pull_request_busy", "docker_busy"] as const)(
     "is told before the overlap with another run (%s)",
     (startBlocker) => {
       const facts = { continuationWait: "held", startBlocker } as const;
