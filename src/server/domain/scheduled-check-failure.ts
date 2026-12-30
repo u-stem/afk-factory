@@ -201,13 +201,28 @@ function comparableLines(output: string): readonly string[] {
       .replaceAll(/\s+/g, " ")
       .trim(),
   );
-  return [...new Set(lines)].filter((line) => line !== "");
+  return lines.filter((line) => line !== "");
+}
+
+// 2つの出力に共通する行。同じ行は、出た回数の少ないほうの数だけ残す。
+function commonLines(
+  first: readonly string[],
+  second: readonly string[],
+): readonly string[] {
+  const left = new Map<string, number>();
+  for (const line of first) left.set(line, (left.get(line) ?? 0) + 1);
+  return second.filter((line) => {
+    const count = left.get(line) ?? 0;
+    left.set(line, count - 1);
+    return count > 0;
+  });
 }
 
 /**
  * 続けて2回失敗したことから、同じ問題かを比べる文を作る。
  *
  * 2回とも出た行だけを使う。毎回変わる行(一時のファイルの名前、番号など)で、同じ問題を違うものと見ないため。
+ * 同じ行は、出た回数の少ないほうの数だけ使う。場所も件数も書かないコマンドでは、行の数だけが、問題が増えたことを示すため。
  * 2回とも出た行がなければ、2回目の全体を使う。
  * 行の順は比べない。並行して流れるコマンドは、流すたびに順が変わるため。
  *
@@ -219,9 +234,8 @@ export function comparableProblem(
   first: { readonly exitCode: number; readonly output: string },
   second: { readonly exitCode: number; readonly output: string },
 ): string {
-  const before = new Set(comparableLines(first.output));
   const lines = comparableLines(second.output);
-  const common = lines.filter((line) => before.has(line));
+  const common = commonLines(comparableLines(first.output), lines);
   const codes = new Set([first.exitCode, second.exitCode]);
   return [
     [...codes].toSorted((a, b) => a - b).join(","),
