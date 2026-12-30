@@ -1123,24 +1123,38 @@ export function createGitWorkspace(options: {
     );
   }
 
+  // 索引の項目のうち、中に本物のリポジトリがあるもの(サブモジュール)のパス。
+  // 取り出していないサブモジュールは、入れない。中をのぞかれるものがなく、フォルダを消した変更も見せたいため。
+  async function checkedOutSubmodules(
+    path: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<readonly string[]> {
+    const entries = await must("ls-files", ["--stage", "-z"], {
+      cwd: path,
+      env,
+    });
+    // 項目は `<mode> <blob> <段>\t<path>` の形。
+    return splitNul(entries)
+      .filter((entry) => entry.startsWith("160000 "))
+      .map((entry) => entry.slice(entry.indexOf("\t") + 1))
+      .filter((submodule) => existsSync(join(path, submodule, ".git")));
+  }
+
   // 作業のフォルダの変更を、すべて索引に足す。
-  // 中に本物のリポジトリがある項目(サブモジュール)は、先に外し、後で足し直す。
-  // `add --all` は、項目のあるリポジトリの中をのぞき、その設定のフィルタを動かすため。`update-index` は、のぞかずに、コミットだけを足す。
-  // 取り出していないサブモジュールは、外さない。空のフォルダは足し直せず、差分に、消したことになって出るため。
+  // サブモジュールは、`add --all` の間だけ、見ない印(skip-worktree)を付ける。
+  // `add --all` は、サブモジュールの中をのぞき、そこの設定のフィルタを動かすため。`update-index` は、のぞかずに、コミットだけを足す。
   async function addAll(
     path: string,
     env: Readonly<Record<string, string>>,
   ): Promise<void> {
     const call = { cwd: path, env };
-    const entries = await must("ls-files", ["--stage", "-z"], call);
-    // 項目は `<mode> <blob> <段>\t<path>` の形。
-    const submodules = splitNul(entries)
-      .filter((entry) => entry.startsWith("160000 "))
-      .map((entry) => entry.slice(entry.indexOf("\t") + 1))
-      .filter((submodule) => existsSync(join(path, submodule, ".git")));
-    await must("update-index", ["--force-remove", "--", ...submodules], call);
+    const before = await checkedOutSubmodules(path, env);
+    await must("update-index", ["--skip-worktree", "--", ...before], call);
     await must("add", ["--all"], call);
-    await must("update-index", ["--add", "--", ...submodules], call);
+    // フォルダがリンクなどに替わった項目は、`add` が索引から外しているので、読み直す。
+    const after = await checkedOutSubmodules(path, env);
+    await must("update-index", ["--no-skip-worktree", "--", ...after], call);
+    await must("update-index", ["--", ...after], call);
   }
 
   async function writePatch(

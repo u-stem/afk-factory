@@ -100,6 +100,7 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
  *   - `xcrun_db` も断る。`/usr/bin/git` などが、囲いの外で動かす道具の場所を、そこから読むため
  *   - `~/.cache` も断る。シェルが起動のときに読むファイル(テーマのキャッシュなど)を、置く道具があるため
  * - 読み取り: 認証と個人の記録、ホームの見えるフォルダ、ファクトリーの置き場と DB
+ *   - `/dev` は、読み取りを許し直す。履歴などのファイルを、`/dev/null` へのリンクにする人がいるため
  *   - DB は、名前の先頭で断る。隣に、`-wal` などのファイルができるため
  *   - DB の決まりは、読み取りを許す決まりの後に書く。許すフォルダ(`~/Library` など)の中にも、置けるため
  *   - 置き場の途中のフォルダは、名前の一覧だけを読ませる。たどれないと、設定のファイルを黙って読み落とす道具があるため(knip)
@@ -142,7 +143,7 @@ export function confinementProfile(scope: ConfinementScope): string {
 (deny file-read* (regex #"^${inPattern(home)}/[^.]"))
 (allow file-read* ${each("subpath", tools)})
 (deny file-read* ${each("subpath", scope.privatePaths)} ${each("subpath", scope.dataFolders)})
-(allow file-read* ${each("subpath", readable)})
+(allow file-read* (subpath "/dev") ${each("subpath", readable)})
 (allow file-read-data file-read-metadata ${each("literal", above)})
 (deny file-read* file-write* ${each("prefix", databaseFiles)} ${each("subpath", backups)})
 (deny network-outbound ${each("remote ip", ports)})

@@ -251,6 +251,13 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     expect(works("/bin/cat ~/.tools/bin")).toBe(false);
   });
 
+  // 履歴を残さないために、こうする人がいる。
+  test("can read /dev/null when a private file is a link to it", () => {
+    symlinkSync("/dev/null", at("home/.bash_history"));
+
+    expect(works("/bin/cat < /dev/null")).toBe(true);
+  });
+
   test("cannot touch a database that was moved to a temporary folder", () => {
     const tried = ["/bin/cat", "/bin/rm"].map(
       (tool) =>
