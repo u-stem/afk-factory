@@ -200,7 +200,10 @@ export function ScheduledCheckDialog({
           text={form.shown?.run ?? ""}
           labelledBy={`${id}-command`}
         />
-        <UnclearCommandNote command={form.shown?.run ?? ""} />
+        <UnclearCommandNote
+          command={form.shown?.run ?? ""}
+          setting={row.setting}
+        />
         <p className="mt-2 text-note text-pretty text-muted-foreground">
           <Phrases text="このコマンドをこの Mac で定期的に実行します。内容を確認してください。" />
         </p>

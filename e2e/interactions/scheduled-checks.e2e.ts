@@ -469,7 +469,8 @@ test("characters that cannot be seen are shown wherever a command is approved", 
   await openCheck(page, factory.url, "依存の脆弱性");
   await action(page, "設定").click();
   const dialog = page.getByRole("dialog", { name: "点検の設定" });
-  await expect(dialog.getByText(note)).toBeVisible();
+  // 有効な点検は、閉じるだけでは実行され続けるので、無効にするよう勧める。
+  await expect(dialog.getByText(note)).toContainText("点検を無効にして");
   await expect(
     dialog.getByRole("region", { name: "実行するコマンド" }),
   ).toHaveText("bun見えない文字 U+200B audit");

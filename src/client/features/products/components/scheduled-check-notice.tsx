@@ -137,7 +137,9 @@ export function ScheduledCheckNotice({
           />
         </div>
       )}
-      {change !== undefined && <UnclearCommandNote command={change.after} />}
+      {change !== undefined && (
+        <UnclearCommandNote command={change.after} setting={null} />
+      )}
       {!onPhone && actions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <NoticeActions actions={actions} control={control} />
