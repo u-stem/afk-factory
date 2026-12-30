@@ -381,8 +381,10 @@ beforeEach(async () => {
     listProducts: createListProducts({ repository: productRepository }),
     getMetrics,
     getMetricsSeries: createGetMetricsSeries({
-      getSeriesMetrics: (since, until) =>
-        getSeriesMetrics(jstPeriod(since, until)),
+      getSeriesMetrics: (ranges) =>
+        getSeriesMetrics(
+          ranges.map(({ since, until }) => jstPeriod(since, until)),
+        ),
       clock: systemClock,
     }),
     readGithubNow: () => ({

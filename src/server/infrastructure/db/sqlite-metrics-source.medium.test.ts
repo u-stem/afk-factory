@@ -6,6 +6,7 @@ import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   computeMetrics,
+  computeSeriesMetrics,
   type MetricsPeriod,
   MODEL_CALL_GROUPS_READ,
 } from "@/server/domain/metrics";
@@ -2791,13 +2792,16 @@ describe("the model calls", () => {
       );
   }
 
+  test("goes through the records of the calls once for all the sums", () => {
+    expect(
+      plansOf('with "call_pairs"').filter((line) =>
+        line.includes("run_api_calls"),
+      ),
+    ).toHaveLength(1);
+  });
+
   test.each([
-    ["the sums by model", 'group by "run_api_calls"."model" order by'],
-    [
-      "the sums by model and effort",
-      'group by "run_api_calls"."model", "run_api_calls"."effort"',
-    ],
-    ["the totals", "count(distinct"],
+    ["the sums", 'group by "run_api_calls"."model", "run_api_calls"."effort"'],
     ["the count of the launches", "count(case when exists"],
   ])(
     "finds the calls of a launch by the index of the launch key in %s",
@@ -3069,7 +3073,30 @@ describe("the model calls", () => {
   });
 });
 
-describe("the series scope", () => {
+const REVIEW_REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "ok",
+  findings: [],
+  unverified: [],
+  checked: [],
+  ciFailed: false,
+  aspects: null,
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  ranPrCode: null,
+  previous: null,
+  unstructured: false,
+  truncated: false,
+};
+
+// 1つの期間を、区切りの並びとして読む。
+function readAsSeries(period: MetricsPeriod = PERIOD) {
+  return createSqliteMetricsSource(db).readSeries([period]);
+}
+
+describe("the reading of the periods in a row", () => {
   beforeEach(() => {
     addItem("item-a");
     addRun("run-1", "item-a", INSIDE, {
@@ -3101,104 +3128,203 @@ describe("the series scope", () => {
   });
 
   test("reads nothing from the pre-PR reviews", () => {
-    const { texts } = sqlTexts(() =>
-      createSqliteMetricsSource(db).read(PERIOD, "series"),
-    );
+    const { texts } = sqlTexts(() => readAsSeries());
 
     expect(texts.filter((text) => text.includes("pre_pr_reviews"))).toEqual([]);
   });
 
-  test("gives no pre-PR reviews", () => {
-    expect(
-      createSqliteMetricsSource(db).read(PERIOD, "series").prePrReviews,
-    ).toEqual({
-      records: [],
-      atPullRequests: [],
-      pairs: [],
-    });
+  test("gives nothing that only the numbers of a whole period use", () => {
+    const shared = readAsSeries().flatMap((input) => Object.keys(input));
+
+    expect(Object.keys(read()).filter((key) => !shared.includes(key))).toEqual([
+      "prePrReviews",
+      "modelCalls",
+      "sendBacks",
+      "auditAspects",
+      "droppedAspects",
+      "internalErrorCounts",
+    ]);
   });
 
   test("leaves the change summary of a pull request unread", () => {
     expect(
-      createSqliteMetricsSource(db)
-        .read(PERIOD, "series")
-        .pullRequests.map((pr) => pr.changeSummary),
+      readAsSeries().flatMap(({ pullRequests }) =>
+        pullRequests.map((pr) => pr.changeSummary),
+      ),
     ).toEqual([null]);
   });
 
-  test("reads the change summary of a pull request in the full scope", () => {
-    expect(
-      createSqliteMetricsSource(db)
-        .read(PERIOD, "full")
-        .pullRequests.map((pr) => pr.changeSummary),
-    ).toEqual([summary(70)]);
+  test("reads the change summary of a pull request for a whole period", () => {
+    expect(read().pullRequests.map((pr) => pr.changeSummary)).toEqual([
+      summary(70),
+    ]);
   });
 
-  test("reads the pre-PR reviews in the full scope", () => {
-    expect(
-      createSqliteMetricsSource(db).read(PERIOD, "full").prePrReviews.records,
-    ).toHaveLength(1);
-  });
-
-  test("reads everything when the scope is left out", () => {
+  test("reads the pre-PR reviews for a whole period", () => {
     expect(read().prePrReviews.records).toHaveLength(1);
   });
 
   test("reads nothing from the model calls", () => {
-    const { texts } = sqlTexts(() =>
-      createSqliteMetricsSource(db).read(PERIOD, "series"),
-    );
+    const { texts } = sqlTexts(() => readAsSeries());
 
     expect(texts.filter((text) => text.includes("run_api_calls"))).toEqual([]);
-  });
-
-  test("gives no model calls", () => {
-    expect(
-      createSqliteMetricsSource(db).read(PERIOD, "series").modelCalls,
-    ).toEqual({
-      launches: 0,
-      launchesWithRecords: 0,
-      models: [],
-      byEffort: [],
-      totals: {
-        models: 0,
-        groups: 0,
-        requests: 0,
-        failures: 0,
-        costUsdMicros: null,
-      },
-    });
   });
 
   test("leaves the change summary of a review unread", () => {
     addItem("item-review", "review");
     addRun("run-review", "item-review", INSIDE, {
       result: "succeeded",
-      reviewReport: {
-        outcome: "reviewed",
-        stopReason: null,
-        summary: "ok",
-        findings: [],
-        unverified: [],
-        checked: [],
-        ciFailed: false,
-        aspects: null,
-        headSha: "a".repeat(40),
-        mode: "read_only",
-        executed: false,
-        ranPrCode: null,
-        previous: null,
-        unstructured: false,
-        truncated: false,
-      },
+      reviewReport: REVIEW_REPORT,
       changeSummary: summary(70),
     });
 
     expect(
-      createSqliteMetricsSource(db)
-        .read(PERIOD, "series")
-        .reviews.map((review) => review.changeSummary),
+      readAsSeries().flatMap(({ reviews }) =>
+        reviews.map((review) => review.changeSummary),
+      ),
     ).toEqual([null]);
+  });
+
+  test("reads nothing for no periods", () => {
+    expect(createSqliteMetricsSource(db).readSeries([])).toEqual([]);
+  });
+
+  describe("over several days", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const START = CREATED_AT.getTime();
+    const DAYS: readonly MetricsPeriod[] = [0, 1, 2, 3].map((day) => ({
+      since: new Date(START + day * DAY_MS),
+      until: new Date(START + (day + 1) * DAY_MS),
+    }));
+
+    // 1日分の、どの数字にも入る記録を足す。日の始まりちょうどの時刻に置く。
+    function addDay(day: number) {
+      const at = new Date(START + day * DAY_MS);
+      const id = `day-${day}`;
+      addItem(id);
+      addRun(`run-${id}`, id, at, {
+        result: "succeeded",
+        prNumber: 10 + day,
+        costUsd: 0.1 + day,
+        activeMs: 1000 * (day + 1),
+        changeSummary: summary(70),
+      });
+      addRun(`run-${id}-failed`, id, at, {
+        result: "failed",
+        costUsd: 0.2,
+        activeMs: 500,
+      });
+      for (const [to, reason, actor] of [
+        ["paused", "stopped", "factory"],
+        ["in_review", "pr_created", "factory"],
+        ["done", "pr_merged", "factory"],
+        ["todo", "retry", "human"],
+      ] as const) {
+        addChange(id, `run-${id}`, { from: "running", to, at, reason, actor });
+      }
+      addItem(`review-${day}`, "review");
+      addRun(`run-review-${day}`, `review-${day}`, at, {
+        result: "succeeded",
+        costUsd: 0.3,
+        reviewReport: { ...REVIEW_REPORT, executed: day === 0 },
+      });
+      db.insert(changeRequests)
+        .values({
+          id: `req-${day}`,
+          workItemId: id,
+          originRunId: `run-${id}`,
+          requestedAt: at,
+          runId: null,
+        })
+        .run();
+      db.insert(changeRequestEntries)
+        .values({
+          id: `entry-${day}`,
+          changeRequestId: `req-${day}`,
+          position: 0,
+          kind: "review_finding",
+          body: "Fix it.",
+        })
+        .run();
+      db.insert(reviewFindingHandoffs)
+        .values({
+          entryId: `entry-${day}`,
+          reviewRunId: `run-review-${day}`,
+          findingIndex: 0,
+          reviewedHeadSha: "a".repeat(40),
+          label: "must",
+          depth: null,
+          title: "t",
+        })
+        .run();
+      createSqliteInternalErrorStore(db).add({
+        at,
+        source: "github",
+        kind: "gh_network",
+      });
+      createSqliteServerStartStore(db).add({
+        startedAt: at,
+        pid: 1,
+        reason: "unexpected",
+      });
+    }
+
+    beforeEach(() => {
+      addDay(0);
+      addDay(1);
+      addDay(3);
+    });
+
+    test("gives each period the numbers that it has when it is read alone", () => {
+      const series = createSqliteMetricsSource(db).readSeries(DAYS);
+
+      expect(series.map(computeSeriesMetrics)).toEqual(
+        DAYS.map((day) => computeSeriesMetrics(read(day))),
+      );
+    });
+
+    test("tells the periods apart", () => {
+      const series = createSqliteMetricsSource(db).readSeries(DAYS);
+
+      expect(
+        series.map((input) => [
+          input.pullRequests.length,
+          input.startedRuns.length,
+          input.retryCount,
+          input.mergedItemRuns.length,
+          input.reviews.length,
+          input.handedOffFindings.length,
+          input.spending.length,
+          input.failures.internalErrors.count,
+          input.failures.unexpectedStops.count,
+        ]),
+      ).toEqual([
+        [1, 2, 1, 2, 1, 1, 2, 1, 1],
+        // `beforeEach` の外側が、2日後に始めて3日後に取り込まれた1件を足している。
+        [1, 2, 1, 2, 1, 1, 2, 1, 1],
+        [0, 1, 0, 0, 0, 0, 1, 0, 0],
+        [2, 2, 1, 3, 1, 1, 2, 1, 1],
+      ]);
+    });
+
+    test("leaves out what lies between the periods", () => {
+      const [first, , , last] = DAYS;
+      const apart = [first, last].filter((day) => day !== undefined);
+
+      expect(
+        createSqliteMetricsSource(db)
+          .readSeries(apart)
+          .map(({ startedRuns }) => startedRuns.length),
+      ).toEqual([2, 2]);
+    });
+
+    test("asks the database no more often for more periods", () => {
+      const source = createSqliteMetricsSource(db);
+      const one = sqlTexts(() => source.readSeries(DAYS.slice(0, 1)));
+      const all = sqlTexts(() => source.readSeries(DAYS));
+
+      expect(all.texts).toHaveLength(one.texts.length);
+    });
   });
 });
 
@@ -3263,8 +3389,7 @@ describe("the aspects of the findings that the coordinators dropped", () => {
     })),
   });
 
-  const read = (scope?: "series") =>
-    createSqliteMetricsSource(db).read(PERIOD, scope).droppedAspects;
+  const read = () => createSqliteMetricsSource(db).read(PERIOD).droppedAspects;
 
   test("are read from every coordinator that finished, also from those that dropped nothing", () => {
     addCoordination("run-1", INSIDE, dropping("ui", null));
@@ -3290,8 +3415,11 @@ describe("the aspects of the findings that the coordinators dropped", () => {
 
   test("are not read for the numbers of each part of a period", () => {
     addCoordination("run-1", INSIDE, dropping("ui"));
+    const { texts } = sqlTexts(() => readAsSeries());
 
-    expect(read("series")).toEqual([]);
+    expect(
+      texts.filter((text) => text.includes("pre_pr_review_coordinations")),
+    ).toEqual([]);
   });
 });
 
@@ -3337,13 +3465,11 @@ describe("the aspects of the findings of the audits", () => {
     });
   }
 
-  const readAudits = (scope?: "series") =>
-    createSqliteMetricsSource(db).read(PERIOD, scope).auditAspects;
+  const readAudits = () =>
+    createSqliteMetricsSource(db).read(PERIOD).auditAspects;
 
-  const read = (scope?: "series") =>
-    readAudits(scope).map(({ findings }) =>
-      findings.map(({ aspect }) => aspect),
-    );
+  const read = () =>
+    readAudits().map(({ findings }) => findings.map(({ aspect }) => aspect));
 
   test("are read from every finding, also from those that chose no proposal", () => {
     addAudit("audit-1");
@@ -3406,8 +3532,9 @@ describe("the aspects of the findings of the audits", () => {
   test("are not read for the series", () => {
     addAudit("audit-1");
     addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    const { texts } = sqlTexts(() => readAsSeries());
 
-    expect(read("series")).toEqual([]);
+    expect(texts.filter((text) => text.includes('"audits"'))).toEqual([]);
   });
 
   test("come with the stage that could have prevented the problem", () => {
@@ -3773,7 +3900,7 @@ describe("the internal errors and the unexpected stops", () => {
   test("has no record before the first one", () => {
     expect(read().failures).toEqual({
       period: PERIOD,
-      internalErrors: { recordedSince: null, counts: [] },
+      internalErrors: { recordedSince: null, count: 0 },
       unexpectedStops: { recordedSince: null, count: 0 },
     });
   });
@@ -3785,7 +3912,7 @@ describe("the internal errors and the unexpected stops", () => {
     addError(LATER, "npm_timeout");
     addError(OUTSIDE);
 
-    expect(read().failures.internalErrors.counts).toEqual([
+    expect(read().internalErrorCounts).toEqual([
       { source: "github", kind: "gh_network", count: 2 },
       { source: "github", kind: "npm_timeout", count: 1 },
     ]);

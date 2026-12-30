@@ -342,6 +342,7 @@ const METRICS: Metrics = {
     droppedAspects: [],
     spending: [],
     failures: NO_FAILURE_RECORDS,
+    internalErrorCounts: [],
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -369,6 +370,7 @@ const METRICS: Metrics = {
     droppedAspects: [],
     spending: [],
     failures: NO_FAILURE_RECORDS,
+    internalErrorCounts: [],
   }).prePrReviews,
   modelCalls: {
     launches: 5,
