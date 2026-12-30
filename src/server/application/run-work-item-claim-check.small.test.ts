@@ -153,6 +153,8 @@ type Setup = {
   readonly saveFails?: true;
   /** 設定の `setup` のコマンド。 */
   readonly setup?: readonly string[];
+  /** 設定の `services` のコマンド。 */
+  readonly services?: readonly string[];
   /** 今の実行が、作業のフォルダを借りる実行の ID。続きの実行にする。 */
   readonly continues?: string;
   /** 判定が答える主張。省くと、1つも挙げない。 */
@@ -210,6 +212,7 @@ function setUp(options: Setup = {}) {
       ...(options.limit === undefined ? {} : { claimCheck: options.limit }),
     },
     config: {
+      services: options.services,
       setup: [...(options.setup ?? [])],
       checks: [],
       prTemplate: null,
@@ -468,6 +471,14 @@ describe("checkBodyClaims", () => {
 
     expect(
       await check(context, `${SECTION}\`bun install --frozen-lockfile\``),
+    ).toMatchObject({ claims: [] });
+  });
+
+  test("backs a command by a command of the services", async () => {
+    const { context } = setUp({ services: ["docker compose up -d --wait"] });
+
+    expect(
+      await check(context, `${SECTION}\`docker compose up -d --wait\``),
     ).toMatchObject({ claims: [] });
   });
 

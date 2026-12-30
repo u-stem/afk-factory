@@ -728,7 +728,7 @@ export async function prepareRevision<Opened>(
 }
 
 // 準備の失敗が、頼まれていない解消を載せたためかもしれないか。真なら、PR のブランチの先頭に戻して、1回だけやり直す。
-// 載せると、設定と拡張を既定のブランチの先頭から読むので、それが壊れていると失敗する。衝突の印がロックファイルなどに入ると、`setup` も通らないことがある。
+// 載せると、設定と拡張を既定のブランチの先頭から読むので、それが壊れていると失敗する。衝突の印がロックファイルや compose のファイルに入ると、`setup` と `services` も通らないことがある。
 // どちらでも、頼まれていない解消のために、人の依頼の直しを失わないため。実行の上限と、止めた合図は、当たらない。
 // 落ちた CI の修正のための取り込みは、ほかの中身と並んだ依頼だけが戻る。戻った実行は、CI の修正だけを見送らせる(`entryDeclinesOf`)。
 function failsOnlyJoined(
@@ -738,7 +738,9 @@ function failsOnlyJoined(
 ): error is RunFailure {
   return (
     error instanceof RunFailure &&
-    (error.kind === "setup_failed" || error.kind === "extension_mismatch") &&
+    (error.kind === "setup_failed" ||
+      error.kind === "services_failed" ||
+      error.kind === "extension_mismatch") &&
     request !== undefined &&
     merge?.kind === "merged" &&
     !asksToResolveConflict(request.entries) &&

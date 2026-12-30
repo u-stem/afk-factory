@@ -11199,7 +11199,7 @@ describe("a run of a repository that needs Docker", () => {
     ]);
   });
 
-  test("goes on when a service does not start again, and leaves it to the checks", async () => {
+  test("goes on when a service does not start again, and tells the agent", async () => {
     const world = setUp({
       run: RESUMED,
       config: DOCKER,
@@ -11216,10 +11216,13 @@ describe("a run of a repository that needs Docker", () => {
 
     expect(world.logged).toEqual([
       [
-        "A service command of run run-1 failed when the run went on:",
+        "docker compose up failed when run run-1 went on:",
         new Error("bad compose file"),
       ],
     ]);
+    expect(world.requests[0]?.prompt).toContain(
+      `${CONTINUE_PROMPT}\n\n作業の環境を起こし直すときに、準備のコマンドが通りませんでした。`,
+    );
     expect(world.created).toHaveLength(1);
   });
 
@@ -11264,21 +11267,30 @@ describe("a run of a repository that needs Docker", () => {
     ]);
   });
 
-  // 続ける作業があるので、作り直した VM の準備のために捨てない。
-  test("waits for input when the setup fails in a sandbox that had to be made again", async () => {
+  // 前の作業が壊した設定は、エージェントにしか直せない。準備を終えた印は、付けない。
+  test("lets the agent fix what fails in a sandbox that had to be made again", async () => {
     const world = setUp({
       run: { ...RESUMED, sessionId: null },
       config: DOCKER,
       opened: MADE,
-      commandResults: { "bun install": [{ ok: false, output: "no network" }] },
+      commandResults: {
+        "docker compose up": [
+          { ok: false, output: "bad compose file" },
+          { ok: true, output: "" },
+        ],
+        "bun install": [{ ok: false, output: "bad lockfile" }],
+      },
     });
 
     await world.start();
 
-    expect([
-      world.parks.map(({ request }) => request.failureKind),
-      world.statuses,
-    ]).toEqual([["setup_failed"], []]);
+    expect(world.requests[0]?.prompt).toContain(
+      "$ docker compose up\nbad compose file\n\n$ bun install\nbad lockfile",
+    );
+    expect([world.events.includes("prepared"), world.created.length]).toEqual([
+      false,
+      1,
+    ]);
   });
 
   test("sets up a sandbox that had to be made again", async () => {
