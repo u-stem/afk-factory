@@ -17,15 +17,21 @@ export function createSqliteRunSandboxRecords(
   clock: Clock,
 ): RunSandboxRecords {
   return {
-    add(ownerId, at) {
+    add(ownerId, { at, sharedBy }) {
       db.insert(runSandboxes)
-        .values({ runId: ownerId, createdAt: at })
+        .values({ runId: ownerId, createdAt: at, sharedBy })
         .onConflictDoUpdate({
           target: runSandboxes.runId,
-          set: { createdAt: at, preparedAt: null },
+          set: { createdAt: at, sharedBy, preparedAt: null },
         })
         .run();
     },
+    sharedByOf: (ownerId) =>
+      db
+        .select({ sharedBy: runSandboxes.sharedBy })
+        .from(runSandboxes)
+        .where(eq(runSandboxes.runId, ownerId))
+        .get()?.sharedBy ?? null,
     markPrepared(ownerId) {
       db.update(runSandboxes)
         .set({ preparedAt: clock.now() })

@@ -32,6 +32,7 @@ type World = {
 
 async function open(world: World = {}) {
   const calls: string[] = [];
+  let sharing = 2;
   const controller = new AbortController();
   const specs: SandboxSpec[] = [];
   const step = async (name: string, ...rest: readonly string[]) => {
@@ -63,6 +64,8 @@ async function open(world: World = {}) {
     },
     templates: {
       prepare: async () => {
+        // ひな形を作る間に、人が台数の設定を変えたことにする。VM の大きさには効かない。
+        sharing = 4;
         const outcome = await step("template");
         if (world.aborts === true) controller.abort();
         return outcome.ok
@@ -71,7 +74,8 @@ async function open(world: World = {}) {
       },
     },
     records: {
-      add: (ownerId, at) => calls.push(`record ${ownerId} ${at.getTime()}`),
+      add: (ownerId, { at, sharedBy }) =>
+        calls.push(`record ${ownerId} ${at.getTime()} ${sharedBy}`),
       markPrepared: (ownerId) => calls.push(`prepared ${ownerId}`),
       isPrepared: () => world.unprepared !== true,
     },
@@ -109,7 +113,8 @@ async function open(world: World = {}) {
     },
     clock: { now: () => NOW },
     clonePath: (repository) => `/repos/${repository}.git`,
-    size: () => ({ cpus: 5, memoryMib: 8192 }),
+    sharedBy: () => sharing,
+    sizeOf: (sharedBy) => ({ cpus: 5, memoryMib: 16_384 / sharedBy }),
     hostPort: () => 23500,
   });
   const opened = await openSandbox({
@@ -153,7 +158,7 @@ describe("createOpenSandbox making a sandbox", () => {
     });
     expect(calls).toEqual([
       `remove ${OWN}`,
-      `record run-2 ${NOW.getTime()}`,
+      `record run-2 ${NOW.getTime()} 2`,
       "template",
       "folder run-2",
       `create ${OWN}`,

@@ -283,6 +283,7 @@ function build(settings: { autoRun: boolean }) {
     pullRequests: { findByWorkItem: () => undefined },
     usesDocker: () => false,
     docker: { refresh: async () => undefined, problem: () => null },
+    sandboxes: { sharedByOf: () => null },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,
