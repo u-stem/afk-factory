@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseSandboxList } from "@/server/infrastructure/sandbox/sbx-list";
+import {
+  parseSandboxList,
+  parseTemplateList,
+} from "@/server/infrastructure/sandbox/sbx-list";
 
 // sbx 0.57.0 が答えた1件から、使わない欄を1つだけ残したもの。
 const RUNNING = {
@@ -46,5 +49,29 @@ describe("parseSandboxList", () => {
 
   test("refuses what is not JSON", () => {
     expect(parseSandboxList("No sandboxes found")).toBeUndefined();
+  });
+});
+
+describe("parseTemplateList", () => {
+  const TEMPLATE = {
+    id: "sha256:6ec4",
+    repository: "docker.io/library/afk-factory",
+    tag: "0123456789abcdef",
+  };
+
+  test("reads what tells the templates apart", () => {
+    const list = JSON.stringify([{ ...TEMPLATE, flavor: "claude", size: 1 }]);
+
+    expect(parseTemplateList(list)).toEqual([TEMPLATE]);
+  });
+
+  test("refuses the whole list when one entry has another shape", () => {
+    const list = JSON.stringify([TEMPLATE, { id: "sha256:8523" }]);
+
+    expect(parseTemplateList(list)).toBeUndefined();
+  });
+
+  test("refuses what is not JSON", () => {
+    expect(parseTemplateList("No templates found")).toBeUndefined();
   });
 });

@@ -1,26 +1,18 @@
-import { tmpdir } from "node:os";
-
 import type {
   RunSandbox,
   SandboxMount,
   SandboxOutcome,
   SandboxSpec,
 } from "@/server/application/ports/run-sandbox";
-import { childEnv } from "@/server/infrastructure/process/child-env";
-import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+import {
+  createSbxCall,
+  type SbxAnswer,
+  type SbxOptions,
+} from "@/server/infrastructure/sandbox/sbx-call";
 import { parseSandboxList } from "@/server/infrastructure/sandbox/sbx-list";
 
-// 1つのコマンドを待つ時間の上限(ミリ秒)。どれも数秒で終わるが、初めて作るときだけは、1.5GB ほどのイメージを取る。
-const TIMEOUT_MS = 60_000;
+// 作るのを待つ時間の上限(ミリ秒)。初めて作るときだけは、1.5GB ほどのイメージを取る。
 const CREATE_TIMEOUT_MS = 600_000;
-
-// 結果に残す出力の長さ(文字数)。理由は終わりに出るので、末尾を残す。
-const OUTPUT_LIMIT = 2000;
-
-// VM の中の Docker のディスク。既定の 10GB は、Supabase の一式のイメージだけで、9割が埋まった。
-// 使った分だけ Mac のディスクを使うので、大きめにする。
-const DISK_ENV = { DOCKER_SANDBOXES_DOCKER_SIZE: "40g" };
 
 // この Mac と、家のネットワークと、Tailscale でつながる機器。断る決まりは、許す決まりより強い。
 // 範囲で断った先は、そこを指す名前を使っても届かない。
@@ -39,8 +31,12 @@ const CLOSED_HOSTS = [
 ].join(",");
 
 // Web はすべて許す。ポートを付けずに `**` と書くと、上で断る先のほかに、Web でない通信も通る。
-const allowedHosts = (hostPort: number) =>
-  ["**:443", "**:80", `localhost:${hostPort}`].join(",");
+const allowedHosts = (hostPort: number | null) =>
+  [
+    "**:443",
+    "**:80",
+    ...(hostPort === null ? [] : [`localhost:${hostPort}`]),
+  ].join(",");
 
 const mountArg = ({ path, readOnly }: SandboxMount) =>
   readOnly ? `${path}:ro` : path;
@@ -66,59 +62,21 @@ function createArgs(spec: SandboxSpec): string[] {
   ];
 }
 
-type Answer =
-  | { readonly ok: true; readonly stdout: string }
-  | Extract<SandboxOutcome, { readonly ok: false }>;
-
-const outcomeOf = (answer: Answer | SandboxOutcome): SandboxOutcome =>
+const outcomeOf = (answer: SbxAnswer | SandboxOutcome): SandboxOutcome =>
   answer.ok ? { ok: true } : answer;
 
 /**
  * Docker Sandboxes(`sbx`)で、実行を閉じ込める VM を操作する。
  *
- * `sbx` を呼ぶのは、ここと、流すコマンドを包む `sandboxExecArgv` だけにする。1.0 の前の道具で、形が変わりうるためである。
+ * `sbx` を呼ぶのは、このフォルダの中だけにする。1.0 の前の道具で、形が変わりうるためである。
  * 本物との食い違いは、`bun run contract:sandbox` が見つける。
  *
  * @public
- * @param options `command` は `sbx` のパスか名前。
- *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
- *   `registry` があれば、動いている `sbx` を登録し、`stopAll` で止められるようにする。
- *   `timeoutMs` は、1つのコマンドを待つ時間の上限(ミリ秒)。テストが縮める。
+ * @param options `sbx` を呼ぶのに要るもの。
  * @returns VM の ports。
  */
-export function createSbxSandbox(options: {
-  readonly command: string;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly registry?: ProcessRegistry | undefined;
-  readonly timeoutMs?: number;
-}): RunSandbox {
-  // 作業フォルダは、一時フォルダにする。サーバーを起動したフォルダの設定(`sbx.yaml`)を読ませないため。
-  // `untracked` が真なら、`registry` に登録しない。`stopAll` の後にも流せる。
-  async function call(
-    args: readonly string[],
-    how: { readonly limitMs?: number; readonly untracked?: boolean } = {},
-  ): Promise<Answer> {
-    const timeoutMs = options.timeoutMs ?? how.limitMs ?? TIMEOUT_MS;
-    const result = await runCommandResult(
-      [options.command, "--no-input", ...args],
-      {
-        cwd: tmpdir(),
-        env: childEnv(options.env, DISK_ENV),
-        timeoutMs,
-        registry: how.untracked === true ? undefined : options.registry,
-      },
-    );
-    if (result === "not_started") {
-      return { ok: false, reason: "not_installed", output: "" };
-    }
-    if (result === "stopped") {
-      const output = `sbx ${args[0]} was stopped, or did not finish within ${timeoutMs} ms`;
-      return { ok: false, reason: "timed_out", output };
-    }
-    if (result.exitCode === 0) return { ok: true, stdout: result.stdout };
-    const output = `${result.stdout}${result.stderr}`.slice(-OUTPUT_LIMIT);
-    return { ok: false, reason: "refused", output };
-  }
+export function createSbxSandbox(options: SbxOptions): RunSandbox {
+  const call = createSbxCall(options);
 
   async function list() {
     const answer = await call(["ls", "--json"]);

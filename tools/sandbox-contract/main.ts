@@ -1,16 +1,24 @@
 /**
  * 本物の `sbx` との契約の確かめ。`bun run contract:sandbox` で動かす。CI と `test:parallel` では流さない。
  *
- * 使い捨ての VM を1台作り、ファクトリーが頼る振る舞いを、本物のアダプターで1つずつ確かめて、消す。
- * ほかの VM には触れない。
+ * 使い捨ての VM とひな形を作り、ファクトリーが頼る振る舞いを、本物のアダプターで1つずつ確かめて、消す。
+ * ほかの VM とひな形には触れない。
  * 決まりと、いつ流すかは docs/development/testing.md の「本物の sbx との契約」にある。
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { READ_GUARD_MINIMUM_VERSION } from "@/server/domain/read-guard";
 import { HOST_IN_SANDBOX } from "@/server/domain/run-place";
+import { sandboxedAgentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 import {
@@ -18,6 +26,7 @@ import {
   sandboxExecArgv,
 } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // `sbx` は、つながらない VM を30秒で止める。それより長く待つ。
@@ -40,8 +49,44 @@ const name = `afk-contract-${crypto.randomUUID().slice(0, 8)}`;
 const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
 const work = join(folder, "work");
 const shared = join(folder, "shared");
-mkdirSync(work);
-mkdirSync(shared);
+const tools = join(folder, "tools");
+for (const path of [work, shared, tools]) mkdirSync(path);
+
+// 道具を入れたひな形と、そこから作る VM。
+const toolsName = `${name}-tools`;
+const templateOptions = {
+  command,
+  env: process.env,
+  // この Mac の版によらず、版を選んで入れる所まで流す。
+  claudeVersion: async () => READ_GUARD_MINIMUM_VERSION,
+  bun: { path: process.execPath, version: Bun.version },
+  repository: name,
+};
+const templates = createSbxTemplates({ ...templateOptions, registry });
+const templateCleaner = createSbxTemplates(templateOptions);
+
+// リポジトリのコマンドを、VM の中で流す。
+const commands = createShellCommandRunner({
+  env: {},
+  registry,
+  sandbox: {
+    command,
+    env: process.env,
+    log: console.log,
+    commandEnv: {
+      ...sandboxedAgentEnv({ runsDir: folder, disableGitHooks: false }),
+      GREETING: "a=b c",
+    },
+  },
+});
+const runCommandAt = (
+  at: { readonly name: string; readonly cwd: string },
+  script: string,
+  timeoutMs = COMMAND_TIMEOUT_MS,
+) =>
+  commands.run(at.cwd, script, timeoutMs, new AbortController().signal, {
+    place: { kind: "sandbox", name: at.name },
+  });
 
 const answering = () =>
   Bun.serve({
@@ -89,9 +134,9 @@ const statusOf = (url: string) =>
   outputOf(`curl -s -o /dev/null -m 15 -w '%{http_code}' ${url}`);
 const listed = async () =>
   (await sandbox.list())?.find((one) => one.name === name);
-// 一覧を読めなければ undefined。ないことと取り違えないためである。
-const isListed = async () =>
-  (await cleaner.list())?.some((one) => one.name === name);
+// どちらかの VM が残っているか。一覧を読めなければ undefined。ないことと取り違えないためである。
+const areListed = async () =>
+  (await cleaner.list())?.some((one) => [name, toolsName].includes(one.name));
 
 const failures: string[] = [];
 // シグナルを受けたか。受けた後は、確かめの続きを流さない。
@@ -209,20 +254,8 @@ async function checkAll(): Promise<void> {
     [true, "kept"],
   );
 
-  const commands = createShellCommandRunner({
-    env: {},
-    registry,
-    sandbox: {
-      command: command ?? "",
-      env: process.env,
-      log: console.log,
-      commandEnv: { GH_TOKEN: "", GREETING: "a=b c" },
-    },
-  });
-  const runCommand = (script: string, timeoutMs = COMMAND_TIMEOUT_MS) =>
-    commands.run(work, script, timeoutMs, new AbortController().signal, {
-      place: { kind: "sandbox", name },
-    });
+  const runCommand = (script: string, timeoutMs?: number) =>
+    runCommandAt({ name, cwd: work }, script, timeoutMs);
   await check(
     "runs a command of the repository with its environment",
     () => runCommand('pwd; echo "[$GH_TOKEN] $GREETING"; exit 3'),
@@ -299,19 +332,74 @@ async function checkAll(): Promise<void> {
   );
 }
 
+// 道具を入れたひな形を作り、そこから作った VM で、道具が見つかるかを見る。
+async function checkTemplates(): Promise<void> {
+  const prepared = await templates.prepare();
+  await check(
+    "makes a template with the tools",
+    async () => (prepared.ok ? "made" : prepared.output),
+    "made",
+  );
+  if (!prepared.ok) return;
+  await check("finds the template again", () => templates.prepare(), prepared);
+  await check(
+    "makes a sandbox from the template",
+    () =>
+      sandbox.create({
+        name: toolsName,
+        mounts: [{ path: tools, readOnly: false }],
+        cpus: 2,
+        memoryMib: 2048,
+        template: prepared.template,
+        hostPort: null,
+      }),
+    { ok: true },
+  );
+  const linesOf = async (script: string) =>
+    (await runCommandAt({ name: toolsName, cwd: tools }, script)).output
+      .trimEnd()
+      .split("\n");
+  await check(
+    "finds the tools in the sandbox",
+    () =>
+      linesOf(
+        `node --version | cut -d. -f1; bun --version; "${process.execPath}" --version; claude --version | cut -d' ' -f1; /bin/zsh -c 'echo zsh'`,
+      ),
+    ["v24", Bun.version, Bun.version, READ_GUARD_MINIMUM_VERSION, "zsh"],
+  );
+  writeFileSync(join(tools, "mise.toml"), '[tools]\nnode = "22"\n');
+  await check(
+    "uses the version that the repository chose",
+    () =>
+      linesOf(
+        "mise install >/dev/null 2>&1; node --version | cut -d. -f1; bash -c 'node --version' | cut -d. -f1",
+      ),
+    ["v22", "v22"],
+  );
+}
+
 // 片付けは、1回だけ流す。シグナルと、確かめの終わりの、どちらからも呼ばれる。
 let cleaning: Promise<void> | undefined;
 function cleanUp(): Promise<void> {
   cleaning ??= (async () => {
+    // ひな形を作る VM は、作る側が消す。その終わりを待つ。
+    await templatesChecked.catch(() => {});
     // 途中で止めると、作る側の片付けと重なり、先に消されていることがある。消えたかは、一覧だけで決める。
-    await cleaner.remove(name);
-    const gone = (await isListed()) === false;
+    await Promise.all([cleaner.remove(name), cleaner.remove(toolsName)]);
+    const gone = (await areListed()) === false;
     console.log(
       gone
-        ? "PASS removes it"
-        : `FAIL removes it. Remove it by hand: sbx rm --force ${name}`,
+        ? "PASS removes them"
+        : `FAIL removes them. Remove them by hand: sbx rm --force ${name} ${toolsName}`,
     );
-    if (!gone) failures.push("removes it");
+    if (!gone) failures.push("removes them");
+    const removed = await templateCleaner.removeAll();
+    console.log(
+      removed.ok
+        ? "PASS removes the template"
+        : `FAIL removes the template. Remove it by hand: sbx template ls, and sbx template rm for ${name}`,
+    );
+    if (!removed.ok) failures.push("removes the template");
     await Promise.all([open.stop(true), closed.stop(true)]);
     rmSync(folder, { recursive: true, force: true });
   })();
@@ -326,8 +414,10 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
   });
 }
 
+// ひな形を作るのに1分ほどかかるので、並べて流す。
+const templatesChecked = checkTemplates();
 try {
-  await checkAll();
+  await Promise.all([checkAll(), templatesChecked]);
 } finally {
   await cleanUp();
 }

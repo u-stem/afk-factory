@@ -8,18 +8,21 @@ export type SandboxMount = {
 export type SandboxSpec = {
   /** VM の名前。使えるのは、英数字と `-` と `.` で、63文字までである。 */
   readonly name: string;
-  /** 見せるフォルダ。1つ以上要る。 */
-  readonly mounts: readonly [SandboxMount, ...SandboxMount[]];
+  /** 見せるフォルダ。1つ以上要り、1つ目は書けるものに限る。 */
+  readonly mounts: readonly [
+    SandboxMount & { readonly readOnly: false },
+    ...SandboxMount[],
+  ];
   readonly cpus: number;
   readonly memoryMib: number;
   /** 道具を入れたひな形の名前。null なら、`sbx` の既定のイメージから作る。 */
   readonly template: string | null;
   /**
-   * VM から届いてよい、この Mac のポート。80 と 443 は選べない。
+   * VM から届いてよい、この Mac のポート。80 と 443 は選べない。null なら、どこにも届かない。
    *
    * ほかのポートには届かない。例外は 80 と 443 で、`127.0.0.1` を指す外の名前を使えば届きうる。
    */
-  readonly hostPort: number;
+  readonly hostPort: number | null;
 };
 
 /** 今ある VM の1台。 */
