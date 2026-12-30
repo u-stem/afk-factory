@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -15,6 +16,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `ci_running` はレビューのタスクだけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
  * `repository_busy` は、同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、減るのを待っていること。同じ worktree の持ち主の実行が動いていて、終わるのを待つときも、この印にする。この場合は、PR を書かない作業も持つ。
  * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR を、書く作業どうしか、レビューと書く作業が直さないよう、相手が終わるのを待っていること。
+ * `docker_busy` は、VM を使う作業が上限(`parallelDockerRuns`)に達していて、減るのを待っていること。
  */
 export type StartBlockReason =
   | "missing_config"
@@ -29,7 +31,29 @@ export type StartBlockReason =
   | "ci_running"
   | "repository_busy"
   | "pull_request_busy"
+  | "docker_busy"
   | RepositoryDenial;
+
+// ほかの実行を待つ印の一覧。
+const OVERLAP_BLOCKS = [
+  "repository_busy",
+  "pull_request_busy",
+  "docker_busy",
+] as const satisfies readonly StartBlockReason[];
+
+/** ほかの実行を待つ印。人が何もしなくても、その実行が終わると外れる。 */
+export type OverlapBlock = (typeof OVERLAP_BLOCKS)[number];
+
+/**
+ * 着手できない理由が、ほかの実行を待つ印かを答える。
+ *
+ * @param reason 着手できない理由。なければ null か undefined。
+ */
+export function isOverlapBlock(
+  reason: StartBlocker | null | undefined,
+): reason is OverlapBlock {
+  return isOneOf(OVERLAP_BLOCKS, reason);
+}
 
 /**
  * タスクに着手できない理由と、一時停止のタスクを再開できない理由と、入力待ちのタスクを続けられない理由。
@@ -49,7 +73,7 @@ export type StartBlocker =
  * 着手待ちのタスクは、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、開始日時、着手の確かめの印の順に確かめる。
  * 人が決めるもの(プロダクトとリポジトリ)は、開始日時より先に答える。決めないままだと、時刻が来ても始まらないため。
  * 着手の確かめの印は、開始日時より後にする。時刻が来るまでは確かめないので、残っている印は古いため。
- * 一時停止と入力待ちのタスクには、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`repository_busy`、`pull_request_busy`)だけを答える。
+ * 一時停止と入力待ちのタスクには、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`repository_busy`、`pull_request_busy`、`docker_busy`)だけを答える。
  * 確認待ちのタスクには、ほかの実行を待つ印だけを答える。並んでいる修正依頼が始まるのを、待っているためである。
  * 拡張リポジトリの印は、一時停止と入力待ちのタスクには答えない。どちらの実行も、準備のときに決めたコミットで続くため。
  *
@@ -82,10 +106,7 @@ export function startBlocker(input: {
       : input.block;
   }
   if (input.status === "in_review") {
-    return input.block === "repository_busy" ||
-      input.block === "pull_request_busy"
-      ? input.block
-      : null;
+    return isOverlapBlock(input.block) ? input.block : null;
   }
   if (input.status !== "todo") return null;
   if (input.productRepositories === undefined) return "no_product";

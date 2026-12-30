@@ -210,6 +210,7 @@ export const START_BLOCKER_LABELS = {
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
+  docker_busy: "VM が空くのを待っています",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -332,6 +333,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_usage_limit`: 利用の上限に達しているので、解除されるまで始まらない。人の手は要らない
  * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。同じ worktree の持ち主の実行が動いているときも、終わるまで始まらない。人の手は要らない
  * - `waiting_pull_request`: 同じ PR で別の実行(書く実行か、レビュー)が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
+ * - `waiting_docker`: VM を使う実行が上限(`parallelDockerRuns`)に達しているので、減るまで始まらない。人の手は要らない
  * - `waiting_hold`: 更新の準備のために、新しい作業の開始を止めているので、解けるまで始まらない。人の手は要らない
  * - `waiting_update`: 自動の更新を予約できるので、更新が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
@@ -350,6 +352,7 @@ export type RevisionState =
   | "waiting_usage_limit"
   | "waiting_repository"
   | "waiting_pull_request"
+  | "waiting_docker"
   | "waiting_hold"
   | "waiting_update"
   | "failed";
@@ -369,6 +372,7 @@ const REVISION_ROW_TEXTS = {
   waiting_usage_limit: REVISION_QUEUED_RESULT,
   waiting_repository: REVISION_QUEUED_RESULT,
   waiting_pull_request: REVISION_QUEUED_RESULT,
+  waiting_docker: REVISION_QUEUED_RESULT,
   waiting_hold: REVISION_QUEUED_RESULT,
   waiting_update: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
@@ -398,6 +402,7 @@ const REVISION_NOTICE_TEXTS = {
     "利用の上限に達しているためまだ始めません。解除されると始めます",
   waiting_repository: `${START_BLOCKER_LABELS.repository_busy}。終わると修正を始めます`,
   waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
+  waiting_docker: `${START_BLOCKER_LABELS.docker_busy}。空くと修正を始めます`,
   waiting_hold: "更新の準備のためまだ始めません。終わると始めます",
   waiting_update:
     "新しいバージョンへの更新を待っているためまだ始めません。更新が終わると始めます",
@@ -466,6 +471,7 @@ const QUEUED_STATES = {
   usage_limited: "waiting_usage_limit",
   repository_busy: "waiting_repository",
   pull_request_busy: "waiting_pull_request",
+  docker_busy: "waiting_docker",
   held: "waiting_hold",
   update_pending: "waiting_update",
 } as const satisfies Record<ChangeRequestWait, RevisionState>;
@@ -637,7 +643,8 @@ function overlapYieldsToWait(
   return (
     item.continuationWait != null &&
     (item.startBlocker === "repository_busy" ||
-      item.startBlocker === "pull_request_busy") &&
+      item.startBlocker === "pull_request_busy" ||
+      item.startBlocker === "docker_busy") &&
     item.run?.pauseReason !== "requirements_redo" &&
     item.run?.pauseReason !== "design_redo"
   );

@@ -629,6 +629,7 @@ const CASES: readonly Case[] = [
       reviewBacklogLimit: SETTING_HIDDEN,
       parallelRuns: SETTING_HIDDEN,
       parallelWrites: SETTING_HIDDEN,
+      parallelDockerRuns: SETTING_HIDDEN,
       issueLabelPrefix:
         "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/reference/mcp.md).",
       auditItemDestination:

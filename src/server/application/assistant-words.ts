@@ -57,6 +57,7 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
+  docker_busy: "VM が空くのを待っています",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

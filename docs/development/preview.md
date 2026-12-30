@@ -507,7 +507,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 設定の「同時に進める数」の行は、見せられる（見本は2件）
 - サーバーの中の状態
   - 着手できない印、PR の衝突、設定のファイルの読み込み結果
-  - 別の実行と重なる待ち（`repository_busy`、`pull_request_busy`）
+  - 別の実行と重なる待ち（`repository_busy`、`pull_request_busy`、`docker_busy`）
     - 動いている実行と重なるタスクにだけ付くため
     - 見本の DB には、動いている実行を書けない
     - 確かめるのは、パイプラインの通しのテストである

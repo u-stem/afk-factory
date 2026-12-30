@@ -2639,6 +2639,7 @@
 | `run_id`      | text    | 主キー。NOT NULL。作業のフォルダを持つ実行の ID                           |
 | `created_at`  | integer | VM を作り始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）             |
 | `prepared_at` | integer | 準備のコマンドまで終えた時刻。UTC のミリ秒。NULL は、まだ終えていないこと |
+| `shared_by`   | integer | VM の大きさ。Mac の半分を、何台で分けたものか。NOT NULL。既定は1          |
 
 - 実行を閉じ込めるために作った VM を、1台に1行で控える
   - VM の名前は、`run_id` から決まる（`sandboxNameOf`）
@@ -2648,6 +2649,9 @@
   - 作る途中か、準備の途中で止まった VM を、使える VM と取り違えないため
   - セッションを続ける再開だけは、NULL でも使う
     - セッションは、作り終えた VM の中でしか始まらないためである
+- `shared_by` には、作ったときの `parallel_docker_runs` を写す
+  - 設定を変えても、もうある VM の大きさは変わらないため
+  - 動かしてよい VM の合計を決めるのに使う（[limits.md](../factory/limits.md) の「同時に進める実行」）
 - 行がなければ、`sbx` を呼ばない
   - `sbx` を呼ぶと、常駐のプロセスが起きるためである
 - 外部キーを付けない
@@ -2919,6 +2923,7 @@
 | `review_backlog_limit`           | integer | PR の確認待ちのタスクがこの数に達したら、新しい実行を始めない。NOT NULL                    |
 | `parallel_runs`                  | integer | 同時に進める実行の数。NOT NULL。1、2、3。既定値 1                                          |
 | `parallel_writes`                | integer | 同じリポジトリで同時に PR を書く実行の数。NOT NULL。1、2。既定値 1                         |
+| `parallel_docker_runs`           | integer | 同時に VM を使う実行の数。NOT NULL。1、2。既定値 1                                         |
 | `keep_awake`                     | integer | 実行と点検の間と、待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1             |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                                             |
 | `issue_intake`                   | integer | Issue からタスクを足すか。NOT NULL。0 か 1。既定値 0                                       |
@@ -2951,6 +2956,7 @@
   - `weekly_usage_threshold_percent`
   - `parallel_runs`
   - `parallel_writes`
+  - `parallel_docker_runs`
   - `issue_label_prefix`
   - `issue_intake`
   - `pull_request_review`

@@ -285,6 +285,7 @@ describe("pullRequestConflictNotice", () => {
       ["usage_limited", "利用の上限が解除されたときに始めます。"],
       ["repository_busy", "同じリポジトリの作業が終わったときに始めます。"],
       ["pull_request_busy", "この PR の別の作業が終わったときに始めます。"],
+      ["docker_busy", "VM が空いたときに始めます。"],
       ["held", "更新の準備が終わったときに始めます。"],
       ["update_pending", "新しいバージョンへの更新が終わったときに始めます。"],
       // 表にない値は、新しいサーバーの知らない値と同じに扱う。

@@ -72,6 +72,7 @@ import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-it
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteScheduledCheck } from "@/server/application/delete-scheduled-check";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createDockerUse } from "@/server/application/docker-use";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { factoryStopsOf } from "@/server/application/factory-stops";
@@ -601,8 +602,6 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 要らなくなった VM を見回る間隔。止まった VM が、メモリと数 GB のディスクを使い続けないようにする。
 const TEND_SANDBOXES_INTERVAL_MS = 5 * 60 * 1000;
-// 同時に動かせる VM の数。1台の大きさを決める。
-const MAX_SANDBOXES = 1;
 
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、設定のファイルに書いたコマンド)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
@@ -1441,9 +1440,10 @@ const agentVersion = createClaudeVersion({
 });
 const runFolders = createRunFolders({ runsDir: dirs.runs });
 // VM を開く側と見回る側が、同じ控えと同じ錠を使う。開いている途中の VM を、見回りが片付けないためである。
+const sandboxRecords = createSqliteRunSandboxRecords(db, systemClock);
 const sandboxes = sandboxEntry && {
   sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
-  records: createSqliteRunSandboxRecords(db, systemClock),
+  records: sandboxRecords,
   turn: createKeyedLock(),
 };
 // 実行を閉じ込める VM を開く。`sbx` が入っていなければ undefined で、Docker を使うリポジトリの実行は失敗する。
@@ -1465,13 +1465,15 @@ const openSandbox =
     folders: runFolders,
     clock: systemClock,
     clonePath: (fullName) => cloneDir(dirs.repos, fullName),
-    size: sandboxSizeOf(
-      {
-        cpus: availableParallelism(),
-        memoryMib: Math.floor(totalmem() / 1024 ** 2),
-      },
-      MAX_SANDBOXES,
-    ),
+    sharedBy: () => settingsRepository.get().parallelDockerRuns,
+    sizeOf: (sharedBy) =>
+      sandboxSizeOf(
+        {
+          cpus: availableParallelism(),
+          memoryMib: Math.floor(totalmem() / 1024 ** 2),
+        },
+        sharedBy,
+      ),
     hostPort: () => server.port ?? PRODUCTION_PORT,
   });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
@@ -1702,6 +1704,11 @@ const repositoryConfigs = createRepositoryConfigs({
   clock: systemClock,
   onError: logRunnerError,
 });
+// 実行が VM を使うか。着手の確かめと、PR の待ちの答えが、同じものを使う。
+const usesDocker = createDockerUse({
+  configs: repositoryConfigs,
+  records: sandboxRecords,
+});
 // 拡張リポジトリの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 // 拡張を読むときは、作業するリポジトリの拡張と同じに、このサーバー自身の MCP の入口を指すサーバーを捨てる。
 const productExtensionChecks = createProductExtensionChecks({
@@ -1764,6 +1771,8 @@ const startNextWorkItem = createStartNextWorkItem({
   inputRequests: inputRequestRepository,
   products: productRepository,
   pullRequests: pullRequestIntakeStore,
+  usesDocker,
+  sandboxes: sandboxRecords,
   status: factoryStatus,
   git,
   ghLogin,
@@ -2202,9 +2211,11 @@ const pullRequestWaits = createPullRequestWaits({
         control,
         workItems: repository,
         pullRequests: pullRequestIntakeStore,
+        usesDocker,
+        sandboxes: sandboxRecords,
       },
       origin,
-      settingsRepository.get().parallelWrites,
+      settingsRepository.get(),
     ),
   clock: systemClock,
   ciRepair: currentCiRepair,

@@ -51,6 +51,7 @@ const ALL_CHANGED: FactorySettings = {
   reviewBacklogLimit: 5,
   parallelRuns: 3,
   parallelWrites: 2,
+  parallelDockerRuns: 2,
   issueLabelPrefix: "blog",
   auditItemDestination: { productId: "product-a", repository: "acme/api" },
   agentModel: "opus",
@@ -349,6 +350,17 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: parallelWrites invalid_value",
     );
+  });
+
+  test("reads the parallel Docker runs as 1 for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().parallelDockerRuns).toBe(1);
   });
 
   test("reads the update interval as 3 for a row saved without it, and leaves the other values", () => {

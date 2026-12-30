@@ -22,12 +22,15 @@ import {
   NO_ERRORS,
 } from "@/client/lib/form-errors";
 
-/** 数の欄で持つ、ファクトリーの設定の項目。選ぶ数の項目(`parallelRuns`、`parallelWrites`、`autoUpdateIntervalHours`)は、欄を持たないので含めない。 */
+/** 数の欄で持つ、ファクトリーの設定の項目。選ぶ数の項目(`parallelRuns`、`parallelWrites`、`parallelDockerRuns`、`autoUpdateIntervalHours`)は、欄を持たないので含めない。 */
 export type NumberSettingField = Exclude<
   {
     [K in keyof FactorySettings]: FactorySettings[K] extends number ? K : never;
   }[keyof FactorySettings],
-  "parallelRuns" | "parallelWrites" | "autoUpdateIntervalHours"
+  | "parallelRuns"
+  | "parallelWrites"
+  | "parallelDockerRuns"
+  | "autoUpdateIntervalHours"
 >;
 
 /** 欄の文字。項目ごとに持つ。 */

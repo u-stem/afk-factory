@@ -31,6 +31,7 @@ export const factorySettingsBody = z
     reviewBacklogLimit: z.unknown().optional(),
     parallelRuns: z.unknown().optional(),
     parallelWrites: z.unknown().optional(),
+    parallelDockerRuns: z.unknown().optional(),
     issueLabelPrefix: z.unknown().optional(),
     // 提案のタスクの行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
     auditItemDestination: z.unknown().optional(),

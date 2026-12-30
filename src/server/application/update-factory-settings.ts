@@ -18,6 +18,7 @@ const START_LIMITS = [
   "reviewBacklogLimit",
   "parallelRuns",
   "parallelWrites",
+  "parallelDockerRuns",
   "usageThresholdPercent",
   "weeklyUsageThresholdPercent",
   "reportedInvestigationLimit",
@@ -31,7 +32,7 @@ const START_LIMITS = [
  * 保存したら、設定を使う仕組み(スリープの防止など)が、次の見張りを待たずに合わせ直せるよう知らせる。
  * 保存の後に自動進行が入っていて、次のどちらかのときは、着手を確かめるよう知らせる。
  * - 切れていた自動進行が入った
- * - PR の確認待ちの上限、同時に進める実行の数、同じリポジトリで同時に書く実行の数、着手しない使用率(5時間の枠か週の枠)、確認待ちの調査の上限、人の依頼を挟まない修正の回数が、前と違う値になった
+ * - PR の確認待ちの上限、同時に進める実行の数、同じリポジトリで同時に書く実行の数、同時に VM を使う実行の数、着手しない使用率(5時間の枠か週の枠)、確認待ちの調査の上限、人の依頼を挟まない修正の回数が、前と違う値になった
  *
  * 保存の後に、Issue からの追加が入っていて、次のどちらかのときは、Issue を読み直すよう知らせる。
  * - 切れていた Issue からの追加が入った

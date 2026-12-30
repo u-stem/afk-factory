@@ -86,6 +86,7 @@ const WAITED_BLOCKERS: ReadonlySet<StartBlocker> = new Set([
   "ci_running",
   "repository_busy",
   "pull_request_busy",
+  "docker_busy",
 ]);
 
 /**
@@ -946,6 +947,7 @@ describe("afktory wait --for checkable", () => {
     ci_running: 3,
     repository_busy: 3,
     pull_request_busy: 3,
+    docker_busy: 3,
     not_found: 6,
     owner_outside: 6,
     no_push: 6,

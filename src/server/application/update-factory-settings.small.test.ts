@@ -205,6 +205,7 @@ describe("createUpdateFactorySettings", () => {
       { automatedRevisionLimit: 4 },
     ],
     ["the parallel writes change while on", true, { parallelWrites: 2 }],
+    ["the parallel Docker runs change", true, { parallelDockerRuns: 2 }],
   ])("asks for a start check (%s)", (_case, autoRun, input) => {
     const { update, events } = setUp(autoRun);
 

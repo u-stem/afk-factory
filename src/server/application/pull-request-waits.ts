@@ -9,7 +9,6 @@ import {
 } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
-import type { OccupancyWait } from "@/server/application/occupancy-waits";
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -53,6 +52,10 @@ import {
   waitStopOf,
 } from "@/server/domain/pull-request-wait";
 import { latestImplementationRun } from "@/server/domain/run";
+import {
+  isOverlapBlock,
+  type OverlapBlock,
+} from "@/server/domain/start-blocker";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
@@ -206,7 +209,7 @@ export function createPullRequestWaits(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
-  readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
+  readonly overlapOf: (origin: Run) => OverlapBlock | undefined;
   /** PR の、まだ片づいていない CI の失敗を読む。 */
   readonly ciRepair: CurrentCiRepair;
   readonly clock: Clock;
@@ -411,9 +414,7 @@ export function createPullRequestWaits(deps: {
     workItemId: string,
   ): PullRequestWaitCause | undefined => {
     const mark = deps.blocks.reasonOf(workItemId);
-    return mark === "repository_busy" || mark === "pull_request_busy"
-      ? mark
-      : undefined;
+    return isOverlapBlock(mark) ? mark : undefined;
   };
 
   const requestWaitOf: PullRequestWaits["requestWaitOf"] = (

@@ -30,6 +30,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   reviewBacklogLimit: "PR の確認待ちの上限",
   parallelRuns: "同時に進める実行の数",
   parallelWrites: "同じリポジトリで同時に PR を書く実行の数",
+  parallelDockerRuns: "Docker を使う実行を同時に進める数",
   issueLabelPrefix: "Issue と PR のラベルの接頭辞",
   auditItemDestination: "提案のタスクの行き先",
   agentModel: "モデル（基本）",

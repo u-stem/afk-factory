@@ -57,7 +57,7 @@ const OWN_CAUSES = [
 /**
  * レビューか修正依頼を、止めているもの。
  *
- * - `StartBlocker` の値: 着手待ちのレビューに着手できない理由。`repository_busy` と `pull_request_busy` は、修正依頼も止める
+ * - `StartBlocker` の値: 着手待ちのレビューに着手できない理由。`repository_busy` と `pull_request_busy` と `docker_busy` は、修正依頼も止める
  * - `repository_unavailable`: 修正依頼のタスクに、リポジトリを使ってはいけない印がある
  * - `finding_off`、`finding_review_off`: 指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label_gone`: 指摘だけの依頼の、レビューを頼んだラベルが外されたなどで、付いていない
@@ -108,6 +108,7 @@ const CAUSE_ACTORS = {
   ci_running: "factory",
   repository_busy: "factory",
   pull_request_busy: "factory",
+  docker_busy: "factory",
   not_found: "person",
   owner_outside: "person",
   no_push: "person",

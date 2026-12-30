@@ -1637,6 +1637,8 @@ export const runSandboxes = sqliteTable("run_sandboxes", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   // 準備のコマンドまで終えた時刻。UTC のミリ秒。NULL は、作る途中か、準備の途中であること。
   preparedAt: integer("prepared_at", { mode: "timestamp_ms" }),
+  // VM の大きさ。Mac の半分を、何台で分けたものか。作ったときの設定(`parallelDockerRuns`)を写す。この列の前に作った VM は、半分をすべて使う。
+  sharedBy: integer("shared_by").notNull().default(1),
 });
 
 // ファクトリーが足した、再発防止(繰り返す失敗を直すタスク)の元になった失敗。再発防止のタスク1つにつき1行で、タスクと同じトランザクションで足す。
@@ -1872,6 +1874,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   // 同じリポジトリで同時に PR を書く実行の数。値は domain が決め(`PARALLEL_WRITES`)、CHECK を付けない。
   // 既定値 1 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   parallelWrites: integer("parallel_writes").notNull().default(1),
+  // 同時に VM を使う実行の数。値は domain が決め(`PARALLEL_DOCKER_RUNS`)、CHECK を付けない。
+  // 既定値 1 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  parallelDockerRuns: integer("parallel_docker_runs").notNull().default(1),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
   // 提案から作るタスクの行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。

@@ -267,6 +267,12 @@ type Options = {
   draining?: readonly Run[];
   /** レビューのタスクが読む PR。タスクの ID ごと。 */
   pullRequests?: Readonly<Record<string, PullRequestTarget>>;
+  /** 実行が VM を使うリポジトリ。 */
+  dockerRepositories?: readonly string[];
+  /** 複製を最新にした後に、VM を使うと分かるリポジトリ。既定のブランチに `requires` が入った直後のとき。 */
+  dockerAfterSync?: readonly string[];
+  /** もう作ってある VM の大きさ。作業のフォルダを持つ実行の ID ごと。 */
+  sandboxes?: Readonly<Record<string, number>>;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
@@ -715,6 +721,13 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: { findByWorkItem: (id) => options.pullRequests?.[id] },
+    usesDocker: (repository) =>
+      options.dockerRepositories?.includes(repository) === true ||
+      (synced.includes(repository) &&
+        options.dockerAfterSync?.includes(repository) === true),
+    sandboxes: {
+      sharedByOf: (ownerId) => options.sandboxes?.[ownerId] ?? null,
+    },
     products: {
       list: () => [...listedProducts.list],
       findById: (id) => {
@@ -7977,6 +7990,127 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  describe("a second run that uses Docker", () => {
+    const BOTH = ["acme/web", "acme/api"];
+
+    test("waits while a run in another repository uses Docker", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        dockerRepositories: BOTH,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("docker_busy");
+    });
+
+    test("lets a task without Docker pass", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: API_WRITER,
+        candidates: [WEB_TODO],
+        dockerRepositories: ["acme/api"],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts when the setting allows two", async () => {
+      const world = setUp({
+        settings: { ...TWO, parallelDockerRuns: 2 },
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        dockerRepositories: BOTH,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    // 既定のブランチに `requires` が入った後の、最初の着手である。前に読んだ設定では、VM を使わないことになっている。
+    test.each([
+      ["a task", { ...API_TODO }],
+      ["an investigation", { ...API_TODO, kind: "investigation" as const }],
+    ])(
+      "waits when the config that is read last asks for Docker: %s",
+      async (_name, todo) => {
+        const world = setUp({
+          settings: TWO,
+          running: WEB_WRITER,
+          candidates: [todo],
+          dockerRepositories: ["acme/web"],
+          dockerAfterSync: ["acme/api"],
+          githubIds: IDS,
+        });
+
+        const result = await world.startNext();
+
+        expect([result, world.blocks.reasonOf("item-b")]).toEqual([
+          { idle: "busy" },
+          "docker_busy",
+        ]);
+      },
+    );
+
+    test("makes a revision wait when the config that is read last asks for Docker", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: API_WRITER,
+        dockerRepositories: ["acme/api"],
+        dockerAfterSync: ["acme/web"],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_busy", 0],
+      );
+    });
+
+    // 1件のときに作った VM の続きは、ほかの VM が全部なくなるまで始められない。
+    test("does not pass a resume that waits for the others to end", async () => {
+      const world = setUp({
+        settings: { parallelRuns: 3, parallelWrites: 2, parallelDockerRuns: 2 },
+        running: API_WRITER,
+        paused: [REQUESTED_PAUSE],
+        candidates: [PAUSED_ITEM, API_TODO],
+        dockerRepositories: BOTH,
+        sandboxes: { [REQUESTED_PAUSE.id]: 1 },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(
+        [REQUESTED_PAUSE.workItemId, "item-b"].map((id) =>
+          world.blocks.reasonOf(id),
+        ),
+      ).toEqual(["docker_busy", "docker_busy"]);
+    });
+
+    test("makes a revision wait", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: API_WRITER,
+        dockerRepositories: BOTH,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect([world.blocks.reasonOf("item-q"), world.revisions.length]).toEqual(
+        ["docker_busy", 0],
+      );
     });
   });
 

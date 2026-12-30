@@ -7,7 +7,10 @@ import {
   type PlacementCandidate,
   type PullRequestRef,
 } from "@/server/domain/run-occupancy";
-import type { StartBlockReason } from "@/server/domain/start-blocker";
+import {
+  isOverlapBlock,
+  type OverlapBlock,
+} from "@/server/domain/start-blocker";
 
 /**
  * 人が頼んだ作業(再開、入力待ちの続き、修正依頼)を、重なりを決める材料と一緒に持つ形。
@@ -22,12 +25,6 @@ export type PlacedWork = {
   readonly block: PlacementBlock | undefined;
 };
 
-/** 重なりの待ちとして、タスクに付ける印。 */
-export type OccupancyWait = Extract<
-  StartBlockReason,
-  "repository_busy" | "pull_request_busy"
->;
-
 /**
  * 重なりの理由を、タスクに付ける待ちの印にする。
  *
@@ -35,10 +32,8 @@ export type OccupancyWait = Extract<
  *
  * @param block 始められない理由。
  */
-export function waitOf(block: PlacementBlock): OccupancyWait {
-  return block === "pull_request_busy"
-    ? "pull_request_busy"
-    : "repository_busy";
+export function waitOf(block: PlacementBlock): OverlapBlock {
+  return block === "worktree_in_use" ? "repository_busy" : block;
 }
 
 /**
@@ -77,6 +72,18 @@ export function blockedPullRequests(
 }
 
 /**
+ * 人が今頼んだ作業が、VM の空きを待っているかを答える。
+ *
+ * 待つ間は、VM を使う着手待ちのタスクを始めない(`occupancyWaitOf`)。
+ * 前の大きさの VM の続きは、ほかの VM が全部なくなるまで始められない。新しいタスクを先に始めると、いつまでも空かないためである。
+ *
+ * @param works 人が頼んだ作業。
+ */
+export function dockerIsClaimed(works: readonly PlacedWork[]): boolean {
+  return works.some((work) => work.humanAsked && work.block === "docker_busy");
+}
+
+/**
  * 人が頼んだ作業のタスクに、重なりの待ちの印を付け外しする。
  *
  * 始められない作業には、理由の印を付け、`kept` に入れる。始められる作業からは、重なりの印だけを外し、`kept` から除く。
@@ -98,8 +105,7 @@ export function applyOccupancyMarks(
       continue;
     }
     kept.delete(workItemId);
-    const reason = blocks.reasonOf(workItemId);
-    if (reason === "repository_busy" || reason === "pull_request_busy") {
+    if (isOverlapBlock(blocks.reasonOf(workItemId))) {
       blocks.clearWait(workItemId);
     }
   }
@@ -120,10 +126,7 @@ export function dropStaleOccupancyMarks(
   kept: ReadonlySet<string>,
 ): void {
   for (const { workItemId, reason } of blocks.list()) {
-    if (
-      (reason === "repository_busy" || reason === "pull_request_busy") &&
-      !kept.has(workItemId)
-    ) {
+    if (isOverlapBlock(reason) && !kept.has(workItemId)) {
       blocks.clearWait(workItemId);
     }
   }
@@ -136,20 +139,32 @@ export function dropStaleOccupancyMarks(
  * レビューは、同じ PR を直す作業が、枠のせいで始められずに待っていても、待つ(`blockedPullRequests`)。
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
+ * VM を使うタスクは、人が今頼んだ作業が VM の空きを待っている間も、待つ(`dockerIsClaimed`)。
+ *
  * @param input `candidate` はタスクの材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
- *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
+ *   `dockerClaimed` は、人が今頼んだ作業が、VM の空きを待っているか。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。`dockerLimit` は、同時に VM を使える実行の数(`parallelDockerRuns`)。
  * @returns 付ける印。待たなければ undefined。
  */
 export function occupancyWaitOf(input: {
   readonly candidate: PlacementCandidate;
   readonly occupied: readonly OccupyingRun[];
   readonly writeLimit: number;
+  readonly dockerLimit: number;
   readonly blockedPullRequests: readonly PullRequestRef[];
-}): OccupancyWait | undefined {
+  readonly dockerClaimed: boolean;
+}): OverlapBlock | undefined {
   const block =
     placementBlock(input) ??
-    (heldByBlockedWork(input.candidate, input.blockedPullRequests)
-      ? "pull_request_busy"
+    (input.dockerClaimed && input.candidate.usesDocker
+      ? "docker_busy"
       : undefined);
+  // VM の待ちは、ほかの重なりがなくなってから言う。
+  if (
+    (block === undefined || block === "docker_busy") &&
+    heldByBlockedWork(input.candidate, input.blockedPullRequests)
+  ) {
+    return "pull_request_busy";
+  }
   return block === undefined ? undefined : waitOf(block);
 }
