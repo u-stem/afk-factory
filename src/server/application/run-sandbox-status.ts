@@ -15,11 +15,14 @@ export type RunSandboxStatus =
   | { readonly state: "running"; readonly usage: SandboxUsage | null }
   | { readonly state: "stopped" };
 
-/** VM の様子を読むのに要るもの。`turn` は、VM の名前ごとに仕事を1つずつ流す錠。 */
+/** VM の様子を読むのに要るもの。`turn` は、VM の名前ごとに仕事を1つずつ流す錠。順番が来るのを待ちきれなければ、流さずに undefined を返す。 */
 export type RunSandboxReads = {
   readonly sandbox: Pick<RunSandbox, "list">;
   readonly usage: SandboxUsageReader;
-  readonly turn: <T>(name: string, task: () => Promise<T>) => Promise<T>;
+  readonly turn: <T>(
+    name: string,
+    task: () => Promise<T>,
+  ) => Promise<T | undefined>;
 };
 
 /**
@@ -31,7 +34,7 @@ export type RunSandboxReads = {
  * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
  * @param working タスクが今進行中かを読む関数。進行中なら、動いていない VM は、これから動く。錠を待つ間に変わりうるので、使うたびに読む。
  * @param listed 読み始めている VM の一覧。省くと、今読む。錠を取った後は、いつも読み直す。
- * @returns VM の様子。VM がなければ null。一覧を読めなければ `unreadable`。
+ * @returns VM の様子。VM がなければ null。一覧を読めないか、錠を待ちきれなければ `unreadable`。
  */
 export async function readRunSandboxStatus(
   deps: RunSandboxReads,
@@ -51,10 +54,12 @@ export async function readRunSandboxStatus(
   };
   const resting = restingOf(await listed);
   if (resting !== undefined) return resting;
-  return deps.turn(name, async () => {
+  const read = await deps.turn(name, async () => {
     // 錠を待つ間に、片付けが止めたかもしれない。
     const stopped = restingOf(await deps.sandbox.list());
     if (stopped !== undefined) return stopped;
-    return { state: "running", usage: (await deps.usage.read(name)) ?? null };
+    const usage = (await deps.usage.read(name)) ?? null;
+    return { state: "running" as const, usage };
   });
+  return read === undefined ? "unreadable" : read;
 }

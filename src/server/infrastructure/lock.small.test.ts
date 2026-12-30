@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { createKeyedLock, createLock } from "@/server/infrastructure/lock";
+import {
+  createKeyedLock,
+  createLock,
+  limitWait,
+} from "@/server/infrastructure/lock";
 
 describe("createLock", () => {
   test("starts a task after the earlier one ends", async () => {
@@ -114,5 +118,53 @@ describe("createKeyedLock", () => {
     await Promise.all([first, second, third]);
 
     expect(events).toEqual(["second", "third"]);
+  });
+});
+
+describe("limitWait", () => {
+  test("returns the result of the task", async () => {
+    const lock = limitWait(createKeyedLock(), 1000);
+
+    expect(await lock("a", async () => 42)).toBe(42);
+  });
+
+  test("gives up when its turn does not come in time", async () => {
+    const lock = createKeyedLock();
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const held = lock("a", () => gate);
+
+    const answer = await limitWait(lock, 1)("a", async () => "ran");
+
+    open();
+    await held;
+    expect(answer).toBeUndefined();
+  });
+
+  // だれも待っていない仕事が、後の仕事を待たせないため。
+  test("does not run the task that it gave up on", async () => {
+    const lock = createKeyedLock();
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const held = lock("a", () => gate);
+    let ran = false;
+    await limitWait(lock, 1)("a", async () => {
+      ran = true;
+    });
+
+    open();
+    await held;
+    await lock("a", async () => undefined);
+
+    expect(ran).toBe(false);
+  });
+
+  test("waits for a task that has started, however long it takes", async () => {
+    const lock = limitWait(createKeyedLock(), 1);
+
+    const answer = await lock("a", async () => {
+      await Bun.sleep(20);
+      return "ran";
+    });
+
+    expect(answer).toBe("ran");
   });
 });
