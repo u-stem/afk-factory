@@ -34,9 +34,10 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
   // 部分の書き方と、読めなかった節の扱いを足したので、さらに上げた。書かないと、誰が外したかが分からず、閉じる行も決められないため。
   // 頼まれていない衝突の解消を載せた実行で、解消のコミットを答えの種別に数えさせない文を足したので、`entryRepliesPrompt` をさらに上げた。書かないと、質問への答えが `fix` になることがある。載せた実行だけに足す。
-  // 残した同じ症状の、書き方と起きることも書かせる語と、別の書き方を試せなかったことも書かせる文を足したので、`entryRepliesPrompt` をさらに上げた。書かないと、残した症状の知らせが答えから落ちることと、依頼した人が、確かめたと受け取ることがある。
-  entryRepliesPrompt: 4_500,
-  prBodyPrompt: 3_100,
+  // 見直していない画面を、理由を添えて残させる文を足したので、2つとも上げた。書かないと、見ていないことが、本文から消えるため。
+  // 残した同じ症状の、書き方と起きることも書かせる語と、別の書き方を試せなかったことも書かせる文を足したので、`entryRepliesPrompt` をさらに上げた。書かないと、残した症状の知らせが答えから落ちることと、依頼した人が、確かめたと受け取ることがある。上の画面の文と合わせると、4,500 を超える。
+  entryRepliesPrompt: 4_600,
+  prBodyPrompt: 3_200,
   fixPrompt: 800,
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
@@ -164,10 +165,10 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   childBackground: 200,
   improvementProposalText: 700,
   modelReviewText: 400,
-  // 本体の指示の3つは、合わせて、分ける前の上限(2,700)を超えない。
   "instructions.md": 500,
   "instructions-github.md": 700,
-  "instructions-work.md": 1_500,
+  // 変えた画面を、最後のコードで見てから終えることと、見られなかった理由が要る。書かないと、見られる画面を見ないまま PR を出すことがある。
+  "instructions-work.md": 1_800,
   // 設計の節の書き方。当てはまる節を書くときだけ、エージェントが読む。
   "methods/afk-design-data.md": 300,
   "methods/afk-design-flow.md": 300,
@@ -187,7 +188,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-review-operation.md": 100,
   "methods/afk-review-security.md": 100,
   "methods/afk-review-ui.md": 300,
-  "pr-template.md": 800,
+  // 見ていない画面に、理由を添えさせる文が要る。書かないと、見られない画面だったのかを、読む人が見分けられない。
+  "pr-template.md": 900,
   "skills/initial-setup/SKILL.md": 6_700,
   // 新しい VM から始まることと、道具と OS のライブラリの入れ方が要る。書かないと、手で行った準備に頼る設定になり、次のタスクの準備が失敗することがある。Docker を使う初期設定だけが読む。
   "skills/initial-setup/docker.md": 1_800,

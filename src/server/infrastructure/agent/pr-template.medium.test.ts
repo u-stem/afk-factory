@@ -42,6 +42,14 @@ describe("the bundled pull request template", () => {
     );
   });
 
+  test("asks for a reason for each screen that was not looked at", () => {
+    const [, screens = ""] = FACTORY_PR_TEMPLATE.split("## 画面の変更");
+
+    expect(screens.split("\n## ")[0]).toContain(
+      "見ていない画面には、1つずつ理由を添える",
+    );
+  });
+
   test("does not hold a command that would be read as something that was run", () => {
     expect(verifiedCommands(FACTORY_PR_TEMPLATE)).toEqual([]);
   });
