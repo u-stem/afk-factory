@@ -22,7 +22,10 @@ import type { ProductScheduledCheckRow } from "@/client/features/products/api/pr
 import { CommandText } from "@/client/features/products/components/scheduled-check-command";
 import { UnclearCommandNote } from "@/client/features/products/components/unclear-command-note";
 import { useScheduledCheckForm } from "@/client/features/products/hooks/use-scheduled-check-form";
-import { CADENCE_OPTIONS } from "@/client/features/products/lib/scheduled-check-form";
+import {
+  CADENCE_OPTIONS,
+  isScheduledCheckDraftChanged,
+} from "@/client/features/products/lib/scheduled-check-form";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { isSaveShortcut } from "@/client/lib/keyboard";
@@ -165,6 +168,7 @@ export function ScheduledCheckDialog({
       title="点検の設定"
       description={<Phrases text={row.name} />}
       {...form.dialogProps}
+      losesInput={isScheduledCheckDraftChanged(draft, row.setting)}
       onSubmit={() => {
         void form.save();
       }}

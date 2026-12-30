@@ -14,12 +14,14 @@ const STEP_MS = 12;
  * @param from 触れる所。
  * @param to 離す所。
  * @param steps 動きを分ける数。少ないほど、速く払う。
+ * @param beforeLift 動かし終えて、離す前に行うこと。引いている途中の画面を見るときに渡す。
  */
 export async function drawFinger(
   page: Page,
   from: Point,
   to: Point,
   steps = 16,
+  beforeLift?: () => Promise<void>,
 ): Promise<void> {
   const session = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
@@ -36,6 +38,7 @@ export async function drawFinger(
     });
     await page.waitForTimeout(STEP_MS);
   }
+  await beforeLift?.();
   await touch("touchEnd");
   await session.detach();
 }

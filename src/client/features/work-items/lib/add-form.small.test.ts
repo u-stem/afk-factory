@@ -8,6 +8,7 @@ import {
   createSeededForm,
   isBlankAdd,
   isBlankForm,
+  isUntouchedSeed,
   patternToSend,
   reconcileKind,
   seededDescription,
@@ -128,6 +129,25 @@ describe("createSeededForm", () => {
 
   test("is not blank", () => {
     expect(isBlankForm(createSeededForm(SEED, ["chore"]))).toBe(false);
+  });
+});
+
+describe("isUntouchedSeed", () => {
+  const SEED = { title: "レビューに差分を渡す", description: "本文" };
+  const FORM = createSeededForm(SEED, ["chore"]);
+
+  test.each([
+    ["nothing is changed", {}, 0, true],
+    ["only a choice is changed", { productId: "p1" }, 0, true],
+    ["the title is rewritten", { title: "別の題" }, 0, false],
+    ["the title is cleared", { title: "" }, 0, true],
+    ["the description is rewritten", { description: "本文と続き" }, 0, false],
+    ["a start time is set", { startAfter: "2026-12-31T09:00" }, 0, false],
+    ["an image is attached", {}, 1, false],
+  ])("when %s", (_name, changes, images, expected) => {
+    expect(isUntouchedSeed({ ...FORM, ...changes }, SEED, images)).toBe(
+      expected,
+    );
   });
 });
 

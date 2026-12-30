@@ -13,7 +13,10 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { useCreateExtensionForm } from "@/client/features/products/hooks/use-create-extension-form";
-import { createPlan } from "@/client/features/products/lib/create-extension";
+import {
+  createPlan,
+  defaultRepositoryName,
+} from "@/client/features/products/lib/create-extension";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { isComposing, isSaveShortcut } from "@/client/lib/keyboard";
@@ -81,6 +84,7 @@ export function CreateExtensionDialog({
         <Phrases text="GitHub に新しいリポジトリを作り、このプロダクトの拡張リポジトリに設定します。" />
       }
       {...form.dialogProps}
+      losesInput={form.name !== defaultRepositoryName(product.name)}
       onSubmit={() => {
         void form.save();
       }}
