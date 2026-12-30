@@ -93,10 +93,10 @@ export function createSbxSandbox(options: {
   readonly timeoutMs?: number;
 }): RunSandbox {
   // 作業フォルダは、一時フォルダにする。サーバーを起動したフォルダの設定(`sbx.yaml`)を読ませないため。
-  // `outlivesServer` が真なら、`registry` に登録しない。サーバーが止まるときも、終わりまで動く。
+  // `untracked` が真なら、`registry` に登録しない。`stopAll` の後にも流せる。
   async function call(
     args: readonly string[],
-    how: { readonly limitMs?: number; readonly outlivesServer?: boolean } = {},
+    how: { readonly limitMs?: number; readonly untracked?: boolean } = {},
   ): Promise<Answer> {
     const timeoutMs = options.timeoutMs ?? how.limitMs ?? TIMEOUT_MS;
     const result = await runCommandResult(
@@ -105,7 +105,7 @@ export function createSbxSandbox(options: {
         cwd: tmpdir(),
         env: childEnv(options.env, DISK_ENV),
         timeoutMs,
-        registry: how.outlivesServer === true ? undefined : options.registry,
+        registry: how.untracked === true ? undefined : options.registry,
       },
     );
     if (result === "not_started") {
@@ -171,7 +171,7 @@ export function createSbxSandbox(options: {
         if (!outcome.ok) {
           // なかった名前なので、残っているのは、作りかけのものだけである。
           // まだできていなければ、断られるだけである。
-          await call(["rm", "--force", spec.name], { outlivesServer: true });
+          await call(["rm", "--force", spec.name], { untracked: true });
           return outcome;
         }
       }

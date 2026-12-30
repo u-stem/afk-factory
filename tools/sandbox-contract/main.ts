@@ -113,6 +113,15 @@ async function checkClosed(when: string): Promise<void> {
   for (const [place, url] of places) {
     await check(`does not reach ${place}${when}`, () => statusOf(url), "403");
   }
+  // HTTPS を断る中継は、つなぐ所までは 200 と答えて、すぐに切る。許していて相手がいなければ、つなぐ所が 502 になる。
+  await check(
+    `does not reach the HTTPS port of the Mac${when}`,
+    () =>
+      outputOf(
+        "curl -s -o /dev/null -m 15 -w '%{http_code} %{http_connect}' https://host.docker.internal/",
+      ),
+    "000 200",
+  );
 }
 
 async function checkAll(): Promise<void> {
@@ -221,8 +230,9 @@ async function checkAll(): Promise<void> {
 let cleaning: Promise<void> | undefined;
 function cleanUp(): Promise<void> {
   cleaning ??= (async () => {
-    const removed = await cleaner.remove(name);
-    const gone = removed.ok && (await isListed()) === false;
+    // 途中で止めると、作る側の片付けと重なり、先に消されていることがある。消えたかは、一覧だけで決める。
+    await cleaner.remove(name);
+    const gone = (await isListed()) === false;
     console.log(
       gone
         ? "PASS removes it"
