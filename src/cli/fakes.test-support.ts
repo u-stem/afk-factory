@@ -332,6 +332,7 @@ export function detail(
     startBlocker: null,
     startAfter: null,
     recording: false,
+    docker: false,
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,

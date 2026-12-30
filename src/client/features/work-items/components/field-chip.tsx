@@ -1,6 +1,7 @@
 import {
   BoxIcon,
   CalendarClockIcon,
+  ContainerIcon,
   FolderGit2Icon,
   ImageIcon,
   Link2Icon,
@@ -36,6 +37,7 @@ const ICONS = {
   images: ImageIcon,
   startAfter: CalendarClockIcon,
   recording: VideoIcon,
+  docker: ContainerIcon,
 } as const satisfies Record<Exclude<ComposerField, "kind">, LucideIcon>;
 
 const ICON_SIZE = "size-3.5 shrink-0 max-md:size-4";
@@ -77,11 +79,13 @@ export function chipsOf(
       needsRepositoryChoice: inputs.needsRepositoryChoice ?? false,
       patternLocked: inputs.patternLocked ?? false,
       showsRecording: inputs.showsRecording,
+      showsDocker: inputs.dockerChoice !== undefined,
       startAfterLocked: inputs.startAfterLocked ?? false,
       errors,
     }),
     values,
     factoryChooses: inputs.factoryChoice?.checked ?? false,
+    docker: inputs.dockerChoice?.checked ?? false,
     product: inputs.products.find(({ id }) => id === inputs.productId),
     repository: inputs.repository,
     imageCount,

@@ -153,6 +153,8 @@ export const workItemDetail = z.object({
   startAfter: isoTime.nullable(),
   // 「録画を残す」の入切。
   recording: z.boolean(),
+  // 初期設定で、Docker を使う設定を書くか。
+  docker: z.boolean(),
   configIssues: z
     .object({ items: z.array(configIssue), omitted: count })
     .nullable(),

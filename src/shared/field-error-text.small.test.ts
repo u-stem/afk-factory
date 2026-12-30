@@ -52,6 +52,11 @@ describe("describeFieldError", () => {
       "この種別では選べません。",
     ],
     [
+      "Docker for a kind that is not the setup",
+      { field: "docker", code: "invalid_value" },
+      "「初期設定」のタスクだけで選べます。",
+    ],
+    [
       "audit proposal that does not exist",
       { field: "auditProposal", code: "invalid_value" },
       "元にする提案が見つかりません。",

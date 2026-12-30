@@ -95,7 +95,7 @@ describe("openPointCount", () => {
       { reviewPoints: ["e2e を入れるか", "型検査を入れるか"], excluded: [] },
       "本文",
       "#### CI",
-      false,
+      { addedClaudeMd: false, usesDocker: false },
     );
 
     expect(openPointCount(body)).toBe(2);
@@ -108,7 +108,7 @@ describe("openPointCount", () => {
         undefined,
         "本文",
         "#### CI",
-        false,
+        { addedClaudeMd: false, usesDocker: false },
         limitReached,
       );
 

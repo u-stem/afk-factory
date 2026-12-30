@@ -176,6 +176,7 @@ const ITEM_COLUMNS = {
   finishedAt: workItems.finishedAt,
   startAfter: workItems.startAfter,
   recording: workItems.recording,
+  docker: workItems.docker,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -582,6 +583,7 @@ export function insertWorkItem(
       textUpdatedAt: item.textUpdatedAt ?? null,
       startAfter: item.startAfter ?? null,
       recording: item.recording ?? false,
+      docker: item.docker ?? false,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -1621,6 +1623,7 @@ export function createSqliteWorkItemRepository(
           patternJudgedAt: workItems.patternJudgedAt,
           updatedAt: workItems.updatedAt,
           startAfter: workItems.startAfter,
+          docker: workItems.docker,
           splitChild: IS_SPLIT_CHILD,
         })
         .from(workItems)
@@ -1667,6 +1670,7 @@ export function createSqliteWorkItemRepository(
               updatedAt: row.updatedAt,
             }),
             startAfter: row.startAfter,
+            docker: row.docker,
           };
         });
     },

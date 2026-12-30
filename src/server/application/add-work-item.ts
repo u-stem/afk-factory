@@ -29,6 +29,8 @@ type AddWorkItemInput = {
   readonly startAfter?: Date | null | undefined;
   /** 「録画を残す」の入切。省くと、切。種別やリポジトリの設定によらず受ける。 */
   readonly recording?: boolean | undefined;
+  /** 初期設定で、Docker を使う設定を書くか。省くと、使わない。真にできるのは、初期設定だけ。 */
+  readonly docker?: boolean | undefined;
   /**
    * 足すタスクを結ぶ、提案の番号。省くと結ばない。案がなければ、足さずに断る。
    * 案の詳細の「タスクにする」が開くダイアログから足すときだけ、画面が渡す。MCP の入口は渡せない。

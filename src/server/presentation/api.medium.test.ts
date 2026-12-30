@@ -1374,6 +1374,7 @@ describe("assembled API", () => {
         startBlocker: "no_product",
         startAfter: null,
         recording: false,
+        docker: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,

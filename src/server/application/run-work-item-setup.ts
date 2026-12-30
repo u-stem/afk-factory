@@ -6,9 +6,11 @@ import {
   outputTail,
   type RunContext,
 } from "@/server/application/run-work-item-context";
+import { findFailedService } from "@/server/application/run-work-item-place";
 import {
   NO_CONFIG,
   type Problem,
+  serviceProblem,
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
 import {
@@ -18,18 +20,21 @@ import {
   existingInstructionPath,
 } from "@/server/domain/claude-md";
 import {
+  COMPOSE_PATH,
   CONFIG_PATH,
   type ConfigViolation,
   configViolations,
   isNoOpCheck,
   needsDocker,
 } from "@/server/domain/config-rules";
+import { setsUpDocker } from "@/server/domain/work-item";
 
-// 初期設定のタスクが、変えてよいファイル。
-const ALLOWED_PATHS: ReadonlySet<string> = new Set([
-  CONFIG_PATH,
-  CLAUDE_MD_PATH,
-]);
+// 初期設定のタスクが、変えてよいファイル。Docker を使うときだけ、サービスの定義も足せる。
+function allowedPathsOf(item: RunContext["item"]): readonly string[] {
+  return setsUpDocker(item)
+    ? [CONFIG_PATH, CLAUDE_MD_PATH, COMPOSE_PATH]
+    : [CONFIG_PATH, CLAUDE_MD_PATH];
+}
 
 // 問題の文に並べる、破った決まりの数の上限。
 const MAX_SHOWN_VIOLATIONS = 10;
@@ -48,16 +53,16 @@ export type SetupFindings = {
  * 初期設定のタスクの、エージェントが書いた設定を検証する。
  *
  * 検証するのは、検証のコマンドを流す前に確かめる5つと、流した結果である。
- * - 変えたファイルが、設定のファイルと `CLAUDE.md` だけで、通常のファイルであること。
+ * - 変えたファイルが、設定のファイルと `CLAUDE.md` だけで、通常のファイルであること。Docker を使うタスクでは、サービスの定義(`COMPOSE_PATH`)も足せる。
  *   リポジトリに人が書いた指示のファイル(`existingInstructionPath`)があるときは、`CLAUDE.md` も変えないこと
  * - `CLAUDE.md` を足すなら、git が無視していないことと、中身の決まりを守ること(`claudeMdFileViolations`)
  * - 設定のファイルが、検証するコミットにあり、形が合うこと。着手のコミットから読まず、エージェントがコミットした中身を読む
  * - 設定が、上限と形を守り、シェルの記号を含まず、`workflowChanges` を `allow` にしていないこと(`configViolations`)。
  *   守らない設定は、コマンドを流さずに返す
- * - 設定が、Docker を求めないこと(`needsDocker`)。求める設定も、コマンドを流さずに返す
+ * - 設定が Docker を求めるか(`needsDocker`)が、タスクの選び(`setsUpDocker`)と同じこと。違う設定も、コマンドを流さずに返す
  * - 検証に、何も確かめないものがないこと(`isNoOpCheck`)。検証は、コミット済みのきれいな作業ツリーで流れるため。
  *   シェルの記号を断った後なので、最初の語を見るこの判定は、記号でつないだ迂回に破られない
- * 設定が読めれば、その `setup` と `checks` を、実行の上限の中で流す。`setup` が落ちたら、`checks` は流さない。
+ * 設定が読めれば、その `services`、`setup`、`checks` を、実行の上限の中で流す。前のものが落ちたら、後のものは流さない。
  * 流した後に、追跡していないファイルが作業ツリーに残れば、問題にする。流す前にきれいだったときだけ確かめる(流す前の問題と重ねない)。
  * 問題は、エージェントに直させる。直し方は、普通の検証と同じである(`verifyWithFixes`)。
  *
@@ -89,20 +94,21 @@ export async function findSetupProblems(
     problems.push(brokenConfig(broken));
     return { problems, config: NO_CONFIG };
   }
-  // 初期設定の実行は、VM を使わない。書いたコマンドを、ここでは確かめられない。
-  if (needsDocker(config)) {
-    problems.push({
-      kind: "checks_failed",
-      detail: `${CONFIG_PATH} must not have requires and services: a setup item cannot verify them`,
-    });
+  // 選びと違う設定は、書いたとおりの場所で確かめられない。
+  if (needsDocker(config) !== setsUpDocker(context.item)) {
+    problems.push(dockerProblem(context.item));
     return { problems, config: NO_CONFIG };
   }
   for (const check of config.checks) {
     if (isNoOpCheck(check.run)) problems.push(noOpProblem(check));
   }
-  const setupFailed = await runSetupCommands(context, config.setup);
-  if (setupFailed === undefined) problems.push(...(await runChecks(config)));
-  else problems.push(setupFailed);
+  const failedService = await findFailedService(context.usage, config);
+  const failed =
+    failedService === undefined
+      ? await runSetupCommands(context, config.setup)
+      : serviceProblem(failedService);
+  if (failed === undefined) problems.push(...(await runChecks(config)));
+  else problems.push(failed);
   if (clean && !(await deps.git.isClean(worktree))) {
     problems.push(await leftoverProblem(context));
   }
@@ -117,16 +123,17 @@ async function changeProblems(
 ): Promise<readonly Problem[]> {
   const { deps, run, configSha } = context;
   const changes = await deps.git.changesSince(run.repository, configSha, head);
+  const allowed = allowedPathsOf(context.item);
   const outside = changes
     .filter(
       (change) =>
-        !ALLOWED_PATHS.has(change.path) ||
+        !allowed.includes(change.path) ||
         (change.status !== "D" && change.newMode !== REGULAR_FILE_MODE),
     )
     .map((change) => change.path);
   const problems: Problem[] = [];
   if (outside.length > 0) {
-    const rule = `the setup item may change only ${CONFIG_PATH} and ${CLAUDE_MD_PATH}, as regular files`;
+    const rule = `the setup item may change only ${allowed.join(" and ")}, as regular files`;
     problems.push({
       kind: "checks_failed",
       detail: `${rule}, but it changed ${outside.length} other file(s)`,
@@ -208,6 +215,16 @@ function brokenConfig(violations: readonly ConfigViolation[]): Problem {
   return {
     kind: "checks_failed",
     detail: `${CONFIG_PATH} breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths, workflowChanges not set to allow): ${[...shown, ...more].join("; ")}`,
+  };
+}
+
+// 設定が Docker を求めるかが、タスクの選びと違う問題。
+function dockerProblem(item: RunContext["item"]): Problem {
+  return {
+    kind: "checks_failed",
+    detail: setsUpDocker(item)
+      ? `${CONFIG_PATH} must have "requires": ["docker"], because this item sets up a repository that uses Docker`
+      : `${CONFIG_PATH} must not have requires and services, because this item does not set up Docker`,
   };
 }
 

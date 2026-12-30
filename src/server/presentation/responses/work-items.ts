@@ -3,7 +3,11 @@ import type { LeftoverIssueItem } from "@/server/application/list-leftover-issue
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { IssueLeftover } from "@/server/application/read-issue-leftover";
 import type { OriginLink } from "@/server/application/work-item-lineage";
-import { keepsRecording, type WorkItemLink } from "@/server/domain/work-item";
+import {
+  keepsRecording,
+  setsUpDocker,
+  type WorkItemLink,
+} from "@/server/domain/work-item";
 import {
   isReady,
   type WorkItemReadiness,
@@ -183,6 +187,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     startAfter: toIsoOrNull(item.startAfter),
     // 「録画を残す」の入切。一覧には載せない。
     recording: keepsRecording(item),
+    // 初期設定で、Docker を使う設定を書くか。一覧には載せない。
+    docker: setsUpDocker(item),
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,

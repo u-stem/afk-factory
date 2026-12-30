@@ -230,6 +230,7 @@ describe("createAddWorkItem", () => {
         patternJudgedAt: null,
         startAfter: null,
         recording: false,
+        docker: false,
         createdAt: NOW,
         updatedAt: NOW,
       },

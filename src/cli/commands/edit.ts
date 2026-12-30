@@ -17,8 +17,8 @@ import {
   parseKind,
   parsePattern,
   PATTERN_OPTION,
-  printRecording,
   printStartAfter,
+  printSwitches,
   readBack,
   readDescription,
   RECORDING_OPTION,
@@ -98,7 +98,7 @@ function confirmedFields(
               (updated.recording ?? false) === recording,
             needsStop: recording,
             print: (updated: Safe<WorkItemDetail>) =>
-              printRecording(context, updated),
+              printSwitches(context, updated, ["recording"]),
           },
         ]),
   ];

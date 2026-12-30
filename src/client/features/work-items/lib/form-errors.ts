@@ -24,6 +24,7 @@ export type ErrorField =
   | "causedBy"
   | "description"
   | "recording"
+  | "docker"
   | "startAfter";
 
 // 画面の上から並べた欄。題と説明の下に、ほかの欄の札を並べる(`composerChipsOf`)。
@@ -38,6 +39,7 @@ const FIELD_ORDER = [
   "pattern",
   "startAfter",
   "recording",
+  "docker",
 ] as const satisfies readonly ErrorField[];
 
 // 流れの欄の誤りとして出す、API の欄の名前。

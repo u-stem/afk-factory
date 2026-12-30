@@ -36,6 +36,7 @@
 | `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                                                  |
 | `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                                      |
 | `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                                               |
+| `docker`                 | integer | 初期設定で、Docker を使う設定を書くか。足すときにだけ書く。NOT NULL。0 か 1。既定値 0                                                                                                                                                                          |
 
 - `number` は、タスクを作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う

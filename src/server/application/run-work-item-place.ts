@@ -13,6 +13,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { needsDocker } from "@/server/domain/config-rules";
+import { setsUpDocker } from "@/server/domain/work-item";
 
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
 const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
@@ -25,6 +26,7 @@ type OpenedPlace = Pick<
 
 /**
  * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。使わなければ、Mac のままにする。
+ * 初期設定の実行は、設定をこれから書くので、タスクの選び(`setsUpDocker`)で決める。
  *
  * @param flow 実行の流れ。
  * @param config 準備で決めたコミットの設定。なければ null。
@@ -37,8 +39,8 @@ export async function openPlace(
   config: RepoConfig | null,
   mode: SandboxRequest["mode"],
 ): Promise<OpenedPlace | undefined> {
-  if (!needsDocker(config)) return undefined;
-  const { deps, run, stop } = flow;
+  const { deps, run, stop, item } = flow;
+  if (!needsDocker(config) && !setsUpDocker(item)) return undefined;
   const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
   stop.check();
   if (opened === undefined) {
@@ -55,7 +57,7 @@ export async function openPlace(
  * 動いているサービスには、何も起きない(`docker compose up` など)ことを前提に、何度でも流す。
  *
  * @param usage 実行の金額と時間を数えるもの。
- * @param config 準備で決めたコミットの設定。なければ null。
+ * @param config 準備で決めたコミットか、初期設定の実行が書いた設定。なければ null。
  * @returns 通らなかったコマンドと、その出力の末尾。すべて通れば undefined。
  */
 export async function findFailedService(

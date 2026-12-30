@@ -10,6 +10,7 @@ import { plain, type TextPart } from "@/client/lib/text-parts";
 import { documentChoiceOf } from "@/shared/flow-pattern";
 import { GATE_DOCUMENT_NAMES } from "@/shared/gate-document-text";
 import {
+  DOCKER_NOTE,
   FACTORY_CHOICE_LABEL,
   FACTORY_CHOICE_PENDING_TEXT,
   FIELD_LABELS,
@@ -182,6 +183,23 @@ const CHOICES = {
         choose: () => onRecordingChange(!recording),
       },
     ],
+    note: undefined,
+  }),
+  docker: ({ dockerChoice }) => ({
+    multiple: true,
+    choices:
+      dockerChoice === undefined
+        ? []
+        : [
+            {
+              ...PLAIN_CHOICE,
+              key: "docker",
+              label: FIELD_LABELS.docker,
+              checked: dockerChoice.checked,
+              note: DOCKER_NOTE,
+              choose: () => dockerChoice.onChange(!dockerChoice.checked),
+            },
+          ],
     note: undefined,
   }),
 } as const satisfies Record<
