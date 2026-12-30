@@ -450,6 +450,7 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
+    openSandbox: undefined,
     commands: {
       run: async (_cwd, command) => {
         events.push(`command ${command}`);
@@ -1178,6 +1179,27 @@ describe("a setup item", () => {
         expect(world.requests[1]?.prompt).toContain(
           `<check-output-${NONCE}>\ngit status\n</check-output-${NONCE}>`,
         );
+      });
+
+      test("runs no command of a config that asks for Docker", async () => {
+        const result = await failure({
+          heads: [{ text: "docker" }],
+          reads: {
+            docker: {
+              kind: "present",
+              config: {
+                ...AGENT_CONFIG,
+                requires: ["docker"],
+                services: ["docker compose up -d --wait"],
+              },
+            },
+          },
+        });
+
+        expect([result.kind, result.detail]).toEqual([
+          "checks_failed",
+          expect.stringContaining("must not have requires and services"),
+        ]);
       });
 
       test("fails with checks_failed for a check that verifies nothing", async () => {

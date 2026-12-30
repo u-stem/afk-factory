@@ -27,6 +27,7 @@ export function stopReasonCounts(
     conflict_unresolved: 0,
     review_state_unsafe: 0,
     sandbox_failed: 0,
+    services_failed: 0,
     paused_without_failure: 0,
     unrecorded: 0,
     ...overrides,

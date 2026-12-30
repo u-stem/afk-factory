@@ -28,6 +28,10 @@ import {
   type RunFlow,
 } from "@/server/application/run-work-item-flow";
 import { readOptionalConfig } from "@/server/application/run-work-item-investigation";
+import {
+  findFailedService,
+  openPlace,
+} from "@/server/application/run-work-item-place";
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { collectReviewFacts } from "@/server/application/run-work-item-review-facts";
 import {
@@ -67,7 +71,6 @@ import {
 import { isSameRepository } from "@/server/domain/repository-identity";
 import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind } from "@/server/domain/run";
-import { ON_MAC } from "@/server/domain/run-place";
 
 // 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const TRIAGE_UNREADABLE_REASON =
@@ -101,6 +104,10 @@ const HEAD_READ_WAIT_MS = 2000;
 // `setup` のコマンドが通らなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const SETUP_FAILED_REASON =
   "setup のコマンドが通らなかったので、コードを動かしませんでした";
+
+// サービスを起動するコマンドが通らなかったときに、報告に書く文。画面に出る。動かし始めた後にも使う。
+const SERVICES_FAILED_REASON =
+  "サービスを起動するコマンドが通らなかったので、コードを動かすのをやめました";
 
 // VM を使えなくなったときに、報告に書く文。画面に出る。動かし始めた後にも使う。
 const SANDBOX_FAILED_REASON =
@@ -247,9 +254,11 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
+  // 会話は、始めた場所でしか続けられない。コードを動かすレビューは、読む起動から VM の中で始める。
+  if (mode === "executing") await openPlace(flow, config, "new");
   return {
     configSha,
     base: pinned.headSha,
@@ -502,7 +511,7 @@ export function reviewTargetOf(
  *
  * 判断と報告は、直前の起動のキャッシュを読めるときは、直前の起動と同じ道具で、呼び出しを断り、文の中の JSON で答えさせる。読めないときは、道具を渡さずに答えさせる(`askInForm`)。
  * 動かしてよいかの判断(`triagePrompt`)は、道具を使わせずに答えさせる。判断は、エージェントの判断であり、境界ではない。
- * 判断が「動かさない」か、読めないか、`setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
+ * 判断が「動かさない」か、読めないか、`services` か `setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
  * VM を使えなくなったときも、動かし始めた後でも、そこでやめて報告まで進む。
  * 方式が `read_only` なら、動かさず、`setup` も流さない。
  * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
@@ -687,7 +696,7 @@ function previousHeadOfFix(context: RunContext): string | null {
 }
 
 // コードを動かして確かめる。`resumed` なら、`setup` を流し終えて動かし始めた実行の続きなので、`setup` を流し直さない。
-// `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
+// `services` か `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
 // 頼みには、`setup` のコマンドがあるかを伝える。ないときは何も流していないと伝える(`reviewExecutePrompt`)。再開で頼みを作り直すときも、同じ設定から決める。
 // 設定の検証のコマンドも渡す。設定は、既定のブランチの先頭から読んだもので、PR を書いた人は変えられない。
 // 動かす起動には、最後のメッセージにレビューの報告を書かせる(`reviewExecuteReportLines`)。報告のためだけに、起動を起こさないため。
@@ -734,6 +743,15 @@ async function runReviewedCode(
   if (blocked !== undefined) return decline(blocked, resumed);
   setPhase(context, "verifying");
   const setup = context.config?.setup ?? [];
+  // 止めた VM のコンテナは、起こしても戻らないので、再開のときも流す。
+  const failedService = await findFailedService(context.usage, context.config);
+  if (failedService !== undefined) {
+    context.deps.logError(
+      `${failedService.command} failed when review run ${context.run.id} was about to run the code:`,
+      new Error(failedService.output),
+    );
+    return decline(SERVICES_FAILED_REASON, resumed);
+  }
   if (!resumed) {
     for (const command of setup) {
       const result = await context.usage.runCommand(command);

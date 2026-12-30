@@ -54,7 +54,7 @@ export const IMPROVEMENT_COOLDOWN_MS = 30 * DAY_MS;
  * 再発防止の対象にする失敗の種類。
  *
  * リポジトリの側の変更で直せる種類だけを挙げる。
- * 準備のコマンドと検証の設定、エージェントへの指示、コードを直せば、起きなくなる失敗である。
+ * サービスと準備のコマンドと検証の設定、エージェントへの指示、コードを直せば、起きなくなる失敗である。
  * ほかの種類は、足さない。リポジトリの側を直しても、起きなくなるとは言えないためである。
  * - 時間と金額の上限、エージェントの失敗、push と PR の失敗、秘密の値の検出、拡張の食い違いは、作業の重さや、ファクトリーと環境の側の事情で起きる
  * - 作業のフォルダ、ブランチ、先頭のコミット、衝突、レビューの状態の種類は、PR の経過で起きる
@@ -63,6 +63,7 @@ export const IMPROVEMENT_COOLDOWN_MS = 30 * DAY_MS;
  */
 export const IMPROVABLE_FAILURE_KINDS = [
   "setup_failed",
+  "services_failed",
   "checks_failed",
   "missing_trailer",
 ] as const satisfies readonly FailureKind[];
@@ -247,6 +248,10 @@ const FAILURES = {
     label: "準備のコマンドが通りませんでした",
     passes: () => "準備のコマンドが通ること",
   },
+  services_failed: {
+    label: "サービスを起動するコマンドが通りませんでした",
+    passes: () => "サービスを起動するコマンドが通ること",
+  },
   checks_failed: {
     label: "検証が通りませんでした",
     passes: (check: string | null) =>
@@ -314,7 +319,7 @@ export function improvementProposalText(choice: ProposalChoice): {
       "",
       "原因は、次のどれかにあります。",
       "",
-      "- `.afk-factory/config.json` の `setup` と `checks`",
+      "- `.afk-factory/config.json` の `services`、`setup`、`checks`",
       "- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）",
       "- コード",
       "",

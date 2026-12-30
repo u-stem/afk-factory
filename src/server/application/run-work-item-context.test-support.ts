@@ -835,6 +835,7 @@ export function fakeContext(
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       findingHolds: { labelOf: () => "present" },
       git: NO_GIT,
+      openSandbox: undefined,
       commands: { run: unused },
       mutationReport: { clear: unused, read: unused },
       mutationTests: createFakeMutationTests(),

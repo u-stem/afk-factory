@@ -6,6 +6,10 @@ import type {
   OpenPullRequestStatus,
 } from "@/server/application/join-conflict-resolution";
 import type {
+  OpenedSandbox,
+  SandboxRequest,
+} from "@/server/application/open-sandbox";
+import type {
   AgentOutcome,
   AgentRequest,
   RateLimitInfo,
@@ -937,6 +941,18 @@ function setUp(options: Options = {}) {
       },
     },
     git,
+    openSandbox: async ({
+      run: { id },
+      mode,
+    }: SandboxRequest): Promise<OpenedSandbox> => {
+      prepareOrder.push(`open ${id} ${mode}`);
+      return {
+        ok: true,
+        place: { kind: "sandbox", name: "afk-run-1" },
+        needsSetup: true,
+        markPrepared: () => prepareOrder.push("prepared"),
+      };
+    },
     commands: {
       run: async (_cwd: string, command: string) => {
         commands.push(command);
@@ -1721,6 +1737,28 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.commands).toEqual(["bun install", "bun test"]);
+    });
+
+    // PR を作ったときに、前の VM は消えている。
+    test("prepares in a new sandbox when the repository needs Docker", async () => {
+      const world = setUp({
+        config: {
+          ...CONFIG,
+          requires: ["docker"],
+          services: ["docker compose up"],
+        },
+      });
+
+      await world.start();
+
+      const from = world.prepareOrder.indexOf(`open ${REVISION.id} new`);
+      expect([
+        world.prepareOrder.slice(from, from + 3),
+        world.requests[0]?.place.kind,
+      ]).toEqual([
+        [`open ${REVISION.id} new`, "run docker compose up", "run bun install"],
+        "sandbox",
+      ]);
     });
 
     test("verifies the commits from the range base to the head of the branch", async () => {
@@ -6496,6 +6534,34 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
         REMOTE_HEAD,
         [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
         [],
+      ]);
+    });
+
+    // 衝突の印が compose のファイルに入ると、`setup` より先に、サービスが落ちる。
+    test("goes back to the head of the pull request when a service does not start on the merge", async () => {
+      const world = setUp({
+        ...JOINED,
+        config: {
+          ...CONFIG,
+          requires: ["docker"],
+          services: ["docker compose up"],
+        },
+        commandResults: { "docker compose up": [false, true] },
+      });
+
+      await world.start();
+
+      expect([world.prepareOrder.slice(0, 7), world.pushes]).toEqual([
+        [
+          `restore ${M0}`,
+          `open ${REVISION.id} new`,
+          "run docker compose up",
+          `restore ${REMOTE_HEAD}`,
+          `open ${REVISION.id} new`,
+          "run docker compose up",
+          "run bun install",
+        ],
+        [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
       ]);
     });
 

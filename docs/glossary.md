@@ -210,6 +210,12 @@
 - 違い: 「作業のフォルダ」は、実行ごとに作るフォルダである
 - 定義: [data.md](./reference/data.md) の「保存するもの」
 
+### VM
+
+- 意味: Docker を使うリポジトリの作業を中で動かす、実行ごとの仮想のコンピューター
+- 違い: コンテナは、VM の中の Docker が動かす、DB などのサービスである
+- 定義: [pipeline.md](./factory/pipeline.md) の「VM の中で動かす実行」
+
 ### 初期設定
 
 - 意味: `.afk-factory/config.json` を足す、種別 `setup` のタスク

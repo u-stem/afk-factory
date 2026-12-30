@@ -233,8 +233,20 @@ describe("isParkableStop", () => {
   });
 
   // 続きの実行は、準備の段階でも、前の実行の作業を持っている。
-  test("parks a sandbox that failed while a continuation prepares", () => {
-    expect(isParkableStop("sandbox_failed", "preparing", true)).toBe(true);
+  test.each(["sandbox_failed", "setup_failed", "time_exceeded"] as const)(
+    "parks %s while a continuation prepares",
+    (kind) => {
+      expect(isParkableStop(kind, "preparing", true)).toBe(true);
+    },
+  );
+
+  // 作業の段階で準備が通らないのは、再開した実行である。
+  test("parks a setup that failed for a run that already has work", () => {
+    expect(
+      [...WORKING, ...PREPARING_OR_LATER].map((phase) =>
+        isParkableStop("setup_failed", phase, false),
+      ),
+    ).toEqual([true, true, true, false, false, false]);
   });
 
   test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
@@ -292,6 +304,7 @@ describe("isParkableStop", () => {
         "time_exceeded",
         "budget_exceeded",
         "sandbox_failed",
+        "setup_failed",
       ].includes(kind),
   );
 

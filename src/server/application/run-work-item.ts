@@ -23,7 +23,6 @@ import {
   type ConflictResolutionContext,
   currentPhase,
   GateReached,
-  outputTail,
   type PinnedExtension,
   PullRequestClosed,
   PullRequestTaken,
@@ -68,9 +67,14 @@ import {
   UNREADABLE_PARENT_PLAN,
 } from "@/server/application/run-work-item-parent-prompts";
 import {
+  preparePlace,
+  reopenPlace,
+} from "@/server/application/run-work-item-place";
+import {
   continuationPrompt,
   CONTINUE_PROMPT,
   implementPrompt,
+  withFailedPreparation,
 } from "@/server/application/run-work-item-prompts";
 import {
   publish,
@@ -171,7 +175,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
  * - 検証が、エージェントの書いた設定を読んで、その `setup` と `checks` を流す
- * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
+ * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。例外は、VM を作り直したときである(`reopenPlace`)。
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。例外は、レビューの実行が、CI の結果を読み直すときである(`reopenReview`)。
  * 時間と金額の上限は、流れを始めるたびに、タスクのプロダクトの上書きと全体の設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行とタスクを失敗にする。
@@ -221,6 +225,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         stop,
         settings,
         workspace,
+        place: { current: ON_MAC },
         lastMessage,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
@@ -319,18 +324,10 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
-  for (const command of config?.setup ?? []) {
-    const result = await usage.runCommand(command);
-    if (!result.ok) {
-      throw new RunFailure(
-        "setup_failed",
-        `setup command ${command} failed:\n${outputTail(result.output)}`,
-      );
-    }
-  }
+  await preparePlace(flow, usage, config);
   return openSession(flow, {
     configSha: sha,
     base,
@@ -347,6 +344,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
 // 入力待ちから続けた実行を準備する。連なりの最初の実行の worktree と着手のコミットを引き継いで開く。
 // ネットワークには出ない。複製を最新にせず、worktree を消して作り直さず、setup も流し直さない。
 // エージェントが壊した設定で `setup_failed` になり、続きで直せなくなるのを避けるため。止めた実行の再開(`reopen`)と同じ扱いである。
+// VM を作り直したときだけは、setup を流し直す。通らなくても進み、エージェントに直させる(`reopenPlace`)。
 // worktree がなければ、`reopen` と同じく `worktree_missing` にする。
 // 着手のコミットは、始めるときに止まった実行から写してある。ないときは、続ける先がないので失敗にする。
 async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
@@ -360,7 +358,7 @@ async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
   return reopen(flow, startSha);
 }
 
-// 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
+// 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は、VM を作り直したときだけ流し直す(`reopenPlace`)。
 // ネットワークには出ない。例外は、レビューの実行が、CI の結果を読み直すときである(`reopenReview`)。複製を最新にしないので、着手のコミットも、拡張リポジトリのコミットも、読む設定と拡張も変わらない。
 // 修正の実行の PR の基点は、実行に書いた既定のブランチの先頭と PR の先頭から、準備のときと同じに決まる。
 // 修正の実行は、PR を作った実行の worktree を使う。
@@ -417,9 +415,15 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     run,
     settings: flow.settings,
     worktree,
-    place: ON_MAC,
+    place: flow.place,
     stop,
   });
+  const failedPreparation = await reopenPlace(
+    flow,
+    usage,
+    config,
+    reviewing?.review ?? null,
+  );
   return openSession(flow, {
     configSha: readFrom,
     base,
@@ -429,6 +433,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     extension: pinnedExtension(run),
     resolution,
     review: reviewing?.review ?? null,
+    failedPreparation,
     usage,
   });
 }
@@ -663,26 +668,29 @@ async function layerStages(
     ...bundled,
     mcpServers: {
       ...bundled.mcpServers,
-      ...deps.factoryMcpServers({
-        id: run.id,
-        repository: run.repository,
-        // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
-        ...(prepared.review?.mode === "executing"
-          ? {
-              scope: {
-                pullRequestNumber: prepared.review.pullRequestNumber,
-                pullRequestId: prepared.review.pullRequestId,
-                headSha: prepared.review.headSha,
-                viewerLogin: prepared.review.viewerLogin,
-              },
-            }
-          : {}),
-        // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
-        // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
-        ...(prepared.review?.mode === "read_only"
-          ? { reviewedPullRequest: prepared.review.pullRequestNumber }
-          : {}),
-      }),
+      ...deps.factoryMcpServers(
+        {
+          id: run.id,
+          repository: run.repository,
+          // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
+          ...(prepared.review?.mode === "executing"
+            ? {
+                scope: {
+                  pullRequestNumber: prepared.review.pullRequestNumber,
+                  pullRequestId: prepared.review.pullRequestId,
+                  headSha: prepared.review.headSha,
+                  viewerLogin: prepared.review.viewerLogin,
+                },
+              }
+            : {}),
+          // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
+          // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
+          ...(prepared.review?.mode === "read_only"
+            ? { reviewedPullRequest: prepared.review.pullRequestNumber }
+            : {}),
+        },
+        flow.place.current,
+      ),
     },
   };
   const repository = await readStage(
@@ -769,6 +777,7 @@ async function openSession(
     resolution: prepared.resolution,
     review: prepared.review,
     ciLogs: prepared.ciLogs,
+    failedPreparation: prepared.failedPreparation,
     record: extensions.record,
     extensionDir: extensions.dir,
     methods: merged.value.methods,
@@ -781,7 +790,7 @@ async function openSession(
       // モデルと effort は、上限と同じく、実行が始まったとき、または再開したときの設定で選ぶ。
       settings: flow.settings,
       cwd: prepared.worktree,
-      place: ON_MAC,
+      place: flow.place.current,
       extensions,
       // 読むだけのレビューの主のセッションは、読む道具と GitHub だけを持つ。ほかの主のセッションは、作業の道具を持つ。
       audience: prepared.review?.mode === "read_only" ? "github" : "work",
@@ -1006,7 +1015,12 @@ async function askForWork(context: RunContext): Promise<void> {
       : undefined;
   if (phase !== "fixing") setPhase(context, "implementing");
   await context.session.work(
-    asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
+    withFailedPreparation(
+      asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
+      context.failedPreparation ?? [],
+      () => context.deps.ids.generate(),
+      "change",
+    ),
     "build",
   );
 }
@@ -1392,7 +1406,7 @@ function cancelForTakenPullRequest(deps: RunWorkItemDeps, run: Run): void {
 }
 
 // 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。
-// 入力待ちにするのは、実装のタスク(初期設定と調査と修正の実行は除く)が、作業の段階で止まったときと、PR の段階か続きの準備で VM が使えなくなったときだけ(`isParkableStop`)。
+// 入力待ちにするのは、実装のタスク(初期設定と調査と修正の実行は除く)が、作業の段階で止まったときと、PR の段階か続きの準備で VM が使えなくなったときと、前の作業を続ける準備が通らなかったときだけ(`isParkableStop`)。
 // `run` は流れを始めた時の行で、段階が古い。止まったときの行とタスクを読み直して決める。
 // タスクが進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
 // 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。

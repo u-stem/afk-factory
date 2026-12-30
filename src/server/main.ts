@@ -1,6 +1,13 @@
 import { Database } from "bun:sqlite";
 import { existsSync, realpathSync } from "node:fs";
-import { constants, homedir, userInfo } from "node:os";
+import {
+  availableParallelism,
+  constants,
+  homedir,
+  tmpdir,
+  totalmem,
+  userInfo,
+} from "node:os";
 import { dirname, join } from "node:path";
 
 import { serve } from "bun";
@@ -123,6 +130,7 @@ import { createManagePhones } from "@/server/application/manage-phones";
 import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { occupancyWaitOfFix } from "@/server/application/occupied-runs";
+import { createOpenSandbox } from "@/server/application/open-sandbox";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseLostRuns } from "@/server/application/pause-lost-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
@@ -244,6 +252,8 @@ import { localNamesOf } from "@/server/domain/local-names";
 import { PHONE_NUMBER_DIGITS } from "@/server/domain/phone";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
+import { urlFrom } from "@/server/domain/run-place";
+import { sandboxSizeOf } from "@/server/domain/sandbox-size";
 import {
   SERVER_STOP_SIGNALS,
   type ServerStopSignal,
@@ -395,6 +405,7 @@ import {
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import {
   countTemplatePushFailures,
@@ -457,6 +468,7 @@ import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
 import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
+import { createSbxTemplates } from "@/server/infrastructure/sandbox/sbx-templates";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
@@ -589,8 +601,10 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 要らなくなった VM を見回る間隔。止まった VM が、メモリと数 GB のディスクを使い続けないようにする。
 const TEND_SANDBOXES_INTERVAL_MS = 5 * 60 * 1000;
+// 同時に動かせる VM の数。1台の大きさを決める。
+const MAX_SANDBOXES = 1;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と点検)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、設定のファイルに書いたコマンド)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for(`${APP_NAME}.runner`);
 
@@ -1425,6 +1439,41 @@ const agentVersion = createClaudeVersion({
   ...agentDirs,
   registry,
 });
+const runFolders = createRunFolders({ runsDir: dirs.runs });
+// VM を開く側と見回る側が、同じ控えと同じ錠を使う。開いている途中の VM を、見回りが片付けないためである。
+const sandboxes = sandboxEntry && {
+  sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
+  records: createSqliteRunSandboxRecords(db, systemClock),
+  turn: createKeyedLock(),
+};
+// 実行を閉じ込める VM を開く。`sbx` が入っていなければ undefined で、Docker を使うリポジトリの実行は失敗する。
+const openSandbox =
+  sandboxEntry &&
+  sandboxes &&
+  createOpenSandbox({
+    ...sandboxes,
+    templates: createSbxTemplates({
+      ...sandboxEntry,
+      registry,
+      claudeVersion: () => agentVersion.read(tmpdir()),
+      bun: { path: process.execPath, version: Bun.version },
+      // データの置き場ごとに分ける。同じ Mac の開発用のサーバーと、互いのひな形を消し合わないためである。
+      repository: `${APP_NAME}-${Bun.hash(dirs.runs).toString(16)}`,
+    }),
+    commands: shellCommands,
+    git,
+    folders: runFolders,
+    clock: systemClock,
+    clonePath: (fullName) => cloneDir(dirs.repos, fullName),
+    size: sandboxSizeOf(
+      {
+        cpus: availableParallelism(),
+        memoryMib: Math.floor(totalmem() / 1024 ** 2),
+      },
+      MAX_SANDBOXES,
+    ),
+    hostPort: () => server.port ?? PRODUCTION_PORT,
+  });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
 // 操作の録画の記録と、録画のファイル。録る段が書き、画面の API が読む。
@@ -1605,10 +1654,11 @@ const runWorkItem = createRunWorkItem({
     ]),
   factoryStage: FACTORY_STAGE,
   factorySetupStage: FACTORY_SETUP_STAGE,
+  openSandbox,
   // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
-  factoryMcpServers: (run) =>
+  factoryMcpServers: (run, place) =>
     factoryMcpServers(
-      `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`,
+      urlFrom(place, `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`),
       agentGithubSessions.open(
         run.id,
         run.repository,
@@ -3552,7 +3602,6 @@ const purgeServerStarts = () =>
   serverStartStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
 const purgeInternalErrorSurges = () =>
   internalErrorSurgeStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
-const runFolders = createRunFolders({ runsDir: dirs.runs });
 const cleanUpRuns = createCleanUpRuns({
   cleanups: runCleanupRepository,
   git,
@@ -3594,12 +3643,10 @@ const watchCleanUp = createWatcher(
 // 実行を閉じ込めた VM のうち、要らなくなったものを止めるか消す。`sbx` が入っていなければ、VM もないので、何もしない。
 // 実行の終わりは、流れの外(中止、PR のマージなど)にもあるので、間隔でも流す。控えがなければ、`sbx` を呼ばずに終わる。
 const tendSandboxes =
-  sandboxEntry === undefined
+  sandboxes === undefined
     ? undefined
     : createTendSandboxes({
-        records: createSqliteRunSandboxRecords(db, systemClock),
-        sandbox: createSbxSandbox({ ...sandboxEntry, registry }),
-        turn: createKeyedLock(),
+        ...sandboxes,
         runs: runRepository,
         workItems: repository,
         control,

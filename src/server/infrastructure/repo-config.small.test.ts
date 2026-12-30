@@ -248,6 +248,71 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test("reads what the repository requires and its services", () => {
+    const text = JSON.stringify({
+      requires: ["docker"],
+      services: ["docker compose up -d --wait"],
+      checks: [{ name: "test", run: "bun test" }],
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      kind: "present",
+      config: {
+        requires: ["docker"],
+        services: ["docker compose up -d --wait"],
+      },
+    });
+  });
+
+  test("adds no keys for Docker when the file leaves them out", () => {
+    const read = parseRepoConfig(
+      JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
+    );
+
+    expect(
+      read.kind === "present" &&
+        ("requires" in read.config || "services" in read.config),
+    ).toBe(false);
+  });
+
+  test.each<[string, object, string, RepoConfigProblem]>([
+    [
+      "an unknown requirement",
+      { requires: ["podman"] },
+      "requires.0",
+      "invalid",
+    ],
+    [
+      "a requirement that is no list",
+      { requires: "docker" },
+      "requires",
+      "invalid",
+    ],
+    // サービスは、VM の中の Docker でだけ動かす。
+    [
+      "services without Docker",
+      { services: ["compose up"] },
+      "services",
+      "invalid",
+    ],
+    [
+      "an empty service command",
+      { requires: ["docker"], services: [""] },
+      "services.0",
+      "empty",
+    ],
+  ])("reports %s", (_case, keys, path, problem) => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      ...keys,
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
+    });
+  });
+
   test("reads the kind of a check", () => {
     const text = JSON.stringify({
       checks: [{ name: "format", run: "bun fmt --check", kind: "format" }],

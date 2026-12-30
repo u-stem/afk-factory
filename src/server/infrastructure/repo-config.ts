@@ -5,7 +5,12 @@ import type {
   RepoConfigProblem,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
-import { CHECK_KINDS, WORKFLOW_CHANGES } from "@/server/domain/config-rules";
+import {
+  CHECK_KINDS,
+  needsDocker,
+  REPO_REQUIREMENTS,
+  WORKFLOW_CHANGES,
+} from "@/server/domain/config-rules";
 import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
 import { SCHEDULED_CHECK_LIMITS } from "@/server/domain/scheduled-check";
 
@@ -36,28 +41,36 @@ const scheduledChecks = z
   });
 
 /** `.afk-factory/config.json` の形。設定のファイルの読み方の SSOT。 */
-const repoConfigSchema = z.object({
-  setup: z.array(command).default([]),
-  checks: z
-    .array(
-      z.object({
-        name: command,
-        run: command,
-        kind: z.enum(CHECK_KINDS).optional(),
-      }),
-    )
-    .min(1),
-  // 省略だけを許す。`null` は、書き間違いとして断る。
-  mutation: z.object({ run: command }).optional(),
-  // `mutation` と同じく、省略だけを許す。
-  recording: z.object({ run: command }).optional(),
-  prTemplate: command.nullish().transform((path) => path ?? null),
-  // 空の glob はどのパスにも合わないので、書き間違いとして断る。
-  protectedPaths: z.array(z.string().min(1)).default([]),
-  workflowChanges: z.enum(WORKFLOW_CHANGES).default("hold"),
-  // `mutation` と同じく、省略だけを許す。
-  scheduledChecks: scheduledChecks.optional(),
-});
+const repoConfigSchema = z
+  .object({
+    // `mutation` と同じく、省略だけを許す。
+    requires: z.array(z.enum(REPO_REQUIREMENTS)).optional(),
+    services: z.array(command).optional(),
+    setup: z.array(command).default([]),
+    checks: z
+      .array(
+        z.object({
+          name: command,
+          run: command,
+          kind: z.enum(CHECK_KINDS).optional(),
+        }),
+      )
+      .min(1),
+    // 省略だけを許す。`null` は、書き間違いとして断る。
+    mutation: z.object({ run: command }).optional(),
+    // `mutation` と同じく、省略だけを許す。
+    recording: z.object({ run: command }).optional(),
+    prTemplate: command.nullish().transform((path) => path ?? null),
+    // 空の glob はどのパスにも合わないので、書き間違いとして断る。
+    protectedPaths: z.array(z.string().min(1)).default([]),
+    workflowChanges: z.enum(WORKFLOW_CHANGES).default("hold"),
+    // `mutation` と同じく、省略だけを許す。
+    scheduledChecks: scheduledChecks.optional(),
+  })
+  // サービスは、VM の中の Docker で動かす。Mac では動かさない。
+  .refine((config) => config.services === undefined || needsDocker(config), {
+    path: ["services"],
+  });
 
 // 読んだ JSON の中で、場所をたどって値があるかを見る。zod の `input` は、既定では付かないので頼らない。
 function hasValueAt(json: unknown, path: readonly PropertyKey[]): boolean {

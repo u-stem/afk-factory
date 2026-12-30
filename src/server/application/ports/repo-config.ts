@@ -1,8 +1,16 @@
-import type { CheckKind, WorkflowChanges } from "@/server/domain/config-rules";
+import type {
+  CheckKind,
+  RepoRequirement,
+  WorkflowChanges,
+} from "@/server/domain/config-rules";
 import type { ScheduledCheckRegistration } from "@/server/domain/scheduled-check";
 
 /** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)の時点から読む。 */
 export type RepoConfig = {
+  /** 実行の場所に要る仕組み。`docker` があれば、実行を VM の中で動かす。決めていなければ、欄がない。 */
+  readonly requires?: readonly RepoRequirement[] | undefined;
+  /** 検証やテストがつなぐサービス(データベースなど)を起こすコマンド。準備の前、検証のたび、再開のときに、順に流す。`requires` に `docker` があるときだけ書ける。決めていなければ、欄がない。 */
+  readonly services?: readonly string[] | undefined;
   /** 着手の前に、worktree の中で順に流すコマンド。 */
   readonly setup: readonly string[];
   /** 検証のコマンド。流す順に並ぶ。1つ以上ある。`kind` は、ファクトリーの特別な扱いを決める印で、省くと特別な扱いはない。 */

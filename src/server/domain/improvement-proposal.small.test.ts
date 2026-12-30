@@ -68,6 +68,7 @@ describe("IMPROVABLE_FAILURE_KINDS", () => {
     expect([...IMPROVABLE_FAILURE_KINDS].sort()).toEqual([
       "checks_failed",
       "missing_trailer",
+      "services_failed",
       "setup_failed",
     ]);
   });
@@ -508,6 +509,22 @@ describe("improvementProposalText", () => {
     ).not.toContain("変えずに通る");
   });
 
+  test("asks that the service commands pass for a failure of the services", () => {
+    const { title, description } = improvementProposalText({
+      ...CHOICE,
+      failureKind: "services_failed",
+      failedCheck: null,
+    });
+
+    expect([
+      title,
+      description.includes("- サービスを起動するコマンドが通ること"),
+    ]).toEqual([
+      "繰り返す失敗を直す: サービスを起動するコマンドが通りませんでした",
+      true,
+    ]);
+  });
+
   test("asks that the setup commands pass for a failure of the setup", () => {
     expect(
       improvementProposalText({
@@ -536,7 +553,7 @@ describe("improvementProposalText", () => {
 
   test("tells where the cause may lie", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "- `.afk-factory/config.json` の `setup` と `checks`\n- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）\n- コード",
+      "- `.afk-factory/config.json` の `services`、`setup`、`checks`\n- リポジトリのエージェントへの指示（`CLAUDE.md`、`.claude/`）\n- コード",
     );
   });
 

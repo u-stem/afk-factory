@@ -34,14 +34,14 @@ export type SandboxRequest = {
 /**
  * 開いた結果。
  *
- * `made` は、新しく作ったか。作ったときは、準備のコマンド(`setup`)を流し直し、終えたら `markPrepared` を呼ぶ。
- * 呼ばなければ、次の `reuse` は、その VM を使わずに作り直す。
+ * `needsSetup` は、準備のコマンド(`setup`)を流すか。新しく作ったときと、準備を終えていない VM を起こしたときに、真になる。
+ * 終えたら `markPrepared` を呼ぶ。呼ばなければ、次の `reuse` は、その VM を使わずに作り直し、次の `resume` は、また真にする。
  */
-type OpenedSandbox =
+export type OpenedSandbox =
   | {
       readonly ok: true;
       readonly place: RunPlace;
-      readonly made: boolean;
+      readonly needsSetup: boolean;
       readonly markPrepared: () => void;
     }
   | { readonly ok: false; readonly detail: string };
@@ -90,8 +90,8 @@ export function createOpenSandbox(deps: {
   readonly clonePath: (repository: string) => string;
   /** 1台に割り当てる大きさ。 */
   readonly size: Pick<SandboxSpec, "cpus" | "memoryMib">;
-  /** VM から届いてよい、このサーバーのポート。 */
-  readonly hostPort: number;
+  /** VM から届いてよい、このサーバーのポート。待ち受けを始めた後に決まるので、開くときに読む。 */
+  readonly hostPort: () => number;
 }): OpenSandbox {
   const { sandbox } = deps;
 
@@ -117,7 +117,7 @@ export function createOpenSandbox(deps: {
       ],
       ...deps.size,
       template: prepared.template,
-      hostPort: deps.hostPort,
+      hostPort: deps.hostPort(),
     });
     if (!made.ok) return detailOf(made);
     const set = await deps.commands.run(
@@ -162,9 +162,9 @@ export function createOpenSandbox(deps: {
         detail: `the sandbox ${name} is gone, so the session in it cannot continue`,
       };
     }
+    const prepared = left && deps.records.isPrepared(ownerId);
     // 続けるセッションは、作り終えた VM の中でしか始まらない。
-    const usable = mode === "resume" || deps.records.isPrepared(ownerId);
-    const kept = mode !== "new" && left && usable;
+    const kept = mode === "resume" || (mode === "reuse" && prepared);
     // ほかの実行の作業のフォルダを使う実行には、自分の実行の場所も見せる。
     // 投げうるので、VM を作る前に用意する。作った後に投げると、作った VM が残るためである。
     const ownFolder =
@@ -179,7 +179,7 @@ export function createOpenSandbox(deps: {
     return {
       ok: true,
       place: { kind: "sandbox", name },
-      made: !kept,
+      needsSetup: !(kept && prepared),
       markPrepared: () => deps.records.markPrepared(ownerId),
     };
   }

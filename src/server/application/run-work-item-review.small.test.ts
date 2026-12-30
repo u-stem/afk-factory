@@ -437,6 +437,8 @@ type Options = {
   worktreeFails?: boolean;
   /** `setup` のコマンドが通るか。 */
   commandsFail?: boolean;
+  /** VM を開いたときに、新しく作ったか。省くと、作った。 */
+  sandboxKept?: boolean;
   /** `setup` のコマンドの途中で、VM を使えなくなるか。 */
   sandboxFails?: boolean;
   /** タスクが、先に中止などへ動かされているか。状態の移し替えが断られる。 */
@@ -839,6 +841,15 @@ function setUp(options: Options = {}) {
       },
       restoreWorktree: async () => {},
       isIgnored: async () => false,
+    },
+    openSandbox: async ({ run: { id }, mode }) => {
+      events.push(`open ${id} ${mode}`);
+      return {
+        ok: true,
+        place: { kind: "sandbox", name: `afk-${id}` },
+        needsSetup: options.sandboxKept !== true,
+        markPrepared: () => {},
+      };
     },
     commands: {
       run: async (_cwd, command) => {
@@ -4023,6 +4034,120 @@ describe("a review that resumes", () => {
     createdAt: NOW,
     ...NOT_EXECUTED,
     ...overrides,
+  });
+
+  describe("of a repository that needs Docker", () => {
+    const SERVICES_FAILED =
+      "サービスを起動するコマンドが通らなかったので、コードを動かすのをやめました";
+    const DOCKER: RepoConfigRead = {
+      kind: "present",
+      config: {
+        ...CONFIG,
+        requires: ["docker"],
+        services: ["docker compose up"],
+      },
+    };
+    const opensOf = (world: ReturnType<typeof setUp>) =>
+      world.events.filter((event) => event.startsWith("open "));
+    const placesOf = (world: ReturnType<typeof setUp>) =>
+      new Set(world.requests.map(({ place }) => place.kind));
+
+    // 会話は、始めた場所でしか続けられない。
+    test("reads and runs the code in one sandbox", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([opensOf(world), placesOf(world), world.commands]).toEqual([
+        ["open run-1 new"],
+        new Set(["sandbox"]),
+        ["docker compose up", "bun install", "bun run build"],
+      ]);
+    });
+
+    test("opens no sandbox to read only", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        snapshots: [{ ok: true, value: { ...OWN, isCrossRepository: true } }],
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([opensOf(world), placesOf(world)]).toEqual([[], new Set(["mac"])]);
+    });
+
+    test("does not run the code when a service does not start", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        commandsFail: true,
+        outcomes: [READ, completed(SAFE), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([world.commands, world.settled, world.logged]).toEqual([
+        ["docker compose up"],
+        [{ executed: false, stopReason: SERVICES_FAILED }],
+        [
+          [
+            "docker compose up failed when review run run-1 was about to run the code:",
+            new Error("failed"),
+          ],
+        ],
+      ]);
+    });
+
+    // 一時停止の前に、PR のコードを動かし始めている。
+    test("still says that the code was run when a service does not start again", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        sandboxKept: true,
+        commandsFail: true,
+        run: pausedAt("verifying", "session-1"),
+        record: record({ executed: true }),
+        outcomes: [REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.settled).toEqual([
+        { executed: true, stopReason: SERVICES_FAILED },
+      ]);
+    });
+
+    test("goes on in the same sandbox, with its services but without the setup", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        sandboxKept: true,
+        run: pausedAt("verifying", "session-1"),
+        record: record({ executed: true }),
+        outcomes: [completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect([opensOf(world), world.commands]).toEqual([
+        ["open run-1 resume"],
+        ["docker compose up"],
+      ]);
+    });
+
+    test("opens no sandbox to go on with a review that only reads", async () => {
+      const world = setUp({
+        startConfig: DOCKER,
+        run: pausedAt("implementing", "session-1"),
+        record: record({ mode: "read_only" }),
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(opensOf(world)).toEqual([]);
+    });
   });
 
   test("does not read the pull request again or take the head again", async () => {

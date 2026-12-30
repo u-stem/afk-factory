@@ -93,7 +93,7 @@ function setup(
         timeLimitMinutes: options.timeLimitMinutes ?? 60,
       },
       worktree: "/data/runs/run-1/worktree",
-      place: PLACE,
+      place: { current: PLACE },
       stop: createRunControl().begin("run-1"),
     },
   );

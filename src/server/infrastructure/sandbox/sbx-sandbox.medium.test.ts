@@ -113,11 +113,9 @@ describe("create", () => {
 
   // 保存したひな形は、取りに行くと、ないと答えられるため。
   test("uses a saved template without pulling it", async () => {
-    await sandboxWith().create({ ...SPEC, template: "afk-factory:1" });
+    await sandboxWith().create({ ...SPEC, template: "afktory:1" });
 
-    expect(calls()[1]).toContain(
-      "--pull never --template afk-factory:1 claude",
-    );
+    expect(calls()[1]).toContain("--pull never --template afktory:1 claude");
   });
 
   test("gives Docker a larger disk than the default", async () => {

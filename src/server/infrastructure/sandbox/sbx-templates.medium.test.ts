@@ -55,7 +55,7 @@ esac
     env: { PATH: "/usr/bin:/bin" },
     claudeVersion: async () => "2.1.358",
     bun: BUN,
-    repository: "afk-factory",
+    repository: "afktory",
     ...options,
   });
 }
@@ -81,7 +81,7 @@ async function nameOf(templates: ReturnType<typeof createSbxTemplates>) {
 
 describe("prepare of createSbxTemplates", () => {
   test("names the template after the factory", async () => {
-    expect(await nameOf(templatesWith())).toMatch(/^afk-factory:[0-9a-f]{16}$/);
+    expect(await nameOf(templatesWith())).toMatch(/^afktory:[0-9a-f]{16}$/);
   });
 
   // 動いている VM は、保存できない。
@@ -127,7 +127,7 @@ describe("prepare of createSbxTemplates", () => {
   });
 
   test("removes the templates of an earlier recipe, but not those of others", async () => {
-    place("old", "afk-factory");
+    place("old", "afktory");
     place("other", "sandbox-kit-assembled");
 
     await templatesWith().prepare();
@@ -207,7 +207,7 @@ if [ "$did" = rm ]; then sleep 0.2; touch "${folder}/removed"; fi`,
     ["the tools cannot be installed", "exec"],
     ["the VM cannot be saved", "template save"],
   ])("removes the VM and keeps the old template when %s", async (_case, at) => {
-    place("old", "afk-factory");
+    place("old", "afktory");
     const templates = templatesWith(
       `if [ "$did" = "${at}" ]; then echo broken >&2; exit 1; fi`,
     );
@@ -261,7 +261,7 @@ if [ "$did" = rm ]; then sleep 0.2; touch "${folder}/removed"; fi`,
   });
 
   test("keeps the new template when an old one cannot be removed", async () => {
-    place("old", "afk-factory");
+    place("old", "afktory");
     const templates = templatesWith(
       `if [ "$did" = "template rm" ]; then exit 1; fi`,
     );
@@ -272,8 +272,8 @@ if [ "$did" = rm ]; then sleep 0.2; touch "${folder}/removed"; fi`,
 
 describe("removeAll of createSbxTemplates", () => {
   test("removes only what the factory made", async () => {
-    place("one", "afk-factory", "one");
-    place("two", "afk-factory", "two");
+    place("one", "afktory", "one");
+    place("two", "afktory", "two");
     place("other", "sandbox-kit-assembled");
 
     const outcome = await templatesWith().removeAll();
@@ -282,8 +282,8 @@ describe("removeAll of createSbxTemplates", () => {
   });
 
   test("tells that a template could not be removed, and removes the others", async () => {
-    place("one", "afk-factory");
-    place("two", "afk-factory");
+    place("one", "afktory");
+    place("two", "afktory");
     const templates = templatesWith(
       `if [ "$did $4" = "template rm one" ]; then echo busy; exit 1; fi`,
     );
