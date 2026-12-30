@@ -28,11 +28,10 @@ type World = {
   /** 動いている VM の名前。undefined なら、一覧を読めない。 */
   running?: readonly string[] | undefined;
   stopped?: readonly string[];
-  outcome?: SandboxOutcome;
+  /** `run-1` の VM を止めるか消した結果。見回りの回ごとに1つ。省くと、1回の成功。 */
+  outcomes?: readonly SandboxOutcome[];
   /** 順番を待つ間に起きること。 */
   whileWaiting?: (world: { runs: Run[] }) => void;
-  /** 見回る回数。省くと1回。 */
-  rounds?: number;
 };
 
 const ended = (overrides: Partial<Run> = {}) =>
@@ -52,6 +51,7 @@ async function tend(world: World) {
   const calls: string[] = [];
   const errors: string[] = [];
   const turns: string[] = [];
+  let outcome: SandboxOutcome = { ok: true };
   const { running = ["afk-run-1"], stopped = [] } = world;
   const tendSandboxes = createTendSandboxes({
     records: {
@@ -72,13 +72,11 @@ async function tend(world: World) {
       },
       stop: async (name) => {
         calls.push(`stop ${name}`);
-        return world.outcome ?? { ok: true };
+        return outcome;
       },
       remove: async (name) => {
         calls.push(`remove ${name}`);
-        return name === "afk-run-1" && world.outcome !== undefined
-          ? world.outcome
-          : { ok: true };
+        return name === "afk-run-1" ? outcome : { ok: true };
       },
     },
     turn: async (name, task) => {
@@ -103,9 +101,7 @@ async function tend(world: World) {
       errors.push(`${message} ${String(error)}`);
     },
   });
-  for (let round = 0; round < (world.rounds ?? 1); round += 1) {
-    await tendSandboxes();
-  }
+  for (outcome of world.outcomes ?? [outcome]) await tendSandboxes();
   return { calls: calls.slice(1), all: calls, records, errors, turns };
 }
 
@@ -243,8 +239,7 @@ describe("createTendSandboxes", () => {
   test("reports a failure that goes on only once", async () => {
     const { calls, errors } = await tend({
       status: "done",
-      outcome: FAILED,
-      rounds: 2,
+      outcomes: [FAILED, FAILED],
     });
 
     expect([calls, errors]).toEqual([
@@ -253,11 +248,20 @@ describe("createTendSandboxes", () => {
     ]);
   });
 
+  test("reports a failure again after a round that went well", async () => {
+    const { errors } = await tend({
+      status: "paused",
+      outcomes: [FAILED, { ok: true }, FAILED],
+    });
+
+    expect(errors).toHaveLength(2);
+  });
+
   test("keeps the record and goes on when a sandbox cannot be removed", async () => {
     const result = await tend({
       records: ["run-1", "run-9"],
       status: "done",
-      outcome: FAILED,
+      outcomes: [FAILED],
     });
 
     expect(result).toMatchObject({
