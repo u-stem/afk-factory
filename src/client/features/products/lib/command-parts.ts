@@ -14,7 +14,8 @@ const UNCLEAR =
   /(?![ \n\t])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 function codePointText(char: string): string {
-  const hex = (char.codePointAt(0) ?? 0).toString(16).toUpperCase();
+  // 正規表現が合った1文字だけが来るので、`undefined` にはならない。`Number()` は型を絞るために使う。
+  const hex = Number(char.codePointAt(0)).toString(16).toUpperCase();
   return `U+${hex.padStart(4, "0")}`;
 }
 
