@@ -67,7 +67,7 @@ export function PullDownPane({
   // 角と影は、値だけを変数で渡し、使うかはクラスで決める。style に書くと、開いたまま幅が広がったときに、窓の角が四角いまま残る。
   const edge: Record<`--${string}`, MotionValue<string>> = {
     "--pull-corner": useTransform(pull.y, [RISE, 64], ["0px", CORNER]),
-    "--pull-shadow": useTransform(pull.y, (y) =>
+    "--pull-shadow": useTransform<number, string>(pull.y, (y) =>
       y > RISE ? EDGE_SHADOW : "none",
     ),
   };
