@@ -41,7 +41,7 @@ templates="${folder}/templates"
 if [ "$did" = exec ]; then echo "exec $3 $8 $9 \${10}"; else echo "$*"; fi >> "${folder}/calls"
 ${script}
 case "$did" in
-  ls) echo "[]" ;;
+  ls) cat "${folder}/boxes" 2>/dev/null || echo "[]" ;;
   "template ls") echo "[$(cat "$templates"/* 2>/dev/null | paste -sd , -)]" ;;
   "template save") echo "{\\"id\\":\\"new\\",\\"repository\\":\\"docker.io/library/\${4%%:*}\\",\\"tag\\":\\"\${4##*:}\\"}" > "$templates/new" ;;
   "template rm") rm "$templates/$4" ;;
@@ -110,7 +110,7 @@ describe("prepare of createSbxTemplates", () => {
 
     expect([await nameOf(templates), calls()]).toEqual([
       name,
-      ["template ls --json"],
+      ["template ls --json", "ls --json"],
     ]);
   });
 
@@ -131,6 +131,31 @@ describe("prepare of createSbxTemplates", () => {
     await templatesWith().prepare();
 
     expect(templateIds().toSorted()).toEqual(["new", "other"]);
+  });
+
+  // 作る途中でサーバーが強制終了すると、残るため。新しいものは、別のサーバーが作っている最中かもしれない。
+  test("removes a VM that an earlier build left behind", async () => {
+    const box = (name: string, minutesAgo: number) => ({
+      name,
+      status: "running",
+      cpus: 2,
+      memory_mib: 2048,
+      created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    });
+    writeFileSync(
+      join(folder, "boxes"),
+      JSON.stringify([
+        box("afk-template-old", 61),
+        box("afk-template-new", 30),
+        box("afk-run-1", 61),
+      ]),
+    );
+
+    await templatesWith().prepare();
+
+    expect(calls().filter((call) => /^rm .*-(old|new|1)$/.test(call))).toEqual([
+      "rm --force afk-template-old",
+    ]);
   });
 
   test("builds only once when it is asked twice", async () => {

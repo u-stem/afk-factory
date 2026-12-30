@@ -52,6 +52,11 @@ sudo mkdir -p "$(dirname "$bun_path")"
 sudo cp "$(mise which bun)" "$bun_path"
 [ "$(claude --version | cut -d" " -f1)" = "$claude_version" ] || claude install "$claude_version"`;
 
+// ひな形を作る間だけ使う VM の名前の始まり。
+const BUILDER_PREFIX = "afk-template-";
+// 作る途中でサーバーが強制終了すると、その VM が残る。これより古ければ、だれも作っていない。上の待つ時間の上限をすべて足しても、30分に届かないためである。
+const LEFT_BEHIND_MS = 60 * 60 * 1000;
+
 const refused = (output: string): SbxFailure => ({
   ok: false,
   reason: "refused",
@@ -115,7 +120,7 @@ export function createSbxTemplates(
     template: string,
     claudeVersion: string,
   ): Promise<SandboxOutcome> {
-    const name = `afk-template-${crypto.randomUUID().slice(0, 8)}`;
+    const name = `${BUILDER_PREFIX}${crypto.randomUUID().slice(0, 8)}`;
     // VM には、見せるフォルダが1つ要る。
     const folder = mkdtempSync(join(tmpdir(), "afk-template-"));
     try {
@@ -152,6 +157,15 @@ export function createSbxTemplates(
     }
   }
 
+  // 消せなくても、ディスクを使うだけなので、次に用意するときにまた消す。
+  async function removeLeftBehind(): Promise<void> {
+    const before = Date.now() - LEFT_BEHIND_MS;
+    for (const one of (await sandbox.list()) ?? []) {
+      if (!one.name.startsWith(BUILDER_PREFIX)) continue;
+      if (one.createdAt.getTime() < before) await sandbox.remove(one.name);
+    }
+  }
+
   async function prepareOnce(): ReturnType<SandboxTemplates["prepare"]> {
     const claudeVersion = await options.claudeVersion();
     if (claudeVersion === null) {
@@ -164,6 +178,7 @@ export function createSbxTemplates(
     const template = `${repository}:${tag}`;
     const listed = await listOwn();
     if (!listed.ok) return listed;
+    await removeLeftBehind();
     if (!listed.own.some((one) => one.tag === tag)) {
       const built = await build(template, claudeVersion);
       if (!built.ok) return built;

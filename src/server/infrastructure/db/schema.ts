@@ -1628,6 +1628,15 @@ export const runCleanups = sqliteTable("run_cleanups", {
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 実行を閉じ込めるために作った VM。VM を消したら、行も消す。
+// タスクを完全に消して実行の行が消えた後も、VM を消し終えるまで残すので、外部キーを付けない。
+export const runSandboxes = sqliteTable("run_sandboxes", {
+  // 作業のフォルダを持つ実行の ID。VM の名前は、これから決まる(`sandboxNameOf`)。
+  runId: text("run_id").primaryKey(),
+  // VM を作り始めた時刻。UTC のミリ秒。DB の既定値は付けない。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // ファクトリーが足した、再発防止(繰り返す失敗を直すタスク)の元になった失敗。再発防止のタスク1つにつき1行で、タスクと同じトランザクションで足す。
 // 指示の見直しのタスクは、`source` が同じ `improvement` でも、行を持たない。再発防止のタスクは、`source` ではなく、この表の行で数える。
 // 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度足してよいかを決めるために持つ。タスクを完全に消すときに、この行も消す。
