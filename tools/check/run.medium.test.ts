@@ -63,7 +63,7 @@ describe("the checks of this repository", () => {
     "knip",
   ])("include %s", async (name) => {
     const read = parseRepoConfig(
-      await Bun.file(join(REPO_ROOT, ".afk-factory", "config.json")).text(),
+      await Bun.file(join(REPO_ROOT, ".afktory", "config.json")).text(),
     );
     const checks = read.kind === "present" ? read.config.checks : [];
     expect(selectChecks(checks).map((check) => check.name)).toContain(name);

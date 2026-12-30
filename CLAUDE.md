@@ -39,7 +39,7 @@
 - どれかが落ちても、残りを最後まで流す
 - 落ちた検査の名前と出力は、最後にまとめて出る
 - 検査を1つだけ流すときは、表のコマンドを使う
-- 検査の一覧は、`.afk-factory/config.json` の `checks` から読む
+- 検査の一覧は、`.afktory/config.json` の `checks` から読む
   - テストと betterleaks は除く
   - `checks` に足した検査は、`bun run check` でも流れる
 

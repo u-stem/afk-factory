@@ -967,7 +967,7 @@ NODE_ENV=production PORT=23999 \
   - 版を固定した理由は、[dependencies.md](./dependencies.md) の「Stryker」にある
 - 型検査が捕まえる生き残りは、報告から除く
   - 使われない変数や引数ができただけの変異は、除かずに残す
-- `.afk-factory/config.json` の `mutation` に登録している
+- `.afktory/config.json` の `mutation` に登録している
   - ファクトリーが、PR 前のレビューの直前に流す
   - 手でも、次のように流せる
 - 環境変数を2つ読む
