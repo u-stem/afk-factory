@@ -138,16 +138,10 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
-import {
-  MOCKUP_FAILURE_REASONS,
-  MOCKUP_SKIP_REASONS,
-  type MockupResult,
-} from "@/server/domain/design-mockup";
+import type { MockupResult } from "@/server/domain/design-mockup";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { issueClosingNoticeText } from "@/server/domain/issue-closure";
-import type { MockupRevisionResult } from "@/server/domain/mockup-revision";
 import type { GithubRepository } from "@/server/domain/repository-access";
-import { FAILURE_KINDS, PAUSE_REASONS, RUN_RESULTS } from "@/server/domain/run";
 import {
   isScreenshotReason,
   type ScreenshotReason,
@@ -214,13 +208,6 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { type AppType, createApi } from "@/server/presentation/api";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { workFilter } from "@/server/presentation/schemas/work-filter";
-import type { Run } from "@/shared/api-types";
-import { gateOf } from "@/shared/gate-review";
-import {
-  mockupRevisionNoticeOf,
-  mockupRevisionProgressText,
-  mockupRevisionResultText,
-} from "@/shared/mockup-revision-text";
 
 const HEADERS = { Host: "127.0.0.1:3000" };
 
@@ -6551,13 +6538,7 @@ describe("assembled mockup redo API", () => {
         }),
       },
     );
-    return {
-      response,
-      before,
-      after: await listed(),
-      list: listed,
-      read: () => get(`/api/work-items/${id}/runs/${HELD_RUN_ID}/mockup`),
-    };
+    return { response, before, after: await listed() };
   }
 
   test("pauses the same run to revise the mockup, and lists the note without the HTML of the place", async () => {
@@ -6588,150 +6569,6 @@ describe("assembled mockup redo API", () => {
       ],
     });
     expect(JSON.stringify(after)).not.toContain("<p>Hi</p>");
-  });
-
-  // 画面が、直しについて出すもの。応答から、画面と同じ関数で決める。
-  const RunsBody = z.object({ items: z.array(z.custom<Run>()) });
-  function shownOf(body: unknown) {
-    const runs = RunsBody.parse(body).items;
-    const gate = gateOf(runs);
-    const [run] = runs;
-    return {
-      gate: gate?.document,
-      progress:
-        gate === undefined ? mockupRevisionProgressText(runs) : undefined,
-      notice:
-        gate === undefined || run === undefined
-          ? undefined
-          : mockupRevisionNoticeOf(run.mockupRevisions, gate.content.redoable)
-              ?.text,
-      results: run?.mockupRevisions.map((revision) =>
-        mockupRevisionResultText(revision, run.result),
-      ),
-      redoable: run?.design?.mockupRedoable,
-    };
-  }
-
-  const GOING = "モックアップを直しています。終わると、設計の確認に戻ります。";
-  const STOPPED =
-    "モックアップの直しの途中で止まっています。再開すると、続きから直します。";
-
-  // 直しを頼んだ実行が取りうる状態。一時停止は、理由と、再開を求めたかに分ける。
-  // 終えていない直しがある間に、文書の確認(`requirements_review`、`design_review`)で止まることはない。確認の節が出るときは、文を重ねないことだけを確かめる。
-  const OPEN_STATES = [
-    ...RUN_RESULTS.filter((result) => result !== "paused").map(
-      (result) => [result, null, false] as const,
-    ),
-    ...PAUSE_REASONS.flatMap((reason) => [
-      ["paused", reason, false] as const,
-      ["paused", reason, true] as const,
-    ]),
-  ];
-
-  test.each(OPEN_STATES)(
-    "shows what an open revision waits for (%s, %s, asked to resume: %p)",
-    async (result, pauseReason, resumeRequested) => {
-      const { after, list } = await ask("Move the box.");
-      expect(shownOf(after).progress).toBe(GOING);
-      createSqliteRunRepository(db).update(HELD_RUN_ID, {
-        result,
-        pauseReason,
-        pausedAt: result === "paused" ? at : null,
-        resumeRequestedAt: resumeRequested ? at : null,
-      });
-
-      const shown = shownOf(await list());
-
-      const ended = result !== "running" && result !== "paused";
-      expect(shown.progress).toBe(
-        ended || shown.gate !== undefined
-          ? undefined
-          : result === "running" ||
-              pauseReason === "mockup_redo" ||
-              resumeRequested
-            ? GOING
-            : STOPPED,
-      );
-      expect([shown.notice, shown.redoable]).toEqual([undefined, false]);
-      expect(shown.results).toEqual([
-        result === "canceled"
-          ? "中止しました"
-          : ended
-            ? "途中で終わりました"
-            : "まだ終わっていません",
-      ]);
-    },
-  );
-
-  const NOT_REVISED = [
-    ...[
-      ...MOCKUP_FAILURE_REASONS,
-      ...FAILURE_KINDS,
-      "no_current_mockup" as const,
-    ].map((reason) => ({ outcome: "failed", reason }) as const),
-    ...MOCKUP_SKIP_REASONS.map(
-      (reason) => ({ outcome: "skipped", reason }) as const,
-    ),
-    { outcome: "declined", reason: "The box stays." } as const,
-  ];
-
-  // 直しを終えて、設計の確認に戻す。
-  function finish(revision: MockupRevisionResult) {
-    createSqliteMockupRevisionRepository(db).finish({
-      runId: HELD_RUN_ID,
-      number: 1,
-      costUsd: 0.2,
-      activeMs: 1000,
-      finishedAt: at,
-      ...revision,
-    });
-    createSqliteRunRepository(db).update(HELD_RUN_ID, {
-      result: "paused",
-      pauseReason: "design_review",
-      pausedAt: at,
-      resumeRequestedAt: null,
-    });
-  }
-
-  test.each(NOT_REVISED)(
-    "goes back to the review with the reason, the mockup before it and another try ($outcome, $reason)",
-    async (revision) => {
-      const { list, read } = await ask("Move the box.");
-      finish(revision);
-
-      const shown = shownOf(await list());
-
-      expect(shown).toMatchObject({
-        gate: "design",
-        progress: undefined,
-        redoable: true,
-      });
-      expect(shown.notice).toMatch(
-        revision.outcome === "declined"
-          ? /^設計の文と食い違うため、直しませんでした。/
-          : /^モックアップを直せませんでした（.+）。前のモックアップのまま承認できます。$/,
-      );
-      expect(await read()).toEqual({ html: "<p>Hi</p>" });
-    },
-  );
-
-  test("goes back to the review with the revised mockup, and tells nothing more", async () => {
-    const { list, read } = await ask("Move the box.");
-    finish({
-      outcome: "drawn",
-      reason: null,
-      html: "<p>Moved</p>",
-      openPoints: [],
-    });
-
-    expect(shownOf(await list())).toEqual({
-      gate: "design",
-      progress: undefined,
-      notice: undefined,
-      results: ["直しました"],
-      redoable: true,
-    });
-    expect(await read()).toEqual({ html: "<p>Moved</p>" });
   });
 
   test.each(["", "a".repeat(2001)])(

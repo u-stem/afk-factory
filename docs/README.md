@@ -16,8 +16,6 @@
 - 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
-- コードを使える条件（ライセンス）: [LICENSE](../LICENSE)
-  - 取り込んだコードの著作権表示: [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/) と [docs/reference/](./reference/)
   - `docs/guide/` に置くのは、アプリの「ドキュメント」に出す、短いページだけである
   - `docs/reference/` には、細かい条件と例外と、短いページがない使い方を置く

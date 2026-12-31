@@ -2,7 +2,6 @@
   "name": "afktory",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
   "type": "module",
   "bin": {
     "afktory": "bin/afktory"

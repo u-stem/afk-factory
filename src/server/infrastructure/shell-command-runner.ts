@@ -104,7 +104,7 @@ export function createShellCommandRunner(options: {
     return start(
       cwd,
       lowPriorityArgv(confinement.wrap(place.paths, argv)),
-      { ...options.env, ...confinement.env, ...env },
+      { ...options.env, ...confinement.env(place.paths), ...env },
       limits,
     );
   }

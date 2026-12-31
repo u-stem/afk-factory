@@ -7,7 +7,6 @@ import {
   approvedTextOf,
   criteriaOfDesign,
   gateConflictMessage,
-  mockupRedoTargetOf,
   recordedDocumentsOf,
   redoTargetOf,
   requirementsRedoTargetOf,
@@ -580,25 +579,6 @@ describe("redoTargetOf", () => {
 
   test("targets nothing without a gate", () => {
     expect(redoTargetOf(undefined)).toBeUndefined();
-  });
-});
-
-describe("mockupRedoTargetOf", () => {
-  const design = (mockupRedoable: boolean) =>
-    gateOf([waiting({ design: { ...DESIGN, mockupRedoable } })]);
-
-  test("targets the run and the design that the screen shows", () => {
-    expect(mockupRedoTargetOf(design(true))).toEqual({
-      runId: "run-1",
-      digest: DESIGN.digest,
-    });
-  });
-
-  test("targets nothing when the server takes no more notes, or no gate waits", () => {
-    expect([
-      mockupRedoTargetOf(design(false)),
-      mockupRedoTargetOf(undefined),
-    ]).toEqual([undefined, undefined]);
   });
 });
 

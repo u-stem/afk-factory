@@ -252,10 +252,6 @@ test.describe("on a phone", () => {
       return root.scrollTop;
     });
     expect(scrolled).toBeGreaterThan(0);
-    // 下の欄へのフォーカスは、操作の帯が高いほど、ページごと上へ流す。枠の中で留まることだけを見るよう、枠を窓の中に戻す。
-    await page
-      .locator('iframe[title="画面のモックアップ"]')
-      .evaluate((frame) => frame.scrollIntoView({ block: "start" }));
 
     for (const [name] of STATES) {
       await expect(

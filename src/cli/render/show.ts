@@ -6,6 +6,7 @@ import {
   costBreakdownRows,
 } from "@/cli/lib/run-cost-text";
 import type { Safe } from "@/cli/lib/safe";
+import { liveElapsed } from "@/cli/lib/step";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
@@ -79,11 +80,11 @@ import {
 } from "@/shared/issue-leftover-text";
 import {
   MOCKUP_REVISION_LABEL,
+  mockupRevisionGoesOn,
   mockupRevisionLimitPlaceText,
   mockupRevisionPlacesText,
   mockupRevisionReasonText,
   mockupRevisionResultText,
-  mockupRevisionSpentText,
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
 import { nextStepText } from "@/shared/next-step-text";
@@ -993,14 +994,12 @@ function mockupRevisionLines(
     ...revisions.flatMap((revision) => {
       const places = mockupRevisionPlacesText(revision, showText);
       const reason = mockupRevisionReasonText(revision, showText);
-      const spent = mockupRevisionSpentText(revision, run.result);
+      const spent = mockupRevisionGoesOn(revision, run.result)
+        ? ""
+        : ` · ${formatUsd(revision.costUsd)} · ${liveElapsed(revision.activeMs)}`;
       return [
         ...dimSentence(
-          [
-            `${revision.number}件目`,
-            mockupRevisionResultText(revision, run.result),
-            ...(spent === undefined ? [] : [spent]),
-          ].join(" · "),
+          `${revision.number}件目 · ${mockupRevisionResultText(revision, run.result)}${spent}`,
           env,
         ),
         ...bordered(revision.note, "", env),

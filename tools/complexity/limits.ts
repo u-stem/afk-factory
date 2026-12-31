@@ -29,7 +29,7 @@ export const RECORDED: RecordedComplexity = {
   "src/client/features/away/lib/away-rows.ts": [17],
   "src/client/features/factory/lib/factory-status-line.ts": [19],
   "src/client/features/products/api/products-api.ts": [20],
-  "src/client/features/work-items/components/detail-runs-tab.tsx": [20],
+  "src/client/features/work-items/components/detail-runs-tab.tsx": [21],
   "src/client/features/work-items/components/review-result-view.tsx": [26],
   "src/client/features/work-items/components/work-item-detail-page.tsx": [16],
   "src/client/features/work-items/components/work-log.tsx": [21],

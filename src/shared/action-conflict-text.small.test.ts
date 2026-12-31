@@ -351,11 +351,6 @@ describe("gateRedoConflictOf", () => {
       "unaffordable",
     ],
     [
-      "a reason that says too little is left for a mockup",
-      { reason: "mockup_unaffordable" },
-      "unaffordable",
-    ],
-    [
       "a reason that says the document changed",
       { reason: "conflict" },
       "stale",

@@ -5,16 +5,11 @@ import {
   STAGE_LIMIT_PLACE_TEXT,
 } from "@/shared/limit-place-text";
 import {
-  MOCKUP_REDO_TEXTS,
-  mockupPlaceText,
   mockupRevisionGoesOn,
   mockupRevisionLimitPlaceText,
-  mockupRevisionNoticeOf,
   mockupRevisionPlacesText,
-  mockupRevisionProgressText,
   mockupRevisionReasonText,
   mockupRevisionResultText,
-  mockupRevisionSpentText,
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
 
@@ -140,12 +135,6 @@ describe("the texts of a revision of a mockup", () => {
 
   test.each([
     ["with the words of the mockup", PLACES, true, "4「Search」、12"],
-    [
-      "with the name of a control",
-      [{ number: 4, label: "入力欄「名前」", heading: null }],
-      true,
-      "4 入力欄「名前」",
-    ],
     ["with the numbers only", PLACES, false, "4、12"],
     ["for a note without a place", [], true, undefined],
     ["that cannot be read back", null, true, "読み込めませんでした"],
@@ -153,93 +142,5 @@ describe("the texts of a revision of a mockup", () => {
     expect(mockupRevisionPlacesText(revision({ places }), showText)).toBe(
       expected,
     );
-  });
-
-  test.each([
-    ["ボタン", "ボタン"],
-    ["ボタン「送る」", "ボタン「送る」"],
-    ["ボタンを押す", "「ボタンを押す」"],
-    ["Search", "「Search」"],
-  ])(
-    "quotes the words of an element, but not a control (%s)",
-    (label, text) => {
-      expect(mockupPlaceText(label)).toBe(text);
-    },
-  );
-
-  test("tells what a revision spent once it cannot grow", () => {
-    const spent = { costUsd: 0.82, activeMs: 108_000 };
-
-    expect([
-      mockupRevisionSpentText(revision(spent), "running"),
-      mockupRevisionSpentText(revision(spent), "canceled"),
-      mockupRevisionSpentText(
-        revision({ ...spent, result: DECLINED }),
-        "paused",
-      ),
-    ]).toEqual([undefined, "$0.82 · 1分48秒", "$0.82 · 1分48秒"]);
-  });
-});
-
-test("the hint tells how many places can be chosen", () => {
-  expect(MOCKUP_REDO_TEXTS.placesHint(5)).toBe("5件まで選べます。");
-});
-
-describe("mockupRevisionNoticeOf", () => {
-  const FAILED = revision({
-    result: { outcome: "failed", reason: "time_cap" },
-  });
-  const DRAWN = revision({ result: { outcome: "drawn", reason: null } });
-
-  test.each([
-    ["no revision", []],
-    ["an open revision", [FAILED, revision()]],
-    ["a failure that was revised later", [FAILED, DRAWN]],
-  ])("tells nothing for %s", (_name, revisions) => {
-    expect(mockupRevisionNoticeOf(revisions, true)).toBeUndefined();
-  });
-
-  test("tells why the last one failed, and that the mockup before it can be approved", () => {
-    expect(mockupRevisionNoticeOf([DRAWN, FAILED], true)).toEqual({
-      text: "モックアップを直せませんでした（画面のモックアップの時間の上限に達したため）。前のモックアップのまま承認できます。",
-      detail: undefined,
-      limitPlace: STAGE_LIMIT_PLACE_TEXT,
-    });
-  });
-
-  test.each([
-    [
-      true,
-      "設計の文と食い違うため、直しませんでした。設計から変えるときは「設計をやり直す」を使ってください。",
-    ],
-    [false, "設計の文と食い違うため、直しませんでした。"],
-  ])(
-    "names the redo of the design only when it is on the screen (%p)",
-    (redoable, text) => {
-      expect(
-        mockupRevisionNoticeOf([revision({ result: DECLINED })], redoable),
-      ).toEqual({ text, detail: "The box stays.", limitPlace: undefined });
-    },
-  );
-});
-
-describe("mockupRevisionProgressText", () => {
-  test("tells nothing for an item without a run", () => {
-    expect(mockupRevisionProgressText([])).toBeUndefined();
-  });
-
-  test("tells only about the newest run", () => {
-    const run = {
-      result: "running",
-      pauseReason: null,
-      resumeRequested: false,
-    } as const;
-
-    expect(
-      mockupRevisionProgressText([
-        { ...run, mockupRevisions: [] },
-        { ...run, mockupRevisions: [{ ...revision(), places: [] }] },
-      ]),
-    ).toBeUndefined();
   });
 });

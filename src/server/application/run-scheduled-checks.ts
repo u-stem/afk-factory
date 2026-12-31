@@ -334,12 +334,10 @@ export function createRunScheduledChecks(
   ): Promise<CheckPlace | undefined> {
     const worktree = workTreePath(deps.dirs, id);
     if (!asksForConfinement(config)) return { worktree, confined: null };
-    const opened = await deps.openConfinement({
-      id,
-      originRunId: null,
-      continuesRunId: null,
-      repository,
-    });
+    const opened = await deps.openConfinement(
+      { id, originRunId: null, continuesRunId: null, repository },
+      "new",
+    );
     if (opened.ok) return { worktree, confined: opened.place.paths };
     deps.log(
       `The confinement of scheduled check ${check.id} does not work: ${opened.detail}`,

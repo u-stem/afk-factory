@@ -1,27 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  formatMinutes,
-  formatSeconds,
-  formatUsd,
-  runTimeText,
-} from "@/shared/duration";
+import { formatMinutes, formatUsd, runTimeText } from "@/shared/duration";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-describe("formatSeconds", () => {
-  test.each([
-    [0, "0秒"],
-    [59_999, "59秒"],
-    [60_000, "1分0秒"],
-    [108_000, "1分48秒"],
-    [61 * MINUTE, "61分0秒"],
-  ])("writes %d ms as %s", (ms, expected) => {
-    expect(formatSeconds(ms)).toBe(expected);
-  });
-});
 
 describe("formatMinutes", () => {
   test.each([

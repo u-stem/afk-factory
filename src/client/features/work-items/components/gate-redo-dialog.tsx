@@ -1,9 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 
-import { redoGateDocument } from "@/client/features/work-items/api/work-items-api";
 import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useGateRedoForm } from "@/client/features/work-items/hooks/use-gate-redo-form";
-import { redoFailureErrors } from "@/client/features/work-items/lib/gate-redo-form";
 import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
@@ -66,25 +64,7 @@ export function GateRedoDialog({
     shown?.digest,
     shown?.combined,
   ]);
-  const form = useGateRedoForm({
-    ask:
-      target &&
-      ((note) =>
-        redoGateDocument(
-          target.document,
-          itemId,
-          target.runId,
-          target.digest,
-          note,
-        )),
-    errorsOf: (failure) =>
-      redoFailureErrors(
-        target ?? { document: "design", gate: "design" },
-        failure,
-      ),
-    open,
-    close: () => setOpen(false),
-  });
+  const form = useGateRedoForm(itemId, target, open, () => setOpen(false));
   const dialogProps = useFormDialogLifecycle({
     open,
     focusFirst: form.focusField,

@@ -1463,8 +1463,11 @@ const confinement = createConfinement({
   systemTempFolders: readSystemTempFolders(),
   deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
 });
+const runFolders = createRunFolders({ runsDir: dirs.runs });
 const openConfinement = createOpenConfinement({
   confinement,
+  git,
+  folders: runFolders,
   dirs,
   clonePath: (fullName) => cloneDir(dirs.repos, fullName),
 });
@@ -1502,7 +1505,6 @@ const agentVersion = createClaudeVersion({
   ...agentDirs,
   registry,
 });
-const runFolders = createRunFolders({ runsDir: dirs.runs });
 // VM を開く側と見回る側が、同じ控えと同じ錠を使う。開いている途中の VM を、見回りが片付けないためである。
 const sandboxRecords = createSqliteRunSandboxRecords(db, systemClock);
 const sandboxes = sandboxEntry && {
@@ -1775,7 +1777,6 @@ const runWorkItem = createRunWorkItem({
     runs: runRepository,
     runRequirements: runRequirementsRepository,
     runDesigns: runDesignRepository,
-    runScreenshots: runScreenshotsRepository,
     splits: workItemSplitRepository,
     changeRequests: changeRequestRepository,
   }),
@@ -3795,12 +3796,15 @@ const WATCH_UNLESS_HELD: WatcherGate = {
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher(
   "clean up the runs",
-  () =>
-    gitTurn(async () => {
+  async () => {
+    await gitTurn(async () => {
       if (stopped) return;
       const count = await cleanUpRuns();
       if (count > 0) console.log(`Cleaned up ${count} run(s)`);
-    }),
+    });
+    // ホームは大きくなりうるので、着手を待たせないよう、錠の外で消す。
+    if (!stopped) await runFolders.removeUnusedHomes();
+  },
   errorLogOf("clean_up").logError,
   WATCH_UNLESS_HELD,
 );

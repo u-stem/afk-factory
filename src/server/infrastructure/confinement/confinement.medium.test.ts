@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -46,6 +47,7 @@ beforeEach(() => {
     ["home/data/repos/clone.git/info/attributes", ""],
     ["home/data/repos/clone.git/hooks/pre-commit", ""],
     ["home/data/repos/clone.git/worktrees/w/commondir", "../.."],
+    ["home/data/runs/r1/home/file", "mine"],
     ["home/data/cache/bun/zod", "cached"],
     ["home/data/gh-empty/config.yml", "empty"],
     ["home/.moved/live.db", "secret"],
@@ -66,6 +68,9 @@ afterEach(() => {
 });
 
 const at = (path: string) => join(folder, path);
+
+// 引用符と円記号は、git の設定では、書き方が要る。
+const AUTHOR = { name: 'Taro "T" \\ Yamada', email: "taro@example.com" };
 
 // どのテストも待ち受けないポート。
 const UNUSED_PORT = 1;
@@ -90,6 +95,7 @@ function confinement(
 const paths = (data = "home/data"): ConfinedPaths => ({
   worktree: at(`${data}/runs/r1/worktree`),
   clone: at(`${data}/repos/clone.git`),
+  home: at(`${data}/runs/r1/home`),
   outputs: [
     at(`${data}/runs/r1/report.json`),
     at(`${data}/runs/r1/screenshots`),
@@ -117,6 +123,7 @@ const works = (command: string) => confined(command).exitCode === 0;
 describe.skipIf(!USABLE)("a command in the confinement", () => {
   test.each([
     ["the worktree", "/bin/cat file"],
+    ["the home of the run", "/bin/cat ../home/file"],
     ["the files of the run", "/bin/cat ../agent.jsonl"],
     ["the clone", "/bin/cat $DATA/repos/clone.git/HEAD"],
     ["the empty settings of gh", "/bin/cat $DATA/gh-empty/config.yml"],
@@ -159,6 +166,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "echo 1 > $DATA/repos/clone.git/worktrees/w/index",
     ],
     ["the caches of the factory", "echo 1 > $DATA/cache/bun/zod"],
+    ["the home of the run", "echo 1 > ../home/file"],
     ["the temporary folder of macOS", "echo 1 > $TEMP/file"],
     [
       "what a tool for hooks keeps next to the attributes",
@@ -232,6 +240,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the worktree", "$DATA/runs/r1/worktree"],
     ["the clone", "$DATA/repos/clone.git"],
     ["the caches", "$DATA/cache"],
+    ["the home of the run", "$DATA/runs/r1/home"],
     ["the temporary folder", "$TEMP"],
   ])("cannot replace %s with a link", (_what, root) => {
     confined(`/bin/rm -rf ${root}; /bin/ln -s ~ ${root}`);
@@ -368,7 +377,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   });
 
   test("passes the check", async () => {
-    expect(await confinement().check(paths())).toBeUndefined();
+    expect(await confinement().prepare(paths(), AUTHOR)).toBeUndefined();
   });
 });
 
@@ -527,7 +536,7 @@ describe.skipIf(!USABLE)("a command of claude in the confinement", () => {
 describe("the check of the confinement", () => {
   const check = (body: string) => {
     placeFakeCommand(at("fake"), body);
-    return confinement(at("fake")).check(paths());
+    return confinement(at("fake")).prepare(paths(), AUTHOR);
   };
 
   test("finds nothing wrong when the command inside succeeds", async () => {
@@ -538,10 +547,10 @@ describe("the check of the confinement", () => {
     placeFakeCommand(at("fake"), "exit 0");
 
     expect(
-      await confinement(at("fake")).check({
-        ...paths(),
-        runFolders: [at("home/data/runs/later")],
-      }),
+      await confinement(at("fake")).prepare(
+        { ...paths(), runFolders: [at("home/data/runs/later")] },
+        AUTHOR,
+      ),
     ).toBeUndefined();
   });
 
@@ -564,14 +573,114 @@ describe("the check of the confinement", () => {
   });
 
   test("tells that sandbox-exec is missing", async () => {
-    expect(await confinement(at("missing")).check(paths())).toBe(
+    expect(await confinement(at("missing")).prepare(paths(), AUTHOR)).toBe(
       "the check of the confinement was not_started",
     );
   });
 });
 
-test("keeps the caches of the tools apart from those of the user", () => {
-  expect(confinement().env).toEqual({
+describe("the home of the commands", () => {
+  const home = () => at("home/data/runs/r1/home");
+
+  // 囲いの代わりに、確かめの目印だけを隠して、そのまま動かす。
+  const prepare = () =>
+    confinement(
+      placeFakeCommand(
+        at("fake"),
+        `/bin/rm ${at("home/data/confinement-check")}; shift 2; exec "$@"`,
+      ),
+    ).prepare(paths(), AUTHOR);
+
+  beforeEach(() => {
+    rmSync(home(), { recursive: true });
+    for (const path of [
+      "home/.rustup/settings.toml",
+      "home/.local/share/mise/installs/node",
+      "home/.bunfig.toml",
+      "home/.config/git/ignore",
+      "home/.config/git/config",
+      "home/.vault-token",
+    ]) {
+      mkdirSync(dirname(at(path)), { recursive: true });
+      writeFileSync(at(path), path);
+    }
+  });
+
+  test("has the author of the commits", async () => {
+    await prepare();
+
+    const { stdout } = Bun.spawnSync(
+      ["git", "config", "--global", "--get-regexp", "user"],
+      { env: { PATH: process.env.PATH, HOME: home() } },
+    );
+    expect(stdout.toString()).toBe(
+      `user.name ${AUTHOR.name}\nuser.email ${AUTHOR.email}\n`,
+    );
+  });
+
+  test("shows the tools and the settings that guard the installs, and nothing else of the user", async () => {
+    await prepare();
+
+    expect(
+      [
+        ...new Bun.Glob("**/*").scanSync({
+          cwd: home(),
+          dot: true,
+          onlyFiles: false,
+        }),
+      ].sort(),
+    ).toEqual([
+      ".bunfig.toml",
+      ".config",
+      ".config/git",
+      ".config/git/ignore",
+      ".gitconfig",
+      ".local",
+      ".local/share",
+      ".local/share/mise",
+      ".rustup",
+    ]);
+  });
+
+  test("shows the tools where the user has them", async () => {
+    await prepare();
+
+    expect(readFileSync(join(home(), ".rustup/settings.toml"), "utf8")).toBe(
+      "home/.rustup/settings.toml",
+    );
+  });
+
+  // 続きの実行が、`setup` の入れた道具と設定を使う。
+  test("keeps what the commands changed when the run goes on", async () => {
+    await prepare();
+    writeFileSync(join(home(), ".gitconfig"), "changed");
+
+    await prepare();
+
+    expect(readFileSync(join(home(), ".gitconfig"), "utf8")).toBe("changed");
+  });
+
+  test.skipIf(!USABLE)("is made inside the confinement", async () => {
+    await confinement().prepare(paths(), AUTHOR);
+
+    expect(readFileSync(join(home(), ".gitconfig"), "utf8")).toContain(
+      AUTHOR.email,
+    );
+  });
+
+  test.skipIf(!USABLE)(
+    "does not let the commands write the tools",
+    async () => {
+      await confinement().prepare(paths(), AUTHOR);
+
+      expect(works("echo 1 > ../home/.rustup/settings.toml")).toBe(false);
+    },
+  );
+});
+
+test("gives the commands their own home, and shares the caches between the runs", () => {
+  expect(confinement().env(paths())).toEqual({
+    HOME: at("home/data/runs/r1/home"),
     BUN_INSTALL_CACHE_DIR: at("home/data/cache/bun"),
     HUSKY: "0",
     MISE_CACHE_DIR: at("home/data/cache/mise"),

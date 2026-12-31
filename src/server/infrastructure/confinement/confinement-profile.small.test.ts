@@ -8,11 +8,12 @@ import {
 const DATA = "/Users/me/.local/share/afktory";
 
 const SCOPE: ConfinementScope = {
-  home: "/Users/me",
+  userHome: "/Users/me",
   privatePaths: ["/Users/me/.ssh"],
   dataFolders: [DATA],
   worktree: `${DATA}/runs/r1/worktree`,
   clone: `${DATA}/repos/clone.git`,
+  home: `${DATA}/runs/r1/home`,
   outputs: [`${DATA}/runs/r1/report.json`],
   runFolders: [`${DATA}/runs/r1`],
   databaseFiles: [`${DATA}/afktory.db`],
@@ -87,8 +88,8 @@ describe("confinementProfile", () => {
   });
 
   test("escapes the home in the pattern of the visible folders", () => {
-    expect(confinementProfile({ ...SCOPE, home: '/Users/a.b"c' })).toContain(
-      String.raw`(deny file-read* (regex #"^/Users/a\.b.c/[^.]"))`,
-    );
+    expect(
+      confinementProfile({ ...SCOPE, userHome: '/Users/a.b"c' }),
+    ).toContain(String.raw`(deny file-read* (regex #"^/Users/a\.b.c/[^.]"))`);
   });
 });

@@ -269,20 +269,6 @@ describe("reviewPrompt", () => {
       ).toContain("/runs/r/mockup.html");
     });
 
-    test("hands the captured screens as files, with their names as data", () => {
-      const text = task({
-        originRequest: REQUEST,
-        screens: {
-          images: [{ path: "/r/1-wide.png", name: "Search", width: "wide" }],
-        },
-      });
-
-      expect(text).toContain(
-        "<captured-screens-n1>\n/r/1-wide.png: Search（広い幅）\n</captured-screens-n1>",
-      );
-      expect(text).toContain("初めて使う人に不要なもの");
-    });
-
     test("hands the title and the description inside delimiters, as data", () => {
       const text = withRequest();
 
@@ -301,7 +287,6 @@ describe("reviewPrompt", () => {
       expect(text).not.toContain("acceptance-criteria");
       expect(text).not.toContain("out-of-scope");
       expect(text).not.toContain("human-request");
-      expect(text).not.toContain("captured-screens");
       expect(text).not.toContain("説明は長いので");
     });
 

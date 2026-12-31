@@ -27,11 +27,6 @@ import {
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
 import type { ReviewFacts } from "@/server/application/review-facts";
 import {
-  type ReviewScreens,
-  reviewScreensLines,
-  reviewScreensPart,
-} from "@/server/application/review-screens";
-import {
   type AnswerForm,
   ENTRY_SOURCE_TEXTS,
   JSON_BLOCK_ONLY_LINE,
@@ -427,20 +422,12 @@ function humanRequestAnswerParts({ answer }: HumanRequest): UntrustedPart[] {
   ];
 }
 
-// 画面を変えた PR のレビューが、設計と実物を見比べるために読むファイル。
-type DesignFiles = {
-  /** 元の依頼の設計に添えた、画面のモックアップのファイルの絶対パス。省くと、ない。 */
-  readonly mockupFile?: string | undefined;
-  /** 変更の後の画面を撮った画像。省くと、ない。 */
-  readonly screens?: ReviewScreens | undefined;
-};
-
 // ファクトリーが作った PR の、元の依頼を、頼みに足す行にする。区切りの中は、人か、外の人か、エージェントが書いた、データである。
 // 理由: 渡さないと、変更が依頼を満たしているかを確かめられず、確かめていないこととして終わるため。
 // 消してよい条件: この行を外した実行で、依頼の条件を満たしていない変更を、レビューが自分で見つけることを確かめたとき。
 function originRequestLines(
   request: OriginRequest | null,
-  { mockupFile, screens }: DesignFiles,
+  mockupFile: string | undefined,
   nextNonce: () => string,
 ): readonly string[] {
   if (request === null) return [];
@@ -461,7 +448,6 @@ function originRequestLines(
         constraints,
       ),
       ...basisParts(request),
-      ...(screens === undefined ? [] : [reviewScreensPart(screens)]),
       ...requests.flatMap((request, index) => [
         ...requestParts.slice(index, index + 1),
         ...humanRequestAnswerParts(request),
@@ -480,7 +466,6 @@ function originRequestLines(
     ...constraintLines(nonce, constraints),
     ...inheritedMeasureLines(request.inherited === true),
     ...basisLines({ ...request, mockupFile }, nonce),
-    ...reviewScreensLines(screens, nonce),
     ...(requests.length === 0
       ? []
       : [
@@ -519,12 +504,16 @@ function originRequestLines(
 
 // 準備でファクトリーが集めた事実を、頼みに足す行にする。種類ごとに、当てはまるときだけ足す。
 function factLines(
-  facts: Partial<ReviewFacts> & DesignFiles,
+  facts: Partial<ReviewFacts> & { readonly mockupFile?: string | undefined },
   nextNonce: () => string,
 ): readonly string[] {
   return [
     ...dependencyLines(facts.dependencyUpdates ?? null, nextNonce),
-    ...originRequestLines(facts.originRequest ?? null, facts, nextNonce),
+    ...originRequestLines(
+      facts.originRequest ?? null,
+      facts.mockupFile,
+      nextNonce,
+    ),
     ...nameUsesLines(facts.nameUses ?? null, nextNonce),
   ];
 }
@@ -570,8 +559,9 @@ export function reviewPrompt(
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
     readonly methods: readonly MethodFile[];
-  } & DesignFiles &
-    Partial<ReviewFacts>,
+    /** 元の依頼の設計に添えた、画面のモックアップのファイルの絶対パス。省くと、ない。 */
+    readonly mockupFile?: string | undefined;
+  } & Partial<ReviewFacts>,
   nextNonce: () => string,
 ): string {
   return [

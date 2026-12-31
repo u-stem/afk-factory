@@ -28,19 +28,6 @@ export function formatMinutes(ms: number): string {
 }
 
 /**
- * 短い経過を、秒まで書く(`40秒`、`1分48秒`)。秒より下は切り捨てる。
- *
- * @param ms 経過(ミリ秒)。
- * @returns 書いた文字列。
- */
-export function formatSeconds(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  return seconds < 60
-    ? `${seconds}秒`
-    : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
-}
-
-/**
  * 実行の時間を、画面と `afktory show` が同じ書き方で出す(`6分`、`6分（うち一時停止3分）`)。
  *
  * - 進行中: 始めてから今までで、一時停止していた時間を除く。ファクトリーが今動かしている時間を伝えるため

@@ -11,10 +11,7 @@ import { DesignMockup } from "@/client/features/work-items/components/design-moc
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
-import {
-  approvalEffectOf,
-  mockupRedoTargetOf,
-} from "@/client/features/work-items/lib/gate-review";
+import { approvalEffectOf } from "@/client/features/work-items/lib/gate-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -25,93 +22,6 @@ import {
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
 import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
-import {
-  MOCKUP_REDO_TEXTS,
-  mockupRevisionNoticeOf,
-  type MockupRevisionView,
-} from "@/shared/mockup-revision-text";
-
-type RedoHandlers = {
-  onRedo: () => void;
-  onRedoMockup: () => void;
-  onRedoFromRequirements: (() => void) | undefined;
-};
-
-// 承認の隣に並べる、文書とモックアップを直させる操作。頼めないものは出さない。
-function RedoActions({
-  gate,
-  approving,
-  onRedo,
-  onRedoMockup,
-  onRedoFromRequirements,
-}: RedoHandlers & {
-  gate: Gate<{ readonly id: string }>;
-  approving: boolean;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-  return (
-    <>
-      {gate.content.redoable && (
-        <Button
-          asChild
-          variant="outline"
-          className={cn("relative", MOTION_BUTTON_TRANSITION)}
-        >
-          <m.button
-            type="button"
-            // 承認を送っている間は、やり直しを開かない。承認の結果で節が消えるため。
-            aria-disabled={approving || undefined}
-            onClick={() => {
-              if (!approving) onRedo();
-            }}
-            {...tapMotion(reduceMotion)}
-          >
-            {GATE_DOCUMENT_TEXTS[gate.document].redoLabel}
-          </m.button>
-        </Button>
-      )}
-      {mockupRedoTargetOf(gate) !== undefined && (
-        <Button
-          asChild
-          variant="outline"
-          className={cn("relative", MOTION_BUTTON_TRANSITION)}
-        >
-          <m.button
-            type="button"
-            aria-disabled={approving || undefined}
-            onClick={() => {
-              if (!approving) onRedoMockup();
-            }}
-            {...tapMotion(reduceMotion)}
-          >
-            {MOCKUP_REDO_TEXTS.label}
-          </m.button>
-        </Button>
-      )}
-      {onRedoFromRequirements !== undefined && (
-        <Button
-          asChild
-          variant="ghost"
-          className={cn(
-            "relative text-muted-foreground",
-            MOTION_BUTTON_TRANSITION,
-          )}
-        >
-          <m.button
-            type="button"
-            aria-disabled={approving || undefined}
-            onClick={() => {
-              if (!approving) onRedoFromRequirements();
-            }}
-            {...tapMotion(reduceMotion)}
-          >
-            {REDO_FROM_REQUIREMENTS_TEXTS.label}
-          </m.button>
-        </Button>
-      )}
-    </>
-  );
-}
 
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。
@@ -124,9 +34,6 @@ function RedoActions({
  * 決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
- * 画面のモックアップがある設計の確認には、設計の文を変えずに見本だけを直させる「モックアップを直す」を添える(`MockupRedoDialog`)。
- * このボタンは、頼めないとき(`mockupRedoTargetOf` が undefined)は、出さない。
- * 直しを終えて戻ったときに、見本が替わっていなければ、見本の枠の下に、その理由を出す(`mockupRevisionNoticeOf`)。
  * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
  * 承認のない要件がある設計の確認(要件と設計の門をまとめた流れ)は、要件と設計を、この順に開いて出し、文書の名前を小見出しにする。
@@ -134,7 +41,7 @@ function RedoActions({
  * 文書を退けるときは、タスクを中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` はタスクの ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`judgedHardToUndo` は、着手の前の判断が戻しにくい変更としたか。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoMockup` は、「モックアップを直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
+ * @param props `itemId` はタスクの ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`judgedHardToUndo` は、着手の前の判断が戻しにくい変更としたか。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,
@@ -143,17 +50,15 @@ export function GateReviewSection({
   judgedHardToUndo,
   acceptanceCriteria,
   onRedo,
-  onRedoMockup,
   onRedoFromRequirements,
-}: RedoHandlers & {
+}: {
   itemId: string;
-  gate: Gate<{
-    readonly id: string;
-    readonly mockupRevisions: readonly MockupRevisionView[];
-  }>;
+  gate: Gate<{ readonly id: string }>;
   requirements: UnapprovedRequirements | undefined;
   judgedHardToUndo: boolean;
   acceptanceCriteria: readonly string[];
+  onRedo: () => void;
+  onRedoFromRequirements: (() => void) | undefined;
 }) {
   const headingId = useId();
   const present = useIsPresent();
@@ -210,15 +115,7 @@ export function GateReviewSection({
         <GateDocumentContent
           {...gate}
           mockup={
-            <DesignMockup
-              gate={gate}
-              itemId={itemId}
-              runId={gate.run.id}
-              notice={mockupRevisionNoticeOf(
-                gate.run.mockupRevisions,
-                gate.content.redoable,
-              )}
-            />
+            <DesignMockup gate={gate} itemId={itemId} runId={gate.run.id} />
           }
           acceptanceCriteria={acceptanceCriteria}
           disclosure={disclosure}
@@ -243,13 +140,46 @@ export function GateReviewSection({
               </PendingLabel>
             </m.button>
           </Button>
-          <RedoActions
-            gate={gate}
-            approving={approval.approving}
-            onRedo={onRedo}
-            onRedoMockup={onRedoMockup}
-            onRedoFromRequirements={onRedoFromRequirements}
-          />
+          {gate.content.redoable && (
+            <Button
+              asChild
+              variant="outline"
+              className={cn("relative", MOTION_BUTTON_TRANSITION)}
+            >
+              <m.button
+                type="button"
+                // 承認を送っている間は、やり直しを開かない。承認の結果で節が消えるため。
+                aria-disabled={approval.approving || undefined}
+                onClick={() => {
+                  if (!approval.approving) onRedo();
+                }}
+                {...tapMotion(reduceMotion)}
+              >
+                {texts.redoLabel}
+              </m.button>
+            </Button>
+          )}
+          {onRedoFromRequirements !== undefined && (
+            <Button
+              asChild
+              variant="ghost"
+              className={cn(
+                "relative text-muted-foreground",
+                MOTION_BUTTON_TRANSITION,
+              )}
+            >
+              <m.button
+                type="button"
+                aria-disabled={approval.approving || undefined}
+                onClick={() => {
+                  if (!approval.approving) onRedoFromRequirements();
+                }}
+                {...tapMotion(reduceMotion)}
+              >
+                {REDO_FROM_REQUIREMENTS_TEXTS.label}
+              </m.button>
+            </Button>
+          )}
         </DecisionActions>
       </DecisionBar>
     </section>

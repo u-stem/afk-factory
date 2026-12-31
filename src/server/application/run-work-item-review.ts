@@ -11,7 +11,6 @@ import {
 } from "@/server/application/review-ci";
 import type { ReviewFacts } from "@/server/application/review-facts";
 import { judgeReviewLabel } from "@/server/application/review-label";
-import { reviewScreenPlaces } from "@/server/application/review-screens";
 import { mockupFilePath, workTreePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
@@ -590,18 +589,8 @@ export async function reviewPullRequest(
     const read = await context.session.read(
       sentFirstPrompt ? await prompt() : REVIEW_CONTINUE_PROMPT,
       "review",
-      // 画面のモックアップと、撮った画面の画像は、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
-      [
-        mockupFilePath(context.deps.dirs, context.run.id),
-        ...reviewScreenPlaces(
-          {
-            dirs: context.deps.dirs,
-            runId: context.run.id,
-            headSha: target.headSha,
-          },
-          target.facts.originRequest?.screenshots,
-        ).map(({ path }) => path),
-      ],
+      // 画面のモックアップは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
+      [mockupFilePath(context.deps.dirs, context.run.id)],
     );
     workTexts = [read.resultText];
     if (target.mode === "executing") {

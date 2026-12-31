@@ -29,7 +29,6 @@ import {
   RequestContent,
 } from "@/client/features/work-items/components/attempt-request-content";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
-import { MockupRevisions } from "@/client/features/work-items/components/mockup-revisions";
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
@@ -343,14 +342,6 @@ export function Attempt({
                 />
               </BodyPart>
             ))}
-            {run.mockupRevisions.length > 0 && (
-              <BodyPart key="mockup-revisions">
-                <MockupRevisions
-                  revisions={run.mockupRevisions}
-                  runResult={run.result}
-                />
-              </BodyPart>
-            )}
             {run.prePrReviews.length > 0 && (
               <BodyPart key="pre-pr-review">
                 <PrePrReviews reviews={run.prePrReviews} />

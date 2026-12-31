@@ -6,12 +6,10 @@ import type {
 import { ClosePullRequestDialog } from "@/client/features/work-items/components/close-pull-request-dialog";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { GateRedoDialog } from "@/client/features/work-items/components/gate-redo-dialog";
-import { MockupRedoDialog } from "@/client/features/work-items/components/mockup-redo-dialog";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
 import type { DetailDialogSet } from "@/client/features/work-items/hooks/use-detail-actions";
 import {
-  mockupRedoTargetOf,
   redoTargetOf,
   type requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
@@ -64,11 +62,6 @@ export function DetailDialogs({
         itemId={item.id}
         target={requirementsRedoTarget}
         dialog={dialogs.requirementsRedo}
-      />
-      <MockupRedoDialog
-        itemId={item.id}
-        target={mockupRedoTargetOf(gate)}
-        dialog={dialogs.mockupRedo}
       />
       <RequestChangesDialog
         itemId={item.id}

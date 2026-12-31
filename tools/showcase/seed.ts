@@ -8,7 +8,6 @@ import {
   DESIGN_FIRST_TITLE,
   DESIGN_GATE_TITLE,
   DESIGN_REDONE_TITLE,
-  MOCKUP_REVISED_TITLES,
   REQUIREMENTS_GATE_TITLE,
 } from "@tools/showcase/gate-document-fixtures";
 import { STOP_ITEMS } from "@tools/showcase/stop-fixtures";
@@ -412,7 +411,7 @@ export const LEFTOVER_ISSUE_ITEMS = {
  * - `postMergeWaiting`、`postMergeFailed`: store-web のタスク。マージのコミットのチェックが、終わらないものと失敗したもの
  * - `setup`: store-site の初期設定
  * - `revised`、`failedRevision`: store-web のタスク。修正の依頼の答えを持つ(`REVISION_REQUESTS`)
- * - `prePrReviewed`、`prePrNotFixed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`、`mockupRevisedLimit`、`mockupRevisedFailed`: 実装の前に書かせる流れのタスクと、PR の前のレビューのタスク(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
+ * - `prePrReviewed`、`prePrNotFixed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`: 実装の前に書かせる流れのタスクと、PR の前のレビューのタスク(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
  */
 export const STORE_WORK_ITEMS = {
   review: {
@@ -514,22 +513,6 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "注文の履歴を、お客さんの名前で絞り込めるようにする。",
-  },
-  mockupRevisedLimit: {
-    title: MOCKUP_REVISED_TITLES.limit,
-    kind: "feature",
-    pattern: "design_first",
-    product: STORE_PRODUCT,
-    repository: "acme/store-web",
-    description: "お客さんの名前を打つと、その人の注文だけが並ぶようにする。",
-  },
-  mockupRevisedFailed: {
-    title: MOCKUP_REVISED_TITLES.failed,
-    kind: "feature",
-    pattern: "design_first",
-    product: STORE_PRODUCT,
-    repository: "acme/store-web",
-    description: "名前の一部を打って、注文を絞り込めるようにする。",
   },
   paused: {
     title: "管理画面の売上のグラフに、前の年の線を足す",
