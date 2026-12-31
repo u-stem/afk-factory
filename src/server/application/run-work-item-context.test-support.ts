@@ -34,10 +34,8 @@ import type {
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { DesignMockup } from "@/server/domain/design-mockup";
-import type {
-  DesignOverview,
-  RunOverview,
-} from "@/server/domain/design-overview";
+import type { RunOverview } from "@/server/domain/design-overview";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { DesignRefutation } from "@/server/domain/design-refutation";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -722,25 +720,10 @@ export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
   parse: () => ({ html: null, reason: "No screen.", openPoints: [] }),
 };
 
-/** 設計の図解。図解を確かめないテストが、エージェントの答えとして使う。 */
-export const OVERVIEW = {
-  headline: "It retries by itself.",
-  before: "It stops.",
-  after: "It retries.",
-  blocks: [
-    {
-      kind: "list",
-      title: "Out of scope",
-      items: ["Login"],
-    },
-  ],
-  questions: [],
-} as const satisfies DesignOverview;
-
 /**
- * エージェントが、いつも同じ図解を答える、結果の形と、記録を並べて持つ保存先。
+ * エージェントが、いつも同じ要点を答える、結果の形と、記録を並べて持つ保存先。
  *
- * @returns 図解の形と保存先。`recorded` は、足した記録である。
+ * @returns 要点の形と保存先。`recorded` は、足した記録である。
  */
 export function createFakeOverviews(): Pick<
   RunWorkItemDeps,
@@ -756,7 +739,8 @@ export function createFakeOverviews(): Pick<
     },
     designOverviewFormat: {
       jsonSchema: '{"title":"overview"}',
-      parse: () => OVERVIEW,
+      jsonSchemaWithMockup: '{"title":"overview with a mockup"}',
+      parse: () => PLAIN_OVERVIEW,
     },
   };
 }

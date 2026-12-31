@@ -5,13 +5,13 @@ import {
   answersOutsideDesign,
   answersToSend,
   answerTextOf,
-  changedSettledCount,
   choiceBeyondDesign,
-  isSettled,
+  LEADING_QUESTIONS_MAX,
   noteAfterAnswers,
   parseAnswersDraft,
   type Question,
   questionsInPlay,
+  restingQuestions,
   serializeAnswersDraft,
   startingChoice,
   unansweredOf,
@@ -146,17 +146,36 @@ describe("a question that depends on another answer", () => {
   });
 });
 
-describe("isSettled", () => {
-  test.each<[string, Partial<Question>, boolean]>([
-    ["one option that is recommended", { options: ["MIT"] }, true],
-    ["two options", {}, false],
+describe("restingQuestions", () => {
+  const settled: Question = { ...LICENCE, options: ["MIT"] };
+  const free: Question = { ...LICENCE, recommended: null };
+  const leading = Array.from({ length: LEADING_QUESTIONS_MAX }, () => LICENCE);
+  const dependent: Question = {
+    ...LICENCE,
+    when: { question: LICENCE.text, option: "Apache-2.0" },
+  };
+
+  test.each<[string, readonly Question[], boolean]>([
+    ["the last of the leading questions", leading, false],
+    ["a question after the leading ones", [...leading, LICENCE], true],
     [
-      "one option without a recommendation",
-      { options: ["MIT"], recommended: null },
+      "a question without a recommendation after the leading ones",
+      [...leading, free],
       false,
     ],
-  ])("answers for %s", (_name, changed, expected) => {
-    expect(isSettled({ ...LICENCE, ...changed })).toBe(expected);
+    ["a question that the design settled", [settled], true],
+    [
+      "a question after others that the design settled",
+      [settled, settled, settled, LICENCE],
+      false,
+    ],
+    [
+      "a question after others that are not asked yet",
+      [LICENCE, dependent, dependent, LICENCE],
+      false,
+    ],
+  ])("puts %s behind: %#", (_name, questions, expected) => {
+    expect(restingQuestions(questions).at(-1)).toBe(expected);
   });
 });
 
@@ -174,31 +193,6 @@ describe("noteAfterAnswers", () => {
     ["nothing", [[], ""], ""],
   ])("writes %s", (_name, given, expected) => {
     expect(noteAfterAnswers(...given)).toBe(expected);
-  });
-});
-
-describe("changedSettledCount", () => {
-  const settled = { ...LICENCE, options: ["MIT"] };
-
-  test("counts the settled questions that got another answer", () => {
-    expect(
-      changedSettledCount(
-        [settled, settled, settled, LICENCE],
-        [own("Both"), { choice: 0, own: "" }],
-      ),
-    ).toBe(1);
-  });
-
-  test("leaves out a settled question that is not in play", () => {
-    const first = { ...LICENCE, text: "Build it?", options: ["No", "Yes"] };
-    const hidden = {
-      ...settled,
-      when: { question: "Build it?", option: "Yes" },
-    };
-
-    expect(
-      changedSettledCount([first, hidden], [{ choice: 0, own: "" }, own("X")]),
-    ).toBe(0);
   });
 });
 

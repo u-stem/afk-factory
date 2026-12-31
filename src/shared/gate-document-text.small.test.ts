@@ -32,12 +32,12 @@ import {
 
 describe("QUESTION_TEXTS", () => {
   test.each([
-    [0, "設計で決めてある点3件"],
-    [1, "設計で決めてある点3件（変更1件）"],
+    [true, "ほか3件は、変えなければ、次のとおりに進みます。"],
+    [false, "3件は、変えなければ、次のとおりに進みます。"],
   ])(
-    "counts the points that the design settled, and %i changed ones",
-    (changed, text) => {
-      expect(QUESTION_TEXTS.settled(3, changed)).toBe(text);
+    "counts the questions that may stay as they are, after others: %j",
+    (follows, text) => {
+      expect(QUESTION_TEXTS.resting(3, follows)).toBe(text);
     },
   );
 

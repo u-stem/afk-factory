@@ -82,7 +82,7 @@ export type OverviewBlock =
       readonly source: string;
     };
 
-/** 図解の、問いを除いた中身。どの文も、エージェントが書いた、信頼しない文である。 */
+/** 図解の中身。どの文も、エージェントが書いた、信頼しない文である。 */
 export type Overview = {
   /** 今の動き。 */
   readonly before: string;
@@ -97,7 +97,6 @@ export type Overview = {
  * 長い文を許すと、元の文と同じ読みにくさに戻るので、短くする。
  */
 export const OVERVIEW_SIZES = {
-  blocks: 4,
   title: 24,
   /** 今の動きと、変えた後の動き。 */
   change: 80,

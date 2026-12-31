@@ -1,4 +1,4 @@
-/** 設計の図解の見本。見本の設計(`gate-document-fixtures.ts`)に書いてあることだけを、図にしてある。 */
+/** 設計の要点の見本。見本の設計(`gate-document-fixtures.ts`)に書いてあることだけを、まとめてある。 */
 
 import type { RecordedOverview } from "@/server/domain/design-overview";
 import { createSqliteDesignOverviewRepository } from "@/server/infrastructure/db/sqlite-design-overview-repository";
@@ -10,71 +10,41 @@ import {
   designOutput,
 } from "./gate-document-fixtures";
 
-/** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い文の並びを持つ。 */
+/** まとめた門の見本の設計(`combinedDesignOutput`)の要点。取り返しがつかないことと、流れの図を持つ。 */
 export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
   headline: "在庫が決めた数を下回ったら、店の人にメールで知らせる",
-  before: "在庫が少なくなっても、店の人は画面を見るまで気づかない。",
-  after: "在庫が決めた数を下回ると、店の人にメールが届く。",
-  blocks: [
-    {
+  reason: "在庫が少なくなっても、店の人は画面を見るまで気づけない",
+  irreversible: [
+    "商品の「在庫のメモ」を消す。変更を取り消しても、メモは戻らない",
+  ],
+  change: {
+    text: "今は、画面を開いて在庫を見るしかない。この後は、商品ごとに決めた数を下回ると、店の人にメールが届く",
+    figure: {
       kind: "flow",
-      title: "在庫が減ってから知らせるまで",
+      title: "在庫が減ってから、知らせるまで",
+      omits: false,
       trunk: [
-        { text: "注文の確定・手での修正", tone: "plain" },
-        { text: "在庫を減らす", tone: "plain" },
-        { text: "決めた数と比べる", tone: "main" },
+        { text: "注文か手直しで在庫が減る", by: "app", added: false },
+        { text: "決めた数と比べる", by: "app", added: true },
       ],
       branches: [
         {
-          when: { text: "下回った", tone: "main" },
-          action: "店の人にメールを送る",
-          note: "在庫が戻るまで、もう一度は送らない",
-          result: { text: "通知済み", tone: "good" },
+          when: "下回った",
+          action: "メールを送る。在庫が戻るまで、もう一度は送らない",
         },
+        { when: "まだ足りる", action: "何もしない" },
         {
-          when: { text: "まだ足りる", tone: "plain" },
-          action: "何もしない",
-          note: null,
-          result: null,
-        },
-        {
-          when: { text: "メールを送れない", tone: "caution" },
-          action: "注文の確定は取り消さない",
-          note: "次に在庫が減ったときに、もう一度送る",
-          result: { text: "知らせが遅れる", tone: "caution" },
+          when: "メールを送れない",
+          action: "注文は取り消さない。次に在庫が減ったときに送る",
         },
       ],
     },
-    {
-      kind: "table",
-      title: "商品ごとの数の決め方",
-      head: ["決めた数", "知らせるとき"],
-      rows: [
-        [
-          { text: "空", tone: "plain" },
-          { text: "知らせない（今ある商品は、すべて空）", tone: "plain" },
-        ],
-        [
-          { text: "0", tone: "plain" },
-          { text: "なくなったとき", tone: "plain" },
-        ],
-        [
-          { text: "5", tone: "plain" },
-          { text: "5個を下回ったとき", tone: "plain" },
-        ],
-      ],
-    },
-    {
-      kind: "list",
-      title: "店の人がすること",
-      items: ["知らせてほしい商品に、数を決めて入れる"],
-    },
-    {
-      kind: "list",
-      title: "今回はしないこと",
-      items: ["発注は、自動ではしない"],
-    },
+  },
+  cautions: [
+    "今ある商品は、数を決めるまで、どれも知らせが届かない",
+    "メールを送れないと、次に在庫が減るまで、知らせが遅れる",
   ],
+  rollback: null,
   questions: [
     {
       text: "数を決めていない商品は、どうしますか？",
@@ -134,28 +104,44 @@ export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
       redoOptions: [],
     },
   ],
+  yourTurn: [
+    {
+      at: "after_merge",
+      text: "知らせてほしい商品に、知らせる在庫の数を入れる",
+    },
+  ],
+  notDoing: ["発注は、自動ではしない"],
+  alternatives: [
+    {
+      option: "在庫が減るたびに、毎回知らせる",
+      reason: "同じ商品のメールが、何通も届く",
+    },
+  ],
   requirementPoints: [...combinedRequirementsOutput().openQuestions],
 };
 
 const [RANGE_POINT] = designOutput().openQuestions;
 
-/** 承認して進んだ見本の設計(`designOutput`)の図解。人が答えた問いを持つ。 */
+/** 承認して進んだ見本の設計(`designOutput`)の要点。出力の見本と、人が答えた問いを持つ。 */
 export const APPROVED_OVERVIEW: RecordedOverview = {
-  headline: "注文の履歴を、期間を選んでファイルに書き出せるようにする",
-  before: "注文の履歴は、画面で見るだけで、手元に残せない。",
-  after: "期間を選んで、注文の履歴をファイルに書き出せる。",
-  blocks: [
-    {
-      kind: "flow",
-      title: "書き出しの流れ",
-      trunk: [
-        { text: "期間を選ぶ", tone: "person" },
-        { text: "書き出す", tone: "main" },
-        { text: "ファイルを保存", tone: "good" },
+  headline: "注文の履歴を、期間を選んでファイルに書き出せる",
+  reason: "注文の履歴は、画面で見るだけで、手元に残せない",
+  irreversible: [],
+  change: {
+    text: "履歴の画面に「CSV で書き出す」のボタンが増え、選んだ期間の注文が、1つのファイルになる",
+    figure: {
+      kind: "sample",
+      title: "書き出したファイルの中身",
+      omits: false,
+      lines: [
+        { text: "番号,日時,合計,状態", added: false },
+        { text: '1024,2026-12-20 10:15,"¥3,200",確定', added: false },
+        { text: '1025,2026-12-20 11:40,"¥980",取り消し', added: false },
       ],
-      branches: [],
     },
-  ],
+  },
+  cautions: ["取り消した注文も、一覧と同じく書き出す"],
+  rollback: null,
   questions: [
     {
       text: "書き出せる期間は、どこまでにしますか？",
@@ -167,6 +153,9 @@ export const APPROVED_OVERVIEW: RecordedOverview = {
       redoOptions: [],
     },
   ],
+  yourTurn: [],
+  notDoing: [],
+  alternatives: [],
   requirementPoints: [],
 };
 
@@ -179,40 +168,30 @@ export const APPROVED_ANSWERS = [
   },
 ];
 
-/** 書き直した設計(`redoneDesignOutput`)の図解。手順と数を持つ。 */
+/** 書き直した設計(`redoneDesignOutput`)の要点。画面のモックアップがあるので、図を持たない。 */
 export const REDONE_OVERVIEW: RecordedOverview = {
-  headline: "注文の履歴を、商品の名前で絞り込めるようにする",
-  before: "注文の履歴は、すべての注文を並べるだけで、名前では探せない。",
-  after: "履歴の上の欄に名前を入れると、その名前を含む注文だけが並ぶ。",
-  blocks: [
-    {
-      kind: "steps",
-      title: "絞り込みの動き",
-      items: [
-        { text: "欄に名前を入れる", note: "大文字と小文字は区別しない" },
-        { text: "読み込み済みの注文を、すぐに絞る", note: null },
-        { text: "一致しなければ「見つかりません」と出す", note: "欄は残る" },
-      ],
-    },
-    {
-      kind: "numbers",
-      title: "変わる範囲",
-      items: [
-        { value: "1画面", note: "注文の履歴だけ" },
-        { value: "0件", note: "サーバーへの問い合わせは増えない" },
-      ],
-    },
-  ],
+  headline: "注文の履歴を、お客さんの名前で絞り込める",
+  reason: "すべての注文が並ぶだけで、目当ての注文を名前で探せない",
+  irreversible: [],
+  change: {
+    text: "名前を入れると、読み込み済みの一覧から、その名前を含む注文だけが並ぶ。大文字と小文字は区別しない",
+    figure: null,
+  },
+  cautions: [],
+  rollback: null,
   questions: [],
+  yourTurn: [],
+  notDoing: [],
+  alternatives: [],
   requirementPoints: [],
 };
 
 /**
- * 設計の図解を足す。サーバーと同じく、設計を書いた後、確認で止まる前に足す。
+ * 設計の要点を足す。サーバーと同じく、設計を書いた後、確認で止まる前に足す。
  *
  * @param context 見本を書く道具。
  * @param input `runKey` は、設計を書いた実行の鍵。`agoMinutes` は、今から何分前か。
- * @param overview 図解。
+ * @param overview 設計の要点。
  */
 export function recordOverview(
   { db, runId, ago }: ShowcaseContext,

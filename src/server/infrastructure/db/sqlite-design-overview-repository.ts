@@ -6,7 +6,7 @@ import { runDesignOverviews } from "@/server/infrastructure/db/schema";
  * SQLite に保存する `DesignOverviewRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 設計の図解の保存先。
+ * @returns 設計の要点の保存先。
  */
 export function createSqliteDesignOverviewRepository(
   db: AppDatabase,

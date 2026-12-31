@@ -173,10 +173,18 @@ const ANSWERED = [
     jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchema,
     prompt: "Draw the overview.",
     accepts: (value: unknown) =>
-      readOverview(DESIGN_OVERVIEW_FORMAT.parse(value), {
-        requirements: [],
-        design: [],
-      }) !== undefined,
+      readOverview(
+        DESIGN_OVERVIEW_FORMAT.parse(value),
+        { requirements: [], design: [] },
+        { text: "", files: [] },
+      ) !== undefined,
+  },
+  {
+    name: "overview of a design with a mockup",
+    jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchemaWithMockup,
+    prompt: "Draw the overview.",
+    accepts: (value: unknown) =>
+      DESIGN_OVERVIEW_FORMAT.parse(value) !== undefined,
   },
   {
     name: "overview of the description of an item",

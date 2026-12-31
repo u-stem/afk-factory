@@ -73,7 +73,7 @@ describe("launchLabelOf", () => {
     },
   );
 
-  test("names the launch that draws the overview of the design 設計の図解", () => {
-    expect(launchLabelOf("drawing_overview", "feature")).toBe("設計の図解");
+  test("names the launch that draws the overview of the design 設計の要点", () => {
+    expect(launchLabelOf("drawing_overview", "feature")).toBe("設計の要点");
   });
 });

@@ -67,7 +67,6 @@ import {
   NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
-  OVERVIEW,
 } from "@/server/application/run-work-item-context.test-support";
 import {
   designPlan,
@@ -93,6 +92,7 @@ import {
   UNRECORDED_COMMIT_TRAILER,
 } from "@/server/domain/commit-signature";
 import type { RunDesign } from "@/server/domain/design";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -360,8 +360,11 @@ const RECORDED_DESIGN: RunDesign = {
   approvedDigest: null,
 };
 
-// 図解も記録済みの設計。
-const DRAWN_DESIGN: RunDesign = { ...RECORDED_DESIGN, overview: OVERVIEW };
+// 要点も記録済みの設計。
+const DRAWN_DESIGN: RunDesign = {
+  ...RECORDED_DESIGN,
+  overview: PLAIN_OVERVIEW,
+};
 
 // エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
 const REVIEW_OUTPUT = { summary: "Reviewed the change." };

@@ -31,6 +31,7 @@ import type {
   AuditProposalReport,
 } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
   EXTENSION_RECORD_KINDS,
@@ -7680,10 +7681,7 @@ describe("GET /api/work-items/:id/runs", () => {
         redoOptions: [],
       });
       const overview = {
-        headline: "It is on.",
-        before: "Off.",
-        after: "On.",
-        blocks: [],
+        ...PLAIN_OVERVIEW,
         questions: [asked("Which?", "a"), asked("Who?", "b")],
       };
       const ASKED = {

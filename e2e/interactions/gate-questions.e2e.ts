@@ -1,5 +1,5 @@
 /**
- * 設計の確認の「決めること」に、画面で答えられることを確かめる。
+ * 設計の確認の「あなたが決めること」に、画面で答えられることを確かめる。
  *
  * 勧める選択肢を選んであること、キーボードだけで選び直して自分の文も書けること、ほかのタブから戻っても選びが残ること、設計がやり直されたら選びを持ち越さないこと、承認と一緒に答えを送ることを見る。
  * サーバーの状態は変えないので、承認の応答は差し替える。
@@ -29,7 +29,7 @@ async function openGate(page: Page) {
     showcasePath("/items/:combined-gate/runs"),
     "在庫が少なくなった商品を、店の人にメールで知らせる",
   );
-  const questions = page.getByRole("region", { name: "決めること" });
+  const questions = page.getByRole("region", { name: "あなたが決めること" });
   return {
     questions,
     row: (name: RegExp) => questions.getByRole("button", { name }),
@@ -129,22 +129,26 @@ test("the answers go along with a note that was written before them", async ({
   );
 });
 
-test("a point that the design settled is answered in the folded row", async ({
+test("a question that may stay as it is can still get an own answer", async ({
   page,
 }) => {
   const { questions, row, group } = await openGate(page);
-  await expect(row(/メールの件名は/)).toBeHidden();
-  await questions
-    .getByRole("button", { name: "設計で決めてある点1件" })
-    .press("Enter");
+  // 初めの3問の後の問いは、今の答えと一緒に、1行ずつ並ぶ。
+  await expect(
+    questions.getByText("ほか2件は、変えなければ、次のとおりに進みます。"),
+  ).toBeVisible();
+  await expect(row(/メールの件名は/)).toContainText("商品の名前を入れる");
   await row(/メールの件名は/).press("Enter");
   await group(/メールの件名は/)
-    .getByRole("radio", { name: "自分で書く" })
+    .getByRole("radio", { name: "ほかの答えを書く" })
     .click();
   await group(/メールの件名は/)
     .locator("..")
     .getByRole("textbox")
     .fill("店の名前も入れる");
+  // 閉じても、替えた答えだと分かる。
+  await row(/メールの件名は/).press("Enter");
+  await expect(row(/メールの件名は/)).toContainText("店の名前も入れる変更");
 
   expect(await approvedAnswers(page)).toContainEqual({
     question: 5,
@@ -173,7 +177,7 @@ test("the keyboard alone chooses another option and writes an own answer", async
   await chooseWith(
     page,
     "ArrowUp",
-    group(/宛先は/).getByRole("radio", { name: "自分で書く" }),
+    group(/宛先は/).getByRole("radio", { name: "ほかの答えを書く" }),
   );
   await page.keyboard.press("Tab");
   await page.keyboard.type("発注の担当者");
@@ -224,7 +228,7 @@ test("the choices do not move to the questions of a design that was written agai
     });
   });
 
-  await expect(row(/件名は/)).toContainText("回答してください", {
+  await expect(row(/^件名は/)).toContainText("回答してください", {
     timeout: RELOAD_MS,
   });
   expect(await approvedAnswers(page)).toEqual([

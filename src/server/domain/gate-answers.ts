@@ -11,7 +11,7 @@ export type GivenAnswer = {
   readonly answer: string;
 };
 
-/** 問いごとの答え。`question` は、図解の問いの並びの位置で、0から数える。 */
+/** 問いごとの答え。`question` は、要点の問いの並びの位置で、0から数える。 */
 export type QuestionAnswer = {
   readonly question: number;
   readonly answer: string;
@@ -29,7 +29,7 @@ const MARK_LIKE = /(人の答え)[:：\s]*[:：]/g;
 /**
  * 画面が送った答えに、問いの文と、元の点を添える。
  *
- * @param questions 画面が見せた図解の問い。
+ * @param questions 画面が見せた要点の問い。
  * @param answers 画面が送った答え。
  * @returns 問いごとの答え。見える文字のない答えは、答えていないものとして省く。問いにない位置か、同じ問いへの2つ目の答えがあれば undefined。
  */
@@ -54,7 +54,7 @@ export function givenAnswersOf(
 /**
  * 問いへの、人の答え。
  *
- * @param question 図解の問い。
+ * @param question 要点の問い。
  * @param answers 残した答え。
  * @returns 答えの文。答えていなければ null。
  */

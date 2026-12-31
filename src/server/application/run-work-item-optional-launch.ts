@@ -7,7 +7,7 @@ import {
 import type { LimitStopReason } from "@/server/domain/stage-cap";
 
 /**
- * 結果がなくても実行を進める起動(本文の確認と、設計の図解)の例外を、理由にする。
+ * 結果がなくても実行を進める起動(本文の確認と、設計の要点)の例外を、理由にする。
  *
  * 止める合図(`RunStopped`)と、拡張のファイルの食い違い(`extension_mismatch`)は、飲み込まずに投げ直す。
  * 予期した止まりは、ログに理由だけを残し、エージェントの文は残さない。

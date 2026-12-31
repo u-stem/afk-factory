@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { RunOverview } from "@/server/domain/design-overview";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runDesignOverviews } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignOverviewRepository } from "@/server/infrastructure/db/sqlite-design-overview-repository";
@@ -13,25 +14,12 @@ const NOW = new Date("2026-12-01T00:00:00.000Z");
 
 const DRAWN: RunOverview = {
   runId: "run-1",
-  overview: {
-    headline: "It retries by itself.",
-    before: "It stops.",
-    after: "It retries.",
-    blocks: [
-      {
-        kind: "list",
-        title: "Not covered",
-        items: ["Login"],
-      },
-    ],
-    questions: [],
-    requirementPoints: [],
-  },
+  overview: { ...PLAIN_OVERVIEW, requirementPoints: [] },
   createdAt: NOW,
 };
 
-// 設計を読むと出てくる図解。
-const { requirementPoints: _points, ...SHOWN } = DRAWN.overview;
+// 設計を読むと出てくる要点。
+const SHOWN = PLAIN_OVERVIEW;
 
 let db: AppDatabase;
 

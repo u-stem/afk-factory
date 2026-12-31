@@ -12,6 +12,7 @@ import {
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
+import { PLAIN_OVERVIEW } from "@/shared/design-overview.test-support";
 import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
@@ -727,5 +728,54 @@ describe("approvalEffectOf with questions that a person answers", () => {
         unanswered,
       }),
     ).toBe(text);
+  });
+});
+
+describe("approvalEffectOf with an overview that tells what cannot be undone", () => {
+  const MIGRATING = {
+    impact: "None.",
+    sections: [{ kind: "migration", text: "The column goes." }],
+  } as const;
+
+  const effectOf = (
+    changed: Partial<typeof PLAIN_OVERVIEW>,
+    options: { readonly migrates: boolean; readonly judged: boolean },
+  ) =>
+    approvalEffectOf(
+      {
+        document: "design",
+        content: {
+          ...DESIGN,
+          details: options.migrates
+            ? { ...MIGRATING, sections: [...MIGRATING.sections] }
+            : null,
+          overview: { ...PLAIN_OVERVIEW, ...changed },
+        },
+      },
+      undefined,
+      options.judged,
+    );
+
+  test.each<[string, Partial<typeof PLAIN_OVERVIEW>]>([
+    ["what cannot be undone", { irreversible: ["The notes are gone"] }],
+    ["what an earlier version cannot do", { rollback: "It cannot be read" }],
+  ])("says nothing more when the overview tells %s", (_name, changed) => {
+    expect(effectOf(changed, { migrates: true, judged: true })).toBeUndefined();
+  });
+
+  test("points to the section of the migration that the overview does not tell", () => {
+    expect(effectOf({}, { migrates: true, judged: true })).toBe(
+      "設計に「移行と戻し方」の節があります。全文で確認してください。",
+    );
+  });
+
+  test("points to the full text when the overview does not hold what was expected to be hard to undo", () => {
+    expect(effectOf({}, { migrates: false, judged: true })).toBe(
+      "着手の前に、戻しにくい変更と判断しましたが、上の要点に、取り返しがつかないことは挙がっていません。全文で確認してください。",
+    );
+  });
+
+  test("says nothing about a change that nobody expected to be hard to undo", () => {
+    expect(effectOf({}, { migrates: false, judged: false })).toBeUndefined();
   });
 });

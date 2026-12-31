@@ -28,6 +28,17 @@ export function lineOf(text: string): string {
 }
 
 /**
+ * エージェントが書いた、人が文として読む1行の欄を整える。`lineOf` に加えて、コードの印のバッククォートも除く。
+ *
+ * 画面は、文の中のコマンドとファイルの名前も、ほかの字と同じ書体で出す。印だけが残ると、読みにくいためである。
+ *
+ * @param text エージェントが書いた文。
+ */
+export function plainLineOf(text: string): string {
+  return lineOf(text.replaceAll("`", ""));
+}
+
+/**
  * エージェントが作った問いを、画面に出せる形に整える。
  *
  * 空の選択肢があれば、番号がずれるので、選択肢ごと落として、文で答えてもらう。ない選択肢を勧めていれば、勧めを外す。
@@ -41,9 +52,9 @@ export function readQuestion({
   recommended,
   reason,
 }: AskedQuestion): AskedQuestion | undefined {
-  const asked = lineOf(text);
+  const asked = plainLineOf(text);
   if (asked === "") return undefined;
-  const choices = options.map(lineOf);
+  const choices = options.map(plainLineOf);
   const kept = choices.includes("") ? [] : choices;
   return {
     text: asked,
@@ -52,6 +63,6 @@ export function readQuestion({
       recommended !== null && kept[recommended - 1] !== undefined
         ? recommended
         : null,
-    reason: lineOf(reason),
+    reason: plainLineOf(reason),
   };
 }

@@ -52,7 +52,7 @@ const textWithin = (max: number) =>
 
 // 「この設計で進める」の本文。画面が見せた設計の指紋を送る。
 // 要件の承認がまだない設計の確認では、画面が一緒に見せた要件の指紋も送る。
-// 図解の問いに人が選んだ答えは、問いの位置と一緒に送る。答えていない問いは送らない。余計な項目を持つ本文は断る。
+// 要点の問いに人が選んだ答えは、問いの位置と一緒に送る。答えていない問いは送らない。余計な項目を持つ本文は断る。
 export const designApprovalBody = z.strictObject({
   digest: documentDigest,
   requirementsDigest: documentDigest.optional(),

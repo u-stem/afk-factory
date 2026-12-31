@@ -88,6 +88,37 @@ describe("hasClockText", () => {
 });
 
 describe("pausedRunHint", () => {
+  test.each([
+    ["this run goes on", 0, "設計を承認するとこの回の続きから進めます。"],
+    [
+      "the work goes to child items",
+      1,
+      "設計を承認するとサブタスクに分けて進めます。",
+    ],
+  ])("tells that %s after the approval of a design", (_name, count, text) => {
+    const child = {
+      title: "Count first",
+      description: "D",
+      criteria: [1],
+      order: 1,
+      dependsOn: [],
+    };
+
+    expect(
+      pausedRunHint({
+        pauseReason: "design_review",
+        resumeRequested: false,
+        stopResume: "none",
+        design: {
+          split: {
+            children: Array.from({ length: count }, () => child),
+            noSplitReason: "",
+          },
+        },
+      }),
+    ).toBe(text);
+  });
+
   test("tells that the factory goes on by itself after a stop, so nobody needs to resume", () => {
     expect(
       pausedRunHint({

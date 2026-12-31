@@ -52,11 +52,11 @@ type GateQuestion = NonNullable<DesignView["overview"]>["questions"][number];
 // 問いのないときの並び。描くたびに作り直さない。
 const NONE: readonly GateQuestion[] = [];
 
-// 確認を待つ文書の、図解の問い。
+// 確認を待つ文書の、要点の問い。
 const questionsOf = (gate: GateContent): readonly GateQuestion[] =>
   (gate.document === "design" && gate.content.overview?.questions) || NONE;
 
-// 図解のある設計か。一緒に承認する要件の全文も、図解の下に畳む。
+// 要点のある設計か。一緒に承認する要件の全文も、要点の下に畳む。
 const isOverviewed = (gate: GateContent): boolean =>
   gate.document === "design" && gate.content.overview !== null;
 
@@ -214,7 +214,7 @@ function GateDecision({
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
  * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
- * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
+ * 要点の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
  * 今の設計ではできない答えを選ぶと、塗りのボタンが、承認から「設計をやり直す」に替わる。位置は替えない。
  * 問いに入っていない、決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。今の設計に入っていない答えは、注文と一緒に伝える。
@@ -224,7 +224,7 @@ function GateDecision({
  * 直しを終えて戻ったときに、見本が替わっていなければ、見本の枠の下に、その理由を出す(`mockupRevisionNoticeOf`)。
  * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
- * 図解のある設計の確認は、図解と判断に要る節を先に出し、全文を畳む(`GateDocumentContent`)。
+ * 要点のある設計の確認は、要点と判断に要る節を先に出し、全文を畳む(`GateDocumentContent`)。
  * 承認のない要件がある設計の確認(要件と設計の門をまとめた流れ)は、要件と設計を、この順に開いて出し、文書の名前を小見出しにする。
  * 承認のボタンは1つで、両方を承認する。
  * 文書を退けるときは、タスクを中止する。
@@ -286,7 +286,7 @@ export function GateReviewSection({
       inert={!present}
       className="pb-9"
     >
-      {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。図解を出すときは、上の知らせの帯が同じことを言うので、同じ。 */}
+      {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。要点を出すときは、上の知らせの帯が同じことを言うので、同じ。 */}
       <h2 id={headingId} className={titled ? "text-sm font-medium" : "sr-only"}>
         {requirements === undefined
           ? texts.heading
@@ -318,7 +318,7 @@ export function GateReviewSection({
                 questions={questions}
                 choices={choices}
                 onChoose={choose}
-                foldsSettled
+                atGate
               />
             )
           }

@@ -2,6 +2,7 @@ import type {
   WorkItemRunSummary,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
+import { type DesignView, proposesSplit } from "@/shared/gate-document-text";
 import {
   isDecisionPauseReason,
   STOP_GAVE_UP_TEXT,
@@ -23,14 +24,14 @@ import { takesStartAfter } from "@/shared/start-after-text";
  * ファクトリーが止まった後に、ファクトリーが自分で再開する回は、利用者がすることがないので、枠が空いたら自動で続きから進めることを書く。
  * 自動進行が入っているのに、回数か長さの上限でファクトリーが再開しなかった回は、自動では再開しなかったことと、「再開」で続けられることを書く。
  *
- * @param run 実行の一時停止の理由と、再開を求めたか、ファクトリーが自分で再開するか。
+ * @param run 実行の一時停止の理由と、再開を求めたか、ファクトリーが自分で再開するか、設計の分ける案。
  * @param wait 続きを止めているもの(`continuationHoldOf`)。枠を待つだけなら null か、省く。
  */
 export function pausedRunHint(
   run: Pick<
     WorkItemRunSummary,
     "pauseReason" | "resumeRequested" | "stopResume"
-  >,
+  > & { readonly design?: Pick<DesignView, "split"> | null },
   wait?: ContinuationHold | null,
 ): string {
   // 要件か設計のやり直しで足した実行と、モックアップの直しを頼んだ実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
@@ -62,9 +63,18 @@ export function pausedRunHint(
     return "要件を承認するとこの回の続きから進めます。";
   }
   if (!run.resumeRequested && run.pauseReason === "design_review") {
-    return "設計を承認するとこの回の続きから進めます。";
+    return designApprovalHint(run.design);
   }
   return "再開するとこの回の続きから進めます。";
+}
+
+// 設計の承認を待つ回の文。サブタスクに分ける設計では、この回は続かず、サブタスクの回が始まる。
+function designApprovalHint(
+  design: Pick<DesignView, "split"> | null | undefined,
+): string {
+  return design != null && proposesSplit(design)
+    ? "設計を承認するとサブタスクに分けて進めます。"
+    : "設計を承認するとこの回の続きから進めます。";
 }
 
 // 人がすることがなく、始まるのを待つ回の文。続きを止めているものがある間は、その理由を書く。

@@ -40,7 +40,7 @@ export type ApproveGateDocument = (
     readonly digest: string;
     /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
     readonly requirementsDigest?: string | undefined;
-    /** 設計の門で、図解の問いに人が選んだ答え。省くと、答えがない。 */
+    /** 設計の門で、要点の問いに人が選んだ答え。省くと、答えがない。 */
     readonly answers?: readonly QuestionAnswer[] | undefined;
   },
 ) => Promise<
@@ -104,7 +104,7 @@ const SPLIT_PATTERN_REASON =
  * そのときは、画面が見せた要件の指紋(`requirementsDigest`)も受け取り、設計の承認と同じトランザクションで、要件も承認する。
  * 流れのいちばん新しい要件の指紋と違うか、送っていなければ `conflict` にする。見ていない文書を承認させないため。
  * 要件は、設計を書き直した実行では、前の実行の行にある。
- * 図解の問いに人が選んだ答え(`answers`)は、承認と同じトランザクションで書く。問いにない答えが混ざれば、`conflict` にする。
+ * 要点の問いに人が選んだ答え(`answers`)は、承認と同じトランザクションで書く。問いにない答えが混ざれば、`conflict` にする。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * 設計の分ける案にサブタスクがあれば、実装へ進まずに、サブタスクに分ける(`approveSplit`)。
@@ -152,7 +152,7 @@ export function createApproveGateDocument(deps: {
     return digest === undefined ? { ok: false } : { ok: true, pending: latest };
   }
 
-  // 画面が送った答えに、図解の問いと、元の点を添える。問いにない答えが混ざれば undefined。
+  // 画面が送った答えに、要点の問いと、元の点を添える。問いにない答えが混ざれば undefined。
   function answersOf(
     document: GateDocument,
     runId: string,

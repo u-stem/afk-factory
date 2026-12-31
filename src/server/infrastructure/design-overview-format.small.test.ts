@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { expectForAll } from "@tools/test-support/property.test-support";
 import {
   array,
+  boolean,
   constant,
   constantFrom,
   oneof,
@@ -10,24 +11,34 @@ import {
   record,
 } from "fast-check";
 
-import { readOverview } from "@/server/domain/design-overview";
-import { OVERVIEW_SIZES, OVERVIEW_TONES } from "@/server/domain/overview";
+import {
+  DESIGN_OVERVIEW_SIZES,
+  FILE_CHANGES,
+  FLOW_ACTORS,
+  readOverview,
+  TURN_TIMINGS,
+} from "@/server/domain/design-overview";
 import {
   DESIGN_OVERVIEW_FORMAT,
   parseStoredOverview,
 } from "@/server/infrastructure/design-overview-format";
 
-const OVERVIEW = {
-  headline: "It retries by itself.",
-  before: "It stops.",
-  after: "It retries.",
-  blocks: [
-    {
-      kind: "list",
-      title: "Not covered",
-      items: ["Login"],
+const ANSWER = {
+  headline: "It retries by itself",
+  reason: null,
+  irreversible: [],
+  change: {
+    text: "Now it stops. After this it retries",
+    figure: {
+      kind: "table",
+      title: "The cases",
+      omits: false,
+      head: ["Case", "Result"],
+      rows: [{ cells: ["Empty", "Nothing"], added: true }],
     },
-  ],
+  },
+  cautions: ["It costs up to 1 dollar"],
+  rollback: null,
   questions: [
     {
       text: "Which licence?",
@@ -39,33 +50,52 @@ const OVERVIEW = {
       redoOptions: [],
     },
   ],
+  yourTurn: [{ at: "after_merge", text: "Turn it on" }],
+  notDoing: [],
+  alternatives: [],
 };
 
 const STORED = {
-  ...OVERVIEW,
-  questions: [{ ...OVERVIEW.questions[0], points: ["The licence?"] }],
+  ...ANSWER,
+  questions: [{ ...ANSWER.questions[0], points: ["The licence?"] }],
   requirementPoints: ["The licence?"],
 };
 
+const long = (asked: number) => "a".repeat(asked);
+
 describe("DESIGN_OVERVIEW_FORMAT", () => {
   test("reads an answer in the shape", () => {
-    expect<unknown>(DESIGN_OVERVIEW_FORMAT.parse(OVERVIEW)).toEqual(OVERVIEW);
+    expect<unknown>(DESIGN_OVERVIEW_FORMAT.parse(ANSWER)).toEqual(ANSWER);
+  });
+
+  test("reads an answer without a figure, which a design with a mockup is asked for", () => {
+    const answer = { ...ANSWER, change: { text: ANSWER.change.text } };
+
+    expect<unknown>(DESIGN_OVERVIEW_FORMAT.parse(answer)).toEqual(answer);
+  });
+
+  test("reads a sentence that is a little longer than it was asked for", () => {
+    const headline = long(DESIGN_OVERVIEW_SIZES.headline * 1.5);
+
+    expect(DESIGN_OVERVIEW_FORMAT.parse({ ...ANSWER, headline })).toMatchObject(
+      { headline },
+    );
   });
 
   test.each<[string, unknown]>([
-    ["without the parts", { ...OVERVIEW, blocks: undefined }],
-    ["with an unknown field", { ...OVERVIEW, extra: 1 }],
+    ["without what changes", { ...ANSWER, change: undefined }],
+    ["with an unknown field", { ...ANSWER, extra: 1 }],
     [
-      "with a sentence that is too long",
-      { ...OVERVIEW, before: "a".repeat(OVERVIEW_SIZES.change + 1) },
+      "with a sentence that is far too long",
+      { ...ANSWER, headline: long(DESIGN_OVERVIEW_SIZES.headline * 1.5 + 1) },
     ],
     [
-      "with too many parts",
+      "with too many cautions",
       {
-        ...OVERVIEW,
-        blocks: Array.from(
-          { length: OVERVIEW_SIZES.blocks + 1 },
-          () => OVERVIEW.blocks[0],
+        ...ANSWER,
+        cautions: Array.from(
+          { length: DESIGN_OVERVIEW_SIZES.cautions + 1 },
+          () => "It costs",
         ),
       },
     ],
@@ -73,8 +103,11 @@ describe("DESIGN_OVERVIEW_FORMAT", () => {
     expect(DESIGN_OVERVIEW_FORMAT.parse(value)).toBeUndefined();
   });
 
-  test("asks for the kinds of parts in its schema", () => {
-    expect(DESIGN_OVERVIEW_FORMAT.jsonSchema).toContain('"const":"flow"');
+  test.each([
+    ["jsonSchema", true],
+    ["jsonSchemaWithMockup", false],
+  ] as const)("asks for a figure in %s: %p", (schema, asks) => {
+    expect(DESIGN_OVERVIEW_FORMAT[schema].includes('"figure"')).toBe(asks);
   });
 });
 
@@ -85,82 +118,60 @@ describe("parseStoredOverview", () => {
     );
   });
 
-  test("reads an overview stored before the questions as one without them", () => {
-    const {
-      headline: _headline,
-      questions: _questions,
-      requirementPoints: _points,
-      ...earlier
-    } = STORED;
-
-    expect<unknown>(parseStoredOverview(JSON.stringify(earlier))).toEqual({
-      ...earlier,
-      headline: null,
-      questions: [],
-      requirementPoints: [],
-    });
-  });
-
-  test("reads a question stored before the conditions as one that is always asked", () => {
-    const earlier = JSON.stringify(STORED).replace(
-      ',"when":null,"redoOptions":[]',
-      "",
-    );
-
-    expect<unknown>(parseStoredOverview(earlier)).toEqual(STORED);
-  });
-
   test.each<[string, string | null]>([
     ["no value", null],
     ["a text that is not JSON", "{"],
     ["another shape", "[]"],
+    [
+      "an overview of the shape before this one",
+      JSON.stringify({ before: "It stops.", after: "It retries.", blocks: [] }),
+    ],
   ])("reads nothing from %s", (_name, text) => {
     expect(parseStoredOverview(text)).toBeUndefined();
   });
 
   // 空白だけの文は、頼む形を通るが、1行に整えると空になる。
-  const text = constantFrom("Login", " ", "\u200b", "a\nb");
-  const note = option(text);
-  const mark = record({ text, tone: constantFrom(...OVERVIEW_TONES) });
-  const list = <T>(item: Parameters<typeof array<T>>[0], minLength: number) =>
-    array(item, { minLength, maxLength: 3 });
-  const branch = record({
-    when: mark,
-    action: text,
-    note,
-    result: option(mark),
-  });
-  const block = oneof(
+  const text = constantFrom("Login", " ", "\u200b", "`", "a\nb");
+  const list = <T>(item: Parameters<typeof array<T>>[0], minLength = 0) =>
+    array(item, { minLength, maxLength: 2 });
+  const drawn = { title: text, omits: boolean() };
+  const figure = oneof(
     record({
+      ...drawn,
+      kind: constant("sample"),
+      lines: list(record({ text, added: boolean() }), 1),
+    }),
+    record({
+      ...drawn,
+      kind: constant("files"),
+      items: list(
+        record({
+          path: text,
+          change: constantFrom(...FILE_CHANGES),
+          note: text,
+        }),
+        1,
+      ),
+    }),
+    record({
+      ...drawn,
       kind: constant("flow"),
-      title: text,
-      trunk: list(mark, 1),
-      branches: list(branch, 0),
+      trunk: list(
+        record({ text, by: constantFrom(...FLOW_ACTORS), added: boolean() }),
+        1,
+      ),
+      branches: list(record({ when: text, action: text })),
     }),
     record({
-      kind: constant("steps"),
-      title: text,
-      items: list(record({ text, note }), 2),
-    }),
-    record({
-      kind: constant("numbers"),
-      title: text,
-      items: list(record({ value: text, note: text }), 1),
-    }),
-    record({ kind: constant("list"), title: text, items: list(text, 1) }),
-    record({
+      ...drawn,
       kind: constant("table"),
-      title: text,
       head: list(text, 2),
-      rows: list(list(mark, 2), 1),
+      rows: list(record({ cells: list(text, 2), added: boolean() }), 1),
     }),
-    record({ kind: constant("diagram"), title: text, source: text }),
   );
-
-  const OPEN = { requirements: ["The licence?"], design: [] };
   const question = record({
     text,
-    options: list(text, 0),
+    options: list(text),
     recommended: option(constantFrom(0, 1, 2)),
     reason: text,
     points: constantFrom([1], [2]),
@@ -172,23 +183,30 @@ describe("parseStoredOverview", () => {
     ),
     redoOptions: constantFrom([], [1], [0, 2]),
   });
+  const answers = record({
+    headline: text,
+    reason: option(text),
+    irreversible: list(text),
+    change: record({ text, figure: option(figure) }),
+    cautions: list(text),
+    rollback: option(text),
+    questions: list(question),
+    yourTurn: list(record({ at: constantFrom(...TURN_TIMINGS), text })),
+    notDoing: list(text),
+    alternatives: list(record({ option: text, reason: text })),
+  });
 
   test("reads back every overview that was kept from an answer", async () => {
-    await expectForAll(
-      record({
-        headline: text,
-        before: text,
-        after: text,
-        blocks: list(block, 1),
-        questions: list(question, 0),
-      }),
-      (answer) => {
-        const kept = readOverview(DESIGN_OVERVIEW_FORMAT.parse(answer), OPEN);
-        return (
-          kept === undefined ||
-          Bun.deepEquals(parseStoredOverview(JSON.stringify(kept)), kept)
-        );
-      },
-    );
+    await expectForAll(answers, (answer) => {
+      const kept = readOverview(
+        DESIGN_OVERVIEW_FORMAT.parse(answer),
+        { requirements: ["The licence?"], design: [] },
+        { text: "Login\na b\nLogin\na b", files: ["Login"] },
+      );
+      return (
+        kept === undefined ||
+        Bun.deepEquals(parseStoredOverview(JSON.stringify(kept)), kept)
+      );
+    });
   });
 });

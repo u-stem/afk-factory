@@ -4,10 +4,9 @@ import type { ReactNode } from "react";
 import { DiagramSlot } from "@/client/components/diagram-slot";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { cn } from "@/client/lib/utils";
 
-/** 図解。API のタスクの `overview` である。設計の図解も、同じ欄を持つ。 */
+/** タスクの説明の図解。API のタスクの `overview` である。 */
 export type OverviewView = NonNullable<WorkItemDetail["overview"]>;
 
 type OverviewBlockView = OverviewView["blocks"][number];
@@ -312,7 +311,7 @@ export function OverviewContent({
       <Change overview={overview} labels={labels} />
       {overview.blocks.map((block, index) => (
         <section key={`${index}-${block.title}`}>
-          <DesignSectionLabel prominent>{block.title}</DesignSectionLabel>
+          <h3 className="text-sm font-medium">{block.title}</h3>
           <div className="mt-2.5">{blockBody(block)}</div>
         </section>
       ))}
