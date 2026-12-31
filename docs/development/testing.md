@@ -654,6 +654,18 @@ NODE_ENV=production PORT=23999 \
   - 1: 期待と違うものがある
   - 127: `claude` か `sandbox-exec` がない
 
+### 囲いを変えたときに、手元で流すもの
+
+このリポジトリも、`.afktory/config.json` で囲いを求める。
+囲いは重ねられないので、囲いそのものを確かめるものは、ファクトリーの実行の中では流れない。
+
+- 次のテストは、囲いの中では飛ばす
+  - `src/server/infrastructure/confinement/confinement.medium.test.ts`
+  - Linux で動く CI でも、飛ばす
+- `bun run contract:claude` は、囲いの中では失敗する
+- 囲いの部品を変えた PR では、マージの前に、手元で両方を流す
+  - ファクトリーの検証と CI が通っても、囲いが効くことは確かめられていないためである
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
