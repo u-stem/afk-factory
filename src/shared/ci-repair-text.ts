@@ -5,6 +5,7 @@
  */
 
 import type { CiRepair, PullRequestWait } from "@/shared/api-types";
+import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
 type State = CiRepair["state"];
 type Cause = NonNullable<CiRepair["cause"]>;
@@ -91,6 +92,50 @@ const REASON_TEXTS = {
 const LOOKING_TEXT = "原因を調べています";
 const ADVICE_TEXT =
   "GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください";
+// 下の表で、修正か CI の再実行を勧める理由が共有する文。
+const HOLD_FIX_ADVICE_TEXT =
+  `修正も CI の再実行も進んでいなければ、${ADVICE_TEXT}` as const;
+// 直し始めずに人に知らせた失敗(`detected`)で、人が次にすること。文末の句点は付けない。
+// 理由が解けた後も、原因を書くまで残り、頼んだ修正か CI の再実行が進む間も出る。済ませた人に求めないよう、「まだなら」の条件を付けて言う。
+// 待てばファクトリーが進める理由と、直さないと決めた理由(`gave_up` の文が言う)は null にする。どの理由が人の番かは、サーバーの `ciRepairActor` が決め、揃うことをテストが確かめる。
+const HOLD_ADVICE_TEXTS = {
+  // 初期設定のタスクには、修正依頼を出せない(`judgeChangeRequest`)。
+  setup_item:
+    "CI の再実行が進んでいなければ、GitHub で CI の結果を確認し、PR のブランチを直して push するか、CI を再実行してください",
+  auto_run_off:
+    "自動進行が無効のままで修正も進んでいなければ、自動進行を有効にするか、修正を依頼してください",
+  base_not_default: HOLD_FIX_ADVICE_TEXT,
+  head_unverified: HOLD_FIX_ADVICE_TEXT,
+  review_state_unsafe: HOLD_FIX_ADVICE_TEXT,
+  ci_fix_limit: HOLD_FIX_ADVICE_TEXT,
+  limit_reached: HOLD_FIX_ADVICE_TEXT,
+  findings_not_fixed: HOLD_FIX_ADVICE_TEXT,
+  review_unsent:
+    "そのレビューが GitHub に残っていれば、送信するか破棄してください",
+  review_needs_person:
+    "まだ操作を待っていれば、レビューのタスクを開いて操作してください",
+  conflict_needs_person:
+    "自動では解消されない衝突が残っていれば、解消してください",
+  state_unreadable: HOLD_FIX_ADVICE_TEXT,
+  not_logged_in: `まだログインしていなければ、${START_BLOCKED_TEXTS.not_logged_in}`,
+  review_pending: null,
+  request_queued: null,
+  conflicting: null,
+  usage_limited: null,
+  usage_threshold: null,
+  held: null,
+  update_pending: null,
+  materials_unreadable: null,
+  cause_undecided: null,
+  diagnosis_failed: null,
+  repair_unsupported: null,
+  fix_withdrawn: null,
+  fix_not_pushed: null,
+  rerun_failed: null,
+  rerun_refused: null,
+  rerun_missing: null,
+  rerun_unavailable: null,
+} as const satisfies Record<Reason, string | null>;
 // 人に渡した後に、CI が動き直した間、`ADVICE_TEXT` の代わりに言う文。
 const RUNNING_AGAIN_TEXT = "CI が動き直したので、結果を待っています";
 // 流し直しを断られたときに、`ADVICE_TEXT` の後に続ける文。断られた理由は記録しないので、権限の不足とは言い切らない。
@@ -160,7 +205,7 @@ export type CiRepairNotice = {
 function detailOf(repair: CiRepair, runsAgain = false): string {
   const why = whyText(repair);
   if (repair.state === "detected") {
-    return `${why ?? LOOKING_TEXT}。${rerunSentence(repair)}`;
+    return `${why ?? LOOKING_TEXT}。${rerunSentence(repair)}${holdAdviceSentence(repair)}`;
   }
   if (repair.state !== "gave_up") return doneSentences(repair);
   if (runsAgain) return `${doneSentences(repair)}${RUNNING_AGAIN_TEXT}。`;
@@ -172,6 +217,15 @@ function detailOf(repair: CiRepair, runsAgain = false): string {
   return `${told}${ADVICE_TEXT}。${
     repair.reason === "rerun_refused" ? `${REFUSED_ADVICE_TEXT}。` : ""
   }`;
+}
+
+// 直し始めない理由に、人が次にすること。待てば進むときと、知らない値(新しいサーバーなど)では、空にする。
+function holdAdviceSentence({ reason }: CiRepair): string {
+  const advice =
+    reason !== null && Object.hasOwn(HOLD_ADVICE_TEXTS, reason)
+      ? HOLD_ADVICE_TEXTS[reason]
+      : null;
+  return advice === null ? "" : `${advice}。`;
 }
 
 // 原因と、ファクトリーがしたことと、その結果。
