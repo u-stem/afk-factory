@@ -205,6 +205,7 @@ test("the first image does not wait for the preview to bundle its code", async (
 });
 
 // 遅い機械で時間がかかる代わりに、`open` で待つ。
+// 画面を開いてから数えて25秒まで待つ。決めた長さを足すと、遅い機械では1枚の上限に届くため。
 test("an image that takes longer than 25 seconds is captured", async ({
   folder,
 }) => {
@@ -215,7 +216,11 @@ test("an image that takes longer than 25 seconds is captured", async ({
         name: "時間のかかる画面",
         path: "/settings",
         fullPage: false,
-        open: ({ width }) => width === "wide" && Bun.sleep(25_000),
+        open: async ({ page, width }) => {
+          if (width !== "wide") return;
+          const elapsed = await page.evaluate(() => performance.now());
+          await Bun.sleep(Math.max(0, 25_000 - elapsed));
+        },
       },
     ];`,
   );
