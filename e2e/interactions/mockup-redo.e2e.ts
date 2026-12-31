@@ -249,7 +249,7 @@ test.describe("on a phone", () => {
             label: "見つかりません",
             heading: "一致する注文がないとき",
             tag: "div",
-            nth: expect.any(Number),
+            nth: 18,
             html: '<div class="empty new">見つかりません</div>',
           },
         ],

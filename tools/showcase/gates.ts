@@ -564,7 +564,7 @@ const EMPTY_TEXT_PLACE: MockupPlace = {
   label: "見つかりません",
   heading: "一致する注文がないとき",
   tag: "div",
-  nth: 29,
+  nth: 18,
   html: '<div class="empty new">見つかりません</div>',
 };
 
