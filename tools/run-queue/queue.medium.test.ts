@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +17,7 @@ import { join } from "node:path";
 import { DIR_ENV, HELD_ENV, SKIP_ENV } from "./policy";
 import { acquireLock, type Lease } from "./queue";
 
-// 鍵の置き場は、テストごとの一時フォルダにする。本物の置き場(利用者のキャッシュ)には触れない。
+// 鍵の置き場は、テストごとの一時フォルダにする。本物の置き場には触れない。
 
 const FIXTURE = join(import.meta.dir, "fixture.test-support.ts");
 const CONTENDER = join(import.meta.dir, "contender.test-support.ts");
@@ -21,17 +25,21 @@ const TIMEOUT_MS = 30_000;
 const POLL_MS = 10;
 
 let dir: string;
+// 置き場の外のフォルダ。
+let outside: string;
 const spawned: Bun.Subprocess[] = [];
 const held: Lease[] = [];
 
 beforeEach(() => {
   dir = mkdtempSync(join(realpathSync(tmpdir()), "afk-run-queue-"));
+  outside = mkdtempSync(join(realpathSync(tmpdir()), "afk-run-queue-out-"));
 });
 
 afterEach(() => {
   for (const child of spawned.splice(0)) child.kill("SIGKILL");
   for (const lease of held.splice(0)) lease.release();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
 });
 
 // 着いた順を決めるため、時計は1つずつ進める。同じミリ秒で着いても、順番が揺れない。
@@ -387,6 +395,54 @@ describe("when locking fails", () => {
     },
     TIMEOUT_MS,
   );
+});
+
+// 置き場には、囲いの中で動くコードも書ける。仕込まれたものを通して、置き場の外に触れない。
+describe("when something was planted in the folder", () => {
+  // 鍵を取れたか、断られたかによらず、`planted` を仕込んだ後に鍵を取ろうとする。
+  async function acquireAfter(planted: () => void): Promise<string> {
+    planted();
+    return acquire("a").then(
+      () => "acquired",
+      () => "refused",
+    );
+  }
+
+  test.each([
+    ["a link", symlinkSync],
+    ["a hard link", linkSync],
+  ])("leaves the file alone that the lock is %s to", async (_kind, link) => {
+    const victim = join(outside, "victim");
+    writeFileSync(victim, "keep");
+
+    await acquireAfter(() => link(victim, join(dir, "lock")));
+
+    expect(readFileSync(victim, "utf8")).toBe("keep");
+  });
+
+  test("refuses a folder of tickets that is a link", async () => {
+    expect(
+      await acquireAfter(() => symlinkSync(outside, join(dir, "tickets"))),
+    ).toBe("refused");
+  });
+
+  test("refuses a folder that is a link", async () => {
+    expect(
+      await acquireAfter(() => {
+        rmSync(dir, { recursive: true });
+        symlinkSync(outside, dir);
+      }),
+    ).toBe("refused");
+  });
+
+  test("does not wait for a ticket that is a link to a locked file", async () => {
+    const lease = await acquireLock({ dir: outside, label: "b", cwd: "/" });
+    held.push(lease);
+    mkdirSync(join(dir, "tickets"));
+    symlinkSync(join(outside, "lock"), join(dir, "tickets", "0.ticket"));
+
+    expect(await acquireAfter(() => {})).toBe("acquired");
+  });
 });
 
 describe("when the lock file is replaced while waiting", () => {

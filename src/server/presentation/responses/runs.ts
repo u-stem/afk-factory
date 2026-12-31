@@ -161,6 +161,8 @@ function toDesignResponse(run: ListedRun) {
         // 画面のモックアップを作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
         // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。
         mockup: design.mockup ?? null,
+        // 今の見本の版。人が直させた見本に替わると、その直しの番号になる。最初の見本と、見本のない設計は0。画面が、見本を読み直すかを決める。
+        mockupVersion: design.mockupVersion ?? 0,
         // 反証より前に書いた設計は、記録がないので null。反論がなかったこととは違う。
         refutation: toRefutationResponse(run.designRefutation),
       };

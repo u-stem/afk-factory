@@ -14,7 +14,7 @@ import {
   ticketName,
 } from "./policy";
 
-const LOCK = "/home/u/.cache/afk-factory/run-queue/lock";
+const LOCK = "/tmp/afktory-run-queue-501/lock";
 
 const OWNER: Owner = {
   pid: 4242,
@@ -69,6 +69,12 @@ describe("owner serialization", () => {
     ["not JSON", "pid 1"],
     ["missing fields", '{"pid":1}'],
     ["non-positive pid", '{"pid":0,"label":"a","cwd":"b","since":"c"}'],
+    [
+      "a sequence for the terminal",
+      serializeOwner({ ...OWNER, label: "\u001B[2J" }),
+    ],
+    ["a second line", serializeOwner({ ...OWNER, cwd: "/work\nDone." })],
+    ["a very long text", serializeOwner({ ...OWNER, since: "9".repeat(2000) })],
   ])("rejects an unreadable owner (%s)", (_case, text) => {
     expect(parseOwner(text)).toBeUndefined();
   });

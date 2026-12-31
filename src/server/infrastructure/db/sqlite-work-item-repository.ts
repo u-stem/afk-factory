@@ -97,10 +97,12 @@ import {
   runDesignRefutations,
   runDesigns,
   runLaunches,
+  runMockupRevisions,
   runMutationTests,
   runRecordings,
   runRequirements,
   runs,
+  runScreenshots,
   runSessions,
   workItemImageFailures,
   workItemImages,
@@ -1135,12 +1137,18 @@ export function createSqliteWorkItemRepository(
           tx.delete(runRecordings)
             .where(inArray(runRecordings.runId, purgedRunIds))
             .run();
+          tx.delete(runScreenshots)
+            .where(inArray(runScreenshots.runId, purgedRunIds))
+            .run();
           tx.delete(prClaimChecks)
             .where(inArray(prClaimChecks.runId, purgedRunIds))
             .run();
           // 要件と設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。要件と設計も、実行を指すので、同じ。
           tx.delete(designRedos)
             .where(inArray(designRedos.runId, purgedRunIds))
+            .run();
+          tx.delete(runMockupRevisions)
+            .where(inArray(runMockupRevisions.runId, purgedRunIds))
             .run();
           tx.delete(runDesignMockups)
             .where(inArray(runDesignMockups.runId, purgedRunIds))

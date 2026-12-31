@@ -31,7 +31,7 @@ export type LabeledPullRequests = {
 /**
  * 着手の準備で読み直した、PR の今の姿。
  *
- * レビューの方式(`judgeReviewMode`)と、レビューする先頭のコミットは、足したときの記録ではなく、この読み直しで決める。
+ * レビューの方式(`readOnlyReasonOf`)と、レビューする先頭のコミットは、足したときの記録ではなく、この読み直しで決める。
  */
 export type PullRequestSnapshot = {
   /** ログインしているユーザーの ID(GraphQL のノードの ID)。 */

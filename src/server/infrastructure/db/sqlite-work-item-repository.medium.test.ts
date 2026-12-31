@@ -29,6 +29,7 @@ import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/s
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -40,6 +41,7 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteRunScreenshotsRepository } from "@/server/infrastructure/db/sqlite-run-screenshots-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import {
   createSqliteWorkItemRepository,
@@ -1388,7 +1390,7 @@ describe("number", () => {
     ]);
   });
 
-  test("purges the mockups of the designs of the purged runs and keeps the others", () => {
+  test("purges the mockups of the designs of the purged runs, with their revisions, and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
       createSqliteRunRepository(db).add({
@@ -1409,13 +1411,20 @@ describe("number", () => {
         activeMs: 1000,
         createdAt: CREATED_AT,
       });
+      createSqliteMockupRevisionRepository(db).request({
+        runId: `run-of-${id}`,
+        note: "Move the box.",
+        places: [],
+        requestedAt: CREATED_AT,
+      });
     }
 
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
-    expect(db.values(sql`SELECT run_id FROM run_design_mockups`)).toEqual([
-      ["run-of-alive"],
-    ]);
+    expect([
+      db.values(sql`SELECT run_id FROM run_design_mockups`),
+      db.values(sql`SELECT run_id FROM run_mockup_revisions`),
+    ]).toEqual([[["run-of-alive"]], [["run-of-alive"]]]);
   });
 
   test("purges the pre-PR reviews of the purged runs and keeps the others", () => {
@@ -1592,6 +1601,36 @@ describe("number", () => {
     expect(db.values(sql`SELECT run_id FROM run_recordings`)).toEqual([
       ["run-of-alive"],
     ]);
+  });
+
+  test("purges the screenshots of the purged runs, and keeps those that point at a mockup of a purged run", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunScreenshotsRepository(db).save({
+        runId: `run-of-${id}`,
+        headSha: "a".repeat(40),
+        mockupRunId: "run-of-before",
+        mockupApproved: true,
+        createdAt: CREATED_AT,
+        state: "started",
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT run_id, mockup_run_id FROM run_screenshots`),
+    ).toEqual([["run-of-alive", "run-of-before"]]);
   });
 
   test("purges the claim checks of the purged runs and keeps the others", () => {

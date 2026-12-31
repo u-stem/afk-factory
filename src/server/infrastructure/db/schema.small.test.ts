@@ -47,10 +47,12 @@ import {
   runDesignRefutations,
   runDesigns,
   runLaunches,
+  runMockupRevisions,
   runMutationTests,
   runRecordings,
   runRequirements,
   runs,
+  runScreenshots,
   runSessions,
   scheduledCheckProblems,
   scheduledCheckResults,
@@ -434,6 +436,16 @@ describe("schema", () => {
     ).toEqual(["runs"]);
   });
 
+  test("refers to the runs from the screenshots, but not to the run of the mockup", () => {
+    const { foreignKeys } = getTableConfig(runScreenshots);
+
+    expect(
+      foreignKeys.map((key) =>
+        key.reference().columns.map((column) => column.name),
+      ),
+    ).toEqual([["run_id"]]);
+  });
+
   test("refers to the runs from the claim checks", () => {
     const { foreignKeys } = getTableConfig(prClaimChecks);
 
@@ -563,6 +575,14 @@ describe("schema", () => {
 
   test("refers to the runs from the mockups of a design", () => {
     const { foreignKeys } = getTableConfig(runDesignMockups);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs from the revisions of a mockup", () => {
+    const { foreignKeys } = getTableConfig(runMockupRevisions);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),

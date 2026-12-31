@@ -678,6 +678,38 @@ export const runRecordings = sqliteTable("run_recordings", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 画面の撮影の記録。リポジトリの設定に `recording.screenshots` があり、見本のある設計で実装した実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
+// 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで撮り直したときは、置き換える。
+// 録画の記録(`run_recordings`)とは、有無も、途中の状態も、別々に動くので、表を分ける。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runScreenshots = sqliteTable("run_screenshots", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 撮ったか、撮ろうとした、検証済みのコミット。
+  headSha: text("head_sha").notNull(),
+  // 状態。`started`(途中)か `finished`(終えた)。値は domain が決め(`RunScreenshots`)、CHECK を付けない(同上)。
+  state: text("state").notNull(),
+  // 結果。`captured`(すべて撮れた)、`partial`(一部)、`not_captured`(撮れなかった)。途中の行は NULL。値は domain が決める。
+  outcome: text("outcome"),
+  // 撮れなかったか、一部しか撮れなかった理由。値は domain が決める(`SCREENSHOT_REASONS`)。`captured` と途中の行は NULL。
+  reason: text("reason"),
+  // 並べて見る見本を持つ、設計を書いた実行。サブタスクでは、親のタスクの実行を指す。
+  // 外部キーを付けない。付けると、残ったサブタスクの行のために、親のタスクを完全に消せなくなる。
+  mockupRunId: text("mockup_run_id").notNull(),
+  // 撮ったときに、人がその設計を承認していたか。
+  mockupApproved: integer("mockup_approved", { mode: "boolean" }).notNull(),
+  // 画面の名前と、幅ごとの画像の有無の JSON。並びは、画像の番号の順。`captured` と `partial` の行だけが持つ。
+  screens: text("screens"),
+  // コマンドの後に、作業のフォルダを戻せず、まだ片づけていないか。再開した実行が、検証の前に、`head_sha` へ戻してから偽にする。
+  needsRestore: integer("needs_restore", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 始めた時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // PR の本文の確認の結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
@@ -774,7 +806,8 @@ export const runDesigns = sqliteTable("run_designs", {
 });
 
 // 設計に添える、画面のモックアップ。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。
-// 実行ごとに1行で、足すだけで書き換えない。タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 実行ごとに1行で、足すだけで書き換えない。人が直させた見本は、`run_mockup_revisions` に足す。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 // 設計の JSON に入れないのは、実行の一覧を読むたびに、数万文字の HTML を運ばないため。
 export const runDesignMockups = sqliteTable("run_design_mockups", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -800,6 +833,48 @@ export const runDesignMockups = sqliteTable("run_design_mockups", {
   // 記録した時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// 画面のモックアップの直し。人が、注文を添えて見本だけを直させたことを、1回1行で残す。設計と、最初の見本の行は書き換えない。
+// 頼まれたときに足し、終えたときに1回だけ、結果を書く。今の見本は、`outcome` が `drawn` の最新の行で、なければ `run_design_mockups` の行である。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runMockupRevisions = sqliteTable(
+  "run_mockup_revisions",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 実行の中の、直しの番号。1から始める。最初の見本は0と数え、行を持たない。
+    number: integer("number").notNull(),
+    // 人が添えた注文。
+    note: text("note").notNull(),
+    // 注文が指す場所の JSON 文字列。見本の要素の番号の並び。読み戻すときに infrastructure で確かめる。
+    places: text("places").notNull(),
+    // 結果。`drawn`、`declined`、`failed`、`skipped` のどれか。終えていない行は NULL。値は domain が決め、CHECK を付けない(同上)。
+    outcome: text("outcome"),
+    // 直さなかったか、直せなかった理由。`drawn` の行と、終えていない行は NULL。`declined` の行は、エージェントが書いた文である。
+    reason: text("reason"),
+    // 直した見本の HTML、決まっていない点、内容の指紋。`drawn` の行だけが持つ。形は `run_design_mockups` の同じ名前の列と同じ。
+    html: text("html"),
+    openPoints: text("open_points"),
+    digest: text("digest"),
+    // 直しの起動が使った金額(米ドル)。終えていない行は 0。
+    costUsd: real("cost_usd").notNull(),
+    // 直しの起動に使った時間(ミリ秒)。終えていない行は 0。
+    activeMs: integer("active_ms").notNull(),
+    // 頼んだ時刻と、終えた時刻。UTC のミリ秒。終えていない行の `finished_at` は NULL。
+    requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.number] }),
+    // 終えていない直しは、実行ごとに1件までにする。
+    uniqueIndex("run_mockup_revisions_open_unique")
+      .on(table.runId)
+      .where(isNull(table.outcome)),
+  ],
+);
 
 // 設計の反証。設計を書いた後に、別のエージェントが反論し、設計のエージェントが答えたことを残す。
 // 実行ごとに1行である。反証の前の設計を書いた時点で足し(`drafted`)、反論を受け取ったとき(`objected`)と、終えたとき(`finished`)に書き換える。
@@ -1288,7 +1363,8 @@ export const githubPullRequests = sqliteTable(
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
     // ラベルを付けた(同意した)ときの PR の先頭のコミット。タスクにした行は、必ず持つ。断った行は NULL。
-    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`judgeReviewMode`)。ラベルを付け直すと、書き換わる。
+    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`readOnlyReasonOf`)。ラベルを付け直すと、書き換わる。
+    // ラベルを読むのが遅れたときも NULL になる。ファクトリーが作った PR なら、方式は、作った実行の `pushed_sha` で決める。
     headShaAtLabel: text("head_sha_at_label"),
     // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。
     // 再レビューを始めるときに書き、準備がレビューの記録を書くと同時に消す。NULL なら、受け取り待ちの再レビューがない(準備は `label` のきっかけで記録する)。

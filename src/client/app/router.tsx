@@ -31,6 +31,7 @@ import {
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
+import { GithubSyncPull } from "@/client/features/factory/components/github-sync-pull";
 import { LimitSettings } from "@/client/features/factory/components/limit-settings";
 import { ReviewSettings } from "@/client/features/factory/components/review-settings";
 import { UpdateGroup } from "@/client/features/factory/components/update-group";
@@ -144,11 +145,14 @@ import {
 } from "@/client/features/work-items/lib/work-log";
 import { PENDING_DELAY_MS } from "@/client/hooks/use-pending-delay";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
+import { apiChanges } from "@/client/lib/api-fetch";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
+import { createKeptScreens } from "@/client/lib/kept-screens";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
+  type LoadCause,
 } from "@/client/lib/last-good-loader";
 import type { ListView } from "@/client/lib/list-paths";
 import { startSurfaceHistory } from "@/client/lib/phone-back";
@@ -207,10 +211,35 @@ function reloadSafe<I, T>(
   });
 }
 
+// `keptScreens` が包む loader が、ルーターの引数のうち使うもの。
+type ScreenLoad = {
+  readonly cause: LoadCause;
+  readonly route: { readonly id: string };
+  readonly abortController: AbortController;
+};
+
+// 開く前に読んでおくときの、loader の引数。
+function aheadOf(routeId: string): ScreenLoad {
+  return {
+    cause: "preload",
+    route: { id: routeId },
+    abortController: new AbortController(),
+  };
+}
+
+// デバイスでは、「タスク」と「提案」を、前に読めた内容ですぐ開き、裏で読み直す(docs/ui/principles.md の「前に読めた内容で開く画面」)。
+const keptScreens = createKeptScreens({
+  enabled: isPhoneEntry(window.location.hostname),
+  changes: apiChanges,
+  refresh: () => void router.invalidate().catch(() => undefined),
+  now: Date.now,
+});
+
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
   // 画面のデータを変えたら、`router.invalidate()` でこの4つも読み直す(docs/ui/principles.md の「画面のデータ」)。
-  loader: async ({ route }) => {
+  // 読み直しの途中で画面を移っても、移る先を待たせないよう、デバイスでは、前に読めた値で先へ進む(`keptScreens`)。
+  loader: keptScreens.keep(async ({ route }: ScreenLoad) => {
     const [products, factory, setups, savedFilters] = await Promise.all([
       loadProducts(),
       loadFactory(),
@@ -224,7 +253,7 @@ const rootRoute = createRootRoute({
       setups: setups.value,
       savedFilters: savedFilters.value ?? [],
     };
-  },
+  }),
   component: AppShell,
   notFoundComponent: NotFoundPage,
   // 枠そのものの例外では、枠の外に出すので、画面全体の中央に置く版を使う。
@@ -368,15 +397,34 @@ const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   ...LIST_OPTIONS,
-  loader: async ({ deps: { filter }, ...context }) => {
-    const [list, recent, leftovers, matches] = await Promise.all([
-      loadWorkItems(undefined, context),
-      loadRecentWorks({ productId: undefined, filter }, context),
-      loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
-      loadMatches(filter, context),
-    ]);
-    return { ...list, recent: recent.works, leftovers, matches };
-  },
+  loader: keptScreens.keep(
+    async ({
+      deps: { filter },
+      ...context
+    }: ScreenLoad & { readonly deps: { readonly filter: WorkFilter } }) => {
+      const [list, recent, leftovers, matches] = await Promise.all([
+        loadWorkItems(undefined, context),
+        loadRecentWorks({ productId: undefined, filter }, context),
+        loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
+        loadMatches(filter, context),
+      ]);
+      return {
+        ...list,
+        recent: recent.works,
+        leftovers,
+        matches,
+        caughtUp: true,
+      };
+    },
+    {
+      keyOf: ({ deps }) => JSON.stringify(deps.filter),
+      whenKept: (list) => ({ ...list, caughtUp: false }),
+      ahead: () => ({
+        ...aheadOf("/"),
+        deps: { filter: defaultFilterOf("open") },
+      }),
+    },
+  ),
   component: WorkItemsRoute,
 });
 
@@ -384,7 +432,7 @@ const workItemsRoute = createRoute({
 // 読むのはファクトリー全体の Issue と PR なので、プロダクトのページには置かない。
 // 機能どうしは import しないので、枠が持つ同期と、ファクトリーの状態から取り出した値を、ここで渡す。
 function WorkItemsRoute() {
-  const { items, recent, leftovers, matches, doneCount } =
+  const { items, recent, leftovers, matches, doneCount, caughtUp } =
     workItemsRoute.useLoaderData<typeof router>();
   const { products, factory, savedFilters } =
     rootRoute.useLoaderData<typeof router>();
@@ -399,6 +447,9 @@ function WorkItemsRoute() {
         githubSync.available ? (
           <GithubSyncButton sync={githubSync} />
         ) : undefined
+      }
+      pullArea={
+        githubSync.available ? <GithubSyncPull sync={githubSync} /> : undefined
       }
       history={linkOptions({
         to: "/history",
@@ -424,6 +475,7 @@ function WorkItemsRoute() {
       }}
       fixLimit={factory?.fixLimit}
       factory={sectionFactory(factory)}
+      caughtUp={caughtUp}
     />
   );
 }
@@ -917,7 +969,8 @@ const statsFailuresRoute = createRoute({
 });
 
 // 提案の画面。期間で絞らず、すべての期間の案と、監査が見つけた不具合を読む。
-// 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。扱いを変えた直後の読み直しで、前の扱いを返さないため。
+// 画面を開くたびと、読み直しのたびに、毎回読む。扱いを変えた直後の読み直しで、前の扱いを返さないため。
+// デバイスでは、何も変えていなければ、前に読めた内容で先に開く(`keptScreens`)。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
 // 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(async () => {
@@ -967,7 +1020,10 @@ function MenuRoute() {
 const proposalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/proposals",
-  loader: (context) => loadProposals(undefined, context),
+  loader: keptScreens.keep(
+    (context: ScreenLoad) => loadProposals(undefined, context),
+    { ahead: () => aheadOf("/proposals") },
+  ),
   component: ProposalsRoute,
 });
 
@@ -1710,6 +1766,10 @@ export const router = createRouter({
 // どの画面の `router.invalidate()` も、変えた後のデータを読むようにする。
 router.invalidate = createFreshInvalidate(router);
 screenMoves.watch(router);
+// 読み終わるたびに、まだ開いていない「タスク」か「提案」を、前もって読む。デバイスでだけ読む。
+router.subscribe("onResolved", () => {
+  keptScreens.readAhead();
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

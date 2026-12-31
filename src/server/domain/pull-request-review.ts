@@ -73,6 +73,35 @@ export function isReviewMode(value: string): value is ReviewMode {
 }
 
 /**
+ * レビューを、読むだけにした理由の一覧。
+ *
+ * - `other_author`: PR を書いたのが、ログインしているユーザー自身ではないか、分からない
+ * - `fork`: フォークから出された
+ * - `label_read_late`: ラベルから読むまでが `REVIEW_CONSENT_WINDOW_MS` を超え、同意した先頭が分からない
+ * - `head_moved`: 同意した先頭から、同意を延ばせない push で、先頭が動いた
+ * - `others_reply`: ほかの人の返信を受けて始めた
+ */
+export const READ_ONLY_REASONS = [
+  "other_author",
+  "fork",
+  "label_read_late",
+  "head_moved",
+  "others_reply",
+] as const;
+
+/** レビューを、読むだけにした理由。 */
+export type ReadOnlyReason = (typeof READ_ONLY_REASONS)[number];
+
+/**
+ * レビューの方式を決める。読むだけにする理由があれば、読むだけにする。
+ *
+ * @param reason 読むだけにする理由(`readOnlyReasonOf` と `rereviewReadOnlyReason`)。なければ null。
+ */
+export function reviewModeOf(reason: ReadOnlyReason | null): ReviewMode {
+  return reason === null ? "executing" : "read_only";
+}
+
+/**
  * レビューの実行を始めたきっかけ。
  *
  * - `label`: 利用者が付けたラベル。「やり直す」と、終わったタスクへのラベルの付け直し(新しいタスク)も含む
@@ -183,60 +212,65 @@ export function rereviewsLeft(streak: number, limit: number): number {
 }
 
 /**
- * 返信を受けて始めた再レビューの方式を決める。
+ * 返信を受けて始めた再レビューを、読むだけにする理由を決める。
  *
- * ログインしているユーザー以外が書いた返信が1つでもあれば、`read_only` にする。
- * ほかの人の文を、コードを動かすエージェントに届けないため。ラベルを付け直した再レビューと、最初のレビューは、方式を変えない。
- * 返信を受けた再レビューは、ラベルの同意(`headShaAtLabel`)を書き換えない。修正で PR の先頭が動いていれば、元の決まり(`judgeReviewMode`)で、すでに読むだけになる。ファクトリーの修正や衝突の解消だけで動いたときも、同意を延ばさないので、同じである。
+ * ログインしているユーザー以外が書いた返信が1つでもあれば、読むだけにする。
+ * ほかの人の文を、コードを動かすエージェントに届けないため。ラベルを付け直した再レビューと、最初のレビューは、変えない。
+ * 返信を受けた再レビューは、ラベルの同意(`headShaAtLabel`)を書き換えない。修正で PR の先頭が動いていれば、元の決まり(`readOnlyReasonOf`)で、すでに読むだけになる。ファクトリーの修正や衝突の解消だけで動いたときも、同意を延ばさないので、同じである。
  *
- * @param mode 元の決まりで決めた方式。
+ * @param reason 元の決まりで決めた理由。なければ null。
  * @param trigger この実行のきっかけ。
  * @param replies 再レビューのきっかけになった返信。`authorIsViewer` は、ログインしているユーザーが書いたか。
  */
-export function rereviewMode(
-  mode: ReviewMode,
+export function rereviewReadOnlyReason(
+  reason: ReadOnlyReason | null,
   trigger: ReviewTrigger,
   replies: readonly { readonly authorIsViewer: boolean }[],
-): ReviewMode {
+): ReadOnlyReason | null {
+  if (reason !== null) return reason;
   return trigger === "reply" && replies.some((reply) => !reply.authorIsViewer)
-    ? "read_only"
-    : mode;
+    ? "others_reply"
+    : null;
 }
 
 /**
- * レビューの方式を決める。
+ * レビューを、読むだけにする理由を決める。理由がなければ、コードを動かしてよい(`reviewModeOf`)。
  *
  * コードを動かしてよいのは、PR を書いたのがログインしているユーザー自身で、同じリポジトリのブランチから出した PR だけである。
  * ほかの人の PR と、フォークの PR は、いつも読むだけにする。書いた人のコードを、利用者の Mac で動かさないため。
  * 利用者自身のフォークの PR も、読むだけにする。フォークは、リポジトリの持ち主の管理の外で変わりうるため。
  * 書いた人が分からない PR は、読むだけにする。
  * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
- * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
+ * 同意したときの先頭が分からないときは、ファクトリーがその PR を作ったときに push したコミットに、同意したものとして扱う。
+ * ラベルを読むのが遅れても(更新を待つ間は読まない)、そのコミットまでの中身は、ファクトリーの実行が書いたものだと言えるためである。
+ * そのコミットも分からなければ、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
  * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
  * 修正の後の再レビュー(`fix`)では、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして扱う(`fixConsentedHead`)。同意した先頭は、書き換えない。
  * どちらのコミットからも、`pushes` の記録だけでつながる先頭まで、同意を延ばす(`isLinkedByPushes`)。人の push が挟まれば、延ばさない。
  * `pushes` は、きっかけごとに呼ぶ側が決める。ラベルで始まるレビュー(`label`、`relabel`)では、同意を延ばしてよい修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは、衝突の解消だけの実行の push である。
  *
- * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`pushes` は、この PR の、同意を延ばしてよい push の記録。省くか空なら、同意を延ばさない。
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`createdHeadSha` は、ファクトリーがこの PR を作ったときに push したコミットで、作っていないか、記録がなければ、省くか null にする。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`pushes` は、この PR の、同意を延ばしてよい push の記録。省くか空なら、同意を延ばさない。
+ * @returns 読むだけにする理由。いくつも当たるときは、`READ_ONLY_REASONS` の並びで、先のもの。
  */
-export function judgeReviewMode(input: {
+export function readOnlyReasonOf(input: {
   readonly authorId: string | null;
   readonly viewerId: string;
   readonly isCrossRepository: boolean;
   readonly headSha: string;
   readonly headShaAtLabel: string | null;
+  readonly createdHeadSha?: string | null | undefined;
   readonly fixConsentedHeadSha?: string | null | undefined;
   readonly pushes?: readonly ConsentedPush[] | undefined;
-}): ReviewMode {
+}): ReadOnlyReason | null {
   const { headSha, pushes = [] } = input;
-  const consented = [input.headShaAtLabel, input.fixConsentedHeadSha].some(
-    (from) => from != null && isLinkedByPushes(from, headSha, pushes),
-  );
-  return input.authorId === input.viewerId &&
-    !input.isCrossRepository &&
-    consented
-    ? "executing"
-    : "read_only";
+  if (input.authorId !== input.viewerId) return "other_author";
+  if (input.isCrossRepository) return "fork";
+  const consented = [
+    input.headShaAtLabel ?? input.createdHeadSha,
+    input.fixConsentedHeadSha,
+  ].some((from) => from != null && isLinkedByPushes(from, headSha, pushes));
+  if (consented) return null;
+  return input.headShaAtLabel === null ? "label_read_late" : "head_moved";
 }
 
 /**
@@ -532,6 +566,8 @@ export type ReviewReport = {
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
+  /** 読むだけにした理由。読むだけでないレビューと、理由を残す前の報告と、一時停止から再開したレビューは、持たない。 */
+  readonly readOnlyReason?: ReadOnlyReason | undefined;
   /** コードを動かして確かめ始めたか。`mode` が `executing` でも、始めずに終えることがある。何かを動かしたかは、`ranPrCode` が言う。 */
   readonly executed: boolean;
   /**
@@ -688,6 +724,8 @@ export type ReviewReportDraft = {
 export type ReviewReportFacts = {
   readonly headSha: string;
   readonly mode: ReviewMode;
+  /** 読むだけにした理由。分からないか、読むだけでなければ、null か省く。 */
+  readonly readOnlyReason?: ReadOnlyReason | null | undefined;
   /** コードを動かして確かめ始めたか。 */
   readonly executed: boolean;
   /** 動かして確かめる段階の間に、エージェントがコマンドを動かした記録があるか。段階を始めなかったときは偽。 */
@@ -860,6 +898,9 @@ export function toReviewReport(
     aspects: facts.aspects,
     headSha: facts.headSha,
     mode: facts.mode,
+    ...(facts.readOnlyReason != null && {
+      readOnlyReason: facts.readOnlyReason,
+    }),
     executed: facts.executed,
     ranPrCode: ranPrCodeOf(draft.ranPrCode, facts),
     previous:
@@ -945,6 +986,9 @@ export function unstructuredReviewReport(
         aspects: facts.aspects,
         headSha: facts.headSha,
         mode: facts.mode,
+        ...(facts.readOnlyReason != null && {
+          readOnlyReason: facts.readOnlyReason,
+        }),
         executed: facts.executed,
         // 平文には、動かしたかの答えがない。
         ranPrCode: ranPrCodeOf(undefined, facts),

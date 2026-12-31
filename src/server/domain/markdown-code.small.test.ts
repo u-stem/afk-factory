@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  expectForAll,
+  trickyText,
+} from "@tools/test-support/property.test-support";
+import { array, constantFrom } from "fast-check";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 
 import {
   closeCodeFence,
   codeSpan,
+  foldedCodeBlock,
   safeSpan,
 } from "@/server/domain/markdown-code";
 
@@ -19,6 +25,40 @@ describe("codeSpan", () => {
     ["line breaks", "a\r\nb\n\nc", "`a b c`"],
   ])("wraps %s in one code span", (_case, text, expected) => {
     expect(codeSpan(text)).toBe(expected);
+  });
+});
+
+// 描いたコードの範囲の中身を、元の文と比べられる形にする。空白の数は、描くときに変わるので、比べない。
+function plainText(html: string): string {
+  return html
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&amp;", "&");
+}
+const spaced = (text: string) =>
+  text.replaceAll("\0", "\uFFFD").replaceAll(/\s+/g, " ").trim();
+
+describe("codeSpan rendered like GitHub", () => {
+  test("draws any text as one range of code, and loses nothing", async () => {
+    await expectForAll(
+      trickyText.filter((text) => text !== ""),
+      (text) => {
+        const html = micromark(`x ${codeSpan(text)} y`);
+        const code = /^<p>x <code>([^<]*)<\/code> y<\/p>$/.exec(html)?.[1];
+        return code !== undefined && spaced(plainText(code)) === spaced(text);
+      },
+    );
+  });
+});
+
+describe("foldedCodeBlock rendered like GitHub", () => {
+  test("keeps any text inside of the block", async () => {
+    await expectForAll(trickyText, (text) =>
+      /^<pre><code>[^<]*<\/code><\/pre>\n<p>after<\/p>$/.test(
+        micromark(`${foldedCodeBlock(text)}\n\nafter`),
+      ),
+    );
   });
 });
 
@@ -171,6 +211,34 @@ describe("closeCodeFence rendered like GitHub", () => {
   test("draws the record as a folding block after a fence in a list item", () => {
     expect(render("- item\n  ```sh\n  cmd")).toContain(
       "<details>\n<summary>record</summary>",
+    );
+  });
+
+  // 字下げのあるフェンスは入れない。後に浅い行が来ると、閉じずに返す決まりのためである。
+  const LINES = [
+    "```",
+    "````",
+    "```ts",
+    "``` a`b",
+    "```\t",
+    "~~~",
+    "~~~~",
+    "~~~ a",
+    "~~~`",
+    "`x`",
+    "a ```",
+    "  text",
+    "text",
+    "",
+  ] as const;
+
+  test("draws what follows outside of the code, for any mix of fences", async () => {
+    await expectForAll(
+      array(constantFrom(...LINES), { maxLength: 9 }),
+      (lines) =>
+        micromark(`${closeCodeFence(lines.join("\n"))}\n\nafter`).endsWith(
+          "<p>after</p>",
+        ),
     );
   });
 });

@@ -85,6 +85,7 @@ type PullRequestReview = {
   readonly runId: string;
   readonly mode: string;
   readonly trigger: ReviewTrigger;
+  readonly previousReviewId: string | null;
   readonly handedOff: boolean;
 };
 
@@ -98,6 +99,7 @@ function reviewsOf(
       runId: pullRequestReviews.runId,
       mode: pullRequestReviews.mode,
       trigger: pullRequestReviews.trigger,
+      previousReviewId: pullRequestReviews.previousReviewId,
       outcome: reviewHandoffs.outcome,
     })
     .from(pullRequestReviews)
@@ -120,6 +122,7 @@ function reviewsOf(
         runId: row.runId,
         mode: row.mode,
         trigger: row.trigger,
+        previousReviewId: row.previousReviewId,
         handedOff: row.outcome === HANDED_OFF,
       };
     });

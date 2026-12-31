@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { ConfinedPaths } from "@/server/domain/run-place";
+import { pidOfTimedOut } from "@/server/infrastructure/process/pid-file";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -27,15 +29,27 @@ function run(
     timeoutMs?: number;
     cwd?: string;
     signal?: AbortSignal;
+    confined?: ConfinedPaths;
+    lentDir?: string;
   } = {},
 ) {
   return createScheduledCommandRunner({
     env: { PATH: process.env.PATH ?? "", GH_CONFIG_DIR: "/empty" },
     ghLogin: { GH_TOKEN: "token" },
+    lendGhLogin: (use) => use(options.lentDir),
+    confinement: {
+      wrap: ({ worktree, runFolders }, argv) => [
+        "/usr/bin/env",
+        `CONFINED_TO=${[worktree, ...runFolders].join(":")}`,
+        ...argv,
+      ],
+      env: { XDG_CACHE_HOME: "/cache" },
+    },
   }).run(options.cwd ?? folder, command, {
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
     signal: options.signal ?? new AbortController().signal,
     passGhLogin: options.passGhLogin ?? false,
+    confined: options.confined ?? null,
   });
 }
 
@@ -76,14 +90,49 @@ describe("createScheduledCommandRunner", () => {
     },
   );
 
-  test("leaves no child behind when the time is up", async () => {
-    const result = await run("sleep 30 & echo $! > pid; wait", {
-      timeoutMs: SHORT_TIMEOUT_MS,
+  describe("in the confinement", () => {
+    const confined = {
+      worktree: "/w",
+      clone: "/c",
+      outputs: [],
+      runFolders: ["/r"],
+    };
+    const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$XDG_CACHE_HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
+
+    test("runs the command wrapped, with the caches of the confinement", async () => {
+      expect(await run(SHOW, { confined })).toMatchObject({
+        stdout: "/w:/r|/cache|/empty|unset|1",
+      });
     });
 
-    expect(result).toEqual({ kind: "timed_out" });
-    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    // 環境変数で渡すと、ほかの囲いの中から、`ps` で読める。
+    test("lends the login of gh in a folder that only this command may read", async () => {
+      expect(
+        await run(SHOW, { confined, passGhLogin: true, lentDir: "/lent" }),
+      ).toMatchObject({ stdout: "/w:/r:/lent|/cache|/lent|unset|1" });
+    });
+
+    test("does not run a command that should get a login that cannot be read", async () => {
+      expect(await run("echo ran", { confined, passGhLogin: true })).toEqual({
+        kind: "no_gh_login",
+      });
+    });
+  });
+
+  test("leaves no child behind when the time is up", async () => {
+    const pid = await pidOfTimedOut(
+      join(folder, "pid"),
+      SHORT_TIMEOUT_MS,
+      (timeoutMs) => run("sleep 30 & echo $! > pid; wait", { timeoutMs }),
+    );
+
     expect(await isGone(pid)).toBe(true);
+  });
+
+  test("tells that the time is up", async () => {
+    expect(await run("exec sleep 30", { timeoutMs: SHORT_TIMEOUT_MS })).toEqual(
+      { kind: "timed_out" },
+    );
   });
 
   test("leaves no child behind when the command ends before it", async () => {

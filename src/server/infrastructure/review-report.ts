@@ -8,6 +8,7 @@ import {
   FINDING_DEPTHS,
   FINDING_LABELS,
   FINDING_VERDICTS,
+  READ_ONLY_REASONS,
   REVIEW_MODES,
   REVIEW_OUTCOMES,
   type ReviewReport,
@@ -160,6 +161,8 @@ const storedSchema = z.object({
   aspects: z.array(aspectSchema).nullable().default(null),
   headSha: z.string(),
   mode: z.enum(REVIEW_MODES),
+  // この欄を持たない古い報告と、知らない理由は、理由が分からない報告として読む。
+  readOnlyReason: z.enum(READ_ONLY_REASONS).optional().catch(undefined),
   executed: z.boolean(),
   // この欄を持たない古い報告は、動かしたかの答えがない報告(null)として読む。
   ranPrCode: z.boolean().nullable().default(null),

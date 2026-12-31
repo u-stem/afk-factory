@@ -5,7 +5,11 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+import {
+  pidOfTimedOut,
+  readPid,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   runCommand,
@@ -167,8 +171,11 @@ describe("runCommand", () => {
     // 期限でプロセスグループごと止まれば、60秒を待たずに消える。止めなければ、テストの上限を超えて落ちる。
     const command = script(leavingChild("sleep 60"));
 
-    await run(command, { timeoutMs: SHORT_TIMEOUT_MS });
-    const leftover = await waitForPid(join(folder, "leftover"));
+    const leftover = await pidOfTimedOut(
+      join(folder, "leftover"),
+      SHORT_TIMEOUT_MS,
+      (timeoutMs) => run(command, { timeoutMs }),
+    );
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
