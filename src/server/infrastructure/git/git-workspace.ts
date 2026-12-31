@@ -1278,6 +1278,10 @@ export function createGitWorkspace(options: {
     sha: string,
     file: string,
   ): Promise<void> {
+    // なければ、git は、上のフォルダのリポジトリ(ホームのものなど)を使ってしまう。
+    if (!existsSync(join(path, ".git"))) {
+      throw new Error(`${path} is not a worktree`);
+    }
     // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
     // worktree の索引そのものは変えない。
     mkdirSync(dirname(file), { recursive: true });

@@ -436,6 +436,34 @@ describe("writePatch", () => {
 
     expect(readdirSync(out)).toEqual(["changes.patch"]);
   });
+
+  // 実行の場所が、ホームのリポジトリの中にあることがある。
+  test("does not take the repository around a folder that is no worktree", async () => {
+    gitOk(["init", "--quiet"], folder);
+    const path = join(folder, "runs", "gone", "worktree");
+    mkdirSync(path, { recursive: true });
+
+    expect(
+      await rejection(
+        workspace().writePatch(path, "HEAD", join(folder, "changes.patch")),
+      ),
+    ).toMatchObject({ message: `${path} is not a worktree` });
+  });
+
+  test("keeps the changes in a worktree that an older version made", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await oldWorktreeAt(sha);
+    commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    writeFileSync(join(path, "new.txt"), "new\n");
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8").match(/^diff --git .*$/gm)).toEqual([
+      "diff --git a/a.txt b/a.txt",
+      "diff --git a/new.txt b/new.txt",
+    ]);
+  });
 });
 
 describe("hasWorktree", () => {

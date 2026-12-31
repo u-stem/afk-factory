@@ -403,8 +403,6 @@ type Options = {
   commitObject?: string | Error;
   /** マージのコミットのオブジェクトを走査した結果。省くと、見つからない。 */
   objectScan?: LeakScanResult<PrTextLeakFinding>;
-  /** worktree の登録を消すときに投げる例外。 */
-  removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
   restoreAfterFailureError?: Error;
   writePatchError?: Error;
@@ -562,7 +560,6 @@ function setUp(options: Options = {}) {
   const restores: [string, string, string][] = [];
   const patches: [string, string, string][] = [];
   const removed: string[] = [];
-  const scheduledCleanups: unknown[] = [];
   const pushes: string[] = [];
   // 答えの頼み、答えの保存、push が起きた順。
   const order: string[] = [];
@@ -765,7 +762,6 @@ function setUp(options: Options = {}) {
     hasWorktree: async () => options.worktreeExists ?? true,
     removeWorktree: async (_fullName, path, branch) => {
       removed.push(`${path} ${branch}`);
-      if (options.removeError !== undefined) throw options.removeError;
     },
     currentBranch: async () => BRANCH,
     commitsBetween: async (_fullName, base, head, range) => {
@@ -1249,9 +1245,7 @@ function setUp(options: Options = {}) {
         ? { kind: "present" as const, config: options.config ?? CONFIG }
         : { kind: "missing" as const },
     cleanups: {
-      schedule: (cleanup: unknown) => {
-        scheduledCleanups.push(cleanup);
-      },
+      schedule: () => {},
       take: () => undefined,
     },
   };
@@ -1269,7 +1263,6 @@ function setUp(options: Options = {}) {
     restores,
     patches,
     removed,
-    scheduledCleanups,
     pushes,
     syncs,
     productReads,
@@ -4346,42 +4339,15 @@ describe("a revision run", () => {
       expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${NEW_COMMIT}`]);
     });
 
-    test("fails when the worktree is gone, and keeps the branch", async () => {
+    test("fails when the worktree is gone, and removes nothing", async () => {
       const world = setUp({ run: PUBLISHING, worktreeExists: false });
 
       await world.start();
 
       expect([world.latest().failureKind, world.removed]).toEqual([
         "worktree_missing",
-        [`${WORKTREE} null`],
+        [],
       ]);
-    });
-
-    test("schedules no cleanup when the registration of the gone worktree cannot be removed", async () => {
-      // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
-      const world = setUp({
-        run: PUBLISHING,
-        worktreeExists: false,
-        removeError: new Error("locked"),
-      });
-
-      await world.start();
-
-      expect(world.scheduledCleanups).toEqual([]);
-    });
-
-    test("still reports the failed cleanup in the detail of the run", async () => {
-      const world = setUp({
-        run: PUBLISHING,
-        worktreeExists: false,
-        removeError: new Error("locked"),
-      });
-
-      await world.start();
-
-      expect(world.latest().failureDetail).toContain(
-        "cleanup failed: Error: locked",
-      );
     });
 
     test("returns the work item to review when the worktree is gone", async () => {
