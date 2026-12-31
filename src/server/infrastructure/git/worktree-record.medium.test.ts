@@ -85,6 +85,13 @@ describe("readRef", () => {
   test.each<[string, () => void, string]>([
     ["there is none", () => {}, REF],
     ["it points to another ref", () => put(REF, "ref: refs/heads/main\n"), REF],
+    // `feature/a` を、`feature/a/b` か `feature` に変えると、こうなる。
+    ["its name became a folder", () => put(`${REF}/b`, `${SHA}\n`), REF],
+    [
+      "its folder became another ref",
+      () => put("refs/heads/feature", `${SHA}\n`),
+      REF,
+    ],
     [
       "the name leads out of the clone",
       () => put("out", `${SHA}\n`),
