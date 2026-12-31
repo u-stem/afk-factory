@@ -91,6 +91,7 @@ export async function writeSandboxes(sbxState: string): Promise<void> {
     cpus: 6,
     memory_mib: 8192,
     created_at: "2026-12-30T00:00:00Z",
+    mounts: [],
   }));
   await Bun.write(join(sbxState, "ls.json"), JSON.stringify(listed));
   const df = {

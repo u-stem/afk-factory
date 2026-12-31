@@ -485,6 +485,7 @@ import {
 } from "@/server/infrastructure/review-report";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
+import { createRunOutputs } from "@/server/infrastructure/run-outputs";
 import { resolveSbxCommand } from "@/server/infrastructure/sandbox/sbx-command";
 import { createSbxReadiness } from "@/server/infrastructure/sandbox/sbx-readiness";
 import { createSbxSandbox } from "@/server/infrastructure/sandbox/sbx-sandbox";
@@ -1544,6 +1545,7 @@ const openSandbox =
     commands: shellCommands,
     git,
     folders: runFolders,
+    dirs,
     clock: systemClock,
     sharedBy: () => settingsRepository.get().parallelDockerRuns,
     sizeOf: (sharedBy) =>
@@ -1664,6 +1666,7 @@ const runWorkItem = createRunWorkItem({
   findingHolds: findingFixHolds,
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
+  runOutputs: createRunOutputs(errorLogOf("run").logError),
   mutationTests: createSqliteMutationTestRepository(db),
   recordingFiles,
   runRecordings: runRecordingRepository,

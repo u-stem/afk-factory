@@ -1,5 +1,9 @@
 import { reviewDesignOf } from "@/server/application/review-design";
-import { screenshotsPath } from "@/server/application/run-paths";
+import {
+  type RunOutput,
+  runOutputOf,
+  screenshotsPath,
+} from "@/server/application/run-paths";
 import {
   leftOf,
   type RunContext,
@@ -52,9 +56,12 @@ function screenshotPlanOf(context: RunContext): Plan | undefined {
     : { command: recording.run, mockupRunId };
 }
 
-function folderOf({ deps, run }: RunContext): string {
-  return screenshotsPath(deps.dirs, run.id);
+// 画像のフォルダの、書かせる場所と、残す場所。
+function imagesOf({ deps, run }: RunContext): RunOutput {
+  return runOutputOf(deps.dirs, run, screenshotsPath);
 }
+
+const folderOf = (context: RunContext) => imagesOf(context).kept;
 
 /**
  * 実装の頼みに書く、撮る画面を書かせる台本のパスを決める。録画の台本と、同じファイルである。
@@ -85,8 +92,17 @@ async function changeFolder(
   return changed;
 }
 
+// 残す場所と、コマンドに書かせる場所の画像を消す。
+async function emptyPlaces(
+  { deps }: RunContext,
+  images: RunOutput,
+): Promise<void> {
+  await deps.screenshotFiles.clear(images.kept);
+  await deps.runOutputs.prepare(images);
+}
+
 const clearImages = (context: RunContext) =>
-  changeFolder(context, (folder) => context.deps.screenshotFiles.clear(folder));
+  changeFolder(context, () => emptyPlaces(context, imagesOf(context)));
 
 // 記録と画像を消す。途中で止まっても、画像のない記録が残らないよう、記録を先に消す。
 async function dropScreenshots(context: RunContext): Promise<void> {
@@ -205,17 +221,20 @@ async function capture(
   context.stop.check();
   if (script === undefined) return notCaptured("no_script");
   // 前の画像が残ると、今回の画像と取り違える。
-  const prepared = await changeFolder(context, (folder) =>
-    deps.screenshotFiles.prepare(folder),
-  );
+  const images = imagesOf(context);
+  const prepared = await changeFolder(context, async () => {
+    await emptyPlaces(context, images);
+    await deps.screenshotFiles.prepare(images.written);
+  });
   if (!prepared) return notCaptured("no_images");
   begin();
   const failed = await runScreenCommand(context, command, {
     capMs: SCREENSHOT_LIMITS.capMs,
     timeLeftMs,
-    output: { AFK_SCREENSHOTS_DIR: folderOf(context) },
+    output: { AFK_SCREENSHOTS_DIR: images.written },
   });
   const restored = await tidyWorktree(context, head, AFTER_COMMAND);
+  await deps.runOutputs.take(images);
   // 失敗しても、それまでに撮れた画像は残す。
   return {
     result: await keepImages(context, failed),

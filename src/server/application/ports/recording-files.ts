@@ -7,12 +7,6 @@ export interface RecordingFiles {
    * @returns 大きさ(バイト)。普通のファイルがないか、確かめられなければ undefined。
    */
   sizeOf(path: string): Promise<number | undefined>;
-  /**
-   * 録画を消す。ファイルがなければ、何もしない。消せなければ、例外を投げる。
-   *
-   * @param path 録画のファイルの絶対パス。
-   */
-  clear(path: string): Promise<void>;
 }
 
 /** 画面に返すために、録画のファイルを読む口。 */

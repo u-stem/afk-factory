@@ -10,6 +10,11 @@ import type {
 } from "@/server/application/ports/run-sandbox";
 import type { RunSandboxRecords } from "@/server/application/ports/run-sandbox-records";
 import type { SandboxTemplates } from "@/server/application/ports/sandbox-templates";
+import {
+  outputsPath,
+  workClonePath,
+  workTreePath,
+} from "@/server/application/run-paths";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { type RunPlace, sandboxNameOf } from "@/server/domain/run-place";
 
@@ -60,9 +65,10 @@ const detailOf = (outcome: Extract<SandboxOutcome, { readonly ok: false }>) =>
  * 実行を閉じ込める VM を開くユースケースを作る。
  *
  * VM は、作業のフォルダを持つ実行ごとに1台で、続きの実行と修正の実行も同じ名前を使う(`sandboxNameOf`)。
- * 見せるのは、その実行の場所(`runs/<ID>/`)である。作業のフォルダと、作業ごとの複製もあり、コミットや録画が書かれる。
+ * 見せるのは、その実行の場所(`runs/<ID>/`)である。書かせるのは、中の、作業のフォルダと、作業ごとの複製と、コマンドの書く先だけである。
+ * ほかを書かせると、ファクトリーが Mac で書くファイルをリンクに替えたり、Mac で動かすエージェントの設定を替えたりできるため。
  * 共有の複製は見せない。書かせると、ファクトリーが Mac で信じる設定を、偽れるため。
- * 続きの実行と修正の実行は、自分の実行の場所も持つので、開いた後に足して見せる。
+ * 続きの実行と修正の実行は、自分の実行の場所も持つので、開いた後に、読むだけで足して見せる。
  *
  * 残っている VM は、いつも1度止めてから起こす。サーバーが強制終了した後は、前のコマンドが中で動き続けているためである。
  * VM の片付け(`createTendSandboxes`)と同じ錠を通し、開いている途中の VM を、片付けさせない。
@@ -86,6 +92,7 @@ export function createOpenSandbox(deps: {
   readonly commands: CommandRunner;
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly folders: Pick<RunFolders, "create">;
+  readonly dirs: { readonly runs: string };
   readonly clock: Clock;
   /** 同時に動かす VM の数の設定。Mac の半分を、この数で分ける。人が変えられるので、作るときに読む。 */
   readonly sharedBy: () => number;
@@ -97,6 +104,16 @@ export function createOpenSandbox(deps: {
   readonly hostPort: () => number;
 }): OpenSandbox {
   const { sandbox } = deps;
+
+  // 書かせるフォルダ。どれも、VM を作るときにはある。
+  function writableOf(ownerId: string) {
+    const worktree = workTreePath(deps.dirs, ownerId);
+    return [
+      worktree,
+      workClonePath(worktree),
+      outputsPath(deps.dirs, ownerId),
+    ] as const;
+  }
 
   // 新しい VM を作り、作者を入れる。
   async function make(
@@ -114,16 +131,21 @@ export function createOpenSandbox(deps: {
     if (!prepared.ok) return detailOf(prepared);
     if (signal.aborted) return "stopped before the sandbox was made";
     const folder = await deps.folders.create(ownerId);
+    const [worktree, ...others] = writableOf(ownerId);
     const made = await sandbox.create({
       name,
-      mounts: [{ path: folder, readOnly: false }],
+      mounts: [
+        { path: worktree, readOnly: false },
+        ...others.map((path) => ({ path, readOnly: false })),
+        { path: folder, readOnly: true },
+      ],
       ...deps.sizeOf(sharedBy),
       template: prepared.template,
       hostPort: deps.hostPort(),
     });
     if (!made.ok) return detailOf(made);
     const set = await deps.commands.run(
-      folder,
+      worktree,
       SET_AUTHOR,
       SET_AUTHOR_TIMEOUT_MS,
       signal,
@@ -145,7 +167,7 @@ export function createOpenSandbox(deps: {
   }
 
   async function show(name: string, path: string): Promise<string | undefined> {
-    const shown = await sandbox.mount(name, { path, readOnly: false });
+    const shown = await sandbox.mount(name, { path, readOnly: true });
     return shown.ok ? undefined : detailOf(shown);
   }
 
@@ -157,11 +179,19 @@ export function createOpenSandbox(deps: {
     if (sandboxes === undefined) {
       return { ok: false, detail: "the list of sandboxes could not be read" };
     }
-    const left = sandboxes.some((one) => one.name === name);
+    // 前の版が作った VM は、実行の場所のすべてを書けるので、使わない。
+    // 消してよい条件: 実行の場所をすべて書かせる版(v0.326.0 まで)から、更新する人がいないとき。
+    const allowed: readonly string[] = writableOf(ownerId);
+    const left = sandboxes.some(
+      (one) =>
+        one.name === name &&
+        one.writable.length === allowed.length &&
+        one.writable.every((path) => allowed.includes(path)),
+    );
     if (!left && mode === "resume") {
       return {
         ok: false,
-        detail: `the sandbox ${name} is gone, so the session in it cannot continue`,
+        detail: `the sandbox ${name} is gone or was made by an older version, so the session in it cannot continue`,
       };
     }
     const prepared = left && deps.records.isPrepared(ownerId);

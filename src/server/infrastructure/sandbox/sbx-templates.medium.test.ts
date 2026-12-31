@@ -144,6 +144,7 @@ describe("prepare of createSbxTemplates", () => {
       cpus: 2,
       memory_mib: 2048,
       created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      mounts: ["/runs/1/worktree:/runs/1/worktree"],
     });
     writeFileSync(
       join(folder, "boxes"),

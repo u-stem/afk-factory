@@ -14,14 +14,6 @@ export type MutationReportRead =
 /** ミューテーションテストのコマンドが書く、報告のファイル。中身は、信頼しないデータである。 */
 export interface MutationReportFile {
   /**
-   * 報告を消す。前に流したときの報告を、今回の報告と取り違えないために、流す前に呼ぶ。
-   *
-   * ファイルがなければ、何もしない。消せなければ、例外を投げる。
-   *
-   * @param path 報告のファイルの絶対パス。
-   */
-  clear(path: string): Promise<void>;
-  /**
    * 報告を読む。例外は投げない。
    *
    * @param path 報告のファイルの絶対パス。

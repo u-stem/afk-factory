@@ -19,7 +19,8 @@ import type { WorkItemKind } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const MINUTE = 60_000;
-const SCRIPT = "/data/runs/run-0/recording-script.ts";
+const SCRIPT = "/data/runs/run-0/out/recording-script.ts";
+const WRITTEN = "/data/runs/run-0/out/recording.webm";
 const VIDEO = "/data/runs/run-1/recording.webm";
 const OTHER = "d".repeat(40);
 const UI_FILES = ["src/server/a.ts", "src/client/a.tsx"];
@@ -105,9 +106,14 @@ function setUp(options: Options = {}) {
           if (path === SCRIPT) return options.script === false ? undefined : 10;
           return options.video === null ? undefined : (options.video ?? 1000);
         },
-        clear: async (path) => {
-          events.push(`clear ${path}`);
+      },
+      runOutputs: {
+        prepare: async ({ written }) => {
+          events.push(`clear ${written}`);
           if (options.clearThrows !== undefined) throw options.clearThrows;
+        },
+        take: async ({ written, kept }) => {
+          events.push(`take ${written} ${kept}`);
         },
       },
       git: {
@@ -195,8 +201,9 @@ describe("recordScreen", () => {
     expect([world.events, world.recordings.rows()]).toEqual([
       [
         `size ${SCRIPT}`,
-        `clear ${VIDEO}`,
+        `clear ${WRITTEN}`,
         "run while started",
+        `take ${WRITTEN} ${VIDEO}`,
         `size ${VIDEO}`,
       ],
       [RECORDED],
@@ -213,7 +220,7 @@ describe("recordScreen", () => {
         command: "bun record",
         options: {
           timeoutMs: 3 * MINUTE,
-          env: { AFK_RECORDING_SCRIPT: SCRIPT, AFK_RECORDING_OUTPUT: VIDEO },
+          env: { AFK_RECORDING_SCRIPT: SCRIPT, AFK_RECORDING_OUTPUT: WRITTEN },
         },
       },
     ]);
@@ -287,7 +294,7 @@ describe("recordScreen", () => {
         world.logged,
       ]).toEqual([
         [failedFor(reason)],
-        `clear ${VIDEO}`,
+        `clear ${WRITTEN}`,
         [`The recording of run run-1 has no video: reason=${reason}`],
       ]);
     },
@@ -299,7 +306,11 @@ describe("recordScreen", () => {
     await world.record();
 
     expect([world.events.slice(3), world.recordings.rows()]).toEqual([
-      [`restore ${BRANCH} ${HEAD}`, `size ${VIDEO}`],
+      [
+        `restore ${BRANCH} ${HEAD}`,
+        `take ${WRITTEN} ${VIDEO}`,
+        `size ${VIDEO}`,
+      ],
       [RECORDED],
     ]);
   });
@@ -367,7 +378,7 @@ describe("recordScreen", () => {
     await world.record(["src/server/a.ts"]);
 
     expect([world.events, world.recordings.rows()]).toEqual([
-      [`clear ${VIDEO}`],
+      [`clear ${WRITTEN}`],
       [],
     ]);
   });
@@ -380,7 +391,7 @@ describe("settleInterruptedRecording", () => {
     await world.settle();
 
     expect([world.events, world.recordings.rows()]).toEqual([
-      [`restore ${BRANCH} ${HEAD}`, `clear ${VIDEO}`],
+      [`restore ${BRANCH} ${HEAD}`, `clear ${WRITTEN}`],
       [],
     ]);
   });

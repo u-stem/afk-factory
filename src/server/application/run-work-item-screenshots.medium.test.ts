@@ -10,10 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import type { ScreenshotFiles } from "@/server/application/ports/screenshot-files";
-import { screenshotsPath } from "@/server/application/run-paths";
+import { runOutputOf, screenshotsPath } from "@/server/application/run-paths";
 import {
   BRANCH,
   createFakeRunDesigns,
@@ -22,8 +22,12 @@ import {
   HEAD,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import { captureScreens } from "@/server/application/run-work-item-screenshots";
+import {
+  captureScreens,
+  settleInterruptedScreenshots,
+} from "@/server/application/run-work-item-screenshots";
 import { pngOf } from "@/server/domain/screenshots.test-support";
+import { createRunOutputs } from "@/server/infrastructure/run-outputs";
 import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -41,6 +45,8 @@ const NO_IMAGES = {
 
 let root: string;
 let folder: string;
+// コマンドに書かせるフォルダ。
+let written: string;
 let outside: string;
 // 書き込めなくしたフォルダ。後片づけの前に戻す。
 let locked: string[];
@@ -53,7 +59,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const path of locked) if (existsSync(path)) chmodSync(path, 0o700);
+  // 書かせるフォルダに作ったものは、画像と一緒に、残すフォルダへ移っていることがある。
+  for (const path of locked) {
+    for (const place of [path, join(folder, basename(path))]) {
+      if (existsSync(place)) chmodSync(place, 0o700);
+    }
+  }
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -80,7 +91,9 @@ function setUp(
   const files = createScreenshotFiles();
   const base = fakeContext(NOW);
   const dirs = { ...base.deps.dirs, data: root, runs: join(root, "runs") };
-  folder = screenshotsPath(dirs, base.run.id);
+  const images = runOutputOf(dirs, base.run, screenshotsPath);
+  folder = images.kept;
+  written = images.written;
   mkdirSync(join(folder, ".."), { recursive: true });
   const { keepOnly } = options;
   const context = fakeContext(NOW, {
@@ -89,11 +102,11 @@ function setUp(
       timeLeft: () => 60 * 60_000,
       runCommand: async () => {
         writeFileSync(
-          join(folder, "screens.json"),
+          join(written, "screens.json"),
           JSON.stringify({ screens: [{ name: "設定" }] }),
         );
         for (const name of IMAGES) {
-          writeFileSync(join(folder, name), pngOf(1280, 800));
+          writeFileSync(join(written, name), pngOf(1280, 800));
         }
         options.leave?.();
         return { ok: true, output: "" };
@@ -130,7 +143,8 @@ function setUp(
         },
       ]),
       runScreenshots: screenshots,
-      recordingFiles: { sizeOf: async () => 10, clear: async () => {} },
+      recordingFiles: { sizeOf: async () => 10 },
+      runOutputs: createRunOutputs(() => {}),
       screenshotFiles:
         keepOnly === undefined
           ? files
@@ -149,6 +163,16 @@ function setUp(
   });
   return {
     capture: () => captureScreens(context, HEAD, ["src/client/a.tsx"]),
+    settle: () => settleInterruptedScreenshots(context),
+    start: () =>
+      screenshots.save({
+        runId: base.run.id,
+        headSha: HEAD,
+        mockupRunId: base.run.id,
+        mockupApproved: false,
+        createdAt: NOW,
+        state: "started",
+      }),
     screenshots,
     logged,
   };
@@ -157,7 +181,7 @@ function setUp(
 describe("captureScreens with real files", () => {
   test("leaves only the images", async () => {
     const world = setUp({
-      leave: () => writeFileSync(join(folder, "1-wide.png.partial"), "half"),
+      leave: () => writeFileSync(join(written, "1-wide.png.partial"), "half"),
     });
 
     await world.capture();
@@ -170,7 +194,7 @@ describe("captureScreens with real files", () => {
   });
 
   test("keeps the images when the command left a folder that cannot be removed", async () => {
-    const world = setUp({ leave: () => lockFolder(join(folder, "cache")) });
+    const world = setUp({ leave: () => lockFolder(join(written, "cache")) });
 
     await world.capture();
 
@@ -204,7 +228,7 @@ describe("captureScreens with real files", () => {
     const world = setUp({
       leave: () => {
         for (let index = 0; index < 300; index += 1) {
-          writeFileSync(join(folder, `other-${index}`), "");
+          writeFileSync(join(written, `other-${index}`), "");
         }
       },
       // 画像を移して選ぶ間に、残ったコマンドが、元の場所に、消せないフォルダを作る。
@@ -225,5 +249,21 @@ describe("captureScreens with real files", () => {
       readdirSync(folder),
       world.logged.length > 0,
     ]).toEqual([[expect.objectContaining(NO_IMAGES)], ["cache"], true]);
+  });
+});
+
+describe("settleInterruptedScreenshots with real files", () => {
+  test("removes the images that the command had written so far", async () => {
+    const world = setUp();
+    world.start();
+    mkdirSync(written, { recursive: true });
+    writeFileSync(join(written, "1-wide.png"), "half");
+
+    await world.settle();
+
+    expect([world.screenshots.rows(), existsSync(written)]).toEqual([
+      [],
+      false,
+    ]);
   });
 });

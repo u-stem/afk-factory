@@ -9,6 +9,7 @@ import {
   confinementProfile,
   type ConfinementScope,
 } from "@/server/infrastructure/confinement/confinement-profile";
+import { makeOwnFolder } from "@/server/infrastructure/own-folder";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -206,7 +207,7 @@ export function createConfinement(options: {
       worktree: real(paths.worktree),
       clone: real(paths.clone),
       home: real(paths.home),
-      outputs: paths.outputs.map(realFile),
+      outputs: real(paths.outputs),
       runFolders: paths.runFolders.map(real),
       cacheDir: real(cacheDir),
       databaseFiles: [
@@ -264,6 +265,7 @@ export function createConfinement(options: {
     async prepare(paths, author) {
       await mkdir(cacheDir, { recursive: true });
       await mkdir(paths.home, { recursive: true });
+      await makeOwnFolder(paths.outputs);
       await writeFile(canary, "");
       const result = await runCommandResult(
         wrap(paths, [

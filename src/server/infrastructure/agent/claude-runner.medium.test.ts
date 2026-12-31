@@ -1884,7 +1884,7 @@ describe("createClaudeRunner with its commands in the confinement", () => {
     worktree: "/w",
     clone: "/c",
     home: "/h",
-    outputs: [],
+    outputs: "/data/out",
     runFolders: [],
   };
   const CONFINED = { kind: "confined", paths } as const;

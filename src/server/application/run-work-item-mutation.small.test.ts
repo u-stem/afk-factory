@@ -20,6 +20,7 @@ import type { Mutant, MutationTest } from "@/server/domain/mutation-test";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const MINUTE = 60_000;
+const WRITTEN = "/data/runs/run-1/out/mutation-report.json";
 const REPORT_PATH = "/data/runs/run-1/mutation-report.json";
 const OTHER = "d".repeat(40);
 
@@ -117,11 +118,16 @@ function setUp(options: Options = {}) {
     },
     deps: {
       mutationTests: tests,
-      mutationReport: {
-        clear: async (path) => {
-          events.push(`clear ${path}`);
+      runOutputs: {
+        prepare: async ({ written }) => {
+          events.push(`clear ${written}`);
           if (options.clearThrows !== undefined) throw options.clearThrows;
         },
+        take: async ({ written, kept }) => {
+          events.push(`take ${written} ${kept}`);
+        },
+      },
+      mutationReport: {
         read: async (path) => {
           events.push(`read ${path}`);
           return (
@@ -211,8 +217,9 @@ describe("runMutationTest", () => {
 
     expect(world.events).toEqual([
       `diff ${START} ${HEAD}`,
-      `clear ${REPORT_PATH}`,
+      `clear ${WRITTEN}`,
       "run while started",
+      `take ${WRITTEN} ${REPORT_PATH}`,
       `read ${REPORT_PATH}`,
       `source ${HEAD} src/a.ts`,
     ]);
@@ -228,7 +235,7 @@ describe("runMutationTest", () => {
         command: "bun mutate",
         options: {
           timeoutMs: 5 * MINUTE,
-          env: { AFK_MUTATION_BASE: START, AFK_MUTATION_REPORT: REPORT_PATH },
+          env: { AFK_MUTATION_BASE: START, AFK_MUTATION_REPORT: WRITTEN },
         },
       },
     ]);
@@ -382,8 +389,9 @@ describe("runMutationTest", () => {
 
       await world.run();
 
-      expect(world.events.slice(3, 5)).toEqual([
+      expect(world.events.slice(3, 6)).toEqual([
         `restore ${BRANCH} ${HEAD}`,
+        `take ${WRITTEN} ${REPORT_PATH}`,
         `read ${REPORT_PATH}`,
       ]);
     },

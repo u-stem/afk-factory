@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -156,29 +155,5 @@ describe("read", () => {
     expect(await createMutationReportFile().read(path)).toEqual({
       kind: "unreadable",
     });
-  });
-});
-
-describe("clear", () => {
-  test("removes the report of an earlier command", async () => {
-    writeFileSync(path, JSON.stringify(reportOf()));
-
-    await createMutationReportFile().clear(path);
-
-    expect(existsSync(path)).toBe(false);
-  });
-
-  test("removes a folder of the same name", async () => {
-    mkdirSync(path);
-
-    await createMutationReportFile().clear(path);
-
-    expect(existsSync(path)).toBe(false);
-  });
-
-  test("does nothing without a report", async () => {
-    await createMutationReportFile().clear(path);
-
-    expect(existsSync(path)).toBe(false);
   });
 });
