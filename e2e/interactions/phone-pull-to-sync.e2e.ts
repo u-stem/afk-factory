@@ -83,7 +83,7 @@ test("pulling the list shows the last sync, and letting go syncs", async ({
   });
 
   await expect(pullArea(page)).toContainText("同期しています");
-  expect(factory.requests()).toBe(1);
+  await expect.poll(factory.requests).toBe(1);
   // 押しただけとみなして、指の下の行を開かない。
   expect(new URL(page.url()).pathname).toBe("/");
 
@@ -102,7 +102,8 @@ test("a short pull shows the last sync and closes without a sync", async ({
 
   await drawFinger(page, START, SHORT, 16, async () => {
     await expect(pullArea(page)).toContainText("最後の同期: 3分前");
-    expect(await openHeight(page)).toBeGreaterThan(20);
+    // 高さは、文より後の描画で付く。
+    await expect.poll(() => openHeight(page)).toBeGreaterThan(20);
   });
 
   await expectClosed(page);
