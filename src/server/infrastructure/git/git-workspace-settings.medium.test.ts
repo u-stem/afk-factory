@@ -141,7 +141,8 @@ describe("restoreWorktree", () => {
     gitOk(["checkout", "--quiet", "-B", "theirs", base], path);
     commitIn(path, { "a.txt": "theirs\n" }, "feat: theirs");
     gitOk(["checkout", "--quiet", BRANCH], path);
-    Bun.spawnSync(["git", "merge", "--quiet", "theirs"], { cwd: path });
+    // 衝突して、途中で止まる。
+    expect(() => gitOk(["merge", "--quiet", "theirs"], path)).toThrow();
     const before = existsSync(join(record, "MERGE_HEAD"));
 
     await restore();
