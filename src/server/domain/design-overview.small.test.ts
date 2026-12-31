@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import type { DesignDecision } from "@/server/domain/design-decision";
+import {
+  DESIGN_DECISION_LIMITS,
+  type DesignDecision,
+} from "@/server/domain/design-decision";
 import {
   currentOverview,
+  DESIGN_OVERVIEW_SIZES,
   type DesignFigure,
   type DesignSource,
   type OverviewDraft,
@@ -188,6 +192,17 @@ describe("readOverview beside the decision of the design", () => {
 
     expect(beside({ irreversible })?.irreversible).toEqual(irreversible);
   });
+
+  test.each(["irreversible", "yourTurn"] as const)(
+    "has room for as many items as a design may write (%s)",
+    (field) => {
+      const written = field === "yourTurn" ? "personSteps" : field;
+
+      expect(DESIGN_OVERVIEW_SIZES[field]).toBeGreaterThanOrEqual(
+        DESIGN_DECISION_LIMITS[written],
+      );
+    },
+  );
 
   test("lets the answer choose from what is left out", () => {
     expect(beside({})?.notDoing).toEqual(["It does not retry the review"]);

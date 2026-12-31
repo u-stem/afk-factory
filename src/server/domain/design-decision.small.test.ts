@@ -74,6 +74,18 @@ describe("readDecision", () => {
     ]);
   });
 
+  test("names an option once when its reason is too long, too", () => {
+    expect(
+      readDecision({ ...EMPTY, alternatives: [option(LONG)] }).exceeded,
+    ).toEqual([
+      {
+        field: "alternatives",
+        limit: DESIGN_DECISION_LIMITS.text,
+        position: 1,
+      },
+    ]);
+  });
+
   test.each<[keyof DesignDecision, DesignDecision]>([
     [
       "irreversible",

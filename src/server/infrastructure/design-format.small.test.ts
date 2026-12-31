@@ -157,6 +157,10 @@ describe("DESIGN_FORMAT.parse", () => {
   test.each<[string, unknown]>([
     ["left out", undefined],
     ["without one of its lists", { ...DECISION, irreversible: undefined }],
+    [
+      "with a time that does not exist",
+      { ...DECISION, personSteps: [{ at: "before", text: "Export it." }] },
+    ],
   ])(
     "refuses an answer whose decision is %s, and says why",
     (_name, decision) => {

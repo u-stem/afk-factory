@@ -1032,7 +1032,7 @@ describe("what the approval of a design depends on", () => {
   test("tells why an answer without the field was refused", () => {
     expect(
       designReportPrompt(UNSPLITTABLE, true, [], "structured", "no_decision"),
-    ).toContain("`decision` の欄がないか、4つの並びがそろっていませんでした。");
+    ).toContain("`decision` の欄がないか、形が合いませんでした。");
   });
 
   test.each<[ExceededDesignLimit, string]>([

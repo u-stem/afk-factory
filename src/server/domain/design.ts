@@ -116,7 +116,7 @@ export type DesignDraft = {
   readonly sections: readonly DesignSection[];
   /** 当てはまらない節の種類。書き忘れと見分けるために答えさせ、設計には残さない。書いた節から分かるため。 */
   readonly notApplicable: readonly DesignSectionKind[];
-  /** 欄がないか、4つの並びがそろっていなければ null。 */
+  /** 欄がないか、形が合わなければ null。 */
   readonly decision: DesignDecision | null;
 };
 
@@ -157,7 +157,7 @@ export type DesignField =
 /** 上限を超えた欄。 */
 export type ExceededDesignLimit = ExceededField<DesignField>;
 
-/** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものと、承認の判断に使うことの欄がないこと(`no_decision`)がある。 */
+/** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものと、承認の判断に使うことの欄がないか、形が合わないこと(`no_decision`)がある。 */
 export type DesignProblem =
   DesignSectionProblem | SplitProblem | ChildSectionProblem | "no_decision";
 

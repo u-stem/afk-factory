@@ -118,6 +118,38 @@ describe("basisLines", () => {
     expect(basisLines(ALL, "n1").join("\n")).not.toContain("サブタスク");
   });
 
+  test.each([
+    ["what it leaves out", { notDoing: ["Search by date"] }, true],
+    [
+      "what a person does",
+      { personSteps: [{ at: "after_merge" as const, text: "Turn it on" }] },
+      true,
+    ],
+    ["neither", { irreversible: ["The notes go"] }, false],
+  ])(
+    "tells not to miss what the design leaves to others (%s)",
+    (_name, written, tells) => {
+      const decision = {
+        irreversible: [],
+        personSteps: [],
+        notDoing: [],
+        alternatives: [],
+        ...written,
+      };
+      const design = {
+        design: { ...DESIGN, decision },
+        sections: [],
+        shared: false,
+      };
+
+      expect(
+        basisLines({ ...NONE, design }, "n1")
+          .join("\n")
+          .includes("していないことを、指摘にしないでください"),
+      ).toBe(tells);
+    },
+  );
+
   test("adds nothing without requirements and a design", () => {
     expect(basisLines(NONE, "n1")).toEqual([]);
   });

@@ -47,6 +47,19 @@ function ownSectionsText({ sections, shared }: ReviewDesign): string {
   return `節のうち、このサブタスクが受け持つのは${titles.join("")}です。`;
 }
 
+// 設計が、この変更ではしないと決めたことの、読み方の行。
+function notDoneLines(design: ReviewDesign | null): readonly string[] {
+  const decision = design?.design.decision;
+  return decision === undefined ||
+    decision.notDoing.length + decision.personSteps.length === 0
+    ? []
+    : [
+        // 理由: 書かないと、しないと決めたことと、人がする準備を、作られていない抜けとして指摘するため。受け入れ条件まで外させないよう、後の文も添える。
+        // 消してよい条件: この行を外したレビューで、設計がしないと決めたことを、抜けとして指摘しないことを確かめたとき。
+        "- 設計の、やらないことと、人がすることは、していないことを、指摘にしないでください。受け入れ条件を満たさないときは、指摘してください。",
+      ];
+}
+
 // 人が画面で答えた点の、読み方の行。要件の点と設計の点を、一緒に見る。
 function answeredLines(
   openQuestions: readonly string[],
@@ -100,6 +113,7 @@ export function basisLines(
       : [
           `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
         ]),
+    ...notDoneLines(design),
     ...answeredLines(openQuestions, design),
     ...mockupReviewLines(mockupFile, design?.shared === true),
     ...(inherited === true || design?.shared === true

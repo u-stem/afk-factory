@@ -62,8 +62,13 @@ export function readDecision(draft: DesignDecision): {
   const lineIn = (field: DecisionField) => (text: string, index: number) => {
     const tally: Tally = { truncated: false };
     const line = oneLine(text, limits.text, tally);
-    if (tally.truncated) {
-      exceeded.push({ field, limit: limits.text, position: index + 1 });
+    const position = index + 1;
+    // 案と理由の両方が超えても、直す所は同じ1件なので、1回だけ挙げる。
+    const named = exceeded.some(
+      (one) => one.field === field && one.position === position,
+    );
+    if (tally.truncated && !named) {
+      exceeded.push({ field, limit: limits.text, position });
     }
     return line;
   };

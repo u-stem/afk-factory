@@ -7757,6 +7757,23 @@ describe("GET /api/work-items/:id/runs", () => {
       ]);
     });
 
+    test("returns what the approval of a design depends on, and null for one stored before it", async () => {
+      const decision = {
+        irreversible: ["The notes are deleted."],
+        personSteps: [{ at: "after_merge" as const, text: "Turn it on." }],
+        notDoing: ["Search by date"],
+        alternatives: [{ option: "A new page", reason: "One more click" }],
+      };
+
+      expect([
+        await designOf({ ...DESIGN, decision }),
+        await designOf(DESIGN),
+      ]).toMatchObject([
+        { body: { items: [{ design: { decision } }] } },
+        { body: { items: [{ design: { decision: null } }] } },
+      ]);
+    });
+
     test("returns no refutation for a design without a record of it", async () => {
       expect(await designOf(DESIGN)).toMatchObject({
         body: { items: [{ design: { refutation: null } }] },
