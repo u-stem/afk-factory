@@ -267,23 +267,42 @@ const optionalOf = (text: string | null) => {
   return line === "" ? null : line;
 };
 
-const squeezed = (text: string) => text.replaceAll(/\s+/g, "");
+// 空でない行。続く空白は1つと数える。桁をそろえる空白の数は、写すときに変わりやすいためである。
+const wordsOf = (lines: readonly string[]) =>
+  lines.map((line) => line.replaceAll(/\s+/g, " ").trim()).filter(filled);
 
-// 見本の行が、どれも、設計にこの順で書いてあるか。空白の数は、比べない。
-function quotes(lines: readonly string[], source: string): boolean {
-  const written = source.split("\n").map(squeezed);
-  let from = 0;
-  return lines
-    .map(squeezed)
-    .filter(filled)
-    .every((line) => {
-      const at = written.indexOf(line, from);
-      from = at + 1;
-      return at !== -1;
-    });
+/**
+ * 見本の行が、どれも、設計にこの順で書いてあるかを調べる。
+ *
+ * @param lines 見本の行。
+ * @param source 設計の全文。
+ * @returns 間の行を飛ばしているか。設計にない行があるか、1行もなければ undefined。
+ */
+function skipsLines(
+  lines: readonly string[],
+  source: string,
+): boolean | undefined {
+  const written = wordsOf(source.split("\n"));
+  const quoted = wordsOf(lines);
+  const places: number[] = [];
+  for (const line of quoted) {
+    const at = written.indexOf(line, (places.at(-1) ?? -1) + 1);
+    if (at === -1) return undefined;
+    places.push(at);
+  }
+  const [first] = places;
+  return first === undefined
+    ? undefined
+    : (places.at(-1) ?? first) - first !== places.length - 1;
 }
 
-// 図の中身を整える。中身が残らないか、実物と違えば undefined。
+// ファイルの名前が、文の中に、ほかの名前の一部としてではなく出てくるか。
+const names = (text: string, path: string) =>
+  new RegExp(`(?<![\\w./-])${RegExp.escape(path)}(?![\\w/-]|\\.\\w)`, "u").test(
+    text,
+  );
+
+// 図の中身を整える。中身が残らないか、実物と違えば undefined。一部だけが落ちるか、設計の行を飛ばしていれば、省いた図とする。
 // 実物と違う行が1つでもあれば、図ごと落とす。その行だけを落とすと、設計にない見本ができるためである。
 function figureBody(
   figure: DesignFigure,
@@ -298,13 +317,13 @@ function figureBody(
         ).trimEnd(),
         added,
       }));
-      return lines.some(({ text }) => filled(text)) &&
-        quotes(
-          lines.map(({ text }) => text),
-          source.text,
-        )
-        ? { ...figure, lines }
-        : undefined;
+      const skips = skipsLines(
+        lines.map(({ text }) => text),
+        source.text,
+      );
+      return skips === undefined
+        ? undefined
+        : { ...figure, omits: figure.omits || skips, lines };
     }
     case "files": {
       const items = figure.items.map((item) => ({
@@ -321,7 +340,7 @@ function figureBody(
       }) =>
         filled(path) &&
         filled(note) &&
-        (source.files.includes(path) || source.text.includes(path));
+        (source.files.includes(path) || names(source.text, path));
       return items.length > 0 && items.every(real)
         ? { ...figure, items }
         : undefined;
@@ -336,7 +355,13 @@ function figureBody(
           action: plainLineOf(action),
         }))
         .filter(({ when, action }) => filled(when) && filled(action));
-      return trunk.length === 0 ? undefined : { ...figure, trunk, branches };
+      const omits =
+        figure.omits ||
+        trunk.length < figure.trunk.length ||
+        branches.length < figure.branches.length;
+      return trunk.length === 0
+        ? undefined
+        : { ...figure, omits, trunk, branches };
     }
     case "table": {
       const head = figure.head.map(plainLineOf);
@@ -347,7 +372,12 @@ function figureBody(
         );
       return rows.length === 0 || !head.every(filled)
         ? undefined
-        : { ...figure, head, rows };
+        : {
+            ...figure,
+            omits: figure.omits || rows.length < figure.rows.length,
+            head,
+            rows,
+          };
     }
   }
 }

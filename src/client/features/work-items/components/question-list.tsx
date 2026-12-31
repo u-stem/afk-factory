@@ -109,7 +109,19 @@ const LOOKS = {
 
 type Look = keyof typeof LOOKS;
 
-// 閉じた行に出す、問いと今の答え。勧めの印は、開くと選択肢の横にあるので、閉じている間だけ出す。
+// 閉じた行の、答えの横の印。勧めのままなら「おすすめ」を添える。後ろに詰めた並びでは、逆に、替えた答えにだけ印を添える。すべての行に同じ印が並ばないようにするため。
+function AnswerMark({ kept, look }: { kept: boolean; look: Look }) {
+  if (look !== "resting") return kept && <RecommendedMark />;
+  return (
+    !kept && (
+      <span className="ml-2 text-xs text-tone-person">
+        {QUESTION_TEXTS.changed}
+      </span>
+    )
+  );
+}
+
+// 閉じた行に出す、問いと今の答え。答えの横の印は、開くと選択肢の横で分かるので、閉じている間だけ出す。
 function QuestionSummary({
   id,
   asked: { text, recommended, reason },
@@ -145,8 +157,8 @@ function QuestionSummary({
         )}
         <span className="min-w-0 wrap-anywhere">
           {answer === "" ? QUESTION_TEXTS.unanswered : answer}
-          {!open && recommended === chosen && look !== "resting" && (
-            <RecommendedMark />
+          {!open && answer !== "" && (
+            <AnswerMark kept={recommended === chosen} look={look} />
           )}
         </span>
       </span>

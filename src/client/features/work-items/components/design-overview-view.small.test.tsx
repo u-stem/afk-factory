@@ -127,6 +127,17 @@ describe("the figure of what changes", () => {
     );
   });
 
+  test("marks a new step that the reader takes", () => {
+    const trunk = [
+      { text: "It fails", by: "app", added: false },
+      { text: "Press the button", by: "you", added: true },
+    ] as const;
+
+    expect(textOf(figureHtml({ ...FLOW, trunk: [...trunk] }))).toContain(
+      "It failsあなた+追加Press the button",
+    );
+  });
+
   test("keeps the text of a sample line whole for screen readers", () => {
     expect(
       figureHtml({
@@ -138,7 +149,7 @@ describe("the figure of what changes", () => {
           { text: "total 5", added: false },
         ],
       }),
-    ).toContain('<span class="sr-only">件数  2</span>');
+    ).toContain('<span class="sr-only select-none">件数  2</span>');
   });
 
   test("tells how each file changes, and that there are more", () => {

@@ -769,9 +769,9 @@ describe("approvalEffectOf with an overview that tells what cannot be undone", (
     );
   });
 
-  test("tells that the design does not hold what was expected to be hard to undo", () => {
+  test("points to the full text when the overview does not hold what was expected to be hard to undo", () => {
     expect(effectOf({}, { migrates: false, judged: true })).toBe(
-      "着手の前は、戻しにくい変更になると見ていましたが、この設計に、取り返しがつかないことは書かれていません。",
+      "着手の前に、戻しにくい変更と判断しましたが、上の要点に、取り返しがつかないことは挙がっていません。全文で確認してください。",
     );
   });
 

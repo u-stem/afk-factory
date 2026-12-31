@@ -48,7 +48,8 @@ const FILES: DesignFigure = {
 const SAMPLE: DesignFigure = {
   kind: "sample",
   title: "What it prints",
-  omits: false,
+  // 設計の見本の、真ん中の行を省いている。
+  omits: true,
   lines: [
     { text: "name  count", added: false },
     { text: "total   5", added: true },
@@ -183,6 +184,10 @@ describe("the figure of readOverview", () => {
       },
     ],
     [
+      "is a sample that joins two words of the design",
+      { ...SAMPLE, lines: [{ text: "total5", added: false }] },
+    ],
+    [
       "is a sample of blank lines",
       { ...SAMPLE, lines: [{ text: " ", added: false }] },
     ],
@@ -191,6 +196,13 @@ describe("the figure of readOverview", () => {
       {
         ...FILES,
         items: [{ path: "NOTICE", change: "added", note: "The names" }],
+      },
+    ],
+    [
+      "names a part of a file name of the design",
+      {
+        ...FILES,
+        items: [{ path: "new.md", change: "added", note: "The guide" }],
       },
     ],
     [
@@ -224,13 +236,28 @@ describe("the figure of readOverview", () => {
     const lines = [
       { text: "name  count", added: false },
       { text: "", added: false },
-      { text: "total  5", added: false },
+      { text: "tries  2", added: false },
     ];
 
     expect(readFigure({ ...SAMPLE, lines })).toMatchObject({ lines });
   });
 
-  test("leaves out a branch without a case or an action", () => {
+  test("is marked as a part when a sample leaves out a line between two others", () => {
+    expect(readFigure({ ...SAMPLE, omits: false })).toMatchObject({
+      omits: true,
+    });
+  });
+
+  test("is marked as a part when a step of a flow is dropped", () => {
+    expect(
+      readFigure({
+        ...FLOW,
+        trunk: [...FLOW.trunk, { text: " ", by: "app", added: false }],
+      }),
+    ).toMatchObject({ omits: true });
+  });
+
+  test("leaves out a branch without a case or an action, and says that it is a part", () => {
     expect(
       readFigure({
         ...FLOW,
@@ -240,10 +267,13 @@ describe("the figure of readOverview", () => {
           { when: "Full", action: "Go on" },
         ],
       }),
-    ).toMatchObject({ branches: [{ when: "Full", action: "Go on" }] });
+    ).toMatchObject({
+      omits: true,
+      branches: [{ when: "Full", action: "Go on" }],
+    });
   });
 
-  test("leaves out a row with an empty cell", () => {
+  test("leaves out a row with an empty cell, and says that it is a part", () => {
     expect(
       readFigure({
         ...TABLE,
@@ -252,7 +282,7 @@ describe("the figure of readOverview", () => {
           { cells: ["Full", "Go on"], added: false },
         ],
       }),
-    ).toMatchObject({ rows: [{ cells: ["Full", "Go on"] }] });
+    ).toMatchObject({ omits: true, rows: [{ cells: ["Full", "Go on"] }] });
   });
 });
 

@@ -46,7 +46,7 @@ export function marksAdded(
 
 // 端末が、半角の2つ分の幅で出す文字。漢字、かな、ハングル、全角の記号と英数字、絵文字である。
 const WIDE =
-  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u;
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u;
 
 /**
  * コマンドの出力の1行を、幅の決まる片に分ける。

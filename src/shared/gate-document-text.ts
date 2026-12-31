@@ -159,7 +159,7 @@ export const GATE_WARNING_TEXTS = {
   unshownMigration:
     "設計に「移行と戻し方」の節があります。全文で確認してください。",
   judgedButNotWritten:
-    "着手の前は、戻しにくい変更になると見ていましたが、この設計に、取り返しがつかないことは書かれていません。",
+    "着手の前に、戻しにくい変更と判断しましたが、上の要点に、取り返しがつかないことは挙がっていません。全文で確認してください。",
 } as const;
 
 /**
@@ -207,6 +207,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `resting`: 変えなくてよい問いの並びの前の1行。引数は、問いの数と、前に別の問いが並ぶか
  * - `decided`: 承認した設計の回に出す、答えの並びの見出し
  * - `recommended`: 勧める選択肢に添える印
+ * - `changed`: 後ろに1行で並べた問いで、答えを替えたものに添える印
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
@@ -221,6 +222,7 @@ export const QUESTION_TEXTS = {
     `${follows ? "ほか" : ""}${count}件は、変えなければ、次のとおりに進みます。`,
   decided: "決めたこと",
   recommended: "おすすめ",
+  changed: "変更",
   own: "ほかの答えを書く",
   unanswered: "回答してください",
   skipped: "未回答",

@@ -53,6 +53,7 @@ describe("terminalCells", () => {
       [cell("PR", false), cell("、", true)],
     ],
     ["a letter of two code units", "𠮷", [cell("𠮷", true)]],
+    ["a mark that is shown as a picture", "✅", [cell("✅", true)]],
     ["nothing from a blank line", "", []],
   ])("cuts %s", (_name, line, expected) => {
     expect(terminalCells(line)).toEqual(expected);

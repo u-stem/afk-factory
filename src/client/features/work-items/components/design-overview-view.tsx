@@ -113,7 +113,8 @@ function Sample({ figure }: { figure: FigureOf<"sample"> }) {
                 ),
               )}
             </span>
-            <span className="sr-only">{text}</span>
+            {/* 選んで写したときに、同じ行が2つ入らないようにする。 */}
+            <span className="sr-only select-none">{text}</span>
           </li>
         ))}
       </ul>
@@ -197,6 +198,11 @@ function Flow({ figure }: { figure: FigureOf<"flow"> }) {
             )}
             <StepMark by={by} added={marked && added} />
             <span className="min-w-0 text-sm/6 font-medium wrap-anywhere">
+              {by === "you" && marked && added && (
+                <span className="mr-2 text-tone-main">
+                  <AddedMark />
+                </span>
+              )}
               <Phrases text={text} />
             </span>
           </li>
