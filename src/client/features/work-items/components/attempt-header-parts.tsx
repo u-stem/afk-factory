@@ -2,43 +2,12 @@ import { Link } from "@tanstack/react-router";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
-import type {
-  Run,
-  WorkItemKind,
-} from "@/client/features/work-items/api/work-items-api";
+import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
-import { attemptFigures } from "@/client/features/work-items/lib/run-attempts";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
-import { formatDateTime } from "@/shared/date-format";
 import { attemptText } from "@/shared/run-labels";
-import { runPlaceText } from "@/shared/run-place-text";
-
-// 回の見出しの、開始の日時、時間、金額の添え書き(attemptFigures)。囲いか VM の中で動いた回は、金額の後ろに、そのことを足す(runPlaceText)。
-// 開始の日時(「12月5日 19:51」)と時間(「1分」)は、途中で折り返さない。折り返すのは「·」の後だけにするため、「·」の前は改行しない空白(U+00A0)でつなぐ。
-export function AttemptMeta({ run, now }: { run: Run; now: number }) {
-  const [time, cost] = attemptFigures(run, now);
-  const place = runPlaceText(run);
-  return (
-    <span className="text-note text-muted-foreground tabular-nums">
-      <time dateTime={run.startedAt} className="whitespace-nowrap">
-        {formatDateTime(new Date(run.startedAt), new Date(now))}
-      </time>
-      {"\u00a0· "}
-      {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-      <span className="whitespace-nowrap">{time}</span>
-      {"\u00a0· "}
-      <span className="whitespace-nowrap">{cost}</span>
-      {place !== undefined && (
-        <>
-          {"\u00a0· "}
-          <span className="whitespace-nowrap">{place}</span>
-        </>
-      )}
-    </span>
-  );
-}
 
 // 回の見出しの下に付け足す、PR を開くリンクの行。一覧の行の「PR #n」と同じ見た目にする。
 // 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。

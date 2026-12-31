@@ -7,7 +7,7 @@ import { detail, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { renderDetail } from "@/cli/render/show";
-import { AttemptMeta } from "@/client/features/work-items/components/attempt-header-parts";
+import { AttemptMeta } from "@/client/features/work-items/components/attempt-meta";
 import type { ListedRun } from "@/server/application/list-runs";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import { RUN_RESULTS, type RunResult } from "@/server/domain/run";
