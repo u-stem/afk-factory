@@ -43,16 +43,23 @@ async function drawnWidth(image: Locator): Promise<number> {
   return picture.evaluate((node: HTMLImageElement) => node.naturalWidth);
 }
 
-// 枠の縁(上下左右の内側 3px)を撮る。フォーカスの輪は、枠の中身か外の箱に隠れても、計算されたスタイルには残るので、描かれた絵で比べる。
+// 枠の縁(上下左右の、境界線のすぐ内側)を撮る。フォーカスの輪は、枠の中身か外の箱に隠れても、計算されたスタイルには残るので、描かれた絵で比べる。
+// 角は除く。丸い角の外に漏れた色を、輪と読み違えないため。
 async function edgesOf(page: Page, frame: Locator): Promise<string[]> {
   const box = await frame.boundingBox();
   if (box === null) throw new Error("the frame is not drawn");
-  const { x, y, width, height } = box;
+  const corner = 16;
+  const x = Math.ceil(box.x);
+  const y = Math.ceil(box.y);
+  const right = Math.floor(box.x + box.width);
+  const bottom = Math.floor(box.y + box.height);
+  const across = { x: x + corner, width: right - x - corner * 2, height: 1 };
+  const down = { y: y + corner, width: 1, height: bottom - y - corner * 2 };
   const strips = [
-    { x, y, width, height: 3 },
-    { x, y: y + height - 3, width, height: 3 },
-    { x, y, width: 3, height },
-    { x: x + width - 3, y, width: 3, height },
+    { ...across, y: y + 1 },
+    { ...across, y: bottom - 2 },
+    { ...down, x: x + 1 },
+    { ...down, x: right - 2 },
   ];
   const edges: string[] = [];
   for (const clip of strips) {
