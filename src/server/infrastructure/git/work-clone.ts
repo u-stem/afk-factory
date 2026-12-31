@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { cp, readdir } from "node:fs/promises";
+import { cp, readdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 // 設定の値。`"` と `\` のほかは、そのまま書ける。
@@ -47,14 +47,16 @@ const COPY_ATTEMPTS = 5;
  *
  * @param shared 共有の複製のフォルダ。
  * @param workClone 作業ごとの複製のフォルダ。
+ * @param copy フォルダを写す関数。テストが、途中の失敗を起こすために替える。
  */
 export async function copyObjects(
   shared: string,
   workClone: string,
+  copy: typeof cp = cp,
 ): Promise<void> {
   for (let left = COPY_ATTEMPTS; ; left -= 1) {
     try {
-      await cp(join(shared, "objects"), join(workClone, "objects"), {
+      await copy(join(shared, "objects"), join(workClone, "objects"), {
         recursive: true,
         force: false,
         filter: (source) => !UNFINISHED.test(basename(source)),
@@ -74,16 +76,21 @@ function isMissing(error: unknown): boolean {
  * 作業ごとの複製の参照のうち、`isShared` に当たるものを、`refs` に入れ替える。ほかの参照は残す。
  *
  * git のコマンドではなく、`packed-refs` に書く。大文字と小文字だけが違うタグを、macOS のファイルシステムでも持てるため。
+ * 作業のコマンドが取り直した参照は、`refs/` の下のファイルにあり、git はそちらを先に読む。`replaced` のものは消す。
  *
  * @param workClone 作業ごとの複製のフォルダ。
  * @param refs 参照の名前から SHA への表。SHA のオブジェクトは、もう写してあること。
- * @param isShared 共有の複製から写す参照か。
+ * @param replaced 共有の複製から写す参照の名前。`/` で終わるものは、その下のすべて。
  */
-export function writeSharedRefs(
+export async function writeSharedRefs(
   workClone: string,
   refs: ReadonlyMap<string, string>,
-  isShared: (ref: string) => boolean,
-): void {
+  replaced: readonly string[],
+): Promise<void> {
+  const isShared = (ref: string) =>
+    replaced.some((name) =>
+      name.endsWith("/") ? ref.startsWith(name) : ref === name,
+    );
   const file = join(workClone, "packed-refs");
   const kept = (existsSync(file) ? readFileSync(file, "utf8") : "")
     .split("\n")
@@ -92,17 +99,24 @@ export function writeSharedRefs(
     .filter((line) => !isShared(line.slice(line.indexOf(" ") + 1)));
   const shared = [...refs].map(([ref, sha]) => `${sha} ${ref}`);
   writeFileSync(file, `${[...kept, ...shared].join("\n")}\n`);
+  for (const name of replaced) {
+    await rm(join(workClone, name), { recursive: true, force: true });
+  }
 }
 
-// フォルダの中に、リンクがあるか。リンクの先には入らない。入ると、輪になったリンクや、ディスクの全体を、数え続ける。
-async function hasLink(folder: string): Promise<boolean> {
+// フォルダの中にある、最初に見つけたリンクのパス。リンクの先には入らない。入ると、輪になったリンクや、ディスクの全体を、数え続ける。
+async function findLink(
+  folder: string,
+  skipped?: string,
+): Promise<string | undefined> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) return true;
-    if (entry.isDirectory() && (await hasLink(join(folder, entry.name)))) {
-      return true;
-    }
+    if (entry.name === skipped) continue;
+    const path = join(folder, entry.name);
+    if (entry.isSymbolicLink()) return path;
+    const found = entry.isDirectory() ? await findLink(path) : undefined;
+    if (found !== undefined) return found;
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -118,23 +132,15 @@ async function hasLink(folder: string): Promise<boolean> {
  * @throws 複製がないか、中にリンクがあるか、ほかのリポジトリのオブジェクトを借りていれば。
  */
 export async function requireSelfContained(workClone: string): Promise<void> {
-  if (
-    !existsSync(workClone) ||
-    lstatSync(workClone).isSymbolicLink() ||
-    (await hasLinkOutsideHooks(workClone)) ||
-    existsSync(join(workClone, "objects", "info", "alternates"))
-  ) {
-    throw new Error("the clone of the run reaches outside of itself");
+  if (!existsSync(workClone))
+    throw new Error("the clone of the run is missing");
+  const link = lstatSync(workClone).isSymbolicLink()
+    ? workClone
+    : await findLink(workClone, "hooks");
+  if (link !== undefined) {
+    throw new Error(`the clone of the run has a link: ${link}`);
   }
-}
-
-async function hasLinkOutsideHooks(workClone: string): Promise<boolean> {
-  for (const entry of await readdir(workClone, { withFileTypes: true })) {
-    if (entry.name === "hooks") continue;
-    if (entry.isSymbolicLink()) return true;
-    if (entry.isDirectory() && (await hasLink(join(workClone, entry.name)))) {
-      return true;
-    }
+  if (existsSync(join(workClone, "objects", "info", "alternates"))) {
+    throw new Error("the clone of the run borrows from another repository");
   }
-  return false;
 }

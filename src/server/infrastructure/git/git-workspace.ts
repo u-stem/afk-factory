@@ -22,7 +22,7 @@ import type {
   TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
-import { workClonePath, workTreePath } from "@/server/application/run-paths";
+import { workClonePath } from "@/server/application/run-paths";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   type GitIdentity,
@@ -32,10 +32,6 @@ import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { NameUse } from "@/server/domain/name-uses";
 import { isFullName } from "@/server/domain/repository-name";
-import {
-  moveRecord,
-  sharedRecordOf,
-} from "@/server/infrastructure/git/adopt-worktree";
 import {
   cloneDir,
   invalidRepositoryName,
@@ -106,9 +102,8 @@ const LS_REMOTE_TIMEOUT_MS = 90_000;
 const PARTIAL_SUFFIX = ".partial";
 
 // 複製の設定ファイルに書く、自動の gc と保守を止める設定。
-// 複製の設定は worktree と共有されるので、エージェント、setup、checks、mutation、recording、点検の git は、ふだんこの値を読む。
 // 同じ複製を2本の実行が使っても、片方の gc が、もう片方の書き込みと重ならないようにする。
-// 守りには限りがある。次の sync までの間、複製の設定を書けるプロセスは、値を書き換えられる。
+// 作業ごとの複製には、作るときに、同じ値を書く(`prepareWorkClone`)。
 // 設定ファイルがシンボリックリンクなどに置き換えられていれば、リンク先に書かずに sync を失敗にする。
 // ただし、確かめてから書くまでの間に置き換えられたときは、見抜かない。
 // `include.path` や `includeIf`、worktree ごとの設定(`config.worktree`)で上書きされても、見抜かない。
@@ -343,27 +338,6 @@ function refChanges(
   return { deletes: deletes.join(""), updates: updates.join("") };
 }
 
-/** 前の版が作った作業のフォルダの、引っ越し。 */
-export type WorktreeAdoption = {
-  /**
-   * 共有の複製に作った作業のフォルダを、すべて、作業ごとの複製に移す。もう移してあるものには、何もしない。
-   *
-   * 消してよい条件: 共有の複製に作業のフォルダを作る版(v0.323 まで)から、更新する人がいないとき。
-   *
-   * @param runsDir 実行の場所を置くフォルダ。
-   * @param run `branchOf` は、実行の ID から、その作業のブランチを返す。知らなければ undefined。
-   *   `onError` は、移せなかった実行の ID と、理由を受け取る。残りは続ける。
-   * @returns 移した実行の ID。
-   */
-  adoptWorktrees(
-    runsDir: string,
-    run: {
-      readonly branchOf: (runId: string) => string | undefined;
-      readonly onError: (runId: string, error: unknown) => void;
-    },
-  ): Promise<readonly string[]>;
-};
-
 /**
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
@@ -389,7 +363,8 @@ export type WorktreeAdoption = {
  * 同じ複製を書き換える短い手順は、複製ごとの錠で1つずつ流す。
  * - 最初の複製の最後の名前の変更
  * - `sync` が、取り込んだ参照を複製に写す `update-ref`
- * - worktree の追加、作り直し(`prune` と追加)、削除(`prune` と削除とブランチの削除)
+ * - 前の版が共有の複製に作った、worktree とブランチの削除
+ * worktree を作る手順と消す手順は、錠を取らない。作業ごとの複製だけを書き換えるため。
  * 錠の鍵は、複製のパスを小文字にしたもの。大文字小文字を区別しないファイルシステムで、同じフォルダを指す名前を、同じ鍵にするため。
  * 違う複製は待ち合わせない。手順が失敗しても、錠は放す。
  * clone、`ls-remote`、fetch のように、時間のかかる通信は、錠の外で動かす。
@@ -415,7 +390,7 @@ export function createGitWorkspace(options: {
   readonly lsRemoteTimeoutMs?: number;
   readonly cloneUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
-}): GitWorkspace & WorktreeAdoption {
+}): GitWorkspace {
   const cloneUrl =
     options.cloneUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
@@ -718,7 +693,8 @@ export function createGitWorkspace(options: {
         `--object-format=${objectFormat.stdout.trim()}`,
         folder,
       ],
-      {},
+      // 参照は、ファイルで持つ。利用者の設定が別の形を選ぶと、`packed-refs` に書いた参照を、git が読まないため。
+      { config: ["init.defaultRefFormat=files"] },
     );
   }
 
@@ -742,12 +718,7 @@ export function createGitWorkspace(options: {
     );
     if (tip !== undefined) refs.set(localDefault, tip);
     await copyObjects(repo, workClone);
-    writeSharedRefs(
-      workClone,
-      refs,
-      (ref) =>
-        ref === localDefault || copied.some((prefix) => ref.startsWith(prefix)),
-    );
+    await writeSharedRefs(workClone, refs, [...copied, localDefault]);
   }
 
   // 作業ごとの複製を、新しく作る。前のものがあれば、消してから作る。
@@ -765,7 +736,7 @@ export function createGitWorkspace(options: {
     return workClone;
   }
 
-  // 作業のフォルダと、その複製を、新しく作る。
+  // 作業のフォルダと、その複製を、新しく作る。作れなければ、複製も残さない。
   async function addWorktree(
     fullName: string,
     path: string,
@@ -773,41 +744,27 @@ export function createGitWorkspace(options: {
     sha: string,
     untrusted: boolean,
   ): Promise<CommandOutcome> {
-    const workClone = await makeWorkClone(fullName, path);
-    return finished(
-      "worktree",
-      ["add", "--quiet", "-B", branch, "--", path, sha],
-      { gitDir: workClone, untrusted },
-    );
+    let made = false;
+    try {
+      const workClone = await makeWorkClone(fullName, path);
+      const outcome = await finished(
+        "worktree",
+        ["add", "--quiet", "-B", branch, "--", path, sha],
+        { gitDir: workClone, untrusted },
+      );
+      made = outcome.exitCode === 0;
+      return outcome;
+    } finally {
+      if (!made) {
+        await rm(workClonePath(path), { recursive: true, force: true });
+      }
+    }
   }
 
-  // 前の版が共有の複製に作った作業のフォルダを、作業ごとの複製に移す。コミット、索引、コミットしていない変更は、そのまま残る。
-  // ブランチは、実行のものと、HEAD が指すものを移す。rebase の途中などでは、HEAD がブランチを離れているため。
-  async function adoptWorktree(
-    path: string,
-    runBranch: string | undefined,
-  ): Promise<boolean> {
-    const found = sharedRecordOf(path, options.reposDir);
-    if (found === undefined) return false;
-    const { fullName, record, branch } = found;
-    const repo = clonePath(fullName);
-    const workClone = await makeWorkClone(fullName, path);
-    const moved: string[] = [];
-    for (const name of new Set([runBranch, branch])) {
-      if (name === undefined) continue;
-      const ref = `${BRANCH_REF_PREFIX}${name}`;
-      const tip = await attempt("rev-parse", ["--verify", ref], {
-        gitDir: repo,
-      });
-      if (!tip.ok) continue;
-      await must("update-ref", [ref, tip.stdout.trim()], { gitDir: workClone });
-      moved.push(ref);
-    }
-    moveRecord(path, record, workClone);
-    for (const ref of moved) {
-      await must("update-ref", ["-d", ref], { gitDir: repo });
-    }
-    return true;
+  // 作業のフォルダと、その複製が、両方残っているか。前の版が作った作業のフォルダには、複製がない。
+  // 作業のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
+  function hasOwnClone(path: string): boolean {
+    return existsSync(join(path, ".git")) && existsSync(workClonePath(path));
   }
 
   // 作業ごとの複製から、コミットを共有の複製に取り込む。
@@ -1507,7 +1464,11 @@ export function createGitWorkspace(options: {
       if (!isSafeBranchName(branch)) {
         throw new Error(`invalid branch name: ${branch}`);
       }
-      if (!existsSync(join(path, ".git"))) {
+      if (!hasOwnClone(path)) {
+        // 前の版が作ったものは、共有の複製を指しているので、使わずに作り直す。
+        if (!existsSync(workClonePath(path))) {
+          await rm(path, { recursive: true, force: true });
+        }
         const added = await addWorktree(fullName, path, branch, sha, false);
         if (added.exitCode !== 0) {
           throw new Error(failureDetail("worktree", added));
@@ -1528,23 +1489,8 @@ export function createGitWorkspace(options: {
       await must("clean", ["--quiet", "-ffd"], { cwd: path });
     },
 
-    async adoptWorktrees(runsDir, { branchOf, onError }) {
-      const adopted: string[] = [];
-      if (!existsSync(runsDir)) return adopted;
-      for (const runId of readdirSync(runsDir)) {
-        const path = workTreePath({ runs: runsDir }, runId);
-        try {
-          if (await adoptWorktree(path, branchOf(runId))) adopted.push(runId);
-        } catch (error) {
-          onError(runId, error);
-        }
-      }
-      return adopted;
-    },
-
     async hasWorktree(path) {
-      // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
-      return existsSync(join(path, ".git"));
+      return hasOwnClone(path);
     },
 
     async removeWorktree(fullName, path, branch) {

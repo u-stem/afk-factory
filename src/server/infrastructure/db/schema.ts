@@ -1697,7 +1697,7 @@ export const replyPosting = sqliteTable("reply_posting", {
   enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。片付けたら行を消す。
+// 実行の worktree と、その作業ごとの複製を、後で片付ける予定。片付けたら行を消す。
 // タスクを完全に消して実行の行が消えた後も残すので、外部キーを付けない。
 export const runCleanups = sqliteTable("run_cleanups", {
   runId: text("run_id").primaryKey(),

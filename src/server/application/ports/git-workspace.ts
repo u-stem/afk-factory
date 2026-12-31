@@ -292,9 +292,10 @@ export interface GitWorkspace {
     sha: string,
   ): Promise<void>;
   /**
-   * worktree のフォルダが、git の worktree として残っているかを答える。
+   * worktree のフォルダが、git の worktree として、その作業ごとの複製と一緒に残っているかを答える。
    *
    * 一時停止から再開するときに、続きの作業のフォルダが消されていないかを確かめる。ネットワークは使わない。
+   * 前の版が共有の複製から作った worktree は、複製がないので、残っていないと答える。
    *
    * @param path worktree のフォルダの絶対パス。
    */

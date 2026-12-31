@@ -259,7 +259,7 @@ import { localNamesOf } from "@/server/domain/local-names";
 import { PHONE_NUMBER_DIGITS } from "@/server/domain/phone";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
-import { sandboxNameOf, urlFrom } from "@/server/domain/run-place";
+import { urlFrom } from "@/server/domain/run-place";
 import { sandboxSizeOf } from "@/server/domain/sandbox-size";
 import {
   SERVER_STOP_SIGNALS,
@@ -1200,14 +1200,13 @@ const factoryStatus = createCachedLoginStatus(
   }),
   systemClock,
 );
-const gitWorkspace = createGitWorkspace({
-  reposDir: dirs.repos,
-  env: process.env,
-  timeoutMs: GIT_TIMEOUT_MS,
-  registry,
-});
 const git = countReturnedFailures(
-  gitWorkspace,
+  createGitWorkspace({
+    reposDir: dirs.repos,
+    env: process.env,
+    timeoutMs: GIT_TIMEOUT_MS,
+    registry,
+  }),
   GIT_FAILURE_JUDGES,
   errorLogOf("git_remote").countFailure,
 );
@@ -4280,23 +4279,6 @@ const runnerWatchers = [
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];
-// 前の版が作った作業のフォルダを移す。着手と再開より先に終わるよう、同じ錠を先に取る。
-// 前の版が作った VM には、共有の複製が、書ける形で見えている。使わせないよう、移した実行のものは消す。
-void gitTurn(async () => {
-  const { logError } = errorLogOf("clean_up");
-  const adopted = await gitWorkspace.adoptWorktrees(dirs.runs, {
-    branchOf: (runId) => runRepository.findById(runId)?.branch,
-    onError: (runId, error) => {
-      logError(`Failed to move the worktree of run ${runId}:`, error);
-    },
-  });
-  for (const runId of sandboxes === undefined ? [] : adopted) {
-    const removed = await sandboxes?.sandbox.remove(sandboxNameOf(runId));
-    if (removed?.ok === false) {
-      logError(`Failed to remove the sandbox of run ${runId}:`, removed.output);
-    }
-  }
-});
 // 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 runWatchersOnce([...purgeWatchers, ...runnerWatchers]);
 const stopRunnerTimers = scheduleWatchers(runnerWatchers, intervalTimers);

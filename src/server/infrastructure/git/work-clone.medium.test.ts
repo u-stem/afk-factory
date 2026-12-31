@@ -10,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -101,6 +102,18 @@ describe("copyObjects", () => {
     );
   });
 
+  // 写している間に、ほかの実行の fetch が、ファイルを消すことがある。
+  test("starts over when a file disappears halfway", async () => {
+    let calls = 0;
+    await copyObjects(at("shared.git"), at("own.git"), async (...args) => {
+      calls += 1;
+      if (calls === 1) await cp(at("gone"), at("own.git/objects/gone"));
+      await cp(...args);
+    });
+
+    expect([calls, read("own.git/objects/pack/a.pack")]).toEqual([2, "shared"]);
+  });
+
   // ハードリンクだと、作業のコマンドが、共有の複製の中身を書き換えられる。
   test("does not share the files with the shared clone", async () => {
     await copy();
@@ -134,7 +147,7 @@ describe("requireSelfContained", () => {
   });
 
   // どれも、作業のコマンドができることである。リンクの先は、囲いや VM の中からは読めない場所でもよい。
-  test.each<[string, () => void]>([
+  test.each<[string, () => void, () => string]>([
     [
       "borrows from another repository",
       () => {
@@ -143,10 +156,12 @@ describe("requireSelfContained", () => {
           `${at("private.git/objects")}\n`,
         );
       },
+      () => "borrows from another repository",
     ],
     [
       "has a link in place of an object",
       () => symlinkSync(at("private.git"), at("own.git/objects/ab/cd")),
+      () => `has a link: ${at("own.git/objects/ab/cd")}`,
     ],
     [
       "has a link in place of its objects",
@@ -154,6 +169,7 @@ describe("requireSelfContained", () => {
         renameSync(at("own.git/objects"), at("moved"));
         symlinkSync(at("moved"), at("own.git/objects"));
       },
+      () => `has a link: ${at("own.git/objects")}`,
     ],
     [
       "has a link among its refs",
@@ -161,6 +177,7 @@ describe("requireSelfContained", () => {
         mkdirSync(at("own.git/refs"));
         symlinkSync(at("private.git"), at("own.git/refs/heads"));
       },
+      () => `has a link: ${at("own.git/refs/heads")}`,
     ],
     [
       "is a link itself",
@@ -168,26 +185,24 @@ describe("requireSelfContained", () => {
         renameSync(at("own.git"), at("moved"));
         symlinkSync(at("moved"), at("own.git"));
       },
+      () => `has a link: ${at("own.git")}`,
     ],
     [
       "is gone",
       () => {
         rmSync(at("own.git"), { recursive: true });
       },
+      () => "is missing",
     ],
     // リンクの先に入ると、数え終わらない。
     [
-      "has links that lead back to it",
-      () => {
-        symlinkSync(at("own.git"), at("own.git/objects/a"));
-        symlinkSync(at("own.git"), at("own.git/objects/b"));
-      },
+      "has a link that leads back to it",
+      () => symlinkSync(at("own.git"), at("own.git/objects/a")),
+      () => `has a link: ${at("own.git/objects/a")}`,
     ],
-  ])("refuses a clone that %s", async (_what, change) => {
+  ])("refuses a clone that %s", async (_what, change, reason) => {
     change();
 
-    expect(await check()).toBe(
-      "Error: the clone of the run reaches outside of itself",
-    );
+    expect(await check()).toBe(`Error: the clone of the run ${reason()}`);
   });
 });

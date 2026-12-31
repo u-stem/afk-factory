@@ -93,6 +93,23 @@ describe("a new commit of a run", () => {
     ]);
   });
 
+  // ID は正しいが、形の壊れたコミット。
+  test("is refused when it has no author", async () => {
+    const text = gitOk(["cat-file", "commit", base], path).replace(
+      /^author .*\n/m,
+      "",
+    );
+    const id = new Bun.CryptoHasher("sha1")
+      .update(`commit ${Buffer.byteLength(text)}\0${text}`)
+      .digest("hex");
+    forge(id, "commit", text);
+    gitOk(["update-ref", "refs/heads/feature/afk-1", id], path);
+
+    expect(await rejection(head())).toMatchObject({
+      message: expect.stringContaining("missingAuthor"),
+    });
+  });
+
   // git は、作業のフォルダで読むときに、もう壊れたコミットとして断る。
   test("counts as missing when the commit itself was forged", async () => {
     const sha = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
@@ -113,7 +130,7 @@ describe("a new commit of a run", () => {
     );
 
     expect(await rejection(head())).toMatchObject({
-      message: "the clone of the run reaches outside of itself",
+      message: "the clone of the run borrows from another repository",
     });
   });
 });

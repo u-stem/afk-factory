@@ -132,7 +132,6 @@ function setUp() {
   const asked: string[] = [];
   const timeouts: number[] = [];
   const events: string[] = [];
-  /** 作業のフォルダを消すときに渡した指定。 */
   const logs: string[] = [];
   const errors: unknown[] = [];
   const sleepWatches = { started: 0, stopped: 0 };
