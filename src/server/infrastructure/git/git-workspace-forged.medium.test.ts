@@ -119,6 +119,17 @@ describe("a new commit of a run", () => {
     expect(await head()).toBeUndefined();
   });
 
+  test("is refused when git cannot read the commit at all", async () => {
+    const sha = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    const file = join(workClone, "objects", sha.slice(0, 2), sha.slice(2));
+    chmodSync(file, 0o644);
+    writeFileSync(file, "x");
+
+    expect(await rejection(head())).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+
   test("is refused when the clone of the run borrows from another repository", async () => {
     commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     const other = join(folder, "other.git");

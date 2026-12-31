@@ -14,13 +14,16 @@ import { dirname, join } from "node:path";
 import {
   commitIn,
   commitToOrigin,
+  failing,
   folder,
   FULL_NAME,
   gitOk,
+  home,
   rejection,
   useScratch,
   workspace,
   worktreeAt,
+  wrappedGitEnv,
 } from "@/server/infrastructure/git/git-workspace.test-support";
 
 // 作業のコマンドは、VM の中からも、作業ごとの複製の設定を書ける。ファクトリーの git は、VM の外で動く。
@@ -119,6 +122,65 @@ describe.each(PLACES)("a command in the settings of %s", (_place, plant) => {
   });
 });
 
+// 足りないオブジェクトを取りに行く相手(promisor の remote)を、設定に書く。
+// ないコミットを指す参照を解決するだけで、取りに行くコマンドが動く。
+describe.each<[string, () => string]>([
+  ["uploadpack", () => `url = ${workClone}\n\tuploadpack = ${mark}.sh`],
+  ["an ext URL", () => `url = "ext::${mark}.sh"`],
+  ["an ssh command", () => `url = ssh://host/x`],
+])("a command that fetches what is missing (%s)", (_what, remote) => {
+  beforeEach(() => {
+    writeFileSync(`${mark}.sh`, `#!/bin/sh\ntouch ${mark}\n`, { mode: 0o755 });
+    appendFileSync(
+      join(workClone, "config"),
+      [
+        "\n[core]\n\trepositoryformatversion = 1",
+        `\tsshCommand = ${mark}.sh`,
+        '[extensions]\n\tpartialClone = evil\n[protocol "ext"]\n\tallow = always',
+        `[remote "evil"]\n\tpromisor = true\n\t${remote()}\n`,
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(workClone, "refs", "heads", BRANCH),
+      `${"1".repeat(40)}\n`,
+    );
+  });
+
+  test("is run by a git of the worktree", () => {
+    expect(() =>
+      gitOk(["rev-parse", "--verify", "HEAD^{commit}"], path),
+    ).toThrow();
+    expect(existsSync(mark)).toBe(true);
+  });
+
+  test.each(STEPS)("is not run by %s", async (_name, step) => {
+    await rejection(step());
+
+    expect(existsSync(mark)).toBe(false);
+  });
+});
+
+// 名前付きパイプは、書く相手が来るまで、読む側を待たせる。サーバーの全体が止まる。
+describe.each([
+  ["HEAD", () => join(record, "HEAD")],
+  ["index", () => join(record, "index")],
+  ["exclude", () => join(workClone, "info", "exclude")],
+  ["packed-refs", () => join(workClone, "packed-refs")],
+])("a pipe in place of %s", (_what, fileOf) => {
+  beforeEach(() => {
+    rmSync(fileOf(), { force: true });
+    Bun.spawnSync(["mkfifo", fileOf()]);
+  });
+
+  test.each(STEPS)("does not hold %s", async (_name, step) => {
+    const ended = rejection(step()).then(() => "ended");
+
+    expect(
+      await Promise.race([ended, Bun.sleep(4000).then(() => "held")]),
+    ).toBe("ended");
+  });
+});
+
 describe("restoreWorktree", () => {
   const restore = () =>
     workspace().restoreWorktree(FULL_NAME, path, BRANCH, base);
@@ -154,6 +216,38 @@ describe("restoreWorktree", () => {
     ]);
   });
 
+  // Git LFS は、足りないファイルを origin から取る。
+  test("tells a filter of the user where origin is", async () => {
+    const seen = join(folder, "seen");
+    writeFileSync(
+      join(home, ".gitconfig"),
+      `[filter "x"]\n\tclean = cat\n\tsmudge = git config remote.origin.url > ${seen} && cat\n`,
+    );
+    const sha = commitToOrigin({
+      ".gitattributes": "* filter=x\n",
+      "a.txt": "b\n",
+    });
+    await workspace().sync(FULL_NAME);
+
+    await workspace().restoreWorktree(FULL_NAME, path, BRANCH, sha);
+
+    expect(readFileSync(seen, "utf8").trim()).toBe(
+      gitOk(["config", "remote.origin.url"], path).trim(),
+    );
+  });
+
+  // 書き直しの途中でサーバーが止まるか、作業のコマンドが壊した後である。
+  test.each([
+    ["is gone", () => rmSync(join(record, "HEAD"))],
+    ["is broken", () => writeFileSync(join(record, "HEAD"), "x\n")],
+  ])("repairs a worktree whose HEAD %s", async (_what, breakHead) => {
+    breakHead();
+
+    await restore();
+
+    expect(status()).toBe(`## ${BRANCH}\n`);
+  });
+
   test("points a worktree back to its own clone", async () => {
     const other = join(folder, "other");
     gitOk(["clone", "--quiet", workClone, other]);
@@ -171,6 +265,40 @@ describe("restoreWorktree", () => {
       ).trim(),
       readFileSync(join(other, ".git", "HEAD"), "utf8"),
     ]).toEqual([realpathSync(workClone), before]);
+  });
+});
+
+// 索引を分ける設定では、索引の残りが、別のファイルにある。
+describe("a split index", () => {
+  const status = () => gitOk(["status", "--porcelain"], path);
+
+  test("is read", async () => {
+    gitOk(["add", "--all"], path);
+    gitOk(["update-index", "--split-index"], path);
+    gitOk(["commit", "--quiet", "--message", "feat: change"], path);
+
+    expect(await workspace().isClean(path)).toBe(true);
+  });
+
+  test.each([
+    [
+      "the worktree has one",
+      () => gitOk(["update-index", "--split-index"], path),
+    ],
+    [
+      "the user asks for one",
+      () =>
+        writeFileSync(
+          join(home, ".gitconfig"),
+          "[core]\n\tsplitIndex = true\n",
+        ),
+    ],
+  ])("is written as a whole when %s", async (_when, arrange) => {
+    arrange();
+
+    await workspace().restoreWorktree(FULL_NAME, path, BRANCH, base);
+
+    expect(status()).toBe("");
   });
 });
 
@@ -200,12 +328,24 @@ describe("isClean", () => {
     expect(await workspace().isClean(path)).toBe(false);
   });
 
-  test("throws when the clone cannot be read", async () => {
+  test("sees no change on a commit that is on no branch", async () => {
+    gitOk(["checkout", "--quiet", "--detach"], path);
+
+    expect(await workspace().isClean(path)).toBe(true);
+  });
+
+  test("throws when git cannot make a repository for it", async () => {
+    const env = wrappedGitEnv(failing("init"));
+
+    expect(await rejection(workspace({ env }).isClean(path))).toMatchObject({
+      message: expect.stringContaining("fake failure"),
+    });
+  });
+
+  test("does not depend on the settings of the clone", async () => {
     writeFileSync(join(workClone, "config"), "[");
 
-    expect(await rejection(workspace().isClean(path))).toMatchObject({
-      message: expect.stringContaining("git rev-parse failed"),
-    });
+    expect(await workspace().isClean(path)).toBe(true);
   });
 
   test("does not change the index of the worktree", async () => {

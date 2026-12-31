@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -72,7 +71,10 @@ import {
   writeSharedRefs,
 } from "@/server/infrastructure/git/work-clone";
 import {
+  copyIndex,
+  objectFormatOf,
   readHead,
+  readRef,
   recordOf,
   settleRecord,
 } from "@/server/infrastructure/git/worktree-record";
@@ -177,6 +179,12 @@ type GitCall = {
   readonly stallSeconds?: number;
   // 標準出力の大きさの上限(バイト)。超えたら止めて、動かせなかったものとして扱う。省くと、上限を置かない。
   readonly maxStdoutBytes?: number;
+};
+
+// 作業のフォルダを扱うために、一時のリポジトリで動かす git の呼び出し。
+type WorktreeCall = GitCall & {
+  readonly gitDir: string;
+  readonly config: readonly string[];
 };
 
 // 信頼しない木を扱う git に渡す環境変数。
@@ -436,6 +444,8 @@ export function createGitWorkspace(options: {
         env: gitEnv(options.env, call.remote === true, {
           // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
           GIT_NO_REPLACE_OBJECTS: "1",
+          // 足りないオブジェクトを取りに行かせない。行く先と、動かすコマンドを、複製の設定が決めるため。
+          GIT_NO_LAZY_FETCH: "1",
           ...(untrusted ? UNTRUSTED_GIT_ENV : {}),
           ...call.env,
         }),
@@ -688,6 +698,11 @@ export function createGitWorkspace(options: {
       gitDir: repo,
     });
     if (!objectFormat.ok) return objectFormat;
+    return initBare(objectFormat.stdout.trim(), folder);
+  }
+
+  // 空の bare リポジトリを作る。
+  function initBare(objectFormat: string, folder: string): Promise<Attempt> {
     // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
     return attempt(
       "init",
@@ -695,7 +710,7 @@ export function createGitWorkspace(options: {
         "--quiet",
         "--bare",
         "--template=",
-        `--object-format=${objectFormat.stdout.trim()}`,
+        `--object-format=${objectFormat}`,
         folder,
       ],
       // 参照は、ファイルで持つ。利用者の設定が別の形を選ぶと、`packed-refs` に書いた参照を、git が読まないため。
@@ -775,18 +790,19 @@ export function createGitWorkspace(options: {
   // 作業ごとの複製から、コミットを共有の複製に取り込む。
   // git は、受け取った中身から ID を計算し直すので、作業のコマンドが中身を偽っても、偽ったものは入らず、足りないものとして失敗する。
   // 作業ごとの複製の設定、graft、commit-graph は、読むためのリポジトリを通して、git に読ませない。
+  // 取り込めたら真、`sha` のコミットを読めなければ、何もせずに偽を返す。
   async function takeIn(
     fullName: string,
     path: string,
     sha: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const repo = clonePath(fullName);
     const workClone = workClonePath(path);
-    await requireSelfContained(workClone);
     const work = mkdtempSync(join(tmpdir(), "afk-take-"));
     try {
       const view = join(work, "view.git");
       writeIsolatedView(view, workClone);
+      if ((await commitIn(view, sha)) === undefined) return false;
       mkdirSync(join(view, "refs", "heads"));
       writeFileSync(join(view, "refs", "heads", "main"), `${sha}\n`);
       await must(
@@ -802,6 +818,7 @@ export function createGitWorkspace(options: {
         ],
         { gitDir: repo, config: ["fetch.fsckObjects=true"] },
       );
+      return true;
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -1282,61 +1299,62 @@ export function createGitWorkspace(options: {
   // 作業のコマンドは、作業ごとの複製の設定を書ける(VM の中と、囲わない実行)。
   // git は、設定にあるコマンド(フィルタ、差分の道具など)を動かすので、複製の設定を読ませると、VM の外でコマンドが動く。
   // 索引と HEAD は写しなので、書き換えても、作業のフォルダの記録は変わらない。
+  // `readsHead` を偽にすると、HEAD を写さない。HEAD が壊れていても動く。
   async function onWorktree<T>(
     path: string,
-    run: (call: GitCall & { readonly gitDir: string }) => Promise<T>,
+    run: (call: WorktreeCall) => Promise<T>,
+    readsHead = true,
   ): Promise<T> {
-    const { record, clone } = await placesOf(path);
+    const places = await placesOf(path);
     const work = mkdtempSync(join(tmpdir(), "afk-worktree-"));
     try {
       const view = join(work, "view.git");
       // `git init` で作る。大文字と小文字の区別などの、ファイルシステムに合わせた設定が要るため。
-      const made = await initLike(clone, view);
+      const made = await initBare(await objectFormatOf(places.clone), view);
       if (!made.ok) throw new Error(made.detail);
       writeFileSync(
         join(view, "objects", "info", "alternates"),
-        `${join(clone, "objects")}\n`,
+        `${join(places.clone, "objects")}\n`,
       );
-      const head = await headCommitOf(record, clone);
+      await copyIndex(places, view);
+      const head = readsHead ? await headOf(places, view) : undefined;
       if (head !== undefined) writeFileSync(join(view, "HEAD"), `${head}\n`);
-      mkdirSync(join(view, "info"));
-      for (const [from, to] of [
-        [join(record, "index"), "index"],
-        [join(clone, "info", "exclude"), join("info", "exclude")],
-      ] as const) {
-        if (existsSync(from)) copyFileSync(from, join(view, to));
-      }
       return await run({
         gitDir: view,
         cwd: path,
         env: { GIT_WORK_TREE: path },
-        // 作業のフォルダの中のリポジトリの設定も、読ませない。
-        config: ["submodule.recurse=false"],
+        config: [
+          // 作業のフォルダの中のリポジトリの設定も、読ませない。
+          "submodule.recurse=false",
+          // 索引を分けて書かせない。記録へ戻すのは、`index` の1つだけのため。
+          "core.splitIndex=false",
+        ],
       });
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
   }
 
-  // 作業のフォルダの HEAD のコミット。まだコミットのないブランチにいれば undefined。
-  async function headCommitOf(
-    record: string,
-    clone: string,
+  // 作業のフォルダの HEAD のコミット。まだコミットのないブランチにいるか、コミットを読めなければ undefined。
+  async function headOf(
+    { record, clone }: { readonly record: string; readonly clone: string },
+    view: string,
   ): Promise<string | undefined> {
-    const head = readHead(record);
-    return "sha" in head ? head.sha : commitOf(clone, head.ref);
+    const head = await readHead(record);
+    const sha = "sha" in head ? head.sha : await readRef(clone, head.ref);
+    return sha === undefined ? undefined : commitIn(view, sha);
   }
 
-  // 複製の参照が指すコミット。なければ undefined。
-  async function commitOf(
-    clone: string,
-    ref: string,
+  // `sha` が、`view` から読めるコミットなら、それを返す。
+  async function commitIn(
+    view: string,
+    sha: string,
   ): Promise<string | undefined> {
-    // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
+    // `--quiet` では、オブジェクトがないときに、何も出さずに 1 で終わる。
     const outcome = await finished(
       "rev-parse",
-      ["--verify", "--quiet", `${ref}^{commit}`],
-      { gitDir: clone },
+      ["--verify", "--quiet", `${sha}^{commit}`],
+      { gitDir: view, env: ISOLATED_GIT_ENV },
     );
     if (outcome.exitCode === 1) return undefined;
     if (outcome.exitCode !== 0) {
@@ -1558,19 +1576,25 @@ export function createGitWorkspace(options: {
       const workClone = workClonePath(path);
       await requireSelfContained(workClone);
       await copyShared(clonePath(fullName), workClone);
-      await onWorktree(path, async (call) => {
+      const restore = async (call: WorktreeCall) => {
         // `-f` は、コミットしていない変更を捨てる。`--end-of-options` で、後ろの値をオプションと読ませない。
+        // origin は、利用者の設定のフィルタが使う。Git LFS は、足りないファイルをそこから取る。
         await must(
           "checkout",
           ["--quiet", "-f", "--detach", "--end-of-options", sha],
-          call,
+          {
+            ...call,
+            config: [...call.config, `remote.origin.url=${cloneUrl(fullName)}`],
+          },
         );
         // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
         await must("clean", ["--quiet", "-ffd"], call);
         const ref = `${BRANCH_REF_PREFIX}${branch}`;
         await writeSharedRefs(workClone, new Map([[ref, sha]]), [ref]);
         await settleRecord(path, branch, join(call.gitDir, "index"));
-      });
+      };
+      // 行き先を SHA で渡すので、今の HEAD は要らない。壊れた HEAD も、これで直る。
+      await onWorktree(path, restore, false);
     },
 
     async hasWorktree(path) {
@@ -1605,7 +1629,7 @@ export function createGitWorkspace(options: {
     },
 
     async currentBranch(path) {
-      const head = readHead(recordOf(path));
+      const head = await readHead(recordOf(path));
       return "ref" in head && head.ref.startsWith(BRANCH_REF_PREFIX)
         ? head.ref.slice(BRANCH_REF_PREFIX.length)
         : null;
@@ -1739,9 +1763,11 @@ export function createGitWorkspace(options: {
 
     async branchHead(fullName, path, branch) {
       const ref = `${BRANCH_REF_PREFIX}${branch}`;
-      const sha = await commitOf(workClonePath(path), ref);
-      if (sha !== undefined) await takeIn(fullName, path, sha);
-      return sha;
+      const workClone = workClonePath(path);
+      await requireSelfContained(workClone);
+      const sha = await readRef(workClone, ref);
+      if (sha === undefined) return undefined;
+      return (await takeIn(fullName, path, sha)) ? sha : undefined;
     },
 
     async isClean(path) {

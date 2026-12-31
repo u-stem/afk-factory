@@ -262,7 +262,7 @@ describe("currentBranch", () => {
     mkdirSync(plain);
 
     expect(await rejection(workspace().currentBranch(plain))).toMatchObject({
-      message: expect.stringContaining("ENOENT"),
+      message: "the HEAD of the worktree cannot be read",
     });
   });
 
@@ -325,7 +325,7 @@ describe("branchHead", () => {
     ]).toEqual([undefined, "a\n"]);
   });
 
-  test("throws when git fails", async () => {
+  test("throws when the folder is not a worktree", async () => {
     const plain = join(folder, "plain");
     mkdirSync(plain);
 
@@ -334,7 +334,7 @@ describe("branchHead", () => {
         workspace().branchHead(FULL_NAME, plain, "feature/afk-1"),
       ),
     ).toMatchObject({
-      message: expect.stringContaining("git rev-parse failed"),
+      message: "the clone of the run is missing",
     });
   });
 });
