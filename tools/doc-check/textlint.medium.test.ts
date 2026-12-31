@@ -23,9 +23,9 @@ const HOW_TO_FIX =
 
 // 文書1つの検査の制限時間(ミリ秒)。既定の上限(docs/development/testing.md の「テスト1本の時間の上限」)に任せず、ここで決める。
 // 直に流す `bun test` の既定の5秒では、長い文書が足りないことがあるため。
-// 5500行ほどの `docs/factory/pipeline.md` は、ほかのテストと並んで流れる CI で、5秒を超える。
+// 14000行ほどの `docs/factory/pipeline.md` は、CI で7秒から19秒かかり、混むと30秒を超えたことがある。
 // 検査は文書の長さに比例して遅くなるので、文書が育つ余地を見て、大きく取る。
-const DOCUMENT_TIMEOUT_MS = 30_000;
+const DOCUMENT_TIMEOUT_MS = 90_000;
 
 const texts = new Map(
   await Promise.all(

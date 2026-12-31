@@ -1,5 +1,5 @@
 import {
-  copyFileSync,
+  appendFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -67,10 +67,19 @@ import {
 } from "@/server/infrastructure/git/remote-auth";
 import {
   copyObjects,
+  originSetting,
   prepareWorkClone,
   requireSelfContained,
   writeSharedRefs,
 } from "@/server/infrastructure/git/work-clone";
+import {
+  copyIndex,
+  objectFormatOf,
+  readHead,
+  readRef,
+  recordOf,
+  settleRecord,
+} from "@/server/infrastructure/git/worktree-record";
 import { createKeyedLock } from "@/server/infrastructure/lock";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -173,6 +182,9 @@ type GitCall = {
   // 標準出力の大きさの上限(バイト)。超えたら止めて、動かせなかったものとして扱う。省くと、上限を置かない。
   readonly maxStdoutBytes?: number;
 };
+
+// 作業のフォルダを扱うために、一時のリポジトリで動かす git の呼び出し。
+type WorktreeCall = GitCall & { readonly gitDir: string };
 
 // 信頼しない木を扱う git に渡す環境変数。
 // PR の `.gitattributes` が、利用者の設定の textconv、filter、LFS の smudge の名前を指せば、git が、利用者の設定のコマンドを、PR の木に対して動かす。
@@ -431,6 +443,8 @@ export function createGitWorkspace(options: {
         env: gitEnv(options.env, call.remote === true, {
           // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
           GIT_NO_REPLACE_OBJECTS: "1",
+          // 足りないオブジェクトを取りに行かせない。行く先と、動かすコマンドを、複製の設定が決めるため。
+          GIT_NO_LAZY_FETCH: "1",
           ...(untrusted ? UNTRUSTED_GIT_ENV : {}),
           ...call.env,
         }),
@@ -683,6 +697,11 @@ export function createGitWorkspace(options: {
       gitDir: repo,
     });
     if (!objectFormat.ok) return objectFormat;
+    return initBare(objectFormat.stdout.trim(), folder);
+  }
+
+  // 空の bare リポジトリを作る。
+  function initBare(objectFormat: string, folder: string): Promise<Attempt> {
     // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
     return attempt(
       "init",
@@ -690,7 +709,7 @@ export function createGitWorkspace(options: {
         "--quiet",
         "--bare",
         "--template=",
-        `--object-format=${objectFormat.stdout.trim()}`,
+        `--object-format=${objectFormat}`,
         folder,
       ],
       // 参照は、ファイルで持つ。利用者の設定が別の形を選ぶと、`packed-refs` に書いた参照を、git が読まないため。
@@ -770,20 +789,22 @@ export function createGitWorkspace(options: {
   // 作業ごとの複製から、コミットを共有の複製に取り込む。
   // git は、受け取った中身から ID を計算し直すので、作業のコマンドが中身を偽っても、偽ったものは入らず、足りないものとして失敗する。
   // 作業ごとの複製の設定、graft、commit-graph は、読むためのリポジトリを通して、git に読ませない。
+  // 取り込んだコミットの SHA を返す。`sha` がタグなら、その先のコミットである。読めなければ、何もせずに undefined を返す。
   async function takeIn(
     fullName: string,
     path: string,
     sha: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const repo = clonePath(fullName);
     const workClone = workClonePath(path);
-    await requireSelfContained(workClone);
     const work = mkdtempSync(join(tmpdir(), "afk-take-"));
     try {
       const view = join(work, "view.git");
       writeIsolatedView(view, workClone);
+      const commit = await commitIn(view, sha);
+      if (commit === undefined) return undefined;
       mkdirSync(join(view, "refs", "heads"));
-      writeFileSync(join(view, "refs", "heads", "main"), `${sha}\n`);
+      writeFileSync(join(view, "refs", "heads", "main"), `${commit}\n`);
       await must(
         "fetch",
         [
@@ -797,6 +818,7 @@ export function createGitWorkspace(options: {
         ],
         { gitDir: repo, config: ["fetch.fsckObjects=true"] },
       );
+      return commit;
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -1250,14 +1272,101 @@ export function createGitWorkspace(options: {
     );
   }
 
+  // 作業のフォルダの、git の記録と、複製の場所。
+  // 前の版が作ったものには、作業ごとの複製がないので、git に聞く。続けられない実行の変更を、patch に残すときだけ通る。
+  // 消してよい条件: 共有の複製に作業のフォルダを作る版(v0.324.1 まで)から、更新する人がいないとき。
+  async function placesOf(
+    path: string,
+  ): Promise<{ readonly record: string; readonly clone: string }> {
+    // なければ、git は、上のフォルダのリポジトリ(ホームのものなど)を使ってしまう。
+    if (!existsSync(join(path, ".git"))) {
+      throw new Error(`${path} is not a worktree`);
+    }
+    if (hasOwnClone(path)) {
+      return { record: recordOf(path), clone: workClonePath(path) };
+    }
+    const ask = async (what: string) => {
+      const args = ["--path-format=absolute", what];
+      return (await must("rev-parse", args, { cwd: path })).trim();
+    };
+    return {
+      record: await ask("--git-dir"),
+      clone: await ask("--git-common-dir"),
+    };
+  }
+
+  // 作業のフォルダを扱う git を、その場で作る一時のリポジトリで動かす。`run` は、渡された呼び出しで git を動かす。
+  // 作業のコマンドは、作業ごとの複製の設定を書ける(VM の中と、囲わない実行)。
+  // git は、設定にあるコマンド(フィルタ、差分の道具など)を動かすので、複製の設定を読ませると、VM の外でコマンドが動く。
+  // 索引と HEAD は写しなので、書き換えても、作業のフォルダの記録は変わらない。
+  // `readsHead` を偽にすると、HEAD を写さない。HEAD が壊れていても動く。
+  async function onWorktree<T>(
+    path: string,
+    run: (call: WorktreeCall) => Promise<T>,
+    readsHead = true,
+  ): Promise<T> {
+    const places = await placesOf(path);
+    const work = mkdtempSync(join(tmpdir(), "afk-worktree-"));
+    try {
+      const view = join(work, "view.git");
+      // `git init` で作る。大文字と小文字の区別などの、ファイルシステムに合わせた設定が要るため。
+      const made = await initBare(await objectFormatOf(places.clone), view);
+      if (!made.ok) throw new Error(made.detail);
+      writeFileSync(
+        join(view, "objects", "info", "alternates"),
+        `${join(places.clone, "objects")}\n`,
+      );
+      await copyIndex(places, view);
+      const head = readsHead ? await headOf(places, view) : undefined;
+      if (head !== undefined) writeFileSync(join(view, "HEAD"), `${head}\n`);
+      return await run({
+        gitDir: view,
+        cwd: path,
+        env: { GIT_WORK_TREE: path },
+        config: [
+          // 作業のフォルダの中のリポジトリの設定も、読ませない。
+          "submodule.recurse=false",
+          // 索引を分けて書かせない。記録へ戻すのは、`index` の1つだけのため。
+          "core.splitIndex=false",
+        ],
+      });
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  // 作業のフォルダの HEAD のコミット。まだコミットのないブランチにいるか、コミットを読めなければ undefined。
+  async function headOf(
+    { record, clone }: { readonly record: string; readonly clone: string },
+    view: string,
+  ): Promise<string | undefined> {
+    const head = await readHead(record);
+    const sha = "sha" in head ? head.sha : await readRef(clone, head.ref);
+    return sha === undefined ? undefined : commitIn(view, sha);
+  }
+
+  // `sha` が、`view` から読めるコミットなら、それを返す。
+  async function commitIn(
+    view: string,
+    sha: string,
+  ): Promise<string | undefined> {
+    // `--quiet` では、オブジェクトがないときに、何も出さずに 1 で終わる。
+    const outcome = await finished(
+      "rev-parse",
+      ["--verify", "--quiet", `${sha}^{commit}`],
+      { gitDir: view, env: ISOLATED_GIT_ENV },
+    );
+    if (outcome.exitCode === 1) return undefined;
+    if (outcome.exitCode !== 0) {
+      throw new Error(failureDetail("rev-parse", outcome));
+    }
+    return outcome.stdout.trim();
+  }
+
   // 作業のフォルダの変更を、すべて索引に足す。
   // `add --all` は、取り出したサブモジュールの中をのぞき、そこの設定のフィルタを動かす。
   // そのため、先に `update-index` で、中をのぞかずにコミットだけを取り込み、`add --all` には見せない印(skip-worktree)を付ける。
-  async function addAll(
-    path: string,
-    env: Readonly<Record<string, string>>,
-  ): Promise<void> {
-    const call = { cwd: path, env };
+  async function addAll(path: string, call: GitCall): Promise<void> {
     const entries = await must("ls-files", ["--stage", "-z"], call);
     // 項目は `<mode> <blob> <段>\t<path>` の形。
     const submodules = splitNul(entries)
@@ -1278,23 +1387,10 @@ export function createGitWorkspace(options: {
     sha: string,
     file: string,
   ): Promise<void> {
-    // なければ、git は、上のフォルダのリポジトリ(ホームのものなど)を使ってしまう。
-    if (!existsSync(join(path, ".git"))) {
-      throw new Error(`${path} is not a worktree`);
-    }
-    // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
-    // worktree の索引そのものは変えない。
     mkdirSync(dirname(file), { recursive: true });
-    const index = `${file}.index`;
-    const source = await must(
-      "rev-parse",
-      ["--path-format=absolute", "--git-path", "index"],
-      { cwd: path },
-    );
-    copyFileSync(source.trim(), index);
-    try {
-      const env = { GIT_INDEX_FILE: index };
-      await addAll(path, env);
+    await onWorktree(path, async (call) => {
+      // 新しいファイルも含めるため、索引の写しにすべてを足して、写しと比べる。
+      await addAll(path, call);
       // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
       await must(
         "diff",
@@ -1310,11 +1406,9 @@ export function createGitWorkspace(options: {
           `--output=${file}`,
           sha,
         ],
-        { cwd: path, env },
+        call,
       );
-    } finally {
-      rmSync(index, { force: true });
-    }
+    });
   }
 
   return {
@@ -1482,15 +1576,26 @@ export function createGitWorkspace(options: {
       const workClone = workClonePath(path);
       await requireSelfContained(workClone);
       await copyShared(clonePath(fullName), workClone);
-      // `-f` は、コミットしていない変更を捨てる。`-B` は、ブランチを `sha` に動かして、ブランチに切り替える。
-      // `--end-of-options` で、後ろの値をオプションと読ませない。
-      await must(
-        "checkout",
-        ["--quiet", "-f", "-B", branch, "--end-of-options", sha],
-        { cwd: path },
-      );
-      // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
-      await must("clean", ["--quiet", "-ffd"], { cwd: path });
+      const restore = async (call: WorktreeCall) => {
+        // 利用者の設定のフィルタが使う。Git LFS は、足りないファイルを origin から取る。
+        appendFileSync(
+          join(call.gitDir, "config"),
+          originSetting(cloneUrl(fullName)),
+        );
+        // `-f` は、コミットしていない変更を捨てる。`--end-of-options` で、後ろの値をオプションと読ませない。
+        await must(
+          "checkout",
+          ["--quiet", "-f", "--detach", "--end-of-options", sha],
+          call,
+        );
+        // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
+        await must("clean", ["--quiet", "-ffd"], call);
+        const ref = `${BRANCH_REF_PREFIX}${branch}`;
+        await writeSharedRefs(workClone, new Map([[ref, sha]]), [ref]);
+        await settleRecord(path, branch, join(call.gitDir, "index"));
+      };
+      // 行き先を SHA で渡すので、今の HEAD は要らない。壊れた HEAD も、これで直る。
+      await onWorktree(path, restore, false);
     },
 
     async hasWorktree(path) {
@@ -1525,18 +1630,9 @@ export function createGitWorkspace(options: {
     },
 
     async currentBranch(path) {
-      // `--quiet` では、HEAD がブランチを指していないときに、何も出さずに 1 で終わる。
-      const outcome = await finished("symbolic-ref", ["--quiet", "HEAD"], {
-        cwd: path,
-      });
-      if (outcome.exitCode === 1) return null;
-      if (outcome.exitCode !== 0) {
-        throw new Error(failureDetail("symbolic-ref", outcome));
-      }
-      // HEAD は、タグなど、ブランチでない参照も指せる。
-      const ref = outcome.stdout.trim();
-      return ref.startsWith(BRANCH_REF_PREFIX)
-        ? ref.slice(BRANCH_REF_PREFIX.length)
+      const head = await readHead(recordOf(path));
+      return "ref" in head && head.ref.startsWith(BRANCH_REF_PREFIX)
+        ? head.ref.slice(BRANCH_REF_PREFIX.length)
         : null;
     },
 
@@ -1667,29 +1763,23 @@ export function createGitWorkspace(options: {
     },
 
     async branchHead(fullName, path, branch) {
-      // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
-      const outcome = await finished(
-        "rev-parse",
-        ["--verify", "--quiet", `${BRANCH_REF_PREFIX}${branch}^{commit}`],
-        { cwd: path },
-      );
-      if (outcome.exitCode === 1) return undefined;
-      if (outcome.exitCode !== 0) {
-        throw new Error(failureDetail("rev-parse", outcome));
-      }
-      const sha = outcome.stdout.trim();
-      await takeIn(fullName, path, sha);
-      return sha;
+      const ref = `${BRANCH_REF_PREFIX}${branch}`;
+      const workClone = workClonePath(path);
+      await requireSelfContained(workClone);
+      const sha = await readRef(workClone, ref);
+      return sha === undefined ? undefined : takeIn(fullName, path, sha);
     },
 
     async isClean(path) {
       // 利用者の設定の `status.showUntrackedFiles` に左右されず、新しいファイルも数える。
-      const stdout = await must(
-        "status",
-        ["--porcelain", "-z", "--untracked-files=normal", SHALLOW_SUBMODULES],
-        { cwd: path },
-      );
-      return stdout === "";
+      return onWorktree(path, async (call) => {
+        const stdout = await must(
+          "status",
+          ["--porcelain", "-z", "--untracked-files=normal", SHALLOW_SUBMODULES],
+          call,
+        );
+        return stdout === "";
+      });
     },
 
     async changesSince(fullName, from, to) {
@@ -1714,33 +1804,37 @@ export function createGitWorkspace(options: {
     },
 
     async changedPaths(path) {
-      const result = await attempt(
-        "status",
-        [
-          "--porcelain",
-          "-z",
-          "--untracked-files=all",
-          "--no-renames",
-          SHALLOW_SUBMODULES,
-        ],
-        { cwd: path },
-      );
-      if (!result.ok) return undefined;
+      const stdout = await onWorktree(path, (call) =>
+        must(
+          "status",
+          [
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+            SHALLOW_SUBMODULES,
+          ],
+          call,
+        ),
+      ).catch(() => undefined);
+      if (stdout === undefined) return undefined;
       // 項目は `XY <path>` の形。
-      return splitNul(result.stdout).map((record) => record.slice(3));
+      return splitNul(stdout).map((record) => record.slice(3));
     },
 
     async isIgnored(path, relativePath, ignoringIndex = false) {
       // 無視するときは 0、しないときは 1 で終わる。ほかの終わりは、git の失敗である。
-      const outcome = await finished(
-        "check-ignore",
-        [
-          "--quiet",
-          ...(ignoringIndex ? ["--no-index"] : []),
-          "--",
-          relativePath,
-        ],
-        { cwd: path },
+      const outcome = await onWorktree(path, (call) =>
+        finished(
+          "check-ignore",
+          [
+            "--quiet",
+            ...(ignoringIndex ? ["--no-index"] : []),
+            "--",
+            relativePath,
+          ],
+          call,
+        ),
       );
       if (outcome.exitCode === 0) return true;
       if (outcome.exitCode === 1) return false;

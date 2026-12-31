@@ -257,12 +257,24 @@ describe("currentBranch", () => {
     expect(await workspace().currentBranch(path)).toBeNull();
   });
 
-  test("throws when git fails", async () => {
+  test("throws when the folder is not a worktree", async () => {
     const plain = join(folder, "plain");
     mkdirSync(plain);
 
     expect(await rejection(workspace().currentBranch(plain))).toMatchObject({
-      message: expect.stringContaining("git symbolic-ref failed"),
+      message: "the HEAD of the worktree cannot be read",
+    });
+  });
+
+  test("throws when HEAD has another form", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+    writeFileSync(
+      join(dirname(path), "clone.git", "worktrees", "worktree", "HEAD"),
+      "x\n",
+    );
+
+    expect(await rejection(workspace().currentBranch(path))).toMatchObject({
+      message: "the HEAD of the worktree cannot be read",
     });
   });
 });
@@ -290,6 +302,21 @@ describe("branchHead", () => {
     );
   });
 
+  // 作業のコマンドは、参照のファイルに何でも書ける。
+  test("returns the commit when the branch points to a tag", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(["tag", "--annotate", "--message", "v1", "v1"], path);
+    writeFileSync(
+      join(dirname(path), "clone.git", "refs", "heads", "feature", "afk-1"),
+      gitOk(["rev-parse", "refs/tags/v1"], path),
+    );
+
+    expect(await workspace().branchHead(FULL_NAME, path, "feature/afk-1")).toBe(
+      sha,
+    );
+  });
+
   test("returns undefined for a branch that does not exist", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -313,7 +340,7 @@ describe("branchHead", () => {
     ]).toEqual([undefined, "a\n"]);
   });
 
-  test("throws when git fails", async () => {
+  test("throws when the folder is not a worktree", async () => {
     const plain = join(folder, "plain");
     mkdirSync(plain);
 
@@ -322,7 +349,7 @@ describe("branchHead", () => {
         workspace().branchHead(FULL_NAME, plain, "feature/afk-1"),
       ),
     ).toMatchObject({
-      message: expect.stringContaining("git rev-parse failed"),
+      message: "the clone of the run is missing",
     });
   });
 });
@@ -687,11 +714,21 @@ describe("isIgnored", () => {
     expect(await workspace().isIgnored(path, "CLAUDE.md", true)).toBe(false);
   });
 
+  test("throws when the path is outside of the worktree", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+
+    expect(
+      await rejection(workspace().isIgnored(path, "../a.txt")),
+    ).toMatchObject({
+      message: expect.stringContaining("git check-ignore failed"),
+    });
+  });
+
   test("throws when the folder is not a worktree", async () => {
     expect(
       await rejection(workspace().isIgnored(folder, "CLAUDE.md")),
     ).toMatchObject({
-      message: expect.stringContaining("git check-ignore failed"),
+      message: `${folder} is not a worktree`,
     });
   });
 });

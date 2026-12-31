@@ -1,17 +1,22 @@
-import {
-  appendFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { cp, readdir, rm } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
+
+import { readPlainFile } from "@/server/infrastructure/git/plain-file";
+import { replaceFile } from "@/server/infrastructure/replace-file";
 
 // 設定の値。`"` と `\` のほかは、そのまま書ける。
 function quoted(value: string): string {
   return `"${value.replace(/["\\]/g, String.raw`\$&`)}"`;
+}
+
+/**
+ * リポジトリの設定のファイルに書く、origin の URL の文を作る。
+ *
+ * @param url origin の URL。
+ */
+export function originSetting(url: string): string {
+  return `[remote "origin"]\n\turl = ${quoted(url)}\n`;
 }
 
 /**
@@ -26,7 +31,7 @@ export function prepareWorkClone(workClone: string, url: string): void {
   // 自動の gc は、ほかのコマンドの書き込みと重なる。
   appendFileSync(
     join(workClone, "config"),
-    `[remote "origin"]\n\turl = ${quoted(url)}\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n`,
+    `${originSetting(url)}[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n`,
   );
 }
 
@@ -92,13 +97,14 @@ export async function writeSharedRefs(
       name.endsWith("/") ? ref.startsWith(name) : ref === name,
     );
   const file = join(workClone, "packed-refs");
-  const kept = (existsSync(file) ? readFileSync(file, "utf8") : "")
+  const before = await readPlainFile(file);
+  const kept = (before?.toString("utf8") ?? "")
     .split("\n")
     // `#` は見出し、`^` は、注釈付きのタグが指す先の控えである。控えがなければ、git はオブジェクトを読む。
     .filter((line) => /^[0-9a-f]/.test(line))
     .filter((line) => !isShared(line.slice(line.indexOf(" ") + 1)));
   const shared = [...refs].map(([ref, sha]) => `${sha} ${ref}`);
-  writeFileSync(file, `${[...kept, ...shared].join("\n")}\n`);
+  await replaceFile(file, `${[...kept, ...shared].join("\n")}\n`);
   for (const name of replaced) {
     await rm(join(workClone, name), { recursive: true, force: true });
   }
