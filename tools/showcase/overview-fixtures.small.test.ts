@@ -39,7 +39,11 @@ function sourceOf(output: unknown) {
     splittable: false,
   });
   return reading.kind === "read"
-    ? { text: designText(reading.design), files: reading.design.files }
+    ? {
+        text: designText(reading.design),
+        files: reading.design.files,
+        decision: reading.design.decision,
+      }
     : { text: "", files: [] };
 }
 

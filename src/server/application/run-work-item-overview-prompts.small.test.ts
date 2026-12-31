@@ -4,6 +4,7 @@ import {
   type OverviewMaterial,
   overviewPrompt,
 } from "@/server/application/run-work-item-overview-prompts";
+import type { Design } from "@/server/domain/design";
 
 const MATERIAL: OverviewMaterial = {
   title: "Retry after a failure",
@@ -65,6 +66,46 @@ describe("overviewPrompt", () => {
     expect(prompt).toContain(
       "# 影響の範囲\n\nOnly the list.\n\n# 画面と出力\n\nA new button.\n",
     );
+  });
+
+  describe("what the approval depends on", () => {
+    const NOTHING = {
+      irreversible: [],
+      personSteps: [],
+      notDoing: [],
+      alternatives: [],
+    };
+    const KEEP = "1つも落とさず、まとめもせずに";
+    const promptWith = (decision: Design["decision"]) =>
+      promptOf({
+        design: {
+          ...MATERIAL.design,
+          ...(decision === undefined ? {} : { decision }),
+        },
+      });
+
+    test("is passed at the end of the design", () => {
+      expect(promptWith({ ...NOTHING, notDoing: ["The review"] })).toContain(
+        "# やらないこと\n\n- The review\n</design-to-draw-n1>",
+      );
+    });
+
+    test.each<[string, Design["decision"], boolean]>([
+      [
+        "what cannot be undone",
+        { ...NOTHING, irreversible: ["The notes go"] },
+        true,
+      ],
+      [
+        "what a person must do",
+        { ...NOTHING, personSteps: [{ at: "after_merge", text: "Turn on" }] },
+        true,
+      ],
+      ["only what is left out", { ...NOTHING, notDoing: ["R"] }, false],
+      ["no field for it", undefined, false],
+    ])("has to be kept from a design with %s", (_name, decision, asks) => {
+      expect(promptWith(decision).includes(KEEP)).toBe(asks);
+    });
   });
 
   test("passes the requirements that are reviewed with the design, without their empty lists", () => {

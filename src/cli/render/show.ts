@@ -52,6 +52,7 @@ import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
   approvalHintOf,
   byDocument,
+  decisionSections,
   DESIGN_SECTION_LABELS,
   DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
@@ -941,7 +942,10 @@ function designBody(
     "",
     `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
     ...bordered(design.approach, "", env),
-    // 欄を持たない古いサーバーの応答では undefined である。
+    // 欄を持たない古いサーバーの応答では undefined である。次の節も同じである。
+    ...decisionSections(design.decision ?? null).flatMap(({ title, items }) =>
+      listLines(style.bold(title), items, env),
+    ),
     ...designDetailsLines(design.details ?? null, env),
     ...mockupLines(design, env, true),
     ...mockupRevisionLines(run, env, true),

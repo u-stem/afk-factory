@@ -132,6 +132,7 @@ import type {
   DesignProblem,
   ExceededDesignLimit,
 } from "@/server/domain/design";
+import { TURN_TIMINGS } from "@/server/domain/design-decision";
 import type { DecidedObjection } from "@/server/domain/design-refutation";
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
@@ -220,6 +221,7 @@ const DESIGN_PROBLEMS = allOf<DesignProblem>({
   forward_dependency: "forward_dependency",
   foreign_section: "foreign_section",
   unassigned_section: "unassigned_section",
+  no_decision: "no_decision",
 });
 
 const itemOf = ({ word, body }: Sample) => ({ title: word, description: body });
@@ -250,13 +252,19 @@ function requirementsOf({ word, body }: Sample) {
   );
 }
 
-// 設計の、影響の範囲と節。欄のない設計と、すべての節がある設計。
+// 設計の、影響の範囲と節と、承認の判断に使うこと。欄のない設計と、すべて書いてある設計。
 const detailsOf = ({ word, body }: Pick<Sample, "word" | "body">) => [
   {},
   {
     details: {
       impact: body,
       sections: DESIGN_SECTION_KINDS.map((kind) => ({ kind, text: word })),
+    },
+    decision: {
+      irreversible: [word],
+      personSteps: TURN_TIMINGS.map((at) => ({ at, text: word })),
+      notDoing: [word],
+      alternatives: [{ option: word, reason: word }],
     },
   },
 ];
@@ -733,6 +741,10 @@ function exceededDesign({ number }: Sample): ExceededDesignLimit[] {
     childDescription: { field: "childDescription", ...item },
     childItemDescription: { field: "childItemDescription", ...item },
     noSplitReason: { field: "noSplitReason", ...one },
+    irreversible: { field: "irreversible", ...item },
+    personSteps: { field: "personSteps", ...item },
+    notDoing: { field: "notDoing", ...item },
+    alternatives: { field: "alternatives", ...item },
   } satisfies Record<ExceededDesignLimit["field"], ExceededDesignLimit>);
 }
 

@@ -23,6 +23,12 @@ const DESIGN: Design = {
     impact: "The drafts use the same list.",
     sections: [{ kind: "test", text: "Narrow the list." }],
   },
+  decision: {
+    irreversible: ["The notes are deleted."],
+    personSteps: [{ at: "after_merge", text: "Turn it on." }],
+    notDoing: ["Search by tag"],
+    alternatives: [{ option: "A new page", reason: "One more click" }],
+  },
 };
 const BARE: Design = {
   summary: "Add a search box",
@@ -41,6 +47,7 @@ describe("parentPlan", () => {
         text: "Keep the order\nAnswer in a second",
       },
       { label: "parent-out-of-scope", text: "Search by date" },
+      { label: "parent-not-doing", text: "Search by tag" },
       {
         label: "parent-requirements-open-questions",
         text: "Which limit? 50 is advised.",

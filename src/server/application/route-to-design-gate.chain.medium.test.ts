@@ -84,6 +84,12 @@ const DESIGN: DesignDraft = {
   impact: "None. No other list uses the component.",
   sections: [],
   notApplicable: DESIGN_SECTION_KINDS,
+  decision: {
+    irreversible: [],
+    personSteps: [],
+    notDoing: [],
+    alternatives: [],
+  },
 };
 
 const SCREEN: DesignDraft = {
@@ -656,6 +662,24 @@ describe("a large item from an Issue that the factory routes", () => {
         notApplicable: DESIGN_SECTION_KINDS.filter(
           (kind) => kind !== "migration",
         ),
+      },
+    });
+
+    await start();
+
+    expect(state()).toEqual({ status: "paused", pause: "design_review" });
+  });
+
+  test("stops after a design that names something that cannot be undone, even when the judgement missed it", async () => {
+    const { start, state } = world({
+      design: {
+        ...DESIGN,
+        decision: {
+          irreversible: ["The old notes are deleted."],
+          personSteps: [],
+          notDoing: [],
+          alternatives: [],
+        },
       },
     });
 

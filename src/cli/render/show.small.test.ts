@@ -597,6 +597,7 @@ describe("renderDetail", () => {
               mockupVersion: 0,
               mockupRedoable: false,
               details: null,
+              decision: null,
               digest: "d".repeat(64),
               costUsd: 0.1,
               activeMs: 1,
@@ -630,6 +631,7 @@ describe("renderDetail", () => {
       mockupVersion: 0,
       mockupRedoable: false,
       details: null,
+      decision: null,
       digest: "d".repeat(64),
       costUsd: 0.5,
       activeMs: 4000,
@@ -918,6 +920,34 @@ describe("renderDetail", () => {
         "  当てはまらない節: 画面と出力、データ、外部とのつなぎ目、処理の流れ、セキュリティ、移行と戻し方、性能と運用",
         "",
       ]);
+    });
+
+    test("prints what the approval depends on after the approach", () => {
+      const lines = designOf({
+        ...DESIGN,
+        decision: {
+          irreversible: ["The notes are deleted."],
+          personSteps: [{ at: "before_merge", text: "Export the notes." }],
+          notDoing: [],
+          alternatives: [],
+        },
+      });
+      const from = lines.indexOf("  取り返しがつかないこと");
+
+      expect(lines.slice(from, from + 5)).toEqual([
+        "  取り返しがつかないこと",
+        "    - The notes are deleted.",
+        "",
+        "  承認した後に、あなたがすること",
+        "    - マージの前: Export the notes.",
+      ]);
+    });
+
+    test("prints the design of an old server that does not know what the approval depends on", () => {
+      const old = { ...DESIGN };
+      Reflect.deleteProperty(old, "decision");
+
+      expect(designOf(old)).toEqual(designOf(DESIGN));
     });
 
     test("prints no line of the sections left out when every section applies", () => {

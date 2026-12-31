@@ -458,6 +458,7 @@ export const DESIGN_SAMPLE: NonNullable<Run["design"]> = {
   mockupVersion: 0,
   mockupRedoable: false,
   details: null,
+  decision: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,

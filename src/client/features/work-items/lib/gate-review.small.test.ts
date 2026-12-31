@@ -28,6 +28,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   mockupVersion: 0,
   mockupRedoable: false,
   details: null,
+  decision: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,
@@ -475,6 +476,33 @@ describe("approvalEffectOf", () => {
       }),
     ).toBe("戻しにくい変更を含みます。");
   });
+
+  test.each([
+    [
+      "is hard to undo",
+      ["The notes are deleted."],
+      "戻しにくい変更を含みます。",
+    ],
+    ["has nothing to tell", [], undefined],
+  ])(
+    "tells that a design whose list of what cannot be undone says so %s",
+    (_name, irreversible, text) => {
+      expect(
+        approvalEffectOf({
+          document: "design",
+          content: {
+            ...DESIGN,
+            decision: {
+              irreversible,
+              personSteps: [],
+              notDoing: [],
+              alternatives: [],
+            },
+          },
+        }),
+      ).toBe(text);
+    },
+  );
 
   test("says nothing without open questions", () => {
     expect(

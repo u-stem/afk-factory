@@ -12,11 +12,14 @@ import {
 } from "fast-check";
 
 import {
+  DESIGN_DECISION_LIMITS,
+  TURN_TIMINGS,
+} from "@/server/domain/design-decision";
+import {
   DESIGN_OVERVIEW_SIZES,
   FILE_CHANGES,
   FLOW_ACTORS,
   readOverview,
-  TURN_TIMINGS,
 } from "@/server/domain/design-overview";
 import {
   DESIGN_OVERVIEW_FORMAT,
@@ -194,6 +197,27 @@ describe("parseStoredOverview", () => {
     yourTurn: list(record({ at: constantFrom(...TURN_TIMINGS), text })),
     notDoing: list(text),
     alternatives: list(record({ option: text, reason: text })),
+  });
+
+  test("reads back the long words of a design, which take the place of what the answer lost", () => {
+    const kept = readOverview(
+      DESIGN_OVERVIEW_FORMAT.parse({ ...ANSWER, yourTurn: [] }),
+      { requirements: [], design: [] },
+      {
+        text: "",
+        files: [],
+        decision: {
+          irreversible: [long(DESIGN_DECISION_LIMITS.text)],
+          personSteps: [
+            { at: "after_merge", text: long(DESIGN_DECISION_LIMITS.text) },
+          ],
+          notDoing: [],
+          alternatives: [],
+        },
+      },
+    );
+
+    expect(parseStoredOverview(JSON.stringify(kept))).toEqual(kept);
   });
 
   test("reads back every overview that was kept from an answer", async () => {

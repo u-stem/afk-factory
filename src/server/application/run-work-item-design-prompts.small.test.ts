@@ -975,6 +975,80 @@ describe("designReportPrompt for the split", () => {
   );
 });
 
+describe("what the approval of a design depends on", () => {
+  const NOTHING = {
+    irreversible: [],
+    personSteps: [],
+    notDoing: [],
+    alternatives: [],
+  };
+  const DECIDED: Design = {
+    ...DESIGN,
+    decision: { ...NOTHING, notDoing: ["Search by date"] },
+  };
+  const PLACE = "あるものは、<design-decision-n1> の区切りにあります。";
+
+  test.each(["irreversible", "personSteps", "notDoing", "alternatives"])(
+    "is asked for in the field `%s`",
+    (field) => {
+      expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
+        `  - \`${field}\`: `,
+      );
+    },
+  );
+
+  test("is handed to the implementation in a fence", () => {
+    expect(implementPrompt(ITEM, nonce, [designPlan(DECIDED)])).toContain(
+      "<design-decision-n1>\n# やらないこと\n\n- Search by date\n</design-decision-n1>",
+    );
+  });
+
+  test("tells the implementation where it is, and not to do it", () => {
+    const lines = designLines(DECIDED, "n1").join("\n");
+
+    expect([
+      lines.includes(PLACE),
+      lines.includes(
+        "設計の、やらないことと、人がすることは、実装しないでください。",
+      ),
+    ]).toEqual([true, true]);
+  });
+
+  test("tells a redo where that of the previous design is", () => {
+    expect(
+      designPrompt(ITEM, nonce, { previous: DECIDED, notes: ["Keep it."] }),
+    ).toContain(PLACE);
+  });
+
+  test.each<[string, Design]>([
+    ["before the field", DESIGN],
+    ["with nothing to tell", { ...DESIGN, decision: NOTHING }],
+  ])("is not spoken of for a design %s", (_name, design) => {
+    expect(implementPrompt(ITEM, nonce, [designPlan(design)])).not.toMatch(
+      /design-decision|人がすることは、実装しない/,
+    );
+  });
+
+  test("tells why an answer without the field was refused", () => {
+    expect(
+      designReportPrompt(UNSPLITTABLE, true, [], "structured", "no_decision"),
+    ).toContain("`decision` の欄がないか、4つの並びがそろっていませんでした。");
+  });
+
+  test.each<[ExceededDesignLimit, string]>([
+    [
+      { field: "personSteps", limit: 200, position: 2 },
+      "人がすることの2件目が200文字を超えていました。",
+    ],
+    [
+      { field: "irreversible", limit: 3 },
+      "取り返しがつかないことが3件を超えていました。",
+    ],
+  ])("tells which limit was exceeded (%o)", (exceeded, text) => {
+    expect(designReportPrompt(UNSPLITTABLE, true, [exceeded])).toContain(text);
+  });
+});
+
 describe("the impact and the sections of a design", () => {
   const DETAILED: Design = {
     ...DESIGN,

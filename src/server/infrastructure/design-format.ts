@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { DesignFormat } from "@/server/application/ports/design-format";
 import { type Design, readDesign } from "@/server/domain/design";
+import { TURN_TIMINGS } from "@/server/domain/design-decision";
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
@@ -18,6 +19,15 @@ const childSchema = z.object({
 const splitSchema = z.object({
   children: z.array(childSchema),
   noSplitReason: z.string(),
+});
+
+const decisionSchema = z.object({
+  irreversible: z.array(z.string()),
+  personSteps: z.array(
+    z.object({ at: z.enum(TURN_TIMINGS), text: z.string() }),
+  ),
+  notDoing: z.array(z.string()),
+  alternatives: z.array(z.object({ option: z.string(), reason: z.string() })),
 });
 
 const sectionSchema = z.object({
@@ -40,12 +50,14 @@ export const DESIGN_ASKED = z.object({
   files: z.array(z.string()),
   openQuestions: z.array(z.string()),
   split: splitSchema,
+  decision: decisionSchema,
 });
 
 // エージェントの出力を読む形。頼む形(`DESIGN_ASKED`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 // 影響の範囲と節が省かれたら、空とみなす。domain の `readDesign` が、足りないものを理由に断る。
 // 分ける案か、分けない理由か、サブタスクに当てはまる節が省かれたら、空とみなす。サブタスクもなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
+// 承認の判断に使うことは、省かれるか、4つの並びがそろわなければ、null にする。空とみなすと、戻せないことが黙って消えるので、domain が、理由を付けて断る。
 // 形が合わないとだけ断ると、頼み直す文で、直す点を伝えられないため。
 const draftSchema = DESIGN_ASKED.extend({
   impact: DESIGN_ASKED.shape.impact.default(""),
@@ -65,6 +77,7 @@ const draftSchema = DESIGN_ASKED.extend({
       noSplitReason: splitSchema.shape.noSplitReason.default(""),
     })
     .default({ children: [], noSplitReason: "" }),
+  decision: decisionSchema.nullable().catch(null),
 });
 
 /**
@@ -80,7 +93,7 @@ export const DESIGN_FORMAT: DesignFormat = {
 };
 
 // 保存した設計の形。上限は見ない。後で上限を変えても、古い設計を読めるようにするため。
-// 分ける案と、影響の範囲と節と、サブタスクに当てはまる節は、任意である。欄を足す前に保存した行は、欄のない設計として読む。
+// 分ける案と、影響の範囲と節と、サブタスクに当てはまる節と、承認の判断に使うことは、任意である。欄を足す前に保存した行は、欄のない設計として読む。
 const storedSchema = z.object({
   summary: z.string(),
   approach: z.string(),
@@ -98,6 +111,7 @@ const storedSchema = z.object({
   details: z
     .object({ impact: z.string(), sections: z.array(sectionSchema) })
     .exactOptional(),
+  decision: decisionSchema.exactOptional(),
 });
 
 /**
@@ -152,6 +166,21 @@ export function stringifyDesign(design: Design): string {
               kind,
               text,
             })),
+          },
+        }),
+    ...(design.decision === undefined
+      ? {}
+      : {
+          decision: {
+            irreversible: design.decision.irreversible,
+            personSteps: design.decision.personSteps.map(({ at, text }) => ({
+              at,
+              text,
+            })),
+            notDoing: design.decision.notDoing,
+            alternatives: design.decision.alternatives.map(
+              ({ option, reason }) => ({ option, reason }),
+            ),
           },
         }),
   });

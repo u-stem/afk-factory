@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { DesignDecision } from "@/server/domain/design-decision";
 import {
   currentOverview,
   type DesignFigure,
@@ -155,6 +156,42 @@ describe("readOverview", () => {
       ).toBeNull();
     },
   );
+});
+
+describe("readOverview beside the decision of the design", () => {
+  const decision: DesignDecision = {
+    irreversible: ["The records of `old` are gone", "The mail is sent"],
+    personSteps: [
+      { at: "before_merge", text: "Check the name of the bucket" },
+      { at: "before_merge", text: "Write the key" },
+      { at: "after_merge", text: "Turn it on" },
+    ],
+    notDoing: ["It does not retry the review", "It does not retry the audit"],
+    alternatives: [],
+  };
+  const beside = (changed: Partial<OverviewDraft>) =>
+    readOverview({ ...ANSWER, ...changed }, NONE, { ...SOURCE, decision });
+
+  test("shows what cannot be undone as the design wrote it, when the answer lost one", () => {
+    expect(beside({})?.irreversible).toEqual([
+      "The records of old are gone",
+      "The mail is sent",
+    ]);
+  });
+
+  test("shows what a person must do as the design wrote it, when the answer lost one", () => {
+    expect(beside({})?.yourTurn).toEqual(decision.personSteps);
+  });
+
+  test("keeps the short words of an answer that lost nothing", () => {
+    const irreversible = ["The records go", "The mail goes"];
+
+    expect(beside({ irreversible })?.irreversible).toEqual(irreversible);
+  });
+
+  test("lets the answer choose from what is left out", () => {
+    expect(beside({})?.notDoing).toEqual(["It does not retry the review"]);
+  });
 });
 
 describe("the figure of readOverview", () => {

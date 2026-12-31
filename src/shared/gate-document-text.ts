@@ -143,7 +143,7 @@ export const COMBINED_GATE_TEXTS = {
  *
  * - `leftMust`: 直されずに残った MUST の反論がある。引数は件数である
  * - `unreadableRefutation`: 反証の記録を読み戻せないので、残った反論があるかを言えない
- * - `hardToUndo`: 設計が「移行と戻し方」の節を持つ
+ * - `hardToUndo`: 設計が「移行と戻し方」の節か、取り返しがつかないことを持つ
  * - `judgedHardToUndo`: 着手の前の判断だけが、戻しにくいとした。設計とは見方が割れているので、節がないことも言う
  * - `unshownMigration`: 設計は「移行と戻し方」の節を持つが、設計の要点が、戻すことに触れていない
  * - `judgedButNotWritten`: 着手の前の判断だけが、戻しにくいとし、設計の要点が、戻すことに触れていない
@@ -298,6 +298,48 @@ export const DESIGN_OVERVIEW_TEXTS = {
   omitsFiles: "ほかに変わるファイルは、下の全文にあります。",
   fileChanges: { added: "追加", changed: "変更", removed: "削除" },
 } as const;
+
+// 人がすることの、時期の語。PR のマージを境にする。
+const TURN_TIMING_LABELS = {
+  before_merge: "マージの前",
+  after_merge: "マージの後",
+} as const satisfies Record<
+  NonNullable<DesignView["decision"]>["personSteps"][number]["at"],
+  string
+>;
+
+/**
+ * 設計のエージェントが決まった欄に書いた、承認の判断に使うことの節。画面の設計の全文と `afktory show` が、同じ順と見出しで出す。
+ *
+ * 見出しは、設計の要点の節と同じである。要点は、同じことを短くまとめたものだからである。
+ *
+ * @param decision 設計の、承認の判断に使うこと。欄を足す前の設計は null。
+ * @returns 書いてある節。項目のない節は、含めない。
+ */
+export function decisionSections(
+  decision: DesignView["decision"],
+): readonly { readonly title: string; readonly items: readonly string[] }[] {
+  if (decision === null) return [];
+  return [
+    {
+      title: DESIGN_OVERVIEW_TEXTS.irreversible,
+      items: decision.irreversible,
+    },
+    {
+      title: DESIGN_OVERVIEW_TEXTS.yourTurn,
+      items: decision.personSteps.map(
+        ({ at, text }) => `${TURN_TIMING_LABELS[at]}: ${text}`,
+      ),
+    },
+    { title: DESIGN_OVERVIEW_TEXTS.notDoing, items: decision.notDoing },
+    {
+      title: DESIGN_OVERVIEW_TEXTS.alternatives,
+      items: decision.alternatives.map(
+        ({ option, reason }) => `${option}: ${reason}`,
+      ),
+    },
+  ].filter(({ items }) => items.length > 0);
+}
 
 /**
  * 設計の要点か、説明の図解の下に畳む、元の全文の行の文字。

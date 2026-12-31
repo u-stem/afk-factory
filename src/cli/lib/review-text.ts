@@ -176,6 +176,10 @@ export const DESIGN_TEXT: Readonly<
     kind: "withheld",
     why: "The impact and the sections of the design of a run, written by the agent from the repository.",
   },
+  decision: {
+    kind: "withheld",
+    why: "What cannot be undone, what a person must do, what is left out and the rejected options of the design of a run, written by the agent from the repository.",
+  },
   files: {
     kind: "withheld",
     why: "The paths that the design of a run expects to change, written by the agent from the repository.",
@@ -333,6 +337,7 @@ function withoutReviewTextOfRun(run: Run): Run {
             files: [],
             openQuestions: [],
             details: null,
+            decision: null,
             overview: null,
             answers: [],
             // 画面がない変更だという理由だけが、エージェントの文である。

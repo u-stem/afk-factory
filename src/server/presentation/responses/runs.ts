@@ -153,6 +153,8 @@ function toDesignResponse(run: ListedRun) {
         openQuestions: design.openQuestions,
         // 影響の範囲と節を記録する前の設計は、null である。
         details: design.details ?? null,
+        // 承認の判断に使うこと。取り返しがつかないこと、人がすること、やらないこと、採らなかった案で、どの文も、エージェントが書いた文。欄を足す前の設計は、null である。MCP の入口には出さない。
+        decision: design.decision ?? null,
         digest: design.digest,
         costUsd: design.costUsd,
         activeMs: design.activeMs,

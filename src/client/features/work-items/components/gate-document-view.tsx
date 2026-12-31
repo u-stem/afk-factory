@@ -16,6 +16,7 @@ import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { leftMustObjections } from "@/shared/design-refutation-text";
 import {
+  decisionSections,
   DESIGN_SECTION_LABELS,
   DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
@@ -174,7 +175,7 @@ function DesignDetailsContent({
   );
 }
 
-// 設計の文。要約、方針、影響の範囲、当てはまる節、変える見込みのファイルの順に出す。ファイルがなければ、その節は出さない。
+// 設計の文。要約、方針、承認の判断に使うこと、影響の範囲、当てはまる節、変える見込みのファイルの順に出す。ファイルがなければ、その節は出さない。
 function DesignText({
   design,
   mockup,
@@ -192,6 +193,13 @@ function DesignText({
         label={DESIGN_SECTION_LABELS.approach}
         source={design.approach}
       />
+      {decisionSections(design.decision).map(({ title, items }) => (
+        <ProseSection
+          key={title}
+          label={title}
+          source={items.map((item) => `- ${item}`).join("\n")}
+        />
+      ))}
       <DesignDetailsContent details={design.details} mockup={mockup} />
       {design.files.length > 0 && (
         <div>
