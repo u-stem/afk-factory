@@ -1,11 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
-import { CI_REPAIR_REASONS, ciRepairActor } from "@/server/domain/ci-repair";
+import {
+  combinations,
+  expectForEvery,
+} from "@tools/test-support/property.test-support";
+
+import {
+  CI_FAILURE_CAUSES,
+  CI_REPAIR_REASONS,
+  CI_REPAIR_STATES,
+  ciRepairActor,
+} from "@/server/domain/ci-repair";
 import type { CiRepair, PullRequestWait } from "@/shared/api-types";
 import {
   ciFailedAttentionTitle,
   ciRepairNotice,
 } from "@/shared/ci-repair-text";
+import { flawOf } from "@/shared/text-flaw.test-support";
 
 const REPAIR: CiRepair = {
   headSha: "abcdef0123456789",
@@ -337,5 +348,35 @@ describe("ciFailedAttentionTitle", () => {
     expect(ciFailedAttentionTitle({ cause: null, reason: null })).toBe(
       "PR の CI が失敗しています",
     );
+  });
+});
+
+describe("the texts of every CI failure", () => {
+  const FAILURES = combinations({
+    state: CI_REPAIR_STATES,
+    cause: [null, ...CI_FAILURE_CAUSES],
+    reason: [null, ...CI_REPAIR_REASONS],
+    rerun: [false, true],
+    // 人に渡した失敗の CI が、動き直しているか。
+    runsAgain: [false, true],
+  });
+
+  test("explain the failure in whole sentences", () => {
+    expectForEvery(FAILURES, ({ runsAgain, ...failure }) => {
+      const repair = { ...REPAIR, ...failure };
+      const notice = ciRepairNotice({
+        ciRepairs: [repair, repair],
+        pullRequestWait: runsAgain ? { reason: "ci_repairing" } : null,
+      });
+      if (notice === undefined) return "no notice";
+      const details = [
+        notice.detail,
+        ...notice.earlier.map(({ text }) => text),
+      ];
+      return (
+        [notice.title, ...details].map(flawOf).find(Boolean) ??
+        details.find((detail) => !detail.endsWith("。"))
+      );
+    });
   });
 });

@@ -1,11 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  combinations,
+  expectForEvery,
+} from "@tools/test-support/property.test-support";
+
+import {
+  type PullRequestWaitCause,
+  waitStopOf,
+} from "@/server/domain/pull-request-wait";
 import type { PullRequestWait } from "@/shared/api-types";
 import { pullRequestWaitText } from "@/shared/pull-request-wait-text";
 import {
   changeRequestWaitText,
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
+import { flawOf } from "@/shared/text-flaw.test-support";
 
 type Cause = PullRequestWait["cause"];
 
@@ -90,5 +100,70 @@ describe("pullRequestWaitText", () => {
     ],
   ])("has a text for a value of a newer server: %s", (body, text) => {
     expect(pullRequestWaitText(JSON.parse(body))).toBe(text);
+  });
+});
+
+// サーバーが、レビューを止めているものとして答えうるもの(`pull-request-waits.ts` の `reviewCausesOf`)。
+// 着手できない理由は、どれも答えうる。
+const REVIEW_STOPS: readonly PullRequestWaitCause[] = [
+  ...Object.keys(START_BLOCKER_LABELS).filter(isStartBlocker),
+  "auto_run_off",
+  "usage_limited",
+  "usage_threshold",
+  "held",
+  "update_pending",
+  "paused_by_person",
+  "resume_needed",
+  "answer_needed",
+];
+
+// サーバーが、修正依頼を止めているものとして答えうるもの(同じファイルの `requestWaitOf`)。
+const REQUEST_STOPS: readonly PullRequestWaitCause[] = [
+  "repository_unavailable",
+  "finding_off",
+  "finding_review_off",
+  "finding_label_gone",
+  "finding_label_unverified",
+  "auto_run_off",
+  "usage_limited",
+  "usage_threshold",
+  "held",
+  "update_pending",
+  "review_undecided",
+  "repository_busy",
+  "pull_request_busy",
+  "docker_busy",
+  "docker_not_ready",
+  "docker_login_missing",
+  "docker_github_login",
+];
+
+function isStartBlocker(
+  value: string,
+): value is keyof typeof START_BLOCKER_LABELS {
+  return Object.hasOwn(START_BLOCKER_LABELS, value);
+}
+
+describe("the text of every stop that a person has to clear", () => {
+  const STOPS = [
+    ...combinations({
+      reason: ["review_blocked", "review_paused", "review_awaiting_input"],
+      cause: REVIEW_STOPS,
+    }),
+    ...combinations({
+      reason: ["change_request_blocked"],
+      cause: REQUEST_STOPS,
+    }),
+  ].filter(({ cause }) => waitStopOf([cause])?.actor === "person");
+
+  // 誰が動くかの表はサーバーに、文の表は画面にある。片方だけを変えると、人の番なのに、何をすればよいかを言わない文になる。
+  test("says what stops it, and not only that a person has to act", () => {
+    expectForEvery(STOPS, (stop) => {
+      const text = pullRequestWaitText(stop);
+      return (
+        flawOf(text) ??
+        (text.endsWith("人が操作するまで進みません") ? text : undefined)
+      );
+    });
   });
 });
