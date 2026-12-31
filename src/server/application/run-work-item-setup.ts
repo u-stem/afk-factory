@@ -20,13 +20,13 @@ import {
   existingInstructionPath,
 } from "@/server/domain/claude-md";
 import {
-  asksForConfinement,
   COMPOSE_PATH,
   CONFIG_PATH,
   type ConfigViolation,
   configViolations,
   isNoOpCheck,
-  needsDocker,
+  requiresExactly,
+  setupRequirements,
 } from "@/server/domain/config-rules";
 import { setsUpDocker } from "@/server/domain/work-item";
 
@@ -60,7 +60,7 @@ export type SetupFindings = {
  * - 設定のファイルが、検証するコミットにあり、形が合うこと。着手のコミットから読まず、エージェントがコミットした中身を読む
  * - 設定が、上限と形を守り、シェルの記号を含まず、`workflowChanges` を `allow` にしていないこと(`configViolations`)。
  *   守らない設定は、コマンドを流さずに返す
- * - 設定が Docker を求めるか(`needsDocker`)が、タスクの選び(`setsUpDocker`)と同じことと、囲いを求めていないこと。違う設定も、コマンドを流さずに返す
+ * - 設定の `requires` が、タスクの選びから決まる値(`setupRequirements`)と同じこと。囲いのない設定も、コマンドを流さずに返す
  * - 検証に、何も確かめないものがないこと(`isNoOpCheck`)。検証は、コミット済みのきれいな作業ツリーで流れるため。
  *   シェルの記号を断った後なので、最初の語を見るこの判定は、記号でつないだ迂回に破られない
  * 設定が読めれば、その `services`、`setup`、`checks` を、実行の上限の中で流す。前のものが落ちたら、後のものは流さない。
@@ -95,12 +95,9 @@ export async function findSetupProblems(
     problems.push(brokenConfig(broken));
     return { problems, config: NO_CONFIG };
   }
-  // 選びと違う設定と、囲いを求める設定は、書いたとおりの場所で確かめられない。囲いは、設定がマージされた後の実行から使う。
-  if (
-    needsDocker(config) !== setsUpDocker(context.item) ||
-    asksForConfinement(config)
-  ) {
-    problems.push(dockerProblem(context.item));
+  // 違う設定は、この実行の場所(`openPlace`)と、マージの後の実行の場所が食い違うので、確かめたことにならない。
+  if (!requiresExactly(config, setupRequirements(setsUpDocker(context.item)))) {
+    problems.push(requirementsProblem(context.item));
     return { problems, config: NO_CONFIG };
   }
   for (const check of config.checks) {
@@ -111,8 +108,8 @@ export async function findSetupProblems(
     failedService === undefined
       ? await runSetupCommands(context, config.setup)
       : serviceProblem(failedService);
-  if (failed === undefined) problems.push(...(await runChecks(config)));
-  else problems.push(failed);
+  const failures = failed === undefined ? await runChecks(config) : [failed];
+  problems.push(...withConfinementNote(context.item, failures));
   if (clean && !(await deps.git.isClean(worktree))) {
     problems.push(await leftoverProblem(context));
   }
@@ -223,13 +220,38 @@ function brokenConfig(violations: readonly ConfigViolation[]): Problem {
 }
 
 // `requires` が、タスクの選びと違う問題。
-function dockerProblem(item: RunContext["item"]): Problem {
+function requirementsProblem(item: RunContext["item"]): Problem {
+  const docker = setsUpDocker(item);
+  const names = setupRequirements(docker).map((name) => `"${name}"`);
+  const reason = docker
+    ? "this item sets up a repository that uses Docker, and its scheduled checks run in the confinement"
+    : "this item does not set up Docker, and its commands run in the confinement";
   return {
     kind: "checks_failed",
-    detail: setsUpDocker(item)
-      ? `${CONFIG_PATH} must have exactly "requires": ["docker"], because this item sets up a repository that uses Docker`
-      : `${CONFIG_PATH} must not have requires and services, because this item does not set up Docker`,
+    detail: `${CONFIG_PATH} must have exactly "requires": [${names.join(", ")}], because ${reason}`,
   };
+}
+
+// 囲いの中で通らなかったコマンドに添える文。`detail` は人が失敗の詳細で読み、`fix` はエージェントが直しの頼みで読む。
+// `detail` は、改行のない短い1文ずつにする。詳細の箱は折り返さず、`afktory show` は末尾の数行だけを端末の幅で切って出すため。
+// `fix` の理由: 書かないと、囲いを外すか、通らないコマンドを消して進めることがあるため。検証をすべて外すと、設定が空の `checks` で落ち、通らない訳が残らない。
+// `fix` を消してよい条件: この文を外した実行で、囲いのせいで通らないコマンドが設定に残り、失敗の詳細から囲いのせいと読めることを確かめたとき。
+const CONFINEMENT_NOTE = {
+  detail: `Ran in the confinement (no logins, no Docker). To go without it, write ${CONFIG_PATH} by hand.`,
+  fix: `The command ran in the confinement, where the logins of the user, the other folders in the home of the user, Docker and a nested sandbox-exec cannot be used. A check that needs a login, Docker or an external service does not belong in the config: take it out and report it in "excluded" with the pull request. If that would leave no checks, keep it in the config and let the run fail, so that its output stays in the failure. If the confinement is why any other command cannot pass, or why the setup cannot install the dependencies, keep "confinement" and the command in ${CONFIG_PATH} and let the run fail. Only a person may decide to go without the confinement, by writing ${CONFIG_PATH} by hand.`,
+} as const;
+
+// 囲いの中で動かす初期設定なら、通らなかったコマンドの最後の1つに、囲いの中で動いたことを添える。
+function withConfinementNote(
+  item: RunContext["item"],
+  failures: readonly Problem[],
+): readonly Problem[] {
+  if (setsUpDocker(item)) return failures;
+  return failures.map((problem, index) =>
+    index === failures.length - 1
+      ? { ...problem, note: CONFINEMENT_NOTE }
+      : problem,
+  );
 }
 
 // 設定のファイルを読めなかった問題。誤りの場所と種類だけを書く。リポジトリが書いた文は、書かない。

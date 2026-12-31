@@ -436,6 +436,7 @@ describe("the finished away of the showcase", () => {
 test.each([
   ["failed-1", "mac"],
   ["failed-2", "confined"],
+  ["setup-1", "confined"],
   ["ci-fixing-1", "sandbox"],
   ["awaiting-input-1", "sandbox"],
   ["review-1", null],
