@@ -45,6 +45,7 @@ import {
 import {
   mockupPrompt,
   mockupReportPrompt,
+  mockupRevisionPrompt,
 } from "@/server/application/run-work-item-mockup-prompts";
 import {
   parentPlan,
@@ -1315,8 +1316,35 @@ export const PROMPT_TARGETS = {
     ),
   mockupReportPrompt: () =>
     ANSWER_FORMS.flatMap((form) =>
-      ([undefined, "shape", "too_long", "nothing"] as const).map((refusal) =>
-        mockupReportPrompt(form, refusal),
+      ([undefined, "shape", "too_long", "nothing"] as const).flatMap(
+        (refusal) =>
+          BOTH.map((revising) => mockupReportPrompt(form, refusal, revising)),
+      ),
+    ),
+  mockupRevisionPrompt: (sample) =>
+    redoNotesOf(sample).flatMap((notes) =>
+      ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
+        (method) =>
+          mockupRevisionPrompt(
+            {
+              screen: sample.body,
+              file: MOCKUP,
+              openPoints: [sample.body],
+              notes,
+              places: [
+                {
+                  number: 1,
+                  label: sample.body,
+                  heading: null,
+                  tag: "p",
+                  nth: 1,
+                  html: sample.body,
+                },
+              ],
+            },
+            sampleNonce,
+            method,
+          ),
       ),
     ),
   investigationPrompt: (sample) =>

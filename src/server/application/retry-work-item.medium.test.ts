@@ -9,6 +9,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
@@ -336,6 +337,7 @@ describe("retrying a canceled item whose runs went on after input", () => {
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: { now: () => T2 },
@@ -403,6 +405,7 @@ describe("retrying when the item changed while the stop was closed", () => {
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: { now: () => T2 },

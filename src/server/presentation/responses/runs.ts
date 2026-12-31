@@ -163,9 +163,35 @@ function toDesignResponse(run: ListedRun) {
         mockup: design.mockup ?? null,
         // 今の見本の版。人が直させた見本に替わると、その直しの番号になる。最初の見本と、見本のない設計は0。画面が、見本を読み直すかを決める。
         mockupVersion: design.mockupVersion ?? 0,
+        // 設計の確認で、人が見本の直しを頼めるか。画面が、操作を出すかを決める。
+        mockupRedoable: run.mockupRedoable,
         // 反証より前に書いた設計は、記録がないので null。反論がなかったこととは違う。
         refutation: toRefutationResponse(run.designRefutation),
       };
+}
+
+// 人が頼んだ見本の直し。頼んだ番号の順。場所は、番号と文と見出しだけを返す。要素の断片は、エージェントに渡すためのものである。
+function toMockupRevisionResponse(
+  revision: ListedRun["mockupRevisions"][number],
+) {
+  return {
+    number: revision.number,
+    // 人が書いた注文。
+    note: revision.note,
+    // 注文が指す場所。文と見出しは、エージェントが書いた見本から来る。読み戻せなければ null。
+    places:
+      revision.places?.map(({ number, label, heading }) => ({
+        number,
+        label,
+        heading,
+      })) ?? null,
+    // 結果と、直さなかった理由。まだ終えていなければ null。理由は、`declined` のときだけ、エージェントが書いた文。
+    result: revision.result,
+    costUsd: revision.costUsd,
+    activeMs: revision.activeMs,
+    requestedAt: revision.requestedAt.toISOString(),
+    finishedAt: toIsoOrNull(revision.finishedAt),
+  };
 }
 
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
@@ -321,6 +347,8 @@ export function toRunResponse(run: ListedRun) {
     designRedo: run.designRedo,
     // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
     designRedone: run.designRedone,
+    // 人が頼んだ、画面のモックアップの直し。HTML は、別の入口(`/mockup`)で返す。画面と CLI が、設計の後に出す。頼んでいなければ空。MCP の入口には出さない。
+    mockupRevisions: run.mockupRevisions.map(toMockupRevisionResponse),
     // 終えた操作の録画の、録ったコミット、録れたか、録れなかった理由の値。画面が、回の中身に、録画か理由の文を出す。録る条件に当たらなかった実行と、録っている途中の実行は null。録画の中身は、別のルートが返す。`afktory show` と MCP の入口には出さない。
     recording: run.screenRecording,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。

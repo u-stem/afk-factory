@@ -72,6 +72,7 @@ describe("the words that tell the assistant the state", () => {
           "requirements_redo",
           "design_review",
           "design_redo",
+          "mockup_redo",
         ] as const
       ).map((pauseReason) => [
         pauseReason,

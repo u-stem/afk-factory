@@ -816,7 +816,7 @@ export const runMockupRevisions = sqliteTable(
     number: integer("number").notNull(),
     // 人が添えた注文。
     note: text("note").notNull(),
-    // 注文が指す場所の JSON 文字列。見本の要素の番号の並び。読み戻すときに infrastructure で確かめる。
+    // 注文が指す場所の JSON 文字列。番号、文、見出し、要素の名前、同じ名前の中の順、断片を持つ値の並び。読み戻すときに infrastructure で確かめる。
     places: text("places").notNull(),
     // 結果。`drawn`、`declined`、`failed`、`skipped` のどれか。終えていない行は NULL。値は domain が決め、CHECK を付けない(同上)。
     outcome: text("outcome"),

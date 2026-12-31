@@ -8,6 +8,7 @@ import {
   AUDIT_DAILY_SAMPLE_LIMIT,
   AUDIT_OPEN_ITEM_LIMIT,
 } from "@/server/domain/merged-audit";
+import { MOCKUP_REDO_LIMITS } from "@/server/domain/mockup-revision";
 import {
   FINDING_FIX_LIMIT,
   REREVIEW_LIMIT,
@@ -23,6 +24,7 @@ import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
  * - `ciFixLimit`: 1つの PR で、人の依頼を挟まずに、CI の失敗の修正を続ける回数
  * - `automatedRevisionLimit`: 1つの PR で、人の依頼を挟まずに、修正の実行を続ける回数
  * - `gateRedoLimit`: 1つの流れで、要件か設計のやり直しを、それぞれ頼める回数
+ * - `mockupRedoLimit`: 1つの設計で、画面のモックアップの直しを頼める回数
  * - `mcpOpenItemLimit`: MCP の入口から足した、終わっていないタスクの数
  * - `issueOpenItemLimit`: Issue から足した、終わっていないタスクの数
  * - `pullRequestOpenItemLimit`: PR から足した、終わっていないレビューのタスクの数
@@ -37,6 +39,7 @@ export const COUNT_LIMIT_KEYS = [
   "ciFixLimit",
   "automatedRevisionLimit",
   "gateRedoLimit",
+  "mockupRedoLimit",
   "mcpOpenItemLimit",
   "issueOpenItemLimit",
   "pullRequestOpenItemLimit",
@@ -59,6 +62,7 @@ export const DEFAULT_COUNT_LIMIT_SETTINGS: CountLimitSettings = {
   ciFixLimit: CI_FIX_LIMIT,
   automatedRevisionLimit: AUTOMATED_REVISION_LIMIT,
   gateRedoLimit: GATE_REDO_LIMITS.limit,
+  mockupRedoLimit: MOCKUP_REDO_LIMITS.limit,
   mcpOpenItemLimit: MCP_OPEN_ITEM_LIMIT,
   issueOpenItemLimit: ISSUE_OPEN_ITEM_LIMIT,
   pullRequestOpenItemLimit: REVIEW_OPEN_ITEM_LIMIT,
@@ -75,6 +79,7 @@ const COUNT_LIMIT_MAXIMUMS: CountLimitSettings = {
   ciFixLimit: 10,
   automatedRevisionLimit: 10,
   gateRedoLimit: 10,
+  mockupRedoLimit: 10,
   mcpOpenItemLimit: 100,
   issueOpenItemLimit: 100,
   pullRequestOpenItemLimit: 100,

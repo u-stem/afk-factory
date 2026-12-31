@@ -120,6 +120,7 @@ export const PAUSE_WORDS: Readonly<Record<PauseReason, string>> = {
   requirements_redo: "要件の書き直しを待っています",
   design_review: "設計の確認を待っています",
   design_redo: "設計の書き直しを待っています",
+  mockup_redo: "モックアップの直しを待っています",
 };
 
 /** 続きがファクトリー全体の理由で始まらない間の文。 */

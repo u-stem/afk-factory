@@ -22,4 +22,16 @@ export interface DesignMockupRepository {
    * @returns 記録。なければ undefined。
    */
   findByRun(runId: string): DesignMockup | undefined;
+  /**
+   * 最初の見本の起動が使った金額と時間を返す。直した見本があっても、最初の見本のものである。
+   *
+   * 直しの分を、設計の役割の合計から分けるために使う。
+   *
+   * @param runId 実行の ID。
+   * @returns 金額(米ドル)と時間(ミリ秒)。最初の見本の記録がなければ 0。
+   */
+  firstUsage(runId: string): {
+    readonly costUsd: number;
+    readonly activeMs: number;
+  };
 }

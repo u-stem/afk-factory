@@ -9,13 +9,22 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakeDesignMockups,
+  createFakeMockupRevisions,
   createFakeRunDesigns,
   createFakeRunSessions,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
-import { drawMockup } from "@/server/application/run-work-item-mockup";
+import {
+  drawMockup,
+  failMockupRevision,
+  reviseMockup,
+} from "@/server/application/run-work-item-mockup";
 import type { RunDesign } from "@/server/domain/design";
-import { MOCKUP_LIMITS } from "@/server/domain/design-mockup";
+import {
+  type DesignMockup,
+  MOCKUP_LIMITS,
+} from "@/server/domain/design-mockup";
+import type { MockupRevision } from "@/server/domain/mockup-revision";
 import type { StageLimit } from "@/server/domain/stage-cap";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 
@@ -63,12 +72,26 @@ type Options = {
   readonly timeLeft?: number;
   /** 見本の上限。省くと、既定。 */
   readonly limit?: StageLimit;
+  /** 流す段。省くと、最初の見本。 */
+  readonly step?: typeof drawMockup;
+  /** 記録してある見本。省くと、ない。 */
+  readonly mockup?: DesignMockup;
+  readonly revisions?: readonly MockupRevision[];
+  /** 設計の役割が使った金額(米ドル)。省くと 2.5。 */
+  readonly spentUsd?: number;
+  /** 設計の役割が使った時間(ミリ秒)。省くと 9000。 */
+  readonly spentMs?: number;
+  readonly replaceFails?: boolean;
 };
 
 // 設計を記録した実行に、見本を頼む。返すのは、記録と、起動の頼みと、開いたセッション。
 async function draw(options: Options = {}) {
   const base = fakeContext(NOW);
-  const mockups = createFakeDesignMockups();
+  const mockups = createFakeDesignMockups(
+    options.mockup === undefined ? [] : [options.mockup],
+  );
+  const mockupRevisions = createFakeMockupRevisions(options.revisions);
+  const logged: unknown[][] = [];
   const prompts: string[] = [];
   const labels: (string | undefined)[] = [];
   const opened: (SecondarySessionOptions | undefined)[] = [];
@@ -122,6 +145,10 @@ async function draw(options: Options = {}) {
           options.design === null ? undefined : (options.design ?? DESIGN),
       },
       designMockups: mockups,
+      mockupRevisions,
+      replaceFile: async () => {
+        if (options.replaceFails === true) throw new Error("no space");
+      },
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
       runSessions: createFakeRunSessions([
         {
@@ -129,18 +156,29 @@ async function draw(options: Options = {}) {
           role: "design",
           sessionId: "d",
           settledCostUsd: 0,
-          costUsd: 2.5,
-          activeMs: 9000,
+          costUsd: options.spentUsd ?? 2.5,
+          activeMs: options.spentMs ?? 9000,
         },
       ]),
-      logError: () => {},
+      logError: (...line: unknown[]) => {
+        logged.push(line);
+      },
     },
   };
-  const thrown = await drawMockup(context).then(
+  const thrown = await (options.step ?? drawMockup)(context).then(
     () => undefined,
     (error: unknown) => error,
   );
-  return { rows: mockups.rows(), prompts, labels, opened, thrown };
+  return {
+    context,
+    rows: mockups.rows(),
+    finished: mockupRevisions.finished(),
+    logged,
+    prompts,
+    labels,
+    opened,
+    thrown,
+  };
 }
 
 describe("drawMockup", () => {
@@ -287,5 +325,295 @@ describe("drawMockup", () => {
     const { rows, thrown } = await draw({ readThrows: paused });
 
     expect([rows, thrown]).toEqual([[], paused]);
+  });
+});
+
+const FIRST: DesignMockup = {
+  runId: "run-1",
+  costUsd: 0.2,
+  activeMs: 1000,
+  createdAt: NOW,
+  outcome: "drawn",
+  reason: null,
+  html: "<p>After</p>",
+  openPoints: [],
+};
+
+const revision = (over: Partial<MockupRevision> = {}): MockupRevision => ({
+  runId: "run-1",
+  number: 1,
+  note: "Move the box.",
+  places: [],
+  requestedAt: NOW,
+  result: null,
+  costUsd: 0,
+  activeMs: 0,
+  finishedAt: null,
+  ...over,
+});
+
+// 前に終えた直しと、終えていない直し。
+const SECOND = [
+  revision({
+    result: { outcome: "failed", reason: "no_mockup" },
+    note: "Left out.",
+    costUsd: 0.1,
+    activeMs: 500,
+    finishedAt: NOW,
+  }),
+  revision({ number: 2 }),
+];
+
+const revise = (options: Options = {}) =>
+  draw({ step: reviseMockup, mockup: FIRST, revisions: SECOND, ...options });
+
+describe("reviseMockup", () => {
+  test("records the revised mockup with only what this revision cost", async () => {
+    const { finished, rows } = await revise();
+
+    expect([finished, rows]).toEqual([
+      [
+        {
+          runId: "run-1",
+          number: 2,
+          costUsd: expect.closeTo(0.2),
+          activeMs: 3500,
+          finishedAt: NOW,
+          outcome: "drawn",
+          reason: null,
+          html: "<p>After</p>",
+          openPoints: ["Which?"],
+        },
+      ],
+      [FIRST],
+    ]);
+  });
+
+  // 設計を書いた起動の記録が残っていない実行では、設計の役割の合計が、設計の記録より小さい。
+  test("never records a negative cost or time", async () => {
+    const { finished } = await revise({ spentUsd: 0, spentMs: 0 });
+
+    expect(finished[0]).toMatchObject({ costUsd: 0, activeMs: 0 });
+  });
+
+  test("counts its cap from the end of what was spent before it", async () => {
+    const [opened] = (await revise()).opened;
+
+    expect(opened?.cap).toEqual({
+      budgetUsd: expect.closeTo(2.3 + MOCKUP_LIMITS.capUsd),
+      timeMs: 5500 + MOCKUP_LIMITS.capMs,
+    });
+  });
+
+  test("tells the notes that were drawn, and not the ones that were not", async () => {
+    const [prompt] = (
+      await revise({
+        revisions: [
+          ...SECOND.slice(0, 1),
+          revision({
+            number: 2,
+            note: "Make it wide.",
+            result: { outcome: "drawn", reason: null },
+          }),
+          revision({ number: 3 }),
+        ],
+      })
+    ).prompts;
+
+    expect([
+      prompt?.includes("Make it wide."),
+      prompt?.includes("Left out."),
+    ]).toEqual([true, false]);
+  });
+
+  test("tells the places that the note points to", async () => {
+    const place = {
+      number: 3,
+      label: "Save",
+      heading: null,
+      tag: "button",
+      nth: 1,
+      html: "<button>Save</button>",
+    };
+    const [prompt] = (
+      await revise({ revisions: [revision({ places: [place] })] })
+    ).prompts;
+
+    expect([
+      prompt?.includes("<mockup-places-"),
+      prompt?.includes('"label": "Save"'),
+    ]).toEqual([true, true]);
+  });
+
+  test("goes on with the note alone when its places cannot be read back", async () => {
+    const { finished, prompts } = await revise({
+      revisions: [revision({ places: null })],
+    });
+
+    expect([
+      finished[0]?.outcome,
+      prompts[0]?.includes("Move the box."),
+      prompts[0]?.includes("<mockup-places-"),
+    ]).toEqual(["drawn", true, false]);
+  });
+
+  // 前の形の設計は、影響の範囲と節の記録を持たない。
+  test("goes on with a design that has no record of its sections", async () => {
+    const { details: _, ...design } = DESIGN;
+    const { finished } = await revise({ design });
+
+    expect(finished[0]?.outcome).toBe("drawn");
+  });
+
+  test.each<[string, Options]>([
+    ["when no revision is open", { revisions: SECOND.slice(0, 1) }],
+    ["when the design cannot be read back", { design: null }],
+  ])("does nothing %s", async (_name, options) => {
+    const { finished, prompts } = await revise(options);
+
+    expect([finished, prompts]).toEqual([[], []]);
+  });
+
+  test("tells the reason of the agent when the note goes against the design", async () => {
+    const { finished } = await revise({
+      answers: [{ html: null, reason: "It stays there.", openPoints: [] }],
+    });
+
+    expect(finished[0]).toMatchObject({
+      outcome: "declined",
+      reason: "It stays there.",
+    });
+  });
+
+  test("records a failure after two answers in another shape", async () => {
+    const { finished } = await revise({ answers: ["no", "no"] });
+
+    expect(finished[0]).toMatchObject({
+      outcome: "failed",
+      reason: "no_mockup",
+    });
+  });
+
+  test.each<[string, Options]>([
+    ["cannot be written for the agent", { replaceFails: true }],
+    [
+      "cannot be read back",
+      {
+        mockup: {
+          runId: "run-1",
+          costUsd: 0.2,
+          activeMs: 1000,
+          createdAt: NOW,
+          outcome: "failed",
+          reason: "unreadable_record",
+        },
+      },
+    ],
+  ])(
+    "records a failure, and asks for nothing, when the current mockup %s",
+    async (_name, options) => {
+      const { finished, prompts } = await revise(options);
+
+      expect([finished[0], prompts]).toEqual([
+        expect.objectContaining({ outcome: "failed", reason: "agent_error" }),
+        [],
+      ]);
+    },
+  );
+
+  test.each<[string, Options, string]>([
+    ["budget", { budgetLeft: 0.1 }, "budget_short"],
+    ["time", { timeLeft: 1000 }, "time_short"],
+  ])("skips with too little %s left", async (_name, options, reason) => {
+    const { finished, prompts } = await revise({
+      ...options,
+      revisions: [revision()],
+      spentUsd: 2.2,
+    });
+
+    expect([finished[0], prompts]).toEqual([
+      expect.objectContaining({ costUsd: 0, outcome: "skipped", reason }),
+      [],
+    ]);
+  });
+
+  test("goes on with a revision that was started before, however little is left", async () => {
+    const { finished } = await revise({ budgetLeft: 0.1 });
+
+    expect(finished[0]?.outcome).toBe("drawn");
+  });
+
+  test("records a failure after its budget cap", async () => {
+    const { finished } = await revise({
+      readThrows: new SessionCapReached("design", "budget", "over"),
+    });
+
+    expect(finished[0]).toMatchObject({
+      outcome: "failed",
+      reason: "budget_cap",
+      costUsd: expect.closeTo(0.2),
+    });
+  });
+
+  test("records nothing when the run is paused, so that it goes on from the revision", async () => {
+    const paused = new RunPaused("user");
+    const { finished, thrown } = await revise({ readThrows: paused });
+
+    expect([finished, thrown]).toEqual([[], paused]);
+  });
+});
+
+describe("failMockupRevision", () => {
+  async function fail(options: Options & { readonly worktree?: boolean } = {}) {
+    const drawn = await revise({ step: async () => {}, ...options });
+    const { deps, run } = drawn.context;
+    const returned = await failMockupRevision(
+      {
+        ...deps,
+        git: { ...deps.git, hasWorktree: async () => options.worktree ?? true },
+      },
+      run,
+      new RunFailure("setup_failed", "secret words"),
+    );
+    return { returned, finished: drawn.finished, logged: drawn.logged };
+  }
+
+  test("closes the revision with the kind of the failure and what it spent", async () => {
+    expect(await fail()).toEqual({
+      returned: true,
+      finished: [
+        {
+          runId: "run-1",
+          number: 2,
+          costUsd: expect.closeTo(0.2),
+          activeMs: 3500,
+          finishedAt: NOW,
+          outcome: "failed",
+          reason: "setup_failed",
+        },
+      ],
+      logged: [
+        [
+          "The mockup revision of the design of run run-1 did not finish:",
+          "reason=setup_failed",
+        ],
+      ],
+    });
+  });
+
+  test.each<[string, Parameters<typeof fail>[0]]>([
+    ["no revision is open", { revisions: [] }],
+    ["the design cannot be read back", { design: null }],
+    [
+      "a person approved the design",
+      { design: { ...DESIGN, approvedAt: NOW, approvedDigest: "d1" } },
+    ],
+    ["the worktree is gone", { worktree: false }],
+  ])("leaves the failure to the run when %s", async (_name, options) => {
+    expect(await fail(options)).toEqual({
+      returned: false,
+      finished: [],
+      logged: [],
+    });
   });
 });

@@ -335,6 +335,7 @@ function setUp(
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    redoMockup: () => false,
     approveSplit: () => false,
     lastStatusChange: () =>
       intake.lastReason === undefined

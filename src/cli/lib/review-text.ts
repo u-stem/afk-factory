@@ -94,6 +94,10 @@ export const RUN_TEXT: Readonly<
     why: `The note that a person gave to redo a design. ${SHOWN_BY_DESIGN}`,
   },
   designRedone: { kind: "shown", why: FACTORY },
+  mockupRevisions: {
+    kind: "withheld",
+    why: "The words of the mockup that a request points to, and the reason why a request was not followed, written by the agent. The notes that a person gave, the outcomes, and the reasons of the factory stay.",
+  },
   recording: {
     kind: "screen_only",
     why: "The record of the screen recording, which only goes with the video. Only the screen plays the video (docs/development/entries.md).",
@@ -180,6 +184,7 @@ export const DESIGN_TEXT: Readonly<
     why: "The reason why a change needs no mockup of its screens, written by the agent. The outcome and the reasons of the factory stay.",
   },
   mockupVersion: { kind: "shown", why: FACTORY },
+  mockupRedoable: { kind: "shown", why: FACTORY },
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
@@ -332,6 +337,21 @@ function withoutReviewTextOfRun(run: Run): Run {
             // 欄を持たない古いサーバーの応答では undefined である。
             refutation: withoutObjectionText(run.design.refutation ?? null),
           },
+    // 直しの注文は、人が書いた文なので残す。場所の文と見出しと、直さなかった理由だけが、エージェントの文である。
+    // 欄を持たない古いサーバーの応答では undefined である。
+    mockupRevisions: (run.mockupRevisions ?? []).map((revision) => ({
+      ...revision,
+      places:
+        revision.places?.map(({ number }) => ({
+          number,
+          label: "",
+          heading: null,
+        })) ?? null,
+      result:
+        revision.result?.outcome === "declined"
+          ? { ...revision.result, reason: "" }
+          : revision.result,
+    })),
     prePrReviews: run.prePrReviews.map((review) => ({
       ...review,
       report: null,

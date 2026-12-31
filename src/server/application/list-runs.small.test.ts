@@ -86,6 +86,7 @@ const RUN: Run = {
   conflictHeadSha: null,
 };
 
+const NO_REVISIONS = { listByWorkItem: () => new Map() };
 const NO_REDOS = {
   listByWorkItem: () => new Map(),
   listInFlow: () => [],
@@ -211,6 +212,7 @@ function listRuns(
     runDesigns: NO_DESIGNS,
     designRefutations: NO_REFUTATIONS,
     designRedos: NO_REDOS,
+    mockupRevisions: NO_REVISIONS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
     threadResolves: { listByWorkItem: () => threadResolves },
     findingFixes: { findingsOf: () => [] },
@@ -254,6 +256,7 @@ describe("createListRuns and the findings that were handed off", () => {
       runDesigns: NO_DESIGNS,
       designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: {
@@ -454,6 +457,7 @@ describe("createListRuns and the requirements", () => {
       runDesigns: NO_DESIGNS,
       designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -553,6 +557,8 @@ describe("createListRuns", () => {
         designRedo: null,
         designRedone: false,
         designRedoable: false,
+        mockupRevisions: [],
+        mockupRedoable: false,
         screenRecording: null,
       },
     ]);
@@ -636,6 +642,7 @@ describe("createListRuns", () => {
       runDesigns: NO_DESIGNS,
       designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1440,6 +1447,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       runDesigns: NO_DESIGNS,
       designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1577,6 +1585,7 @@ describe("createListRuns and the launches of the agent", () => {
       runDesigns: NO_DESIGNS,
       designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1783,6 +1792,7 @@ describe("createListRuns and the design", () => {
       designRefutations: { listByWorkItem: () => refutations },
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
       designRedos: NO_REDOS,
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1918,6 +1928,7 @@ describe("createListRuns and the redo of the design", () => {
               }))
             : [],
       },
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -2077,6 +2088,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
         listByWorkItem: () => new Map(),
         listInFlow: () => (options.designRedoAttempts ?? []).map(redo),
       },
+      mockupRevisions: NO_REVISIONS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },

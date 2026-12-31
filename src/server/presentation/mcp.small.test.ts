@@ -211,6 +211,8 @@ const FAILED_RUN: ListedRun = {
   designRedo: null,
   designRedone: false,
   designRedoable: false,
+  mockupRevisions: [],
+  mockupRedoable: false,
   screenRecording: null,
   reviewPost: null,
   handoff: null,

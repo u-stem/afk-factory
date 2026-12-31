@@ -448,7 +448,7 @@ describe("createSqliteMetricsSource", () => {
 
   // 要件か設計を書いて人の承認を待つ一時停止は、決めたとおりの流れである。止まった実行に数えると、
   // 承認の門を使うほど、止まった割合が上がる。
-  test.each(["requirements_written", "design_written"])(
+  test.each(["requirements_written", "design_written", "mockup_returned"])(
     "leaves out the pause that waits for the approval (%s)",
     (reason) => {
       addItem("item-a");

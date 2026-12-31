@@ -15,6 +15,7 @@ const DESIGN: DesignView = {
   openQuestions: ["Should the search ignore case?"],
   mockup: null,
   mockupVersion: 0,
+  mockupRedoable: false,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,

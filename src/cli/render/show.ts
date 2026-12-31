@@ -6,6 +6,7 @@ import {
   costBreakdownRows,
 } from "@/cli/lib/run-cost-text";
 import type { Safe } from "@/cli/lib/safe";
+import { liveElapsed } from "@/cli/lib/step";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
@@ -77,6 +78,14 @@ import {
   OMISSION_DECIDER_TEXTS,
   omissionCountText,
 } from "@/shared/issue-leftover-text";
+import {
+  MOCKUP_REVISION_LABEL,
+  mockupRevisionLimitPlaceText,
+  mockupRevisionPlacesText,
+  mockupRevisionReasonText,
+  mockupRevisionResultText,
+  type MockupRevisionView,
+} from "@/shared/mockup-revision-text";
 import { nextStepText } from "@/shared/next-step-text";
 import { OPEN_POINTS_ADVICE, openPointsText } from "@/shared/open-points-text";
 import {
@@ -916,6 +925,7 @@ function requirementsBody(
 
 function designBody(
   design: NonNullable<Run["design"]>,
+  revisions: readonly MockupRevisionView[] | undefined,
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -927,6 +937,7 @@ function designBody(
     // 欄を持たない古いサーバーの応答では undefined である。
     ...designDetailsLines(design.details ?? null, env),
     ...mockupLines(design, env, true),
+    ...mockupRevisionLines(revisions, env, true),
     ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files, env),
     ...listLines(
       style.bold(DESIGN_SECTION_LABELS.openQuestions),
@@ -956,6 +967,44 @@ function mockupLines(
         ...dimSentence(mockupLine(mockup, showText), env),
         ...placeLines(mockupLimitPlaceText(mockup), env),
       ];
+}
+
+// 人が頼んだ、画面のモックアップの直し。古い順に、結果、費用、時間、注文、場所、理由を並べる。
+// 注文は人が書いた文なので、端末の外でも出す。場所の文と、直さなかった理由は、エージェントが書いた文なので、出さない。
+// 欄を持たない古いサーバーの応答では undefined なので、何も出さない。
+function mockupRevisionLines(
+  revisions: readonly MockupRevisionView[] | undefined,
+  env: RenderEnv,
+  showText: boolean,
+): string[] {
+  const { style } = env;
+  if (revisions === undefined || revisions.length === 0) return [];
+  return [
+    "",
+    `  ${style.bold(MOCKUP_REVISION_LABEL)}`,
+    ...revisions.flatMap((revision) => {
+      const places = mockupRevisionPlacesText(revision, showText);
+      const reason = mockupRevisionReasonText(revision, showText);
+      const spent =
+        revision.finishedAt === null
+          ? ""
+          : ` · ${formatUsd(revision.costUsd)} · ${liveElapsed(revision.activeMs)}`;
+      return [
+        ...dimSentence(
+          `${revision.number}件目 · ${mockupRevisionResultText(revision)}${spent}`,
+          env,
+        ),
+        ...bordered(revision.note, "", env),
+        ...(places === undefined
+          ? []
+          : dimSentence(`場所: ${toOneLine(places)}`, env)),
+        ...(reason === undefined
+          ? []
+          : dimSentence(`理由: ${toOneLine(reason)}`, env)),
+        ...placeLines(mockupRevisionLimitPlaceText(revision), env),
+      ];
+    }),
+  ];
 }
 
 // 反証の記録。欄を持たない古いサーバーの応答では undefined なので、記録がないものとして扱う。
@@ -1128,7 +1177,10 @@ function gateDocumentLines(
       design: () =>
         design === null
           ? null
-          : { content: design, bodyLines: () => designBody(design, env) },
+          : {
+              content: design,
+              bodyLines: () => designBody(design, run.mockupRevisions, env),
+            },
     });
     const redo = byDocument(document, {
       requirements: () => run.requirementsRedo,
@@ -1162,6 +1214,7 @@ function gateDocumentLines(
             ? []
             : [
                 ...mockupLines(design, env, false),
+                ...mockupRevisionLines(run.mockupRevisions, env, false),
                 ...splitLines(design.split, env, false),
                 ...refutationLines(refutationOf(design), env, false),
               ]),

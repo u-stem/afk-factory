@@ -29,6 +29,7 @@ import {
   createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
+  createFakeMockupRevisions,
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeReviewReaders,
@@ -381,6 +382,7 @@ function setUp(options: Options = {}) {
     ...NO_IMAGES,
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
+    mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,

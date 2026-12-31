@@ -22,7 +22,10 @@ import type {
   PlannedDocument,
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
-import { drawMockup } from "@/server/application/run-work-item-mockup";
+import {
+  drawMockup,
+  reviseMockup,
+} from "@/server/application/run-work-item-mockup";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import { refuteDesign } from "@/server/application/run-work-item-refutation";
 import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
@@ -449,7 +452,7 @@ function requirementsToDesignFrom(
  * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
  * 主のセッションの ID と最後の文は、変えない。実装は、別のセッションで始める。
  *
- * 画面を変える設計には、続けて、画面のモックアップを書かせる(`drawMockup`)。
+ * 画面を変える設計には、続けて、画面のモックアップを書かせる(`drawMockup`)。人が頼んだ直しが終わっていなければ、モックアップだけを直させる(`reviseMockup`)。
  *
  * この実行の文書がすでにあれば、書き直さない。文書を記録した後に止まった実行が、文書をやり直さないため。
  * 文書の段階で止まった実行は、記録がなければ、新しいセッションで、文書を初めから書かせ直す(`fresh`)。
@@ -475,6 +478,7 @@ export function writeDocumentBeforeImplementing(
     design: async () => {
       await writeRefutedDesign(context);
       await drawMockup(context);
+      await reviseMockup(context);
     },
   });
 }
@@ -638,9 +642,12 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
       (design?.details?.sections.some(({ kind }) => kind === "migration") ??
         false),
     leftObjections: refutation?.state === "finished" && leavesMust(refutation),
-    redone: [deps.requirementsRedos, deps.designRedos].some(
-      (redos) => redos.listInFlow(owner).length > 0,
-    ),
+    // 人が画面のモックアップの直しを頼んだ設計も、直した後を人に見せる。
+    redone:
+      deps.mockupRevisions.listByRun(run.id).length > 0 ||
+      [deps.requirementsRedos, deps.designRedos].some(
+        (redos) => redos.listInFlow(owner).length > 0,
+      ),
   };
 }
 

@@ -1194,6 +1194,11 @@ describe("rowNoteOf for paused items", () => {
       "設計の書き直しを待っています",
     ],
     [
+      "a revision of a mockup that waits to start, though it has the mark of a resume",
+      { pauseReason: "mockup_redo", resumeRequested: true },
+      "モックアップの直しを待っています",
+    ],
+    [
       "a redo of requirements that waits to start, though it has the mark of a resume",
       { pauseReason: "requirements_redo", resumeRequested: true },
       "要件の書き直しを待っています",
@@ -2327,6 +2332,7 @@ describe("an item whose continuation the factory holds", () => {
   test.each([
     ["requirements_redo", "要件の書き直しを待っています"],
     ["design_redo", "設計の書き直しを待っています"],
+    ["mockup_redo", "モックアップの直しを待っています"],
   ] as const)(
     "does not change the band of a redo (%s)",
     (pauseReason, text) => {

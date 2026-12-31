@@ -130,6 +130,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   openQuestions: ["MARK-design-question"],
   mockup: { outcome: "not_needed", reason: "MARK-design-mockup" },
   mockupVersion: 0,
+  mockupRedoable: false,
   details: {
     impact: "MARK-design-impact",
     sections: [{ kind: "data", text: "MARK-design-section" }],
@@ -155,6 +156,20 @@ const FULL_RUN: Run = run({
   prePrReviews: [PRE],
   requirements: REQUIREMENTS,
   design: DESIGN,
+  mockupRevisions: [
+    {
+      number: 1,
+      note: "Move the box.",
+      places: [
+        { number: 4, label: "MARK-mockup-place", heading: "MARK-mockup-head" },
+      ],
+      result: { outcome: "declined", reason: "MARK-mockup-declined" },
+      costUsd: 0.2,
+      activeMs: 1000,
+      requestedAt: REQUESTED_AT,
+      finishedAt: REQUESTED_AT,
+    },
+  ],
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
     requestedAt: REQUESTED_AT,
@@ -225,6 +240,7 @@ describe("withoutReviewText", () => {
       openQuestions: [],
       mockup: { outcome: "not_needed", reason: "" },
       mockupVersion: 0,
+      mockupRedoable: false,
       details: null,
     });
   });
@@ -237,6 +253,55 @@ describe("withoutReviewText", () => {
     });
 
     expect(runOf(result).design?.mockup).toEqual(mockup);
+  });
+
+  test("keeps the notes of the person about a mockup, and drops the words of the agent", () => {
+    const revision = {
+      number: 1,
+      note: "Move the box.",
+      places: [{ number: 4, label: "MARK-place", heading: "MARK-heading" }],
+      result: { outcome: "declined", reason: "MARK-declined" },
+      costUsd: 0.2,
+      activeMs: 1000,
+      requestedAt: REQUESTED_AT,
+      finishedAt: REQUESTED_AT,
+    } as const;
+    const unread = {
+      ...revision,
+      number: 2,
+      places: null,
+      result: { outcome: "failed", reason: "no_mockup" },
+    } as const;
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [
+        run({
+          mockupRevisions: [
+            { ...revision, places: [...revision.places] },
+            unread,
+          ],
+        }),
+      ],
+    });
+
+    expect(runOf(result).mockupRevisions).toEqual([
+      {
+        ...revision,
+        places: [{ number: 4, label: "", heading: null }],
+        result: { outcome: "declined", reason: "" },
+      },
+      unread,
+    ]);
+  });
+
+  test("takes a run of an old server, which does not know the revisions, as one without them", () => {
+    const old = run({ design: DESIGN });
+    Reflect.deleteProperty(old, "mockupRevisions");
+
+    expect(
+      runOf(withoutReviewText({ item: FULL_DETAIL, runs: [old] }))
+        .mockupRevisions,
+    ).toEqual([]);
   });
 
   test("empties the text of the refutation of the design and keeps its words and counts", () => {

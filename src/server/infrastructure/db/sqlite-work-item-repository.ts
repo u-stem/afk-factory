@@ -27,7 +27,7 @@ import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { isIssueClosureReason } from "@/server/domain/issue-closure";
 import { needsPatternJudgement } from "@/server/domain/pattern-routing";
-import { ownsWorkTree } from "@/server/domain/run";
+import { ownsWorkTree, type PauseReason } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
 import {
   FINISHED_WORK_ITEM_STATUSES,
@@ -112,6 +112,10 @@ import {
 } from "@/server/infrastructure/db/schema";
 import { recordAuditSightings } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import {
+  hasOpenRevision,
+  insertMockupRevision,
+} from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import {
   gateRedoRunRow,
@@ -272,6 +276,30 @@ function recordAuditReport(
       defects: change.auditDefects,
     });
   }
+}
+
+// 一時停止のタスクの、門の理由で止まって、「再開」を求めていない実行を読む。当てはまらなければ undefined。
+function runWaitingAt(
+  tx: Transaction,
+  workItemId: string,
+  runId: string,
+  pauseReason: PauseReason,
+) {
+  return tx
+    .select({ pausedAt: runs.pausedAt, pausedMs: runs.pausedMs })
+    .from(runs)
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(
+      and(
+        eq(workItems.id, workItemId),
+        eq(workItems.status, "paused"),
+        eq(runs.id, runId),
+        eq(runs.result, "paused"),
+        eq(runs.pauseReason, pauseReason),
+        isNull(runs.resumeRequestedAt),
+      ),
+    )
+    .get();
 }
 
 // 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
@@ -1498,25 +1526,12 @@ export function createSqliteWorkItemRepository(
       // 新しい実行を足してから、やり直しの行が実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
         (tx) => {
-          const item = tx
-            .select({ status: workItems.status })
-            .from(workItems)
-            .where(eq(workItems.id, run.workItemId))
-            .get();
-          if (item?.status !== "paused") return false;
-          const gate = tx
-            .select({ id: runs.id })
-            .from(runs)
-            .where(
-              and(
-                eq(runs.id, previousRunId),
-                eq(runs.workItemId, run.workItemId),
-                eq(runs.result, "paused"),
-                eq(runs.pauseReason, pauseReason),
-                isNull(runs.resumeRequestedAt),
-              ),
-            )
-            .get();
+          const gate = runWaitingAt(
+            tx,
+            run.workItemId,
+            previousRunId,
+            pauseReason,
+          );
           if (gate === undefined) return false;
           // その文書の門で、人がもう承認した文書は、やり直させない。承認は、文書の行に、1回だけ書く。
           // 後の文書の門では、前の実行がその文書を持たないことがあり、承認してあるのが当たり前なので、見ない。
@@ -1573,6 +1588,57 @@ export function createSqliteWorkItemRepository(
             design: () => tx.insert(designRedos).values(redo).run(),
           });
           recordStatusChange(tx, run.workItemId, "paused", "paused", change);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    redoMockup({ workItemId, runId, note, places, change }) {
+      // IMMEDIATE で始める理由は `redoGate` と同じ。
+      return db.transaction(
+        (tx) => {
+          const gate = runWaitingAt(
+            tx,
+            workItemId,
+            runId,
+            GATE_DOCUMENTS.design.reviewReason,
+          );
+          const design = tx
+            .select({ approvedAt: runDesigns.approvedAt })
+            .from(runDesigns)
+            .where(eq(runDesigns.runId, runId))
+            .get();
+          if (
+            gate === undefined ||
+            design === undefined ||
+            design.approvedAt !== null ||
+            hasOpenRevision(tx, runId)
+          ) {
+            return false;
+          }
+          insertMockupRevision(tx, {
+            runId,
+            note,
+            places,
+            requestedAt: change.at,
+          });
+          recordStatusChange(tx, workItemId, "paused", "paused", {
+            ...change,
+            runId,
+            run: {
+              pauseReason: "mockup_redo",
+              // 止めた時刻を、頼んだ時刻に替える。中止を戻すときに、直しが始まる前だったかを、2つの時刻が同じことで見分けるため。
+              pausedAt: change.at,
+              // 替える前に止まっていた時間は、ここで足す。再開が足すのは、替えた後の分だけである。
+              pausedMs:
+                gate.pausedMs +
+                (gate.pausedAt === null
+                  ? 0
+                  : change.at.getTime() - gate.pausedAt.getTime()),
+              resumeRequestedAt: change.at,
+            },
+          });
           return true;
         },
         { behavior: "immediate" },

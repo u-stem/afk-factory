@@ -5,21 +5,24 @@ import {
 import type { Clock } from "@/server/application/ports/clock";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
-import {
-  GATE_DOCUMENTS,
-  type GateDocument,
-} from "@/server/domain/gate-document";
+import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
+import { openRevisionOf } from "@/server/domain/mockup-revision";
 import {
   finishedPreparing,
   latestImplementationRun,
+  type PauseReason,
   workTreeOwnerId,
 } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
@@ -39,8 +42,8 @@ type Plan = {
   readonly to: "failed" | "awaiting_input" | "paused";
   /** 作業のフォルダがあるかの確かめが要るか。 */
   readonly needsWorktree: boolean;
-  /** 始まるのを待つ状態に戻すときの、やり直しの文書。 */
-  readonly waitingFor: GateDocument | undefined;
+  /** 始まるのを待つ状態に戻すときの、一時停止の理由。 */
+  readonly waitingFor: PauseReason | undefined;
   /** 履歴の最後の行の、移る前の状態。戻し先を決める。 */
   readonly lastFrom: WorkItemStatus | undefined;
 };
@@ -66,6 +69,7 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  * 画面の「元に戻す」が呼ぶ。
  * 進行中か一時停止から中止したタスク(今の実行が中止)は、利用者の一時停止に戻す。利用者が「再開」を押せば、続きから進む。
  * 要件か設計のやり直しで足した実行が、始まる前に中止されたときだけは、始まるのを待つ状態(`requirements_redo`、`design_redo`)に戻す。「再開」を押さなくても、枠が空いたら始まる。
+ * 画面のモックアップの直しを頼んだ実行が、直しを始める前に中止されたときも、始まるのを待つ状態(`mockup_redo`)に戻す。
  * CI のファイルの変更で止めた実行の中止も、利用者の一時停止に戻す。「再開」は出る。再開した後に push するかは、push の前の確かめが、設定で改めて決める。
  * 止めたことと承認したことの記録(`held_sha` など)は残す。
  * そのときは、実行を一時停止に戻し、片付けの予定を、同じトランザクションで消す。
@@ -91,11 +95,41 @@ export function createUncancelWorkItem(deps: {
   readonly runRequirements: Pick<RunRequirementsRepository, "findByRun">;
   readonly designRedos: Pick<GateRedoRepository, "findByRun">;
   readonly requirementsRedos: Pick<GateRedoRepository, "findByRun">;
+  readonly mockupRevisions: Pick<MockupRevisionRepository, "listByRun">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
 }): UncancelWorkItem {
+  // 頼まれた見本の直しが、始まる前に中止されたか。
+  // 直しを頼むと、止めた時刻も頼んだ時刻になる(`redoMockup`)。始まってから止めた実行は、時刻が違うので、利用者の一時停止に戻す。
+  function waitsForMockup(run: Pick<Run, "id" | "pausedAt">): boolean {
+    const open = openRevisionOf(deps.mockupRevisions.listByRun(run.id));
+    return (
+      open !== undefined &&
+      open.requestedAt.getTime() === run.pausedAt?.getTime()
+    );
+  }
+
+  // 始まるのを待つ状態に戻すときの、一時停止の理由。利用者の一時停止に戻すときは undefined。
+  // 要件か設計のやり直しで足した実行が、始まる前に中止されたときは、始まるのを待つ状態に戻す。
+  // 人は、やり直しを頼んだ後で、再開を押していない。利用者の一時停止に戻すと、押さずには、文書を書き直さないため。
+  // 始まる前とは、その文書がなく、中止の前の状態が一時停止であること。動き出して中止した実行は、利用者の一時停止に戻す。
+  function waitingReasonOf(
+    run: Pick<Run, "id" | "pausedAt">,
+    lastFrom: Plan["lastFrom"],
+  ): PauseReason | undefined {
+    const redone = redoneDocumentOf(deps, run.id);
+    if (
+      redone !== undefined &&
+      findDocument(deps, redone, run.id) === undefined &&
+      lastFrom === "paused"
+    ) {
+      return GATE_DOCUMENTS[redone].redoReason;
+    }
+    return waitsForMockup(run) ? "mockup_redo" : undefined;
+  }
+
   // タスク、最新の実行、履歴の最後の行を読み、戻し先を決める。読むだけで、書かない。
   function decide(
     id: string,
@@ -136,16 +170,6 @@ export function createUncancelWorkItem(deps: {
         },
       };
     }
-    // 要件か設計のやり直しで足した実行が、始まる前に中止されたときは、始まるのを待つ状態に戻す。
-    // 人は、やり直しを頼んだ後で、再開を押していない。利用者の一時停止に戻すと、押さずには、文書を書き直さないため。
-    // 始まる前とは、その文書がなく、中止の前の状態が一時停止であること。動き出して中止した実行は、利用者の一時停止に戻す。
-    const redone = redoneDocumentOf(deps, run.id);
-    const waitingFor =
-      redone !== undefined &&
-      findDocument(deps, redone, run.id) === undefined &&
-      lastChange?.from === "paused"
-        ? redone
-        : undefined;
     return {
       ok: true,
       plan: {
@@ -153,7 +177,7 @@ export function createUncancelWorkItem(deps: {
         to: "paused",
         // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
         needsWorktree: finishedPreparing(run),
-        waitingFor,
+        waitingFor: waitingReasonOf(run, lastChange?.from),
       },
     };
   }
@@ -205,10 +229,7 @@ export function createUncancelWorkItem(deps: {
       run: {
         result: "paused",
         finishedAt: null,
-        pauseReason:
-          waitingFor === undefined
-            ? "user"
-            : GATE_DOCUMENTS[waitingFor].redoReason,
+        pauseReason: waitingFor ?? "user",
         ...(waitingFor === undefined ? {} : { resumeRequestedAt: change.at }),
       },
       cleanup: { kind: "forget", runId: plan.owner },

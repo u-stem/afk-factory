@@ -186,6 +186,7 @@ describe("workListOf", () => {
     ["a resume that was asked for", pausedRun("factory_stopped", true)],
     ["the limit of the usage", pausedRun("usage_limit")],
     ["a design that is made again", pausedRun("design_redo")],
+    ["a mockup that is revised", pausedRun("mockup_redo")],
   ] as const)(
     "asks nobody about %s for a server that does not tell the turn",
     (_, overrides) => {

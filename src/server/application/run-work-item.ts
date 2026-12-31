@@ -61,6 +61,7 @@ import {
   readOptionalConfig,
 } from "@/server/application/run-work-item-investigation";
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
+import { failMockupRevision } from "@/server/application/run-work-item-mockup";
 import { settleInterruptedMutation } from "@/server/application/run-work-item-mutation";
 import { collectAuditedNameUses } from "@/server/application/run-work-item-name-uses";
 import {
@@ -1306,6 +1307,7 @@ type ParkedKeep = {
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更か門の一時停止か、入力待ちか、失敗として書く。
 // 一時停止にできなければ(`PAUSES`)、失敗にする。
+// 画面のモックアップの直しが、流す前か途中で失敗したときは、直しだけを失敗にして門へ戻す。人が読める設計と、直す前のモックアップが残っているためである。
 // `kept` は、入力待ちの止まりに残すもの。`lastMessage` は、エージェントが最後に書いた文。`budgetUsd` は、実行が数えた金額の上限(実行を始めたときに読んだ設定の値)。
 async function settle(
   deps: RunWorkItemDeps,
@@ -1346,6 +1348,12 @@ async function settle(
             { limitOwner: error.owner },
           )
         : new RunFailure("agent_error", String(error));
+  if (
+    (await failMockupRevision(deps, run, failure)) &&
+    pauseForGate(deps, run, new GateReached("design"))
+  ) {
+    return;
+  }
   if (await park(deps, run, workspace, kept, failure)) return;
   await fail(deps, run, workspace, failure);
 }
@@ -1575,10 +1583,11 @@ function pauseForCiFiles(
 // 「再開」を押した時刻は書かない。実行を進行中に戻すときに消えている(`resumeRun`)。
 // ここへ来るのは、承認のない文書(要件か設計)だけである。承認のない文書の「再開」は受け付けない(`createResumeWorkItem`)ので、
 // 止まりの理由が `requirements_review` か `design_review` の一時停止から、承認なしで再開した実行は来ない。
-// 来るのは、次の2つである。
+// 来るのは、次の3つである。
 // 1つは、文書を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。
 // もう1つは、文書を続けて書くパターンで、要件の後に設計を書き終えて、2つ目の門に着いた実行である。
 // どちらも、この一時停止が、実行がその門に初めて着いたときである。
+// 最後の1つは、設計の門から、画面のモックアップの直しで再開した実行である。門に初めて着いたのではないので、履歴の理由を分ける。
 // タスクと実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForGate(
   deps: RunWorkItemDeps,
@@ -1586,10 +1595,13 @@ function pauseForGate(
   gate: GateReached,
 ): boolean {
   const now = deps.clock.now();
+  const revised =
+    gate.document === "design" &&
+    deps.mockupRevisions.listByRun(run.id).length > 0;
   return deps.workItems.setStatus(run.workItemId, "running", "paused", {
     at: now,
     actor: "factory",
-    reason: GATE_DOCUMENTS[gate.document].written,
+    reason: revised ? "mockup_returned" : GATE_DOCUMENTS[gate.document].written,
     runId: run.id,
     run: {
       result: "paused",

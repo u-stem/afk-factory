@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
+import type { MockupRevision } from "@/server/domain/mockup-revision";
 import type { RunPhase, RunResult } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -97,6 +98,8 @@ type Options = {
   redo?: boolean;
   /** 最新の実行が、要件のやり直しで足された実行か。省くと、ふつうの実行。 */
   redoRequirements?: boolean;
+  /** 最新の実行の、画面のモックアップの直し。 */
+  revisions?: readonly MockupRevision[];
   /** 最新の実行が、設計を書き終えているか。省くと、書いていない。 */
   designed?: boolean;
   /** 最新の実行が、要件を書き終えているか。省くと、書いていない。 */
@@ -220,6 +223,7 @@ function setUp(initial: Options = {}) {
             }
           : undefined,
     },
+    mockupRevisions: { listByRun: () => options.revisions ?? [] },
     git: {
       hasWorktree: async (path) => {
         const found =
@@ -370,6 +374,64 @@ describe("createUncancelWorkItem", () => {
 
     test("is paused by the user when it was canceled while it ran", async () => {
       const { uncancel, changes } = setUp({ redo: true, lastFrom: "running" });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run).toEqual({
+        result: "paused",
+        finishedAt: null,
+        pauseReason: "user",
+      });
+    });
+  });
+
+  describe("a run whose mockup a person asked to revise", () => {
+    const revision = (over: Partial<MockupRevision> = {}): MockupRevision => ({
+      runId: "run-1",
+      number: 1,
+      note: "Move the box.",
+      places: [],
+      requestedAt: NOW,
+      result: null,
+      costUsd: 0,
+      activeMs: 0,
+      finishedAt: null,
+      ...over,
+    });
+
+    test("waits to be revised again, without a press of resume, when it was canceled before the revision started", async () => {
+      const { uncancel, changes } = setUp({
+        revisions: [revision()],
+        lastFrom: "paused",
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run).toEqual({
+        result: "paused",
+        finishedAt: null,
+        pauseReason: "mockup_redo",
+        resumeRequestedAt: NOW,
+      });
+    });
+
+    test.each<[string, MockupRevision]>([
+      [
+        "it was stopped after the revision started",
+        revision({ requestedAt: new Date(NOW.getTime() - 1) }),
+      ],
+      [
+        "the revision was finished",
+        revision({
+          result: { outcome: "failed", reason: "no_mockup" },
+          finishedAt: NOW,
+        }),
+      ],
+    ])("is paused by the user when %s", async (_name, one) => {
+      const { uncancel, changes } = setUp({
+        revisions: [one],
+        lastFrom: "paused",
+      });
 
       await uncancel("item-1");
 

@@ -51,6 +51,7 @@ import {
   createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
+  createFakeMockupRevisions,
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeReviewReaders,
@@ -849,6 +850,7 @@ function setUp(options: Options = {}) {
     ...(options.images ?? NO_IMAGES),
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos,
+    mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: (id) =>
         [options.stop, options.earlierStop].find(

@@ -141,6 +141,8 @@ const LISTED_RUN: ListedRun = {
   designRedo: null,
   designRedone: false,
   designRedoable: false,
+  mockupRevisions: [],
+  mockupRedoable: false,
   screenRecording: null,
   reviewPost: null,
   handoff: null,
@@ -836,6 +838,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     approvePush: async () => ({ ok: true }),
     approveGateDocument: async () => ({ ok: true }),
     redoGateDocument: async () => ({ ok: true }),
+    redoMockup: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
     requestConflictResolution: () => ({ ok: true }),
@@ -7224,11 +7227,42 @@ describe("GET /api/work-items/:id/runs", () => {
             requirementsRedoDigestAtDesign: null,
             designRedo: null,
             designRedone: false,
+            mockupRevisions: [],
             originRunId: null,
             changeRequest: null,
           },
         ],
       },
+    });
+  });
+
+  test("returns null for the places of a mockup revision that cannot be read back", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          mockupRevisions: [
+            {
+              runId: LISTED_RUN.id,
+              number: 1,
+              note: "Move the box.",
+              places: null,
+              requestedAt: LISTED_RUN.startedAt,
+              result: null,
+              costUsd: 0,
+              activeMs: 0,
+              finishedAt: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { items: [{ mockupRevisions: [{ number: 1, places: null }] }] },
     });
   });
 
@@ -10459,6 +10493,127 @@ describe.each(["requirements", "design"] as const)(
     });
   },
 );
+
+describe("POST /api/work-items/:id/runs/:runId/mockup-redo", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/mockup-redo`;
+  const PLACE = {
+    number: 4,
+    label: "Search",
+    heading: null,
+    tag: "button",
+    nth: 1,
+    html: "<button>Search</button>",
+  };
+  const INPUT = {
+    digest: "d".repeat(64),
+    note: "Move the box.",
+    places: [PLACE],
+  };
+  const BODY = JSON.stringify(INPUT);
+
+  test.each([[INPUT.places], [[]]])(
+    "passes the digest, the note, and the places to the use case",
+    async (places) => {
+      const calls: Parameters<ApiUseCases["redoMockup"]>[] = [];
+      const useCases = fakeUseCases({
+        redoMockup: async (...call) => {
+          calls.push(call);
+          return { ok: true };
+        },
+      });
+      const input = { ...INPUT, places };
+
+      const answer = await send(useCases, PATH, post(JSON.stringify(input)));
+
+      expect([answer.status, calls]).toEqual([200, [[ID, RUN_ID, input]]]);
+    },
+  );
+
+  test("returns 404 for an item that is gone", async () => {
+    const useCases = fakeUseCases({
+      redoMockup: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect((await send(useCases, PATH, post(BODY))).status).toBe(404);
+  });
+
+  test.each(["conflict", "worktree_missing", "mockup_unaffordable"] as const)(
+    "returns 409 with the reason %s",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        redoMockup: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test("returns 400 with the errors of the note", async () => {
+    const useCases = fakeUseCases({
+      redoMockup: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "required" }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "note", code: "required" }] },
+    });
+  });
+
+  test("takes places at their limits, counted by characters", async () => {
+    const places = [1, 2, 3, 4, 5].map((number) => ({
+      ...PLACE,
+      number,
+      label: "😀".repeat(120),
+      heading: "a".repeat(120),
+      html: "a".repeat(300),
+    }));
+
+    expect(
+      await statusOf(
+        fakeUseCases(),
+        PATH,
+        post(JSON.stringify({ ...INPUT, places })),
+      ),
+    ).toBe(200);
+  });
+
+  test.each<[string, object]>([
+    ["no places", { digest: INPUT.digest, note: "x" }],
+    ["another digest", { ...INPUT, digest: "main" }],
+    ["an extra field", { ...INPUT, force: true }],
+    [
+      "too many places",
+      {
+        ...INPUT,
+        places: [1, 2, 3, 4, 5, 6].map((number) => ({ ...PLACE, number })),
+      },
+    ],
+    ["two places of one number", { ...INPUT, places: [PLACE, PLACE] }],
+    ...Object.entries({
+      number: 0,
+      nth: 1.5,
+      label: "a".repeat(121),
+      heading: "a".repeat(121),
+      html: "a".repeat(301),
+      tag: "p onclick",
+      extra: 1,
+    }).map(([field, value]): [string, object] => [
+      `a place with a wrong ${field}`,
+      { ...INPUT, places: [{ ...PLACE, [field]: value }] },
+    ]),
+  ])("returns 400 for a body with %s", async (_case, body) => {
+    expect(
+      await statusOf(fakeUseCases(), PATH, post(JSON.stringify(body))),
+    ).toBe(400);
+  });
+});
 
 describe("the digest of the requirements in an approval", () => {
   const BODY = JSON.stringify({

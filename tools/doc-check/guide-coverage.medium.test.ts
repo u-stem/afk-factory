@@ -70,6 +70,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
     "「人の依頼を挟まない修正の回数」",
   ),
   gateRedoLimit: written("auto-run", "| 要件と設計のやり直しの回数 "),
+  mockupRedoLimit: written("auto-run", "| モックアップの直しの回数 "),
   mcpOpenItemLimit: written("mcp", "「MCP から追加できる数」"),
   issueOpenItemLimit: written("issues", "「Issue から追加できる数」"),
   pullRequestOpenItemLimit: written(

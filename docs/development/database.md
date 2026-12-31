@@ -1404,21 +1404,21 @@
 
 ### run_mockup_revisions
 
-| 列             | 型      | 意味                                                           |
-| -------------- | ------- | -------------------------------------------------------------- |
-| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                       |
-| `number`       | integer | 直しの番号。実行ごとに1から数える                              |
-| `note`         | text    | NOT NULL。人が添えた注文                                       |
-| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の番号の並び |
-| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか              |
-| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL          |
-| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                      |
-| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ         |
-| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ       |
-| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0  |
-| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0  |
-| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                             |
-| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL                |
+| 列             | 型      | 意味                                                          |
+| -------------- | ------- | ------------------------------------------------------------- |
+| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                      |
+| `number`       | integer | 直しの番号。実行ごとに1から数える                             |
+| `note`         | text    | NOT NULL。人が添えた注文                                      |
+| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の並び      |
+| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか             |
+| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL         |
+| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                     |
+| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ        |
+| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ      |
+| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0 |
+| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0 |
+| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                            |
+| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL               |
 
 - 画面のモックアップの直しの記録を持つ
   - 1回の直しが、1行である
@@ -1443,8 +1443,11 @@
   - 最初の見本と同じく、作れなかった記録（`unreadable_record`）として読む
 - `declined` の `reason` は、エージェントが書いた文である
   - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
-- 直しを頼む操作は、まだない
-  - 行を足して読む保存先だけがある
+- `places` の要素は、番号、要素の文、直前の見出し、要素の名前と順、HTML の断片を持つ
+  - 見本が替わると、番号だけでは、どこを指したかが分からなくなるため
+  - 番号のほかの文は、エージェントが書いた見本から来る
+- 行を足すのは、タスクの保存先の `redoMockup` だけである
+  - 実行の一時停止と、状態の履歴と、同じトランザクションで書く
 
 ### run_design_refutations
 
@@ -2627,13 +2630,14 @@
 | `actor`        | text    | 移したのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL          |
 
 - タスクの状態を移すたびに、状態と同じトランザクションで1行足す
-  - 足す保存先の操作は、次の6つである
+  - 足す保存先の操作は、次の7つである
     - `setStatus`
     - `finish`
     - `startRevision`
     - `parkForInput`
     - `startContinuation`
     - `redoGate`
+    - `redoMockup`
   - 状態が移らなかったときは、足さない
   - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
     - 状態は移らないが、承認したことを履歴に残すため
@@ -2642,9 +2646,12 @@
   - 例外: 人が「要件をやり直す」を押したときも、一時停止から一時停止への行を、理由 `requirements_redone` で足す
   - 例外: 人が「設計をやり直す」を押したときも、一時停止から一時停止への行を、理由 `design_redone` で足す
     - 行の `run_id` は、やり直しで足した、新しい実行である
+  - 例外: 人が画面のモックアップの直しを頼んだときも、一時停止から一時停止への行を足す
+    - 理由は `mockup_redone` である
+    - 行の `run_id` は、止めた同じ実行である
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
   - サーバーが止まって失敗にした実行を一時停止に変えた、失敗から一時停止への移り変わりである
-  - 動いているコードで行を足すのは、上の6つの操作だけである
+  - 動いているコードで行を足すのは、上の7つの操作だけである
 - タスクと実行を一緒に移すときは、実行の変更も同じトランザクションで書く
   - 一時停止、再開、中止、失敗、確認待ちへの移り変わりで、片方だけが移った状態を残さないため
 - 修正の実行が動いている間に PR が終わったときは、2つの実行を同じトランザクションで書く
