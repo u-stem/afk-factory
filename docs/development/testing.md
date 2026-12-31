@@ -333,7 +333,7 @@ NODE_ENV=production PORT=23999 \
 
 - 読む文書の一覧は、`tools/doc-check/documents.ts` の `DOCUMENTS` にある
   - 作業用の `docs/superpowers/` は読まない
-  - 文書を読むほかの検査も、同じ一覧を使う
+  - 「文書の行」「文書の書き方」「数と助数詞のスペース」の検査も、同じ一覧を使う
 - 次の6つを確かめる
   - バッククォートで囲んだ、次のパスが、リポジトリにある
     - `src/`、`tools/`、`docs/`、`bin/`、`.github/` で始まるパス
