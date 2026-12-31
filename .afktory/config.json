@@ -3,13 +3,13 @@
   "checks": [
     { "name": "audit", "run": "bun audit" },
     { "name": "format", "run": "bun fmt --check", "kind": "format" },
-    { "name": "lint", "run": "bunx oxlint --deny-warnings" },
+    { "name": "lint", "run": "bun run check:lint" },
     { "name": "complexity", "run": "bun tools/complexity/main.ts" },
     {
       "name": "hidden-characters",
       "run": "bun tools/hidden-characters/main.ts"
     },
-    { "name": "typecheck", "run": "bunx tsc --noEmit" },
+    { "name": "typecheck", "run": "bun run typecheck" },
     {
       "name": "depcruise",
       "run": "bunx --bun depcruise --config .dependency-cruiser.cjs src"

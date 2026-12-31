@@ -7,6 +7,7 @@ import { enterHeavyRun } from "@tools/run-queue/heavy-run";
 import { DIR_ENV, SKIP_ENV } from "@tools/run-queue/policy";
 
 const MAIN = join(import.meta.dir, "main.ts");
+const QUEUED = join(import.meta.dir, "../run-queue/main.ts");
 
 let folder: string;
 
@@ -74,6 +75,25 @@ describe("bun run check", () => {
       other.release();
       await child.exited;
     }
+  });
+
+  // 型検査と lint は、自分でも同じ列に並ぶ。印が渡らないと、この実行が持つ鍵を待ち、互いに終わらない。
+  test("lets a check that queues by itself run at once", async () => {
+    writeConfig([
+      { name: "queued", run: `"${process.execPath}" "${QUEUED}" true` },
+      ...EXCLUDED,
+    ]);
+    const child = Bun.spawn([process.execPath, MAIN], {
+      cwd: folder,
+      env: { PATH: process.env.PATH, [DIR_ENV]: join(folder, "queue") },
+      stdout: "ignore",
+      stderr: "ignore",
+      // 待ち続けたときに、残らないようにする。
+      timeout: 4000,
+      killSignal: "SIGKILL",
+    });
+
+    expect(await child.exited).toBe(0);
   });
 
   test.each([
