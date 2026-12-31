@@ -185,6 +185,7 @@ export function createOpenSandbox(deps: {
     const left = sandboxes.some(
       (one) =>
         one.name === name &&
+        one.writable.length === allowed.length &&
         one.writable.every((path) => allowed.includes(path)),
     );
     if (!left && mode === "resume") {

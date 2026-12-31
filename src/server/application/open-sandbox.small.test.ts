@@ -19,7 +19,7 @@ type World = {
   mode?: SandboxRequest["mode"];
   /** 今ある VM の名前。null なら、一覧を読めない。 */
   existing?: readonly string[] | null;
-  /** 残っている VM が、書けるように見せているフォルダ。省くと、作業のフォルダだけである。 */
+  /** 残っている VM が、書けるように見せているフォルダ。省くと、今の版が見せるものである。 */
   writable?: readonly string[];
   /** 失敗する操作の名前。 */
   fails?: string;
@@ -53,7 +53,11 @@ async function open(world: World = {}) {
               cpus: 2,
               memoryMib: 2048,
               createdAt: NOW,
-              writable: world.writable ?? [`/runs/${owner}/worktree`],
+              writable:
+                world.writable ??
+                ["worktree", "clone.git", "out"].map(
+                  (folder) => `/runs/${owner}/${folder}`,
+                ),
             })),
       create: (spec) => {
         specs.push(spec);
@@ -339,6 +343,16 @@ describe("createOpenSandbox with a sandbox that is left", () => {
 
       expect([opened.ok, calls]).toEqual([false, []]);
     });
+  });
+
+  test("makes one anew when the one that is left shows no folder", async () => {
+    const { calls } = await open({
+      existing: [OWN],
+      writable: [],
+      mode: "reuse",
+    });
+
+    expect(calls[0]).toBe(`remove ${OWN}`);
   });
 
   test("does nothing when the sandboxes cannot be listed", async () => {

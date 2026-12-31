@@ -92,8 +92,17 @@ async function changeFolder(
   return changed;
 }
 
+// 残す場所と、コマンドに書かせる場所の画像を消す。
+async function emptyPlaces(
+  { deps }: RunContext,
+  images: RunOutput,
+): Promise<void> {
+  await deps.screenshotFiles.clear(images.kept);
+  await deps.runOutputs.prepare(images);
+}
+
 const clearImages = (context: RunContext) =>
-  changeFolder(context, (folder) => context.deps.screenshotFiles.clear(folder));
+  changeFolder(context, () => emptyPlaces(context, imagesOf(context)));
 
 // 記録と画像を消す。途中で止まっても、画像のない記録が残らないよう、記録を先に消す。
 async function dropScreenshots(context: RunContext): Promise<void> {
@@ -213,9 +222,8 @@ async function capture(
   if (script === undefined) return notCaptured("no_script");
   // 前の画像が残ると、今回の画像と取り違える。
   const images = imagesOf(context);
-  const prepared = await changeFolder(context, async (folder) => {
-    await deps.screenshotFiles.clear(folder);
-    await deps.runOutputs.prepare(images);
+  const prepared = await changeFolder(context, async () => {
+    await emptyPlaces(context, images);
     await deps.screenshotFiles.prepare(images.written);
   });
   if (!prepared) return notCaptured("no_images");

@@ -39,6 +39,13 @@ describe("parseSandboxList", () => {
     );
   });
 
+  // `sbx create` に場所を渡さずに作った VM には、`mounts` の欄がない。
+  test("reads a sandbox that shows no folder", () => {
+    const { mounts: _mounts, ...bare } = RUNNING;
+
+    expect(parseSandboxList(JSON.stringify([bare]))?.[0]?.writable).toEqual([]);
+  });
+
   test("reads an empty list", () => {
     expect(parseSandboxList("[]")).toEqual([]);
   });

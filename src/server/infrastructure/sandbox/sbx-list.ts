@@ -10,7 +10,8 @@ const listShape = z.array(
     cpus: z.number(),
     memory_mib: z.number(),
     created_at: z.iso.datetime({ offset: true }),
-    mounts: z.array(z.string()),
+    // フォルダを見せない VM(利用者が別の用途で作ったもの)には、欄がない。
+    mounts: z.array(z.string()).optional(),
   }),
 );
 
@@ -59,7 +60,7 @@ export function parseSandboxList(
     cpus: entry.cpus,
     memoryMib: entry.memory_mib,
     createdAt: new Date(entry.created_at),
-    writable: entry.mounts.flatMap(writablePathOf),
+    writable: (entry.mounts ?? []).flatMap(writablePathOf),
   }));
 }
 

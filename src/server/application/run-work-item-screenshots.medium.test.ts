@@ -22,7 +22,10 @@ import {
   HEAD,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import { captureScreens } from "@/server/application/run-work-item-screenshots";
+import {
+  captureScreens,
+  settleInterruptedScreenshots,
+} from "@/server/application/run-work-item-screenshots";
 import { pngOf } from "@/server/domain/screenshots.test-support";
 import { createRunOutputs } from "@/server/infrastructure/run-outputs";
 import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
@@ -160,6 +163,16 @@ function setUp(
   });
   return {
     capture: () => captureScreens(context, HEAD, ["src/client/a.tsx"]),
+    settle: () => settleInterruptedScreenshots(context),
+    start: () =>
+      screenshots.save({
+        runId: base.run.id,
+        headSha: HEAD,
+        mockupRunId: base.run.id,
+        mockupApproved: false,
+        createdAt: NOW,
+        state: "started",
+      }),
     screenshots,
     logged,
   };
@@ -236,5 +249,21 @@ describe("captureScreens with real files", () => {
       readdirSync(folder),
       world.logged.length > 0,
     ]).toEqual([[expect.objectContaining(NO_IMAGES)], ["cache"], true]);
+  });
+});
+
+describe("settleInterruptedScreenshots with real files", () => {
+  test("removes the images that the command had written so far", async () => {
+    const world = setUp();
+    world.start();
+    mkdirSync(written, { recursive: true });
+    writeFileSync(join(written, "1-wide.png"), "half");
+
+    await world.settle();
+
+    expect([world.screenshots.rows(), existsSync(written)]).toEqual([
+      [],
+      false,
+    ]);
   });
 });
