@@ -4,20 +4,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DiagramProvider } from "@/client/components/diagram-slot";
 import {
-  DesignOverviewContent,
-  type DesignOverviewView,
-} from "@/client/features/work-items/components/design-overview-view";
+  OverviewContent,
+  type OverviewView,
+} from "@/client/features/work-items/components/overview-view";
 
-type Block = DesignOverviewView["blocks"][number];
+type Block = OverviewView["blocks"][number];
 
 const html = (...blocks: readonly Block[]) =>
   renderToStaticMarkup(
-    <DesignOverviewContent
+    <OverviewContent
+      afterLabel="その後"
       overview={{
         before: "It stops.",
         after: "It retries.",
         blocks: [...blocks],
-        questions: [],
       }}
     />,
   );
@@ -29,9 +29,9 @@ const mark = (text: string, tone: "plain" | "caution" = "plain") => ({
   tone,
 });
 
-describe("DesignOverviewContent", () => {
-  test("shows what happens now before what happens after the design", () => {
-    expect(textOf(html())).toBe("今It stops.この設計の後It retries.");
+describe("OverviewContent", () => {
+  test("shows what happens now before what happens after the change", () => {
+    expect(textOf(html())).toBe("今It stops.その後It retries.");
   });
 
   test("shows a flow with its branches, their notes and how they end", () => {
@@ -113,14 +113,14 @@ describe("DesignOverviewContent", () => {
   test("hands the source of a diagram to the component that draws it", () => {
     const markup = renderToStaticMarkup(
       <DiagramProvider value={({ source }) => <figure>{source}</figure>}>
-        <DesignOverviewContent
+        <OverviewContent
+          afterLabel="その後"
           overview={{
             before: "It stops.",
             after: "It retries.",
             blocks: [
               { kind: "diagram", title: "Parts", source: "flowchart LR" },
             ],
-            questions: [],
           }}
         />
       </DiagramProvider>,

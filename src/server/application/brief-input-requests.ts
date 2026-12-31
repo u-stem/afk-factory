@@ -7,9 +7,9 @@ import type { InputBriefFormat } from "@/server/application/ports/input-brief-fo
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import {
   diagnosis,
-  type JudgementFailure,
   judgeWithoutTools,
   type ToollessJudgementDeps,
+  waitsForNextRound,
 } from "@/server/application/toolless-judgement";
 import {
   BRIEF_LIMITS,
@@ -30,13 +30,6 @@ type Deps = ToollessJudgementDeps & {
 
 // 判断の名前。ログの文に入る。
 const LABEL = "input brief";
-
-// 起こせなかったが、止まりのせいではなく、後で起こせる理由。
-const LATER: ReadonlySet<string> = new Set([
-  "held",
-  "not_logged_in",
-  "usage_limited",
-] satisfies readonly JudgementFailure[]);
 
 /**
  * 人の答えを待つ止まりのうち、要点のないものに、要点を作る関数を作る。
@@ -71,7 +64,7 @@ export function createBriefInputRequests(
       },
       signal,
     );
-    if (LATER.has(result.kind)) return "later";
+    if (waitsForNextRound(result.kind)) return "later";
     deps.log(diagnosis(LABEL, trace, deps.clock.now().getTime() - startedAt));
     return result.kind === "judged" ? readBrief(result.answer) : undefined;
   }

@@ -241,14 +241,27 @@ export function pointsOutside(
 }
 
 /**
- * 図解の下に畳む、文書の全文の行の文字。
+ * 図解の、変えた後の動きの箱の名前。
+ *
+ * - `design`: 設計の図解
+ * - `description`: タスクの説明の図解。状態の「完了」と、言葉をそろえる
+ */
+export const OVERVIEW_AFTER_LABELS = {
+  design: "この設計の後",
+  description: "完了した後",
+} as const;
+
+/**
+ * 図解の下に畳む、元の全文の行の文字。
  *
  * - `design`: 設計だけを確かめるとき
  * - `combined`: 要件と設計を一緒に確かめるとき
+ * - `description`: タスクの説明
  */
 export const FULL_TEXT_LABELS = {
   design: "設計の全文",
   combined: "要件と設計の全文",
+  description: "説明の全文",
 } as const;
 
 /** 要件の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */

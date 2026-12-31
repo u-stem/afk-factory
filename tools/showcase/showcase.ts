@@ -25,6 +25,7 @@ import { seedGates } from "./gates";
 import { seedImplementation } from "./implementation";
 import { seedIntake } from "./issues";
 import { seedItemImages } from "./item-images";
+import { seedItemOverview } from "./item-overview";
 import { seedLaunches } from "./launches";
 import { type ShowcasePath, showcasePaths } from "./paths";
 import { seedProducts, seedScheduledChecks, seedSettings } from "./products";
@@ -102,6 +103,7 @@ export async function buildShowcase(
     await seedRevisions(context);
     await seedRecordings(context);
     await seedItemImages(context);
+    seedItemOverview(context);
     seedResults(context);
     seedGates(context);
     seedSplits(context);

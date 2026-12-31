@@ -23,6 +23,7 @@ import type {
   IssueIntakeStore,
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
+import type { ItemOverviewRepository } from "@/server/application/ports/item-overview-repository";
 import type {
   Audited,
   MergedAuditStore,
@@ -99,6 +100,7 @@ import {
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
 import { openPointCount } from "@/server/domain/open-points";
+import type { Overview } from "@/server/domain/overview";
 import { patternJudgementPending } from "@/server/domain/pattern-routing";
 import {
   type PostMergeDetailState,
@@ -417,6 +419,8 @@ export type WorkItemDetail = WorkItem & {
    * 画面が知らせの帯と状態のラベルを決めるのと、`afktory show` が「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
   readonly postMerge: PostMergeDetailState | null;
+  /** 今の説明から描いた図解。まだないか、描いた後に説明が変わったか、説明が短ければ null。画面が、説明の全文の前に出すのに使う。MCP の入口には出さない。 */
+  readonly overview: Overview | null;
   /** 付けた画像。並び順で、中身は含まない。画面が、画像を読んで並べるのに使う。MCP の入口には出さない。 */
   readonly images: readonly WorkItemImageSummary[];
   /** Issue から取り込めなかった画像の、理由ごとの枚数。画面が、欠けた画像があることを出すのに使う。MCP の入口には出さない。 */
@@ -649,6 +653,8 @@ type Deps = {
     "findById" | "listRegisteredRepositories" | "findRepository"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
+  /** 説明の図解を読む。 */
+  readonly itemOverviews: Pick<ItemOverviewRepository, "find">;
   /** 付けた画像と、取り込めなかった画像の記録を読む。 */
   readonly images: Pick<WorkItemImageRepository, "list" | "listFailures">;
   /** タスクが、設計でサブタスクに分けた親か、分けたサブタスクかを見て、親とサブタスクへのリンクを読む。 */
@@ -1126,6 +1132,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
           : [],
       confirmRunId: confirmRunIdOf(item, latestRun, postMerge, now),
       postMerge: postMergeOf(item, postMerge, runs, now, deps.products),
+      overview: deps.itemOverviews.find(item),
       images: deps.images.list(id),
       imageFailures: deps.images.listFailures(id),
     };

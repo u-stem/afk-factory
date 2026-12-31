@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 
 import { DiagramSlot } from "@/client/components/diagram-slot";
 import { Phrases } from "@/client/components/phrases";
+import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { cn } from "@/client/lib/utils";
-import type { DesignView } from "@/shared/gate-document-text";
 
-/** 設計の図解。API の設計の `overview` である。 */
-export type DesignOverviewView = NonNullable<DesignView["overview"]>;
+/** 図解。API のタスクの `overview` である。設計の図解も、同じ欄を持つ。 */
+export type OverviewView = NonNullable<WorkItemDetail["overview"]>;
 
-type OverviewBlockView = DesignOverviewView["blocks"][number];
+type OverviewBlockView = OverviewView["blocks"][number];
 
 type Mark = { readonly text: string; readonly tone: Tone };
 type Tone = Extract<
@@ -38,7 +38,7 @@ function Tag({ mark }: { mark: Mark }) {
         TONES[mark.tone],
       )}
     >
-      {mark.text}
+      <Phrases text={mark.text} />
     </span>
   );
 }
@@ -81,10 +81,10 @@ function Flow({ block }: { block: BlockOf<"flow"> }) {
                 <Tag mark={branch.when} />
               </span>
               <span className="min-w-0 text-sm/6 wrap-anywhere">
-                {branch.action}
+                <Phrases text={branch.action} />
                 {branch.note !== null && (
                   <span className="block text-xs/5 text-muted-foreground">
-                    {branch.note}
+                    <Phrases text={branch.note} />
                   </span>
                 )}
               </span>
@@ -124,10 +124,10 @@ function Steps({ block }: { block: BlockOf<"steps"> }) {
             {index + 1}
           </span>
           <span className="min-w-0 text-sm/6 wrap-anywhere">
-            {item.text}
+            <Phrases text={item.text} />
             {item.note !== null && (
               <span className="block text-xs/5 text-muted-foreground">
-                {item.note}
+                <Phrases text={item.note} />
               </span>
             )}
           </span>
@@ -196,7 +196,11 @@ function Table({ block }: { block: BlockOf<"table"> }) {
                       {block.head[index]}
                     </span>
                   )}
-                  {cell.tone === "plain" ? cell.text : <Tag mark={cell} />}
+                  {cell.tone === "plain" ? (
+                    <Phrases text={cell.text} />
+                  ) : (
+                    <Tag mark={cell} />
+                  )}
                 </td>
               ))}
             </tr>
@@ -243,7 +247,13 @@ function blockBody(block: OverviewBlockView): ReactNode {
   }
 }
 
-function Change({ overview }: { overview: DesignOverviewView }) {
+function Change({
+  overview,
+  afterLabel,
+}: {
+  overview: OverviewView;
+  afterLabel: string;
+}) {
   return (
     <div className="grid items-stretch gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className={cn("rounded-xl border p-4", TONES.plain)}>
@@ -260,7 +270,7 @@ function Change({ overview }: { overview: DesignOverviewView }) {
         <ArrowDownIcon className="size-4 md:hidden" />
       </span>
       <div className="rounded-xl border border-tone-main-line bg-tone-main-fill p-4">
-        <p className="text-xs font-medium text-tone-main">この設計の後</p>
+        <p className="text-xs font-medium text-tone-main">{afterLabel}</p>
         <p className="mt-1 text-sm/6 text-pretty">
           <Phrases text={overview.after} />
         </p>
@@ -270,20 +280,24 @@ function Change({ overview }: { overview: DesignOverviewView }) {
 }
 
 /**
- * 設計の図解。承認する人が、設計の全文を読まずに判断するために、確認の節の先頭に出す。
+ * 図解。設計の確認の節と、説明のタブの先頭に出す。元の全文を読まずに、何が変わるかをつかむための要約である。
  *
  * 部品の種類と中身はエージェントが選び、描き方と色はここで決める。どの文も、書かれたとおりの文字で出す。
  * 色の意味は、必ず文字でも伝わる。色は、文字のない所には付けない。
  * 同じ語が2回出ることがあるので、並びの key には位置も入れる。同じ図解からは、いつも同じ並びになる。
+ *
+ * @param props `afterLabel` は、変えた後の動きの箱の名前。何の後かは、出す場所で違う。
  */
-export function DesignOverviewContent({
+export function OverviewContent({
   overview,
+  afterLabel,
 }: {
-  overview: DesignOverviewView;
+  overview: OverviewView;
+  afterLabel: string;
 }) {
   return (
     <div className="space-y-7">
-      <Change overview={overview} />
+      <Change overview={overview} afterLabel={afterLabel} />
       {overview.blocks.map((block, index) => (
         <section key={`${index}-${block.title}`}>
           <DesignSectionLabel prominent>{block.title}</DesignSectionLabel>

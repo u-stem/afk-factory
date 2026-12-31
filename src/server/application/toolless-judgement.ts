@@ -121,6 +121,22 @@ const MIN_LAUNCH_MS = 5_000;
 export type JudgementFailure =
   "not_logged_in" | "usage_limited" | "timed_out" | "failed" | "held";
 
+// 頼んだ文のせいではなく、時間がたてば起こせる理由。
+const PASSING_FAILURES: ReadonlySet<string> = new Set([
+  "held",
+  "not_logged_in",
+  "usage_limited",
+] satisfies readonly JudgementFailure[]);
+
+/**
+ * 起こせなかったが、次の回には起こせるかもしれない終わり方か。見張りが、同じものに頼み直してよいかを決めるのに使う。
+ *
+ * @param kind 判断の結果の種類。
+ */
+export function waitsForNextRound(kind: "judged" | JudgementFailure): boolean {
+  return PASSING_FAILURES.has(kind);
+}
+
 /** 判断の結果。答えを得たか、得られなかった理由か。 */
 type JudgementResult<Answer> =
   | { readonly kind: "judged"; readonly answer: Answer }

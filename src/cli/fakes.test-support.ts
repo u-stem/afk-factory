@@ -373,6 +373,7 @@ export function detail(
     cause: null,
     defects: [],
     postMerge: null,
+    overview: null,
     images: [],
     imageFailures: [],
     doneReason: null,

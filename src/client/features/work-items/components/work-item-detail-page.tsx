@@ -25,7 +25,7 @@ import { DetailRunsTab } from "@/client/features/work-items/components/detail-ru
 import { DetailTabs } from "@/client/features/work-items/components/detail-tabs";
 import { DetailTitleNote } from "@/client/features/work-items/components/detail-title-note";
 import { DetailToolbar } from "@/client/features/work-items/components/detail-toolbar";
-import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { ItemDescription } from "@/client/features/work-items/components/item-description";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { WorkItemImages } from "@/client/features/work-items/components/work-item-images";
 import { WorkLogView } from "@/client/features/work-items/components/work-log";
@@ -68,15 +68,6 @@ import { currentRunOf } from "@/shared/current-run";
 import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import { progressNoteOf } from "@/shared/run-labels";
 
-// 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
-function Description({ source }: { source: string }) {
-  return source === "" ? (
-    <p className="text-read text-muted-foreground">説明はありません。</p>
-  ) : (
-    <MarkdownBody source={source} />
-  );
-}
-
 /** 作業ログのタブが読んだもの。`runId` は見せる実行の ID で、実行がなければ null(そのときは `log` も null)。 */
 export type WorkLogData = {
   readonly runId: string | null;
@@ -86,7 +77,7 @@ export type WorkLogData = {
 /**
  * タスクの詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`、`/items/$id/log`)。
  *
- * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
+ * 説明は、図解があれば図解を先に出す(`ItemDescription`)。全文は Markdown として出し、生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。
@@ -328,7 +319,11 @@ function WorkItemDetailView({
         <div className="mt-9">
           {tab === "description" ? (
             <>
-              <Description source={item.description} />
+              <ItemDescription
+                key={item.id}
+                description={item.description}
+                overview={item.overview}
+              />
               <WorkItemImages
                 itemId={item.id}
                 images={item.images}

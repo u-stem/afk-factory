@@ -367,6 +367,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     defects: item.defects.map(toLinkResponse),
     // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面が知らせの帯と状態のラベルを決め、CLI が「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMerge: item.postMerge,
+    // 今の説明から描いた図解。なければ null。画面だけが使う。MCP の入口には出さない(説明の全文があり、人が読む形の要約なので)。
+    overview: item.overview,
     // 付けた画像。並び順。中身は、画像ごとのルートが返す。画面だけが使う。MCP の入口には出さない。
     images: item.images.map(({ id, mediaType, byteSize }) => ({
       id,

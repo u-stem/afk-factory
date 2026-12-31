@@ -164,6 +164,27 @@
   - PR の確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「PR の確認待ちの上限」）
   - 修正の実行が進行中か一時停止のタスクは、実行の表の `work_item_id` の索引で引く
 
+### work_item_overviews
+
+| 列                   | 型      | 意味                                               |
+| -------------------- | ------- | -------------------------------------------------- |
+| `work_item_id`       | text    | 主キー。図解のタスク。`work_items.id` への外部キー |
+| `description_digest` | text    | NOT NULL。元にした説明の SHA-256（16進）           |
+| `overview`           | text    | NOT NULL。図解の JSON 文字列                       |
+| `created_at`         | integer | NOT NULL。書いた時刻。UTC のミリ秒                 |
+
+- 長い説明の図解を持つ（[pipeline.md](../factory/pipeline.md) の「タスクの説明の図解」）
+- タスクごとに、いちばん新しい1行だけを持つ
+  - 説明が変わって描き直したら、行を置き換える
+- 行があるのは、描けたときだけである
+- 読むのは、`description_digest` が今の説明と合うときだけである
+  - 説明を変える口は多いので、変えたときに消すのではなく、読むときに確かめる
+- `overview` は、エージェントが書いた、信頼しない文である
+  - 読み戻すときに、形と長さを確かめる
+  - 合わない行は、図解がないものとして読む
+- `work_items` の列にしない
+  - 一覧の読み出しは、詳細だけが使う図解を読まずに済ませるため
+
 ### work_item_images
 
 | 列             | 型      | 意味                                                                          |
@@ -3838,6 +3859,7 @@
     - 中止のサブタスクは、数えない
       - 数えると、中止のサブタスクを消すまで、親を消せないため
   - 消すときは、先にそのタスクの次の行を、この順に消す
+    - 説明の図解（`work_item_overviews`）
     - 付けた画像（`work_item_images`）
     - 取り込めなかった画像の枚数（`work_item_image_failures`）
     - 入力待ちの止まり（`input_requests`）

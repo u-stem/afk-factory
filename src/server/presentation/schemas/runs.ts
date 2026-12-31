@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { OVERVIEW_SIZES } from "@/server/domain/design-overview";
+import { OVERVIEW_QUESTIONS_MAX } from "@/server/domain/design-overview";
 import { MOCKUP_REDO_LIMITS } from "@/server/domain/mockup-revision";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import {
@@ -63,7 +63,7 @@ export const designApprovalBody = z.strictObject({
         answer: textWithin(GATE_ANSWER_MAX_LENGTH),
       }),
     )
-    .max(OVERVIEW_SIZES.questions)
+    .max(OVERVIEW_QUESTIONS_MAX)
     .optional(),
 });
 

@@ -686,6 +686,13 @@ export const FAKE_OVERVIEW = {
   ],
 } as const;
 
+/** 偽の claude が書く、タスクの説明の図解。設計の図解から、問いを除いたもの。形は `infrastructure/item-overview-format.ts` に合わせる。 */
+export const FAKE_ITEM_OVERVIEW = {
+  before: FAKE_OVERVIEW.before,
+  after: FAKE_OVERVIEW.after,
+  blocks: FAKE_OVERVIEW.blocks,
+} as const;
+
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
 const COORDINATION_ASKED =
   /確かめ終えたら、結果を、決まった形の JSON で書いてください/;
@@ -1310,6 +1317,10 @@ function structuredAnswer(
   }
   if (isPrBodySchema(schema)) {
     return { value: { prBody: prText(session.title).body }, viaTool: false };
+  }
+  // タスクの説明の図解は、設計の図解と同じ欄を持ち、問いの欄だけがない。
+  if (hasProperty(schema, "blocks") && !hasProperty(schema, "questions")) {
+    return { value: FAKE_ITEM_OVERVIEW, viaTool: false };
   }
   const fixed = FIXED_ANSWERS.find(([key]) => hasProperty(schema, key));
   if (fixed !== undefined) return { value: fixed[1], viaTool: false };
