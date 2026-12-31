@@ -535,6 +535,14 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ),
   [
     "docs/guide/architecture.md",
+    `| 点検のための、既定のブランチの CI | ${intervalOf("DEFAULT_BRANCH_CI_INTERVAL_MS") / MS_PER_MINUTE}分ごと |`,
+  ],
+  [
+    "docs/reference/scheduled-checks.md",
+    `- ${intervalOf("DEFAULT_BRANCH_CI_INTERVAL_MS") / MS_PER_MINUTE}分ごとに確認します`,
+  ],
+  [
+    "docs/guide/architecture.md",
     `コメントは、${INTAKE_QUIET_PERIOD_MS / MS_PER_MINUTE}分ほど待ってから`,
   ],
   ["docs/guide/data.md", `| 削除したタスク | ${retentionDays}日を過ぎると`],

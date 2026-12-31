@@ -79,6 +79,7 @@ export function AddProductDialog() {
       title="プロダクトを追加"
       description="作ったあと設定のページで GitHub のリポジトリを登録します。"
       {...form.dialogProps}
+      losesInput={form.name !== ""}
       onSubmit={() => {
         void form.save();
       }}

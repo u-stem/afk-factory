@@ -173,7 +173,7 @@ export function useEditWorkItemForm(
     ...preStartFields(caused, baseline, item.status),
   };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
-  const { elements, focusField } = useFormElements();
+  const { elements, focusField, focusTitle } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
   const saveState = useSaveState(open);
   // 「破棄」か保存の成功の後、閉じる動きが終わるまで入力を残すための印。動きの途中で戻すと、入力が替わるちらつきになる。
@@ -437,7 +437,7 @@ export function useEditWorkItemForm(
       setErrors(dropStartAfterError);
     },
     startAfterLocked,
-    focusTitle: () => focusField("title"),
+    focusTitle,
     save,
     discard,
     resetAfterClose,

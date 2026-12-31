@@ -74,6 +74,7 @@ export function EditWorkItemDialog({
       title="タスクを編集"
       description="質問されなくても進められるように書きます。"
       lifecycle={lifecycle}
+      losesInput={false}
       onSave={() => {
         void form.save();
       }}

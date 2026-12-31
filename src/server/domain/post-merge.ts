@@ -186,6 +186,14 @@ export type DefaultBranchHead = {
   readonly containsCommit: boolean;
 };
 
+/** 既定のブランチの先頭のコミットと、そのチェックの状態。CI が落ちたときに、点検を早めるために読む。 */
+export type DefaultBranchCi = {
+  /** 先頭のコミットの SHA。 */
+  readonly headSha: string;
+  /** 先頭のコミットのチェックの状態。マージのコミットと同じ決め方である。 */
+  readonly state: MergeCheckState;
+};
+
 /**
  * チェックの状態から、マージの後の CI の結果を決める。
  *

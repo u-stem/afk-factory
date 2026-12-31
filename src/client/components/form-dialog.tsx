@@ -1,9 +1,10 @@
 import { XIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, useIsPresent } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { PullDownBackdrop, PullDownPane } from "@/client/components/pull-down";
 import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { useMediaQuery } from "@/client/hooks/use-media-query";
+import { usePullDown } from "@/client/hooks/use-pull-down";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   useVisualViewport,
@@ -66,6 +69,9 @@ const PAPER = {
 };
 // 紙の窓の高さ。説明の長さや、エラーの出入りで、動かさない。
 const PAPER_HEIGHT = "h-[min(84vh,46rem)]";
+
+// ふつうのダイアログが、画面いっぱいに広がる幅。`FORM` の `max-sm:` と同じである。
+const FILLED_WIDTH_QUERY = "(width < 40rem)";
 
 /** 書くことだけに使う画面(スマホの幅)の、上の帯。 */
 type Composer = {
@@ -214,35 +220,7 @@ function TopBar({
   return <Heading {...text} />;
 }
 
-/**
- * 入力のダイアログの枠。
- *
- * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
- * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
- * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。キーボードの裏も覆い、後ろの画面を見せない。
- *
- * `composer` を渡すと、書くことだけに使う画面にする(スマホの幅の、タスクの追加と編集)。
- * 保存を上の帯に置き、キーボードに隠れないようにする。下端の行には、選ぶ操作を置く。行の上の線は、渡す中身が引く。
- *
- * `paper` を渡すと、1枚の紙のように書く窓にする(スマホでない幅の、タスクの追加と編集)。
- * 見出しを小さくし、流す範囲と下端の行の形は、渡す中身に任せる。
- */
-export function FormDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  contentRef,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
-  onExitComplete,
-  onSubmit,
-  onKeyDown,
-  composer,
-  paper,
-  children,
-  footer,
-}: {
+type FormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -253,93 +231,122 @@ export function FormDialog({
   onExitComplete: () => void;
   onSubmit: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => void;
+  /** 閉じると消える書きかけがあるか。あれば、下へ払っても閉じない。下書きが残るなら、いつも false にする。 */
+  losesInput: boolean;
   /** 書くことだけに使う画面にするときの、上の帯。ふつうのダイアログでは省く。 */
   composer?: Composer | undefined;
   /** 1枚の紙のように書く窓にするときの、上の帯と高さ。ふつうのダイアログでは省く。 */
   paper?: Paper | undefined;
   children: ReactNode;
   footer: ReactNode;
-}) {
-  const viewport = useVisualViewport(open);
+};
+
+// 開いている間だけ置く、幕と枠と中身。`Portal` の中に置く。
+// `Portal` は最初の描画で中身を出さないので、外に置くと、`usePullDown` が動き始めるときに、面の要素がまだない。
+function FormSurface({
+  onOpenChange,
+  title,
+  description,
+  contentRef,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onSubmit,
+  onKeyDown,
+  losesInput,
+  composer,
+  paper,
+  children,
+  footer,
+}: FormDialogProps) {
+  const viewport = useVisualViewport(useIsPresent());
   const reduceMotion = usePrefersReducedMotion();
+  const narrow = useMediaQuery(FILLED_WIDTH_QUERY);
+  const pull = usePullDown(contentRef, {
+    enabled: composer !== undefined || (paper === undefined && narrow),
+    stays: losesInput,
+    onClose: () => onOpenChange(false),
+  });
   const frame =
     composer !== undefined ? COMPOSER : paper !== undefined ? PAPER : FORM;
 
+  return (
+    <>
+      <PullDownBackdrop pull={pull} />
+      <DialogPrimitive.Content
+        forceMount
+        asChild
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={(event) => {
+          // 変換を取り消す Esc で、ダイアログを閉じない。
+          if (isComposing(event)) event.preventDefault();
+        }}
+      >
+        <PullDownPane
+          ref={contentRef}
+          pull={pull}
+          // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
+          style={visibleRangeStyle(viewport)}
+          className={cn(
+            frame.content,
+            paper?.fitsContent === false && PAPER_HEIGHT,
+          )}
+          exit={{
+            opacity: 0,
+            // 動きを減らす設定では、motion は大きさを動かさずに終わりの値へすぐ移す。
+            // 閉じ始めに一瞬で縮んで見えないよう、大きさを変えない。
+            ...(reduceMotion ? {} : { scale: 0.98 }),
+            transition: { duration: 0.12, ease: EASE_OUT },
+          }}
+        >
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSubmit();
+            }}
+            onKeyDown={onKeyDown}
+            // 下端の操作は、ホームの線に重ねない。
+            className={cn("flex min-h-0 flex-1 flex-col", frame.range)}
+          >
+            <TopBar
+              title={title}
+              description={description}
+              composer={composer}
+              paper={paper}
+            />
+            <div className={frame.body}>{children}</div>
+            <div className={frame.footer}>{footer}</div>
+          </form>
+        </PullDownPane>
+      </DialogPrimitive.Content>
+    </>
+  );
+}
+
+/**
+ * 入力のダイアログの枠。
+ *
+ * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
+ * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
+ * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。キーボードの裏も覆い、後ろの画面を見せない。
+ * 画面いっぱいに広げたときは、下へ払っても閉じる(`usePullDown`)。
+ *
+ * `composer` を渡すと、書くことだけに使う画面にする(スマホの幅の、タスクの追加と編集)。
+ * 保存を上の帯に置き、キーボードに隠れないようにする。下端の行には、選ぶ操作を置く。行の上の線は、渡す中身が引く。
+ *
+ * `paper` を渡すと、1枚の紙のように書く窓にする(スマホでない幅の、タスクの追加と編集)。
+ * 見出しを小さくし、流す範囲と下端の行の形は、渡す中身に任せる。
+ */
+export function FormDialog(props: FormDialogProps) {
+  const { open, onOpenChange, onExitComplete } = props;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* 閉じたときは、AnimatePresence が閉じる動きを終えてから外す。Radix の onCloseAutoFocus は外れたときに呼ばれる。 */}
       <AnimatePresence onExitComplete={onExitComplete}>
         {open && (
           <DialogPrimitive.Portal forceMount>
-            <DialogPrimitive.Overlay forceMount asChild>
-              <m.div
-                className="fixed inset-0 z-50 bg-black/50"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: 1,
-                  transition: { duration: 0.2, ease: EASE_OUT },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: 0.15, ease: EASE_OUT },
-                }}
-              />
-            </DialogPrimitive.Overlay>
-            <DialogPrimitive.Content
-              forceMount
-              asChild
-              onOpenAutoFocus={onOpenAutoFocus}
-              onCloseAutoFocus={onCloseAutoFocus}
-              onEscapeKeyDown={(event) => {
-                // 変換を取り消す Esc で、ダイアログを閉じない。
-                if (isComposing(event)) event.preventDefault();
-              }}
-            >
-              <m.div
-                ref={contentRef}
-                // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
-                style={visibleRangeStyle(viewport)}
-                className={cn(
-                  frame.content,
-                  paper?.fitsContent === false && PAPER_HEIGHT,
-                )}
-                // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
-                // すると、乗せて色が変わった項目だけが描き直されて、持ち上がったように見える。
-                initial={{ opacity: 0, y: 8 }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: { type: "spring", stiffness: 420, damping: 32 },
-                }}
-                exit={{
-                  opacity: 0,
-                  // 動きを減らす設定では、motion は大きさを動かさずに終わりの値へすぐ移す。
-                  // 閉じ始めに一瞬で縮んで見えないよう、大きさを変えない。
-                  ...(reduceMotion ? {} : { scale: 0.98 }),
-                  transition: { duration: 0.12, ease: EASE_OUT },
-                }}
-              >
-                <form
-                  noValidate
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    onSubmit();
-                  }}
-                  onKeyDown={onKeyDown}
-                  // 下端の操作は、ホームの線に重ねない。
-                  className={cn("flex min-h-0 flex-1 flex-col", frame.range)}
-                >
-                  <TopBar
-                    title={title}
-                    description={description}
-                    composer={composer}
-                    paper={paper}
-                  />
-                  <div className={frame.body}>{children}</div>
-                  <div className={frame.footer}>{footer}</div>
-                </form>
-              </m.div>
-            </DialogPrimitive.Content>
+            <FormSurface {...props} />
           </DialogPrimitive.Portal>
         )}
       </AnimatePresence>

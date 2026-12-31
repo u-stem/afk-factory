@@ -8,6 +8,7 @@ import {
 } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   REVIEW_COPIES_LINE,
+  REVIEW_REASON_TEXT_LINE,
   REVIEW_SAME_KIND_LINE,
   REVIEW_SCOPE_LINE,
   REVIEW_WAIT_REASONS_LINE,
@@ -191,6 +192,14 @@ describe("preReviewPrompt", () => {
     ).toEqual([true, true]);
   });
 
+  test("shares the line that has a reason text checked against every case with the review of a pull request", () => {
+    expect(
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
+        text.includes(`\n\n${REVIEW_REASON_TEXT_LINE}\n\n`),
+      ),
+    ).toEqual([true, true]);
+  });
+
   test("shares the line that has every gap of the same kind tried with the review of a pull request", () => {
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
@@ -321,6 +330,7 @@ describe("preReviewPrompt for several readers", () => {
         "どの立場でも、",
         "課題を解いていない変更も探してください",
         REVIEW_COPIES_LINE,
+        REVIEW_REASON_TEXT_LINE,
         REVIEW_WAIT_REASONS_LINE,
         "そのタスクを満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
@@ -331,6 +341,7 @@ describe("preReviewPrompt for several readers", () => {
     ).toEqual([
       true,
       true,
+      false,
       false,
       false,
       false,

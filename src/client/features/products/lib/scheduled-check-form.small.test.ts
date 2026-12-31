@@ -4,6 +4,7 @@ import type { ScheduledCheckRow } from "@/client/features/products/api/products-
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import {
   canRetryScheduledCheckSave,
+  isScheduledCheckDraftChanged,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
   scheduledCheckDraftOf,
@@ -38,6 +39,24 @@ describe("scheduledCheckDraftOf", () => {
       time: "09:05",
       passGhLogin: true,
     });
+  });
+});
+
+describe("isScheduledCheckDraftChanged", () => {
+  test.each([
+    ["nothing is changed", {}, false],
+    ["the cadence is changed", { cadence: "daily" }, true],
+    ["the day of the week is changed", { weekday: 3 }, true],
+    ["the day of the month is changed", { monthDay: 3 }, true],
+    ["the time is changed", { time: "10:00" }, true],
+    ["the login is switched", { passGhLogin: false }, true],
+  ] as const)("when %s", (_name, changes, expected) => {
+    expect(
+      isScheduledCheckDraftChanged(
+        { ...scheduledCheckDraftOf(SETTING), ...changes },
+        SETTING,
+      ),
+    ).toBe(expected);
   });
 });
 

@@ -251,6 +251,68 @@ describe("a round", () => {
   });
 });
 
+describe("a request for a failed CI", () => {
+  const FIRST = "a".repeat(40);
+  const SECOND = "b".repeat(40);
+  const LATER = new Date("2026-12-01T10:00:00.000Z");
+
+  test("makes the check due, as a request of the user does", () => {
+    const { rounds, active } = setUp();
+
+    expect(rounds.requestForCiFailure("c1", FIRST, AT)).toBe(true);
+    expect(active()?.requestedAt).toEqual(AT);
+  });
+
+  test("is taken once for one commit", () => {
+    const { rounds, begin, active } = setUp();
+    rounds.requestForCiFailure("c1", FIRST, AT);
+    begin("a1");
+    rounds.settle("a1", { ...RETRIED, retryInMs: null }, AT);
+    rounds.release("a1");
+
+    expect(rounds.requestForCiFailure("c1", FIRST, LATER)).toBe(false);
+    expect(active()?.requestedAt).toBeNull();
+  });
+
+  test("is taken again for another commit", () => {
+    const { rounds, active } = setUp();
+    rounds.requestForCiFailure("c1", FIRST, AT);
+
+    expect(rounds.requestForCiFailure("c1", SECOND, LATER)).toBe(true);
+    expect(active()?.requestedAt).toEqual(LATER);
+  });
+
+  test("leaves a running check and its commit alone", () => {
+    const { rounds, begin } = setUp();
+    begin("a1");
+
+    expect(rounds.requestForCiFailure("c1", FIRST, AT)).toBe(false);
+    rounds.settle("a1", { ...RETRIED, retryInMs: null }, AT);
+    expect(rounds.requestForCiFailure("c1", FIRST, LATER)).toBe(true);
+  });
+
+  test("is not taken while the check is off", () => {
+    const { rounds, save } = setUp();
+    save({ enabled: false });
+
+    expect(rounds.requestForCiFailure("c1", FIRST, AT)).toBe(false);
+  });
+
+  test.each<[string, Partial<ScheduledCheckWrite>[]]>([
+    ["approved another command", [{ approvedCommand: "bun outdated" }]],
+    ["switched the check off and on", [{ enabled: false }, {}]],
+  ])(
+    "is taken again for the same commit after the user %s",
+    (_case, writes) => {
+      const { rounds, save } = setUp();
+      rounds.requestForCiFailure("c1", FIRST, AT);
+      for (const write of writes) save(write);
+
+      expect(rounds.requestForCiFailure("c1", FIRST, LATER)).toBe(true);
+    },
+  );
+});
+
 describe("the reason to tell the user", () => {
   test("keeps its time while it stays, and forgets both", () => {
     const { rounds, active } = setUp();

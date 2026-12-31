@@ -171,6 +171,12 @@ describe("the real reader of the checks of the merge commits read from the fake 
 
     expect(answer.ok && answer.value?.containsCommit).toBe(false);
   });
+
+  test("reads the CI of the default branch as passed", async () => {
+    const answer = await checks().readDefaultBranchCi(REPOSITORY);
+
+    expect(answer.ok && answer.value?.state).toBe("success");
+  });
 });
 
 describe("the real reader of the states of the pull requests read from the fake gh", () => {

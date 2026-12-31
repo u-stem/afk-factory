@@ -124,6 +124,7 @@ import {
   type MergedExtensions,
   mergeExtensions,
   projectExtensionNames,
+  serverWithHeadersHelper,
   type StageExtensions,
 } from "@/server/domain/extension";
 import {
@@ -730,6 +731,21 @@ async function layerStages(
   return [factory, narrow(product.stage), narrow(repository)];
 }
 
+// 囲いを使う実行で、囲いの外で動いてしまうコマンドを持つ拡張を断る。
+// 最初の起動の前に確かめる。要件や設計を書いた後や、レビューを読み終えた後に止まると、終えた作業を捨てることになるため。
+function refuseUnconfinedCommands(
+  { place }: RunFlow,
+  { mcpServers }: MergedExtensions,
+): void {
+  if (place.current.kind !== "confined") return;
+  const server = serverWithHeadersHelper(mcpServers);
+  if (server === undefined) return;
+  throw new RunFailure(
+    "extension_mismatch",
+    `the headersHelper of the MCP server ${server} would run outside the confinement`,
+  );
+}
+
 // 拡張を組み立てて書き、タスクの画像を書き出し、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを `configSha` のコミットの時点に戻すため。
 async function openSession(
@@ -746,6 +762,7 @@ async function openSession(
       extensionErrorText(merged.errors),
     );
   }
+  refuseUnconfinedCommands(flow, merged.value);
   const extensions = await writeExtensions(
     flow,
     runDir,

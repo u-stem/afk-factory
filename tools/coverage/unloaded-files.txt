@@ -126,6 +126,7 @@ src/client/hooks/use-on-loaded.ts
 src/client/hooks/use-outdated-screen.ts
 src/client/hooks/use-pending-delay.ts
 src/client/hooks/use-phone-width.ts
+src/client/hooks/use-pull-down.ts
 src/client/hooks/use-reduced-motion.ts
 src/client/hooks/use-row-focus.ts
 src/client/hooks/use-save-state.ts
@@ -142,6 +143,7 @@ src/client/hooks/use-theme.ts
 src/client/hooks/use-visual-viewport.ts
 src/client/lib/draft-storage.ts
 src/client/lib/floating-surface.ts
+src/client/lib/focus-in-view.ts
 src/client/lib/full-screen.ts
 src/client/lib/main-content.ts
 src/client/lib/phone-back.ts

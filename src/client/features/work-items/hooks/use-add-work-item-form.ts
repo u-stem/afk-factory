@@ -17,6 +17,7 @@ import {
   createEmptyForm,
   createSeededForm,
   isBlankAdd,
+  isUntouchedSeed,
   patternToSend,
   reconcileKind,
   settleProductOnOpen,
@@ -162,6 +163,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `attached` は、付けている画像と、付ける、外す関数。`blank` は、画像も含めて、まだ何も入れていないか。
+ *   `losesInput` は、閉じると消える書きかけがあるか。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -227,7 +229,7 @@ export function useAddWorkItemForm(
     if (addedToast !== undefined) dismissToast(addedToast);
     addedToast = undefined;
   }, [open]);
-  const { elements, focusField } = useFormElements();
+  const { elements, focusField, focusTitle } = useFormElements();
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -532,6 +534,10 @@ export function useAddWorkItemForm(
     errors,
     attached,
     blank: isBlankAdd(values, attached.images.length),
+    // 通常のダイアログの入力は下書きに、画像はページのメモリに残る。
+    losesInput:
+      seed !== undefined &&
+      !isUntouchedSeed(values, seed, attached.images.length),
     notice,
     failures: saveState.failures,
     session: saveState.session,
@@ -579,7 +585,7 @@ export function useAddWorkItemForm(
       change({ startAfter });
       setErrors(dropStartAfterError);
     },
-    focusTitle: () => focusField("title"),
+    focusTitle,
     save,
     discard,
     resetAfterClose,

@@ -66,6 +66,26 @@ export function scheduledCheckDraftOf(
 }
 
 /**
+ * 開いてから、入力を変えたか。閉じると消える書きかけがあるかに使う。
+ *
+ * @param draft 入力の値。
+ * @param setting 今の設定。まだ設定していなければ null。
+ */
+export function isScheduledCheckDraftChanged(
+  draft: ScheduledCheckDraft,
+  setting: ScheduledCheckRow["setting"],
+): boolean {
+  const initial = scheduledCheckDraftOf(setting);
+  return (
+    draft.cadence !== initial.cadence ||
+    draft.weekday !== initial.weekday ||
+    draft.monthDay !== initial.monthDay ||
+    draft.time !== initial.time ||
+    draft.passGhLogin !== initial.passGhLogin
+  );
+}
+
+/**
  * 入力の値から、保存する間隔と時刻を作る。
  *
  * @param draft 入力の値。

@@ -96,7 +96,7 @@ describe("the versions that dependencies.md says are pinned", () => {
     ["domutils", "", " は css-select 7 自身の指定"],
     ["domutils", "", " は htmlparser2 10.1.0 自身の指定"],
     ["minimatch", "", " は @stryker-mutator/core 自身の指定"],
-    ["minimatch", "", " は glob 14 自身の指定"],
+    ["minimatch", "", " は glob 15 自身の指定"],
     ["qs", "", " は typed-rest-client 自身の指定"],
   ])(
     "repeats the override of %s in the line that says %s%s",

@@ -18,6 +18,8 @@ export type ConfinementScope = ConfinedPaths & {
   readonly readableFolders: readonly string[];
   /** macOS が利用者ごとに決めた、一時フォルダとキャッシュのフォルダ。`mktemp` や `codesign` は、環境変数を見ずに、ここへ書く。 */
   readonly systemTempFolders: readonly string[];
+  /** claude の一時フォルダ。claude が動かすコマンドは、終わりに、いまのフォルダを、ここのファイルに書く。ほかのコマンドでは null。 */
+  readonly claudeTemp: string | null;
   /** つながせない、この Mac のポート。空の決まりは、通信をすべて断るので、1つ以上にする。 */
   readonly deniedPorts: readonly [number, ...number[]];
 };
@@ -88,6 +90,14 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
   return `${each("literal", files)} (regex #"^${inPattern(clone)}${pointers}")`;
 }
 
+// claude の一時フォルダのうち、claude が動かすコマンドが書くファイルだけを許す決まり。
+// フォルダごと許すと、claude が囲いの外で使うファイルを、差し替えられる。
+function claudeFiles(claudeTemp: string | null): string {
+  return claudeTemp === null
+    ? ""
+    : `(allow file-write* (regex #"^${inPattern(claudeTemp)}/claude-[^/]+-cwd$"))\n`;
+}
+
 /**
  * リポジトリのコマンドを閉じ込める、`sandbox-exec` の決まりを作る。
  *
@@ -95,6 +105,7 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
  * 後に書いた決まりが勝つ。全部を許すところから始め、次を断る。
  *
  * - 書き込み: 作業のフォルダ、複製、道具のキャッシュ、一時フォルダ、報告と録画のほか
+ *   - claude が動かすコマンドには、claude の一時フォルダの、いまのフォルダを伝えるファイルも許す
  *   - 書いてよいフォルダも、根そのものは断る。リンクに差し替えて、次のコマンドの囲いを広げられるため
  *   - 複製と作業のフォルダの、git の設定は断る(`gitSettings`)
  *   - `xcrun_db` も断る。`/usr/bin/git` などが、囲いの外で動かす道具の場所を、そこから読むため
@@ -138,7 +149,7 @@ export function confinementProfile(scope: ConfinementScope): string {
 (allow file-write* ${temp} (subpath "${SHARED_TEMP}") (subpath "/dev"))
 (deny file-write* (regex #"${OUTSIDE_TEMP}"))
 (allow file-write* ${own} ${each("prefix", scope.outputs)})
-(deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
+${claudeFiles(scope.claudeTemp)}(deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
 (deny user-preference-write)
 (deny file-read* (regex #"^${inPattern(home)}/[^.]"))
 (allow file-read* ${each("subpath", tools)})
