@@ -81,16 +81,17 @@
 
 ## glob
 
-- glob は、`package.json` の `overrides` で 15.0.13 に固定している
+- glob は、`package.json` の `overrides` で 15.0.14 に固定している
   - 理由: textlint 16.1.4 が、脆弱性のある glob 13.0.7 を指定しているため
     - glob の脆弱性は、GHSA-qxr8-q827-836c と GHSA-c6wh-w8c3-cv3g である（14.0.5 以前が対象）
     - 15.0.4 以前の glob には、GHSA-ph72-6qx5-m2gq もある
+    - 15.0.13 以前の glob には、GHSA-w4g8-mp59-hhc3 もある
     - 引き込む minimatch 10.2.6 にも、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 がある
-  - glob 15.0.13 は minimatch 11 を引き込むので、minimatch の脆弱性も同時に直る
+  - glob 15.0.14 は minimatch 11 を引き込むので、minimatch の脆弱性も同時に直る
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: textlint が、脆弱性のない glob（15.0.5 以降）を指定したとき
+  - 見直す時期: textlint が、脆弱性のない glob（15.0.14 以降）を指定したとき
     - textlint 16.2.6 の指定（^14.0.9）では、まだ足りない
-  - 15.0.13 は textlint 自身の指定（^13.0.7）の範囲から外れる
+  - 15.0.14 は textlint 自身の指定（^13.0.7）の範囲から外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `bun test tools/doc-check/textlint.medium.test.ts` が通ること
     - textlint の CLI を1回起動するテストがある
@@ -99,15 +100,15 @@
 
 ## minimatch
 
-- minimatch は、`package.json` の `overrides` で 11.0.25 に固定している
+- minimatch は、`package.json` の `overrides` で 11.0.26 に固定している
   - 理由: @stryker-mutator/core 10.2.0 が、脆弱性のある minimatch 10.2.6 を引き込むため
     - 脆弱性は、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 である（11.0.7 以前が対象）
     - 11.0.24 以前の 11 系には、GHSA-p9q2-3w37-w9wr がある
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @stryker-mutator/core が、脆弱性のない minimatch（11.0.25 以降）を指定したとき
-  - 11.0.25 は @stryker-mutator/core 自身の指定（~10.2.4）の範囲から外れる
+  - 11.0.26 は @stryker-mutator/core 自身の指定（~10.2.4）の範囲から外れる
     - Stryker は、変異をかけるファイルと、写さないファイルを選ぶのに使う
-  - 11.0.25 は glob 15 自身の指定（^11.0.24）の範囲に入る
+  - 11.0.26 は glob 15 自身の指定（^11.0.26）の範囲に入る
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `COVERAGE=off bun test tools/mutation/main.medium.test.ts` が通ること
     - 本物の Stryker を流す
