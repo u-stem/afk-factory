@@ -5,6 +5,9 @@
 - `bun preview` の使い方
 - 見本で見せられるものと、見せられないもの
 - 操作の録画と、画面の撮影の台本の形、書き方、手での流し方
+- README に載せる画像の撮り方
+
+利用者が導入の前に見本を試す手順は、[README.md](../../README.md) の「見本で試す」にある。
 
 動きの細部と値の SSOT は、次のフォルダのコードとコメントである。
 
@@ -39,6 +42,8 @@
     - テストがある操作は、Chrome で押して確かめない
 - 見本が見せられない状態（下の「見せられないもの」）は、画面では確かめない
   - 確かめなかったことと理由を、報告に書く
+- 利用者も、導入の前に画面を試すのに使う
+  - 起動の出力の形、止め方、隔離を変えたら、README の「見本で試す」も直す
 - 起動すると、URL と、開ける画面のパスの一覧を出す
   - 一覧は、見本に足したタスクとプロダクトから導く
 - `--port <番号>` で、待ち受けるポートを決められる
@@ -55,6 +60,7 @@
   - 止める処理は、先に `trap` に置き、途中で失敗しても走らせる
 - 画像とログは、`mktemp -d` の一時フォルダに置く
   - 理由: 作業ツリーの外なら、コミットに混ざらないため
+  - コミットするのは、下の「README の画像」だけである
 
 リポジトリの最上位のフォルダで、次を流す。
 `/settings` は、変えた画面のパスに置き換える。
@@ -92,7 +98,7 @@ shot --viewport-size 390,844 --color-scheme light "$URL/settings" "$SHOTS/narrow
   - `ps -p <番号>` に、`preview pids:` の行に出た番号が、どれも残っていない
     - 残っていたら、その番号だけを `kill -TERM` で止める
     - ほかの番号の見本は、ほかの人や実行のものなので、止めない
-  - `git status --short` に、画像が出ない
+  - `git status --short` に、`docs/images/` の外の画像が出ない
 
 ### 押して開く状態を撮る
 
@@ -315,7 +321,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
 - 画像の名前は、並び順の番号と幅である（`1-wide.png`、`1-narrow.png`）
 - 撮った後に、画像を Read で開き、意図した画面が写っているかを見る
   - パスを書き間違えても、見つからないときの画面が撮れて、0 で終わるため
-- 画像は、コミットしない
+- 画像は、コミットしない（下の「README の画像」は別である）
 - すべて撮れたら 0 で、撮れない画像があれば 0 以外で終わる
   - 撮れない画像があっても、残りを撮る
     - 理由は、画像ごとに標準エラーに出す
@@ -345,6 +351,31 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
 - ページの下の端まで撮るときは、画面の高さをページに合わせて広げてから撮る
   - 広げないと、下にある枠（iframe）が白いまま写るため
 - `e2e/tools/screenshots.e2e.ts` が、上の `screens` を撮って確かめる
+
+## README の画像
+
+README に載せる画像は、`docs/images/` に置いてコミットする。
+
+- 撮った画像をコミットするのは、ここだけである
+  - 理由: GitHub で README を開いた人に、見せるため
+- 撮るのは、`bun preview` の画面だけにする
+  - 理由: 本物のタスク、リポジトリ、アカウントの名前を写さないため
+- ホームのパスや、撮った Mac の値が出る画面は使わない
+  - 例: 設定の「全般」の「データの場所」
+- 載せる画面の見た目か文を変えたら、撮り直す
+- コミットの前に、画像を Read で開き、写ったものを確かめる
+- README には、何の画面かが分かる代わりの文を添える
+
+`docs/images/welcome-back.png` は、「おかえり」の画面の本文を切り抜いたものである。
+
+- 切り抜くのは、上端の「内部エラーが急に増えています」の知らせを入れないためである
+  - 知らせは見本のデータで出ていて、画面からは消せない
+- 上の「Playwright で撮る」の `shot` の行を、次に置き換えて撮る
+
+```sh
+bunx --bun playwright screenshot --timeout 30000 --wait-for-timeout 1000 --viewport-size 1280,1200 --color-scheme light "$URL/welcome-back" "$SHOTS/full.png" || exit 1
+sips --cropToHeightWidth 910 1000 --cropOffset 80 264 "$SHOTS/full.png" --out docs/images/welcome-back.png
+```
 
 ## 隔離
 
