@@ -33,9 +33,9 @@ const MINUTE = 60_000;
 const SCRIPT = "/data/runs/run-0/out/recording-script.ts";
 const WRITTEN = "/data/runs/run-0/out/screenshots";
 const FOLDER = "/data/runs/run-1/screenshots";
-// 書かせるフォルダを空にするまでと、書かれた画像を受け取るとき。
 // 残す場所と、コマンドに書かせる場所の画像を消した跡。
 const CLEARED = [`clear ${FOLDER}`, `ready ${WRITTEN}`];
+// 書かせるフォルダを空にするまでと、書かれた画像を受け取るとき。
 const EMPTIED = [...CLEARED, `prepare ${WRITTEN}`];
 const TAKEN = `take ${WRITTEN} ${FOLDER}`;
 const OTHER = "d".repeat(40);
