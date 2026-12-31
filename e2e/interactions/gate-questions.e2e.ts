@@ -146,6 +146,9 @@ test("a question that may stay as it is can still get an own answer", async ({
     .locator("..")
     .getByRole("textbox")
     .fill("店の名前も入れる");
+  // 閉じても、替えた答えだと分かる。
+  await row(/メールの件名は/).press("Enter");
+  await expect(row(/メールの件名は/)).toContainText("店の名前も入れる変更");
 
   expect(await approvedAnswers(page)).toContainEqual({
     question: 5,

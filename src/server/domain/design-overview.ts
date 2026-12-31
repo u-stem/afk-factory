@@ -284,23 +284,25 @@ function skipsLines(
 ): boolean | undefined {
   const written = wordsOf(source.split("\n"));
   const quoted = wordsOf(lines);
-  const places: number[] = [];
-  for (const line of quoted) {
-    const at = written.indexOf(line, (places.at(-1) ?? -1) + 1);
-    if (at === -1) return undefined;
-    places.push(at);
-  }
-  const [first] = places;
-  return first === undefined
-    ? undefined
-    : (places.at(-1) ?? first) - first !== places.length - 1;
+  let from = 0;
+  const found = quoted.every((line) => {
+    const at = written.indexOf(line, from);
+    from = at + 1;
+    return at !== -1;
+  });
+  if (quoted.length === 0 || !found) return undefined;
+  // 同じ行が設計に2回あることもあるので、続いた並びがどこかにあれば、飛ばしていない。
+  return !written.some((_line, start) =>
+    quoted.every((line, index) => written[start + index] === line),
+  );
 }
 
-// ファイルの名前が、文の中に、ほかの名前の一部としてではなく出てくるか。
+// ファイルの名前が、文の中に、ほかの名前の一部としてではなく出てくるか。前の `./` と、後ろの `/` は、同じ名前の書き方の違いとみなす。
 const names = (text: string, path: string) =>
-  new RegExp(`(?<![\\w./-])${RegExp.escape(path)}(?![\\w/-]|\\.\\w)`, "u").test(
-    text,
-  );
+  new RegExp(
+    String.raw`(?<![\w./-])(?:\./)?${RegExp.escape(path)}(?!/?[\w-]|\.\w)`,
+    "u",
+  ).test(text);
 
 // 図の中身を整える。中身が残らないか、実物と違えば undefined。一部だけが落ちるか、設計の行を飛ばしていれば、省いた図とする。
 // 実物と違う行が1つでもあれば、図ごと落とす。その行だけを落とすと、設計にない見本ができるためである。

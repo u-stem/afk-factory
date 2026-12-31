@@ -19,7 +19,11 @@ const SOURCE: DesignSource = {
     "total  5",
     "```",
     "",
-    "`docs/new.md` is new.",
+    "`docs/new.md` is new, and ./setup.sh is run in templates/.",
+    "```",
+    "name   count",
+    "tries  9",
+    "```",
   ].join("\n"),
   files: ["LICENSE"],
 };
@@ -247,6 +251,30 @@ describe("the figure of readOverview", () => {
       omits: true,
     });
   });
+
+  test("is whole when a sample begins with a line that an earlier one has, too", () => {
+    expect(
+      readFigure({
+        ...SAMPLE,
+        omits: false,
+        lines: [
+          { text: "name  count", added: false },
+          { text: "tries  9", added: false },
+        ],
+      }),
+    ).toMatchObject({ omits: false });
+  });
+
+  test.each(["setup.sh", "templates"])(
+    "may name %s, which the design writes with a slash",
+    (path) => {
+      const items = [{ path, change: "added", note: "New" }] as const;
+
+      expect(readFigure({ ...FILES, items: [...items] })).toMatchObject({
+        items: [...items],
+      });
+    },
+  );
 
   test("is marked as a part when a step of a flow is dropped", () => {
     expect(

@@ -152,6 +152,14 @@ describe("the figure of what changes", () => {
     ).toContain('<span class="sr-only select-none">件数  2</span>');
   });
 
+  test("marks no line of a sample when none of them is new", () => {
+    const lines = [{ text: "total 5", added: false }];
+
+    expect(
+      textOf(figureHtml({ kind: "sample", title: "Now", omits: false, lines })),
+    ).not.toContain("追加");
+  });
+
   test("tells how each file changes, and that there are more", () => {
     expect(
       textOf(
