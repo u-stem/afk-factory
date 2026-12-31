@@ -61,7 +61,8 @@ function responseOf(result: RunResult, placeKind: RunPlaceKind | null) {
     designRefutation: null,
     changeRequest: null,
   };
-  return toRunResponse(listed);
+  // 報告の省ける欄は、JSON にする前の型では undefined を含み、画面と CLI の型に合わない。この実行に報告はないので、値を変えずに型だけを絞る。
+  return { ...toRunResponse(listed), reviewReport: null, prePrReviews: [] };
 }
 
 type Response = ReturnType<typeof responseOf>;

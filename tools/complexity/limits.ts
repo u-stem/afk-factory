@@ -76,7 +76,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/domain/launch-calls.ts": [20],
   "src/server/domain/pull-request-wait.ts": [20],
   "src/server/domain/registry-config.ts": [19],
-  "src/server/domain/review-handoff.ts": [29],
+  "src/server/domain/review-handoff.ts": [27],
   "src/server/domain/start-blocker.ts": [20],
   "src/server/domain/work-item.ts": [31, 20],
   "src/server/domain/work-log.ts": [17],

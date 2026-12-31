@@ -5,6 +5,7 @@ import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
 } from "@/server/domain/post-attempt";
+import type { ReadOnlyReason } from "@/server/domain/pull-request-review";
 import {
   composeFindingComment,
   composeReviewBody,
@@ -757,6 +758,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     executed: true,
     ranPrCode: true,
     readOnly: false,
+    readOnlyReason: null,
     stopReason: null,
     moved: false,
     ciFailed: false,
@@ -1175,6 +1177,32 @@ describe("composeReviewBody", () => {
       "\n\nコードは動かさず読んだだけです。この PR は、コードを動かす条件を満たしていません。\n\n",
     );
   });
+
+  test.each<[ReadOnlyReason, string]>([
+    ["other_author", "ラベルを付けた人が書いた PR ではないためです。"],
+    ["fork", "フォークから出した PR のためです。"],
+    [
+      "label_read_late",
+      "ラベルを付けてから読むまでに15分を過ぎ、どのコミットへの依頼か分からなかったためです。PR のラベルを付け直すと、コードを動かせるレビューを、もう一度始めます。",
+    ],
+    [
+      "head_moved",
+      "ラベルを付けた後に、PR の先頭が動いたためです。PR のラベルを付け直すと、コードを動かせるレビューを、もう一度始めます。",
+    ],
+    [
+      "others_reply",
+      "ほかの人の返信を受けて始めたレビューのためです。PR のラベルを付け直すと、コードを動かせるレビューを、もう一度始めます。",
+    ],
+  ])(
+    "says why a review only read the code, and what helps: %s",
+    (readOnlyReason, text) => {
+      expect(
+        composeReviewBody(
+          bodyInput({ executed: false, readOnly: true, readOnlyReason }),
+        ),
+      ).toContain(`\n\nコードは動かさず読んだだけです。${text}\n\n`);
+    },
+  );
 
   test("says near the conclusion that the code could be run but was not, and not in the footer", () => {
     const body = composeReviewBody(bodyInput({ ranPrCode: false }));

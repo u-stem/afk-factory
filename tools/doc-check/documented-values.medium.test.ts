@@ -68,6 +68,7 @@ import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import { canceledCleanupDueMs } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
+import { SCREENSHOT_LIMITS } from "@/server/domain/screenshots";
 import { SIGN_IN_CODE_TTL_MS } from "@/server/domain/sign-in";
 import { START_AFTER_MAX_AHEAD_MS } from "@/server/domain/start-after";
 import { UPDATE_CHECK_INTERVAL_MS } from "@/server/domain/update-status";
@@ -116,6 +117,14 @@ const mutationNeedsMinutes =
 
 const recordingMinutes = RECORDING_LIMITS.capMs / MS_PER_MINUTE;
 const recordingMib = RECORDING_LIMITS.maxBytes / (1024 * 1024);
+
+const screenshotMinutes = SCREENSHOT_LIMITS.capMs / MS_PER_MINUTE;
+const screenshotMib = SCREENSHOT_LIMITS.imageBytes / (1024 * 1024);
+const screenshotSide = SCREENSHOT_LIMITS.imageSide.toLocaleString("en-US");
+const screenshotListKib = SCREENSHOT_LIMITS.listBytes / 1024;
+// 画像は、画面ごとに、広い幅と狭い幅の2枚である。
+const screenshotCount = SCREENSHOT_LIMITS.screens * 2;
+const screenshotTotalMib = screenshotCount * screenshotMib;
 
 const imageMib = WORK_ITEM_IMAGE_LIMITS.bytes / (1024 * 1024);
 
@@ -828,7 +837,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // 操作の録画の上限(`RECORDING_LIMITS`)
   [
     "docs/reference/repositories.md",
-    `コマンドは、${recordingMinutes}分までに終わるようにします`,
+    `- コマンドは、${recordingMinutes}分までに終わるようにします`,
   ],
   [
     "docs/reference/repositories.md",
@@ -844,6 +853,55 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/development/preview.md",
     `録画の上限は、${recordingMinutes}分と ${recordingMib} MiB である`,
+  ],
+
+  // 画面の撮影の上限(`SCREENSHOT_LIMITS`)
+  [
+    "docs/reference/repositories.md",
+    `撮影のコマンドは、${screenshotMinutes}分までに終わるようにします`,
+  ],
+  [
+    "docs/reference/repositories.md",
+    `${screenshotMinutes}分で止めたときも、使える画像は残します`,
+  ],
+  [
+    "docs/reference/repositories.md",
+    `画面は${SCREENSHOT_LIMITS.screens}つまで、名前は${SCREENSHOT_LIMITS.nameLength}文字まで`,
+  ],
+  [
+    "docs/reference/repositories.md",
+    `${SCREENSHOT_LIMITS.screens + 1}つ以上あるか、名前が空か重なると`,
+  ],
+  ["docs/reference/repositories.md", `大きさは、${screenshotListKib} KiB まで`],
+  [
+    "docs/reference/repositories.md",
+    `1枚の大きさは ${screenshotMib} MiB まで、1辺は ${screenshotSide} ピクセルまで`,
+  ],
+  [
+    "docs/reference/data.md",
+    `1つの実行で${screenshotCount}枚、${screenshotTotalMib} MiB までです`,
+  ],
+  ["docs/factory/limits.md", `- コマンドは、${screenshotMinutes}分で止める`],
+  ["docs/factory/limits.md", `画面は、${SCREENSHOT_LIMITS.screens}つまで`],
+  ["docs/factory/limits.md", `2つの幅で${screenshotCount}枚まで`],
+  ["docs/factory/limits.md", `画像は、1枚 ${screenshotMib} MiB まで`],
+  ["docs/factory/limits.md", `合計は ${screenshotTotalMib} MiB まで`],
+  ["docs/factory/limits.md", `画像の1辺は、${screenshotSide} ピクセルまで`],
+  [
+    "docs/factory/limits.md",
+    `\`screens.json\`）は、${screenshotListKib} KiB まで`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `画面の名前は、${SCREENSHOT_LIMITS.nameLength}文字まで`,
+  ],
+  [
+    "docs/factory/agent.md",
+    `変えた画面と状態を、${SCREENSHOT_LIMITS.screens}つまで挙げさせる`,
+  ],
+  [
+    "docs/factory/agent.md",
+    `画面の名前は、${SCREENSHOT_LIMITS.nameLength}文字まで`,
   ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)

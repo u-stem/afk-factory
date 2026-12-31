@@ -26,7 +26,8 @@ import {
  * - `not_factory_pull_request`: ファクトリーが作った PR でない
  * - `origin_unverified`: 元のタスクの PR が、レビューした PR と同じリポジトリのものだと、GitHub の ID で確かめられない
  * - `not_current_pull_request`: レビューした PR が、元のタスクの今の PR でないか、このレビューが、その PR のいちばん新しいレビューでない
- * - `untrusted_chain`: レビューの結果に、ほかの人の文が混ざりうる(読むだけの方式か、ほかの人の返信を受けた連なり)
+ * - `read_only_review`: 読むだけの方式のレビューだった。結果に、ほかの人の文が混ざりうる
+ * - `untrusted_chain`: 前のレビューからほかの人の文が混ざりうるか、このレビューがほかの人の返信を受けた。`read_only_review` を分ける前の記録では、読むだけの方式のレビューも含む
  * - `post_discarded`: 下書きで書いたレビューを、利用者が捨てた
  * - `post_held`: レビューの投稿を、関所が止めた(秘密の値、この Mac のパス、通知の印、読んだ場所)
  * - `mention_found`、`local_path`、`leak_found`: 「レビューの投稿」が切れていて、投稿の関所が走っていないので、渡す前に同じ関所にかけたところ、止める理由に当たった
@@ -58,6 +59,7 @@ export const HANDOFF_REFUSALS = [
   "not_factory_pull_request",
   "origin_unverified",
   "not_current_pull_request",
+  "read_only_review",
   "untrusted_chain",
   "post_discarded",
   "post_held",
@@ -101,8 +103,8 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     origin_unverified: "PR のリポジトリを GitHub の ID で確認できなかった",
     not_current_pull_request:
       "この PR を作ったタスクの、今の PR のいちばん新しいレビューではなかった",
-    untrusted_chain:
-      "読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
+    read_only_review: "コードを動かさず、読むだけのレビューだった",
+    untrusted_chain: "ほかの人の文が混ざっているおそれがあった",
     post_discarded: "下書きのレビューを人が破棄した",
     post_held: "レビューの投稿を関所が止めた",
     mention_found: "通知の印が残る文を含んでいた",
@@ -224,6 +226,19 @@ export type HandoffVerdict =
       readonly textGate: boolean;
     };
 
+// 指摘の文を、元のタスクに渡してはいけない理由(`judgeHandoffFromRecords` の6と7)。
+// ほかの人の文が混ざりうるか、投稿を人か関所が止めた文である。渡してよければ null。
+function textRefusal(
+  { trusted, post }: Pick<HandoffRecordFacts, "trusted" | "post">,
+  { mode }: Pick<ReviewReport, "mode">,
+): HandoffRefusal | null {
+  if (!trusted) {
+    return mode === "read_only" ? "read_only_review" : "untrusted_chain";
+  }
+  if (post === "discarded") return "post_discarded";
+  return post === "held" ? "post_held" : null;
+}
+
 /**
  * ファクトリーが作った PR のレビューの指摘を、元のタスクに渡すかを、保存した記録から決める。
  *
@@ -291,13 +306,8 @@ export function judgeHandoffFromRecords(
   if (!origin.current) {
     return { kind: "refuse", reason: "not_current_pull_request" };
   }
-  if (!facts.trusted) {
-    return { kind: "refuse", reason: "untrusted_chain" };
-  }
-  if (facts.post === "discarded") {
-    return { kind: "refuse", reason: "post_discarded" };
-  }
-  if (facts.post === "held") return { kind: "refuse", reason: "post_held" };
+  const unfit = textRefusal(facts, report);
+  if (unfit !== null) return { kind: "refuse", reason: unfit };
   if (facts.post === "waiting") return { kind: "wait" };
   const acceptsRequests = judgeChangeRequest(origin).ok;
   // 確認待ちなのに受けないのは、依頼を受けない種別のタスクである。待っても受けない。

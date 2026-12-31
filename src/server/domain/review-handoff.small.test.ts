@@ -212,6 +212,11 @@ describe("judgeHandoffFromRecords", () => {
       "not_current_pull_request",
     ],
     [
+      "a review that only read",
+      { trusted: false, report: { ...report(), mode: "read_only" } },
+      "read_only_review",
+    ],
+    [
       "a chain that may hold text of others",
       { trusted: false },
       "untrusted_chain",

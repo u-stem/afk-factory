@@ -7,6 +7,9 @@ export const REREVIEW_ASK_LABEL = "もう一度レビューする";
 /** レビューの実行の、指摘を元のタスクの修正に渡す判断。API の実行の `handoff` である。 */
 export type ReviewHandoffView = NonNullable<Run["handoff"]>;
 
+// ほかの人の文が混ざりうるので渡さなかったときに、次にすることを伝える文。付け直すと、最初から確かめるレビューが始まり、その指摘は渡せる。
+const RELABEL_TEXT = "PR のラベルを付け直すと、もう一度レビューします";
+
 // 渡さなかった理由ごとの文。件数と元のタスクの番号は、文の中に入れる。
 // 渡す指摘がない理由(`no_findings`、`before_handoff`)は、文を持たない(null)。
 // `minor_only` の文は、回数に触れない。前の決まりは、渡した回数が1の再レビューでも `minor_only` を記録していたため。
@@ -30,8 +33,10 @@ const REFUSAL_SENTENCES: Readonly<
     `指摘${count}件は PR のリポジトリを GitHub の ID で確認できなかったので渡していません`,
   not_current_pull_request: (count, origin) =>
     `指摘${count}件は ${workItemRef(origin)} の今の PR のレビューではなかったので渡していません`,
+  read_only_review: (count) =>
+    `指摘${count}件は読むだけのレビューのものなので渡していません。${RELABEL_TEXT}`,
   untrusted_chain: (count) =>
-    `指摘${count}件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
+    `指摘${count}件はほかの人の文が混ざっているおそれがあるので渡していません。${RELABEL_TEXT}`,
   post_discarded: (count) =>
     `指摘${count}件は下書きのレビューを破棄したので渡していません`,
   post_held: (count) =>
