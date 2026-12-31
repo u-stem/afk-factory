@@ -78,7 +78,6 @@ function setUp(
   const screenshots = createFakeRunScreenshots();
   const logged: string[] = [];
   const files = createScreenshotFiles();
-  let runs = 0;
   const base = fakeContext(NOW);
   const dirs = { ...base.deps.dirs, data: root, runs: join(root, "runs") };
   folder = screenshotsPath(dirs, base.run.id);
@@ -89,7 +88,6 @@ function setUp(
       ...base.usage,
       timeLeft: () => 60 * 60_000,
       runCommand: async () => {
-        runs += 1;
         writeFileSync(
           join(folder, "screens.json"),
           JSON.stringify({ screens: [{ name: "設定" }] }),
@@ -153,7 +151,6 @@ function setUp(
     capture: () => captureScreens(context, HEAD, ["src/client/a.tsx"]),
     screenshots,
     logged,
-    runs: () => runs,
   };
 }
 

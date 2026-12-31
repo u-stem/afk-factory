@@ -156,6 +156,31 @@ describe("keepOnly", () => {
   });
 });
 
+// ファイルの操作を試し、挙げたコードの失敗なら undefined を返す。ほかの失敗は、そのまま投げる。
+function attempt<T>(code: "ENOENT" | "EEXIST", run: () => T): T | undefined {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === code) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+// 消す処理と並んで動くので、フォルダは、どの操作の間にも、移るか、戻るか、作り直される。
+// 有無を先に確かめず、操作の失敗で知り、リンクを置けるまで繰り返す。
+function replaceMovingFolder() {
+  for (let count = 0; ; count += 1) {
+    attempt("ENOENT", () => renameSync(folder, `${folder}-old-${count}`));
+    const linked = attempt("EEXIST", () => {
+      symlinkSync(outside, folder);
+      return true;
+    });
+    if (linked) return;
+  }
+}
+
 // 消す途中で、残ったコマンドが、フォルダをよその場所へのリンクに差し替える場面。
 describe("when the folder becomes a link while files are being removed", () => {
   const OTHERS = Array.from({ length: 300 }, (_, index) => `other-${index}`);
@@ -177,14 +202,11 @@ describe("when the folder becomes a link while files are being removed", () => {
       }
 
       const removing = files[method](folder, [NAME]).catch(() => {});
-      while (
-        existsSync(folder) &&
-        readdirSync(folder).length > OTHERS.length - gone
-      ) {
-        await Bun.sleep(0);
-      }
-      if (existsSync(folder)) renameSync(folder, `${folder}-old`);
-      symlinkSync(outside, folder);
+      // フォルダがなければ、もう移されたか消されたので、待たずに差し替える。
+      const left = () =>
+        attempt("ENOENT", () => readdirSync(folder).length) ?? 0;
+      while (left() > OTHERS.length - gone) await Bun.sleep(0);
+      replaceMovingFolder();
       await removing;
 
       expect(readdirSync(outside).toSorted()).toEqual(OTHERS.toSorted());
