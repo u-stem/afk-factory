@@ -232,10 +232,14 @@ function requirementsProblem(item: RunContext["item"]): Problem {
   };
 }
 
-// 囲いの中で通らなかったコマンドに添える文。人には失敗の詳細で、エージェントには直しの頼みで渡る。
-// 理由: 書かないと、囲いを外すか、通らないコマンドを消して進めることがあり、人には、通らない訳が出力だけでは分からないため。
-// 消してよい条件: この文を外した実行で、囲いのせいで通らないコマンドが設定に残り、失敗の詳細から囲いのせいと読めることを確かめたとき。
-const CONFINEMENT_NOTE = `The command ran in the confinement, where the logins of the user, the other folders in the home of the user, Docker and a nested sandbox-exec cannot be used. A check that needs a login, Docker or an external service does not belong in the config: take it out and report it in "excluded" with the pull request. If the confinement is why any other command cannot pass, or why the setup cannot install the dependencies, keep "confinement" and the command in ${CONFIG_PATH} and let the run fail. Only a person may decide to go without the confinement, by writing ${CONFIG_PATH} by hand.`;
+// 囲いの中で通らなかったコマンドに添える文。`detail` は人が失敗の詳細で読み、`fix` はエージェントが直しの頼みで読む。
+// `detail` は、改行のない短い1文ずつにする。詳細の箱は折り返さず、`afktory show` は末尾の数行だけを端末の幅で切って出すため。
+// `fix` の理由: 書かないと、囲いを外すか、通らないコマンドを消して進めることがあるため。検証をすべて外すと、設定が空の `checks` で落ち、通らない訳が残らない。
+// `fix` を消してよい条件: この文を外した実行で、囲いのせいで通らないコマンドが設定に残り、失敗の詳細から囲いのせいと読めることを確かめたとき。
+const CONFINEMENT_NOTE = {
+  detail: `Ran in the confinement (no logins, no Docker). To go without it, write ${CONFIG_PATH} by hand.`,
+  fix: `The command ran in the confinement, where the logins of the user, the other folders in the home of the user, Docker and a nested sandbox-exec cannot be used. A check that needs a login, Docker or an external service does not belong in the config: take it out and report it in "excluded" with the pull request. If that would leave no checks, keep it in the config and let the run fail, so that its output stays in the failure. If the confinement is why any other command cannot pass, or why the setup cannot install the dependencies, keep "confinement" and the command in ${CONFIG_PATH} and let the run fail. Only a person may decide to go without the confinement, by writing ${CONFIG_PATH} by hand.`,
+} as const;
 
 // 囲いの中で動かす初期設定なら、通らなかったコマンドの最後の1つに、囲いの中で動いたことを添える。
 function withConfinementNote(

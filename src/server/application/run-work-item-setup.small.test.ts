@@ -1371,7 +1371,7 @@ describe("a setup item", () => {
           expect(world.latest()).toMatchObject({
             failureKind: "checks_failed",
             failureDetail: expect.stringMatching(
-              /Operation not permitted\n\nThe command ran in the confinement, /,
+              /Operation not permitted\n\nRan in the confinement [^\n]+ write \.afktory\/config\.json by hand\.$/,
             ),
           });
         },
@@ -1438,7 +1438,61 @@ describe("a setup item", () => {
           },
         });
 
-        expect(result.detail?.split("ran in the confinement")).toHaveLength(2);
+        expect(result.detail?.split("Ran in the confinement")).toHaveLength(2);
+      });
+
+      // 見出しだけの詳細にならないので、画面は「検証は何も出力しませんでした。」と出さない。
+      test.each([
+        ["unformatted", ""],
+        ["", ""],
+        ["", "boom"],
+      ])(
+        "says where the commands ran when two checks fail with the outputs %j and %j",
+        async (format, test) => {
+          const result = await failure({
+            heads: [{ text: "own" }],
+            reads: {
+              own: {
+                kind: "present",
+                config: {
+                  ...AGENT_CONFIG,
+                  checks: [
+                    { name: "format", run: "bun fmt --check", kind: "format" },
+                    { name: "test", run: "bun test" },
+                  ],
+                },
+              },
+            },
+            commandResults: {
+              "bun fmt --check": [{ ok: false, output: format }],
+              "bun test": [{ ok: false, output: test }],
+            },
+          });
+
+          expect(result.detail?.split("Ran in the confinement")).toHaveLength(
+            2,
+          );
+        },
+      );
+
+      test("leaves the instructions for the agent out of the detail", async () => {
+        const result = await failure({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        expect(result.detail).not.toContain("excluded");
+      });
+
+      test("tells the agent to keep the check when taking it out leaves no checks", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          "If that would leave no checks, keep it in the config",
+        );
       });
 
       test("records the name of the failing check", async () => {

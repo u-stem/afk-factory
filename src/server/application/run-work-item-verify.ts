@@ -60,12 +60,15 @@ export type Verified = {
 };
 
 // 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。添える文は、出力と段落を分ける。
-// 出力が空なら、添える文は入れない。画面は、見出しの後が空のときだけ、何も出力しなかったと出すため(`failureOutput`)。
-function problemText({ detail, check, note }: Problem): string {
+// 問題が1つだけで、出力が空なら、添える文は入れない。画面は、見出しの後が空のときだけ、何も出力しなかったと出すため(`failureOutput`)。
+function problemText(
+  { detail, check, note }: Problem,
+  _index: number,
+  problems: readonly Problem[],
+): string {
   const text = check === undefined ? detail : `${detail}\n${check.output}`;
-  return note === undefined || check?.output.trim() === ""
-    ? text
-    : `${text}\n\n${note}`;
+  const silent = problems.length === 1 && check?.output.trim() === "";
+  return note === undefined || silent ? text : `${text}\n\n${note.detail}`;
 }
 
 // エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
@@ -75,7 +78,7 @@ function toFixProblem(problem: Problem): FixProblem {
     ? { detail: problem.detail }
     : {
         check: problem.check,
-        ...(problem.note === undefined ? {} : { detail: problem.note }),
+        ...(problem.note === undefined ? {} : { detail: problem.note.fix }),
       };
 }
 
