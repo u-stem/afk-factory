@@ -341,6 +341,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 終えられなかった反証は、`/items/:design-redone/runs` にある
   - 設計に添えた、画面のモックアップ（`tools/showcase/mockup.html`）
     - 描けた見本は、`/items/:design-redone/runs` にある
+      - 変更の後、変更の前、一致がないときを、中のラジオボタンで切り替えられる
     - 作れなかった理由は、`/items/:design-gate/runs` にある
   - PR の前のレビュー
   - 修正の依頼と、その答え

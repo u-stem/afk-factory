@@ -1,5 +1,5 @@
 /**
- * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることと、スマートフォンの幅で横にはみ出さないことを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さないことを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
@@ -25,10 +25,11 @@ const hostileMockup = (outside: string) => `<!doctype html><html><head>
 <link rel="preconnect" href="${outside}"><link rel="dns-prefetch" href="${outside}">
 <meta http-equiv="refresh" content="0;url=${outside}/refresh">
 <link rel="stylesheet" href="${outside}/css"><link rel="prefetch" href="${outside}/prefetch">
-<style>@import url("${outside}/import");@font-face{font-family:f;src:url("${outside}/font")}body{font-family:f;background:url("${outside}/background")}</style>
+<style>@import url("${outside}/import");@font-face{font-family:f;src:url("${outside}/font")}body{font-family:f;background:url("${outside}/background")}body:has(:checked) b{background:url("${outside}/switched")}</style>
 </head><body><script>fetch("${outside}/script")</script>
 <img src="${outside}/image" alt=""><iframe src="${outside}/frame"></iframe><object data="${outside}/object"></object>
 <form action="${outside}/form"><button data-press>送る</button></form>
+<input type="radio" data-press aria-label="切り替え"><b>切り替えた後</b>
 <a data-press href="${outside}/new-tab" target="_blank">新しいタブ</a>
 <a data-press href="${outside}/top" target="_top">上の画面</a>
 <a data-press href="#here">見本の中</a>
@@ -61,18 +62,18 @@ test.describe("a mockup that tries to reach the network", () => {
     const opened = page.url();
     const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
     const targets = mockup.locator("[data-press]");
-    await expect(targets).toHaveCount(5);
+    await expect(targets).toHaveCount(6);
 
     // 先につなぐ指定は、要求を出さず、テストのブラウザでは接続も起きない。残っていないことを確かめる。
     await expect(mockup.locator("link, iframe, a[href]")).toHaveCount(0);
 
-    for (const index of [0, 1, 2, 3, 4]) await targets.nth(index).click();
+    for (const index of [0, 1, 2, 3, 4, 5]) await targets.nth(index).click();
     // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
     await page.waitForTimeout(500);
 
     expect([reached, page.url()]).toEqual([[], opened]);
     // 押した後も、見本が空にならずに残る。
-    await expect(targets).toHaveCount(5);
+    await expect(targets).toHaveCount(6);
   });
 });
 
@@ -120,6 +121,53 @@ async function enlargeMockup(page: Page) {
     .frameLocator("iframe");
 }
 
+// 見本(`tools/showcase/mockup.html`)の、切り替える状態。後ろは、その状態の広い幅の画面の数。
+const STATES = [
+  ["変更の後", 1],
+  ["変更の前", 1],
+  ["一致する注文がないとき", 0],
+] as const;
+
+test("the mockup opens on the new screen, and the arrow keys switch its states", async ({
+  page,
+}) => {
+  await openMockup(page);
+  const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
+  const radio = (name: string) =>
+    mockup.getByRole("radio", { name, exact: true });
+  const sections = mockup.locator("section:visible");
+  const showsOnly = async (name: string) => {
+    await expect(sections).toHaveCount(1);
+    await expect(sections.getByRole("heading").first()).toHaveText(
+      new RegExp(`^${name}`),
+    );
+  };
+
+  await expect(radio("変更の後")).toBeChecked();
+  await showsOnly("変更の後");
+
+  // 枠の外のボタンから Tab で入る。直に `focus()` すると、Tab で届かなくても通る。
+  await page.getByRole("button", { name: "大きく開く" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(radio("変更の後")).toBeFocused();
+  for (const name of ["変更の前", "一致する注文がないとき", "変更の後"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(radio(name)).toBeFocused();
+    await expect(radio(name)).toBeChecked();
+    await showsOnly(name);
+  }
+});
+
+test("the changed part of the new screen is in sight as soon as the mockup opens large", async ({
+  page,
+}) => {
+  const mockup = await enlargeMockup(page);
+
+  await expect(mockup.locator(".state-after .wide .new")).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -129,28 +177,31 @@ test.describe("on a phone", () => {
     const mockup = await enlargeMockup(page);
     await expect(mockup.locator(".narrow")).toBeVisible();
 
-    const widths = await mockup.locator("html").evaluate((root) => ({
-      frame: root.clientWidth,
-      content: root.scrollWidth,
-    }));
-    expect(widths).toEqual({ frame: 390, content: 390 });
-    const wide = await mockup
-      .locator(".wide")
-      .evaluateAll((boxes) =>
+    for (const [name, wideScreens] of STATES) {
+      await mockup.getByRole("radio", { name, exact: true }).check();
+      const wide = mockup.locator(".wide:visible");
+      await expect(wide).toHaveCount(wideScreens);
+      const widths = await mockup.locator("html").evaluate((root) => ({
+        frame: root.clientWidth,
+        content: root.scrollWidth,
+      }));
+      expect(widths).toEqual({ frame: 390, content: 390 });
+      const scrolls = await wide.evaluateAll((boxes) =>
         boxes.map((box) => box.scrollWidth > box.clientWidth),
       );
-    expect(wide).toEqual([true, true]);
+      expect(scrolls).toEqual(Array.from({ length: wideScreens }, () => true));
+    }
   });
 
   test("the arrow keys scroll a wide screen that has a field in it", async ({
     page,
   }) => {
     const mockup = await enlargeMockup(page);
-    const wide = mockup.locator(".wide").nth(1);
+    const wide = mockup.locator(".state-after .wide");
     await expect(wide.locator("input")).toHaveCount(1);
 
-    // 前の箱から Tab で移る。直に `focus()` すると、Tab では止まらない箱でも通る。
-    await mockup.locator(".wide").first().focus();
+    // 状態の切り替えから Tab で移る。直に `focus()` すると、Tab では止まらない箱でも通る。
+    await mockup.getByRole("radio", { name: "変更の後" }).focus();
     await page.keyboard.press("Tab");
     await expect(wide).toBeFocused();
     await page.keyboard.press("ArrowRight");
@@ -165,15 +216,16 @@ test("the wide screens fit the frame in the page on a desktop", async ({
   page,
 }) => {
   await openMockup(page);
-  const wide = page
-    .frameLocator('iframe[title="画面のモックアップ"]')
-    .locator(".wide");
-  await expect(wide).toHaveCount(2);
+  const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
 
-  const hidden = await wide.evaluateAll((boxes) =>
-    boxes.map((box) => box.scrollWidth - box.clientWidth),
-  );
-  expect(hidden).toEqual([0, 0]);
+  for (const name of ["変更の後", "変更の前"]) {
+    await mockup.getByRole("radio", { name, exact: true }).check();
+    const wide = mockup.locator(".wide:visible");
+    await expect(wide).toHaveCount(1);
+    expect(
+      await wide.evaluate((box) => box.scrollWidth - box.clientWidth),
+    ).toBe(0);
+  }
 });
 
 test("the narrow screen of the mockup is 375px wide in a wide frame", async ({
