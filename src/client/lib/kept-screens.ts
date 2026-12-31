@@ -22,6 +22,15 @@ type Kept<T> = {
   readonly readAt: number;
 };
 
+/** 前もって読んでいる途中のもの。 */
+type ReadingAhead = {
+  readonly key: string;
+  /** 読み始めたときの、変更の数。 */
+  readonly changes: number;
+  /** 読み終わり。読めなくても、投げずに終わる。 */
+  readonly done: Promise<void>;
+};
+
 /**
  * デバイスの画面を、前に読めた内容ですぐ開き、裏で読み直すための入れ物を作る。
  *
@@ -49,7 +58,7 @@ export function createKeptScreens(options: {
      * loader を、前に読めた内容で先に答えるように包む。
      *
      * 前の内容で答えるのは、次の2つのときである。
-     * - 画面を開くとき
+     * - 画面を開くとき。前もって読んでいる途中なら、その答えが届くのを待つ
      * - 読み直しの途中で、ほかの画面へ移り始めたとき。移る先が、読み直しの終わりを待たないようにするため
      *
      * @param load 包む loader。
@@ -70,6 +79,7 @@ export function createKeptScreens(options: {
       const { keyOf = () => "", whenKept = (value: T) => value } = screen;
       const kept = new Map<string, Kept<T>>();
       let started = 0;
+      let readingAhead: ReadingAhead | undefined;
 
       async function read(context: C): Promise<T> {
         const key = keyOf(context);
@@ -99,23 +109,41 @@ export function createKeptScreens(options: {
         return whenKept(last.value);
       }
 
+      // 前もって読んでいる途中に開いたら、その答えを待って使う。初めから読み直すと、もう届くものを、もう一度待つため。
+      // 届いた後に開いたときと同じく、裏で読み直す。
+      // 読めなかったときと、待つ間にこの画面が何かを変えたときは、ふつうに読む。
+      async function open(context: C): Promise<T> {
+        const coming = readingAhead;
+        if (
+          coming?.key === keyOf(context) &&
+          coming.changes === options.changes()
+        ) {
+          await coming.done;
+          const arrived = unchanged(context);
+          if (arrived !== undefined) return answerWith(arrived);
+        }
+        return read(context);
+      }
+
       const { ahead } = screen;
       if (ahead !== undefined) {
-        let reading = false;
         aheads.push(() => {
           const context = ahead();
           const last = unchanged(context);
           const isNew =
             last !== undefined &&
             options.now() - last.readAt <= READ_AHEAD_MAX_AGE_MS;
-          if (reading || isNew) return;
-          reading = true;
+          if (readingAhead !== undefined || isNew) return;
+          const changes = options.changes();
           // 読めなければ、次の機会にまた読む。開くときに、ふつうに読む。
-          void read(context)
-            .catch(() => undefined)
-            .finally(() => {
-              reading = false;
-            });
+          const done = read(context).then(
+            () => undefined,
+            () => undefined,
+          );
+          readingAhead = { key: keyOf(context), changes, done };
+          void done.then(() => {
+            readingAhead = undefined;
+          });
         });
       }
 
@@ -132,7 +160,10 @@ export function createKeptScreens(options: {
         };
         signal.addEventListener("abort", onAbort, { once: true });
         try {
-          return await Promise.race([read(context), cutShort.promise]);
+          return await Promise.race([
+            context.cause === "enter" ? open(context) : read(context),
+            cutShort.promise,
+          ]);
         } finally {
           signal.removeEventListener("abort", onAbort);
         }

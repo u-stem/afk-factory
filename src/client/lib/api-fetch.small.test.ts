@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
-import { apiChanges, apiFetch, createApiFetch } from "@/client/lib/api-fetch";
+import {
+  apiChanges,
+  apiFetch,
+  createApiFetch,
+  uncountedApiFetch,
+} from "@/client/lib/api-fetch";
 import { signInState } from "@/client/lib/sign-in-state";
 
 // 鍵の置き場と、送った要求の記録と、サインインしていないと知らせた回数を持つ、`apiFetch`。
@@ -31,6 +36,7 @@ function setup(
     signedOut: () => {
       signedOut += 1;
     },
+    changing: () => undefined,
   });
   return { fetchWithKey, keys, sent, signedOut: () => signedOut };
 }
@@ -63,6 +69,7 @@ describe("createApiFetch", () => {
       },
       keys: { read: () => "abc", forget: () => {} },
       signedOut: () => {},
+      changing: () => {},
     });
 
     await fetchWithKey("/api/factory", {
@@ -135,7 +142,8 @@ describe("apiFetch", () => {
     signInState.set("checking");
   });
 
-  test("signs the screen out when the server refuses the key of this browser", async () => {
+  // 鍵を持つブラウザで、サーバーがいつも同じ答えを返す。
+  function answerWith(status: number) {
     const values = new Map([[ACCESS_KEY_STORAGE_KEY, "abc"]]);
     Object.defineProperty(globalThis, "localStorage", {
       value: {
@@ -145,58 +153,70 @@ describe("apiFetch", () => {
       configurable: true,
     });
     globalThis.fetch = Object.assign(
-      async () => new Response(null, { status: 401 }),
+      async () => new Response(null, { status }),
       { preconnect: realFetch.preconnect },
     );
+  }
+
+  test("signs the screen out when the server refuses the key of this browser", async () => {
+    answerWith(401);
 
     await neverSettles(apiFetch("/api/factory"));
 
     expect(signInState.get()).toBe("signed-out");
   });
+
+  test.each([
+    ["counts a change", apiFetch, 2],
+    ["leaves out what is sent uncounted", uncountedApiFetch, 0],
+  ])("%s", async (_name, send, steps) => {
+    answerWith(204);
+    const before = apiChanges();
+    await send("/api/items", { method: "PUT" });
+
+    expect(apiChanges() - before).toBe(steps);
+  });
 });
 
-describe("apiChanges", () => {
-  // `send` の間と、答えの後に、数がいくつ進んだかを返す。
-  async function changesOf(method: string | undefined, status = 200) {
-    let before = apiChanges();
-    const steps: number[] = [];
-    const step = () => {
-      steps.push(apiChanges() - before);
-      before = apiChanges();
-    };
+describe("counting the changes", () => {
+  // `send` の間と、答えの後に、知らせが何回来たかを返す。
+  async function changesOf(
+    method: string | undefined,
+    answer: () => Response | Promise<Response> = () => new Response(null),
+  ) {
+    let count = 0;
+    let during = 0;
     const send = createApiFetch({
       send: async () => {
-        step();
-        return new Response(null, { status });
+        during = count;
+        return answer();
       },
       keys: { read: () => "abc", forget: () => undefined },
       signedOut: () => undefined,
+      changing: () => {
+        count += 1;
+      },
     });
-    await send("/api/items", method === undefined ? {} : { method });
-    step();
-    return steps;
+    await send("/api/items", method === undefined ? {} : { method }).catch(
+      () => undefined,
+    );
+    return [during, count - during];
   }
 
   test.each(["POST", "PUT", "PATCH", "DELETE"])(
-    "moves on before and after %s, so that no read across it is kept",
+    "tells before and after %s, so that no read across it is kept",
     async (method) => {
       expect(await changesOf(method)).toEqual([1, 1]);
     },
   );
 
-  test.each(["GET", undefined])("stays for %s", async (method) => {
+  test.each(["GET", undefined])("tells nothing for %s", async (method) => {
     expect(await changesOf(method)).toEqual([0, 0]);
   });
 
-  test("moves on after a request that did not arrive", async () => {
-    const send = createApiFetch({
-      send: () => Promise.reject(new TypeError("Failed to fetch")),
-      keys: { read: () => "abc", forget: () => undefined },
-      signedOut: () => undefined,
-    });
-    const before = apiChanges();
-    await send("/api/items", { method: "POST" }).catch(() => undefined);
+  test("tells after a request that did not arrive", async () => {
+    const failed = () => Promise.reject(new TypeError("Failed to fetch"));
 
-    expect(apiChanges() - before).toBe(2);
+    expect(await changesOf("POST", failed)).toEqual([1, 1]);
   });
 });

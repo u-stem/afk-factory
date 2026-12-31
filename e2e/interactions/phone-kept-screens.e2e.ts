@@ -32,7 +32,8 @@ async function holdAnswers(phone: Page): Promise<() => void> {
   return gate.resolve;
 }
 
-// 「提案」の一覧を、開く前に読み終えるまで待つ。
+// 「提案」を、開く前に読み始めて、案の答えが届くまで待つ。
+// 不具合の答えは、まだ届いていないことがある。そのときも、届いた答えで開く。
 const proposalsRead = (phone: Page) =>
   phone.waitForResponse((response) =>
     new URL(response.url()).pathname.endsWith("/api/audit-proposals"),

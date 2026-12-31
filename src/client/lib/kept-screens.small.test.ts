@@ -314,6 +314,61 @@ describe("reading ahead", () => {
     expect(reads).toHaveLength(2);
   });
 
+  test("lets an opening take the answer that is on its way", async () => {
+    const { screens, load, reads, refreshes, hold } = setUp({ ahead: true });
+    const release = hold();
+    screens.readAhead();
+    const opening = load(context("enter"));
+    release();
+
+    expect([await opening, reads.length, refreshes()]).toEqual([
+      { value: "all 1", caughtUp: false },
+      1,
+      1,
+    ]);
+  });
+
+  test("lets an opening read by itself when the answer on its way fails", async () => {
+    const { screens, load, reads, hold, fail } = setUp({ ahead: true });
+    const release = hold();
+    fail();
+    screens.readAhead();
+    const opening = load(context("enter")).catch(() => "failed");
+    release();
+
+    expect([await opening, reads.length]).toEqual(["failed", 2]);
+  });
+
+  test("lets an opening read by itself when a change is sent meanwhile", async () => {
+    const { screens, load, hold, change } = setUp({ ahead: true });
+    const release = hold();
+    screens.readAhead();
+    const opening = load(context("enter"));
+    change();
+    release();
+
+    expect(await opening).toEqual({ value: "all 2", caughtUp: true });
+  });
+
+  test("does not let an opening wait for an answer from before a change", async () => {
+    const { screens, load, reads, hold, change } = setUp({ ahead: true });
+    hold();
+    screens.readAhead();
+    change();
+    void load(context("enter"));
+
+    expect(reads).toHaveLength(2);
+  });
+
+  test("does not let another screen of the route wait for it", async () => {
+    const { screens, load, reads, hold } = setUp({ ahead: true });
+    hold();
+    screens.readAhead();
+    void load(context("enter", "mine"));
+
+    expect(reads).toHaveLength(2);
+  });
+
   test("skips a screen that does not ask for it", () => {
     const { screens, reads } = setUp();
     screens.readAhead();
