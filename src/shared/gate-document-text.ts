@@ -244,7 +244,7 @@ export function pointsOutside(
  * 図解の、今の動きと、変えた後の動きの箱の名前。
  *
  * - `design`: 設計の図解
- * - `description`: タスクの説明の図解。完了した後にも読むので、「今」とは言わない
+ * - `description`: タスクの説明の図解。描いた図解は、完了した後も出るので、「今」とは言わない
  */
 export const OVERVIEW_LABELS = {
   design: { before: "今", after: "この設計の後" },

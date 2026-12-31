@@ -419,7 +419,7 @@ export type WorkItemDetail = WorkItem & {
    * 画面が知らせの帯と状態のラベルを決めるのと、`afktory show` が「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
   readonly postMerge: PostMergeDetailState | null;
-  /** 今の説明から描いた図解。まだないか、描いた後に説明が変わったか、説明が短ければ null。画面が、説明の全文の前に出すのに使う。MCP の入口には出さない。 */
+  /** 今のタイトルと説明から描いた図解。まだないか、描いた後に文が変わったか、説明が短ければ null。画面が、説明の全文の前に出すのに使う。MCP の入口には出さない。 */
   readonly overview: Overview | null;
   /** 付けた画像。並び順で、中身は含まない。画面が、画像を読んで並べるのに使う。MCP の入口には出さない。 */
   readonly images: readonly WorkItemImageSummary[];
