@@ -23,9 +23,9 @@ const OVERVIEW = {
   after: "It retries.",
   blocks: [
     {
-      kind: "tags",
+      kind: "list",
       title: "Not covered",
-      items: [{ text: "Login", tone: "plain" }],
+      items: ["Login"],
     },
   ],
   questions: [
@@ -147,7 +147,7 @@ describe("parseStoredOverview", () => {
       title: text,
       items: list(record({ value: text, note: text }), 1),
     }),
-    record({ kind: constant("tags"), title: text, items: list(mark, 1) }),
+    record({ kind: constant("list"), title: text, items: list(text, 1) }),
     record({
       kind: constant("table"),
       title: text,

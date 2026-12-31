@@ -65,14 +65,14 @@ export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
       ],
     },
     {
-      kind: "tags",
+      kind: "list",
       title: "店の人がすること",
-      items: [{ text: "商品ごとに数を決める", tone: "person" }],
+      items: ["知らせてほしい商品に、数を決めて入れる"],
     },
     {
-      kind: "tags",
+      kind: "list",
       title: "今回はしないこと",
-      items: [{ text: "発注の自動化", tone: "plain" }],
+      items: ["発注は、自動ではしない"],
     },
   ],
   questions: [

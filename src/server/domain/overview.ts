@@ -33,7 +33,7 @@ type OverviewMark = {
  * - `flow`: 流れ。`trunk` の順に進み、最後の所で `branches` に分かれる。分かれなければ `branches` は空である
  * - `steps`: 順番のある手順
  * - `numbers`: 上限や回数などの、大事な数
- * - `tags`: 短い語の並び
+ * - `list`: 短い文の並び。変わらないことや、しないことに使う
  * - `table`: 場合ごとの違い。`rows` の列の数は、`head` と同じである
  * - `diagram`: Mermaid の文。ほかの部品で表せない関係に使う
  */
@@ -66,9 +66,9 @@ export type OverviewBlock =
       }[];
     }
   | {
-      readonly kind: "tags";
+      readonly kind: "list";
       readonly title: string;
-      readonly items: readonly OverviewMark[];
+      readonly items: readonly string[];
     }
   | {
       readonly kind: "table";
@@ -105,12 +105,12 @@ export const OVERVIEW_SIZES = {
   branches: 6,
   steps: 6,
   numbers: 3,
-  tags: 6,
+  list: 4,
   columns: 4,
   rows: 6,
   /** 札、流れの節、数、表の見出し。 */
   mark: 20,
-  /** 流れの動き、手順、表の中。 */
+  /** 流れの動き、手順、表の中、並びの文。 */
   text: 40,
   note: 50,
   source: 1500,
@@ -167,8 +167,8 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
         .filter(({ value, note }) => value !== "" && note !== "");
       return items.length === 0 ? undefined : { ...block, title, items };
     }
-    case "tags": {
-      const items = block.items.map(markOf).filter(filled);
+    case "list": {
+      const items = block.items.map(lineOf).filter((text) => text !== "");
       return items.length === 0 ? undefined : { ...block, title, items };
     }
     case "table": {

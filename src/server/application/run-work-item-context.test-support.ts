@@ -729,9 +729,9 @@ export const OVERVIEW = {
   after: "It retries.",
   blocks: [
     {
-      kind: "tags",
+      kind: "list",
       title: "Out of scope",
-      items: [{ text: "Login", tone: "plain" }],
+      items: ["Login"],
     },
   ],
   questions: [],

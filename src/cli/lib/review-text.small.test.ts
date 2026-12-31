@@ -194,9 +194,9 @@ const FULL_DETAIL: WorkItemDetail = detail({
     after: "MARK-item-overview-after",
     blocks: [
       {
-        kind: "tags",
+        kind: "list",
         title: "MARK-item-overview-title",
-        items: [{ text: "MARK-item-overview-tag", tone: "plain" }],
+        items: ["MARK-item-overview-tag"],
       },
     ],
   },

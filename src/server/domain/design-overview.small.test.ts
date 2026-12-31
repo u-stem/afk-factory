@@ -10,9 +10,9 @@ import type { OverviewBlock } from "@/server/domain/overview";
 const mark = (text: string) => ({ text, tone: "plain" }) as const;
 
 const TAGS: OverviewBlock = {
-  kind: "tags",
+  kind: "list",
   title: "Not covered",
-  items: [mark("Login")],
+  items: ["Login"],
 };
 
 const draft = (...blocks: readonly OverviewBlock[]) => ({
@@ -104,7 +104,7 @@ describe("readOverview", () => {
       "numbers",
       { kind: "numbers", title: "Limits", items: [{ value: " ", note: "n" }] },
     ],
-    ["tags", { kind: "tags", title: "Not covered", items: [mark(" ")] }],
+    ["list", { kind: "list", title: "Not covered", items: [" "] }],
     [
       "table",
       { kind: "table", title: "Cases", head: ["A", "B"], rows: [[mark("1")]] },

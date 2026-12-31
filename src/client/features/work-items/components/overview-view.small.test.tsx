@@ -102,12 +102,23 @@ describe("OverviewContent", () => {
 
   test("colours only the marks that mean something", () => {
     const markup = html({
-      kind: "tags",
-      title: "Not covered",
-      items: [mark("Login"), mark("Deletes", "caution")],
+      kind: "flow",
+      title: "After a delete",
+      trunk: [mark("Login"), mark("Deletes", "caution")],
+      branches: [],
     });
 
     expect(markup.match(/bg-tone-caution-fill/g)).toHaveLength(1);
+  });
+
+  test("puts each text of a list on its own line", () => {
+    const markup = html({
+      kind: "list",
+      title: "What stays",
+      items: ["People merge.", "The numbers mean the same."],
+    });
+
+    expect(markup.match(/<li /g)).toHaveLength(2);
   });
 
   test("hands the source of a diagram to the component that draws it", () => {

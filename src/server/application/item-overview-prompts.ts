@@ -74,7 +74,7 @@ export function itemOverviewPrompt(
       // 消してよい条件: 使い道を外した図解でも、流れがアプリの動きだけになり、しないことが出るのを確かめたとき。
       ...overviewPartLines({
         flow: "変えた後のアプリの動きに使い、作業の手順には使いません。",
-        tags: "すること、しないことに使います。",
+        list: "すること、しないことに使います。",
       }),
       ...OVERVIEW_PART_RULES,
     ].join("\n"),
