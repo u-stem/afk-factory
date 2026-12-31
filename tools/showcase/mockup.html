@@ -3,6 +3,9 @@
   <head>
     <title>注文の履歴の見本</title>
     <style>
+      html {
+        scroll-padding-top: 96px;
+      }
       body {
         margin: 0;
         padding: 24px;
@@ -25,17 +28,17 @@
         color: #57534e;
       }
       fieldset {
+        position: sticky;
+        top: 0;
+        z-index: 1;
         display: flex;
         flex-wrap: wrap;
         gap: 4px 20px;
         margin: 16px 0 0;
-        padding: 6px 12px 10px;
+        padding: 6px 12px;
+        background: #fafaf9;
         border: 1px solid #e7e5e4;
         border-radius: 8px;
-      }
-      legend {
-        padding: 0 4px;
-        color: #57534e;
       }
       label {
         display: flex;
@@ -119,8 +122,7 @@
       青い点線は、変わる所の印です。点線と、状態の切り替えは、実物には出ません。名前と金額は作り物です。
     </p>
 
-    <fieldset>
-      <legend>見る状態</legend>
+    <fieldset aria-label="見る状態">
       <label>
         <input type="radio" name="mockup-state" id="show-after" checked />
         変更の後

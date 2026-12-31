@@ -10,7 +10,7 @@ const readBoth = () =>
   ]);
 
 // 見本の幅は e2e が確かめる。指示が求める箱の書き方が、見本とずれると、e2e が通っても、エージェントの描く見本は枠に収まらない。
-test.each([".narrow", ".wide", ".wide .screen"])(
+test.each([".narrow", ".wide", ".wide .screen", "html"])(
   "the instructions ask for every declaration of %s in the sample mockup",
   async (selector) => {
     const [sample, instructions] = await readBoth();
@@ -29,6 +29,7 @@ test.each([".narrow", ".wide", ".wide .screen"])(
 test.each([
   '<input type="radio" name="mockup-state" id="show-after" checked>',
   '<section class="state-after">',
+  "position: sticky; top: 0; z-index: 1",
   "body:has(#show-after:not(:checked)) .state-after { display: none; }",
 ])(
   "the instructions switch the states as the sample does: %s",

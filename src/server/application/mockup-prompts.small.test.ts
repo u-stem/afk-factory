@@ -59,6 +59,18 @@ test.each(["implementation", "review"] as const)(
   },
 );
 
+test.each(["implementation", "review"] as const)(
+  "the lines for the %s name the states to match, so that the old screen is not one of them",
+  (reader) => {
+    const text = linesOf[reader](FILE).join("\n");
+
+    expect([
+      text.includes("「後」と、空や失敗などの状態の、"),
+      text.includes("ほかの状態"),
+    ]).toEqual([true, false]);
+  },
+);
+
 describe.each(["implementation", "review"] as const)(
   "the lines on the mockup of a parent for the %s",
   (reader) => {

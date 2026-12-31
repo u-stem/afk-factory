@@ -191,7 +191,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 箱の幅の決まりを足したので上げた。書かないと、スマートフォンで見本の全体が横にはみ出す。
   // 広い幅の画面の余白と枠線を、最小の幅に含めさせる宣言を足したので、さらに上げた。書かないと、PC の詳細画面の枠で右端が切れる。
   // 状態を CSS だけで切り替える書き方を足したので、さらに上げた。書かないと、状態の数だけ見本が縦に長くなり、見比べにくい。動かないスクリプトで書くことと、キーボードで選べない切り替えを書くこともある。
-  "methods/afk-design-screen.md": 1_400,
+  // 切り替えを枠の上に留める書き方を足したので、さらに上げた。書かないと、見本の下のほうを見ているときに、先頭へ戻らないと切り替えられない。
+  "methods/afk-design-screen.md": 1_600,
   "methods/afk-design-security.md": 300,
   "methods/afk-design.md": 300,
   "methods/afk-implement.md": 400,

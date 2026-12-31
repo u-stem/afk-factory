@@ -168,6 +168,24 @@ test("the changed part of the new screen is in sight as soon as the mockup opens
   });
 });
 
+test("the large mockup starts from the new screen, whatever the page shows", async ({
+  page,
+}) => {
+  await openMockup(page);
+  await page
+    .frameLocator('iframe[title="画面のモックアップ"]')
+    .getByRole("radio", { name: "変更の前" })
+    .check();
+  await page.getByRole("button", { name: "大きく開く" }).press("Enter");
+
+  await expect(
+    page
+      .getByRole("dialog", { name: "画面のモックアップ" })
+      .frameLocator("iframe")
+      .getByRole("radio", { name: "変更の後" }),
+  ).toBeChecked();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -191,6 +209,37 @@ test.describe("on a phone", () => {
       );
       expect(scrolls).toEqual(Array.from({ length: wideScreens }, () => true));
     }
+  });
+
+  test("the switch stays in sight at the end of the mockup, and does not cover the focus", async ({
+    page,
+  }) => {
+    // ページの中の枠は、画面の6割の高さなので、見本が収まらず、縦に流れる。
+    await openMockup(page);
+    const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
+    const field = mockup.locator(".state-after .wide .new");
+    await mockup.locator(".narrow .new").focus();
+    const scrolled = await mockup.locator("html").evaluate((root) => {
+      root.scrollTop = root.scrollHeight;
+      return root.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+
+    for (const [name] of STATES) {
+      await expect(
+        mockup.getByRole("radio", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    }
+
+    // 上へ戻るフォーカスが、留めた切り替えの下に隠れない。
+    await page.keyboard.press("Shift+Tab");
+    await expect(field).toBeFocused();
+    const covered = await field.evaluate(
+      (element) =>
+        (document.querySelector("fieldset")?.getBoundingClientRect().bottom ??
+          0) - element.getBoundingClientRect().top,
+    );
+    expect(covered).toBeLessThanOrEqual(0);
   });
 
   test("the arrow keys scroll a wide screen that has a field in it", async ({
