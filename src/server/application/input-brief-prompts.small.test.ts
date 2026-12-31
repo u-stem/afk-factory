@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { inputBriefPrompt } from "@/server/application/input-brief-prompt";
+import { inputBriefPrompt } from "@/server/application/input-brief-prompts";
 
 describe("inputBriefPrompt", () => {
   const prompt = inputBriefPrompt(

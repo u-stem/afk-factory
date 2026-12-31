@@ -1,7 +1,7 @@
 import {
   type BriefMaterial,
   inputBriefPrompt,
-} from "@/server/application/input-brief-prompt";
+} from "@/server/application/input-brief-prompts";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { InputBriefFormat } from "@/server/application/ports/input-brief-format";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";

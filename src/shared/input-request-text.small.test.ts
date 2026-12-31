@@ -57,6 +57,7 @@ describe("INPUT_REQUEST_TEXTS", () => {
         "新しいセッションで今のブランチの続きから始めます。",
         "時間と金額と直しの回数は数え直します。",
       ],
+      continueAnyway: "補足して続ける",
       completeNoChange: "変更不要で完了にする",
       closeIssue: "元の Issue も閉じる",
       unreadable: "読めませんでした",

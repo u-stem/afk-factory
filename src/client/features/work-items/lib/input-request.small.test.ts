@@ -11,6 +11,7 @@ import {
   inputNoteDraftKey,
   isBlankNote,
   isInputNoteDraftStale,
+  noteWithAnswers,
   parseInputNoteDraft,
   serializeInputNoteDraft,
   shownInputRequest,
@@ -113,6 +114,29 @@ describe("isBlankNote", () => {
     ["a", false],
   ])("tells whether %p is blank", (note, expected) => {
     expect(isBlankNote(note)).toBe(expected);
+  });
+});
+
+describe("noteWithAnswers", () => {
+  const QUESTIONS = [
+    { text: "Which?", options: ["A", "B"], recommended: 1, reason: "" },
+    { text: "Who?", options: [], recommended: null, reason: "" },
+  ];
+  const CHOICES = [
+    { choice: 1, own: "" },
+    { choice: "own", own: "Us" },
+  ] as const;
+
+  const NOTHING = { choice: "own", own: "" } as const;
+  const ANSWERS = "「Which?」には「B」\n「Who?」には「Us」";
+
+  test.each([
+    ["the answers, then the note", CHOICES, " Go. ", `${ANSWERS}\n\nGo.`],
+    ["the answers alone without a note", CHOICES, " \n", ANSWERS],
+    ["the note alone without an answer", [NOTHING, NOTHING], "Go.", "Go."],
+    ["nothing without both", [NOTHING, NOTHING], "", ""],
+  ])("has %s", (_name, choices, note, expected) => {
+    expect(noteWithAnswers(QUESTIONS, choices, note)).toBe(expected);
   });
 });
 

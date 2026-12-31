@@ -3,6 +3,7 @@ import {
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
 import { ciDiagnosisPrompt } from "@/server/application/ci-repair-prompts";
+import { inputBriefPrompt } from "@/server/application/input-brief-prompts";
 import {
   mockupPlan,
   previousMockupLines,
@@ -1492,6 +1493,9 @@ export const PROMPT_TARGETS = {
         ),
       ),
     ),
+  inputBriefPrompt: (sample) => [
+    inputBriefPrompt({ title: sample.word, message: sample.word }, sampleNonce),
+  ],
   reviewPrompt: (sample) =>
     REVIEW_MODES.flatMap((mode) =>
       ASPECT_SETS.flatMap((aspects) =>
