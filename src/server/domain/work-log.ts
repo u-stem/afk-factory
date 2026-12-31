@@ -30,6 +30,9 @@ export const FIXING_FINDINGS_LAUNCH = "fixing_findings";
 /** 設計に添える画面のモックアップを書かせる起動(設計の役割のセッションの続き)の、起動の名前。実行の段階ではない。段階は設計のままで、設計を書かせる起動と、費用を分けて数えるために持つ。 */
 export const DRAWING_MOCKUP_LAUNCH = "drawing_mockup";
 
+/** 設計を、新しいセッションで図解にさせる起動(`design_overview` の役割のセッション)の、起動の名前。実行の段階ではない。段階は設計のままで、設計を書かせる起動と見分けるために持つ。 */
+export const DRAWING_OVERVIEW_LAUNCH = "drawing_overview";
+
 // 実行の段階でない、起動の名前のすべて。ここに足すと、型と型ガードが合わせて変わり、画面の名前(`src/shared/launch-label.ts`)の足し忘れが型検査で落ちる。
 const NAMED_LAUNCHES = [
   REPLYING_LAUNCH,
@@ -38,6 +41,7 @@ const NAMED_LAUNCHES = [
   REFUTING_DESIGN_LAUNCH,
   FIXING_FINDINGS_LAUNCH,
   DRAWING_MOCKUP_LAUNCH,
+  DRAWING_OVERVIEW_LAUNCH,
 ] as const;
 
 /**

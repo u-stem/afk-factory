@@ -158,6 +158,8 @@ function toDesignResponse(run: ListedRun) {
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
+        // 人が確かめるための図解。文は、エージェントが書いた文。描いていない設計は null。MCP の入口には出さない。
+        overview: design.overview ?? null,
         // 画面のモックアップを作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
         // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。
         mockup: design.mockup ?? null,

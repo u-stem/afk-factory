@@ -591,6 +591,7 @@ describe("renderDetail", () => {
               approach: "A",
               files: [],
               openQuestions: [],
+              overview: null,
               mockup: null,
               mockupVersion: 0,
               mockupRedoable: false,
@@ -622,6 +623,7 @@ describe("renderDetail", () => {
       approach: "Filter the posts by title.\n\nKeep the list sorted.",
       files: ["src/list.ts", "src/list.test.ts"],
       openQuestions: ["Should the search ignore case?"],
+      overview: null,
       mockup: null,
       mockupVersion: 0,
       mockupRedoable: false,
@@ -888,6 +890,7 @@ describe("renderDetail", () => {
     test("prints the impact and the sections after the approach, with the sections that do not apply", () => {
       const lines = designOf({
         ...DESIGN,
+        overview: null,
         mockup: null,
         mockupVersion: 0,
         mockupRedoable: false,
@@ -917,6 +920,7 @@ describe("renderDetail", () => {
     test("prints no line of the sections left out when every section applies", () => {
       const lines = designOf({
         ...DESIGN,
+        overview: null,
         mockup: null,
         mockupVersion: 0,
         mockupRedoable: false,

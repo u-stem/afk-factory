@@ -320,6 +320,7 @@ describe("isAttemptExpandable", () => {
             approach: "Filter the posts.",
             files: [],
             openQuestions: [],
+            overview: null,
             mockup: null,
             mockupVersion: 0,
             mockupRedoable: false,

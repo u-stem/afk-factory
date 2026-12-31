@@ -969,32 +969,34 @@ describe.each(GATE_DOCUMENT_NAMES)("holdForReview for the %s", (document) => {
     approvedDigest: null,
   };
 
-  test("stops with the reason of the gate when nobody approved the document", () => {
+  test("stops with the reason of the gate when nobody approved the document", async () => {
     const world = setUp(document, { existing: RECORDED });
 
-    expect(() => world.hold(found.pattern)).toThrow(new GateReached(document));
+    await expect(world.hold(found.pattern)).rejects.toThrow(
+      new GateReached(document),
+    );
   });
 
-  test("stops with the pause reason of the document", () => {
+  test("stops with the pause reason of the document", async () => {
     const world = setUp(document, { existing: RECORDED });
 
-    expect(() => world.hold(found.pattern)).toThrow(
+    await expect(world.hold(found.pattern)).rejects.toThrow(
       `the run was paused at the gate: ${GATE_DOCUMENTS[document].reviewReason}`,
     );
   });
 
-  test("stops when the approval was for another text of the document", () => {
+  test("stops when the approval was for another text of the document", async () => {
     const world = setUp(document, {
       existing: { ...RECORDED, approvedAt: NOW, approvedDigest: "other" },
     });
 
-    expect(() => world.hold(found.pattern)).toThrow(GateReached);
+    await expect(world.hold(found.pattern)).rejects.toThrow(GateReached);
   });
 
-  test("fails the run instead of stopping when the document cannot be read", () => {
+  test("fails the run instead of stopping when the document cannot be read", async () => {
     const world = setUp(document);
 
-    expect(() => world.hold(found.pattern)).toThrow(
+    await expect(world.hold(found.pattern)).rejects.toThrow(
       new RunFailure(
         GATE_DOCUMENTS[document].failureKind,
         `the ${found.noun} cannot be read back, so there is nothing to review`,
@@ -1002,18 +1004,45 @@ describe.each(GATE_DOCUMENT_NAMES)("holdForReview for the %s", (document) => {
     );
   });
 
-  test("lets the run through when the document was approved", () => {
+  test("lets the run through when the document was approved", async () => {
     const world = setUp(document, {
       existing: { ...RECORDED, approvedAt: NOW, approvedDigest: "d1" },
     });
 
-    expect(() => world.hold(found.pattern)).not.toThrow();
+    expect(await world.hold(found.pattern)).toBeUndefined();
   });
 
-  test("lets a run through when its pattern has no gate after the document", () => {
+  test("lets a run through when its pattern has no gate after the document", async () => {
     const world = setUp(document, { existing: RECORDED });
 
-    expect(() => world.hold("implementation")).not.toThrow();
+    expect(await world.hold("implementation")).toBeUndefined();
+  });
+});
+
+describe("holdForReview with an overview", () => {
+  const RECORDED: Existing = {
+    digest: "d1",
+    approvedAt: null,
+    approvedDigest: null,
+  };
+  const rolesAfter = async (document: GateDocument, pattern: FlowPattern) => {
+    const world = setUp(document, { existing: RECORDED });
+    await world.hold(pattern).catch(() => undefined);
+    return world.opened.map(({ role }) => role);
+  };
+
+  test("draws the overview before it stops for the design", async () => {
+    expect(await rolesAfter("design", "design_first")).toEqual([
+      "design_overview",
+    ]);
+  });
+
+  test("draws no overview when it stops for the requirements", async () => {
+    expect(await rolesAfter("requirements", "requirements_first")).toEqual([]);
+  });
+
+  test("draws no overview when nobody reviews the design", async () => {
+    expect(await rolesAfter("design", "implementation")).toEqual([]);
   });
 });
 

@@ -94,6 +94,7 @@ import {
   runApiCalls,
   runCleanups,
   runDesignMockups,
+  runDesignOverviews,
   runDesignRefutations,
   runDesigns,
   runLaunches,
@@ -1177,6 +1178,9 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(runMockupRevisions)
             .where(inArray(runMockupRevisions.runId, purgedRunIds))
+            .run();
+          tx.delete(runDesignOverviews)
+            .where(inArray(runDesignOverviews.runId, purgedRunIds))
             .run();
           tx.delete(runDesignMockups)
             .where(inArray(runDesignMockups.runId, purgedRunIds))

@@ -1,11 +1,11 @@
-import { ChevronRightIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { DesignFold } from "@/client/features/work-items/components/design-fold";
+import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import {
   MetaLine,
@@ -13,7 +13,7 @@ import {
 } from "@/client/features/work-items/components/meta-line";
 import { FixReply } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
-import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 import {
   type DesignRefutationView,
   dropReasonText,
@@ -146,14 +146,16 @@ function DroppedList({
  * ほかの反論と、受け取らなかった反論は、門の画面が長くなりすぎないよう、1行に畳む。残った MUST がなければ、結果の1行が、その行になる。
  * 開閉は、分ける案のサブタスクと同じ部品と動きである。
  *
- * @param props `refutation` は、反証の記録。反証より前に書いた設計では null。`disclosure` は、畳んだ反論の開閉(`useDesignDisclosure`)。
+ * @param props `refutation` は、反証の記録。反証より前に書いた設計では null。`disclosure` は、畳んだ反論の開閉(`useDesignDisclosure`)。`prominent` は、図解と並べて出すか(`DesignSectionLabel`)。
  */
 export function DesignRefutationContent({
   refutation,
   disclosure,
+  prominent = false,
 }: {
   refutation: DesignRefutationView | null;
   disclosure: DesignDisclosure;
+  prominent?: boolean;
 }) {
   const leftMust = leftMustObjections(refutation);
   const numbered = (refutation?.objections ?? []).map((objection, index) => ({
@@ -169,9 +171,11 @@ export function DesignRefutationContent({
   const folds = others.length + dropped.length > 0;
   return (
     <div>
-      <p className="text-xs text-muted-foreground">{REFUTATION_TEXTS.label}</p>
+      <DesignSectionLabel prominent={prominent}>
+        {REFUTATION_TEXTS.label}
+      </DesignSectionLabel>
       {(left.length > 0 || !folds) && (
-        <p className="mt-0.5 text-sm/relaxed">
+        <p className={cn("text-sm/relaxed", prominent ? "mt-2" : "mt-0.5")}>
           <Phrases text={result} />
         </p>
       )}
@@ -182,75 +186,23 @@ export function DesignRefutationContent({
         </div>
       )}
       {folds && (
-        <Fold
-          text={
-            left.length > 0
-              ? otherObjectionsText(others.length, dropped.length)
-              : result
-          }
-          disclosure={disclosure}
-        >
-          <ObjectionList objections={others} />
-          <DroppedList dropped={dropped} />
-        </Fold>
-      )}
-    </div>
-  );
-}
-
-// 押すと、下に中身を開く1行。
-function Fold({
-  text,
-  disclosure,
-  children,
-}: {
-  text: string;
-  disclosure: DesignDisclosure;
-  children: ReactNode;
-}) {
-  const open = disclosure.isOpen("refutation");
-  const bodyId = disclosure.bodyIdOf("refutation");
-  return (
-    <div className="mt-1">
-      <div className="-mx-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={disclosure.toggleOf("refutation")}
-          className="group/row flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
-        >
-          <span className="min-w-0 flex-1 text-sm/5 text-pretty">
-            <Phrases text={text} />
-          </span>
-          <m.span
-            aria-hidden="true"
-            className="inline-flex h-5 shrink-0 items-center text-muted-foreground"
-            initial={false}
-            animate={{ rotate: open ? 90 : 0 }}
-            transition={SIDEBAR_LABEL_TRANSITION}
+        <div className="mt-1">
+          <DesignFold
+            name="refutation"
+            text={
+              left.length > 0
+                ? otherObjectionsText(others.length, dropped.length)
+                : result
+            }
+            disclosure={disclosure}
           >
-            <ChevronRightIcon className="size-4" />
-          </m.span>
-        </button>
-      </div>
-      {/* `aria-controls` の先は、閉じている間も残す。 */}
-      <div id={bodyId}>
-        <AnimatePresence initial={false}>
-          {open && (
-            <m.div
-              key="refutation"
-              className="overflow-clip [overflow-clip-margin:4px]"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={HEIGHT_REVEAL}
-            >
-              <div className="space-y-5 pt-2 pb-2">{children}</div>
-            </m.div>
-          )}
-        </AnimatePresence>
-      </div>
+            <div className="space-y-5 pt-2 pb-2">
+              <ObjectionList objections={others} />
+              <DroppedList dropped={dropped} />
+            </div>
+          </DesignFold>
+        </div>
+      )}
     </div>
   );
 }

@@ -40,6 +40,10 @@ describe("launchLabelOfRole", () => {
   test("names the launches of the claim check after the check of the claims", () => {
     expect(launchLabelOfRole("claim_check")).toBe("claim_checking");
   });
+
+  test("names the launch of the overview after the drawing of the overview", () => {
+    expect(launchLabelOfRole("design_overview")).toBe("drawing_overview");
+  });
 });
 
 describe("launchPurposeOfRole", () => {
@@ -51,7 +55,7 @@ describe("launchPurposeOfRole", () => {
     expect(launchPurposeOfRole("claim_check")).toBe("review");
   });
 
-  test.each(["requirements", "design"] as const)(
+  test.each(["requirements", "design", "design_overview"] as const)(
     "runs the %s as a plan",
     (role) => {
       expect(launchPurposeOfRole(role)).toBe("plan");

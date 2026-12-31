@@ -188,6 +188,17 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
     "設定の金額か時間の上限が低く、要件と設計を書き直せません。この設計で進めるか、上限（プロダクトが上書きしていれば、プロダクトの設定の上限）を上げてください。",
 } as const;
 
+/**
+ * 図解の下に畳む、文書の全文の行の文字。
+ *
+ * - `design`: 設計だけを確かめるとき
+ * - `combined`: 要件と設計を一緒に確かめるとき
+ */
+export const FULL_TEXT_LABELS = {
+  design: "設計の全文",
+  combined: "要件と設計の全文",
+} as const;
+
 /** 要件の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",

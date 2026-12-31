@@ -129,6 +129,7 @@ function RedoActions({
  * 直しを終えて戻ったときに、見本が替わっていなければ、見本の枠の下に、その理由を出す(`mockupRevisionNoticeOf`)。
  * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
+ * 図解のある設計の確認は、図解と判断に要る節を先に出し、全文を畳む(`GateDocumentContent`)。
  * 承認のない要件がある設計の確認(要件と設計の門をまとめた流れ)は、要件と設計を、この順に開いて出し、文書の名前を小見出しにする。
  * 承認のボタンは1つで、両方を承認する。
  * 文書を退けるときは、タスクを中止する。
@@ -161,6 +162,11 @@ export function GateReviewSection({
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const effect = approvalEffectOf(gate, requirements, judgedHardToUndo);
   const disclosure = useDesignDisclosure();
+  // 図解のある設計は、一緒に承認する要件の全文も、図解の下に畳む。
+  const overviewed =
+    gate.document === "design" && gate.content.overview !== null;
+  const titled = requirements === undefined && !overviewed;
+  const headed = requirements !== undefined && !overviewed;
   const approval = useGateApproval(
     itemId,
     gate.run.id,
@@ -177,18 +183,13 @@ export function GateReviewSection({
       inert={!present}
       className="pb-9"
     >
-      {/* 要件と設計を一緒に出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。 */}
-      <h2
-        id={headingId}
-        className={
-          requirements === undefined ? "text-sm font-medium" : "sr-only"
-        }
-      >
+      {/* 要件と設計を続けて出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。図解を出すときは、上の知らせの帯が同じことを言うので、同じ。 */}
+      <h2 id={headingId} className={titled ? "text-sm font-medium" : "sr-only"}>
         {requirements === undefined
           ? texts.heading
           : COMBINED_GATE_TEXTS.heading}
       </h2>
-      {requirements !== undefined && (
+      {headed && (
         <div>
           <h3 className="text-sm font-medium">
             {GATE_DOCUMENT_TEXTS.requirements.label}
@@ -201,14 +202,11 @@ export function GateReviewSection({
           />
         </div>
       )}
-      <div
-        className={requirements === undefined ? "mt-2" : "mt-2 border-t pt-3"}
-      >
-        {requirements !== undefined && (
-          <h3 className="text-sm font-medium">{texts.label}</h3>
-        )}
+      <div className={cn(titled && "mt-2", headed && "mt-2 border-t pt-3")}>
+        {headed && <h3 className="text-sm font-medium">{texts.label}</h3>}
         <GateDocumentContent
           {...gate}
+          requirements={requirements?.content}
           mockup={
             <DesignMockup
               gate={gate}

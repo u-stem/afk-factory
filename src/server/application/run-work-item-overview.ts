@@ -1,0 +1,96 @@
+import {
+  roleUsageOf,
+  type RunContext,
+  runLeftOf,
+} from "@/server/application/run-work-item-context";
+import { optionalLaunchFailure } from "@/server/application/run-work-item-optional-launch";
+import { overviewPrompt } from "@/server/application/run-work-item-overview-prompts";
+import type { RunDesign } from "@/server/domain/design";
+import {
+  type DesignOverview,
+  OVERVIEW_LIMITS,
+  readOverview,
+} from "@/server/domain/design-overview";
+import type { Requirements } from "@/server/domain/requirements";
+import {
+  launchPurposeOfRole,
+  type SecondarySessionRole,
+} from "@/server/domain/run-session";
+import { grantedCap } from "@/server/domain/stage-cap";
+
+// 図解のセッションの役割。
+const ROLE: SecondarySessionRole = "design_overview";
+
+/**
+ * 記録した設計を、人が確かめるための図解にさせて、記録する。人の確認で止まる直前に流す。
+ *
+ * 止まらない実行には頼まない。見る人がいないためである。図解がすでにあれば、頼み直さない。
+ * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。設計を書いたセッションを続けると、その長い文脈の分だけ、費用がかかるためである。
+ * 描けなかったときは、理由をログに残し、図解なしで進む。画面は、設計の全文を見せる。
+ * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
+ *
+ * @param context 設計を記録した実行。
+ * @param requirements 設計と一緒に確かめる要件。なければ undefined。
+ */
+export async function drawOverview(
+  context: RunContext,
+  requirements: Requirements | undefined,
+): Promise<void> {
+  const { deps, run } = context;
+  const design = deps.runDesigns.findByRun(run.id);
+  if (design === undefined || design.overview !== undefined) return;
+  try {
+    const overview = await askForOverview(context, design, requirements);
+    if (overview === undefined) {
+      logUndrawn(context, "reason=no_overview");
+      return;
+    }
+    deps.designOverviews.record({
+      runId: run.id,
+      overview,
+      createdAt: deps.clock.now(),
+    });
+  } catch (error) {
+    logUndrawn(context, optionalLaunchFailure(error).log);
+  }
+}
+
+async function askForOverview(
+  context: RunContext,
+  design: RunDesign,
+  requirements: Requirements | undefined,
+): Promise<DesignOverview | undefined> {
+  const { deps, item } = context;
+  // 上限は、役割の合計に掛かる。実行を再開しても、増やさない。
+  const session = context.secondarySession(ROLE, {
+    cap: grantedCap(OVERVIEW_LIMITS, {
+      spent: roleUsageOf(context, ROLE),
+      left: runLeftOf(context),
+      reserve: OVERVIEW_LIMITS,
+    }),
+    fresh: true,
+  });
+  const answered = await session.answer(
+    overviewPrompt(
+      {
+        title: item.title,
+        design,
+        requirements,
+        drawn: design.mockup?.outcome === "drawn",
+      },
+      () => deps.ids.generate(),
+    ),
+    deps.designOverviewFormat.jsonSchema,
+    launchPurposeOfRole(ROLE),
+  );
+  return readOverview(
+    deps.designOverviewFormat.parse(answered.structuredOutput),
+  );
+}
+
+function logUndrawn({ deps, run }: RunContext, log: unknown): void {
+  deps.logError(
+    `The overview of the design of run ${run.id} was not drawn:`,
+    log,
+  );
+}

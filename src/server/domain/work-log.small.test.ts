@@ -4,6 +4,7 @@ import {
   buildWorkLog,
   CLAIM_CHECKING_LAUNCH,
   DRAWING_MOCKUP_LAUNCH,
+  DRAWING_OVERVIEW_LAUNCH,
   isLaunchLabel,
   type LaunchLabel,
   PRE_REVIEWING_LAUNCH,
@@ -697,6 +698,10 @@ describe("isLaunchLabel", () => {
 
   test("accepts the launch that draws the mockup of the design", () => {
     expect(isLaunchLabel(DRAWING_MOCKUP_LAUNCH)).toBe(true);
+  });
+
+  test("accepts the launch that draws the overview of the design", () => {
+    expect(isLaunchLabel(DRAWING_OVERVIEW_LAUNCH)).toBe(true);
   });
 
   test.each(["", "reply", "Replying", "<b>x</b>"])(
