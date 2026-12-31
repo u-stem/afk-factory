@@ -33,7 +33,8 @@ const VIEWPORTS: readonly (readonly [
 // 画面を開くか、台本の操作の相手を待つ時間。既定の30秒では、押す相手がない画面が1つあるだけで、残りを撮る時間がなくなるため。
 const ACTION_TIMEOUT_MS = 15_000;
 // 1枚にかける時間。`open` が終わらない画面が1つあっても、残りを撮るため。
-const IMAGE_TIMEOUT_MS = 25_000;
+// 遅い機械では、応答を3秒待つだけの画面でも、25秒に収まらない。
+const IMAGE_TIMEOUT_MS = 40_000;
 
 // 画像の上限。超えた画像は、ファクトリーが残さない。
 const MAX_IMAGE_SIDE = 16_384;
@@ -87,6 +88,28 @@ function assertWithinLimits(image: Buffer): void {
     throw new Error(
       `The image is too large (${width}x${height} px, ${mib} MiB). The limits are ${MAX_IMAGE_SIDE} px and ${MAX_IMAGE_BYTES / 1024 / 1024} MiB.`,
     );
+  }
+}
+
+// 画面を一度開いて、見本に画面のコードをまとめさせる。遅い機械では数秒かかり、最初の1枚だけが、その時間を負うため。
+// 開けなくても、撮影へ進む。まとめる処理は見本の中で続き、撮れなければ、画像ごとに理由が出るため。
+async function warmUp(
+  browser: Browser,
+  scenes: PreviewScenes,
+  signal: AbortSignal,
+): Promise<void> {
+  const page = await newPreviewPage(browser, scenes, {});
+  try {
+    await page.goto(sceneUrl(scenes, "/"), { timeout: ACTION_TIMEOUT_MS });
+  } catch (error) {
+    // 止める合図の後は、閉じたブラウザの失敗なので、出さずに終わる。
+    signal.throwIfAborted();
+    console.error(
+      "Could not open the preview before capturing:",
+      error instanceof Error ? error.message : error,
+    );
+  } finally {
+    await page.context().close();
   }
 }
 
@@ -154,6 +177,7 @@ export async function captureScreens(options: {
     JSON.stringify({ screens: screens.map(({ name }) => ({ name })) }),
   );
   await withPreview(signal, async (browser, scenes) => {
+    await warmUp(browser, scenes, signal);
     let failed = 0;
     for (const [index, screen] of screens.entries()) {
       for (const size of VIEWPORTS) {

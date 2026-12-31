@@ -14,7 +14,8 @@ import type { Page } from "@playwright/test";
 
 import { exampleScript, runTool, test } from "./recording-tool";
 
-test.describe.configure({ timeout: 90_000 });
+// コマンドは、160秒で自分で止まる。その理由を読めるように、長くする。
+test.describe.configure({ timeout: 180_000 });
 
 async function runCommand(folder: string, script: string, stopAt?: string) {
   const shots = join(folder, "shots");
@@ -173,6 +174,54 @@ test("a response slower than the limit for moving screens is waited for", async 
     const { mockupBlue } = await look(page, join(result.shots, name));
     expect(mockupBlue, name).toBeGreaterThan(1000);
   }
+});
+
+test("the first image does not wait for the preview to bundle its code", async ({
+  folder,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "設定",
+        path: "/settings",
+        fullPage: false,
+        open: async ({ page, width }) => {
+          const ms = await page.evaluate(
+            () => performance.getEntriesByType("navigation")[0].responseEnd,
+          );
+          console.error(width + " answered in " + Math.round(ms) + "ms");
+        },
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  const read = (pattern: RegExp) => Number(pattern.exec(result.errors)?.[1]);
+  const bundled = read(/Bundled page in (\d+)ms/);
+  expect(bundled, result.errors).toBeGreaterThan(0);
+  // まとめるのを待った画面は、応答が届くまでに、まとめる時間より長くかかる。
+  expect(read(/wide answered in (\d+)ms/), result.errors).toBeLessThan(bundled);
+});
+
+// 遅い機械で時間がかかる代わりに、`open` で待つ。
+test("an image that takes longer than 25 seconds is captured", async ({
+  folder,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "時間のかかる画面",
+        path: "/settings",
+        fullPage: false,
+        open: ({ width }) => width === "wide" && Bun.sleep(25_000),
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  expect(result.files).toEqual(["1-narrow.png", "1-wide.png", "screens.json"]);
 });
 
 test("a part that opens below the visible area is waited for", async ({
