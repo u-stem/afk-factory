@@ -452,6 +452,12 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 描けた見本は、`/items/:design-redone/runs` にある
       - 変更の後、変更の前、一致がないときを、中のラジオボタンで切り替えられる
     - 作れなかった理由は、`/items/:design-gate/runs` にある
+    - 直しを頼んだ見本は、次の2つにある
+      - `/items/:mockup-revised-limit/runs`: 直した1件と、設計と食い違って直さなかった1件
+        - 直しの回数の上限に達しているので、「モックアップを直す」は出ない
+      - `/items/:mockup-revised-failed/runs`: 時間の上限で直せなかった1件
+    - 直しを待つ間の表示は、再開を求めた実行になるので、見本に置けない
+      - e2e の `mockup-redo.e2e.ts` が、応答を差し替えて確かめる
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 動いたモデルと、実際に使われた effort（`tools/showcase/launches.ts`）

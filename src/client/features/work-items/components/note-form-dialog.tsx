@@ -19,6 +19,7 @@ import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-sh
 import type { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { HEIGHT_REVEAL } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 /** 送る操作の状態。フォームのフック(`useChangeRequestForm` など)が返す値を、そのまま渡せる。 */
 type NoteForm = {
@@ -31,8 +32,12 @@ type NoteForm = {
   readonly submit: () => Promise<void>;
 };
 
+// 欄の下のエラーの場所を空けておくときの、エラーの箱と欄のクラス。欄へ移るときに、エラーの場所まで流す。
+const ERROR_IN_VIEW = { error: "min-h-8", field: "scroll-mb-14" };
+const NO_SPACING = { error: undefined, field: undefined };
+
 /**
- * 1つの欄に文を書いて送る、ダイアログの枠。修正依頼・質問と、要件か設計のやり直しが使う。
+ * 1つの欄に文を書いて送る、ダイアログの枠。修正依頼・質問、要件か設計のやり直し、画面のモックアップの直しが使う。
  *
  * スマホの幅では、タスクの追加と同じ、書くことだけに使う画面にする。送る操作を上の帯に置き、欄は枠を付けずに、残りの高さを使う。
  * 「破棄」は、上の帯の「…」に入れる。
@@ -42,6 +47,7 @@ type NoteForm = {
  * @param formError 欄に結べないエラー。
  * @param onDiscard 書いた内容を捨てる関数。下書きを残さないフォームでは省く。
  * @param notice 欄の上に添える知らせ。
+ * @param keepsErrorInView 欄の下のエラーの場所を、いつも空けておくか。欄の上に、背の高いものを置くダイアログで使う。
  */
 export function NoteFormDialog({
   open,
@@ -55,6 +61,7 @@ export function NoteFormDialog({
   formError,
   onDiscard,
   notice,
+  keepsErrorInView = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -77,6 +84,7 @@ export function NoteFormDialog({
   formError: string | undefined;
   onDiscard?: () => void;
   notice?: ReactNode;
+  keepsErrorInView?: boolean;
 }) {
   const onPhone = usePhoneWidth();
   const send = () => void form.submit();
@@ -102,6 +110,14 @@ export function NoteFormDialog({
     "aria-invalid": field.error !== undefined || undefined,
     "aria-describedby": field.error === undefined ? undefined : errorId,
   };
+
+  const spacing = keepsErrorInView ? ERROR_IN_VIEW : NO_SPACING;
+  // 欄の上が長いと、欄の下が枠の外に隠れうる。エラーの場所を先に空け、欄へ移るときに、その場所まで流す。
+  const error = (
+    <div className={spacing.error}>
+      <FieldError key={session} id={errorId} message={field.error} />
+    </div>
+  );
 
   // 幅が変わっても枠を作り直さないよう、枠は1つだけ置き、渡すものを替える。
   return (
@@ -197,9 +213,12 @@ export function NoteFormDialog({
           </label>
           <PlainTextarea
             {...textarea}
-            className="min-h-24 shrink-0 grow basis-auto text-[17px] leading-relaxed"
+            className={cn(
+              "min-h-24 shrink-0 grow basis-auto text-[17px] leading-relaxed",
+              spacing.field,
+            )}
           />
-          <FieldError key={session} id={errorId} message={field.error} />
+          {error}
         </div>
       ) : (
         <>
@@ -209,10 +228,13 @@ export function NoteFormDialog({
               <Label htmlFor={fieldId}>{field.label}</Label>
               <Textarea
                 {...textarea}
-                className="max-h-[min(24rem,45dvh)] min-h-36"
+                className={cn(
+                  "max-h-[min(24rem,45dvh)] min-h-36",
+                  spacing.field,
+                )}
               />
             </div>
-            <FieldError key={session} id={errorId} message={field.error} />
+            {error}
           </div>
         </>
       )}
