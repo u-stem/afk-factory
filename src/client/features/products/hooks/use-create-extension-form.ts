@@ -18,9 +18,12 @@ import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 // 入力欄へフォーカスを移し、文字をすべて選ぶ。初めの値は提案なので、そのまま打ち替えられるようにする。
-function focusAndSelect(input: HTMLInputElement | null) {
+function focusAndSelect(
+  input: HTMLInputElement | null,
+  options?: FocusOptions,
+) {
   if (input === null) return;
-  input.focus();
+  input.focus(options);
   input.select();
 }
 
@@ -70,8 +73,9 @@ export function useCreateExtensionForm({
   const saveState = useSaveState(open);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const focusName = () => focusAndSelect(inputRef.current);
-  const requestNameFocus = useFocusAfterRender<"name">(focusName);
+  const focusName = (options?: FocusOptions) =>
+    focusAndSelect(inputRef.current, options);
+  const requestNameFocus = useFocusAfterRender<"name">(() => focusName());
 
   // 入力とエラーを、初めの値に戻す。
   const restart = () => {

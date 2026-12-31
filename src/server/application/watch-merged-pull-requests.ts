@@ -1,3 +1,4 @@
+import { createLogOnce } from "@/server/application/log-once";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
 import type {
@@ -13,24 +14,6 @@ import {
 } from "@/server/domain/post-merge";
 
 export type WatchMergedPullRequests = () => Promise<void>;
-
-// 出した記録のログの置き場。同じ文を、毎回の回で出さないため。メモリだけに持つ。
-function createLogOnce(log: (message: string) => void) {
-  const logged = new Set<string>();
-  let failed = false;
-  return {
-    log(message: string) {
-      failed = true;
-      if (!logged.has(message)) log(message);
-      logged.add(message);
-    },
-    // 回が終わったとき、その回に記録がなければ、出した文を忘れる。直った後にまた起きたときは、出し直すため。
-    endRound() {
-      if (!failed) logged.clear();
-      failed = false;
-    },
-  };
-}
 
 /**
  * マージのコミットの CI を待つタスクを見張るユースケースを作る。

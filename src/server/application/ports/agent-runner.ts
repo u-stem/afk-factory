@@ -196,7 +196,7 @@ export type AgentOutcome = (
       readonly rateLimit: RateLimitInfo | null;
     }
   | {
-      /** `sandbox_failed` は、VM を使えなかったか、VM がエージェントを終わりまで動かせなかったこと。 */
+      /** `sandbox_failed` は、VM かコマンドの囲いを使えなかったか、VM がエージェントを終わりまで動かせなかったこと。 */
       readonly kind:
         | "budget_exceeded"
         | "timed_out"

@@ -74,6 +74,7 @@ export function restoreScheduledCheck(row: Row): ScheduledCheckSetting {
 const SWITCHED_OFF = {
   nextDueAt: null,
   requestedAt: null,
+  ciFailureSha: null,
   retryAt: null,
   ...NO_STREAKS,
   blockedBy: null,
@@ -352,6 +353,7 @@ export function createSqliteScheduledCheckStore(
             ...(after.enabled
               ? {
                   ...NO_STREAKS,
+                  ciFailureSha: null,
                   nextDueAt,
                   blockedBy: null,
                   blockedSince: null,

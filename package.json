@@ -9,6 +9,7 @@
   "scripts": {
     "check": "bun tools/check/main.ts",
     "contract": "bun tools/contract/main.ts",
+    "contract:claude": "bun tools/claude-contract/main.ts",
     "contract:sandbox": "bun tools/sandbox-contract/main.ts",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:reset": "bun tools/db/reset.ts",
@@ -101,7 +102,7 @@
   "overrides": {
     "domutils": "4.1.2",
     "esbuild": "0.25.12",
-    "glob": "14.0.7",
+    "glob": "15.0.13",
     "minimatch": "11.0.25",
     "postcss-selector-parser": "6.1.6",
     "qs": "6.17.2"

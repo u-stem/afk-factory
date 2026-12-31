@@ -14,6 +14,7 @@ export type ActiveScheduledCheck = Omit<ScheduledCheckSetting, "enabled"> & {
   /** 登録を持つリポジトリの、保存してある表記(owner/name)。 */
   readonly repository: string;
   readonly nextDueAt: Date | null;
+  /** すぐに流すよう、人か、既定のブランチの CI の見張りが頼んだ時刻。 */
   readonly requestedAt: Date | null;
   readonly retryAt: Date | null;
   /** 流している回か、フォルダを消し終えていない回の ID。なければ null。 */
@@ -69,6 +70,18 @@ export interface ScheduledCheckRoundStore {
 
   /** すぐに流すよう頼まれたことを書く。切の行と、流している最中の行には書かない。 */
   request(checkId: string, at: Date): void;
+
+  /**
+   * 既定のブランチの CI が落ちたので、すぐに流すよう頼まれたことを書く。
+   *
+   * 頼みは `request` と同じである。同じコミットでは、1回だけ書く。
+   * 切の行と、流している最中の行には書かず、コミットも覚えない。
+   * 覚えたコミットは、人が流し方を保存すると忘れる。別のコマンドを認めたときに、また流せるようにするため。
+   *
+   * @param headSha CI の落ちた、既定のブランチの先頭のコミットの SHA。
+   * @returns 書いたか。
+   */
+  requestForCiFailure(checkId: string, headSha: string, at: Date): boolean;
 
   /**
    * 回を始める。次の予定を先へ進め、頼みと流し直しの時刻を消す。

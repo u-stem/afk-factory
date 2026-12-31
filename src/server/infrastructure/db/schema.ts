@@ -2072,6 +2072,8 @@ export const scheduledChecks = sqliteTable(
     // ここから下は、流す側が書く。切にするときは、流し方の側が消す。
     // `blocked_by` の語は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }),
+    // 既定のブランチの CI が落ちて、この点検を早めたときの、先頭のコミットの SHA。同じコミットで、重ねて早めないために持つ。
+    ciFailureSha: text("ci_failure_sha"),
     retryAt: integer("retry_at", { mode: "timestamp_ms" }),
     networkAttempts: integer("network_attempts").notNull().default(0),
     runningAttemptId: text("running_attempt_id"),

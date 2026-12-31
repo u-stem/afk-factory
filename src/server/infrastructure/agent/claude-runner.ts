@@ -1,6 +1,8 @@
 import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+import type { Subprocess } from "bun";
 
 import type {
   AgentOutcome,
@@ -33,6 +35,7 @@ import {
   agentEnv,
   agentShellEnv,
   agentTelemetryEnv,
+  confinedShellEnv,
   sandboxedAgentEnv,
 } from "@/server/infrastructure/agent/agent-env";
 import { createGuardedCallWatcher } from "@/server/infrastructure/agent/guarded-calls";
@@ -47,6 +50,7 @@ import {
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
+import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
 import { forEachLine } from "@/server/infrastructure/process/for-each-line";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -54,7 +58,6 @@ import { killProcessGroup } from "@/server/infrastructure/process/spawn-command"
 import {
   enterSandbox,
   type SandboxEntry,
-  type SandboxProblem,
   type SandboxProcess,
 } from "@/server/infrastructure/sandbox/sandbox-process";
 
@@ -67,6 +70,8 @@ type RunnerOptions = {
   /** 利用の枠を重ねるときに、解けた枠を見分ける今の時刻を決める。利用の上限の知らせを受け取った時刻(`RateLimitInfo.observedAt`)も、この時計で決める。 */
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
+  /** claude が動かすコマンドを、囲いに通させるもの。なければ、囲いを使う起動はできない。 */
+  readonly confinement?: ConfinedAgent | undefined;
   /** VM の中へ入る口。なければ、VM の中では起動できない。 */
   readonly sandbox?: SandboxEntry | undefined;
   readonly resultGraceMs?: number;
@@ -195,6 +200,13 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
   ];
 }
 
+/** claude を起動できなかったこと。 */
+type StartFailure = {
+  /** `sandbox_failed` は、VM か囲いを使えなかったこと。 */
+  readonly kind: "error" | "sandbox_failed";
+  readonly problem: string;
+};
+
 /** 起動する claude。`inside` は、VM の中で動かすときだけ持つ。 */
 type Launch = {
   readonly argv: readonly string[];
@@ -224,24 +236,59 @@ function readsMiseConfig(request: AgentRequest): boolean {
   return !request.readOnly && request.expected.tools.length > 0;
 }
 
+// 囲いを使う起動に足す環境変数。使わない起動では、空である。
+// 前置きと一時ファイルは、実行の場所に置く。囲いの中からは、読むだけの場所である。
+function confinementEnv(
+  { confinement, loginDir, runsDir }: RunnerOptions,
+  request: AgentRequest,
+): { readonly env: Record<string, string> } | StartFailure {
+  const { place } = request;
+  if (place.kind !== "confined") return { env: {} };
+  if (confinement === undefined) {
+    return {
+      kind: "sandbox_failed",
+      problem: "the confinement is not available",
+    };
+  }
+  try {
+    const env = confinement.wrapAgent(place.paths, {
+      dir: join(dirname(request.extensionDir), "claude"),
+      loginDir,
+      env: confinedShellEnv(runsDir),
+    });
+    return { env };
+  } catch (error) {
+    return {
+      kind: "sandbox_failed",
+      problem: `the commands of claude could not be confined: ${String(error)}`,
+    };
+  }
+}
+
 // サーバーより低い優先度で起動する(`lowPriorityArgv`)。
 // `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function launchOnMac(
   options: RunnerOptions,
   request: AgentRequest,
-): Launch | SandboxProblem {
+): Launch | StartFailure {
+  const confined = confinementEnv(options, request);
+  if ("problem" in confined) return confined;
   const env = {
     ...agentEnv({
       ...options,
       disableGitHooks: true,
-      readsMiseConfig: readsMiseConfig(request),
+      readsMiseConfig: request.place.kind === "mac" && readsMiseConfig(request),
     }),
     ...launchEnv(request, request.telemetry),
+    ...confined.env,
   };
   const { cwd } = request;
   const command = Bun.which(options.command, { PATH: env.PATH ?? "", cwd });
   if (command === null) {
-    return { problem: `claude could not start: ${options.command}` };
+    return {
+      kind: "error",
+      problem: `claude could not start: ${options.command}`,
+    };
   }
   return { argv: lowPriorityArgv(claudeArgs(command, request)), env, cwd };
 }
@@ -251,7 +298,7 @@ function launchInSandbox(
   options: RunnerOptions,
   request: AgentRequest,
   name: string,
-): Launch | SandboxProblem {
+): Launch | StartFailure {
   const { telemetry } = request;
   const env = {
     ...sandboxedAgentEnv({
@@ -274,14 +321,22 @@ function launchInSandbox(
     { name, cwd: request.cwd, env },
     claudeArgs("claude", request),
   );
-  if ("problem" in inside) return inside;
+  if ("problem" in inside) return { kind: "sandbox_failed", ...inside };
   return { argv: inside.argv, env: inside.env, cwd: tmpdir(), inside };
 }
 
 // 起動した claude と、VM の中を止める口を返す。起動できなければ、その理由を返す。
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
 // 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
-function startClaude(options: RunnerOptions, request: AgentRequest) {
+function startClaude(
+  options: RunnerOptions,
+  request: AgentRequest,
+):
+  | {
+      readonly child: Subprocess<"ignore" | Uint8Array, "pipe", "pipe">;
+      readonly inside: SandboxProcess | undefined;
+    }
+  | StartFailure {
   const { place } = request;
   const launch =
     place.kind === "sandbox"
@@ -303,7 +358,10 @@ function startClaude(options: RunnerOptions, request: AgentRequest) {
     });
     return { child, inside };
   } catch {
-    return { problem: `claude could not start: ${options.command}` };
+    return {
+      kind: place.kind === "sandbox" ? "sandbox_failed" : "error",
+      problem: `claude could not start: ${options.command}`,
+    };
   }
 }
 
@@ -377,6 +435,7 @@ async function settle(
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
  *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
+ *   `confinement` は、claude が動かすコマンドを、囲いに通させるもの。省くと、囲いを使う起動は、囲わずに動かさず `sandbox_failed` にする。
  *   `sandbox` は、VM の中へ入る口。省くと、VM の中の起動は、Mac では動かさずに `sandbox_failed` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
@@ -402,7 +461,7 @@ async function runClaude(
   const started = startClaude(options, request);
   if ("problem" in started) {
     return {
-      kind: request.place.kind === "sandbox" ? "sandbox_failed" : "error",
+      kind: started.kind,
       sessionId: null,
       totalCostUsd: null,
       detail: started.problem,

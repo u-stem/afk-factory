@@ -19,6 +19,7 @@ const SCOPE: ConfinementScope = {
   cacheDir: `${DATA}/cache`,
   readableFolders: [`${DATA}/gh-empty`],
   systemTempFolders: ["/private/var/folders/x/T"],
+  claudeTemp: null,
   deniedPorts: [23500, 23501],
 };
 
@@ -63,6 +64,21 @@ describe("confinementProfile", () => {
       );
     },
   );
+
+  test("lets the commands of claude write nothing but the folder that they end in among its own files", () => {
+    expect(
+      confinementProfile({
+        ...SCOPE,
+        claudeTemp: `${DATA}/runs/r1/claude/tmp`,
+      }),
+    ).toContain(
+      String.raw`(allow file-write* (regex #"^/Users/me/\.local/share/afktory/runs/r1/claude/tmp/claude-[^/]+-cwd$"))`,
+    );
+  });
+
+  test("has no rule about the files of claude for the other commands", () => {
+    expect(confinementProfile(SCOPE)).not.toContain("-cwd$");
+  });
 
   test("escapes a quote and a backslash in a path", () => {
     expect(

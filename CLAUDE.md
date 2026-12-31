@@ -26,6 +26,7 @@
 | 依存の脆弱性の検査     | `bun audit`                                                                                 |
 | GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）             |
 | sbx との契約の確認     | `bun run contract:sandbox`（VM でコマンドを動かす部品を変えたとき。`sbx` の版を上げたとき） |
+| claude との契約の確認  | `bun run contract:claude`（囲いか、エージェントを起動する部品を変えたとき）                 |
 | PR 前のレビューの比較  | `bun run review:bench`（費用がかかる。`docs/development/review-bench.md`）                  |
 | 指示の長さの表示       | `bun run prompt:sizes`                                                                      |
 

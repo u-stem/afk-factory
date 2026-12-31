@@ -235,6 +235,7 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createUseAssistantTools } from "@/server/application/use-assistant-tools";
+import { createWatchDefaultBranchCi } from "@/server/application/watch-default-branch-ci";
 import { createWatchInternalErrorSurge } from "@/server/application/watch-internal-error-surge";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import { createReleaseWatch } from "@/server/application/watch-release";
@@ -712,6 +713,11 @@ const PHONE_PUSH_TIMEOUT_MS = 10 * 1000;
 // 時刻の来たものがなければ、保存先を読むだけで終わる。
 // 起動のときにも、1回流す。前のプロセスが途中で終わった回のフォルダを、そこで片付ける。
 const SCHEDULED_CHECK_INTERVAL_MS = 60 * 1000;
+
+// 点検のあるリポジトリの、既定のブランチの CI が落ちたかを見る間隔。落ちていれば、点検を、時刻を待たずに流す。
+// CI は数分かかり、直すのにも時間がかかるので、Issue の取り込みと同じ間隔で足りる。
+// 流せる点検がなければ、保存先を読むだけで、GitHub には問い合わせない。あれば、リポジトリごとに1回の問い合わせである。
+const DEFAULT_BRANCH_CI_INTERVAL_MS = 5 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -1370,7 +1376,7 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
-// 人が「今すぐ点検」を押した点検を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+// 人が「今すぐ点検」を押した点検と、既定のブランチの CI が落ちて早める点検を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
 function scheduledChecksSoon() {
   if (!stopped) scheduledChecksWatcher.request();
 }
@@ -1467,6 +1473,7 @@ const agentRunner = createClaudeRunner({
   command: "claude",
   ...agentDirs,
   registry,
+  confinement,
   sandbox: sandboxEntry,
   clock: systemClock,
   log: logLine,
@@ -4083,6 +4090,27 @@ const scheduledChecksWatcher = createRequestableWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 点検のあるリポジトリの、既定のブランチの CI を見張り、落ちていれば、点検を、時刻を待たずに流すよう頼む。GitHub には何も書かない。
+// 自動進行の入切は、点検と同じく見ない。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchDefaultBranchCi = createWatcher(
+  "watch the CI of the default branches",
+  createWatchDefaultBranchCi({
+    rounds: scheduledCheckRounds,
+    problems: scheduledCheckProblems,
+    github: githubMergeChecks,
+    clock: systemClock,
+    isStopped: () => stopped,
+    onRequested: scheduledChecksSoon,
+    log: logLine,
+    onError: errorLogOf("scheduled_check").errorNameLogger(
+      "Error in the watch of the CI of the default branches:",
+    ),
+  }),
+  errorLogOf("scheduled_check").logError,
+  WATCH_UNLESS_HELD,
+);
+
 // 新しいリリースを確かめる。前の回が終わっていなければ飛ばす。GitHub には何も書かず、チェックアウトも動かさず、動いているものとして数えない。
 // 失敗は見張りの中で受け、状態を「確認できない」にする(前に新しい版を見つけていれば保つ)。
 const watchRelease = createWatcher(
@@ -4179,6 +4207,7 @@ const runnerWatchers = [
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
   { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
+  { run: watchDefaultBranchCi, everyMs: DEFAULT_BRANCH_CI_INTERVAL_MS },
   { run: watchCallTotals, everyMs: CALL_TOTALS_INTERVAL_MS },
   { run: sandboxesWatcher.tick, everyMs: TEND_SANDBOXES_INTERVAL_MS },
   { run: watchInternalErrorSurge, everyMs: INTERNAL_ERROR_SURGE_INTERVAL_MS },

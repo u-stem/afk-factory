@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { ScheduledCheckRoundStore } from "@/server/application/ports/scheduled-check-round-store";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -128,6 +128,13 @@ export function createSqliteScheduledCheckRoundStore(
   const enabled = eq(scheduledChecks.enabled, true);
   const ofAttempt = (attemptId: string) =>
     eq(scheduledChecks.runningAttemptId, attemptId);
+
+  const takesRequest = (checkId: string) =>
+    and(
+      eq(scheduledChecks.id, checkId),
+      enabled,
+      isNull(scheduledChecks.runningSince),
+    );
 
   // 1つの登録の結果は数件なので、プロダクトの分をまとめて1回で読む。離席の間だけは、残す件数を超えて残っている。
   function listResults(
@@ -266,14 +273,25 @@ export function createSqliteScheduledCheckRoundStore(
     request(checkId, at) {
       db.update(scheduledChecks)
         .set({ requestedAt: at })
-        .where(
-          and(
-            eq(scheduledChecks.id, checkId),
-            enabled,
-            isNull(scheduledChecks.runningSince),
-          ),
-        )
+        .where(takesRequest(checkId))
         .run();
+    },
+
+    requestForCiFailure(checkId, headSha, at) {
+      return (
+        db
+          .update(scheduledChecks)
+          .set({ requestedAt: at, ciFailureSha: headSha })
+          .where(
+            and(
+              takesRequest(checkId),
+              // NULL も違うものとして比べる。
+              sql`${scheduledChecks.ciFailureSha} IS NOT ${headSha}`,
+            ),
+          )
+          .returning({ id: scheduledChecks.id })
+          .get() !== undefined
+      );
     },
 
     begin(checkId, attempt) {

@@ -361,6 +361,136 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   });
 });
 
+// claude の代わりに、claude と同じ形で、前置きにコマンドの文を渡す。
+function byClaude(
+  line: string,
+  {
+    command = SANDBOX_EXEC,
+    env = {},
+  }: {
+    readonly command?: string;
+    readonly env?: Readonly<Record<string, string>>;
+  } = {},
+) {
+  const dir = at("home/data/runs/r1/claude");
+  const added = confinement(command).wrapAgent(paths(), {
+    dir,
+    loginDir: at("home/data/claude"),
+    env: { INSIDE: "it's in", DROPPED: null },
+  });
+  const { stdout, exitCode } = Bun.spawnSync(
+    [added["CLAUDE_CODE_SHELL_PREFIX"] ?? "", line],
+    {
+      cwd: paths().worktree,
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: at("home"),
+        DATA: at("home/data"),
+        DROPPED: "1",
+        ...added,
+        ...env,
+      },
+    },
+  );
+  return { output: stdout.toString().trimEnd(), exitCode };
+}
+
+// 囲いを使わずに、前置きの渡し方だけを確かめる。`-p` と決まりを飛ばして、残りを動かす偽の `sandbox-exec` を使う。
+describe("the prefix for the commands of claude", () => {
+  const through = (line: string, env?: Readonly<Record<string, string>>) =>
+    byClaude(line, {
+      command: placeFakeCommand(at("fake"), 'shift 2; exec "$@"'),
+      ...(env === undefined ? {} : { env }),
+    }).output;
+
+  test("runs the line of the Bash tool in zsh", () => {
+    expect(through('echo "${ZSH_VERSION:+zsh}"')).toBe("zsh");
+  });
+
+  // フックと MCP サーバーの文は、`/bin/sh` のものである。claude は、この2つにだけ、この変数を渡す。
+  test("runs the line of a hook in sh", () => {
+    expect(
+      through('two="a b"; set -- $two; echo "$#${ZSH_VERSION:+zsh}"', {
+        CLAUDE_PROJECT_DIR: "/work",
+      }),
+    ).toBe("2");
+  });
+
+  test("passes the line as it is", () => {
+    expect(through(`printf '%s|' "it's" 'a  b' '$HOME'`)).toBe(
+      "it's|a  b|$HOME|",
+    );
+  });
+
+  test("adds and drops variables for the commands only", () => {
+    expect(through('echo "$INSIDE/${DROPPED-none}"')).toBe("it's in/none");
+  });
+
+  test("keeps the caches of the tools apart from those of the user", () => {
+    expect(through('echo "$BUN_INSTALL_CACHE_DIR"')).toBe(
+      at("home/data/cache/bun"),
+    );
+  });
+
+  test("hands on the exit code", () => {
+    const command = placeFakeCommand(at("fake"), 'shift 2; exec "$@"');
+    expect(byClaude("exit 7", { command }).exitCode).toBe(7);
+  });
+
+  test("does not run the line when sandbox-exec is missing", () => {
+    expect(byClaude("echo ran", { command: at("missing") }).output).toBe("");
+  });
+});
+
+describe.skipIf(!USABLE)("a command of claude in the confinement", () => {
+  beforeEach(() => {
+    for (const path of ["shell-snapshots", "projects"]) {
+      mkdirSync(at(`home/data/claude/${path}`));
+      writeFileSync(at(`home/data/claude/${path}/file`), "text");
+    }
+  });
+
+  test.each([
+    [
+      "reads the snapshot of the shell",
+      "/bin/cat $DATA/claude/shell-snapshots/file",
+    ],
+    [
+      "writes the folder that it ends in",
+      "pwd >| $CLAUDE_CODE_TMPDIR/claude-1a2b-cwd",
+    ],
+    ["writes the worktree", "echo 1 >| file"],
+  ])("%s", (_what, line) => {
+    expect(byClaude(line).exitCode).toBe(0);
+  });
+
+  test.each([
+    ["the keys of SSH", "/bin/cat ~/.ssh/key"],
+    ["the login of the factory", "/bin/cat $DATA/claude/login"],
+    ["the sessions of claude", "/bin/cat $DATA/claude/projects/file"],
+    ["the file that shows the confinement", "/bin/cat $AFK_CONFINEMENT_CANARY"],
+  ])("cannot read %s", (_what, line) => {
+    writeFileSync(at("home/data/confinement-check"), "");
+
+    expect(byClaude(line).exitCode).not.toBe(0);
+  });
+
+  // どちらも、claude が囲いの外で使う。
+  test.each([
+    ["the prefix itself", "echo 1 >| $CLAUDE_CODE_SHELL_PREFIX"],
+    [
+      "the other temporary files of claude",
+      "/bin/mkdir $CLAUDE_CODE_TMPDIR/claude-501",
+    ],
+    [
+      "the snapshot of the shell",
+      "echo 1 >| $DATA/claude/shell-snapshots/file",
+    ],
+  ])("cannot write %s", (_what, line) => {
+    expect(byClaude(line).exitCode).not.toBe(0);
+  });
+});
+
 describe("the check of the confinement", () => {
   const check = (body: string) => {
     placeFakeCommand(at("fake"), body);
