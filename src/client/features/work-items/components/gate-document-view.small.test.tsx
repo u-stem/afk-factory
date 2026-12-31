@@ -20,6 +20,7 @@ const DESIGN: DesignView = {
   files: ["src/list.ts", "src/list.test.ts"],
   openQuestions: ["Should the search ignore case?"],
   overview: null,
+  answers: [],
   mockup: null,
   mockupVersion: 0,
   mockupRedoable: false,
@@ -616,6 +617,7 @@ describe("a design with an overview", () => {
         items: [{ text: "Login", tone: "plain" }],
       },
     ],
+    questions: [],
   };
   const OVERVIEWED: DesignView = {
     ...DESIGN,
@@ -736,6 +738,60 @@ describe("a design with an overview", () => {
 
     expect(content({ ...OVERVIEWED, refutation: REFUTATION_SAMPLE })).toContain(
       left?.title ?? "none",
+    );
+  });
+
+  const ASKED: DesignView = {
+    ...OVERVIEWED,
+    openQuestions: ["Should the search ignore case?", "Who reads it?"],
+    overview: {
+      ...OVERVIEW,
+      questions: [
+        {
+          text: "Ignore case?",
+          options: ["Yes"],
+          recommended: 1,
+          reason: "",
+          points: ["Should the search ignore case?"],
+        },
+      ],
+    },
+  };
+
+  test("shows the questions to answer in place of their points at the gate", () => {
+    const markup = renderToStaticMarkup(
+      <GateDocumentContent
+        document="design"
+        content={ASKED}
+        questions={<p>THE QUESTIONS</p>}
+        acceptanceCriteria={[]}
+        disclosure={disclosureOf({})}
+      />,
+    );
+
+    expect(textOf(markup)).toContain(
+      "THE QUESTIONS決まっていない点Who reads it?設計の全文",
+    );
+  });
+
+  test("shows the points as they are where nobody can answer", () => {
+    expect(content(ASKED)).toContain(
+      "決まっていない点Should the search ignore case?Who reads it?",
+    );
+  });
+
+  test("shows what a person decided in an approved design, and what was left", () => {
+    const approved: DesignView = {
+      ...ASKED,
+      openQuestions: ["Should the search ignore case? → 人の答え: Yes"],
+      answers: [
+        { question: "Ignore case?", answer: "Yes" },
+        { question: "Who?", answer: null },
+      ],
+    };
+
+    expect(content(approved)).toContain(
+      "決めたことIgnore case?YesWho?未回答設計の全文",
     );
   });
 });

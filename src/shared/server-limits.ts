@@ -7,6 +7,7 @@ import type {
   ASSISTANT_TURN_TEXT_MAX_LENGTH as ServerAssistantTurnTextMaxLength,
   ASSISTANT_TURNS_MAX as ServerAssistantTurnsMax,
   ASSISTANT_VIEW_PATH_MAX_LENGTH as ServerAssistantViewPathMaxLength,
+  GATE_ANSWER_MAX_LENGTH as ServerGateAnswerMaxLength,
   LIST_DEFAULT_LIMIT as ServerListDefaultLimit,
   LIST_MAX_LIMIT as ServerListMaxLimit,
   MAX_REQUEST_BODY_BYTES as ServerMaxRequestBodyBytes,
@@ -36,3 +37,6 @@ export const ASSISTANT_TURN_TEXT_MAX_LENGTH: typeof ServerAssistantTurnTextMaxLe
 
 /** アシスタントに伝える、見ている画面のパスの長さの上限。 */
 export const ASSISTANT_VIEW_PATH_MAX_LENGTH: typeof ServerAssistantViewPathMaxLength = 500;
+
+/** 設計の確認の、1つの答えの長さの上限。 */
+export const GATE_ANSWER_MAX_LENGTH: typeof ServerGateAnswerMaxLength = 500;

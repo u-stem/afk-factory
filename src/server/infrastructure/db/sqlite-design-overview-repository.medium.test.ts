@@ -23,9 +23,14 @@ const DRAWN: RunOverview = {
         items: [{ text: "Login", tone: "plain" }],
       },
     ],
+    questions: [],
+    requirementPoints: [],
   },
   createdAt: NOW,
 };
+
+// 設計を読むと出てくる図解。
+const { requirementPoints: _points, ...SHOWN } = DRAWN.overview;
 
 let db: AppDatabase;
 
@@ -58,7 +63,7 @@ beforeEach(() => {
     summary: "S",
     approach: "A",
     files: [],
-    openQuestions: [],
+    openQuestions: ["Which colour?"],
     costUsd: 1,
     activeMs: 1,
     createdAt: NOW,
@@ -79,7 +84,28 @@ describe("createSqliteDesignOverviewRepository", () => {
       designs().findByRun("run-1")?.overview,
       designs().findLatestOfFlow("run-1")?.overview,
       designs().listByWorkItem("item-1").get("run-1")?.overview,
-    ]).toEqual([DRAWN.overview, DRAWN.overview, DRAWN.overview]);
+    ]).toEqual([SHOWN, SHOWN, SHOWN]);
+  });
+
+  test("gives back only the questions about points that the design or its requirements have", () => {
+    const asked = (point: string) => ({
+      text: "Which?",
+      options: [],
+      recommended: null,
+      reason: "",
+      points: [point],
+    });
+    const kept = [asked("Which colour?"), asked("Who?")];
+    createSqliteDesignOverviewRepository(db).record({
+      ...DRAWN,
+      overview: {
+        ...DRAWN.overview,
+        questions: [...kept, asked("A point of a mockup that was replaced")],
+        requirementPoints: ["Who?"],
+      },
+    });
+
+    expect(designs().findByRun("run-1")?.overview?.questions).toEqual(kept);
   });
 
   test("does not change the digest that a person approves", () => {

@@ -15,10 +15,16 @@ import type {
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import {
+  type GivenAnswer,
+  givenAnswersOf,
+  type QuestionAnswer,
+} from "@/server/domain/gate-answers";
+import {
   documentApproved,
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { RunRequirements } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { keepsRecording, type WorkItem } from "@/server/domain/work-item";
 import {
@@ -34,6 +40,8 @@ export type ApproveGateDocument = (
     readonly digest: string;
     /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
     readonly requirementsDigest?: string | undefined;
+    /** 設計の門で、図解の問いに人が選んだ答え。省くと、答えがない。 */
+    readonly answers?: readonly QuestionAnswer[] | undefined;
   },
 ) => Promise<
   | { readonly ok: true }
@@ -45,18 +53,35 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const CONFLICT = { ok: false, reason: "conflict" } as const;
 
 type ApprovalChange = NonNullable<StatusChange["approval"]>;
-type RequirementsApproval = NonNullable<ApprovalChange["requirements"]>;
+type RequirementsToApprove = Pick<
+  RunRequirements,
+  "runId" | "digest" | "openQuestions"
+>;
 
-// 状態と一緒に書く承認。一緒に承認する要件があるときだけ、添える。
+// 状態と一緒に書く承認。一緒に承認する要件と、人の答えがあるときだけ、添える。
+// 答えは、設計の行にすべてを、要件の行にその要件の点の分を書く。どちらの文書だけを読む所にも、答えが届くようにするため。
 function approvalOf<D extends GateDocument>(
   document: D,
   digest: string,
-  requirements: RequirementsApproval | undefined,
+  requirements: RequirementsToApprove | undefined,
+  answers: readonly GivenAnswer[],
 ): ApprovalChange & { readonly document: D } {
+  const ofRequirements = answers.filter(({ points }) =>
+    points.some((point) => requirements?.openQuestions.includes(point)),
+  );
   return {
     document,
     digest,
-    ...(requirements === undefined ? {} : { requirements }),
+    ...(answers.length === 0 ? {} : { answers }),
+    ...(requirements === undefined
+      ? {}
+      : {
+          requirements: {
+            runId: requirements.runId,
+            digest: requirements.digest,
+            ...(ofRequirements.length === 0 ? {} : { answers: ofRequirements }),
+          },
+        }),
   };
 }
 
@@ -79,6 +104,7 @@ const SPLIT_PATTERN_REASON =
  * そのときは、画面が見せた要件の指紋(`requirementsDigest`)も受け取り、設計の承認と同じトランザクションで、要件も承認する。
  * 流れのいちばん新しい要件の指紋と違うか、送っていなければ `conflict` にする。見ていない文書を承認させないため。
  * 要件は、設計を書き直した実行では、前の実行の行にある。
+ * 図解の問いに人が選んだ答え(`answers`)は、承認と同じトランザクションで書く。問いにない答えが混ざれば、`conflict` にする。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * 設計の分ける案にサブタスクがあれば、実装へ進まずに、サブタスクに分ける(`approveSplit`)。
@@ -116,16 +142,27 @@ export function createApproveGateDocument(deps: {
     run: Run,
     digest: string | undefined,
   ):
-    | { readonly ok: true; readonly pending: RequirementsApproval | undefined }
+    | { readonly ok: true; readonly pending: RequirementsToApprove | undefined }
     | { readonly ok: false } {
     const latest = deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run));
     if (digest !== undefined && latest?.digest !== digest) return { ok: false };
     if (latest === undefined || documentApproved(latest)) {
       return { ok: true, pending: undefined };
     }
-    return digest === undefined
-      ? { ok: false }
-      : { ok: true, pending: { runId: latest.runId, digest } };
+    return digest === undefined ? { ok: false } : { ok: true, pending: latest };
+  }
+
+  // 画面が送った答えに、図解の問いと、元の点を添える。問いにない答えが混ざれば undefined。
+  function answersOf(
+    document: GateDocument,
+    runId: string,
+    answers: readonly QuestionAnswer[] = [],
+  ): readonly GivenAnswer[] | undefined {
+    const overview =
+      document === "design"
+        ? deps.runDesigns.findByRun(runId)?.overview
+        : undefined;
+    return givenAnswersOf(overview?.questions ?? [], answers);
   }
 
   // タスクと止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
@@ -139,7 +176,8 @@ export function createApproveGateDocument(deps: {
         readonly ok: true;
         readonly run: Run;
         readonly approved: boolean;
-        readonly requirements: RequirementsApproval | undefined;
+        readonly requirements: RequirementsToApprove | undefined;
+        readonly answers: readonly GivenAnswer[];
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
     const item = deps.workItems.findById(workItemId);
@@ -158,12 +196,14 @@ export function createApproveGateDocument(deps: {
       return CONFLICT;
     }
     const approved = documentApproved(recorded);
+    const answers = answersOf(document, runId, input.answers);
+    if (answers === undefined) return CONFLICT;
     if (document !== "design") {
-      return { ok: true, run, approved, requirements: undefined };
+      return { ok: true, run, approved, requirements: undefined, answers };
     }
     const together = requirementsToApprove(run, input.requirementsDigest);
     return together.ok
-      ? { ok: true, run, approved, requirements: together.pending }
+      ? { ok: true, run, approved, requirements: together.pending, answers }
       : CONFLICT;
   }
 
@@ -274,7 +314,7 @@ export function createApproveGateDocument(deps: {
           item,
           first.run,
           children,
-          approvalOf("design", input.digest, first.requirements),
+          approvalOf("design", input.digest, first.requirements, first.answers),
         );
       }
     }
@@ -299,7 +339,12 @@ export function createApproveGateDocument(deps: {
       ...(again.approved
         ? {}
         : {
-            approval: approvalOf(document, input.digest, again.requirements),
+            approval: approvalOf(
+              document,
+              input.digest,
+              again.requirements,
+              again.answers,
+            ),
           }),
     });
     if (!written) return CONFLICT;

@@ -20,6 +20,8 @@ import {
 } from "@tools/showcase/gate-document-fixtures";
 import { addIssueItem } from "@tools/showcase/issues";
 import {
+  APPROVED_ANSWERS,
+  APPROVED_OVERVIEW,
   COMBINED_GATE_OVERVIEW,
   recordOverview,
   REDONE_OVERVIEW,
@@ -242,6 +244,11 @@ export function seedGates(context: ShowcaseContext): void {
     activeMs: 5 * 60 * 1000,
     createdAt: ago(60 * 5 - 5),
   });
+  recordOverview(
+    context,
+    { runKey: "design-first-1", agoMinutes: 60 * 5 - 5 },
+    APPROVED_OVERVIEW,
+  );
   move("design-first", "todo", "running", {
     reason: "start",
     agoMinutes: 60 * 5,
@@ -264,7 +271,11 @@ export function seedGates(context: ShowcaseContext): void {
     actor: "human",
     agoMinutes: 60 * 5 - 20,
     runKey: "design-first-1",
-    approval: { document: "design", digest: firstDesign.digest },
+    approval: {
+      document: "design",
+      digest: firstDesign.digest,
+      answers: APPROVED_ANSWERS,
+    },
   });
   move("design-first", "paused", "running", {
     reason: "resume",

@@ -17,6 +17,7 @@ import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { DesignDraft } from "@/server/domain/design";
+import type { OverviewDraft } from "@/server/domain/design-overview";
 import type {
   ObjectionAnswer,
   ObjectionDraft,
@@ -137,6 +138,8 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
+  /** 図解を頼まれたときの、決まっていない点から作った問い。省くと、ない。 */
+  readonly questions?: OverviewDraft["questions"];
   /** 人が見本の直しを頼んだ後の、答え。省くと、文を「Revised」に変えた、決まっていない点のない見本。 */
   readonly revised?: unknown;
   /** 実装が変えたファイル。省くと、差分がなく、PR 前のレビューを見送る。 */
@@ -299,7 +302,9 @@ function world(setup: Setup = {}) {
       if (request.launchLabel === "refuting_design") {
         return answer({ objections });
       }
-      if (request.launchLabel === "drawing_overview") return answer(OVERVIEW);
+      if (request.launchLabel === "drawing_overview") {
+        return answer({ ...OVERVIEW, questions: setup.questions ?? [] });
+      }
       if (request.launchLabel === "drawing_mockup") {
         const revising = mockupRevisions
           .listByRun(latest().id)
@@ -723,6 +728,33 @@ describe("a large item from an Issue that the factory routes", () => {
       { requirements: true, design: true },
       "in_review",
     ]);
+  });
+
+  test("hands the answer that a person gave with the approval to the implementation", async () => {
+    const { start, resume, approve, shown, prompts } = world({
+      design: { ...DESIGN, openQuestions: ["Which component?"] },
+      questions: [
+        {
+          text: "Which one?",
+          options: ["The list", "The page"],
+          recommended: 1,
+          reason: "It is small.",
+          points: [1],
+        },
+      ],
+    });
+    await start();
+    await approve("design", "item-1", "run-1", {
+      ...shown(),
+      answers: [{ question: 0, answer: "The page" }],
+    });
+    prompts.length = 0;
+
+    await resume();
+
+    expect(prompts[0]).toContain(
+      "Which component? → 人の答え: 「Which one?」には「The page」\n",
+    );
   });
 
   test("draws a mockup of a design that changes a screen, and does not stop for it", async () => {

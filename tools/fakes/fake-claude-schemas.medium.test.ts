@@ -169,7 +169,10 @@ const ANSWERED = [
     jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchema,
     prompt: "Draw the overview.",
     accepts: (value: unknown) =>
-      readOverview(DESIGN_OVERVIEW_FORMAT.parse(value)) !== undefined,
+      readOverview(DESIGN_OVERVIEW_FORMAT.parse(value), {
+        requirements: [],
+        design: [],
+      }) !== undefined,
   },
   {
     name: "coordination of a pre-PR review",

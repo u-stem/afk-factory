@@ -8,6 +8,7 @@ import {
   type ApprovedMeasure,
   NO_MEASURE,
 } from "@/server/application/split-parent-records";
+import { answeredNote } from "@/server/domain/gate-answers";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -81,7 +82,10 @@ export function conditionsPrompt(
       `- ${tag("work-item-title")} と ${tag("work-item-description")}: タスクのタイトルと説明です。`,
       ...FIELD_LINES.filter(({ label }) =>
         parts.some((part) => part.label === label),
-      ).map(({ label, line }) => `- ${tag(label)}: ${line}`),
+      ).map(
+        ({ label, line }) =>
+          `- ${tag(label)}: ${line}${label === REQUIREMENTS_FIELD_LABELS.openQuestions ? answeredNote(measure.openQuestions) : ""}`,
+      ),
       // 理由: 渡し直すのは最初の条件なので、書かないと、人の修正依頼や、続けるときの補足で変えた動きを、条件を破ったと読んで、元に戻すことがあるため。要件のないタスクの説明にも当てはまる。
       // 消してよい条件: 修正依頼と補足で変わった後の条件を、渡すようになったとき。
       "- 人の修正依頼か補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。",

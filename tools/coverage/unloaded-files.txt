@@ -82,6 +82,7 @@ src/client/features/work-items/hooks/use-file-intake.ts
 src/client/features/work-items/hooks/use-follow-bottom.ts
 src/client/features/work-items/hooks/use-form-elements.ts
 src/client/features/work-items/hooks/use-form-shortcuts.ts
+src/client/features/work-items/hooks/use-gate-answers.ts
 src/client/features/work-items/hooks/use-gate-approval.ts
 src/client/features/work-items/hooks/use-gate-redo-form.ts
 src/client/features/work-items/hooks/use-has-been-empty.ts

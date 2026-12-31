@@ -188,6 +188,10 @@ export const DESIGN_TEXT: Readonly<
     kind: "withheld",
     why: "The overview of the design of a run, written by the agent from the design.",
   },
+  answers: {
+    kind: "withheld",
+    why: "The questions that a person answered with the approval of a design, and the answers. The questions and the options were written by the agent.",
+  },
   mockup: {
     kind: "withheld",
     why: "The reason why a change needs no mockup of its screens, written by the agent. The outcome and the reasons of the factory stay.",
@@ -326,6 +330,7 @@ function withoutReviewTextOfRun(run: Run): Run {
             openQuestions: [],
             details: null,
             overview: null,
+            answers: [],
             // 画面がない変更だという理由だけが、エージェントの文である。
             mockup:
               run.design.mockup?.outcome === "not_needed"

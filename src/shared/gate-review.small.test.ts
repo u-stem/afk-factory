@@ -9,6 +9,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   files: ["src/list.ts"],
   openQuestions: [],
   overview: null,
+  answers: [],
   mockup: null,
   mockupVersion: 0,
   mockupRedoable: false,

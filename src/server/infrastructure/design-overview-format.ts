@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import type { DesignOverviewFormat } from "@/server/application/ports/design-overview-format";
 import {
-  type DesignOverview,
   OVERVIEW_SIZES as SIZES,
   OVERVIEW_TONES,
+  type RecordedOverview,
 } from "@/server/domain/design-overview";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
@@ -77,12 +77,29 @@ const block = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const question = z.strictObject({
+  text: line(SIZES.question),
+  options: z.array(line(SIZES.text)).max(SIZES.options),
+  recommended: z.int().nullable(),
+  reason: line(SIZES.reason),
+  points: z.array(z.int()).min(1),
+});
+
 // 件数と長さの上限は、頼む形に書く。上限を超える答えは、決まった形でないものとして扱う。
-// 表の行と見出しの列の数は、頼む形では比べられない。読む側(`readOverview`)が、合わない行を落とす。
+// 表の行と見出しの列の数と、点と選択肢の番号の範囲は、頼む形では比べられない。読む側(`readOverview`)が、合わないものを落とす。
 const overviewAsked = z.strictObject({
   before: line(SIZES.change),
   after: line(SIZES.change),
   blocks: z.array(block).min(1).max(SIZES.blocks),
+  questions: z.array(question).max(SIZES.questions),
+});
+
+// 保存した図解の形。問いは、点の番号ではなく、点の文を持つ。問いの仕組みより前の図解は、欄を持たない。
+const overviewStored = overviewAsked.extend({
+  questions: z
+    .array(question.extend({ reason: z.string(), points: z.array(z.string()) }))
+    .default([]),
+  requirementPoints: z.array(z.string()).default([]),
 });
 
 /** 設計の図解の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。 */
@@ -101,9 +118,9 @@ export const DESIGN_OVERVIEW_FORMAT: DesignOverviewFormat = {
  */
 export function parseStoredOverview(
   text: string | null,
-): DesignOverview | undefined {
+): RecordedOverview | undefined {
   try {
-    return DESIGN_OVERVIEW_FORMAT.parse(JSON.parse(text ?? "null"));
+    return overviewStored.safeParse(JSON.parse(text ?? "null")).data;
   } catch {
     return undefined;
   }

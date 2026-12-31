@@ -1406,7 +1406,13 @@ describe("number", () => {
       });
       createSqliteDesignOverviewRepository(db).record({
         runId: `run-of-${id}`,
-        overview: { before: "Off.", after: "On.", blocks: [] },
+        overview: {
+          before: "Off.",
+          after: "On.",
+          blocks: [],
+          questions: [],
+          requirementPoints: [],
+        },
         createdAt: CREATED_AT,
       });
     }

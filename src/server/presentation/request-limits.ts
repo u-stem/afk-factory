@@ -1,4 +1,5 @@
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
+import { ANSWER_MAX_LENGTH } from "@/server/domain/gate-answers";
 
 // 画面と CLI が、同じ値を写して持つ、サーバーの入口の上限。
 // 写しは `src/shared/server-limits.ts` にある。型でこの値と結んであるので、ここを変えると型検査が落ちる。
@@ -48,3 +49,6 @@ export const ASSISTANT_TURN_TEXT_MAX_LENGTH = ASSISTANT_LIMITS.turnText;
 
 /** 見ている画面のパスの長さの上限。画面のパスは、タスクの ID を含んでも、これより十分に短い。 */
 export const ASSISTANT_VIEW_PATH_MAX_LENGTH = 500;
+
+/** 設計の確認の、1つの答えの長さの上限(コードポイントの数)。 */
+export const GATE_ANSWER_MAX_LENGTH = ANSWER_MAX_LENGTH;

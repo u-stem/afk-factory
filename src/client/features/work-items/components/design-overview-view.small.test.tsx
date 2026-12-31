@@ -17,6 +17,7 @@ const html = (...blocks: readonly Block[]) =>
         before: "It stops.",
         after: "It retries.",
         blocks: [...blocks],
+        questions: [],
       }}
     />,
   );
@@ -119,6 +120,7 @@ describe("DesignOverviewContent", () => {
             blocks: [
               { kind: "diagram", title: "Parts", source: "flowchart LR" },
             ],
+            questions: [],
           }}
         />
       </DiagramProvider>,

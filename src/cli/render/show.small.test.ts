@@ -592,6 +592,7 @@ describe("renderDetail", () => {
               files: [],
               openQuestions: [],
               overview: null,
+              answers: [],
               mockup: null,
               mockupVersion: 0,
               mockupRedoable: false,
@@ -624,6 +625,7 @@ describe("renderDetail", () => {
       files: ["src/list.ts", "src/list.test.ts"],
       openQuestions: ["Should the search ignore case?"],
       overview: null,
+      answers: [],
       mockup: null,
       mockupVersion: 0,
       mockupRedoable: false,
@@ -891,6 +893,7 @@ describe("renderDetail", () => {
       const lines = designOf({
         ...DESIGN,
         overview: null,
+        answers: [],
         mockup: null,
         mockupVersion: 0,
         mockupRedoable: false,
@@ -921,6 +924,7 @@ describe("renderDetail", () => {
       const lines = designOf({
         ...DESIGN,
         overview: null,
+        answers: [],
         mockup: null,
         mockupVersion: 0,
         mockupRedoable: false,

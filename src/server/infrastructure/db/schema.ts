@@ -759,6 +759,8 @@ export const runRequirements = sqliteTable("run_requirements", {
   approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
   // 人が承認したときに見ていた要件の指紋。NULL なら、承認していない。承認が有効なのは、今の要件の指紋と同じときだけ(domain の `documentApproved`)。
   approvedDigest: text("approved_digest"),
+  // 人が承認と一緒に答えた、この要件の決まっていない点の JSON 文字列。点の文と答えの並び。承認と一緒に1回だけ書く。NULL なら、答えていない。
+  approvedAnswers: text("approved_answers"),
 });
 
 // 要件のやり直し。人が、要件の確認で、注文を添えて要件を書き直させたことを残す。
@@ -806,6 +808,8 @@ export const runDesigns = sqliteTable("run_designs", {
   approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
   // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `documentApproved`)。
   approvedDigest: text("approved_digest"),
+  // 人が承認と一緒に答えた点の JSON 文字列。形は `run_requirements` の同じ名前の列と同じ。一緒に承認した要件の点への答えも含む。
+  approvedAnswers: text("approved_answers"),
 });
 
 // 設計に添える、画面のモックアップ。画面を変える設計を書いた後に、設計のエージェントが書いた1枚の HTML か、作らなかった理由を残す。

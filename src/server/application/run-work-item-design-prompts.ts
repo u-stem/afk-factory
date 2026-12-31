@@ -26,6 +26,7 @@ import {
   type DesignDetails,
   type DesignSectionKind,
 } from "@/server/domain/design-sections";
+import { answeredNote } from "@/server/domain/gate-answers";
 import type { DesignMethods, MethodFile } from "@/server/domain/stage-methods";
 import {
   fenceUntrusted,
@@ -502,7 +503,7 @@ export function designLines(design: PlannedDesign, nonce: string): string[] {
       ? []
       : [
           approved
-            ? `実装の前に決まっていなかった点は、${tag(DESIGN_FIELD_LABELS.openQuestions)} の区切りにあります。設計が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢は、決まったことです。その選択肢で進め、その点を、もう一度人に問わないでください。勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。`
+            ? `実装の前に決まっていなかった点は、${tag(DESIGN_FIELD_LABELS.openQuestions)} の区切りにあります。設計が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢は、決まったことです。その選択肢で進め、その点を、もう一度人に問わないでください。勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。${answeredNote(design.openQuestions)}`
             : `実装の前に決まっていなかった点は、${tag(DESIGN_FIELD_LABELS.openQuestions)} の区切りにあります。人の判断がないと決められない点なら、推測で進めずに、問いとして書いて終えてください。`,
         ]),
     ...approvedNoteLines("design", "設計", design.notes ?? [], nonce, approved),

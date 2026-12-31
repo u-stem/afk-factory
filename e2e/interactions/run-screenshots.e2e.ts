@@ -14,7 +14,7 @@ import {
   SCREENED_TITLE,
 } from "@tools/showcase/screenshots";
 
-import { openScreen } from "./screen";
+import { chooseWith, openScreen } from "./screen";
 
 const IMAGE_API =
   /\/api\/work-items\/[^/]+\/runs\/[^/]+\/screenshots\/\d+\/(?:wide|narrow)$/;
@@ -92,17 +92,6 @@ async function expectVisibleRing(page: Page, frame: Locator): Promise<void> {
   ]);
 }
 
-// 矢印キーで隣を選ぶ。ラジオの部品は、キーが押されている間にフォーカスが移ったときだけ選ぶので、移ってから離す。
-async function chooseWith(
-  page: Page,
-  key: string,
-  name: string,
-): Promise<void> {
-  await page.keyboard.down(key);
-  await expect(page.getByRole("radio", { name })).toBeChecked();
-  await page.keyboard.up(key);
-}
-
 test("the screens are compared and enlarged from the keyboard alone", async ({
   page,
 }) => {
@@ -112,13 +101,25 @@ test("the screens are compared and enlarged from the keyboard alone", async ({
   expect(await drawnWidth(imageOf(page, "注文の履歴（広い幅）"))).toBe(1280);
 
   await page.getByRole("radio", { name: "注文の履歴" }).focus();
-  await chooseWith(page, "ArrowDown", "注文の詳細");
+  await chooseWith(
+    page,
+    "ArrowDown",
+    page.getByRole("radio", { name: "注文の詳細" }),
+  );
   expect(await drawnWidth(imageOf(page, "注文の詳細（広い幅）"))).toBe(1280);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: "広い幅" })).toBeFocused();
-  await chooseWith(page, "ArrowRight", "狭い幅");
+  await chooseWith(
+    page,
+    "ArrowRight",
+    page.getByRole("radio", { name: "狭い幅" }),
+  );
   expect(await drawnWidth(imageOf(page, "注文の詳細（狭い幅）"))).toBe(375);
-  await chooseWith(page, "ArrowLeft", "広い幅");
+  await chooseWith(
+    page,
+    "ArrowLeft",
+    page.getByRole("radio", { name: "広い幅" }),
+  );
 
   const enlarge = page.getByRole("button", { name: "大きく見比べる" });
   await enlarge.press("Enter");

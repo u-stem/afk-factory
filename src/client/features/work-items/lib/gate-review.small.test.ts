@@ -22,6 +22,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   files: ["src/list.ts"],
   openQuestions: [],
   overview: null,
+  answers: [],
   mockup: null,
   mockupVersion: 0,
   mockupRedoable: false,
@@ -260,7 +261,6 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
           document: "design",
           content: {
             ...DESIGN,
-            overview: null,
             mockup: null,
             mockupVersion: 0,
             mockupRedoable: false,
@@ -463,7 +463,6 @@ describe("approvalEffectOf", () => {
         document: "design",
         content: {
           ...DESIGN,
-          overview: null,
           mockup: null,
           mockupVersion: 0,
           mockupRedoable: false,
@@ -649,5 +648,84 @@ describe("requirementsRedoTargetOf", () => {
 
   test("targets nothing without a gate", () => {
     expect(requirementsRedoTargetOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("approvalEffectOf with questions that a person answers", () => {
+  const question = (point: string) => ({
+    text: "Which?",
+    options: [],
+    recommended: null,
+    reason: "",
+    points: [point],
+  });
+  const gate = (openQuestions: string[]) =>
+    ({ document: "design", content: { ...DESIGN, openQuestions } }) as const;
+
+  test("says nothing about the points that are asked as questions", () => {
+    expect(
+      approvalEffectOf(gate(["Which component?"]), undefined, false, {
+        questions: [question("Which component?")],
+        unanswered: { recommended: 0, open: 0 },
+      }),
+    ).toBeUndefined();
+  });
+
+  test("counts only the points that no question holds", () => {
+    expect(
+      approvalEffectOf(
+        gate(["Which component?", "Who?"]),
+        {
+          runId: "run-1",
+          content: { ...REQUIREMENTS, openQuestions: ["Which licence?"] },
+        },
+        false,
+        {
+          questions: [question("Which component?"), question("Which licence?")],
+          unanswered: { recommended: 0, open: 0 },
+        },
+      ),
+    ).toBe(
+      "承認すると、要件と設計の両方を承認します。決まっていない点（設計1件）は、勧めのある点をその選択肢で進めます。",
+    );
+  });
+
+  test.each([
+    ["the design alone", undefined, ""],
+    [
+      "both documents",
+      { runId: "run-1", content: { ...REQUIREMENTS, openQuestions: [] } },
+      "承認すると、要件と設計の両方を承認します。",
+    ],
+  ])(
+    "tells for %s what a question without an answer can cause",
+    (_name, requirements, before) => {
+      expect(
+        approvalEffectOf(gate(["Who?"]), requirements, false, {
+          questions: [question("Who?")],
+          unanswered: { recommended: 0, open: 1 },
+        }),
+      ).toBe(
+        `${before}未回答の点が1件あり、実装の途中で止まることがあります。`,
+      );
+    },
+  );
+
+  test.each([
+    [
+      { recommended: 1, open: 0 },
+      "未回答の点が1件あり、おすすめの選択肢で進めます。",
+    ],
+    [
+      { recommended: 1, open: 2 },
+      "未回答の点が3件あります。1件はおすすめの選択肢で進め、2件は実装の途中で止まることがあります。",
+    ],
+  ])("tells what happens to the questions left as %j", (unanswered, text) => {
+    expect(
+      approvalEffectOf(gate(["Who?"]), undefined, false, {
+        questions: [question("Who?")],
+        unanswered,
+      }),
+    ).toBe(text);
   });
 });

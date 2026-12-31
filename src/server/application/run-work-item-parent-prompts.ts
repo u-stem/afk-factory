@@ -5,6 +5,7 @@ import {
   DESIGN_SECTIONS,
   type DesignSectionKind,
 } from "@/server/domain/design-sections";
+import { answeredNote } from "@/server/domain/gate-answers";
 import type { Requirements } from "@/server/domain/requirements";
 import type { UntrustedPart } from "@/server/domain/untrusted-text";
 import type { DesignChild } from "@/server/domain/work-item-split";
@@ -55,7 +56,7 @@ function fieldsOf(
     listed(
       "parent-requirements-open-questions",
       requirements.openQuestions,
-      `要件を書いたときに、決まっていなかった点です。${decided}`,
+      `要件を書いたときに、決まっていなかった点です。${decided}${answeredNote(requirements.openQuestions)}`,
     ),
     {
       label: "parent-impact",
@@ -72,7 +73,7 @@ function fieldsOf(
     listed(
       "parent-design-open-questions",
       design.openQuestions,
-      `設計を書いたときに、決まっていなかった点です。${decided}`,
+      `設計を書いたときに、決まっていなかった点です。${decided}${answeredNote(design.openQuestions)}`,
     ),
   ].filter(({ text }) => text !== "");
 }
