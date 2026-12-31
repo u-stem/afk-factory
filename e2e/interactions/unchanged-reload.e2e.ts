@@ -7,9 +7,11 @@
  */
 
 import { expect, test } from "@e2e/fixtures";
-import type { Page, Route } from "@playwright/test";
+import type { Route } from "@playwright/test";
 
 import type { Factory } from "@/shared/api-types";
+
+import { answerFactory } from "./factory-answer";
 
 declare global {
   interface Window {
@@ -23,31 +25,6 @@ const NEXT_RELOAD_MS = 15_000;
 
 const VERSION = "v99.0.0";
 const LONG_AGO = "2026-01-01T00:00:00.000Z";
-
-/** ファクトリーの状態の答えの一部を、いつも同じ値に替える。`fails` が true の間は、つながらなかったことにする。 */
-async function answerFactory(
-  page: Page,
-  options: {
-    readonly parts: (body: Factory) => object;
-    readonly fails?: () => boolean;
-  },
-) {
-  await page.route(
-    (url) => url.pathname === "/api/factory",
-    async (route) => {
-      if (options.fails?.() === true) {
-        await route.abort();
-        return;
-      }
-      const response = await route.fetch();
-      const body: Factory = await response.json();
-      await route.fulfill({
-        response,
-        json: { ...body, ...options.parts(body) },
-      });
-    },
-  );
-}
 
 test.describe("after a reload that did not reach the server", () => {
   test.use({

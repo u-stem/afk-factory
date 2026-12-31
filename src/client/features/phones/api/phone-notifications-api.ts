@@ -3,8 +3,10 @@ import { settle } from "@/client/lib/api-result";
 import type { PhoneNotificationsAppType } from "@/server/presentation/routes/phone-notifications";
 import { noBody } from "@/shared/response-reading";
 
-const notifications =
-  createApiClient<PhoneNotificationsAppType>().api.phone.notifications;
+// 画面を開くたびに送り先を届け直すので、変えた回数に数えると、前に読めた内容がそのたびに使えなくなる。
+const notifications = createApiClient<PhoneNotificationsAppType>({
+  uncounted: true,
+}).api.phone.notifications;
 
 // Mac がスリープしていると、答えが来ないまま待ち続ける。待っている間は入切を受けないので、短く区切る。
 const TIMEOUT_MS = 10 * 1000;

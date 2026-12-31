@@ -571,6 +571,7 @@ describe("renderDetail", () => {
               files: [],
               openQuestions: [],
               mockup: null,
+              mockupVersion: 0,
               details: null,
               digest: "d".repeat(64),
               costUsd: 0.1,
@@ -600,6 +601,7 @@ describe("renderDetail", () => {
       files: ["src/list.ts", "src/list.test.ts"],
       openQuestions: ["Should the search ignore case?"],
       mockup: null,
+      mockupVersion: 0,
       details: null,
       digest: "d".repeat(64),
       costUsd: 0.5,
@@ -649,6 +651,7 @@ describe("renderDetail", () => {
       const lines = designOf({
         ...DESIGN,
         mockup: { outcome: "not_needed", reason: "Only the wording changes." },
+        mockupVersion: 0,
       });
 
       expect(
@@ -768,6 +771,7 @@ describe("renderDetail", () => {
       const lines = designOf({
         ...DESIGN,
         mockup: null,
+        mockupVersion: 0,
         details: {
           impact: "The drafts use the same list.",
           sections: [{ kind: "test", text: "Narrow the list by a word." }],
@@ -795,6 +799,7 @@ describe("renderDetail", () => {
       const lines = designOf({
         ...DESIGN,
         mockup: null,
+        mockupVersion: 0,
         details: {
           impact: "None.",
           sections: DESIGN_SECTION_KINDS.map((kind) => ({

@@ -64,7 +64,7 @@ export type CheckKind = (typeof CHECK_KINDS)[number];
  * `requires` の値。検証や準備のコマンドが要る、実行の場所の仕組みである。
  *
  * - `docker`: 実行を、Docker の入った VM の中で動かす
- * - `confinement`: コマンドを、利用者の認証とホームに届かない囲いの中で動かす。`docker` もあれば、VM だけを使う
+ * - `confinement`: コマンドを、利用者の認証とホームに届かない囲いの中で動かす。`docker` もあれば、実行は VM だけを使う
  *
  * 値の SSOT は、この定数である。設定の読み方(`src/server/infrastructure/repo-config.ts`)が読む。
  */
@@ -90,7 +90,20 @@ export function needsDocker(
 }
 
 /**
- * コマンドを、囲いの中で動かすかを答える。Docker を使う実行は、VM が閉じ込めるので、囲いを使わない。
+ * 設定が、コマンドの囲いを求めているかを答える。
+ *
+ * @param config 決めたコミットから読んだ設定。なければ null。
+ */
+export function asksForConfinement(
+  config: {
+    readonly requires?: readonly RepoRequirement[] | undefined;
+  } | null,
+): boolean {
+  return config?.requires?.includes("confinement") === true;
+}
+
+/**
+ * 実行のコマンドを、囲いの中で動かすかを答える。Docker を使う実行は、VM が閉じ込めるので、囲いを使わない。
  *
  * @param config 準備で決めたコミットから読んだ設定。なければ null。
  */
@@ -99,9 +112,7 @@ export function needsConfinement(
     readonly requires?: readonly RepoRequirement[] | undefined;
   } | null,
 ): boolean {
-  return (
-    config?.requires?.includes("confinement") === true && !needsDocker(config)
-  );
+  return asksForConfinement(config) && !needsDocker(config);
 }
 
 /**

@@ -122,6 +122,7 @@ const SANDBOX_FAILED_REASON =
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、タスクを中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにあるタスクは、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
  *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、同意を延ばしてよいファクトリーの push のほかで動いた PR は、読むだけにする
  *    同意を延ばしてよい push は、ラベルで始まるレビュー(`label`、`relabel`)では修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは衝突の解消だけの実行の push である。返信を受けた再レビューでは、同意を延ばさない
+ *    ラベルを付けたときの先頭の記録がなければ、ファクトリーがこの PR を作ったときに push したコミットからたどる
  *    push の記録は、先頭を取り込んだ後に読む
  *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
@@ -324,6 +325,24 @@ function reviewAspectsOf(
   });
 }
 
+// ファクトリーがこの PR を作ったときに push したコミット。作っていないか、記録を読めなければ null。
+// リポジトリの ID は照らさない。今の先頭とつながるかを SHA で確かめるので、別のリポジトリの記録とは、つながらない。
+function createdHead(
+  { deps, run }: RunFlow,
+  { repository, number }: PullRequestTarget,
+): string | null {
+  try {
+    const [creation] = deps.runs.listPullRequestCreations(repository, number);
+    return creation?.pushedSha ?? null;
+  } catch (error) {
+    deps.logError(
+      `Failed to read the run that made the pull request of review run ${run.id}:`,
+      error,
+    );
+    return null;
+  }
+}
+
 // 同意を延ばしてよい、ファクトリーの push の記録。先頭を取り込んだ後に読む。レビューを始めた後に終わった実行も、拾うためである。
 // ラベルで始まるレビューは、修正の実行の push をたどる。修正の後の再レビューは、修正の push への同意を `fixConsentedHead` で決めるので、衝突の解消だけをたどる。
 // 返信を受けた再レビューは、同意を延ばさない。記録を読めなければ、延ばさずに進める。先頭が動いていれば、読むだけになる。
@@ -418,6 +437,7 @@ async function pinPullRequest(
           isCrossRepository: snapshot.isCrossRepository,
           headSha: fetched.sha,
           headShaAtLabel: location.headShaAtLabel,
+          createdHeadSha: createdHead(flow, location),
           fixConsentedHeadSha,
           pushes: consentedPushes(flow, location, trigger),
         }),

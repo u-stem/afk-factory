@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  expectForAll,
+  trickyText,
+} from "@tools/test-support/property.test-support";
+import { integer, jsonValue, tuple } from "fast-check";
+
+import {
   displayWidth,
   escapeJson,
   expandTabs,
@@ -43,6 +49,16 @@ describe("padStart", () => {
 });
 
 describe("truncate", () => {
+  test("is never wider than asked, for any line", async () => {
+    await expectForAll(
+      tuple(
+        trickyText.map((text) => toOneLine(text)),
+        integer({ min: 0, max: 20 }),
+      ),
+      ([line, width]) => displayWidth(truncate(line, width)) <= width,
+    );
+  });
+
   test("keeps a text that fits", () => {
     expect(truncate("機能を足す", 10)).toBe("機能を足す");
   });
@@ -100,6 +116,13 @@ describe("stripControl", () => {
 });
 
 describe("escapeJson", () => {
+  test("reads back as the same value, for any value", async () => {
+    await expectForAll(jsonValue({ stringUnit: "binary" }), (value) => {
+      const json = JSON.stringify(value);
+      return JSON.stringify(JSON.parse(escapeJson(json))) === json;
+    });
+  });
+
   test.each([
     ["delete", "\u007f", "\\u007f"],
     ["c1 control", "\u009b", "\\u009b"],

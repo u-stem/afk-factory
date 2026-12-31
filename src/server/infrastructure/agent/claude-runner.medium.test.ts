@@ -18,7 +18,11 @@ import type { ExpectedInit } from "@/server/domain/extension";
 import { ON_MAC } from "@/server/domain/run-place";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import type { ConfinedAgent } from "@/server/infrastructure/confinement/confinement";
-import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+import {
+  pidOfTimedOut,
+  readPid,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { placeFakeSbx } from "@/server/infrastructure/sandbox/fake-sbx.test-support";
 
@@ -126,12 +130,6 @@ async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
     await Bun.sleep(10);
   }
   return true;
-}
-
-// ファイルの中身。ファイルがなければ、空の文字列。
-async function textIfAny(path: string): Promise<string> {
-  const file = Bun.file(path);
-  return (await file.exists()) ? file.text() : "";
 }
 
 function lines(...events: readonly unknown[]): string {
@@ -2090,16 +2088,14 @@ describe("createClaudeRunner in a sandbox", () => {
   test("stops the claude inside when the time is up", async () => {
     fakeClaude(lines(INIT), "exec sleep 60");
 
-    // 混み合うと、短い上限では、中の claude が動き出す前に時間切れになる。止める相手がいる時間切れになるまで、上限を延ばす。
-    let started = "";
-    for (let limit = SHORT_TIMEOUT_MS; started === ""; limit *= 2) {
-      await sandboxRunner().run(
-        request({ place: IN_SANDBOX, timeoutMs: limit }),
-      );
-      started = await textIfAny(join(folder, "pid"));
-    }
+    const pid = await pidOfTimedOut(
+      join(folder, "pid"),
+      SHORT_TIMEOUT_MS,
+      (timeoutMs) =>
+        sandboxRunner().run(request({ place: IN_SANDBOX, timeoutMs })),
+    );
 
-    expect(await disappearsWithin(Number(started), 3000)).toBe(true);
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
 
   // `sbx` だけが落ちると、中の claude は動き続け、続きの起動と重なる。

@@ -12,14 +12,14 @@ import {
 } from "@/server/domain/stage-cap";
 
 /** 見本を作らなかった理由の値。実行の金額か時間の残りが足りない。反証を見送る理由と、同じ値を使う。 */
-const MOCKUP_SKIP_REASONS = REFUTATION_SKIP_REASONS;
+export const MOCKUP_SKIP_REASONS = REFUTATION_SKIP_REASONS;
 
 /**
  * 見本を作れなかった理由の値。
  *
  * `no_mockup` は、決まった形の見本を2回頼んでも得られなかったこと、`unreadable_record` は、保存した記録を読み戻せなかったことである(読み戻すときだけ付ける)。
  */
-const MOCKUP_FAILURE_REASONS = [
+export const MOCKUP_FAILURE_REASONS = [
   ...LAUNCH_STOP_REASONS,
   "no_mockup",
   "unreadable_record",
@@ -157,7 +157,7 @@ export type MockupResult =
   | (Extract<MockupSummary, { outcome: "drawn" }> & DrawnMockup)
   | Exclude<MockupSummary, { outcome: "drawn" }>;
 
-/** 設計に添える、画面のモックアップの記録。実行ごとに1件である。 */
+/** 設計に添える、画面のモックアップの記録。最初の見本か、それを直した見本である。 */
 export type DesignMockup = {
   readonly runId: string;
   /** 見本の起動が使った金額(米ドル)。 */

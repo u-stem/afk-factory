@@ -152,11 +152,11 @@ function HistoryList({
               products,
               showMark: products.length >= 2,
               reordering: false,
+              lit: shownLimit.current === limit,
             }}
             weight="quiet"
             animateFirstRows={hasBeenEmpty}
             growIn
-            litRows={shownLimit.current === limit}
           />
           {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
           {end === "more" && (

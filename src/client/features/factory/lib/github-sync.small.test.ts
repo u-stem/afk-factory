@@ -4,6 +4,7 @@ import {
   githubSyncAvailable,
   githubSyncFailureToast,
   githubSyncProgress,
+  githubSyncPullText,
   githubSyncSummary,
   githubSyncTooltip,
   githubSyncWait,
@@ -154,6 +155,40 @@ describe("githubSyncSummary", () => {
     );
     expect(summary.held).toBe(true);
     expect(summary.reading).toBe(false);
+  });
+});
+
+describe("githubSyncPullText", () => {
+  const summary = {
+    reading: false,
+    held: false,
+    lastSyncedAt: "2026-12-18T11:07:00.000Z",
+    failures: [],
+  };
+
+  test.each([
+    ["the last sync", summary, false, "最後の同期: 3分前"],
+    [
+      "that there was none yet",
+      { ...summary, lastSyncedAt: null },
+      false,
+      "まだ同期していません",
+    ],
+    ["the sync that goes on", summary, true, "同期しています"],
+    [
+      "that a pull does not read while the work is held",
+      { ...summary, held: true },
+      false,
+      "新しい作業を止めているので、止めが解けてから同期します",
+    ],
+    [
+      "the sync that goes on while one kind is held",
+      { ...summary, held: true },
+      true,
+      "同期しています",
+    ],
+  ])("tells %s", (_name, given, syncing, expected) => {
+    expect(githubSyncPullText(given, syncing, NOW)).toBe(expected);
   });
 });
 

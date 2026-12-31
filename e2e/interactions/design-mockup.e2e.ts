@@ -1,5 +1,5 @@
 /**
- * 設計に添えた画面のモックアップが、外へ通信しないことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さないことを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、版が替わると読み直すことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さないことを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
@@ -12,6 +12,8 @@ import { DESIGN_REDONE_TITLE } from "@tools/showcase/gate-document-fixtures";
 import { openScreen } from "./screen";
 
 const MOCKUP_API = /\/api\/work-items\/[^/]+\/runs\/[^/]+\/mockup$/;
+
+const RUNS_API = /\/api\/work-items\/[^/]+\/runs(\?.*)?$/;
 
 const openMockup = (page: Page) =>
   openScreen(
@@ -110,6 +112,32 @@ test("the mockup opens large from the keyboard, and Escape gives the focus back"
 
   await expect(dialog).toHaveCount(0);
   await expect(enlarge).toBeFocused();
+});
+
+test("a revised mockup takes the place of the one that is open", async ({
+  page,
+}) => {
+  let version = 0;
+  await page.route(MOCKUP_API, (route) =>
+    route.fulfill({ json: { html: `<h1>Version ${version}</h1>` } }),
+  );
+  await page.route(RUNS_API, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const run of body.items) {
+      if (run.design !== null) run.design.mockupVersion = version;
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await openMockup(page);
+  const heading = page
+    .frameLocator('iframe[title="画面のモックアップ"]')
+    .getByRole("heading");
+  await expect(heading).toHaveText("Version 0");
+
+  version = 1;
+
+  await expect(heading).toHaveText("Version 1", { timeout: 20_000 });
 });
 
 // 見本の枠を、画面いっぱいに開く。枠の幅は、狭い画面では、画面の幅と同じになる。
