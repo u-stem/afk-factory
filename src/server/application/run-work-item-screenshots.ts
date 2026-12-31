@@ -97,7 +97,7 @@ async function dropScreenshots(context: RunContext): Promise<void> {
 /**
  * 前の流れが、別のコミットで撮った記録と画像を消す。
  *
- * 録画の前に呼ぶ。録画か撮影の途中で止まったときに、古いコミットの画像を、今の画面として見せないためである。
+ * 先頭が決まるか、替わるたびに、すぐ呼ぶ。撮り直す前に止まったときに、古いコミットの画像を、今の画面として見せないためである。
  *
  * @param context 検証を通った実行。
  * @param head 検証した先頭のコミット。
@@ -138,15 +138,13 @@ export async function settleInterruptedScreenshots(
   deps.runScreenshots.remove(run.id);
 }
 
-// コマンドが書いた一覧の画面ごとに、使える画像があるかを確かめる。一覧が決まりに合わなければ undefined。
+// 画面ごとに、使える画像があるかを確かめる。
 async function checkImages(
   context: RunContext,
-): Promise<readonly CapturedScreen[] | undefined> {
+  names: readonly string[],
+): Promise<readonly CapturedScreen[]> {
   const { screenshotFiles } = context.deps;
   const folder = folderOf(context);
-  const written = await screenshotFiles.readNames(folder);
-  const names = written === undefined ? undefined : screenNamesOf(written);
-  if (names === undefined) return undefined;
   const screens: CapturedScreen[] = [];
   for (const [index, name] of names.entries()) {
     const has = async (width: ScreenshotWidth) =>
@@ -161,6 +159,25 @@ async function checkImages(
     });
   }
   return screens;
+}
+
+// コマンドが書いた画像のうち、使えるものだけを残し、撮った結果を決める。`failed` は、コマンドが失敗した理由。
+async function keepImages(
+  context: RunContext,
+  failed: ScreenshotReason | undefined,
+): Promise<ScreenshotResult> {
+  const { screenshotFiles } = context.deps;
+  const written = await screenshotFiles.readNames(folderOf(context));
+  const names = written === undefined ? undefined : screenNamesOf(written);
+  if (names === undefined) return screenshotResultOf(failed, undefined);
+  const usable = await checkImages(context, names);
+  await changeFolder(context, (folder) =>
+    screenshotFiles.keepOnly(folder, screenshotFilesOf(usable)),
+  );
+  // 片づけに失敗するか、フォルダが差し替わると、画像を失う。ない画像を記録に書かないよう、残ったもので決める。
+  const kept = await checkImages(context, names);
+  context.stop.check();
+  return screenshotResultOf(failed, kept);
 }
 
 const notCaptured = (reason: ScreenshotReason) => ({
@@ -200,10 +217,8 @@ async function capture(
   });
   const restored = await tidyWorktree(context, head, AFTER_COMMAND);
   // 失敗しても、それまでに撮れた画像は残す。
-  const screens = await checkImages(context);
-  context.stop.check();
   return {
-    result: screenshotResultOf(failed, screens),
+    result: await keepImages(context, failed),
     ...(restored ? {} : { needsRestore: true }),
   };
 }
@@ -247,15 +262,8 @@ export async function captureScreens(
   const { result, ...left } = await capture(context, plan.command, head, () => {
     deps.runScreenshots.save({ ...base, state: "started" });
   });
-  // 前の流れの画像も、書きかけの画像も、使えない画像も、残さない。
-  await (result.screens === null
-    ? clearImages(context)
-    : changeFolder(context, (folder) =>
-        deps.screenshotFiles.keepOnly(
-          folder,
-          screenshotFilesOf(result.screens),
-        ),
-      ));
+  // 前の流れの画像も、書きかけの画像も、残さない。
+  if (result.screens === null) await clearImages(context);
   deps.runScreenshots.save({ ...base, state: "finished", ...left, ...result });
   if (result.reason !== null) {
     deps.log(

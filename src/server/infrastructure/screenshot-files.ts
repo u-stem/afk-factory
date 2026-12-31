@@ -69,6 +69,28 @@ async function remove(path: string): Promise<void> {
   await rm(path, { recursive: true, force: true });
 }
 
+// フォルダの中の、挙げた名前のほかを消す。消せないものがあっても、残りを消してから、例外を投げる。
+async function removeOthers(
+  folder: string,
+  names: readonly string[],
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const entry of await readdir(folder)) {
+    if (names.includes(entry)) continue;
+    try {
+      await remove(join(folder, entry));
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      `Could not remove ${failures.length} of the files`,
+    );
+  }
+}
+
 /**
  * 残す画像を選ぶ間だけ、画像のフォルダを移しておく場所を決める。
  *
@@ -106,11 +128,13 @@ export function createScreenshotFiles(): ScreenshotFiles {
       await rename(folder, aside);
       try {
         if (!(await lstat(aside)).isDirectory()) return;
-        for (const entry of await readdir(aside)) {
-          if (!names.includes(entry)) await remove(join(aside, entry));
+        try {
+          await removeOthers(aside, names);
+        } finally {
+          // 消せないものがあっても、残す画像は失わない。
+          await remove(folder);
+          await rename(aside, folder);
         }
-        await remove(folder);
-        await rename(aside, folder);
       } finally {
         await remove(aside);
       }

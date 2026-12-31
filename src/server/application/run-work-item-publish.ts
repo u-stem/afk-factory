@@ -166,6 +166,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * その確かめの後、push の前に、設定に `recording` があり、「録画を残す」が入なら、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
  * 録画の後に、設定に `recording.screenshots` があり、設計に見本があるなら、変えた画面を撮る(`captureScreens`)。撮れなくても、PR の作り方は変えない。
+ * 前の流れが別のコミットで撮った画像と記録は、この手順の始めと、レビューの指摘を直して先頭が替わった直後に消す(`dropOutdatedScreenshots`)。
  * 録画と撮影の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、コマンドが残したものは PR に入らない。
  * 作れたら、実行を成功にし、タスクを確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
@@ -199,6 +200,7 @@ export async function publish(
   const { deps, run } = context;
   // 検証した先頭。PR 前のレビューの指摘を直したときは、直したコミットを検証した結果に替わる。
   let verified = checked;
+  await dropOutdatedScreenshots(context, verified.head);
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
   // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
   // 記録は書き換える。注意が必要な変更の印を、送ったコミットに合わせるため。
@@ -234,6 +236,7 @@ export async function publish(
     const fixed = await fixPrePrFindings(context, verified);
     if (fixed !== undefined) {
       verified = fixed;
+      await dropOutdatedScreenshots(context, verified.head);
       // 分けたサブタスクなら、後で着くサブタスクに、直した後の変更を見せる。
       recordChildArrival(context, verified.head);
       plan = await planPush(
@@ -275,7 +278,6 @@ export async function publish(
   await ensureVerifiedBranch(context, verified);
   // PR の先頭になるコミットで、画面の操作を録り、変えた画面を撮る。後にエージェントを起こす手順はなく、どちらの成否も、この後の手順を変えない。
   const changedFiles = flagChanges.map((change) => change.path);
-  await dropOutdatedScreenshots(context, verified.head);
   await recordScreen(context, verified.head, changedFiles);
   await captureScreens(context, verified.head, changedFiles);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、タスクを止めないため。

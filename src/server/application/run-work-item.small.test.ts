@@ -7279,29 +7279,32 @@ describe("createRunWorkItem", () => {
           ]);
         });
 
+        // PR 前のレビューの指摘を直して、先頭が替わる実行。
+        const FIXING_SHOOTING = {
+          ...FIXING,
+          ...SHOOTING,
+          // 設計があると、読み手が2人増え、まとめ役も3回起きる(形の合う答えを返さないので、報告は合わせるだけになる)。
+          outcomes: [
+            ...FIX_OUTCOMES.slice(0, 3),
+            ...FIX_OUTCOMES.slice(1, 3),
+            ...FIX_OUTCOMES.slice(1, 3),
+            ...FIX_OUTCOMES.slice(1, 2),
+            ...FIX_OUTCOMES.slice(1, 2),
+            ...FIX_OUTCOMES.slice(1, 2),
+            ...FIX_OUTCOMES.slice(3),
+          ],
+          // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。
+          branchHeads: [
+            SIGNED_COMMIT.sha,
+            SIGNED_COMMIT.sha,
+            FIXED_COMMIT.sha,
+            FIXED_COMMIT.sha,
+            FIXED_COMMIT.sha,
+          ],
+        } satisfies Options;
+
         test("captures the fixed commit when the findings of the review were fixed", async () => {
-          const world = setUp({
-            ...FIXING,
-            ...SHOOTING,
-            // 設計があると、読み手が2人増え、まとめ役も3回起きる(形の合う答えを返さないので、報告は合わせるだけになる)。
-            outcomes: [
-              ...FIX_OUTCOMES.slice(0, 3),
-              ...FIX_OUTCOMES.slice(1, 3),
-              ...FIX_OUTCOMES.slice(1, 3),
-              ...FIX_OUTCOMES.slice(1, 2),
-              ...FIX_OUTCOMES.slice(1, 2),
-              ...FIX_OUTCOMES.slice(1, 2),
-              ...FIX_OUTCOMES.slice(3),
-            ],
-            // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。
-            branchHeads: [
-              SIGNED_COMMIT.sha,
-              SIGNED_COMMIT.sha,
-              FIXED_COMMIT.sha,
-              FIXED_COMMIT.sha,
-              FIXED_COMMIT.sha,
-            ],
-          });
+          const world = setUp(FIXING_SHOOTING);
 
           await world.start();
 
@@ -7449,6 +7452,34 @@ describe("createRunWorkItem", () => {
             world.runScreenshots.rows(),
             world.pushes,
           ]).toEqual([[RECORDED], 1, [], []]);
+        });
+
+        test("leaves no images of an older commit when the user stops the run before the review", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            screenshots: [capturedAt(FIXED_COMMIT.sha)],
+            stopDuring: "leakScan",
+          });
+
+          await world.start();
+
+          expect([world.runScreenshots.rows(), world.pushes]).toEqual([[], []]);
+        });
+
+        test("leaves no images of the commit before the fix when the user stops the run while the text is written", async () => {
+          const world = setUp({
+            ...FIXING_SHOOTING,
+            screenshots: [capturedAt(SIGNED_COMMIT.sha)],
+            stopDuring: "textScan",
+          });
+
+          await world.start();
+
+          expect([
+            world.requests.at(-1)?.launchLabel,
+            world.runScreenshots.rows(),
+            world.pushes,
+          ]).toEqual(["publishing", [], []]);
         });
 
         test("does not capture again on the commit that a previous flow captured", async () => {

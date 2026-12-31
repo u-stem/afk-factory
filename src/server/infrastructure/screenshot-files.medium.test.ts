@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -108,6 +109,38 @@ describe("keepOnly", () => {
       ["outside", "run-1"],
       [NAME],
     ]);
+  });
+
+  test("puts the images back and removes the rest when a folder cannot be removed", async () => {
+    const stuck = join(folder, "a-stuck");
+    writeFileSync(join(folder, NAME), PNG);
+    writeFileSync(join(folder, "z-other"), "");
+    mkdirSync(stuck);
+    writeFileSync(join(stuck, "file"), "");
+    chmodSync(stuck, 0o500);
+
+    const keeping = files.keepOnly(folder, [NAME]);
+
+    await expect(keeping).rejects.toThrow("Could not remove 1 of the files");
+    chmodSync(stuck, 0o700);
+    expect([
+      readdirSync(root).toSorted(),
+      readdirSync(folder).toSorted(),
+    ]).toEqual([
+      ["outside", "run-1"],
+      [NAME, "a-stuck"],
+    ]);
+  });
+
+  test("puts the images back when the folder cannot be listed", async () => {
+    writeFileSync(join(folder, NAME), PNG);
+    chmodSync(folder, 0o300);
+
+    const keeping = files.keepOnly(folder, [NAME]);
+
+    await expect(keeping).rejects.toThrow("EACCES");
+    chmodSync(folder, 0o700);
+    expect(readdirSync(folder)).toEqual([NAME]);
   });
 
   test("removes only the link when the folder became one", async () => {
