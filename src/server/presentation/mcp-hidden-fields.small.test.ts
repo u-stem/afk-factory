@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 
 import type { WorkItemDetail } from "@/server/application/get-work-item";
-import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
 import { COUNT_LIMIT_KEYS } from "@/server/domain/count-limits";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { Metrics } from "@/server/domain/metrics";
@@ -39,18 +39,12 @@ import {
 
 const AT = new Date("2026-12-04T09:00:00.000Z");
 
-const RUN: ListedRun = {
-  extensionRepository: null,
-  extensionSha: null,
+const RUN = createListedRunFixture(AT)({
   id: "run-1",
   workItemId: "item-1",
-  attempt: 1,
   repository: "acme/blog",
-  branch: "feature/afk-1",
-  startedAt: AT,
   startSha: "a".repeat(40),
   phase: "verifying",
-  fixCount: 0,
   result: "failed",
   failureKind: "checks_failed",
   failureDetail: "detail",
@@ -62,60 +56,8 @@ const RUN: ListedRun = {
   prNumber: 7,
   prUrl: "https://github.com/acme/blog/pull/7",
   extensions: "[]",
-  pauseReason: null,
-  pausedAt: null,
-  resumeAt: null,
-  resumeRequestedAt: null,
-  pausedMs: 0,
   defaultBranch: "main",
-  heldSha: null,
-  heldAt: null,
-  pushAllowedSha: null,
-  pushAllowedAt: null,
-  closeReason: null,
-  humanCommitCount: null,
-  originRunId: null,
-  continuesRunId: null,
-  baseSha: null,
-  pushedSha: null,
-  report: null,
-  reportUnreadable: false,
-  reviewReport: null,
-  reviewReportUnreadable: false,
-  changeSummary: null,
-  autoReviewReasons: null,
-  targetSha: null,
-  conflictHeadSha: null,
-  placeKind: null,
-  prClosed: false,
-  stopResume: "none",
-  noCommitEnding: null,
-  inputRequest: null,
-  continuesInputRequest: null,
-  requirementsRedo: null,
-  requirementsRedone: false,
-  requirementsRedoable: false,
-  requirementsRedoDigestAtDesign: null,
-  designRedo: null,
-  designRedone: false,
-  designRedoable: false,
-  mockupRevisions: [],
-  mockupRedoable: false,
-  screenRecording: null,
-  screenshots: null,
-  reviewPost: null,
-  handoff: null,
-  prePrReviews: [],
-  claudeCodeVersions: [],
-  models: [],
-  modelMismatch: false,
-  efforts: [],
-  costBreakdown: null,
-  requirements: null,
-  design: null,
-  designRefutation: null,
-  changeRequest: null,
-};
+});
 
 const LISTED: ListedWorkItem = {
   id: "item-1",
