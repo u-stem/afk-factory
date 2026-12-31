@@ -166,6 +166,37 @@ describe("opening a screen", () => {
   });
 });
 
+describe("a route with one screen", () => {
+  test("answers with what was read before, as it was", async () => {
+    let reads = 0;
+    const load = createKeptScreens({
+      enabled: true,
+      changes: () => 0,
+      refresh: () => undefined,
+      now: () => 0,
+    }).keep(async () => {
+      reads += 1;
+      return reads;
+    });
+    await load(context("enter"));
+
+    expect(await load(context("enter"))).toBe(1);
+  });
+});
+
+describe("a route with many screens", () => {
+  test("forgets the one that was read the longest ago", async () => {
+    const { load, reads } = setUp();
+    const filters = ["a", "b", "c", "d", "e", "f"];
+    for (const filter of filters) await load(context("enter", filter));
+
+    await load(context("enter", "b"));
+    await load(context("enter", "a"));
+
+    expect(reads.map(({ filter }) => filter)).toEqual([...filters, "a"]);
+  });
+});
+
 describe("a reload that a move cuts short", () => {
   test("ends with what was read before, and asks for a reload", async () => {
     const { load, hold, refreshes } = setUp();
