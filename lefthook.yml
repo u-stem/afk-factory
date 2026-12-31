@@ -11,7 +11,7 @@ pre-commit:
     lint-config:
       priority: 3
       glob: ".oxlintrc.json"
-      run: bunx oxlint --deny-warnings
+      run: bun run check:lint
     complexity:
       priority: 4
       glob: "*.{ts,tsx}"
@@ -40,4 +40,4 @@ commit-msg:
 pre-push:
   commands:
     typecheck:
-      run: bunx tsc --noEmit
+      run: bun run typecheck

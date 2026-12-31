@@ -16,10 +16,10 @@
 | テスト以外の検査       | `bun run check`（まとめて流す）                                                             |
 | 整形                   | `bun fmt`                                                                                   |
 | 整形の確認             | `bun fmt --check`                                                                           |
-| lint                   | `bunx oxlint --deny-warnings`                                                               |
+| lint                   | `bun run check:lint`                                                                        |
 | 関数の複雑さの検査     | `bun tools/complexity/main.ts`                                                              |
 | 見えない文字の検査     | `bun tools/hidden-characters/main.ts`                                                       |
-| 型検査                 | `bunx tsc --noEmit`                                                                         |
+| 型検査                 | `bun run typecheck`                                                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
 | 未使用コードの検出     | `bunx knip`                                                                                 |
 | テスト                 | `bun run test:parallel`                                                                     |
@@ -41,6 +41,9 @@
 - どれかが落ちても、残りを最後まで流す
 - 落ちた検査の名前と出力は、最後にまとめて出る
 - 検査を1つだけ流すときは、表のコマンドを使う
+  - 全体の型検査と lint を、`bunx tsc` や `bunx oxlint` で直に流さない
+    - 理由: 1つで約4GB のメモリを使い、重なると、どの実行も進まなくなるため
+    - 表のコマンドは、ほかが流している間、自動で待つ
 - 検査の一覧は、`.afktory/config.json` の `checks` から読む
   - テストと betterleaks は除く
   - `checks` に足した検査は、`bun run check` でも流れる
@@ -269,7 +272,7 @@
   - 答えは、本文の「決めたことと理由」か、PR のコメントに残す
 - `bun run test:parallel` と `bun run e2e` は、マシン全体で1つずつ流れる
   - ほかが流れている間は、自動で待つ
-  - `bun run check` も、ほかの `bun run check` が流れている間は待つ
+  - `bun run check`、`bun run typecheck`、`bun run check:lint` も、互いに待つ
   - 理由と飛ばし方は `docs/development/testing.md` の「重い実行の順番待ち」にある
 
 ## コミット

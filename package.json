@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "bun tools/check/main.ts",
+    "check:lint": "bun tools/run-queue/main.ts oxlint --deny-warnings",
     "contract": "bun tools/contract/main.ts",
     "contract:claude": "bun tools/claude-contract/main.ts",
     "contract:sandbox": "bun tools/sandbox-contract/main.ts",
@@ -20,7 +21,7 @@
     "review:bench": "bun tools/review-bench/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "test:parallel": "bun tools/coverage/run.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun tools/run-queue/main.ts tsc --noEmit"
   },
   "dependencies": {
     "@git-diff-view/file": "0.1.8",
