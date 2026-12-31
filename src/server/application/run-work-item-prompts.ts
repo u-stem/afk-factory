@@ -102,7 +102,11 @@ export type FixProblem =
         readonly list: readonly string[];
       };
     }
-  | { readonly check: FailedCheck };
+  | {
+      readonly check: FailedCheck;
+      /** ファクトリーが書いた、検証の出力に添える文。 */
+      readonly detail?: string;
+    };
 
 /**
  * 一時停止から再開したエージェントに、続きを頼む文。
@@ -1720,7 +1724,7 @@ export function fixPrompt(
   return [
     "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。",
     ...problems.flatMap((problem) =>
-      "detail" in problem ? [problem.detail] : [],
+      problem.detail === undefined ? [] : [problem.detail],
     ),
     ...(hasBranch
       ? [

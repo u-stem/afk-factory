@@ -8,6 +8,8 @@ import {
   isNoOpCheck,
   needsConfinement,
   needsDocker,
+  requiresExactly,
+  setupRequirements,
   WORKFLOW_CHANGES,
 } from "@/server/domain/config-rules";
 
@@ -302,6 +304,41 @@ describe("needsConfinement", () => {
     [null, false],
   ])("answers for %j", (config, expected) => {
     expect(needsConfinement(config)).toBe(expected);
+  });
+});
+
+describe("setupRequirements", () => {
+  test("asks for the confinement alone without Docker", () => {
+    expect(setupRequirements(false)).toEqual(["confinement"]);
+  });
+
+  test("asks for both with Docker", () => {
+    expect(setupRequirements(true)).toEqual(["docker", "confinement"]);
+  });
+});
+
+describe("requiresExactly", () => {
+  test.each([
+    [{ requires: ["confinement"] as const }, ["confinement"] as const, true],
+    [
+      { requires: ["confinement", "docker"] as const },
+      ["docker", "confinement"] as const,
+      true,
+    ],
+    [
+      { requires: ["docker"] as const },
+      ["docker", "confinement"] as const,
+      false,
+    ],
+    [
+      { requires: ["docker", "confinement"] as const },
+      ["confinement"] as const,
+      false,
+    ],
+    [{}, ["confinement"] as const, false],
+    [{}, [], true],
+  ])("compares %j with %j", (config, expected, answer) => {
+    expect(requiresExactly(config, expected)).toBe(answer);
   });
 });
 

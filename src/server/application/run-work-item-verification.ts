@@ -13,6 +13,8 @@ export type Problem = {
   readonly check?: FailedCheck;
   /** 通らなかった検証が、整形の検証(`kind: "format"`)であること。整形の失敗だけの直しは、直しの上限に数えない。 */
   readonly format?: true;
+  /** ファクトリーが書いた、`check` の出力の後に添える文。失敗の詳細にも、エージェントに渡す問題にも入れる。 */
+  readonly note?: string;
   /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
   readonly fix?: FixProblem;
 };

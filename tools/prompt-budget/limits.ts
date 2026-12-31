@@ -211,7 +211,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-review-ui.md": 300,
   // 見ていない画面に、理由を添えさせる文が要る。書かないと、見られない画面だったのかを、読む人が見分けられない。
   "pr-template.md": 900,
-  "skills/initial-setup/SKILL.md": 6_700,
+  // 囲いの中で使えないものと、囲いのせいで通らないコマンドの扱いを足したので上げた。書かないと、通らない訳を取り違えて直し続けるか、設定から黙って外すことがある。
+  "skills/initial-setup/SKILL.md": 7_400,
   // 新しい VM から始まることと、道具と OS のライブラリの入れ方が要る。書かないと、手で行った準備に頼る設定になり、次のタスクの準備が失敗することがある。Docker を使う初期設定だけが読む。
-  "skills/initial-setup/docker.md": 1_800,
+  // `requires` に囲いも書かせる訳を足したので、さらに上げた。書かないと、VM の中の作業に囲いの制限を当てはめることがある。
+  "skills/initial-setup/docker.md": 2_000,
 };

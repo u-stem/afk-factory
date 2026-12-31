@@ -59,11 +59,10 @@ export type Verified = {
   readonly config: VerifiedConfig;
 };
 
-// 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。
-function problemText(problem: Problem): string {
-  return problem.check === undefined
-    ? problem.detail
-    : `${problem.detail}\n${problem.check.output}`;
+// 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。添える文は、出力と段落を分ける。
+function problemText({ detail, check, note }: Problem): string {
+  const text = check === undefined ? detail : `${detail}\n${check.output}`;
+  return note === undefined ? text : `${text}\n\n${note}`;
 }
 
 // エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
@@ -71,7 +70,10 @@ function toFixProblem(problem: Problem): FixProblem {
   if (problem.fix !== undefined) return problem.fix;
   return problem.check === undefined
     ? { detail: problem.detail }
-    : { check: problem.check };
+    : {
+        check: problem.check,
+        ...(problem.note === undefined ? {} : { detail: problem.note }),
+      };
 }
 
 /** 検証と直しの周回の、呼び方の指定。省くと、実装の作業の検証である。 */
