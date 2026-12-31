@@ -7,11 +7,12 @@ import { optionalLaunchFailure } from "@/server/application/run-work-item-option
 import { overviewPrompt } from "@/server/application/run-work-item-overview-prompts";
 import type { RunDesign } from "@/server/domain/design";
 import {
-  type DesignOverview,
   OVERVIEW_LIMITS,
   readOverview,
+  type RecordedOverview,
 } from "@/server/domain/design-overview";
-import type { Requirements } from "@/server/domain/requirements";
+import { documentApproved } from "@/server/domain/gate-document";
+import type { RunRequirements } from "@/server/domain/requirements";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
@@ -30,11 +31,11 @@ const ROLE: SecondarySessionRole = "design_overview";
  * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
  *
  * @param context 設計を記録した実行。
- * @param requirements 設計と一緒に確かめる要件。なければ undefined。
+ * @param requirements 設計が前提にした要件。なければ undefined。
  */
 export async function drawOverview(
   context: RunContext,
-  requirements: Requirements | undefined,
+  requirements: RunRequirements | undefined,
 ): Promise<void> {
   const { deps, run } = context;
   const design = deps.runDesigns.findByRun(run.id);
@@ -58,9 +59,17 @@ export async function drawOverview(
 async function askForOverview(
   context: RunContext,
   design: RunDesign,
-  requirements: Requirements | undefined,
-): Promise<DesignOverview | undefined> {
+  requirements: RunRequirements | undefined,
+): Promise<RecordedOverview | undefined> {
   const { deps, item } = context;
+  // 承認した要件の点は、人が前に答えているので、聞き直さない。
+  const open = {
+    requirements:
+      requirements === undefined || documentApproved(requirements)
+        ? []
+        : requirements.openQuestions,
+    design: design.openQuestions,
+  };
   // 上限は、役割の合計に掛かる。実行を再開しても、増やさない。
   const session = context.secondarySession(ROLE, {
     cap: grantedCap(OVERVIEW_LIMITS, {
@@ -76,6 +85,7 @@ async function askForOverview(
         title: item.title,
         design,
         requirements,
+        open: [...open.requirements, ...open.design],
         drawn: design.mockup?.outcome === "drawn",
       },
       () => deps.ids.generate(),
@@ -85,6 +95,7 @@ async function askForOverview(
   );
   return readOverview(
     deps.designOverviewFormat.parse(answered.structuredOutput),
+    open,
   );
 }
 

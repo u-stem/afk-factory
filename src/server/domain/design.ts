@@ -9,6 +9,7 @@ import {
   type DesignSectionProblem,
   orderedSections,
 } from "@/server/domain/design-sections";
+import type { GivenAnswer } from "@/server/domain/gate-answers";
 import {
   checkLines,
   clip,
@@ -392,6 +393,12 @@ export type RunDesign = Design & {
   readonly approvedAt: Date | null;
   /** 人が承認したときに見ていた設計の指紋。承認していなければ null。承認は1回だけ書き、書き換えない。 */
   readonly approvedDigest: string | null;
+  /**
+   * 人が承認と一緒に答えた、決まっていない点。一緒に承認した要件の点も含む。答えていなければ、欄を持たない。
+   *
+   * 答えは `openQuestions` の点にも添えてある(`withAnswers`)。人への見せ方と、実装とレビューへの渡し方を揃えるためである。
+   */
+  readonly answers?: readonly GivenAnswer[];
 };
 
 /** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
@@ -403,4 +410,5 @@ export type NewRunDesign = Omit<
   | "digest"
   | "approvedAt"
   | "approvedDigest"
+  | "answers"
 >;

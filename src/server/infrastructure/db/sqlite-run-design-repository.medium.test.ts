@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewRunDesign } from "@/server/domain/design";
+import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   createSqliteRunDesignRepository,
@@ -179,6 +180,7 @@ describe("createSqliteRunDesignRepository", () => {
       digest: string,
       at: Date,
       runId: string | null = "run-1",
+      answers: readonly GivenAnswer[] = [],
     ): boolean {
       return createSqliteWorkItemRepository(db).setStatus(
         "item-1",
@@ -189,7 +191,7 @@ describe("createSqliteRunDesignRepository", () => {
           actor: "human",
           reason: "design_approved",
           runId,
-          approval: { document: "design", digest },
+          approval: { document: "design", digest, answers },
         },
       );
     }
@@ -206,6 +208,36 @@ describe("createSqliteRunDesignRepository", () => {
           approvedDigest: digestOfDesign(DESIGN),
         }),
       );
+    });
+
+    const [POINT = "none"] = DESIGN.openQuestions;
+
+    test("reads back the answers of the person with the points, under the same digest", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      approve(digestOfDesign(DESIGN), AT, "run-1", [
+        { question: "Which?", points: [POINT], answer: "Yes" },
+      ]);
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        openQuestions: [`${POINT} → 人の答え: 「Which?」には「Yes」`],
+        answers: [{ question: "Which?", points: [POINT], answer: "Yes" }],
+        digest: digestOfDesign(DESIGN),
+      });
+    });
+
+    test("does not read back a row whose answers are broken, and tells so in the log", () => {
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      db.run(sql`UPDATE run_designs SET approved_answers = '{'`);
+
+      const found = repository.findByRun("run-1");
+      const logged = error.mock.calls.length;
+      error.mockRestore();
+
+      expect([found, logged]).toEqual([undefined, 1]);
     });
 
     test("does not change an approval that is already written", () => {

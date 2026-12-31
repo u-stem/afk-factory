@@ -7,6 +7,7 @@ import { fenceUntrusted } from "@/server/domain/untrusted-text";
 const TITLE_LABEL = "work-item";
 const REQUIREMENTS_LABEL = "requirements";
 const DESIGN_LABEL = "design-to-draw";
+const OPEN_LABEL = "open-points";
 
 /** 図解にする材料。 */
 export type OverviewMaterial = {
@@ -16,6 +17,8 @@ export type OverviewMaterial = {
   readonly design: Design;
   /** 設計と一緒に確かめる要件。なければ undefined。 */
   readonly requirements: Requirements | undefined;
+  /** 人が確かめる、決まっていない点。要件の点が先で、設計の点が後である。 */
+  readonly open: readonly string[];
   /** 画面のモックアップを、図解の隣に見せるか。 */
   readonly drawn: boolean;
 };
@@ -36,7 +39,7 @@ function requirementsText(requirements: Requirements): string {
   ].join("\n\n");
 }
 
-// 決まっていない点と、分ける案と、変えるファイルは渡さない。図解の外に出すためである。
+// 分ける案と、変えるファイルは渡さない。図解の外に出すためである。決まっていない点は、番号を付けて、別に渡す。
 function designText({ summary, approach, details }: Design): string {
   return [
     summary,
@@ -52,6 +55,23 @@ function designText({ summary, approach, details }: Design): string {
   ].join("\n\n");
 }
 
+// 決まっていない点を、問いにさせる欄の説明。
+function questionLines(open: readonly string[], place: string): string[] {
+  if (open.length === 0) return ["- `questions`: 空にしてください。"];
+  return [
+    // 理由: 点は、選択肢と勧めと理由を1つの長い文に詰めて書いてある。問いにさせないと、人は、文を読み解いてからでないと答えられないため。
+    // 消してよい条件: 要件と設計のエージェントが、点を、問いと選択肢と勧めに分けて書くようになったとき。
+    `- \`questions\`: 決まっていない点を、読む人が選んで答える問いにしたもの。点は ${place} の区切りの中にあり、行の頭が番号です。どの点も、どれか1つの問いに入れてください。`,
+    `  - \`text\`: 問い。1つのことを聞く短い疑問文で、${SIZES.question}文字まで。コードの言葉は、ここでも言い換えます。`,
+    `  - \`options\`: 点に書かれている選択肢。1つを${SIZES.text}文字までの短い語にし、${SIZES.options}つまで。書かれていない選択肢は、足さないでください。選択肢がなければ、空にします。`,
+    "  - `recommended`: 点が勧めている選択肢の番号。1から数えます。勧めていなければ null。",
+    `  - \`reason\`: 勧める理由。ほかを選ぶと何が起きるかが書いてあれば、それも入れます。勧めていなければ、勧められない理由。${SIZES.reason}文字まで。`,
+    // 理由: 要件と設計は、同じ点を別の言い方で挙げることが多い。まとめさせないと、人は同じことに2回答え、答えが食い違うこともあるため。
+    // 消してよい条件: 設計のエージェントが、要件の点を書き直さないことを確かめたとき。
+    "  - `points`: 元の点の番号。同じことを聞いている点は、1つの問いにまとめて、番号をすべて書いてください。",
+  ];
+}
+
 /**
  * 設計を図解にするよう頼む文を作る。新しいセッションの、最初で最後の頼みである。
  *
@@ -60,7 +80,7 @@ function designText({ summary, approach, details }: Design): string {
  * @returns 頼みの文。
  */
 export function overviewPrompt(
-  { title, design, requirements, drawn }: OverviewMaterial,
+  { title, design, requirements, open, drawn }: OverviewMaterial,
   nextNonce: () => string,
 ): string {
   const fenced = fenceUntrusted(
@@ -72,6 +92,16 @@ export function overviewPrompt(
             { label: REQUIREMENTS_LABEL, text: requirementsText(requirements) },
           ]),
       { label: DESIGN_LABEL, text: designText(design) },
+      ...(open.length === 0
+        ? []
+        : [
+            {
+              label: OPEN_LABEL,
+              text: open
+                .map((point, index) => `${index + 1}. ${point}`)
+                .join("\n"),
+            },
+          ]),
     ],
     nextNonce,
   );
@@ -104,9 +134,9 @@ export function overviewPrompt(
       // 理由: 図解に出ないと、人は、費用や戻せない変更に気づかずに承認するため。
       // 消してよい条件: この行を外した図解でも、設計にある上限と戻せない変更が、すべて出ることを確かめたとき。
       "- 次のことは、設計にあれば、必ず入れてください: 人の手が要ること、費用や時間の上限、戻せない変更、自動では行わない場合。",
-      // 理由: 設計はテストの方法と決まっていない点にも触れるので、書かないと、図解の外に出すものと、判断に使わないものが混ざるため。
+      // 理由: 設計はテストの方法と決まっていない点にも触れるので、書かないと、問いにするものと、判断に使わないものが図に混ざるため。
       // 消してよい条件: 渡す設計から、この2つを除いたとき。
-      "- テストの方法と、決まっていない点は、書かないでください。決まっていない点は、図解の下に別に出します。",
+      "- テストの方法と、決まっていない点は、図の部品に書かないでください。決まっていない点は、`questions` にだけ書きます。",
       ...(drawn
         ? [
             // 理由: 見本を隣に出すので、画面の見た目を書くと、同じことを2回読ませるため。
@@ -128,7 +158,8 @@ export function overviewPrompt(
       `  - \`tags\`: 短い語の並び。自動では行わない場合や、ほかへの影響に使います。${SIZES.tags}つまで。`,
       `  - \`steps\`: 順番のある手順。人が確かめる順などに使います。${SIZES.steps}つまで。`,
       "  - `diagram`: Mermaid の文。もの同士のつながりなど、ほかの部品で表せないときだけ使います。",
-      `- 長さの上限: \`title\` は${SIZES.title}文字、札(\`text\` と \`tone\` の組)と \`value\` と表の見出しは${SIZES.mark}文字、\`action\` と手順の \`text\` と表の中は${SIZES.text}文字、\`note\` は${SIZES.note}文字。超えた答えは、受け取りません。`,
+      ...questionLines(open, tag(OPEN_LABEL)),
+      `- 図の部品の長さの上限: \`title\` は${SIZES.title}文字、札(\`text\` と \`tone\` の組)と \`value\` と表の見出しは${SIZES.mark}文字、\`action\` と手順の \`text\` と表の中は${SIZES.text}文字、\`note\` は${SIZES.note}文字。超えた答えは、受け取りません。`,
       // 理由: 止まることのすべてに `caution` を付けると、赤が並び、戻せない変更が目立たないため。
       // 消してよい条件: 色の意味の説明を外した図解でも、`caution` が、戻せないことと失敗につながることだけに付くことを確かめたとき。
       "- `tone` は、色の意味です。`main` はこの変更がすること、`good` は済むことと変わらないこと、`person` は読む人が手を動かすこと、`caution` は戻せないことと、費用や失敗につながること、`plain` はどれでもないこと。色が多いと目立たないので、迷ったら `plain` にしてください。",

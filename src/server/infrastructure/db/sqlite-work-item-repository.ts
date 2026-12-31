@@ -125,6 +125,7 @@ import {
   toRunSet,
 } from "@/server/infrastructure/db/sqlite-run-repository";
 import { detachChecksOfItems } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import { stringifyAnswers } from "@/server/infrastructure/gate-answers-format";
 
 // タスクの通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -342,6 +343,7 @@ export function recordStatusChange(
     const approved = {
       approvedAt: change.at,
       approvedDigest: change.approval.digest,
+      approvedAnswers: stringifyAnswers(change.approval.answers),
     };
     const runId = change.runId;
     byDocument(change.approval.document, {
@@ -369,7 +371,11 @@ export function recordStatusChange(
     const together = change.approval.requirements;
     if (together !== undefined) {
       tx.update(runRequirements)
-        .set({ approvedAt: change.at, approvedDigest: together.digest })
+        .set({
+          approvedAt: change.at,
+          approvedDigest: together.digest,
+          approvedAnswers: stringifyAnswers(together.answers),
+        })
         .where(
           and(
             eq(runRequirements.runId, together.runId),

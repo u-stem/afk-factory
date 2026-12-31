@@ -189,6 +189,58 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
 } as const;
 
 /**
+ * 設計の確認で、人が答える問いの文字。
+ *
+ * - `heading`: 問いの並びの見出し
+ * - `decided`: 承認した設計の回に出す、答えの並びの見出し
+ * - `recommended`: 勧める選択肢に添える印
+ * - `own`: 選択肢を選ばずに、答えを書くこと
+ * - `unanswered`: 答えのない問いの、答えの代わりの文
+ * - `skipped`: 答えずに承認した問いの、答えの代わりの文
+ * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
+ */
+export const GATE_QUESTION_TEXTS = {
+  heading: "決めること",
+  decided: "決めたこと",
+  recommended: "おすすめ",
+  own: "自分で書く",
+  unanswered: "回答してください",
+  skipped: "未回答",
+  unansweredEffect: ({
+    recommended,
+    open,
+  }: {
+    readonly recommended: number;
+    readonly open: number;
+  }): string => {
+    if (recommended === 0) {
+      return `未回答の点が${open}件あり、実装の途中で止まることがあります。`;
+    }
+    return open === 0
+      ? `未回答の点が${recommended}件あり、おすすめの選択肢で進めます。`
+      : `未回答の点が${recommended + open}件あります。${recommended}件はおすすめの選択肢で進め、${open}件は実装の途中で止まることがあります。`;
+  },
+} as const;
+
+/**
+ * どの問いにも入っていない、決まっていない点。
+ *
+ * 承認した文書の点には、後ろに人の答えが添えてあるので(サーバーの `withAnswers`)、除いて比べる。
+ *
+ * @param points 要件か設計の、決まっていない点。
+ * @param questions 図解の問い。
+ */
+export function pointsOutside(
+  points: readonly string[],
+  questions: readonly { readonly points: readonly string[] }[],
+): readonly string[] {
+  const asked = new Set(questions.flatMap((question) => question.points));
+  return points.filter(
+    (point) => !asked.has(point.replace(/ → 人の答え: .*$/s, "")),
+  );
+}
+
+/**
  * 図解の下に畳む、文書の全文の行の文字。
  *
  * - `design`: 設計だけを確かめるとき
@@ -462,21 +514,34 @@ export function requirementsLine(
  * サブタスクに分ける案があれば、サブタスクの件数を先に言う。
  * サブタスクに分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *
- * @param design 設計の、ファイルと決まっていない点。
+ * @param design 設計の、ファイルと決まっていない点と、図解と、人が答えた問い。
  */
 export function designLine(
   design: Pick<DesignView, "files" | "openQuestions"> & {
     readonly split?: DesignView["split"] | undefined;
+    readonly answers?: DesignView["answers"] | undefined;
+    readonly overview?: Pick<
+      NonNullable<DesignView["overview"]>,
+      "questions"
+    > | null;
   },
 ): string {
+  // 人が問いに答えて承認した設計では、点の数ではなく、問いの数で言う。同じことを聞く点を、1つの問いにまとめているためである。
+  // どの問いにも入らなかった点は、点の数で足す。
+  const answers = design.answers ?? [];
+  const decided = answers.filter(({ answer }) => answer !== null).length;
+  const asked = answers.length === 0 ? [] : (design.overview?.questions ?? []);
+  const open =
+    answers.length -
+    decided +
+    pointsOutside(design.openQuestions, asked).length;
   const parts = [
     ...(design.split != null && design.split.children.length > 0
       ? [`サブタスク${design.split.children.length}件に分ける案`]
       : []),
     ...(design.files.length === 0 ? [] : [`ファイル${design.files.length}件`]),
-    ...(design.openQuestions.length === 0
-      ? []
-      : [`決まっていない点${design.openQuestions.length}件`]),
+    ...(decided === 0 ? [] : [`決めたこと${decided}件`]),
+    ...(open === 0 ? [] : [`決まっていない点${open}件`]),
   ];
   return `${GATE_DOCUMENT_TEXTS.design.label}: ${parts.length === 0 ? "記録あり" : parts.join("、")}`;
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ListedRun } from "@/server/application/list-runs";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import type { RunDesign } from "@/server/domain/design";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
   EXTENSION_RECORD_KINDS,
@@ -13,6 +14,7 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
+import { answerTo } from "@/server/domain/gate-answers";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   readsVerdict,
@@ -126,6 +128,19 @@ function toRefutationResponse(refutation: FinishedDesignRefutation | null) {
   };
 }
 
+// 人が答えて承認した設計の、問いと答え。1つも答えずに承認した設計では空で、画面は、決まっていない点を文のまま出す。
+function answeredQuestions(
+  design: RunDesign,
+): readonly { readonly question: string; readonly answer: string | null }[] {
+  const { answers = [], overview } = design;
+  return documentApproved(design) && answers.length > 0
+    ? (overview?.questions ?? []).map((question) => ({
+        question: question.text,
+        answer: answerTo(question, answers),
+      }))
+    : [];
+}
+
 // 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。
 function toDesignResponse(run: ListedRun) {
   const { design } = run;
@@ -160,6 +175,8 @@ function toDesignResponse(run: ListedRun) {
               },
         // 人が確かめるための図解。文は、エージェントが書いた文。描いていない設計は null。MCP の入口には出さない。
         overview: design.overview ?? null,
+        // 図解の問いと、人が承認と一緒に答えた答え。図解の問いの順。答えていない問いの答えは null。承認の前は空。答えは、人が書いた文か、エージェントが書いた選択肢。MCP の入口には出さない。
+        answers: answeredQuestions(design),
         // 画面のモックアップを作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
         // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。
         mockup: design.mockup ?? null,

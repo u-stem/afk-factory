@@ -13,6 +13,7 @@ import {
   JSON_LINE_BREAK_LINE,
   NO_TOOL_CALLS_LINE,
 } from "@/server/application/run-work-item-prompts";
+import { answeredNote } from "@/server/domain/gate-answers";
 import {
   type ExceededLimit,
   type Requirements,
@@ -281,7 +282,7 @@ export function requirementsLines(
       ? []
       : [
           approved
-            ? `実装の前に決まっていなかった点は、${tag(REQUIREMENTS_FIELD_LABELS.openQuestions)} の区切りにあります。要件が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢は、決まったことです。その選択肢で進め、その点を、もう一度人に問わないでください。勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。`
+            ? `実装の前に決まっていなかった点は、${tag(REQUIREMENTS_FIELD_LABELS.openQuestions)} の区切りにあります。要件が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢は、決まったことです。その選択肢で進め、その点を、もう一度人に問わないでください。勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。${answeredNote(requirements.openQuestions)}`
             : `実装の前に決まっていなかった点は、${tag(REQUIREMENTS_FIELD_LABELS.openQuestions)} の区切りにあります。人の判断がないと決められない点なら、推測で進めずに、問いとして書いて終えてください。`,
         ]),
     ...approvedNoteLines(

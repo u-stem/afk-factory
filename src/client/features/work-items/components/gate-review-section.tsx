@@ -9,8 +9,15 @@ import {
 } from "@/client/features/work-items/components/decision-bar";
 import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
+import { GateQuestions } from "@/client/features/work-items/components/gate-questions";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
+import { useGateAnswers } from "@/client/features/work-items/hooks/use-gate-answers";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
+import {
+  answersToSend,
+  type GateQuestion,
+  unansweredOf,
+} from "@/client/features/work-items/lib/gate-answers";
 import {
   approvalEffectOf,
   mockupRedoTargetOf,
@@ -24,12 +31,27 @@ import {
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
-import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
+import type {
+  Gate,
+  GateContent,
+  UnapprovedRequirements,
+} from "@/shared/gate-review";
 import {
   MOCKUP_REDO_TEXTS,
   mockupRevisionNoticeOf,
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
+
+// 問いのないときの並び。描くたびに作り直さない。
+const NONE: readonly GateQuestion[] = [];
+
+// 確認を待つ文書の、図解の問い。
+const questionsOf = (gate: GateContent): readonly GateQuestion[] =>
+  (gate.document === "design" && gate.content.overview?.questions) || NONE;
+
+// 図解のある設計か。一緒に承認する要件の全文も、図解の下に畳む。
+const isOverviewed = (gate: GateContent): boolean =>
+  gate.document === "design" && gate.content.overview !== null;
 
 type RedoHandlers = {
   onRedo: () => void;
@@ -121,7 +143,8 @@ function RedoActions({
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
  * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
- * 決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
+ * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`GateQuestions`)。答えない問いがあっても承認できる。
+ * 問いに入っていない、決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
  * 画面のモックアップがある設計の確認には、設計の文を変えずに見本だけを直させる「モックアップを直す」を添える(`MockupRedoDialog`)。
@@ -160,11 +183,20 @@ export function GateReviewSection({
   const present = useIsPresent();
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
-  const effect = approvalEffectOf(gate, requirements, judgedHardToUndo);
+  const questions = questionsOf(gate);
+  const { choices, choose, discard } = useGateAnswers(
+    itemId,
+    gate.run.id,
+    gate.content.digest,
+    questions,
+  );
+  const answers = answersToSend(questions, choices);
+  const effect = approvalEffectOf(gate, requirements, judgedHardToUndo, {
+    questions,
+    unanswered: unansweredOf(questions, choices),
+  });
   const disclosure = useDesignDisclosure();
-  // 図解のある設計は、一緒に承認する要件の全文も、図解の下に畳む。
-  const overviewed =
-    gate.document === "design" && gate.content.overview !== null;
+  const overviewed = isOverviewed(gate);
   const titled = requirements === undefined && !overviewed;
   const headed = requirements !== undefined && !overviewed;
   const approval = useGateApproval(
@@ -173,7 +205,8 @@ export function GateReviewSection({
     gate.document,
     gate.content.digest,
     present,
-    requirements?.content.digest,
+    { requirementsDigest: requirements?.content.digest, answers },
+    discard,
   );
   return (
     // 回の並びとの間(pb-9)は、高さが動く箱の中に持たせる。知らせの帯と同じ。
@@ -207,6 +240,17 @@ export function GateReviewSection({
         <GateDocumentContent
           {...gate}
           requirements={requirements?.content}
+          questions={
+            questions.length === 0 ? undefined : (
+              <GateQuestions
+                // 設計が替わったら、行の開閉も、新しい問いの初めの形に戻す。
+                key={`${gate.run.id} ${gate.content.digest}`}
+                questions={questions}
+                choices={choices}
+                onChoose={choose}
+              />
+            )
+          }
           mockup={
             <DesignMockup
               gate={gate}

@@ -6,6 +6,8 @@ import {
   type NewRunDesign,
   type RunDesign,
 } from "@/server/domain/design";
+import { currentOverview } from "@/server/domain/design-overview";
+import { withAnswers, withoutAnswerMark } from "@/server/domain/gate-answers";
 import { isCurrentRevisionOf } from "@/server/infrastructure/db/current-mockup-revision";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -24,6 +26,7 @@ import {
   stringifyDesign,
 } from "@/server/infrastructure/design-format";
 import { parseStoredOverview } from "@/server/infrastructure/design-overview-format";
+import { parseStoredAnswers } from "@/server/infrastructure/gate-answers-format";
 
 type Row = typeof runDesigns.$inferSelect;
 
@@ -116,6 +119,13 @@ export function createSqliteRunDesignRepository(
   const logged = new Set<string>();
   const currentRevision = isCurrentRevisionOf(db, runDesigns.runId);
 
+  function reportUnreadable(runId: string): void {
+    if (logged.has(runId)) return;
+    logged.add(runId);
+    // 行の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
+    console.error(`Unreadable design record in run ${runId}`);
+  }
+
   function toDesign({
     design: row,
     mockup: first,
@@ -123,13 +133,15 @@ export function createSqliteRunDesignRepository(
     overview: storedOverview,
   }: DesignRows): RunDesign | undefined {
     const design = parseStoredDesign(row.design);
+    const answers = parseStoredAnswers(row.approvedAnswers);
     // 人に見せる指紋は、見せる文の指紋でなければならない。文から計算し直した値と違う行は、読み戻せない行として扱う。
-    if (design === undefined || digestOfDesign(design) !== row.digest) {
-      if (!logged.has(row.runId)) {
-        logged.add(row.runId);
-        // 行の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
-        console.error(`Unreadable design record in run ${row.runId}`);
-      }
+    // 答えを読み戻せないまま進むと、人が決めたことと違うものを作るので、同じに扱う。
+    if (
+      design === undefined ||
+      answers === undefined ||
+      digestOfDesign(design) !== row.digest
+    ) {
+      reportUnreadable(row.runId);
       return undefined;
     }
     // 直しを選んだら、読み戻せなくても、最初の見本には戻らない。
@@ -137,16 +149,22 @@ export function createSqliteRunDesignRepository(
     const mockup = selected === null ? undefined : readMockupHead(selected);
     // 図解は、設計の読み方の1つなので、読み戻せなければ、ないものとして、設計の全文を見せる。
     const overview = parseStoredOverview(storedOverview);
+    const points = [...design.openQuestions, ...(mockup?.openPoints ?? [])].map(
+      withoutAnswerMark,
+    );
     return {
       ...design,
+      openQuestions: withAnswers(points, answers),
+      ...(answers.length === 0 ? {} : { answers }),
       ...(mockup === undefined
         ? {}
         : {
-            openQuestions: [...design.openQuestions, ...mockup.openPoints],
             mockup: mockup.summary,
             mockupVersion: revision?.number ?? 0,
           }),
-      ...(overview === undefined ? {} : { overview }),
+      ...(overview === undefined
+        ? {}
+        : { overview: currentOverview(overview, points) }),
       runId: row.runId,
       digest: digestWithMockup(row.digest, mockup?.digest ?? null),
       costUsd: row.costUsd,

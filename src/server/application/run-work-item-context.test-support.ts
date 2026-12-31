@@ -733,6 +733,7 @@ export const OVERVIEW: DesignOverview = {
       items: [{ text: "Login", tone: "plain" }],
     },
   ],
+  questions: [],
 };
 
 /**
@@ -754,7 +755,7 @@ export function createFakeOverviews(): Pick<
     },
     designOverviewFormat: {
       jsonSchema: '{"title":"overview"}',
-      parse: () => OVERVIEW,
+      parse: () => ({ ...OVERVIEW, questions: [] }),
     },
   };
 }

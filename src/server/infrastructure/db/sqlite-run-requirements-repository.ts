@@ -1,12 +1,14 @@
 import { desc, eq, or } from "drizzle-orm";
 
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
+import { withAnswers } from "@/server/domain/gate-answers";
 import {
   canonicalRequirementsText,
   type RunRequirements,
 } from "@/server/domain/requirements";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runRequirements, runs } from "@/server/infrastructure/db/schema";
+import { parseStoredAnswers } from "@/server/infrastructure/gate-answers-format";
 import {
   parseStoredRequirements,
   stringifyRequirements,
@@ -42,9 +44,12 @@ export function createSqliteRunRequirementsRepository(
 
   function toRunRequirements(row: Row): RunRequirements | undefined {
     const requirements = parseStoredRequirements(row.requirements);
+    const answers = parseStoredAnswers(row.approvedAnswers);
     // 人に見せる指紋は、見せる文の指紋でなければならない。文から計算し直した値と違う行は、読み戻せない行として扱う。
     if (
       requirements === undefined ||
+      // 答えを読み戻せないまま進むと、人が決めたことと違うものを作るので、文を読み戻せないときと同じに扱う。
+      answers === undefined ||
       digestOfRequirements(requirements) !== row.digest
     ) {
       if (!logged.has(row.runId)) {
@@ -56,6 +61,7 @@ export function createSqliteRunRequirementsRepository(
     }
     return {
       ...requirements,
+      openQuestions: withAnswers(requirements.openQuestions, answers),
       runId: row.runId,
       digest: row.digest,
       costUsd: row.costUsd,

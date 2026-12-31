@@ -15,6 +15,7 @@ import {
   continueWorkItem,
   decideLeftoverIssue,
   deleteWorkItem,
+  type DesignApproval,
   fetchCiFileContent,
   fetchCiFiles,
   fetchDesignMockup,
@@ -723,17 +724,22 @@ describe("approvePush and approveGateDocument", () => {
     },
   );
 
-  test.each<[string, string | undefined, unknown]>([
+  test.each<[string, DesignApproval, unknown]>([
     [
       "with the requirements shown beside the design",
-      "r",
+      { requirementsDigest: "r", answers: [] },
       { digest: "d", requirementsDigest: "r" },
     ],
-    ["for the design alone", undefined, { digest: "d" }],
-  ])("sends the digests %s", async (_case, requirementsDigest, body) => {
+    [
+      "with the answers of the person",
+      { answers: [{ question: 1, answer: "MIT" }] },
+      { digest: "d", answers: [{ question: 1, answer: "MIT" }] },
+    ],
+    ["for the design alone", { answers: [] }, { digest: "d" }],
+  ])("sends the digests %s", async (_case, design, body) => {
     const fetch = stubFetch(answerOf(200, undefined));
 
-    await approveGateDocument("design", ID, RUN, "d", requirementsDigest);
+    await approveGateDocument("design", ID, RUN, "d", design);
 
     const sent = fetch.mock.calls[0]?.[1]?.body;
     expect<unknown>(typeof sent === "string" ? JSON.parse(sent) : sent).toEqual(
