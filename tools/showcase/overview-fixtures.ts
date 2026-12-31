@@ -10,7 +10,7 @@ import {
   designOutput,
 } from "./gate-document-fixtures";
 
-/** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い語の並びを持つ。 */
+/** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い文の並びを持つ。 */
 export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
   headline: "在庫が決めた数を下回ったら、店の人にメールで知らせる",
   before: "在庫が少なくなっても、店の人は画面を見るまで気づかない。",

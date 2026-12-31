@@ -122,6 +122,7 @@ export function GateRedoDialog({
       redoFailureErrors(
         target ?? { document: "design", gate: "design" },
         failure,
+        answers.length > 0,
       ),
     open,
     close: () => setOpen(false),
@@ -145,7 +146,9 @@ export function GateRedoDialog({
       description={descriptionOf(target)}
       dialogProps={dialogProps}
       form={{ ...form, blank }}
-      notice={answers.length > 0 && <GivenAnswers answers={answers} />}
+      notice={
+        answers.length > 0 ? <GivenAnswers answers={answers} /> : undefined
+      }
       field={{
         label:
           answers.length > 0

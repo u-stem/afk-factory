@@ -181,7 +181,7 @@ export function noteAfterAnswers(
 }
 
 /**
- * 設計がもう1つに決めている問いのうち、人が答えを替えたものの数。
+ * 設計がもう1つに決めている問いのうち、人が答えを替えたものの数。今の選びでは答える意味のない問いは、出していないので、数えない。
  *
  * @param questions 問い。
  * @param choices 問いと同じ順の選び。
@@ -190,8 +190,12 @@ export function changedSettledCount(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): number {
+  const inPlay = questionsInPlay(questions, choices);
   return questions.filter(
-    (asked, index) => isSettled(asked) && (choices[index]?.choice ?? 0) !== 0,
+    (asked, index) =>
+      inPlay[index] === true &&
+      isSettled(asked) &&
+      (choices[index]?.choice ?? 0) !== 0,
   ).length;
 }
 

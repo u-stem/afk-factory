@@ -188,6 +188,18 @@ describe("changedSettledCount", () => {
       ),
     ).toBe(1);
   });
+
+  test("leaves out a settled question that is not in play", () => {
+    const first = { ...LICENCE, text: "Build it?", options: ["No", "Yes"] };
+    const hidden = {
+      ...settled,
+      when: { question: "Build it?", option: "Yes" },
+    };
+
+    expect(
+      changedSettledCount([first, hidden], [{ choice: 0, own: "" }, own("X")]),
+    ).toBe(0);
+  });
 });
 
 describe("the draft of the answers", () => {
