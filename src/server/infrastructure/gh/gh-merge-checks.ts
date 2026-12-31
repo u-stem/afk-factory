@@ -15,8 +15,10 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_FIELDS,
+  CHECK_CONTEXTS_WITH_STEPS_FIELDS,
   checksWithCancelledRuns,
   contextsSchema,
+  failedStepsOf,
 } from "@/server/infrastructure/gh/gh-check-contexts";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
@@ -150,13 +152,11 @@ const headAnswerSchema = z.object({
 });
 
 /**
- * リポジトリの既定のブランチの、先頭のコミットとそのチェックを読む問い合わせ。
- *
- * チェックは、コミットの問い合わせ(`queryOf`)と同じ形で読む。
+ * リポジトリの既定のブランチの、先頭のコミットと、ジョブの手順を読む問い合わせ。
  *
  * @public
  */
-export const DEFAULT_BRANCH_CI_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { __typename oid ... on Commit { statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } } } }`;
+export const DEFAULT_BRANCH_CI_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { __typename oid ... on Commit { statusCheckRollup { ${CHECK_CONTEXTS_WITH_STEPS_FIELDS} } } } } } }`;
 
 const ciAnswerSchema = z.object({
   data: z.object({
@@ -169,8 +169,10 @@ const ciAnswerSchema = z.object({
   }),
 });
 
-const headCommitSchema = commitSchema.extend({
+const headCommitSchema = z.object({
+  __typename: z.literal("Commit"),
   oid: z.string().regex(COMMIT_SHA),
+  statusCheckRollup: z.object({ contexts: contextsSchema }).nullable(),
 });
 
 /**
@@ -300,7 +302,10 @@ export function createGhMergeChecks(options: {
         ok: true,
         value: {
           headSha: head.data.oid,
-          state: stateOf(head.data.statusCheckRollup),
+          failedSteps:
+            head.data.statusCheckRollup === null
+              ? []
+              : failedStepsOf(head.data.statusCheckRollup.contexts),
         } satisfies DefaultBranchCi,
       };
     },

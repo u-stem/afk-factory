@@ -175,7 +175,7 @@ describe("the real reader of the checks of the merge commits read from the fake 
   test("reads the CI of the default branch as passed", async () => {
     const answer = await checks().readDefaultBranchCi(REPOSITORY);
 
-    expect(answer.ok && answer.value?.state).toBe("success");
+    expect(answer.ok && answer.value?.failedSteps).toEqual([]);
   });
 });
 

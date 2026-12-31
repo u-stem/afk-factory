@@ -345,3 +345,19 @@ export function scheduledCheckRows(
     }));
   return [...registered, ...unregistered];
 }
+
+/**
+ * CI の落ちた手順に、点検のコマンドを流したものがあるか。
+ *
+ * GitHub Actions は、名前を付けていない手順を、「Run 」と、コマンドの1行目で呼ぶ。
+ * 名前を付けた手順と、書き方の違うコマンドと、2行以上の点検のコマンドは、同じだと決められないので、当てない。
+ *
+ * @param command 点検のコマンド。
+ * @param failedSteps CI の落ちた手順の名前。
+ */
+export function failedInCi(
+  command: string,
+  failedSteps: readonly string[],
+): boolean {
+  return failedSteps.includes(`Run ${command.trim()}`);
+}
