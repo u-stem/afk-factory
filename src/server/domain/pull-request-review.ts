@@ -211,13 +211,15 @@ export function rereviewMode(
  * 利用者自身のフォークの PR も、読むだけにする。フォークは、リポジトリの持ち主の管理の外で変わりうるため。
  * 書いた人が分からない PR は、読むだけにする。
  * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
- * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
+ * 同意したときの先頭が分からないときは、ファクトリーがその PR を作ったときに push したコミットに、同意したものとして扱う。
+ * ラベルを読むのが遅れても(更新を待つ間は読まない)、そのコミットまでの中身は、ファクトリーの実行が書いたものだと言えるためである。
+ * そのコミットも分からなければ、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
  * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
  * 修正の後の再レビュー(`fix`)では、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして扱う(`fixConsentedHead`)。同意した先頭は、書き換えない。
  * どちらのコミットからも、`pushes` の記録だけでつながる先頭まで、同意を延ばす(`isLinkedByPushes`)。人の push が挟まれば、延ばさない。
  * `pushes` は、きっかけごとに呼ぶ側が決める。ラベルで始まるレビュー(`label`、`relabel`)では、同意を延ばしてよい修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは、衝突の解消だけの実行の push である。
  *
- * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`pushes` は、この PR の、同意を延ばしてよい push の記録。省くか空なら、同意を延ばさない。
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`createdHeadSha` は、ファクトリーがこの PR を作ったときに push したコミットで、作っていないか、記録がなければ、省くか null にする。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`pushes` は、この PR の、同意を延ばしてよい push の記録。省くか空なら、同意を延ばさない。
  */
 export function judgeReviewMode(input: {
   readonly authorId: string | null;
@@ -225,13 +227,15 @@ export function judgeReviewMode(input: {
   readonly isCrossRepository: boolean;
   readonly headSha: string;
   readonly headShaAtLabel: string | null;
+  readonly createdHeadSha?: string | null | undefined;
   readonly fixConsentedHeadSha?: string | null | undefined;
   readonly pushes?: readonly ConsentedPush[] | undefined;
 }): ReviewMode {
   const { headSha, pushes = [] } = input;
-  const consented = [input.headShaAtLabel, input.fixConsentedHeadSha].some(
-    (from) => from != null && isLinkedByPushes(from, headSha, pushes),
-  );
+  const consented = [
+    input.headShaAtLabel ?? input.createdHeadSha,
+    input.fixConsentedHeadSha,
+  ].some((from) => from != null && isLinkedByPushes(from, headSha, pushes));
   return input.authorId === input.viewerId &&
     !input.isCrossRepository &&
     consented

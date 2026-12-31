@@ -803,6 +803,7 @@ function setUp(options: Options = {}) {
       },
       lastPushedSha: () => null,
       listConflictResolutions: () => [],
+      listPullRequestCreations: () => [],
       listRevisionPushes: () => [],
       prBodies: () => [],
       prBodyHead: () => null,
