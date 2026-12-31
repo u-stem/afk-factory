@@ -38,11 +38,17 @@ export function decideQueueUse(
   return "queue";
 }
 
+// 画面に出す1行の文。囲いの中のコードも書けるので、端末を操る文字と、改行と、長すぎる文は受けない。
+const lineSchema = z
+  .string()
+  .max(1024)
+  .regex(/^\P{C}*$/u);
+
 const ownerSchema = z.object({
   pid: z.number().int().positive(),
-  label: z.string(),
-  cwd: z.string(),
-  since: z.string(),
+  label: lineSchema,
+  cwd: lineSchema,
+  since: lineSchema,
 });
 
 /** 鍵を持つ実行の記録。待つ側の画面に出す。 */
@@ -52,7 +58,7 @@ export function serializeOwner(owner: Owner): string {
   return JSON.stringify(owner);
 }
 
-/** 鍵のファイルの中身を読む。書き込みの途中や、空のときは `undefined` を返す。 */
+/** 鍵のファイルの中身を読む。書き込みの途中や、空のとき、画面に出せない文字があるときは `undefined` を返す。 */
 export function parseOwner(text: string): Owner | undefined {
   let json: unknown;
   try {
