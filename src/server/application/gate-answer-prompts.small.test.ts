@@ -14,7 +14,7 @@ import type { Requirements } from "@/server/domain/requirements";
 
 const FOLLOW = "その答えに従い";
 const POINT = "Which component?";
-const ANSWERED = `${POINT} → 人の答え: The page`;
+const ANSWERED = `${POINT} → 人の答え: 「Which one?」には「The page」`;
 
 const requirements = (point: string): Requirements => ({
   summary: "Readers can search",

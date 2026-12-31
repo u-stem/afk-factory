@@ -112,6 +112,20 @@ export type DesignOverview = OverviewCore & {
   readonly questions: readonly OverviewQuestion[];
 };
 
+/** 問いにさせた、決まっていない点。 */
+export type OpenPoints = {
+  /** 設計と一緒に承認する要件の点。 */
+  readonly requirements: readonly string[];
+  /** 設計の点。画面のモックアップが足した点も含む。 */
+  readonly design: readonly string[];
+};
+
+/** 記録した図解。 */
+export type RecordedOverview = DesignOverview & {
+  /** 問いにさせた、要件の点。設計の点は後で変わりうるので、どちらの点かを残す(`currentOverview`)。 */
+  readonly requirementPoints: readonly string[];
+};
+
 /** エージェントが答えた図解。形と長さは確かめてあり、中身はまだ見ていない。 */
 export type OverviewDraft = OverviewCore & {
   readonly questions: readonly (Question & {
@@ -123,7 +137,7 @@ export type OverviewDraft = OverviewCore & {
 /** 実行ごとに記録した図解。 */
 export type RunOverview = {
   readonly runId: string;
-  readonly overview: DesignOverview;
+  readonly overview: RecordedOverview;
   readonly createdAt: Date;
 };
 
@@ -278,14 +292,15 @@ function questionOf(
  * 空になった欄は、その項目ごと落とし、中身の残らない部品も落とす。残した図解は、保存した後に、いつも読み戻せる。
  *
  * @param draft 形と長さを確かめた答え。形が合わなければ undefined。
- * @param open 問いにさせた、決まっていない点。渡した順である。
+ * @param open 問いにさせた、決まっていない点。番号は、要件の点、設計の点の順に数える。
  * @returns 図解。今と後の動きか、部品が1つも残らなければ undefined。
  */
 export function readOverview(
   draft: OverviewDraft | undefined,
-  open: readonly string[],
-): DesignOverview | undefined {
+  open: OpenPoints,
+): RecordedOverview | undefined {
   if (draft === undefined) return undefined;
+  const points = [...open.requirements, ...open.design];
   const [before, after] = [lineOf(draft.before), lineOf(draft.after)];
   const blocks = draft.blocks
     .map(blockOf)
@@ -297,7 +312,36 @@ export function readOverview(
         after,
         blocks,
         questions: draft.questions
-          .map((question) => questionOf(question, open))
+          .map((question) => questionOf(question, points))
           .filter((question) => question !== undefined),
+        requirementPoints: open.requirements,
       };
+}
+
+/**
+ * 記録した図解から、今の設計にない点を除く。
+ *
+ * 画面のモックアップを直すと、モックアップが足した点は、消えるか、別の文に替わる。図解は描き直さないので、問いだけが残る。
+ * 残した問いに答えても、答えを添える点がなく、実装に届かないので、問いごと除く。新しい点は、画面が文のまま見せる。
+ *
+ * @param overview 記録した図解。
+ * @param points 今の設計の、決まっていない点。
+ * @returns 今の設計に合う図解。元の点が1つも残らない問いは、持たない。
+ */
+export function currentOverview(
+  { requirementPoints, questions, ...overview }: RecordedOverview,
+  points: readonly string[],
+): DesignOverview {
+  return {
+    ...overview,
+    questions: questions
+      .map((question) => ({
+        ...question,
+        points: question.points.filter(
+          (point) =>
+            points.includes(point) || requirementPoints.includes(point),
+        ),
+      }))
+      .filter((question) => question.points.length > 0),
+  };
 }

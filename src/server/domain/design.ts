@@ -9,7 +9,7 @@ import {
   type DesignSectionProblem,
   orderedSections,
 } from "@/server/domain/design-sections";
-import type { PointAnswer } from "@/server/domain/gate-answers";
+import type { GivenAnswer } from "@/server/domain/gate-answers";
 import {
   checkLines,
   clip,
@@ -398,7 +398,7 @@ export type RunDesign = Design & {
    *
    * 答えは `openQuestions` の点にも添えてある(`withAnswers`)。人への見せ方と、実装とレビューへの渡し方を揃えるためである。
    */
-  readonly answers?: readonly PointAnswer[];
+  readonly answers?: readonly GivenAnswer[];
 };
 
 /** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */

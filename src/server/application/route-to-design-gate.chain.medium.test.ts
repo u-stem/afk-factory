@@ -752,7 +752,9 @@ describe("a large item from an Issue that the factory routes", () => {
 
     await resume();
 
-    expect(prompts[0]).toContain("Which component? → 人の答え: The page\n");
+    expect(prompts[0]).toContain(
+      "Which component? → 人の答え: 「Which one?」には「The page」\n",
+    );
   });
 
   test("draws a mockup of a design that changes a screen, and does not stop for it", async () => {

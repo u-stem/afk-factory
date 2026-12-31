@@ -7,9 +7,9 @@ import { optionalLaunchFailure } from "@/server/application/run-work-item-option
 import { overviewPrompt } from "@/server/application/run-work-item-overview-prompts";
 import type { RunDesign } from "@/server/domain/design";
 import {
-  type DesignOverview,
   OVERVIEW_LIMITS,
   readOverview,
+  type RecordedOverview,
 } from "@/server/domain/design-overview";
 import { documentApproved } from "@/server/domain/gate-document";
 import type { RunRequirements } from "@/server/domain/requirements";
@@ -60,15 +60,16 @@ async function askForOverview(
   context: RunContext,
   design: RunDesign,
   requirements: RunRequirements | undefined,
-): Promise<DesignOverview | undefined> {
+): Promise<RecordedOverview | undefined> {
   const { deps, item } = context;
   // 承認した要件の点は、人が前に答えているので、聞き直さない。
-  const open = [
-    ...(requirements === undefined || documentApproved(requirements)
-      ? []
-      : requirements.openQuestions),
-    ...design.openQuestions,
-  ];
+  const open = {
+    requirements:
+      requirements === undefined || documentApproved(requirements)
+        ? []
+        : requirements.openQuestions,
+    design: design.openQuestions,
+  };
   // 上限は、役割の合計に掛かる。実行を再開しても、増やさない。
   const session = context.secondarySession(ROLE, {
     cap: grantedCap(OVERVIEW_LIMITS, {
@@ -84,7 +85,7 @@ async function askForOverview(
         title: item.title,
         design,
         requirements,
-        open,
+        open: [...open.requirements, ...open.design],
         drawn: design.mockup?.outcome === "drawn",
       },
       () => deps.ids.generate(),

@@ -15,8 +15,8 @@ import type {
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import {
-  type PointAnswer,
-  pointAnswersOf,
+  type GivenAnswer,
+  givenAnswersOf,
   type QuestionAnswer,
 } from "@/server/domain/gate-answers";
 import {
@@ -64,10 +64,10 @@ function approvalOf<D extends GateDocument>(
   document: D,
   digest: string,
   requirements: RequirementsToApprove | undefined,
-  answers: readonly PointAnswer[],
+  answers: readonly GivenAnswer[],
 ): ApprovalChange & { readonly document: D } {
-  const ofRequirements = answers.filter(({ point }) =>
-    requirements?.openQuestions.includes(point),
+  const ofRequirements = answers.filter(({ points }) =>
+    points.some((point) => requirements?.openQuestions.includes(point)),
   );
   return {
     document,
@@ -152,17 +152,17 @@ export function createApproveGateDocument(deps: {
     return digest === undefined ? { ok: false } : { ok: true, pending: latest };
   }
 
-  // 画面が送った、図解の問いへの答えを、元の点ごとの答えにする。問いにない答えが混ざれば undefined。
+  // 画面が送った答えに、図解の問いと、元の点を添える。問いにない答えが混ざれば undefined。
   function answersOf(
     document: GateDocument,
     runId: string,
     answers: readonly QuestionAnswer[] = [],
-  ): readonly PointAnswer[] | undefined {
+  ): readonly GivenAnswer[] | undefined {
     const overview =
       document === "design"
         ? deps.runDesigns.findByRun(runId)?.overview
         : undefined;
-    return pointAnswersOf(overview?.questions ?? [], answers);
+    return givenAnswersOf(overview?.questions ?? [], answers);
   }
 
   // タスクと止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
@@ -177,7 +177,7 @@ export function createApproveGateDocument(deps: {
         readonly run: Run;
         readonly approved: boolean;
         readonly requirements: RequirementsToApprove | undefined;
-        readonly answers: readonly PointAnswer[];
+        readonly answers: readonly GivenAnswer[];
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
     const item = deps.workItems.findById(workItemId);

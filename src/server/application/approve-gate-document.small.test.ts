@@ -770,18 +770,22 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
     { question: 0, answer: "MIT" },
     { question: 1, answer: "Us" },
   ];
+  const LICENCE_ANSWER = {
+    question: "Which?",
+    points: ["Which licence?", "The licence?"],
+    answer: "MIT",
+  };
   const ANSWERED = {
     document: "design",
     digest: DIGEST,
     answers: [
-      { point: "Which licence?", answer: "MIT" },
-      { point: "The licence?", answer: "MIT" },
-      { point: "Who?", answer: "Us" },
+      LICENCE_ANSWER,
+      { question: "Which?", points: ["Who?"], answer: "Us" },
     ],
     requirements: {
       runId: "run-0",
       digest: REQUIREMENTS_DIGEST,
-      answers: [{ point: "Which licence?", answer: "MIT" }],
+      answers: [LICENCE_ANSWER],
     },
   };
 

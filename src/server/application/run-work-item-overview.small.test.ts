@@ -146,7 +146,11 @@ async function draw(options: Options = {}) {
 describe("drawOverview", () => {
   test("records the overview that the agent answered", async () => {
     expect((await draw()).recorded).toEqual([
-      { runId: "run-1", overview: OVERVIEW, createdAt: NOW },
+      {
+        runId: "run-1",
+        overview: { ...OVERVIEW, requirementPoints: [] },
+        createdAt: NOW,
+      },
     ]);
   });
 

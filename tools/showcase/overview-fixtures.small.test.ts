@@ -16,16 +16,20 @@ describe("the sample overviews", () => {
     ["the approved design", APPROVED_OVERVIEW],
   ])("%s is an overview that the server reads as it is", (_name, overview) => {
     const open = overview.questions.flatMap(({ points }) => points);
+    const { requirementPoints: _points, ...drawn } = overview;
     const answer = {
-      ...overview,
+      ...drawn,
       questions: overview.questions.map((question) => ({
         ...question,
         points: question.points.map((point) => open.indexOf(point) + 1),
       })),
     };
 
-    expect(readOverview(DESIGN_OVERVIEW_FORMAT.parse(answer), open)).toEqual(
-      overview,
-    );
+    expect(
+      readOverview(DESIGN_OVERVIEW_FORMAT.parse(answer), {
+        requirements: overview.requirementPoints,
+        design: open.slice(overview.requirementPoints.length),
+      }),
+    ).toEqual(overview);
   });
 });

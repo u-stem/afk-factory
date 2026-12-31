@@ -666,7 +666,7 @@ describe("approvalEffectOf with questions that a person answers", () => {
     expect(
       approvalEffectOf(gate(["Which component?"]), undefined, false, {
         questions: [question("Which component?")],
-        unanswered: 0,
+        unanswered: { recommended: 0, open: 0 },
       }),
     ).toBeUndefined();
   });
@@ -682,7 +682,7 @@ describe("approvalEffectOf with questions that a person answers", () => {
         false,
         {
           questions: [question("Which component?"), question("Which licence?")],
-          unanswered: 0,
+          unanswered: { recommended: 0, open: 0 },
         },
       ),
     ).toBe(
@@ -703,11 +703,22 @@ describe("approvalEffectOf with questions that a person answers", () => {
       expect(
         approvalEffectOf(gate(["Who?"]), requirements, false, {
           questions: [question("Who?")],
-          unanswered: 1,
+          unanswered: { recommended: 0, open: 1 },
         }),
       ).toBe(
         `${before}未回答の点が1件あり、実装の途中で止まることがあります。`,
       );
     },
   );
+
+  test("tells that a recommended option is taken when the person left it", () => {
+    expect(
+      approvalEffectOf(gate(["Who?"]), undefined, false, {
+        questions: [question("Who?")],
+        unanswered: { recommended: 1, open: 1 },
+      }),
+    ).toBe(
+      "未回答の点が1件あり、おすすめの選択肢で進めます。未回答の点が1件あり、実装の途中で止まることがあります。",
+    );
+  });
 });

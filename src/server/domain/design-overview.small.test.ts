@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  currentOverview,
   type OverviewBlock,
   type OverviewDraft,
   readOverview,
@@ -21,9 +22,17 @@ const draft = (...blocks: readonly OverviewBlock[]) => ({
   questions: [],
 });
 
+const NONE = { requirements: [], design: [] };
+
+// 点のない設計の図解として、記録する形。
+const recorded = (overview: ReturnType<typeof draft>) => ({
+  ...overview,
+  requirementPoints: [],
+});
+
 // 部品を1つだけ持つ答えを読む。
 const read = (block: OverviewBlock) =>
-  readOverview(draft(block), [])?.blocks[0];
+  readOverview(draft(block), NONE)?.blocks[0];
 
 describe("readOverview", () => {
   test("keeps an answer whose fields are all filled", () => {
@@ -56,11 +65,11 @@ describe("readOverview", () => {
     };
     const full = draft(flow, steps, numbers, TAGS);
 
-    expect(readOverview(full, [])).toEqual(full);
+    expect(readOverview(full, NONE)).toEqual(recorded(full));
   });
 
   test("reads nothing from an answer out of shape", () => {
-    expect(readOverview(undefined, [])).toBeUndefined();
+    expect(readOverview(undefined, NONE)).toBeUndefined();
   });
 
   test.each<[string, Partial<OverviewDraft>]>([
@@ -68,12 +77,13 @@ describe("readOverview", () => {
     ["what happens after", { after: "\u200b" }],
     ["any part", { blocks: [] }],
   ])("reads nothing from an answer without %s", (_name, empty) => {
-    expect(readOverview({ ...draft(TAGS), ...empty }, [])).toBeUndefined();
+    expect(readOverview({ ...draft(TAGS), ...empty }, NONE)).toBeUndefined();
   });
 
   test("writes a text over several lines in one line, without hidden characters", () => {
     expect(
-      readOverview({ ...draft(TAGS), before: "It\nstops\u202e." }, [])?.before,
+      readOverview({ ...draft(TAGS), before: "It\nstops\u202e." }, NONE)
+        ?.before,
     ).toBe("It stops.");
   });
 
@@ -94,7 +104,9 @@ describe("readOverview", () => {
     ],
     ["diagram", { kind: "diagram", title: "Parts", source: "\n" }],
   ])("drops a part of the kind %s without content", (_kind, block) => {
-    expect(readOverview(draft(TAGS, block), [])).toEqual(draft(TAGS));
+    expect(readOverview(draft(TAGS, block), NONE)).toEqual(
+      recorded(draft(TAGS)),
+    );
   });
 
   test("drops the rows of a table that do not fit its head", () => {
@@ -174,7 +186,10 @@ describe("readOverview", () => {
 });
 
 describe("the questions of readOverview", () => {
-  const OPEN = ["Which licence?", "The licence?", "Who?"];
+  const OPEN = {
+    requirements: ["Which licence?"],
+    design: ["The licence?", "Who?"],
+  };
   const ASKED: OverviewDraft["questions"][number] = {
     text: "Which licence is it?",
     options: ["MIT", "Apache-2.0"],
@@ -211,5 +226,42 @@ describe("the questions of readOverview", () => {
     expect(
       questionsOf({ ...ASKED, options: [" ", "MIT"], recommended: 2 }),
     ).toMatchObject([{ options: [], recommended: null }]);
+  });
+});
+
+describe("currentOverview", () => {
+  const asked = (text: string, ...points: readonly string[]) => ({
+    text,
+    options: [],
+    recommended: null,
+    reason: "",
+    points,
+  });
+  const overview = {
+    ...draft(TAGS),
+    questions: [
+      asked("Licence?", "Which licence?", "The licence of the mockup?"),
+      asked("Colour?", "Which colour?"),
+      asked("Who?", "Who reads it?"),
+    ],
+    requirementPoints: ["Who reads it?"],
+  };
+  const { requirementPoints: _points, ...shown } = overview;
+
+  test("keeps every question while the design has all its points", () => {
+    expect(
+      currentOverview(overview, [
+        "Which licence?",
+        "The licence of the mockup?",
+        "Which colour?",
+      ]),
+    ).toEqual(shown);
+  });
+
+  test("drops the points that a new mockup took away, and a question without any", () => {
+    expect(currentOverview(overview, ["Which licence?"]).questions).toEqual([
+      asked("Licence?", "Which licence?"),
+      asked("Who?", "Who reads it?"),
+    ]);
   });
 });

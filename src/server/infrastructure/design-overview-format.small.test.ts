@@ -44,6 +44,7 @@ const OVERVIEW = {
 const STORED = {
   ...OVERVIEW,
   questions: [{ ...OVERVIEW.questions[0], points: ["The licence?"] }],
+  requirementPoints: ["The licence?"],
 };
 
 describe("DESIGN_OVERVIEW_FORMAT", () => {
@@ -85,11 +86,16 @@ describe("parseStoredOverview", () => {
   });
 
   test("reads an overview stored before the questions as one without them", () => {
-    const { questions: _questions, ...earlier } = STORED;
+    const {
+      questions: _questions,
+      requirementPoints: _points,
+      ...earlier
+    } = STORED;
 
     expect<unknown>(parseStoredOverview(JSON.stringify(earlier))).toEqual({
       ...earlier,
       questions: [],
+      requirementPoints: [],
     });
   });
 
@@ -140,7 +146,7 @@ describe("parseStoredOverview", () => {
     record({ kind: constant("diagram"), title: text, source: text }),
   );
 
-  const OPEN = ["The licence?"];
+  const OPEN = { requirements: ["The licence?"], design: [] };
   const question = record({
     text,
     options: list(text, 0),

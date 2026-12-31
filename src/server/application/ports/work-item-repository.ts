@@ -9,7 +9,7 @@ import type {
   AuditDefectFinding,
   AuditSighting,
 } from "@/server/domain/audit-attribution";
-import type { PointAnswer } from "@/server/domain/gate-answers";
+import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { MockupPlace } from "@/server/domain/mockup-revision";
@@ -109,11 +109,11 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
-    readonly answers?: readonly PointAnswer[];
+    readonly answers?: readonly GivenAnswer[];
     readonly requirements?: {
       readonly runId: string;
       readonly digest: string;
-      readonly answers?: readonly PointAnswer[];
+      readonly answers?: readonly GivenAnswer[];
     };
   };
   readonly withdrawRequests?: boolean;

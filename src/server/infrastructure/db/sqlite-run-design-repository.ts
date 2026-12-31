@@ -6,7 +6,8 @@ import {
   type NewRunDesign,
   type RunDesign,
 } from "@/server/domain/design";
-import { withAnswers } from "@/server/domain/gate-answers";
+import { currentOverview } from "@/server/domain/design-overview";
+import { withAnswers, withoutAnswerMark } from "@/server/domain/gate-answers";
 import { isCurrentRevisionOf } from "@/server/infrastructure/db/current-mockup-revision";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -148,12 +149,12 @@ export function createSqliteRunDesignRepository(
     const mockup = selected === null ? undefined : readMockupHead(selected);
     // 図解は、設計の読み方の1つなので、読み戻せなければ、ないものとして、設計の全文を見せる。
     const overview = parseStoredOverview(storedOverview);
+    const points = [...design.openQuestions, ...(mockup?.openPoints ?? [])].map(
+      withoutAnswerMark,
+    );
     return {
       ...design,
-      openQuestions: withAnswers(
-        [...design.openQuestions, ...(mockup?.openPoints ?? [])],
-        answers,
-      ),
+      openQuestions: withAnswers(points, answers),
       ...(answers.length === 0 ? {} : { answers }),
       ...(mockup === undefined
         ? {}
@@ -161,7 +162,9 @@ export function createSqliteRunDesignRepository(
             mockup: mockup.summary,
             mockupVersion: revision?.number ?? 0,
           }),
-      ...(overview === undefined ? {} : { overview }),
+      ...(overview === undefined
+        ? {}
+        : { overview: currentOverview(overview, points) }),
       runId: row.runId,
       digest: digestWithMockup(row.digest, mockup?.digest ?? null),
       costUsd: row.costUsd,

@@ -6,9 +6,9 @@ import {
   answerTextOf,
   type GateQuestion,
   parseAnswersDraft,
-  pointsOutside,
   serializeAnswersDraft,
   startingChoice,
+  unansweredOf,
 } from "@/client/features/work-items/lib/gate-answers";
 
 const LICENCE: GateQuestion = {
@@ -54,14 +54,11 @@ describe("answersToSend", () => {
   });
 });
 
-describe("pointsOutside", () => {
-  test("leaves only the points that no question holds, answered or not", () => {
+describe("unansweredOf", () => {
+  test("counts the questions without an answer, by whether an option is recommended", () => {
     expect(
-      pointsOutside(
-        ["Which licence is it? → 人の答え: MIT", "Who?", "When?"],
-        QUESTIONS,
-      ),
-    ).toEqual(["When?"]);
+      unansweredOf([LICENCE, LICENCE, WHO, FREE], [own(" "), own("Both")]),
+    ).toEqual({ recommended: 1, open: 2 });
   });
 });
 

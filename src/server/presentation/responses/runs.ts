@@ -14,6 +14,7 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
+import { answerTo } from "@/server/domain/gate-answers";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   readsVerdict,
@@ -127,17 +128,17 @@ function toRefutationResponse(refutation: FinishedDesignRefutation | null) {
   };
 }
 
+// 人が答えて承認した設計の、問いと答え。1つも答えずに承認した設計では空で、画面は、決まっていない点を文のまま出す。
 function answeredQuestions(
   design: RunDesign,
 ): readonly { readonly question: string; readonly answer: string | null }[] {
-  return (
-    documentApproved(design) ? (design.overview?.questions ?? []) : []
-  ).map(({ text, points }) => ({
-    question: text,
-    answer:
-      design.answers?.find(({ point }) => points.includes(point))?.answer ??
-      null,
-  }));
+  const { answers = [], overview } = design;
+  return documentApproved(design) && answers.length > 0
+    ? (overview?.questions ?? []).map((question) => ({
+        question: question.text,
+        answer: answerTo(question, answers),
+      }))
+    : [];
 }
 
 // 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。

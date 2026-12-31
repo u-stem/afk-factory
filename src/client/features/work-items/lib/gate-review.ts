@@ -1,8 +1,8 @@
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
-import {
-  type GateQuestion,
-  pointsOutside,
+import type {
+  GateQuestion,
+  unansweredOf,
 } from "@/client/features/work-items/lib/gate-answers";
 import { formatDateTime } from "@/shared/date-format";
 import { leftMustObjections } from "@/shared/design-refutation-text";
@@ -14,6 +14,7 @@ import {
   GATE_QUESTION_TEXTS,
   GATE_WARNING_TEXTS,
   type GateDocument,
+  pointsOutside,
   proposesSplit,
   type RequirementsView,
 } from "@/shared/gate-document-text";
@@ -230,6 +231,21 @@ function designWarningsOf(
   ];
 }
 
+// 答えていない問いを残して承認すると、起きること。
+function leftEffectsOf(
+  { recommended, open }: ReturnType<typeof unansweredOf> = {
+    recommended: 0,
+    open: 0,
+  },
+): readonly string[] {
+  return [
+    ...(recommended === 0
+      ? []
+      : [GATE_QUESTION_TEXTS.recommendedEffect(recommended)]),
+    ...(open === 0 ? [] : [GATE_QUESTION_TEXTS.unansweredEffect(open)]),
+  ];
+}
+
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
@@ -243,7 +259,7 @@ function designWarningsOf(
  * @param gate 確認を待っている実行と文書(`gateOf`)。
  * @param requirements 設計と一緒に承認する要件(`unapprovedRequirementsOf`)。なければ undefined。
  * @param judgedHardToUndo 着手の前のパターンの判断が、間違えると戻しにくい変更としたか(API の `patternHardToUndo`)。
- * @param answering 図解の問いと、まだ答えていない問いの数。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
+ * @param answering 図解の問いと、まだ答えていない問いの数(`unansweredOf`)。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
  * @returns 1行の文。出すことがなければ undefined。
  */
 export function approvalEffectOf(
@@ -252,14 +268,12 @@ export function approvalEffectOf(
   judgedHardToUndo = false,
   answering?: {
     readonly questions: readonly GateQuestion[];
-    readonly unanswered: number;
+    readonly unanswered: ReturnType<typeof unansweredOf>;
   },
 ): string | undefined {
   const outside = (points: readonly string[]) =>
     pointsOutside(points, answering?.questions ?? []).length;
-  const unanswered = answering?.unanswered ?? 0;
-  const left =
-    unanswered === 0 ? [] : [GATE_QUESTION_TEXTS.unansweredEffect(unanswered)];
+  const left = leftEffectsOf(answering?.unanswered);
   const children =
     gate.document === "design" &&
     // `!== null` は、後ろでサブタスクの数を読むために、型を絞る。

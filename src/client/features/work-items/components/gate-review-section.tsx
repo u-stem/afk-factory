@@ -16,6 +16,7 @@ import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-app
 import {
   answersToSend,
   type GateQuestion,
+  unansweredOf,
 } from "@/client/features/work-items/lib/gate-answers";
 import {
   approvalEffectOf,
@@ -186,12 +187,13 @@ export function GateReviewSection({
   const { choices, choose, discard } = useGateAnswers(
     itemId,
     gate.run.id,
+    gate.content.digest,
     questions,
   );
   const answers = answersToSend(questions, choices);
   const effect = approvalEffectOf(gate, requirements, judgedHardToUndo, {
     questions,
-    unanswered: questions.length - answers.length,
+    unanswered: unansweredOf(questions, choices),
   });
   const disclosure = useDesignDisclosure();
   const overviewed = isOverviewed(gate);

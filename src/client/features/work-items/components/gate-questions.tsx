@@ -20,6 +20,15 @@ const OWN = "own";
 
 const isOwn = (value: string): value is typeof OWN => value === OWN;
 
+// 勧める選択肢の横に添える印。
+function RecommendedMark() {
+  return (
+    <span className="ml-2 text-xs text-muted-foreground">
+      {GATE_QUESTION_TEXTS.recommended}
+    </span>
+  );
+}
+
 // 選択肢の1つ。勧める選択肢には、その理由を添える。
 function Choice({
   value,
@@ -44,11 +53,7 @@ function Choice({
       <span className="min-w-0 flex-1">
         <span className="block text-sm/5 wrap-anywhere">
           {label}
-          {reason !== undefined && (
-            <span className="ml-2 text-xs text-muted-foreground">
-              {GATE_QUESTION_TEXTS.recommended}
-            </span>
-          )}
+          {reason !== undefined && <RecommendedMark />}
         </span>
         {reason !== undefined && reason !== "" && (
           <span className="mt-0.5 block text-xs/5 text-pretty wrap-anywhere text-muted-foreground">
@@ -73,6 +78,9 @@ function Question({
 }) {
   const { text, options, recommended, reason } = asked;
   const answer = answerTextOf(asked, choice);
+  // 選んでいる選択肢の番号。1から数える。
+  const chosen =
+    typeof choice.choice === "number" ? choice.choice + 1 : undefined;
   const [open, setOpen] = useState(answer === "");
   const bodyId = useId();
   const questionId = useId();
@@ -104,6 +112,8 @@ function Question({
             )}
             <span className="min-w-0 wrap-anywhere">
               {answer === "" ? GATE_QUESTION_TEXTS.unanswered : answer}
+              {/* 開くと、選択肢の横に同じ印があるので、閉じている間だけ出す。 */}
+              {!open && asked.recommended === chosen && <RecommendedMark />}
             </span>
           </span>
         </span>

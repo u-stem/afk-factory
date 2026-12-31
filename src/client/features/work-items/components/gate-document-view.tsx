@@ -14,7 +14,6 @@ import { DesignRefutationContent } from "@/client/features/work-items/components
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
-import { pointsOutside } from "@/client/features/work-items/lib/gate-answers";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { leftMustObjections } from "@/shared/design-refutation-text";
@@ -29,6 +28,7 @@ import {
   GATE_QUESTION_TEXTS,
   notApplicableSectionsText,
   orderedSplitChildren,
+  pointsOutside,
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,

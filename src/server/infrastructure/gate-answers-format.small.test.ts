@@ -5,7 +5,7 @@ import {
   stringifyAnswers,
 } from "@/server/infrastructure/gate-answers-format";
 
-const ANSWERS = [{ point: "Which?", answer: "MIT" }];
+const ANSWERS = [{ question: "Which?", points: ["Which one?"], answer: "MIT" }];
 
 describe("the stored answers", () => {
   test("read back as they were written", () => {
@@ -20,7 +20,7 @@ describe("the stored answers", () => {
     expect(parseStoredAnswers(null)).toEqual([]);
   });
 
-  test.each(["{", '[{"point":"Which?"}]'])(
+  test.each(["{", '[{"question":"Which?"}]'])(
     "do not read back from %s",
     (text) => {
       expect(parseStoredAnswers(text)).toBeUndefined();

@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import type { DesignOverviewFormat } from "@/server/application/ports/design-overview-format";
 import {
-  type DesignOverview,
   OVERVIEW_SIZES as SIZES,
   OVERVIEW_TONES,
+  type RecordedOverview,
 } from "@/server/domain/design-overview";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
@@ -99,6 +99,7 @@ const overviewStored = overviewAsked.extend({
   questions: z
     .array(question.extend({ reason: z.string(), points: z.array(z.string()) }))
     .default([]),
+  requirementPoints: z.array(z.string()).default([]),
 });
 
 /** 設計の図解の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。 */
@@ -117,7 +118,7 @@ export const DESIGN_OVERVIEW_FORMAT: DesignOverviewFormat = {
  */
 export function parseStoredOverview(
   text: string | null,
-): DesignOverview | undefined {
+): RecordedOverview | undefined {
   try {
     return overviewStored.safeParse(JSON.parse(text ?? "null")).data;
   } catch {

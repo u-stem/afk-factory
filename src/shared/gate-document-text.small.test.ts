@@ -19,6 +19,7 @@ import {
   gateWithheldText,
   notApplicableSectionsText,
   orderedSplitChildren,
+  pointsOutside,
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
@@ -58,7 +59,25 @@ const SPLIT_CHILD = {
   dependsOn: [],
 };
 
+describe("pointsOutside", () => {
+  test("leaves only the points that no question holds, answered or not", () => {
+    expect(
+      pointsOutside(
+        ["Who? → 人の答え: 「Who?」には「us」", "Which?", "Who? Or whom?"],
+        [{ points: ["Who?", "Whom?"] }, { points: ["Which?"] }],
+      ),
+    ).toEqual(["Who? Or whom?"]);
+  });
+});
+
 describe("designLine", () => {
+  const ASKED = {
+    text: "Which?",
+    options: [],
+    recommended: null,
+    reason: "",
+  };
+
   test("names the count of the files and of the open points", () => {
     expect(designLine({ files: ["a", "b"], openQuestions: ["q"] })).toBe(
       "設計: ファイル2件、決まっていない点1件",
@@ -70,12 +89,27 @@ describe("designLine", () => {
       designLine({
         files: [],
         openQuestions: ["a", "b", "c"],
+        overview: { questions: [{ ...ASKED, points: ["a", "b", "c"] }] },
         answers: [
           { question: "Which?", answer: "MIT" },
           { question: "Who?", answer: null },
         ],
       }),
     ).toBe("設計: 決めたこと1件、決まっていない点1件");
+  });
+
+  test.each([
+    ["that no question held", { questions: [{ ...ASKED, points: ["a"] }] }, 1],
+    ["when the overview is missing", null, 2],
+  ])("counts the points %s, too", (_name, overview, open) => {
+    expect(
+      designLine({
+        files: [],
+        openQuestions: ["a → 人の答え: 「Which?」には「MIT」", "b"],
+        overview,
+        answers: [{ question: "Which?", answer: "MIT" }],
+      }),
+    ).toBe(`設計: 決めたこと1件、決まっていない点${open}件`);
   });
 
   test("names only the files when no point is open", () => {

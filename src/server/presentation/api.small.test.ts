@@ -7670,7 +7670,12 @@ describe("GET /api/work-items/:id/runs", () => {
       const ASKED = {
         ...DESIGN,
         overview,
-        answers: [{ point: "a", answer: "MIT" }],
+        answers: [{ question: "Which?", points: ["a"], answer: "MIT" }],
+      };
+      const APPROVED = {
+        ...ASKED,
+        approvedAt: new Date("2026-12-04T09:30:00.000Z"),
+        approvedDigest: DESIGN.digest,
       };
 
       test("returns the questions, and no answer before the approval", async () => {
@@ -7680,12 +7685,7 @@ describe("GET /api/work-items/:id/runs", () => {
       });
 
       test("returns the answers of an approved design, and null for a question that was left", async () => {
-        const approved = {
-          approvedAt: new Date("2026-12-04T09:30:00.000Z"),
-          approvedDigest: DESIGN.digest,
-        };
-
-        expect(await designOf({ ...ASKED, ...approved })).toMatchObject({
+        expect(await designOf(APPROVED)).toMatchObject({
           body: {
             items: [
               {
@@ -7700,6 +7700,21 @@ describe("GET /api/work-items/:id/runs", () => {
           },
         });
       });
+
+      const { answers: _answers, ...UNANSWERED } = APPROVED;
+      const { overview: _overview, ...UNDRAWN } = APPROVED;
+
+      test.each([
+        ["nobody answered", UNANSWERED],
+        ["the overview cannot be read back", UNDRAWN],
+      ])(
+        "returns no answers of an approved design when %s",
+        async (_name, design) => {
+          expect(await designOf(design)).toMatchObject({
+            body: { items: [{ design: { answers: [] } }] },
+          });
+        },
+      );
     });
 
     test("returns no split for a design without the field of the split", async () => {

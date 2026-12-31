@@ -197,7 +197,8 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
- * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いの数である
+ * - `unansweredEffect`: 勧めのない問いに答えずに承認すると起きること。引数は、答えのない問いの数である
+ * - `recommendedEffect`: 勧めのある問いに答えずに承認すると起きること。引数は、答えのない問いの数である
  */
 export const GATE_QUESTION_TEXTS = {
   heading: "決めること",
@@ -208,7 +209,27 @@ export const GATE_QUESTION_TEXTS = {
   skipped: "未回答",
   unansweredEffect: (count: number): string =>
     `未回答の点が${count}件あり、実装の途中で止まることがあります。`,
+  recommendedEffect: (count: number): string =>
+    `未回答の点が${count}件あり、おすすめの選択肢で進めます。`,
 } as const;
+
+/**
+ * どの問いにも入っていない、決まっていない点。
+ *
+ * 承認した文書の点には、後ろに人の答えが添えてあるので(サーバーの `withAnswers`)、除いて比べる。
+ *
+ * @param points 要件か設計の、決まっていない点。
+ * @param questions 図解の問い。
+ */
+export function pointsOutside(
+  points: readonly string[],
+  questions: readonly { readonly points: readonly string[] }[],
+): readonly string[] {
+  const asked = new Set(questions.flatMap((question) => question.points));
+  return points.filter(
+    (point) => !asked.has(point.replace(/ → 人の答え: .*$/s, "")),
+  );
+}
 
 /**
  * 図解の下に畳む、文書の全文の行の文字。
@@ -484,21 +505,27 @@ export function requirementsLine(
  * サブタスクに分ける案があれば、サブタスクの件数を先に言う。
  * サブタスクに分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *
- * @param design 設計の、ファイルと決まっていない点と、人が答えた問い。
+ * @param design 設計の、ファイルと決まっていない点と、図解と、人が答えた問い。
  */
 export function designLine(
   design: Pick<DesignView, "files" | "openQuestions"> & {
     readonly split?: DesignView["split"] | undefined;
     readonly answers?: DesignView["answers"] | undefined;
+    readonly overview?: Pick<
+      NonNullable<DesignView["overview"]>,
+      "questions"
+    > | null;
   },
 ): string {
   // 人が問いに答えて承認した設計では、点の数ではなく、問いの数で言う。同じことを聞く点を、1つの問いにまとめているためである。
+  // どの問いにも入らなかった点は、点の数で足す。
   const answers = design.answers ?? [];
   const decided = answers.filter(({ answer }) => answer !== null).length;
+  const asked = answers.length === 0 ? [] : (design.overview?.questions ?? []);
   const open =
-    answers.length === 0
-      ? design.openQuestions.length
-      : answers.length - decided;
+    answers.length -
+    decided +
+    pointsOutside(design.openQuestions, asked).length;
   const parts = [
     ...(design.split != null && design.split.children.length > 0
       ? [`サブタスク${design.split.children.length}件に分ける案`]

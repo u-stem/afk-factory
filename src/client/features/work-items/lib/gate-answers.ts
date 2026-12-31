@@ -58,23 +58,24 @@ export function answersToSend(
 }
 
 /**
- * どの問いにも入っていない、決まっていない点。文のまま見せる。
+ * まだ答えていない問いの数。
  *
- * 承認した設計の点には、後ろに人の答えが添えてあるので、文の始まりで比べる。
+ * 勧めのある点は、答えなくても、勧める選択肢で進む。勧めのない点は、実装が止まって問うことがある。
  *
- * @param points 要件と設計の、決まっていない点。
  * @param questions 図解の問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns `recommended` は勧めのある問い、`open` は勧めのない問いの数。
  */
-export function pointsOutside(
-  points: readonly string[],
-  questions: readonly Pick<GateQuestion, "points">[],
-): readonly string[] {
-  return points.filter(
-    (point) =>
-      !questions.some((question) =>
-        question.points.some((source) => point.startsWith(source)),
-      ),
+export function unansweredOf(
+  questions: readonly GateQuestion[],
+  choices: readonly AnswerChoice[],
+): { readonly recommended: number; readonly open: number } {
+  const left = questions.filter(
+    (asked, index) =>
+      answerTextOf(asked, choices[index] ?? startingChoice(asked)) === "",
   );
+  const open = left.filter(({ recommended }) => recommended === null).length;
+  return { recommended: left.length - open, open };
 }
 
 /**

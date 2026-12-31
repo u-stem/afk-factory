@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewRunDesign } from "@/server/domain/design";
-import type { PointAnswer } from "@/server/domain/gate-answers";
+import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   createSqliteRunDesignRepository,
@@ -180,7 +180,7 @@ describe("createSqliteRunDesignRepository", () => {
       digest: string,
       at: Date,
       runId: string | null = "run-1",
-      answers: readonly PointAnswer[] = [],
+      answers: readonly GivenAnswer[] = [],
     ): boolean {
       return createSqliteWorkItemRepository(db).setStatus(
         "item-1",
@@ -217,12 +217,12 @@ describe("createSqliteRunDesignRepository", () => {
       repository.record(DESIGN);
 
       approve(digestOfDesign(DESIGN), AT, "run-1", [
-        { point: POINT, answer: "Yes" },
+        { question: "Which?", points: [POINT], answer: "Yes" },
       ]);
 
       expect(repository.findByRun("run-1")).toMatchObject({
-        openQuestions: [`${POINT} → 人の答え: Yes`],
-        answers: [{ point: POINT, answer: "Yes" }],
+        openQuestions: [`${POINT} → 人の答え: 「Which?」には「Yes」`],
+        answers: [{ question: "Which?", points: [POINT], answer: "Yes" }],
         digest: digestOfDesign(DESIGN),
       });
     });
