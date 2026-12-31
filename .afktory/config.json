@@ -1,4 +1,5 @@
 {
+  "requires": ["confinement"],
   "setup": ["bun install --frozen-lockfile"],
   "checks": [
     { "name": "audit", "run": "bun audit" },
