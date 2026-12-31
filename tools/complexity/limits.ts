@@ -63,7 +63,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/application/uncancel-work-item.ts": [17],
   "src/server/application/update-factory-settings.ts": [16],
   "src/server/application/update-work-item.ts": [20],
-  "src/server/application/watch-merged-pull-requests.ts": [21],
   "src/server/domain/auto-resolution.ts": [16],
   "src/server/domain/body-commands.ts": [31],
   "src/server/domain/command-backing.ts": [30],

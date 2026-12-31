@@ -12,6 +12,10 @@ import { join } from "node:path";
 import { ON_MAC } from "@/server/domain/run-place";
 import { NO_CONFINEMENT } from "@/server/infrastructure/confinement/confinement.test-support";
 import {
+  pidOfTimedOut,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file";
+import {
   createProcessRegistry,
   type ProcessRegistry,
 } from "@/server/infrastructure/process/process-registry";
@@ -187,10 +191,17 @@ describe("createShellCommandRunner", () => {
     expect(result).toEqual({ ok: false, output: "command could not start" });
   });
 
-  test.each([
-    ["does not finish in time", false],
-    ["is stopped", true],
-  ])("leaves no child process when a command %s", async (_case, aborts) => {
+  test("leaves no child process when a command does not finish in time", async () => {
+    const pidFile = join(folder, "pid");
+
+    const pid = await pidOfTimedOut(pidFile, SHORT_TIMEOUT_MS, (timeoutMs) =>
+      runShell(`sleep 60 & echo $! > ${pidFile}; wait`, {}, timeoutMs),
+    );
+
+    expect(await isGone(pid)).toBe(true);
+  });
+
+  test("leaves no child process when a command is stopped", async () => {
     const controller = new AbortController();
     const pidFile = join(folder, "pid");
     const pending = createShellCommandRunner({
@@ -200,19 +211,13 @@ describe("createShellCommandRunner", () => {
       folder,
       `sleep 60 & echo $! > ${pidFile}; wait`,
       // 時間切れでも子は消える。合図で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
-      aborts ? 60_000 : SHORT_TIMEOUT_MS,
+      60_000,
       controller.signal,
       { place: ON_MAC },
     );
     // 子の番号が書かれるまで待ってから、止める。
-    let pid = Number.NaN;
-    while (!(pid > 0)) {
-      await Bun.sleep(10);
-      if (await Bun.file(pidFile).exists()) {
-        pid = Number.parseInt(await Bun.file(pidFile).text(), 10);
-      }
-    }
-    if (aborts) controller.abort();
+    const pid = await waitForPid(pidFile, TIMEOUT_MS);
+    controller.abort();
     await pending;
 
     expect(await isGone(pid)).toBe(true);
@@ -286,11 +291,11 @@ describe("createShellCommandRunner in a sandbox", () => {
   test("stops the command inside when the time is up", async () => {
     const pidFile = join(folder, "inside");
 
-    await runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, {
-      timeoutMs: SHORT_TIMEOUT_MS,
-    });
+    const pid = await pidOfTimedOut(pidFile, SHORT_TIMEOUT_MS, (timeoutMs) =>
+      runInSandbox(`echo $$ > "${pidFile}"; exec sleep 60`, { timeoutMs }),
+    );
 
-    expect(await isGone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
+    expect(await isGone(pid)).toBe(true);
   });
 
   // `sbx` だけが落ちると、中のコマンドは動き続ける。

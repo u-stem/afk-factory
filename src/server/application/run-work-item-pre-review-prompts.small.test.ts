@@ -8,6 +8,7 @@ import {
 } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   REVIEW_COPIES_LINE,
+  REVIEW_DOCUMENTED_TEXT_LINE,
   REVIEW_REASON_TEXT_LINE,
   REVIEW_SAME_KIND_LINE,
   REVIEW_SCOPE_LINE,
@@ -215,6 +216,14 @@ describe("preReviewPrompt", () => {
       ),
     ).toEqual([true, true]);
   });
+
+  test("shares the viewpoint about screen text written in documents with the review of a pull request", () => {
+    expect(
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
+        text.includes(`\n\n${REVIEW_DOCUMENTED_TEXT_LINE}\n\n`),
+      ),
+    ).toEqual([true, true]);
+  });
 });
 
 function reviewInput() {
@@ -332,6 +341,7 @@ describe("preReviewPrompt for several readers", () => {
         REVIEW_COPIES_LINE,
         REVIEW_REASON_TEXT_LINE,
         REVIEW_WAIT_REASONS_LINE,
+        REVIEW_DOCUMENTED_TEXT_LINE,
         "そのタスクを満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
         "\n\n- 好みは避け、直す理由を言えるものだけを挙げてください。\n\n",
@@ -341,6 +351,7 @@ describe("preReviewPrompt for several readers", () => {
     ).toEqual([
       true,
       true,
+      false,
       false,
       false,
       false,

@@ -54,6 +54,7 @@ function setUp(options: Options = {}) {
   const headReads: [string, string][] = [];
   const recorded: [string, PostMergeCi, Date][] = [];
   const released: [string, Date][] = [];
+  const recovered: [string, Date][] = [];
   let listed = 0;
   const logs: string[] = [];
   const errors: unknown[] = [];
@@ -72,6 +73,10 @@ function setUp(options: Options = {}) {
       },
       releaseUnwatched: (runId, at) => {
         released.push([runId, at]);
+        return true;
+      },
+      finishRecovered: (runId, at) => {
+        recovered.push([runId, at]);
         return true;
       },
     },
@@ -113,6 +118,7 @@ function setUp(options: Options = {}) {
     headReads,
     recorded,
     released,
+    recovered,
     listed: () => listed,
     logs,
     errors,
@@ -375,6 +381,7 @@ describe("createWatchMergedPullRequests", () => {
         },
         recordCi: () => false,
         releaseUnwatched: () => false,
+        finishRecovered: () => false,
       },
       products: { listRegisteredRepositories: () => [] },
       github: {
@@ -565,18 +572,123 @@ describe("createWatchMergedPullRequests when the server stops in the middle", ()
   });
 });
 
+// `acme/web` の既定のブランチの先頭の答え。
+function head(
+  state: MergeCheckState,
+  containsCommit = true,
+): Record<string, GithubAnswer<DefaultBranchHead | null>> {
+  return { "acme/web": { ok: true, value: { state, containsCommit } } };
+}
+
+describe("createWatchMergedPullRequests for a commit whose CI failed", () => {
+  const failed = merge("a", { ci: "failed" });
+  const answers = { "acme/web": states([failed.mergeCommitSha, "failure"]) };
+
+  test("finishes the item when the head contains the commit and passed", async () => {
+    const { watch, recovered } = setUp({
+      merges: [failed],
+      answers,
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect(recovered).toEqual([["a", NOW]]);
+  });
+
+  test("keeps the failure as the result", async () => {
+    const { watch, recorded } = setUp({
+      merges: [failed],
+      answers,
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("finishes the item while its own CI runs again", async () => {
+    const { watch, recovered } = setUp({
+      merges: [failed],
+      answers: { "acme/web": states([failed.mergeCommitSha, "pending"]) },
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect(recovered).toEqual([["a", NOW]]);
+  });
+
+  test("records the pass of its own CI without reading the head", async () => {
+    const { watch, recorded, headReads } = setUp({
+      merges: [failed],
+      answers: { "acme/web": states([failed.mergeCommitSha, "success"]) },
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect([recorded, headReads]).toEqual([[["a", "passed", NOW]], []]);
+  });
+
+  test("tells the failure first, before it looks at the head", async () => {
+    const { watch, recorded, recovered } = setUp({
+      merges: [merge("a")],
+      answers,
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect([recorded, recovered]).toEqual([[["a", "failed", NOW]], []]);
+  });
+
+  test.each<[string, MergeCheckState, boolean]>([
+    ["failed too", "failure", true],
+    ["has not finished", "pending", true],
+    ["was cancelled", "cancelled", true],
+    ["has no checks", "none", true],
+    ["does not contain the commit", "success", false],
+  ])("leaves the item waiting when the head %s", async (_case, state, has) => {
+    const { watch, recovered } = setUp({
+      merges: [failed],
+      answers,
+      heads: head(state, has),
+    });
+
+    await watch();
+
+    expect(recovered).toEqual([]);
+  });
+
+  test("leaves the item waiting when the head could not be read", async () => {
+    const { watch, recovered } = setUp({ merges: [failed], answers });
+
+    await watch();
+
+    expect(recovered).toEqual([]);
+  });
+
+  test("does not finish the item after the server is stopped", async () => {
+    const { watch, recovered } = setUp({
+      merges: [failed],
+      answers,
+      heads: head("success"),
+      stopped: "after_head_read",
+    });
+
+    await watch();
+
+    expect(recovered).toEqual([]);
+  });
+});
+
 describe("createWatchMergedPullRequests for a commit whose checks were cancelled", () => {
   const cancelled = merge("a");
   const answers = {
     "acme/web": states([cancelled.mergeCommitSha, "cancelled"]),
   };
-
-  function head(
-    state: MergeCheckState,
-    containsCommit = true,
-  ): Record<string, GithubAnswer<DefaultBranchHead | null>> {
-    return { "acme/web": { ok: true, value: { state, containsCommit } } };
-  }
 
   test("reads the head of the default branch with the commit", async () => {
     const { watch, headReads } = setUp({ merges: [cancelled], answers });

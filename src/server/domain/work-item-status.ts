@@ -123,6 +123,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "post_merge_ci_passed",
   "post_merge_ci_none",
   "post_merge_unwatched",
+  "post_merge_ci_recovered",
 ] as const;
 
 /**
@@ -152,7 +153,8 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `pr_merged` は、実装の流れのタスクでは、完了ではなく、マージのコミットの CI を待つ状態(`merge_checking`)へ移すときに使う。待たないタスクでは、完了へ移す。
  * `post_merge_ci_passed` と `post_merge_ci_none` は、マージのコミットの CI が成功したか、CI がないと決まって、ファクトリーが CI を待つ状態から完了へ移したとき。
  * `post_merge_unwatched` は、CI を見張れなくなった(リポジトリをプロダクトから外した)ため、ファクトリーが CI を待つ状態から、結果を決めずに完了へ移したとき。
- * CI が失敗したか終わらないときは、人が「完了にする」を押して、`confirmed` で完了へ移す。
+ * `post_merge_ci_recovered` は、マージのコミットの CI は失敗したが、それを含む既定のブランチの先頭の CI が通ったため、ファクトリーが CI を待つ状態から完了へ移したとき。
+ * CI が失敗したか終わらないときは、人が「完了にする」を押して、`confirmed` で完了へ移すこともできる。
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
  * `no_change_needed` は、人が「変更不要で完了にする」を押して、入力待ちから完了へ移ったとき。
  * `issue_closed` は、Issue から足したタスクの Issue が、着手する前に閉じられたため、ファクトリーが着手待ちか保留から中止にしたとき。

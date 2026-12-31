@@ -33,7 +33,7 @@ export interface GithubMergeChecks {
   ): Promise<GithubAnswer<ReadonlyMap<string, MergeCheckState>>>;
 
   /**
-   * リポジトリの既定のブランチの先頭を読む。取り消されたマージのコミットの結果を決めるために、呼ぶ。
+   * リポジトリの既定のブランチの先頭を読む。取り消されたか、失敗したマージのコミットを、先頭で決めるために呼ぶ。
    *
    * 先頭のチェックの状態は、マージのコミットと同じ決め方である(`readMergeCheckStates`)。
    * 含むかは、先頭を取り込み先にして、コミットとの差が0かで決める。

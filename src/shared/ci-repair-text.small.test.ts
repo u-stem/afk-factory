@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { CI_REPAIR_REASONS, ciRepairActor } from "@/server/domain/ci-repair";
 import type { CiRepair, PullRequestWait } from "@/shared/api-types";
 import {
   ciFailedAttentionTitle,
@@ -40,19 +41,31 @@ describe("ciRepairNotice", () => {
       "a review that a person has to send",
       { reason: "review_unsent" },
       "PR の CI が失敗しています",
-      "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。",
+      "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。そのレビューが GitHub に残っていれば、送信するか破棄してください。",
     ],
     [
       "a review that a person has to move on",
       { reason: "review_needs_person" },
       "PR の CI が失敗しています",
-      "あなたの操作を待つレビューがあったので、まだ原因を調べていません。",
+      "あなたの操作を待つレビューがあったので、まだ原因を調べていません。まだ操作を待っていれば、レビューのタスクを開いて操作してください。",
     ],
     [
       "a conflict that a person has to resolve",
       { reason: "conflict_needs_person" },
       "PR の CI が失敗しています",
-      "自動では解消されない PR の衝突があったので、まだ原因を調べていません。",
+      "自動では解消されない PR の衝突があったので、まだ原因を調べていません。自動では解消されない衝突が残っていれば、解消してください。",
+    ],
+    [
+      "a pull request that the factory does not look into",
+      { reason: "head_unverified" },
+      "PR の CI が失敗しています",
+      "先頭がファクトリーの push したコミットだと確認できないので、原因を調べません。修正も CI の再実行も進んでいなければ、GitHub で CI の結果を確認し、修正を依頼するか、CI を再実行してください。",
+    ],
+    [
+      "a pull request of the setup, which takes no change requests",
+      { reason: "setup_item" },
+      "PR の CI が失敗しています",
+      "初期設定の PR なので、ファクトリーは原因を調べません。CI の再実行が進んでいなければ、GitHub で CI の結果を確認し、PR のブランチを直して push するか、CI を再実行してください。",
     ],
     [
       "a cause that the factory does not fix",
@@ -119,7 +132,7 @@ describe("ciRepairNotice", () => {
       "a rerun that failed again and is not looked into",
       { reason: "auto_run_off", rerun: true },
       "PR の CI が失敗しています",
-      "自動進行が無効だったので、まだ原因を調べていません。ファクトリーが CI を一度再実行しました。",
+      "自動進行が無効だったので、まだ原因を調べていません。ファクトリーが CI を一度再実行しました。自動進行が無効のままで修正も進んでいなければ、自動進行を有効にするか、修正を依頼してください。",
     ],
     [
       "a rerun that GitHub refused",
@@ -255,6 +268,20 @@ describe("ciRepairNotice", () => {
       earlier: [],
     });
   });
+
+  test.each(CI_REPAIR_REASONS.map((reason) => [reason] as const))(
+    "tells what to do before the factory starts only when a person has to act: %s",
+    (reason) => {
+      const detail = noticeOf({ reason })?.detail ?? "";
+
+      // 理由は解けた後も残るので、済ませた人には求めない、条件の形で言う。
+      expect(
+        /(?:いなければ|残っていれば|待っていれば)、[^。]*してください。$/.test(
+          detail,
+        ),
+      ).toBe(ciRepairActor({ state: "detected", reason }) === "person");
+    },
+  );
 
   test("does not ask to rerun the CI while it runs again", () => {
     const ciRepairs = [

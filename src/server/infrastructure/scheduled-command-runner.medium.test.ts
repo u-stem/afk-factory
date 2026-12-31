@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ConfinedPaths } from "@/server/domain/run-place";
+import { pidOfTimedOut } from "@/server/infrastructure/process/pid-file";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -119,13 +120,19 @@ describe("createScheduledCommandRunner", () => {
   });
 
   test("leaves no child behind when the time is up", async () => {
-    const result = await run("sleep 30 & echo $! > pid; wait", {
-      timeoutMs: SHORT_TIMEOUT_MS,
-    });
+    const pid = await pidOfTimedOut(
+      join(folder, "pid"),
+      SHORT_TIMEOUT_MS,
+      (timeoutMs) => run("sleep 30 & echo $! > pid; wait", { timeoutMs }),
+    );
 
-    expect(result).toEqual({ kind: "timed_out" });
-    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
     expect(await isGone(pid)).toBe(true);
+  });
+
+  test("tells that the time is up", async () => {
+    expect(await run("exec sleep 30", { timeoutMs: SHORT_TIMEOUT_MS })).toEqual(
+      { kind: "timed_out" },
+    );
   });
 
   test("leaves no child behind when the command ends before it", async () => {

@@ -56,7 +56,10 @@ function finishWaiting(
   runId: string,
   at: Date,
   reason:
-    "post_merge_ci_passed" | "post_merge_ci_none" | "post_merge_unwatched",
+    | "post_merge_ci_passed"
+    | "post_merge_ci_none"
+    | "post_merge_unwatched"
+    | "post_merge_ci_recovered",
 ): void {
   tx.update(workItems)
     .set({ status: "done", finishedAt: at })
@@ -153,7 +156,7 @@ export function createSqlitePostMergeWatchStore(
             .set({ postMergeCi: result })
             .where(eq(runs.id, runId))
             .run();
-          // 失敗は、後で成功を書くか、人が完了にするまで、タスクを CI の待ちに残す。
+          // 失敗は、後で成功を書くか、既定のブランチの CI が通るか、人が完了にするまで、タスクを CI の待ちに残す。
           if (result !== "failed") {
             finishWaiting(
               tx,
@@ -182,6 +185,24 @@ export function createSqlitePostMergeWatchStore(
             runId,
             at,
             "post_merge_unwatched",
+          );
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    finishRecovered(runId, at) {
+      return db.transaction(
+        (tx) => {
+          const waiting = waitingRun(tx, runId);
+          if (waiting?.ci !== "failed") return false;
+          finishWaiting(
+            tx,
+            waiting.workItemId,
+            runId,
+            at,
+            "post_merge_ci_recovered",
           );
           return true;
         },
