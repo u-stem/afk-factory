@@ -241,9 +241,18 @@ type DesignContentProps = {
   disclosure: DesignDisclosure;
 };
 
-// 図解のある設計の中身。図解、画面のモックアップ、決まっていない点、分ける案、直さなかった MUST の反論の順に出し、全文は畳む。
+// 承認の前に見せる反証か。直さなかった MUST の反論があるときと、反証を終えられなかったか見送ったときである。
+// 反証を受けていない設計だと気づかずに、承認しないようにするため。
+function needsAttention(refutation: DesignView["refutation"]): boolean {
+  return (
+    leftMustObjections(refutation).length > 0 ||
+    (refutation !== null && refutation.outcome !== "refuted")
+  );
+}
+
+// 図解のある設計の中身。図解、画面のモックアップ、決まっていない点、分ける案、見せる反証の順に出し、全文は畳む。
 // 決まっていない点は、一緒に確かめる要件の点を先に、1つの並びにする。
-// 分けない理由と、MUST が残っていない反証は、判断に使わないので、全文の中に出す。
+// 分けない理由と、画面がない変更だという知らせと、残った問題のない反証は、判断に使わないので、全文の中に出す。
 function OverviewedDesign({
   overview,
   design,
@@ -253,7 +262,8 @@ function OverviewedDesign({
   disclosure,
 }: DesignContentProps & { overview: DesignOverviewView }) {
   const splits = proposesSplit(design);
-  const objected = leftMustObjections(design.refutation).length > 0;
+  const objected = needsAttention(design.refutation);
+  const screenless = design.mockup?.outcome === "not_needed";
   const split = (
     <SplitContent
       split={design.split}
@@ -272,7 +282,7 @@ function OverviewedDesign({
   return (
     <div className="space-y-7 pt-1 pb-2">
       <DesignOverviewContent overview={overview} />
-      {mockup}
+      {!screenless && mockup}
       <OpenQuestions
         items={[
           ...(requirements?.openQuestions ?? []),
@@ -308,7 +318,7 @@ function OverviewedDesign({
               {GATE_DOCUMENT_TEXTS.design.label}
             </h3>
           )}
-          <DesignText design={design} />
+          <DesignText design={design} mockup={screenless && mockup} />
           {!splits && split}
           {!objected && refutation}
         </div>

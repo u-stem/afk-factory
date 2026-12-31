@@ -27,18 +27,10 @@ describe("overviewPrompt", () => {
     );
   });
 
-  test("leaves out the files and the open questions, which are shown beside the overview", () => {
-    expect(promptOf()).not.toMatch(/retry\.ts|How many times/);
-  });
-
-  test("passes the impact, the sections and the split of the design", () => {
+  test("leaves out the files, the open questions and the split, which are shown beside the overview", () => {
     const prompt = promptOf({
       design: {
         ...MATERIAL.design,
-        details: {
-          impact: "Only the list.",
-          sections: [{ kind: "screen", text: "A new button." }],
-        },
         split: {
           children: [
             {
@@ -54,8 +46,22 @@ describe("overviewPrompt", () => {
       },
     });
 
+    expect(prompt).not.toMatch(/retry\.ts|How many times|Count first/);
+  });
+
+  test("passes the impact and the sections of the design", () => {
+    const prompt = promptOf({
+      design: {
+        ...MATERIAL.design,
+        details: {
+          impact: "Only the list.",
+          sections: [{ kind: "screen", text: "A new button." }],
+        },
+      },
+    });
+
     expect(prompt).toContain(
-      "# 影響の範囲\n\nOnly the list.\n\n# 画面と出力\n\nA new button.\n\n# 分ける案\n\n- Count first\n",
+      "# 影響の範囲\n\nOnly the list.\n\n# 画面と出力\n\nA new button.\n",
     );
   });
 

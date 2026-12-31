@@ -1,4 +1,5 @@
 import { oneLine } from "@/server/domain/report-text";
+import { stripControlCharacters } from "@/server/domain/untrusted-text";
 
 /**
  * 図解の色の意味の値。
@@ -153,9 +154,11 @@ const resultOf = (result: OverviewMark | null) => {
   return mark !== null && filled(mark) ? mark : null;
 };
 
-// 中身の残らない部品は undefined。表は、見出しと列の数が合わない行を落とす。
+// 題か中身の残らない部品は undefined。残す部品は、保存した後に、頼んだ形(`DESIGN_OVERVIEW_FORMAT`)のまま読み戻せるようにする。
+// 表は、見出しと列の数が合わない行と、空の欄がある行を落とす。
 function blockOf(block: OverviewBlock): OverviewBlock | undefined {
   const title = lineOf(block.title);
+  if (title === "") return undefined;
   switch (block.kind) {
     case "flow": {
       const trunk = block.trunk.map(markOf).filter(filled);
@@ -175,7 +178,7 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
       const items = block.items
         .map(({ text, note }) => ({ text: lineOf(text), note: noteOf(note) }))
         .filter(filled);
-      return items.length === 0 ? undefined : { ...block, title, items };
+      return items.length < 2 ? undefined : { ...block, title, items };
     }
     case "numbers": {
       const items = block.items
@@ -183,7 +186,7 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
           value: lineOf(value),
           note: lineOf(note),
         }))
-        .filter(({ value }) => value !== "");
+        .filter(({ value, note }) => value !== "" && note !== "");
       return items.length === 0 ? undefined : { ...block, title, items };
     }
     case "tags": {
@@ -193,19 +196,24 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
     case "table": {
       const head = block.head.map(lineOf);
       const rows = block.rows
-        .filter((row) => row.length === head.length)
-        .map((row) => row.map(markOf));
-      return rows.length === 0 ? undefined : { ...block, title, head, rows };
+        .map((row) => row.map(markOf))
+        .filter((row) => row.length === head.length && row.every(filled));
+      return rows.length === 0 || head.includes("")
+        ? undefined
+        : { ...block, title, head, rows };
     }
-    case "diagram":
-      return block.source.trim() === "" ? undefined : { ...block, title };
+    case "diagram": {
+      const source = stripControlCharacters(block.source).trim();
+      return source === "" ? undefined : { ...block, title, source };
+    }
   }
 }
 
 /**
  * エージェントの答えを、図解として読む。
  *
- * どの文も1行にし、見えない文字を除く。中身の残らない部品は落とす。
+ * どの文からも、見えない文字を除く。Mermaid の文のほかは、1行にする。
+ * 空になった欄は、その項目ごと落とし、中身の残らない部品も落とす。残した図解は、保存した後に、いつも読み戻せる。
  *
  * @param draft 形と長さを確かめた答え。形が合わなければ undefined。
  * @returns 図解。今と後の動きか、部品が1つも残らなければ undefined。

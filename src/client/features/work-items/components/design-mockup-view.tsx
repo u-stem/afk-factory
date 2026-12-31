@@ -145,7 +145,8 @@ export function DesignMockup({
 }) {
   if (gate.document !== "design") return null;
   const { mockup, mockupVersion, overview } = gate.content;
-  const prominent = overview !== null;
+  // 画面がない変更だという知らせは、図解があっても、畳んだ全文の中に出る。
+  const prominent = overview !== null && mockup?.outcome !== "not_needed";
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
     // 実行か見本の版が替わったら、前の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。

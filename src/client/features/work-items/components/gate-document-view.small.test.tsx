@@ -708,6 +708,29 @@ describe("a design with an overview", () => {
     expect(content({ ...OVERVIEWED, split })).not.toContain("It is small.");
   });
 
+  test.each(["failed", "skipped"] as const)(
+    "tells beside the overview that the refutation was %s",
+    (outcome) => {
+      const refutation = {
+        ...REFUTATION_SAMPLE,
+        outcome,
+        reason: outcome === "failed" ? "agent_error" : "budget_short",
+        objections: [],
+        dropped: [],
+      } as const;
+
+      expect(content({ ...OVERVIEWED, refutation })).toMatch(
+        /反証.+設計の全文$/,
+      );
+    },
+  );
+
+  test("folds the note that a change has no screen", () => {
+    const mockup = { outcome: "not_needed", reason: "Only a log." } as const;
+
+    expect(content({ ...OVERVIEWED, mockup })).not.toContain("THE MOCKUP");
+  });
+
   test("shows the objections that were left unfixed beside the overview", () => {
     const [left] = REFUTATION_SAMPLE.objections;
 

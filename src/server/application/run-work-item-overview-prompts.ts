@@ -36,8 +36,8 @@ function requirementsText(requirements: Requirements): string {
   ].join("\n\n");
 }
 
-// 決まっていない点と、変えるファイルは渡さない。図解の外に出すためである。
-function designText({ summary, approach, details, split }: Design): string {
+// 決まっていない点と、分ける案と、変えるファイルは渡さない。図解の外に出すためである。
+function designText({ summary, approach, details }: Design): string {
   return [
     summary,
     approach,
@@ -49,10 +49,6 @@ function designText({ summary, approach, details, split }: Design): string {
             headed(DESIGN_SECTIONS[kind].title, text),
           ),
         ]),
-    ...listed(
-      "分ける案",
-      (split?.children ?? []).map((child) => child.title),
-    ),
   ].join("\n\n");
 }
 
@@ -130,7 +126,7 @@ export function overviewPrompt(
       `  - \`table\`: 場合ごとの違い。列は${SIZES.columns}つまで、行は${SIZES.rows}つまでで、どの行も、見出しと同じ数の列にします。中の1つずつにも \`tone\` を付けます。ふつうは \`plain\` です。`,
       `  - \`numbers\`: 上限や回数など、判断に使う数。${SIZES.numbers}つまで。\`value\` は「2回」「10分」のように、単位まで書きます。`,
       `  - \`tags\`: 短い語の並び。自動では行わない場合や、ほかへの影響に使います。${SIZES.tags}つまで。`,
-      `  - \`steps\`: 順番のある手順。分けて進める順などに使います。${SIZES.steps}つまで。`,
+      `  - \`steps\`: 順番のある手順。人が確かめる順などに使います。${SIZES.steps}つまで。`,
       "  - `diagram`: Mermaid の文。もの同士のつながりなど、ほかの部品で表せないときだけ使います。",
       `- 長さの上限: \`title\` は${SIZES.title}文字、札(\`text\` と \`tone\` の組)と \`value\` と表の見出しは${SIZES.mark}文字、\`action\` と手順の \`text\` と表の中は${SIZES.text}文字、\`note\` は${SIZES.note}文字。超えた答えは、受け取りません。`,
       // 理由: 止まることのすべてに `caution` を付けると、赤が並び、戻せない変更が目立たないため。

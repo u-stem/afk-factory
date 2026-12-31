@@ -42,7 +42,10 @@ describe("readOverview", () => {
     const steps: OverviewBlock = {
       kind: "steps",
       title: "Order",
-      items: [{ text: "Type a name", note: null }],
+      items: [
+        { text: "Type a name", note: null },
+        { text: "Filter", note: "At once" },
+      ],
     };
     const numbers: OverviewBlock = {
       kind: "numbers",
@@ -133,7 +136,31 @@ describe("readOverview", () => {
     ).toMatchObject({ branches: [{ note: null, result: null }] });
   });
 
-  test("keeps the source of a diagram as it is", () => {
+  test("drops the row of a table that has an empty cell", () => {
+    expect(
+      read({
+        kind: "table",
+        title: "Cases",
+        head: ["Case", "Result"],
+        rows: [
+          [mark("1"), mark(" ")],
+          [mark("2"), mark("ok")],
+        ],
+      }),
+    ).toMatchObject({ rows: [[mark("2"), mark("ok")]] });
+  });
+
+  test("takes the hidden characters out of the source of a diagram", () => {
+    expect(
+      read({
+        kind: "diagram",
+        title: "Parts",
+        source: "flowchart LR\n  a\u202e --> b",
+      }),
+    ).toMatchObject({ source: "flowchart LR\n  a --> b" });
+  });
+
+  test("keeps the source of a diagram over its lines", () => {
     const diagram: OverviewBlock = {
       kind: "diagram",
       title: "Parts",
