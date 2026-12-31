@@ -1460,7 +1460,23 @@ export function defaultBranchCiAnswer(): Answer {
           target: {
             __typename: "Commit",
             oid: MERGE_COMMIT_SHA,
-            statusCheckRollup: rollupOf("SUCCESS", ["SUCCESS"]),
+            statusCheckRollup: {
+              contexts: {
+                totalCount: 1,
+                nodes: [
+                  {
+                    __typename: "CheckRun",
+                    name: "check",
+                    status: "COMPLETED",
+                    conclusion: "SUCCESS",
+                    checkSuite: { conclusion: "SUCCESS" },
+                    steps: {
+                      nodes: [{ name: "Run bun test", conclusion: "SUCCESS" }],
+                    },
+                  },
+                ],
+              },
+            },
           },
         },
       },
