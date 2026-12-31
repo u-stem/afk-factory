@@ -5,6 +5,7 @@ import {
   fetchPushKey,
   savePushTarget,
 } from "@/client/features/phones/api/phone-notifications-api";
+import { apiChanges } from "@/client/lib/api-fetch";
 
 afterEach(() => {
   mock.restore();
@@ -79,6 +80,19 @@ describe("savePushTarget", () => {
     expect(await savePushTarget(TARGET, true)).toEqual(
       expect.stringMatching(`^${result}$`),
     );
+  });
+});
+
+describe("what the phone sends by itself", () => {
+  test.each([
+    ["saving the address", () => savePushTarget(TARGET, false)],
+    ["clearing the address", () => clearPushTarget()],
+  ])("%s does not count as a change", async (_name, send) => {
+    stubFetch(Response.json({ delivered: true }));
+    const before = apiChanges();
+    await send();
+
+    expect(apiChanges()).toBe(before);
   });
 });
 

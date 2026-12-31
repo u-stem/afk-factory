@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { offerHandover } from "@/client/features/phones/api/phone-handover-api";
+import { apiChanges } from "@/client/lib/api-fetch";
 
 afterEach(() => {
   mock.restore();
@@ -28,6 +29,14 @@ describe("offerHandover", () => {
     await offerHandover();
 
     expect(sent).toEqual([["PUT", "/api/phone/handover"]]);
+  });
+
+  test("does not count as a change, so that the kept screens stay", async () => {
+    stubFetch(() => new Response(null, { status: 204 }));
+    const before = apiChanges();
+    await offerHandover();
+
+    expect(apiChanges()).toBe(before);
   });
 
   test("does not fail when the Mac does not answer", async () => {

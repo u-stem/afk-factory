@@ -66,6 +66,8 @@ export type RowShared = {
   readonly showMark: boolean;
   /** 並べ替えの行をつかんでいるか、置いた行が収まる途中か。 */
   readonly reordering: boolean;
+  /** 入った行の地を光らせるか。行が入ったときの値だけを使う。人がしたことの結果で入る行には、偽を渡す。 */
+  readonly lit: boolean;
 };
 
 /**
@@ -149,7 +151,7 @@ export function TodoRow({
         order.raisedIds.has(view.id) ? "overflow-visible" : "overflow-y-clip",
       )}
     >
-      <RowHighlight className={TODO_ROW_CORNERS} />
+      <RowHighlight lit={shared.lit} className={TODO_ROW_CORNERS} />
       {/* つかんだ行の地と影。行のホバーの色(CSS の transition)と重ならないよう、別の層に持たせる。 */}
       {/* 色はメニューと、影はダイアログとそろえる。大きさは変えない(文字をにじませないため)。 */}
       <m.span
@@ -195,13 +197,11 @@ function PlainRow({
   shared,
   weight,
   growIn,
-  lit,
 }: {
   view: RowView;
   shared: RowShared;
   weight: RowWeight;
   growIn: boolean;
-  lit: boolean;
 }) {
   return (
     <m.li
@@ -211,7 +211,7 @@ function PlainRow({
       transition={ROW_PRESENCE}
       className={cn(ROW_CLASS_NAME, "overflow-hidden")}
     >
-      <RowHighlight lit={lit} />
+      <RowHighlight lit={shared.lit} />
       <WorkRowContent
         view={view}
         products={shared.products}
@@ -223,25 +223,19 @@ function PlainRow({
   );
 }
 
-/**
- * 並べ替えない行の並び。着手待ちのほかの区切りと、履歴で使う。
- *
- * `litRows` が偽の間に入った行は、地を光らせない。人が押して足した行に使う。
- */
+/** 並べ替えない行の並び。着手待ちのほかの区切りと、履歴で使う。 */
 export function PlainList({
   views,
   shared,
   weight,
   animateFirstRows,
   growIn,
-  litRows = true,
 }: {
   views: readonly RowView[];
   shared: RowShared;
   weight: RowWeight;
   animateFirstRows: boolean;
   growIn: boolean;
-  litRows?: boolean;
 }) {
   return (
     <ol className={cn(LIST_BOX, "overflow-hidden")}>
@@ -253,7 +247,6 @@ export function PlainList({
             shared={shared}
             weight={weight}
             growIn={growIn}
-            lit={litRows}
           />
         ))}
       </AnimatePresence>
