@@ -335,6 +335,11 @@ export async function runPlan(
     () => gh.mergeChecks.readMergeCheckStates(repository, picks.commits),
     answered,
   );
+  await read(
+    "mergeChecks.readDefaultBranchCi",
+    () => gh.mergeChecks.readDefaultBranchCi(repository),
+    answered,
+  );
   const [commit] = picks.commits;
   if (commit !== undefined) {
     await read(

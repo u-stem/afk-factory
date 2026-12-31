@@ -8,6 +8,7 @@ import {
   isRunningOutcome,
 } from "@/server/domain/commit-checks";
 import type {
+  DefaultBranchCi,
   DefaultBranchHead,
   MergeCheckState,
 } from "@/server/domain/post-merge";
@@ -149,7 +150,31 @@ const headAnswerSchema = z.object({
 });
 
 /**
- * `gh` で、マージのコミットのチェックの状態を読む `GithubMergeChecks` を作る。
+ * リポジトリの既定のブランチの、先頭のコミットとそのチェックを読む問い合わせ。
+ *
+ * チェックは、コミットの問い合わせ(`queryOf`)と同じ形で読む。
+ *
+ * @public
+ */
+export const DEFAULT_BRANCH_CI_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { __typename oid ... on Commit { statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } } } }`;
+
+const ciAnswerSchema = z.object({
+  data: z.object({
+    // 読めないリポジトリは null で返る。既定のブランチがないリポジトリも同じである。
+    repository: z
+      .object({
+        defaultBranchRef: z.object({ target: z.unknown() }).nullable(),
+      })
+      .nullable(),
+  }),
+});
+
+const headCommitSchema = commitSchema.extend({
+  oid: z.string().regex(COMMIT_SHA),
+});
+
+/**
+ * `gh` で、マージのコミットと、既定のブランチの先頭のチェックの状態を読む `GithubMergeChecks` を作る。
  *
  * 認証は `gh` に任せる。読むだけで、GitHub には何も書かない。
  * 問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
@@ -254,6 +279,29 @@ export function createGhMergeChecks(options: {
           state: stateOf(head.data.statusCheckRollup),
           containsCommit: branch.compare?.aheadBy === 0,
         } satisfies DefaultBranchHead,
+      };
+    },
+
+    async readDefaultBranchCi(fullName) {
+      if (!isFullName(fullName)) return { ok: false, failure: "gh_unexpected" };
+      const slash = fullName.indexOf("/");
+      const answer = await ask(DEFAULT_BRANCH_CI_QUERY, [
+        ["owner", fullName.slice(0, slash)],
+        ["name", fullName.slice(slash + 1)],
+      ]);
+      if (!answer.ok) return answer;
+      const parsed = ciAnswerSchema.safeParse(answer.body);
+      if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+      const head = headCommitSchema.safeParse(
+        parsed.data.data.repository?.defaultBranchRef?.target,
+      );
+      if (!head.success) return { ok: true, value: null };
+      return {
+        ok: true,
+        value: {
+          headSha: head.data.oid,
+          state: stateOf(head.data.statusCheckRollup),
+        } satisfies DefaultBranchCi,
       };
     },
   };
