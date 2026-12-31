@@ -51,12 +51,15 @@ SOFTWARE.
 Source: https://github.com/oven-sh/bun
 
 The following files started from the project template of "bun init" (v1.4.5),
-and still contain lines from it:
+and still contain parts of it:
 
 - bun-env.d.ts
 - tsconfig.json
 - .gitignore, bunfig.toml, components.json and package.json
 - src/client/index.html and src/client/index.css
+- src/client/main.tsx (from src/frontend.tsx)
+- src/server/main.ts (from src/index.ts)
+- CLAUDE.md (a few of the rules about Bun, translated into Japanese)
 
 The LICENSE.md file of Bun states:
 
