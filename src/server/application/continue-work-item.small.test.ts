@@ -84,6 +84,7 @@ const OPEN: InputRequest = {
   failureKind: "checks_failed",
   facts: FACTS,
   factsUnreadable: false,
+  brief: null,
   agentMessage: null,
   agentMessageTruncated: false,
   askedAt: AT,

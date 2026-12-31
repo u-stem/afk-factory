@@ -23,6 +23,7 @@ import {
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
+import { parseStoredBrief } from "@/server/infrastructure/input-brief-format";
 
 // 保存した事実の形。読み戻すときに確かめる。
 const countSchema = z.number().int().nonnegative();
@@ -96,7 +97,7 @@ type InputRequestRow = typeof inputRequests.$inferSelect;
 // 失敗の種類は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toInputRequest(row: InputRequestRow): InputRequest {
-  const { failureKind, facts: storedFacts, ...rest } = row;
+  const { failureKind, facts: storedFacts, brief, ...rest } = row;
   if (!isFailureKind(failureKind)) {
     throw new Error(
       `Invalid input request row ${row.id}: failureKind invalid_value`,
@@ -108,6 +109,7 @@ function toInputRequest(row: InputRequestRow): InputRequest {
     failureKind,
     facts: facts ?? null,
     factsUnreadable: facts === undefined,
+    brief: parseStoredBrief(brief),
   };
 }
 
@@ -228,6 +230,13 @@ export function createSqliteInputRequestRepository(
           .where(eq(runs.continuesRunId, ownerRunId))
           .all(),
       );
+    },
+
+    recordBrief(id, brief) {
+      db.update(inputRequests)
+        .set({ brief: JSON.stringify(brief) })
+        .where(and(eq(inputRequests.id, id), isNull(inputRequests.brief)))
+        .run();
     },
 
     close(id, at) {

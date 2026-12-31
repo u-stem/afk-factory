@@ -1714,6 +1714,7 @@
 | `facts`                   | text    | ファクトリーが確かめた事実の JSON 文字列。NOT NULL                          |
 | `agent_message`           | text    | エージェントの最後の文。長ければ前を省く。NULL なら残っていない             |
 | `agent_message_truncated` | integer | 最後の文の前を省いたか。NOT NULL。0 か 1                                    |
+| `brief`                   | text    | 最後の文の要点の JSON 文字列。NULL なら、まだないか、作れなかった           |
 | `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
 | `note`                    | text    | 人の補足。NULL なら渡していないか、補足なしで続けた                         |
 | `answered_at`             | integer | 人が「続ける」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答 |
@@ -1736,6 +1737,10 @@
     - 対象は `work_item_id` で、`continuation_run_id` と `closed_at` が、どちらも NULL の行だけである
     - 断られた書き込みは、一意の制約の例外になり、止まりを足す書き込み全体が戻る
     - 続きの実行を始めた止まりと、閉じた止まりは、索引に入らないので、何件でも残る
+- `brief` は、止まりを足した後に、1回だけ書く（[pipeline.md](../factory/pipeline.md) の「入力待ちの要点」）
+  - 書くのは保存先の `recordBrief` である
+  - 読み戻すときに、形と長さを確かめる
+    - 合わなければ、要点がないものとして読む
 - `answered_at` と `note` は、人が「続ける」を押したときに書く
   - 書くのは保存先の `answer` である
   - タスクが入力待ちで、止まりが開いていて、まだ答えていないときだけ書く

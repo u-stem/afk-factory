@@ -118,6 +118,7 @@ const SPLIT_COMPONENTS = [
   "DesignRefutationContent",
   "OverviewedDesign",
   "DesignFold",
+  "FoldRow",
 ];
 
 // 部品を描いた要素に置き換えながら、押せる要素の `onClick` を、`aria-controls` の値ごとに集める。

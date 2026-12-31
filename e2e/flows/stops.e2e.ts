@@ -1,7 +1,7 @@
 /**
  * 止まったタスクを、画面から進める操作を通す。
  *
- * 入力待ちのタスクに、補足を渡して続け、続きの実行が確認待ちまで進む。
+ * 入力待ちのタスクに、問いの答えと補足を渡して続け、続きの実行が確認待ちまで進む。
  * 失敗したタスクは、「やり直す」で着手待ちに戻る。
  * どちらの止まり方も、origin のリポジトリの設定を書き換えて作る。
  * 状態を変えるので、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
@@ -84,6 +84,8 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
   await test.step("answer with a note on the screen, and the run goes on to review", async () => {
     await page.goto(`${factory.url}items/${waiting}/runs`);
     const card = page.getByRole("region", { name: "入力待ち" });
+    // 偽の claude がまとめた要点が、最後の文の代わりに出る。
+    await card.getByRole("radio", { name: "直さない" }).click();
     await card.getByRole("textbox", { name: /^補足/ }).fill(NOTE);
     await card.getByRole("button", { name: "続ける" }).click();
 
@@ -95,7 +97,10 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
     expect([
       latest?.continuesInputRequest?.note,
       (await readItem(factory.url, waiting)).status,
-    ]).toEqual([NOTE, "in_review"]);
+    ]).toEqual([
+      `「もう1回直しますか？」には「直さない」\n\n${NOTE}`,
+      "in_review",
+    ]);
   });
 
   await test.step("retry the failed item on the screen, and it is queued again", async () => {

@@ -3225,6 +3225,7 @@ describe("tools/call: results", () => {
           reviewFlags: null,
         },
         factsUnreadable: false,
+        brief: null,
         agentMessage: "marker-agent-message",
         agentMessageTruncated: false,
         askedAt: CREATED_AT,

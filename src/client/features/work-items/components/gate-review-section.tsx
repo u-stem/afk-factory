@@ -9,25 +9,26 @@ import {
 } from "@/client/features/work-items/components/decision-bar";
 import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
-import { GateQuestions } from "@/client/features/work-items/components/gate-questions";
+import { QuestionList } from "@/client/features/work-items/components/question-list";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
-import { useGateAnswers } from "@/client/features/work-items/hooks/use-gate-answers";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
-import {
-  answersToSend,
-  type GateQuestion,
-  unansweredOf,
-} from "@/client/features/work-items/lib/gate-answers";
+import { useQuestionAnswers } from "@/client/features/work-items/hooks/use-question-answers";
 import {
   approvalEffectOf,
   mockupRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
+import {
+  answersToSend,
+  gateAnswersDraftKey,
+  unansweredOf,
+} from "@/client/features/work-items/lib/question-answers";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   approveLabelOf,
   COMBINED_GATE_TEXTS,
+  type DesignView,
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
@@ -41,6 +42,8 @@ import {
   mockupRevisionNoticeOf,
   type MockupRevisionView,
 } from "@/shared/mockup-revision-text";
+
+type GateQuestion = NonNullable<DesignView["overview"]>["questions"][number];
 
 // 問いのないときの並び。描くたびに作り直さない。
 const NONE: readonly GateQuestion[] = [];
@@ -143,7 +146,7 @@ function RedoActions({
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
  * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
- * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`GateQuestions`)。答えない問いがあっても承認できる。
+ * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
  * 問いに入っていない、決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
@@ -184,12 +187,13 @@ export function GateReviewSection({
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const questions = questionsOf(gate);
-  const { choices, choose, discard } = useGateAnswers(
-    itemId,
-    gate.run.id,
-    gate.content.digest,
+  const version = `${gate.run.id} ${gate.content.digest}`;
+  const { choices, choose, discard } = useQuestionAnswers({
+    key: gateAnswersDraftKey(itemId),
+    scope: gate.run.id,
+    version,
     questions,
-  );
+  });
   const answers = answersToSend(questions, choices);
   const effect = approvalEffectOf(gate, requirements, judgedHardToUndo, {
     questions,
@@ -242,9 +246,9 @@ export function GateReviewSection({
           requirements={requirements?.content}
           questions={
             questions.length === 0 ? undefined : (
-              <GateQuestions
+              <QuestionList
                 // 設計が替わったら、行の開閉も、新しい問いの初めの形に戻す。
-                key={`${gate.run.id} ${gate.content.digest}`}
+                key={version}
                 questions={questions}
                 choices={choices}
                 onChoose={choose}

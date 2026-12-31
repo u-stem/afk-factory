@@ -1,3 +1,4 @@
+import type { InputBrief } from "@/server/domain/input-brief";
 import type { InputRequest } from "@/server/domain/input-request";
 
 /**
@@ -52,6 +53,14 @@ export interface InputRequestRepository {
    * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。この実行を `continuesRunId` に持つ続きの実行を、始めた止まりを数える。
    */
   countContinuedOn(ownerRunId: string): number;
+
+  /**
+   * 止まりに、最後の文の要点を書く。すでにあれば、書き換えない。人が読んでいる問いを、替えないためである。
+   *
+   * @param id 止まりの ID。
+   * @param brief 要点。
+   */
+  recordBrief(id: string, brief: InputBrief): void;
 
   /**
    * 開いた止まりに、補足と答えた時刻を書く。

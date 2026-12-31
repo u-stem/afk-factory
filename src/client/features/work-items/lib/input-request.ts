@@ -6,6 +6,11 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  type AnswerChoice,
+  answersToSend,
+  type Question,
+} from "@/client/features/work-items/lib/question-answers";
+import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
   groupFieldErrors,
@@ -16,6 +21,63 @@ import {
   CONTINUE_CONFLICT_TEXTS,
 } from "@/shared/action-conflict-text";
 import { describeFieldError } from "@/shared/field-error-text";
+
+/**
+ * カードが、人に答えてもらう問い。
+ *
+ * 続けた後に中止して元に戻すと、サーバーは、前に渡した文を補足として持つ。答えはその文に入っているので、問いは出さない。出すと、答えが二重に付く。
+ *
+ * @param stop 開いた止まり。
+ * @returns 要点の問い。要点がないか、前に渡した文があれば空。
+ */
+export function questionsOfStop(stop: {
+  readonly note: string | null;
+  readonly brief: { readonly questions: readonly Question[] } | null;
+}): readonly Question[] {
+  return stop.note === null ? (stop.brief?.questions ?? []) : [];
+}
+
+/**
+ * 勧めを、選んでおかない問い。印だけを見せるときの、選びの元にする。
+ *
+ * 入力待ちは、エージェントが決められずに止まった場面である。人が選んでいない勧めを、人の答えとして次の実行に渡さない。
+ *
+ * @param questions 要点の問い。
+ */
+export function withoutDefaults(
+  questions: readonly Question[],
+): readonly Question[] {
+  return questions.map((question) => ({ ...question, recommended: null }));
+}
+
+/**
+ * 「続ける」で渡す文。「決めること」への答えを1件1行で並べ、その後に、人が書いた補足を置く。
+ *
+ * 続きの実行には、エージェントの最後の文を渡さないので、何への答えかも書く。
+ *
+ * @param questions 要点の問い。
+ * @param choices 問いと同じ順の選び。
+ * @param note 人が書いた補足。
+ * @returns 渡す文。答えも補足もなければ空。
+ */
+export function noteWithAnswers(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+  note: string,
+): string {
+  const answers = new Map(
+    answersToSend(questions, choices).map(
+      ({ question, answer }) => [question, answer] as const,
+    ),
+  );
+  const lines = questions.flatMap(({ text }, place) => {
+    const answer = answers.get(place);
+    return answer === undefined ? [] : [`「${text}」には「${answer}」`];
+  });
+  return [lines.join("\n"), note.trim()]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
 
 /** 入力待ちのカードで、エラーを結ぶ欄の名前。欄は、補足だけである。 */
 type InputErrorField = "note";

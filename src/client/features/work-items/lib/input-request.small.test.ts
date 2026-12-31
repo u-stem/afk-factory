@@ -11,11 +11,15 @@ import {
   inputNoteDraftKey,
   isBlankNote,
   isInputNoteDraftStale,
+  noteWithAnswers,
   parseInputNoteDraft,
+  questionsOfStop,
   serializeInputNoteDraft,
   shownInputRequest,
   startingInputNote,
+  withoutDefaults,
 } from "@/client/features/work-items/lib/input-request";
+import { startingChoice } from "@/client/features/work-items/lib/question-answers";
 
 describe("inputNoteDraftKey", () => {
   test("is kept per work item, so that a deleted item can take its draft along", () => {
@@ -113,6 +117,57 @@ describe("isBlankNote", () => {
     ["a", false],
   ])("tells whether %p is blank", (note, expected) => {
     expect(isBlankNote(note)).toBe(expected);
+  });
+});
+
+describe("questionsOfStop", () => {
+  const QUESTION = { text: "A?", options: [], recommended: null, reason: "" };
+  const brief = { questions: [QUESTION] };
+
+  test.each([
+    ["the questions of the brief", { note: null, brief }, [QUESTION]],
+    ["nothing before the brief", { note: null, brief: null }, []],
+    ["nothing when an earlier note has the answers", { note: "x", brief }, []],
+  ])("gives %s", (_name, stop, expected) => {
+    expect(questionsOfStop(stop)).toEqual(expected);
+  });
+});
+
+describe("withoutDefaults", () => {
+  test("leaves no option to start with", () => {
+    const question = {
+      text: "A?",
+      options: ["Yes", "No"],
+      recommended: 1,
+      reason: "",
+    };
+
+    expect(withoutDefaults([question]).map(startingChoice)).toEqual([
+      { choice: null, own: "" },
+    ]);
+  });
+});
+
+describe("noteWithAnswers", () => {
+  const QUESTIONS = [
+    { text: "Which?", options: ["A", "B"], recommended: 1, reason: "" },
+    { text: "Who?", options: [], recommended: null, reason: "" },
+  ];
+  const CHOICES = [
+    { choice: 1, own: "" },
+    { choice: "own", own: "Us" },
+  ] as const;
+
+  const NOTHING = { choice: "own", own: "" } as const;
+  const ANSWERS = "「Which?」には「B」\n「Who?」には「Us」";
+
+  test.each([
+    ["the answers, then the note", CHOICES, " Go. ", `${ANSWERS}\n\nGo.`],
+    ["the answers alone without a note", CHOICES, " \n", ANSWERS],
+    ["the note alone without an answer", [NOTHING, NOTHING], "Go.", "Go."],
+    ["nothing without both", [NOTHING, NOTHING], "", ""],
+  ])("has %s", (_name, choices, note, expected) => {
+    expect(noteWithAnswers(QUESTIONS, choices, note)).toBe(expected);
   });
 });
 

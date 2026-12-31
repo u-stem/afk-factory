@@ -692,6 +692,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   run: "実行",
   pattern_routing: "パターンの選択",
   readiness_check: "追加前の確認",
+  input_brief: "入力待ちの要点",
   conflict_resolution: "衝突の解消",
   clean_up: "片付け",
   purge: "古い記録の削除",

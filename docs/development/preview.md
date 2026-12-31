@@ -473,6 +473,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 指定どおりの回は、`/items/:merged/runs` にある
       - モデルの行は出ない
   - 入力待ちの止まり
+    - 決めることのある要点は、`/items/:awaiting-input/runs` にある
+    - もう済んでいた要点は、`/items/:unchanged-stop/runs` にある
+    - 要点のない止まりは、`/items/:checks-repeat/runs` にある
   - コマンドを動かした場所
     - 囲いの中で動いた回と、この Mac でそのまま動いた回は、`/items/:failed/runs` にある
     - VM の中で動いた回は、`/items/:ci-fixing/runs` と `/items/:awaiting-input/runs` にある
@@ -606,6 +609,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
   - 題が決まった値のタスクだけを、大きいと答える
     - 決まった題は、`tools/fakes/fake-claude.ts` の `LARGE_CHANGE_TITLE` である
 - CI の失敗の原因の判断には、どのジョブも決められないと答える
+- 入力待ちの要点には、決まった問い1つを答える
 
 ## 偽の claude が答えないもの
 

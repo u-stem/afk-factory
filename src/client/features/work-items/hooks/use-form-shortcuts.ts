@@ -23,7 +23,7 @@ export function useFormShortcuts(
   const { open: paletteOpen } = useCommandPalette();
   const apple = isApplePlatform(navigator.userAgent);
 
-  return (event: KeyboardEvent<HTMLFormElement>) => {
+  return (event: KeyboardEvent<HTMLElement>) => {
     const native = event.nativeEvent;
     if (
       tabs !== undefined &&

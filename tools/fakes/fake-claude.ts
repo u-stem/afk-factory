@@ -645,6 +645,21 @@ export const FAKE_MOCKUP = {
   openPoints: [],
 } as const;
 
+/** 偽の claude が書く、入力待ちの要点。形は `infrastructure/input-brief-format.ts` に合わせる。 */
+export const FAKE_BRIEF = {
+  kind: "decide",
+  headline: "偽の claude は、検証を通せませんでした。",
+  facts: ["検証が求めるファイルが、まだない"],
+  questions: [
+    {
+      text: "もう1回直しますか？",
+      options: ["直す", "直さない"],
+      recommended: 1,
+      reason: "次の直しで、足りないファイルができるため。",
+    },
+  ],
+} as const;
+
 /** 偽の claude が書く、設計の図解。形は `infrastructure/design-overview-format.ts` に合わせる。 */
 export const FAKE_OVERVIEW = {
   before: "一覧に、足したタスクが出ない。",
@@ -1262,6 +1277,7 @@ const FIXED_ANSWERS = [
   ["html", FAKE_MOCKUP],
   ["dropped", FAKE_COORDINATION],
   ["blocks", FAKE_OVERVIEW],
+  ["headline", FAKE_BRIEF],
 ] as const;
 
 // `--json-schema` を渡された呼び出しの、構造化した答え。形を渡されていなければ null。

@@ -7,6 +7,7 @@ import {
   type RecordedOverview,
 } from "@/server/domain/design-overview";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
+import { ASKED_QUESTION } from "@/server/infrastructure/asked-question-format";
 
 const tone = z.enum(OVERVIEW_TONES);
 const line = (max: number) => z.string().min(1).max(max);
@@ -77,13 +78,7 @@ const block = z.discriminatedUnion("kind", [
   }),
 ]);
 
-const question = z.strictObject({
-  text: line(SIZES.question),
-  options: z.array(line(SIZES.text)).max(SIZES.options),
-  recommended: z.int().nullable(),
-  reason: line(SIZES.reason),
-  points: z.array(z.int()).min(1),
-});
+const question = ASKED_QUESTION.extend({ points: z.array(z.int()).min(1) });
 
 // 件数と長さの上限は、頼む形に書く。上限を超える答えは、決まった形でないものとして扱う。
 // 表の行と見出しの列の数と、点と選択肢の番号の範囲は、頼む形では比べられない。読む側(`readOverview`)が、合わないものを落とす。
@@ -97,7 +92,7 @@ const overviewAsked = z.strictObject({
 // 保存した図解の形。問いは、点の番号ではなく、点の文を持つ。問いの仕組みより前の図解は、欄を持たない。
 const overviewStored = overviewAsked.extend({
   questions: z
-    .array(question.extend({ reason: z.string(), points: z.array(z.string()) }))
+    .array(question.extend({ points: z.array(z.string()) }))
     .default([]),
   requirementPoints: z.array(z.string()).default([]),
 });

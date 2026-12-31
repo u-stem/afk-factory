@@ -9,11 +9,11 @@ import { Textarea } from "@/client/components/ui/textarea";
 import {
   type AnswerChoice,
   answerTextOf,
-  type GateQuestion,
-} from "@/client/features/work-items/lib/gate-answers";
+  type Question,
+} from "@/client/features/work-items/lib/question-answers";
 import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-import { GATE_QUESTION_TEXTS } from "@/shared/gate-document-text";
+import { QUESTION_TEXTS } from "@/shared/gate-document-text";
 import { GATE_ANSWER_MAX_LENGTH } from "@/shared/server-limits";
 
 const OWN = "own";
@@ -24,7 +24,7 @@ const isOwn = (value: string): value is typeof OWN => value === OWN;
 function RecommendedMark() {
   return (
     <span className="ml-2 text-xs text-muted-foreground">
-      {GATE_QUESTION_TEXTS.recommended}
+      {QUESTION_TEXTS.recommended}
     </span>
   );
 }
@@ -72,7 +72,7 @@ function Question({
   choice,
   onChoose,
 }: {
-  asked: GateQuestion;
+  asked: Question;
   choice: AnswerChoice;
   onChoose: (choice: AnswerChoice) => void;
 }) {
@@ -111,7 +111,7 @@ function Question({
               <CircleHelpIcon aria-hidden="true" className="size-3.5" />
             )}
             <span className="min-w-0 wrap-anywhere">
-              {answer === "" ? GATE_QUESTION_TEXTS.unanswered : answer}
+              {answer === "" ? QUESTION_TEXTS.unanswered : answer}
               {/* 開くと、選択肢の横に同じ印があるので、閉じている間だけ出す。 */}
               {!open && asked.recommended === chosen && <RecommendedMark />}
             </span>
@@ -153,7 +153,7 @@ function Question({
                   reason={index + 1 === recommended ? reason : undefined}
                 />
               ))}
-              <Choice value={OWN} label={GATE_QUESTION_TEXTS.own} />
+              <Choice value={OWN} label={QUESTION_TEXTS.own} />
             </RadioGroup>
           )}
           {choice.choice === OWN && (
@@ -176,19 +176,19 @@ function Question({
 }
 
 /**
- * 設計の確認で、人が決めること。決まっていない点から作った問いを、答えと一緒に並べる。
+ * 人が決めること。エージェントが作った問いを、今の答えと一緒に並べる。設計の確認と、入力待ちのカードが使う。
  *
- * 勧める選択肢を選んでおくので、勧めでよければ、何も押さずに承認できる。
+ * 勧める選択肢を、初めから選んでおくかは、`choices` を持つ側が決める。設計の確認は選んでおき、入力待ちのカードは印だけを見せる。
  * 問い、選択肢、理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
  *
- * @param props `questions` は図解の問い。`choices` は、同じ順の選び(`useGateAnswers`)。`onChoose` は、問いの位置と選びを受け取る。
+ * @param props `questions` は問い。`choices` は、同じ順の選び(`useQuestionAnswers`)。`onChoose` は、問いの位置と選びを受け取る。
  */
-export function GateQuestions({
+export function QuestionList({
   questions,
   choices,
   onChoose,
 }: {
-  questions: readonly GateQuestion[];
+  questions: readonly Question[];
   choices: readonly AnswerChoice[];
   onChoose: (index: number, choice: AnswerChoice) => void;
 }) {
@@ -196,7 +196,7 @@ export function GateQuestions({
   return (
     <section aria-labelledby={headingId}>
       <h3 id={headingId} className="text-sm font-medium">
-        {GATE_QUESTION_TEXTS.heading}
+        {QUESTION_TEXTS.heading}
       </h3>
       <ul className="mt-2.5 divide-y rounded-xl border bg-card">
         {questions.map((asked, index) => {

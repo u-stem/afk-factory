@@ -7,6 +7,7 @@
 
 import { ISSUE_STOP_ITEMS } from "@tools/showcase/seed";
 import {
+  AWAITING_INPUT_BRIEF,
   AWAITING_INPUT_CHECK_OUTPUT_PATH,
   AWAITING_INPUT_COSTS,
   AWAITING_INPUT_QUESTION,
@@ -15,11 +16,14 @@ import {
   CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
+  UNCHANGED_BRIEF,
 } from "@tools/showcase/stop-fixtures";
 
+import type { InputBrief } from "@/server/domain/input-brief";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import { toAgentMessage } from "@/server/domain/input-request";
 import type { FailureKind } from "@/server/domain/run";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 
 import { type ShowcaseContext, stableId } from "./context";
 import { addIssueItem } from "./issues";
@@ -59,6 +63,8 @@ type Stop = {
   readonly costUsd: number;
   readonly durationMinutes: number;
   readonly message: string | null;
+  /** 最後の文の要点。省くと、まだ作っていない形にし、カードは全文を見せる。 */
+  readonly brief?: InputBrief;
   readonly facts: Partial<InputRequestFacts>;
   readonly launches: readonly ("implement" | "fix")[];
   /** 止まった実行の、着手のコミット。手つかずで止まったときは、ブランチの先頭と同じにする。 */
@@ -79,6 +85,7 @@ const STOPS: readonly Stop[] = [
     costUsd: AWAITING_INPUT_COSTS.implement + AWAITING_INPUT_COSTS.fix * 2,
     durationMinutes: 31,
     message: AWAITING_INPUT_QUESTION,
+    brief: AWAITING_INPUT_BRIEF,
     facts: {
       failedCheck: "test",
       fixCount: 2,
@@ -183,6 +190,7 @@ const STOPS: readonly Stop[] = [
     costUsd: 0.6,
     durationMinutes: 5,
     message: NO_CHANGE_CONCLUSIONS[STOP_ITEMS.unchangedStop.title] ?? null,
+    brief: UNCHANGED_BRIEF,
     facts: { activeMs: 5 * 60 * 1000, costUsd: 0.6, headSha: SHA("a") },
     launches: ["implement"],
     startSha: SHA("a"),
@@ -304,6 +312,12 @@ export async function seedStops(context: ShowcaseContext): Promise<void> {
       },
     });
     if (!parked) throw new Error(`Could not park ${stop.key}`);
+    if (stop.brief !== undefined) {
+      createSqliteInputRequestRepository(context.db).recordBrief(
+        stableId("input-request", stop.key),
+        stop.brief,
+      );
+    }
     await context.writeRunLog(runKey, (folder) =>
       runLogLines({
         folder,

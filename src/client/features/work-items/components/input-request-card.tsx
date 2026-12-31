@@ -1,5 +1,11 @@
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import {
@@ -20,12 +26,22 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
 import { DisclosedList } from "@/client/features/work-items/components/disclosed-list";
+import { FoldRow } from "@/client/features/work-items/components/fold-row";
+import { QuestionList } from "@/client/features/work-items/components/question-list";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
+import { useQuestionAnswers } from "@/client/features/work-items/hooks/use-question-answers";
 import {
   answeredText,
+  noteWithAnswers,
+  questionsOfStop,
   shownInputRequest,
+  withoutDefaults,
 } from "@/client/features/work-items/lib/input-request";
+import {
+  inputAnswersDraftKey,
+  unansweredOf,
+} from "@/client/features/work-items/lib/question-answers";
 import { reopenCutFence } from "@/client/lib/cut-fence";
 import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
 import { cn } from "@/client/lib/utils";
@@ -37,6 +53,12 @@ import {
 
 /** 詳細の応答の、入力待ちの止まり。 */
 type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;
+
+type InputRequestForm = ReturnType<typeof useInputRequestForm>;
+
+// カードの中身が替わったかを見分ける値。止まりが替わったときと、要点が届いたときに替わる。
+const versionOf = ({ id, brief }: InputRequest) =>
+  `${id} ${brief === null ? "message" : "brief"}`;
 
 // 事実の値に出す、コードの字体の小片。検証の名前とパスは、リポジトリが書いた文なので、文字として出す。
 // パスは `/` の後でだけ折り、枠より長い1つの塊だけを途中で折る(`PathText`)。
@@ -146,15 +168,18 @@ function FactValue({ row, labelId }: { row: InputFactRow; labelId: string }) {
 }
 
 // ファクトリーが確かめたこと。検証、直した回数、変えたファイル、コミットしていない変更、注意が必要な変更の並び。
-// 最後の文の後ろに置き、細い線で分ける。枠は重ねない。
+// 最後の文の後ろに置き、細い線で分ける。枠は重ねない。要点があるときは(`folded`)、決めることが先に見えるよう、押すと開く行に畳む。
 function Facts({
   stop,
   bandSaysFixLimit,
+  folded,
 }: {
   stop: InputRequest;
   bandSaysFixLimit: boolean;
+  folded: boolean;
 }) {
   const headingId = useId();
+  const [open, setOpen] = useState(false);
   const rows = inputFactRows(
     stop.failureKind,
     stop.factsUnreadable ? null : stop.facts,
@@ -163,7 +188,33 @@ function Facts({
   );
   // 言うことが残らなければ、見出しごと出さない。
   if (rows.length === 0) return null;
-  return (
+  const list = (
+    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-note max-sm:grid-cols-1 max-sm:gap-y-0">
+      {rows.map((row, index) => (
+        <div key={row.label} className="contents">
+          <dt
+            id={`${headingId}-row-${index}`}
+            className="text-muted-foreground max-sm:mt-1.5"
+          >
+            {row.label}
+          </dt>
+          <dd className="min-w-0">
+            <FactValue row={row} labelId={`${headingId}-row-${index}`} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return folded ? (
+    <FoldRow
+      text={INPUT_REQUEST_TEXTS.factsHeading}
+      open={open}
+      bodyId={headingId}
+      onToggle={() => setOpen(!open)}
+    >
+      <div className="pb-2">{list}</div>
+    </FoldRow>
+  ) : (
     <section
       aria-labelledby={headingId}
       className="mt-5 border-t border-border pt-4"
@@ -171,21 +222,7 @@ function Facts({
       <h3 id={headingId} className="text-note font-medium">
         {INPUT_REQUEST_TEXTS.factsHeading}
       </h3>
-      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-note max-sm:grid-cols-1 max-sm:gap-y-0">
-        {rows.map((row, index) => (
-          <div key={row.label} className="contents">
-            <dt
-              id={`${headingId}-row-${index}`}
-              className="text-muted-foreground max-sm:mt-1.5"
-            >
-              {row.label}
-            </dt>
-            <dd className="min-w-0">
-              <FactValue row={row} labelId={`${headingId}-row-${index}`} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {list}
     </section>
   );
 }
@@ -194,11 +231,21 @@ function Facts({
 // Markdown として描くが、リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
 // 枠で囲まない。カードが枠である。大きさは、作業ログの文と同じ読む大きさにする。
 // 見出しは、カードの h2 と小見出しの h3 の下に収める。前を省いた文は、囲みコードの途中から始まりうるので、開きの印を足す。
-function LastMessage({ stop }: { stop: InputRequest }) {
+// 要点の下に畳むときは(`folded`)、押す行が同じ名前を言うので、小見出しは読み上げにだけ残す。
+function LastMessage({
+  stop,
+  folded = false,
+}: {
+  stop: InputRequest;
+  folded?: boolean;
+}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} className="text-note font-medium">
+      <h3
+        id={headingId}
+        className={folded ? "sr-only" : "text-note font-medium"}
+      >
         {INPUT_REQUEST_TEXTS.messageHeading}
       </h3>
       <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
@@ -229,6 +276,50 @@ function LastMessage({ stop }: { stop: InputRequest }) {
         </>
       )}
     </section>
+  );
+}
+
+// 最後の文の要点。結論、判断の材料の順に出し、最後の文は、押すと開く形に畳む。
+// 要点も、エージェントの文から別のエージェントが書いたもので、ファクトリーは確かめていない。
+function Brief({
+  brief,
+  stop,
+}: {
+  brief: NonNullable<InputRequest["brief"]>;
+  stop: InputRequest;
+}) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  return (
+    <>
+      <p className="text-base/6 font-medium text-pretty wrap-anywhere">
+        <Phrases text={brief.headline} />
+      </p>
+      {brief.facts.length > 0 && (
+        <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm/5 text-pretty wrap-anywhere marker:text-muted-foreground">
+          {brief.facts.map((fact, index) => (
+            <li key={`${index}-${fact}`}>
+              <Phrases text={fact} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground text-pretty">
+        <Phrases text={INPUT_REQUEST_TEXTS.briefNote} />
+      </p>
+      <div className="mt-3">
+        <FoldRow
+          text={INPUT_REQUEST_TEXTS.messageHeading}
+          open={open}
+          bodyId={bodyId}
+          onToggle={() => setOpen(!open)}
+        >
+          <div className="pt-1 pb-3">
+            <LastMessage stop={stop} folded />
+          </div>
+        </FoldRow>
+      </div>
+    </>
   );
 }
 
@@ -263,42 +354,17 @@ function CloseIssueCheckbox({
   );
 }
 
-// 補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
-function NoteForm({
-  itemId,
-  stop,
-  fromIssue,
-}: {
-  itemId: string;
-  stop: InputRequest;
-  fromIssue: boolean;
-}) {
-  const form = useInputRequestForm(itemId, stop);
-  // 「元の Issue も閉じる」の選び。既定は閉じる。止まりが替わっても、フォームと一緒に残す。
-  const [closeIssue, setCloseIssue] = useState(true);
-  // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
-  const handleKeyDown = useFormShortcuts(undefined, () => {
-    void form.submit();
-  });
+// 補足の欄と、何を書くと何が起きるかの1行。欄とは aria-describedby で結ぶ。
+function NoteField({ form }: { form: InputRequestForm }) {
   const id = useId();
-  const fieldId = `${id}-note`;
-  const hintId = `${id}-note-hint`;
-  const continueHintId = `${id}-continue-hint`;
-  const errorId = `${id}-note-error`;
-  const { errors } = form;
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const error = form.errors.fields.note;
   return (
-    <form
-      className="mt-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.submit();
-      }}
-      onKeyDown={handleKeyDown}
-    >
+    <>
       <div className="grid gap-2">
-        {/* 何を書くと何が起きるかを、ラベルの下の控えめな1行で言う。欄とは aria-describedby で結ぶ。 */}
         <div className="grid gap-0.5">
-          <Label htmlFor={fieldId}>
+          <Label htmlFor={id}>
             <span>
               {INPUT_REQUEST_TEXTS.noteHeading}
               <span className="font-normal text-muted-foreground">
@@ -311,63 +377,233 @@ function NoteForm({
           </p>
         </div>
         <Textarea
-          id={fieldId}
+          id={id}
           ref={form.textarea}
           value={form.note}
           onChange={(event) => form.setNote(event.target.value)}
-          aria-invalid={errors.fields.note !== undefined || undefined}
+          aria-invalid={error !== undefined || undefined}
           aria-describedby={
-            errors.fields.note === undefined ? hintId : `${hintId} ${errorId}`
+            error === undefined ? hintId : `${hintId} ${errorId}`
           }
           className="max-h-[min(24rem,45dvh)] min-h-24"
         />
       </div>
-      <FieldError id={errorId} message={errors.fields.note} />
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-        {/* 「続ける」が何をするかを、ボタンの左に、狭い幅ではボタンの上に置く。ボタンとは aria-describedby で結ぶ。 */}
-        <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
-          <p
-            id={continueHintId}
-            className="text-xs text-muted-foreground text-pretty"
-          >
-            <Phrases text={INPUT_REQUEST_TEXTS.continueHint.join("")} />
-          </p>
-          <FormAlert message={errors.form} failures={form.failures} />
-        </div>
-        {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {stop.completable && (
-            // 選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、組の外に置き、「続ける」とは離す。
-            // 組に名前(role="group" と aria-label)は付けない。名前が、中のボタンの名前と重なり、読み上げが二度言うため。
-            // チェックボックスの名前(「元の Issue も閉じる」)が、何を選ぶかを言い、ボタンの直前にある。
-            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-              {fromIssue && (
-                <CloseIssueCheckbox
-                  checked={closeIssue}
-                  busy={form.busy}
-                  onCheckedChange={setCloseIssue}
-                />
-              )}
-              <CompleteNoChangeButton
-                busy={form.busy}
-                completing={form.completing}
-                pending={form.completePending}
-                onComplete={() => {
-                  void form.complete(fromIssue && closeIssue);
-                }}
+      <FieldError id={errorId} message={error} />
+    </>
+  );
+}
+
+// 完了にする側の組。選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、「続ける」とは離す。
+// 組に名前(role="group" と aria-label)は付けない。名前が、中のボタンの名前と重なり、読み上げが二度言うため。
+// チェックボックスの名前(「元の Issue も閉じる」)が、何を選ぶかを言い、ボタンの直前にある。
+function CompleteGroup({
+  form,
+  fromIssue,
+  closeIssue,
+  onCloseIssueChange,
+  primary,
+}: {
+  form: InputRequestForm;
+  fromIssue: boolean;
+  closeIssue: boolean;
+  onCloseIssueChange: (closeIssue: boolean) => void;
+  primary: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      {fromIssue && (
+        <CloseIssueCheckbox
+          checked={closeIssue}
+          busy={form.busy}
+          onCheckedChange={onCloseIssueChange}
+        />
+      )}
+      <CompleteNoChangeButton
+        busy={form.busy}
+        completing={form.completing}
+        pending={form.completePending}
+        primary={primary}
+        onComplete={() => {
+          void form.complete(fromIssue && closeIssue);
+        }}
+      />
+    </div>
+  );
+}
+
+// 「続ける」の行。何をするかの文を、ボタンの左に、狭い幅ではボタンの上に置く。ボタンとは aria-describedby で結ぶ。
+// `children` は、「続ける」の左に並べる操作。狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。
+function ContinueRow({
+  form,
+  hint,
+  outline = false,
+  children,
+}: {
+  form: InputRequestForm;
+  hint: readonly string[];
+  outline?: boolean;
+  children?: ReactNode;
+}) {
+  const hintId = useId();
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
+        <p id={hintId} className="text-xs text-muted-foreground text-pretty">
+          <Phrases text={hint.join("")} />
+        </p>
+        <FormAlert message={form.errors.form} failures={form.failures} />
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {children}
+        <SaveButton
+          label="続ける"
+          pendingText="送信中"
+          saving={form.saving}
+          pending={form.pending}
+          disabled={form.completing}
+          outline={outline}
+          describedBy={hintId}
+        />
+      </div>
+    </div>
+  );
+}
+
+// 頼まれたことがもう済んでいたときの操作。完了にするのが、進める操作になる。補足は、続けたいときだけ、行を押して開く。
+// 書きかけの補足があれば、初めから開いておく。
+// 送る打鍵(`onKeyDown`)は、開いた中だけで受ける。完了にするボタンにいるときの ⌘ + Enter で、続けてしまわないためである。
+// `children` は、完了にする側の組。
+function SettledActions({
+  form,
+  onKeyDown,
+  children,
+}: {
+  form: InputRequestForm;
+  onKeyDown: ReturnType<typeof useFormShortcuts>;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(form.note !== "");
+  const bodyId = useId();
+  return (
+    <>
+      {children}
+      <div className="mt-4 border-t border-border pt-2">
+        <FoldRow
+          text={INPUT_REQUEST_TEXTS.continueAnyway}
+          open={open}
+          bodyId={bodyId}
+          onToggle={() => setOpen(!open)}
+        >
+          <div className="pt-2" onKeyDown={onKeyDown}>
+            <NoteField form={form} />
+            <ContinueRow
+              form={form}
+              hint={INPUT_REQUEST_TEXTS.continueHint}
+              outline
+            />
+          </div>
+        </FoldRow>
+        {!open && (
+          <FormAlert message={form.errors.form} failures={form.failures} />
+        )}
+      </div>
+    </>
+  );
+}
+
+// この止まりを、要点のないまま見せた後に、要点が届いたか。
+// 届いたときに操作の並びを替えると、書きかけの欄が作り直され、押そうとしたボタンも動く。並びは、開き直すまで替えない。
+function useBriefArrivedLate({ id, brief }: InputRequest): boolean {
+  const [shownBare, setShownBare] = useState<string | null>(null);
+  if (brief === null && shownBare !== id) setShownBare(id);
+  return brief !== null && shownBare === id;
+}
+
+// 決めることに答え、補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
+function NoteForm({
+  itemId,
+  stop,
+  fromIssue,
+}: {
+  itemId: string;
+  stop: InputRequest;
+  fromIssue: boolean;
+}) {
+  const questions = questionsOfStop(stop);
+  const undecided = withoutDefaults(questions);
+  const version = versionOf(stop);
+  const { choices, choose, discard } = useQuestionAnswers({
+    key: inputAnswersDraftKey(itemId),
+    scope: stop.id,
+    version,
+    questions: undecided,
+  });
+  // 「元の Issue も閉じる」の選び。既定は閉じる。止まりが替わっても、フォームと一緒に残す。
+  const [closeIssue, setCloseIssue] = useState(true);
+  const arrivedLate = useBriefArrivedLate(stop);
+  const form = useInputRequestForm(itemId, stop, {
+    toSend: (note) => noteWithAnswers(undecided, choices, note),
+    discard,
+  });
+  const unanswered = unansweredOf(undecided, choices).open;
+  // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
+  const handleKeyDown = useFormShortcuts(undefined, () => {
+    void form.submit();
+  });
+  // 上限に達して途中で止まった止まりも、手つかずのことがある。コミットがいらないと決めて終えた止まりだけを、済んでいたとみなす。
+  const settled =
+    stop.brief?.kind === "settled" &&
+    stop.failureKind === "no_commits" &&
+    stop.completable &&
+    !arrivedLate;
+  const completeGroup = (
+    <CompleteGroup
+      form={form}
+      fromIssue={fromIssue}
+      closeIssue={closeIssue}
+      onCloseIssueChange={setCloseIssue}
+      primary={settled}
+    />
+  );
+  return (
+    <form
+      className="mt-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.submit();
+      }}
+      onKeyDown={settled ? undefined : handleKeyDown}
+    >
+      {settled ? (
+        <SettledActions form={form} onKeyDown={handleKeyDown}>
+          {completeGroup}
+        </SettledActions>
+      ) : (
+        <>
+          {questions.length > 0 && (
+            <div className="mb-6">
+              <QuestionList
+                key={version}
+                questions={questions}
+                choices={choices}
+                onChoose={choose}
               />
             </div>
           )}
-          <SaveButton
-            label="続ける"
-            pendingText="送信中"
-            saving={form.saving}
-            pending={form.pending}
-            disabled={form.completing}
-            describedBy={continueHintId}
-          />
-        </div>
-      </div>
+          <NoteField form={form} />
+          <ContinueRow
+            form={form}
+            hint={[
+              ...(unanswered === 0
+                ? []
+                : [INPUT_REQUEST_TEXTS.unanswered(unanswered)]),
+              ...INPUT_REQUEST_TEXTS.continueHint,
+            ]}
+          >
+            {stop.completable && completeGroup}
+          </ContinueRow>
+        </>
+      )}
     </form>
   );
 }
@@ -441,10 +677,18 @@ function CardBody({
         >
           入力待ち
         </h2>
-        {/* 最後の文と事実は、止まりが替わったら置き換える。読む順は、エージェントの言うこと、ファクトリーが確かめたこと、人の答えである。 */}
-        <StateSwap swapKey={stop.id}>
-          <LastMessage stop={stop} />
-          <Facts stop={stop} bandSaysFixLimit={bandSaysFixLimit} />
+        {/* 最後の文と事実は、止まりが替わったときと、要点が届いたときに置き換える。読む順は、エージェントの言うこと、ファクトリーが確かめたこと、人の答えである。 */}
+        <StateSwap swapKey={versionOf(stop)}>
+          {stop.brief === null ? (
+            <LastMessage stop={stop} />
+          ) : (
+            <Brief brief={stop.brief} stop={stop} />
+          )}
+          <Facts
+            stop={stop}
+            bandSaysFixLimit={bandSaysFixLimit}
+            folded={stop.brief !== null}
+          />
         </StateSwap>
         {/* フォームは、止まりが替わっても作り直さない。打った文を、新しい止まりの下書きとして残すため。 */}
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
@@ -464,7 +708,8 @@ function CardBody({
  * 状況のタブの、入力待ちのカード。止まったタスクに、エージェントが最後に書いた文と、ファクトリーが確かめたことを見せ、補足を受けて「続ける」。
  *
  * 知らせの帯の下、回の並びの上に置く。入力待ちのタスクだけに出し、読み直しで止まりが消えたときは、高さごと消える。
- * 3つの欄を、この順に並べる。エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、確かめたこと(`inputFactRows`。言うことがなければ出さない)、補足(任意)である。
+ * 最後の文の要点(`brief`)があれば、結論と材料を先に出し、最後の文は畳む。決めることがあれば、補足の前に、選んで答える形で出す(`QuestionList`)。答えは、補足と一緒に渡す(`noteWithAnswers`)。
+ * 要点がなければ、3つの欄を、この順に並べる。エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、確かめたこと(`inputFactRows`。言うことがなければ出さない)、補足(任意)である。
  * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
  * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
  * 消え終わったときに、フォーカスが行き場を失っていれば、本文の見出しへ移す。

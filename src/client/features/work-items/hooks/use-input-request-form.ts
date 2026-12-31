@@ -43,6 +43,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  *
  * @param itemId 続けるタスクの ID。
  * @param stop 入力を待っている止まりの ID と、サーバーが持つ補足。
+ * @param answers 「決めること」への答え。`toSend` は、補足に答えを足した、渡す文を作る。`discard` は、通った後に、答えの下書きを消す。
  * @returns `note` と、それを変える `setNote`。`errors` は、欄の下と、ボタンの近くに出すエラー。
  *   `textarea` は、入力欄の要素を登録する関数。エラーの後にフォーカスを移す先にする。
  *   `saving` は送る途中か。`pending` はそれが少し続いたか(速い送信で表示がちらつかないように、遅らせて true にする)。
@@ -55,6 +56,10 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 export function useInputRequestForm(
   itemId: string,
   stop: { readonly id: string; readonly note: string | null },
+  answers: {
+    readonly toSend: (note: string) => string;
+    readonly discard: () => void;
+  },
 ) {
   const router = useRouter();
   const [note, setNote] = useState(() =>
@@ -96,11 +101,16 @@ export function useInputRequestForm(
     if (saveState.isSaving() || completeState.isSaving()) return;
     saveState.startSaving();
     try {
-      const result = await continueWorkItem(itemId, stop.id, note);
+      const result = await continueWorkItem(
+        itemId,
+        stop.id,
+        answers.toSend(note),
+      );
       if (result.ok) {
         // 読み直した画面は、この止まりを「答えた」ものとして出す。下書きは、もう要らない。
         submittedFor.current = stop.id;
         writeStoredDraft(inputNoteDraftKey(itemId), null);
+        answers.discard();
         const reloaded = await router.invalidate().then(
           () => true,
           () => false,

@@ -4,34 +4,32 @@ import {
   type AnswerChoice,
   answersToSend,
   answerTextOf,
-  type GateQuestion,
   parseAnswersDraft,
+  type Question,
   serializeAnswersDraft,
   startingChoice,
   unansweredOf,
-} from "@/client/features/work-items/lib/gate-answers";
+} from "@/client/features/work-items/lib/question-answers";
 
-const LICENCE: GateQuestion = {
+const LICENCE: Question = {
   text: "Which licence?",
   options: ["MIT", "Apache-2.0"],
   recommended: 1,
   reason: "It asks little.",
-  points: ["Which licence is it?"],
 };
-const WHO: GateQuestion = {
+const WHO: Question = {
   ...LICENCE,
   text: "Who?",
   recommended: null,
-  points: ["Who?"],
 };
-const FREE: GateQuestion = { ...WHO, options: [] };
+const FREE: Question = { ...WHO, options: [] };
 const QUESTIONS = [LICENCE, WHO];
 const START = QUESTIONS.map(startingChoice);
 
 const own = (text: string): AnswerChoice => ({ choice: "own", own: text });
 
 describe("startingChoice", () => {
-  test.each<[string, GateQuestion, AnswerChoice["choice"]]>([
+  test.each<[string, Question, AnswerChoice["choice"]]>([
     ["takes the recommended option", LICENCE, 0],
     ["takes nothing when nothing is recommended", WHO, null],
     ["asks for words when there is no option", FREE, "own"],

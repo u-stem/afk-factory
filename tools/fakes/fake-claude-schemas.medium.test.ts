@@ -16,6 +16,7 @@ import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
 import { readMockup } from "@/server/domain/design-mockup";
 import { readOverview } from "@/server/domain/design-overview";
+import { readBrief } from "@/server/domain/input-brief";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
@@ -31,6 +32,7 @@ import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
+import { INPUT_BRIEF_FORMAT } from "@/server/infrastructure/input-brief-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
@@ -173,6 +175,13 @@ const ANSWERED = [
         requirements: [],
         design: [],
       }) !== undefined,
+  },
+  {
+    name: "brief of a stop that waits for input",
+    jsonSchema: INPUT_BRIEF_FORMAT.jsonSchema,
+    prompt: "Brief the message.",
+    accepts: (value: unknown) =>
+      readBrief(INPUT_BRIEF_FORMAT.parse(value)) !== undefined,
   },
   {
     name: "coordination of a pre-PR review",

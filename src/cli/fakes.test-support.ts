@@ -419,6 +419,7 @@ export function inputRequest(
     failureKind: "checks_failed",
     facts: INPUT_FACTS,
     factsUnreadable: false,
+    brief: null,
     agentMessage: "どちらの形にしますか。",
     agentMessageTruncated: false,
     askedAt: "2026-12-04T00:40:00.000Z",

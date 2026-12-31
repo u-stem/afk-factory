@@ -217,6 +217,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             factsUnreadable: item.inputRequest.factsUnreadable,
             agentMessage: item.inputRequest.agentMessage,
             agentMessageTruncated: item.inputRequest.agentMessageTruncated,
+            // 最後の文の要点。別のエージェントが書いた文。まだないときは null。MCP の入口には出さない。
+            brief: item.inputRequest.brief,
             askedAt: item.inputRequest.askedAt.toISOString(),
             note: item.inputRequest.note,
             answeredAt: toIsoOrNull(item.inputRequest.answeredAt),

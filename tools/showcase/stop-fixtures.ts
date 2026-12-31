@@ -18,6 +18,8 @@
 
 import { CHECKS_REPEAT } from "@tools/fakes/stop-fixtures";
 
+import type { InputBrief } from "@/server/domain/input-brief";
+
 /** 見本のタスクの題と説明。 */
 export const STOP_ITEMS = {
   failed: {
@@ -197,3 +199,39 @@ export const CLOSING_STOP_QUESTION = [
  * 参照の1つは、同じリポジトリの Issue、もう1つは、ほかのリポジトリの Issue。
  */
 export const CLOSING_STOP_COMMIT_CLOSING = "Fixes #31\nCloses acme/store-web#8";
+
+/** `awaitingInput` の最後の文の要点。決めることを2つ持ち、1つには勧めがない。 */
+export const AWAITING_INPUT_BRIEF: InputBrief = {
+  kind: "decide",
+  headline:
+    "併用を止める変更は途中で、止める範囲を決めてもらう必要があります。",
+  facts: [
+    "割引コードどうしの併用は、断るようにした",
+    "型の検査に、まだ50件ほどの誤りが残っている",
+    "併用を断ったときの画面の文は、まだない",
+  ],
+  questions: [
+    {
+      text: "クーポンとポイントの併用も、止めますか？",
+      options: ["止める", "割引コードだけを止める"],
+      recommended: null,
+      reason:
+        "説明の「割引コード」が、クーポンとポイントを含むかが分からないため。",
+    },
+    {
+      text: "残りの作業を、3つに分けて進めますか？",
+      options: ["分けて進める", "このまま1つで進める"],
+      recommended: 1,
+      reason: "1つの作業にしては大きく、分けると確かめながら進められるため。",
+    },
+  ],
+};
+
+/** `unchangedStop` の最後の文の要点。変えることがないので、決めることもない。 */
+export const UNCHANGED_BRIEF: InputBrief = {
+  kind: "settled",
+  headline:
+    "送料の端数は、すでに切り捨てになっていたため、何も変えていません。",
+  facts: ["同じ内容のテストも、すでにある"],
+  questions: [],
+};

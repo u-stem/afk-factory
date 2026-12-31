@@ -1,3 +1,4 @@
+import type { InputBrief } from "@/server/domain/input-brief";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
 import {
@@ -103,6 +104,8 @@ export type InputRequest = Omit<NewInputRequest, "facts"> & {
   readonly facts: InputRequestFacts | null;
   /** 事実が保存されているのに、読み戻せなかったか。真のとき、`facts` は null である。 */
   readonly factsUnreadable: boolean;
+  /** 最後の文の要点。まだ作っていないか、作れなかったか、読み戻せないときは null。 */
+  readonly brief: InputBrief | null;
   /** 人が渡した補足。渡していないか、補足なしで続けたときは null。 */
   readonly note: string | null;
   /** 人が「続ける」を押した時刻。押していなければ null。 */
