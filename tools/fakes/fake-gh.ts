@@ -1451,7 +1451,7 @@ export function isDefaultBranchCiQuery(query: string): boolean {
   return query === DEFAULT_BRANCH_CI_QUERY;
 }
 
-/** 既定のブランチの CI を読む問い合わせに答える。先頭は `MERGE_COMMIT_SHA` で、チェックは、いつも成功(`SUCCESS`)である。 */
+/** 既定のブランチの CI を読む問い合わせに答える。先頭は `MERGE_COMMIT_SHA` で、落ちた手順はない。 */
 export function defaultBranchCiAnswer(): Answer {
   return json({
     data: {

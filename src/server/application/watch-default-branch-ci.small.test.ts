@@ -3,10 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { ActiveScheduledCheck } from "@/server/application/ports/scheduled-check-round-store";
 import { createWatchDefaultBranchCi } from "@/server/application/watch-default-branch-ci";
-import type {
-  DefaultBranchCi,
-  MergeCheckState,
-} from "@/server/domain/post-merge";
+import type { DefaultBranchCi } from "@/server/domain/post-merge";
 import { NO_STREAKS } from "@/server/domain/scheduled-check-round";
 
 const NOW = new Date("2026-12-31T00:00:00.000Z");
@@ -35,11 +32,14 @@ function check(
   };
 }
 
-function ci(state: MergeCheckState): GithubAnswer<DefaultBranchCi | null> {
-  return { ok: true, value: { headSha: HEAD, state } };
+// 既定のブランチの先頭の CI の答え。落ちた手順の名前を並べる。
+function ci(
+  ...failedSteps: readonly string[]
+): GithubAnswer<DefaultBranchCi | null> {
+  return { ok: true, value: { headSha: HEAD, failedSteps } };
 }
 
-const FAILED = ci("failure");
+const FAILED = ci("Run bun audit");
 
 type Options = {
   readonly checks?: readonly ActiveScheduledCheck[];
@@ -111,8 +111,8 @@ function setUp(options: Options = {}) {
   };
 }
 
-describe("a failed CI of the default branch", () => {
-  test("asks for the checks of the repository, for the commit that failed", async () => {
+describe("a CI that failed at the command of a check", () => {
+  test("asks for every check of the command, for the commit that failed", async () => {
     const { watch, requests } = setUp({ checks: [check("c1"), check("c2")] });
 
     await watch();
@@ -145,14 +145,14 @@ describe("a failed CI of the default branch", () => {
     await watch();
 
     expect(logs).toEqual([
-      "Scheduled check c1 runs early: the CI of the default branch failed",
+      "Scheduled check c1 runs early: the CI of the default branch failed at its command",
     ]);
   });
 
   test("leaves the checks of another repository alone", async () => {
     const { watch, requests } = setUp({
       checks: [check("c1"), check("c2", { repository: "acme/api" })],
-      answers: { "acme/web": ci("success") },
+      answers: { "acme/web": ci() },
     });
 
     await watch();
@@ -161,12 +161,10 @@ describe("a failed CI of the default branch", () => {
   });
 });
 
-describe("another state of the default branch", () => {
+describe("a CI that says nothing about a check", () => {
   test.each<[string, GithubAnswer<DefaultBranchCi | null>]>([
-    ["a CI that passed", ci("success")],
-    ["a CI that has not finished", ci("pending")],
-    ["a CI that was canceled", ci("cancelled")],
-    ["no CI", ci("none")],
+    ["no failed step", ci()],
+    ["a failed step of another command", ci("Run bun run e2e")],
     ["no default branch", { ok: true, value: null }],
   ])("asks for nothing with %s", async (_case, answer) => {
     const { watch, requests } = setUp({ answers: { "acme/web": answer } });
@@ -174,6 +172,19 @@ describe("another state of the default branch", () => {
     await watch();
 
     expect(requests).toEqual([]);
+  });
+
+  test("leaves a check of another command alone", async () => {
+    const { watch, requests } = setUp({
+      checks: [
+        check("c1"),
+        check("c2", { approvedCommand: "bun tools/research.ts" }),
+      ],
+    });
+
+    await watch();
+
+    expect(requests.map(([id]) => id)).toEqual(["c1"]);
   });
 });
 
@@ -273,7 +284,7 @@ describe("the questions to GitHub", () => {
     });
 
     await watch();
-    answer("acme/web", ci("success"));
+    answer("acme/web", ci());
     await watch();
     answer("acme/web", { ok: false, failure: "gh_timeout" });
     await watch();

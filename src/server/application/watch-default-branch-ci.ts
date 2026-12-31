@@ -8,13 +8,16 @@ import type {
 } from "@/server/application/ports/scheduled-check-round-store";
 import { failsForAllRepositories } from "@/server/domain/gh-failure";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { DefaultBranchCi } from "@/server/domain/post-merge";
+import { failedInCi } from "@/server/domain/scheduled-check";
 import { SCHEDULED_CHECK_CONFIG_BLOCKS } from "@/server/domain/scheduled-check-round";
 
 /**
- * 既定のブランチの CI が落ちたとき、点検を、予定を待たずに流すよう頼むユースケースを作る。
+ * 既定のブランチの CI が、点検と同じコマンドで落ちたとき、その点検を、予定を待たずに流すよう頼むユースケースを作る。
  *
  * 点検が見つける問題(依存の脆弱性など)は、コードを変えなくても起きる。CI が同じコマンドを流していれば、点検の時刻より先に落ちるためである。
- * CI が落ちた訳は見ない。どの点検と関わるかは、コマンドの文からは決められないので、有効な点検をすべて流し、点検の結果に任せる。
+ * ほかの手順で落ちたときは、頼まない。CI と関わりのない点検(調べものなど)を、CI が落ちるたびに流さないため。
+ * 同じコマンドかは、落ちた手順の名前で決める(`failedInCi`)。
  * 頼むのは、1つの点検につき、落ちたコミット1つに1回である。落ちたままの間に、同じ点検を繰り返さないため(`requestForCiFailure`)。
  * 頼んだ後の進み方は、人が「今すぐ点検」を押したときと同じである。次の予定は変わらない。
  *
@@ -54,16 +57,18 @@ export function createWatchDefaultBranchCi(deps: {
     );
   }
 
-  function requestAll(
+  function requestFailed(
     checks: readonly ActiveScheduledCheck[],
-    headSha: string,
+    { headSha, failedSteps }: DefaultBranchCi,
   ): void {
-    const requested = checks.filter(({ id }) =>
-      deps.rounds.requestForCiFailure(id, headSha, deps.clock.now()),
+    const requested = checks.filter(
+      ({ id, approvedCommand }) =>
+        failedInCi(approvedCommand, failedSteps) &&
+        deps.rounds.requestForCiFailure(id, headSha, deps.clock.now()),
     );
     for (const { id } of requested) {
       deps.log(
-        `Scheduled check ${id} runs early: the CI of the default branch failed`,
+        `Scheduled check ${id} runs early: the CI of the default branch failed at its command`,
       );
     }
     if (requested.length > 0) deps.onRequested();
@@ -84,9 +89,7 @@ export function createWatchDefaultBranchCi(deps: {
         if (failsForAllRepositories(answer.failure)) return;
         continue;
       }
-      if (answer.value?.state === "failure") {
-        requestAll(checks, answer.value.headSha);
-      }
+      if (answer.value !== null) requestFailed(checks, answer.value);
     }
   }
 

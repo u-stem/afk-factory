@@ -186,12 +186,12 @@ export type DefaultBranchHead = {
   readonly containsCommit: boolean;
 };
 
-/** 既定のブランチの先頭のコミットと、そのチェックの状態。CI が落ちたときに、点検を早めるために読む。 */
+/** 既定のブランチの先頭のコミットと、CI の落ちた手順。CI と同じコマンドの点検を、早めるために読む。 */
 export type DefaultBranchCi = {
   /** 先頭のコミットの SHA。 */
   readonly headSha: string;
-  /** 先頭のコミットのチェックの状態。マージのコミットと同じ決め方である。 */
-  readonly state: MergeCheckState;
+  /** 落ちた手順の名前。落ちた手順がなければ空。リポジトリのワークフローが決めた文字列である。 */
+  readonly failedSteps: readonly string[];
 };
 
 /**
