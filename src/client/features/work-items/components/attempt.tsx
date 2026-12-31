@@ -19,11 +19,11 @@ import {
   BodyPart,
 } from "@/client/features/work-items/components/attempt-frame";
 import {
-  AttemptMeta,
   AttemptNote,
   AttemptReportNote,
   AttemptTitle,
 } from "@/client/features/work-items/components/attempt-header-parts";
+import { AttemptMeta } from "@/client/features/work-items/components/attempt-meta";
 import {
   HumanNote,
   RequestContent,

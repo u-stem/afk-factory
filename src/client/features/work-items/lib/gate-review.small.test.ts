@@ -22,6 +22,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   openQuestions: [],
   mockup: null,
   mockupVersion: 0,
+  mockupRedoable: false,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
@@ -259,6 +260,7 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
             ...DESIGN,
             mockup: null,
             mockupVersion: 0,
+            mockupRedoable: false,
             details: {
               impact: "None.",
               sections: [{ kind: "migration", text: "Copy, then switch." }],
@@ -460,6 +462,7 @@ describe("approvalEffectOf", () => {
           ...DESIGN,
           mockup: null,
           mockupVersion: 0,
+          mockupRedoable: false,
           details: {
             impact: "None.",
             sections: [{ kind: "migration", text: "Copy, then switch." }],

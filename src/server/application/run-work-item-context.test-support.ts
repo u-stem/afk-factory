@@ -38,6 +38,10 @@ import type { DesignRefutation } from "@/server/domain/design-refutation";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GateRedo, InFlow } from "@/server/domain/gate-document";
+import type {
+  FinishedMockupRevision,
+  MockupRevision,
+} from "@/server/domain/mockup-revision";
 import type { MutationTest } from "@/server/domain/mutation-test";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
@@ -611,6 +615,55 @@ export function createFakeDesignMockups(
   };
 }
 
+/**
+ * メモリに持つ、画面のモックアップの直しの保存先。直した見本の HTML は、替えない。
+ *
+ * @param initial はじめから持つ直し。
+ * @returns 保存先と、終えた結果を並べる `finished`。
+ */
+export function createFakeMockupRevisions(
+  initial: readonly MockupRevision[] = [],
+): RunWorkItemDeps["mockupRevisions"] & {
+  finished(): readonly FinishedMockupRevision[];
+} {
+  const finished: FinishedMockupRevision[] = [];
+  return {
+    listByRun: (runId) =>
+      initial
+        .filter((one) => one.runId === runId)
+        .map((one) => {
+          const end = finished.find(({ number }) => number === one.number);
+          return end === undefined
+            ? one
+            : {
+                ...one,
+                result: resultOf(end),
+                costUsd: end.costUsd,
+                activeMs: end.activeMs,
+                finishedAt: end.finishedAt,
+              };
+        }),
+    finish: (revision) => {
+      finished.push(revision);
+    },
+    finished: () => finished,
+  };
+}
+
+// 記録に残る結果。見本は含まない。
+function resultOf(end: FinishedMockupRevision): MockupRevision["result"] {
+  switch (end.outcome) {
+    case "drawn":
+      return { outcome: end.outcome, reason: null };
+    case "declined":
+      return { outcome: end.outcome, reason: end.reason };
+    case "failed":
+      return { outcome: end.outcome, reason: end.reason };
+    case "skipped":
+      return { outcome: end.outcome, reason: end.reason };
+  }
+}
+
 /** 画像の付いていないタスク。 */
 export const NO_IMAGES: Pick<RunWorkItemDeps, "images" | "imageFiles"> = {
   images: { list: () => [], listFailures: () => [], find: unused },
@@ -794,6 +847,7 @@ function runAt(now: Date): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     commitSignature: TRAILER,
   };
 }
@@ -876,6 +930,7 @@ export function fakeContext(
       runDesigns: createFakeRunDesigns(),
       designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
       designRedos: createFakeGateRedos(),
+      mockupRevisions: createFakeMockupRevisions(),
       workItems: {
         findById: unused,
         setStatus: unused,

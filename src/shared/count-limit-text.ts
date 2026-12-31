@@ -16,6 +16,7 @@ export const COUNT_LIMIT_TEXTS = {
     unit: "回",
   },
   gateRedoLimit: { title: "要件と設計のやり直しの回数", unit: "回" },
+  mockupRedoLimit: { title: "モックアップの直しの回数", unit: "回" },
   mcpOpenItemLimit: { title: "MCP から追加できる数", unit: "件" },
   issueOpenItemLimit: { title: "Issue から追加できる数", unit: "件" },
   pullRequestOpenItemLimit: { title: "PR から追加できる数", unit: "件" },

@@ -45,6 +45,11 @@ function LimitSettingGroups({ factory }: { factory: Factory }) {
           description="1つの作業で要件か設計のやり直しを依頼できる回数です。"
           factory={factory}
         />
+        <CountLimitRow
+          field="mockupRedoLimit"
+          description="1つの設計で画面のモックアップの直しを依頼できる回数です。"
+          factory={factory}
+        />
       </SettingGroup>
       <SettingGroup title="修正とレビューの回数">
         <CountLimitRow

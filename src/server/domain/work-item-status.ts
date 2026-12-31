@@ -102,6 +102,8 @@ const OWN_STATUS_CHANGE_REASONS = [
   "design_written",
   "design_approved",
   "design_redone",
+  "mockup_redone",
+  "mockup_returned",
   "design_split",
   "children_done",
   "input_given",
@@ -141,6 +143,8 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `requirements_redone` は、人が注文を添えて要件のやり直しを頼んだとき（`design_redone` と同じ）。
  * `design_approved` は、人が「この設計で進める」を押したとき（状態は一時停止のまま変わらない）。
  * `design_redone` は、人が注文を添えて設計のやり直しを頼んだとき（状態は一時停止のまま変わらない）。前の実行を終え、やり直しの新しい実行を、再開を求めた一時停止として足す。
+ * `mockup_redone` は、人が注文を添えて画面のモックアップの直しを頼んだとき（状態は一時停止のまま変わらない）。同じ実行を、再開を求めた一時停止にする。
+ * `mockup_returned` は、その直しを終えた実行を、ファクトリーが設計の門でまた一時停止にしたとき。直せなかったときも同じである。門に初めて着いた `design_written` と分け、門に着いた数を増やさない。
  * `design_split` は、人が分ける案のある設計を承認して、サブタスクを足し、一時停止からサブタスクの完了待ちへ移ったとき。親の実行は、実装に進まず、PR を作らずに終える。
  * `children_done` は、サブタスクがすべて完了したため、ファクトリーがサブタスクの完了待ちから完了へ移したとき。
  * `input_given` は、人が補足を渡して、続きの実行を始めたとき(入力待ちから進行中へ)。進行中から入力待ちへ移るときは、失敗の種類を理由にする。

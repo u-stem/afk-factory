@@ -176,6 +176,7 @@ import { createRecordCiResult } from "@/server/application/record-ci-result";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRecordServerStart } from "@/server/application/record-server-start";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
+import { createRedoMockup } from "@/server/application/redo-mockup";
 import { createRefreshConfig } from "@/server/application/refresh-config";
 import { createRefreshScheduledChecks } from "@/server/application/refresh-scheduled-checks";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
@@ -363,6 +364,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
@@ -1564,6 +1566,7 @@ const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
 const designMockupRepository = createSqliteDesignMockupRepository(db);
+const mockupRevisionRepository = createSqliteMockupRevisionRepository(db);
 const workItemImageRepository = createSqliteWorkItemImageRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
@@ -1641,6 +1644,7 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
+  mockupRevisions: mockupRevisionRepository,
   images: workItemImageRepository,
   imageFiles: createRunImageFiles(),
   replaceFile,
@@ -3055,6 +3059,7 @@ const apiUseCases: ApiUseCases = {
     runDesigns: runDesignRepository,
     designRefutations: designRefutationRepository,
     designRedos: designRedoRepository,
+    mockupRevisions: mockupRevisionRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,
     fixRereviewWaits,
@@ -3208,6 +3213,7 @@ const apiUseCases: ApiUseCases = {
     requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
+    mockupRevisions: mockupRevisionRepository,
     git,
     dirs,
     clock: systemClock,
@@ -3300,6 +3306,18 @@ const apiUseCases: ApiUseCases = {
     dirs,
     clock: systemClock,
     ids: uuidV7IdGenerator,
+    onMayStart: startSoon,
+  }),
+  redoMockup: createRedoMockup({
+    workItems: repository,
+    runs: runRepository,
+    runDesigns: runDesignRepository,
+    mockupRevisions: mockupRevisionRepository,
+    settings: settingsRepository,
+    products: productRepository,
+    git,
+    dirs,
+    clock: systemClock,
     onMayStart: startSoon,
   }),
   recordCloseReason: createRecordCloseReason({

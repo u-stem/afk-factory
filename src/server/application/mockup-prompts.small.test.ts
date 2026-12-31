@@ -29,6 +29,12 @@ describe.each(["implementation", "redo", "review"] as const)(
       ]).toEqual([true, true]);
     });
 
+    test("tell to read the states that are hidden at first too", () => {
+      expect(linesOf[reader](FILE).join("\n")).toContain(
+        "はじめは隠れている状態も読み、",
+      );
+    });
+
     test("are not there without a mockup", () => {
       expect(linesOf[reader](undefined)).toEqual([]);
     });
@@ -45,11 +51,23 @@ test.each(["implementation", "review"] as const)(
 );
 
 test.each(["implementation", "review"] as const)(
-  "the lines for the %s keep the boxes that only hold the mockup out of the real screen",
+  "the lines for the %s keep the switch and the boxes that only the mockup has out of the real screen",
   (reader) => {
     expect(linesOf[reader](FILE).join("\n")).toContain(
-      "見本の画面を収める箱（幅、横の動き、その属性）は、",
+      "見本の状態の切り替え、見本の画面を収める箱（幅、横の動き、その属性）は、",
     );
+  },
+);
+
+test.each(["implementation", "review"] as const)(
+  "the lines for the %s name the states to match, so that the old screen is not one of them",
+  (reader) => {
+    const text = linesOf[reader](FILE).join("\n");
+
+    expect([
+      text.includes("「後」と、空や失敗などの状態の、配置、文、部品の状態"),
+      text.includes("ほかの状態"),
+    ]).toEqual([true, false]);
   },
 );
 

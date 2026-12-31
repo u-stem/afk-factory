@@ -37,6 +37,7 @@ function setUp(found: boolean) {
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    redoMockup: () => false,
     approveSplit: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,

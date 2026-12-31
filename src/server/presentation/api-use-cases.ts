@@ -68,6 +68,7 @@ import type { RecheckProductExtension } from "@/server/application/recheck-produ
 import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
 import type { RedoGateDocument } from "@/server/application/redo-gate-document";
+import type { RedoMockup } from "@/server/application/redo-mockup";
 import type { RefreshScheduledChecks } from "@/server/application/refresh-scheduled-checks";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
@@ -202,6 +203,7 @@ export type ApiUseCases = {
   readonly approvePush: ApprovePush;
   readonly approveGateDocument: ApproveGateDocument;
   readonly redoGateDocument: RedoGateDocument;
+  readonly redoMockup: RedoMockup;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
   readonly requestConflictResolution: RequestConflictResolution;

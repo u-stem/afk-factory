@@ -102,6 +102,7 @@ describe("humanTurnOf for a pause", () => {
     "usage_limit",
     "requirements_redo",
     "design_redo",
+    "mockup_redo",
   ] as const)("is not a turn for %s", (reason) => {
     expect(humanTurnOf(paused(reason))).toBeNull();
   });

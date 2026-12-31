@@ -322,6 +322,7 @@ describe("isAttemptExpandable", () => {
             openQuestions: [],
             mockup: null,
             mockupVersion: 0,
+            mockupRedoable: false,
             details: null,
             digest: "d".repeat(64),
             costUsd: 0.5,

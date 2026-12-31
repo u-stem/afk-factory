@@ -29,7 +29,7 @@ import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/s
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
-import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
+import { insertMockupRevision } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -1411,7 +1411,7 @@ describe("number", () => {
         activeMs: 1000,
         createdAt: CREATED_AT,
       });
-      createSqliteMockupRevisionRepository(db).request({
+      insertMockupRevision(db, {
         runId: `run-of-${id}`,
         note: "Move the box.",
         places: [],

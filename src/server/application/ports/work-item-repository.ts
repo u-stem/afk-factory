@@ -11,6 +11,7 @@ import type {
 } from "@/server/domain/audit-attribution";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
+import type { MockupPlace } from "@/server/domain/mockup-revision";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
 import type { PauseReason } from "@/server/domain/run";
 import type {
@@ -418,6 +419,27 @@ export interface WorkItemRepository {
     readonly run: NewGateRedoRun;
     readonly note: string;
     readonly change: StatusChange;
+  }): boolean;
+
+  /**
+   * 人が、画面のモックアップの直しを頼む。次の3つを、1つのトランザクションで書く。
+   *
+   * - 終えていない直しの行を足す
+   * - 設計の門で止めた実行を、直しを待つ一時停止(`mockup_redo`)に替える。「再開」を押した時刻と、止めた時刻は、直しの行の頼んだ時刻(`change.at`)と同じになる。ファクトリーが、ほかの再開と同じに、枠が空いたら始める
+   * - 状態の履歴に1行足す(状態は一時停止のまま)
+   *
+   * タスクが一時停止で、実行が設計の門の理由(`design_review`)の一時停止で、「再開」を求めておらず、設計の承認がなく、終えていない直しがないときだけ書く。
+   * 設計の指紋、今の見本があるか、回数の上限、残りの金額と時間は、呼ぶ側が確かめる。
+   *
+   * @param input `runId` は設計を書いた実行。`note` は人の注文。`places` は注文が指す場所。`change` は履歴の1行で、実行の ID は `runId` になる。
+   * @returns 書いたら true。止めた状態でないか、承認か、終えていない直しがあれば、何も書かずに false。
+   */
+  redoMockup(input: {
+    readonly workItemId: string;
+    readonly runId: string;
+    readonly note: string;
+    readonly places: readonly MockupPlace[];
+    readonly change: Pick<StatusChange, "at" | "actor" | "reason">;
   }): boolean;
 
   /**

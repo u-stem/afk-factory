@@ -19,6 +19,7 @@ import {
   designApprovalBody,
   gateApprovalBody,
   gateRedoBody,
+  mockupRedoBody,
   pushApprovalBody,
   runChangeBody,
   screenshotPath,
@@ -263,6 +264,27 @@ export function runRoutes(useCases: ApiUseCases) {
           ),
           409,
         );
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/mockup-redo",
+      pathParams(runPath),
+      jsonBody(mockupRedoBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.redoMockup(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえる。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
       },
     )
     .patch(

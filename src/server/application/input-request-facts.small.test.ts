@@ -58,6 +58,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 type Entry = Awaited<ReturnType<GitWorkspace["treeDiff"]>>[number];

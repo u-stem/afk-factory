@@ -45,6 +45,7 @@ import {
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
+import { isRunPlaceKind } from "@/server/domain/run-place";
 import { type LimitStop, readLimitStop } from "@/server/domain/stage-limits";
 import { isWorkItemKind } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -116,6 +117,7 @@ const RUN_COLUMNS = {
   baseSha: runs.baseSha,
   targetSha: runs.targetSha,
   conflictHeadSha: runs.conflictHeadSha,
+  placeKind: runs.placeKind,
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
@@ -147,6 +149,7 @@ type RunRow = Omit<
   | "pauseReason"
   | "closeReason"
   | "pattern"
+  | "placeKind"
   | "report"
   | "reportUnreadable"
   | "reviewReport"
@@ -166,6 +169,7 @@ type RunRow = Omit<
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
   readonly pattern: string | null;
+  readonly placeKind: string | null;
 };
 
 /**
@@ -196,7 +200,7 @@ export function readLastPushedSha(
   return row?.pushedSha ?? null;
 }
 
-// 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 段階、結果、失敗の種類、一時停止の理由、閉じた理由、パターン、動いた場所は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 // タスクの最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じタスクに、それより新しい実行がない実行を選ぶ条件。
 export function isLatestRunOfItem(db: AppDatabase) {
@@ -230,34 +234,26 @@ function readSpend(value: unknown): Spend | null {
   return SPEND_SCHEMA.safeParse(value).data ?? null;
 }
 
-function toRunSummary(
-  row: Omit<
-    RunRow,
-    "report" | "reviewReport" | "changeSummary" | "autoReviewReasons"
-  >,
-): RunSummary {
-  const { phase, result, failureKind, pauseReason, closeReason, pattern } = row;
-  if (
-    isRunPhase(phase) &&
-    isRunResult(result) &&
-    (failureKind === null || isFailureKind(failureKind)) &&
-    (pauseReason === null || isPauseReason(pauseReason)) &&
-    (closeReason === null || isCloseReason(closeReason)) &&
-    (pattern === null || isFlowPattern(pattern))
-  ) {
-    return {
-      ...row,
-      phase,
-      result,
-      failureKind,
-      limitStop: readLimitStop(parseJsonColumn(row.limitStop)),
-      fixStageSpent: readSpend(parseJsonColumn(row.fixStageSpent)),
-      pauseReason,
-      closeReason,
-      pattern,
-    };
-  }
-  const fields = [
+// 今の値の一覧にない値を持つ列の名前。エラーの文に使う。
+function invalidFieldsOf({
+  phase,
+  result,
+  failureKind,
+  pauseReason,
+  closeReason,
+  pattern,
+  placeKind,
+}: Pick<
+  RunRow,
+  | "phase"
+  | "result"
+  | "failureKind"
+  | "pauseReason"
+  | "closeReason"
+  | "pattern"
+  | "placeKind"
+>): readonly string[] {
+  return [
     ...(isRunPhase(phase) ? [] : ["phase"]),
     ...(isRunResult(result) ? [] : ["result"]),
     ...(failureKind === null || isFailureKind(failureKind)
@@ -270,8 +266,50 @@ function toRunSummary(
       ? []
       : ["closeReason"]),
     ...(pattern === null || isFlowPattern(pattern) ? [] : ["pattern"]),
+    ...(placeKind === null || isRunPlaceKind(placeKind) ? [] : ["placeKind"]),
   ];
-  const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
+}
+
+function toRunSummary(
+  row: Omit<
+    RunRow,
+    "report" | "reviewReport" | "changeSummary" | "autoReviewReasons"
+  >,
+): RunSummary {
+  const {
+    phase,
+    result,
+    failureKind,
+    pauseReason,
+    closeReason,
+    pattern,
+    placeKind,
+  } = row;
+  if (
+    isRunPhase(phase) &&
+    isRunResult(result) &&
+    (failureKind === null || isFailureKind(failureKind)) &&
+    (pauseReason === null || isPauseReason(pauseReason)) &&
+    (closeReason === null || isCloseReason(closeReason)) &&
+    (pattern === null || isFlowPattern(pattern)) &&
+    (placeKind === null || isRunPlaceKind(placeKind))
+  ) {
+    return {
+      ...row,
+      phase,
+      result,
+      failureKind,
+      limitStop: readLimitStop(parseJsonColumn(row.limitStop)),
+      fixStageSpent: readSpend(parseJsonColumn(row.fixStageSpent)),
+      pauseReason,
+      closeReason,
+      pattern,
+      placeKind,
+    };
+  }
+  const reasons = invalidFieldsOf(row)
+    .map((field) => `${field} invalid_value`)
+    .join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
 }
 

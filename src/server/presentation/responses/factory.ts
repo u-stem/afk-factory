@@ -141,6 +141,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       ciFixLimit: settings.ciFixLimit,
       automatedRevisionLimit: settings.automatedRevisionLimit,
       gateRedoLimit: settings.gateRedoLimit,
+      mockupRedoLimit: settings.mockupRedoLimit,
       mcpOpenItemLimit: settings.mcpOpenItemLimit,
       issueOpenItemLimit: settings.issueOpenItemLimit,
       pullRequestOpenItemLimit: settings.pullRequestOpenItemLimit,

@@ -81,6 +81,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     workItemKind: "feature",
   };
 }

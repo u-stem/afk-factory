@@ -57,6 +57,7 @@ export function createRunFixture(
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     ...overrides,
   });
 }

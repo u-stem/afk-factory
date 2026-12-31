@@ -450,6 +450,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 終えられなかった反証は、`/items/:design-redone/runs` にある
   - 設計に添えた、画面のモックアップ（`tools/showcase/mockup.html`）
     - 描けた見本は、`/items/:design-redone/runs` にある
+      - 変更の後、変更の前、一致がないときを、中のラジオボタンで切り替えられる
     - 作れなかった理由は、`/items/:design-gate/runs` にある
   - PR の前のレビュー
   - 修正の依頼と、その答え
@@ -460,6 +461,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 指定どおりの回は、`/items/:merged/runs` にある
       - モデルの行は出ない
   - 入力待ちの止まり
+  - コマンドを動かした場所
+    - 囲いの中で動いた回と、この Mac でそのまま動いた回は、`/items/:failed/runs` にある
+    - VM の中で動いた回は、`/items/:ci-fixing/runs` と `/items/:awaiting-input/runs` にある
   - 実行が使う VM の様子（`tools/showcase/sandboxes.ts`）
     - 動いている VM は、`/items/:ci-fixing/runs` にある
       - 一時停止のタスクなので、本物では、見回りがすぐ VM を止める

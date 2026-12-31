@@ -132,6 +132,7 @@ const PAUSED_FOR_LIMIT: Run = {
   reportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,

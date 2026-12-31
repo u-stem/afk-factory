@@ -98,6 +98,7 @@ const PASSING_PAUSES: ReadonlySet<string | null> = new Set([
   "usage_limit",
   "requirements_redo",
   "design_redo",
+  "mockup_redo",
 ]);
 
 // 人が動くと進むタスクか。`turn` を持たない古いサーバーの応答では、状態から決める。

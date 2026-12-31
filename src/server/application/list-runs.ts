@@ -4,6 +4,7 @@ import type {
 } from "@/server/application/finding-fix-progress";
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { redoableGateOf } from "@/server/application/gate-document-records";
+import { redoableMockupOf } from "@/server/application/mockup-redo-records";
 import type { StopResumes } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -15,6 +16,7 @@ import type {
 } from "@/server/application/ports/fix-rereview-store";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
@@ -62,6 +64,7 @@ import {
   type ThreadResolveCount,
 } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
+import type { MockupRevision } from "@/server/domain/mockup-revision";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type {
@@ -223,6 +226,10 @@ export type ListedRun = Run & {
   readonly designRedone: boolean;
   /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(設定の `gateRedoLimit`)に達していれば false。 */
   readonly designRedoable: boolean;
+  /** 人が頼んだ、画面のモックアップの直し。番号の順で、頼んでいなければ空。 */
+  readonly mockupRevisions: readonly MockupRevision[];
+  /** 人が、設計の確認で、画面のモックアップの直しを頼めるか。上限(設定の `mockupRedoLimit`)に達していれば false。残りの金額と時間は、頼みを受けるときに確かめる。 */
+  readonly mockupRedoable: boolean;
   /** 終えた操作の録画の記録。録る条件に当たらなかった実行と、録っている途中の実行は null。実行の「録画を残す」の入切(`recording`)とは別である。 */
   readonly screenRecording: ListedRecording | null;
   /** 終えた画面の撮影の記録。撮る条件に当たらなかった実行と、撮っている途中の実行は null。 */
@@ -313,6 +320,19 @@ function valueOf<T>(records: ReadonlyMap<string, T>, runId: string): T | null {
   return records.get(runId) ?? null;
 }
 
+// 画面のモックアップの直しの欄。頼めるかは、頼みを受ける側(`createRedoMockup`)と、同じ関数で決める。
+function mockupRevisionFactsOf(
+  deps: Parameters<typeof redoableMockupOf>[0],
+  run: Run,
+  records: ReadonlyMap<string, readonly MockupRevision[]>,
+): Pick<ListedRun, "mockupRevisions" | "mockupRedoable"> {
+  const mockupRevisions = records.get(run.id) ?? [];
+  return {
+    mockupRevisions,
+    mockupRedoable: redoableMockupOf(deps, run, mockupRevisions) !== undefined,
+  };
+}
+
 // 実行の起動の記録から決まる欄。
 function launchFactsOf(
   run: Run,
@@ -396,6 +416,7 @@ function findingStatusesOf(
  * 設計の反証の記録(`designRefutation`)も添える。画面と CLI が、設計の後に、反論と答えを出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
+ * 画面のモックアップの直しの記録(`mockupRevisions`)と、直しを頼めるか(`mockupRedoable`)も添える。画面と CLI が、設計の後に、直しの結果を出すため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 操作の録画の記録(`screenRecording`)も、実行ごとに添える。画面が、実行の回に、録画か、録れなかった理由を出すため。
  * 画面の撮影の記録(`screenshots`)も、実行ごとに添える。画面が、実行の回に、見本と並べた画像か、撮れなかった理由を出すため。
@@ -450,6 +471,7 @@ export function createListRuns(deps: {
   readonly threadResolves: Pick<ReviewThreadResolveStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
+  readonly mockupRevisions: Pick<MockupRevisionRepository, "listByWorkItem">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -484,6 +506,7 @@ export function createListRuns(deps: {
     const designs = deps.runDesigns.listByWorkItem(workItemId);
     const refutations = deps.designRefutations.listByWorkItem(workItemId);
     const designRedos = deps.designRedos.listByWorkItem(workItemId);
+    const mockupRevisions = deps.mockupRevisions.listByWorkItem(workItemId);
     const designRedone = new Set(
       [...designRedos.values()].map((redo) => redo.previousRunId),
     );
@@ -588,6 +611,7 @@ export function createListRuns(deps: {
         designRedo: designGate.redo,
         designRedone: designGate.redone,
         designRedoable: designRedoGate !== undefined,
+        ...mockupRevisionFactsOf(deps, run, mockupRevisions),
         screenRecording: listedRecording(recordings.get(run.id)),
         screenshots: listedScreenshots(
           deps.runScreenshots.findByRun(run.id),

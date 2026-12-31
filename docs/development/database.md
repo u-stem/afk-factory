@@ -603,6 +603,7 @@
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                                 |
 | `target_sha`           | text    | 修正の実行が、準備のときに知った、既定のブランチの先頭。NULL なら PR を作る実行か、まだ決まっていないか、この列を足す前の実行       |
 | `conflict_head_sha`    | text    | 既定のブランチを取り込んだ実行の、取り込む前の PR の先頭。NULL なら、取り込んでいないか、まだ決まっていない                         |
+| `place_kind`           | text    | コマンドを動かした場所。`mac`、`confined`、`sandbox`。NULL なら、決まる前に終わったか、この列を足す前の実行                         |
 | `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                                                             |
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                          |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                             |
@@ -737,6 +738,18 @@
     - `merge_commit_sha`
     - `close_reason`
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
+- `place_kind` は、実行のコマンドを動かす場所が決まったときに書く
+  - `mac` はこの Mac でそのまま、`confined` は囲いの中、`sandbox` は VM の中である
+  - 値は、domain が決める（`src/server/domain/run-place.ts` の `RUN_PLACE_KINDS`）
+  - 書くのは、`src/server/application/run-work-item-place.ts` の `settlePlace` だけである
+    - 囲いか VM を開けずに失敗した実行には、書かない
+    - 再開したときは、開き直した場所を書き直す
+  - 前の実行からは写さない
+    - 続きの実行、文書のやり直しの実行、修正の実行も、自分の場所を書く
+  - 読むだけのレビューの実行は、`mac` である
+    - VM も囲いも開かず、読む道具だけで動くため
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - MCP の入口と、タスクの一覧の応答には、出さない（API の実行の記録だけが返す）
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く
   - PR を作る実行と、コミットを足した修正の実行が書く
     - コミットを足さずに、既定のブランチの取り込みだけを push した実行も書く
@@ -1404,27 +1417,28 @@
 
 ### run_mockup_revisions
 
-| 列             | 型      | 意味                                                           |
-| -------------- | ------- | -------------------------------------------------------------- |
-| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                       |
-| `number`       | integer | 直しの番号。実行ごとに1から数える                              |
-| `note`         | text    | NOT NULL。人が添えた注文                                       |
-| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の番号の並び |
-| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか              |
-| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL          |
-| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                      |
-| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ         |
-| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ       |
-| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0  |
-| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0  |
-| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                             |
-| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL                |
+| 列             | 型      | 意味                                                          |
+| -------------- | ------- | ------------------------------------------------------------- |
+| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                      |
+| `number`       | integer | 直しの番号。実行ごとに1から数える                             |
+| `note`         | text    | NOT NULL。人が添えた注文                                      |
+| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の並び      |
+| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか             |
+| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL         |
+| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                     |
+| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ        |
+| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ      |
+| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0 |
+| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0 |
+| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                            |
+| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL               |
 
 - 画面のモックアップの直しの記録を持つ
   - 1回の直しが、1行である
 - 主キーは `run_id` と `number` の組である
 - 行は、頼まれたときに足し、終えたときに1回だけ、結果を書く
   - 終えていない行は、`outcome` が NULL である
+    - 使った分は、列でなく、読むときに `run_sessions` の設計の役割から求める
   - 終えていない行は、実行ごとに1件までである
     - 部分 UNIQUE インデックス（`run_mockup_revisions_open_unique`）でも守る
 - 承認した設計には、行を足さず、結果も書かない
@@ -1443,8 +1457,11 @@
   - 最初の見本と同じく、作れなかった記録（`unreadable_record`）として読む
 - `declined` の `reason` は、エージェントが書いた文である
   - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
-- 直しを頼む操作は、まだない
-  - 行を足して読む保存先だけがある
+- `places` の要素は、番号、要素の文、直前の見出し、要素の名前と順、HTML の断片を持つ
+  - 見本が替わると、番号だけでは、どこを指したかが分からなくなるため
+  - 番号のほかの文は、エージェントが書いた見本から来る
+- 行を足すのは、タスクの保存先の `redoMockup` だけである
+  - 実行の一時停止と、状態の履歴と、同じトランザクションで書く
 
 ### run_design_refutations
 
@@ -2627,13 +2644,14 @@
 | `actor`        | text    | 移したのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL          |
 
 - タスクの状態を移すたびに、状態と同じトランザクションで1行足す
-  - 足す保存先の操作は、次の6つである
+  - 足す保存先の操作は、次の7つである
     - `setStatus`
     - `finish`
     - `startRevision`
     - `parkForInput`
     - `startContinuation`
     - `redoGate`
+    - `redoMockup`
   - 状態が移らなかったときは、足さない
   - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
     - 状態は移らないが、承認したことを履歴に残すため
@@ -2642,9 +2660,12 @@
   - 例外: 人が「要件をやり直す」を押したときも、一時停止から一時停止への行を、理由 `requirements_redone` で足す
   - 例外: 人が「設計をやり直す」を押したときも、一時停止から一時停止への行を、理由 `design_redone` で足す
     - 行の `run_id` は、やり直しで足した、新しい実行である
+  - 例外: 人が画面のモックアップの直しを頼んだときも、一時停止から一時停止への行を足す
+    - 理由は `mockup_redone` である
+    - 行の `run_id` は、止めた同じ実行である
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
   - サーバーが止まって失敗にした実行を一時停止に変えた、失敗から一時停止への移り変わりである
-  - 動いているコードで行を足すのは、上の6つの操作だけである
+  - 動いているコードで行を足すのは、上の7つの操作だけである
 - タスクと実行を一緒に移すときは、実行の変更も同じトランザクションで書く
   - 一時停止、再開、中止、失敗、確認待ちへの移り変わりで、片方だけが移った状態を残さないため
 - 修正の実行が動いている間に PR が終わったときは、2つの実行を同じトランザクションで書く

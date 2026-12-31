@@ -3,6 +3,9 @@
   <head>
     <title>注文の履歴の見本</title>
     <style>
+      html {
+        scroll-padding-top: 96px;
+      }
       body {
         margin: 0;
         padding: 24px;
@@ -23,6 +26,38 @@
       p {
         margin: 0 0 8px;
         color: #57534e;
+      }
+      fieldset {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 20px;
+        margin: 16px 0 0;
+        padding: 6px 12px;
+        background: #fafaf9;
+        border: 1px solid #e7e5e4;
+        border-radius: 8px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 0;
+        cursor: pointer;
+      }
+      input[type="radio"] {
+        margin: 0;
+      }
+      body:has(#show-after:not(:checked)) .state-after {
+        display: none;
+      }
+      body:has(#show-before:not(:checked)) .state-before {
+        display: none;
+      }
+      body:has(#show-empty:not(:checked)) .state-empty {
+        display: none;
       }
       .screen {
         padding: 16px;
@@ -84,28 +119,41 @@
   <body>
     <h1>注文の履歴を、名前で絞り込む</h1>
     <p>
-      青い点線は、変わる所の印です。実物には出ません。名前と金額は作り物です。
+      青い点線は、変わる所の印です。点線と、状態の切り替えは、実物には出ません。名前と金額は作り物です。
     </p>
 
-    <h2>変更の前（広い幅）</h2>
-    <div class="wide" tabindex="0" role="region" aria-label="変更の前">
-      <div class="screen">
-        <div class="title">注文の履歴</div>
-        <div class="row">
-          <span>#1042</span><span>山田商店</span><span>¥3,200</span>
-        </div>
-        <div class="row">
-          <span>#1041</span><span>みなと食堂</span><span>¥12,800</span>
-        </div>
-        <div class="row">
-          <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+    <fieldset aria-label="見る状態">
+      <label>
+        <input type="radio" name="mockup-state" id="show-after" checked />
+        変更の後
+      </label>
+      <label>
+        <input type="radio" name="mockup-state" id="show-before" />
+        変更の前
+      </label>
+      <label>
+        <input type="radio" name="mockup-state" id="show-empty" />
+        一致する注文がないとき
+      </label>
+    </fieldset>
+
+    <section class="state-after">
+      <h2>変更の後（広い幅）</h2>
+      <div class="wide" tabindex="0" role="region" aria-label="変更の後">
+        <div class="screen">
+          <div class="title">注文の履歴</div>
+          <input class="field new" value="山" aria-label="名前で絞り込む" />
+          <div class="row">
+            <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+          </div>
+          <div class="row">
+            <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <h2>変更の後（広い幅）</h2>
-    <div class="wide" tabindex="0" role="region" aria-label="変更の後">
-      <div class="screen">
+      <h2>変更の後（狭い幅、最大 375px）</h2>
+      <div class="screen narrow">
         <div class="title">注文の履歴</div>
         <input class="field new" value="山" aria-label="名前で絞り込む" />
         <div class="row">
@@ -115,25 +163,33 @@
           <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
         </div>
       </div>
-    </div>
+    </section>
 
-    <h2>変更の後（狭い幅、最大 375px）</h2>
-    <div class="screen narrow">
-      <div class="title">注文の履歴</div>
-      <input class="field new" value="山" aria-label="名前で絞り込む" />
-      <div class="row">
-        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+    <section class="state-before">
+      <h2>変更の前（広い幅）</h2>
+      <div class="wide" tabindex="0" role="region" aria-label="変更の前">
+        <div class="screen">
+          <div class="title">注文の履歴</div>
+          <div class="row">
+            <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+          </div>
+          <div class="row">
+            <span>#1041</span><span>みなと食堂</span><span>¥12,800</span>
+          </div>
+          <div class="row">
+            <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+          </div>
+        </div>
       </div>
-      <div class="row">
-        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
-      </div>
-    </div>
+    </section>
 
-    <h2>一致する注文がないとき</h2>
-    <div class="screen">
-      <div class="title">注文の履歴</div>
-      <input class="field" value="海" aria-label="名前で絞り込む" />
-      <div class="empty new">見つかりません</div>
-    </div>
+    <section class="state-empty">
+      <h2>一致する注文がないとき</h2>
+      <div class="screen">
+        <div class="title">注文の履歴</div>
+        <input class="field" value="海" aria-label="名前で絞り込む" />
+        <div class="empty new">見つかりません</div>
+      </div>
+    </section>
   </body>
 </html>

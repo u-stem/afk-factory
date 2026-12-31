@@ -14,6 +14,7 @@ import type {
   RunPhase,
   RunResult,
 } from "@/server/domain/run";
+import type { RunPlaceKind } from "@/server/domain/run-place";
 import type { LimitStop } from "@/server/domain/stage-limits";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
@@ -174,6 +175,11 @@ export type Run = NewRun & {
    * 公開のときに、このコミットを第1の親にして、きれいなマージのコミットを作る。ほかの実行と、準備を終えていない実行は null。
    */
   readonly conflictHeadSha: string | null;
+  /**
+   * 実行のコマンドを動かした場所。場所が決まったときに書く(`settlePlace`)。
+   * 決まる前に終わった実行と、この列を足す前の実行は null。続きの実行と修正の実行も、前の実行からは写さず、自分の場所を書く。
+   */
+  readonly placeKind: RunPlaceKind | null;
   /** この実行が push したコミット。push しなかった実行と、失敗した実行は null。答えだけで終えた修正の実行も、頼まれていない衝突の解消を push した実行を除いて、null。 */
   readonly pushedSha: string | null;
   /**

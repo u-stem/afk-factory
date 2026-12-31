@@ -85,6 +85,7 @@ const ALL_CHANGED: FactorySettings = {
   ciFixLimit: 1,
   automatedRevisionLimit: 6,
   gateRedoLimit: 3,
+  mockupRedoLimit: 4,
   mcpOpenItemLimit: 30,
   issueOpenItemLimit: 40,
   pullRequestOpenItemLimit: 5,

@@ -132,6 +132,27 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test.each([
+    ["confined", " · 囲いの中で実行"],
+    ["sandbox", " · VM の中で実行"],
+    ["mac", ""],
+    [null, ""],
+  ] as const)(
+    "tells where a run worked after its cost: %s",
+    (placeKind, text) => {
+      const lines = show(
+        detail(),
+        [run({ placeKind, prNumber: 12 })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.filter((line) => line.includes("回目"))).toEqual([
+        `  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23${text} · PR #12`,
+      ]);
+    },
+  );
+
   test("names the version of Claude Code that the launches of a run used", () => {
     const runs = [
       run({
@@ -572,6 +593,7 @@ describe("renderDetail", () => {
               openQuestions: [],
               mockup: null,
               mockupVersion: 0,
+              mockupRedoable: false,
               details: null,
               digest: "d".repeat(64),
               costUsd: 0.1,
@@ -602,6 +624,7 @@ describe("renderDetail", () => {
       openQuestions: ["Should the search ignore case?"],
       mockup: null,
       mockupVersion: 0,
+      mockupRedoable: false,
       details: null,
       digest: "d".repeat(64),
       costUsd: 0.5,
@@ -652,6 +675,7 @@ describe("renderDetail", () => {
         ...DESIGN,
         mockup: { outcome: "not_needed", reason: "Only the wording changes." },
         mockupVersion: 0,
+        mockupRedoable: false,
       });
 
       expect(
@@ -680,6 +704,100 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain("  画面のモックアップ: なし");
+    });
+
+    describe("the revisions of the mockup", () => {
+      const REVISION = {
+        number: 1,
+        note: "Move the box.",
+        places: [{ number: 4, label: "MARK-place", heading: null }],
+        result: { outcome: "declined", reason: "MARK-declined" },
+        costUsd: 0.82,
+        activeMs: 108_000,
+        requestedAt: "2026-12-04T00:45:00.000Z",
+        finishedAt: "2026-12-04T00:50:00.000Z",
+      } as const;
+      const linesOf = (showReview: boolean, result: Run["result"] = "paused") =>
+        renderDetail(
+          toSafe(detail({ kind: "feature", number: 12 })),
+          toSafe([
+            run({
+              result,
+              design: {
+                ...DESIGN,
+                mockup: { outcome: "drawn", reason: null },
+              },
+              mockupRevisions: [
+                { ...REVISION, places: [...REVISION.places] },
+                {
+                  ...REVISION,
+                  number: 2,
+                  places: [],
+                  result: { outcome: "failed", reason: "run_budget" },
+                },
+                {
+                  ...REVISION,
+                  number: 3,
+                  places: [],
+                  result: null,
+                  finishedAt: null,
+                },
+              ],
+            }),
+          ]),
+          toSafe([]),
+          PLAIN,
+          "http://127.0.0.1:23500/items/x",
+          showReview,
+        );
+      const from = (lines: readonly string[]) => {
+        const start = lines.indexOf("  モックアップの直し");
+        return lines.slice(start - 2, start + 13);
+      };
+
+      test("are printed after the mockup, from the first one", () => {
+        expect(from(linesOf(true))).toEqual([
+          "  画面のモックアップ: 画面で見られます",
+          "",
+          "  モックアップの直し",
+          "  1件目 · 直しませんでした · $0.82 · 1分48秒",
+          "  │ Move the box.",
+          "  場所: 4「MARK-place」",
+          "  理由: MARK-declined",
+          "  2件目 · 直せませんでした · $0.82 · 1分48秒",
+          "  │ Move the box.",
+          "  理由: 1回の実行の金額の上限に達したため",
+          `  ${RUN_LIMIT_PLACE_TEXT}`,
+          "  3件目 · まだ終わっていません",
+          "  │ Move the box.",
+          "",
+          expect.any(String),
+        ]);
+      });
+
+      test.each<[Run["result"], string]>([
+        ["running", "まだ終わっていません"],
+        ["paused", "まだ終わっていません"],
+        ["succeeded", "途中で終わりました · $0.82 · 1分48秒"],
+        ["failed", "途中で終わりました · $0.82 · 1分48秒"],
+        ["canceled", "中止しました · $0.82 · 1分48秒"],
+      ])(
+        "tell what an open one spent once its run ended (%s)",
+        (result, text) => {
+          for (const showReview of [true, false]) {
+            expect(linesOf(showReview, result)).toContain(`  3件目 · ${text}`);
+          }
+        },
+      );
+
+      test("keep the notes of the person, and no text of the agent, outside a terminal", () => {
+        const lines = from(linesOf(false));
+
+        expect(lines).toContain("  │ Move the box.");
+        expect(lines).toContain("  場所: 4");
+        expect(lines).toContain("  理由: 注文が設計の文と食い違うため");
+        expect(lines.join("\n")).not.toContain("MARK-");
+      });
     });
 
     test("prints the refutation after the design, with every objection in full", () => {
@@ -772,6 +890,7 @@ describe("renderDetail", () => {
         ...DESIGN,
         mockup: null,
         mockupVersion: 0,
+        mockupRedoable: false,
         details: {
           impact: "The drafts use the same list.",
           sections: [{ kind: "test", text: "Narrow the list by a word." }],
@@ -800,6 +919,7 @@ describe("renderDetail", () => {
         ...DESIGN,
         mockup: null,
         mockupVersion: 0,
+        mockupRedoable: false,
         details: {
           impact: "None.",
           sections: DESIGN_SECTION_KINDS.map((kind) => ({

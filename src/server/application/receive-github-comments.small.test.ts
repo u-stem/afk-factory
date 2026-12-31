@@ -127,6 +127,7 @@ function run(
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     workItemKind: "feature",
     ...overrides,
   };

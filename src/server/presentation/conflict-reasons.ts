@@ -51,6 +51,7 @@ export const CONFLICT_REASONS = [
   "records_unreadable",
   "design_unaffordable",
   "requirements_unaffordable",
+  "mockup_unaffordable",
   "factory_held",
   "not_updatable",
   "update_started",

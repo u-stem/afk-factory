@@ -51,6 +51,7 @@ import {
   createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
+  createFakeMockupRevisions,
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeReviewReaders,
@@ -195,6 +196,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   commitSignature: TRAILER,
 };
 
@@ -864,6 +866,7 @@ function setUp(options: Options = {}) {
     ...(options.images ?? NO_IMAGES),
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos,
+    mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: (id) =>
         [options.stop, options.earlierStop].find(
@@ -10389,6 +10392,24 @@ describe("createRunWorkItem", () => {
       expect([world.worktrees, world.cleanups]).toEqual([[], []]);
     });
 
+    test("records the place that it worked in itself", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        config: { ...CONFIG, requires: ["confinement"] },
+        confined: {
+          ok: true,
+          place: {
+            kind: "confined",
+            paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().placeKind).toBe("confined");
+    });
+
     test("does not go to the network", async () => {
       const world = setUp(WITH_STOP);
 
@@ -11465,6 +11486,35 @@ describe("a run of a repository that needs the confinement", () => {
     ]);
   });
 
+  test("records that a run worked in the confinement", async () => {
+    const world = setUp({ config: CONFIG_CONFINED, confined: CONFINED });
+
+    await world.start();
+
+    expect(world.latest().placeKind).toBe("confined");
+  });
+
+  // 前の版で始めて一時停止した実行には、場所の記録がない。
+  test("records the place when a run goes on", async () => {
+    const world = setUp({
+      run: RESUMED,
+      config: CONFIG_CONFINED,
+      confined: CONFINED,
+    });
+
+    await world.start();
+
+    expect(world.latest().placeKind).toBe("confined");
+  });
+
+  test("records that a run worked on the Mac as it is", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.latest().placeKind).toBe("mac");
+  });
+
   test("opens no confinement for a repository that does not ask for it", async () => {
     const world = setUp({ confined: CONFINED });
 
@@ -11486,7 +11536,13 @@ describe("a run of a repository that needs the confinement", () => {
       world.latest().failureKind,
       world.latest().failureDetail,
       world.events,
-    ]).toEqual(["sandbox_failed", "not effective", ["confine run-1"]]);
+      world.latest().placeKind,
+    ]).toEqual([
+      "sandbox_failed",
+      "not effective",
+      ["confine run-1"],
+      undefined,
+    ]);
   });
 
   // claude は、このコマンドを囲いの外で動かす。最初の起動の前に止め、終えた作業を捨てさせない。
@@ -11539,6 +11595,7 @@ describe("a run of a repository that needs the confinement", () => {
     await world.start();
 
     expect(world.events.slice(0, 2)).toEqual(["open", "sandbox: bun install"]);
+    expect(world.latest().placeKind).toBe("sandbox");
   });
 });
 
@@ -11616,7 +11673,8 @@ describe("a run of a repository that needs Docker", () => {
       world.latest().failureKind,
       world.latest().failureDetail,
       world.events,
-    ]).toEqual(["sandbox_failed", "refused: busy", ["open"]]);
+      world.latest().placeKind,
+    ]).toEqual(["sandbox_failed", "refused: busy", ["open"], undefined]);
   });
 
   test("fails before the setup when a service does not start", async () => {

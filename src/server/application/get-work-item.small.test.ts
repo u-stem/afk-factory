@@ -146,6 +146,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -335,6 +336,7 @@ function setUp(
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    redoMockup: () => false,
     approveSplit: () => false,
     lastStatusChange: () =>
       intake.lastReason === undefined

@@ -4,16 +4,23 @@ import { eq } from "drizzle-orm";
 
 import type { NewRunDesign } from "@/server/domain/design";
 import type { MockupResult } from "@/server/domain/design-mockup";
-import type { MockupRevisionResult } from "@/server/domain/mockup-revision";
+import type {
+  MockupPlace,
+  MockupRevisionResult,
+} from "@/server/domain/mockup-revision";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runDesigns,
   runMockupRevisions,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
-import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
+import {
+  createSqliteMockupRevisionRepository,
+  insertMockupRevision,
+} from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
@@ -90,17 +97,28 @@ const revisions = () => createSqliteMockupRevisionRepository(db);
 const mockups = () => createSqliteDesignMockupRepository(db);
 const designs = () => createSqliteRunDesignRepository(db);
 
+const PLACE: MockupPlace = {
+  number: 3,
+  label: "Search",
+  heading: null,
+  tag: "button",
+  nth: 2,
+  html: "<button>Search</button>",
+};
+
 const REQUEST = {
   runId: "run-1",
   note: "Move the box.",
-  places: [3, 12],
+  places: [PLACE],
   requestedAt: ASKED,
 };
+
+const request = () => insertMockupRevision(db, REQUEST);
 
 const SPENT = { costUsd: 0.3, activeMs: 1000, finishedAt: DONE };
 
 function revise(result: MockupRevisionResult): number {
-  const number = revisions().request(REQUEST);
+  const number = request();
   revisions().finish({ runId: "run-1", number, ...SPENT, ...result });
   return number;
 }
@@ -130,10 +148,7 @@ describe("createSqliteMockupRevisionRepository", () => {
   });
 
   test("lists a requested revision without a result", () => {
-    expect([
-      revisions().request(REQUEST),
-      revisions().listByRun("run-1"),
-    ]).toEqual([
+    expect([request(), revisions().listByRun("run-1")]).toEqual([
       1,
       [
         {
@@ -146,6 +161,17 @@ describe("createSqliteMockupRevisionRepository", () => {
         },
       ],
     ]);
+  });
+
+  test("lists the revisions of an item by their run", () => {
+    revise(drawn("<p>Second</p>"));
+    request();
+    insertMockupRevision(db, { ...REQUEST, runId: "run-2" });
+
+    const listed = revisions().listByWorkItem("item-1");
+    expect([...listed.keys()].toSorted()).toEqual(["run-1", "run-2"]);
+    expect(listed.get("run-1")).toEqual(revisions().listByRun("run-1"));
+    expect(revisions().listByWorkItem("item-2").size).toBe(0);
   });
 
   test.each<[string, MockupRevisionResult]>([
@@ -179,7 +205,7 @@ describe("createSqliteMockupRevisionRepository", () => {
 
     expect([
       revisions().listByRun("run-1").length,
-      revisions().request({ ...REQUEST, runId: "run-2" }),
+      insertMockupRevision(db, { ...REQUEST, runId: "run-2" }),
       revisions()
         .listByRun("run-1")
         .map(({ number }) => number),
@@ -187,15 +213,15 @@ describe("createSqliteMockupRevisionRepository", () => {
   });
 
   test("refuses a second open revision of the run", () => {
-    revisions().request(REQUEST);
+    request();
 
-    expect(() => revisions().request(REQUEST)).toThrow(
+    expect(() => request()).toThrow(
       "The run run-1 already has an open mockup revision",
     );
   });
 
   test("refuses a second open revision by the index too", () => {
-    revisions().request(REQUEST);
+    request();
 
     expect(() =>
       db
@@ -216,13 +242,13 @@ describe("createSqliteMockupRevisionRepository", () => {
   test("refuses a revision of a design that a person approved", () => {
     approve();
 
-    expect(() => revisions().request(REQUEST)).toThrow(
+    expect(() => request()).toThrow(
       "The design of the run run-1 is already approved",
     );
   });
 
   test("writes no result once a person approved the design", () => {
-    const number = revisions().request(REQUEST);
+    const number = request();
     approve();
 
     expect(() =>
@@ -263,10 +289,10 @@ describe("createSqliteMockupRevisionRepository", () => {
     expect(revisions().listByRun("run-1")[0]?.result).toEqual(UNREADABLE);
   });
 
-  test.each(["[", '["3"]', "[-1]", "null"])(
+  test.each(["[", "[3]", '[{"number":0}]', "null"])(
     "tells places that cannot be read (%s) from no places",
     (places) => {
-      corrupt(revisions().request(REQUEST), { places });
+      corrupt(request(), { places });
 
       expect(revisions().listByRun("run-1")[0]?.places).toBeNull();
     },
@@ -330,7 +356,7 @@ describe("the current mockup of a revised design", () => {
   ])("stays, with its digest, when a later revision %s", (_name, result) => {
     revise(drawn("<p>Second</p>", "Second?"));
     const before = designs().findByRun("run-1");
-    if (result === null) revisions().request(REQUEST);
+    if (result === null) request();
     else revise(result);
 
     expect([designs().findByRun("run-1"), currentHtml()]).toEqual([
@@ -397,5 +423,179 @@ describe("the current mockup of a revised design", () => {
       { html: "unreadable_record", version: 1, openQuestions: [OWN] },
       UNREADABLE,
     ]);
+  });
+});
+
+describe("redoMockup", () => {
+  const PAUSED = new Date("2026-12-25T00:30:00.000Z");
+  const items = () => createSqliteWorkItemRepository(db);
+  const run = () => createSqliteRunRepository(db).findById("run-1");
+
+  // 設計の門で、頼む30分前から止めておく。その前にも、1秒止まっていた。
+  beforeEach(() => {
+    items().setStatus("item-1", "todo", "running", {
+      at: AT,
+      actor: "factory",
+      reason: "start",
+      runId: "run-1",
+    });
+    items().setStatus("item-1", "running", "paused", {
+      at: PAUSED,
+      actor: "factory",
+      reason: "design_written",
+      runId: "run-1",
+      run: {
+        result: "paused",
+        pauseReason: "design_review",
+        pausedAt: PAUSED,
+        pausedMs: 1000,
+      },
+    });
+  });
+
+  const redo = (runId = "run-1", workItemId = "item-1") =>
+    items().redoMockup({
+      workItemId,
+      runId,
+      note: REQUEST.note,
+      places: REQUEST.places,
+      change: { at: ASKED, actor: "human", reason: "mockup_redone" },
+    });
+
+  test("adds the revision, and pauses the run from the time of the request", () => {
+    expect([
+      redo(),
+      revisions().listByRun("run-1"),
+      run(),
+      items().lastStatusChange("item-1"),
+    ]).toEqual([
+      true,
+      [
+        {
+          ...REQUEST,
+          number: 1,
+          result: null,
+          costUsd: 0,
+          activeMs: 0,
+          finishedAt: null,
+        },
+      ],
+      expect.objectContaining({
+        result: "paused",
+        pauseReason: "mockup_redo",
+        pausedAt: ASKED,
+        resumeRequestedAt: ASKED,
+      }),
+      expect.objectContaining({ from: "paused", reason: "mockup_redone" }),
+    ]);
+  });
+
+  test("keeps the time that the run was paused before the request", () => {
+    redo();
+
+    expect(run()?.pausedMs).toBe(1000 + 30 * 60_000);
+  });
+
+  test("keeps the paused time as it is when the row lost the time it stopped", () => {
+    createSqliteRunRepository(db).update("run-1", { pausedAt: null });
+    redo();
+
+    expect(run()?.pausedMs).toBe(1000);
+  });
+
+  test.each<[string, () => unknown]>([
+    ["the design is approved", approve],
+    ["the design is gone", () => db.delete(runDesigns).run()],
+    ["another revision is open", request],
+    [
+      "the run was resumed",
+      () =>
+        createSqliteRunRepository(db).update("run-1", {
+          resumeRequestedAt: ASKED,
+        }),
+    ],
+    [
+      "the run waits for something else",
+      () =>
+        createSqliteRunRepository(db).update("run-1", { pauseReason: "user" }),
+    ],
+    [
+      "the item is not paused",
+      () =>
+        items().setStatus("item-1", "paused", "running", {
+          at: ASKED,
+          actor: "human",
+          reason: "resume",
+          runId: "run-1",
+        }),
+    ],
+  ])("writes nothing when %s", (_name, change) => {
+    change();
+    const before = [run(), revisions().listByRun("run-1")];
+
+    expect(redo()).toBe(false);
+    expect([run(), revisions().listByRun("run-1")]).toEqual(before);
+  });
+
+  test("writes nothing for a run of another item", () => {
+    expect(redo("run-1", "item-2")).toBe(false);
+  });
+});
+
+// 終えていない直しが、いままでに使った分。設計は2米ドルと5秒、最初の見本は0.4米ドルと2秒を使ってある。
+describe("what an open revision has spent", () => {
+  const session = (costUsd: number, activeMs: number) => {
+    const save = (role: "design" | "requirements") =>
+      createSqliteRunSessionRepository(db).save({
+        runId: "run-1",
+        role,
+        sessionId: "s",
+        costUsd,
+        settledCostUsd: 0,
+        activeMs,
+      });
+    save("design");
+    // ほかの役割の分は、数えない。
+    save("requirements");
+  };
+  const spent = () => {
+    const { costUsd, activeMs } = revisions().listByRun("run-1").at(-1) ?? {};
+    return { costUsd, activeMs };
+  };
+
+  test("is the rest of the role of the design, without the design, the first mockup, and the revisions before", () => {
+    revise(drawn("<p>Second</p>"));
+    request();
+    session(3.2, 9000);
+
+    expect(spent()).toEqual({ costUsd: expect.closeTo(0.5), activeMs: 1000 });
+    expect(revisions().listByWorkItem("item-1").get("run-1")).toEqual(
+      revisions().listByRun("run-1"),
+    );
+  });
+
+  test("is told even when the design cannot be read back", () => {
+    request();
+    session(3.4, 8000);
+    db.update(runDesigns).set({ design: "[" }).run();
+
+    expect(spent()).toEqual({ costUsd: expect.closeTo(1), activeMs: 1000 });
+  });
+
+  // 金額の引き算は、浮動小数点の丸めで、0 からわずかにずれることがある。使っていない直しを、始めた直しと取り違えない。
+  test("is exactly nothing before it starts, whatever the rounding of the costs", () => {
+    revise(drawn("<p>Second</p>"));
+    request();
+    session(2.7 + 1e-15, 8000);
+
+    expect(spent()).toEqual({ costUsd: 0, activeMs: 0 });
+  });
+
+  // 設計を書いた起動の記録が残っていない実行では、役割の合計のほうが小さい。
+  test("is never negative", () => {
+    request();
+    session(1, 1000);
+
+    expect(spent()).toEqual({ costUsd: 0, activeMs: 0 });
   });
 });

@@ -24,6 +24,7 @@ import {
   createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
+  createFakeMockupRevisions,
   createFakeMutationTests,
   createFakePrePrReviews,
   createFakeReviewReaders,
@@ -107,6 +108,7 @@ const RUN: Run = {
   pushedSha: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   report: null,
   reportUnreadable: false,
   reviewReport: null,
@@ -379,6 +381,7 @@ function setUp(options: Options = {}) {
     ...NO_IMAGES,
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
+    mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,

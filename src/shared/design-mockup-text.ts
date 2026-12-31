@@ -14,8 +14,8 @@ export const MOCKUP_NOTE =
 /** 見本を読めなかったときに、見本の代わりに出す文。 */
 export const MOCKUP_LOAD_FAILED_TEXT = "モックアップを読み込めませんでした";
 
-// 作らなかったか、作れなかった理由の文。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
-const REASON_TEXTS = {
+/** 作らなかったか、作れなかった理由の文。モックアップの直しも使う。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。 */
+export const MOCKUP_REASON_TEXTS = {
   budget_cap: "画面のモックアップの金額の上限に達したため",
   time_cap: "画面のモックアップの時間の上限に達したため",
   run_budget: "1回の実行の金額の上限に達したため",
@@ -42,7 +42,7 @@ const REASON_TEXTS = {
 export function missingMockupText(
   mockup: Extract<MockupView, { outcome: "failed" | "skipped" }>,
 ): string {
-  return `作れませんでした（${REASON_TEXTS[mockup.reason]}）`;
+  return `作れませんでした（${MOCKUP_REASON_TEXTS[mockup.reason]}）`;
 }
 
 /**
