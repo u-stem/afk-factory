@@ -64,6 +64,16 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to check by itself what it can run, instead of leaving it to a person", () => {
+    expect(instructions).toContain(
+      `- 条件を壊すとテストが落ちるかなど、自分で動かせば答えが出ることは、作業を終える前に確かめてください。未確認のまま残したり、人に聞いたりしないでください。
+  - 確かめるために変えた所は、元に戻してください。
+  - 頼みかリポジトリの決まりが、止めるか、流さなくてよいとする確かめは、流さなくてかまいません。
+  - 確かめられなかったことは、理由を最後のメッセージに書いてください。
+`,
+    );
+  });
+
   test("tell the agent to test what the documents say is shown, from the response, in every state of what it is about", () => {
     expect(instructions).toContain(
       `- いつ何を表示するかを文書に書いたか、文書に書いてある表示に関わる処理を変えたら、その表示を、対象（タスク、注文など）が取りうるすべての状態でテストしてください。
@@ -156,6 +166,7 @@ describe("the instructions of the factory stage", () => {
 
   test("do not tell the agent about the checks that the factory runs, because only some runs are followed by them", () => {
     expect(instructions).not.toContain("検証のコマンドを、すべて流します");
+    expect(instructions).not.toMatch(/ファクトリーが[^。\n]*流/);
   });
 });
 
