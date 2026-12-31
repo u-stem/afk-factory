@@ -1,5 +1,6 @@
 import type { CheckRepository } from "@/server/application/check-repository";
 import type { FactoryHold } from "@/server/application/factory-hold";
+import type { OpenConfinement } from "@/server/application/open-confinement";
 import type { Clock } from "@/server/application/ports/clock";
 import type { Connectivity } from "@/server/application/ports/connectivity";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
@@ -25,6 +26,8 @@ import {
 import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
+import { asksForConfinement } from "@/server/domain/config-rules";
+import type { ConfinedPaths } from "@/server/domain/run-place";
 import {
   matchRegistration,
   type ScheduledCheckSetting,
@@ -77,6 +80,7 @@ type Deps = {
   readonly folders: Pick<RunFolders, "remove">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。mise の信頼の範囲に入るよう、実行と同じ場所を使う。 */
   readonly dirs: { readonly runs: string };
+  readonly openConfinement: OpenConfinement;
   readonly commands: ScheduledCommandRunner;
   readonly connectivity: Connectivity;
   /** タスクの説明に載せる出力を、秘密の値の走査にかける。 */
@@ -88,7 +92,7 @@ type Deps = {
   readonly ids: IdGenerator;
   /** タスクを足したときに呼ぶ。パターンの判断と着手を、次の間隔を待たずに始めるため。 */
   readonly onItemAdded: () => void;
-  /** 結果の語と、登録の ID だけを渡す。名前、コマンド、出力は渡さない。 */
+  /** 結果の語と、登録の ID と、囲いが効かない訳だけを渡す。名前、コマンド、出力は渡さない。 */
   readonly log: (message: string) => void;
   /** 例外の文は、リポジトリが書いた文を含みうるので、名前だけを残すものを渡す。 */
   readonly onError: (error: unknown) => void;
@@ -112,6 +116,12 @@ type TrialEnd =
 /** 流してみた結果と、確かめた後のリポジトリの名前。 */
 type Trial = { readonly end: TrialEnd; readonly repository: string };
 
+/** コマンドを流すフォルダ。`confined` は、囲いの中で流すときの、使ってよい場所。囲わなければ null。 */
+type CheckPlace = {
+  readonly worktree: string;
+  readonly confined: ConfinedPaths | null;
+};
+
 /** 動いている1回。 */
 type Attempt = {
   readonly id: string;
@@ -130,7 +140,7 @@ function branchOf(attemptId: string): string {
  *
  * 1. リポジトリを GitHub の ID で確かめ、今の名前で既定のブランチを取り込む
  * 2. 設定のファイルのコマンドが、人の認めたものと同じかを確かめる。違えば流さない
- * 3. 取り込んだコミットから、新しい作業のフォルダを作り、`setup`、コマンドの順に流す
+ * 3. 取り込んだコミットから、新しい作業のフォルダを作り、`setup`、コマンドの順に流す。設定が求めていれば、囲いの中で流す
  * 4. コマンドが失敗したら、フォルダを消し、1 からもう1回だけ流す。また失敗したら、タスクを足す
  * 5. 結果を書き、作業のフォルダとブランチを消す
  *
@@ -140,7 +150,7 @@ function branchOf(attemptId: string): string {
  * 止める合図の後は、何も書かず、何も消さない。接続が閉じているため。残りは、次の起動の回が片付ける。
  * 更新の準備で止めている間は、次の点検も、失敗を確かめる2回目も始めない。
  *
- * @param deps 流し方と流した様子と見つけた問題の保存先、リポジトリの確かめ、設定のファイル、git と錠、コマンド、つながるかの確かめ、秘密の値の走査、暦と時刻、スリープの見張り、記録先。
+ * @param deps 流し方と流した様子と見つけた問題の保存先、リポジトリの確かめ、設定のファイル、git と錠、囲い、コマンド、つながるかの確かめ、秘密の値の走査、暦と時刻、スリープの見張り、記録先。
  * @returns 止める合図を受け取り、1回分を流す関数。重ねて呼ばないこと。
  */
 export function createRunScheduledChecks(
@@ -261,7 +271,7 @@ export function createRunScheduledChecks(
   // `setup` を、合わせて1つの上限の中で流す。gh のログインは渡さない。
   async function runSetup(
     { signal }: Attempt,
-    worktree: string,
+    { worktree, confined }: CheckPlace,
     setup: readonly string[],
   ): Promise<SetupEnd> {
     const deadline = clock.now().getTime() + SCHEDULED_CHECK_TIMEOUTS_MS.setup;
@@ -274,6 +284,7 @@ export function createRunScheduledChecks(
           timeoutMs,
           signal,
           passGhLogin: false,
+          confined,
         }),
       );
       if (verdict.kind === "failed") {
@@ -297,7 +308,7 @@ export function createRunScheduledChecks(
 
   async function runCommand(
     attempt: Attempt,
-    worktree: string,
+    { worktree, confined }: CheckPlace,
     prompt: string,
   ): Promise<TrialEnd> {
     // gh のログインを渡すかも、`setup` の後の、今の決めを使う。
@@ -309,9 +320,31 @@ export function createRunScheduledChecks(
         timeoutMs: SCHEDULED_CHECK_TIMEOUTS_MS.command,
         signal: attempt.signal,
         passGhLogin: setting.passGhLogin,
+        confined,
       }),
     );
     return verdict.kind === "failed" ? { ...verdict, prompt } : verdict;
+  }
+
+  // コマンドを流す場所を決める。囲いは、macOS の更新で効かなくなりうるので、流すたびに確かめる。効かなければ undefined。
+  async function openPlace(
+    { id, check }: Attempt,
+    repository: string,
+    config: Parameters<typeof asksForConfinement>[0],
+  ): Promise<CheckPlace | undefined> {
+    const worktree = workTreePath(deps.dirs, id);
+    if (!asksForConfinement(config)) return { worktree, confined: null };
+    const opened = await deps.openConfinement({
+      id,
+      originRunId: null,
+      continuesRunId: null,
+      repository,
+    });
+    if (opened.ok) return { worktree, confined: opened.place.paths };
+    deps.log(
+      `The confinement of scheduled check ${check.id} does not work: ${opened.detail}`,
+    );
+    return undefined;
   }
 
   // 使ってよいと確かめたリポジトリ(`repository`)で、フォルダを作って流す。
@@ -357,9 +390,14 @@ export function createRunScheduledChecks(
         )),
     );
     if (!created) return { kind: "cannot_run", reason: "folder_failed" };
-    const setup = await runSetup(attempt, worktree, synced.read.config.setup);
+    const { config } = synced.read;
+    const place = await openPlace(attempt, repository, config);
+    if (place === undefined) {
+      return { kind: "cannot_run", reason: "confinement_failed" };
+    }
+    const setup = await runSetup(attempt, place, config.setup);
     return setup.kind === "passed"
-      ? runCommand(attempt, worktree, registration.prompt)
+      ? runCommand(attempt, place, registration.prompt)
       : setup;
   }
 

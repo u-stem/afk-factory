@@ -50,6 +50,11 @@ describe("judgeCommand", () => {
       { kind: "timed_out" },
       { kind: "cannot_run", reason: "timed_out" },
     ],
+    [
+      "should get a login of gh that cannot be read",
+      { kind: "no_gh_login" },
+      { kind: "cannot_run", reason: "gh_login_failed" },
+    ],
   ])("judges a command that %s", (_case, end, expected) => {
     expect(judgeCommand("command", end)).toEqual(expected);
   });

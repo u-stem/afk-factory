@@ -85,7 +85,7 @@
   - 理由: textlint 16.1.4 が、脆弱性のある glob 13.0.7 を指定しているため
     - glob の脆弱性は、GHSA-qxr8-q827-836c と GHSA-c6wh-w8c3-cv3g である（14.0.5 以前が対象）
     - 15.0.4 以前の glob には、GHSA-ph72-6qx5-m2gq もある
-    - 15.0.13 以前の glob には、GHSA-w4g8-mp59-hhc3 もある
+    - 15.0.13 以前の glob には、GHSA-w4g8-mp59-hhc3 もある（9.2.0 以降が対象）
     - 引き込む minimatch 10.2.6 にも、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 がある
   - glob 15.0.14 は minimatch 11 を引き込むので、minimatch の脆弱性も同時に直る
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
