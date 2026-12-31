@@ -1775,6 +1775,7 @@ const runWorkItem = createRunWorkItem({
     runs: runRepository,
     runRequirements: runRequirementsRepository,
     runDesigns: runDesignRepository,
+    runScreenshots: runScreenshotsRepository,
     splits: workItemSplitRepository,
     changeRequests: changeRequestRepository,
   }),

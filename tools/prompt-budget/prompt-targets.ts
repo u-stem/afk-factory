@@ -163,6 +163,16 @@ export type PromptSamples = (sample: Sample) => Iterable<string>;
 
 // 実行のフォルダに書いた、画面のモックアップの場所。
 const MOCKUP = "/runs/run-1/mockup.html";
+// 実行のフォルダに写した、撮った画面の画像。
+const SCREENS = {
+  images: [
+    {
+      path: "/runs/run-1/images/screens/1-wide.png",
+      name: "一覧",
+      width: "wide",
+    },
+  ],
+} as const;
 
 const BOTH = [false, true] as const;
 const ANSWER_FORMS = ["structured", "text"] as const;
@@ -1486,6 +1496,7 @@ export const PROMPT_TARGETS = {
                     dependencyUpdates,
                     originRequest,
                     mockupFile: originRequest === null ? undefined : MOCKUP,
+                    screens: originRequest === null ? undefined : SCREENS,
                     nameUses,
                   },
                   sampleNonce,
