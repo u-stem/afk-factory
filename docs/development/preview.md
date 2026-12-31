@@ -475,6 +475,13 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 2回目が録画のある実行で、1回目が録れなかった実行である
     - 録画は、2秒ほどの小さい WebM（`tools/showcase/recording.webm`）である
     - 見本を作るときに、録画のコマンドは流さない
+  - 実装した画面（`tools/showcase/screenshots.ts`）
+    - すべて撮れた回、一部だけの回、撮れなかった回は、`/items/:screened/runs` にある
+      - 一部だけの回のモックアップは、人が承認していない
+    - 親のモックアップと並べた回は、`/items/:awaiting-children-child-2/runs` にある
+    - モックアップが消えた回は、`/items/:screened-orphan/runs` にある
+    - 画像は、作り物の小さい PNG（`tools/showcase/screenshot-*.png`）である
+    - 見本を作るときに、撮影のコマンドは流さない
 - タスクに付けた画像（`tools/showcase/item-images.ts`）
   - 画像と、取り込めなかった記録があるタスクは、`/items/:with-images` にある
   - 1枚も取り込めなかったタスクは、`/items/:images-failed` にある

@@ -103,6 +103,10 @@ export const RUN_TEXT: Readonly<
     kind: "screen_only",
     why: "The record of the screen recording, which only goes with the video. Only the screen plays the video (docs/development/entries.md).",
   },
+  screenshots: {
+    kind: "screen_only",
+    why: "The record of the images of the screens, with names that an agent wrote. It only goes with the images, which only the screen shows (docs/development/entries.md).",
+  },
   changeRequest: {
     kind: "withheld",
     why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/reference/safety.md).",

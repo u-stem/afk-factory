@@ -17,6 +17,7 @@ import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/d
 
 import type { ShowcaseContext } from "./context";
 import { prRunChanges } from "./implementation";
+import { recordDrawnMockup } from "./mockups";
 
 const STORE_WEB = "acme/store-web";
 const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
@@ -47,6 +48,10 @@ const DESIGN = {
       "商品の詳細の画面は、読み込む問い合わせが1つ増える。商品を消すと、レビューも消す。",
     sections: [
       {
+        kind: "screen",
+        text: "商品の説明の下に、星の平均と件数を置き、その下にレビューを新しい順に並べる。",
+      },
+      {
         kind: "data",
         text: "レビューの表を足す。1人が1つの商品に書けるのは、1件だけにする。",
       },
@@ -73,7 +78,7 @@ const CHILDREN: readonly DesignChild[] = [
     criteria: [2],
     order: 2,
     dependsOn: [1],
-    sections: [],
+    sections: ["screen"],
   },
   {
     title: "買った商品に、レビューを書けるようにする",
@@ -265,7 +270,13 @@ export function seedSplits(context: ShowcaseContext): void {
     title: "商品のページに、お客さんのレビューを出す",
     agoMinutes: 60 * 29,
   };
-  approveSplitGate(context, waiting, seedSplitGate(context, waiting));
+  const waitingGate = seedSplitGate(context, waiting);
+  // 2つ目のサブタスクの画像(`screenshots.ts`)と並べる見本。
+  recordDrawnMockup(context, {
+    runKey: `${waiting.key}-1`,
+    agoMinutes: waiting.agoMinutes - 25,
+  });
+  approveSplitGate(context, waiting, waitingGate);
   // 1つ目のサブタスクは、PR がマージされて完了した。2つ目のサブタスクは、PR を作って確認を待つ。
   addChildPr(context, waiting.key, 1, {
     number: 171,

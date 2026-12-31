@@ -215,6 +215,7 @@ const FAILED_RUN: ListedRun = {
   mockupRevisions: [],
   mockupRedoable: false,
   screenRecording: null,
+  screenshots: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],

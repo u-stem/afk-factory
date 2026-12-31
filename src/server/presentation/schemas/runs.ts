@@ -2,6 +2,21 @@ import { z } from "zod";
 
 import { MOCKUP_REDO_LIMITS } from "@/server/domain/mockup-revision";
 import { CLOSE_REASONS } from "@/server/domain/run";
+import {
+  SCREENSHOT_LIMITS,
+  SCREENSHOT_WIDTHS,
+} from "@/server/domain/screenshots";
+import { runPath } from "@/server/presentation/schemas/common";
+
+// 撮った画像の1枚を指すパス。画面は、記録の並び順の番号で指す。名前は、エージェントが書いた文なので、受けない。
+export const screenshotPath = runPath.extend({
+  screen: z
+    .string()
+    .regex(/^[1-9]$/)
+    .transform(Number)
+    .pipe(z.number().max(SCREENSHOT_LIMITS.screens)),
+  width: z.enum(SCREENSHOT_WIDTHS),
+});
 
 // 画面が見せたコミット。SHA-1 か SHA-256 の16進だけを受ける。
 const commitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);

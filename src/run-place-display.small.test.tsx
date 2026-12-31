@@ -50,6 +50,7 @@ function responseOf(result: RunResult, placeKind: RunPlaceKind | null) {
     mockupRevisions: [],
     mockupRedoable: false,
     screenRecording: null,
+    screenshots: null,
     reviewPost: null,
     handoff: null,
     prePrReviews: [],

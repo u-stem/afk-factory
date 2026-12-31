@@ -243,17 +243,42 @@ describe("afktory show", () => {
     expect(result.stdout).toContain("実行 1");
   });
 
-  test("prints the item and its runs with --json, without the record of the screen recording", async () => {
-    const result = await cli(["show", "16", "--json"], ROUTES);
+  test.each([
+    ["at a terminal", true],
+    ["outside a terminal", false],
+  ])(
+    "prints the item and its runs with --json, without the records of the recording and the screenshots, %s",
+    async (_case, outIsTty) => {
+      const headSha = "a".repeat(40);
+      const recorded = run({
+        recording: { headSha, outcome: "recorded", reason: null },
+        screenshots: {
+          headSha,
+          mockupApproved: true,
+          mockupOfParent: false,
+          outcome: "captured",
+          reason: null,
+          screens: [{ name: "設定", wide: true, narrow: true }],
+        },
+      });
+      const {
+        recording: _recording,
+        screenshots: _screenshots,
+        ...rest
+      } = recorded;
 
-    expect(JSON.parse(result.stdout)).toEqual({
-      item: DETAIL,
-      runs: RUNS.map(({ recording, ...rest }) => {
-        expect(recording).toBeNull();
-        return rest;
-      }),
-    });
-  });
+      const result = await cli(
+        ["show", "16", "--json"],
+        {
+          ...ROUTES,
+          [`GET /api/work-items/${ITEM.id}/runs`]: json({ items: [recorded] }),
+        },
+        { outIsTty },
+      );
+
+      expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: [rest] });
+    },
+  );
 
   test("exits with 1 when the item is gone before it is read", async () => {
     const result = await cli(["show", "16"], {

@@ -18,10 +18,16 @@ const SCRIPT_BLOCKED_IN_MOCKUP: AllowedError = {
   url: /^(?:about:srcdoc)?$/,
 };
 
+// 実装した画面の画像と並べるモックアップが、親のタスクと一緒に消えているときの 404。ブラウザが、応答だけで文を出す。画面は、もう残っていないことを伝える。
+const MOCKUP_GONE: AllowedError = {
+  text: /^Failed to load resource: .* 404 /,
+  url: /\/runs\/[^/]+\/screenshots\/mockup$/,
+};
+
 /**
  * ページの `console.error`、`pageerror`、5xx の応答を、起きるたびに足していく並びを返す。
  *
- * 中断した要求(`requestfailed`)は、応答がないので数えない。画面のモックアップの枠がスクリプトを止めた文も、数えない。
+ * 中断した要求(`requestfailed`)は、応答がないので数えない。画面のモックアップの枠がスクリプトを止めた文と、画像と並べるモックアップがもう残っていない 404 も、数えない。
  *
  * @param page 見るページ。開く前に呼ぶ。
  * @param allowed 見逃す `console.error`。省くと、見逃さない。
@@ -36,7 +42,7 @@ export function watchBrowserErrors(
     const { url } = message.location();
     if (
       message.type() === "error" &&
-      ![SCRIPT_BLOCKED_IN_MOCKUP, ...allowed].some(
+      ![SCRIPT_BLOCKED_IN_MOCKUP, MOCKUP_GONE, ...allowed].some(
         (entry) => entry.text.test(message.text()) && entry.url.test(url),
       )
     ) {

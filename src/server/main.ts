@@ -163,6 +163,8 @@ import { createReadDesignMockup } from "@/server/application/read-design-mockup"
 import { createReadIssueImages } from "@/server/application/read-issue-images";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadRecording } from "@/server/application/read-recording";
+import { createReadScreenshot } from "@/server/application/read-screenshot";
+import { createReadScreenshotMockup } from "@/server/application/read-screenshot-mockup";
 import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
@@ -1555,6 +1557,9 @@ const extensionStore = createExtensionStore();
 // 操作の録画の記録と、録画のファイル。録る段が書き、画面の API が読む。
 const runRecordingRepository = createSqliteRunRecordingRepository(db);
 const recordingFiles = createRecordingFiles();
+// 画面の撮影の記録と、画像のファイル。撮る段が書き、画面の API が読む。
+const runScreenshotsRepository = createSqliteRunScreenshotsRepository(db);
+const screenshotFiles = createScreenshotFiles();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 // 実行のエージェントの出力を読む。実行が本文の確認に、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
@@ -1657,8 +1662,8 @@ const runWorkItem = createRunWorkItem({
   mutationTests: createSqliteMutationTestRepository(db),
   recordingFiles,
   runRecordings: runRecordingRepository,
-  screenshotFiles: createScreenshotFiles(),
-  runScreenshots: createSqliteRunScreenshotsRepository(db),
+  screenshotFiles,
+  runScreenshots: runScreenshotsRepository,
   agent: agentRunner,
   agentVersion,
   pullRequests,
@@ -3048,6 +3053,7 @@ const apiUseCases: ApiUseCases = {
     prePrReviews: prePrReviewRepository,
     runLaunches: runLaunchRepository,
     runRecordings: runRecordingRepository,
+    runScreenshots: runScreenshotsRepository,
     runRequirements: runRequirementsRepository,
     requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
@@ -3237,6 +3243,20 @@ const apiUseCases: ApiUseCases = {
     runRecordings: runRecordingRepository,
     videos: recordingFiles,
     dirs,
+  }),
+  // 実装した画面の画像と、並べる見本を返す。画面だけが読む。
+  readScreenshot: createReadScreenshot({
+    workItems: repository,
+    runs: runRepository,
+    runScreenshots: runScreenshotsRepository,
+    screenshotFiles,
+    dirs,
+  }),
+  readScreenshotMockup: createReadScreenshotMockup({
+    workItems: repository,
+    runs: runRepository,
+    runScreenshots: runScreenshotsRepository,
+    designMockups: designMockupRepository,
   }),
   getRunSandbox: createGetRunSandbox({
     workItems: repository,

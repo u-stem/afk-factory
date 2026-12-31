@@ -506,6 +506,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     designRedone: false,
     mockupRevisions: [],
     recording: null,
+    screenshots: null,
     originRunId: null,
     report: null,
     reportUnreadable: false,

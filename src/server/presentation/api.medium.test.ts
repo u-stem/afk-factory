@@ -10,8 +10,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { eq, sql } from "drizzle-orm";
+import { hc } from "hono/client";
 import { z } from "zod";
 
+import {
+  missingImagesText,
+  notCapturedText,
+  type RunScreenshotsRecord,
+} from "@/client/features/work-items/lib/run-screenshots";
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
@@ -95,6 +101,8 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadRecording } from "@/server/application/read-recording";
+import { createReadScreenshot } from "@/server/application/read-screenshot";
+import { createReadScreenshotMockup } from "@/server/application/read-screenshot-mockup";
 import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -134,6 +142,12 @@ import type { MockupResult } from "@/server/domain/design-mockup";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { issueClosingNoticeText } from "@/server/domain/issue-closure";
 import type { GithubRepository } from "@/server/domain/repository-access";
+import {
+  isScreenshotReason,
+  type ScreenshotReason,
+  type ScreenshotResult,
+} from "@/server/domain/screenshots";
+import { pngOf } from "@/server/domain/screenshots.test-support";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   audits,
@@ -180,6 +194,7 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteRunScreenshotsRepository } from "@/server/infrastructure/db/sqlite-run-screenshots-repository";
 import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
@@ -187,9 +202,10 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
+import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
-import { createApi } from "@/server/presentation/api";
+import { type AppType, createApi } from "@/server/presentation/api";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { workFilter } from "@/server/presentation/schemas/work-filter";
 
@@ -911,6 +927,7 @@ beforeEach(() => {
       prePrReviews: createSqlitePrePrReviewRepository(db),
       runLaunches: createSqliteRunLaunchRepository(db),
       runRecordings: createSqliteRunRecordingRepository(db),
+      runScreenshots: createSqliteRunScreenshotsRepository(db),
       runRequirements: createSqliteRunRequirementsRepository(db),
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
@@ -1036,6 +1053,19 @@ beforeEach(() => {
       runRecordings: createSqliteRunRecordingRepository(db),
       videos: createRecordingFiles(),
       dirs: recordingDirs,
+    }),
+    readScreenshot: createReadScreenshot({
+      workItems: repository,
+      runs: runRepository,
+      runScreenshots: createSqliteRunScreenshotsRepository(db),
+      screenshotFiles: createScreenshotFiles(),
+      dirs: recordingDirs,
+    }),
+    readScreenshotMockup: createReadScreenshotMockup({
+      workItems: repository,
+      runs: runRepository,
+      runScreenshots: createSqliteRunScreenshotsRepository(db),
+      designMockups: createSqliteDesignMockupRepository(db),
     }),
     getRunSandbox: createGetRunSandbox({
       workItems: repository,
@@ -6630,5 +6660,272 @@ describe("assembled run recording API", () => {
         { recording: { headSha: HEAD, outcome: "recorded", reason: null } },
       ],
     });
+  });
+});
+
+describe("assembled run screenshots API", () => {
+  const RUN = "0190d1c2-aaaa-7bbb-8ccc-00000000000b";
+  const PARENT_RUN = "0190d1c2-aaaa-7bbb-8ccc-00000000000c";
+  const HEAD = "a".repeat(40);
+  const AT = new Date("2026-12-06T09:00:00.000Z");
+  const IMAGE = pngOf(1280, 800);
+  const PARTIAL: ScreenshotResult = {
+    outcome: "partial",
+    reason: "missing_images",
+    screens: [{ name: "設定", wide: true, narrow: false }],
+  };
+  let folder: string;
+
+  beforeEach(() => {
+    recordingDirs.runs = mkdtempSync(join(tmpdir(), "afk-api-screenshots-"));
+    folder = join(recordingDirs.runs, RUN, "screenshots");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "1-wide.png"), IMAGE);
+  });
+
+  afterEach(() => {
+    rmSync(recordingDirs.runs, { recursive: true, force: true });
+  });
+
+  async function addItemWithRun(runId: string): Promise<string> {
+    const id = await addItem();
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: runId,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: `feature/${runId}`,
+      startedAt: AT,
+    });
+    return id;
+  }
+
+  function saveScreenshots(
+    mockupRunId: string,
+    result: ScreenshotResult = PARTIAL,
+  ): void {
+    createSqliteRunScreenshotsRepository(db).save({
+      runId: RUN,
+      headSha: HEAD,
+      mockupRunId,
+      mockupApproved: true,
+      createdAt: AT,
+      state: "finished",
+      ...result,
+    });
+  }
+
+  const read = (id: string, path: string) =>
+    api.request(`/api/work-items/${id}/runs/${RUN}/screenshots/${path}`, {
+      headers: HEADERS,
+    });
+
+  test("returns the image that the record has", async () => {
+    const id = await addItemWithRun(RUN);
+    saveScreenshots(RUN);
+
+    const response = await read(id, "1/wide");
+
+    expect([response.status, await response.bytes()]).toEqual([200, IMAGE]);
+  });
+
+  test("answers 404 for an image that the record does not have, even with a file", async () => {
+    const id = await addItemWithRun(RUN);
+    saveScreenshots(RUN);
+    writeFileSync(join(folder, "1-narrow.png"), IMAGE);
+    writeFileSync(join(folder, "2-wide.png"), IMAGE);
+
+    const statuses = await Promise.all(
+      ["1/narrow", "2/wide"].map(async (path) => (await read(id, path)).status),
+    );
+
+    expect(statuses).toEqual([404, 404]);
+  });
+
+  test("answers 404 for a symbolic link in the place of the image", async () => {
+    const id = await addItemWithRun(RUN);
+    saveScreenshots(RUN);
+    const other = join(recordingDirs.runs, "other.png");
+    writeFileSync(other, IMAGE);
+    rmSync(join(folder, "1-wide.png"));
+    symlinkSync(other, join(folder, "1-wide.png"));
+
+    expect((await read(id, "1/wide")).status).toBe(404);
+  });
+
+  test("answers 404 for the image and the mockup through another item", async () => {
+    const id = await addItemWithRun(RUN);
+    const other = await addItem();
+    saveScreenshots(RUN);
+    drawMockup(RUN);
+
+    const statuses = await Promise.all(
+      [
+        [id, "1/wide"],
+        [id, "mockup"],
+        [other, "1/wide"],
+        [other, "mockup"],
+      ].map(
+        async ([item, path]) => (await read(item ?? "", path ?? "")).status,
+      ),
+    );
+
+    expect(statuses).toEqual([200, 200, 404, 404]);
+  });
+
+  // 見本は、設計を持つ実行だけが持てる。
+  function drawMockup(runId: string): void {
+    const base = { runId, costUsd: 0.4, activeMs: 1000, createdAt: AT };
+    createSqliteRunDesignRepository(db).record({
+      ...base,
+      summary: "S",
+      approach: "A",
+      files: [],
+      openQuestions: [],
+    });
+    createSqliteDesignMockupRepository(db).record({
+      ...base,
+      outcome: "drawn",
+      reason: null,
+      html: "<p>Parent</p>",
+      openPoints: [],
+    });
+  }
+
+  test("gives a sub-item the mockup of its parent, and says that it is the parent's", async () => {
+    await addItemWithRun(PARENT_RUN);
+    drawMockup(PARENT_RUN);
+    const id = await addItemWithRun(RUN);
+    saveScreenshots(PARENT_RUN);
+
+    const response = await read(id, "mockup");
+
+    expect([response.status, await response.json()]).toEqual([
+      200,
+      { html: "<p>Parent</p>" },
+    ]);
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          screenshots: {
+            headSha: HEAD,
+            mockupApproved: true,
+            mockupOfParent: true,
+            ...PARTIAL,
+          },
+        },
+      ],
+    });
+  });
+
+  test("keeps the image when the mockup is gone", async () => {
+    const id = await addItemWithRun(RUN);
+    saveScreenshots("0190d1c2-aaaa-7bbb-8ccc-0000000000ff");
+
+    expect([
+      (await read(id, "mockup")).status,
+      (await read(id, "1/wide")).status,
+    ]).toEqual([404, 200]);
+  });
+
+  test("lists null for a run without a record", async () => {
+    const id = await addItemWithRun(RUN);
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [{ screenshots: null }],
+    });
+  });
+
+  test("lists null while the screens are captured", async () => {
+    const id = await addItemWithRun(RUN);
+    createSqliteRunScreenshotsRepository(db).save({
+      runId: RUN,
+      headSha: HEAD,
+      mockupRunId: RUN,
+      mockupApproved: true,
+      createdAt: AT,
+      state: "started",
+    });
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [{ screenshots: null }],
+    });
+  });
+
+  // 画面の決まり(`docs/ui/detail.md` の「実装した画面」)が言う文を、理由の値ごとに、本物の応答から確かめる。
+  const CAUSES: Readonly<Record<ScreenshotReason, string>> = {
+    no_script: "撮る画面の台本がなかったため",
+    command_failed: "撮影のコマンドが失敗したため",
+    timed_out: "撮影のコマンドが時間内に終わらなかったため",
+    time_short: "実行の時間が足りなかったため",
+    not_restored: "録画の後に作業のフォルダを元に戻せなかったため",
+    no_list: "撮った画面の一覧を読めなかったため",
+    no_images: "画像のファイルを用意できなかったため",
+    missing_images: "画像のファイルがないか使えなかったため",
+    unreadable_record: "撮影の記録を読めなかったため",
+  };
+  const REASONS = Object.keys(CAUSES).filter((value) =>
+    isScreenshotReason(value),
+  );
+
+  async function listedScreenshots(
+    result: ScreenshotResult,
+  ): Promise<RunScreenshotsRecord> {
+    const id = await addItemWithRun(RUN);
+    saveScreenshots(RUN, result);
+    // 画面と同じ型のクライアントで読む。
+    const client = hc<AppType>("http://127.0.0.1", {
+      headers: HEADERS,
+      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+        api.request(input, init),
+    });
+    const response = await client.api["work-items"][":id"].runs.$get({
+      param: { id },
+    });
+    if (!response.ok) throw new Error(`Unexpected status ${response.status}`);
+    const record = (await response.json()).items[0]?.screenshots;
+    if (record === null || record === undefined) {
+      throw new Error("The run has no record of the screens");
+    }
+    return record;
+  }
+
+  test.each(REASONS)(
+    "gives the screen the reason why there is no image (%s)",
+    async (reason) => {
+      const record = await listedScreenshots({
+        outcome: "not_captured",
+        reason,
+        screens: null,
+      });
+
+      if (record.outcome !== "not_captured") throw new Error(record.outcome);
+      expect(notCapturedText(record.reason)).toStartWith(CAUSES[reason]);
+    },
+  );
+
+  test.each(REASONS)(
+    "gives the screen the number of the missing images and the reason (%s)",
+    async (reason) => {
+      const record = await listedScreenshots({ ...PARTIAL, reason });
+
+      if (record.outcome === "not_captured") throw new Error(record.outcome);
+      expect(missingImagesText(record)).toBe(
+        `2枚のうち1枚を撮れませんでした。${CAUSES[reason]}です。`,
+      );
+    },
+  );
+
+  test("gives the screen nothing to say about the images when all were captured", async () => {
+    const record = await listedScreenshots({
+      outcome: "captured",
+      reason: null,
+      screens: [{ name: "設定", wide: true, narrow: true }],
+    });
+
+    if (record.outcome === "not_captured") throw new Error(record.outcome);
+    expect(missingImagesText(record)).toBeUndefined();
   });
 });

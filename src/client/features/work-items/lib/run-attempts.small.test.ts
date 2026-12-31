@@ -173,6 +173,52 @@ describe("isAttemptExpandable", () => {
     },
   );
 
+  test.each<[string, Run["screenshots"], boolean]>([
+    [
+      "images",
+      {
+        headSha: "a".repeat(40),
+        mockupApproved: true,
+        mockupOfParent: false,
+        outcome: "captured",
+        reason: null,
+        screens: [{ name: "設定", wide: true, narrow: true }],
+      },
+      true,
+    ],
+    [
+      "a reason for no images",
+      {
+        headSha: "a".repeat(40),
+        mockupApproved: true,
+        mockupOfParent: false,
+        outcome: "not_captured",
+        reason: "no_script",
+        screens: null,
+      },
+      true,
+    ],
+    ["no record", null, false],
+  ])(
+    "has a body to open for an attempt that succeeded only when it has a record of the screenshots (%s)",
+    (_case, screenshots, expected) => {
+      expect(
+        isAttemptExpandable(
+          {
+            result: "succeeded",
+            changeRequest: null,
+            prePrReviews: [],
+            requirements: null,
+            design: null,
+            recording: null,
+            screenshots,
+          },
+          "feature",
+        ),
+      ).toBe(expected);
+    },
+  );
+
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(

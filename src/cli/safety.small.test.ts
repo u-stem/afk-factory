@@ -248,10 +248,13 @@ describe("the output of every command", () => {
     [
       "show",
       ["show", "16", "--json"],
-      // 操作の録画の記録は、画面だけに出すので、`--json` にも出ない。
+      // 操作の録画と、画面の撮影の記録は、画面だけに出すので、`--json` にも出ない。
       {
         item: ITEM,
-        runs: RUNS.map(({ recording: _recording, ...rest }) => rest),
+        runs: RUNS.map(
+          ({ recording: _recording, screenshots: _screenshots, ...rest }) =>
+            rest,
+        ),
       },
     ],
   ])(

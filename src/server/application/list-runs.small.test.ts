@@ -33,6 +33,7 @@ import type { RunRequirements } from "@/server/domain/requirements";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { StopResumeState } from "@/server/domain/run";
 import type { RunLaunch } from "@/server/domain/run-launch";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -188,6 +189,7 @@ function listRuns(
   threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
   stopResumeStates: ReadonlyMap<string, StopResumeState> = new Map(),
   recordings: ReadonlyMap<string, RunRecording> = new Map(),
+  screenshots?: RunScreenshots,
 ) {
   return createListRuns({
     runs: {
@@ -208,6 +210,10 @@ function listRuns(
     },
     runLaunches: { listByWorkItem: () => new Map() },
     runRecordings: { listByWorkItem: () => recordings },
+    runScreenshots: {
+      findByRun: (runId) =>
+        screenshots?.runId === runId ? screenshots : undefined,
+    },
     runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
     runDesigns: NO_DESIGNS,
@@ -252,6 +258,7 @@ describe("createListRuns and the findings that were handed off", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -439,6 +446,7 @@ describe("createListRuns and the requirements", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: {
         ...NO_REQUIREMENTS,
         listByWorkItem: () => recordedOf(),
@@ -561,6 +569,7 @@ describe("createListRuns", () => {
         mockupRevisions: [],
         mockupRedoable: false,
         screenRecording: null,
+        screenshots: null,
       },
     ]);
   });
@@ -618,6 +627,111 @@ describe("createListRuns", () => {
     },
   );
 
+  const SCREENSHOTS = {
+    runId: RUN.id,
+    headSha: "a".repeat(40),
+    mockupRunId: RUN.id,
+    mockupApproved: true,
+    createdAt: RUN.startedAt,
+    state: "finished",
+  } as const;
+  const LISTED_SCREENSHOTS = {
+    headSha: "a".repeat(40),
+    mockupApproved: true,
+    mockupOfParent: false,
+  };
+  const SCREENS = [{ name: "設定", wide: true, narrow: false }];
+
+  test.each<[string, RunScreenshots | undefined, ListedRun["screenshots"]]>([
+    ["no record", undefined, null],
+    ["a record in progress", { ...SCREENSHOTS, state: "started" }, null],
+    [
+      "all the images",
+      { ...SCREENSHOTS, outcome: "captured", reason: null, screens: SCREENS },
+      {
+        ...LISTED_SCREENSHOTS,
+        outcome: "captured",
+        reason: null,
+        screens: SCREENS,
+      },
+    ],
+    [
+      "some of the images next to a mockup that nobody approved",
+      {
+        ...SCREENSHOTS,
+        mockupApproved: false,
+        needsRestore: true,
+        outcome: "partial",
+        reason: "missing_images",
+        screens: SCREENS,
+      },
+      {
+        ...LISTED_SCREENSHOTS,
+        mockupApproved: false,
+        outcome: "partial",
+        reason: "missing_images",
+        screens: SCREENS,
+      },
+    ],
+    [
+      "a reason for no images",
+      {
+        ...SCREENSHOTS,
+        outcome: "not_captured",
+        reason: "timed_out",
+        screens: null,
+      },
+      {
+        ...LISTED_SCREENSHOTS,
+        outcome: "not_captured",
+        reason: "timed_out",
+        screens: null,
+      },
+    ],
+    [
+      // 親を完全に消すと、見本を書いた実行は、もうどこにもない。
+      "images next to the mockup of a run that this item does not have",
+      {
+        ...SCREENSHOTS,
+        mockupRunId: "run-of-the-parent",
+        outcome: "captured",
+        reason: null,
+        screens: SCREENS,
+      },
+      {
+        ...LISTED_SCREENSHOTS,
+        mockupOfParent: true,
+        outcome: "captured",
+        reason: null,
+        screens: SCREENS,
+      },
+    ],
+  ])(
+    "gives only the finished screenshots to their run (%s)",
+    (_case, screenshots, expected) => {
+      const runs = listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [],
+        new Map(),
+        {},
+        new Map(),
+        new Map(),
+        ITEM,
+        [RUN],
+        undefined,
+        new Map(),
+        new Map(),
+        new Map(),
+        screenshots,
+      )("item-1");
+
+      expect(runs?.map((run) => run.screenshots)).toEqual([expected]);
+    },
+  );
+
   test("returns an empty list for a work item without runs", () => {
     const list = createListRuns({
       runs: {
@@ -638,6 +752,7 @@ describe("createListRuns", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1443,6 +1558,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1581,6 +1697,7 @@ describe("createListRuns and the launches of the agent", () => {
       },
       runLaunches: { listByWorkItem: () => launches },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1788,6 +1905,7 @@ describe("createListRuns and the design", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       designRefutations: { listByWorkItem: () => refutations },
@@ -1910,6 +2028,7 @@ describe("createListRuns and the redo of the design", () => {
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       designRefutations: NO_REFUTATIONS,
@@ -2065,6 +2184,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       },
       runLaunches: { listByWorkItem: () => new Map() },
       runRecordings: { listByWorkItem: () => new Map() },
+      runScreenshots: { findByRun: () => undefined },
       runRequirements: {
         ...NO_REQUIREMENTS,
         findLatestOfFlow: (owner) =>

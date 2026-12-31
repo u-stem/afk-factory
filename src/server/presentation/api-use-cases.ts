@@ -60,6 +60,8 @@ import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { ReadDesignMockup } from "@/server/application/read-design-mockup";
 import type { ReadRecording } from "@/server/application/read-recording";
+import type { ReadScreenshot } from "@/server/application/read-screenshot";
+import type { ReadScreenshotMockup } from "@/server/application/read-screenshot-mockup";
 import type { ReadWorkItemImage } from "@/server/application/read-work-item-image";
 import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -195,6 +197,9 @@ export type ApiUseCases = {
   /** 操作の録画を返す。画面だけが読む。CLI と MCP の入口には出さない(docs/development/entries.md)。 */
   readonly readRecording: ReadRecording;
   readonly readDesignMockup: ReadDesignMockup;
+  /** 実装した画面の画像と、並べる見本を返す。画面だけが読む。CLI と MCP の入口には出さない(docs/development/entries.md)。 */
+  readonly readScreenshot: ReadScreenshot;
+  readonly readScreenshotMockup: ReadScreenshotMockup;
   readonly approvePush: ApprovePush;
   readonly approveGateDocument: ApproveGateDocument;
   readonly redoGateDocument: RedoGateDocument;

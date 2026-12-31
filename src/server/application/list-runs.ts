@@ -36,6 +36,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
+import type { RunScreenshotsRepository } from "@/server/application/ports/run-screenshots-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { requestStandingOf } from "@/server/application/review-post-request-standing";
 import {
@@ -86,6 +87,10 @@ import {
   modelsOfLaunches,
   type RunLaunch,
 } from "@/server/domain/run-launch";
+import type {
+  RunScreenshots,
+  ScreenshotResult,
+} from "@/server/domain/screenshots";
 
 /** PR 前のレビューの記録に、その指摘を直した結果を添えたもの。 */
 type ListedPrePrReview = PrePrReview & {
@@ -227,7 +232,56 @@ export type ListedRun = Run & {
   readonly mockupRedoable: boolean;
   /** 終えた操作の録画の記録。録る条件に当たらなかった実行と、録っている途中の実行は null。実行の「録画を残す」の入切(`recording`)とは別である。 */
   readonly screenRecording: ListedRecording | null;
+  /** 終えた画面の撮影の記録。撮る条件に当たらなかった実行と、撮っている途中の実行は null。 */
+  readonly screenshots: ListedScreenshots | null;
 };
+
+/** 状況のタブに出す、画面の撮影の記録。`screens` の並びは、画像の番号の順である。 */
+type ListedScreenshots = {
+  readonly headSha: string;
+  /** 撮ったときに、人が、並べる見本の設計を承認していたか。 */
+  readonly mockupApproved: boolean;
+  /** 並べる見本が、設計から分けた親のタスクのものか。 */
+  readonly mockupOfParent: boolean;
+} & ScreenshotResult;
+
+// 撮影の記録を、画面に出す形にする。途中の記録は、結果がないので出さない。
+// 見本を持つ実行が、このタスクの実行になければ、親のタスクのものである。親を完全に消して、実行がもうないときも同じである。
+function listedScreenshots(
+  record: RunScreenshots | undefined,
+  ownRunIds: ReadonlySet<string>,
+): ListedScreenshots | null {
+  if (record?.state !== "finished") return null;
+  const { headSha, mockupApproved, mockupRunId } = record;
+  const base = {
+    headSha,
+    mockupApproved,
+    mockupOfParent: !ownRunIds.has(mockupRunId),
+  };
+  switch (record.outcome) {
+    case "captured":
+      return {
+        ...base,
+        outcome: "captured",
+        reason: null,
+        screens: record.screens,
+      };
+    case "partial":
+      return {
+        ...base,
+        outcome: "partial",
+        reason: record.reason,
+        screens: record.screens,
+      };
+    case "not_captured":
+      return {
+        ...base,
+        outcome: "not_captured",
+        reason: record.reason,
+        screens: null,
+      };
+  }
+}
 
 /** 状況のタブに出す、操作の録画の記録。`reason` は、録れなかったときだけ持つ。 */
 type ListedRecording = {
@@ -365,9 +419,10 @@ function findingStatusesOf(
  * 画面のモックアップの直しの記録(`mockupRevisions`)と、直しを頼めるか(`mockupRedoable`)も添える。画面と CLI が、設計の後に、直しの結果を出すため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 操作の録画の記録(`screenRecording`)も、実行ごとに添える。画面が、実行の回に、録画か、録れなかった理由を出すため。
+ * 画面の撮影の記録(`screenshots`)も、実行ごとに添える。画面が、実行の回に、見本と並べた画像か、撮れなかった理由を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と CLI が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、操作の録画の記録と、設定と、入力待ちの止まりの保存先と、タスクの保存先と、止まった後に自分で再開する実行と、時計。タスクの保存先は、タスクがあるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、操作の録画の記録と、画面の撮影の記録と、設定と、入力待ちの止まりの保存先と、タスクの保存先と、止まった後に自分で再開する実行と、時計。タスクの保存先は、タスクがあるかを確かめるのに使う。
  * @returns タスクの実行を、新しい順に返す関数。タスクがないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -391,6 +446,7 @@ export function createListRuns(deps: {
   >;
   readonly runLaunches: Pick<RunLaunchRepository, "listByWorkItem">;
   readonly runRecordings: Pick<RunRecordingRepository, "listByWorkItem">;
+  readonly runScreenshots: Pick<RunScreenshotsRepository, "findByRun">;
   readonly runRequirements: Pick<
     RunRequirementsRepository,
     "listByWorkItem" | "findByRun" | "findLatestOfFlow"
@@ -470,6 +526,7 @@ export function createListRuns(deps: {
       ),
     );
     const listed = deps.runs.listByWorkItem(workItemId);
+    const ownRunIds = new Set(listed.map((run) => run.id));
     const resuming = deps.stopResumes();
     // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
     const candidate = deps.reviewPosts.findRequestable(workItemId);
@@ -556,6 +613,10 @@ export function createListRuns(deps: {
         designRedoable: designRedoGate !== undefined,
         ...mockupRevisionFactsOf(deps, run, mockupRevisions),
         screenRecording: listedRecording(recordings.get(run.id)),
+        screenshots: listedScreenshots(
+          deps.runScreenshots.findByRun(run.id),
+          ownRunIds,
+        ),
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)
