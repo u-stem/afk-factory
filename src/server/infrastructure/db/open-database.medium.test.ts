@@ -440,6 +440,7 @@ describe("openDatabase", () => {
       ["run_design_refutations"],
       ["run_designs"],
       ["run_launches"],
+      ["run_mockup_revisions"],
       ["run_mutation_tests"],
       ["run_recordings"],
       ["run_requirements"],

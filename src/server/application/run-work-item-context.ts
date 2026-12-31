@@ -134,6 +134,7 @@ export type RunWorkItemDeps = {
     | "update"
     | "lastPushedSha"
     | "listConflictResolutions"
+    | "listPullRequestCreations"
     | "listRevisionPushes"
     | "prBodies"
     | "prBodyHead"

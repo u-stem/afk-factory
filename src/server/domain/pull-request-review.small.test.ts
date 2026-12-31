@@ -136,6 +136,55 @@ describe("judgeReviewMode", () => {
     expect(judgeReviewMode({ ...OWN, headShaAtLabel: null })).toBe("read_only");
   });
 
+  describe("with no record of the head at the label, but with the commit that the factory made the pull request with", () => {
+    const CREATED = {
+      ...OWN,
+      headShaAtLabel: null,
+      createdHeadSha: OWN.headSha,
+    };
+    const FIXED = "b".repeat(40);
+
+    test("lets the code run while the head is still that commit", () => {
+      expect(judgeReviewMode(CREATED)).toBe("executing");
+    });
+
+    test("lets the code run after pushes of the factory that carry the consent", () => {
+      expect(
+        judgeReviewMode({
+          ...CREATED,
+          headSha: FIXED,
+          pushes: [{ headSha: OWN.headSha, pushedSha: FIXED }],
+        }),
+      ).toBe("executing");
+    });
+
+    test("reads only when a person pushed after it", () => {
+      expect(judgeReviewMode({ ...CREATED, headSha: FIXED })).toBe("read_only");
+    });
+
+    test("reads only a pull request of another author", () => {
+      expect(judgeReviewMode({ ...CREATED, authorId: "U_other" })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only a pull request from a fork", () => {
+      expect(judgeReviewMode({ ...CREATED, isCrossRepository: true })).toBe(
+        "read_only",
+      );
+    });
+  });
+
+  test("keeps to the head at the label when there is a record of it", () => {
+    expect(
+      judgeReviewMode({
+        ...OWN,
+        headShaAtLabel: "b".repeat(40),
+        createdHeadSha: OWN.headSha,
+      }),
+    ).toBe("read_only");
+  });
+
   describe("after conflict resolutions of the factory", () => {
     const FIRST = "b".repeat(40);
     const SECOND = "c".repeat(40);

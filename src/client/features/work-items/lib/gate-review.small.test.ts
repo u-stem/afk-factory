@@ -21,6 +21,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   files: ["src/list.ts"],
   openQuestions: [],
   mockup: null,
+  mockupVersion: 0,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
@@ -257,6 +258,7 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
           content: {
             ...DESIGN,
             mockup: null,
+            mockupVersion: 0,
             details: {
               impact: "None.",
               sections: [{ kind: "migration", text: "Copy, then switch." }],
@@ -457,6 +459,7 @@ describe("approvalEffectOf", () => {
         content: {
           ...DESIGN,
           mockup: null,
+          mockupVersion: 0,
           details: {
             impact: "None.",
             sections: [{ kind: "migration", text: "Copy, then switch." }],

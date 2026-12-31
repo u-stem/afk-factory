@@ -172,7 +172,12 @@ function setUp(
       listByWorkItem: (id) => runs[id] ?? [],
       listPullRequestCreations: () =>
         options.creations ?? [
-          { runId: "run-1", workItemId: "origin", repositoryId: null },
+          {
+            runId: "run-1",
+            workItemId: "origin",
+            repositoryId: null,
+            pushedSha: null,
+          },
         ],
     },
     pullRequests: {
@@ -615,7 +620,14 @@ describe("originItemOf", () => {
 
   test("skips a run of a review item", () => {
     const resolver = setUp({
-      creations: [{ runId: "run-1", workItemId: "review", repositoryId: null }],
+      creations: [
+        {
+          runId: "run-1",
+          workItemId: "review",
+          repositoryId: null,
+          pushedSha: null,
+        },
+      ],
     });
 
     expect(resolver.originItemOf(TARGET)).toBeNull();
@@ -643,8 +655,18 @@ describe("originItemOf", () => {
     const resolver = setUp({
       items: [ORIGIN, other, REVIEW],
       creations: [
-        { runId: "run-9", workItemId: "other", repositoryId: null },
-        { runId: "run-1", workItemId: "origin", repositoryId: null },
+        {
+          runId: "run-9",
+          workItemId: "other",
+          repositoryId: null,
+          pushedSha: null,
+        },
+        {
+          runId: "run-1",
+          workItemId: "origin",
+          repositoryId: null,
+          pushedSha: null,
+        },
       ],
     });
 
@@ -659,8 +681,18 @@ describe("originItemOf", () => {
     const resolver = setUp({
       items: [ORIGIN, REVIEW],
       creations: [
-        { runId: "run-9", workItemId: "other", repositoryId: null },
-        { runId: "run-1", workItemId: "origin", repositoryId: null },
+        {
+          runId: "run-9",
+          workItemId: "other",
+          repositoryId: null,
+          pushedSha: null,
+        },
+        {
+          runId: "run-1",
+          workItemId: "origin",
+          repositoryId: null,
+          pushedSha: null,
+        },
       ],
     });
 
@@ -691,7 +723,12 @@ describe("originItemOf and the ID that the run recorded", () => {
   test("skips a run that recorded another repository than the pull request", () => {
     const resolver = setUp({
       creations: [
-        { runId: "run-1", workItemId: "origin", repositoryId: "R_2" },
+        {
+          runId: "run-1",
+          workItemId: "origin",
+          repositoryId: "R_2",
+          pushedSha: null,
+        },
       ],
     });
 
@@ -701,7 +738,12 @@ describe("originItemOf and the ID that the run recorded", () => {
   test("links a run that recorded the same repository, whatever the product says", () => {
     const resolver = setUp({
       creations: [
-        { runId: "run-1", workItemId: "origin", repositoryId: "R_1" },
+        {
+          runId: "run-1",
+          workItemId: "origin",
+          repositoryId: "R_1",
+          pushedSha: null,
+        },
       ],
       products: [
         {
@@ -740,7 +782,12 @@ describe("originForHandoff", () => {
   test("verifies by the ID that the run recorded", () => {
     const resolver = setUp({
       creations: [
-        { runId: "run-1", workItemId: "origin", repositoryId: "R_1" },
+        {
+          runId: "run-1",
+          workItemId: "origin",
+          repositoryId: "R_1",
+          pushedSha: null,
+        },
       ],
       products: [
         {

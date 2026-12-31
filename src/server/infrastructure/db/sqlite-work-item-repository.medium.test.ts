@@ -29,6 +29,7 @@ import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/s
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -1389,7 +1390,7 @@ describe("number", () => {
     ]);
   });
 
-  test("purges the mockups of the designs of the purged runs and keeps the others", () => {
+  test("purges the mockups of the designs of the purged runs, with their revisions, and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
       createSqliteRunRepository(db).add({
@@ -1410,13 +1411,20 @@ describe("number", () => {
         activeMs: 1000,
         createdAt: CREATED_AT,
       });
+      createSqliteMockupRevisionRepository(db).request({
+        runId: `run-of-${id}`,
+        note: "Move the box.",
+        places: [],
+        requestedAt: CREATED_AT,
+      });
     }
 
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
-    expect(db.values(sql`SELECT run_id FROM run_design_mockups`)).toEqual([
-      ["run-of-alive"],
-    ]);
+    expect([
+      db.values(sql`SELECT run_id FROM run_design_mockups`),
+      db.values(sql`SELECT run_id FROM run_mockup_revisions`),
+    ]).toEqual([[["run-of-alive"]], [["run-of-alive"]]]);
   });
 
   test("purges the pre-PR reviews of the purged runs and keeps the others", () => {

@@ -2,7 +2,7 @@
 // 置き場の決め方、飛ばす条件、待っている間のシグナルを扱い、本体は `queue.ts` に任せる。
 // 仕組みと理由は docs/development/testing.md の「重い実行の順番待ち」にある。
 
-import { homedir } from "node:os";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 
 import { decideQueueUse, DIR_ENV, HELD_ENV } from "./policy";
@@ -24,7 +24,7 @@ export type EnterOptions = {
   readonly cwd?: string;
   /** 環境変数。既定は `process.env`。 */
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** 鍵の置き場。既定は、環境変数 `AFKTORY_RUN_QUEUE_DIR` か、利用者のキャッシュの下。 */
+  /** 鍵の置き場。既定は、環境変数 `AFKTORY_RUN_QUEUE_DIR` か、共用の一時フォルダの下。 */
   readonly dir?: string;
   /** 鍵を取りに行く間隔(ミリ秒)。 */
   readonly pollMs?: number;
@@ -35,10 +35,13 @@ export type EnterOptions = {
 /**
  * 鍵の置き場の既定。利用者ごとに1つで、作業のフォルダによらない。
  *
+ * ホームの中には置かない。ファクトリーの囲い(`requires` の `confinement`)の中で動く実行が、書けないため。
+ * `os.tmpdir()` も使わない。起動のしかたで `TMPDIR` が変わり、別の鍵になるため。
+ *
  * @returns どの作業のフォルダ(worktree)からも、同じパスになる。
  */
 function defaultDir(): string {
-  return join(homedir(), ".cache", "afk-factory", "run-queue");
+  return `/tmp/afktory-run-queue-${userInfo().uid}`;
 }
 
 /**

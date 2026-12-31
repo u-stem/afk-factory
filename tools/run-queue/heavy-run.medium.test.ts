@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { enterHeavyRun } from "./heavy-run";
 import { DIR_ENV, HELD_ENV, SKIP_ENV } from "./policy";
 
-// 鍵の置き場は、テストごとの一時フォルダにする。本物の置き場(利用者のキャッシュ)には触れない。
+// 鍵の置き場は、テストごとの一時フォルダにする。本物の置き場には触れない。
 
 const FIXTURE = join(import.meta.dir, "fixture.test-support.ts");
 const TIMEOUT_MS = 30_000;

@@ -23,6 +23,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
@@ -36,6 +37,7 @@ import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 着手の前のパターンの判断から、実行が門で止まるか PR を作るまでと、門の承認とやり直しを、本物の SQLite の上でつなぐ。
@@ -120,6 +122,8 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
+  /** 実装が変えたファイル。省くと、差分がなく、PR 前のレビューを見送る。 */
+  readonly changedPath?: string;
   /** 人がパターンを選んだタスクにする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
@@ -239,7 +243,7 @@ function world(setup: Setup = {}) {
     const first = setup.design ?? DESIGN;
     return designLaunches > 2 ? (setup.redoneDesign ?? first) : first;
   };
-  const { objections = [], answered } = setup;
+  const { objections = [], answered, changedPath } = setup;
   const answers = {
     answers: objections.map((_one, index) => ({
       number: index + 1,
@@ -290,6 +294,23 @@ function world(setup: Setup = {}) {
     },
     git: {
       createWorktree: async () => true,
+      ...(changedPath === undefined
+        ? {}
+        : {
+            treeDiff: async () => [
+              {
+                path: changedPath,
+                status: "M",
+                oldMode: "100644",
+                newMode: "100644",
+                oldOid: "1".repeat(40),
+                newOid: "2".repeat(40),
+                added: 1,
+                deleted: 0,
+              },
+            ],
+            writeTextDiff: async () => `+++ b/${changedPath}`,
+          }),
     },
     deps: {
       runRequirements: requirements,
@@ -307,6 +328,7 @@ function world(setup: Setup = {}) {
       },
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
       prText: PR_TEXT_FORMAT,
+      reviewReport: REVIEW_REPORT_FORMAT,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
         push: async () => ({ ok: true, detail: "" }),
@@ -426,6 +448,28 @@ function world(setup: Setup = {}) {
     prompts.length = 0;
     await runWorld.runWorkItem("run-child");
   };
+  // 設計の確認で止まった実行の、見本だけを直す。
+  const revise = (html: string, openPoints: readonly string[]) => {
+    const revisions = createSqliteMockupRevisionRepository(db);
+    const { id: runId } = latest();
+    const number = revisions.request({
+      runId,
+      note: "Move the box.",
+      places: [2],
+      requestedAt: AT,
+    });
+    revisions.finish({
+      runId,
+      number,
+      costUsd: 0.2,
+      activeMs: 1000,
+      finishedAt: AT,
+      outcome: "drawn",
+      reason: null,
+      html,
+      openPoints,
+    });
+  };
   // 画面が、設計の確認で送る指紋。
   const shown = () => {
     const design = designs.findLatestOfFlow("run-1");
@@ -455,6 +499,8 @@ function world(setup: Setup = {}) {
     start,
     startChild,
     resume,
+    revise,
+    refutation: () => designRefutations.findByRun(latest().id),
     approve,
     redo,
     latest,
@@ -673,6 +719,123 @@ describe("a large item from an Issue that the factory routes", () => {
     expect(prompts[0]).toContain(
       `前の設計には、画面のモックアップがありました。人は、このモックアップも見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
     );
+  });
+
+  test("keeps the design and the refutation when only the mockup is revised, but for the points of the mockup", async () => {
+    const { start, revise, design, refutation } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+      objections: [objection("nits")],
+      answered: "declined",
+      mockupPoints: ["Should the count show?"],
+    });
+    await start();
+    const before = { design: design(), refutation: refutation() };
+
+    revise("<p>Revised</p>", ["Should the box stay?"]);
+
+    expect(design()).toEqual(
+      expect.objectContaining({
+        ...before.design,
+        openQuestions: ["Which component?", "Should the box stay?"],
+        digest: expect.any(String),
+        mockupVersion: 1,
+      }),
+    );
+    expect(refutation()).toEqual(before.refutation);
+  });
+
+  test("refuses the approval of the mockup before, and hands the approved revision to the implementation and the pre-PR review", async () => {
+    const {
+      start,
+      resume,
+      revise,
+      approve,
+      shown,
+      files,
+      latest,
+      state,
+      prompts,
+      launched,
+    } = world({
+      design: SCREEN,
+      mockupPoints: ["Should the count show?"],
+      changedPath: "src/list.tsx",
+    });
+    await start();
+    const seenBefore = shown();
+    revise("<p>Revised</p>", []);
+
+    const refused = await approve("design", "item-1", "run-1", seenBefore);
+    const approved = await approve("design", "item-1", "run-1", shown());
+    await resume();
+
+    const path = `/data/runs/${latest().id}/mockup.html`;
+    const told = (label: AgentRequest["launchLabel"]) =>
+      prompts.some(
+        (prompt, index) => launched[index] === label && prompt.includes(path),
+      );
+    expect([refused, approved, state().status]).toEqual([
+      { ok: false, reason: "conflict" },
+      { ok: true },
+      "in_review",
+    ]);
+    expect([told("implementing"), told("pre_reviewing")]).toEqual([true, true]);
+    // 実装の頼みの前と、レビューの頼みの前に、1回ずつ書く。
+    expect(files).toEqual([
+      { path, text: "<p>Revised</p>" },
+      { path, text: "<p>Revised</p>" },
+    ]);
+  });
+
+  test("hands the approved revision to a child that takes the screens", async () => {
+    const { start, startChild, revise, approve, shown, files } = world({
+      design: {
+        ...SPLIT,
+        sections: SCREEN.sections,
+        notApplicable: SCREEN.notApplicable,
+        split: {
+          noSplitReason: "",
+          children: SPLIT.split.children.map((child) => ({
+            ...child,
+            sections: ["screen"],
+          })),
+        },
+      },
+    });
+    await start();
+    revise("<p>Revised</p>", []);
+    await approve("design", "item-1", "run-1", shown());
+
+    await startChild();
+
+    expect(files).toContainEqual({
+      path: "/data/runs/run-child/mockup.html",
+      text: "<p>Revised</p>",
+    });
+  });
+
+  test("hands the latest revision to the redo of the design", async () => {
+    const { start, resume, revise, redo, shown, files, latest } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    revise("<p>Revised</p>", []);
+    revise("<p>Revised again</p>", []);
+    await redo("design", "item-1", "run-1", {
+      digest: shown().digest,
+      note: "Move the box.",
+    });
+    files.length = 0;
+
+    await resume();
+
+    expect([latest().attempt, files[0]]).toEqual([
+      2,
+      {
+        path: `/data/runs/${latest().id}/mockup.html`,
+        text: "<p>Revised again</p>",
+      },
+    ]);
   });
 
   test("adds the children with one approval of both documents when the design splits it", async () => {

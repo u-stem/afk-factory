@@ -26,6 +26,7 @@ import type {
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
 import type {
+  PullRequestCreation,
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
@@ -473,6 +474,7 @@ type Options = {
   resolutions?: readonly ConsentedPush[];
   /** PR の、push した修正の実行の記録。省くと、ない。`fails` なら、読むと例外を投げる。 */
   revisionPushes?: readonly RevisionPush[] | "fails";
+  creations?: readonly PullRequestCreation[] | "fails";
   /** ジョブの ID ごとの、ログの読み出し。省くと、GitHub に断られる。 */
   jobLogs?: Readonly<Record<number, GithubAnswer<GithubJobLog | null>>>;
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
@@ -625,6 +627,12 @@ function setUp(options: Options = {}) {
       listConflictResolutions: (repository, prNumber) => {
         events.push(`resolutions ${repository}#${prNumber}`);
         return options.resolutions ?? [];
+      },
+      listPullRequestCreations: () => {
+        if (options.creations === "fails") {
+          throw new Error("database is locked");
+        }
+        return options.creations ?? [];
       },
       listRevisionPushes: (repository, prNumber) => {
         events.push(`revisionPushes ${repository}#${prNumber}`);
@@ -1353,6 +1361,37 @@ describe("the preparation of a review", () => {
     await world.start();
 
     expect(world.recorded[0]?.mode).toBe("read_only");
+  });
+
+  describe("when the label was read too late to record the head", () => {
+    const LATE = { ...LOCATION, headShaAtLabel: null };
+    const creation = (pushedSha: string | null) => ({
+      runId: "run-origin",
+      workItemId: "origin",
+      repositoryId: null,
+      pushedSha,
+    });
+
+    test("lets the code run at the commit that the factory made the pull request with", async () => {
+      const world = setUp({ location: LATE, creations: [creation(HEAD)] });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("executing");
+    });
+
+    test.each([
+      ["the head moved since then", [creation(MOVED)]],
+      ["the commit was not recorded", [creation(null)]],
+      ["the factory did not make the pull request", []],
+      ["the records cannot be read", "fails"],
+    ] as const)("reads only when %s", async (_case, creations) => {
+      const world = setUp({ location: LATE, creations });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
   });
 
   describe("when pushes of the factory moved the head after the label", () => {

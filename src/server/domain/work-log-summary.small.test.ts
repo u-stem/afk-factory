@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { posix } from "node:path";
+
+import { expectForAll } from "@tools/test-support/property.test-support";
+import { array, constantFrom, tuple } from "fast-check";
 
 import {
   commandDescriptionOf,
@@ -235,6 +239,25 @@ describe("summarizeToolInput with the folder of the work", () => {
 
   test("leaves a path that is already relative", () => {
     expect(textOf("Read", { file_path: "src/a.ts" })).toBe("src/a.ts");
+  });
+
+  test("never shows a file outside of the folder as one inside, for any path", async () => {
+    const paths = tuple(
+      constantFrom(FOLDER, `${FOLDER}/`, "/data/", "/other/"),
+      array(
+        constantFrom("a", "b.ts", "..", ".", "", " ", "\u200b", "worktree"),
+        {
+          maxLength: 6,
+        },
+      ),
+    ).map(([head, names]) => head + names.join("/"));
+
+    await expectForAll(paths, (path) => {
+      const shown = textOf("Read", { file_path: path });
+      if (shown === undefined || shown.startsWith("/")) return true;
+      const real = posix.resolve(path);
+      return real === FOLDER || real.startsWith(`${FOLDER}/`);
+    });
   });
 
   // リポジトリの外を触ったことが、見て分かるようにする。
