@@ -51,6 +51,10 @@ describe("decidedAnswers", () => {
     ).toEqual([to("No"), to(null)]);
   });
 
+  test("has nothing for a design that was approved without an answer", () => {
+    expect(decidedAnswers([BUILD, SIZE], [])).toEqual([]);
+  });
+
   test("keeps the answers when the questions cannot be read back", () => {
     expect(decidedAnswers([], [to("No")])).toEqual([to("No")]);
   });

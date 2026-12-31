@@ -21,6 +21,7 @@ import {
   orderedSplitChildren,
   pointsOutside,
   proposesSplit,
+  QUESTION_TEXTS,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   splitBlockedByText,
@@ -28,6 +29,12 @@ import {
   splitCriteriaItems,
   splitCriteriaText,
 } from "@/shared/gate-document-text";
+
+describe("QUESTION_TEXTS", () => {
+  test("counts the points that the design settled", () => {
+    expect(QUESTION_TEXTS.settled(3)).toBe("設計で決めてある点3件");
+  });
+});
 
 describe("byDocument", () => {
   test.each(GATE_DOCUMENT_NAMES)("calls only the case of %s", (document) => {

@@ -14,12 +14,12 @@ type ConditionalQuestion = {
  * 元の問いが、前に並んでいなければ、いつも要るものとして扱う。要る問いを隠すより、要らない問いを出すほうが、害が小さいためである。
  *
  * @param questions 問い。元の問いが先に並ぶ。
- * @param answerOf 問いの位置(0から)を受け取り、今の答えを返す関数。答えていなければ null か空。
+ * @param answerOf 問いの位置(0から)を受け取り、今の答えを返す関数。答えていなければ、null か undefined か空。
  * @returns 問いと同じ順の、要るか。
  */
 export function applicableQuestions(
   questions: readonly ConditionalQuestion[],
-  answerOf: (index: number) => string | null,
+  answerOf: (index: number) => string | null | undefined,
 ): readonly boolean[] {
   const applies: boolean[] = [];
   for (const { when } of questions) {
@@ -54,7 +54,7 @@ export function decidedAnswers<
 ): readonly Answer[] {
   const applies = applicableQuestions(
     questions,
-    (index) => answers[index]?.answer ?? null,
+    (index) => answers[index]?.answer,
   );
   return answers.filter((_, index) => applies[index] !== false);
 }

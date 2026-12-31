@@ -45,15 +45,14 @@ export function answerTextOf(
   return choice === null ? "" : (options[choice] ?? "");
 }
 
-// 問いの位置から、今の答えを読む関数。まだ選びのない問いは、開いたときの選びで読む。
-const answerReaderOf =
-  (questions: readonly Question[], choices: readonly AnswerChoice[]) =>
-  (index: number): string => {
-    const asked = questions[index];
-    return asked === undefined
-      ? ""
-      : answerTextOf(asked, choices[index] ?? startingChoice(asked));
-  };
+// 問いと同じ順の、今の答え。まだ選びのない問いは、開いたときの選びで読む。
+const answerTextsOf = (
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): readonly string[] =>
+  questions.map((asked, index) =>
+    answerTextOf(asked, choices[index] ?? startingChoice(asked)),
+  );
 
 /**
  * 今の選びで、答える意味のある問いを選ぶ(`applicableQuestions`)。
@@ -66,7 +65,8 @@ export function questionsInPlay(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): readonly boolean[] {
-  return applicableQuestions(questions, answerReaderOf(questions, choices));
+  const answers = answerTextsOf(questions, choices);
+  return applicableQuestions(questions, (index) => answers[index]);
 }
 
 /**
@@ -118,10 +118,13 @@ export function changedAnswersText(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): string {
-  return answersToSend(questions, choices)
-    .flatMap(({ question, answer }) => {
-      const asked = questions[question];
-      return asked === undefined ||
+  const inPlay = questionsInPlay(questions, choices);
+  const answers = answerTextsOf(questions, choices);
+  return questions
+    .flatMap((asked, index) => {
+      const answer = answers[index];
+      return inPlay[index] !== true ||
+        answer === "" ||
         answer === answerTextOf(asked, startingChoice(asked))
         ? []
         : [`「${asked.text}」には「${answer}」`];
@@ -139,11 +142,10 @@ export function answersToSend(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): readonly { readonly question: number; readonly answer: string }[] {
-  const answerOf = answerReaderOf(questions, choices);
-  return questionsInPlay(questions, choices).flatMap((inPlay, question) => {
-    const answer = answerOf(question);
-    return !inPlay || answer === "" ? [] : [{ question, answer }];
-  });
+  const inPlay = questionsInPlay(questions, choices);
+  return answerTextsOf(questions, choices).flatMap((answer, question) =>
+    inPlay[question] === true && answer !== "" ? [{ question, answer }] : [],
+  );
 }
 
 /**
@@ -159,10 +161,10 @@ export function unansweredOf(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): { readonly recommended: number; readonly open: number } {
-  const answerOf = answerReaderOf(questions, choices);
+  const answers = answerTextsOf(questions, choices);
   const inPlay = questionsInPlay(questions, choices);
   const left = questions.filter(
-    (_asked, index) => inPlay[index] === true && answerOf(index) === "",
+    (_asked, index) => inPlay[index] === true && answers[index] === "",
   );
   const open = left.filter(({ recommended }) => recommended === null).length;
   return { recommended: left.length - open, open };
