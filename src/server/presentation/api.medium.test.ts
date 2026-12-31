@@ -157,6 +157,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -6368,7 +6369,49 @@ describe("assembled design mockup API", () => {
     const id = await addDesigned(DRAWN);
 
     expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
-      items: [{ design: { mockup: { outcome: "drawn", reason: null } } }],
+      items: [
+        {
+          design: {
+            mockup: { outcome: "drawn", reason: null },
+            mockupVersion: 0,
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns the revised mockup, and lists its version and its open points", async () => {
+    const id = await addDesigned({ ...DRAWN, openPoints: ["Before?"] });
+    const revisions = createSqliteMockupRevisionRepository(db);
+    const number = revisions.request({
+      runId: RUN,
+      note: "Move the box.",
+      places: [1],
+      requestedAt: AT,
+    });
+    revisions.finish({
+      runId: RUN,
+      number,
+      costUsd: 0.2,
+      activeMs: 1000,
+      finishedAt: AT,
+      outcome: "drawn",
+      reason: null,
+      html: "<p>Revised</p>",
+      openPoints: ["After?"],
+    });
+
+    expect(await (await read(id)).json()).toEqual({ html: "<p>Revised</p>" });
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          design: {
+            mockup: { outcome: "drawn", reason: null },
+            mockupVersion: 1,
+            openQuestions: ["After?"],
+          },
+        },
+      ],
     });
   });
 });

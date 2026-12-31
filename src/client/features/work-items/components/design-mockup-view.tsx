@@ -193,11 +193,18 @@ export function DesignMockup({
   itemId: string;
   runId: string;
 }) {
-  const mockup = gate.document === "design" ? gate.content.mockup : null;
+  if (gate.document !== "design") return null;
+  const { mockup, mockupVersion } = gate.content;
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
-    // 実行が替わったら、前の実行の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
-    return <DrawnMockup key={runId} itemId={itemId} runId={runId} />;
+    // 実行か見本の版が替わったら、前の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
+    return (
+      <DrawnMockup
+        key={`${runId}:${mockupVersion}`}
+        itemId={itemId}
+        runId={runId}
+      />
+    );
   }
   return (
     <div>
