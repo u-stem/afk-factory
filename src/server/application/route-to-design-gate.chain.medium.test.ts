@@ -37,6 +37,7 @@ import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 着手の前のパターンの判断から、実行が門で止まるか PR を作るまでと、門の承認とやり直しを、本物の SQLite の上でつなぐ。
@@ -121,6 +122,8 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
+  /** 実装が変えたファイル。省くと、差分がなく、PR 前のレビューを見送る。 */
+  readonly changedPath?: string;
   /** 人がパターンを選んだタスクにする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
@@ -240,7 +243,7 @@ function world(setup: Setup = {}) {
     const first = setup.design ?? DESIGN;
     return designLaunches > 2 ? (setup.redoneDesign ?? first) : first;
   };
-  const { objections = [], answered } = setup;
+  const { objections = [], answered, changedPath } = setup;
   const answers = {
     answers: objections.map((_one, index) => ({
       number: index + 1,
@@ -291,6 +294,23 @@ function world(setup: Setup = {}) {
     },
     git: {
       createWorktree: async () => true,
+      ...(changedPath === undefined
+        ? {}
+        : {
+            treeDiff: async () => [
+              {
+                path: changedPath,
+                status: "M",
+                oldMode: "100644",
+                newMode: "100644",
+                oldOid: "1".repeat(40),
+                newOid: "2".repeat(40),
+                added: 1,
+                deleted: 0,
+              },
+            ],
+            writeTextDiff: async () => `+++ b/${changedPath}`,
+          }),
     },
     deps: {
       runRequirements: requirements,
@@ -308,6 +328,7 @@ function world(setup: Setup = {}) {
       },
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
       prText: PR_TEXT_FORMAT,
+      reviewReport: REVIEW_REPORT_FORMAT,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
         push: async () => ({ ok: true, detail: "" }),
@@ -723,9 +744,23 @@ describe("a large item from an Issue that the factory routes", () => {
     expect(refutation()).toEqual(before.refutation);
   });
 
-  test("refuses the approval of the mockup before, and hands the approved revision to the implementation", async () => {
-    const { start, resume, revise, approve, shown, files, latest, state } =
-      world({ design: SCREEN, mockupPoints: ["Should the count show?"] });
+  test("refuses the approval of the mockup before, and hands the approved revision to the implementation and the pre-PR review", async () => {
+    const {
+      start,
+      resume,
+      revise,
+      approve,
+      shown,
+      files,
+      latest,
+      state,
+      prompts,
+      launched,
+    } = world({
+      design: SCREEN,
+      mockupPoints: ["Should the count show?"],
+      changedPath: "src/list.tsx",
+    });
     await start();
     const seenBefore = shown();
     revise("<p>Revised</p>", []);
@@ -734,17 +769,22 @@ describe("a large item from an Issue that the factory routes", () => {
     const approved = await approve("design", "item-1", "run-1", shown());
     await resume();
 
-    expect([refused, approved, state().status, files]).toEqual([
+    const path = `/data/runs/${latest().id}/mockup.html`;
+    const told = (label: AgentRequest["launchLabel"]) =>
+      prompts.some(
+        (prompt, index) => launched[index] === label && prompt.includes(path),
+      );
+    expect([refused, approved, state().status]).toEqual([
       { ok: false, reason: "conflict" },
       { ok: true },
       "in_review",
-      // 実装と、PR 前のレビューに渡すファイル。
-      files.map(() => ({
-        path: `/data/runs/${latest().id}/mockup.html`,
-        text: "<p>Revised</p>",
-      })),
     ]);
-    expect(files.length).toBeGreaterThan(0);
+    expect([told("implementing"), told("pre_reviewing")]).toEqual([true, true]);
+    // 実装の頼みの前と、レビューの頼みの前に、1回ずつ書く。
+    expect(files).toEqual([
+      { path, text: "<p>Revised</p>" },
+      { path, text: "<p>Revised</p>" },
+    ]);
   });
 
   test("hands the approved revision to a child that takes the screens", async () => {

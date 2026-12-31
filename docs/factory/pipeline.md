@@ -2813,7 +2813,9 @@ PR の確認待ちのタスクは、ファクトリーが PR を進めるのを�
   - 見本がないか、ファイルに書けないときは、何も足さずに進む
 - 渡す文の SSOT は `src/server/application/mockup-prompts.ts` である
 - 上限は、[limits.md](./limits.md) の「画面のモックアップの上限」にある
-- 記録は、[database.md](../development/database.md) の `run_design_mockups` にある
+- 記録は、[database.md](../development/database.md) の次の節にある
+  - 最初の見本は、`run_design_mockups` にある
+  - 直した見本と、今の見本の選び方は、`run_mockup_revisions` にある
 - 画面での出し方と隔離は、[docs/ui/detail.md](../ui/detail.md) の「画面のモックアップ」にある
 - 流れの SSOT は `src/server/application/run-work-item-mockup.ts` である
 
