@@ -66,6 +66,20 @@ describe.each(GATE_DOCUMENT_NAMES)(
       );
     });
 
+    test("tells another error as it is when answers go along", () => {
+      const errors = redoFailureErrors(
+        own,
+        {
+          ok: false,
+          reason: "invalid",
+          errors: [{ field: "note", code: "required" }],
+        },
+        true,
+      );
+
+      expect(errors.fields.note).toBe("入力してください。");
+    });
+
     test("puts an error of no field in the form", () => {
       const errors = redoFailureErrors(own, {
         ok: false,
