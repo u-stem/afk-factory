@@ -372,6 +372,9 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   });
 });
 
+// claude が、この作業のフォルダの会話を置くフォルダの名前。
+const ownSessions = () => paths().worktree.replaceAll(/[^a-zA-Z0-9]/g, "-");
+
 // claude の代わりに、claude と同じ形で、前置きにコマンドの文を渡す。
 function byClaude(
   line: string,
@@ -455,7 +458,12 @@ describe("the prefix for the commands of claude", () => {
 
 describe.skipIf(!USABLE)("a command of claude in the confinement", () => {
   beforeEach(() => {
-    for (const path of ["shell-snapshots", "projects"]) {
+    for (const path of [
+      "shell-snapshots",
+      "projects",
+      `projects/${ownSessions()}`,
+      "projects/-another-worktree",
+    ]) {
       mkdirSync(at(`home/data/claude/${path}`));
       writeFileSync(at(`home/data/claude/${path}/file`), "text");
     }
@@ -475,10 +483,22 @@ describe.skipIf(!USABLE)("a command of claude in the confinement", () => {
     expect(byClaude(line).exitCode).toBe(0);
   });
 
+  // 長い出力の全文が、ここに残る。
+  test("reads what claude kept of its own sessions", () => {
+    const { exitCode } = byClaude(
+      `/bin/cat $DATA/claude/projects/${ownSessions()}/file`,
+    );
+
+    expect(exitCode).toBe(0);
+  });
+
   test.each([
     ["the keys of SSH", "/bin/cat ~/.ssh/key"],
     ["the login of the factory", "/bin/cat $DATA/claude/login"],
-    ["the sessions of claude", "/bin/cat $DATA/claude/projects/file"],
+    [
+      "the sessions of another run",
+      "/bin/cat $DATA/claude/projects/-another-worktree/file",
+    ],
     ["the file that shows the confinement", "/bin/cat $AFK_CONFINEMENT_CANARY"],
   ])("cannot read %s", (_what, line) => {
     writeFileSync(at("home/data/confinement-check"), "");

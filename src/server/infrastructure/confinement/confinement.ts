@@ -19,6 +19,13 @@ const CANARY = "confinement-check";
 // claude が、シェルの設定の写しを置くフォルダ。ログインのフォルダからの相対パス。
 const SHELL_SNAPSHOTS = "shell-snapshots";
 
+// claude が、作業のフォルダごとの会話を置くフォルダ。ログインのフォルダからの相対パス。
+// 長い出力の全文もここに残し、エージェントには、続きをここから読むよう伝える。
+// 名前の作り方は、文書にない。変わると、続きを読めなくなる(`bun run contract:claude` が確かめる)。
+function ownSessions(worktree: string): string {
+  return join("projects", worktree.replaceAll(/[^a-zA-Z0-9]/g, "-"));
+}
+
 // `$1` を読めたら、囲いが効いていない。`$2` に書けなければ、作業ができない。
 const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
 : > "$2" || exit 4
@@ -119,7 +126,7 @@ export type ConfinedAgent = {
    *
    * @param paths コマンドが使う場所。
    * @param launch `dir` は、前置きと、claude の一時フォルダを置くフォルダ。囲いの中から書けない場所にする。
-   *   `loginDir` は、claude のログインのフォルダ。シェルの設定の写しを、コマンドがここから読む。
+   *   `loginDir` は、claude のログインのフォルダ。シェルの設定の写しと、この作業のフォルダの会話を、コマンドがここから読む。
    *   `env` は、囲いの中のコマンドだけに足す環境変数。null は、消す変数。
    * @returns claude の起動に足す環境変数。
    */
@@ -228,7 +235,10 @@ export function createConfinement(options: {
       mkdirSync(temp, { recursive: true });
       const argv = enter(paths, {
         claudeTemp: real(temp),
-        readableFolders: [realFile(join(launch.loginDir, SHELL_SNAPSHOTS))],
+        readableFolders: [
+          SHELL_SNAPSHOTS,
+          ownSessions(real(paths.worktree)),
+        ].map((name) => join(real(launch.loginDir), name)),
       });
       writeFileSync(prefix, prefixScript(argv, { ...env, ...launch.env }));
       chmodSync(prefix, 0o700);
