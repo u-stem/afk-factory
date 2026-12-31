@@ -26,3 +26,8 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 変更を終える前に、そこに並んだ確認をすべて通してください。
 clone した後は、`bunx lefthook install` で Git のフックを入れてください。
 フックが何をいつ検査するかは、`lefthook.yml` にあります。
+
+## ライセンス
+
+このリポジトリのコードは、[MIT License](./LICENSE) の条件で使えます。
+取り込んだコードの著作権表示は、[第三者の表示](./THIRD_PARTY_NOTICES.txt) にあります。
