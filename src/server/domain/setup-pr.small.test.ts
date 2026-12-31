@@ -31,9 +31,9 @@ describe("setupPrNotice", () => {
     );
   });
 
-  test("says that merging runs the commands on this machine for every work item", () => {
+  test("says that merging runs the commands in the confinement for every work item", () => {
     expect(setupPrNotice(NOT_ADDED).split("\n")[2]).toBe(
-      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンで実行します。",
+      "- マージするとファクトリーがこの設定のコマンドをタスクごとにこのマシンの囲いの中で実行します。",
     );
   });
 

@@ -10,7 +10,7 @@
 
 ```json
 {
-  "requires": ["docker"],
+  "requires": ["docker", "confinement"],
   "services": ["docker compose up -d --wait db"],
   "setup": [
     "bun install --frozen-lockfile",
@@ -26,6 +26,9 @@
 }
 ```
 
+- `requires` には、`docker` と `confinement` の両方を、必ず書きます。
+  - タスクは VM だけを使い、囲いは使いません。`SKILL.md` の「囲いの中で動くこと」は、当てはまりません。
+  - `confinement` は、VM を使わずに Mac で動く点検（`scheduledChecks`）のコマンドを、囲うために要ります。
 - コマンドは、この Mac ではなく、Docker の入った VM の中で流れます。
   - 流す順は、`services`、`setup`、`checks` です。前のものが落ちると、後のものは流れません。
   - ほかの決まりが「この Mac の上で」と言う所は、「VM の中で」と読み替えます。`CLAUDE.md` に書くコマンドも同じです。

@@ -35,7 +35,7 @@ export const PR_NOTE_GUIDANCE = [
 /**
  * 決まった文に反映する、PR の中身。
  *
- * `addedClaudeMd` は、この PR が `CLAUDE.md` を足した(か変えた)か。`usesDocker` は、設定のコマンドを VM の中で流すか。
+ * `addedClaudeMd` は、この PR が `CLAUDE.md` を足した(か変えた)か。`usesDocker` は、設定のコマンドを VM の中で流すか。偽なら、囲いの中で流す。
  */
 export type SetupPrFacts = {
   readonly addedClaudeMd: boolean;
@@ -47,7 +47,7 @@ export type SetupPrFacts = {
  *
  * 箇条書きは、次のことを伝える。
  * - 見てほしい点と入れなかった理由は、エージェントの説明で、ファクトリーは確かめていない
- * - 設定のコマンドは、マージの後、タスクごとにこのマシンか、その VM の中で流れる
+ * - 設定のコマンドは、マージの後、タスクごとに、このマシンの囲いか VM の中で流れる
  * - 足した `CLAUDE.md` は、マージの後に、実装のエージェントが従う指示になる(足したときだけ)
  *
  * @param facts PR の中身。
@@ -57,7 +57,7 @@ export function setupPrNotice({
   addedClaudeMd,
   usesDocker,
 }: SetupPrFacts): string {
-  const place = usesDocker ? "このマシンの VM の中" : "このマシン";
+  const place = usesDocker ? "このマシンの VM の中" : "このマシンの囲いの中";
   return [
     "この PR はエージェントが書いた初期設定です。マージの前に次の点を確認してください。",
     "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",

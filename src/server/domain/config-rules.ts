@@ -116,6 +116,33 @@ export function needsConfinement(
 }
 
 /**
+ * 初期設定のタスクが書く設定の `requires`。書かせた設定の検証と、その実行の場所は、どちらもこの値から決める。
+ *
+ * Docker を使う設定にも囲いを入れる。実行は VM だけを使うが、点検は VM を使わずに Mac で動くため。
+ *
+ * @param docker Docker を使う初期設定か。
+ */
+export function setupRequirements(docker: boolean): readonly RepoRequirement[] {
+  return docker ? ["docker", "confinement"] : ["confinement"];
+}
+
+/**
+ * 設定の `requires` が、求める仕組みとちょうど同じかを答える。並びの順は問わない。
+ *
+ * @param config 確かめる設定。
+ * @param expected 求める仕組み。
+ */
+export function requiresExactly(
+  config: { readonly requires?: readonly RepoRequirement[] | undefined },
+  expected: readonly RepoRequirement[],
+): boolean {
+  return REPO_REQUIREMENTS.every(
+    (name) =>
+      (config.requires?.includes(name) === true) === expected.includes(name),
+  );
+}
+
+/**
  * 設定のファイルの形の上限。
  * 初期設定のタスクの検証(`configViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */

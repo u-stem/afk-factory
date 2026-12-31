@@ -14,7 +14,8 @@ import {
   CONFIG_PATH,
   configViolations,
   isNoOpCheck,
-  needsDocker,
+  requiresExactly,
+  setupRequirements,
 } from "@/server/domain/config-rules";
 import { foldName, SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
@@ -36,11 +37,16 @@ const readSkillFile = async (name: string) =>
 const skill = await readSkillFile("SKILL.md");
 const dockerRules = await readSkillFile("docker.md");
 
-// 手順の中の、```json の囲みの中身。
-const jsonExamples = Array.from(
-  `${skill}\n${dockerRules}`.matchAll(/```json\n([\s\S]*?)\n```/g),
-  (match) => match[1] ?? "",
-);
+// 文の中の、```json の囲みの中身。
+function jsonBlocksOf(text: string): readonly string[] {
+  return Array.from(
+    text.matchAll(/```json\n([\s\S]*?)\n```/g),
+    (match) => match[1] ?? "",
+  );
+}
+const plainExamples = jsonBlocksOf(skill);
+const dockerExamples = jsonBlocksOf(dockerRules);
+const jsonExamples = [...plainExamples, ...dockerExamples];
 
 // skill の、`marker` を含む行の、バッククォートで包んだ語。
 function listedIn(marker: string): ReadonlySet<string> {
@@ -70,11 +76,8 @@ describe("the frontmatter of the setup skill", () => {
 });
 
 describe("the rules for a setup that uses Docker", () => {
-  test("shows a config that asks for Docker", () => {
-    const [example = ""] = jsonExamples.slice(-1);
-    const read = parseRepoConfig(example);
-
-    expect(read.kind === "present" && needsDocker(read.config)).toBe(true);
+  test("shows a config", () => {
+    expect(dockerExamples).not.toEqual([]);
   });
 
   test("names the file that the item may add", () => {
@@ -83,6 +86,21 @@ describe("the rules for a setup that uses Docker", () => {
 });
 
 describe("the config examples of the setup skill", () => {
+  test.each([
+    ...plainExamples.map((example) => [false, example] as const),
+    ...dockerExamples.map((example) => [true, example] as const),
+  ])(
+    "asks for what the factory demands when Docker is %p: %s",
+    (docker, example) => {
+      const read = parseRepoConfig(example);
+
+      expect(
+        read.kind === "present" &&
+          requiresExactly(read.config, setupRequirements(docker)),
+      ).toBe(true);
+    },
+  );
+
   test("has an example that shows the shape", () => {
     expect(jsonExamples.length).toBeGreaterThanOrEqual(1);
   });
