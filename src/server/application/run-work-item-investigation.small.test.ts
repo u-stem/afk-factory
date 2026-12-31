@@ -31,7 +31,9 @@ import {
   createFakeRunLaunches,
   createFakeRunRecordings,
   createFakeRunRequirements,
+  createFakeRunScreenshots,
   createFakeRunSessions,
+  createFakeScreenshotFiles,
   NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
@@ -358,6 +360,8 @@ function setUp(options: Options = {}) {
       clear: () => Promise.reject(new Error("not used")),
     },
     runRecordings: createFakeRunRecordings(),
+    screenshotFiles: createFakeScreenshotFiles(),
+    runScreenshots: createFakeRunScreenshots(),
     claimChecks: createFakeClaimChecks(),
     workLog: {
       read: async () => ({ lines: [], headCut: false }),

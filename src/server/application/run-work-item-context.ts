@@ -77,7 +77,9 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
+import type { RunScreenshotsRepository } from "@/server/application/ports/run-screenshots-repository";
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
+import type { ScreenshotFiles } from "@/server/application/ports/screenshot-files";
 import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
@@ -257,6 +259,10 @@ export type RunWorkItemDeps = {
   readonly recordingFiles: RecordingFiles;
   /** 録画を録れたか、録れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
   readonly runRecordings: RunRecordingRepository;
+  /** 撮影のコマンドが画像を書くフォルダを、作り直し、確かめ、消す。 */
+  readonly screenshotFiles: ScreenshotFiles;
+  /** 変えた画面を撮れたか、撮れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
+  readonly runScreenshots: RunScreenshotsRepository;
   readonly agent: AgentRunner;
   /** コードを動かすレビューが、読む起動の前に、claude の版を読む。版によって、渡す道具の決め方が違うため。 */
   readonly agentVersion: AgentVersionSource;
