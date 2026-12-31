@@ -23,6 +23,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
@@ -426,6 +427,28 @@ function world(setup: Setup = {}) {
     prompts.length = 0;
     await runWorld.runWorkItem("run-child");
   };
+  // 設計の確認で止まった実行の、見本だけを直す。
+  const revise = (html: string, openPoints: readonly string[]) => {
+    const revisions = createSqliteMockupRevisionRepository(db);
+    const { id: runId } = latest();
+    const number = revisions.request({
+      runId,
+      note: "Move the box.",
+      places: [2],
+      requestedAt: AT,
+    });
+    revisions.finish({
+      runId,
+      number,
+      costUsd: 0.2,
+      activeMs: 1000,
+      finishedAt: AT,
+      outcome: "drawn",
+      reason: null,
+      html,
+      openPoints,
+    });
+  };
   // 画面が、設計の確認で送る指紋。
   const shown = () => {
     const design = designs.findLatestOfFlow("run-1");
@@ -455,6 +478,8 @@ function world(setup: Setup = {}) {
     start,
     startChild,
     resume,
+    revise,
+    refutation: () => designRefutations.findByRun(latest().id),
     approve,
     redo,
     latest,
@@ -673,6 +698,104 @@ describe("a large item from an Issue that the factory routes", () => {
     expect(prompts[0]).toContain(
       `前の設計には、画面のモックアップがありました。人は、このモックアップも見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
     );
+  });
+
+  test("keeps the design and the refutation when only the mockup is revised, but for the points of the mockup", async () => {
+    const { start, revise, design, refutation } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+      objections: [objection("nits")],
+      answered: "declined",
+      mockupPoints: ["Should the count show?"],
+    });
+    await start();
+    const before = { design: design(), refutation: refutation() };
+
+    revise("<p>Revised</p>", ["Should the box stay?"]);
+
+    expect(design()).toEqual(
+      expect.objectContaining({
+        ...before.design,
+        openQuestions: ["Which component?", "Should the box stay?"],
+        digest: expect.any(String),
+        mockupVersion: 1,
+      }),
+    );
+    expect(refutation()).toEqual(before.refutation);
+  });
+
+  test("refuses the approval of the mockup before, and hands the approved revision to the implementation", async () => {
+    const { start, resume, revise, approve, shown, files, latest, state } =
+      world({ design: SCREEN, mockupPoints: ["Should the count show?"] });
+    await start();
+    const seenBefore = shown();
+    revise("<p>Revised</p>", []);
+
+    const refused = await approve("design", "item-1", "run-1", seenBefore);
+    const approved = await approve("design", "item-1", "run-1", shown());
+    await resume();
+
+    expect([refused, approved, state().status, files]).toEqual([
+      { ok: false, reason: "conflict" },
+      { ok: true },
+      "in_review",
+      // 実装と、PR 前のレビューに渡すファイル。
+      files.map(() => ({
+        path: `/data/runs/${latest().id}/mockup.html`,
+        text: "<p>Revised</p>",
+      })),
+    ]);
+    expect(files.length).toBeGreaterThan(0);
+  });
+
+  test("hands the approved revision to a child that takes the screens", async () => {
+    const { start, startChild, revise, approve, shown, files } = world({
+      design: {
+        ...SPLIT,
+        sections: SCREEN.sections,
+        notApplicable: SCREEN.notApplicable,
+        split: {
+          noSplitReason: "",
+          children: SPLIT.split.children.map((child) => ({
+            ...child,
+            sections: ["screen"],
+          })),
+        },
+      },
+    });
+    await start();
+    revise("<p>Revised</p>", []);
+    await approve("design", "item-1", "run-1", shown());
+
+    await startChild();
+
+    expect(files).toContainEqual({
+      path: "/data/runs/run-child/mockup.html",
+      text: "<p>Revised</p>",
+    });
+  });
+
+  test("hands the latest revision to the redo of the design", async () => {
+    const { start, resume, revise, redo, shown, files, latest } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    revise("<p>Revised</p>", []);
+    revise("<p>Revised again</p>", []);
+    await redo("design", "item-1", "run-1", {
+      digest: shown().digest,
+      note: "Move the box.",
+    });
+    files.length = 0;
+
+    await resume();
+
+    expect([latest().attempt, files[0]]).toEqual([
+      2,
+      {
+        path: `/data/runs/${latest().id}/mockup.html`,
+        text: "<p>Revised again</p>",
+      },
+    ]);
   });
 
   test("adds the children with one approval of both documents when the design splits it", async () => {

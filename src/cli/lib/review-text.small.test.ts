@@ -129,6 +129,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   files: ["MARK-design-file"],
   openQuestions: ["MARK-design-question"],
   mockup: { outcome: "not_needed", reason: "MARK-design-mockup" },
+  mockupVersion: 0,
   details: {
     impact: "MARK-design-impact",
     sections: [{ kind: "data", text: "MARK-design-section" }],
@@ -223,6 +224,7 @@ describe("withoutReviewText", () => {
       files: [],
       openQuestions: [],
       mockup: { outcome: "not_needed", reason: "" },
+      mockupVersion: 0,
       details: null,
     });
   });

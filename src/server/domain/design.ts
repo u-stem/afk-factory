@@ -363,11 +363,13 @@ function canonicalSplit(split: DesignSplit): readonly unknown[] {
 export type RunDesign = Design & {
   readonly runId: string;
   /**
-   * 画面のモックアップを作った結果。画面を変えない設計と、見本の仕組みより前の設計は、欄を持たない。
+   * 今の画面のモックアップの結果。画面を変えない設計と、見本の仕組みより前の設計は、欄を持たない。
    *
    * 見本を書いて見つかった決まっていない点は、`openQuestions` の後ろに足してある。人への見せ方と、門で止める判断と、実装への渡し方を、設計が書いた点と揃えるためである。
    */
   readonly mockup?: MockupSummary;
+  /** `mockup` の版。最初の見本は0、直した見本は、その直しの番号である。`mockup` と一緒に持つ。 */
+  readonly mockupVersion?: number;
   /**
    * 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 を、16進で書いた64文字。
    * 画面のモックアップがあれば、設計の指紋と見本の指紋をつないだ文から取り直す。見て承認した見本と、実装に渡す見本を、同じにするためである。
@@ -388,5 +390,5 @@ export type RunDesign = Design & {
 /** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
 export type NewRunDesign = Omit<
   RunDesign,
-  "mockup" | "digest" | "approvedAt" | "approvedDigest"
+  "mockup" | "mockupVersion" | "digest" | "approvedAt" | "approvedDigest"
 >;

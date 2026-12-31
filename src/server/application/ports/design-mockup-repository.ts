@@ -1,6 +1,6 @@
 import type { DesignMockup } from "@/server/domain/design-mockup";
 
-/** 設計に添える画面のモックアップの保存先。実行ごとに1件である。 */
+/** 設計に添える画面のモックアップの保存先。書くのは最初の見本だけで、実行ごとに1件である。直した見本は、`MockupRevisionRepository` が書く。 */
 export interface DesignMockupRepository {
   /**
    * 見本か、作らなかった理由を記録する。追加だけで、書き換えない。
@@ -12,7 +12,7 @@ export interface DesignMockupRepository {
    */
   record(mockup: DesignMockup): void;
   /**
-   * 実行の見本の記録を返す。
+   * 実行の、今の見本の記録を返す。直した見本があれば、その最新のもの、なければ最初の見本である。直せなかった直しは、今の見本を変えない。
    *
    * 読み戻せない行と、保存した指紋が、内容から計算し直した指紋と合わない行は、作れなかった記録(`unreadable_record`)にする。
    *
