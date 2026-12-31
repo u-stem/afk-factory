@@ -18,6 +18,7 @@ import type {
   MergeForResolution,
   SealMergeInput,
   TreeDiffEntry,
+  TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
@@ -73,7 +74,6 @@ import {
   BrokenCloneError,
   createVerifiedObjects,
   type RunInView,
-  type VerifiedEntry,
   type VerifiedObjects,
 } from "@/server/infrastructure/git/verified-objects";
 import { createKeyedLock } from "@/server/infrastructure/lock";
@@ -857,7 +857,7 @@ export function createGitWorkspace(options: {
     fullName: string,
     sha: string,
     dir: string,
-  ): Promise<readonly VerifiedEntry[]> {
+  ): Promise<readonly TreeEntry[]> {
     return inVerified(fullName, sha, "ls-tree", async (objects) => {
       const tree = await objects.find(sha, dir);
       return tree?.kind === "tree" ? objects.files(tree) : [];
@@ -1467,9 +1467,7 @@ export function createGitWorkspace(options: {
     },
 
     async listFiles(fullName, sha, dir) {
-      return (await listVerified(fullName, sha, dir)).flatMap(
-        ({ path, kind, oid }) => (kind === "tree" ? [] : [{ path, kind, oid }]),
-      );
+      return listVerified(fullName, sha, dir);
     },
 
     async exportDirectory(fullName, sha, dir, dest) {

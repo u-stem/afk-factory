@@ -170,3 +170,22 @@ test("reads a long history in few runs of git", async () => {
   ).toEqual([shas[0] ?? ""]);
   expect(runs).toBeLessThan(30);
 });
+
+test("finds the answer without the list of the commits to read ahead", async () => {
+  const [root = "", first = "", second = ""] = write([
+    { time: 1000, parents: [] },
+    { time: 2000, parents: [0] },
+    { time: 3000, parents: [0] },
+  ]);
+  const withoutList: RunInView = async (args, stdin) =>
+    args[0] === "rev-list" ? undefined : run(args, stdin);
+
+  expect(
+    await verifiedMergeBases(
+      createVerifiedObjects(withoutList, "merge-base"),
+      withoutList,
+      first,
+      second,
+    ),
+  ).toEqual([root]);
+});

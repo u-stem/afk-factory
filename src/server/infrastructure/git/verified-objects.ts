@@ -2,6 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { deflateSync } from "node:zlib";
 
+import { z } from "zod";
+
+import type { TreeEntry } from "@/server/application/ports/git-workspace";
 import { gitObjectId } from "@/server/infrastructure/git/blob-id";
 import { writeEmptyRepository } from "@/server/infrastructure/git/isolated-view";
 import type { CommandOutcome } from "@/server/infrastructure/process/spawn-command";
@@ -33,14 +36,21 @@ export type CommitLinks = {
 };
 
 /** 検算した木の項目。`path` は、呼ぶ側が渡したフォルダを含む、リポジトリ直下からのパス。 */
-export type VerifiedEntry = {
+type VerifiedEntry = TreeEntry | VerifiedTree;
+
+/** 検算した木の中のフォルダ。 */
+type VerifiedTree = {
   readonly path: string;
-  readonly kind: "file" | "symlink" | "submodule" | "tree";
+  readonly kind: "tree";
   readonly oid: string;
 };
 
 // `cat-file --batch` の、見つかったオブジェクトの見出し。
-const FOUND = /^([0-9a-f]+) (commit|tree|blob|tag) (\d+)$/;
+const FOUND = z.tuple([
+  z.string().regex(/^[0-9a-f]+$/),
+  z.enum(["commit", "tree", "blob", "tag"]),
+  z.string().regex(/^\d+$/),
+]);
 
 // 1回の `cat-file` で読む blob の数。中身をまとめてメモリに置く量を抑える。
 const BLOB_CHUNK = 200;
@@ -89,11 +99,14 @@ function parseTree(bytes: Buffer, idLength: number): RawTreeEntry[] {
 function parseCommit(bytes: Buffer): CommitLinks {
   const text = bytes.toString("latin1");
   const header = text.slice(0, `${text}\n\n`.indexOf("\n\n"));
+  const valuesOf = (name: string) =>
+    header
+      .split("\n")
+      .filter((line) => line.startsWith(`${name} `))
+      .map((line) => line.slice(name.length + 1));
   return {
-    tree: /^tree ([0-9a-f]+)$/m.exec(header)?.[1] ?? "",
-    parents: [...header.matchAll(/^parent ([0-9a-f]+)$/gm)].map(
-      (match) => match[1] ?? "",
-    ),
+    tree: valuesOf("tree").join(""),
+    parents: valuesOf("parent"),
     time: Number(/^committer .* (\d+) [+-]\d+$/m.exec(header)?.[1] ?? 0),
   };
 }
@@ -111,11 +124,13 @@ function genuineIn(stdout: string): Map<string, Buffer> {
   while (at < output.length) {
     const newline = output.indexOf("\n", at);
     if (newline === -1) break;
-    const header = FOUND.exec(output.toString("latin1", at, newline));
+    const header = FOUND.safeParse(
+      output.toString("latin1", at, newline).split(" "),
+    );
     at = newline + 1;
     // `missing` などの、中身のない答え。
-    if (header === null) continue;
-    const [, oid = "", type = "", size = ""] = header;
+    if (!header.success) continue;
+    const [oid, type, size] = header.data;
     const bytes = output.subarray(at, at + Number(size));
     at += bytes.length + 1;
     if (gitObjectId(type, bytes, oid.length) === oid) {
@@ -164,7 +179,7 @@ export type VerifiedObjects = {
    *
    * @param tree `find` が返した、フォルダの項目。
    */
-  files(tree: VerifiedEntry): Promise<VerifiedEntry[]>;
+  files(tree: VerifiedTree): Promise<TreeEntry[]>;
   /** blob の中身を、いくつかずつ読んで、1つずつ渡す。 */
   eachBlob(
     oids: readonly string[],
@@ -181,7 +196,7 @@ export type VerifiedObjects = {
    * @param dir 書くフォルダ。まだないこと。
    * @param settings リポジトリの設定に足す文。
    */
-  copyTree(tree: VerifiedEntry, dir: string, settings: string): Promise<void>;
+  copyTree(tree: VerifiedTree, dir: string, settings: string): Promise<void>;
 };
 
 /**
@@ -218,50 +233,54 @@ export function createVerifiedObjects(
     return genuineIn(outcome.stdout);
   }
 
-  // 検算した中身が名指すオブジェクトを読む。ないものと合わないものがあれば、複製が壊れている。
-  async function linked(
+  // 読んだものから、検算した中身が名指すオブジェクトを引く。ないか、合わなければ、複製が壊れている。
+  function required(
+    type: ObjectType,
+    oid: string,
+    read: ReadonlyMap<string, Buffer>,
+  ): Buffer {
+    const bytes = read.get(keyOf(type, oid));
+    if (bytes === undefined) {
+      throw new BrokenCloneError(
+        `git ${label} failed: the ${type} ${oid} in the clone is missing or its content does not match its id`,
+      );
+    }
+    return bytes;
+  }
+
+  // 覚えていないオブジェクトだけを読み、覚えているものと合わせて返す。読んだものは覚えない。
+  async function readMissing(
     type: ObjectType,
     oids: readonly string[],
-  ): Promise<Map<string, Buffer>> {
+  ): Promise<ReadonlyMap<string, Buffer>> {
     const missing = oids.filter((oid) => !cache.has(keyOf(type, oid)));
-    const read = missing.length === 0 ? cache : await batch(missing);
-    return new Map(
-      oids.map((oid) => {
-        const key = keyOf(type, oid);
-        const bytes = cache.get(key) ?? read.get(key);
-        if (bytes === undefined) {
-          throw new BrokenCloneError(
-            `git ${label} failed: the ${type} ${oid} in the clone is missing or its content does not match its id`,
-          );
-        }
-        return [oid, bytes];
-      }),
-    );
+    return missing.length === 0
+      ? cache
+      : new Map([...cache, ...(await batch(missing))]);
   }
 
-  async function trees(
-    oids: readonly string[],
-  ): Promise<Map<string, RawTreeEntry[]>> {
-    const read = await linked("tree", oids);
-    const parsed = new Map<string, RawTreeEntry[]>();
-    for (const [oid, bytes] of read) {
-      cache.set(keyOf("tree", oid), bytes);
-      parsed.set(oid, parseTree(bytes, oid.length));
+  // 木を読んで、覚える。
+  async function readTrees(oids: readonly string[]): Promise<void> {
+    const read = await readMissing("tree", oids);
+    for (const oid of oids) {
+      cache.set(keyOf("tree", oid), required("tree", oid, read));
     }
-    return parsed;
   }
 
-  // 木の下のすべての木を、深さごとにまとめて読む。
-  async function treesUnder(
-    oid: string,
-  ): Promise<ReadonlyMap<string, RawTreeEntry[]>> {
-    const all = new Map<string, RawTreeEntry[]>();
-    let level = [oid];
+  // `readTrees` で読んだ木の項目。
+  function entriesOf(tree: string): RawTreeEntry[] {
+    return parseTree(required("tree", tree, cache), tree.length);
+  }
+
+  // 木とその下のすべての木を、深さごとにまとめて読み、ID を返す。
+  async function readTreesUnder(tree: string): Promise<ReadonlySet<string>> {
+    const all = new Set<string>();
+    let level = [tree];
     while (level.length > 0) {
-      const read = await trees(level);
-      for (const [tree, entries] of read) all.set(tree, entries);
-      const next = [...read.values()]
-        .flat()
+      await readTrees(level);
+      for (const oid of level) all.add(oid);
+      const next = level
+        .flatMap(entriesOf)
         .filter((entry) => entry.kind === "tree" && !all.has(entry.oid))
         .map((entry) => entry.oid);
       level = [...new Set(next)];
@@ -269,17 +288,16 @@ export function createVerifiedObjects(
     return all;
   }
 
-  function list(
-    all: ReadonlyMap<string, RawTreeEntry[]>,
-    { oid, path }: VerifiedEntry,
-  ): VerifiedEntry[] {
-    return (all.get(oid) ?? []).flatMap((entry) => {
-      const item = {
-        path: posix.join(path, Buffer.from(entry.name, "latin1").toString()),
-        kind: entry.kind,
-        oid: entry.oid,
-      };
-      return entry.kind === "tree" ? list(all, item) : [item];
+  // `readTreesUnder` で読んだ木の下の、フォルダでない項目。
+  function list(tree: VerifiedTree): TreeEntry[] {
+    return entriesOf(tree.oid).flatMap(({ name, kind, oid }) => {
+      const path = posix.join(
+        tree.path,
+        Buffer.from(name, "latin1").toString(),
+      );
+      return kind === "tree"
+        ? list({ path, kind, oid })
+        : [{ path, kind, oid }];
     });
   }
 
@@ -307,8 +325,9 @@ export function createVerifiedObjects(
     visit: (oid: string, bytes: Buffer) => void,
   ): Promise<void> {
     for (let at = 0; at < oids.length; at += BLOB_CHUNK) {
-      const read = await linked("blob", oids.slice(at, at + BLOB_CHUNK));
-      for (const [oid, bytes] of read) visit(oid, bytes);
+      const chunk = oids.slice(at, at + BLOB_CHUNK);
+      const read = await readMissing("blob", chunk);
+      for (const oid of chunk) visit(oid, required("blob", oid, read));
     }
   }
 
@@ -318,8 +337,8 @@ export function createVerifiedObjects(
     eachBlob,
 
     async linkedCommit(sha) {
-      const bytes = (await linked("commit", [sha])).get(sha);
-      return parseCommit(bytes ?? Buffer.alloc(0));
+      const read = await readMissing("commit", [sha]);
+      return parseCommit(required("commit", sha, read));
     },
 
     async find(sha, path) {
@@ -337,35 +356,36 @@ export function createVerifiedObjects(
       let item: VerifiedEntry = { path, kind: "tree", oid: tree };
       for (const name of names) {
         if (item.kind !== "tree") return undefined;
-        const entries = (await trees([item.oid])).get(item.oid);
+        await readTrees([item.oid]);
         const raw = Buffer.from(name).toString("latin1");
-        const entry = entries?.find((candidate) => candidate.name === raw);
+        const entry: RawTreeEntry | undefined = entriesOf(item.oid).find(
+          (candidate) => candidate.name === raw,
+        );
         if (entry === undefined) return undefined;
         item = { path, kind: entry.kind, oid: entry.oid };
       }
       // 根の木がないことは、呼ぶ側が項目を使わなくても、見落とさない。
-      if (item.kind === "tree") await trees([item.oid]);
+      if (item.kind === "tree") await readTrees([item.oid]);
       return item;
     },
 
     async files(tree) {
-      return list(await treesUnder(tree.oid), tree);
+      await readTreesUnder(tree.oid);
+      return list(tree);
     },
 
     async blob(oid) {
-      const bytes = (await linked("blob", [oid])).get(oid);
-      return bytes ?? Buffer.alloc(0);
+      return required("blob", oid, await readMissing("blob", [oid]));
     },
 
     async copyTree(tree, dir, settings) {
-      const all = await treesUnder(tree.oid);
+      const trees = await readTreesUnder(tree.oid);
       writeEmptyRepository(dir, tree.oid.length, settings);
       const objects = join(dir, "objects");
-      for (const oid of all.keys()) {
-        const bytes = cache.get(keyOf("tree", oid)) ?? Buffer.alloc(0);
-        writeLooseObject(objects, "tree", oid, bytes);
+      for (const oid of trees) {
+        writeLooseObject(objects, "tree", oid, required("tree", oid, cache));
       }
-      const blobs = list(all, tree)
+      const blobs = list(tree)
         .filter((entry) => entry.kind !== "submodule")
         .map((entry) => entry.oid);
       await eachBlob([...new Set(blobs)], (oid, bytes) => {

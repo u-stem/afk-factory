@@ -80,14 +80,8 @@ export async function verifiedMergeBases(
 
   function paint(sha: string, color: number, links: CommitLinks): void {
     colors.set(sha, colorOf(sha) | color);
-    let low = 0;
-    let high = queue.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if ((queue[middle]?.time ?? 0) < links.time) low = middle + 1;
-      else high = middle;
-    }
-    queue.splice(low, 0, { ...links, sha });
+    const newer = queue.findIndex(({ time }) => time >= links.time);
+    queue.splice(newer === -1 ? queue.length : newer, 0, { ...links, sha });
   }
 
   async function walk(goOn: () => boolean): Promise<void> {

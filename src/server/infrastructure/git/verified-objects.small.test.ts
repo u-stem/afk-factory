@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { gitObjectId } from "@/server/infrastructure/git/blob-id";
 import {
   BrokenCloneError,
   createVerifiedObjects,
@@ -23,6 +24,25 @@ describe("createVerifiedObjects", () => {
     expect(await failureOf(undefined)).toEqual(
       new Error("git cat-file could not run or did not finish"),
     );
+  });
+
+  test("reads a commit without a committer as the oldest one", async () => {
+    const text = `tree ${SHA}\n\nmessage\n`;
+    const oid = gitObjectId("commit", Buffer.from(text), 40);
+    const objects = createVerifiedObjects(
+      async () => ({
+        exitCode: 0,
+        stdout: `${oid} commit ${text.length}\n${text}\n`,
+        stderr: "",
+      }),
+      "cat-file",
+    );
+
+    expect(await objects.root(oid)).toEqual({
+      tree: SHA,
+      parents: [],
+      time: 0,
+    });
   });
 
   test("does not call the clone broken when git was stopped", async () => {

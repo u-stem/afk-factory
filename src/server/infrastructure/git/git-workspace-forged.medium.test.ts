@@ -23,6 +23,7 @@ import {
   gitOk,
   origin,
   rejection,
+  seed,
   synced,
   useScratch,
   workspace,
@@ -360,8 +361,43 @@ describe("a sync that a forged object stops", () => {
     );
   });
 
+  // サブモジュールのコミットは、複製にないのがふつうである。
+  function addSubmodule(): void {
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    const entry = `160000,${"1".repeat(40)},vendor/sub`;
+    gitOk([...at, "update-index", "--add", "--cacheinfo", entry]);
+    gitOk([...at, "commit", "--quiet", "--message", "submodule"]);
+  }
+
+  test.each<[string, string, () => void]>([
+    [
+      "the clone has no branches",
+      failing("fetch"),
+      () => {
+        for (const ref of ["refs/heads/trunk", "refs/remotes/origin/trunk"]) {
+          gitOk([`--git-dir=${cloneDir()}`, "update-ref", "-d", ref]);
+        }
+      },
+    ],
+    [
+      "the objects cannot be read either",
+      `${failing("fetch")}\n${failing("cat-file")}`,
+      () => undefined,
+    ],
+  ])("keeps the failure when %s", async (_case, body, prepare) => {
+    commitToOrigin({ [CONFIG]: REAL });
+    await synced();
+    prepare();
+
+    expect(
+      await workspace({ env: wrappedGitEnv(body) }).sync(FULL_NAME),
+    ).toEqual({ ok: false, detail: "git fetch failed: fake failure" });
+    expect(existsSync(`${cloneDir()}.broken`)).toBe(false);
+  });
+
   test("keeps the failure when nothing in the clone is forged", async () => {
     commitToOrigin({ [CONFIG]: REAL });
+    addSubmodule();
     await synced();
     const git = workspace({ env: wrappedGitEnv(failing("fetch")) });
 
