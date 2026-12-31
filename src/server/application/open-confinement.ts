@@ -4,9 +4,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RunFolders } from "@/server/application/ports/run-folders";
 import {
   confinedHomePath,
-  mutationReportPath,
-  recordingVideoPath,
-  screenshotsPath,
+  outputsPath,
   workClonePath,
   workTreePath,
 } from "@/server/application/run-paths";
@@ -48,11 +46,7 @@ export function createOpenConfinement(deps: {
         worktree,
         clone: workClonePath(worktree),
         home: confinedHomePath(dirs, ownerId),
-        outputs: [
-          mutationReportPath(dirs, run.id),
-          recordingVideoPath(dirs, run.id),
-          screenshotsPath(dirs, run.id),
-        ],
+        outputs: outputsPath(dirs, ownerId),
         runFolders: [ownerId, run.id].map((id) => `${dirs.runs}/${id}`),
       };
       if (mode === "new") deps.folders.dropHome(ownerId);

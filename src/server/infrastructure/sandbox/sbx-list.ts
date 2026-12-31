@@ -10,6 +10,8 @@ const listShape = z.array(
     cpus: z.number(),
     memory_mib: z.number(),
     created_at: z.iso.datetime({ offset: true }),
+    // フォルダを見せない VM(利用者が別の用途で作ったもの)には、欄がない。
+    mounts: z.array(z.string()).optional(),
   }),
 );
 
@@ -35,6 +37,12 @@ function parseJson(text: string): unknown {
   }
 }
 
+// 見せているフォルダの1つ。`<Mac のパス>:<VM のパス>` で、読むだけなら、後ろに `:ro` が付く。
+function writablePathOf(mount: string): readonly string[] {
+  const [path, , mode] = mount.split(":");
+  return path === undefined || mode === "ro" ? [] : [path];
+}
+
 /**
  * `sbx ls --json` の出力を読む。
  *
@@ -52,6 +60,7 @@ export function parseSandboxList(
     cpus: entry.cpus,
     memoryMib: entry.memory_mib,
     createdAt: new Date(entry.created_at),
+    writable: (entry.mounts ?? []).flatMap(writablePathOf),
   }));
 }
 

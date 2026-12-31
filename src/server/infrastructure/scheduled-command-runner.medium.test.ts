@@ -95,7 +95,7 @@ describe("createScheduledCommandRunner", () => {
       worktree: "/w",
       clone: "/c",
       home: "/h",
-      outputs: [],
+      outputs: "/data/out",
       runFolders: ["/r"],
     };
     const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;

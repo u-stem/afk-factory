@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   appendFileSync,
-  existsSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -67,20 +66,6 @@ describe("sizeOf", () => {
     arrange();
 
     expect(await files.sizeOf(path)).toBeUndefined();
-  });
-});
-
-describe("clear", () => {
-  test.each([
-    ["a file", () => writeFileSync(path, "video")],
-    ["a folder", () => mkdirSync(join(path, "inner"), { recursive: true })],
-    ["nothing", () => {}],
-  ])("leaves nothing where there was %s", async (_case, arrange) => {
-    arrange();
-
-    await files.clear(path);
-
-    expect(existsSync(path)).toBe(false);
   });
 });
 

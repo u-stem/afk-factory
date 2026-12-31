@@ -39,6 +39,7 @@ const entryOf = (name: string) =>
     cpus: 6,
     memory_mib: 8192,
     created_at: "2026-12-30T01:05:41Z",
+    mounts: ["/runs/1/worktree:/runs/1/worktree"],
   });
 
 let folder: string;

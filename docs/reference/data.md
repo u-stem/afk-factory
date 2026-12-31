@@ -547,7 +547,7 @@ DB と `runs/` は、使うほど増えます。
   - `agent.jsonl`、`ext/`、`claude/`、`changes.patch` は、タスクを完全に消すまで残ります
   - ミューテーションテストの報告（`mutation-report.json`）も、同じ間だけ残ります
     - リポジトリのコードの写しを含み、大きくなることがあります
-  - 操作の録画（`recording.webm`）と台本（`recording-script.ts`）も、同じ間だけ残ります
+  - 操作の録画（`recording.webm`）と台本（`out/recording-script.ts`）も、同じ間だけ残ります
     - 録画は、1つの実行で 50 MiB までです
     - 録画には、画面に出た秘密の値が写りえます（[safety.md](./safety.md)）
   - 変えた画面の画像（`screenshots/`）も、同じ間だけ残ります

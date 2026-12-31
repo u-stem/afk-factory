@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { type FileHandle, lstat, open, rm } from "node:fs/promises";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 
 import type {
   RecordingFiles,
@@ -50,7 +50,7 @@ function streamOf(file: FileHandle, bytes: number): ReadableStream<Uint8Array> {
 }
 
 /**
- * 録画の台本と録画のファイルを、確かめ、消し、画面に返すために開く口を作る。
+ * 録画の台本と録画のファイルを、確かめ、画面に返すために開く口を作る。
  *
  * 台本はエージェントが、録画はリポジトリのコマンドが書く。どちらも信頼せず、種類と大きさだけを見る。
  *
@@ -65,10 +65,6 @@ export function createRecordingFiles(): RecordingFiles & RecordingVideos {
       } catch {
         return undefined;
       }
-    },
-    async clear(path) {
-      // コマンドが同じ名前のフォルダを作っていても消す。
-      await rm(path, { recursive: true, force: true });
     },
     async open(path) {
       try {

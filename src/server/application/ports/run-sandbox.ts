@@ -8,7 +8,11 @@ export type SandboxMount = {
 export type SandboxSpec = {
   /** VM の名前。使えるのは、英数字と `-` と `.` で、63文字までである。 */
   readonly name: string;
-  /** 見せるフォルダ。1つ以上要り、1つ目は書けるものに限る。 */
+  /**
+   * 見せるフォルダ。1つ以上要り、1つ目は書けるものに限る。
+   *
+   * 読むだけのフォルダの中に、書けるフォルダを重ねてよい。後から足すとき(`mount`)は、重ねられない。
+   */
   readonly mounts: readonly [
     SandboxMount & { readonly readOnly: false },
     ...SandboxMount[],
@@ -33,6 +37,8 @@ export type SandboxInfo = {
   readonly cpus: number;
   readonly memoryMib: number;
   readonly createdAt: Date;
+  /** VM の中から書けるように見せているフォルダの、絶対パス。 */
+  readonly writable: readonly string[];
 };
 
 /**

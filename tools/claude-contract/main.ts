@@ -49,7 +49,7 @@ const paths: ConfinedPaths = {
   worktree: join(runDir, "worktree"),
   clone: join(runDir, "clone.git"),
   home: join(runDir, "home"),
-  outputs: [join(runDir, "report.json")],
+  outputs: join(runDir, "out"),
   runFolders: [runDir],
 };
 const ext = join(runDir, "ext");

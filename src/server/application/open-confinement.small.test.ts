@@ -12,11 +12,7 @@ const PATHS = {
   worktree: "/runs/run-2/worktree",
   clone: "/runs/run-2/clone.git",
   home: "/runs/run-2/home",
-  outputs: [
-    "/runs/run-2/mutation-report.json",
-    "/runs/run-2/recording.webm",
-    "/runs/run-2/screenshots",
-  ],
+  outputs: "/runs/run-2/out",
   runFolders: ["/runs/run-2", "/runs/run-2"],
 };
 
@@ -61,6 +57,7 @@ describe("createOpenConfinement", () => {
           worktree: "/runs/run-1/worktree",
           clone: "/runs/run-1/clone.git",
           home: "/runs/run-1/home",
+          outputs: "/runs/run-1/out",
           runFolders: ["/runs/run-1", "/runs/run-2"],
         },
         AUTHOR,

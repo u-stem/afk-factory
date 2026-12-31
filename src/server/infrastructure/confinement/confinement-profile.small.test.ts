@@ -14,7 +14,7 @@ const SCOPE: ConfinementScope = {
   worktree: `${DATA}/runs/r1/worktree`,
   clone: `${DATA}/runs/r1/clone.git`,
   home: `${DATA}/runs/r1/home`,
-  outputs: [`${DATA}/runs/r1/report.json`],
+  outputs: `${DATA}/runs/r1/out`,
   runFolders: [`${DATA}/runs/r1`],
   databaseFiles: [`${DATA}/afktory.db`],
   cacheDir: `${DATA}/cache`,

@@ -1,9 +1,14 @@
 import { existsSync, readdirSync, renameSync } from "node:fs";
-import { chmod, mkdir, readdir, rm } from "node:fs/promises";
+import { chmod, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { RunFolders } from "@/server/application/ports/run-folders";
-import { confinedHomePath, workTreePath } from "@/server/application/run-paths";
+import {
+  confinedHomePath,
+  outputsPath,
+  workTreePath,
+} from "@/server/application/run-paths";
+import { makeOwnFolder } from "@/server/infrastructure/own-folder";
 import { screenshotsAsidePath } from "@/server/infrastructure/screenshot-files";
 
 // 実行の ID は UUID。ほかの形の値で、実行の場所の外を消さないよう確かめる。
@@ -57,7 +62,7 @@ export function createRunFolders(options: {
     path,
     async create(runId) {
       const folder = path(runId);
-      await mkdir(folder, { recursive: true });
+      await makeOwnFolder(outputsPath(dirs, runId));
       return folder;
     },
     async remove(runId) {

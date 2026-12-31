@@ -30,8 +30,14 @@ import type { WorkItemKind } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const MINUTE = 60_000;
-const SCRIPT = "/data/runs/run-0/recording-script.ts";
+const SCRIPT = "/data/runs/run-0/out/recording-script.ts";
+const WRITTEN = "/data/runs/run-0/out/screenshots";
 const FOLDER = "/data/runs/run-1/screenshots";
+// 残す場所と、コマンドに書かせる場所の画像を消した跡。
+const CLEARED = [`clear ${FOLDER}`, `ready ${WRITTEN}`];
+// 書かせるフォルダを空にするまでと、書かれた画像を受け取るとき。
+const EMPTIED = [...CLEARED, `prepare ${WRITTEN}`];
+const TAKEN = `take ${WRITTEN} ${FOLDER}`;
 const OTHER = "d".repeat(40);
 const UI_FILES = ["src/server/a.ts", "src/client/a.tsx"];
 const ALL_IMAGES = ["1-wide.png", "1-narrow.png", "2-wide.png", "2-narrow.png"];
@@ -171,7 +177,14 @@ function setUp(options: Options = {}) {
       recordingFiles: {
         sizeOf: async (path) =>
           path === SCRIPT && options.script !== false ? 10 : undefined,
-        clear: async () => {},
+      },
+      runOutputs: {
+        prepare: async ({ written }) => {
+          events.push(`ready ${written}`);
+        },
+        take: async ({ written, kept }) => {
+          events.push(`take ${written} ${kept}`);
+        },
       },
       screenshotFiles: {
         ...createFakeScreenshotFiles({
@@ -295,11 +308,7 @@ describe("captureScreens", () => {
     await world.capture();
 
     expect([world.events, world.screenshots.saved(), world.logged]).toEqual([
-      [
-        `prepare ${FOLDER}`,
-        "run while started",
-        `keep ${ALL_IMAGES.join(" ")}`,
-      ],
+      [...EMPTIED, "run while started", TAKEN, `keep ${ALL_IMAGES.join(" ")}`],
       [STARTED, CAPTURED],
       [],
     ]);
@@ -315,7 +324,7 @@ describe("captureScreens", () => {
         command: "bun record",
         options: {
           timeoutMs: 3 * MINUTE,
-          env: { AFK_RECORDING_SCRIPT: SCRIPT, AFK_SCREENSHOTS_DIR: FOLDER },
+          env: { AFK_RECORDING_SCRIPT: SCRIPT, AFK_SCREENSHOTS_DIR: WRITTEN },
         },
       },
     ]);
@@ -390,12 +399,12 @@ describe("captureScreens", () => {
       expect([
         world.runs,
         world.screenshots.saved(),
-        world.events.at(-1),
+        world.events.slice(-2),
         world.logged.at(-1),
       ]).toEqual([
         [],
         [failedFor(reason)],
-        `clear ${FOLDER}`,
+        CLEARED,
         `The screenshots of run run-1 are not_captured: reason=${reason}`,
       ]);
     },
@@ -407,11 +416,11 @@ describe("captureScreens", () => {
     await world.capture();
 
     expect([
-      world.events.slice(0, 3),
+      world.events.slice(0, 5),
       world.recordings.rows(),
       world.screenshots.rows(),
     ]).toEqual([
-      [`restore ${BRANCH} ${HEAD}`, `prepare ${FOLDER}`, "run while started"],
+      [`restore ${BRANCH} ${HEAD}`, ...EMPTIED, "run while started"],
       [{ ...RECORDED_DIRTY, needsRestore: false }],
       [CAPTURED],
     ]);
@@ -487,9 +496,9 @@ describe("captureScreens", () => {
 
       await world.capture();
 
-      expect([world.screenshots.rows(), world.events.at(-1)]).toEqual([
+      expect([world.screenshots.rows(), world.events.slice(-2)]).toEqual([
         [failedFor(reason)],
-        `clear ${FOLDER}`,
+        CLEARED,
       ]);
     },
   );
@@ -499,8 +508,8 @@ describe("captureScreens", () => {
 
     await world.capture();
 
-    expect([world.events.slice(2), world.screenshots.rows()]).toEqual([
-      [`restore ${BRANCH} ${HEAD}`, `keep ${ALL_IMAGES.join(" ")}`],
+    expect([world.events.slice(4), world.screenshots.rows()]).toEqual([
+      [`restore ${BRANCH} ${HEAD}`, TAKEN, `keep ${ALL_IMAGES.join(" ")}`],
       [CAPTURED],
     ]);
   });
@@ -568,8 +577,8 @@ describe("captureScreens", () => {
 
     await world.capture();
 
-    expect([world.events[0], world.screenshots.rows()]).toEqual([
-      `prepare ${FOLDER}`,
+    expect([world.events.slice(0, 3), world.screenshots.rows()]).toEqual([
+      EMPTIED,
       [CAPTURED],
     ]);
   });
@@ -579,10 +588,7 @@ describe("captureScreens", () => {
 
     await world.capture(["src/server/a.ts"]);
 
-    expect([world.events, world.screenshots.rows()]).toEqual([
-      [`clear ${FOLDER}`],
-      [],
-    ]);
+    expect([world.events, world.screenshots.rows()]).toEqual([CLEARED, []]);
   });
 });
 
@@ -592,10 +598,7 @@ describe("dropOutdatedScreenshots", () => {
 
     await world.dropOutdated();
 
-    expect([world.events, world.screenshots.rows()]).toEqual([
-      [`clear ${FOLDER}`],
-      [],
-    ]);
+    expect([world.events, world.screenshots.rows()]).toEqual([CLEARED, []]);
   });
 
   test.each([
@@ -617,7 +620,7 @@ describe("settleInterruptedScreenshots", () => {
     await world.settle();
 
     expect([world.events, world.screenshots.rows()]).toEqual([
-      [`restore ${BRANCH} ${HEAD}`, `clear ${FOLDER}`],
+      [`restore ${BRANCH} ${HEAD}`, ...CLEARED],
       [],
     ]);
   });

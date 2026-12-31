@@ -1,3 +1,5 @@
+import { workTreeOwnerId } from "@/server/domain/run";
+
 /**
  * 実行の作業のフォルダ(worktree)の絶対パスを返す。
  *
@@ -59,7 +61,47 @@ export function agentLogPath(
 }
 
 /**
- * ミューテーションテストのコマンドが書く、報告のファイルの絶対パスを返す。
+ * コマンドとエージェントが、作業のフォルダの外に書くときの、書く先のフォルダの絶対パスを返す。
+ *
+ * 実行の場所のほかの所は、囲いの中からも VM の中からも書かせない。ファクトリーが、Mac で読み書きするため。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。続きの実行も、同じフォルダに書く。
+ */
+export function outputsPath(
+  dirs: { readonly runs: string },
+  ownerId: string,
+): string {
+  return `${dirs.runs}/${ownerId}/out`;
+}
+
+/** コマンドが書くもの1つの、置き場。 */
+export type RunOutput = {
+  /** コマンドに書かせる場所。`outputsPath` の中である。 */
+  readonly written: string;
+  /** 終わった後に移して、残す場所。 */
+  readonly kept: string;
+};
+
+/**
+ * コマンドが書くものの、書かせる場所と、残す場所を決める。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param run コマンドを流す実行。
+ * @param pathOf 残す場所を決める関数(`recordingVideoPath` など)。
+ */
+export function runOutputOf(
+  dirs: { readonly runs: string },
+  run: Parameters<typeof workTreeOwnerId>[0],
+  pathOf: (dirs: { readonly runs: string }, runId: string) => string,
+): RunOutput {
+  const kept = pathOf(dirs, run.id);
+  const name = kept.slice(kept.lastIndexOf("/"));
+  return { written: `${outputsPath(dirs, workTreeOwnerId(run))}${name}`, kept };
+}
+
+/**
+ * ミューテーションテストのコマンドが書く、報告のファイルを残す場所の絶対パスを返す。
  *
  * 作業のフォルダの外なので、報告が、検証したブランチの作業ツリーを汚さない。
  *
@@ -78,6 +120,7 @@ export function mutationReportPath(
  * 録画の操作の台本の絶対パスを返す。
  *
  * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。
+ * 書くのはエージェントなので、書かせてよいフォルダ(`outputsPath`)に置く。
  *
  * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
  * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。続きの実行も、同じ台本を使う。
@@ -87,11 +130,11 @@ export function recordingScriptPath(
   dirs: { readonly runs: string },
   ownerId: string,
 ): string {
-  return `${dirs.runs}/${ownerId}/recording-script.ts`;
+  return `${outputsPath(dirs, ownerId)}/recording-script.ts`;
 }
 
 /**
- * 録画のコマンドが書き出す、録画のファイルの絶対パスを返す。
+ * 録画のコマンドが書き出す、録画のファイルを残す場所の絶対パスを返す。
  *
  * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
  * @param runId コマンドを流す実行の ID。
@@ -105,7 +148,7 @@ export function recordingVideoPath(
 }
 
 /**
- * 撮影のコマンドが画像を書く、フォルダの絶対パスを返す。
+ * 撮影のコマンドが書いた画像を残す、フォルダの絶対パスを返す。
  *
  * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
  * @param runId コマンドを流す実行の ID。

@@ -1,4 +1,8 @@
-import { mutationReportPath } from "@/server/application/run-paths";
+import {
+  mutationReportPath,
+  type RunOutput,
+  runOutputOf,
+} from "@/server/application/run-paths";
 import {
   leftOf,
   type RunContext,
@@ -50,7 +54,7 @@ export async function settleInterruptedMutation(
 async function prepare(
   context: RunContext,
   head: string,
-  reportPath: string,
+  output: RunOutput,
 ): Promise<ChangedLines | MutationTestReason> {
   const { deps, run } = context;
   let changed: ChangedLines;
@@ -67,7 +71,7 @@ async function prepare(
     return "diff_unreadable";
   }
   try {
-    await deps.mutationReport.clear(reportPath);
+    await deps.runOutputs.prepare(output);
   } catch (error) {
     context.stop.check();
     deps.logError(
@@ -84,14 +88,14 @@ async function prepare(
 async function runInTime(
   context: RunContext,
   command: string,
-  reportPath: string,
+  output: RunOutput,
 ): Promise<"timed_out" | "sandbox_failed" | undefined> {
   try {
     const result = await context.usage.runCommand(command, {
       timeoutMs: MUTATION_TEST_LIMITS.capMs,
       env: {
         AFK_MUTATION_BASE: context.configSha,
-        AFK_MUTATION_REPORT: reportPath,
+        AFK_MUTATION_REPORT: output.written,
       },
     });
     return result.timedOut === true ? "timed_out" : undefined;
@@ -203,14 +207,15 @@ export async function runMutationTest(
   ) {
     return giveUp("time_short");
   }
-  const reportPath = mutationReportPath(deps.dirs, run.id);
-  const changed = await prepare(context, head, reportPath);
+  const output = runOutputOf(deps.dirs, run, mutationReportPath);
+  const changed = await prepare(context, head, output);
   if (typeof changed === "string") return giveUp(changed);
   deps.mutationTests.save({ ...base, state: "started" });
-  const cut = await runInTime(context, command, reportPath);
+  const cut = await runInTime(context, command, output);
   await settleWorktree(context, head, AFTER_COMMAND);
   if (cut !== undefined) return giveUp(cut);
-  const report = await deps.mutationReport.read(reportPath);
+  await deps.runOutputs.take(output);
+  const report = await deps.mutationReport.read(output.kept);
   context.stop.check();
   switch (report.kind) {
     case "missing":

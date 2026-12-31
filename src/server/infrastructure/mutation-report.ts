@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { open, rm } from "node:fs/promises";
+import { open } from "node:fs/promises";
 
 import { z } from "zod";
 
@@ -83,7 +83,7 @@ function parse(text: string): MutationReportRead {
 }
 
 /**
- * ミューテーションテストの報告のファイルを、消して読む `MutationReportFile` を作る。
+ * ミューテーションテストの報告のファイルを読む `MutationReportFile` を作る。
  *
  * 報告は、リポジトリのコマンドが書く。シンボリックリンクはたどらず、名前付きパイプでは待たない。
  *
@@ -94,10 +94,6 @@ export function createMutationReportFile(
   maxBytes = MAX_BYTES,
 ): MutationReportFile {
   return {
-    async clear(path) {
-      // コマンドが同じ名前のフォルダを作っていても消す。
-      await rm(path, { recursive: true, force: true });
-    },
     async read(path) {
       try {
         const text = await readText(path, maxBytes);

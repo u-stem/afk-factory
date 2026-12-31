@@ -14,6 +14,7 @@ const RUNNING = {
   cpus: 6,
   memory_mib: 8192,
   created_at: "2026-12-30T01:05:41Z",
+  mounts: ["/runs/1/worktree:/runs/1/worktree", "/runs/1:/runs/1:ro"],
 };
 
 describe("parseSandboxList", () => {
@@ -25,6 +26,7 @@ describe("parseSandboxList", () => {
         cpus: 6,
         memoryMib: 8192,
         createdAt: new Date("2026-12-30T01:05:41Z"),
+        writable: ["/runs/1/worktree"],
       },
     ]);
   });
@@ -35,6 +37,13 @@ describe("parseSandboxList", () => {
     expect(parseSandboxList(JSON.stringify([stopped]))?.[0]?.running).toBe(
       false,
     );
+  });
+
+  // `sbx create` に場所を渡さずに作った VM には、`mounts` の欄がない。
+  test("reads a sandbox that shows no folder", () => {
+    const { mounts: _mounts, ...bare } = RUNNING;
+
+    expect(parseSandboxList(JSON.stringify([bare]))?.[0]?.writable).toEqual([]);
   });
 
   test("reads an empty list", () => {
