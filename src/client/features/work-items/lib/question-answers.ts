@@ -2,12 +2,18 @@ import { z } from "zod";
 
 import { parseStored } from "@/client/lib/draft";
 import type { DesignView } from "@/shared/gate-document-text";
+import { applicableQuestions } from "@/shared/question-conditions";
 
-/** 人が選んで答える問い。設計の確認と、入力待ちのカードが使う。 */
+type OverviewQuestion = NonNullable<
+  DesignView["overview"]
+>["questions"][number];
+
+/** 人が選んで答える問い。設計の確認と、入力待ちのカードが使う。場合(`when`)と、設計の書き直しが要る選択肢(`redoOptions`)は、設計の問いだけが持つ。 */
 export type Question = Pick<
-  NonNullable<DesignView["overview"]>["questions"][number],
+  OverviewQuestion,
   "text" | "options" | "recommended" | "reason"
->;
+> &
+  Partial<Pick<OverviewQuestion, "when" | "redoOptions">>;
 
 /** 1つの問いへの選び。`choice` は、選択肢の位置(0から)か、自分で書くか、まだ選んでいないか。`own` は、自分で書いた文。 */
 export type AnswerChoice = {
@@ -39,8 +45,92 @@ export function answerTextOf(
   return choice === null ? "" : (options[choice] ?? "");
 }
 
+// 問いの位置から、今の答えを読む関数。まだ選びのない問いは、開いたときの選びで読む。
+const answerReaderOf =
+  (questions: readonly Question[], choices: readonly AnswerChoice[]) =>
+  (index: number): string => {
+    const asked = questions[index];
+    return asked === undefined
+      ? ""
+      : answerTextOf(asked, choices[index] ?? startingChoice(asked));
+  };
+
 /**
- * 送る答え。答えていない問いは含めない。
+ * 今の選びで、答える意味のある問いを選ぶ(`applicableQuestions`)。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns 問いと同じ順の、画面に出して、送るか。
+ */
+export function questionsInPlay(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): readonly boolean[] {
+  return applicableQuestions(questions, answerReaderOf(questions, choices));
+}
+
+/**
+ * 設計が、もう1つに決めている問いか。選択肢が、勧めるもの1つだけのとき。
+ *
+ * @param question 問い。
+ */
+export function isSettled({
+  options,
+  recommended,
+}: Pick<Question, "options" | "recommended">): boolean {
+  return options.length === 1 && recommended === 1;
+}
+
+/**
+ * 選んだ答えのうち、今の設計ではできないもの。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns 先に並ぶ問いの、選んだ選択肢の文。なければ undefined。
+ */
+export function choiceBeyondDesign(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): string | undefined {
+  const inPlay = questionsInPlay(questions, choices);
+  return questions
+    .flatMap(({ options, redoOptions = [] }, index) => {
+      const choice = choices[index]?.choice;
+      return inPlay[index] === true &&
+        typeof choice === "number" &&
+        redoOptions.includes(choice + 1)
+        ? options.slice(choice, choice + 1)
+        : [];
+    })
+    .at(0);
+}
+
+/**
+ * 勧めと違う答えを、設計のやり直しの注文にする。1件1行で、何への答えかも書く。
+ *
+ * やり直しの頼みには、画面で選んだ答えは渡らないためである。勧めのとおりの答えは、今の設計に入っているので、書かない。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns 注文の文。違う答えがなければ空。
+ */
+export function changedAnswersText(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): string {
+  return answersToSend(questions, choices)
+    .flatMap(({ question, answer }) => {
+      const asked = questions[question];
+      return asked === undefined ||
+        answer === answerTextOf(asked, startingChoice(asked))
+        ? []
+        : [`「${asked.text}」には「${answer}」`];
+    })
+    .join("\n");
+}
+
+/**
+ * 送る答え。答えていない問いと、今の選びでは答える意味のない問いは含めない。
  *
  * @param questions 問い。
  * @param choices 問いと同じ順の選び。
@@ -49,17 +139,15 @@ export function answersToSend(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): readonly { readonly question: number; readonly answer: string }[] {
-  return questions.flatMap((asked, question) => {
-    const answer = answerTextOf(
-      asked,
-      choices[question] ?? startingChoice(asked),
-    );
-    return answer === "" ? [] : [{ question, answer }];
+  const answerOf = answerReaderOf(questions, choices);
+  return questionsInPlay(questions, choices).flatMap((inPlay, question) => {
+    const answer = answerOf(question);
+    return !inPlay || answer === "" ? [] : [{ question, answer }];
   });
 }
 
 /**
- * まだ答えていない問いの数。
+ * まだ答えていない問いの数。今の選びでは答える意味のない問いは、数えない。
  *
  * 設計の確認では、勧めのある点は、答えなくても、勧める選択肢で進む。勧めのない点は、実装が止まって問うことがある。
  *
@@ -71,9 +159,10 @@ export function unansweredOf(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): { readonly recommended: number; readonly open: number } {
+  const answerOf = answerReaderOf(questions, choices);
+  const inPlay = questionsInPlay(questions, choices);
   const left = questions.filter(
-    (asked, index) =>
-      answerTextOf(asked, choices[index] ?? startingChoice(asked)) === "",
+    (_asked, index) => inPlay[index] === true && answerOf(index) === "",
   );
   const open = left.filter(({ recommended }) => recommended === null).length;
   return { recommended: left.length - open, open };

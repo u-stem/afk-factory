@@ -723,7 +723,8 @@ export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
 };
 
 /** 設計の図解。図解を確かめないテストが、エージェントの答えとして使う。 */
-export const OVERVIEW: DesignOverview = {
+export const OVERVIEW = {
+  headline: "It retries by itself.",
   before: "It stops.",
   after: "It retries.",
   blocks: [
@@ -734,7 +735,7 @@ export const OVERVIEW: DesignOverview = {
     },
   ],
   questions: [],
-};
+} as const satisfies DesignOverview;
 
 /**
  * エージェントが、いつも同じ図解を答える、結果の形と、記録を並べて持つ保存先。
@@ -755,7 +756,7 @@ export function createFakeOverviews(): Pick<
     },
     designOverviewFormat: {
       jsonSchema: '{"title":"overview"}',
-      parse: () => ({ ...OVERVIEW, questions: [] }),
+      parse: () => OVERVIEW,
     },
   };
 }

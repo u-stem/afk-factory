@@ -32,15 +32,18 @@ const NOTE_PLACEHOLDER = "例: 既存の API の形は変えず、画面の側�
  * 開いたボタンは節ごと消えるので、成功して閉じたときは、開く前の要素へは戻さず、本文の見出しへフォーカスを移す。
  *
  * @param itemId タスクの ID。
+ * @param seed 開いたときに、注文の欄に入れておく文。画面で選んだ、勧めと違う答えである。省くと、空のまま開く。
  * @param target やり直しの対象(`redoTargetOf`、`requirementsRedoTargetOf`)。頼めないときは undefined。
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
  */
 export function GateRedoDialog({
   itemId,
   target: shown,
+  seed = "",
   dialog,
 }: {
   itemId: string;
+  seed?: string;
   target: RedoTarget | undefined;
   dialog: ReturnType<typeof useScreenDialog>;
 }) {
@@ -82,6 +85,7 @@ export function GateRedoDialog({
         target ?? { document: "design", gate: "design" },
         failure,
       ),
+    seed,
     open,
     close: () => setOpen(false),
   });

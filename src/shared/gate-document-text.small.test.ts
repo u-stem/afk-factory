@@ -76,6 +76,8 @@ describe("designLine", () => {
     options: [],
     recommended: null,
     reason: "",
+    when: null,
+    redoOptions: [],
   };
 
   test("names the count of the files and of the open points", () => {

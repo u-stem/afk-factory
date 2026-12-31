@@ -12,6 +12,7 @@ import {
 
 /** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い語の並びを持つ。 */
 export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
+  headline: "在庫が決めた数を下回ったら、店の人にメールで知らせる。",
   before: "在庫が少なくなっても、店の人は画面を見るまで気づかない。",
   after: "在庫が決めた数を下回ると、店の人にメールが届く。",
   blocks: [
@@ -81,6 +82,8 @@ export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
       recommended: 1,
       reason: "今ある商品は、どれも数を決めていないため。",
       points: [...combinedRequirementsOutput().openQuestions],
+      when: null,
+      redoOptions: [],
     },
     {
       text: "メールは、いつ送りますか？",
@@ -88,6 +91,8 @@ export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
       recommended: 1,
       reason: "まとめると、気づくのが最大で1日遅れるため。",
       points: [combinedDesignOutput().openQuestions[0]],
+      when: null,
+      redoOptions: [],
     },
     {
       text: "宛先は、だれにしますか？",
@@ -95,6 +100,38 @@ export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
       recommended: null,
       reason: "店ごとの受け取り方が、リポジトリからは分からないため。",
       points: [combinedDesignOutput().openQuestions[1]],
+      when: null,
+      redoOptions: [],
+    },
+    {
+      text: "知らせる方法は、どうしますか？",
+      options: ["メール", "画面の通知"],
+      recommended: 1,
+      reason: "店の人は、画面を開いていないことが多いため。",
+      points: [combinedDesignOutput().openQuestions[2]],
+      when: null,
+      redoOptions: [2],
+    },
+    {
+      text: "画面の通知にするとき、いつまで残しますか？",
+      options: ["見るまで残す", "1日で消す"],
+      recommended: 1,
+      reason: "消すと、休みの日の分に気づけないため。",
+      points: [combinedDesignOutput().openQuestions[3]],
+      when: {
+        question: "知らせる方法は、どうしますか？",
+        option: "画面の通知",
+      },
+      redoOptions: [],
+    },
+    {
+      text: "メールの件名は、どうしますか？",
+      options: ["商品の名前を入れる"],
+      recommended: 1,
+      reason: "一覧で、どの商品かが分かるため。",
+      points: [combinedDesignOutput().openQuestions[4]],
+      when: null,
+      redoOptions: [],
     },
   ],
   requirementPoints: [...combinedRequirementsOutput().openQuestions],
@@ -104,6 +141,7 @@ const [RANGE_POINT] = designOutput().openQuestions;
 
 /** 承認して進んだ見本の設計(`designOutput`)の図解。人が答えた問いを持つ。 */
 export const APPROVED_OVERVIEW: RecordedOverview = {
+  headline: "注文の履歴を、期間を選んでファイルに書き出せるようにする。",
   before: "注文の履歴は、画面で見るだけで、手元に残せない。",
   after: "期間を選んで、注文の履歴をファイルに書き出せる。",
   blocks: [
@@ -125,6 +163,8 @@ export const APPROVED_OVERVIEW: RecordedOverview = {
       recommended: 1,
       reason: "長い期間は、書き出しに時間がかかるため。",
       points: [RANGE_POINT],
+      when: null,
+      redoOptions: [],
     },
   ],
   requirementPoints: [],
@@ -141,6 +181,7 @@ export const APPROVED_ANSWERS = [
 
 /** 書き直した設計(`redoneDesignOutput`)の図解。手順と数を持つ。 */
 export const REDONE_OVERVIEW: RecordedOverview = {
+  headline: "注文の履歴を、商品の名前で絞り込めるようにする。",
   before: "注文の履歴は、すべての注文を並べるだけで、名前では探せない。",
   after: "履歴の上の欄に名前を入れると、その名前を含む注文だけが並ぶ。",
   blocks: [

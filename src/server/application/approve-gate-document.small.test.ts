@@ -651,8 +651,11 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
     recommended: null,
     reason: "",
     points,
+    when: null,
+    redoOptions: [],
   });
   const OVERVIEW = {
+    headline: null,
     before: "Off.",
     after: "On.",
     blocks: [],

@@ -4,8 +4,12 @@ import {
   type AnswerChoice,
   answersToSend,
   answerTextOf,
+  changedAnswersText,
+  choiceBeyondDesign,
+  isSettled,
   parseAnswersDraft,
   type Question,
+  questionsInPlay,
   serializeAnswersDraft,
   startingChoice,
   unansweredOf,
@@ -62,6 +66,76 @@ describe("unansweredOf", () => {
     expect(
       unansweredOf([LICENCE, LICENCE, WHO, FREE], [own(" "), own("Both")]),
     ).toEqual({ recommended: 1, open: 2 });
+  });
+});
+
+describe("a question that depends on another answer", () => {
+  const BUILD: Question = {
+    text: "Build it?",
+    options: ["No", "Yes"],
+    recommended: 1,
+    reason: "",
+    when: null,
+    redoOptions: [2],
+  };
+  const SIZE: Question = {
+    ...WHO,
+    text: "How large?",
+    when: { question: "Build it?", option: "Yes" },
+    redoOptions: [1],
+  };
+  const ASKED = [BUILD, SIZE];
+  const no: AnswerChoice = { choice: 0, own: "" };
+  const yes: AnswerChoice = { choice: 1, own: "" };
+
+  test.each<[string, AnswerChoice, readonly boolean[]]>([
+    ["is not in play while the other option is chosen", no, [true, false]],
+    ["comes into play with its option", yes, [true, true]],
+  ])("%s", (_name, choice, expected) => {
+    expect(questionsInPlay(ASKED, [choice, no])).toEqual(expected);
+  });
+
+  test("is not sent while it is not in play, even with a choice", () => {
+    expect(answersToSend(ASKED, [no, yes])).toEqual([
+      { question: 0, answer: "No" },
+    ]);
+  });
+
+  test("is not counted as unanswered while it is not in play", () => {
+    expect(unansweredOf(ASKED, [])).toEqual({ recommended: 0, open: 0 });
+  });
+
+  test.each<[string, readonly AnswerChoice[], string | undefined]>([
+    ["the recommended option", [no, no], undefined],
+    ["the option that the design cannot do", [yes, yes], "Yes"],
+    ["own words", [own("Later"), no], undefined],
+    ["nothing yet", [], undefined],
+  ])("needs a new design for %s: %j", (_name, choices, expected) => {
+    expect(choiceBeyondDesign(ASKED, choices)).toBe(expected);
+  });
+
+  test("tells a new design only what differs from the recommendation", () => {
+    expect(changedAnswersText([...ASKED, LICENCE], [yes, own("Small")])).toBe(
+      "「Build it?」には「Yes」\n「How large?」には「Small」",
+    );
+  });
+
+  test("needs no new design when the question has no field for it", () => {
+    expect(choiceBeyondDesign([LICENCE], [yes])).toBeUndefined();
+  });
+});
+
+describe("isSettled", () => {
+  test.each<[string, Partial<Question>, boolean]>([
+    ["one option that is recommended", { options: ["MIT"] }, true],
+    ["two options", {}, false],
+    [
+      "one option without a recommendation",
+      { options: ["MIT"], recommended: null },
+      false,
+    ],
+  ])("answers for %s", (_name, changed, expected) => {
+    expect(isSettled({ ...LICENCE, ...changed })).toBe(expected);
   });
 });
 

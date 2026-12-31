@@ -13,6 +13,12 @@ import { chooseWith, openScreen } from "./screen";
 
 const APPROVAL = /\/design-approval$/;
 
+// 触れない問いの答え。勧めを選んである。場合に当たらない問い(4)は、送らない。
+const UNTOUCHED = [
+  { question: 3, answer: "メール" },
+  { question: 5, answer: "商品の名前を入れる" },
+];
+
 // 画面は、5秒ごとに読み直す。
 const RELOAD_MS = 15_000;
 
@@ -46,10 +52,82 @@ test("the recommended options are sent as they are, without the question that ha
   await expect(row(/宛先は/)).toContainText("回答してください");
   await expect(page.getByText("未回答の点が1件あり")).toBeVisible();
 
+  // 「画面の通知にするとき」の問いは、画面の通知を選ばない間は、出さず、送らない。
+  await expect(row(/画面の通知にするとき/)).toHaveCount(0);
+
   expect(await approvedAnswers(page)).toEqual([
     { question: 0, answer: "知らせない" },
     { question: 1, answer: "注文の確定のたび" },
+    ...UNTOUCHED,
   ]);
+});
+
+test("an option that the design cannot do leads to a new design with the answer in it", async ({
+  page,
+}) => {
+  const { row, group } = await openGate(page);
+  const approve = page.getByRole("button", { name: "この設計で進める" });
+  await row(/知らせる方法は/).press("Enter");
+  await group(/知らせる方法は/)
+    .getByRole("radio", { name: /画面の通知/ })
+    .click();
+
+  await expect(row(/画面の通知にするとき/)).toBeVisible();
+  await expect(
+    page.getByText("「画面の通知」は、この設計ではできません。"),
+  ).toBeVisible();
+  await expect(approve).toBeVisible();
+
+  await page.getByRole("button", { name: "設計をやり直す" }).press("Enter");
+  await expect(
+    page.getByRole("dialog").getByRole("textbox", { name: "直してほしい点" }),
+  ).toHaveValue("「知らせる方法は、どうしますか？」には「画面の通知」");
+});
+
+test("the note that a person wrote is not replaced by the answers", async ({
+  page,
+}) => {
+  const { row, group } = await openGate(page);
+  const redo = page.getByRole("button", { name: "設計をやり直す" });
+  const note = page
+    .getByRole("dialog")
+    .getByRole("textbox", { name: "直してほしい点" });
+  await redo.press("Enter");
+  await expect(note).toHaveValue("");
+  await note.fill("在庫の数え方を変えてください。");
+  await page.keyboard.press("Escape");
+  await expect(note).toBeHidden();
+
+  await row(/知らせる方法は/).press("Enter");
+  await group(/知らせる方法は/)
+    .getByRole("radio", { name: /画面の通知/ })
+    .click();
+  await redo.press("Enter");
+
+  await expect(note).toHaveValue("在庫の数え方を変えてください。");
+});
+
+test("a point that the design settled is answered in the folded row", async ({
+  page,
+}) => {
+  const { questions, row, group } = await openGate(page);
+  await expect(row(/メールの件名は/)).toBeHidden();
+  await questions
+    .getByRole("button", { name: "設計で決めてある点1件" })
+    .press("Enter");
+  await row(/メールの件名は/).press("Enter");
+  await group(/メールの件名は/)
+    .getByRole("radio", { name: "自分で書く" })
+    .click();
+  await group(/メールの件名は/)
+    .locator("..")
+    .getByRole("textbox")
+    .fill("店の名前も入れる");
+
+  expect(await approvedAnswers(page)).toContainEqual({
+    question: 5,
+    answer: "店の名前も入れる",
+  });
 });
 
 test("the keyboard alone chooses another option and writes an own answer", async ({
@@ -84,6 +162,7 @@ test("the keyboard alone chooses another option and writes an own answer", async
     { question: 0, answer: "知らせない" },
     { question: 1, answer: "1日1回まとめて" },
     { question: 2, answer: "発注の担当者" },
+    ...UNTOUCHED,
   ]);
 });
 
@@ -129,5 +208,6 @@ test("the choices do not move to the questions of a design that was written agai
   expect(await approvedAnswers(page)).toEqual([
     { question: 0, answer: "知らせない" },
     { question: 1, answer: "注文の確定のたび" },
+    ...UNTOUCHED,
   ]);
 });

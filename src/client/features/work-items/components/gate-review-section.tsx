@@ -19,6 +19,8 @@ import {
 } from "@/client/features/work-items/lib/gate-review";
 import {
   answersToSend,
+  changedAnswersText,
+  choiceBeyondDesign,
   gateAnswersDraftKey,
   unansweredOf,
 } from "@/client/features/work-items/lib/question-answers";
@@ -57,21 +59,26 @@ const isOverviewed = (gate: GateContent): boolean =>
   gate.document === "design" && gate.content.overview !== null;
 
 type RedoHandlers = {
-  onRedo: () => void;
+  /** 文書のやり直しのダイアログを開く。欄に入れておく注文を受け取る。 */
+  onRedo: (note: string) => void;
   onRedoMockup: () => void;
   onRedoFromRequirements: (() => void) | undefined;
 };
 
 // 承認の隣に並べる、文書とモックアップを直させる操作。頼めないものは出さない。
+// `leads` は、文書のやり直しが、人が次にすることか。塗りのボタンにする。
 function RedoActions({
   gate,
   approving,
+  leads,
   onRedo,
   onRedoMockup,
   onRedoFromRequirements,
-}: RedoHandlers & {
+}: Omit<RedoHandlers, "onRedo"> & {
+  onRedo: () => void;
   gate: Gate<{ readonly id: string }>;
   approving: boolean;
+  leads: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   return (
@@ -79,7 +86,7 @@ function RedoActions({
       {gate.content.redoable && (
         <Button
           asChild
-          variant="outline"
+          variant={leads ? "default" : "outline"}
           className={cn("relative", MOTION_BUTTON_TRANSITION)}
         >
           <m.button
@@ -138,6 +145,47 @@ function RedoActions({
   );
 }
 
+// 承認と、文書とモックアップを直させる操作の並び。
+// 今の設計ではできない答え(`beyond`)を選んだら、人が次にすることは、やり直しになるので、塗りのボタンを替える。
+function GateActions({
+  gate,
+  approval,
+  beyond,
+  ...redo
+}: Omit<Parameters<typeof RedoActions>[0], "approving" | "leads"> & {
+  approval: ReturnType<typeof useGateApproval>;
+  beyond: string | undefined;
+}) {
+  const reduceMotion = usePrefersReducedMotion();
+  const redoLeads = beyond !== undefined && gate.content.redoable;
+  return (
+    <DecisionActions>
+      <Button
+        asChild
+        variant={redoLeads ? "outline" : "default"}
+        className={cn("relative", MOTION_BUTTON_TRANSITION)}
+      >
+        <m.button
+          type="button"
+          onClick={approval.approve}
+          aria-busy={approval.approving || undefined}
+          {...tapMotion(reduceMotion)}
+        >
+          <PendingLabel pending={approval.pending} pendingText="承認中">
+            {approveLabelOf(gate)}
+          </PendingLabel>
+        </m.button>
+      </Button>
+      <RedoActions
+        gate={gate}
+        approving={approval.approving}
+        leads={redoLeads}
+        {...redo}
+      />
+    </DecisionActions>
+  );
+}
+
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。
  * サブタスクに分ける案のある設計は、承認のボタンを「分けて進める」にする(`approveLabelOf`)。押すと、サブタスクを足して、タスクはサブタスクの完了を待つ。
@@ -147,8 +195,9 @@ function RedoActions({
  * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
  * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
+ * 今の設計ではできない答えを選ぶと、塗りのボタンが、承認から「設計をやり直す」に替わる。位置は替えない。
  * 問いに入っていない、決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
- * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
+ * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。勧めと違う答えは、注文の欄に入れておく。
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
  * 画面のモックアップがある設計の確認には、設計の文を変えずに見本だけを直させる「モックアップを直す」を添える(`MockupRedoDialog`)。
  * このボタンは、頼めないとき(`mockupRedoTargetOf` が undefined)は、出さない。
@@ -184,7 +233,6 @@ export function GateReviewSection({
 }) {
   const headingId = useId();
   const present = useIsPresent();
-  const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const questions = questionsOf(gate);
   const version = `${gate.run.id} ${gate.content.digest}`;
@@ -194,10 +242,11 @@ export function GateReviewSection({
     version,
     questions,
   });
-  const answers = answersToSend(questions, choices);
+  const beyond = choiceBeyondDesign(questions, choices);
   const effect = approvalEffectOf(gate, requirements, judgedHardToUndo, {
     questions,
     unanswered: unansweredOf(questions, choices),
+    beyond,
   });
   const disclosure = useDesignDisclosure();
   const overviewed = isOverviewed(gate);
@@ -209,7 +258,10 @@ export function GateReviewSection({
     gate.document,
     gate.content.digest,
     present,
-    { requirementsDigest: requirements?.content.digest, answers },
+    {
+      requirementsDigest: requirements?.content.digest,
+      answers: answersToSend(questions, choices),
+    },
     discard,
   );
   return (
@@ -252,6 +304,7 @@ export function GateReviewSection({
                 questions={questions}
                 choices={choices}
                 onChoose={choose}
+                foldsSettled
               />
             )
           }
@@ -276,27 +329,14 @@ export function GateReviewSection({
             {effect}
           </p>
         )}
-        <DecisionActions>
-          <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
-            <m.button
-              type="button"
-              onClick={approval.approve}
-              aria-busy={approval.approving || undefined}
-              {...tapMotion(reduceMotion)}
-            >
-              <PendingLabel pending={approval.pending} pendingText="承認中">
-                {approveLabelOf(gate)}
-              </PendingLabel>
-            </m.button>
-          </Button>
-          <RedoActions
-            gate={gate}
-            approving={approval.approving}
-            onRedo={onRedo}
-            onRedoMockup={onRedoMockup}
-            onRedoFromRequirements={onRedoFromRequirements}
-          />
-        </DecisionActions>
+        <GateActions
+          gate={gate}
+          approval={approval}
+          beyond={beyond}
+          onRedo={() => onRedo(changedAnswersText(questions, choices))}
+          onRedoMockup={onRedoMockup}
+          onRedoFromRequirements={onRedoFromRequirements}
+        />
       </DecisionBar>
     </section>
   );

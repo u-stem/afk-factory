@@ -7676,8 +7676,11 @@ describe("GET /api/work-items/:id/runs", () => {
         recommended: null,
         reason: "",
         points: [point],
+        when: null,
+        redoOptions: [],
       });
       const overview = {
+        headline: "It is on.",
         before: "Off.",
         after: "On.",
         blocks: [],

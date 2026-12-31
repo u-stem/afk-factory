@@ -12,7 +12,7 @@ export function overviewPartLines(uses: {
 }): string[] {
   return [
     `  - \`flow\`: 流れと分岐。${uses.flow}\`trunk\` は、きっかけから順に${SIZES.trunk}つまで。\`branches\` は、最後の所から分かれる場合で、${SIZES.branches}つまで。\`when\` は場合、\`action\` はすること、\`note\` は補足、\`result\` はどう終わるかです。分かれなければ、\`branches\` は空にします。`,
-    `  - \`table\`: 場合ごとの違い。列は${SIZES.columns}つまで、行は${SIZES.rows}つまでで、どの行も、見出しと同じ数の列にします。中の1つずつにも \`tone\` を付けます。ふつうは \`plain\` です。`,
+    `  - \`table\`: 使う人に起きることの、場合ごとの違い。列は${SIZES.columns}つまで、行は${SIZES.rows}つまでで、どの行も、見出しと同じ数の列にします。中の1つずつにも \`tone\` を付けます。ふつうは \`plain\` です。`,
     `  - \`numbers\`: 上限や回数など、判断に使う数。${SIZES.numbers}つまで。\`value\` は「2回」「10分」のように、単位まで書きます。`,
     `  - \`tags\`: 短い語の並び。${uses.tags}${SIZES.tags}つまで。`,
     `  - \`steps\`: 順番のある手順。人が確かめる順などに使います。${SIZES.steps}つまで。`,

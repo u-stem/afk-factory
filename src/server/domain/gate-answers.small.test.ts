@@ -21,6 +21,8 @@ const question = (...points: readonly string[]): OverviewQuestion => ({
   recommended: null,
   reason: "",
   points,
+  when: null,
+  redoOptions: [],
 });
 
 const LICENCE = question("Which licence?", "The licence?");

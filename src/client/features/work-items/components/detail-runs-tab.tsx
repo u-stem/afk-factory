@@ -101,7 +101,7 @@ function DocumentGate({
   runs: readonly Run[];
   gate: Gate<Run> | undefined;
   requirements: ReturnType<typeof unapprovedRequirementsOf>;
-  onRedo: () => void;
+  onRedo: (note: string) => void;
   onRedoMockup: () => void;
   onRedoFromRequirements: (() => void) | undefined;
 }) {
@@ -168,7 +168,7 @@ export function DetailRunsTab({
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
   /** 「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く。 */
-  onRedo: () => void;
+  onRedo: (note: string) => void;
   /** 「モックアップを直す」を押したときに、ダイアログを開く。 */
   onRedoMockup: () => void;
   /** 「要件からやり直す」を押したときに、ダイアログを開く。要件からやり直せないときは undefined。 */

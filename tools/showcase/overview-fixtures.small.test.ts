@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { readOverview } from "@/server/domain/design-overview";
+import {
+  readOverview,
+  type RecordedOverview,
+} from "@/server/domain/design-overview";
 import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
 
 import {
@@ -8,6 +11,19 @@ import {
   COMBINED_GATE_OVERVIEW,
   REDONE_OVERVIEW,
 } from "./overview-fixtures";
+
+// 保存する図解は、場合を問いと選択肢の文で持つ。エージェントの答えは、番号で持つ。
+function numbered(
+  { questions }: RecordedOverview,
+  when: RecordedOverview["questions"][number]["when"],
+) {
+  if (when === null) return null;
+  const asked = questions.findIndex(({ text }) => text === when.question);
+  return {
+    question: asked + 1,
+    option: (questions[asked]?.options.indexOf(when.option) ?? -1) + 1,
+  };
+}
 
 describe("the sample overviews", () => {
   test.each([
@@ -22,6 +38,7 @@ describe("the sample overviews", () => {
       questions: overview.questions.map((question) => ({
         ...question,
         points: question.points.map((point) => open.indexOf(point) + 1),
+        when: numbered(overview, question.when),
       })),
     };
 

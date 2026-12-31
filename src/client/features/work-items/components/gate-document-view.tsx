@@ -35,6 +35,7 @@ import {
   splitCriteriaItems,
 } from "@/shared/gate-document-text";
 import type { GateContent } from "@/shared/gate-review";
+import { decidedAnswers } from "@/shared/question-conditions";
 
 // エージェントが書いた Markdown の文を、安全な経路で出す。描画に失敗したときは、文字のまま出す。
 function Prose({ source }: { source: string }) {
@@ -254,7 +255,11 @@ function needsAttention(refutation: DesignView["refutation"]): boolean {
 }
 
 // 承認した設計の、問いと人の答え。答えずに承認した問いも、答えていないと分かるように出す。
-function DecidedList({ answers }: { answers: DesignView["answers"] }) {
+function DecidedList({
+  answers,
+}: {
+  answers: readonly DesignView["answers"][number][];
+}) {
   return (
     <div>
       <DesignSectionLabel prominent>
@@ -295,7 +300,11 @@ function OpenPoints({
   return (
     <>
       {questions}
-      {decided && <DecidedList answers={design.answers} />}
+      {decided && (
+        <DecidedList
+          answers={decidedAnswers(overview.questions, design.answers)}
+        />
+      )}
       <OpenQuestions
         items={shown ? pointsOutside(points, overview.questions) : points}
         prominent
@@ -335,7 +344,14 @@ function OverviewedDesign({
   );
   return (
     <div className="space-y-7 pt-1 pb-2">
-      <OverviewContent overview={overview} labels={OVERVIEW_LABELS.design} />
+      <div className="space-y-4">
+        {overview.headline !== null && (
+          <p className="text-lg/7 font-semibold text-pretty">
+            <Phrases text={overview.headline} />
+          </p>
+        )}
+        <OverviewContent overview={overview} labels={OVERVIEW_LABELS.design} />
+      </div>
       {!screenless && mockup}
       <OpenPoints
         overview={overview}

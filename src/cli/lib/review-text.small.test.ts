@@ -129,6 +129,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   files: ["MARK-design-file"],
   openQuestions: ["MARK-design-question"],
   overview: {
+    headline: "MARK-design-overview",
     before: "MARK-design-overview",
     after: "MARK-design-overview",
     blocks: [],

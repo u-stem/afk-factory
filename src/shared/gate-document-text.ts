@@ -1,6 +1,7 @@
 import type { Run } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
+import { decidedAnswers } from "@/shared/question-conditions";
 
 /** 実行の要件。API の実行の `requirements` である。 */
 export type RequirementsView = NonNullable<Run["requirements"]>;
@@ -197,6 +198,9 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
+ * - `settled`: 設計がもう1つに決めている点を開く行。引数は点の数
+ * - `needsRedo`: 今の設計ではできない選択肢に添える文
+ * - `beyondDesign`: 今の設計ではできない選択肢を選んだときの、ボタンの近くの文。引数は、選んだ選択肢と、設計のやり直しを頼めるか
  * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
  */
 export const QUESTION_TEXTS = {
@@ -206,6 +210,12 @@ export const QUESTION_TEXTS = {
   own: "自分で書く",
   unanswered: "回答してください",
   skipped: "未回答",
+  settled: (count: number): string => `設計で決めてある点${count}件`,
+  needsRedo: "設計のやり直しが必要です",
+  beyondDesign: (option: string, redoable: boolean): string =>
+    redoable
+      ? `「${option}」は、この設計ではできません。設計をやり直すと、選んだ答えも伝わります。`
+      : `「${option}」は、この設計ではできません。`,
   unansweredEffect: ({
     recommended,
     open,
@@ -541,7 +551,10 @@ export function designLine(
 ): string {
   // 人が問いに答えて承認した設計では、点の数ではなく、問いの数で言う。同じことを聞く点を、1つの問いにまとめているためである。
   // どの問いにも入らなかった点は、点の数で足す。
-  const answers = design.answers ?? [];
+  const answers = decidedAnswers(
+    design.overview?.questions ?? [],
+    design.answers ?? [],
+  );
   const decided = answers.filter(({ answer }) => answer !== null).length;
   const asked = answers.length === 0 ? [] : (design.overview?.questions ?? []);
   const open =

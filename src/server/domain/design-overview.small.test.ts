@@ -16,6 +16,7 @@ const TAGS: OverviewBlock = {
 };
 
 const draft = (...blocks: readonly OverviewBlock[]) => ({
+  headline: "It retries by itself.",
   before: "It stops.",
   after: "It retries.",
   blocks,
@@ -70,6 +71,12 @@ describe("readOverview", () => {
 
   test("reads nothing from an answer out of shape", () => {
     expect(readOverview(undefined, NONE)).toBeUndefined();
+  });
+
+  test("goes without a headline that has no visible words", () => {
+    expect(
+      readOverview({ ...draft(TAGS), headline: "\u200b" }, NONE)?.headline,
+    ).toBeNull();
   });
 
   test.each<[string, Partial<OverviewDraft>]>([
@@ -196,13 +203,15 @@ describe("the questions of readOverview", () => {
     recommended: 1,
     reason: "It asks little.",
     points: [1, 2],
+    when: null,
+    redoOptions: [],
   };
   const questionsOf = (...questions: OverviewDraft["questions"][number][]) =>
     readOverview({ ...draft(TAGS), questions }, OPEN)?.questions;
 
   test("hold the points that they were made of, instead of their numbers", () => {
     expect(questionsOf(ASKED)).toEqual([
-      { ...ASKED, points: ["Which licence?", "The licence?"] },
+      { ...ASKED, when: null, points: ["Which licence?", "The licence?"] },
     ]);
   });
 
@@ -227,6 +236,34 @@ describe("the questions of readOverview", () => {
       questionsOf({ ...ASKED, options: [" ", "MIT"], recommended: 2 }),
     ).toMatchObject([{ options: [], recommended: null }]);
   });
+
+  test.each<[string, (typeof ASKED)["when"], string | null]>([
+    [
+      "an option of an earlier question",
+      { question: 1, option: 2 },
+      "Apache-2.0",
+    ],
+    ["an option that does not exist", { question: 1, option: 3 }, null],
+    ["a question that was dropped", { question: 2, option: 1 }, null],
+    ["itself", { question: 3, option: 1 }, null],
+    ["a later question", { question: 4, option: 1 }, null],
+  ])("that depend on %s are read as %j", (_name, when, option) => {
+    const dropped = { ...ASKED, points: [9] };
+    const dependent = { ...ASKED, text: "Which year?", when };
+    const later = { ...ASKED, text: "Who?", points: [3] };
+
+    expect(
+      questionsOf(ASKED, dropped, dependent, later)?.[1]?.when ?? null,
+    ).toEqual(
+      option === null ? null : { question: "Which licence is it?", option },
+    );
+  });
+
+  test("need a new design only for an option that exists and is not recommended", () => {
+    expect(
+      questionsOf({ ...ASKED, redoOptions: [1, 2, 3] })?.[0]?.redoOptions,
+    ).toEqual([2]);
+  });
 });
 
 describe("currentOverview", () => {
@@ -236,6 +273,8 @@ describe("currentOverview", () => {
     recommended: null,
     reason: "",
     points,
+    when: null,
+    redoOptions: [],
   });
   const overview = {
     ...draft(TAGS),

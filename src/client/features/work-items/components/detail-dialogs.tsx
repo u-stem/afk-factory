@@ -58,6 +58,7 @@ export function DetailDialogs({
       <GateRedoDialog
         itemId={item.id}
         target={redoTargetOf(gate)}
+        seed={dialogs.redoNote}
         dialog={dialogs.gateRedo}
       />
       <GateRedoDialog

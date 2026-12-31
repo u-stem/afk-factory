@@ -379,7 +379,7 @@ function WorkItemDetailView({
               now={now}
               toggled={toggledAttempts}
               onToggle={toggleAttempt}
-              onRedo={() => dialogs.gateRedo.setOpen(true)}
+              onRedo={dialogs.openGateRedo}
               onRedoMockup={() => dialogs.mockupRedo.setOpen(true)}
               onRedoFromRequirements={
                 requirementsRedoTarget === undefined
