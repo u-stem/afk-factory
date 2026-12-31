@@ -51,3 +51,25 @@ test("the instructions ask for more room when the switch wraps to three lines or
     "狭い幅で切り替えが3行以上に折り返すなら、3行目から1行ごとに 40px を足す。",
   );
 });
+
+// ほかの要素で囲むと、切り替えは、その要素が流れて消えるときに一緒に消える。
+test("the switch sits right under the body, in the sample and in the instructions", async () => {
+  const [sample, instructions] = await readBoth();
+  const parents: string[] = [];
+  let depth: string[] = [];
+  new HTMLRewriter()
+    .on("body, body *", {
+      element(element) {
+        if (element.tagName === "fieldset") parents.push(...depth.slice(-1));
+        if (!element.canHaveContent) return;
+        depth.push(element.tagName);
+        element.onEndTag(() => {
+          depth = depth.slice(0, -1);
+        });
+      },
+    })
+    .transform(sample);
+
+  expect(parents).toEqual(["body"]);
+  expect(instructions).toContain("`<body>` の直下で、");
+});
