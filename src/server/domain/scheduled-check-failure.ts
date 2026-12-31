@@ -6,6 +6,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  *
  * - `repository_denied`: リポジトリを使えない(見つからない、権限がないなど)
  * - `folder_failed`: 作業のフォルダを作れなかった
+ * - `confinement_failed`: 設定が求める囲いを、使えなかった
  * - `setup_failed`: `setup` のコマンドが失敗したか、起動できなかった
  * - `timed_out`: `setup` か点検のコマンドが、時間の上限を超えた
  * - `not_started`: 点検のコマンドを起動できなかった(コマンドがないなど)
@@ -14,6 +15,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 export const SCHEDULED_CHECK_REASONS = [
   "repository_denied",
   "folder_failed",
+  "confinement_failed",
   "setup_failed",
   "timed_out",
   "not_started",

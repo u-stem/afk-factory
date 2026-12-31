@@ -1,3 +1,5 @@
+import type { ConfinedPaths } from "@/server/domain/run-place";
+
 /** コマンドを流した結果。`timed_out` は、時間の上限か、止める合図で止めたこと。 */
 type ScheduledCommandResult =
   | {
@@ -20,6 +22,7 @@ export interface ScheduledCommandRunner {
    * @param command シェルに渡すコマンドの文字列。
    * @param options `timeoutMs` は、諦めるまでのミリ秒。`signal` は、止める合図。
    *   `passGhLogin` が真なら、利用者の gh のログインを渡す。人が選んだ登録のコマンドにだけ、真にする。
+   *   `confined` は、コマンドを囲いの中で流すときの、使ってよい場所。囲わずに流すなら null。
    */
   run(
     cwd: string,
@@ -28,6 +31,7 @@ export interface ScheduledCommandRunner {
       readonly timeoutMs: number;
       readonly signal: AbortSignal;
       readonly passGhLogin: boolean;
+      readonly confined: ConfinedPaths | null;
     },
   ): Promise<ScheduledCommandResult>;
 }

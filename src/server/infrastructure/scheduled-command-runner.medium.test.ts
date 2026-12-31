@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { ConfinedPaths } from "@/server/domain/run-place";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -27,15 +28,27 @@ function run(
     timeoutMs?: number;
     cwd?: string;
     signal?: AbortSignal;
+    confined?: ConfinedPaths;
+    ghToken?: string | undefined;
   } = {},
 ) {
   return createScheduledCommandRunner({
     env: { PATH: process.env.PATH ?? "", GH_CONFIG_DIR: "/empty" },
     ghLogin: { GH_TOKEN: "token" },
+    readGhToken: async () => options.ghToken,
+    confinement: {
+      wrap: ({ worktree }, argv) => [
+        "/usr/bin/env",
+        `CONFINED_TO=${worktree}`,
+        ...argv,
+      ],
+      env: { XDG_CACHE_HOME: "/cache" },
+    },
   }).run(options.cwd ?? folder, command, {
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
     signal: options.signal ?? new AbortController().signal,
     passGhLogin: options.passGhLogin ?? false,
+    confined: options.confined ?? null,
   });
 }
 
@@ -75,6 +88,35 @@ describe("createScheduledCommandRunner", () => {
       });
     },
   );
+
+  describe("in the confinement", () => {
+    const confined = {
+      worktree: "/w",
+      clone: "/c",
+      outputs: [],
+      runFolders: [],
+    };
+    const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$XDG_CACHE_HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
+
+    test("runs the command wrapped, with the caches of the confinement", async () => {
+      expect(await run(SHOW, { confined })).toMatchObject({
+        stdout: "/w|/cache|/empty|unset|1",
+      });
+    });
+
+    // 囲いは、gh の設定のフォルダとキーチェーンを閉じる。
+    test("lends the token of gh instead of its settings", async () => {
+      expect(
+        await run(SHOW, { confined, passGhLogin: true, ghToken: "lent" }),
+      ).toMatchObject({ stdout: "/w|/cache|/empty|lent|1" });
+    });
+
+    test("does not run a command that should get a token that cannot be read", async () => {
+      expect(await run("echo ran", { confined, passGhLogin: true })).toEqual({
+        kind: "not_started",
+      });
+    });
+  });
 
   test("leaves no child behind when the time is up", async () => {
     const result = await run("sleep 30 & echo $! > pid; wait", {

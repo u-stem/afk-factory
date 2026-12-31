@@ -15,6 +15,7 @@ type Result = Pick<ScheduledCheckRow["results"][number], "outcome" | "reason">;
 const REASON_TEXTS = {
   repository_denied: "リポジトリを利用できない",
   folder_failed: "作業のフォルダを作成できない",
+  confinement_failed: "コマンドの囲いを利用できない",
   setup_failed: "setup に失敗",
   timed_out: "時間の上限を超過",
   not_started: "コマンドを起動できない",

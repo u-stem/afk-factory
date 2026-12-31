@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { workTreePath } from "@/server/application/run-paths";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
+import { NO_CONFINEMENT } from "@/server/infrastructure/confinement/confinement.test-support";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
@@ -105,9 +106,12 @@ function setUp(ids: string[]) {
     git,
     folders: createRunFolders({ runsDir: runs }),
     dirs: { runs },
+    openConfinement: async () => ({ ok: false, detail: "not used" }),
     commands: createScheduledCommandRunner({
       env: { ...testGitEnv(), SEEN: seen },
       ghLogin: {},
+      readGhToken: async () => undefined,
+      confinement: NO_CONFINEMENT,
     }),
     connectivity: { reachable: async () => true },
     leaks: { scanText: async () => ({ kind: "clean" }) },
