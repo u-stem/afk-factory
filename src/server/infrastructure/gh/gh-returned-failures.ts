@@ -100,6 +100,7 @@ const ISSUES: FailureJudges<GithubIssues> = {
 const MERGE_CHECKS: FailureJudges<GithubMergeChecks> = {
   readMergeCheckStates: ofFailure,
   readDefaultBranchHead: ofFailure,
+  readDefaultBranchCi: ofFailure,
 };
 
 const REVIEWS: FailureJudges<GithubReviews> = {

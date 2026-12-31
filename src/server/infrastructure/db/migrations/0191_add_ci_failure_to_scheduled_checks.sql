@@ -1,0 +1,1 @@
+ALTER TABLE `scheduled_checks` ADD `ci_failure_sha` text;

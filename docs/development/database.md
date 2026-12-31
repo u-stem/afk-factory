@@ -366,7 +366,8 @@
 | `minute_of_day`      | integer | 0時からの分。NOT NULL。この Mac の時間帯で読む                     |
 | `pass_gh_login`      | integer | gh のログインを渡すか。NOT NULL。0 か 1                            |
 | `next_due_at`        | integer | 次に流す時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、流さない  |
-| `requested_at`       | integer | 流す側の列。「今すぐ点検」を押した時刻                             |
+| `requested_at`       | integer | 流す側の列。「今すぐ点検」を押したか、CI の失敗で早めた時刻        |
+| `ci_failure_sha`     | text    | 流す側の列。CI が落ちて、点検を早めたコミットの SHA                |
 | `retry_at`           | integer | 流す側の列。流し直す時刻                                           |
 | `network_attempts`   | integer | 流す側の列。確かめられずに流し直した回数。NOT NULL。既定は 0       |
 | `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
@@ -387,9 +388,12 @@
   - 時刻の列: `next_due_at`、`requested_at`、`retry_at`
   - 続いた回数: `interruptions`、`network_attempts`、`unverified_rounds`
   - 人に知らせる理由: `blocked_by`、`blocked_since`
+  - 早めたコミット: `ci_failure_sha`
   - 有効に戻したときに、前の「今すぐ点検」や流し直しで、すぐに実行しないようにするため
   - 動いている回の列は、片付けに使うので残す
-- 有効で保存するときは、続いた回数と、人に知らせる理由を消す
+- 有効で保存するときは、続いた回数と、人に知らせる理由と、早めたコミットを消す
+- `ci_failure_sha` は、同じコミットで、重ねて早めないために持つ
+  - 流し終えても消さない
 - `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
   - 語は、足すだけで消さない
     - 前の版が書いた値を、後の版も読むため

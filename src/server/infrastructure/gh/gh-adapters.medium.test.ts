@@ -162,6 +162,7 @@ const CALLS: {
   mergeChecks: {
     readMergeCheckStates: (port) => port.readMergeCheckStates(REPO, [SHA]),
     readDefaultBranchHead: (port) => port.readDefaultBranchHead(REPO, SHA),
+    readDefaultBranchCi: (port) => port.readDefaultBranchCi(REPO),
   },
   reviews: {
     readViewerLogin: (port) => port.readViewerLogin(),

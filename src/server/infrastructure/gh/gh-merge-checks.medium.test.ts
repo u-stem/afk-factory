@@ -667,3 +667,103 @@ describe("readDefaultBranchHead", () => {
     ).toEqual({ ok: false, failure: "gh_rate_limited" });
   });
 });
+
+describe("readDefaultBranchCi", () => {
+  const branch = (
+    rollup: ReturnType<typeof commit>,
+    changes: Readonly<Record<string, unknown>> = {},
+  ): Answer => ({
+    json: {
+      data: {
+        repository: {
+          defaultBranchRef: { target: { ...rollup, oid: SHA_A, ...changes } },
+        },
+      },
+    },
+  });
+  const read = (answer: Answer, fullName = "acme/web") =>
+    reader(fakeGh([answer])).readDefaultBranchCi(fullName);
+
+  test.each<[string, ReturnType<typeof commit>, MergeCheckState]>([
+    ["a successful rollup", commit("SUCCESS"), "success"],
+    ["a failed rollup", commit("FAILURE", [run("FAILURE")]), "failure"],
+    [
+      "a rollup of cancelled checks",
+      commit("FAILURE", [run("CANCELLED")]),
+      "cancelled",
+    ],
+    ["a rollup that has not finished", commit("PENDING"), "pending"],
+    ["no rollup", commit(null), "none"],
+  ])(
+    "reads the head and its state from %s",
+    async (_case, rollup, expected) => {
+      expect(await read(branch(rollup))).toEqual({
+        ok: true,
+        value: { headSha: SHA_A, state: expected },
+      });
+    },
+  );
+
+  test.each([
+    [
+      "a repository without a default branch",
+      { json: { data: { repository: { defaultBranchRef: null } } } },
+    ],
+    [
+      "a repository that GitHub could not read",
+      { json: { data: { repository: null } } },
+    ],
+    [
+      "a head that is not a commit",
+      branch(commit("FAILURE"), { __typename: "Tag" }),
+    ],
+    [
+      "a head whose ID is not a SHA",
+      branch(commit("FAILURE"), { oid: "main" }),
+    ],
+  ])("answers null for %s", async (_case, answer) => {
+    expect(await read(answer)).toEqual({ ok: true, value: null });
+  });
+
+  test("passes the repository as variables with -f", async () => {
+    await read(branch(commit("SUCCESS")));
+
+    expect(argsOf(1).filter((arg) => /^(owner|name)=/.test(arg))).toEqual([
+      "owner=acme",
+      "name=web",
+    ]);
+  });
+
+  test("does not put the repository in the query", async () => {
+    await read(branch(commit("SUCCESS")));
+
+    expect(
+      /acme|web/.test(argsOf(1).find((arg) => arg.startsWith("query=")) ?? ""),
+    ).toBe(false);
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    expect(await read({ json: { data: {} } })).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails for a name that is not owner/name without calling gh", async () => {
+    const answer = await read(branch(commit("SUCCESS")), "web");
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+
+  test("fails when GitHub limits the rate", async () => {
+    expect(
+      await read({
+        exitCode: 1,
+        json: { errors: [{ type: "RATE_LIMITED", message: "slow down" }] },
+      }),
+    ).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+});

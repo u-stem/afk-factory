@@ -75,6 +75,7 @@ import {
   STATE_QUERY as ISSUE_STATES_QUERY,
 } from "@/server/infrastructure/gh/gh-issues";
 import {
+  DEFAULT_BRANCH_CI_QUERY,
   DEFAULT_BRANCH_HEAD_QUERY,
   queryOf as mergeChecksQueryOf,
 } from "@/server/infrastructure/gh/gh-merge-checks";
@@ -1439,6 +1440,28 @@ export function defaultBranchHeadAnswer(
             statusCheckRollup: rollupOf("SUCCESS", ["SUCCESS"]),
           },
           compare: known ? { aheadBy: 0 } : null,
+        },
+      },
+    },
+  });
+}
+
+/** 既定のブランチの CI を読む問い合わせか。`gh-merge-checks.ts` の `DEFAULT_BRANCH_CI_QUERY` と、完全に同じものを指す。 */
+export function isDefaultBranchCiQuery(query: string): boolean {
+  return query === DEFAULT_BRANCH_CI_QUERY;
+}
+
+/** 既定のブランチの CI を読む問い合わせに答える。先頭は `MERGE_COMMIT_SHA` で、チェックは、いつも成功(`SUCCESS`)である。 */
+export function defaultBranchCiAnswer(): Answer {
+  return json({
+    data: {
+      repository: {
+        defaultBranchRef: {
+          target: {
+            __typename: "Commit",
+            oid: MERGE_COMMIT_SHA,
+            statusCheckRollup: rollupOf("SUCCESS", ["SUCCESS"]),
+          },
         },
       },
     },
@@ -3372,6 +3395,11 @@ export const GRAPHQL_ROUTES: readonly {
     name: "isDefaultBranchHeadQuery",
     matches: isDefaultBranchHeadQuery,
     answer: (call) => defaultBranchHeadAnswer(call),
+  },
+  {
+    name: "isDefaultBranchCiQuery",
+    matches: isDefaultBranchCiQuery,
+    answer: () => defaultBranchCiAnswer(),
   },
   {
     name: "isViewerLoginQuery",
