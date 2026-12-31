@@ -179,6 +179,7 @@ export const DESIGN_TEXT: Readonly<
     kind: "withheld",
     why: "The reason why a change needs no mockup of its screens, written by the agent. The outcome and the reasons of the factory stay.",
   },
+  mockupVersion: { kind: "shown", why: FACTORY },
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },

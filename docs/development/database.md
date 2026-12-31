@@ -1391,15 +1391,60 @@
   - ほかに、エージェントに読ませるファイルを書くときに読む
 - `not_needed` の `reason` は、エージェントが書いた文である
   - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
-- `drawn` の行があれば、設計を読むときに、次の2つを合わせる（`RunDesign`）
+- 今の見本が `drawn` なら、設計を読むときに、次の2つを合わせる（`RunDesign`）
   - 決まっていない点は、設計の並びに、`open_points` を続ける
-  - 設計の指紋は、`run_designs.digest` と、この表の `digest` をつないだ文の SHA-256 にする
+  - 設計の指紋は、`run_designs.digest` と、今の見本の `digest` をつないだ文の SHA-256 にする
     - 見本が違えば、前の承認が効かないようにするため
   - 見本のない設計の指紋は、`run_designs.digest` のままである
 - 読み戻せない行は、作れなかった記録（`unreadable_record`）として読む
   - 設計まで読めなくしないため
   - `html` を読むときは、`digest` が、内容から計算し直した値と合うことも確かめる
 - この表の行を持たない設計は、見本の記録がないものとして読む
+- 人が見本だけを直させたときは、この行を書き換えずに、次の表に足す
+
+### run_mockup_revisions
+
+| 列             | 型      | 意味                                                           |
+| -------------- | ------- | -------------------------------------------------------------- |
+| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                       |
+| `number`       | integer | 直しの番号。実行ごとに1から数える                              |
+| `note`         | text    | NOT NULL。人が添えた注文                                       |
+| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の番号の並び |
+| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか              |
+| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL          |
+| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                      |
+| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ         |
+| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ       |
+| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0  |
+| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0  |
+| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                             |
+| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL                |
+
+- 画面のモックアップの直しの記録を持つ
+  - 1回の直しが、1行である
+- 主キーは `run_id` と `number` の組である
+- 行は、頼まれたときに足し、終えたときに1回だけ、結果を書く
+  - 終えていない行は、`outcome` が NULL である
+  - 終えていない行は、実行ごとに1件までである
+    - 部分 UNIQUE インデックス（`run_mockup_revisions_open_unique`）でも守る
+- 承認した設計には、行を足さず、結果も書かない
+  - 見本が替わると設計の指紋が変わり、承認が効かなくなるため
+- 設計（`run_designs`）と、反証と、最初の見本の行は、書き換えない
+- 今の見本は、`outcome` が `drawn` の行のうち、`number` が最も大きい行である
+  - その行がなければ、最初の見本（`run_design_mockups`）が、今の見本である
+  - 条件の SSOT は、`current-mockup-revision.ts` の `isCurrentRevisionOf` である
+    - 見本の読み出しと設計の読み出しが、別の行を指さないようにするため
+- 設計を読むときは、今の見本の行から、次の3つを取る
+  - 決まっていない点
+  - 設計の指紋に混ぜる `digest`
+  - 見本の版（`mockupVersion`）
+    - 直しの番号で、最初の見本は0である
+- 選んだ行を読み戻せないときは、前の見本に戻らない
+  - 最初の見本と同じく、作れなかった記録（`unreadable_record`）として読む
+- `declined` の `reason` は、エージェントが書いた文である
+  - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
+- 直しを頼む操作は、まだない
+  - 行を足して読む保存先だけがある
 
 ### run_design_refutations
 
@@ -3735,6 +3780,7 @@
     - 操作の録画の記録（`run_recordings`）
     - PR の本文の確認の結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
+    - 画面のモックアップの直しの記録（`run_mockup_revisions`）
     - 画面のモックアップの記録（`run_design_mockups`）
     - 設計の反証の記録（`run_design_refutations`）
     - 設計の記録（`run_designs`）
@@ -3786,6 +3832,7 @@
     - 操作の録画の記録が、実行を指す
     - PR の本文の確認の結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
+    - 画面のモックアップの直しの記録が、実行を指す
     - 画面のモックアップの記録が、実行を指す
     - 設計の反証の記録が、実行を指す
     - 設計の記録が、実行を指す

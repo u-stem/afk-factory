@@ -14,6 +14,7 @@ const DESIGN: DesignView = {
   files: ["src/list.ts", "src/list.test.ts"],
   openQuestions: ["Should the search ignore case?"],
   mockup: null,
+  mockupVersion: 0,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
