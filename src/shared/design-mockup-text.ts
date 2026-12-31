@@ -11,6 +11,9 @@ export const MOCKUP_LABEL = "画面のモックアップ";
 export const MOCKUP_NOTE =
   "エージェントがコードを読んで書いたものです。実際の画面とは違うことがあります。";
 
+/** 見本を読めなかったときに、見本の代わりに出す文。 */
+export const MOCKUP_LOAD_FAILED_TEXT = "モックアップを読み込めませんでした";
+
 // 作らなかったか、作れなかった理由の文。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
   budget_cap: "画面のモックアップの金額の上限に達したため",

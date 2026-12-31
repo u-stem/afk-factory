@@ -21,7 +21,7 @@ export const SCREENSHOT_LIMITS = {
 } as const;
 
 /** 画面を撮る幅。広い幅と狭い幅である。何ピクセルにするかは、コマンドが決める。 */
-const SCREENSHOT_WIDTHS = ["wide", "narrow"] as const;
+export const SCREENSHOT_WIDTHS = ["wide", "narrow"] as const;
 
 export type ScreenshotWidth = (typeof SCREENSHOT_WIDTHS)[number];
 

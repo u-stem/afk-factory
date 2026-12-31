@@ -828,6 +828,7 @@ VM の中では、Mac の Docker とは別の Docker が動きます。
 
 設定の `recording` に `"screenshots": true` を足すと、変えた画面の画像を残します。
 設計の見本と、実装した後の画面を、見比べるためのものです。
+画像は、タスクの「状況」のタブの「実装した画面」に、見本と並べて出ます。
 
 ```json
 { "recording": { "run": "コマンド", "screenshots": true } }

@@ -80,6 +80,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   screen_recording:
     "The recording is a video of the screen that the code changed by an agent drew, and it can show secret values. The user watches it on the screen. A terminal cannot play it, an agent has no use for a video, and no entry hands the file out.",
+  screenshots:
+    "The images are screenshots of the screens that the code changed by an agent drew, next to the mockup of the design, and they can show secret values. The user compares them on the screen. A terminal cannot show them, and no entry hands the files out.",
   item_images:
     "The images are pictures that a person attached, and they can show secret values. Attaching them, looking at them and taking one out are for the screen for now. A terminal cannot show them, and the MCP entry does not take or return them.",
   design_mockup:
@@ -198,6 +200,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
   // 設計に添えた、画面のモックアップの HTML。隔離した枠でだけ描くので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
+  // 実装した画面の画像と、並べる見本。画面に出た秘密の値が写りうるので、画面だけに出す。
+  "GET /work-items/:id/runs/:runId/screenshots/mockup":
+    screenOnly("screenshots"),
+  "GET /work-items/:id/runs/:runId/screenshots/:screen/:width":
+    screenOnly("screenshots"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/close-and-retry": {
@@ -518,6 +525,8 @@ const API_USE_CASES: ApiUseCases = {
   getRunSandbox: unused,
   readRecording: unused,
   readDesignMockup: unused,
+  readScreenshot: unused,
+  readScreenshotMockup: unused,
   approvePush: unused,
   approveGateDocument: unused,
   redoGateDocument: unused,
@@ -1008,11 +1017,17 @@ describe("the entry for phones", () => {
       // 届いた操作は、`unused` が投げて 500 になる。
       logError: () => undefined,
     });
+    // ID でない変数は、形の合う値にする。合わないと、届いても 404 になる。
+    const values = new Map([
+      [":number", "1"],
+      [":screen", "1"],
+      [":width", "wide"],
+    ]);
     const reached: string[] = [];
     for (const route of apiRoutes()) {
       const [method = "", path = ""] = route.split(" ");
       const response = await phoneApi.request(
-        `/api${path.replace(":number", "1").replaceAll(/:[A-Za-z]+/g, id)}`,
+        `/api${path.replaceAll(/:[A-Za-z]+/g, (name) => values.get(name) ?? id)}`,
         {
           method,
           headers: {

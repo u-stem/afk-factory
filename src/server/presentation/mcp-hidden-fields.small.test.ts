@@ -99,6 +99,7 @@ const RUN: ListedRun = {
   designRedone: false,
   designRedoable: false,
   screenRecording: null,
+  screenshots: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -504,6 +505,8 @@ const CASES: readonly Case[] = [
         "Names of the repository's extensions; written by the repository.",
       recording:
         "Whether the operation of the screen was recorded, or why not; it only goes with the video, which only the screen plays (docs/development/entries.md).",
+      screenshots:
+        "Whether the screens were captured, with the names that the agent wrote, or why not; it only goes with the images, which only the screen shows (docs/development/entries.md).",
       efforts:
         "The effort that was asked for and the one that was used, for the screen and the CLI; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
       costBreakdown:

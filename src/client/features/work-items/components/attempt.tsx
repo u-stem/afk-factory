@@ -34,6 +34,7 @@ import { RunGateDocument } from "@/client/features/work-items/components/run-gat
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { RunRecording } from "@/client/features/work-items/components/run-recording";
 import { RunSandboxPart } from "@/client/features/work-items/components/run-sandbox-box";
+import { RunScreenshots } from "@/client/features/work-items/components/run-screenshots";
 import {
   criteriaOfDesign,
   recordedDocumentsOf,
@@ -137,6 +138,33 @@ function AttemptInput({ run }: { run: Run }) {
         </div>
       )}
     </>
+  );
+}
+
+// 変えた画面の、操作の録画と画像。PR を作る直前に、録画、撮影の順に残すので、PR 前のレビューの下に、その順で置く。
+function AttemptCaptures({ itemId, run }: { itemId: string; run: Run }) {
+  return (
+    <AnimatePresence initial={false}>
+      {run.recording !== null && (
+        <BodyPart key="recording">
+          <RunRecording
+            itemId={itemId}
+            runId={run.id}
+            attempt={run.attempt}
+            recording={run.recording}
+          />
+        </BodyPart>
+      )}
+      {run.screenshots !== null && (
+        <BodyPart key="screenshots">
+          <RunScreenshots
+            itemId={itemId}
+            runId={run.id}
+            screenshots={run.screenshots}
+          />
+        </BodyPart>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -319,18 +347,8 @@ export function Attempt({
                 <PrePrReviews reviews={run.prePrReviews} />
               </BodyPart>
             )}
-            {/* 録画は PR を作る直前に録るので、PR 前のレビューの下に置く。 */}
-            {run.recording !== null && (
-              <BodyPart key="recording">
-                <RunRecording
-                  itemId={itemId}
-                  runId={run.id}
-                  attempt={run.attempt}
-                  recording={run.recording}
-                />
-              </BodyPart>
-            )}
           </AnimatePresence>
+          <AttemptCaptures itemId={itemId} run={run} />
         </AttemptBody>
       </div>
     </AttemptItem>

@@ -26,6 +26,8 @@ import {
   fetchRepositorySetups,
   fetchRunLog,
   fetchRuns,
+  fetchScreenshot,
+  fetchScreenshotMockup,
   fetchWorkItem,
   fetchWorkItemImage,
   fetchWorkItems,
@@ -810,6 +812,12 @@ describe("the reads that throw", () => {
       { html: "<p>Hi</p>" },
       "<p>Hi</p>",
     ],
+    [
+      "fetchScreenshotMockup",
+      () => fetchScreenshotMockup(ID, RUN, new AbortController().signal),
+      { html: "<p>Hi</p>" },
+      "<p>Hi</p>",
+    ],
   ])("%s returns the body of a 200", async (_name, call, body, expected) => {
     stubFetch(answerOf(200, body));
 
@@ -828,6 +836,14 @@ describe("the reads that throw", () => {
     [
       "fetchDesignMockup",
       () => fetchDesignMockup(ID, RUN, new AbortController().signal),
+    ],
+    [
+      "fetchScreenshot",
+      () => fetchScreenshot(ID, RUN, 1, "wide", new AbortController().signal),
+    ],
+    [
+      "fetchScreenshotMockup",
+      () => fetchScreenshotMockup(ID, RUN, new AbortController().signal),
     ],
     [
       "fetchWorkItemImage",
@@ -886,6 +902,28 @@ describe("the reads that throw", () => {
     expect(sent.mock.calls[0]?.[1]?.signal).toBe(signal);
   });
 
+  test("fetchScreenshot reads the image of the screen and the width", async () => {
+    const sent = stubFetch(new Response("image"));
+    const { signal } = new AbortController();
+
+    const image = await fetchScreenshot(ID, RUN, 2, "narrow", signal);
+
+    expect(await image?.text()).toBe("image");
+    expect(sent.mock.calls[0]?.[0]).toBe(
+      `/api/work-items/${ID}/runs/${RUN}/screenshots/2/narrow`,
+    );
+    expect(sent.mock.calls[0]?.[1]?.signal).toBe(signal);
+  });
+
+  test("fetchScreenshotMockup passes the signal that stops the request", async () => {
+    const sent = stubFetch(answerOf(404));
+    const { signal } = new AbortController();
+
+    await fetchScreenshotMockup(ID, RUN, signal);
+
+    expect(sent.mock.calls[0]?.[1]?.signal).toBe(signal);
+  });
+
   test("fetchCiFiles returns undefined for a 409", async () => {
     stubFetch(answerOf(409));
 
@@ -906,6 +944,14 @@ describe("the reads that throw", () => {
     [
       "fetchDesignMockup",
       () => fetchDesignMockup(ID, RUN, new AbortController().signal),
+    ],
+    [
+      "fetchScreenshot",
+      () => fetchScreenshot(ID, RUN, 1, "wide", new AbortController().signal),
+    ],
+    [
+      "fetchScreenshotMockup",
+      () => fetchScreenshotMockup(ID, RUN, new AbortController().signal),
     ],
     [
       "fetchWorkItemImage",

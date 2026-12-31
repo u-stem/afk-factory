@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { costBreakdownRows } from "@/cli/lib/run-cost-text";
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import { readIssueLeftover } from "@/server/application/read-issue-leftover";
+import { screenshotsPath } from "@/server/application/run-paths";
 import { progressOf } from "@/server/domain/away";
 import { judgeFindingFix } from "@/server/domain/finding-fix-status";
 import { resumeOrder } from "@/server/domain/next-work-item";
@@ -29,6 +30,7 @@ import {
 import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
 import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -39,10 +41,12 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunScreenshotsRepository } from "@/server/infrastructure/db/sqlite-run-screenshots-repository";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
+import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { modelAndEffortText } from "@/shared/effort-text";
 
@@ -526,6 +530,60 @@ describe("the showcase of the images of work items", () => {
     expect(images().listFailures(id)).toEqual([
       { reason: "fetch_failed", count: 2 },
     ]);
+  });
+});
+
+describe("the showcase of the screenshots", () => {
+  const recordOf = (key: string) =>
+    createSqliteRunScreenshotsRepository(db).findByRun(
+      showcase.ids.runs[key] ?? "",
+    );
+
+  test("has every result, and the mockups that a person did not approve, of a parent and that are gone", () => {
+    const mockups = createSqliteDesignMockupRepository(db);
+    const found = [
+      "screened-1",
+      "screened-2",
+      "screened-3",
+      "awaiting-children-child-2-1",
+      "screened-orphan-1",
+    ].map((key) => {
+      const record = recordOf(key);
+      const mockupRunId = record?.mockupRunId ?? "";
+      const owner = Object.entries(showcase.ids.runs).find(
+        ([, id]) => id === mockupRunId,
+      )?.[0];
+      return [
+        record?.state === "finished" ? record.outcome : undefined,
+        record?.mockupApproved,
+        owner,
+        mockups.findByRun(mockupRunId)?.outcome,
+      ];
+    });
+
+    expect(found).toEqual([
+      ["not_captured", true, "screened-1", "drawn"],
+      ["partial", false, "screened-2", "drawn"],
+      ["captured", true, "screened-3", "drawn"],
+      ["captured", true, "awaiting-children-1", "drawn"],
+      ["captured", true, undefined, undefined],
+    ]);
+  });
+
+  test("puts the images that the API returns in the folder of the run", async () => {
+    const files = createScreenshotFiles();
+    const folder = screenshotsPath(
+      { runs: join(showcase.places.dataDir, "runs") },
+      showcase.ids.runs["screened-2"] ?? "",
+    );
+
+    const usable = await Promise.all(
+      ["1-wide.png", "1-narrow.png", "2-wide.png", "2-narrow.png"].map(
+        async (name) => (await files.readImage(folder, name)) !== undefined,
+      ),
+    );
+
+    expect(usable).toEqual([true, true, true, false]);
   });
 });
 

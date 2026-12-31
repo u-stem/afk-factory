@@ -21,6 +21,7 @@ import {
   gateRedoBody,
   pushApprovalBody,
   runChangeBody,
+  screenshotPath,
 } from "@/server/presentation/schemas/runs";
 
 // 録画の応答のヘッダー。中身はリポジトリのコマンドが書いたもので、WebM とは限らない。
@@ -30,12 +31,20 @@ const VIDEO_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 } as const;
 
+// 撮った画像の応答のヘッダー。中身はリポジトリのコマンドが書いたものなので、録画と同じく、種類を固定する。
+// 画面に出た秘密の値が写りうるので、ブラウザに写しを残さない。
+const SCREENSHOT_HEADERS = {
+  "Content-Type": "image/png",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store",
+} as const;
+
 // 1つのファイルの中身が、返す上限を超えたとき。
 const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 const SERVICE_UNAVAILABLE = { error: "Service Unavailable" } as const;
 
 /**
- * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面のモックアップ、push と要件と設計の承認ややり直し。
+ * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面のモックアップ、実装した画面の画像、push と要件と設計の承認ややり直し。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -127,6 +136,27 @@ export function runRoutes(useCases: ApiUseCases) {
       // HTML は、JSON の中の文字列としてだけ返す。`text/html` で返すと、URL を開いたときに、画面と同じオリジンで動くため。
       return c.json(mockup, 200);
     })
+    .get(
+      "/work-items/:id/runs/:runId/screenshots/mockup",
+      pathParams(runPath),
+      (c) => {
+        const { id, runId } = c.req.valid("param");
+        const mockup = useCases.readScreenshotMockup(id, runId);
+        if (mockup === undefined) return c.json(NOT_FOUND, 404);
+        // 上の `/mockup` と同じ理由で、JSON の中の文字列としてだけ返す。
+        return c.json(mockup, 200);
+      },
+    )
+    .get(
+      "/work-items/:id/runs/:runId/screenshots/:screen/:width",
+      pathParams(screenshotPath),
+      async (c) => {
+        const { id, runId, screen, width } = c.req.valid("param");
+        const image = await useCases.readScreenshot(id, runId, screen, width);
+        if (image === undefined) return c.json(NOT_FOUND, 404);
+        return c.body(image, 200, SCREENSHOT_HEADERS);
+      },
+    )
     .post(
       "/work-items/:id/runs/:runId/push-approval",
       pathParams(runPath),

@@ -1,140 +1,49 @@
-import { MaximizeIcon, XIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
-import { Dialog as DialogPrimitive } from "radix-ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import type { Ref } from "react";
 
 import { Phrases } from "@/client/components/phrases";
-import { Button } from "@/client/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogTitle,
-  DialogTrigger,
-} from "@/client/components/ui/dialog";
+import { EnlargeDialog } from "@/client/features/work-items/components/enlarge-dialog";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useDesignMockup } from "@/client/features/work-items/hooks/use-design-mockup";
-import { isFocusLost } from "@/client/lib/main-content";
-import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   missingMockupText,
   MOCKUP_LABEL,
+  MOCKUP_LOAD_FAILED_TEXT,
   MOCKUP_NOTE,
   mockupLimitPlaceText,
 } from "@/shared/design-mockup-text";
 import type { GateContent } from "@/shared/gate-review";
 
-// 見本を描く、隔離した枠。隔離の決まりは `mockupDocument` にある。`srcDoc` には、`useDesignMockup` が作った文書だけを渡す。
-// 見本は明るい配色で書かれるので、画面が暗い配色でも、枠の地を白にし、明るい配色で描く。
-// `sandbox` は空にする。値を足すと、見本のスクリプトや移動が動く。
-function MockupFrame({
+/**
+ * 見本を描く、隔離した枠。隔離の決まりは `mockupDocument` にある。
+ *
+ * 見本は明るい配色で書かれるので、画面が暗い配色でも、枠の地を白にし、明るい配色で描く。
+ *
+ * @param props `srcDoc` には、`use-design-mockup.ts` のフックが作った文書だけを渡す。`title` は、読み上げの名前。
+ */
+export function MockupFrame({
   srcDoc,
+  title = MOCKUP_LABEL,
   className,
+  ref,
 }: {
   srcDoc: string;
+  title?: string;
   className: string;
+  ref?: Ref<HTMLIFrameElement>;
 }) {
+  // `sandbox` は空にする。値を足すと、見本のスクリプトや移動が動く。
   return (
     <iframe
-      title={MOCKUP_LABEL}
+      ref={ref}
+      title={title}
       sandbox=""
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
       style={{ colorScheme: "light" }}
       className={cn("block w-full bg-white", className)}
     />
-  );
-}
-
-// 見本を画面いっぱいに出すダイアログと、それを開くボタン。開閉の動きは、入力のダイアログ(`FormDialog`)と揃える。
-// 「再読み込み」を押して読めたとき(`takesFocus`)は、ボタンが消えて行き場を失ったフォーカスを、開くボタンが受ける。
-function EnlargeDialog({
-  srcDoc,
-  takesFocus,
-}: {
-  srcDoc: string;
-  takesFocus: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    if (takesFocus && isFocusLost(document.activeElement)) {
-      triggerRef.current?.focus();
-    }
-  }, [takesFocus]);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="-my-1 -mr-2 text-muted-foreground"
-        >
-          <MaximizeIcon className="size-3.5" />
-          大きく開く
-        </Button>
-      </DialogTrigger>
-      <AnimatePresence>
-        {open && (
-          <DialogPrimitive.Portal forceMount>
-            <DialogPrimitive.Overlay forceMount asChild>
-              <m.div
-                className="fixed inset-0 z-50 bg-black/50"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: 1,
-                  transition: { duration: 0.2, ease: EASE_OUT },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: 0.15, ease: EASE_OUT },
-                }}
-              />
-            </DialogPrimitive.Overlay>
-            <DialogPrimitive.Content
-              forceMount
-              asChild
-              aria-describedby={undefined}
-            >
-              <m.div
-                className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-lg border bg-background shadow-lg outline-none max-sm:inset-0 max-sm:rounded-none max-sm:border-0 max-sm:pb-[env(safe-area-inset-bottom)]"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: { type: "spring", stiffness: 420, damping: 32 },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: 0.12, ease: EASE_OUT },
-                }}
-              >
-                <div className="flex items-center gap-3 border-b px-4 py-2">
-                  <DialogTitle className="min-w-0 flex-1 text-sm font-medium">
-                    {MOCKUP_LABEL}
-                  </DialogTitle>
-                  <DialogClose asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="閉じる"
-                      className="-mr-2 shrink-0 text-muted-foreground"
-                    >
-                      <XIcon />
-                    </Button>
-                  </DialogClose>
-                </div>
-                <MockupFrame srcDoc={srcDoc} className="min-h-0 flex-1" />
-              </m.div>
-            </DialogPrimitive.Content>
-          </DialogPrimitive.Portal>
-        )}
-      </AnimatePresence>
-    </Dialog>
   );
 }
 
@@ -145,7 +54,13 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">{MOCKUP_LABEL}</p>
         {mockup.kind === "ready" && (
-          <EnlargeDialog srcDoc={mockup.document} takesFocus={reloaded} />
+          <EnlargeDialog
+            trigger="大きく開く"
+            title={MOCKUP_LABEL}
+            takesFocus={reloaded}
+          >
+            <MockupFrame srcDoc={mockup.document} className="min-h-0 flex-1" />
+          </EnlargeDialog>
         )}
       </div>
       <p className="mt-0.5 text-note text-pretty text-muted-foreground">
@@ -154,7 +69,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
       {mockup.kind === "failed" ? (
         <div className="mt-2">
           <LoadFailed
-            text="モックアップを読み込めませんでした"
+            text={MOCKUP_LOAD_FAILED_TEXT}
             reloading={mockup.reloading}
             onReload={reload}
           />

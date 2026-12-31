@@ -212,6 +212,7 @@ const FAILED_RUN: ListedRun = {
   designRedone: false,
   designRedoable: false,
   screenRecording: null,
+  screenshots: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],

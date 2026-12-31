@@ -33,6 +33,7 @@ import { seedResults } from "./results";
 import { seedReviews } from "./reviews";
 import { seedRevisions } from "./revisions";
 import { seedSandboxes } from "./sandboxes";
+import { seedScreenshots } from "./screenshots";
 import { seedSkippedRereview } from "./skipped-rereview";
 import { seedSplits } from "./splits";
 import { seedStops } from "./stops";
@@ -104,6 +105,8 @@ export async function buildShowcase(
     seedResults(context);
     seedGates(context);
     seedSplits(context);
+    // サブタスクの実行に画像を足すので、サブタスクの後に書く。
+    await seedScreenshots(context);
     seedIntake(context);
     seedReviews(context);
     seedSkippedRereview(context);

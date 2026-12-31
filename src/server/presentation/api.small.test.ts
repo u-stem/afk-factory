@@ -142,6 +142,7 @@ const LISTED_RUN: ListedRun = {
   designRedone: false,
   designRedoable: false,
   screenRecording: null,
+  screenshots: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -830,6 +831,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getRunSandbox: async () => ({ sandbox: null }),
     readRecording: async () => undefined,
     readDesignMockup: () => undefined,
+    readScreenshot: async () => undefined,
+    readScreenshotMockup: () => undefined,
     addWorkItemWithImages: () => ({ ok: true, value: { id: ID } }),
     readWorkItemImage: () => undefined,
     removeWorkItemImage: () => ({ ok: true }),
@@ -7201,6 +7204,7 @@ describe("GET /api/work-items/:id/runs", () => {
             requirements: null,
             design: null,
             recording: null,
+            screenshots: null,
             prePrReviews: [],
             claudeCodeVersions: [],
             models: [],
@@ -10191,6 +10195,86 @@ describe("GET /api/work-items/:id/runs/:runId/recording", () => {
   });
 });
 
+describe("GET /api/work-items/:id/runs/:runId/screenshots", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/screenshots`;
+
+  test("returns the image with a fixed type, and leaves no copy in the browser", async () => {
+    const calls: Parameters<ApiUseCases["readScreenshot"]>[] = [];
+
+    const response = await createApi(
+      fakeUseCases({
+        readScreenshot: async (...call) => {
+          calls.push(call);
+          return new TextEncoder().encode("<p>");
+        },
+      }),
+    ).request(`${PATH}/6/narrow`, { headers: HOST });
+
+    expect([
+      response.status,
+      await response.text(),
+      response.headers.get("Content-Type"),
+      response.headers.get("X-Content-Type-Options"),
+      response.headers.get("Cache-Control"),
+      calls,
+    ]).toEqual([
+      200,
+      "<p>",
+      "image/png",
+      "nosniff",
+      "no-store",
+      [[ID, RUN_ID, 6, "narrow"]],
+    ]);
+  });
+
+  test.each([
+    "0/wide",
+    "7/wide",
+    "01/wide",
+    "1.5/wide",
+    "x/wide",
+    "1/tall",
+    "1/wide.png",
+  ])("answers 404 for %s without a read", async (path) => {
+    let reads = 0;
+    const useCases = fakeUseCases({
+      readScreenshot: async () => {
+        reads += 1;
+        return new Uint8Array();
+      },
+    });
+
+    const { status } = await send(useCases, `${PATH}/${path}`);
+
+    expect([status, reads]).toEqual([404, 0]);
+  });
+
+  test("answers 404 when there is no image", async () => {
+    expect(await send(fakeUseCases(), `${PATH}/1/wide`)).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns the mockup as a string in JSON", async () => {
+    const response = await createApi(
+      fakeUseCases({ readScreenshotMockup: () => ({ html: "<p>Hi</p>" }) }),
+    ).request(`${PATH}/mockup`, { headers: HOST });
+
+    expect([
+      response.headers.get("Content-Type"),
+      await response.json(),
+    ]).toEqual(["application/json", { html: "<p>Hi</p>" }]);
+  });
+
+  test("answers 404 when the mockup is gone", async () => {
+    expect(await send(fakeUseCases(), `${PATH}/mockup`)).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+});
+
 describe("POST /api/work-items/:id/leftover-issue", () => {
   const PATH = `/api/work-items/${ID}/leftover-issue`;
   const CLOSE = JSON.stringify({ action: "close" });
@@ -12978,6 +13062,8 @@ describe("the access key of the API", () => {
     ["/api/sign-in/open"],
     [`/api/work-items/${ID}/runs/${RUN_ID}/recording`],
     [`/api/work-items/${ID}/images/${IMAGE_ID}`],
+    [`/api/work-items/${ID}/runs/${RUN_ID}/screenshots/1/wide`],
+    [`/api/work-items/${ID}/runs/${RUN_ID}/screenshots/mockup`],
     // 鍵は、URL では受けない。
     [`/api/work-items/${ID}/runs/${RUN_ID}/recording?key=right`],
   ])("refuses GET %s without the key", async (path) => {

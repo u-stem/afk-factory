@@ -256,6 +256,75 @@ export async function fetchDesignMockup(
 }
 
 /**
+ * 実装した画面を撮った画像を、丸ごと1枚読む。
+ *
+ * アクセスキーを URL に入れないよう、`fetchWorkItemImage` と同じく、ここで読んでから `img` に渡す。
+ *
+ * @param id タスクの ID。
+ * @param runId 撮った実行の ID。
+ * @param screen 画面の番号。記録の並び順で、1 から始まる。
+ * @param width 幅。
+ * @param signal 読むのをやめる合図。
+ * @returns 画像。画像がなければ undefined。
+ * @throws 通信に失敗したか、やめたときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchScreenshot(
+  id: string,
+  runId: string,
+  screen: number,
+  width: "wide" | "narrow",
+  signal: AbortSignal,
+): Promise<Blob | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].runs[":runId"].screenshots[":screen"][":width"].$get(
+      {
+        param: {
+          id: encodeURIComponent(id),
+          runId: encodeURIComponent(runId),
+          screen: String(screen),
+          width,
+        },
+      },
+      { init: { signal } },
+    ),
+  );
+  const status: number = response.status;
+  if (status === 200) return response.blob();
+  if (status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the screenshot: ${status}`);
+}
+
+/**
+ * 実装した画面の画像と並べる、モックアップの HTML を読む。親のタスクのもののこともある。
+ *
+ * @param id タスクの ID。
+ * @param runId 撮った実行の ID。モックアップを書いた実行ではない。
+ * @param signal 読むのをやめる合図。
+ * @returns HTML。モックアップがもう残っていなければ undefined。
+ * @throws 通信に失敗したか、やめたときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchScreenshotMockup(
+  id: string,
+  runId: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].runs[":runId"].screenshots.mockup.$get(
+      {
+        param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      },
+      { init: { signal } },
+    ),
+  );
+  const status: number = response.status;
+  if (response.status === 200) return (await response.json()).html;
+  if (response.status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the mockup: ${status}`);
+}
+
+/**
  * タスクに付けた画像を、丸ごと読む。
  *
  * `img` の `src` に API のパスを書くと、アクセスキーを添えられない。鍵を URL に入れないよう、ここで読んでから渡す。
