@@ -72,7 +72,7 @@ export interface ScheduledCheckRoundStore {
   request(checkId: string, at: Date): void;
 
   /**
-   * 既定のブランチの CI が落ちたので、すぐに流すよう頼まれたことを書く。
+   * 既定のブランチの CI が、点検と同じコマンドで落ちたので、すぐに流すよう頼まれたことを書く。
    *
    * 頼みは `request` と同じである。同じコミットでは、1回だけ書く。
    * 切の行と、流している最中の行には書かず、コミットも覚えない。

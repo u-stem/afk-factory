@@ -669,14 +669,36 @@ describe("readDefaultBranchHead", () => {
 });
 
 describe("readDefaultBranchCi", () => {
+  type Step = { readonly name: string; readonly conclusion: string | null };
+  const job = (
+    conclusion: string | null,
+    steps: readonly Step[] | null,
+    suite: string | null = conclusion,
+  ) => ({
+    __typename: "CheckRun",
+    name: "check",
+    status: conclusion === null ? "IN_PROGRESS" : "COMPLETED",
+    conclusion,
+    checkSuite: { conclusion: suite },
+    steps: steps && { nodes: steps },
+  });
   const branch = (
-    rollup: ReturnType<typeof commit>,
+    nodes: readonly unknown[] | null,
     changes: Readonly<Record<string, unknown>> = {},
   ): Answer => ({
     json: {
       data: {
         repository: {
-          defaultBranchRef: { target: { ...rollup, oid: SHA_A, ...changes } },
+          defaultBranchRef: {
+            target: {
+              __typename: "Commit",
+              oid: SHA_A,
+              statusCheckRollup: nodes && {
+                contexts: { totalCount: nodes.length, nodes },
+              },
+              ...changes,
+            },
+          },
         },
       },
     },
@@ -684,25 +706,38 @@ describe("readDefaultBranchCi", () => {
   const read = (answer: Answer, fullName = "acme/web") =>
     reader(fakeGh([answer])).readDefaultBranchCi(fullName);
 
-  test.each<[string, ReturnType<typeof commit>, MergeCheckState]>([
-    ["a successful rollup", commit("SUCCESS"), "success"],
-    ["a failed rollup", commit("FAILURE", [run("FAILURE")]), "failure"],
+  const PASSED: Step = { name: "Run bun test", conclusion: "SUCCESS" };
+  const FAILED: Step = { name: "Run bun audit", conclusion: "FAILURE" };
+  const CANCELLED: Step = { name: "Run bun run e2e", conclusion: "CANCELLED" };
+
+  test.each<[string, readonly unknown[] | null, readonly string[]]>([
+    ["a job that failed", [job("FAILURE", [PASSED, FAILED])], [FAILED.name]],
     [
-      "a rollup of cancelled checks",
-      commit("FAILURE", [run("CANCELLED")]),
-      "cancelled",
+      "a job that failed while another one runs",
+      [job("FAILURE", [FAILED], null), job(null, [PASSED])],
+      [FAILED.name],
     ],
-    ["a rollup that has not finished", commit("PENDING"), "pending"],
-    ["no rollup", commit(null), "none"],
-  ])(
-    "reads the head and its state from %s",
-    async (_case, rollup, expected) => {
-      expect(await read(branch(rollup))).toEqual({
-        ok: true,
-        value: { headSha: SHA_A, state: expected },
-      });
-    },
-  );
+    ["a job that passed", [job("SUCCESS", [PASSED])], []],
+    [
+      "a job that passed after a step that may fail",
+      [job("SUCCESS", [FAILED])],
+      [],
+    ],
+    ["a job that was cancelled", [job("CANCELLED", [CANCELLED])], []],
+    ["a job in a cancelled run", [job("FAILURE", [FAILED], "CANCELLED")], []],
+    ["a check run without steps", [job("FAILURE", null)], []],
+    [
+      "a commit status",
+      [{ __typename: "StatusContext", context: "ci", state: "FAILURE" }],
+      [],
+    ],
+    ["no checks", null, []],
+  ])("reads the failed steps of %s", async (_case, nodes, failedSteps) => {
+    expect(await read(branch(nodes))).toEqual({
+      ok: true,
+      value: { headSha: SHA_A, failedSteps: [...failedSteps] },
+    });
+  });
 
   test.each([
     [
@@ -713,20 +748,14 @@ describe("readDefaultBranchCi", () => {
       "a repository that GitHub could not read",
       { json: { data: { repository: null } } },
     ],
-    [
-      "a head that is not a commit",
-      branch(commit("FAILURE"), { __typename: "Tag" }),
-    ],
-    [
-      "a head whose ID is not a SHA",
-      branch(commit("FAILURE"), { oid: "main" }),
-    ],
+    ["a head that is not a commit", branch(null, { __typename: "Tag" })],
+    ["a head whose ID is not a SHA", branch(null, { oid: "main" })],
   ])("answers null for %s", async (_case, answer) => {
     expect(await read(answer)).toEqual({ ok: true, value: null });
   });
 
   test("passes the repository as variables with -f", async () => {
-    await read(branch(commit("SUCCESS")));
+    await read(branch(null));
 
     expect(argsOf(1).filter((arg) => /^(owner|name)=/.test(arg))).toEqual([
       "owner=acme",
@@ -735,7 +764,7 @@ describe("readDefaultBranchCi", () => {
   });
 
   test("does not put the repository in the query", async () => {
-    await read(branch(commit("SUCCESS")));
+    await read(branch(null));
 
     expect(
       /acme|web/.test(argsOf(1).find((arg) => arg.startsWith("query=")) ?? ""),
@@ -750,7 +779,7 @@ describe("readDefaultBranchCi", () => {
   });
 
   test("fails for a name that is not owner/name without calling gh", async () => {
-    const answer = await read(branch(commit("SUCCESS")), "web");
+    const answer = await read(branch(null), "web");
 
     expect([answer, calls()]).toEqual([
       { ok: false, failure: "gh_unexpected" },

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  failedInCi,
   nextDays,
   restoreSchedule,
   type Schedule,
@@ -203,4 +204,24 @@ describe("scheduledCheckRows", () => {
       ]);
     },
   );
+});
+
+describe("failedInCi", () => {
+  test.each([
+    ["the step that ran the command", "bun audit", ["Run bun audit"]],
+    ["one of several steps", "bun audit", ["Run bun test", "Run bun audit"]],
+    ["a command with spaces around it", " bun audit\n", ["Run bun audit"]],
+  ])("finds %s", (_case, command, steps) => {
+    expect(failedInCi(command, steps)).toBe(true);
+  });
+
+  test.each([
+    ["no failed step", "bun audit", []],
+    ["a longer command", "bun audit", ["Run bun audit --prod"]],
+    ["a shorter command", "bun audit --prod", ["Run bun audit"]],
+    ["a step with a name of its own", "bun audit", ["Audit"]],
+    ["a command of two lines", "bun install\nbun audit", ["Run bun install"]],
+  ])("does not take %s for it", (_case, command, steps) => {
+    expect(failedInCi(command, steps)).toBe(false);
+  });
 });

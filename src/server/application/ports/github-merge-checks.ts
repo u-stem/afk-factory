@@ -49,13 +49,15 @@ export interface GithubMergeChecks {
   ): Promise<GithubAnswer<DefaultBranchHead | null>>;
 
   /**
-   * リポジトリの既定のブランチの、先頭のコミットと、そのチェックの状態を読む。
+   * リポジトリの既定のブランチの、先頭のコミットと、その CI の落ちた手順を読む。
    *
-   * 状態は、マージのコミットと同じ決め方である(`readMergeCheckStates`)。
+   * 読むのは、GitHub Actions の、失敗したジョブの中の、失敗した手順である。
+   * 取り消された実行の中の失敗は、数えない。まだ動いているジョブがあっても、もう失敗したジョブの分は答える。
+   * 100件を超えたチェックと手順は、読まない。
    * リポジトリが読めないとき、既定のブランチがないとき、先頭がコミットでないときは、null で答える。
    *
    * @param fullName リポジトリの正式な表記(`owner/name`)。
-   * @returns 先頭のコミットと状態。読めなければ null。
+   * @returns 先頭のコミットと、落ちた手順の名前。読めなければ null。
    */
   readDefaultBranchCi(
     fullName: string,

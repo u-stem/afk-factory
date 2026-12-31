@@ -36,6 +36,11 @@ export const CHECK_CONTEXTS_WITH_TIMES_FIELDS = contextsFields(
   "createdAt ",
 );
 
+/** `CHECK_CONTEXTS_FIELDS` に、ジョブの手順を読むための欄(`failedStepsOf`)を足した断片。 */
+export const CHECK_CONTEXTS_WITH_STEPS_FIELDS = contextsFields(
+  "steps(first: 100) { nodes { name conclusion } } ",
+);
+
 // 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
 function knownOutcome(word: string): CheckOutcome {
   const lowered = word.toLowerCase();
@@ -68,12 +73,13 @@ export const contextsSchema = z.object({
   nodes: z.array(z.unknown()),
 });
 
-// 読めたチェックと、チェックの実行(`CheckRun`)かと、それが属するまとまりが、取り消されて終わったかと、結果が付いた時刻。
+// 読めたチェックと、チェックの実行(`CheckRun`)かと、それが属するまとまりが、取り消されて終わったかと、結果が付いた時刻と、失敗した手順の名前。
 type ReadCheck = {
   readonly check: CommitCheck;
   readonly isRun: boolean;
   readonly suiteCancelled: boolean;
   readonly endedAt: Date | null | undefined;
+  readonly failedSteps: readonly string[];
 };
 
 // GitHub Actions が作ったチェックの、アプリの名前。ほかのアプリのチェックは、ジョブのログを持たない。
@@ -91,6 +97,15 @@ const checkSuiteSchema = z.object({
   app: z.object({ slug: z.string() }).nullish().catch(null),
   workflowRun: z.object({ databaseId: idSchema }).nullish().catch(null),
 });
+
+const stepsSchema = z
+  .object({
+    nodes: z.array(
+      z.object({ name: z.string(), conclusion: z.string().nullable() }),
+    ),
+  })
+  .nullish()
+  .catch(null);
 
 // チェックの実行から、GitHub Actions のジョブを読む。ほかのアプリの実行と、ID のない実行は undefined。
 function jobOf(node: {
@@ -124,6 +139,7 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       startedAt: timeSchema,
       completedAt: timeSchema,
       checkSuite: checkSuiteSchema.optional(),
+      steps: stepsSchema,
     })
     .transform((node): ReadCheck => {
       const job = jobOf(node);
@@ -136,6 +152,9 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
         isRun: true,
         suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
         endedAt: node.completedAt,
+        failedSteps: (node.steps?.nodes ?? [])
+          .filter(({ conclusion }) => conclusion === "FAILURE")
+          .map(({ name }) => name),
       };
     }),
   z
@@ -150,6 +169,7 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       isRun: false,
       suiteCancelled: false,
       endedAt: node.createdAt,
+      failedSteps: [],
     })),
 ]);
 
@@ -215,6 +235,22 @@ export function lastFailureAtOf(
       : [],
   );
   return times.length === 0 ? undefined : new Date(Math.max(...times));
+}
+
+/**
+ * チェックの集まりから、失敗した手順の名前を読む。失敗の数え方は、`failuresReadOf` と同じである。
+ *
+ * 失敗しても続ける手順(`continue-on-error`)のために、ジョブが成功していれば、数えない。
+ *
+ * @param contexts `CHECK_CONTEXTS_WITH_STEPS_FIELDS` で読んだ `contexts`。
+ * @returns 失敗したジョブの、失敗した手順の名前。同じ名前が重なることがある。
+ */
+export function failedStepsOf(
+  contexts: z.infer<typeof contextsSchema>,
+): readonly string[] {
+  return readChecks(contexts).flatMap((read) =>
+    isFailedOutcome(settledCheck(read).outcome) ? read.failedSteps : [],
+  );
 }
 
 /**
