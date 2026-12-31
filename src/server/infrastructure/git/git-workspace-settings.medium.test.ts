@@ -1,0 +1,218 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+
+import {
+  commitIn,
+  commitToOrigin,
+  folder,
+  FULL_NAME,
+  gitOk,
+  rejection,
+  useScratch,
+  workspace,
+  worktreeAt,
+} from "@/server/infrastructure/git/git-workspace.test-support";
+
+// 作業のコマンドは、VM の中からも、作業ごとの複製の設定を書ける。ファクトリーの git は、VM の外で動く。
+// 設定に仕込んだコマンドが、ファクトリーの git から動かないことを確かめる。
+
+useScratch();
+
+const BRANCH = "feature/afk-1";
+
+let base: string;
+let path: string;
+let workClone: string;
+let record: string;
+let mark: string;
+
+beforeEach(async () => {
+  base = commitToOrigin({ "a.txt": "a\n", "b.txt": "b\n" });
+  path = await worktreeAt(base);
+  workClone = join(dirname(path), "clone.git");
+  record = join(workClone, "worktrees", "worktree");
+  mark = join(folder, "ran");
+  writeFileSync(join(path, ".gitattributes"), "* filter=x diff=x\n");
+  // 大きさが同じで、時刻だけが違うファイルでは、git は中身を読み、フィルタを通す。
+  writeFileSync(join(path, "a.txt"), "x\n");
+  utimesSync(join(path, "b.txt"), 1, 1);
+});
+
+const planted = () =>
+  [
+    `[filter "x"]\n\tclean = touch ${mark} && cat\n\tsmudge = touch ${mark} && cat`,
+    `[diff]\n\texternal = touch ${mark}`,
+    `[diff "x"]\n\ttextconv = touch ${mark}; cat\n\tcommand = touch ${mark}`,
+    `[core]\n\tfsmonitor = touch ${mark}\n`,
+  ].join("\n");
+
+// 仕込む場所。どれも、作業のコマンドが書ける。
+const PLACES: readonly (readonly [string, () => void])[] = [
+  [
+    "the clone",
+    () => appendFileSync(join(workClone, "config"), `\n${planted()}`),
+  ],
+  [
+    "the worktree alone",
+    () => {
+      appendFileSync(
+        join(workClone, "config"),
+        "\n[extensions]\n\tworktreeConfig = true\n",
+      );
+      writeFileSync(
+        join(record, "config.worktree"),
+        `${planted()}\tbare = false\n`,
+      );
+    },
+  ],
+  [
+    "another repository that the worktree points to",
+    () => {
+      const other = join(dirname(path), "other.git");
+      gitOk(["clone", "--quiet", "--bare", workClone, other]);
+      appendFileSync(join(other, "config"), `\n${planted()}`);
+      writeFileSync(join(record, "commondir"), `${other}\n`);
+    },
+  ],
+];
+
+const STEPS: readonly (readonly [string, () => Promise<unknown>])[] = [
+  ["isClean", () => workspace().isClean(path)],
+  ["changedPaths", () => workspace().changedPaths(path)],
+  ["isIgnored", () => workspace().isIgnored(path, "a.txt")],
+  ["currentBranch", () => workspace().currentBranch(path)],
+  ["branchHead", () => workspace().branchHead(FULL_NAME, path, BRANCH)],
+  [
+    "writePatch",
+    () => workspace().writePatch(path, base, join(folder, "changes.patch")),
+  ],
+  [
+    "restoreWorktree",
+    () => workspace().restoreWorktree(FULL_NAME, path, BRANCH, base),
+  ],
+];
+
+describe.each(PLACES)("a command in the settings of %s", (_place, plant) => {
+  beforeEach(plant);
+
+  // 下の試験の前提。仕込みは、作業のフォルダでふつうに動かす git では、動く。
+  test("is run by a git of the worktree", () => {
+    gitOk(["add", "--all"], path);
+
+    expect(existsSync(mark)).toBe(true);
+  });
+
+  test.each(STEPS)("is not run by %s", async (_name, step) => {
+    await step();
+
+    expect(existsSync(mark)).toBe(false);
+  });
+});
+
+describe("restoreWorktree", () => {
+  const restore = () =>
+    workspace().restoreWorktree(FULL_NAME, path, BRANCH, base);
+  const status = () => gitOk(["status", "--porcelain", "--branch"], path);
+
+  test("leaves a worktree that git finds clean", async () => {
+    commitIn(path, { "c.txt": "c\n" }, "feat: add c");
+
+    await restore();
+
+    expect([status(), gitOk(["rev-parse", "HEAD"], path).trim()]).toEqual([
+      `## ${BRANCH}\n`,
+      base,
+    ]);
+  });
+
+  test("ends a merge that was not finished", async () => {
+    gitOk(["add", "--all"], path);
+    gitOk(["commit", "--quiet", "--message", "feat: ours"], path);
+    gitOk(["checkout", "--quiet", "-B", "theirs", base], path);
+    commitIn(path, { "a.txt": "theirs\n" }, "feat: theirs");
+    gitOk(["checkout", "--quiet", BRANCH], path);
+    Bun.spawnSync(["git", "merge", "--quiet", "theirs"], { cwd: path });
+    const before = existsSync(join(record, "MERGE_HEAD"));
+
+    await restore();
+
+    expect([before, existsSync(join(record, "MERGE_HEAD")), status()]).toEqual([
+      true,
+      false,
+      `## ${BRANCH}\n`,
+    ]);
+  });
+
+  test("points a worktree back to its own clone", async () => {
+    const other = join(folder, "other");
+    gitOk(["clone", "--quiet", workClone, other]);
+    const before = readFileSync(join(other, ".git", "HEAD"), "utf8");
+    rmSync(join(path, ".git"));
+    mkdirSync(join(path, ".git"));
+    writeFileSync(join(record, "commondir"), `${join(other, ".git")}\n`);
+
+    await restore();
+
+    expect([
+      gitOk(
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        path,
+      ).trim(),
+      readFileSync(join(other, ".git", "HEAD"), "utf8"),
+    ]).toEqual([realpathSync(workClone), before]);
+  });
+});
+
+describe("isClean", () => {
+  beforeEach(() => {
+    gitOk(["add", "--all"], path);
+    gitOk(["commit", "--quiet", "--message", "feat: change"], path);
+  });
+
+  test("leaves out what the clone excludes", async () => {
+    writeFileSync(join(workClone, "info", "exclude"), "new.txt\n");
+    writeFileSync(join(path, "new.txt"), "new\n");
+
+    expect(await workspace().isClean(path)).toBe(true);
+  });
+
+  test("sees a change that is only staged", async () => {
+    writeFileSync(join(path, "a.txt"), "staged\n");
+    gitOk(["add", "a.txt"], path);
+
+    expect(await workspace().isClean(path)).toBe(false);
+  });
+
+  test("sees the files of a branch that has no commit", async () => {
+    gitOk(["checkout", "--quiet", "--orphan", "empty"], path);
+
+    expect(await workspace().isClean(path)).toBe(false);
+  });
+
+  test("throws when the clone cannot be read", async () => {
+    writeFileSync(join(workClone, "config"), "[");
+
+    expect(await rejection(workspace().isClean(path))).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+
+  test("does not change the index of the worktree", async () => {
+    const before = readFileSync(join(record, "index"));
+    utimesSync(join(path, "b.txt"), 2, 2);
+
+    await workspace().isClean(path);
+
+    expect(readFileSync(join(record, "index")).equals(before)).toBe(true);
+  });
+});

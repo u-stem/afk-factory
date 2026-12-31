@@ -257,12 +257,24 @@ describe("currentBranch", () => {
     expect(await workspace().currentBranch(path)).toBeNull();
   });
 
-  test("throws when git fails", async () => {
+  test("throws when the folder is not a worktree", async () => {
     const plain = join(folder, "plain");
     mkdirSync(plain);
 
     expect(await rejection(workspace().currentBranch(plain))).toMatchObject({
-      message: expect.stringContaining("git symbolic-ref failed"),
+      message: expect.stringContaining("ENOENT"),
+    });
+  });
+
+  test("throws when HEAD has another form", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+    writeFileSync(
+      join(dirname(path), "clone.git", "worktrees", "worktree", "HEAD"),
+      "x\n",
+    );
+
+    expect(await rejection(workspace().currentBranch(path))).toMatchObject({
+      message: "the HEAD of the worktree cannot be read",
     });
   });
 });
@@ -687,11 +699,21 @@ describe("isIgnored", () => {
     expect(await workspace().isIgnored(path, "CLAUDE.md", true)).toBe(false);
   });
 
+  test("throws when the path is outside of the worktree", async () => {
+    const path = await worktreeAt(commitToOrigin({ "README.md": "hello\n" }));
+
+    expect(
+      await rejection(workspace().isIgnored(path, "../a.txt")),
+    ).toMatchObject({
+      message: expect.stringContaining("git check-ignore failed"),
+    });
+  });
+
   test("throws when the folder is not a worktree", async () => {
     expect(
       await rejection(workspace().isIgnored(folder, "CLAUDE.md")),
     ).toMatchObject({
-      message: expect.stringContaining("git check-ignore failed"),
+      message: `${folder} is not a worktree`,
     });
   });
 });
