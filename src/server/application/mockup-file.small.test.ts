@@ -70,11 +70,12 @@ describe("writeMockupFile", () => {
     );
   });
 
-  test("drops the old comment that a revised mockup copied", async () => {
+  test("drops the old comments that a revised mockup copied, and keeps the screens after them", async () => {
     const { written: first } = await write({ ...DRAWN, assumptions: ["Old."] });
-    const { written } = await write({ ...DRAWN, html: first[0]?.[1] ?? "" });
+    const copied = first[0]?.[1] ?? "";
+    const { written } = await write({ ...DRAWN, html: copied + copied });
 
-    expect(written[0]?.[1]).toBe("<p>After</p>");
+    expect(written[0]?.[1]).toBe("<p>After</p><p>After</p>");
   });
 
   test.each<[string, Parameters<typeof write>]>([
