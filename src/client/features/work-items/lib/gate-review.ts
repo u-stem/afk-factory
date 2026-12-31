@@ -59,10 +59,11 @@ export function redoTargetOf(
       };
 }
 
-/** 画面のモックアップの直しを頼む先。開いたときに画面が見せていた、実行と設計の指紋である。 */
+/** 画面のモックアップの直しを頼む先。開いたときに画面が見せていた、実行と設計の指紋と、見本で仮に決めたことである。 */
 export type MockupRedoTarget = {
   readonly runId: string;
   readonly digest: string;
+  readonly assumptions: readonly string[];
 };
 
 /**
@@ -74,9 +75,15 @@ export type MockupRedoTarget = {
 export function mockupRedoTargetOf(
   gate: Gate<{ readonly id: string }> | undefined,
 ): MockupRedoTarget | undefined {
-  return gate?.document === "design" && gate.content.mockupRedoable
-    ? { runId: gate.run.id, digest: gate.content.digest }
-    : undefined;
+  if (gate?.document !== "design" || !gate.content.mockupRedoable) {
+    return undefined;
+  }
+  const { digest, mockup } = gate.content;
+  return {
+    runId: gate.run.id,
+    digest,
+    assumptions: mockup?.outcome === "drawn" ? mockup.assumptions : [],
+  };
 }
 
 /**

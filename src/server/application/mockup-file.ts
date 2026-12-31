@@ -2,21 +2,19 @@ import { mockupFilePath } from "@/server/application/run-paths";
 import type { RunContext } from "@/server/application/run-work-item-context";
 import type { DrawnMockup } from "@/server/domain/design-mockup";
 
+const HEAD = "<!-- 設計に書いていないので、仮に決めて描いたこと:";
+
 // 仮に決めたことは、HTML とは別に記録するので、読むエージェントにも伝わるよう、最後にコメントで添える。
 // 頼みの文に足さないのは、見本を渡すどの相手にも、同じファイルを読ませるためである。
-function fileText({ html, assumptions }: DrawnMockup): string {
+function fileText({ html: written, assumptions }: DrawnMockup): string {
+  // 見本を直すエージェントは、このファイルを読むので、前のコメントを写すことがある。古い決めごとを、今のものとして渡さない。
+  const html = written.split(`\n${HEAD}`)[0] ?? "";
   if (assumptions.length === 0) return html;
   // コメントを閉じる記号があると、残りが画面の文になる。
   const items = assumptions.map(
     (text) => `- ${text.replaceAll(/--!?>/g, "→")}`,
   );
-  return [
-    html,
-    "<!-- 設計に書いていないので、仮に決めて描いたこと:",
-    ...items,
-    "-->",
-    "",
-  ].join("\n");
+  return [html, HEAD, ...items, "-->", ""].join("\n");
 }
 
 /**

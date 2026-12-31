@@ -34,6 +34,10 @@ async function openDialog(page: Page) {
     places: dialog.getByRole("combobox", { name: "場所（任意）" }),
     note: dialog.getByRole("textbox", { name: "直してほしい点" }),
     submit: dialog.getByRole("button", { name: /^直す/ }),
+    // 仮に決めたことも並びなので、名前で見分ける。
+    picked: dialog
+      .getByRole("list", { name: "選んだ場所" })
+      .getByRole("listitem"),
   };
 }
 
@@ -184,7 +188,7 @@ test.describe("on a phone", () => {
       bodies.push(route.request().postDataJSON());
       await route.fulfill({ json: {} });
     });
-    const { dialog, places, note, submit } = await openDialog(page);
+    const { dialog, places, note, submit, picked } = await openDialog(page);
     await expect(places).toBeVisible();
 
     // 見本の中の操作を通って、選択欄に届く。
@@ -211,8 +215,7 @@ test.describe("on a phone", () => {
     await expect(option(33)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(places).toBeFocused();
-    const picked = dialog.getByRole("list", { name: "選んだ場所" });
-    await expect(picked.getByRole("listitem")).toHaveText([
+    await expect(picked).toHaveText([
       "3入力欄「名前で絞り込む」",
       "33「見つかりません」",
     ]);
@@ -222,9 +225,7 @@ test.describe("on a phone", () => {
       dialog.getByRole("button", { name: "3番の場所を外す", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(picked.getByRole("listitem")).toHaveText([
-      "33「見つかりません」",
-    ]);
+    await expect(picked).toHaveText(["33「見つかりません」"]);
     await expect(places).toBeFocused();
 
     await page.keyboard.press("Tab");
@@ -258,15 +259,25 @@ test.describe("on a phone", () => {
   });
 });
 
+test("what the mockup assumes can be read while the note is written", async ({
+  page,
+}) => {
+  const { dialog } = await openDialog(page);
+
+  await expect(
+    dialog.getByText("打つたびに絞り込み、「検索」のボタンは置きません。"),
+  ).toBeVisible();
+});
+
 test("five places are the most, and a full list does not open", async ({
   page,
 }) => {
-  const { dialog, places } = await openDialog(page);
+  const { dialog, places, picked } = await openDialog(page);
   for (const number of [1, 2, 3, 4, 5]) {
     await places.press("Enter");
     await page.getByRole("option", { name: new RegExp(`^${number} `) }).click();
   }
-  await expect(dialog.getByRole("listitem")).toHaveCount(5);
+  await expect(picked).toHaveCount(5);
   await expect(places).toHaveAttribute("aria-disabled", "true");
 
   await places.press("Enter");
@@ -304,7 +315,7 @@ test.describe("when the server refuses", () => {
   test("the server reads the places that the screen sends, and the note stays after a refusal", async ({
     page,
   }) => {
-    const { dialog, places, note } = await openDialog(page);
+    const { dialog, places, note, picked } = await openDialog(page);
     await places.press("Enter");
     await page.getByRole("option", { name: /^3 / }).click();
     await note.fill("Move it.");
@@ -320,7 +331,7 @@ test.describe("when the server refuses", () => {
       .press("Enter");
 
     await expect(note).toHaveValue("Move it.");
-    await expect(dialog.getByRole("listitem")).toHaveCount(1);
+    await expect(picked).toHaveCount(1);
   });
 });
 
@@ -339,7 +350,7 @@ test.describe("when the mockup cannot be read again", () => {
       bodies.push(route.request().postDataJSON());
       await route.fulfill({ json: {} });
     });
-    const { dialog, places, note } = await openDialog(page);
+    const { dialog, places, note, picked } = await openDialog(page);
     for (const number of [1, 3]) {
       await places.press("Enter");
       await page
@@ -363,10 +374,6 @@ test.describe("when the mockup cannot be read again", () => {
     await page
       .getByRole("button", { name: "モックアップを直す" })
       .press("Enter");
-    const picked = dialog
-      .getByRole("list", { name: "選んだ場所" })
-      .getByRole("listitem");
-
     await expect(picked).toHaveCount(2);
     await expect(places).toHaveCount(0);
     held.resolve();
@@ -433,7 +440,7 @@ test.describe("a mockup that tries to reach the network", () => {
 <form action="${to}/form"><button style="border-image:url('${to}/style')">送る</button></form><a href="${to}/link" target="_top">リンク</a>
 <p>&lt;img src=${to}/text onerror=alert(1)&gt;</p>`;
     await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
-    const { dialog, mockup, places } = await openDialog(page);
+    const { dialog, mockup, places, picked } = await openDialog(page);
     await expect(mockup.locator("afk-mark")).toHaveCount(4);
     await expect(dialog.locator("iframe")).toHaveAttribute("sandbox", "");
 
@@ -444,7 +451,7 @@ test.describe("a mockup that tries to reach the network", () => {
       .click({ position: { x: 24, y: 8 } });
     await places.press("Enter");
     await page.getByRole("option", { name: /^4 「<img src=/ }).click();
-    await expect(dialog.getByRole("listitem")).toContainText("<img src=");
+    await expect(picked).toContainText("<img src=");
     // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
     await page.waitForTimeout(500);
 

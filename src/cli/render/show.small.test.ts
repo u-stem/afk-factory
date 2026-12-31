@@ -721,6 +721,20 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("prints the mockup of an old server that does not know what it assumes", () => {
+      const old = {
+        outcome: "drawn",
+        reason: null,
+        assumptions: ["MARK-assumption"],
+      } as const;
+      const mockup = { ...old };
+      Reflect.deleteProperty(mockup, "assumptions");
+
+      expect(designOf({ ...DESIGN, mockup })).toContain(
+        "  画面のモックアップ: 画面で見られます",
+      );
+    });
+
     test.each([
       [
         "why there is none",

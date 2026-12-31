@@ -70,6 +70,13 @@ describe("writeMockupFile", () => {
     );
   });
 
+  test("drops the old comment that a revised mockup copied", async () => {
+    const { written: first } = await write({ ...DRAWN, assumptions: ["Old."] });
+    const { written } = await write({ ...DRAWN, html: first[0]?.[1] ?? "" });
+
+    expect(written[0]?.[1]).toBe("<p>After</p>");
+  });
+
   test.each<[string, Parameters<typeof write>]>([
     ["no design", [DRAWN, { from: null }]],
     ["a design without a record", [DRAWN, { from: "run-other" }]],

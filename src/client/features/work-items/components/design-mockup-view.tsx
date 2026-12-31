@@ -78,13 +78,17 @@ function MockupLabel({ inOverview }: { inOverview: boolean }) {
   );
 }
 
-// 設計に書いていないので、仮に決めて描いたこと。枠の中だけにあると、承認する前に読み落とすので、枠のすぐ下に出す。
-function Assumptions({
+/**
+ * 設計に書いていないので、仮に決めて描いたこと。枠の中だけにあると、承認する前に読み落とすので、枠のすぐ下に出す。
+ *
+ * @param props `items` は、エージェントが書いた文。空なら、見出しも出さない。`inOverview` は、設計の要点の中に出すか。
+ */
+export function MockupAssumptions({
   items,
-  inOverview,
+  inOverview = false,
 }: {
   items: readonly string[];
-  inOverview: boolean;
+  inOverview?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
@@ -152,7 +156,7 @@ function DrawnMockup({
         </div>
       )}
       {notice !== undefined && <RevisionNotice notice={notice} />}
-      <Assumptions items={assumptions} inOverview={inOverview} />
+      <MockupAssumptions items={assumptions} inOverview={inOverview} />
     </div>
   );
 }
