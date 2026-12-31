@@ -19,6 +19,7 @@ import {
   withPreview,
 } from "./record";
 import type { Screen, ScreenWidth } from "./script";
+import { unlessStopped } from "./stop-signal";
 
 const VIEWPORTS: readonly (readonly [
   ScreenWidth,
@@ -30,6 +31,12 @@ const VIEWPORTS: readonly (readonly [
 
 // 画面を開くか、台本の操作の相手を待つ時間。既定の30秒では、押す相手がない画面が1つあるだけで、残りを撮る時間がなくなるため。
 const ACTION_TIMEOUT_MS = 15_000;
+// 1枚にかける時間。`open` が終わらない画面が1つあっても、残りを撮るため。
+const IMAGE_TIMEOUT_MS = 25_000;
+
+// 画像の上限。超えた画像は、ファクトリーが残さない。
+const MAX_IMAGE_SIDE = 16_384;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 // 途中まで書いたファイルを、完成したものと取り違えないように、別の名前で書いてから名前を変える。
 async function writeWhole(
@@ -44,13 +51,29 @@ async function writeWhole(
 
 // 画面を、ページの高さまで広げる。
 // `fullPage` で撮るだけでは、見えている範囲の下にある枠(iframe)が白いまま写るため。
-// 広げるのは1回だけにする。画面の高さに合わせて伸びる部品があると、くり返すたびにページも伸びるため。
+// 広げるのは1回だけにする。画面の高さに合わせて伸びる部品は、1回でも実物より高く写り、くり返すたびにさらに伸びるため。
+// 流して見せるだけでも、高さを元に戻してから撮っても、枠は白く写る。
 async function growToPage(page: Page, width: number): Promise<void> {
   const height = await page.evaluate(
     () => document.documentElement.scrollHeight,
   );
   await page.setViewportSize({ width, height });
   await waitUntilStill(page);
+}
+
+function assertWithinLimits(image: Buffer): void {
+  // PNG の先頭の、幅と高さ。
+  const width = image.readUInt32BE(16);
+  const height = image.readUInt32BE(20);
+  if (
+    Math.max(width, height) > MAX_IMAGE_SIDE ||
+    image.byteLength > MAX_IMAGE_BYTES
+  ) {
+    const mib = (image.byteLength / 1024 / 1024).toFixed(1);
+    throw new Error(
+      `The image is too large (${width}x${height} px, ${mib} MiB). The limits are ${MAX_IMAGE_SIDE} px and ${MAX_IMAGE_BYTES / 1024 / 1024} MiB.`,
+    );
+  }
 }
 
 async function capture(
@@ -63,7 +86,7 @@ async function capture(
     viewport,
     colorScheme: "light",
   });
-  try {
+  const shoot = async () => {
     page.setDefaultTimeout(ACTION_TIMEOUT_MS);
     await page.goto(sceneUrl(scenes, screen.path));
     await waitForHeading(page);
@@ -73,7 +96,15 @@ async function capture(
       await waitUntilStill(page);
     }
     if (screen.fullPage) await growToPage(page, viewport.width);
-    return await page.screenshot({ fullPage: screen.fullPage });
+    return page.screenshot({ fullPage: screen.fullPage });
+  };
+  try {
+    const image = await unlessStopped(
+      AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+      shoot(),
+    );
+    assertWithinLimits(image);
+    return image;
   } finally {
     await page.context().close();
   }

@@ -157,6 +157,21 @@ test.each([
     '[{ name: "a", path: "/", open: 1 }]',
     "must be a function",
   ],
+  [
+    "open is misspelled",
+    '[{ name: "a", path: "/", opne: () => {} }]',
+    'Unrecognized key: "opne"',
+  ],
+  [
+    "fullPage is misspelled",
+    '[{ name: "a", path: "/", fullpage: false }]',
+    'Unrecognized key: "fullpage"',
+  ],
+  [
+    "a key is not known",
+    '[{ name: "a", path: "/", url: "/" }]',
+    'Unrecognized key: "url"',
+  ],
 ])("refuses the screens when %s", async (_case, screens, message) => {
   const { errors, exitCode } = await runScreens(screens);
 

@@ -35,7 +35,8 @@ const MAX_NAME_LENGTH = 40;
 const screensSchema = z.object({
   screens: z
     .array(
-      z.object({
+      // 省けるキーの書き間違いを、違う状態の画像が残る前に断る。
+      z.strictObject({
         name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
         path: z.string().startsWith("/"),
         open: z

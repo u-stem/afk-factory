@@ -102,7 +102,7 @@ test("the example screens of the document are captured in two widths and light c
     expect(dark).toBeGreaterThan(0.005);
     expect(dark).toBeLessThan(0.5);
   }
-  // 見えている範囲の下にあるモックアップの枠(高さは480ほど)も、白いままでは写らない。
+  // 見えている範囲の下にあるモックアップの枠(広げる前の高さは480ほど)も、白いままでは写らない。
   expect(wide.longestBlank).toBeLessThan(300);
   // 2つ目は、`fullPage: false` なので、見えている範囲だけになる。
   expect([
@@ -155,6 +155,58 @@ test("a screen that fails leaves the others, and opens nothing outside the previ
   } finally {
     await outside.stop(true);
   }
+});
+
+test("a screen that never finishes, or is too large, is left out", async ({
+  folder,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "終わらない",
+        path: "/settings",
+        open: ({ width }) => width === "wide" && new Promise(() => {}),
+      },
+      {
+        name: "大きい",
+        path: "/settings",
+        open: ({ page, width }) => page.evaluate((wide) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = wide ? 1280 : 1;
+          canvas.height = wide ? 2000 : 17000;
+          canvas.style.display = "block";
+          document.body.replaceChildren(canvas);
+          if (!wide) return;
+          // 縮まない絵にして、大きさの上限を超えさせる。
+          const context = canvas.getContext("2d");
+          const image = context.createImageData(1280, 2000);
+          image.data.forEach((_, index) => {
+            image.data[index] = index % 4 === 3 ? 255 : Math.random() * 256;
+          });
+          context.putImageData(image, 0, 0);
+        }, width === "wide"),
+      },
+      { name: "設定", path: "/settings" },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([1, []]);
+  expect(result.files).toEqual([
+    "1-narrow.png",
+    "3-narrow.png",
+    "3-wide.png",
+    "screens.json",
+  ]);
+  expect(result.errors).toContain(
+    'Could not capture "終わらない" (wide): The operation timed out.',
+  );
+  expect(result.errors).toMatch(
+    /"大きい" \(wide\): The image is too large \(1280x2000 px/,
+  );
+  expect(result.errors).toMatch(
+    /"大きい" \(narrow\): The image is too large \(\d+x17000 px/,
+  );
 });
 
 test("a command stopped on the way keeps the captured images and stops the preview", async ({
