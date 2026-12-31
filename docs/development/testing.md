@@ -1041,7 +1041,7 @@ NODE_ENV=production PORT=23999 \
   - 直に流す `bunx tsc` と `bunx oxlint`
     - 全体を流すときは、並ぶほうのコマンドを使う
     - ファイルを指した `bunx oxlint <パス>` は、軽いので、直に流してよい
-  - メモリを約1GB までしか使わない検査（`bunx knip`、依存の向きの検査など）
+  - メモリを約1GB までしか使わない検査（`env CI=true bunx knip`、依存の向きの検査など）
   - パスを指した `bun test <パス>` と、`COVERAGE=off bun test <パス>`
   - ミューテーションテスト（`bun tools/mutation/main.ts`）
     - 時間の上限が短く、待つと流せずに終わるため
