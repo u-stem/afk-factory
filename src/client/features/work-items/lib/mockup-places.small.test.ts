@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   choosePlace,
-  groupPlaces,
   MOCKUP_PLACE_LIMITS,
   type MockupPlace,
   numberPlaces,
@@ -71,13 +70,13 @@ function treeOf(html: string): Element {
 }
 
 const placesOf = (html: string) =>
-  numberPlaces(treeOf(html)).map(({ place }) => place);
+  numberPlaces(treeOf(html)).numbered.map(({ place }) => place);
 const labelsOf = (html: string) => placesOf(html).map(({ label }) => label);
 
-const place = (number: number, heading: string | null = null): MockupPlace => ({
+const place = (number: number): MockupPlace => ({
   number,
   label: `Place ${number}`,
-  heading,
+  heading: null,
   tag: "p",
   nth: number,
   html: "<p>",
@@ -171,7 +170,11 @@ describe("numberPlaces", () => {
   test("puts the mark before an element that cannot hold it, and moves the marks that start at the same point", () => {
     const marks = numberPlaces(
       treeOf("<label><input><b>a</b> b</label><p>c <a>d</a></p>"),
-    ).map(({ element, before, shift }) => [element.localName, before, shift]);
+    ).numbered.map(({ element, before, shift }) => [
+      element.localName,
+      before,
+      shift,
+    ]);
 
     expect(marks).toEqual([
       ["label", false, 0],
@@ -179,6 +182,36 @@ describe("numberPlaces", () => {
       ["p", false, 0],
       ["a", false, 0],
     ]);
+  });
+
+  test("leaves out the switch of the states with all it holds, and still counts its elements", () => {
+    expect(
+      placesOf(
+        '<h1>Top</h1><fieldset><legend>State</legend><h2>Switch</h2>Pick <label><input type="RADIO" name="mockup-state">After</label><button>x</button></fieldset><label><input type="radio" name="size">Small</label>',
+      ),
+    ).toMatchObject([
+      { number: 1, label: "Top" },
+      { number: 2, label: "Small", heading: "Top", tag: "label", nth: 2 },
+      { number: 3, label: "ラジオボタン「Small」", tag: "input", nth: 2 },
+    ]);
+  });
+
+  test.each([
+    ["a radio button of another name", '<input type="radio" name="size">'],
+    ["a field of the same name", '<input name="mockup-state">'],
+    ["no radio button", "<input type='checkbox'>"],
+  ])("numbers a fieldset with %s", (_name, field) => {
+    expect(
+      placesOf(`<fieldset><legend>Size</legend>${field}</fieldset>`),
+    ).toHaveLength(2);
+  });
+
+  test("numbers what is around the switch, even in an outer fieldset", () => {
+    expect(
+      labelsOf(
+        '<fieldset><legend>Form</legend><fieldset><label><input type="radio" name="mockup-state">After</label></fieldset><p>Rest</p></fieldset>',
+      ),
+    ).toEqual(["Form", "Rest"]);
   });
 
   test("numbers nothing in a mockup of shapes only", () => {
@@ -198,20 +231,75 @@ describe("MOCKUP_PLACE_LIMITS", () => {
   });
 });
 
-describe("groupPlaces", () => {
-  test("groups the places in a row under the same heading", () => {
-    const places = [place(1), place(2, "A"), place(3, "A"), place(4, "B")];
+describe("the groups of numberPlaces", () => {
+  const groupsOf = (html: string) =>
+    numberPlaces(treeOf(html)).groups.map(({ heading, titled, places }) => [
+      titled ? heading : null,
+      places.map(({ label }) => label),
+    ]);
+
+  test("start with the heading itself, and keep the places before the first heading apart", () => {
+    expect(
+      groupsOf("<p>a</p><h1>One</h1><p>b</p><h2>Two</h2><h3>Three</h3>"),
+    ).toEqual([
+      [null, ["a"]],
+      ["One", ["One", "b"]],
+      ["Two", ["Two"]],
+      ["Three", ["Three"]],
+    ]);
+  });
+
+  test("stay apart under headings of the same words", () => {
+    expect(groupsOf("<h2>A</h2><p>a</p><h2>A</h2><p>b</p>")).toEqual([
+      ["A", ["A", "a"]],
+      ["A", ["A", "b"]],
+    ]);
+  });
+
+  test.each([
+    [
+      "words inside another element",
+      "<h2><span>A</span></h2><p>b</p>",
+      ["A", "b"],
+    ],
+    ["a link inside", "<h2><a>A</a></h2><p>b</p>", ["リンク「A」", "b"]],
+    ["a control around", "<a><h2>A</h2></a><p>b</p>", ["リンク「A」", "b"]],
+  ])(
+    "start with the place that shows the heading: %s",
+    (_name, html, labels) => {
+      expect(groupsOf(`<p>before</p>${html}`)).toEqual([
+        [null, ["before"]],
+        ["A", labels],
+      ]);
+    },
+  );
+
+  test("say that no place shows a heading in the middle of numbered words", () => {
+    const { groups } = numberPlaces(
+      treeOf("<div>a<button>b</button><h2>A</h2><button>c</button></div>"),
+    );
 
     expect(
-      groupPlaces(places).map((group) => [
-        group.heading,
-        group.places.map(({ number }) => number),
+      groups.map(({ heading, titled, places }) => [
+        heading,
+        titled,
+        places.map(({ number }) => number),
       ]),
     ).toEqual([
-      [null, [1]],
-      ["A", [2, 3]],
-      ["B", [4]],
+      [null, false, [1, 2]],
+      ["A", false, [3]],
     ]);
+  });
+
+  test("hold every place once, in the order of the numbers", () => {
+    const { numbered, groups } = numberPlaces(
+      treeOf("<p>a</p><button><h2>A</h2><h3>B</h3></button><h2></h2><p>b</p>"),
+    );
+
+    expect(groups.map(({ heading }) => heading)).toEqual([null, "B"]);
+    expect(groups.flatMap(({ places }) => places)).toEqual(
+      numbered.map(({ place }) => place),
+    );
   });
 });
 

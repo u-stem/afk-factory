@@ -48,16 +48,16 @@ test("the numbers point at a title, a cell of a row, a field and the text of the
   await expect(marked(1).locator("..")).toHaveText(
     "注文の履歴を、名前で絞り込む",
   );
-  await expect(marked(13).locator("..")).toHaveText("山田商店");
+  await expect(marked(7).locator("..")).toHaveText("山田商店");
   await expect(
-    marked(11).locator("xpath=following-sibling::*[1]"),
+    marked(5).locator("xpath=following-sibling::*[1]"),
   ).toHaveAttribute("aria-label", "名前で絞り込む");
-  await expect(marked(41).locator("..")).toHaveText("見つかりません");
+  await expect(marked(35).locator("..")).toHaveText("見つかりません");
   // 印は、見本の要素の場所を変えない。入力欄の左上に重なる。
   await expect
     .poll(async () => {
       const field = await mockup.locator(".wide .field.new").boundingBox();
-      const mark = await marked(11).boundingBox();
+      const mark = await marked(5).boundingBox();
       return [
         Math.round((mark?.x ?? 0) - (field?.x ?? -1)),
         Math.round((mark?.y ?? 0) - (field?.y ?? -1)),
@@ -67,14 +67,55 @@ test("the numbers point at a title, a cell of a row, a field and the text of the
 
   await places.press("Enter");
   await expect(
-    page.getByRole("option", { name: "41 見つかりません", exact: true }),
+    page.getByRole("option", { name: "35 見つかりません", exact: true }),
   ).toBeAttached();
+  // 区切りの名前は、読み上げにだけ残す。目に見えるのは、先頭にある見出しの項目だけである。
+  const section = page.getByRole("group", {
+    name: "一致する注文がないとき",
+    exact: true,
+  });
+  await expect(section.getByRole("option").first()).toHaveAccessibleName(
+    "32 一致する注文がないとき",
+  );
+  await expect(section.getByText("一致する注文がないとき")).toHaveCount(1);
   // 番号は、ページの中の見本には出さない。
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(
     page.frameLocator('iframe[title="画面のモックアップ"]').locator("afk-mark"),
   ).toHaveCount(0);
+});
+
+test("the switch of the states has no number, and still switches in the numbered frame", async ({
+  page,
+}) => {
+  const { mockup, places } = await openDialog(page);
+  await expect(places).toBeVisible();
+  const states = mockup.getByRole("group", { name: "見る状態" });
+  await expect(states.locator("afk-mark")).toHaveCount(0);
+  // 上に留まる切り替えに、下を通る要素の番号を重ねない。重なると、切り替えの番号に見える。
+  await expect(states).toHaveCSS("position", "sticky");
+  await expect(states).toHaveCSS("z-index", "2147483647");
+  await expect(mockup.locator("afk-mark").first()).toHaveCSS(
+    "z-index",
+    "2147483646",
+    { pseudo: "after" },
+  );
+
+  await states.getByText("一致する注文がないとき").click();
+  await expect(mockup.getByText("見つかりません")).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await expect(
+    mockup.getByRole("heading", { name: "変更の前（広い幅）" }),
+  ).toBeVisible();
+
+  await places.press("Enter");
+  await expect(
+    page.getByRole("option", { name: "変更の後（広い幅）" }),
+  ).toBeAttached();
+  await expect(page.getByRole("option", { name: /ラジオボタン/ })).toHaveCount(
+    0,
+  );
 });
 
 test.describe("on a phone", () => {
@@ -103,7 +144,7 @@ test.describe("on a phone", () => {
       page.getByRole("option", { name: new RegExp(`^${number} `) });
     await page.keyboard.press("Enter");
     await expect(option(1)).toBeFocused();
-    for (let number = 2; number <= 11; number += 1) {
+    for (let number = 2; number <= 5; number += 1) {
       await page.keyboard.press("ArrowDown");
       await expect(option(number)).toBeFocused();
     }
@@ -112,21 +153,21 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Enter");
     await expect(option(1)).toBeFocused();
     await page.keyboard.press("End");
-    await expect(option(41)).toBeFocused();
+    await expect(option(35)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(places).toBeFocused();
     const picked = dialog.getByRole("list", { name: "選んだ場所" });
     await expect(picked.getByRole("listitem")).toHaveText([
-      "11入力欄「名前で絞り込む」",
-      "41見つかりません",
+      "5入力欄「名前で絞り込む」",
+      "35見つかりません",
     ]);
 
     await page.keyboard.press("Tab");
     await expect(
-      dialog.getByRole("button", { name: "11番の場所を外す" }),
+      dialog.getByRole("button", { name: "5番の場所を外す", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(picked.getByRole("listitem")).toHaveText(["41見つかりません"]);
+    await expect(picked.getByRole("listitem")).toHaveText(["35見つかりません"]);
     await expect(places).toBeFocused();
 
     await page.keyboard.press("Tab");
@@ -147,7 +188,7 @@ test.describe("on a phone", () => {
         note: "Center it.",
         places: [
           {
-            number: 41,
+            number: 35,
             label: "見つかりません",
             heading: "一致する注文がないとき",
             tag: "div",
@@ -164,7 +205,7 @@ test("five places are the most, and a full list does not open", async ({
   page,
 }) => {
   const { dialog, places } = await openDialog(page);
-  for (const number of [1, 2, 9, 10, 11]) {
+  for (const number of [1, 2, 3, 4, 5]) {
     await places.press("Enter");
     await page.getByRole("option", { name: new RegExp(`^${number} `) }).click();
   }
@@ -174,7 +215,7 @@ test("five places are the most, and a full list does not open", async ({
   await places.press("Enter");
   await expect(page.getByRole("option")).toHaveCount(0);
 
-  await dialog.getByRole("button", { name: "9番の場所を外す" }).press("Enter");
+  await dialog.getByRole("button", { name: "3番の場所を外す" }).press("Enter");
   await expect(places).not.toHaveAttribute("aria-disabled");
 });
 
@@ -208,7 +249,7 @@ test.describe("when the server refuses", () => {
   }) => {
     const { dialog, places, note } = await openDialog(page);
     await places.press("Enter");
-    await page.getByRole("option", { name: /^11 / }).click();
+    await page.getByRole("option", { name: /^5 / }).click();
     await note.fill("Move it.");
     await note.press("Control+Enter");
 
@@ -359,8 +400,8 @@ test("the notes and the places stay readable after the limit is reached, and the
       .getByRole("list", { name: "モックアップの直し" })
       .getByRole("listitem"),
   ).toContainText([
-    /^1件目 · 直しました.*場所: 11 入力欄「名前で絞り込む」、41「見つかりません」$/s,
-    /^2件目 · 直しませんでした.*場所: 40 入力欄「名前で絞り込む」理由: /s,
+    /^1件目 · 直しました.*場所: 5 入力欄「名前で絞り込む」、35「見つかりません」$/s,
+    /^2件目 · 直しませんでした.*場所: 34 入力欄「名前で絞り込む」理由: /s,
   ]);
   await expect(
     page.getByText("設計から変えるときは「設計をやり直す」を使ってください。"),

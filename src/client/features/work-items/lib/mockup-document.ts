@@ -1,3 +1,5 @@
+import { STATE_SWITCH_NAME } from "@/client/features/work-items/lib/mockup-places";
+
 // 枠の中の文書に掛ける決まり。インラインの CSS と、埋め込んだ画像だけを許す。スクリプト、フォント、外への読み込みは、すべて止める。
 const MOCKUP_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
@@ -13,12 +15,14 @@ export const PLACE_MARK_TAG = "afk-mark";
 // `inline` のままにするのは、`inline-block` だと、要素の先頭に、空の行ができるためである。
 // 要素の直前に置く印は、並べる箱の中で1つ分の場所を取り、配置を崩す。そこで、位置を要素に結べるブラウザでは、配置から外して要素に結ぶ。
 // 印のある要素は、はみ出しを切らない。左上に出した番号が、切れて読めなくなるためである。文書の端の余白も、同じ理由で足す。
+// 上に留まる状態の切り替えは、印より手前に出す。下を通る要素の番号が重なると、切り替えの番号に見えるためである。
 // 印は見本の中の要素なので、見本の CSS に負けないよう、`!important` を付ける。
 const MARK_STYLE = [
   "html{padding:10px 0 0 14px!important}",
   `:has(>${PLACE_MARK_TAG}:first-child){overflow:visible!important}`,
   `${PLACE_MARK_TAG}{all:initial!important;position:relative!important;display:inline!important;align-self:flex-start!important;font-size:0!important;line-height:0!important;vertical-align:top!important}`,
-  `${PLACE_MARK_TAG}::after{all:initial!important;content:attr(data-n)!important;position:absolute!important;z-index:2147483647!important;top:-11px!important;left:calc(-14px + var(--afk-shift,0)*19px)!important;box-sizing:border-box!important;min-width:17px!important;padding:0 4px!important;border-radius:9px!important;background:#1c1917!important;box-shadow:0 0 0 1px #fff!important;color:#fff!important;font:600 10px/17px sans-serif!important;text-align:center!important;pointer-events:none!important}`,
+  `${PLACE_MARK_TAG}::after{all:initial!important;content:attr(data-n)!important;position:absolute!important;z-index:2147483646!important;top:-11px!important;left:calc(-14px + var(--afk-shift,0)*19px)!important;box-sizing:border-box!important;min-width:17px!important;padding:0 4px!important;border-radius:9px!important;background:#1c1917!important;box-shadow:0 0 0 1px #fff!important;color:#fff!important;font:600 10px/17px sans-serif!important;text-align:center!important;pointer-events:none!important}`,
+  `fieldset:has(input[type="radio"][name="${STATE_SWITCH_NAME}"]):not(:has(fieldset)){z-index:2147483647!important}`,
   `@supports (anchor-name:--a){${PLACE_MARK_TAG}[data-before]{position:absolute!important;position-anchor:var(--afk-anchor)!important;top:anchor(top)!important;left:anchor(left)!important}}`,
 ].join("");
 

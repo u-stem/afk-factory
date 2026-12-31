@@ -5,7 +5,10 @@ import {
   fetchScreenshotMockup,
 } from "@/client/features/work-items/api/work-items-api";
 import { mockupDocument } from "@/client/features/work-items/lib/mockup-document";
-import type { MockupPlace } from "@/client/features/work-items/lib/mockup-places";
+import type {
+  MockupPlace,
+  MockupPlaceGroup,
+} from "@/client/features/work-items/lib/mockup-places";
 import {
   numberMockup,
   sanitizeMockup,
@@ -27,6 +30,7 @@ type MockupDocument = { readonly document: string };
 
 type NumberedMockup = MockupDocument & {
   readonly places: readonly MockupPlace[];
+  readonly groups: readonly MockupPlaceGroup[];
 };
 
 /** 画像と並べるモックアップの読み込みの状態。`gone` は、もう残っていないこと(404)。読み直しても読めない。 */
@@ -38,11 +42,8 @@ function plainMockup(html: string): MockupDocument {
 }
 
 function numberedMockup(html: string): NumberedMockup {
-  const numbered = numberMockup(sanitizeMockup(html));
-  return {
-    document: mockupDocument(numbered.html, true),
-    places: numbered.places,
-  };
+  const { html: marked, ...found } = numberMockup(sanitizeMockup(html));
+  return { document: mockupDocument(marked, true), ...found };
 }
 
 // 見本を読み、枠に渡す文書にする。`fetchHtml` と `show` は、部品がある間、同じ関数であること。見本がないことは `gone` で、読めなかったことと分ける。
@@ -116,7 +117,7 @@ export function useDesignMockup(itemId: string, runId: string) {
  *
  * @param itemId タスクの ID。
  * @param runId 実行の ID。
- * @returns `useDesignMockup` と同じもの。読めた状態は、番号の順の場所 `places` も持つ。番号を振る要素がなければ、空である。
+ * @returns `useDesignMockup` と同じもの。読めた状態は、番号の順の場所 `places` と、それを見出しごとに分けた `groups` も持つ。番号を振る要素がなければ、空である。
  */
 export function useNumberedMockup(itemId: string, runId: string) {
   return useMockupOfDesign(itemId, runId, numberedMockup);

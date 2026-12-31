@@ -232,6 +232,23 @@ function foundIn<E extends PlaceElement<E>>(
     : "none";
 }
 
+/** 見本の状態を切り替えるラジオボタンの名前。書き方は、見本を描かせる指示(`afk-design-screen.md`)が決める。 */
+export const STATE_SWITCH_NAME = "mockup-state";
+
+function holdsStateSwitch<E extends PlaceElement<E>>(element: E): boolean {
+  return Array.from(element.children).some(
+    (child) =>
+      (controlKindOf(child) === "radio" &&
+        child.getAttribute("name") === STATE_SWITCH_NAME) ||
+      (child.localName !== "fieldset" && holdsStateSwitch(child)),
+  );
+}
+
+// 見本の状態の切り替えか。切り替えを中に持つだけの、外側の `fieldset` は当たらない。
+function isStateSwitch<E extends PlaceElement<E>>(element: E): boolean {
+  return element.localName === "fieldset" && holdsStateSwitch(element);
+}
+
 // `label` の `for` が指す ID と、その文。
 function labelTextsOf<E extends PlaceElement<E>>(
   root: E,
@@ -250,12 +267,21 @@ function labelTextsOf<E extends PlaceElement<E>>(
 
 // 要素を見るときの、外側の様子。
 type Around = {
-  /** 番号を振った文の中か。中の文には、もう番号を振らない。 */
-  readonly covered: boolean;
+  /** いちばん内側の、番号を振った要素の番号。なければ 0。0でなければ、中の文には、もう番号を振らない。 */
+  readonly cover: number;
   /** 囲む `label` の文。 */
   readonly labelText: string;
   /** 同じ位置から始まる、外側の印の数。 */
   readonly shift: number;
+};
+
+/** 場所の選択欄の、見出しごとの区切り。 */
+export type MockupPlaceGroup = {
+  /** 区切りの名前になる見出し。最初の見出しより前なら null。 */
+  readonly heading: string | null;
+  /** 先頭の場所が、見出しを表すか。見出しが、番号を振った文や操作の途中にあると、表さないことがある。 */
+  readonly titled: boolean;
+  readonly places: readonly MockupPlace[];
 };
 
 /**
@@ -265,18 +291,33 @@ type Around = {
  * - 操作と画像: ボタン、入力欄、リンク、画像。文の中にあっても振る
  * - 図(`svg`): 文と操作の外にあるものだけを、画像とする。文と操作の中の図は、飾りとみなす
  *
+ * 見本の状態の切り替えには、中の要素も含めて振らない。見本を見るための部品で、実物の画面には出ないためである。何番目か(`nth`)には数える。
  * 見えていない状態の要素にも振る。見本の切り替えは CSS だけで動くので、枠の外からは見分けられない。
  *
  * @param root 見本の根の要素。何番目か(`nth`)は、この中で数える。
- * @returns 番号を振った要素。なければ空。
+ * @returns 番号を振った要素 `numbered` と、同じ場所を番号の順のまま見出しごとに分けた `groups`。番号を振る要素がなければ、どちらも空。
  */
 export function numberPlaces<E extends PlaceElement<E>>(
   root: E,
-): readonly NumberedElement<E>[] {
+): {
+  readonly numbered: readonly NumberedElement<E>[];
+  readonly groups: readonly MockupPlaceGroup[];
+} {
   const numbered: NumberedElement<E>[] = [];
   const counts = new Map<string, number>();
   const labelTexts = labelTextsOf(root);
   let heading: string | null = null;
+  let places: MockupPlace[] = [];
+  const groups: MockupPlaceGroup[] = [{ heading, titled: false, places }];
+
+  // 見出しから、新しい区切りを始める。見出しを表す場所をもう加えていたら、新しい区切りの先頭へ移す。
+  const startGroup = (name: string, cover: number) => {
+    const shown = cover > 0 && cover === numbered.length;
+    const title = shown ? places.splice(-1) : [];
+    heading = name;
+    places = title;
+    groups.push({ heading, titled: shown || cover === 0, places });
+  };
 
   const pick = (
     element: E,
@@ -286,16 +327,18 @@ export function numberPlaces<E extends PlaceElement<E>>(
   ) => {
     const labelText =
       labelTexts.get(element.getAttribute("id") ?? "") ?? around.labelText;
+    const place = {
+      number: numbered.length + 1,
+      label: labelOf(element, kind, labelText),
+      heading,
+      tag: element.localName,
+      nth,
+      html: clip(element.outerHTML, MOCKUP_PLACE_LIMITS.html),
+    };
+    places.push(place);
     numbered.push({
       element,
-      place: {
-        number: numbered.length + 1,
-        label: labelOf(element, kind, labelText),
-        heading,
-        tag: element.localName,
-        nth,
-        html: clip(element.outerHTML, MOCKUP_PLACE_LIMITS.html),
-      },
+      place,
       before: CLOSED.has(element.localName),
       shift: around.shift,
     });
@@ -305,16 +348,18 @@ export function numberPlaces<E extends PlaceElement<E>>(
     const { localName: tag } = element;
     const nth = (counts.get(tag) ?? 0) + 1;
     counts.set(tag, nth);
-    const quiet = silent || SILENT.has(tag);
-    const found = quiet ? "none" : foundIn(element, around.covered);
+    const quiet = silent || SILENT.has(tag) || isStateSwitch(element);
+    const found = quiet ? "none" : foundIn(element, around.cover > 0);
     if (found !== "none") {
       pick(element, found === "text" ? undefined : found, nth, around);
     }
+    const cover = found === "none" ? around.cover : numbered.length;
     if (HEADING.test(tag) && !quiet) {
-      heading =
-        clip(oneLine(textOf(element)), MOCKUP_PLACE_LIMITS.text) || heading;
+      const name = clip(oneLine(textOf(element)), MOCKUP_PLACE_LIMITS.text);
+      if (name !== "") startGroup(name, cover);
     }
     visitContents(element, around, {
+      cover,
       picked: found !== "none",
       silent: quiet || CLOSED.has(tag),
     });
@@ -323,15 +368,22 @@ export function numberPlaces<E extends PlaceElement<E>>(
   const visitContents = (
     element: E,
     around: Around,
-    { picked, silent }: { readonly picked: boolean; readonly silent: boolean },
+    {
+      cover,
+      picked,
+      silent,
+    }: {
+      readonly cover: number;
+      readonly picked: boolean;
+      readonly silent: boolean;
+    },
   ) => {
-    const covered = around.covered || picked;
     const labelText =
       element.localName === "label" ? textOf(element) : around.labelText;
     let shift = around.shift + (picked ? 1 : 0);
     for (const part of contentsOf(element)) {
       if ("child" in part) {
-        visit(part.child, { covered, labelText, shift }, silent);
+        visit(part.child, { cover, labelText, shift }, silent);
         shift = 0;
       } else if (part.text.trim() !== "") {
         shift = 0;
@@ -339,34 +391,11 @@ export function numberPlaces<E extends PlaceElement<E>>(
     }
   };
 
-  visit(root, { covered: false, labelText: "", shift: 0 }, false);
-  return numbered;
-}
-
-/** 場所の選択欄の、見出しごとのまとまり。 */
-export type MockupPlaceGroup = {
-  readonly heading: string | null;
-  readonly places: readonly MockupPlace[];
-};
-
-/**
- * 場所を、直前の見出しごとにまとめる。並びは変えない。
- *
- * @param places 番号の順の場所。
- */
-export function groupPlaces(
-  places: readonly MockupPlace[],
-): readonly MockupPlaceGroup[] {
-  const groups: { heading: string | null; places: MockupPlace[] }[] = [];
-  for (const place of places) {
-    const last = groups.at(-1);
-    if (last !== undefined && last.heading === place.heading) {
-      last.places.push(place);
-    } else {
-      groups.push({ heading: place.heading, places: [place] });
-    }
-  }
-  return groups;
+  visit(root, { cover: 0, labelText: "", shift: 0 }, false);
+  return {
+    numbered,
+    groups: groups.filter((group) => group.places.length > 0),
+  };
 }
 
 /**

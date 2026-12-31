@@ -22,9 +22,9 @@ import { mockupRedoFailureErrors } from "@/client/features/work-items/lib/gate-r
 import type { MockupRedoTarget } from "@/client/features/work-items/lib/gate-review";
 import {
   choosePlace,
-  groupPlaces,
   MOCKUP_PLACE_LIMITS,
   type MockupPlace,
+  type MockupPlaceGroup,
 } from "@/client/features/work-items/lib/mockup-places";
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
@@ -36,7 +36,46 @@ import { MOCKUP_REDO_TEXTS } from "@/shared/mockup-revision-text";
 /** 入力欄の見本。見本だけを変える注文の例を挙げる。 */
 const NOTE_PLACEHOLDER = "例: 絞り込みの欄を、一覧の見出しの右に置く";
 
-// 選んだ場所の1行。番号は、枠の中の印と同じ見た目にして、見比べられるようにする。
+// 場所の番号。枠の中の印と同じ見た目にして、見比べられるようにする。
+function PlaceNumber({ number }: { number: number }) {
+  return (
+    <span className="min-w-5 shrink-0 rounded-full bg-foreground px-1.5 text-center text-xs/5 font-semibold text-background tabular-nums">
+      {number}
+    </span>
+  );
+}
+
+// 選択欄の1つの区切り。見出しも場所の1つなので、名前の行を別に出さず、先頭の項目を太くして、始まりを示す。
+// 見出しを表す項目がないときだけ、名前の行を出す。
+function PlaceGroup({
+  group: { heading, titled, places },
+  chosen,
+}: {
+  group: MockupPlaceGroup;
+  chosen: readonly MockupPlace[];
+}) {
+  return (
+    // 部品は、名前の行を `aria-labelledby` で指す。行がないので、外して `aria-label` に替える。
+    <SelectGroup aria-labelledby={undefined} aria-label={heading ?? undefined}>
+      {heading !== null && !titled && (
+        <SelectLabel className="truncate">{heading}</SelectLabel>
+      )}
+      {places.map((place, index) => (
+        <SelectItem
+          key={place.number}
+          value={String(place.number)}
+          disabled={chosen.some(({ number }) => number === place.number)}
+          className={titled && index === 0 ? "font-semibold" : undefined}
+        >
+          <PlaceNumber number={place.number} />{" "}
+          <span className="min-w-0 wrap-anywhere">{place.label}</span>
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  );
+}
+
+// 選んだ場所の1行。
 function PickedPlace({
   place,
   onRemove,
@@ -46,9 +85,7 @@ function PickedPlace({
 }) {
   return (
     <li className="flex items-center gap-2">
-      <span className="min-w-5 shrink-0 rounded-full bg-foreground px-1.5 text-center text-xs/5 font-semibold text-background tabular-nums">
-        {place.number}
-      </span>
+      <PlaceNumber number={place.number} />
       <span className="min-w-0 flex-1 truncate text-note">{place.label}</span>
       <Button
         type="button"
@@ -67,10 +104,12 @@ function PickedPlace({
 // 場所の選択欄と、選んだ場所の並び。選択欄は、選ぶたびに空に戻し、続けて選べるようにする。
 function PlaceField({
   places,
+  groups,
   chosen,
   onChange,
 }: {
   places: readonly MockupPlace[];
+  groups: readonly MockupPlaceGroup[];
   chosen: readonly MockupPlace[];
   onChange: (chosen: readonly MockupPlace[]) => void;
 }) {
@@ -99,25 +138,12 @@ function PlaceField({
         </SelectTrigger>
         {/* 下に開けるよう、高さを抑える。上に開くと、番号を見ている見本を覆う。 */}
         <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))] max-w-(--radix-select-trigger-width)">
-          {groupPlaces(places).map((group) => (
-            <SelectGroup key={group.places[0]?.number}>
-              {group.heading !== null && (
-                <SelectLabel className="truncate">{group.heading}</SelectLabel>
-              )}
-              {group.places.map((place) => (
-                <SelectItem
-                  key={place.number}
-                  value={String(place.number)}
-                  disabled={chosen.some(
-                    ({ number }) => number === place.number,
-                  )}
-                >
-                  <span className="min-w-0 wrap-anywhere">
-                    {place.number} {place.label}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
+          {groups.map((group) => (
+            <PlaceGroup
+              key={group.places[0]?.number}
+              group={group}
+              chosen={chosen}
+            />
           ))}
         </SelectContent>
       </Select>
@@ -193,6 +219,7 @@ function NumberedMockup({
       {mockup.kind === "ready" && mockup.places.length > 0 && (
         <PlaceField
           places={mockup.places}
+          groups={mockup.groups}
           chosen={chosen}
           onChange={onChange}
         />

@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 import { PLACE_MARK_TAG } from "@/client/features/work-items/lib/mockup-document";
 import {
   type MockupPlace,
+  type MockupPlaceGroup,
   numberPlaces,
 } from "@/client/features/work-items/lib/mockup-places";
 
@@ -59,18 +60,19 @@ export function sanitizeMockup(html: string): string {
  * 場所の断片(`html`)は、印を付ける前の要素から取る。
  *
  * @param html `sanitizeMockup` を通した見本の HTML。
- * @returns 印を付けた HTML と、番号の順の場所。番号を振る要素がなければ、場所は空である。
+ * @returns 印を付けた HTML 、番号の順の場所 `places`、それを見出しごとに分けた `groups`。番号を振る要素がなければ、場所は空である。
  */
 export function numberMockup(html: string): {
   readonly html: string;
   readonly places: readonly MockupPlace[];
+  readonly groups: readonly MockupPlaceGroup[];
 } {
   // `DOMParser` の文書は、スクリプトも読み込みも動かさない。
   const { documentElement: root } = new DOMParser().parseFromString(
     html,
     "text/html",
   );
-  const numbered = numberPlaces<Element>(root);
+  const { numbered, groups } = numberPlaces<Element>(root);
   for (const { element, place, before, shift } of numbered) {
     const mark = root.ownerDocument.createElement(PLACE_MARK_TAG);
     mark.setAttribute("data-n", String(place.number));
@@ -88,5 +90,9 @@ export function numberMockup(html: string): {
       element.prepend(mark);
     }
   }
-  return { html: root.outerHTML, places: numbered.map(({ place }) => place) };
+  return {
+    html: root.outerHTML,
+    places: numbered.map(({ place }) => place),
+    groups,
+  };
 }

@@ -544,7 +544,7 @@ export function seedGates(context: ShowcaseContext): void {
 
 // 指した場所。番号と文は、画面が `mockup.html` に振るものと同じにする。
 const FIELD_PLACE: MockupPlace = {
-  number: 11,
+  number: 5,
   label: "入力欄「名前で絞り込む」",
   heading: "変更の後（広い幅）",
   tag: "input",
@@ -552,7 +552,7 @@ const FIELD_PLACE: MockupPlace = {
   html: '<input class="field new" value="山" aria-label="名前で絞り込む">',
 };
 const EMPTY_FIELD_PLACE: MockupPlace = {
-  number: 40,
+  number: 34,
   label: "入力欄「名前で絞り込む」",
   heading: "一致する注文がないとき",
   tag: "input",
@@ -560,7 +560,7 @@ const EMPTY_FIELD_PLACE: MockupPlace = {
   html: '<input class="field" value="海" aria-label="名前で絞り込む">',
 };
 const EMPTY_TEXT_PLACE: MockupPlace = {
-  number: 41,
+  number: 35,
   label: "見つかりません",
   heading: "一致する注文がないとき",
   tag: "div",
