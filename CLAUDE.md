@@ -128,7 +128,7 @@
   - JSDoc（`/** */`）も、実装の補足（`//`）も同じ
   - 設定ファイル（`.cjs`、`tsconfig.json`、YAML、TOML、`.gitignore`）のコメントも同じ
 - 識別子、エラーメッセージ、ログの文言は英語のまま書く
-- 生成されたファイルのコメントは書き換えない（shadcn/ui の部品、`bun-env.d.ts`）
+- 生成されたファイルのコメントは書き換えない（shadcn/ui の部品）
 - バージョンの注記（`# v7.0.1` など）は、依存の更新ツールが読むので英語のまま残す
 - 書き方は [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html#comments-documentation) に従う
   - 使う人に向けた説明は JSDoc で、実装の補足は `//` で書く

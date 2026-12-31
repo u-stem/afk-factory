@@ -31,7 +31,6 @@ export const ROOT_FILES: readonly string[] = [
   "LICENSE",
   "README.md",
   "THIRD_PARTY_NOTICES.txt",
-  "bun-env.d.ts",
   "bun.lock",
   "bunfig.toml",
   "components.json",
