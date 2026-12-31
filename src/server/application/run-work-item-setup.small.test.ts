@@ -1378,6 +1378,38 @@ describe("a setup item", () => {
         );
       });
 
+      test("tells the agent to take a check that needs a login or Docker out of the config", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          "A check that needs a login, Docker or an external service does not belong in the config",
+        );
+      });
+
+      // 画面は、見出しだけの詳細を「検証は何も出力しませんでした。」と出す(`failureOutput`)。
+      test.each([[""], [" \n"]])(
+        "leaves only the header in the detail when a check fails with the output %j",
+        async (output) => {
+          const world = setUp({
+            commandResults: { "bun test": [{ ok: false, output }] },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail?.trimEnd()).toBe(
+            "check agent-test failed:",
+          );
+          expect(world.latest().placeKind).toBe("confined");
+          expect(world.requests[1]?.prompt).toContain(
+            "The command ran in the confinement, ",
+          );
+        },
+      );
+
       test("says only once where the commands ran when two checks fail", async () => {
         const config: RepoConfig = {
           ...AGENT_CONFIG,

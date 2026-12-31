@@ -60,9 +60,12 @@ export type Verified = {
 };
 
 // 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。添える文は、出力と段落を分ける。
+// 出力が空なら、添える文は入れない。画面は、見出しの後が空のときだけ、何も出力しなかったと出すため(`failureOutput`)。
 function problemText({ detail, check, note }: Problem): string {
   const text = check === undefined ? detail : `${detail}\n${check.output}`;
-  return note === undefined ? text : `${text}\n\n${note}`;
+  return note === undefined || check?.output.trim() === ""
+    ? text
+    : `${text}\n\n${note}`;
 }
 
 // エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
