@@ -479,6 +479,11 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
   - `.afktory/` に同じものがないときだけです
   - 名前の変え方は、[upgrading.md](./upgrading.md) の「名前が変わった版に上げる」にあります
 - `requires` と `services` は、下の「Docker を使うリポジトリ」と「コマンドの囲い」にあります
+- `setup` が、リポジトリの git の設定に足した値は、ファクトリーの git には効きません
+  - 例: `git lfs install --local`、`core.excludesFile`、`core.autocrlf`
+  - Git LFS は、あなたの git の設定に入れてください（`git lfs install`）
+  - コミットしないファイルは、`.gitignore` に書いてください
+    - 書かないと、コミットしていない変更に見えて、検証で止まることがあります
 - `checks` の各行には、`kind` を足せます
   - 値は `format` だけで、整形の検証に付けます
   - 省くと、ふつうの検証として流します
