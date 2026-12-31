@@ -52,7 +52,7 @@ export function createScheduledCommandRunner(options: {
       if (confined === null) {
         return start(argv, passGhLogin ? withLogin : hidden);
       }
-      const env = { ...hidden, ...confinement.env };
+      const env = { ...hidden, ...confinement.env(confined) };
       if (!passGhLogin) return start(confinement.wrap(confined, argv), env);
       return options.lendGhLogin(async (configDir) => {
         if (configDir === undefined) return { kind: "no_gh_login" };

@@ -37,9 +37,9 @@ export function stayOnMac(flow: RunFlow): void {
 }
 
 // 以後のコマンドを、囲いの中で動かすようにする。囲いが効かなければ、外で動かさずに失敗にする。
-async function openConfinement(flow: RunFlow) {
+async function openConfinement(flow: RunFlow, mode: SandboxRequest["mode"]) {
   const { deps, run, stop } = flow;
-  const opened = await deps.openConfinement(run);
+  const opened = await deps.openConfinement(run, mode);
   stop.check();
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
   settlePlace(flow, opened.place);
@@ -53,7 +53,7 @@ async function openConfinement(flow: RunFlow) {
  *
  * @param flow 実行の流れ。
  * @param config 準備で決めたコミットの設定。なければ null。
- * @param mode 残っている VM の扱い(`SandboxRequest`)。
+ * @param mode 残っている VM と、囲いの中のホームの扱い(`SandboxRequest`)。
  * @returns VM を開いた結果。VM を使わなければ undefined。
  * @throws VM か囲いを使えなければ、`sandbox_failed` の失敗。
  */
@@ -64,7 +64,7 @@ export async function openPlace(
 ): Promise<OpenedPlace | undefined> {
   const { deps, run, stop, item } = flow;
   if (!needsDocker(config) && !setsUpDocker(item)) {
-    if (needsConfinement(config)) await openConfinement(flow);
+    if (needsConfinement(config)) await openConfinement(flow, mode);
     else settlePlace(flow, ON_MAC);
     return undefined;
   }
