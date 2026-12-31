@@ -21,7 +21,7 @@
 | 見えない文字の検査     | `bun tools/hidden-characters/main.ts`                                                       |
 | 型検査                 | `bun run typecheck`                                                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                                 |
-| 未使用コードの検出     | `bunx knip`                                                                                 |
+| 未使用コードの検出     | `env CI=true bunx knip`                                                                     |
 | テスト                 | `bun run test:parallel`                                                                     |
 | 依存の脆弱性の検査     | `bun audit`                                                                                 |
 | GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき）             |
@@ -240,7 +240,10 @@
 - 依存は、使い始めるときに追加する
   - 先回りして入れない
 - Bun の標準機能で足りるなら追加しない
-- 追加したら `bunx knip` を通す
+- 追加したら `env CI=true bunx knip` を通す
+  - `CI=true` を外さない
+    - 理由: 外すと、git のフックを止めた環境で `lefthook` が未使用と出るため
+    - knip は、`CI` がなければ、入っているフックから `lefthook` の使用を数える
 - `knip.json` の `ignoreDependencies` で警告を隠さない
   - 例外は、knip が読めない設定ファイルからだけ参照される依存（`bunfig.toml` の `bun-plugin-tailwind` など）
 

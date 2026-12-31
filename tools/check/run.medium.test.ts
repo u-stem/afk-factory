@@ -69,4 +69,21 @@ describe("the checks of this repository", () => {
     const checks = read.kind === "present" ? read.config.checks : [];
     expect(selectChecks(checks).map((check) => check.name)).toContain(name);
   });
+
+  // `CI=true` のない knip は、git のフックを止めた環境で、lefthook を未使用と出す。
+  test.each([
+    "CLAUDE.md",
+    ".github/workflows/ci.yml",
+    "docs/development/testing.md",
+  ])("writes the knip command in %s as in the settings", async (path) => {
+    const read = parseRepoConfig(
+      await Bun.file(join(REPO_ROOT, ".afktory", "config.json")).text(),
+    );
+    const checks = read.kind === "present" ? read.config.checks : [];
+    const text = await Bun.file(join(REPO_ROOT, path)).text();
+    const written = text.match(/(?:env )?(?:CI=\S+ )?bunx (?:--bun )?knip\b/g);
+    expect([...new Set(written)]).toEqual(
+      checks.filter(({ name }) => name === "knip").map(({ run }) => run),
+    );
+  });
 });
