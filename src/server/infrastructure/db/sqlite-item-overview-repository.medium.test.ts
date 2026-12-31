@@ -24,9 +24,9 @@ const overviewOf = (before: string): Overview => ({
   after: "They find it.",
   blocks: [
     {
-      kind: "tags",
+      kind: "list",
       title: "Not covered",
-      items: [{ text: "Login", tone: "plain" }],
+      items: ["Login"],
     },
   ],
 });

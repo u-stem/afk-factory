@@ -740,6 +740,8 @@ describe("a large item from an Issue that the factory routes", () => {
           recommended: 1,
           reason: "It is small.",
           points: [1],
+          when: null,
+          redoOptions: [],
         },
       ],
     });

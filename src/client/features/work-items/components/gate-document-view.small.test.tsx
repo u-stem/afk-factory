@@ -609,13 +609,14 @@ describe("the impact and the sections of a design", () => {
 
 describe("a design with an overview", () => {
   const OVERVIEW: DesignView["overview"] = {
+    headline: null,
     before: "It stops.",
     after: "It retries.",
     blocks: [
       {
-        kind: "tags",
+        kind: "list",
         title: "Not covered",
-        items: [{ text: "Login", tone: "plain" }],
+        items: ["Login"],
       },
     ],
     questions: [],
@@ -742,6 +743,17 @@ describe("a design with an overview", () => {
     );
   });
 
+  test("shows what the design comes to above everything else", () => {
+    expect(
+      textOf(
+        content({
+          ...OVERVIEWED,
+          overview: { ...OVERVIEW, headline: "It retries by itself." },
+        }),
+      ),
+    ).toStartWith("It retries by itself.今It stops.");
+  });
+
   const ASKED: DesignView = {
     ...OVERVIEWED,
     openQuestions: ["Should the search ignore case?", "Who reads it?"],
@@ -754,6 +766,8 @@ describe("a design with an overview", () => {
           recommended: 1,
           reason: "",
           points: ["Should the search ignore case?"],
+          when: null,
+          redoOptions: [],
         },
       ],
     },

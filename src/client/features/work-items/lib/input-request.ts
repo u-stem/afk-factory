@@ -7,8 +7,9 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   type AnswerChoice,
-  answersToSend,
+  noteAfterAnswers,
   type Question,
+  saidAnswersOf,
 } from "@/client/features/work-items/lib/question-answers";
 import {
   connectionFailureMessage,
@@ -65,18 +66,7 @@ export function noteWithAnswers(
   choices: readonly AnswerChoice[],
   note: string,
 ): string {
-  const answers = new Map(
-    answersToSend(questions, choices).map(
-      ({ question, answer }) => [question, answer] as const,
-    ),
-  );
-  const lines = questions.flatMap(({ text }, place) => {
-    const answer = answers.get(place);
-    return answer === undefined ? [] : [`「${text}」には「${answer}」`];
-  });
-  return [lines.join("\n"), note.trim()]
-    .filter((part) => part !== "")
-    .join("\n\n");
+  return noteAfterAnswers(saidAnswersOf(questions, choices), note);
 }
 
 /** 入力待ちのカードで、エラーを結ぶ欄の名前。欄は、補足だけである。 */

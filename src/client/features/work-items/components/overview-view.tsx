@@ -15,14 +15,11 @@ type OverviewBlockView = OverviewView["blocks"][number];
 type ChangeLabels = { readonly before: string; readonly after: string };
 
 type Mark = { readonly text: string; readonly tone: Tone };
-type Tone = Extract<
-  OverviewBlockView,
-  { kind: "tags" }
->["items"][number]["tone"];
 type BlockOf<K extends OverviewBlockView["kind"]> = Extract<
   OverviewBlockView,
   { kind: K }
 >;
+type Tone = BlockOf<"flow">["trunk"][number]["tone"];
 
 const TONES = {
   main: "border-tone-main-line bg-tone-main-fill text-tone-main",
@@ -159,6 +156,25 @@ function Numbers({ block }: { block: BlockOf<"numbers"> }) {
   );
 }
 
+// 1行に1つずつ並べる。札にして横へ流すと、読む順が分からず、押せるものにも見えるため。
+function List({ block }: { block: BlockOf<"list"> }) {
+  return (
+    <ul className="space-y-1">
+      {block.items.map((text, index) => (
+        <li key={`${index}-${text}`} className="flex gap-3 text-sm/6">
+          <span
+            aria-hidden="true"
+            className="mt-2.25 ml-1 size-1.5 shrink-0 rounded-full bg-muted-foreground"
+          />
+          <span className="min-w-0 wrap-anywhere">
+            <Phrases text={text} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Table({ block }: { block: BlockOf<"table"> }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
@@ -223,16 +239,8 @@ function blockBody(block: OverviewBlockView): ReactNode {
       return <Numbers block={block} />;
     case "table":
       return <Table block={block} />;
-    case "tags":
-      return (
-        <ul className="flex flex-wrap gap-1.5">
-          {block.items.map((mark, index) => (
-            <li key={`${index}-${mark.text}`}>
-              <Tag mark={mark} />
-            </li>
-          ))}
-        </ul>
-      );
+    case "list":
+      return <List block={block} />;
     case "diagram":
       return (
         <div className="rounded-xl border bg-card px-4">

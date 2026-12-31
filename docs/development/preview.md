@@ -449,7 +449,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 直した反論だけの反証は、`/items/:design-gate/runs` にある
     - 終えられなかった反証は、`/items/:design-redone/runs` にある
   - 設計の図解（`tools/showcase/overview-fixtures.ts`）
-    - 流れ、表、短い語の並びは、`/items/:combined-gate/runs` にある
+    - 流れ、表、短い文の並びは、`/items/:combined-gate/runs` にある
     - 手順と数は、`/items/:design-redone/runs` にある
     - 図解のない設計は、`/items/:design-gate/runs` にある
     - 人が答える問いは、`/items/:combined-gate/runs` にある

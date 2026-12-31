@@ -10,7 +10,10 @@ import { CiFilesSection } from "@/client/features/work-items/components/ci-files
 import { CiRepairNotice } from "@/client/features/work-items/components/ci-repair-notice";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
 import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
-import { GateReviewSection } from "@/client/features/work-items/components/gate-review-section";
+import {
+  GateReviewSection,
+  type OpensRedo,
+} from "@/client/features/work-items/components/gate-review-section";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import { IssueChangeNotice } from "@/client/features/work-items/components/issue-change-notice";
@@ -101,9 +104,9 @@ function DocumentGate({
   runs: readonly Run[];
   gate: Gate<Run> | undefined;
   requirements: ReturnType<typeof unapprovedRequirementsOf>;
-  onRedo: () => void;
+  onRedo: OpensRedo;
   onRedoMockup: () => void;
-  onRedoFromRequirements: (() => void) | undefined;
+  onRedoFromRequirements: OpensRedo | undefined;
 }) {
   const mockupProgress = mockupRevisionProgressText(runs);
   return (
@@ -168,11 +171,11 @@ export function DetailRunsTab({
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
   /** 「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く。 */
-  onRedo: () => void;
+  onRedo: OpensRedo;
   /** 「モックアップを直す」を押したときに、ダイアログを開く。 */
   onRedoMockup: () => void;
   /** 「要件からやり直す」を押したときに、ダイアログを開く。要件からやり直せないときは undefined。 */
-  onRedoFromRequirements: (() => void) | undefined;
+  onRedoFromRequirements: OpensRedo | undefined;
 }) {
   const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
   // 設計の確認が、設計と一緒に承認する要件。要件と設計の門をまとめた流れだけが持つ。

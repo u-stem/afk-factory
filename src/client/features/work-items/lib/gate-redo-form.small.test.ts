@@ -50,6 +50,36 @@ describe.each(GATE_DOCUMENT_NAMES)(
       expect(errors.fields.note).toBe("2000文字以内で入力してください。");
     });
 
+    test("tells that the answers count too when they go along", () => {
+      const errors = redoFailureErrors(
+        own,
+        {
+          ok: false,
+          reason: "invalid",
+          errors: [{ field: "note", code: "too_long", max: 2000 }],
+        },
+        true,
+      );
+
+      expect(errors.fields.note).toBe(
+        "一緒に伝える答えと合わせて、2000文字以内で入力してください。",
+      );
+    });
+
+    test("tells another error as it is when answers go along", () => {
+      const errors = redoFailureErrors(
+        own,
+        {
+          ok: false,
+          reason: "invalid",
+          errors: [{ field: "note", code: "required" }],
+        },
+        true,
+      );
+
+      expect(errors.fields.note).toBe("入力してください。");
+    });
+
     test("puts an error of no field in the form", () => {
       const errors = redoFailureErrors(own, {
         ok: false,

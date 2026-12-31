@@ -109,12 +109,12 @@ export const DESCRIPTION_OVERVIEW: Overview = {
       ],
     },
     {
-      kind: "tags",
+      kind: "list",
       title: "しないこと",
       items: [
-        { text: "一部の商品だけの取り消し", tone: "plain" },
-        { text: "発送した後の返品の変更", tone: "plain" },
-        { text: "取り消しの理由を聞く", tone: "plain" },
+        "注文の一部の商品だけは、取り消せない",
+        "発送した後の返品は、今と同じ",
+        "取り消しの理由は聞かない",
       ],
     },
   ],

@@ -12,9 +12,9 @@ const OVERVIEW = {
   after: "It retries.",
   blocks: [
     {
-      kind: "tags",
+      kind: "list",
       title: "Not covered",
-      items: [{ text: "Login", tone: "plain" }],
+      items: ["Login"],
     },
   ],
 };

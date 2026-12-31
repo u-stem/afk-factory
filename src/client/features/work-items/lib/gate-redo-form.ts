@@ -6,9 +6,11 @@ import {
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
+import type { ApiFieldError } from "@/shared/api-types";
 import { describeFieldError } from "@/shared/field-error-text";
 import {
   GATE_DOCUMENT_TEXTS,
+  GATE_REDO_ANSWERS_LABEL,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
 import { MOCKUP_REDO_TEXTS } from "@/shared/mockup-revision-text";
@@ -46,11 +48,13 @@ export function isBlankRedoNote(note: string): boolean {
  *
  * @param target やり直しの対象。
  * @param failure やり直しを頼んだ結果のうち、失敗のもの。
+ * @param answered 選んだ答えも一緒に送ったか。長さの上限は、答えと注文を合わせた文に掛かるので、そう伝える。
  * @returns ダイアログに出すエラー。
  */
 export function redoFailureErrors(
   target: Pick<RedoTarget, "document" | "gate">,
   failure: RedoFailure,
+  answered = false,
 ): RedoFormErrors {
   const texts = GATE_DOCUMENT_TEXTS[target.document];
   return failureErrors(
@@ -62,7 +66,15 @@ export function redoFailureErrors(
         }
       : REDO_FROM_REQUIREMENTS_TEXTS,
     failure,
+    answered ? describeWithAnswers : describeFieldError,
   );
+}
+
+function describeWithAnswers(error: ApiFieldError): string {
+  const text = describeFieldError(error);
+  return error.code === "too_long"
+    ? `${GATE_REDO_ANSWERS_LABEL}と合わせて、${text}`
+    : text;
 }
 
 /**
@@ -83,10 +95,11 @@ function failureErrors(
     readonly unaffordable: string;
   },
   failure: RedoFailure,
+  describe = describeFieldError,
 ): RedoFormErrors {
   switch (failure.reason) {
     case "invalid":
-      return groupFieldErrors(failure.errors, FIELD_ORDER, describeFieldError);
+      return groupFieldErrors(failure.errors, FIELD_ORDER, describe);
     case "stale":
       return { ...NO_ERRORS, form: texts.stale };
     case "worktree_missing":

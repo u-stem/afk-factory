@@ -14,13 +14,14 @@ const NOW = new Date("2026-12-01T00:00:00.000Z");
 const DRAWN: RunOverview = {
   runId: "run-1",
   overview: {
+    headline: "It retries by itself.",
     before: "It stops.",
     after: "It retries.",
     blocks: [
       {
-        kind: "tags",
+        kind: "list",
         title: "Not covered",
-        items: [{ text: "Login", tone: "plain" }],
+        items: ["Login"],
       },
     ],
     questions: [],
@@ -94,6 +95,8 @@ describe("createSqliteDesignOverviewRepository", () => {
       recommended: null,
       reason: "",
       points: [point],
+      when: null,
+      redoOptions: [],
     });
     const kept = [asked("Which colour?"), asked("Who?")];
     createSqliteDesignOverviewRepository(db).record({

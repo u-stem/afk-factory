@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   Run,
@@ -17,6 +17,7 @@ import {
   splitActionsForPhone,
   withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
+import type { SaidAnswer } from "@/client/features/work-items/lib/question-answers";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { hasGithubEntry } from "@/shared/request-entry-text";
@@ -26,12 +27,14 @@ import { isRevisionRun } from "@/shared/run-labels";
  * 詳細の画面が開くダイアログの、開閉の状態。
  * 状態は呼んだ部品ごとに持ち、部品が外れると一緒に消える(`useScreenDialog`)。
  *
- * @returns ダイアログごとの開閉。
+ * @returns ダイアログごとの開閉。文書のやり直しは、一緒に伝える答えを添えて、`openGateRedo` か `openRequirementsRedo` で開く。
  */
 export function useDetailDialogs() {
   const edit = useScreenDialog();
   const request = useScreenDialog();
   const gateRedo = useScreenDialog();
+  // 文書のやり直しのダイアログを開いたときの、注文と一緒に伝える答え。
+  const [redoAnswers, setRedoAnswers] = useState<readonly SaidAnswer[]>([]);
   const requirementsRedo = useScreenDialog();
   const mockupRedo = useScreenDialog();
   const closeAndRetry = useScreenDialog();
@@ -41,6 +44,15 @@ export function useDetailDialogs() {
     edit,
     request,
     gateRedo,
+    redoAnswers,
+    openGateRedo: (answers: readonly SaidAnswer[]) => {
+      setRedoAnswers(answers);
+      gateRedo.setOpen(true);
+    },
+    openRequirementsRedo: (answers: readonly SaidAnswer[]) => {
+      setRedoAnswers(answers);
+      requirementsRedo.setOpen(true);
+    },
     requirementsRedo,
     mockupRedo,
     closeAndRetry,

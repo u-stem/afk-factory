@@ -49,9 +49,9 @@ const block = z.discriminatedUnion("kind", [
       .max(SIZES.numbers),
   }),
   z.strictObject({
-    kind: z.literal("tags"),
+    kind: z.literal("list"),
     title,
-    items: z.array(mark).min(1).max(SIZES.tags),
+    items: z.array(line(SIZES.text)).min(1).max(SIZES.list),
   }),
   z.strictObject({
     kind: z.literal("table"),

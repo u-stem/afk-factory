@@ -2,12 +2,18 @@ import { z } from "zod";
 
 import { parseStored } from "@/client/lib/draft";
 import type { DesignView } from "@/shared/gate-document-text";
+import { applicableQuestions } from "@/shared/question-conditions";
 
-/** 人が選んで答える問い。設計の確認と、入力待ちのカードが使う。 */
+type OverviewQuestion = NonNullable<
+  DesignView["overview"]
+>["questions"][number];
+
+/** 人が選んで答える問い。設計の確認と、入力待ちのカードが使う。場合(`when`)と、設計の書き直しが要る選択肢(`redoOptions`)は、設計の問いだけが持つ。 */
 export type Question = Pick<
-  NonNullable<DesignView["overview"]>["questions"][number],
+  OverviewQuestion,
   "text" | "options" | "recommended" | "reason"
->;
+> &
+  Partial<Pick<OverviewQuestion, "when" | "redoOptions">>;
 
 /** 1つの問いへの選び。`choice` は、選択肢の位置(0から)か、自分で書くか、まだ選んでいないか。`own` は、自分で書いた文。 */
 export type AnswerChoice = {
@@ -39,8 +45,162 @@ export function answerTextOf(
   return choice === null ? "" : (options[choice] ?? "");
 }
 
+// 問いの位置、問い、今の答えの組。まだ選びのない問いは、開いたときの選びで読む。
+const answeredOf = (
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+) =>
+  questions.map((asked, index) => ({
+    index,
+    asked,
+    answer: answerTextOf(asked, choices[index] ?? startingChoice(asked)),
+  }));
+
 /**
- * 送る答え。答えていない問いは含めない。
+ * 今の選びで、答える意味のある問いを選ぶ(`applicableQuestions`)。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns 問いと同じ順の、画面に出して、送るか。
+ */
+export function questionsInPlay(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): readonly boolean[] {
+  const answered = answeredOf(questions, choices);
+  return applicableQuestions(questions, (index) => answered[index]?.answer);
+}
+
+/**
+ * 設計が、もう1つに決めている問いか。選択肢が、勧めるもの1つだけのとき。
+ *
+ * @param question 問い。
+ */
+export function isSettled({
+  options,
+  recommended,
+}: Pick<Question, "options" | "recommended">): boolean {
+  return options.length === 1 && recommended === 1;
+}
+
+/**
+ * 選んだ答えのうち、今の設計ではできないもの。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ * @returns 先に並ぶ問いの、選んだ選択肢の文。なければ undefined。
+ */
+export function choiceBeyondDesign(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): string | undefined {
+  const inPlay = questionsInPlay(questions, choices);
+  return questions
+    .flatMap(({ options, redoOptions = [] }, index) => {
+      const choice = choices[index]?.choice;
+      return inPlay[index] === true &&
+        typeof choice === "number" &&
+        redoOptions.includes(choice + 1)
+        ? options.slice(choice, choice + 1)
+        : [];
+    })
+    .at(0);
+}
+
+// 今の選びで答える意味のある問いのうち、答えのあるもの。
+function givenOf(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+) {
+  const inPlay = questionsInPlay(questions, choices);
+  return answeredOf(questions, choices).filter(
+    ({ index, answer }) => inPlay[index] === true && answer !== "",
+  );
+}
+
+/** 問いの文と、それへの答えの文。 */
+export type SaidAnswer = { readonly question: string; readonly answer: string };
+
+/**
+ * 今の選びで答える意味のある問いと、その答え。答えていない問いは含めない。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ */
+export function saidAnswersOf(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): readonly SaidAnswer[] {
+  return givenOf(questions, choices).map(({ asked, answer }) => ({
+    question: asked.text,
+    answer,
+  }));
+}
+
+/**
+ * 今の設計に入っていない答え。文書のやり直しで、注文と一緒に伝える。
+ *
+ * 勧めと違う答えと、開いたときには要らなかった問いへの答えである。後のものは、勧めのとおりでも含める。今の設計は、その問いが要らないものとして書いてあるためである。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ */
+export function answersOutsideDesign(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): readonly SaidAnswer[] {
+  const assumed = questionsInPlay(questions, []);
+  return givenOf(questions, choices)
+    .filter(
+      ({ index, asked, answer }) =>
+        assumed[index] !== true ||
+        answer !== answerTextOf(asked, startingChoice(asked)),
+    )
+    .map(({ asked, answer }) => ({ question: asked.text, answer }));
+}
+
+/**
+ * 答えと、人が書いた文を、1つの文にする。答えは1件1行で並べ、文の前に置く。
+ *
+ * 読むエージェントには、問いの並びを渡さないので、何への答えかも書く。
+ *
+ * @param answers 答え。
+ * @param note 人が書いた文。
+ * @returns 渡す文。答えも文もなければ空。
+ */
+export function noteAfterAnswers(
+  answers: readonly SaidAnswer[],
+  note: string,
+): string {
+  const lines = answers.map(
+    ({ question, answer }) => `「${question}」には「${answer}」`,
+  );
+  return [lines.join("\n"), note.trim()]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
+
+/**
+ * 設計がもう1つに決めている問いのうち、人が答えを替えたものの数。今の選びでは答える意味のない問いは、出していないので、数えない。
+ *
+ * @param questions 問い。
+ * @param choices 問いと同じ順の選び。
+ */
+export function changedSettledCount(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+): number {
+  const inPlay = questionsInPlay(questions, choices);
+  return questions.filter(
+    (asked, index) =>
+      inPlay[index] === true &&
+      isSettled(asked) &&
+      (choices[index]?.choice ?? 0) !== 0,
+  ).length;
+}
+
+/**
+ * 送る答え。答えていない問いと、今の選びでは答える意味のない問いは含めない。
  *
  * @param questions 問い。
  * @param choices 問いと同じ順の選び。
@@ -49,17 +209,14 @@ export function answersToSend(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): readonly { readonly question: number; readonly answer: string }[] {
-  return questions.flatMap((asked, question) => {
-    const answer = answerTextOf(
-      asked,
-      choices[question] ?? startingChoice(asked),
-    );
-    return answer === "" ? [] : [{ question, answer }];
-  });
+  return givenOf(questions, choices).map(({ index, answer }) => ({
+    question: index,
+    answer,
+  }));
 }
 
 /**
- * まだ答えていない問いの数。
+ * まだ答えていない問いの数。今の選びでは答える意味のない問いは、数えない。
  *
  * 設計の確認では、勧めのある点は、答えなくても、勧める選択肢で進む。勧めのない点は、実装が止まって問うことがある。
  *
@@ -71,11 +228,11 @@ export function unansweredOf(
   questions: readonly Question[],
   choices: readonly AnswerChoice[],
 ): { readonly recommended: number; readonly open: number } {
-  const left = questions.filter(
-    (asked, index) =>
-      answerTextOf(asked, choices[index] ?? startingChoice(asked)) === "",
+  const inPlay = questionsInPlay(questions, choices);
+  const left = answeredOf(questions, choices).filter(
+    ({ index, answer }) => inPlay[index] === true && answer === "",
   );
-  const open = left.filter(({ recommended }) => recommended === null).length;
+  const open = left.filter(({ asked }) => asked.recommended === null).length;
   return { recommended: left.length - open, open };
 }
 

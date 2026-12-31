@@ -18,13 +18,14 @@ import {
 } from "@/server/infrastructure/design-overview-format";
 
 const OVERVIEW = {
+  headline: "It retries by itself.",
   before: "It stops.",
   after: "It retries.",
   blocks: [
     {
-      kind: "tags",
+      kind: "list",
       title: "Not covered",
-      items: [{ text: "Login", tone: "plain" }],
+      items: ["Login"],
     },
   ],
   questions: [
@@ -34,6 +35,8 @@ const OVERVIEW = {
       recommended: 1,
       reason: "It asks little.",
       points: [1],
+      when: null,
+      redoOptions: [],
     },
   ],
 };
@@ -84,6 +87,7 @@ describe("parseStoredOverview", () => {
 
   test("reads an overview stored before the questions as one without them", () => {
     const {
+      headline: _headline,
       questions: _questions,
       requirementPoints: _points,
       ...earlier
@@ -91,9 +95,19 @@ describe("parseStoredOverview", () => {
 
     expect<unknown>(parseStoredOverview(JSON.stringify(earlier))).toEqual({
       ...earlier,
+      headline: null,
       questions: [],
       requirementPoints: [],
     });
+  });
+
+  test("reads a question stored before the conditions as one that is always asked", () => {
+    const earlier = JSON.stringify(STORED).replace(
+      ',"when":null,"redoOptions":[]',
+      "",
+    );
+
+    expect<unknown>(parseStoredOverview(earlier)).toEqual(STORED);
   });
 
   test.each<[string, string | null]>([
@@ -133,7 +147,7 @@ describe("parseStoredOverview", () => {
       title: text,
       items: list(record({ value: text, note: text }), 1),
     }),
-    record({ kind: constant("tags"), title: text, items: list(mark, 1) }),
+    record({ kind: constant("list"), title: text, items: list(text, 1) }),
     record({
       kind: constant("table"),
       title: text,
@@ -150,11 +164,19 @@ describe("parseStoredOverview", () => {
     recommended: option(constantFrom(0, 1, 2)),
     reason: text,
     points: constantFrom([1], [2]),
+    when: option(
+      record({
+        question: constantFrom(0, 1, 2),
+        option: constantFrom(0, 1, 2),
+      }),
+    ),
+    redoOptions: constantFrom([], [1], [0, 2]),
   });
 
   test("reads back every overview that was kept from an answer", async () => {
     await expectForAll(
       record({
+        headline: text,
         before: text,
         after: text,
         blocks: list(block, 1),
