@@ -1,5 +1,5 @@
 import { m, useIsPresent } from "motion/react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
@@ -59,6 +59,20 @@ const questionsOf = (gate: GateContent): readonly GateQuestion[] =>
 // 要点のある設計か。一緒に承認する要件の全文も、要点の下に畳む。
 const isOverviewed = (gate: GateContent): boolean =>
   gate.document === "design" && gate.content.overview !== null;
+
+// 全文を見せた後に要点が届いても、開き直すまでは全文のままにする。読んでいる文が、下へ動いて畳まれないようにするため(`ItemDescription` と同じ)。
+// 設計が替わったら、新しい設計の要点を出す。
+function useSteadyGate<T extends GateContent>(gate: T, version: string): T {
+  const [readInFull, setReadInFull] = useState<string>();
+  if (gate.document !== "design") return gate;
+  if (gate.content.overview === null) {
+    if (readInFull !== version) setReadInFull(version);
+    return gate;
+  }
+  return readInFull === version
+    ? { ...gate, content: { ...gate.content, overview: null } }
+    : gate;
+}
 
 /** 文書のやり直しのダイアログを開く関数。注文と一緒に伝える答えを受け取る。 */
 export type OpensRedo = (answers: readonly SaidAnswer[]) => void;
@@ -234,7 +248,7 @@ function GateDecision({
  */
 export function GateReviewSection({
   itemId,
-  gate,
+  gate: latest,
   requirements,
   judgedHardToUndo,
   acceptanceCriteria,
@@ -253,9 +267,10 @@ export function GateReviewSection({
 }) {
   const headingId = useId();
   const present = useIsPresent();
+  const version = `${latest.run.id} ${latest.content.digest}`;
+  const gate = useSteadyGate(latest, version);
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const questions = questionsOf(gate);
-  const version = `${gate.run.id} ${gate.content.digest}`;
   const { choices, choose, discard } = useQuestionAnswers({
     key: gateAnswersDraftKey(itemId),
     scope: gate.run.id,

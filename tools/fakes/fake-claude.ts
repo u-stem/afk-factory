@@ -1339,6 +1339,13 @@ function structuredAnswer(
   if (isPrBodySchema(schema)) {
     return { value: { prBody: prText(session.title).body }, viaTool: false };
   }
+  // 見本の設計は、要点を持つかを、見本の側で決めてある。確認を待つ設計の見張りが頼んでも、答えない。
+  if (
+    hasProperty(schema, "irreversible") &&
+    !call.prompt.includes(FAKE_DESIGN.summary)
+  ) {
+    return { value: null, viaTool: false };
+  }
   const fixed = FIXED_ANSWERS.find(([key]) => hasProperty(schema, key));
   if (fixed !== undefined) return { value: fixed[1], viaTool: false };
   if (hasProperty(schema, "largeChange")) {

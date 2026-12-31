@@ -75,6 +75,7 @@ import { createDeleteScheduledCheck } from "@/server/application/delete-schedule
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createDockerCheck } from "@/server/application/docker-check";
 import { createDockerUse } from "@/server/application/docker-use";
+import { createDrawDesignOverviews } from "@/server/application/draw-design-overviews";
 import { createDrawItemOverviews } from "@/server/application/draw-item-overviews";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -1573,6 +1574,7 @@ const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 // 実行のエージェントの出力を読む。実行が本文の確認に、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
+const designOverviewRepository = createSqliteDesignOverviewRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
 const designMockupRepository = createSqliteDesignMockupRepository(db);
 const mockupRevisionRepository = createSqliteMockupRevisionRepository(db);
@@ -1654,7 +1656,7 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
-  designOverviews: createSqliteDesignOverviewRepository(db),
+  designOverviews: designOverviewRepository,
   mockupRevisions: mockupRevisionRepository,
   images: workItemImageRepository,
   imageFiles: createRunImageFiles(),
@@ -1904,6 +1906,30 @@ const drawItemOverviews = createDrawItemOverviews({
   ids: uuidV7IdGenerator,
   log: logLine,
   logError: errorLogOf("item_overview").logError,
+});
+// 人の確認を待つ設計のうち、読める要点がないものを、まとめ直す。見張り(`watchDesignOverviews`)が流す。
+const drawDesignOverviews = createDrawDesignOverviews({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  runDesigns: runDesignRepository,
+  runRequirements: runRequirementsRepository,
+  designOverviews: designOverviewRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  designOverviewFormat: DESIGN_OVERVIEW_FORMAT,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError: errorLogOf("design_overview").logError,
 });
 const startNextWorkItem = createStartNextWorkItem({
   splits: workItemSplitRepository,
@@ -4054,6 +4080,19 @@ const watchItemOverviews = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 確認を待つ設計の要点の見張り。要点は、ふつうは門で止まる前にまとめてあるので、まとめられなかった設計だけを、間隔で拾う。
+// 止める合図は、見張りを止めるときに出す。
+const designOverviewsAbort = new AbortController();
+const watchDesignOverviews = createWatcher(
+  "summarize the designs that wait for a person",
+  async () => {
+    if (stopped) return;
+    await drawDesignOverviews(designOverviewsAbort.signal);
+  },
+  errorLogOf("design_overview").logError,
+  WATCH_UNLESS_HELD,
+);
+
 // CI の失敗の見張り。PR の取り込みと同じ間隔で流す。取り込みとは別の見張りにする。エージェントの待ちで、ほかの PR の取り込みを止めないため。
 // 止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次の失敗に進まない。
 const failedCiAbort = new AbortController();
@@ -4345,6 +4384,7 @@ const runnerWatchers = [
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: briefInputWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: watchItemOverviews, everyMs: START_INTERVAL_MS },
+  { run: watchDesignOverviews, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchFailedCi, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
@@ -4376,6 +4416,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   routePatternsAbort.abort();
   briefInputAbort.abort();
   itemOverviewsAbort.abort();
+  designOverviewsAbort.abort();
   failedCiAbort.abort();
   scheduledChecksAbort.abort();
   control.stopAll();

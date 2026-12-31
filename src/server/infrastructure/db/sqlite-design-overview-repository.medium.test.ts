@@ -115,6 +115,16 @@ describe("createSqliteDesignOverviewRepository", () => {
     }).toThrow("The run run-1 already has a design overview");
   });
 
+  test("takes the place of an overview that cannot be read back", () => {
+    const repository = createSqliteDesignOverviewRepository(db);
+    repository.record(DRAWN);
+    db.update(runDesignOverviews).set({ overview: "{}" }).run();
+
+    repository.record(DRAWN);
+
+    expect(designs().findByRun("run-1")?.overview).toEqual(SHOWN);
+  });
+
   test("reads a design whose overview cannot be read as one without it", () => {
     createSqliteDesignOverviewRepository(db).record(DRAWN);
     db.update(runDesignOverviews).set({ overview: "{}" }).run();

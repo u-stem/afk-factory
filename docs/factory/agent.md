@@ -1724,6 +1724,18 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - 置き場は、`src/server/infrastructure/item-overview-format.ts` である
 - モデルと effort は、起動の目的 `readiness` で選ぶ
 
+## 設計の要点のまとめ直しの起動
+
+確認を待つ設計の見張り（[pipeline.md](./pipeline.md) の「設計の要点」）が、エージェントを起こす。
+起こし方は、入力待ちの要点の起動（上の「入力待ちの要点の起動」）と同じである。
+
+- 違うのは、次の3つである
+  - 頼む文と、答えの形
+    - 実行の中でまとめるときと同じである（`designOverviewRequest`）
+  - 金額と時間の上限（[limits.md](./limits.md) の「設計の要点の上限」）
+  - 起こす前に、印を書かない
+- モデルと effort は、起動の目的 `plan` で選ぶ
+
 ## アシスタントの起動
 
 画面の質問に答えるアシスタントが、質問ごとに、エージェントを1回起こす。

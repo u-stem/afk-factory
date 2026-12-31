@@ -842,7 +842,7 @@ export const runDesignMockups = sqliteTable("run_design_mockups", {
 });
 
 // 設計の要点。人の確認で止まる直前に、エージェントが、設計を、承認する人が読む1ページにまとめたもの。
-// 実行ごとに1行で、足すだけで書き換えない。まとめられなかったときは、行を作らない。
+// 実行ごとに1行で、まとめられなかったときは、行を作らない。読み戻せる行は、書き換えない。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runDesignOverviews = sqliteTable("run_design_overviews", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。

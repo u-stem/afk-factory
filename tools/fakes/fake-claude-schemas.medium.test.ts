@@ -43,6 +43,7 @@ import {
   REVIEW_TRIAGE_FORMAT,
 } from "@/server/infrastructure/review-report";
 
+import { FAKE_DESIGN } from "./fake-claude";
 import { type Fakes, writeFakes } from "./fakes";
 
 // 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
@@ -171,7 +172,7 @@ const ANSWERED = [
   {
     name: "overview of a design",
     jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchema,
-    prompt: "Draw the overview.",
+    prompt: `Draw the overview of this: ${FAKE_DESIGN.summary}`,
     accepts: (value: unknown) =>
       readOverview(
         DESIGN_OVERVIEW_FORMAT.parse(value),
@@ -182,7 +183,7 @@ const ANSWERED = [
   {
     name: "overview of a design with a mockup",
     jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchemaWithMockup,
-    prompt: "Draw the overview.",
+    prompt: `Draw the overview of this: ${FAKE_DESIGN.summary}`,
     accepts: (value: unknown) =>
       DESIGN_OVERVIEW_FORMAT.parse(value) !== undefined,
   },
