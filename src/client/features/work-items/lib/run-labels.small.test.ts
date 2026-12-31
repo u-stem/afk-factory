@@ -138,6 +138,7 @@ describe("pausedRunHint", () => {
     ["usage_limit", "再開するとこの回の続きから進めます。"],
     ["requirements_redo", "実行の枠が空いたら要件を書き直します。"],
     ["design_redo", "実行の枠が空いたら設計を書き直します。"],
+    ["mockup_redo", "実行の枠が空いたらモックアップを直します。"],
   ])("tells what moves the paused run on (%s)", (pauseReason, text) => {
     expect(
       pausedRunHint({
@@ -179,6 +180,7 @@ describe("pausedRunHint", () => {
     ["design_review", "続き"],
     ["requirements_redo", "要件の書き直し"],
     ["design_redo", "設計の書き直し"],
+    ["mockup_redo", "モックアップの直し"],
   ])(
     "tells the wait of the factory instead of the slot (%s)",
     (pauseReason, subject) => {
@@ -197,6 +199,7 @@ describe("pausedRunHint", () => {
     ["design_review", "続き"],
     ["requirements_redo", "要件の書き直し"],
     ["design_redo", "設計の書き直し"],
+    ["mockup_redo", "モックアップの直し"],
   ])(
     "does not tell when it starts while the repository cannot be used (%s)",
     (pauseReason, subject) => {

@@ -182,6 +182,7 @@ const PAUSE_LABELS = {
   usage_limit: "利用の上限に達しました",
   requirements_redo: GATE_DOCUMENT_TEXTS.requirements.redoWaitingText,
   design_redo: GATE_DOCUMENT_TEXTS.design.redoWaitingText,
+  mockup_redo: "モックアップの直しを待っています",
   ...DECISION_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
@@ -659,7 +660,7 @@ function startBlockerText(
 
 // ほかの実行との重なりより、続きを止めているファクトリー全体の理由を先に言うか。
 // 更新を待つ間は、別の実行が動いていて重なりの印が付きやすく、重なりを先に言うと、更新のことが隠れるため。人が解く理由は、今までどおり先に言う。
-// 要件か設計のやり直しの帯と行は、ファクトリー全体の理由を言わないので、重なりを言う。
+// 要件か設計のやり直しと、モックアップの直しの帯と行は、ファクトリー全体の理由を言わないので、重なりを言う。
 function overlapYieldsToWait(
   item: Pick<WorkItemSummary, "startBlocker"> &
     Partial<Pick<WorkItemSummary, "run">> &
@@ -670,8 +671,24 @@ function overlapYieldsToWait(
     (item.startBlocker === "repository_busy" ||
       item.startBlocker === "pull_request_busy" ||
       item.startBlocker === "docker_busy") &&
-    item.run?.pauseReason !== "requirements_redo" &&
-    item.run?.pauseReason !== "design_redo"
+    !isRedoWait(item.run?.pauseReason)
+  );
+}
+
+/**
+ * 人が書き直しか直しを頼み、始まるのを待つ一時停止か。
+ *
+ * どれも、「再開」を押した時刻を持って待つが、人が再開を押したのではない。
+ *
+ * @param reason 一時停止の理由。
+ */
+export function isRedoWait(
+  reason: PauseReason | null | undefined,
+): reason is "requirements_redo" | "design_redo" | "mockup_redo" {
+  return (
+    reason === "requirements_redo" ||
+    reason === "design_redo" ||
+    reason === "mockup_redo"
   );
 }
 
@@ -699,8 +716,8 @@ type PauseFields = Pick<
  * 人の判断を待つ一時停止(`isDecisionPauseReason`)は、人が承認すると「再開」を押した時刻が書かれるが、人が再開を押すのではない。
  * 再開とは呼ばず、承認したことと、実行の枠が空いたら続きを進めることを出す(`APPROVED_WAITING_TEXT`)。
  * どちらも、ファクトリー全体の理由で始まらない間は、枠や再開を待つ文の代わりに、その理由を言う(`continuationWaitText`)。
- * ただし、要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
- * 再開とは呼ばず、書き直しを待っていることを出す。
+ * ただし、要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)と、モックアップの直しを頼んだ実行(`mockup_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
+ * 再開とは呼ばず、書き直しか直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
@@ -721,10 +738,7 @@ export function pauseText(
   wait?: ContinuationHold | null,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
-  if (
-    run.pauseReason === "requirements_redo" ||
-    run.pauseReason === "design_redo"
-  ) {
+  if (isRedoWait(run.pauseReason)) {
     return PAUSE_LABELS[run.pauseReason];
   }
   if (run.resumeRequested) {

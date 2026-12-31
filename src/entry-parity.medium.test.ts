@@ -191,6 +191,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /work-items/:id/runs/:runId/design-approval":
     screenOnly("document_gate"),
   "POST /work-items/:id/runs/:runId/design-redo": screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/mockup-redo": screenOnly("document_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
@@ -521,6 +522,7 @@ const API_USE_CASES: ApiUseCases = {
   approvePush: unused,
   approveGateDocument: unused,
   redoGateDocument: unused,
+  redoMockup: unused,
   recordCloseReason: unused,
   requestChanges: unused,
   requestConflictResolution: unused,

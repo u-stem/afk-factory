@@ -39,6 +39,7 @@ import type { InvestigationReportFormat } from "@/server/application/ports/inves
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
+import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
 import type { MutationReportFile } from "@/server/application/ports/mutation-report";
 import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
 import type { PackageRanges } from "@/server/application/ports/package-ranges";
@@ -212,6 +213,11 @@ export type RunWorkItemDeps = {
   >;
   /** 画面を変える設計に添える、画面のモックアップ。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
   readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
+  /** 人が頼んだ画面のモックアップの直し。頼まれたものを読み、終えた結果を書く。 */
+  readonly mockupRevisions: Pick<
+    MockupRevisionRepository,
+    "listByRun" | "finish"
+  >;
   /** タスクに付けた画像と、取り込めなかった枚数を、エージェントに渡すために読む。 */
   readonly images: Pick<
     WorkItemImageRepository,

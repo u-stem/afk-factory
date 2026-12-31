@@ -70,6 +70,7 @@ export const factorySettingsBody = z
     ciFixLimit: z.unknown().optional(),
     automatedRevisionLimit: z.unknown().optional(),
     gateRedoLimit: z.unknown().optional(),
+    mockupRedoLimit: z.unknown().optional(),
     mcpOpenItemLimit: z.unknown().optional(),
     issueOpenItemLimit: z.unknown().optional(),
     pullRequestOpenItemLimit: z.unknown().optional(),

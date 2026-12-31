@@ -72,6 +72,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -292,6 +293,7 @@ beforeEach(async () => {
       runDesigns: createSqliteRunDesignRepository(db),
       designRefutations: createSqliteDesignRefutationRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       threadResolves: createSqliteReviewThreadResolveStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
@@ -374,6 +376,7 @@ beforeEach(async () => {
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: systemClock,

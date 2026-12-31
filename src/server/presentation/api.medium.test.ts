@@ -102,6 +102,7 @@ import { createRecheckProductExtension } from "@/server/application/recheck-prod
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
+import { createRedoMockup } from "@/server/application/redo-mockup";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRemoveWorkItemImage } from "@/server/application/remove-work-item-image";
@@ -157,7 +158,10 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
-import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
+import {
+  createSqliteMockupRevisionRepository,
+  insertMockupRevision,
+} from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteOpenMatchSource } from "@/server/infrastructure/db/sqlite-open-match-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -912,6 +916,7 @@ beforeEach(() => {
       runDesigns: createSqliteRunDesignRepository(db),
       designRefutations: createSqliteDesignRefutationRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       threadResolves: createSqliteReviewThreadResolveStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
@@ -1005,6 +1010,7 @@ beforeEach(() => {
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -1077,6 +1083,18 @@ beforeEach(() => {
       dirs: { runs: "/data/runs" },
       clock: systemClock,
       ids: uuidV7IdGenerator,
+      onMayStart: () => {},
+    }),
+    redoMockup: createRedoMockup({
+      workItems: repository,
+      runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
+      mockupRevisions: createSqliteMockupRevisionRepository(db),
+      settings: settingsRepository,
+      products: productRepository,
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
       onMayStart: () => {},
     }),
     continueWorkItem: createContinueWorkItem({
@@ -6374,6 +6392,7 @@ describe("assembled design mockup API", () => {
           design: {
             mockup: { outcome: "drawn", reason: null },
             mockupVersion: 0,
+            mockupRedoable: false,
           },
         },
       ],
@@ -6383,10 +6402,10 @@ describe("assembled design mockup API", () => {
   test("returns the revised mockup, and lists its version and its open points", async () => {
     const id = await addDesigned({ ...DRAWN, openPoints: ["Before?"] });
     const revisions = createSqliteMockupRevisionRepository(db);
-    const number = revisions.request({
+    const number = insertMockupRevision(db, {
       runId: RUN,
       note: "Move the box.",
-      places: [1],
+      places: [],
       requestedAt: AT,
     });
     revisions.finish({
@@ -6414,6 +6433,125 @@ describe("assembled design mockup API", () => {
       ],
     });
   });
+});
+
+describe("assembled mockup redo API", () => {
+  const at = new Date("2026-12-06T09:00:00.000Z");
+
+  // 設計の門で止めた実行を持つタスクを足し、見本の直しを頼む。
+  async function ask(note: string) {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: HELD_RUN_ID,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+      pattern: "design_first",
+    });
+    runs.update(HELD_RUN_ID, {
+      startSha: "a".repeat(40),
+      phase: "designing",
+      result: "paused",
+      pauseReason: "design_review",
+      pausedAt: at,
+    });
+    const base = {
+      runId: HELD_RUN_ID,
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: at,
+    };
+    const designs = createSqliteRunDesignRepository(db);
+    designs.record({
+      ...base,
+      summary: "S",
+      approach: "A",
+      files: [],
+      openQuestions: [],
+    });
+    createSqliteDesignMockupRepository(db).record({
+      ...base,
+      outcome: "drawn",
+      reason: null,
+      html: "<p>Hi</p>",
+      openPoints: [],
+    });
+    db.update(workItems)
+      .set({ status: "paused" })
+      .where(eq(workItems.id, id))
+      .run();
+    const listed = () => get(`/api/work-items/${id}/runs`);
+    const before = await listed();
+    const response = await api.request(
+      `/api/work-items/${id}/runs/${HELD_RUN_ID}/mockup-redo`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          digest: designs.findByRun(HELD_RUN_ID)?.digest,
+          note,
+          places: [
+            {
+              number: 2,
+              label: "Hi\u202e",
+              heading: null,
+              tag: "p",
+              nth: 1,
+              html: "<p>Hi</p>",
+            },
+          ],
+        }),
+      },
+    );
+    return { response, before, after: await listed() };
+  }
+
+  test("pauses the same run to revise the mockup, and lists the note without the HTML of the place", async () => {
+    const { response, before, after } = await ask("  Move the box.\n");
+
+    expect(response.status).toBe(200);
+    expect(before).toMatchObject({
+      items: [{ design: { mockupRedoable: true }, mockupRevisions: [] }],
+    });
+    expect(after).toMatchObject({
+      items: [
+        {
+          pauseReason: "mockup_redo",
+          resumeRequested: true,
+          design: { mockupRedoable: false },
+          mockupRevisions: [
+            {
+              number: 1,
+              note: "Move the box.",
+              places: [{ number: 2, label: "Hi", heading: null }],
+              result: null,
+              costUsd: 0,
+              activeMs: 0,
+              finishedAt: null,
+            },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(after)).not.toContain("<p>Hi</p>");
+  });
+
+  test.each(["", "a".repeat(2001)])(
+    "answers 400 for a note that is empty or too long",
+    async (note) => {
+      const { response, after } = await ask(note);
+
+      expect(response.status).toBe(400);
+      expect(after).toMatchObject({
+        items: [{ pauseReason: "design_review", mockupRevisions: [] }],
+      });
+    },
+  );
 });
 
 describe("assembled run recording API", () => {

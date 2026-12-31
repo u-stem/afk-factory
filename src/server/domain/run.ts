@@ -56,6 +56,7 @@ export const PAUSE_REASONS = [
   "requirements_redo",
   "design_review",
   "design_redo",
+  "mockup_redo",
 ] as const;
 
 /**
@@ -255,7 +256,8 @@ export function isCanceledMidRun(
  * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
  * `requirements_review` と `design_review` は、要件か設計を書いた後に、人がそれを確かめる門で止めたこと(`gateAfter`)。
  * `requirements_redo` と `design_redo` は、人が要件か設計のやり直しを頼み、新しい実行が、まだ始まっていないこと。「再開」を押した時刻を持ち、枠が空いたら、ファクトリーが始める。
- * やり直しの2つは、人の判断を待つ一時停止ではない(`isDecisionPauseReason`)。人が待つのは、ファクトリーが始めるのである。
+ * `mockup_redo` は、人が画面のモックアップの直しを頼み、設計の門で止めた同じ実行が、まだ直し始めていないこと。やり直しと同じく「再開」を押した時刻を持つ。
+ * この3つは、人の判断を待つ一時停止ではない(`isDecisionPauseReason`)。人が待つのは、ファクトリーが始めるのである。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 

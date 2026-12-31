@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MOCKUP_REDO_LIMITS } from "@/server/domain/mockup-revision";
 import { CLOSE_REASONS } from "@/server/domain/run";
 
 // 画面が見せたコミット。SHA-1 か SHA-256 の16進だけを受ける。
@@ -31,6 +32,37 @@ export const designApprovalBody = z.strictObject({
 export const gateRedoBody = z.strictObject({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
   note: z.string(),
+});
+
+const { places, placeText, placeHtml } = MOCKUP_REDO_LIMITS;
+
+// 長さの上限のある文。長さは、画面が切るときと同じく、コードポイントの数で数える。
+const textWithin = (max: number) =>
+  z.string().refine((text) => Array.from(text).length <= max);
+
+// 見本の要素の名前。SVG の要素は、大文字も含む。
+const elementName = z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,39}$/);
+
+// 「モックアップを直す」の本文。画面が見せた設計の指紋、人の注文、注文が指す見本の場所を送る。注文は、設計のやり直しと同じく、形だけを見る。余計な項目を持つ本文は断る。
+export const mockupRedoBody = z.strictObject({
+  digest: documentDigest,
+  note: z.string(),
+  places: z
+    .array(
+      z.strictObject({
+        number: z.int().positive(),
+        label: textWithin(placeText),
+        heading: textWithin(placeText).nullable(),
+        tag: elementName,
+        nth: z.int().positive(),
+        html: textWithin(placeHtml),
+      }),
+    )
+    .max(places)
+    // 注文は場所を番号で指すので、同じ番号が2つあると、どちらか分からない。
+    .refine(
+      (all) => new Set(all.map(({ number }) => number)).size === all.length,
+    ),
 });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。

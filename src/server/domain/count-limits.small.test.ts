@@ -18,6 +18,7 @@ const EXPECTED: Readonly<Record<CountLimitKey, readonly [number, number]>> = {
   ciFixLimit: [2, 10],
   automatedRevisionLimit: [3, 10],
   gateRedoLimit: [2, 10],
+  mockupRedoLimit: [2, 10],
   mcpOpenItemLimit: [20, 100],
   issueOpenItemLimit: [20, 100],
   pullRequestOpenItemLimit: [10, 100],

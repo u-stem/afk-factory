@@ -11,7 +11,12 @@ import {
   STAGE_PARTS,
   type StagePart,
 } from "@/shared/flow-pattern";
-import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
+import {
+  isRedoWait,
+  isStopRun,
+  PHASE_LABELS,
+  phaseText,
+} from "@/shared/run-labels";
 
 // 検証で、作業が通らなかったことを表す失敗の種類。実装の段階を、受け入れられた作業として数えない(`stageProgress`)。
 const REJECTED_KINDS: ReadonlySet<Run["failureKind"]> = new Set([
@@ -157,7 +162,7 @@ const STATE_AT = {
 
 // 段階の状態を決めるときの、実行の見方。
 // `redone` は、人が設計のやり直しを頼んで終えた実行で、設計まで終えたものとして、印を付ける(中止の印にしない)。
-// `waiting` は、設計のやり直しで足され、まだ始まっていない実行で、その段階は、まだの印にする(一時停止の印にしない)。
+// `waiting` は、やり直しで足されたか、モックアップの直しを頼まれて、まだ始まっていない実行で、その段階は、まだの印にする(一時停止の印にしない)。
 // `endedAt` は、検証で通らずに止まった実行の、終わった扱いにする実装の段階の位置。ないときは -1。
 type StageRunView = {
   readonly result: RunResult;
@@ -187,7 +192,7 @@ function stateOf(index: number, at: number, run: StageRunView): StageState {
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
  * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
  * 人が要件か設計のやり直しを頼んで終えた実行は、その段階までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
- * 要件か設計のやり直しで足され、まだ始まっていない実行(理由 `requirements_redo`、`design_redo`)は、その段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
+ * 要件か設計のやり直しで足され、まだ始まっていない実行(理由 `requirements_redo`、`design_redo`)と、モックアップの直しを頼んで、まだ始まっていない実行(理由 `mockup_redo`)は、その段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
  * 検証で、作業が通らずに止まった実行(`checks_failed`、`missing_trailer`、`conflict_unresolved`)の実装の段階は、終えた印(`done`)にせず、`ended` にする。受け入れられていない作業を、成功として見せないため。
  * ほかの段階と、ほかの理由で止まった実行と、進行中、一時停止、中止の実行は、変えない。
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
@@ -228,10 +233,7 @@ export function stageProgress(
     redone:
       run.result === "canceled" &&
       (run.requirementsRedone === true || run.designRedone === true),
-    waiting:
-      run.result === "paused" &&
-      (run.pauseReason === "requirements_redo" ||
-        run.pauseReason === "design_redo"),
+    waiting: run.result === "paused" && isRedoWait(run.pauseReason),
   };
   const at = stages.findIndex(
     (stage) => stage.id === id || stage.alsoAt === id,

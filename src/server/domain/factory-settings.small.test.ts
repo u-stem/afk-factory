@@ -64,6 +64,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       ciFixLimit: 2,
       automatedRevisionLimit: 3,
       gateRedoLimit: 2,
+      mockupRedoLimit: 2,
       mcpOpenItemLimit: 20,
       issueOpenItemLimit: 20,
       pullRequestOpenItemLimit: 10,

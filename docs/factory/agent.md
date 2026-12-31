@@ -391,7 +391,10 @@
   - 画面のモックアップは、設計を書いたセッションの続きで頼む
     - 頼む文の SSOT は `src/server/application/run-work-item-mockup-prompts.ts` である
       - 読ませる頼みは `mockupPrompt`、見本は `mockupReportPrompt` である
-    - 流れの決まりは、[pipeline.md](./pipeline.md) の「画面のモックアップ」にある
+      - 人が頼んだ直しを読ませる頼みは `mockupRevisionPrompt` である
+    - 流れの決まりは、[pipeline.md](./pipeline.md) の次の節にある
+      - 「画面のモックアップ」
+      - 「画面のモックアップの直し」
   - 要件を書いた後の、実装の最初の頼みには、承認した要件を渡す
     - 受け入れ条件は、この変更が満たすべきことだと伝える
     - 要件の文は、エージェントが書いたので、データとして区切る

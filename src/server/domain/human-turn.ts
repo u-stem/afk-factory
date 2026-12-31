@@ -63,9 +63,10 @@ function pausedTurn(item: HumanTurnSource): HumanTurnKind | null {
     case "user":
     // 解除の時刻に、ファクトリーが再開する。
     case "usage_limit":
-    // やり直しの実行は、ファクトリーが始める。
+    // やり直しの実行と、モックアップの直しは、ファクトリーが始める。
     case "requirements_redo":
     case "design_redo":
+    case "mockup_redo":
       return null;
     case "factory_stopped":
       return item.stopResume === "will_resume" ? null : "failure";

@@ -73,6 +73,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 記録した設計の「画面と出力」の節の場所と、書き方のファイルより頼みを優先させる文を含む。書かないと、採らなかった設計から見本を描くことがある。
   mockupPrompt: 600,
   mockupReportPrompt: 1_000,
+  // 今の見本、人の今と前の注文、場所、決まっていない点の、それぞれの区切りの説明を含む。書かないと、注文と、エージェントが書いた見本の文を見分けられない。
+  mockupRevisionPrompt: 1_200,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。
   investigationPrompt: 1_100,
   INVESTIGATION_CONTINUE_PROMPT: 100,

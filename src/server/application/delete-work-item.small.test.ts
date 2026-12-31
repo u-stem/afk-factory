@@ -35,6 +35,7 @@ function setUp(marks: boolean, judging = false) {
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    redoMockup: () => false,
     approveSplit: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,

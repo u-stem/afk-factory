@@ -63,6 +63,7 @@ import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isCloseReason, isFailureKind, isRunResult } from "@/server/domain/run";
 import type { ServerStartReason } from "@/server/domain/server-start";
 import { isWorkItemKind, isWorkItemSource } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import { failureRecordedSince } from "@/server/infrastructure/db/failure-recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -505,9 +506,11 @@ function endedByGateRedo(db: AppDatabase) {
 
 // 要件か設計を書いて、人の承認を待つために止めた理由。決めたとおりの流れなので、止まった実行に数えない。
 // 数えると、うまく進んだ実行でも、承認の門を通るだけで、止まった割合が上がる。
-const APPROVAL_WAIT_REASONS = GATE_DOCUMENT_NAMES.map(
-  (document) => GATE_DOCUMENTS[document].written,
-);
+// 見本の直しを終えて門へ戻った停止も、数えない。
+const APPROVAL_WAIT_REASONS: StatusChangeReason[] = [
+  ...GATE_DOCUMENT_NAMES.map((document) => GATE_DOCUMENTS[document].written),
+  "mockup_returned",
+];
 
 // ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
 function readStartedRuns(

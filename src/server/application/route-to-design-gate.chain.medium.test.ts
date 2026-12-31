@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { sql } from "drizzle-orm";
+
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
+import { createRedoMockup } from "@/server/application/redo-mockup";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
+import { RunFailure } from "@/server/application/run-work-item-context";
 import { TRAILER } from "@/server/application/run-work-item-context.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { DesignDraft } from "@/server/domain/design";
 import type {
   ObjectionAnswer,
@@ -23,12 +29,16 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
-import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
+import {
+  createSqliteMockupRevisionRepository,
+  insertMockupRevision,
+} from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
@@ -122,6 +132,8 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
+  /** 人が見本の直しを頼んだ後の、答え。省くと、文を「Revised」に変えた、決まっていない点のない見本。 */
+  readonly revised?: unknown;
   /** 実装が変えたファイル。省くと、差分がなく、PR 前のレビューを見送る。 */
   readonly changedPath?: string;
   /** 人がパターンを選んだタスクにする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
@@ -138,6 +150,7 @@ function world(setup: Setup = {}) {
   const designRefutations = createSqliteDesignRefutationRepository(db);
   const requirementsRedos = createSqliteRequirementsRedoRepository(db);
   const designRedos = createSqliteDesignRedoRepository(db);
+  const mockupRevisions = createSqliteMockupRevisionRepository(db);
   const splits = createSqliteWorkItemSplitRepository(db);
   createSqliteProductRepository(db, { clock: systemClock, entry: "api" }).add({
     id: "web",
@@ -233,9 +246,19 @@ function world(setup: Setup = {}) {
     resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
   });
   const launched: AgentRequest["launchLabel"][] = [];
+  // 実行を続ける準備の、失敗。入れると、次に続ける実行が、準備で失敗する。
+  // `limited` は、次の見本の直しの起動を、この金額と時間を使ったところで、利用の上限で止める。
+  const broken: {
+    failure?: RunFailure;
+    worktree?: false;
+    limited?: { readonly costUsd: number | null; readonly durationMs: number };
+  } = {};
   // 実行のフォルダに書いた、画面のモックアップ。
   const files: { readonly path: string; readonly text: string }[] = [];
   const prompts: string[] = [];
+  // 設計のセッションの費用。本物と同じく、起動ごとに、セッションの合計を返す。
+  let designCostUsd = 0;
+  const spend = () => (designCostUsd += 0.25);
   // 1つの設計は、考える起動と、書く起動の2回で書く。
   let designLaunches = 0;
   const writtenDesign = () => {
@@ -272,16 +295,46 @@ function world(setup: Setup = {}) {
         return answer({ objections });
       }
       if (request.launchLabel === "drawing_mockup") {
-        return answer({
-          html: "<p>After</p>",
-          reason: null,
-          openPoints: setup.mockupPoints ?? [],
-        });
+        const revising = mockupRevisions
+          .listByRun(latest().id)
+          .some(({ result }) => result === null);
+        const { limited } = broken;
+        if (revising && limited !== undefined) {
+          delete broken.limited;
+          if (limited.costUsd !== null) designCostUsd += limited.costUsd;
+          return {
+            kind: "usage_limited",
+            sessionId: "session-1",
+            totalCostUsd: limited.costUsd === null ? null : designCostUsd,
+            detail: "limited",
+            durationMs: limited.durationMs,
+            rateLimit: null,
+          };
+        }
+        return {
+          ...answer(
+            revising
+              ? (setup.revised ?? {
+                  html: "<p>Revised</p>",
+                  reason: null,
+                  openPoints: [],
+                })
+              : {
+                  html: "<p>After</p>",
+                  reason: null,
+                  openPoints: setup.mockupPoints ?? [],
+                },
+          ),
+          totalCostUsd: spend(),
+        };
       }
       if (request.launchLabel === "designing") {
         const refuted =
           designRefutations.findByRun(latest().id)?.state === "objected";
-        return answer(refuted ? answers : writtenDesign());
+        return {
+          ...answer(refuted ? answers : writtenDesign()),
+          totalCostUsd: spend(),
+        };
       }
       if (request.jsonSchema === PR_TEXT_FORMAT.jsonSchema) {
         return answer({
@@ -294,6 +347,11 @@ function world(setup: Setup = {}) {
     },
     git: {
       createWorktree: async () => true,
+      hasWorktree: async () => broken.worktree ?? true,
+      readFile: async () => {
+        if (broken.failure !== undefined) throw broken.failure;
+        return "config";
+      },
       ...(changedPath === undefined
         ? {}
         : {
@@ -313,6 +371,7 @@ function world(setup: Setup = {}) {
           }),
     },
     deps: {
+      runSessions: createSqliteRunSessionRepository(db),
       runRequirements: requirements,
       runDesigns: designs,
       designRefutations,
@@ -323,6 +382,7 @@ function world(setup: Setup = {}) {
       designFormat: DESIGN_FORMAT,
       designRefutationFormat: DESIGN_REFUTATION_FORMAT,
       designMockups: createSqliteDesignMockupRepository(db),
+      mockupRevisions,
       replaceFile: async (path, text) => {
         files.push({ path, text });
       },
@@ -374,6 +434,38 @@ function world(setup: Setup = {}) {
     clock: { now: () => AT },
     ids,
     onMayStart,
+  });
+
+  const redoMockup = createRedoMockup({
+    workItems: items,
+    runs,
+    runDesigns: designs,
+    mockupRevisions,
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    products: { findRunLimits: () => undefined },
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => AT },
+    onMayStart,
+  });
+
+  const cancel = createCancelWorkItem({
+    workItems: items,
+    runs,
+    control: { canStop: () => true, stop: () => {} },
+    clock: { now: () => AT },
+  });
+  const uncancel = createUncancelWorkItem({
+    workItems: items,
+    runs,
+    runDesigns: designs,
+    runRequirements: requirements,
+    designRedos,
+    requirementsRedos,
+    mockupRevisions,
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => AT },
   });
 
   const latest = () => {
@@ -450,15 +542,14 @@ function world(setup: Setup = {}) {
   };
   // 設計の確認で止まった実行の、見本だけを直す。
   const revise = (html: string, openPoints: readonly string[]) => {
-    const revisions = createSqliteMockupRevisionRepository(db);
     const { id: runId } = latest();
-    const number = revisions.request({
+    const number = insertMockupRevision(db, {
       runId,
       note: "Move the box.",
-      places: [2],
+      places: [],
       requestedAt: AT,
     });
-    revisions.finish({
+    mockupRevisions.finish({
       runId,
       number,
       costUsd: 0.2,
@@ -503,6 +594,17 @@ function world(setup: Setup = {}) {
     refutation: () => designRefutations.findByRun(latest().id),
     approve,
     redo,
+    redoMockup,
+    revisions: () => mockupRevisions.listByRun(latest().id),
+    broken,
+    cancel: () => cancel("item-1", "human"),
+    uncancel: () => uncancel("item-1"),
+    /** 実行の残りの時間を、この分にする。 */
+    leaveMinutes: (minutes: number) =>
+      runs.update(latest().id, {
+        activeMs:
+          (DEFAULT_FACTORY_SETTINGS.timeLimitMinutes - minutes) * 60_000,
+      }),
     latest,
     shown,
     state,
@@ -955,5 +1057,320 @@ describe("a large item whose pattern a human chose", () => {
       "design_review",
       "in_review",
     ]);
+  });
+});
+
+describe("a revision of the mockup that a person asks for at the gate of the design", () => {
+  const PLACE = {
+    number: 1,
+    label: "Search",
+    heading: "After",
+    tag: "p",
+    nth: 1,
+    html: "<p>After</p>",
+  };
+  const STOPPED = { status: "paused", pause: "design_review" } as const;
+
+  // 設計の確認で止め、見本の直しを頼む。見本の決まっていない点だけで止まるので、直した見本に点がなければ、ほかに止まる理由はない。
+  async function asked(setup: Setup = {}) {
+    const given = world({
+      design: SCREEN,
+      mockupPoints: ["Which side?"],
+      ...setup,
+    });
+    await given.start();
+    const { digest } = given.shown();
+    const before = {
+      digest,
+      design: given.design(),
+      refutation: given.refutation(),
+      costUsd: given.latest().costUsd,
+    };
+    const answer = await given.redoMockup("item-1", "run-1", {
+      digest,
+      note: "Move the box.",
+      places: [PLACE],
+    });
+    return { ...given, before, answer };
+  }
+
+  test("waits to be started by the factory", async () => {
+    const { answer, state } = await asked();
+
+    expect([answer, state()]).toEqual([
+      { ok: true },
+      { status: "paused", pause: "mockup_redo" },
+    ]);
+  });
+
+  test("stops again with the revised mockup, though nothing else is left to look at", async () => {
+    const { resume, state, design, items } = await asked();
+
+    await resume();
+
+    expect([
+      state(),
+      design()?.mockupVersion,
+      design()?.openQuestions,
+      items.lastStatusChange("item-1")?.reason,
+    ]).toEqual([STOPPED, 1, [], "mockup_returned"]);
+  });
+
+  test("keeps the words of the design and the refutation", async () => {
+    const { resume, before, design, refutation } = await asked();
+
+    await resume();
+
+    expect([design(), refutation()]).toEqual([
+      expect.objectContaining({
+        summary: before.design?.summary,
+        approach: before.design?.approach,
+        details: before.design?.details,
+      }),
+      before.refutation,
+    ]);
+  });
+
+  test("hands the note, the place, and the file of the current mockup to the agent", async () => {
+    const { resume, prompts } = await asked();
+    prompts.length = 0;
+
+    await resume();
+
+    const [prompt = ""] = prompts;
+    expect(
+      [
+        "Move the box.",
+        '"label": "Search"',
+        "/data/runs/run-1/mockup.html",
+        "A box above the list.",
+        "Which side?",
+      ].filter((part) => !prompt.includes(part)),
+    ).toEqual([]);
+  });
+
+  test("records what the revision spent once, in the revision and in the run", async () => {
+    const { resume, before, latest, revisions } = await asked();
+
+    await resume();
+
+    const [revision] = revisions();
+    expect(revision?.costUsd).toBeGreaterThan(0);
+    expect(latest().costUsd - before.costUsd).toBeCloseTo(
+      revision?.costUsd ?? 0,
+    );
+  });
+
+  test("refuses the approval, a revision, and a redo from the screen of the mockup before, and goes on after the approval of the new one", async () => {
+    const given = await asked();
+    await given.resume();
+    const old = given.before.digest;
+    const input = { digest: old, note: "Again.", places: [] };
+    const conflict = { ok: false, reason: "conflict" } as const;
+
+    expect([
+      await given.approve("design", "item-1", "run-1", {
+        ...given.shown(),
+        digest: old,
+      }),
+      await given.redoMockup("item-1", "run-1", input),
+      await given.redo("design", "item-1", "run-1", input),
+      given.state(),
+    ]).toEqual([
+      expect.objectContaining({ ok: false }),
+      conflict,
+      conflict,
+      STOPPED,
+    ]);
+
+    await given.approve("design", "item-1", "run-1", given.shown());
+    await given.resume();
+    expect([given.state().status, given.files.at(-1)?.text]).toEqual([
+      "in_review",
+      "<p>Revised</p>",
+    ]);
+  });
+
+  test("stops with the mockup before when the note goes against the design", async () => {
+    const { resume, state, design, revisions, before } = await asked({
+      revised: {
+        html: null,
+        reason: "The design keeps the box there.",
+        openPoints: [],
+      },
+    });
+
+    await resume();
+
+    expect([state(), design()?.digest, revisions()[0]?.result]).toEqual([
+      STOPPED,
+      before.digest,
+      { outcome: "declined", reason: "The design keeps the box there." },
+    ]);
+  });
+
+  test("stops with the mockup before when the run cannot be prepared, and tells why", async () => {
+    const { resume, state, design, revisions, before, broken, items } =
+      await asked();
+    broken.failure = new RunFailure("setup_failed", "secret words");
+
+    await resume();
+
+    expect([
+      state(),
+      design()?.digest,
+      revisions()[0]?.result,
+      items.lastStatusChange("item-1")?.reason,
+    ]).toEqual([
+      STOPPED,
+      before.digest,
+      { outcome: "failed", reason: "setup_failed" },
+      "mockup_returned",
+    ]);
+  });
+
+  // 直しが使う前と、金額と時間を使った後と、時間だけを使った後(金額が返らない止まり方)。
+  const SPENT = [
+    ["before it spent anything", undefined],
+    ["after it spent money and time", { costUsd: 0.5, durationMs: 180_000 }],
+    ["after it spent time only", { costUsd: null, durationMs: 180_000 }],
+  ] as const;
+  const usedOf = (limited: (typeof SPENT)[number][1]) => ({
+    costUsd: expect.closeTo(limited?.costUsd ?? 0),
+    activeMs: limited?.durationMs ?? 0,
+  });
+  // 直しを始め、利用の上限で止める。使う前の場面では、始めない。
+  async function limitedBy(limited: (typeof SPENT)[number][1]) {
+    const given = await asked();
+    if (limited !== undefined) {
+      given.broken.limited = limited;
+      await given.resume();
+      expect(given.state().pause).toBe("usage_limit");
+    }
+    return given;
+  }
+
+  test.each(SPENT)(
+    "fails the run, and closes the revision with what it spent, when the worktree is gone %s",
+    async (_name, limited) => {
+      const { resume, items, latest, broken, revisions } =
+        await limitedBy(limited);
+      broken.worktree = false;
+
+      await resume();
+
+      expect([
+        items.findById("item-1")?.status,
+        latest().failureKind,
+        latest().pauseReason,
+        revisions()[0],
+      ]).toEqual([
+        "failed",
+        "worktree_missing",
+        null,
+        expect.objectContaining({
+          result: { outcome: "failed", reason: "worktree_missing" },
+          finishedAt: AT,
+          ...usedOf(limited),
+        }),
+      ]);
+    },
+  );
+
+  test.each(SPENT)(
+    "fails the run, and closes the revision with what it spent, when the design cannot be read back %s",
+    async (_name, limited) => {
+      const { resume, items, latest, revisions } = await limitedBy(limited);
+      db.run(sql`UPDATE run_designs SET design = '[' WHERE run_id = 'run-1'`);
+
+      await resume();
+
+      expect([
+        items.findById("item-1")?.status,
+        latest().result,
+        revisions()[0],
+      ]).toEqual([
+        "failed",
+        "failed",
+        expect.objectContaining({
+          result: { outcome: "failed", reason: "no_design" },
+          finishedAt: AT,
+          ...usedOf(limited),
+        }),
+      ]);
+    },
+  );
+
+  test.each(SPENT)(
+    "tells what the revision spent when it is canceled %s, and goes on with it after the cancel is undone",
+    async (_name, limited) => {
+      const { cancel, uncancel, resume, latest, revisions, state } =
+        await limitedBy(limited);
+
+      cancel();
+
+      expect([latest().result, revisions()[0]]).toEqual([
+        "canceled",
+        expect.objectContaining({
+          result: null,
+          finishedAt: null,
+          ...usedOf(limited),
+        }),
+      ]);
+
+      await uncancel();
+      await resume();
+      expect([state(), revisions()[0]]).toEqual([
+        STOPPED,
+        expect.objectContaining({
+          result: { outcome: "drawn", reason: null },
+          // 続きの起動は2回で、1回に0.25米ドルと1秒を使う。
+          costUsd: expect.closeTo((limited?.costUsd ?? 0) + 0.5),
+          activeMs: (limited?.durationMs ?? 0) + 2000,
+        }),
+      ]);
+    },
+  );
+
+  // 始めるのに要る残りは15分である。17分で始め、3分使うと、14分になる。
+  test.each([
+    ["only the time", null, 180_000],
+    ["the money and the time", 0.1, 180_000],
+    ["neither", null, 0],
+  ])(
+    "goes on with a revision that stopped with %s recorded, though too little time is left to start one",
+    async (_name, costUsd, durationMs) => {
+      const { resume, broken, revisions, leaveMinutes } = await asked();
+      leaveMinutes(17);
+      broken.limited = { costUsd, durationMs };
+      await resume();
+
+      await resume();
+
+      expect(revisions()[0]?.result).toEqual({
+        outcome: "drawn",
+        reason: null,
+      });
+    },
+  );
+
+  test("hands the note of the revision before to the next one, and refuses a third", async () => {
+    const { resume, prompts, redoMockup, shown } = await asked();
+    await resume();
+    const again = () =>
+      redoMockup("item-1", "run-1", {
+        digest: shown().digest,
+        note: "Make it wide.",
+        places: [],
+      });
+    const second = await again();
+    prompts.length = 0;
+    await resume();
+
+    expect([second, await again()]).toEqual([
+      { ok: true },
+      { ok: false, reason: "conflict" },
+    ]);
+    expect(prompts[0]).toMatch(/<human-note-earlier-[^>]+>\nMove the box\.\n/);
   });
 });

@@ -47,6 +47,8 @@ function responseOf(result: RunResult, placeKind: RunPlaceKind | null) {
     designRedo: null,
     designRedone: false,
     designRedoable: false,
+    mockupRevisions: [],
+    mockupRedoable: false,
     screenRecording: null,
     reviewPost: null,
     handoff: null,

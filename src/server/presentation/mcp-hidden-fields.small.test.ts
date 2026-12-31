@@ -99,6 +99,8 @@ const RUN: ListedRun = {
   designRedo: null,
   designRedone: false,
   designRedoable: false,
+  mockupRevisions: [],
+  mockupRedoable: false,
   screenRecording: null,
   reviewPost: null,
   handoff: null,
@@ -545,6 +547,8 @@ const CASES: readonly Case[] = [
         "The digest that the screen sends to redo the requirements at the gate of the design; the MCP entry has no operation to redo requirements (docs/development/entries.md).",
       designRedo:
         "The note that the user gave to redo a design; written by a person, and the MCP entry has no operation to redo a design (docs/development/entries.md).",
+      mockupRevisions:
+        "The notes that the user gave to redo the mockup of the screens, the places in the mockup, and the reasons that the agent wrote; the MCP entry has no operation to redo a mockup (docs/development/entries.md).",
       designRedone:
         "Whether the user asked to redo the design of the run; it goes with the note, which the MCP entry does not carry (docs/development/entries.md).",
     },

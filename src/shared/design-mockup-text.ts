@@ -11,8 +11,8 @@ export const MOCKUP_LABEL = "画面のモックアップ";
 export const MOCKUP_NOTE =
   "エージェントがコードを読んで書いたものです。実際の画面とは違うことがあります。";
 
-// 作らなかったか、作れなかった理由の文。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
-const REASON_TEXTS = {
+/** 作らなかったか、作れなかった理由の文。モックアップの直しも使う。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。 */
+export const MOCKUP_REASON_TEXTS = {
   budget_cap: "画面のモックアップの金額の上限に達したため",
   time_cap: "画面のモックアップの時間の上限に達したため",
   run_budget: "1回の実行の金額の上限に達したため",
@@ -39,7 +39,7 @@ const REASON_TEXTS = {
 export function missingMockupText(
   mockup: Extract<MockupView, { outcome: "failed" | "skipped" }>,
 ): string {
-  return `作れませんでした（${REASON_TEXTS[mockup.reason]}）`;
+  return `作れませんでした（${MOCKUP_REASON_TEXTS[mockup.reason]}）`;
 }
 
 /**

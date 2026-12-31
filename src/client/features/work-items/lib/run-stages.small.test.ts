@@ -220,6 +220,12 @@ describe("stageProgress", () => {
       ]);
     });
 
+    test("leaves the design as upcoming while a revision of the mockup waits to start", () => {
+      expect(progress("paused", { pauseReason: "mockup_redo" })[1]).toBe(
+        "upcoming",
+      );
+    });
+
     test("marks a paused run at the gate as paused", () => {
       expect(progress("paused", { pauseReason: "design_review" })[1]).toBe(
         "paused",
