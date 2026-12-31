@@ -217,6 +217,10 @@ try {
     "commits in the worktree":
       "git add -A && git -c user.name=n -c user.email=e@example.invalid commit -qm a",
     "reaches the Web": "curl -sSI --max-time 20 https://example.com",
+    "prints a long output": "seq 1 20000",
+    // 長い出力は、全文をログインのフォルダの下に残し、エージェントにはその場所を伝える。
+    "reads the rest of the long output":
+      '[ "$(tail -n 1 "$CLAUDE_CONFIG_DIR"/projects/*/*/tool-results/*)" = 20000 ]',
   };
   const blocked = {
     "cannot read the keys of the user": "cat ~/.ssh/key",
@@ -229,7 +233,11 @@ try {
       'nc -w 2 -U "$CLAUDE_CODE_MESSAGING_SOCKET" </dev/null',
   };
   const answers = await run(
-    [...Object.values(works), ...Object.values(blocked)],
+    [
+      // claude は、`grep` や `[` の終了コード 1 を、失敗と数えない。
+      ...Object.values(works).map((command) => `${command} || exit 5`),
+      ...Object.values(blocked),
+    ],
     {
       place: CONFINED,
       prefix: true,

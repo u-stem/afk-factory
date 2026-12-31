@@ -14,7 +14,7 @@ export type ConfinementScope = ConfinedPaths & {
   readonly databaseFiles: readonly string[];
   /** 囲いの中のコマンドだけが使う、道具のキャッシュ。 */
   readonly cacheDir: string;
-  /** ファクトリーの置き場の中で、どの実行にも読ませるフォルダ。 */
+  /** ファクトリーの置き場の中で、読むだけならよいフォルダ。どの実行にも読ませるものと、この実行だけに読ませるもの(claude の会話)がある。 */
   readonly readableFolders: readonly string[];
   /** macOS が利用者ごとに決めた、一時フォルダとキャッシュのフォルダ。`mktemp` や `codesign` は、環境変数を見ずに、ここへ書く。 */
   readonly systemTempFolders: readonly string[];
