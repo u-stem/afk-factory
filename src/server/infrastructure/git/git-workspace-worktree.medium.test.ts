@@ -302,6 +302,21 @@ describe("branchHead", () => {
     );
   });
 
+  // 作業のコマンドは、参照のファイルに何でも書ける。
+  test("returns the commit when the branch points to a tag", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(["tag", "--annotate", "--message", "v1", "v1"], path);
+    writeFileSync(
+      join(dirname(path), "clone.git", "refs", "heads", "feature", "afk-1"),
+      gitOk(["rev-parse", "refs/tags/v1"], path),
+    );
+
+    expect(await workspace().branchHead(FULL_NAME, path, "feature/afk-1")).toBe(
+      sha,
+    );
+  });
+
   test("returns undefined for a branch that does not exist", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);

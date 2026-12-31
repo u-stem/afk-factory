@@ -789,21 +789,22 @@ export function createGitWorkspace(options: {
   // 作業ごとの複製から、コミットを共有の複製に取り込む。
   // git は、受け取った中身から ID を計算し直すので、作業のコマンドが中身を偽っても、偽ったものは入らず、足りないものとして失敗する。
   // 作業ごとの複製の設定、graft、commit-graph は、読むためのリポジトリを通して、git に読ませない。
-  // 取り込めたら真、`sha` のコミットを読めなければ、何もせずに偽を返す。
+  // 取り込んだコミットの SHA を返す。`sha` がタグなら、その先のコミットである。読めなければ、何もせずに undefined を返す。
   async function takeIn(
     fullName: string,
     path: string,
     sha: string,
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     const repo = clonePath(fullName);
     const workClone = workClonePath(path);
     const work = mkdtempSync(join(tmpdir(), "afk-take-"));
     try {
       const view = join(work, "view.git");
       writeIsolatedView(view, workClone);
-      if ((await commitIn(view, sha)) === undefined) return false;
+      const commit = await commitIn(view, sha);
+      if (commit === undefined) return undefined;
       mkdirSync(join(view, "refs", "heads"));
-      writeFileSync(join(view, "refs", "heads", "main"), `${sha}\n`);
+      writeFileSync(join(view, "refs", "heads", "main"), `${commit}\n`);
       await must(
         "fetch",
         [
@@ -817,7 +818,7 @@ export function createGitWorkspace(options: {
         ],
         { gitDir: repo, config: ["fetch.fsckObjects=true"] },
       );
-      return true;
+      return commit;
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -1766,8 +1767,7 @@ export function createGitWorkspace(options: {
       const workClone = workClonePath(path);
       await requireSelfContained(workClone);
       const sha = await readRef(workClone, ref);
-      if (sha === undefined) return undefined;
-      return (await takeIn(fullName, path, sha)) ? sha : undefined;
+      return sha === undefined ? undefined : takeIn(fullName, path, sha);
     },
 
     async isClean(path) {

@@ -315,6 +315,20 @@ describe("isClean", () => {
     expect(await workspace().isClean(path)).toBe(true);
   });
 
+  // git は、索引と同じ時刻に変わったファイルを疑って、中身を読み直す。索引の写しの時刻が進むと、読み直さない。
+  test("sees a change of the same size in the second of the commit", async () => {
+    await Bun.sleep(1000 - (Date.now() % 1000));
+    writeFileSync(join(path, "a.txt"), "1\n");
+    gitOk(["commit", "--quiet", "--all", "--message", "feat: one"], path);
+    writeFileSync(join(path, "a.txt"), "2\n");
+    await Bun.sleep(1100);
+
+    expect([
+      await workspace().isClean(path),
+      await workspace().changedPaths(path),
+    ]).toEqual([false, ["a.txt"]]);
+  });
+
   test("sees a change that is only staged", async () => {
     writeFileSync(join(path, "a.txt"), "staged\n");
     gitOk(["add", "a.txt"], path);
