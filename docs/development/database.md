@@ -1413,17 +1413,18 @@
 
 ### run_design_mockups
 
-| 列            | 型      | 意味                                                                     |
-| ------------- | ------- | ------------------------------------------------------------------------ |
-| `run_id`      | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                         |
-| `outcome`     | text    | NOT NULL。`drawn`、`not_needed`、`failed`、`skipped` のどれか            |
-| `reason`      | text    | 作らなかったか、作れなかった理由。`drawn` の行は NULL                    |
-| `html`        | text    | 見本の HTML。`drawn` の行だけが持つ                                      |
-| `open_points` | text    | 見本を書いて見つかった決まっていない点の JSON 文字列。`drawn` だけが持つ |
-| `digest`      | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ                 |
-| `cost_usd`    | real    | NOT NULL。見本の起動が使った金額（米ドル）                               |
-| `active_ms`   | integer | NOT NULL。見本の起動に使った時間（ミリ秒）                               |
-| `created_at`  | integer | NOT NULL。記録した時刻。UTC のミリ秒                                     |
+| 列            | 型      | 意味                                                                          |
+| ------------- | ------- | ----------------------------------------------------------------------------- |
+| `run_id`      | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                              |
+| `outcome`     | text    | NOT NULL。`drawn`、`not_needed`、`failed`、`skipped` のどれか                 |
+| `reason`      | text    | 作らなかったか、作れなかった理由。`drawn` の行は NULL                         |
+| `html`        | text    | 見本の HTML。`drawn` の行だけが持つ                                           |
+| `assumptions` | text    | 仮に決めて描いたことの JSON 文字列。`drawn` だけが持つ。列を足す前の行は NULL |
+| `open_points` | text    | 見本を書いて見つかった決まっていない点の JSON 文字列。`drawn` だけが持つ      |
+| `digest`      | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ                      |
+| `cost_usd`    | real    | NOT NULL。見本の起動が使った金額（米ドル）                                    |
+| `active_ms`   | integer | NOT NULL。見本の起動に使った時間（ミリ秒）                                    |
+| `created_at`  | integer | NOT NULL。記録した時刻。UTC のミリ秒                                          |
 
 - 設計に添える、画面のモックアップの記録を持つ
   - 見せ方は、[detail.md](../ui/detail.md) の「画面のモックアップ」にある
@@ -1477,21 +1478,22 @@
 
 ### run_mockup_revisions
 
-| 列             | 型      | 意味                                                          |
-| -------------- | ------- | ------------------------------------------------------------- |
-| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                      |
-| `number`       | integer | 直しの番号。実行ごとに1から数える                             |
-| `note`         | text    | NOT NULL。人が添えた注文                                      |
-| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の並び      |
-| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか             |
-| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL         |
-| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                     |
-| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ        |
-| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ      |
-| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0 |
-| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0 |
-| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                            |
-| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL               |
+| 列             | 型      | 意味                                                                              |
+| -------------- | ------- | --------------------------------------------------------------------------------- |
+| `run_id`       | text    | 設計を書いた実行。`runs.id` への外部キー                                          |
+| `number`       | integer | 直しの番号。実行ごとに1から数える                                                 |
+| `note`         | text    | NOT NULL。人が添えた注文                                                          |
+| `places`       | text    | NOT NULL。注文が指す場所の JSON 文字列。見本の要素の並び                          |
+| `outcome`      | text    | `drawn`、`declined`、`failed`、`skipped` のどれか                                 |
+| `reason`       | text    | 直さなかったか、直せなかった理由。`drawn` の行は NULL                             |
+| `html`         | text    | 直した見本の HTML。`drawn` の行だけが持つ                                         |
+| `assumptions`  | text    | 仮に決めて描いたことの JSON 文字列。`drawn` の行だけが持つ。列を足す前の行は NULL |
+| `open_points`  | text    | 決まっていない点の JSON 文字列。`drawn` の行だけが持つ                            |
+| `digest`       | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ                          |
+| `cost_usd`     | real    | NOT NULL。直しの起動が使った金額（米ドル）。終えていない行は0                     |
+| `active_ms`    | integer | NOT NULL。直しの起動に使った時間（ミリ秒）。終えていない行は0                     |
+| `requested_at` | integer | NOT NULL。頼んだ時刻。UTC のミリ秒                                                |
+| `finished_at`  | integer | 終えた時刻。UTC のミリ秒。終えていない行は NULL                                   |
 
 - 画面のモックアップの直しの記録を持つ
   - 1回の直しが、1行である

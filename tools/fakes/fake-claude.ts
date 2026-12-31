@@ -642,6 +642,7 @@ const MOCKUP_ASKED = /画面のモックアップを、決まった形の JSON �
 export const FAKE_MOCKUP = {
   html: "<!doctype html><title>在庫の数の見本</title><h1>在庫の数の見本</h1><p>行の右端に、在庫の数が出ます。</p>",
   reason: null,
+  assumptions: [],
   openPoints: [],
 } as const;
 

@@ -7198,7 +7198,7 @@ describe("createRunWorkItem", () => {
                 impact: "The list.",
                 sections: [{ kind: "screen", text: "Add a box." }],
               },
-              mockup: { outcome: "drawn", reason: null },
+              mockup: { outcome: "drawn", reason: null, assumptions: [] },
             },
           ],
         } satisfies Options;
@@ -10613,7 +10613,7 @@ describe("createRunWorkItem", () => {
               impact: "The list.",
               sections: [{ kind: "screen", text: "Add a box." }],
             },
-            mockup: { outcome: "drawn", reason: null },
+            mockup: { outcome: "drawn", reason: null, assumptions: [] },
           },
         ],
       });

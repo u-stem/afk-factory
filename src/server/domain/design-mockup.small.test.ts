@@ -33,18 +33,27 @@ describe("isMockupSkipReason", () => {
 });
 
 describe("canonicalMockupText", () => {
-  const TEXT = canonicalMockupText({ html: "<p>a</p>", openPoints: ["b"] });
+  const MOCKUP = {
+    html: "<p>a</p>",
+    assumptions: ["left"],
+    openPoints: ["b"],
+  };
 
-  test("differs for another HTML", () => {
-    expect(
-      canonicalMockupText({ html: "<p>c</p>", openPoints: ["b"] }),
-    ).not.toBe(TEXT);
+  test.each([
+    ["HTML", { html: "<p>c</p>" }],
+    ["open points", { openPoints: ["c"] }],
+    ["assumptions", { assumptions: ["right"] }],
+  ])("differs for other %s", (_name, change) => {
+    expect(canonicalMockupText({ ...MOCKUP, ...change })).not.toBe(
+      canonicalMockupText(MOCKUP),
+    );
   });
 
-  test("differs for other open points", () => {
-    expect(
-      canonicalMockupText({ html: "<p>a</p>", openPoints: ["c"] }),
-    ).not.toBe(TEXT);
+  // 欄を足す前に保存した見本の指紋は、この文から取ってある。
+  test("stays as it was before for a mockup without assumptions", () => {
+    expect(canonicalMockupText({ ...MOCKUP, assumptions: [] })).toBe(
+      '["<p>a</p>",["b"]]',
+    );
   });
 });
 
@@ -66,16 +75,23 @@ describe("mockupSkipReason", () => {
 });
 
 describe("readMockup", () => {
-  const DRAFT = { html: "<p>a</p>", reason: null, openPoints: [] };
+  const DRAFT = {
+    html: "<p>a</p>",
+    reason: null,
+    assumptions: [],
+    openPoints: [],
+  };
 
-  test("takes a mockup with its open points in one line each, up to the limit", () => {
+  test("takes a mockup with its lists in one line each, up to the limits", () => {
     const openPoints = ["one\ntwo", " ", "three", "four", "five"];
+    const assumptions = ["a\nb", " ", "c", "d", "e", "f", "g"];
 
-    expect(readMockup({ ...DRAFT, openPoints })).toEqual({
+    expect(readMockup({ ...DRAFT, assumptions, openPoints })).toEqual({
       result: {
         outcome: "drawn",
         reason: null,
         html: "<p>a</p>",
+        assumptions: ["a b", "c", "d", "e", "f"],
         openPoints: ["one two", "three", "four"],
       },
     });

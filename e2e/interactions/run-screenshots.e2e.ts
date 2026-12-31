@@ -21,7 +21,7 @@ const IMAGE_API =
 const MOCKUP_API =
   /\/api\/work-items\/[^/]+\/runs\/[^/]+\/screenshots\/mockup$/;
 
-const MOCKUP_HEADING = "注文の履歴を、名前で絞り込む";
+const MOCKUP_HEADING = "変更の後（広い幅）";
 
 const openScreened = (page: Page) =>
   openScreen(page, showcasePath("/items/:screened/runs"), SCREENED_TITLE);

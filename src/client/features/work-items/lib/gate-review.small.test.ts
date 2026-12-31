@@ -615,15 +615,28 @@ describe("redoTargetOf", () => {
 });
 
 describe("mockupRedoTargetOf", () => {
-  const design = (mockupRedoable: boolean) =>
-    gateOf([waiting({ design: { ...DESIGN, mockupRedoable } })]);
+  const design = (
+    mockupRedoable: boolean,
+    mockup: NonNullable<Run["design"]>["mockup"] = null,
+  ) => gateOf([waiting({ design: { ...DESIGN, mockupRedoable, mockup } })]);
 
-  test("targets the run and the design that the screen shows", () => {
-    expect(mockupRedoTargetOf(design(true))).toEqual({
-      runId: "run-1",
-      digest: DESIGN.digest,
-    });
-  });
+  test.each([
+    [
+      "a drawn mockup",
+      { outcome: "drawn", reason: null, assumptions: ["It is on the left."] },
+      ["It is on the left."],
+    ],
+    ["no mockup", null, []],
+  ] as const)(
+    "targets the run and the design that the screen shows, with %s",
+    (_name, mockup, assumptions) => {
+      expect(mockupRedoTargetOf(design(true, mockup))).toEqual({
+        runId: "run-1",
+        digest: DESIGN.digest,
+        assumptions,
+      });
+    },
+  );
 
   test("targets nothing when the server takes no more notes, or no gate waits", () => {
     expect([

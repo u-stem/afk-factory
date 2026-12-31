@@ -139,7 +139,7 @@ function setUp(
             impact: "The list.",
             sections: [{ kind: "screen", text: "Add a box." }],
           },
-          mockup: { outcome: "drawn", reason: null },
+          mockup: { outcome: "drawn", reason: null, assumptions: [] },
         },
       ]),
       runScreenshots: screenshots,

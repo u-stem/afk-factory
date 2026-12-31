@@ -225,7 +225,10 @@ describe("drawOverview", () => {
 
   test("asks for no figure when a mockup shows the screen", async () => {
     const { asked } = await draw({
-      design: { ...DESIGN, mockup: { outcome: "drawn", reason: null } },
+      design: {
+        ...DESIGN,
+        mockup: { outcome: "drawn", reason: null, assumptions: [] },
+      },
     });
 
     expect(asked).toMatchObject([

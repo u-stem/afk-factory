@@ -15,17 +15,16 @@
         color: #1c1917;
         background: #fafaf9;
       }
-      h1 {
-        margin: 0 0 4px;
-        font-size: 18px;
-      }
       h2 {
-        margin: 28px 0 8px;
+        margin: 20px 0 8px;
         font-size: 14px;
       }
-      p {
-        margin: 0 0 8px;
+      details {
+        margin-top: 28px;
         color: #57534e;
+      }
+      summary {
+        cursor: pointer;
       }
       fieldset {
         position: sticky;
@@ -34,7 +33,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 4px 20px;
-        margin: 16px 0 0;
+        margin: 0;
         padding: 6px 12px;
         background: #fafaf9;
         border: 1px solid #e7e5e4;
@@ -64,6 +63,15 @@
         border: 1px solid #e7e5e4;
         border-radius: 12px;
         background: #fff;
+      }
+      .widths {
+        display: flex;
+        flex-direction: column;
+      }
+      @media (max-width: 560px) {
+        .widths > .on-phone {
+          order: -1;
+        }
       }
       .narrow {
         width: 375px;
@@ -117,11 +125,6 @@
     </style>
   </head>
   <body>
-    <h1>注文の履歴を、名前で絞り込む</h1>
-    <p>
-      青い点線は、変わる所の印です。点線と、状態の切り替えは、実物には出ません。名前と金額は作り物です。
-    </p>
-
     <fieldset aria-label="見る状態">
       <label>
         <input type="radio" name="mockup-state" id="show-after" checked />
@@ -138,29 +141,34 @@
     </fieldset>
 
     <section class="state-after">
-      <h2>変更の後（広い幅）</h2>
-      <div class="wide" tabindex="0" role="region" aria-label="変更の後">
-        <div class="screen">
-          <div class="title">注文の履歴</div>
-          <input class="field new" value="山" aria-label="名前で絞り込む" />
-          <div class="row">
-            <span>#1042</span><span>山田商店</span><span>¥3,200</span>
-          </div>
-          <div class="row">
-            <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+      <div class="widths">
+        <div>
+          <h2>変更の後（広い幅）</h2>
+          <div class="wide" tabindex="0" role="region" aria-label="変更の後">
+            <div class="screen">
+              <div class="title">注文の履歴</div>
+              <input class="field new" value="山" aria-label="名前で絞り込む" />
+              <div class="row">
+                <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+              </div>
+              <div class="row">
+                <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-
-      <h2>変更の後（狭い幅、最大 375px）</h2>
-      <div class="screen narrow">
-        <div class="title">注文の履歴</div>
-        <input class="field new" value="山" aria-label="名前で絞り込む" />
-        <div class="row">
-          <span>#1042</span><span>山田商店</span><span>¥3,200</span>
-        </div>
-        <div class="row">
-          <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+        <div class="on-phone">
+          <h2>変更の後（狭い幅、最大 375px）</h2>
+          <div class="screen narrow">
+            <div class="title">注文の履歴</div>
+            <input class="field new" value="山" aria-label="名前で絞り込む" />
+            <div class="row">
+              <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+            </div>
+            <div class="row">
+              <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -191,5 +199,13 @@
         <div class="empty new">見つかりません</div>
       </div>
     </section>
+
+    <details>
+      <summary>この見本について</summary>
+      <ul>
+        <li>名前と金額は、作り物です。</li>
+        <li>サイドバーと、一覧のほかの列は、省きました。</li>
+      </ul>
+    </details>
   </body>
 </html>

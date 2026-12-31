@@ -708,6 +708,7 @@ function setUp(options: Options = {}) {
         outcome: "drawn",
         reason: null,
         html: "<p>After</p>",
+        assumptions: [],
         openPoints: [],
       },
     ]),

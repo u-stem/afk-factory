@@ -282,6 +282,23 @@ describe("withoutReviewText", () => {
     });
   });
 
+  test("drops what a mockup assumes", () => {
+    const mockup = {
+      outcome: "drawn",
+      reason: null,
+      assumptions: ["MARK-assumption"],
+    } as const;
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ design: { ...DESIGN, mockup } })],
+    });
+
+    expect(runOf(result).design?.mockup).toEqual({
+      ...mockup,
+      assumptions: [],
+    });
+  });
+
   test("keeps the outcome of a mockup, which holds no text of the agent", () => {
     const mockup = { outcome: "failed", reason: "budget_cap" } as const;
     const result = withoutReviewText({

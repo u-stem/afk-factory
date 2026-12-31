@@ -139,7 +139,7 @@ describe("reviewDesignOf", () => {
   });
 
   describe("with a mockup", () => {
-    const mockup = { outcome: "drawn", reason: null } as const;
+    const mockup = { outcome: "drawn", reason: null, assumptions: [] } as const;
 
     test("names the run that holds the mockup of its own design", () => {
       const own = designOf({

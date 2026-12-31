@@ -19,7 +19,10 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import { redoMockup } from "@/client/features/work-items/api/work-items-api";
-import { MockupFrame } from "@/client/features/work-items/components/design-mockup-view";
+import {
+  MockupAssumptions,
+  MockupFrame,
+} from "@/client/features/work-items/components/design-mockup-view";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useNumberedMockup } from "@/client/features/work-items/hooks/use-design-mockup";
@@ -239,12 +242,14 @@ function PlaceField({
 function NumberedMockup({
   itemId,
   runId,
+  assumptions,
   chosen,
   onChange,
   focusNote,
 }: {
   itemId: string;
   runId: string;
+  assumptions: readonly string[];
   chosen: readonly MockupPlace[];
   onChange: (chosen: readonly MockupPlace[]) => void;
   focusNote: () => void;
@@ -278,7 +283,10 @@ function NumberedMockup({
     );
   return (
     <div className="grid gap-5">
-      {frame}
+      <div>
+        {frame}
+        <MockupAssumptions items={assumptions} />
+      </div>
       <PlaceField
         found={mockup.kind === "ready" ? mockup : undefined}
         chosen={chosen}
@@ -323,7 +331,7 @@ export function MockupRedoDialog({
   const [target, setTarget] = useState<MockupRedoTarget | undefined>(undefined);
   useLayoutEffect(() => {
     if (open || shown === undefined) return;
-    setTarget({ runId: shown.runId, digest: shown.digest });
+    setTarget(shown);
   }, [open, shown?.runId, shown?.digest]);
   const [picked, setPicked] = useState<Picked | undefined>(undefined);
   const chosen =
@@ -381,6 +389,7 @@ export function MockupRedoDialog({
           <NumberedMockup
             itemId={itemId}
             runId={target.runId}
+            assumptions={target.assumptions}
             chosen={chosen}
             onChange={(places) => setPicked({ digest: target.digest, places })}
             focusNote={form.focusField}

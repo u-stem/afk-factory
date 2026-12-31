@@ -11,7 +11,7 @@ describe("mockupLine", () => {
   test.each<[string, MockupView, boolean, string]>([
     [
       "a mockup",
-      { outcome: "drawn", reason: null },
+      { outcome: "drawn", reason: null, assumptions: [] },
       true,
       "画面のモックアップ: 画面で見られます",
     ],

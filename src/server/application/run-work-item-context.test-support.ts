@@ -717,7 +717,12 @@ export function createFakeRunImages(
 /** エージェントが、いつも画面のない変更だと答える、結果の形。画面のモックアップを確かめないテストが使う。 */
 export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
   jsonSchema: '{"title":"mockup"}',
-  parse: () => ({ html: null, reason: "No screen.", openPoints: [] }),
+  parse: () => ({
+    html: null,
+    reason: "No screen.",
+    assumptions: [],
+    openPoints: [],
+  }),
 };
 
 /**

@@ -7,6 +7,7 @@ import {
   OverviewHeading,
   YouMark,
 } from "@/client/features/work-items/components/overview-heading";
+import { TextLines } from "@/client/features/work-items/components/text-lines";
 import {
   type DesignFigureView,
   type DesignOverviewView,
@@ -36,38 +37,6 @@ function Section({
       <OverviewHeading yours={yours}>{title}</OverviewHeading>
       <div className="mt-2.5">{children}</div>
     </section>
-  );
-}
-
-// 文の並び。順のあるものは番号を、ないものは点を付ける。同じ文が2つあってもよいよう、key には位置も入れる。
-function Lines({
-  items,
-  numbered = false,
-}: {
-  items: readonly string[];
-  numbered?: boolean;
-}) {
-  const List = numbered ? "ol" : "ul";
-  return (
-    <List className="space-y-1">
-      {items.map((text, index) => (
-        <li key={`${index}-${text}`} className="flex gap-2 text-sm/6">
-          <span
-            aria-hidden="true"
-            className="w-4 shrink-0 text-muted-foreground tabular-nums"
-          >
-            {numbered ? (
-              `${index + 1}.`
-            ) : (
-              <span className="mt-2.25 ml-1 block size-1.5 rounded-full bg-muted-foreground" />
-            )}
-          </span>
-          <span className="min-w-0 wrap-anywhere">
-            <Phrases text={text} />
-          </span>
-        </li>
-      ))}
-    </List>
   );
 }
 
@@ -386,21 +355,21 @@ export function DesignOverviewContent({
       </Section>
       {cautions.length > 0 && (
         <Section title={TEXTS.cautions}>
-          <Lines items={cautions} />
+          <TextLines items={cautions} />
         </Section>
       )}
       {objections}
       {questions}
       {split}
       <Section title={TEXTS.yourTurn} yours>
-        <Lines
+        <TextLines
           items={stepsAfterApproval(overview.yourTurn, split !== undefined)}
           numbered
         />
       </Section>
       {overview.notDoing.length > 0 && (
         <Section title={TEXTS.notDoing}>
-          <Lines items={overview.notDoing} />
+          <TextLines items={overview.notDoing} />
         </Section>
       )}
       {overview.alternatives.length > 0 && (

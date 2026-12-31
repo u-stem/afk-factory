@@ -332,11 +332,13 @@ function world(setup: Setup = {}) {
               ? (setup.revised ?? {
                   html: "<p>Revised</p>",
                   reason: null,
+                  assumptions: [],
                   openPoints: [],
                 })
               : {
                   html: "<p>After</p>",
                   reason: null,
+                  assumptions: [],
                   openPoints: setup.mockupPoints ?? [],
                 },
           ),
@@ -575,6 +577,7 @@ function world(setup: Setup = {}) {
       outcome: "drawn",
       reason: null,
       html,
+      assumptions: [],
       openPoints,
     });
   };
@@ -1265,6 +1268,7 @@ describe("a revision of the mockup that a person asks for at the gate of the des
       revised: {
         html: null,
         reason: "The design keeps the box there.",
+        assumptions: [],
         openPoints: [],
       },
     });

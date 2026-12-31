@@ -50,6 +50,16 @@ test.each(["implementation", "review"] as const)(
   },
 );
 
+// 人は、仮に決めたことも、見本と一緒に承認する。
+test.each(["implementation", "review"] as const)(
+  "the lines for the %s take what the mockup assumes as a part of it",
+  (reader) => {
+    expect(linesOf[reader](FILE).join("\n")).toContain(
+      "仮に決めて描いたことがあれば、それも見本の一部とします。",
+    );
+  },
+);
+
 test.each(["implementation", "review"] as const)(
   "the lines for the %s keep the switch and the boxes that only the mockup has out of the real screen",
   (reader) => {

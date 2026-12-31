@@ -697,20 +697,65 @@ describe("renderDetail", () => {
       ]);
     });
 
-    test("prints no text of the agent about the mockup outside a terminal", () => {
-      const lines = designOf(
-        {
-          ...DESIGN,
-          mockup: {
-            outcome: "not_needed",
-            reason: "Only the wording changes.",
-          },
+    test("prints what the mockup assumes under its line", () => {
+      const lines = designOf({
+        ...DESIGN,
+        mockup: {
+          outcome: "drawn",
+          reason: null,
+          assumptions: ["The box is on the left."],
         },
-        false,
-      );
+      });
 
-      expect(lines).toContain("  画面のモックアップ: なし");
+      expect(
+        lines.slice(
+          lines.indexOf("  画面のモックアップ: 画面で見られます"),
+          lines.indexOf("  変える見込みのファイル"),
+        ),
+      ).toEqual([
+        "  画面のモックアップ: 画面で見られます",
+        "",
+        "  仮に決めたこと",
+        "    - The box is on the left.",
+        "",
+      ]);
     });
+
+    test("prints the mockup of an old server that does not know what it assumes", () => {
+      const old = {
+        outcome: "drawn",
+        reason: null,
+        assumptions: ["MARK-assumption"],
+      } as const;
+      const mockup = { ...old };
+      Reflect.deleteProperty(mockup, "assumptions");
+
+      expect(designOf({ ...DESIGN, mockup })).toContain(
+        "  画面のモックアップ: 画面で見られます",
+      );
+    });
+
+    test.each([
+      [
+        "why there is none",
+        { outcome: "not_needed", reason: "Only the wording changes." },
+      ],
+      [
+        "what it assumes",
+        {
+          outcome: "drawn",
+          reason: null,
+          assumptions: ["Only the wording changes."],
+        },
+      ],
+    ] as const)(
+      "prints no text of the agent about the mockup outside a terminal: %s",
+      (_name, mockup) => {
+        const lines = designOf({ ...DESIGN, mockup }, false);
+
+        expect(lines.join("\n")).not.toContain("Only the wording changes.");
+      },
+    );
 
     describe("the revisions of the mockup", () => {
       const REVISION = {
@@ -731,7 +776,7 @@ describe("renderDetail", () => {
               result,
               design: {
                 ...DESIGN,
-                mockup: { outcome: "drawn", reason: null },
+                mockup: { outcome: "drawn", reason: null, assumptions: [] },
               },
               mockupRevisions: [
                 { ...REVISION, places: [...REVISION.places] },

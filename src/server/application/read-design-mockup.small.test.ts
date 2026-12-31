@@ -29,6 +29,7 @@ const DRAWN: DesignMockup = {
   outcome: "drawn",
   reason: null,
   html: "<p>Hi</p>",
+  assumptions: [],
   openPoints: [],
 };
 
