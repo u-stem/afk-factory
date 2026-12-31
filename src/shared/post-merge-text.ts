@@ -29,7 +29,7 @@ export const POST_MERGE_WAITING_TEXT = "マージの後の CI を待っていま
 // 詳細の知らせの帯の文。起きたことに、人がすることを添える。
 const BAND_TEXTS = {
   ci_failed:
-    "マージの後の CI が失敗しました。GitHub で確認してください。CI を再実行して通れば自動で完了になります。待たずに完了にもできます。",
+    "マージの後の CI が失敗しました。GitHub で確認してください。再実行か後のマージで通れば自動で完了になります。待たずに完了にもできます。",
   ci_pending:
     "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;

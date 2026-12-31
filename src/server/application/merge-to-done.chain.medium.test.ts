@@ -245,6 +245,25 @@ describe("a merged pull request, from the sync to the check after the merge", ()
     expect(world.items.findById("item-a")?.status).toBe("done");
   });
 
+  test("finishes the item when a later commit passes, and still counts the failure in the metrics", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    await buildWatch(world, { state: "failure" }).watch();
+
+    await buildWatch(world, {
+      state: "failure",
+      head: { state: "success", containsCommit: true },
+    }).watch();
+
+    const metrics = createGetMetrics({
+      source: createSqliteMetricsSource(db),
+    })({ since: AT, until: null });
+    expect([
+      world.items.findById("item-a")?.status,
+      metrics.postMergeCiFailures,
+    ]).toEqual(["done", { numerator: 1, denominator: 1 }]);
+  });
+
   test("counts the merge as passed in the metrics when its checks pass after they failed", async () => {
     const world = inReview();
     await buildSync(world)();

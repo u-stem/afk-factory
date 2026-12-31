@@ -464,3 +464,52 @@ describe("releaseUnwatched", () => {
     ).toBe(false);
   });
 });
+
+describe("finishRecovered", () => {
+  test("finishes the item, keeps the failure and records the history", () => {
+    addMerge("run-1", { ci: "failed" });
+
+    createSqlitePostMergeWatchStore(db).finishRecovered("run-1", DECIDED_AT);
+
+    expect([
+      ciOf("run-1"),
+      itemOf("item-run-1"),
+      historyOf("item-run-1")[1],
+    ]).toEqual([
+      "failed",
+      { status: "done", finishedAt: DECIDED_AT },
+      {
+        from: "merge_checking",
+        to: "done",
+        reason: "post_merge_ci_recovered",
+        actor: "factory",
+        runId: "run-1",
+        at: DECIDED_AT,
+      },
+    ]);
+  });
+
+  test("answers true when it finished the item", () => {
+    addMerge("run-1", { ci: "failed" });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).finishRecovered("run-1", DECIDED_AT),
+    ).toBe(true);
+  });
+
+  test("answers false for an item that a person already finished", () => {
+    addMerge("run-1", { status: "done", ci: "failed" });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).finishRecovered("run-1", DECIDED_AT),
+    ).toBe(false);
+  });
+
+  test("answers false for an item whose CI did not fail", () => {
+    addMerge("run-1");
+
+    expect(
+      createSqlitePostMergeWatchStore(db).finishRecovered("run-1", DECIDED_AT),
+    ).toBe(false);
+  });
+});
