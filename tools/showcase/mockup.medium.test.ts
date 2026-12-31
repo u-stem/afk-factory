@@ -42,3 +42,12 @@ test.each([
     expect(instructions).toContain(`\`${part}\``);
   },
 );
+
+// 見本の切り替えは、狭い幅でも2行に収まる。状態がもっと多い見本は、見本の余白のままだと、切り替えの下にフォーカスが隠れる。
+test("the instructions ask for more room when the switch wraps to three lines or more", async () => {
+  const [, instructions] = await readBoth();
+
+  expect(instructions).toContain(
+    "狭い幅で切り替えが3行以上に折り返すなら、3行目から1行ごとに 40px を足す。",
+  );
+});
