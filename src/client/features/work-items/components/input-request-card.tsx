@@ -34,7 +34,9 @@ import { useQuestionAnswers } from "@/client/features/work-items/hooks/use-quest
 import {
   answeredText,
   noteWithAnswers,
+  questionsOfStop,
   shownInputRequest,
+  withoutDefaults,
 } from "@/client/features/work-items/lib/input-request";
 import {
   inputAnswersDraftKey,
@@ -51,9 +53,6 @@ import {
 
 /** 詳細の応答の、入力待ちの止まり。 */
 type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;
-
-// 要点がないときの、問いの並び。描くたびに作り直さない。
-const NO_QUESTIONS: NonNullable<InputRequest["brief"]>["questions"] = [];
 
 type InputRequestForm = ReturnType<typeof useInputRequestForm>;
 
@@ -400,21 +399,23 @@ function NoteField({ form }: { form: InputRequestForm }) {
 function CompleteGroup({
   form,
   fromIssue,
+  closeIssue,
+  onCloseIssueChange,
   primary,
 }: {
   form: InputRequestForm;
   fromIssue: boolean;
+  closeIssue: boolean;
+  onCloseIssueChange: (closeIssue: boolean) => void;
   primary: boolean;
 }) {
-  // 「元の Issue も閉じる」の選び。既定は閉じる。
-  const [closeIssue, setCloseIssue] = useState(true);
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
       {fromIssue && (
         <CloseIssueCheckbox
           checked={closeIssue}
           busy={form.busy}
-          onCheckedChange={setCloseIssue}
+          onCheckedChange={onCloseIssueChange}
         />
       )}
       <CompleteNoChangeButton
@@ -471,20 +472,21 @@ function ContinueRow({
 // 頼まれたことがもう済んでいたときの操作。完了にするのが、進める操作になる。補足は、続けたいときだけ、行を押して開く。
 // 書きかけの補足があれば、初めから開いておく。
 // 送る打鍵(`onKeyDown`)は、開いた中だけで受ける。完了にするボタンにいるときの ⌘ + Enter で、続けてしまわないためである。
+// `children` は、完了にする側の組。
 function SettledActions({
   form,
-  fromIssue,
   onKeyDown,
+  children,
 }: {
   form: InputRequestForm;
-  fromIssue: boolean;
   onKeyDown: ReturnType<typeof useFormShortcuts>;
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(form.note !== "");
   const bodyId = useId();
   return (
     <>
-      <CompleteGroup form={form} fromIssue={fromIssue} primary />
+      {children}
       <div className="mt-4 border-t border-border pt-2">
         <FoldRow
           text={INPUT_REQUEST_TEXTS.continueAnyway}
@@ -509,6 +511,14 @@ function SettledActions({
   );
 }
 
+// この止まりを、要点のないまま見せた後に、要点が届いたか。
+// 届いたときに操作の並びを替えると、書きかけの欄が作り直され、押そうとしたボタンも動く。並びは、開き直すまで替えない。
+function useBriefArrivedLate({ id, brief }: InputRequest): boolean {
+  const [shownBare, setShownBare] = useState<string | null>(null);
+  if (brief === null && shownBare !== id) setShownBare(id);
+  return brief !== null && shownBare === id;
+}
+
 // 決めることに答え、補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
 function NoteForm({
   itemId,
@@ -519,26 +529,42 @@ function NoteForm({
   stop: InputRequest;
   fromIssue: boolean;
 }) {
-  const questions = stop.brief?.questions ?? NO_QUESTIONS;
-  // 要点は、カードを開いている間に届くことがある。
+  const questions = questionsOfStop(stop);
+  const undecided = withoutDefaults(questions);
   const version = versionOf(stop);
   const { choices, choose, discard } = useQuestionAnswers({
     key: inputAnswersDraftKey(itemId),
     scope: stop.id,
     version,
-    questions,
+    questions: undecided,
   });
+  // 「元の Issue も閉じる」の選び。既定は閉じる。止まりが替わっても、フォームと一緒に残す。
+  const [closeIssue, setCloseIssue] = useState(true);
+  const arrivedLate = useBriefArrivedLate(stop);
   const form = useInputRequestForm(itemId, stop, {
-    toSend: (note) => noteWithAnswers(questions, choices, note),
+    toSend: (note) => noteWithAnswers(undecided, choices, note),
     discard,
   });
-  const left = unansweredOf(questions, choices);
-  const unanswered = left.recommended + left.open;
+  const unanswered = unansweredOf(undecided, choices).open;
   // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
   const handleKeyDown = useFormShortcuts(undefined, () => {
     void form.submit();
   });
-  const settled = stop.brief?.kind === "settled" && stop.completable;
+  // 上限に達して途中で止まった止まりも、手つかずのことがある。コミットがいらないと決めて終えた止まりだけを、済んでいたとみなす。
+  const settled =
+    stop.brief?.kind === "settled" &&
+    stop.failureKind === "no_commits" &&
+    stop.completable &&
+    !arrivedLate;
+  const completeGroup = (
+    <CompleteGroup
+      form={form}
+      fromIssue={fromIssue}
+      closeIssue={closeIssue}
+      onCloseIssueChange={setCloseIssue}
+      primary={settled}
+    />
+  );
   return (
     <form
       className="mt-6"
@@ -549,11 +575,9 @@ function NoteForm({
       onKeyDown={settled ? undefined : handleKeyDown}
     >
       {settled ? (
-        <SettledActions
-          form={form}
-          fromIssue={fromIssue}
-          onKeyDown={handleKeyDown}
-        />
+        <SettledActions form={form} onKeyDown={handleKeyDown}>
+          {completeGroup}
+        </SettledActions>
       ) : (
         <>
           {questions.length > 0 && (
@@ -576,13 +600,7 @@ function NoteForm({
               ...INPUT_REQUEST_TEXTS.continueHint,
             ]}
           >
-            {stop.completable && (
-              <CompleteGroup
-                form={form}
-                fromIssue={fromIssue}
-                primary={false}
-              />
-            )}
+            {stop.completable && completeGroup}
           </ContinueRow>
         </>
       )}

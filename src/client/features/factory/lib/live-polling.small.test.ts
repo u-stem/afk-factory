@@ -100,8 +100,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
 }
 
 // 画面の側に、読み直す理由がないとき。
-const CALM = { issueClosing: false, stale: false };
-const CLOSING = { issueClosing: true, stale: false };
+const CALM = { itemSettling: false, stale: false };
+const CLOSING = { itemSettling: true, stale: false };
 
 describe("livePollingInterval", () => {
   test("does not poll before the factory has been read", () => {

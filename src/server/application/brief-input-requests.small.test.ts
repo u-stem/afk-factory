@@ -61,6 +61,8 @@ function setUp(
     readonly deps?: Partial<ToollessJudgementDeps>;
     /** 答えの形が合わないか。 */
     readonly unreadable?: boolean;
+    /** 要点を書く所が、例外を投げるか。 */
+    readonly writeFails?: boolean;
     /** エージェントが動いている間に、止める合図を出すか。 */
     readonly abortWhileRunning?: boolean;
   } = {},
@@ -91,7 +93,10 @@ function setUp(
     }),
     inputRequests: {
       listUnanswered: () => stops,
-      recordBrief: (id, written) => recorded.push([id, written]),
+      recordBrief: (id, written) => {
+        if (options.writeFails === true) throw new Error("The disk is full");
+        recorded.push([id, written]);
+      },
     },
     inputBriefFormat: {
       jsonSchema: '{"title":"brief"}',
@@ -151,6 +156,15 @@ describe("createBriefInputRequests", () => {
     await round();
 
     expect([requests.length, recorded]).toEqual([1, []]);
+  });
+
+  test("asks only once about a stop whose brief could not be written", async () => {
+    const { round, requests } = setUp([stopOf("1")], { writeFails: true });
+
+    await round().catch(() => undefined);
+    await round();
+
+    expect(requests).toHaveLength(1);
   });
 
   test("asks again in a later round when the factory was on hold, and leaves no line in the log", async () => {

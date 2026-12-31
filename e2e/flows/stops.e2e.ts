@@ -84,8 +84,7 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
   await test.step("answer with a note on the screen, and the run goes on to review", async () => {
     await page.goto(`${factory.url}items/${waiting}/runs`);
     const card = page.getByRole("region", { name: "入力待ち" });
-    // 偽の claude がまとめた要点が、最後の文の代わりに出る。勧めと違う答えを選ぶ。
-    await card.getByRole("button", { name: /もう1回直しますか/ }).click();
+    // 偽の claude がまとめた要点が、最後の文の代わりに出る。
     await card.getByRole("radio", { name: "直さない" }).click();
     await card.getByRole("textbox", { name: /^補足/ }).fill(NOTE);
     await card.getByRole("button", { name: "続ける" }).click();

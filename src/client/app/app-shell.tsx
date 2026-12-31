@@ -54,6 +54,7 @@ import {
   SeededAddWorkItemDialog,
 } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
+import { settlesSoon } from "@/client/features/work-items/lib/item-settling";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
@@ -116,14 +117,14 @@ async function probeServer(): Promise<ServerProbe> {
   return { commit, assets };
 }
 
-// 開いている詳細のタスクが、マージの後に残った元の Issue を閉じている途中か。詳細のどのタブでも同じ。
-function useIssueClosing(): boolean {
+// 開いている詳細のタスクが、すぐ変わるか(`settlesSoon`)。詳細のどのタブでも同じ。
+function useItemSettling(): boolean {
   return (
     useMatch<typeof appRouter, "/items/$id", true, false, boolean>({
       from: "/items/$id",
       shouldThrow: false,
-      select: (match) =>
-        match.loaderData?.item.issueLeftover?.state === "closing",
+      select: ({ loaderData }) =>
+        loaderData !== undefined && settlesSoon(loaderData.item, Date.now()),
     }) ?? false
   );
 }
@@ -184,13 +185,13 @@ export function AppShell() {
   useCheckPhoneNotifications(onPhone);
   useOfferHandover(onPhone);
   useNewPhoneToast(attention);
-  const issueClosing = useIssueClosing();
+  const itemSettling = useItemSettling();
   const stale = useStaleData();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
   // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足されたタスクを出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
   useLivePolling(
-    livePollingInterval(factory, { issueClosing, stale }),
+    livePollingInterval(factory, { itemSettling, stale }),
     () => router.invalidate(),
     notifications?.checked === true,
   );

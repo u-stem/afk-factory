@@ -68,7 +68,7 @@ async function quietFactory(
       },
     };
     intervals.add(
-      livePollingInterval(quiet, { issueClosing: false, stale: false }),
+      livePollingInterval(quiet, { itemSettling: false, stale: false }),
     );
     await route.fulfill({ response, json: quiet });
   });

@@ -40,10 +40,11 @@ test("the answers and the note go together to the run that goes on", async ({
   page,
 }) => {
   const card = await openDeciding(page);
-  await expect(card.getByText("未回答の点が1件あり")).toBeVisible();
+  await expect(card.getByText("未回答の点が2件あり")).toBeVisible();
 
+  // 選ばない問いには勧めがある。人が選んでいない勧めは、送らない。
   await card.getByRole("radio", { name: "割引コードだけを止める" }).click();
-  await expect(card.getByText("未回答の点が")).toBeHidden();
+  await expect(card.getByText("未回答の点が1件あり")).toBeVisible();
   await card.getByRole("textbox", { name: /^補足/ }).fill("急ぎません。");
   await page.route(CONTINUE, (route) => route.fulfill({ json: {} }));
   const sent = page.waitForRequest(CONTINUE);
@@ -52,7 +53,6 @@ test("the answers and the note go together to the run that goes on", async ({
   expect((await sent).postDataJSON().note).toBe(
     [
       "「クーポンとポイントの併用も、止めますか？」には「割引コードだけを止める」",
-      "「残りの作業を、3つに分けて進めますか？」には「分けて進める」",
       "",
       "急ぎません。",
     ].join("\n"),
@@ -71,24 +71,30 @@ test("the last message of the agent opens with Enter", async ({ page }) => {
   await expect(card.getByText("済んだこと")).toBeVisible();
 });
 
-test("a brief that arrives later takes the place of the message, and keeps the note", async ({
-  page,
-}) => {
+// 要点をまだ作っていない応答にする。戻す関数を返す。
+async function hideBrief(page: Page): Promise<() => Promise<void>> {
   const detail = /\/api\/work-items\/[^/]+$/;
   await page.route(detail, async (route) => {
     const response = await route.fetch();
     const body = await response.text();
     await route.fulfill({
       response,
-      body: body.replace(/"brief":\{.*?\}\]\}/s, '"brief":null'),
+      body: body.replace(/"brief":\{.*?\}(?=,"askedAt")/s, '"brief":null'),
     });
   });
+  return () => page.unroute(detail);
+}
+
+test("a brief that arrives later takes the place of the message, and keeps the note", async ({
+  page,
+}) => {
+  const show = await hideBrief(page);
   const card = await openDeciding(page);
   await expect(card.getByText("済んだこと")).toBeVisible();
   const note = card.getByRole("textbox", { name: /^補足/ });
   await note.fill("書きかけ");
 
-  await page.unroute(detail);
+  await show();
 
   await expect(card.getByRole("heading", { name: "決めること" })).toBeVisible({
     timeout: RELOAD_MS,
@@ -121,6 +127,24 @@ test.describe("a stop whose work was already done", () => {
 
     await expect.poll(() => sent).toContain("complete");
     expect(sent).not.toContain("continue");
+  });
+
+  test("keeps the buttons where they are when its brief arrives later", async ({
+    page,
+  }) => {
+    const show = await hideBrief(page);
+    const card = await openSettled(page);
+    const note = card.getByRole("textbox", { name: /^補足/ });
+    await note.fill("書きかけ");
+    await show();
+    await expect(card.getByText("すでに切り捨てになっていたため")).toBeVisible({
+      timeout: RELOAD_MS,
+    });
+
+    await expect(note).toBeFocused();
+    await expect(
+      card.getByRole("button", { name: "続ける", exact: true }),
+    ).toBeVisible();
   });
 
   test("goes on with a note after its row is opened", async ({ page }) => {

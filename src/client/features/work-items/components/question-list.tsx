@@ -176,12 +176,12 @@ function Question({
 }
 
 /**
- * 設計の確認で、人が決めること。決まっていない点から作った問いを、答えと一緒に並べる。
+ * 人が決めること。エージェントが作った問いを、今の答えと一緒に並べる。設計の確認と、入力待ちのカードが使う。
  *
- * 勧める選択肢を選んでおくので、勧めでよければ、何も押さずに承認できる。
+ * 勧める選択肢を、初めから選んでおくかは、`choices` を持つ側が決める。設計の確認は選んでおき、入力待ちのカードは印だけを見せる。
  * 問い、選択肢、理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
  *
- * @param props `questions` は図解の問い。`choices` は、同じ順の選び(`useQuestionAnswers`)。`onChoose` は、問いの位置と選びを受け取る。
+ * @param props `questions` は問い。`choices` は、同じ順の選び(`useQuestionAnswers`)。`onChoose` は、問いの位置と選びを受け取る。
  */
 export function QuestionList({
   questions,

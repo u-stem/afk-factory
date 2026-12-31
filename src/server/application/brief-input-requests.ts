@@ -82,9 +82,13 @@ export function createBriefInputRequests(
       if (stop.brief !== null || message === null || asked.has(id)) continue;
       if (signal.aborted) return;
       const title = deps.workItems.findById(stop.workItemId)?.title ?? "";
-      const brief = await briefOf({ title, message }, signal);
-      if (brief === "later") return;
+      // 起こす前に数える。後で数えると、途中の例外のたびに、次の回でまた費用をかけるためである。
       asked.add(id);
+      const brief = await briefOf({ title, message }, signal);
+      if (brief === "later") {
+        asked.delete(id);
+        return;
+      }
       if (brief !== undefined) deps.inputRequests.recordBrief(id, brief);
     }
   };

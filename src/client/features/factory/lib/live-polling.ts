@@ -57,22 +57,22 @@ function changesSoon(factory: Factory): boolean {
  * 更新を予約している間(`waiting`)と、更新している間(`updating`)も、短い間隔で読み直す。
  * 進み具合を出すためと、更新でサーバーが止まった間に、戻ったことをすぐ知るためである。
  * サーバーが答えない間も、最後に読めた状態がこれなら、読み直しを続ける。
- * 元の Issue を閉じている途中のタスクの詳細を開いている間(`issueClosing`)も、短い間隔で読み直す。閉じ終えたことを、すぐ知らせから消すため。
+ * すぐ変わるタスクの詳細を開いている間(`itemSettling`)も、短い間隔で読み直す。元の Issue を閉じ終えたことを、すぐ知らせから消すためと、入力待ちの要点を、できたらすぐ出すためである。
  * 前に読めた内容を出している間(`stale`)も、短い間隔で読み直す。サーバーが戻ったら、すぐ今の内容に替えるため。
  * 確認待ちのタスクだけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  * 入にした点検があるときも、長い間隔で読み直す。ほかに何も動いていなくても、点検が止まったことの知らせを出すため。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param screen 出している画面の側の、読み直す理由。
- *   `issueClosing` は、開いている詳細のタスクが、マージの後に残った元の Issue を閉じている途中か。`stale` は、前に読めた内容のままか(`useStaleData`)。
+ *   `itemSettling` は、開いている詳細のタスクが、すぐ変わるか(`settlesSoon`)。`stale` は、前に読めた内容のままか(`useStaleData`)。
  * @returns 読み直す間隔(ミリ秒)。読み直さないなら null。
  */
 export function livePollingInterval(
   factory: Factory | null,
-  screen: { readonly issueClosing: boolean; readonly stale: boolean },
+  screen: { readonly itemSettling: boolean; readonly stale: boolean },
 ): number | null {
   if (factory === null) return null;
-  if (screen.issueClosing || screen.stale || changesSoon(factory)) {
+  if (screen.itemSettling || screen.stale || changesSoon(factory)) {
     return LIVE_POLLING_INTERVAL_MS;
   }
   if (factory.inReviewCount > 0 || factory.scheduledChecks === "waiting") {
