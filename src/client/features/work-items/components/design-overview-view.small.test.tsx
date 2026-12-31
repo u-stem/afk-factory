@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { DiagramProvider } from "@/client/components/diagram-slot";
 import {
   DesignOverviewContent,
   type DesignOverviewView,
@@ -108,13 +109,21 @@ describe("DesignOverviewContent", () => {
     expect(markup.match(/bg-tone-caution-fill/g)).toHaveLength(1);
   });
 
-  test("does not show the source of a diagram before it is drawn", () => {
-    const markup = html({
-      kind: "diagram",
-      title: "Parts",
-      source: "flowchart LR",
-    });
+  test("hands the source of a diagram to the component that draws it", () => {
+    const markup = renderToStaticMarkup(
+      <DiagramProvider value={({ source }) => <figure>{source}</figure>}>
+        <DesignOverviewContent
+          overview={{
+            before: "It stops.",
+            after: "It retries.",
+            blocks: [
+              { kind: "diagram", title: "Parts", source: "flowchart LR" },
+            ],
+          }}
+        />
+      </DiagramProvider>,
+    );
 
-    expect(textOf(markup)).toEndWith("Parts");
+    expect(markup).toContain("<figure>flowchart LR</figure>");
   });
 });

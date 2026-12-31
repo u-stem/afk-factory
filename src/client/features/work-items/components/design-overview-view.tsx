@@ -1,7 +1,7 @@
 import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Diagram } from "@/client/components/diagram";
+import { DiagramSlot } from "@/client/components/diagram-slot";
 import { Phrases } from "@/client/components/phrases";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { cn } from "@/client/lib/utils";
@@ -230,7 +230,7 @@ function blockBody(block: OverviewBlockView): ReactNode {
     case "diagram":
       return (
         <div className="rounded-xl border bg-card px-4">
-          <Diagram
+          <DiagramSlot
             source={block.source}
             fallback={
               <pre className="py-4 text-xs whitespace-pre-wrap">
