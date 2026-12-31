@@ -5241,6 +5241,112 @@ describe("a revision run that resolves a conflict", () => {
       ]);
     });
 
+    // 衝突の印がロックファイルに入ると、解消するまで、準備のコマンドは通らない。
+    describe("when a command of the preparation fails", () => {
+      const DOCKER_CONFIG = {
+        ...CONFIG,
+        requires: ["docker" as const],
+        services: ["docker compose up"],
+      };
+
+      test("stays on the merge commit, and hands the setup command to the agent", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect(world.prepareOrder.slice(0, 2)).toEqual([
+          `restore ${M0}`,
+          "run bun install",
+        ]);
+        expect(world.requests[0]?.prompt).toContain("$ bun install");
+        expect(world.requests[0]?.prompt).toContain("content: src/a.ts");
+        expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+      });
+
+      // 衝突している間は、通らないのがふつうなので、故障には数えない。
+      test("logs the failed command without counting it as an internal error", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect([
+          world.logged.filter((line) => line.startsWith("bun install failed")),
+          world.loggedErrors,
+        ]).toEqual([
+          [
+            `bun install failed on the conflicts of run ${REVISION.id}, so the agent fixes it`,
+          ],
+          [],
+        ]);
+      });
+
+      test("hands a service that does not start to the agent, and still runs the setup", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          config: DOCKER_CONFIG,
+          commandResults: { "docker compose up": [false, true] },
+        });
+
+        await world.start();
+
+        expect(world.prepareOrder.slice(0, 5)).toEqual([
+          `restore ${M0}`,
+          `open ${REVISION.id} new`,
+          "run docker compose up",
+          "run bun install",
+          "prepared",
+        ]);
+        expect(world.requests[0]?.prompt).toContain("$ docker compose up");
+      });
+
+      // 準備を終えていない VM を、次の続きに使わせないため。
+      test("does not count the sandbox as prepared when the setup fails", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          config: DOCKER_CONFIG,
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect(world.prepareOrder).not.toContain("prepared");
+      });
+
+      test("fails without the agent when there is no conflict to resolve", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          merge: CLEAN_MERGE,
+          prStatus: { ...OPEN_ON_TRUNK, headSha: REMOTE_HEAD },
+          targetInHead: false,
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect([world.latest().failureKind, world.requests]).toEqual([
+          "setup_failed",
+          [],
+        ]);
+      });
+
+      test("fails when the time limit is reached during the setup", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          run: { ...REVISION, activeMs: 1e12 },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("time_exceeded");
+      });
+    });
+
     test("tells the agent the conflicts as a list, and the range after the merge commit", async () => {
       const world = setUp(MERGED_ON_TARGET);
 
@@ -5895,11 +6001,11 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
         ]);
       });
 
-      test("keeps no old reply when the setup fails after the merge", async () => {
+      test("keeps no old reply when the preparation fails after the merge", async () => {
         const world = setUp({
           ...RESOLVED,
           request: onlyConflict(CONFLICT_GONE_REPLY_BODY),
-          commandResults: { "bun install": [false] },
+          configMissingAt: [TARGET],
         });
 
         await world.start();
@@ -6584,20 +6690,6 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
         world.commands,
         world.requests,
       ]).toEqual(["setup_failed", ["bun install", "bun install"], []]);
-    });
-
-    test("does not go back when the request asks to resolve the conflict", async () => {
-      const world = setUp({
-        ...MERGED_ON_TARGET,
-        commandResults: { "bun install": [false, true] },
-      });
-
-      await world.start();
-
-      expect([world.latest().failureKind, world.commands]).toEqual([
-        "setup_failed",
-        ["bun install"],
-      ]);
     });
   });
 
