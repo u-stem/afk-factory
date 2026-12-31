@@ -875,6 +875,13 @@
   - ファクトリー自身の git も、同じ2つを止めている
   - 複製の設定にも、同じ2つを書いている（[pipeline.md](./pipeline.md) の「準備」）
 - git に、入力を待たせない
+- turbo のキャッシュを、作業のフォルダの中（`.turbo/cache`）に置かせる
+  - 環境変数 `TURBO_CACHE_DIR` を渡す
+  - turbo は、git の worktree では、キャッシュを本体の隣に置くため
+    - ファクトリーでは、複製の隣になり、囲いと VM の中から書けない
+    - 書けないと、turbo のコマンドは、何も調べずに失敗する
+  - `setup`、`checks`、`mutation`、`recording`、点検のコマンドにも渡す
+  - 前の実行のキャッシュは、使わない
 - 本体の道具のバックグラウンド実行（`run_in_background`）を止める
   - 環境変数 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` を渡す
   - ヘッドレスでは、ターンが終わると、実行が終わるため
