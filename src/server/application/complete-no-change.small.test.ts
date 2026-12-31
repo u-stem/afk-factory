@@ -67,6 +67,7 @@ const OPEN: InputRequest = {
   failureKind: "no_commits",
   facts: null,
   factsUnreadable: false,
+  brief: null,
   agentMessage: null,
   agentMessageTruncated: false,
   askedAt: AT,

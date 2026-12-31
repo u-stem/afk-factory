@@ -116,6 +116,7 @@ const STOP = {
   failureKind: "checks_failed",
   facts: null,
   factsUnreadable: false,
+  brief: null,
   agentMessage: null,
   agentMessageTruncated: false,
   askedAt: NOW,

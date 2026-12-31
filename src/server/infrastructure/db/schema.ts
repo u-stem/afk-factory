@@ -1279,6 +1279,8 @@ export const inputRequests = sqliteTable(
     agentMessageTruncated: integer("agent_message_truncated", {
       mode: "boolean",
     }).notNull(),
+    // 最後の文から作った要点の JSON 文字列。形は domain の `InputBrief`。まだ作っていないか、作れなかったときは NULL。
+    brief: text("brief"),
     // 止まった時刻。UTC のミリ秒。DB の既定値は付けない。
     askedAt: integer("asked_at", { mode: "timestamp_ms" }).notNull(),
     // 人の補足。渡していないか、補足なしで続けたときは NULL。

@@ -122,6 +122,7 @@ function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
     failureKind: "checks_failed",
     facts: null,
     factsUnreadable: true,
+    brief: null,
     agentMessage: null,
     agentMessageTruncated: false,
     askedAt: STARTED_AT,

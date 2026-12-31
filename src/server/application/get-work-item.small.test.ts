@@ -199,6 +199,7 @@ const OPEN_STOP: InputRequest = {
   failureKind: "checks_failed",
   facts: null,
   factsUnreadable: true,
+  brief: null,
   agentMessage: null,
   agentMessageTruncated: false,
   askedAt: new Date("2026-12-02T00:00:00.000Z"),

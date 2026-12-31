@@ -32,6 +32,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createAssistantSessions } from "@/server/application/assistant-sessions";
 import { createAwayState } from "@/server/application/away-state";
 import { createAwayReader } from "@/server/application/away-summary";
+import { createBriefInputRequests } from "@/server/application/brief-input-requests";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
@@ -432,6 +433,7 @@ import {
   VERSION_OVERRIDE_VARIABLE,
 } from "@/server/infrastructure/git/version-override";
 import { createGithubImageFetcher } from "@/server/infrastructure/github-image-fetcher";
+import { INPUT_BRIEF_FORMAT } from "@/server/infrastructure/input-brief-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import {
   InvalidPortError,
@@ -1414,6 +1416,7 @@ function runSettled() {
   sandboxesWatcher.request();
   watchStart.request();
   watchReplies();
+  briefInputWatcher.request();
   // 終わったレビューの結果を、次の間隔を待たずに書く。
   pullRequestReviewSoon();
 }
@@ -1850,6 +1853,28 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   logError: errorLogOf("pattern_routing").logError,
   // 判断を終えたタスクが、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
+});
+// 入力待ちの止まりの要点を作る。見張り(`briefInputWatcher`)が流す。
+const briefInputRequests = createBriefInputRequests({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  inputRequests: inputRequestRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  inputBriefFormat: INPUT_BRIEF_FORMAT,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError: errorLogOf("input_brief").logError,
 });
 const startNextWorkItem = createStartNextWorkItem({
   splits: workItemSplitRepository,
@@ -3869,6 +3894,7 @@ Reflect.set(
 function flushHeldRequests() {
   if (stopped) return;
   routePatternsWatcher.flush();
+  briefInputWatcher.flush();
   issueIntakeWatcher.flush();
   pullRequestReviewWatcher.flush();
   scheduledChecksWatcher.flush();
@@ -3969,6 +3995,19 @@ const routePatternsWatcher = createRequestableWatcher(
     await routeWorkItemPatterns.round(routePatternsAbort.signal);
   },
   errorLogOf("pattern_routing").logError,
+  WATCH_UNLESS_HELD,
+);
+
+// 入力待ちの要点の見張り。実行が終わるたびに頼みを受ける(`runSettled`)。間隔でも流すのは、利用の上限などで起こせなかった止まりを拾うため。
+// 止める合図は、見張りを止めるときに出す。
+const briefInputAbort = new AbortController();
+const briefInputWatcher = createRequestableWatcher(
+  "brief the input requests",
+  async () => {
+    if (stopped) return;
+    await briefInputRequests(briefInputAbort.signal);
+  },
+  errorLogOf("input_brief").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -4261,6 +4300,7 @@ createPauseInterruptedRuns({
 const runnerWatchers = [
   { run: watchStart.tick, everyMs: START_INTERVAL_MS },
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
+  { run: briefInputWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchFailedCi, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
@@ -4290,6 +4330,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   stopRunnerTimers();
   routePatternsAbort.abort();
+  briefInputAbort.abort();
   failedCiAbort.abort();
   scheduledChecksAbort.abort();
   control.stopAll();

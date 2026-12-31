@@ -130,6 +130,7 @@ const STOP: InputRequest = {
   failureKind: "checks_failed",
   facts: null,
   factsUnreadable: true,
+  brief: null,
   agentMessage: null,
   agentMessageTruncated: false,
   askedAt: NOW,

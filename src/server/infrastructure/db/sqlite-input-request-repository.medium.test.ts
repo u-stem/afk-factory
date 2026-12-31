@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
+import type { InputBrief } from "@/server/domain/input-brief";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { inputRequests, workItems } from "@/server/infrastructure/db/schema";
@@ -186,6 +187,7 @@ describe("createSqliteInputRequestRepository", () => {
         failureKind: "checks_failed",
         facts: FACTS,
         factsUnreadable: false,
+        brief: null,
         agentMessage: "Which one do you want?",
         agentMessageTruncated: false,
         askedAt: ASKED_AT,
@@ -233,6 +235,33 @@ describe("createSqliteInputRequestRepository", () => {
       const repository = createSqliteInputRequestRepository(db);
 
       expect(repository.findOpen("item-a")?.id).toBe("input-2");
+    });
+  });
+
+  describe("recordBrief", () => {
+    const BRIEF: InputBrief = {
+      kind: "decide",
+      headline: "A check cannot write its cache.",
+      facts: ["The fix is done"],
+      questions: [],
+    };
+
+    test("writes a brief that the stop gives back", () => {
+      insert("input-1");
+      const repository = createSqliteInputRequestRepository(db);
+
+      repository.recordBrief("input-1", BRIEF);
+
+      expect(repository.findOpen("item-a")?.brief).toEqual(BRIEF);
+    });
+
+    test("does not replace a brief that a person may be reading", () => {
+      insert("input-1", { brief: JSON.stringify(BRIEF) });
+      const repository = createSqliteInputRequestRepository(db);
+
+      repository.recordBrief("input-1", { ...BRIEF, headline: "Another." });
+
+      expect(repository.findOpen("item-a")?.brief).toEqual(BRIEF);
     });
   });
 
@@ -718,6 +747,7 @@ describe("createSqliteInputRequestRepository", () => {
       expect(repository.findOpen("item-a")).toMatchObject({
         facts: null,
         factsUnreadable: true,
+        brief: null,
       });
     });
 

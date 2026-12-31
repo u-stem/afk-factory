@@ -1,4 +1,8 @@
-import { oneLine } from "@/server/domain/report-text";
+import {
+  type AskedQuestion,
+  lineOf,
+  readQuestion,
+} from "@/server/domain/asked-question";
 import { stripControlCharacters } from "@/server/domain/untrusted-text";
 
 /**
@@ -90,18 +94,8 @@ type OverviewCore = {
   readonly blocks: readonly OverviewBlock[];
 };
 
-/** 決まっていない点から作った、人への問い。 */
-type Question = {
-  readonly text: string;
-  readonly options: readonly string[];
-  /** 勧める選択肢の番号。1から数える。勧めがなければ null。 */
-  readonly recommended: number | null;
-  /** 勧める理由。勧めがなければ、勧められない理由。 */
-  readonly reason: string;
-};
-
 /** 人が、設計の確認で答える問い。 */
-export type OverviewQuestion = Question & {
+export type OverviewQuestion = AskedQuestion & {
   /** この問いの元の、決まっていない点の文。要件と設計が同じ点を書いていれば、2つ以上になる。 */
   readonly points: readonly string[];
 };
@@ -128,7 +122,7 @@ export type RecordedOverview = DesignOverview & {
 
 /** エージェントが答えた図解。形と長さは確かめてあり、中身はまだ見ていない。 */
 export type OverviewDraft = OverviewCore & {
-  readonly questions: readonly (Question & {
+  readonly questions: readonly (AskedQuestion & {
     /** 元の点の番号。渡した並びの、1から数えた番号である。 */
     readonly points: readonly number[];
   })[];
@@ -165,9 +159,6 @@ export const OVERVIEW_SIZES = {
   note: 50,
   source: 1500,
   questions: 20,
-  question: 60,
-  options: 4,
-  reason: 120,
 } as const;
 
 /**
@@ -181,9 +172,6 @@ export const OVERVIEW_LIMITS = {
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
 } as const;
-
-const lineOf = (text: string) =>
-  oneLine(text, Number.POSITIVE_INFINITY, { truncated: false });
 
 function markOf({ text, tone }: OverviewMark): OverviewMark {
   return { text: lineOf(text), tone };
@@ -256,33 +244,16 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
   }
 }
 
-// 渡した点のどれにも結ばれない問いと、文が空の問いは undefined。空の選択肢があれば、番号がずれるので、選択肢ごと落として、文で答えてもらう。
+// 渡した点のどれにも結ばれない問いと、文が空の問いは undefined。
 function questionOf(
-  {
-    text,
-    options,
-    recommended,
-    reason,
-    points,
-  }: OverviewDraft["questions"][number],
+  { points, ...draft }: OverviewDraft["questions"][number],
   open: readonly string[],
 ): OverviewQuestion | undefined {
-  const asked = lineOf(text);
-  const choices = options.map(lineOf);
-  const kept = choices.includes("") ? [] : choices;
+  const question = readQuestion(draft);
   const sources = open.filter((_point, index) => points.includes(index + 1));
-  return asked === "" || sources.length === 0
+  return question === undefined || sources.length === 0
     ? undefined
-    : {
-        text: asked,
-        options: kept,
-        recommended:
-          recommended !== null && kept[recommended - 1] !== undefined
-            ? recommended
-            : null,
-        reason: lineOf(reason),
-        points: sources,
-      };
+    : { ...question, points: sources };
 }
 
 /**

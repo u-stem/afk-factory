@@ -1,3 +1,4 @@
+import { QUESTION_SIZES } from "@/server/domain/asked-question";
 import type { Design } from "@/server/domain/design";
 import { OVERVIEW_SIZES as SIZES } from "@/server/domain/design-overview";
 import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
@@ -62,10 +63,10 @@ function questionLines(open: readonly string[], place: string): string[] {
     // 理由: 点は、選択肢と勧めと理由を1つの長い文に詰めて書いてある。問いにさせないと、人は、文を読み解いてからでないと答えられないため。
     // 消してよい条件: 要件と設計のエージェントが、点を、問いと選択肢と勧めに分けて書くようになったとき。
     `- \`questions\`: 決まっていない点を、読む人が選んで答える問いにしたもの。点は ${place} の区切りの中にあり、行の頭が番号です。どの点も、どれか1つの問いに入れてください。`,
-    `  - \`text\`: 問い。1つのことを聞く短い疑問文で、${SIZES.question}文字まで。コードの言葉は、ここでも言い換えます。`,
-    `  - \`options\`: 点に書かれている選択肢。1つを${SIZES.text}文字までの短い語にし、${SIZES.options}つまで。書かれていない選択肢は、足さないでください。選択肢がなければ、空にします。`,
+    `  - \`text\`: 問い。1つのことを聞く短い疑問文で、${QUESTION_SIZES.text}文字まで。コードの言葉は、ここでも言い換えます。`,
+    `  - \`options\`: 点に書かれている選択肢。1つを${QUESTION_SIZES.option}文字までの短い語にし、${QUESTION_SIZES.options}つまで。書かれていない選択肢は、足さないでください。選択肢がなければ、空にします。`,
     "  - `recommended`: 点が勧めている選択肢の番号。1から数えます。勧めていなければ null。",
-    `  - \`reason\`: 勧める理由。ほかを選ぶと何が起きるかが書いてあれば、それも入れます。勧めていなければ、勧められない理由。${SIZES.reason}文字まで。`,
+    `  - \`reason\`: 勧める理由。ほかを選ぶと何が起きるかが書いてあれば、それも入れます。勧めていなければ、勧められない理由。${QUESTION_SIZES.reason}文字まで。`,
     // 理由: 要件と設計は、同じ点を別の言い方で挙げることが多い。まとめさせないと、人は同じことに2回答え、答えが食い違うこともあるため。
     // 消してよい条件: 設計のエージェントが、要件の点を書き直さないことを確かめたとき。
     "  - `points`: 元の点の番号。同じことを聞いている点は、1つの問いにまとめて、番号をすべて書いてください。",

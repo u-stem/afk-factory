@@ -1,0 +1,1 @@
+ALTER TABLE `input_requests` ADD `brief` text;
