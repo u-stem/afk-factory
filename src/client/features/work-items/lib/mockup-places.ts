@@ -47,6 +47,11 @@ export type NumberedElement<E> = {
   readonly place: MockupPlace;
   /** 印を、要素の中の先頭でなく、直前に置くか。中に子を持てない要素である。 */
   readonly before: boolean;
+  /**
+   * 印を、配置から外して、要素の左上に結ぶか。文の途中に置く要素では偽で、印を文の流れに置く。
+   * 途中で折り返すと、囲む箱の左上が、文の始まりから離れるためである。
+   */
+  readonly anchored: boolean;
   /** 同じ位置から始まる、外側の要素の印の数。印が重ならないよう、この数だけ右へずらす。 */
   readonly shift: number;
 };
@@ -340,6 +345,7 @@ export function numberPlaces<E extends PlaceElement<E>>(
       element,
       place,
       before: CLOSED.has(element.localName),
+      anchored: !INLINE.has(element.localName),
       shift: around.shift,
     });
   };

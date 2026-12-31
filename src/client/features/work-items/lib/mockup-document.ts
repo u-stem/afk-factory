@@ -13,7 +13,9 @@ export const PLACE_MARK_TAG = "afk-mark";
 
 // 番号の印の見た目。印は、幅も高さも場所も取らず、番号だけを、要素の左上に重ねて出す。
 // `inline` のままにするのは、`inline-block` だと、要素の先頭に、空の行ができるためである。
-// 要素の直前に置く印は、並べる箱の中で1つ分の場所を取り、配置を崩す。そこで、位置を要素に結べるブラウザでは、配置から外して要素に結ぶ。
+// `flex` と `grid` の中の印は、1つ分の場所を取り、配置を崩す。そこで、位置を要素に結べるブラウザでは、配置から外して要素に結ぶ。
+// 要素そのものが印の位置の基準(`position: relative` など)だと、結べない。そのときは、基準の左上の 0 に置く。
+// 文の途中に置く要素の印だけは、結ばない(`NumberedElement` の `anchored`)。
 // 印のある要素は、はみ出しを切らない。左上に出した番号が、切れて読めなくなるためである。文書の端の余白も、同じ理由で足す。
 // 上に留まる状態の切り替えは、印より手前に出す。下を通る要素の番号が重なると、切り替えの番号に見えるためである。
 // 印は見本の中の要素なので、見本の CSS に負けないよう、`!important` を付ける。
@@ -23,7 +25,7 @@ const MARK_STYLE = [
   `${PLACE_MARK_TAG}{all:initial!important;position:relative!important;display:inline!important;align-self:flex-start!important;font-size:0!important;line-height:0!important;vertical-align:top!important}`,
   `${PLACE_MARK_TAG}::after{all:initial!important;content:attr(data-n)!important;position:absolute!important;z-index:2147483646!important;top:-11px!important;left:calc(-14px + var(--afk-shift,0)*19px)!important;box-sizing:border-box!important;min-width:17px!important;padding:0 4px!important;border-radius:9px!important;background:#1c1917!important;box-shadow:0 0 0 1px #fff!important;color:#fff!important;font:600 10px/17px sans-serif!important;text-align:center!important;pointer-events:none!important}`,
   `fieldset:has(input[type="radio"][name="${STATE_SWITCH_NAME}"]):not(:has(fieldset)){z-index:2147483647!important}`,
-  `@supports (anchor-name:--a){${PLACE_MARK_TAG}[data-before]{position:absolute!important;position-anchor:var(--afk-anchor)!important;top:anchor(top)!important;left:anchor(left)!important}}`,
+  `@supports (anchor-name:--a){${PLACE_MARK_TAG}[data-anchored]{position:absolute!important;position-anchor:var(--afk-anchor)!important;top:anchor(top,0px)!important;left:anchor(left,0px)!important}}`,
 ].join("");
 
 /**

@@ -73,22 +73,21 @@ export function numberMockup(html: string): {
     "text/html",
   );
   const { numbered, groups } = numberPlaces<Element>(root);
-  for (const { element, place, before, shift } of numbered) {
+  for (const { element, place, before, anchored, shift } of numbered) {
     const mark = root.ownerDocument.createElement(PLACE_MARK_TAG);
     mark.setAttribute("data-n", String(place.number));
     const anchor = `--afk-place-${place.number}`;
     mark.setAttribute("style", `--afk-shift:${shift};--afk-anchor:${anchor}`);
-    if (before) {
-      mark.setAttribute("data-before", "");
+    if (anchored) {
+      mark.setAttribute("data-anchored", "");
       const style = element.getAttribute("style");
       element.setAttribute(
         "style",
         `${style === null ? "" : `${style};`}anchor-name:${anchor}`,
       );
-      element.before(mark);
-    } else {
-      element.prepend(mark);
     }
+    if (before) element.before(mark);
+    else element.prepend(mark);
   }
   return {
     html: root.outerHTML,

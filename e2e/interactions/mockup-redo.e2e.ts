@@ -86,6 +86,63 @@ test("the numbers point at a title, a cell of a row, a field and the text of the
   ).toHaveCount(0);
 });
 
+test("the numbers do not move what they mark, however it is laid out", async ({
+  page,
+}) => {
+  const html = `<style>button,div,label,li{border:1px solid;padding:6px 10px;width:200px}</style>
+<button style="display:flex;justify-content:space-between">Pick<i>v</i></button>
+<button style="display:flex;gap:12px"><i>+</i>Add</button>
+<button style="display:inline-flex;justify-content:center;gap:12px;position:relative">Save<i>v</i></button>
+<button style="display:flex;flex-direction:column;gap:12px;overflow:hidden">Up<i>Down</i></button>
+<div style="display:grid;grid-template-columns:1fr 1fr">Name<i>Ada</i><i>Bob</i></div>
+<label style="display:flex;gap:12px"><input type="checkbox">Agree</label>
+<ul><li style="display:flex;justify-content:flex-end;gap:12px;transform:scale(1)">Total<i>3</i></li></ul>
+<p>Plain <a>link</a> words</p>`;
+  await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
+  const { mockup, places } = await openDialog(page);
+  await expect(places).toBeVisible();
+
+  const { marked, plain, corners } = await mockup
+    .locator("body")
+    .evaluate((body) => {
+      const marks = Array.from(body.querySelectorAll("afk-mark"));
+      const shown = Array.from(body.querySelectorAll(":not(afk-mark)"));
+      // 文字の位置も見る。要素の枠が動かなくても、中の文字だけがずれることがある。
+      const boxes = () =>
+        shown.flatMap((element) => {
+          const words = Array.from(element.childNodes)
+            .filter((node) => node.nodeType === 3 && node.nodeValue?.trim())
+            .map((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return range.getBoundingClientRect();
+            });
+          return [element.getBoundingClientRect(), ...words].map(
+            ({ x, y, width, height }) =>
+              [element.localName, x, y, width, height].join(" "),
+          );
+        });
+      const corners = marks
+        .filter((mark) => mark.parentElement?.matches("button,div,li"))
+        .map((mark) => {
+          const at = mark.getBoundingClientRect();
+          const box = mark.parentElement?.getBoundingClientRect();
+          return Math.max(
+            Math.abs(at.x - (box?.x ?? Infinity)),
+            Math.abs(at.y - (box?.y ?? Infinity)),
+          );
+        });
+      const marked = boxes();
+      for (const mark of marks) mark.remove();
+      return { marked, plain: boxes(), corners };
+    });
+
+  expect(marked).toEqual(plain);
+  // 印は、要素の左上に重なる。枠線の太さまでのずれは許す。
+  expect(corners).toHaveLength(6);
+  expect(Math.max(...corners)).toBeLessThanOrEqual(1);
+});
+
 test("the switch of the states has no number, and still switches in the numbered frame", async ({
   page,
 }) => {

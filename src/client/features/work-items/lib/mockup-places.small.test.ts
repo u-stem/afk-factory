@@ -184,6 +184,22 @@ describe("numberPlaces", () => {
     ]);
   });
 
+  test("ties the marks to their elements, except those that wrap in the middle of words", () => {
+    const { numbered } = numberPlaces(
+      treeOf("<button>a</button><input><p>b <a>c</a></p><span>d</span>"),
+    );
+
+    expect(
+      numbered.map(({ element, anchored }) => [element.localName, anchored]),
+    ).toEqual([
+      ["button", true],
+      ["input", true],
+      ["p", true],
+      ["a", false],
+      ["span", false],
+    ]);
+  });
+
   test("leaves out the switch of the states with all it holds, and still counts its elements", () => {
     expect(
       placesOf(
