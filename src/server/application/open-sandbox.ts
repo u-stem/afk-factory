@@ -180,7 +180,7 @@ export function createOpenSandbox(deps: {
       return { ok: false, detail: "the list of sandboxes could not be read" };
     }
     // 前の版が作った VM は、実行の場所のすべてを書けるので、使わない。
-    // 消してよい条件: 実行の場所をすべて書かせる版(v0.324 まで)から、更新する人がいないとき。
+    // 消してよい条件: 実行の場所をすべて書かせる版(v0.325.1 まで)から、更新する人がいないとき。
     const allowed: readonly string[] = writableOf(ownerId);
     const left = sandboxes.some(
       (one) =>

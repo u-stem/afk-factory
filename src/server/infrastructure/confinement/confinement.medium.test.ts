@@ -256,6 +256,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the clone", "$DATA/runs/r1/clone.git"],
     ["the caches", "$DATA/cache"],
     ["the home of the run", "$DATA/runs/r1/home"],
+    ["the folder of what commands report", "$DATA/runs/r1/out"],
     ["the temporary folder", "$TEMP"],
   ])("cannot replace %s with a link", (_what, root) => {
     confined(`/bin/rm -rf ${root}; /bin/ln -s ~ ${root}`);

@@ -262,13 +262,13 @@ export type RunWorkItemDeps = {
   readonly githubBackoff: QueryBackoff;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
-  /** ミューテーションテストのコマンドが書く報告を、消して読む。 */
+  /** ミューテーションテストのコマンドが書いた報告を読む。 */
   readonly mutationReport: MutationReportFile;
   /** コマンドが、作業のフォルダの外に書くものの受け渡し。 */
   readonly runOutputs: RunOutputs;
   /** ミューテーションテストを流したか、流さなかった記録を、書いて読む。途中で止まった実行の片づけと、PR の本文の記録にも使う。 */
   readonly mutationTests: MutationTestRepository;
-  /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめ、録画を消す。 */
+  /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめる。 */
   readonly recordingFiles: RecordingFiles;
   /** 録画を録れたか、録れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
   readonly runRecordings: RunRecordingRepository;

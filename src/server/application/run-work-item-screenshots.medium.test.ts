@@ -141,7 +141,7 @@ function setUp(
       ]),
       runScreenshots: screenshots,
       recordingFiles: { sizeOf: async () => 10 },
-      runOutputs: createRunOutputs(),
+      runOutputs: createRunOutputs(() => {}),
       screenshotFiles:
         keepOnly === undefined
           ? files

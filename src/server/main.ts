@@ -1663,7 +1663,7 @@ const runWorkItem = createRunWorkItem({
   findingHolds: findingFixHolds,
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
-  runOutputs: createRunOutputs(),
+  runOutputs: createRunOutputs(errorLogOf("run").logError),
   mutationTests: createSqliteMutationTestRepository(db),
   recordingFiles,
   runRecordings: runRecordingRepository,

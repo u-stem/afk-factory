@@ -451,6 +451,17 @@ async function checkAll(): Promise<void> {
   );
   // 途中で切れたコマンドの後始末が、止めた VM を起こし直すので、もう1度止める。
   await check("stops again", () => sandbox.stop(name), { ok: true });
+  await check(
+    "shows the same folders after it was started again",
+    async () => [
+      await sandbox.start(name),
+      await exitCodeOf(`touch ${outputs}/b`),
+      await exitCodeOf(`touch ${run}/b 2>/dev/null`),
+      (await listed())?.writable.toSorted(),
+      await sandbox.stop(name),
+    ],
+    [{ ok: true }, 0, 1, [outputs, work].toSorted(), { ok: true }],
+  );
   const lost = await runCommandAt({ name: `${name}-none`, cwd: work }, "true");
   await check(
     "blames the sandbox for a command in one that is missing",

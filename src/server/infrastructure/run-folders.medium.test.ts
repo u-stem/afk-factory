@@ -42,6 +42,12 @@ describe("createRunFolders", () => {
     expect([path, existsSync(path)]).toEqual([join(runsDir, RUN_ID), true]);
   });
 
+  test("makes the folder where commands write", async () => {
+    await createRunFolders({ runsDir }).create(RUN_ID);
+
+    expect(readdirSync(join(runsDir, RUN_ID))).toEqual(["out"]);
+  });
+
   test("leaves what is in an existing run folder", async () => {
     mkdirSync(join(runsDir, RUN_ID, "ext"), { recursive: true });
 

@@ -16,12 +16,14 @@ import { join } from "node:path";
 import type { RunOutput } from "@/server/application/run-paths";
 import { createRunOutputs } from "@/server/infrastructure/run-outputs";
 
-const outputs = createRunOutputs();
+const logged: string[] = [];
+const outputs = createRunOutputs((message) => logged.push(message));
 
 let folder: string;
 let output: RunOutput;
 
 beforeEach(() => {
+  logged.length = 0;
   folder = mkdtempSync(join(tmpdir(), "run-outputs-"));
   output = {
     written: join(folder, "out", "report.json"),
@@ -72,7 +74,18 @@ describe("take", () => {
 
     await outputs.take(output);
 
-    expect(existsSync(output.kept)).toBe(false);
+    expect([existsSync(output.kept), logged]).toEqual([false, []]);
+  });
+
+  test("tells in the log when it cannot move what was written", async () => {
+    await outputs.prepare(output);
+    writeFileSync(output.written, "new");
+    // 残す場所が、中身のあるフォルダになっている。
+    mkdirSync(join(output.kept, "inner"), { recursive: true });
+
+    await outputs.take(output);
+
+    expect(logged).toEqual([`Failed to take ${output.written}:`]);
   });
 
   // リンクの先は、コマンドの中からは読めない場所でもよい。読む側は、リンクをたどらない。
