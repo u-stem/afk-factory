@@ -1331,7 +1331,7 @@ export const githubPullRequests = sqliteTable(
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
     // ラベルを付けた(同意した)ときの PR の先頭のコミット。タスクにした行は、必ず持つ。断った行は NULL。
-    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`judgeReviewMode`)。ラベルを付け直すと、書き換わる。
+    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`readOnlyReasonOf`)。ラベルを付け直すと、書き換わる。
     // ラベルを読むのが遅れたときも NULL になる。ファクトリーが作った PR なら、方式は、作った実行の `pushed_sha` で決める。
     headShaAtLabel: text("head_sha_at_label"),
     // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。

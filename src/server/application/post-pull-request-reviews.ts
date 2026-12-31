@@ -497,6 +497,7 @@ export function createPostPullRequestReviews(deps: {
       executed: review.report.executed,
       ranPrCode: review.report.ranPrCode,
       readOnly: review.report.mode === "read_only",
+      readOnlyReason: review.report.readOnlyReason ?? null,
       moved: spec.moved,
       unhanded: spec.unhanded,
       postId: spec.postId,

@@ -122,6 +122,23 @@ describe("REVIEW_REPORT_FORMAT", () => {
     });
   });
 
+  test("reads back why the review only read", () => {
+    const stored = { ...REPORT, readOnlyReason: "fork" } as const;
+
+    expect(parseStoredReviewReport(stringifyReviewReport(stored))).toEqual({
+      kind: "report",
+      report: stored,
+    });
+  });
+
+  test("reads a stored report with a reason it does not know as one without a reason", () => {
+    expect(
+      parseStoredReviewReport(
+        JSON.stringify({ ...REPORT, readOnlyReason: "tired" }),
+      ),
+    ).toMatchObject({ kind: "report", report: { summary: REPORT.summary } });
+  });
+
   test("lets the agent pick one of the verdicts of the domain", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.previous.items

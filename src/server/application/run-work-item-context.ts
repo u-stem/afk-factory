@@ -100,7 +100,10 @@ import type { GitIdentity } from "@/server/domain/git-identity";
 import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import type { LocalNames } from "@/server/domain/local-names";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
-import type { ReviewMode } from "@/server/domain/pull-request-review";
+import type {
+  ReadOnlyReason,
+  ReviewMode,
+} from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import {
   type FailureKind,
@@ -838,6 +841,8 @@ export function changesBaseOf(
 export type ReviewContext = {
   /** 方式。準備のときに、PR を読み直して決めた。再開のときは、記録から読む。 */
   readonly mode: ReviewMode;
+  /** 読むだけにした理由。読むだけでなければ null。再開した実行は、記録に持たないので null で、報告には理由を書かない。 */
+  readonly readOnlyReason: ReadOnlyReason | null;
   /** レビューする PR の先頭のコミット。作業のフォルダに取り出してある。 */
   readonly headSha: string;
   /** レビューする PR の番号。 */
