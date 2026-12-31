@@ -67,7 +67,7 @@ test("the numbers point at a title, a cell of a row, a field and the text of the
 
   await places.press("Enter");
   await expect(
-    page.getByRole("option", { name: "35 見つかりません", exact: true }),
+    page.getByRole("option", { name: "35 「見つかりません」", exact: true }),
   ).toBeAttached();
   // 区切りの名前は、読み上げにだけ残す。目に見えるのは、先頭にある見出しの項目だけである。
   const section = page.getByRole("group", {
@@ -75,7 +75,7 @@ test("the numbers point at a title, a cell of a row, a field and the text of the
     exact: true,
   });
   await expect(section.getByRole("option").first()).toHaveAccessibleName(
-    "32 一致する注文がないとき",
+    "32 「一致する注文がないとき」",
   );
   await expect(section.getByText("一致する注文がないとき")).toHaveCount(1);
   // 番号は、ページの中の見本には出さない。
@@ -216,7 +216,7 @@ test.describe("on a phone", () => {
     const picked = dialog.getByRole("list", { name: "選んだ場所" });
     await expect(picked.getByRole("listitem")).toHaveText([
       "5入力欄「名前で絞り込む」",
-      "35見つかりません",
+      "35「見つかりません」",
     ]);
 
     await page.keyboard.press("Tab");
@@ -224,7 +224,9 @@ test.describe("on a phone", () => {
       dialog.getByRole("button", { name: "5番の場所を外す", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(picked.getByRole("listitem")).toHaveText(["35見つかりません"]);
+    await expect(picked.getByRole("listitem")).toHaveText([
+      "35「見つかりません」",
+    ]);
     await expect(places).toBeFocused();
 
     await page.keyboard.press("Tab");
@@ -324,6 +326,74 @@ test.describe("when the server refuses", () => {
   });
 });
 
+test.describe("when the mockup cannot be read again", () => {
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: MOCKUP_API }] },
+  });
+
+  test("the chosen places stay in sight, and can be taken back", async ({
+    page,
+  }) => {
+    const bodies: {
+      readonly places: readonly { readonly number: number }[];
+    }[] = [];
+    await page.route(REDO_API, async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({ json: {} });
+    });
+    const { dialog, places, note } = await openDialog(page);
+    for (const number of [1, 5]) {
+      await places.press("Enter");
+      await page
+        .getByRole("option", { name: new RegExp(`^${number} `) })
+        .click();
+      // 選択肢が閉じ終える前の Escape は、ダイアログに届かない。
+      await expect(page.getByRole("option")).toHaveCount(0);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // 読んでいる間も見るために、答えを止めておく。
+    const held = Promise.withResolvers<void>();
+    await page.route(
+      MOCKUP_API,
+      async (route) => {
+        await held.promise;
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await page
+      .getByRole("button", { name: "モックアップを直す" })
+      .press("Enter");
+    const picked = dialog
+      .getByRole("list", { name: "選んだ場所" })
+      .getByRole("listitem");
+
+    await expect(picked).toHaveCount(2);
+    await expect(places).toHaveCount(0);
+    held.resolve();
+    const reload = dialog.getByRole("button", { name: "再読み込み" });
+    await expect(reload).toBeVisible();
+    await expect(picked).toHaveCount(2);
+    await dialog
+      .getByRole("button", { name: "1番の場所を外す" })
+      .press("Enter");
+    await expect(picked).toHaveText(["5入力欄「名前で絞り込む」"]);
+    // 選択欄がない間は、注文の欄へ移す。
+    await expect(note).toBeFocused();
+
+    await reload.press("Enter");
+    await expect(places).toBeVisible();
+    await expect(picked).toHaveCount(1);
+    await note.fill("Move it.");
+    await note.press("Control+Enter");
+    await expect(dialog).toHaveCount(0);
+    expect(
+      bodies.map((body) => body.places.map(({ number }) => number)),
+    ).toEqual([[5]]);
+  });
+});
+
 test("a mockup without anything to point at still takes a note", async ({
   page,
 }) => {
@@ -375,7 +445,7 @@ test.describe("a mockup that tries to reach the network", () => {
       .getByText("リンク", { exact: true })
       .click({ position: { x: 24, y: 8 } });
     await places.press("Enter");
-    await page.getByRole("option", { name: /^4 <img src=/ }).click();
+    await page.getByRole("option", { name: /^4 「<img src=/ }).click();
     await expect(dialog.getByRole("listitem")).toContainText("<img src=");
     // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
     await page.waitForTimeout(500);

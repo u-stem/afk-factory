@@ -1,5 +1,11 @@
 import { XIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "@/client/components/ui/button";
 import { Label } from "@/client/components/ui/label";
@@ -31,7 +37,10 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { focusMainHeading } from "@/client/lib/main-content";
 import { MOCKUP_LOAD_FAILED_TEXT } from "@/shared/design-mockup-text";
 import { GATE_REDO_NOTE_LABEL } from "@/shared/gate-document-text";
-import { MOCKUP_REDO_TEXTS } from "@/shared/mockup-revision-text";
+import {
+  MOCKUP_REDO_TEXTS,
+  mockupPlaceText,
+} from "@/shared/mockup-revision-text";
 
 /** 入力欄の見本。見本だけを変える注文の例を挙げる。 */
 const NOTE_PLACEHOLDER = "例: 絞り込みの欄を、一覧の見出しの右に置く";
@@ -68,7 +77,9 @@ function PlaceGroup({
           className={titled && index === 0 ? "font-semibold" : undefined}
         >
           <PlaceNumber number={place.number} />{" "}
-          <span className="min-w-0 wrap-anywhere">{place.label}</span>
+          <span className="min-w-0 wrap-anywhere">
+            {mockupPlaceText(place.label)}
+          </span>
         </SelectItem>
       ))}
     </SelectGroup>
@@ -86,7 +97,9 @@ function PickedPlace({
   return (
     <li className="flex items-center gap-2">
       <PlaceNumber number={place.number} />
-      <span className="min-w-0 flex-1 truncate text-note">{place.label}</span>
+      <span className="min-w-0 flex-1 truncate text-note">
+        {mockupPlaceText(place.label)}
+      </span>
       <Button
         type="button"
         variant="ghost"
@@ -101,24 +114,26 @@ function PickedPlace({
   );
 }
 
-// 場所の選択欄と、選んだ場所の並び。選択欄は、選ぶたびに空に戻し、続けて選べるようにする。
-function PlaceField({
+// 場所の選択欄。選ぶたびに空に戻し、続けて選べるようにする。
+function PlaceSelect({
+  id,
+  trigger,
   places,
   groups,
   chosen,
   onChange,
 }: {
+  id: string;
+  trigger: RefObject<HTMLButtonElement | null>;
   places: readonly MockupPlace[];
   groups: readonly MockupPlaceGroup[];
   chosen: readonly MockupPlace[];
   onChange: (chosen: readonly MockupPlace[]) => void;
 }) {
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const full = chosen.length >= MOCKUP_PLACE_LIMITS.places;
   return (
-    <div className="grid gap-2">
+    <>
       <Label htmlFor={id}>{MOCKUP_REDO_TEXTS.placesLabel}</Label>
       <Select
         value=""
@@ -147,6 +162,48 @@ function PlaceField({
           ))}
         </SelectContent>
       </Select>
+    </>
+  );
+}
+
+// 場所の選択欄と、選んだ場所の並び。`found` は見本の場所で、見本を読めていなければ undefined である。
+// 選んだ場所は注文と一緒に送るので、選択欄を出せない間も、並びを見せ、外せるようにする。
+function PlaceField({
+  found,
+  chosen,
+  onChange,
+  focusNote,
+}: {
+  found:
+    | {
+        readonly places: readonly MockupPlace[];
+        readonly groups: readonly MockupPlaceGroup[];
+      }
+    | undefined;
+  chosen: readonly MockupPlace[];
+  onChange: (chosen: readonly MockupPlace[]) => void;
+  focusNote: () => void;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const selectable = found !== undefined && found.places.length > 0;
+  if (!selectable && chosen.length === 0) return null;
+  return (
+    <div className="grid gap-2">
+      {selectable ? (
+        <PlaceSelect
+          id={id}
+          trigger={trigger}
+          places={found.places}
+          groups={found.groups}
+          chosen={chosen}
+          onChange={onChange}
+        />
+      ) : (
+        <p className="text-sm leading-none font-medium">
+          {MOCKUP_REDO_TEXTS.pickedLabel}
+        </p>
+      )}
       {/* 選んだことは、フォーカスが選択欄に残るので、読み上げで知らせる。 */}
       <div aria-live="polite">
         {chosen.length > 0 && (
@@ -159,17 +216,20 @@ function PlaceField({
                   onChange(
                     chosen.filter(({ number }) => number !== place.number),
                   );
-                  // 押したボタンが消えるので、選択欄へ移す。
-                  trigger.current?.focus();
+                  // 押したボタンが消えるので、選択欄へ移す。選択欄がなければ、注文の欄へ移す。
+                  if (trigger.current === null) focusNote();
+                  else trigger.current.focus();
                 }}
               />
             ))}
           </ul>
         )}
       </div>
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        {MOCKUP_REDO_TEXTS.placesHint(MOCKUP_PLACE_LIMITS.places)}
-      </p>
+      {selectable && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {MOCKUP_REDO_TEXTS.placesHint(MOCKUP_PLACE_LIMITS.places)}
+        </p>
+      )}
     </div>
   );
 }
@@ -181,24 +241,23 @@ function NumberedMockup({
   runId,
   chosen,
   onChange,
+  focusNote,
 }: {
   itemId: string;
   runId: string;
   chosen: readonly MockupPlace[];
   onChange: (chosen: readonly MockupPlace[]) => void;
+  focusNote: () => void;
 }) {
   const { mockup, reload } = useNumberedMockup(itemId, runId);
-  if (mockup.kind === "failed") {
-    return (
+  const frame =
+    mockup.kind === "failed" ? (
       <LoadFailed
         text={MOCKUP_LOAD_FAILED_TEXT}
         reloading={mockup.reloading}
         onReload={reload}
       />
-    );
-  }
-  return (
-    <div className="grid gap-5">
+    ) : (
       <div>
         <p className="text-xs text-muted-foreground">
           {MOCKUP_REDO_TEXTS.frameLabel}
@@ -216,14 +275,16 @@ function NumberedMockup({
           )}
         </div>
       </div>
-      {mockup.kind === "ready" && mockup.places.length > 0 && (
-        <PlaceField
-          places={mockup.places}
-          groups={mockup.groups}
-          chosen={chosen}
-          onChange={onChange}
-        />
-      )}
+    );
+  return (
+    <div className="grid gap-5">
+      {frame}
+      <PlaceField
+        found={mockup.kind === "ready" ? mockup : undefined}
+        chosen={chosen}
+        onChange={onChange}
+        focusNote={focusNote}
+      />
     </div>
   );
 }
@@ -322,6 +383,7 @@ export function MockupRedoDialog({
             runId={target.runId}
             chosen={chosen}
             onChange={(places) => setPicked({ digest: target.digest, places })}
+            focusNote={form.focusField}
           />
         )
       }
