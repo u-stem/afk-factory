@@ -570,6 +570,24 @@ describe("the showcase of the screenshots", () => {
     ]);
   });
 
+  test("has pull requests that no other item has", () => {
+    const runs = createSqliteRunRepository(db);
+    const pullRequestsOf = (key: string) =>
+      runs
+        .listByWorkItem(showcase.ids.items[key] ?? "")
+        .flatMap(({ prUrl }) => (prUrl === null ? [] : [prUrl]));
+    const screened = ["screened", "screened-orphan"];
+    const others = new Set(
+      Object.keys(showcase.ids.items)
+        .filter((key) => !screened.includes(key))
+        .flatMap(pullRequestsOf),
+    );
+    const own = screened.flatMap(pullRequestsOf);
+
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.filter((url) => others.has(url))).toEqual([]);
+  });
+
   test("puts the images that the API returns in the folder of the run", async () => {
     const files = createScreenshotFiles();
     const folder = screenshotsPath(
