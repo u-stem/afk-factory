@@ -4,6 +4,7 @@ import {
   agentEnv,
   agentShellEnv,
   agentTelemetryEnv,
+  sandboxedAgentEnv,
 } from "@/server/infrastructure/agent/agent-env";
 
 function envFrom(
@@ -110,6 +111,10 @@ describe("agentEnv", () => {
     ]).toEqual(["600000", "1800000"]);
   });
 
+  test("keeps the turbo cache in the working folder", () => {
+    expect(envFrom({}, false)["TURBO_CACHE_DIR"]).toBe(".turbo/cache");
+  });
+
   test("empties the git credential helper", () => {
     const env = envFrom({});
 
@@ -144,6 +149,18 @@ describe("agentEnv", () => {
       "maintenance.auto",
       "false",
     ]);
+  });
+});
+
+describe("sandboxedAgentEnv", () => {
+  test("keeps the turbo cache in the working folder", () => {
+    const env = sandboxedAgentEnv({
+      disableGitHooks: false,
+      readsMiseConfig: true,
+      runsDir: "/data/runs",
+    });
+
+    expect(env["TURBO_CACHE_DIR"]).toBe(".turbo/cache");
   });
 });
 
