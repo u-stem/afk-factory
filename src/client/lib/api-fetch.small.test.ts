@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
-import { apiFetch, createApiFetch } from "@/client/lib/api-fetch";
+import { apiChanges, apiFetch, createApiFetch } from "@/client/lib/api-fetch";
 import { signInState } from "@/client/lib/sign-in-state";
 
 // 鍵の置き場と、送った要求の記録と、サインインしていないと知らせた回数を持つ、`apiFetch`。
@@ -152,5 +152,51 @@ describe("apiFetch", () => {
     await neverSettles(apiFetch("/api/factory"));
 
     expect(signInState.get()).toBe("signed-out");
+  });
+});
+
+describe("apiChanges", () => {
+  // `send` の間と、答えの後に、数がいくつ進んだかを返す。
+  async function changesOf(method: string | undefined, status = 200) {
+    let before = apiChanges();
+    const steps: number[] = [];
+    const step = () => {
+      steps.push(apiChanges() - before);
+      before = apiChanges();
+    };
+    const send = createApiFetch({
+      send: async () => {
+        step();
+        return new Response(null, { status });
+      },
+      keys: { read: () => "abc", forget: () => undefined },
+      signedOut: () => undefined,
+    });
+    await send("/api/items", method === undefined ? {} : { method });
+    step();
+    return steps;
+  }
+
+  test.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "moves on before and after %s, so that no read across it is kept",
+    async (method) => {
+      expect(await changesOf(method)).toEqual([1, 1]);
+    },
+  );
+
+  test.each(["GET", undefined])("stays for %s", async (method) => {
+    expect(await changesOf(method)).toEqual([0, 0]);
+  });
+
+  test("moves on after a request that did not arrive", async () => {
+    const send = createApiFetch({
+      send: () => Promise.reject(new TypeError("Failed to fetch")),
+      keys: { read: () => "abc", forget: () => undefined },
+      signedOut: () => undefined,
+    });
+    const before = apiChanges();
+    await send("/api/items", { method: "POST" }).catch(() => undefined);
+
+    expect(apiChanges() - before).toBe(2);
   });
 });

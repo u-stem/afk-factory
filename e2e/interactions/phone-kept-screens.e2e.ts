@@ -1,0 +1,147 @@
+/**
+ * デバイスで、下の帯の「タスク」と「提案」が、前に読めた内容ですぐ開くことを確かめる。
+ *
+ * サーバーの答えを止めたまま移るので、答えを待つ作りに戻ると、画面が替わらずに落ちる。
+ * 決まりの SSOT は docs/ui/principles.md の「前に読めた内容で開く画面」にある。
+ */
+
+import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
+import type { Page } from "@playwright/test";
+import { apiOf } from "@tools/e2e-support/api";
+
+import { openRegisteredPhone } from "./phone";
+
+const test = pipelineTest({ showcase: true });
+const expect = baseExpect.configure({ timeout: 15_000 });
+test.describe.configure({ timeout: 120_000 });
+
+const titleOf = (phone: Page, name: string) =>
+  phone.getByRole("heading", { level: 1, name, exact: true });
+
+// 下の帯の行き先。
+const tabOf = (phone: Page, name: string) =>
+  phone.getByRole("link", { name, exact: true }).last();
+
+// API の答えを、返した関数を呼ぶまで止める。
+async function holdAnswers(phone: Page): Promise<() => void> {
+  const gate = Promise.withResolvers<void>();
+  await phone.route("**/api/**", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  return gate.resolve;
+}
+
+// 「提案」の一覧を、開く前に読み終えるまで待つ。
+const proposalsRead = (phone: Page) =>
+  phone.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/api/audit-proposals"),
+  );
+
+test("the two lists open at once on a phone, before the server answers", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, close } = await openRegisteredPhone(factory, page, browser);
+  try {
+    const read = proposalsRead(phone);
+    await phone.reload();
+    await (await read).finished();
+    await expect(titleOf(phone, "タスク")).toBeVisible();
+    const release = await holdAnswers(phone);
+    try {
+      await tabOf(phone, "提案").click();
+      await expect(titleOf(phone, "提案")).toBeVisible();
+      await tabOf(phone, "タスク").click();
+      await expect(titleOf(phone, "タスク")).toBeVisible();
+      await expect(
+        phone.getByRole("progressbar", { name: "読み込み中" }),
+      ).toHaveCount(0);
+    } finally {
+      // 止めた答えを返してから閉じる。返さないと、閉じるのを待ち続ける。
+      release();
+      await phone.unrouteAll({ behavior: "wait" });
+    }
+  } finally {
+    await close();
+  }
+});
+
+test("what changed meanwhile comes in without lighting up", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, close } = await openRegisteredPhone(factory, page, browser);
+  try {
+    // 入った行の地の、入ったときの濃さを控える。光る行は 1、光らない行は 0 で入る。
+    await phone.evaluate(() => {
+      const lights: string[] = [];
+      Object.assign(window, { lights });
+      new MutationObserver((records) => {
+        for (const node of records.flatMap(({ addedNodes }) => [
+          ...addedNodes,
+        ])) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (!node.textContent.includes("デバイスの外で足したタスク"))
+            continue;
+          const light = node.querySelector<HTMLElement>(
+            "[data-slot=row-highlight]",
+          );
+          if (light !== null) lights.push(light.style.opacity);
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await tabOf(phone, "提案").click();
+    await expect(titleOf(phone, "提案")).toBeVisible();
+    const added = await apiOf(factory.url)["work-items"].$post({
+      json: {
+        title: "デバイスの外で足したタスク",
+        description: "",
+        kind: "feature",
+        productId: null,
+        repository: null,
+      },
+    });
+    expect(added.status).toBe(201);
+
+    await tabOf(phone, "タスク").click();
+    await expect(
+      phone.getByRole("link", { name: "デバイスの外で足したタスク" }),
+    ).toBeVisible();
+
+    expect(await phone.evaluate(() => Reflect.get(window, "lights"))).toEqual([
+      "0",
+    ]);
+  } finally {
+    await close();
+  }
+});
+
+test("a change made on the phone is never followed by the old list", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const { phone, close } = await openRegisteredPhone(factory, page, browser);
+  try {
+    await tabOf(phone, "提案").click();
+    const row = phone
+      .getByRole("region", { name: /重大/ })
+      .getByRole("link")
+      .first();
+    const name = (await row.innerText()).split("\n").join(" ");
+    await row.click();
+    await phone.getByRole("button", { name: "見送る" }).click();
+    await expect(titleOf(phone, "提案")).toBeVisible();
+
+    // 一覧に戻った描画で、もう消えている。待って消えるのを許すと、前の一覧が一瞬出ても通ってしまう。
+    expect(
+      await phone.getByRole("region", { name: /重大/ }).count(),
+      `${name} left the section`,
+    ).toBe(0);
+  } finally {
+    await close();
+  }
+});

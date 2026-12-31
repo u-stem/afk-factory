@@ -12,6 +12,7 @@ import {
 } from "@/client/features/work-items/components/work-filter-bar";
 import { EmptyState } from "@/client/features/work-items/components/work-item-list-empty";
 import { WorkSectionList } from "@/client/features/work-items/components/work-section-list";
+import { useLitRows } from "@/client/features/work-items/hooks/use-lit-rows";
 import {
   useWorkFilter,
   type WorkFilterInput,
@@ -59,6 +60,7 @@ export function WorkListPage({
   filtering,
   fixLimit,
   factory,
+  caughtUp = true,
 }: {
   title: string;
   toolbar?: ReactNode;
@@ -74,7 +76,9 @@ export function WorkListPage({
   filtering: WorkFilterInput;
   fixLimit: number | undefined;
   factory: SectionFactory | undefined;
+  caughtUp?: boolean;
 }) {
+  const lit = useLitRows(caughtUp);
   const reduceMotion = usePrefersReducedMotion();
   const onPhone = usePhoneWidth();
   const menuFrame = useMenuFrame();
@@ -149,6 +153,7 @@ export function WorkListPage({
             showMark: products.length >= 2,
             // つかんだ行は、置いて収まり、影が消えるまで raisedIds に残る。
             reordering: order.raisedIds.size > 0,
+            lit,
           }}
           history={history}
           reduceMotion={reduceMotion}

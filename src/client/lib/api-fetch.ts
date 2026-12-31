@@ -1,6 +1,19 @@
 import { accessKeyStore } from "@/client/lib/access-key";
 import { signInState } from "@/client/lib/sign-in-state";
 
+// この画面が、変える要求を送り始めたか、送り終えた回数。
+let changes = 0;
+
+/**
+ * この画面が、変える要求(読むだけでない要求)を送り始めたか、送り終えた回数。
+ *
+ * 2つの時点で同じなら、その間に、この画面は何も変えていない。前に読めた内容を、使ってよいかの判断に使う(`createKeptScreens`)。
+ * ほかの画面、CLI、ファクトリーによる変化は、数えない。
+ */
+export function apiChanges(): number {
+  return changes;
+}
+
 type Send = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 /**
@@ -23,7 +36,15 @@ export function createApiFetch(deps: {
     const sent = deps.keys.read();
     const headers = new Headers(init?.headers);
     if (sent !== null) headers.set("Authorization", `Bearer ${sent}`);
-    const response = await deps.send(input, { ...init, headers });
+    const changing = (init?.method ?? "GET") !== "GET";
+    if (changing) changes += 1;
+    let response: Response;
+    try {
+      response = await deps.send(input, { ...init, headers });
+    } finally {
+      // 届かなくても数える。答えだけが届かず、サーバーは変えていることがある。
+      if (changing) changes += 1;
+    }
     if (response.status !== 401) return response;
     const current = deps.keys.read();
     if (current !== null && current !== sent) return apiFetch(input, init);
