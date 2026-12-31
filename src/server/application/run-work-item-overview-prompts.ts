@@ -1,5 +1,6 @@
 import { QUESTION_SIZES } from "@/server/domain/asked-question";
 import type { Design } from "@/server/domain/design";
+import { decisionText } from "@/server/domain/design-decision";
 import { DESIGN_OVERVIEW_SIZES as SIZES } from "@/server/domain/design-overview";
 import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
 import type { Requirements } from "@/server/domain/requirements";
@@ -50,7 +51,13 @@ function requirementsText(requirements: Requirements): string {
  *
  * @param design 記録した設計。
  */
-export function designText({ summary, approach, details }: Design): string {
+export function designText({
+  summary,
+  approach,
+  details,
+  decision,
+}: Design): string {
+  const judged = decision === undefined ? "" : decisionText(decision);
   return [
     summary,
     approach,
@@ -62,7 +69,20 @@ export function designText({ summary, approach, details }: Design): string {
             headed(DESIGN_SECTIONS[kind].title, text),
           ),
         ]),
+    ...(judged === "" ? [] : [judged]),
   ].join("\n\n");
+}
+
+// 設計が決まった欄に書いた、落としてはいけないことの頼み。欄を足す前の設計と、どちらも空の設計には、何も頼まない。
+function keptLines({ decision }: Design): string[] {
+  return decision === undefined ||
+    decision.irreversible.length + decision.personSteps.length === 0
+    ? []
+    : [
+        // 理由: 落ちると、人が、戻せないことか、自分の仕事を知らないまま承認するため。件数が足りなければ、設計の長い文に替わる(`readOverview`)。
+        // 消してよい条件: この行を外した要点でも、件数が設計と同じになることを確かめたとき。
+        "- 設計の「取り返しがつかないこと」と「承認した後に、人がすること」の下の項目は、設計が確かめたことです。1つも落とさず、まとめもせずに、短くして、`irreversible` と `yourTurn` に入れてください。",
+      ];
 }
 
 // 画面のモックアップがない設計に頼む、図の欄の説明。
@@ -164,6 +184,7 @@ export function overviewPrompt(
       // 理由: 書かないと、同じ事実が、変わるもの、知っておくこと、しないことに、2回ずつ出るため。
       // 消してよい条件: この行を外した要点でも、同じ事実が2つの欄に出ないことを確かめたとき。
       "- 同じことを、2つの欄に書かないでください。",
+      ...keptLines(design),
       // 理由: 設計はテストの方法と作業の順番にも触れるので、書かないと、判断に使わないものが混ざるため。
       // 消してよい条件: 渡す設計から、これらを除いたとき。
       "- テストの方法、作業の順番、文書の直し、サブタスクの分け方は、書かないでください。サブタスクは、別に見せます。",
@@ -198,7 +219,7 @@ export function overviewPrompt(
       `- \`rollback\`: 取り込んだ後に、アプリを前の版へ戻すと困ることの1文。「前の版に戻すと、」から書き始めます。${SIZES.warning}文字まで。設計に書いていなければ null。`,
       ...questionLines(open, tag(OPEN_LABEL)),
       // 理由: 書かないと、使いたい人だけがする設定が入り、しないと何も働かない準備と、公開の前の確かめが落ちるため。
-      // 消してよい条件: 設計の側が、承認した後に人がすることを、決まった所に書くようになったとき。
+      // 消してよい条件: 人がすることの欄(`decision.personSteps`)のない設計が承認を待たなくなった後に、この説明を外した要点でも、しないと何も働かない準備と、マージの前の確かめが落ちないことを確かめたとき。
       `- \`yourTurn\`: 承認した後に、読む人が必ず自分の手でしなければならないこと。${SIZES.yourTurn}つまで、${SIZES.item}文字まで。\`at\` は、マージの前にすることなら \`before_merge\`、後なら \`after_merge\`。しないとこの変更が何も働かない準備(設定のファイルに書く、権限を渡すなど)は、必ず書きます。\`irreversible\` があるときは、設計がマージの前に確かめるよう求めていることを探し、必ず書きます。人が計算して出す数があれば、何を何で割るかまで書きます。次のものは書きません: PR を読んでマージすること(別に見せます)、変えたい人だけがする設定、アプリが場合によって知らせること。なければ空にします。`,
       `- \`notDoing\`: タイトルから、読む人が期待しそうなのに、この設計がしないこと。${SIZES.notDoing}つまで、${SIZES.item}文字まで。なければ空にします。`,
       // 理由: 書かないと、データの置き場所のような、作り方だけの違いが並び、コードを読まない人の判断に使えないため。

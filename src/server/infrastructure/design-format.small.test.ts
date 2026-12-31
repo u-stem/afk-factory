@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { DESIGN_FIELD_LIMITS } from "@/server/domain/design";
+import type { DesignDecision } from "@/server/domain/design-decision";
 import type { DesignSectionProblem } from "@/server/domain/design-sections";
 import type {
   DesignChild,
@@ -29,10 +30,17 @@ const NO_SPLIT = { children: [], noSplitReason: "One small change" };
 const IMPACT = "The list of the drafts uses the same component.";
 const SECTIONS = [{ kind: "test", text: "Narrow the list." } as const];
 const WITHOUT_DETAILS = { ...WITHOUT_SPLIT, split: NO_SPLIT };
-const VALID = {
+const WITHOUT_DECISION = {
   ...WITHOUT_DETAILS,
   details: { impact: IMPACT, sections: SECTIONS },
 };
+const DECISION = {
+  irreversible: ["The old list is deleted."],
+  personSteps: [{ at: "before_merge", text: "Export the old list." }],
+  notDoing: ["A search over the comments"],
+  alternatives: [{ option: "A new page", reason: "One more click" }],
+} satisfies DesignDecision;
+const VALID = { ...WITHOUT_DECISION, decision: DECISION };
 
 // エージェントの答え。影響の範囲と節は、設計と違い、まとめない。
 const ANSWER = {
@@ -48,6 +56,7 @@ const ANSWER = {
     "migration",
     "operation",
   ],
+  decision: DECISION,
 };
 
 const CHILD = {
@@ -79,6 +88,7 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
       "files",
       "openQuestions",
       "split",
+      "decision",
     ]);
   });
 
@@ -126,6 +136,7 @@ describe("DESIGN_FORMAT.parse", () => {
           impact: IMPACT,
           sections: SECTIONS,
           notApplicable: ANSWER.notApplicable,
+          decision: DECISION,
         },
         UNSPLITTABLE,
       ),
@@ -138,9 +149,29 @@ describe("DESIGN_FORMAT.parse", () => {
         openQuestions: [],
         split: NO_SPLIT,
         details: { impact: IMPACT, sections: SECTIONS },
+        decision: DECISION,
       },
     });
   });
+
+  test.each<[string, unknown]>([
+    ["left out", undefined],
+    ["without one of its lists", { ...DECISION, irreversible: undefined }],
+    [
+      "with a time that does not exist",
+      { ...DECISION, personSteps: [{ at: "before", text: "Export it." }] },
+    ],
+  ])(
+    "refuses an answer whose decision is %s, and says why",
+    (_name, decision) => {
+      expect(
+        DESIGN_FORMAT.parse({ ...ANSWER, decision }, UNSPLITTABLE),
+      ).toEqual({
+        kind: "invalid",
+        problem: "no_decision",
+      });
+    },
+  );
 
   test.each<[string, DesignSectionProblem]>([
     ["impact", "no_impact"],
@@ -317,6 +348,12 @@ describe("parseStoredDesign", () => {
     );
   });
 
+  test("reads a row stored before the decision as a design without one", () => {
+    expect(parseStoredDesign(JSON.stringify(WITHOUT_DECISION))).toEqual(
+      WITHOUT_DECISION,
+    );
+  });
+
   test("does not cut a stored field that is over the limit", () => {
     const approach = "a".repeat(DESIGN_FIELD_LIMITS.approach + 5);
 
@@ -345,7 +382,15 @@ describe("stringifyDesign", () => {
     );
 
     expect([Object.keys(stored), stored.split]).toEqual([
-      ["summary", "approach", "files", "openQuestions", "split", "details"],
+      [
+        "summary",
+        "approach",
+        "files",
+        "openQuestions",
+        "split",
+        "details",
+        "decision",
+      ],
       SPLIT,
     ]);
   });
@@ -362,6 +407,23 @@ describe("stringifyDesign", () => {
     );
 
     expect(stored.details).toEqual({ impact: IMPACT, sections: SECTIONS });
+  });
+
+  test("writes the decision with its fields only", () => {
+    const withExtra = <T extends object>(items: readonly T[]) =>
+      items.map((item) => ({ ...item, extra: 1 }));
+    const stored = JSON.parse(
+      stringifyDesign({
+        ...VALID,
+        decision: {
+          ...DECISION,
+          personSteps: withExtra(DECISION.personSteps),
+          alternatives: withExtra(DECISION.alternatives),
+        },
+      }),
+    );
+
+    expect(stored.decision).toEqual(DECISION);
   });
 
   test("writes the four fields only for a design without a split", () => {

@@ -35,6 +35,12 @@ const DESIGN = {
   impact: "None.",
   sections: [],
   notApplicable: DESIGN_SECTION_KINDS,
+  decision: {
+    irreversible: [],
+    personSteps: [],
+    notDoing: [],
+    alternatives: [],
+  },
 };
 
 describe("the shape of the objections", () => {

@@ -154,6 +154,22 @@ describe("drawOverview", () => {
     ]);
   });
 
+  test("records what cannot be undone as the design wrote it, when the answer lost it", async () => {
+    const design = {
+      ...DESIGN,
+      decision: {
+        irreversible: ["The notes are deleted."],
+        personSteps: [],
+        notDoing: [],
+        alternatives: [],
+      },
+    };
+
+    expect((await draw({ design })).recorded[0]?.overview.irreversible).toEqual(
+      ["The notes are deleted."],
+    );
+  });
+
   test("asks once, as a plan, in the shape of an overview", async () => {
     expect((await draw()).asked).toEqual([
       {

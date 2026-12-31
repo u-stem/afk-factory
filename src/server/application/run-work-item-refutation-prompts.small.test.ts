@@ -102,6 +102,27 @@ describe("refutationPrompt", () => {
     );
   });
 
+  test("hands what the approval depends on, and says where it is", () => {
+    const prompt = promptOf({
+      design: {
+        ...DESIGN,
+        decision: {
+          irreversible: ["The notes are deleted."],
+          personSteps: [],
+          notDoing: [],
+          alternatives: [],
+        },
+      },
+    });
+
+    expect([
+      prompt.includes("あるものは、<design-decision-n1> の区切りにあります。"),
+      prompt.includes(
+        "<design-decision-n1>\n# 取り返しがつかないこと\n\n- The notes are deleted.\n",
+      ),
+    ]).toEqual([true, true]);
+  });
+
   test("hands the split and says where the impact is", () => {
     const prompt = promptOf({
       design: {

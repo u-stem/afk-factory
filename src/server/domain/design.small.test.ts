@@ -7,7 +7,12 @@ import {
   type DesignDraft,
   overlongChildItems,
   readDesign,
+  saysHardToUndo,
 } from "@/server/domain/design";
+import {
+  DESIGN_DECISION_LIMITS,
+  type DesignDecision,
+} from "@/server/domain/design-decision";
 import type {
   DesignSectionKind,
   DesignSectionProblem,
@@ -26,7 +31,10 @@ const WITHOUT_SPLIT = {
   openQuestions: ["Should the search ignore case?"],
 };
 
-const DRAFT: DesignDraft = {
+// 承認の判断に使うことの欄がある答え。
+type Answer = DesignDraft & { readonly decision: DesignDecision };
+
+const DRAFT: Answer = {
   ...WITHOUT_SPLIT,
   split: { children: [], noSplitReason: "One small change" },
   impact: "The list of the drafts uses the same component.",
@@ -42,6 +50,12 @@ const DRAFT: DesignDraft = {
     "migration",
     "operation",
   ],
+  decision: {
+    irreversible: ["The old list is deleted."],
+    personSteps: [{ at: "before_merge", text: "Export the old list." }],
+    notDoing: ["A search over the comments"],
+    alternatives: [{ option: "A new page", reason: "It needs one more click" }],
+  },
 };
 
 // 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
@@ -53,7 +67,7 @@ const READ = ({
   sections,
   notApplicable: _notApplicable,
   ...rest
-}: DesignDraft) =>
+}: Answer) =>
   ({
     kind: "read",
     design: { ...rest, details: { impact, sections } },
@@ -240,6 +254,86 @@ describe("canonicalDesignText of a design with an impact", () => {
     expect(canonicalDesignText({ ...WITHOUT_SPLIT, details })).toContain(
       ',null,["The list of the drafts',
     );
+  });
+});
+
+describe("canonicalDesignText of a design with a decision", () => {
+  const design: Design = {
+    ...WITHOUT_SPLIT,
+    split: DRAFT.split,
+    details: { impact: "None.", sections: [] },
+  };
+  const { decision } = DRAFT;
+
+  test("adds it after the text that the design had before", () => {
+    expect(
+      canonicalDesignText({ ...design, decision }).replace(
+        canonicalDesignText(design).slice(0, -1),
+        "",
+      ),
+    ).toBe(
+      ',[["The old list is deleted."],[["before_merge","Export the old list."]],["A search over the comments"],[["A new page","It needs one more click"]]]]',
+    );
+  });
+
+  test.each<[string, Partial<DesignDecision>]>([
+    ["what cannot be undone", { irreversible: [] }],
+    [
+      "when a person acts",
+      { personSteps: [{ at: "after_merge", text: "Export the old list." }] },
+    ],
+    ["what is left out", { notDoing: [] }],
+    ["the rejected options", { alternatives: [] }],
+  ])("tells designs apart by %s", (_case, changed) => {
+    expect(
+      canonicalDesignText({ ...design, decision: { ...decision, ...changed } }),
+    ).not.toBe(canonicalDesignText({ ...design, decision }));
+  });
+});
+
+describe("readDesign with a decision", () => {
+  test("does not cut a text over its limit, and names its place", () => {
+    const notDoing = ["Short", "a".repeat(DESIGN_DECISION_LIMITS.text + 1)];
+
+    expect(
+      readDesign(
+        { ...DRAFT, decision: { ...DRAFT.decision, notDoing } },
+        UNSPLITTABLE,
+      ),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [
+        { field: "notDoing", limit: DESIGN_DECISION_LIMITS.text, position: 2 },
+      ],
+    });
+  });
+
+  test("reads nothing from a design without the field, and says why", () => {
+    expect(readDesign({ ...DRAFT, decision: null }, UNSPLITTABLE)).toEqual({
+      kind: "invalid",
+      problem: "no_decision",
+    });
+  });
+});
+
+describe("saysHardToUndo", () => {
+  const details = (kind: DesignSectionKind) => ({
+    impact: "None.",
+    sections: [{ kind, text: "Text." }],
+  });
+  const nothing = { ...DRAFT.decision, irreversible: [] };
+
+  test.each<[string, Parameters<typeof saysHardToUndo>[0], boolean]>([
+    ["a section on how to move", { details: details("migration") }, true],
+    ["something that cannot be undone", { decision: DRAFT.decision }, true],
+    [
+      "neither of them",
+      { details: details("screen"), decision: nothing },
+      false,
+    ],
+    ["no field for them", {}, false],
+  ])("answers for a design with %s", (_name, design, expected) => {
+    expect(saysHardToUndo(design)).toBe(expected);
   });
 });
 

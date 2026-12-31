@@ -2,13 +2,13 @@ import { z } from "zod";
 
 import type { DesignOverviewFormat } from "@/server/application/ports/design-overview-format";
 import { QUESTION_SIZES } from "@/server/domain/asked-question";
+import { TURN_TIMINGS } from "@/server/domain/design-decision";
 import {
   DESIGN_OVERVIEW_SIZES as SIZES,
   FILE_CHANGES,
   FLOW_ACTORS,
   OVERVIEW_QUESTIONS_MAX,
   type RecordedOverview,
-  TURN_TIMINGS,
 } from "@/server/domain/design-overview";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 import { ASKED_QUESTION } from "@/server/infrastructure/asked-question-format";
@@ -123,7 +123,14 @@ const asked = z.strictObject({
 const askedWithMockup = asked.extend({ change: changeText });
 
 // 保存した要点の形。問いは、点と場合の番号ではなく、その文を持つ。
+// 取り返しがつかないことと、人がすることは、設計の文をそのまま持つことがあるので(`readOverview`)、頼む長さより長くてよい。
 const stored = asked.extend({
+  irreversible: z.array(z.string().min(1)).max(SIZES.irreversible),
+  yourTurn: z
+    .array(
+      z.strictObject({ at: z.enum(TURN_TIMINGS), text: z.string().min(1) }),
+    )
+    .max(SIZES.yourTurn),
   questions: z.array(
     question.extend({
       points: z.array(z.string()),

@@ -757,6 +757,17 @@ export const FAKE_DESIGN = {
   files: ["src/search/filter-products-by-category-and-stock.ts"],
   openQuestions: ["在庫が0のときは、行を隠すか(隠さないことを勧める)。"],
   split: { children: [], noSplitReason: "1つの PR に収まる変更です。" },
+  decision: {
+    irreversible: [],
+    personSteps: [],
+    notDoing: ["入荷の予定は出さない"],
+    alternatives: [
+      {
+        option: "在庫を、商品の画面だけに出す",
+        reason: "一覧から、1件ずつ開くことになる",
+      },
+    ],
+  },
 } as const;
 
 /** 偽の claude が、大きいと判断するタスクの題。 */

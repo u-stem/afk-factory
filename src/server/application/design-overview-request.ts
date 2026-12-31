@@ -67,6 +67,7 @@ export function designOverviewRequest(
       readOverview(format.parse(answer), open, {
         text: designText(design),
         files: design.files,
+        decision: design.decision,
       }),
   };
 }

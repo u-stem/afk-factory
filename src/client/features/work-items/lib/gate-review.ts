@@ -207,12 +207,18 @@ export function gateConflictMessage(
 
 // 戻しにくい変更の知らせ。設計の要点があれば、取り返しがつかないことと戻し方は、そこに書いてあるので、書いていないときだけ知らせる。
 function undoWarningsOf(
-  { details, overview }: Pick<DesignView, "details" | "overview">,
+  {
+    details,
+    decision,
+    overview,
+  }: Pick<DesignView, "details" | "decision" | "overview">,
   judgedHardToUndo: boolean,
 ): readonly string[] {
   const migrates = details?.sections.some(({ kind }) => kind === "migration");
   if (overview === null) {
-    if (migrates === true) return [GATE_WARNING_TEXTS.hardToUndo];
+    if (migrates === true || (decision?.irreversible.length ?? 0) > 0) {
+      return [GATE_WARNING_TEXTS.hardToUndo];
+    }
     return judgedHardToUndo ? [GATE_WARNING_TEXTS.judgedHardToUndo] : [];
   }
   if (overview.irreversible.length > 0 || overview.rollback !== null) return [];
@@ -250,7 +256,7 @@ function leftEffectsOf(
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
- * サブタスクに分ける案のある設計と、決まっていない点と、直さなかった MUST の反論と、戻しにくい変更(設計の「移行と戻し方」の節か、着手の前の判断)があるときだけ出す。
+ * サブタスクに分ける案のある設計と、決まっていない点と、直さなかった MUST の反論と、戻しにくい変更(設計の「移行と戻し方」の節、取り返しがつかないこと、着手の前の判断)があるときだけ出す。
  * 反論と戻しにくい変更は、承認の前に確かめてほしいことなので、先に言う。
  * 分ける案は、承認でサブタスクを足し、タスクがサブタスクを待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
  * 両方あるときは、分ける案の文を先に、1つの段落にする。

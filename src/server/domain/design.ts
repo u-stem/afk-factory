@@ -1,3 +1,7 @@
+import {
+  type DesignDecision,
+  readDecision,
+} from "@/server/domain/design-decision";
 import type { MockupSummary } from "@/server/domain/design-mockup";
 import type { DesignOverview } from "@/server/domain/design-overview";
 import {
@@ -91,6 +95,12 @@ export type Design = {
    * 案(`split`)と同じ理由で、欄のない設計を、欄を足す前と同じに読む。
    */
   readonly details?: DesignDetails;
+  /**
+   * 人が承認するかの判断に使うこと。欄を足す前に保存した設計だけが、欄を持たない。
+   *
+   * 案(`split`)と同じ理由で、欄のない設計を、欄を足す前と同じに読む。
+   */
+  readonly decision?: DesignDecision;
 };
 
 /**
@@ -106,7 +116,24 @@ export type DesignDraft = {
   readonly sections: readonly DesignSection[];
   /** 当てはまらない節の種類。書き忘れと見分けるために答えさせ、設計には残さない。書いた節から分かるため。 */
   readonly notApplicable: readonly DesignSectionKind[];
+  /** 欄がないか、形が合わなければ null。 */
+  readonly decision: DesignDecision | null;
 };
+
+/**
+ * 設計が、戻しにくい変更だと書いているかを答える。「移行と戻し方」の節か、取り返しがつかないことがあるときである。
+ *
+ * @param design 設計の、節と、承認の判断に使うこと。
+ */
+export function saysHardToUndo({
+  details,
+  decision,
+}: Pick<Design, "details" | "decision">): boolean {
+  return (
+    details?.sections.some(({ kind }) => kind === "migration") === true ||
+    (decision?.irreversible.length ?? 0) > 0
+  );
+}
 
 /** 上限を超えた欄の名前。 */
 export type DesignField =
@@ -123,14 +150,16 @@ export type DesignField =
   | "childDescription"
   /** サブタスクの説明。エージェントの欄ではなく、ファクトリーが組み立てる文(`childDescription`)である。 */
   | "childItemDescription"
-  | "noSplitReason";
+  | "noSplitReason"
+  /** 承認の判断に使うことの欄。件数を超えたときは、何件目か(`position`)を持たない。 */
+  | keyof DesignDecision;
 
 /** 上限を超えた欄。 */
 export type ExceededDesignLimit = ExceededField<DesignField>;
 
-/** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものがある。 */
+/** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものと、承認の判断に使うことの欄がないか、形が合わないこと(`no_decision`)がある。 */
 export type DesignProblem =
-  DesignSectionProblem | SplitProblem | ChildSectionProblem;
+  DesignSectionProblem | SplitProblem | ChildSectionProblem | "no_decision";
 
 /**
  * エージェントの設計の読み取り結果。
@@ -161,7 +190,8 @@ export type DesignReading =
  * 分ける案は、サブタスクの題と分けない理由を1行にそろえ、分けない理由があるかと、サブタスクどうしの組み立てを確かめる(`checkSplit`)。
  * 影響の範囲があるかと、すべての節を考えたかを確かめる(`checkSections`)。節は、決まった順に並べる。
  * サブタスクに当てはまる節が、設計の節と合うかも確かめる(`checkChildSections`)。
- * どれかが合わなければ、理由を持たせて、設計にしない(`invalid`)。両方なら、影響の範囲と節の理由にする。
+ * 承認の判断に使うことの欄があるかも確かめる。中身が空でもよいが、欄がないと、当てはまらないのか書き忘れたのかを見分けられない。
+ * どれかが合わなければ、理由を持たせて、設計にしない(`invalid`)。2つ以上なら、上から先に見つけた理由にする。
  *
  * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
  * @param context 分ける案を確かめる文脈。分けてよいかと、受け入れ条件の件数。
@@ -197,6 +227,9 @@ export function readDesign(
     exceeded,
   );
   const split = readSplit(draft.split, exceeded);
+  const judged =
+    draft.decision === null ? undefined : readDecision(draft.decision);
+  exceeded.push(...(judged?.exceeded ?? []));
   if (exceeded.length > 0) return { kind: "over_limit", exceeded };
   if (summary === "" || approach === "") return { kind: "invalid" };
   const refusal = checkSections({
@@ -211,9 +244,18 @@ export function readDesign(
     details.sections.map(({ kind }) => kind),
   );
   if (unmatched !== undefined) return { kind: "invalid", ...unmatched };
+  if (judged === undefined) return { kind: "invalid", problem: "no_decision" };
   return {
     kind: "read",
-    design: { summary, approach, files, openQuestions, split, details },
+    design: {
+      summary,
+      approach,
+      files,
+      openQuestions,
+      split,
+      details,
+      decision: judged.decision,
+    },
   };
 }
 
@@ -320,7 +362,7 @@ export function overlongChildItems(
  *
  * 欄の順を固定した JSON にする。欄を足したときは、ここに足す。足さないと、その欄の違いが指紋に表れない。
  * 分ける案のない設計は、案の欄を足す前と同じ文字列にする。保存した設計の指紋(`run_designs.digest`)を、読み戻すときに計算し直して照らすため。
- * 影響の範囲と節のない設計も、当てはまる節の欄のないサブタスクも、同じ理由で、その欄を足す前と同じ文字列にする。
+ * 影響の範囲と節のない設計も、当てはまる節の欄のないサブタスクも、承認の判断に使うことの欄のない設計も、同じ理由で、その欄を足す前と同じ文字列にする。
  * サブタスクの欄も、節も、順を固定した並びにする。
  *
  * @param design 設計。
@@ -332,20 +374,34 @@ export function canonicalDesignText(design: Design): string {
     design.files,
     design.openQuestions,
   ];
-  const { split, details } = design;
-  if (split === undefined && details === undefined) {
-    return JSON.stringify(base);
-  }
-  const withSplit = [
-    ...base,
-    split === undefined ? null : canonicalSplit(split),
+  const { split, details, decision } = design;
+  const added = [
+    split && canonicalSplit(split),
+    details && [
+      details.impact,
+      details.sections.map(({ kind, text }) => [kind, text]),
+    ],
+    decision && canonicalDecision(decision),
   ];
-  if (details === undefined) return JSON.stringify(withSplit);
+  // 後から足した欄は、持っている欄のうち最後のものまでを並べる。その前の、持たない欄は null にする。
+  const last = added.findLastIndex((field) => field !== undefined);
   return JSON.stringify([
-    ...withSplit,
-    [details.impact, details.sections.map(({ kind, text }) => [kind, text])],
+    ...base,
+    ...added.slice(0, last + 1).map((field) => field ?? null),
   ]);
 }
+
+const canonicalDecision = ({
+  irreversible,
+  personSteps,
+  notDoing,
+  alternatives,
+}: DesignDecision): readonly unknown[] => [
+  irreversible,
+  personSteps.map(({ at, text }) => [at, text]),
+  notDoing,
+  alternatives.map(({ option, reason }) => [option, reason]),
+];
 
 function canonicalSplit(split: DesignSplit): readonly unknown[] {
   return [

@@ -3,6 +3,11 @@ import {
   plainLineOf,
   readQuestion,
 } from "@/server/domain/asked-question";
+import type {
+  DesignDecision,
+  PersonStep,
+  RejectedOption,
+} from "@/server/domain/design-decision";
 import { stripControlCharacters } from "@/server/domain/untrusted-text";
 
 /** 流れの段を、だれが行うか。`app` はこのアプリ、`you` は設計を読む人。 */
@@ -10,9 +15,6 @@ export const FLOW_ACTORS = ["app", "you"] as const;
 
 /** ファイルの変わり方。 */
 export const FILE_CHANGES = ["added", "changed", "removed"] as const;
-
-/** 承認した後に人がすることの、時期。PR のマージを境にする。 */
-export const TURN_TIMINGS = ["before_merge", "after_merge"] as const;
 
 /**
  * 変わるものを見せる図。1つの設計に、1つまでである。
@@ -105,17 +107,11 @@ export type DesignOverview = {
   /** 決まっていない点から作った問い。 */
   readonly questions: readonly OverviewQuestion[];
   /** 承認した後に、PR のマージのほかに、人が必ずすること。 */
-  readonly yourTurn: readonly {
-    readonly at: (typeof TURN_TIMINGS)[number];
-    readonly text: string;
-  }[];
+  readonly yourTurn: readonly PersonStep[];
   /** 期待されそうなのに、この設計がしないこと。 */
   readonly notDoing: readonly string[];
   /** 比べて採らなかった案のうち、使う人の結果が変わるもの。 */
-  readonly alternatives: readonly {
-    readonly option: string;
-    readonly reason: string;
-  }[];
+  readonly alternatives: readonly RejectedOption[];
 };
 
 /** 問いにさせた、決まっていない点。 */
@@ -151,12 +147,14 @@ export type OverviewDraft = Omit<DesignOverview, "change" | "questions"> & {
   })[];
 };
 
-/** 図の行とファイルの名前が、実物どおりかを確かめる元。 */
+/** 要点が、設計どおりかを確かめる元。 */
 export type DesignSource = {
   /** 設計の全文。 */
   readonly text: string;
   /** 設計が、変える見込みとして挙げたファイル。 */
   readonly files: readonly string[];
+  /** 設計が、承認の判断に使うこととして挙げたもの。欄を足す前の設計では undefined。 */
+  readonly decision?: DesignDecision | undefined;
 };
 
 /** 実行ごとに記録した要点。 */
@@ -393,15 +391,26 @@ function figureOf(
   return figureBody({ ...figure, title }, source) ?? null;
 }
 
+// 要点が、設計の挙げた件数より少なければ、設計の項目をそのまま使う。
+// 取り返しがつかないことと、人がすることが、短くまとめたときに落ちると、人は、知らないまま承認するためである。
+const orOfDesign = <T>(kept: readonly T[], written: readonly T[]) =>
+  kept.length < written.length ? written : kept;
+
+const stepsOf = (steps: readonly PersonStep[]) =>
+  steps
+    .map(({ at, text }) => ({ at, text: plainLineOf(text) }))
+    .filter(({ text }) => filled(text));
+
 /**
  * エージェントの答えを、要点として読む。
  *
  * どの欄も1行にし、空の欄は、その項目ごと落とす。残した要点は、保存した後に、いつも頼んだ形のまま読み戻せる。
  * 見本の行とファイルの名前は、設計と照らし、違えば図ごと落とす。ほかの文が設計どおりかは、確かめられない。
+ * 取り返しがつかないことと、人がすることは、設計の挙げた件数より少なければ、設計の文に替える。
  *
  * @param draft 形と長さを確かめた答え。形が合わなければ undefined。
  * @param open 問いにさせた、決まっていない点。番号は、要件の点、設計の点の順に数える。
- * @param source 図を照らす設計。
+ * @param source 答えを照らす設計。
  * @returns 要点。結論か、変わるものの文が空なら undefined。
  */
 export function readOverview(
@@ -421,14 +430,18 @@ export function readOverview(
   return {
     headline,
     reason: optionalOf(draft.reason),
-    irreversible: linesOf(draft.irreversible),
+    irreversible: orOfDesign(
+      linesOf(draft.irreversible),
+      linesOf(source.decision?.irreversible ?? []),
+    ),
     change: { text: change, figure: figureOf(draft.change.figure, source) },
     cautions: linesOf(draft.cautions),
     rollback: optionalOf(draft.rollback),
     questions: questions.filter((question) => question !== undefined),
-    yourTurn: draft.yourTurn
-      .map(({ at, text }) => ({ at, text: plainLineOf(text) }))
-      .filter(({ text }) => filled(text)),
+    yourTurn: orOfDesign(
+      stepsOf(draft.yourTurn),
+      stepsOf(source.decision?.personSteps ?? []),
+    ),
     notDoing: linesOf(draft.notDoing),
     alternatives: draft.alternatives
       .map(({ option, reason }) => ({

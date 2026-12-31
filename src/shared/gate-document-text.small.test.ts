@@ -10,6 +10,7 @@ import {
   approvalHintOf,
   approveLabelOf,
   byDocument,
+  decisionSections,
   DESIGN_SECTION_LABELS,
   DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
@@ -382,6 +383,40 @@ describe("the words of the documents", () => {
 
   test("names the documents as the server does", () => {
     expect(GATE_DOCUMENT_NAMES).toEqual(SERVER_NAMES);
+  });
+});
+
+describe("decisionSections", () => {
+  test("puts the headings of the overview on the lists, and says when a person acts", () => {
+    expect(
+      decisionSections({
+        irreversible: ["The notes are deleted."],
+        personSteps: [
+          { at: "before_merge", text: "Export the notes." },
+          { at: "after_merge", text: "Turn it on." },
+        ],
+        notDoing: ["A search over the comments"],
+        alternatives: [{ option: "A new page", reason: "One more click" }],
+      }),
+    ).toEqual([
+      { title: "取り返しがつかないこと", items: ["The notes are deleted."] },
+      {
+        title: "承認した後に、あなたがすること",
+        items: ["マージの前: Export the notes.", "マージの後: Turn it on."],
+      },
+      { title: "やらないこと", items: ["A search over the comments"] },
+      { title: "採らなかった案", items: ["A new page: One more click"] },
+    ]);
+  });
+
+  test.each<[string, Parameters<typeof decisionSections>[0]]>([
+    ["a design from before the field", null],
+    [
+      "a design with nothing to tell",
+      { irreversible: [], personSteps: [], notDoing: [], alternatives: [] },
+    ],
+  ])("has no section for %s", (_name, decision) => {
+    expect(decisionSections(decision)).toEqual([]);
   });
 });
 

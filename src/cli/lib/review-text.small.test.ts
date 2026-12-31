@@ -150,6 +150,14 @@ const DESIGN: NonNullable<Run["design"]> = {
     impact: "MARK-design-impact",
     sections: [{ kind: "data", text: "MARK-design-section" }],
   },
+  decision: {
+    irreversible: ["MARK-design-irreversible"],
+    personSteps: [{ at: "after_merge", text: "MARK-design-step" }],
+    notDoing: ["MARK-design-not-doing"],
+    alternatives: [
+      { option: "MARK-design-option", reason: "MARK-design-reason" },
+    ],
+  },
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,
@@ -268,6 +276,7 @@ describe("withoutReviewText", () => {
       mockupVersion: 0,
       mockupRedoable: false,
       details: null,
+      decision: null,
       overview: null,
       answers: [],
     });

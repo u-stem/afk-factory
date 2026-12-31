@@ -189,6 +189,12 @@ const DESIGN_OUTPUT = {
     noSplitReason:
       "入口と画面を合わせても変更が小さく、片方だけでは役に立たないため。",
   },
+  decision: {
+    irreversible: [],
+    personSteps: [],
+    notDoing: [],
+    alternatives: [],
+  },
 } as const;
 
 /**
@@ -243,6 +249,12 @@ const REDONE_DESIGN_OUTPUT = {
     noSplitReason:
       "画面の部品1つと、絞り込みの関数1つだけの小さい変更で、1つの PR で読み切れるため。",
   },
+  decision: {
+    irreversible: [],
+    personSteps: [],
+    notDoing: [],
+    alternatives: [],
+  },
 } as const;
 
 /**
@@ -294,8 +306,6 @@ const STOCK_NOTICE_DESIGN = {
     "- 商品の表に、知らせる数と、知らせた時刻の列を足す",
     "- 注文の確定の処理の後で、下回った商品を選んで、メールを送る",
     "- 在庫が戻ったら、知らせた時刻を消す",
-    "",
-    "在庫が減るたびに知らせる案は、同じ商品のメールが何通も届くので、採らない。",
   ].join("\n"),
   impact:
     "在庫を減らすのは、注文の確定だけではない。店の人が手で直す画面も、同じ関数を通す。手で直したときも、同じ決まりで知らせる。",
@@ -334,6 +344,24 @@ const STOCK_NOTICE_DESIGN = {
     children: [],
     noSplitReason:
       "列と知らせは、片方だけでは役に立たず、1つの PR で読み切れるため。",
+  },
+  decision: {
+    irreversible: [
+      "商品の「在庫のメモ」の列を、中身ごと消す。変更を取り消しても、メモは戻らない。",
+    ],
+    personSteps: [
+      {
+        at: "after_merge",
+        text: "知らせてほしい商品に、知らせる在庫の数を入れる。入れるまで、どの商品も知らせない。",
+      },
+    ],
+    notDoing: ["お客さんへの、在庫が戻った知らせ"],
+    alternatives: [
+      {
+        option: "在庫が減るたびに、毎回知らせる",
+        reason: "同じ商品のメールが、何通も届く",
+      },
+    ],
   },
 } as const;
 

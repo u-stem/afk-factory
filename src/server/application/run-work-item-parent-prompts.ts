@@ -27,10 +27,10 @@ function fieldsOf(
     Requirements,
     "constraints" | "outOfScope" | "openQuestions"
   >,
-  design: Pick<Design, "details" | "openQuestions">,
+  design: Pick<Design, "decision" | "details" | "openQuestions">,
   child: Pick<DesignChild, "sections">,
 ): readonly ParentField[] {
-  const { details } = design;
+  const { decision, details } = design;
   const listed = (
     label: string,
     items: readonly string[],
@@ -52,6 +52,11 @@ function fieldsOf(
       "parent-out-of-scope",
       requirements.outOfScope,
       "親の全体で、今回はしないことです。",
+    ),
+    listed(
+      "parent-not-doing",
+      decision?.notDoing ?? [],
+      "設計が、親の全体で、しないと決めたことです。",
     ),
     listed(
       "parent-requirements-open-questions",

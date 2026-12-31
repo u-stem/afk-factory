@@ -26,6 +26,7 @@ const DESIGN: DesignView = {
   mockupVersion: 0,
   mockupRedoable: false,
   details: null,
+  decision: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,
@@ -576,6 +577,19 @@ describe("the impact and the sections of a design", () => {
       ],
     },
   };
+
+  test("shows what the approval depends on between the approach and the impact", () => {
+    const decision = {
+      irreversible: ["The notes are deleted."],
+      personSteps: [],
+      notDoing: ["A search over the `comments`"],
+      alternatives: [],
+    };
+
+    expect(textOf(html({ ...DETAILED, decision }, { open: true }))).toMatch(
+      /方針.*取り返しがつかないこと.*The notes are deleted\..*やらないこと.*A search over the comments.*影響の範囲/s,
+    );
+  });
 
   test("shows them after the approach, with the sections that do not apply", () => {
     expect(textOf(html(DETAILED, { open: true }))).toMatch(

@@ -42,6 +42,7 @@ import {
   type DesignField,
   type DesignProblem,
   overlongChildItems,
+  saysHardToUndo,
 } from "@/server/domain/design";
 import { leavesMust } from "@/server/domain/design-refutation";
 import type { DesignSectionKind } from "@/server/domain/design-sections";
@@ -634,11 +635,10 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
     openQuestions: [requirements, design].some(
       (written) => (written?.openQuestions.length ?? 0) > 0,
     ),
-    // 判断が見落としても、設計が移行と戻し方を書いたなら、人に見せる。
+    // 判断が見落としても、設計が、移行と戻し方か、取り返しがつかないことを書いたなら、人に見せる。
     hardToUndo:
       item.patternHardToUndo === true ||
-      (design?.details?.sections.some(({ kind }) => kind === "migration") ??
-        false),
+      (design !== undefined && saysHardToUndo(design)),
     leftObjections: refutation?.state === "finished" && leavesMust(refutation),
     // 人が画面のモックアップの直しを頼んだ設計も、直した後を人に見せる。
     redone:
