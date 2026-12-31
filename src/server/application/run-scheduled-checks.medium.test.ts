@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
+import type { OpenConfinement } from "@/server/application/open-confinement";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ScheduledCommandRunner } from "@/server/application/ports/scheduled-command-runner";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
+import type { RepoRequirement } from "@/server/domain/config-rules";
 import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failure";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -49,10 +51,26 @@ afterEach(() => {
   db.$client.close();
 });
 
-function configOf(run: string, setup: readonly string[] = []): RepoConfigRead {
+const PATHS = {
+  worktree: "/w",
+  clone: "/c",
+  outputs: [],
+  runFolders: [],
+};
+const CONFINED = {
+  ok: true,
+  place: { kind: "confined", paths: PATHS },
+} as const;
+
+function configOf(
+  run: string,
+  setup: readonly string[] = [],
+  requires?: readonly RepoRequirement[],
+): RepoConfigRead {
   return {
     kind: "present",
     config: {
+      ...(requires === undefined ? {} : { requires: [...requires] }),
       setup: [...setup],
       checks: [{ name: "test", run: "bun test" }],
       prTemplate: null,
@@ -82,6 +100,8 @@ type World = {
   online: boolean;
   /** コマンドが動いている間に起きること。 */
   during: (command: string) => void;
+  /** 囲いを開いた結果。 */
+  confinement: Awaited<ReturnType<OpenConfinement>>;
   /** 説明に載せる出力の、秘密の値の走査。 */
   scan: (body: string) => ReturnType<LeakScanner["scanText"]>;
 };
@@ -101,9 +121,12 @@ function setUp() {
     result: PASSED,
     online: true,
     during: () => {},
+    confinement: CONFINED,
     scan: async () => ({ kind: "clean" }),
   };
   const calls: Call[] = [];
+  /** コマンドを閉じ込める場所。囲わなければ null。 */
+  const confined: unknown[] = [];
   /** GitHub で確かめるときに渡した、リポジトリの名前。 */
   const asked: string[] = [];
   const timeouts: number[] = [];
@@ -201,10 +224,16 @@ function setUp() {
         },
       },
       dirs: { runs: "/runs" },
+      openConfinement: async ({ id, repository }) => {
+        events.push(`confine ${id} ${repository}`);
+        return world.confinement;
+      },
       commands: {
-        run: async (_cwd, command, { passGhLogin, timeoutMs }) => {
+        run: async (_cwd, command, options) => {
+          const { passGhLogin, timeoutMs } = options;
           const call = { command, passGhLogin };
           calls.push(call);
+          confined.push(options.confined);
           timeouts.push(timeoutMs);
           world.during(command);
           return typeof world.result === "function"
@@ -274,6 +303,7 @@ function setUp() {
     finishItems,
     world,
     calls,
+    confined,
     timeouts,
     events,
     removeOptions,
@@ -1845,4 +1875,67 @@ describe("the work item of a problem", () => {
       expect(openItems()).toHaveLength(items);
     },
   );
+});
+
+describe("a check of a repository that needs the confinement", () => {
+  test("runs the setup and the command in it", async () => {
+    const { world, confined, events, save, start } = setUp();
+    save();
+    world.read = configOf("bun audit", ["bun install"], ["confinement"]);
+    world.now = DUE_AT;
+
+    await start()();
+
+    expect([confined, events.slice(2, 4)]).toEqual([
+      [PATHS, PATHS],
+      [
+        `create acme/web /runs/run-1/worktree afk-check/run-1 ${SHA}`,
+        "confine run-1 acme/web",
+      ],
+    ]);
+  });
+
+  // 点検は VM を使わないので、VM に閉じ込められることもない。
+  test("runs in it even when the repository also needs Docker", async () => {
+    const { world, confined, save, start } = setUp();
+    save();
+    world.read = configOf("bun audit", [], ["docker", "confinement"]);
+    world.now = DUE_AT;
+
+    await start()();
+
+    expect(confined).toEqual([PATHS]);
+  });
+
+  test("runs outside when the repository does not ask for it", async () => {
+    const { world, confined, events, save, start } = setUp();
+    save();
+    world.now = DUE_AT;
+
+    await start()();
+
+    expect([
+      confined,
+      events.filter((event) => event.startsWith("confine")),
+    ]).toEqual([[null], []]);
+  });
+
+  test("runs nothing when the confinement does not work", async () => {
+    const { world, calls, logs, save, start, progress } = setUp();
+    save();
+    world.read = configOf("bun audit", ["bun install"], ["confinement"]);
+    world.confinement = { ok: false, detail: "not effective" };
+    world.now = DUE_AT;
+
+    await start()();
+
+    expect([calls, progress()?.last, logs]).toMatchObject([
+      [],
+      { outcome: "cannot_run", reason: "confinement_failed" },
+      [
+        "The confinement of scheduled check c1 does not work: not effective",
+        "Scheduled check c1 finished: cannot_run",
+      ],
+    ]);
+  });
 });

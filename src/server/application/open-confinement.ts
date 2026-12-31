@@ -10,7 +10,10 @@ import type { RunPlace } from "@/server/domain/run-place";
 
 /** 囲いを開いた結果。 */
 type OpenedConfinement =
-  | { readonly ok: true; readonly place: RunPlace }
+  | {
+      readonly ok: true;
+      readonly place: Extract<RunPlace, { readonly kind: "confined" }>;
+    }
   | { readonly ok: false; readonly detail: string };
 
 export type OpenConfinement = (

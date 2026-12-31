@@ -315,6 +315,7 @@ import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
   ensureFactoryDirs,
   resolveDataHome,
+  resolveDevelopmentDataHome,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 import { createDataLocationSource } from "@/server/infrastructure/data-location";
@@ -411,6 +412,7 @@ import {
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import { createGhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import {
@@ -1445,12 +1447,22 @@ const confinement = createConfinement({
   command: "/usr/bin/sandbox-exec",
   home: homedir(),
   // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
-  dataFolders: [dirname(dirs.runs), dirname(dirs.login)],
+  // ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
+  dataFolders: [
+    dirname(dirs.runs),
+    dirname(dirs.login),
+    resolveDevelopmentDataHome(process.env, homedir()),
+  ],
   databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,
   systemTempFolders: readSystemTempFolders(),
   deniedPorts: () => [server.port ?? PRODUCTION_PORT, PRODUCTION_PORT],
+});
+const openConfinement = createOpenConfinement({
+  confinement,
+  dirs,
+  clonePath: (fullName) => cloneDir(dirs.repos, fullName),
 });
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
@@ -1719,11 +1731,7 @@ const runWorkItem = createRunWorkItem({
   factoryStage: FACTORY_STAGE,
   factorySetupStage: FACTORY_SETUP_STAGE,
   openSandbox,
-  openConfinement: createOpenConfinement({
-    confinement,
-    dirs,
-    clonePath: (fullName) => cloneDir(dirs.repos, fullName),
-  }),
+  openConfinement,
   // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
   factoryMcpServers: (run, place) =>
     factoryMcpServers(
@@ -4052,6 +4060,8 @@ const watchModelReview = createWatcher(
 // 錠(`gitTurn`)は、取り込みと、作業のフォルダを作って消す間だけ取る。コマンドを流す間は、着手を止めない。
 // 止める合図は、見張りを止めるときに出す。その後は何も書かず、途中の回は、次の起動の回が片付ける。
 const scheduledChecksAbort = new AbortController();
+// gh が、手元のログインを読むのを待つ上限。GitHub には問い合わせない。
+const GH_TOKEN_TIMEOUT_MS = 10_000;
 const runScheduledChecks = createRunScheduledChecks({
   products: productRepository,
   rounds: scheduledCheckRounds,
@@ -4063,6 +4073,7 @@ const runScheduledChecks = createRunScheduledChecks({
   git,
   folders: runFolders,
   dirs,
+  openConfinement,
   commands: createScheduledCommandRunner({
     env: agentEnv({
       ...agentDirs,
@@ -4070,6 +4081,14 @@ const runScheduledChecks = createRunScheduledChecks({
       readsMiseConfig: true,
     }),
     ghLogin: ghLoginEnv(process.env),
+    lendGhLogin: createGhLoginLender({
+      command: "gh",
+      env: process.env,
+      timeoutMs: GH_TOKEN_TIMEOUT_MS,
+      dir: dirs.lentGhLogin,
+      registry,
+    }),
+    confinement,
     registry,
   }),
   connectivity: createConnectivity({ hostname: "github.com", port: 443 }),

@@ -20,6 +20,7 @@ import {
   existingInstructionPath,
 } from "@/server/domain/claude-md";
 import {
+  asksForConfinement,
   COMPOSE_PATH,
   CONFIG_PATH,
   type ConfigViolation,
@@ -97,7 +98,7 @@ export async function findSetupProblems(
   // 選びと違う設定と、囲いを求める設定は、書いたとおりの場所で確かめられない。囲いは、設定がマージされた後の実行から使う。
   if (
     needsDocker(config) !== setsUpDocker(context.item) ||
-    config.requires?.includes("confinement") === true
+    asksForConfinement(config)
   ) {
     problems.push(dockerProblem(context.item));
     return { problems, config: NO_CONFIG };
