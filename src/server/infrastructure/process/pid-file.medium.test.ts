@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+import {
+  pidOfTimedOut,
+  readPid,
+  waitForPid,
+} from "@/server/infrastructure/process/pid-file";
 
 let folder: string;
 
@@ -63,5 +67,19 @@ describe("waitForPid", () => {
     expect(await waitForPid(path, 50).catch((error: unknown) => error)).toEqual(
       new Error(`No pid in ${path} within 50 ms`),
     );
+  });
+});
+
+describe("pidOfTimedOut", () => {
+  test("runs the command again for longer until it has written its pid", async () => {
+    const path = pidFile();
+    const limits: number[] = [];
+
+    const pid = await pidOfTimedOut(path, 10, async (timeoutMs) => {
+      limits.push(timeoutMs);
+      if (limits.length === 3) writeFileSync(path, "4321\n");
+    });
+
+    expect([pid, limits]).toEqual([4321, [10, 20, 40]]);
   });
 });

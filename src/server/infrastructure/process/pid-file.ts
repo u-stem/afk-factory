@@ -59,3 +59,26 @@ export async function waitForPid(
     await Bun.sleep(10);
   }
 }
+
+/**
+ * 時間切れで止めたコマンドの、pid を読む。
+ *
+ * 混み合うと、短い上限では、コマンドが pid を書く前に時間切れになる。
+ * 止める相手がいる時間切れになるまで、上限を延ばして、動かし直す。
+ *
+ * @param path pid を書くファイルのパス。
+ * @param timeoutMs 初めの上限。ミリ秒。
+ * @param runFor 渡した上限(ミリ秒)で時間切れになるまで、コマンドを動かす関数。
+ * @returns 止めたコマンドが書いた pid。
+ */
+export async function pidOfTimedOut(
+  path: string,
+  timeoutMs: number,
+  runFor: (timeoutMs: number) => Promise<unknown>,
+): Promise<number> {
+  for (let limit = timeoutMs; ; limit *= 2) {
+    await runFor(limit);
+    const pid = readPid(path);
+    if (pid !== undefined) return pid;
+  }
+}
