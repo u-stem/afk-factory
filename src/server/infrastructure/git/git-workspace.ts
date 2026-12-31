@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix } from "node:path";
 
@@ -21,6 +22,7 @@ import type {
   TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
+import { workClonePath, workTreePath } from "@/server/application/run-paths";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   type GitIdentity,
@@ -30,6 +32,10 @@ import { showHiddenCharacters } from "@/server/domain/hidden-characters";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { NameUse } from "@/server/domain/name-uses";
 import { isFullName } from "@/server/domain/repository-name";
+import {
+  moveRecord,
+  sharedRecordOf,
+} from "@/server/infrastructure/git/adopt-worktree";
 import {
   cloneDir,
   invalidRepositoryName,
@@ -63,6 +69,12 @@ import {
   RECEIVE_STALL_SECONDS,
   receiveGitConfig,
 } from "@/server/infrastructure/git/remote-auth";
+import {
+  copyObjects,
+  prepareWorkClone,
+  requireSelfContained,
+  writeSharedRefs,
+} from "@/server/infrastructure/git/work-clone";
 import { createKeyedLock } from "@/server/infrastructure/lock";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -331,6 +343,27 @@ function refChanges(
   return { deletes: deletes.join(""), updates: updates.join("") };
 }
 
+/** 前の版が作った作業のフォルダの、引っ越し。 */
+export type WorktreeAdoption = {
+  /**
+   * 共有の複製に作った作業のフォルダを、すべて、作業ごとの複製に移す。もう移してあるものには、何もしない。
+   *
+   * 消してよい条件: 共有の複製に作業のフォルダを作る版(v0.323 まで)から、更新する人がいないとき。
+   *
+   * @param runsDir 実行の場所を置くフォルダ。
+   * @param run `branchOf` は、実行の ID から、その作業のブランチを返す。知らなければ undefined。
+   *   `onError` は、移せなかった実行の ID と、理由を受け取る。残りは続ける。
+   * @returns 移した実行の ID。
+   */
+  adoptWorktrees(
+    runsDir: string,
+    run: {
+      readonly branchOf: (runId: string) => string | undefined;
+      readonly onError: (runId: string, error: unknown) => void;
+    },
+  ): Promise<readonly string[]>;
+};
+
 /**
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
@@ -382,7 +415,7 @@ export function createGitWorkspace(options: {
   readonly lsRemoteTimeoutMs?: number;
   readonly cloneUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
-}): GitWorkspace {
+}): GitWorkspace & WorktreeAdoption {
   const cloneUrl =
     options.cloneUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
@@ -668,29 +701,156 @@ export function createGitWorkspace(options: {
     }
   }
 
-  // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。
-  async function prepareScratch(
-    scratch: string,
-    repo: string,
-  ): Promise<{ readonly ok: true } | Failure> {
-    // 一時のリポジトリは、複製と同じオブジェクトの形式(SHA-1 か SHA-256)で作る。
-    // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
+  // 共有の複製と同じオブジェクトの形式で、空の bare リポジトリを作る。
+  // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
+  async function initLike(repo: string, folder: string): Promise<Attempt> {
     const objectFormat = await attempt("rev-parse", ["--show-object-format"], {
       gitDir: repo,
     });
     if (!objectFormat.ok) return objectFormat;
     // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
-    const init = await attempt(
+    return attempt(
       "init",
       [
         "--quiet",
         "--bare",
         "--template=",
         `--object-format=${objectFormat.stdout.trim()}`,
-        scratch,
+        folder,
       ],
       {},
     );
+  }
+
+  // 作業ごとの複製に、オブジェクトと、origin のブランチとタグの参照と、既定のブランチを、共有の複製から写す。
+  // 参照を写すのは、コマンドとエージェントが、`origin/main` などと比べるため。
+  // 参照を先に読む。写している間に、ほかの実行の `sync` が足した参照を写すと、オブジェクトが足りないことがあるため。
+  async function copyShared(repo: string, workClone: string): Promise<void> {
+    const head = await must("symbolic-ref", ["HEAD"], { gitDir: repo });
+    const localDefault = head.trim();
+    const copied = [TRACKING_PREFIX, "refs/tags/"];
+    const refs = parseRefs(
+      await must(
+        "for-each-ref",
+        ["--format=%(objectname) %(refname)", ...copied],
+        { gitDir: repo },
+      ),
+    );
+    // 共有の複製の、既定のブランチのローカルの参照は、最初の複製のときのままで古い。origin の先頭に揃える。
+    const tip = refs.get(
+      localDefault.replace(BRANCH_REF_PREFIX, TRACKING_PREFIX),
+    );
+    if (tip !== undefined) refs.set(localDefault, tip);
+    await copyObjects(repo, workClone);
+    writeSharedRefs(
+      workClone,
+      refs,
+      (ref) =>
+        ref === localDefault || copied.some((prefix) => ref.startsWith(prefix)),
+    );
+  }
+
+  // 作業ごとの複製を、新しく作る。前のものがあれば、消してから作る。
+  async function makeWorkClone(
+    fullName: string,
+    path: string,
+  ): Promise<string> {
+    const repo = clonePath(fullName);
+    const workClone = workClonePath(path);
+    await rm(workClone, { recursive: true, force: true });
+    const made = await initLike(repo, workClone);
+    if (!made.ok) throw new Error(made.detail);
+    prepareWorkClone(workClone, cloneUrl(fullName));
+    await copyShared(repo, workClone);
+    return workClone;
+  }
+
+  // 作業のフォルダと、その複製を、新しく作る。
+  async function addWorktree(
+    fullName: string,
+    path: string,
+    branch: string,
+    sha: string,
+    untrusted: boolean,
+  ): Promise<CommandOutcome> {
+    const workClone = await makeWorkClone(fullName, path);
+    return finished(
+      "worktree",
+      ["add", "--quiet", "-B", branch, "--", path, sha],
+      { gitDir: workClone, untrusted },
+    );
+  }
+
+  // 前の版が共有の複製に作った作業のフォルダを、作業ごとの複製に移す。コミット、索引、コミットしていない変更は、そのまま残る。
+  // ブランチは、実行のものと、HEAD が指すものを移す。rebase の途中などでは、HEAD がブランチを離れているため。
+  async function adoptWorktree(
+    path: string,
+    runBranch: string | undefined,
+  ): Promise<boolean> {
+    const found = sharedRecordOf(path, options.reposDir);
+    if (found === undefined) return false;
+    const { fullName, record, branch } = found;
+    const repo = clonePath(fullName);
+    const workClone = await makeWorkClone(fullName, path);
+    const moved: string[] = [];
+    for (const name of new Set([runBranch, branch])) {
+      if (name === undefined) continue;
+      const ref = `${BRANCH_REF_PREFIX}${name}`;
+      const tip = await attempt("rev-parse", ["--verify", ref], {
+        gitDir: repo,
+      });
+      if (!tip.ok) continue;
+      await must("update-ref", [ref, tip.stdout.trim()], { gitDir: workClone });
+      moved.push(ref);
+    }
+    moveRecord(path, record, workClone);
+    for (const ref of moved) {
+      await must("update-ref", ["-d", ref], { gitDir: repo });
+    }
+    return true;
+  }
+
+  // 作業ごとの複製から、コミットを共有の複製に取り込む。
+  // git は、受け取った中身から ID を計算し直すので、作業のコマンドが中身を偽っても、偽ったものは入らず、足りないものとして失敗する。
+  // 作業ごとの複製の設定、graft、commit-graph は、読むためのリポジトリを通して、git に読ませない。
+  async function takeIn(
+    fullName: string,
+    path: string,
+    sha: string,
+  ): Promise<void> {
+    const repo = clonePath(fullName);
+    const workClone = workClonePath(path);
+    await requireSelfContained(workClone);
+    const work = mkdtempSync(join(tmpdir(), "afk-take-"));
+    try {
+      const view = join(work, "view.git");
+      writeIsolatedView(view, workClone);
+      mkdirSync(join(view, "refs", "heads"));
+      writeFileSync(join(view, "refs", "heads", "main"), `${sha}\n`);
+      await must(
+        "fetch",
+        [
+          "--quiet",
+          "--no-tags",
+          "--no-write-fetch-head",
+          "--no-auto-maintenance",
+          "--",
+          view,
+          "refs/heads/main",
+        ],
+        { gitDir: repo, config: ["fetch.fsckObjects=true"] },
+      );
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。
+  async function prepareScratch(
+    scratch: string,
+    repo: string,
+  ): Promise<{ readonly ok: true } | Failure> {
+    const init = await initLike(repo, scratch);
     if (!init.ok) return init;
     // fetch は、持っている参照を手がかりに、足りないものだけを受け取る。
     // 複製の参照を一時のリポジトリに写してから fetch しないと、毎回すべてを受け取り直す。
@@ -1290,14 +1450,8 @@ export function createGitWorkspace(options: {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(untrustedMarker(path), "");
       }
-      const repo = clonePath(fullName);
-      const outcome = await underCloneLock(repo, () =>
-        finished(
-          "worktree",
-          ["add", "--quiet", "-b", branch, "--", path, sha],
-          { gitDir: repo, untrusted },
-        ),
-      );
+      if (existsSync(path)) return false;
+      const outcome = await addWorktree(fullName, path, branch, sha, untrusted);
       return outcome.exitCode === 0;
     },
 
@@ -1353,19 +1507,16 @@ export function createGitWorkspace(options: {
       if (!isSafeBranchName(branch)) {
         throw new Error(`invalid branch name: ${branch}`);
       }
-      const repo = clonePath(fullName);
       if (!existsSync(join(path, ".git"))) {
-        // フォルダだけが先に消えた worktree の、git の記録を先に片付けてから、ブランチを `sha` に動かして作る。
-        await underCloneLock(repo, async () => {
-          await must("worktree", ["prune"], { gitDir: repo });
-          await must(
-            "worktree",
-            ["add", "--quiet", "-B", branch, "--", path, sha],
-            { gitDir: repo },
-          );
-        });
+        const added = await addWorktree(fullName, path, branch, sha, false);
+        if (added.exitCode !== 0) {
+          throw new Error(failureDetail("worktree", added));
+        }
         return;
       }
+      const workClone = workClonePath(path);
+      await requireSelfContained(workClone);
+      await copyShared(clonePath(fullName), workClone);
       // `-f` は、コミットしていない変更を捨てる。`-B` は、ブランチを `sha` に動かして、ブランチに切り替える。
       // `--end-of-options` で、後ろの値をオプションと読ませない。
       await must(
@@ -1377,25 +1528,39 @@ export function createGitWorkspace(options: {
       await must("clean", ["--quiet", "-ffd"], { cwd: path });
     },
 
+    async adoptWorktrees(runsDir, { branchOf, onError }) {
+      const adopted: string[] = [];
+      if (!existsSync(runsDir)) return adopted;
+      for (const runId of readdirSync(runsDir)) {
+        const path = workTreePath({ runs: runsDir }, runId);
+        try {
+          if (await adoptWorktree(path, branchOf(runId))) adopted.push(runId);
+        } catch (error) {
+          onError(runId, error);
+        }
+      }
+      return adopted;
+    },
+
     async hasWorktree(path) {
       // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
       return existsSync(join(path, ".git"));
     },
 
-    async removeWorktree(fullName, path, branch, options) {
+    async removeWorktree(fullName, path, branch) {
+      for (const folder of [path, workClonePath(path)]) {
+        await rm(folder, { recursive: true, force: true });
+      }
       const repo = clonePath(fullName);
-      // 複製がなければ、worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
+      // 複製がなければ、前の版の worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
       if (!existsSync(repo)) return;
+      // 前の版が共有の複製に作った、worktree の記録とブランチも消す。
       await underCloneLock(repo, async () => {
-        // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
         await must("worktree", ["prune"], { gitDir: repo });
-        // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
-        // ロックされた worktree は、`--force` を2つ渡したときだけ消える。
-        const force =
-          options?.evenIfLocked === true ? ["--force", "--force"] : ["--force"];
+        // `prune` は、ロックされた記録を残す。ロックは、作る途中で git が止められると残る。`--force` を2つ渡すと消える。
         await unlessGone(
           "worktree",
-          ["remove", ...force, "--", path],
+          ["remove", "--force", "--force", "--", path],
           { gitDir: repo },
           "is not a working tree",
         );
@@ -1551,7 +1716,7 @@ export function createGitWorkspace(options: {
       });
     },
 
-    async branchHead(path, branch) {
+    async branchHead(fullName, path, branch) {
       // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
       const outcome = await finished(
         "rev-parse",
@@ -1562,7 +1727,9 @@ export function createGitWorkspace(options: {
       if (outcome.exitCode !== 0) {
         throw new Error(failureDetail("rev-parse", outcome));
       }
-      return outcome.stdout.trim();
+      const sha = outcome.stdout.trim();
+      await takeIn(fullName, path, sha);
+      return sha;
     },
 
     async isClean(path) {

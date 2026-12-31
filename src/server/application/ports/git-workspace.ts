@@ -231,7 +231,7 @@ export interface GitWorkspace {
    * @param branch 作るブランチの名前。
    * @param sha ブランチの始まりのコミット。
    * @param untrusted 信頼しない木(レビューする PR の先頭)か。真なら、この worktree で動かす git は、利用者とシステムの git の設定と属性を読まない。属性が指す外部コマンド(textconv、filter、LFS の smudge)を、動かさないため。省くと偽。
-   * @returns 作れたか。同じ名前のブランチがあるなど、git が断ると false。
+   * @returns 作れたか。フォルダがもうあるか、git が断ると false。
    */
   createWorktree(
     fullName: string,
@@ -279,7 +279,6 @@ export interface GitWorkspace {
    * ブランチが別の場所を指していても、HEAD がブランチを離れていても、コミットに揃える。
    * git が無視するファイル(`node_modules` など)は残す。
    * 準備の前に、PR のブランチの先頭へ揃えることと、修正の実行の失敗の後に、前の先頭へ戻すことに使う。
-   * ほかの worktree が同じブランチを使っていれば、git が断るので、例外を投げる。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param path worktree のフォルダの絶対パス。
@@ -301,23 +300,19 @@ export interface GitWorkspace {
    */
   hasWorktree(path: string): Promise<boolean>;
   /**
-   * worktree と、そのローカルのブランチを消す。
+   * worktree と、その作業ごとの複製を消す。
    *
-   * worktree にコミットしていない変更があっても消す。
-   * worktree もブランチもなければ、何もしない。
-   * ほかの理由で消せないとき(ロックされた worktree、別の worktree が使うブランチなど)は、例外を投げる。
+   * コミットしていない変更も、取り込んでいないコミットも消える。なければ、何もしない。
+   * 前の版が共有の複製に作った、worktree の記録とブランチも消す。
    *
    * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
-   * @param branch 消すローカルのブランチの名前。null なら、ブランチは消さない。
-   * @param options `evenIfLocked` が真なら、ロックされた worktree も消す。省くと、例外を投げる。
-   *   worktree を作る途中で git が止められると、git の置いたロックが残る。
+   * @param branch 前の版が共有の複製に作ったブランチの名前。null なら、そのブランチは残す。
    */
   removeWorktree(
     fullName: string,
     path: string,
     branch: string | null,
-    options?: { readonly evenIfLocked?: boolean },
   ): Promise<void>;
   /**
    * worktree の HEAD が指すブランチを返す。
@@ -383,15 +378,22 @@ export interface GitWorkspace {
     prNumber: number,
   ): Promise<PullRequestHead>;
   /**
-   * worktree の複製で、ブランチの先頭のコミットを返す。
+   * 作業のフォルダのブランチの先頭のコミットを、共有の複製に取り込み、その SHA を返す。
    *
    * HEAD ではなく、ブランチの参照(`refs/heads/<branch>`)を読む。
+   * 作業のコマンドは、共有の複製に書けず、作業ごとの複製にだけコミットを書く。ここで取り込むまで、ほかの操作は、そのコミットを読めない。
+   * 取り込むときに、git が中身から ID を計算し直すので、返した SHA の中身は、偽られていない。
    *
+   * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
    * @param branch ブランチの名前(`refs/heads/` を除いたもの)。
-   * @returns コミットの SHA。ブランチがなければ undefined。
+   * @returns コミットの SHA。ブランチがなければ undefined。中身が ID と合わないなど、取り込めなければ、例外を投げる。
    */
-  branchHead(path: string, branch: string): Promise<string | undefined>;
+  branchHead(
+    fullName: string,
+    path: string,
+    branch: string,
+  ): Promise<string | undefined>;
   /**
    * worktree に、コミットしていない変更がないかを返す。
    *

@@ -144,8 +144,9 @@ export async function gatherFacts(
 ): Promise<InputRequestFacts> {
   const { git } = deps;
   const headSha =
-    (await tryRead(() => git.branchHead(workspace.worktree, run.branch))) ??
-    null;
+    (await tryRead(() =>
+      git.branchHead(run.repository, workspace.worktree, run.branch),
+    )) ?? null;
   const diff =
     headSha === null
       ? null

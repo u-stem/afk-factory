@@ -60,7 +60,8 @@ const detailOf = (outcome: Extract<SandboxOutcome, { readonly ok: false }>) =>
  * 実行を閉じ込める VM を開くユースケースを作る。
  *
  * VM は、作業のフォルダを持つ実行ごとに1台で、続きの実行と修正の実行も同じ名前を使う(`sandboxNameOf`)。
- * 見せるのは、その実行の場所(`runs/<ID>/`)と、リポジトリの複製である。どちらにも、コミットや録画が書かれる。
+ * 見せるのは、その実行の場所(`runs/<ID>/`)である。作業のフォルダと、作業ごとの複製もあり、コミットや録画が書かれる。
+ * 共有の複製は見せない。書かせると、ファクトリーが Mac で信じる設定を、偽れるため。
  * 続きの実行と修正の実行は、自分の実行の場所も持つので、開いた後に足して見せる。
  *
  * 残っている VM は、いつも1度止めてから起こす。サーバーが強制終了した後は、前のコマンドが中で動き続けているためである。
@@ -86,8 +87,6 @@ export function createOpenSandbox(deps: {
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly folders: Pick<RunFolders, "create">;
   readonly clock: Clock;
-  /** リポジトリの複製の絶対パス。 */
-  readonly clonePath: (repository: string) => string;
   /** 同時に動かす VM の数の設定。Mac の半分を、この数で分ける。人が変えられるので、作るときに読む。 */
   readonly sharedBy: () => number;
   /** Mac の半分を `sharedBy` 台で分けた、1台の大きさ。 */
@@ -103,7 +102,7 @@ export function createOpenSandbox(deps: {
   async function make(
     name: string,
     ownerId: string,
-    { run, signal }: SandboxRequest,
+    { signal }: SandboxRequest,
   ): Promise<string | undefined> {
     const author = await deps.git.readIdentity();
     const removed = await sandbox.remove(name);
@@ -117,10 +116,7 @@ export function createOpenSandbox(deps: {
     const folder = await deps.folders.create(ownerId);
     const made = await sandbox.create({
       name,
-      mounts: [
-        { path: folder, readOnly: false },
-        { path: deps.clonePath(run.repository), readOnly: false },
-      ],
+      mounts: [{ path: folder, readOnly: false }],
       ...deps.sizeOf(sharedBy),
       template: prepared.template,
       hostPort: deps.hostPort(),

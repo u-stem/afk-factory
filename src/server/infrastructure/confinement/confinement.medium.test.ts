@@ -42,11 +42,13 @@ beforeEach(() => {
     ["home/data/runs/r1/agent.jsonl", "log"],
     ["home/data/runs/r1/worktree/file", "mine"],
     ["home/data/runs/r1/worktree/.git", "gitdir: x"],
-    ["home/data/repos/clone.git/HEAD", "ref"],
-    ["home/data/repos/clone.git/config", "[core]"],
-    ["home/data/repos/clone.git/info/attributes", ""],
-    ["home/data/repos/clone.git/hooks/pre-commit", ""],
-    ["home/data/repos/clone.git/worktrees/w/commondir", "../.."],
+    ["home/data/runs/r1/clone.git/HEAD", "ref"],
+    ["home/data/runs/r1/clone.git/config", "[core]"],
+    ["home/data/runs/r1/clone.git/info/attributes", ""],
+    ["home/data/runs/r1/clone.git/hooks/pre-commit", ""],
+    ["home/data/runs/r1/clone.git/worktrees/w/commondir", "../.."],
+    ["home/data/repos/shared.git/config", "[core]"],
+    ["home/data/repos/shared.git/objects/ab/cd", "object"],
     ["home/data/runs/r1/home/file", "mine"],
     ["home/data/cache/bun/zod", "cached"],
     ["home/data/gh-empty/config.yml", "empty"],
@@ -94,7 +96,7 @@ function confinement(
 
 const paths = (data = "home/data"): ConfinedPaths => ({
   worktree: at(`${data}/runs/r1/worktree`),
-  clone: at(`${data}/repos/clone.git`),
+  clone: at(`${data}/runs/r1/clone.git`),
   home: at(`${data}/runs/r1/home`),
   outputs: [
     at(`${data}/runs/r1/report.json`),
@@ -125,7 +127,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["the worktree", "/bin/cat file"],
     ["the home of the run", "/bin/cat ../home/file"],
     ["the files of the run", "/bin/cat ../agent.jsonl"],
-    ["the clone", "/bin/cat $DATA/repos/clone.git/HEAD"],
+    ["the clone", "/bin/cat $DATA/runs/r1/clone.git/HEAD"],
     ["the empty settings of gh", "/bin/cat $DATA/gh-empty/config.yml"],
     ["a tool in a hidden folder of the home", "/bin/cat ~/.tools/bin"],
     ["the settings of the shell", "/bin/cat ~/.zshrc"],
@@ -142,6 +144,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
     ["another repository of the user", "/bin/cat ~/ws/other/.env"],
     ["the login of the factory", "/bin/cat $DATA/claude/login"],
     ["another run", "/bin/cat $DATA/runs/other/file"],
+    ["the shared clone", "/bin/cat $DATA/repos/shared.git/objects/ab/cd"],
     ["a database that was moved", "/bin/cat ~/.moved/live.db"],
     ["the files next to that database", "/bin/cat ~/.moved/live.db-wal"],
     ["the backups of that database", "/bin/cat ~/.moved/backups/old.db"],
@@ -156,21 +159,21 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "an image in the folder of the screenshots, by a rename",
       "/bin/mkdir -p ../screenshots && echo 1 > ../screenshots/1.part && /bin/mv ../screenshots/1.part ../screenshots/1-wide.png",
     ],
-    ["the clone", "echo 1 > $DATA/repos/clone.git/HEAD"],
+    ["the clone", "echo 1 > $DATA/runs/r1/clone.git/HEAD"],
     [
       "a hook, which the factory never runs",
-      "echo 1 > $DATA/repos/clone.git/hooks/pre-commit",
+      "echo 1 > $DATA/runs/r1/clone.git/hooks/pre-commit",
     ],
     [
       "the index of the worktree",
-      "echo 1 > $DATA/repos/clone.git/worktrees/w/index",
+      "echo 1 > $DATA/runs/r1/clone.git/worktrees/w/index",
     ],
     ["the caches of the factory", "echo 1 > $DATA/cache/bun/zod"],
     ["the home of the run", "echo 1 > ../home/file"],
     ["the temporary folder of macOS", "echo 1 > $TEMP/file"],
     [
       "what a tool for hooks keeps next to the attributes",
-      "echo 1 > $DATA/repos/clone.git/info/lefthook.checksum",
+      "echo 1 > $DATA/runs/r1/clone.git/info/lefthook.checksum",
     ],
   ])("writes %s", (_what, command) => {
     expect(works(command)).toBe(true);
@@ -185,6 +188,13 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "/bin/ln ~/.zshrc z && echo 1 >> z",
     ],
     ["the empty settings of gh", "echo 1 > $DATA/gh-empty/config.yml"],
+    // ファクトリーは、共有の複製から、次の実行の設定を読む。
+    ["a shared object", "echo 1 > $DATA/repos/shared.git/objects/ab/cd"],
+    ["a new shared object", "echo 1 > $DATA/repos/shared.git/objects/ab/ef"],
+    [
+      "the settings of the shared clone",
+      "echo 1 > $DATA/repos/shared.git/config",
+    ],
     ["another run", "echo 1 > $DATA/runs/other/file"],
     [
       "the log of the agent, which the factory appends to",
@@ -206,30 +216,37 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   // 囲いの外の git が、ここに書いたコマンドを動かす。
   test.each([
     ["the pointer of the worktree", "echo 1 > .git"],
-    ["the settings", "echo 1 > $DATA/repos/clone.git/config"],
+    ["the settings", "echo 1 > $DATA/runs/r1/clone.git/config"],
     [
       "the settings by a rename",
-      "echo 1 > $DATA/repos/clone.git/c && /bin/mv $DATA/repos/clone.git/c $DATA/repos/clone.git/config",
+      "echo 1 > $DATA/runs/r1/clone.git/c && /bin/mv $DATA/runs/r1/clone.git/c $DATA/runs/r1/clone.git/config",
     ],
     [
       "the settings of a worktree",
-      "echo 1 > $DATA/repos/clone.git/worktrees/w/config.worktree",
+      "echo 1 > $DATA/runs/r1/clone.git/worktrees/w/config.worktree",
     ],
     [
       "the place of the settings of the clone",
-      "echo x > $DATA/repos/clone.git/commondir",
+      "echo x > $DATA/runs/r1/clone.git/commondir",
     ],
     // macOS のディスクは、大文字と小文字を区別しない。
-    ["the same place in capitals", "echo x > $DATA/repos/clone.git/COMMONDIR"],
-    ["the settings in capitals", "echo 1 > $DATA/repos/clone.git/CONFIG"],
-    ["the attributes", "echo 1 > $DATA/repos/clone.git/info/attributes"],
+    [
+      "the same place in capitals",
+      "echo x > $DATA/runs/r1/clone.git/COMMONDIR",
+    ],
+    ["the settings in capitals", "echo 1 > $DATA/runs/r1/clone.git/CONFIG"],
+    ["the attributes", "echo 1 > $DATA/runs/r1/clone.git/info/attributes"],
+    [
+      "the place that objects are borrowed from",
+      "/bin/mkdir -p $DATA/runs/r1/clone.git/objects/info; echo 1 > $DATA/runs/r1/clone.git/objects/info/alternates",
+    ],
     [
       "the place of the clone",
-      "echo 1 > $DATA/repos/clone.git/worktrees/w/commondir",
+      "echo 1 > $DATA/runs/r1/clone.git/worktrees/w/commondir",
     ],
     [
       "the folder of a worktree",
-      "/bin/mv $DATA/repos/clone.git/worktrees/w $DATA/repos/clone.git/x",
+      "/bin/mv $DATA/runs/r1/clone.git/worktrees/w $DATA/runs/r1/clone.git/x",
     ],
   ])("cannot write what git reads outside: %s", (_what, command) => {
     expect(works(command)).toBe(false);
@@ -238,7 +255,7 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   // 次のコマンドの囲いは、リンクをたどった先を許す。差し替えられると、ホームの全体に届く。
   test.each([
     ["the worktree", "$DATA/runs/r1/worktree"],
-    ["the clone", "$DATA/repos/clone.git"],
+    ["the clone", "$DATA/runs/r1/clone.git"],
     ["the caches", "$DATA/cache"],
     ["the home of the run", "$DATA/runs/r1/home"],
     ["the temporary folder", "$TEMP"],

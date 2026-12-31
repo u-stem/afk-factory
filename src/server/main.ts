@@ -259,7 +259,7 @@ import { localNamesOf } from "@/server/domain/local-names";
 import { PHONE_NUMBER_DIGITS } from "@/server/domain/phone";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
-import { urlFrom } from "@/server/domain/run-place";
+import { sandboxNameOf, urlFrom } from "@/server/domain/run-place";
 import { sandboxSizeOf } from "@/server/domain/sandbox-size";
 import {
   SERVER_STOP_SIGNALS,
@@ -417,7 +417,6 @@ import {
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
-import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import {
   countTemplatePushFailures,
@@ -1201,13 +1200,14 @@ const factoryStatus = createCachedLoginStatus(
   }),
   systemClock,
 );
+const gitWorkspace = createGitWorkspace({
+  reposDir: dirs.repos,
+  env: process.env,
+  timeoutMs: GIT_TIMEOUT_MS,
+  registry,
+});
 const git = countReturnedFailures(
-  createGitWorkspace({
-    reposDir: dirs.repos,
-    env: process.env,
-    timeoutMs: GIT_TIMEOUT_MS,
-    registry,
-  }),
+  gitWorkspace,
   GIT_FAILURE_JUDGES,
   errorLogOf("git_remote").countFailure,
 );
@@ -1469,7 +1469,6 @@ const openConfinement = createOpenConfinement({
   git,
   folders: runFolders,
   dirs,
-  clonePath: (fullName) => cloneDir(dirs.repos, fullName),
 });
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
@@ -1542,7 +1541,6 @@ const openSandbox =
     git,
     folders: runFolders,
     clock: systemClock,
-    clonePath: (fullName) => cloneDir(dirs.repos, fullName),
     sharedBy: () => settingsRepository.get().parallelDockerRuns,
     sizeOf: (sharedBy) =>
       sandboxSizeOf(
@@ -4282,6 +4280,23 @@ const runnerWatchers = [
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];
+// 前の版が作った作業のフォルダを移す。着手と再開より先に終わるよう、同じ錠を先に取る。
+// 前の版が作った VM には、共有の複製が、書ける形で見えている。使わせないよう、移した実行のものは消す。
+void gitTurn(async () => {
+  const { logError } = errorLogOf("clean_up");
+  const adopted = await gitWorkspace.adoptWorktrees(dirs.runs, {
+    branchOf: (runId) => runRepository.findById(runId)?.branch,
+    onError: (runId, error) => {
+      logError(`Failed to move the worktree of run ${runId}:`, error);
+    },
+  });
+  for (const runId of sandboxes === undefined ? [] : adopted) {
+    const removed = await sandboxes?.sandbox.remove(sandboxNameOf(runId));
+    if (removed?.ok === false) {
+      logError(`Failed to remove the sandbox of run ${runId}:`, removed.output);
+    }
+  }
+});
 // 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 runWatchersOnce([...purgeWatchers, ...runnerWatchers]);
 const stopRunnerTimers = scheduleWatchers(runnerWatchers, intervalTimers);

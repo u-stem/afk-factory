@@ -219,7 +219,6 @@ export function createRunScheduledChecks(
           repository,
           workTreePath(deps.dirs, attemptId),
           branchOf(attemptId),
-          { evenIfLocked: true },
         );
         await deps.folders.remove(attemptId);
       });
@@ -329,13 +328,12 @@ export function createRunScheduledChecks(
   // コマンドを流す場所を決める。囲いは、macOS の更新で効かなくなりうるので、流すたびに確かめる。効かなければ undefined。
   async function openPlace(
     { id, check }: Attempt,
-    repository: string,
     config: Parameters<typeof asksForConfinement>[0],
   ): Promise<CheckPlace | undefined> {
     const worktree = workTreePath(deps.dirs, id);
     if (!asksForConfinement(config)) return { worktree, confined: null };
     const opened = await deps.openConfinement(
-      { id, originRunId: null, continuesRunId: null, repository },
+      { id, originRunId: null, continuesRunId: null },
       "new",
     );
     if (opened.ok) return { worktree, confined: opened.place.paths };
@@ -389,7 +387,7 @@ export function createRunScheduledChecks(
     );
     if (!created) return { kind: "cannot_run", reason: "folder_failed" };
     const { config } = synced.read;
-    const place = await openPlace(attempt, repository, config);
+    const place = await openPlace(attempt, config);
     if (place === undefined) {
       return { kind: "cannot_run", reason: "confinement_failed" };
     }

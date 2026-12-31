@@ -112,7 +112,6 @@ async function open(world: World = {}) {
       },
     },
     clock: { now: () => NOW },
-    clonePath: (repository) => `/repos/${repository}.git`,
     sharedBy: () => sharing,
     sizeOf: (sharedBy) => ({ cpus: 5, memoryMib: 16_384 / sharedBy }),
     hostPort: () => 23500,
@@ -166,14 +165,11 @@ describe("createOpenSandbox making a sandbox", () => {
     ]);
   });
 
-  test("shows the folder of the run and the clone, and opens only the port of the factory", async () => {
+  test("shows only the folder of the run, and opens only the port of the factory", async () => {
     expect((await open()).specs).toEqual([
       {
         name: OWN,
-        mounts: [
-          { path: "/runs/run-2", readOnly: false },
-          { path: "/repos/acme/web.git", readOnly: false },
-        ],
+        mounts: [{ path: "/runs/run-2", readOnly: false }],
         cpus: 5,
         memoryMib: 8192,
         template: "afktory:1",
