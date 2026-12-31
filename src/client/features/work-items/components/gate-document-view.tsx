@@ -24,7 +24,7 @@ import {
   GATE_DOCUMENT_TEXTS,
   notApplicableSectionsText,
   orderedSplitChildren,
-  OVERVIEW_AFTER_LABELS,
+  OVERVIEW_LABELS,
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
@@ -335,10 +335,7 @@ function OverviewedDesign({
   );
   return (
     <div className="space-y-7 pt-1 pb-2">
-      <OverviewContent
-        overview={overview}
-        afterLabel={OVERVIEW_AFTER_LABELS.design}
-      />
+      <OverviewContent overview={overview} labels={OVERVIEW_LABELS.design} />
       {!screenless && mockup}
       <OpenPoints
         overview={overview}

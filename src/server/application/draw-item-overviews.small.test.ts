@@ -45,6 +45,8 @@ function setUp(
     readonly writeFails?: boolean;
     /** エージェントが動いている間に、止める合図を出すか。 */
     readonly abortWhileRunning?: boolean;
+    /** エージェントが動いている間に、ほかのタスクが終わるか。 */
+    readonly restFinishesWhileRunning?: boolean;
   } = {},
 ) {
   const state = { items };
@@ -67,6 +69,7 @@ function setUp(
         async run(request) {
           requests.push(request);
           if (options.abortWhileRunning === true) abort.abort();
+          if (options.restFinishesWhileRunning === true) state.items = [];
           return outcome;
         },
       },
@@ -136,16 +139,29 @@ describe("createDrawItemOverviews", () => {
     expect(requests).toHaveLength(1);
   });
 
-  test("asks again after the description was changed", async () => {
+  test.each<[string, Partial<DescribedItem>]>([
+    ["description", { description: `${LONG} rewritten` }],
+    ["title", { title: "Another title" }],
+  ])("asks again after the %s was changed", async (_name, changed) => {
     const { round, state, requests } = setUp([itemOf("1")], {
       unreadable: true,
     });
 
     await round();
-    state.items = [itemOf("1", { description: `${LONG} rewritten` })];
+    state.items = [itemOf("1", changed)];
     await round();
 
     expect(requests).toHaveLength(2);
+  });
+
+  test("asks nothing for an item that was finished while another was drawn", async () => {
+    const { round, requests } = setUp([itemOf("1"), itemOf("2")], {
+      restFinishesWhileRunning: true,
+    });
+
+    await round();
+
+    expect(requests).toHaveLength(1);
   });
 
   test("writes nothing for an answer that could not be read", async () => {

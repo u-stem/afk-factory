@@ -134,7 +134,7 @@ export function seedItemOverview({ db, addItem, ago }: ShowcaseContext): void {
     createdAgoMinutes: 60 * 15,
   });
   createSqliteItemOverviewRepository(db).record(
-    { id, description: LONG_DESCRIPTION },
+    { id, title: DESCRIBED_TITLE, description: LONG_DESCRIPTION },
     DESCRIPTION_OVERVIEW,
     ago(60 * 15 - 1),
   );

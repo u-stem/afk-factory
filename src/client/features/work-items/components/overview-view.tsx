@@ -12,6 +12,8 @@ export type OverviewView = NonNullable<WorkItemDetail["overview"]>;
 
 type OverviewBlockView = OverviewView["blocks"][number];
 
+type ChangeLabels = { readonly before: string; readonly after: string };
+
 type Mark = { readonly text: string; readonly tone: Tone };
 type Tone = Extract<
   OverviewBlockView,
@@ -65,7 +67,7 @@ function Flow({ block }: { block: BlockOf<"flow"> }) {
                 TONES[node.tone],
               )}
             >
-              {node.text}
+              <Phrases text={node.text} />
             </span>
           </li>
         ))}
@@ -146,10 +148,10 @@ function Numbers({ block }: { block: BlockOf<"numbers"> }) {
           className="rounded-xl border bg-card p-4"
         >
           <span className="block text-xl/7 font-semibold wrap-anywhere">
-            {item.value}
+            <Phrases text={item.value} />
           </span>
           <span className="mt-0.5 block text-xs/5 text-pretty text-muted-foreground">
-            {item.note}
+            <Phrases text={item.note} />
           </span>
         </li>
       ))}
@@ -249,15 +251,17 @@ function blockBody(block: OverviewBlockView): ReactNode {
 
 function Change({
   overview,
-  afterLabel,
+  labels,
 }: {
   overview: OverviewView;
-  afterLabel: string;
+  labels: ChangeLabels;
 }) {
   return (
     <div className="grid items-stretch gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className={cn("rounded-xl border p-4", TONES.plain)}>
-        <p className="text-xs font-medium text-muted-foreground">今</p>
+        <p className="text-xs font-medium text-muted-foreground">
+          {labels.before}
+        </p>
         <p className="mt-1 text-sm/6 text-pretty">
           <Phrases text={overview.before} />
         </p>
@@ -270,7 +274,7 @@ function Change({
         <ArrowDownIcon className="size-4 md:hidden" />
       </span>
       <div className="rounded-xl border border-tone-main-line bg-tone-main-fill p-4">
-        <p className="text-xs font-medium text-tone-main">{afterLabel}</p>
+        <p className="text-xs font-medium text-tone-main">{labels.after}</p>
         <p className="mt-1 text-sm/6 text-pretty">
           <Phrases text={overview.after} />
         </p>
@@ -286,18 +290,18 @@ function Change({
  * 色の意味は、必ず文字でも伝わる。色は、文字のない所には付けない。
  * 同じ語が2回出ることがあるので、並びの key には位置も入れる。同じ図解からは、いつも同じ並びになる。
  *
- * @param props `afterLabel` は、変えた後の動きの箱の名前。何の後かは、出す場所で違う。
+ * @param props `labels` は、今の動きと、変えた後の動きの箱の名前。出す場所で違う。
  */
 export function OverviewContent({
   overview,
-  afterLabel,
+  labels,
 }: {
   overview: OverviewView;
-  afterLabel: string;
+  labels: ChangeLabels;
 }) {
   return (
     <div className="space-y-7">
-      <Change overview={overview} afterLabel={afterLabel} />
+      <Change overview={overview} labels={labels} />
       {overview.blocks.map((block, index) => (
         <section key={`${index}-${block.title}`}>
           <DesignSectionLabel prominent>{block.title}</DesignSectionLabel>

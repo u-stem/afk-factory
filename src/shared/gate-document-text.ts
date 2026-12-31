@@ -241,14 +241,14 @@ export function pointsOutside(
 }
 
 /**
- * 図解の、変えた後の動きの箱の名前。
+ * 図解の、今の動きと、変えた後の動きの箱の名前。
  *
  * - `design`: 設計の図解
- * - `description`: タスクの説明の図解。状態の「完了」と、言葉をそろえる
+ * - `description`: タスクの説明の図解。完了した後にも読むので、「今」とは言わない
  */
-export const OVERVIEW_AFTER_LABELS = {
-  design: "この設計の後",
-  description: "完了した後",
+export const OVERVIEW_LABELS = {
+  design: { before: "今", after: "この設計の後" },
+  description: { before: "作業の前", after: "作業の後" },
 } as const;
 
 /**

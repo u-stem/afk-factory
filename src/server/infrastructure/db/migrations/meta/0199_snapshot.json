@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dde06dd0-ae31-4bd4-a1ee-cb0525ad1225",
+  "id": "fa939a30-33f8-4ccc-8292-8c1a5bc57516",
   "prevId": "4c1642ec-ab2b-402c-a28d-b81da92f2da2",
   "tables": {
     "audit_defects": {
@@ -6894,8 +6894,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "description_digest": {
-          "name": "description_digest",
+        "text_digest": {
+          "name": "text_digest",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

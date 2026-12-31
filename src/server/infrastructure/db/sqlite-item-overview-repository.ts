@@ -13,8 +13,13 @@ import {
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredItemOverview } from "@/server/infrastructure/item-overview-format";
 
-function digestOf(description: string): string {
-  return new Bun.CryptoHasher("sha256").update(description).digest("hex");
+function digestOf(item: {
+  readonly title: string;
+  readonly description: string;
+}): string {
+  return new Bun.CryptoHasher("sha256")
+    .update(JSON.stringify([item.title, item.description]))
+    .digest("hex");
 }
 
 /**
@@ -27,14 +32,14 @@ export function createSqliteItemOverviewRepository(
   db: AppDatabase,
 ): ItemOverviewRepository {
   return {
-    find({ id, description }) {
+    find({ id, ...text }) {
       const row = db
         .select({ overview: workItemOverviews.overview })
         .from(workItemOverviews)
         .where(
           and(
             eq(workItemOverviews.workItemId, id),
-            eq(workItemOverviews.descriptionDigest, digestOf(description)),
+            eq(workItemOverviews.textDigest, digestOf(text)),
           ),
         )
         .get();
@@ -49,36 +54,37 @@ export function createSqliteItemOverviewRepository(
           source: workItems.source,
           title: workItems.title,
           description: workItems.description,
-          drawnFrom: workItemOverviews.descriptionDigest,
         })
         .from(workItems)
-        .leftJoin(
-          workItemOverviews,
-          eq(workItemOverviews.workItemId, workItems.id),
-        )
         .where(and(ALIVE, UNFINISHED))
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
-        .filter((row) => row.drawnFrom !== digestOf(row.description))
-        .map(({ drawnFrom: _drawnFrom, kind, source, ...item }) => {
+        .filter((row) => this.find(row) === null)
+        .map(({ kind, source, ...text }) => {
           if (!isWorkItemKind(kind) || !isWorkItemSource(source)) {
             throw new Error(
-              `The work item ${item.id} has an unknown kind or source`,
+              `The work item ${text.id} has an unknown kind or source`,
             );
           }
-          return { ...item, kind, source };
+          return { ...text, kind, source };
         });
     },
 
-    record({ id, description }, overview, createdAt) {
+    record({ id, title, description }, overview, createdAt) {
       const current = db
-        .select({ description: workItems.description })
+        .select({ id: workItems.id })
         .from(workItems)
-        .where(eq(workItems.id, id))
+        .where(
+          and(
+            eq(workItems.id, id),
+            eq(workItems.title, title),
+            eq(workItems.description, description),
+          ),
+        )
         .get();
-      if (current?.description !== description) return;
+      if (current === undefined) return;
       const values = {
-        descriptionDigest: digestOf(description),
+        textDigest: digestOf({ title, description }),
         overview: JSON.stringify(overview),
         createdAt,
       };

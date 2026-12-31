@@ -13,7 +13,11 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const NOW = new Date("2026-12-31T00:00:00.000Z");
-const ITEM = { id: "item-1", description: "People cannot find it." };
+const ITEM = {
+  id: "item-1",
+  title: "The title of item-1",
+  description: "People cannot find it.",
+};
 
 const overviewOf = (before: string): Overview => ({
   before,
@@ -69,13 +73,14 @@ describe("createSqliteItemOverviewRepository", () => {
     expect(overviews().find(ITEM)).toBeNull();
   });
 
-  test("has nothing after the description was changed", () => {
-    overviews().record(ITEM, overviewOf("Now"), NOW);
+  test.each([{ description: "Something else" }, { title: "Something else" }])(
+    "has nothing after a text was changed to %j",
+    (changed) => {
+      overviews().record(ITEM, overviewOf("Now"), NOW);
 
-    expect(
-      overviews().find({ ...ITEM, description: "Something else" }),
-    ).toBeNull();
-  });
+      expect(overviews().find({ ...ITEM, ...changed })).toBeNull();
+    },
+  );
 
   test("replaces the overview of an earlier description", () => {
     overviews().record(ITEM, overviewOf("Earlier"), NOW);
@@ -87,13 +92,16 @@ describe("createSqliteItemOverviewRepository", () => {
     expect(overviews().find(rewritten)).toEqual(overviewOf("Later"));
   });
 
-  test("writes nothing when the description was changed while it was drawn", () => {
-    change({ description: "Rewritten" });
+  test.each([{ description: "Rewritten" }, { title: "Rewritten" }])(
+    "writes nothing when a text was changed to %j while it was drawn",
+    (changed) => {
+      change(changed);
 
-    overviews().record(ITEM, overviewOf("Now"), NOW);
+      overviews().record(ITEM, overviewOf("Now"), NOW);
 
-    expect(db.select().from(workItemOverviews).all()).toEqual([]);
-  });
+      expect(db.select().from(workItemOverviews).all()).toEqual([]);
+    },
+  );
 
   test("writes nothing for an item that is gone", () => {
     overviews().record({ ...ITEM, id: "gone" }, overviewOf("Now"), NOW);
@@ -105,7 +113,11 @@ describe("createSqliteItemOverviewRepository", () => {
     add("item-2", "Another");
     add("item-3", "Drawn");
     overviews().record(
-      { id: "item-3", description: "Drawn" },
+      {
+        id: "item-3",
+        title: "The title of item-3",
+        description: "Drawn",
+      },
       overviewOf("Now"),
       NOW,
     );
@@ -135,6 +147,13 @@ describe("createSqliteItemOverviewRepository", () => {
     expect(overviews().listUndrawn()).toMatchObject([
       { description: "Rewritten" },
     ]);
+  });
+
+  test("lists an item whose overview can no longer be read", () => {
+    overviews().record(ITEM, overviewOf("Now"), NOW);
+    db.update(workItemOverviews).set({ overview: "{}" }).run();
+
+    expect(overviews().listUndrawn()).toMatchObject([{ id: ITEM.id }]);
   });
 
   test.each<[string, Partial<typeof workItems.$inferInsert>]>([

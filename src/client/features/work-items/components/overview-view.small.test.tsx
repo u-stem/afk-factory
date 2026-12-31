@@ -13,7 +13,7 @@ type Block = OverviewView["blocks"][number];
 const html = (...blocks: readonly Block[]) =>
   renderToStaticMarkup(
     <OverviewContent
-      afterLabel="その後"
+      labels={{ before: "前", after: "後" }}
       overview={{
         before: "It stops.",
         after: "It retries.",
@@ -31,7 +31,7 @@ const mark = (text: string, tone: "plain" | "caution" = "plain") => ({
 
 describe("OverviewContent", () => {
   test("shows what happens now before what happens after the change", () => {
-    expect(textOf(html())).toBe("今It stops.その後It retries.");
+    expect(textOf(html())).toBe("前It stops.後It retries.");
   });
 
   test("shows a flow with its branches, their notes and how they end", () => {
@@ -114,7 +114,7 @@ describe("OverviewContent", () => {
     const markup = renderToStaticMarkup(
       <DiagramProvider value={({ source }) => <figure>{source}</figure>}>
         <OverviewContent
-          afterLabel="その後"
+          labels={{ before: "前", after: "後" }}
           overview={{
             before: "It stops.",
             after: "It retries.",
