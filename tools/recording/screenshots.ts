@@ -8,12 +8,13 @@
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, Request } from "@playwright/test";
 
 import type { PreviewScenes } from "./preview-report";
 import { sceneUrl } from "./preview-report";
 import {
   newPreviewPage,
+  type StillWatch,
   waitForHeading,
   waitUntilStill,
   withPreview,
@@ -49,16 +50,29 @@ async function writeWhole(
   await rename(partial, join(folder, name));
 }
 
+const pageHeight = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollHeight);
+
+// 終わっていない要求と、ページの高さを見る。応答を待つ間は絵が動かないので、絵だけでは、読み込みの途中と見分けられないため。
+// 何かを開く前に呼ぶ。始まった後の要求は、数えられないため。
+function watchLoading(page: Page): StillWatch {
+  const pending = new Set<Request>();
+  page.on("request", (request) => pending.add(request));
+  page.on("requestfinished", (request) => pending.delete(request));
+  page.on("requestfailed", (request) => pending.delete(request));
+  return {
+    isLoading: () => pending.size > 0,
+    // `open` で押したリンクの移動と重なると、読めない。どの高さとも違う値にして、待ち続ける。
+    height: () => pageHeight(page).catch(() => Number.NaN),
+  };
+}
+
 // 画面を、ページの高さまで広げる。
 // `fullPage` で撮るだけでは、見えている範囲の下にある枠(iframe)が白いまま写るため。
 // 広げるのは1回だけにする。画面の高さに合わせて伸びる部品は、1回でも実物より高く写り、くり返すたびにさらに伸びるため。
 // 流して見せるだけでも、高さを元に戻してから撮っても、枠は白く写る。
 async function growToPage(page: Page, width: number): Promise<void> {
-  const height = await page.evaluate(
-    () => document.documentElement.scrollHeight,
-  );
-  await page.setViewportSize({ width, height });
-  await waitUntilStill(page);
+  await page.setViewportSize({ width, height: await pageHeight(page) });
 }
 
 function assertWithinLimits(image: Buffer): void {
@@ -86,16 +100,24 @@ async function capture(
     viewport,
     colorScheme: "light",
   });
+  const watch = watchLoading(page);
   const shoot = async () => {
     page.setDefaultTimeout(ACTION_TIMEOUT_MS);
     await page.goto(sceneUrl(scenes, screen.path));
     await waitForHeading(page);
-    await waitUntilStill(page);
+    let still = await waitUntilStill(page, watch);
     if (screen.open !== undefined) {
       await screen.open({ page, width });
-      await waitUntilStill(page);
+      still = await waitUntilStill(page, watch);
     }
-    if (screen.fullPage) await growToPage(page, viewport.width);
+    if (screen.fullPage) {
+      await growToPage(page, viewport.width);
+      still = await waitUntilStill(page, watch);
+    }
+    // 動き続ける画面も撮れるように、失敗にはしない。
+    if (!still) {
+      console.error(`"${screen.name}" (${width}) was still moving.`);
+    }
     return page.screenshot({ fullPage: screen.fullPage });
   };
   try {

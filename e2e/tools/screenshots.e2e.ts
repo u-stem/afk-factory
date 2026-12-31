@@ -27,8 +27,8 @@ async function runCommand(folder: string, script: string, stopAt?: string) {
   return { ...result, shots, files: (await readdir(shots)).toSorted() };
 }
 
-// 画像の大きさと、左上の隅の明るさ(0 から 255)と、濃い点の割合と、
-// 中ほどの列に濃い点がない行が続く、いちばん長い高さを読む。
+// 画像の大きさと、左上の隅の明るさ(0 から 255)と、濃い点の割合と、見本のモックアップの青い点線の色の点の数を読む。
+// 点線の色(`tools/showcase/mockup.html` の `#2563eb`)は、枠の中だけにあるので、枠が白いまま写ると0になる。
 async function look(page: Page, file: string) {
   const bytes = Buffer.from(await Bun.file(file).arrayBuffer());
   await page.setContent(
@@ -50,18 +50,14 @@ async function look(page: Page, file: string) {
       );
       return (red + green + blue) / 3;
     });
-    let blank = 0;
-    let longestBlank = 0;
-    for (let row = 0; row < canvas.height; row += 1) {
-      const middle = values.slice(
-        Math.round((row + 0.3) * canvas.width),
-        Math.round((row + 0.7) * canvas.width),
-      );
-      blank = middle.some((value) => value < 128) ? 0 : blank + 1;
-      longestBlank = Math.max(longestBlank, blank);
+    let mockupBlue = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at] === 0x25 && data[at + 1] === 0x63 && data[at + 2] === 0xeb) {
+        mockupBlue += 1;
+      }
     }
     return {
-      longestBlank,
+      mockupBlue,
       width: canvas.width,
       height: canvas.height,
       corner: values[0] ?? 0,
@@ -102,8 +98,9 @@ test("the example screens of the document are captured in two widths and light c
     expect(dark).toBeGreaterThan(0.005);
     expect(dark).toBeLessThan(0.5);
   }
-  // 見えている範囲の下にあるモックアップの枠(広げる前の高さは480ほど)も、白いままでは写らない。
-  expect(wide.longestBlank).toBeLessThan(300);
+  // 見えている範囲の下にあるモックアップの枠も、白いままでは写らない。
+  expect(wide.mockupBlue).toBeGreaterThan(1000);
+  expect(narrow.mockupBlue).toBeGreaterThan(1000);
   // 2つ目は、`fullPage: false` なので、見えている範囲だけになる。
   expect([
     [wideDialog.width, wideDialog.height],
@@ -112,6 +109,130 @@ test("the example screens of the document are captured in two widths and light c
     [1280, 800],
     [375, 812],
   ]);
+});
+
+test("a part that arrives late is waited for in both widths", async ({
+  folder,
+  page,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "遅いモックアップ",
+        path: "/items/:design-redone/runs",
+        open: async ({ page }) => {
+          await page.route("**/api/**/mockup", async (route) => {
+            await Bun.sleep(3000);
+            await route.continue();
+          });
+          await page.reload();
+          await page.getByRole("heading", { level: 1 }).first().waitFor();
+        },
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  for (const name of ["1-wide.png", "1-narrow.png"]) {
+    const { mockupBlue } = await look(page, join(result.shots, name));
+    expect(mockupBlue, name).toBeGreaterThan(1000);
+  }
+});
+
+// 読み込みを待つ時間は、動き続ける画面を待つ上限(5秒)に数えない。広げると、もう一度待つので、広げずに確かめる。
+test("a response slower than the limit for moving screens is waited for", async ({
+  folder,
+  page,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "とても遅い応答",
+        path: "/settings",
+        fullPage: false,
+        open: async ({ page }) => {
+          await page.route("**/api/slow", async (route) => {
+            await Bun.sleep(7000);
+            await route.fulfill({ body: "" });
+          });
+          await page.evaluate(() => {
+            void fetch("/api/slow").then(() => {
+              document.body.replaceChildren();
+              document.body.style.background = "#2563eb";
+            });
+          });
+        },
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  for (const name of ["1-wide.png", "1-narrow.png"]) {
+    const { mockupBlue } = await look(page, join(result.shots, name));
+    expect(mockupBlue, name).toBeGreaterThan(1000);
+  }
+});
+
+test("a part that opens below the visible area is waited for", async ({
+  folder,
+  page,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "下で開く節",
+        path: "/settings",
+        open: ({ page }) => page.evaluate(() => {
+          const section = document.createElement("div");
+          let height = 2000;
+          section.style.height = height + "px";
+          document.body.replaceChildren(section);
+          const timer = setInterval(() => {
+            height += 100;
+            section.style.height = height + "px";
+            if (height === 5000) clearInterval(timer);
+          }, 100);
+        }),
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  for (const name of ["1-wide.png", "1-narrow.png"]) {
+    const { height } = await look(page, join(result.shots, name));
+    expect(height, name).toBeGreaterThanOrEqual(5000);
+  }
+});
+
+test("a screen that keeps moving is captured, with a note", async ({
+  folder,
+}) => {
+  const result = await runCommand(
+    folder,
+    `export const screens = [
+      {
+        name: "動き続ける",
+        path: "/settings",
+        fullPage: false,
+        open: ({ page, width }) => width === "wide" && page.evaluate(() => {
+          let step = 0;
+          setInterval(() => {
+            step += 1;
+            document.body.style.background = step % 2 ? "red" : "blue";
+            document.body.style.paddingTop = step % 200 + "px";
+          }, 70);
+        }),
+      },
+    ];`,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
+  expect(result.files).toEqual(["1-narrow.png", "1-wide.png", "screens.json"]);
+  expect(result.errors).toContain('"動き続ける" (wide) was still moving.');
+  expect(result.errors).not.toContain("(narrow)");
 });
 
 test("a screen that fails leaves the others, and opens nothing outside the preview", async ({

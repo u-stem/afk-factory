@@ -40,21 +40,49 @@ export async function waitForHeading(page: Page): Promise<void> {
   await page.getByRole("heading", { level: 1 }).first().waitFor();
 }
 
+/** 絵のほかに、描き終えたかを決めるもの。 */
+export type StillWatch = {
+  /** 読み込みの途中か。途中の間は、絵が同じでも待ち続け、数秒の上限にも数えない。 */
+  readonly isLoading: () => boolean;
+  /** ページの高さ。見えている範囲の下の動きに気づくために、絵と一緒に比べる。 */
+  readonly height: () => Promise<number>;
+};
+
+const PICTURE_ONLY: StillWatch = {
+  isLoading: () => false,
+  height: () => Promise.resolve(0),
+};
+
 /**
  * 画面の絵が動かなくなるまで待つ。動き続ける画面では、数秒で待つのをやめる。
  *
  * @param page 待つページ。
+ * @param watch 絵のほかに見るもの。省くと、絵だけで決める。
+ * @returns 動かなくなったか。待つのをやめたときは false。
  */
-export async function waitUntilStill(page: Page): Promise<void> {
-  const deadline = performance.now() + SETTLE_LIMIT_MS;
+export async function waitUntilStill(
+  page: Page,
+  watch: StillWatch = PICTURE_ONLY,
+): Promise<boolean> {
+  let deadline = performance.now() + SETTLE_LIMIT_MS;
   let previous = await page.screenshot();
+  let previousHeight = await watch.height();
   let same = 0;
   while (same < SETTLE_SAME_COUNT && performance.now() < deadline) {
+    const startedAt = performance.now();
     await Bun.sleep(SETTLE_INTERVAL_MS);
     const current = await page.screenshot();
-    same = current.equals(previous) ? same + 1 : 0;
+    const height = await watch.height();
+    const loading = watch.isLoading();
+    if (loading) deadline += performance.now() - startedAt;
+    same =
+      !loading && height === previousHeight && current.equals(previous)
+        ? same + 1
+        : 0;
     previous = current;
+    previousHeight = height;
   }
+  return same >= SETTLE_SAME_COUNT;
 }
 
 /**
