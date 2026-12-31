@@ -1,5 +1,11 @@
 import DOMPurify from "dompurify";
 
+import { PLACE_MARK_TAG } from "@/client/features/work-items/lib/mockup-document";
+import {
+  type MockupPlace,
+  numberPlaces,
+} from "@/client/features/work-items/lib/mockup-places";
+
 const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
 
 // 見本の中の場所(アイコンの使い回し)と、埋め込んだ画像。どちらも、外へつながない。
@@ -44,4 +50,43 @@ export function sanitizeMockup(html: string): string {
     // 既定では、`close` や `title` などの `id` を、ページのスクリプトを守るために消す。枠の中ではスクリプトが動かず、アイコンの参照が切れるだけなので、残す。
     SANITIZE_DOM: false,
   });
+}
+
+/**
+ * 画面のモックアップの、注文で指せる要素に、番号の印を付ける。
+ *
+ * 印に入れるのは番号だけである。見本の文は入れない。
+ * 場所の断片(`html`)は、印を付ける前の要素から取る。
+ *
+ * @param html `sanitizeMockup` を通した見本の HTML。
+ * @returns 印を付けた HTML と、番号の順の場所。番号を振る要素がなければ、場所は空である。
+ */
+export function numberMockup(html: string): {
+  readonly html: string;
+  readonly places: readonly MockupPlace[];
+} {
+  // `DOMParser` の文書は、スクリプトも読み込みも動かさない。
+  const { documentElement: root } = new DOMParser().parseFromString(
+    html,
+    "text/html",
+  );
+  const numbered = numberPlaces<Element>(root);
+  for (const { element, place, before, shift } of numbered) {
+    const mark = root.ownerDocument.createElement(PLACE_MARK_TAG);
+    mark.setAttribute("data-n", String(place.number));
+    const anchor = `--afk-place-${place.number}`;
+    mark.setAttribute("style", `--afk-shift:${shift};--afk-anchor:${anchor}`);
+    if (before) {
+      mark.setAttribute("data-before", "");
+      const style = element.getAttribute("style");
+      element.setAttribute(
+        "style",
+        `${style === null ? "" : `${style};`}anchor-name:${anchor}`,
+      );
+      element.before(mark);
+    } else {
+      element.prepend(mark);
+    }
+  }
+  return { html: root.outerHTML, places: numbered.map(({ place }) => place) };
 }

@@ -6,6 +6,22 @@ const MOCKUP_CSP =
 const LINK_STYLE =
   ":where(a){color:LinkText;text-decoration:underline;cursor:pointer}";
 
+/** 番号の印の要素の名前。見本の CSS と重ならないよう、見本が使わない名前にする。 */
+export const PLACE_MARK_TAG = "afk-mark";
+
+// 番号の印の見た目。印は、幅も高さも場所も取らず、番号だけを、要素の左上に重ねて出す。
+// `inline` のままにするのは、`inline-block` だと、要素の先頭に、空の行ができるためである。
+// 要素の直前に置く印は、並べる箱の中で1つ分の場所を取り、配置を崩す。そこで、位置を要素に結べるブラウザでは、配置から外して要素に結ぶ。
+// 印のある要素は、はみ出しを切らない。左上に出した番号が、切れて読めなくなるためである。文書の端の余白も、同じ理由で足す。
+// 印は見本の中の要素なので、見本の CSS に負けないよう、`!important` を付ける。
+const MARK_STYLE = [
+  "html{padding:10px 0 0 14px!important}",
+  `:has(>${PLACE_MARK_TAG}:first-child){overflow:visible!important}`,
+  `${PLACE_MARK_TAG}{all:initial!important;position:relative!important;display:inline!important;align-self:flex-start!important;font-size:0!important;line-height:0!important;vertical-align:top!important}`,
+  `${PLACE_MARK_TAG}::after{all:initial!important;content:attr(data-n)!important;position:absolute!important;z-index:2147483647!important;top:-11px!important;left:calc(-14px + var(--afk-shift,0)*19px)!important;box-sizing:border-box!important;min-width:17px!important;padding:0 4px!important;border-radius:9px!important;background:#1c1917!important;box-shadow:0 0 0 1px #fff!important;color:#fff!important;font:600 10px/17px sans-serif!important;text-align:center!important;pointer-events:none!important}`,
+  `@supports (anchor-name:--a){${PLACE_MARK_TAG}[data-before]{position:absolute!important;position-anchor:var(--afk-anchor)!important;top:anchor(top)!important;left:anchor(left)!important}}`,
+].join("");
+
 /**
  * 画面のモックアップの HTML を、隔離した枠(`iframe` の `srcdoc`)に渡す文書にする。
  *
@@ -20,8 +36,9 @@ const LINK_STYLE =
  * 後から来る `<!doctype html>` は、読み飛ばされる。先頭に自分の `<!doctype html>` を置くのは、古い互換の形で描かせないためである。
  *
  * @param html `sanitizeMockup` を通した見本の HTML。
+ * @param numbered 番号の印(`numberMockup`)を含むか。省くと、含まない。
  * @returns `srcdoc` に渡す文書。
  */
-export function mockupDocument(html: string): string {
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${MOCKUP_CSP}"><style>${LINK_STYLE}</style>${html}`;
+export function mockupDocument(html: string, numbered = false): string {
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${MOCKUP_CSP}"><style>${LINK_STYLE}${numbered ? MARK_STYLE : ""}</style>${html}`;
 }

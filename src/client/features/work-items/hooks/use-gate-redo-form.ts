@@ -1,21 +1,21 @@
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { redoGateDocument } from "@/client/features/work-items/api/work-items-api";
+import type { RedoGateResult } from "@/client/features/work-items/api/work-items-api";
 import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   isBlankRedoNote,
-  redoFailureErrors,
+  type RedoFailure,
   type RedoFormErrors,
   reloadsAfterRedoFailure,
 } from "@/client/features/work-items/lib/gate-redo-form";
-import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
 /**
- * 要件か設計のやり直しのダイアログの入力、エラー、頼む操作を扱う。
+ * 確認を待つ文書の直しを頼むダイアログの、入力、エラー、頼む操作を扱う。
+ * 要件か設計のやり直しと、画面のモックアップの直しが使う。
  *
  * 注文は、ダイアログを閉じても、頼むまで残す。下書きとしては保存しない。
  * 頼むのに成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
@@ -23,10 +23,11 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
  * 頼む途中に閉じて開き直されたら、前の開き方で始めた結果は、開き直した後の入力、エラー、開閉に触れない。
  * 断られたとき、見せた文書が今と違うかタスクがないときは、画面を読み直してからエラーを出す(`reloadsAfterRedoFailure`)。
  *
- * @param itemId タスクの ID。
- * @param target やり直しを頼む文書。開いたときに画面が見せていたもの。出していないときは undefined で、頼めない。
- * @param open ダイアログが開いているか。
- * @param close ダイアログを閉じる関数。頼むのに成功したときに呼ぶ。
+ * @param options `ask` は、注文を添えて頼む関数。頼む先がないときは undefined で、頼めない。
+ *   `errorsOf` は、断られた結果を、ダイアログのエラーにする関数。
+ *   `asksBlank` は、何も書いていない注文も送り、断られた理由を欄の下に出すか。省くと、送らない。
+ *   `onReset` は、頼み終えて注文を空に戻すときに、ほかの入力も戻す関数。
+ *   `open` は、ダイアログが開いているか。`close` は、ダイアログを閉じる関数で、頼むのに成功したときに呼ぶ。
  * @returns `note` と、それを変える `setNote`。`errors` は、欄の下と送る操作の近くに出すエラー。
  *   `textarea` は、入力欄の要素を登録する関数。フォーカスを移す先にする。
  *   `blank` は、何も書いていないか(送る操作を押せなくする)。
@@ -37,12 +38,21 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
  *   `takeRedone` は、頼むのに成功して閉じたかを返して忘れる。閉じ終えたときに、フォーカスの移し先を決めるために呼ぶ。
  *   `focusField` は入力欄へフォーカスを移す。
  */
-export function useGateRedoForm(
-  itemId: string,
-  target: RedoTarget | undefined,
-  open: boolean,
-  close: () => void,
-) {
+export function useGateRedoForm({
+  ask,
+  errorsOf,
+  asksBlank = false,
+  onReset,
+  open,
+  close,
+}: {
+  ask: ((note: string) => Promise<RedoGateResult>) | undefined;
+  errorsOf: (failure: RedoFailure) => RedoFormErrors;
+  asksBlank?: boolean;
+  onReset?: () => void;
+  open: boolean;
+  close: () => void;
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<RedoFormErrors>(NO_ERRORS);
@@ -61,6 +71,7 @@ export function useGateRedoForm(
     clearing.current = false;
     setNote("");
     setErrors(NO_ERRORS);
+    onReset?.();
   };
 
   // 開いたときに、前の開き方の成功の印を捨てる。閉じる動きが終わる前に開き直されたときは、入力も戻す。
@@ -85,19 +96,13 @@ export function useGateRedoForm(
     // 頼む途中は、次の頼みを受け付けない。状態は描画まで反映されないので、ref で見る。
     // 成功して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || clearing.current) return;
-    if (target === undefined || isBlankRedoNote(note)) return;
+    if (ask === undefined || (!asksBlank && isBlankRedoNote(note))) return;
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。成功したときと、閉じた後に失敗が届いたときに残す。
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
     try {
-      const result = await redoGateDocument(
-        target.document,
-        itemId,
-        target.runId,
-        target.digest,
-        note,
-      );
+      const result = await ask(note);
       if (result.ok) {
         // 開き直されていたら、開き直した後の入力と開閉には触れない。後ろの画面だけを読み直す。
         if (sessionOf() === "superseded") {
@@ -123,7 +128,7 @@ export function useGateRedoForm(
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = redoFailureErrors(target, result);
+      const next = errorsOf(result);
       // 画面が古いときは、読み直して今の状態を出してから、エラーを出す。読み直しに失敗しても、エラーは出す。
       if (reloadsAfterRedoFailure(result)) {
         await router.invalidate().catch(() => undefined);

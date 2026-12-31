@@ -1,0 +1,368 @@
+/**
+ * 画面のモックアップだけの直しを、番号付きの見本から場所を指して頼む操作を確かめる。
+ *
+ * 場所の番号の付き方の細部は `src/client/features/work-items/lib/mockup-places.small.test.ts` が、直しを待つ間と結果の文は `src/server/presentation/api.medium.test.ts` が、状態ごとに確かめる。
+ * 共有のサーバーの状態は変えない。見本のタスクには作業のフォルダがないので、頼みは、本物のサーバーが断る。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
+import type { Page } from "@playwright/test";
+import { MOCKUP_REVISED_TITLES } from "@tools/showcase/gate-document-fixtures";
+
+import { openScreen } from "./screen";
+
+const MOCKUP_API = /\/api\/work-items\/[^/]+\/runs\/[^/]+\/mockup$/;
+const REDO_API = /\/mockup-redo$/;
+const RUNS_API = /\/api\/work-items\/[^/]+\/runs(\?.*)?$/;
+
+const openItem = (page: Page) =>
+  openScreen(
+    page,
+    showcasePath("/items/:mockup-revised-failed/runs"),
+    MOCKUP_REVISED_TITLES.failed,
+  );
+
+async function openDialog(page: Page) {
+  await openItem(page);
+  await page.getByRole("button", { name: "モックアップを直す" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "モックアップを直す" });
+  await expect(dialog).toBeFocused();
+  return {
+    dialog,
+    mockup: dialog.frameLocator("iframe"),
+    places: dialog.getByRole("combobox", { name: "場所（任意）" }),
+    note: dialog.getByRole("textbox", { name: "直してほしい点" }),
+    submit: dialog.getByRole("button", { name: /^直す/ }),
+  };
+}
+
+test("the numbers point at a title, a cell of a row, a field and the text of the empty state", async ({
+  page,
+}) => {
+  const { mockup, places } = await openDialog(page);
+  await expect(places).toBeVisible();
+
+  // 印は、文と操作の要素の中の先頭か、中に入れられない要素の直前にある。
+  const marked = (n: number) => mockup.locator(`afk-mark[data-n="${n}"]`);
+  await expect(marked(1).locator("..")).toHaveText(
+    "注文の履歴を、名前で絞り込む",
+  );
+  await expect(marked(13).locator("..")).toHaveText("山田商店");
+  await expect(
+    marked(11).locator("xpath=following-sibling::*[1]"),
+  ).toHaveAttribute("aria-label", "名前で絞り込む");
+  await expect(marked(41).locator("..")).toHaveText("見つかりません");
+  // 印は、見本の要素の場所を変えない。入力欄の左上に重なる。
+  await expect
+    .poll(async () => {
+      const field = await mockup.locator(".wide .field.new").boundingBox();
+      const mark = await marked(11).boundingBox();
+      return [
+        Math.round((mark?.x ?? 0) - (field?.x ?? -1)),
+        Math.round((mark?.y ?? 0) - (field?.y ?? -1)),
+      ];
+    })
+    .toEqual([0, 0]);
+
+  await places.press("Enter");
+  await expect(
+    page.getByRole("option", { name: "41 見つかりません", exact: true }),
+  ).toBeAttached();
+  // 番号は、ページの中の見本には出さない。
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.frameLocator('iframe[title="画面のモックアップ"]').locator("afk-mark"),
+  ).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the keyboard alone chooses a place, takes it back and asks", async ({
+    page,
+  }) => {
+    const bodies: unknown[] = [];
+    await page.route(REDO_API, async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({ json: {} });
+    });
+    const { dialog, places, note, submit } = await openDialog(page);
+    await expect(places).toBeVisible();
+
+    // 見本の中の操作を通って、選択欄に届く。
+    for (let step = 0; step < 20; step += 1) {
+      if (await places.evaluate((field) => field === document.activeElement)) {
+        break;
+      }
+      await page.keyboard.press("Tab");
+    }
+    await expect(places).toBeFocused();
+    const option = (number: number) =>
+      page.getByRole("option", { name: new RegExp(`^${number} `) });
+    await page.keyboard.press("Enter");
+    await expect(option(1)).toBeFocused();
+    for (let number = 2; number <= 11; number += 1) {
+      await page.keyboard.press("ArrowDown");
+      await expect(option(number)).toBeFocused();
+    }
+    await page.keyboard.press("Enter");
+    await expect(places).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(option(1)).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(option(41)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(places).toBeFocused();
+    const picked = dialog.getByRole("list", { name: "選んだ場所" });
+    await expect(picked.getByRole("listitem")).toHaveText([
+      "11入力欄「名前で絞り込む」",
+      "41見つかりません",
+    ]);
+
+    await page.keyboard.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: "11番の場所を外す" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(picked.getByRole("listitem")).toHaveText(["41見つかりません"]);
+    await expect(places).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(note).toBeFocused();
+    await page.keyboard.type("Center it.");
+    await expect(submit).not.toHaveAttribute("aria-disabled");
+    const widths = await page
+      .locator("html")
+      .evaluate((root) => [root.scrollWidth, root.clientWidth]);
+    expect(widths).toEqual([390, 390]);
+    await page.keyboard.press("Control+Enter");
+
+    await expect(dialog).toHaveCount(0);
+    expect(bodies).toEqual([
+      {
+        digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+        note: "Center it.",
+        places: [
+          {
+            number: 41,
+            label: "見つかりません",
+            heading: "一致する注文がないとき",
+            tag: "div",
+            nth: expect.any(Number),
+            html: '<div class="empty new">見つかりません</div>',
+          },
+        ],
+      },
+    ]);
+  });
+});
+
+test("five places are the most, and a full list does not open", async ({
+  page,
+}) => {
+  const { dialog, places } = await openDialog(page);
+  for (const number of [1, 2, 9, 10, 11]) {
+    await places.press("Enter");
+    await page.getByRole("option", { name: new RegExp(`^${number} `) }).click();
+  }
+  await expect(dialog.getByRole("listitem")).toHaveCount(5);
+  await expect(places).toHaveAttribute("aria-disabled", "true");
+
+  await places.press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "9番の場所を外す" }).press("Enter");
+  await expect(places).not.toHaveAttribute("aria-disabled");
+});
+
+test.describe("when the server refuses", () => {
+  test.use({
+    allowedErrors: { patterns: [{ text: /status of 4\d\d/, url: REDO_API }] },
+  });
+
+  test("a note that is blank, invisible or too long tells why under the field, and is kept whole", async ({
+    page,
+  }) => {
+    const { dialog, note } = await openDialog(page);
+    for (const [text, reason] of [
+      ["", "入力してください。"],
+      ["\u200b\u2060", "入力してください。"],
+      ["a".repeat(2001), "2000文字以内で入力してください。"],
+    ] as const) {
+      await note.fill(text);
+      await note.press("Control+Enter");
+
+      await expect(note).toHaveAccessibleDescription(reason);
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue(text);
+    }
+    await expect(dialog).toBeVisible();
+  });
+
+  // 場所の形が決まりに合わなければ、400 が先に返る。作業のフォルダがないことまで進めば、画面が作る形を、サーバーが受け取っている。
+  test("the server reads the places that the screen sends, and the note stays after a refusal", async ({
+    page,
+  }) => {
+    const { dialog, places, note } = await openDialog(page);
+    await places.press("Enter");
+    await page.getByRole("option", { name: /^11 / }).click();
+    await note.fill("Move it.");
+    await note.press("Control+Enter");
+
+    await expect(dialog.getByRole("alert")).toHaveText(
+      /作業のフォルダが見つからない/,
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "モックアップを直す" })
+      .press("Enter");
+
+    await expect(note).toHaveValue("Move it.");
+    await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  });
+});
+
+test("a mockup without anything to point at still takes a note", async ({
+  page,
+}) => {
+  await page.route(MOCKUP_API, (route) =>
+    route.fulfill({ json: { html: "<div style='height:9px'></div>" } }),
+  );
+  const { dialog, note, places } = await openDialog(page);
+
+  await expect(dialog.locator("iframe")).toBeVisible();
+  await expect(places).toHaveCount(0);
+  await note.fill("Draw it again.");
+  await expect(
+    dialog.getByRole("button", { name: /^直す/ }),
+  ).not.toHaveAttribute("aria-disabled");
+});
+
+test.describe("a mockup that tries to reach the network", () => {
+  test.use({
+    allowedErrors: {
+      patterns: [{ text: /Content Security Policy|sandboxed/, url: /^/ }],
+    },
+  });
+
+  test("sends nothing from the numbered frame, and its words stay words", async ({
+    page,
+  }) => {
+    const reached: string[] = [];
+    using outside = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => {
+        reached.push(new URL(request.url).pathname);
+        return new Response("");
+      },
+    });
+    const to = `http://127.0.0.1:${outside.port}`;
+    const html = `<style>@import url("${to}/css");button{background:url("${to}/button")}</style>
+<script>fetch("${to}/script")</script><img src="${to}/image" alt="絵" onerror="fetch('${to}/error')">
+<form action="${to}/form"><button style="border-image:url('${to}/style')">送る</button></form><a href="${to}/link" target="_top">リンク</a>
+<p>&lt;img src=${to}/text onerror=alert(1)&gt;</p>`;
+    await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
+    const { dialog, mockup, places } = await openDialog(page);
+    await expect(mockup.locator("afk-mark")).toHaveCount(4);
+    await expect(dialog.locator("iframe")).toHaveAttribute("sandbox", "");
+
+    await mockup.getByText("送る").click();
+    // 印の下に入らない、文字の真ん中を押す。
+    await mockup
+      .getByText("リンク", { exact: true })
+      .click({ position: { x: 24, y: 8 } });
+    await places.press("Enter");
+    await page.getByRole("option", { name: /^4 <img src=/ }).click();
+    await expect(dialog.getByRole("listitem")).toContainText("<img src=");
+    // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
+    await page.waitForTimeout(500);
+
+    expect(reached).toEqual([]);
+  });
+});
+
+test("while the mockup is being revised, the page says so and takes the decisions away", async ({
+  page,
+}) => {
+  await page.route(RUNS_API, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const [run] = body.items;
+    Object.assign(run, { pauseReason: "mockup_redo", resumeRequested: true });
+    Object.assign(run.mockupRevisions.at(-1), {
+      result: null,
+      finishedAt: null,
+    });
+    run.design.mockupRedoable = false;
+    await route.fulfill({ response, json: body });
+  });
+  await openItem(page);
+
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "モックアップを直しています。終わると、設計の確認に戻ります。",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: /この設計で進める|設計をやり直す|モックアップを直す|要件からやり直す/,
+    }),
+  ).toHaveCount(0);
+  await expect(page.getByText("1件目 · まだ終わっていません")).toBeVisible();
+});
+
+test("a failed revision keeps the mockup and the approval, and tells the note and the reason", async ({
+  page,
+}) => {
+  await openItem(page);
+
+  await expect(
+    page.getByText(
+      /^モックアップを直せませんでした（.+）。前のモックアップのまま承認できます。$/,
+    ),
+  ).toBeVisible();
+  await expect(
+    page
+      .frameLocator('iframe[title="画面のモックアップ"]')
+      .getByRole("heading", { name: "注文の履歴を、名前で絞り込む" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "この設計で進める" }),
+  ).toBeVisible();
+  const revisions = page.getByRole("list", { name: "モックアップの直し" });
+  await expect(revisions).toContainText("名前の欄に、消すボタンを付ける。");
+  await expect(revisions).toContainText("理由: ");
+});
+
+test("the notes and the places stay readable after the limit is reached, and the button is gone", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:mockup-revised-limit/runs"),
+    MOCKUP_REVISED_TITLES.limit,
+  );
+
+  await expect(
+    page.getByRole("button", { name: "設計をやり直す" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "モックアップを直す" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("list", { name: "モックアップの直し" })
+      .getByRole("listitem"),
+  ).toContainText([
+    /^1件目 · 直しました.*場所: 11 入力欄「名前で絞り込む」、41「見つかりません」$/s,
+    /^2件目 · 直しませんでした.*場所: 40 入力欄「名前で絞り込む」理由: /s,
+  ]);
+  await expect(
+    page.getByText("設計から変えるときは「設計をやり直す」を使ってください。"),
+  ).toBeVisible();
+});

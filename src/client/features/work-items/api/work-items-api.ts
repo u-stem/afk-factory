@@ -1,5 +1,6 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
 
+import type { MockupPlace } from "@/client/features/work-items/lib/mockup-places";
 import type { WorkFilter } from "@/client/features/work-items/lib/work-filter";
 import { createApiClient } from "@/client/lib/api-client";
 import { settle, toFieldErrors } from "@/client/lib/api-result";
@@ -521,6 +522,42 @@ export async function redoGateDocument(
       400: invalidOf,
       404: NOT_FOUND,
       // 本文が読めなければ、見せた文書が古いときと同じに扱う。画面を読み直す。
+      409: tolerant(
+        (payload: unknown) =>
+          ({ ok: false, reason: gateRedoConflictOf(payload) }) as const,
+      ),
+    },
+  );
+}
+
+/**
+ * 設計の確認を待つ実行の、画面のモックアップだけを、注文を添えて直させる。設計の文は変わらない。
+ *
+ * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
+ *
+ * @param id タスクの ID。
+ * @param runId 実行の ID。
+ * @param request 画面が見せた設計の指紋(`digest`)、人の注文(`note`)、注文が指す場所(`places`)。場所は、選んだ順で、空でもよい。
+ * @returns 成功か、失敗の理由。`stale` は、見せた設計が今と違うか、もう直しを頼めないこと。
+ */
+export async function redoMockup(
+  id: string,
+  runId: string,
+  request: {
+    readonly digest: string;
+    readonly note: string;
+    readonly places: readonly MockupPlace[];
+  },
+): Promise<RedoGateResult> {
+  return settle(
+    workItems[":id"].runs[":runId"]["mockup-redo"].$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { ...request, places: [...request.places] },
+    }),
+    {
+      200: DONE,
+      400: invalidOf,
+      404: NOT_FOUND,
       409: tolerant(
         (payload: unknown) =>
           ({ ok: false, reason: gateRedoConflictOf(payload) }) as const,

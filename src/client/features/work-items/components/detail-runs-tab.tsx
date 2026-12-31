@@ -1,6 +1,7 @@
 import { AnimatePresence } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
+import { Phrases } from "@/client/components/phrases";
 import type {
   Run,
   WorkItemDetail,
@@ -38,6 +39,7 @@ import {
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
 import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { type Gate, unapprovedRequirementsOf } from "@/shared/gate-review";
+import { mockupRevisionProgressText } from "@/shared/mockup-revision-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   pullRequestConflictNotice,
@@ -85,6 +87,56 @@ function IssueLeftoverSection({
   );
 }
 
+// 要件か設計の門で止めた実行の文書と「この要件で進める」「この設計で進める」。承認した後の読み直しで、高さごと消える。
+function DocumentGate({
+  item,
+  runs,
+  gate,
+  requirements,
+  onRedo,
+  onRedoMockup,
+  onRedoFromRequirements,
+}: {
+  item: WorkItemDetail;
+  runs: readonly Run[];
+  gate: Gate<Run> | undefined;
+  requirements: ReturnType<typeof unapprovedRequirementsOf>;
+  onRedo: () => void;
+  onRedoMockup: () => void;
+  onRedoFromRequirements: (() => void) | undefined;
+}) {
+  const mockupProgress = mockupRevisionProgressText(runs);
+  return (
+    <AnimatePresence initial={false}>
+      {gate !== undefined && (
+        <HeightReveal key="gate-review">
+          <GateReviewSection
+            itemId={item.id}
+            gate={gate}
+            requirements={requirements}
+            judgedHardToUndo={item.patternHardToUndo}
+            acceptanceCriteria={criteriaOfDesign(runs, gate.run.id)}
+            onRedo={onRedo}
+            onRedoMockup={onRedoMockup}
+            onRedoFromRequirements={onRedoFromRequirements}
+          />
+        </HeightReveal>
+      )}
+      {/* モックアップの直しを頼んでから終わるまで、確認の節の代わりに出す。確認の節は、直しが終わると戻る。 */}
+      {gate === undefined && mockupProgress !== undefined && (
+        <HeightReveal key="mockup-progress">
+          <p
+            role="status"
+            className="pb-9 text-sm text-pretty text-muted-foreground"
+          >
+            <Phrases text={mockupProgress} />
+          </p>
+        </HeightReveal>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 状況のタブの本文。進まない理由の帯と、止まったタスクへの知らせ、文書の確認、サブタスク、実行の回を、上から並べる。
 export function DetailRunsTab({
   item,
@@ -98,6 +150,7 @@ export function DetailRunsTab({
   toggled,
   onToggle,
   onRedo,
+  onRedoMockup,
   onRedoFromRequirements,
 }: {
   item: WorkItemDetail;
@@ -116,6 +169,8 @@ export function DetailRunsTab({
   onToggle: (runId: string, open: boolean) => void;
   /** 「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く。 */
   onRedo: () => void;
+  /** 「モックアップを直す」を押したときに、ダイアログを開く。 */
+  onRedoMockup: () => void;
   /** 「要件からやり直す」を押したときに、ダイアログを開く。要件からやり直せないときは undefined。 */
   onRedoFromRequirements: (() => void) | undefined;
 }) {
@@ -192,22 +247,15 @@ export function DetailRunsTab({
           </HeightReveal>
         )}
       </AnimatePresence>
-      {/* 要件か設計の門で止めた実行の文書と「この要件で進める」「この設計で進める」。承認した後の読み直しで、高さごと消える。 */}
-      <AnimatePresence initial={false}>
-        {gate !== undefined && (
-          <HeightReveal key="gate-review">
-            <GateReviewSection
-              itemId={item.id}
-              gate={gate}
-              requirements={requirements}
-              judgedHardToUndo={item.patternHardToUndo}
-              acceptanceCriteria={criteriaOfDesign(runs, gate.run.id)}
-              onRedo={onRedo}
-              onRedoFromRequirements={onRedoFromRequirements}
-            />
-          </HeightReveal>
-        )}
-      </AnimatePresence>
+      <DocumentGate
+        item={item}
+        runs={runs}
+        gate={gate}
+        requirements={requirements}
+        onRedo={onRedo}
+        onRedoMockup={onRedoMockup}
+        onRedoFromRequirements={onRedoFromRequirements}
+      />
       {/* 分けたサブタスクの今。分けた親は、自分の実行がもう進まないので、終わった回より先に見せる。 */}
       <ChildrenSection items={item.children} progress={item.childrenProgress} />
       <RunAttempts
