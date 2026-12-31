@@ -4,6 +4,7 @@ import {
 } from "@/server/application/gate-document-records";
 import { writeMockupFile } from "@/server/application/mockup-file";
 import { previousMockupLines } from "@/server/application/mockup-prompts";
+import { requirementsOfDesign } from "@/server/application/requirements-of-design";
 import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
@@ -66,7 +67,6 @@ import type { ExceededField } from "@/server/domain/report-text";
 import type {
   Requirements,
   RequirementsField,
-  RunRequirements,
 } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -352,13 +352,8 @@ function acceptanceCriteriaOf(
   return requirementsOf(context)?.acceptanceCriteria;
 }
 
-// 流れのいちばん新しい要件。要件を書かないパターンでは undefined。
-function requirementsOf(context: RunContext): RunRequirements | undefined {
-  const { deps, run, item } = context;
-  return patternHasStage(patternOfRun(run, item.kind), "requirements")
-    ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
-    : undefined;
-}
+const requirementsOf = ({ deps, run, item }: RunContext) =>
+  requirementsOfDesign(deps.runRequirements, run, item);
 
 // 書き直す前の設計への反論と、その答え。人は、これも読んで注文を書く。
 function objectionsBeforeRedo(

@@ -1,6 +1,9 @@
+import { eq } from "drizzle-orm";
+
 import type { DesignOverviewRepository } from "@/server/application/ports/design-overview-repository";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runDesignOverviews } from "@/server/infrastructure/db/schema";
+import { parseStoredOverview } from "@/server/infrastructure/design-overview-format";
 
 /**
  * SQLite に保存する `DesignOverviewRepository` を作る。
@@ -13,15 +16,24 @@ export function createSqliteDesignOverviewRepository(
 ): DesignOverviewRepository {
   return {
     record({ runId, overview, createdAt }) {
-      const added = db
-        .insert(runDesignOverviews)
-        .values({ runId, overview: JSON.stringify(overview), createdAt })
-        .onConflictDoNothing()
-        .returning({ runId: runDesignOverviews.runId })
-        .all();
-      if (added.length === 0) {
-        throw new Error(`The run ${runId} already has a design overview`);
-      }
+      const written = { overview: JSON.stringify(overview), createdAt };
+      db.transaction((tx) => {
+        const existing = tx
+          .select({ overview: runDesignOverviews.overview })
+          .from(runDesignOverviews)
+          .where(eq(runDesignOverviews.runId, runId))
+          .get();
+        if (parseStoredOverview(existing?.overview ?? null) !== undefined) {
+          throw new Error(`The run ${runId} already has a design overview`);
+        }
+        tx.insert(runDesignOverviews)
+          .values({ runId, ...written })
+          .onConflictDoUpdate({
+            target: runDesignOverviews.runId,
+            set: written,
+          })
+          .run();
+      });
     },
   };
 }

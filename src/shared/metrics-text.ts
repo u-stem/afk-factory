@@ -694,6 +694,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   readiness_check: "追加前の確認",
   input_brief: "入力待ちの要点",
   item_overview: "説明の図解",
+  design_overview: "設計の要点",
   conflict_resolution: "衝突の解消",
   clean_up: "片付け",
   purge: "古い記録の削除",

@@ -1,20 +1,15 @@
+import { designOverviewRequest } from "@/server/application/design-overview-request";
 import {
   roleUsageOf,
   type RunContext,
   runLeftOf,
 } from "@/server/application/run-work-item-context";
 import { optionalLaunchFailure } from "@/server/application/run-work-item-optional-launch";
-import {
-  designText,
-  overviewPrompt,
-} from "@/server/application/run-work-item-overview-prompts";
 import type { RunDesign } from "@/server/domain/design";
 import {
   OVERVIEW_LIMITS,
-  readOverview,
   type RecordedOverview,
 } from "@/server/domain/design-overview";
-import { documentApproved } from "@/server/domain/gate-document";
 import type { RunRequirements } from "@/server/domain/requirements";
 import {
   launchPurposeOfRole,
@@ -30,7 +25,7 @@ const ROLE: SecondarySessionRole = "design_overview";
  *
  * 止まらない実行には頼まない。見る人がいないためである。要点がすでにあれば、頼み直さない。
  * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。設計を書いたセッションを続けると、その長い文脈の分だけ、費用がかかるためである。
- * まとめられなかったときは、理由をログに残し、要点なしで進む。画面は、設計の全文を見せる。
+ * まとめられなかったときは、理由をログに残し、要点なしで進む。画面は、設計の全文を見せる。確認を待つ間に、見張りが、もう1回だけ頼む(`createDrawDesignOverviews`)。
  * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
  *
  * @param context 設計を記録した実行。
@@ -65,14 +60,11 @@ async function askForOverview(
   requirements: RunRequirements | undefined,
 ): Promise<RecordedOverview | undefined> {
   const { deps, item } = context;
-  // 承認した要件の点は、人が前に答えているので、聞き直さない。
-  const open = {
-    requirements:
-      requirements === undefined || documentApproved(requirements)
-        ? []
-        : requirements.openQuestions,
-    design: design.openQuestions,
-  };
+  const request = designOverviewRequest(
+    deps.designOverviewFormat,
+    { item, design, requirements },
+    () => deps.ids.generate(),
+  );
   // 上限は、役割の合計に掛かる。実行を再開しても、増やさない。
   const session = context.secondarySession(ROLE, {
     cap: grantedCap(OVERVIEW_LIMITS, {
@@ -82,29 +74,12 @@ async function askForOverview(
     }),
     fresh: true,
   });
-  const drawn = design.mockup?.outcome === "drawn";
   const answered = await session.answer(
-    overviewPrompt(
-      {
-        title: item.title,
-        description: item.description,
-        design,
-        requirements,
-        open: [...open.requirements, ...open.design],
-        drawn,
-      },
-      () => deps.ids.generate(),
-    ),
-    drawn
-      ? deps.designOverviewFormat.jsonSchemaWithMockup
-      : deps.designOverviewFormat.jsonSchema,
+    request.prompt(),
+    request.jsonSchema,
     launchPurposeOfRole(ROLE),
   );
-  return readOverview(
-    deps.designOverviewFormat.parse(answered.structuredOutput),
-    open,
-    { text: designText(design), files: design.files },
-  );
+  return request.read(answered.structuredOutput);
 }
 
 function logUndrawn({ deps, run }: RunContext, log: unknown): void {

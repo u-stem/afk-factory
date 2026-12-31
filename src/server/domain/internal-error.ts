@@ -32,6 +32,7 @@ export const INTERNAL_ERROR_SOURCES = [
   "readiness_check",
   "input_brief",
   "item_overview",
+  "design_overview",
   "conflict_resolution",
   "clean_up",
   "purge",

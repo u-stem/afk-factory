@@ -3,6 +3,7 @@
  *
  * 要点を先に出して、承認のボタンが1つであることと、要件からやり直すダイアログの説明を確かめる。
  * 畳んだ全文は、キーボードで開くと、要件と設計の両方が出ることも確かめる。
+ * 要点が後から届いても、読んでいる全文が動かないことも確かめる。
  * 直さなかった反論は開いたままで、ほかの反論は押すと開くことも確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
  */
@@ -11,6 +12,8 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 
 import { openScreen } from "./screen";
+
+const RUNS = /\/api\/work-items\/[^/]+\/runs$/;
 
 test("the combined gate shows the overview with one approval, and the redo says that it writes both", async ({
   page,
@@ -57,6 +60,45 @@ test("the text of both documents is folded, and opens with Enter", async ({
 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   for (const heading of headings) await expect(heading).toBeVisible();
+});
+
+test("an overview that arrives later waits until the tab is opened again", async ({
+  page,
+}) => {
+  const overview = page.getByRole("heading", {
+    name: "取り返しがつかないこと",
+  });
+  const fullText = page.getByText("受け入れ条件", { exact: true });
+  await page.route(RUNS, async (route) => {
+    const response = await route.fetch();
+    const { items } = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        items: items.map((run: { design: object | null }) => ({
+          ...run,
+          design: run.design && { ...run.design, overview: null },
+        })),
+      },
+    });
+  });
+  await openScreen(
+    page,
+    showcasePath("/items/:combined-gate/runs"),
+    "在庫が少なくなった商品を、店の人にメールで知らせる",
+  );
+  await expect(fullText).toBeVisible();
+  await page.unroute(RUNS);
+
+  // 1回目は、差し替えをやめる前に始まった読み出しかもしれない。
+  await page.waitForResponse(RUNS);
+  await page.waitForResponse(RUNS);
+  await expect(fullText).toBeVisible();
+  await expect(overview).toHaveCount(0);
+
+  await page.getByRole("link", { name: "説明", exact: true }).click();
+  await page.getByRole("link", { name: "状況", exact: true }).click();
+  await expect(overview).toBeVisible();
 });
 
 test.describe("on the narrowest phone", () => {
