@@ -243,6 +243,8 @@ export function GateReviewSection({
           questions={
             questions.length === 0 ? undefined : (
               <GateQuestions
+                // 設計が替わったら、行の開閉も、新しい問いの初めの形に戻す。
+                key={`${gate.run.id} ${gate.content.digest}`}
                 questions={questions}
                 choices={choices}
                 onChoose={choose}

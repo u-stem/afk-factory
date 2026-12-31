@@ -197,8 +197,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
- * - `unansweredEffect`: 勧めのない問いに答えずに承認すると起きること。引数は、答えのない問いの数である
- * - `recommendedEffect`: 勧めのある問いに答えずに承認すると起きること。引数は、答えのない問いの数である
+ * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
  */
 export const GATE_QUESTION_TEXTS = {
   heading: "決めること",
@@ -207,10 +206,20 @@ export const GATE_QUESTION_TEXTS = {
   own: "自分で書く",
   unanswered: "回答してください",
   skipped: "未回答",
-  unansweredEffect: (count: number): string =>
-    `未回答の点が${count}件あり、実装の途中で止まることがあります。`,
-  recommendedEffect: (count: number): string =>
-    `未回答の点が${count}件あり、おすすめの選択肢で進めます。`,
+  unansweredEffect: ({
+    recommended,
+    open,
+  }: {
+    readonly recommended: number;
+    readonly open: number;
+  }): string => {
+    if (recommended === 0) {
+      return `未回答の点が${open}件あり、実装の途中で止まることがあります。`;
+    }
+    return open === 0
+      ? `未回答の点が${recommended}件あり、おすすめの選択肢で進めます。`
+      : `未回答の点が${recommended + open}件あります。${recommended}件はおすすめの選択肢で進め、${open}件は実装の途中で止まることがあります。`;
+  },
 } as const;
 
 /**

@@ -18,7 +18,12 @@ const LICENCE: GateQuestion = {
   reason: "It asks little.",
   points: ["Which licence is it?"],
 };
-const WHO: GateQuestion = { ...LICENCE, recommended: null, points: ["Who?"] };
+const WHO: GateQuestion = {
+  ...LICENCE,
+  text: "Who?",
+  recommended: null,
+  points: ["Who?"],
+};
 const FREE: GateQuestion = { ...WHO, options: [] };
 const QUESTIONS = [LICENCE, WHO];
 const START = QUESTIONS.map(startingChoice);
@@ -85,12 +90,21 @@ describe("the draft of the answers", () => {
     ).not.toBeNull();
   });
 
+  test("goes back to the questions that are left, and starts a new one over", () => {
+    const saved = serializeAnswersDraft("run-1", QUESTIONS, [
+      { choice: 1, own: "" },
+      own("Us"),
+    ]);
+    const added = { ...LICENCE, text: "Which colour?" };
+
+    expect(parseAnswersDraft("run-1", [WHO, added])(saved)).toEqual([
+      own("Us"),
+      startingChoice(added),
+    ]);
+  });
+
   test.each<[string, string | null]>([
     ["of another run", serializeAnswersDraft("run-2", QUESTIONS, changed)],
-    [
-      "of other questions",
-      serializeAnswersDraft("run-1", QUESTIONS, [own("Both")]),
-    ],
     ["that is broken", "{"],
     ["that does not exist", null],
   ])("is not read when it is one %s", (_name, saved) => {

@@ -711,14 +711,21 @@ describe("approvalEffectOf with questions that a person answers", () => {
     },
   );
 
-  test("tells that a recommended option is taken when the person left it", () => {
+  test.each([
+    [
+      { recommended: 1, open: 0 },
+      "未回答の点が1件あり、おすすめの選択肢で進めます。",
+    ],
+    [
+      { recommended: 1, open: 2 },
+      "未回答の点が3件あります。1件はおすすめの選択肢で進め、2件は実装の途中で止まることがあります。",
+    ],
+  ])("tells what happens to the questions left as %j", (unanswered, text) => {
     expect(
       approvalEffectOf(gate(["Who?"]), undefined, false, {
         questions: [question("Who?")],
-        unanswered: { recommended: 1, open: 1 },
+        unanswered,
       }),
-    ).toBe(
-      "未回答の点が1件あり、おすすめの選択肢で進めます。未回答の点が1件あり、実装の途中で止まることがあります。",
-    );
+    ).toBe(text);
   });
 });

@@ -233,17 +233,11 @@ function designWarningsOf(
 
 // 答えていない問いを残して承認すると、起きること。
 function leftEffectsOf(
-  { recommended, open }: ReturnType<typeof unansweredOf> = {
-    recommended: 0,
-    open: 0,
-  },
+  unanswered: ReturnType<typeof unansweredOf> = { recommended: 0, open: 0 },
 ): readonly string[] {
-  return [
-    ...(recommended === 0
-      ? []
-      : [GATE_QUESTION_TEXTS.recommendedEffect(recommended)]),
-    ...(open === 0 ? [] : [GATE_QUESTION_TEXTS.unansweredEffect(open)]),
-  ];
+  return unanswered.recommended + unanswered.open === 0
+    ? []
+    : [GATE_QUESTION_TEXTS.unansweredEffect(unanswered)];
 }
 
 /**

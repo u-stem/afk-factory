@@ -93,6 +93,7 @@ const draftSchema = z.strictObject({
   runId: z.string(),
   choices: z.array(
     z.strictObject({
+      question: z.string(),
       choice: z.union([z.int(), z.literal("own"), z.null()]),
       own: z.string(),
     }),
@@ -109,20 +110,26 @@ export function serializeAnswersDraft(
   questions: readonly GateQuestion[],
   choices: readonly AnswerChoice[],
 ): string | null {
-  const touched = questions.some((question, index) => {
-    const start = startingChoice(question);
-    const now = choices[index] ?? start;
-    return now.choice !== start.choice || now.own !== "";
-  });
-  return touched ? JSON.stringify({ runId, choices }) : null;
+  const now = questions.map((question, index) => ({
+    question: question.text,
+    ...(choices[index] ?? startingChoice(question)),
+  }));
+  const touched = questions.some(
+    (question, index) =>
+      now[index]?.choice !== startingChoice(question).choice ||
+      now[index].own !== "",
+  );
+  return touched ? JSON.stringify({ runId, choices: now }) : null;
 }
 
 /**
  * 保存した下書きを、選びに戻す関数を作る。
  *
+ * モックアップを直すと、同じ実行でも、問いが減ることがある。残った問いの選びを失わないよう、位置ではなく、問いの文で戻す。
+ *
  * @param runId 今の実行の ID。
  * @param questions 今の問い。
- * @returns localStorage から読んだ値を、選びに戻す関数。読めない値と、別の実行の下書きと、問いの数が合わない下書きは undefined。
+ * @returns localStorage から読んだ値を、選びに戻す関数。下書きにない問いは、開いたときの選びにする。読めない値と、別の実行の下書きは undefined。
  */
 export function parseAnswersDraft(
   runId: string,
@@ -130,8 +137,15 @@ export function parseAnswersDraft(
 ): (saved: string | null) => readonly AnswerChoice[] | undefined {
   return (saved) => {
     const draft = parseStored(saved, draftSchema);
-    return draft?.runId === runId && draft.choices.length === questions.length
-      ? draft.choices
-      : undefined;
+    if (draft?.runId !== runId) return undefined;
+    // 同じ文の問いが2つあれば、前から順に当てる。
+    const left = [...draft.choices];
+    return questions.map((question) => {
+      const at = left.findIndex((one) => one.question === question.text);
+      const [found] = at === -1 ? [] : left.splice(at, 1);
+      return found === undefined
+        ? startingChoice(question)
+        : { choice: found.choice, own: found.own };
+    });
   };
 }
