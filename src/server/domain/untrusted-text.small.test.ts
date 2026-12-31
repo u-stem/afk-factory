@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  expectForAll,
+  trickyText,
+} from "@tools/test-support/property.test-support";
+import { constantFrom, integer, tuple } from "fast-check";
+
+import {
   cleanUntrustedText,
   fenceUntrusted,
   stripControlCharacters,
@@ -97,6 +103,18 @@ describe("truncateText", () => {
     },
   );
 
+  test("never keeps more than the limit", async () => {
+    await expectForAll(
+      tuple(
+        trickyText,
+        integer({ min: 0, max: 20 }),
+        constantFrom("start" as const, "end" as const),
+      ),
+      ([text, max, keep]) =>
+        Array.from(truncateText(text, max, keep).text).length <= max,
+    );
+  });
+
   test("counts a character outside the basic plane as one", () => {
     expect(truncateText("😀😀😀", 2, "start")).toEqual({
       text: "😀😀",
@@ -106,6 +124,18 @@ describe("truncateText", () => {
 });
 
 describe("toSingleLine", () => {
+  test("returns one line within the limit and the mark, for any text", async () => {
+    await expectForAll(
+      tuple(trickyText, integer({ min: 0, max: 20 })),
+      ([text, max]) => {
+        const line = toSingleLine(text, max);
+        return (
+          !/[\n\r\u2028\u2029]/.test(line) && Array.from(line).length <= max + 1
+        );
+      },
+    );
+  });
+
   test("returns a short line as it is", () => {
     expect(toSingleLine("src/a.ts", 20)).toBe("src/a.ts");
   });
@@ -126,6 +156,16 @@ describe("toSingleLine", () => {
 });
 
 describe("stripControlCharacters", () => {
+  test("leaves no control character but newlines and tabs, for any text", async () => {
+    await expectForAll(
+      trickyText,
+      (text) =>
+        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(
+          stripControlCharacters(text).replaceAll(/[\n\t]/g, ""),
+        ),
+    );
+  });
+
   test("removes the escape character", () => {
     expect(stripControlCharacters("a\u001b[31mb")).toBe("a[31mb");
   });

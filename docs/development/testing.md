@@ -23,6 +23,44 @@ test.each([
 });
 ```
 
+## 性質テスト
+
+- 性質テストは、入力をたくさん作り、どの入力でも決まりが成り立つかを確かめる
+  - 道具は `fast-check` である
+  - 人が選んだ例では漏れる、文字の組み合わせや境目の値を見つける
+- 次の3つがそろう関数に、例を書くテストと並べて足す
+  - 入力と出力だけで決まる（純粋な関数である）
+  - 「上限を超えない」「外に出ない」のような保証を、JSDoc に書いている
+  - 入力の組み合わせが多く、例では網羅できない
+- 次のものには、書かない
+  - 入力の種類が少なく、`test.each` の表に全部書けるもの
+  - 期待する値を作るために、対象と同じ計算を書くことになるもの
+- 例を書くテストは、減らさない
+  - 性質テストは、値が合っているかを、例ほど細かくは見ない
+- `tools/test-support/property.test-support.ts` の `expectForAll` を使う
+  - `fast-check` の `assert` を、直に呼ばない
+  - 必ず `await` する
+    - 待たないと、失敗しても、テストが通ってしまう
+    - 付け忘れは、lint（`typescript/no-floating-promises`）が断る
+  - 記号や見えない文字を多く含む文は、`trickyText` で作る
+- 入力は、毎回同じである
+  - 乱数の種を固定している
+  - 理由: 毎回変えると、関係のない PR が、前からあった不具合で落ちる
+- 書いたら、対象のコードをわざと壊し、テストが落ちることを確かめる
+  - 落ちなければ、性質が弱いか、入力が足りない
+- 落ちたときは、出力の `Counterexample` に、短くした入力が出る
+  - 不具合なら、その入力を、例を書くテストに足してから直す
+
+```ts
+test("never keeps more than the limit", async () => {
+  await expectForAll(
+    tuple(trickyText, integer({ min: 0, max: 20 })),
+    ([text, max]) =>
+      Array.from(truncateText(text, max, "end").text).length <= max,
+  );
+});
+```
+
 ## toMatchObject の期待値
 
 - `toMatchObject` の期待値に、次の値を入れない
