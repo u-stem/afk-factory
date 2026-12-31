@@ -323,10 +323,12 @@ git -C my-product-extension push -u origin HEAD
   - 作業するリポジトリの `.claude/settings.json` の hooks は、渡しません
   - 作業するリポジトリの skill とサブエージェントの `hooks` も、渡しません
     - frontmatter のキーの扱いは、下の「作業するリポジトリの skill とサブエージェントのキー」にあります
-  - 拡張リポジトリの skill とサブエージェントの `hooks` は、渡します
-    - 作業するリポジトリは、同じ名前の部品を置いて、拡張リポジトリの skill とサブエージェントを置き換えられます
+  - 拡張リポジトリの skill の `hooks` は、渡します
+    - 作業するリポジトリは、同じ名前の skill を置いて、拡張リポジトリの skill を置き換えられます
     - 置き換えられると、その frontmatter の `hooks` は動きません
-    - 守りのフックは、`hooks/hooks.json` に置いてください
+  - 拡張リポジトリのサブエージェントの `hooks` は、書いても動きません
+    - Claude Code が、plugin のサブエージェントの `hooks`、`mcpServers`、`permissionMode` を無視するためです
+  - 守りのフックは、`hooks/hooks.json` に置いてください
 - 作業するリポジトリは、フックを足せず、消せず、置き換えられません
 - 渡したフックは、PR の本文の「ファクトリーの記録」に、`hooks/hooks.json` として書きます
 - 次のものは、形の合わないものとして扱います
@@ -362,7 +364,8 @@ frontmatter のキーには、ツールの呼び出しの外で、この Mac の
 - 書き出すファイルの frontmatter は、ファクトリーが書いたものです
   - skill のフォルダの `.gitattributes` で、`SKILL.md` を書き換えることはできません
 - 守りのフックは、`hooks/hooks.json` に置いてください
-  - 拡張リポジトリの skill とサブエージェントの `hooks` は、作業するリポジトリが、同じ名前の部品で置き換えられます
+  - 拡張リポジトリの skill の `hooks` は、作業するリポジトリが、同じ名前の skill で置き換えられます
+  - 拡張リポジトリのサブエージェントの `hooks` は、動きません
 
 #### skill の本文のコマンド
 
