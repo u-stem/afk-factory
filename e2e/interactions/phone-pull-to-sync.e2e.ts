@@ -1,5 +1,6 @@
 /**
  * スマホの幅で、タスクの一覧の先頭を下へ引いて離すと、GitHub と同期することを確かめる。
+ * 引けるので、上の帯の「同期」は、読めなかったものがあるときと、キーボードで選んだときだけ見せる。
  *
  * 引く長さの境目は、pull-to-sync.small.test.ts にある。同期そのものは、github-sync.e2e.ts が本物のサーバーで確かめる。
  * ここでは、同期の頼みと、ファクトリーの状態の答えを、ブラウザの側で差し替える。共有のサーバーの状態は変えない。
@@ -24,20 +25,39 @@ const FAR = { x: 200, y: 520 };
 const pullArea = (page: Page) => page.locator("[data-slot=sync-pull]");
 const openHeight = async (page: Page) =>
   (await pullArea(page).boundingBox())?.height ?? -1;
+const syncButton = (page: Page) =>
+  page.getByRole("button", { name: "同期", exact: true });
+// 見えないときも、読み上げのために、1px の大きさで残る。
+const buttonWidth = async (page: Page) =>
+  (await syncButton(page).boundingBox())?.width ?? -1;
 const expectClosed = (page: Page) =>
   expect.poll(() => openHeight(page)).toBe(0);
 
 // 「Issue からの追加」が入っていて、3分前に同期したファクトリーにする。頼んだ同期は、`finish` を呼ぶまで読み終わらない。
 async function syncingFactory(
   page: Page,
-  { held = false }: { readonly held?: boolean } = {},
+  {
+    held = false,
+    failures = [],
+  }: {
+    readonly held?: boolean;
+    readonly failures?: GithubIntake["issues"]["failures"];
+  } = {},
 ) {
   let lastReadAt = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString();
   let reading = false;
   let requests = 0;
   const intake = (real: GithubIntake): GithubIntake => ({
     ...real,
-    issues: { ...real.issues, enabled: true, held, reading, lastReadAt },
+    issues: {
+      ...real.issues,
+      enabled: true,
+      held,
+      reading,
+      lastReadAt,
+      failed: failures.length > 0,
+      failures,
+    },
   });
   let latest: GithubIntake | undefined;
   await answerFactory(page, {
@@ -195,4 +215,46 @@ test("nothing can be pulled where there is nothing to sync", async ({
   await openScreen(page, "/proposals", "提案");
 
   await expect(pullArea(page)).toHaveCount(0);
+});
+
+test("the top bar shows no sync button, which screen readers and keyboards still reach", async ({
+  page,
+}) => {
+  const factory = await syncingFactory(page);
+  await openScreen(page, "/", "タスク");
+
+  await expect(syncButton(page)).toHaveAccessibleDescription(
+    "最後の同期: 3分前",
+  );
+  expect(await buttonWidth(page)).toBeLessThanOrEqual(1);
+
+  const add = page.getByRole("button", { name: "タスクを追加" }).first();
+  await add.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(syncButton(page)).toBeFocused();
+  expect(await buttonWidth(page)).toBe(44);
+  await page.keyboard.press("Enter");
+  await expect.poll(factory.requests).toBe(1);
+});
+
+test("a source that could not be read brings the button back, and a sync tells the reason", async ({
+  page,
+}) => {
+  const factory = await syncingFactory(page, {
+    failures: [
+      { target: "repository", name: "acme/blog", reason: "gh_network" },
+    ],
+  });
+  await openScreen(page, "/", "タスク");
+  await expect.poll(() => buttonWidth(page)).toBe(44);
+
+  await syncButton(page).tap();
+  await expect.poll(factory.requests).toBe(1);
+  factory.finish();
+
+  await expect(
+    page.getByText(
+      "同期できなかったものがあります。acme/blog: GitHub に接続できません",
+    ),
+  ).toBeVisible();
 });
