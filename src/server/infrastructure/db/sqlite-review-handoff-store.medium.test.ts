@@ -463,6 +463,35 @@ describe("the chain of the review that may hold text of others", () => {
     expect(undecided()[0]?.trusted).toBe(false);
   });
 
+  test("does not look beyond the review of a new label that was not shown the one before it", () => {
+    addReview("review-old", {
+      mode: "read_only",
+      createdAt: new Date("2026-12-09T12:00:00.000Z"),
+    });
+    addReview("review-1", { trigger: "relabel" });
+
+    expect(
+      undecided().find((candidate) => candidate.reviewItemId === "review-1")
+        ?.trusted,
+    ).toBe(true);
+  });
+
+  test("looks beyond the review of a new label that was shown the one before it", () => {
+    addReview("review-old", {
+      mode: "read_only",
+      createdAt: new Date("2026-12-09T12:00:00.000Z"),
+    });
+    const runId = addReview("review-1", { trigger: "relabel" });
+    db.run(
+      sql`UPDATE pull_request_reviews SET previous_review_id = 'review-old', previous_shown = 1 WHERE run_id = ${runId}`,
+    );
+
+    expect(
+      undecided().find((candidate) => candidate.reviewItemId === "review-1")
+        ?.trusted,
+    ).toBe(false);
+  });
+
   test("does not look beyond the review of the label", () => {
     addReview("review-old", {
       mode: "read_only",

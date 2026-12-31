@@ -60,9 +60,11 @@ import {
   proseWithoutJson,
 } from "@/server/domain/pr-text-answer";
 import {
-  judgeReviewMode,
-  rereviewMode,
+  type ReadOnlyReason,
+  readOnlyReasonOf,
+  rereviewReadOnlyReason,
   type ReviewChanges,
+  reviewModeOf,
   type ReviewReport,
   type ReviewTriage,
   type ReviewTrigger,
@@ -120,11 +122,11 @@ const SANDBOX_FAILED_REASON =
  * 0. 実行を始める前に受けた、残してあるラベルの付け直しを、今の同意にする(`adoptKeptRelabel`)。タスクの PR の記録を読む。記録が別のタスクに結び直されていれば(ラベルの付け直しで新しいタスクができた)、実行を失敗にせず、タスクを中止にする(履歴の理由は `pr_taken`)。同じ PR を、2つのタスクがレビューしないため
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、タスクを中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにあるタスクは、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
- *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、同意を延ばしてよいファクトリーの push のほかで動いた PR は、読むだけにする
+ *    読み直した答えから、方式(`readOnlyReasonOf`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、同意を延ばしてよいファクトリーの push のほかで動いた PR は、読むだけにする
  *    同意を延ばしてよい push は、ラベルで始まるレビュー(`label`、`relabel`)では修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは衝突の解消だけの実行の push である。返信を受けた再レビューでは、同意を延ばさない
  *    ラベルを付けたときの先頭の記録がなければ、ファクトリーがこの PR を作ったときに push したコミットからたどる
  *    push の記録は、先頭を取り込んだ後に読む
- *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
+ *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewReadOnlyReason`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
@@ -186,7 +188,12 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.trigger,
   );
   // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
-  const mode = rereviewMode(pinned.mode, rereview.trigger, rereview.replies);
+  const readOnlyReason = rereviewReadOnlyReason(
+    pinned.readOnlyReason,
+    rereview.trigger,
+    rereview.replies,
+  );
+  const mode = reviewModeOf(readOnlyReason);
   if (
     !(await deps.git.createWorktree(
       run.repository,
@@ -270,6 +277,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     resolution: null,
     review: {
       mode,
+      readOnlyReason,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,
@@ -376,7 +384,8 @@ async function pinPullRequest(
   fixConsentedHeadSha: string | null,
   trigger: ReviewTrigger,
 ): Promise<
-  Pick<ReviewContext, "headSha" | "mode" | "viewerLogin"> & {
+  Pick<ReviewContext, "headSha" | "viewerLogin"> & {
+    readonly readOnlyReason: ReadOnlyReason | null;
     readonly baseRefName: string | null;
   }
 > {
@@ -431,7 +440,7 @@ async function pinPullRequest(
         headSha: fetched.sha,
         baseRefName: snapshot.baseRefName,
         viewerLogin: snapshot.viewerLogin,
-        mode: judgeReviewMode({
+        readOnlyReason: readOnlyReasonOf({
           authorId: snapshot.authorId,
           viewerId: snapshot.viewerId,
           isCrossRepository: snapshot.isCrossRepository,
@@ -486,6 +495,7 @@ export async function reopenReview(flow: RunFlow): Promise<{
   return {
     review: {
       mode: record.mode,
+      readOnlyReason: null,
       headSha: record.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,
@@ -870,6 +880,7 @@ async function writeReport(
   const facts = {
     headSha: target.headSha,
     mode: target.mode,
+    readOnlyReason: target.readOnlyReason,
     executed: execution.executed,
     ranCommand: await ranCommandOf(context, execution),
     stopReason: execution.stopReason,

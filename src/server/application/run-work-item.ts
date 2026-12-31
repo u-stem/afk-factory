@@ -109,6 +109,10 @@ import {
   revisionTask,
   startsAtVerification,
 } from "@/server/application/run-work-item-revise";
+import {
+  screenshotScriptFor,
+  settleInterruptedScreenshots,
+} from "@/server/application/run-work-item-screenshots";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
@@ -994,6 +998,8 @@ async function workToPullRequest(
   await settleInterruptedMutation(context);
   // 録画のコマンドの途中で止まった実行も、同じ理由で片づける。
   await settleInterruptedRecording(context);
+  // 撮影のコマンドの途中で止まった実行も、同じ理由で片づける。
+  await settleInterruptedScreenshots(context);
   const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes, head) => {
     switch (pattern) {
@@ -1084,6 +1090,7 @@ async function continuationTask(context: RunContext): Promise<string> {
     await plannedOf(context),
     recordingScriptFor(context),
     context.methods,
+    screenshotScriptFor(context),
   );
 }
 
@@ -1223,6 +1230,7 @@ async function patternTask(context: RunContext): Promise<string> {
         await plannedOf(context),
         recordingScriptFor(context),
         context.methods,
+        screenshotScriptFor(context),
       );
   }
 }

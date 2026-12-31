@@ -77,6 +77,20 @@ export function recordingVideoPath(
 }
 
 /**
+ * 撮影のコマンドが画像を書く、フォルダの絶対パスを返す。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId コマンドを流す実行の ID。
+ * @returns フォルダの絶対パス。フォルダがあるとは限らない。
+ */
+export function screenshotsPath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/screenshots`;
+}
+
+/**
  * 設計に添えた画面のモックアップを、エージェントに読ませるために書くファイルの絶対パスを返す。
  *
  * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。

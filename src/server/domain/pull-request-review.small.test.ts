@@ -17,16 +17,18 @@ import {
   isFindingLabel,
   isReviewMode,
   isReviewTrigger,
-  judgeReviewMode,
+  READ_ONLY_REASONS,
+  readOnlyReasonOf,
   readsVerdict,
   replyStreak,
   REREVIEW_LIMIT,
-  rereviewMode,
+  rereviewReadOnlyReason,
   rereviewsLeft,
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   reviewCompletion,
   type ReviewFinding,
+  reviewModeOf,
   type ReviewReport,
   type ReviewReportDraft,
   type ReviewReportFacts,
@@ -99,7 +101,7 @@ describe("consentedHead", () => {
   });
 });
 
-describe("judgeReviewMode", () => {
+describe("readOnlyReasonOf", () => {
   const OWN = {
     authorId: "U_me",
     viewerId: "U_me",
@@ -109,31 +111,33 @@ describe("judgeReviewMode", () => {
   };
 
   test("lets the code run for a pull request of the viewer from the same repository", () => {
-    expect(judgeReviewMode(OWN)).toBe("executing");
+    expect(readOnlyReasonOf(OWN)).toBeNull();
   });
 
   test("reads only a pull request of another author", () => {
-    expect(judgeReviewMode({ ...OWN, authorId: "U_other" })).toBe("read_only");
-  });
-
-  test("reads only a pull request from a fork, even the viewer's own", () => {
-    expect(judgeReviewMode({ ...OWN, isCrossRepository: true })).toBe(
-      "read_only",
+    expect(readOnlyReasonOf({ ...OWN, authorId: "U_other" })).toBe(
+      "other_author",
     );
   });
 
+  test("reads only a pull request from a fork, even the viewer's own", () => {
+    expect(readOnlyReasonOf({ ...OWN, isCrossRepository: true })).toBe("fork");
+  });
+
   test("reads only a pull request whose author is not a user", () => {
-    expect(judgeReviewMode({ ...OWN, authorId: null })).toBe("read_only");
+    expect(readOnlyReasonOf({ ...OWN, authorId: null })).toBe("other_author");
   });
 
   test("reads only a pull request whose head moved after the label", () => {
-    expect(judgeReviewMode({ ...OWN, headSha: "b".repeat(40) })).toBe(
-      "read_only",
+    expect(readOnlyReasonOf({ ...OWN, headSha: "b".repeat(40) })).toBe(
+      "head_moved",
     );
   });
 
   test("reads only a pull request with no record of the head at the label", () => {
-    expect(judgeReviewMode({ ...OWN, headShaAtLabel: null })).toBe("read_only");
+    expect(readOnlyReasonOf({ ...OWN, headShaAtLabel: null })).toBe(
+      "label_read_late",
+    );
   });
 
   describe("with no record of the head at the label, but with the commit that the factory made the pull request with", () => {
@@ -145,44 +149,46 @@ describe("judgeReviewMode", () => {
     const FIXED = "b".repeat(40);
 
     test("lets the code run while the head is still that commit", () => {
-      expect(judgeReviewMode(CREATED)).toBe("executing");
+      expect(readOnlyReasonOf(CREATED)).toBeNull();
     });
 
     test("lets the code run after pushes of the factory that carry the consent", () => {
       expect(
-        judgeReviewMode({
+        readOnlyReasonOf({
           ...CREATED,
           headSha: FIXED,
           pushes: [{ headSha: OWN.headSha, pushedSha: FIXED }],
         }),
-      ).toBe("executing");
+      ).toBeNull();
     });
 
     test("reads only when a person pushed after it", () => {
-      expect(judgeReviewMode({ ...CREATED, headSha: FIXED })).toBe("read_only");
+      expect(readOnlyReasonOf({ ...CREATED, headSha: FIXED })).toBe(
+        "label_read_late",
+      );
     });
 
     test("reads only a pull request of another author", () => {
-      expect(judgeReviewMode({ ...CREATED, authorId: "U_other" })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...CREATED, authorId: "U_other" })).toBe(
+        "other_author",
       );
     });
 
     test("reads only a pull request from a fork", () => {
-      expect(judgeReviewMode({ ...CREATED, isCrossRepository: true })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...CREATED, isCrossRepository: true })).toBe(
+        "fork",
       );
     });
   });
 
   test("keeps to the head at the label when there is a record of it", () => {
     expect(
-      judgeReviewMode({
+      readOnlyReasonOf({
         ...OWN,
         headShaAtLabel: "b".repeat(40),
         createdHeadSha: OWN.headSha,
       }),
-    ).toBe("read_only");
+    ).toBe("head_moved");
   });
 
   describe("after conflict resolutions of the factory", () => {
@@ -195,55 +201,53 @@ describe("judgeReviewMode", () => {
     const RESOLVED = { ...OWN, headSha: SECOND, pushes: RESOLUTIONS };
 
     test("lets the code run after one resolution from the consented head", () => {
-      expect(judgeReviewMode({ ...RESOLVED, headSha: FIRST })).toBe(
-        "executing",
-      );
+      expect(readOnlyReasonOf({ ...RESOLVED, headSha: FIRST })).toBeNull();
     });
 
     test("lets the code run after two resolutions in a row", () => {
-      expect(judgeReviewMode(RESOLVED)).toBe("executing");
+      expect(readOnlyReasonOf(RESOLVED)).toBeNull();
     });
 
     test("lets the code run after a resolution of the commit the fix run pushed", () => {
       expect(
-        judgeReviewMode({
+        readOnlyReasonOf({
           ...RESOLVED,
           headShaAtLabel: "e".repeat(40),
           fixConsentedHeadSha: FIRST,
         }),
-      ).toBe("executing");
+      ).toBeNull();
     });
 
     test("reads only when a person pushed after the resolutions", () => {
-      expect(judgeReviewMode({ ...RESOLVED, headSha: "d".repeat(40) })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...RESOLVED, headSha: "d".repeat(40) })).toBe(
+        "head_moved",
       );
     });
 
     test("reads only when a person pushed before the resolution", () => {
       expect(
-        judgeReviewMode({
+        readOnlyReasonOf({
           ...RESOLVED,
           pushes: [{ headSha: FIRST, pushedSha: SECOND }],
         }),
-      ).toBe("read_only");
+      ).toBe("head_moved");
     });
 
     test("reads only when there is no record of the head at the label", () => {
-      expect(judgeReviewMode({ ...RESOLVED, headShaAtLabel: null })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...RESOLVED, headShaAtLabel: null })).toBe(
+        "label_read_late",
       );
     });
 
     test("reads only a pull request of another author", () => {
-      expect(judgeReviewMode({ ...RESOLVED, authorId: "U_other" })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...RESOLVED, authorId: "U_other" })).toBe(
+        "other_author",
       );
     });
 
     test("reads only a pull request from a fork", () => {
-      expect(judgeReviewMode({ ...RESOLVED, isCrossRepository: true })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...RESOLVED, isCrossRepository: true })).toBe(
+        "fork",
       );
     });
   });
@@ -253,53 +257,53 @@ describe("judgeReviewMode", () => {
     const AFTER_FIX = { ...OWN, headSha: FIXED, fixConsentedHeadSha: FIXED };
 
     test("lets the code run at the commit the fix run pushed", () => {
-      expect(judgeReviewMode(AFTER_FIX)).toBe("executing");
+      expect(readOnlyReasonOf(AFTER_FIX)).toBeNull();
     });
 
     test("keeps the consent of the label as it is", () => {
-      expect(judgeReviewMode({ ...OWN, fixConsentedHeadSha: FIXED })).toBe(
-        "executing",
-      );
+      expect(
+        readOnlyReasonOf({ ...OWN, fixConsentedHeadSha: FIXED }),
+      ).toBeNull();
     });
 
     test("reads only when the head is not the commit the fix run pushed", () => {
-      expect(judgeReviewMode({ ...AFTER_FIX, headSha: "c".repeat(40) })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...AFTER_FIX, headSha: "c".repeat(40) })).toBe(
+        "head_moved",
       );
     });
 
     test("reads only when no consent was added", () => {
-      expect(judgeReviewMode({ ...AFTER_FIX, fixConsentedHeadSha: null })).toBe(
-        "read_only",
-      );
+      expect(
+        readOnlyReasonOf({ ...AFTER_FIX, fixConsentedHeadSha: null }),
+      ).toBe("head_moved");
     });
 
     test("reads only a pull request of another author", () => {
-      expect(judgeReviewMode({ ...AFTER_FIX, authorId: "U_other" })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...AFTER_FIX, authorId: "U_other" })).toBe(
+        "other_author",
       );
     });
 
     test("reads only a pull request from a fork", () => {
-      expect(judgeReviewMode({ ...AFTER_FIX, isCrossRepository: true })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...AFTER_FIX, isCrossRepository: true })).toBe(
+        "fork",
       );
     });
 
     test("reads only when the viewer is not known to be the author", () => {
-      expect(judgeReviewMode({ ...AFTER_FIX, authorId: null })).toBe(
-        "read_only",
+      expect(readOnlyReasonOf({ ...AFTER_FIX, authorId: null })).toBe(
+        "other_author",
       );
     });
 
     test("does not add the consent of the label when it is missing", () => {
       expect(
-        judgeReviewMode({
+        readOnlyReasonOf({
           ...AFTER_FIX,
           headShaAtLabel: null,
           headSha: OWN.headSha,
         }),
-      ).toBe("read_only");
+      ).toBe("label_read_late");
     });
   });
 });
@@ -357,6 +361,13 @@ describe("toReviewReport", () => {
       unstructured: false,
       truncated: false,
     });
+  });
+
+  test("keeps why the review only read", () => {
+    expect(
+      toReviewReport(draft(), { ...FACTS, readOnlyReason: "head_moved" })
+        ?.readOnlyReason,
+    ).toBe("head_moved");
   });
 
   test("keeps what was checked as one-line items", () => {
@@ -1153,32 +1164,42 @@ describe("rereviewsLeft", () => {
   });
 });
 
-describe("rereviewMode", () => {
+describe("rereviewReadOnlyReason", () => {
   const VIEWER = { authorIsViewer: true };
   const OTHER = { authorIsViewer: false };
 
-  test("keeps the mode when the viewer wrote every reply", () => {
-    expect(rereviewMode("executing", "reply", [VIEWER, VIEWER])).toBe(
-      "executing",
-    );
+  test("lets the code run when the viewer wrote every reply", () => {
+    expect(rereviewReadOnlyReason(null, "reply", [VIEWER, VIEWER])).toBeNull();
   });
 
   test("reads only when someone else wrote a reply", () => {
-    expect(rereviewMode("executing", "reply", [VIEWER, OTHER])).toBe(
-      "read_only",
+    expect(rereviewReadOnlyReason(null, "reply", [VIEWER, OTHER])).toBe(
+      "others_reply",
     );
   });
 
-  test("keeps a mode that already reads only", () => {
-    expect(rereviewMode("read_only", "reply", [VIEWER])).toBe("read_only");
+  test("keeps the reason that was there before the replies", () => {
+    expect(rereviewReadOnlyReason("head_moved", "reply", [OTHER])).toBe(
+      "head_moved",
+    );
   });
 
   test("does not look at replies for a re-review by the label", () => {
-    expect(rereviewMode("executing", "relabel", [OTHER])).toBe("executing");
+    expect(rereviewReadOnlyReason(null, "relabel", [OTHER])).toBeNull();
   });
 
   test("does not look at replies for the first review", () => {
-    expect(rereviewMode("executing", "label", [OTHER])).toBe("executing");
+    expect(rereviewReadOnlyReason(null, "label", [OTHER])).toBeNull();
+  });
+});
+
+describe("reviewModeOf", () => {
+  test("lets the code run without a reason to only read", () => {
+    expect(reviewModeOf(null)).toBe("executing");
+  });
+
+  test.each(READ_ONLY_REASONS)("reads only for %s", (reason) => {
+    expect(reviewModeOf(reason)).toBe("read_only");
   });
 });
 

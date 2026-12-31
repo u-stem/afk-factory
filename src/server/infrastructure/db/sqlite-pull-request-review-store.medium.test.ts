@@ -918,6 +918,8 @@ describe("findRereview and whether the previous review can be trusted", () => {
     options: {
       readonly mode?: "executing" | "read_only";
       readonly trigger?: "label" | "reply" | "relabel" | "fix";
+      /** 頼みに結果を入れた、前のレビュー。省くと、入れていない。 */
+      readonly shown?: string;
       readonly at: number;
     },
   ) {
@@ -930,6 +932,9 @@ describe("findRereview and whether the previous review can be trusted", () => {
         createdAt: new Date(EARLIER.getTime() + options.at),
       }),
     );
+    if (options.shown !== undefined) {
+      store.recordPrevious(runId, { reviewId: options.shown, shown: 1 });
+    }
     audit(runId);
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report(id))} WHERE id = ${runId}`,
@@ -966,7 +971,36 @@ describe("findRereview and whether the previous review can be trusted", () => {
 
   test("does not trust a review whose chain has a review that did not run code", () => {
     reported("review-1", "run-1", { mode: "read_only", at: 0 });
+    reported("review-2", "run-2", {
+      trigger: "relabel",
+      shown: "review-1",
+      at: 1000,
+    });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("starts a new chain at a review by a new label that was not shown the review before it", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
     reported("review-2", "run-2", { trigger: "relabel", at: 1000 });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("does not trust a review by a new label that did not run code", () => {
+    reported("review-1", "run-1", { at: 0 });
+    reported("review-2", "run-2", {
+      mode: "read_only",
+      trigger: "relabel",
+      at: 1000,
+    });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("starts no new chain at a review by a reply, even if it was not shown the review before it", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
+    reported("review-2", "run-2", { trigger: "reply", at: 1000 });
 
     expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
   });
@@ -974,7 +1008,11 @@ describe("findRereview and whether the previous review can be trusted", () => {
   test("does not trust a review whose chain has a reply of another person, even if the reply was before it", () => {
     reported("review-1", "run-1", { at: 0 });
     addReply("reply-1", { reviewId: "review-1", isViewer: false });
-    reported("review-2", "run-2", { trigger: "relabel", at: 1000 });
+    reported("review-2", "run-2", {
+      trigger: "relabel",
+      shown: "review-1",
+      at: 1000,
+    });
 
     expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
   });
@@ -1389,7 +1427,7 @@ describe("findRereview and a read-only review that may have read outside the wor
     options: {
       readonly audit?: Partial<typeof CONFINED> | null;
       readonly mode?: "executing" | "read_only";
-      readonly trigger?: "label" | "relabel";
+      readonly trigger?: "label" | "relabel" | "reply";
     } = {},
   ) {
     const runId = `run-${number}`;
@@ -1486,9 +1524,16 @@ describe("findRereview and a read-only review that may have read outside the wor
 
   test("does not trust a review whose chain has a held review", () => {
     reviewed(1, { audit: { outside: 1 } });
-    reviewed(2, { mode: "executing", trigger: "relabel" });
+    reviewed(2, { mode: "executing", trigger: "reply" });
 
     expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("trusts a review by a new label after a held review, whose text it never got", () => {
+    reviewed(1, { audit: { outside: 1 } });
+    reviewed(2, { mode: "executing", trigger: "relabel" });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
   });
 
   test("hands the older trusted review when the newest one is held", () => {

@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { RunFolders } from "@/server/application/ports/run-folders";
+import { screenshotsAsidePath } from "@/server/infrastructure/screenshot-files";
 
 // 実行の ID は UUID。ほかの形の値で、実行の場所の外を消さないよう確かめる。
 const RUN_ID =
@@ -28,7 +29,10 @@ export function createRunFolders(options: {
       return folder;
     },
     async remove(runId) {
-      await rm(path(runId), { recursive: true, force: true });
+      const folder = path(runId);
+      await rm(folder, { recursive: true, force: true });
+      // 画像を選ぶ途中で止まり、再開もされなかった実行は、画像が隣に残っている。
+      await rm(screenshotsAsidePath(folder), { recursive: true, force: true });
     },
   };
 }
