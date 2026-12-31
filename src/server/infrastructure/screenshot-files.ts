@@ -6,6 +6,7 @@ import {
   open,
   readdir,
   realpath,
+  rename,
   rm,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -64,8 +65,25 @@ async function readInPlace(
   }
 }
 
-async function clear(path: string): Promise<void> {
+async function remove(path: string): Promise<void> {
   await rm(path, { recursive: true, force: true });
+}
+
+/**
+ * 残す画像を選ぶ間だけ、画像のフォルダを移しておく場所を決める。
+ *
+ * 実行の場所の外の、すぐ隣である。撮影のコマンドは、囲いでも VM でも、ここに書けない。
+ *
+ * @param runFolder 実行の場所の絶対パス。
+ */
+export function screenshotsAsidePath(runFolder: string): string {
+  return `${runFolder}.screenshots`;
+}
+
+// 移したまま止まった残りも、一緒に消す。
+async function clear(folder: string): Promise<void> {
+  await remove(folder);
+  await remove(screenshotsAsidePath(dirname(folder)));
 }
 
 /**
@@ -81,13 +99,20 @@ export function createScreenshotFiles(): ScreenshotFiles {
     },
     clear,
     async keepOnly(folder, names) {
-      // リンクの先のファイルを消さないため、フォルダそのものだけを消す。
-      if (!(await lstat(folder)).isDirectory()) {
-        await clear(folder);
-        return;
-      }
-      for (const entry of await readdir(folder)) {
-        if (!names.includes(entry)) await clear(join(folder, entry));
+      // 残ったコマンドが、消す途中でフォルダをリンクに差し替えると、リンクの先のファイルを消してしまう。
+      // 差し替えられない場所へ移してから、確かめて消す。
+      const aside = screenshotsAsidePath(dirname(folder));
+      await remove(aside);
+      await rename(folder, aside);
+      try {
+        if (!(await lstat(aside)).isDirectory()) return;
+        for (const entry of await readdir(aside)) {
+          if (!names.includes(entry)) await remove(join(aside, entry));
+        }
+        await remove(folder);
+        await rename(aside, folder);
+      } finally {
+        await remove(aside);
       }
     },
     async readNames(folder) {

@@ -7431,6 +7431,26 @@ describe("createRunWorkItem", () => {
           ]).toEqual(["publish_failed", [], []]);
         });
 
+        test("leaves no images of an older commit when the user stops the run during the recording", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            run: { ...PUBLISHING, recording: true },
+            // 検証がないので、最初のコマンドは録画である。
+            config: { ...SHOOTS, checks: [] },
+            screenshots: [capturedAt(FIXED_COMMIT.sha)],
+            stopDuring: "command",
+          });
+
+          await world.start();
+
+          expect([
+            world.commandEnvs,
+            world.runRecordings.rows().length,
+            world.runScreenshots.rows(),
+            world.pushes,
+          ]).toEqual([[RECORDED], 1, [], []]);
+        });
+
         test("does not capture again on the commit that a previous flow captured", async () => {
           const world = setUp({
             ...INTERRUPTED,

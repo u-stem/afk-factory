@@ -68,6 +68,14 @@ describe("prepare", () => {
 });
 
 describe("clear", () => {
+  test("removes what an interrupted removal left next to the run", async () => {
+    mkdirSync(join(root, "run-1.screenshots"));
+
+    await files.clear(folder);
+
+    expect(existsSync(join(root, "run-1.screenshots"))).toBe(false);
+  });
+
   test("removes the folder, and does nothing when it is gone", async () => {
     writeFileSync(join(folder, NAME), PNG);
 
@@ -89,6 +97,19 @@ describe("keepOnly", () => {
     expect(readdirSync(folder)).toEqual([NAME]);
   });
 
+  test("leaves nothing next to the folder of the run", async () => {
+    mkdirSync(join(root, "run-1.screenshots"));
+    writeFileSync(join(root, "run-1.screenshots", "old"), "");
+    writeFileSync(join(folder, NAME), PNG);
+
+    await files.keepOnly(folder, [NAME]);
+
+    expect([readdirSync(root).toSorted(), readdirSync(folder)]).toEqual([
+      ["outside", "run-1"],
+      [NAME],
+    ]);
+  });
+
   test("removes only the link when the folder became one", async () => {
     writeFileSync(join(outside, "other"), "keep");
     replaceFolder();
@@ -100,6 +121,42 @@ describe("keepOnly", () => {
       ["other"],
     ]);
   });
+});
+
+// 消す途中で、残ったコマンドが、フォルダをよその場所へのリンクに差し替える場面。
+describe("when the folder becomes a link while files are being removed", () => {
+  const OTHERS = Array.from({ length: 300 }, (_, index) => `other-${index}`);
+
+  test.each([
+    ["keepOnly", 0],
+    ["keepOnly", 1],
+    ["keepOnly", 100],
+    ["prepare", 0],
+    ["prepare", 1],
+    ["clear", 0],
+    ["clear", 1],
+  ] as const)(
+    "%s leaves the files outside, when replaced after %d are gone",
+    async (method, gone) => {
+      for (const name of OTHERS) {
+        writeFileSync(join(folder, name), "");
+        writeFileSync(join(outside, name), "keep");
+      }
+
+      const removing = files[method](folder, [NAME]).catch(() => {});
+      while (
+        existsSync(folder) &&
+        readdirSync(folder).length > OTHERS.length - gone
+      ) {
+        await Bun.sleep(0);
+      }
+      if (existsSync(folder)) renameSync(folder, `${folder}-old`);
+      symlinkSync(outside, folder);
+      await removing;
+
+      expect(readdirSync(outside).toSorted()).toEqual(OTHERS.toSorted());
+    },
+  );
 });
 
 describe("readNames", () => {

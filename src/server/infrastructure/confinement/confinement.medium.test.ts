@@ -182,6 +182,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
       "the log of the agent, which the factory appends to",
       "echo 1 > ../agent.jsonl",
     ],
+    [
+      "the place next to the run where the images are sorted out",
+      "/bin/mkdir $DATA/runs/r1.screenshots",
+    ],
     ["the place of the tools of Xcode", "echo 1 > $TEMP/xcrun_db"],
     [
       "that place in capitals before it is there",

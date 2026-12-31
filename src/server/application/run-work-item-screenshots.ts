@@ -88,6 +88,29 @@ async function changeFolder(
 const clearImages = (context: RunContext) =>
   changeFolder(context, (folder) => context.deps.screenshotFiles.clear(folder));
 
+// 記録と画像を消す。途中で止まっても、画像のない記録が残らないよう、記録を先に消す。
+async function dropScreenshots(context: RunContext): Promise<void> {
+  context.deps.runScreenshots.remove(context.run.id);
+  await clearImages(context);
+}
+
+/**
+ * 前の流れが、別のコミットで撮った記録と画像を消す。
+ *
+ * 録画の前に呼ぶ。録画か撮影の途中で止まったときに、古いコミットの画像を、今の画面として見せないためである。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証した先頭のコミット。
+ */
+export async function dropOutdatedScreenshots(
+  context: RunContext,
+  head: string,
+): Promise<void> {
+  const earlier = context.deps.runScreenshots.findByRun(context.run.id);
+  if (earlier === undefined || earlier.headSha === head) return;
+  await dropScreenshots(context);
+}
+
 /**
  * 撮影のコマンドの途中で止まった実行を片づける。
  *
@@ -209,10 +232,7 @@ export async function captureScreens(
   const earlier = deps.runScreenshots.findByRun(run.id);
   if (plan === undefined) {
     // 前の流れが撮った後に、直しで画面の変更がなくなった。古いコミットの画像を残さない。
-    if (earlier !== undefined) {
-      await clearImages(context);
-      deps.runScreenshots.remove(run.id);
-    }
+    if (earlier !== undefined) await dropScreenshots(context);
     return;
   }
   if (earlier?.state === "finished" && earlier.headSha === head) return;

@@ -14,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   captureScreens,
+  dropOutdatedScreenshots,
   screenshotScriptFor,
   settleInterruptedScreenshots,
 } from "@/server/application/run-work-item-screenshots";
@@ -216,6 +217,7 @@ function setUp(options: Options = {}) {
     context,
     capture: (files: readonly string[] = UI_FILES) =>
       captureScreens(context, HEAD, files),
+    dropOutdated: () => dropOutdatedScreenshots(context, HEAD),
     settle: () => settleInterruptedScreenshots(context),
     script: () => screenshotScriptFor(context),
     screenshots,
@@ -581,6 +583,30 @@ describe("captureScreens", () => {
       [`clear ${FOLDER}`],
       [],
     ]);
+  });
+});
+
+describe("dropOutdatedScreenshots", () => {
+  test("drops the record and the images of an older commit", async () => {
+    const world = setUp({ initial: [{ ...CAPTURED, headSha: OTHER }] });
+
+    await world.dropOutdated();
+
+    expect([world.events, world.screenshots.rows()]).toEqual([
+      [`clear ${FOLDER}`],
+      [],
+    ]);
+  });
+
+  test.each([
+    ["there is no record", []],
+    ["the record is of the same commit", [CAPTURED]],
+  ])("does nothing when %s", async (_case, initial) => {
+    const world = setUp({ initial });
+
+    await world.dropOutdated();
+
+    expect([world.events, world.screenshots.rows()]).toEqual([[], initial]);
   });
 });
 

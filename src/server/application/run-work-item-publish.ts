@@ -45,7 +45,10 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { recordScreen } from "@/server/application/run-work-item-recording";
 import { partialReviewLines } from "@/server/application/run-work-item-review-readers";
-import { captureScreens } from "@/server/application/run-work-item-screenshots";
+import {
+  captureScreens,
+  dropOutdatedScreenshots,
+} from "@/server/application/run-work-item-screenshots";
 import { recordChildArrival } from "@/server/application/run-work-item-siblings";
 import {
   committedShas,
@@ -272,6 +275,7 @@ export async function publish(
   await ensureVerifiedBranch(context, verified);
   // PR の先頭になるコミットで、画面の操作を録り、変えた画面を撮る。後にエージェントを起こす手順はなく、どちらの成否も、この後の手順を変えない。
   const changedFiles = flagChanges.map((change) => change.path);
+  await dropOutdatedScreenshots(context, verified.head);
   await recordScreen(context, verified.head, changedFiles);
   await captureScreens(context, verified.head, changedFiles);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、タスクを止めないため。
