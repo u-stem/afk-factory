@@ -294,14 +294,33 @@ describe("githubSyncTooltip", () => {
 
 describe("githubSyncFailureToast", () => {
   test("says that something could not be read without a count and points at the tooltip", () => {
-    expect(githubSyncFailureToast([BLOG, repo("acme/shop")])).toBe(
+    expect(githubSyncFailureToast([BLOG, repo("acme/shop")], false)).toBe(
       "同期できなかったものがあります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。",
     );
   });
 
-  test("says nothing when everything was read", () => {
-    expect(githubSyncFailureToast([])).toBeNull();
+  // スマホの幅では、ツールチップが出ない。
+  test.each([
+    [
+      "one",
+      [BLOG],
+      "同期できなかったものがあります。acme/blog: GitHub に接続できません",
+    ],
+    [
+      "more",
+      [BLOG, repo("acme/shop"), repo("acme/docs")],
+      "同期できなかったものがあります。acme/blog: GitHub に接続できません、ほか2件",
+    ],
+  ])("tells the reason itself on a phone for %s", (_, failures, expected) => {
+    expect(githubSyncFailureToast(failures, true)).toBe(expected);
   });
+
+  test.each([true, false])(
+    "says nothing when everything was read (phone: %p)",
+    (phone) => {
+      expect(githubSyncFailureToast([], phone)).toBeNull();
+    },
+  );
 });
 
 describe("githubSyncWait", () => {

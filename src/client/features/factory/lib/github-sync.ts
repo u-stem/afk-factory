@@ -149,15 +149,21 @@ export function githubSyncSummary(
  *
  * 件数と、どこが、なぜ読めなかったかは、ツールチップだけが出す。
  * トーストは押した同期の分だけを数え、ツールチップは種類ごとの最後の回を数えるので、件数を両方に出すと食い違うことがあるため。
+ * スマホの幅では、ツールチップが出ないので、先頭の1件の理由と残りの件数を、トーストに出す。
  *
  * @param failures 押した同期で、読めなかったもの(`githubSyncProgress`)。
+ * @param phone スマホの幅か。
  * @returns 文。読めなかったものがなければ null。
  */
 export function githubSyncFailureToast(
   failures: readonly GithubIntakeFailure[],
+  phone: boolean,
 ): string | null {
   if (failures.length === 0) return null;
-  return "同期できなかったものがあります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。";
+  const detail = phone
+    ? githubIntakeFailureLines(failures, 1).join("、")
+    : "どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。";
+  return `同期できなかったものがあります。${detail}`;
 }
 
 const HELD_TEXT = "新しい作業を止めているので、止めが解けてから同期します";
