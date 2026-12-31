@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +20,7 @@ let folder: string;
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "gh-login-lender-"));
+  mkdirSync(lent());
 });
 
 afterEach(() => {
@@ -29,12 +29,12 @@ afterEach(() => {
 
 const lent = () => join(folder, "lent");
 
-function lender(body = "echo made-up", dir = lent()) {
+function lender(body = "echo made-up") {
   return createGhLoginLender({
     command: placeFakeCommand(join(folder, "gh"), body),
     env: { PATH: "/usr/bin:/bin", GH_HOST: "ghe.example.test" },
     timeoutMs: TIMEOUT_MS,
-    dir,
+    dir: lent(),
   });
 }
 
@@ -78,13 +78,36 @@ describe("createGhLoginLender", () => {
   test("takes the login back at the end", async () => {
     await seen(() => "");
 
-    expect(existsSync(lent())).toBe(false);
+    expect(readdirSync(lent())).toEqual([]);
   });
 
   test("takes the login back after an error", async () => {
     await lender()(() => Promise.reject(new Error("broken"))).catch(() => {});
 
-    expect(existsSync(lent())).toBe(false);
+    expect(readdirSync(lent())).toEqual([]);
+  });
+
+  // 合図を受けたサーバーは、貸し終わりを待たずに終わる。
+  test("takes the login back when the server exits in the meantime", () => {
+    const command = placeFakeCommand(join(folder, "gh"), "echo made-up");
+    const { stdout } = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `import { readdirSync } from "node:fs";
+        import { createGhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
+        const [command, dir] = process.argv.slice(1);
+        await createGhLoginLender({ command, env: process.env, timeoutMs: ${TIMEOUT_MS}, dir })(async () => {
+          console.log(readdirSync(dir).length);
+          process.exit();
+        });`,
+        command,
+        lent(),
+      ],
+      { cwd: join(import.meta.dir, "../../../.."), stderr: "inherit" },
+    );
+
+    expect([stdout.toString(), readdirSync(lent())]).toEqual(["1\n", []]);
   });
 
   test.each([
@@ -106,18 +129,23 @@ describe("createGhLoginLender", () => {
   });
 
   test("lends nothing when the settings cannot be written", async () => {
-    const lend = lender("echo made-up", join(folder, "missing", "lent"));
+    const lend = lender();
+    rmSync(lent(), { recursive: true });
 
     expect(await lend(async (dir) => dir)).toBeUndefined();
   });
 
-  // サーバーが、貸している間に落ちたときの残り。
-  test("clears what an earlier server left behind", () => {
-    mkdirSync(lent());
-    writeFileSync(join(lent(), "hosts.yml"), "old");
+  // 開発のサーバーは、置き場を分け合う。
+  test("clears only what a server that is gone left behind", () => {
+    const gone = Bun.spawnSync(["/usr/bin/true"]).pid;
+    for (const name of [`${gone}-a`, `${process.pid}-b`, "other"]) {
+      mkdirSync(join(lent(), name));
+    }
 
     lender();
 
-    expect(existsSync(lent())).toBe(false);
+    expect(readdirSync(lent()).toSorted()).toEqual(
+      [`${process.pid}-b`, "other"].toSorted(),
+    );
   });
 });

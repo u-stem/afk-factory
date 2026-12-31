@@ -315,6 +315,7 @@ import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
   ensureFactoryDirs,
   resolveDataHome,
+  resolveDevelopmentDataHome,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 import { createDataLocationSource } from "@/server/infrastructure/data-location";
@@ -1444,7 +1445,12 @@ const confinement = createConfinement({
   command: "/usr/bin/sandbox-exec",
   home: homedir(),
   // 開発のサーバーでは、ログインと鍵の置き場が、複製と実行の置き場と別である。
-  dataFolders: [dirname(dirs.runs), dirname(dirs.login)],
+  // ふだんのサーバーの囲いからも、開発のサーバーが点検に貸したログインを読ませない。
+  dataFolders: [
+    dirname(dirs.runs),
+    dirname(dirs.login),
+    resolveDevelopmentDataHome(process.env, homedir()),
+  ],
   databasePath,
   readableFolders: [dirs.emptyGhConfig],
   cacheDir: dirs.cache,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   resolveDataHome,
+  resolveDevelopmentDataHome,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 
@@ -20,6 +21,14 @@ describe("resolveDataHome", () => {
     ["relative XDG_DATA_HOME", { XDG_DATA_HOME: "xdg" }],
   ])("falls back to ~/.local/share (%s)", (_case, env) => {
     expect(resolveDataHome(env, HOME)).toBe("/home/me/.local/share/afktory");
+  });
+});
+
+describe("resolveDevelopmentDataHome", () => {
+  test("is next to the data folder of production", () => {
+    expect(resolveDevelopmentDataHome({}, HOME)).toBe(
+      "/home/me/.local/share/afktory-dev",
+    );
   });
 });
 

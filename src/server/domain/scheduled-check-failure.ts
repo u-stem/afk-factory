@@ -9,7 +9,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  * - `confinement_failed`: 設定が求める囲いを、使えなかった
  * - `setup_failed`: `setup` のコマンドが失敗したか、起動できなかった
  * - `timed_out`: `setup` か点検のコマンドが、時間の上限を超えた
- * - `gh_login_failed`: 渡すと決めた gh のログインを、読めなかった
+ * - `gh_login_failed`: 渡すと決めた gh のログインを、渡せなかった(gh にログインしていない、置き場に書けないなど)
  * - `not_started`: 点検のコマンドを起動できなかった(コマンドがないなど)
  * - `internal_error`: ファクトリーの側で、思わぬ誤りが起きた
  */
@@ -34,7 +34,7 @@ export type FailedCommand = {
   readonly stderr: string;
 };
 
-/** コマンドの終わり方。`timed_out` は、時間の上限で止めたこと。`no_gh_login` は、渡すはずの gh のログインを読めず、流さなかったこと。 */
+/** コマンドの終わり方。`timed_out` は、時間の上限で止めたこと。`no_gh_login` は、渡すはずの gh のログインを渡せず、流さなかったこと。 */
 export type CommandEnd =
   | (FailedCommand & { readonly kind: "exited" })
   | { readonly kind: "timed_out" }

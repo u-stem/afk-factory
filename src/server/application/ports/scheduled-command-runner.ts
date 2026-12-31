@@ -3,7 +3,7 @@ import type { ConfinedPaths } from "@/server/domain/run-place";
 /**
  * コマンドを流した結果。
  *
- * `timed_out` は、時間の上限か、止める合図で止めたこと。`no_gh_login` は、渡すはずの gh のログインを読めず、流さなかったこと。
+ * `timed_out` は、時間の上限か、止める合図で止めたこと。`no_gh_login` は、渡すはずの gh のログインを渡せず、流さなかったこと。
  */
 export type ScheduledCommandResult =
   | {

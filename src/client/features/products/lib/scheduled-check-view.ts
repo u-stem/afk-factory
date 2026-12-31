@@ -18,7 +18,7 @@ const REASON_TEXTS = {
   confinement_failed: "コマンドの囲いを利用できない",
   setup_failed: "setup に失敗",
   timed_out: "時間の上限を超過",
-  gh_login_failed: "gh のログインを読み取れない",
+  gh_login_failed: "gh のログインを渡せない",
   not_started: "コマンドを起動できない",
   internal_error: "内部エラー",
 } as const satisfies Record<NonNullable<Result["reason"]>, string>;

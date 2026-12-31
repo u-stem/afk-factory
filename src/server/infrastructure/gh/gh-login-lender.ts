@@ -1,7 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { isProcessAlive } from "@/server/infrastructure/db/database-lock";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { EXIT_OK } from "@/server/infrastructure/gh/gh-outcome";
 import { childEnv } from "@/server/infrastructure/process/child-env";
@@ -17,15 +18,28 @@ export type GhLoginLender = <T>(
   use: (configDir: string | undefined) => Promise<T>,
 ) => Promise<T>;
 
+// 貸したフォルダの名前。貸したサーバーの pid で始まる。
+const LENT_NAME = /^(\d+)-/;
+
+// もう動いていないサーバーが貸したままの、ログインを消す。
+function clearLeftovers(folder: string): void {
+  for (const name of readdirSync(folder)) {
+    const pid = LENT_NAME.exec(name)?.[1];
+    if (pid === undefined || isProcessAlive(Number(pid))) continue;
+    rmSync(join(folder, name), { recursive: true, force: true });
+  }
+}
+
 /**
  * 利用者の gh のログインを、gh の設定とキーチェーンに届かないコマンドへ、短い間だけ貸すものを作る。
  *
  * 人が渡すと決めたコマンドにだけ使う。
  * トークンは、環境変数では渡さない。同じ利用者のプロセスの環境は、ほかの囲いの中からも、`ps` で読めるため。
- * 代わりに、gh の設定のフォルダに書き、終わったら消す。落ちたサーバーが残したものは、作るときに消す。
+ * 代わりに、gh の設定のフォルダに書き、`use` が終わるか、サーバーが終わるときに消す。
+ * 強制終了したサーバーが残したものは、作るときに消す。開発のサーバーは置き場を分け合うので、動いているサーバーのものには触れない。
  *
  * @param options `command` は gh のパスか名前。`env` はサーバーの環境(`process.env`)。`timeoutMs` は、トークンを読むのを諦めるまでのミリ秒。
- *   `dir` は、貸す間だけ作るフォルダの絶対パス。どの囲いからも読めない場所にし、借りるコマンドの囲いにだけ読ませる。重ねて貸さないこと。
+ *   `dir` は、貸すたびのフォルダを置く、もうあるフォルダの絶対パス。どの囲いからも読めない場所にし、貸したフォルダは、借りるコマンドの囲いにだけ読ませる。
  *   `registry` があれば、動いている間の gh を登録し、`stopAll` で止められるようにする。
  * @returns github.com のログインを貸す関数。`use` が投げたときと、貸したものを消せなかったときだけ、例外を投げる。
  */
@@ -36,9 +50,6 @@ export function createGhLoginLender(options: {
   readonly dir: string;
   readonly registry?: ProcessRegistry;
 }): GhLoginLender {
-  const { dir } = options;
-  const takeBack = () => rmSync(dir, { recursive: true, force: true });
-
   async function readToken(): Promise<string | undefined> {
     const result = await runCommandResult(
       [options.command, "auth", "token", "--hostname", GH_PINNED_ENV.GH_HOST],
@@ -60,7 +71,7 @@ export function createGhLoginLender(options: {
   }
 
   // 書けたら真。
-  function write(token: string): boolean {
+  function write(dir: string, token: string): boolean {
     try {
       mkdirSync(dir, { mode: 0o700 });
       // 版がないと、gh は、古い形の設定と見て、書き直そうとする。
@@ -76,12 +87,19 @@ export function createGhLoginLender(options: {
     }
   }
 
-  takeBack();
+  clearLeftovers(options.dir);
   return async (use) => {
     const token = await readToken();
+    const dir = join(options.dir, `${process.pid}-${Bun.randomUUIDv7()}`);
+    const takeBack = () => rmSync(dir, { recursive: true, force: true });
+    // サーバーは、合図を受けると、貸し終わりを待たずに `process.exit` で終わる。
+    process.on("exit", takeBack);
     try {
-      return await use(token !== undefined && write(token) ? dir : undefined);
+      return await use(
+        token !== undefined && write(dir, token) ? dir : undefined,
+      );
     } finally {
+      process.off("exit", takeBack);
       takeBack();
     }
   };

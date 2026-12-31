@@ -20,6 +20,19 @@ export function resolveDataHome(
   return join(userDataHome(env, homeDirectory), APP_NAME);
 }
 
+/**
+ * 開発のサーバーの、データの置き場を返す。`resolveDataHome` の隣にある。
+ *
+ * @param env 環境変数。`XDG_DATA_HOME` を読む。
+ * @param homeDirectory ホームディレクトリの絶対パス。
+ */
+export function resolveDevelopmentDataHome(
+  env: Readonly<Record<string, string | undefined>>,
+  homeDirectory: string,
+): string {
+  return join(userDataHome(env, homeDirectory), `${APP_NAME}-dev`);
+}
+
 // XDG Base Directory の決まりに従い、相対パスの XDG_DATA_HOME は無視する。
 function userDataHome(
   env: Readonly<Record<string, string | undefined>>,
@@ -47,7 +60,7 @@ type FactoryDirs = {
   readonly cache: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
   readonly emptyGhConfig: string;
-  /** 囲いの中の点検のコマンドに、gh のログインを貸す間だけある。作るのも消すのも、貸すもの(`createGhLoginLender`)である。 */
+  /** 囲いの中の点検のコマンドに貸す gh のログインを、貸す間だけ、`<pid>-<ID>/` に置く。 */
   readonly lentGhLogin: string;
 };
 
@@ -79,7 +92,7 @@ export function resolveFactoryDirs(
       ? resolve(repositoryRoot, configured)
       : env["NODE_ENV"] === "production"
         ? dataHome
-        : join(userDataHome(env, homeDirectory), `${APP_NAME}-dev`);
+        : resolveDevelopmentDataHome(env, homeDirectory);
   return {
     repos: join(base, "repos"),
     runs: join(base, "runs"),
@@ -111,6 +124,7 @@ export function ensureFactoryDirs(
     dirs.children,
     dirs.cache,
     dirs.emptyGhConfig,
+    dirs.lentGhLogin,
   ]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
