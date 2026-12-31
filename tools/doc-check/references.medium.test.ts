@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { DOCUMENTS } from "./documents";
 import {
   containsSymbol,
   headingAnchors,
@@ -14,7 +15,7 @@ import {
 } from "./references";
 
 // 文書が名指すパス、シンボル、リンクが、リポジトリに残っているかを確かめる。
-// 対象は、CLAUDE.md、README.md、docs/ と templates/ の下の Markdown。作業用の docs/superpowers/ は除く。
+// 対象は、documents.ts の `DOCUMENTS` にある。
 // 決まりと限界は docs/development/testing.md の「文書の指す先」にある。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -32,18 +33,9 @@ function isUnchecked(path: string): boolean {
   );
 }
 
-const documents = [
-  "CLAUDE.md",
-  "README.md",
-  ...Array.from(new Bun.Glob("docs/**/*.md").scanSync({ cwd: REPO_ROOT })),
-  ...Array.from(new Bun.Glob("templates/**/*.md").scanSync({ cwd: REPO_ROOT })),
-]
-  .filter((file) => !file.startsWith(WORKING_DOCS))
-  .sort();
-
 const texts = new Map(
   await Promise.all(
-    documents.map(
+    DOCUMENTS.map(
       async (file) =>
         [file, await Bun.file(join(REPO_ROOT, file)).text()] as const,
     ),
@@ -66,7 +58,7 @@ describe("the root file list", () => {
 });
 
 describe("the documents", () => {
-  test.each(documents.map((file) => [file]))(
+  test.each(DOCUMENTS.map((file) => [file]))(
     "%s names only paths that exist",
     (file) => {
       const missing = pathReferences(textOf(file)).filter(
@@ -77,7 +69,7 @@ describe("the documents", () => {
     },
   );
 
-  test.each(documents.map((file) => [file]))(
+  test.each(DOCUMENTS.map((file) => [file]))(
     "%s names only symbols that occur in the file they point at",
     async (file) => {
       const references = symbolReferences(textOf(file)).filter(({ path }) =>
@@ -93,7 +85,7 @@ describe("the documents", () => {
     },
   );
 
-  test.each(documents.map((file) => [file]))(
+  test.each(DOCUMENTS.map((file) => [file]))(
     "%s links only to files that exist",
     (file) => {
       const missing = linkReferences(textOf(file))
@@ -105,7 +97,7 @@ describe("the documents", () => {
     },
   );
 
-  test.each(documents.map((file) => [file]))(
+  test.each(DOCUMENTS.map((file) => [file]))(
     "%s links only to headings that exist",
     (file) => {
       const missing = linkReferences(textOf(file)).flatMap(
@@ -130,8 +122,8 @@ describe("the documents map", () => {
       .filter(({ target }) => target !== "")
       .map(({ target }) => join(dirname(MAP), target)),
   );
-  // 地図の外に置く文書は、地図そのものだけ。作業用の文書は、documents から除いてある。
-  const mappable = documents.filter(
+  // 地図の外に置く文書は、地図そのものだけ。作業用の文書は、DOCUMENTS から除いてある。
+  const mappable = DOCUMENTS.filter(
     (file) => file.startsWith("docs/") && file !== MAP,
   );
 

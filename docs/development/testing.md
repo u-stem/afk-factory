@@ -331,8 +331,12 @@ NODE_ENV=production PORT=23999 \
 
 `tools/doc-check/references.medium.test.ts` が、文書の指す先が残っているかを確かめる。
 
-- 読む文書は、CLAUDE.md、README.md、`docs/` と `templates/` の Markdown である
-- 作業用の `docs/superpowers/` は読まない
+- 読む文書は、次のものである
+  - リポジトリ直下の CLAUDE.md、CONTRIBUTING.md、README.md、SECURITY.md
+  - `docs/` と `templates/` の下の Markdown
+    - 作業用の `docs/superpowers/` は読まない
+- 読む文書の一覧は、`tools/doc-check/documents.ts` の `DOCUMENTS` にある
+  - 文書を読むほかの検査も、同じ一覧を使う
 - 次の6つを確かめる
   - バッククォートで囲んだ、次のパスが、リポジトリにある
     - `src/`、`tools/`、`docs/`、`bin/`、`.github/` で始まるパス
@@ -365,8 +369,7 @@ NODE_ENV=production PORT=23999 \
 `tools/doc-check/line-length.medium.test.ts` が、文書の行が長すぎないか、2文以上を含まないかを確かめる。
 
 - 決まりの本文は、CLAUDE.md の「文書」にある
-- 読む文書は、README.md、CLAUDE.md、`docs/` と `templates/` の下の Markdown である
-  - 作業用の `docs/superpowers/` は読まない
+- 読む文書は、「文書の指す先」の検査と同じである
 - 失敗は、`パス:行` と、文字数と、文の数で示す
   - 失敗の文には、上限と直し方も添える
 - 数え方と上限は、`tools/doc-check/line-length.ts` にある
@@ -671,12 +674,12 @@ NODE_ENV=production PORT=23999 \
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
 
 - 決まりの根拠は、`docs/development/writing.md` にある
-- 読む文書は、README.md、CLAUDE.md、`docs/` と `templates/` の下の Markdown である
-  - 作業用の `docs/superpowers/` は読まない
+- 読む文書は、「文書の指す先」の検査と同じである
 - textlint の API を、`bun test` の中で呼ぶ
   - 設定は、`.textlintrc.json`（だ・である調）と `.textlintrc.desumasu.json`（です・ます調）にある
   - です・ます調の設定で読むのは、次の文書である
-    - README.md、`docs/guide/`、`docs/reference/`、`templates/`
+    - CONTRIBUTING.md、README.md、SECURITY.md
+    - `docs/guide/`、`docs/reference/`、`templates/`
   - 2つの設定の違いが、文体の指定だけであることも確かめる
   - 固定の悪い文を渡して、規則が読まれていることも確かめる
     - 文体の混在、英字のスペース、辞書の語、コロン、鉤括弧の中と外
@@ -726,10 +729,9 @@ NODE_ENV=production PORT=23999 \
 
 - 決まりの本文は、`docs/development/writing.md` の「数と助数詞は続けて書く」にある
 - 読むものは、次の3つである
-  - 文書: README.md、CLAUDE.md、`docs/` と `templates/` の下の Markdown
+  - 文書: 「文書の指す先」の検査と同じもの
   - ソース: `src/` と `tools/` の下の ts、tsx、css、md
   - 用語の辞書: `prh.yml`
-- 作業用の `docs/superpowers/` は読まない
 - 文書とソースを、それぞれ1つのテストで確かめる
   - 失敗は、`パス:行:桁` と、当たった範囲で示す
 - 取り出しは、`tools/doc-check/digit-unit-spacing.ts` にある
