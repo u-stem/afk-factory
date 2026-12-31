@@ -56,6 +56,26 @@ export function redoTargetOf(
       };
 }
 
+/** 画面のモックアップの直しを頼む先。開いたときに画面が見せていた、実行と設計の指紋である。 */
+export type MockupRedoTarget = {
+  readonly runId: string;
+  readonly digest: string;
+};
+
+/**
+ * 「モックアップを直す」の対象を決める。
+ *
+ * @param gate 確認を待っている実行と文書(`gateOf`)。待っていなければ undefined。
+ * @returns 直しの対象。設計の確認でないときと、サーバーが頼めないとしたとき(見本がない、上限に達したなど)は undefined。
+ */
+export function mockupRedoTargetOf(
+  gate: Gate<{ readonly id: string }> | undefined,
+): MockupRedoTarget | undefined {
+  return gate?.document === "design" && gate.content.mockupRedoable
+    ? { runId: gate.run.id, digest: gate.content.digest }
+    : undefined;
+}
+
 /**
  * 設計の確認から、「要件からやり直す」の対象を決める。
  *

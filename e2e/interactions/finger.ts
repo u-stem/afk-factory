@@ -10,6 +10,9 @@ const STEP_MS = 12;
 /**
  * 指を触れ、まっすぐ動かして離す。
  *
+ * 動きの時刻は、画面の返事を待った時間ではなく、決まった間隔で渡す。本物の指の時刻も、画面が混んでいるかによらないためである。
+ * 渡さないと、混んだ CI で最初の動きが遅れ、触れたまま待った指とみなされる(`pullAxis`)。
+ *
  * @param page `hasTouch` で開いたページ。
  * @param from 触れる所。
  * @param to 離す所。
@@ -24,21 +27,31 @@ export async function drawFinger(
   beforeLift?: () => Promise<void>,
 ): Promise<void> {
   const session = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    timeMs: number,
+    at?: Point,
+  ) =>
     session.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: at === undefined ? [] : [at],
+      timestamp: timeMs / 1000,
     });
-  await touch("touchStart", from);
+  const startedAt = Date.now();
+  await touch("touchStart", startedAt, from);
   for (let step = 1; step <= steps; step += 1) {
     const ratio = step / steps;
-    await touch("touchMove", {
+    await touch("touchMove", startedAt + step * STEP_MS, {
       x: from.x + (to.x - from.x) * ratio,
       y: from.y + (to.y - from.y) * ratio,
     });
     await page.waitForTimeout(STEP_MS);
   }
   await beforeLift?.();
-  await touch("touchEnd");
+  // 離す前に待ったなら、指を止めていたことになるように、待った分も時刻に入れる。
+  await touch(
+    "touchEnd",
+    beforeLift === undefined ? startedAt + (steps + 1) * STEP_MS : Date.now(),
+  );
   await session.detach();
 }

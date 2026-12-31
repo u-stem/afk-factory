@@ -23,6 +23,7 @@ import type {
 import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
@@ -139,6 +140,7 @@ const ITEM: WorkItem = {
 
 // エージェントが書いて、コミットした設定。
 const AGENT_CONFIG: RepoConfig = {
+  requires: ["confinement"],
   setup: ["bun install --frozen-lockfile"],
   checks: [
     { name: "agent-lint", run: "bun lint" },
@@ -156,7 +158,7 @@ const PLAIN = { addedClaudeMd: false, usesDocker: false };
 
 const DOCKER_CONFIG: RepoConfig = {
   ...AGENT_CONFIG,
-  requires: ["docker"],
+  requires: ["docker", "confinement"],
   services: [UP],
 };
 
@@ -238,8 +240,22 @@ function sequence<T>(values: readonly T[], fallback: T): () => T {
   };
 }
 
+// 初期設定の実行が使う囲い。
+const CONFINED = {
+  kind: "confined",
+  paths: {
+    worktree: "/w",
+    clone: "/c",
+    home: "/h",
+    outputs: [],
+    runFolders: [],
+  },
+} as const;
+
 type Options = {
   run?: Run;
+  /** 囲いを開いた結果。省くと、開ける。 */
+  confined?: Awaited<ReturnType<RunWorkItemDeps["openConfinement"]>>;
   /** Docker を使う初期設定か。真なら、VM が開く。 */
   docker?: boolean;
   /** 確かめるたびの、HEAD で読む設定のファイルの文面。省くと、いつもエージェントの設定を指す文面。text が undefined なら、ない。 */
@@ -285,6 +301,8 @@ type Options = {
 function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
   const events: string[] = [];
+  // 囲いを開くたびの、専用のホームの扱い。
+  const homeModes: string[] = [];
   const requests: AgentRequest[] = [];
   // PR の本文の主張の判定の起動。ほかの起動と数えない。
   const claimRequests: AgentRequest[] = [];
@@ -479,7 +497,10 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
-    openConfinement: async () => ({ ok: false, detail: "unused" }),
+    openConfinement: async (_run, mode) => {
+      homeModes.push(mode);
+      return options.confined ?? { ok: true, place: CONFINED };
+    },
     openSandbox: async ({ mode }) => {
       events.push(`open ${mode}`);
       return {
@@ -709,6 +730,7 @@ function setUp(options: Options = {}) {
     start: () => runWorkItem(RUN.id),
     updates,
     events,
+    homeModes,
     requests,
     claimRequests,
     commands,
@@ -1246,26 +1268,51 @@ describe("a setup item", () => {
 
         expect([result.kind, result.detail]).toEqual([
           "checks_failed",
-          expect.stringContaining("must not have requires and services"),
+          expect.stringContaining(
+            'must have exactly "requires": ["confinement"]',
+          ),
         ]);
       });
 
-      // 設定がマージされるまで、囲いの中で確かめられない。
-      test("refuses a config that asks for the confinement", async () => {
-        const config: RepoConfig = {
-          ...AGENT_CONFIG,
-          requires: ["confinement"],
+      describe("a config that does not ask for the confinement", () => {
+        const { requires: _requires, ...open } = AGENT_CONFIG;
+        const OPEN: Options = {
+          heads: [{ text: "open" }],
+          reads: { open: { kind: "present", config: open } },
         };
 
-        const result = await failure({
-          heads: [{ text: "confined" }],
-          reads: { confined: { kind: "present", config } },
+        test("fails when the agent does not fix it", async () => {
+          const result = await failure(OPEN);
+
+          expect([result.kind, result.detail]).toEqual([
+            "checks_failed",
+            expect.stringContaining(
+              'must have exactly "requires": ["confinement"]',
+            ),
+          ]);
         });
 
-        expect([result.kind, result.detail]).toEqual([
-          "checks_failed",
-          expect.stringContaining("must not have requires and services"),
-        ]);
+        test("runs none of its commands", async () => {
+          const world = setUp(OPEN);
+
+          await world.start();
+
+          expect(world.commands).toEqual([]);
+        });
+
+        test("goes on after the agent adds the confinement", async () => {
+          const world = setUp({
+            ...OPEN,
+            heads: [{ text: "open" }, { text: "agent" }],
+          });
+
+          await world.start();
+
+          expect(world.requests[1]?.prompt).toContain(
+            'must have exactly "requires": ["confinement"]',
+          );
+          expect(world.statuses).toEqual(["in_review"]);
+        });
       });
 
       test("fails with checks_failed for a check that verifies nothing", async () => {
@@ -1304,8 +1351,147 @@ describe("a setup item", () => {
           },
         });
 
-        expect(result.detail).toBe(
-          "a setup command failed:\n$ bun install --frozen-lockfile\nno lock",
+        expect(result.detail).toStartWith(
+          "a setup command failed:\n$ bun install --frozen-lockfile\nno lock\n\n",
+        );
+      });
+
+      test.each([["bun install --frozen-lockfile"], ["bun test"]])(
+        "fails without dropping the confinement when %s cannot pass in it, and says where it ran",
+        async (command) => {
+          const world = setUp({
+            commandResults: {
+              [command]: [{ ok: false, output: "Operation not permitted" }],
+            },
+          });
+
+          await world.start();
+
+          expect(new Set(world.places)).toEqual(new Set(["confined"]));
+          expect(world.latest()).toMatchObject({
+            failureKind: "checks_failed",
+            failureDetail: expect.stringMatching(
+              /Operation not permitted\n\nRan in the confinement [^\n]+ write \.afktory\/config\.json by hand\.$/,
+            ),
+          });
+        },
+      );
+
+      test("tells the agent to keep the confinement and the command that cannot pass in it", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          'keep "confinement" and the command in .afktory/config.json',
+        );
+      });
+
+      test("tells the agent to take a check that needs a login or Docker out of the config", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          "A check that needs a login, Docker or an external service does not belong in the config",
+        );
+      });
+
+      // 画面は、見出しだけの詳細を「検証は何も出力しませんでした。」と出す(`failureOutput`)。
+      test.each([[""], [" \n"]])(
+        "leaves only the header in the detail when a check fails with the output %j",
+        async (output) => {
+          const world = setUp({
+            commandResults: { "bun test": [{ ok: false, output }] },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail?.trimEnd()).toBe(
+            "check agent-test failed:",
+          );
+          expect(world.latest().placeKind).toBe("confined");
+          expect(world.requests[1]?.prompt).toContain(
+            "The command ran in the confinement, ",
+          );
+        },
+      );
+
+      test("says only once where the commands ran when two checks fail", async () => {
+        const config: RepoConfig = {
+          ...AGENT_CONFIG,
+          checks: [
+            { name: "format", run: "bun fmt --check", kind: "format" },
+            { name: "test", run: "bun test" },
+          ],
+        };
+        const result = await failure({
+          heads: [{ text: "own" }],
+          reads: { own: { kind: "present", config } },
+          commandResults: {
+            "bun fmt --check": [{ ok: false, output: "unformatted" }],
+            "bun test": [{ ok: false, output: "boom" }],
+          },
+        });
+
+        expect(result.detail?.split("Ran in the confinement")).toHaveLength(2);
+      });
+
+      // 見出しだけの詳細にならないので、画面は「検証は何も出力しませんでした。」と出さない。
+      test.each([
+        ["unformatted", ""],
+        ["", ""],
+        ["", "boom"],
+      ])(
+        "says where the commands ran when two checks fail with the outputs %j and %j",
+        async (format, test) => {
+          const result = await failure({
+            heads: [{ text: "own" }],
+            reads: {
+              own: {
+                kind: "present",
+                config: {
+                  ...AGENT_CONFIG,
+                  checks: [
+                    { name: "format", run: "bun fmt --check", kind: "format" },
+                    { name: "test", run: "bun test" },
+                  ],
+                },
+              },
+            },
+            commandResults: {
+              "bun fmt --check": [{ ok: false, output: format }],
+              "bun test": [{ ok: false, output: test }],
+            },
+          });
+
+          expect(result.detail?.split("Ran in the confinement")).toHaveLength(
+            2,
+          );
+        },
+      );
+
+      test("leaves the instructions for the agent out of the detail", async () => {
+        const result = await failure({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        expect(result.detail).not.toContain("excluded");
+      });
+
+      test("tells the agent to keep the check when taking it out leaves no checks", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          "If that would leave no checks, keep it in the config",
         );
       });
 
@@ -2387,6 +2573,60 @@ describe("a setup item", () => {
   });
 });
 
+describe("a setup item that does not use Docker", () => {
+  test("works and verifies the config in the confinement from the start", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect([world.places, world.commands, world.statuses]).toEqual([
+      ["confined", "confined", "confined"],
+      ["bun install --frozen-lockfile", "bun lint", "bun test"],
+      ["in_review"],
+    ]);
+    expect(world.requests[0]?.place).toEqual(CONFINED);
+    expect(world.homeModes).toEqual(["new"]);
+  });
+
+  test("records that it worked in the confinement", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.latest().placeKind).toBe("confined");
+  });
+
+  test("goes on in the confinement after a pause", async () => {
+    const world = setUp({
+      run: {
+        ...RUN,
+        startSha: SHA,
+        defaultBranch: "trunk",
+        phase: "implementing",
+        sessionId: "session-0",
+        extensions: "[]",
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.place).toEqual(CONFINED);
+    expect(world.homeModes).toEqual(["resume"]);
+  });
+
+  test("runs nothing when the confinement does not work", async () => {
+    const world = setUp({ confined: { ok: false, detail: "not effective" } });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "sandbox_failed",
+      "not effective",
+    ]);
+    expect([world.commands, world.requests]).toEqual([[], []]);
+  });
+});
+
 describe("a setup item that uses Docker", () => {
   const withConfig = (config: RepoConfig): Options => ({
     docker: true,
@@ -2471,7 +2711,32 @@ describe("a setup item that uses Docker", () => {
 
     expect([result.kind, result.detail]).toEqual([
       "checks_failed",
-      expect.stringContaining('must have exactly "requires": ["docker"]'),
+      expect.stringContaining(
+        'must have exactly "requires": ["docker", "confinement"]',
+      ),
     ]);
+  });
+
+  // 点検は VM を使わずに Mac で動くので、囲いも要る。
+  test("refuses a config that asks only for Docker", async () => {
+    const result = await failure(
+      withConfig({ ...DOCKER_CONFIG, requires: ["docker"] }),
+    );
+
+    expect([result.kind, result.detail]).toEqual([
+      "checks_failed",
+      expect.stringContaining(
+        'must have exactly "requires": ["docker", "confinement"]',
+      ),
+    ]);
+  });
+
+  test("does not say that a failed command ran in the confinement", async () => {
+    const result = await failure({
+      ...withConfig(DOCKER_CONFIG),
+      commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+    });
+
+    expect(result.detail).toBe("check agent-test failed:\nboom");
   });
 });

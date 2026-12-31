@@ -213,6 +213,11 @@
 | knip                              | どこからも使われていないファイル                                                                                                                                                             |
 | `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                                            |
 
+knip は、`src/client/components/ui/` の部品も、どこからも import されなければ断る。
+
+- 使っている部品の中の、使っていない export と型は、断らない
+  - 理由: 消すと、shadcn/ui から入れ直すときに、差分が増えるため
+
 ### 構造のテスト（`src/architecture.medium.test.ts`）
 
 - 構造を検査するテストであり、機能の振る舞いのテストではない

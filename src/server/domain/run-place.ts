@@ -6,9 +6,11 @@ export type ConfinedPaths = {
   readonly worktree: string;
   /** リポジトリの複製。読み書きする。git の設定だけは、書かせない。 */
   readonly clone: string;
+  /** コマンドの専用のホーム(`HOME`)。読み書きする。作業のフォルダを持つ実行ごとに1つで、利用者のホームの代わりに使わせる。 */
+  readonly home: string;
   /** コマンドが、作業のフォルダの外に書くファイル(報告と録画)と、フォルダ(撮影の画像)。フォルダは、中にも書ける。 */
   readonly outputs: readonly string[];
-  /** 実行の場所。読むだけである。書かせると、ファクトリーが囲いの外で使うファイルを、差し替えられるため。 */
+  /** 実行の場所。中の `worktree`、`home`、`outputs` のほかは、読むだけである。書かせると、ファクトリーが囲いの外で使うファイルを、差し替えられるため。 */
   readonly runFolders: readonly string[];
 };
 

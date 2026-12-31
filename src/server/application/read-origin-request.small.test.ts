@@ -8,6 +8,7 @@ import { fakeContext } from "@/server/application/run-work-item-context.test-sup
 import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { RunRequirements } from "@/server/domain/requirements";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 
 const AT = new Date("2026-12-01T09:00:00.000Z");
 const DIGEST = "d".repeat(64);
@@ -38,6 +39,15 @@ const REQUIREMENTS: RunRequirements = {
   createdAt: AT,
   approvedAt: AT,
   approvedDigest: DIGEST,
+};
+
+const SCREENSHOTS: RunScreenshots = {
+  runId: "run-1",
+  headSha: "a".repeat(40),
+  mockupRunId: "run-0",
+  mockupApproved: true,
+  createdAt: AT,
+  state: "started",
 };
 
 function changeRequest(originRunId: string, body: string): ChangeRequest {
@@ -87,6 +97,9 @@ function read(
         : { ...splits, findParentOf: () => undefined },
     runs: options.run === null ? { findById: () => undefined } : runs,
     runDesigns,
+    runScreenshots: {
+      findByRun: (runId) => (runId === "run-1" ? SCREENSHOTS : undefined),
+    },
     runRequirements: {
       findLatestOfFlow: (ownerRunId) => {
         owners.push(ownerRunId);
@@ -104,6 +117,10 @@ function read(
 }
 
 describe("the original request of a pull request", () => {
+  test("has the captured screens of the run that made it", () => {
+    expect(read().request?.screenshots).toBe(SCREENSHOTS);
+  });
+
   test("has the title and the description of the item that made it", () => {
     expect(read().request).toMatchObject({
       title: "Add search",

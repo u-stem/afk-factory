@@ -12,9 +12,13 @@ import {
   type RunUsage,
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
-import { needsConfinement, needsDocker } from "@/server/domain/config-rules";
+import {
+  needsConfinement,
+  needsDocker,
+  setupRequirements,
+} from "@/server/domain/config-rules";
 import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
-import { setsUpDocker } from "@/server/domain/work-item";
+import { isSetupKind, setsUpDocker } from "@/server/domain/work-item";
 
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
 const SERVICE_TIMEOUT_MS = 20 * MS_PER_MINUTE;
@@ -37,9 +41,9 @@ export function stayOnMac(flow: RunFlow): void {
 }
 
 // 以後のコマンドを、囲いの中で動かすようにする。囲いが効かなければ、外で動かさずに失敗にする。
-async function openConfinement(flow: RunFlow) {
+async function openConfinement(flow: RunFlow, mode: SandboxRequest["mode"]) {
   const { deps, run, stop } = flow;
-  const opened = await deps.openConfinement(run);
+  const opened = await deps.openConfinement(run, mode);
   stop.check();
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
   settlePlace(flow, opened.place);
@@ -49,11 +53,11 @@ async function openConfinement(flow: RunFlow) {
  * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。
  * 設定が囲いを求めるなら、以後のコマンドの場所にする。どちらでもなければ、Mac のままにする。
  * 決めた場所は、実行の記録に残す。開けずに失敗すれば、書かない。
- * 初期設定の実行は、設定をこれから書くので、タスクの選び(`setsUpDocker`)で決める。
+ * 初期設定の実行は、設定をこれから書くので、書かせる設定の `requires`(`setupRequirements`)で決める。Docker を使わなければ、初めから囲いの中になる。
  *
  * @param flow 実行の流れ。
  * @param config 準備で決めたコミットの設定。なければ null。
- * @param mode 残っている VM の扱い(`SandboxRequest`)。
+ * @param mode 残っている VM と、囲いの中のホームの扱い(`SandboxRequest`)。
  * @returns VM を開いた結果。VM を使わなければ undefined。
  * @throws VM か囲いを使えなければ、`sandbox_failed` の失敗。
  */
@@ -63,8 +67,11 @@ export async function openPlace(
   mode: SandboxRequest["mode"],
 ): Promise<OpenedPlace | undefined> {
   const { deps, run, stop, item } = flow;
-  if (!needsDocker(config) && !setsUpDocker(item)) {
-    if (needsConfinement(config)) await openConfinement(flow);
+  const needs = isSetupKind(item.kind)
+    ? { requires: setupRequirements(setsUpDocker(item)) }
+    : config;
+  if (!needsDocker(needs)) {
+    if (needsConfinement(needs)) await openConfinement(flow, mode);
     else settlePlace(flow, ON_MAC);
     return undefined;
   }

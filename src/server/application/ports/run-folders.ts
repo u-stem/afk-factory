@@ -20,4 +20,14 @@ export interface RunFolders {
    * @param runId 実行の ID。
    */
   remove(runId: string): Promise<void>;
+  /**
+   * 囲いの中のコマンドのホームを外し、次に使うときに新しく作らせる。なければ何もしない。
+   *
+   * 外したものは、`removeUnusedHomes` が消す。
+   *
+   * @param ownerId 作業のフォルダを持つ実行の ID。
+   */
+  dropHome(ownerId: string): void;
+  /** 外したホームと、作業のフォルダがなくなった実行のホームを消す。消せないものがあっても、残りを消してから例外を投げる。 */
+  removeUnusedHomes(): Promise<void>;
 }

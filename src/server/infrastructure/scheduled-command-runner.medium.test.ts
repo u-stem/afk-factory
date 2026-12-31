@@ -43,7 +43,7 @@ function run(
         `CONFINED_TO=${[worktree, ...runFolders].join(":")}`,
         ...argv,
       ],
-      env: { XDG_CACHE_HOME: "/cache" },
+      env: ({ home }) => ({ HOME: home }),
     },
   }).run(options.cwd ?? folder, command, {
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
@@ -94,14 +94,15 @@ describe("createScheduledCommandRunner", () => {
     const confined = {
       worktree: "/w",
       clone: "/c",
+      home: "/h",
       outputs: [],
       runFolders: ["/r"],
     };
-    const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$XDG_CACHE_HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
+    const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
 
-    test("runs the command wrapped, with the caches of the confinement", async () => {
+    test("runs the command wrapped, with the home of the run", async () => {
       expect(await run(SHOW, { confined })).toMatchObject({
-        stdout: "/w:/r|/cache|/empty|unset|1",
+        stdout: "/w:/r|/h|/empty|unset|1",
       });
     });
 
@@ -109,7 +110,7 @@ describe("createScheduledCommandRunner", () => {
     test("lends the login of gh in a folder that only this command may read", async () => {
       expect(
         await run(SHOW, { confined, passGhLogin: true, lentDir: "/lent" }),
-      ).toMatchObject({ stdout: "/w:/r:/lent|/cache|/lent|unset|1" });
+      ).toMatchObject({ stdout: "/w:/r:/lent|/h|/lent|unset|1" });
     });
 
     test("does not run a command that should get a login that cannot be read", async () => {

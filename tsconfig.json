@@ -6,7 +6,6 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "jsx": "react-jsx",
-    "allowJs": false,
     "types": ["bun", "react"],
 
     // バンドラー向けの設定
@@ -27,7 +26,6 @@
     "noImplicitReturns": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noPropertyAccessFromIndexSignature": false,
 
     "paths": {
       "@/*": ["./src/*"],
@@ -40,5 +38,5 @@
     }
   },
 
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["node_modules"]
 }

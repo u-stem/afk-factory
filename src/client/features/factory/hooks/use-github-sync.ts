@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import { readGithubNow } from "@/client/features/factory/api/factory-api";
@@ -15,6 +15,7 @@ import {
   type GithubSyncWait,
   githubSyncWait,
 } from "@/client/features/factory/lib/github-sync";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import type { GithubIntake } from "@/shared/api-types";
 
 /** ラベルを付けた Issue と PR の同期。上の帯の「同期」と ⌘K が、同じものを使う。 */
@@ -46,6 +47,7 @@ export function useGithubSync(
   kinds: GithubSyncKinds,
 ): GithubSync {
   const router = useRouter();
+  const phone = usePhoneWidth();
   // 押した後の答え。読み直した様子が届いたら、捨てる。
   const [answer, setAnswer] = useState<GithubIntake | null>(null);
   const [sending, setSending] = useState(false);
@@ -71,10 +73,13 @@ export function useGithubSync(
     }
   }
 
-  useEffect(() => {
-    const message =
-      finished === null ? null : githubSyncFailureToast(finished.failures);
+  // 画面の幅が変わっただけで、同じことをもう一度知らせない。
+  const notifyFailures = useEffectEvent((progress: GithubSyncProgress) => {
+    const message = githubSyncFailureToast(progress.failures, phone);
     if (message !== null) notifyError(message);
+  });
+  useEffect(() => {
+    if (finished !== null) notifyFailures(finished);
   }, [finished]);
 
   async function send() {

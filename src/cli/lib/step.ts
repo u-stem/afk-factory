@@ -1,6 +1,7 @@
 import { valueAt } from "@/cli/lib/array";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, truncate } from "@/cli/lib/text";
+import { formatSeconds } from "@/shared/duration";
 
 /**
  * 待つ間の1行の描き方。
@@ -123,18 +124,13 @@ export function stepMode(io: {
   return still ? "static" : "spinner";
 }
 
-function minutesText(seconds: number): string {
-  return `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
-}
-
 /**
  * 待っている間に添える経過。秒に切り捨て、1分を超えたら分と秒で書く。
  *
  * @param ms 経過(ミリ秒)。
  */
 export function liveElapsed(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  return seconds < 60 ? `${seconds}秒` : minutesText(seconds);
+  return formatSeconds(ms);
 }
 
 /**
@@ -144,7 +140,7 @@ export function liveElapsed(ms: number): string {
  */
 export function doneElapsed(ms: number): string {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}秒`;
-  return minutesText(Math.floor(ms / 1000));
+  return formatSeconds(ms);
 }
 
 // 書いている途中の、待つ間の1行。

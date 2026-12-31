@@ -2,7 +2,6 @@
   "entry": [
     "src/client/main.tsx",
     "src/cli/main.ts",
-    "src/client/components/ui/*.tsx",
     "src/client/pwa/sw.ts",
     "src/client/diagram/worker.ts",
     "src/server/infrastructure/agent/factory-stage/*.ts",
@@ -12,5 +11,8 @@
     "tools/mutation/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts"],
+  "ignoreIssues": {
+    "src/client/components/ui/*.tsx": ["exports", "types"]
+  },
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
 }

@@ -54,6 +54,7 @@ afterEach(() => {
 const PATHS = {
   worktree: "/w",
   clone: "/c",
+  home: "/h",
   outputs: [],
   runFolders: [],
 };

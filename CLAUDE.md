@@ -128,7 +128,7 @@
   - JSDoc（`/** */`）も、実装の補足（`//`）も同じ
   - 設定ファイル（`.cjs`、`tsconfig.json`、YAML、TOML、`.gitignore`）のコメントも同じ
 - 識別子、エラーメッセージ、ログの文言は英語のまま書く
-- 生成されたファイルのコメントは書き換えない（shadcn/ui の部品、`bun-env.d.ts`）
+- 生成されたファイルのコメントは書き換えない（shadcn/ui の部品）
 - バージョンの注記（`# v7.0.1` など）は、依存の更新ツールが読むので英語のまま残す
 - 書き方は [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html#comments-documentation) に従う
   - 使う人に向けた説明は JSDoc で、実装の補足は `//` で書く
@@ -318,8 +318,10 @@
   - 数え方と検査の限界は、`docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
 - 文体は、フォルダごとに決める
-  - です・ます調: README、`docs/guide/`、`docs/reference/`、`templates/`
-  - だ・である調: ほかの `docs/`
+  - です・ます調: 次の文書とフォルダ
+    - README、CONTRIBUTING、SECURITY
+    - `docs/guide/`、`docs/reference/`、`templates/`
+  - だ・である調: CLAUDE.md と、ほかの `docs/`
   - 利用者向けの説明は、README の文体を保つため
 - 文の書き方（用語、文体、句読点、スペース）の決まりと検査は、`docs/development/writing.md` にある
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く

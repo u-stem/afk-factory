@@ -11,11 +11,15 @@ import {
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
+import { MOCKUP_REDO_TEXTS } from "@/shared/mockup-revision-text";
 
 /** やり直しのダイアログで、エラーを結ぶ欄の名前。欄は、注文だけである。 */
 type RedoErrorField = "note";
 
 const FIELD_ORDER = ["note"] as const satisfies readonly RedoErrorField[];
+
+/** やり直しか直しを頼んだ結果のうち、失敗のもの。 */
+export type RedoFailure = Exclude<RedoGateResult, { readonly ok: true }>;
 
 /** やり直しのダイアログに出すエラー。 */
 export type RedoFormErrors = SharedFormErrors<RedoErrorField>;
@@ -46,32 +50,49 @@ export function isBlankRedoNote(note: string): boolean {
  */
 export function redoFailureErrors(
   target: Pick<RedoTarget, "document" | "gate">,
-  failure: Exclude<RedoGateResult, { readonly ok: true }>,
+  failure: RedoFailure,
 ): RedoFormErrors {
   const texts = GATE_DOCUMENT_TEXTS[target.document];
-  const fromDesign = target.gate !== target.document;
+  return failureErrors(
+    target.gate === target.document
+      ? {
+          stale: texts.redoStale,
+          worktreeMissing: texts.redoWorktreeMissing,
+          unaffordable: texts.redoUnaffordable,
+        }
+      : REDO_FROM_REQUIREMENTS_TEXTS,
+    failure,
+  );
+}
+
+/**
+ * 画面のモックアップの直しを頼んだ結果のうち、失敗を、ダイアログに出すエラーにする。
+ *
+ * @param failure 直しを頼んだ結果のうち、失敗のもの。
+ * @returns ダイアログに出すエラー。出す場所は、`redoFailureErrors` と同じである。
+ */
+export function mockupRedoFailureErrors(failure: RedoFailure): RedoFormErrors {
+  return failureErrors(MOCKUP_REDO_TEXTS, failure);
+}
+
+// 断られた理由ごとの文から、エラーを作る。
+function failureErrors(
+  texts: {
+    readonly stale: string;
+    readonly worktreeMissing: string;
+    readonly unaffordable: string;
+  },
+  failure: RedoFailure,
+): RedoFormErrors {
   switch (failure.reason) {
     case "invalid":
       return groupFieldErrors(failure.errors, FIELD_ORDER, describeFieldError);
     case "stale":
-      return {
-        ...NO_ERRORS,
-        form: fromDesign ? REDO_FROM_REQUIREMENTS_TEXTS.stale : texts.redoStale,
-      };
+      return { ...NO_ERRORS, form: texts.stale };
     case "worktree_missing":
-      return {
-        ...NO_ERRORS,
-        form: fromDesign
-          ? REDO_FROM_REQUIREMENTS_TEXTS.worktreeMissing
-          : texts.redoWorktreeMissing,
-      };
+      return { ...NO_ERRORS, form: texts.worktreeMissing };
     case "unaffordable":
-      return {
-        ...NO_ERRORS,
-        form: fromDesign
-          ? REDO_FROM_REQUIREMENTS_TEXTS.unaffordable
-          : texts.redoUnaffordable,
-      };
+      return { ...NO_ERRORS, form: texts.unaffordable };
     case "not_found":
       return { ...NO_ERRORS, form: REDO_NOT_FOUND_MESSAGE };
     case "network":
@@ -84,14 +105,12 @@ export function redoFailureErrors(
 }
 
 /**
- * 設計のやり直しを頼めなかったときに、画面を読み直すか。
+ * やり直しか直しを頼めなかったときに、画面を読み直すか。
  *
  * 見せた文書が今と違うときと、タスクがないときは、画面が古いので、読み直して今の状態を出す。
  *
  * @param failure やり直しを頼んだ結果のうち、失敗のもの。
  */
-export function reloadsAfterRedoFailure(
-  failure: Exclude<RedoGateResult, { readonly ok: true }>,
-): boolean {
+export function reloadsAfterRedoFailure(failure: RedoFailure): boolean {
   return failure.reason === "stale" || failure.reason === "not_found";
 }

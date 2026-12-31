@@ -5,7 +5,7 @@ import type { ConfinedPaths } from "@/server/domain/run-place";
 /** 囲いの決まりを作る材料。パスはどれも、シンボリックリンクをたどった後の絶対パス。 */
 export type ConfinementScope = ConfinedPaths & {
   /** 利用者のホーム。 */
-  readonly home: string;
+  readonly userHome: string;
   /** 認証と、個人の記録の置き場。ファイルのこともある。 */
   readonly privatePaths: readonly string[];
   /** ファクトリーのデータの置き場。DB、ログイン、鍵、ほかの実行がある。 */
@@ -104,7 +104,7 @@ function claudeFiles(claudeTemp: string | null): string {
  * 依存のコードが、利用者の認証を盗み、囲いの外で動くものを植え込むのを防ぐ。
  * 後に書いた決まりが勝つ。全部を許すところから始め、次を断る。
  *
- * - 書き込み: 作業のフォルダ、複製、道具のキャッシュ、一時フォルダ、報告と録画と撮影の画像のほか
+ * - 書き込み: 作業のフォルダ、複製、専用のホーム、道具のキャッシュ、一時フォルダ、報告と録画と撮影の画像のほか
  *   - claude が動かすコマンドには、claude の一時フォルダの、いまのフォルダを伝えるファイルも許す
  *   - 書いてよいフォルダも、根そのものは断る。リンクに差し替えて、次のコマンドの囲いを広げられるため
  *   - 複製と作業のフォルダの、git の設定は断る(`gitSettings`)
@@ -125,8 +125,9 @@ function claudeFiles(claudeTemp: string | null): string {
  * @returns `sandbox-exec -p` に渡す文。
  */
 export function confinementProfile(scope: ConfinementScope): string {
-  const { home, worktree, clone, cacheDir, systemTempFolders } = scope;
-  const ownFolders = [worktree, clone, cacheDir];
+  const { userHome, worktree, clone, home, cacheDir, systemTempFolders } =
+    scope;
+  const ownFolders = [worktree, clone, home, cacheDir];
   const own = each("subpath", ownFolders);
   const readable = [
     ...ownFolders,
@@ -141,7 +142,7 @@ export function confinementProfile(scope: ConfinementScope): string {
     join(folder, "xcrun_db"),
   );
   const above = [...new Set(readable.flatMap(ancestorsOf))];
-  const tools = TOOL_FOLDERS.map((name) => join(home, name));
+  const tools = TOOL_FOLDERS.map((name) => join(userHome, name));
   const ports = scope.deniedPorts.map((port) => `localhost:${port}`);
   return `(version 1)
 (allow default)
@@ -151,7 +152,7 @@ export function confinementProfile(scope: ConfinementScope): string {
 (allow file-write* ${own} ${each("prefix", scope.outputs)})
 ${claudeFiles(scope.claudeTemp)}(deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
 (deny user-preference-write)
-(deny file-read* (regex #"^${inPattern(home)}/[^.]"))
+(deny file-read* (regex #"^${inPattern(userHome)}/[^.]"))
 (allow file-read* ${each("subpath", tools)})
 (deny file-read* ${each("subpath", scope.privatePaths)} ${each("subpath", scope.dataFolders)})
 (allow file-read* (subpath "/dev") ${each("subpath", readable)})

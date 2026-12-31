@@ -14,6 +14,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { reviewDesignOf } from "@/server/application/review-design";
+import { writeReviewScreens } from "@/server/application/review-screens";
 import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
@@ -1243,6 +1244,11 @@ async function reviewTask(context: RunContext): Promise<string> {
     context,
     target.facts.originRequest?.design?.mockupRunId,
   );
+  const screens = await writeReviewScreens(
+    context,
+    target.facts.originRequest?.screenshots,
+    target.headSha,
+  );
   const first = reviewPrompt(
     {
       pullRequestNumber: target.pullRequestNumber,
@@ -1253,6 +1259,7 @@ async function reviewTask(context: RunContext): Promise<string> {
       methods: context.methods,
       ...target.facts,
       mockupFile,
+      screens,
     },
     () => context.deps.ids.generate(),
   );

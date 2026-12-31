@@ -47,13 +47,13 @@ import {
   createFakePrePrReviews,
   createFakeReviewReaders,
   createFakeRunDesigns,
+  createFakeRunImages,
   createFakeRunLaunches,
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunScreenshots,
   createFakeRunSessions,
   createFakeScreenshotFiles,
-  NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -245,6 +245,22 @@ const WITH_MOCKUP: OriginRequest = {
     sections: ["screen"],
     shared: false,
     mockupRunId: "run-design",
+  },
+};
+
+// 先頭のコミットで画面を撮った依頼。
+const WITH_SCREENS: OriginRequest = {
+  ...WITH_MOCKUP,
+  screenshots: {
+    runId: "run-origin",
+    headSha: HEAD,
+    mockupRunId: "run-design",
+    mockupApproved: true,
+    createdAt: new Date("2026-12-25T00:00:00.000Z"),
+    state: "finished",
+    outcome: "captured",
+    reason: null,
+    screens: [{ name: "Search", wide: true, narrow: false }],
   },
 };
 
@@ -507,6 +523,8 @@ type Options = {
   stopsWhileReading?: boolean;
   /** PR を作ったタスクの、元の依頼の読み出し。省くと、記録で決まらない PR。 */
   readOriginRequest?: RunWorkItemDeps["readOriginRequest"];
+  /** PR を作った実行が残した、撮った画面の画像。省くと、ない。 */
+  screenshotFiles?: RunWorkItemDeps["screenshotFiles"];
   textDiff?: (from: string, to: string) => string;
   /** 実行の作業ログの読み出し。省くと、空のログ。 */
   readWorkLog?: (stopRun: () => void) => Promise<WorkLogSource>;
@@ -665,7 +683,7 @@ function setUp(options: Options = {}) {
       clear: () => Promise.reject(new Error("not used")),
     },
     runRecordings: createFakeRunRecordings(),
-    screenshotFiles: createFakeScreenshotFiles(),
+    screenshotFiles: options.screenshotFiles ?? createFakeScreenshotFiles(),
     runScreenshots: createFakeRunScreenshots(),
     claimChecks: createFakeClaimChecks(),
     workLog: {
@@ -696,7 +714,7 @@ function setUp(options: Options = {}) {
       },
     ]),
     replaceFile: async () => {},
-    ...NO_IMAGES,
+    ...createFakeRunImages({}).deps,
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
     mockupRevisions: createFakeMockupRevisions(),
@@ -4565,6 +4583,23 @@ describe("a review that resumes", () => {
       world.requests[0]?.prompt.includes(path),
       world.requests[0]?.readableFiles,
     ]).toEqual([true, [path]]);
+  });
+
+  test("hands the captured screens of the head as files that may be read", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record(),
+      readOriginRequest: () => WITH_SCREENS,
+      screenshotFiles: createFakeScreenshotFiles({ images: ["1-wide.png"] }),
+    });
+
+    await world.start();
+
+    const path = "/data/runs/run-1/images/screens/1-wide.png";
+    expect([
+      world.requests[0]?.prompt.includes(path),
+      world.requests[0]?.readableFiles,
+    ]).toEqual([true, ["/data/runs/run-1/mockup.html", path]]);
   });
 
   test("does not repeat the original request in the same session", async () => {

@@ -448,11 +448,15 @@ export async function seedImplementation(
     durationMinutes: 9,
     result: "succeeded",
     costUsd: 0.8,
-    changes: prRunChanges({
-      repository: "acme/store-site",
-      number: 7,
-      seed: "2",
-    }),
+    changes: {
+      ...prRunChanges({
+        repository: "acme/store-site",
+        number: 7,
+        seed: "2",
+      }),
+      // 初期設定は、Docker を選ばなければ、囲いの中で動く。
+      placeKind: "confined",
+    },
   });
   move("setup", "todo", "running", {
     reason: "start",

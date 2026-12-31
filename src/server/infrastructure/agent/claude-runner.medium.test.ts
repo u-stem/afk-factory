@@ -1421,6 +1421,7 @@ describe("createClaudeRunner", () => {
       BASH_DEFAULT_TIMEOUT_MS: "600000",
       BASH_MAX_TIMEOUT_MS: "1800000",
       GIT_TERMINAL_PROMPT: "0",
+      TURBO_CACHE_DIR: ".turbo/cache",
       GH_CONFIG_DIR: "/data/gh-empty",
       GIT_CONFIG_COUNT: "4",
       GIT_CONFIG_KEY_0: "credential.helper",
@@ -1535,6 +1536,7 @@ describe("the telemetry of createClaudeRunner", () => {
         "BASH_DEFAULT_TIMEOUT_MS",
         "BASH_MAX_TIMEOUT_MS",
         "GIT_TERMINAL_PROMPT",
+        "TURBO_CACHE_DIR",
         "GH_CONFIG_DIR",
         "GIT_CONFIG_COUNT",
         "GIT_CONFIG_KEY_0",
@@ -1878,7 +1880,13 @@ describe("createClaudeRunner reading audit", () => {
 });
 
 describe("createClaudeRunner with its commands in the confinement", () => {
-  const paths = { worktree: "/w", clone: "/c", outputs: [], runFolders: [] };
+  const paths = {
+    worktree: "/w",
+    clone: "/c",
+    home: "/h",
+    outputs: [],
+    runFolders: [],
+  };
   const CONFINED = { kind: "confined", paths } as const;
   const confined = () =>
     request({ place: CONFINED, extensionDir: join(folder, "ext") });

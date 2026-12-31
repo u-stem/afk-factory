@@ -20,9 +20,19 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 - 細かい条件と例外は、[docs/reference/](./docs/reference/) にあります
 - どの文書に何が書いてあるかは、[文書の地図](./docs/README.md) にあります
 
+## 報告と参加
+
+- 不具合の報告、要望、PR の出し方は、[開発に参加するには](./CONTRIBUTING.md) にあります
+- 脆弱性は、公開の Issue に書かず、[脆弱性の報告](./SECURITY.md) に従って知らせてください
+
 ## 開発
 
 確認コマンドと実装の方針は [CLAUDE.md](./CLAUDE.md) にまとめています。
 変更を終える前に、そこに並んだ確認をすべて通してください。
 clone した後は、`bunx lefthook install` で Git のフックを入れてください。
 フックが何をいつ検査するかは、`lefthook.yml` にあります。
+
+## ライセンス
+
+このリポジトリのコードは、[MIT License](./LICENSE) の条件で使えます。
+取り込んだコードの著作権表示は、[第三者の表示](./THIRD_PARTY_NOTICES.txt) にあります。
