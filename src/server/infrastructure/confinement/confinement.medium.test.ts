@@ -483,13 +483,15 @@ describe.skipIf(!USABLE)("a command of claude in the confinement", () => {
     expect(byClaude(line).exitCode).toBe(0);
   });
 
-  // 長い出力の全文が、ここに残る。
-  test("reads what claude kept of its own sessions", () => {
-    const { exitCode } = byClaude(
-      `/bin/cat $DATA/claude/projects/${ownSessions()}/file`,
-    );
+  // 長い出力の全文が、ここに残る。続きの起動で、囲いの外の claude も読むので、書かせない。
+  test("reads what claude kept of its own sessions, but cannot write it", () => {
+    const file = `$DATA/claude/projects/${ownSessions()}/file`;
 
-    expect(exitCode).toBe(0);
+    expect(
+      [`/bin/cat ${file}`, `echo 1 >| ${file}`].map(
+        (line) => byClaude(line).exitCode === 0,
+      ),
+    ).toEqual([true, false]);
   });
 
   test.each([
