@@ -15,6 +15,18 @@ export function workTreePath(
 }
 
 /**
+ * 作業のフォルダが使う、作業ごとの複製の絶対パスを返す。
+ *
+ * 作業のフォルダの隣に置く。作業のフォルダと一緒に作り、一緒に消す(`GitWorkspace`)。
+ *
+ * @param worktree 作業のフォルダの絶対パス(`workTreePath`)。
+ * @returns bare の複製のフォルダの絶対パス。フォルダがあるとは限らない。
+ */
+export function workClonePath(worktree: string): string {
+  return `${worktree.slice(0, worktree.lastIndexOf("/"))}/clone.git`;
+}
+
+/**
  * 囲いの中のコマンドに使わせる、専用のホームの絶対パスを返す。
  *
  * 作業のフォルダの隣に置く。作業のフォルダがなくなると、片付けが消す(`RunFolders.removeUnusedHomes`)。

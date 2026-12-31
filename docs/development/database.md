@@ -2726,11 +2726,11 @@
 | ------------------- | ------- | ------------------------------------------------------------------------- |
 | `run_id`            | text    | 主キー。NOT NULL。片付ける実行の ID                                       |
 | `repository`        | text    | worktree を作った複製の、リポジトリの正式な表記（`owner/name`）。NOT NULL |
-| `branch`            | text    | 消す、複製のローカルのブランチ。NOT NULL                                  |
+| `branch`            | text    | 実行が使った、作業のブランチ。NOT NULL                                    |
 | `remove_run_folder` | integer | 実行のフォルダごと消すか。NOT NULL。0 か 1                                |
 | `due_at`            | integer | 片付けてよくなる時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
 
-- 実行の作業のフォルダと複製のローカルのブランチを、後で片付ける予定を持つ
+- 実行の作業のフォルダと、作業ごとの複製を、後で片付ける予定を持つ
   - いつ予定に残すかは、[docs/factory/pipeline.md](../factory/pipeline.md) の「片付け」にある
 - 片付けるときは、行を取り出して（消して）から片付ける
   - 取り出しと削除は、1つの文で行う

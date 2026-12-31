@@ -4,14 +4,13 @@ import { createOpenConfinement } from "@/server/application/open-confinement";
 
 const RUN = {
   id: "run-2",
-  repository: "acme/web",
   originRunId: null,
   continuesRunId: null,
 };
 
 const PATHS = {
   worktree: "/runs/run-2/worktree",
-  clone: "/repos/acme/web.git",
+  clone: "/runs/run-2/clone.git",
   home: "/runs/run-2/home",
   outputs: [
     "/runs/run-2/mutation-report.json",
@@ -38,7 +37,6 @@ function setUp(problem?: string | Error) {
     git: { readIdentity: async () => AUTHOR },
     folders: { dropHome: (ownerId) => steps.push(`drop ${ownerId}`) },
     dirs: { runs: "/runs" },
-    clonePath: (repository) => `/repos/${repository}.git`,
   });
   return { open, prepared, steps };
 }
@@ -61,6 +59,7 @@ describe("createOpenConfinement", () => {
         {
           ...PATHS,
           worktree: "/runs/run-1/worktree",
+          clone: "/runs/run-1/clone.git",
           home: "/runs/run-1/home",
           runFolders: ["/runs/run-1", "/runs/run-2"],
         },

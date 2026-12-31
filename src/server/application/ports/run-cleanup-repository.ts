@@ -1,4 +1,4 @@
-/** 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。 */
+/** 実行の worktree と、その作業ごとの複製を、後で片付ける予定。 */
 export type RunCleanup = {
   readonly runId: string;
   /** worktree を作った複製の、リポジトリの正式な表記(owner/name)。 */

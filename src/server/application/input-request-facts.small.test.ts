@@ -121,8 +121,8 @@ function setUp(options: Options = {}) {
     | "commitsBetween"
     | "readBlob"
   > = {
-    branchHead: async (path, branch) => {
-      calls.push(`branchHead ${path} ${branch}`);
+    branchHead: async (fullName, path, branch) => {
+      calls.push(`branchHead ${fullName} ${path} ${branch}`);
       if (options.headThrows === true) throw new Error("branchHead failed");
       return "head" in options ? options.head : HEAD;
     },

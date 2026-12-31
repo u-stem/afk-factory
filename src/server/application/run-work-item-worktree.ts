@@ -15,7 +15,11 @@ export async function isAt(
 ): Promise<boolean> {
   const { deps, run } = context;
   const branch = await deps.git.currentBranch(context.worktree);
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  const tip = await deps.git.branchHead(
+    run.repository,
+    context.worktree,
+    run.branch,
+  );
   const clean = await deps.git.isClean(context.worktree);
   context.stop.check();
   return branch === run.branch && tip === head && clean;

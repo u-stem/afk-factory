@@ -511,7 +511,11 @@ export async function ensureVerifiedBranch(
   const left = await leftBranch(context);
   if (left !== undefined) throw new RunFailure("publish_failed", left);
   // ブランチの先頭は1回だけ読み、コミットの並びも、先頭との照らし合わせも、その SHA で行う。
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  const tip = await deps.git.branchHead(
+    run.repository,
+    context.worktree,
+    run.branch,
+  );
   const changed =
     tip !== undefined &&
     (await committedShas(context, tip)) !== verified.commits;

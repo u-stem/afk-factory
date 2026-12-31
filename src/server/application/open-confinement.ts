@@ -7,6 +7,7 @@ import {
   mutationReportPath,
   recordingVideoPath,
   screenshotsPath,
+  workClonePath,
   workTreePath,
 } from "@/server/application/run-paths";
 import { workTreeOwnerId } from "@/server/domain/run";
@@ -22,7 +23,7 @@ type OpenedConfinement =
 
 /** 囲いを開く。`mode` が `new` なら、前の準備が残したホームを使わずに、新しく作る。 */
 export type OpenConfinement = (
-  run: Parameters<typeof workTreeOwnerId>[0] & { readonly repository: string },
+  run: Parameters<typeof workTreeOwnerId>[0],
   mode: SandboxRequest["mode"],
 ) => Promise<OpenedConfinement>;
 
@@ -37,16 +38,15 @@ export function createOpenConfinement(deps: {
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly folders: Pick<RunFolders, "dropHome">;
   readonly dirs: { readonly runs: string };
-  /** リポジトリの複製の絶対パス。 */
-  readonly clonePath: (repository: string) => string;
 }): OpenConfinement {
   const { dirs } = deps;
   return async (run, mode) => {
     try {
       const ownerId = workTreeOwnerId(run);
+      const worktree = workTreePath(dirs, ownerId);
       const paths = {
-        worktree: workTreePath(dirs, ownerId),
-        clone: deps.clonePath(run.repository),
+        worktree,
+        clone: workClonePath(worktree),
         home: confinedHomePath(dirs, ownerId),
         outputs: [
           mutationReportPath(dirs, run.id),

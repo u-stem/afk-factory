@@ -96,7 +96,11 @@ async function branchAfterFix(
   const { deps, run } = context;
   const branch = await deps.git.currentBranch(context.worktree);
   if (branch !== run.branch) return "moved";
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  const tip = await deps.git.branchHead(
+    run.repository,
+    context.worktree,
+    run.branch,
+  );
   if (tip === undefined) return "moved";
   if (tip === head) return "unchanged";
   try {

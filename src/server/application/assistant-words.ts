@@ -81,7 +81,7 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   leak_scan_failed: "秘密の値の走査ができませんでした",
   publish_failed:
     "push か PR の作成が通らないか、作業のフォルダを元に戻せませんでした",
-  worktree_missing: "再開する作業のフォルダが見つかりませんでした",
+  worktree_missing: "再開できる作業のフォルダがありませんでした",
   config_exists: "着手のコミットにすでに設定のファイルがあります",
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",

@@ -374,26 +374,13 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   const { deps, run, runKind, stop } = flow;
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   const exists = await deps.git.hasWorktree(worktree);
-  // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
+  // 止めた後は、フォルダがなくても、patch も失敗も書かない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
   stop.check();
   if (!exists) {
-    // 止めている間に、フォルダを消された。続きの作業はないので、残ったブランチと worktree の登録だけを消す。
-    // フォルダがないので、作業を残す patch は書けない。worktree は引き継がず、失敗の後始末に渡さない。
-    // 消せなくても、失敗の種類は変えない。消えた理由を利用者に伝えるため。
-    let detail = `the worktree ${worktree} is gone, so the paused run cannot continue`;
-    // 修正の実行のブランチは、開いた PR のブランチなので、消さない。
-    try {
-      await deps.git.removeWorktree(
-        run.repository,
-        worktree,
-        runKind.kind === "revision" ? null : run.branch,
-      );
-    } catch (error) {
-      detail += `\n\ncleanup failed: ${String(error)}`;
-      // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
-      if (runKind.kind !== "revision") scheduleCleanup(deps, run);
-    }
-    throw new RunFailure("worktree_missing", detail);
+    throw new RunFailure(
+      "worktree_missing",
+      await describeMissing(flow, worktree, sha),
+    );
   }
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
   const reviewing =
@@ -444,6 +431,27 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     failedPreparation,
     usage,
   });
+}
+
+// 続けられない作業のフォルダの、失敗の詳細を書く。止めている間に消されたか、前の版が作ったもので、作業ごとの複製がない。
+// 前の版のものには、変更が残っているので、patch に写す。消されていれば、写せない。
+// レビューの成果は報告なので、レビューの実行では写さない。
+// 残っているものは、どちらでも消さない。やり直すか、次の修正の実行が作り直すときに消える。
+async function describeMissing(
+  { deps, run, item }: RunFlow,
+  worktree: string,
+  sha: string,
+): Promise<string> {
+  const detail = `the worktree ${worktree} is gone or was made by an older version, so the paused run cannot continue`;
+  if (patternOfRun(run, item.kind) === "review") return detail;
+  const patch = `${deps.dirs.runs}/${run.id}/changes.patch`;
+  try {
+    const base = rangeBaseOf({ ...run, startSha: sha });
+    await deps.git.writePatch(worktree, base, patch);
+    return `${detail}; its changes are in ${patch}`;
+  } catch {
+    return detail;
+  }
 }
 
 // 準備を終えた衝突の解消の実行の、マージの材料を、実行の行から読み直す。

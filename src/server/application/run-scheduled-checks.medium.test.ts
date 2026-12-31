@@ -132,8 +132,6 @@ function setUp() {
   const asked: string[] = [];
   const timeouts: number[] = [];
   const events: string[] = [];
-  /** 作業のフォルダを消すときに渡した指定。 */
-  const removeOptions: unknown[] = [];
   const logs: string[] = [];
   const errors: unknown[] = [];
   const sleepWatches = { started: 0, stopped: 0 };
@@ -213,8 +211,7 @@ function setUp() {
           events.push(`create ${fullName} ${path} ${branch} ${sha}`);
           return world.created;
         },
-        removeWorktree: async (fullName, path, branch, removal) => {
-          removeOptions.push(removal);
+        removeWorktree: async (fullName, path, branch) => {
           events.push(`remove ${fullName} ${path} ${branch}`);
           if (world.removeFails) throw new Error("SECRET busy");
         },
@@ -225,8 +222,8 @@ function setUp() {
         },
       },
       dirs: { runs: "/runs" },
-      openConfinement: async ({ id, repository }) => {
-        events.push(`confine ${id} ${repository}`);
+      openConfinement: async ({ id }) => {
+        events.push(`confine ${id}`);
         return world.confinement;
       },
       commands: {
@@ -307,7 +304,6 @@ function setUp() {
     confined,
     timeouts,
     events,
-    removeOptions,
     logs,
     errors,
     asked,
@@ -1435,16 +1431,6 @@ describe("a check that is interrupted", () => {
 });
 
 describe("the cleaning up", () => {
-  test("also removes a folder that git left locked", async () => {
-    const { world, removeOptions, save, start } = setUp();
-    save();
-    world.now = DUE_AT;
-
-    await start()();
-
-    expect(removeOptions).toEqual([{ evenIfLocked: true }]);
-  });
-
   test("is tried again on every round, and the check waits for it", async () => {
     const { world, calls, save, start, progress, rounds, errors } = setUp();
     save();
@@ -1891,7 +1877,7 @@ describe("a check of a repository that needs the confinement", () => {
       [PATHS, PATHS],
       [
         `create acme/web /runs/run-1/worktree afk-check/run-1 ${SHA}`,
-        "confine run-1 acme/web",
+        "confine run-1",
       ],
     ]);
   });

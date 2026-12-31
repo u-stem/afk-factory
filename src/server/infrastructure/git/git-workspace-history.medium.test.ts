@@ -16,6 +16,7 @@ import {
   rejection,
   repos,
   synced,
+  takenIn,
   unrelatedCommitOnOrigin,
   useScratch,
   workspace,
@@ -62,6 +63,7 @@ describe("commitsBetween", () => {
       { "b.txt": "b\n" },
       "feat: add b\n\nCo-Authored-By: afktory <375400908+afktory@users.noreply.github.com>",
     );
+    await takenIn(path);
 
     expect(await workspace().commitsBetween(FULL_NAME, sha, second)).toEqual([
       { sha: first, message: "feat: add a" },
@@ -85,6 +87,7 @@ describe("commitsBetween", () => {
     const path = await worktreeAt(sha);
     const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    await takenIn(path);
 
     expect(
       (await workspace().commitsBetween(FULL_NAME, sha, first)).map(
@@ -136,6 +139,7 @@ describe("commitsBetween", () => {
     const path = await worktreeAt(sha);
     const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     const second = commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    await takenIn(path);
     plantGrafts([second]);
 
     expect(
@@ -150,6 +154,7 @@ describe("commitsBetween", () => {
     const path = await worktreeAt(sha);
     const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     const second = commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    await takenIn(path);
     plantShallow([second]);
 
     expect(

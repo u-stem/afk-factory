@@ -180,7 +180,7 @@ export function workspace(
     lsRemoteTimeoutMs?: number;
     timeoutMs?: number;
   } = {},
-): GitWorkspace {
+): ReturnType<typeof createGitWorkspace> {
   const { env, cloneUrl, ...rest } = options;
   return createGitWorkspace({
     reposDir: repos,
@@ -325,6 +325,35 @@ export function commitIn(
   }
   gitOk(["add", "--all"], worktree);
   return commitIndex((args) => gitOk(args, worktree), ["--message", message]);
+}
+
+// ファクトリーと同じ入口で、worktree のコミットを、共有の複製に取り込む。
+export async function takenIn(
+  worktree: string,
+  branch = "feature/afk-1",
+): Promise<void> {
+  await workspace().branchHead(FULL_NAME, worktree, branch);
+}
+
+// 前の版と同じ形で、共有の複製に worktree とブランチを作り、そのパスを返す。
+export async function oldWorktreeAt(
+  sha: string,
+  branch = "feature/afk-1",
+): Promise<string> {
+  await synced();
+  const path = join(folder, "runs", branch.replaceAll("/", "-"), "worktree");
+  gitOk([
+    `--git-dir=${cloneDir()}`,
+    "worktree",
+    "add",
+    "--quiet",
+    "-b",
+    branch,
+    "--",
+    path,
+    sha,
+  ]);
+  return path;
 }
 
 // 約束が投げた値を返す。投げなければ undefined。

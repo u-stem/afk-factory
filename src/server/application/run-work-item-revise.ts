@@ -1401,7 +1401,11 @@ function endsWithoutCiFix(
 async function untouched(context: RunContext): Promise<boolean> {
   const { git } = context.deps;
   const clean = await git.isClean(context.worktree);
-  const head = await git.branchHead(context.worktree, context.run.branch);
+  const head = await git.branchHead(
+    context.run.repository,
+    context.worktree,
+    context.run.branch,
+  );
   context.stop.check();
   return clean && head === context.base;
 }

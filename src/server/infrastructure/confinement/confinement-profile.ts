@@ -84,6 +84,10 @@ function gitSettings({ worktree, clone }: ConfinedPaths): string {
       "config.worktree",
       "info",
       "info/attributes",
+      // ほかのリポジトリのオブジェクトを、囲いの外の git に読ませられる。
+      "objects",
+      "objects/info",
+      "objects/info/alternates",
     ].map((name) => join(clone, name)),
   ];
   const pointers = String.raw`/worktrees(/[^/]+(/(commondir|config\.worktree|gitdir))?)?$`;
