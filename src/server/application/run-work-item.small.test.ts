@@ -1034,8 +1034,8 @@ function setUp(options: Options = {}) {
         if (options.restoreThrows === true) throw new Error("index.lock");
       },
     },
-    openConfinement: async ({ id }) => {
-      events.push(`confine ${id}`);
+    openConfinement: async ({ id }, mode) => {
+      events.push(`confine ${id} ${mode}`);
       return options.confined ?? { ok: false, detail: "unused" };
     },
     openSandbox:
@@ -10400,7 +10400,13 @@ describe("createRunWorkItem", () => {
           ok: true,
           place: {
             kind: "confined",
-            paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+            paths: {
+              worktree: "/w",
+              clone: "/c",
+              home: "/h",
+              outputs: [],
+              runFolders: [],
+            },
           },
         },
       });
@@ -11467,7 +11473,13 @@ describe("a run of a repository that needs the confinement", () => {
     ok: true,
     place: {
       kind: "confined",
-      paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+      paths: {
+        worktree: "/w",
+        clone: "/c",
+        home: "/h",
+        outputs: [],
+        runFolders: [],
+      },
     },
   } as const;
   const CONFIG_CONFINED: RepoConfig = { ...CONFIG, requires: ["confinement"] };
@@ -11478,7 +11490,7 @@ describe("a run of a repository that needs the confinement", () => {
     await world.start();
 
     expect(world.events.slice(0, 5)).toEqual([
-      "confine run-1",
+      "confine run-1 new",
       "confined: bun install",
       "confined: agent",
       "confined: bun lint",
@@ -11520,7 +11532,7 @@ describe("a run of a repository that needs the confinement", () => {
 
     await world.start();
 
-    expect(world.events).not.toContain("confine run-1");
+    expect(world.events).not.toContain("confine run-1 new");
   });
 
   // 黙って外で動かすと、閉じ込めたはずのコマンドが、認証に届く。
@@ -11540,7 +11552,7 @@ describe("a run of a repository that needs the confinement", () => {
     ]).toEqual([
       "sandbox_failed",
       "not effective",
-      ["confine run-1"],
+      ["confine run-1 new"],
       undefined,
     ]);
   });
@@ -11568,7 +11580,7 @@ describe("a run of a repository that needs the confinement", () => {
       ]).toEqual([
         "extension_mismatch",
         "the headersHelper of the MCP server wiki would run outside the confinement",
-        ["confine run-1", "confined: bun install"],
+        ["confine run-1 new", "confined: bun install"],
       ]);
     });
 

@@ -391,12 +391,18 @@ describe("a command that runs in the confinement", () => {
           `WRAPPED=${worktree}`,
           ...argv,
         ],
-        env: { CACHE: "factory" },
+        env: ({ home }) => ({ CACHE: `${home}/cache` }),
       },
     }).run(folder, command, TIMEOUT_MS, new AbortController().signal, {
       place: {
         kind: "confined",
-        paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+        paths: {
+          worktree: "/w",
+          clone: "/c",
+          home: "/h",
+          outputs: [],
+          runFolders: [],
+        },
       },
       env,
     });
@@ -405,8 +411,8 @@ describe("a command that runs in the confinement", () => {
     expect((await run('printf %s "$WRAPPED"')).output).toBe("/w");
   });
 
-  test("uses the caches of the factory", async () => {
-    expect((await run('printf %s "$CACHE"')).output).toBe("factory");
+  test("uses the caches of the confinement", async () => {
+    expect((await run('printf %s "$CACHE"')).output).toBe("/h/cache");
   });
 
   test("gets the variables that are added for the command", async () => {

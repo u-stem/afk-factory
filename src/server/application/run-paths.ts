@@ -15,6 +15,22 @@ export function workTreePath(
 }
 
 /**
+ * 囲いの中のコマンドに使わせる、専用のホームの絶対パスを返す。
+ *
+ * 作業のフォルダの隣に置く。作業のフォルダがなくなると、片付けが消す(`RunFolders.removeUnusedHomes`)。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。続きの実行も、同じホームを使う。
+ * @returns ホームのフォルダの絶対パス。フォルダがあるとは限らない。
+ */
+export function confinedHomePath(
+  dirs: { readonly runs: string },
+  ownerId: string,
+): string {
+  return `${dirs.runs}/${ownerId}/home`;
+}
+
+/**
  * 実行のエージェントの出力(`agent.jsonl`)の絶対パスを返す。
  *
  * 書く側(起動のたびに追記する)も、作業ログを読む側も、同じパスを使う。場所の決まりを、ここに1つだけ持つ。

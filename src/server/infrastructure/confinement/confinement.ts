@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 
 import type { Confinement } from "@/server/application/ports/confinement";
 import type { ConfinedPaths } from "@/server/domain/run-place";
+import { prepareHomeArgv } from "@/server/infrastructure/confinement/confined-home";
 import {
   confinementProfile,
   type ConfinementScope,
@@ -26,10 +27,12 @@ function ownSessions(worktree: string): string {
   return join("projects", worktree.replaceAll(/[^a-zA-Z0-9]/g, "-"));
 }
 
-// `$1` を読めたら、囲いが効いていない。`$2` に書けなければ、作業ができない。
+// `$1` を読めたら、囲いが効いていない。`$2` に書けなければ、作業ができない。残りは、専用のホームを用意するコマンドである。
 const CHECK = `/bin/cat "$1" >/dev/null 2>&1 && exit 3
 : > "$2" || exit 4
-/bin/rm -f "$2"`;
+/bin/rm -f "$2"
+shift 2
+"$@" || exit 4`;
 
 const PROBLEMS: ReadonlyMap<number, string> = new Map([
   [3, "the commands could still read the data of the factory"],
@@ -112,8 +115,12 @@ export type ConfinedCommands = {
    * @param argv 実行するコマンドのパスか名前と、その引数。
    */
   wrap(paths: ConfinedPaths, argv: readonly string[]): string[];
-  /** 足す環境変数。道具のキャッシュを利用者のものから分け、囲いの中でできない準備を、道具に省かせる。 */
-  readonly env: Readonly<Record<string, string>>;
+  /**
+   * 足す環境変数を作る。ホームを専用のものに替え、囲いの中でできない準備を、道具に省かせる。
+   *
+   * @param paths コマンドが使う場所。
+   */
+  env(paths: ConfinedPaths): Readonly<Record<string, string>>;
 };
 
 /** claude が自分で動かすコマンドを、囲いの中で動かさせるもの。 */
@@ -164,8 +171,9 @@ exec ${argv.map(shellWord).join(" ")} "$@"
 /**
  * リポジトリのコマンドを閉じ込める囲いを、macOS の `sandbox-exec` で作る。
  *
- * 道具のキャッシュは、ファクトリーの置き場に分ける。
- * 利用者のキャッシュに書かせると、そこに仕込まれたコードを、利用者とファクトリーが、囲いの外で動かしうるため。
+ * コマンドには、作業のフォルダごとの専用のホームを使わせる。多くの道具は、ホームの下にキャッシュと記録を書くので、道具ごとに書く場所を許さずに済む。
+ * 利用者のホームに書かせると、そこに仕込まれたコードを、利用者とファクトリーが、囲いの外で動かしうる。
+ * よく使う道具のキャッシュだけは、実行をまたいで `cacheDir` に置く。取り直す時間を省くためで、なくても動く。
  *
  * @param options `command` は `sandbox-exec` のパス。`home` は利用者のホーム。`dataFolders` は、ファクトリーのデータの置き場で、先頭に確かめの目印を書く。
  *   `databasePath` は、ファクトリーの DB のファイル。`readableFolders` は、置き場の中で、読むだけならよいフォルダ。`cacheDir` は、道具のキャッシュを置くフォルダ。
@@ -192,11 +200,12 @@ export function createConfinement(options: {
     options.command,
     "-p",
     confinementProfile({
-      home: real(options.home),
+      userHome: real(options.home),
       privatePaths: PRIVATE_PATHS.map((name) => real(join(options.home, name))),
       dataFolders: options.dataFolders.map(real),
       worktree: real(paths.worktree),
       clone: real(paths.clone),
+      home: real(paths.home),
       outputs: paths.outputs.map(realFile),
       runFolders: paths.runFolders.map(real),
       cacheDir: real(cacheDir),
@@ -217,7 +226,8 @@ export function createConfinement(options: {
     ...enter(paths, { claudeTemp: null, readableFolders: [] }),
     ...argv,
   ];
-  const env = {
+  const env = ({ home }: ConfinedPaths) => ({
+    HOME: home,
     BUN_INSTALL_CACHE_DIR: join(cacheDir, "bun"),
     // husky は、複製の git の設定にフックの場所を書くので、囲いの中では失敗する。フックは動かさないので、省かせる。
     HUSKY: "0",
@@ -225,7 +235,7 @@ export function createConfinement(options: {
     MISE_STATE_DIR: join(cacheDir, "mise-state"),
     XDG_CACHE_HOME: join(cacheDir, "xdg"),
     npm_config_cache: join(cacheDir, "npm"),
-  };
+  });
   return {
     wrap,
     env,
@@ -240,7 +250,10 @@ export function createConfinement(options: {
           ownSessions(real(paths.worktree)),
         ].map((name) => join(real(launch.loginDir), name)),
       });
-      writeFileSync(prefix, prefixScript(argv, { ...env, ...launch.env }));
+      writeFileSync(
+        prefix,
+        prefixScript(argv, { ...env(paths), ...launch.env }),
+      );
       chmodSync(prefix, 0o700);
       return {
         CLAUDE_CODE_SHELL_PREFIX: prefix,
@@ -248,8 +261,9 @@ export function createConfinement(options: {
         AFK_CONFINEMENT_CANARY: canary,
       };
     },
-    async check(paths) {
+    async prepare(paths, author) {
       await mkdir(cacheDir, { recursive: true });
+      await mkdir(paths.home, { recursive: true });
       await writeFile(canary, "");
       const result = await runCommandResult(
         wrap(paths, [
@@ -259,8 +273,13 @@ export function createConfinement(options: {
           "afk-check",
           canary,
           join(cacheDir, CANARY),
+          ...prepareHomeArgv(options.home, author),
         ]),
-        { cwd: paths.worktree, env: {}, timeoutMs: CHECK_TIMEOUT_MS },
+        {
+          cwd: paths.worktree,
+          env: { HOME: paths.home },
+          timeoutMs: CHECK_TIMEOUT_MS,
+        },
       );
       if (typeof result === "string") {
         return `the check of the confinement was ${result}`;
