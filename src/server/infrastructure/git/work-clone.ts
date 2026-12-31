@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { cp, readdir, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 
 // 設定の値。`"` と `\` のほかは、そのまま書ける。
 function quoted(value: string): string {
@@ -104,16 +104,22 @@ export async function writeSharedRefs(
   }
 }
 
-// フォルダの中にある、最初に見つけたリンクのパス。リンクの先には入らない。入ると、輪になったリンクや、ディスクの全体を、数え続ける。
+// 作業ごとの複製の中の、フックの置き場。複製のものと、作業のフォルダで取り出したサブモジュールのもの。
+// 名前が `hooks` でも、参照の置き場の下(`refs/heads/hooks` など)は当てない。
+const HOOKS = /^(worktrees\/[^/]+\/modules\/.+\/)?hooks$/;
+
+// 作業ごとの複製の中にある、最初に見つけたリンクのパス。リンクの先には入らない。入ると、輪になったリンクや、ディスクの全体を、数え続ける。
 async function findLink(
+  workClone: string,
   folder: string,
-  skipped?: string,
 ): Promise<string | undefined> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (entry.name === skipped) continue;
     const path = join(folder, entry.name);
+    if (HOOKS.test(relative(workClone, path))) continue;
     if (entry.isSymbolicLink()) return path;
-    const found = entry.isDirectory() ? await findLink(path) : undefined;
+    const found = entry.isDirectory()
+      ? await findLink(workClone, path)
+      : undefined;
     if (found !== undefined) return found;
   }
   return undefined;
@@ -126,7 +132,7 @@ async function findLink(
  * - ほかのリポジトリのオブジェクトを読ませると、中からは読めない中身が、push するコミットに入りうる
  * - 参照や記録のファイルをリンクに替えると、ファクトリーの git が、リンクの先に書く
  *
- * `hooks` の中は見ない。フックをリンクで入れる道具があり、ファクトリーの git は、フックを読まないため。
+ * フックの置き場の中は見ない。フックをリンクで入れる道具があり、ファクトリーの git は、フックを読まないため。
  *
  * @param workClone 作業ごとの複製のフォルダ。
  * @throws 複製がないか、中にリンクがあるか、ほかのリポジトリのオブジェクトを借りていれば。
@@ -136,7 +142,7 @@ export async function requireSelfContained(workClone: string): Promise<void> {
     throw new Error("the clone of the run is missing");
   const link = lstatSync(workClone).isSymbolicLink()
     ? workClone
-    : await findLink(workClone, "hooks");
+    : await findLink(workClone, workClone);
   if (link !== undefined) {
     throw new Error(`the clone of the run has a link: ${link}`);
   }

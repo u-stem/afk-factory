@@ -450,6 +450,8 @@ type Options = {
   location?: PullRequestTarget | null;
   /** 実行の記録。準備を終えた実行を開き直すときの値。省くと、ない。 */
   record?: PullRequestReviewRecord;
+  /** 再開のときに、使える作業のフォルダがあるか。省くと、ある。 */
+  worktreeExists?: boolean;
   /** 着手のコミットの設定のファイルの文面。省くと、ある(`CONFIG`)。 */
   startConfig?: RepoConfigRead;
   /** 複製を最新にできるか。 */
@@ -783,7 +785,7 @@ function setUp(options: Options = {}) {
         untrustedFlags.push(untrusted);
         return options.worktreeFails !== true;
       },
-      hasWorktree: async () => true,
+      hasWorktree: async () => options.worktreeExists ?? true,
       removeWorktree: async (_repository, worktree) => {
         events.push("removeWorktree");
         removed.push(worktree);
@@ -4023,6 +4025,22 @@ describe("a review that is about to run the code", () => {
 });
 
 describe("a review that resumes", () => {
+  // 前の版が作った作業のフォルダには、PR の先頭が残っている。
+  test("writes no patch of a worktree that it cannot use", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      worktreeExists: false,
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.inspected.filter((name) => name === "writePatch"),
+    ]).toEqual(["worktree_missing", []]);
+  });
+
   test("keeps the text of the run of the code when its report cannot be read", async () => {
     const world = setUp({
       run: pausedAt("verifying", "session-1"),

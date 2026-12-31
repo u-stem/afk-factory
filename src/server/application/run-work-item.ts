@@ -374,7 +374,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   const { deps, run, runKind, stop } = flow;
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   const exists = await deps.git.hasWorktree(worktree);
-  // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
+  // 止めた後は、フォルダがなくても、patch も失敗も書かない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
   stop.check();
   if (!exists) {
     throw new RunFailure(
@@ -435,13 +435,15 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
 
 // 続けられない作業のフォルダの、失敗の詳細を書く。止めている間に消されたか、前の版が作ったもので、作業ごとの複製がない。
 // 前の版のものには、変更が残っているので、patch に写す。消されていれば、写せない。
+// レビューの成果は報告なので、レビューの実行では写さない。
 // 残っているものは、どちらでも消さない。やり直すか、次の修正の実行が作り直すときに消える。
 async function describeMissing(
-  { deps, run }: RunFlow,
+  { deps, run, item }: RunFlow,
   worktree: string,
   sha: string,
 ): Promise<string> {
   const detail = `the worktree ${worktree} is gone or was made by an older version, so the paused run cannot continue`;
+  if (patternOfRun(run, item.kind) === "review") return detail;
   const patch = `${deps.dirs.runs}/${run.id}/changes.patch`;
   try {
     const base = rangeBaseOf({ ...run, startSha: sha });

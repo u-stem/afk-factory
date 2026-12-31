@@ -139,9 +139,13 @@ describe("requireSelfContained", () => {
   });
 
   // フックをリンクで入れる道具がある。ファクトリーの git は、フックを読まない。
-  test("accepts hooks that are links", async () => {
-    mkdirSync(at("own.git/hooks"));
-    symlinkSync(at("private.git"), at("own.git/hooks/pre-commit"));
+  test.each([
+    ["the repository", "own.git/hooks"],
+    ["a submodule", "own.git/worktrees/w/modules/sub/hooks"],
+    ["a submodule in a folder", "own.git/worktrees/w/modules/lib/sub/hooks"],
+  ])("accepts hooks of %s that are links", async (_what, hooks) => {
+    mkdirSync(at(hooks), { recursive: true });
+    symlinkSync(at("private.git"), at(`${hooks}/pre-commit`));
 
     expect(await check()).toBe("passed");
   });
@@ -178,6 +182,22 @@ describe("requireSelfContained", () => {
         symlinkSync(at("private.git"), at("own.git/refs/heads"));
       },
       () => `has a link: ${at("own.git/refs/heads")}`,
+    ],
+    [
+      "has a link among its branches whose names start with hooks",
+      () => {
+        mkdirSync(at("own.git/refs/heads/hooks"), { recursive: true });
+        symlinkSync(at("private.git"), at("own.git/refs/heads/hooks/a"));
+      },
+      () => `has a link: ${at("own.git/refs/heads/hooks/a")}`,
+    ],
+    [
+      "has a link in a submodule",
+      () => {
+        mkdirSync(at("own.git/worktrees/w/modules"), { recursive: true });
+        symlinkSync(at("private.git"), at("own.git/worktrees/w/modules/sub"));
+      },
+      () => `has a link: ${at("own.git/worktrees/w/modules/sub")}`,
     ],
     [
       "is a link itself",
