@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -66,6 +67,7 @@ import {
 } from "@/server/infrastructure/git/remote-auth";
 import {
   copyObjects,
+  originSetting,
   prepareWorkClone,
   requireSelfContained,
   writeSharedRefs,
@@ -182,10 +184,7 @@ type GitCall = {
 };
 
 // 作業のフォルダを扱うために、一時のリポジトリで動かす git の呼び出し。
-type WorktreeCall = GitCall & {
-  readonly gitDir: string;
-  readonly config: readonly string[];
-};
+type WorktreeCall = GitCall & { readonly gitDir: string };
 
 // 信頼しない木を扱う git に渡す環境変数。
 // PR の `.gitattributes` が、利用者の設定の textconv、filter、LFS の smudge の名前を指せば、git が、利用者の設定のコマンドを、PR の木に対して動かす。
@@ -1577,15 +1576,16 @@ export function createGitWorkspace(options: {
       await requireSelfContained(workClone);
       await copyShared(clonePath(fullName), workClone);
       const restore = async (call: WorktreeCall) => {
+        // 利用者の設定のフィルタが使う。Git LFS は、足りないファイルを origin から取る。
+        appendFileSync(
+          join(call.gitDir, "config"),
+          originSetting(cloneUrl(fullName)),
+        );
         // `-f` は、コミットしていない変更を捨てる。`--end-of-options` で、後ろの値をオプションと読ませない。
-        // origin は、利用者の設定のフィルタが使う。Git LFS は、足りないファイルをそこから取る。
         await must(
           "checkout",
           ["--quiet", "-f", "--detach", "--end-of-options", sha],
-          {
-            ...call,
-            config: [...call.config, `remote.origin.url=${cloneUrl(fullName)}`],
-          },
+          call,
         );
         // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
         await must("clean", ["--quiet", "-ffd"], call);

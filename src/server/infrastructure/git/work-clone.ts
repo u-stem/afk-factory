@@ -11,6 +11,15 @@ function quoted(value: string): string {
 }
 
 /**
+ * リポジトリの設定のファイルに書く、origin の URL の文を作る。
+ *
+ * @param url origin の URL。
+ */
+export function originSetting(url: string): string {
+  return `[remote "origin"]\n\turl = ${quoted(url)}\n`;
+}
+
+/**
  * 作ったばかりの、作業ごとの複製に、設定と、フックを入れる道具が使うフォルダを足す。
  *
  * @param workClone `git init --bare --template=` で作った、作業ごとの複製。
@@ -22,7 +31,7 @@ export function prepareWorkClone(workClone: string, url: string): void {
   // 自動の gc は、ほかのコマンドの書き込みと重なる。
   appendFileSync(
     join(workClone, "config"),
-    `[remote "origin"]\n\turl = ${quoted(url)}\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n`,
+    `${originSetting(url)}[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n`,
   );
 }
 
