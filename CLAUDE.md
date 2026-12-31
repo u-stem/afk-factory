@@ -247,6 +247,9 @@
   - テストは対象のファイルの隣に置く
 - 全体は `bun run test:parallel` で流す
   - 一部のファイルだけを流すときは `COVERAGE=off bun test <パス>` を使う
+  - 作業の途中は、`COVERAGE=off bun test --changed` で、変更に関わるテストを選べる
+    - 選ばれないテストもあるので、最後の全体の代わりにはしない
+    - 限界は `docs/development/testing.md` の「一部のテストだけを流すとき」にある
   - 並行して流す理由と仕組みは `docs/development/testing.md` の「並行して流す」にある
 - ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）
 - JSDoc に保証を書いた純粋な関数には、性質テストも足す
