@@ -3,7 +3,7 @@
 この文書が、文の書き方（用語、文体、句読点、スペース）の決まりの SSOT である。
 
 - 対象は、次のものである
-  - README.md、CLAUDE.md、`docs/` と `templates/` の Markdown
+  - 文書（一覧は `tools/doc-check/documents.ts` の `DOCUMENTS` にある）
     - 作業用の `docs/superpowers/` は含まない
   - 画面と CLI の文言（「画面の文言」の節）
   - コードのコメント（「画面の文言」の節のうち、言葉、読点、表記）

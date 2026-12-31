@@ -2,17 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { digitUnitViolations } from "./digit-unit-spacing";
+import { DOCUMENTS } from "./documents";
 
 // 数と助数詞が、空白を置かずに続けて書かれていることを確かめる(「3時間」「直近2回」「${count}件」)。
-// 対象は、文書(README.md、CLAUDE.md、docs/ と templates/ の下の Markdown)と、
+// 対象は、文書(documents.ts の `DOCUMENTS`)と、
 // ソース(src/ と tools/ の下の ts、tsx、css、md)と、用語の辞書(prh.yml)。
 // 決まりの根拠は docs/development/writing.md の「数と助数詞は続けて書く」にある。
 // 検査の決まりと限界は docs/development/testing.md の「数と助数詞のスペース」にある。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
-
-// 作業用の文書は、コミットしないので読まない。
-const WORKING_DOCS = "docs/superpowers/";
 
 // 失敗したときに、直し方を示す。
 const HOW_TO_FIX =
@@ -86,15 +84,9 @@ function scan(patterns: readonly string[]): string[] {
     .flatMap((pattern) =>
       Array.from(new Bun.Glob(pattern).scanSync({ cwd: REPO_ROOT })),
     )
-    .filter((file) => !file.startsWith(WORKING_DOCS) && !isAllowed(file))
+    .filter((file) => !isAllowed(file))
     .sort();
 }
-
-const documents = [
-  "CLAUDE.md",
-  "README.md",
-  ...scan(["docs/**/*.md", "templates/**/*.md"]),
-];
 
 const sources = [
   "prh.yml",
@@ -119,7 +111,7 @@ async function violationsOf(files: readonly string[]): Promise<string[]> {
 
 describe("the documents", () => {
   test("write a number and its counter without a space", async () => {
-    expect(await violationsOf(documents), HOW_TO_FIX).toEqual([]);
+    expect(await violationsOf(DOCUMENTS), HOW_TO_FIX).toEqual([]);
   });
 });
 

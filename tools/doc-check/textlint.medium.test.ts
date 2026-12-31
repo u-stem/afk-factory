@@ -4,28 +4,18 @@ import { join } from "node:path";
 import { createLinter, loadTextlintrc } from "textlint";
 import { z } from "zod";
 
+import { DOCUMENTS, isDesumasu } from "./documents";
+
 // 文書の書き方が、textlint の決まりに合っているかを確かめる。
-// 対象は、CLAUDE.md、README.md、docs/ と templates/ の下の Markdown。作業用の docs/superpowers/ は除く。
+// 対象は、documents.ts の `DOCUMENTS` にある。
 // 決まりの根拠は docs/development/writing.md にある。値は .textlintrc.json と prh.yml にある。
 // 検査の決まりと限界は docs/development/testing.md の「文書の書き方」にある。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
-const WORKING_DOCS = "docs/superpowers/";
-
 // 設定のファイル。だ・である調の文書用と、です・ます調の文書用。
 const DEARU_CONFIG = ".textlintrc.json";
 const DESUMASU_CONFIG = ".textlintrc.desumasu.json";
-
-// です・ます調で書く文書。README.md と docs/guide/ と docs/reference/ の下と、templates/ の下(利用者が写して読む README)。ほかは、だ・である調で書く。
-function isDesumasu(file: string): boolean {
-  return (
-    file === "README.md" ||
-    file.startsWith("docs/guide/") ||
-    file.startsWith("docs/reference/") ||
-    file.startsWith("templates/")
-  );
-}
 
 // 失敗したときに、決まりの根拠と、設定の場所を示す。
 const HOW_TO_FIX =
@@ -37,18 +27,9 @@ const HOW_TO_FIX =
 // 検査は文書の長さに比例して遅くなるので、文書が育つ余地を見て、大きく取る。
 const DOCUMENT_TIMEOUT_MS = 30_000;
 
-const documents = [
-  "CLAUDE.md",
-  "README.md",
-  ...Array.from(new Bun.Glob("docs/**/*.md").scanSync({ cwd: REPO_ROOT })),
-  ...Array.from(new Bun.Glob("templates/**/*.md").scanSync({ cwd: REPO_ROOT })),
-]
-  .filter((file) => !file.startsWith(WORKING_DOCS))
-  .sort();
-
 const texts = new Map(
   await Promise.all(
-    documents.map(
+    DOCUMENTS.map(
       async (file) =>
         [file, await Bun.file(join(REPO_ROOT, file)).text()] as const,
     ),
@@ -65,7 +46,7 @@ const dearuLinter = await createLinterFor(DEARU_CONFIG);
 const desumasuLinter = await createLinterFor(DESUMASU_CONFIG);
 
 describe("the documents", () => {
-  test.each(documents.map((file) => [file]))(
+  test.each(DOCUMENTS.map((file) => [file]))(
     "%s follows the writing rules",
     async (file) => {
       const linter = isDesumasu(file) ? desumasuLinter : dearuLinter;
