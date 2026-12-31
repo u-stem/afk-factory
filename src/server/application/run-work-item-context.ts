@@ -936,7 +936,7 @@ export type RunContext = {
    * 組み合わせが原因の CI の修正は、ログを読めないときに取り込まないよう、準備で先に読む。ほかの実行と、再開した実行は持たず、最初の頼みの直前に読む。
    */
   readonly ciLogs?: readonly FailedCheckLog[] | undefined;
-  /** 続きの準備で、通らなかったコマンド。流れの最初の頼みに添えて、エージェントに直させる(`withFailedPreparation`)。 */
+  /** 続きの準備か、衝突の印が残った木の準備で、通らなかったコマンド。流れの最初の頼みに添えて、エージェントに直させる(`withFailedPreparation`)。 */
   readonly failedPreparation?: readonly FailedPreparation[] | undefined;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];

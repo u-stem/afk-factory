@@ -3372,7 +3372,8 @@ describe("withFailedPreparation", () => {
 
   // 調査は、ファイルを変えない。
   test.each([
-    ["change", "リポジトリのファイルのせいなら直し"],
+    ["change", "衝突の印が残ったものも含む"],
+    ["change", "最後に同じコマンドを流し直して"],
     ["investigation", "確かめられなかったことがあれば、報告に書いて"],
   ] as const)("tells what to do about it in a run for %s", (work, advice) => {
     const failed = [{ command: "bun install", output: "no lock" }];
