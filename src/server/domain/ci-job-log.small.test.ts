@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { expectForAll } from "@tools/test-support/property.test-support";
+import { array, boolean, integer, record } from "fast-check";
+
 import {
   allotLogLengths,
   CI_JOB_LOG_LINE_MAX,
@@ -498,6 +501,28 @@ describe("allotLogLengths", () => {
   const sharesOf = (jobs: Parameters<typeof allotLogLengths>[0]) =>
     allotLogLengths(jobs).map(({ share }) => share);
   const later = (length: number) => ({ length, later: true });
+
+  test("gives each job nothing, its whole log, or a useful part, within the total", async () => {
+    const jobs = array(
+      record({
+        length: integer({ min: 1, max: CI_JOB_LOG_MAX * 2 }),
+        later: boolean(),
+      }),
+      { maxLength: 40 },
+    );
+
+    await expectForAll(jobs, (given) => {
+      const shares = sharesOf(given);
+      const useful = shares.every(
+        (share, index) =>
+          share === 0 ||
+          share === given[index]?.length ||
+          (share >= CI_JOB_LOG_MIN && share <= CI_JOB_LOG_MAX),
+      );
+      const total = shares.reduce((sum, share) => sum + share, 0);
+      return useful && total <= CI_JOB_LOGS_TOTAL_MAX;
+    });
+  });
 
   test("gives a job its length, up to the limit of one job", () => {
     expect(
