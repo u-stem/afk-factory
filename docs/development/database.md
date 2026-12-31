@@ -1254,22 +1254,23 @@
 
 ### run_requirements
 
-| 列                | 型      | 意味                                                                        |
-| ----------------- | ------- | --------------------------------------------------------------------------- |
-| `run_id`          | text    | 主キー。要件を書いた実行。`runs.id` への外部キー                            |
-| `requirements`    | text    | NOT NULL。要件の JSON 文字列                                                |
-| `digest`          | text    | NOT NULL。要件の内容の指紋。SHA-256 の16進                                  |
-| `cost_usd`        | real    | NOT NULL。要件が使った金額（米ドル）。要件の役割の合計                      |
-| `active_ms`       | integer | NOT NULL。要件が使った時間（ミリ秒）。要件の役割の合計                      |
-| `created_at`      | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                      |
-| `approved_at`     | integer | 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
-| `approved_digest` | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
+| 列                 | 型      | 意味                                                                        |
+| ------------------ | ------- | --------------------------------------------------------------------------- |
+| `run_id`           | text    | 主キー。要件を書いた実行。`runs.id` への外部キー                            |
+| `requirements`     | text    | NOT NULL。要件の JSON 文字列                                                |
+| `digest`           | text    | NOT NULL。要件の内容の指紋。SHA-256 の16進                                  |
+| `cost_usd`         | real    | NOT NULL。要件が使った金額（米ドル）。要件の役割の合計                      |
+| `active_ms`        | integer | NOT NULL。要件が使った時間（ミリ秒）。要件の役割の合計                      |
+| `created_at`       | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                      |
+| `approved_at`      | integer | 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
+| `approved_digest`  | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
+| `approved_answers` | text    | 要件の点への人の答えの JSON 文字列。NULL なら答えがない                     |
 
 - 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
   - 要件を通る実行（パターンが `requirements_first` か `requirements_design_first`）だけが、行を持つ
   - 設計のやり直しの実行は、要件を書かないので、行を持たない（流れのいちばん新しい要件を使う）
 - 作りは、`run_designs` と同じである
-  - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の2列を後から1回だけ書くことが、同じである
+  - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の列を後から1回だけ書くことが、同じである
   - 要件の記録は、設計の記録とは別の表に置く
     - 要件と設計は、別々に承認し、別々に読むため
     - どちらか一方の表を、もう一方の列で兼ねない
@@ -1315,16 +1316,17 @@
 
 ### run_designs
 
-| 列                | 型      | 意味                                                                        |
-| ----------------- | ------- | --------------------------------------------------------------------------- |
-| `run_id`          | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                            |
-| `design`          | text    | NOT NULL。設計の JSON 文字列                                                |
-| `digest`          | text    | NOT NULL。設計の内容の指紋。SHA-256 の16進                                  |
-| `cost_usd`        | real    | NOT NULL。設計が使った金額（米ドル）。設計の役割の合計                      |
-| `active_ms`       | integer | NOT NULL。設計が使った時間（ミリ秒）。設計の役割の合計                      |
-| `created_at`      | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                      |
-| `approved_at`     | integer | 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
-| `approved_digest` | text    | 人が承認したときに見ていた設計の指紋。NULL なら承認していない               |
+| 列                 | 型      | 意味                                                                          |
+| ------------------ | ------- | ----------------------------------------------------------------------------- |
+| `run_id`           | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                              |
+| `design`           | text    | NOT NULL。設計の JSON 文字列                                                  |
+| `digest`           | text    | NOT NULL。設計の内容の指紋。SHA-256 の16進                                    |
+| `cost_usd`         | real    | NOT NULL。設計が使った金額（米ドル）。設計の役割の合計                        |
+| `active_ms`        | integer | NOT NULL。設計が使った時間（ミリ秒）。設計の役割の合計                        |
+| `created_at`       | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                        |
+| `approved_at`      | integer | 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない   |
+| `approved_digest`  | text    | 人が承認したときに見ていた設計の指紋。NULL なら承認していない                 |
+| `approved_answers` | text    | 人の答えの JSON 文字列。一緒に承認した要件の点の分も含む。NULL なら答えがない |
 
 - 設計（[pipeline.md](../factory/pipeline.md) の「設計」）の記録を持つ
   - 設計を通る実行（パターンが `design_first` か `requirements_design_first`）だけが、行を持つ
@@ -1338,8 +1340,8 @@
 - 設計の内容の列は、足すだけで、書き換えない
   - 同じ実行の設計を、もう一度書こうとすると、実行の ID を添えて例外を投げる
   - 人が確かめた設計と、実装が読んだ設計を、ずらさないため
-- 承認の2列（`approved_at` と `approved_digest`）だけは、後から1回、書く
-  - 人が承認したときに、2列を同じ更新で書く
+- 承認の3列（`approved_at`、`approved_digest`、`approved_answers`）だけは、後から1回、書く
+  - 人が承認したときに、3列を同じ更新で書く
     - タスクの状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
     - 承認だけが書けて、履歴と要求が書けない状態を残さないため
   - 書いたら、変えない
@@ -1347,6 +1349,13 @@
   - 承認が有効なのは、`approved_digest` が、今の設計の指紋と同じときだけである（`documentApproved`）
     - 指紋は、読むときに、保存した文から計算し直した値と確かめてある
   - 承認の決まりは、[pipeline.md](../factory/pipeline.md) の「設計の門」にある
+- `approved_answers` は、点の文と答えの組の並びである
+  - 決まりは、[pipeline.md](../factory/pipeline.md) の「決めることと答え」にある
+  - 読むときに、決まっていない点の後ろへ答えを添える（`withAnswers`）
+    - 指紋は、添える前の文から計算する
+  - 読み戻せなければ、行ごと、設計がないものとして読む
+    - 答えだけを捨てて進むと、人が決めたことと違うものを作るため
+  - 形の確かめは、`src/server/infrastructure/gate-answers-format.ts` にある
 - `design` の形は、domain の `Design` である
   - 欄は、要約、方針、変える見込みのファイル、決まっていない点である
   - 分ける案の欄もある
@@ -1429,6 +1438,8 @@
   - 同じ実行の図解を、もう一度書こうとすると、実行の ID を添えて例外を投げる
 - 行があるのは、描けたときだけである
   - 金額と時間は、起動の記録（`run_launches`）が持つ
+- `overview` は、図の部品と、人が答える問いを持つ
+  - 問いの欄を足す前の行は、問いのない図解として読む
 - `overview` は、エージェントが書いた、信頼しない文である
   - 読み戻すときに、形と長さを確かめる
   - 合わない行は、図解がないものとして読む

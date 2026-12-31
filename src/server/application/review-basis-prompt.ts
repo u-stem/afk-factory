@@ -1,6 +1,7 @@
 import { mockupReviewLines } from "@/server/application/mockup-prompts";
 import { designParts } from "@/server/application/run-work-item-design-prompts";
 import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
+import { answeredNote } from "@/server/domain/gate-answers";
 import type { ReviewDesign } from "@/server/domain/origin-request";
 import type { UntrustedPart } from "@/server/domain/untrusted-text";
 
@@ -46,6 +47,18 @@ function ownSectionsText({ sections, shared }: ReviewDesign): string {
   return `節のうち、このサブタスクが受け持つのは${titles.join("")}です。`;
 }
 
+// 人が画面で答えた点の、読み方の行。要件の点と設計の点を、一緒に見る。
+function answeredLines(
+  openQuestions: readonly string[],
+  design: ReviewDesign | null,
+): readonly string[] {
+  const note = answeredNote([
+    ...openQuestions,
+    ...(design?.design.openQuestions ?? []),
+  ]);
+  return note === "" ? [] : [`- 決まっていなかった点のうち、${note}`];
+}
+
 /**
  * 要件の残りの欄と設計の、読み方の行。
  *
@@ -87,6 +100,7 @@ export function basisLines(
       : [
           `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
         ]),
+    ...answeredLines(openQuestions, design),
     ...mockupReviewLines(mockupFile, design?.shared === true),
     ...(inherited === true || design?.shared === true
       ? [

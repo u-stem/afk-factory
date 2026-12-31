@@ -660,6 +660,15 @@ export const FAKE_OVERVIEW = {
       branches: [],
     },
   ],
+  questions: [
+    {
+      text: "在庫が0のときは、行を隠しますか？",
+      options: ["隠さない", "隠す"],
+      recommended: 1,
+      reason: "隠すと、品切れに気づけないため。",
+      points: [1],
+    },
+  ],
 } as const;
 
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。

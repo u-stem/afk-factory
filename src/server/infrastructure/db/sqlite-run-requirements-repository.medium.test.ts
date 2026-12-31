@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import type { PointAnswer } from "@/server/domain/gate-answers";
 import type { NewRunRequirements } from "@/server/domain/requirements";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -167,6 +168,7 @@ describe("createSqliteRunRequirementsRepository", () => {
       digest: string,
       at: Date,
       runId: string | null = "run-1",
+      answers: readonly PointAnswer[] = [],
     ): boolean {
       return createSqliteWorkItemRepository(db).setStatus(
         "item-1",
@@ -177,7 +179,7 @@ describe("createSqliteRunRequirementsRepository", () => {
           actor: "human",
           reason: "requirements_approved",
           runId,
-          approval: { document: "requirements", digest },
+          approval: { document: "requirements", digest, answers },
         },
       );
     }
@@ -194,6 +196,36 @@ describe("createSqliteRunRequirementsRepository", () => {
           approvedDigest: digestOfRequirements(REQUIREMENTS),
         }),
       );
+    });
+
+    const [POINT = "none"] = REQUIREMENTS.openQuestions;
+
+    test("reads back the answers of the person with the points, under the same digest", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+
+      approve(digestOfRequirements(REQUIREMENTS), AT, "run-1", [
+        { point: POINT, answer: "Yes" },
+      ]);
+
+      const found = repository.findByRun("run-1");
+      expect([found?.openQuestions[0], found?.digest]).toEqual([
+        `${POINT} → 人の答え: Yes`,
+        digestOfRequirements(REQUIREMENTS),
+      ]);
+    });
+
+    test("does not read back a row whose answers are broken, and tells so in the log", () => {
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      db.run(sql`UPDATE run_requirements SET approved_answers = '{'`);
+
+      const found = repository.findByRun("run-1");
+      const logged = error.mock.calls.length;
+      error.mockRestore();
+
+      expect([found, logged]).toEqual([undefined, 1]);
     });
 
     test("does not change an approval that is already written", () => {

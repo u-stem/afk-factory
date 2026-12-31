@@ -427,6 +427,15 @@ export async function approvePush(
   );
 }
 
+/** 設計の承認と一緒に送るもの。 */
+export type DesignApproval = {
+  readonly requirementsDigest?: string | undefined;
+  readonly answers: readonly {
+    readonly question: number;
+    readonly answer: string;
+  }[];
+};
+
 /**
  * 要件か設計の門で止めた実行の、文書を承認する。承認したら、ファクトリーが再開する。
  *
@@ -436,7 +445,7 @@ export async function approvePush(
  * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param digest 画面が見せた文書の指紋。
- * @param requirementsDigest 設計の確認で、一緒に承認する要件の指紋。要件を一緒に見せていなければ省く。
+ * @param design 設計の確認だけで送るもの。`requirementsDigest` は、一緒に承認する要件の指紋で、要件を一緒に見せていなければ省く。`answers` は、図解の問いへの答えで、なければ空。
  * @returns 成功か、失敗の理由。
  */
 export async function approveGateDocument(
@@ -444,8 +453,9 @@ export async function approveGateDocument(
   id: string,
   runId: string,
   digest: string,
-  requirementsDigest?: string,
+  design: DesignApproval = { answers: [] },
 ): Promise<ApprovalResult> {
+  const { requirementsDigest, answers } = design;
   const run = workItems[":id"].runs[":runId"];
   const param = {
     id: encodeURIComponent(id),
@@ -458,10 +468,11 @@ export async function approveGateDocument(
       design: () =>
         run["design-approval"].$post({
           param,
-          json:
-            requirementsDigest === undefined
-              ? { digest }
-              : { digest, requirementsDigest },
+          json: {
+            digest,
+            ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
+            ...(answers.length === 0 ? {} : { answers: [...answers] }),
+          },
         }),
     }),
     // 本文の形の誤り(400)は、画面が送らない形なので、`server` にする。

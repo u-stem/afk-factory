@@ -14,6 +14,7 @@ const MATERIAL: OverviewMaterial = {
     openQuestions: ["How many times?"],
   },
   requirements: undefined,
+  open: [],
   drawn: false,
 };
 
@@ -91,4 +92,19 @@ describe("overviewPrompt", () => {
       expect(promptOf({ drawn }).includes("別の見本がある")).toBe(drawn);
     },
   );
+
+  test("numbers the open points in a fence of their own, and asks for questions", () => {
+    const prompt = promptOf({ open: ["Which failures?", "How many times?"] });
+
+    expect([
+      prompt.includes(
+        "<open-points-n1>\n1. Which failures?\n2. How many times?\n</open-points-n1>",
+      ),
+      prompt.includes("点は <open-points-n1> の区切りの中にあり"),
+    ]).toEqual([true, true]);
+  });
+
+  test("asks for no question when no point is open", () => {
+    expect(promptOf()).toContain("- `questions`: 空にしてください。");
+  });
 });

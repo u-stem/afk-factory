@@ -9,6 +9,7 @@ import type {
   AuditDefectFinding,
   AuditSighting,
 } from "@/server/domain/audit-attribution";
+import type { PointAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { MockupPlace } from "@/server/domain/mockup-revision";
@@ -70,6 +71,7 @@ type CleanupChange =
  *   - 要件か設計の門の「この要件で進める」「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
  *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行にその文書がなければ、承認には何も書かない
  *   - 指紋が今の文書と合うかは、呼ぶ側が確かめる(`documentApproved`)
+ *   - `answers` は、人が承認と一緒に答えた決まっていない点で、承認と同じ行に書く。答えがなければ省く
  *   - `approval.requirements` があれば、設計の承認と一緒に、その実行(`runId`)の要件にも承認を書く。要件と設計の門をまとめた流れで渡す。要件の行は、設計と別の実行のことがある
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、タスクの並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - タスクが完了、中止、着手待ちへ移るときに渡す。そこから先は、並んでいる依頼を始められないため
@@ -107,9 +109,11 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
+    readonly answers?: readonly PointAnswer[];
     readonly requirements?: {
       readonly runId: string;
       readonly digest: string;
+      readonly answers?: readonly PointAnswer[];
     };
   };
   readonly withdrawRequests?: boolean;

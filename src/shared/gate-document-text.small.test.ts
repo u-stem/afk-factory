@@ -65,6 +65,19 @@ describe("designLine", () => {
     );
   });
 
+  test("counts what a person decided, and what was left without an answer", () => {
+    expect(
+      designLine({
+        files: [],
+        openQuestions: ["a", "b", "c"],
+        answers: [
+          { question: "Which?", answer: "MIT" },
+          { question: "Who?", answer: null },
+        ],
+      }),
+    ).toBe("設計: 決めたこと1件、決まっていない点1件");
+  });
+
   test("names only the files when no point is open", () => {
     expect(designLine({ files: ["a"], openQuestions: [] })).toBe(
       "設計: ファイル1件",

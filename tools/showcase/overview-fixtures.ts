@@ -4,6 +4,11 @@ import type { DesignOverview } from "@/server/domain/design-overview";
 import { createSqliteDesignOverviewRepository } from "@/server/infrastructure/db/sqlite-design-overview-repository";
 
 import type { ShowcaseContext } from "./context";
+import {
+  combinedDesignOutput,
+  combinedRequirementsOutput,
+  designOutput,
+} from "./gate-document-fixtures";
 
 /** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い語の並びを持つ。 */
 export const COMBINED_GATE_OVERVIEW: DesignOverview = {
@@ -69,7 +74,62 @@ export const COMBINED_GATE_OVERVIEW: DesignOverview = {
       items: [{ text: "発注の自動化", tone: "plain" }],
     },
   ],
+  questions: [
+    {
+      text: "数を決めていない商品は、どうしますか？",
+      options: ["知らせない", "5個で知らせる"],
+      recommended: 1,
+      reason: "今ある商品は、どれも数を決めていないため。",
+      points: [...combinedRequirementsOutput().openQuestions],
+    },
+    {
+      text: "メールは、いつ送りますか？",
+      options: ["注文の確定のたび", "1日1回まとめて"],
+      recommended: 1,
+      reason: "まとめると、気づくのが最大で1日遅れるため。",
+      points: [combinedDesignOutput().openQuestions[0]],
+    },
+    {
+      text: "宛先は、だれにしますか？",
+      options: ["店の代表のアドレス", "管理者の全員"],
+      recommended: null,
+      reason: "店ごとの受け取り方が、リポジトリからは分からないため。",
+      points: [combinedDesignOutput().openQuestions[1]],
+    },
+  ],
 };
+
+const [RANGE_POINT] = designOutput().openQuestions;
+
+/** 承認して進んだ見本の設計(`designOutput`)の図解。人が答えた問いを持つ。 */
+export const APPROVED_OVERVIEW: DesignOverview = {
+  before: "注文の履歴は、画面で見るだけで、手元に残せない。",
+  after: "期間を選んで、注文の履歴をファイルに書き出せる。",
+  blocks: [
+    {
+      kind: "flow",
+      title: "書き出しの流れ",
+      trunk: [
+        { text: "期間を選ぶ", tone: "person" },
+        { text: "書き出す", tone: "main" },
+        { text: "ファイルを保存", tone: "good" },
+      ],
+      branches: [],
+    },
+  ],
+  questions: [
+    {
+      text: "書き出せる期間は、どこまでにしますか？",
+      options: ["30日", "1年"],
+      recommended: 1,
+      reason: "長い期間は、書き出しに時間がかかるため。",
+      points: [RANGE_POINT],
+    },
+  ],
+};
+
+/** 承認して進んだ見本の設計に、人が選んだ答え。勧めと違う選択肢である。 */
+export const APPROVED_ANSWERS = [{ point: RANGE_POINT, answer: "1年" }];
 
 /** 書き直した設計(`redoneDesignOutput`)の図解。手順と数を持つ。 */
 export const REDONE_OVERVIEW: DesignOverview = {
@@ -94,6 +154,7 @@ export const REDONE_OVERVIEW: DesignOverview = {
       ],
     },
   ],
+  questions: [],
 };
 
 /**

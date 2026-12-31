@@ -189,6 +189,28 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
 } as const;
 
 /**
+ * 設計の確認で、人が答える問いの文字。
+ *
+ * - `heading`: 問いの並びの見出し
+ * - `decided`: 承認した設計の回に出す、答えの並びの見出し
+ * - `recommended`: 勧める選択肢に添える印
+ * - `own`: 選択肢を選ばずに、答えを書くこと
+ * - `unanswered`: 答えのない問いの、答えの代わりの文
+ * - `skipped`: 答えずに承認した問いの、答えの代わりの文
+ * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いの数である
+ */
+export const GATE_QUESTION_TEXTS = {
+  heading: "決めること",
+  decided: "決めたこと",
+  recommended: "おすすめ",
+  own: "自分で書く",
+  unanswered: "回答してください",
+  skipped: "未回答",
+  unansweredEffect: (count: number): string =>
+    `未回答の点が${count}件あり、実装の途中で止まることがあります。`,
+} as const;
+
+/**
  * 図解の下に畳む、文書の全文の行の文字。
  *
  * - `design`: 設計だけを確かめるとき
@@ -462,21 +484,28 @@ export function requirementsLine(
  * サブタスクに分ける案があれば、サブタスクの件数を先に言う。
  * サブタスクに分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *
- * @param design 設計の、ファイルと決まっていない点。
+ * @param design 設計の、ファイルと決まっていない点と、人が答えた問い。
  */
 export function designLine(
   design: Pick<DesignView, "files" | "openQuestions"> & {
     readonly split?: DesignView["split"] | undefined;
+    readonly answers?: DesignView["answers"] | undefined;
   },
 ): string {
+  // 人が問いに答えて承認した設計では、点の数ではなく、問いの数で言う。同じことを聞く点を、1つの問いにまとめているためである。
+  const answers = design.answers ?? [];
+  const decided = answers.filter(({ answer }) => answer !== null).length;
+  const open =
+    answers.length === 0
+      ? design.openQuestions.length
+      : answers.length - decided;
   const parts = [
     ...(design.split != null && design.split.children.length > 0
       ? [`サブタスク${design.split.children.length}件に分ける案`]
       : []),
     ...(design.files.length === 0 ? [] : [`ファイル${design.files.length}件`]),
-    ...(design.openQuestions.length === 0
-      ? []
-      : [`決まっていない点${design.openQuestions.length}件`]),
+    ...(decided === 0 ? [] : [`決めたこと${decided}件`]),
+    ...(open === 0 ? [] : [`決まっていない点${open}件`]),
   ];
   return `${GATE_DOCUMENT_TEXTS.design.label}: ${parts.length === 0 ? "記録あり" : parts.join("、")}`;
 }

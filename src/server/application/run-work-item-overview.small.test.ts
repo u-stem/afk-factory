@@ -18,7 +18,7 @@ import {
 import { drawOverview } from "@/server/application/run-work-item-overview";
 import type { RunDesign } from "@/server/domain/design";
 import { OVERVIEW_LIMITS } from "@/server/domain/design-overview";
-import type { Requirements } from "@/server/domain/requirements";
+import type { RunRequirements } from "@/server/domain/requirements";
 
 const NOW = new Date("2026-12-31T00:00:00.000Z");
 
@@ -36,18 +36,25 @@ const DESIGN: RunDesign = {
   approvedDigest: null,
 };
 
-const REQUIREMENTS: Requirements = {
+const REQUIREMENTS: RunRequirements = {
+  runId: "run-1",
   summary: "Do not stop at once.",
   acceptanceCriteria: ["It retries twice."],
   constraints: [],
   outOfScope: [],
-  openQuestions: [],
+  openQuestions: ["Which failures?"],
+  digest: "r1",
+  costUsd: 1,
+  activeMs: 1000,
+  createdAt: NOW,
+  approvedAt: null,
+  approvedDigest: null,
 };
 
 type Options = {
   /** 記録した設計。null は、読み戻せないとき。 */
   readonly design?: RunDesign | null;
-  readonly requirements?: Requirements;
+  readonly requirements?: RunRequirements;
   /** 起動が投げる例外。省くと、答えを返す。 */
   readonly throws?: unknown;
   /** 答えの形が合わないか。 */
@@ -172,6 +179,28 @@ describe("drawOverview", () => {
     const { asked } = await draw({ requirements: REQUIREMENTS });
 
     expect(asked[0]?.prompt).toContain("It retries twice.");
+  });
+
+  const OPEN_DESIGN = { ...DESIGN, openQuestions: ["How many times?"] };
+
+  test("asks about the points of the requirements first, then those of the design", async () => {
+    const { asked } = await draw({
+      design: OPEN_DESIGN,
+      requirements: REQUIREMENTS,
+    });
+
+    expect(asked[0]?.prompt).toContain(
+      "\n1. Which failures?\n2. How many times?\n",
+    );
+  });
+
+  test("does not ask again about the points of requirements that a person approved", async () => {
+    const { asked } = await draw({
+      design: OPEN_DESIGN,
+      requirements: { ...REQUIREMENTS, approvedAt: NOW, approvedDigest: "r1" },
+    });
+
+    expect(asked[0]?.prompt).toContain("\n1. How many times?\n");
   });
 
   test("tells the agent that a mockup shows the look of the screen", async () => {

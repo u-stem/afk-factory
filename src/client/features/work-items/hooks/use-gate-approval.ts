@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { notifyError } from "@/client/components/toaster";
 import {
   approveGateDocument,
+  type DesignApproval,
   fetchRuns,
 } from "@/client/features/work-items/api/work-items-api";
 import { gateConflictMessage } from "@/client/features/work-items/lib/gate-review";
@@ -36,7 +37,8 @@ function nextFrame(): Promise<void> {
  * @param document 承認する文書。
  * @param digest 画面が見せた文書の指紋。
  * @param present 節が残っているか(`useIsPresent`)。出ていく間は false。節の中から渡す。
- * @param requirementsDigest 設計の確認で、一緒に承認する要件の指紋。要件を一緒に見せていなければ undefined。
+ * @param design 設計の確認で一緒に送る、要件の指紋と、問いへの答え(`DesignApproval`)。
+ * @param onApproved 承認が通ったときに、画面を読み直す前に呼ぶ関数。
  * @returns 送る `approve`、送っている間か `approving`、それが少し続いたか `pending`。
  */
 export function useGateApproval(
@@ -45,7 +47,8 @@ export function useGateApproval(
   document: GateDocument,
   digest: string,
   present: boolean,
-  requirementsDigest: string | undefined,
+  design: DesignApproval,
+  onApproved: () => void,
 ) {
   const router = useRouter();
   const [approving, setApproving] = useState(false);
@@ -69,8 +72,9 @@ export function useGateApproval(
         itemId,
         runId,
         digest,
-        requirementsDigest,
+        design,
       );
+      if (result.ok) onApproved();
       if (result.ok || result.reason === "not_found") {
         await reload();
       } else if (result.reason === "stale") {
@@ -83,7 +87,11 @@ export function useGateApproval(
         const message =
           reread === undefined
             ? connectionFailureMessage("network")
-            : gateConflictMessage(digest, reread.runs, requirementsDigest);
+            : gateConflictMessage(
+                digest,
+                reread.runs,
+                design.requirementsDigest,
+              );
         if (message !== undefined) notifyError(message);
       } else {
         notifyError(connectionFailureMessage(result.reason));
@@ -91,7 +99,7 @@ export function useGateApproval(
       await nextFrame();
       if (presentRef.current) setApproving(false);
     });
-  }, [flight, itemId, runId, document, digest, requirementsDigest, router]);
+  }, [flight, itemId, runId, document, digest, design, onApproved, router]);
 
   return { approve, approving, pending };
 }

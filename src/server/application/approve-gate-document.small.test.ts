@@ -7,6 +7,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { RunDesign } from "@/server/domain/design";
+import type { QuestionAnswer } from "@/server/domain/gate-answers";
 import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
@@ -640,8 +641,22 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       approvedAt: null,
       approvedDigest: null,
     }),
+    openQuestions: ["Which licence?"],
     runId: "run-0",
     attempt: 1,
+  };
+  const asked = (...points: readonly string[]) => ({
+    text: "Which?",
+    options: [],
+    recommended: null,
+    reason: "",
+    points,
+  });
+  const OVERVIEW = {
+    before: "Off.",
+    after: "On.",
+    blocks: [],
+    questions: [asked("Which licence?", "The licence?"), asked("Who?")],
   };
 
   function setUp(
@@ -676,6 +691,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       runDesigns: {
         findByRun: () => ({
           ...asDesign(RECORDED),
+          overview: OVERVIEW,
           ...(options.split === true
             ? {
                 split: {
@@ -710,10 +726,14 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       clock: { now: () => NOW },
       onMayStart: () => {},
     });
-    const approve = (requirementsDigest?: string) =>
+    const approve = (
+      requirementsDigest?: string,
+      answers?: readonly QuestionAnswer[],
+    ) =>
       use("design", ITEM.id, "run-1", {
         digest: DIGEST,
         ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
+        answers,
       });
     return { approve, changes, splits };
   }
@@ -744,6 +764,55 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
         requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
       },
     ]);
+  });
+
+  const ANSWERS = [
+    { question: 0, answer: "MIT" },
+    { question: 1, answer: "Us" },
+  ];
+  const ANSWERED = {
+    document: "design",
+    digest: DIGEST,
+    answers: [
+      { point: "Which licence?", answer: "MIT" },
+      { point: "The licence?", answer: "MIT" },
+      { point: "Who?", answer: "Us" },
+    ],
+    requirements: {
+      runId: "run-0",
+      digest: REQUIREMENTS_DIGEST,
+      answers: [{ point: "Which licence?", answer: "MIT" }],
+    },
+  };
+
+  test("writes every answer with the design, and those of the requirements with them", async () => {
+    const { approve, changes } = setUp();
+
+    await approve(REQUIREMENTS_DIGEST, ANSWERS);
+
+    expect<unknown>(changes.map((change) => change.approval)).toEqual([
+      ANSWERED,
+    ]);
+  });
+
+  test("writes the answers when it splits the item", async () => {
+    const { approve, splits } = setUp({ split: true });
+
+    await approve(REQUIREMENTS_DIGEST, ANSWERS);
+
+    expect<unknown>(splits.map((input) => input.change.approval)).toEqual([
+      ANSWERED,
+    ]);
+  });
+
+  test("refuses the approval with an answer to a question that was not shown", async () => {
+    const { approve, changes } = setUp();
+
+    const result = await approve(REQUIREMENTS_DIGEST, [
+      { question: 2, answer: "MIT" },
+    ]);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
   });
 
   test.each<[string, string | undefined, boolean]>([

@@ -7653,6 +7653,55 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
+    describe("with the questions of an overview", () => {
+      const asked = (text: string, point: string) => ({
+        text,
+        options: [],
+        recommended: null,
+        reason: "",
+        points: [point],
+      });
+      const overview = {
+        before: "Off.",
+        after: "On.",
+        blocks: [],
+        questions: [asked("Which?", "a"), asked("Who?", "b")],
+      };
+      const ASKED = {
+        ...DESIGN,
+        overview,
+        answers: [{ point: "a", answer: "MIT" }],
+      };
+
+      test("returns the questions, and no answer before the approval", async () => {
+        expect(await designOf(ASKED)).toMatchObject({
+          body: { items: [{ design: { overview, answers: [] } }] },
+        });
+      });
+
+      test("returns the answers of an approved design, and null for a question that was left", async () => {
+        const approved = {
+          approvedAt: new Date("2026-12-04T09:30:00.000Z"),
+          approvedDigest: DESIGN.digest,
+        };
+
+        expect(await designOf({ ...ASKED, ...approved })).toMatchObject({
+          body: {
+            items: [
+              {
+                design: {
+                  answers: [
+                    { question: "Which?", answer: "MIT" },
+                    { question: "Who?", answer: null },
+                  ],
+                },
+              },
+            ],
+          },
+        });
+      });
+    });
+
     test("returns no split for a design without the field of the split", async () => {
       const result = await designOf(DESIGN);
 
@@ -10706,6 +10755,36 @@ describe("the digest of the requirements in an approval", () => {
     expect(
       await statusOf(fakeUseCases(), pathOf("requirements"), post(BODY)),
     ).toBe(400);
+  });
+
+  test("comes with the answers of the person", async () => {
+    const answers: unknown[] = [];
+    const useCases = fakeUseCases({
+      approveGateDocument: async (_document, _id, _runId, input) => {
+        answers.push(input.answers);
+        return { ok: true };
+      },
+    });
+    const sent = [{ question: 0, answer: "MIT" }];
+
+    await send(
+      useCases,
+      pathOf("design"),
+      post(JSON.stringify({ digest: "d".repeat(64), answers: sent })),
+    );
+
+    expect(answers).toEqual([sent]);
+  });
+
+  test.each([
+    ["an answer that is too long", { question: 0, answer: "a".repeat(501) }],
+    ["an answer to no question", { question: -1, answer: "a" }],
+  ])("is refused with %s", async (_case, answer) => {
+    const body = JSON.stringify({ digest: "d".repeat(64), answers: [answer] });
+
+    expect(await statusOf(fakeUseCases(), pathOf("design"), post(body))).toBe(
+      400,
+    );
   });
 
   test("is refused when it is not a SHA-256", async () => {

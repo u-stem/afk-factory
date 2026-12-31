@@ -30,6 +30,20 @@ const OVERVIEW = {
       items: [{ text: "Login", tone: "plain" }],
     },
   ],
+  questions: [
+    {
+      text: "Which licence?",
+      options: ["MIT"],
+      recommended: 1,
+      reason: "It asks little.",
+      points: [1],
+    },
+  ],
+};
+
+const STORED = {
+  ...OVERVIEW,
+  questions: [{ ...OVERVIEW.questions[0], points: ["The licence?"] }],
 };
 
 describe("DESIGN_OVERVIEW_FORMAT", () => {
@@ -65,9 +79,18 @@ describe("DESIGN_OVERVIEW_FORMAT", () => {
 
 describe("parseStoredOverview", () => {
   test("reads back a stored overview", () => {
-    expect<unknown>(parseStoredOverview(JSON.stringify(OVERVIEW))).toEqual(
-      OVERVIEW,
+    expect<unknown>(parseStoredOverview(JSON.stringify(STORED))).toEqual(
+      STORED,
     );
+  });
+
+  test("reads an overview stored before the questions as one without them", () => {
+    const { questions: _questions, ...earlier } = STORED;
+
+    expect<unknown>(parseStoredOverview(JSON.stringify(earlier))).toEqual({
+      ...earlier,
+      questions: [],
+    });
   });
 
   test.each<[string, string | null]>([
@@ -117,11 +140,25 @@ describe("parseStoredOverview", () => {
     record({ kind: constant("diagram"), title: text, source: text }),
   );
 
+  const OPEN = ["The licence?"];
+  const question = record({
+    text,
+    options: list(text, 0),
+    recommended: option(constantFrom(0, 1, 2)),
+    reason: text,
+    points: constantFrom([1], [2]),
+  });
+
   test("reads back every overview that was kept from an answer", async () => {
     await expectForAll(
-      record({ before: text, after: text, blocks: list(block, 1) }),
+      record({
+        before: text,
+        after: text,
+        blocks: list(block, 1),
+        questions: list(question, 0),
+      }),
       (answer) => {
-        const kept = readOverview(DESIGN_OVERVIEW_FORMAT.parse(answer));
+        const kept = readOverview(DESIGN_OVERVIEW_FORMAT.parse(answer), OPEN);
         return (
           kept === undefined ||
           Bun.deepEquals(parseStoredOverview(JSON.stringify(kept)), kept)

@@ -82,13 +82,42 @@ export type OverviewBlock =
       readonly source: string;
     };
 
-/** 設計の図解。承認する人が、設計の全文を読まずに判断するための要約である。どの文も、エージェントが書いた、信頼しない文である。 */
-export type DesignOverview = {
+type OverviewCore = {
   /** 今の動き。 */
   readonly before: string;
   /** この設計の後の動き。 */
   readonly after: string;
   readonly blocks: readonly OverviewBlock[];
+};
+
+/** 決まっていない点から作った、人への問い。 */
+type Question = {
+  readonly text: string;
+  readonly options: readonly string[];
+  /** 勧める選択肢の番号。1から数える。勧めがなければ null。 */
+  readonly recommended: number | null;
+  /** 勧める理由。勧めがなければ、勧められない理由。 */
+  readonly reason: string;
+};
+
+/** 人が、設計の確認で答える問い。 */
+export type OverviewQuestion = Question & {
+  /** この問いの元の、決まっていない点の文。要件と設計が同じ点を書いていれば、2つ以上になる。 */
+  readonly points: readonly string[];
+};
+
+/** 設計の図解。承認する人が、設計の全文を読まずに判断するための要約である。どの文も、エージェントが書いた、信頼しない文である。 */
+export type DesignOverview = OverviewCore & {
+  /** 決まっていない点から作った問い。問いの仕組みより前の図解では空。 */
+  readonly questions: readonly OverviewQuestion[];
+};
+
+/** エージェントが答えた図解。形と長さは確かめてあり、中身はまだ見ていない。 */
+export type OverviewDraft = OverviewCore & {
+  readonly questions: readonly (Question & {
+    /** 元の点の番号。渡した並びの、1から数えた番号である。 */
+    readonly points: readonly number[];
+  })[];
 };
 
 /** 実行ごとに記録した図解。 */
@@ -121,12 +150,16 @@ export const OVERVIEW_SIZES = {
   text: 40,
   note: 50,
   source: 1500,
+  questions: 20,
+  question: 60,
+  options: 4,
+  reason: 120,
 } as const;
 
 /**
  * 図解の、金額と時間の上限と、後の仕事のために実行の残りに取っておく分。設定では変えられない。
  *
- * 実際の設計4件を測った値(0.08〜0.16米ドル、9〜26秒)に、強い effort を選んだときの分を足しても収まるように決めた。
+ * 実際の設計を測った値(問いも書かせて、0.14〜0.25米ドル、14〜37秒)に、強い effort を選んだときの分を足しても収まるように決めた。
  */
 export const OVERVIEW_LIMITS = {
   capUsd: 1,
@@ -209,6 +242,35 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
   }
 }
 
+// 渡した点のどれにも結ばれない問いと、文が空の問いは undefined。空の選択肢があれば、番号がずれるので、選択肢ごと落として、文で答えてもらう。
+function questionOf(
+  {
+    text,
+    options,
+    recommended,
+    reason,
+    points,
+  }: OverviewDraft["questions"][number],
+  open: readonly string[],
+): OverviewQuestion | undefined {
+  const asked = lineOf(text);
+  const choices = options.map(lineOf);
+  const kept = choices.includes("") ? [] : choices;
+  const sources = open.filter((_point, index) => points.includes(index + 1));
+  return asked === "" || sources.length === 0
+    ? undefined
+    : {
+        text: asked,
+        options: kept,
+        recommended:
+          recommended !== null && kept[recommended - 1] !== undefined
+            ? recommended
+            : null,
+        reason: lineOf(reason),
+        points: sources,
+      };
+}
+
 /**
  * エージェントの答えを、図解として読む。
  *
@@ -216,10 +278,12 @@ function blockOf(block: OverviewBlock): OverviewBlock | undefined {
  * 空になった欄は、その項目ごと落とし、中身の残らない部品も落とす。残した図解は、保存した後に、いつも読み戻せる。
  *
  * @param draft 形と長さを確かめた答え。形が合わなければ undefined。
+ * @param open 問いにさせた、決まっていない点。渡した順である。
  * @returns 図解。今と後の動きか、部品が1つも残らなければ undefined。
  */
 export function readOverview(
-  draft: DesignOverview | undefined,
+  draft: OverviewDraft | undefined,
+  open: readonly string[],
 ): DesignOverview | undefined {
   if (draft === undefined) return undefined;
   const [before, after] = [lineOf(draft.before), lineOf(draft.after)];
@@ -228,5 +292,12 @@ export function readOverview(
     .filter((block) => block !== undefined);
   return before === "" || after === "" || blocks.length === 0
     ? undefined
-    : { before, after, blocks };
+    : {
+        before,
+        after,
+        blocks,
+        questions: draft.questions
+          .map((question) => questionOf(question, open))
+          .filter((question) => question !== undefined),
+      };
 }

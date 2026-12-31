@@ -1482,10 +1482,12 @@ export const PROMPT_TARGETS = {
   overviewPrompt: (sample) =>
     designsOf(sample).flatMap((design) =>
       [undefined, ...requirementsOf(sample)].flatMap((requirements) =>
-        BOTH.map((drawn) =>
-          overviewPrompt(
-            { title: sample.word, design, requirements, drawn },
-            sampleNonce,
+        noneOrOne(sample.word).flatMap((open) =>
+          BOTH.map((drawn) =>
+            overviewPrompt(
+              { title: sample.word, design, requirements, open, drawn },
+              sampleNonce,
+            ),
           ),
         ),
       ),

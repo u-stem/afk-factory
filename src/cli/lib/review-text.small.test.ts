@@ -132,7 +132,9 @@ const DESIGN: NonNullable<Run["design"]> = {
     before: "MARK-design-overview",
     after: "MARK-design-overview",
     blocks: [],
+    questions: [],
   },
+  answers: [{ question: "MARK-design-asked", answer: "MARK-design-answer" }],
   mockup: { outcome: "not_needed", reason: "MARK-design-mockup" },
   mockupVersion: 0,
   mockupRedoable: false,
@@ -248,6 +250,7 @@ describe("withoutReviewText", () => {
       mockupRedoable: false,
       details: null,
       overview: null,
+      answers: [],
     });
   });
 

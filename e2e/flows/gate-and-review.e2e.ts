@@ -77,7 +77,7 @@ test("the documents are approved on screen, and a change request starts a fix th
   await test.step("approve both documents on the screen, and the run goes on", async () => {
     await page.goto(`${factory.url}items/${id}/runs`);
     const gate = page.getByRole("region", { name: "要件と設計の確認" });
-    // 偽の claude が描いた図解が、両方の文書の代わりに出る。
+    // 偽の claude が描いた図解が、両方の文書の代わりに出る。問いには、勧めと違う答えを選ぶ。
     await expect(
       gate.getByRole("heading", { name: "偽の claude が描いた流れ" }),
     ).toBeVisible();
@@ -85,6 +85,8 @@ test("the documents are approved on screen, and a change request starts a fix th
       gate.getByRole("button", { name: "要件と設計の全文" }),
     ).toBeVisible();
 
+    await gate.getByRole("button", { name: /行を隠しますか/ }).click();
+    await gate.getByRole("radio", { name: "隠す", exact: true }).click();
     await gate.getByRole("button", { name: "この設計で進める" }).click();
 
     await expect(gate).toBeHidden();
@@ -96,8 +98,14 @@ test("the documents are approved on screen, and a change request starts a fix th
     expect([
       run?.requirements?.approvedAt,
       run?.design?.approvedAt,
+      run?.design?.answers,
       (await readItem(factory.url, id)).status,
-    ]).toEqual([expect.any(String), expect.any(String), "in_review"]);
+    ]).toEqual([
+      expect.any(String),
+      expect.any(String),
+      [{ question: "在庫が0のときは、行を隠しますか？", answer: "隠す" }],
+      "in_review",
+    ]);
   });
 
   await test.step("request a change from the dialog, and the item returns to review", async () => {
