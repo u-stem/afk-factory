@@ -12,7 +12,11 @@ const RUN = {
 const PATHS = {
   worktree: "/runs/run-2/worktree",
   clone: "/repos/acme/web.git",
-  outputs: ["/runs/run-2/mutation-report.json", "/runs/run-2/recording.webm"],
+  outputs: [
+    "/runs/run-2/mutation-report.json",
+    "/runs/run-2/recording.webm",
+    "/runs/run-2/screenshots",
+  ],
   runFolders: ["/runs/run-2", "/runs/run-2"],
 };
 

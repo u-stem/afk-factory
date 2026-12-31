@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  combinations,
+  expectForEvery,
+} from "@tools/test-support/property.test-support";
+
 import { FIX_REREVIEW_REFUSALS } from "@/server/domain/finding-fix-rereview";
 import { HANDOFF_REFUSALS } from "@/server/domain/review-handoff";
 import {
@@ -8,6 +13,7 @@ import {
   type ReviewHandoffView,
   runHandoffLine,
 } from "@/shared/review-handoff-text";
+import { flawOf } from "@/shared/text-flaw.test-support";
 
 const ORIGIN = { number: 18 };
 
@@ -73,8 +79,12 @@ describe("reviewHandoffLine", () => {
       "指摘2件は AFK-18 の今の PR のレビューではなかったので渡していません",
     ],
     [
+      "read_only_review",
+      "指摘2件は読むだけのレビューのものなので渡していません。PR のラベルを付け直すと、もう一度レビューします",
+    ],
+    [
       "untrusted_chain",
-      "指摘2件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません",
+      "指摘2件はほかの人の文が混ざっているおそれがあるので渡していません。PR のラベルを付け直すと、もう一度レビューします",
     ],
     ["post_discarded", "指摘2件は下書きのレビューを破棄したので渡していません"],
     ["post_held", "指摘2件はレビューの投稿を止めたので渡していません"],
@@ -380,5 +390,47 @@ describe("runHandoffLine", () => {
         ORIGIN,
       ),
     ).toBe("指摘3件を AFK-18 の修正に渡しました");
+  });
+});
+
+describe("the line of every hand-over", () => {
+  const HANDOFFS = combinations({
+    outcome: ["handed_off", ...HANDOFF_REFUSALS],
+    findingCount: [0, 1, 3],
+    rereview: [
+      null,
+      "started",
+      "nits_fixed",
+      "pending",
+      ...FIX_REREVIEW_REFUSALS,
+    ],
+    waiting: [null, "label_unverified", "state_unreadable"],
+    reviewOff: [false, true],
+    afterFix: [false, true],
+    stopped: [false, true],
+  });
+
+  // 画面と CLI が、後ろに続ける文と句点を決める。
+  test("joins its sentences, without a full stop at the end", () => {
+    expectForEvery(HANDOFFS, (given) => {
+      const line = reviewHandoffLine(
+        { outcome: given.outcome, findingCount: given.findingCount },
+        ORIGIN,
+        {
+          fixRereview:
+            given.rereview === null
+              ? null
+              : {
+                  outcome: given.rereview,
+                  waiting: given.waiting,
+                  reviewOff: given.reviewOff,
+                },
+          afterFix: given.afterFix,
+          stopped: given.stopped,
+        },
+      );
+      if (line === null) return undefined;
+      return flawOf(line) ?? (line.endsWith("。") ? line : undefined);
+    });
   });
 });

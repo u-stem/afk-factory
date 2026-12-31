@@ -39,6 +39,17 @@ describe("mockupReportPrompt", () => {
     ).toEqual([true, false]);
   });
 
+  // 書き方のファイル(`afk-design-screen.md`)は、前と後を切り替えて見せるよう頼む。
+  test("asks for both sides of the change, with the new one in sight first", () => {
+    const text = mockupReportPrompt("structured");
+
+    expect([
+      text.includes("変更の前と後の両方で描いてください。"),
+      text.includes("開いた直後に、変更の後の主な状態が見えるように"),
+      text.includes("並べて描いて"),
+    ]).toEqual([true, true, false]);
+  });
+
   test("tells first why the last answer was refused", () => {
     expect(mockupReportPrompt("text", "nothing")).toStartWith(
       "前の答えには、見本も、作らない理由もありませんでした。",

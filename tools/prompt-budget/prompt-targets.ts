@@ -406,6 +406,14 @@ function nameUsesOf({ word, number }: Sample): readonly (NameUses | null)[] {
   ];
 }
 
+// 録画の台本と、撮る画面を書く台本。画面だけを撮る実行と、録画も残す実行である。
+// 画面を撮らない実行の文は、両方の実行の文から段落を除いただけで、必ず短いので、測る時間を延ばさないために省く。
+const scriptsOf = (word: string) =>
+  [
+    [undefined, word],
+    [word, word],
+  ] as const;
+
 function* continuations(sample: Sample): Iterable<string> {
   const { word, body, number } = sample;
   const item = itemOf(sample);
@@ -454,7 +462,7 @@ function* continuations(sample: Sample): Iterable<string> {
       for (const failedCheck of [null, { name: word, output: body }]) {
         for (const fact of facts) {
           for (const documents of [[], plans]) {
-            for (const script of [undefined, word]) {
+            for (const [script, screenshots] of scriptsOf(word)) {
               yield continuationPrompt(
                 item,
                 { failureKind, note, failedCheck, facts: fact },
@@ -462,6 +470,7 @@ function* continuations(sample: Sample): Iterable<string> {
                 documents,
                 script,
                 METHODS,
+                screenshots,
               );
             }
           }
@@ -1209,13 +1218,14 @@ function* claimJudgements(sample: Sample): Iterable<string> {
 export const PROMPT_TARGETS = {
   *implementPrompt(sample) {
     for (const plans of plansOf(sample)) {
-      for (const script of [undefined, sample.word]) {
+      for (const [script, screenshots] of scriptsOf(sample.word)) {
         yield implementPrompt(
           itemOf(sample),
           sampleNonce,
           plans,
           script,
           METHODS,
+          screenshots,
         );
       }
     }

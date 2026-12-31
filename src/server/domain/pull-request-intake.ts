@@ -49,7 +49,7 @@ export type PullRequestState = "open" | "closed" | "merged";
  * GitHub から読めた PR。確かめと足すタスクに要る値を、1回の問い合わせの答えのまま持つ。
  *
  * ラベルを付けた出来事は、新しいほうの100件だけを読む。確かめるラベルの出来事が、その中になければ、確かめられないものとして断る。
- * PR を書いた人と、フォークかは、持たない。レビューの方式は、着手の準備で読み直して決めるため(`judgeReviewMode`)。
+ * PR を書いた人と、フォークかは、持たない。レビューの方式は、着手の準備で読み直して決めるため(`readOnlyReasonOf`)。
  */
 export type GithubPullRequest = {
   readonly readable: true;

@@ -91,6 +91,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 開いた入力待ちの止まり。中身は、このテストでは読まれない。

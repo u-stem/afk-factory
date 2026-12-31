@@ -41,6 +41,7 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteRunScreenshotsRepository } from "@/server/infrastructure/db/sqlite-run-screenshots-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import {
   createSqliteWorkItemRepository,
@@ -1600,6 +1601,36 @@ describe("number", () => {
     expect(db.values(sql`SELECT run_id FROM run_recordings`)).toEqual([
       ["run-of-alive"],
     ]);
+  });
+
+  test("purges the screenshots of the purged runs, and keeps those that point at a mockup of a purged run", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunScreenshotsRepository(db).save({
+        runId: `run-of-${id}`,
+        headSha: "a".repeat(40),
+        mockupRunId: "run-of-before",
+        mockupApproved: true,
+        createdAt: CREATED_AT,
+        state: "started",
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT run_id, mockup_run_id FROM run_screenshots`),
+    ).toEqual([["run-of-alive", "run-of-before"]]);
   });
 
   test("purges the claim checks of the purged runs and keeps the others", () => {

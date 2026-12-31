@@ -50,7 +50,9 @@ import {
   createFakeRunLaunches,
   createFakeRunRecordings,
   createFakeRunRequirements,
+  createFakeRunScreenshots,
   createFakeRunSessions,
+  createFakeScreenshotFiles,
   NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
@@ -195,6 +197,7 @@ const RUN: Run = {
   pushedSha: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   report: null,
   reportUnreadable: false,
   reviewReport: null,
@@ -660,6 +663,8 @@ function setUp(options: Options = {}) {
       clear: () => Promise.reject(new Error("not used")),
     },
     runRecordings: createFakeRunRecordings(),
+    screenshotFiles: createFakeScreenshotFiles(),
+    runScreenshots: createFakeRunScreenshots(),
     claimChecks: createFakeClaimChecks(),
     workLog: {
       countSummaries: async () => 0,
@@ -2510,6 +2515,7 @@ describe("a review that only reads", () => {
       aspects: ["acceptance", "impact"],
       headSha: HEAD,
       mode: "read_only",
+      readOnlyReason: "other_author",
       executed: false,
       ranPrCode: null,
       previous: null,
@@ -4093,6 +4099,8 @@ describe("a review that resumes", () => {
       world.events.filter((event) => event.startsWith("open "));
     const placesOf = (world: ReturnType<typeof setUp>) =>
       new Set(world.requests.map(({ place }) => place.kind));
+    const placeKindsOf = (world: ReturnType<typeof setUp>) =>
+      world.updates.flatMap(({ placeKind }) => placeKind ?? []);
 
     // 会話は、始めた場所でしか続けられない。
     test("reads and runs the code in one sandbox", async () => {
@@ -4108,6 +4116,7 @@ describe("a review that resumes", () => {
         new Set(["sandbox"]),
         ["docker compose up", "bun install", "bun run build"],
       ]);
+      expect(placeKindsOf(world)).toEqual(["sandbox"]);
     });
 
     test("opens no sandbox to read only", async () => {
@@ -4120,6 +4129,7 @@ describe("a review that resumes", () => {
       await world.start();
 
       expect([opensOf(world), placesOf(world)]).toEqual([[], new Set(["mac"])]);
+      expect(placeKindsOf(world)).toEqual(["mac"]);
     });
 
     test("does not run the code when a service does not start", async () => {
@@ -4189,6 +4199,7 @@ describe("a review that resumes", () => {
       await world.start();
 
       expect(opensOf(world)).toEqual([]);
+      expect(placeKindsOf(world)).toEqual(["mac"]);
     });
   });
 
@@ -4970,6 +4981,7 @@ describe("reviewTargetOf", () => {
       pullRequestNumber: 31,
       pullRequestId: "PR_1",
       viewerLogin: "me",
+      readOnlyReason: "other_author",
       executed: false,
       stopReason: null,
       changedFiles: null,

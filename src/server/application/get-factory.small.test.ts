@@ -116,6 +116,7 @@ const RUNNING: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。

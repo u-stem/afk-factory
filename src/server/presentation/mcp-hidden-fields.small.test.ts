@@ -86,6 +86,7 @@ const RUN: ListedRun = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   prClosed: false,
   stopResume: "none",
   noCommitEnding: null,
@@ -508,6 +509,8 @@ const CASES: readonly Case[] = [
         "Whether the operation of the screen was recorded, or why not; it only goes with the video, which only the screen plays (docs/development/entries.md).",
       efforts:
         "The effort that was asked for and the one that was used, for the screen and the CLI; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
+      placeKind:
+        "Where the commands of the run ran, for the screen and the CLI; the caller has no operation that depends on it (docs/reference/mcp.md).",
       costBreakdown:
         "The cost of each step with the model and the effort that it ran on, for the screen and the CLI; it carries the effort, which this entry does not return, and the caller reads the total in costUsd (docs/reference/mcp.md).",
       changeRequest:

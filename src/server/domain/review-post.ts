@@ -20,6 +20,8 @@ import {
   type FindingDepth,
   type FindingLabel,
   type FindingVerdict,
+  type ReadOnlyReason,
+  REVIEW_CONSENT_WINDOW_MS,
   type ReviewCompletion,
   type ReviewFinding,
   SETTLING_VERDICTS,
@@ -791,8 +793,10 @@ export type ReviewBodyInput = {
   readonly executed: boolean;
   /** 動かす段階を終えたレビューが、この PR のコードかテストを動かしたか。答えのない報告は null(`ReviewReport`)。 */
   readonly ranPrCode: boolean | null;
-  /** 読むだけの方式か。真なら、コードを動かす条件を満たさない PR だったと、本文に書く。 */
+  /** 読むだけの方式か。真なら、その理由(`readOnlyReason`)と、次にすることを、本文に書く。 */
   readonly readOnly: boolean;
+  /** 読むだけにした理由。理由を記録する前のレビューと、読むだけでないレビューは null。 */
+  readonly readOnlyReason: ReadOnlyReason | null;
   /** コードを動かさなかった理由。なければ null。 */
   readonly stopReason: string | null;
   /** レビューの後に、PR の先頭が動いたか。 */
@@ -1054,7 +1058,27 @@ function findingPlace(finding: TextFinding): string[] {
 export const REVIEW_NOT_RUN_TEXT =
   "コードは動かせましたが、動かさずに終えました。";
 
-// 結論の重みを変える断り。読むだけの方式は、コードを動かす条件を満たさない PR だったことを添える。条件は、利用者の案内(`docs/reference/pull-request-reviews.md`)にある。
+const RELABEL_TEXT =
+  "PR のラベルを付け直すと、コードを動かせるレビューを、もう一度始めます。";
+
+// 読むだけにした理由ごとの文。ラベルの付け直しで変わるものには、そのことを添える。
+const READ_ONLY_TEXTS: Readonly<Record<ReadOnlyReason, string>> = {
+  other_author: "ラベルを付けた人が書いた PR ではないためです。",
+  fork: "フォークから出した PR のためです。",
+  label_read_late: `ラベルを付けてから読むまでに${REVIEW_CONSENT_WINDOW_MS / 60_000}分を過ぎ、どのコミットへの依頼か分からなかったためです。${RELABEL_TEXT}`,
+  head_moved: `ラベルを付けた後に、PR の先頭が動いたためです。${RELABEL_TEXT}`,
+  others_reply: `ほかの人の返信を受けて始めたレビューのためです。${RELABEL_TEXT}`,
+};
+
+function readOnlyText(reason: ReadOnlyReason | null): string {
+  const why =
+    reason === null
+      ? "この PR は、コードを動かす条件を満たしていません。"
+      : READ_ONLY_TEXTS[reason];
+  return `コードは動かさず読んだだけです。${why}`;
+}
+
+// 結論の重みを変える断り。読むだけの方式は、その理由を添える。条件は、利用者の案内(`docs/reference/pull-request-reviews.md`)にある。
 // 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
 function notes(input: ReviewBodyInput): string[] {
   const written: string[] = [];
@@ -1072,7 +1096,7 @@ function notes(input: ReviewBodyInput): string[] {
   if (!input.executed) {
     written.push(
       input.readOnly
-        ? "コードは動かさず読んだだけです。この PR は、コードを動かす条件を満たしていません。"
+        ? readOnlyText(input.readOnlyReason)
         : "コードは動かさず読んだだけです。",
     );
   } else if (input.stopReason !== null) {

@@ -6,6 +6,8 @@ async function runCheck(check: Check, cwd: string): Promise<CheckResult> {
   // ファクトリーと同じく /bin/sh で流す。標準エラーは、シェルの中で標準出力に混ぜて、出た順を保つ。
   const child = Bun.spawn(["/bin/sh", "-c", `exec 2>&1\n${check.run}`], {
     cwd,
+    // 書かないと、起動したときの環境変数が渡る。鍵を持つ印(`enterHeavyRun`)が届かず、順番を待つ検査が終わらなくなる。
+    env: process.env,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",

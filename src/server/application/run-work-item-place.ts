@@ -13,6 +13,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { needsConfinement, needsDocker } from "@/server/domain/config-rules";
+import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
 import { setsUpDocker } from "@/server/domain/work-item";
 
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
@@ -24,17 +25,30 @@ type OpenedPlace = Pick<
   "needsSetup" | "markPrepared"
 >;
 
+// 以後のコマンドと主のセッションの場所を決め、実行の記録に残す。
+function settlePlace({ deps, run, place }: RunFlow, settled: RunPlace): void {
+  place.current = settled;
+  deps.runs.update(run.id, { placeKind: settled.kind });
+}
+
+/** コマンドを動かさない、読むだけのレビューの場所を、この Mac に決める。 */
+export function stayOnMac(flow: RunFlow): void {
+  settlePlace(flow, ON_MAC);
+}
+
 // 以後のコマンドを、囲いの中で動かすようにする。囲いが効かなければ、外で動かさずに失敗にする。
-async function openConfinement({ deps, run, stop, place }: RunFlow) {
+async function openConfinement(flow: RunFlow) {
+  const { deps, run, stop } = flow;
   const opened = await deps.openConfinement(run);
   stop.check();
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
-  place.current = opened.place;
+  settlePlace(flow, opened.place);
 }
 
 /**
  * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。
  * 設定が囲いを求めるなら、以後のコマンドの場所にする。どちらでもなければ、Mac のままにする。
+ * 決めた場所は、実行の記録に残す。開けずに失敗すれば、書かない。
  * 初期設定の実行は、設定をこれから書くので、タスクの選び(`setsUpDocker`)で決める。
  *
  * @param flow 実行の流れ。
@@ -51,6 +65,7 @@ export async function openPlace(
   const { deps, run, stop, item } = flow;
   if (!needsDocker(config) && !setsUpDocker(item)) {
     if (needsConfinement(config)) await openConfinement(flow);
+    else settlePlace(flow, ON_MAC);
     return undefined;
   }
   const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
@@ -59,7 +74,7 @@ export async function openPlace(
     throw new RunFailure("sandbox_failed", "sbx is not installed");
   }
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
-  flow.place.current = opened.place;
+  settlePlace(flow, opened.place);
   return opened;
 }
 
@@ -135,8 +150,50 @@ export async function preparePlace(
   opened?.markPrepared();
 }
 
+// サービスを起こし、`setsUp` なら `setup` のコマンドも流す。通らなくても進み、通らなかったコマンドを返す。
+// `setup` が通ったときだけ、VM に準備を終えた印を付ける。
+async function tryPreparation(
+  usage: RunUsage,
+  config: RepoConfig | null,
+  opened: OpenedPlace | undefined,
+  setsUp: boolean,
+): Promise<readonly FailedPreparation[]> {
+  const failedService = await findFailedService(usage, config);
+  const failedSetup = setsUp ? await findFailedSetup(usage, config) : undefined;
+  if (setsUp && failedSetup === undefined) opened?.markPrepared();
+  return [failedService, failedSetup].filter((one) => one !== undefined);
+}
+
 /**
- * 準備を終えた実行の続きのために、VM を開き直し、サービスを起こす。Docker を使わない実行では、何もしない。
+ * 衝突の印が残った木で、実行の場所を新しく用意する。することは `preparePlace` と同じで、コマンドが通らなくても進む。
+ *
+ * 印がロックファイルや compose のファイルに入ると、解消するまで通らない。解消できるのはエージェントだけなので、ここで失敗にすると、何度やり直しても進まない。
+ *
+ * @param flow 実行の流れ。
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。
+ * @returns 通らなかったコマンド。エージェントへの頼みに添える。すべて通れば空。
+ * @throws VM か囲いを使えなければ、`sandbox_failed` の失敗。
+ */
+export async function prepareConflictedPlace(
+  flow: RunFlow,
+  usage: RunUsage,
+  config: RepoConfig,
+): Promise<readonly FailedPreparation[]> {
+  const { deps, run } = flow;
+  const opened = await openPlace(flow, config, "new");
+  const failed = await tryPreparation(usage, config, opened, true);
+  // 衝突している間は、通らないのがふつうなので、内部エラーに数えない。出力は、エージェントに渡す。
+  for (const { command } of failed) {
+    deps.log(
+      `${command} failed on the conflicts of run ${run.id}, so the agent fixes it`,
+    );
+  }
+  return failed;
+}
+
+/**
+ * 準備を終えた実行の続きのために、場所を開き直して実行の記録に残し、サービスを起こす。Docker を使わない実行では、VM を開かず、囲いの中かこの Mac に決める。
  *
  * 続ける会話があれば、同じ VM がなければ失敗にする。会話の記録が、その中にしかないためである。
  * 会話がなければ(入力待ちの続きなど)、VM がなくなっていても作り直し、準備のコマンドを流し直す。
@@ -157,20 +214,18 @@ export async function reopenPlace(
   config: RepoConfig | null,
   review: Pick<ReviewContext, "mode"> | null,
 ): Promise<readonly FailedPreparation[]> {
-  if (review?.mode === "read_only") return [];
+  if (review?.mode === "read_only") {
+    stayOnMac(flow);
+    return [];
+  }
   const mode = usage.sessionId() === null ? "reuse" : "resume";
   const opened = await openPlace(flow, config, mode);
   if (review !== null) return [];
-  const failedService = await findFailedService(usage, config);
-  const failedSetup =
-    opened?.needsSetup === true
-      ? await findFailedSetup(usage, config)
-      : undefined;
-  if (opened?.needsSetup === true && failedSetup === undefined) {
-    opened.markPrepared();
-  }
-  const failed = [failedService, failedSetup].filter(
-    (one) => one !== undefined,
+  const failed = await tryPreparation(
+    usage,
+    config,
+    opened,
+    opened?.needsSetup === true,
   );
   for (const { command, output } of failed) {
     flow.deps.logError(

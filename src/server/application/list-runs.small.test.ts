@@ -84,6 +84,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 const NO_REVISIONS = { listByWorkItem: () => new Map() };

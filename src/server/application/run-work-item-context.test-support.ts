@@ -19,10 +19,12 @@ import type { RunLaunchRepository } from "@/server/application/ports/run-launch-
 import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
+import type { RunScreenshotsRepository } from "@/server/application/ports/run-screenshots-repository";
 import type {
   RunSession,
   RunSessionRepository,
 } from "@/server/application/ports/run-session-repository";
+import type { ScreenshotFiles } from "@/server/application/ports/screenshot-files";
 import { createRunControl } from "@/server/application/run-control";
 import { readRunKind } from "@/server/application/run-kind";
 import type {
@@ -54,6 +56,7 @@ import type {
   ReviewReader,
 } from "@/server/domain/review-readers";
 import type { LaunchSession, RunLaunch } from "@/server/domain/run-launch";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 import {
   DEFAULT_STAGE_LIMIT_SETTINGS,
   stageLimitsOf,
@@ -441,6 +444,56 @@ export function createFakeRunRecordings(
   };
 }
 
+/**
+ * メモリに持つ、画面の撮影の記録の保存先。
+ *
+ * @param initial はじめから持つ記録。
+ * @returns 保存先。`rows` は、今の記録、`saved` は、書いた順の記録を返す。
+ */
+export function createFakeRunScreenshots(
+  initial: readonly RunScreenshots[] = [],
+): RunScreenshotsRepository & {
+  rows(): readonly RunScreenshots[];
+  saved(): readonly RunScreenshots[];
+} {
+  const stored = new Map(initial.map((one) => [one.runId, one]));
+  const saved: RunScreenshots[] = [];
+  return {
+    save: (screenshots) => {
+      stored.set(screenshots.runId, screenshots);
+      saved.push(screenshots);
+    },
+    remove: (runId) => {
+      stored.delete(runId);
+    },
+    findByRun: (runId) => stored.get(runId),
+    rows: () => [...stored.values()],
+    saved: () => saved,
+  };
+}
+
+/**
+ * 撮影のコマンドが、画像を書いたことにするフォルダ。
+ *
+ * @param written コマンドが書いた、画面の一覧の名前と、使える画像のファイルの名前。省くと、どちらもない。
+ * @returns 画像の ports。フォルダは変えず、呼ばれたことも残さない。
+ */
+export function createFakeScreenshotFiles(
+  written: {
+    readonly names?: readonly string[];
+    readonly images?: readonly string[];
+  } = {},
+): ScreenshotFiles {
+  return {
+    prepare: async () => {},
+    clear: async () => {},
+    keepOnly: async () => {},
+    readNames: async () => written.names,
+    readImage: async (_folder, name) =>
+      written.images?.includes(name) === true ? new Uint8Array([1]) : undefined,
+  };
+}
+
 // 流れの文書のうち、実行の回がいちばん大きいものに、回を添えて返す。回が同じなら、あとの行を選ぶ。
 function latestByAttempt<T extends { readonly runId: string }>(
   rows: readonly T[],
@@ -794,6 +847,7 @@ function runAt(now: Date): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     commitSignature: TRAILER,
   };
 }
@@ -897,6 +951,8 @@ export function fakeContext(
       mutationTests: createFakeMutationTests(),
       recordingFiles: { sizeOf: unused, clear: unused },
       runRecordings: createFakeRunRecordings(),
+      screenshotFiles: createFakeScreenshotFiles(),
+      runScreenshots: createFakeRunScreenshots(),
       agent: { run: unused },
       agentVersion: { read: unused },
       pullRequests: {

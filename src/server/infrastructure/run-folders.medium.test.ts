@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -55,6 +56,14 @@ describe("createRunFolders", () => {
     await createRunFolders({ runsDir }).remove(RUN_ID);
 
     expect(existsSync(join(runsDir, RUN_ID))).toBe(false);
+  });
+
+  test("removes the images that were left next to the run folder", async () => {
+    mkdirSync(join(runsDir, `${RUN_ID}.screenshots`));
+
+    await createRunFolders({ runsDir }).remove(RUN_ID);
+
+    expect(readdirSync(runsDir)).toEqual([]);
   });
 
   test("does nothing for a missing folder", async () => {

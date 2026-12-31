@@ -391,6 +391,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSandboxRecords } from "@/server/infrastructure/db/sqlite-run-sandbox-records";
+import { createSqliteRunScreenshotsRepository } from "@/server/infrastructure/db/sqlite-run-screenshots-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSavedFilterStore } from "@/server/infrastructure/db/sqlite-saved-filter-store";
 import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
@@ -490,6 +491,7 @@ import {
   clearScratchSpaces,
   createScratchSpaces,
 } from "@/server/infrastructure/scratch-spaces";
+import { createScreenshotFiles } from "@/server/infrastructure/screenshot-files";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { createSleepWatch } from "@/server/infrastructure/sleep-watch";
 import {
@@ -1655,6 +1657,8 @@ const runWorkItem = createRunWorkItem({
   mutationTests: createSqliteMutationTestRepository(db),
   recordingFiles,
   runRecordings: runRecordingRepository,
+  screenshotFiles: createScreenshotFiles(),
+  runScreenshots: createSqliteRunScreenshotsRepository(db),
   agent: agentRunner,
   agentVersion,
   pullRequests,

@@ -162,6 +162,7 @@ import {
   revisionMarkOf,
   runResultLabelOf,
 } from "@/shared/run-labels";
+import { runPlaceText } from "@/shared/run-place-text";
 import { issueReference, sourceLabel } from "@/shared/source-label";
 import { runsTotalCostText } from "@/shared/total-cost-text";
 import {
@@ -1328,12 +1329,14 @@ function runRow(
     ...costBreakdownLines(run, kind, env),
   ];
   const modelAndEffort = modelAndEffortText(run);
+  const place = runPlaceText(run);
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run, kind),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     runTimeText(run, env.now.getTime()),
     formatUsd(run.costUsd),
+    ...(place === undefined ? [] : [place]),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
     // 版が変わったことに気づけるよう、実行の起動が使った claude の版を、使った順に出す。知らせた起動がなければ出さない。
     ...(run.claudeCodeVersions.length === 0

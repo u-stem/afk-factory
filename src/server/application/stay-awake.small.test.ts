@@ -74,6 +74,7 @@ const RUNNING: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 時間が経つか、人が別の場所から PR を取り込むと解ける理由。

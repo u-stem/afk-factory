@@ -199,6 +199,7 @@ const FAILED_RUN: ListedRun = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   prClosed: false,
   stopResume: "none",
   noCommitEnding: null,

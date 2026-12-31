@@ -1352,6 +1352,20 @@
       "when": 1798682842172,
       "tag": "0192_add_run_mockup_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "6",
+      "when": 1798689042509,
+      "tag": "0193_add_run_screenshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "6",
+      "when": 1798690734812,
+      "tag": "0194_add_run_place_kind",
+      "breakpoints": true
     }
   ]
 }
