@@ -7,85 +7,38 @@
  * 見本は、コマンドが自分で起こす。共有のサーバーは使わない。
  */
 
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test as base } from "@e2e/fixtures";
+import { expect } from "@e2e/fixtures";
 
 import { RECORDING_LIMITS } from "@/server/domain/recording";
 
-const REPO_ROOT = join(import.meta.dir, "..", "..");
-
-const test = base.extend<{ folder: string }>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright は、第1引数を分割代入で読み、使う依存を決める
-  folder: async ({}, use) => {
-    const folder = await mkdtemp(join(tmpdir(), "afk-rec-"));
-    await use(folder);
-    await rm(folder, { recursive: true, force: true });
-  },
-});
+import { exampleScript, runTool, test } from "./recording-tool";
 
 // 最初のコマと比べるコマの時刻。文書の例の台本が、最初に止まっている間(`LOOK_MS`)に収める。
 const LATER_SECONDS = 0.8;
 
 test.describe.configure({ timeout: 90_000 });
 
-// コマンドを流す。一時フォルダを `folder` の中に向け、終わった後に残ったものも返す。
-// `stopAt` を渡すと、台本がそのファイルを書いたときに、SIGTERM で止める。
 async function runCommand(folder: string, script: string, stopAt?: string) {
-  const temporary = join(folder, "tmp");
-  await mkdir(temporary);
-  const scriptPath = join(folder, "recording-script.ts");
   const video = join(folder, "recording.webm");
-  await Bun.write(scriptPath, script);
-  const child = Bun.spawn(
-    [process.execPath, "--no-install", "tools/recording/main.ts"],
-    {
-      cwd: REPO_ROOT,
-      env: {
-        ...process.env,
-        TMPDIR: temporary,
-        AFK_RECORDING_SCRIPT: scriptPath,
-        AFK_RECORDING_OUTPUT: video,
-      },
-      stdout: "ignore",
-      stderr: "pipe",
-    },
+  const result = await runTool(
+    folder,
+    script,
+    { AFK_RECORDING_OUTPUT: video },
+    stopAt,
   );
-  const reading = new Response(child.stderr).text();
-  if (stopAt !== undefined) {
-    try {
-      await expect
-        .poll(() => Bun.file(stopAt).exists(), { timeout: 60_000 })
-        .toBe(true);
-    } finally {
-      child.kill("SIGTERM");
-    }
-  }
-  const [errors, exitCode] = await Promise.all([reading, child.exited]);
-  // 見本の一時フォルダは見本が、ブラウザのプロファイルはブラウザが、終わった後に消える。
-  const left = (await readdir(temporary)).filter((name) =>
-    /^(afk-|playwright)/.test(name),
-  );
-  return { errors, exitCode, left, video };
-}
-
-// 文書の、台本の例を読む。
-async function exampleScript(): Promise<string> {
-  const text = await Bun.file(
-    join(REPO_ROOT, "docs/development/preview.md"),
-  ).text();
-  const example = /^```ts\n([\s\S]*?)^```$/m.exec(text)?.[1];
-  if (example === undefined) throw new Error("No example script in preview.md");
-  return example;
+  return { ...result, video };
 }
 
 test("the example script of the document is recorded from a painted screen", async ({
   folder,
   page,
 }) => {
-  const result = await runCommand(folder, await exampleScript());
+  const result = await runCommand(
+    folder,
+    await exampleScript("export default "),
+  );
   expect([result.exitCode, result.left], result.errors).toEqual([0, []]);
 
   const bytes = Buffer.from(await Bun.file(result.video).arrayBuffer());
