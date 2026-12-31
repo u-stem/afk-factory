@@ -1,8 +1,11 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { workClonePath } from "@/server/application/run-paths";
-import { readPlainFile } from "@/server/infrastructure/git/plain-file";
+import {
+  copyPlainFile,
+  readPlainFile,
+} from "@/server/infrastructure/git/plain-file";
 import { replaceFile } from "@/server/infrastructure/replace-file";
 
 // 揃え直しても残すもの。取り出したサブモジュールの git のフォルダと、参照の履歴。
@@ -108,8 +111,7 @@ export async function copyIndex(
     ...indexes.map((index) => [record, index] as const),
     [clone, exclude] as const,
   ]) {
-    const data = await readPlainFile(join(folder, name));
-    if (data !== undefined) await writeFile(join(view, name), data);
+    await copyPlainFile(join(folder, name), join(view, name));
   }
 }
 
@@ -139,7 +141,7 @@ export async function settleRecord(
   await replaceFile(join(record, "HEAD"), `ref: refs/heads/${branch}\n`);
   await replaceFile(join(record, "commondir"), "../..\n");
   await replaceFile(join(record, "gitdir"), `${pointer}\n`);
-  await writeFile(join(record, "index"), await readFile(index), { flag: "wx" });
+  await copyPlainFile(index, join(record, "index"));
   await rm(pointer, { recursive: true, force: true });
   await replaceFile(pointer, `gitdir: ${record}\n`);
 }
