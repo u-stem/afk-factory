@@ -1,3 +1,4 @@
+import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
 
 /**
@@ -58,6 +59,52 @@ export function createRunFixture(
     targetSha: null,
     conflictHeadSha: null,
     placeKind: null,
+    ...overrides,
+  });
+}
+
+/**
+ * テストが渡す、一覧に並べる形の実行を作る関数を作る。添える欄は、どれも空である。
+ *
+ * 必須の欄を足すときは、ここに足す。テストごとに全部の欄を並べると、欄を足す変更が並んだときに、互いのテストを型の検査で落とすため。
+ *
+ * @param startedAt 実行を始めた時刻。
+ * @returns 変える欄を受けて、一覧に並べる形の、進行中の実行1つを返す関数。
+ */
+export function createListedRunFixture(
+  startedAt: Date,
+): (overrides?: Partial<ListedRun>) => ListedRun {
+  const run = createRunFixture(startedAt);
+  return (overrides = {}) => ({
+    ...run(),
+    prClosed: false,
+    stopResume: "none",
+    noCommitEnding: null,
+    inputRequest: null,
+    continuesInputRequest: null,
+    requirementsRedo: null,
+    requirementsRedone: false,
+    requirementsRedoable: false,
+    requirementsRedoDigestAtDesign: null,
+    designRedo: null,
+    designRedone: false,
+    designRedoable: false,
+    mockupRevisions: [],
+    mockupRedoable: false,
+    screenRecording: null,
+    screenshots: null,
+    reviewPost: null,
+    handoff: null,
+    prePrReviews: [],
+    claudeCodeVersions: [],
+    models: [],
+    modelMismatch: false,
+    efforts: [],
+    costBreakdown: null,
+    requirements: null,
+    design: null,
+    designRefutation: null,
+    changeRequest: null,
     ...overrides,
   });
 }

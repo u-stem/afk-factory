@@ -24,6 +24,7 @@ import type {
 import { failedQuery } from "@/server/application/loggable-error.test-support";
 import { NOTHING_PENDING } from "@/server/application/nothing-pending";
 import type { Run } from "@/server/application/ports/run-repository";
+import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
 import type { AuditDefect } from "@/server/domain/audit-defect";
 import type {
   AuditProposalDetail,
@@ -128,37 +129,7 @@ const RUNNING_RUN: Run = {
 };
 
 // 状況のタブに並べる形の、進行中の実行。PR はまだない。
-const LISTED_RUN: ListedRun = {
-  ...RUNNING_RUN,
-  prClosed: false,
-  stopResume: "none",
-  noCommitEnding: null,
-  inputRequest: null,
-  continuesInputRequest: null,
-  requirementsRedo: null,
-  requirementsRedone: false,
-  requirementsRedoable: false,
-  requirementsRedoDigestAtDesign: null,
-  designRedo: null,
-  designRedone: false,
-  designRedoable: false,
-  mockupRevisions: [],
-  mockupRedoable: false,
-  screenRecording: null,
-  screenshots: null,
-  reviewPost: null,
-  handoff: null,
-  prePrReviews: [],
-  claudeCodeVersions: [],
-  models: [],
-  modelMismatch: false,
-  efforts: [],
-  costBreakdown: null,
-  requirements: null,
-  design: null,
-  designRefutation: null,
-  changeRequest: null,
-};
+const LISTED_RUN = createListedRunFixture(STARTED_AT)(RUNNING_RUN);
 
 const EXTENSION_RECORD = [
   {

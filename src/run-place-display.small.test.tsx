@@ -8,8 +8,7 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { renderDetail } from "@/cli/render/show";
 import { AttemptMeta } from "@/client/features/work-items/components/attempt-meta";
-import type { ListedRun } from "@/server/application/list-runs";
-import { createRunFixture } from "@/server/application/run-fixture.test-support";
+import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
 import { RUN_RESULTS, type RunResult } from "@/server/domain/run";
 import { RUN_PLACE_KINDS, type RunPlaceKind } from "@/server/domain/run-place";
 import { toRunResponse } from "@/server/presentation/responses/runs";
@@ -28,42 +27,12 @@ const PLAIN: RenderEnv = {
 const PLACE_TEXT = /(?:囲い|VM )の中で実行/;
 
 function responseOf(result: RunResult, placeKind: RunPlaceKind | null) {
-  const listed: ListedRun = {
-    ...createRunFixture(STARTED_AT)({
-      result,
-      placeKind,
-      finishedAt:
-        result === "running" || result === "paused" ? null : FINISHED_AT,
-    }),
-    prClosed: false,
-    stopResume: "none",
-    noCommitEnding: null,
-    inputRequest: null,
-    continuesInputRequest: null,
-    requirementsRedo: null,
-    requirementsRedone: false,
-    requirementsRedoable: false,
-    requirementsRedoDigestAtDesign: null,
-    designRedo: null,
-    designRedone: false,
-    designRedoable: false,
-    mockupRevisions: [],
-    mockupRedoable: false,
-    screenRecording: null,
-    screenshots: null,
-    reviewPost: null,
-    handoff: null,
-    prePrReviews: [],
-    claudeCodeVersions: [],
-    models: [],
-    modelMismatch: false,
-    efforts: [],
-    costBreakdown: null,
-    requirements: null,
-    design: null,
-    designRefutation: null,
-    changeRequest: null,
-  };
+  const listed = createListedRunFixture(STARTED_AT)({
+    result,
+    placeKind,
+    finishedAt:
+      result === "running" || result === "paused" ? null : FINISHED_AT,
+  });
   // 報告の省ける欄は、JSON にする前の型では undefined を含み、画面と CLI の型に合わない。この実行に報告はないので、値を変えずに型だけを絞る。
   return { ...toRunResponse(listed), reviewReport: null, prePrReviews: [] };
 }

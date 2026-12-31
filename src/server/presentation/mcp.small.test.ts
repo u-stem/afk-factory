@@ -18,6 +18,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { failedQuery } from "@/server/application/loggable-error.test-support";
+import { createListedRunFixture } from "@/server/application/run-fixture.test-support";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
@@ -145,15 +146,12 @@ const DETAIL: WorkItemDetail = {
 };
 
 // リポジトリとエージェントが書いた文を持つ、失敗した実行。
-const FAILED_RUN: ListedRun = {
-  extensionRepository: null,
-  extensionSha: null,
+const FAILED_RUN = createListedRunFixture(STARTED_AT)({
   id: "run-1",
   workItemId: ID,
   attempt: 2,
   repository: "acme/blog",
   branch: "feature/afk-12",
-  startedAt: STARTED_AT,
   startSha: "a".repeat(40),
   phase: "verifying",
   fixCount: 1,
@@ -175,60 +173,8 @@ const FAILED_RUN: ListedRun = {
       sha: null,
     },
   ]),
-  pauseReason: null,
-  pausedAt: null,
-  resumeAt: null,
-  resumeRequestedAt: null,
-  pausedMs: 0,
   defaultBranch: "main",
-  heldSha: null,
-  heldAt: null,
-  pushAllowedSha: null,
-  pushAllowedAt: null,
-  closeReason: null,
-  humanCommitCount: null,
-  originRunId: null,
-  continuesRunId: null,
-  baseSha: null,
-  pushedSha: null,
-  report: null,
-  reportUnreadable: false,
-  reviewReport: null,
-  reviewReportUnreadable: false,
-  changeSummary: null,
-  autoReviewReasons: null,
-  targetSha: null,
-  conflictHeadSha: null,
-  placeKind: null,
-  prClosed: false,
-  stopResume: "none",
-  noCommitEnding: null,
-  inputRequest: null,
-  continuesInputRequest: null,
-  requirementsRedo: null,
-  requirementsRedone: false,
-  requirementsRedoable: false,
-  requirementsRedoDigestAtDesign: null,
-  designRedo: null,
-  designRedone: false,
-  designRedoable: false,
-  mockupRevisions: [],
-  mockupRedoable: false,
-  screenRecording: null,
-  screenshots: null,
-  reviewPost: null,
-  handoff: null,
-  prePrReviews: [],
-  claudeCodeVersions: [],
-  models: [],
-  modelMismatch: false,
-  efforts: [],
-  costBreakdown: null,
-  requirements: null,
-  design: null,
-  designRefutation: null,
-  changeRequest: null,
-};
+});
 
 const REPEATED_FAILURES: RepeatedFailures = {
   threshold: 3,
