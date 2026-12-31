@@ -31,7 +31,6 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
  *   `errorsOf` は、断られた結果を、ダイアログのエラーにする関数。
  *   `asksBlank` は、何も書いていない注文も送り、断られた理由を欄の下に出すか。省くと、送らない。
  *   `onReset` は、頼み終えて注文を空に戻すときに、ほかの入力も戻す関数。
- *   `seed` は、開いたときに、注文の欄に入れておく文。人が書いた注文があれば、入れない。省くと、空のまま開く。
  *   `open` は、ダイアログが開いているか。`close` は、ダイアログを閉じる関数で、頼むのに成功したときに呼ぶ。
  * @returns `note` と、それを変える `setNote`。`errors` は、欄の下と送る操作の近くに出すエラー。
  *   `textarea` は、入力欄の要素を登録する関数。フォーカスを移す先にする。
@@ -48,7 +47,6 @@ export function useGateRedoForm({
   errorsOf,
   asksBlank = false,
   onReset,
-  seed = "",
   open,
   close,
 }: {
@@ -56,15 +54,12 @@ export function useGateRedoForm({
   errorsOf: (failure: RedoFailure) => RedoFormErrors;
   asksBlank?: boolean;
   onReset?: () => void;
-  seed?: string;
   open: boolean;
   close: () => void;
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<RedoFormErrors>(NO_ERRORS);
-  // 開いたときに、欄に入れておいた文。
-  const seeded = useRef("");
   const textarea = useRef<HTMLTextAreaElement | null>(null);
   const saveState = useSaveState(open);
   // 頼むのに成功して閉じるところか。閉じ終えたときのフォーカスの移し先を決めるのに使う(`takeRedone`)。
@@ -88,10 +83,6 @@ export function useGateRedoForm({
     if (!open) return;
     redone.current = false;
     if (clearing.current) resetInputs();
-    // 人が書いた注文は、替えない。前に入れておいた文のままなら、新しい文に替える。
-    const planted = seeded.current;
-    setNote((now) => (now === "" || now === planted ? seed : now));
-    seeded.current = seed;
     // 開閉が変わったときだけ動かす。
   }, [open]);
 

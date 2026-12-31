@@ -667,7 +667,6 @@ describe("approvalEffectOf with questions that a person answers", () => {
       approvalEffectOf(gate(["Which component?"]), undefined, false, {
         questions: [question("Which component?")],
         unanswered: { recommended: 0, open: 0 },
-        beyond: undefined,
       }),
     ).toBeUndefined();
   });
@@ -684,7 +683,6 @@ describe("approvalEffectOf with questions that a person answers", () => {
         {
           questions: [question("Which component?"), question("Which licence?")],
           unanswered: { recommended: 0, open: 0 },
-          beyond: undefined,
         },
       ),
     ).toBe(
@@ -706,7 +704,6 @@ describe("approvalEffectOf with questions that a person answers", () => {
         approvalEffectOf(gate(["Who?"]), requirements, false, {
           questions: [question("Who?")],
           unanswered: { recommended: 0, open: 1 },
-          beyond: undefined,
         }),
       ).toBe(
         `${before}未回答の点が1件あり、実装の途中で止まることがあります。`,
@@ -728,33 +725,7 @@ describe("approvalEffectOf with questions that a person answers", () => {
       approvalEffectOf(gate(["Who?"]), undefined, false, {
         questions: [question("Who?")],
         unanswered,
-        beyond: undefined,
       }),
     ).toBe(text);
   });
-
-  test.each([
-    [
-      true,
-      "「Build it」は、この設計ではできません。設計をやり直すと、選んだ答えも伝わります。",
-    ],
-    [false, "「Build it」は、この設計ではできません。"],
-  ])(
-    "says only that the design cannot do a chosen option, when it can be redone: %j",
-    (redoable, text) => {
-      const waiting = gate(["Who?"]);
-      expect(
-        approvalEffectOf(
-          { ...waiting, content: { ...waiting.content, redoable } },
-          undefined,
-          true,
-          {
-            questions: [question("Who?")],
-            unanswered: { recommended: 0, open: 1 },
-            beyond: "Build it",
-          },
-        ),
-      ).toBe(text);
-    },
-  );
 });

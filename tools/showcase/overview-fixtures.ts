@@ -12,7 +12,7 @@ import {
 
 /** まとめた門の見本の設計(`combinedDesignOutput`)の図解。流れ、表、短い語の並びを持つ。 */
 export const COMBINED_GATE_OVERVIEW: RecordedOverview = {
-  headline: "在庫が決めた数を下回ったら、店の人にメールで知らせる。",
+  headline: "在庫が決めた数を下回ったら、店の人にメールで知らせる",
   before: "在庫が少なくなっても、店の人は画面を見るまで気づかない。",
   after: "在庫が決めた数を下回ると、店の人にメールが届く。",
   blocks: [
@@ -141,7 +141,7 @@ const [RANGE_POINT] = designOutput().openQuestions;
 
 /** 承認して進んだ見本の設計(`designOutput`)の図解。人が答えた問いを持つ。 */
 export const APPROVED_OVERVIEW: RecordedOverview = {
-  headline: "注文の履歴を、期間を選んでファイルに書き出せるようにする。",
+  headline: "注文の履歴を、期間を選んでファイルに書き出せるようにする",
   before: "注文の履歴は、画面で見るだけで、手元に残せない。",
   after: "期間を選んで、注文の履歴をファイルに書き出せる。",
   blocks: [
@@ -181,7 +181,7 @@ export const APPROVED_ANSWERS = [
 
 /** 書き直した設計(`redoneDesignOutput`)の図解。手順と数を持つ。 */
 export const REDONE_OVERVIEW: RecordedOverview = {
-  headline: "注文の履歴を、商品の名前で絞り込めるようにする。",
+  headline: "注文の履歴を、商品の名前で絞り込めるようにする",
   before: "注文の履歴は、すべての注文を並べるだけで、名前では探せない。",
   after: "履歴の上の欄に名前を入れると、その名前を含む注文だけが並ぶ。",
   blocks: [

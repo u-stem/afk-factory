@@ -10,6 +10,7 @@ import { FoldRow } from "@/client/features/work-items/components/fold-row";
 import {
   type AnswerChoice,
   answerTextOf,
+  changedSettledCount,
   isSettled,
   type Question,
   questionsInPlay,
@@ -265,7 +266,10 @@ export function QuestionList({
       )}
       {settled > 0 && (
         <FoldRow
-          text={QUESTION_TEXTS.settled(settled)}
+          text={QUESTION_TEXTS.settled(
+            settled,
+            changedSettledCount(questions, choices),
+          )}
           open={open}
           bodyId={settledId}
           onToggle={() => setOpen(!open)}

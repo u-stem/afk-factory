@@ -1,6 +1,8 @@
 /** ほかの問いの答えで、要るかが決まることのある問い。 */
 type ConditionalQuestion = {
   readonly text: string;
+  /** 選択肢。欄がなければ、自分で書いた答えかを見分けない。 */
+  readonly options?: readonly string[];
   /** 答える意味がある場合。`question` の文の問いに、`option` と答えたときである。いつも意味があれば、null か、欄がない。 */
   readonly when?:
     { readonly question: string; readonly option: string } | null | undefined;
@@ -10,7 +12,8 @@ type ConditionalQuestion = {
  * 今の答えで、答える意味のある問いを選ぶ。
  *
  * 人が答える前の画面と、答えた後の画面と、件数の1行が、同じ決まりを使う。
- * 元の問いも要らなければ、その先の問いも要らない。
+ * 元の問いも要らなければ、その先の問いも要らない。元の問いに答えていない間も、要らない。
+ * 元の問いに、選択肢のどれでもない文で答えたら、要るものとして扱う。
  * 元の問いが、前に並んでいなければ、いつも要るものとして扱う。要る問いを隠すより、要らない問いを出すほうが、害が小さいためである。
  *
  * @param questions 問い。元の問いが先に並ぶ。
@@ -31,10 +34,21 @@ export function applicableQuestions(
           );
     applies.push(
       asked === -1 ||
-        (applies[asked] === true && answerOf(asked) === when?.option),
+        (applies[asked] === true &&
+          mayMean(answerOf(asked), when?.option, questions[asked]?.options)),
     );
   }
   return applies;
+}
+
+// 答えが、その選択肢の意味でありうるか。自分で書いた答えは、どの選択肢の意味かを読めないので、ありうるとする。
+function mayMean(
+  answer: string | null | undefined,
+  option: string | undefined,
+  options: readonly string[] = [],
+): boolean {
+  if (answer === null || answer === undefined || answer === "") return false;
+  return answer === option || (options.length > 0 && !options.includes(answer));
 }
 
 /**

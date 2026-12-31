@@ -31,9 +31,28 @@ import {
 } from "@/shared/gate-document-text";
 
 describe("QUESTION_TEXTS", () => {
-  test("counts the points that the design settled", () => {
-    expect(QUESTION_TEXTS.settled(3)).toBe("設計で決めてある点3件");
-  });
+  test.each([
+    [0, "設計で決めてある点3件"],
+    [1, "設計で決めてある点3件（変更1件）"],
+  ])(
+    "counts the points that the design settled, and %i changed ones",
+    (changed, text) => {
+      expect(QUESTION_TEXTS.settled(3, changed)).toBe(text);
+    },
+  );
+
+  test.each([
+    [
+      true,
+      "「Build it」は、この設計ではできません。設計をやり直すと、選んだ答えも伝わります。",
+    ],
+    [false, "「Build it」は、この設計ではできません。"],
+  ])(
+    "says that the design cannot do an option, when it can be redone: %j",
+    (redoable, text) => {
+      expect(QUESTION_TEXTS.beyondDesign("Build it", redoable)).toBe(text);
+    },
+  );
 });
 
 describe("byDocument", () => {

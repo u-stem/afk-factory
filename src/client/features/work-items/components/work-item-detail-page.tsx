@@ -384,7 +384,7 @@ function WorkItemDetailView({
               onRedoFromRequirements={
                 requirementsRedoTarget === undefined
                   ? undefined
-                  : () => dialogs.requirementsRedo.setOpen(true)
+                  : dialogs.openRequirementsRedo
               }
             />
           )}

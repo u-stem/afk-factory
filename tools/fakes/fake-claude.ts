@@ -662,7 +662,7 @@ export const FAKE_BRIEF = {
 
 /** 偽の claude が書く、設計の図解。形は `infrastructure/design-overview-format.ts` に合わせる。 */
 export const FAKE_OVERVIEW = {
-  headline: "足したタスクが、一覧に出るようにする。",
+  headline: "足したタスクが、一覧に出るようにする",
   before: "一覧に、足したタスクが出ない。",
   after: "一覧に、足したタスクが出る。",
   blocks: [

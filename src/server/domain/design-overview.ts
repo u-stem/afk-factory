@@ -115,7 +115,9 @@ function conditionOf(
   if (when === null) return null;
   const asked = earlier[when.question - 1];
   const option = asked?.options[when.option - 1];
-  return asked === undefined || option === undefined
+  // 保存は、問いを文で指す。同じ文の問いが前にあれば、そちらを指してしまう。
+  const named = earlier.find((question) => question?.text === asked?.text);
+  return asked === undefined || option === undefined || named !== asked
     ? null
     : { question: asked.text, option };
 }

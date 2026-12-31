@@ -18,10 +18,11 @@ import {
   mockupRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
 import {
+  answersOutsideDesign,
   answersToSend,
-  changedAnswersText,
   choiceBeyondDesign,
   gateAnswersDraftKey,
+  type SaidAnswer,
   unansweredOf,
 } from "@/client/features/work-items/lib/question-answers";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -32,6 +33,7 @@ import {
   COMBINED_GATE_TEXTS,
   type DesignView,
   GATE_DOCUMENT_TEXTS,
+  QUESTION_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
 import type {
@@ -58,11 +60,13 @@ const questionsOf = (gate: GateContent): readonly GateQuestion[] =>
 const isOverviewed = (gate: GateContent): boolean =>
   gate.document === "design" && gate.content.overview !== null;
 
+/** 文書のやり直しのダイアログを開く関数。注文と一緒に伝える答えを受け取る。 */
+export type OpensRedo = (answers: readonly SaidAnswer[]) => void;
+
 type RedoHandlers = {
-  /** 文書のやり直しのダイアログを開く。欄に入れておく注文を受け取る。 */
-  onRedo: (note: string) => void;
+  onRedo: OpensRedo;
   onRedoMockup: () => void;
-  onRedoFromRequirements: (() => void) | undefined;
+  onRedoFromRequirements: OpensRedo | undefined;
 };
 
 // 承認の隣に並べる、文書とモックアップを直させる操作。頼めないものは出さない。
@@ -74,8 +78,10 @@ function RedoActions({
   onRedo,
   onRedoMockup,
   onRedoFromRequirements,
-}: Omit<RedoHandlers, "onRedo"> & {
+}: {
   onRedo: () => void;
+  onRedoMockup: () => void;
+  onRedoFromRequirements: (() => void) | undefined;
   gate: Gate<{ readonly id: string }>;
   approving: boolean;
   leads: boolean;
@@ -145,44 +151,58 @@ function RedoActions({
   );
 }
 
-// 承認と、文書とモックアップを直させる操作の並び。
+// 節の最後の、押す前に読む文と、承認と、文書とモックアップを直させる操作。
 // 今の設計ではできない答え(`beyond`)を選んだら、人が次にすることは、やり直しになるので、塗りのボタンを替える。
-function GateActions({
+function GateDecision({
   gate,
   approval,
   beyond,
+  effect,
   ...redo
 }: Omit<Parameters<typeof RedoActions>[0], "approving" | "leads"> & {
   approval: ReturnType<typeof useGateApproval>;
   beyond: string | undefined;
+  effect: string | undefined;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const redoLeads = beyond !== undefined && gate.content.redoable;
   return (
-    <DecisionActions>
-      <Button
-        asChild
-        variant={redoLeads ? "outline" : "default"}
-        className={cn("relative", MOTION_BUTTON_TRANSITION)}
-      >
-        <m.button
-          type="button"
-          onClick={approval.approve}
-          aria-busy={approval.approving || undefined}
-          {...tapMotion(reduceMotion)}
+    <DecisionBar>
+      {beyond !== undefined && (
+        <p className="mb-3 text-sm text-pretty">
+          {QUESTION_TEXTS.beyondDesign(beyond, gate.content.redoable)}
+        </p>
+      )}
+      {effect !== undefined && (
+        <p className="mb-3 text-sm text-pretty text-muted-foreground">
+          {effect}
+        </p>
+      )}
+      <DecisionActions>
+        <Button
+          asChild
+          variant={redoLeads ? "outline" : "default"}
+          className={cn("relative", MOTION_BUTTON_TRANSITION)}
         >
-          <PendingLabel pending={approval.pending} pendingText="承認中">
-            {approveLabelOf(gate)}
-          </PendingLabel>
-        </m.button>
-      </Button>
-      <RedoActions
-        gate={gate}
-        approving={approval.approving}
-        leads={redoLeads}
-        {...redo}
-      />
-    </DecisionActions>
+          <m.button
+            type="button"
+            onClick={approval.approve}
+            aria-busy={approval.approving || undefined}
+            {...tapMotion(reduceMotion)}
+          >
+            <PendingLabel pending={approval.pending} pendingText="承認中">
+              {approveLabelOf(gate)}
+            </PendingLabel>
+          </m.button>
+        </Button>
+        <RedoActions
+          gate={gate}
+          approving={approval.approving}
+          leads={redoLeads}
+          {...redo}
+        />
+      </DecisionActions>
+    </DecisionBar>
   );
 }
 
@@ -197,8 +217,8 @@ function GateActions({
  * 図解の問いには、人がここで答え、答えは承認と一緒に送る(`QuestionList`)。答えない問いがあっても承認できる。
  * 今の設計ではできない答えを選ぶと、塗りのボタンが、承認から「設計をやり直す」に替わる。位置は替えない。
  * 問いに入っていない、決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
- * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。勧めと違う答えは、注文の欄に入れておく。
- * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
+ * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。今の設計に入っていない答えは、注文と一緒に伝える。
+ * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。上の、今の設計ではできない答えを選んだときだけ、逆にする。
  * 画面のモックアップがある設計の確認には、設計の文を変えずに見本だけを直させる「モックアップを直す」を添える(`MockupRedoDialog`)。
  * このボタンは、頼めないとき(`mockupRedoTargetOf` が undefined)は、出さない。
  * 直しを終えて戻ったときに、見本が替わっていなければ、見本の枠の下に、その理由を出す(`mockupRevisionNoticeOf`)。
@@ -241,12 +261,6 @@ export function GateReviewSection({
     scope: gate.run.id,
     version,
     questions,
-  });
-  const beyond = choiceBeyondDesign(questions, choices);
-  const effect = approvalEffectOf(gate, requirements, judgedHardToUndo, {
-    questions,
-    unanswered: unansweredOf(questions, choices),
-    beyond,
   });
   const disclosure = useDesignDisclosure();
   const overviewed = isOverviewed(gate);
@@ -323,21 +337,22 @@ export function GateReviewSection({
           disclosure={disclosure}
         />
       </div>
-      <DecisionBar>
-        {effect === undefined ? null : (
-          <p className="mb-3 text-sm text-pretty text-muted-foreground">
-            {effect}
-          </p>
-        )}
-        <GateActions
-          gate={gate}
-          approval={approval}
-          beyond={beyond}
-          onRedo={() => onRedo(changedAnswersText(questions, choices))}
-          onRedoMockup={onRedoMockup}
-          onRedoFromRequirements={onRedoFromRequirements}
-        />
-      </DecisionBar>
+      <GateDecision
+        gate={gate}
+        approval={approval}
+        beyond={choiceBeyondDesign(questions, choices)}
+        effect={approvalEffectOf(gate, requirements, judgedHardToUndo, {
+          questions,
+          unanswered: unansweredOf(questions, choices),
+        })}
+        onRedo={() => onRedo(answersOutsideDesign(questions, choices))}
+        onRedoMockup={onRedoMockup}
+        onRedoFromRequirements={
+          onRedoFromRequirements &&
+          (() =>
+            onRedoFromRequirements(answersOutsideDesign(questions, choices)))
+        }
+      />
     </section>
   );
 }

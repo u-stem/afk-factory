@@ -5,7 +5,7 @@ import {
   decidedAnswers,
 } from "@/shared/question-conditions";
 
-const BUILD = { text: "Build it?", when: null };
+const BUILD = { text: "Build it?", options: ["Yes", "No"], when: null };
 const SIZE = {
   text: "How large?",
   when: { question: "Build it?", option: "Yes" },
@@ -28,6 +28,10 @@ describe("applicableQuestions", () => {
     ["the second question got other words", ["Yes", "?"], [true, true, false]],
   ])("follows the answers when %s", (_name, answers, expected) => {
     expect(applies([BUILD, SIZE, UNIT], ...answers)).toEqual(expected);
+  });
+
+  test("asks a question whose condition may be meant by own words", () => {
+    expect(applies([BUILD, SIZE], "Yes, but later")).toEqual([true, true]);
   });
 
   test("asks a question whose condition points at nothing before it", () => {

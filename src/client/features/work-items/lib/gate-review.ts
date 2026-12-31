@@ -245,14 +245,12 @@ function leftEffectsOf(
  * 分ける案は、承認でサブタスクを足し、タスクがサブタスクを待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
  * 両方あるときは、分ける案の文を先に、1つの段落にする。
  *
- * 今の設計ではできない答えを選んだときは、そのことだけを言う。人が次にすることは、承認ではなく、やり直しであるため。
- *
  * 要件と設計の門をまとめた確認では、いつも出す。1回の承認が両方を受け入れることを先に言い、決まっていない点は、両方の件数を言う。
  *
  * @param gate 確認を待っている実行と文書(`gateOf`)。
  * @param requirements 設計と一緒に承認する要件(`unapprovedRequirementsOf`)。なければ undefined。
  * @param judgedHardToUndo 着手の前のパターンの判断が、間違えると戻しにくい変更としたか(API の `patternHardToUndo`)。
- * @param answering 図解の問い、まだ答えていない問いの数(`unansweredOf`)、選んだ答えのうち今の設計ではできないもの(`choiceBeyondDesign`)。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
+ * @param answering 図解の問いと、まだ答えていない問いの数(`unansweredOf`)。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
  * @returns 1行の文。出すことがなければ undefined。
  */
 export function approvalEffectOf(
@@ -262,12 +260,8 @@ export function approvalEffectOf(
   answering?: {
     readonly questions: Parameters<typeof pointsOutside>[1];
     readonly unanswered: ReturnType<typeof unansweredOf>;
-    readonly beyond: string | undefined;
   },
 ): string | undefined {
-  if (answering?.beyond !== undefined) {
-    return QUESTION_TEXTS.beyondDesign(answering.beyond, gate.content.redoable);
-  }
   const outside = (points: readonly string[]) =>
     pointsOutside(points, answering?.questions ?? []).length;
   const left = leftEffectsOf(answering?.unanswered);

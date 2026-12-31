@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 import { chooseWith, openScreen } from "./screen";
 
 const APPROVAL = /\/design-approval$/;
+const REDO = /\/design-redo$/;
 
 // 触れない問いの答え。勧めを選んである。場合に当たらない問い(4)は、送らない。
 const UNTOUCHED = [
@@ -42,6 +43,20 @@ async function approvedAnswers(page: Page): Promise<unknown> {
   const sent = page.waitForRequest(APPROVAL);
   await page.getByRole("button", { name: "この設計で進める" }).press("Enter");
   return (await sent).postDataJSON().answers;
+}
+
+// 「設計をやり直す」を開き、注文を書いて送り、送った注文を返す。注文が undefined なら、残っている文のまま送る。
+async function redoWith(page: Page, note: string | undefined) {
+  await page.route(REDO, (route) => route.fulfill({ json: {} }));
+  await page.getByRole("button", { name: "設計をやり直す" }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("一緒に伝える答え")).toBeVisible();
+  if (note !== undefined) {
+    await dialog.getByRole("textbox", { name: "直してほしい点" }).fill(note);
+  }
+  const sent = page.waitForRequest(REDO);
+  await dialog.getByRole("button", { name: "やり直す" }).click();
+  return (await sent).postDataJSON().note;
 }
 
 test("the recommended options are sent as they are, without the question that has none", async ({
@@ -78,33 +93,40 @@ test("an option that the design cannot do leads to a new design with the answer 
   ).toBeVisible();
   await expect(approve).toBeVisible();
 
-  await page.getByRole("button", { name: "設計をやり直す" }).press("Enter");
-  await expect(
-    page.getByRole("dialog").getByRole("textbox", { name: "直してほしい点" }),
-  ).toHaveValue("「知らせる方法は、どうしますか？」には「画面の通知」");
+  const sent = await redoWith(page, "");
+  expect(sent).toBe(
+    [
+      "「知らせる方法は、どうしますか？」には「画面の通知」",
+      "「画面の通知にするとき、いつまで残しますか？」には「見るまで残す」",
+    ].join("\n"),
+  );
 });
 
-test("the note that a person wrote is not replaced by the answers", async ({
+test("the answers go along with a note that was written before them", async ({
   page,
 }) => {
   const { row, group } = await openGate(page);
-  const redo = page.getByRole("button", { name: "設計をやり直す" });
-  const note = page
-    .getByRole("dialog")
-    .getByRole("textbox", { name: "直してほしい点" });
-  await redo.press("Enter");
-  await expect(note).toHaveValue("");
-  await note.fill("在庫の数え方を変えてください。");
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "設計をやり直す" }).press("Enter");
+  await dialog
+    .getByRole("textbox", { name: "直してほしい点" })
+    .fill("在庫の数え方を変えてください。");
+  await expect(dialog.getByText("一緒に伝える答え")).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(note).toBeHidden();
+  await expect(dialog).toBeHidden();
 
-  await row(/知らせる方法は/).press("Enter");
-  await group(/知らせる方法は/)
-    .getByRole("radio", { name: /画面の通知/ })
+  await row(/メールは、いつ/).press("Enter");
+  await group(/メールは、いつ/)
+    .getByRole("radio", { name: "1日1回まとめて" })
     .click();
-  await redo.press("Enter");
 
-  await expect(note).toHaveValue("在庫の数え方を変えてください。");
+  expect(await redoWith(page, undefined)).toBe(
+    [
+      "「メールは、いつ送りますか？」には「1日1回まとめて」",
+      "",
+      "在庫の数え方を変えてください。",
+    ].join("\n"),
+  );
 });
 
 test("a point that the design settled is answered in the folded row", async ({

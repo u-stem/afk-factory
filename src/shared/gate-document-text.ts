@@ -162,6 +162,10 @@ export const GATE_WARNING_TEXTS = {
  */
 export const GATE_REDO_NOTE_LABEL = "直してほしい点";
 
+/** 画面で選んだ答えを一緒に伝えるときの、答えの並びの見出しと、書かなくてもよくなる注文の欄の名前。 */
+export const GATE_REDO_ANSWERS_LABEL = "一緒に伝える答え";
+export const GATE_REDO_OPTIONAL_NOTE_LABEL = `${GATE_REDO_NOTE_LABEL}（任意）`;
+
 /** やり直しの、送信のボタンの文字と、送っている間の文字。要件と設計で同じである。 */
 export const GATE_REDO_SUBMIT_LABEL = "やり直す";
 export const GATE_REDO_PENDING_TEXT = "やり直し中";
@@ -198,7 +202,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
- * - `settled`: 設計がもう1つに決めている点を開く行。引数は点の数
+ * - `settled`: 設計がもう1つに決めている点を開く行。引数は、点の数と、人が答えを替えた数
  * - `needsRedo`: 今の設計ではできない選択肢に添える文
  * - `beyondDesign`: 今の設計ではできない選択肢を選んだときの、ボタンの近くの文。引数は、選んだ選択肢と、設計のやり直しを頼めるか
  * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
@@ -210,7 +214,8 @@ export const QUESTION_TEXTS = {
   own: "自分で書く",
   unanswered: "回答してください",
   skipped: "未回答",
-  settled: (count: number): string => `設計で決めてある点${count}件`,
+  settled: (count: number, changed: number): string =>
+    `設計で決めてある点${count}件${changed === 0 ? "" : `（変更${changed}件）`}`,
   needsRedo: "設計のやり直しが必要です",
   beyondDesign: (option: string, redoable: boolean): string =>
     redoable

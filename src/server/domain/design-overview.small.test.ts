@@ -259,6 +259,16 @@ describe("the questions of readOverview", () => {
     );
   });
 
+  test("are always asked when they depend on a second question of the same words", () => {
+    const dependent = {
+      ...ASKED,
+      text: "Which year?",
+      when: { question: 2, option: 1 },
+    };
+
+    expect(questionsOf(ASKED, ASKED, dependent)?.[2]?.when).toBeNull();
+  });
+
   test("need a new design only for an option that exists and is not recommended", () => {
     expect(
       questionsOf({ ...ASKED, redoOptions: [1, 2, 3] })?.[0]?.redoOptions,

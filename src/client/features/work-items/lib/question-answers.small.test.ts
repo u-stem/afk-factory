@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type AnswerChoice,
+  answersOutsideDesign,
   answersToSend,
   answerTextOf,
-  changedAnswersText,
+  changedSettledCount,
   choiceBeyondDesign,
   isSettled,
+  noteAfterAnswers,
   parseAnswersDraft,
   type Question,
   questionsInPlay,
@@ -108,16 +110,35 @@ describe("a question that depends on another answer", () => {
   test.each<[string, readonly AnswerChoice[], string | undefined]>([
     ["the recommended option", [no, no], undefined],
     ["the option that the design cannot do", [yes, yes], "Yes"],
-    ["own words", [own("Later"), no], undefined],
+    ["own words", [own("Later")], undefined],
+    ["a question that own words brought in", [own("Later"), no], "MIT"],
     ["nothing yet", [], undefined],
   ])("needs a new design for %s: %j", (_name, choices, expected) => {
     expect(choiceBeyondDesign(ASKED, choices)).toBe(expected);
   });
 
-  test("tells a new design only what differs from the recommendation", () => {
-    expect(changedAnswersText([...ASKED, LICENCE], [yes, own("Small")])).toBe(
-      "「Build it?」には「Yes」\n「How large?」には「Small」",
-    );
+  test("comes into play with own words, because they may mean its option", () => {
+    expect(questionsInPlay(ASKED, [own("Yes, but later"), no])).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  test("tells a new design what it does not hold yet, even when that is the recommendation", () => {
+    const year: Question = {
+      ...SIZE,
+      text: "Which year?",
+      recommended: 1,
+    };
+
+    expect(answersOutsideDesign([BUILD, year, LICENCE], [yes, no])).toEqual([
+      { question: "Build it?", answer: "Yes" },
+      { question: "Which year?", answer: "MIT" },
+    ]);
+  });
+
+  test("tells a new design nothing while the answers are the recommended ones", () => {
+    expect(answersOutsideDesign([BUILD, SIZE, LICENCE], [no])).toEqual([]);
   });
 
   test("needs no new design when the question has no field for it", () => {
@@ -136,6 +157,36 @@ describe("isSettled", () => {
     ],
   ])("answers for %s", (_name, changed, expected) => {
     expect(isSettled({ ...LICENCE, ...changed })).toBe(expected);
+  });
+});
+
+describe("noteAfterAnswers", () => {
+  const said = { question: "Build it?", answer: "Yes" };
+
+  test.each<[string, Parameters<typeof noteAfterAnswers>, string]>([
+    [
+      "both",
+      [[said, said], " Soon. "],
+      "「Build it?」には「Yes」\n「Build it?」には「Yes」\n\nSoon.",
+    ],
+    ["the answers alone", [[said], " "], "「Build it?」には「Yes」"],
+    ["the note alone", [[], "Soon."], "Soon."],
+    ["nothing", [[], ""], ""],
+  ])("writes %s", (_name, given, expected) => {
+    expect(noteAfterAnswers(...given)).toBe(expected);
+  });
+});
+
+describe("changedSettledCount", () => {
+  const settled = { ...LICENCE, options: ["MIT"] };
+
+  test("counts the settled questions that got another answer", () => {
+    expect(
+      changedSettledCount(
+        [settled, settled, settled, LICENCE],
+        [own("Both"), { choice: 0, own: "" }],
+      ),
+    ).toBe(1);
   });
 });
 

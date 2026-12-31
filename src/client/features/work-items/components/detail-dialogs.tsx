@@ -58,12 +58,13 @@ export function DetailDialogs({
       <GateRedoDialog
         itemId={item.id}
         target={redoTargetOf(gate)}
-        seed={dialogs.redoNote}
+        answers={dialogs.redoAnswers}
         dialog={dialogs.gateRedo}
       />
       <GateRedoDialog
         itemId={item.id}
         target={requirementsRedoTarget}
+        answers={dialogs.redoAnswers}
         dialog={dialogs.requirementsRedo}
       />
       <MockupRedoDialog
