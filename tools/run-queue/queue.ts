@@ -9,6 +9,9 @@
 // 鍵も札も、開いたファイルへの flock で持つ。持つプロセスが死ぬと OS が外すので、
 // 死んだ持ち主や死んだ待ち手を、pid で調べずに見分けられる。
 // 取る資格があるのは、生きた札の先頭だけである。後ろの札は、鍵を取りに行かない。
+//
+// 置き場には、ファクトリーの囲いの中で動くコードも書ける。リンクは、どれもたどらない。
+// たどると、囲いの外の実行が、リンクの先のファイルを空にし、そこに記録を書くため。
 
 import { randomUUID } from "node:crypto";
 import {
@@ -16,6 +19,7 @@ import {
   constants,
   fstatSync,
   ftruncateSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -24,6 +28,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 
 import { tryLockExclusive, unlock } from "./flock";
@@ -79,6 +84,25 @@ type Ticket = {
   readonly fd: number;
 };
 
+// 自分のフォルダを、なければ作る。リンクか、ほかの利用者のものなら、投げる。
+function ensureOwnFolder(path: string): void {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const found = lstatSync(path);
+  if (!found.isDirectory() || found.uid !== userInfo().uid) {
+    throw new Error(`${path} is not a folder of this user`);
+  }
+}
+
+// 鍵のファイルを、なければ作って開く。リンクか、ほかの名前(ハードリンク)もあるファイルなら、投げる。
+function openLock(path: string): number {
+  const { O_RDWR, O_CREAT, O_NOFOLLOW } = constants;
+  const fd = openSync(path, O_RDWR | O_CREAT | O_NOFOLLOW, 0o600);
+  const opened = fstatSync(fd);
+  if (opened.isFile() && opened.nlink <= 1) return fd;
+  closeSync(fd);
+  throw new Error(`${path} is not a file of the queue`);
+}
+
 function sameFile(fd: number, path: string): boolean {
   try {
     const onDisk = statSync(path);
@@ -133,7 +157,7 @@ function removeTicket(ticket: Ticket): void {
 function isTicketAlive(path: string): boolean {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDWR);
+    fd = openSync(path, constants.O_RDWR | constants.O_NOFOLLOW);
   } catch {
     return false;
   }
@@ -209,8 +233,9 @@ export async function acquireLock(options: AcquireOptions): Promise<Lease> {
   const ticketsDir = join(dir, "tickets");
   const lockPath = join(dir, "lock");
   const openLockFile = () => {
-    mkdirSync(ticketsDir, { recursive: true, mode: 0o700 });
-    return openSync(lockPath, constants.O_RDWR | constants.O_CREAT, 0o600);
+    ensureOwnFolder(dir);
+    ensureOwnFolder(ticketsDir);
+    return openLock(lockPath);
   };
   let lockFd = openLockFile();
 
