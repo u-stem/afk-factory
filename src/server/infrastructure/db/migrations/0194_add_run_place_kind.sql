@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `place_kind` text;

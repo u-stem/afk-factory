@@ -60,6 +60,7 @@ function run(id: string, workItemId: string): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
   };
 }
 

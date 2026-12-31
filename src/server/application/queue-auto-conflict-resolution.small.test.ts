@@ -91,6 +91,7 @@ const ORIGIN: InReviewRun = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   workItemKind: "feature",
 };
 

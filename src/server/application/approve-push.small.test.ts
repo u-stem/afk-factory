@@ -59,6 +59,7 @@ const HELD: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 const NOW = new Date("2026-12-06T09:10:00.000Z");

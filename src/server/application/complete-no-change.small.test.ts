@@ -57,6 +57,7 @@ const STOPPED: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 const OPEN: InputRequest = {

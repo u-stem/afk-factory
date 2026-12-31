@@ -1761,8 +1761,10 @@ describe("a revision run", () => {
       expect([
         world.prepareOrder.slice(from, from + 3),
         world.requests[0]?.place.kind,
+        world.latest().placeKind,
       ]).toEqual([
         [`open ${REVISION.id} new`, "run docker compose up", "run bun install"],
+        "sandbox",
         "sandbox",
       ]);
     });

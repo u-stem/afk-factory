@@ -198,6 +198,7 @@ export async function seedImplementation(
     phase: "verifying",
     costUsd: 2.1,
     changes: {
+      placeKind: "mac",
       failureKind: "checks_failed",
       failureDetail: "test: 3 tests failed",
       failedCheck: "test",
@@ -223,6 +224,7 @@ export async function seedImplementation(
     phase: "implementing",
     costUsd: 0.7,
     changes: {
+      placeKind: "confined",
       failureKind: "agent_error",
       failureDetail: "The agent ended without a result",
     },

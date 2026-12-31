@@ -63,6 +63,7 @@ const HELD: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 function entry(

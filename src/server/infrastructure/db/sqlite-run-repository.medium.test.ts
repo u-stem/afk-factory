@@ -6,6 +6,7 @@ import type {
   NewRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { RUN_PLACE_KINDS } from "@/server/domain/run-place";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
@@ -110,6 +111,16 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findById("run-1")?.pattern).toBeNull();
   });
 
+  test.each(RUN_PLACE_KINDS)("reads back the place %s", (placeKind) => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { placeKind });
+
+    expect(repository.findById("run-1")?.placeKind).toBe(placeKind);
+  });
+
   test("reads back the commit signature that a run was added with", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -182,6 +193,7 @@ describe("createSqliteRunRepository", () => {
       autoReviewReasons: null,
       targetSha: null,
       conflictHeadSha: null,
+      placeKind: null,
     });
   });
 
@@ -541,6 +553,7 @@ describe("createSqliteRunRepository", () => {
       autoReviewReasons: null,
       targetSha: null,
       conflictHeadSha: null,
+      placeKind: null,
     });
   });
 
@@ -808,14 +821,16 @@ describe("createSqliteRunRepository", () => {
     ["failure_kind", "failureKind", "unknown"],
     ["close_reason", "closeReason", "unknown"],
     ["pattern", "pattern", "unknown"],
+    ["place_kind", "placeKind", "unknown"],
   ])("throws for a row with an invalid %s", (column, field, value) => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
     repository.add(newRun("run-1"));
     db.run(sql`UPDATE runs SET ${sql.identifier(column)} = ${value}`);
 
+    // 文字列を渡すと部分一致になり、壊れていない列まで並んでも通る。文の全体を比べる。
     expect(() => repository.findById("run-1")).toThrow(
-      `Invalid run row run-1: ${field} invalid_value`,
+      new Error(`Invalid run row run-1: ${field} invalid_value`),
     );
   });
 });
@@ -1395,7 +1410,7 @@ describe("pause", () => {
     db.run(sql`UPDATE runs SET pause_reason = 'nope' WHERE id = 'run-1'`);
 
     expect(() => repository.findById("run-1")).toThrow(
-      "Invalid run row run-1: pauseReason invalid_value",
+      new Error("Invalid run row run-1: pauseReason invalid_value"),
     );
   });
 });

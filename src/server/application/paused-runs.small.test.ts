@@ -71,6 +71,7 @@ function pausedRun(id: string, workItemId: string): PausedRun {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
   };
 }
 

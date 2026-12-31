@@ -90,6 +90,7 @@ const RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {

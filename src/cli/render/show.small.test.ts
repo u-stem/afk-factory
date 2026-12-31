@@ -132,6 +132,27 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test.each([
+    ["confined", " · 囲いの中で実行"],
+    ["sandbox", " · VM の中で実行"],
+    ["mac", ""],
+    [null, ""],
+  ] as const)(
+    "tells where a run worked after its cost: %s",
+    (placeKind, text) => {
+      const lines = show(
+        detail(),
+        [run({ placeKind, prNumber: 12 })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.filter((line) => line.includes("回目"))).toEqual([
+        `  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23${text} · PR #12`,
+      ]);
+    },
+  );
+
   test("names the version of Claude Code that the launches of a run used", () => {
     const runs = [
       run({

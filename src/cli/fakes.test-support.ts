@@ -519,6 +519,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     requirements: null,
     design: null,
     prePrReviews: [],
+    placeKind: null,
     claudeCodeVersions: [],
     models: [],
     modelMismatch: false,
