@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createRedoMockup } from "@/server/application/redo-mockup";
+import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import type { RunDesign } from "@/server/domain/design";
 import { MOCKUP_LIMITS } from "@/server/domain/design-mockup";
 import {
@@ -16,55 +17,17 @@ const AT = new Date("2026-12-06T09:00:00.000Z");
 const NOW = new Date("2026-12-06T09:10:00.000Z");
 const DIGEST = "d".repeat(64);
 
-const RUN: Run = {
-  extensionRepository: null,
-  extensionSha: null,
+const RUN = createRunFixture(AT)({
   id: "run-1",
   workItemId: "item-1",
-  attempt: 1,
-  repository: "acme/web",
-  branch: "feature/afk-1",
-  startedAt: AT,
   pattern: "design_first",
   startSha: "a".repeat(40),
   phase: "designing",
-  fixCount: 0,
   result: "paused",
-  failureKind: null,
-  failureDetail: null,
-  failedCheck: null,
-  finishedAt: null,
-  activeMs: 0,
-  costUsd: 0,
-  sessionId: null,
-  prNumber: null,
-  prUrl: null,
-  extensions: null,
   pauseReason: "design_review",
   pausedAt: AT,
-  resumeAt: null,
-  resumeRequestedAt: null,
-  pausedMs: 0,
   defaultBranch: "main",
-  heldSha: null,
-  heldAt: null,
-  pushAllowedSha: null,
-  pushAllowedAt: null,
-  closeReason: null,
-  humanCommitCount: null,
-  originRunId: null,
-  continuesRunId: null,
-  baseSha: null,
-  pushedSha: null,
-  report: null,
-  reportUnreadable: false,
-  reviewReport: null,
-  reviewReportUnreadable: false,
-  changeSummary: null,
-  autoReviewReasons: null,
-  targetSha: null,
-  conflictHeadSha: null,
-};
+});
 
 const DESIGN: RunDesign = {
   runId: "run-1",
