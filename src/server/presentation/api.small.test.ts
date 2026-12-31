@@ -124,6 +124,7 @@ const RUNNING_RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 状況のタブに並べる形の、進行中の実行。PR はまだない。
@@ -7155,6 +7156,7 @@ describe("GET /api/work-items/:id/runs", () => {
           sessionId: "session-1",
           prNumber: 7,
           prUrl: "https://github.com/acme/blog/pull/7",
+          placeKind: "confined",
           extensions: JSON.stringify(EXTENSION_RECORD),
         },
       ],
@@ -7202,6 +7204,7 @@ describe("GET /api/work-items/:id/runs", () => {
             design: null,
             recording: null,
             prePrReviews: [],
+            placeKind: "confined",
             claudeCodeVersions: [],
             models: [],
             modelMismatch: false,

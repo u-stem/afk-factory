@@ -13,11 +13,13 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import { attemptText } from "@/shared/run-labels";
+import { runPlaceText } from "@/shared/run-place-text";
 
-// 回の見出しの、開始の日時、時間、金額の添え書き(attemptFigures)。
+// 回の見出しの、開始の日時、時間、金額の添え書き(attemptFigures)。囲いか VM の中で動いた回は、金額の後ろに、そのことを足す(runPlaceText)。
 // 開始の日時(「12月5日 19:51」)と時間(「1分」)は、途中で折り返さない。折り返すのは「·」の後だけにするため、「·」の前は改行しない空白(U+00A0)でつなぐ。
 export function AttemptMeta({ run, now }: { run: Run; now: number }) {
   const [time, cost] = attemptFigures(run, now);
+  const place = runPlaceText(run);
   return (
     <span className="text-note text-muted-foreground tabular-nums">
       <time dateTime={run.startedAt} className="whitespace-nowrap">
@@ -28,6 +30,12 @@ export function AttemptMeta({ run, now }: { run: Run; now: number }) {
       <span className="whitespace-nowrap">{time}</span>
       {"\u00a0· "}
       <span className="whitespace-nowrap">{cost}</span>
+      {place !== undefined && (
+        <>
+          {"\u00a0· "}
+          <span className="whitespace-nowrap">{place}</span>
+        </>
+      )}
     </span>
   );
 }

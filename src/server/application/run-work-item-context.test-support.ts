@@ -741,6 +741,7 @@ function runAt(now: Date): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     commitSignature: TRAILER,
   };
 }

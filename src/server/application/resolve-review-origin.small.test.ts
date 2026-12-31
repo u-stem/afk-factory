@@ -95,6 +95,7 @@ function run(overrides: Partial<Run> = {}): Run {
     baseSha: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
     pushedSha: null,
     report: null,
     reportUnreadable: false,

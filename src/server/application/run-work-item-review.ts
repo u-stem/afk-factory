@@ -31,6 +31,7 @@ import { readOptionalConfig } from "@/server/application/run-work-item-investiga
 import {
   findFailedService,
   openPlace,
+  stayOnMac,
 } from "@/server/application/run-work-item-place";
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { collectReviewFacts } from "@/server/application/run-work-item-review-facts";
@@ -259,6 +260,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   });
   // 会話は、始めた場所でしか続けられない。コードを動かすレビューは、読む起動から VM の中で始める。
   if (mode === "executing") await openPlace(flow, config, "new");
+  else stayOnMac(flow);
   return {
     configSha,
     base: pinned.headSha,

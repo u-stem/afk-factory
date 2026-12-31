@@ -56,6 +56,7 @@ const CLOSED_RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 const ITEM: WorkItem = {

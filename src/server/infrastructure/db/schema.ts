@@ -274,6 +274,9 @@ export const runs = sqliteTable(
     // NULL でなければ、この実行の範囲の起点(base_sha)は、ファクトリーが作ったマージのコミットである。公開のときに、この先頭を第1の親にして、きれいなマージのコミットを作る。
     // 衝突の解消でない実行と、PR を作る実行と、準備を終えていない実行は NULL。
     conflictHeadSha: text("conflict_head_sha"),
+    // 実行のコマンドを動かした場所(`mac`、`confined`、`sandbox`)。場所が決まったときに書き、前の実行からは写さない。
+    // 決まる前に終わった実行と、この列を足す前の実行は NULL。CHECK を付けず、読み戻すときに infrastructure で弾く(docs/development/database.md の「列と制約の決まり」)。
+    placeKind: text("place_kind"),
     // この実行が push したコミット。成功で終えた、push をした実行だけが持つ。
     // 答えだけで終えた実行は、頼まれていない衝突の解消を push した実行を除いて、push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
     pushedSha: text("pushed_sha"),

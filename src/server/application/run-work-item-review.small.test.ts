@@ -193,6 +193,7 @@ const RUN: Run = {
   pushedSha: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
   report: null,
   reportUnreadable: false,
   reviewReport: null,
@@ -4052,6 +4053,8 @@ describe("a review that resumes", () => {
       world.events.filter((event) => event.startsWith("open "));
     const placesOf = (world: ReturnType<typeof setUp>) =>
       new Set(world.requests.map(({ place }) => place.kind));
+    const placeKindsOf = (world: ReturnType<typeof setUp>) =>
+      world.updates.flatMap(({ placeKind }) => placeKind ?? []);
 
     // 会話は、始めた場所でしか続けられない。
     test("reads and runs the code in one sandbox", async () => {
@@ -4067,6 +4070,7 @@ describe("a review that resumes", () => {
         new Set(["sandbox"]),
         ["docker compose up", "bun install", "bun run build"],
       ]);
+      expect(placeKindsOf(world)).toEqual(["sandbox"]);
     });
 
     test("opens no sandbox to read only", async () => {
@@ -4079,6 +4083,7 @@ describe("a review that resumes", () => {
       await world.start();
 
       expect([opensOf(world), placesOf(world)]).toEqual([[], new Set(["mac"])]);
+      expect(placeKindsOf(world)).toEqual(["mac"]);
     });
 
     test("does not run the code when a service does not start", async () => {
@@ -4148,6 +4153,7 @@ describe("a review that resumes", () => {
       await world.start();
 
       expect(opensOf(world)).toEqual([]);
+      expect(placeKindsOf(world)).toEqual(["mac"]);
     });
   });
 

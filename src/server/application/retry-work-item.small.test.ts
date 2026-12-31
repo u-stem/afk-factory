@@ -76,6 +76,7 @@ function run(id: string, branch: string): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
   };
 }
 

@@ -58,6 +58,7 @@ function run(id: string): Run {
     autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
+    placeKind: null,
   };
 }
 

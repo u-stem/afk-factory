@@ -603,6 +603,7 @@
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                                 |
 | `target_sha`           | text    | 修正の実行が、準備のときに知った、既定のブランチの先頭。NULL なら PR を作る実行か、まだ決まっていないか、この列を足す前の実行       |
 | `conflict_head_sha`    | text    | 既定のブランチを取り込んだ実行の、取り込む前の PR の先頭。NULL なら、取り込んでいないか、まだ決まっていない                         |
+| `place_kind`           | text    | コマンドを動かした場所。`mac`、`confined`、`sandbox`。NULL なら、決まる前に終わったか、この列を足す前の実行                         |
 | `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                                                             |
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                          |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                             |
@@ -737,6 +738,18 @@
     - `merge_commit_sha`
     - `close_reason`
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
+- `place_kind` は、実行のコマンドを動かす場所が決まったときに書く
+  - `mac` はこの Mac でそのまま、`confined` は囲いの中、`sandbox` は VM の中である
+  - 値は、domain が決める（`src/server/domain/run-place.ts` の `RUN_PLACE_KINDS`）
+  - 書くのは、`src/server/application/run-work-item-place.ts` の `settlePlace` だけである
+    - 囲いか VM を開けずに失敗した実行には、書かない
+    - 再開したときは、開き直した場所を書き直す
+  - 前の実行からは写さない
+    - 続きの実行、文書のやり直しの実行、修正の実行も、自分の場所を書く
+  - 読むだけのレビューの実行は、`mac` である
+    - VM も囲いも開かず、読む道具だけで動くため
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - MCP の入口と、一覧の応答には、出さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く
   - PR を作る実行と、コミットを足した修正の実行が書く
     - コミットを足さずに、既定のブランチの取り込みだけを push した実行も書く

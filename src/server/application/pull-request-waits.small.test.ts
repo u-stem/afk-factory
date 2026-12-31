@@ -113,6 +113,7 @@ const ORIGIN_RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 const REVIEW_RUN: Run = {

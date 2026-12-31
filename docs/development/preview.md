@@ -351,6 +351,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 指定どおりの回は、`/items/:merged/runs` にある
       - モデルの行は出ない
   - 入力待ちの止まり
+  - コマンドを動かした場所
+    - 囲いの中で動いた回と、この Mac でそのまま動いた回は、`/items/:failed/runs` にある
+    - VM の中で動いた回は、`/items/:ci-fixing/runs` と `/items/:awaiting-input/runs` にある
   - 実行が使う VM の様子（`tools/showcase/sandboxes.ts`）
     - 動いている VM は、`/items/:ci-fixing/runs` にある
       - 一時停止のタスクなので、本物では、見回りがすぐ VM を止める

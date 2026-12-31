@@ -79,6 +79,7 @@ const BASE_RUN: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 文書の記録のうち、やり直しが見る欄。要件と設計で同じである。

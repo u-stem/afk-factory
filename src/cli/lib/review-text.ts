@@ -57,6 +57,7 @@ export const RUN_TEXT: Readonly<
     why: "The cost of each step, with the names of the model and the effort that were used, limited to 100 characters without spaces.",
   },
   noCommitEnding: { kind: "shown", why: FACTORY },
+  placeKind: { kind: "shown", why: FACTORY },
   resolvesConflict: { kind: "shown", why: FACTORY },
   report: {
     kind: "shown",

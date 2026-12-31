@@ -62,6 +62,7 @@ const HELD: Run = {
   autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
+  placeKind: null,
 };
 
 // 記録した先頭を持たない保存先。

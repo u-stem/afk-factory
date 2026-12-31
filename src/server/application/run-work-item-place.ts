@@ -13,6 +13,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { needsConfinement, needsDocker } from "@/server/domain/config-rules";
+import { ON_MAC, type RunPlace } from "@/server/domain/run-place";
 import { setsUpDocker } from "@/server/domain/work-item";
 
 // サービスのコマンド1つを待つ時間の上限(ミリ秒)。大きいイメージの取得に、4分半かかったことがある。
@@ -24,17 +25,30 @@ type OpenedPlace = Pick<
   "needsSetup" | "markPrepared"
 >;
 
+// 以後のコマンドと主のセッションの場所を決め、実行の記録に残す。
+function settlePlace({ deps, run, place }: RunFlow, settled: RunPlace): void {
+  place.current = settled;
+  deps.runs.update(run.id, { placeKind: settled.kind });
+}
+
+/** コマンドを動かさない、読むだけのレビューの場所を、この Mac に決める。 */
+export function stayOnMac(flow: RunFlow): void {
+  settlePlace(flow, ON_MAC);
+}
+
 // 以後のコマンドを、囲いの中で動かすようにする。囲いが効かなければ、外で動かさずに失敗にする。
-async function openConfinement({ deps, run, stop, place }: RunFlow) {
+async function openConfinement(flow: RunFlow) {
+  const { deps, run, stop } = flow;
   const opened = await deps.openConfinement(run);
   stop.check();
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
-  place.current = opened.place;
+  settlePlace(flow, opened.place);
 }
 
 /**
  * 設定が Docker を使うなら、VM を開き、以後のコマンドと主のセッションの場所にする。
  * 設定が囲いを求めるなら、以後のコマンドの場所にする。どちらでもなければ、Mac のままにする。
+ * 決めた場所は、実行の記録に残す。開けずに失敗すれば、書かない。
  * 初期設定の実行は、設定をこれから書くので、タスクの選び(`setsUpDocker`)で決める。
  *
  * @param flow 実行の流れ。
@@ -51,6 +65,7 @@ export async function openPlace(
   const { deps, run, stop, item } = flow;
   if (!needsDocker(config) && !setsUpDocker(item)) {
     if (needsConfinement(config)) await openConfinement(flow);
+    else settlePlace(flow, ON_MAC);
     return undefined;
   }
   const opened = await deps.openSandbox?.({ run, mode, signal: stop.signal });
@@ -59,7 +74,7 @@ export async function openPlace(
     throw new RunFailure("sandbox_failed", "sbx is not installed");
   }
   if (!opened.ok) throw new RunFailure("sandbox_failed", opened.detail);
-  flow.place.current = opened.place;
+  settlePlace(flow, opened.place);
   return opened;
 }
 
@@ -157,7 +172,10 @@ export async function reopenPlace(
   config: RepoConfig | null,
   review: Pick<ReviewContext, "mode"> | null,
 ): Promise<readonly FailedPreparation[]> {
-  if (review?.mode === "read_only") return [];
+  if (review?.mode === "read_only") {
+    stayOnMac(flow);
+    return [];
+  }
   const mode = usage.sessionId() === null ? "reuse" : "resume";
   const opened = await openPlace(flow, config, mode);
   if (review !== null) return [];

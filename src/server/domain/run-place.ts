@@ -1,3 +1,5 @@
+import { isOneOf } from "@/server/domain/is-one-of";
+
 /** 囲いの中のコマンドが使う場所。どれも絶対パス。 */
 export type ConfinedPaths = {
   /** 作業のフォルダ。読み書きする。 */
@@ -23,6 +25,20 @@ export type RunPlace =
   | { readonly kind: "mac" }
   | { readonly kind: "confined"; readonly paths: ConfinedPaths }
   | { readonly kind: "sandbox"; readonly name: string };
+
+/** 実行の記録に残す、場所の種類。意味は `RunPlace` にある。 */
+export const RUN_PLACE_KINDS = [
+  "mac",
+  "confined",
+  "sandbox",
+] as const satisfies readonly RunPlace["kind"][];
+
+export type RunPlaceKind = (typeof RUN_PLACE_KINDS)[number];
+
+/** 保存した値が、今の場所の種類か。 */
+export function isRunPlaceKind(value: string): value is RunPlaceKind {
+  return isOneOf(RUN_PLACE_KINDS, value);
+}
 
 /** この Mac で動かす。 */
 export const ON_MAC: RunPlace = { kind: "mac" };
