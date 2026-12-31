@@ -136,7 +136,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 理由を伝える文を場面に照らさせる行を、`preReviewPrompt` と同じに足したので、さらに上げた。
   // 文書に書いた文を全ての値で照らさせる行を、`preReviewPrompt` と同じに足したので、さらに上げた。
   // 見本の隠れている状態も読ませる文を、`preReviewPrompt` と同じに足したので、さらに上げた。
-  reviewPrompt: 9_700,
+  // 撮った画面の画像を開かせ、見本と違う所と、使う人に要らないものを見させる行を足したので、さらに上げた。書かないと、崩れていないことだけを確かめて終える。先頭のコミットで撮った画像がある PR だけに足す。
+  reviewPrompt: 10_100,
   REVIEW_CONTINUE_PROMPT: 100,
   // 大きさを理由にした見送りの扱いを足したので上げた。書かないと、同じ理由で見送った指摘を、また挙げることがある。修正の実行の答えを渡すときだけに足す。
   rereviewPrompt: 1_300,

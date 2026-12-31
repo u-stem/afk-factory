@@ -1,6 +1,7 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { RunScreenshotsRepository } from "@/server/application/ports/run-screenshots-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import { reviewDesignOf } from "@/server/application/review-design";
 import {
@@ -32,7 +33,7 @@ export type ReadOriginRequest = (
  * 受け入れ条件と守る条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
  * 設計で分けたサブタスクなら、親の要件の分を足す(`findApprovedMeasure`)。設計も渡す(`reviewDesignOf`)。
  *
- * @param deps PR を作ったタスクを引く関数と、分割、実行、要件、設計、修正依頼の保存先。
+ * @param deps PR を作ったタスクを引く関数と、分割、実行、要件、設計、撮影の記録、修正依頼の保存先。
  * @returns 元の依頼を読む関数。
  */
 export function createReadOriginRequest(
@@ -41,6 +42,7 @@ export function createReadOriginRequest(
       RunDesignRepository,
       "findByRun" | "findLatestOfFlow"
     >;
+    readonly runScreenshots: Pick<RunScreenshotsRepository, "findByRun">;
     readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;
     readonly changeRequests: Pick<
       ChangeRequestRepository,
@@ -69,6 +71,7 @@ export function createReadOriginRequest(
           .listStartedByWorkItem(item.id)
           .filter((request) => request.originRunId === originRunId),
       ),
+      screenshots: deps.runScreenshots.findByRun(originRunId),
     };
   };
 }

@@ -7,6 +7,7 @@ import {
 } from "@/server/domain/change-request";
 import type { Design } from "@/server/domain/design";
 import type { DesignSectionKind } from "@/server/domain/design-sections";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 
 /** 人が出した修正依頼の1件。 */
 export type HumanRequest = {
@@ -56,6 +57,8 @@ export type OriginRequest = {
   readonly design: ReviewDesign | null;
   /** 人が出した修正依頼。新しい順。 */
   readonly requests: readonly HumanRequest[];
+  /** PR を作る直前に、変えた画面を撮った記録。省くと、ない。 */
+  readonly screenshots?: RunScreenshots | undefined;
 };
 
 /**

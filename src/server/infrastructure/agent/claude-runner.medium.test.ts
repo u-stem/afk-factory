@@ -1880,7 +1880,13 @@ describe("createClaudeRunner reading audit", () => {
 });
 
 describe("createClaudeRunner with its commands in the confinement", () => {
-  const paths = { worktree: "/w", clone: "/c", outputs: [], runFolders: [] };
+  const paths = {
+    worktree: "/w",
+    clone: "/c",
+    home: "/h",
+    outputs: [],
+    runFolders: [],
+  };
   const CONFINED = { kind: "confined", paths } as const;
   const confined = () =>
     request({ place: CONFINED, extensionDir: join(folder, "ext") });

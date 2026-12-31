@@ -1,7 +1,7 @@
 /**
  * 要件と設計を書かせる流れ(パターン)のタスクの見本。
  *
- * 人が確かめる門で止まったタスク(承認待ちの一時停止)と、要件と設計をまとめて確かめるタスク、承認して PR まで進んだタスク、設計を書き直させたタスク、
+ * 人が確かめる門で止まったタスク(承認待ちの一時停止)と、要件と設計をまとめて確かめるタスク、承認して PR まで進んだタスク、設計を書き直させたタスク、モックアップだけの直しを頼んだタスク、
  * PR の前にレビューを受けたタスクを足す。要件と設計は、サーバーが書くのと同じ保存先の書き込みで足す。
  */
 
@@ -32,11 +32,15 @@ import {
   DESIGN_GATE_REFUTATION,
   REDONE_REFUTATION,
 } from "@tools/showcase/refutation-fixtures";
-import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
+import { type SeedWorkItem, STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { Design, NewRunDesign } from "@/server/domain/design";
 import type { RefutationResult } from "@/server/domain/design-refutation";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
+import type {
+  MockupPlace,
+  MockupRevisionResult,
+} from "@/server/domain/mockup-revision";
 import { decisionsOf } from "@/server/domain/pre-pr-review-fix";
 import {
   type ReviewReportDraft,
@@ -45,12 +49,13 @@ import {
 import type { Requirements } from "@/server/domain/requirements";
 import { designRedos } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
+import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 
 import type { ShowcaseContext } from "./context";
-import { MOCKUP_HTML, recordMockup } from "./mockups";
+import { MOCKUP_HTML, recordDrawnMockup, recordMockup } from "./mockups";
 
 const STORE_WEB = "acme/store-web";
 const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
@@ -445,6 +450,8 @@ export function seedGates(context: ShowcaseContext): void {
     },
   );
 
+  seedMockupRevisions(context);
+
   // PR の前に、変更をレビューされたタスク。レビューの記録は、サーバーが書くのと同じ保存先に足す。
   addGateItem(context, {
     key: "pre-pr-reviewed",
@@ -533,6 +540,168 @@ export function seedGates(context: ShowcaseContext): void {
     fixedHead: null,
     reviewedAgoMinutes: 60 * 4 - 22,
   });
+}
+
+// 指した場所。番号と文は、画面が `mockup.html` に振るものと同じにする。
+const FIELD_PLACE: MockupPlace = {
+  number: 5,
+  label: "入力欄「名前で絞り込む」",
+  heading: "変更の後（広い幅）",
+  tag: "input",
+  nth: 4,
+  html: '<input class="field new" value="山" aria-label="名前で絞り込む">',
+};
+const EMPTY_FIELD_PLACE: MockupPlace = {
+  number: 34,
+  label: "入力欄「名前で絞り込む」",
+  heading: "一致する注文がないとき",
+  tag: "input",
+  nth: 6,
+  html: '<input class="field" value="海" aria-label="名前で絞り込む">',
+};
+const EMPTY_TEXT_PLACE: MockupPlace = {
+  number: 35,
+  label: "見つかりません",
+  heading: "一致する注文がないとき",
+  tag: "div",
+  nth: 18,
+  html: '<div class="empty new">見つかりません</div>',
+};
+
+/** 画面のモックアップだけの直しを頼んで、設計の確認に戻ったタスクを足す。 */
+function seedMockupRevisions(context: ShowcaseContext): void {
+  addRevisedMockup(
+    context,
+    "mockup-revised-limit",
+    STORE_WORK_ITEMS.mockupRevisedLimit,
+    [
+      {
+        note: "絞り込みの欄を、一覧の見出しのすぐ下に置く。\n見つからないときの文は、真ん中に出す。",
+        places: [FIELD_PLACE, EMPTY_TEXT_PLACE],
+        costUsd: 0.82,
+        activeMs: 108 * 1000,
+        result: {
+          outcome: "drawn",
+          reason: null,
+          html: MOCKUP_HTML,
+          openPoints: [],
+        },
+      },
+      {
+        note: "見つからないときは、入力欄も消す。",
+        places: [EMPTY_FIELD_PLACE],
+        costUsd: 0.31,
+        activeMs: 42 * 1000,
+        result: {
+          outcome: "declined",
+          reason:
+            "設計は、一致する注文がないときも、入力欄を残すと決めている。消すと、打った名前を直せなくなる。",
+        },
+      },
+    ],
+  );
+  addRevisedMockup(
+    context,
+    "mockup-revised-failed",
+    STORE_WORK_ITEMS.mockupRevisedFailed,
+    [
+      {
+        note: "名前の欄に、消すボタンを付ける。",
+        places: [],
+        costUsd: 0.55,
+        activeMs: 5 * 60 * 1000,
+        result: { outcome: "failed", reason: "time_cap" },
+      },
+    ],
+  );
+}
+
+/** 設計の確認で止まり、モックアップの直しを、順に頼んで終えたタスクを足す。直しごとに10分をかける。 */
+function addRevisedMockup(
+  context: ShowcaseContext,
+  key: string,
+  { title, description }: SeedWorkItem,
+  revisions: readonly {
+    readonly note: string;
+    readonly places: readonly MockupPlace[];
+    readonly costUsd: number;
+    readonly activeMs: number;
+    readonly result: MockupRevisionResult;
+  }[],
+): void {
+  const { move, ago, db } = context;
+  const runKey = `${key}-1`;
+  const pattern = "design_first";
+  addGateItem(context, {
+    key,
+    title,
+    description,
+    pattern,
+    agoMinutes: 70,
+  });
+  addGateRun(context, {
+    key,
+    runKey,
+    agoMinutes: 70,
+    document: "design",
+    pattern,
+  });
+  const runId = context.runId(runKey);
+  createSqliteRunDesignRepository(db).record({
+    runId,
+    ...designOf(redoneDesignOutput()),
+    costUsd: 0.5,
+    activeMs: 5 * 60 * 1000,
+    createdAt: ago(62),
+  });
+  recordDrawnMockup(context, { runKey, agoMinutes: 61 });
+  move(key, "todo", "running", { reason: "start", agoMinutes: 70, runKey });
+  const waitForReview = (agoMinutes: number) =>
+    move(key, "running", "paused", {
+      reason: "design_written",
+      agoMinutes,
+      runKey,
+      run: {
+        result: "paused",
+        pauseReason: "design_review",
+        pausedAt: ago(agoMinutes),
+      },
+    });
+  waitForReview(60);
+  const saved = createSqliteMockupRevisionRepository(db);
+  for (const [
+    index,
+    { note, places, result, ...spent },
+  ] of revisions.entries()) {
+    const askedAgo = 50 - index * 20;
+    const asked = context.items.redoMockup({
+      workItemId: context.itemId(key),
+      runId,
+      note,
+      places,
+      change: { at: ago(askedAgo), actor: "human", reason: "mockup_redone" },
+    });
+    if (!asked) throw new Error(`The revision was not asked: ${key}`);
+    move(key, "paused", "running", {
+      reason: "resume",
+      agoMinutes: askedAgo - 1,
+      runKey,
+      run: {
+        result: "running",
+        pauseReason: null,
+        pausedAt: null,
+        resumeRequestedAt: null,
+      },
+    });
+    saved.finish({
+      runId,
+      number: index + 1,
+      finishedAt: ago(askedAgo - 9),
+      ...spent,
+      ...result,
+    });
+    waitForReview(askedAgo - 10);
+  }
 }
 
 /**

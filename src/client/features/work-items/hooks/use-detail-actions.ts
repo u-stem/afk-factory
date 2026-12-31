@@ -33,6 +33,7 @@ export function useDetailDialogs() {
   const request = useScreenDialog();
   const gateRedo = useScreenDialog();
   const requirementsRedo = useScreenDialog();
+  const mockupRedo = useScreenDialog();
   const closeAndRetry = useScreenDialog();
   const closeAndCancel = useScreenDialog();
   const withdraw = useScreenDialog();
@@ -41,6 +42,7 @@ export function useDetailDialogs() {
     request,
     gateRedo,
     requirementsRedo,
+    mockupRedo,
     closeAndRetry,
     closeAndCancel,
     withdraw,

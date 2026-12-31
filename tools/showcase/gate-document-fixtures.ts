@@ -247,6 +247,17 @@ export function redoneDesignOutput() {
 }
 
 /**
+ * 画面のモックアップだけの直しを頼んだ見本のタスクの題。設計とモックアップは、`redoneDesignOutput` と `MOCKUP_HTML` である。
+ *
+ * - `limit`: 1件目は直し、2件目は設計と食い違うので直さなかった。頼める回数の上限に達している
+ * - `failed`: 時間の上限に達して、直せなかった。もう1回頼める
+ */
+export const MOCKUP_REVISED_TITLES = {
+  limit: "注文の履歴に、名前で探す欄を置く",
+  failed: "注文の履歴の画面に、名前の絞り込みを足す",
+} as const;
+
+/**
  * 要件と設計の門をまとめた確認を待つ見本のタスク(`combined-gate`)の題。
  * このタスクは、Issue から足して、ファクトリーが要件と設計の両方を選んだタスクで、要件の後で止まらず、設計の門で止まる。
  */

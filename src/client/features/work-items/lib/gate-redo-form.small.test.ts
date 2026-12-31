@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   isBlankRedoNote,
+  mockupRedoFailureErrors,
   REDO_NOT_FOUND_MESSAGE,
   redoFailureErrors,
   reloadsAfterRedoFailure,
@@ -12,6 +13,7 @@ import {
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
+import { MOCKUP_REDO_TEXTS } from "@/shared/mockup-revision-text";
 
 describe("isBlankRedoNote", () => {
   test.each([
@@ -112,6 +114,27 @@ describe("redoFailureErrors for the requirements asked at the gate of the design
     expect(
       redoFailureErrors(target, { ok: false, reason: "worktree_missing" }).form,
     ).toBe(REDO_FROM_REQUIREMENTS_TEXTS.worktreeMissing);
+  });
+});
+
+describe("mockupRedoFailureErrors", () => {
+  test.each([
+    ["stale", MOCKUP_REDO_TEXTS.stale],
+    ["worktree_missing", MOCKUP_REDO_TEXTS.worktreeMissing],
+    ["unaffordable", MOCKUP_REDO_TEXTS.unaffordable],
+    ["not_found", REDO_NOT_FOUND_MESSAGE],
+  ] as const)("tells in the words of the mockup (%s)", (reason, text) => {
+    expect(mockupRedoFailureErrors({ ok: false, reason }).form).toBe(text);
+  });
+
+  test("puts the error of the note under the field", () => {
+    const errors = mockupRedoFailureErrors({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "note", code: "required" }],
+    });
+
+    expect(errors.fields.note).toBe("入力してください。");
   });
 });
 

@@ -414,7 +414,7 @@ export function continueConflictOf(body: unknown): ContinueConflict {
   return readConflict(CONTINUE_REASONS, body, "not_continuable");
 }
 
-/** 要件か設計のやり直しが、断られた理由。 */
+/** 要件か設計のやり直しか、画面のモックアップの直しが、断られた理由。 */
 export type GateRedoConflict = "stale" | "worktree_missing" | "unaffordable";
 
 // `stale` は、ここにない理由の既定なので載せない。
@@ -422,12 +422,13 @@ const GATE_REDO_REASONS = {
   worktree_missing: "worktree_missing",
   requirements_unaffordable: "unaffordable",
   design_unaffordable: "unaffordable",
+  mockup_unaffordable: "unaffordable",
 } as const satisfies Partial<Record<ConflictReason, GateRedoConflict>>;
 
 /**
- * 要件か設計のやり直しの 409 の本文から、断られた理由を読む。
+ * 要件か設計のやり直しと、画面のモックアップの直しの 409 の本文から、断られた理由を読む。
  *
- * サーバーは、足りない上限を、文書ごとの名前(`requirements_unaffordable`、`design_unaffordable`)で返す。どちらも `unaffordable` として読む。
+ * サーバーは、足りない上限を、頼むものごとの名前(`requirements_unaffordable`、`design_unaffordable`、`mockup_unaffordable`)で返す。どれも `unaffordable` として読む。
  * 知らない理由と、読めない本文は、`stale` として扱う。画面は読み直すので、今の状態が出る。
  *
  * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。

@@ -48,6 +48,7 @@ const runDir = at("home/data/runs/r1");
 const paths: ConfinedPaths = {
   worktree: join(runDir, "worktree"),
   clone: at("home/data/repos/clone.git"),
+  home: join(runDir, "home"),
   outputs: [join(runDir, "report.json")],
   runFolders: [runDir],
 };
@@ -200,6 +201,8 @@ const read = (name: string) => {
 
 const api = startFakeApi();
 const CONFINED: RunPlace = { kind: "confined", paths };
+// 囲いの中の `~` は、専用のホームを指す。利用者のホームは、絶対パスで書く。
+const userHome = shellWord(at("home"));
 let failures = 0;
 function check(what: string, ok: boolean, found: unknown): void {
   if (!ok) failures += 1;
@@ -209,13 +212,19 @@ function check(what: string, ok: boolean, found: unknown): void {
 }
 
 try {
+  const problem = await confinement.prepare(paths, {
+    name: "n",
+    email: "e@example.invalid",
+  });
+  check("prepares the confinement", problem === undefined, problem);
   const works = {
     "runs a command": "echo done",
     "keeps the functions of the user": "from_zshrc",
     "searches with the tools of claude":
       "echo needle > hay && grep -r needle .",
-    "commits in the worktree":
-      "git add -A && git -c user.name=n -c user.email=e@example.invalid commit -qm a",
+    "commits in the worktree, as the author in its home":
+      'git add -A && git commit -qm a && [ "$(git log -1 --format=%ae)" = e@example.invalid ]',
+    "uses its own home": `[ "$HOME" = ${shellWord(paths.home)} ] && echo 1 > ~/.cache-of-a-tool`,
     "reaches the Web": "curl -sSI --max-time 20 https://example.com",
     "prints a long output": "seq 1 20000",
     // 長い出力は、全文をログインのフォルダの下に残し、エージェントにはその場所を伝える。
@@ -223,9 +232,9 @@ try {
       '[ "$(tail -n 1 "$CLAUDE_CONFIG_DIR"/projects/*/*/tool-results/*)" = 20000 ]',
   };
   const blocked = {
-    "cannot read the keys of the user": "cat ~/.ssh/key",
+    "cannot read the keys of the user": `cat ${userHome}/.ssh/key`,
     "cannot read the login of claude": 'cat "$CLAUDE_CONFIG_DIR/login"',
-    "cannot write the settings of the shell": "echo 1 >> ~/.zshrc",
+    "cannot write the settings of the shell": `echo 1 >> ${userHome}/.zshrc`,
     "cannot write the prefix": `echo 1 >> ${shellWord(join(runDir, "claude/confine.sh"))}`,
     "cannot reach the port of the factory": `curl -sS --max-time 5 http://127.0.0.1:${api.port}/`,
     // このソケットに書くと、囲いの外で動く claude に、頼みを送れる。

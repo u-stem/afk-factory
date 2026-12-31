@@ -243,7 +243,13 @@ function sequence<T>(values: readonly T[], fallback: T): () => T {
 // 初期設定の実行が使う囲い。
 const CONFINED = {
   kind: "confined",
-  paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+  paths: {
+    worktree: "/w",
+    clone: "/c",
+    home: "/h",
+    outputs: [],
+    runFolders: [],
+  },
 } as const;
 
 type Options = {
@@ -295,6 +301,8 @@ type Options = {
 function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
   const events: string[] = [];
+  // 囲いを開くたびの、専用のホームの扱い。
+  const homeModes: string[] = [];
   const requests: AgentRequest[] = [];
   // PR の本文の主張の判定の起動。ほかの起動と数えない。
   const claimRequests: AgentRequest[] = [];
@@ -489,8 +497,10 @@ function setUp(options: Options = {}) {
         return options.ignored ?? false;
       },
     },
-    openConfinement: async () =>
-      options.confined ?? { ok: true, place: CONFINED },
+    openConfinement: async (_run, mode) => {
+      homeModes.push(mode);
+      return options.confined ?? { ok: true, place: CONFINED };
+    },
     openSandbox: async ({ mode }) => {
       events.push(`open ${mode}`);
       return {
@@ -720,6 +730,7 @@ function setUp(options: Options = {}) {
     start: () => runWorkItem(RUN.id),
     updates,
     events,
+    homeModes,
     requests,
     claimRequests,
     commands,
@@ -2520,6 +2531,7 @@ describe("a setup item that does not use Docker", () => {
       ["in_review"],
     ]);
     expect(world.requests[0]?.place).toEqual(CONFINED);
+    expect(world.homeModes).toEqual(["new"]);
   });
 
   test("records that it worked in the confinement", async () => {
@@ -2545,6 +2557,7 @@ describe("a setup item that does not use Docker", () => {
     await world.start();
 
     expect(world.requests[0]?.place).toEqual(CONFINED);
+    expect(world.homeModes).toEqual(["resume"]);
   });
 
   test("runs nothing when the confinement does not work", async () => {

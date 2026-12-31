@@ -36,6 +36,7 @@ import {
   pauseWorkItem,
   recordCloseReason,
   redoGateDocument,
+  redoMockup,
   releaseWorkItem,
   removeWorkItemImage,
   requestChanges,
@@ -277,6 +278,10 @@ describe("operations that read the field errors of a 400", () => {
     [
       "redoGateDocument (design)",
       () => redoGateDocument("design", ID, RUN, "d", "n"),
+    ],
+    [
+      "redoMockup",
+      () => redoMockup(ID, RUN, { digest: "d", note: "n", places: [] }),
     ],
   ] as const;
 
@@ -737,9 +742,13 @@ describe("approvePush and approveGateDocument", () => {
   });
 });
 
-describe("redoGateDocument", () => {
-  const call = () => redoGateDocument("design", ID, RUN, "d", "n");
-
+describe.each([
+  ["redoGateDocument", () => redoGateDocument("design", ID, RUN, "d", "n")],
+  [
+    "redoMockup",
+    () => redoMockup(ID, RUN, { digest: "d", note: "n", places: [] }),
+  ],
+] as const)("%s", (_name, call) => {
   test.each([
     [200, undefined, { ok: true }],
     [404, undefined, NOT_FOUND],

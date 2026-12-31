@@ -14,6 +14,7 @@ import {
   mockupLimitPlaceText,
 } from "@/shared/design-mockup-text";
 import type { GateContent } from "@/shared/gate-review";
+import type { MockupRevisionNotice } from "@/shared/mockup-revision-text";
 
 /**
  * 見本を描く、隔離した枠。隔離の決まりは `mockupDocument` にある。
@@ -47,7 +48,33 @@ export function MockupFrame({
   );
 }
 
-function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
+// 直しが見本を替えずに終わったことの知らせ。見本のすぐ下で、今の見本が前のままであることを伝える。
+// 直さなかった理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
+function RevisionNotice({ notice }: { notice: MockupRevisionNotice }) {
+  return (
+    <div className="mt-3">
+      <p className="text-sm text-pretty">
+        <Phrases text={notice.text} />
+      </p>
+      {notice.detail !== undefined && (
+        <p className="mt-1 text-note/relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+          理由: {notice.detail}
+        </p>
+      )}
+      <LimitPlaceNote text={notice.limitPlace} />
+    </div>
+  );
+}
+
+function DrawnMockup({
+  itemId,
+  runId,
+  notice,
+}: {
+  itemId: string;
+  runId: string;
+  notice: MockupRevisionNotice | undefined;
+}) {
   const { mockup, reload, reloaded } = useDesignMockup(itemId, runId);
   return (
     <div>
@@ -85,6 +112,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
           )}
         </div>
       )}
+      {notice !== undefined && <RevisionNotice notice={notice} />}
     </div>
   );
 }
@@ -97,16 +125,18 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
  *
  * 要件と、見本の記録のない設計には、何も出さない。
  *
- * @param props `gate` は、実行の文書。`itemId` と `runId` は、見本の HTML を読むのに使う。
+ * @param props `gate` は、実行の文書。`itemId` と `runId` は、見本の HTML を読むのに使う。`notice` は、直しが見本を替えずに終わったことの知らせで、設計の確認の節だけが渡す。
  */
 export function DesignMockup({
   gate,
   itemId,
   runId,
+  notice,
 }: {
   gate: GateContent;
   itemId: string;
   runId: string;
+  notice?: MockupRevisionNotice | undefined;
 }) {
   if (gate.document !== "design") return null;
   const { mockup, mockupVersion } = gate.content;
@@ -118,6 +148,7 @@ export function DesignMockup({
         key={`${runId}:${mockupVersion}`}
         itemId={itemId}
         runId={runId}
+        notice={notice}
       />
     );
   }
