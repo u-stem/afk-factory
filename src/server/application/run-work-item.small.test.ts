@@ -11718,7 +11718,7 @@ describe("a run of a repository that needs Docker", () => {
       ],
     ]);
     expect(world.requests[0]?.prompt).toContain(
-      `${CONTINUE_PROMPT}\n\n作業の環境を起こし直すときに、準備のコマンドが通りませんでした。`,
+      `${CONTINUE_PROMPT}\n\n作業の環境を用意するときに、準備のコマンドが通りませんでした。`,
     );
     expect(world.created).toHaveLength(1);
   });

@@ -135,6 +135,50 @@ export async function preparePlace(
   opened?.markPrepared();
 }
 
+// サービスを起こし、`setsUp` なら `setup` のコマンドも流す。通らなくても進み、通らなかったコマンドを返す。
+// `setup` が通ったときだけ、VM に準備を終えた印を付ける。
+async function tryPreparation(
+  { deps, run }: RunFlow,
+  usage: RunUsage,
+  config: RepoConfig | null,
+  opened: OpenedPlace | undefined,
+  setsUp: boolean,
+): Promise<readonly FailedPreparation[]> {
+  const failedService = await findFailedService(usage, config);
+  const failedSetup = setsUp ? await findFailedSetup(usage, config) : undefined;
+  if (setsUp && failedSetup === undefined) opened?.markPrepared();
+  const failed = [failedService, failedSetup].filter(
+    (one) => one !== undefined,
+  );
+  for (const { command, output } of failed) {
+    deps.logError(
+      `${command} failed when run ${run.id} went on:`,
+      new Error(output),
+    );
+  }
+  return failed;
+}
+
+/**
+ * 衝突の印が残った木で、実行の場所を新しく用意する。することは `preparePlace` と同じで、コマンドが通らなくても進む。
+ *
+ * 印がロックファイルや compose のファイルに入ると、解消するまで通らない。解消できるのはエージェントだけなので、ここで失敗にすると、何度やり直しても進まない。
+ *
+ * @param flow 実行の流れ。
+ * @param usage 実行の金額と時間を数えるもの。
+ * @param config 準備で決めたコミットの設定。
+ * @returns 通らなかったコマンド。エージェントへの頼みに添える。すべて通れば空。
+ * @throws VM か囲いを使えなければ、`sandbox_failed` の失敗。
+ */
+export async function prepareConflictedPlace(
+  flow: RunFlow,
+  usage: RunUsage,
+  config: RepoConfig,
+): Promise<readonly FailedPreparation[]> {
+  const opened = await openPlace(flow, config, "new");
+  return tryPreparation(flow, usage, config, opened, true);
+}
+
 /**
  * 準備を終えた実行の続きのために、VM を開き直し、サービスを起こす。Docker を使わない実行では、何もしない。
  *
@@ -161,22 +205,11 @@ export async function reopenPlace(
   const mode = usage.sessionId() === null ? "reuse" : "resume";
   const opened = await openPlace(flow, config, mode);
   if (review !== null) return [];
-  const failedService = await findFailedService(usage, config);
-  const failedSetup =
-    opened?.needsSetup === true
-      ? await findFailedSetup(usage, config)
-      : undefined;
-  if (opened?.needsSetup === true && failedSetup === undefined) {
-    opened.markPrepared();
-  }
-  const failed = [failedService, failedSetup].filter(
-    (one) => one !== undefined,
+  return tryPreparation(
+    flow,
+    usage,
+    config,
+    opened,
+    opened?.needsSetup === true,
   );
-  for (const { command, output } of failed) {
-    flow.deps.logError(
-      `${command} failed when run ${flow.run.id} went on:`,
-      new Error(output),
-    );
-  }
-  return failed;
 }

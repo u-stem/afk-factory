@@ -34,6 +34,7 @@ import {
 import {
   changesBaseOf,
   type ConflictResolutionContext,
+  type FailedPreparation,
   finishInReview,
   mergedCleanly,
   moveToInReview,
@@ -54,7 +55,10 @@ import {
   readConfig,
 } from "@/server/application/run-work-item-flow";
 import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
-import { preparePlace } from "@/server/application/run-work-item-place";
+import {
+  prepareConflictedPlace,
+  preparePlace,
+} from "@/server/application/run-work-item-place";
 import {
   type ConflictResolution,
   type EntryDecline,
@@ -648,7 +652,7 @@ export async function prepareBase(
  * 3. PR の基点を決める(`pullRequestBase`)。設定は、そこから読む。拡張も、そこから読む(`openSession`)
  * 4. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
  * 5. 先頭を、この実行の範囲の起点(`base_sha`)として書く
- * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
+ * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため。衝突の印が残った木で通らなければ、失敗にせず、エージェントに渡す(`prepareConflictedPlace`)
  *
  * 揃える前の worktree の状態は、見ない。前の修正の実行が残したコミットも、コミットしていない変更も捨てる。
  *
@@ -710,12 +714,15 @@ export async function prepareRevision<Opened>(
       ...(await prepareTree(flow, start, chosen, usage)),
       ciLogs,
     };
-    // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
-    if (chosen?.kind !== "clean" || !asksOnlyToResolve(request)) {
-      await preparePlace(flow, usage, prepared.config);
-    }
+    const failedPreparation = await prepareCommands(
+      flow,
+      start,
+      chosen,
+      usage,
+      prepared.config,
+    );
     answerUnmerged(deps, request, chosen);
-    return open(prepared);
+    return open({ ...prepared, failedPreparation });
   };
   try {
     return await prepareOn(merge);
@@ -730,13 +737,46 @@ export async function prepareRevision<Opened>(
   }
 }
 
+// 揃えた木で、サービスと `setup` のコマンドを流す。衝突の印が残った木で通らなかったコマンドは、失敗にせずに返す。
+async function prepareCommands(
+  flow: RunFlow,
+  start: RevisionStart,
+  merge: PreparedMerge | undefined,
+  usage: RunUsage,
+  config: RepoConfig,
+): Promise<readonly FailedPreparation[]> {
+  // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
+  if (merge?.kind === "clean" && asksOnlyToResolve(start.request)) return [];
+  const conflicted = merge?.kind === "merged" && merge.conflicts.length > 0;
+  // 載せただけの解消は、失敗にして、PR のブランチの先頭に戻す(`failsOnlyJoined`)。
+  if (conflicted && !canDropMerge(start, merge)) {
+    return prepareConflictedPlace(flow, usage, config);
+  }
+  await preparePlace(flow, usage, config);
+  return [];
+}
+
+// 既定のブランチの取り込みを、やめてもよいか。衝突の解消を頼まれておらず、取り込みが要る CI の修正だけの依頼でもないとき。
+function canDropMerge(
+  { request, head }: RevisionStart,
+  merge: PreparedMerge | undefined,
+): boolean {
+  return (
+    request !== undefined &&
+    merge?.kind === "merged" &&
+    !asksToResolveConflict(request.entries) &&
+    (isJoinedResolution({ headSha: head }, request) ||
+      !isAutoCiOnly(request.entries))
+  );
+}
+
 // 準備の失敗が、頼まれていない解消を載せたためかもしれないか。真なら、PR のブランチの先頭に戻して、1回だけやり直す。
 // 載せると、設定と拡張を既定のブランチの先頭から読むので、それが壊れていると失敗する。衝突の印がロックファイルや compose のファイルに入ると、`setup` と `services` も通らないことがある。
 // どちらでも、頼まれていない解消のために、人の依頼の直しを失わないため。実行の上限と、止めた合図は、当たらない。
 // 落ちた CI の修正のための取り込みは、ほかの中身と並んだ依頼だけが戻る。戻った実行は、CI の修正だけを見送らせる(`entryDeclinesOf`)。
 function failsOnlyJoined(
   error: unknown,
-  { request, head }: RevisionStart,
+  start: RevisionStart,
   merge: PreparedMerge | undefined,
 ): error is RunFailure {
   return (
@@ -744,11 +784,7 @@ function failsOnlyJoined(
     (error.kind === "setup_failed" ||
       error.kind === "services_failed" ||
       error.kind === "extension_mismatch") &&
-    request !== undefined &&
-    merge?.kind === "merged" &&
-    !asksToResolveConflict(request.entries) &&
-    (isJoinedResolution({ headSha: head }, request) ||
-      !isAutoCiOnly(request.entries))
+    canDropMerge(start, merge)
   );
 }
 
