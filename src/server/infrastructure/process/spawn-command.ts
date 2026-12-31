@@ -11,7 +11,9 @@ type CommandOptions = {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
-  readonly stdin?: string;
+  readonly stdin?: string | Bun.BunFile;
+  /** 真なら、標準出力を UTF-8 として読まず、1バイトを1文字(latin1)にして返す。バイナリを壊さずに受け取るため。`maxStdoutBytes` とは併せて使わない。 */
+  readonly latin1Stdout?: boolean | undefined;
   /** 標準出力の大きさの上限(バイト)。超えたら、コマンドを止めて、出力を捨てる。省くと、上限を置かない。 */
   readonly maxStdoutBytes?: number | undefined;
   readonly registry?: ProcessRegistry | undefined;
@@ -35,9 +37,9 @@ function spawnDetached<const Output extends "pipe" | "ignore">(
       cwd: options.cwd,
       detached: true,
       stdin:
-        options.stdin === undefined
-          ? "ignore"
-          : new TextEncoder().encode(options.stdin),
+        typeof options.stdin === "string"
+          ? new TextEncoder().encode(options.stdin)
+          : (options.stdin ?? "ignore"),
       stdout: output,
       stderr: output,
       env: { ...options.env },
@@ -103,15 +105,26 @@ async function readCapped(
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
+// 標準出力を最後まで、1バイトを1文字にして読む。
+async function readLatin1(stream: ReadableStream<Uint8Array>): Promise<string> {
+  return Buffer.from(await new Response(stream).arrayBuffer()).toString(
+    "latin1",
+  );
+}
+
 // 読み終えた結果。標準出力が上限を超えたときは、コマンドを止めて `too_large` を返す。
 async function readOutcome(
   child: ChildProcess,
-  maxStdoutBytes: number | undefined,
+  { maxStdoutBytes, latin1Stdout }: CommandOptions,
 ): Promise<CommandOutcome | "too_large"> {
+  const readUncapped = () =>
+    latin1Stdout === true
+      ? readLatin1(child.stdout)
+      : new Response(child.stdout).text();
   // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
   const [stdout, stderr, exitCode] = await Promise.all([
     maxStdoutBytes === undefined
-      ? new Response(child.stdout).text()
+      ? readUncapped()
       : readCapped(child.stdout, maxStdoutBytes, () =>
           killProcessGroup(child.pid),
         ),
@@ -148,7 +161,7 @@ export type CappedCommandResult = CommandResult | "too_large";
  * @param options `cwd` は作業フォルダ。
  *   `env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
- *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
+ *   `stdin` は標準入力に渡す文字列かファイル。省くと、標準入力には何も渡さない。
  *   `maxStdoutBytes` は標準出力の大きさの上限。超えたら、プロセスグループごと止めて、`too_large` を返す。省くと、`too_large` は返らない。
  *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、`stopped` になる。
  *   `background` が真なら、その子を作業として数えない。止めるときには止まる。
@@ -181,10 +194,7 @@ export async function runCommandResult(
   options.signal?.addEventListener("abort", stop, { once: true });
   if (options.signal?.aborted === true) stop();
   try {
-    return await Promise.race([
-      readOutcome(child, options.maxStdoutBytes),
-      stopped,
-    ]);
+    return await Promise.race([readOutcome(child, options), stopped]);
   } finally {
     // `&` で起動したサーバーや見張りなどが、ここで止まる。
     // 出力の読み取りが投げたときは、コマンド自身も止める。登録を外した後に動き続けると、次の流れと同じ作業のフォルダを使うため。

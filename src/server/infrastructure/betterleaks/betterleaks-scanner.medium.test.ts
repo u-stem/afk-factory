@@ -22,6 +22,7 @@ import {
   useScratch,
 } from "@/server/infrastructure/betterleaks/betterleaks-scanner.test-support";
 import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
+import { forgeObject } from "@/server/infrastructure/git/object-forgery.test-support";
 
 useScratch();
 
@@ -272,6 +273,19 @@ describe("createBetterleaksScanner", () => {
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       expect((await scan(head)).kind).toBe("found");
+    });
+
+    test("fails the scan when the ignore file of the start commit is forged in the clone", async () => {
+      const from = commit({ ".betterleaksignore": "# none\n" });
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+      const oid = git(clone(), "rev-parse", `${from}:.betterleaksignore`);
+      forgeObject(clone(), oid, "blob", `${TOKEN_FINGERPRINT}\n`);
+
+      expect(await scan(head, { from })).toEqual({
+        kind: "failed",
+        detail: `git cat-file failed: the blob ${oid} in the clone is missing or its content does not match its id`,
+      });
+      expect(existsSync(`${clone()}.broken`)).toBe(true);
     });
 
     test("passes a finding whose ignore file also has lines of another form", async () => {

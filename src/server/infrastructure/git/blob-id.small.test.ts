@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { gitBlobId } from "@/server/infrastructure/git/blob-id";
+import { gitBlobId, gitObjectId } from "@/server/infrastructure/git/blob-id";
 
 const SHA1_LENGTH = 40;
 const SHA256_LENGTH = 64;
@@ -27,6 +27,14 @@ describe("gitBlobId", () => {
   test("uses SHA-256 for an object id of 64 characters", () => {
     expect(gitBlobId(new Uint8Array(), SHA256_LENGTH)).toBe(
       "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813",
+    );
+  });
+});
+
+describe("gitObjectId", () => {
+  test("gives the id git gives an empty tree", () => {
+    expect(gitObjectId("tree", new Uint8Array(), SHA1_LENGTH)).toBe(
+      "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
     );
   });
 });

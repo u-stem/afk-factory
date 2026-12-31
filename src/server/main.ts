@@ -1207,6 +1207,7 @@ const git = countReturnedFailures(
     env: process.env,
     timeoutMs: GIT_TIMEOUT_MS,
     registry,
+    log: logLine,
   }),
   GIT_FAILURE_JUDGES,
   errorLogOf("git_remote").countFailure,

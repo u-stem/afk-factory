@@ -13,7 +13,6 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import { readConfigText } from "@/server/application/read-config-text";
 import { reviewDesignOf } from "@/server/application/review-design";
 import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
@@ -42,6 +41,7 @@ import {
   pinnedExtension,
   type PreparedRun,
   readConfig,
+  readFlowConfigText,
   type RunFlow,
   type Workspace,
 } from "@/server/application/run-work-item-flow";
@@ -505,8 +505,7 @@ async function resumedResolution(
 
 // 着手のコミットに設定のファイルがあれば、初期設定の実行を失敗にする。直させる問題ではない。
 async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
-  const text = await readConfigText(flow.deps.git, flow.run.repository, sha);
-  flow.stop.check();
+  const text = await readFlowConfigText(flow, sha);
   if (text !== undefined) {
     throw new RunFailure(
       "config_exists",
@@ -517,7 +516,7 @@ async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
 
 // 設定のファイルを、流れごとに扱う。
 // 初期設定のタスクは、設定のファイルがまだない。読まず、`setup` も流さない。
-// 準備のときは、着手の前に調べてあるので、あるのは、読み出しの失敗で「ない」と取り違えたときか、その後に足されたとき。人が書いた設定を、書き換えさせない。
+// 準備のときは、着手の前に調べてあるので、あるのは、その後に足されたとき。人が書いた設定を、書き換えさせない。
 // 調査とレビューのタスクは、あれば読み、なければ(壊れていても)設定なしで進める。
 async function configOf(
   flow: RunFlow,

@@ -143,6 +143,22 @@ describe("runCommand", () => {
     expect(outcome?.stdout).toBe("hello\n");
   });
 
+  test("keeps every byte of a file that goes through a command", async () => {
+    const bytes = Uint8Array.from({ length: 256 }, (_, byte) => byte);
+    const file = join(folder, "bytes");
+    writeFileSync(file, bytes);
+
+    const outcome = await runCommand(["cat"], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      stdin: Bun.file(file),
+      latin1Stdout: true,
+    });
+
+    expect(outcome?.stdout).toBe(String.fromCharCode(...bytes));
+  });
+
   test("gives the command no input by default", async () => {
     expect((await run("cat"))?.stdout).toBe("");
   });

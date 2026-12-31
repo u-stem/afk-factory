@@ -59,6 +59,67 @@ describe("readFile", () => {
     },
   );
 
+  test("reads the target of a symbolic link as its content", async () => {
+    symlinkSync("README.md", join(seed, "link.md"));
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().readFile(FULL_NAME, sha, "link.md")).toBe(
+      "README.md",
+    );
+  });
+
+  test.each([
+    ["a path with a trailing slash", "docs/", undefined],
+    ["a file with a trailing slash", "docs/a.md/", "a\n"],
+    ["a path below a file", "docs/a.md/b", undefined],
+    ["a path that starts with a dot", "./docs/a.md", undefined],
+    ["a path that leaves the repository", "../docs/a.md", undefined],
+    ["a path with a doubled slash", "docs//a.md", undefined],
+    ["a name with a line break", "docs/b\nc.md", "b\n"],
+    ["a name that is not ASCII", "docs/日本語.md", "ja\n"],
+  ])("reads %s as git does", async (_case, path, expected) => {
+    const sha = commitToOrigin({
+      "docs/a.md": "a\n",
+      "docs/b\nc.md": "b\n",
+      "docs/日本語.md": "ja\n",
+    });
+    await synced();
+
+    expect(await workspace().readFile(FULL_NAME, sha, path)).toBe(expected);
+  });
+
+  test("throws for a commit the clone does not have, instead of answering that the file is missing", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().readFile(FULL_NAME, "a".repeat(40), "README.md"),
+      ),
+    ).toEqual(
+      new Error(
+        `git cat-file failed: the commit ${"a".repeat(40)} could not be read from the clone`,
+      ),
+    );
+  });
+
+  test("reads a repository with ids of 64 characters", async () => {
+    rmSync(origin, { recursive: true });
+    gitOk([
+      "init",
+      "--quiet",
+      "--bare",
+      "--initial-branch=trunk",
+      "--object-format=sha256",
+      origin,
+    ]);
+    const sha = commitToOrigin({ "docs/a.md": "a\n" });
+    await synced();
+
+    expect(await workspace().readFile(FULL_NAME, sha, "docs/a.md")).toBe("a\n");
+  });
+
   test("throws for a name that is not owner/name", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
 
@@ -229,12 +290,14 @@ describe("listFiles on a commit whose tree cannot be read", () => {
     expect(message).toStartWith("git ls-tree failed");
   });
 
-  test("returns nothing for a folder, because the commit probe cannot tell it from a missing one", async () => {
+  test("throws for a folder too, so that it is not taken for a missing one", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     await synced();
     const sha = commitWithoutTree();
 
-    expect(await workspace().listFiles(FULL_NAME, sha, "skills")).toEqual([]);
+    expect(
+      await rejection(workspace().listFiles(FULL_NAME, sha, "skills")),
+    ).toMatchObject({ message: expect.stringContaining("git ls-tree failed") });
   });
 });
 
@@ -476,7 +539,7 @@ describe("listPaths", () => {
   });
 
   test.each(["-r", "--output=x"])(
-    "reads a commit argument starting with a dash as a name, not an option (%s)",
+    "refuses a commit argument starting with a dash, instead of reading it as an option (%s)",
     async (sha) => {
       commitToOrigin({ "README.md": "hello\n" });
       await synced();
@@ -484,7 +547,7 @@ describe("listPaths", () => {
       expect(
         await rejection(workspace().listPaths(FULL_NAME, sha)),
       ).toMatchObject({
-        message: expect.stringContaining("Not a valid object name"),
+        message: `invalid commit sha: ${sha}`,
       });
     },
   );

@@ -1991,6 +1991,19 @@ describe("createRunWorkItem", () => {
     );
   });
 
+  test("fails with setup_failed and tells why the config could not be trusted", async () => {
+    const world = setUp({
+      readConfigThrows: new Error("the content does not match its id"),
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "setup_failed",
+      "could not read .afktory/config.json: Error: the content does not match its id",
+    ]);
+  });
+
   test("puts the tail of the setup output in the detail", async () => {
     const output = `HEAD${"x".repeat(5000)}TAIL`;
     const world = setUp({

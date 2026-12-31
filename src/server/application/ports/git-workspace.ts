@@ -143,10 +143,19 @@ export type SealMergeInput = {
  * 利用者の手元の checkout には触らない。
  * リポジトリは `owner/name`(`fullName`)で指す。形の違う `fullName` は、`sync` と `pullRequestCommits` では失敗、ほかでは例外にする。
  * `sync` と `pullRequestCommits` のほかは、git を動かせないか、思わぬ失敗をしたときに例外を投げる。
+ *
+ * コミットからパスで読むもの(`readFile`、`listFiles`、`listPaths`、`exportDirectory`、`listSymlinks`、`readTreeFile`)と、
+ * `isAncestor` と `mergeBase` は、読んだ中身のハッシュを、SHA から順に照らす。囲いの中のコマンドは、複製のオブジェクトを書き換えられるため。
+ * 合わないか、あるはずのオブジェクトがなければ、ないこととは答えずに、例外を投げる。次の `sync` が、複製のオブジェクトを取り込み直す。
+ * `readBlob` も、読んだ中身を、渡された ID と照らす。
+ * 差分、範囲のコミットの一覧、作業のフォルダへの取り出しは、照らさない。
  */
 export interface GitWorkspace {
   /**
    * 複製を最新にする。なければ複製する。
+   *
+   * 複製のオブジェクトが壊れていると分かっているか、壊れているために失敗したときは、オブジェクトを origin から取り込み直す。
+   * 参照と worktree は残し、push していないコミットは、中身が ID と合うものだけを移す。
    *
    * ネットワークを使うので、時間がかかることがある。例外は投げない。
    *
@@ -173,7 +182,8 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
    * @param path リポジトリ直下からのパス。
-   * @returns ファイルの中身。ないか、フォルダなら undefined。
+   * @returns ファイルの中身。ないか、フォルダなら undefined。シンボリックリンクなら、指す先の文。
+   * @throws コミットを読めないとき。ないことと取り違えない。
    */
   readFile(
     fullName: string,
@@ -523,6 +533,7 @@ export interface GitWorkspace {
    * 複製から、blob をオブジェクトの ID で直接読む。
    *
    * `.gitattributes` や textconv で、見え方を偽らせないため、`cat-file` で読む。
+   * 上限より大きいという答えだけは、中身を読まずに返すので、検算していない。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param oid blob の ID。差分（`treeDiff`）から得たもの。blob でなければ(サブモジュールのコミットなど)失敗するので、呼ぶ側が除く。
@@ -534,14 +545,13 @@ export interface GitWorkspace {
    * 複製から、コミットの木の1つのパスを、種類を確かめて読む。
    *
    * 木の項目の mode を見て、普通のファイルだけを読む。シンボリックリンクは、リンク先の文を中身として読まない。
-   * 大きさは、バイト数で、読む前に確かめる。
+   * 大きさも偽れるので、中身を検算してから、バイト数を比べる。
    * ないパスは `absent`。git が失敗したときは、ないことと取り違えないよう、投げる。
-   * `readFile` と違い、複製の replace ref は効かせず、本物のオブジェクトを読む。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
    * @param path リポジトリ直下からのパス。
-   * @param maxBytes 読む大きさの上限(バイト)。超えれば中身を読まない。
+   * @param maxBytes 返す大きさの上限(バイト)。超えれば中身を返さない。
    * @returns 読んだ結果。SHA の形でなければ、例外を投げる。
    */
   readTreeFile(

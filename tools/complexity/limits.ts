@@ -80,7 +80,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/domain/work-item.ts": [31, 20],
   "src/server/domain/work-log.ts": [17],
   "src/server/infrastructure/agent/stream-json.ts": [19],
-  "src/server/infrastructure/betterleaks/betterleaks-scanner.ts": [22],
+  "src/server/infrastructure/betterleaks/betterleaks-scanner.ts": [21],
   "src/server/infrastructure/db/sqlite-change-request-repository.ts": [25],
   "src/server/infrastructure/db/sqlite-fix-rereview-store.ts": [16],
   "src/server/infrastructure/db/sqlite-review-handoff-store.ts": [19],

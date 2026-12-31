@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
-import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import type { TreeChange } from "@/server/domain/ci-files";
 import type { NameUse } from "@/server/domain/name-uses";
 import type { FileChange } from "@/server/domain/review-flags";
 
@@ -17,7 +17,6 @@ type LineCounts = {
   readonly deleted: number | null;
 };
 
-const MODE = /^[0-7]{6}$/;
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 // `--raw` の項目の頭。`:` で始まり、前の mode、後の mode、前の ID、後の ID、変わり方の5つが空白で並ぶ。
@@ -37,18 +36,6 @@ const RAW_FIELDS = z.tuple([
 // `--numstat -z` の1件。足した数、消した数(バイナリは `-`)、パス(タブを含みうるので、残りをつなぐ)。
 const COUNT = z.string().regex(/^(?:\d+|-)$/);
 const NUMSTAT_FIELDS = z.tuple([COUNT, COUNT], z.string());
-
-// `ls-tree` の項目の頭。mode、種類、ID の3つ。
-const TREE_HEADER = z.tuple([
-  z.string().regex(MODE),
-  z.string(),
-  z.string().regex(OID),
-]);
-
-const SYMLINK_MODE = "120000";
-
-// 普通のファイルの mode。
-const REGULAR_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
 
 // `cat-file --batch-check` の1行。ID、種類、大きさの3つ。種類は blob だけを受ける。
 // ない ID は `<ID> missing` の行になり、形が違うので例外になる。
@@ -192,47 +179,6 @@ export function treeDiffEntries(
       deleted: count?.deleted ?? null,
     };
   });
-}
-
-/**
- * `git ls-tree -r -z` の出力から、シンボリックリンクだけを取り出す。
- *
- * 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
- *
- * @param stdout git の出力。
- * @returns リンクのパス。
- */
-export function parseSymlinkRecords(stdout: string): SymlinkEntry[] {
-  return splitNul(stdout).flatMap((record) => {
-    const tab = record.indexOf("\t");
-    const [mode] = TREE_HEADER.parse(record.slice(0, tab).split(" "));
-    return mode === SYMLINK_MODE ? [{ path: record.slice(tab + 1) }] : [];
-  });
-}
-
-/**
- * `git ls-tree -z <commit> -- <path>` の出力から、そのパスの項目を取り出す。
- *
- * 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
- * 普通のファイルは、種類が blob で、mode が 100644 か 100755 のもの。リンク、サブモジュール、フォルダは、普通のファイルではない。
- *
- * @param stdout git の出力。
- * @param path 探すパス。
- * @returns 項目の ID と、普通のファイルか。出力にそのパスがなければ undefined。
- */
-export function parseTreeFileEntry(
-  stdout: string,
-  path: string,
-): { readonly oid: string; readonly regular: boolean } | undefined {
-  for (const record of splitNul(stdout)) {
-    const tab = record.indexOf("\t");
-    if (record.slice(tab + 1) !== path) continue;
-    const [mode, type, oid] = TREE_HEADER.parse(
-      record.slice(0, tab).split(" "),
-    );
-    return { oid, regular: type === "blob" && REGULAR_MODES.has(mode) };
-  }
-  return undefined;
 }
 
 /**

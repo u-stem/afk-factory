@@ -100,6 +100,34 @@ export function failureChanges(
 }
 
 /**
+ * コミットから、設定のファイルの文面を読む(`readConfigText`)。読み出しが失敗したら、準備の失敗にする。
+ *
+ * 複製の中身が ID と合わないときも、失敗する。ファイルがないことと取り違えると、囲いを求めない設定と同じになるため。
+ *
+ * @param flow 実行の流れ。
+ * @param sha 設定を読むコミット。
+ * @returns 文面。ファイルがなければ undefined。
+ */
+export async function readFlowConfigText(
+  flow: RunFlow,
+  sha: string,
+): Promise<string | undefined> {
+  try {
+    const text = await readConfigText(flow.deps.git, flow.run.repository, sha);
+    flow.stop.check();
+    return text;
+  } catch (error) {
+    flow.stop.check();
+    if (error instanceof RunFailure) throw error;
+    throw new RunFailure(
+      "setup_failed",
+      `could not read ${CONFIG_PATH}: ${String(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+/**
  * コミットから、設定のファイルを読む。
  *
  * 読めなければ、準備の失敗にする。
@@ -112,10 +140,7 @@ export async function readConfig(
   flow: RunFlow,
   sha: string,
 ): Promise<RepoConfig> {
-  const read = flow.deps.parseRepoConfig(
-    await readConfigText(flow.deps.git, flow.run.repository, sha),
-  );
-  flow.stop.check();
+  const read = flow.deps.parseRepoConfig(await readFlowConfigText(flow, sha));
   if (read.kind === "missing") {
     throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
   }

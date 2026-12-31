@@ -5,8 +5,6 @@ import {
   parseBlobSizes,
   parseNumstat,
   parseRaw,
-  parseSymlinkRecords,
-  parseTreeFileEntry,
   type RawEntry,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
@@ -14,7 +12,6 @@ import {
 const ZERO = "0".repeat(40);
 const OID = "a".repeat(40);
 // `\0` の直後に数字が続くと、8進数の escape に読まれるため、mode は別の定数にする。
-const LINK_MODE = "120000";
 
 describe("parseRaw", () => {
   const CASES: readonly (readonly [string, string, RawEntry])[] = [
@@ -139,65 +136,6 @@ describe("treeDiffEntries", () => {
 
   test("leaves the counts unknown for a path git did not count", () => {
     expect(treeDiffEntries([RAW], new Map())[0]?.added).toBeNull();
-  });
-});
-
-describe("parseSymlinkRecords", () => {
-  test("keeps only the symbolic links", () => {
-    expect(
-      parseSymlinkRecords(
-        `100644 blob ${OID}\tREADME.md\0${LINK_MODE} blob ${OID}\t.github/workflows/a b.yml\0`,
-      ),
-    ).toEqual([{ path: ".github/workflows/a b.yml" }]);
-  });
-});
-
-describe("parseTreeFileEntry", () => {
-  test("reads the object of a regular file", () => {
-    expect(
-      parseTreeFileEntry(`100644 blob ${OID}\t.npmrc\0`, ".npmrc"),
-    ).toEqual({ oid: OID, regular: true });
-  });
-
-  test("reads an executable file as regular", () => {
-    expect(
-      parseTreeFileEntry(`100755 blob ${OID}\t.npmrc\0`, ".npmrc")?.regular,
-    ).toBe(true);
-  });
-
-  test.each([
-    ["a symbolic link", `${LINK_MODE} blob ${OID}`],
-    ["a submodule", `160000 commit ${OID}`],
-    ["a folder", `040000 tree ${OID}`],
-  ])("does not call %s regular", (_case, header) => {
-    expect(parseTreeFileEntry(`${header}\t.npmrc\0`, ".npmrc")?.regular).toBe(
-      false,
-    );
-  });
-
-  test("finds the exact path among the records", () => {
-    expect(
-      parseTreeFileEntry(
-        `100644 blob ${"b".repeat(40)}\t.npmrc.bak\u0000100644 blob ${OID}\t.npmrc\0`,
-        ".npmrc",
-      )?.oid,
-    ).toBe(OID);
-  });
-
-  test("finds a path that has a space", () => {
-    expect(
-      parseTreeFileEntry(`100644 blob ${OID}\ta b/.npmrc\0`, "a b/.npmrc")?.oid,
-    ).toBe(OID);
-  });
-
-  test("returns undefined for an empty output", () => {
-    expect(parseTreeFileEntry("", ".npmrc")).toBeUndefined();
-  });
-
-  test("returns undefined when no record has the path", () => {
-    expect(
-      parseTreeFileEntry(`100644 blob ${OID}\tother\0`, ".npmrc"),
-    ).toBeUndefined();
   });
 });
 

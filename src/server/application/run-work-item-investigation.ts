@@ -1,5 +1,4 @@
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import { readConfigText } from "@/server/application/read-config-text";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
@@ -7,7 +6,10 @@ import {
   RunFailure,
   setPhase,
 } from "@/server/application/run-work-item-context";
-import type { RunFlow } from "@/server/application/run-work-item-flow";
+import {
+  readFlowConfigText,
+  type RunFlow,
+} from "@/server/application/run-work-item-flow";
 import {
   INVESTIGATION_CONTINUE_PROMPT,
   reportPrompt,
@@ -34,10 +36,7 @@ export async function readOptionalConfig(
   flow: RunFlow,
   sha: string,
 ): Promise<RepoConfig | null> {
-  const read = flow.deps.parseRepoConfig(
-    await readConfigText(flow.deps.git, flow.run.repository, sha),
-  );
-  flow.stop.check();
+  const read = flow.deps.parseRepoConfig(await readFlowConfigText(flow, sha));
   return read.kind === "present" ? read.config : null;
 }
 

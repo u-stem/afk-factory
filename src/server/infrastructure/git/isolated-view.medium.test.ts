@@ -75,6 +75,15 @@ describe("writeIsolatedView", () => {
     expect(inView("cat-file", "-t", tip)).toBe("commit");
   });
 
+  test("reads the objects of a clone with ids of 64 characters", () => {
+    const wide = join(root, "wide.git");
+    git(root, "init", "-q", "--bare", "--object-format=sha256", wide);
+    const tree = git(root, `--git-dir=${wide}`, "write-tree");
+    writeIsolatedView(view, wide, 64);
+
+    expect(inView("cat-file", "-t", tree)).toBe("tree");
+  });
+
   test("has no refs of its own", () => {
     writeIsolatedView(view, clone);
 

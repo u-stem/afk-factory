@@ -29,11 +29,16 @@ import {
   type Segment,
 } from "@/server/infrastructure/betterleaks/text-batch";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
+import { markBroken } from "@/server/infrastructure/git/clone-repair";
 import {
   ISOLATED_GIT_ENV,
   writeIsolatedView,
 } from "@/server/infrastructure/git/isolated-view";
 import { gitEnv } from "@/server/infrastructure/git/remote-auth";
+import {
+  BrokenCloneError,
+  createVerifiedObjects,
+} from "@/server/infrastructure/git/verified-objects";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   runCommand,
@@ -126,7 +131,8 @@ type PrSegment = Segment & { readonly field: "title" | "body" };
  * Betterleaks で、push するコミットを走査する `LeakScanner` を作る。
  *
  * 走査は、一時フォルダの中で、ファクトリーが書いた設定、除外、見るためのリポジトリだけを betterleaks に渡す。
- * 除外は、見るためのリポジトリから、`ignoreFrom` のコミットの `.betterleaksignore` を読んで置く。なければ、除外なしで走査する。
+ * 除外は、見るためのリポジトリから、`ignoreFrom` のコミットの `.betterleaksignore` を、中身のハッシュを照らして読んで置く。なければ、除外なしで走査する。
+ * 中身が ID と合わなければ、走査できなかったになる。次の `sync` が複製を立て直すよう、印も付ける。
  * 行の `betterleaks:allow` と `gitleaks:allow` は効かせない。作業のフォルダは、cwd にも走査の対象にもしない。
  * Betterleaks は、既定では、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
  * 走査するコミットは、git が並べた SHA の一覧で渡す。git は、複製の commit-graph を読まない。偽の親で、コミットを隠せるため(`writeIsolatedView`)。
@@ -136,7 +142,7 @@ type PrSegment = Segment & { readonly field: "title" | "body" };
  * 一時フォルダは、結果によらず消す。
  * 文の走査は、1回の入力を 64 KiB 以下に分けて、まとまりごとに betterleaks を動かす。betterleaks が長い入力を途中で切り、境目をまたぐ値を見落とすため。
  * 1つのコミットか PR の文だけで 64 KiB を超えれば、走査できなかったとみなす。
- * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、まとまりごとの文の走査を続ける。
+ * 1回の `scan` は、除外の読み出し(git は、ふつう1回)とマージの確かめ(git 1回)、差分の走査、コミットの一覧、コミットごとの読み出し、まとまりごとの文の走査を続ける。
  * それぞれに `timeoutMs` が掛かるので、最長で `timeoutMs` の(コミットの数 + まとまりの数 + 4)倍までかかりうる。
  * まとまりの数はコミットの数を超えないので、(コミットの数の2倍 + 4)倍が上限になる。
  * 1回の `scanText` は、題と本文を1つか2つのまとまりで走査するので、最長で `timeoutMs` の2倍までかかりうる。
@@ -240,6 +246,38 @@ export function createBetterleaksScanner(options: {
     return run?.exitCode === 0 ? run.stdout : unreadable(run);
   }
 
+  // 除外のファイルを、中身のハッシュをコミットから順に照らしながら読む。
+  // 中身が ID と合わなければ、偽の除外で値を隠せるので、その失敗を返す。
+  // ほかの理由で読めなければ、除外なしで進む。除外が減る側に倒れるので安全である。止められたときは、次の確かめが失敗にする。
+  async function readIgnores(
+    view: string,
+    work: string,
+    sha: string,
+    signal: AbortSignal,
+  ): Promise<string | BrokenCloneError> {
+    const objects = createVerifiedObjects(
+      (args, stdin) =>
+        runCommand(["git", `--git-dir=${view}`, ...args], {
+          cwd: work,
+          env,
+          timeoutMs: options.timeoutMs,
+          registry: options.registry,
+          signal,
+          stdin,
+          latin1Stdout: true,
+        }),
+      "cat-file",
+    );
+    try {
+      const entry = await objects.find(sha, LEAK_IGNORE_PATH);
+      return entry?.kind === "file" || entry?.kind === "symlink"
+        ? new TextDecoder().decode(await objects.blob(entry.oid))
+        : "";
+    } catch (error) {
+      return error instanceof BrokenCloneError ? error : "";
+    }
+  }
+
   // 走査の範囲のコミットの SHA を、古い順に並べる。
   async function listCommits(
     view: string,
@@ -317,26 +355,14 @@ export function createBetterleaksScanner(options: {
       const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
       try {
         const view = join(work, "view.git");
-        writeIsolatedView(view, clone);
+        writeIsolatedView(view, clone, ignoreFrom.length);
         // `--ignore-file` には、`ignoreFrom` のコミットから読んだ除外だけを渡す。複製の参照を通さないよう、見るためのリポジトリから読む。
-        // 読めなければ、除外なしで進む。除外が減る側に倒れるので安全である。止められたときは、次の確かめが失敗にする。
-        const ignore = await runCommand(
-          [
-            "git",
-            `--git-dir=${view}`,
-            "cat-file",
-            "blob",
-            `${ignoreFrom}:${LEAK_IGNORE_PATH}`,
-          ],
-          {
-            cwd: work,
-            env,
-            timeoutMs: options.timeoutMs,
-            registry: options.registry,
-            signal,
-          },
-        );
-        const ignored = (ignore?.exitCode === 0 ? ignore.stdout : "")
+        const ignoreText = await readIgnores(view, work, ignoreFrom, signal);
+        if (ignoreText instanceof BrokenCloneError) {
+          markBroken(clone);
+          return { kind: "failed", detail: ignoreText.message };
+        }
+        const ignored = ignoreText
           .split("\n")
           .map((line) => line.trim())
           .filter((line) => IGNORE_LINE_PATTERN.test(line));

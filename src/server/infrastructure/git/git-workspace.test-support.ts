@@ -179,6 +179,7 @@ export function workspace(
     cloneStallSeconds?: number;
     lsRemoteTimeoutMs?: number;
     timeoutMs?: number;
+    log?: (message: string) => void;
   } = {},
 ): GitWorkspace {
   const { env, cloneUrl, ...rest } = options;

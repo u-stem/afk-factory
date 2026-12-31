@@ -454,6 +454,8 @@ type Options = {
   paths?: readonly string[];
   /** PR の先頭の木のパスを、読めないか。 */
   listPathsFails?: boolean;
+  /** 真なら、設定のファイルの読み出しが失敗する(複製の中身が ID と合わない、など)。 */
+  configUnreadable?: boolean;
   /** 実行が始まったときの設定。省くと、既定の設定。 */
   settings?: Partial<FactorySettings>;
   /** コードを動かす前の読み直しで、タスクの PR の場所がなくなるか。準備の読み出しまでは、ある。 */
@@ -745,8 +747,10 @@ function setUp(options: Options = {}) {
         };
       },
       branchTaken: async () => false,
-      readFile: async (_fullName, _sha, path) =>
-        path === CONFIG_PATH ? "config" : undefined,
+      readFile: async (_fullName, _sha, path) => {
+        if (options.configUnreadable === true) throw new Error("forged");
+        return path === CONFIG_PATH ? "config" : undefined;
+      },
       listFiles: async () => [],
       listPaths: async () => {
         if (options.listPathsFails === true) throw new Error("no tree");
@@ -1294,6 +1298,20 @@ describe("the preparation of a review", () => {
       failureKind: "setup_failed",
       failureDetail: expect.stringContaining("could not list the files"),
     });
+  });
+
+  test("does not go on without a config when the config cannot be trusted", async () => {
+    const world = setUp({ configUnreadable: true });
+
+    await world.start();
+
+    expect([world.latest(), world.requests]).toMatchObject([
+      {
+        failureKind: "setup_failed",
+        failureDetail: "could not read .afktory/config.json: Error: forged",
+      },
+      [],
+    ]);
   });
 
   test("writes the commit of the configuration as the start of the run", async () => {

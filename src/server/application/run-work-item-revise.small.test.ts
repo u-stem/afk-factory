@@ -412,6 +412,8 @@ type Options = {
   config?: RepoConfig;
   /** 設定のファイルがないコミット。省くと、どのコミットにもある。 */
   configMissingAt?: readonly string[];
+  /** 真なら、設定のファイルの読み出しが失敗する(複製の中身が ID と合わない、など)。 */
+  configUnreadable?: boolean;
   /** リポジトリの拡張に、互いに上書きする skill があるコミット。省くと、なし。 */
   extensionBrokenAt?: string;
   outcomes?: readonly AgentOutcome[];
@@ -693,6 +695,7 @@ function setUp(options: Options = {}) {
         return undefined;
       }
       configReads.push(sha);
+      if (options.configUnreadable === true) throw new Error("forged");
       return options.configMissingAt?.includes(sha) === true
         ? undefined
         : "config";
@@ -3324,6 +3327,11 @@ describe("a revision run", () => {
       [
         "the clone cannot be synced",
         { sync: { ok: false, detail: "offline" } },
+        "setup_failed",
+      ],
+      [
+        "the config of the base cannot be trusted",
+        { configUnreadable: true },
         "setup_failed",
       ],
       [

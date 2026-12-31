@@ -18,6 +18,31 @@ export const ISOLATED_GIT_ENV: Readonly<Record<string, string>> = {
 };
 
 /**
+ * オブジェクトも参照もない bare リポジトリを、git を起動せずに書く。
+ *
+ * @param dir 書くフォルダ。まだないこと。親のフォルダはあること。
+ * @param idLength オブジェクトの ID の長さ。64 なら、SHA-256 のリポジトリにする。
+ * @param settings 設定のファイルの末尾に足す文。
+ */
+export function writeEmptyRepository(
+  dir: string,
+  idLength: number,
+  settings: string,
+): void {
+  mkdirSync(join(dir, "objects", "info"), { recursive: true });
+  mkdirSync(join(dir, "refs"));
+  writeFileSync(join(dir, "HEAD"), "ref: refs/heads/main\n");
+  const format =
+    idLength === 64
+      ? "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectformat = sha256\n"
+      : "[core]\n\trepositoryformatversion = 0\n";
+  writeFileSync(
+    join(dir, "config"),
+    `${format}[core]\n\tbare = true\n${settings}`,
+  );
+}
+
+/**
  * 複製のオブジェクトだけを借りる、空の bare リポジトリを、git を起動せずに書く。
  *
  * 複製の設定、`info/attributes`、直下の `.betterleaks.toml` と `.betterleaksignore` を、git と Betterleaks に読ませないため。
@@ -31,14 +56,17 @@ export const ISOLATED_GIT_ENV: Readonly<Record<string, string>> = {
  *
  * @param view 書くフォルダ。まだないこと。親のフォルダはあること。
  * @param clone bare の複製のフォルダ。
+ * @param idLength 複製のオブジェクトの ID の長さ。省くと、SHA-1 の 40。
  */
-export function writeIsolatedView(view: string, clone: string): void {
-  mkdirSync(join(view, "objects", "info"), { recursive: true });
-  mkdirSync(join(view, "refs"));
-  writeFileSync(join(view, "HEAD"), "ref: refs/heads/main\n");
-  writeFileSync(
-    join(view, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n\tcommitGraph = false\n[advice]\n\tgraftFileDeprecated = false\n",
+export function writeIsolatedView(
+  view: string,
+  clone: string,
+  idLength = 40,
+): void {
+  writeEmptyRepository(
+    view,
+    idLength,
+    "\tattributesFile = /dev/null\n\tcommitGraph = false\n[advice]\n\tgraftFileDeprecated = false\n",
   );
   writeFileSync(
     join(view, "objects", "info", "alternates"),

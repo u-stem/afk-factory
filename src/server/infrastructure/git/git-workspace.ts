@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, posix } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type {
   BlobRead,
@@ -18,7 +18,6 @@ import type {
   MergeForResolution,
   SealMergeInput,
   TreeDiffEntry,
-  TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
@@ -35,13 +34,19 @@ import {
   invalidRepositoryName,
 } from "@/server/infrastructure/git/clone-path";
 import {
+  clearBroken,
+  isMarkedBroken,
+  keepGenuineLoose,
+  markBroken,
+  replacedPacks,
+  swapObjects,
+} from "@/server/infrastructure/git/clone-repair";
+import {
   batchCheckInput,
   parseBlobSizes,
   parseNameUses,
   parseNumstat,
   parseRaw,
-  parseSymlinkRecords,
-  parseTreeFileEntry,
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
@@ -63,6 +68,14 @@ import {
   RECEIVE_STALL_SECONDS,
   receiveGitConfig,
 } from "@/server/infrastructure/git/remote-auth";
+import { verifiedMergeBases } from "@/server/infrastructure/git/verified-history";
+import {
+  BrokenCloneError,
+  createVerifiedObjects,
+  type RunInView,
+  type VerifiedEntry,
+  type VerifiedObjects,
+} from "@/server/infrastructure/git/verified-objects";
 import { createKeyedLock } from "@/server/infrastructure/lock";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -156,8 +169,10 @@ type GitCall = {
   // 信頼しない木(レビューする PR の先頭)を扱うか。真なら、利用者とシステムの設定と属性を読ませない(`UNTRUSTED_GIT_ENV`)。
   // worktree(`cwd`)で動かすコマンドは、隣に印(`UNTRUSTED_MARKER`)があれば、この値を渡さなくても真になる。
   readonly untrusted?: boolean;
-  // 標準入力に渡す文字列。
-  readonly stdin?: string;
+  // 標準入力に渡す文字列かファイル。
+  readonly stdin?: string | Bun.BunFile;
+  // 真なら、標準出力を、1バイトを1文字にして返す(`runCommand` の `latin1Stdout`)。
+  readonly latin1Stdout?: boolean;
   readonly env?: Readonly<Record<string, string>>;
   // このコマンドを諦めるまでのミリ秒。省くと、`createGitWorkspace` の `timeoutMs`。
   readonly timeoutMs?: number;
@@ -298,10 +313,12 @@ function lockHeld(detail: string): boolean {
     );
 }
 
-// `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
-function entryKind(mode: string | undefined): TreeEntry["kind"] {
-  if (mode === "120000") return "symlink";
-  return mode === "160000" ? "submodule" : "file";
+// 読んだ blob の中身を、答えの形にする。NUL を含めばバイナリ。
+function blobRead(bytes: Uint8Array, maxBytes: number): BlobRead {
+  if (bytes.byteLength > maxBytes) return { kind: "too_large" };
+  return bytes.includes(0)
+    ? { kind: "binary" }
+    : { kind: "text", text: new TextDecoder().decode(bytes) };
 }
 
 // `git for-each-ref --format='%(objectname) %(refname)'` の出力を、参照の名前から SHA への表にする。
@@ -346,6 +363,10 @@ function refChanges(
  * 祖先の確かめ、共通の祖先、範囲のコミットの一覧は、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで読む(`writeIsolatedView`)。
  * 複製の `info/grafts`、`shallow`、commit-graph、置き換えのオブジェクトを、エージェントが書いて、履歴を偽れるため。
  * 複製で動かすほかの git にも、commit-graph と graft のファイルは読ませない(`FACTORY_GIT_CONFIG` と `gitEnv`)。
+ * 祖先の確かめ、共通の祖先、コミットからパスで読むものは、git の答えを信じず、中身のハッシュを SHA から順に照らす(`createVerifiedObjects`)。
+ * 囲いの中のコマンドが、複製のオブジェクトの中身を、別のものに替えられるため。
+ * 合わなければ失敗にし、複製に印を付け、次の `sync` がオブジェクトの置き場を取り込み直す(`rebuildClone`)。
+ * 差分(`treeDiff` など)と、範囲のコミットの一覧は、検算しない。
  * 複製に `objects/info/alternates` があれば、sync を失敗にする。
  * ファクトリーが書き換える git の設定は、複製の `gc.auto` と `maintenance.auto` だけである(`CLONE_MAINTENANCE_CONFIG`)。
  * sync のたびに、値が違えば書き直す。新しい複製にも今ある複製にも書き、複製の設定で書き換えられても次の sync で戻す。
@@ -371,6 +392,7 @@ function refChanges(
  *   `lsRemoteTimeoutMs` は、`ls-remote` を諦めるまでのミリ秒。省くと `LS_REMOTE_TIMEOUT_MS`。`timeoutMs` より長くはならない。
  *   `cloneUrl` は `owner/name` から複製の元の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いている git を登録し、`stopAll` で止められるようにする。
+ *   `log` があれば、複製のオブジェクトが壊れていたことと、立て直したことを知らせる。読み出しの失敗を、呼ぶ側が捨てることがあるため。
  * @returns git の portsの ports。
  */
 export function createGitWorkspace(options: {
@@ -382,6 +404,7 @@ export function createGitWorkspace(options: {
   readonly lsRemoteTimeoutMs?: number;
   readonly cloneUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
+  readonly log?: (message: string) => void;
 }): GitWorkspace {
   const cloneUrl =
     options.cloneUrl ??
@@ -428,6 +451,7 @@ export function createGitWorkspace(options: {
         }),
         timeoutMs: call.timeoutMs ?? options.timeoutMs,
         maxStdoutBytes: call.maxStdoutBytes,
+        latin1Stdout: call.latin1Stdout,
         registry: options.registry,
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
       },
@@ -454,20 +478,6 @@ export function createGitWorkspace(options: {
     const result = await attempt(subcommand, args, call);
     if (!result.ok) throw new Error(result.detail);
     return result.stdout;
-  }
-
-  // blob を、バイト数の上限を確かめてから読む。NUL を含めばバイナリ。
-  async function readBlobAt(
-    gitDir: string,
-    oid: string,
-    maxBytes: number,
-  ): Promise<BlobRead> {
-    const size = Number(
-      (await must("cat-file", ["-s", oid], { gitDir })).trim(),
-    );
-    if (size > maxBytes) return { kind: "too_large" };
-    const text = await must("cat-file", ["blob", oid], { gitDir });
-    return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
   }
 
   // 0 以外で終わることを答えとして扱うコマンドのために、動かせなかったときだけを例外にする。
@@ -499,6 +509,8 @@ export function createGitWorkspace(options: {
   // 複製ごとの錠。鍵は複製のパスの小文字(大文字小文字を区別しないファイルシステムで、同じフォルダを指す名前を、同じ鍵にする)。
   // 再入できない。錠の中で、同じ複製の錠をもう一度取らない。
   const cloneLock = createKeyedLock();
+  // 複製の立て直しの錠。鍵は同じ。時間のかかる取り込みを含むので、`cloneLock` とは分け、必ず先に取る。
+  const repairLock = createKeyedLock();
   const underCloneLock = <T>(
     repo: string,
     task: () => Promise<T>,
@@ -534,6 +546,30 @@ export function createGitWorkspace(options: {
   // 錠が守るのは、ほかの錠の中の手順(worktree の操作と `sync` の参照の書き込み)との重なりだけである。
   // 複製があるかの確かめと名前の変更の間には、`await` がない。同じプロセスの2つの呼び出しは、錠がなくても、その間に割り込めない。
   async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
+    return cloneAside(fullName, repo, (partial) =>
+      underCloneLock(repo, async (): Promise<Attempt> => {
+        if (existsSync(repo)) return { ok: true, stdout: "" };
+        try {
+          renameSync(partial, repo);
+        } catch (error) {
+          return {
+            ok: false,
+            detail: `could not move the clone into place: ${String(error)}`,
+          };
+        }
+        // フォルダごと消された、前の複製の印を残さない。
+        clearBroken(repo);
+        return { ok: true, stdout: "" };
+      }),
+    );
+  }
+
+  // 隣の一時フォルダに複製し、`place` に渡す。終わったら、残っていれば消す。
+  async function cloneAside(
+    fullName: string,
+    repo: string,
+    place: (partial: string) => Promise<Attempt>,
+  ): Promise<Attempt> {
     removeLeftoverPartials(repo);
     const partial = `${repo}${PARTIAL_SUFFIX}-${crypto.randomUUID()}`;
     partialsInUse.add(partial.toLowerCase());
@@ -543,19 +579,7 @@ export function createGitWorkspace(options: {
         ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
         { remote: true, stallSeconds: cloneStallSeconds },
       );
-      if (!cloned.ok) return cloned;
-      return await underCloneLock(repo, async (): Promise<Attempt> => {
-        if (existsSync(repo)) return cloned;
-        try {
-          renameSync(partial, repo);
-        } catch (error) {
-          return {
-            ok: false,
-            detail: `could not move the clone into place: ${String(error)}`,
-          };
-        }
-        return cloned;
-      });
+      return cloned.ok ? await place(partial) : cloned;
     } finally {
       partialsInUse.delete(partial.toLowerCase());
       // 消せなくても、複製の答えは変えない。残ったものは、次の複製が残り物として消す。
@@ -565,6 +589,134 @@ export function createGitWorkspace(options: {
         // 置き場が書けないときなど。
       }
     }
+  }
+
+  // 壊れた複製の、オブジェクトの置き場だけを、origin から取り込み直したものに入れ替える。
+  // 複製のフォルダごと作り直すと、ほかの実行の作業のフォルダと、push していないコミットを失うため。
+  // 前の置き場からは、中身のハッシュが ID と合うものだけを移す。
+  // 入れ替えてから移す。外した置き場には、囲いの中のコマンドが書けないので、確かめた後に差し替えられない。
+  // コミットは loose にあるので、先に移す。ほかの実行が、自分のコミットを読めない間を短くするため。
+  async function rebuildClone(
+    fullName: string,
+    repo: string,
+  ): Promise<Attempt> {
+    const rebuilt = await cloneAside(fullName, repo, (fresh) =>
+      underCloneLock(repo, async (): Promise<Attempt> => {
+        try {
+          const origin = await listRefs(fresh);
+          const replaced = swapObjects(repo, fresh);
+          await keepGenuineLoose(replaced, repo);
+          for (const pack of replacedPacks(replaced)) {
+            // 壊れた pack は、読めるところまでを移す(`-r`)。失敗しても、立て直しは続ける。
+            await git("unpack-objects", ["-q", "-r"], {
+              gitDir: fresh,
+              env: intoClone(repo),
+              stdin: Bun.file(pack),
+            });
+          }
+          await dropBrokenRefs(repo, new Set(origin.values()));
+        } catch (error) {
+          return {
+            ok: false,
+            detail: `could not rebuild the broken clone: ${String(error)}`,
+          };
+        }
+        clearBroken(repo);
+        return { ok: true, stdout: "" };
+      }),
+    );
+    if (rebuilt.ok) {
+      options.log?.(`The objects of the clone of ${fullName} were rebuilt.`);
+    }
+    return rebuilt;
+  }
+
+  // リポジトリのすべての参照を、名前から SHA への表で返す。
+  async function listRefs(gitDir: string): Promise<Map<string, string>> {
+    return parseRefs(
+      await must("for-each-ref", ["--format=%(objectname) %(refname)"], {
+        gitDir,
+      }),
+    );
+  }
+
+  // 立て直した複製で、たどれなくなった参照を消す。残すと、`sync` が参照を写せず、失敗し続けるため。
+  // 取り込み直した origin の参照(`origin`)から届くものは、すべてあるので、たどらない。
+  async function dropBrokenRefs(
+    repo: string,
+    origin: ReadonlySet<string>,
+  ): Promise<void> {
+    for (const [ref, sha] of await listRefs(repo)) {
+      if (origin.has(sha)) continue;
+      // タグのほかは、コミットを指していなければならない。
+      const tip = ref.startsWith("refs/tags/") ? sha : `${sha}^{commit}`;
+      const reached = await finished(
+        "rev-list",
+        ["--objects", "--quiet", "--stdin"],
+        {
+          gitDir: repo,
+          stdin: [tip, ...[...origin].map((known) => `^${known}`), ""].join(
+            "\n",
+          ),
+        },
+      );
+      if (reached.exitCode !== 0) {
+        await must("update-ref", ["--no-deref", "-d", ref], { gitDir: repo });
+      }
+    }
+  }
+
+  // 複製のオブジェクトが壊れていたことを、印とログに残す。
+  function reportBroken(fullName: string, error: BrokenCloneError): void {
+    markBroken(clonePath(fullName));
+    options.log?.(
+      `The clone of ${fullName} is broken, so the next sync rebuilds it: ${error.message}`,
+    );
+  }
+
+  // 参照の写しか fetch が失敗したときに、複製のオブジェクトが壊れているためかを確かめる。
+  // 先頭のコミットを偽られると、git は参照を写せない。先頭の木の中身を偽られると、それを元にした差分の pack を開けない。
+  // どちらも、読み出しまで進まないので、ここで印を付けないと、同じ複製で失敗し続ける。
+  async function diagnosed(
+    fullName: string,
+    repo: string,
+    failure: Failure,
+  ): Promise<Failure> {
+    try {
+      const listed = await must(
+        "for-each-ref",
+        [
+          "--format=%(objectname) %(refname)",
+          BRANCH_REF_PREFIX,
+          TRACKING_PREFIX,
+        ],
+        { gitDir: repo },
+      );
+      const tips = [...new Set(parseRefs(listed).values())];
+      const [tip] = tips;
+      if (tip === undefined) return failure;
+      await inVerified(fullName, tip, "fetch", async (objects) => {
+        const blobs = new Set<string>();
+        await objects.prefetch(tips);
+        for (const sha of tips) {
+          const { tree } = await objects.linkedCommit(sha);
+          for (const entry of await objects.files({
+            path: "",
+            kind: "tree",
+            oid: tree,
+          })) {
+            if (entry.kind !== "submodule") blobs.add(entry.oid);
+          }
+        }
+        await objects.eachBlob([...blobs], () => undefined);
+      });
+    } catch (error) {
+      if (error instanceof BrokenCloneError) {
+        return { ok: false, detail: `${failure.detail}\n\n${error.message}` };
+      }
+      // 確かめられなかったときは、壊れているとは決めない。
+    }
+    return failure;
   }
 
   // 複製の設定ファイルだけを `--file` で読み書きする。複製の設定の `include.path` などを読ませないため。
@@ -656,16 +808,96 @@ export function createGitWorkspace(options: {
   async function inView<T>(
     fullName: string,
     run: (view: string) => Promise<T>,
+    idLength?: number,
   ): Promise<T> {
     const repo = clonePath(fullName);
     const work = mkdtempSync(join(tmpdir(), "afk-view-"));
     try {
       const view = join(work, "view.git");
-      writeIsolatedView(view, repo);
+      writeIsolatedView(view, repo, idLength);
       return await run(view);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  }
+
+  // 複製を、検算しながら読む。中身が ID と合わなければ、複製に印を付けてから投げる。
+  // `label` は、失敗の文に書く git の操作の名前。
+  async function inVerified<T>(
+    fullName: string,
+    sha: string,
+    label: string,
+    read: (objects: VerifiedObjects, run: RunInView) => Promise<T>,
+  ): Promise<T> {
+    clonePath(fullName);
+    requireCommitSha(sha);
+    return inView(
+      fullName,
+      async (view) => {
+        const run: RunInView = ([subcommand, ...args], stdin) =>
+          git(subcommand, args, {
+            gitDir: view,
+            env: ISOLATED_GIT_ENV,
+            stdin,
+            latin1Stdout: true,
+          });
+        try {
+          return await read(createVerifiedObjects(run, label), run);
+        } catch (error) {
+          if (error instanceof BrokenCloneError) reportBroken(fullName, error);
+          throw error;
+        }
+      },
+      sha.length,
+    );
+  }
+
+  // コミットの木の、フォルダの下の項目を、検算しながら並べる。フォルダがなければ空。
+  function listVerified(
+    fullName: string,
+    sha: string,
+    dir: string,
+  ): Promise<readonly VerifiedEntry[]> {
+    return inVerified(fullName, sha, "ls-tree", async (objects) => {
+      const tree = await objects.find(sha, dir);
+      return tree?.kind === "tree" ? objects.files(tree) : [];
+    });
+  }
+
+  function mergeBases(
+    fullName: string,
+    first: string,
+    second: string,
+  ): Promise<string[]> {
+    requireCommitSha(first, second);
+    return inVerified(fullName, first, "merge-base", (objects, run) =>
+      verifiedMergeBases(objects, run, first, second),
+    );
+  }
+
+  // 複製を最新にする。壊れている印があるか、壊れていて失敗したときは、立て直してからやり直す。
+  async function syncRepairing(
+    fullName: string,
+    repo: string,
+    branch: string | undefined,
+  ): Promise<SyncResult> {
+    const once = () =>
+      inScratch(async (scratch) => {
+        const stopped = await stopCloneMaintenance(repo);
+        if (!stopped.ok) return stopped;
+        return mirrorThrough(scratch, fullName, repo, branch);
+      });
+    if (!isMarkedBroken(repo)) {
+      const result = await once();
+      if (result.ok || !isMarkedBroken(repo)) return result;
+    }
+    // 同じ複製を、2つの `sync` が続けて立て直さない。
+    const rebuilt = await repairLock(repo.toLowerCase(), async () =>
+      isMarkedBroken(repo)
+        ? rebuildClone(fullName, repo)
+        : ({ ok: true, stdout: "" } as const),
+    );
+    return rebuilt.ok ? once() : rebuilt;
   }
 
   // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。
@@ -794,7 +1026,7 @@ export function createGitWorkspace(options: {
   ): Promise<SyncResult> {
     const url = cloneUrl(fullName);
     const prepared = await prepareScratch(scratch, repo);
-    if (!prepared.ok) return prepared;
+    if (!prepared.ok) return diagnosed(fullName, repo, prepared);
     // fetch の前に、既定のブランチとその SHA を読む。
     // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
     // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
@@ -813,7 +1045,7 @@ export function createGitWorkspace(options: {
     const start = fetchStarts;
     // 写す参照は `refs/remotes/origin/` だけにする。
     const fetched = await fetchThrough(scratch, repo, url, FETCH_REFSPEC, true);
-    if (!fetched.ok) return fetched;
+    if (!fetched.ok) return diagnosed(fullName, repo, fetched);
     const now = await attempt(
       "for-each-ref",
       ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
@@ -1208,11 +1440,7 @@ export function createGitWorkspace(options: {
       }
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
-      return inScratch(async (scratch) => {
-        const stopped = await stopCloneMaintenance(repo);
-        if (!stopped.ok) return stopped;
-        return mirrorThrough(scratch, fullName, repo, branch);
-      });
+      return syncRepairing(fullName, repo, branch);
     },
 
     async branchTaken(fullName, branch) {
@@ -1230,53 +1458,48 @@ export function createGitWorkspace(options: {
     },
 
     async readFile(fullName, sha, path) {
-      const outcome = await finished("cat-file", ["blob", `${sha}:${path}`], {
-        gitDir: clonePath(fullName),
+      return inVerified(fullName, sha, "cat-file", async (objects) => {
+        const entry = await objects.find(sha, path);
+        return entry?.kind === "file" || entry?.kind === "symlink"
+          ? new TextDecoder().decode(await objects.blob(entry.oid))
+          : undefined;
       });
-      return outcome.exitCode === 0 ? outcome.stdout : undefined;
     },
 
     async listFiles(fullName, sha, dir) {
-      // `<sha>:<dir>` の木を読むと、`dir` という名前のファイルを取り違えない。出力は `dir` からのパスになる。
-      const outcome = await finished("ls-tree", ["-r", "-z", `${sha}:${dir}`], {
-        gitDir: clonePath(fullName),
-      });
-      if (outcome.exitCode !== 0) {
-        // 根の木は、コミットがあれば必ずある。読めなければ、空と取り違えないよう、いつも投げる。
-        if (dir === "") throw new Error(failureDetail("ls-tree", outcome));
-        // フォルダがないか、ファイルであることは、空として答える。コミットを読めないことは、空と取り違えないよう、投げる。
-        const commit = await finished("cat-file", ["-e", `${sha}^{commit}`], {
-          gitDir: clonePath(fullName),
-        });
-        if (commit.exitCode !== 0) {
-          throw new Error(failureDetail("ls-tree", outcome));
-        }
-        return [];
-      }
-      // 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
-      return splitNul(outcome.stdout).map((record) => {
-        const tab = record.indexOf("\t");
-        const [mode, ...rest] = record.slice(0, tab).split(" ");
-        return {
-          path: posix.join(dir, record.slice(tab + 1)),
-          kind: entryKind(mode),
-          // 残りは `<type> <object>`。
-          oid: rest.slice(1).join(""),
-        };
-      });
+      return (await listVerified(fullName, sha, dir)).flatMap(
+        ({ path, kind, oid }) => (kind === "tree" ? [] : [{ path, kind, oid }]),
+      );
     },
 
     async exportDirectory(fullName, sha, dir, dest) {
-      // `<sha>:<dir>` の木を書き出すと、`dir` のパスが付かず、中身がそのまま並ぶ。
       // 標準出力は文字列として読むのでバイナリを壊す。そのため、一時フォルダの tar のファイルに書かせ、そこから取り出す。
       const work = mkdtempSync(join(tmpdir(), "afk-export-"));
       try {
-        const archive = join(work, "dir.tar");
-        await must(
+        const store = join(work, "tree.git");
+        // `git archive` は中身のハッシュを照らさないので、検算したオブジェクトだけを持つリポジトリから書き出す。
+        const oid = await inVerified(
+          fullName,
+          sha,
           "archive",
-          ["--format=tar", `--output=${archive}`, `${sha}:${dir}`],
-          { gitDir: clonePath(fullName) },
+          async (objects) => {
+            const tree = await objects.find(sha, dir);
+            if (tree?.kind !== "tree") {
+              throw new Error(
+                `git archive failed: ${dir} is not a folder in the commit ${sha}`,
+              );
+            }
+            // 利用者の設定の LFS のフィルタが、中身を取りに行く先。複製と同じにする。
+            const remote = `[remote "origin"]\n\turl = ${JSON.stringify(cloneUrl(fullName))}\n`;
+            await objects.copyTree(tree, store, remote);
+            return tree.oid;
+          },
         );
+        // 木を書き出すと、`dir` のパスが付かず、中身がそのまま並ぶ。
+        const archive = join(work, "dir.tar");
+        await must("archive", ["--format=tar", `--output=${archive}`, oid], {
+          gitDir: store,
+        });
         // 絶対パスや、外へ出るシンボリックリンクは、Bun が取り出すときに拒む。
         await new Bun.Archive(await Bun.file(archive).bytes()).extract(dest);
       } finally {
@@ -1302,49 +1525,19 @@ export function createGitWorkspace(options: {
     },
 
     async listPaths(fullName, sha) {
-      // `-z` なら、パスを引用符で囲まず、改行を含む名前も壊さない。
-      // `--end-of-options` で、`-` で始まる値をオプションと読ませない。
-      const stdout = await must(
-        "ls-tree",
-        ["-r", "-z", "--name-only", "--end-of-options", sha],
-        { gitDir: clonePath(fullName) },
-      );
-      return splitNul(stdout);
+      return (await listVerified(fullName, sha, "")).map(({ path }) => path);
     },
 
     async isAncestor(fullName, ancestor, descendant) {
-      requireCommitSha(ancestor, descendant);
-      return inView(fullName, async (view) => {
-        // 祖先なら 0、祖先でなければ 1 で終わる。ほかの終わりは、git の失敗である。
-        const outcome = await finished(
-          "merge-base",
-          ["--is-ancestor", ancestor, descendant],
-          { gitDir: view, env: ISOLATED_GIT_ENV },
-        );
-        if (outcome.exitCode === 0) return true;
-        if (outcome.exitCode === 1) return false;
-        throw new Error(failureDetail("merge-base", outcome));
-      });
+      // 祖先なら、共通の祖先は、祖先そのものの1つだけである。
+      const bases = await mergeBases(fullName, ancestor, descendant);
+      return bases.includes(ancestor);
     },
 
     async mergeBase(fullName, first, second) {
-      requireCommitSha(first, second);
-      return inView(fullName, async (view) => {
-        // 共通の祖先がなければ 1 で終わる。ほかの終わりは、git の失敗である。
-        const outcome = await finished("merge-base", ["--all", first, second], {
-          gitDir: view,
-          env: ISOLATED_GIT_ENV,
-        });
-        if (outcome.exitCode === 1) return undefined;
-        if (outcome.exitCode !== 0) {
-          throw new Error(failureDetail("merge-base", outcome));
-        }
-        // 共通の祖先が複数あれば、どれとも決められないので、ないものとして答える。
-        const [only, ...others] = outcome.stdout
-          .split("\n")
-          .filter((line) => line !== "");
-        return others.length === 0 ? only : undefined;
-      });
+      // 共通の祖先が複数あれば、どれとも決められないので、ないものとして答える。
+      const [only, ...others] = await mergeBases(fullName, first, second);
+      return others.length === 0 ? only : undefined;
     },
 
     async restoreWorktree(fullName, path, branch, sha) {
@@ -1655,32 +1848,29 @@ export function createGitWorkspace(options: {
     },
 
     async listSymlinks(fullName, sha) {
-      requireCommitSha(sha);
-      return inView(fullName, async (view) => {
-        const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {
-          gitDir: view,
-          env: ISOLATED_GIT_ENV,
-        });
-        return parseSymlinkRecords(stdout);
-      });
+      return (await listVerified(fullName, sha, "")).flatMap(
+        ({ path, kind }) => (kind === "symlink" ? [{ path }] : []),
+      );
     },
 
     async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {
-      return readBlobAt(clonePath(fullName), oid, maxBytes);
+      const size = await must("cat-file", ["-s", oid], {
+        gitDir: clonePath(fullName),
+      });
+      if (Number(size.trim()) > maxBytes) return { kind: "too_large" };
+      return inVerified(fullName, oid, "cat-file", async (objects) =>
+        blobRead(await objects.blob(oid), maxBytes),
+      );
     },
 
     async readTreeFile(fullName, sha, path, maxBytes): Promise<TreeFileRead> {
-      requireCommitSha(sha);
-      const stdout = await inView(fullName, (view) =>
-        must("ls-tree", ["-z", "--full-tree", sha, "--", path], {
-          gitDir: view,
-          env: ISOLATED_GIT_ENV,
-        }),
-      );
-      const entry = parseTreeFileEntry(stdout, path);
-      if (entry === undefined) return { kind: "absent" };
-      if (!entry.regular) return { kind: "not_regular" };
-      return readBlobAt(clonePath(fullName), entry.oid, maxBytes);
+      return inVerified(fullName, sha, "ls-tree", async (objects) => {
+        const entry = await objects.find(sha, path);
+        if (entry === undefined) return { kind: "absent" };
+        if (entry.kind !== "file") return { kind: "not_regular" };
+        // 大きさも偽れるので、検算してから比べる。
+        return blobRead(await objects.blob(entry.oid), maxBytes);
+      });
     },
 
     async blobSizes(fullName, oids) {
