@@ -828,8 +828,9 @@ describe("createSqliteRunRepository", () => {
     repository.add(newRun("run-1"));
     db.run(sql`UPDATE runs SET ${sql.identifier(column)} = ${value}`);
 
+    // 文字列を渡すと部分一致になり、壊れていない列まで並んでも通る。文の全体を比べる。
     expect(() => repository.findById("run-1")).toThrow(
-      `Invalid run row run-1: ${field} invalid_value`,
+      new Error(`Invalid run row run-1: ${field} invalid_value`),
     );
   });
 });
@@ -1409,7 +1410,7 @@ describe("pause", () => {
     db.run(sql`UPDATE runs SET pause_reason = 'nope' WHERE id = 'run-1'`);
 
     expect(() => repository.findById("run-1")).toThrow(
-      "Invalid run row run-1: pauseReason invalid_value",
+      new Error("Invalid run row run-1: pauseReason invalid_value"),
     );
   });
 });

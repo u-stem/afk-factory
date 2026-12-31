@@ -176,7 +176,7 @@ export type Run = NewRun & {
    */
   readonly conflictHeadSha: string | null;
   /**
-   * 実行のコマンドを動かした場所。場所が決まったときに書く(`openPlace`)。
+   * 実行のコマンドを動かした場所。場所が決まったときに書く(`settlePlace`)。
    * 決まる前に終わった実行と、この列を足す前の実行は null。続きの実行と修正の実行も、前の実行からは写さず、自分の場所を書く。
    */
   readonly placeKind: RunPlaceKind | null;

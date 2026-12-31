@@ -10043,6 +10043,24 @@ describe("createRunWorkItem", () => {
       expect([world.worktrees, world.cleanups]).toEqual([[], []]);
     });
 
+    test("records the place that it worked in itself", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        config: { ...CONFIG, requires: ["confinement"] },
+        confined: {
+          ok: true,
+          place: {
+            kind: "confined",
+            paths: { worktree: "/w", clone: "/c", outputs: [], runFolders: [] },
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().placeKind).toBe("confined");
+    });
+
     test("does not go to the network", async () => {
       const world = setUp(WITH_STOP);
 
