@@ -90,7 +90,10 @@ function confinement(
 const paths = (data = "home/data"): ConfinedPaths => ({
   worktree: at(`${data}/runs/r1/worktree`),
   clone: at(`${data}/repos/clone.git`),
-  outputs: [at(`${data}/runs/r1/report.json`)],
+  outputs: [
+    at(`${data}/runs/r1/report.json`),
+    at(`${data}/runs/r1/screenshots`),
+  ],
   runFolders: [at(`${data}/runs/r1`)],
 });
 
@@ -142,6 +145,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
   test.each([
     ["the worktree", "echo 1 > file"],
     ["the report of a command", "echo 1 > ../report.json"],
+    [
+      "an image in the folder of the screenshots, by a rename",
+      "/bin/mkdir -p ../screenshots && echo 1 > ../screenshots/1.part && /bin/mv ../screenshots/1.part ../screenshots/1-wide.png",
+    ],
     ["the clone", "echo 1 > $DATA/repos/clone.git/HEAD"],
     [
       "a hook, which the factory never runs",

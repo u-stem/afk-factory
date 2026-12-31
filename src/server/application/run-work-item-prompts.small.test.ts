@@ -3271,6 +3271,81 @@ describe("the script of the recording", () => {
   });
 });
 
+describe("the screens of the screenshots", () => {
+  const STOPPED = {
+    failureKind: "no_commits",
+    note: null,
+    failedCheck: null,
+    facts: null,
+  } as const;
+  const ITEM = { title: "t", description: "" };
+  const asks = [
+    [
+      "implementPrompt",
+      (script?: string, screenshots?: string) =>
+        implementPrompt(ITEM, nonce, [], script, undefined, screenshots),
+    ],
+    [
+      "continuationPrompt",
+      (script?: string, screenshots?: string) =>
+        continuationPrompt(
+          ITEM,
+          STOPPED,
+          nonce,
+          [],
+          script,
+          undefined,
+          screenshots,
+        ),
+    ],
+  ] as const;
+  // 撮る実行だけに足した段落と、ほかの段落。
+  const split = (prompt: string) => {
+    const parts = prompt.split("\n\n");
+    const added = parts.filter((part) => part.includes("`screens`"));
+    return {
+      added,
+      others: parts.filter((part) => !added.includes(part)).join("\n\n"),
+    };
+  };
+
+  test.each(asks)(
+    "%s adds one paragraph and changes nothing else, with and without a recording",
+    (_name, promptOf) => {
+      for (const script of [undefined, "/s"]) {
+        const { added, others } = split(promptOf(script, "/s"));
+
+        expect([added.length, others]).toEqual([1, promptOf(script)]);
+      }
+    },
+  );
+
+  test.each(asks)(
+    "%s asks for up to six screens of the mockup, only when the UI code changed",
+    (_name, promptOf) => {
+      const [added] = split(promptOf(undefined, "/s")).added;
+
+      expect(added).toContain(
+        "画面のコードを変えたときだけ、撮る画面を、台本 `/s` の `screens` に書いてください。",
+      );
+      expect(added).toContain(
+        "見本の「後」にあり、このタスクで変えた画面と状態です。6つまでにしてください。",
+      );
+    },
+  );
+
+  test.each(asks)(
+    "%s says that no video is needed only without a recording",
+    (_name, promptOf) => {
+      const [alone, both] = [undefined, "/s"].map((script) =>
+        split(promptOf(script, "/s")).added.join().includes("動画は残さない"),
+      );
+
+      expect([alone, both]).toEqual([true, false]);
+    },
+  );
+});
+
 describe("withFailedPreparation", () => {
   test("leaves the prompt as it is when nothing failed", () => {
     expect(withFailedPreparation(CONTINUE_PROMPT, [], nonce, "change")).toBe(

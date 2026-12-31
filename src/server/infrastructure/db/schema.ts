@@ -678,6 +678,38 @@ export const runRecordings = sqliteTable("run_recordings", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 画面の撮影の記録。リポジトリの設定に `recording.screenshots` があり、見本のある設計で実装した実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
+// 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで撮り直したときは、置き換える。
+// 録画の記録(`run_recordings`)とは、有無も、途中の状態も、別々に動くので、表を分ける。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runScreenshots = sqliteTable("run_screenshots", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 撮ったか、撮ろうとした、検証済みのコミット。
+  headSha: text("head_sha").notNull(),
+  // 状態。`started`(途中)か `finished`(終えた)。値は domain が決め(`RunScreenshots`)、CHECK を付けない(同上)。
+  state: text("state").notNull(),
+  // 結果。`captured`(すべて撮れた)、`partial`(一部)、`not_captured`(撮れなかった)。途中の行は NULL。値は domain が決める。
+  outcome: text("outcome"),
+  // 撮れなかったか、一部しか撮れなかった理由。値は domain が決める(`SCREENSHOT_REASONS`)。`captured` と途中の行は NULL。
+  reason: text("reason"),
+  // 並べて見る見本を持つ、設計を書いた実行。サブタスクでは、親のタスクの実行を指す。
+  // 外部キーを付けない。付けると、残ったサブタスクの行のために、親のタスクを完全に消せなくなる。
+  mockupRunId: text("mockup_run_id").notNull(),
+  // 撮ったときに、人がその設計を承認していたか。
+  mockupApproved: integer("mockup_approved", { mode: "boolean" }).notNull(),
+  // 画面の名前と、幅ごとの画像の有無の JSON。並びは、画像の番号の順。`captured` と `partial` の行だけが持つ。
+  screens: text("screens"),
+  // コマンドの後に、作業のフォルダを戻せず、まだ片づけていないか。再開した実行が、検証の前に、`head_sha` へ戻してから偽にする。
+  needsRestore: integer("needs_restore", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 始めた時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // PR の本文の確認の結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

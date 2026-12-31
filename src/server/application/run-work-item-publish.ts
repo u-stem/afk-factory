@@ -45,6 +45,7 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { recordScreen } from "@/server/application/run-work-item-recording";
 import { partialReviewLines } from "@/server/application/run-work-item-review-readers";
+import { captureScreens } from "@/server/application/run-work-item-screenshots";
 import { recordChildArrival } from "@/server/application/run-work-item-siblings";
 import {
   committedShas,
@@ -161,7 +162,8 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * push するのは、検証した HEAD のコミット。注意が必要な変更の印も、そのコミットまでの変更から決める。
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * その確かめの後、push の前に、設定に `recording` があり、「録画を残す」が入なら、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
- * 録画の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、録画のコマンドが残したものは PR に入らない。
+ * 録画の後に、設定に `recording.screenshots` があり、設計に見本があるなら、変えた画面を撮る(`captureScreens`)。撮れなくても、PR の作り方は変えない。
+ * 録画と撮影の後は、ブランチを確かめ直さない。push は検証したコミットの SHA を送るので、コマンドが残したものは PR に入らない。
  * 作れたら、実行を成功にし、タスクを確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
  * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
@@ -268,12 +270,10 @@ export async function publish(
   const missingTemplate = await missingTemplatePath(context);
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
-  // PR の先頭になるコミットで、画面の操作を録る。後にエージェントを起こす手順はなく、録画の成否は、この後の手順を変えない。
-  await recordScreen(
-    context,
-    verified.head,
-    flagChanges.map((change) => change.path),
-  );
+  // PR の先頭になるコミットで、画面の操作を録り、変えた画面を撮る。後にエージェントを起こす手順はなく、どちらの成否も、この後の手順を変えない。
+  const changedFiles = flagChanges.map((change) => change.path);
+  await recordScreen(context, verified.head, changedFiles);
+  await captureScreens(context, verified.head, changedFiles);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、タスクを止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({

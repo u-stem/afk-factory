@@ -59,7 +59,9 @@ import {
   createFakeRunLaunches,
   createFakeRunRecordings,
   createFakeRunRequirements,
+  createFakeRunScreenshots,
   createFakeRunSessions,
+  createFakeScreenshotFiles,
   NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
@@ -122,6 +124,7 @@ import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
 import type { RunLaunch } from "@/server/domain/run-launch";
+import type { RunScreenshots } from "@/server/domain/screenshots";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import type {
   WorkItem,
@@ -543,6 +546,10 @@ type Options = {
   recordings?: readonly RunRecording[];
   /** 録画の台本と録画のファイルの、パスごとの大きさ(バイト)。省くと、どちらもない。 */
   recordingSizes?: Readonly<Record<string, number>>;
+  /** はじめから持つ、画面の撮影の記録。省くと、ない。 */
+  screenshots?: readonly RunScreenshots[];
+  /** 撮影のコマンドが書いた、使える画像の名前。省くと、画面の一覧だけを書く。 */
+  screenImages?: readonly string[];
   /** 作業のフォルダを戻せないことにする。 */
   restoreThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの指摘を直した記録。省くと、ない。 */
@@ -737,6 +744,7 @@ function setUp(options: Options = {}) {
   );
   const mutationTests = createFakeMutationTests(options.mutationTests);
   const runRecordings = createFakeRunRecordings(options.recordings);
+  const runScreenshots = createFakeRunScreenshots(options.screenshots);
   const restores: string[] = [];
   const claimChecks = createFakeClaimChecks();
   for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
@@ -825,6 +833,13 @@ function setUp(options: Options = {}) {
       clear: async () => {},
     },
     runRecordings,
+    screenshotFiles: createFakeScreenshotFiles({
+      names: ["設定"],
+      ...(options.screenImages === undefined
+        ? {}
+        : { images: options.screenImages }),
+    }),
+    runScreenshots,
     claimChecks,
     workLog: {
       read: async () => ({ lines: [], headCut: false }),
@@ -1374,6 +1389,7 @@ function setUp(options: Options = {}) {
     prePrReviews,
     mutationTests,
     runRecordings,
+    runScreenshots,
     restores,
     claimChecks,
     runRequirements,
@@ -7152,6 +7168,285 @@ describe("createRunWorkItem", () => {
         });
       });
 
+      describe("the screenshots", () => {
+        const SCRIPT = "/data/runs/run-1/recording-script.ts";
+        const FOLDER = "/data/runs/run-1/screenshots";
+        const VIDEO = "/data/runs/run-1/recording.webm";
+        const RECORDED = {
+          AFK_RECORDING_SCRIPT: SCRIPT,
+          AFK_RECORDING_OUTPUT: VIDEO,
+        };
+        const SHOT = {
+          AFK_RECORDING_SCRIPT: SCRIPT,
+          AFK_SCREENSHOTS_DIR: FOLDER,
+        };
+        const RECORDS_ONLY = { ...CONFIG, recording: { run: "bun record" } };
+        const SHOOTS = {
+          ...CONFIG,
+          recording: { run: "bun record", screenshots: true },
+        };
+        const SHOOTING = {
+          config: SHOOTS,
+          changes: [fileChange("M", "src/search.tsx")],
+          recordingSizes: { [SCRIPT]: 100, [VIDEO]: 1000 },
+          screenImages: ["1-wide.png", "1-narrow.png"],
+          designs: [
+            {
+              ...RECORDED_DESIGN,
+              details: {
+                impact: "The list.",
+                sections: [{ kind: "screen", text: "Add a box." }],
+              },
+              mockup: { outcome: "drawn", reason: null },
+            },
+          ],
+        } satisfies Options;
+        const baseAt = (headSha: string) => ({
+          runId: "run-1",
+          headSha,
+          mockupRunId: "run-1",
+          mockupApproved: false,
+          createdAt: NOW,
+        });
+        const capturedAt = (headSha: string): RunScreenshots => ({
+          ...baseAt(headSha),
+          state: "finished",
+          outcome: "captured",
+          reason: null,
+          screens: [{ name: "設定", wide: true, narrow: true }],
+        });
+        // PR の作り方と、実行とタスクの結果。撮影の成否で変わってはいけないもの。
+        const outcomeOf = (world: ReturnType<typeof setUp>) => ({
+          statuses: world.statuses,
+          pushes: world.pushes,
+          created: world.created,
+          result: world.latest().result,
+          failureKind: world.latest().failureKind,
+          failureDetail: world.latest().failureDetail,
+        });
+
+        test.each([
+          ["neither", false, RECORDS_ONLY, []],
+          ["only the recording", true, RECORDS_ONLY, [RECORDED]],
+          ["only the screenshots", false, SHOOTS, [SHOT]],
+          [
+            "the recording first, and then both",
+            true,
+            SHOOTS,
+            [RECORDED, SHOT],
+          ],
+        ] as const)(
+          "runs the command for %s",
+          async (_case, recording, config, envs) => {
+            const world = setUp({
+              ...SHOOTING,
+              run: { ...RUN, recording },
+              config,
+            });
+
+            await world.start();
+
+            expect([
+              world.commandEnvs,
+              world.runRecordings.rows().length,
+              world.runScreenshots.rows(),
+              world.created[0]?.sha,
+            ]).toEqual([
+              [...envs],
+              recording ? 1 : 0,
+              config === SHOOTS ? [capturedAt(SIGNED_COMMIT.sha)] : [],
+              SIGNED_COMMIT.sha,
+            ]);
+          },
+        );
+
+        test("tells the agent where to write the screens only when the run captures them", async () => {
+          const on = setUp(SHOOTING);
+          const off = setUp({ ...SHOOTING, config: RECORDS_ONLY });
+          await on.start();
+          await off.start();
+
+          expect([on.requests[0]?.prompt, off.requests[0]?.prompt]).toEqual([
+            implementPrompt(
+              ITEM,
+              () => NONCE,
+              [],
+              undefined,
+              undefined,
+              SCRIPT,
+            ),
+            implementPrompt(ITEM, () => NONCE),
+          ]);
+        });
+
+        test("captures the fixed commit when the findings of the review were fixed", async () => {
+          const world = setUp({
+            ...FIXING,
+            ...SHOOTING,
+            // 設計があると、読み手が2人増え、まとめ役も3回起きる(形の合う答えを返さないので、報告は合わせるだけになる)。
+            outcomes: [
+              ...FIX_OUTCOMES.slice(0, 3),
+              ...FIX_OUTCOMES.slice(1, 3),
+              ...FIX_OUTCOMES.slice(1, 3),
+              ...FIX_OUTCOMES.slice(1, 2),
+              ...FIX_OUTCOMES.slice(1, 2),
+              ...FIX_OUTCOMES.slice(1, 2),
+              ...FIX_OUTCOMES.slice(3),
+            ],
+            // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。
+            branchHeads: [
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.commandEnvs,
+            world.runScreenshots.rows(),
+            world.created[0]?.sha,
+          ]).toEqual([
+            [SHOT],
+            [capturedAt(FIXED_COMMIT.sha)],
+            FIXED_COMMIT.sha,
+          ]);
+        });
+
+        test.each([
+          ["not_captured", "no_script", { recordingSizes: {} }],
+          [
+            "partial",
+            "command_failed",
+            { commandResults: { "bun record": [failedCheck("boom")] } },
+          ],
+          [
+            "partial",
+            "timed_out",
+            {
+              commandResults: {
+                "bun record": [{ ok: false, output: "", timedOut: true }],
+              },
+            },
+          ],
+          [
+            "partial",
+            "time_short",
+            { slowCommands: { "bun record": 600 * 60_000 } },
+          ],
+          ["partial", "missing_images", { screenImages: ["1-wide.png"] }],
+          ["not_captured", "no_images", { screenImages: [] }],
+        ] as const)(
+          "creates the same pull request when the result is %s: %s",
+          async (outcome, reason, options) => {
+            const captured = setUp(SHOOTING);
+            const world = setUp({ ...SHOOTING, ...options });
+            await captured.start();
+            await world.start();
+
+            expect([
+              world.runScreenshots.rows(),
+              outcomeOf(world),
+              world.latest().result,
+            ]).toEqual([
+              [expect.objectContaining({ outcome, reason })],
+              outcomeOf(captured),
+              "succeeded",
+            ]);
+          },
+        );
+
+        test.each([[false], [true]])(
+          "pushes the verified commit when the command left a commit, even if the branch cannot be put back (%p)",
+          async (restoreThrows) => {
+            const captured = setUp(SHOOTING);
+            const world = setUp({
+              ...SHOOTING,
+              restoreThrows,
+              // 検証、push の直前の確かめ、撮影の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
+              branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                FIXED_COMMIT.sha,
+              ],
+            });
+            await captured.start();
+            await world.start();
+
+            expect([world.restores, outcomeOf(world)]).toEqual([
+              [SIGNED_COMMIT.sha],
+              outcomeOf(captured),
+            ]);
+          },
+        );
+
+        const INTERRUPTED = {
+          ...SHOOTING,
+          run: PUBLISHING,
+          screenshots: [{ ...baseAt(SIGNED_COMMIT.sha), state: "started" }],
+          commits: [[SIGNED_COMMIT]],
+        } satisfies Options;
+
+        test("puts the branch back, and captures again, after a stop during the command", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            // 作業のフォルダは、コマンドが作ったコミットを持つ。
+            branchHeads: [
+              FIXED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.restores,
+            world.commands,
+            world.runScreenshots.rows(),
+          ]).toEqual([
+            [SIGNED_COMMIT.sha],
+            ["bun lint", "bun test", "bun record"],
+            [capturedAt(SIGNED_COMMIT.sha)],
+          ]);
+        });
+
+        test("fails without a pull request when the interrupted branch cannot be put back", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            branchHeads: [FIXED_COMMIT.sha],
+            restoreThrows: true,
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureKind,
+            world.commands,
+            world.pushes,
+          ]).toEqual(["publish_failed", [], []]);
+        });
+
+        test("does not capture again on the commit that a previous flow captured", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            screenshots: [capturedAt(SIGNED_COMMIT.sha)],
+          });
+
+          await world.start();
+
+          expect([
+            world.commands,
+            world.runScreenshots.saved(),
+            world.latest().result,
+          ]).toEqual([["bun lint", "bun test"], [], "succeeded"]);
+        });
+      });
+
       test("does not ask the agent again for the findings of a fix that was interrupted", async () => {
         const world = setUp({
           ...FIXING,
@@ -10214,6 +10509,33 @@ describe("createRunWorkItem", () => {
 
       expect(world.requests[0]?.prompt).toContain(
         "`/data/runs/run-0/recording-script.ts`",
+      );
+    });
+
+    test("tells the continuation to write the screens into the script of the first run", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        config: {
+          ...CONFIG,
+          recording: { run: "bun record", screenshots: true },
+        },
+        designs: [
+          {
+            ...RECORDED_DESIGN,
+            runId: "run-0",
+            details: {
+              impact: "The list.",
+              sections: [{ kind: "screen", text: "Add a box." }],
+            },
+            mockup: { outcome: "drawn", reason: null },
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "台本 `/data/runs/run-0/recording-script.ts` の `screens` に書いてください",
       );
     });
 

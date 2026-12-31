@@ -2,6 +2,7 @@ import type { Confinement } from "@/server/application/ports/confinement";
 import {
   mutationReportPath,
   recordingVideoPath,
+  screenshotsPath,
   workTreePath,
 } from "@/server/application/run-paths";
 import { workTreeOwnerId } from "@/server/domain/run";
@@ -38,6 +39,7 @@ export function createOpenConfinement(deps: {
         outputs: [
           mutationReportPath(dirs, run.id),
           recordingVideoPath(dirs, run.id),
+          screenshotsPath(dirs, run.id),
         ],
         runFolders: [ownerId, run.id].map((id) => `${dirs.runs}/${id}`),
       };

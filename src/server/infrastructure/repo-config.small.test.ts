@@ -87,6 +87,21 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test.each([[true], [false]])(
+    "reads whether the recording command takes screenshots: %p",
+    (screenshots) => {
+      const text = JSON.stringify({
+        checks: [{ name: "test", run: "bun test" }],
+        recording: { run: "bun run record", screenshots },
+      });
+
+      expect(parseRepoConfig(text)).toMatchObject({
+        kind: "present",
+        config: { recording: { run: "bun run record", screenshots } },
+      });
+    },
+  );
+
   test("adds no recording key when the file leaves it out", () => {
     const read = parseRepoConfig(
       JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
@@ -102,6 +117,18 @@ describe("parseRepoConfig", () => {
     ["an object without run", {}, "recording.run", "missing"],
     ["an object with an empty run", { run: "" }, "recording.run", "empty"],
     ["an object with a number as run", { run: 1 }, "recording.run", "invalid"],
+    [
+      "an object with a word as screenshots",
+      { run: "bun run record", screenshots: "yes" },
+      "recording.screenshots",
+      "invalid",
+    ],
+    [
+      "an object with screenshots only",
+      { screenshots: true },
+      "recording.run",
+      "missing",
+    ],
   ])("reports recording that is %s", (_case, recording, path, problem) => {
     const text = JSON.stringify({
       checks: [{ name: "test", run: "bun test" }],

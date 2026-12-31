@@ -3629,6 +3629,39 @@
     - PR を作る流れを、止めないため
 - 録画と台本の中身と、コマンドの出力は、残さない
 
+### run_screenshots
+
+| 列                | 型      | 意味                                                                                                 |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `run_id`          | text    | 主キー。撮影のコマンドを流したか、流せなかった実行。`runs.id` への外部キー                           |
+| `head_sha`        | text    | NOT NULL。撮ったか、撮ろうとした、検証済みの先頭のコミット                                           |
+| `state`           | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                                              |
+| `outcome`         | text    | 結果。`captured`（すべて撮れた）、`partial`（一部）、`not_captured`（撮れなかった）。途中の行は NULL |
+| `reason`          | text    | すべては撮れなかった理由。`partial` と `not_captured` の行だけが持つ                                 |
+| `mockup_run_id`   | text    | NOT NULL。並べて見る見本を持つ、設計を書いた実行。外部キーは付けない                                 |
+| `mockup_approved` | integer | NOT NULL。撮ったときに、人がその設計を承認していたか。0 か 1                                         |
+| `screens`         | text    | 画面の名前と、幅ごとの画像の有無の JSON 配列。`captured` と `partial` の行だけが持つ                 |
+| `needs_restore`   | integer | NOT NULL。コマンドの後に作業のフォルダを戻せず、まだ片づけていないか。0 か 1。既定値 0               |
+| `created_at`      | integer | NOT NULL。始めた時刻。UTC のミリ秒                                                                   |
+
+- 画面の撮影（[pipeline.md](../factory/pipeline.md) の「画面の撮影」）の記録を持つ
+- 録画の記録（`run_recordings`）とは、表を分ける
+  - 「録画を残す」が切でも撮るので、行の有無も、途中の状態も、別々に動くため
+- 行を書く時期、置き換え、`needs_restore` の扱いは、`run_recordings` と同じである
+- 撮影の対象でない実行は、行を持たない
+  - 前の流れが撮った後に対象でなくなったときは、行を消す
+- `mockup_run_id` は、設計で分けたサブタスクでは、親のタスクの実行を指す
+  - 外部キーを付けると、残ったサブタスクの行のために、親のタスクを完全に消せなくなる
+  - 指す実行が消えていれば、見本はもう残っていない
+- `screens` の要素は、`{ "name": "設定", "wide": true, "narrow": false }` の形である
+  - 並びは、画像の番号の順である
+  - 名前は、エージェントが書いた、信頼しない文である
+- `state`、`outcome`、`reason` の値は、domain が決める
+  - 値の定数は、`src/server/domain/screenshots.ts` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - 読み戻せない行は、`not_captured` で、`reason` が `unreadable_record` の記録として読む
+- 画像と台本の中身と、コマンドの出力は、残さない
+
 ### pr_claim_checks
 
 | 列              | 型      | 意味                                                                |
@@ -3733,6 +3766,7 @@
     - PR 前のレビューの記録（`pre_pr_reviews`）
     - ミューテーションテストの記録（`run_mutation_tests`）
     - 操作の録画の記録（`run_recordings`）
+    - 画面の撮影の記録（`run_screenshots`）
     - PR の本文の確認の結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
     - 画面のモックアップの記録（`run_design_mockups`）
@@ -3784,6 +3818,7 @@
     - PR 前のレビューの記録が、実行を指す
     - ミューテーションテストの記録が、実行を指す
     - 操作の録画の記録が、実行を指す
+    - 画面の撮影の記録が、実行を指す
     - PR の本文の確認の結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
     - 画面のモックアップの記録が、実行を指す

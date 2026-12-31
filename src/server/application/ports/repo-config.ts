@@ -22,7 +22,13 @@ export type RepoConfig = {
   /** PR 前のレビューの直前に、作業のフォルダの中で1回流す、ミューテーションテストのコマンド。決めていなければ、欄がない。 */
   readonly mutation?: { readonly run: string } | undefined;
   /** PR を作る直前に、作業のフォルダの中で1回流す、操作の録画を作るコマンド。決めていなければ、欄がない。 */
-  readonly recording?: { readonly run: string } | undefined;
+  readonly recording?:
+    | {
+        readonly run: string;
+        /** 同じコマンドを、PR を作る直前に、変えた画面の画像を撮るためにも流すか。省くと、流さない。 */
+        readonly screenshots?: boolean | undefined;
+      }
+    | undefined;
   /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
   /** 変えたら注意が必要な変更の印を付けるパス(glob)。 */
