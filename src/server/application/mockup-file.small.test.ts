@@ -19,6 +19,7 @@ const DRAWN: DesignMockup = {
   outcome: "drawn",
   reason: null,
   html: "<p>After</p>",
+  assumptions: [],
   openPoints: [],
 };
 
@@ -58,6 +59,15 @@ describe("writeMockupFile", () => {
       written: [[path, "<p>After</p>"]],
       logged: [],
     });
+  });
+
+  test("ends the file with what the mockup assumes, which closes no comment early", async () => {
+    const assumptions = ["The box is on the left.", "An arrow --> points."];
+    const { written } = await write({ ...DRAWN, assumptions });
+
+    expect(written[0]?.[1]).toBe(
+      "<p>After</p>\n<!-- 設計に書いていないので、仮に決めて描いたこと:\n- The box is on the left.\n- An arrow → points.\n-->\n",
+    );
   });
 
   test.each<[string, Parameters<typeof write>]>([

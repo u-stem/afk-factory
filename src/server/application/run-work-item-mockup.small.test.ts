@@ -51,7 +51,12 @@ const DESIGN: RunDesign = {
 
 const { details: _details, ...WITHOUT_DETAILS } = DESIGN;
 
-const DRAWN = { html: "<p>After</p>", reason: null, openPoints: ["Which?"] };
+const DRAWN = {
+  html: "<p>After</p>",
+  reason: null,
+  assumptions: [],
+  openPoints: ["Which?"],
+};
 
 const COMPLETED = {
   kind: "completed",
@@ -193,6 +198,7 @@ describe("drawMockup", () => {
         outcome: "drawn",
         reason: null,
         html: "<p>After</p>",
+        assumptions: [],
         openPoints: ["Which?"],
       },
     ]);
@@ -252,7 +258,14 @@ describe("drawMockup", () => {
 
   test("records the reason of a change without a screen", async () => {
     const { rows } = await draw({
-      answers: [{ html: null, reason: "Only the log.", openPoints: [] }],
+      answers: [
+        {
+          html: null,
+          reason: "Only the log.",
+          assumptions: [],
+          openPoints: [],
+        },
+      ],
     });
 
     expect(rows[0]).toMatchObject({
@@ -337,6 +350,7 @@ const FIRST: DesignMockup = {
   outcome: "drawn",
   reason: null,
   html: "<p>After</p>",
+  assumptions: [],
   openPoints: [],
 };
 
@@ -383,6 +397,7 @@ describe("reviseMockup", () => {
           outcome: "drawn",
           reason: null,
           html: "<p>After</p>",
+          assumptions: [],
           openPoints: ["Which?"],
         },
       ],
@@ -470,7 +485,14 @@ describe("reviseMockup", () => {
 
   test("tells the reason of the agent when the note goes against the design", async () => {
     const { finished } = await revise({
-      answers: [{ html: null, reason: "It stays there.", openPoints: [] }],
+      answers: [
+        {
+          html: null,
+          reason: "It stays there.",
+          assumptions: [],
+          openPoints: [],
+        },
+      ],
     });
 
     expect(finished[0]).toMatchObject({

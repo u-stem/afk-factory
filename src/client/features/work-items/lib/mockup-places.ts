@@ -254,6 +254,15 @@ function isStateSwitch<E extends PlaceElement<E>>(element: E): boolean {
   return element.localName === "fieldset" && holdsStateSwitch(element);
 }
 
+// 見本の説明か。作り物の値などの説明は、`<body>` の最後の `<details>` に畳ませる(`mockupReportPrompt`)。
+function isNotes<E extends PlaceElement<E>>(parent: E, child: E): boolean {
+  return (
+    child.localName === "details" &&
+    parent.localName === "body" &&
+    Array.from(parent.children).at(-1) === child
+  );
+}
+
 // `label` の `for` が指す ID と、その文。
 function labelTextsOf<E extends PlaceElement<E>>(
   root: E,
@@ -296,7 +305,7 @@ export type MockupPlaceGroup = {
  * - 操作と画像: ボタン、入力欄、リンク、画像。文の中にあっても振る
  * - 図(`svg`): 文と操作の外にあるものだけを、画像とする。文と操作の中の図は、飾りとみなす
  *
- * 見本の状態の切り替えには、中の要素も含めて振らない。見本を見るための部品で、実物の画面には出ないためである。何番目か(`nth`)には数える。
+ * 見本の状態の切り替えと、最後に畳んだ見本の説明には、中の要素も含めて振らない。見本を見るためのもので、実物の画面には出ないためである。何番目か(`nth`)には数える。
  * 見えていない状態の要素にも振る。見本の切り替えは CSS だけで動くので、枠の外からは見分けられない。
  *
  * @param root 見本の根の要素。何番目か(`nth`)は、この中で数える。
@@ -389,7 +398,11 @@ export function numberPlaces<E extends PlaceElement<E>>(
     let shift = around.shift + (picked ? 1 : 0);
     for (const part of contentsOf(element)) {
       if ("child" in part) {
-        visit(part.child, { cover, labelText, shift }, silent);
+        visit(
+          part.child,
+          { cover, labelText, shift },
+          silent || isNotes(element, part.child),
+        );
         shift = 0;
       } else if (part.text.trim() !== "") {
         shift = 0;

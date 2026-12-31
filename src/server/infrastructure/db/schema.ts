@@ -828,6 +828,9 @@ export const runDesignMockups = sqliteTable("run_design_mockups", {
   reason: text("reason"),
   // 見本の HTML。エージェントが書いた、信頼しない文である。`drawn` の行だけが持つ。
   html: text("html"),
+  // 設計に書いていないので、仮に決めて描いたことの JSON 文字列。文字列の並び。`drawn` の行だけが持つ。
+  // 欄を足す前に描いた見本は、NULL である。何も決めなかった見本と、同じに読む。
+  assumptions: text("assumptions"),
   // 見本を書いて見つかった決まっていない点の JSON 文字列。文字列の並び。`drawn` の行だけが持つ。
   openPoints: text("open_points"),
   // 見本の内容の指紋。文字列(`canonicalMockupText`)の SHA-256 の16進。`drawn` の行だけが持つ。
@@ -876,8 +879,9 @@ export const runMockupRevisions = sqliteTable(
     outcome: text("outcome"),
     // 直さなかったか、直せなかった理由。`drawn` の行と、終えていない行は NULL。`declined` の行は、エージェントが書いた文である。
     reason: text("reason"),
-    // 直した見本の HTML、決まっていない点、内容の指紋。`drawn` の行だけが持つ。形は `run_design_mockups` の同じ名前の列と同じ。
+    // 直した見本の HTML、仮に決めたこと、決まっていない点、内容の指紋。`drawn` の行だけが持つ。形は `run_design_mockups` の同じ名前の列と同じ。
     html: text("html"),
+    assumptions: text("assumptions"),
     openPoints: text("open_points"),
     digest: text("digest"),
     // 直しの起動が使った金額(米ドル)。終えていない行は 0。

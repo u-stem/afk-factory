@@ -32,6 +32,7 @@ const FIRST: MockupResult = {
   outcome: "drawn",
   reason: null,
   html: "<p>First</p>",
+  assumptions: ["The box is on the left."],
   openPoints: ["Should the count show?"],
 };
 
@@ -47,7 +48,13 @@ const DESIGN: NewRunDesign = {
 };
 
 const drawn = (html: string, ...openPoints: string[]) =>
-  ({ outcome: "drawn", reason: null, html, openPoints }) as const;
+  ({
+    outcome: "drawn",
+    reason: null,
+    html,
+    assumptions: ["The box is on the left."],
+    openPoints,
+  }) as const;
 
 const UNREADABLE = { outcome: "failed", reason: "unreadable_record" } as const;
 
@@ -375,6 +382,17 @@ describe("the current mockup of a revised design", () => {
       ...before,
       digest: "",
       mockupVersion: 0,
+    });
+  });
+
+  test("gives the design what the revised mockup assumes", () => {
+    const assumptions = ["The box is on the right."];
+    revise({ ...drawn("<p>Second</p>"), assumptions });
+
+    expect(designs().findByRun("run-1")?.mockup).toEqual({
+      outcome: "drawn",
+      reason: null,
+      assumptions,
     });
   });
 

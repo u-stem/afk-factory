@@ -61,7 +61,7 @@ const DESIGN: RunDesign = {
   files: [],
   openQuestions: [],
   details: sectionsOf(["screen"]),
-  mockup: { outcome: "drawn", reason: null },
+  mockup: { outcome: "drawn", reason: null, assumptions: [] },
 };
 
 const BASE = {
@@ -352,7 +352,7 @@ describe("captureScreens", () => {
         {
           ...parent,
           details: sectionsOf(["screen"]),
-          mockup: { outcome: "drawn", reason: null },
+          mockup: { outcome: "drawn", reason: null, assumptions: [] },
           split: {
             noSplitReason: "",
             children:

@@ -10,7 +10,7 @@ const readBoth = () =>
   ]);
 
 // 見本の幅は e2e が確かめる。指示が求める箱の書き方が、見本とずれると、e2e が通っても、エージェントの描く見本は枠に収まらない。
-test.each([".narrow", ".wide", ".wide .screen", "html"])(
+test.each([".narrow", ".wide", ".wide .screen", "html", ".widths"])(
   "the instructions ask for every declaration of %s in the sample mockup",
   async (selector) => {
     const [sample, instructions] = await readBoth();
@@ -31,6 +31,7 @@ test.each([
   '<section class="state-after">',
   "position: sticky; top: 0; z-index: 1",
   "body:has(#show-after:not(:checked)) .state-after { display: none; }",
+  "@media (max-width: 560px) { .widths > .on-phone { order: -1; } }",
 ])(
   "the instructions switch the states as the sample does: %s",
   async (part) => {
@@ -49,6 +50,19 @@ test("the instructions ask for more room when the switch wraps to three lines or
 
   expect(instructions).toContain(
     "狭い幅で切り替えが3行以上に折り返すなら、3行目から1行ごとに 40px を足す。",
+  );
+});
+
+// 画面より前に説明があると、最初の枠が説明で埋まる。
+test("the notes fold at the end of the body, in the sample and in the instructions", async () => {
+  const [sample, instructions] = await readBoth();
+
+  // `<body>` は切り替えから始まり、最後の画面の後に、説明が1つだけある。
+  expect(sample.replaceAll(/\s+/g, " ")).toMatch(
+    /<body> <fieldset.*<\/section> <details> <summary>この見本について<\/summary> <ul>.*<\/ul> <\/details> <\/body>/,
+  );
+  expect(instructions).toContain(
+    "`<body>` の最後の `<details>` に畳む。`<summary>` は「この見本について」にする",
   );
 });
 

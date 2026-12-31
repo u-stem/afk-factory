@@ -230,6 +230,26 @@ describe("numberPlaces", () => {
     ).toEqual(["Form", "Rest"]);
   });
 
+  test.each([
+    [
+      "leaves out the notes that end the mockup",
+      "<body><p>Screen</p><details><summary>About</summary><p>Fake</p></details></body>",
+      ["Screen"],
+    ],
+    [
+      "numbers a part that folds before the end of the mockup",
+      "<body><details><summary>More</summary></details><p>Screen</p></body>",
+      ["More", "Screen"],
+    ],
+    [
+      "numbers a part that folds at the end of a screen",
+      "<body><section><details><summary>More</summary></details></section></body>",
+      ["More"],
+    ],
+  ])("%s", (_name, html, labels) => {
+    expect(labelsOf(html)).toEqual(labels);
+  });
+
   test("numbers nothing in a mockup of shapes only", () => {
     expect(placesOf("<div><div></div></div>")).toEqual([]);
   });

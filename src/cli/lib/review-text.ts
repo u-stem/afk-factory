@@ -198,7 +198,7 @@ export const DESIGN_TEXT: Readonly<
   },
   mockup: {
     kind: "withheld",
-    why: "The reason why a change needs no mockup of its screens, written by the agent. The outcome and the reasons of the factory stay.",
+    why: "The reason why a change needs no mockup of its screens, and what the mockup assumes beyond the design, written by the agent. The outcome and the reasons of the factory stay.",
   },
   mockupVersion: { kind: "shown", why: FACTORY },
   mockupRedoable: { kind: "shown", why: FACTORY },
@@ -309,6 +309,18 @@ function withoutObjectionText(refutation: Design["refutation"]) {
       };
 }
 
+// 画面がない変更だという理由と、仮に決めたことだけが、エージェントの文である。
+function mockupWithoutText(mockup: Design["mockup"]): Design["mockup"] {
+  switch (mockup?.outcome) {
+    case "not_needed":
+      return { ...mockup, reason: "" };
+    case "drawn":
+      return { ...mockup, assumptions: [] };
+    default:
+      return mockup;
+  }
+}
+
 function withoutReviewTextOfRun(run: Run): Run {
   return {
     ...run,
@@ -340,11 +352,7 @@ function withoutReviewTextOfRun(run: Run): Run {
             decision: null,
             overview: null,
             answers: [],
-            // 画面がない変更だという理由だけが、エージェントの文である。
-            mockup:
-              run.design.mockup?.outcome === "not_needed"
-                ? { ...run.design.mockup, reason: "" }
-                : run.design.mockup,
+            mockup: mockupWithoutText(run.design.mockup),
             // 分ける案は、サブタスクの題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、ブロック元)は残す。
             split:
               run.design.split === null

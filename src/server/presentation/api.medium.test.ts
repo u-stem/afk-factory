@@ -6405,6 +6405,7 @@ describe("assembled design mockup API", () => {
     outcome: "drawn",
     reason: null,
     html: "<p>Hi</p>",
+    assumptions: ["The box is on the left."],
     openPoints: [],
   };
 
@@ -6436,7 +6437,11 @@ describe("assembled design mockup API", () => {
       items: [
         {
           design: {
-            mockup: { outcome: "drawn", reason: null },
+            mockup: {
+              outcome: "drawn",
+              reason: null,
+              assumptions: ["The box is on the left."],
+            },
             mockupVersion: 0,
             mockupRedoable: false,
           },
@@ -6463,6 +6468,7 @@ describe("assembled design mockup API", () => {
       outcome: "drawn",
       reason: null,
       html: "<p>Revised</p>",
+      assumptions: [],
       openPoints: ["After?"],
     });
 
@@ -6471,7 +6477,7 @@ describe("assembled design mockup API", () => {
       items: [
         {
           design: {
-            mockup: { outcome: "drawn", reason: null },
+            mockup: { outcome: "drawn", reason: null, assumptions: [] },
             mockupVersion: 1,
             openQuestions: ["After?"],
           },
@@ -6525,6 +6531,7 @@ describe("assembled mockup redo API", () => {
       outcome: "drawn",
       reason: null,
       html: "<p>Hi</p>",
+      assumptions: [],
       openPoints: [],
     });
     db.update(workItems)
@@ -6724,6 +6731,7 @@ describe("assembled mockup redo API", () => {
       outcome: "drawn",
       reason: null,
       html: "<p>Moved</p>",
+      assumptions: [],
       openPoints: [],
     });
 
@@ -6956,6 +6964,7 @@ describe("assembled run screenshots API", () => {
       outcome: "drawn",
       reason: null,
       html: "<p>Parent</p>",
+      assumptions: [],
       openPoints: [],
     });
   }

@@ -26,6 +26,7 @@ const DRAWN: MockupResult = {
   outcome: "drawn",
   reason: null,
   html: "<p>Before and after</p>",
+  assumptions: ["The box is on the left."],
   openPoints: ["Should the count show?"],
 };
 
@@ -129,6 +130,8 @@ describe("createSqliteDesignMockupRepository", () => {
     ["open points in another shape", { openPoints: "[1]" }],
     ["open points that are not JSON", { openPoints: "[" }],
     ["no open points", { openPoints: null }],
+    ["assumptions in another shape", { assumptions: "[1]" }],
+    ["other assumptions than the digest", { assumptions: '["Another."]' }],
     ["no digest", { digest: null }],
     ["no HTML", { html: null }],
     ["another HTML than the digest", { html: "<p>Changed</p>" }],
@@ -137,6 +140,15 @@ describe("createSqliteDesignMockupRepository", () => {
     corrupt(values);
 
     expect(mockups().findByRun("run-1")).toEqual({ ...BASE, ...UNREADABLE });
+  });
+
+  // 欄を足す前の行は、列が NULL で、指紋は、欄のない文から取ってある。
+  test("reads a row from before the assumptions as a mockup without any", () => {
+    const old = { ...BASE, ...DRAWN, assumptions: [] };
+    mockups().record(old);
+    corrupt({ assumptions: null });
+
+    expect(mockups().findByRun("run-1")).toEqual(old);
   });
 });
 
@@ -149,6 +161,7 @@ describe("the design of a run with a mockup", () => {
     expect(designs().findByRun("run-1")?.mockup).toEqual({
       outcome: "drawn",
       reason: null,
+      assumptions: ["The box is on the left."],
     });
   });
 

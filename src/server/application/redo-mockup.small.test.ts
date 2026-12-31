@@ -35,7 +35,7 @@ const DESIGN: RunDesign = {
   approach: "Filter the posts by title.",
   files: [],
   openQuestions: [],
-  mockup: { outcome: "drawn", reason: null },
+  mockup: { outcome: "drawn", reason: null, assumptions: [] },
   digest: DIGEST,
   costUsd: 0.5,
   activeMs: 4000,

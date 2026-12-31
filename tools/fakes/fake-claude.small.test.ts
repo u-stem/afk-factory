@@ -362,6 +362,7 @@ describe("textAnswer", () => {
 
     expect(DESIGN_MOCKUP_FORMAT.parse(parseJsonAnswer(text))).toEqual({
       ...FAKE_MOCKUP,
+      assumptions: [],
       openPoints: [],
     });
   });

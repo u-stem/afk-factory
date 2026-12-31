@@ -45,6 +45,7 @@ export function recordDrawnMockup(
     outcome: "drawn",
     reason: null,
     html: MOCKUP_HTML,
+    assumptions: ["打つたびに絞り込み、「検索」のボタンは置きません。"],
     openPoints: [],
   });
 }

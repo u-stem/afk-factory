@@ -21,14 +21,17 @@ import {
 type Row = typeof runDesignMockups.$inferSelect;
 
 /** 設計の読み出しに使う、見本の行の欄。最初の見本と直しの、どちらの行も持つ。HTML は、一覧を読むたびに運ばないので、含まない。 */
-export type MockupHead = Pick<Row, "reason" | "openPoints" | "digest"> & {
+export type MockupHead = Pick<
+  Row,
+  "reason" | "assumptions" | "openPoints" | "digest"
+> & {
   /** 終えていない直しだけが NULL で、作った見本としては読まない。 */
   readonly outcome: string | null;
 };
 
 const UNREADABLE = { outcome: "failed", reason: "unreadable_record" } as const;
 
-const openPointsSchema = z.array(z.string());
+const textsSchema = z.array(z.string());
 
 /** 見本の行の、HTML を除いた読み取り結果。`digest` は、作った見本だけが持つ。 */
 type ReadHead = {
@@ -79,9 +82,14 @@ export function readMockupHead(row: MockupHead): ReadHead {
   if (outcome === "skipped" && isMockupSkipReason(reason)) {
     return without({ outcome, reason });
   }
-  const openPoints = parseStored(openPointsSchema, row.openPoints);
-  return outcome === "drawn" && openPoints !== undefined && digest !== null
-    ? { summary: { outcome, reason: null }, openPoints, digest }
+  const openPoints = parseStored(textsSchema, row.openPoints);
+  // 欄を足す前に描いた見本は、NULL である。
+  const assumptions = parseStored(textsSchema, row.assumptions ?? "[]");
+  return outcome === "drawn" &&
+    openPoints !== undefined &&
+    assumptions !== undefined &&
+    digest !== null
+    ? { summary: { outcome, reason: null, assumptions }, openPoints, digest }
     : without(UNREADABLE);
 }
 
@@ -100,6 +108,7 @@ function digestOfMockup(mockup: DrawnMockup): string {
 export function drawnColumns(mockup: DrawnMockup) {
   return {
     html: mockup.html,
+    assumptions: JSON.stringify(mockup.assumptions),
     openPoints: JSON.stringify(mockup.openPoints),
     digest: digestOfMockup(mockup),
   };
@@ -179,8 +188,10 @@ export function createSqliteDesignMockupRepository(
       const base = { runId, costUsd, activeMs, createdAt };
       const { summary, openPoints, digest } = readMockupHead(row);
       if (summary.outcome !== "drawn") return { ...base, ...summary };
-      return html !== null && digestOfMockup({ html, openPoints }) === digest
-        ? { ...base, ...summary, html, openPoints }
+      if (html === null) return { ...base, ...UNREADABLE };
+      const mockup = { ...summary, html, openPoints };
+      return digestOfMockup(mockup) === digest
+        ? { ...base, ...mockup }
         : { ...base, ...UNREADABLE };
     },
   };

@@ -30,7 +30,11 @@ import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
-import { mockupLimitPlaceText, mockupLine } from "@/shared/design-mockup-text";
+import {
+  MOCKUP_ASSUMPTIONS_LABEL,
+  mockupLimitPlaceText,
+  mockupLine,
+} from "@/shared/design-mockup-text";
 import {
   type DesignRefutationView,
   dropReasonText,
@@ -965,7 +969,8 @@ function placeLines(place: string | undefined, env: RenderEnv): string[] {
   return place === undefined ? [] : dimSentence(place, env);
 }
 
-// 画面のモックアップの1行。見本は端末で描けないので、画面で見るよう伝える。欄を持たない古いサーバーの応答では undefined なので、何も出さない。
+// 画面のモックアップの1行と、仮に決めたことの並び。見本は端末で描けないので、画面で見るよう伝える。仮に決めたことは、エージェントが書いた文なので、端末の外では出さない。
+// 欄を持たない古いサーバーの応答では undefined なので、何も出さない。
 function mockupLines(
   { mockup }: NonNullable<Run["design"]>,
   env: RenderEnv,
@@ -977,6 +982,14 @@ function mockupLines(
         "",
         ...dimSentence(mockupLine(mockup, showText), env),
         ...placeLines(mockupLimitPlaceText(mockup), env),
+        ...(showText && mockup.outcome === "drawn"
+          ? listLines(
+              env.style.bold(MOCKUP_ASSUMPTIONS_LABEL),
+              // 欄を持たない古いサーバーの応答では undefined である。
+              mockup.assumptions ?? [],
+              env,
+            )
+          : []),
       ];
 }
 

@@ -4,7 +4,12 @@ import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-form
 
 describe("DESIGN_MOCKUP_FORMAT", () => {
   test("reads an answer in the asked shape", () => {
-    const answer = { html: "<p>a</p>", reason: null, openPoints: [] };
+    const answer = {
+      html: "<p>a</p>",
+      reason: null,
+      assumptions: [],
+      openPoints: [],
+    };
 
     expect(DESIGN_MOCKUP_FORMAT.parse(answer)).toEqual(answer);
   });

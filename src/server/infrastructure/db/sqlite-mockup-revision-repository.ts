@@ -53,7 +53,7 @@ function readResult(row: Row): MockupRevision["result"] {
   }
   const { summary } = readMockupHead(row);
   return summary.outcome === "drawn"
-    ? summary
+    ? { outcome: "drawn", reason: null }
     : { outcome: "failed", reason: "unreadable_record" };
 }
 

@@ -5,10 +5,12 @@ import { DesignSectionLabel } from "@/client/features/work-items/components/desi
 import { EnlargeDialog } from "@/client/features/work-items/components/enlarge-dialog";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
+import { TextLines } from "@/client/features/work-items/components/text-lines";
 import { useDesignMockup } from "@/client/features/work-items/hooks/use-design-mockup";
 import { cn } from "@/client/lib/utils";
 import {
   missingMockupText,
+  MOCKUP_ASSUMPTIONS_LABEL,
   MOCKUP_LABEL,
   MOCKUP_LOAD_FAILED_TEXT,
   MOCKUP_NOTE,
@@ -76,14 +78,39 @@ function MockupLabel({ inOverview }: { inOverview: boolean }) {
   );
 }
 
+// 設計に書いていないので、仮に決めて描いたこと。枠の中だけにあると、承認する前に読み落とすので、枠のすぐ下に出す。
+function Assumptions({
+  items,
+  inOverview,
+}: {
+  items: readonly string[];
+  inOverview: boolean;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-4">
+      {inOverview ? (
+        <h5 className="text-sm font-medium">{MOCKUP_ASSUMPTIONS_LABEL}</h5>
+      ) : (
+        <DesignSectionLabel>{MOCKUP_ASSUMPTIONS_LABEL}</DesignSectionLabel>
+      )}
+      <div className="mt-1">
+        <TextLines items={items} />
+      </div>
+    </div>
+  );
+}
+
 function DrawnMockup({
   itemId,
   runId,
+  assumptions,
   notice,
   inOverview,
 }: {
   itemId: string;
   runId: string;
+  assumptions: readonly string[];
   notice: MockupRevisionNotice | undefined;
   inOverview: boolean;
 }) {
@@ -125,6 +152,7 @@ function DrawnMockup({
         </div>
       )}
       {notice !== undefined && <RevisionNotice notice={notice} />}
+      <Assumptions items={assumptions} inOverview={inOverview} />
     </div>
   );
 }
@@ -133,6 +161,7 @@ function DrawnMockup({
  * 設計の「画面と出力」の節の下に出す、画面のモックアップ。要点のある設計では、要点の「変わるもの」の中に出す。
  *
  * 見本は、隔離した枠の中に、決まった高さで出す。枠の中の高さは、スクリプトを止めているので測れない。「大きく開く」で、画面いっぱいに出す。
+ * 枠の下には、エージェントが仮に決めたことを並べる。
  * 見本がないときは、理由を1行で出す。画面がない変更だという理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
  *
  * 要件と、見本の記録のない設計には、何も出さない。
@@ -162,6 +191,7 @@ export function DesignMockup({
         key={`${runId}:${mockupVersion}`}
         itemId={itemId}
         runId={runId}
+        assumptions={mockup.assumptions}
         notice={notice}
         inOverview={inOverview}
       />

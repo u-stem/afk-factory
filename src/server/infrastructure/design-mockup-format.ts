@@ -6,6 +6,7 @@ import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 const mockupAsked = z.object({
   html: z.string().nullable(),
   reason: z.string().nullable(),
+  assumptions: z.array(z.string()),
   openPoints: z.array(z.string()),
 });
 

@@ -31,7 +31,7 @@ export const MOCKUP_FAILURE_REASONS = [
  *
  * - `capUsd` と `capMs`: 見本を頼み始めてから、書き終えるまでに掛ける。3枚を測った値(0.71〜1.29米ドル、81〜129秒)に、頼み直し1回の分を足しても収まるように決めた
  * - `reserveUsd` と `reserveMs`: 見本の後に、実装を始める分として、実行の残りに取っておく
- * - `html`、`reason`、`openPoint`: 長さ(コードポイントの数)。`openPoints` は件数
+ * - `html`、`reason`、`assumption`、`openPoint`: 長さ(コードポイントの数)。`assumptions` と `openPoints` は件数
  */
 export const MOCKUP_LIMITS = {
   capUsd: 2,
@@ -40,6 +40,8 @@ export const MOCKUP_LIMITS = {
   reserveMs: 5 * 60_000,
   html: 40_000,
   reason: 200,
+  assumptions: 5,
+  assumption: 120,
   openPoints: 3,
   openPoint: 300,
 } as const;
@@ -67,6 +69,7 @@ export type MockupDraft = {
   readonly html: string | null;
   /** 見本を作らない理由。見本があれば null。 */
   readonly reason: string | null;
+  readonly assumptions: readonly string[];
   readonly openPoints: readonly string[];
 };
 
@@ -76,7 +79,7 @@ export type MockupRefusal = "shape" | "too_long" | "nothing";
 /**
  * エージェントの答えを、見本か、作らない理由として読む。
  *
- * 長すぎる HTML は、切ると崩れるので、受け取らない。決まっていない点と理由は、長さと件数をそろえる。
+ * 長すぎる HTML は、切ると崩れるので、受け取らない。仮に決めたこと、決まっていない点、理由は、長さと件数をそろえる。
  *
  * @param draft 形を確かめた答え。形が合わなければ undefined。
  * @returns 見本か、作らない理由。受け取らなければ、その理由。
@@ -100,12 +103,23 @@ export function readMockup(draft: MockupDraft | undefined):
       : { result: { outcome: "not_needed", reason } };
   }
   if (tally.truncated) return { refusal: "too_long" };
-  const openPoints = draft.openPoints
-    .map((point) => lineOf(point, MOCKUP_LIMITS.openPoint))
-    .filter((point) => point !== "")
-    .slice(0, MOCKUP_LIMITS.openPoints);
-  return { result: { outcome: "drawn", reason: null, html, openPoints } };
+  const { assumptions, assumption, openPoints, openPoint } = MOCKUP_LIMITS;
+  return {
+    result: {
+      outcome: "drawn",
+      reason: null,
+      html,
+      assumptions: linesOf(draft.assumptions, assumption, assumptions),
+      openPoints: linesOf(draft.openPoints, openPoint, openPoints),
+    },
+  };
 }
+
+const linesOf = (texts: readonly string[], limit: number, count: number) =>
+  texts
+    .map((text) => lineOf(text, limit))
+    .filter((text) => text !== "")
+    .slice(0, count);
 
 const lineOf = (text: string, limit: number) =>
   oneLine(text, limit, { truncated: false });
@@ -127,13 +141,16 @@ export function isMockupFailureReason(
 /**
  * 画面のモックアップを作った結果。HTML は含まない。
  *
- * - `drawn`: 作った
+ * - `drawn`: 作った。`assumptions` は、エージェントが書いた文の並びで、信頼しない
  * - `not_needed`: 画面がない変更なので、作らなかった。`reason` は、エージェントが書いた1行の文で、信頼しない
  * - `failed`: 作れなかった。設計は、見本なしで先へ進む
  * - `skipped`: 残りが足りず、作り始めなかった
  */
 export type MockupSummary =
-  | { readonly outcome: "drawn"; readonly reason: null }
+  | ({ readonly outcome: "drawn"; readonly reason: null } & Pick<
+      DrawnMockup,
+      "assumptions"
+    >)
   | { readonly outcome: "not_needed"; readonly reason: string }
   | {
       readonly outcome: "failed";
@@ -144,10 +161,12 @@ export type MockupSummary =
       readonly reason: (typeof MOCKUP_SKIP_REASONS)[number];
     };
 
-/** エージェントが書いた見本。どちらも、信頼しない文である。 */
+/** エージェントが書いた見本。どれも、信頼しない文である。 */
 export type DrawnMockup = {
   /** 1枚で完結する HTML。スクリプトと外への通信を止めた枠の中でだけ描く。 */
   readonly html: string;
+  /** 設計に書いていないので、仮に決めて描いたこと。見本のすぐ下に出し、見本と一緒に承認する。 */
+  readonly assumptions: readonly string[];
   /** 見本を書いて見つかった、決まっていない点。設計の決まっていない点に続けて、人に見せる。 */
   readonly openPoints: readonly string[];
 };
@@ -168,11 +187,21 @@ export type DesignMockup = {
 } & MockupResult;
 
 /**
- * 見本の内容の指紋を取るための文。人が見るもの(HTML と、決まっていない点)のすべてを含む。
+ * 見本の内容の指紋を取るための文。人が見るもの(HTML、決まっていない点、仮に決めたこと)のすべてを含む。
+ *
+ * 仮に決めたことは、あるときだけ足す。欄を足す前に保存した見本の指紋を、変えないためである。
  *
  * @param mockup 作った見本。
  * @returns 同じ内容なら、同じになる文。
  */
-export function canonicalMockupText({ html, openPoints }: DrawnMockup): string {
-  return JSON.stringify([html, openPoints]);
+export function canonicalMockupText({
+  html,
+  assumptions,
+  openPoints,
+}: DrawnMockup): string {
+  return JSON.stringify([
+    html,
+    openPoints,
+    ...(assumptions.length === 0 ? [] : [assumptions]),
+  ]);
 }

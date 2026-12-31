@@ -1,5 +1,5 @@
 /**
- * 設計に添えた画面のモックアップが、外へ通信しないことと、版が替わると読み直すことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さないことを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、版が替わると読み直すことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さず、狭い幅の画面が先に見えることと、仮に決めたことが枠の下に出ることを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
@@ -106,7 +106,7 @@ test("the mockup opens large from the keyboard, and Escape gives the focus back"
   await expect(
     dialog
       .frameLocator("iframe")
-      .getByRole("heading", { name: "注文の履歴を、名前で絞り込む" }),
+      .getByRole("heading", { name: "変更の後（広い幅）" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -186,14 +186,38 @@ test("the mockup opens on the new screen, and the arrow keys switch its states",
   }
 });
 
-test("the changed part of the new screen is in sight as soon as the mockup opens large", async ({
+test("the changed part of the new screen is in sight as soon as the page and the large mockup open", async ({
   page,
 }) => {
-  const mockup = await enlargeMockup(page);
+  await openMockup(page);
+  const frame = page.locator('iframe[title="画面のモックアップ"]');
+  await frame.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await expect(
+    frame.contentFrame().locator(".state-after .wide .new"),
+  ).toBeInViewport({ ratio: 1 });
 
-  await expect(mockup.locator(".state-after .wide .new")).toBeInViewport({
-    ratio: 1,
-  });
+  await page.getByRole("button", { name: "大きく開く" }).press("Enter");
+  await expect(
+    page
+      .getByRole("dialog", { name: "画面のモックアップ" })
+      .frameLocator("iframe")
+      .locator(".state-after .wide .new"),
+  ).toBeInViewport({ ratio: 1 });
+});
+
+test("what the mockup assumes stands right under its frame", async ({
+  page,
+}) => {
+  await openMockup(page);
+
+  await expect(
+    page
+      .locator('div:has(> h5:text-is("仮に決めたこと"))')
+      .getByRole("listitem"),
+  ).toHaveText([
+    "打つたびに絞り込み、「検索」のボタンは置きません。",
+    "見つからないときは、「見つかりません」だけを出し、欄を消すボタンは置きません。",
+  ]);
 });
 
 test("the large mockup starts from the new screen, whatever the page shows", async ({
@@ -239,14 +263,26 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("the narrow screen comes first, whole", async ({ page }) => {
+    const mockup = await enlargeMockup(page);
+    const top = (selector: string) =>
+      mockup.locator(`.state-after ${selector}`).boundingBox();
+
+    await expect(mockup.locator(".narrow .new")).toBeInViewport({ ratio: 1 });
+    expect((await top(".narrow"))?.y).toBeLessThan(
+      (await top(".wide"))?.y ?? 0,
+    );
+  });
+
   test("the switch stays in sight at the end of the mockup, and does not cover the focus", async ({
     page,
   }) => {
     // ページの中の枠は、画面の6割の高さなので、見本が収まらず、縦に流れる。
     await openMockup(page);
     const mockup = page.frameLocator('iframe[title="画面のモックアップ"]');
-    const field = mockup.locator(".state-after .wide .new");
-    await mockup.locator(".narrow .new").focus();
+    // 狭い枠では、文書の順が先の広い画面が、狭い画面の下に出る。Tab で、下から上へ戻る。
+    const field = mockup.locator(".narrow .new");
+    await mockup.locator(".state-after .wide .new").focus();
     const scrolled = await mockup.locator("html").evaluate((root) => {
       root.scrollTop = root.scrollHeight;
       return root.scrollTop;
@@ -264,7 +300,7 @@ test.describe("on a phone", () => {
     }
 
     // 上へ戻るフォーカスが、留めた切り替えの下に隠れない。
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
     await expect(field).toBeFocused();
     const covered = await field.evaluate(
       (element) =>

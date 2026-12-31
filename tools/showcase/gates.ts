@@ -461,6 +461,10 @@ export function seedGates(context: ShowcaseContext): void {
       outcome: "drawn",
       reason: null,
       html: MOCKUP_HTML,
+      assumptions: [
+        "打つたびに絞り込み、「検索」のボタンは置きません。",
+        "見つからないときは、「見つかりません」だけを出し、欄を消すボタンは置きません。",
+      ],
       openPoints: [
         "絞り込んでいるときに、件数を出すか(出さないことを勧める。今の一覧にも、件数がないため)。",
       ],
@@ -567,7 +571,7 @@ export function seedGates(context: ShowcaseContext): void {
 
 // 指した場所。番号と文は、画面が `mockup.html` に振るものと同じにする。
 const FIELD_PLACE: MockupPlace = {
-  number: 5,
+  number: 3,
   label: "入力欄「名前で絞り込む」",
   heading: "変更の後（広い幅）",
   tag: "input",
@@ -575,7 +579,7 @@ const FIELD_PLACE: MockupPlace = {
   html: '<input class="field new" value="山" aria-label="名前で絞り込む">',
 };
 const EMPTY_FIELD_PLACE: MockupPlace = {
-  number: 34,
+  number: 32,
   label: "入力欄「名前で絞り込む」",
   heading: "一致する注文がないとき",
   tag: "input",
@@ -583,11 +587,11 @@ const EMPTY_FIELD_PLACE: MockupPlace = {
   html: '<input class="field" value="海" aria-label="名前で絞り込む">',
 };
 const EMPTY_TEXT_PLACE: MockupPlace = {
-  number: 35,
+  number: 33,
   label: "見つかりません",
   heading: "一致する注文がないとき",
   tag: "div",
-  nth: 18,
+  nth: 21,
   html: '<div class="empty new">見つかりません</div>',
 };
 
@@ -607,6 +611,7 @@ function seedMockupRevisions(context: ShowcaseContext): void {
           outcome: "drawn",
           reason: null,
           html: MOCKUP_HTML,
+          assumptions: [],
           openPoints: [],
         },
       },

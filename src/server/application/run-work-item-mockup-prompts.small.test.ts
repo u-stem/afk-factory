@@ -44,10 +44,20 @@ describe("mockupReportPrompt", () => {
     const text = mockupReportPrompt("structured");
 
     expect([
-      text.includes("変更の前と後の両方で描いてください。"),
-      text.includes("開いた直後に、変更の後の主な状態が見えるように"),
+      text.includes("変更の前と後の両方で描き、青い点線で囲んでください。"),
+      text.includes("開いてすぐ、変更の後の画面の、変わる所が見えるように"),
       text.includes("並べて描いて"),
     ]).toEqual([true, true, false]);
+  });
+
+  test("points to the assumptions of the mockup before only when it is revised", () => {
+    expect(
+      [false, true].map((revising) =>
+        mockupReportPrompt("text", undefined, revising).includes(
+          "今の見本に挙げたものは、ファイルの最後のコメントにあります。",
+        ),
+      ),
+    ).toEqual([false, true]);
   });
 
   test("tells first why the last answer was refused", () => {
