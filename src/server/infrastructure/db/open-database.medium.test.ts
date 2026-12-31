@@ -437,6 +437,7 @@ describe("openDatabase", () => {
       ["run_api_calls"],
       ["run_cleanups"],
       ["run_design_mockups"],
+      ["run_design_overviews"],
       ["run_design_refutations"],
       ["run_designs"],
       ["run_launches"],

@@ -6,13 +6,11 @@ import {
   type ClaimReview,
 } from "@/server/application/run-work-item-claim-prompts";
 import {
-  limitStopOf,
   roleUsageOf,
   type RunContext,
-  RunFailure,
   runLeftOf,
-  UsageLimitReached,
 } from "@/server/application/run-work-item-context";
+import { optionalLaunchFailure } from "@/server/application/run-work-item-optional-launch";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import { scanPullRequestText } from "@/server/application/scan-before-push";
 import {
@@ -276,26 +274,6 @@ async function reasonsAreClean(
   return verdict.kind === "clean";
 }
 
-// 判定を失敗にした例外の理由。予期した止まりは、ログに理由だけを残し、エージェントの文は残さない。
-// 想定しない例外は、そのままログの口に渡す。文字列にすると、内部エラーに数えられず、保存先の例外の文もログに出る。
-function judgeFailureOf(error: unknown): {
-  readonly reason: ClaimCheckFailureReason;
-  readonly log: unknown;
-} {
-  const limit = limitStopOf(error);
-  if (limit !== undefined) return { reason: limit, log: `reason=${limit}` };
-  if (error instanceof UsageLimitReached) {
-    return { reason: "usage_limited", log: "reason=usage_limited" };
-  }
-  if (error instanceof RunFailure) {
-    return {
-      reason: "agent_error",
-      log: `reason=agent_error kind=${error.kind}`,
-    };
-  }
-  return { reason: "agent_error", log: error };
-}
-
 /**
  * 本文の主張を、新しいセッションで、記録と照らさせる(判定)。
  *
@@ -352,12 +330,7 @@ async function judgeClaims(
       ? { claims }
       : { reason: "leak" };
   } catch (error) {
-    if (error instanceof RunStopped) throw error;
-    // 拡張のファイルが書き換わった起動は、ほかの場所と同じく、飲み込まず、実行を失敗にする。
-    if (error instanceof RunFailure && error.kind === "extension_mismatch") {
-      throw error;
-    }
-    const failure = judgeFailureOf(error);
+    const failure = optionalLaunchFailure(error);
     deps.logError(
       `The check of the claims in the pull request body of run ${context.run.id} did not finish:`,
       failure.log,

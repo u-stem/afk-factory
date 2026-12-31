@@ -77,11 +77,12 @@ test("the documents are approved on screen, and a change request starts a fix th
   await test.step("approve both documents on the screen, and the run goes on", async () => {
     await page.goto(`${factory.url}items/${id}/runs`);
     const gate = page.getByRole("region", { name: "要件と設計の確認" });
+    // 偽の claude が描いた図解が、両方の文書の代わりに出る。
     await expect(
-      gate.getByRole("heading", { level: 3, name: "要件", exact: true }),
+      gate.getByRole("heading", { name: "偽の claude が描いた流れ" }),
     ).toBeVisible();
     await expect(
-      gate.getByRole("heading", { level: 3, name: "設計", exact: true }),
+      gate.getByRole("button", { name: "要件と設計の全文" }),
     ).toBeVisible();
 
     await gate.getByRole("button", { name: "この設計で進める" }).click();

@@ -16,6 +16,7 @@ const NAMED_LAUNCH_LABELS = {
   refuting_design: "設計の反証",
   fixing_findings: "指摘の直し",
   drawing_mockup: "画面のモックアップ",
+  drawing_overview: "設計の図解",
 } as const satisfies Record<
   Exclude<NonNullable<LaunchLabel>, RunPhase>,
   string
@@ -35,6 +36,7 @@ function isPhase(label: NonNullable<LaunchLabel>): label is RunPhase {
  * PR の本文の主張を、新しいセッションで記録と照らさせる起動は、「本文の確認」と書く。同じ理由である。
  * 設計を、新しいセッションで反証させる起動は、「設計の反証」と書く。段階は設計のままで、設計を書かせる起動と見分けるためである。
  * 設計に添える画面のモックアップを書かせる起動は、「画面のモックアップ」と書く。段階は設計のままで、設計を書かせる起動と見分けるためである。
+ * 設計を、人が確かめるための図解にさせる起動は、「設計の図解」と書く。段階は設計のままで、設計を書かせる起動と見分けるためである。
  * PR 前のレビューの指摘を、主のセッションの続きで直させる起動は、「指摘の直し」と書く。段階は PR のままで、PR の文を書かせる起動と見分けるためである。
  * 段階の名前では、何のための起動かが伝わらず、同じ名前の区切りが並んでしまうため。
  *

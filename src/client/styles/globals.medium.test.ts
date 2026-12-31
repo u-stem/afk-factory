@@ -380,3 +380,23 @@ describe("text sizes", () => {
     expect(cn("text-sm", size)).toBe(size);
   });
 });
+
+describe.each(MODES)("the colours of an overview in %s mode", (mode) => {
+  const surface = (name: string) =>
+    parseOklch(surfaces[mode].declarations.get(name));
+
+  test.each(["main", "good", "person", "caution"])(
+    "keeps the text of the tone %s readable on its fill",
+    (tone) => {
+      expect(
+        contrast(surface(`--tone-${tone}`), surface(`--tone-${tone}-fill`)),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  test("keeps the text of the change readable on the fill of the main tone", () => {
+    expect(
+      contrast(surface("--foreground"), surface("--tone-main-fill")),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+});

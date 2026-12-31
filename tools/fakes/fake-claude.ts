@@ -645,6 +645,23 @@ export const FAKE_MOCKUP = {
   openPoints: [],
 } as const;
 
+/** 偽の claude が書く、設計の図解。形は `infrastructure/design-overview-format.ts` に合わせる。 */
+export const FAKE_OVERVIEW = {
+  before: "一覧に、足したタスクが出ない。",
+  after: "一覧に、足したタスクが出る。",
+  blocks: [
+    {
+      kind: "flow",
+      title: "偽の claude が描いた流れ",
+      trunk: [
+        { text: "タスクを足す", tone: "person" },
+        { text: "一覧に出る", tone: "main" },
+      ],
+      branches: [],
+    },
+  ],
+} as const;
+
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
 const COORDINATION_ASKED =
   /確かめ終えたら、結果を、決まった形の JSON で書いてください/;
@@ -1235,6 +1252,7 @@ const FIXED_ANSWERS = [
   ["objections", FAKE_OBJECTIONS],
   ["html", FAKE_MOCKUP],
   ["dropped", FAKE_COORDINATION],
+  ["blocks", FAKE_OVERVIEW],
 ] as const;
 
 // `--json-schema` を渡された呼び出しの、構造化した答え。形を渡されていなければ null。

@@ -2,6 +2,7 @@ import { isOneOf } from "@/server/domain/is-one-of";
 import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import {
   CLAIM_CHECKING_LAUNCH,
+  DRAWING_OVERVIEW_LAUNCH,
   type LaunchLabel,
   PRE_REVIEWING_LAUNCH,
   REFUTING_DESIGN_LAUNCH,
@@ -14,6 +15,7 @@ import {
  * `requirements` は、実装の前に、新しいセッションで要件を書かせる起動である。
  * `design` は、実装の前に、新しいセッションで設計を書かせる起動である。
  * `design_refutation` は、書いた設計を、新しいセッションで反証させる起動である。
+ * `design_overview` は、書いた設計を、道具を持たない新しいセッションで、人が確かめるための図解にさせる起動である。
  * `claim_check` は、PR の本文の主張を、道具を持たない新しいセッションで、ファクトリーの記録と照らさせる起動である。
  * 値の SSOT は、この定数である。主のセッション(`runs.session_id`)には、役割を付けない。
  */
@@ -22,6 +24,7 @@ const SECONDARY_SESSION_ROLES = [
   "requirements",
   "design",
   "design_refutation",
+  "design_overview",
   "claim_check",
 ] as const;
 
@@ -34,6 +37,7 @@ const LAUNCH_LABELS = {
   requirements: "defining_requirements",
   design: "designing",
   design_refutation: REFUTING_DESIGN_LAUNCH,
+  design_overview: DRAWING_OVERVIEW_LAUNCH,
   claim_check: CLAIM_CHECKING_LAUNCH,
 } as const satisfies Record<SecondarySessionRole, LaunchLabel>;
 
@@ -52,6 +56,7 @@ const LAUNCH_PURPOSES = {
   requirements: "plan",
   design: "plan",
   design_refutation: "review",
+  design_overview: "plan",
   claim_check: "review",
 } as const satisfies Record<SecondarySessionRole, RunLaunchPurpose>;
 

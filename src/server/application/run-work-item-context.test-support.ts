@@ -34,6 +34,10 @@ import type {
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { DesignMockup } from "@/server/domain/design-mockup";
+import type {
+  DesignOverview,
+  RunOverview,
+} from "@/server/domain/design-overview";
 import type { DesignRefutation } from "@/server/domain/design-refutation";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -718,6 +722,43 @@ export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
   parse: () => ({ html: null, reason: "No screen.", openPoints: [] }),
 };
 
+/** 設計の図解。図解を確かめないテストが、エージェントの答えとして使う。 */
+export const OVERVIEW: DesignOverview = {
+  before: "It stops.",
+  after: "It retries.",
+  blocks: [
+    {
+      kind: "tags",
+      title: "Out of scope",
+      items: [{ text: "Login", tone: "plain" }],
+    },
+  ],
+};
+
+/**
+ * エージェントが、いつも同じ図解を答える、結果の形と、記録を並べて持つ保存先。
+ *
+ * @returns 図解の形と保存先。`recorded` は、足した記録である。
+ */
+export function createFakeOverviews(): Pick<
+  RunWorkItemDeps,
+  "designOverviews" | "designOverviewFormat"
+> & { readonly recorded: readonly RunOverview[] } {
+  const recorded: RunOverview[] = [];
+  return {
+    recorded,
+    designOverviews: {
+      record: (overview) => {
+        recorded.push(overview);
+      },
+    },
+    designOverviewFormat: {
+      jsonSchema: '{"title":"overview"}',
+      parse: () => OVERVIEW,
+    },
+  };
+}
+
 /** 反証役が、いつも反論なしと答える、結果の形。反証を確かめないテストが使う。 */
 export const NO_OBJECTIONS_FORMAT: DesignRefutationFormat = {
   objections: { jsonSchema: '{"title":"objections"}', parse: () => [] },
@@ -1033,6 +1074,7 @@ export function fakeContext(
       ...NO_IMAGES,
       replaceFile: unused,
       designMockupFormat: NO_MOCKUP_FORMAT,
+      ...createFakeOverviews(),
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewCoordination: { jsonSchema: "{}", parse: unused },

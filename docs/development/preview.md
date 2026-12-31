@@ -448,6 +448,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 直さなかった MUST の反論は、`/items/:combined-gate/runs` にある
     - 直した反論だけの反証は、`/items/:design-gate/runs` にある
     - 終えられなかった反証は、`/items/:design-redone/runs` にある
+  - 設計の図解（`tools/showcase/overview-fixtures.ts`）
+    - 流れ、表、短い語の並びは、`/items/:combined-gate/runs` にある
+    - 手順と数は、`/items/:design-redone/runs` にある
+    - 図解のない設計は、`/items/:design-gate/runs` にある
   - 設計に添えた、画面のモックアップ（`tools/showcase/mockup.html`）
     - 描けた見本は、`/items/:design-redone/runs` にある
       - 変更の後、変更の前、一致がないときを、中のラジオボタンで切り替えられる
@@ -586,6 +590,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
     - 設計は、決まっていない点を1つ持ち、サブタスクに分けない
     - 設計の反証には、いつも反論なしと答える
     - 画面のモックアップには、決まった短い HTML を答える
+    - 設計の図解には、決まった短い流れを答える
   - PR の題と本文
   - PR の本文の主張の確認
     - 主張を1つも挙げない

@@ -1,4 +1,5 @@
 import type { MockupSummary } from "@/server/domain/design-mockup";
+import type { DesignOverview } from "@/server/domain/design-overview";
 import {
   checkSections,
   DESIGN_SECTION_KINDS,
@@ -371,6 +372,12 @@ export type RunDesign = Design & {
   /** `mockup` の版。最初の見本は0、直した見本は、その直しの番号である。`mockup` と一緒に持つ。 */
   readonly mockupVersion?: number;
   /**
+   * 人が確かめるための図解。人の確認で止まらなかった設計と、描けなかった設計と、図解の仕組みより前の設計は、欄を持たない。
+   *
+   * 指紋には混ぜない。人が承認するのは設計で、図解は、その読み方の1つだからである。
+   */
+  readonly overview?: DesignOverview;
+  /**
    * 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 を、16進で書いた64文字。
    * 画面のモックアップがあれば、設計の指紋と見本の指紋をつないだ文から取り直す。見て承認した見本と、実装に渡す見本を、同じにするためである。
    * 人の承認を、承認した内容に結ぶための値である。同じ設計なら同じ値になり、1文字でも変われば別の値になる。
@@ -390,5 +397,10 @@ export type RunDesign = Design & {
 /** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
 export type NewRunDesign = Omit<
   RunDesign,
-  "mockup" | "mockupVersion" | "digest" | "approvedAt" | "approvedDigest"
+  | "mockup"
+  | "mockupVersion"
+  | "overview"
+  | "digest"
+  | "approvedAt"
+  | "approvedDigest"
 >;

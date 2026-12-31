@@ -53,6 +53,7 @@ import {
   createFakeGateRedos,
   createFakeMockupRevisions,
   createFakeMutationTests,
+  createFakeOverviews,
   createFakePrePrReviews,
   createFakeReviewReaders,
   createFakeRunDesigns,
@@ -66,6 +67,7 @@ import {
   NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
+  OVERVIEW,
 } from "@/server/application/run-work-item-context.test-support";
 import {
   designPlan,
@@ -357,6 +359,9 @@ const RECORDED_DESIGN: RunDesign = {
   approvedAt: null,
   approvedDigest: null,
 };
+
+// 図解も記録済みの設計。
+const DRAWN_DESIGN: RunDesign = { ...RECORDED_DESIGN, overview: OVERVIEW };
 
 // エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
 const REVIEW_OUTPUT = { summary: "Reviewed the change." };
@@ -865,6 +870,7 @@ function setUp(options: Options = {}) {
     replaceFile: async () => {},
     ...(options.images ?? NO_IMAGES),
     designMockupFormat: NO_MOCKUP_FORMAT,
+    ...createFakeOverviews(),
     designRedos,
     mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {
@@ -8119,7 +8125,7 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("asks the agent for the design and its refutation, and for nothing else, before the approval", async () => {
+    test("asks the agent for the design, its refutation and its overview, and for nothing else, before the approval", async () => {
       const world = setUp(FIRST);
 
       await world.start();
@@ -8135,6 +8141,7 @@ describe("createRunWorkItem", () => {
         ["designing", true, "text"],
         ["refuting_design", true, "text"],
         ["refuting_design", true, "text"],
+        ["drawing_overview", false, "json"],
       ]);
     });
 
@@ -8278,7 +8285,7 @@ describe("createRunWorkItem", () => {
       expect(world.latest().sessionId).toBe("session-1");
     });
 
-    test("keeps the sessions of the design and of its refutation in their own rows", async () => {
+    test("keeps the sessions of the design, of its refutation and of its overview in their own rows", async () => {
       const world = setUp(FIRST);
 
       await world.start();
@@ -8287,18 +8294,19 @@ describe("createRunWorkItem", () => {
         world.runSessions.rows().map((row) => [row.role, row.sessionId]),
       ).toEqual([
         ["design", "session-design"],
+        ["design_overview", "session-design"],
         ["design_refutation", "session-design"],
       ]);
     });
 
-    test("adds the cost and the time of the design and its refutation to the run", async () => {
+    test("adds the cost and the time of the design, its refutation and its overview to the run", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
       expect([world.latest().costUsd, world.latest().activeMs]).toEqual([
-        1,
-        8000 + 2000 + 2 * 2000,
+        1.5,
+        8000 + 2000 + 2 * 2000 + 2000,
       ]);
     });
 
@@ -8376,7 +8384,7 @@ describe("createRunWorkItem", () => {
         const UNAPPROVED = {
           run: DESIGNING,
           pattern: "design_first",
-          designs: [RECORDED_DESIGN],
+          designs: [DRAWN_DESIGN],
         } satisfies Options;
 
         test("pauses the run again for the same reason", async () => {
@@ -8403,7 +8411,7 @@ describe("createRunWorkItem", () => {
 
           await world.start();
 
-          expect(designOf(world)).toEqual(RECORDED_DESIGN);
+          expect(designOf(world)).toEqual(DRAWN_DESIGN);
         });
 
         test("pauses again when the approval was for another text of the design", async () => {
@@ -8694,6 +8702,7 @@ describe("createRunWorkItem", () => {
           ["designing", "session-design"],
           ["refuting_design", null],
           ["refuting_design", "session-design"],
+          ["drawing_overview", null],
         ]);
       });
 
@@ -9284,13 +9293,14 @@ describe("createRunWorkItem", () => {
         "designing",
         "refuting_design",
         "refuting_design",
+        "drawing_overview",
       ]);
     });
 
     test("pauses again, without asking the agent, when it resumes at the design without the approval", async () => {
       const world = setUp({
         ...AFTER_BOTH,
-        designs: [RECORDED_DESIGN],
+        designs: [DRAWN_DESIGN],
       });
 
       await world.start();
@@ -9444,10 +9454,10 @@ describe("createRunWorkItem", () => {
 
         await world.start();
 
-        expect([world.latest().pauseReason, world.requests]).toEqual([
-          "design_review",
-          [],
-        ]);
+        expect([
+          world.latest().pauseReason,
+          world.requests.map((request) => request.launchLabel),
+        ]).toEqual(["design_review", ["drawing_overview"]]);
       });
 
       test("goes on to the design without stopping after requirements with a point open", async () => {
@@ -9854,14 +9864,16 @@ describe("createRunWorkItem", () => {
         ]).toEqual(["Add a search box", "design_review"]);
       });
 
-      test("asks only for the design and its refutation before the gate", async () => {
+      test("asks only for the design, its refutation and its overview before the gate", async () => {
         const world = setUp(REDOING);
 
         await world.start();
 
         expect(
           new Set(world.requests.map((request) => request.launchLabel)),
-        ).toEqual(new Set(["designing", "refuting_design"]));
+        ).toEqual(
+          new Set(["designing", "refuting_design", "drawing_overview"]),
+        );
       });
 
       test("hands the requirements of the flow and the new design to the implementation", async () => {

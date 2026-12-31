@@ -128,6 +128,11 @@ const DESIGN: NonNullable<Run["design"]> = {
   approach: "MARK-design-approach",
   files: ["MARK-design-file"],
   openQuestions: ["MARK-design-question"],
+  overview: {
+    before: "MARK-design-overview",
+    after: "MARK-design-overview",
+    blocks: [],
+  },
   mockup: { outcome: "not_needed", reason: "MARK-design-mockup" },
   mockupVersion: 0,
   mockupRedoable: false,
@@ -242,6 +247,7 @@ describe("withoutReviewText", () => {
       mockupVersion: 0,
       mockupRedoable: false,
       details: null,
+      overview: null,
     });
   });
 

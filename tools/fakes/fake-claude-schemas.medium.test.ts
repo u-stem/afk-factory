@@ -15,6 +15,7 @@ import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-p
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
 import { readMockup } from "@/server/domain/design-mockup";
+import { readOverview } from "@/server/domain/design-overview";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
@@ -28,6 +29,7 @@ import {
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
+import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
@@ -161,6 +163,13 @@ const ANSWERED = [
     prompt: "Draw the mockup.",
     accepts: (value: unknown) =>
       readMockup(DESIGN_MOCKUP_FORMAT.parse(value)).refusal === undefined,
+  },
+  {
+    name: "overview of a design",
+    jsonSchema: DESIGN_OVERVIEW_FORMAT.jsonSchema,
+    prompt: "Draw the overview.",
+    accepts: (value: unknown) =>
+      readOverview(DESIGN_OVERVIEW_FORMAT.parse(value)) !== undefined,
   },
   {
     name: "coordination of a pre-PR review",

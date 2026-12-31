@@ -10,6 +10,7 @@ import { isCurrentRevisionOf } from "@/server/infrastructure/db/current-mockup-r
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runDesignMockups,
+  runDesignOverviews,
   runDesigns,
   runMockupRevisions,
   runs,
@@ -22,6 +23,7 @@ import {
   parseStoredDesign,
   stringifyDesign,
 } from "@/server/infrastructure/design-format";
+import { parseStoredOverview } from "@/server/infrastructure/design-overview-format";
 
 type Row = typeof runDesigns.$inferSelect;
 
@@ -34,6 +36,7 @@ const DESIGN_ROWS = {
   design: runDesigns,
   mockup: MOCKUP_HEAD,
   revision: REVISION_HEAD,
+  overview: runDesignOverviews.overview,
 };
 
 type DesignRows = {
@@ -42,6 +45,8 @@ type DesignRows = {
   readonly mockup: MockupHead | null;
   /** 今の見本である直し。 */
   readonly revision: (MockupHead & { readonly number: number }) | null;
+  /** 図解の JSON 文字列。 */
+  readonly overview: string | null;
 };
 
 /**
@@ -115,6 +120,7 @@ export function createSqliteRunDesignRepository(
     design: row,
     mockup: first,
     revision,
+    overview: storedOverview,
   }: DesignRows): RunDesign | undefined {
     const design = parseStoredDesign(row.design);
     // 人に見せる指紋は、見せる文の指紋でなければならない。文から計算し直した値と違う行は、読み戻せない行として扱う。
@@ -129,6 +135,8 @@ export function createSqliteRunDesignRepository(
     // 直しを選んだら、読み戻せなくても、最初の見本には戻らない。
     const selected = revision ?? first;
     const mockup = selected === null ? undefined : readMockupHead(selected);
+    // 図解は、設計の読み方の1つなので、読み戻せなければ、ないものとして、設計の全文を見せる。
+    const overview = parseStoredOverview(storedOverview);
     return {
       ...design,
       ...(mockup === undefined
@@ -138,6 +146,7 @@ export function createSqliteRunDesignRepository(
             mockup: mockup.summary,
             mockupVersion: revision?.number ?? 0,
           }),
+      ...(overview === undefined ? {} : { overview }),
       runId: row.runId,
       digest: digestWithMockup(row.digest, mockup?.digest ?? null),
       costUsd: row.costUsd,
@@ -162,6 +171,10 @@ export function createSqliteRunDesignRepository(
           eq(runDesignMockups.runId, runDesigns.runId),
         )
         .leftJoin(runMockupRevisions, currentRevision)
+        .leftJoin(
+          runDesignOverviews,
+          eq(runDesignOverviews.runId, runDesigns.runId),
+        )
         .where(eq(runDesigns.runId, runId))
         .get();
       return row === undefined ? undefined : toDesign(row);
@@ -185,6 +198,10 @@ export function createSqliteRunDesignRepository(
           eq(runDesignMockups.runId, runDesigns.runId),
         )
         .leftJoin(runMockupRevisions, currentRevision)
+        .leftJoin(
+          runDesignOverviews,
+          eq(runDesignOverviews.runId, runDesigns.runId),
+        )
         .where(or(eq(runs.id, ownerRunId), eq(runs.continuesRunId, ownerRunId)))
         .orderBy(desc(runs.attempt), desc(runDesigns.runId))
         .limit(1)
@@ -206,6 +223,10 @@ export function createSqliteRunDesignRepository(
           eq(runDesignMockups.runId, runDesigns.runId),
         )
         .leftJoin(runMockupRevisions, currentRevision)
+        .leftJoin(
+          runDesignOverviews,
+          eq(runDesignOverviews.runId, runDesigns.runId),
+        )
         .where(eq(runs.workItemId, workItemId))
         .all();
       for (const row of rows) {

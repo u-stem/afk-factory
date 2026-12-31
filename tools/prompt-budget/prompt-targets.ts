@@ -47,6 +47,7 @@ import {
   mockupReportPrompt,
   mockupRevisionPrompt,
 } from "@/server/application/run-work-item-mockup-prompts";
+import { overviewPrompt } from "@/server/application/run-work-item-overview-prompts";
 import {
   parentPlan,
   UNREADABLE_PARENT_PLAN,
@@ -1478,6 +1479,17 @@ export const PROMPT_TARGETS = {
       ),
     ),
   claimJudgePrompt: claimJudgements,
+  overviewPrompt: (sample) =>
+    designsOf(sample).flatMap((design) =>
+      [undefined, ...requirementsOf(sample)].flatMap((requirements) =>
+        BOTH.map((drawn) =>
+          overviewPrompt(
+            { title: sample.word, design, requirements, drawn },
+            sampleNonce,
+          ),
+        ),
+      ),
+    ),
   reviewPrompt: (sample) =>
     REVIEW_MODES.flatMap((mode) =>
       ASPECT_SETS.flatMap((aspects) =>
