@@ -12,7 +12,7 @@ const SCOPE: ConfinementScope = {
   privatePaths: ["/Users/me/.ssh"],
   dataFolders: [DATA],
   worktree: `${DATA}/runs/r1/worktree`,
-  clone: `${DATA}/repos/clone.git`,
+  clone: `${DATA}/runs/r1/clone.git`,
   home: `${DATA}/runs/r1/home`,
   outputs: [`${DATA}/runs/r1/report.json`],
   runFolders: [`${DATA}/runs/r1`],

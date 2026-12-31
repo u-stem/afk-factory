@@ -417,7 +417,6 @@ import {
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
-import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import {
   countTemplatePushFailures,
@@ -1469,7 +1468,6 @@ const openConfinement = createOpenConfinement({
   git,
   folders: runFolders,
   dirs,
-  clonePath: (fullName) => cloneDir(dirs.repos, fullName),
 });
 // タスクの検証が、エージェントと同じ環境でコマンドを流す。同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
@@ -1542,7 +1540,6 @@ const openSandbox =
     git,
     folders: runFolders,
     clock: systemClock,
-    clonePath: (fullName) => cloneDir(dirs.repos, fullName),
     sharedBy: () => settingsRepository.get().parallelDockerRuns,
     sizeOf: (sharedBy) =>
       sandboxSizeOf(

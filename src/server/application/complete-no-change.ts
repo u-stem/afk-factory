@@ -77,11 +77,15 @@ export function createCompleteNoChange(deps: {
   }
 
   // HEAD が指すブランチと、ブランチの先頭と、コミットしていない変更を、git の今の状態から読む。読めなければ undefined。
-  async function readWork(worktree: string, branch: string) {
+  async function readWork(
+    repository: string,
+    worktree: string,
+    branch: string,
+  ) {
     try {
       return {
         currentBranch: await deps.git.currentBranch(worktree),
-        head: await deps.git.branchHead(worktree, branch),
+        head: await deps.git.branchHead(repository, worktree, branch),
         clean: await deps.git.isClean(worktree),
       };
     } catch {
@@ -99,7 +103,7 @@ export function createCompleteNoChange(deps: {
     const ownerId = workTreeOwnerId(stopped);
     const worktree = workTreePath(deps.dirs, ownerId);
     if (!(await deps.git.hasWorktree(worktree))) return NOT_COMPLETABLE;
-    const work = await readWork(worktree, stopped.branch);
+    const work = await readWork(stopped.repository, worktree, stopped.branch);
     if (work === undefined) return NOT_COMPLETABLE;
     // 作業のフォルダを読んで待つ間に、中止、やり直し、「続ける」が入りうる。読み直しから書くまでは await を挟まない。
     const again = judged(id, input.inputRequestId);

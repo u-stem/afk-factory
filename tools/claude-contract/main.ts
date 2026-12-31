@@ -47,7 +47,7 @@ const at = (path: string) => join(folder, path);
 const runDir = at("home/data/runs/r1");
 const paths: ConfinedPaths = {
   worktree: join(runDir, "worktree"),
-  clone: at("home/data/repos/clone.git"),
+  clone: join(runDir, "clone.git"),
   home: join(runDir, "home"),
   outputs: [join(runDir, "report.json")],
   runFolders: [runDir],

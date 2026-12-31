@@ -6024,54 +6024,38 @@ describe("createRunWorkItem", () => {
       expect(world.latest().failureKind).toBe("worktree_missing");
     });
 
-    test("keeps the missing worktree kind when its branch cannot be removed", async () => {
+    // 前の版が作った作業のフォルダには、変更が残っている。
+    test("keeps the changes of a worktree that it cannot use", async () => {
+      const world = setUp({ run: RESUMED, worktreeExists: false });
+
+      await world.start();
+
+      expect([world.latest().failureDetail, world.cleanups]).toEqual([
+        `the worktree ${WORKTREE} is gone or was made by an older version, so the paused run cannot continue; its changes are in /data/runs/run-1/changes.patch`,
+        ["patch /data/runs/run-1/changes.patch"],
+      ]);
+    });
+
+    test("removes nothing when it cannot keep the changes", async () => {
       const world = setUp({
         run: RESUMED,
         worktreeExists: false,
-        removeWorktree: async () => {
-          throw new Error("branch is locked");
+        writePatch: async () => {
+          throw new Error("no worktree");
         },
       });
 
       await world.start();
 
       expect([
-        world.latest().failureKind,
         world.latest().failureDetail,
+        world.cleanups,
+        world.scheduled,
       ]).toEqual([
-        "worktree_missing",
-        `the worktree ${WORKTREE} is gone, so the paused run cannot continue\n\ncleanup failed: Error: branch is locked`,
+        `the worktree ${WORKTREE} is gone or was made by an older version, so the paused run cannot continue`,
+        [],
+        [],
       ]);
-    });
-
-    test("schedules the cleanup when the branch of a missing worktree cannot be removed", async () => {
-      const world = setUp({
-        run: RESUMED,
-        worktreeExists: false,
-        removeWorktree: async () => {
-          throw new Error("branch is locked");
-        },
-      });
-
-      await world.start();
-
-      expect(world.scheduled).toEqual([
-        {
-          runId: RUN.id,
-          repository: RUN.repository,
-          branch: RUN.branch,
-          removeRunFolder: false,
-          dueAtMs: NOW.getTime(),
-        },
-      ]);
-    });
-
-    test("removes only the branch of a missing worktree", async () => {
-      const world = setUp({ run: RESUMED, worktreeExists: false });
-
-      await world.start();
-
-      expect(world.cleanups).toEqual([`remove ${WORKTREE}`]);
     });
 
     test("opens the pull request to the stored default branch", async () => {
@@ -10776,28 +10760,14 @@ describe("createRunWorkItem", () => {
         expect(world.statuses).toEqual([["running", "failed"]]);
       });
 
-      test("removes the registration of the worktree of the root and the branch", async () => {
+      test("removes nothing", async () => {
         const world = setUp({ ...WITH_STOP, worktreeExists: false });
 
         await world.start();
 
-        expect(world.cleanups).toEqual([`remove ${ROOT_WORKTREE}`]);
-      });
-
-      test("schedules the cleanup by the run at the root when it cannot remove it", async () => {
-        const world = setUp({
-          ...WITH_STOP,
-          worktreeExists: false,
-          removeWorktree: async () => {
-            throw new Error("locked");
-          },
-        });
-
-        await world.start();
-
-        expect(world.scheduled.map((cleanup) => cleanup.runId)).toEqual([
-          "run-0",
-        ]);
+        expect(
+          world.cleanups.filter((entry) => entry.startsWith("remove")),
+        ).toEqual([]);
       });
     });
 

@@ -28,6 +28,7 @@ import {
   repos,
   seed,
   synced,
+  takenIn,
   useScratch,
   workspace,
   worktreeAt,
@@ -506,6 +507,7 @@ describe("changesSince", () => {
       { ".claude/settings.json": "{}\n" },
       "chore: change",
     );
+    await takenIn(path);
 
     expect(await workspace().changesSince(FULL_NAME, sha, head)).toEqual([
       {
@@ -532,6 +534,7 @@ describe("changesSince", () => {
     rmSync(join(path, "README.md"));
     symlinkSync("a.txt", join(path, "README.md"));
     const head = commitIn(path, {}, "chore: link");
+    await takenIn(path);
 
     expect(await workspace().changesSince(FULL_NAME, sha, head)).toEqual([
       { status: "M", path: "README.md", oldMode: "100644", newMode: "120000" },
@@ -564,6 +567,7 @@ describe("changesSince", () => {
     );
     gitOk(["commit", "--quiet", "--message", "bump"], path);
     const head = gitOk(["rev-parse", "HEAD"], path).trim();
+    await takenIn(path);
 
     expect(
       (await workspace().changesSince(FULL_NAME, sha, head)).map(
@@ -585,6 +589,7 @@ describe("changesSince", () => {
     const path = await worktreeAt(sha);
     const verified = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    await takenIn(path);
 
     expect(await workspace().changesSince(FULL_NAME, sha, verified)).toEqual([
       { status: "A", path: "a.txt", oldMode: "000000", newMode: "100644" },
@@ -631,6 +636,7 @@ describe("changesSince under a worktree config the agent planted", () => {
       { ".github/workflows/ci.yml": "on: push\njobs: {}\n" },
       "chore: workflow",
     );
+    await takenIn(path);
     plantRelativeDiff(path);
 
     expect(

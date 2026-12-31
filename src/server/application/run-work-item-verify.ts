@@ -308,6 +308,7 @@ async function inspectBranch(context: RunContext): Promise<BranchState> {
   const away = await headAway(context);
   if (away !== undefined) return { kind: "away", current: away.current };
   const head = await context.deps.git.branchHead(
+    context.run.repository,
     context.worktree,
     context.run.branch,
   );

@@ -39,7 +39,7 @@ export async function concludeReported(
   // 読むだけのレビューは、書く道具を持たない。PR の木に対して git を動かさず、patch も残さない。
   if (context.review?.mode !== "read_only") {
     // ブランチの先頭を SHA で1回読み、その SHA から、参照のない一時のリポジトリでコミットを数える。
-    const tip = await deps.git.branchHead(worktree, run.branch);
+    const tip = await deps.git.branchHead(run.repository, worktree, run.branch);
     const committed =
       tip !== undefined &&
       (await deps.git.commitsBetween(run.repository, base, tip)).length > 0;

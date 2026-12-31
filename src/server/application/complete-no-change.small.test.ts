@@ -135,8 +135,8 @@ function setUp(options: Options = {}) {
         reads.push(path);
         return options.worktree ?? true;
       },
-      branchHead: async (path, branch) => {
-        reads.push(`${path}#${branch}`);
+      branchHead: async (fullName, path, branch) => {
+        reads.push(`${fullName} ${path}#${branch}`);
         if (options.gitFails === true) throw new Error("git failed");
         state.status = options.statusAfterRead ?? state.status;
         state.open =
@@ -250,7 +250,7 @@ describe("createCompleteNoChange", () => {
 
     expect(reads).toEqual([
       "/data/runs/run-1/worktree",
-      "/data/runs/run-1/worktree#feature/afk-1",
+      "acme/web /data/runs/run-1/worktree#feature/afk-1",
     ]);
   });
 

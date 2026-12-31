@@ -334,95 +334,74 @@ describe("sync that started earlier and writes later", () => {
   });
 });
 
-describe("worktrees", () => {
-  const runs = () => join(folder, "runs");
-  const other = () => join(runs(), "other");
+// 前の版が共有の複製に作った worktree の片付け。作業ごとの複製を使う worktree は、錠を取らない。
+describe("removing the worktrees of an older version", () => {
+  const pathOf = (name: string) => join(folder, "runs", name, "worktree");
 
-  // 複製して、worktree を1つ作る。
-  async function withOneWorktree() {
+  // 複製して、共有の複製に、worktree を2つ作る。
+  async function withTwoWorktrees() {
     const sha = pushed("hello\n");
     const synced = await workspace().sync(FULL_NAME);
     if (!synced.ok) throw new Error(synced.detail);
-    const path = join(runs(), "first");
-    if (
-      !(await workspace().createWorktree(FULL_NAME, path, "feature/afk-1", sha))
-    ) {
-      throw new Error("could not create the worktree");
+    for (const name of ["first", "second"]) {
+      inClone("worktree", "add", "--quiet", "-b", name, pathOf(name), sha);
     }
-    return { sha, path };
   }
 
-  test("adds and removes worktrees one call at a time", async () => {
-    const { sha, path } = await withOneWorktree();
+  const remove = (
+    git: ReturnType<typeof workspace>,
+    name: string,
+    fullName = FULL_NAME,
+  ) => git.removeWorktree(fullName, pathOf(name), name);
+
+  test("goes one call at a time", async () => {
+    await withTwoWorktrees();
     const git = workspace(withFakeGit(holdingCallsTo("worktree")));
 
     const { held } = await racing(
-      () => git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha),
-      () => git.removeWorktree(FULL_NAME, path, "feature/afk-1"),
+      () => remove(git, "first"),
+      () => remove(git, "second"),
     );
 
     expect(held).toBe(1);
   });
 
-  test("finishes both an add and a remove that were asked at once", async () => {
-    const { sha, path } = await withOneWorktree();
+  test("finishes both calls that were asked at once", async () => {
+    await withTwoWorktrees();
     const git = workspace(withFakeGit(holdingCallsTo("worktree")));
 
     await racing(
-      () => git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha),
-      () => git.removeWorktree(FULL_NAME, path, "feature/afk-1"),
+      () => remove(git, "first"),
+      () => remove(git, "second"),
     );
 
-    expect([existsSync(path), existsSync(join(other(), ".git"))]).toEqual([
-      false,
-      true,
-    ]);
+    expect(["first", "second"].map((name) => existsSync(pathOf(name)))).toEqual(
+      [false, false],
+    );
   });
 
   // 大文字小文字を区別しないファイルシステムでは、2つの綴りが、同じ複製を指す。
-  test("adds the worktrees of two spellings of one repository one at a time", async () => {
-    const { sha } = await withOneWorktree();
+  test("goes one call at a time for two spellings of one repository", async () => {
+    await withTwoWorktrees();
     await workspace().sync("Acme/blog");
     const git = workspace(withFakeGit(holdingCallsTo("worktree", "")));
 
     const { held } = await racing(
-      () => git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha),
-      () =>
-        git.createWorktree(
-          "Acme/blog",
-          join(runs(), "third"),
-          "feature/afk-3",
-          sha,
-        ),
+      () => remove(git, "first"),
+      () => remove(git, "second", "Acme/blog"),
     );
 
     expect(held).toBe(1);
   });
 
-  test("restores and removes worktrees one call at a time", async () => {
-    const { sha, path } = await withOneWorktree();
+  test("does not make another clone wait", async () => {
+    await withTwoWorktrees();
     const git = workspace(withFakeGit(holdingCallsTo("worktree")));
-
-    const { held } = await racing(
-      () => git.restoreWorktree(FULL_NAME, other(), "feature/afk-2", sha),
-      () => git.removeWorktree(FULL_NAME, path, "feature/afk-1"),
-    );
-
-    expect(held).toBe(1);
-  });
-
-  test("does not make the worktrees of another clone wait", async () => {
-    const { sha } = await withOneWorktree();
-    const git = workspace(withFakeGit(holdingCallsTo("worktree")));
-    const holder = git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha);
+    const holder = remove(git, "first");
     await untilHeld(1);
 
     // 別の複製の worktree の片付けは、錠を待たずに終わる。
-    const finished = await git.removeWorktree(
-      "acme/other",
-      join(folder, "none"),
-      null,
-    );
+    const finished = await remove(git, "none", "acme/other");
 
     release();
     await holder;
@@ -430,17 +409,14 @@ describe("worktrees", () => {
   });
 
   test("lets the next call take the lock after a call that threw", async () => {
-    const { sha, path } = await withOneWorktree();
+    await withTwoWorktrees();
     const git = workspace(withFakeGit(failingNthCall("worktree", 1)));
-    const failed = messageOf(
-      git.removeWorktree(FULL_NAME, path, "feature/afk-1"),
+
+    const outcomes = await Promise.all(
+      ["first", "second"].map((name) => messageOf(remove(git, name))),
     );
 
-    const next = git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha);
-
-    expect([await failed, await next]).toEqual([
-      "git worktree failed: fake failure",
-      true,
-    ]);
+    // どちらが先に錠を取るかは、決まっていない。
+    expect(outcomes.sort()).toEqual(["", "git worktree failed: fake failure"]);
   });
 });

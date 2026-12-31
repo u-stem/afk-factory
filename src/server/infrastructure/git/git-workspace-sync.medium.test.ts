@@ -24,6 +24,7 @@ import {
   FULL_NAME,
   gitOk,
   home,
+  oldWorktreeAt,
   origin,
   recordedCalls,
   rejection,
@@ -761,7 +762,7 @@ describe("branchTaken", () => {
 
   test("reports a local branch of the clone", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
-    await worktreeAt(sha, "feature/afk-2");
+    await oldWorktreeAt(sha, "feature/afk-2");
 
     expect(await workspace().branchTaken(FULL_NAME, "feature/afk-2")).toBe(
       true,

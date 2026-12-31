@@ -42,15 +42,15 @@ function withoutMiseInstalls(path: string): string {
  *   - 添付をすべて止める `CLAUDE_CODE_DISABLE_ATTACHMENTS` は使わない。skill の一覧まで、エージェントに届かなくなるため
  * - `BASH_DEFAULT_TIMEOUT_MS` と `BASH_MAX_TIMEOUT_MS` で、前面の Bash の時間を、既定10分、最大30分にする。長いコマンドは前面で終わらせるしかないため
  *   - 値は設定ではなく、固定である。実行全体は、時間の上限(`timeLimitMinutes`)が止める
- * - `TURBO_CACHE_DIR` で、turbo のキャッシュを、作業のフォルダの中に置かせる。turbo は、git の worktree では、本体(複製)の隣に置くため
- *   - 複製の隣には、囲いと VM の中から書けないので、turbo が失敗する。囲わないときも、ほかのリポジトリとキャッシュが混ざる
+ * - `TURBO_CACHE_DIR` で、turbo のキャッシュを、作業のフォルダの中に置かせる。turbo は、git の worktree では、本体(作業ごとの複製)の隣に置くため
+ *   - 複製の隣には、囲いの中から書けないので、turbo が失敗する
  *   - 値は、turbo が既定で使う場所と同じである。`.gitignore` に入れる決まりの場所なので、差分に混ざらない
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
  *   - setup と checks と mutation と recording と点検には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
  * - `disableGitHooks` が真なら、`gc.auto` を `0`、`maintenance.auto` を `false` にして、エージェントのコミットが、複製の gc や保守を起こさないようにする
- *   - worktree は複製のオブジェクトと参照の置き場を共有する。エージェントのコミットが gc を起こすと、同じ複製を書き換えるファクトリーの git と重なって動きうるため
+ *   - エージェントのコミットが gc を起こすと、同じ作業ごとの複製で動く、ほかの git と重なりうるため
  *   - ファクトリー自身の git には、同じ設定を渡している(`FACTORY_GIT_CONFIG`)
  *
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。

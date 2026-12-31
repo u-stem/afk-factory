@@ -2391,3 +2391,21 @@ describe("0190_backfill_ci_rerun_problem", () => {
     },
   );
 });
+
+describe("0195_remake_sandboxes", () => {
+  const FILE = "0195_remake_sandboxes.sql";
+
+  // 行は残す。VM を片付ける予定でもあるため。
+  test("keeps the record of a sandbox, but no longer as a ready one", () => {
+    migrateBefore(FILE);
+    db.run(
+      "INSERT INTO run_sandboxes (run_id, created_at, prepared_at) VALUES ('run', 1000, 2000)",
+    );
+
+    runMigration(FILE);
+
+    expect(
+      db.query("SELECT run_id, prepared_at FROM run_sandboxes").values(),
+    ).toEqual([["run", null]]);
+  });
+});

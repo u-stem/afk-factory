@@ -4,7 +4,7 @@ import { isOneOf } from "@/server/domain/is-one-of";
 export type ConfinedPaths = {
   /** 作業のフォルダ。読み書きする。 */
   readonly worktree: string;
-  /** リポジトリの複製。読み書きする。git の設定だけは、書かせない。 */
+  /** 作業ごとの、リポジトリの複製。読み書きする。git の設定だけは、書かせない。共有の複製は、読ませもしない。 */
   readonly clone: string;
   /** コマンドの専用のホーム(`HOME`)。読み書きする。作業のフォルダを持つ実行ごとに1つで、利用者のホームの代わりに使わせる。 */
   readonly home: string;
