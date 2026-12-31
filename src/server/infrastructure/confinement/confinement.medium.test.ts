@@ -50,6 +50,7 @@ beforeEach(() => {
     ["home/data/repos/shared.git/config", "[core]"],
     ["home/data/repos/shared.git/objects/ab/cd", "object"],
     ["home/data/runs/r1/home/file", "mine"],
+    ["home/data/runs/r1/out/recording-script.ts", "script"],
     ["home/data/cache/bun/zod", "cached"],
     ["home/data/gh-empty/config.yml", "empty"],
     ["home/.moved/live.db", "secret"],
@@ -98,10 +99,7 @@ const paths = (data = "home/data"): ConfinedPaths => ({
   worktree: at(`${data}/runs/r1/worktree`),
   clone: at(`${data}/runs/r1/clone.git`),
   home: at(`${data}/runs/r1/home`),
-  outputs: [
-    at(`${data}/runs/r1/report.json`),
-    at(`${data}/runs/r1/screenshots`),
-  ],
+  outputs: at(`${data}/runs/r1/out`),
   runFolders: [at(`${data}/runs/r1`)],
 });
 
@@ -154,10 +152,10 @@ describe.skipIf(!USABLE)("a command in the confinement", () => {
 
   test.each([
     ["the worktree", "echo 1 > file"],
-    ["the report of a command", "echo 1 > ../report.json"],
+    ["the report of a command", "echo 1 > ../out/report.json"],
     [
       "an image in the folder of the screenshots, by a rename",
-      "/bin/mkdir -p ../screenshots && echo 1 > ../screenshots/1.part && /bin/mv ../screenshots/1.part ../screenshots/1-wide.png",
+      "/bin/mkdir -p ../out/screenshots && echo 1 > ../out/screenshots/1.part && /bin/mv ../out/screenshots/1.part ../out/screenshots/1-wide.png",
     ],
     ["the clone", "echo 1 > $DATA/runs/r1/clone.git/HEAD"],
     [

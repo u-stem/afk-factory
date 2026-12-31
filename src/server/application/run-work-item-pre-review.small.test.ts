@@ -319,7 +319,6 @@ function setUp(options: Options = {}) {
         : { reviewReaders: options.readers }),
       mutationTests,
       mutationReport: {
-        clear: async () => {},
         read: async () =>
           options.mutation === "no report"
             ? { kind: "missing" }

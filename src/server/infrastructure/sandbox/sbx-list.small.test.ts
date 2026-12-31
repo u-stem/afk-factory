@@ -14,6 +14,7 @@ const RUNNING = {
   cpus: 6,
   memory_mib: 8192,
   created_at: "2026-12-30T01:05:41Z",
+  mounts: ["/runs/1/worktree:/runs/1/worktree", "/runs/1:/runs/1:ro"],
 };
 
 describe("parseSandboxList", () => {
@@ -25,6 +26,7 @@ describe("parseSandboxList", () => {
         cpus: 6,
         memoryMib: 8192,
         createdAt: new Date("2026-12-30T01:05:41Z"),
+        writable: ["/runs/1/worktree"],
       },
     ]);
   });

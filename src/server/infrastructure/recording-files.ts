@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { type FileHandle, lstat, open, rm } from "node:fs/promises";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 
 import type {
   RecordingFiles,
@@ -65,10 +65,6 @@ export function createRecordingFiles(): RecordingFiles & RecordingVideos {
       } catch {
         return undefined;
       }
-    },
-    async clear(path) {
-      // コマンドが同じ名前のフォルダを作っていても消す。
-      await rm(path, { recursive: true, force: true });
     },
     async open(path) {
       try {

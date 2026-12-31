@@ -56,7 +56,10 @@ const folder = mkdtempSync(join(tmpdir(), "afk-sandbox-contract-"));
 const work = join(folder, "work");
 const shared = join(folder, "shared");
 const tools = join(folder, "tools");
-for (const path of [work, shared, tools]) mkdirSync(path);
+// 読むだけで見せるフォルダと、その中の、書かせるフォルダ。実行の場所と同じ形である。
+const run = join(folder, "run");
+const outputs = join(run, "out");
+for (const path of [work, shared, tools, run, outputs]) mkdirSync(path);
 
 // 道具を入れたひな形と、そこから作る VM。
 const toolsName = `${name}-tools`;
@@ -218,7 +221,9 @@ async function checkAll(): Promise<void> {
         name,
         mounts: [
           { path: work, readOnly: false },
+          { path: outputs, readOnly: false },
           { path: shared, readOnly: true },
+          { path: run, readOnly: true },
         ],
         cpus: 2,
         memoryMib: 2048,
@@ -233,6 +238,12 @@ async function checkAll(): Promise<void> {
     async () => [made?.running, made?.cpus, made?.memoryMib],
     [true, 2, 2048],
   );
+  // 前の版が作った VM を、この一覧で見分ける。
+  await check(
+    "lists the folders that may be written",
+    async () => made?.writable.toSorted(),
+    [outputs, work].toSorted(),
+  );
   await check("passes the exit code on", () => exitCodeOf("exit 7"), 7);
   await check(
     "writes to the folder of the work",
@@ -246,6 +257,31 @@ async function checkAll(): Promise<void> {
       existsSync(`${shared}/a`),
     ],
     [1, false],
+  );
+  await check(
+    "writes to a folder inside a read-only one, but not around it",
+    async () => [
+      await exitCodeOf(`touch ${outputs}/a`),
+      await exitCodeOf(`touch ${run}/a 2>/dev/null`),
+      existsSync(`${outputs}/a`),
+      existsSync(`${run}/a`),
+    ],
+    [0, 1, true, false],
+  );
+  // 依存のコードは、VM の中では、管理者にもなれる。
+  await check(
+    "does not write there as an administrator who mounts it again",
+    async () => {
+      // `mount -o remount,rw` と同じ。VM に `mount` がないので、番号(arm64 の mount(2)、MS_REMOUNT)で呼ぶ。
+      const remount =
+        'my ($s, $d, $t, $f) = ("none", $ARGV[0], "none", 32); exit(syscall(40, $s, $d, $t, $f, 0) == 0 ? 0 : 1)';
+      return [
+        await exitCodeOf(`sudo -n perl -e '${remount}' ${run}`),
+        await exitCodeOf(`sudo -n touch ${run}/a 2>/dev/null`),
+        existsSync(`${run}/a`),
+      ];
+    },
+    [0, 1, false],
   );
   await check(
     "gives Docker the larger disk",
@@ -340,15 +376,19 @@ async function checkAll(): Promise<void> {
       mkdirSync(inner, { recursive: true });
       const mounted = await sandbox.mount(name, {
         path: later,
-        readOnly: false,
+        readOnly: true,
       });
       // 拡張のフォルダは、再開のたびに作り直す。
       rmSync(inner, { recursive: true });
       mkdirSync(inner);
       writeFileSync(join(inner, "a"), "new");
-      return [mounted, await outputOf(`cat ${inner}/a`)];
+      return [
+        mounted,
+        await outputOf(`cat ${inner}/a`),
+        await exitCodeOf(`touch ${later}/a 2>/dev/null`),
+      ];
     },
-    [{ ok: true }, "new"],
+    [{ ok: true }, "new", 1],
   );
 
   await check(

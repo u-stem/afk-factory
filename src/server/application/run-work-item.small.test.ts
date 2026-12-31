@@ -830,15 +830,14 @@ function setUp(options: Options = {}) {
     apiCalls: { listByLaunch: options.listCalls ?? (() => []) },
     prePrReviews,
     reviewReaders,
+    runOutputs: { prepare: async () => {}, take: async () => {} },
     mutationReport: {
-      clear: async () => {},
       read: async () =>
         options.mutationReport ?? { kind: "report", mutants: [] },
     },
     mutationTests,
     recordingFiles: {
       sizeOf: async (path) => options.recordingSizes?.[path],
-      clear: async () => {},
     },
     runRecordings,
     screenshotFiles: createFakeScreenshotFiles({
@@ -6885,7 +6884,7 @@ describe("createRunWorkItem", () => {
       });
 
       describe("the recording", () => {
-        const SCRIPT = "/data/runs/run-1/recording-script.ts";
+        const SCRIPT = "/data/runs/run-1/out/recording-script.ts";
         const VIDEO = "/data/runs/run-1/recording.webm";
         const RECORDING = {
           run: { ...RUN, recording: true },
@@ -6923,7 +6922,12 @@ describe("createRunWorkItem", () => {
             world.created[0]?.sha,
           ]).toEqual([
             ["bun install", "bun lint", "bun test", "bun record"],
-            [{ AFK_RECORDING_SCRIPT: SCRIPT, AFK_RECORDING_OUTPUT: VIDEO }],
+            [
+              {
+                AFK_RECORDING_SCRIPT: SCRIPT,
+                AFK_RECORDING_OUTPUT: "/data/runs/run-1/out/recording.webm",
+              },
+            ],
             [recordedAs(SIGNED_COMMIT.sha)],
             SIGNED_COMMIT.sha,
           ]);
@@ -7163,16 +7167,15 @@ describe("createRunWorkItem", () => {
       });
 
       describe("the screenshots", () => {
-        const SCRIPT = "/data/runs/run-1/recording-script.ts";
-        const FOLDER = "/data/runs/run-1/screenshots";
+        const SCRIPT = "/data/runs/run-1/out/recording-script.ts";
         const VIDEO = "/data/runs/run-1/recording.webm";
         const RECORDED = {
           AFK_RECORDING_SCRIPT: SCRIPT,
-          AFK_RECORDING_OUTPUT: VIDEO,
+          AFK_RECORDING_OUTPUT: "/data/runs/run-1/out/recording.webm",
         };
         const SHOT = {
           AFK_RECORDING_SCRIPT: SCRIPT,
-          AFK_SCREENSHOTS_DIR: FOLDER,
+          AFK_SCREENSHOTS_DIR: "/data/runs/run-1/out/screenshots",
         };
         const RECORDS_ONLY = { ...CONFIG, recording: { run: "bun record" } };
         const SHOOTS = {
@@ -10400,7 +10403,7 @@ describe("createRunWorkItem", () => {
               worktree: "/w",
               clone: "/c",
               home: "/h",
-              outputs: [],
+              outputs: "/data/out",
               runFolders: [],
             },
           },
@@ -10583,7 +10586,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain(
-        "`/data/runs/run-0/recording-script.ts`",
+        "`/data/runs/run-0/out/recording-script.ts`",
       );
     });
 
@@ -10610,7 +10613,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain(
-        "台本 `/data/runs/run-0/recording-script.ts` の `screens` に書いてください",
+        "台本 `/data/runs/run-0/out/recording-script.ts` の `screens` に書いてください",
       );
     });
 
@@ -11459,7 +11462,7 @@ describe("a run of a repository that needs the confinement", () => {
         worktree: "/w",
         clone: "/c",
         home: "/h",
-        outputs: [],
+        outputs: "/data/out",
         runFolders: [],
       },
     },

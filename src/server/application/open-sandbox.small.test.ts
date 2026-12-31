@@ -19,6 +19,8 @@ type World = {
   mode?: SandboxRequest["mode"];
   /** 今ある VM の名前。null なら、一覧を読めない。 */
   existing?: readonly string[] | null;
+  /** 残っている VM が、書けるように見せているフォルダ。省くと、作業のフォルダだけである。 */
+  writable?: readonly string[];
   /** 失敗する操作の名前。 */
   fails?: string;
   authorMissing?: boolean;
@@ -39,7 +41,7 @@ async function open(world: World = {}) {
     calls.push([name, ...rest].join(" "));
     return world.fails === name ? BUSY : ({ ok: true } as const);
   };
-  const { existing = [] } = world;
+  const { existing = [], owner = "run-2" } = world;
   const openSandbox = createOpenSandbox({
     sandbox: {
       list: async () =>
@@ -51,6 +53,7 @@ async function open(world: World = {}) {
               cpus: 2,
               memoryMib: 2048,
               createdAt: NOW,
+              writable: world.writable ?? [`/runs/${owner}/worktree`],
             })),
       create: (spec) => {
         specs.push(spec);
@@ -111,6 +114,7 @@ async function open(world: World = {}) {
         return `/runs/${runId}`;
       },
     },
+    dirs: { runs: "/runs" },
     clock: { now: () => NOW },
     sharedBy: () => sharing,
     sizeOf: (sharedBy) => ({ cpus: 5, memoryMib: 16_384 / sharedBy }),
@@ -161,15 +165,21 @@ describe("createOpenSandbox making a sandbox", () => {
       "template",
       "folder run-2",
       `create ${OWN}`,
-      `author /runs/run-2 {"kind":"sandbox","name":"${OWN}"} Someone,someone@example.com`,
+      `author /runs/run-2/worktree {"kind":"sandbox","name":"${OWN}"} Someone,someone@example.com`,
     ]);
   });
 
-  test("shows only the folder of the run, and opens only the port of the factory", async () => {
+  // Mac で動くファクトリーとエージェントが使うファイルを、差し替えさせないため。
+  test("shows only the folder of the run, lets it write only where it must, and opens only the port of the factory", async () => {
     expect((await open()).specs).toEqual([
       {
         name: OWN,
-        mounts: [{ path: "/runs/run-2", readOnly: false }],
+        mounts: [
+          { path: "/runs/run-2/worktree", readOnly: false },
+          { path: "/runs/run-2/clone.git", readOnly: false },
+          { path: "/runs/run-2/out", readOnly: false },
+          { path: "/runs/run-2", readOnly: true },
+        ],
         cpus: 5,
         memoryMib: 8192,
         template: "afktory:1",
@@ -294,7 +304,7 @@ describe("createOpenSandbox with a sandbox that is left", () => {
       "folder run-2",
       `stop ${OWNERS}`,
       `start ${OWNERS}`,
-      `mount ${OWNERS} /runs/run-2 false`,
+      `mount ${OWNERS} /runs/run-2 true`,
     ]);
   });
 
@@ -305,10 +315,30 @@ describe("createOpenSandbox with a sandbox that is left", () => {
     expect([opened, calls]).toEqual([
       {
         ok: false,
-        detail: `the sandbox ${OWN} is gone, so the session in it cannot continue`,
+        detail: `the sandbox ${OWN} is gone or was made by an older version, so the session in it cannot continue`,
       },
       [],
     ]);
+  });
+
+  // 前の版は、実行の場所のすべてを書かせた。
+  describe("when it may write to more than it must", () => {
+    const WHOLE = { existing: [OWN], writable: ["/runs/run-2"] };
+
+    test("makes one anew", async () => {
+      const { opened, calls } = await open({ ...WHOLE, mode: "reuse" });
+
+      expect([opened.ok && opened.needsSetup, calls[0]]).toEqual([
+        true,
+        `remove ${OWN}`,
+      ]);
+    });
+
+    test("does not resume a session in it", async () => {
+      const { opened, calls } = await open({ ...WHOLE, mode: "resume" });
+
+      expect([opened.ok, calls]).toEqual([false, []]);
+    });
   });
 
   test("does nothing when the sandboxes cannot be listed", async () => {

@@ -131,7 +131,7 @@ function claudeFiles(claudeTemp: string | null): string {
 export function confinementProfile(scope: ConfinementScope): string {
   const { userHome, worktree, clone, home, cacheDir, systemTempFolders } =
     scope;
-  const ownFolders = [worktree, clone, home, cacheDir];
+  const ownFolders = [worktree, clone, home, scope.outputs, cacheDir];
   const own = each("subpath", ownFolders);
   const readable = [
     ...ownFolders,
@@ -153,7 +153,7 @@ export function confinementProfile(scope: ConfinementScope): string {
 (deny file-write*)
 (allow file-write* ${temp} (subpath "${SHARED_TEMP}") (subpath "/dev"))
 (deny file-write* (regex #"${OUTSIDE_TEMP}"))
-(allow file-write* ${own} ${each("prefix", scope.outputs)})
+(allow file-write* ${own})
 ${claudeFiles(scope.claudeTemp)}(deny file-write* ${each("literal", roots)} ${each("prefix", toolPlaces)} ${gitSettings(scope)})
 (deny user-preference-write)
 (deny file-read* (regex #"^${inPattern(userHome)}/[^.]"))

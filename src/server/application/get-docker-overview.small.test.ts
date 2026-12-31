@@ -43,6 +43,7 @@ async function read(world: World = {}) {
     cpus: 2,
     memoryMib: 2048,
     createdAt: NOW,
+    writable: [],
   });
   const get = createGetDockerOverview({
     workItems: { findById: (id) => items.get(id) },

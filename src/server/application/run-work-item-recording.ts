@@ -1,4 +1,8 @@
-import { recordingVideoPath } from "@/server/application/run-paths";
+import {
+  recordingVideoPath,
+  type RunOutput,
+  runOutputOf,
+} from "@/server/application/run-paths";
 import {
   leftOf,
   type RunContext,
@@ -41,12 +45,17 @@ export function recordingScriptFor(context: RunContext): string | undefined {
     : screenScriptPathOf(context);
 }
 
+// 録画の、書かせる場所と、残す場所。
+function videoOf({ deps, run }: RunContext): RunOutput {
+  return runOutputOf(deps.dirs, run, recordingVideoPath);
+}
+
 // 録画を消す。消せたかを返す。消せなくても、実行の結果を変えないよう、例外にしない。
 async function clearVideo(context: RunContext): Promise<boolean> {
   const { deps, run } = context;
   let cleared = true;
   try {
-    await deps.recordingFiles.clear(recordingVideoPath(deps.dirs, run.id));
+    await deps.runOutputs.prepare(videoOf(context));
   } catch (error) {
     deps.logError(`Failed to clear the recording of run ${run.id}:`, error);
     cleared = false;
@@ -115,7 +124,7 @@ async function record(
   readonly reason: RecordingReason | undefined;
   readonly needsRestore?: true;
 }> {
-  const { deps, run } = context;
+  const { deps } = context;
   const timeLeftMs = leftOf(() => context.usage.timeLeft());
   if (timeLeftMs <= 0) return { reason: "time_short" };
   const script = await deps.recordingFiles.sizeOf(screenScriptPathOf(context));
@@ -127,15 +136,14 @@ async function record(
   const failed = await runScreenCommand(context, command, {
     capMs: RECORDING_LIMITS.capMs,
     timeLeftMs,
-    output: { AFK_RECORDING_OUTPUT: recordingVideoPath(deps.dirs, run.id) },
+    output: { AFK_RECORDING_OUTPUT: videoOf(context).written },
   });
   const left = (await tidyWorktree(context, base.headSha, AFTER_COMMAND))
     ? {}
     : ({ needsRestore: true } as const);
   if (failed !== undefined) return { reason: failed, ...left };
-  const bytes = await deps.recordingFiles.sizeOf(
-    recordingVideoPath(deps.dirs, run.id),
-  );
+  await deps.runOutputs.take(videoOf(context));
+  const bytes = await deps.recordingFiles.sizeOf(videoOf(context).kept);
   context.stop.check();
   return { reason: videoProblem(bytes), ...left };
 }

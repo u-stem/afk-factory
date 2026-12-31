@@ -43,6 +43,7 @@ const info = (name: string, running: boolean): SandboxInfo => ({
   cpus: 2,
   memoryMib: 2048,
   createdAt: NOW,
+  writable: [],
 });
 
 async function tend(world: World) {

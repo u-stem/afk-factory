@@ -400,7 +400,7 @@ describe("a command that runs in the confinement", () => {
           worktree: "/w",
           clone: "/c",
           home: "/h",
-          outputs: [],
+          outputs: "/data/out",
           runFolders: [],
         },
       },

@@ -73,6 +73,7 @@ import type { RunCleanupRepository } from "@/server/application/ports/run-cleanu
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunImageFiles } from "@/server/application/ports/run-image-files";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import type { RunOutputs } from "@/server/application/ports/run-outputs";
 import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type {
   Run,
@@ -263,6 +264,8 @@ export type RunWorkItemDeps = {
   readonly commands: CommandRunner;
   /** ミューテーションテストのコマンドが書く報告を、消して読む。 */
   readonly mutationReport: MutationReportFile;
+  /** コマンドが、作業のフォルダの外に書くものの受け渡し。 */
+  readonly runOutputs: RunOutputs;
   /** ミューテーションテストを流したか、流さなかった記録を、書いて読む。途中で止まった実行の片づけと、PR の本文の記録にも使う。 */
   readonly mutationTests: MutationTestRepository;
   /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめ、録画を消す。 */

@@ -248,7 +248,7 @@ const CONFINED = {
     worktree: "/w",
     clone: "/c",
     home: "/h",
-    outputs: [],
+    outputs: "/data/out",
     runFolders: [],
   },
 } as const;
@@ -377,14 +377,11 @@ function setUp(options: Options = {}) {
     apiCalls: { listByLaunch: () => [] },
     prePrReviews: createFakePrePrReviews(),
     reviewReaders: createFakeReviewReaders(),
-    mutationReport: {
-      clear: async () => {},
-      read: async () => ({ kind: "missing" }),
-    },
+    mutationReport: { read: async () => ({ kind: "missing" }) },
+    runOutputs: { prepare: async () => {}, take: async () => {} },
     mutationTests: createFakeMutationTests(),
     recordingFiles: {
       sizeOf: () => Promise.reject(new Error("not used")),
-      clear: () => Promise.reject(new Error("not used")),
     },
     runRecordings: createFakeRunRecordings(),
     screenshotFiles: createFakeScreenshotFiles(),

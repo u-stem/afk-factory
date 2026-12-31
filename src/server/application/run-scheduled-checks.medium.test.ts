@@ -55,7 +55,7 @@ const PATHS = {
   worktree: "/w",
   clone: "/c",
   home: "/h",
-  outputs: [],
+  outputs: "/data/out",
   runFolders: [],
 };
 const CONFINED = {

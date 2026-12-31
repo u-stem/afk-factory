@@ -65,6 +65,7 @@ async function read(world: World = {}, id = "item-1") {
                   cpus: 2,
                   memoryMib: 2048,
                   createdAt: NOW,
+                  writable: [],
                 },
               ];
             },
