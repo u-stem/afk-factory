@@ -1,9 +1,6 @@
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
-import type {
-  GateQuestion,
-  unansweredOf,
-} from "@/client/features/work-items/lib/gate-answers";
+import type { unansweredOf } from "@/client/features/work-items/lib/question-answers";
 import { formatDateTime } from "@/shared/date-format";
 import { leftMustObjections } from "@/shared/design-refutation-text";
 import {
@@ -11,11 +8,11 @@ import {
   DESIGN_SPLIT_TEXTS,
   type DesignView,
   GATE_DOCUMENT_TEXTS,
-  GATE_QUESTION_TEXTS,
   GATE_WARNING_TEXTS,
   type GateDocument,
   pointsOutside,
   proposesSplit,
+  QUESTION_TEXTS,
   type RequirementsView,
 } from "@/shared/gate-document-text";
 import {
@@ -237,7 +234,7 @@ function leftEffectsOf(
 ): readonly string[] {
   return unanswered.recommended + unanswered.open === 0
     ? []
-    : [GATE_QUESTION_TEXTS.unansweredEffect(unanswered)];
+    : [QUESTION_TEXTS.unansweredEffect(unanswered)];
 }
 
 /**
@@ -261,7 +258,7 @@ export function approvalEffectOf(
   requirements?: UnapprovedRequirements,
   judgedHardToUndo = false,
   answering?: {
-    readonly questions: readonly GateQuestion[];
+    readonly questions: Parameters<typeof pointsOutside>[1];
     readonly unanswered: ReturnType<typeof unansweredOf>;
   },
 ): string | undefined {

@@ -25,11 +25,11 @@ import {
   type DesignView,
   FULL_TEXT_LABELS,
   GATE_DOCUMENT_TEXTS,
-  GATE_QUESTION_TEXTS,
   notApplicableSectionsText,
   orderedSplitChildren,
   pointsOutside,
   proposesSplit,
+  QUESTION_TEXTS,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   type RequirementsView,
@@ -258,7 +258,7 @@ function DecidedList({ answers }: { answers: DesignView["answers"] }) {
   return (
     <div>
       <DesignSectionLabel prominent>
-        {GATE_QUESTION_TEXTS.decided}
+        {QUESTION_TEXTS.decided}
       </DesignSectionLabel>
       <dl className="mt-2.5 divide-y rounded-xl border bg-card px-4">
         {answers.map(({ question, answer }, index) => (
@@ -267,7 +267,7 @@ function DecidedList({ answers }: { answers: DesignView["answers"] }) {
               <Phrases text={question} />
             </dt>
             <dd className="mt-0.5 text-sm/6 wrap-anywhere">
-              {answer ?? GATE_QUESTION_TEXTS.skipped}
+              {answer ?? QUESTION_TEXTS.skipped}
             </dd>
           </div>
         ))}
@@ -389,7 +389,7 @@ function OverviewedDesign({
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。`requirements` は、図解の下の全文に合わせて出す要件。`questions` は、人が答える問い(`GateQuestions`)。`mockup` は、画面のモックアップ。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証と全文に渡す(`GateDocumentContent`)。
+ * @param props `design` は、実行の設計。`requirements` は、図解の下の全文に合わせて出す要件。`questions` は、人が答える問い(`QuestionList`)。`mockup` は、画面のモックアップ。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証と全文に渡す(`GateDocumentContent`)。
  */
 function DesignContent(props: DesignContentProps) {
   const { design, mockup, acceptanceCriteria, disclosure } = props;
@@ -564,7 +564,7 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、図解のある設計だけが使う。`questions` は、人が答える問い(`GateQuestions`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、図解のある設計だけが使う。`questions` は、人が答える問い(`QuestionList`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。
  */
 export function GateDocumentContent({
   requirements,

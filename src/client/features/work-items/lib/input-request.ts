@@ -6,6 +6,11 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  type AnswerChoice,
+  answersToSend,
+  type Question,
+} from "@/client/features/work-items/lib/question-answers";
+import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
   groupFieldErrors,
@@ -16,6 +21,30 @@ import {
   CONTINUE_CONFLICT_TEXTS,
 } from "@/shared/action-conflict-text";
 import { describeFieldError } from "@/shared/field-error-text";
+
+/**
+ * 「続ける」で渡す文。「決めること」への答えを1件1行で並べ、その後に、人が書いた補足を置く。
+ *
+ * 続きの実行には、エージェントの最後の文を渡さないので、何への答えかも書く。
+ *
+ * @param questions 要点の問い。
+ * @param choices 問いと同じ順の選び。
+ * @param note 人が書いた補足。
+ * @returns 渡す文。答えも補足もなければ空。
+ */
+export function noteWithAnswers(
+  questions: readonly Question[],
+  choices: readonly AnswerChoice[],
+  note: string,
+): string {
+  const answers = answersToSend(questions, choices).map(
+    ({ question, answer }) =>
+      `「${questions[question]?.text ?? ""}」には「${answer}」`,
+  );
+  return [answers.join("\n"), note.trim()]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
 
 /** 入力待ちのカードで、エラーを結ぶ欄の名前。欄は、補足だけである。 */
 type InputErrorField = "note";

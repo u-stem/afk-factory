@@ -185,6 +185,7 @@ export function FooterMessageRow({
  * 広い幅では、⌘ + Enter(Apple 以外は Ctrl + Enter)の印を添える。
  * Enter だけで送る入力欄に置くときは、`showShortcut` を false にして、印を出さない。
  * `disabled` は、押せない見た目と読み上げ(`aria-disabled`)にする。フォーカスは受けたまま残す。
+ * `outline` は、隣にもっと勧める操作があるときに、枠線だけの見た目にする。打鍵の印は、塗りの地に合わせた色なので、出さない。
  * `saved` のあいだは、文字の代わりにチェックの印を出す(`PendingLabel` の `done`)。
  * `pendingText` は、回る印の間に読み上げに足す文。保存でない操作(承認など)では、その操作に合った文を渡す。
  * `describedBy` は、ボタンが何をするかを言う文の要素の `id`。読み上げが、ボタンの名前の後に読む。
@@ -198,6 +199,7 @@ export function SaveButton({
   saved = false,
   showShortcut = true,
   disabled = false,
+  outline = false,
   describedBy,
   className,
 }: {
@@ -208,6 +210,7 @@ export function SaveButton({
   saved?: boolean;
   showShortcut?: boolean;
   disabled?: boolean;
+  outline?: boolean;
   describedBy?: string;
   className?: string;
 }) {
@@ -216,9 +219,13 @@ export function SaveButton({
   return (
     <Button
       asChild
+      variant={outline ? "outline" : "default"}
       className={cn(
         // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
-        "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary",
+        "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+        outline
+          ? "aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
+          : "aria-disabled:hover:bg-primary",
         MOTION_BUTTON_TRANSITION,
         className,
       )}
@@ -232,7 +239,7 @@ export function SaveButton({
       >
         <PendingLabel pending={pending} pendingText={pendingText} done={saved}>
           {label}
-          {showShortcut && (
+          {showShortcut && !outline && (
             // 打鍵の地は塗らず、枠にする。薄く塗ると、ボタンの地との混ざりで、字の濃淡の差が 4.5:1 を割るため。
             <span
               aria-hidden="true"

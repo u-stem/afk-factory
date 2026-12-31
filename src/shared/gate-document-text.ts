@@ -199,7 +199,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
  * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
  */
-export const GATE_QUESTION_TEXTS = {
+export const QUESTION_TEXTS = {
   heading: "決めること",
   decided: "決めたこと",
   recommended: "おすすめ",

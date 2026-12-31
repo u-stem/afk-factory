@@ -16,12 +16,18 @@ type InputFailureKind = NonNullable<
  * 入力待ちのカードと、`afktory show` の節が使う、小見出しと注意書きの文。
  *
  * エージェントの最後の文は、エージェントが書いたもので、ファクトリーが確かめていない。そのことを、小見出しの下に添える。
+ * `briefNote` は、最後の文の要点に添える。要点を出すときは、最後の文は、小見出しを押すと開く形に畳む。
+ * `unanswered` は、「決めること」に答えずに続けると起きること。引数は、答えていない問いの数である。
  * `continueHint` は、「続ける」が何をするかを言う文で、1文ずつの並び。画面は、つなげて1行にする。`afktory show` は、1文ずつの行にする。
  */
 export const INPUT_REQUEST_TEXTS = {
   factsHeading: "ファクトリーが確認したこと",
   messageHeading: "エージェントが最後に書いた文",
   messageNote: "エージェントが書いたもので、ファクトリーは確認していません。",
+  briefNote:
+    "エージェントの報告をまとめたもので、ファクトリーは確認していません。",
+  unanswered: (count: number): string =>
+    `未回答の点が${count}件あり、また止まることがあります。`,
   messageTruncated: "長いため前の部分を省いています。",
   messageGone: "エージェントの最後の文は残っていません。",
   noteHeading: "補足",

@@ -34,12 +34,21 @@ function rowOf(label: string, facts: InputFacts | null = FACTS) {
 }
 
 describe("INPUT_REQUEST_TEXTS", () => {
+  test("tells what a question without an answer can cause", () => {
+    expect(INPUT_REQUEST_TEXTS.unanswered(2)).toBe(
+      "未回答の点が2件あり、また止まることがあります。",
+    );
+  });
+
   test("names the notes of the card in the words of the screen and the CLI", () => {
     expect(INPUT_REQUEST_TEXTS).toEqual({
       factsHeading: "ファクトリーが確認したこと",
       messageHeading: "エージェントが最後に書いた文",
       messageNote:
         "エージェントが書いたもので、ファクトリーは確認していません。",
+      briefNote:
+        "エージェントの報告をまとめたもので、ファクトリーは確認していません。",
+      unanswered: expect.any(Function),
       messageTruncated: "長いため前の部分を省いています。",
       messageGone: "エージェントの最後の文は残っていません。",
       noteHeading: "補足",
