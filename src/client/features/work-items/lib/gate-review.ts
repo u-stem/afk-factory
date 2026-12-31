@@ -205,6 +205,21 @@ export function gateConflictMessage(
     : CI_FILES_WORKTREE_MISSING_MESSAGE;
 }
 
+// 戻しにくい変更の知らせ。設計の要点があれば、取り返しがつかないことと戻し方は、そこに書いてあるので、書いていないときだけ知らせる。
+function undoWarningsOf(
+  { details, overview }: Pick<DesignView, "details" | "overview">,
+  judgedHardToUndo: boolean,
+): readonly string[] {
+  const migrates = details?.sections.some(({ kind }) => kind === "migration");
+  if (overview === null) {
+    if (migrates === true) return [GATE_WARNING_TEXTS.hardToUndo];
+    return judgedHardToUndo ? [GATE_WARNING_TEXTS.judgedHardToUndo] : [];
+  }
+  if (overview.irreversible.length > 0 || overview.rollback !== null) return [];
+  if (migrates === true) return [GATE_WARNING_TEXTS.unshownMigration];
+  return judgedHardToUndo ? [GATE_WARNING_TEXTS.judgedButNotWritten] : [];
+}
+
 // 設計を承認する前に、人に知らせること。残った MUST の反論(読み戻せない記録を含む)と、戻しにくい変更である。
 // どれも、門をまとめた流れを止める理由になる(サーバーの `holdsAtGate`)。
 function designWarningsOf(
@@ -212,19 +227,14 @@ function designWarningsOf(
   judgedHardToUndo: boolean,
 ): readonly string[] {
   if (gate.document !== "design") return [];
-  const { refutation, details } = gate.content;
+  const { refutation } = gate.content;
   const left = leftMustObjections(refutation).length;
-  const migrates = details?.sections.some(({ kind }) => kind === "migration");
   return [
     ...(left === 0 ? [] : [GATE_WARNING_TEXTS.leftMust(left)]),
     ...(refutation?.reason === "unreadable_record"
       ? [GATE_WARNING_TEXTS.unreadableRefutation]
       : []),
-    ...(migrates === true
-      ? [GATE_WARNING_TEXTS.hardToUndo]
-      : judgedHardToUndo
-        ? [GATE_WARNING_TEXTS.judgedHardToUndo]
-        : []),
+    ...undoWarningsOf(gate.content, judgedHardToUndo),
   ];
 }
 
@@ -250,7 +260,7 @@ function leftEffectsOf(
  * @param gate 確認を待っている実行と文書(`gateOf`)。
  * @param requirements 設計と一緒に承認する要件(`unapprovedRequirementsOf`)。なければ undefined。
  * @param judgedHardToUndo 着手の前のパターンの判断が、間違えると戻しにくい変更としたか(API の `patternHardToUndo`)。
- * @param answering 図解の問いと、まだ答えていない問いの数(`unansweredOf`)。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
+ * @param answering 要点の問いと、まだ答えていない問いの数(`unansweredOf`)。問いに入っている点は、人が答えるので、勧めを受け入れることの文を出さない。問いを見せていなければ省く。
  * @returns 1行の文。出すことがなければ undefined。
  */
 export function approvalEffectOf(

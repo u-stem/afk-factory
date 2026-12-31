@@ -173,9 +173,9 @@ function toDesignResponse(run: ListedRun) {
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
-        // 人が確かめるための図解。文は、エージェントが書いた文。描いていない設計は null。MCP の入口には出さない。
+        // 人が確かめるための要点。文は、エージェントが書いた文。まとめていない設計は null。MCP の入口には出さない。
         overview: design.overview ?? null,
-        // 図解の問いと、人が承認と一緒に答えた答え。図解の問いの順。答えていない問いの答えは null。承認の前は空。答えは、人が書いた文か、エージェントが書いた選択肢。MCP の入口には出さない。
+        // 要点の問いと、人が承認と一緒に答えた答え。要点の問いの順。答えていない問いの答えは null。承認の前は空。答えは、人が書いた文か、エージェントが書いた選択肢。MCP の入口には出さない。
         answers: answeredQuestions(design),
         // 画面のモックアップを作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
         // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。

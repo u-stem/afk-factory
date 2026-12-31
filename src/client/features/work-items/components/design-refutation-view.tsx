@@ -146,7 +146,7 @@ function DroppedList({
  * ほかの反論と、受け取らなかった反論は、門の画面が長くなりすぎないよう、1行に畳む。残った MUST がなければ、結果の1行が、その行になる。
  * 開閉は、分ける案のサブタスクと同じ部品と動きである。
  *
- * @param props `refutation` は、反証の記録。反証より前に書いた設計では null。`disclosure` は、畳んだ反論の開閉(`useDesignDisclosure`)。`prominent` は、図解と並べて出すか(`DesignSectionLabel`)。
+ * @param props `refutation` は、反証の記録。反証より前に書いた設計では null。`disclosure` は、畳んだ反論の開閉(`useDesignDisclosure`)。`prominent` は、要点と並べて出すか(`DesignSectionLabel`)。
  */
 export function DesignRefutationContent({
   refutation,

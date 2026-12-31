@@ -25,6 +25,17 @@ describe("readQuestion", () => {
     ).toEqual(QUESTION);
   });
 
+  test("takes the marks of code out of every field", () => {
+    expect(
+      readQuestion({
+        text: "Which `licence`?",
+        options: ["`MIT`", "Apache-2.0"],
+        recommended: 1,
+        reason: "It `asks` little.",
+      }),
+    ).toEqual(QUESTION);
+  });
+
   test("leaves out a question without a text", () => {
     expect(readQuestion({ ...QUESTION, text: " \n" })).toBeUndefined();
   });

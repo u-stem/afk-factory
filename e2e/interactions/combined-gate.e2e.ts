@@ -1,7 +1,7 @@
 /**
  * 要件と設計の門をまとめた確認を確かめる。
  *
- * 図解を先に出して、承認のボタンが1つであることと、要件からやり直すダイアログの説明を確かめる。
+ * 要点を先に出して、承認のボタンが1つであることと、要件からやり直すダイアログの説明を確かめる。
  * 畳んだ全文は、キーボードで開くと、要件と設計の両方が出ることも確かめる。
  * 直さなかった反論は開いたままで、ほかの反論は押すと開くことも確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
@@ -22,7 +22,7 @@ test("the combined gate shows the overview with one approval, and the redo says 
   );
   const section = page.getByRole("region", { name: "要件と設計の確認" });
   await expect(
-    section.getByRole("heading", { name: "在庫が減ってから知らせるまで" }),
+    section.getByRole("heading", { name: "取り返しがつかないこと" }),
   ).toBeVisible();
   await expect(
     section.getByRole("button", { name: "この設計で進める" }),
@@ -69,7 +69,7 @@ test.describe("on the narrowest phone", () => {
       "在庫が少なくなった商品を、店の人にメールで知らせる",
     );
     await expect(
-      page.getByRole("heading", { name: "商品ごとの数の決め方" }),
+      page.getByRole("heading", { name: "採らなかった案" }),
     ).toBeVisible();
 
     const { frame, content } = await page.locator("html").evaluate((root) => ({

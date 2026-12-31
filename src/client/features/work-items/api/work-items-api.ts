@@ -445,7 +445,7 @@ export type DesignApproval = {
  * @param id タスクの ID。
  * @param runId 実行の ID。
  * @param digest 画面が見せた文書の指紋。
- * @param design 設計の確認だけで送るもの。`requirementsDigest` は、一緒に承認する要件の指紋で、要件を一緒に見せていなければ省く。`answers` は、図解の問いへの答えで、なければ空。
+ * @param design 設計の確認だけで送るもの。`requirementsDigest` は、一緒に承認する要件の指紋で、要件を一緒に見せていなければ省く。`answers` は、要点の問いへの答えで、なければ空。
  * @returns 成功か、失敗の理由。
  */
 export async function approveGateDocument(

@@ -56,7 +56,7 @@ function mayMean(
  *
  * 意味のなかった問いは、画面が出していないので、「未回答」としても見せない。
  *
- * @param questions 図解の問い。
+ * @param questions 要点の問い。
  * @param answers 問いと同じ順の、残した答え。人が答えずに承認した設計では空。
  * @returns 出す問いと答え。
  */

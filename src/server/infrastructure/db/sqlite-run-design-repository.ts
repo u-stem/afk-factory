@@ -48,7 +48,7 @@ type DesignRows = {
   readonly mockup: MockupHead | null;
   /** 今の見本である直し。 */
   readonly revision: (MockupHead & { readonly number: number }) | null;
-  /** 図解の JSON 文字列。 */
+  /** 要点の JSON 文字列。 */
   readonly overview: string | null;
 };
 
@@ -147,7 +147,7 @@ export function createSqliteRunDesignRepository(
     // 直しを選んだら、読み戻せなくても、最初の見本には戻らない。
     const selected = revision ?? first;
     const mockup = selected === null ? undefined : readMockupHead(selected);
-    // 図解は、設計の読み方の1つなので、読み戻せなければ、ないものとして、設計の全文を見せる。
+    // 要点は、設計の読み方の1つなので、読み戻せなければ、ないものとして、設計の全文を見せる。
     const overview = parseStoredOverview(storedOverview);
     const points = [...design.openQuestions, ...(mockup?.openPoints ?? [])].map(
       withoutAnswerMark,

@@ -145,6 +145,8 @@ export const COMBINED_GATE_TEXTS = {
  * - `unreadableRefutation`: 反証の記録を読み戻せないので、残った反論があるかを言えない
  * - `hardToUndo`: 設計が「移行と戻し方」の節を持つ
  * - `judgedHardToUndo`: 着手の前の判断だけが、戻しにくいとした。設計とは見方が割れているので、節がないことも言う
+ * - `unshownMigration`: 設計は「移行と戻し方」の節を持つが、設計の要点が、戻すことに触れていない
+ * - `judgedButNotWritten`: 着手の前の判断だけが、戻しにくいとし、設計の要点が、戻すことに触れていない
  */
 export const GATE_WARNING_TEXTS = {
   leftMust: (count: number): string =>
@@ -154,6 +156,10 @@ export const GATE_WARNING_TEXTS = {
   hardToUndo: "戻しにくい変更を含みます。",
   judgedHardToUndo:
     "着手の前に、戻しにくい変更と判断しました。設計に「移行と戻し方」の節はありません。",
+  unshownMigration:
+    "設計に「移行と戻し方」の節があります。全文で確認してください。",
+  judgedButNotWritten:
+    "着手の前は、戻しにくい変更になると見ていましたが、この設計に、取り返しがつかないことは書かれていません。",
 } as const;
 
 /**
@@ -197,25 +203,27 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
  * 設計の確認で、人が答える問いの文字。
  *
  * - `heading`: 問いの並びの見出し
+ * - `yours`: 設計の確認の、問いの並びの見出し。設計の要点の中に並ぶので、誰が決めるかも言う
+ * - `resting`: 変えなくてよい問いの並びの前の1行。引数は、問いの数と、前に別の問いが並ぶか
  * - `decided`: 承認した設計の回に出す、答えの並びの見出し
  * - `recommended`: 勧める選択肢に添える印
  * - `own`: 選択肢を選ばずに、答えを書くこと
  * - `unanswered`: 答えのない問いの、答えの代わりの文
  * - `skipped`: 答えずに承認した問いの、答えの代わりの文
- * - `settled`: 設計がもう1つに決めている点を開く行。引数は、点の数と、人が答えを替えた数
  * - `needsRedo`: 今の設計ではできない選択肢に添える文
  * - `beyondDesign`: 今の設計ではできない選択肢を選んだときの、ボタンの近くの文。引数は、選んだ選択肢と、設計のやり直しを頼めるか
  * - `unansweredEffect`: 答えずに承認すると起きること。引数は、答えのない問いのうち、勧めのある問いと、ない問いの数である。勧めのある問いはその選択肢で進み、ない問いは実装が止まって問うことがある
  */
 export const QUESTION_TEXTS = {
   heading: "決めること",
+  yours: "あなたが決めること",
+  resting: (count: number, follows: boolean): string =>
+    `${follows ? "ほか" : ""}${count}件は、変えなければ、次のとおりに進みます。`,
   decided: "決めたこと",
   recommended: "おすすめ",
-  own: "自分で書く",
+  own: "ほかの答えを書く",
   unanswered: "回答してください",
   skipped: "未回答",
-  settled: (count: number, changed: number): string =>
-    `設計で決めてある点${count}件${changed === 0 ? "" : `（変更${changed}件）`}`,
   needsRedo: "設計のやり直しが必要です",
   beyondDesign: (option: string, redoable: boolean): string =>
     redoable
@@ -243,7 +251,7 @@ export const QUESTION_TEXTS = {
  * 承認した文書の点には、後ろに人の答えが添えてあるので(サーバーの `withAnswers`)、除いて比べる。
  *
  * @param points 要件か設計の、決まっていない点。
- * @param questions 図解の問い。
+ * @param questions 設計の要点の問い。
  */
 export function pointsOutside(
   points: readonly string[],
@@ -255,19 +263,42 @@ export function pointsOutside(
   );
 }
 
-/**
- * 図解の、今の動きと、変えた後の動きの箱の名前。
- *
- * - `design`: 設計の図解
- * - `description`: タスクの説明の図解。描いた図解は、完了した後も出るので、「今」とは言わない
- */
-export const OVERVIEW_LABELS = {
-  design: { before: "今", after: "この設計の後" },
-  description: { before: "作業の前", after: "作業の後" },
+/** タスクの説明の図解の、変える前と変えた後の箱の名前。描いた図解は、完了した後も出るので、「今」とは言わない。 */
+export const DESCRIPTION_CHANGE_LABELS = {
+  before: "作業の前",
+  after: "作業の後",
 } as const;
 
 /**
- * 図解の下に畳む、元の全文の行の文字。
+ * 設計の要点の言葉。承認する人が読む1ページの、見出しと、図に添える文である。
+ *
+ * - `irreversible`、`change`、`cautions`、`yourTurn`、`notDoing`、`alternatives`: 節の見出し
+ * - `merge`、`mergeEach`: 承認した後に人がすることのうち、どの設計にもある1段。後のものは、サブタスクに分ける設計に使う
+ * - `added`: 新しく増えるものの印の、読み上げの語
+ * - `you`: 流れの中の、人がする段の、読み上げの語
+ * - `allNew`: すべての段が新しい流れの題に添える文。段ごとの印は付けない
+ * - `omits`、`omitsFiles`: 図に、全部は載せていないこと
+ * - `fileChanges`: ファイルの変え方
+ */
+export const DESIGN_OVERVIEW_TEXTS = {
+  irreversible: "取り返しがつかないこと",
+  change: "変わるもの",
+  cautions: "知っておくこと",
+  yourTurn: "承認した後に、あなたがすること",
+  notDoing: "やらないこと",
+  alternatives: "採らなかった案",
+  merge: "PR を確認して、マージする",
+  mergeEach: "サブタスクごとに、PR を確認してマージする",
+  added: "追加",
+  you: "あなた",
+  allNew: "（すべて、新しく入る動きです）",
+  omits: "主な場合だけです。ほかは、下の全文にあります。",
+  omitsFiles: "ほかに変わるファイルは、下の全文にあります。",
+  fileChanges: { added: "追加", changed: "変更", removed: "削除" },
+} as const;
+
+/**
+ * 設計の要点か、説明の図解の下に畳む、元の全文の行の文字。
  *
  * - `design`: 設計だけを確かめるとき
  * - `combined`: 要件と設計を一緒に確かめるとき
@@ -339,6 +370,7 @@ export function notApplicableSectionsText(
  * 設計の分ける案の言葉。画面の「設計の確認」と実行の回の設計の行と、`afktory show` が、同じ言葉を使う。
  *
  * - `heading`: 分ける案の節の見出し
+ * - `prominentHeading`: 設計の要点と並べて出すときの見出し。引数は、サブタスクの件数である
  * - `noSplitReason`: 分けない設計の、理由の節の見出し
  * - `criteria`: 画面でサブタスクを開いたときの、受け持つ受け入れ条件の本文の見出し。サブタスクの説明の見出しと同じ言葉で、テストが確かめる
  * - `approveLabel`: サブタスクに分ける案のある設計の、承認のボタンの文字。押すと、サブタスクを足して、親はサブタスクを待つ
@@ -348,6 +380,8 @@ export function notApplicableSectionsText(
  */
 export const DESIGN_SPLIT_TEXTS = {
   heading: "分ける案",
+  prominentHeading: (count: number): string =>
+    `サブタスク${count}件に分けて進める`,
   noSplitReason: "分けない理由",
   criteria: "受け持つ受け入れ条件",
   approveLabel: "分けて進める",
@@ -542,7 +576,7 @@ export function requirementsLine(
  * サブタスクに分ける案があれば、サブタスクの件数を先に言う。
  * サブタスクに分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *
- * @param design 設計の、ファイルと決まっていない点と、図解と、人が答えた問い。
+ * @param design 設計の、ファイルと決まっていない点と、要点と、人が答えた問い。
  */
 export function designLine(
   design: Pick<DesignView, "files" | "openQuestions"> & {

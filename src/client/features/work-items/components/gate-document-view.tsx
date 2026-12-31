@@ -6,11 +6,12 @@ import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { DesignFold } from "@/client/features/work-items/components/design-fold";
+import { DesignOverviewContent } from "@/client/features/work-items/components/design-overview-view";
 import { DesignRefutationContent } from "@/client/features/work-items/components/design-refutation-view";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
-import { OverviewContent } from "@/client/features/work-items/components/overview-view";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
+import type { DesignOverviewView } from "@/client/features/work-items/lib/design-overview";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { leftMustObjections } from "@/shared/design-refutation-text";
@@ -24,7 +25,6 @@ import {
   GATE_DOCUMENT_TEXTS,
   notApplicableSectionsText,
   orderedSplitChildren,
-  OVERVIEW_LABELS,
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
@@ -85,7 +85,7 @@ function PlainListSection({
  * 決まっていない点は、設計と同じ一覧(`UnverifiedList`)で出す。
  * 実行の回の要件の行を開いたときと、「要件の確認」の節が、同じ中身を使う。
  *
- * @param props `requirements` は、実行の要件。`withoutQuestions` は、決まっていない点を、図解と並べて別に出しているか。
+ * @param props `requirements` は、実行の要件。`withoutQuestions` は、決まっていない点を、設計の要点の中に出しているか。
  */
 function RequirementsContent({
   requirements,
@@ -234,8 +234,6 @@ function OpenQuestions({
   );
 }
 
-type DesignOverviewView = NonNullable<DesignView["overview"]>;
-
 type DesignContentProps = {
   design: DesignView;
   requirements: RequirementsView | undefined;
@@ -313,8 +311,49 @@ function OpenPoints({
   );
 }
 
-// 図解のある設計の中身。図解、画面のモックアップ、決まっていない点、分ける案、見せる反証の順に出し、全文は畳む。
-// 分けない理由と、画面がない変更だという知らせと、残った問題のない反証は、判断に使わないので、全文の中に出す。
+// 要点の下に畳む全文。一緒に確かめる要件があれば、要件を先に置く。
+// 分けない理由と、画面がない変更だという知らせと、残った問題のない反証は、判断に使わないので、ここに出す。
+function DesignFullText({
+  requirements,
+  disclosure,
+  children,
+}: Pick<DesignContentProps, "requirements" | "disclosure"> & {
+  children: ReactNode;
+}) {
+  if (requirements === undefined) {
+    return (
+      <DesignFold
+        name="text"
+        text={FULL_TEXT_LABELS.design}
+        disclosure={disclosure}
+      >
+        <div className="space-y-3 pt-1 pb-2">{children}</div>
+      </DesignFold>
+    );
+  }
+  return (
+    <DesignFold
+      name="text"
+      text={FULL_TEXT_LABELS.combined}
+      disclosure={disclosure}
+    >
+      <div className="space-y-3 pt-1 pb-2">
+        <div className="border-b pb-3">
+          <h3 className="text-sm font-medium">
+            {GATE_DOCUMENT_TEXTS.requirements.label}
+          </h3>
+          <RequirementsContent requirements={requirements} withoutQuestions />
+        </div>
+        <h3 className="text-sm font-medium">
+          {GATE_DOCUMENT_TEXTS.design.label}
+        </h3>
+        {children}
+      </div>
+    </DesignFold>
+  );
+}
+
+// 要点のある設計の中身。要点の並び(`DesignOverviewContent`)に、モックアップ、残った反論、問い、分ける案を入れ、全文を畳む。
 function OverviewedDesign({
   overview,
   design,
@@ -343,69 +382,40 @@ function OverviewedDesign({
     />
   );
   return (
-    <div className="space-y-7 pt-1 pb-2">
-      <div className="space-y-4">
-        {overview.headline !== null && (
-          <p className="text-lg/7 font-semibold text-pretty">
-            <Phrases text={overview.headline} />
-          </p>
-        )}
-        <OverviewContent overview={overview} labels={OVERVIEW_LABELS.design} />
-      </div>
-      {!screenless && mockup}
-      <OpenPoints
-        overview={overview}
-        design={design}
-        requirements={requirements}
-        questions={questions}
-      />
-      {splits && split}
-      {objected && refutation}
-      <DesignFold
-        name="text"
-        text={
-          requirements === undefined
-            ? FULL_TEXT_LABELS.design
-            : FULL_TEXT_LABELS.combined
-        }
-        disclosure={disclosure}
-      >
-        <div className="space-y-3 pt-1 pb-2">
-          {requirements !== undefined && (
-            <div className="border-b pb-3">
-              <h3 className="text-sm font-medium">
-                {GATE_DOCUMENT_TEXTS.requirements.label}
-              </h3>
-              <RequirementsContent
-                requirements={requirements}
-                withoutQuestions
-              />
-            </div>
-          )}
-          {requirements !== undefined && (
-            <h3 className="text-sm font-medium">
-              {GATE_DOCUMENT_TEXTS.design.label}
-            </h3>
-          )}
+    <DesignOverviewContent
+      overview={overview}
+      mockup={!screenless && mockup}
+      objections={objected && refutation}
+      questions={
+        <OpenPoints
+          overview={overview}
+          design={design}
+          requirements={requirements}
+          questions={questions}
+        />
+      }
+      split={splits ? split : undefined}
+      fullText={
+        <DesignFullText requirements={requirements} disclosure={disclosure}>
           <DesignText design={design} mockup={screenless && mockup} />
           {!splits && split}
           {!objected && refutation}
-        </div>
-      </DesignFold>
-    </div>
+        </DesignFullText>
+      }
+    />
   );
 }
 
 /**
- * 設計の中身。図解があれば、図解と、判断に要る節を出し、全文を畳む(`OverviewedDesign`)。
- * 図解がなければ、全文、決まっていない点、分ける案、反証の順に出す。
+ * 設計の中身。要点があれば、要点を出し、全文を畳む(`OverviewedDesign`)。
+ * 要点がなければ、全文、決まっていない点、分ける案、反証の順に出す。
  *
  * 決まっていない点がなければ、その節は出さない。
  * 要約と方針と影響の範囲と節と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。`requirements` は、図解の下の全文に合わせて出す要件。`questions` は、人が答える問い(`QuestionList`)。`mockup` は、画面のモックアップ。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証と全文に渡す(`GateDocumentContent`)。
+ * @param props `design` は、実行の設計。`requirements` は、要点の下の全文に合わせて出す要件。`questions` は、人が答える問い(`QuestionList`)。`mockup` は、画面のモックアップ。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証と全文に渡す(`GateDocumentContent`)。
  */
 function DesignContent(props: DesignContentProps) {
   const { design, mockup, acceptanceCriteria, disclosure } = props;
@@ -432,6 +442,7 @@ function DesignContent(props: DesignContentProps) {
 type SplitChildView = NonNullable<DesignView["split"]>["children"][number];
 
 // 分ける案のサブタスクの1件。順番と題を太く、受け持つ受け入れ条件とブロック元と当てはまる節を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
+// 設計の要点の中では(`prominent`)、題だけを並べ、受け持つ条件などは、開いた中に出す。承認する人が先に知りたいのは、何件に、どう分けるかだからである。
 // 題は、書かれたとおりの文字で出す。説明は、要約と同じ安全な経路の Markdown で出す。
 // 条件の本文は、要件の受け入れ条件と同じく、書かれたとおりの文として出す。字の大きさは、上の説明(`Prose`)に揃える。並びの印は、要件の番号にする。本文が見つからなければ、見出しごと出さない。
 // 開閉は、実行の回の文書の行と同じ部品と動きである(`GateDocumentRow`)。門の画面が長くなりすぎないよう、初めは閉じておく。
@@ -442,13 +453,16 @@ function SplitChildRow({
   open,
   onToggle,
   bodyId,
+  prominent,
 }: {
   child: SplitChildView;
   acceptanceCriteria: readonly string[];
   open: boolean;
   onToggle: () => void;
   bodyId: string;
+  prominent: boolean;
 }) {
+  const facts = <Phrases text={splitChildFactsText(child)} />;
   const criteria = splitCriteriaItems(child.criteria, acceptanceCriteria);
   return (
     <li>
@@ -464,12 +478,19 @@ function SplitChildRow({
             {child.order}.
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm/5 font-medium wrap-anywhere">
+            <span
+              className={cn(
+                "block text-sm/5 wrap-anywhere",
+                !prominent && "font-medium",
+              )}
+            >
               {child.title}
             </span>
-            <span className="block text-xs/5 text-muted-foreground">
-              <Phrases text={splitChildFactsText(child)} />
-            </span>
+            {!prominent && (
+              <span className="block text-xs/5 text-muted-foreground">
+                {facts}
+              </span>
+            )}
           </span>
           <m.span
             aria-hidden="true"
@@ -495,6 +516,9 @@ function SplitChildRow({
               transition={HEIGHT_REVEAL}
             >
               <div className="space-y-3 pt-1 pb-2 pl-6">
+                {prominent && (
+                  <p className="text-xs/5 text-muted-foreground">{facts}</p>
+                )}
                 <Prose source={child.description} />
                 {criteria.length > 0 && (
                   <div>
@@ -557,7 +581,9 @@ function SplitContent({
   return (
     <div>
       <DesignSectionLabel prominent={prominent}>
-        {DESIGN_SPLIT_TEXTS.heading}
+        {prominent
+          ? DESIGN_SPLIT_TEXTS.prominentHeading(split.children.length)
+          : DESIGN_SPLIT_TEXTS.heading}
       </DesignSectionLabel>
       <ol className={cn("space-y-0.5", prominent ? "mt-2" : "mt-1")}>
         {orderedSplitChildren(split).map((child) => (
@@ -568,6 +594,7 @@ function SplitContent({
             open={disclosure.isOpen(child.order)}
             onToggle={disclosure.toggleOf(child.order)}
             bodyId={disclosure.bodyIdOf(child.order)}
+            prominent={prominent}
           />
         ))}
       </ol>
@@ -580,7 +607,7 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、図解のある設計だけが使う。`questions` は、人が答える問い(`QuestionList`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`requirements` は、設計と一緒に確かめる要件で、要点のある設計だけが使う。`questions` は、人が答える問い(`QuestionList`)で、確認の節だけが渡す。`mockup` は、設計に添えた画面のモックアップ(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブタスクを開いたときに出す。`disclosure` は、設計の分ける案のサブタスクの説明と、反証の反論と、全文の開閉(`useDesignDisclosure`)。
  */
 export function GateDocumentContent({
   requirements,

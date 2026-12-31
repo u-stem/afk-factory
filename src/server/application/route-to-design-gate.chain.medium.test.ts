@@ -9,15 +9,13 @@ import { createRedoGateDocument } from "@/server/application/redo-gate-document"
 import { createRedoMockup } from "@/server/application/redo-mockup";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { RunFailure } from "@/server/application/run-work-item-context";
-import {
-  OVERVIEW,
-  TRAILER,
-} from "@/server/application/run-work-item-context.test-support";
+import { TRAILER } from "@/server/application/run-work-item-context.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { DesignDraft } from "@/server/domain/design";
 import type { OverviewDraft } from "@/server/domain/design-overview";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type {
   ObjectionAnswer,
   ObjectionDraft,
@@ -138,7 +136,7 @@ type Setup = {
   readonly answered?: ObjectionAnswer["status"];
   /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
   readonly mockupPoints?: readonly string[];
-  /** 図解を頼まれたときの、決まっていない点から作った問い。省くと、ない。 */
+  /** 要点を頼まれたときの、決まっていない点から作った問い。省くと、ない。 */
   readonly questions?: OverviewDraft["questions"];
   /** 人が見本の直しを頼んだ後の、答え。省くと、文を「Revised」に変えた、決まっていない点のない見本。 */
   readonly revised?: unknown;
@@ -303,7 +301,7 @@ function world(setup: Setup = {}) {
         return answer({ objections });
       }
       if (request.launchLabel === "drawing_overview") {
-        return answer({ ...OVERVIEW, questions: setup.questions ?? [] });
+        return answer({ ...PLAIN_OVERVIEW, questions: setup.questions ?? [] });
       }
       if (request.launchLabel === "drawing_mockup") {
         const revising = mockupRevisions

@@ -7,6 +7,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { RunDesign } from "@/server/domain/design";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { QuestionAnswer } from "@/server/domain/gate-answers";
 import {
   GATE_DOCUMENT_NAMES,
@@ -655,10 +656,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
     redoOptions: [],
   });
   const OVERVIEW = {
-    headline: null,
-    before: "Off.",
-    after: "On.",
-    blocks: [],
+    ...PLAIN_OVERVIEW,
     questions: [asked("Which licence?", "The licence?"), asked("Who?")],
   };
 

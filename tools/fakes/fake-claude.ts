@@ -660,9 +660,44 @@ export const FAKE_BRIEF = {
   ],
 } as const;
 
-/** 偽の claude が書く、設計の図解。形は `infrastructure/design-overview-format.ts` に合わせる。 */
+/** 偽の claude が書く、設計の要点。形は `infrastructure/design-overview-format.ts` に合わせる。 */
 export const FAKE_OVERVIEW = {
   headline: "足したタスクが、一覧に出るようにする",
+  reason: "足したタスクを、一覧で見つけられない",
+  irreversible: [],
+  change: {
+    text: "今は、足したタスクが一覧に出ない。この後は、足すとすぐに出る",
+    figure: {
+      kind: "flow",
+      title: "偽の claude が描いた流れ",
+      omits: false,
+      trunk: [
+        { text: "タスクを足す", by: "you", added: false },
+        { text: "一覧に出る", by: "app", added: true },
+      ],
+      branches: [],
+    },
+  },
+  cautions: [],
+  rollback: null,
+  questions: [
+    {
+      text: "在庫が0のときは、行を隠しますか？",
+      options: ["隠さない", "隠す"],
+      recommended: 1,
+      reason: "隠すと、品切れに気づけないため。",
+      points: [1],
+      when: null,
+      redoOptions: [],
+    },
+  ],
+  yourTurn: [],
+  notDoing: [],
+  alternatives: [],
+} as const;
+
+/** 偽の claude が書く、タスクの説明の図解。形は `infrastructure/item-overview-format.ts` に合わせる。 */
+export const FAKE_ITEM_OVERVIEW = {
   before: "一覧に、足したタスクが出ない。",
   after: "一覧に、足したタスクが出る。",
   blocks: [
@@ -676,24 +711,6 @@ export const FAKE_OVERVIEW = {
       branches: [],
     },
   ],
-  questions: [
-    {
-      text: "在庫が0のときは、行を隠しますか？",
-      options: ["隠さない", "隠す"],
-      recommended: 1,
-      reason: "隠すと、品切れに気づけないため。",
-      points: [1],
-      when: null,
-      redoOptions: [],
-    },
-  ],
-} as const;
-
-/** 偽の claude が書く、タスクの説明の図解。設計の図解から、問いを除いたもの。形は `infrastructure/item-overview-format.ts` に合わせる。 */
-export const FAKE_ITEM_OVERVIEW = {
-  before: FAKE_OVERVIEW.before,
-  after: FAKE_OVERVIEW.after,
-  blocks: FAKE_OVERVIEW.blocks,
 } as const;
 
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
@@ -1286,7 +1303,8 @@ const FIXED_ANSWERS = [
   ["objections", FAKE_OBJECTIONS],
   ["html", FAKE_MOCKUP],
   ["dropped", FAKE_COORDINATION],
-  ["blocks", FAKE_OVERVIEW],
+  ["irreversible", FAKE_OVERVIEW],
+  ["blocks", FAKE_ITEM_OVERVIEW],
   ["headline", FAKE_BRIEF],
 ] as const;
 
@@ -1320,10 +1338,6 @@ function structuredAnswer(
   }
   if (isPrBodySchema(schema)) {
     return { value: { prBody: prText(session.title).body }, viaTool: false };
-  }
-  // タスクの説明の図解は、設計の図解と同じ欄を持ち、問いの欄だけがない。
-  if (hasProperty(schema, "blocks") && !hasProperty(schema, "questions")) {
-    return { value: FAKE_ITEM_OVERVIEW, viaTool: false };
   }
   const fixed = FIXED_ANSWERS.find(([key]) => hasProperty(schema, key));
   if (fixed !== undefined) return { value: fixed[1], viaTool: false };

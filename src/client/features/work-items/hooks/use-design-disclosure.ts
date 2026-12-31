@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState } from "react";
 
-/** 設計の中の、開閉する所。分ける案のサブタスクは順番(`order`)で、反証の反論の並びは `refutation` で、図解の下に畳む全文は `text` で指す。 */
+/** 設計の中の、開閉する所。分ける案のサブタスクは順番(`order`)で、反証の反論の並びは `refutation` で、要点の下に畳む全文は `text` で指す。 */
 export type DisclosureKey = number | "refutation" | "text";
 
 /**

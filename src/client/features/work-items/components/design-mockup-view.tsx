@@ -67,24 +67,31 @@ function RevisionNotice({ notice }: { notice: MockupRevisionNotice }) {
   );
 }
 
+// 見本の名前。設計の要点では、「変わるもの」の節の中の小見出しにする。
+function MockupLabel({ inOverview }: { inOverview: boolean }) {
+  return inOverview ? (
+    <h4 className="text-sm font-medium">{MOCKUP_LABEL}</h4>
+  ) : (
+    <DesignSectionLabel>{MOCKUP_LABEL}</DesignSectionLabel>
+  );
+}
+
 function DrawnMockup({
   itemId,
   runId,
   notice,
-  prominent,
+  inOverview,
 }: {
   itemId: string;
   runId: string;
   notice: MockupRevisionNotice | undefined;
-  prominent: boolean;
+  inOverview: boolean;
 }) {
   const { mockup, reload, reloaded } = useDesignMockup(itemId, runId);
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <DesignSectionLabel prominent={prominent}>
-          {MOCKUP_LABEL}
-        </DesignSectionLabel>
+        <MockupLabel inOverview={inOverview} />
         {mockup.kind === "ready" && (
           <EnlargeDialog
             trigger="大きく開く"
@@ -123,7 +130,7 @@ function DrawnMockup({
 }
 
 /**
- * 設計の「画面と出力」の節の下に出す、画面のモックアップ。図解のある設計では、図解の下に出す。
+ * 設計の「画面と出力」の節の下に出す、画面のモックアップ。要点のある設計では、要点の「変わるもの」の中に出す。
  *
  * 見本は、隔離した枠の中に、決まった高さで出す。枠の中の高さは、スクリプトを止めているので測れない。「大きく開く」で、画面いっぱいに出す。
  * 見本がないときは、理由を1行で出す。画面がない変更だという理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
@@ -145,8 +152,8 @@ export function DesignMockup({
 }) {
   if (gate.document !== "design") return null;
   const { mockup, mockupVersion, overview } = gate.content;
-  // 画面がない変更だという知らせは、図解があっても、畳んだ全文の中に出る。
-  const prominent = overview !== null && mockup?.outcome !== "not_needed";
+  // 画面がない変更だという知らせは、要点があっても、畳んだ全文の中に出る。
+  const inOverview = overview !== null && mockup?.outcome !== "not_needed";
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
     // 実行か見本の版が替わったら、前の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
@@ -156,15 +163,13 @@ export function DesignMockup({
         itemId={itemId}
         runId={runId}
         notice={notice}
-        prominent={prominent}
+        inOverview={inOverview}
       />
     );
   }
   return (
     <div>
-      <DesignSectionLabel prominent={prominent}>
-        {MOCKUP_LABEL}
-      </DesignSectionLabel>
+      <MockupLabel inOverview={inOverview} />
       <p className="mt-0.5 text-note/relaxed wrap-anywhere">
         {mockup.outcome === "not_needed" ? (
           mockup.reason

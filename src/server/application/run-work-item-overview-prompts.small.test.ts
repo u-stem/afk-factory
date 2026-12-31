@@ -7,6 +7,7 @@ import {
 
 const MATERIAL: OverviewMaterial = {
   title: "Retry after a failure",
+  description: "It stops at night.",
   design: {
     summary: "Try again.",
     approach: "Count the tries.",
@@ -22,9 +23,9 @@ const promptOf = (material: Partial<OverviewMaterial> = {}) =>
   overviewPrompt({ ...MATERIAL, ...material }, () => "n1");
 
 describe("overviewPrompt", () => {
-  test("passes the title and the design as fenced data", () => {
+  test("passes the title, the description and the design as fenced data", () => {
     expect(promptOf()).toContain(
-      "<work-item-n1>\nRetry after a failure\n</work-item-n1>\n\n<design-to-draw-n1>\nTry again.\n\nCount the tries.\n</design-to-draw-n1>",
+      "<work-item-n1>\nRetry after a failure\n</work-item-n1>\n\n<description-n1>\nIt stops at night.\n</description-n1>\n\n<design-to-draw-n1>\nTry again.\n\nCount the tries.\n</design-to-draw-n1>",
     );
   });
 
@@ -86,12 +87,17 @@ describe("overviewPrompt", () => {
     expect(promptOf()).not.toContain("<requirements-n1>");
   });
 
-  test.each([true, false])(
-    "asks to leave out the look of the screen only beside a mockup (%s)",
-    (drawn) => {
-      expect(promptOf({ drawn }).includes("別の見本がある")).toBe(drawn);
-    },
-  );
+  test.each([
+    ["for a figure without a mockup", false, true],
+    ["for no figure beside a mockup", true, false],
+  ])("asks %s", (_name, drawn, asks) => {
+    const prompt = promptOf({ drawn });
+
+    expect([
+      prompt.includes("`figure`"),
+      prompt.includes("別に作った見本"),
+    ]).toEqual([asks, !asks]);
+  });
 
   test("numbers the open points in a fence of their own, and asks for questions", () => {
     const prompt = promptOf({ open: ["Which failures?", "How many times?"] });

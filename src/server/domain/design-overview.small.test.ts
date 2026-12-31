@@ -2,193 +2,257 @@ import { describe, expect, test } from "bun:test";
 
 import {
   currentOverview,
+  type DesignFigure,
+  type DesignSource,
   type OverviewDraft,
   readOverview,
+  type RecordedOverview,
 } from "@/server/domain/design-overview";
-import type { OverviewBlock } from "@/server/domain/overview";
 
-const mark = (text: string) => ({ text, tone: "plain" }) as const;
-
-const TAGS: OverviewBlock = {
-  kind: "list",
-  title: "Not covered",
-  items: ["Login"],
+const SOURCE: DesignSource = {
+  text: [
+    "The command prints:",
+    "",
+    "```",
+    "name   count",
+    "tries  2",
+    "total  5",
+    "```",
+    "",
+    "`docs/new.md` is new.",
+  ].join("\n"),
+  files: ["LICENSE"],
 };
 
-const draft = (...blocks: readonly OverviewBlock[]) => ({
-  headline: "It retries by itself.",
-  before: "It stops.",
-  after: "It retries.",
-  blocks,
+const FLOW: DesignFigure = {
+  kind: "flow",
+  title: "After a failure",
+  omits: false,
+  trunk: [
+    { text: "It fails", by: "app", added: false },
+    { text: "It tries again", by: "app", added: true },
+  ],
+  branches: [{ when: "It fails twice", action: "Tell the person" }],
+};
+
+const FILES: DesignFigure = {
+  kind: "files",
+  title: "The files",
+  omits: true,
+  items: [
+    { path: "LICENSE", change: "added", note: "The terms" },
+    { path: "docs/new.md", change: "changed", note: "The guide" },
+  ],
+};
+
+const SAMPLE: DesignFigure = {
+  kind: "sample",
+  title: "What it prints",
+  omits: false,
+  lines: [
+    { text: "name  count", added: false },
+    { text: "total   5", added: true },
+  ],
+};
+
+const TABLE: DesignFigure = {
+  kind: "table",
+  title: "The cases",
+  omits: false,
+  head: ["Case", "Result"],
+  rows: [{ cells: ["Empty", "Nothing"], added: true }],
+};
+
+const ANSWER: OverviewDraft = {
+  headline: "It retries by itself",
+  reason: "A person has to press the button at night",
+  irreversible: ["The old records are gone"],
+  change: { text: "Now it stops. After this it retries", figure: FLOW },
+  cautions: ["It costs up to 1 dollar"],
+  rollback: "The new records cannot be read",
   questions: [],
-});
+  yourTurn: [
+    { at: "before_merge", text: "Check the name" },
+    { at: "after_merge", text: "Turn it on" },
+  ],
+  notDoing: ["It does not retry the review"],
+  alternatives: [{ option: "Retry forever", reason: "It costs too much" }],
+};
 
 const NONE = { requirements: [], design: [] };
 
-// 点のない設計の図解として、記録する形。
-const recorded = (overview: ReturnType<typeof draft>) => ({
-  ...overview,
+const RECORDED: RecordedOverview = {
+  ...ANSWER,
+  change: { text: ANSWER.change.text, figure: FLOW },
+  questions: [],
   requirementPoints: [],
-});
+};
 
-// 部品を1つだけ持つ答えを読む。
-const read = (block: OverviewBlock) =>
-  readOverview(draft(block), NONE)?.blocks[0];
+const read = (changed: Partial<OverviewDraft> = {}) =>
+  readOverview({ ...ANSWER, ...changed }, NONE, SOURCE);
+
+const readFigure = (figure: DesignFigure) =>
+  read({ change: { text: "It changes", figure } })?.change.figure;
 
 describe("readOverview", () => {
   test("keeps an answer whose fields are all filled", () => {
-    const flow: OverviewBlock = {
-      kind: "flow",
-      title: "Flow",
-      trunk: [mark("Failure")],
-      branches: [
-        {
-          when: mark("Network"),
-          action: "Try again",
-          note: "Twice at most",
-          result: mark("Goes on"),
-        },
-      ],
-    };
-
-    const steps: OverviewBlock = {
-      kind: "steps",
-      title: "Order",
-      items: [
-        { text: "Type a name", note: null },
-        { text: "Filter", note: "At once" },
-      ],
-    };
-    const numbers: OverviewBlock = {
-      kind: "numbers",
-      title: "Limits",
-      items: [{ value: "2 times", note: "In one run" }],
-    };
-    const full = draft(flow, steps, numbers, TAGS);
-
-    expect(readOverview(full, NONE)).toEqual(recorded(full));
+    expect(read()).toEqual(RECORDED);
   });
 
   test("reads nothing from an answer out of shape", () => {
-    expect(readOverview(undefined, NONE)).toBeUndefined();
-  });
-
-  test("goes without a headline that has no visible words", () => {
-    expect(
-      readOverview({ ...draft(TAGS), headline: "\u200b" }, NONE)?.headline,
-    ).toBeNull();
+    expect(readOverview(undefined, NONE, SOURCE)).toBeUndefined();
   });
 
   test.each<[string, Partial<OverviewDraft>]>([
-    ["what happens now", { before: " " }],
-    ["what happens after", { after: "\u200b" }],
-    ["any part", { blocks: [] }],
+    ["a headline", { headline: "\u200b" }],
+    ["what changes", { change: { text: " ", figure: FLOW } }],
   ])("reads nothing from an answer without %s", (_name, empty) => {
-    expect(readOverview({ ...draft(TAGS), ...empty }, NONE)).toBeUndefined();
+    expect(read(empty)).toBeUndefined();
   });
 
-  test("writes a text over several lines in one line, without hidden characters", () => {
-    expect(
-      readOverview({ ...draft(TAGS), before: "It\nstops\u202e." }, NONE)
-        ?.before,
-    ).toBe("It stops.");
-  });
-
-  test.each<[string, OverviewBlock]>([
-    ["flow", { kind: "flow", title: "Flow", trunk: [mark(" ")], branches: [] }],
-    [
-      "steps",
-      { kind: "steps", title: "Order", items: [{ text: " ", note: "n" }] },
-    ],
-    [
-      "numbers",
-      { kind: "numbers", title: "Limits", items: [{ value: " ", note: "n" }] },
-    ],
-    ["list", { kind: "list", title: "Not covered", items: [" "] }],
-    [
-      "table",
-      { kind: "table", title: "Cases", head: ["A", "B"], rows: [[mark("1")]] },
-    ],
-    ["diagram", { kind: "diagram", title: "Parts", source: "\n" }],
-  ])("drops a part of the kind %s without content", (_kind, block) => {
-    expect(readOverview(draft(TAGS, block), NONE)).toEqual(
-      recorded(draft(TAGS)),
+  test("writes a text over several lines in one line, without hidden characters and marks of code", () => {
+    expect(read({ headline: "It\nretries\u202e `npm test`" })?.headline).toBe(
+      "It retries npm test",
     );
   });
 
-  test("drops the rows of a table that do not fit its head", () => {
+  test("drops every item that has no visible words", () => {
     expect(
       read({
-        kind: "table",
-        title: "Cases",
-        head: ["Case", "Result"],
-        rows: [[mark("1")], [mark("2"), mark("ok")]],
-      }),
-    ).toMatchObject({ rows: [[mark("2"), mark("ok")]] });
-  });
-
-  test("drops the branches without a case or an action", () => {
-    const branch = { note: null, result: null } as const;
-
-    expect(
-      read({
-        kind: "flow",
-        title: "Flow",
-        trunk: [mark("Start")],
-        branches: [
-          { ...branch, when: mark(" "), action: "Stop" },
-          { ...branch, when: mark("Empty"), action: " " },
-          { ...branch, when: mark("Full"), action: "Go on" },
+        reason: " ",
+        irreversible: ["\u200b"],
+        cautions: [" ", "It costs"],
+        rollback: "``",
+        yourTurn: [{ at: "before_merge", text: " " }],
+        notDoing: [""],
+        alternatives: [
+          { option: " ", reason: "It costs" },
+          { option: "Retry forever", reason: " " },
         ],
       }),
-    ).toMatchObject({ branches: [{ when: mark("Full") }] });
+    ).toEqual({
+      ...RECORDED,
+      reason: null,
+      irreversible: [],
+      cautions: ["It costs"],
+      rollback: null,
+      yourTurn: [],
+      notDoing: [],
+      alternatives: [],
+    });
   });
 
-  test("reads an empty note and an empty result as none", () => {
+  test.each([undefined, null])(
+    "has no figure when the answer has none (%p)",
+    (figure) => {
+      expect(
+        read({ change: { text: "It changes", figure } })?.change.figure,
+      ).toBeNull();
+    },
+  );
+});
+
+describe("the figure of readOverview", () => {
+  test.each([
+    ["flow", FLOW],
+    ["files", FILES],
+    ["sample", SAMPLE],
+    ["table", TABLE],
+  ])("is kept when it is a %s that fits the design", (_kind, figure) => {
+    expect(readFigure(figure)).toEqual(figure);
+  });
+
+  test.each<[string, DesignFigure]>([
+    ["has no title", { ...FLOW, title: " " }],
+    [
+      "is a flow without a step",
+      { ...FLOW, trunk: [{ text: " ", by: "app", added: true }] },
+    ],
+    [
+      "is a sample with a line that the design does not have",
+      { ...SAMPLE, lines: [{ text: "total  6", added: true }] },
+    ],
+    [
+      "is a sample whose lines are in another order than in the design",
+      {
+        ...SAMPLE,
+        lines: [
+          { text: "total  5", added: false },
+          { text: "tries  2", added: false },
+        ],
+      },
+    ],
+    [
+      "is a sample of blank lines",
+      { ...SAMPLE, lines: [{ text: " ", added: false }] },
+    ],
+    [
+      "names a file that the design does not",
+      {
+        ...FILES,
+        items: [{ path: "NOTICE", change: "added", note: "The names" }],
+      },
+    ],
+    [
+      "has a file without a name",
+      { ...FILES, items: [{ path: " ", change: "added", note: "The names" }] },
+    ],
+    [
+      "has a file without a note",
+      { ...FILES, items: [{ path: "LICENSE", change: "added", note: " " }] },
+    ],
+    ["lists no file", { ...FILES, items: [] }],
+    [
+      "is a table without a row that fits its head",
+      { ...TABLE, rows: [{ cells: ["Empty"], added: false }] },
+    ],
+    ["is a table with a blank head", { ...TABLE, head: ["Case", " "] }],
+  ])("is dropped when it %s", (_name, figure) => {
+    expect(readFigure(figure)).toBeNull();
+  });
+
+  test("keeps the spaces that line up the columns of a sample", () => {
     expect(
-      read({
-        kind: "flow",
-        title: "Flow",
-        trunk: [mark("Start")],
+      readFigure({
+        ...SAMPLE,
+        lines: [{ text: "  total     5 \n", added: true }],
+      }),
+    ).toMatchObject({ lines: [{ text: "  total     5" }] });
+  });
+
+  test("keeps a blank line between the lines of a sample", () => {
+    const lines = [
+      { text: "name  count", added: false },
+      { text: "", added: false },
+      { text: "total  5", added: false },
+    ];
+
+    expect(readFigure({ ...SAMPLE, lines })).toMatchObject({ lines });
+  });
+
+  test("leaves out a branch without a case or an action", () => {
+    expect(
+      readFigure({
+        ...FLOW,
         branches: [
-          { when: mark("Full"), action: "Go on", note: " ", result: mark(" ") },
+          { when: " ", action: "Stop" },
+          { when: "Empty", action: " " },
+          { when: "Full", action: "Go on" },
         ],
       }),
-    ).toMatchObject({ branches: [{ note: null, result: null }] });
+    ).toMatchObject({ branches: [{ when: "Full", action: "Go on" }] });
   });
 
-  test("drops the row of a table that has an empty cell", () => {
+  test("leaves out a row with an empty cell", () => {
     expect(
-      read({
-        kind: "table",
-        title: "Cases",
-        head: ["Case", "Result"],
+      readFigure({
+        ...TABLE,
         rows: [
-          [mark("1"), mark(" ")],
-          [mark("2"), mark("ok")],
+          { cells: ["Empty", " "], added: false },
+          { cells: ["Full", "Go on"], added: false },
         ],
       }),
-    ).toMatchObject({ rows: [[mark("2"), mark("ok")]] });
-  });
-
-  test("takes the hidden characters out of the source of a diagram", () => {
-    expect(
-      read({
-        kind: "diagram",
-        title: "Parts",
-        source: "flowchart LR\n  a\u202e --> b",
-      }),
-    ).toMatchObject({ source: "flowchart LR\n  a --> b" });
-  });
-
-  test("keeps the source of a diagram over its lines", () => {
-    const diagram: OverviewBlock = {
-      kind: "diagram",
-      title: "Parts",
-      source: "flowchart LR\n  a --> b",
-    };
-
-    expect(read(diagram)).toEqual(diagram);
+    ).toMatchObject({ rows: [{ cells: ["Full", "Go on"] }] });
   });
 });
 
@@ -207,7 +271,7 @@ describe("the questions of readOverview", () => {
     redoOptions: [],
   };
   const questionsOf = (...questions: OverviewDraft["questions"][number][]) =>
-    readOverview({ ...draft(TAGS), questions }, OPEN)?.questions;
+    readOverview({ ...ANSWER, questions }, OPEN, SOURCE)?.questions;
 
   test("hold the points that they were made of, instead of their numbers", () => {
     expect(questionsOf(ASKED)).toEqual([
@@ -286,8 +350,8 @@ describe("currentOverview", () => {
     when: null,
     redoOptions: [],
   });
-  const overview = {
-    ...draft(TAGS),
+  const overview: RecordedOverview = {
+    ...RECORDED,
     questions: [
       asked("Licence?", "Which licence?", "The licence of the mockup?"),
       asked("Colour?", "Which colour?"),

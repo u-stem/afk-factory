@@ -13,11 +13,11 @@ import {
   createFakeRunDesigns,
   createFakeRunSessions,
   fakeContext,
-  OVERVIEW,
 } from "@/server/application/run-work-item-context.test-support";
 import { drawOverview } from "@/server/application/run-work-item-overview";
 import type { RunDesign } from "@/server/domain/design";
 import { OVERVIEW_LIMITS } from "@/server/domain/design-overview";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { RunRequirements } from "@/server/domain/requirements";
 
 const NOW = new Date("2026-12-31T00:00:00.000Z");
@@ -59,11 +59,11 @@ type Options = {
   readonly throws?: unknown;
   /** 答えの形が合わないか。 */
   readonly outOfShape?: boolean;
-  /** 図解の役割が、すでに使った金額(米ドル)。 */
+  /** 要点の役割が、すでに使った金額(米ドル)。 */
   readonly spentUsd?: number;
 };
 
-// 設計を記録した実行に、図解を頼む。
+// 設計を記録した実行に、要点を頼む。
 async function draw(options: Options = {}) {
   const base = fakeContext(NOW);
   const overviews = createFakeOverviews();
@@ -148,7 +148,7 @@ describe("drawOverview", () => {
     expect((await draw()).recorded).toEqual([
       {
         runId: "run-1",
-        overview: { ...OVERVIEW, requirementPoints: [] },
+        overview: { ...PLAIN_OVERVIEW, requirementPoints: [] },
         createdAt: NOW,
       },
     ]);
@@ -207,16 +207,27 @@ describe("drawOverview", () => {
     expect(asked[0]?.prompt).toContain("\n1. How many times?\n");
   });
 
-  test("tells the agent that a mockup shows the look of the screen", async () => {
+  test("asks for no figure when a mockup shows the screen", async () => {
     const { asked } = await draw({
       design: { ...DESIGN, mockup: { outcome: "drawn", reason: null } },
     });
 
-    expect(asked[0]?.prompt).toContain("別の見本がある");
+    expect(asked).toMatchObject([
+      {
+        prompt: expect.stringContaining("別に作った見本"),
+        schema: '{"title":"overview with a mockup"}',
+      },
+    ]);
+  });
+
+  test("passes the description, which may hold the reason for the change", async () => {
+    const { asked } = await draw();
+
+    expect(asked[0]?.prompt).toContain("<description-");
   });
 
   test.each<[string, RunDesign | null]>([
-    ["has an overview", { ...DESIGN, overview: OVERVIEW }],
+    ["has an overview", { ...DESIGN, overview: PLAIN_OVERVIEW }],
     ["cannot be read back", null],
   ])("asks for nothing when the design %s", async (_name, design) => {
     expect((await draw({ design })).asked).toEqual([]);

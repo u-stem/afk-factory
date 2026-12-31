@@ -6,6 +6,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { PLAIN_OVERVIEW } from "@/server/domain/design-overview.test-support";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -1406,14 +1407,7 @@ describe("number", () => {
       });
       createSqliteDesignOverviewRepository(db).record({
         runId: `run-of-${id}`,
-        overview: {
-          headline: null,
-          before: "Off.",
-          after: "On.",
-          blocks: [],
-          questions: [],
-          requirementPoints: [],
-        },
+        overview: { ...PLAIN_OVERVIEW, requirementPoints: [] },
         createdAt: CREATED_AT,
       });
     }

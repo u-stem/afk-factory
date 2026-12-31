@@ -8,7 +8,7 @@ import type { WorkItem } from "@/server/domain/work-item";
  */
 export const ITEM_OVERVIEW_MIN_LENGTH = 1000;
 
-/** タスクの図解の、部品の数の上限。設計の図解より少なくする。承認の判断ではなく、何の作業かをつかむために読むからである。 */
+/** タスクの図解の、部品の数の上限。承認の判断ではなく、何の作業かをつかむために読むので、少なくする。 */
 export const ITEM_OVERVIEW_BLOCKS_MAX = 3;
 
 /**

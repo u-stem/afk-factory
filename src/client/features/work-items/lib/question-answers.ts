@@ -71,16 +71,38 @@ export function questionsInPlay(
   return applicableQuestions(questions, (index) => answered[index]?.answer);
 }
 
-/**
- * 設計が、もう1つに決めている問いか。選択肢が、勧めるもの1つだけのとき。
- *
- * @param question 問い。
- */
-export function isSettled({
+// 設計が、もう1つに決めている問いか。選択肢が、勧めるもの1つだけのとき。
+const isSettled = ({
   options,
   recommended,
-}: Pick<Question, "options" | "recommended">): boolean {
-  return options.length === 1 && recommended === 1;
+}: Pick<Question, "options" | "recommended">): boolean =>
+  options.length === 1 && recommended === 1;
+
+/** 設計の確認で、理由まで開いて並べる問いの数。問いは、影響の大きい順に並んでいる。 */
+export const LEADING_QUESTIONS_MAX = 3;
+
+/**
+ * 変えなければ設計のとおりに進むので、設計の確認で、後ろに1行ずつまとめる問いを選ぶ。
+ *
+ * 設計がもう1つに決めている問いと、初めの数問(`LEADING_QUESTIONS_MAX`)より後の、勧めのある問いである。勧めのない問いは、人が答えないと進めないので、後ろの問いでも含めない。
+ * 今の選びでは決めない。答えるたびに、問いが2つの並びの間を動かないようにするためである。
+ *
+ * @param questions 問い。
+ * @returns 問いと同じ順の、後ろにまとめるか。
+ */
+export function restingQuestions(
+  questions: readonly Question[],
+): readonly boolean[] {
+  const assumed = questionsInPlay(questions, []);
+  let leading = 0;
+  return questions.map((asked, index) => {
+    if (isSettled(asked)) return true;
+    if (asked.recommended !== null && leading >= LEADING_QUESTIONS_MAX) {
+      return true;
+    }
+    if (assumed[index] === true) leading += 1;
+    return false;
+  });
 }
 
 /**
@@ -178,25 +200,6 @@ export function noteAfterAnswers(
   return [lines.join("\n"), note.trim()]
     .filter((part) => part !== "")
     .join("\n\n");
-}
-
-/**
- * 設計がもう1つに決めている問いのうち、人が答えを替えたものの数。今の選びでは答える意味のない問いは、出していないので、数えない。
- *
- * @param questions 問い。
- * @param choices 問いと同じ順の選び。
- */
-export function changedSettledCount(
-  questions: readonly Question[],
-  choices: readonly AnswerChoice[],
-): number {
-  const inPlay = questionsInPlay(questions, choices);
-  return questions.filter(
-    (asked, index) =>
-      inPlay[index] === true &&
-      isSettled(asked) &&
-      (choices[index]?.choice ?? 0) !== 0,
-  ).length;
 }
 
 /**

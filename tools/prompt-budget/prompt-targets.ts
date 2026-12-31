@@ -1487,7 +1487,14 @@ export const PROMPT_TARGETS = {
         noneOrOne(sample.word).flatMap((open) =>
           BOTH.map((drawn) =>
             overviewPrompt(
-              { title: sample.word, design, requirements, open, drawn },
+              {
+                title: sample.word,
+                description: sample.word,
+                design,
+                requirements,
+                open,
+                drawn,
+              },
               sampleNonce,
             ),
           ),

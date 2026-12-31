@@ -4,7 +4,10 @@ import {
   runLeftOf,
 } from "@/server/application/run-work-item-context";
 import { optionalLaunchFailure } from "@/server/application/run-work-item-optional-launch";
-import { overviewPrompt } from "@/server/application/run-work-item-overview-prompts";
+import {
+  designText,
+  overviewPrompt,
+} from "@/server/application/run-work-item-overview-prompts";
 import type { RunDesign } from "@/server/domain/design";
 import {
   OVERVIEW_LIMITS,
@@ -19,15 +22,15 @@ import {
 } from "@/server/domain/run-session";
 import { grantedCap } from "@/server/domain/stage-cap";
 
-// 図解のセッションの役割。
+// 要点のセッションの役割。
 const ROLE: SecondarySessionRole = "design_overview";
 
 /**
- * 記録した設計を、人が確かめるための図解にさせて、記録する。人の確認で止まる直前に流す。
+ * 記録した設計を、承認する人が読む要点にまとめさせて、記録する。人の確認で止まる直前に流す。
  *
- * 止まらない実行には頼まない。見る人がいないためである。図解がすでにあれば、頼み直さない。
+ * 止まらない実行には頼まない。見る人がいないためである。要点がすでにあれば、頼み直さない。
  * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。設計を書いたセッションを続けると、その長い文脈の分だけ、費用がかかるためである。
- * 描けなかったときは、理由をログに残し、図解なしで進む。画面は、設計の全文を見せる。
+ * まとめられなかったときは、理由をログに残し、要点なしで進む。画面は、設計の全文を見せる。
  * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
  *
  * @param context 設計を記録した実行。
@@ -79,23 +82,28 @@ async function askForOverview(
     }),
     fresh: true,
   });
+  const drawn = design.mockup?.outcome === "drawn";
   const answered = await session.answer(
     overviewPrompt(
       {
         title: item.title,
+        description: item.description,
         design,
         requirements,
         open: [...open.requirements, ...open.design],
-        drawn: design.mockup?.outcome === "drawn",
+        drawn,
       },
       () => deps.ids.generate(),
     ),
-    deps.designOverviewFormat.jsonSchema,
+    drawn
+      ? deps.designOverviewFormat.jsonSchemaWithMockup
+      : deps.designOverviewFormat.jsonSchema,
     launchPurposeOfRole(ROLE),
   );
   return readOverview(
     deps.designOverviewFormat.parse(answered.structuredOutput),
     open,
+    { text: designText(design), files: design.files },
   );
 }
 

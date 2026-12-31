@@ -1,9 +1,69 @@
 import {
   type AskedQuestion,
-  lineOf,
+  plainLineOf,
   readQuestion,
 } from "@/server/domain/asked-question";
-import { type Overview, tidyOverview } from "@/server/domain/overview";
+import { stripControlCharacters } from "@/server/domain/untrusted-text";
+
+/** 流れの段を、だれが行うか。`app` はこのアプリ、`you` は設計を読む人。 */
+export const FLOW_ACTORS = ["app", "you"] as const;
+
+/** ファイルの変わり方。 */
+export const FILE_CHANGES = ["added", "changed", "removed"] as const;
+
+/** 承認した後に人がすることの、時期。PR のマージを境にする。 */
+export const TURN_TIMINGS = ["before_merge", "after_merge"] as const;
+
+/**
+ * 変わるものを見せる図。1つの設計に、1つまでである。
+ *
+ * - `sample`: コマンドの出力などの見本。`lines` は、設計に書いてある行そのままである
+ * - `files`: ファイルの増減
+ * - `flow`: アプリが動く順番。`trunk` の順に進み、最後の段で `branches` に分かれる
+ * - `table`: 場合ごとの違い。`rows` の列の数は、`head` と同じである
+ *
+ * `added` は、今はなくて、この変更で新しく増えるものか。`omits` は、設計にあるほかの場合を省いているか。
+ */
+export type DesignFigure = {
+  readonly title: string;
+  readonly omits: boolean;
+} & (
+  | {
+      readonly kind: "sample";
+      readonly lines: readonly {
+        readonly text: string;
+        readonly added: boolean;
+      }[];
+    }
+  | {
+      readonly kind: "files";
+      readonly items: readonly {
+        readonly path: string;
+        readonly change: (typeof FILE_CHANGES)[number];
+        readonly note: string;
+      }[];
+    }
+  | {
+      readonly kind: "flow";
+      readonly trunk: readonly {
+        readonly text: string;
+        readonly by: (typeof FLOW_ACTORS)[number];
+        readonly added: boolean;
+      }[];
+      readonly branches: readonly {
+        readonly when: string;
+        readonly action: string;
+      }[];
+    }
+  | {
+      readonly kind: "table";
+      readonly head: readonly string[];
+      readonly rows: readonly {
+        readonly cells: readonly string[];
+        readonly added: boolean;
+      }[];
+    }
+);
 
 /** 問いに答える意味がある場合。`question` の文の問いで、`option` の文の選択肢を選んだときである。 */
 type QuestionCondition = {
@@ -21,12 +81,41 @@ export type OverviewQuestion = AskedQuestion & {
   readonly redoOptions: readonly number[];
 };
 
-/** 設計の図解。承認する人が、設計の全文を読まずに判断するための要約である。どの文も、エージェントが書いた、信頼しない文である。 */
-export type DesignOverview = Overview & {
-  /** 承認すると何が起きるかの結論の1文。結論の仕組みより前の図解では null。 */
-  readonly headline: string | null;
-  /** 決まっていない点から作った問い。問いの仕組みより前の図解では空。 */
+/**
+ * 設計の要点。承認する人が、設計の全文を読まずに判断するための1ページである。
+ *
+ * 欄は、上から読まれる順に並べる。書くことがない欄は、null か空である。どの文も、エージェントが書いた、信頼しない文である。
+ */
+export type DesignOverview = {
+  /** 承認すると何が起きるかの、結論の1文。 */
+  readonly headline: string;
+  /** この変更をするきっかけ。今、何に困っているか。 */
+  readonly reason: string | null;
+  /** 取り込んだ後に変更を取り消しても、元に戻らないこと。 */
+  readonly irreversible: readonly string[];
+  /** 変わるもの。画面のモックアップがある設計と、文で足りる設計では、図は null。 */
+  readonly change: {
+    readonly text: string;
+    readonly figure: DesignFigure | null;
+  };
+  /** 承認する前に知っておくこと。費用、限界、確かめていない前提など。 */
+  readonly cautions: readonly string[];
+  /** 取り込んだ後に、アプリを前の版へ戻すと困ること。 */
+  readonly rollback: string | null;
+  /** 決まっていない点から作った問い。 */
   readonly questions: readonly OverviewQuestion[];
+  /** 承認した後に、PR のマージのほかに、人が必ずすること。 */
+  readonly yourTurn: readonly {
+    readonly at: (typeof TURN_TIMINGS)[number];
+    readonly text: string;
+  }[];
+  /** 期待されそうなのに、この設計がしないこと。 */
+  readonly notDoing: readonly string[];
+  /** 比べて採らなかった案のうち、使う人の結果が変わるもの。 */
+  readonly alternatives: readonly {
+    readonly option: string;
+    readonly reason: string;
+  }[];
 };
 
 /** 問いにさせた、決まっていない点。 */
@@ -37,15 +126,19 @@ export type OpenPoints = {
   readonly design: readonly string[];
 };
 
-/** 記録した図解。 */
+/** 記録した要点。 */
 export type RecordedOverview = DesignOverview & {
   /** 問いにさせた、要件の点。設計の点は後で変わりうるので、どちらの点かを残す(`currentOverview`)。 */
   readonly requirementPoints: readonly string[];
 };
 
-/** エージェントが答えた図解。形と長さは確かめてあり、中身はまだ見ていない。 */
-export type OverviewDraft = Overview & {
-  readonly headline: string;
+/** エージェントが答えた要点。形と長さは確かめてあり、中身はまだ見ていない。 */
+export type OverviewDraft = Omit<DesignOverview, "change" | "questions"> & {
+  readonly change: {
+    readonly text: string;
+    /** 画面のモックアップがある設計では、頼む形に欄がない。 */
+    readonly figure?: DesignFigure | null | undefined;
+  };
   readonly questions: readonly (AskedQuestion & {
     /** 元の点の番号。渡した並びの、1から数えた番号である。 */
     readonly points: readonly number[];
@@ -58,21 +151,63 @@ export type OverviewDraft = Overview & {
   })[];
 };
 
-/** 実行ごとに記録した図解。 */
+/** 図の行とファイルの名前が、実物どおりかを確かめる元。 */
+export type DesignSource = {
+  /** 設計の全文。 */
+  readonly text: string;
+  /** 設計が、変える見込みとして挙げたファイル。 */
+  readonly files: readonly string[];
+};
+
+/** 実行ごとに記録した要点。 */
 export type RunOverview = {
   readonly runId: string;
   readonly overview: RecordedOverview;
   readonly createdAt: Date;
 };
 
-/** 図解に書かせる、問いの数の上限。 */
+/** 要点に書かせる、問いの数の上限。 */
 export const OVERVIEW_QUESTIONS_MAX = 20;
 
-/** 結論の1文の長さ(コードポイントの数)の上限。 */
-export const OVERVIEW_HEADLINE_MAX = 60;
+/**
+ * 要点の、件数と、書かせる文の長さ(コードポイントの数)の上限。
+ *
+ * 長い文を許すと、元の文と同じ読みにくさに戻るので、短くさせる。受け取る長さは、これより緩い(`design-overview-format.ts`)。
+ */
+export const DESIGN_OVERVIEW_SIZES = {
+  headline: 50,
+  reason: 70,
+  irreversible: 3,
+  change: 120,
+  cautions: 4,
+  yourTurn: 4,
+  notDoing: 3,
+  alternatives: 2,
+  /** 取り返しがつかないこと、知っておくこと、前の版へ戻すと困ることの1文。 */
+  warning: 60,
+  /** 人がすることと、しないことの1文。 */
+  item: 50,
+  option: 40,
+  optionReason: 60,
+  title: 30,
+  lines: 12,
+  line: 110,
+  files: 8,
+  path: 80,
+  trunk: 5,
+  step: 20,
+  branches: 6,
+  when: 24,
+  action: 44,
+  columns: 4,
+  rows: 6,
+  head: 20,
+  /** 表の中と、ファイルの説明。 */
+  cell: 40,
+} as const;
 
 /**
- * 図解の、金額と時間の上限と、後の仕事のために実行の残りに取っておく分。設定では変えられない。
+ * 要点の、金額と時間の上限と、後の仕事のために実行の残りに取っておく分。設定では変えられない。
  *
  * 実際の設計を測った値(問いも書かせて、0.12〜0.28米ドル、12〜48秒)に、強い effort を選んだときの分を足しても収まるように決めた。
  */
@@ -122,45 +257,166 @@ function conditionOf(
     : { question: asked.text, option };
 }
 
+const filled = (text: string) => text !== "";
+
+const linesOf = (texts: readonly string[]) =>
+  texts.map(plainLineOf).filter(filled);
+
+const optionalOf = (text: string | null) => {
+  const line = plainLineOf(text ?? "");
+  return line === "" ? null : line;
+};
+
+const squeezed = (text: string) => text.replaceAll(/\s+/g, "");
+
+// 見本の行が、どれも、設計にこの順で書いてあるか。空白の数は、比べない。
+function quotes(lines: readonly string[], source: string): boolean {
+  const written = source.split("\n").map(squeezed);
+  let from = 0;
+  return lines
+    .map(squeezed)
+    .filter(filled)
+    .every((line) => {
+      const at = written.indexOf(line, from);
+      from = at + 1;
+      return at !== -1;
+    });
+}
+
+// 図の中身を整える。中身が残らないか、実物と違えば undefined。
+// 実物と違う行が1つでもあれば、図ごと落とす。その行だけを落とすと、設計にない見本ができるためである。
+function figureBody(
+  figure: DesignFigure,
+  source: DesignSource,
+): DesignFigure | undefined {
+  switch (figure.kind) {
+    case "sample": {
+      // 桁をそろえる空白は残す。
+      const lines = figure.lines.map(({ text, added }) => ({
+        text: stripControlCharacters(
+          text.replaceAll(/[\r\n]+/g, " "),
+        ).trimEnd(),
+        added,
+      }));
+      return lines.some(({ text }) => filled(text)) &&
+        quotes(
+          lines.map(({ text }) => text),
+          source.text,
+        )
+        ? { ...figure, lines }
+        : undefined;
+    }
+    case "files": {
+      const items = figure.items.map((item) => ({
+        ...item,
+        path: plainLineOf(item.path),
+        note: plainLineOf(item.note),
+      }));
+      const real = ({
+        path,
+        note,
+      }: {
+        readonly path: string;
+        readonly note: string;
+      }) =>
+        filled(path) &&
+        filled(note) &&
+        (source.files.includes(path) || source.text.includes(path));
+      return items.length > 0 && items.every(real)
+        ? { ...figure, items }
+        : undefined;
+    }
+    case "flow": {
+      const trunk = figure.trunk
+        .map((step) => ({ ...step, text: plainLineOf(step.text) }))
+        .filter(({ text }) => filled(text));
+      const branches = figure.branches
+        .map(({ when, action }) => ({
+          when: plainLineOf(when),
+          action: plainLineOf(action),
+        }))
+        .filter(({ when, action }) => filled(when) && filled(action));
+      return trunk.length === 0 ? undefined : { ...figure, trunk, branches };
+    }
+    case "table": {
+      const head = figure.head.map(plainLineOf);
+      const rows = figure.rows
+        .map((row) => ({ ...row, cells: row.cells.map(plainLineOf) }))
+        .filter(
+          ({ cells }) => cells.length === head.length && cells.every(filled),
+        );
+      return rows.length === 0 || !head.every(filled)
+        ? undefined
+        : { ...figure, head, rows };
+    }
+  }
+}
+
+function figureOf(
+  figure: DesignFigure | null | undefined,
+  source: DesignSource,
+): DesignFigure | null {
+  const title = plainLineOf(figure?.title ?? "");
+  if (figure == null || title === "") return null;
+  return figureBody({ ...figure, title }, source) ?? null;
+}
+
 /**
- * エージェントの答えを、図解として読む。
+ * エージェントの答えを、要点として読む。
  *
- * 図の部品の読み方は `tidyOverview` にある。
+ * どの欄も1行にし、空の欄は、その項目ごと落とす。残した要点は、保存した後に、いつも頼んだ形のまま読み戻せる。
+ * 見本の行とファイルの名前は、設計と照らし、違えば図ごと落とす。ほかの文が設計どおりかは、確かめられない。
  *
  * @param draft 形と長さを確かめた答え。形が合わなければ undefined。
  * @param open 問いにさせた、決まっていない点。番号は、要件の点、設計の点の順に数える。
- * @returns 図解。今と後の動きか、部品が1つも残らなければ undefined。
+ * @param source 図を照らす設計。
+ * @returns 要点。結論か、変わるものの文が空なら undefined。
  */
 export function readOverview(
   draft: OverviewDraft | undefined,
   open: OpenPoints,
+  source: DesignSource,
 ): RecordedOverview | undefined {
   if (draft === undefined) return undefined;
-  const overview = tidyOverview(draft);
-  if (overview === undefined) return undefined;
+  const headline = plainLineOf(draft.headline);
+  const change = plainLineOf(draft.change.text);
+  if (headline === "" || change === "") return undefined;
   const points = [...open.requirements, ...open.design];
   const questions: (OverviewQuestion | undefined)[] = [];
   for (const question of draft.questions) {
     questions.push(questionOf(question, points, questions));
   }
-  const headline = lineOf(draft.headline);
   return {
-    headline: headline === "" ? null : headline,
-    ...overview,
+    headline,
+    reason: optionalOf(draft.reason),
+    irreversible: linesOf(draft.irreversible),
+    change: { text: change, figure: figureOf(draft.change.figure, source) },
+    cautions: linesOf(draft.cautions),
+    rollback: optionalOf(draft.rollback),
     questions: questions.filter((question) => question !== undefined),
+    yourTurn: draft.yourTurn
+      .map(({ at, text }) => ({ at, text: plainLineOf(text) }))
+      .filter(({ text }) => filled(text)),
+    notDoing: linesOf(draft.notDoing),
+    alternatives: draft.alternatives
+      .map(({ option, reason }) => ({
+        option: plainLineOf(option),
+        reason: plainLineOf(reason),
+      }))
+      .filter(({ option, reason }) => filled(option) && filled(reason)),
     requirementPoints: open.requirements,
   };
 }
 
 /**
- * 記録した図解から、今の設計にない点を除く。
+ * 記録した要点から、今の設計にない点を除く。
  *
- * 画面のモックアップを直すと、モックアップが足した点は、消えるか、別の文に替わる。図解は描き直さないので、問いだけが残る。
+ * 画面のモックアップを直すと、モックアップが足した点は、消えるか、別の文に替わる。要点はまとめ直さないので、問いだけが残る。
  * 残した問いに答えても、答えを添える点がなく、実装に届かないので、問いごと除く。新しい点は、画面が文のまま見せる。
  *
- * @param overview 記録した図解。
+ * @param overview 記録した要点。
  * @param points 今の設計の、決まっていない点。
- * @returns 今の設計に合う図解。元の点が1つも残らない問いは、持たない。
+ * @returns 今の設計に合う要点。元の点が1つも残らない問いは、持たない。
  */
 export function currentOverview(
   { requirementPoints, questions, ...overview }: RecordedOverview,

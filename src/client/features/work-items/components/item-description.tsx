@@ -4,7 +4,10 @@ import type { WorkItemDetail } from "@/client/features/work-items/api/work-items
 import { FoldRow } from "@/client/features/work-items/components/fold-row";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { OverviewContent } from "@/client/features/work-items/components/overview-view";
-import { FULL_TEXT_LABELS, OVERVIEW_LABELS } from "@/shared/gate-document-text";
+import {
+  DESCRIPTION_CHANGE_LABELS,
+  FULL_TEXT_LABELS,
+} from "@/shared/gate-document-text";
 
 const FULL_TEXT_ID = "item-description-full";
 
@@ -39,7 +42,7 @@ export function ItemDescription({
   return (
     <div className="space-y-7">
       <h2 className="sr-only">図解</h2>
-      <OverviewContent overview={shown} labels={OVERVIEW_LABELS.description} />
+      <OverviewContent overview={shown} labels={DESCRIPTION_CHANGE_LABELS} />
       <FoldRow
         text={FULL_TEXT_LABELS.description}
         open={open}

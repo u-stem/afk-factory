@@ -138,6 +138,14 @@ const DESIGN_OUTPUT = {
     "// 1件を1行にする。コンマと改行を含む値は、引用符で囲む。",
     "const row = [order.number, formatDate(order.at), formatMoney(order.total), order.state];",
     "```",
+    "",
+    "できるファイルは、次の形になる。",
+    "",
+    "```",
+    "番号,日時,合計,状態",
+    '1024,2026-12-20 10:15,"¥3,200",確定',
+    '1025,2026-12-20 11:40,"¥980",取り消し',
+    "```",
   ].join("\n"),
   impact: [
     "- 履歴の画面を開くだけの動きは、変わらない",
@@ -286,6 +294,8 @@ const STOCK_NOTICE_DESIGN = {
     "- 商品の表に、知らせる数と、知らせた時刻の列を足す",
     "- 注文の確定の処理の後で、下回った商品を選んで、メールを送る",
     "- 在庫が戻ったら、知らせた時刻を消す",
+    "",
+    "在庫が減るたびに知らせる案は、同じ商品のメールが何通も届くので、採らない。",
   ].join("\n"),
   impact:
     "在庫を減らすのは、注文の確定だけではない。店の人が手で直す画面も、同じ関数を通す。手で直したときも、同じ決まりで知らせる。",
@@ -299,11 +309,15 @@ const STOCK_NOTICE_DESIGN = {
       text: "メールを送れなくても、注文の確定は取り消さない。知らせた時刻は、送れた後に書くので、次の確定でもう一度送る。",
     },
     {
+      kind: "migration",
+      text: "商品の「在庫のメモ」は、知らせる数に置き換わるので、この変更で列ごと消す。変更を取り消しても、メモの中身は戻らない。",
+    },
+    {
       kind: "test",
       text: "ちょうどの数、下回った数、空、送れなかったときを確かめる。",
     },
   ],
-  notApplicable: ["screen", "interface", "security", "migration", "operation"],
+  notApplicable: ["screen", "interface", "security", "operation"],
   files: [
     "src/products/schema.ts",
     "src/orders/confirm.ts",

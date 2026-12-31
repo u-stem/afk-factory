@@ -11,6 +11,7 @@ import type {
   DesignDisclosure,
   DisclosureKey,
 } from "@/client/features/work-items/hooks/use-design-disclosure";
+import { PLAIN_OVERVIEW } from "@/shared/design-overview.test-support";
 import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import type { DesignView, RequirementsView } from "@/shared/gate-document-text";
 
@@ -43,7 +44,7 @@ type Options = {
   readonly openChildren?: readonly number[];
   /** 反証の、畳んだ反論を開いているか。省くと、閉じている。 */
   readonly openRefutation?: boolean;
-  /** 図解の下の全文を開いているか。省くと、閉じている。 */
+  /** 要点の下の全文を開いているか。省くと、閉じている。 */
   readonly openText?: boolean;
   /** 開閉する行を押したときに呼ぶ関数。 */
   readonly onToggleChild?: (key: DisclosureKey) => void;
@@ -117,6 +118,8 @@ const SPLIT_COMPONENTS = [
   "SplitChildRow",
   "DesignRefutationContent",
   "OverviewedDesign",
+  "DesignOverviewContent",
+  "DesignFullText",
   "DesignFold",
   "FoldRow",
 ];
@@ -608,22 +611,9 @@ describe("the impact and the sections of a design", () => {
 });
 
 describe("a design with an overview", () => {
-  const OVERVIEW: DesignView["overview"] = {
-    headline: null,
-    before: "It stops.",
-    after: "It retries.",
-    blocks: [
-      {
-        kind: "list",
-        title: "Not covered",
-        items: ["Login"],
-      },
-    ],
-    questions: [],
-  };
   const OVERVIEWED: DesignView = {
     ...DESIGN,
-    overview: OVERVIEW,
+    overview: PLAIN_OVERVIEW,
     refutation: { ...REFUTATION_SAMPLE, objections: [], dropped: [] },
   };
 
@@ -646,7 +636,7 @@ describe("a design with an overview", () => {
 
   test("shows the overview, the mockup and the open points, and folds the text", () => {
     expect(content(OVERVIEWED)).toBe(
-      "今It stops.この設計の後It retries.Not coveredLoginTHE MOCKUP決まっていない点Should the search ignore case?設計の全文",
+      "It retries by itselfIt stops at night変わるものNow it stops. After this it retriesTHE MOCKUP決まっていない点Should the search ignore case?承認した後に、あなたがすること1.PR を確認して、マージする設計の全文",
     );
   });
 
@@ -670,7 +660,7 @@ describe("a design with an overview", () => {
     });
 
     expect(text.replaceAll(/\s+/g, " ")).toMatch(
-      /決まっていない点Which order\?Should the search ignore case\?要件と設計の全文要件要約.*設計要約/,
+      /決まっていない点Which order\?Should the search ignore case\?承認した後に.*要件と設計の全文要件要約.*設計要約/,
     );
   });
 
@@ -702,7 +692,26 @@ describe("a design with an overview", () => {
     };
 
     expect(content({ ...OVERVIEWED, split })).toMatch(
-      /分ける案1\.Count first.*設計の全文$/,
+      /サブタスク1件に分けて進める1\.Count first承認した後に、あなたがすること1\.サブタスクごとに、PR を確認してマージする設計の全文$/,
+    );
+  });
+
+  test("tells the facts of a child item inside it, once it is opened", () => {
+    const split: DesignView["split"] = {
+      children: [
+        {
+          title: "Count first",
+          description: "D",
+          criteria: [1],
+          order: 1,
+          dependsOn: [],
+        },
+      ],
+      noSplitReason: "",
+    };
+
+    expect(content({ ...OVERVIEWED, split }, { openChildren: [1] })).toContain(
+      "1.Count first要件 1D",
     );
   });
 
@@ -743,22 +752,11 @@ describe("a design with an overview", () => {
     );
   });
 
-  test("shows what the design comes to above everything else", () => {
-    expect(
-      textOf(
-        content({
-          ...OVERVIEWED,
-          overview: { ...OVERVIEW, headline: "It retries by itself." },
-        }),
-      ),
-    ).toStartWith("It retries by itself.今It stops.");
-  });
-
   const ASKED: DesignView = {
     ...OVERVIEWED,
     openQuestions: ["Should the search ignore case?", "Who reads it?"],
     overview: {
-      ...OVERVIEW,
+      ...PLAIN_OVERVIEW,
       questions: [
         {
           text: "Ignore case?",
@@ -785,7 +783,7 @@ describe("a design with an overview", () => {
     );
 
     expect(textOf(markup)).toContain(
-      "THE QUESTIONS決まっていない点Who reads it?設計の全文",
+      "THE QUESTIONS決まっていない点Who reads it?承認した後に",
     );
   });
 
@@ -806,7 +804,7 @@ describe("a design with an overview", () => {
     };
 
     expect(content(approved)).toContain(
-      "決めたことIgnore case?YesWho?未回答設計の全文",
+      "決めたことIgnore case?YesWho?未回答承認した後に",
     );
   });
 });
