@@ -65,7 +65,7 @@ test.each(["implementation", "review"] as const)(
     const text = linesOf[reader](FILE).join("\n");
 
     expect([
-      text.includes("「後」と、空や失敗などの状態の、"),
+      text.includes("「後」と、空や失敗などの状態の、配置、文、部品の状態"),
       text.includes("ほかの状態"),
     ]).toEqual([true, false]);
   },
