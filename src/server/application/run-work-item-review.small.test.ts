@@ -44,6 +44,7 @@ import {
   createFakeGateRedos,
   createFakeMockupRevisions,
   createFakeMutationTests,
+  createFakeOverviews,
   createFakePrePrReviews,
   createFakeReviewReaders,
   createFakeRunDesigns,
@@ -714,6 +715,7 @@ function setUp(options: Options = {}) {
     replaceFile: async () => {},
     ...createFakeRunImages({}).deps,
     designMockupFormat: NO_MOCKUP_FORMAT,
+    ...createFakeOverviews(),
     designRedos: createFakeGateRedos(),
     mockupRevisions: createFakeMockupRevisions(),
     inputRequests: {

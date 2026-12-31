@@ -27,6 +27,7 @@ import {
   drawMockup,
   reviseMockup,
 } from "@/server/application/run-work-item-mockup";
+import { drawOverview } from "@/server/application/run-work-item-overview";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import { refuteDesign } from "@/server/application/run-work-item-refutation";
 import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
@@ -668,11 +669,11 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
  * @param pattern 実行のパターン(`patternOfRun`)。
  * @param document 確かめる文書。
  */
-export function holdForReview(
+export async function holdForReview(
   context: RunContext,
   pattern: FlowPattern,
   document: GateDocument,
-): void {
+): Promise<void> {
   const gate = gateAfter(pattern, document);
   if (gate === undefined) return;
   const recorded = findDocument(context.deps, document, context.run.id);
@@ -693,5 +694,8 @@ export function holdForReview(
   });
   if (!holds) return;
   context.stop.check();
+  if (document === "design") {
+    await drawOverview(context, requirementsOf(context));
+  }
   throw new GateReached(gate.document);
 }

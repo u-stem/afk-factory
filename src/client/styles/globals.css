@@ -57,6 +57,18 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card: var(--card);
+  --color-tone-main: var(--tone-main);
+  --color-tone-main-fill: var(--tone-main-fill);
+  --color-tone-main-line: var(--tone-main-line);
+  --color-tone-good: var(--tone-good);
+  --color-tone-good-fill: var(--tone-good-fill);
+  --color-tone-good-line: var(--tone-good-line);
+  --color-tone-person: var(--tone-person);
+  --color-tone-person-fill: var(--tone-person-fill);
+  --color-tone-person-line: var(--tone-person-line);
+  --color-tone-caution: var(--tone-caution);
+  --color-tone-caution-fill: var(--tone-caution-fill);
+  --color-tone-caution-line: var(--tone-caution-line);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -82,6 +94,19 @@
   --input: oklch(0.922 0 0);
   /* スイッチの切の溝。背景とサイドバーの地から、3:1 以上で見分けられる濃さにする(globals.medium.test.ts)。 */
   --switch-off: oklch(0.64 0 0);
+  /* 図解の色。アクセント色を替えても意味が変わらないよう、決まった色にする。文字、地、枠の順に並べる。 */
+  --tone-main: oklch(48.8% 0.243 264.376); /* blue-700, 50, 200 */
+  --tone-main-fill: oklch(97% 0.014 254.604);
+  --tone-main-line: oklch(88.2% 0.059 254.128);
+  --tone-good: oklch(52.7% 0.154 150.069); /* green-700, 50, 200 */
+  --tone-good-fill: oklch(98.2% 0.018 155.826);
+  --tone-good-line: oklch(92.5% 0.084 155.995);
+  --tone-person: oklch(47.3% 0.137 46.201); /* amber-800, 50, 300 */
+  --tone-person-fill: oklch(98.7% 0.022 95.277);
+  --tone-person-line: oklch(87.9% 0.169 91.605);
+  --tone-caution: oklch(51.4% 0.222 16.935); /* rose-700, 50, 200 */
+  --tone-caution-fill: oklch(96.9% 0.015 12.422);
+  --tone-caution-line: oklch(89.2% 0.058 10.001);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-accent: oklch(0.97 0 0);
@@ -140,6 +165,18 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --switch-off: oklch(0.52 0 0);
+  --tone-main: oklch(80.9% 0.105 251.813); /* blue-300 */
+  --tone-main-fill: oklch(24% 0.045 265);
+  --tone-main-line: oklch(40% 0.095 265);
+  --tone-good: oklch(87.1% 0.15 154.449); /* green-300 */
+  --tone-good-fill: oklch(23.5% 0.035 153);
+  --tone-good-line: oklch(39% 0.07 152);
+  --tone-person: oklch(87.9% 0.169 91.605); /* amber-300 */
+  --tone-person-fill: oklch(25% 0.04 65);
+  --tone-person-line: oklch(45% 0.08 70);
+  --tone-caution: oklch(81% 0.117 11.638); /* rose-300 */
+  --tone-caution-fill: oklch(25% 0.05 12);
+  --tone-caution-line: oklch(43% 0.1 12);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);

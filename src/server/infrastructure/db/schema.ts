@@ -837,6 +837,21 @@ export const runDesignMockups = sqliteTable("run_design_mockups", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 設計の図解。人の確認で止まる直前に、エージェントが、設計を短い図にまとめたもの。
+// 実行ごとに1行で、足すだけで書き換えない。描けなかったときは、行を作らない。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runDesignOverviews = sqliteTable("run_design_overviews", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 図解の JSON 文字列。今と後の動きと、図の部品の並び。エージェントが書いた、信頼しない文である。読み戻すときに infrastructure で確かめる。
+  overview: text("overview").notNull(),
+  // 記録した時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // 画面のモックアップの直し。人が、注文を添えて見本だけを直させたことを、1回1行で残す。設計と、最初の見本の行は書き換えない。
 // 頼まれたときに足し、終えたときに1回だけ、結果を書く。今の見本は、`outcome` が `drawn` の最新の行で、なければ `run_design_mockups` の行である。
 // タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

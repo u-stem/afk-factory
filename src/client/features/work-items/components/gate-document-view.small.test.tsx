@@ -3,8 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { GateDocumentRow } from "@/client/features/work-items/components/gate-document-view";
-import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
+import {
+  GateDocumentContent,
+  GateDocumentRow,
+} from "@/client/features/work-items/components/gate-document-view";
+import type {
+  DesignDisclosure,
+  DisclosureKey,
+} from "@/client/features/work-items/hooks/use-design-disclosure";
 import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import type { DesignView, RequirementsView } from "@/shared/gate-document-text";
 
@@ -13,6 +19,7 @@ const DESIGN: DesignView = {
   approach: "Filter the posts by **title**.\n\n```ts\nfilter();\n```",
   files: ["src/list.ts", "src/list.test.ts"],
   openQuestions: ["Should the search ignore case?"],
+  overview: null,
   mockup: null,
   mockupVersion: 0,
   mockupRedoable: false,
@@ -35,8 +42,10 @@ type Options = {
   readonly openChildren?: readonly number[];
   /** 反証の、畳んだ反論を開いているか。省くと、閉じている。 */
   readonly openRefutation?: boolean;
-  /** サブタスクの行か、反証の行を押したときに呼ぶ関数。サブタスクの順番か `refutation` を受け取る。 */
-  readonly onToggleChild?: (key: number | "refutation") => void;
+  /** 図解の下の全文を開いているか。省くと、閉じている。 */
+  readonly openText?: boolean;
+  /** 開閉する行を押したときに呼ぶ関数。 */
+  readonly onToggleChild?: (key: DisclosureKey) => void;
   /** 設計が前提にした要件の受け入れ条件。省くと、見つからないとき。 */
   readonly acceptanceCriteria?: readonly string[];
 };
@@ -44,10 +53,11 @@ type Options = {
 // 分ける案の、サブタスクごとの説明の開閉の見本。
 function disclosureOf(options: Options): DesignDisclosure {
   return {
-    isOpen: (key) =>
-      key === "refutation"
-        ? (options.openRefutation ?? false)
-        : (options.openChildren?.includes(key) ?? false),
+    isOpen: (key) => {
+      if (key === "refutation") return options.openRefutation ?? false;
+      if (key === "text") return options.openText ?? false;
+      return options.openChildren?.includes(key) ?? false;
+    },
     toggleOf: (key) => () => options.onToggleChild?.(key),
     bodyIdOf: (key) => `split-${key}`,
   };
@@ -105,7 +115,8 @@ const SPLIT_COMPONENTS = [
   "SplitContent",
   "SplitChildRow",
   "DesignRefutationContent",
-  "Fold",
+  "OverviewedDesign",
+  "DesignFold",
 ];
 
 // 部品を描いた要素に置き換えながら、押せる要素の `onClick` を、`aria-controls` の値ごとに集める。
@@ -351,7 +362,7 @@ describe("GateDocumentRow of a design with a split", () => {
   });
 
   test("asks to open the child whose row is pressed", () => {
-    const toggled: (number | "refutation")[] = [];
+    const toggled: DisclosureKey[] = [];
     const presses = pressesOf(
       view(SPLIT_DESIGN, {
         open: true,
@@ -539,7 +550,7 @@ describe("the refutation of a design", () => {
   });
 
   test("asks to open the other objections when their row is pressed", () => {
-    const toggled: (number | "refutation")[] = [];
+    const toggled: DisclosureKey[] = [];
     const presses = pressesOf(
       view(REFUTED, { open: true, onToggleChild: (key) => toggled.push(key) }),
     );
@@ -590,6 +601,118 @@ describe("the impact and the sections of a design", () => {
   test("shows no line of sections for a design stored before them", () => {
     expect(textOf(html(DESIGN, { open: true }))).not.toContain(
       "当てはまらない節",
+    );
+  });
+});
+
+describe("a design with an overview", () => {
+  const OVERVIEW: DesignView["overview"] = {
+    before: "It stops.",
+    after: "It retries.",
+    blocks: [
+      {
+        kind: "tags",
+        title: "Not covered",
+        items: [{ text: "Login", tone: "plain" }],
+      },
+    ],
+  };
+  const OVERVIEWED: DesignView = {
+    ...DESIGN,
+    overview: OVERVIEW,
+    refutation: { ...REFUTATION_SAMPLE, objections: [], dropped: [] },
+  };
+
+  const content = (
+    design: DesignView,
+    options: Options & { readonly requirements?: RequirementsView } = {},
+  ) =>
+    textOf(
+      renderToStaticMarkup(
+        <GateDocumentContent
+          document="design"
+          content={design}
+          requirements={options.requirements}
+          mockup={<p>THE MOCKUP</p>}
+          acceptanceCriteria={[]}
+          disclosure={disclosureOf(options)}
+        />,
+      ),
+    );
+
+  test("shows the overview, the mockup and the open points, and folds the text", () => {
+    expect(content(OVERVIEWED)).toBe(
+      "今It stops.この設計の後It retries.Not coveredLoginTHE MOCKUP決まっていない点Should the search ignore case?設計の全文",
+    );
+  });
+
+  test("opens the text of the design without the points that are already shown", () => {
+    const [, text] = content(OVERVIEWED, { openText: true }).split(
+      "設計の全文",
+    );
+
+    expect(text).toMatch(
+      /^要約Add a search box方針.*変える見込みのファイル.*反証/s,
+    );
+  });
+
+  test("puts the requirements that are reviewed together before the design", () => {
+    const text = content(OVERVIEWED, {
+      openText: true,
+      requirements: {
+        ...REQUIREMENTS,
+        openQuestions: ["Which order?"],
+      },
+    });
+
+    expect(text.replaceAll(/\s+/g, " ")).toMatch(
+      /決まっていない点Which order\?Should the search ignore case\?要件と設計の全文要件要約.*設計要約/,
+    );
+  });
+
+  test("asks to open the text when its row is pressed", () => {
+    const toggled: DisclosureKey[] = [];
+    const presses = pressesOf(
+      view(OVERVIEWED, {
+        open: true,
+        onToggleChild: (key) => toggled.push(key),
+      }),
+    );
+    presses.get("split-text")?.();
+
+    expect(toggled).toEqual(["text"]);
+  });
+
+  test("shows the proposed split beside the overview", () => {
+    const split: DesignView["split"] = {
+      children: [
+        {
+          title: "Count first",
+          description: "D",
+          criteria: [],
+          order: 1,
+          dependsOn: [],
+        },
+      ],
+      noSplitReason: "",
+    };
+
+    expect(content({ ...OVERVIEWED, split })).toMatch(
+      /分ける案1\.Count first.*設計の全文$/,
+    );
+  });
+
+  test("keeps the reason for not splitting in the folded text", () => {
+    const split = { children: [], noSplitReason: "It is small." };
+
+    expect(content({ ...OVERVIEWED, split })).not.toContain("It is small.");
+  });
+
+  test("shows the objections that were left unfixed beside the overview", () => {
+    const [left] = REFUTATION_SAMPLE.objections;
+
+    expect(content({ ...OVERVIEWED, refutation: REFUTATION_SAMPLE })).toContain(
+      left?.title ?? "none",
     );
   });
 });

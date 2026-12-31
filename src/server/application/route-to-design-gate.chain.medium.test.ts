@@ -9,7 +9,10 @@ import { createRedoGateDocument } from "@/server/application/redo-gate-document"
 import { createRedoMockup } from "@/server/application/redo-mockup";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { RunFailure } from "@/server/application/run-work-item-context";
-import { TRAILER } from "@/server/application/run-work-item-context.test-support";
+import {
+  OVERVIEW,
+  TRAILER,
+} from "@/server/application/run-work-item-context.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
@@ -27,6 +30,7 @@ import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-ro
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
+import { createSqliteDesignOverviewRepository } from "@/server/infrastructure/db/sqlite-design-overview-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import {
@@ -45,6 +49,7 @@ import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
+import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
@@ -294,6 +299,7 @@ function world(setup: Setup = {}) {
       if (request.launchLabel === "refuting_design") {
         return answer({ objections });
       }
+      if (request.launchLabel === "drawing_overview") return answer(OVERVIEW);
       if (request.launchLabel === "drawing_mockup") {
         const revising = mockupRevisions
           .listByRun(latest().id)
@@ -387,6 +393,8 @@ function world(setup: Setup = {}) {
         files.push({ path, text });
       },
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
+      designOverviews: createSqliteDesignOverviewRepository(db),
+      designOverviewFormat: DESIGN_OVERVIEW_FORMAT,
       prText: PR_TEXT_FORMAT,
       reviewReport: REVIEW_REPORT_FORMAT,
       pullRequests: {
@@ -991,7 +999,12 @@ describe("a large item from an Issue that the factory routes", () => {
         { ok: true },
         { status: "paused", pause: "design_review" },
         2,
-        ["defining_requirements", "designing", "refuting_design"],
+        [
+          "defining_requirements",
+          "designing",
+          "refuting_design",
+          "drawing_overview",
+        ],
       ],
     );
   });

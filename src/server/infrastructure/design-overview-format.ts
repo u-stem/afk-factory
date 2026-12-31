@@ -1,0 +1,110 @@
+import { z } from "zod";
+
+import type { DesignOverviewFormat } from "@/server/application/ports/design-overview-format";
+import {
+  type DesignOverview,
+  OVERVIEW_SIZES as SIZES,
+  OVERVIEW_TONES,
+} from "@/server/domain/design-overview";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
+
+const tone = z.enum(OVERVIEW_TONES);
+const line = (max: number) => z.string().min(1).max(max);
+const title = line(SIZES.title);
+const mark = z.strictObject({ text: line(SIZES.mark), tone });
+const note = line(SIZES.note).nullable();
+
+const block = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("flow"),
+    title,
+    trunk: z.array(mark).min(1).max(SIZES.trunk),
+    branches: z
+      .array(
+        z.strictObject({
+          when: mark,
+          action: line(SIZES.text),
+          note,
+          result: mark.nullable(),
+        }),
+      )
+      .max(SIZES.branches),
+  }),
+  z.strictObject({
+    kind: z.literal("steps"),
+    title,
+    items: z
+      .array(z.strictObject({ text: line(SIZES.text), note }))
+      .min(2)
+      .max(SIZES.steps),
+  }),
+  z.strictObject({
+    kind: z.literal("numbers"),
+    title,
+    items: z
+      .array(
+        z.strictObject({
+          value: line(SIZES.mark),
+          note: line(SIZES.note),
+        }),
+      )
+      .min(1)
+      .max(SIZES.numbers),
+  }),
+  z.strictObject({
+    kind: z.literal("tags"),
+    title,
+    items: z.array(mark).min(1).max(SIZES.tags),
+  }),
+  z.strictObject({
+    kind: z.literal("table"),
+    title,
+    head: z.array(line(SIZES.mark)).min(2).max(SIZES.columns),
+    rows: z
+      .array(
+        z
+          .array(z.strictObject({ text: line(SIZES.text), tone }))
+          .min(2)
+          .max(SIZES.columns),
+      )
+      .min(1)
+      .max(SIZES.rows),
+  }),
+  z.strictObject({
+    kind: z.literal("diagram"),
+    title,
+    source: line(SIZES.source),
+  }),
+]);
+
+// 件数と長さの上限は、頼む形に書く。上限を超える答えは、決まった形でないものとして扱う。
+// 表の行と見出しの列の数は、頼む形では比べられない。読む側(`readOverview`)が、合わない行を落とす。
+const overviewAsked = z.strictObject({
+  before: line(SIZES.change),
+  after: line(SIZES.change),
+  blocks: z.array(block).min(1).max(SIZES.blocks),
+});
+
+/** 設計の図解の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。 */
+export const DESIGN_OVERVIEW_FORMAT: DesignOverviewFormat = {
+  jsonSchema: toAgentJsonSchema(overviewAsked),
+  parse(value) {
+    return overviewAsked.safeParse(value).data;
+  },
+};
+
+/**
+ * 保存した図解を読み戻す。
+ *
+ * @param text 列の値。
+ * @returns 図解。JSON でないか、形が合わなければ undefined。
+ */
+export function parseStoredOverview(
+  text: string | null,
+): DesignOverview | undefined {
+  try {
+    return DESIGN_OVERVIEW_FORMAT.parse(JSON.parse(text ?? "null"));
+  } catch {
+    return undefined;
+  }
+}

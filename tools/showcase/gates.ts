@@ -20,6 +20,11 @@ import {
 } from "@tools/showcase/gate-document-fixtures";
 import { addIssueItem } from "@tools/showcase/issues";
 import {
+  COMBINED_GATE_OVERVIEW,
+  recordOverview,
+  REDONE_OVERVIEW,
+} from "@tools/showcase/overview-fixtures";
+import {
   PRE_PR_NOT_FIXED_TITLE,
   PRE_PR_REVIEWED_TITLE,
   preReviewFixAnswers,
@@ -450,6 +455,12 @@ export function seedGates(context: ShowcaseContext): void {
     },
   );
 
+  recordOverview(
+    context,
+    { runKey: "design-redone-2", agoMinutes: 60 * 2 - 36 },
+    REDONE_OVERVIEW,
+  );
+
   seedMockupRevisions(context);
 
   // PR の前に、変更をレビューされたタスク。レビューの記録は、サーバーが書くのと同じ保存先に足す。
@@ -767,6 +778,7 @@ function seedCombinedGate(context: ShowcaseContext): void {
     },
     COMBINED_GATE_REFUTATION,
   );
+  recordOverview(context, { runKey, agoMinutes: 78 }, COMBINED_GATE_OVERVIEW);
   move(key, "todo", "running", { reason: "start", agoMinutes: 90, runKey });
   move(key, "running", "paused", {
     reason: "design_written",

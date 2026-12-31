@@ -349,6 +349,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
+import { createSqliteDesignOverviewRepository } from "@/server/infrastructure/db/sqlite-design-overview-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -408,6 +409,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
+import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
 import { createErrorLog, logError } from "@/server/infrastructure/error-log";
@@ -1646,6 +1648,7 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
+  designOverviews: createSqliteDesignOverviewRepository(db),
   mockupRevisions: mockupRevisionRepository,
   images: workItemImageRepository,
   imageFiles: createRunImageFiles(),
@@ -1765,6 +1768,7 @@ const runWorkItem = createRunWorkItem({
   designFormat: DESIGN_FORMAT,
   designRefutationFormat: DESIGN_REFUTATION_FORMAT,
   designMockupFormat: DESIGN_MOCKUP_FORMAT,
+  designOverviewFormat: DESIGN_OVERVIEW_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewCoordination: REVIEW_COORDINATION_FORMAT,

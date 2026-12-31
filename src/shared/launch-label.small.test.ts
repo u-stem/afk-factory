@@ -72,4 +72,8 @@ describe("launchLabelOf", () => {
       expect(launchLabelOf("drawing_mockup", kind)).toBe("画面のモックアップ");
     },
   );
+
+  test("names the launch that draws the overview of the design 設計の図解", () => {
+    expect(launchLabelOf("drawing_overview", "feature")).toBe("設計の図解");
+  });
 });

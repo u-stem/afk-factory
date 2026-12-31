@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { EnlargeDialog } from "@/client/features/work-items/components/enlarge-dialog";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
@@ -70,16 +71,20 @@ function DrawnMockup({
   itemId,
   runId,
   notice,
+  prominent,
 }: {
   itemId: string;
   runId: string;
   notice: MockupRevisionNotice | undefined;
+  prominent: boolean;
 }) {
   const { mockup, reload, reloaded } = useDesignMockup(itemId, runId);
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">{MOCKUP_LABEL}</p>
+        <DesignSectionLabel prominent={prominent}>
+          {MOCKUP_LABEL}
+        </DesignSectionLabel>
         {mockup.kind === "ready" && (
           <EnlargeDialog
             trigger="大きく開く"
@@ -118,7 +123,7 @@ function DrawnMockup({
 }
 
 /**
- * 設計の「画面と出力」の節の下に出す、画面のモックアップ。
+ * 設計の「画面と出力」の節の下に出す、画面のモックアップ。図解のある設計では、図解の下に出す。
  *
  * 見本は、隔離した枠の中に、決まった高さで出す。枠の中の高さは、スクリプトを止めているので測れない。「大きく開く」で、画面いっぱいに出す。
  * 見本がないときは、理由を1行で出す。画面がない変更だという理由は、エージェントが書いた文なので、書かれたとおりの文字で出す。
@@ -139,7 +144,8 @@ export function DesignMockup({
   notice?: MockupRevisionNotice | undefined;
 }) {
   if (gate.document !== "design") return null;
-  const { mockup, mockupVersion } = gate.content;
+  const { mockup, mockupVersion, overview } = gate.content;
+  const prominent = overview !== null;
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
     // 実行か見本の版が替わったら、前の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
@@ -149,12 +155,15 @@ export function DesignMockup({
         itemId={itemId}
         runId={runId}
         notice={notice}
+        prominent={prominent}
       />
     );
   }
   return (
     <div>
-      <p className="text-xs text-muted-foreground">{MOCKUP_LABEL}</p>
+      <DesignSectionLabel prominent={prominent}>
+        {MOCKUP_LABEL}
+      </DesignSectionLabel>
       <p className="mt-0.5 text-note/relaxed wrap-anywhere">
         {mockup.outcome === "not_needed" ? (
           mockup.reason

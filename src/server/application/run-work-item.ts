@@ -984,7 +984,7 @@ async function workToPullRequest(
     for (const document of written) {
       await writeDocumentBeforeImplementing(context, document);
       // 文書を書いた後の門。人の確認が要る門なら、承認するまで、次の文書にも実装にも進まない。
-      holdForReview(context, pattern, document);
+      await holdForReview(context, pattern, document);
     }
   }
   await askForWork(context);

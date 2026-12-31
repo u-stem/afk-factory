@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type DesignOverview,
+  type OverviewBlock,
+  readOverview,
+} from "@/server/domain/design-overview";
+
+const mark = (text: string) => ({ text, tone: "plain" }) as const;
+
+const TAGS: OverviewBlock = {
+  kind: "tags",
+  title: "Not covered",
+  items: [mark("Login")],
+};
+
+const draft = (...blocks: readonly OverviewBlock[]): DesignOverview => ({
+  before: "It stops.",
+  after: "It retries.",
+  blocks,
+});
+
+// 部品を1つだけ持つ答えを読む。
+const read = (block: OverviewBlock) => readOverview(draft(block))?.blocks[0];
+
+describe("readOverview", () => {
+  test("keeps an answer whose fields are all filled", () => {
+    const flow: OverviewBlock = {
+      kind: "flow",
+      title: "Flow",
+      trunk: [mark("Failure")],
+      branches: [
+        {
+          when: mark("Network"),
+          action: "Try again",
+          note: "Twice at most",
+          result: mark("Goes on"),
+        },
+      ],
+    };
+
+    const steps: OverviewBlock = {
+      kind: "steps",
+      title: "Order",
+      items: [{ text: "Type a name", note: null }],
+    };
+    const numbers: OverviewBlock = {
+      kind: "numbers",
+      title: "Limits",
+      items: [{ value: "2 times", note: "In one run" }],
+    };
+    const full = draft(flow, steps, numbers, TAGS);
+
+    expect(readOverview(full)).toEqual(full);
+  });
+
+  test("reads nothing from an answer out of shape", () => {
+    expect(readOverview(undefined)).toBeUndefined();
+  });
+
+  test.each<[string, Partial<DesignOverview>]>([
+    ["what happens now", { before: " " }],
+    ["what happens after", { after: "\u200b" }],
+    ["any part", { blocks: [] }],
+  ])("reads nothing from an answer without %s", (_name, empty) => {
+    expect(readOverview({ ...draft(TAGS), ...empty })).toBeUndefined();
+  });
+
+  test("writes a text over several lines in one line, without hidden characters", () => {
+    expect(
+      readOverview({ ...draft(TAGS), before: "It\nstops\u202e." })?.before,
+    ).toBe("It stops.");
+  });
+
+  test.each<[string, OverviewBlock]>([
+    ["flow", { kind: "flow", title: "Flow", trunk: [mark(" ")], branches: [] }],
+    [
+      "steps",
+      { kind: "steps", title: "Order", items: [{ text: " ", note: "n" }] },
+    ],
+    [
+      "numbers",
+      { kind: "numbers", title: "Limits", items: [{ value: " ", note: "n" }] },
+    ],
+    ["tags", { kind: "tags", title: "Not covered", items: [mark(" ")] }],
+    [
+      "table",
+      { kind: "table", title: "Cases", head: ["A", "B"], rows: [[mark("1")]] },
+    ],
+    ["diagram", { kind: "diagram", title: "Parts", source: "\n" }],
+  ])("drops a part of the kind %s without content", (_kind, block) => {
+    expect(readOverview(draft(TAGS, block))).toEqual(draft(TAGS));
+  });
+
+  test("drops the rows of a table that do not fit its head", () => {
+    expect(
+      read({
+        kind: "table",
+        title: "Cases",
+        head: ["Case", "Result"],
+        rows: [[mark("1")], [mark("2"), mark("ok")]],
+      }),
+    ).toMatchObject({ rows: [[mark("2"), mark("ok")]] });
+  });
+
+  test("drops the branches without a case or an action", () => {
+    const branch = { note: null, result: null } as const;
+
+    expect(
+      read({
+        kind: "flow",
+        title: "Flow",
+        trunk: [mark("Start")],
+        branches: [
+          { ...branch, when: mark(" "), action: "Stop" },
+          { ...branch, when: mark("Empty"), action: " " },
+          { ...branch, when: mark("Full"), action: "Go on" },
+        ],
+      }),
+    ).toMatchObject({ branches: [{ when: mark("Full") }] });
+  });
+
+  test("reads an empty note and an empty result as none", () => {
+    expect(
+      read({
+        kind: "flow",
+        title: "Flow",
+        trunk: [mark("Start")],
+        branches: [
+          { when: mark("Full"), action: "Go on", note: " ", result: mark(" ") },
+        ],
+      }),
+    ).toMatchObject({ branches: [{ note: null, result: null }] });
+  });
+
+  test("keeps the source of a diagram as it is", () => {
+    const diagram: OverviewBlock = {
+      kind: "diagram",
+      title: "Parts",
+      source: "flowchart LR\n  a --> b",
+    };
+
+    expect(read(diagram)).toEqual(diagram);
+  });
+});
