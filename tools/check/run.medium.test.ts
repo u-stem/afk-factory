@@ -88,9 +88,12 @@ describe("the knip command", () => {
     return checks.filter(({ name }) => name === "knip").map(({ run }) => run);
   };
 
+  // 検査を弱める引数の違いも見つけるため、バッククォートか行末までを読む。
   const writtenIn = async (path: string) => {
     const text = await Bun.file(join(REPO_ROOT, path)).text();
-    return text.match(/(?:env )?(?:CI=\S+ )?bunx (?:--bun )?knip\b/g) ?? [];
+    return (
+      text.match(/(?:env )?(?:CI=\S+ )?bunx (?:--bun )?knip\b[^`\n]*/g) ?? []
+    );
   };
 
   test.each(["CLAUDE.md", ".github/workflows/ci.yml"])(
