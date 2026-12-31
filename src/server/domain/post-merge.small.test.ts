@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   canReplacePostMergeCi,
   isPostMergeCi,
-  judgeCancelledPostMergeCi,
+  judgeByDefaultBranchHead,
   judgePostMergeCi,
   type MergeCheckState,
   POST_MERGE_CI_NONE_AFTER_MS,
@@ -98,16 +98,16 @@ describe("judgePostMergeCi for a commit whose checks were cancelled", () => {
   });
 });
 
-describe("judgeCancelledPostMergeCi", () => {
+describe("judgeByDefaultBranchHead", () => {
   test("passes the commit when the head contains it and passed", () => {
     expect(
-      judgeCancelledPostMergeCi({ state: "success", containsCommit: true }),
+      judgeByDefaultBranchHead({ state: "success", containsCommit: true }),
     ).toBe("passed");
   });
 
   test("fails the commit when the head contains it and failed", () => {
     expect(
-      judgeCancelledPostMergeCi({ state: "failure", containsCommit: true }),
+      judgeByDefaultBranchHead({ state: "failure", containsCommit: true }),
     ).toBe("failed");
   });
 
@@ -115,7 +115,7 @@ describe("judgeCancelledPostMergeCi", () => {
     "waits when the head contains the commit and its state is %s",
     (state) => {
       expect(
-        judgeCancelledPostMergeCi({ state, containsCommit: true }),
+        judgeByDefaultBranchHead({ state, containsCommit: true }),
       ).toBeNull();
     },
   );
@@ -124,13 +124,13 @@ describe("judgeCancelledPostMergeCi", () => {
     "waits when the head does not contain the commit, even if it is %s",
     (state) => {
       expect(
-        judgeCancelledPostMergeCi({ state, containsCommit: false }),
+        judgeByDefaultBranchHead({ state, containsCommit: false }),
       ).toBeNull();
     },
   );
 
   test("waits when the head could not be read", () => {
-    expect(judgeCancelledPostMergeCi(null)).toBeNull();
+    expect(judgeByDefaultBranchHead(null)).toBeNull();
   });
 });
 

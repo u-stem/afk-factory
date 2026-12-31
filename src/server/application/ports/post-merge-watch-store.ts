@@ -61,7 +61,7 @@ export interface PostMergeWatchStore {
    * 人が先に完了にしたタスクには、何も書かない。
    * 成功(`passed`)と CI がない(`none`)ときは、同じトランザクションで、タスクを完了にして、履歴に1行足す。
    * 履歴の理由は、`post_merge_ci_passed` か `post_merge_ci_none`、担い手はファクトリーである。
-   * 失敗(`failed`)のときは、結果だけを書く。タスクは、後で成功を書くか、人が完了にするまで、CI を待つ状態に残る。
+   * 失敗(`failed`)のときは、結果だけを書く。タスクは、後で成功を書くか、`finishRecovered` を呼ぶか、人が完了にするまで、CI を待つ状態に残る。
    *
    * @param runId PR を作った実行の ID。
    * @param result 書く結果。
@@ -82,4 +82,17 @@ export interface PostMergeWatchStore {
    * @returns 書いたか。実行がないか、タスクが CI を待っていないか、もう決まっていれば false。
    */
   releaseUnwatched(runId: string, at: Date): boolean;
+
+  /**
+   * 失敗の結果を残したまま、タスクを完了にする。
+   *
+   * タスクが CI を待っていて、結果が失敗のときだけ書く。
+   * 履歴の理由は `post_merge_ci_recovered`、担い手はファクトリーで、履歴は PR を作った実行に結ぶ。
+   * 後の変更を含む既定のブランチの CI が通り、人にしてもらうことがなくなったタスクを、待たせ続けないために使う。
+   *
+   * @param runId PR を作った実行の ID。
+   * @param at 完了にした時刻。
+   * @returns 書いたか。実行がないか、タスクが CI を待っていないか、結果が失敗でなければ false。
+   */
+  finishRecovered(runId: string, at: Date): boolean;
 }

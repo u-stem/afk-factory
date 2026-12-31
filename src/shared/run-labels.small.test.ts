@@ -959,7 +959,7 @@ describe("stallBandTextOf for an item that waits for the CI after the merge", ()
   test.each([
     [
       "ci_failed",
-      "マージの後の CI が失敗しました。GitHub で確認してください。CI を再実行して通れば自動で完了になります。待たずに完了にもできます。",
+      "マージの後の CI が失敗しました。GitHub で確認してください。再実行か後のマージで通れば自動で完了になります。待たずに完了にもできます。",
     ],
     [
       "ci_pending",
