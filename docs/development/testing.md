@@ -331,11 +331,8 @@ NODE_ENV=production PORT=23999 \
 
 `tools/doc-check/references.medium.test.ts` が、文書の指す先が残っているかを確かめる。
 
-- 読む文書は、次のものである
-  - リポジトリ直下の CLAUDE.md、CONTRIBUTING.md、README.md、SECURITY.md
-  - `docs/` と `templates/` の下の Markdown
-    - 作業用の `docs/superpowers/` は読まない
 - 読む文書の一覧は、`tools/doc-check/documents.ts` の `DOCUMENTS` にある
+  - 作業用の `docs/superpowers/` は読まない
   - 文書を読むほかの検査も、同じ一覧を使う
 - 次の6つを確かめる
   - バッククォートで囲んだ、次のパスが、リポジトリにある
@@ -677,9 +674,8 @@ NODE_ENV=production PORT=23999 \
 - 読む文書は、「文書の指す先」の検査と同じである
 - textlint の API を、`bun test` の中で呼ぶ
   - 設定は、`.textlintrc.json`（だ・である調）と `.textlintrc.desumasu.json`（です・ます調）にある
-  - です・ます調の設定で読むのは、次の文書である
-    - CONTRIBUTING.md、README.md、SECURITY.md
-    - `docs/guide/`、`docs/reference/`、`templates/`
+  - どちらの設定で読むかは、CLAUDE.md の「文書」にある文体の分け方に従う
+    - コードでの割り当ては、`tools/doc-check/documents.ts` の `isDesumasu` にある
   - 2つの設定の違いが、文体の指定だけであることも確かめる
   - 固定の悪い文を渡して、規則が読まれていることも確かめる
     - 文体の混在、英字のスペース、辞書の語、コロン、鉤括弧の中と外
