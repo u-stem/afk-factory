@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   resolveDataHome,
+  resolveDevelopmentDataHome,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 
@@ -23,6 +24,14 @@ describe("resolveDataHome", () => {
   });
 });
 
+describe("resolveDevelopmentDataHome", () => {
+  test("is next to the data folder of production", () => {
+    expect(resolveDevelopmentDataHome({}, HOME)).toBe(
+      "/home/me/.local/share/afktory-dev",
+    );
+  });
+});
+
 describe("resolveFactoryDirs", () => {
   test("keeps the factory folders out of the repository in production", () => {
     const env = { NODE_ENV: "production" };
@@ -33,6 +42,7 @@ describe("resolveFactoryDirs", () => {
       scratch: "/home/me/.local/share/afktory/scratch",
       cache: "/home/me/.local/share/afktory/cache",
       emptyGhConfig: "/home/me/.local/share/afktory/gh-empty",
+      lentGhLogin: "/home/me/.local/share/afktory/gh-lent",
       children: "/home/me/.local/share/afktory/children",
       login: "/home/me/.local/share/afktory/claude",
     });
@@ -51,6 +61,7 @@ describe("resolveFactoryDirs", () => {
         scratch: "/home/me/.local/share/afktory-dev/scratch",
         cache: "/home/me/.local/share/afktory-dev/cache",
         emptyGhConfig: "/home/me/.local/share/afktory-dev/gh-empty",
+        lentGhLogin: "/home/me/.local/share/afktory-dev/gh-lent",
         children: "/home/me/.local/share/afktory-dev/children",
         login: "/home/me/.local/share/afktory/claude",
       });
@@ -66,6 +77,7 @@ describe("resolveFactoryDirs", () => {
       scratch: "/data/xdg/afktory-dev/scratch",
       cache: "/data/xdg/afktory-dev/cache",
       emptyGhConfig: "/data/xdg/afktory-dev/gh-empty",
+      lentGhLogin: "/data/xdg/afktory-dev/gh-lent",
       children: "/data/xdg/afktory-dev/children",
       login: "/data/xdg/afktory/claude",
     });
@@ -102,6 +114,7 @@ describe("resolveFactoryDirs", () => {
       scratch: "/data/xdg/afktory/scratch",
       cache: "/data/xdg/afktory/cache",
       emptyGhConfig: "/data/xdg/afktory/gh-empty",
+      lentGhLogin: "/data/xdg/afktory/gh-lent",
       children: "/data/xdg/afktory/children",
       login: "/data/xdg/afktory/claude",
     });
@@ -121,6 +134,7 @@ describe("resolveFactoryDirs", () => {
         scratch: `${base}/scratch`,
         cache: `${base}/cache`,
         emptyGhConfig: `${base}/gh-empty`,
+        lentGhLogin: `${base}/gh-lent`,
         children: `${base}/children`,
         login: "/home/me/.local/share/afktory/claude",
       });

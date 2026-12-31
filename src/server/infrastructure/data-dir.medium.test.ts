@@ -24,6 +24,7 @@ function dirsUnder(root: string) {
     children: join(root, "children"),
     cache: join(root, "cache"),
     emptyGhConfig: join(root, "gh-empty"),
+    lentGhLogin: join(root, "gh-lent"),
   };
 }
 
@@ -33,33 +34,45 @@ function permissionsOf(path: string): number {
 }
 
 describe("ensureFactoryDirs", () => {
-  test.each(["repos", "runs", "scratch", "children", "cache", "gh-empty"])(
-    "creates the %s folder for its owner only",
-    (name) => {
-      ensureFactoryDirs(dirsUnder(join(base, "nested", "data")));
+  test.each([
+    "repos",
+    "runs",
+    "scratch",
+    "children",
+    "cache",
+    "gh-empty",
+    "gh-lent",
+  ])("creates the %s folder for its owner only", (name) => {
+    ensureFactoryDirs(dirsUnder(join(base, "nested", "data")));
 
-      expect(permissionsOf(join(base, "nested", "data", name))).toBe(0o700);
-    },
-  );
+    expect(permissionsOf(join(base, "nested", "data", name))).toBe(0o700);
+  });
 
-  test.each(["repos", "runs", "scratch", "children", "cache", "gh-empty"])(
-    "tightens the permissions of an existing %s folder",
-    (name) => {
-      for (const folder of [
-        "repos",
-        "runs",
-        "scratch",
-        "children",
-        "gh-empty",
-      ]) {
-        mkdirSync(join(base, folder), { mode: 0o755 });
-      }
+  test.each([
+    "repos",
+    "runs",
+    "scratch",
+    "children",
+    "cache",
+    "gh-empty",
+    "gh-lent",
+  ])("tightens the permissions of an existing %s folder", (name) => {
+    for (const folder of [
+      "repos",
+      "runs",
+      "scratch",
+      "children",
+      "cache",
+      "gh-empty",
+      "gh-lent",
+    ]) {
+      mkdirSync(join(base, folder), { mode: 0o755 });
+    }
 
-      ensureFactoryDirs(dirsUnder(base));
+    ensureFactoryDirs(dirsUnder(base));
 
-      expect(permissionsOf(join(base, name))).toBe(0o700);
-    },
-  );
+    expect(permissionsOf(join(base, name))).toBe(0o700);
+  });
 
   test("does not create the login folder", () => {
     ensureFactoryDirs(dirsUnder(base));
