@@ -29,17 +29,17 @@ function run(
     cwd?: string;
     signal?: AbortSignal;
     confined?: ConfinedPaths;
-    ghToken?: string | undefined;
+    lentDir?: string;
   } = {},
 ) {
   return createScheduledCommandRunner({
     env: { PATH: process.env.PATH ?? "", GH_CONFIG_DIR: "/empty" },
     ghLogin: { GH_TOKEN: "token" },
-    readGhToken: async () => options.ghToken,
+    lendGhLogin: (use) => use(options.lentDir),
     confinement: {
-      wrap: ({ worktree }, argv) => [
+      wrap: ({ worktree, runFolders }, argv) => [
         "/usr/bin/env",
-        `CONFINED_TO=${worktree}`,
+        `CONFINED_TO=${[worktree, ...runFolders].join(":")}`,
         ...argv,
       ],
       env: { XDG_CACHE_HOME: "/cache" },
@@ -94,26 +94,26 @@ describe("createScheduledCommandRunner", () => {
       worktree: "/w",
       clone: "/c",
       outputs: [],
-      runFolders: [],
+      runFolders: ["/r"],
     };
     const SHOW = `printf '%s|%s|%s|%s|%s' "$CONFINED_TO" "$XDG_CACHE_HOME" "$GH_CONFIG_DIR" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
 
     test("runs the command wrapped, with the caches of the confinement", async () => {
       expect(await run(SHOW, { confined })).toMatchObject({
-        stdout: "/w|/cache|/empty|unset|1",
+        stdout: "/w:/r|/cache|/empty|unset|1",
       });
     });
 
-    // 囲いは、gh の設定のフォルダとキーチェーンを閉じる。
-    test("lends the token of gh instead of its settings", async () => {
+    // 環境変数で渡すと、ほかの囲いの中から、`ps` で読める。
+    test("lends the login of gh in a folder that only this command may read", async () => {
       expect(
-        await run(SHOW, { confined, passGhLogin: true, ghToken: "lent" }),
-      ).toMatchObject({ stdout: "/w|/cache|/empty|lent|1" });
+        await run(SHOW, { confined, passGhLogin: true, lentDir: "/lent" }),
+      ).toMatchObject({ stdout: "/w:/r:/lent|/cache|/lent|unset|1" });
     });
 
-    test("does not run a command that should get a token that cannot be read", async () => {
+    test("does not run a command that should get a login that cannot be read", async () => {
       expect(await run("echo ran", { confined, passGhLogin: true })).toEqual({
-        kind: "not_started",
+        kind: "no_gh_login",
       });
     });
   });

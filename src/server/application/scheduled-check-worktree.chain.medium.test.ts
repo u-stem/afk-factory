@@ -110,7 +110,7 @@ function setUp(ids: string[]) {
     commands: createScheduledCommandRunner({
       env: { ...testGitEnv(), SEEN: seen },
       ghLogin: {},
-      readGhToken: async () => undefined,
+      lendGhLogin: (use) => use(undefined),
       confinement: NO_CONFINEMENT,
     }),
     connectivity: { reachable: async () => true },

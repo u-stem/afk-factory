@@ -47,6 +47,8 @@ type FactoryDirs = {
   readonly cache: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
   readonly emptyGhConfig: string;
+  /** 囲いの中の点検のコマンドに、gh のログインを貸す間だけある。作るのも消すのも、貸すもの(`createGhLoginLender`)である。 */
+  readonly lentGhLogin: string;
 };
 
 /**
@@ -86,6 +88,7 @@ export function resolveFactoryDirs(
     cache: join(base, "cache"),
     login: join(dataHome, "claude"),
     emptyGhConfig: join(base, "gh-empty"),
+    lentGhLogin: join(base, "gh-lent"),
   };
 }
 

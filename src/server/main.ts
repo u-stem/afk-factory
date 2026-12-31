@@ -410,7 +410,7 @@ import {
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
-import { createGhTokenReader } from "@/server/infrastructure/gh/gh-token";
+import { createGhLoginLender } from "@/server/infrastructure/gh/gh-login-lender";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import {
@@ -4071,10 +4071,11 @@ const runScheduledChecks = createRunScheduledChecks({
       readsMiseConfig: true,
     }),
     ghLogin: ghLoginEnv(process.env),
-    readGhToken: createGhTokenReader({
+    lendGhLogin: createGhLoginLender({
       command: "gh",
       env: process.env,
       timeoutMs: GH_TOKEN_TIMEOUT_MS,
+      dir: dirs.lentGhLogin,
       registry,
     }),
     confinement,

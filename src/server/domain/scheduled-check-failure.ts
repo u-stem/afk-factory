@@ -9,6 +9,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  * - `confinement_failed`: 設定が求める囲いを、使えなかった
  * - `setup_failed`: `setup` のコマンドが失敗したか、起動できなかった
  * - `timed_out`: `setup` か点検のコマンドが、時間の上限を超えた
+ * - `gh_login_failed`: 渡すと決めた gh のログインを、読めなかった
  * - `not_started`: 点検のコマンドを起動できなかった(コマンドがないなど)
  * - `internal_error`: ファクトリーの側で、思わぬ誤りが起きた
  */
@@ -18,6 +19,7 @@ export const SCHEDULED_CHECK_REASONS = [
   "confinement_failed",
   "setup_failed",
   "timed_out",
+  "gh_login_failed",
   "not_started",
   "internal_error",
 ] as const;
@@ -32,11 +34,12 @@ export type FailedCommand = {
   readonly stderr: string;
 };
 
-/** コマンドの終わり方。`timed_out` は、時間の上限で止めたこと。 */
+/** コマンドの終わり方。`timed_out` は、時間の上限で止めたこと。`no_gh_login` は、渡すはずの gh のログインを読めず、流さなかったこと。 */
 export type CommandEnd =
   | (FailedCommand & { readonly kind: "exited" })
   | { readonly kind: "timed_out" }
-  | { readonly kind: "not_started" };
+  | { readonly kind: "not_started" }
+  | { readonly kind: "no_gh_login" };
 
 /**
  * コマンドの終わり方から分かること。
@@ -130,6 +133,9 @@ export function judgeCommand(
 ): CommandVerdict {
   if (end.kind === "timed_out") {
     return { kind: "cannot_run", reason: "timed_out" };
+  }
+  if (end.kind === "no_gh_login") {
+    return { kind: "cannot_run", reason: "gh_login_failed" };
   }
   if (end.kind === "not_started" || NOT_STARTED_EXITS.has(end.exitCode)) {
     const reason = step === "setup" ? "setup_failed" : "not_started";

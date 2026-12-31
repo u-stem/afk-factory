@@ -24,6 +24,7 @@ function dirsUnder(root: string) {
     children: join(root, "children"),
     cache: join(root, "cache"),
     emptyGhConfig: join(root, "gh-empty"),
+    lentGhLogin: join(root, "gh-lent"),
   };
 }
 
