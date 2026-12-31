@@ -63,12 +63,15 @@ export function HeaderBack({
  *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
+ * `pullArea` を渡すと、見出しの上に置く。スマホの幅で、画面の先頭を下へ引いたときに開くもの(一覧の同期)に使う。
+ *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
  * @param titleEnd 見出しと同じ行の右端に置くもの。画面に並ぶものの見せ方(一覧のフィルター)だけを置く。
  * @param underTitle 見出しのすぐ下に添える行。スマホの幅で、属性の欄(`aside`)の代わりに置く、短い事実の並びなど。
  * @param pinsHeader 上の帯を、画面の上に留めるか。`back` か `toolbar` のある画面だけで使う。
+ * @param pullArea 画面の先頭を下へ引いたときに、見出しの上に開く所。閉じている間は、高さを取らないものを渡す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
@@ -81,6 +84,7 @@ export function Page({
   titleEnd,
   underTitle,
   pinsHeader = false,
+  pullArea,
   aside,
   toolbar,
   tabs,
@@ -93,6 +97,7 @@ export function Page({
   titleEnd?: ReactNode;
   underTitle?: ReactNode;
   pinsHeader?: boolean;
+  pullArea?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
@@ -119,6 +124,7 @@ export function Page({
           ),
           endSlot,
         )}
+      {pullArea}
       {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
       {/* 欄の幅は、全角5文字のラベル(「プロダクト」)の列と、2桁の日の登録日時の値が、1行に収まる幅にする。 */}
       {/* 5文字より長いラベルは、列を広げず、文節の切れ目で折り返す。 */}

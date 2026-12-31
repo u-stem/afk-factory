@@ -38,6 +38,7 @@ import type { SectionFactory } from "@/shared/work-item-sections";
  * 全体の一覧(`/`)と、プロダクトのページ(`/products/$id`)で使う。どちらも同じ形にする。
  * `title` は見出しで、全体の一覧は「タスク」、プロダクトのページはプロダクトの名前である。
  * `toolbar` は上の帯の右で、追加のボタンの左に置くもの(全体の一覧の「同期」、プロダクトのページの「プロダクトの設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
+ * `pullArea` は、スマホの幅で、画面の先頭を下へ引いたときに、見出しの上に開くもの(全体の一覧の同期)である。
  * `items` は、終わっていないタスクのすべてを、並び順で、絞らずに渡す。`productId` を渡すと、そのプロダクトの仕事だけを並べる。
  * `recent` は、最近終了したタスク、`leftovers` は、元の Issue が残っているタスクで、どちらも一覧の範囲に絞って渡す。
  * `finishedCount` は、同じ範囲の終わったタスクの数。空のときの文を決めるのに使う。
@@ -48,6 +49,7 @@ import type { SectionFactory } from "@/shared/work-item-sections";
 export function WorkListPage({
   title,
   toolbar,
+  pullArea,
   commands,
   history,
   items,
@@ -64,6 +66,7 @@ export function WorkListPage({
 }: {
   title: string;
   toolbar?: ReactNode;
+  pullArea?: ReactNode;
   commands?: PageCommandGroup;
   history: LinkOptions;
   items: readonly WorkItemSummary[];
@@ -108,6 +111,7 @@ export function WorkListPage({
       title={title}
       // スマホの幅では、流しても「追加」に指が届くようにする(iOS の上の帯と同じ)。
       pinsHeader={onPhone}
+      pullArea={pullArea}
       titleEnd={<WorkFilterButton control={filter} />}
       underTitle={<WorkFilterChips control={filter} />}
       toolbar={

@@ -20,6 +20,7 @@ src/client/features/factory/hooks/use-github-sync.ts
 src/client/features/factory/hooks/use-launch-choices.ts
 src/client/features/factory/hooks/use-on-factory-read.ts
 src/client/features/factory/hooks/use-setting-form.ts
+src/client/features/factory/hooks/use-sync-pull.ts
 src/client/features/factory/hooks/use-update-control.ts
 src/client/features/factory/hooks/use-update-outage.ts
 src/client/features/phones/hooks/use-offer-handover.ts
