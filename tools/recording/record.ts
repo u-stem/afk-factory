@@ -1,8 +1,15 @@
 /**
  * 見本の画面を本物の Chromium で開き、台本の操作を録画する。
+ *
+ * 見本とブラウザを起こす所、画面を開く所、描き終えるのを待つ所は、画面を撮る `screenshots.ts` も使う。
  */
 
-import { type Browser, chromium, type Page } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContextOptions,
+  chromium,
+  type Page,
+} from "@playwright/test";
 
 import { type PreviewProcess, startPreview } from "./preview-process";
 import {
@@ -19,12 +26,26 @@ const SIZE = { width: 1280, height: 800 } as const;
 // 画面の絵が、この間隔で続けて同じなら、描き終えたとみなす。登場の動きと、遅れて届くデータを待つため。
 const SETTLE_INTERVAL_MS = 300;
 const SETTLE_SAME_COUNT = 2;
-// 動き続ける部品がある画面では、絵が揃わない。ここまで待ったら録り始める。
+// 動き続ける部品がある画面では、絵が揃わない。ここまで待ったら、録るか撮る。
 const SETTLE_LIMIT_MS = 5000;
 
-// 画面を描き終えるまで待つ。見出し(h1)は、ルーターの読み込みが終わった後にしか出ない。
-async function waitUntilPainted(page: Page): Promise<void> {
+/**
+ * 画面の見出し(h1)が出るまで待つ。見出しは、ルーターの読み込みが終わった後にしか出ない。
+ *
+ * モーダルを開いた後は使えない。外の見出しが `aria-hidden` になり、見つからないため。
+ *
+ * @param page 画面を開いた直後のページ。
+ */
+export async function waitForHeading(page: Page): Promise<void> {
   await page.getByRole("heading", { level: 1 }).first().waitFor();
+}
+
+/**
+ * 画面の絵が動かなくなるまで待つ。動き続ける画面では、数秒で待つのをやめる。
+ *
+ * @param page 待つページ。
+ */
+export async function waitUntilStill(page: Page): Promise<void> {
   const deadline = performance.now() + SETTLE_LIMIT_MS;
   let previous = await page.screenshot();
   let same = 0;
@@ -36,6 +57,30 @@ async function waitUntilPainted(page: Page): Promise<void> {
   }
 }
 
+/**
+ * 新しいコンテキストでページを作る。見本の外への要求は、断る。
+ *
+ * @param browser 起こしたブラウザ。
+ * @param scenes 起動した見本。
+ * @param options 画面の大きさや配色。
+ * @returns まだ何も開いていないページ。
+ */
+export async function newPreviewPage(
+  browser: Browser,
+  scenes: PreviewScenes,
+  options: Pick<BrowserContextOptions, "viewport" | "colorScheme">,
+): Promise<Page> {
+  const outside = (target: URL) => isOutsidePreview(target, scenes.url);
+  // サービスワーカーの要求は、`route` で断れないので、動かさない。
+  const context = await browser.newContext({
+    ...options,
+    serviceWorkers: "block",
+  });
+  await context.route(outside, (route) => route.abort());
+  await context.routeWebSocket(outside, (socket) => socket.close());
+  return context.newPage();
+}
+
 // 録画は、`recordVideo` ではなく `page.screencast` で録る。
 // `recordVideo` は、ページを作ったときから録り、最初のコマが、読み込みの白い画面になるため。
 async function film(
@@ -44,26 +89,51 @@ async function film(
   script: RecordingScript,
   output: string,
 ): Promise<void> {
-  const outside = (target: URL) => isOutsidePreview(target, scenes.url);
-  // サービスワーカーの要求は、`route` で断れないので、動かさない。
-  const context = await browser.newContext({
-    viewport: SIZE,
-    serviceWorkers: "block",
-  });
-  await context.route(outside, (route) => route.abort());
-  await context.routeWebSocket(outside, (socket) => socket.close());
-  const page = await context.newPage();
+  const page = await newPreviewPage(browser, scenes, { viewport: SIZE });
   await page.goto(sceneUrl(scenes, script.path));
-  await waitUntilPainted(page);
+  await waitForHeading(page);
+  await waitUntilStill(page);
   await page.screencast.start({ path: output, size: SIZE });
   await script.default({ page, url: scenes.url });
   await page.screencast.stop();
 }
 
 /**
- * 見本を起こし、台本の操作を録り、成否によらずブラウザと見本を片づける。
+ * ブラウザと見本を起こして `work` を流し、成否によらず片づける。
  *
  * ブラウザを先に起こす。入っていないときに、見本を作らずに終わるため。
+ *
+ * @param signal 途中で止める合図。片づけてから、合図の理由で失敗する。
+ * @param work 見本の画面を使う処理。
+ * @throws ブラウザが入っていないとき、見本が起動しないとき、`work` が失敗したとき。
+ */
+export async function withPreview(
+  signal: AbortSignal,
+  work: (browser: Browser, scenes: PreviewScenes) => Promise<void>,
+): Promise<void> {
+  // シグナルは、呼ぶ側が受けて `signal` で伝える。Playwright に任せると、見本を片づける前に終わる。
+  const browser = await chromium.launch({
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+  });
+  let preview: PreviewProcess | undefined;
+  try {
+    signal.throwIfAborted();
+    preview = await startPreview();
+    const scenes = await unlessStopped(signal, preview.ready);
+    await unlessStopped(signal, work(browser, scenes));
+  } finally {
+    try {
+      await browser.close();
+    } finally {
+      await preview?.stop();
+    }
+  }
+}
+
+/**
+ * 見本を起こして、台本の操作を録る。
  *
  * @param options.script 流す台本。
  * @param options.output 録画を書くファイルの絶対パス。
@@ -76,23 +146,7 @@ export async function record(options: {
   readonly signal: AbortSignal;
 }): Promise<void> {
   const { script, output, signal } = options;
-  // シグナルは、呼ぶ側が受けて `signal` で伝える。Playwright に任せると、見本を片づける前に終わる。
-  const browser = await chromium.launch({
-    handleSIGINT: false,
-    handleSIGTERM: false,
-    handleSIGHUP: false,
-  });
-  let preview: PreviewProcess | undefined;
-  try {
-    signal.throwIfAborted();
-    preview = await startPreview();
-    const scenes = await unlessStopped(signal, preview.ready);
-    await unlessStopped(signal, film(browser, scenes, script, output));
-  } finally {
-    try {
-      await browser.close();
-    } finally {
-      await preview?.stop();
-    }
-  }
+  await withPreview(signal, (browser, scenes) =>
+    film(browser, scenes, script, output),
+  );
 }
