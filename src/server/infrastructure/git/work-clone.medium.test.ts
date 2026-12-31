@@ -140,12 +140,14 @@ describe("requireSelfContained", () => {
 
   // フックをリンクで入れる道具がある。ファクトリーの git は、フックを読まない。
   test.each([
-    ["the repository", "own.git/hooks"],
-    ["a submodule", "own.git/worktrees/w/modules/sub/hooks"],
-    ["a submodule in a folder", "own.git/worktrees/w/modules/lib/sub/hooks"],
-  ])("accepts hooks of %s that are links", async (_what, hooks) => {
-    mkdirSync(at(hooks), { recursive: true });
-    symlinkSync(at("private.git"), at(`${hooks}/pre-commit`));
+    ["the repository", "own.git"],
+    ["a submodule", "own.git/worktrees/w/modules/sub"],
+    ["a submodule in a folder", "own.git/worktrees/w/modules/lib/sub"],
+  ])("accepts hooks of %s that are links", async (_what, repository) => {
+    put(`${repository}/HEAD`, "ref: refs/heads/main\n");
+    mkdirSync(at(`${repository}/objects`), { recursive: true });
+    mkdirSync(at(`${repository}/hooks`));
+    symlinkSync(at("private.git"), at(`${repository}/hooks/pre-commit`));
 
     expect(await check()).toBe("passed");
   });
@@ -183,14 +185,22 @@ describe("requireSelfContained", () => {
       },
       () => `has a link: ${at("own.git/refs/heads")}`,
     ],
-    [
-      "has a link among its branches whose names start with hooks",
+    // フックの置き場ではないのに、名前が `hooks` のフォルダ。
+    ...[
+      ["its branches", "refs/heads/hooks"],
+      [
+        "the branches of a submodule",
+        "worktrees/w/modules/sub/refs/heads/hooks",
+      ],
+      ["a submodule named hooks", "worktrees/w/modules/lib/hooks"],
+    ].map(([what, path]): [string, () => void, () => string] => [
+      `has a link in ${what}`,
       () => {
-        mkdirSync(at("own.git/refs/heads/hooks"), { recursive: true });
-        symlinkSync(at("private.git"), at("own.git/refs/heads/hooks/a"));
+        mkdirSync(at(`own.git/${path}`), { recursive: true });
+        symlinkSync(at("private.git"), at(`own.git/${path}/a`));
       },
-      () => `has a link: ${at("own.git/refs/heads/hooks/a")}`,
-    ],
+      () => `has a link: ${at(`own.git/${path}/a`)}`,
+    ]),
     [
       "has a link in a submodule",
       () => {

@@ -104,9 +104,18 @@ export async function writeSharedRefs(
   }
 }
 
-// 作業ごとの複製の中の、フックの置き場。複製のものと、作業のフォルダで取り出したサブモジュールのもの。
-// 名前が `hooks` でも、参照の置き場の下(`refs/heads/hooks` など)は当てない。
-const HOOKS = /^(worktrees\/[^/]+\/modules\/.+\/)?hooks$/;
+// 作業のフォルダで取り出した、サブモジュールの git のフォルダの置き場。
+const SUBMODULES = /^worktrees\/[^/]+\/modules\//;
+
+// `folder` の中の `hooks` が、フックの置き場か。複製のものと、サブモジュールのものがある。
+// 名前だけでは決めない。参照の置き場(`refs/heads/hooks` など)と、`hooks` で終わる名前のサブモジュールを、当てないため。
+function holdsHooks(workClone: string, folder: string): boolean {
+  if (folder === workClone) return true;
+  return (
+    SUBMODULES.test(relative(workClone, folder)) &&
+    ["HEAD", "objects"].every((name) => existsSync(join(folder, name)))
+  );
+}
 
 // 作業ごとの複製の中にある、最初に見つけたリンクのパス。リンクの先には入らない。入ると、輪になったリンクや、ディスクの全体を、数え続ける。
 async function findLink(
@@ -114,8 +123,8 @@ async function findLink(
   folder: string,
 ): Promise<string | undefined> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
+    if (entry.name === "hooks" && holdsHooks(workClone, folder)) continue;
     const path = join(folder, entry.name);
-    if (HOOKS.test(relative(workClone, path))) continue;
     if (entry.isSymbolicLink()) return path;
     const found = entry.isDirectory()
       ? await findLink(workClone, path)
