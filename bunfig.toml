@@ -6,7 +6,6 @@ plugins = [
   "./tools/build/highlight-plugin.ts",
   "./tools/build/guide-text-plugin.ts",
 ]
-env = "BUN_PUBLIC_*"
 
 [install]
 # バージョンを範囲指定（^）ではなく固定で package.json に書く
