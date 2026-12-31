@@ -283,6 +283,35 @@ describe("createDrawDesignOverviews", () => {
     expect(recorded).toEqual([]);
   });
 
+  test("throws away an overview whose design got a new mockup in the meantime", async () => {
+    let changed = false;
+    const { round, recorded, requests } = setUp({
+      whileRunning: (state, abort) => {
+        // 2件目の頼みでは、止める。替わった後の設計の要点は、このテストで見ない。
+        if (changed) abort.abort();
+        changed = true;
+        state.designs = [designOf("run-1", { digest: "with a new mockup" })];
+      },
+    });
+
+    await round();
+
+    expect([requests.length, recorded.length]).toEqual([2, 1]);
+  });
+
+  test("asks only once even when the call broke off", async () => {
+    const { round, requests } = setUp({
+      whileRunning: () => {
+        throw new Error("The agent cannot start");
+      },
+    });
+
+    await round().catch(() => undefined);
+    await round();
+
+    expect(requests).toHaveLength(1);
+  });
+
   test("asks again in a later round when the factory was held", async () => {
     const holds = [true, false, false, false];
     const { round, recorded } = setUp({
