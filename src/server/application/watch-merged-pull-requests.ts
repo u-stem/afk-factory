@@ -122,7 +122,6 @@ export function createWatchMergedPullRequests(deps: {
         byHead.push([merge, state]);
       }
     }
-    if (deps.isStopped()) return false;
     for (const [merge, state] of byHead) {
       const head = await deps.github.readDefaultBranchHead(
         repository,
