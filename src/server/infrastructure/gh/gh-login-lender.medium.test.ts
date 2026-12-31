@@ -7,7 +7,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
@@ -138,14 +138,23 @@ describe("createGhLoginLender", () => {
   // 開発のサーバーは、置き場を分け合う。
   test("clears only what a server that is gone left behind", () => {
     const gone = Bun.spawnSync(["/usr/bin/true"]).pid;
-    for (const name of [`${gone}-a`, `${process.pid}-b`, "other"]) {
+    const inUse = `${process.pid}-${Date.now()}-b`;
+    for (const name of [`${gone}-${Date.now()}-a`, inUse, "other"]) {
       mkdirSync(join(lent(), name));
     }
 
     lender();
 
-    expect(readdirSync(lent()).toSorted()).toEqual(
-      [`${process.pid}-b`, "other"].toSorted(),
-    );
+    expect(readdirSync(lent()).toSorted()).toEqual([inUse, "other"].toSorted());
+  });
+
+  // Mac を起動し直すと、前と同じ pid が、別のプロセスに付くことがある。
+  test("clears what was lent before this Mac started, even when the pid is in use again", () => {
+    const beforeStart = Date.now() - uptime() * 1000 - 60_000;
+    mkdirSync(join(lent(), `${process.pid}-${Math.floor(beforeStart)}-a`));
+
+    lender();
+
+    expect(readdirSync(lent())).toEqual([]);
   });
 });

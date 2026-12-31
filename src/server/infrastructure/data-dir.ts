@@ -60,7 +60,7 @@ type FactoryDirs = {
   readonly cache: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
   readonly emptyGhConfig: string;
-  /** 囲いの中の点検のコマンドに貸す gh のログインを、貸す間だけ、`<pid>-<ID>/` に置く。 */
+  /** 囲いの中の点検のコマンドに貸す gh のログインを、貸す間だけ、`<pid>-<時刻>-<ID>/` に置く。 */
   readonly lentGhLogin: string;
 };
 

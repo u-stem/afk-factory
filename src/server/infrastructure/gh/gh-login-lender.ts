@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 
 import { isProcessAlive } from "@/server/infrastructure/db/database-lock";
@@ -18,14 +18,18 @@ export type GhLoginLender = <T>(
   use: (configDir: string | undefined) => Promise<T>,
 ) => Promise<T>;
 
-// 貸したフォルダの名前。貸したサーバーの pid で始まる。
-const LENT_NAME = /^(\d+)-/;
+// 貸したフォルダの名前。貸したサーバーの pid と、貸した時刻(ミリ秒)で始まる。
+const LENT_NAME = /^(\d+)-(\d+)-/;
 
 // もう動いていないサーバーが貸したままの、ログインを消す。
+// Mac を起動し直すと、同じ pid が別のプロセスに付きうるので、起動より前に貸したものは、pid を見ずに消す。
 function clearLeftovers(folder: string): void {
+  const startedAt = Date.now() - uptime() * 1000;
   for (const name of readdirSync(folder)) {
-    const pid = LENT_NAME.exec(name)?.[1];
-    if (pid === undefined || isProcessAlive(Number(pid))) continue;
+    const lent = LENT_NAME.exec(name);
+    if (lent === null) continue;
+    const [, pid, at] = lent;
+    if (Number(at) >= startedAt && isProcessAlive(Number(pid))) continue;
     rmSync(join(folder, name), { recursive: true, force: true });
   }
 }
@@ -90,7 +94,8 @@ export function createGhLoginLender(options: {
   clearLeftovers(options.dir);
   return async (use) => {
     const token = await readToken();
-    const dir = join(options.dir, `${process.pid}-${Bun.randomUUIDv7()}`);
+    const name = `${process.pid}-${Date.now()}-${Bun.randomUUIDv7()}`;
+    const dir = join(options.dir, name);
     const takeBack = () => rmSync(dir, { recursive: true, force: true });
     // サーバーは、合図を受けると、貸し終わりを待たずに `process.exit` で終わる。
     process.on("exit", takeBack);
