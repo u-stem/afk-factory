@@ -69,21 +69,45 @@ describe("the checks of this repository", () => {
     const checks = read.kind === "present" ? read.config.checks : [];
     expect(selectChecks(checks).map((check) => check.name)).toContain(name);
   });
+});
 
-  // `CI=true` のない knip は、git のフックを止めた環境で、lefthook を未使用と出す。
-  test.each([
+// `CI=true` のない knip は、git のフックを止めた環境で、lefthook を未使用と出す。
+describe("the knip command", () => {
+  // 作業用の文書は、コミットしないので除く。
+  const documents = [
     "CLAUDE.md",
-    ".github/workflows/ci.yml",
-    "docs/development/testing.md",
-  ])("writes the knip command in %s as in the settings", async (path) => {
+    "README.md",
+    ...new Bun.Glob("docs/**/*.md").scanSync({ cwd: REPO_ROOT }),
+  ].filter((path) => !path.startsWith("docs/superpowers/"));
+
+  const configured = async () => {
     const read = parseRepoConfig(
       await Bun.file(join(REPO_ROOT, ".afktory", "config.json")).text(),
     );
     const checks = read.kind === "present" ? read.config.checks : [];
+    return checks.filter(({ name }) => name === "knip").map(({ run }) => run);
+  };
+
+  const writtenIn = async (path: string) => {
     const text = await Bun.file(join(REPO_ROOT, path)).text();
-    const written = text.match(/(?:env )?(?:CI=\S+ )?bunx (?:--bun )?knip\b/g);
-    expect([...new Set(written)]).toEqual(
-      checks.filter(({ name }) => name === "knip").map(({ run }) => run),
-    );
+    return text.match(/(?:env )?(?:CI=\S+ )?bunx (?:--bun )?knip\b/g) ?? [];
+  };
+
+  test.each(["CLAUDE.md", ".github/workflows/ci.yml"])(
+    "is written in %s as in the settings",
+    async (path) => {
+      expect([...new Set(await writtenIn(path))]).toEqual(await configured());
+    },
+  );
+
+  test("is never written differently in the documents", async () => {
+    const commands = await configured();
+    const different: string[] = [];
+    for (const path of documents) {
+      for (const command of await writtenIn(path)) {
+        if (!commands.includes(command)) different.push(`${path}: ${command}`);
+      }
+    }
+    expect(different).toEqual([]);
   });
 });
