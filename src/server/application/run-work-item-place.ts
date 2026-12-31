@@ -138,7 +138,6 @@ export async function preparePlace(
 // サービスを起こし、`setsUp` なら `setup` のコマンドも流す。通らなくても進み、通らなかったコマンドを返す。
 // `setup` が通ったときだけ、VM に準備を終えた印を付ける。
 async function tryPreparation(
-  { deps, run }: RunFlow,
   usage: RunUsage,
   config: RepoConfig | null,
   opened: OpenedPlace | undefined,
@@ -147,16 +146,7 @@ async function tryPreparation(
   const failedService = await findFailedService(usage, config);
   const failedSetup = setsUp ? await findFailedSetup(usage, config) : undefined;
   if (setsUp && failedSetup === undefined) opened?.markPrepared();
-  const failed = [failedService, failedSetup].filter(
-    (one) => one !== undefined,
-  );
-  for (const { command, output } of failed) {
-    deps.logError(
-      `${command} failed when run ${run.id} went on:`,
-      new Error(output),
-    );
-  }
-  return failed;
+  return [failedService, failedSetup].filter((one) => one !== undefined);
 }
 
 /**
@@ -175,8 +165,16 @@ export async function prepareConflictedPlace(
   usage: RunUsage,
   config: RepoConfig,
 ): Promise<readonly FailedPreparation[]> {
+  const { deps, run } = flow;
   const opened = await openPlace(flow, config, "new");
-  return tryPreparation(flow, usage, config, opened, true);
+  const failed = await tryPreparation(usage, config, opened, true);
+  // 衝突している間は、通らないのがふつうなので、内部エラーに数えない。出力は、エージェントに渡す。
+  for (const { command } of failed) {
+    deps.log(
+      `${command} failed on the conflicts of run ${run.id}, so the agent fixes it`,
+    );
+  }
+  return failed;
 }
 
 /**
@@ -205,11 +203,17 @@ export async function reopenPlace(
   const mode = usage.sessionId() === null ? "reuse" : "resume";
   const opened = await openPlace(flow, config, mode);
   if (review !== null) return [];
-  return tryPreparation(
-    flow,
+  const failed = await tryPreparation(
     usage,
     config,
     opened,
     opened?.needsSetup === true,
   );
+  for (const { command, output } of failed) {
+    flow.deps.logError(
+      `${command} failed when run ${flow.run.id} went on:`,
+      new Error(output),
+    );
+  }
+  return failed;
 }

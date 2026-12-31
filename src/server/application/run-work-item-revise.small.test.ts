@@ -5266,6 +5266,26 @@ describe("a revision run that resolves a conflict", () => {
         expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
       });
 
+      // 衝突している間は、通らないのがふつうなので、故障には数えない。
+      test("logs the failed command without counting it as an internal error", async () => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect([
+          world.logged.filter((line) => line.startsWith("bun install failed")),
+          world.loggedErrors,
+        ]).toEqual([
+          [
+            `bun install failed on the conflicts of run ${REVISION.id}, so the agent fixes it`,
+          ],
+          [],
+        ]);
+      });
+
       test("hands a service that does not start to the agent, and still runs the setup", async () => {
         const world = setUp({
           ...MERGED_ON_TARGET,
