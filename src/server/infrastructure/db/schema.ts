@@ -2295,6 +2295,23 @@ export const workItemImages = sqliteTable(
   (table) => [index("work_item_images_work_item_id_idx").on(table.workItemId)],
 );
 
+// タスクの説明の図解。説明の長いタスクを足したときと、その文を直したときに、エージェントが、説明を短い図にまとめたもの。
+// タスクごとに、いちばん新しい1件だけを持ち、文が変わったら置き換える。描けなかったときは、書かない。
+// タスクを完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const workItemOverviews = sqliteTable("work_item_overviews", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  workItemId: text("work_item_id")
+    .primaryKey()
+    .references(() => workItems.id),
+  // 元にしたタイトルと説明の SHA-256(16進)。今の文と違えば、古い図解なので、画面に出さず、描き直す。
+  textDigest: text("text_digest").notNull(),
+  // 図解の JSON 文字列。今と後の動きと、図の部品の並び。エージェントが書いた、信頼しない文である。読み戻すときに infrastructure で確かめる。
+  overview: text("overview").notNull(),
+  // 書いた時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // Issue から取り込めなかった画像の、理由ごとの枚数。
 export const workItemImageFailures = sqliteTable(
   "work_item_image_failures",

@@ -188,6 +188,17 @@ const FULL_DETAIL: WorkItemDetail = detail({
   issueLeftover: leftoverIssue().issueLeftover,
   patternChosenBy: "factory",
   patternReason: "MARK-pattern-reason",
+  overview: {
+    before: "MARK-item-overview-before",
+    after: "MARK-item-overview-after",
+    blocks: [
+      {
+        kind: "tags",
+        title: "MARK-item-overview-title",
+        items: [{ text: "MARK-item-overview-tag", tone: "plain" }],
+      },
+    ],
+  },
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
     requestedAt: REQUESTED_AT,

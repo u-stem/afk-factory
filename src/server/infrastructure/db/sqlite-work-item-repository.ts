@@ -107,6 +107,7 @@ import {
   runSessions,
   workItemImageFailures,
   workItemImages,
+  workItemOverviews,
   workItems,
   workItemSplitChildren,
   workItemSplits,
@@ -971,6 +972,10 @@ export function createSqliteWorkItemRepository(
               dueAtMs: ownsWorkTree(run) ? nowMs : nowMs + 1,
             });
           }
+          // 説明の図解は、タスクを指すので、先に消す。
+          tx.delete(workItemOverviews)
+            .where(inArray(workItemOverviews.workItemId, expiredIds))
+            .run();
           // 画像と、取り込めなかった画像の記録は、タスクを指すので、先に消す。
           tx.delete(workItemImages)
             .where(inArray(workItemImages.workItemId, expiredIds))

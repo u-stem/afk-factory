@@ -70,6 +70,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
+import { createSqliteItemOverviewRepository } from "@/server/infrastructure/db/sqlite-item-overview-repository";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
@@ -250,6 +251,7 @@ beforeEach(async () => {
       parentOf: () => null,
     }),
     getWorkItem: createGetWorkItem({
+      itemOverviews: createSqliteItemOverviewRepository(db),
       images: createSqliteWorkItemImageRepository(db),
       ciRepairsOf: () => [],
       pullRequestWaits,

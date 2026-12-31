@@ -61,6 +61,7 @@ import {
   settingChanges,
   workItemImageFailures,
   workItemImages,
+  workItemOverviews,
   workItems,
   workItemSplitChildren,
   workItemSplits,
@@ -185,6 +186,7 @@ describe("schema", () => {
   test.each([
     ["the images", workItemImages],
     ["the images that could not be taken in", workItemImageFailures],
+    ["the overview of the description", workItemOverviews],
   ])("stops the delete of a work item that has a row of %s", (_case, table) => {
     const { foreignKeys } = getTableConfig(table);
 

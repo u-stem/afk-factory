@@ -40,6 +40,7 @@ import type {
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
+import type { Overview } from "@/server/domain/overview";
 import { omissionsSection } from "@/server/domain/pr-omissions";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
@@ -54,6 +55,12 @@ const IMAGES = [
   { id: "image-1", mediaType: "image/png", byteSize: 8 },
 ] as const;
 const IMAGE_FAILURES = [{ reason: "too_large", count: 1 }] as const;
+
+const OVERVIEW: Overview = {
+  before: "It stops.",
+  after: "It retries.",
+  blocks: [],
+};
 
 const ITEM: WorkItem = {
   id: "id-1",
@@ -356,6 +363,7 @@ function setUp(
     reasonOf: () => mark?.reason,
   };
   return createGetWorkItem({
+    itemOverviews: { find: () => OVERVIEW },
     images: { list: () => IMAGES, listFailures: () => IMAGE_FAILURES },
     ciRepairsOf: (originRunId) => intake.ciRepairs?.[originRunId] ?? [],
     repository,
@@ -588,6 +596,7 @@ describe("createGetWorkItem", () => {
       cause: null,
       defects: [],
       postMerge: null,
+      overview: OVERVIEW,
       images: IMAGES,
       imageFailures: IMAGE_FAILURES,
     });

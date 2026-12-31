@@ -4,6 +4,7 @@ import {
 } from "@/server/application/assistant-prompts";
 import { ciDiagnosisPrompt } from "@/server/application/ci-repair-prompts";
 import { inputBriefPrompt } from "@/server/application/input-brief-prompts";
+import { itemOverviewPrompt } from "@/server/application/item-overview-prompts";
 import {
   mockupPlan,
   previousMockupLines,
@@ -1493,6 +1494,18 @@ export const PROMPT_TARGETS = {
         ),
       ),
     ),
+  itemOverviewPrompt: (sample) => [
+    itemOverviewPrompt(
+      {
+        id: sample.word,
+        kind: "investigation",
+        source: "ui",
+        title: sample.word,
+        description: sample.word,
+      },
+      sampleNonce,
+    ),
+  ],
   inputBriefPrompt: (sample) => [
     inputBriefPrompt({ title: sample.word, message: sample.word }, sampleNonce),
   ],

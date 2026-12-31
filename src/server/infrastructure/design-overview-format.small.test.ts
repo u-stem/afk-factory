@@ -10,11 +10,8 @@ import {
   record,
 } from "fast-check";
 
-import {
-  OVERVIEW_SIZES,
-  OVERVIEW_TONES,
-  readOverview,
-} from "@/server/domain/design-overview";
+import { readOverview } from "@/server/domain/design-overview";
+import { OVERVIEW_SIZES, OVERVIEW_TONES } from "@/server/domain/overview";
 import {
   DESIGN_OVERVIEW_FORMAT,
   parseStoredOverview,

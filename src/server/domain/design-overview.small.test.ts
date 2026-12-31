@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   currentOverview,
-  type OverviewBlock,
   type OverviewDraft,
   readOverview,
 } from "@/server/domain/design-overview";
+import type { OverviewBlock } from "@/server/domain/overview";
 
 const mark = (text: string) => ({ text, tone: "plain" }) as const;
 

@@ -6,12 +6,9 @@ import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { DesignFold } from "@/client/features/work-items/components/design-fold";
-import {
-  DesignOverviewContent,
-  type DesignOverviewView,
-} from "@/client/features/work-items/components/design-overview-view";
 import { DesignRefutationContent } from "@/client/features/work-items/components/design-refutation-view";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
+import { OverviewContent } from "@/client/features/work-items/components/overview-view";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
 import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
@@ -27,6 +24,7 @@ import {
   GATE_DOCUMENT_TEXTS,
   notApplicableSectionsText,
   orderedSplitChildren,
+  OVERVIEW_LABELS,
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
@@ -235,6 +233,8 @@ function OpenQuestions({
   );
 }
 
+type DesignOverviewView = NonNullable<DesignView["overview"]>;
+
 type DesignContentProps = {
   design: DesignView;
   requirements: RequirementsView | undefined;
@@ -335,7 +335,7 @@ function OverviewedDesign({
   );
   return (
     <div className="space-y-7 pt-1 pb-2">
-      <DesignOverviewContent overview={overview} />
+      <OverviewContent overview={overview} labels={OVERVIEW_LABELS.design} />
       {!screenless && mockup}
       <OpenPoints
         overview={overview}

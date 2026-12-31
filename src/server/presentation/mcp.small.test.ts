@@ -133,6 +133,7 @@ const DETAIL: WorkItemDetail = {
   cause: null,
   defects: [],
   postMerge: null,
+  overview: null,
   images: [],
   imageFailures: [],
   doneReason: null,

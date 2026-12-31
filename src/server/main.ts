@@ -75,6 +75,7 @@ import { createDeleteScheduledCheck } from "@/server/application/delete-schedule
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createDockerCheck } from "@/server/application/docker-check";
 import { createDockerUse } from "@/server/application/docker-use";
+import { createDrawItemOverviews } from "@/server/application/draw-item-overviews";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { factoryStopsOf } from "@/server/application/factory-stops";
@@ -364,6 +365,7 @@ import { createSqliteInternalErrorSurgeStore } from "@/server/infrastructure/db/
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
+import { createSqliteItemOverviewRepository } from "@/server/infrastructure/db/sqlite-item-overview-repository";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteMockupRevisionRepository } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
@@ -435,6 +437,7 @@ import {
 import { createGithubImageFetcher } from "@/server/infrastructure/github-image-fetcher";
 import { INPUT_BRIEF_FORMAT } from "@/server/infrastructure/input-brief-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
+import { ITEM_OVERVIEW_FORMAT } from "@/server/infrastructure/item-overview-format";
 import {
   InvalidPortError,
   isAddressInUseError,
@@ -1574,6 +1577,7 @@ const designRefutationRepository = createSqliteDesignRefutationRepository(db);
 const designMockupRepository = createSqliteDesignMockupRepository(db);
 const mockupRevisionRepository = createSqliteMockupRevisionRepository(db);
 const workItemImageRepository = createSqliteWorkItemImageRepository(db);
+const itemOverviewRepository = createSqliteItemOverviewRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -1878,6 +1882,28 @@ const briefInputRequests = createBriefInputRequests({
   ids: uuidV7IdGenerator,
   log: logLine,
   logError: errorLogOf("input_brief").logError,
+});
+// タスクの長い説明の図解を作る。見張り(`watchItemOverviews`)が流す。
+const drawItemOverviews = createDrawItemOverviews({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  itemOverviews: itemOverviewRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  itemOverviewFormat: ITEM_OVERVIEW_FORMAT,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError: errorLogOf("item_overview").logError,
 });
 const startNextWorkItem = createStartNextWorkItem({
   splits: workItemSplitRepository,
@@ -2615,6 +2641,7 @@ const awayReader = createAwayReader({
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 // 画面、CLI、MCP の入口と、アシスタントが、同じ読みを使う。
 const getWorkItem = createGetWorkItem({
+  itemOverviews: itemOverviewRepository,
   images: workItemImageRepository,
   ciRepairsOf,
   splits: workItemSplitRepository,
@@ -4014,6 +4041,19 @@ const briefInputWatcher = createRequestableWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// タスクの説明の図解の見張り。着手の見張りと同じ間隔で流す。タスクを足す口も説明を直す口も多いので、口ごとには頼まず、間隔で拾う。
+// 止める合図は、見張りを止めるときに出す。
+const itemOverviewsAbort = new AbortController();
+const watchItemOverviews = createWatcher(
+  "draw the work item overviews",
+  async () => {
+    if (stopped) return;
+    await drawItemOverviews(itemOverviewsAbort.signal);
+  },
+  errorLogOf("item_overview").logError,
+  WATCH_UNLESS_HELD,
+);
+
 // CI の失敗の見張り。PR の取り込みと同じ間隔で流す。取り込みとは別の見張りにする。エージェントの待ちで、ほかの PR の取り込みを止めないため。
 // 止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次の失敗に進まない。
 const failedCiAbort = new AbortController();
@@ -4304,6 +4344,7 @@ const runnerWatchers = [
   { run: watchStart.tick, everyMs: START_INTERVAL_MS },
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: briefInputWatcher.tick, everyMs: START_INTERVAL_MS },
+  { run: watchItemOverviews, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchFailedCi, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
@@ -4334,6 +4375,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopRunnerTimers();
   routePatternsAbort.abort();
   briefInputAbort.abort();
+  itemOverviewsAbort.abort();
   failedCiAbort.abort();
   scheduledChecksAbort.abort();
   control.stopAll();

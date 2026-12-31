@@ -17,6 +17,7 @@ import { requirementsPrompt } from "@/server/application/run-work-item-requireme
 import { readMockup } from "@/server/domain/design-mockup";
 import { readOverview } from "@/server/domain/design-overview";
 import { readBrief } from "@/server/domain/input-brief";
+import { readItemOverview } from "@/server/domain/item-overview";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
@@ -34,6 +35,7 @@ import { DESIGN_OVERVIEW_FORMAT } from "@/server/infrastructure/design-overview-
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { INPUT_BRIEF_FORMAT } from "@/server/infrastructure/input-brief-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
+import { ITEM_OVERVIEW_FORMAT } from "@/server/infrastructure/item-overview-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import {
@@ -175,6 +177,13 @@ const ANSWERED = [
         requirements: [],
         design: [],
       }) !== undefined,
+  },
+  {
+    name: "overview of the description of an item",
+    jsonSchema: ITEM_OVERVIEW_FORMAT.jsonSchema,
+    prompt: "Draw the description.",
+    accepts: (value: unknown) =>
+      readItemOverview(ITEM_OVERVIEW_FORMAT.parse(value)) !== undefined,
   },
   {
     name: "brief of a stop that waits for input",
