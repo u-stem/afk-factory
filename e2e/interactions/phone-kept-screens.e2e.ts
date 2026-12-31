@@ -46,8 +46,12 @@ test("the two lists open at once on a phone, before the server answers", async (
 }) => {
   const { phone, close } = await openRegisteredPhone(factory, page, browser);
   try {
+    // 登録の直後の画面も、「提案」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
+    // 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
+    const url = phone.url();
+    await phone.goto("about:blank");
     const read = proposalsRead(phone);
-    await phone.reload();
+    await phone.goto(url);
     await (await read).finished();
     await expect(titleOf(phone, "タスク")).toBeVisible();
     const release = await holdAnswers(phone);
