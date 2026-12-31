@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type Ref,
   type RefObject,
   useId,
   useLayoutEffect,
@@ -54,6 +55,12 @@ const FRAME_CLASSES: Readonly<Record<Place, string>> = {
   body: "h-[36svh] rounded-lg border border-border @xl:h-[60svh]",
   dialog: "h-full min-h-0",
 };
+
+// 枠のフォーカスの輪。枠の内側に、`outline` で描く。
+// 外に描くと、外の箱に切られる。内向きの影(`ring-inset`)は、枠を埋める中身の下に描かれ、隠れる。
+// `outline-none` は並べない。並べると、輪も消える。
+const RING_CLASSES =
+  "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring/50";
 
 // 名前の行と枠の行を、並べた2つで揃える(subgrid)。片方の名前だけが2行になっても、枠の上端がずれないため。
 const PAIR_CLASSES: Readonly<Record<Place, string>> = {
@@ -122,11 +129,22 @@ function LoadingFrame({ place }: { place: Place }) {
 }
 
 // 見本か画像がないことだけを、枠の場所で伝える。
-function EmptyFrame({ place, text }: { place: Place; text: string }) {
+// `ref` は、フォーカスを受けさせるときに渡す。文が受けるので、輪は出さない。
+function EmptyFrame({
+  place,
+  text,
+  ref,
+}: {
+  place: Place;
+  text: string;
+  ref?: Ref<HTMLDivElement>;
+}) {
   return (
     <div
+      ref={ref}
+      tabIndex={ref === undefined ? undefined : -1}
       className={cn(
-        "grid place-items-center bg-muted/40 p-3 text-center text-note text-muted-foreground",
+        "grid place-items-center bg-muted/40 p-3 text-center text-note text-muted-foreground outline-none",
         FRAME_CLASSES[place],
       )}
     >
@@ -137,25 +155,7 @@ function EmptyFrame({ place, text }: { place: Place; text: string }) {
   );
 }
 
-function FailedFrame({
-  place,
-  ...failure
-}: {
-  place: Place;
-  text: string;
-  reloading: boolean;
-  onReload: () => void;
-}) {
-  // 見本と画像の両方を読めないと、同じ名前のボタンが並ぶ。どちらのものかを、文で伝える。
-  const textId = useId();
-  return (
-    <div className={place === "dialog" ? "p-3" : undefined}>
-      <LoadFailed {...failure} textId={textId} />
-    </div>
-  );
-}
-
-// 「再読み込み」を押した場所。読めた枠が現れたら消す。ほかの場所の枠や、後で開いたダイアログの枠が、フォーカスを受けないため。
+// 「再読み込み」を押した場所。代わりの枠が現れたら消す。ほかの場所の枠や、後で開いたダイアログの枠が、フォーカスを受けないため。
 type ReloadedAt = RefObject<Place | undefined>;
 
 // 「再読み込み」を押した場所に枠が現れたときに1回だけ、ボタンが消えて行き場を失ったフォーカスを、枠が受ける。
@@ -169,6 +169,46 @@ function useTakeFocus(
     reloadedAt.current = undefined;
     if (isFocusLost(document.activeElement)) ref.current?.focus();
   }, [ref, place, reloadedAt]);
+}
+
+// 読めなかったことと、「再読み込み」。読み直したものを描けずに戻ったときは、文がフォーカスを受ける。
+function FailedFrame({
+  place,
+  reloadedAt,
+  ...failure
+}: {
+  place: Place;
+  reloadedAt: ReloadedAt;
+  text: string;
+  reloading: boolean;
+  onReload: () => void;
+}) {
+  // 見本と画像の両方を読めないと、同じ名前のボタンが並ぶ。どちらのものかを、文で伝える。
+  const textId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useTakeFocus(ref, place, reloadedAt);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className={cn("outline-none", place === "dialog" && "p-3")}
+    >
+      <LoadFailed {...failure} textId={textId} />
+    </div>
+  );
+}
+
+// 読み直しても、見本がもう残っていなかったときは、「再読み込み」が消えるので、文がフォーカスを受ける。
+function GoneMockup({
+  place,
+  reloadedAt,
+}: {
+  place: Place;
+  reloadedAt: ReloadedAt;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useTakeFocus(ref, place, reloadedAt);
+  return <EmptyFrame ref={ref} place={place} text={MOCKUP_GONE_TEXT} />;
 }
 
 function ReadyMockup({
@@ -185,16 +225,20 @@ function ReadyMockup({
   const ref = useRef<HTMLIFrameElement>(null);
   useTakeFocus(ref, place, reloadedAt);
   return (
-    <MockupFrame
-      ref={ref}
-      title={label}
-      srcDoc={srcDoc}
+    // 見本の枠は、フォーカスを受けても `:focus-visible` に当たらない。包む要素に、`:focus-within` で輪を描く。
+    <div
       className={cn(
-        "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        place === "dialog" && "focus-visible:ring-inset",
+        "overflow-hidden focus-within:outline-3 focus-within:-outline-offset-3 focus-within:outline-ring/50",
         FRAME_CLASSES[place],
       )}
-    />
+    >
+      <MockupFrame
+        ref={ref}
+        title={label}
+        srcDoc={srcDoc}
+        className="h-full outline-none"
+      />
+    </div>
   );
 }
 
@@ -223,15 +267,21 @@ function ReadyImage({
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- キーボードだけで、枠の中を動かせるようにするため。
       tabIndex={0}
       className={cn(
-        "overflow-auto overscroll-contain bg-white outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        place === "dialog" && "focus-visible:ring-inset",
+        "overflow-auto overscroll-contain bg-white",
+        RING_CLASSES,
         FRAME_CLASSES[place],
       )}
     >
       <img
         src={url}
         alt={label}
-        onError={onBroken}
+        onError={() => {
+          // 枠は、読めなかったことの文に替わる。枠が持っていたフォーカスを、文が受ける。
+          if (document.activeElement === ref.current) {
+            reloadedAt.current = place;
+          }
+          onBroken();
+        }}
         className={
           place === "dialog" ? "block max-w-none" : "block h-auto w-full"
         }
@@ -269,13 +319,14 @@ function MockupContent({
     case "loading":
       return <LoadingFrame place={place} />;
     case "gone":
-      return <EmptyFrame place={place} text={MOCKUP_GONE_TEXT} />;
+      return <GoneMockup place={place} reloadedAt={reloadedAt} />;
     case "failed":
       return (
         <FailedFrame
           place={place}
           text={MOCKUP_LOAD_FAILED_TEXT}
           reloading={load.reloading}
+          reloadedAt={reloadedAt}
           onReload={onReload}
         />
       );
@@ -315,6 +366,7 @@ function ImageContent({
           place={place}
           text={SCREENSHOT_LOAD_FAILED_TEXT}
           reloading={load.reloading}
+          reloadedAt={reloadedAt}
           onReload={onReload}
         />
       );
