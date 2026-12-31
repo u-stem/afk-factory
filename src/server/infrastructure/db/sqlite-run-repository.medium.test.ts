@@ -1977,7 +1977,28 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
+    ).toEqual([
+      {
+        runId: "run-1",
+        workItemId: "item-a",
+        repositoryId: null,
+        pushedSha: null,
+      },
+    ]);
+  });
+
+  test("returns the commit that the run pushed", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1");
+    createSqliteRunRepository(db).update("run-1", {
+      pushedSha: "a".repeat(40),
+    });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listPullRequestCreations("acme/web", 7)
+        .map((creation) => creation.pushedSha),
+    ).toEqual(["a".repeat(40)]);
   });
 
   test("returns the GitHub ID of the repository that the run recorded", () => {
@@ -2055,7 +2076,14 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/WEB", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
+    ).toEqual([
+      {
+        runId: "run-1",
+        workItemId: "item-a",
+        repositoryId: null,
+        pushedSha: null,
+      },
+    ]);
   });
 
   test("does not return a revision run, which only reuses the pull request", () => {
@@ -2066,7 +2094,14 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
+    ).toEqual([
+      {
+        runId: "run-1",
+        workItemId: "item-a",
+        repositoryId: null,
+        pushedSha: null,
+      },
+    ]);
   });
 
   test("returns the runs from the newest start", () => {

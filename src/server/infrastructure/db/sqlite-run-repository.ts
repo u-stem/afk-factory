@@ -636,6 +636,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           runId: runs.id,
           workItemId: runs.workItemId,
           repositoryId: runs.repositoryId,
+          pushedSha: runs.pushedSha,
         })
         .from(runs)
         .where(

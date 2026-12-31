@@ -52,6 +52,7 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 const EXECUTING: ReviewMode = "executing";
 const READ_ONLY: ReviewMode = "read_only";
 const LABEL_TRIGGER: ReviewTrigger = "label";
+const RELABEL_TRIGGER: ReviewTrigger = "relabel";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
 const FIX_TRIGGER: ReviewTrigger = "fix";
 
@@ -158,18 +159,32 @@ export function notFromViewer(
   );
 }
 
+/** 連なりを確かめるのに読む、レビュー1つの記録。 */
+type ChainedReview = {
+  readonly id: string;
+  readonly mode: string;
+  readonly trigger: string;
+  /** 頼みに結果の文を入れた、前のレビュー。入れていなければ null。 */
+  readonly previousReviewId: string | null;
+};
+
+// きっかけの連なりの始まりか。ラベルで始めたレビュー(`label`)と、付け直したラベルで始めて、前のレビューの文を渡されなかったレビューである。
+// 渡されなければ、PR を最初から確かめているので、前のレビューに混ざった文は、伝わらない。
+function startsChain({ trigger, previousReviewId }: ChainedReview): boolean {
+  return (
+    trigger === LABEL_TRIGGER ||
+    (trigger === RELABEL_TRIGGER && previousReviewId === null)
+  );
+}
+
 // 前のレビューの結果に、ほかの人の文が混ざっていないと言えるかを答える。
-// `chain` は、前のレビューから古い方へ、同じ PR のレビューを並べたもの。ラベルで始めたレビュー(`label`)で、きっかけの連なりが始まる。
+// `chain` は、前のレビューから古い方へ、同じ PR のレビューを並べたもの。連なりの始まりは、`startsChain` で決める。
 // 連なりのレビューが、1つでも読むだけの方式か、ほかの人の返信を受けていれば、後のレビューの結果にも、その文が混ざりうる。
 export function isTrustedChain(
-  chain: readonly {
-    readonly id: string;
-    readonly mode: string;
-    readonly trigger: string;
-  }[],
+  chain: readonly ChainedReview[],
   others: ReadonlySet<string | null>,
 ): boolean {
-  const start = chain.findIndex((review) => review.trigger === LABEL_TRIGGER);
+  const start = chain.findIndex(startsChain);
   const links = start === -1 ? chain : chain.slice(0, start + 1);
   return links.every(
     (review) => review.mode === EXECUTING && !others.has(review.id),
@@ -484,6 +499,7 @@ export function createSqlitePullRequestReviewStore(
           runId: pullRequestReviews.runId,
           mode: pullRequestReviews.mode,
           trigger: pullRequestReviews.trigger,
+          previousReviewId: pullRequestReviews.previousReviewId,
           headSha: pullRequestReviews.headSha,
           changes: pullRequestReviews.changes,
           executed: pullRequestReviews.executed,

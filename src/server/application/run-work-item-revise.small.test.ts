@@ -906,6 +906,7 @@ function setUp(options: Options = {}) {
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
       listConflictResolutions: () => [],
+      listPullRequestCreations: () => [],
       listRevisionPushes: () => [],
       prBodies: (originRunId: string) => {
         copyReads.push(originRunId);

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c73c10e5-02e8-48a2-932d-31d89a66fec8",
+  "id": "0ae9813c-4a7c-4173-a0bd-be4467dd335e",
   "prevId": "f1fa20f9-16e0-473a-97ef-dda8a49af869",
   "tables": {
     "audit_defects": {
@@ -4955,6 +4955,138 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "run_mockup_revisions": {
+      "name": "run_mockup_revisions",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "places": {
+          "name": "places",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "html": {
+          "name": "html",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "open_points": {
+          "name": "open_points",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "digest": {
+          "name": "digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active_ms": {
+          "name": "active_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "run_mockup_revisions_open_unique": {
+          "name": "run_mockup_revisions_open_unique",
+          "columns": [
+            "run_id"
+          ],
+          "isUnique": true,
+          "where": "\"run_mockup_revisions\".\"outcome\" is null"
+        }
+      },
+      "foreignKeys": {
+        "run_mockup_revisions_run_id_runs_id_fk": {
+          "name": "run_mockup_revisions_run_id_runs_id_fk",
+          "tableFrom": "run_mockup_revisions",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "run_mockup_revisions_run_id_number_pk": {
+          "columns": [
+            "run_id",
+            "number"
+          ],
+          "name": "run_mockup_revisions_run_id_number_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "run_mutation_tests": {
       "name": "run_mutation_tests",
       "columns": {
@@ -5603,13 +5735,6 @@
         },
         "conflict_head_sha": {
           "name": "conflict_head_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "place_kind": {
-          "name": "place_kind",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

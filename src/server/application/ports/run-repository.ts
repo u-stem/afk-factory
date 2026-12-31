@@ -232,6 +232,8 @@ export type PullRequestCreation = {
   readonly workItemId: string;
   /** 実行が着手のときに記録した、リポジトリの GitHub の ID。記録がない実行(この列を足す前の実行と、登録に ID がなかった実行)は null。 */
   readonly repositoryId: string | null;
+  /** 実行が push した、PR の初めの先頭のコミット。記録がなければ null。 */
+  readonly pushedSha: string | null;
 };
 
 /** 確認待ちのタスクの実行。マージを見つけたときの扱いが種別で違うので、タスクの種別を添える。 */
