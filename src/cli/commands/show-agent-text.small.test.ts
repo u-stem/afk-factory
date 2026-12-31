@@ -133,7 +133,7 @@ const RUN = run({
   },
 });
 
-// `--json` に出る形。操作の録画の記録は、画面だけに出すので、持たない。
+// `--json` に出る形。操作の録画と、画面の撮影の記録は、画面だけに出すので、持たない。
 const { recording: _recording, screenshots: _screenshots, ...SHOWN_RUN } = RUN;
 
 function routes(runs: readonly Run[] = [RUN]) {
