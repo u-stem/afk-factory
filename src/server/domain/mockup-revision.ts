@@ -11,10 +11,12 @@ import { FAILURE_KINDS } from "@/server/domain/run";
  * 見本を直せなかった理由の値。見本を作れなかった理由と、実行の失敗の種類を合わせる。
  *
  * 直しは、止まった実行を再開して流すので、見本を書かせる前の準備でも失敗しうるためである。
+ * `no_current_mockup` は、今の見本を読み戻せないか、エージェントに読ませるファイルに書けず、直しを頼まなかったことである。
  */
 const MOCKUP_REVISION_FAILURE_REASONS = [
   ...MOCKUP_FAILURE_REASONS,
   ...FAILURE_KINDS,
+  "no_current_mockup",
 ] as const;
 
 /**
@@ -123,7 +125,7 @@ export type MockupRevision = Omit<MockupRevisionRequest, "places"> & {
   readonly places: readonly MockupPlace[] | null;
   /** 終えた結果。まだ終えていなければ null。 */
   readonly result: MockupRevisionSummary | null;
-  /** 使った金額(米ドル)と時間(ミリ秒)。まだ終えていなければ 0。 */
+  /** 使った金額(米ドル)と時間(ミリ秒)。まだ終えていなければ、いままでに使った分。始めていなければ 0。 */
   readonly costUsd: number;
   readonly activeMs: number;
   readonly finishedAt: Date | null;

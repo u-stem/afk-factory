@@ -555,11 +555,6 @@ export function createFakeDesignMockups(
   const stored = [...initial];
   return {
     findByRun: (runId) => stored.find((one) => one.runId === runId),
-    firstUsage: (runId) => {
-      const { costUsd = 0, activeMs = 0 } =
-        stored.find((one) => one.runId === runId) ?? {};
-      return { costUsd, activeMs };
-    },
     record: (mockup) => {
       stored.push(mockup);
     },

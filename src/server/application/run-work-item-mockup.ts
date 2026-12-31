@@ -116,9 +116,31 @@ async function mockupResultOf(
 }
 
 /**
+ * 終えていない直しがあるのに、直す元の設計を読み戻せなければ、実行を失敗にする例外を投げる。設計を書く前に呼ぶ。
+ *
+ * 設計は実行ごとに1件なので、書き直しても記録できない。書き直した費用が、直しの分に混ざるのも防ぐ。
+ *
+ * @param context 準備を終えた実行。
+ */
+export function assertDesignToRevise({
+  deps,
+  run,
+}: Pick<RunContext, "deps" | "run">): void {
+  if (
+    openRevisionOf(deps.mockupRevisions.listByRun(run.id)) !== undefined &&
+    deps.runDesigns.findByRun(run.id) === undefined
+  ) {
+    throw new RunFailure(
+      GATE_DOCUMENTS.design.failureKind,
+      "the design cannot be read back, so there is no mockup to revise",
+    );
+  }
+}
+
+/**
  * 人が頼んだ画面のモックアップの直しを流し、結果を記録する。最初のモックアップを記録した後、門の前に流す。
  *
- * 終えていない直しがなければ、何もしない。設計を読み戻せないときも、何もしない。続く門が、設計の失敗にする。
+ * 終えていない直しがなければ、何もしない。設計を読み戻せないときは、先に `assertDesignToRevise` が失敗にするので、ここでは何もしない。
  * 設計と反証は変えない。直せなかったときは、理由を記録し、直す前の見本のまま門へ戻る。
  * 一時停止、中止、利用の上限は、`drawMockup` と同じく、記録せずにそのまま通す。再開した実行は、直しから続け、止まる前に使った分も、直しの上限に数える。
  *
@@ -132,7 +154,8 @@ export async function reviseMockup(context: RunContext): Promise<void> {
   if (open === undefined || design === undefined) return;
   setPhase(context, GATE_DOCUMENTS.design.phase);
   context.stop.check();
-  const base = spentBeforeRevision(deps, design, revisions);
+  // 直しより前に、設計の役割が使った分。直しは、再開の前にも使っていることがある。
+  const base = minus(roleUsageOf(context, "design"), open);
   const result = await revisionResultOf(context, {
     design,
     revisions,
@@ -142,7 +165,7 @@ export async function reviseMockup(context: RunContext): Promise<void> {
   deps.mockupRevisions.finish({
     runId: run.id,
     number: open.number,
-    ...spentSince(context, base),
+    ...minus(roleUsageOf(context, "design"), base),
     finishedAt: deps.clock.now(),
     ...result,
   });
@@ -152,6 +175,7 @@ export async function reviseMockup(context: RunContext): Promise<void> {
  * 終えていない直しを、実行の失敗の種類を理由に、直せなかったことにする。
  *
  * 直しは、止まった実行を再開して流すので、書かせる前の準備や拡張の取り込みでも失敗しうる。使った分は、失敗しても直しに記録する。
+ * 人の確認へ戻せず、実行を失敗にするときも、直しは終える。終わった実行に、終えていない直しを残さないためである。
  * ログには、失敗の種類の語だけを残す。失敗の詳細は、エージェントの文を含みうるためである。
  *
  * @param deps ports。
@@ -164,21 +188,19 @@ export async function failMockupRevision(
   run: RunContext["run"],
   failure: RunFailure,
 ): Promise<boolean> {
-  const revisions = deps.mockupRevisions.listByRun(run.id);
-  const open = openRevisionOf(revisions);
+  const open = openRevisionOf(deps.mockupRevisions.listByRun(run.id));
   const design = deps.runDesigns.findByRun(run.id);
   if (
     open === undefined ||
-    design === undefined ||
-    documentApproved(design) ||
-    !(await deps.git.hasWorktree(workTreePath(deps.dirs, workTreeOwnerId(run))))
+    (design !== undefined && documentApproved(design))
   ) {
     return false;
   }
   deps.mockupRevisions.finish({
     runId: run.id,
     number: open.number,
-    ...spentSince({ deps, run }, spentBeforeRevision(deps, design, revisions)),
+    costUsd: open.costUsd,
+    activeMs: open.activeMs,
     finishedAt: deps.clock.now(),
     outcome: "failed",
     reason: failure.kind,
@@ -187,36 +209,9 @@ export async function failMockupRevision(
     `The mockup revision of the design of run ${run.id} did not finish:`,
     `reason=${failure.kind}`,
   );
-  return true;
-}
-
-// 直しの前から、設計の役割が使った分。
-// 設計を書いた起動の記録が残っていない実行では、役割の合計のほうが小さい。負の費用を記録しないよう、0 で止める。
-function spentSince(
-  context: Parameters<typeof roleUsageOf>[0],
-  base: Spend,
-): Spend {
-  const spent = minus(roleUsageOf(context, "design"), base);
-  return {
-    costUsd: Math.max(0, spent.costUsd),
-    activeMs: Math.max(0, spent.activeMs),
-  };
-}
-
-// 終えていない直しより前に、設計の役割が使った分。役割の合計から引くと、その直しが使った分になる。
-// 設計、最初の見本、終えた直しを足す。設計の記録の金額は、見本の分を含まない。
-function spentBeforeRevision(
-  deps: Pick<RunContext["deps"], "designMockups">,
-  design: RunDesign,
-  revisions: readonly MockupRevision[],
-): Spend {
-  // 終えていない直しの分は 0 なので、除かずに足してよい。
-  return [deps.designMockups.firstUsage(design.runId), ...revisions].reduce(
-    (sum: Spend, one) => ({
-      costUsd: sum.costUsd + one.costUsd,
-      activeMs: sum.activeMs + one.activeMs,
-    }),
-    { costUsd: design.costUsd, activeMs: design.activeMs },
+  return (
+    design !== undefined &&
+    (await deps.git.hasWorktree(workTreePath(deps.dirs, workTreeOwnerId(run))))
   );
 }
 
@@ -231,19 +226,20 @@ async function revisionResultOf(
 ): Promise<MockupRevisionResult> {
   const { design, revisions, open, base } = input;
   // 始めた直しは、残りが減っていても、見送りにしない。使った分があるので、上限のほうで止める。
-  const started = roleUsageOf(context, "design").costUsd > base.costUsd;
+  // 結果を受ける前に止まった起動は、金額が返らず、時間だけが増える。
+  const started = open.costUsd > 0 || open.activeMs > 0;
   const skipped = started
     ? undefined
     : mockupSkipReason(runLeftOf(context), context.stageLimits.mockup);
   if (skipped !== undefined) return { outcome: "skipped", reason: skipped };
-  const asked = await untilStop(context, "mockup revision", async () => {
-    const file = await writeMockupFile(context, context.run.id);
-    const current = context.deps.designMockups.findByRun(context.run.id);
-    // 直す元を読ませられなければ、人が見ていない見本を作らせず、直せなかったことにする。
-    if (file === undefined || current?.outcome !== "drawn") {
-      throw new RunFailure("agent_error", "the mockup to revise is not there");
-    }
-    return askForMockup(context, {
+  const file = await writeMockupFile(context, context.run.id);
+  const current = context.deps.designMockups.findByRun(context.run.id);
+  // 直す元を読ませられなければ、人が見ていない見本を作らせず、直せなかったことにする。
+  if (file === undefined || current?.outcome !== "drawn") {
+    return { outcome: "failed", reason: "no_current_mockup" };
+  }
+  const asked = await untilStop(context, "mockup revision", () =>
+    askForMockup(context, {
       base,
       prompt: (method) =>
         mockupRevisionPrompt(
@@ -261,8 +257,8 @@ async function revisionResultOf(
           method,
         ),
       revising: true,
-    });
-  });
+    }),
+  );
   if (asked.stop !== undefined) {
     return { outcome: "failed", reason: asked.stop };
   }

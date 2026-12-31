@@ -696,11 +696,12 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-04T00:45:00.000Z",
         finishedAt: "2026-12-04T00:50:00.000Z",
       } as const;
-      const linesOf = (showReview: boolean) =>
+      const linesOf = (showReview: boolean, result: Run["result"] = "paused") =>
         renderDetail(
           toSafe(detail({ kind: "feature", number: 12 })),
           toSafe([
             run({
+              result,
               design: {
                 ...DESIGN,
                 mockup: { outcome: "drawn", reason: null },
@@ -752,6 +753,21 @@ describe("renderDetail", () => {
           expect.any(String),
         ]);
       });
+
+      test.each<[Run["result"], string]>([
+        ["running", "まだ終わっていません"],
+        ["paused", "まだ終わっていません"],
+        ["succeeded", "途中で終わりました · $0.82 · 1分48秒"],
+        ["failed", "途中で終わりました · $0.82 · 1分48秒"],
+        ["canceled", "中止しました · $0.82 · 1分48秒"],
+      ])(
+        "tell what an open one spent once its run ended (%s)",
+        (result, text) => {
+          for (const showReview of [true, false]) {
+            expect(linesOf(showReview, result)).toContain(`  3件目 · ${text}`);
+          }
+        },
+      );
 
       test("keep the notes of the person, and no text of the agent, outside a terminal", () => {
         const lines = from(linesOf(false));

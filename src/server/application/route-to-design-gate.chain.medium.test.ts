@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createRedoMockup } from "@/server/application/redo-mockup";
@@ -11,6 +12,7 @@ import { RunFailure } from "@/server/application/run-work-item-context";
 import { TRAILER } from "@/server/application/run-work-item-context.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { DesignDraft } from "@/server/domain/design";
 import type {
   ObjectionAnswer,
@@ -245,7 +247,12 @@ function world(setup: Setup = {}) {
   });
   const launched: AgentRequest["launchLabel"][] = [];
   // 実行を続ける準備の、失敗。入れると、次に続ける実行が、準備で失敗する。
-  const broken: { failure?: RunFailure; worktree?: false } = {};
+  // `limited` は、次の見本の直しの起動を、この金額と時間を使ったところで、利用の上限で止める。
+  const broken: {
+    failure?: RunFailure;
+    worktree?: false;
+    limited?: { readonly costUsd: number | null; readonly durationMs: number };
+  } = {};
   // 実行のフォルダに書いた、画面のモックアップ。
   const files: { readonly path: string; readonly text: string }[] = [];
   const prompts: string[] = [];
@@ -291,6 +298,19 @@ function world(setup: Setup = {}) {
         const revising = mockupRevisions
           .listByRun(latest().id)
           .some(({ result }) => result === null);
+        const { limited } = broken;
+        if (revising && limited !== undefined) {
+          delete broken.limited;
+          if (limited.costUsd !== null) designCostUsd += limited.costUsd;
+          return {
+            kind: "usage_limited",
+            sessionId: "session-1",
+            totalCostUsd: limited.costUsd === null ? null : designCostUsd,
+            detail: "limited",
+            durationMs: limited.durationMs,
+            rateLimit: null,
+          };
+        }
         return {
           ...answer(
             revising
@@ -429,6 +449,25 @@ function world(setup: Setup = {}) {
     onMayStart,
   });
 
+  const cancel = createCancelWorkItem({
+    workItems: items,
+    runs,
+    control: { canStop: () => true, stop: () => {} },
+    clock: { now: () => AT },
+  });
+  const uncancel = createUncancelWorkItem({
+    workItems: items,
+    runs,
+    runDesigns: designs,
+    runRequirements: requirements,
+    designRedos,
+    requirementsRedos,
+    mockupRevisions,
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => AT },
+  });
+
   const latest = () => {
     const [run] = runs.listByWorkItem("item-1");
     if (run === undefined) throw new Error("no run");
@@ -558,6 +597,14 @@ function world(setup: Setup = {}) {
     redoMockup,
     revisions: () => mockupRevisions.listByRun(latest().id),
     broken,
+    cancel: () => cancel("item-1", "human"),
+    uncancel: () => uncancel("item-1"),
+    /** 実行の残りの時間を、この分にする。 */
+    leaveMinutes: (minutes: number) =>
+      runs.update(latest().id, {
+        activeMs:
+          (DEFAULT_FACTORY_SETTINGS.timeLimitMinutes - minutes) * 60_000,
+      }),
     latest,
     shown,
     state,
@@ -1182,30 +1229,130 @@ describe("a revision of the mockup that a person asks for at the gate of the des
     ]);
   });
 
-  test("fails the run, as before, when its worktree is gone", async () => {
-    const { resume, items, latest, broken } = await asked();
-    broken.worktree = false;
-
-    await resume();
-
-    expect([
-      items.findById("item-1")?.status,
-      latest().failureKind,
-      latest().pauseReason,
-    ]).toEqual(["failed", "worktree_missing", null]);
+  // 直しが使う前と、金額と時間を使った後と、時間だけを使った後(金額が返らない止まり方)。
+  const SPENT = [
+    ["before it spent anything", undefined],
+    ["after it spent money and time", { costUsd: 0.5, durationMs: 180_000 }],
+    ["after it spent time only", { costUsd: null, durationMs: 180_000 }],
+  ] as const;
+  const usedOf = (limited: (typeof SPENT)[number][1]) => ({
+    costUsd: expect.closeTo(limited?.costUsd ?? 0),
+    activeMs: limited?.durationMs ?? 0,
   });
+  // 直しを始め、利用の上限で止める。使う前の場面では、始めない。
+  async function limitedBy(limited: (typeof SPENT)[number][1]) {
+    const given = await asked();
+    if (limited !== undefined) {
+      given.broken.limited = limited;
+      await given.resume();
+      expect(given.state().pause).toBe("usage_limit");
+    }
+    return given;
+  }
 
-  test("fails the run when the design cannot be read back", async () => {
-    const { resume, items, latest } = await asked();
-    db.run(sql`UPDATE run_designs SET design = '[' WHERE run_id = 'run-1'`);
+  test.each(SPENT)(
+    "fails the run, and closes the revision with what it spent, when the worktree is gone %s",
+    async (_name, limited) => {
+      const { resume, items, latest, broken, revisions } =
+        await limitedBy(limited);
+      broken.worktree = false;
 
-    await resume();
+      await resume();
 
-    expect([items.findById("item-1")?.status, latest().result]).toEqual([
-      "failed",
-      "failed",
-    ]);
-  });
+      expect([
+        items.findById("item-1")?.status,
+        latest().failureKind,
+        latest().pauseReason,
+        revisions()[0],
+      ]).toEqual([
+        "failed",
+        "worktree_missing",
+        null,
+        expect.objectContaining({
+          result: { outcome: "failed", reason: "worktree_missing" },
+          finishedAt: AT,
+          ...usedOf(limited),
+        }),
+      ]);
+    },
+  );
+
+  test.each(SPENT)(
+    "fails the run, and closes the revision with what it spent, when the design cannot be read back %s",
+    async (_name, limited) => {
+      const { resume, items, latest, revisions } = await limitedBy(limited);
+      db.run(sql`UPDATE run_designs SET design = '[' WHERE run_id = 'run-1'`);
+
+      await resume();
+
+      expect([
+        items.findById("item-1")?.status,
+        latest().result,
+        revisions()[0],
+      ]).toEqual([
+        "failed",
+        "failed",
+        expect.objectContaining({
+          result: { outcome: "failed", reason: "no_design" },
+          finishedAt: AT,
+          ...usedOf(limited),
+        }),
+      ]);
+    },
+  );
+
+  test.each(SPENT)(
+    "tells what the revision spent when it is canceled %s, and goes on with it after the cancel is undone",
+    async (_name, limited) => {
+      const { cancel, uncancel, resume, latest, revisions, state } =
+        await limitedBy(limited);
+
+      cancel();
+
+      expect([latest().result, revisions()[0]]).toEqual([
+        "canceled",
+        expect.objectContaining({
+          result: null,
+          finishedAt: null,
+          ...usedOf(limited),
+        }),
+      ]);
+
+      await uncancel();
+      await resume();
+      expect([state(), revisions()[0]]).toEqual([
+        STOPPED,
+        expect.objectContaining({
+          result: { outcome: "drawn", reason: null },
+          // 続きの起動は2回で、1回に0.25米ドルと1秒を使う。
+          costUsd: expect.closeTo((limited?.costUsd ?? 0) + 0.5),
+          activeMs: (limited?.durationMs ?? 0) + 2000,
+        }),
+      ]);
+    },
+  );
+
+  // 始めるのに要る残りは15分である。17分で始め、3分使うと、14分になる。
+  test.each([
+    ["only the time", null, 180_000],
+    ["the money and the time", 0.1, 180_000],
+    ["neither", null, 0],
+  ])(
+    "goes on with a revision that stopped with %s recorded, though too little time is left to start one",
+    async (_name, costUsd, durationMs) => {
+      const { resume, broken, revisions, leaveMinutes } = await asked();
+      leaveMinutes(17);
+      broken.limited = { costUsd, durationMs };
+      await resume();
+
+      await resume();
+
+      expect(revisions()[0]?.result).toEqual({
+        outcome: "drawn",
+        reason: null,
+      });
+    },
+  );
 
   test("hands the note of the revision before to the next one, and refuses a third", async () => {
     const { resume, prompts, redoMockup, shown } = await asked();

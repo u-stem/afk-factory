@@ -20,6 +20,7 @@ import {
 } from "@/server/infrastructure/db/sqlite-mockup-revision-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
@@ -541,17 +542,60 @@ describe("redoMockup", () => {
   });
 });
 
-describe("firstUsage", () => {
-  test("tells what the first mockup spent, not what a revision spent", () => {
-    revise(drawn("<p>Second</p>"));
+// 終えていない直しが、いままでに使った分。設計は2米ドルと5秒、最初の見本は0.4米ドルと2秒を使ってある。
+describe("what an open revision has spent", () => {
+  const session = (costUsd: number, activeMs: number) => {
+    const save = (role: "design" | "requirements") =>
+      createSqliteRunSessionRepository(db).save({
+        runId: "run-1",
+        role,
+        sessionId: "s",
+        costUsd,
+        settledCostUsd: 0,
+        activeMs,
+      });
+    save("design");
+    // ほかの役割の分は、数えない。
+    save("requirements");
+  };
+  const spent = () => {
+    const { costUsd, activeMs } = revisions().listByRun("run-1").at(-1) ?? {};
+    return { costUsd, activeMs };
+  };
 
-    expect(mockups().firstUsage("run-1")).toEqual({
-      costUsd: 0.4,
-      activeMs: 2000,
-    });
+  test("is the rest of the role of the design, without the design, the first mockup, and the revisions before", () => {
+    revise(drawn("<p>Second</p>"));
+    request();
+    session(3.2, 9000);
+
+    expect(spent()).toEqual({ costUsd: expect.closeTo(0.5), activeMs: 1000 });
+    expect(revisions().listByWorkItem("item-1").get("run-1")).toEqual(
+      revisions().listByRun("run-1"),
+    );
   });
 
-  test("is nothing for a run without a mockup", () => {
-    expect(mockups().firstUsage("run-2")).toEqual({ costUsd: 0, activeMs: 0 });
+  test("is told even when the design cannot be read back", () => {
+    request();
+    session(3.4, 8000);
+    db.update(runDesigns).set({ design: "[" }).run();
+
+    expect(spent()).toEqual({ costUsd: expect.closeTo(1), activeMs: 1000 });
+  });
+
+  // 金額の引き算は、浮動小数点の丸めで、0 からわずかにずれることがある。使っていない直しを、始めた直しと取り違えない。
+  test("is exactly nothing before it starts, whatever the rounding of the costs", () => {
+    revise(drawn("<p>Second</p>"));
+    request();
+    session(2.7 + 1e-15, 8000);
+
+    expect(spent()).toEqual({ costUsd: 0, activeMs: 0 });
+  });
+
+  // 設計を書いた起動の記録が残っていない実行では、役割の合計のほうが小さい。
+  test("is never negative", () => {
+    request();
+    session(1, 1000);
+
+    expect(spent()).toEqual({ costUsd: 0, activeMs: 0 });
   });
 });

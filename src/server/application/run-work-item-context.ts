@@ -207,10 +207,7 @@ export type RunWorkItemDeps = {
     "findByRun" | "start" | "recordObjections" | "finish"
   >;
   /** 画面を変える設計に添える、画面のモックアップ。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
-  readonly designMockups: Pick<
-    DesignMockupRepository,
-    "record" | "findByRun" | "firstUsage"
-  >;
+  readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
   /** 人が頼んだ画面のモックアップの直し。頼まれたものを読み、終えた結果を書く。 */
   readonly mockupRevisions: Pick<
     MockupRevisionRepository,

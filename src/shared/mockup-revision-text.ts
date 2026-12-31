@@ -29,23 +29,47 @@ const RESULT_TEXTS = {
 const REASON_TEXTS = {
   ...FAILURE_LABELS,
   ...MOCKUP_REASON_TEXTS,
+  no_current_mockup: "今のモックアップを用意できなかったため",
 } as const satisfies Record<
   Extract<RevisionResult, { outcome: "failed" | "skipped" }>["reason"],
   string
 >;
 
+// 終えていない直しの文を、実行の結果ごとに持つ。
+// 中止は元に戻せるので、直しは終えないまま残る。続きが流れないことを、「まだ」と言わずに伝える。
+const OPEN_TEXTS = {
+  running: "まだ終わっていません",
+  paused: "まだ終わっていません",
+  succeeded: "途中で終わりました",
+  failed: "途中で終わりました",
+  canceled: "中止しました",
+} as const satisfies Record<Run["result"], string>;
+
 /**
  * 直しの結果の文。
  *
  * @param revision 直し。
- * @returns 結果。まだ終えていなければ、そのことを伝える文。
+ * @param runResult 直しを頼んだ実行の結果。終えていない直しが、これから続くかを決める。
+ * @returns 結果。終えていなければ、続きを待つか、実行ごと終わったかを伝える文。
  */
-export function mockupRevisionResultText({
-  result,
-}: MockupRevisionView): string {
-  return result === null
-    ? "まだ終わっていません"
-    : RESULT_TEXTS[result.outcome];
+export function mockupRevisionResultText(
+  { result }: MockupRevisionView,
+  runResult: Run["result"],
+): string {
+  return result === null ? OPEN_TEXTS[runResult] : RESULT_TEXTS[result.outcome];
+}
+
+/**
+ * 直しが、これから続くかもしれないか。偽なら、費用と時間は、もう増えない。
+ *
+ * @param revision 直し。
+ * @param runResult 直しを頼んだ実行の結果。
+ */
+export function mockupRevisionGoesOn(
+  { result }: MockupRevisionView,
+  runResult: Run["result"],
+): boolean {
+  return result === null && (runResult === "running" || runResult === "paused");
 }
 
 /**

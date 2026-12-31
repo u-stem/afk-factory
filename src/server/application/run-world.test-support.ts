@@ -125,8 +125,13 @@ export type RunWorldOptions = {
   readonly deps?: Partial<RunWorkItemDeps>;
   /** git のうち、差し替えるもの。 */
   readonly git?: Partial<GitWorkspace>;
-  /** エージェントの呼び出しへの答え。答えを返さない(undefined)ものは、既定の答えにする。 */
-  readonly agent?: (request: AgentRequest) => Partial<Completed> | undefined;
+  /** エージェントの呼び出しへの答えか、結果を受ける前に止まった終わり方。答えを返さない(undefined)ものは、既定の答えにする。 */
+  readonly agent?: (
+    request: AgentRequest,
+  ) =>
+    | Partial<Omit<Completed, "kind">>
+    | Exclude<AgentOutcome, Completed>
+    | undefined;
 };
 
 /**
@@ -231,7 +236,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
             resultText: ["```json", JSON.stringify(answer), "```"].join("\n"),
           });
         }
-        return completed(own);
+        return own !== undefined && "kind" in own ? own : completed(own);
       },
     },
     entryReplies: ENTRY_REPLIES_FORMAT,

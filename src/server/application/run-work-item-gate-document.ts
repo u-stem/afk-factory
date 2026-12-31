@@ -23,6 +23,7 @@ import type {
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
+  assertDesignToRevise,
   drawMockup,
   reviseMockup,
 } from "@/server/application/run-work-item-mockup";
@@ -476,6 +477,7 @@ export function writeDocumentBeforeImplementing(
   return byDocument(document, {
     requirements: () => writeWith(context, REQUIREMENTS_KIT),
     design: async () => {
+      assertDesignToRevise(context);
       await writeRefutedDesign(context);
       await drawMockup(context);
       await reviseMockup(context);

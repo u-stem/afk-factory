@@ -80,6 +80,7 @@ import {
 } from "@/shared/issue-leftover-text";
 import {
   MOCKUP_REVISION_LABEL,
+  mockupRevisionGoesOn,
   mockupRevisionLimitPlaceText,
   mockupRevisionPlacesText,
   mockupRevisionReasonText,
@@ -923,9 +924,15 @@ function requirementsBody(
   ];
 }
 
+// 直しの節を書くのに読む、実行の欄。欄を持たない古いサーバーの応答では、直しは undefined である。
+type RevisedRun = {
+  readonly result: Run["result"];
+  readonly mockupRevisions: readonly MockupRevisionView[] | undefined;
+};
+
 function designBody(
   design: NonNullable<Run["design"]>,
-  revisions: readonly MockupRevisionView[] | undefined,
+  run: RevisedRun,
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -937,7 +944,7 @@ function designBody(
     // 欄を持たない古いサーバーの応答では undefined である。
     ...designDetailsLines(design.details ?? null, env),
     ...mockupLines(design, env, true),
-    ...mockupRevisionLines(revisions, env, true),
+    ...mockupRevisionLines(run, env, true),
     ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files, env),
     ...listLines(
       style.bold(DESIGN_SECTION_LABELS.openQuestions),
@@ -973,11 +980,12 @@ function mockupLines(
 // 注文は人が書いた文なので、端末の外でも出す。場所の文と、直さなかった理由は、エージェントが書いた文なので、出さない。
 // 欄を持たない古いサーバーの応答では undefined なので、何も出さない。
 function mockupRevisionLines(
-  revisions: readonly MockupRevisionView[] | undefined,
+  run: RevisedRun,
   env: RenderEnv,
   showText: boolean,
 ): string[] {
   const { style } = env;
+  const { mockupRevisions: revisions } = run;
   if (revisions === undefined || revisions.length === 0) return [];
   return [
     "",
@@ -985,13 +993,12 @@ function mockupRevisionLines(
     ...revisions.flatMap((revision) => {
       const places = mockupRevisionPlacesText(revision, showText);
       const reason = mockupRevisionReasonText(revision, showText);
-      const spent =
-        revision.finishedAt === null
-          ? ""
-          : ` · ${formatUsd(revision.costUsd)} · ${liveElapsed(revision.activeMs)}`;
+      const spent = mockupRevisionGoesOn(revision, run.result)
+        ? ""
+        : ` · ${formatUsd(revision.costUsd)} · ${liveElapsed(revision.activeMs)}`;
       return [
         ...dimSentence(
-          `${revision.number}件目 · ${mockupRevisionResultText(revision)}${spent}`,
+          `${revision.number}件目 · ${mockupRevisionResultText(revision, run.result)}${spent}`,
           env,
         ),
         ...bordered(revision.note, "", env),
@@ -1179,7 +1186,7 @@ function gateDocumentLines(
           ? null
           : {
               content: design,
-              bodyLines: () => designBody(design, run.mockupRevisions, env),
+              bodyLines: () => designBody(design, run, env),
             },
     });
     const redo = byDocument(document, {
@@ -1214,7 +1221,7 @@ function gateDocumentLines(
             ? []
             : [
                 ...mockupLines(design, env, false),
-                ...mockupRevisionLines(run.mockupRevisions, env, false),
+                ...mockupRevisionLines(run, env, false),
                 ...splitLines(design.split, env, false),
                 ...refutationLines(refutationOf(design), env, false),
               ]),

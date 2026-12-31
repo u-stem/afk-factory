@@ -22,6 +22,7 @@ export interface MockupRevisionRepository {
    * 実行の直しを、番号の順に返す。
    *
    * 結果を読み戻せない行は、直せなかった記録(`unreadable_record`)にする。
+   * 終えていない直しの金額と時間は、いままでに使った分である。設計の役割の合計から求めるので、設計の文を読み戻せなくても返す。
    *
    * @param runId 実行の ID。
    * @returns 直しの並び。なければ空。

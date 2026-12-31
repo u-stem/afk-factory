@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, isNull, max } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, max, sum } from "drizzle-orm";
 import { z } from "zod";
 
 import type { MockupRevisionRepository } from "@/server/application/ports/mockup-revision-repository";
@@ -9,8 +9,16 @@ import {
   type MockupRevision,
   type MockupRevisionRequest,
 } from "@/server/domain/mockup-revision";
+import { minus, type Spend } from "@/server/domain/review-readers";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runMockupRevisions, runs } from "@/server/infrastructure/db/schema";
+import {
+  runDesignMockups,
+  runDesigns,
+  runMockupRevisions,
+  runs,
+  runSessions,
+} from "@/server/infrastructure/db/schema";
 import {
   drawnColumns,
   parseStored,
@@ -49,15 +57,64 @@ function readResult(row: Row): MockupRevision["result"] {
     : { outcome: "failed", reason: "unreadable_record" };
 }
 
-function toRevision(row: Row): MockupRevision {
+// 直しを流すセッションの役割。設計を書いたセッションの続きで流す。
+const ROLE: SecondarySessionRole = "design";
+
+// 金額の引き算の丸めの差とみなす額(米ドル)。起動が使う額は、これよりはるかに大きい。
+const ROUNDING_USD = 1e-9;
+
+// 終えていない直しが、いままでに使った分。設計の役割の合計から、設計、最初の見本、終えた直しの分を引く。
+// 設計の文を読み戻せなくても答えられるよう、列だけを読む。設計の記録の金額は、見本の分を含まない。
+// 設計を書いた起動の記録が残っていない実行では、役割の合計のほうが小さい。負にしないよう、0 で止める。
+function spentOnOpenRevision(
+  db: Pick<AppDatabase, "select">,
+  runId: string,
+): Spend {
+  const total = (
+    table:
+      | typeof runSessions
+      | typeof runDesigns
+      | typeof runDesignMockups
+      | typeof runMockupRevisions,
+  ): Spend => {
+    const row = db
+      .select({
+        costUsd: sum(table.costUsd).mapWith(Number),
+        activeMs: sum(table.activeMs).mapWith(Number),
+      })
+      .from(table)
+      .where(
+        and(
+          eq(table.runId, runId),
+          table === runSessions ? eq(runSessions.role, ROLE) : undefined,
+        ),
+      )
+      .get();
+    return { costUsd: row?.costUsd ?? 0, activeMs: row?.activeMs ?? 0 };
+  };
+  // 終えていない直しの行の値は 0 なので、除かずに足してよい。
+  const { costUsd, activeMs } = [
+    runDesigns,
+    runDesignMockups,
+    runMockupRevisions,
+  ].reduce((left, table) => minus(left, total(table)), total(runSessions));
+  return {
+    costUsd: costUsd < ROUNDING_USD ? 0 : costUsd,
+    activeMs: Math.max(0, activeMs),
+  };
+}
+
+function toRevision(db: Pick<AppDatabase, "select">, row: Row): MockupRevision {
+  const { costUsd, activeMs } =
+    row.outcome === null ? spentOnOpenRevision(db, row.runId) : row;
   return {
     runId: row.runId,
     number: row.number,
     note: row.note,
     places: parseStored(placesSchema, row.places) ?? null,
     result: readResult(row),
-    costUsd: row.costUsd,
-    activeMs: row.activeMs,
+    costUsd,
+    activeMs,
     requestedAt: row.requestedAt,
     finishedAt: row.finishedAt,
   };
@@ -178,7 +235,7 @@ export function createSqliteMockupRevisionRepository(
         .where(eq(runMockupRevisions.runId, runId))
         .orderBy(asc(runMockupRevisions.number))
         .all()
-        .map(toRevision);
+        .map((row) => toRevision(db, row));
     },
 
     listByWorkItem(workItemId) {
@@ -189,7 +246,10 @@ export function createSqliteMockupRevisionRepository(
         .where(eq(runs.workItemId, workItemId))
         .orderBy(asc(runMockupRevisions.number))
         .all();
-      return Map.groupBy(rows.map(toRevision), ({ runId }) => runId);
+      return Map.groupBy(
+        rows.map((row) => toRevision(db, row)),
+        ({ runId }) => runId,
+      );
     },
   };
 }

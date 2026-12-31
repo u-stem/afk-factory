@@ -157,17 +157,6 @@ export function createSqliteDesignMockupRepository(
       }
     },
 
-    firstUsage(runId) {
-      const { costUsd, activeMs } = runDesignMockups;
-      return (
-        db
-          .select({ costUsd, activeMs })
-          .from(runDesignMockups)
-          .where(eq(runDesignMockups.runId, runId))
-          .get() ?? { costUsd: 0, activeMs: 0 }
-      );
-    },
-
     findByRun(runId): DesignMockup | undefined {
       const revision = db
         .select()

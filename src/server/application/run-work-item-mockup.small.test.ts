@@ -15,6 +15,7 @@ import {
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
 import {
+  assertDesignToRevise,
   drawMockup,
   failMockupRevision,
   reviseMockup,
@@ -361,7 +362,7 @@ const SECOND = [
     activeMs: 500,
     finishedAt: NOW,
   }),
-  revision({ number: 2 }),
+  revision({ number: 2, costUsd: 0.2, activeMs: 3500 }),
 ];
 
 const revise = (options: Options = {}) =>
@@ -387,13 +388,6 @@ describe("reviseMockup", () => {
       ],
       [FIRST],
     ]);
-  });
-
-  // 設計を書いた起動の記録が残っていない実行では、設計の役割の合計が、設計の記録より小さい。
-  test("never records a negative cost or time", async () => {
-    const { finished } = await revise({ spentUsd: 0, spentMs: 0 });
-
-    expect(finished[0]).toMatchObject({ costUsd: 0, activeMs: 0 });
   });
 
   test("counts its cap from the end of what was spent before it", async () => {
@@ -515,7 +509,10 @@ describe("reviseMockup", () => {
       const { finished, prompts } = await revise(options);
 
       expect([finished[0], prompts]).toEqual([
-        expect.objectContaining({ outcome: "failed", reason: "agent_error" }),
+        expect.objectContaining({
+          outcome: "failed",
+          reason: "no_current_mockup",
+        }),
         [],
       ]);
     },
@@ -528,7 +525,6 @@ describe("reviseMockup", () => {
     const { finished, prompts } = await revise({
       ...options,
       revisions: [revision()],
-      spentUsd: 2.2,
     });
 
     expect([finished[0], prompts]).toEqual([
@@ -537,11 +533,21 @@ describe("reviseMockup", () => {
     ]);
   });
 
-  test("goes on with a revision that was started before, however little is left", async () => {
-    const { finished } = await revise({ budgetLeft: 0.1 });
+  test.each<[string, Partial<MockupRevision>]>([
+    ["money and time", { costUsd: 0.2, activeMs: 3500 }],
+    ["money only", { costUsd: 0.2 }],
+    ["time only", { activeMs: 3500 }],
+  ])(
+    "goes on with a revision that has spent %s before, however little is left",
+    async (_name, spent) => {
+      const { finished } = await revise({
+        revisions: [revision(spent)],
+        budgetLeft: 0.1,
+      });
 
-    expect(finished[0]?.outcome).toBe("drawn");
-  });
+      expect(finished[0]?.outcome).toBe("drawn");
+    },
+  );
 
   test("records a failure after its budget cap", async () => {
     const { finished } = await revise({
@@ -560,6 +566,26 @@ describe("reviseMockup", () => {
     const { finished, thrown } = await revise({ readThrows: paused });
 
     expect([finished, thrown]).toEqual([[], paused]);
+  });
+});
+
+describe("assertDesignToRevise", () => {
+  const check = async (options: Options) => {
+    const { context } = await revise({ step: async () => {}, ...options });
+    return () => assertDesignToRevise(context);
+  };
+
+  test("fails the run when a revision is open and the design cannot be read back", async () => {
+    expect(await check({ design: null })).toThrow(
+      "the design cannot be read back, so there is no mockup to revise",
+    );
+  });
+
+  test.each<[string, Options]>([
+    ["the design is there", {}],
+    ["no revision is open", { design: null, revisions: [] }],
+  ])("does nothing when %s", async (_name, options) => {
+    expect(await check(options)).not.toThrow();
   });
 });
 
@@ -602,13 +628,32 @@ describe("failMockupRevision", () => {
   });
 
   test.each<[string, Parameters<typeof fail>[0]]>([
-    ["no revision is open", { revisions: [] }],
     ["the design cannot be read back", { design: null }],
+    ["the worktree is gone", { worktree: false }],
+  ])(
+    "closes the revision, but leaves the run to fail, when %s",
+    async (_name, options) => {
+      expect(await fail(options)).toMatchObject({
+        returned: false,
+        finished: [
+          {
+            number: 2,
+            costUsd: 0.2,
+            activeMs: 3500,
+            outcome: "failed",
+            reason: "setup_failed",
+          },
+        ],
+      });
+    },
+  );
+
+  test.each<[string, Parameters<typeof fail>[0]]>([
+    ["no revision is open", { revisions: [] }],
     [
       "a person approved the design",
       { design: { ...DESIGN, approvedAt: NOW, approvedDigest: "d1" } },
     ],
-    ["the worktree is gone", { worktree: false }],
   ])("leaves the failure to the run when %s", async (_name, options) => {
     expect(await fail(options)).toEqual({
       returned: false,

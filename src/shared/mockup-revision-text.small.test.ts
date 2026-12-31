@@ -5,6 +5,7 @@ import {
   STAGE_LIMIT_PLACE_TEXT,
 } from "@/shared/limit-place-text";
 import {
+  mockupRevisionGoesOn,
   mockupRevisionLimitPlaceText,
   mockupRevisionPlacesText,
   mockupRevisionReasonText,
@@ -67,6 +68,11 @@ describe("the texts of a revision of a mockup", () => {
       ["直せませんでした", "エージェントの起動が終わらなかったため", undefined],
     ],
     [
+      "without a mockup to revise",
+      { outcome: "failed", reason: "no_current_mockup" },
+      ["直せませんでした", "今のモックアップを用意できなかったため", undefined],
+    ],
+    [
       "failed in the preparation",
       { outcome: "failed", reason: "setup_failed" },
       ["直せませんでした", "準備のコマンドが通りませんでした", undefined],
@@ -77,10 +83,31 @@ describe("the texts of a revision of a mockup", () => {
       const one = revision({ result });
 
       expect([
-        mockupRevisionResultText(one),
+        mockupRevisionResultText(one, "paused"),
         mockupRevisionReasonText(one, true),
         mockupRevisionLimitPlaceText(one),
       ]).toEqual(expected);
+    },
+  );
+
+  test.each([
+    ["running", "まだ終わっていません", true],
+    ["paused", "まだ終わっていません", true],
+    ["succeeded", "途中で終わりました", false],
+    ["failed", "途中で終わりました", false],
+    ["canceled", "中止しました", false],
+  ] as const)(
+    "tells whether an open revision goes on, by the result of its run (%s)",
+    (runResult, text, goesOn) => {
+      const open = revision();
+      const closed = revision({ result: DECLINED });
+
+      expect([
+        mockupRevisionResultText(open, runResult),
+        mockupRevisionGoesOn(open, runResult),
+        mockupRevisionResultText(closed, runResult),
+        mockupRevisionGoesOn(closed, runResult),
+      ]).toEqual([text, goesOn, "直しませんでした", false]);
     },
   );
 
