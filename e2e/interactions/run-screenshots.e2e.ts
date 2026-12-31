@@ -211,6 +211,145 @@ test.describe("when one side cannot be read at first", () => {
   });
 });
 
+// 枠がフォーカスを受けるたびに、枠の名前をページに残す。すぐに移るフォーカスは、後から見ても分からないため。
+async function watchFrameFocus(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    document.body.dataset["frames"] = "[]";
+    // oxlint-disable-next-line typescript/unbound-method -- 差し替える前の動きを、下で `call` で呼ぶため。
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      focus.call(this, options);
+      const name =
+        this.getAttribute("title") ?? this.getAttribute("aria-label");
+      if (!this.matches("iframe, [role=region]")) return;
+      const names: unknown = JSON.parse(
+        document.body.dataset["frames"] ?? "[]",
+      );
+      if (!Array.isArray(names)) return;
+      document.body.dataset["frames"] = JSON.stringify([...names, name]);
+    };
+  });
+  return () =>
+    page.evaluate((): string[] =>
+      JSON.parse(document.body.dataset["frames"] ?? "[]"),
+    );
+}
+
+test.describe("after a side is read again", () => {
+  test.use({
+    allowedErrors: {
+      patterns: [
+        { text: /ERR_FAILED/, url: IMAGE_API },
+        { text: /ERR_FAILED/, url: MOCKUP_API },
+      ],
+    },
+  });
+
+  const IMAGE = "注文の履歴（広い幅）";
+  const MOCKUP = "承認したモックアップ";
+  const SIDES = [
+    ["the image", [IMAGE_API], [IMAGE]],
+    ["the mockup", [MOCKUP_API], [MOCKUP]],
+    ["both", [IMAGE_API, MOCKUP_API], [MOCKUP, IMAGE]],
+  ] as const;
+
+  for (const place of ["the page", "the dialog"] as const) {
+    for (const [side, apis, names] of SIDES) {
+      test(`the frames leave the focus alone when the dialog opens and closes (${side}, in ${place})`, async ({
+        page,
+      }) => {
+        for (const api of apis) {
+          await page.route(api, (route) => route.abort(), { times: 1 });
+        }
+        await openScreened(page);
+        const enlarge = page.getByRole("button", { name: "大きく見比べる" });
+        const dialog = page.getByRole("dialog", { name: "実装した画面" });
+        const scope = place === "the page" ? page : dialog;
+        const reload = scope.getByRole("button", { name: "再読み込み" });
+        await expect(
+          page.getByRole("button", { name: "再読み込み" }),
+        ).toHaveCount(names.length);
+        if (place === "the dialog") await enlarge.press("Enter");
+        const focused = await watchFrameFocus(page);
+
+        // 上から順に読み直す。モックアップが先である。
+        for (const [index, name] of names.entries()) {
+          await reload.first().press("Enter");
+          await expect(reload).toHaveCount(names.length - index - 1);
+          await expect(
+            name === MOCKUP
+              ? scope.locator(`iframe[title="${name}"]`)
+              : imageOf(scope, name),
+          ).toBeFocused();
+        }
+        expect(await focused()).toEqual([...names]);
+
+        // 読み直した場所によらず、閉じる、開く、閉じるを通す。
+        if (place === "the page") await enlarge.press("Enter");
+        for (const again of [true, false]) {
+          // モックアップの枠の中では、Esc は枠の文書に届くので、ボタンで閉じる。
+          await dialog.getByRole("button", { name: "閉じる" }).press("Enter");
+          await expect(dialog).toHaveCount(0);
+          await expect(enlarge).toBeFocused();
+          // 押したボタンにフォーカスを移さないブラウザと同じに、フォーカスがないまま開く。
+          if (again) {
+            await enlarge.evaluate((button: HTMLElement) => {
+              button.blur();
+              button.click();
+            });
+          }
+        }
+        expect(await focused()).toEqual([...names]);
+      });
+    }
+  }
+});
+
+test.describe("while the image is read again", () => {
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: IMAGE_API }] },
+  });
+
+  for (const act of [
+    "the dialog opens and closes",
+    "another image is chosen",
+  ]) {
+    test(`the frame does not take the focus when ${act}`, async ({ page }) => {
+      const released = Promise.withResolvers<void>();
+      let calls = 0;
+      await page.route(IMAGE_API, async (route) => {
+        calls += 1;
+        if (calls === 1) return route.abort();
+        await released.promise;
+        return route.continue();
+      });
+      await openScreened(page);
+      const focused = await watchFrameFocus(page);
+      await page.getByRole("button", { name: "再読み込み" }).press("Enter");
+
+      if (act === "another image is chosen") {
+        const narrow = page.getByRole("radio", { name: "狭い幅" });
+        await narrow.press("Space");
+        // 押したボタンにフォーカスを移さないブラウザと同じに、フォーカスをなくす。
+        await narrow.evaluate((radio: HTMLElement) => radio.blur());
+        released.resolve();
+        await drawnWidth(imageOf(page, "注文の履歴（狭い幅）"));
+      } else {
+        const enlarge = page.getByRole("button", { name: "大きく見比べる" });
+        const dialog = page.getByRole("dialog", { name: "実装した画面" });
+        await enlarge.press("Enter");
+        await expect(dialog).toBeVisible();
+        released.resolve();
+        await drawnWidth(imageOf(dialog, "注文の履歴（広い幅）"));
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(enlarge).toBeFocused();
+      }
+      expect(await focused()).toEqual([]);
+    });
+  }
+});
+
 test.describe("on a narrow screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

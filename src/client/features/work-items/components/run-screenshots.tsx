@@ -34,6 +34,7 @@ import {
   type RunScreenshotsRecord,
   SCREENSHOT_LOAD_FAILED_TEXT,
   SCREENSHOT_MISSING_TEXT,
+  type ScreenshotChoice,
   screenshotLabel,
   SCREENSHOTS_LABEL,
   WIDTH_OPTIONS,
@@ -154,29 +155,35 @@ function FailedFrame({
   );
 }
 
-// 「再読み込み」を押して読めたとき(`takesFocus`)に、ボタンが消えて行き場を失ったフォーカスを、枠が受ける。
+// 「再読み込み」を押した場所。読めた枠が現れたら消す。ほかの場所の枠や、後で開いたダイアログの枠が、フォーカスを受けないため。
+type ReloadedAt = RefObject<Place | undefined>;
+
+// 「再読み込み」を押した場所に枠が現れたときに1回だけ、ボタンが消えて行き場を失ったフォーカスを、枠が受ける。
 function useTakeFocus(
   ref: RefObject<HTMLElement | null>,
-  takesFocus: boolean,
+  place: Place,
+  reloadedAt: ReloadedAt,
 ): void {
   useLayoutEffect(() => {
-    if (takesFocus && isFocusLost(document.activeElement)) ref.current?.focus();
-  }, [ref, takesFocus]);
+    if (reloadedAt.current !== place) return;
+    reloadedAt.current = undefined;
+    if (isFocusLost(document.activeElement)) ref.current?.focus();
+  }, [ref, place, reloadedAt]);
 }
 
 function ReadyMockup({
   place,
   label,
   srcDoc,
-  takesFocus,
+  reloadedAt,
 }: {
   place: Place;
   label: string;
   srcDoc: string;
-  takesFocus: boolean;
+  reloadedAt: ReloadedAt;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useTakeFocus(ref, takesFocus);
+  useTakeFocus(ref, place, reloadedAt);
   return (
     <MockupFrame
       ref={ref}
@@ -197,17 +204,17 @@ function ReadyImage({
   place,
   label,
   url,
-  takesFocus,
+  reloadedAt,
   onBroken,
 }: {
   place: Place;
   label: string;
   url: string;
-  takesFocus: boolean;
+  reloadedAt: ReloadedAt;
   onBroken: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useTakeFocus(ref, takesFocus);
+  useTakeFocus(ref, place, reloadedAt);
   return (
     <div
       ref={ref}
@@ -241,19 +248,21 @@ type Compared = {
   readonly imageLabel: string;
   readonly captured: boolean;
   readonly screenshot: ReturnType<typeof useScreenshot>;
+  readonly mockupReloadedAt: ReloadedAt;
+  readonly imageReloadedAt: ReloadedAt;
 };
 
 function MockupContent({
   place,
   load,
   label,
-  takesFocus,
+  reloadedAt,
   onReload,
 }: {
   place: Place;
   load: ComparedMockupLoad;
   label: string;
-  takesFocus: boolean;
+  reloadedAt: ReloadedAt;
   onReload: () => void;
 }) {
   switch (load.kind) {
@@ -276,7 +285,7 @@ function MockupContent({
           place={place}
           label={label}
           srcDoc={load.document}
-          takesFocus={takesFocus}
+          reloadedAt={reloadedAt}
         />
       );
   }
@@ -286,14 +295,14 @@ function ImageContent({
   place,
   load,
   label,
-  takesFocus,
+  reloadedAt,
   onReload,
   onBroken,
 }: {
   place: Place;
   load: ImageLoad;
   label: string;
-  takesFocus: boolean;
+  reloadedAt: ReloadedAt;
   onReload: () => void;
   onBroken: () => void;
 }) {
@@ -317,23 +326,15 @@ function ImageContent({
           place={place}
           label={label}
           url={load.url}
-          takesFocus={takesFocus}
+          reloadedAt={reloadedAt}
           onBroken={onBroken}
         />
       );
   }
 }
 
-// 見本と画像。広ければ左右に、狭ければ上下に並べる。`active` は、フォーカスを受けてよい側か。
-function Pair({
-  place,
-  active,
-  compared,
-}: {
-  place: Place;
-  active: boolean;
-  compared: Compared;
-}) {
+// 見本と画像。広ければ左右に、狭ければ上下に並べる。
+function Pair({ place, compared }: { place: Place; compared: Compared }) {
   const { mockup, screenshot } = compared;
   return (
     <div className={PAIR_CLASSES[place]}>
@@ -346,8 +347,11 @@ function Pair({
           place={place}
           load={mockup.mockup}
           label={compared.mockupLabel}
-          takesFocus={active && mockup.reloaded}
-          onReload={mockup.reload}
+          reloadedAt={compared.mockupReloadedAt}
+          onReload={() => {
+            compared.mockupReloadedAt.current = place;
+            mockup.reload();
+          }}
         />
       </Pane>
       <Pane place={place} label={compared.imageLabel}>
@@ -356,8 +360,11 @@ function Pair({
             place={place}
             load={screenshot.image}
             label={compared.imageLabel}
-            takesFocus={active && screenshot.reloaded}
-            onReload={screenshot.reload}
+            reloadedAt={compared.imageReloadedAt}
+            onReload={() => {
+              compared.imageReloadedAt.current = place;
+              screenshot.reload();
+            }}
             onBroken={screenshot.fail}
           />
         ) : (
@@ -420,7 +427,8 @@ function CapturedScreens({
 }) {
   const { screens } = record;
   const [choice, setChoice] = useState(() => firstScreenshot(screens));
-  const [enlarged, setEnlarged] = useState(false);
+  const mockupReloadedAt: ReloadedAt = useRef(undefined);
+  const imageReloadedAt: ReloadedAt = useRef(undefined);
   const widthLabelId = useId();
   const chosen = screens[choice.screen];
   const captured = chosen?.[choice.width] === true;
@@ -437,6 +445,13 @@ function CapturedScreens({
       choice.width,
       captured,
     ),
+    mockupReloadedAt,
+    imageReloadedAt,
+  };
+  const choose = (change: Partial<ScreenshotChoice>) => {
+    // 読み直しの途中でほかの画像を選んだら、その画像の枠に、フォーカスを受けさせない。
+    imageReloadedAt.current = undefined;
+    setChoice((current) => ({ ...current, ...change }));
   };
   const missing = missingImagesText(record);
   return (
@@ -449,11 +464,15 @@ function CapturedScreens({
         <EnlargeDialog
           trigger="大きく見比べる"
           title={SCREENSHOTS_LABEL}
-          onOpenChange={setEnlarged}
+          // 開くか閉じたら、フォーカスはダイアログの部品が移す。前の場所で頼んだ読み直しの枠には、受けさせない。
+          onOpenChange={() => {
+            mockupReloadedAt.current = undefined;
+            imageReloadedAt.current = undefined;
+          }}
           // 狭い幅では、次の行の左端に回ることがある。ボタンの余白の分を戻し、文の左端を揃える。
           className="max-sm:-ml-2.5"
         >
-          <Pair place="dialog" active={enlarged} compared={compared} />
+          <Pair place="dialog" compared={compared} />
         </EnlargeDialog>
       </div>
       {missing !== undefined && (
@@ -465,9 +484,7 @@ function CapturedScreens({
         <ScreenPicker
           names={screens.map(({ name }) => name)}
           value={choice.screen}
-          onChange={(screen) =>
-            setChoice((current) => ({ ...current, screen }))
-          }
+          onChange={(screen) => choose({ screen })}
         />
       )}
       <div className="flex flex-col gap-1">
@@ -479,14 +496,12 @@ function CapturedScreens({
           value={choice.width}
           onValueChange={(value) => {
             const width = parseScreenshotWidth(value);
-            if (width !== undefined) {
-              setChoice((current) => ({ ...current, width }));
-            }
+            if (width !== undefined) choose({ width });
           }}
           labelledBy={widthLabelId}
         />
       </div>
-      <Pair place="body" active={!enlarged} compared={compared} />
+      <Pair place="body" compared={compared} />
     </div>
   );
 }
