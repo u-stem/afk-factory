@@ -26,7 +26,9 @@ export function truncateText(
 ): { readonly text: string; readonly truncated: boolean } {
   const points = Array.from(text);
   if (points.length <= max) return { text, truncated: false };
-  const kept = keep === "start" ? points.slice(0, max) : points.slice(-max);
+  // 末尾は、始めからの位置で切る。`slice(-max)` は、上限が 0 のとき、全文を返すため。
+  const kept =
+    keep === "start" ? points.slice(0, max) : points.slice(points.length - max);
   return { text: kept.join(""), truncated: true };
 }
 

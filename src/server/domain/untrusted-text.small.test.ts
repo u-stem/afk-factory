@@ -87,6 +87,16 @@ describe("truncateText", () => {
     });
   });
 
+  test.each([["start"], ["end"]] as const)(
+    "keeps nothing when the limit is zero (%s)",
+    (keep) => {
+      expect(truncateText("abc", 0, keep)).toEqual({
+        text: "",
+        truncated: true,
+      });
+    },
+  );
+
   test("counts a character outside the basic plane as one", () => {
     expect(truncateText("😀😀😀", 2, "start")).toEqual({
       text: "😀😀",
