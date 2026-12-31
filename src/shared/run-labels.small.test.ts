@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { DECISION_PAUSE_REASONS as SERVER_DECISION_PAUSE_REASONS } from "@/server/domain/run";
+import {
+  combinations,
+  expectForEvery,
+} from "@tools/test-support/property.test-support";
+
+import {
+  DECISION_PAUSE_REASONS as SERVER_DECISION_PAUSE_REASONS,
+  FAILURE_KINDS as SERVER_FAILURE_KINDS,
+  PAUSE_REASONS,
+  STOP_RESUME_STATES,
+} from "@/server/domain/run";
+import { WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type {
   EntryReplyKind,
   FailureKind,
@@ -57,6 +68,7 @@ import {
   runResultLabelOf,
   stallBandTextOf,
   stallReasonText,
+  START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
 
 const RUN: WorkItemRunSummary = {
@@ -2834,5 +2846,74 @@ describe("confidenceLabelText", () => {
 describe("attemptText", () => {
   test("counts the attempt", () => {
     expect(attemptText(1)).toBe("1回目");
+  });
+});
+
+describe("the texts of every stalled item", () => {
+  const isStartBlocker = (
+    value: string,
+  ): value is keyof typeof START_BLOCKER_LABELS =>
+    Object.hasOwn(START_BLOCKER_LABELS, value);
+  const STOPS = {
+    startBlocker: [
+      null,
+      ...Object.keys(START_BLOCKER_LABELS).filter(isStartBlocker),
+    ],
+    continuationWait: [null, "held", "update_pending", "usage_limited"],
+  } as const;
+  const failedRuns = [null, ...SERVER_FAILURE_KINDS].map((failureKind) => ({
+    ...RUN,
+    result: "failed" as const,
+    failureKind,
+  }));
+  const pausedRuns = combinations({
+    pauseReason: PAUSE_REASONS,
+    resumeRequested: [false, true],
+    stopResume: STOP_RESUME_STATES,
+    resumesAt: [null, new Date(NOW_MS + 60_000).toISOString()],
+  }).map((pause) => ({ ...RUN, result: "paused" as const, ...pause }));
+
+  // 実行の値は、状態ごとに、文が読むものだけを替える。すべてを掛けると、数が大きくなりすぎるため。
+  const ITEMS = [
+    ...combinations({
+      ...STOPS,
+      status: ["failed", "awaiting_input"],
+      inputState: ["unanswered", "queued"],
+      run: failedRuns,
+    }),
+    ...combinations({
+      ...STOPS,
+      status: ["paused"],
+      inputState: [null],
+      run: pausedRuns,
+    }),
+    ...combinations({
+      ...STOPS,
+      status: WORK_ITEM_STATUSES,
+      inputState: [null],
+      run: [null, RUN],
+    }),
+  ].map(({ status, ...given }) => item(status, given));
+
+  // 一覧で理由が出て、開いた詳細に何も出ない(またはその逆の)タスクを作らない。
+  test("are in the list exactly when they are in the detail", () => {
+    expectForEvery(ITEMS, (given) => {
+      const row = stallReasonText(given, NOW_MS);
+      const band = stallReasonText(given, NOW_MS, undefined, "band");
+      return (row === undefined) === (band === undefined)
+        ? undefined
+        : `row: ${row}, band: ${band}`;
+    });
+  });
+
+  test("are not hidden by another note of the row", () => {
+    expectForEvery(ITEMS, (given) => {
+      const reason = stallReasonText(given, NOW_MS);
+      const note = rowNoteOf(given, 2, NOW_MS);
+      const shown = note?.kind === "text" ? note.text : undefined;
+      return reason === undefined || shown === reason
+        ? undefined
+        : `reason: ${reason}, row: ${shown}`;
+    });
   });
 });
