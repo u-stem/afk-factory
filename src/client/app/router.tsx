@@ -31,6 +31,7 @@ import {
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
+import { GithubSyncPull } from "@/client/features/factory/components/github-sync-pull";
 import { LimitSettings } from "@/client/features/factory/components/limit-settings";
 import { ReviewSettings } from "@/client/features/factory/components/review-settings";
 import { UpdateGroup } from "@/client/features/factory/components/update-group";
@@ -446,6 +447,9 @@ function WorkItemsRoute() {
         githubSync.available ? (
           <GithubSyncButton sync={githubSync} />
         ) : undefined
+      }
+      pullArea={
+        githubSync.available ? <GithubSyncPull sync={githubSync} /> : undefined
       }
       history={linkOptions({
         to: "/history",

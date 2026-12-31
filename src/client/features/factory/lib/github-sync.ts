@@ -160,6 +160,39 @@ export function githubSyncFailureToast(
   return "同期できなかったものがあります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。";
 }
 
+const HELD_TEXT = "新しい作業を止めているので、止めが解けてから同期します";
+
+// 同期しているか、最後の同期の相対時刻。
+function syncStateText(
+  summary: GithubSyncSummary,
+  syncing: boolean,
+  nowMs: number,
+): string {
+  if (syncing) return "同期しています";
+  return summary.lastSyncedAt === null
+    ? "まだ同期していません"
+    : `最後の同期: ${elapsedText(nowMs - Date.parse(summary.lastSyncedAt))}`;
+}
+
+/**
+ * スマホで一覧を下へ引いたときに、見出しの上に出す文を決める。
+ *
+ * 1行しか出さないので、止めが解けるまで読まない種類があれば、時刻より先に、それを伝える。引いても、すぐには読まないためである。
+ *
+ * @param summary 入っている種類の同期の様子(`githubSyncSummary`)。
+ * @param syncing 頼んだ同期を読み終えるまでの間か。
+ * @param nowMs 今の時刻(エポックからのミリ秒)。
+ */
+export function githubSyncPullText(
+  summary: GithubSyncSummary,
+  syncing: boolean,
+  nowMs: number,
+): string {
+  return summary.held && !syncing
+    ? HELD_TEXT
+    : syncStateText(summary, syncing, nowMs);
+}
+
 /**
  * 「同期」のツールチップの行を決める。
  *
@@ -177,16 +210,9 @@ export function githubSyncTooltip(
   syncing: boolean,
   nowMs: number,
 ): readonly string[] {
-  const first = syncing
-    ? "同期しています"
-    : summary.lastSyncedAt === null
-      ? "まだ同期していません"
-      : `最後の同期: ${elapsedText(nowMs - Date.parse(summary.lastSyncedAt))}`;
   return [
-    first,
-    ...(summary.held
-      ? ["新しい作業を止めているので、止めが解けてから同期します"]
-      : []),
+    syncStateText(summary, syncing, nowMs),
+    ...(summary.held ? [HELD_TEXT] : []),
     ...(summary.failures.length > 0
       ? [
           `同期できなかったものが${summary.failures.length}件あります`,

@@ -20,6 +20,7 @@ src/client/features/factory/hooks/use-github-sync.ts
 src/client/features/factory/hooks/use-launch-choices.ts
 src/client/features/factory/hooks/use-on-factory-read.ts
 src/client/features/factory/hooks/use-setting-form.ts
+src/client/features/factory/hooks/use-sync-pull.ts
 src/client/features/factory/hooks/use-update-control.ts
 src/client/features/factory/hooks/use-update-outage.ts
 src/client/features/phones/hooks/use-offer-handover.ts
@@ -153,6 +154,7 @@ src/client/lib/screen-reader-wait.ts
 src/client/lib/tooltip-open-guard.ts
 src/client/lib/undo-focus.ts
 src/client/lib/undoable-removal.ts
+src/client/lib/watch-pull.ts
 src/client/pwa/sw.ts
 src/server/infrastructure/agent/factory-stage/read-guard.ts
 src/server/main.ts
