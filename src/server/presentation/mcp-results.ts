@@ -1006,6 +1006,9 @@ const APPROVED_DOCUMENTS = [
   "requirements_and_design",
 ] as const;
 
+/** 承認したもの(`approve_document` の結果の `approved`)。 */
+export type ApprovedDocuments = (typeof APPROVED_DOCUMENTS)[number];
+
 export const gateApproved = z.object({
   ok: z.literal(true),
   approved: z.enum(APPROVED_DOCUMENTS),

@@ -177,12 +177,12 @@ const redoInput = z.strictObject({
 
 // 送らずに成功にする、承認済みの結果。
 function alreadyApproved({
-  document,
+  approved,
   splitChildren,
 }: Extract<ApprovalJudgement, { readonly kind: "already" }>): CallToolResult {
   return success(gateApproved, {
     ok: true,
-    approved: document,
+    approved,
     alreadyApproved: true,
     splitChildren,
     answers: [],

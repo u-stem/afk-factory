@@ -505,6 +505,32 @@ describe("approve_document", () => {
     },
   );
 
+  test.each([
+    ["in the same run", [{ requirements: approvedRequirements }]],
+    [
+      "whose requirements an earlier run wrote",
+      [{ requirements: null }, { requirements: approvedRequirements }],
+    ],
+  ])("says again that both were approved together, %s", async (_, written) => {
+    const { useCases } = recording(
+      written.map((overrides, index) =>
+        designGateRun({
+          id: `run-${written.length - index}`,
+          result: "succeeded",
+          design: index === 0 ? approvedDesign : null,
+          ...overrides,
+        }),
+      ),
+    );
+
+    const result = await answerOf(useCases, "approve_document", approveDesign);
+
+    expect(result).toMatchObject({
+      approved: "requirements_and_design",
+      alreadyApproved: true,
+    });
+  });
+
   test("refuses a version that nobody approved once nothing waits", async () => {
     const { useCases } = recording([designGateRun({ result: "succeeded" })]);
 

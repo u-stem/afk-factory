@@ -7,7 +7,6 @@
 import { z } from "zod";
 
 import { OVERVIEW_QUESTIONS_MAX } from "@/server/domain/design-overview";
-import type { GateDocument } from "@/server/domain/gate-document";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
@@ -21,6 +20,7 @@ import {
   questionsDigestOf,
   toQuestions,
 } from "@/server/presentation/mcp-gate-view";
+import type { ApprovedDocuments } from "@/server/presentation/mcp-results";
 import { idInput } from "@/server/presentation/mcp-tool-parts";
 import { GATE_ANSWER_MAX_LENGTH } from "@/server/presentation/request-limits";
 import type { InvalidType } from "@/server/presentation/responses/errors";
@@ -85,7 +85,7 @@ export type ApprovalJudgement =
   | {
       /** 読んだ版は、もう承認されている。何も送らずに、成功にする。 */
       readonly kind: "already";
-      readonly document: GateDocument;
+      readonly approved: ApprovedDocuments;
       readonly splitChildren: number;
     }
   | { readonly kind: "refused"; readonly reason: ConflictReason }
@@ -116,24 +116,33 @@ const refused = (reason: ConflictReason): ApprovalJudgement => ({
 const splitChildrenOf = (run: McpRun): number =>
   run.design?.split?.children.length ?? 0;
 
+// その指紋の版を承認した記録か。
+const isApproved = (
+  content: McpRun["requirements"] | McpRun["design"],
+  digest: string | null | undefined,
+): boolean =>
+  content !== null && content.digest === digest && content.approvedAt !== null;
+
 // 一番新しい実行に、読んだ版を承認した記録があるか。前の実行の承認は、今の判断ではないので、見ない。
+// 要件と設計を一緒に承認した呼び出しのやり直しには、初めの呼び出しと同じものを承認済みと返す。その要件は、前の実行の行にもありうる。
 function approvedAlready(
   runs: readonly McpRun[],
-  digest: string,
+  { digest, requirementsDigest }: ApprovalInput,
 ): ApprovalJudgement | undefined {
   const [latest] = runs;
   if (latest === undefined) return undefined;
-  const approved = (["requirements", "design"] as const).find((document) => {
-    const content = latest[document];
-    return content?.digest === digest && content.approvedAt !== null;
-  });
-  return approved === undefined
-    ? undefined
-    : {
-        kind: "already",
-        document: approved,
-        splitChildren: approved === "design" ? splitChildrenOf(latest) : 0,
-      };
+  if (isApproved(latest.requirements, digest)) {
+    return { kind: "already", approved: "requirements", splitChildren: 0 };
+  }
+  if (!isApproved(latest.design, digest)) return undefined;
+  const together = runs.some((run) =>
+    isApproved(run.requirements, requirementsDigest),
+  );
+  return {
+    kind: "already",
+    approved: together ? "requirements_and_design" : "design",
+    splitChildren: splitChildrenOf(latest),
+  };
 }
 
 // 描けた見本があれば、今の版の印を送っているか。読んでいない見本を、承認させない。
@@ -255,7 +264,7 @@ export function judgeApproval(
 ): ApprovalJudgement {
   if (gate?.content.digest !== input.digest) {
     return (
-      approvedAlready(runs, input.digest) ??
+      approvedAlready(runs, input) ??
       refused(gate === undefined ? "not_waiting" : "document_changed")
     );
   }
