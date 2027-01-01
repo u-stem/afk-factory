@@ -204,7 +204,7 @@ export function DetailRunsTab({
       <StallNotice
         status={shownStatusOf(item.status, currentRunOf(item.status, runs))}
         text={stallText}
-        advice={failureAdviceOf(facts)}
+        advice={failureAdviceOf({ ...item, run: facts.run })}
         label={stallLabel}
         items={configIssueItems}
         omittedText={omittedIssuesText}

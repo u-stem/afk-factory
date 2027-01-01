@@ -1,9 +1,9 @@
-import type {
-  FailureKind,
-  WorkItemKind,
-  WorkItemStatus,
-} from "@/shared/api-types";
+import type { FailureKind, WorkItemStatus } from "@/shared/api-types";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import {
+  type DescribedItem,
+  hasDescription,
+} from "@/shared/work-item-description";
 
 /**
  * 実行が失敗した理由の文。キーは、サーバーの `FailureKind` である。
@@ -43,7 +43,9 @@ export const FAILURE_TEXTS = {
 
 const RETRY = "やり直してください。";
 const REWRITE = `何を変えればよいか分かるように説明を書き直してから、${RETRY}`;
-const EASE_LIMIT = `タスクを小さく分けるか、上限を上げてから、${RETRY}`;
+const REWRITE_QUESTION = `何を知りたいか分かるように説明を書き直してから、${RETRY}`;
+const SPLIT_OR_RAISE_LIMIT = `タスクを小さく分けるか、上限を上げてから、${RETRY}`;
+const RAISE_LIMIT = `上限を上げてから、${RETRY}`;
 
 // 失敗の種類ごとの、人がすること。「下の出力」は、回の中身に出る失敗の詳細を指す。
 // undefined は、修正の実行だけが持つ失敗である。タスクは確認待ちのままで、失敗にはならない。
@@ -52,19 +54,19 @@ const ADVICE: Readonly<Record<FailureKind, string | undefined>> = {
   checks_failed: `下の出力を見て、検証のコマンドかタスクの説明を直してから、${RETRY}`,
   missing_trailer: `${RETRY}続くときは、リポジトリの指示がコミットの書き方を決めていないか確認してください。`,
   no_commits: REWRITE,
-  time_exceeded: EASE_LIMIT,
-  budget_exceeded: EASE_LIMIT,
+  time_exceeded: SPLIT_OR_RAISE_LIMIT,
+  budget_exceeded: SPLIT_OR_RAISE_LIMIT,
   extension_mismatch: `下の出力を見て、拡張を直してから、${RETRY}`,
-  agent_error: `Claude のログインを確認してから、${RETRY}`,
-  leak_found: `本物の値なら発行し直し、元の場所から消してから、${RETRY}`,
+  agent_error: `下の出力と Claude のログインを確認してから、${RETRY}`,
+  leak_found: `下の出力を見て、値を元の場所から消すか、誤検出なら除外してから、${RETRY}本物の値なら、発行し直してください。`,
   leak_scan_failed: `下の出力を見て、原因を直してから、${RETRY}`,
-  publish_failed: `GitHub のログインと書き込みの権限を確認してから、${RETRY}`,
+  publish_failed: `下の出力と、GitHub のログインと書き込みの権限を確認してから、${RETRY}`,
   worktree_missing: RETRY,
   config_exists:
     "今の設定のファイルを使えるので、このタスクは中止してください。",
   branch_diverged: undefined,
   head_changed: undefined,
-  no_result: `何を知りたいか分かるように説明を書き直してから、${RETRY}`,
+  no_result: REWRITE_QUESTION,
   no_requirements: REWRITE,
   no_design: REWRITE,
   conflict_unsupported: undefined,
@@ -79,20 +81,32 @@ const ADVICE: Readonly<Record<FailureKind, string | undefined>> = {
  *
  * 入力待ちのタスクには出さない。することは、カードが言うため。
  *
- * @param item タスクの種別と状態と、今の実行の失敗の種類。
+ * @param item タスクの種別と追加元と状態と、今の実行の失敗の種類。
  * @returns 失敗したタスクでないか、理由の記録がなければ undefined。
  */
-export function failureAdviceOf(item: {
-  readonly kind: WorkItemKind;
-  readonly status: WorkItemStatus;
-  readonly run: { readonly failureKind: FailureKind | null } | null | undefined;
-}): string | undefined {
+export function failureAdviceOf(
+  item: DescribedItem & {
+    readonly status: WorkItemStatus;
+    readonly run:
+      { readonly failureKind: FailureKind | null } | null | undefined;
+  },
+): string | undefined {
   const failureKind = item.run?.failureKind ?? null;
   if (item.status !== "failed" || failureKind === null) return undefined;
-  // レビューは説明を持たないので、書き直せない。
-  return item.kind === "review" && failureKind === "no_result"
-    ? RETRY
-    : ADVICE[failureKind];
+  const advice = ADVICE[failureKind];
+  switch (advice) {
+    // レビューと監査は、人が書いた説明を持たないので、書き直せない。
+    case REWRITE:
+    case REWRITE_QUESTION:
+      return hasDescription(item) ? advice : RETRY;
+    // 範囲が決まっているタスクは、分けられない。
+    case SPLIT_OR_RAISE_LIMIT:
+      return hasDescription(item) && item.kind !== "setup"
+        ? advice
+        : RAISE_LIMIT;
+    default:
+      return advice;
+  }
 }
 
 /**

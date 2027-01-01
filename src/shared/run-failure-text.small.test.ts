@@ -8,6 +8,11 @@ import {
   NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL,
   PAUSE_REASONS,
 } from "@/server/domain/run";
+import type {
+  FailureKind,
+  WorkItemKind,
+  WorkItemSource,
+} from "@/shared/api-types";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX,
   FAILURE_TEXTS,
@@ -84,6 +89,7 @@ describe("failureAdviceOf", () => {
       (failureKind) =>
         failureAdviceOf({
           kind: "feature",
+          source: "ui",
           status: "failed",
           run: { failureKind },
         }) === undefined,
@@ -99,14 +105,47 @@ describe("failureAdviceOf", () => {
     ]);
   });
 
-  test("does not ask to rewrite the description of a review, which has none", () => {
-    expect(
-      failureAdviceOf({
-        kind: "review",
-        status: "failed",
-        run: { failureKind: "no_result" },
-      }),
-    ).toBe("やり直してください。");
+  // 種別と追加元ごとの文。
+  const adviceFor = (
+    kind: WorkItemKind,
+    source: WorkItemSource,
+    failureKind: FailureKind,
+  ) =>
+    failureAdviceOf({ kind, source, status: "failed", run: { failureKind } });
+
+  test.each([
+    ["a review", "review", "github_pull_request"],
+    ["an audit", "investigation", "audit"],
+  ] as const)(
+    "does not ask to rewrite the description of %s, which the person did not write",
+    (_case, kind, source) => {
+      expect(adviceFor(kind, source, "no_result")).toBe("やり直してください。");
+    },
+  );
+
+  test("asks to rewrite the description of an investigation that the person asked for", () => {
+    expect(adviceFor("investigation", "ui", "no_result")).toBe(
+      "何を知りたいか分かるように説明を書き直してから、やり直してください。",
+    );
+  });
+
+  test.each([
+    ["a review", "review", "github_pull_request"],
+    ["an audit", "investigation", "audit"],
+    ["the setup of a repository", "setup", "ui"],
+  ] as const)(
+    "does not ask to split %s, which cannot be split",
+    (_case, kind, source) => {
+      expect(adviceFor(kind, source, "budget_exceeded")).toBe(
+        "上限を上げてから、やり直してください。",
+      );
+    },
+  );
+
+  test("asks to split other items that reached a limit", () => {
+    expect(adviceFor("feature", "ui", "time_exceeded")).toBe(
+      "タスクを小さく分けるか、上限を上げてから、やり直してください。",
+    );
   });
 
   test.each([
@@ -114,6 +153,8 @@ describe("failureAdviceOf", () => {
     ["failed without a reason", "failed", { failureKind: null }],
     ["failed without a run", "failed", null],
   ] as const)("says nothing for an item that %s", (_case, status, run) => {
-    expect(failureAdviceOf({ kind: "feature", status, run })).toBeUndefined();
+    expect(
+      failureAdviceOf({ kind: "feature", source: "ui", status, run }),
+    ).toBeUndefined();
   });
 });
