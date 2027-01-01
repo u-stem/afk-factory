@@ -59,7 +59,7 @@ test("a shorter time is saved only after the loss is confirmed", async ({
   await expect(select).toHaveText("3日");
   await expect.poll(() => savedDays(factory.url)).toBe(3);
 
-  // 消し終えたので、もっと短くしても、確かめない。
+  // 次の片付けの回(最長で1日後)を待たずに消す。
   await expect
     .poll(async () => {
       const response = await expectStatus(
@@ -70,4 +70,8 @@ test("a shorter time is saved only after the loss is confirmed", async ({
       return (await response.json()).canceledWorkAt;
     })
     .toEqual([]);
+
+  // 消えるものはもうないので、もっと短くしても、確かめずに保存する。
+  await choose("1日");
+  await expect.poll(() => savedDays(factory.url)).toBe(1);
 });

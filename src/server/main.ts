@@ -1394,9 +1394,9 @@ function scheduledChecksSoon() {
 function mergedAuditSoon() {
   if (!stopped) watchMergedAudit();
 }
-// 片付けを、次の回を待たずに流す。前の回が流れている間は、見張りが飛ばすので、その次の回で片付く。
+// 片付けを、次の回を待たずに流す。前の回は、短くする前の日数を読んでいるかもしれないので、流れていれば、その直後に1回だけ流し直す。
 function cleanUpSoon() {
-  if (!stopped) watchCleanUp();
+  if (!stopped) cleanUpWatcher.request();
 }
 // Issue と PR のラベルが変わったら、どちらも読み直す。ラベルは、同じ接頭辞で決まるため。
 function labelsChanged() {
@@ -1415,7 +1415,7 @@ function runSettled() {
   factoryStatus.forgetLogin();
   dockerCheck.forget();
   if (stopped) return;
-  watchCleanUp();
+  cleanUpWatcher.request();
   sandboxesWatcher.request();
   watchStart.request();
   watchReplies();
@@ -3862,8 +3862,8 @@ const WATCH_UNLESS_HELD: WatcherGate = {
   skip: () => factoryHold.active(),
 };
 
-// 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
-const watchCleanUp = createWatcher(
+// 間隔の回は、前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
+const cleanUpWatcher = createRequestableWatcher(
   "clean up the runs",
   async () => {
     await gitTurn(async () => {
@@ -3917,7 +3917,7 @@ function purge() {
   tryPurge("old internal error count", purgeInternalErrors);
   tryPurge("old server start", purgeServerStarts);
   tryPurge("old internal error surge", purgeInternalErrorSurges);
-  watchCleanUp();
+  cleanUpWatcher.tick();
 }
 
 // 掃除の予定は、見張りの表(`runnerWatchers`)に入れない。止める範囲が違い、前の評価では `PURGE_SLOT` で別に止めるため。
@@ -3940,6 +3940,7 @@ function flushHeldRequests() {
   issueIntakeWatcher.flush();
   pullRequestReviewWatcher.flush();
   scheduledChecksWatcher.flush();
+  cleanUpWatcher.flush();
   sandboxesWatcher.flush();
 }
 
@@ -4363,7 +4364,7 @@ createPauseInterruptedRuns({
 // 見張りの表。最初の1回、間隔のタイマー、止めることを、すべてこの表から決める。
 // 見張りは、ここに足せば、起動で流れ、間隔で流れ、評価し直すときに止まる。表の外にタイマーを置かない。
 // 更新の準備の止め(`FactoryHold`)の間に回を飛ばすかは、表では決めない。頼みで流す回も飛ばすため、見張りを作る口(`WATCH_UNLESS_HELD`)で決める。
-// `watchCleanUp` は、自分のタイマーを持たない。掃除(`purge`)と、実行が終わる回から呼ぶため。
+// `cleanUpWatcher` は、自分のタイマーを持たない。掃除(`purge`)、実行が終わる回、残す日数を短くした操作から呼ぶため。
 const runnerWatchers = [
   { run: watchStart.tick, everyMs: START_INTERVAL_MS },
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },

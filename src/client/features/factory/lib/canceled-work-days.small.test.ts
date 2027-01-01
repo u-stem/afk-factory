@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   CANCELED_WORK_DAYS_OPTIONS,
-  countExpiredWork,
+  countNewlyExpiredWork,
   parseCanceledWorkDays,
 } from "@/client/features/factory/lib/canceled-work-days";
 import { CANCELED_WORK_DAYS } from "@/server/domain/retention";
@@ -35,16 +35,34 @@ describe("parseCanceledWorkDays", () => {
   });
 });
 
-describe("countExpiredWork", () => {
+describe("countNewlyExpiredWork", () => {
   const NOW_MS = Date.parse("2026-12-31T09:00:00.000Z");
 
-  test("counts the work canceled at least as long ago as the days", () => {
+  test("counts the work canceled at least as long ago as the new days", () => {
     const canceledAt = [
       "2026-12-20T09:00:00.000Z",
       "2026-12-24T09:00:00.000Z",
       "2026-12-24T09:00:00.001Z",
     ];
 
-    expect(countExpiredWork(canceledAt, 7, NOW_MS)).toBe(2);
+    expect(countNewlyExpiredWork(canceledAt, { from: 30, to: 7 }, NOW_MS)).toBe(
+      2,
+    );
+  });
+
+  test("leaves out the work that the current days already remove", () => {
+    const canceledAt = ["2026-12-24T09:00:00.000Z", "2026-12-24T09:00:00.001Z"];
+
+    expect(countNewlyExpiredWork(canceledAt, { from: 7, to: 3 }, NOW_MS)).toBe(
+      1,
+    );
+  });
+
+  test("counts nothing for a longer time", () => {
+    const canceledAt = ["2026-12-24T09:00:00.000Z"];
+
+    expect(countNewlyExpiredWork(canceledAt, { from: 3, to: 7 }, NOW_MS)).toBe(
+      0,
+    );
   });
 });

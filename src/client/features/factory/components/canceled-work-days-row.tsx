@@ -16,7 +16,7 @@ import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-ch
 import {
   CANCELED_WORK_DAYS_OPTIONS,
   type CanceledWorkDaysChoice,
-  countExpiredWork,
+  countNewlyExpiredWork,
   parseCanceledWorkDays,
 } from "@/client/features/factory/lib/canceled-work-days";
 import { useDialogFocusLifecycle } from "@/client/hooks/use-dialog-focus-lifecycle";
@@ -64,8 +64,12 @@ export function CanceledWorkDaysRow({
   });
 
   const choose = (next: CanceledWorkDaysChoice) => {
-    const count = countExpiredWork(canceledAt, next, Date.now());
-    if (next < days.value && count > 0) {
+    const count = countNewlyExpiredWork(
+      canceledAt,
+      { from: days.value, to: next },
+      Date.now(),
+    );
+    if (count > 0) {
       setPending({ days: next, count });
       setOpen(true);
       return;

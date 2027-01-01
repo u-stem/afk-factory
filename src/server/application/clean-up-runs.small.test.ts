@@ -24,6 +24,8 @@ type Options = {
   due?: readonly RunCleanup[];
   /** 片付ける前に、ほかで消された予定。 */
   gone?: readonly string[];
+  /** 一覧を読んだ後に、書き直された予定。 */
+  replaced?: readonly RunCleanup[];
   failRemoval?: boolean;
   failFolder?: boolean;
   /** 進行中の実行。 */
@@ -54,7 +56,9 @@ function setUp(options: Options = {}) {
       take: (runId) => {
         if (options.gone?.includes(runId) === true) return undefined;
         taken.push(runId);
-        return due.find((planned) => planned.runId === runId);
+        return [...(options.replaced ?? []), ...due].find(
+          (planned) => planned.runId === runId,
+        );
       },
       schedule: (planned) => {
         rescheduled.push(planned);
@@ -191,6 +195,25 @@ describe("createCleanUpRuns", () => {
     await cleanUp();
 
     expect(removed).toEqual([]);
+  });
+
+  test("keeps the work restored and canceled again meanwhile", async () => {
+    const { cleanUp, removed } = setUp({
+      replaced: [{ ...cleanup("run-1"), afterCancel: true }],
+    });
+
+    await cleanUp();
+
+    expect(removed).toEqual([]);
+  });
+
+  test("puts back the cleanup of the work canceled again meanwhile", async () => {
+    const again: RunCleanup = { ...cleanup("run-1"), afterCancel: true };
+    const { cleanUp, rescheduled } = setUp({ replaced: [again] });
+
+    await cleanUp();
+
+    expect(rescheduled).toEqual([again]);
   });
 
   test("counts the cleanups done", async () => {

@@ -65,6 +65,11 @@ export function createCleanUpRuns(deps: {
       if (owners.has(due.runId)) continue;
       const cleanup = deps.cleanups.take(due.runId);
       if (cleanup === undefined) continue;
+      // 先のフォルダを消す間に、中止を元に戻して、もう一度中止にしたもの。残す期間が始まったばかりなので、予定を戻す。
+      if (cleanup.afterCancel && cleanup.dueAtMs > canceledBeforeMs) {
+        deps.cleanups.schedule(cleanup);
+        continue;
+      }
       try {
         await deps.git.removeWorktree(
           cleanup.repository,
