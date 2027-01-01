@@ -900,14 +900,14 @@ export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました�
 
 /** MCP から「変更不要で完了にする」を呼んで完了にしたタスクの、理由の文。置き場所は `NO_CHANGE_DONE_TEXT` と同じである。 */
 export const NO_CHANGE_OVER_MCP_DONE_TEXT =
-  "MCP から、変更不要で完了にしました。";
+  "MCP から変更不要で完了にしました。";
 
 /**
  * MCP から結果を確認して完了にしたタスクの、理由の文。画面から確認したタスクには、理由の文を出さない。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
 export const CONFIRMED_OVER_MCP_DONE_TEXT =
-  "MCP から、結果を確認して完了にしました。";
+  "MCP から結果を確認して完了にしました。";
 
 /**
  * レビューの対象の PR がマージされて、ファクトリーが完了にしたタスクの、理由の文。
