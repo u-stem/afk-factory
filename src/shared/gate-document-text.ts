@@ -264,6 +264,15 @@ export const QUESTION_TEXTS = {
 } as const;
 
 /**
+ * 勧めを付けられない点を残して承認すると、起きること。承認のボタンに、続けて添える。
+ *
+ * @param count 勧めのない点の数。
+ */
+export function withoutAdviceEffect(count: number): string {
+  return `勧めのない点が${count}件あり、実装の途中で止まることがあります。`;
+}
+
+/**
  * どの問いにも入っていない、決まっていない点。
  *
  * 承認した文書の点には、後ろに人の答えが添えてあるので(サーバーの `withAnswers`)、除いて比べる。
