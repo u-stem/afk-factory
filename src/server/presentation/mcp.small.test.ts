@@ -5404,6 +5404,14 @@ describe("the tools of the work requests", () => {
     expect(calls.map(([name]) => name)).not.toContain("requestChanges");
   });
 
+  test("succeeds when the re-review is asked for", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "request_rereview", { id: ID });
+
+    expect(result.isError).not.toBe(true);
+  });
+
   test("says that an unread pull request can be asked about again", async () => {
     const { useCases } = fakeUseCases({
       requestRereview: async () => ({ ok: false, reason: "read_failed" }),
