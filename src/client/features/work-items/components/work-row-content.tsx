@@ -15,11 +15,11 @@ import { childrenCountText } from "@/shared/children-progress-text";
 import { workItemRef } from "@/shared/work-item-ref";
 
 // 行の中の並び。広い幅では1行に、狭い幅では、題を先に、その下に番号と状態を置く。
+// 狭い幅で、状態と次にすることが1行に収まらなければ、次にすることだけを、次の行の右端へ送る。
 // DOM の順は、どちらの幅でも、題、番号、プロダクト、状態、次にすること、である。
 const GRID = cn(
-  "grid items-center gap-x-3.5",
-  "grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-y-1.5 [grid-template-areas:'title_title_title_title'_'number_mark_state_action']",
-  "@xl:gap-y-0",
+  "flex flex-wrap items-center gap-x-3.5 gap-y-1.5",
+  "@xl:grid @xl:gap-y-0",
 );
 // 広い幅の列。左に、どのタスクかを、右に、今どうで次に何をするかをまとめる。
 // 印は番号の隣に置く。右に置くと、状態のない行で、印だけが浮く。
@@ -190,7 +190,12 @@ function TitleCell({
     .filter((id) => id !== undefined)
     .join(" ");
   return (
-    <div className={cn("min-w-0 [grid-area:title]", nested && "@xl:pl-5")}>
+    <div
+      className={cn(
+        "min-w-0 [grid-area:title] @max-xl:basis-full",
+        nested && "@xl:pl-5",
+      )}
+    >
       {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
       {/* 行の詳細から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
       {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
@@ -352,7 +357,7 @@ function RowLine({
       <StateCell view={view} id={ids.state} progress={progress} />
       {view.action !== undefined && (
         // 列より長い言葉は、左の余白へ伸ばす。右端の矢印の位置は変えない。
-        <span className="flex min-w-0 justify-end [grid-area:action]">
+        <span className="flex min-w-0 justify-end [grid-area:action] @max-xl:ml-auto">
           <RowAction id={ids.action} action={view.action} />
         </span>
       )}

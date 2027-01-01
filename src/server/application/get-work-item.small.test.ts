@@ -33,6 +33,7 @@ import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type { InputBrief } from "@/server/domain/input-brief";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -289,6 +290,8 @@ function setUp(
     note?: string;
     /** 開いた止まりの事実。省くと、読み戻せなかった止まり。 */
     facts?: InputRequestFacts;
+    /** 開いた止まりの要点。省くと、要点なし。 */
+    brief?: InputBrief;
     /** 止まった実行の着手のコミット。省くと、実行の既定の値。 */
     startSha?: string | null;
     /** 元の Issue を閉じる予定の記録。省くと、予定がない(人が閉じないと選んだ)。 */
@@ -452,6 +455,7 @@ function setUp(
               ...OPEN_STOP,
               answeredAt: intake.answeredAt ?? null,
               note: intake.note ?? null,
+              brief: intake.brief ?? null,
               ...(intake.facts === undefined
                 ? {}
                 : { facts: intake.facts, factsUnreadable: false }),
@@ -1829,6 +1833,7 @@ describe("createGetWorkItem", () => {
       ...OPEN_STOP,
       state: "unanswered",
       completable: false,
+      stopKind: null,
     });
   });
 
@@ -1892,6 +1897,27 @@ describe("createGetWorkItem", () => {
     test("is false when the run that stopped has no start commit", () => {
       expect(completable({ facts: UNTOUCHED, startSha: null })).toBe(false);
     });
+  });
+
+  test("gives the kind of the stop, as the list does", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      {
+        openStop: true,
+        brief: {
+          kind: "decide",
+          headline: "止まった",
+          facts: [],
+          questions: [],
+        },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest?.stopKind).toBe("decide");
   });
 
   test("gives the note and the time of the answer with the stop", () => {

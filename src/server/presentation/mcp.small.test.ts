@@ -72,7 +72,7 @@ const SUMMARY: ListedWorkItem = {
   childrenProgress: null,
   splitParent: false,
   inputState: null,
-  briefKind: null,
+  stopKind: null,
   findingFixWait: null,
   continuationWait: null,
   findingFixOrigin: null,
@@ -3200,6 +3200,7 @@ describe("tools/call: results", () => {
         closedAt: null,
         state: "queued",
         completable: false,
+        stopKind: null,
       },
     };
 

@@ -34,7 +34,7 @@ export type NextActionItem = SettingsTargetItem &
   > &
   ChildrenProgressField & {
     readonly turn?: WorkItemSummary["turn"];
-    readonly briefKind?: WorkItemSummary["briefKind"];
+    readonly stopKind?: WorkItemSummary["stopKind"];
     readonly run: Pick<
       NonNullable<WorkItemSummary["run"]>,
       "result" | "originRunId" | "prUrl" | "pauseReason"
@@ -96,8 +96,8 @@ const STOP_LABELS: ReadonlyMap<string | null | undefined, string> = new Map([
 ]);
 
 // 答える問いも、済んでいたことの確かめもない止まりと、種類の分からない止まりでは、止まった原因を見せる。
-function stopActionOf({ briefKind }: NextActionItem): NextAction {
-  return { label: STOP_LABELS.get(briefKind) ?? "原因を確認", target: ITEM };
+function stopActionOf({ stopKind }: NextActionItem): NextAction {
+  return { label: STOP_LABELS.get(stopKind) ?? "原因を確認", target: ITEM };
 }
 
 // 衝突と失敗は、詳細から直す。ほかの PR は、GitHub で確かめる。

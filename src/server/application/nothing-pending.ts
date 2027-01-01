@@ -13,7 +13,7 @@ export const NOTHING_PENDING = {
   issueChanged: false,
   postMergeProblem: null,
   inputState: null,
-  briefKind: null,
+  stopKind: null,
   continuationWait: null,
   findingFixWait: null,
   findingFixOrigin: null,

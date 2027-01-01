@@ -38,6 +38,7 @@ import {
   type HumanTurnSource,
 } from "@/server/domain/human-turn";
 import type { BriefKind } from "@/server/domain/input-brief";
+import { type InputRequest, stopKindOf } from "@/server/domain/input-request";
 import {
   type PostMergeProblem,
   postMergeProblemOf,
@@ -100,10 +101,10 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly inputState: "unanswered" | "queued" | null;
   /**
-   * 人の答えを待っている止まりの、要点の種類。人に決めてほしいことがあるか、もう済んでいたか、終わらなかったか。
+   * 人の答えを待っている止まりの種類(`stopKindOf`)。人に決めてほしいことがあるか、もう済んでいたか、終わらなかったか。
    * 一覧の行の、次にすることを決めるのに使う。要点がない止まりと、答えを待っていないタスクは null。
    */
-  readonly briefKind: BriefKind | null;
+  readonly stopKind: BriefKind | null;
   /**
    * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
    * 一覧の行の状態と、題の下の理由を決めるのに使う。枠を待つだけのタスクと、続きを待っていないタスクは null。
@@ -155,16 +156,26 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly origin?: OriginLink | null;
 };
 
-// 入力待ちのタスクの、開いた止まりの状態。答えた後の止まりを先に見る。
-function inputStateOf(
+// 入力待ちのタスクの、開いた止まりの状態と種類。答えた後の止まりを先に見る。
+// 入力待ちの間は、最後の実行が、止まった実行である。
+function stopOf(
   item: Pick<WorkItemSummary, "id" | "status">,
+  run: RunSummary | null,
   queued: ReadonlySet<string>,
-  unanswered: Pick<ReadonlyMap<string, unknown>, "has">,
-): "unanswered" | "queued" | null {
-  if (item.status !== "awaiting_input") return null;
-  if (queued.has(item.id)) return "queued";
-  return unanswered.has(item.id) ? "unanswered" : null;
+  unanswered: ReadonlyMap<string, InputRequest>,
+): Pick<ListedWorkItem, "inputState" | "stopKind"> {
+  if (item.status !== "awaiting_input") return NO_STOP;
+  if (queued.has(item.id)) return { inputState: "queued", stopKind: null };
+  const stop = unanswered.get(item.id);
+  return stop === undefined
+    ? NO_STOP
+    : {
+        inputState: "unanswered",
+        stopKind: stopKindOf(stop, run?.startSha ?? null),
+      };
 }
+
+const NO_STOP = { inputState: null, stopKind: null } as const;
 
 // PR の確認待ちのタスクの、PR のマージを止める事実。
 // 衝突の印と CI の失敗は、PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
@@ -253,14 +264,14 @@ function blockedByOf(
  *   修正依頼は、並んでいる依頼のあるタスクを決めるのに使う。
  *   衝突の印は、確認待ちのタスクだけに使う。印は取り込みの回の終わりにしか外れないので、確認待ちを離れたタスクの印は読まない。
  *   印は PR を作った実行に付くので、最後の実行から引く。PR を閉じてやり直したタスクは、閉じた PR の印を読まない。
- *   入力待ちの止まりは、入力待ちのタスクの行に、答えたかを足すのに使う。
+ *   入力待ちの止まりは、入力待ちのタスクの行に、答えたかと、止まりの種類を足すのに使う。
  *   指摘の修正の読みは、確認待ちのレビューのタスクが、修正を待っているかを足すのに使う。
  *   PR の待ちの読みは、PR の確認待ちのタスクが、ファクトリーが進めるのを待っているかを足すのに使う。
  *   CI の失敗の読みは、PR の確認待ちのタスクの PR の CI が落ちていて、人が動く番かを足すのに使う。衝突の印と同じく、PR を作った実行で引く。
  *   元の Issue の変化は、確認済みにしていない変化があるタスクを、1回の読みで決めるのに使う。
  *   マージの後の問題は、CI を待つタスクから、知らせる問題があるタスクを、1回の読みで決めるのに使う。
  *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、CI が落ちていて人の番かと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていないタスクと、終わったタスクの数を返す関数。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、CI が落ちていて人の番かと、元の Issue の変化があるかと、入力待ちの止まりの状態と種類と、指摘の修正の待ちを足した、終わっていないタスクと、終わったタスクの数を返す関数。
  *   PR の確認待ちのタスクには、ファクトリーが進めるのを待っているかと、今の PR は注意が必要な変更を含むかも足す。
  *   どのタスクにも、人の番かと、属する仕事(サブタスクの親と、レビューと監査の元のタスク)を足す。
  */
@@ -316,13 +327,11 @@ export function createListWorkItems(deps: {
     const queuedItemIds = new Set(
       deps.changeRequests.listQueued().map((request) => request.workItemId),
     );
-    // 開いた止まりは、タスクごとに1つまでなので、タスクの ID で引ける。値は、要点の種類である。
-    const unansweredKinds = new Map(
+    // 開いた止まりは、タスクごとに1つまでなので、タスクの ID で引ける。
+    const unansweredStops = new Map(
       deps.inputRequests
         .listUnanswered()
-        .map(
-          ({ workItemId, brief }) => [workItemId, brief?.kind ?? null] as const,
-        ),
+        .map((request) => [request.workItemId, request] as const),
     );
     const queuedInputItemIds = new Set(
       deps.inputRequests.listAnswered().map((request) => request.workItemId),
@@ -371,13 +380,9 @@ export function createListWorkItems(deps: {
     return {
       items: items.map((item) => {
         const run = latestRuns.get(item.id) ?? null;
-        const inputState = inputStateOf(
-          item,
-          queuedInputItemIds,
-          unansweredKinds,
-        );
+        const stop = stopOf(item, run, queuedInputItemIds, unansweredStops);
         const continuationWait = continuationWaitOf(
-          { status: item.status, inputState, run },
+          { status: item.status, inputState: stop.inputState, run },
           deps.factoryStops,
         );
         const start = resolveWorkItemStart(
@@ -406,8 +411,7 @@ export function createListWorkItems(deps: {
           postMergeProblem: problems.get(item.id) ?? null,
           ...childrenOf(deps.splits, item, childStates),
           splitParent: splitParents.has(item.id),
-          inputState,
-          briefKind: unansweredKinds.get(item.id) ?? null,
+          ...stop,
           continuationWait,
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,
