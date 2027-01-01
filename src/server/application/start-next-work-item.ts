@@ -745,7 +745,7 @@ async function startFromCandidates(
       blockedPullRequests: heldPullRequests,
       dockerClaimed,
     });
-    // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
+    // 確認待ちの調査が上限に達していれば、調査には着手しない。結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     if (
       occupancyWait === undefined &&
@@ -901,7 +901,7 @@ function syncResultWait(
   waitingForCi: ReadonlySet<string>,
 ): boolean {
   const { blocks } = deps;
-  // 人が結果を確認するまで始まらない調査は、候補を選ぶ段と同じく、上限を理由にしたままにする。
+  // 結果を確認するまで始まらない調査は、候補を選ぶ段と同じく、上限を理由にしたままにする。
   if (blocks.reasonOf(candidate.id) === "investigation_backlog") {
     if (investigationBacklogFull(deps, candidate)) return true;
     blocks.clearWait(candidate.id);

@@ -76,7 +76,7 @@ const START_WAITS = [
  * タスクが、着手を待つ理由。リポジトリを持たない印である。
  * 着手待ちのタスクでは、`predecessor_unmerged` と `ci_running` を、重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`)より先に付ける。
  *
- * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
+ * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。結果を確認すると外れる
  * - `predecessor_unmerged`: 設計で分けたサブタスクが、ブロック元のサブタスクの PR のマージを待っていて、着手しない。前のサブタスクがすべてマージ後の CI 待ちか完了になると外れる
  * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
  * - `repository_unsynced`: リポジトリを取り込めなくて、設定のファイルを読めないので着手しない。取り込み直せたか、取り込まずに終わった回の後に外れる

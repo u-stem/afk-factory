@@ -120,7 +120,7 @@ function finishedFixOf(
  * `changeRequest` は、修正の実行を始めた依頼。PR を作る実行と、依頼を結ばずに足された実行は null。
  * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先と、エージェントの最後の文が残っているか(`hasAgentMessage`)。止まらなかった実行は null。
  * 最後の文の本文は返さない。画面が、状況のタブから作業ログの文へのリンクを出すかを決めるためだけに、あるかどうかを添える。
- * `continuesInputRequest` は、この実行が続きとして始まった止まりと、人が渡した補足(`note`。補足なしは null)。続きの実行でなければ null。
+ * `continuesInputRequest` は、この実行が続きとして始まった止まりと、渡した補足(`note`。補足なしは null)。続きの実行でなければ null。
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`resolves` は、中身の ID ごとの、返信したスレッドを解決した結果の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。

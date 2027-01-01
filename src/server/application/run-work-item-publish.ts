@@ -1453,7 +1453,7 @@ export function factoryRecord(
     headings.length === 0
       ? RECORD_SUMMARY
       : `${RECORD_SUMMARY}（${headings.join("、")}）`;
-  // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0回なら書かない。
+  // 入力待ちで止まった作業を、補足を渡して続けた回数。作業のフォルダを持つ実行の上で数える。0回なら書かない。
   // MCP から続けた分があれば、そのことも書く。マージする人が、自分の書いていない補足で続けた作業だと分かるため。
   const inputs = context.deps.inputRequests.continuedEntriesOn(
     workTreeOwnerId(context.run),

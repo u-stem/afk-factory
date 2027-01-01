@@ -1301,9 +1301,9 @@ export const inputRequests = sqliteTable(
     brief: text("brief"),
     // 止まった時刻。UTC のミリ秒。DB の既定値は付けない。
     askedAt: integer("asked_at", { mode: "timestamp_ms" }).notNull(),
-    // 人の補足。渡していないか、補足なしで続けたときは NULL。
+    // 渡した補足。渡していないか、補足なしで続けたときは NULL。
     note: text("note"),
-    // 人が「続ける」を押した時刻。UTC のミリ秒。押していなければ NULL。入力待ちの中止は、NULL に戻す。
+    // 「続ける」を送った時刻。UTC のミリ秒。送っていなければ NULL。入力待ちの中止は、NULL に戻す。
     answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
     // 「続ける」を送った入口。値は domain が決め(`DECISION_ENTRIES`)、CHECK を付けない。`answered_at` と一緒に書き、一緒に NULL に戻す。この列を持つ前の行は NULL。
     answeredEntry: text("answered_entry"),

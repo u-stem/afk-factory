@@ -390,7 +390,7 @@ export function toRunResponse(run: ListedRun) {
     screenshots: run.screenshots,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
-    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
+    // この実行が続きとして始まった止まりと、渡した補足(人か、任せたエージェントの文)。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
     continuesInputRequest: run.continuesInputRequest,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:

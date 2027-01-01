@@ -1748,22 +1748,22 @@
 
 ### input_requests
 
-| 列                        | 型      | 意味                                                                        |
-| ------------------------- | ------- | --------------------------------------------------------------------------- |
-| `id`                      | text    | 主キー。NOT NULL。止まりの ID                                               |
-| `work_item_id`            | text    | 止まったタスク。NOT NULL。`work_items.id` への外部キー                      |
-| `run_id`                  | text    | 止まった実行。NOT NULL。`runs.id` への外部キー。一意                        |
-| `failure_kind`            | text    | 止まった実行の失敗の種類。NOT NULL                                          |
-| `facts`                   | text    | ファクトリーが確かめた事実の JSON 文字列。NOT NULL                          |
-| `agent_message`           | text    | エージェントの最後の文。長ければ前を省く。NULL なら残っていない             |
-| `agent_message_truncated` | integer | 最後の文の前を省いたか。NOT NULL。0 か 1                                    |
-| `brief`                   | text    | 最後の文の要点の JSON 文字列。NULL なら、まだないか、作れなかった           |
-| `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
-| `note`                    | text    | 人の補足。NULL なら渡していないか、補足なしで続けた                         |
-| `answered_at`             | integer | 人が「続ける」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答 |
-| `answered_entry`          | text    | 「続ける」を送った入口。NULL なら未回答か、列を足す前の行                   |
-| `continuation_run_id`     | text    | 続きの実行。`runs.id` への外部キー。一意。NULL なら、まだ始めていない       |
-| `closed_at`               | integer | やり直して、続けないと決まった時刻。UTC のミリ秒。NULL なら決まっていない   |
+| 列                        | 型      | 意味                                                                      |
+| ------------------------- | ------- | ------------------------------------------------------------------------- |
+| `id`                      | text    | 主キー。NOT NULL。止まりの ID                                             |
+| `work_item_id`            | text    | 止まったタスク。NOT NULL。`work_items.id` への外部キー                    |
+| `run_id`                  | text    | 止まった実行。NOT NULL。`runs.id` への外部キー。一意                      |
+| `failure_kind`            | text    | 止まった実行の失敗の種類。NOT NULL                                        |
+| `facts`                   | text    | ファクトリーが確かめた事実の JSON 文字列。NOT NULL                        |
+| `agent_message`           | text    | エージェントの最後の文。長ければ前を省く。NULL なら残っていない           |
+| `agent_message_truncated` | integer | 最後の文の前を省いたか。NOT NULL。0 か 1                                  |
+| `brief`                   | text    | 最後の文の要点の JSON 文字列。NULL なら、まだないか、作れなかった         |
+| `asked_at`                | integer | 止まった時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+| `note`                    | text    | 渡した補足。NULL なら渡していないか、補足なしで続けた                     |
+| `answered_at`             | integer | 「続ける」を送った時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら未回答   |
+| `answered_entry`          | text    | 「続ける」を送った入口。NULL なら未回答か、列を足す前の行                 |
+| `continuation_run_id`     | text    | 続きの実行。`runs.id` への外部キー。一意。NULL なら、まだ始めていない     |
+| `closed_at`               | integer | やり直して、続けないと決まった時刻。UTC のミリ秒。NULL なら決まっていない |
 
 - 入力待ちの止まりを、1件1行で持つ
   - 実行が行き詰まって、作業のフォルダを残したまま、人の補足を待つときに足す
@@ -1785,7 +1785,7 @@
   - 書くのは保存先の `recordBrief` である
   - 読み戻すときに、形と長さを確かめる
     - 合わなければ、要点がないものとして読む
-- `answered_at` と `answered_entry` と `note` は、人が「続ける」を押したときに書く
+- `answered_at` と `answered_entry` と `note` は、「続ける」を送ったときに書く
   - `answered_entry` の値は、domain の `DECISION_ENTRIES` である
     - HTTP の API は `screen`、デバイスの入口は `phone`、MCP の入口は `mcp` にする
     - 読み戻した値が一覧になければ、null として読む

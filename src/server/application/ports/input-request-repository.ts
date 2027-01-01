@@ -69,7 +69,7 @@ export interface InputRequestRepository {
    * タスクが入力待ちで、止まりが開いていて、まだ答えていないときだけ書く。確かめと書き込みは、1つのトランザクションで行う。
    *
    * @param id 止まりの ID。
-   * @param note 人の補足。ないときは null。
+   * @param note 渡す補足。ないときは null。
    * @param at 答えた時刻。
    * @param entry 「続ける」を送った入口。
    * @returns 書いたら true。条件に合わなければ、何も書かずに false。

@@ -324,7 +324,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     factoryWait: item.factoryWait,
     // PR の確認待ちのタスクの PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
     pullRequestWait: item.pullRequestWait,
-    // 完了のタスクの、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューのタスクの `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了のタスクの、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューのタスクの `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`、MCP の入口から完了にした `no_change_needed_over_mcp` と `confirmed_over_mcp`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にしたタスクの、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でないタスクと、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
