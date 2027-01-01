@@ -414,7 +414,7 @@ const CASES: readonly Case[] = [
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       postMerge:
-        "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and the CLI; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
+        "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and the CLI; the caller reads post_merge_problem in the attention of the factory, and get_waiting_result returns the problem while it waits to be confirmed (docs/development/entries.md).",
       overview:
         "The overview of the description, written by an agent for a person who reads the screen; the caller reads the description itself (docs/development/entries.md).",
       images:
