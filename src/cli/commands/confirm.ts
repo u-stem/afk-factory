@@ -30,11 +30,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 確認待ちの調査と、マージ後の CI の問題を、人が確かめて完了にするコマンド。 */
+/** 確認待ちの調査とレビューと、マージ後の CI の問題を、人が確かめて完了にするコマンド。 */
 export const confirmCommand: CommandSpec = {
   name: "confirm",
   group: "状態を変える",
-  summary: "調査とマージ後の CI の問題を確認して完了にする",
+  summary: "調査、レビュー、マージ後の CI の問題を完了にする",
   positionals: [{ name: "タスク", candidates: "item" }],
   options: {
     run: RUN_OPTION,

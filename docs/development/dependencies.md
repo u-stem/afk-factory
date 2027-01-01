@@ -31,7 +31,7 @@
   - Bun の開発サーバーが `Cannot read properties of null (reading 'replaceRouteChunk')` で落ちる
   - 見直す時期: Bun の開発サーバーが循環 import を扱えるようになったとき
   - 見直す時期: TanStack がその最上位の参照をなくしたとき
-  - 確認方法: `bun dev` を起動して `/settings` を開き、「エージェント」と「MCP」のタブも開く
+  - 確認方法: `bun dev` を起動して `/settings` を開き、「作業」と「MCP」のページも開く
 
 ## drizzle-orm と drizzle-kit
 

@@ -52,7 +52,7 @@ type ActionCopy = {
 
 const COPY = {
   retry: {
-    summary: "失敗か中止のタスクと、確認待ちの調査をやり直す",
+    summary: "失敗、中止、入力待ちのタスクと、調査をやり直す",
     done: "をやり直します。着手待ちに戻しました。",
     candidates: "retryable-item",
     examples: [
@@ -86,7 +86,7 @@ const COPY = {
     examples: [[`${COMMAND_NAME} resume 16`, "枠が空いたら続きから進む"]],
   },
   cancel: {
-    summary: "進行中、一時停止、失敗のタスクを中止する",
+    summary: "作業の途中か、失敗したタスクを中止する",
     done: "を中止しました。",
     next: (numbers) => `元に戻すには: ${COMMAND_NAME} uncancel ${numbers}`,
     examples: [
