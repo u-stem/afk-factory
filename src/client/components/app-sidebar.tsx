@@ -11,6 +11,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { BrandLabel } from "@/client/components/brand-label";
 import { LogoMark } from "@/client/components/logo-mark";
 import { NAV_SCREENS, type NavScreen } from "@/client/components/nav-screens";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { ProductMark } from "@/client/components/product-mark";
 import { Shortcut } from "@/client/components/shortcut";
 import {
@@ -34,11 +35,11 @@ import {
   useSidebar,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
-import { useIntentPreload } from "@/client/hooks/use-intent-preload";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { isReadingDocs } from "@/client/lib/docs-path";
+import { intentPreload } from "@/client/lib/intent-preload";
 import { isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
@@ -245,7 +246,7 @@ function SelectionBackdrop({ active }: { active: boolean }) {
 
 /**
  * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
- * `readsAhead` の行き先は、指すか、フォーカスが着いたときに、読み始める(`useIntentPreload`)。
+ * `readsAhead` の行き先は、指すか、フォーカスが着いたときに、読み始める(`intentPreload`)。
  */
 function SidebarNavLink({
   to,
@@ -263,7 +264,7 @@ function SidebarNavLink({
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const preload = useIntentPreload({ readsAhead, isActive });
+  const onPhone = useOnPhone();
 
   return (
     <SidebarMenu>
@@ -276,7 +277,7 @@ function SidebarNavLink({
           >
             <MotionLink
               to={to}
-              preload={preload}
+              preload={intentPreload({ readsAhead, isActive, onPhone })}
               aria-current={isActive ? "page" : undefined}
               onClick={onClick}
               {...tapMotion(reduceMotion)}

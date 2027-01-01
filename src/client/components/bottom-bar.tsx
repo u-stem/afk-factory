@@ -4,10 +4,11 @@ import { LayoutGroup, m } from "motion/react";
 import { type MouseEvent, type Ref, useId } from "react";
 
 import { NAV_SCREENS } from "@/client/components/nav-screens";
-import { useIntentPreload } from "@/client/hooks/use-intent-preload";
+import { useOnPhone } from "@/client/components/phone-mode";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
 import { FLOATING_SURFACE } from "@/client/lib/floating-surface";
+import { intentPreload } from "@/client/lib/intent-preload";
 import { isMenuPath, MENU_SCREEN } from "@/client/lib/menu-screen";
 import { SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
 import { drawnLocation } from "@/client/lib/navigation-state";
@@ -26,7 +27,7 @@ const scrollToTop = (reduceMotion: boolean) =>
 
 /**
  * 画面へ移る項目。選ばれている地は、選んだ項目へ滑って移る。
- * `readsAhead` の行き先は、触れたときに読み始める(`useIntentPreload`)。
+ * `readsAhead` の行き先は、触れたときに読み始める(`intentPreload`)。
  */
 function BarLink({
   to,
@@ -44,10 +45,11 @@ function BarLink({
   onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const onPhone = useOnPhone();
   return (
     <MotionLink
       to={to}
-      preload={useIntentPreload({ readsAhead, isActive })}
+      preload={intentPreload({ readsAhead, isActive, onPhone })}
       aria-current={isActive ? "page" : undefined}
       onClick={onClick}
       className={cn(ITEM_CLASS, isActive && "font-semibold text-primary-text")}
