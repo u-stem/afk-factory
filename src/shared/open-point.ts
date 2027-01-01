@@ -1,8 +1,8 @@
 /** 人の答えの前に付く語。サーバーが、点の文に同じ語で答えを添える(`withAnswers`。`src/server/domain/gate-answers.ts`)。 */
 export const ANSWER_LABEL = "人の答え";
 const ANSWER_SEPARATOR = ` → ${ANSWER_LABEL}: `;
-// 勧めを付けられない点の、かっこの中の初めの語。サーバーが、要件のエージェントに、同じ語で書かせる(`requirementsReportPrompt`)。
-const NO_ADVICE = "勧めなし";
+// 勧めを付けられない点の、かっこの中の初めの文。サーバーが、要件のエージェントに、同じ文で書かせる(`requirementsReportPrompt`)。
+const NO_ADVICE = "勧めなし。";
 
 /** 決まっていない点を、見せるために分けたもの。 */
 export type OpenPoint = {

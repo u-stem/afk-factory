@@ -492,9 +492,15 @@ describe("requirementsReportPrompt", () => {
     );
   });
 
+  test("asks to keep the mark as it is in every language", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "「勧めなし。」は、どの言語で書くときも、このまま書いてください。",
+    );
+  });
+
   test("asks why something is left out, without inventing a reason", () => {
     expect(requirementsReportPrompt(false)).toContain(
-      "理由が、説明にもリポジトリにもなければ、理由を作らず、しないことだけを書いてください。",
+      "理由が、説明にも、人の注文にも、リポジトリにもなければ、理由を作らず、しないことだけを書いてください。",
     );
   });
 

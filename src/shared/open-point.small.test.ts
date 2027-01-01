@@ -104,6 +104,7 @@ describe("lacksAdvice", () => {
     ["says that it has none", "だれの名義か(勧めなし。店が決めるため)。", true],
     ["says so in full-width brackets", "だれの名義か（勧めなし）", true],
     ["has advice", "どちらにするか(30日を勧める)。", false],
+    ["has advice that begins alike", "印は(勧めなしという語を勧める)。", false],
     ["says so outside the brackets", "勧めなしにするか(しない)。", false],
     ["cannot be parted", "勧めなし。だれの名義か。", false],
   ])("tells whether a point that %s has no advice", (_what, text, expected) => {

@@ -337,7 +337,7 @@ export function approvalEffectOf(
     ...(children === undefined
       ? []
       : [DESIGN_SPLIT_TEXTS.splitEffect(children)]),
-    ...(required === 0 && open === 0
+    ...(required + open === lacking
       ? []
       : [COMBINED_GATE_TEXTS.openQuestionsEffect(required, open)]),
     ...adviceEffectsOf(lacking),
