@@ -111,7 +111,7 @@ export function toChangeSummaryResponse(summary: ChangeSummary | null) {
 }
 
 // 設計の反証の記録。反論と答えは、反証を終えた記録だけが持つ。ほかの記録では空にする。
-// 反論と答えの文は、エージェントが書いた文。MCP の入口には、件数だけを出す。
+// 反論と答えの文は、エージェントが書いた文。MCP の `get_work_item` には件数だけを出す。文は、確認を待つ間だけ `get_waiting_document` が返す。
 function toRefutationResponse(refutation: FinishedDesignRefutation | null) {
   if (refutation === null) return null;
   const { outcome, reason, costUsd, activeMs } = refutation;
@@ -173,7 +173,7 @@ function toDesignResponse(run: ListedRun) {
         openQuestions: design.openQuestions,
         // 影響の範囲と節を記録する前の設計は、null である。
         details: design.details ?? null,
-        // 承認の判断に使うこと。取り返しがつかないこと、人がすること、やらないこと、採らなかった案で、どの文も、エージェントが書いた文。欄を足す前の設計は、null である。MCP の入口には出さない。
+        // 承認の判断に使うこと。取り返しがつかないこと、人がすること、やらないこと、採らなかった案で、どの文も、エージェントが書いた文。欄を足す前の設計は、null である。MCP の `get_work_item` には出さない。確認を待つ間だけ `get_waiting_document` が返す。
         decision: design.decision ?? null,
         digest: design.digest,
         costUsd: design.costUsd,
@@ -182,7 +182,7 @@ function toDesignResponse(run: ListedRun) {
         ...approvalFields(design),
         // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
         redoable: run.designRedoable,
-        // 設計の分ける案。サブタスク(題、説明、受け持つ受け入れ条件の番号、順番、ブロック元の順番)と、分けない理由。サブタスクの題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることとサブタスクの数だけを出す。
+        // 設計の分ける案。サブタスク(題、説明、受け持つ受け入れ条件の番号、順番、ブロック元の順番)と、分けない理由。サブタスクの題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の `get_work_item` には、案があることとサブタスクの数だけを出す。案の文は、確認を待つ間だけ `get_waiting_document` が返す。
         split:
           design.split === undefined
             ? null
@@ -191,12 +191,12 @@ function toDesignResponse(run: ListedRun) {
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
-        // 人が確かめるための要点。文は、エージェントが書いた文。まとめていない設計は null。MCP の入口には出さない。
+        // 人が確かめるための要点。文は、エージェントが書いた文。まとめていない設計は null。MCP の `get_work_item` には出さない。確認を待つ間、問いだけを `get_waiting_document` が返す。
         overview: design.overview ?? null,
         // 要点の問いと、人が承認と一緒に答えた答え。要点の問いの順。答えていない問いの答えは null。承認の前は空。答えは、人が書いた文か、エージェントが書いた選択肢。MCP の入口には出さない。
         answers: answeredQuestions(design),
         // 画面のモックアップを作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
-        // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。
+        // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の `get_work_item` には出さない。確認を待つ間だけ `get_waiting_document` が返す。
         mockup: design.mockup ?? null,
         // 今の見本の版。人が直させた見本に替わると、その直しの番号になる。最初の見本と、見本のない設計は0。画面が、見本を読み直すかを決める。
         mockupVersion: design.mockupVersion ?? 0,

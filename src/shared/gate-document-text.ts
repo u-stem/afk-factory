@@ -50,7 +50,7 @@ export function byDocument<Requirements, Design>(
  * - `label`: 文書の名前。実行の回の行と、`afktory show` の節の見出し
  * - `heading`: 確認を待つ回の、画面の節の見出し
  * - `approveLabel`: 承認する、画面のボタンの文字
- * - `approvalHint`: 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。承認は、画面だけでする
+ * - `approvalHint`: 確認を待つタスクに、`afktory show` と、`afktory resume` の断りの文が添える1行。CLI には承認がないので、画面のボタンの名前を伝える
  * - `approvalEffect`: 決まっていない点がある文書の、承認のボタンに添える1行。承認が、文書の勧めを受け入れることになる
  * - `redoLabel`: やり直しの、画面の操作と、ダイアログの題
  * - `redoMark`: やり直しで足された回の見出しに添える、短い印
