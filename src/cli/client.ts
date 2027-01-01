@@ -192,7 +192,7 @@ type CloseAndRetryResult = ClosePullRequestResult<CloseAndRetryConflict>;
 
 type CloseAndCancelResult = ClosePullRequestResult<CloseAndCancelConflict>;
 
-/** 確認待ちの調査を完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
+/** 確認待ちの調査かレビュー、マージ後の CI の問題を、完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
 type ConfirmResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
@@ -310,7 +310,7 @@ export type AfkApi = {
     reason: CloseReason,
     prNumber: number,
   ) => Promise<CloseAndCancelResult>;
-  /** 確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
+  /** 確認待ちの調査かレビュー、マージ後の CI の問題を、完了にする。人が確かめた結果の実行の ID は必須。 */
   readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
   /** 投稿していないレビューを、あとから GitHub に投稿するよう頼む。人が確かめた結果の実行の ID は必須。書くのは、サーバーの見張りである。 */
   readonly requestReviewPost: (

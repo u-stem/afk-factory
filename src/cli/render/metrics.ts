@@ -976,7 +976,6 @@ export function renderMetrics(
     "",
     ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
     "",
-    "",
     ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
     "",
     ...prePrResultTable(metrics.prePrReviews.byResult, env),

@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 
-import { quietWriter, tolerateOutputErrors } from "@/cli/lib/stream-errors";
+import {
+  outliveReader,
+  outlivesReader,
+  quietWriter,
+  tolerateOutputErrors,
+} from "@/cli/lib/stream-errors";
 
 function fakeStream() {
   const emitter = new EventEmitter();
@@ -14,13 +19,17 @@ function fakeStream() {
   };
 }
 
-function setup(guarded: boolean) {
+function setup(guarded: boolean, outlives = false) {
   const stdout = fakeStream();
   const stderr = fakeStream();
   const exits: number[] = [];
   tolerateOutputErrors(
     { stdout, stderr },
-    { guarded: () => guarded, exit: (code) => exits.push(code) },
+    {
+      guarded: () => guarded,
+      outlivesReader: () => outlives,
+      exit: (code) => exits.push(code),
+    },
   );
   return { stdout, stderr, exits };
 }
@@ -36,6 +45,14 @@ describe("tolerateOutputErrors", () => {
 
   test("does not end while an operation that must not stop is running", () => {
     const { stdout, exits } = setup(true);
+
+    stdout.fail("EPIPE");
+
+    expect(exits).toEqual([]);
+  });
+
+  test("does not end while the rest of the items are still to be changed", () => {
+    const { stdout, exits } = setup(false, true);
 
     stdout.fail("EPIPE");
 
@@ -126,5 +143,13 @@ describe("quietWriter", () => {
 
   test("passes on nothing while an operation must not stop", () => {
     expect(() => failing("ENOSPC", true)("a")).not.toThrow();
+  });
+});
+
+describe("outliveReader", () => {
+  test("keeps the process going from then on", () => {
+    outliveReader();
+
+    expect(outlivesReader()).toBe(true);
   });
 });
