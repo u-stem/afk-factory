@@ -2712,6 +2712,19 @@ describe("renderDetail", () => {
     expect(lines.at(-4)).toBe("  \u001b[2m│\u001b[22m a");
   });
 
+  test("tells what to do under the reason of a failed item", () => {
+    const failed = run({ result: "failed", failureKind: "agent_error" });
+
+    const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
+
+    const reason = lines.findIndex((line) =>
+      line.endsWith("エージェントが異常終了しました"),
+    );
+    expect(lines[reason + 1]?.trim()).toBe(
+      "Claude のログインを確認してから、やり直してください。",
+    );
+  });
+
   test("tells why a paused run stopped", () => {
     const item = detail({ status: "paused" });
     const paused = run({

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX as SERVER_BUDGET_USED_UP_DETAIL_PREFIX,
   DECISION_PAUSE_REASONS,
+  FAILURE_KINDS,
   FIX_NOT_STARTED_DETAIL_PREFIX as SERVER_FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL,
   PAUSE_REASONS,
@@ -10,6 +11,7 @@ import {
 import {
   BUDGET_USED_UP_DETAIL_PREFIX,
   FAILURE_TEXTS,
+  failureAdviceOf,
   FIX_NOT_STARTED_DETAIL_PREFIX,
   isDecisionPauseReason,
   NO_COMMITS_DETAIL,
@@ -73,5 +75,45 @@ describe("isDecisionPauseReason", () => {
 
   test("is false for a word that is not a reason", () => {
     expect(isDecisionPauseReason("toString")).toBe(false);
+  });
+});
+
+describe("failureAdviceOf", () => {
+  test("tells what to do for every failure that stops an item", () => {
+    const silent = FAILURE_KINDS.filter(
+      (failureKind) =>
+        failureAdviceOf({
+          kind: "feature",
+          status: "failed",
+          run: { failureKind },
+        }) === undefined,
+    );
+
+    // 修正の実行だけが持つ失敗で、タスクは確認待ちのまま残る。
+    expect(silent).toEqual([
+      "branch_diverged",
+      "head_changed",
+      "conflict_unsupported",
+      "conflict_unresolved",
+      "review_state_unsafe",
+    ]);
+  });
+
+  test("does not ask to rewrite the description of a review, which has none", () => {
+    expect(
+      failureAdviceOf({
+        kind: "review",
+        status: "failed",
+        run: { failureKind: "no_result" },
+      }),
+    ).toBe("やり直してください。");
+  });
+
+  test.each([
+    ["waits for an input", "awaiting_input", { failureKind: "no_commits" }],
+    ["failed without a reason", "failed", { failureKind: null }],
+    ["failed without a run", "failed", null],
+  ] as const)("says nothing for an item that %s", (_case, status, run) => {
+    expect(failureAdviceOf({ kind: "feature", status, run })).toBeUndefined();
   });
 });

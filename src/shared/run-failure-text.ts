@@ -1,3 +1,8 @@
+import type {
+  FailureKind,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/shared/api-types";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 
 /**
@@ -35,6 +40,60 @@ export const FAILURE_TEXTS = {
   sandbox_failed: "作業を動かす VM か、コマンドの囲いを使えなくなりました",
   services_failed: "サービスを起動するコマンドが通りませんでした",
 } as const;
+
+const RETRY = "やり直してください。";
+const REWRITE = `何を変えればよいか分かるように説明を書き直してから、${RETRY}`;
+const EASE_LIMIT = `タスクを小さく分けるか、上限を上げてから、${RETRY}`;
+
+// 失敗の種類ごとの、人がすること。「下の出力」は、回の中身に出る失敗の詳細を指す。
+// undefined は、修正の実行だけが持つ失敗である。タスクは確認待ちのままで、失敗にはならない。
+const ADVICE: Readonly<Record<FailureKind, string | undefined>> = {
+  setup_failed: `下の出力を見て、リポジトリか準備のコマンドを直してから、${RETRY}`,
+  checks_failed: `下の出力を見て、検証のコマンドかタスクの説明を直してから、${RETRY}`,
+  missing_trailer: `${RETRY}続くときは、リポジトリの指示がコミットの書き方を決めていないか確認してください。`,
+  no_commits: REWRITE,
+  time_exceeded: EASE_LIMIT,
+  budget_exceeded: EASE_LIMIT,
+  extension_mismatch: `下の出力を見て、拡張を直してから、${RETRY}`,
+  agent_error: `Claude のログインを確認してから、${RETRY}`,
+  leak_found: `本物の値なら発行し直し、元の場所から消してから、${RETRY}`,
+  leak_scan_failed: `下の出力を見て、原因を直してから、${RETRY}`,
+  publish_failed: `GitHub のログインと書き込みの権限を確認してから、${RETRY}`,
+  worktree_missing: RETRY,
+  config_exists:
+    "今の設定のファイルを使えるので、このタスクは中止してください。",
+  branch_diverged: undefined,
+  head_changed: undefined,
+  no_result: `何を知りたいか分かるように説明を書き直してから、${RETRY}`,
+  no_requirements: REWRITE,
+  no_design: REWRITE,
+  conflict_unsupported: undefined,
+  conflict_unresolved: undefined,
+  review_state_unsafe: undefined,
+  sandbox_failed: `下の出力を見て、Docker の準備か囲いの問題を直してから、${RETRY}`,
+  services_failed: `下の出力を見て、サービスの設定を直してから、${RETRY}`,
+};
+
+/**
+ * 失敗したタスクで、人がすることの文を決める。詳細の知らせの帯と `afktory show` が、理由の文の下に出す。
+ *
+ * 入力待ちのタスクには出さない。することは、カードが言うため。
+ *
+ * @param item タスクの種別と状態と、今の実行の失敗の種類。
+ * @returns 失敗したタスクでないか、理由の記録がなければ undefined。
+ */
+export function failureAdviceOf(item: {
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly run: { readonly failureKind: FailureKind | null } | null | undefined;
+}): string | undefined {
+  const failureKind = item.run?.failureKind ?? null;
+  if (item.status !== "failed" || failureKind === null) return undefined;
+  // レビューは説明を持たないので、書き直せない。
+  return item.kind === "review" && failureKind === "no_result"
+    ? RETRY
+    : ADVICE[failureKind];
+}
 
 /**
  * 実装の流れの実行が、何もコミットしなかったときの、失敗の詳細。サーバーが書く英語の固定文である。
