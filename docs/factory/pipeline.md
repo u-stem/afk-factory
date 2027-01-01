@@ -3,7 +3,7 @@
 この文書が、タスクがファクトリーの中でどう進むかの SSOT である。
 
 - 値と一覧の SSOT はコードである
-- ここでは値を写さず、置き場を指す
+  - ここに書く値は写しである
 - いつ着手するかと、上限で止まるときの扱いは [limits.md](./limits.md) にある
 - エージェントの起こし方と、渡すものは [agent.md](./agent.md) にある
 - 実行の記録の列は [docs/development/database.md](../development/database.md) の `runs` にある
