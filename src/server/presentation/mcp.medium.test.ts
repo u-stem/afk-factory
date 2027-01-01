@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
@@ -227,7 +228,18 @@ beforeEach(async () => {
     documentApprovalDelegated: () =>
       settingsRepository.get().mcpDocumentApproval,
     readDesignMockup: () => undefined,
-    approveGateDocument: async () => ({ ok: false, reason: "not_found" }),
+    approveGateDocument: createApproveGateDocument({
+      workItems: repository,
+      runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      runDesigns: createSqliteRunDesignRepository(db),
+      splits: createSqliteWorkItemSplitRepository(db),
+      idGenerator: uuidV7IdGenerator,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
     redoGateDocument: async () => ({ ok: false, reason: "not_found" }),
     redoMockup: async () => ({ ok: false, reason: "not_found" }),
     gateRules: SCREEN_GATE_RULES,
@@ -1016,6 +1028,82 @@ describe("the MCP entry with a real database", () => {
         isError: true,
         body: { error: "Conflict", reason: "not_holdable", status: "running" },
       });
+    });
+  });
+
+  // 読むツールと承認するツールが、本物の保存先とユースケースを通して、同じ版を指すことを確かめる。
+  describe("requirements that wait for approval", () => {
+    async function addWaitingRequirements() {
+      const id = await addItem();
+      const now = new Date();
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-gate",
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: now,
+      });
+      createSqliteRunRequirementsRepository(db).record({
+        runId: "run-gate",
+        summary: "Retry at night",
+        acceptanceCriteria: ["It retries"],
+        constraints: [],
+        outOfScope: [],
+        openQuestions: [],
+        costUsd: 0.1,
+        activeMs: 1000,
+        createdAt: now,
+      });
+      const items = createSqliteWorkItemRepository(db);
+      const start = { at: now, actor: "factory", runId: "run-gate" } as const;
+      items.setStatus(id, "todo", "running", { ...start, reason: "start" });
+      items.setStatus(id, "running", "paused", {
+        ...start,
+        reason: "requirements_written",
+        run: { result: "paused", pauseReason: "requirements_review" },
+      });
+      return id;
+    }
+
+    async function approveWhatWasRead(id: string) {
+      const read = await call("get_waiting_document", { id });
+      const digest = read.structuredContent?.["digest"];
+      return call("approve_document", { id, digest });
+    }
+
+    test("are approved with the digest that was read", async () => {
+      const id = await addWaitingRequirements();
+
+      const result = await approveWhatWasRead(id);
+
+      expect(result.structuredContent).toMatchObject({
+        approved: "requirements",
+        alreadyApproved: false,
+      });
+    });
+
+    test("are recorded as approved from MCP", async () => {
+      const id = await addWaitingRequirements();
+
+      await approveWhatWasRead(id);
+
+      expect(
+        createSqliteRunRequirementsRepository(db).findByRun("run-gate")
+          ?.approvedEntry,
+      ).toBe("mcp");
+    });
+
+    test("ask the run to go on", async () => {
+      const id = await addWaitingRequirements();
+
+      await approveWhatWasRead(id);
+
+      expect(
+        createSqliteRunRepository(db).findById("run-gate")?.resumeRequestedAt,
+      ).not.toBeNull();
     });
   });
 
