@@ -473,6 +473,14 @@ describe("get_waiting_result while only the writes are delegated", () => {
     });
   });
 
+  test("says that nothing waits for an item without a result", async () => {
+    const { useCases } = setUp();
+
+    expect(
+      await bodyOf(useCases, "get_waiting_result", { id: 12 }),
+    ).toMatchObject({ reason: "not_waiting" });
+  });
+
   test("is not listed while neither is delegated", async () => {
     const { useCases } = reviewed({ githubWritesDelegated: () => false });
 
@@ -562,6 +570,20 @@ describe("post_review", () => {
     expect(
       await bodyOf(useCases, "post_review", {
         id: 99,
+        runId: RUN_ID,
+        digest: OLD_DIGEST,
+      }),
+    ).toEqual({ error: "Not Found" });
+  });
+
+  test("answers not found for an ID that no item has", async () => {
+    const { useCases } = setUp({
+      overrides: { getWorkItem: () => undefined, listRuns: () => undefined },
+    });
+
+    expect(
+      await bodyOf(useCases, "post_review", {
+        id: ID,
         runId: RUN_ID,
         digest: OLD_DIGEST,
       }),
@@ -771,6 +793,20 @@ describe("decide_leftover_issue", () => {
     expect(
       await bodyOf(useCases, "decide_leftover_issue", {
         id: 99,
+        action: "close",
+        digest: OLD_DIGEST,
+      }),
+    ).toEqual({ error: "Not Found" });
+  });
+
+  test("answers not found for an ID that no item has", async () => {
+    const { useCases } = setUp({
+      overrides: { getWorkItem: () => undefined },
+    });
+
+    expect(
+      await bodyOf(useCases, "decide_leftover_issue", {
+        id: ID,
         action: "close",
         digest: OLD_DIGEST,
       }),

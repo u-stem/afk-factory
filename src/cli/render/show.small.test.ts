@@ -3504,6 +3504,24 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).toContain("修正 · ");
   });
 
+  test("says under its run that MCP closed the pull request", () => {
+    const closed = run({ closeEntry: "mcp" });
+
+    const lines = show(detail({ status: "canceled" }), [closed], [], PLAIN);
+
+    expect(lines).toContain("    MCP から PR を閉じました。");
+  });
+
+  test("says what MCP chose for a left open Issue of a done item", () => {
+    const decided = detail({ status: "done", issueDecidedOverMcp: "keep" });
+
+    const lines = show(decided, [], [], PLAIN);
+
+    expect(lines.join("\n")).toContain(
+      "MCP から元の Issue を開いたまま残すと決めました。",
+    );
+  });
+
   describe("the line of a run that also resolves the conflict", () => {
     const LINE =
       "    この回は既定のブランチの取り込みと、衝突があればその解消も含みます。";
