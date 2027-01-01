@@ -25,6 +25,9 @@ export function isCanceledWorkDays(value: unknown): value is CanceledWorkDays {
   return isOneOf(CANCELED_WORK_DAYS, value);
 }
 
+/** マイグレーションの前に取った DB の退避を、新しいものから残す数。 */
+export const KEPT_DATABASE_BACKUPS = 20;
+
 // 失敗の記録(内部エラーの件数と、サーバーの起動)を残す日数。1年前と比べられる長さにする。
 const FAILURE_RETENTION_DAYS = 400;
 
