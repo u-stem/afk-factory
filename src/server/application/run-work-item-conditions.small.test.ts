@@ -51,7 +51,15 @@ describe("taskConditionsOf", () => {
   function textOfChild(kind: RunKind): string | undefined {
     const child = createFakeSplitChild({ run });
     return taskConditionsOf({
-      deps: { ...deps, ...child.deps, ids: { generate: () => "n1" } },
+      deps: {
+        ...deps,
+        ...child.deps,
+        ids: { generate: () => "n1" },
+        changeRequests: {
+          ...deps.changeRequests,
+          findByRunId: () => undefined,
+        },
+      },
       run: { ...run, pattern: "implementation" },
       runKind: kind,
       item,
@@ -61,6 +69,44 @@ describe("taskConditionsOf", () => {
   test("gives a child what its parent does not do this time", () => {
     expect(textOfChild(runKind)).toContain(
       "<requirements-out-of-scope-n1>\nSearching the body of the parent\n",
+    );
+  });
+
+  test("lets a request of an agent change a condition of a revision", () => {
+    const child = createFakeSplitChild({ run });
+    const conditions = taskConditionsOf({
+      deps: {
+        ...deps,
+        ...child.deps,
+        ids: { generate: () => "n1" },
+        changeRequests: {
+          ...deps.changeRequests,
+          findByRunId: () => ({
+            id: "req-1",
+            workItemId: item.id,
+            originRunId: "run-0",
+            entries: [
+              {
+                id: "entry-1",
+                kind: "delegated",
+                github: null,
+                body: "Fix it",
+                reply: null,
+              },
+            ],
+            requestedAt: NOW,
+            runId: run.id,
+            withdrawnAt: null,
+          }),
+        },
+      },
+      run: { ...run, pattern: "implementation" },
+      runKind: { kind: "revision", originRunId: "run-0" },
+      item,
+    });
+
+    expect(conditions?.text()).toContain(
+      "人か、利用者が判断を任せたエージェントの修正依頼か、補足が",
     );
   });
 

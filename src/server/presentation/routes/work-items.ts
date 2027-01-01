@@ -264,10 +264,10 @@ export function workItemRoutes(
       pathParams(idPath),
       jsonBody(changeRequestBody),
       (c) => {
-        const result = useCases.requestChanges(
-          c.req.valid("param").id,
-          c.req.valid("json"),
-        );
+        const result = useCases.requestChanges(c.req.valid("param").id, {
+          ...c.req.valid("json"),
+          entry: "screen",
+        });
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         if (result.reason === "invalid") {
@@ -285,6 +285,7 @@ export function workItemRoutes(
       (c) => {
         const result = useCases.requestConflictResolution(
           c.req.valid("param").id,
+          "screen",
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -292,7 +293,10 @@ export function workItemRoutes(
       },
     )
     .delete("/work-items/:id/change-request", pathParams(idPath), (c) => {
-      const result = useCases.withdrawChangeRequest(c.req.valid("param").id);
+      const result = useCases.withdrawChangeRequest(
+        c.req.valid("param").id,
+        "screen",
+      );
       if (result.ok) return c.body(null, 204);
       if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
       return c.json(conflict(result.reason), 409);

@@ -39,6 +39,23 @@ function ResultAnswersRow({ enabled }: { enabled: boolean }) {
   );
 }
 
+// 「作業の依頼」の行。
+function WorkRequestsRow({ enabled }: { enabled: boolean }) {
+  const requests = useFactorySwitch(
+    "mcpWorkRequests",
+    enabled,
+    "作業の依頼を切り替えられませんでした。もう一度試してください。",
+  );
+  return (
+    <SwitchSettingRow
+      title="作業の依頼"
+      description="エージェントが修正、再レビュー、監査を依頼し、自動進行を始めます。"
+      checked={requests.checked}
+      onCheckedChange={(next) => void requests.setChecked(next)}
+    />
+  );
+}
+
 /**
  * 設定の画面の「MCP」のページの、「任せる操作」の箱。MCP で接続したエージェントに任せる操作の入切を置く。
  *
@@ -52,6 +69,7 @@ export function McpDelegationGroup({ factory }: { factory: Factory | null }) {
     <SettingGroup title="任せる操作">
       <DocumentApprovalRow enabled={factory.settings.mcpDocumentApproval} />
       <ResultAnswersRow enabled={factory.settings.mcpResultAnswers} />
+      <WorkRequestsRow enabled={factory.settings.mcpWorkRequests} />
     </SettingGroup>
   );
 }

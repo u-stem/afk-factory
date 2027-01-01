@@ -132,6 +132,8 @@ export function computeSendBacks(input: SendBackInput): SendBackMetrics {
         review: kind("review"),
         issue_comment: kind("issue_comment"),
         review_finding: kind("review_finding"),
+        delegated: kind("delegated"),
+        delegated_conflict: kind("delegated_conflict"),
       },
       pullRequests: input.pullRequestsInReview,
     },

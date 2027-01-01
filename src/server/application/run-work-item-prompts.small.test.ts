@@ -606,6 +606,44 @@ describe("revisionPrompt", () => {
     );
   });
 
+  describe("with a request that came over MCP", () => {
+    const DELEGATED = {
+      entries: [{ kind: "delegated" as const, body: "Rename the helper." }],
+    };
+    const promptOf = (request: Parameters<typeof revisionPrompt>[1]) =>
+      revisionPrompt(ITEM, request, START, nonce);
+
+    test("marks the entry as the request of an agent the user lets decide", () => {
+      expect(promptOf(DELEGATED)).toContain(
+        "修正依頼 1/1(利用者が判断を任せたエージェントの依頼)",
+      );
+    });
+
+    test("does not call it the request of a person", () => {
+      expect(promptOf(DELEGATED)).toStartWith(
+        "次のタスクは、実装して PR を出してあります。利用者が判断を任せたエージェントの依頼に沿って、",
+      );
+    });
+
+    test("names both when a person asked too", () => {
+      expect(
+        promptOf({ entries: [...REQUEST.entries, ...DELEGATED.entries] }),
+      ).toContain(
+        "人の修正依頼と、利用者が判断を任せたエージェントの依頼に沿って",
+      );
+    });
+
+    test("keeps its words out of the public places", () => {
+      expect(promptOf(DELEGATED)).toContain(
+        "「利用者が判断を任せたエージェントの依頼」と書いた修正依頼の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。",
+      );
+    });
+
+    test("says nothing about an agent for the request of a person alone", () => {
+      expect(promptOf(REQUEST)).not.toContain("判断を任せたエージェント");
+    });
+  });
+
   test("tells what the mark of a hidden character in a request stands for", () => {
     const prompt = revisionPrompt(
       ITEM,
@@ -2490,7 +2528,7 @@ describe("prBodyPrompt", () => {
         "- 今の本文に「## 依頼の範囲で対応しなかったこと」の節があれば、テンプレートになくても、本文の最後に残してください。",
         "  - 一覧は、`<details>` の折りたたみに入れ、`<summary>` に「3件（エージェントの判断: 2件）」の形で、今の数を書いてください。",
         "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
-        "  - 誰が外したかは、「承認した要件で外した」「エージェントの判断で対応しなかった」「人の修正依頼で変えた」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。",
+        "  - 誰が外したかは、「承認した要件で外した」「エージェントの判断で対応しなかった」「修正依頼で変えた」のどれかを、そのまま書いてください。3つ目は、人か、利用者が判断を任せたエージェントの修正依頼で変わった部分だけに使い、迷うときは2つ目にします。",
         "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば、折りたたみの代わりに「なし」と書いてください。",
         "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。この節だけは、修正依頼で変わったことを理由に書いてください。依頼の文は写さないでください。",
         "  - 「エージェントの回答から読み取れなかったため、確認できていません。」とあれば、その文を残し、分かった部分だけを足してください。「なし」に変えないでください。",

@@ -31,6 +31,7 @@ import {
   forgetClaimCheck,
   saveClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
+import { delegatedChangesConditionsOf } from "@/server/application/run-work-item-conditions";
 import {
   changesBaseOf,
   type ConflictResolutionContext,
@@ -116,7 +117,9 @@ import {
   isAutoCiOnly,
   isCiEntryKind,
   isConflictEntryKind,
+  isDelegatedEntryKind,
   isFindingOnly,
+  isSeenByAsker,
   judgeNoCommitEnding,
   needsBaseForCi,
   type NoCommitEnding,
@@ -198,24 +201,35 @@ function rejectUntrustedHead(
   }
 }
 
-// ファクトリーが並べた中身(衝突の解消 `auto_conflict` とレビューの指摘 `review_finding`)を持ち、人が今頼んだ中身を持たない依頼か。
-// 人が確認していない変更を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
+// ファクトリーが並べた中身(衝突の解消 `auto_conflict` とレビューの指摘 `review_finding`)を持ち、人もエージェントも頼んでいない依頼か。答えを待つ相手がいない実行である。
 // 落ちた CI の修正(`auto_ci`)は、それだけの依頼のときだけ数える。並んだ GitHub のコメントの依頼が、始まらなくなるのを防ぐため。CI の修正は、代わりに見送らせる(`revisionAskOf`)。
-function isAutomaticRequest(request: ChangeRequest): boolean {
+function isFactoryOnlyRequest(request: ChangeRequest): boolean {
   if (isAutoCiOnly(request.entries)) return true;
   return (
     someEntryAnswers(
       "isQueuedByFactory",
       request.entries.filter(({ kind }) => !isCiEntryKind(kind)),
-    ) && !someEntryAnswers("isHumanAsk", request.entries)
+    ) &&
+    !someEntryAnswers("isHumanAsk", request.entries) &&
+    !request.entries.some(({ kind }) => isDelegatedEntryKind(kind))
   );
 }
 
-// ファクトリーが並べた依頼は、PR が承認済みでなく、自動マージもないときだけ、進めてよい。読めない値は、安全とは言えない。
-// 並べた後に、人が承認するか、自動マージを設定すると、「古いレビューを取り消す」がない設定では、ファクトリーが書いたマージが人の確認なしで載る。
+// 承認と自動マージを確かめる依頼か。人が確認していない変更を、PR に載せうる実行である。
+// ファクトリーが並べた中身か、MCP の入口からの中身を持ち、頼んだ人が中身を見ているとみなせない依頼(`isSeenByAsker`)が当たる。落ちた CI の修正だけの依頼も当たる。
+function needsReviewStateCheck({ entries }: ChangeRequest): boolean {
+  if (isAutoCiOnly(entries)) return true;
+  return (
+    someEntryAnswers("needsReviewCheck", entries) && !isSeenByAsker(entries)
+  );
+}
+
+// 人が確かめていない中身を持つ依頼(`needsReviewStateCheck`)は、PR が承認済みでなく、自動マージもないときだけ、進めてよい。読めない値は、安全とは言えない。
+// 並べた後に、人が承認するか、自動マージを設定すると、「古いレビューを取り消す」がない設定では、ファクトリーか、MCP で接続したエージェントが依頼した変更が、人の確認なしで載る。
 // 並べるときに確かめた値は古くなるので、始めるときと push の前に、もう一度確かめる。
 function rejectUnsafeReviewState(
   prNumber: number,
+  request: ChangeRequest,
   status: {
     readonly approved: boolean | null;
     readonly autoMerge: boolean | null;
@@ -230,8 +244,18 @@ function rejectUnsafeReviewState(
   if (problems.length === 0) return;
   throw new RunFailure(
     "review_state_unsafe",
-    `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
+    `the factory does not ${action} that ${askerOf(request)}, because pull request #${prNumber} ${problems.join(" and ")}`,
   );
+}
+
+// 承認と自動マージのために断る文で、だれが頼んだ依頼かを言う部分。
+function askerOf({ entries }: ChangeRequest): string {
+  if (!entries.some(({ kind }) => isDelegatedEntryKind(kind))) {
+    return "it queued by itself";
+  }
+  return someEntryAnswers("isHumanAsk", entries)
+    ? "an agent added to over MCP"
+    : "only an agent asked for over MCP";
 }
 
 // 承認済みか、自動マージがあるか、どちらかを読めないときの、そのわけ。どれでもなければ空。
@@ -275,15 +299,16 @@ async function readOpenPullRequest(
   return status;
 }
 
-// ファクトリーが並べた依頼(レビューの指摘)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
+// 人が今頼んでいない依頼(レビューの指摘、MCP からの依頼など)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
 // PR が開いていて、承認済みでなく、自動マージもないときだけ、進める。読めないときは、準備の失敗にする。
 // 読んだ状態を返す。衝突の解消も載せるかを決めるときに、読み直さないため。
 async function rejectUnsafeBeforeFix(
   flow: RunFlow,
+  request: ChangeRequest,
 ): Promise<OpenPullRequestStatus> {
   const { prNumber } = pullRequestOf(flow.run);
   const status = await readOpenPullRequest(flow, prNumber);
-  rejectUnsafeReviewState(prNumber, status, "start the fix");
+  rejectUnsafeReviewState(prNumber, request, status, "start the fix");
   return status;
 }
 
@@ -335,7 +360,7 @@ function logWithoutResolution(
 
 // 衝突の解消の実行の、準備の確かめと、自動のマージ。エージェントを起こす前に、費用を払わずに失敗にできるものは、ここで失敗にする。
 // 1. サーバーの git が、`git merge-tree --write-tree` を使えるか(2.38 以上)。使えなければ `setup_failed`
-// 2. PR が開いていて、取り込み先が既定のブランチか。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
+// 2. PR が開いていて、取り込み先が既定のブランチか。人が確かめていない中身を持つ依頼(`needsReviewStateCheck`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
 // 3. PR のブランチの先頭(P)と、準備の fetch の結果の既定のブランチの先頭(T)を、自動でマージする。解消できない衝突は `conflict_unsupported`
 // 4. マージしたときは、きれいなマージのコミットを作るために要る値を確かめる。利用者の git の名前とメールアドレスと、2つのブランチの名前。足りなければ `setup_failed`
 //    設定のファイルはエージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。
@@ -365,8 +390,8 @@ async function mergeForPreparation(
     );
   }
   const status = known ?? (await readOpenPullRequest(flow, prNumber));
-  if (isAutomaticRequest(request)) {
-    rejectUnsafeReviewState(prNumber, status, "resolve the conflict");
+  if (needsReviewStateCheck(request)) {
+    rejectUnsafeReviewState(prNumber, request, status, "resolve the conflict");
   }
   if (status.baseRefName !== synced.defaultBranch) {
     const base =
@@ -519,7 +544,7 @@ async function mergeForCi(
   const { deps, run, stop } = flow;
   const { head, request } = start;
   if (isAutoCiOnly(request.entries)) {
-    const known = await rejectUnsafeBeforeFix(flow);
+    const known = await rejectUnsafeBeforeFix(flow, request);
     const ciLogs = await readFailedCiLogs(flow, head);
     if (ciLogs === undefined) throw noCiLogs();
     return {
@@ -585,9 +610,9 @@ async function mergeForRevision(
         : undefined,
     };
   }
-  // ファクトリーが並べた依頼(レビューの指摘と、落ちた CI の修正)は、PR の状態を先に確かめる。衝突の解消を含む依頼は、マージの準備が、同じ確かめをする。
-  const known = isAutomaticRequest(request)
-    ? await rejectUnsafeBeforeFix(flow)
+  // 人が今頼んでいない依頼(レビューの指摘、落ちた CI の修正、MCP からの依頼)は、PR の状態を先に確かめる。衝突の解消を含む依頼は、マージの準備が、同じ確かめをする。
+  const known = needsReviewStateCheck(request)
+    ? await rejectUnsafeBeforeFix(flow, request)
     : undefined;
   return { merge: await joinResolution(flow, { ...start, request }, known) };
 }
@@ -1131,13 +1156,17 @@ function approvedConstraintsOf({
   deps,
   run,
   item,
-}: RunContext): Pick<RevisionMaterial, "constraints" | "inherited"> {
+}: RunContext): Pick<
+  RevisionMaterial,
+  "constraints" | "inherited" | "delegatedChanges"
+> {
   const { constraints, inherited = false } = findApprovedMeasure(
     deps,
     run,
     item.id,
   );
-  return { constraints, inherited };
+  const delegatedChanges = delegatedChangesConditionsOf(deps, run.id);
+  return { constraints, inherited, delegatedChanges };
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。
@@ -1599,7 +1628,7 @@ async function tryReadRangeChanges(
  * 次の順に進める。
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
  * 2. push の向き先を確かめ、範囲の起点の後の差分が CI のファイルに触れるときは、実行を一時停止にする(`publish` と同じ決まり)
- * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`isAutomaticRequest`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
+ * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。人が今頼んでいない依頼(`needsReviewStateCheck`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
  *    - 頼まれていない衝突の解消か、落ちた CI の修正のための取り込みだけを push するところなら、違うか読めないときに、push せず、答えだけで成功にする(`endsBeforePush`)
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
@@ -1844,9 +1873,10 @@ function endsBeforePush(
   const { prNumber } = pullRequestOf(run);
   const reason = endingWithoutPush(context, request);
   if (reason === undefined) {
-    if (isAutomaticRequest(request)) {
+    if (needsReviewStateCheck(request)) {
       rejectUnsafeReviewState(
         prNumber,
+        request,
         status,
         asksToResolveConflict(request.entries)
           ? "push the resolution"
@@ -1878,7 +1908,7 @@ function endingWithoutPush(
     const reason = publishedReason(context, request);
     return reason === "pr_updated" ? undefined : reason;
   }
-  if (isAutomaticRequest(request) || asksToResolveConflict(request.entries)) {
+  if (isFactoryOnlyRequest(request) || asksToResolveConflict(request.entries)) {
     return undefined;
   }
   return judgeNoCommitEnding(

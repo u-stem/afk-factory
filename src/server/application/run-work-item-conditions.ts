@@ -4,6 +4,7 @@ import type {
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
 import { findApprovedMeasure } from "@/server/application/split-parent-records";
+import { delegatedMayChangeConditions } from "@/server/domain/change-request";
 import { patternOfRun } from "@/server/domain/flow-pattern";
 
 /** 会話が要約に置き換えられたセッションに、もう一度渡す、タスクの条件。 */
@@ -78,6 +79,24 @@ export function createConditionsReminder(
 }
 
 /**
+ * この実行の修正依頼で、利用者が判断を任せたエージェントが、守る条件を変えられるかを答える。
+ *
+ * 修正の実行でなければ、始めた依頼がないので、false である。
+ *
+ * @param deps 修正依頼の保存先と、設定。
+ * @param runId 実行の ID。
+ */
+export function delegatedChangesConditionsOf(
+  deps: Pick<RunWorkItemDeps, "changeRequests" | "settings">,
+  runId: string,
+): boolean {
+  return delegatedMayChangeConditions(
+    deps.changeRequests.findByRunId(runId)?.entries ?? [],
+    deps.settings.get().mcpDocumentApproval,
+  );
+}
+
+/**
  * 実行の主のセッションに渡し直す、タスクの条件を作る。PR を作る実行だけが持つ。
  *
  * 渡すのは、タスクのタイトルと説明と、人が承認した要件である(`conditionsPrompt`)。
@@ -114,6 +133,8 @@ export function taskConditionsOf({
             findApprovedMeasure(deps, run, item.id),
             () => deps.ids.generate(),
             runKind.kind === "revision",
+            runKind.kind === "revision" &&
+              delegatedChangesConditionsOf(deps, run.id),
           ),
       };
   }

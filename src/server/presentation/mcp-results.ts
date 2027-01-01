@@ -179,7 +179,7 @@ export const workItemDetail = z.object({
     .object({ items: z.array(extensionIssue), omitted: count })
     .nullable(),
   canceledMidRun: z.boolean(),
-  // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。ファクトリーが決めた語だけで、文はない。この入口は、パターンを選ばせない(`add_work_item` と `update_work_item` は受けない)。
+  // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。ファクトリーが決めた語だけで、文はない。この入口からパターンを選べるのは、作業の依頼を任せる間だけである(`add_work_item` と `update_work_item`)。
   pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
   // パターンを選んだもの。ファクトリーが決めた語(`human` か `factory`)だけで、文はない。選んだ理由の文(`patternReason`)は、エージェントが書いた文なので、返さない。
   patternChosenBy: z.enum(PATTERN_CHOOSERS).nullable(),
@@ -198,6 +198,14 @@ export const workItemDetail = z.object({
     .nullable(),
   // 設計で分けたサブタスクの、親の番号。分けたサブタスクでなければ null。
   parentNumber: z.int().positive().nullable(),
+  // 始まっていない修正依頼があるか。依頼の文は、人が書いた文と GitHub のコメントを含むので、返さない。
+  changeRequestQueued: z.boolean(),
+  // 確認待ちのタスクの PR が、既定のブランチと衝突しているか。
+  pullRequestConflicting: z.boolean(),
+  // 省いた再レビューを頼めるか。
+  rereviewRequestable: z.boolean(),
+  // マージした PR の監査を頼めるか。
+  auditRequestable: z.boolean(),
   createdAt: isoTime,
   updatedAt: isoTime,
 });
@@ -805,6 +813,12 @@ export const readinessResult = z.object({
   ),
   agent: z.enum(READINESS_AGENT_STATES),
   ready: z.boolean(),
+});
+
+/** 足した監査のタスクの ID と番号。 */
+export const auditAdded = z.object({
+  id: z.string(),
+  number: z.int().positive(),
 });
 
 /** 操作を受け付けたこと。 */

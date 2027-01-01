@@ -23,6 +23,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   mergedAudit: "マージした PR の監査",
   mcpDocumentApproval: "MCP の要件と設計の承認",
   mcpResultAnswers: "MCP の結果の確認と回答",
+  mcpWorkRequests: "MCP の作業の依頼",
   autoUpdate: "自動で更新する",
   autoUpdateIntervalHours: "自動の更新の間隔（時間、0は空けない）",
   timeLimitMinutes: "1回の実行の時間の上限（分）",

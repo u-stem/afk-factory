@@ -52,7 +52,7 @@ export type AddWorkItem = (
  * タスクを追加するユースケースを作る。
  *
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
- * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は選べない)だけである。
+ * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は、作業の依頼を任せる間だけ選べる)だけである。
  *
  * 画像(`images`)も、タスクと同じトランザクションで書く。画像の欠けたタスクを残さないため。
  *
@@ -66,14 +66,20 @@ export function createAddWorkItem(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  /** 作業の依頼を、MCP の入口に任せているか。任せる間だけ、MCP の入口がパターンを選べる。省くと、任せない。 */
+  readonly workRequestsDelegated?: () => boolean;
   /** 足したタスクが、パターンの判断を待つときに呼ぶ。判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): AddWorkItem {
   const assembler = createWorkItemAssembler(deps);
   return (input, entry) => {
-    // MCP の入口は、パターンを選べない(docs/development/entries.md)。入口が入力に載せなくても、ここでも断る。
-    // 「設計から始める」「要件から始める」を選ぶと、設計や要件の費用と時間がかかるので、エージェントが自分で決められないようにするため。
-    if (entry.source === "mcp" && input.pattern !== undefined) {
+    // MCP の入口がパターンを選べるのは、作業の依頼を任せる間だけである(docs/development/entries.md)。入口が入力に載せなくても、ここでも断る。
+    // 「設計から始める」「要件から始める」を選ぶと、設計や要件の費用と時間がかかるので、任せていないエージェントが自分で決められないようにするため。
+    if (
+      entry.source === "mcp" &&
+      input.pattern !== undefined &&
+      deps.workRequestsDelegated?.() !== true
+    ) {
       return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
     }
     // 決まりに合うと分かってから、ID を使う。合わない入力で ID を使い切らないため。

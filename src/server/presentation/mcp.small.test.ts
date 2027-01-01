@@ -497,6 +497,31 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
   const calls: Calls = [];
   const useCases: McpUseCases = {
     resultAnswersDelegated: () => true,
+    workRequestsDelegated: () => true,
+    requestChanges: (id, input) => {
+      calls.push(["requestChanges", id, input]);
+      return { ok: true };
+    },
+    withdrawChangeRequest: (id, entry) => {
+      calls.push(["withdrawChangeRequest", id, entry]);
+      return { ok: true };
+    },
+    requestConflictResolution: (id, entry) => {
+      calls.push(["requestConflictResolution", id, entry]);
+      return { ok: true };
+    },
+    requestRereview: async (id) => {
+      calls.push(["requestRereview", id]);
+      return { ok: true };
+    },
+    requestAudit: (id) => {
+      calls.push(["requestAudit", id]);
+      return { ok: true, item: { id: OTHER_ID, number: 13 } };
+    },
+    startAutoRun: () => {
+      calls.push(["startAutoRun"]);
+      return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+    },
     confirmWorkItem: (id, input) => {
       calls.push(["confirmWorkItem", id, input]);
       return { ok: true };
@@ -754,8 +779,10 @@ const dialects = z.object({
   ),
 });
 
-async function listTools() {
-  const { useCases } = fakeUseCases();
+// 作業の依頼を任せない間のユースケース。パターンの欄がなく、自動進行を入れられない。
+const keptRequests = () => fakeUseCases({ workRequestsDelegated: () => false });
+
+async function listTools({ useCases } = fakeUseCases()) {
   const response = await rpc(useCases, "tools/list");
   return toolList.parse(await resultOf(response)).tools;
 }
@@ -806,6 +833,16 @@ const WRITE_TOOL_HINTS = {
     idempotent: true,
     openWorld: false,
   },
+  request_changes: { destructive: false, idempotent: false, openWorld: true },
+  withdraw_change_request: {
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+  },
+  resolve_conflict: { destructive: false, idempotent: true, openWorld: true },
+  request_rereview: { destructive: false, idempotent: true, openWorld: true },
+  request_audit: { destructive: false, idempotent: true, openWorld: true },
+  start_auto_run: { destructive: false, idempotent: true, openWorld: true },
 };
 
 describe("the transport", () => {
@@ -1118,6 +1155,12 @@ describe("tools/list", () => {
       "continue_work_item",
       "complete_without_change",
       "confirm_issue_changes",
+      "request_changes",
+      "withdraw_change_request",
+      "resolve_conflict",
+      "request_rereview",
+      "request_audit",
+      "start_auto_run",
     ]);
   });
 
@@ -1365,20 +1408,41 @@ describe("tools/list", () => {
   );
 
   test.each(["add_work_item", "update_work_item", "check_work_item"])(
-    "does not offer the pattern in %s",
+    "does not offer the pattern in %s while work requests are kept",
     async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
+      const tool = (await listTools(keptRequests())).find(
+        (entry) => entry.name === name,
+      );
 
       expect(tool?.inputSchema.properties).not.toHaveProperty("pattern");
     },
   );
 
-  test("does not offer the return of the pattern to the factory in update_work_item", async () => {
-    const tool = (await listTools()).find(
+  test("does not offer the return of the pattern to the factory in update_work_item while work requests are kept", async () => {
+    const tool = (await listTools(keptRequests())).find(
       (entry) => entry.name === "update_work_item",
     );
 
     expect(tool?.inputSchema.properties).not.toHaveProperty(
+      "returnPatternToFactory",
+    );
+  });
+
+  test.each(["add_work_item", "update_work_item"])(
+    "offers the pattern in %s while work requests are delegated",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.inputSchema.properties).toHaveProperty("pattern");
+    },
+  );
+
+  test("offers the return of the pattern in update_work_item while work requests are delegated", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "update_work_item",
+    );
+
+    expect(tool?.inputSchema.properties).toHaveProperty(
       "returnPatternToFactory",
     );
   });
@@ -1450,7 +1514,7 @@ describe("tools/list", () => {
   });
 
   test("lets add_work_item choose the hold, and not the source", async () => {
-    const tool = (await listTools()).find(
+    const tool = (await listTools(keptRequests())).find(
       (entry) => entry.name === "add_work_item",
     );
 
@@ -1887,8 +1951,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["addWorkItem", expect.anything(), "todo"]]);
   });
 
-  test("ignores a pattern sent to add_work_item", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("ignores a pattern sent to add_work_item while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "add_work_item", {
       title: "Add it",
@@ -1911,8 +1975,8 @@ describe("tools/call: the use case behind each tool", () => {
     ]);
   });
 
-  test("does not let update_work_item change the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("does not let update_work_item change the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1923,8 +1987,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
   });
 
-  test("does not let update_work_item return the pattern to the factory", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("does not let update_work_item return the pattern to the factory while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1935,8 +1999,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
   });
 
-  test("refuses an update_work_item that sends only the return of the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("refuses an update_work_item that sends only the return of the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1946,8 +2010,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([]);
   });
 
-  test("refuses an update_work_item that sends only the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("refuses an update_work_item that sends only the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -2392,6 +2456,10 @@ describe("tools/call: results", () => {
         defects: [],
         split: null,
         parentNumber: null,
+        changeRequestQueued: false,
+        pullRequestConflicting: false,
+        rereviewRequestable: false,
+        auditRequestable: false,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -5268,5 +5336,318 @@ describe("the access key of the MCP entry", () => {
 
   test("answers a request with the key", async () => {
     expect((await list({ Authorization: "Bearer right" })).status).toBe(200);
+  });
+});
+
+describe("the tools of the work requests", () => {
+  const descriptionOf = async (useCases: McpUseCases, name: string) => {
+    const response = await rpc(useCases, "tools/list");
+    return toolList
+      .parse(await resultOf(response))
+      .tools.find((tool) => tool.name === name)?.description;
+  };
+  const instructions = async (requests: boolean) => {
+    const { useCases } = fakeUseCases({
+      workRequestsDelegated: () => requests,
+    });
+    const response = await rpc(useCases, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    return z
+      .object({ instructions: z.string() })
+      .parse(await resultOf(response)).instructions;
+  };
+
+  test("calls the use case of the screen with the MCP entry", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "request_changes", {
+      id: ID,
+      content: "Rename it.",
+    });
+
+    expect(calls).toContainEqual([
+      "requestChanges",
+      ID,
+      { content: "Rename it.", entry: "mcp" },
+    ]);
+  });
+
+  test("returns the errors of an invalid content", async () => {
+    const { useCases } = fakeUseCases({
+      requestChanges: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "content", code: "required" }],
+      }),
+    });
+
+    expect(
+      await failureOf(useCases, "request_changes", { id: ID, content: " " }),
+    ).toEqual({
+      isError: true,
+      body: { errors: [{ field: "content", code: "required" }] },
+    });
+  });
+
+  test("refuses an input with an unknown field", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "request_changes", {
+      id: ID,
+      content: "Rename it.",
+      note: "Also this.",
+    });
+
+    expect(calls.map(([name]) => name)).not.toContain("requestChanges");
+  });
+
+  test("succeeds when the re-review is asked for", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "request_rereview", { id: ID });
+
+    expect(result.isError).not.toBe(true);
+  });
+
+  test("says that an unread pull request can be asked about again", async () => {
+    const { useCases } = fakeUseCases({
+      requestRereview: async () => ({ ok: false, reason: "read_failed" }),
+    });
+
+    expect(await failureOf(useCases, "request_rereview", { id: ID })).toEqual({
+      isError: true,
+      body: {
+        error: "Service Unavailable",
+        reason: "read_failed",
+        retryable: true,
+      },
+    });
+  });
+
+  test("refuses a re-review with the reason and the status", async () => {
+    const { useCases } = fakeUseCases({
+      requestRereview: async () => ({ ok: false, reason: "head_moved" }),
+    });
+
+    expect(
+      await failureOf(useCases, "request_rereview", { id: ID }),
+    ).toMatchObject({ body: { reason: "head_moved", status: "todo" } });
+  });
+
+  test("returns the id and the number of the audit it asked for", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "request_audit", { id: ID });
+
+    expect(result.structuredContent).toEqual({ id: OTHER_ID, number: 13 });
+  });
+
+  test.each<[string, ReturnType<McpUseCases["requestAudit"]>, object]>([
+    [
+      "the limit of open audits",
+      { ok: false, reason: "too_many_open_audits", limit: 3 },
+      { error: "Conflict", reason: "too_many_open_audits", limit: 3 },
+    ],
+    [
+      "a missing item",
+      { ok: false, reason: "not_found" },
+      { error: "Not Found" },
+    ],
+    [
+      "an audit that was added already",
+      { ok: false, reason: "already_audited" },
+      { error: "Conflict", reason: "already_audited", status: "todo" },
+    ],
+  ])("refuses an audit for %s", async (_case, answer, body) => {
+    const { useCases } = fakeUseCases({ requestAudit: () => answer });
+
+    expect(await failureOf(useCases, "request_audit", { id: ID })).toEqual({
+      isError: true,
+      body,
+    });
+  });
+
+  test("turns auto-run on", async () => {
+    const { useCases } = fakeUseCases({
+      startAutoRun: () => ({
+        ok: true,
+        value: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
+      }),
+    });
+
+    const result = await callTool(useCases, "start_auto_run");
+
+    expect(result.structuredContent).toEqual({ autoRun: true });
+  });
+
+  test("returns the errors of a setting that cannot be saved", async () => {
+    const { useCases } = fakeUseCases({
+      startAutoRun: () => ({
+        ok: false,
+        errors: [{ field: "autoRun", code: "invalid_value" }],
+      }),
+    });
+
+    expect(await failureOf(useCases, "start_auto_run")).toEqual({
+      isError: true,
+      body: { errors: [{ field: "autoRun", code: "invalid_value" }] },
+    });
+  });
+
+  test("tells that only the user starts auto-run while requests are kept", async () => {
+    expect(await instructions(false)).toContain("only the user can start it");
+  });
+
+  test("tells that auto-run can be started while requests are delegated", async () => {
+    expect(await instructions(true)).toContain(
+      "auto-run can be stopped and started",
+    );
+  });
+
+  test.each([
+    [false, "only the user can do that on the screen"],
+    [true, "start_auto_run turns it on again"],
+  ])(
+    "describes how auto-run comes back when requests are delegated: %p",
+    async (delegated, words) => {
+      const { useCases } = fakeUseCases({
+        workRequestsDelegated: () => delegated,
+      });
+
+      expect(await descriptionOf(useCases, "stop_auto_run")).toContain(words);
+    },
+  );
+
+  test("asks the caller to state its own judgement in the request", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "request_changes")).toContain(
+      "do not copy sentences of the pull request or of its comments into it",
+    );
+  });
+
+  test.each(["request_changes", "resolve_conflict"])(
+    "refuses %s with the limit of fixes without a person",
+    async (name) => {
+      const refusal = () =>
+        ({
+          ok: false,
+          reason: "automated_revision_limit",
+          limit: 3,
+        }) as const;
+      const { useCases } = fakeUseCases({
+        requestChanges: refusal,
+        requestConflictResolution: refusal,
+      });
+      const input =
+        name === "request_changes" ? { id: ID, content: "Fix it" } : { id: ID };
+
+      expect(await failureOf(useCases, name, input)).toEqual({
+        isError: true,
+        body: {
+          error: "Conflict",
+          reason: "automated_revision_limit",
+          limit: 3,
+        },
+      });
+    },
+  );
+
+  test.each(["request_changes", "resolve_conflict"])(
+    "says what to tell the user when %s hits the limit",
+    async (name) => {
+      const { useCases } = fakeUseCases();
+
+      expect(await descriptionOf(useCases, name)).toContain(
+        "do not retry, tell the user",
+      );
+    },
+  );
+
+  test.each(["request_changes", "resolve_conflict"])(
+    "warns that %s can get a whole waiting request refused",
+    async (name) => {
+      const { useCases } = fakeUseCases();
+
+      expect(await descriptionOf(useCases, name)).toContain(
+        "can get the whole request refused",
+      );
+    },
+  );
+
+  test.each([
+    [false, true],
+    [true, false],
+  ])(
+    "says that a request cannot change an approved condition unless approvals are delegated: %p",
+    async (documents, says) => {
+      const { useCases } = fakeUseCases({
+        documentApprovalDelegated: () => documents,
+      });
+      const description = await descriptionOf(useCases, "request_changes");
+
+      expect(description?.includes("cannot change a condition")).toBe(says);
+    },
+  );
+
+  test.each([
+    [false, true],
+    [true, false],
+  ])(
+    "says that an update cannot remove a wait for approval unless approvals are delegated: %p",
+    async (documents, says) => {
+      const { useCases } = fakeUseCases({
+        documentApprovalDelegated: () => documents,
+      });
+      const description = await descriptionOf(useCases, "update_work_item");
+
+      expect(description?.includes("remove a wait for their approval")).toBe(
+        says,
+      );
+    },
+  );
+
+  test("tells what withdrawing a conflict resolution stops", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "withdraw_change_request")).toContain(
+      "until its next push",
+    );
+  });
+
+  const schemaOf = async (name: string) => {
+    const response = await rpc(fakeUseCases().useCases, "tools/list");
+    return JSON.stringify(
+      z
+        .object({
+          tools: z.array(z.object({ name: z.string(), inputSchema: z.json() })),
+        })
+        .parse(await resultOf(response))
+        .tools.find((tool) => tool.name === name)?.inputSchema,
+    );
+  };
+
+  test.each([
+    ["add_work_item", "omit it to let the factory choose"],
+    ["update_work_item", "omit it to keep the current value"],
+  ])("tells what leaving pattern out of %s means", async (name, words) => {
+    expect(await schemaOf(name)).toContain(words);
+  });
+
+  test("tells that only a pattern chosen by hand is handed back", async () => {
+    expect(await schemaOf("update_work_item")).toContain(
+      "does nothing to a pattern that the factory chose",
+    );
+  });
+
+  test("tells the caller when to start auto-run", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "start_auto_run")).toContain(
+      "The user may have turned it off on purpose",
+    );
   });
 });

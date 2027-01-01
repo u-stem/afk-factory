@@ -268,7 +268,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     })),
     // 設計でサブタスクに分けた親の、サブタスクの進み具合。ごみ箱のサブタスクは、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
     childrenProgress: item.childrenProgress,
-    // 確認待ちのタスクの PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
+    // 確認待ちのタスクの PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口の `get_work_item` も返す。
     pullRequestConflicting: item.pullRequestConflicting,
     // 確認待ちのタスクの PR の、CI の失敗。先頭のコミットごとに1つで、新しい順。値だけで、CI のログの文を持たない。画面と CLI が、原因とファクトリーがしたことを出す。MCP の入口には出さない。
     ciRepairs: item.ciRepairs.map(
@@ -354,9 +354,9 @@ export function toDetailResponse(item: WorkItemDetail) {
             number: item.audit.number,
             status: item.audit.status,
           },
-    // 「監査する」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
+    // 「監査する」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口の `get_work_item` も返す。
     auditRequestable: item.auditRequestable,
-    // 「もう一度レビューする」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
+    // 「もう一度レビューする」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口の `get_work_item` も返す。
     rereviewRequestable: item.rereviewRequestable,
     // レビューのタスクが持つ、レビューする PR を作ったタスクへのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元のタスクへのリンクを出す。MCP の入口には出さない。
     originItem:

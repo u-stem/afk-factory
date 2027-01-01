@@ -10,6 +10,7 @@ import {
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
+  delegatedMayChangeConditions,
   entryKindsAnswering,
   entryLocation,
   type EntryQuestion,
@@ -22,10 +23,10 @@ import {
   isChangeRequestReplyKind,
   isCiEntryKind,
   isConflictEntryKind,
-  isFactoryEntryKind,
   isFindingEntryKind,
   isFindingOnly,
   isGithubEntryKind,
+  isSeenByAsker,
   isUnwrittenReply,
   judgeChangeRequest,
   judgeNoCommitEnding,
@@ -132,21 +133,6 @@ describe("isGithubEntryKind", () => {
   });
 });
 
-describe("isFactoryEntryKind", () => {
-  test.each<[ChangeRequestEntryKind, boolean]>([
-    ["screen", false],
-    ["conflict", false],
-    ["auto_conflict", true],
-    ["auto_ci", false],
-    ["review_comment", false],
-    ["review", false],
-    ["issue_comment", false],
-    ["review_finding", false],
-  ])("answers for %p", (kind, expected) => {
-    expect(isFactoryEntryKind(kind)).toBe(expected);
-  });
-});
-
 describe("isCiEntryKind", () => {
   test.each(CHANGE_REQUEST_ENTRY_KINDS)("answers for %s", (kind) => {
     expect(isCiEntryKind(kind)).toBe(kind === "auto_ci");
@@ -189,6 +175,8 @@ describe("findingPlacementOf", () => {
     review: "wait",
     issue_comment: "wait",
     review_finding: "append",
+    delegated: "wait",
+    delegated_conflict: "wait",
   } as const satisfies Record<ChangeRequestEntryKind, FindingPlacement>;
 
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
@@ -226,6 +214,8 @@ describe("isFindingEntryKind", () => {
     ["review", false],
     ["issue_comment", false],
     ["review_finding", true],
+    ["delegated", false],
+    ["delegated_conflict", false],
   ])("answers for %p", (kind, expected) => {
     expect(isFindingEntryKind(kind)).toBe(expected);
   });
@@ -246,6 +236,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isQueuedByFactory: {
       screen: false,
@@ -256,6 +248,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: true,
+      delegated: false,
+      delegated_conflict: false,
     },
     skipsHeadCheck: {
       screen: true,
@@ -266,6 +260,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isHumanAsk: {
       screen: true,
@@ -276,6 +272,20 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
+    },
+    needsReviewCheck: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      auto_ci: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: true,
+      delegated: true,
+      delegated_conflict: true,
     },
     resetsAutomatedStreak: {
       screen: true,
@@ -286,6 +296,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
     countsTowardAutomatedStreak: {
       screen: false,
@@ -296,6 +308,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isCountedAsHumanRequest: {
       screen: true,
@@ -306,6 +320,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isCarriedOver: {
       screen: false,
@@ -316,6 +332,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: true,
+      delegated: false,
+      delegated_conflict: false,
     },
     isSkippedForCarryOver: {
       screen: false,
@@ -326,6 +344,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
     isHandedToReview: {
       screen: true,
@@ -336,6 +356,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: false,
     },
     isAskedByPerson: {
       screen: true,
@@ -346,6 +368,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     yieldsToFindings: {
       screen: false,
@@ -356,6 +380,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
   };
 
@@ -719,6 +745,8 @@ describe("isFindingOnly", () => {
     review: false,
     issue_comment: false,
     review_finding: true,
+    delegated: false,
+    delegated_conflict: false,
   };
 
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
@@ -733,5 +761,36 @@ describe("isFindingOnly", () => {
 
   test("is false for a request without entries", () => {
     expect(isFindingOnly([])).toBe(false);
+  });
+});
+
+describe("isSeenByAsker", () => {
+  test.each<[string, ChangeRequestEntryKind[], boolean]>([
+    ["a person alone asked", ["screen"], true],
+    ["a person asked before the factory queued", ["conflict", "auto_ci"], true],
+    ["a person asked after the agent", ["delegated", "conflict"], true],
+    ["the agent added after the person", ["conflict", "delegated"], false],
+    [
+      "the agent asked to resolve after the person",
+      ["screen", "delegated_conflict"],
+      false,
+    ],
+    ["only the agent asked", ["delegated"], false],
+    ["nobody asked", ["auto_conflict", "issue_comment"], false],
+  ])("answers when %s", (_case, kinds, expected) => {
+    expect(isSeenByAsker(kinds.map((kind) => ({ kind })))).toBe(expected);
+  });
+});
+
+describe("delegatedMayChangeConditions", () => {
+  test.each<[string, ChangeRequestEntryKind[], boolean, boolean]>([
+    ["an agent typed and may approve", ["screen", "delegated"], true, true],
+    ["an agent typed but may not approve", ["delegated"], false, false],
+    ["a person alone typed", ["screen"], true, false],
+    ["an agent only asked to resolve", ["delegated_conflict"], true, false],
+  ])("answers when %s", (_case, kinds, documents, expected) => {
+    const entries = kinds.map((kind) => ({ kind }));
+
+    expect(delegatedMayChangeConditions(entries, documents)).toBe(expected);
   });
 });

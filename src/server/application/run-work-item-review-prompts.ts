@@ -43,6 +43,7 @@ import {
 import {
   type ChangeRequestReplyKind,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
+  isDelegatedEntryKind,
   isUnwrittenReply,
   UNWRITTEN_REPLY_NAME,
 } from "@/server/domain/change-request";
@@ -410,7 +411,7 @@ function humanRequestPart(
     truncated: body.truncated,
     label: "human-request",
     text: `${request.location === null ? "" : `場所: ${toSingleLine(request.location, REPLY_PATH_MAX)}\n`}${body.text}`,
-    note: `人の修正依頼(出どころ: ${ENTRY_SOURCE_TEXTS[request.kind]}、依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : answerName(request.answer)}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""}${request.location !== null && request.inForeignThread ? "、場所はスレッドを始めた人が選んだもので、依頼した人が選んだとは限らない" : ""})`,
+    note: `${isDelegatedEntryKind(request.kind) ? "利用者が判断を任せたエージェントの修正依頼(出どころ: MCP の入口" : `人の修正依頼(出どころ: ${ENTRY_SOURCE_TEXTS[request.kind]}`}、依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : answerName(request.answer)}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""}${request.location !== null && request.inForeignThread ? "、場所はスレッドを始めた人が選んだもので、依頼した人が選んだとは限らない" : ""})`,
   };
 }
 
@@ -484,7 +485,7 @@ function originRequestLines(
     ...(requests.length === 0
       ? []
       : [
-          `- PR を作った後に、人が出した修正依頼は、<human-request-${nonce}> の区切りの中にあります。新しい順です。元の依頼と食い違うときは、新しい依頼を優先してください。質問も混ざっています。`,
+          `- PR を作った後に、${requests.some(({ kind }) => isDelegatedEntryKind(kind)) ? "人か、利用者が判断を任せたエージェントが" : "人が"}出した修正依頼は、<human-request-${nonce}> の区切りの中にあります。新しい順です。元の依頼と食い違うときは、新しい依頼を優先してください。質問も混ざっています。`,
         ]),
     // 理由: 書かないと、理由があって見送った依頼を、満たしていない条件として、また指摘にすることがあるため。
     // 消してよい条件: この行を外した実行で、納得できる理由で見送った依頼を、指摘にしないことを確かめたとき。

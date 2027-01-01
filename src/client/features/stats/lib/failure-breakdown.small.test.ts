@@ -113,16 +113,19 @@ describe("reworkBox", () => {
         review: 1,
         issue_comment: 1,
         review_finding: 10,
+        delegated: 2,
+        delegated_conflict: 1,
       },
       20,
     ),
   });
 
-  test("gathers the kinds of the requests into the four causes, the most frequent first", () => {
+  test("gathers the kinds of the requests into the five causes, the most frequent first", () => {
     expect(shownOf(reworkBox(REWORKED).rows)).toEqual([
       ["レビューの指摘", "10回", 50],
-      ["ほかの変更との衝突", "5回", 25],
+      ["ほかの変更との衝突", "6回", 30],
       ["あなたの依頼", "5回", 25],
+      ["MCP からの依頼", "2回", 10],
       ["CI の失敗", "0回", 0],
     ]);
   });

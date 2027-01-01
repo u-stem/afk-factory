@@ -131,7 +131,7 @@ export function stopReasonBox(
  */
 export function reworkBox({ sendBacks }: Metrics): FailureBox {
   const { byKind, count: total } = sendBacks.changeRequests;
-  // 種別は、頼んだ入口で分かれている。読む人が次に打つ手で、4つにまとめる。
+  // 種別は、頼んだ入口で分かれている。読む人が次に打つ手で、5つにまとめる。
   const causes = [
     {
       id: "finding",
@@ -141,7 +141,7 @@ export function reworkBox({ sendBacks }: Metrics): FailureBox {
     {
       id: "conflict",
       label: "ほかの変更との衝突",
-      count: byKind.conflict + byKind.auto_conflict,
+      count: byKind.conflict + byKind.auto_conflict + byKind.delegated_conflict,
     },
     {
       id: "request",
@@ -152,6 +152,7 @@ export function reworkBox({ sendBacks }: Metrics): FailureBox {
         byKind.review +
         byKind.issue_comment,
     },
+    { id: "delegated", label: "MCP からの依頼", count: byKind.delegated },
     { id: "ci", label: "CI の失敗", count: byKind.auto_ci },
   ];
   return boxOf(

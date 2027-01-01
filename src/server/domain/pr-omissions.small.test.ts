@@ -359,7 +359,12 @@ describe("readOmissions", () => {
 
   test.each([
     ["the approved requirements", "承認した要件で外した。", "human"],
-    ["a change request", "誰が外したか: 人の修正依頼で変えた", "human_request"],
+    ["a change request", "誰が外したか: 修正依頼で変えた", "human_request"],
+    [
+      "a change request, in the former words",
+      "誰が外したか: 人の修正依頼で変えた",
+      "human_request",
+    ],
     ["the agent", "**エージェントの判断で対応しなかった**", "agent"],
   ] as const)("reads who left a part out (%s)", (_case, line, decidedBy) => {
     expect(

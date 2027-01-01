@@ -174,7 +174,7 @@ export interface ChangeRequestRepository {
    * ファクトリーが次に並べてよいかを決める、前の結果を読むのに使う。中身は読まない。
    * 数えるのは、次の2つである。順は、依頼した時刻の新しい順で、同じなら ID の大きい順。
    * - 実行を始めた依頼で、`auto_conflict` の中身を持つもの。取り下げた後のものも含む
-   * - 実行を始める前に、人が取り下げた依頼で、衝突の解消の中身(`conflict` か `auto_conflict`)を持つもの。人が足した中身の有無によらない。取り下げは、頼まないという意思である
+   * - 実行を始める前に取り下げた依頼で、衝突の解消の中身(`conflict`、`delegated_conflict`、`auto_conflict`)を持つもの。ほかの中身の有無によらない。取り下げは、頼まないという意思である
    * 並んでいる依頼は、まだ結果がないので数えない。
    *
    * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
@@ -183,7 +183,7 @@ export interface ChangeRequestRepository {
   lastAutomaticAttempt(originRunId: string): AutomaticAttempt | undefined;
 
   /**
-   * タスクの、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
+   * タスクの、並んでいる依頼の中の衝突の解消を、頼んだ中身に替える。替える種別は、`conflictKindsReplacedBy` が決める(ファクトリーが並べた `auto_conflict` と、人が頼むときは `delegated_conflict`)。
    *
    * 種別と文だけを書き換え、ID と並び順は変えない。
    * 持ち越す中身があれば、その依頼の先頭に足し、今ある中身は、その後ろに続ける。
@@ -191,13 +191,16 @@ export interface ChangeRequestRepository {
    * 実行を始めた依頼と、取り下げた依頼は、替えない。
    *
    * @param workItemId タスクの ID。
-   * @param entry 替える先の種別(`conflict`)と、決まった文。
+   * @param entry 替える先の種別(`conflict` か `delegated_conflict`)と、決まった文。
    * @param carried 依頼の先頭に足す、持ち越した中身。ない(空)ときは、何も足さない。
-   * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false(このときは何も足さない)。
+   * @returns 1件以上を替えたら true。並んでいる依頼がないか、替える中身がなければ false(このときは何も足さない)。
    */
   convertQueuedAutoEntries(
     workItemId: string,
-    entry: { readonly kind: "conflict"; readonly body: string },
+    entry: {
+      readonly kind: "conflict" | "delegated_conflict";
+      readonly body: string;
+    },
     carried: readonly NewChangeRequestEntry[],
   ): boolean;
 

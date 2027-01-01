@@ -12,7 +12,9 @@ import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
+  returnsPatternToFactory,
   validateWorkItemChanges,
+  type WorkItem,
 } from "@/server/domain/work-item";
 import { reviewPlacementErrors } from "@/server/domain/work-item-repository-choice";
 
@@ -43,7 +45,7 @@ type UpdateWorkItemResult =
     }
   | { readonly ok: false; readonly reason: "not_found" };
 
-/** 変更を求めた入口。MCP の入口だけ、入力待ちのタスクの、タイトルと説明を変えられない。 */
+/** 変更を求めた入口。MCP の入口だけ、入力待ちのタスクの、タイトルと説明を変えられない。パターンは、作業の依頼を任せる間だけ選べる。 */
 type UpdateEntry = "human" | "mcp";
 
 export type UpdateWorkItem = (
@@ -51,6 +53,72 @@ export type UpdateWorkItem = (
   input: UpdateWorkItemInput,
   entry?: UpdateEntry,
 ) => UpdateWorkItemResult;
+
+// 変更の確かめに渡す、今のタスクと、確かめに要る事実。
+function editedItemOf(
+  deps: Pick<
+    Parameters<typeof createUpdateWorkItem>[0],
+    | "runs"
+    | "inputRequests"
+    | "pullRequests"
+    | "workRequestsDelegated"
+    | "documentApprovalDelegated"
+  >,
+  current: WorkItem,
+  entry: UpdateEntry,
+) {
+  const { id } = current;
+  // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。
+  const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
+  const hasOpenInputRequest = deps.inputRequests.findOpen(id) !== undefined;
+  return {
+    ...current,
+    entry,
+    patternDelegated: deps.workRequestsDelegated?.() === true,
+    documentsDelegated: deps.documentApprovalDelegated?.() === true,
+    hasOpenInputRequest,
+    canceledMidRun: isCanceledMidRun(
+      current.status,
+      latestRun?.result,
+      hasOpenInputRequest,
+      current.status === "canceled" &&
+        current.kind === "review" &&
+        deps.pullRequests.pullRequestCancelReason(id) !== null,
+    ),
+  };
+}
+
+// ファクトリーに選び直させる変更は、判断を起こすためのものなので、効くときは、どの入口でも、人の更新として扱う。
+function markEntryOf(
+  input: UpdateWorkItemInput,
+  entry: UpdateEntry,
+  current: WorkItem,
+): UpdateEntry {
+  const returns = returnsPatternToFactory(input, {
+    entry,
+    patternChosenBy: current.patternChosenBy ?? null,
+  });
+  return returns ? "human" : entry;
+}
+
+// 更新の後のタスクが、パターンの判断を待つか。
+function awaitsJudgement(
+  current: WorkItem,
+  next: NonNullable<ReturnType<typeof applyWorkItemChanges>>,
+  patternJudgedAt: Date | null,
+  updatedAt: Date,
+): boolean {
+  return needsPatternJudgement({
+    source: current.source,
+    splitChild: current.splitChild === true,
+    kind: next.kind,
+    status: current.status,
+    pattern: next.pattern,
+    patternChosenBy: next.patternChosenBy,
+    patternJudgedAt,
+    updatedAt,
+  });
+}
 
 /**
  * タスクの値を変えるユースケースを作る。
@@ -68,6 +136,9 @@ export type UpdateWorkItem = (
  * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、新しい判断を起こさないように印を書く(`patternMarkAfterUpdate`)。
  *
  * レビューのタスクは、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
+ * MCP の入口(`entry` が `mcp`)がパターンを選べるのは、作業の依頼を任せる間だけである(`workRequestsDelegated`)。
+ * 要件と設計の承認を任せていない間(`documentApprovalDelegated`)は、MCP の入口は、人の確認を待つ門を減らせない(`locked`)。
+ * MCP の入口の `returnPatternToFactory` は、手で選んだ流れを戻すときだけ効く(`returnsPatternToFactory`)。
  * MCP の入口(`entry` が `mcp`)は、入力待ちのタスクの、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
  * 進行中、一時停止、入力待ちから中止したタスクかは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
@@ -86,6 +157,10 @@ export function createUpdateWorkItem(deps: {
   /** 入力待ちから中止したタスクを、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly clock: Clock;
+  /** 作業の依頼を、MCP の入口に任せているか。任せる間だけ、MCP の入口がパターンを選べる。省くと、任せない。 */
+  readonly workRequestsDelegated?: () => boolean;
+  /** 要件と設計の承認を、MCP の入口に任せているか。任せない間は、MCP の入口が門を減らせない。省くと、任せない。 */
+  readonly documentApprovalDelegated?: () => boolean;
   /** 画面か CLI の入口の更新で、タスクが判断を待つ状態になったときに呼ぶ。パターンの判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): UpdateWorkItem {
@@ -93,22 +168,7 @@ export function createUpdateWorkItem(deps: {
     // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今のタスクを読む。
     const current = deps.repository.findById(id);
     if (current === undefined) return { ok: false, reason: "not_found" };
-    // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。
-    const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
-    const hasOpenInputRequest = deps.inputRequests.findOpen(id) !== undefined;
-    const item = {
-      ...current,
-      entry,
-      hasOpenInputRequest,
-      canceledMidRun: isCanceledMidRun(
-        current.status,
-        latestRun?.result,
-        hasOpenInputRequest,
-        current.status === "canceled" &&
-          current.kind === "review" &&
-          deps.pullRequests.pullRequestCancelReason(id) !== null,
-      ),
-    };
+    const item = editedItemOf(deps, current, entry);
     const changes = validateWorkItemChanges(
       input,
       item,
@@ -146,6 +206,7 @@ export function createUpdateWorkItem(deps: {
     }
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。
     const updatedAt = deps.clock.now();
+    const markEntry = markEntryOf(input, entry, current);
     // 文を変えない更新は、判断の印を新しい更新日時に移す。MCP の入口の更新は、判断を起こさないよう、印を書く。
     const patternJudgedAt = patternMarkAfterUpdate({
       current,
@@ -155,7 +216,7 @@ export function createUpdateWorkItem(deps: {
         splitChild: current.splitChild === true,
         status: current.status,
       },
-      entry,
+      entry: markEntry,
       updatedAt,
     });
     // タイトルか説明を変えたときだけ、文を変えた時刻を進める。種別などだけの更新では、省いて、今の値を残す。
@@ -167,19 +228,10 @@ export function createUpdateWorkItem(deps: {
       updatedAt,
       ...(textChanged ? { textUpdatedAt: updatedAt } : {}),
     });
-    // 人が文を直して、判断を待つ状態になったら、次の間隔を待たずに判断させる。MCP の入口の更新は、判断を起こさない。
+    // 人が文を直して、判断を待つ状態になったら、次の間隔を待たずに判断させる。MCP の入口の更新は、ファクトリーに選び直させる変更のほかは、判断を起こさない。
     if (
-      entry !== "mcp" &&
-      needsPatternJudgement({
-        source: current.source,
-        splitChild: current.splitChild === true,
-        kind: next.kind,
-        status: current.status,
-        pattern: next.pattern,
-        patternChosenBy: next.patternChosenBy,
-        patternJudgedAt,
-        updatedAt,
-      })
+      markEntry !== "mcp" &&
+      awaitsJudgement(current, next, patternJudgedAt, updatedAt)
     ) {
       deps.onJudgementWaiting?.();
     }

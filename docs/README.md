@@ -69,7 +69,7 @@
   - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/reference/pull-request-reviews.md](./reference/pull-request-reviews.md)
   - 自動進行の入れ方と、設定の変え方: [docs/reference/auto-run.md](./reference/auto-run.md)
     - 入れ方と変え方は、画面と API の操作である
-    - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
+    - 自動進行は CLI でも入切でき、MCP の入口からは止められ、作業の依頼を任せる間は入れられる
   - 通知の入れ方と、アプリとしてのインストール: [docs/reference/notifications.md](./reference/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録の条件、ツール、渡していない操作）: [docs/reference/mcp.md](./reference/mcp.md)
   - 端末から操作する CLI（`afktory`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)

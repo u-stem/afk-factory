@@ -26,6 +26,7 @@ import {
   type ChangeRequestReplyKind,
   type CiEntryOrigin,
   CONFLICT_ENTRY_KINDS,
+  conflictKindsReplacedBy,
   entryKindsAnswering,
   type EntryQuestion,
   FACTORY_ENTRY_KINDS,
@@ -669,7 +670,7 @@ export function createSqliteChangeRequestRepository(
                 isNotNull(changeRequests.runId),
                 hasKind(FACTORY_ENTRY_KINDS),
               ),
-              // 実行を始める前に、人が取り下げた依頼のうち、衝突の解消を頼んだもの。人が足した中身の有無によらない。取り下げは、頼まないという意思である。
+              // 実行を始める前に取り下げた依頼のうち、衝突の解消を頼んだもの。ほかの中身の有無によらない。取り下げは、頼まないという意思である。
               and(
                 isNull(changeRequests.runId),
                 isNotNull(changeRequests.withdrawnAt),
@@ -693,14 +694,15 @@ export function createSqliteChangeRequestRepository(
             .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
             .get();
           if (queued === undefined) return false;
-          const [auto] = FACTORY_ENTRY_KINDS;
           const converted =
             tx
               .update(changeRequestEntries)
               .set({ kind: entry.kind, body: entry.body })
               .where(
                 and(
-                  eq(changeRequestEntries.kind, auto),
+                  inArray(changeRequestEntries.kind, [
+                    ...conflictKindsReplacedBy(entry.kind),
+                  ]),
                   eq(changeRequestEntries.changeRequestId, queued.id),
                 ),
               )

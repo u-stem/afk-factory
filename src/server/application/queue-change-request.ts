@@ -10,11 +10,11 @@ import {
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
 /**
- * 中身を1件、確認待ちのタスクの修正依頼に並べる。人が頼んだ中身と、ファクトリーが自分で並べる中身(`auto_conflict`)の、どちらも並べる。
+ * 中身を1件、確認待ちのタスクの修正依頼に並べる。人と、MCP の入口が頼んだ中身と、ファクトリーが自分で並べる中身(`auto_conflict`)の、どれも並べる。
  *
  * 並んでいる依頼があれば、その末尾に足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。
- * 人が頼んだ中身(`carryOver` が真)のときは、前の修正の実行が、失敗したか中止されていれば、
+ * 人か MCP の入口が頼んだ中身(`carryOver` が真)のときは、前の修正の実行が、失敗したか中止されていれば、
  * その依頼の GitHub のコメントと、レビューの指摘を、新しい依頼の先頭に持ち越す(`carriedEntries`)。
  * ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときも、同じに持ち越す。その依頼は何も持ち越していないので、そのまま足すと、前に失敗したコメントが失われるため。自動進行が切れていても始まるようになるので、着手の確かめも促す。
  * ファクトリーが自分で並べる中身(`carryOver` が偽)は、何も持ち越さない。人が頼んでいない作業で、失敗したコメントの依頼を、人の目の前に出さずにやり直さないため。
@@ -24,7 +24,7 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
  * @param deps 修正依頼と実行の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
  * @param workItemId タスクの ID。
  * @param originRunId PR を作った実行の ID。新しい依頼が結ぶ。
- * @param entry 並べる中身。人が今頼んだ種別(`screen`、`conflict`)か、ファクトリーが並べる衝突の解消(`auto_conflict`)であること。
+ * @param entry 並べる中身。人が今頼んだ種別(`screen`、`conflict`)か、MCP の入口からの種別(`delegated`、`delegated_conflict`)か、ファクトリーが並べる衝突の解消(`auto_conflict`)であること。
  * @param options `carryOver` は、新しい依頼に、前の依頼の GitHub のコメントとレビューの指摘を持ち越すか。
  * @returns 並べたら `{ ok: true }`。並んでいる依頼の中身が上限(`REQUEST_ENTRIES_MAX`)に達していれば、足さずに `change_request_full`。
  */

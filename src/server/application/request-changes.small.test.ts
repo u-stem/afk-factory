@@ -6,12 +6,17 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
-import { createRequestChanges } from "@/server/application/request-changes";
+import {
+  createRequestChanges,
+  createRequestMcpChanges,
+} from "@/server/application/request-changes";
 import type {
   ChangeRequest,
   ChangeRequestEntry,
+  ChangeRequestEntryKind,
   NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -173,6 +178,8 @@ type Options = {
   readonly findRun?: (id: string) => Run | undefined;
   /** 作る ID の並び。省くと、少ない数の ID。 */
   readonly ids?: readonly string[];
+  /** MCP の入口のユースケースを、この回数の上限で作る。省くと、画面と CLI のユースケースを作る。 */
+  readonly revisionLimit?: number;
 };
 
 // `added` に新しい依頼を、`appended` に足した中身を記録する。
@@ -187,7 +194,7 @@ function setup(options: Options = {}) {
     ...(options.ids ?? ["entry-1", "req-1", "carried-1", "carried-2"]),
   ];
   const nudges = { count: 0 };
-  const requestChanges = createRequestChanges({
+  const deps = {
     workItems: {
       findById: (id) => (stored?.id === id ? stored : undefined),
     },
@@ -208,8 +215,15 @@ function setup(options: Options = {}) {
         return "appended";
       },
       findQueued: () => options.queuedRequest,
+      // 並んでいる依頼も、保存先と同じに、印の先頭に並ぶ。
       listMarksByPullRequest: (_workItemId, originRunId) =>
-        marksOf(options.started ?? [], originRunId),
+        marksOf(
+          [
+            ...(options.queuedRequest ? [options.queuedRequest] : []),
+            ...(options.started ?? []),
+          ],
+          originRunId,
+        ),
       findByRunId: (runId) =>
         options.started?.find((started) => started.runId === runId),
     },
@@ -218,13 +232,28 @@ function setup(options: Options = {}) {
     onMayStart: () => {
       nudges.count += 1;
     },
-  });
+  } satisfies Parameters<typeof createRequestChanges>[0];
+  const { revisionLimit } = options;
+  const requestChanges =
+    revisionLimit === undefined
+      ? createRequestChanges(deps)
+      : createRequestMcpChanges({
+          ...deps,
+          settings: {
+            get: () => ({
+              ...DEFAULT_FACTORY_SETTINGS,
+              automatedRevisionLimit: revisionLimit,
+            }),
+          },
+        });
   return { requestChanges, added, appended, nudges, maxima };
 }
 
 describe("createRequestChanges", () => {
   test("returns ok when it queued the request", () => {
-    expect(setup().requestChanges("item-1", { content: "Fix it" })).toEqual({
+    expect(
+      setup().requestChanges("item-1", { content: "Fix it", entry: "screen" }),
+    ).toEqual({
       ok: true,
     });
   });
@@ -232,7 +261,7 @@ describe("createRequestChanges", () => {
   test("asks the start check to run once after it queued the request", () => {
     const { requestChanges, nudges } = setup();
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect(nudges.count).toBe(1);
   });
@@ -246,7 +275,7 @@ describe("createRequestChanges", () => {
     (_case, options, content) => {
       const { requestChanges, nudges } = setup(options);
 
-      requestChanges("item-1", { content });
+      requestChanges("item-1", { content, entry: "screen" });
 
       expect(nudges.count).toBe(0);
     },
@@ -255,7 +284,7 @@ describe("createRequestChanges", () => {
   test("does not ask the start check to run when it only added to the queued request", () => {
     const { requestChanges, nudges } = setup({ queued: true });
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect(nudges.count).toBe(0);
   });
@@ -263,7 +292,7 @@ describe("createRequestChanges", () => {
   test("adds a request with one screen entry to the run that created the pull request", () => {
     const { requestChanges, added } = setup();
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect(added).toEqual([
       {
@@ -281,7 +310,7 @@ describe("createRequestChanges", () => {
   test("adds the entry to the queued request instead of adding a request", () => {
     const { requestChanges, appended, added } = setup({ queued: true });
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect([appended, added]).toEqual([
       [[{ id: "entry-1", kind: "screen", github: null, body: "Fix it" }]],
@@ -291,14 +320,17 @@ describe("createRequestChanges", () => {
 
   test("returns ok when it added to the queued request", () => {
     expect(
-      setup({ queued: true }).requestChanges("item-1", { content: "Fix it" }),
+      setup({ queued: true }).requestChanges("item-1", {
+        content: "Fix it",
+        entry: "screen",
+      }),
     ).toEqual({ ok: true });
   });
 
   test("adds the content without the surrounding whitespace", () => {
     const { requestChanges, added } = setup();
 
-    requestChanges("item-1", { content: "  Fix it\n" });
+    requestChanges("item-1", { content: "  Fix it\n", entry: "screen" });
 
     expect(added[0]?.entries[0]?.body).toBe("Fix it");
   });
@@ -312,19 +344,24 @@ describe("createRequestChanges", () => {
       ],
     });
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect(added[0]?.originRunId).toBe("run-new");
   });
 
   test("returns not_found when the item does not exist", () => {
     expect(
-      setup({ stored: null }).requestChanges("item-1", { content: "Fix it" }),
+      setup({ stored: null }).requestChanges("item-1", {
+        content: "Fix it",
+        entry: "screen",
+      }),
     ).toEqual({ ok: false, reason: "not_found" });
   });
 
   test("returns the errors of the content", () => {
-    expect(setup().requestChanges("item-1", { content: "  " })).toEqual({
+    expect(
+      setup().requestChanges("item-1", { content: "  ", entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "invalid",
       errors: [{ field: "content", code: "required" }],
@@ -334,7 +371,9 @@ describe("createRequestChanges", () => {
   test("returns the too_long error with the limit of a description", () => {
     const content = "a".repeat(DESCRIPTION_MAX_LENGTH + 1);
 
-    expect(setup().requestChanges("item-1", { content })).toEqual({
+    expect(
+      setup().requestChanges("item-1", { content, entry: "screen" }),
+    ).toEqual({
       ok: false,
       reason: "invalid",
       errors: [
@@ -346,7 +385,7 @@ describe("createRequestChanges", () => {
   test("adds nothing when the content is invalid", () => {
     const { requestChanges, added } = setup();
 
-    requestChanges("item-1", { content: "" });
+    requestChanges("item-1", { content: "", entry: "screen" });
 
     expect(added).toEqual([]);
   });
@@ -355,6 +394,7 @@ describe("createRequestChanges", () => {
     expect(
       setup({ stored: item("running") }).requestChanges("item-1", {
         content: "Fix it",
+        entry: "screen",
       }),
     ).toEqual({ ok: false, reason: "not_change_requestable" });
   });
@@ -363,6 +403,7 @@ describe("createRequestChanges", () => {
     expect(
       setup({ stored: item("in_review", "setup") }).requestChanges("item-1", {
         content: "Fix it",
+        entry: "screen",
       }),
     ).toEqual({ ok: false, reason: "setup_not_change_requestable" });
   });
@@ -373,7 +414,7 @@ describe("createRequestChanges", () => {
       queued: true,
     });
 
-    requestChanges("item-1", { content: "Fix it" });
+    requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
     expect([added, appended]).toEqual([[], []]);
   });
@@ -383,6 +424,7 @@ describe("createRequestChanges", () => {
       expect(
         setup({ queued: true, full: true }).requestChanges("item-1", {
           content: "Fix it",
+          entry: "screen",
         }),
       ).toEqual({ ok: false, reason: "change_request_full" });
     });
@@ -390,7 +432,7 @@ describe("createRequestChanges", () => {
     test("creates no request when it refuses", () => {
       const { requestChanges, added } = setup({ queued: true, full: true });
 
-      requestChanges("item-1", { content: "Fix it" });
+      requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
       expect(added).toEqual([]);
     });
@@ -398,7 +440,7 @@ describe("createRequestChanges", () => {
     test("does not ask the start check to run when it refuses", () => {
       const { requestChanges, nudges } = setup({ queued: true, full: true });
 
-      requestChanges("item-1", { content: "Fix it" });
+      requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
       expect(nudges.count).toBe(0);
     });
@@ -406,7 +448,7 @@ describe("createRequestChanges", () => {
     test("passes the cap of the entries to the store", () => {
       const { requestChanges, maxima } = setup({ queued: true });
 
-      requestChanges("item-1", { content: "Fix it" });
+      requestChanges("item-1", { content: "Fix it", entry: "screen" });
 
       expect(maxima).toEqual([REQUEST_ENTRIES_MAX]);
     });
@@ -425,7 +467,7 @@ describe("createRequestChanges", () => {
         ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries).toHaveLength(REQUEST_ENTRIES_MAX);
     });
@@ -444,7 +486,7 @@ describe("createRequestChanges", () => {
         ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries.at(-1)?.kind).toBe("screen");
     });
@@ -454,6 +496,7 @@ describe("createRequestChanges", () => {
     expect(
       setup({ inReview: [run("run-2", "item-2")] }).requestChanges("item-1", {
         content: "Fix it",
+        entry: "screen",
       }),
     ).toEqual({ ok: false, reason: "not_change_requestable" });
   });
@@ -469,7 +512,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("failed"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries.map((entry) => [entry.id, entry.body])).toEqual([
         ["carried-1", "From GitHub"],
@@ -499,7 +542,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("failed"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added).toEqual([]);
       expect(
@@ -514,7 +557,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("canceled"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries).toHaveLength(2);
     });
@@ -540,7 +583,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("failed"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries.map((entry) => entry.body)).toEqual([
         "From GitHub",
@@ -562,7 +605,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("failed"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
     });
@@ -573,7 +616,7 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("succeeded"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
     });
@@ -585,9 +628,160 @@ describe("createRequestChanges", () => {
         findRun: () => failedRun("failed"),
       });
 
-      requestChanges("item-1", { content: "Retry it" });
+      requestChanges("item-1", { content: "Retry it", entry: "screen" });
 
       expect(appended[0]?.map((entry) => entry.id)).toEqual(["entry-1"]);
     });
+  });
+});
+
+describe("createRequestChanges over MCP", () => {
+  const queuedWith = (
+    kind: ChangeRequestEntryKind,
+    body: string,
+  ): ChangeRequest => ({
+    id: "req-queued",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: [{ id: "entry-0", kind, github: null, body, reply: null }],
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  });
+
+  test("queues the content as a delegated entry", () => {
+    const { requestChanges, added } = setup();
+
+    requestChanges("item-1", { content: "Fix it", entry: "mcp" });
+
+    expect(added[0]?.entries.map(({ kind }) => kind)).toEqual(["delegated"]);
+  });
+
+  test("adds nothing for the same delegated text apart from the surrounding whitespace", () => {
+    const { requestChanges, appended } = setup({
+      queued: true,
+      queuedRequest: queuedWith("delegated", "Fix it"),
+    });
+
+    requestChanges("item-1", { content: "  Fix it\n", entry: "mcp" });
+
+    expect(appended).toEqual([]);
+  });
+
+  test("returns ok for the same delegated text", () => {
+    const { requestChanges } = setup({
+      queued: true,
+      queuedRequest: queuedWith("delegated", "Fix it"),
+    });
+
+    expect(
+      requestChanges("item-1", { content: "Fix it", entry: "mcp" }),
+    ).toEqual({ ok: true });
+  });
+
+  test.each<[string, ChangeRequest]>([
+    ["another delegated text", queuedWith("delegated", "Rename it")],
+    ["the same text typed by a person", queuedWith("screen", "Fix it")],
+  ])("appends to a queued request that holds %s", (_case, queuedRequest) => {
+    const { requestChanges, appended } = setup({
+      queued: true,
+      queuedRequest,
+    });
+
+    requestChanges("item-1", { content: "Fix it", entry: "mcp" });
+
+    expect(appended).toHaveLength(1);
+  });
+
+  test("queues the content of a device as a screen entry", () => {
+    const { requestChanges, added } = setup();
+
+    requestChanges("item-1", { content: "Fix it", entry: "phone" });
+
+    expect(added[0]?.entries.map(({ kind }) => kind)).toEqual(["screen"]);
+  });
+});
+
+describe("createRequestMcpChanges and the limit of fixes without a person", () => {
+  // 実行を始めた依頼。中身の種別が、連なりに数えるか、切るかを決める。
+  const started = (
+    id: string,
+    kind: ChangeRequestEntryKind,
+  ): ChangeRequest => ({
+    id,
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: [{ id: `entry-${id}`, kind, github: null, body: id, reply: null }],
+    requestedAt: NOW,
+    runId: `run-${id}`,
+    withdrawnAt: null,
+  });
+  const TWO_FIXES = [started("b", "delegated"), started("a", "issue_comment")];
+  const queuedWith = (kind: ChangeRequestEntryKind): ChangeRequest => ({
+    ...started("queued", kind),
+    runId: null,
+  });
+  const ask = { content: "Fix it", entry: "mcp" } as const;
+
+  test("refuses when that many fixes ran without a person", () => {
+    const { requestChanges, added } = setup({
+      revisionLimit: 2,
+      started: TWO_FIXES,
+    });
+
+    expect([requestChanges("item-1", ask), added]).toEqual([
+      { ok: false, reason: "automated_revision_limit", limit: 2 },
+      [],
+    ]);
+  });
+
+  test.each<[string, Options]>([
+    ["fewer fixes ran", { revisionLimit: 3, started: TWO_FIXES }],
+    [
+      "a person asked between them",
+      {
+        revisionLimit: 2,
+        started: [
+          started("c", "delegated"),
+          started("b", "screen"),
+          started("a", "delegated"),
+        ],
+      },
+    ],
+    [
+      "the waiting request holds what a person typed",
+      {
+        revisionLimit: 2,
+        started: TWO_FIXES,
+        queued: true,
+        queuedRequest: queuedWith("screen"),
+      },
+    ],
+  ])("takes the request when %s", (_case, options) => {
+    const { requestChanges } = setup(options);
+
+    expect(requestChanges("item-1", ask)).toEqual({ ok: true });
+  });
+
+  test("succeeds at the limit for the same text that already waits", () => {
+    const { requestChanges } = setup({
+      revisionLimit: 2,
+      started: TWO_FIXES,
+      queued: true,
+      queuedRequest: {
+        ...queuedWith("delegated"),
+        entries: [
+          {
+            id: "entry-0",
+            kind: "delegated",
+            github: null,
+            body: "Fix it",
+            reply: null,
+          },
+        ],
+      },
+    });
+
+    expect(requestChanges("item-1", ask)).toEqual({ ok: true });
   });
 });

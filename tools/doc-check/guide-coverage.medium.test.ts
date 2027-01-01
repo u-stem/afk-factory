@@ -74,6 +74,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   mcpOpenItemLimit: written("mcp", "「MCP から追加できる数」"),
   mcpDocumentApproval: written("mcp", "「要件と設計の承認」"),
   mcpResultAnswers: written("mcp", "「結果の確認と回答」"),
+  mcpWorkRequests: written("mcp", "「作業の依頼」"),
   issueOpenItemLimit: written("issues", "「Issue から追加できる数」"),
   pullRequestOpenItemLimit: written(
     "troubleshooting",
@@ -221,6 +222,12 @@ const TOOL_PLACES: Readonly<Record<string, Place>> = {
   continue_work_item: written("mcp", "補足を渡して続ける"),
   complete_without_change: written("mcp", "変更が不要だと確認して、完了にする"),
   confirm_issue_changes: written("mcp", "元の Issue の変化の知らせ"),
+  request_changes: written("mcp", "PR の修正を依頼する"),
+  withdraw_change_request: written("mcp", "修正の依頼を取り下げる"),
+  resolve_conflict: written("mcp", "PR の衝突の解消を依頼する"),
+  request_rereview: written("mcp", "省いた再レビューを依頼する"),
+  request_audit: written("mcp", "完了したタスクの監査を依頼する"),
+  start_auto_run: written("mcp", "自動進行を始める"),
 };
 
 const ROOT = join(import.meta.dir, "..", "..");

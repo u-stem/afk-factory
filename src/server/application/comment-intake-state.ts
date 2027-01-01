@@ -7,6 +7,40 @@ import {
   judgeCommentIntake,
 } from "@/server/domain/comment-intake";
 
+/** 人の依頼を挟まない修正の回数が上限に達していて、MCP の入口の依頼を受けなかったこと。 */
+export type AutomatedLimitReached = {
+  readonly ok: false;
+  readonly reason: "automated_revision_limit";
+  /** 上限の数。 */
+  readonly limit: number;
+};
+
+/**
+ * MCP の入口の、修正依頼と衝突の解消の依頼を、回数の上限で断るかを決める。
+ *
+ * 数え方は、GitHub のコメントの受け取りと同じである(`commentIntakeOf`)。並んでいる依頼が、人が今頼んだ中身を持つときは、断らない。
+ * エージェントが依頼を繰り返して、費用を使い続けないようにするためである。
+ *
+ * @param deps `commentIntakeOf` と同じ。
+ * @param workItemId タスクの ID。
+ * @param originRunId 今の PR を作った実行。
+ * @returns 上限に達していれば断り。達していなければ undefined。
+ */
+export function automatedLimitRefusalOf(
+  deps: Parameters<typeof commentIntakeOf>[0],
+  workItemId: string,
+  originRunId: string,
+): AutomatedLimitReached | undefined {
+  if (commentIntakeOf(deps, workItemId, originRunId, null) !== "paused_limit") {
+    return undefined;
+  }
+  return {
+    ok: false,
+    reason: "automated_revision_limit",
+    limit: deps.settings.get().automatedRevisionLimit,
+  };
+}
+
 /**
  * 確認待ちのタスクの、GitHub のコメントの受け取りの状態を決める。
  *

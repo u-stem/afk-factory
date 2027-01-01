@@ -6475,6 +6475,7 @@ describe("GET /api/factory", () => {
           keepAwake: true,
           mcpDocumentApproval: true,
           mcpResultAnswers: true,
+          mcpWorkRequests: true,
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,
@@ -11017,7 +11018,9 @@ describe("POST /api/work-items/:id/change-request", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { content: "Fix the title." }]]);
+    expect(calls).toEqual([
+      [ID, { content: "Fix the title.", entry: "screen" }],
+    ]);
   });
 
   test("returns 404 for an unknown item", async () => {

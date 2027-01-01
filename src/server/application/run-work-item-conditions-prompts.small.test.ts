@@ -129,6 +129,18 @@ describe("conditionsPrompt", () => {
     );
   });
 
+  test("names a person and a note as what may change a condition", () => {
+    expect(conditionsPrompt(ITEM, MEASURE, nonce, true)).toContain(
+      "\n- 人の修正依頼か補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。\n",
+    );
+  });
+
+  test("names the agent too when its request may change a condition", () => {
+    expect(conditionsPrompt(ITEM, MEASURE, nonce, true, true)).toContain(
+      "\n- 人か、利用者が判断を任せたエージェントの修正依頼か、補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。\n",
+    );
+  });
+
   test("does not tell of earlier fixes outside a revision", () => {
     expect(conditionsPrompt(ITEM, MEASURE, nonce)).not.toContain(
       KEEP_EARLIER_FIXES,

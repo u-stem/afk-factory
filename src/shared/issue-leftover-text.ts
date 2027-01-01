@@ -33,7 +33,7 @@ export const LEFTOVER_STATE_LABELS = {
 export const OMISSION_DECIDER_TEXTS = {
   human: "承認した要件で外した",
   agent: "エージェントの判断で対応しなかった",
-  human_request: "人の修正依頼で変えた",
+  human_request: "修正依頼で変えた",
   unreadable: "誰が外したかは読み取れません",
 } as const satisfies Record<Decider, string>;
 

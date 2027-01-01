@@ -4214,6 +4214,137 @@ describe("a revision run", () => {
 
         expect(world.latest()).toMatchObject({ result: "succeeded" });
       });
+
+      describe("for a request that came over MCP", () => {
+        const DELEGATED: ChangeRequest = {
+          ...REQUEST,
+          entries: REQUEST.entries.map((entry) => ({
+            ...entry,
+            kind: "delegated",
+          })),
+        };
+
+        test.each([
+          ["approved", { ...OPEN, approved: true }],
+          ["set to merge by itself", { ...OPEN, autoMerge: true }],
+        ])(
+          "does not start the agent when the pull request is %s",
+          async (_case, prStatus) => {
+            const world = setUp({
+              request: DELEGATED,
+              lastPushed: null,
+              prStatus,
+            });
+
+            await world.start();
+
+            expect([world.latest().failureKind, world.requests]).toEqual([
+              "review_state_unsafe",
+              [],
+            ]);
+          },
+        );
+
+        test("says that only an agent asked for the fix", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the factory does not start the fix that only an agent asked for over MCP, because pull request #7 is approved",
+          );
+        });
+
+        test("pushes nothing when the pull request became approved", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatuses: [OPEN, { ...OPEN, approved: true }],
+          });
+
+          await world.start();
+
+          expect([world.latest().failureKind, world.pushes]).toEqual([
+            "review_state_unsafe",
+            [],
+          ]);
+        });
+
+        test("goes on when the pull request is neither approved nor set to merge", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatus: OPEN,
+          });
+
+          await world.start();
+
+          expect(world.latest()).toMatchObject({ result: "succeeded" });
+        });
+
+        test.each([
+          [
+            "after the request of a person",
+            [...REQUEST.entries, ...DELEGATED.entries],
+          ],
+          [
+            "again after a person added to it",
+            [...DELEGATED.entries, ...REQUEST.entries, ...DELEGATED.entries],
+          ],
+        ])(
+          "does not start the agent on an approved pull request when an agent added %s",
+          async (_case, entries) => {
+            const world = setUp({
+              request: { ...DELEGATED, entries },
+              lastPushed: null,
+              prStatus: { ...OPEN, approved: true },
+            });
+
+            await world.start();
+
+            expect([world.latest().failureKind, world.requests]).toEqual([
+              "review_state_unsafe",
+              [],
+            ]);
+          },
+        );
+
+        test("says that an agent added to the request of a person", async () => {
+          const world = setUp({
+            request: {
+              ...DELEGATED,
+              entries: [...REQUEST.entries, ...DELEGATED.entries],
+            },
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the factory does not start the fix that an agent added to over MCP, because pull request #7 is approved",
+          );
+        });
+
+        test("goes on, approved or not, once a person added to it", async () => {
+          const world = setUp({
+            request: {
+              ...DELEGATED,
+              entries: [...DELEGATED.entries, ...REQUEST.entries],
+            },
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest()).toMatchObject({ result: "succeeded" });
+        });
+      });
     });
   });
 
@@ -8019,6 +8150,31 @@ describe("a conflict resolution that the factory queued, when the review state i
       },
     );
 
+    test("does not resolve a conflict that only an agent asked for, when it is approved", async () => {
+      const world = setUp({
+        ...SAFE,
+        request: {
+          ...AUTO,
+          entries: [
+            {
+              id: "entry-1",
+              kind: "delegated_conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+              reply: null,
+            },
+          ],
+        },
+        prStatus: APPROVED,
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the factory does not resolve the conflict that only an agent asked for over MCP, because pull request #7 is approved",
+      );
+    });
+
     test("does not start the agent, run setup or touch the worktree", async () => {
       const world = setUp({ ...SAFE, prStatus: APPROVED });
 
@@ -9489,6 +9645,35 @@ describe("the material that a revision run hands to the agent", () => {
       ),
       world.requests[0]?.prompt.includes(OVERRULED),
     ]).toEqual([true, false]);
+  });
+
+  describe("who may change the conditions", () => {
+    const PERSON = "人の修正依頼が、はっきり変えるよう頼んだ条件のほかは";
+    const EITHER =
+      "人か、利用者が判断を任せたエージェントの修正依頼が、はっきり変えるよう頼んだ条件のほかは";
+    const requestOfKind = (kind: "screen" | "delegated"): ChangeRequest => ({
+      ...REQUEST,
+      entries: REQUEST.entries.map((entry) => ({ ...entry, kind })),
+    });
+
+    test.each<[string, "screen" | "delegated", boolean, string]>([
+      ["a person asked", "screen", true, PERSON],
+      ["an agent asked and it also approves", "delegated", true, EITHER],
+      ["an agent asked but a person approves", "delegated", false, PERSON],
+    ])(
+      "names who may change them when %s",
+      async (_case, kind, mcpDocumentApproval, line) => {
+        const world = setUp({
+          requirements: [APPROVED],
+          request: requestOfKind(kind),
+          settings: { mcpDocumentApproval },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(line);
+      },
+    );
   });
 
   test("has the conditions of the parent for a child of a split item", async () => {
