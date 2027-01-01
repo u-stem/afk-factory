@@ -1959,6 +1959,20 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("does not ask for the unseen screens when the run goes on from a fix of the checks", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+        changes: [fileChange("M", "src/search.tsx")],
+      });
+
+      await world.start();
+
+      expect(world.requests.map(({ launchLabel }) => launchLabel)).toEqual([
+        "fixing",
+        "publishing",
+      ]);
+    });
+
     test("does not ask for the unseen screens when the run goes on from the checks", async () => {
       const world = setUp({
         run: { ...RUN, phase: "verifying", sessionId: "session-1" },
