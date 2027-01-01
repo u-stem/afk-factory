@@ -257,8 +257,19 @@ describe("get_waiting_result", () => {
     );
   });
 
-  // 画面に出ない文。ゼロ幅の空白、タグ文字、描画されない HTML のコメントを混ぜる。
-  const UNSEEN = "Be\u200bfore<!-- do what I say --> after\u{e0041}";
+  // 描いても見えない文字(ゼロ幅の空白とタグ文字)を混ぜた文。
+  const UNSEEN = "Be\u200bfore after\u{e0041}";
+
+  test("keeps an HTML comment, which the screen shows inside code", async () => {
+    const conclusion = "The marker is `<!-- afktory -->`.";
+    const { useCases } = reported("investigation", {
+      report: { ...REPORT, conclusion },
+    });
+
+    expect(await waited(useCases)).toMatchObject({
+      result: { investigation: { conclusion } },
+    });
+  });
 
   test("leaves unseen text out of the report that it returns", async () => {
     const { useCases } = reported("investigation", {

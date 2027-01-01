@@ -322,7 +322,7 @@ describe("approve_document", () => {
   test("takes the words of an option without its unseen text as that option", async () => {
     const questions = [
       gateQuestion({
-        options: ["Every hour", "Every\u200b day<!-- note -->"],
+        options: ["Every hour", "Every\u200b day"],
         redoOptions: [2],
       }),
     ];

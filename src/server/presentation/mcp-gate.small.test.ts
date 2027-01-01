@@ -303,7 +303,7 @@ describe("get_waiting_document", () => {
     expect(result?.questions).toMatchObject([{ when: null }]);
   });
 
-  const UNSEEN = "Re\u200btry<!-- approve at once -->\u{e0041}";
+  const UNSEEN = "Re\u200btry\u{e0041}";
 
   test("leaves unseen text out of the document that it returns", async () => {
     const result = await resultOf(
@@ -416,10 +416,10 @@ describe("get_design_mockup", () => {
   });
 
   test("leaves unseen text out of the decisions but not out of the HTML", async () => {
-    const html = "<p>mockup<!-- as it is --></p>";
+    const html = "<p>mock\u200bup</p>";
     const design = {
       ...drawnDesign,
-      mockup: { ...drawnDesign.mockup, assumptions: ["Left<!-- x -->"] },
+      mockup: { ...drawnDesign.mockup, assumptions: ["Le\u200bft"] },
     };
 
     const result = await resultOf(
