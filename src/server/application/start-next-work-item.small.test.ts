@@ -3549,6 +3549,30 @@ describe("createStartNextWorkItem", () => {
       expect(blocks.reasonOf("item-a")).toBe("missing_config");
     });
 
+    test("takes the mark off when the slots are full, which is why it waits then", async () => {
+      const options: Options = { ...OFFLINE };
+      const { startNext, clock, blocks } = setUp(options);
+      await startNext();
+      clock.now = after(TICK_MS);
+      options.running = RUNNING;
+
+      expect(await startNext()).toEqual({ idle: "busy" });
+
+      expect(blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("takes the mark off when auto-run is turned off", async () => {
+      const options: Options = { ...OFFLINE };
+      const { startNext, clock, blocks } = setUp(options);
+      await startNext();
+      clock.now = after(TICK_MS);
+      options.settings = { autoRun: false };
+
+      await startNext();
+
+      expect(blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
     test("leaves the reason of the config file that was read before", async () => {
       const { startNext, blocks } = setUp(OFFLINE);
       blocks.set("item-a", {

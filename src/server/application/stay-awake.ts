@@ -33,7 +33,7 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
  * - `predecessor_unmerged`: 人が別の場所から、前のサブタスクの PR をマージすると解ける
  * - `setup_in_progress`: 先の初期設定の PR がマージされると、後の初期設定は要らなくなり、着手しないので、進むとみなさない
  * - `extension_unavailable`: 通信の一時的な失敗なら待てば解けるが、コミットが1つもないときなど、人が直すまで解けないものと見分けられないので、進むとみなさない
- * - `repository_unsynced`: 通信の一時的な失敗なら待てば解けるが、人が直すまで解けないものと見分けられないので、進むとみなさない
+ * - `repository_unsynced`: 通信の一時的な失敗が多く、眠ると、取り込み直さないため、進むとみなす
  * - 重なりの待ち(`repository_busy`、`pull_request_busy`、`docker_busy`): 相手の実行が動いている間は、`working` で防ぐので、進むとみなさない
  */
 const PROCEEDS_BY_ITSELF = {
@@ -47,7 +47,7 @@ const PROCEEDS_BY_ITSELF = {
   investigation_backlog: false,
   predecessor_unmerged: true,
   ci_running: true,
-  repository_unsynced: false,
+  repository_unsynced: true,
   repository_busy: false,
   pull_request_busy: false,
   docker_busy: false,
