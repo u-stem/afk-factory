@@ -692,8 +692,11 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       /** 作業のフォルダを確かめて待つ間に、書き直された後の要件。 */
       readonly requirementsAfterCheck?: typeof UNAPPROVED;
       readonly split?: boolean;
+      /** 作業のフォルダを確かめて待つ間に、要点の問いが足される。 */
+      readonly questionsAfterCheck?: boolean;
     } = {},
   ) {
+    let summarised = options.questionsAfterCheck !== true;
     const changes: StatusChange[] = [];
     const splits: Parameters<
       Parameters<
@@ -718,7 +721,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       runDesigns: {
         findByRun: () => ({
           ...asDesign(RECORDED),
-          overview: OVERVIEW,
+          ...(summarised ? { overview: OVERVIEW } : {}),
           ...(options.split === true
             ? {
                 split: {
@@ -746,6 +749,7 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
       git: {
         hasWorktree: async () => {
           requirements = options.requirementsAfterCheck ?? requirements;
+          summarised = true;
           return true;
         },
       },
@@ -756,15 +760,41 @@ describe("createApproveGateDocument with requirements that nobody approved", () 
     const approve = (
       requirementsDigest?: string,
       answers?: readonly QuestionAnswer[],
+      questionCount?: number,
     ) =>
       use("design", ITEM.id, "run-1", {
         entry: "mcp",
         digest: DIGEST,
         ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
         answers,
+        ...(questionCount === undefined ? {} : { questionCount }),
       });
     return { approve, changes, splits };
   }
+
+  test("approves when the caller saw as many questions as there are", async () => {
+    const { approve } = setUp();
+
+    expect(await approve(REQUIREMENTS_DIGEST, undefined, 2)).toEqual({
+      ok: true,
+    });
+  });
+
+  test("conflicts when the design has other questions than the caller saw", async () => {
+    const { approve, changes } = setUp();
+
+    const result = await approve(REQUIREMENTS_DIGEST, undefined, 0);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
+  });
+
+  test("conflicts when questions are added while the work tree is checked", async () => {
+    const { approve, changes } = setUp({ questionsAfterCheck: true });
+
+    const result = await approve(REQUIREMENTS_DIGEST, undefined, 0);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
+  });
 
   test("approves both documents in one change of the status", async () => {
     const { approve, changes } = setUp();

@@ -540,17 +540,20 @@ MCP の入口から足した、終わっていないタスクには、数の上�
 1. `get_waiting_document` で、全文と指紋（`digest`）と問いを読みます
 2. モックアップがあれば、`get_design_mockup` で読みます
 3. `approve_document` に、読んだ版の指紋を渡します
-   - `requirementsDigest` が null でなければ、それも渡します
+   - `requirementsDigest` と `questionsDigest` が null でなければ、それも渡します
+     - 問いは、止まった後にも足されるので、断られたら読み直します
    - モックアップがあれば、`mockup`（版の印）も渡します
 
 - 問いは番号で答え、選択肢の番号（`option`）か、自分の文（`text`）を渡します
   - 渡さなかった問いは、勧める選択肢で送ります
+  - 選択肢と同じ文を `text` で渡すと、その選択肢を選んだものにします
   - 勧めのない問いは、渡さなくても承認でき、結果の `unanswered` に番号が出ます
   - 今の設計ではできない答えは断るので、`redo_document` で書き直させます
 - 承認したものは、結果の `approved` で分かります
   - `requirements`、`design`、`requirements_and_design` のどれかです
   - 分ける案を承認したときは、`splitChildren` が、足したサブタスクの数です
 - 同じ版の承認を呼び直すと、成功にして、`alreadyApproved` を返します
+- 5つのツールは、知らない欄のある入力を断ります
 - 注文（`note`）は、人の注文と同じように、書き直すエージェントに渡ります
 - 承認の入口は記録に残り、画面と `afktory show` と PR の本文で分かります
 - このスイッチが入の間は、再発防止のタスクの保留も、解くか、やり直せます

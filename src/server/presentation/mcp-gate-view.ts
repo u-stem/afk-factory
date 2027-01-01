@@ -134,7 +134,13 @@ function toQuestionCondition(
   return option === -1 ? null : { question: question + 1, option: option + 1 };
 }
 
-function toQuestions(
+/**
+ * 確認を待つ設計の問いを、番号を付けた形にする。
+ *
+ * @param questions 要点の問い。
+ * @returns `get_waiting_document` が返す問いの並び。
+ */
+export function toQuestions(
   questions: readonly McpQuestion[],
 ): WaitingDocument["questions"] {
   return questions.map((question, index) => ({
@@ -179,6 +185,18 @@ function redoKindsOf(gate: McpGate): RedoKind[] {
 }
 
 /**
+ * 問いの並びの版の印。要点は止まった後にも足されるので、読んでいない問いを答えないまま承認させないために、承認のときに受け取って照らす。
+ *
+ * @param questions `get_waiting_document` が返す問いの並び。
+ * @returns 並びの SHA-256(16進)。問いがなければ null。
+ */
+export function questionsDigestOf(
+  questions: WaitingDocument["questions"],
+): string | null {
+  return questions.length === 0 ? null : sha256(JSON.stringify(questions));
+}
+
+/**
  * 確認を待つ文書の全文と、指紋と、問いを作る。
  *
  * @param rules 画面と同じ判断の関数。
@@ -195,15 +213,17 @@ export function toWaitingDocument(
       ? gate.content
       : (rules.requirementsRunOf(runs, gate.run.id)?.requirements ?? null);
   const mockup = design?.mockup ?? null;
+  const questions = toQuestions(design?.overview?.questions ?? []);
   return {
     document: gate.document,
     runId: gate.run.id,
     digest: gate.content.digest,
     requirementsDigest:
       rules.unapprovedRequirementsOf(runs, gate)?.content.digest ?? null,
+    questionsDigest: questionsDigestOf(questions),
     requirements,
     design: design === null ? null : toDesignDocument(design),
-    questions: toQuestions(design?.overview?.questions ?? []),
+    questions,
     mockup:
       mockup === null
         ? null
@@ -219,5 +239,9 @@ export function toWaitingDocument(
  * @returns HTML の SHA-256(16進)。
  */
 export function mockupSealOf(html: string): string {
-  return new Bun.CryptoHasher("sha256").update(html).digest("hex");
+  return sha256(html);
+}
+
+function sha256(text: string): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
 }

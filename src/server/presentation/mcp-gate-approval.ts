@@ -18,6 +18,8 @@ import {
   type McpQuestion,
   type McpRun,
   mockupSealOf,
+  questionsDigestOf,
+  toQuestions,
 } from "@/server/presentation/mcp-gate-view";
 import { idInput } from "@/server/presentation/mcp-tool-parts";
 import { GATE_ANSWER_MAX_LENGTH } from "@/server/presentation/request-limits";
@@ -43,15 +45,21 @@ const answerInput = z.union([
 ]);
 
 /** `approve_document` の入力。 */
-export const approvalInput = z.object({
+export const approvalInput = z.strictObject({
   ...idInput.shape,
   digest: documentDigest.describe(
     "digest of get_waiting_document, for the version that you read.",
   ),
+  // 指紋の2つは、`get_waiting_document` の null を、そのまま渡せる。
   requirementsDigest: documentDigest
-    .optional()
+    .nullish()
     .describe(
       "requirementsDigest of get_waiting_document. Required when it is not null.",
+    ),
+  questionsDigest: documentDigest
+    .nullish()
+    .describe(
+      "questionsDigest of get_waiting_document. Required when it is not null.",
     ),
   answers: z
     .array(answerInput)
@@ -96,6 +104,8 @@ export type ApprovalJudgement =
       readonly unanswered: readonly number[];
       /** 承認で分けるサブタスクの数。 */
       readonly splitChildren: number;
+      /** 読んだ問いの数。送るまでに問いが足されたら、ユースケースが断る。 */
+      readonly questionCount: number;
     };
 
 const refused = (reason: ConflictReason): ApprovalJudgement => ({
@@ -165,15 +175,29 @@ function givenByQuestion(
   return { given, errors };
 }
 
+// 選択肢と同じ文を書いた答えは、その選択肢を選んだものにする。書き直しが要る選択肢を、文で通さないため。
 function choiceOf(
   rules: McpGateRules,
   question: McpQuestion,
   answer: Answer | undefined,
 ): McpAnswerChoice {
   if (answer === undefined) return rules.startingChoice(question);
-  return "option" in answer
-    ? { choice: answer.option - 1, own: "" }
-    : { choice: "own", own: answer.text };
+  if ("option" in answer) return { choice: answer.option - 1, own: "" };
+  const text = answer.text.trim();
+  const same = question.options.findIndex((option) => option.trim() === text);
+  return same === -1 ? { choice: "own", own: text } : { choice: same, own: "" };
+}
+
+const questionsOf = (gate: McpGate): readonly McpQuestion[] =>
+  gate.document === "design" ? (gate.content.overview?.questions ?? []) : [];
+
+// 問いがあるのに、読んだ版の印がないか違うか。
+function hasUnreadQuestions(
+  questions: readonly McpQuestion[],
+  read: string | null | undefined,
+): boolean {
+  const current = questionsDigestOf(toQuestions(questions));
+  return current !== null && read !== current;
 }
 
 // 答えを確かめて、画面と同じ決まりで送るものを作る。
@@ -183,8 +207,7 @@ function withAnswers(
   answers: readonly Answer[],
   requirementsDigest: string | undefined,
 ): ApprovalJudgement {
-  const questions =
-    gate.document === "design" ? (gate.content.overview?.questions ?? []) : [];
+  const questions = questionsOf(gate);
   const { given, errors } = givenByQuestion(questions, answers);
   if (errors.length > 0) return { kind: "invalid", errors };
   const choices = questions.map((question, index) =>
@@ -207,6 +230,7 @@ function withAnswers(
         inPlay && !answered.has(index) ? [index + 1] : [],
       ),
     splitChildren: gate.document === "design" ? splitChildrenOf(gate.run) : 0,
+    questionCount: questions.length,
   };
 }
 
@@ -242,6 +266,9 @@ export function judgeApproval(
     input.requirementsDigest !== requirementsDigest
   ) {
     return refused("requirements_unread");
+  }
+  if (hasUnreadQuestions(questionsOf(gate), input.questionsDigest)) {
+    return refused("questions_unread");
   }
   if (!hasReadMockup(useCases, id, gate, input.mockup)) {
     return refused("mockup_unread");

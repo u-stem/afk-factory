@@ -113,6 +113,29 @@ const QUESTIONS = [
 const asked = () =>
   recording([designGateRun({ design: designWith(QUESTIONS) })]);
 
+// 読んだ問いの版の印を添えた、設計の承認の入力。
+async function readAndApprove(
+  useCases: McpUseCases,
+  overrides: Record<string, unknown> = {},
+) {
+  const read = await call(useCases, "get_waiting_document", {});
+  return {
+    ...approveDesign,
+    questionsDigest: read.structuredContent?.["questionsDigest"],
+    ...overrides,
+  };
+}
+
+const approveAsked = async (
+  useCases: McpUseCases,
+  overrides: Record<string, unknown> = {},
+) =>
+  answerOf(
+    useCases,
+    "approve_document",
+    await readAndApprove(useCases, overrides),
+  );
+
 const approvedAt = new Date("2026-12-04T10:00:00.000Z");
 const approvedRequirements = {
   ...GATE_REQUIREMENTS,
@@ -136,7 +159,7 @@ describe("approve_document", () => {
         "requirements",
         ID,
         "run-0",
-        { digest: REQUIREMENTS_DIGEST, entry: "mcp" },
+        { digest: REQUIREMENTS_DIGEST, entry: "mcp", questionCount: 0 },
       ],
     ]);
   });
@@ -199,9 +222,10 @@ describe("approve_document", () => {
   test("sends the recommended option for a question that is left out", async () => {
     const { useCases, calls } = asked();
 
-    await call(useCases, "approve_document", approveDesign);
+    await approveAsked(useCases);
 
     expect(calls[0]?.[3]).toMatchObject({
+      questionCount: 3,
       answers: [{ question: 0, answer: "Every hour" }],
     });
   });
@@ -209,8 +233,7 @@ describe("approve_document", () => {
   test("sends the chosen option and the own words", async () => {
     const { useCases, calls } = asked();
 
-    await call(useCases, "approve_document", {
-      ...approveDesign,
+    await approveAsked(useCases, {
       answers: [
         { question: 2, option: 2 },
         { question: 3, text: " The owner " },
@@ -229,7 +252,7 @@ describe("approve_document", () => {
   test("tells the answers that it sent, numbered from 1", async () => {
     const { useCases } = asked();
 
-    const result = await answerOf(useCases, "approve_document", approveDesign);
+    const result = await approveAsked(useCases);
 
     expect(result).toMatchObject({
       answers: [{ question: 1, answer: "Every hour" }],
@@ -247,10 +270,7 @@ describe("approve_document", () => {
   ])("refuses %s", async (_, answers, field) => {
     const { useCases } = asked();
 
-    const result = await answerOf(useCases, "approve_document", {
-      ...approveDesign,
-      answers,
-    });
+    const result = await approveAsked(useCases, { answers });
 
     expect(result).toEqual({
       errors: [{ field: `answers.0.${field}`, code: "invalid_type" }],
@@ -260,8 +280,7 @@ describe("approve_document", () => {
   test("refuses a second answer to one question", async () => {
     const { useCases } = asked();
 
-    const result = await answerOf(useCases, "approve_document", {
-      ...approveDesign,
+    const result = await approveAsked(useCases, {
       answers: [
         { question: 1, option: 1 },
         { question: 1, text: "Twice" },
@@ -286,15 +305,105 @@ describe("approve_document", () => {
     });
   });
 
-  test("refuses an answer that the design cannot carry out", async () => {
-    const { useCases } = asked();
+  test.each([
+    ["by its number", { question: 1, option: 2 }],
+    ["by its words", { question: 1, text: " Every day " }],
+  ])(
+    "refuses an answer that the design cannot carry out, %s",
+    async (_, answer) => {
+      const { useCases } = asked();
+
+      const result = await approveAsked(useCases, { answers: [answer] });
+
+      expect(result).toEqual(refusal("answer_needs_redo"));
+    },
+  );
+
+  test.each([
+    ["no digest of the questions", undefined],
+    ["another digest of the questions", OLD_DIGEST],
+  ])("refuses %s", async (_, questionsDigest) => {
+    const { useCases, calls } = asked();
 
     const result = await answerOf(useCases, "approve_document", {
       ...approveDesign,
-      answers: [{ question: 1, option: 2 }],
+      questionsDigest,
     });
 
-    expect(result).toEqual(refusal("answer_needs_redo"));
+    expect([result, calls]).toEqual([refusal("questions_unread"), []]);
+  });
+
+  test("takes the null digests that get_waiting_document returns", async () => {
+    const { useCases } = recording([requirementsGateRun()]);
+
+    const result = await answerOf(useCases, "approve_document", {
+      digest: REQUIREMENTS_DIGEST,
+      requirementsDigest: null,
+      questionsDigest: null,
+    });
+
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  test("refuses questions that were added after the design was read", async () => {
+    let runs = [designGateRun()];
+    const { useCases } = recording([], { listRuns: () => runs });
+    const input = await readAndApprove(useCases);
+
+    runs = [designGateRun({ design: designWith(QUESTIONS) })];
+    const result = await answerOf(useCases, "approve_document", input);
+
+    expect(result).toEqual(refusal("questions_unread"));
+  });
+
+  // どの入力も、知らない欄がなければ通る。
+  test.each([
+    ["get_waiting_document", {}],
+    ["get_design_mockup", {}],
+    [
+      "approve_document",
+      { ...approveDesign, mockup: mockupSealOf("<p>mockup</p>") },
+    ],
+    ["redo_document", { digest: DESIGN_DIGEST, note: "x" }],
+    ["redo_mockup", { digest: DESIGN_DIGEST, note: "x" }],
+  ])("refuses a key that %s does not have", async (name, input) => {
+    const { useCases, calls } = recording([atDesign({ design: drawnDesign })]);
+
+    const result = await call(useCases, name, { ...input, answer: "MIT" });
+
+    expect([result.isError, calls]).toEqual([true, []]);
+  });
+
+  test("refuses a key that an answer does not have", async () => {
+    const { useCases, calls } = asked();
+
+    await approveAsked(useCases, {
+      answers: [{ question: 1, option: 1, note: "x" }],
+    });
+
+    expect(calls).toEqual([]);
+  });
+
+  test("succeeds when another entry approved the version while it was sent", async () => {
+    let runs = [requirementsGateRun()];
+    const { useCases } = recording([], {
+      listRuns: () => runs,
+      approveGateDocument: async () => {
+        runs = [
+          requirementsGateRun({
+            resumeRequestedAt: approvedAt,
+            requirements: approvedRequirements,
+          }),
+        ];
+        return { ok: false, reason: "conflict" };
+      },
+    });
+
+    const result = await answerOf(useCases, "approve_document", {
+      digest: REQUIREMENTS_DIGEST,
+    });
+
+    expect(result).toMatchObject({ ok: true, alreadyApproved: true });
   });
 
   test.each([

@@ -976,6 +976,8 @@ export const waitingDocument = z.object({
   digest: z.string(),
   // 設計と一緒に承認する要件の指紋。一緒に承認する要件がなければ null。
   requirementsDigest: z.string().nullable(),
+  // 問いの並びの版の印。問いがなければ null。
+  questionsDigest: z.string().nullable(),
   requirements: requirementsDocument.nullable(),
   design: designDocument.nullable(),
   questions: z.array(gateQuestion),

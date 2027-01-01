@@ -70,6 +70,7 @@ export const CONFLICT_REASONS = [
   "document_changed",
   "requirements_unread",
   "mockup_unread",
+  "questions_unread",
   "answer_needs_redo",
   "not_redoable",
   "conflict",

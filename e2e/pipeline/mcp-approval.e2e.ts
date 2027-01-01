@@ -37,6 +37,7 @@ const waitingDocument = z.object({
   document: z.enum(["requirements", "design"]),
   runId: z.string(),
   digest: z.string(),
+  questionsDigest: z.string().nullable(),
 });
 
 const designMockup = z.object({ mockup: z.string() });
@@ -116,12 +117,18 @@ test("an agent reads the documents over MCP, sends one back, approves both, and 
   });
 
   await test.step("the design written again is approved over MCP, and the item reaches review", async () => {
-    const { digest } = await waitFor("design", 2);
+    // 偽の claude の要点は、問いを持つ。読んだ版の印を渡さなければ、承認は断られる。
+    const { digest, questionsDigest } = await waitFor("design", 2);
     // 偽の claude は、設計に画面のモックアップを添える。読んで、その版の印を渡さなければ、承認は断られる。
     const { mockup } = designMockup.parse(
       await callTool(url, "get_design_mockup", { id }),
     );
-    await callTool(url, "approve_document", { id, digest, mockup });
+    await callTool(url, "approve_document", {
+      id,
+      digest,
+      mockup,
+      questionsDigest,
+    });
     await expect
       .poll(async () => (await readItem(url, id)).status, { timeout: RUN_MS })
       .toBe("in_review");

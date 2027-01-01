@@ -104,6 +104,7 @@ describe("get_waiting_document", () => {
       runId: "run-0",
       digest: REQUIREMENTS_DIGEST,
       requirementsDigest: null,
+      questionsDigest: null,
       requirements: {
         summary: "Retry at night",
         acceptanceCriteria: ["It retries"],
@@ -271,6 +272,22 @@ describe("get_waiting_document", () => {
         needsRedo: [2],
       },
     ]);
+  });
+
+  test("gives the digest of the questions, another one for other questions", async () => {
+    const digestOf = async (text: string) => {
+      const design = designWith([gateQuestion({ text })]);
+      const result = await resultOf(
+        waitingAt(designGateRun({ design })),
+        "get_waiting_document",
+      );
+      return result?.questionsDigest;
+    };
+
+    const [one, other] = [await digestOf("Who?"), await digestOf("When?")];
+
+    expect(one).toMatch(/^[0-9a-f]{64}$/);
+    expect(other).not.toBe(one);
   });
 
   test("treats a condition that names no option as always mattering", async () => {

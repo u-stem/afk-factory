@@ -45,6 +45,8 @@ export type ApproveGateDocument = (
     readonly requirementsDigest?: string | undefined;
     /** 設計の門で、要点の問いに人が選んだ答え。省くと、答えがない。 */
     readonly answers?: readonly QuestionAnswer[] | undefined;
+    /** 設計の門で、承認する側が読んだ問いの数。省くと、確かめない。 */
+    readonly questionCount?: number | undefined;
   },
 ) => Promise<
   | { readonly ok: true }
@@ -109,6 +111,7 @@ const SPLIT_PATTERN_REASON =
  * 流れのいちばん新しい要件の指紋と違うか、送っていなければ `conflict` にする。見ていない文書を承認させないため。
  * 要件は、設計を書き直した実行では、前の実行の行にある。
  * 要点の問いに人が選んだ答え(`answers`)は、承認と同じトランザクションで書く。問いにない答えが混ざれば、`conflict` にする。
+ * 承認する側が、読んだ問いの数(`questionCount`)を送れば、今の数と違うときも `conflict` にする。読んでいない問いを、答えないまま承認させないため。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * 設計の分ける案にサブタスクがあれば、実装へ進まずに、サブタスクに分ける(`approveSplit`)。
@@ -156,17 +159,20 @@ export function createApproveGateDocument(deps: {
     return digest === undefined ? { ok: false } : { ok: true, pending: latest };
   }
 
-  // 画面が送った答えに、要点の問いと、元の点を添える。問いにない答えが混ざれば undefined。
+  // 画面が送った答えに、要点の問いと、元の点を添える。
+  // 問いにない答えが混ざるか、読んだ問いの数と違えば undefined。要点は、止まった後にも足されうる。
   function answersOf(
     document: GateDocument,
     runId: string,
-    answers: readonly QuestionAnswer[] = [],
+    { answers = [], questionCount }: Parameters<ApproveGateDocument>[3],
   ): readonly GivenAnswer[] | undefined {
-    const overview =
-      document === "design"
-        ? deps.runDesigns.findByRun(runId)?.overview
-        : undefined;
-    return givenAnswersOf(overview?.questions ?? [], answers);
+    const questions =
+      (document === "design"
+        ? deps.runDesigns.findByRun(runId)?.overview?.questions
+        : undefined) ?? [];
+    return questionCount !== undefined && questionCount !== questions.length
+      ? undefined
+      : givenAnswersOf(questions, answers);
   }
 
   // タスクと止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
@@ -200,7 +206,7 @@ export function createApproveGateDocument(deps: {
       return CONFLICT;
     }
     const approved = documentApproved(recorded);
-    const answers = answersOf(document, runId, input.answers);
+    const answers = answersOf(document, runId, input);
     if (answers === undefined) return CONFLICT;
     if (document !== "design") {
       return { ok: true, run, approved, requirements: undefined, answers };
