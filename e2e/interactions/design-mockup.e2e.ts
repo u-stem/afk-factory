@@ -1,12 +1,12 @@
 /**
- * 設計に添えた画面のモックアップが、外へ通信しないことと、版が替わると読み直すことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さず、狭い幅の画面が先に見えることと、仮に決めたことが枠の下に出ることを確かめる。
+ * 設計に添えた画面のモックアップが、外へ通信しないことと、版が替わると読み直すことと、枠に出るまで設計を承認できないことと、キーボードで大きく開けることと、枠の中で状態を切り替えられることと、スマートフォンの幅で横にはみ出さず、狭い幅の画面が先に見えることと、仮に決めたことが枠の下に出ることを確かめる。
  *
  * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
-import type { Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { DESIGN_REDONE_TITLE } from "@tools/showcase/gate-document-fixtures";
 
 import { openScreen } from "./screen";
@@ -370,4 +370,269 @@ test.describe("when the mockup cannot be read at first", () => {
       page.getByRole("button", { name: "大きく開く" }),
     ).toBeFocused();
   });
+});
+
+const APPROVAL_API = /\/design-approval$/;
+
+const LOADING_REASON = "モックアップが出るまで承認できません。";
+
+const FAILED_REASON = "モックアップを読み込めないため、承認できません。";
+
+// 止めた応答を、見本として返すか、失敗させる。
+type HeldMockup = { readonly answer: (html: string) => Promise<void> };
+
+// 見本の応答を、テストが返すまで止める。返すのは、届いた順の要求である。
+async function holdMockups(
+  page: Page,
+): Promise<{ readonly next: () => Promise<HeldMockup> }> {
+  const arrived: Route[] = [];
+  const waiting: ((route: Route) => void)[] = [];
+  await page.route(MOCKUP_API, (route) => {
+    const take = waiting.shift();
+    if (take === undefined) arrived.push(route);
+    else take(route);
+  });
+  return {
+    next: async () => {
+      const { promise, resolve } = Promise.withResolvers<Route>();
+      const route = arrived.shift();
+      if (route === undefined) waiting.push(resolve);
+      else resolve(route);
+      const held = await promise;
+      return { answer: (html) => held.fulfill({ json: { html } }) };
+    },
+  };
+}
+
+// 承認の要求を止めて、送った設計の指紋を、送った順に覚える。
+async function countApprovals(page: Page): Promise<readonly unknown[]> {
+  const sent: unknown[] = [];
+  await page.route(APPROVAL_API, async (route) => {
+    sent.push(route.request().postDataJSON().digest);
+    await route.fulfill({ json: {} });
+  });
+  return sent;
+}
+
+// 実行の応答の、承認を待つ設計を書き替える。
+async function rewriteDesign(
+  page: Page,
+  // oxlint-disable-next-line typescript/no-explicit-any -- 応答の一部だけを替えるので、形を決めない
+  rewrite: (design: any) => void,
+): Promise<void> {
+  await page.route(RUNS_API, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    rewrite(body.items[0].design);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+const approveOf = (page: Page) =>
+  page.getByRole("button", { name: /^(この設計で進める|分けて進める)$/ });
+
+// 承認できない理由を読み上げる領域。
+const reasonOf = (page: Page) =>
+  page.locator("[data-decision-bar]").getByRole("status");
+
+// 承認を、マウスとキーボードの両方で押す。Playwright は、押せないボタンが押せるまで待つので、待たせない。
+async function press(approve: Locator): Promise<void> {
+  await approve.click({ force: true });
+  await approve.press("Enter");
+}
+
+// 要求が出ないことは、待つ相手がない。出るなら届くだけの間を置く。
+const SETTLE_MS = 300;
+
+async function expectHeld(page: Page, reason: string): Promise<void> {
+  await expect(reasonOf(page)).toHaveText(reason);
+  await expect(approveOf(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(approveOf(page)).toHaveAccessibleDescription(reason);
+}
+
+const shownMockup = (page: Page) =>
+  page
+    .frameLocator('iframe[title="画面のモックアップ"]')
+    .getByRole("heading", { level: 1 });
+
+test("the design cannot be approved until its mockup is shown, and a press before that sends nothing later", async ({
+  page,
+}) => {
+  const mockups = await holdMockups(page);
+  const sent = await countApprovals(page);
+  await openMockup(page);
+  const mockup = await mockups.next();
+  const approve = approveOf(page);
+
+  await press(approve);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(sent).toHaveLength(0);
+  await expectHeld(page, LOADING_REASON);
+
+  await mockup.answer("<h1>Shown</h1>");
+  await expect(shownMockup(page)).toBeVisible();
+  await expect(approve).not.toHaveAttribute("aria-disabled");
+  await expect(reasonOf(page)).toBeEmpty();
+  await expect(approve).toHaveAccessibleDescription("");
+  await page.waitForTimeout(SETTLE_MS);
+  expect(sent).toHaveLength(0);
+
+  await approve.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
+});
+
+test("a revised mockup holds the approval until it is shown, and the focus stays on the button", async ({
+  page,
+}) => {
+  const revised = "e".repeat(64);
+  let version = 0;
+  await rewriteDesign(page, (design) => {
+    design.mockupVersion = version;
+    if (version > 0) design.digest = revised;
+  });
+  const mockups = await holdMockups(page);
+  const sent = await countApprovals(page);
+  await openMockup(page);
+  await (await mockups.next()).answer("<h1>Version 0</h1>");
+  await expect(shownMockup(page)).toHaveText("Version 0");
+  const approve = approveOf(page);
+  await expect(approve).not.toHaveAttribute("aria-disabled");
+  await approve.focus();
+  // 文が入る前から同じ要素があることを、後で確かめる。なければ、読み上げられないことがある。
+  const region = await reasonOf(page).elementHandle();
+
+  version = 1;
+  const mockup = await mockups.next();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(SETTLE_MS);
+  expect(sent).toHaveLength(0);
+  await expectHeld(page, LOADING_REASON);
+  expect(await region?.textContent()).toBe(LOADING_REASON);
+  await expect(approve).toBeFocused();
+
+  await mockup.answer("<h1>Version 1</h1>");
+  await expect(shownMockup(page)).toHaveText("Version 1");
+  await expect(approve).not.toHaveAttribute("aria-disabled");
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent).toEqual([revised]);
+});
+
+test.describe("when the mockup of the design to approve cannot be read", () => {
+  test.use({
+    allowedErrors: {
+      patterns: [{ text: /ERR_FAILED|404/, url: MOCKUP_API }],
+    },
+  });
+
+  for (const [name, fail] of [
+    ["the connection fails", (route: Route) => route.abort()],
+    [
+      "the mockup is gone",
+      (route: Route) =>
+        route.fulfill({ status: 404, json: { error: "not_found" } }),
+    ],
+  ] as const) {
+    test(`it can be redone but not approved until a reload shows the mockup (${name})`, async ({
+      page,
+    }) => {
+      let failing = true;
+      await page.route(MOCKUP_API, (route) =>
+        failing
+          ? fail(route)
+          : route.fulfill({ json: { html: "<h1>Shown</h1>" } }),
+      );
+      const sent = await countApprovals(page);
+      await openMockup(page);
+      const reload = page.getByRole("button", { name: "再読み込み" });
+      await expect(reload).toBeVisible();
+
+      await press(approveOf(page));
+      await page.waitForTimeout(SETTLE_MS);
+      expect(sent).toHaveLength(0);
+      await expectHeld(page, FAILED_REASON);
+
+      await page.getByRole("button", { name: "設計をやり直す" }).press("Enter");
+      const dialog = page.getByRole("dialog", { name: "設計をやり直す" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+
+      failing = false;
+      await reload.press("Enter");
+      await expect(shownMockup(page)).toBeVisible();
+      await expect(approveOf(page)).not.toHaveAttribute("aria-disabled");
+      await approveOf(page).press("Enter");
+      await expect.poll(() => sent.length).toBe(1);
+    });
+  }
+});
+
+for (const [template, title] of [
+  ["/items/:split-gate/runs", "お気に入りの商品を、一覧で見られるようにする"],
+  [
+    "/items/:combined-gate/runs",
+    "在庫が少なくなった商品を、店の人にメールで知らせる",
+  ],
+] as const) {
+  test(`the mockup holds the approval on ${template} too`, async ({ page }) => {
+    // この見本の設計には、描けたモックアップがない。
+    await rewriteDesign(page, (design) => {
+      design.mockup = { outcome: "drawn", assumptions: [] };
+    });
+    const mockups = await holdMockups(page);
+    const sent = await countApprovals(page);
+    await openScreen(page, showcasePath(template), title);
+    const mockup = await mockups.next();
+
+    await press(approveOf(page));
+    await page.waitForTimeout(SETTLE_MS);
+    expect(sent).toHaveLength(0);
+    await expectHeld(page, LOADING_REASON);
+
+    await mockup.answer("<h1>Shown</h1>");
+    await expect(shownMockup(page)).toBeVisible();
+    await expect(approveOf(page)).not.toHaveAttribute("aria-disabled");
+    await approveOf(page).press("Enter");
+    await expect.poll(() => sent.length).toBe(1);
+  });
+}
+
+test("the approval does not move when the mockup is shown", async ({
+  page,
+}) => {
+  const mockups = await holdMockups(page);
+  await openMockup(page);
+  const mockup = await mockups.next();
+  const approve = approveOf(page);
+  await expect(approve).toHaveAttribute("aria-disabled", "true");
+  // 帯を、窓の下端ではなく、節の終わりに収める。下端に留まっている間は、上の高さが変わっても動かないため。
+  const section = page.getByRole("region").filter({ has: approve });
+  await section.evaluate((element) =>
+    window.scrollBy({
+      top: element.getBoundingClientRect().bottom - window.innerHeight * 0.7,
+      behavior: "instant",
+    }),
+  );
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-decision-bar]")
+        .evaluate((bar) => getComputedStyle(bar, "::before").opacity),
+    )
+    .toBe("0");
+  // 節の始まりから測る。画面は下から滑って現れるので、窓からの位置は、しばらく動くため。
+  const offset = () =>
+    approve.evaluate(
+      (button) =>
+        button.getBoundingClientRect().top -
+        (button.closest("section")?.getBoundingClientRect().top ?? 0),
+    );
+  const before = await offset();
+  expect(before).toBeGreaterThan(0);
+
+  await mockup.answer("<h1>Shown</h1>");
+  await expect(approve).not.toHaveAttribute("aria-disabled");
+
+  expect(await offset()).toBeCloseTo(before, 0);
 });

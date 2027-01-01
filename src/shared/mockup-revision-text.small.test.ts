@@ -199,9 +199,9 @@ describe("mockupRevisionNoticeOf", () => {
     expect(mockupRevisionNoticeOf(revisions, true)).toBeUndefined();
   });
 
-  test("tells why the last one failed, and that the mockup before it can be approved", () => {
+  test("tells why the last one failed, and that the mockup before it stays", () => {
     expect(mockupRevisionNoticeOf([DRAWN, FAILED], true)).toEqual({
-      text: "モックアップを直せませんでした（画面のモックアップの時間の上限に達したため）。前のモックアップのまま承認できます。",
+      text: "モックアップを直せませんでした（画面のモックアップの時間の上限に達したため）。前のモックアップのままです。",
       detail: undefined,
       limitPlace: STAGE_LIMIT_PLACE_TEXT,
     });

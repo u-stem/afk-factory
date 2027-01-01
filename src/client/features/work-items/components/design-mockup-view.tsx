@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { type Ref, useLayoutEffect } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
@@ -7,6 +7,10 @@ import { LimitPlaceNote } from "@/client/features/work-items/components/limit-pl
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { TextLines } from "@/client/features/work-items/components/text-lines";
 import { useDesignMockup } from "@/client/features/work-items/hooks/use-design-mockup";
+import {
+  type MockupDisplay,
+  mockupKeyOf,
+} from "@/client/features/work-items/lib/gate-review";
 import { cn } from "@/client/lib/utils";
 import {
   missingMockupText,
@@ -24,17 +28,19 @@ import type { MockupRevisionNotice } from "@/shared/mockup-revision-text";
  *
  * 見本は明るい配色で書かれるので、画面が暗い配色でも、枠の地を白にし、明るい配色で描く。
  *
- * @param props `srcDoc` には、`use-design-mockup.ts` のフックが作った文書だけを渡す。`title` は、読み上げの名前。
+ * @param props `srcDoc` には、`use-design-mockup.ts` のフックが作った文書だけを渡す。`title` は、読み上げの名前。`onLoad` は、枠が見本を描き終わったときに呼ぶ。
  */
 export function MockupFrame({
   srcDoc,
   title = MOCKUP_LABEL,
   className,
+  onLoad,
   ref,
 }: {
   srcDoc: string;
   title?: string;
   className: string;
+  onLoad?: (() => void) | undefined;
   ref?: Ref<HTMLIFrameElement>;
 }) {
   // `sandbox` は空にする。値を足すと、見本のスクリプトや移動が動く。
@@ -46,6 +52,7 @@ export function MockupFrame({
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
       style={{ colorScheme: "light" }}
+      onLoad={onLoad}
       className={cn("block w-full bg-white", className)}
     />
   );
@@ -106,22 +113,32 @@ export function MockupAssumptions({
 }
 
 function DrawnMockup({
+  mockupKey,
   itemId,
   runId,
   assumptions,
   notice,
   inOverview,
+  onDisplay,
 }: {
+  mockupKey: string;
   itemId: string;
   runId: string;
   assumptions: readonly string[];
   notice: MockupRevisionNotice | undefined;
   inOverview: boolean;
+  onDisplay: ((display: MockupDisplay) => void) | undefined;
 }) {
   const { mockup, reload, reloaded } = useDesignMockup(itemId, runId);
+  const failed = mockup.kind === "failed";
+  // 読めただけでは、まだ枠に出ていない。出たことは、下の枠の `onLoad` が伝える。
+  useLayoutEffect(() => {
+    onDisplay?.({ key: mockupKey, state: failed ? "failed" : "loading" });
+  }, [onDisplay, mockupKey, failed]);
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
+      {/* 「大きく開く」が後から出ても、下の承認のボタンが動かないよう、行の高さを決めておく。 */}
+      <div className="flex min-h-6 items-center justify-between gap-3">
         <MockupLabel inOverview={inOverview} />
         {mockup.kind === "ready" && (
           <EnlargeDialog
@@ -151,7 +168,11 @@ function DrawnMockup({
           className="mt-2 h-[60svh] overflow-hidden rounded-lg border border-border bg-white"
         >
           {mockup.kind === "ready" && (
-            <MockupFrame srcDoc={mockup.document} className="h-full" />
+            <MockupFrame
+              srcDoc={mockup.document}
+              className="h-full"
+              onLoad={() => onDisplay?.({ key: mockupKey, state: "shown" })}
+            />
           )}
         </div>
       )}
@@ -170,34 +191,41 @@ function DrawnMockup({
  *
  * 要件と、見本の記録のない設計には、何も出さない。
  *
- * @param props `gate` は、実行の文書。`itemId` と `runId` は、見本の HTML を読むのに使う。`notice` は、直しが見本を替えずに終わったことの知らせで、設計の確認の節だけが渡す。
+ * @param props `gate` は、実行の文書。`itemId` と `runId` は、見本の HTML を読むのに使う。`notice` は、直しが見本を替えずに終わったことの知らせで、設計の確認の節だけが渡す。`onDisplay` は、見本の枠の状態が替わるたびに呼ぶ関数で、同じく確認の節だけが渡す。描くたびに替わらない関数にする。
  */
 export function DesignMockup({
   gate,
   itemId,
   runId,
   notice,
+  onDisplay,
 }: {
   gate: GateContent;
   itemId: string;
   runId: string;
   notice?: MockupRevisionNotice | undefined;
+  onDisplay?: (display: MockupDisplay) => void;
 }) {
   if (gate.document !== "design") return null;
-  const { mockup, mockupVersion, overview } = gate.content;
+  const { mockup, overview } = gate.content;
   // 画面がない変更だという知らせは、要点があっても、畳んだ全文の中に出る。
   const inOverview = overview !== null && mockup?.outcome !== "not_needed";
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
+    const mockupKey = mockupKeyOf(gate, runId);
+    // 描けた見本には、いつも鍵がある。型を絞るためだけに確かめる。
+    if (mockupKey === undefined) return null;
     // 実行か見本の版が替わったら、前の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
     return (
       <DrawnMockup
-        key={`${runId}:${mockupVersion}`}
+        key={mockupKey}
+        mockupKey={mockupKey}
         itemId={itemId}
         runId={runId}
         assumptions={mockup.assumptions}
         notice={notice}
         inOverview={inOverview}
+        onDisplay={onDisplay}
       />
     );
   }

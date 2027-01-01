@@ -87,6 +87,55 @@ export function mockupRedoTargetOf(
 }
 
 /**
+ * 枠に描く見本の鍵。実行か見本の版が替わると、違う値になる。
+ *
+ * @param gate 実行の要件か設計。
+ * @param runId 文書を書いた実行の ID。
+ * @returns 鍵。描けた見本がなければ undefined。
+ */
+export function mockupKeyOf(
+  gate: GateContent,
+  runId: string,
+): string | undefined {
+  return gate.document === "design" && gate.content.mockup?.outcome === "drawn"
+    ? `${runId}:${gate.content.mockupVersion}`
+    : undefined;
+}
+
+/**
+ * 見本の枠の状態。
+ *
+ * - `loading`: 読んでいるか、枠が描き終わっていない
+ * - `failed`: 読めなかった。読み直している間も含む
+ * - `shown`: 枠が描き終わった
+ */
+export type MockupState = "loading" | "failed" | "shown";
+
+/** 見本の部品が、最後に伝えた状態。`key` は、どの見本のことか(`mockupKeyOf`)。 */
+export type MockupDisplay = {
+  readonly key: string;
+  readonly state: MockupState;
+};
+
+/**
+ * 確認を待つ設計の、今の見本の状態。`shown` でない間は、見ていない見本を承認させないよう、承認を止める。
+ *
+ * 伝わった状態が今の見本のものでなければ、`loading` とみなす。版が替わった最初の描画から、承認を止めるためである。
+ *
+ * @param gate 確認を待っている実行と文書(`gateOf`)。
+ * @param display 見本の部品が、最後に伝えた状態。まだなければ undefined。
+ * @returns 状態。描けた見本がなく、見本を待たずに承認できる確認では undefined。
+ */
+export function mockupStateOf(
+  gate: Gate<{ readonly id: string }>,
+  display: MockupDisplay | undefined,
+): MockupState | undefined {
+  const key = mockupKeyOf(gate, gate.run.id);
+  if (key === undefined) return undefined;
+  return display?.key === key ? display.state : "loading";
+}
+
+/**
  * 設計の確認から、「要件からやり直す」の対象を決める。
  *
  * サーバーが、要件を頼める実行にだけ、要件の指紋(`requirementsRedoDigestAtDesign`)を渡す。

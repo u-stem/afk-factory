@@ -21,6 +21,12 @@ export const MOCKUP_ASSUMPTIONS_LABEL = "仮に決めたこと";
 /** 見本を読めなかったときに、見本の代わりに出す文。 */
 export const MOCKUP_LOAD_FAILED_TEXT = "モックアップを読み込めませんでした";
 
+/** 見本が枠に出ていないので、設計を承認できない理由の文。承認のボタンのすぐ上に出す。 */
+export const MOCKUP_HOLD_TEXTS = {
+  loading: "モックアップが出るまで承認できません。",
+  failed: "モックアップを読み込めないため、承認できません。",
+} as const;
+
 /** 作らなかったか、作れなかった理由の文。モックアップの直しも使う。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。 */
 export const MOCKUP_REASON_TEXTS = {
   budget_cap: "画面のモックアップの金額の上限に達したため",

@@ -7,7 +7,9 @@ import {
   approvedTextOf,
   criteriaOfDesign,
   gateConflictMessage,
+  mockupKeyOf,
   mockupRedoTargetOf,
+  mockupStateOf,
   recordedDocumentsOf,
   redoTargetOf,
   requirementsRedoTargetOf,
@@ -644,6 +646,75 @@ describe("mockupRedoTargetOf", () => {
       mockupRedoTargetOf(undefined),
     ]).toEqual([undefined, undefined]);
   });
+});
+
+describe("the mockup that an approval waits for", () => {
+  const DRAWN = { outcome: "drawn", reason: null, assumptions: [] } as const;
+  const design = (overrides: Partial<typeof DESIGN> = {}) =>
+    ({
+      document: "design",
+      content: { ...DESIGN, mockup: DRAWN, ...overrides },
+      run: { id: "run-1" },
+    }) as const;
+  const WITHOUT_MOCKUP = [
+    [
+      "requirements",
+      {
+        document: "requirements",
+        content: REQUIREMENTS,
+        run: { id: "run-1" },
+      } as const,
+    ],
+    ["a design without a record of a mockup", design({ mockup: null })],
+    [
+      "a change without a screen",
+      design({ mockup: { outcome: "not_needed", reason: "No screen." } }),
+    ],
+    [
+      "a mockup that failed",
+      design({ mockup: { outcome: "failed", reason: "agent_error" } }),
+    ],
+    [
+      "a mockup that was skipped",
+      design({ mockup: { outcome: "skipped", reason: "time_short" } }),
+    ],
+  ] as const;
+
+  test.each(WITHOUT_MOCKUP)("is not there for %s", (_name, gate) => {
+    expect([
+      mockupKeyOf(gate, "run-1"),
+      mockupStateOf(gate, undefined),
+      mockupStateOf(gate, { key: "run-1:0", state: "loading" }),
+    ]).toEqual([undefined, undefined, undefined]);
+  });
+
+  test("has another key for another version and for another run", () => {
+    const keys = [
+      mockupKeyOf(design(), "run-1"),
+      mockupKeyOf(design({ mockupVersion: 1 }), "run-1"),
+      mockupKeyOf(design(), "run-2"),
+    ];
+
+    expect(new Set(keys).size).toBe(3);
+    expect(keys).not.toContain(undefined);
+  });
+
+  test.each(["loading", "failed", "shown"] as const)(
+    "is in the state that was told for it, and loads until then (%s)",
+    (state) => {
+      const gate = design({ mockupVersion: 1 });
+      const told = (shown: typeof gate) => ({
+        key: mockupKeyOf(shown, "run-1") ?? "",
+        state,
+      });
+
+      expect([
+        mockupStateOf(gate, told(gate)),
+        mockupStateOf(gate, told(design())),
+        mockupStateOf(gate, undefined),
+      ]).toEqual([state, "loading", "loading"]);
+    },
+  );
 });
 
 describe("requirementsRedoTargetOf", () => {

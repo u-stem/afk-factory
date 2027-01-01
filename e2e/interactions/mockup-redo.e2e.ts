@@ -496,7 +496,7 @@ test("a failed revision keeps the mockup and the approval, and tells the note an
 
   await expect(
     page.getByText(
-      /^モックアップを直せませんでした（.+）。前のモックアップのまま承認できます。$/,
+      /^モックアップを直せませんでした（.+）。前のモックアップのままです。$/,
     ),
   ).toBeVisible();
   await expect(
