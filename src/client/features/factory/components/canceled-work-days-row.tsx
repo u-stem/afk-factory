@@ -35,7 +35,7 @@ type Pending = {
 /**
  * 「中止した作業を残す期間」の行。選択欄で選び、選んだらすぐ保存する(`useFactoryChoice`)。
  *
- * 短くして、すぐに消える作業のフォルダがあるときだけ、保存の前に確かめる。消すと、元に戻せないため。
+ * 選んだ日数で、すぐに消える作業のフォルダがあるときだけ、保存の前に確かめる。消すと、元に戻せないため。
  *
  * @param current ルートの loader が読んだ、今の値。
  * @param readCanceledAt 作業のフォルダを残している、中止の時刻(ISO 8601)を読む関数。読めなければ null。
@@ -70,21 +70,20 @@ export function CanceledWorkDaysRow({
   const choose = async (next: CanceledWorkDaysChoice) => {
     choices.current += 1;
     const choice = choices.current;
-    if (next < days.value) {
-      // 選んだ時に読む。画面が前に読んだ一覧には、もう片付いた作業が残り、後で中止した作業がないため。
-      const canceledAt = await readCanceledAt();
-      if (choice !== choices.current) return;
-      // 消える数が分からないまま、消さない。
-      if (canceledAt === null) {
-        notifyError(FAILURE_MESSAGE);
-        return;
-      }
-      const count = countExpiredWork(canceledAt, next, Date.now());
-      if (count > 0) {
-        setPending({ days: next, count });
-        setOpen(true);
-        return;
-      }
+    // 選んだ時に読む。画面が前に読んだ一覧には、もう片付いた作業が残り、後で中止した作業がないため。
+    // 短くするかは、画面の値では決めない。別の窓で変えた後だと、延ばすつもりの操作が、短くする操作になるため。
+    const canceledAt = await readCanceledAt();
+    if (choice !== choices.current) return;
+    // 消える数が分からないまま、消さない。
+    if (canceledAt === null) {
+      notifyError(FAILURE_MESSAGE);
+      return;
+    }
+    const count = countExpiredWork(canceledAt, next, Date.now());
+    if (count > 0) {
+      setPending({ days: next, count });
+      setOpen(true);
+      return;
     }
     await days.setValue(next);
   };
