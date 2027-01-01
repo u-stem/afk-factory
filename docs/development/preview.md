@@ -505,7 +505,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_SCREENSHOTS_DIR=$SHOTS bun --no-install tools/
   - 画像と、取り込めなかった記録があるタスクは、`/items/:with-images` にある
   - 1枚も取り込めなかったタスクは、`/items/:images-failed` にある
 - ほかの入口から足したタスク
-  - GitHub の Issue、PR のレビュー、MCP の入口、再発防止、監査、点検
+  - GitHub の Issue、PR のレビュー、MCP の入口、再発防止、監査、監査が見つけた不具合、点検
+  - 監査が見つけた不具合のタスクは、完了にして、履歴に並べてある
   - 点検が追加したタスクは2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
 - 点検（`tools/showcase/products.ts`）
   - 見るのは、`/scheduled-checks` である

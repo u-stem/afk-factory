@@ -442,7 +442,7 @@
       - 人が完了にした監査（`confirmed`）には、出さない
     - 監査のタスクは、`audit_recorded` でも決める（[pipeline.md](../factory/pipeline.md) の「指摘のある監査の完了」）
       - 文は「見つかった問題を記録して、ファクトリーが完了にしました。」である
-      - 決めることが「提案」の画面に残っていることを、読めるようにするためである
+      - 不具合は直すタスクに、ファクトリーの直し方は提案に残ったことを、読めるようにするためである
   - 元の Issue の扱いは、詳細の API の `issueClose` が返す
     - 値は `keep_open`、`pending`、`closed`、`failed` である（[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」）
     - 元が Issue でないタスクは、null で、2文目を出さない

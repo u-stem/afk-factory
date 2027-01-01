@@ -167,7 +167,7 @@ function ReviewSettingGroups({
       <SettingGroup title="マージした後">
         <SwitchSettingRow
           title="マージした PR の監査"
-          description="ファクトリーの PR をマージ後に見直し、結果を調査として残します。"
+          description="ファクトリーの PR をマージ後に見直し、見つかった不具合を直すタスクを追加します。"
           checked={mergedAudit.checked}
           onCheckedChange={(next) => void mergedAudit.setChecked(next)}
         />
