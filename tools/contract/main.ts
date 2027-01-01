@@ -23,13 +23,12 @@ import {
   type ProcessRegistry,
 } from "@/server/infrastructure/process/process-registry";
 
-import { createReadAdapters } from "./adapters";
 import { discoverPicks, recordedReads, type Wanted } from "./discover";
-import { createFakeWorld } from "./fake-world";
 import { type Picks, runPlan } from "./plan";
 import { collectReadQueries } from "./queries";
+import { readerOf, readFake } from "./readers";
 import { buildReport, conclude, failureLines, type Verdict } from "./report";
-import { createReadRunner, placeGuard } from "./run-reads";
+import type { ReadResult } from "./run-reads";
 import { installSchemaRecorder } from "./schema-issues";
 
 // 公開で、PR も Issue も多いリポジトリ。
@@ -84,24 +83,6 @@ const EXIT_CODES = {
 // シェルが、コマンドを見つけられないときの終了コード。
 const EXIT_GH_MISSING = 127;
 
-// 中継ぎと、それを gh として動かすアダプターと、結果を控える道具を作る。
-function readerOf(
-  folder: string,
-  gh: string,
-  options: {
-    readonly registry: ProcessRegistry;
-    readonly log: (message: string) => void;
-  },
-) {
-  const guard = placeGuard(folder, gh);
-  const adapters = createReadAdapters({
-    command: guard.command,
-    workDir: folder,
-    ...options,
-  });
-  return { adapters, newRunner: () => createReadRunner(guard.captureDir) };
-}
-
 // 対象を選ぶ。選べなければ、理由を返す。
 async function choose(
   ...args: Parameters<typeof discoverPicks>
@@ -136,12 +117,7 @@ async function main(): Promise<number> {
   const registry = createProcessRegistry();
   removeOnSignals(root, registry);
   try {
-    const world = await createFakeWorld(join(root, "fake-world"));
     const options = { registry, log };
-    const fakeReader = readerOf(join(root, "fake"), world.gh, options);
-    const fake = fakeReader.newRunner();
-    await runPlan(fakeReader.adapters, world.picks, fake);
-
     const realReader = readerOf(join(root, "real"), gh, options);
     // 対象を選ぶ間の呼び出しは、形を比べる結果に入れない。
     const discover = realReader.newRunner();
@@ -150,16 +126,19 @@ async function main(): Promise<number> {
       recordedReads(realReader.adapters, discover),
       wanted,
     );
+    let fake: readonly ReadResult[] = [];
     let wrongFakes: readonly string[] = [];
     if ("picks" in chosen) {
       const { picks } = chosen;
       say(
         `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
       );
+      // 偽物は、読む対象を選べてから読む。呼び出しが多く、選べなかったときは使わないためである。
+      fake = await readFake(root, options);
       await runPlan(realReader.adapters, picks, real);
       const report = buildReport({
         real: real.results,
-        fake: fake.results,
+        fake,
         nameOfQuery: queries.nameOf,
         queryNames: queries.names,
       });
@@ -173,7 +152,7 @@ async function main(): Promise<number> {
       say(
         [
           `Could not choose what to read: ${chosen.problem}`,
-          ...failureLines([...discover.results, ...fake.results]),
+          ...failureLines(discover.results),
         ].join("\n"),
       );
     }
@@ -181,7 +160,7 @@ async function main(): Promise<number> {
       discovered: discover.results,
       picked: "picks" in chosen,
       real: real.results,
-      fake: fake.results,
+      fake,
       wrongFakes,
     });
     if (problems.length > 0) {
