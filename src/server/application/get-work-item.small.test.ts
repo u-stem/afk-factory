@@ -817,6 +817,19 @@ describe("createGetWorkItem", () => {
     },
   );
 
+  test("gives no reason of an audit that something else finished", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done", kind: "investigation", source: "audit" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { lastReason: "pr_merged" },
+    );
+
+    expect(getWorkItem("id-1")?.doneReason).toBeNull();
+  });
+
   test("gives the reason of an audit that the factory finished because it found no problem", () => {
     const getWorkItem = setUp(
       { ...ITEM, status: "done", kind: "investigation", source: "audit" },

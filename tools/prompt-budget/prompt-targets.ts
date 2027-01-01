@@ -446,12 +446,11 @@ const scriptsOf = (word: string) =>
     [word, word],
   ] as const;
 
-// 続きの頼みに渡す補足の組。補足なし、人の補足、任せたエージェントの補足、両方が混ざる組を測る。
+// 続きの頼みに渡す補足の組。補足なしと、いちばん長くなる、人と任せたエージェントの両方が渡した組を測る。
+// 組を増やすと、止まりの内容のすべてと掛け合わさって、測る時間が伸びる。
 const continuationNotesOf = (body: string) =>
   [
     [],
-    [{ note: body, entry: "screen" }],
-    [{ note: body, entry: "mcp" }],
     [
       { note: body, entry: "screen" },
       { note: body, entry: "mcp" },
