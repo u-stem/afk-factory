@@ -1,4 +1,5 @@
 import type { NameUses } from "@/server/domain/name-uses";
+import { PR_SECTIONS } from "@/server/domain/pr-sections";
 import {
   toSingleLine,
   type UntrustedPart,
@@ -118,13 +119,13 @@ export function nameUsesAuditLines(
 }
 
 /**
- * PR の本文を書く段に、変えた名前の使用箇所を、影響の範囲の材料として渡す行。
+ * PR の本文を書く段に、変えた名前の使用箇所を、「起こりうること」の材料として渡す行。
  *
  * @param uses 集めた使用箇所。null なら、何も足さない。
  * @param nonce 区切りの名前に付けた値。
  */
-// 理由: 書かないと、影響の範囲を、作業中に読んだファイルの覚えだけで書くため。
-// 消してよい条件: PR の型から、影響の範囲の欄がなくなったとき。
+// 理由: 書かないと、動きが変わるほかの場所を、作業中に読んだファイルの覚えだけで書くため。
+// 消してよい条件: PR の型から、「起こりうること」の欄がなくなったとき。
 export function nameUsesPrTextLines(
   uses: NameUses | null,
   nonce: string,
@@ -132,7 +133,7 @@ export function nameUsesPrTextLines(
   return uses === null
     ? []
     : [
-        `${givenText(uses, nonce)}影響の範囲には、動きが変わる場所だけを書いてください。`,
+        `${givenText(uses, nonce)}使用箇所のうち、「${PR_SECTIONS.effects}」に挙げるのは、動きが変わる場所だけにしてください。`,
       ];
 }
 

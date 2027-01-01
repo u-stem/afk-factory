@@ -2,11 +2,18 @@
 // 疑わしいものは取り出さない。取り出したものは、記録と照らして、裏づけがなければ人に知らせるので、
 // 取り出しすぎると、本物のコマンドでない文を、裏づけなしと知らせてしまうため。
 
-// 節の見出しに含まれる語。表の見出しではなく、節の見出しで見る。
-const SECTION_KEYWORD = "確認したこと";
+import { PR_SECTIONS } from "@/server/domain/pr-sections";
+
+// 節の見出しか、折りたたみの名前に含まれる語。表の見出しは見ない。
+const SECTION_KEYWORD = PR_SECTIONS.checked;
 
 // ATX 見出し。行頭の空白は3つまで。閉じる `#` は、見出しの文に入れない。
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+
+// 折りたたみの名前の行と、折りたたみの終わりの行。同梱のテンプレートは、確認したことを折りたたみに書かせる。
+// 名前の行は、`<details>` と同じ行でもよい。終わりのタグは、行の初めか終わりにあるものだけを読む。文の途中のものは、タグの話をする文である。
+const SUMMARY = /^\s*(?:<details\b[^>]*>\s*)?<summary>(.*)<\/summary>\s*$/i;
+const FOLD_END = /^\s*<\/details>|<\/details>\s*$/i;
 
 // コードのフェンスの行。
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -128,10 +135,76 @@ type Block = {
   negated: boolean;
 };
 
+type Fence = { readonly char: string; readonly length: number };
+
+// フェンスの行を読んだ後の、開いているフェンス。フェンスでない行では、今のままである。
+function fenceAfter(line: string, open: Fence | undefined): Fence | undefined {
+  // 正規表現の group は、`slice` で取る。group が欠ける分岐を、持たないためである。
+  const [marker = "", info = ""] = FENCE.exec(line)?.slice(1) ?? [];
+  if (marker === "") return open;
+  if (open === undefined) {
+    return { char: marker.charAt(0), length: marker.length };
+  }
+  const closes =
+    marker.startsWith(open.char) &&
+    marker.length >= open.length &&
+    info.trim() === "";
+  return closes ? undefined : open;
+}
+
+// 見出しを読んだ後の、読んでいる節の段。節の外では undefined。
+function levelAfter(
+  level: number | undefined,
+  depth: number,
+  title: string,
+): number | undefined {
+  if (title.includes(SECTION_KEYWORD)) return Math.min(level ?? depth, depth);
+  return level !== undefined && depth <= level ? undefined : level;
+}
+
+// 行を読んだ後に、確認したことの折りたたみの中にいるか。
+function foldedAfter(line: string, folded: boolean): boolean {
+  const [name] = SUMMARY.exec(line)?.slice(1) ?? [];
+  return name === undefined
+    ? folded && !FOLD_END.test(line)
+    : name.includes(SECTION_KEYWORD);
+}
+
+// 確認したことの節と折りたたみの、中の行。塊の切れ目になる行(見出し、フェンス、折りたたみのタグ)は、空の行にする。
+function checkedLines(body: string): readonly string[] {
+  const lines: string[] = [];
+  let fence: Fence | undefined;
+  let level: number | undefined;
+  let folded = false;
+  for (const line of withoutComments(body.replaceAll("\r\n", "\n")).split(
+    "\n",
+  )) {
+    if (line.length > LINE_MAX_LENGTH) continue;
+    const next = fenceAfter(line, fence);
+    if (fence !== undefined || next !== undefined) {
+      fence = next;
+      lines.push("");
+      continue;
+    }
+    const [hashes = "", title = ""] = HEADING.exec(line)?.slice(1) ?? [];
+    if (hashes !== "") {
+      level = levelAfter(level, hashes.length, title);
+      lines.push("");
+    } else {
+      if (level !== undefined || folded) {
+        lines.push(line.replace(SUMMARY, "").replace(FOLD_END, ""));
+      }
+      folded = foldedAfter(line, folded);
+    }
+  }
+  return lines;
+}
+
 /**
  * PR の本文から、「確認したこと」の節に書いてある、コマンドらしいコードの範囲を取り出す。
  *
- * 節は、見出しに「確認したこと」を含む行から、同じか上の段の次の見出しの前までである。
+ * 節は、見出しに「確認したこと」を含む行から、同じか上の段の次の見出しの前までと、名前に「確認したこと」を含む折りたたみの中である。
+ * 折りたたみは、中の最初の `</details>` までを読む。折りたたみの中に折りたたみがあれば、中のものから後ろは読まない。
  * 節の下の、深い段の見出しは、節の中に入る。コメント(`<!-- -->`)と、コードのフェンスの中は読まない。
  * 2,000文字を超える行は読まない。
  * コードの範囲は、本文の行の中のバッククォートで囲んだ文である。
@@ -146,40 +219,7 @@ type Block = {
 export function verifiedCommands(body: string): readonly string[] {
   const blocks: Block[] = [];
   let current: Block | undefined;
-  let fence: { readonly char: string; readonly length: number } | undefined;
-  let sectionLevel: number | undefined;
-  for (const line of withoutComments(body.replaceAll("\r\n", "\n")).split(
-    "\n",
-  )) {
-    if (line.length > LINE_MAX_LENGTH) continue;
-    // 正規表現の group は、`slice` で取る。group が欠ける分岐を、持たないためである。
-    const [marker = "", info = ""] = FENCE.exec(line)?.slice(1) ?? [];
-    if (fence !== undefined) {
-      if (
-        marker.startsWith(fence.char) &&
-        marker.length >= fence.length &&
-        info.trim() === ""
-      ) {
-        fence = undefined;
-      }
-      continue;
-    }
-    if (marker !== "") {
-      fence = { char: marker.charAt(0), length: marker.length };
-      current = undefined;
-      continue;
-    }
-    const [hashes = "", title = ""] = HEADING.exec(line)?.slice(1) ?? [];
-    if (hashes !== "") {
-      current = undefined;
-      if (title.includes(SECTION_KEYWORD)) {
-        sectionLevel = Math.min(sectionLevel ?? hashes.length, hashes.length);
-      } else if (sectionLevel !== undefined && hashes.length <= sectionLevel) {
-        sectionLevel = undefined;
-      }
-      continue;
-    }
-    if (sectionLevel === undefined) continue;
+  for (const line of checkedLines(body)) {
     if (line.trim() === "") {
       current = undefined;
       continue;

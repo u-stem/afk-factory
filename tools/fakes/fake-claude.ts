@@ -878,19 +878,22 @@ export function prText(title: string | null): { title: string; body: string } {
   return {
     title: name,
     body: [
-      "## 何を変えたか",
+      "## 何が変わるか",
       `${name}。`,
-      "## 影響の範囲",
-      "なし",
-      "## 見てほしい点",
-      "なし",
-      "## 確認したこと",
+      "## あなたがすること",
+      "マージの前に決めることは、ありません。",
+      "**マージの後にすること:** なし",
+      "## 知っておくこと",
+      "- **戻し方:** この PR を revert すれば戻ります",
+      "## 詳細",
+      "<details>\n<summary>確認したこと</summary>",
       [
         "- 偽の claude が書いた本文です",
         ...(name === CLAIM_CONTRADICTED.title
           ? [`- ${CLAIM_CONTRADICTED.statement}`]
           : []),
       ].join("\n"),
+      "</details>",
     ].join("\n\n"),
   };
 }

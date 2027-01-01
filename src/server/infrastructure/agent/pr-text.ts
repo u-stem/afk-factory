@@ -111,7 +111,7 @@ const setupPrTextSchema = setupPrTextAsked.extend({
 });
 
 /**
- * 初期設定のタスクの PR の文の形。題と本文に、見てほしい点と、入れなかったコマンドを足す。
+ * 初期設定のタスクの PR の文の形。題と本文に、人が決める点と、入れなかったコマンドを足す。
  */
 export const SETUP_PR_TEXT_FORMAT: SetupPrTextFormat = {
   jsonSchema: toAgentJsonSchema(setupPrTextAsked),

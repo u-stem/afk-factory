@@ -1,6 +1,7 @@
 import { COMMAND_LENGTH_LIMIT } from "@/server/domain/command-rules";
 import { codeSpanWithoutImages } from "@/server/domain/markdown-code";
 import { proseText } from "@/server/domain/markdown-prose";
+import { PR_SECTIONS } from "@/server/domain/pr-sections";
 
 /**
  * エージェントが返す、PR の文の長さの上限。
@@ -46,7 +47,7 @@ export type SetupPrFacts = {
  * 初期設定の PR の本文に、いつも足す決まった文。短い前置きと、1文ずつの箇条書きである。
  *
  * 箇条書きは、次のことを伝える。
- * - 見てほしい点と入れなかった理由は、エージェントの説明で、ファクトリーは確かめていない
+ * - 人が決める点と入れなかった理由は、エージェントの説明で、ファクトリーは確かめていない
  * - 設定のコマンドは、マージの後、タスクごとに、このマシンの囲いか VM の中で流れる
  * - 足した `CLAUDE.md` は、マージの後に、実装のエージェントが従う指示になる(足したときだけ)
  *
@@ -60,7 +61,7 @@ export function setupPrNotice({
   const place = usesDocker ? "このマシンの VM の中" : "このマシンの囲いの中";
   return [
     "この PR はエージェントが書いた初期設定です。マージの前に次の点を確認してください。",
-    "- 下の「見てほしい点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。",
+    `- 下の「${PR_SECTIONS.yourTurn}」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確認していません。`,
     `- マージするとファクトリーがこの設定のコマンドをタスクごとに${place}で実行します。`,
     ...(addedClaudeMd
       ? [
@@ -79,7 +80,7 @@ const NOT_ASKED_AT_LIMIT =
 /**
  * 初期設定の PR で、点の代わりに入れた文かを見分ける。人が決める点ではないので、点の数に入れない(`openPointCount`)。
  *
- * @param text 「見てほしい点」の1項目の文。
+ * @param text 「あなたがすること」の1項目の文。
  */
 export function isMissingSetupNote(text: string): boolean {
   return text === NOT_REPORTED || text === NOT_ASKED_AT_LIMIT;
@@ -97,7 +98,7 @@ type SetupPrNotes = {
 /**
  * 初期設定の PR の本文に足す節を作る。
  *
- * 決まった文(`setupPrNotice`)と、見てほしい点と、入れなかったコマンドと、CI の3つの節を、この順に並べる。
+ * 決まった文(`setupPrNotice`)と、人が決める点と、入れなかったコマンドと、CI の3つの節を、この順に並べる。
  * CI の節は、呼ぶ側が作ったもの(`ciSection`)をそのまま置く。ファクトリーが GitHub の設定から書く文で、エージェントの文を含まない。
  * エージェントの文(点、理由)は、ふつうの文として置く。`@` の通知、`#12` の参照、リンク、HTML などは、読めなくする(`proseText`)。
  * 入れなかったコマンドは、コードの範囲に入れる。
@@ -132,7 +133,7 @@ export function setupPrSections(
           );
   return [
     setupPrNotice(facts),
-    "#### 見てほしい点",
+    `#### ${PR_SECTIONS.yourTurn}`,
     bulletsOrNone(points),
     "#### 入れなかったコマンド",
     bulletsOrNone(excluded),
@@ -144,7 +145,7 @@ export function setupPrSections(
  * 初期設定の PR の本文を作る。ファクトリーの文を先に置き、エージェントの本文を、区切り線の後に置く。
  *
  * エージェントの本文が、閉じていないコードの囲い(` ``` ` や `~~~`)や HTML のブロックを残しても、先に置いたファクトリーの文を巻き込めないようにするため。
- * エージェントの本文に、同じ見出し(`#### 見てほしい点`)を書かれても、ファクトリーの節が先に読まれる。
+ * エージェントの本文に、同じ見出し(`#### あなたがすること`)を書かれても、ファクトリーの節が先に読まれる。
  *
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
  * @param body エージェントが書いた本文。

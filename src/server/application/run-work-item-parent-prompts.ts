@@ -6,6 +6,7 @@ import {
   type DesignSectionKind,
 } from "@/server/domain/design-sections";
 import { answeredNote } from "@/server/domain/gate-answers";
+import { PR_SECTIONS } from "@/server/domain/pr-sections";
 import type { Requirements } from "@/server/domain/requirements";
 import type { UntrustedPart } from "@/server/domain/untrusted-text";
 import type { DesignChild } from "@/server/domain/work-item-split";
@@ -159,6 +160,6 @@ export const UNREADABLE_PARENT_PLAN: PlannedDocument = {
   lines: () => [
     // 理由: 書かないと、親の守る条件を知らずに実装したことが、PR のどこにも残らないため。
     // 消してよい条件: 親の記録を読めないサブタスクの実行を、失敗にするようになったとき。
-    "このタスクは、大きいタスク(親)を分けたサブタスクの1つですが、ファクトリーは、親の要件と設計を読めませんでした。親の守る条件、設計の要約と方針、影響の範囲、設計の節は、渡せていません。説明にあることで実装を進め、最後のメッセージに、親の要件と設計を確かめられなかったことを書いてください。後で PR の本文を頼まれたときは、確認したことの欄に、未確認として書いてください。",
+    `このタスクは、大きいタスク(親)を分けたサブタスクの1つですが、ファクトリーは、親の要件と設計を読めませんでした。親の守る条件、設計の要約と方針、影響の範囲、設計の節は、渡せていません。説明にあることで実装を進め、最後のメッセージに、親の要件と設計を確かめられなかったことを書いてください。後で PR の本文を頼まれたときは、「${PR_SECTIONS.unchecked}」の欄に書いてください。`,
   ],
 };

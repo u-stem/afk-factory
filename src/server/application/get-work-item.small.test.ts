@@ -2567,7 +2567,7 @@ describe("an investigation", () => {
 });
 
 describe("openPointCount", () => {
-  const BODY = "## 見てほしい点\n\n- a か\n- b か";
+  const BODY = "## あなたがすること\n\n- a か\n- b か";
 
   const countOf = (
     status: WorkItem["status"],
@@ -2579,7 +2579,7 @@ describe("openPointCount", () => {
     )?.openPointCount;
 
   test("counts the points in the newest body of the pull request", () => {
-    const older = "## 見てほしい点\n\n- a か\n- b か\n- c か";
+    const older = "## あなたがすること\n\n- a か\n- b か\n- c か";
 
     expect(countOf("in_review", [BODY, older])).toBe(2);
   });

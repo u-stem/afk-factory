@@ -61,7 +61,7 @@ describe.each([
   [
     "nameUsesPrTextLines",
     nameUsesPrTextLines,
-    "影響の範囲には、動きが変わる場所だけを書いてください。",
+    "使用箇所のうち、「起こりうること」に挙げるのは、動きが変わる場所だけにしてください。",
   ],
   [
     "nameUsesRevisionLines",
