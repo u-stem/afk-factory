@@ -2331,7 +2331,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に、理由と一緒に書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に「未確認: 」で始めて、理由と一緒に書いてください。",
     );
   });
 
@@ -2467,7 +2467,7 @@ describe("prBodyPrompt", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に、理由と一緒に書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に「未確認: 」で始めて、理由と一緒に書いてください。",
     );
   });
 });
@@ -2920,7 +2920,7 @@ describe("prTextPrompt", () => {
 
   test("tells the agent to write what it did not check, and where", () => {
     expect(prTextPrompt(BARE, nonce)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に、理由と一緒に書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「未確認」の欄があれば、マージの判断に関わるものはそこに、ほかは「確認したこと」に「未確認: 」で始めて、理由と一緒に書いてください。",
     );
   });
 

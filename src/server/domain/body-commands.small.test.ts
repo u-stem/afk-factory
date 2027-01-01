@@ -369,6 +369,21 @@ describe("verifiedCommands", () => {
       "<details>\n<summary>確認したこと</summary>\n\n- 手で見た</details>\n\n## 詳細\n\n`bun run e2e`",
       [],
     ],
+    [
+      "after a closing tag that is only code, inside",
+      "<details>\n<summary>確認したこと</summary>\n\n- `</details>` を閉じた\n- `bun run e2e`\n\n</details>",
+      ["bun run e2e"],
+    ],
+    [
+      "after a closing tag with the next part on its line, outside",
+      "<details>\n<summary>確認したこと</summary>\n\n</details> <details><summary>主な変更点</summary>\n\n`bun run e2e`\n\n</details>",
+      [],
+    ],
+    [
+      "on the line of the closing tag, inside",
+      "<details>\n<summary>確認したこと</summary>\n\n- `bun run e2e`</details>",
+      ["bun run e2e"],
+    ],
   ])("reads the folded part, and a command %s it", (_name, body, commands) => {
     expect(verifiedCommands(body)).toEqual(commands);
   });

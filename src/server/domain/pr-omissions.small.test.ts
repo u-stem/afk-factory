@@ -182,6 +182,11 @@ describe("listsAgentOmission", () => {
     ["none that is folded under a count of zero", FOLDED_NONE, false],
     ["folded text that is empty", section("<details>", "</details>"), true],
     [
+      "a count of zero with a part beside it",
+      FOLDED_NONE.replace("件）", "件）。並べ替えは別"),
+      true,
+    ],
+    [
       "a count without the parts",
       FOLDED_NONE.replace("0件", "3件").replace("なし", ""),
       true,

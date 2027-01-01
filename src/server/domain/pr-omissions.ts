@@ -276,12 +276,9 @@ function saysNoneWithDetails(part: readonly string[]): boolean {
 // 一覧を包んだ折りたたみの、タグだけの行。
 const FOLD_TAG = /^\s*<\/?details\b[^>]*>\s*$/i;
 
-// 0件と書いた、折りたたみの名前の行。0件でない名前は、除かない。中に部分が書かれていないとき、部分がないと読めてしまわないため。
-const ZERO_COUNT = /^\s*<summary>\s*0件.*<\/summary>\s*$/i;
-
 // 部分がないことを言う行か。
 function saysNoPart(line: string): boolean {
-  return ZERO_COUNT.test(line) || NO_PART_LINES.has(plainStatement(line));
+  return NO_PART_LINES.has(plainStatement(line));
 }
 
 // 理由の行の頭。
@@ -313,8 +310,13 @@ function plainStatement(line: string): string {
     .replace(/^誰が外したか[:\uFF1A]/u, "");
 }
 
+// 折りたたみの名前は、0件のものだけを含める。ほかの数の名前を除くと、中に部分が書かれていないとき、部分がないと読めてしまうため。
 const NO_PART_LINES: ReadonlySet<string> = new Set(
-  ["なし", OMISSIONS_UNREAD].map(plainStatement),
+  [
+    "なし",
+    OMISSIONS_UNREAD,
+    `<summary>${omissionCountText(0, 0)}</summary>`,
+  ].map(plainStatement),
 );
 
 // 誰が外したかの文と、その読み。先にあるものを優先する。

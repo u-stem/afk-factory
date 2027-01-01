@@ -11,9 +11,9 @@ const SECTION_KEYWORD = PR_SECTIONS.checked;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 
 // 折りたたみの名前の行と、折りたたみの終わりの行。同梱のテンプレートは、確認したことを折りたたみに書かせる。
-// 名前の行は、`<details>` と同じ行でもよい。終わりのタグは、文の後ろに続いていてもよい。
+// 名前の行は、`<details>` と同じ行でもよい。終わりのタグは、行の初めか終わりにあるものだけを読む。文の途中のものは、タグの話をする文である。
 const SUMMARY = /^\s*(?:<details\b[^>]*>\s*)?<summary>(.*)<\/summary>\s*$/i;
-const FOLD_END = /<\/details>/i;
+const FOLD_END = /^\s*<\/details>|<\/details>\s*$/i;
 
 // コードのフェンスの行。
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -162,6 +162,14 @@ function levelAfter(
   return level !== undefined && depth <= level ? undefined : level;
 }
 
+// 行を読んだ後に、確認したことの折りたたみの中にいるか。
+function foldedAfter(line: string, folded: boolean): boolean {
+  const [name] = SUMMARY.exec(line)?.slice(1) ?? [];
+  return name === undefined
+    ? folded && !FOLD_END.test(line)
+    : name.includes(SECTION_KEYWORD);
+}
+
 // 確認したことの節と折りたたみの、中の行。塊の切れ目になる行(見出し、フェンス、折りたたみのタグ)は、空の行にする。
 function checkedLines(body: string): readonly string[] {
   const lines: string[] = [];
@@ -179,15 +187,14 @@ function checkedLines(body: string): readonly string[] {
       continue;
     }
     const [hashes = "", title = ""] = HEADING.exec(line)?.slice(1) ?? [];
-    const [name] = SUMMARY.exec(line)?.slice(1) ?? [];
     if (hashes !== "") {
       level = levelAfter(level, hashes.length, title);
       lines.push("");
-    } else if (name !== undefined || FOLD_END.test(line)) {
-      folded = name?.includes(SECTION_KEYWORD) === true;
-      lines.push("");
-    } else if (level !== undefined || folded) {
-      lines.push(line);
+    } else {
+      if (level !== undefined || folded) {
+        lines.push(line.replace(SUMMARY, "").replace(FOLD_END, ""));
+      }
+      folded = foldedAfter(line, folded);
     }
   }
   return lines;

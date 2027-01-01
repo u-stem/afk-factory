@@ -1415,7 +1415,7 @@ export function prTemplateLines(template: PrTemplate, nonce: string): string[] {
 // 「あなたがすること」に書かせないのは、答えの要らない点が並ぶと、人が決める点が埋もれるためである。
 // 本文に書いたコマンドを、ファクトリーが記録と照らす(`checkBodyClaims`)ので、動かしていないコマンドを動かしたと書くと、記録に出る。
 // 消してよい条件: この文を外した PR で、動かしていないコマンドが動かしたと書かれず、未確認のことが「未確認」の欄に書かれることを確かめたとき。
-const UNVERIFIED_RULE = `- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「${PR_SECTIONS.unchecked}」の欄があれば、マージの判断に関わるものはそこに、ほかは「${PR_SECTIONS.checked}」に、理由と一緒に書いてください。`;
+const UNVERIFIED_RULE = `- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「${PR_SECTIONS.unchecked}」の欄があれば、マージの判断に関わるものはそこに、ほかは「${PR_SECTIONS.checked}」に「${PR_SECTIONS.unchecked}: 」で始めて、理由と一緒に書いてください。`;
 
 const CLOSING_WORD_RULE =
   "- 本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。";

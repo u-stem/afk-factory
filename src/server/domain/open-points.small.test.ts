@@ -24,6 +24,19 @@ const section = (...lines: readonly string[]) =>
   ].join("\n");
 
 describe("openPointCount", () => {
+  test("goes on after a line that only speaks of what comes after the merge", () => {
+    expect(
+      openPointCount(
+        section(
+          "- a か",
+          "  - マージの後にすることが増える",
+          "- マージの後にすることを自動にするか",
+          "- b か",
+        ),
+      ),
+    ).toBe(3);
+  });
+
   test("counts the points in the box of the template, without what is under them", () => {
     expect(
       openPointCount(

@@ -15,8 +15,10 @@ const SECTION = new RegExp(
 );
 
 // マージの後にすることの行。ここから後ろは、マージの前に決める点ではない。
-// 箇条書きの1項目として書かれても、この行とみなす。
-const AFTER_MERGE = new RegExp(`^[\\s*_+-]*${PR_SECTIONS.afterMerge}`);
+// 箇条書きの1項目として書かれても、この行とみなす。この言葉で始まるだけの文は、欄の名前ではない。
+const AFTER_MERGE = new RegExp(
+  `^ ?(?:[-*+][ \\t]+)?[*_]*${PR_SECTIONS.afterMerge}[*_]*\\s*(?:[:\uFF1A(（]|$)`,
+);
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 
