@@ -185,6 +185,22 @@ const reported = (kind: WorkItemDetail["kind"], report: Partial<ListedRun>) =>
     runs: [run({ id: RUN_ID, result: "succeeded", ...report })],
   });
 
+// 答えていない入力待ちを持つ入口。
+const waitingStop = (stop = STOP) =>
+  setUp({ detail: { status: "awaiting_input", inputRequest: stop } });
+
+const stopDigestOf = async (useCases: McpUseCases) =>
+  z
+    .object({ input: z.object({ digest: z.string() }) })
+    .parse(await waited(useCases)).input.digest;
+
+// 読んだ止まりを指す入力を持つ入口。
+async function readStop() {
+  const world = waitingStop();
+  const digest = await stopDigestOf(world.useCases);
+  return { ...world, read: { inputRequestId: STOP_ID, digest } };
+}
+
 describe("get_waiting_result", () => {
   test("returns the whole report of an investigation", async () => {
     const { useCases } = reported("investigation", { report: REPORT });
@@ -254,9 +270,18 @@ describe("get_waiting_result", () => {
         facts: null,
         askedAt: "2026-12-04T09:00:00.000Z",
         completable: true,
+        digest: expect.any(String),
       },
       issueChanges: null,
     });
+  });
+
+  test("changes the digest of the stop when what it returns changed", async () => {
+    const other = { ...STOP, agentMessage: "Another question?" };
+
+    expect(await stopDigestOf(waitingStop(other).useCases)).not.toBe(
+      await stopDigestOf(waitingStop().useCases),
+    );
   });
 
   test("returns the changes of the original Issue", async () => {
@@ -375,56 +400,112 @@ describe("confirm_result", () => {
   });
 
   test.each([
-    ["without a digest", { runId: RUN_ID }],
+    ["without a digest", (_digest: string) => ({ runId: RUN_ID })],
     [
       "with a field that it does not know",
-      { runId: RUN_ID, digest: "0".repeat(64), note: "x" },
+      (digest: string) => ({ runId: RUN_ID, digest, note: "x" }),
     ],
   ])("refuses a call %s", async (_case, args) => {
+    const { useCases, calls } = reported("investigation", { report: REPORT });
+    const digest = await digestOf(useCases);
+
+    await call(useCases, "confirm_result", args(digest));
+
+    expect(calls).toEqual([]);
+  });
+});
+
+describe.each([
+  ["continue_work_item", { note: "Use B." }, "not_continuable"],
+  ["complete_without_change", { closeIssue: false }, "not_completable"],
+] as const)("%s, for the stop that was read", (name, extra, gone) => {
+  test.each([
+    [
+      "the stop is another",
+      { inputRequestId: RUN_ID },
+      "input_request_changed",
+    ],
+    [
+      "the digest is of another version",
+      { digest: "0".repeat(64) },
+      "result_unread",
+    ],
+  ])("refuses without writing when %s", async (_case, args, reason) => {
+    const { useCases, calls, read } = await readStop();
+
+    expect([
+      await reasonOf(useCases, name, { ...read, ...extra, ...args }),
+      calls,
+    ]).toEqual([reason, []]);
+  });
+
+  test("refuses without writing when no stop waits", async () => {
     const { useCases, calls } = setUp();
 
-    await call(useCases, "confirm_result", args);
+    expect([
+      await reasonOf(useCases, name, {
+        inputRequestId: STOP_ID,
+        digest: "0".repeat(64),
+        ...extra,
+      }),
+      calls,
+    ]).toEqual([gone, []]);
+  });
+
+  test("refuses a call without the digest of the stop", async () => {
+    const { useCases, calls } = waitingStop();
+
+    await call(useCases, name, { inputRequestId: STOP_ID, ...extra });
+
+    expect(calls).toEqual([]);
+  });
+
+  test("refuses a call with a field that it does not know", async () => {
+    const { useCases, calls, read } = await readStop();
+
+    await call(useCases, name, { ...read, ...extra, comment: "x" });
 
     expect(calls).toEqual([]);
   });
 });
 
 describe("continue_work_item", () => {
-  const ARGS = { inputRequestId: STOP_ID, note: "Use B." };
+  const NOTE = "Use B.";
 
   test("sends the note as the MCP entry", async () => {
-    const { useCases, calls } = setUp();
+    const { useCases, calls, read } = await readStop();
 
-    await call(useCases, "continue_work_item", ARGS);
+    await call(useCases, "continue_work_item", { ...read, note: NOTE });
 
-    expect(calls).toEqual([["continue", ID, { ...ARGS, entry: "mcp" }]]);
+    expect(calls).toEqual([
+      ["continue", ID, { inputRequestId: STOP_ID, note: NOTE, entry: "mcp" }],
+    ]);
   });
 
   test("returns the errors of a note that is too long", async () => {
     const errors = [{ field: "note", code: "too_long", max: 1 }] as const;
-    const { useCases } = setUp({
-      overrides: {
+    const { useCases, read } = await readStop();
+
+    const result = await call(
+      {
+        ...useCases,
         continueWorkItem: async () => ({
           ok: false,
           reason: "invalid",
           errors,
         }),
       },
-    });
+      "continue_work_item",
+      { ...read, note: NOTE },
+    );
 
-    expect(
-      (await call(useCases, "continue_work_item", ARGS))?.content[0]?.text,
-    ).toBe(JSON.stringify({ errors }));
+    expect(result?.content[0]?.text).toBe(JSON.stringify({ errors }));
   });
 
-  test("asks whether the same answer was given already when it is refused", async () => {
+  test("asks whether the same answer was given already when no stop waits", async () => {
     const asked: unknown[] = [];
     const { useCases } = setUp({
       overrides: {
-        continueWorkItem: async () => ({
-          ok: false,
-          reason: "not_continuable",
-        }),
         isAlreadyDone: (action) => {
           asked.push(action);
           return true;
@@ -432,51 +513,82 @@ describe("continue_work_item", () => {
       },
     });
 
-    await call(useCases, "continue_work_item", ARGS);
+    const result = await call(useCases, "continue_work_item", {
+      inputRequestId: STOP_ID,
+      digest: "0".repeat(64),
+      note: NOTE,
+    });
 
-    expect(asked).toEqual([{ kind: "continue", ...ARGS }]);
+    expect([result?.structuredContent, asked]).toEqual([
+      { ok: true },
+      [{ kind: "continue", inputRequestId: STOP_ID, note: NOTE }],
+    ]);
   });
 
   test("refuses a call without a note", async () => {
-    const { useCases, calls } = setUp();
+    const { useCases, calls, read } = await readStop();
 
-    await call(useCases, "continue_work_item", { inputRequestId: STOP_ID });
+    await call(useCases, "continue_work_item", read);
 
     expect(calls).toEqual([]);
   });
 });
 
 describe("complete_without_change", () => {
-  const ARGS = { inputRequestId: STOP_ID, closeIssue: true };
-
   test("completes as the MCP entry with the choice for the Issue", async () => {
-    const { useCases, calls } = setUp();
+    const { useCases, calls, read } = await readStop();
 
-    await call(useCases, "complete_without_change", ARGS);
+    await call(useCases, "complete_without_change", {
+      ...read,
+      closeIssue: true,
+    });
 
-    expect(calls).toEqual([["complete", ID, { ...ARGS, entry: "mcp" }]]);
+    expect(calls).toEqual([
+      [
+        "complete",
+        ID,
+        { inputRequestId: STOP_ID, closeIssue: true, entry: "mcp" },
+      ],
+    ]);
   });
 
   test("passes on the refusal of the use case", async () => {
-    const { useCases } = setUp({
-      overrides: {
-        completeNoChange: async () => ({ ok: false, reason: "work_changed" }),
-      },
-    });
+    const { useCases, read } = await readStop();
 
-    expect(await reasonOf(useCases, "complete_without_change", ARGS)).toBe(
-      "work_changed",
-    );
+    expect(
+      await reasonOf(
+        {
+          ...useCases,
+          completeNoChange: async () => ({ ok: false, reason: "work_changed" }),
+        },
+        "complete_without_change",
+        { ...read, closeIssue: true },
+      ),
+    ).toBe("work_changed");
   });
 
   test("refuses a call without the choice for the Issue", async () => {
-    const { useCases, calls } = setUp();
+    const { useCases, calls, read } = await readStop();
 
-    await call(useCases, "complete_without_change", {
-      inputRequestId: STOP_ID,
-    });
+    await call(useCases, "complete_without_change", read);
 
     expect(calls).toEqual([]);
+  });
+
+  test("tells that nothing is found for an item that is gone", async () => {
+    const { useCases } = setUp({
+      overrides: { getWorkItem: () => undefined },
+    });
+
+    expect(
+      (
+        await call(useCases, "complete_without_change", {
+          inputRequestId: STOP_ID,
+          digest: "0".repeat(64),
+          closeIssue: false,
+        })
+      )?.isError,
+    ).toBe(true);
   });
 });
 

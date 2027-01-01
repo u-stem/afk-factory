@@ -1956,7 +1956,9 @@ const REVIEW_REPORT: ReviewReport = {
 
 const waited = z.object({
   result: z.object({ runId: z.string(), digest: z.string() }).nullable(),
-  input: z.object({ inputRequestId: z.string() }).nullable(),
+  input: z
+    .object({ inputRequestId: z.string(), digest: z.string() })
+    .nullable(),
 });
 
 async function waiting(id: string) {

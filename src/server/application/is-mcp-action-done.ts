@@ -52,7 +52,7 @@ function isJudgementDone(
   id: string,
   action: Exclude<RepeatableAction, string>,
 ): boolean {
-  if (action.kind === "continue") return isContinued(deps, id, action);
+  if (action.kind === "continue") return isContinued(deps, item, id, action);
   if (item.status !== "done") return false;
   const last = deps.workItems.lastStatusChange(id);
   if (action.kind === "confirm") {
@@ -70,18 +70,20 @@ function isJudgementDone(
   );
 }
 
-// 指した止まりに、同じ補足で答えてあるか。やり直しで閉じた止まりの補足は、届かないので、済んだことにしない。
+// 指した止まりに、同じ補足で答えてあるか。補足がもう届かないときは、済んだことにしない。
+// やり直しで閉じた止まり、より新しい止まりがあるとき、着手待ちに戻ったタスクが当たる。
 function isContinued(
   deps: IsMcpActionDoneDeps,
+  { status }: Pick<WorkItem, "status">,
   id: string,
   action: { readonly inputRequestId: string; readonly note: string },
 ): boolean {
-  const stop = deps.inputRequests
-    .listByWorkItem(id)
-    .find((one) => one.id === action.inputRequestId);
+  // 止まりは、新しい順に並ぶ。
+  const [stop] = deps.inputRequests.listByWorkItem(id);
   const note = validateInputNote(action.note);
   return (
-    stop !== undefined &&
+    status !== "todo" &&
+    stop?.id === action.inputRequestId &&
     stop.answeredAt !== null &&
     stop.closedAt === null &&
     note.ok &&
@@ -102,7 +104,8 @@ function isContinued(
  * - `uncancel` は、状態の履歴の最後の行が、中止を元に戻した行なら、済んでいる。
  *   状態だけでは、中止していないタスクと区別できないためである
  * - 確認は、タスクが完了で、履歴の最後の行が、同じ実行の確認の行なら、済んでいる
- * - 続けるは、指した止まりが答え済みで、閉じておらず、残した補足が、渡した補足を整えた値と同じなら、済んでいる
+ * - 続けるは、指した止まりがいちばん新しく、答え済みで、閉じておらず、残した補足が、渡した補足を整えた値と同じなら、済んでいる。
+ *   タスクが着手待ちに戻っていれば、補足は届かないので、済んでいない
  * - 変更不要で完了は、履歴の最後の行が、指した止まりの実行を変更不要で完了にした行で、元の Issue を閉じるかの選びが同じなら、済んでいる。
  *   Issue から足したタスクでなければ、選びは問わない
  * - 確認待ちのタスクの修正の実行を中止すると、タスクは確認待ちへ戻る。呼び直しは、済んだことにしない。

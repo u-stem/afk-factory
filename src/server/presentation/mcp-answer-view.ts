@@ -11,6 +11,7 @@ import type { ListedRun } from "@/server/application/list-runs";
 import { flowOf } from "@/server/domain/work-item";
 import {
   type DeepReadonly,
+  inputContent,
   resultContent,
   type waitingResult,
 } from "@/server/presentation/mcp-results";
@@ -24,7 +25,11 @@ type Result = McpWaitingResult["result"];
 function resultOf(item: WorkItemDetail, runs: readonly ListedRun[]): Result {
   const run = runs.find(({ id }) => id === item.confirmRunId);
   if (run === undefined) return null;
-  const content = resultContent.parse({ runId: run.id, ...kindOf(item, run) });
+  return sealed(resultContent.parse({ runId: run.id, ...kindOf(item, run) }));
+}
+
+// 読んだ版の指紋を添える。呼んだ側が、読まずに確認や回答をしないよう、指紋を受け取って照らすためである。
+function sealed<T extends object>(content: T): T & { readonly digest: string } {
   const digest = new Bun.CryptoHasher("sha256")
     .update(JSON.stringify(content))
     .digest("hex");
@@ -64,16 +69,18 @@ function inputOf({
   if (status !== "awaiting_input" || inputRequest?.state !== "unanswered") {
     return null;
   }
-  return {
-    inputRequestId: inputRequest.id,
-    stopKind: inputRequest.stopKind,
-    failureKind: inputRequest.failureKind,
-    agentMessage: inputRequest.agentMessage,
-    agentMessageTruncated: inputRequest.agentMessageTruncated,
-    facts: inputRequest.facts,
-    askedAt: inputRequest.askedAt.toISOString(),
-    completable: inputRequest.completable,
-  };
+  return sealed(
+    inputContent.parse({
+      inputRequestId: inputRequest.id,
+      stopKind: inputRequest.stopKind,
+      failureKind: inputRequest.failureKind,
+      agentMessage: inputRequest.agentMessage,
+      agentMessageTruncated: inputRequest.agentMessageTruncated,
+      facts: inputRequest.facts,
+      askedAt: inputRequest.askedAt.toISOString(),
+      completable: inputRequest.completable,
+    }),
+  );
 }
 
 // 確認済みにしていない、元の Issue の変化。本文とコメントの文は、ファクトリーが持たない。

@@ -573,7 +573,8 @@ CLI には出さない。
     - 3つとも null なら、`not_waiting` で断る
   - `confirm_result` は、実行の ID と、返した結果の指紋（`digest`）を受ける
     - 指紋は、今の中身から作り直して照らす
-  - `continue_work_item` と `complete_without_change` は、止まりの ID を受ける
+  - `continue_work_item` と `complete_without_change` は、止まりの ID と指紋（`digest`）を受ける
+    - 止まりの ID は、人の出番の `key` から、読まなくても分かるため
   - `confirm_issue_changes` は、見た変化の時刻を受ける
     - 返した時刻より後の時刻は、読んでいない変化まで消すので、断る
   - 入力に知らない欄があれば、断る
@@ -1386,7 +1387,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
     - 投稿を頼む操作でも、同じ意味である
     - 何も変えていない
   - `result_unread`: 送った指紋か時刻が、確認を待つものの今の版と違う
-    - MCP の `confirm_result` と `confirm_issue_changes` だけが返す
+    - MCP の、確認と回答を任せるツールだけが返す
     - `get_waiting_result` で、読み直す
     - 何も変えていない
   - `not_auditable`: マージした PR の監査を、今は頼めない

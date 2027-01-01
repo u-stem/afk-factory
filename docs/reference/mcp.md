@@ -433,6 +433,8 @@ Claude に、消す操作として伝わります。
 
 - 補足が違う呼び直しは、`not_continuable` か `input_request_changed` を返します
   - 渡した補足が届いたと、思わせないためです
+- `continue_work_item` は、補足がもう届かないときも、成功にしません
+  - より新しい入力待ちがあるときと、タスクが着手待ちに戻ったときです
 - `confirm_issue_changes` は、知らせがなければ、何もせずに成功を返します
 
 - `restore_work_item` と `stop_auto_run` は、前から成功を返します
@@ -609,6 +611,7 @@ MCP の入口から足した、終わっていないタスクには、数の上�
   - `input` は、答えていない入力待ちです
     - 止まりの ID、種類、失敗の種類、エージェントの最後の文、事実、止まった時刻を返します
     - 変更不要で完了にできるか（`completable`）も返します
+    - `digest` は、返した中身の指紋です
     - 要点は返しません
       - 全文があるためです
   - `issueChanges` は、元の Issue の変化の知らせです
@@ -620,13 +623,17 @@ MCP の入口から足した、終わっていないタスクには、数の上�
 - `confirm_result` は、`runId` と `digest` を渡します
   - 読んだ後に中身が変わっていれば、`result_unread` で断ります
   - 新しい実行があれば、`run_changed` で断ります
-- `continue_work_item` は、`inputRequestId` と `note` を渡します
+- `continue_work_item` は、`inputRequestId` と `digest` と `note` を渡します
   - `note` は必須で、空なら補足なしで続けます
   - 補足は、利用者が判断を任せたエージェントの補足として、実装するエージェントに渡ります
   - 最後の文や報告の文をそのまま写さず、自分の判断を自分の言葉で書くよう、ツールの説明で求めます
-- `complete_without_change` は、`inputRequestId` と `closeIssue` を渡します
+- `complete_without_change` は、`inputRequestId` と `digest` と `closeIssue` を渡します
   - `closeIssue` を `true` にすると、元の Issue も閉じます
   - 変更が要らないことを、呼ぶ側が自分で確認してから呼びます
+- 入力待ちに答える2つは、読んだ止まりを指して受けます
+  - 別の止まりの ID は、`input_request_changed` で断ります
+  - 中身の指紋が違えば、`result_unread` で断ります
+    - 止まりの ID は、人の出番の `key` から、読まなくても分かるためです
 - `confirm_issue_changes` は、`latestAt` を渡します
   - 返した時刻より後の時刻は、`result_unread` で断ります
   - 読んだ後に見つかった変化は、消えません

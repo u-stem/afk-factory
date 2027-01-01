@@ -119,6 +119,8 @@ describe("createIsMcpActionDone for an operation on what was read", () => {
       readonly runId: string;
     };
     readonly stop?: Partial<InputRequest>;
+    /** 指した止まりより後の止まり。省くと、ない。 */
+    readonly newer?: Partial<InputRequest>;
     readonly closure?: boolean;
   };
 
@@ -159,7 +161,10 @@ describe("createIsMcpActionDone for an operation on what was read", () => {
       },
       runs: { listByWorkItem: () => [] },
       inputRequests: {
-        listByWorkItem: () => [{ ...STOP, ...state.stop }],
+        listByWorkItem: () => [
+          ...(state.newer === undefined ? [] : [{ ...STOP, ...state.newer }]),
+          { ...STOP, ...state.stop },
+        ],
       },
       closures: {
         findByWorkItem: () =>
@@ -206,6 +211,13 @@ describe("createIsMcpActionDone for an operation on what was read", () => {
     ["the stop is another", { id: "stop-2" }, false],
   ])("answers a continue when %s", (_case, stop, expected) => {
     expect(isDone(CONTINUE, { stop })).toBe(expected);
+  });
+
+  test.each<[string, State]>([
+    ["a newer stop came after it", { newer: { id: "stop-2" } }],
+    ["the item went back to the queue", { status: "todo" }],
+  ])("does not answer a continue with success when %s", (_case, state) => {
+    expect(isDone(CONTINUE, { status: "running", ...state })).toBe(false);
   });
 
   test("does not take a note over the limit as given", () => {

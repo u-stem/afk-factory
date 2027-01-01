@@ -1137,21 +1137,22 @@ const stopFacts = z.object({
     .nullable(),
 });
 
+/** 答えていない入力待ちの中身。指紋(`digest`)は、この形の JSON から作る。 */
+export const inputContent = z.object({
+  inputRequestId: z.string(),
+  stopKind: z.enum(BRIEF_KINDS).nullable(),
+  failureKind: z.enum(FAILURE_KINDS),
+  agentMessage: z.string().nullable(),
+  agentMessageTruncated: z.boolean(),
+  facts: stopFacts.nullable(),
+  askedAt: z.string(),
+  completable: z.boolean(),
+});
+
 /** 判断を待つもの。待っていない欄は null である。 */
 export const waitingResult = z.object({
   result: resultContent.extend({ digest: z.string() }).nullable(),
-  input: z
-    .object({
-      inputRequestId: z.string(),
-      stopKind: z.enum(BRIEF_KINDS).nullable(),
-      failureKind: z.enum(FAILURE_KINDS),
-      agentMessage: z.string().nullable(),
-      agentMessageTruncated: z.boolean(),
-      facts: stopFacts.nullable(),
-      askedAt: z.string(),
-      completable: z.boolean(),
-    })
-    .nullable(),
+  input: inputContent.extend({ digest: z.string() }).nullable(),
   issueChanges: z
     .object({
       latestAt: z.string(),

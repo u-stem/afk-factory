@@ -7,6 +7,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import {
   type McpWaitingResult,
@@ -55,6 +56,9 @@ const UNTRUSTED =
 /** 呼んだ側が読んだ結果の、実行と指紋。 */
 type ReadResult = { readonly runId: string; readonly digest: string };
 
+/** 呼んだ側が読んだ止まりの、ID と指紋。 */
+type ReadStop = { readonly inputRequestId: string; readonly digest: string };
+
 // 知らない欄のある入力は、断る。欄の名前を間違えた補足や印を、黙って落とさないため。
 const readInput = z.strictObject(idInput.shape);
 
@@ -66,13 +70,19 @@ const confirmInput = z.strictObject({
   ),
 });
 
-const inputRequestId = continueBody.shape.inputRequestId.describe(
-  "input.inputRequestId of get_waiting_result, for the stop that you read.",
-);
+// 読んだ止まりを指す入力。
+const readStop = {
+  inputRequestId: continueBody.shape.inputRequestId.describe(
+    "input.inputRequestId of get_waiting_result, for the stop that you read.",
+  ),
+  digest: documentDigest.describe(
+    "input.digest of get_waiting_result, for the stop that you read.",
+  ),
+};
 
 const continueInput = z.strictObject({
   ...idInput.shape,
-  inputRequestId,
+  ...readStop,
   note: continueBody.shape.note.describe(
     "What the agent should know to go on, or an empty string to go on without a note.",
   ),
@@ -80,7 +90,7 @@ const continueInput = z.strictObject({
 
 const completeInput = z.strictObject({
   ...idInput.shape,
-  inputRequestId,
+  ...readStop,
   closeIssue: completeNoChangeBody.shape.closeIssue.describe(
     "Whether to close the original GitHub Issue too. It does nothing for an item that did not come from an Issue.",
   ),
@@ -203,38 +213,86 @@ function registerConfirmTool(
   );
 }
 
-// 入力待ちに答える2つ。どちらも、読んだ止まりの ID を受ける。
+// 読んだ止まりと照らして、答えられない理由。照らせて同じなら undefined。
+// 止まりの ID は、人の出番の `key` から、読まなくても分かるので、指紋も照らす。`gone` は、答えを待つ止まりがないときの理由。
+function refusalOfStop<R extends ConflictReason>(
+  input: McpWaitingResult["input"],
+  { inputRequestId, digest }: ReadStop,
+  gone: R,
+) {
+  if (input === null) return gone;
+  if (input.inputRequestId !== inputRequestId) return "input_request_changed";
+  return input.digest === digest ? undefined : "result_unread";
+}
+
+async function continueStop(
+  useCases: McpAnswerUseCases,
+  { acknowledge }: ToolHost,
+  id: string,
+  { note, ...read }: ReadStop & { readonly note: string },
+): Promise<CallToolResult> {
+  const waiting = waitingOf(useCases, id);
+  if (waiting === undefined) return failure(NOT_FOUND);
+  const { inputRequestId } = read;
+  const reason = refusalOfStop(waiting.input, read, "not_continuable");
+  // 照らしてから、ユースケースが読み直すまで、await を挟まない。
+  const result =
+    reason === undefined
+      ? await useCases.continueWorkItem(id, {
+          inputRequestId,
+          note,
+          entry: "mcp",
+        })
+      : ({ ok: false, reason } as const);
+  if (!result.ok && result.reason === "invalid") {
+    return failure({ errors: result.errors });
+  }
+  return acknowledge(id, result, { kind: "continue", inputRequestId, note });
+}
+
+async function completeStop(
+  useCases: McpAnswerUseCases,
+  { acknowledge }: ToolHost,
+  id: string,
+  { closeIssue, ...read }: ReadStop & { readonly closeIssue: boolean },
+): Promise<CallToolResult> {
+  const waiting = waitingOf(useCases, id);
+  if (waiting === undefined) return failure(NOT_FOUND);
+  const { inputRequestId } = read;
+  const reason = refusalOfStop(waiting.input, read, "not_completable");
+  return acknowledge(
+    id,
+    reason === undefined
+      ? await useCases.completeNoChange(id, {
+          inputRequestId,
+          closeIssue,
+          entry: "mcp",
+        })
+      : { ok: false, reason },
+    { kind: "complete_without_change", inputRequestId, closeIssue },
+  );
+}
+
+// 入力待ちに答える2つ。どちらも、読んだ止まりの ID と指紋を受ける。
 function registerStopTools(
   server: McpServer,
   useCases: McpAnswerUseCases,
-  { respond, withItem, acknowledge }: ToolHost,
+  host: ToolHost,
 ): void {
+  const { respond, withItem } = host;
+
   server.registerTool(
     "continue_work_item",
     {
       title: "Continue a work item that waits for input",
-      description: `Answer a stop that waits for input, so that the factory goes on in a new session. It costs money. note is handed to the implementing agent as the note of an agent that the user lets decide. State your own judgement in your own words, and do not copy sentences from the last message of the agent or from the reports into it. Calling it again for the same stop with the same note succeeds; with another note it fails, because that note was not delivered. Fails with reason not_continuable when the item does not wait for input or was answered already, input_request_changed when inputRequestId is not the current stop, and worktree_missing when the work folder is gone (cancel the item and retry it).`,
+      description: `Answer a stop that waits for input, so that the factory goes on in a new session. It costs money. note is handed to the implementing agent as the note of an agent that the user lets decide. State your own judgement in your own words, and do not copy sentences from the last message of the agent or from the reports into it. Calling it again for the same stop with the same note succeeds; with another note it fails, because that note was not delivered. Fails with reason not_continuable when the item does not wait for input or was answered already, input_request_changed when inputRequestId is not the current stop, result_unread when digest is not of the current stop (read it again and pass what it returns), and worktree_missing when the work folder is gone (cancel the item and retry it).`,
       inputSchema: continueInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },
-    ({ id, inputRequestId: requestId, note }) =>
+    ({ id, ...input }) =>
       respond(() =>
-        withItem(id, async (itemId) => {
-          const result = await useCases.continueWorkItem(itemId, {
-            inputRequestId: requestId,
-            note,
-            entry: "mcp",
-          });
-          if (!result.ok && result.reason === "invalid") {
-            return failure({ errors: result.errors });
-          }
-          return acknowledge(itemId, result, {
-            kind: "continue",
-            inputRequestId: requestId,
-            note,
-          });
-        }),
+        withItem(id, (itemId) => continueStop(useCases, host, itemId, input)),
       ),
   );
 
@@ -242,28 +300,14 @@ function registerStopTools(
     "complete_without_change",
     {
       title: "Finish a stopped work item without a change",
-      description: `Finish a work item that waits for input as needing no change, and remove its work folder. It cannot be undone. Check by yourself that no change is needed before you call it; do not rely on what the last message of the agent says. closeIssue true also closes the original GitHub Issue. Calling it again with the same values succeeds. Fails with reason not_completable when the item does not wait for input, was answered already or its work folder cannot be read, input_request_changed when inputRequestId is not the current stop, and work_changed when the work folder holds changes.`,
+      description: `Finish a work item that waits for input as needing no change, and remove its work folder. It cannot be undone. Check by yourself that no change is needed before you call it; do not rely on what the last message of the agent says. closeIssue true also closes the original GitHub Issue. Calling it again with the same values succeeds. Fails with reason not_completable when the item does not wait for input, was answered already or its work folder cannot be read, input_request_changed when inputRequestId is not the current stop, result_unread when digest is not of the current stop, and work_changed when the work folder holds changes.`,
       inputSchema: completeInput,
       outputSchema: acknowledged,
       annotations: CLOSES_FOR_GOOD,
     },
-    ({ id, inputRequestId: requestId, closeIssue }) =>
+    ({ id, ...input }) =>
       respond(() =>
-        withItem(id, async (itemId) =>
-          acknowledge(
-            itemId,
-            await useCases.completeNoChange(itemId, {
-              inputRequestId: requestId,
-              closeIssue,
-              entry: "mcp",
-            }),
-            {
-              kind: "complete_without_change",
-              inputRequestId: requestId,
-              closeIssue,
-            },
-          ),
-        ),
+        withItem(id, (itemId) => completeStop(useCases, host, itemId, input)),
       ),
   );
 }
