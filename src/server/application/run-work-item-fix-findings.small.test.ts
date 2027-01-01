@@ -27,6 +27,7 @@ import {
 import { FIX_FINDINGS_OPENING } from "@/server/application/run-work-item-fix-findings-prompts";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import {
   type FinishedPrePrReviewFix,
@@ -150,6 +151,8 @@ type Options = {
   readonly answerThrows?: unknown;
   /** 検証のコマンドの結果。流した順に、通ったか。尽きたら通る。 */
   readonly checks?: readonly boolean[];
+  /** 設定にある検証。省くと、`test` だけ。 */
+  readonly configChecks?: Verified["config"]["checks"];
   /** 検証のコマンド1回に掛かる時間(ミリ秒)。直しの分として流したものだけを、直しの合計に足す。省くと、0。 */
   readonly checkMs?: number;
   /** はじめから持つ、実行の直しの記録。 */
@@ -160,7 +163,7 @@ type Options = {
   readonly changed?: readonly string[];
   /** 秘密の値の走査の結果。省くと、見つからない。 */
   readonly scan?: "clean" | "found" | "failed";
-  /** 実行の金額の残り(米ドル)。省くと、十分。Error なら、残りを数えるものが、その失敗を投げる。 */
+  /** 実行の金額の、始めの残り(米ドル)。省くと、十分。Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
   /** この実行の直しが、中断の前までに使った分。省くと、ない。 */
   readonly fixSpent?: { readonly costUsd: number; readonly activeMs: number };
@@ -322,8 +325,9 @@ function setUp(options: Options = {}) {
       };
     },
   };
-  // 実行の時間の残り。実物の `createRunUsage` と同じに、使った分だけ減り、なくなれば投げる。
+  // 実行の時間の残り。金額の残りも、同じに数える。実物の `createRunUsage` と同じに、使った分だけ減り、なくなれば投げる。
   const startedMs = spent.activeMs;
+  const startedUsd = spent.costUsd;
   const runTimeLeft = (): number => {
     const left =
       (options.timeLeft ?? 100 * MS_PER_MINUTE) - (spent.activeMs - startedMs);
@@ -335,7 +339,9 @@ function setUp(options: Options = {}) {
       ...fakeContext(NOW).usage,
       budgetLeft: () => {
         if (options.budgetLeft instanceof Error) throw options.budgetLeft;
-        return options.budgetLeft ?? 100;
+        const left = (options.budgetLeft ?? 100) - (spent.costUsd - startedUsd);
+        if (left <= 0) throw new RunFailure("budget_exceeded", "used up");
+        return left;
       },
       timeLeft: runTimeLeft,
       runCommand: async (command, given) => {
@@ -359,7 +365,7 @@ function setUp(options: Options = {}) {
     },
     config: {
       setup: [],
-      checks: [{ name: "test", run: "bun test" }],
+      checks: options.configChecks ?? [{ name: "test", run: "bun test" }],
       prTemplate: null,
       protectedPaths: [],
       workflowChanges: "hold",
@@ -589,6 +595,52 @@ describe("the look at the screens in fixPrePrFindings", () => {
     },
   );
 
+  test.each([
+    { fix: 2.9, repair: 1 },
+    { fix: 3.2, repair: 0.5 },
+    { fix: 3.9, repair: 0.05 },
+  ])(
+    "keeps the fix of $fix dollars when a look uses up its budget and the checks then need a repair of $repair dollars",
+    async ({ fix, repair }) => {
+      const world = setUp({
+        works: [
+          { tip: FIXED, spend: { costUsd: fix, activeMs: 0 } },
+          { exhausts: "budget" },
+          { tip: FIXED_AGAIN, spend: { costUsd: repair, activeMs: 0 } },
+        ],
+        changed: ["src/page.tsx"],
+        budgetLeft: 7.4,
+        checks: [false, true],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED_AGAIN);
+      expect(
+        world.prompts.some(({ prompt }) => prompt.includes("- dialog")),
+      ).toBe(true);
+    },
+  );
+
+  test("keeps the fix when a look uses up its budget and a repair of the format comes before the repair of the checks", async () => {
+    const world = setUp({
+      works: [
+        { tip: FIXED, spend: { costUsd: 3.2, activeMs: 0 } },
+        { exhausts: "budget" },
+        { spend: { costUsd: 0.3, activeMs: 0 } },
+        { tip: FIXED_AGAIN, spend: { costUsd: 0.4, activeMs: 0 } },
+      ],
+      changed: ["src/page.tsx"],
+      budgetLeft: 7.4,
+      configChecks: [
+        { name: "format", run: "bun fmt --check", kind: "format" },
+        { name: "test", run: "bun test" },
+      ],
+      // 1周目は整形だけ、2周目はテストだけが落ちる。
+      checks: [false, true, true, false],
+    });
+
+    expect((await world.run())?.head).toBe(FIXED_AGAIN);
+  });
+
   test("still stops the repair when the fix itself uses up the limit", async () => {
     const world = setUp({
       works: [
@@ -605,7 +657,7 @@ describe("the look at the screens in fixPrePrFindings", () => {
     expect(recordOf(world).reason).toBe("time_cap");
   });
 
-  test("gives the look only what the run has beyond the rest of the fix and the text of the pull request", async () => {
+  test("gives the look only what the run has beyond the rest of the fix, the least to start a repair and the text of the pull request", async () => {
     const world = setUp({
       works: [{ tip: FIXED }],
       changed: ["src/page.tsx"],
@@ -613,7 +665,7 @@ describe("the look at the screens in fixPrePrFindings", () => {
         PRE_PR_FIX_LIMITS.capMs +
         PRE_PR_FIX_LIMITS.reserveMs +
         6 * MS_PER_MINUTE,
-      budgetLeft: PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd + 2,
+      budgetLeft: PRE_PR_FIX_LIMITS.capUsd + FIX_LIMITS.minBudgetUsd + 2,
     });
 
     await world.run();

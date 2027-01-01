@@ -1,3 +1,4 @@
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
 import { PRE_PR_FIX_LIMITS } from "@/server/domain/pre-pr-review-fix";
 import type { RunLeft, StageReserve } from "@/server/domain/stage-cap";
@@ -54,7 +55,8 @@ export const SCREEN_LOOK_RESERVE = {
 /**
  * PR 前のレビューの指摘を直した後の確かめが、実行の残りに取っておく分。画面の確かめのために、指摘の直しを失わせない。
  *
- * 検証とその直しのために、直す段の残りのすべてと、検証1回の時間を取っておく。PR の文を書かせる分も足す。
+ * 検証とその直しのために、直す段の残りのすべてと、検証1回の時間を取っておく。時間には、PR の文を書かせる分も足す。
+ * 金額は、検証の直しを始める下限(`FIX_LIMITS.minBudgetUsd`)を足す。下限は、段の残りではなく実行の残りと比べ、PR の文の分を含む。
  * 検証のコマンドは、段の上限では止まらず、実行の残りまで動く。段の残りの終わりに始まった検証も、終えられるようにするためである。
  *
  * @param rest 直す段の残り。使い切っていれば、0 以下でよい。
@@ -65,7 +67,7 @@ export function screenLookInFixReserve(
   checkMs: number,
 ): StageReserve {
   return {
-    reserveUsd: Math.max(0, rest.budgetUsd) + PRE_PR_FIX_LIMITS.reserveUsd,
+    reserveUsd: Math.max(0, rest.budgetUsd) + FIX_LIMITS.minBudgetUsd,
     reserveMs: Math.max(0, rest.timeMs) + checkMs + PRE_PR_FIX_LIMITS.reserveMs,
   };
 }
