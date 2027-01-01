@@ -141,7 +141,7 @@ export function BottomSheet({
                     aria-hidden="true"
                     className="mx-auto h-[5px] w-9 rounded-full bg-muted-foreground/40"
                   />
-                  {/* 長い見出しは、文節の切れ目で折り返し、面を高くする。 */}
+                  {/* 長い見出しは、折り返して、面を高くする。 */}
                   <DialogTitle className="flex min-h-11 items-center justify-center px-14 py-2 text-center text-[17px]/6 font-semibold">
                     <span className="min-w-0 text-pretty">
                       <Phrases text={title} />

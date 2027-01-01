@@ -3,8 +3,8 @@ import { AnimatePresence, useIsPresent } from "motion/react";
 import type { ReactNode } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { WrappedText } from "@/client/components/wrapped-text";
 
 /**
  * 詳細の知らせの枠に出す中身。アイコンと、題と、その下の説明。
@@ -44,11 +44,11 @@ function NoticeBody({
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
           <span className="min-w-0">
-            <Phrases text={notice.title} />
+            <WrappedText text={notice.title} />
           </span>
         </p>
         <p className="mt-1 ml-6.5 text-note text-muted-foreground text-pretty">
-          <Phrases text={notice.detail} />
+          <WrappedText text={notice.detail} />
         </p>
         {notice.body !== undefined && (
           <div className="mt-3 ml-6.5 text-note leading-5">{notice.body}</div>

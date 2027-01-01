@@ -1,4 +1,4 @@
-import { MAX_TREE_DEPTH } from "@/client/lib/phrase-breaks";
+import { MAX_TREE_DEPTH } from "@/client/lib/hast-text";
 
 /**
  * remark(Markdown の構文木)の節。ここで読む項目だけを書く。

@@ -5,8 +5,8 @@ import { memo } from "react";
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { DiagramPause } from "@/client/components/diagram-slot";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   AnswerSources,
   type DocLabel,
@@ -36,7 +36,7 @@ function OutcomeLine({
   return (
     <div className="mt-2 flex flex-col items-start gap-2 text-note text-muted-foreground">
       <p className="text-pretty">
-        <Phrases text={note.text} />
+        <WrappedText text={note.text} />
       </p>
       {note.link === "work_settings" && !onPhone && (
         <Link

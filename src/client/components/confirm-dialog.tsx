@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/client/components/ui/alert-dialog";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -147,7 +148,7 @@ export function ConfirmDialog({
                 <Phrases text={title} />
               </AlertDialogTitle>
               <AlertDialogDescription className="text-pretty">
-                <Phrases text={description} />
+                <WrappedText text={description} />
               </AlertDialogDescription>
             </AlertDialogHeader>
             {children?.(false)}

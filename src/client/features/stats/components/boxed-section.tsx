@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
 import type { BoxedRow } from "@/client/features/stats/lib/stats-view";
 import { waveAt } from "@/client/lib/skeleton-wave";
@@ -141,7 +141,7 @@ export function BoxedRows({ rows }: { rows: readonly BoxedRow[] }) {
 export function BoxNote({ text }: { text: string }) {
   return (
     <p className="mt-2 text-note text-pretty text-muted-foreground">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </p>
   );
 }
@@ -150,7 +150,7 @@ export function BoxNote({ text }: { text: string }) {
 export function BoxedEmpty({ text }: { text: string }) {
   return (
     <p className="rounded-xl border border-border px-4 py-3 text-sm text-pretty text-muted-foreground">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </p>
   );
 }

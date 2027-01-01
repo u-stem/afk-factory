@@ -25,7 +25,7 @@ function render(report: ReportData): string {
   return renderToStaticMarkup(<ReportView report={report} />);
 }
 
-// 見出しを、段と読む文字の並びにする。文節の切れ目の印と、名前の印は、文字だけにする。
+// 見出しを、段と読む文字の並びにする。改行させない部分の印と、名前の印は、文字だけにする。
 function headings(report: ReportData): string[] {
   return [...render(report).matchAll(/<h([1-6])[^>]*>(.*?)<\/h\1>/g)].map(
     (match) => `h${match[1]}:${(match[2] ?? "").replaceAll(/<[^>]*>/g, "")}`,

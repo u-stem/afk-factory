@@ -4,11 +4,11 @@ import {
   BelowFieldReveal,
   FieldError,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
 import { SettingSaveArea } from "@/client/components/setting-save-area";
 import { Button } from "@/client/components/ui/button";
 import { UnitInput } from "@/client/components/unit-input";
+import { WrappedText } from "@/client/components/wrapped-text";
 import {
   type NumberSettingField,
   type SettingTexts,
@@ -119,7 +119,7 @@ export function NumberSettingRow<Field extends NumberSettingField>({
           ? undefined
           : note.map((line) => (
               <p key={line}>
-                <Phrases text={line} />
+                <WrappedText text={line} />
               </p>
             ))
       }
@@ -194,7 +194,7 @@ export function NumberSettingRow<Field extends NumberSettingField>({
               <BelowFieldReveal show={changed !== undefined}>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-note">
                   <p id={changedId} className="text-pretty tabular-nums">
-                    {changed !== undefined && <Phrases text={changed} />}
+                    {changed !== undefined && <WrappedText text={changed} />}
                   </p>
                   <Button
                     type="button"
@@ -222,7 +222,7 @@ export function NumberSettingRow<Field extends NumberSettingField>({
             >
               {notes.map((note) => (
                 <p key={note}>
-                  <Phrases text={note} />
+                  <WrappedText text={note} />
                 </p>
               ))}
             </div>

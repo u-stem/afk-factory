@@ -10,7 +10,7 @@ import {
 } from "@/client/components/markdown-prose";
 import { remarkLiteralFootnotes } from "@/client/lib/agent-footnotes";
 import { rehypeAgentText } from "@/client/lib/agent-text";
-import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
+import { rehypeKeptParts } from "@/client/lib/hast-text";
 import { rehypeSyntaxHighlight } from "@/client/lib/syntax-highlight";
 
 // 脚注は、書かれたとおりの文字にする。GFM の脚注を描くと、同じ `id` と、押せないリンクの行き先が残るため(`remarkLiteralFootnotes`)。
@@ -23,24 +23,12 @@ type RehypePlugins = NonNullable<
 /** 文の見出しの h1 を置く段。置く場所の見出しの、すぐ下の段にする(`demoteHeadings`)。 */
 export type HeadingBase = 2 | 3 | 4;
 
-// リンクを文字に替える変換を、最初に置く。文節の切れ目は、替えた後の文字に入れる。
+// リンクを文字に替える変換を、最初に置く。途中で改行させない部分は、替えた後の文字で決める。
 // 変換の選びは、見出しを置く段ごとに1つずつ作る。描くたびに作り直さないため。
 const REHYPE_PLUGINS = {
-  2: [
-    [rehypeAgentText, { base: 2 }],
-    rehypePhraseBreaks,
-    rehypeSyntaxHighlight,
-  ],
-  3: [
-    [rehypeAgentText, { base: 3 }],
-    rehypePhraseBreaks,
-    rehypeSyntaxHighlight,
-  ],
-  4: [
-    [rehypeAgentText, { base: 4 }],
-    rehypePhraseBreaks,
-    rehypeSyntaxHighlight,
-  ],
+  2: [[rehypeAgentText, { base: 2 }], rehypeKeptParts, rehypeSyntaxHighlight],
+  3: [[rehypeAgentText, { base: 3 }], rehypeKeptParts, rehypeSyntaxHighlight],
+  4: [[rehypeAgentText, { base: 4 }], rehypeKeptParts, rehypeSyntaxHighlight],
 } satisfies Record<HeadingBase, RehypePlugins>;
 
 // リンクは、変換(`rehypeAgentText`)が文字に替える。変換が取りこぼしても、リンクは描かない。
@@ -58,7 +46,7 @@ const dropUrl = () => undefined;
  * 画像は出さず、画像の代わりの文字も出さない。生の HTML は解釈せず、文字として出す。
  * 脚注(`[^1]`)は、脚注として描かず、書かれたとおりの文字で出す。
  * 見出しは、置く場所の見出しの下に収まるよう下げる(`headingBase`)。調査内容の本文の見出しが、調査内容の題より目立たないようにするため。
- * 囲みコードの色分けと、文節の切れ目の改行は、説明と同じである。
+ * 囲みコードの色分けと、改行のしかたは、説明と同じである。
  *
  * @param source Markdown の文。
  * @param headingBase 文の見出しの一番上の段。ページの見出し(h1)の直下なら 2、章の見出し(h2)の下なら 3、調査内容の題(h3)の下なら 4。

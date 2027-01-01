@@ -30,20 +30,6 @@ const TEXT_ALLOWLIST: readonly {
       "the spoken line of a chart joins a name and a value with a space, so a name that ends in Japanese meets a count that starts with a number",
   },
   ...[
-    "src/client/lib/phrase-breaks.small.test.ts",
-    "src/client/lib/phrases.small.test.ts",
-  ].flatMap((file) =>
-    [
-      ["30", "分"],
-      ["0", "分"],
-    ].map((parts) => ({
-      file,
-      text: parts.join(" "),
-      reason:
-        "a sample that keeps a space between a digit and Japanese on purpose; the test checks where a line may break at that space",
-    })),
-  ),
-  ...[
     ["1.5", "倍"],
     ["2", "つ"],
   ].map((parts) => ({

@@ -2,10 +2,10 @@ import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
-import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   HEIGHT_REVEAL,
@@ -66,7 +66,7 @@ function BelowFieldText({
   return (
     <BelowFieldReveal show={message !== undefined}>
       <p id={id} className={`pt-2 text-note text-pretty ${className}`}>
-        {message !== undefined && <Phrases text={message} />}
+        {message !== undefined && <WrappedText text={message} />}
       </p>
     </BelowFieldReveal>
   );
@@ -138,7 +138,7 @@ export function FormAlert({
 }) {
   return (
     <p role="alert" className="text-pretty text-destructive">
-      {message !== undefined && <Phrases key={failures} text={message} />}
+      {message !== undefined && <WrappedText key={failures} text={message} />}
     </p>
   );
 }

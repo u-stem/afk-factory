@@ -2,8 +2,8 @@ import { XIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 
 import { BelowFieldReveal } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type {
   AttachedImage,
   AttachedImages,
@@ -153,7 +153,7 @@ export function AttachedImagesList({ attached }: { attached: AttachedImages }) {
       </p>
       <BelowFieldReveal show={lostCount > 0}>
         <p className="pt-3 text-note text-pretty text-destructive">
-          <Phrases text={lostImagesText(lostCount)} />
+          <WrappedText text={lostImagesText(lostCount)} />
         </p>
       </BelowFieldReveal>
       {/* 読み上げに伝える領域は、断る前から置いておく。 */}
@@ -167,7 +167,7 @@ export function AttachedImagesList({ attached }: { attached: AttachedImages }) {
               // 同じ名前のファイルが並ぶことがある。並びは、断るたびに作り直す。
               // oxlint-disable-next-line react/no-array-index-key -- 並びは途中で変わらない
               <li key={index}>
-                <Phrases text={imageRefusalText(refusal)} />
+                <WrappedText text={imageRefusalText(refusal)} />
               </li>
             ))}
           </ul>

@@ -5,7 +5,7 @@ import {
   rehypeAgentText,
   replaceLinksWithText,
 } from "@/client/lib/agent-text";
-import type { HastNode } from "@/client/lib/phrase-breaks";
+import type { HastNode } from "@/client/lib/hast-text";
 
 function text(value: string): HastNode {
   return { type: "text", value };

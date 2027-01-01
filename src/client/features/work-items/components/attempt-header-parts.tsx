@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
@@ -20,7 +20,7 @@ export function AttemptPullRequest({
     <p className="pt-0.5 text-note text-muted-foreground tabular-nums">
       <span className="relative z-10">
         <ExternalLink href={pullRequest.url}>
-          <Phrases text={`PR #${pullRequest.number}`} />
+          <WrappedText text={`PR #${pullRequest.number}`} />
         </ExternalLink>
       </span>
     </p>
@@ -50,7 +50,7 @@ export function AttemptReportNote({
           {itemKind === "review" ? "レビュー結果を開く" : "調査結果を開く"}
         </Link>
       ) : (
-        <Phrases text="この回の結果はやり直しで破棄されました" />
+        <WrappedText text="この回の結果はやり直しで破棄されました" />
       )}
     </p>
   );
@@ -69,7 +69,7 @@ export function AttemptReportNote({
 export function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-note text-muted-foreground">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </p>
   );
 }

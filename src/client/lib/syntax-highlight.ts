@@ -1,6 +1,6 @@
 import { common, createLowlight } from "lowlight";
 
-import { type HastNode, MAX_TREE_DEPTH } from "@/client/lib/phrase-breaks";
+import { type HastNode, MAX_TREE_DEPTH } from "@/client/lib/hast-text";
 
 /**
  * highlight.js が登録していない、SQL の方言の名前。`sql` の別名にする。

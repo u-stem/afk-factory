@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 
-import type { HastNode } from "@/client/lib/phrase-breaks";
+import type { HastNode } from "@/client/lib/hast-text";
 import {
   highlightCodeBlocks,
   MARKDOWN_HIGHLIGHT_MAX_CHARS,

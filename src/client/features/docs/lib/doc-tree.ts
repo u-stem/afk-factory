@@ -1,5 +1,5 @@
 import { headingAnchor } from "@/client/features/docs/lib/doc-text";
-import { type HastNode, hastText } from "@/client/lib/phrase-breaks";
+import { type HastNode, hastText } from "@/client/lib/hast-text";
 
 /** 囲みの種類。GitHub の Markdown の `> [!NOTE]` などの書き方を使い、GitHub で開いても囲みになるようにする。 */
 const CALLOUT_KINDS = ["note", "tip", "warning"] as const;

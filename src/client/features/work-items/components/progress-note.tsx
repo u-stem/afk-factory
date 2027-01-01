@@ -1,4 +1,4 @@
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { formatMinutes } from "@/shared/duration";
 import { REVISION_MARK, type RunProgressNote } from "@/shared/run-labels";
 
@@ -19,9 +19,9 @@ export function ProgressNote({
   return (
     <>
       {progress.revision && `${REVISION_MARK} · `}
-      <Phrases text={progress.phase} />
+      <WrappedText text={progress.phase} />
       {" · "}
-      <Phrases text={formatMinutes(now - progress.activeSinceMs)} />
+      <WrappedText text={formatMinutes(now - progress.activeSinceMs)} />
     </>
   );
 }

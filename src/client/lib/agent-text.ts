@@ -2,7 +2,7 @@ import {
   type HastNode,
   hastText,
   MAX_TREE_DEPTH,
-} from "@/client/lib/phrase-breaks";
+} from "@/client/lib/hast-text";
 
 // 見えている文字が、行き先そのものか。`www.example.com` の自動リンクは、行き先に `http://` が付くので、付く前の形も同じとみなす。
 function showsHref(visible: string, href: string): boolean {

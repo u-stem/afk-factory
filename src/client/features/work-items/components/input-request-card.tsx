@@ -15,11 +15,11 @@ import {
 } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type {
   WorkItemDetail,
   WorkItemStatus,
@@ -92,7 +92,7 @@ function PathList({
       </ul>
       {more !== undefined && (
         <span className="mt-1 block text-muted-foreground text-pretty">
-          <Phrases text={more} />
+          <WrappedText text={more} />
         </span>
       )}
     </>
@@ -108,7 +108,7 @@ function FlagItem({
   const reasonId = useId();
   const reason = (text: string) => (
     <span id={reasonId} className="text-pretty">
-      <Phrases text={text} />
+      <WrappedText text={text} />
     </span>
   );
   if (flag.paths.length <= INLINE_PATHS_MAX) {
@@ -135,7 +135,7 @@ function FlagItem({
 // パスが多い並びは、件数の文の後ろに、一覧を開くボタンを置いて畳む(`DisclosedList`)。
 // `labelId` は、行の見出し(`dt`)の `id`で、一覧を開くボタンの名前に足す。
 function FactValue({ row, labelId }: { row: InputFactRow; labelId: string }) {
-  const text = row.text !== "" && <Phrases text={row.text} />;
+  const text = row.text !== "" && <WrappedText text={row.text} />;
   const folded = row.paths !== undefined && row.paths.length > INLINE_PATHS_MAX;
   return (
     <>
@@ -249,17 +249,17 @@ function LastMessage({
         {INPUT_REQUEST_TEXTS.messageHeading}
       </h3>
       <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
-        <Phrases text={INPUT_REQUEST_TEXTS.messageNote} />
+        <WrappedText text={INPUT_REQUEST_TEXTS.messageNote} />
       </p>
       {stop.agentMessage === null ? (
         <p className="mt-2 text-note text-muted-foreground text-pretty">
-          <Phrases text={INPUT_REQUEST_TEXTS.messageGone} />
+          <WrappedText text={INPUT_REQUEST_TEXTS.messageGone} />
         </p>
       ) : (
         <>
           {stop.agentMessageTruncated && (
             <p className="mt-2 text-xs text-muted-foreground text-pretty">
-              <Phrases text={INPUT_REQUEST_TEXTS.messageTruncated} />
+              <WrappedText text={INPUT_REQUEST_TEXTS.messageTruncated} />
             </p>
           )}
           <div className="mt-3">
@@ -293,19 +293,19 @@ function Brief({
   return (
     <>
       <p className="text-base/6 font-medium text-pretty wrap-anywhere">
-        <Phrases text={brief.headline} />
+        <WrappedText text={brief.headline} />
       </p>
       {brief.facts.length > 0 && (
         <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm/5 text-pretty wrap-anywhere marker:text-muted-foreground">
           {brief.facts.map((fact, index) => (
             <li key={`${index}-${fact}`}>
-              <Phrases text={fact} />
+              <WrappedText text={fact} />
             </li>
           ))}
         </ul>
       )}
       <p className="mt-2 text-xs text-muted-foreground text-pretty">
-        <Phrases text={INPUT_REQUEST_TEXTS.briefNote} />
+        <WrappedText text={INPUT_REQUEST_TEXTS.briefNote} />
       </p>
       <div className="mt-3">
         <FoldRow
@@ -373,7 +373,7 @@ function NoteField({ form }: { form: InputRequestForm }) {
             </span>
           </Label>
           <p id={hintId} className="text-xs text-muted-foreground text-pretty">
-            <Phrases text={INPUT_REQUEST_TEXTS.noteHint} />
+            <WrappedText text={INPUT_REQUEST_TEXTS.noteHint} />
           </p>
         </div>
         <Textarea
@@ -449,7 +449,7 @@ function ContinueRow({
     <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
       <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
         <p id={hintId} className="text-xs text-muted-foreground text-pretty">
-          <Phrases text={hint.join("")} />
+          <WrappedText text={hint.join("")} />
         </p>
         <FormAlert message={form.errors.form} failures={form.failures} />
       </div>
@@ -609,7 +609,7 @@ function Answered({ stop }: { stop: InputRequest }) {
   return (
     <div className="mt-6">
       <p className="text-note text-pretty">
-        <Phrases text={answeredText(stop.note)} />
+        <WrappedText text={answeredText(stop.note)} />
       </p>
       {hasNote && (
         <div className="mt-2 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
@@ -617,7 +617,7 @@ function Answered({ stop }: { stop: InputRequest }) {
             {INPUT_REQUEST_TEXTS.noteHeading}
           </p>
           <p className="mt-0.5 text-note leading-relaxed text-pretty whitespace-pre-wrap">
-            <Phrases text={stop.note ?? ""} />
+            <WrappedText text={stop.note ?? ""} />
           </p>
         </div>
       )}

@@ -11,6 +11,8 @@
   /* Safari は body を、Chrome は html をスクロールの根とみなすので、両方に付ける。 */
   :root {
     @apply font-sans;
+    /* 小さいかなと長音記号(「ょ」「ー」)を、行の頭に置かない。「サーバ」と「ー」を、別の行に分けないため。 */
+    line-break: strict;
     overscroll-behavior: none;
     /* 留まる上の帯の、画面の上端からの位置。開いたときの位置と同じにし、流し始めても帯が動かないようにする。 */
     /* スマホの幅では、本文の領域が画面の端まで広がるので、時計の分だけ下げる。 */
@@ -247,7 +249,7 @@ html[data-reordering] * {
 }
 
 /* 前の文字との間で改行させない。WORD JOINER(U+2060)は写した文字列に入らない。 */
-/* class は phrases.ts の keepTogetherClassName が付ける。理由もそこにある。 */
+/* class は path-text.tsx の PathText が付ける。理由もそこにある。 */
 @utility keep-with-previous {
   &::before {
     content: "\2060";

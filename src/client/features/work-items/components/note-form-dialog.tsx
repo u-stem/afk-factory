@@ -11,10 +11,10 @@ import {
   SaveButton,
 } from "@/client/components/form-feedback";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
-import { Phrases } from "@/client/components/phrases";
 import { PlainTextarea } from "@/client/components/plain-textarea";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import type { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import { usePhoneWidth } from "@/client/hooks/use-phone-width";
@@ -125,8 +125,7 @@ export function NoteFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      // 説明は、文節の切れ目でだけ改行する。
-      description={<Phrases text={description} />}
+      description={<WrappedText text={description} />}
       {...dialogProps}
       // 下書きか、画面のメモリに残る。
       losesInput={false}

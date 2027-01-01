@@ -1,8 +1,8 @@
 import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type {
   Run,
   WorkItemKind,
@@ -311,14 +311,14 @@ export function Attempt({
                   swapKey={pausedRunHint(run, continuationHold)}
                   className="text-note text-pretty text-muted-foreground"
                 >
-                  <Phrases text={pausedRunHint(run, continuationHold)} />
+                  <WrappedText text={pausedRunHint(run, continuationHold)} />
                 </StateSwap>
               </BodyPart>
             )}
             {restartsFromBeginning(run) && (
               <BodyPart key="canceled">
                 <p className="text-note text-pretty text-muted-foreground">
-                  <Phrases text="やり直すと新しい回として最初から進めます。" />
+                  <WrappedText text="やり直すと新しい回として最初から進めます。" />
                 </p>
               </BodyPart>
             )}

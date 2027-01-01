@@ -2,8 +2,8 @@ import { Fragment } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { DesignFold } from "@/client/features/work-items/components/design-fold";
 import { DesignSectionLabel } from "@/client/features/work-items/components/design-section-label";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
@@ -176,7 +176,7 @@ export function DesignRefutationContent({
       </DesignSectionLabel>
       {(left.length > 0 || !folds) && (
         <p className={cn("text-sm/relaxed", prominent ? "mt-2" : "mt-0.5")}>
-          <Phrases text={result} />
+          <WrappedText text={result} />
         </p>
       )}
       <LimitPlaceNote text={refutationLimitPlaceText(refutation)} />

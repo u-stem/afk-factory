@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { redoGateDocument } from "@/client/features/work-items/api/work-items-api";
 import { NoteFormDialog } from "@/client/features/work-items/components/note-form-dialog";
 import { useGateRedoForm } from "@/client/features/work-items/hooks/use-gate-redo-form";
@@ -32,7 +32,7 @@ function GivenAnswers({ answers }: { answers: readonly SaidAnswer[] }) {
         {answers.map(({ question, answer }, index) => (
           <div key={`${index}-${question}`} className="py-2">
             <dt className="text-xs/5 text-pretty text-muted-foreground">
-              <Phrases text={question} />
+              <WrappedText text={question} />
             </dt>
             <dd className="text-sm/6 wrap-anywhere">{answer}</dd>
           </div>

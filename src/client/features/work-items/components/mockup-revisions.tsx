@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import {
@@ -34,7 +34,7 @@ function Revision({
         {spent !== undefined && <span className="tabular-nums">{spent}</span>}
       </p>
       <p className="mt-1 text-note leading-relaxed text-pretty whitespace-pre-wrap wrap-anywhere">
-        <Phrases text={revision.note} />
+        <WrappedText text={revision.note} />
       </p>
       {places !== undefined && (
         <p className="mt-1 text-xs/relaxed wrap-anywhere text-muted-foreground">

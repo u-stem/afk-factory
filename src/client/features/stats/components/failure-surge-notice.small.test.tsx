@@ -11,7 +11,7 @@ const html = renderToStaticMarkup(
     now={new Date(2026, 11, 25, 9, 0)}
   />,
 );
-// 文は、文節ごとの要素に分かれる。
+// 文は、途中で改行させない部分ごとの要素に分かれる。
 const text = html.replaceAll(/<[^>]*>/g, "");
 
 describe("FailureSurgeNotice", () => {

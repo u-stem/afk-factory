@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { TextPart } from "@/client/lib/text-parts";
 
 // 全角の開きかっこ。
@@ -10,7 +10,7 @@ const OPENING_BRACKET = /^[（「『［【〔]/u;
 /**
  * 文の片を並べる。名前の片は、コードの字体で出す。
  *
- * ただの文の片は、文節の切れ目でだけ改行する(`Phrases`)。隣の名前の片の文字を渡し、`` `GITHUB_TOKEN` を`` の「を」を行の頭に置かない。
+ * ただの文の片は、ふつうに折り返す(`WrappedText`)。
  * 名前の片は途中で折らない。パスは `/` の後でだけ折る(`PathText`)。名前の片に接するかっこは、字の空きを詰める(`halt`)。
  * `nowrap` の片(操作の名前)も、途中で折らない。
  * 名前の片の後に続く開きかっこの前では、改行してよい。
@@ -29,16 +29,14 @@ export function TextParts({ parts }: { parts: readonly TextPart[] }) {
       );
     }
     if (part.nowrap === true) {
-      // 中に改行の切れ目(`<wbr>`)を置かないよう、`Phrases` を通さない。WebKit は、`nowrap` の中の `<wbr>` でも折り返したため。
+      // もう包んであるので、`WrappedText` を通さない。
       return (
         <span key={index} className="whitespace-nowrap">
           {part.text}
         </span>
       );
     }
-    // 名前の片と、途中で改行しない片は、中を包まずに出すので、端が記号の並びでも、隣の文字として扱う(`PhraseEdges`)。
     const previous = parts[index - 1];
-    const next = parts[index + 1];
     return (
       <Fragment key={index}>
         {/* 英数字と開きかっこの間(`API_KEY（`)には、改行の切れ目がない。WebKit では、狭い幅で、かっこの後から折れた。 */}
@@ -47,16 +45,7 @@ export function TextParts({ parts }: { parts: readonly TextPart[] }) {
         <span
           className={part.tight ? "[font-feature-settings:'halt']" : undefined}
         >
-          <Phrases
-            text={part.text}
-            edges={{
-              before: previous?.text ?? "",
-              beforeKeptAsIs:
-                previous?.code === true || previous?.nowrap === true,
-              after: next?.text ?? "",
-              afterKeptAsIs: next?.code === true || next?.nowrap === true,
-            }}
-          />
+          <WrappedText text={part.text} />
         </span>
       </Fragment>
     );

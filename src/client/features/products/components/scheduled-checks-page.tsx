@@ -8,7 +8,7 @@ import {
 } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import { useOnPhone } from "@/client/components/phone-mode";
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { ScheduledCheckSection } from "@/client/features/products/components/scheduled-check-section";
 import {
@@ -28,7 +28,7 @@ function RegistrationGuide({ none }: { none: boolean }) {
     <div className="grid gap-3 pt-9 text-sm text-pretty text-muted-foreground">
       {none && <p>点検はまだありません</p>}
       <p>
-        <Phrases text="リポジトリに登録したコマンドを定期的に実行し、問題が見つかるとタスクを追加します。" />
+        <WrappedText text="リポジトリに登録したコマンドを定期的に実行し、問題が見つかるとタスクを追加します。" />
       </p>
       <p>
         リポジトリの{" "}

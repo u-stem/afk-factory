@@ -5,10 +5,10 @@ import {
   FieldError,
   FieldHint,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
 import { SettingSaveArea } from "@/client/components/setting-save-area";
 import { UnitInput } from "@/client/components/unit-input";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { useRunLimitsForm } from "@/client/features/products/hooks/use-run-limits-form";
 import {
@@ -150,7 +150,7 @@ export function RunLimitsRow({
             >
               {startNotes.map((note) => (
                 <p key={note}>
-                  <Phrases text={note} />
+                  <WrappedText text={note} />
                 </p>
               ))}
             </div>

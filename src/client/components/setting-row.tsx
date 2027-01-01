@@ -1,7 +1,7 @@
 import { type ReactNode, use } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { SettingHeadingLevel } from "@/client/components/setting-group";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { cn } from "@/client/lib/utils";
 
 /**
@@ -91,7 +91,7 @@ export function SettingRow({
             id={descriptionId}
             className="mt-0.5 text-note text-pretty text-muted-foreground"
           >
-            <Phrases text={description} />
+            <WrappedText text={description} />
           </p>
         )}
         {note !== undefined && (

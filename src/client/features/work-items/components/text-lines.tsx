@@ -1,4 +1,4 @@
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 
 /**
  * 文の並び。順のあるものは番号を、ないものは点を付ける。設計の要点と、画面のモックアップの下で使う。
@@ -29,7 +29,7 @@ export function TextLines({
             )}
           </span>
           <span className="min-w-0 wrap-anywhere">
-            <Phrases text={text} />
+            <WrappedText text={text} />
           </span>
         </li>
       ))}

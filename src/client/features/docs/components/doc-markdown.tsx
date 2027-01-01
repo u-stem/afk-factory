@@ -20,10 +20,10 @@ import {
 } from "@/client/features/docs/lib/doc-tree";
 import { isPlainClick } from "@/client/lib/click";
 import { diagramSourceOf } from "@/client/lib/diagram-source";
-import { hastText, rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
+import { hastText, rehypeKeptParts } from "@/client/lib/hast-text";
 import { cn } from "@/client/lib/utils";
 
-const REHYPE_PLUGINS = [rehypeDocTree, rehypePhraseBreaks];
+const REHYPE_PLUGINS = [rehypeDocTree, rehypeKeptParts];
 
 // 囲みの名前とアイコン。色では分けない(docs/ui/principles.md の「色」)。
 const CALLOUTS = {
@@ -167,7 +167,7 @@ const COMPONENTS: Components = {
 // 手順の下の一覧は、手順の説明である。点を付けず、控えめな色の文にして、手順の名前を目立たせる。
 // 番号は `counter` で付け、一覧の意味(読み上げの「1、2、3」)は、`ol` のまま残す。
 // 表は、本文の幅いっぱいに広げる。説明の表と違い、列の中身を、狭い画面でも読める長さに書くため。
-// 最初の列は、本文が広ければ折らない。`<wbr>` は `nowrap` の中でも折れるので、切れ目ごと消す。
+// 最初の列は、本文が広ければ折らない。
 const DOC_PROSE = cn(
   "[&_h2]:mt-[2em] [&_h2]:mb-[.6em] [&_h3]:mt-[1.75em]",
   "[&>ol]:my-[1.25em] [&>ol]:list-none [&>ol]:ps-0 [&>ol]:[counter-reset:step]",
@@ -175,7 +175,7 @@ const DOC_PROSE = cn(
   "[&>ol>li]:before:absolute [&>ol>li]:before:top-0 [&>ol>li]:before:left-0 [&>ol>li]:before:grid [&>ol>li]:before:size-6 [&>ol>li]:before:place-items-center [&>ol>li]:before:rounded-full [&>ol>li]:before:border [&>ol>li]:before:border-border [&>ol>li]:before:bg-muted [&>ol>li]:before:text-xs [&>ol>li]:before:font-medium [&>ol>li]:before:tabular-nums [&>ol>li]:before:content-[counter(step)]",
   "[&>ol>li:not(:last-child)]:after:absolute [&>ol>li:not(:last-child)]:after:top-7 [&>ol>li:not(:last-child)]:after:bottom-1 [&>ol>li:not(:last-child)]:after:left-3 [&>ol>li:not(:last-child)]:after:w-px [&>ol>li:not(:last-child)]:after:bg-border",
   "[&>ol>li]:font-medium [&>ol>li>ul]:mt-1 [&>ol>li>ul]:list-none [&>ol>li>ul]:ps-0 [&>ol>li>ul]:font-normal [&>ol>li>ul]:text-muted-foreground [&>ol>li>ul>li]:ps-0",
-  "prose-table:w-full [&_:is(th,td):first-child]:whitespace-nowrap @4xl:[&_td:first-child_wbr]:hidden [&_td:first-child]:font-medium [&_th]:text-note [&_th]:font-medium [&_th]:text-muted-foreground",
+  "prose-table:w-full @4xl:[&_:is(th,td):first-child]:whitespace-nowrap [&_td:first-child]:font-medium [&_th]:text-note [&_th]:font-medium [&_th]:text-muted-foreground",
 );
 
 /**

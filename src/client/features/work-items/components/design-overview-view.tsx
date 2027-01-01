@@ -1,7 +1,7 @@
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { OverviewFigure } from "@/client/features/work-items/components/overview-figure";
 import { OverviewSection } from "@/client/features/work-items/components/overview-heading";
 import { TextLines } from "@/client/features/work-items/components/text-lines";
@@ -43,11 +43,11 @@ export function DesignOverviewContent({
     <div className="space-y-9 pt-1 pb-2">
       <div>
         <p className="text-xl/8 font-semibold text-pretty">
-          <Phrases text={overview.headline} />
+          <WrappedText text={overview.headline} />
         </p>
         {overview.reason !== null && (
           <p className="mt-2 text-sm/6 text-pretty text-muted-foreground">
-            <Phrases text={overview.reason} />
+            <WrappedText text={overview.reason} />
           </p>
         )}
       </div>
@@ -60,7 +60,7 @@ export function DesignOverviewContent({
           <ul className="mt-1.5 space-y-1 text-sm/6">
             {overview.irreversible.map((text, index) => (
               <li key={`${index}-${text}`} className="wrap-anywhere">
-                <Phrases text={text} />
+                <WrappedText text={text} />
               </li>
             ))}
           </ul>
@@ -68,7 +68,7 @@ export function DesignOverviewContent({
       )}
       <OverviewSection title={TEXTS.change}>
         <p className="text-sm/6 text-pretty">
-          <Phrases text={change.text} />
+          <WrappedText text={change.text} />
         </p>
         {mockup && <div className="mt-3">{mockup}</div>}
         {change.figure !== null && (
@@ -102,10 +102,10 @@ export function DesignOverviewContent({
             {overview.alternatives.map(({ option, reason }, index) => (
               <div key={`${index}-${option}`} className="wrap-anywhere">
                 <dt>
-                  <Phrases text={option} />
+                  <WrappedText text={option} />
                 </dt>
                 <dd className="text-muted-foreground">
-                  <Phrases text={reason} />
+                  <WrappedText text={reason} />
                 </dd>
               </div>
             ))}

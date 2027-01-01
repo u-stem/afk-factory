@@ -3,7 +3,6 @@ import { AnimatePresence, useIsPresent } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { PullDownBackdrop, PullDownPane } from "@/client/components/pull-down";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -12,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { useMediaQuery } from "@/client/hooks/use-media-query";
 import { usePullDown } from "@/client/hooks/use-pull-down";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -101,9 +101,8 @@ function Heading({
   return (
     <div className="flex items-start gap-3 px-6 pt-5 pb-4">
       <div className="grid min-w-0 flex-1 gap-1.5">
-        {/* 見出しは、文節の切れ目でだけ改行する(docs/ui/principles.md の「日本語の改行」)。 */}
         <DialogTitle className="text-lg leading-tight font-semibold">
-          <Phrases text={title} />
+          <WrappedText text={title} />
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </div>

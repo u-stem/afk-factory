@@ -34,6 +34,6 @@ describe("PatternNote", () => {
   });
 
   test("lets a long word wrap inside the column", () => {
-    expect(html("a".repeat(200))).toContain("[overflow-wrap:anywhere]");
+    expect(html("a".repeat(200))).toContain("wrap-anywhere");
   });
 });

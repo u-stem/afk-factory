@@ -13,7 +13,6 @@ import {
   ConfirmButton,
   ConfirmDialog,
 } from "@/client/components/confirm-dialog";
-import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
@@ -21,6 +20,7 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useRemoveWorkItemImage } from "@/client/features/work-items/hooks/use-remove-work-item-image";
@@ -413,7 +413,7 @@ export function WorkItemImages({
       )}
       {failuresText !== undefined && (
         <p className="mt-3 text-note text-pretty text-muted-foreground">
-          <Phrases text={failuresText} />
+          <WrappedText text={failuresText} />
         </p>
       )}
     </section>

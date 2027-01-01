@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { WrappedText } from "@/client/components/wrapped-text";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useRecordingVideo } from "@/client/features/work-items/hooks/use-recording-video";
 import {
@@ -125,7 +125,7 @@ export function RunRecording({
   if (recording.outcome === "not_recorded") {
     return (
       <p className="text-note text-pretty text-muted-foreground">
-        <Phrases text={recordingReasonText(recording.reason)} />
+        <WrappedText text={recordingReasonText(recording.reason)} />
       </p>
     );
   }

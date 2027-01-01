@@ -1,5 +1,5 @@
-import type { HastNode } from "@/client/lib/phrase-breaks";
-import { hastText } from "@/client/lib/phrase-breaks";
+import type { HastNode } from "@/client/lib/hast-text";
+import { hastText } from "@/client/lib/hast-text";
 
 const DIAGRAM_CLASS = "language-mermaid";
 

@@ -1,7 +1,7 @@
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { WrappedText } from "@/client/components/wrapped-text";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   type FindingItem,
@@ -58,7 +58,7 @@ function FindingReply({
       {done.length > 0 && (
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
           <span>
-            <Phrases text={done.join(" · ")} />
+            <WrappedText text={done.join(" · ")} />
           </span>
           {link !== null && (
             <span className="whitespace-nowrap">
@@ -129,7 +129,7 @@ export function RequestFindingsView({
         </span>
         {summary !== null && (
           <span className="text-muted-foreground">
-            <Phrases text={summary} />
+            <WrappedText text={summary} />
           </span>
         )}
       </p>

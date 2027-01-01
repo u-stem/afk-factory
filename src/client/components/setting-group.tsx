@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use, useId } from "react";
 
-import { Phrases } from "@/client/components/phrases";
+import { WrappedText } from "@/client/components/wrapped-text";
 
 /**
  * 次に置く見出しの段(`<h2>` なら 2)。箱と行の見出しは、この段で描く。
@@ -58,7 +58,7 @@ export function SettingGroup({
           id={descriptionId}
           className="mt-1 text-note text-pretty text-muted-foreground"
         >
-          <Phrases text={description} />
+          <WrappedText text={description} />
         </p>
       )}
       <div className="@container not-first:mt-2 rounded-xl border border-border">
@@ -71,7 +71,7 @@ export function SettingGroup({
       </div>
       {footer !== undefined && (
         <p className="mt-2 text-note text-pretty text-muted-foreground tabular-nums">
-          <Phrases text={footer} />
+          <WrappedText text={footer} />
         </p>
       )}
     </section>
