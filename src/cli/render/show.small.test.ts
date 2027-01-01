@@ -4362,7 +4362,7 @@ describe("renderDetail", () => {
         [],
         PLAIN,
       );
-      const at = lines.indexOf("PR の本文に見てほしい点が2つあります");
+      const at = lines.indexOf("PR のマージの前に決めることが2つあります");
 
       expect(lines[at + 1]).toBe(
         "  PR で読み、答えを決めてからマージしてください。",
@@ -4372,7 +4372,7 @@ describe("renderDetail", () => {
     test("tells nothing without a point", () => {
       const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
 
-      expect(lines.join("\n")).not.toContain("見てほしい点");
+      expect(lines.join("\n")).not.toContain("マージの前に決めること");
     });
   });
 

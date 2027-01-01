@@ -13,6 +13,7 @@ import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
 import { COMPOSE_PATH, CONFIG_PATH } from "@/server/domain/config-rules";
 import { SETUP_SKILL_INVOCATION } from "@/server/domain/extension";
 import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import { PR_SECTIONS } from "@/server/domain/pr-sections";
 import { PR_NOTE_GUIDANCE, SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import { setsUpDocker, type WorkItem } from "@/server/domain/work-item";
@@ -71,7 +72,7 @@ const SETUP_ANSWER_FORMAT_LINES = [
 /**
  * 初期設定のタスクの PR のタイトルと本文を書くよう頼む文を作る。
  *
- * 普通の PR の頼み(`prTextPrompt`)に、見てほしい点と、設定に入れなかったコマンドを、別の欄で答えさせる頼みを足す。
+ * 普通の PR の頼み(`prTextPrompt`)に、人が決める点と、設定に入れなかったコマンドを、別の欄で答えさせる頼みを足す。
  * この2つは、ファクトリーが、決まった形で本文に足す。エージェントの本文には書かせない。
  * 型は、リポジトリのファイルから読んだ信頼しないデータを含むので、閉じられない区切りに入れて渡す(`prTemplateParts`)。
  * 題は、普通の PR の頼みと同じく、この作業のコミットのメッセージの件名と、同じ形と言語で書かせる。
@@ -110,7 +111,7 @@ export function setupPrTextPrompt(
       `- 2つの欄と本文は、次のとおりに書いてください。詳しくは、\`${SETUP_SKILL_INVOCATION}\` の「PR に添える説明」にあります。`,
       ...PR_NOTE_GUIDANCE.map((line) => `  - ${line}`),
     ].join("\n"),
-    "- `reviewPoints` と `excluded` は、ファクトリーが決まった形で本文に足すので、`body` には書かないでください。テンプレートに「見てほしい点」の欄があれば、節ごと消してください。",
+    `- \`reviewPoints\` と \`excluded\` は、ファクトリーが決まった形で本文に足すので、\`body\` には書かないでください。テンプレートに「${PR_SECTIONS.yourTurn}」の節があれば、見出しと点を消し、「${PR_SECTIONS.afterMerge}」の行だけを、することがあるときに残してください。`,
     "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
     "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。",
     "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。",

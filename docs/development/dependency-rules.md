@@ -233,4 +233,5 @@ knip は、`src/client/components/ui/` の部品も、どこからも import さ
   - `src/architecture.medium.test.ts`
 - 検査の実行のされ方を変えるときは、`lefthook.yml`、`.github/workflows/ci.yml`、CLAUDE.md の確認コマンドも揃える
 - 設定ファイルを変えたら、PR の「影響の範囲」に必ず書く
+  - ファクトリーの PR では、「起こりうること」に書く
   - 折りたたみの外に書き、検査を弱める変更に、読む人が気づけるようにするため
