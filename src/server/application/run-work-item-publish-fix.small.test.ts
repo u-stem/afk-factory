@@ -543,7 +543,8 @@ describe("publish with the fix of the review findings", () => {
 
       expect(
         world.diffs.filter((read) => read.to === FIXED).map((r) => r.from),
-      ).toEqual([HEAD, START, BASE]);
+        // 1回目は、画面のコードを変えたかを、検証の前に読む。
+      ).toEqual([HEAD, HEAD, START, BASE]);
     });
 
     test("writes the text of the pull request after the fix", async () => {

@@ -321,6 +321,12 @@ function setUp(options: Options = {}) {
                 fixStageSpent: { ...fixSpent },
               },
       },
+      unseenScreens: {
+        jsonSchema: "{}",
+        parse: () => [
+          { screen: "dialog", state: "can_look", reason: "not yet" },
+        ],
+      },
       findingAnswers: {
         jsonSchema: "{}",
         parse: (value) =>
@@ -423,6 +429,30 @@ function recordOf(world: ReturnType<typeof setUp>): FinishedPrePrReviewFix {
   if (fix?.state !== "finished") throw new Error("no finished record");
   return fix;
 }
+
+describe("the look at the screens in fixPrePrFindings", () => {
+  test("has the agent look at the screens that the fix changed, before the checks", async () => {
+    const world = setUp({
+      works: [{ tip: FIXED }],
+      changed: ["src/page.tsx"],
+    });
+
+    expect((await world.run())?.head).toBe(FIXED);
+    expect(
+      world.prompts.filter(({ prompt }) => prompt.includes("- dialog")),
+    ).toHaveLength(2);
+    expect(world.changesFrom[0]).toEqual({ from: HEAD, to: FIXED });
+  });
+
+  test("verifies what the look repaired", async () => {
+    const world = setUp({
+      works: [{ tip: FIXED }, { tip: FIXED_AGAIN }],
+      changed: ["src/page.tsx"],
+    });
+
+    expect((await world.run())?.head).toBe(FIXED_AGAIN);
+  });
+});
 
 describe("fixPrePrFindings", () => {
   describe("when there is nothing to fix", () => {
@@ -696,7 +726,11 @@ describe("fixPrePrFindings", () => {
 
       await world.run();
 
-      expect(world.changesFrom).toEqual([{ from: HEAD, to: FIXED }]);
+      // 1回目は、画面のコードを変えたかを、検証の前に読む。
+      expect(world.changesFrom).toEqual([
+        { from: HEAD, to: FIXED },
+        { from: HEAD, to: FIXED },
+      ]);
     });
 
     test("ignores the file that the scan excludes from the start commit", async () => {

@@ -26,6 +26,43 @@ export async function isAt(
 }
 
 /**
+ * エージェントの作業の後の、ブランチの状態を読む。
+ *
+ * 履歴を読めなければ、ログに残し、`moved` と見なす。
+ *
+ * @param context 準備を終えた実行。
+ * @param head 作業の前の先頭のコミット。
+ * @returns `moved` は、ブランチを離れたか、`head` の子孫でなくなった。`unchanged` は、`head` のまま。`advanced` は、`head` の上にコミットが足された。
+ */
+export async function branchAfterWork(
+  context: RunContext,
+  head: string,
+): Promise<"moved" | "unchanged" | "advanced"> {
+  const { deps, run } = context;
+  const branch = await deps.git.currentBranch(context.worktree);
+  if (branch !== run.branch) return "moved";
+  const tip = await deps.git.branchHead(
+    run.repository,
+    context.worktree,
+    run.branch,
+  );
+  if (tip === undefined) return "moved";
+  if (tip === head) return "unchanged";
+  try {
+    return (await deps.git.isAncestor(run.repository, head, tip))
+      ? "advanced"
+      : "moved";
+  } catch (error) {
+    context.stop.check();
+    deps.logError(
+      `Failed to read the history of the branch of run ${run.id} after the work:`,
+      error,
+    );
+    return "moved";
+  }
+}
+
+/**
  * 作業のフォルダを、検証済みのコミットに戻す。コミットも、変更も、新しいファイルも消える。git が無視するファイルは残る。
  *
  * 戻せなければ、作業のフォルダの状態を言えないので、PR を作らず、失敗(`publish_failed`)にする。止めた後の失敗は、止めた側が書く。

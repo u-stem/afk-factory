@@ -110,6 +110,7 @@ import {
   revisionTask,
   startsAtVerification,
 } from "@/server/application/run-work-item-revise";
+import { lookAfterWork } from "@/server/application/run-work-item-screen-look";
 import {
   screenshotScriptFor,
   settleInterruptedScreenshots,
@@ -1056,6 +1057,8 @@ async function askForWork(context: RunContext): Promise<void> {
     ),
     "build",
   );
+  // 検証の前に見させる。見て直したコミットも、ほかの変更と同じに、検証と PR 前のレビューを通すため。
+  await lookAfterWork(context);
 }
 
 // 続きの実行のエージェントに、まだ渡していない止まり。古い順。

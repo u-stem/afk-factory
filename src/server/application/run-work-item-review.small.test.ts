@@ -1079,6 +1079,7 @@ function setUp(options: Options = {}) {
       parseResolvedFindings: () => [],
     },
     findingAnswers: { jsonSchema: "{}", parse: () => undefined },
+    unseenScreens: { jsonSchema: "{}", parse: () => undefined },
     // PR の本文の主張の判定は、主張を1つも挙げない。
     claimJudge: { jsonSchema: "{}", parse: () => [] },
     setupPrText: {

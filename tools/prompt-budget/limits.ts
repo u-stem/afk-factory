@@ -140,6 +140,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   fixFindingsPrompt: 1_800,
   // 残した同じ症状の、書き方と起きることも書かせる語と、別の書き方を試せなかったことも書かせる文を、`entryRepliesPrompt` と同じに足したので上げた。
   findingAnswersPrompt: 900,
+  // 見ていない画面を、コードが見分けられる形で挙げさせる。画面のコードを変えた作業の後にだけ頼む。
+  unseenScreensPrompt: 700,
+  lookAtScreensPrompt: 500,
   claimJudgePrompt: 3_100,
   // 決まっていない点を、人が選んで答えられる問いにさせる文を足したので上げた。書かないと、同じことを聞く点が何件も並び、どう答えればよいかも、読む人が考えることになる。
   // 結論の文、ほかの答えで要らなくなる問い、設計の書き直しが要る選択肢の欄を足したので、さらに上げた。書かないと、題と違うことをする設計を、題のとおりと思って承認することと、答える意味のない問いが並ぶことがある。

@@ -11,11 +11,16 @@ import {
   findingAnswersPrompt,
   fixFindingsPrompt,
 } from "@/server/application/run-work-item-fix-findings-prompts";
+import { lookAtUnseenScreens } from "@/server/application/run-work-item-screen-look";
 import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
-import { isAt, putBack } from "@/server/application/run-work-item-worktree";
+import {
+  branchAfterWork,
+  isAt,
+  putBack,
+} from "@/server/application/run-work-item-worktree";
 import { scanCommits } from "@/server/application/scan-before-push";
 import { isCiFile } from "@/server/domain/ci-files";
 import {
@@ -28,6 +33,7 @@ import {
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { minus, type Spend } from "@/server/domain/review-readers";
 import type { FailureKind } from "@/server/domain/run";
+import { SCREEN_LOOK_IN_FIX_RESERVE } from "@/server/domain/screen-look";
 import {
   type GrantedCap,
   LIMIT_KINDS,
@@ -86,36 +92,6 @@ function stopReasonOf(error: unknown): PrePrFixStopReason | undefined {
 
 // 戻すのに失敗したときの、失敗の詳細に書く句。
 const AFTER_FIX = "the fix of the review findings";
-
-// 直しの後の、ブランチの状態。
-// `moved`: ブランチを離れたか、検証したコミットの子孫でなくなった。`unchanged`: 検証したコミットのまま。`advanced`: 検証したコミットの上に、コミットが足された。
-async function branchAfterFix(
-  context: RunContext,
-  head: string,
-): Promise<"moved" | "unchanged" | "advanced"> {
-  const { deps, run } = context;
-  const branch = await deps.git.currentBranch(context.worktree);
-  if (branch !== run.branch) return "moved";
-  const tip = await deps.git.branchHead(
-    run.repository,
-    context.worktree,
-    run.branch,
-  );
-  if (tip === undefined) return "moved";
-  if (tip === head) return "unchanged";
-  try {
-    return (await deps.git.isAncestor(run.repository, head, tip))
-      ? "advanced"
-      : "moved";
-  } catch (error) {
-    context.stop.check();
-    deps.logError(
-      `Failed to read the history of the branch of run ${run.id} after the fix:`,
-      error,
-    );
-    return "moved";
-  }
-}
 
 // 検証のコマンドの時間も、直しの合計に足す。
 function countingFix(context: RunContext): RunContext {
@@ -214,7 +190,7 @@ async function askAnswers(
   return undefined;
 }
 
-// 直しの試み。直す起動、答えを書かせる起動、ブランチの確かめ、直した後の検証の順に進める。
+// 直しの試み。直す起動、答えを書かせる起動、ブランチの確かめ、見ていない画面の確かめ、直した後の検証の順に進める。
 // 答えは、得られた時点で `state` に書く。後の段で上限に達しても、答えは残るため。
 async function attempt(
   context: RunContext,
@@ -235,12 +211,24 @@ async function attempt(
   state.drafts = await askAnswers(context, session, findings);
   if (state.drafts === undefined) return { stopped: "no_answer" };
   const claimsFix = state.drafts.some((draft) => draft.status === "fixed");
-  switch (await branchAfterFix(context, verified.head)) {
+  switch (await branchAfterWork(context, verified.head)) {
     case "moved":
       return { stopped: "branch_moved" };
     case "unchanged":
       return { stopped: claimsFix ? "not_committed" : null };
     case "advanced":
+      // 直しが画面のコードを変えたときは、直す前に見た画面が古くなる。検証の前に、見させる。
+      await lookAtUnseenScreens(context, {
+        session,
+        from: verified.head,
+        left: prePrFixCap(
+          context.stageLimits.prePrFix,
+          fixSpentOf(context),
+          runLeftOf(context),
+        ),
+        reserve: SCREEN_LOOK_IN_FIX_RESERVE,
+        label: FIXING_FINDINGS_LAUNCH,
+      });
       return checkFix(context, verified, session);
   }
 }
