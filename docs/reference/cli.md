@@ -96,6 +96,7 @@ ln -s <リポジトリ>/bin/afktory ~/.bun/bin/afktory
   - 次の操作は、エージェントや git や gh を待つので、12分です
     - やり直し、PR を閉じてやり直す操作、PR を閉じて中止にする操作
     - 一時停止、再開、中止、中止の取り消し、削除、削除の取り消し
+    - 省いた再レビューの依頼（`request-rereview`）
   - 変更の操作で時間切れになったときは、サーバーの側では済んでいることがあります
     - `afktory list` か `afktory show` で確かめてから、やり直してください
 - `git pull` の後は、サーバーを再起動してください
@@ -155,31 +156,31 @@ ln -s <リポジトリ>/bin/afktory ~/.bun/bin/afktory
 画面の詳細の操作と同じです。
 タスクは、いくつでも並べられます（下の「まとめて操作する」）。
 
-| コマンド                                                        | 何をするか                                                                      |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `afktory hold <タスク>...`                                      | 着手待ちのタスクを、保留にする                                                  |
-| `afktory release <タスク>...`                                   | 保留を解いて、着手待ちに戻す                                                    |
-| `afktory pause <タスク>...`                                     | 進行中のタスクを、一時停止にする                                                |
-| `afktory resume <タスク>...`                                    | 一時停止のタスクの「再開」を受け付ける                                          |
-| `afktory cancel <タスク>...`                                    | 進行中、一時停止、入力待ち、失敗、サブタスクの完了待ちのタスクを、中止する      |
-| `afktory uncancel <タスク>...`                                  | 中止したタスクを、中止の前に戻す                                                |
-| `afktory retry <タスク>...`                                     | 失敗、入力待ち、中止のタスクと、確認待ちの調査を、着手待ちに戻してやり直す      |
-| `afktory confirm <タスク> --run <回>`                           | 確認待ちの調査とレビューと、マージの後の CI の問題を、確認して完了にする        |
-| `afktory post-review <タスク> --run <回>`                       | 投稿していないレビューを、結果を読んで GitHub に投稿する                        |
-| `afktory request-rereview <タスク>`                             | 直しが軽かったので省いた再レビューを始める                                      |
-| `afktory request-audit <タスク>`                                | 完了したタスクの、マージした PR の監査を依頼する                                |
-| `afktory continue <タスク> [--note <文>]`                       | 入力待ちのタスクに、補足を渡して続ける                                          |
-| `afktory complete-no-change <タスク> [--keep-issue]`            | 手つかずで止まった入力待ちのタスクを、変更不要で完了にする                      |
-| `afktory mark-issue-seen <タスク>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                     |
-| `afktory close-issue <タスク>`                                  | マージの後に残った、元の Issue を閉じる                                         |
-| `afktory keep-issue <タスク>`                                   | マージの後に残った、元の Issue を開いたまま残し、今後は知らせない               |
-| `afktory request-changes <タスク> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                          |
-| `afktory resolve-conflict <タスク>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を依頼する                        |
-| `afktory withdraw-change-request <タスク>...`                   | 実行を始めていない修正依頼を、取り下げる                                        |
-| `afktory close-and-retry <タスク> --pr <番号> --reason <理由>`  | 確認待ちの PR を閉じて、最初からやり直す                                        |
-| `afktory close-and-cancel <タスク> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、タスクを中止にする                                      |
-| `afktory delete <タスク>...`                                    | タスクを削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある |
-| `afktory restore <ID>...`                                       | 削除したタスクを戻す                                                            |
+| コマンド                                                        | 何をするか                                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `afktory hold <タスク>...`                                      | 着手待ちのタスクを、保留にする                                                       |
+| `afktory release <タスク>...`                                   | 保留を解いて、着手待ちに戻す                                                         |
+| `afktory pause <タスク>...`                                     | 進行中のタスクを、一時停止にする                                                     |
+| `afktory resume <タスク>...`                                    | 一時停止のタスクの「再開」を受け付ける                                               |
+| `afktory cancel <タスク>...`                                    | 進行中、一時停止、入力待ち、失敗、サブタスクの完了待ちのタスクを、中止する           |
+| `afktory uncancel <タスク>...`                                  | 中止したタスクを、中止の前に戻す                                                     |
+| `afktory retry <タスク>...`                                     | 失敗、入力待ち、中止のタスクと、確認待ちの調査とレビューを、着手待ちに戻してやり直す |
+| `afktory confirm <タスク> --run <回>`                           | 確認待ちの調査とレビューと、マージの後の CI の問題を、確認して完了にする             |
+| `afktory post-review <タスク> --run <回>`                       | 投稿していないレビューを、結果を読んで GitHub に投稿する                             |
+| `afktory request-rereview <タスク>`                             | 直しが軽かったので省いた再レビューを始める                                           |
+| `afktory request-audit <タスク>`                                | 完了したタスクの、マージした PR の監査を依頼する                                     |
+| `afktory continue <タスク> [--note <文>]`                       | 入力待ちのタスクに、補足を渡して続ける                                               |
+| `afktory complete-no-change <タスク> [--keep-issue]`            | 手つかずで止まった入力待ちのタスクを、変更不要で完了にする                           |
+| `afktory mark-issue-seen <タスク>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                          |
+| `afktory close-issue <タスク>`                                  | マージの後に残った、元の Issue を閉じる                                              |
+| `afktory keep-issue <タスク>`                                   | マージの後に残った、元の Issue を開いたまま残し、今後は知らせない                    |
+| `afktory request-changes <タスク> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                               |
+| `afktory resolve-conflict <タスク>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を依頼する                             |
+| `afktory withdraw-change-request <タスク>...`                   | 実行を始めていない修正依頼を、取り下げる                                             |
+| `afktory close-and-retry <タスク> --pr <番号> --reason <理由>`  | 確認待ちの PR を閉じて、最初からやり直す                                             |
+| `afktory close-and-cancel <タスク> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、タスクを中止にする                                           |
+| `afktory delete <タスク>...`                                    | タスクを削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある      |
+| `afktory restore <ID>...`                                       | 削除したタスクを戻す                                                                 |
 
 自動進行のコマンドです。
 
@@ -1038,7 +1039,7 @@ afktory confirm 16 --run 1
 ### 投稿していないレビューを投稿する
 
 投稿していないレビューを、結果を読んで、GitHub に投稿するよう頼みます。
-画面の「投稿」の行の「GitHub に投稿する」と同じ操作です。
+画面の「レビュー結果」のタブの「GitHub に投稿する」と同じ操作です。
 「レビューの投稿」が切れていても、この1件は書きます。
 
 ```bash
@@ -2696,7 +2697,8 @@ afktory update [--check] [--now] [--background]
     - サーバーが止まっていたり、遅かったりしても、候補が出ないだけで、シェルは待たされません
   - 引いた文字列は、端末の制御に使える文字を除き、1行にして渡します
   - 補完のたびに CLI を1回起動します
-  - `afktory retry` は失敗したタスクと中止したタスク、`afktory uncancel` は中止したタスクの番号を出します
+  - `afktory retry` は、失敗、入力待ち、中止のタスクと、確認待ちの調査とレビューの番号を出します
+  - `afktory uncancel` は、中止したタスクの番号を出します
     - `afktory retry` は、サブタスクに分けた親を出しません
       - サブタスクに分けた親は、中止にしても、やり直せないためです
   - 次の5つは、PR の確認待ちのタスクの番号を出します
@@ -2705,8 +2707,14 @@ afktory update [--check] [--now] [--background]
     - `afktory withdraw-change-request`
     - `afktory close-and-retry`
     - `afktory close-and-cancel`
-    - ほかのタスクの番号は、終わっていないタスクです
-  - 中止したタスクは、終わったタスクの新しい100件から探します
+  - `afktory continue` と `afktory complete-no-change` は、入力待ちのタスクの番号を出します
+  - 次の4つは、完了したタスクの番号を出します
+    - `afktory close-issue`
+    - `afktory keep-issue`
+    - `afktory request-audit`
+    - `afktory request-rereview`
+  - ほかのコマンドは、終わっていないタスクの番号を出します
+  - 中止と完了のタスクは、終わったタスクの新しい100件から探します
   - 名前にタブ、改行、続く空白、前後の空白があるプロダクトは、候補に出しません
     - 出した名前を `--product` に書いても、元の名前に当たらないためです
 - 空白やシェルの記号を含むプロダクトの名前は、`\` を前に付けて、シェルに読める形にします
@@ -2905,7 +2913,8 @@ CLI にはありません。
 ## 追加元
 
 CLI から足したタスクは、`afktory show` の「追加元」に「CLI」と出ます。
-画面には、出ません。
+画面の詳細には、出ません。
+一覧のフィルターの「追加元」では、絞り込めます。
 追加元の扱いは、[safety.md](./safety.md) の「別の Claude からの操作」にあります。
 
 Issue から足したタスクの追加元は、「GitHub の Issue」です。
