@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { expectForAll } from "@tools/test-support/property.test-support";
 import { array, constantFrom } from "fast-check";
 
-import { readOpenPoint, withoutAnswer } from "@/shared/open-point";
+import { lacksAdvice, readOpenPoint, withoutAnswer } from "@/shared/open-point";
 
 // 点の文を作る部品。かっこと句点の組み合わせで、分け方が変わる。
 const PIECES = ["(", ")", "（", "）", "。", "?", "勧め", "a", " ", "🙂"];
@@ -96,6 +96,18 @@ describe("readOpenPoint", () => {
           : lettersOf(question + advice) === lettersOf(point);
       },
     );
+  });
+});
+
+describe("lacksAdvice", () => {
+  test.each([
+    ["says that it has none", "だれの名義か(勧めなし。店が決めるため)。", true],
+    ["says so in full-width brackets", "だれの名義か（勧めなし）", true],
+    ["has advice", "どちらにするか(30日を勧める)。", false],
+    ["says so outside the brackets", "勧めなしにするか(しない)。", false],
+    ["cannot be parted", "勧めなし。だれの名義か。", false],
+  ])("tells whether a point that %s has no advice", (_what, text, expected) => {
+    expect(lacksAdvice(text)).toBe(expected);
   });
 });
 

@@ -245,6 +245,15 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
     );
   });
 
+  test("counts the points of the requirements that have no advice", () => {
+    expect(
+      approvalEffectOf(
+        { document: "design", content: DESIGN },
+        together(["だれの名義か(勧めなし。店が決めるため)。"]),
+      ),
+    ).toEndWith("勧めのない点が1件あり、実装の途中で止まることがあります。");
+  });
+
   test("leaves out a document without open questions from the counts", () => {
     expect(
       approvalEffectOf(
@@ -359,6 +368,32 @@ describe("approvalEffectOf", () => {
       }),
     ).toBe("承認すると、勧めのある点はその選択肢で進めます。");
   });
+
+  test.each([
+    [
+      "after the effect on the others",
+      [
+        "上限は30日か(30日を勧める)。",
+        "だれの名義か(勧めなし。店が決めるため)。",
+      ],
+      "承認すると、勧めのある点はその選択肢で進めます。勧めのない点が1件あり、実装の途中で止まることがあります。",
+    ],
+    [
+      "alone when no point has advice",
+      ["だれの名義か(勧めなし。店が決めるため)。"],
+      "勧めのない点が1件あり、実装の途中で止まることがあります。",
+    ],
+  ])(
+    "counts the points without advice in requirements, %s",
+    (_where, openQuestions, text) => {
+      expect(
+        approvalEffectOf({
+          document: "requirements",
+          content: { ...REQUIREMENTS, openQuestions },
+        }),
+      ).toBe(text);
+    },
+  );
 
   test("counts the MUST objections that are left, before the effect of the approval", () => {
     expect(

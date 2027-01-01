@@ -10,6 +10,7 @@ import {
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
+  withoutAdviceEffect,
 } from "@/shared/gate-document-text";
 import {
   type Gate,
@@ -18,6 +19,7 @@ import {
   type RequirementsSourceFields,
   type UnapprovedRequirements,
 } from "@/shared/gate-review";
+import { lacksAdvice } from "@/shared/open-point";
 import type { unansweredOf } from "@/shared/question-answers";
 
 /**
@@ -256,6 +258,24 @@ function leftEffectsOf(
     : [QUESTION_TEXTS.unansweredEffect(unanswered)];
 }
 
+// 要件の、どの問いにも入らず、勧めも付けられない点の数。設計の点には、印がないので数えない。
+function lackingAdviceOf(
+  gate: GateContent,
+  requirements: UnapprovedRequirements | undefined,
+  questions: Parameters<typeof pointsOutside>[1],
+): number {
+  const content =
+    gate.document === "requirements" ? gate.content : requirements?.content;
+  return pointsOutside(content?.openQuestions ?? [], questions).filter(
+    lacksAdvice,
+  ).length;
+}
+
+// 勧めを付けられない点を残して承認すると、起きること。
+function adviceEffectsOf(lacking: number): readonly string[] {
+  return lacking === 0 ? [] : [withoutAdviceEffect(lacking)];
+}
+
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
@@ -263,6 +283,7 @@ function leftEffectsOf(
  * 反論と戻しにくい変更は、承認の前に確かめてほしいことなので、先に言う。
  * 分ける案は、承認でサブタスクを足し、タスクがサブタスクを待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
  * 両方あるときは、分ける案の文を先に、1つの段落にする。
+ * 要件に、勧めを付けられない点があれば、実装が止まることがあると続ける。どの点にも勧めがなければ、勧めを受け入れることの文は出さない。
  *
  * 要件と設計の門をまとめた確認では、いつも出す。1回の承認が両方を受け入れることを先に言い、決まっていない点は、両方の件数を言う。
  *
@@ -281,8 +302,10 @@ export function approvalEffectOf(
     readonly unanswered: ReturnType<typeof unansweredOf>;
   },
 ): string | undefined {
+  const questions = answering?.questions ?? [];
   const outside = (points: readonly string[]) =>
-    pointsOutside(points, answering?.questions ?? []).length;
+    pointsOutside(points, questions).length;
+  const lacking = lackingAdviceOf(gate, requirements, questions);
   const left = leftEffectsOf(answering?.unanswered);
   const children =
     gate.document === "design" &&
@@ -299,9 +322,10 @@ export function approvalEffectOf(
       ...(children === undefined
         ? []
         : [DESIGN_SPLIT_TEXTS.approvalEffect(children)]),
-      ...(open === 0
+      ...(open === lacking
         ? []
         : [GATE_DOCUMENT_TEXTS[gate.document].approvalEffect]),
+      ...adviceEffectsOf(lacking),
       ...left,
     ];
     return parts.length === 0 ? undefined : parts.join("");
@@ -316,6 +340,7 @@ export function approvalEffectOf(
     ...(required === 0 && open === 0
       ? []
       : [COMBINED_GATE_TEXTS.openQuestionsEffect(required, open)]),
+    ...adviceEffectsOf(lacking),
     ...left,
   ].join("");
 }
