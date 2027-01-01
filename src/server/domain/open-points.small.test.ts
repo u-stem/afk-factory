@@ -144,11 +144,10 @@ describe("openPointCount", () => {
     expect(openPointCount("## あなたがすること\n\n- a か")).toBe(1);
   });
 
-  test("does not count what comes after the merge under a heading of its own", () => {
-    expect(
-      openPointCount(
-        "## あなたがすること\n\n- a か\n\n### マージの後にすること\n\n- b",
-      ),
-    ).toBe(1);
+  test.each([
+    ["under a heading of its own", "### マージの後にすること\n\n- b"],
+    ["as a list item", "- **マージの後にすること:** なし"],
+  ])("does not count what comes after the merge %s", (_name, after) => {
+    expect(openPointCount(`## あなたがすること\n\n- a か\n\n${after}`)).toBe(1);
   });
 });

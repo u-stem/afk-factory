@@ -30,6 +30,16 @@ const UNREAD =
 const section = (...lines: readonly string[]) =>
   ["## 依頼の範囲で対応しなかったこと", "", ...lines].join("\n");
 
+// 修正の実行が、入れなかった部分がなくなった後も、折りたたみを残した節。
+const FOLDED_NONE = section(
+  "<details>",
+  "<summary>0件（エージェントの判断: 0件）</summary>",
+  "",
+  "なし",
+  "",
+  "</details>",
+);
+
 describe("omissionsSection", () => {
   test("says none when nothing was left out", () => {
     expect(omissionsSection([])).toBe(
@@ -169,6 +179,13 @@ describe("listsAgentOmission", () => {
       section("<details>", "", "- 並べ替え", "", "</details>"),
       true,
     ],
+    ["none that is folded under a count of zero", FOLDED_NONE, false],
+    ["folded text that is empty", section("<details>", "</details>"), true],
+    [
+      "a count without the parts",
+      FOLDED_NONE.replace("0件", "3件").replace("なし", ""),
+      true,
+    ],
   ])("reads %s", (_, prose, expected) => {
     expect(listsAgentOmission(prose)).toBe(expected);
   });
@@ -279,6 +296,7 @@ describe("readOmissions", () => {
       "folded text whose tag has an attribute",
       section("<details open>", "", "なし", "", "</details>"),
     ],
+    ["folded text under a count of zero", FOLDED_NONE],
   ])("tells that nothing was left out (%s)", (_case, prose) => {
     expect(readOmissions(prose)).toEqual(listed());
   });
@@ -287,10 +305,15 @@ describe("readOmissions", () => {
     ["no copy of the text", undefined],
     ["no section", "- エージェントの判断で対応しなかった"],
     ["a section without text", section("")],
+    ["folded text that is empty", section("<details>", "</details>")],
     ["an unread list", omissionsSection(undefined)],
     ["an unread list with a part", section(UNREAD, "", "- 並べ替え")],
     ["text that is not a list", section("並べ替えは入れていない。")],
     ["none with other text", section("なし", "ただし、並べ替えは別。")],
+    [
+      "a count without the parts",
+      FOLDED_NONE.replace("0件", "3件").replace("なし", ""),
+    ],
     [
       "a part named none with a reason",
       omissionsSection([

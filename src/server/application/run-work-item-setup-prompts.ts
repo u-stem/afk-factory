@@ -111,7 +111,7 @@ export function setupPrTextPrompt(
       `- 2つの欄と本文は、次のとおりに書いてください。詳しくは、\`${SETUP_SKILL_INVOCATION}\` の「PR に添える説明」にあります。`,
       ...PR_NOTE_GUIDANCE.map((line) => `  - ${line}`),
     ].join("\n"),
-    `- \`reviewPoints\` と \`excluded\` は、ファクトリーが決まった形で本文に足すので、\`body\` には書かないでください。テンプレートに「${PR_SECTIONS.yourTurn}」の欄があれば、節ごと消してください。`,
+    `- \`reviewPoints\` と \`excluded\` は、ファクトリーが決まった形で本文に足すので、\`body\` には書かないでください。テンプレートに「${PR_SECTIONS.yourTurn}」の節があれば、見出しと点を消し、「${PR_SECTIONS.afterMerge}」の行だけを、することがあるときに残してください。`,
     "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
     "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。",
     "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。",

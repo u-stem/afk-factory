@@ -115,6 +115,7 @@ function omissionLines(omitted: readonly PrOmission[] | undefined): string {
  *
  * @param all 入れなかった部分の数。
  * @param byAgent そのうち、エージェントの判断で外した数。
+ * @returns 1行の文。タグは含まない。
  */
 export function omissionCountText(all: number, byAgent: number): string {
   return `${all}件（エージェントの判断: ${byAgent}件）`;
@@ -147,17 +148,19 @@ export function closesIssue(
  *
  * 修正の実行が書き直した本文は、節が文だけで返るので、部分に添える行で見分ける。
  * 人が外した(`leftOutByHuman`)と読めない部分は、エージェントが外したものとして扱う。書き方のゆれで、頼んだことを終えないまま、Issue が閉じないため。
- * 「なし」だけの節と、読めなかったと書いた文(`OMISSIONS_UNREAD`)だけの節には、部分がない。
+ * 「なし」だけの節と、読めなかったと書いた文(`OMISSIONS_UNREAD`)だけの節には、部分がない。「なし」は、0件の折りたたみに入っていてもよい。
  *
  * @param prose 本文の、ファクトリーの記録と、Issue を閉じる行を含まない文。含めると、行を部分と取り違える。
  */
 export function listsAgentOmission(prose: string): boolean {
-  const lines = omissionsSectionLines(prose).filter(
-    (line) => !NO_PART_LINES.has(plainStatement(line)),
-  );
+  const section = omissionsSectionLines(prose);
+  const text = section.filter((line) => !FOLD_TAG.test(line));
+  const lines = text.filter((line) => !saysNoPart(line));
   const parts = listedParts(lines);
-  // 箇条書きでない文だけの節は、誰が外したかを部分ごとに読めない。
-  if (parts.length === 0) return lines.length > 0;
+  // 箇条書きでない文だけの節は、誰が外したかを部分ごとに読めない。空の折りたたみだけの節も、部分がないとは読めない。
+  if (parts.length === 0) {
+    return lines.length > 0 || (text.length === 0 && section.length > 0);
+  }
   return !parts.every(leftOutByHuman);
 }
 
@@ -251,13 +254,14 @@ export function readOmissions(prose: string | undefined): OmissionsReading {
   if (prose === undefined || saysOmissionsUnread(prose)) {
     return { kind: "unknown" };
   }
-  const section = omissionsSectionLines(prose);
-  const text = section.filter((line) => !FOLD_TAG.test(line));
+  const text = omissionsSectionLines(prose).filter(
+    (line) => !FOLD_TAG.test(line),
+  );
   // 「なし」の行を除く前に確かめる。先に除くと、下に続く理由の行が、部分として読まれるため。
   if (listedParts(text).some(saysNoneWithDetails)) return { kind: "unknown" };
-  const lines = text.filter((line) => !NO_PART_LINES.has(plainStatement(line)));
+  const lines = text.filter((line) => !saysNoPart(line));
   const parts = listedParts(lines);
-  if (parts.length === 0 && (section.length === 0 || lines.length > 0)) {
+  if (parts.length === 0 && (text.length === 0 || lines.length > 0)) {
     return { kind: "unknown" };
   }
   return { kind: "listed", parts: parts.map(listedOmission) };
@@ -265,12 +269,20 @@ export function readOmissions(prose: string | undefined): OmissionsReading {
 
 // 「なし」の項目に、「なし」でない行が続いているか。
 function saysNoneWithDetails(part: readonly string[]): boolean {
-  const isNone = part.map((line) => NO_PART_LINES.has(plainStatement(line)));
+  const isNone = part.map(saysNoPart);
   return isNone[0] === true && isNone.includes(false);
 }
 
 // 一覧を包んだ折りたたみの、タグだけの行。
 const FOLD_TAG = /^\s*<\/?details\b[^>]*>\s*$/i;
+
+// 0件と書いた、折りたたみの名前の行。0件でない名前は、除かない。中に部分が書かれていないとき、部分がないと読めてしまわないため。
+const ZERO_COUNT = /^\s*<summary>\s*0件.*<\/summary>\s*$/i;
+
+// 部分がないことを言う行か。
+function saysNoPart(line: string): boolean {
+  return ZERO_COUNT.test(line) || NO_PART_LINES.has(plainStatement(line));
+}
 
 // 理由の行の頭。
 const REASON_LABEL = /^理由\s*[:\uFF1A]\s*/u;

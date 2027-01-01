@@ -133,7 +133,7 @@ export function nameUsesPrTextLines(
   return uses === null
     ? []
     : [
-        `${givenText(uses, nonce)}「${PR_SECTIONS.effects}」には、動きが変わる場所だけを書いてください。`,
+        `${givenText(uses, nonce)}使用箇所のうち、「${PR_SECTIONS.effects}」に挙げるのは、動きが変わる場所だけにしてください。`,
       ];
 }
 

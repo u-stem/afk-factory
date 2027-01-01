@@ -63,6 +63,13 @@ describe("the bundled pull request template", () => {
     );
   });
 
+  // 本文の主張の確認が読むのは、「確認したこと」だけである。
+  test("keeps the commands out of the part before the details", () => {
+    expect(sectionOf("知っておくこと")).toMatch(
+      /\*\*確認済み:\*\*.*コマンドは「確認したこと」に書く/,
+    );
+  });
+
   test("asks for a reason for each screen that was not looked at", () => {
     expect(sectionOf("詳細")).toContain(
       "見ていない画面には、1つずつ理由を添える",

@@ -186,7 +186,7 @@ describe("setupPrTextPrompt", () => {
 
   test("tells not to write the two fields in the body", () => {
     expect(prompt).toContain(
-      "`body` には書かないでください。テンプレートに「あなたがすること」の欄があれば、節ごと消してください。",
+      "`body` には書かないでください。テンプレートに「あなたがすること」の節があれば、見出しと点を消し、「マージの後にすること」の行だけを、することがあるときに残してください。",
     );
   });
 
