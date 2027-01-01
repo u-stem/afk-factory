@@ -657,6 +657,11 @@ function* revisions(sample: Sample): Iterable<string> {
         inherited: true,
         delegatedChanges: true,
         ciLogs: failedLogsOf(sample),
+        // 変わったファイルがあるときの文が、最も長い。
+        earlierBody: {
+          current: sample.body,
+          since: { head: word, paths: [word] },
+        },
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>

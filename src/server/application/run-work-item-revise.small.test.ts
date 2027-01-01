@@ -2081,12 +2081,12 @@ describe("a revision run", () => {
       ]);
     });
 
-    test("reads the copy of the run that created the pull request", async () => {
+    test("reads the copy of the run that created the pull request, before the work and before the replies", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.copyReads).toEqual(["run-1"]);
+      expect(world.copyReads).toEqual(["run-1", "run-1"]);
     });
 
     test("gives the agent the copy in a fence, when it asks for the replies", async () => {
@@ -2143,6 +2143,28 @@ describe("a revision run", () => {
 
     describe("the files that changed since the body was written", () => {
       const WRITTEN = "8".repeat(40);
+
+      test("are read up to the start of the run and handed over with the body before the work", async () => {
+        const world = setUp({
+          prBodyHead: WRITTEN,
+          treeDiff: [countedChange("src/merged.ts", 3, 1)],
+        });
+
+        await world.start();
+
+        expect(world.diffReads).toContainEqual([WRITTEN, REMOTE_HEAD]);
+        expect(world.requests[0]?.prompt).toContain(
+          `<current-pr-body-nonce>\n${PR_PROSE}\n</current-pr-body-nonce>\n\n<changed-since-body-nonce>\nsrc/merged.ts\n</changed-since-body-nonce>`,
+        );
+      });
+
+      test("are not handed over before the work when the factory has no copy of the body", async () => {
+        const world = setUp({ prCopies: [], prBodyHead: WRITTEN });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).not.toContain("current-pr-body");
+      });
 
       test("are read up to the verified commit and handed over", async () => {
         const world = setUp({

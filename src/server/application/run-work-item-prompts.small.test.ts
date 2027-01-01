@@ -7,6 +7,7 @@ import {
   continuationPrompt,
   type ContinuationStop,
   CONTINUE_PROMPT,
+  type EarlierBody,
   entryRepliesPrompt,
   fixPrompt,
   implementPrompt,
@@ -604,6 +605,74 @@ describe("revisionPrompt", () => {
     expect(prompt).toEndWith(
       `<work-item-title-${NONCE}>\nAdd search\n</work-item-title-${NONCE}>\n\n<work-item-description-${NONCE}>\nSearch posts.\n</work-item-description-${NONCE}>\n\n修正依頼 1/1(ファクトリーの画面から)\n\n<change-request-${NONCE}>\nRename the helper.\n</change-request-${NONCE}>`,
     );
+  });
+
+  describe("the checks in the current body of the pull request", () => {
+    const promptOf = (earlierBody?: EarlierBody) =>
+      revisionPrompt(
+        ITEM,
+        REQUEST,
+        START,
+        nonce,
+        undefined,
+        undefined,
+        undefined,
+        { nameUses: null, constraints: [], earlierBody },
+      );
+    const current = "- Broke the guard and saw the test fail.";
+
+    test("are handed over in a fence, with the files that changed since", () => {
+      expect(
+        promptOf({ current, since: { head: "abc1234", paths: ["src/a.ts"] } }),
+      ).toEndWith(
+        `<current-pr-body-${NONCE}>\n${current}\n</current-pr-body-${NONCE}>\n\n<changed-since-body-${NONCE}>\nsrc/a.ts\n</changed-since-body-${NONCE}>`,
+      );
+    });
+
+    test("are to be done again when they touch a changed file, while commands can run", () => {
+      expect(
+        promptOf({ current, since: { head: "abc1234", paths: ["src/a.ts"] } }),
+      ).toContain(
+        `前の確認のうち、本文を書いた後に変わったファイル(<changed-since-body-${NONCE}> の区切りの中)か、この実行で変えるファイルに関わるものは、この実行でやり直さなければ、書き直す本文に残せません。本文を書くときは、コマンドを使えません。`,
+      );
+    });
+
+    test("are judged only by the files of this run when nothing changed since the body", () => {
+      const prompt = promptOf({
+        current,
+        since: { head: "abc1234", paths: [] },
+      });
+
+      expect(prompt).toContain(
+        "前の確認のうち、この実行で変えるファイルに関わるものは、この実行でやり直さなければ",
+      );
+      expect(prompt).not.toContain("changed-since-body");
+    });
+
+    test.each([
+      ["the changes are unknown", undefined],
+      [
+        "too many files changed",
+        {
+          head: "abc1234",
+          paths: Array.from(
+            { length: MAX_FILES_SINCE_BODY_IN_PROMPT + 1 },
+            (_, index) => `src/${index}.ts`,
+          ),
+        },
+      ],
+    ])("are all to be done again when %s", (_case, since) => {
+      const prompt = promptOf({ current, since });
+
+      expect(prompt).toContain(
+        "この中の前の確認は、どれもこの実行でやり直さなければ",
+      );
+      expect(prompt).not.toContain("changed-since-body");
+    });
+
+    test("are left out when the body is not rewritten", () => {
+      expect(promptOf()).not.toContain("current-pr-body");
+    });
   });
 
   describe("with a request that came over MCP", () => {
