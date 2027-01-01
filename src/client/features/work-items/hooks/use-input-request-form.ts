@@ -22,6 +22,7 @@ import { useSaveState } from "@/client/hooks/use-save-state";
 import { writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import { reloadScreen } from "@/client/lib/reload-screen";
 
 /**
  * 入力待ちのカードの、補足の入力、エラー、「続ける」と「変更不要で完了にする」を送る操作を扱う。
@@ -111,10 +112,7 @@ export function useInputRequestForm(
         submittedFor.current = stop.id;
         writeStoredDraft(inputNoteDraftKey(itemId), null);
         answers.discard();
-        const reloaded = await router.invalidate().then(
-          () => true,
-          () => false,
-        );
+        const reloaded = await reloadScreen(router);
         // 読み直せなくても、続ける操作は通っている。入力は残し、開き直すよう知らせる。
         if (!reloaded) {
           setErrors(CONTINUE_RELOAD_FAILURE_ERRORS);
@@ -142,10 +140,7 @@ export function useInputRequestForm(
     try {
       const result = await completeNoChange(itemId, stop.id, closeIssue);
       if (result.ok) {
-        const reloaded = await router.invalidate().then(
-          () => true,
-          () => false,
-        );
+        const reloaded = await reloadScreen(router);
         if (reloaded) {
           // タスクは完了になり、カードは消える。押したボタンも消えるので、行き場を失ったフォーカスを、本文の見出しへ移す。
           release = false;

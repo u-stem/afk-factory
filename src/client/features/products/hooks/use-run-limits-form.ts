@@ -25,6 +25,7 @@ import {
   type FormErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
+import { reloadScreen } from "@/client/lib/reload-screen";
 
 /**
  * プロダクトの設定の画面の「1回の実行の上限」の、2つの欄の入力、エラー、保存を扱う。
@@ -75,10 +76,7 @@ export function useRunLimitsForm(product: ProductDetail) {
       const key = (announcement?.key ?? 0) + 1;
       if (result.ok) {
         // 読み直した値で、全体の値の薄い文字と添え書きも新しくなる。読み直せなくても、保存はできている。欄は、送った文字のまま残す。
-        const reloaded = await router.invalidate().then(
-          () => true,
-          () => false,
-        );
+        const reloaded = await reloadScreen(router);
         if (reloaded) {
           setDraft((current) => settleSavedRunLimits(current, sent));
         }

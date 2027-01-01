@@ -10,6 +10,7 @@ import {
   type SingleFieldMessages,
 } from "@/client/lib/form-errors";
 import { isFocusLost } from "@/client/lib/main-content";
+import { reloadScreen } from "@/client/lib/reload-screen";
 import {
   followLoadedText,
   settleSavedText,
@@ -102,10 +103,7 @@ export function useSavedTextField<
       const key = results.current;
       if (result.ok) {
         // 読み直しに失敗しても、保存はできている。欄は、送った文字のまま残す。
-        const reloaded = await router.invalidate().then(
-          () => true,
-          () => false,
-        );
+        const reloaded = await reloadScreen(router);
         if (reloaded) setDraft((current) => settleSavedText(current, sent));
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
