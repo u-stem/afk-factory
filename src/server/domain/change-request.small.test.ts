@@ -189,6 +189,8 @@ describe("findingPlacementOf", () => {
     review: "wait",
     issue_comment: "wait",
     review_finding: "append",
+    delegated: "wait",
+    delegated_conflict: "wait",
   } as const satisfies Record<ChangeRequestEntryKind, FindingPlacement>;
 
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
@@ -226,6 +228,8 @@ describe("isFindingEntryKind", () => {
     ["review", false],
     ["issue_comment", false],
     ["review_finding", true],
+    ["delegated", false],
+    ["delegated_conflict", false],
   ])("answers for %p", (kind, expected) => {
     expect(isFindingEntryKind(kind)).toBe(expected);
   });
@@ -246,6 +250,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isQueuedByFactory: {
       screen: false,
@@ -256,6 +262,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: true,
+      delegated: false,
+      delegated_conflict: false,
     },
     skipsHeadCheck: {
       screen: true,
@@ -266,6 +274,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isHumanAsk: {
       screen: true,
@@ -276,6 +286,20 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
+    },
+    needsReviewCheck: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      auto_ci: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: true,
+      delegated: true,
+      delegated_conflict: true,
     },
     resetsAutomatedStreak: {
       screen: true,
@@ -286,6 +310,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
     countsTowardAutomatedStreak: {
       screen: false,
@@ -296,6 +322,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isCountedAsHumanRequest: {
       screen: true,
@@ -306,6 +334,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     isCarriedOver: {
       screen: false,
@@ -316,6 +346,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: true,
+      delegated: false,
+      delegated_conflict: false,
     },
     isSkippedForCarryOver: {
       screen: false,
@@ -326,6 +358,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
     isHandedToReview: {
       screen: true,
@@ -336,6 +370,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: false,
     },
     isAskedByPerson: {
       screen: true,
@@ -346,6 +382,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: true,
       issue_comment: true,
       review_finding: false,
+      delegated: true,
+      delegated_conflict: true,
     },
     yieldsToFindings: {
       screen: false,
@@ -356,6 +394,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       review: false,
       issue_comment: false,
       review_finding: false,
+      delegated: false,
+      delegated_conflict: false,
     },
   };
 
@@ -719,6 +759,8 @@ describe("isFindingOnly", () => {
     review: false,
     issue_comment: false,
     review_finding: true,
+    delegated: false,
+    delegated_conflict: false,
   };
 
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(

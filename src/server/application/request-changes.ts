@@ -9,6 +9,7 @@ import {
   judgeChangeRequest,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
+import type { DecisionEntry } from "@/server/domain/decision-entry";
 import type { FieldError } from "@/server/domain/validation";
 
 type RequestChangesResult =
@@ -23,19 +24,20 @@ type RequestChangesResult =
 
 export type RequestChanges = (
   workItemId: string,
-  input: { readonly content: string },
+  input: { readonly content: string; readonly entry: DecisionEntry },
 ) => RequestChangesResult;
 
 /**
- * 確認待ちのタスクに、人の修正依頼を出すユースケースを作る。
+ * 確認待ちのタスクに、人の修正依頼を出すユースケースを作る。MCP の入口からの依頼にも使う。
  *
- * 並んでいる依頼があれば、その末尾に、打った文の中身(`screen`)を足す。実行を始めた依頼には、足さない。
+ * 並んでいる依頼があれば、その末尾に、打った文の中身(画面と端末は `screen`、MCP の入口は `delegated`)を足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。前の修正の実行が、失敗したか中止されていれば、
  * その依頼の GitHub のコメントのすべてを、新しい依頼の先頭に持ち越す(`carriedEntries`)。
  * ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときも、同じに持ち越す(`queueEntry`)。
  * 新しい依頼を並べた後に、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
  * 枠が空いていれば、次の間隔を待たずに始める。
- * 依頼の中身は、画面で打った文の1件(`screen`)にする。種別は、入口の本文からは受け取らない。
+ * 依頼の中身は、打った文の1件にする。種別は、入口の本文からは受け取らず、呼んだ入口(`entry`)で決める。
+ * MCP の入口の呼び直しで、依頼が増えないように、並んでいる依頼に、MCP からの同じ文(前後の空白を除いた形)があれば、足さずに成功にする。
  * 依頼は、PR を作った実行に結ぶ。同期の取り込み(`createSyncPullRequests`)と同じく、`listInReview` が返す、タスクの最新の実行を使う。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
@@ -64,6 +66,17 @@ export function createRequestChanges(deps: {
   /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
 }): RequestChanges {
+  // 並んでいる依頼に、MCP からの同じ文があるか。
+  function isQueuedAlready(workItemId: string, body: string): boolean {
+    return (
+      deps.changeRequests
+        .findQueued(workItemId)
+        ?.entries.some(
+          (entry) => entry.kind === "delegated" && entry.body === body,
+        ) === true
+    );
+  }
+
   return (workItemId, input) => {
     const item = deps.workItems.findById(workItemId);
     if (item === undefined) return { ok: false, reason: "not_found" };
@@ -73,6 +86,10 @@ export function createRequestChanges(deps: {
     }
     const refusal = judgeChangeRequest(item);
     if (!refusal.ok) return refusal;
+    const delegated = input.entry === "mcp";
+    if (delegated && isQueuedAlready(workItemId, content.value)) {
+      return { ok: true };
+    }
     // 新しい順に並ぶので、タスクごとに最初の実行が、PR を作った実行である。
     const origin = deps.runs
       .listInReview()
@@ -84,7 +101,7 @@ export function createRequestChanges(deps: {
     // 決まりに合うと分かってから、ID と時刻を使う。
     const typed = {
       id: deps.idGenerator.generate(),
-      kind: "screen",
+      kind: delegated ? "delegated" : "screen",
       github: null,
       body: content.value,
     } as const;

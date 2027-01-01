@@ -43,6 +43,8 @@ describe("computeSendBacks", () => {
           review: 0,
           issue_comment: 0,
           review_finding: 0,
+          delegated: 0,
+          delegated_conflict: 0,
         },
         pullRequests: 0,
       },
@@ -102,6 +104,8 @@ describe("computeSendBacks", () => {
         review: 1,
         issue_comment: 0,
         review_finding: 0,
+        delegated: 0,
+        delegated_conflict: 0,
       },
       pullRequests: 4,
     });

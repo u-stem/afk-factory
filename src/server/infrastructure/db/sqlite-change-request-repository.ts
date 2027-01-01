@@ -26,6 +26,7 @@ import {
   type ChangeRequestReplyKind,
   type CiEntryOrigin,
   CONFLICT_ENTRY_KINDS,
+  conflictKindsReplacedBy,
   entryKindsAnswering,
   type EntryQuestion,
   FACTORY_ENTRY_KINDS,
@@ -693,14 +694,15 @@ export function createSqliteChangeRequestRepository(
             .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
             .get();
           if (queued === undefined) return false;
-          const [auto] = FACTORY_ENTRY_KINDS;
           const converted =
             tx
               .update(changeRequestEntries)
               .set({ kind: entry.kind, body: entry.body })
               .where(
                 and(
-                  eq(changeRequestEntries.kind, auto),
+                  inArray(changeRequestEntries.kind, [
+                    ...conflictKindsReplacedBy(entry.kind),
+                  ]),
                   eq(changeRequestEntries.changeRequestId, queued.id),
                 ),
               )

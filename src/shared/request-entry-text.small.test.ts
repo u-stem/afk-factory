@@ -6,6 +6,7 @@ import {
   changeRequestWaitOf,
   COMMENT_INTAKE_NOTICES,
   commentIntakeNotice,
+  DELEGATED_SOURCE_LABEL,
   entrySourceWords,
   entryText,
   FINDING_SOURCE_LABEL,
@@ -47,6 +48,7 @@ describe("entrySourceWords", () => {
   test("writes GitHub, the place and the mark of a changed diff for a comment", () => {
     expect(
       entrySourceWords({
+        kind: "review_comment",
         github: { location: "src/a.ts:12", outdated: true },
       }),
     ).toEqual([
@@ -58,13 +60,17 @@ describe("entrySourceWords", () => {
 
   test("writes only GitHub for a comment without a place", () => {
     expect(
-      entrySourceWords({ github: { location: null, outdated: false } }),
+      entrySourceWords({
+        kind: "review_comment",
+        github: { location: null, outdated: false },
+      }),
     ).toEqual([{ text: GITHUB_SOURCE_LABEL, path: false }]);
   });
 
   test("writes the source and the place for a finding", () => {
     expect(
       entrySourceWords({
+        kind: "review_finding",
         github: null,
         finding: { location: "src/a.ts:12" },
       }),
@@ -76,7 +82,11 @@ describe("entrySourceWords", () => {
 
   test("writes the whole pull request for a finding that has no file", () => {
     expect(
-      entrySourceWords({ github: null, finding: { location: null } }),
+      entrySourceWords({
+        kind: "review_finding",
+        github: null,
+        finding: { location: null },
+      }),
     ).toEqual([
       { text: FINDING_SOURCE_LABEL, path: false },
       { text: FINDING_WHOLE_PULL_REQUEST, path: false },
@@ -84,12 +94,23 @@ describe("entrySourceWords", () => {
   });
 
   test("writes nothing for an entry that was typed", () => {
-    expect(entrySourceWords({ github: null, finding: null })).toBeNull();
+    expect(
+      entrySourceWords({ kind: "screen", github: null, finding: null }),
+    ).toBeNull();
   });
 
   test("writes nothing for an entry that has no finding at all", () => {
-    expect(entrySourceWords({ github: null })).toBeNull();
+    expect(entrySourceWords({ kind: "screen", github: null })).toBeNull();
   });
+
+  test.each(["delegated", "delegated_conflict"])(
+    "writes that a %s entry came over MCP",
+    (kind) => {
+      expect(entrySourceWords({ kind, github: null })).toEqual([
+        { text: DELEGATED_SOURCE_LABEL, path: false },
+      ]);
+    },
+  );
 
   test("names the source of a finding as the finding of a review", () => {
     expect(FINDING_SOURCE_LABEL).toBe("レビューの指摘");

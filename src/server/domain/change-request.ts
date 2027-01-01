@@ -23,6 +23,8 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
   "review",
   "issue_comment",
   "review_finding",
+  "delegated",
+  "delegated_conflict",
 ] as const;
 
 /**
@@ -36,6 +38,8 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
  * - `review`: レビューの本文
  * - `issue_comment`: PR の会話のコメント
  * - `review_finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘。レビューのタスクの記録から、ファクトリーが自分で並べる。GitHub の列を持たない
+ * - `delegated`: 利用者が判断を任せたエージェントが、MCP の入口から打った文。GitHub の列を持たない
+ * - `delegated_conflict`: 同じエージェントが MCP の入口から頼んだ、衝突の解消。文は `conflict` と同じ決まった文(`CONFLICT_ENTRY_BODY`)
  *
  * `change_request_entries.kind` は CHECK を付けず、この値で決める。
  */
@@ -54,17 +58,19 @@ export function isChangeRequestEntryKind(
 }
 
 /**
- * 依頼の中身の出どころ。種別は、5つの出どころのどれかに属する。
+ * 依頼の中身の出どころ。種別は、6つの出どころのどれかに属する。
  *
  * - `human`: 人が今頼んだ(`screen`、`conflict`)。GitHub の列を持たない
  * - `github`: GitHub のコメントから受け取った(`review_comment`、`review`、`issue_comment`)。GitHub の列を必ず持つ
  * - `factory`: ファクトリーが人に代わって並べた衝突の解消(`auto_conflict`)。GitHub の列を持たない
  * - `ci`: ファクトリーが並べた、落ちた CI の修正(`auto_ci`)。GitHub の列を持たない。`factory` と分けるのは、衝突の解消を並べる条件と、人の依頼への替え方に、数えないため
  * - `finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘(`review_finding`)。GitHub の列を持たない
+ * - `delegated`: 利用者が判断を任せたエージェントが、MCP の入口から頼んだ(`delegated`、`delegated_conflict`)。GitHub の列を持たない
  *
  * 出どころごとの扱いは、出どころでまとめず、呼び出しごとの問い(下の表)で決める。
  */
-type EntryOrigin = "human" | "github" | "factory" | "ci" | "finding";
+type EntryOrigin =
+  "human" | "github" | "factory" | "ci" | "finding" | "delegated";
 
 const ENTRY_ORIGINS = {
   screen: "human",
@@ -75,6 +81,8 @@ const ENTRY_ORIGINS = {
   review: "github",
   issue_comment: "github",
   review_finding: "finding",
+  delegated: "delegated",
+  delegated_conflict: "delegated",
 } as const satisfies Record<ChangeRequestEntryKind, EntryOrigin>;
 
 /** GitHub のコメントから受け取った、依頼の中身の種別。GitHub の列を必ず持つ。 */
@@ -143,6 +151,33 @@ export function isFindingEntryKind(
   kind: ChangeRequestEntryKind,
 ): kind is FindingEntryKind {
   return ENTRY_ORIGINS[kind] === "finding";
+}
+
+/**
+ * 依頼の中身の種別が、利用者が判断を任せたエージェントの依頼(`delegated`、`delegated_conflict`)かを答える。
+ *
+ * エージェントへの文と、画面と CLI の出どころで、人の依頼と言い分けるのに使う。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function isDelegatedEntryKind(kind: ChangeRequestEntryKind): boolean {
+  return ENTRY_ORIGINS[kind] === "delegated";
+}
+
+/**
+ * 依頼の中身が、利用者が判断を任せたエージェントの依頼だけでできているかを答える。
+ *
+ * MCP の入口が取り下げられる依頼を決める。人、GitHub、ファクトリーの中身が1件でもあれば、取り下げさせない。
+ *
+ * @param entries 依頼の中身。中身がなければ false。
+ */
+export function isDelegatedOnly(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => isDelegatedEntryKind(entry.kind))
+  );
 }
 
 /**
@@ -228,25 +263,27 @@ export function findingPlacementOf(
  *
  * 出どころでまとめた判断(「人か、そうでないか」)を使い回さず、問いごとに、すべての種別の答えを決める。
  * `Record` の型が、種別を足したときに、すべての問いに答えを足すことを求める。
- * 問いと、使う場所と、答えは次のとおりである。`finding` は `review_finding`、`factory` は `auto_conflict`、`ci` は `auto_ci`、`GitHub` は3つのコメントの種別、`human` は `screen` と `conflict` である。
+ * 問いと、使う場所と、答えは次のとおりである。`finding` は `review_finding`、`factory` は `auto_conflict`、`ci` は `auto_ci`、`GitHub` は3つのコメントの種別、`human` は `screen` と `conflict`、`delegated` は MCP からの2つの種別である。
  *
- * | 問い | 使う場所 | human | GitHub | factory | ci | finding |
- * | --- | --- | --- | --- | --- | --- | --- |
- * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidates`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ、`pull-request-waits.ts` の `requestWaitOf`、`finding-fix-progress.ts` の `queuedState` | はい | いいえ | いいえ | いいえ | いいえ |
- * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isAutomaticRequest` | いいえ | いいえ | はい | はい | はい |
- * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ | いいえ |
- * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `isAutomaticRequest`(人が今頼んだ中身を持つ依頼には、人の確認を待たない確かめ、承認と自動マージの確かめを掛けない) | はい | いいえ | いいえ | いいえ | いいえ |
- * | `resetsAutomatedStreak` GitHub のコメントだけの実行の連なりを切るか | `comment-intake.ts` の `automatedStreak` と `judgeCommentIntake`、`sqlite-change-request-repository.ts` の `hasHumanEntry` | はい | いいえ | いいえ | いいえ | いいえ |
- * | `countsTowardAutomatedStreak` その連なりに数えるか | 同上(`countsTowardStreak`) | いいえ(連なりを切る) | はい | はい | はい | いいえ(数えず、切らない) |
- * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ | いいえ(別に数える) |
- * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | いいえ | はい(出どころごと) |
- * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | はい | いいえ |
- * | `isHandedToReview` PR のレビューに、元の依頼の一部として渡すか | `origin-request.ts` の `humanRequestsOf` | `screen` ははい、`conflict` はいいえ(決まった文なので) | はい | いいえ | いいえ | いいえ |
- * | `isAskedByPerson` 衝突した PR でも、人はもう頼み終えているとして、始まるのを待つ間は人の出番から外すか | `pull-request-waits.ts` の `factoryWaitOf`(一覧の区切りと「あなたの番」) | はい | はい | いいえ | いいえ | いいえ |
- * | `yieldsToFindings` レビューの指摘の扱いが決まるまで始まらず、指摘に差し替えてよいか | `findingPlacementOf`、`review-resolution-hold.ts`、`conflict-review-wait.ts`(`yieldsToReview`) | いいえ | いいえ | はい | はい | いいえ |
+ * | 問い | 使う場所 | human | GitHub | factory | ci | finding | delegated |
+ * | --- | --- | --- | --- | --- | --- | --- | --- |
+ * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidates`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ、`pull-request-waits.ts` の `requestWaitOf`、`finding-fix-progress.ts` の `queuedState` | はい | いいえ | いいえ | いいえ | いいえ | はい |
+ * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isFactoryOnlyRequest` | いいえ | いいえ | はい | はい | はい | いいえ |
+ * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ | いいえ | はい |
+ * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `needsReviewStateCheck`(人が今頼んだ中身を持つ依頼には、承認と自動マージの確かめを掛けない)、`request-conflict-resolution.ts` の並んでいる依頼の確かめ | はい | いいえ | いいえ | いいえ | いいえ | いいえ |
+ * | `needsReviewCheck` 人が今頼んだ中身がなければ、承認済みか自動マージのある PR に載せないか | `run-work-item-revise.ts` の `needsReviewStateCheck` | いいえ | いいえ | はい | いいえ(CI の修正だけの依頼は別に見る) | はい | はい |
+ * | `resetsAutomatedStreak` GitHub のコメントだけの実行の連なりを切るか | `comment-intake.ts` の `automatedStreak` と `judgeCommentIntake`、`sqlite-change-request-repository.ts` の `hasHumanEntry` | はい | いいえ | いいえ | いいえ | いいえ | いいえ |
+ * | `countsTowardAutomatedStreak` その連なりに数えるか | 同上(`countsTowardStreak`) | いいえ(連なりを切る) | はい | はい | はい | いいえ(数えず、切らない) | はい |
+ * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ | いいえ(別に数える) | はい |
+ * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | いいえ | はい(出どころごと) | いいえ |
+ * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | はい | いいえ | いいえ |
+ * | `isHandedToReview` PR のレビューに、元の依頼の一部として渡すか | `origin-request.ts` の `humanRequestsOf` | `screen` ははい、`conflict` はいいえ(決まった文なので) | はい | いいえ | いいえ | いいえ | `delegated` ははい、`delegated_conflict` はいいえ |
+ * | `isAskedByPerson` 衝突した PR でも、人はもう頼み終えているとして、始まるのを待つ間は人の出番から外すか | `pull-request-waits.ts` の `factoryWaitOf`(一覧の区切りと「あなたの番」) | はい | はい | いいえ | いいえ | いいえ | はい |
+ * | `yieldsToFindings` レビューの指摘の扱いが決まるまで始まらず、指摘に差し替えてよいか | `findingPlacementOf`、`review-resolution-hold.ts`、`conflict-review-wait.ts`(`yieldsToReview`) | いいえ | いいえ | はい | はい | いいえ | いいえ |
  *
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
+ * - MCP からの依頼(`delegated`、`delegated_conflict`)は、自動進行によらず始まり、先頭の確かめも掛けない。人が今頼んだ中身がなければ、承認済みか自動マージのある PR には載せない
  * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
  * - 指摘は、並んでいる指摘だけの依頼があれば、その末尾に足す(`ReviewHandoffStore.handOff`)。ファクトリーが並べた衝突の解消か CI の修正だけの依頼があれば、その中身を指摘に差し替える。ほかの依頼があれば、待つ。決める関数は `findingPlacementOf` である
  * - `auto_ci` は、失敗した先頭から PR が動いていれば、ほかの中身と並んでいるときは、それだけを直さずに `decline` にさせる。それだけの依頼なら、実行を始めない
@@ -262,6 +299,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: true,
   },
   isQueuedByFactory: {
     screen: false,
@@ -272,6 +311,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: true,
+    delegated: false,
+    delegated_conflict: false,
   },
   skipsHeadCheck: {
     screen: true,
@@ -282,6 +323,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: true,
   },
   isHumanAsk: {
     screen: true,
@@ -292,6 +335,20 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: false,
+    delegated_conflict: false,
+  },
+  needsReviewCheck: {
+    screen: false,
+    conflict: false,
+    auto_conflict: true,
+    auto_ci: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: true,
+    delegated: true,
+    delegated_conflict: true,
   },
   resetsAutomatedStreak: {
     screen: true,
@@ -302,6 +359,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: false,
+    delegated_conflict: false,
   },
   countsTowardAutomatedStreak: {
     screen: false,
@@ -312,6 +371,8 @@ const ENTRY_QUESTIONS = {
     review: true,
     issue_comment: true,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: true,
   },
   isCountedAsHumanRequest: {
     screen: true,
@@ -322,6 +383,8 @@ const ENTRY_QUESTIONS = {
     review: true,
     issue_comment: true,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: true,
   },
   isCarriedOver: {
     screen: false,
@@ -332,6 +395,8 @@ const ENTRY_QUESTIONS = {
     review: true,
     issue_comment: true,
     review_finding: true,
+    delegated: false,
+    delegated_conflict: false,
   },
   isSkippedForCarryOver: {
     screen: false,
@@ -342,6 +407,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: false,
+    delegated_conflict: false,
   },
   isHandedToReview: {
     screen: true,
@@ -352,6 +419,8 @@ const ENTRY_QUESTIONS = {
     review: true,
     issue_comment: true,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: false,
   },
   isAskedByPerson: {
     screen: true,
@@ -362,6 +431,8 @@ const ENTRY_QUESTIONS = {
     review: true,
     issue_comment: true,
     review_finding: false,
+    delegated: true,
+    delegated_conflict: true,
   },
   yieldsToFindings: {
     screen: false,
@@ -372,6 +443,8 @@ const ENTRY_QUESTIONS = {
     review: false,
     issue_comment: false,
     review_finding: false,
+    delegated: false,
+    delegated_conflict: false,
   },
 } as const satisfies Record<string, Record<ChangeRequestEntryKind, boolean>>;
 
@@ -432,8 +505,12 @@ export function everyEntryAnswers(
   return entries.every((entry) => answersEntryQuestion(question, entry.kind));
 }
 
-/** 衝突の解消の依頼の、中身の種別。人が頼んだもの(`conflict`)と、ファクトリーが並べたもの(`auto_conflict`)がある。 */
-export const CONFLICT_ENTRY_KINDS = ["conflict", "auto_conflict"] as const;
+/** 衝突の解消の依頼の、中身の種別。人が頼んだもの(`conflict`)、ファクトリーが並べたもの(`auto_conflict`)、MCP から頼んだもの(`delegated_conflict`)がある。 */
+export const CONFLICT_ENTRY_KINDS = [
+  "conflict",
+  "auto_conflict",
+  "delegated_conflict",
+] as const;
 
 /**
  * 依頼の中身の種別が、衝突の解消の依頼かを答える。
@@ -476,6 +553,22 @@ export function asksOnlyToResolveConflict(
     entries.length > 0 &&
     entries.every((entry) => isConflictEntryKind(entry.kind))
   );
+}
+
+/**
+ * 衝突の解消を頼むときに、並んでいる依頼のうち、頼んだ中身に替える種別を返す。
+ *
+ * 人が頼むときは、ファクトリーが並べたものと、MCP から頼んだものを替える。人が頼んだ依頼にして、承認と自動マージの確かめを外すためである。
+ * MCP の入口から頼むときは、ファクトリーが並べたものだけを替える。
+ *
+ * @param kind 頼む中身の種別。
+ */
+export function conflictKindsReplacedBy(
+  kind: "conflict" | "delegated_conflict",
+): readonly ChangeRequestEntryKind[] {
+  return kind === "conflict"
+    ? ["auto_conflict", "delegated_conflict"]
+    : FACTORY_ENTRY_KINDS;
 }
 
 /** 衝突の解消の依頼(`conflict`)の中身の文。人が書かず、いつも同じ文である。 */
@@ -870,7 +963,7 @@ export type ChangeRequestRefusal =
 /**
  * タスクが、修正依頼を受けられるかを答える。
  *
- * 依頼の回数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 依頼の回数の上限は置かない。人か、利用者が判断を任せたエージェントが、毎回自分で頼むため。
  * 1つの依頼が持てる中身の数の上限は、別にある(`REQUEST_ENTRIES_MAX`)。この関数は見ない。
  * 実行を始めていない依頼があっても、受ける。その依頼の末尾に、中身を足す。
  *

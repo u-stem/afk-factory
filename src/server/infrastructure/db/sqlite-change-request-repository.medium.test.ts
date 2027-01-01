@@ -575,6 +575,57 @@ describe("convertQueuedAutoEntries", () => {
     ]).toEqual([false, [["auto_conflict"]]]);
   });
 
+  function queuedDelegatedConflict() {
+    const requests = repository();
+    requests.add(
+      request("delegated", {
+        entries: [
+          {
+            id: "entry-delegated",
+            kind: "delegated_conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    return requests;
+  }
+
+  test("turns a delegated conflict entry into the entry of a human", () => {
+    const requests = queuedDelegatedConflict();
+
+    requests.convertQueuedAutoEntries("item-a", ASKED, []);
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["conflict"]);
+  });
+
+  test("leaves a delegated conflict entry when it is asked over MCP", () => {
+    expect(
+      queuedDelegatedConflict().convertQueuedAutoEntries(
+        "item-a",
+        { kind: "delegated_conflict", body: CONFLICT_ENTRY_BODY },
+        [],
+      ),
+    ).toBe(false);
+  });
+
+  test("turns the automatic entry into a delegated one over MCP", () => {
+    const requests = queuedAuto();
+
+    requests.convertQueuedAutoEntries(
+      "item-a",
+      { kind: "delegated_conflict", body: CONFLICT_ENTRY_BODY },
+      [],
+    );
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["delegated_conflict"]);
+  });
+
   test("does not touch a withdrawn request", () => {
     const requests = queuedAuto();
     requests.withdrawQueued("item-a", LATER);

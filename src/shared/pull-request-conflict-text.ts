@@ -63,7 +63,11 @@ export type PullRequestConflictNotice = {
 
 // 衝突の解消の依頼の種別。サーバーの `CONFLICT_ENTRY_KINDS`(`server/domain/change-request.ts`)と同じ並びである。
 // `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
-const CONFLICT_ENTRY_KINDS: readonly string[] = ["conflict", "auto_conflict"];
+const CONFLICT_ENTRY_KINDS: readonly string[] = [
+  "conflict",
+  "auto_conflict",
+  "delegated_conflict",
+];
 
 /**
  * 並んでいる修正依頼が、衝突の解消を含むかを答える。
@@ -79,13 +83,18 @@ export function asksToResolveConflict(
 
 // 自動進行によらず始まる種別。サーバーの問い `startsWithoutAutoRun`(`server/domain/change-request.ts`)と同じ答えである。
 // `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
-const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
+const HUMAN_ENTRY_KINDS: readonly string[] = [
+  "screen",
+  "conflict",
+  "delegated",
+  "delegated_conflict",
+];
 
 /**
- * 並んでいる依頼が、人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)を持つかを答える。
+ * 並んでいる依頼が、人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)か、MCP からの中身を持つかを答える。
  *
  * @param entries 並んでいる依頼の中身。
- * @returns 人が今頼んだ中身が1件でもあれば true。
+ * @returns そういう中身が1件でもあれば true。
  */
 export function holdsHumanEntry(
   entries: readonly { readonly kind: string }[],

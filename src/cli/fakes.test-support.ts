@@ -972,6 +972,8 @@ function sendBacks(): Metrics["sendBacks"] {
         review: 0,
         issue_comment: 0,
         review_finding: 0,
+        delegated: 0,
+        delegated_conflict: 0,
       },
       pullRequests: 4,
     },

@@ -190,13 +190,13 @@ function setup(options: Options = {}) {
 
 describe("createRequestConflictResolution", () => {
   test("returns ok when it queued the request", () => {
-    expect(setup().request("item-1")).toEqual({ ok: true });
+    expect(setup().request("item-1", "screen")).toEqual({ ok: true });
   });
 
   test("adds a request with one conflict entry that has the fixed body, to the run that created the pull request", () => {
     const { request, added } = setup();
 
-    request("item-1");
+    request("item-1", "screen");
 
     expect(added).toEqual([
       {
@@ -212,7 +212,7 @@ describe("createRequestConflictResolution", () => {
   test("asks the start check to run once, as a request typed on the screen does", () => {
     const { request, nudges } = setup();
 
-    request("item-1");
+    request("item-1", "screen");
 
     expect(nudges.count).toBe(1);
   });
@@ -227,7 +227,7 @@ describe("createRequestConflictResolution", () => {
       }),
     });
 
-    request("item-1");
+    request("item-1", "screen");
 
     expect([appended, added]).toEqual([[[conflictEntry("entry-1")]], []]);
   });
@@ -242,7 +242,7 @@ describe("createRequestConflictResolution", () => {
       }),
     });
 
-    request("item-1");
+    request("item-1", "screen");
 
     expect(nudges.count).toBe(0);
   });
@@ -258,7 +258,7 @@ describe("createRequestConflictResolution", () => {
     test("turns the entry of the factory into the entry of a human, instead of adding a second near-identical one", () => {
       const { request, appended, added, converted } = setup({ queued: AUTO });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect([converted, appended, added]).toEqual([
         [
@@ -278,7 +278,7 @@ describe("createRequestConflictResolution", () => {
         notConvertible: true,
       });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect(appended).toEqual([[conflictEntry("entry-1")]]);
     });
@@ -293,13 +293,15 @@ describe("createRequestConflictResolution", () => {
         }),
       });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect(converted).toHaveLength(1);
     });
 
     test("returns ok", () => {
-      expect(setup({ queued: AUTO }).request("item-1")).toEqual({ ok: true });
+      expect(setup({ queued: AUTO }).request("item-1", "screen")).toEqual({
+        ok: true,
+      });
     });
 
     describe("after a run of comments that failed", () => {
@@ -340,7 +342,7 @@ describe("createRequestConflictResolution", () => {
           started: [failedRequest(comment("a"), comment("b"))],
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([
           [
@@ -357,7 +359,7 @@ describe("createRequestConflictResolution", () => {
           startedResult: "succeeded",
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([[]]);
       });
@@ -365,7 +367,7 @@ describe("createRequestConflictResolution", () => {
       test("hands over nothing when no run of comments is before it", () => {
         const { request, convertedCarried } = setup({ queued: AUTO });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([[]]);
       });
@@ -383,7 +385,7 @@ describe("createRequestConflictResolution", () => {
           ],
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([[]]);
       });
@@ -396,7 +398,7 @@ describe("createRequestConflictResolution", () => {
           started: [failedRequest(comment("a"))],
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([[]]);
       });
@@ -410,7 +412,7 @@ describe("createRequestConflictResolution", () => {
           started: [failedRequest(...many)],
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried[0]).toHaveLength(REQUEST_ENTRIES_MAX - 1);
       });
@@ -421,7 +423,7 @@ describe("createRequestConflictResolution", () => {
           started: [failedRequest(comment("a"))],
         });
 
-        request("item-1");
+        request("item-1", "screen");
 
         expect(convertedCarried).toEqual([]);
       });
@@ -430,7 +432,7 @@ describe("createRequestConflictResolution", () => {
     test("asks the start check to run, because the request may start now", () => {
       const { request, nudges } = setup({ queued: AUTO });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect(nudges.count).toBe(1);
     });
@@ -443,7 +445,7 @@ describe("createRequestConflictResolution", () => {
         ),
       });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect([appended, added, converted]).toEqual([[], [], []]);
     });
@@ -458,7 +460,7 @@ describe("createRequestConflictResolution", () => {
         }),
       });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect([appended, added, nudges.count]).toEqual([[], [], 0]);
     });
@@ -468,13 +470,15 @@ describe("createRequestConflictResolution", () => {
     const ASKED = queuedWith(conflictEntry("asked"));
 
     test("returns ok", () => {
-      expect(setup({ queued: ASKED }).request("item-1")).toEqual({ ok: true });
+      expect(setup({ queued: ASKED }).request("item-1", "screen")).toEqual({
+        ok: true,
+      });
     });
 
     test("does not add a second entry or a second request", () => {
       const { request, appended, added } = setup({ queued: ASKED });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect([appended, added]).toEqual([[], []]);
     });
@@ -482,7 +486,7 @@ describe("createRequestConflictResolution", () => {
     test("does not ask the start check to run again", () => {
       const { request, nudges } = setup({ queued: ASKED });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect(nudges.count).toBe(0);
     });
@@ -497,7 +501,7 @@ describe("createRequestConflictResolution", () => {
         ],
       });
 
-      request("item-1");
+      request("item-1", "screen");
 
       expect(added).toHaveLength(1);
     });
@@ -506,23 +510,23 @@ describe("createRequestConflictResolution", () => {
   test("returns not_conflicting, and writes nothing, when the pull request is not marked as conflicting", () => {
     const { request, added, appended, nudges } = setup({ marked: [] });
 
-    expect([request("item-1"), added, appended, nudges.count]).toEqual([
-      { ok: false, reason: "not_conflicting" },
-      [],
-      [],
-      0,
-    ]);
+    expect([
+      request("item-1", "screen"),
+      added,
+      appended,
+      nudges.count,
+    ]).toEqual([{ ok: false, reason: "not_conflicting" }, [], [], 0]);
   });
 
   test("does not take the mark of another pull request of the item", () => {
-    expect(setup({ marked: ["run-old"] }).request("item-1")).toEqual({
+    expect(setup({ marked: ["run-old"] }).request("item-1", "screen")).toEqual({
       ok: false,
       reason: "not_conflicting",
     });
   });
 
   test("returns not_found when the item does not exist", () => {
-    expect(setup({ stored: null }).request("item-1")).toEqual({
+    expect(setup({ stored: null }).request("item-1", "screen")).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -536,20 +540,22 @@ describe("createRequestConflictResolution", () => {
     ["canceled"],
     ["done"],
   ])("returns not_change_requestable for an item that is %s", (status) => {
-    expect(setup({ stored: item(status) }).request("item-1")).toEqual({
-      ok: false,
-      reason: "not_change_requestable",
-    });
+    expect(setup({ stored: item(status) }).request("item-1", "screen")).toEqual(
+      {
+        ok: false,
+        reason: "not_change_requestable",
+      },
+    );
   });
 
   test("returns setup_not_change_requestable for a setup item, which cannot be revised", () => {
     expect(
-      setup({ stored: item("in_review", "setup") }).request("item-1"),
+      setup({ stored: item("in_review", "setup") }).request("item-1", "screen"),
     ).toEqual({ ok: false, reason: "setup_not_change_requestable" });
   });
 
   test("returns not_change_requestable when no run created the pull request", () => {
-    expect(setup({ inReview: [] }).request("item-1")).toEqual({
+    expect(setup({ inReview: [] }).request("item-1", "screen")).toEqual({
       ok: false,
       reason: "not_change_requestable",
     });
@@ -565,7 +571,84 @@ describe("createRequestConflictResolution", () => {
           body: "x",
         }),
         full: true,
-      }).request("item-1"),
+      }).request("item-1", "screen"),
     ).toEqual({ ok: false, reason: "change_request_full" });
+  });
+});
+
+describe("createRequestConflictResolution over MCP", () => {
+  const DELEGATED_CONFLICT = queuedWith({
+    id: "delegated-conflict",
+    kind: "delegated_conflict",
+    github: null,
+    body: CONFLICT_ENTRY_BODY,
+  });
+  const AUTO = queuedWith({
+    id: "auto",
+    kind: "auto_conflict",
+    github: null,
+    body: AUTO_CONFLICT_ENTRY_BODY,
+  });
+
+  test("queues a delegated conflict entry", () => {
+    const { request, added } = setup();
+
+    request("item-1", "mcp");
+
+    expect(added[0]?.entries.map(({ kind }) => kind)).toEqual([
+      "delegated_conflict",
+    ]);
+  });
+
+  test("turns the entry of the factory into a delegated one", () => {
+    const { request, converted } = setup({ queued: AUTO });
+
+    request("item-1", "mcp");
+
+    expect(converted).toEqual([
+      {
+        workItemId: "item-1",
+        entry: { kind: "delegated_conflict", body: CONFLICT_ENTRY_BODY },
+      },
+    ]);
+  });
+
+  test.each(["conflict", "delegated_conflict"] as const)(
+    "adds nothing when a %s entry is already queued",
+    (kind) => {
+      const { request, appended, converted } = setup({
+        queued: queuedWith({
+          id: "queued",
+          kind,
+          github: null,
+          body: CONFLICT_ENTRY_BODY,
+        }),
+      });
+
+      request("item-1", "mcp");
+
+      expect([appended, converted]).toEqual([[], []]);
+    },
+  );
+
+  test("turns a delegated entry into the entry of a person when the person asks", () => {
+    const { request, converted } = setup({ queued: DELEGATED_CONFLICT });
+
+    request("item-1", "screen");
+
+    expect(converted).toEqual([
+      {
+        workItemId: "item-1",
+        entry: { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+      },
+    ]);
+  });
+
+  test("carries nothing again into a request that already started by itself", () => {
+    const { request, convertedCarried } = setup({ queued: DELEGATED_CONFLICT });
+
+    request("item-1", "screen");
+
+    expect(convertedCarried).toEqual([[]]);
   });
 });

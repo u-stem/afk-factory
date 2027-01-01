@@ -4214,6 +4214,93 @@ describe("a revision run", () => {
 
         expect(world.latest()).toMatchObject({ result: "succeeded" });
       });
+
+      describe("for a request that came over MCP", () => {
+        const DELEGATED: ChangeRequest = {
+          ...REQUEST,
+          entries: REQUEST.entries.map((entry) => ({
+            ...entry,
+            kind: "delegated",
+          })),
+        };
+
+        test.each([
+          ["approved", { ...OPEN, approved: true }],
+          ["set to merge by itself", { ...OPEN, autoMerge: true }],
+        ])(
+          "does not start the agent when the pull request is %s",
+          async (_case, prStatus) => {
+            const world = setUp({
+              request: DELEGATED,
+              lastPushed: null,
+              prStatus,
+            });
+
+            await world.start();
+
+            expect([world.latest().failureKind, world.requests]).toEqual([
+              "review_state_unsafe",
+              [],
+            ]);
+          },
+        );
+
+        test("says that only an agent asked for the fix", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the factory does not start the fix that only an agent asked for over MCP, because pull request #7 is approved",
+          );
+        });
+
+        test("pushes nothing when the pull request became approved", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatuses: [OPEN, { ...OPEN, approved: true }],
+          });
+
+          await world.start();
+
+          expect([world.latest().failureKind, world.pushes]).toEqual([
+            "review_state_unsafe",
+            [],
+          ]);
+        });
+
+        test("goes on when the pull request is neither approved nor set to merge", async () => {
+          const world = setUp({
+            request: DELEGATED,
+            lastPushed: null,
+            prStatus: OPEN,
+          });
+
+          await world.start();
+
+          expect(world.latest()).toMatchObject({ result: "succeeded" });
+        });
+
+        test("goes on, approved or not, once a person added to it", async () => {
+          const world = setUp({
+            request: {
+              ...DELEGATED,
+              entries: [...DELEGATED.entries, ...REQUEST.entries],
+            },
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest()).toMatchObject({ result: "succeeded" });
+        });
+      });
     });
   });
 
@@ -8018,6 +8105,31 @@ describe("a conflict resolution that the factory queued, when the review state i
         ]).toEqual(["review_state_unsafe", detail]);
       },
     );
+
+    test("does not resolve a conflict that only an agent asked for, when it is approved", async () => {
+      const world = setUp({
+        ...SAFE,
+        request: {
+          ...AUTO,
+          entries: [
+            {
+              id: "entry-1",
+              kind: "delegated_conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+              reply: null,
+            },
+          ],
+        },
+        prStatus: APPROVED,
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the factory does not resolve the conflict that only an agent asked for over MCP, because pull request #7 is approved",
+      );
+    });
 
     test("does not start the agent, run setup or touch the worktree", async () => {
       const world = setUp({ ...SAFE, prStatus: APPROVED });

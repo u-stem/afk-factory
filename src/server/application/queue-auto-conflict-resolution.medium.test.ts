@@ -411,7 +411,7 @@ describe("after a person withdrew the automatic request", () => {
       onMayStart: () => undefined,
     });
 
-    const result = resolve("item-a");
+    const result = resolve("item-a", "screen");
 
     expect([
       result,
@@ -593,7 +593,7 @@ describe("the comments of a failed run", () => {
         endAutoRequest(parts, how);
         if (how === "queued") parts.requests.withdrawQueued("item-a", LATER);
 
-        askToResolve(AFTER)("item-a");
+        askToResolve(AFTER)("item-a", "screen");
 
         expect(
           parts.requests
@@ -635,7 +635,7 @@ describe("the comments of a failed run", () => {
       const parts = inReview();
       endAutoRequest(parts, "succeeded");
 
-      expect(askToResolve(AFTER)("item-a")).toEqual({ ok: true });
+      expect(askToResolve(AFTER)("item-a", "screen")).toEqual({ ok: true });
       // 人の依頼を、始めて、成功で終える。
       const queued = parts.requests.findQueued("item-a");
       if (queued === undefined) throw new Error("no request is queued");
@@ -691,7 +691,7 @@ describe("the comments of a failed run", () => {
       onMayStart: () => undefined,
     });
 
-    resolve("item-a");
+    resolve("item-a", "screen");
 
     expect(
       parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
@@ -721,7 +721,7 @@ describe("the comments of a failed run", () => {
     test("holds the comments of the failed run before the entry of the person", () => {
       const { parts, resolve } = takeOver();
 
-      resolve("item-a");
+      resolve("item-a", "screen");
 
       expect(
         parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
@@ -732,7 +732,7 @@ describe("the comments of a failed run", () => {
       const { parts, resolve } = takeOver();
       const before = parts.requests.findQueued("item-a")?.id;
 
-      resolve("item-a");
+      resolve("item-a", "screen");
 
       expect(parts.requests.findQueued("item-a")?.id).toBe(before);
     });
@@ -740,7 +740,7 @@ describe("the comments of a failed run", () => {
     test("carries the comment with its origin on GitHub and with no reply, under a new id", () => {
       const { parts, resolve } = takeOver();
 
-      resolve("item-a");
+      resolve("item-a", "screen");
 
       const [carried] = parts.requests.findQueued("item-a")?.entries ?? [];
       expect({
@@ -752,9 +752,9 @@ describe("the comments of a failed run", () => {
 
     test("carries nothing twice when the button is pressed again", () => {
       const { parts, resolve } = takeOver();
-      resolve("item-a");
+      resolve("item-a", "screen");
 
-      resolve("item-a");
+      resolve("item-a", "screen");
 
       expect(
         parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
@@ -763,7 +763,7 @@ describe("the comments of a failed run", () => {
 
     test("carries the comments on to the next request when the taken-over request fails too", () => {
       const { parts, resolve } = takeOver();
-      resolve("item-a");
+      resolve("item-a", "screen");
       const queued = parts.requests.findQueued("item-a");
       if (queued === undefined) throw new Error("no request is queued");
       parts.items.startRevision({

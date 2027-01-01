@@ -1,13 +1,23 @@
 /**
  * 修正依頼の中身の出どころと、GitHub のコメントの受け取りの文。画面と CLI が使う。
  *
- * 依頼の中身は、人が今頼んだもの(画面か端末で打った文`screen`と、衝突の解消の依頼`conflict`)と、GitHub のコメントがある。
- * 人が今頼んだ中身には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
+ * 依頼の中身は、人が今頼んだもの(画面か端末で打った文`screen`と、衝突の解消の依頼`conflict`)と、MCP からの依頼と、GitHub のコメントなどがある。
+ * 人が今頼んだ中身には、出どころの印を出さない。
  */
 
 import type { ChangeRequestStop, StartBlocker } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { isAutomaticResolutionNotStarting } from "@/shared/pull-request-conflict-text";
+
+/** MCP の入口からの依頼の出どころの印。利用者が判断を任せたエージェントの依頼に付く。 */
+export const DELEGATED_SOURCE_LABEL = "MCP から";
+
+// MCP の入口からの種別。サーバーの `isDelegatedEntryKind`(`server/domain/change-request.ts`)と同じ並びである。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const DELEGATED_ENTRY_KINDS: readonly string[] = [
+  "delegated",
+  "delegated_conflict",
+];
 
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
@@ -37,19 +47,24 @@ export function hasFindingEntry(
  *
  * GitHub のコメントは、「GitHub」、場所、差分が変わった印の順に並べる。
  * レビューの指摘は、「レビューの指摘」と、場所(`path:line`。ファイルに結ばない指摘は「PR 全体」)の順に並べる。
+ * MCP からの中身は、「MCP から」だけである。
  * 画面と端末で打った中身には、出どころの行がない。
  *
- * @param entry 依頼の中身の出どころ。
+ * @param entry 依頼の中身の種別と出どころ。
  * @returns 語の並び。出どころの行がなければ null。
  */
 export function entrySourceWords(entry: {
+  readonly kind: string;
   readonly github: {
     readonly location: string | null;
     readonly outdated: boolean;
   } | null;
   readonly finding?: { readonly location: string | null } | null;
 }): readonly { readonly text: string; readonly path: boolean }[] | null {
-  const { github, finding = null } = entry;
+  const { kind, github, finding = null } = entry;
+  if (DELEGATED_ENTRY_KINDS.includes(kind)) {
+    return [{ text: DELEGATED_SOURCE_LABEL, path: false }];
+  }
   if (github !== null) {
     return [
       { text: GITHUB_SOURCE_LABEL, path: false },

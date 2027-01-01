@@ -689,6 +689,8 @@ const CHANGE_REQUEST_KIND_LABELS = {
   review: "レビューの本文",
   issue_comment: "会話のコメント",
   review_finding: "レビューの指摘（ファクトリー）",
+  delegated: "MCP からの依頼",
+  delegated_conflict: "衝突の解消（MCP）",
 } as const satisfies Record<
   keyof Metrics["sendBacks"]["changeRequests"]["byKind"],
   string
@@ -716,6 +718,8 @@ function sendBackLines(
     "review",
     "issue_comment",
     "review_finding",
+    "delegated",
+    "delegated_conflict",
   ] as const;
   return [
     ...groupTable(

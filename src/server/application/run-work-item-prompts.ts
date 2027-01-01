@@ -626,6 +626,8 @@ export const ENTRY_SOURCE_TEXTS = {
   review: "GitHub のレビュー",
   issue_comment: "GitHub の PR の会話",
   review_finding: "ファクトリーのレビューの指摘",
+  delegated: "利用者が判断を任せたエージェントの依頼",
+  delegated_conflict: "衝突の解消の依頼",
 } as const satisfies Record<ChangeRequestEntry["kind"], string>;
 
 // ほかの人が書いたコメントのあるスレッドへの返信に、区切りの外で添える文。
