@@ -1,5 +1,14 @@
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
+/**
+ * リポジトリが決めるコマンドの出力の、先頭と末尾に、それぞれ残す大きさ(バイト)。
+ *
+ * 出力の止まらないコマンドが、時間の上限まで動いても、サーバーのメモリを使い切らないようにするため。
+ * 使う側が載せて走査する長さ(数万文字)より、十分に長くする。
+ * 点検だけは、前に見送った問題と同じかを、出力の全体で比べる。両端を合わせた長さを超えると、同じ問題でも違うと読むことがある。
+ */
+export const COMMAND_OUTPUT_SIDE_BYTES = 1024 * 1024;
+
 /** コマンドを1回動かして、終わりまで読めた結果。 */
 export type CommandOutcome = {
   readonly exitCode: number;
@@ -14,6 +23,8 @@ type CommandOptions = {
   readonly stdin?: string;
   /** 標準出力の大きさの上限(バイト)。超えたら、コマンドを止めて、出力を捨てる。省くと、上限を置かない。 */
   readonly maxStdoutBytes?: number | undefined;
+  /** 標準出力と標準エラーの、先頭と末尾に、それぞれ残す大きさ(バイト)。間は捨てる。省くと、全部を残す。 */
+  readonly keptSideBytes?: number | undefined;
   readonly registry?: ProcessRegistry | undefined;
   /** 真なら、作業の子として数えない(`registry` の `background`)。止めるときには止まる。読むだけの子に使う。 */
   readonly background?: boolean | undefined;
@@ -103,19 +114,65 @@ async function readCapped(
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
+// 先頭と末尾の `side` バイトずつだけを持ちながら、終わりまで読む。間を捨てたときは、2つを改行でつなぐ。
+// 途中で読むのをやめると、コマンドが詰まるか、失敗に変わる。終わり方を変えないよう、捨てる分も読む。
+async function readEnds(
+  stream: ReadableStream<Uint8Array>,
+  side: number,
+): Promise<string> {
+  const head: Uint8Array[] = [];
+  let headBytes = 0;
+  let tail: Uint8Array[] = [];
+  let tailBytes = 0;
+  let dropped = false;
+  for await (const chunk of stream) {
+    const room = side - headBytes;
+    if (room > 0) {
+      // 空の切り出しも、元のバッファを離さない。埋まった後は、足さない。
+      const start = chunk.subarray(0, room);
+      head.push(start);
+      headBytes += start.byteLength;
+      if (chunk.byteLength <= room) continue;
+    }
+    const rest = room > 0 ? chunk.subarray(room) : chunk;
+    tail.push(rest);
+    tailBytes += rest.byteLength;
+    // 届くたびに詰めると、細かい出力で遅くなる。2倍まで溜めてから詰める。
+    if (tailBytes > side * 2) {
+      // 写して持つ。切り出しのままだと、捨てた分のメモリも残る。
+      tail = [new Uint8Array(Buffer.concat(tail).subarray(-side))];
+      tailBytes = side;
+      dropped = true;
+    }
+  }
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  if (!dropped && tailBytes <= side) {
+    return decode(Buffer.concat([...head, ...tail]));
+  }
+  const end = Buffer.concat(tail).subarray(-side);
+  return `${decode(Buffer.concat(head))}\n${decode(end)}`;
+}
+
 // 読み終えた結果。標準出力が上限を超えたときは、コマンドを止めて `too_large` を返す。
 async function readOutcome(
   child: ChildProcess,
-  maxStdoutBytes: number | undefined,
+  {
+    maxStdoutBytes,
+    keptSideBytes,
+  }: Pick<CommandOptions, "maxStdoutBytes" | "keptSideBytes">,
 ): Promise<CommandOutcome | "too_large"> {
+  const read = (stream: ReadableStream<Uint8Array>) =>
+    keptSideBytes === undefined
+      ? new Response(stream).text()
+      : readEnds(stream, keptSideBytes);
   // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
   const [stdout, stderr, exitCode] = await Promise.all([
     maxStdoutBytes === undefined
-      ? new Response(child.stdout).text()
+      ? read(child.stdout)
       : readCapped(child.stdout, maxStdoutBytes, () =>
           killProcessGroup(child.pid),
         ),
-    new Response(child.stderr).text(),
+    read(child.stderr),
     child.exited,
   ]);
   return stdout === undefined ? "too_large" : { exitCode, stdout, stderr };
@@ -150,6 +207,7 @@ export type CappedCommandResult = CommandResult | "too_large";
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
  *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
  *   `maxStdoutBytes` は標準出力の大きさの上限。超えたら、プロセスグループごと止めて、`too_large` を返す。省くと、`too_large` は返らない。
+ *   `keptSideBytes` は、標準出力と標準エラーの、先頭と末尾に残す大きさ。長い出力は、間を捨てて、2つを改行でつなぐ。コマンドは止めない。
  *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、`stopped` になる。
  *   `background` が真なら、その子を作業として数えない。止めるときには止まる。
  *   `signal` があれば、合図で止める。止まると、`stopped` になる。
@@ -181,10 +239,7 @@ export async function runCommandResult(
   options.signal?.addEventListener("abort", stop, { once: true });
   if (options.signal?.aborted === true) stop();
   try {
-    return await Promise.race([
-      readOutcome(child, options.maxStdoutBytes),
-      stopped,
-    ]);
+    return await Promise.race([readOutcome(child, options), stopped]);
   } finally {
     // `&` で起動したサーバーや見張りなどが、ここで止まる。
     // 出力の読み取りが投げたときは、コマンド自身も止める。登録を外した後に動き続けると、次の流れと同じ作業のフォルダを使うため。

@@ -126,6 +126,18 @@ describe("createShellCommandRunner", () => {
     expect((await runShell(command)).output).toBe("b".repeat(8000));
   });
 
+  test("does not hold a very long output in memory", async () => {
+    const before = process.memoryUsage().rss;
+
+    const { output } = await runShell("yes 0123456789 | head -c 400000000", {
+      PATH: process.env.PATH ?? "",
+    });
+
+    // 全部を持つと、出力の大きさ(400 MB)より多く増える。
+    const grownMb = (process.memoryUsage().rss - before) / 1_000_000;
+    expect([output.length, grownMb < 200]).toEqual([8000, true]);
+  });
+
   test("runs the command in the given folder", async () => {
     expect((await runShell("pwd -P")).output).toBe(`${realpathSync(folder)}\n`);
   });

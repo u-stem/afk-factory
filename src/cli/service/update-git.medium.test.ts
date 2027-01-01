@@ -427,6 +427,19 @@ describe("moving the checkout", () => {
     expect(sync(clone, home, "rev-parse", "HEAD")).toBe(before.commit);
   });
 
+  test("keeps Ctrl-C away from every git command of going back", async () => {
+    const commit = "a".repeat(40);
+    const groups: (boolean | undefined)[] = [];
+    const git: Git = async (args, options) => {
+      groups.push(options?.killGroup);
+      return { code: 0, stdout: args[0] === "rev-parse" ? `${commit}\n` : "" };
+    };
+
+    await rewindTo(git, { commit, tag: undefined, branch: "main" });
+
+    expect(groups).toEqual([true, true, true]);
+  });
+
   test("refuses when it goes back but the work tree is not clean", async () => {
     const { git, release, clone } = await repositories();
     const before = await readHead(git);

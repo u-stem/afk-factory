@@ -100,6 +100,8 @@ export type WorldOptions = {
   readonly migrationsAdded?: boolean;
   /** `git diff` を失敗させるか。 */
   readonly diffFails?: boolean;
+  /** チェックアウトの `mise.toml` の中身。省くと、ファイルがない。 */
+  readonly miseToml?: string;
   /** `mise install` の途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
   readonly signalOnMise?: boolean;
   /** チェックアウトを進める途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
@@ -432,6 +434,9 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
                   ),
           }),
       ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
+      ...(options.miseToml === undefined
+        ? {}
+        : { [`${ROOT}/mise.toml`]: options.miseToml }),
       ...(options.notifierApp === undefined
         ? {}
         : {

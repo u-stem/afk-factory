@@ -275,10 +275,14 @@ export async function readHead(git: Git): Promise<Head> {
 /**
  * 作業のフォルダに、コミットしていない変更と、追跡していないファイルがないか。
  *
+ * @param options git の動かし方。省くと、ほかの読み出しと同じにする。
  * @throws {CliError} 状態を読めなかったとき。
  */
-export async function isClean(git: Git): Promise<boolean> {
-  const result = await git(["status", "--porcelain"]);
+export async function isClean(
+  git: Git,
+  options?: GitOptions,
+): Promise<boolean> {
+  const result = await git(["status", "--porcelain"], options);
   if (result?.code !== 0) {
     throw failure("チェックアウトの状態を読めませんでした。");
   }
@@ -327,8 +331,9 @@ export async function rewindTo(git: Git, head: Head): Promise<void> {
     throw failure("チェックアウトを元のバージョンに戻せませんでした。");
   }
   // 途中で止まった操作は、ファイルだけを書き換えて、HEAD を動かさないことがある。戻した後の状態を確かめる。
-  const commit = commitOf(await git(["rev-parse", "HEAD"]));
-  if (commit !== head.commit || !(await isClean(git))) {
+  // 確かめも、Ctrl-C を受けないように動かす。ここで死ぬと、戻せているのに失敗と読み、サービスを起こさずに終わるため。
+  const commit = commitOf(await git(["rev-parse", "HEAD"], MOVE));
+  if (commit !== head.commit || !(await isClean(git, MOVE))) {
     throw failure(
       "チェックアウトを元のバージョンに戻した後の状態が、元と違います。",
     );
