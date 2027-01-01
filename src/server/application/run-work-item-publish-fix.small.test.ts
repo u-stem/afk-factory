@@ -43,6 +43,7 @@ const TEXT: PrText = { title: "feat: add search", body: "Added search." };
 
 const VERIFIED: Verified = {
   fixCount: 0,
+  checkMs: 0,
   commits: HEAD,
   head: HEAD,
   config: { checks: [], protectedPaths: [] },

@@ -40,6 +40,7 @@ const NO_DEPENDENCY_CHECK: DependencyCheck = { entries: [], unread: [] };
 
 const VERIFIED: Verified = {
   fixCount: 0,
+  checkMs: 0,
   commits: HEAD,
   head: HEAD,
   config: { checks: [], protectedPaths: [] },

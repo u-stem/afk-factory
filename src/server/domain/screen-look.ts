@@ -54,13 +54,18 @@ export const SCREEN_LOOK_RESERVE = {
 /**
  * PR 前のレビューの指摘を直した後の確かめが、実行の残りに取っておく分。画面の確かめのために、指摘の直しを失わせない。
  *
- * 検証とその直しが、確かめがないときと同じだけ使えるよう、直す段の残りをすべて取っておく。PR の文を書かせる分も足す。
+ * 検証とその直しのために、直す段の残りのすべてと、検証1回の時間を取っておく。PR の文を書かせる分も足す。
+ * 検証のコマンドは、段の上限では止まらず、実行の残りまで動く。段の残りの終わりに始まった検証も、終えられるようにするためである。
  *
  * @param rest 直す段の残り。使い切っていれば、0 以下でよい。
+ * @param checkMs 検証1回の時間の見込み(ミリ秒)。同じ実行で、前に通った検証に掛かった時間を渡す。
  */
-export function screenLookInFixReserve(rest: RunLeft): StageReserve {
+export function screenLookInFixReserve(
+  rest: RunLeft,
+  checkMs: number,
+): StageReserve {
   return {
     reserveUsd: Math.max(0, rest.budgetUsd) + PRE_PR_FIX_LIMITS.reserveUsd,
-    reserveMs: Math.max(0, rest.timeMs) + PRE_PR_FIX_LIMITS.reserveMs,
+    reserveMs: Math.max(0, rest.timeMs) + checkMs + PRE_PR_FIX_LIMITS.reserveMs,
   };
 }

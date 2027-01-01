@@ -48,6 +48,7 @@ const SIGNED = `feat: fix it\n\n${TRAILER}`;
 
 const VERIFIED: Verified = {
   fixCount: 1,
+  checkMs: 0,
   commits: HEAD,
   head: HEAD,
   config: { checks: [{ name: "test", run: "bun test" }], protectedPaths: [] },
@@ -321,6 +322,14 @@ function setUp(options: Options = {}) {
       };
     },
   };
+  // 実行の時間の残り。実物の `createRunUsage` と同じに、使った分だけ減り、なくなれば投げる。
+  const startedMs = spent.activeMs;
+  const runTimeLeft = (): number => {
+    const left =
+      (options.timeLeft ?? 100 * MS_PER_MINUTE) - (spent.activeMs - startedMs);
+    if (left <= 0) throw new RunFailure("time_exceeded", "used up");
+    return left;
+  };
   const context = fakeContext(NOW, {
     usage: {
       ...fakeContext(NOW).usage,
@@ -328,11 +337,13 @@ function setUp(options: Options = {}) {
         if (options.budgetLeft instanceof Error) throw options.budgetLeft;
         return options.budgetLeft ?? 100;
       },
-      timeLeft: () => options.timeLeft ?? 100 * MS_PER_MINUTE,
+      timeLeft: runTimeLeft,
       runCommand: async (command, given) => {
         checkRuns.push(command);
         spent.activeMs += options.checkMs ?? 0;
         if (given?.forFix === true) fixSpent.activeMs += options.checkMs ?? 0;
+        // 実物の `runCommand` と同じに、コマンドの後に、実行の残りを確かめる。
+        runTimeLeft();
         const ok = options.checks?.[check] ?? true;
         check += 1;
         return { ok, output: ok ? "" : "FAIL" };
@@ -450,7 +461,9 @@ function setUp(options: Options = {}) {
     },
   });
   return {
-    run: (verified: Verified = VERIFIED) => fixPrePrFindings(context, verified),
+    run: (
+      verified: Verified = { ...VERIFIED, checkMs: options.checkMs ?? 0 },
+    ) => fixPrePrFindings(context, verified),
     settle: () => settleInterruptedFix(context),
     git,
     reviews,
@@ -541,6 +554,38 @@ describe("the look at the screens in fixPrePrFindings", () => {
         costUsd: 1.5,
         activeMs: (4 + 2 * minutes) * MS_PER_MINUTE,
       });
+    },
+  );
+
+  test.each([
+    // 直す段の残りより長い検証が、1回で通る。
+    { name: "skipped", fix: 12, check: 10, left: 30, repair: 0, looks: false },
+    { name: "given", fix: 12, check: 10, left: 37, repair: 0, looks: true },
+    // 検証が落ち、直しの後に、もう1回流す。
+    { name: "skipped", fix: 3, check: 9, left: 30, repair: 2, looks: false },
+    { name: "given", fix: 3, check: 9, left: 35, repair: 2, looks: true },
+  ])(
+    "keeps the fix of $fix minutes when the checks take $check minutes, the run has $left and the repair takes $repair (the look is $name)",
+    async ({ fix, check, left, repair, looks }) => {
+      const minutes = (value: number) => ({
+        spend: { costUsd: 0, activeMs: value * MS_PER_MINUTE },
+      });
+      const world = setUp({
+        works: [
+          { tip: FIXED, ...minutes(fix) },
+          ...(looks ? [{ exhausts: "time" } as const] : []),
+          ...(repair > 0 ? [{ tip: FIXED_AGAIN, ...minutes(repair) }] : []),
+        ],
+        changed: ["src/page.tsx"],
+        timeLeft: left * MS_PER_MINUTE,
+        checks: repair > 0 ? [false, true] : [true],
+        checkMs: check * MS_PER_MINUTE,
+      });
+
+      expect((await world.run())?.head).toBe(repair > 0 ? FIXED_AGAIN : FIXED);
+      expect(
+        world.prompts.some(({ prompt }) => prompt.includes("- dialog")),
+      ).toBe(looks);
     },
   );
 

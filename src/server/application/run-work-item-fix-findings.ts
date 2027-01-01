@@ -228,7 +228,7 @@ async function attempt(
         stage: "look_in_fix",
         from: verified.head,
         left,
-        reserve: screenLookInFixReserve(rest),
+        reserve: screenLookInFixReserve(rest, verified.checkMs),
         label: FIXING_FINDINGS_LAUNCH,
       });
       // 段の上限は、開いた時点からの、実行の合計の増え分に掛かる。確かめの分を引かないよう、確かめる前の残りで開き直す。
