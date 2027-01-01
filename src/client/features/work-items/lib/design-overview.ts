@@ -36,10 +36,10 @@ export function stepsAfterApproval(
 /**
  * 「新しく増える」の印を付けるか。すべてが新しければ、印は何も見分けないので、付けない。
  *
- * @param items 流れの段か、表の行。
+ * @param items 流れの段か、表の行。印を持たない図の段と行は、新しいとは数えない。
  */
 export function marksAdded(
-  items: readonly { readonly added: boolean }[],
+  items: readonly { readonly added?: boolean }[],
 ): boolean {
   return items.some(({ added }) => !added);
 }

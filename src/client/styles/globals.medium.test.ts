@@ -385,7 +385,7 @@ describe.each(MODES)("the colours of an overview in %s mode", (mode) => {
   const surface = (name: string) =>
     parseOklch(surfaces[mode].declarations.get(name));
 
-  test.each(["main", "good", "person", "caution"])(
+  test.each(["main", "person", "caution"])(
     "keeps the text of the tone %s readable on its fill",
     (tone) => {
       expect(

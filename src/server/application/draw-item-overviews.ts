@@ -13,10 +13,10 @@ import {
 } from "@/server/application/toolless-judgement";
 import {
   ITEM_OVERVIEW_LIMITS,
+  type ItemOverview,
   readItemOverview,
   wantsItemOverview,
 } from "@/server/domain/item-overview";
-import type { Overview } from "@/server/domain/overview";
 
 type Deps = ToollessJudgementDeps & {
   readonly itemOverviews: Pick<
@@ -33,14 +33,14 @@ type Deps = ToollessJudgementDeps & {
 const LABEL = "work item overview";
 
 /**
- * 終わっていないタスクのうち、説明が長く、今の文の図解がないものに、図解を作る関数を作る。
+ * 終わっていないタスクのうち、説明が長く、今の文の要点がないものに、要点を作る関数を作る。
  *
- * 長い説明は、作業するエージェントへの指示が多く、何のための作業かが埋もれる。道具を渡さない別のエージェントに、人が読む図にさせる。
- * 見張りが別に動かすので、タスクの登録も着手も待たせない。画面は、図解ができるまで、全文を見せる。作業するエージェントには、図解を渡さない。
+ * 長い説明は、作業するエージェントへの指示が多く、何のための作業かが埋もれる。道具を渡さない別のエージェントに、人が読む要点にまとめさせる。
+ * 見張りが別に動かすので、タスクの登録も着手も待たせない。画面は、要点ができるまで、全文を見せる。作業するエージェントには、要点を渡さない。
  * 同じ文に頼むのは、サーバーが動いている間に1回だけである。作れなかった文に、費用をかけ続けないためである。
  * 新しい作業の開始を止めている間と、ログインか利用の上限で起こせなかったときは、頼んだことに数えず、次の回に頼む。
  *
- * @param deps 図解の保存先と、道具を渡さない判断の部品。
+ * @param deps 要点の保存先と、道具を渡さない判断の部品。
  * @returns 1回分の仕事をする関数。止める合図を受ける。合図が出たら、動いているエージェントを止め、次のタスクに進まない。
  */
 export function createDrawItemOverviews(
@@ -56,7 +56,7 @@ export function createDrawItemOverviews(
   async function overviewOf(
     item: DescribedItem,
     signal: AbortSignal,
-  ): Promise<Overview | "later" | undefined> {
+  ): Promise<ItemOverview | "later" | undefined> {
     const startedAt = deps.clock.now().getTime();
     const { result, trace } = await judgeWithoutTools(
       deps,
@@ -77,7 +77,7 @@ export function createDrawItemOverviews(
   }
 
   return async (signal) => {
-    // 1件に数秒かかるので、1件ごとに読み直す。描いている間に、終わったタスクか、直された文に、費用をかけないためである。
+    // 1件に数秒かかるので、1件ごとに読み直す。まとめている間に、終わったタスクか、直された文に、費用をかけないためである。
     while (!signal.aborted) {
       const item = deps.itemOverviews
         .listUndrawn()

@@ -26,7 +26,7 @@ function digestOf(item: {
  * SQLite に保存する `ItemOverviewRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns タスクの説明の図解の保存先。
+ * @returns タスクの説明の要点の保存先。
  */
 export function createSqliteItemOverviewRepository(
   db: AppDatabase,

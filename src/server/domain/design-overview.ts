@@ -1,6 +1,7 @@
 import {
   type AskedQuestion,
   plainLineOf,
+  plainLinesOf,
   readQuestion,
 } from "@/server/domain/asked-question";
 import type {
@@ -8,64 +9,47 @@ import type {
   PersonStep,
   RejectedOption,
 } from "@/server/domain/design-decision";
+import {
+  FIGURE_SIZES,
+  type FigureCaption,
+  type FlowFigure,
+  type FlowStep,
+  readFigure,
+  type TableFigure,
+  type TableRow,
+  tidyFlow,
+  tidyTable,
+} from "@/server/domain/overview-figure";
 import { stripControlCharacters } from "@/server/domain/untrusted-text";
-
-/** 流れの段を、だれが行うか。`app` はこのアプリ、`you` は設計を読む人。 */
-export const FLOW_ACTORS = ["app", "you"] as const;
 
 /** ファイルの変わり方。 */
 export const FILE_CHANGES = ["added", "changed", "removed"] as const;
+
+/** 今はなくて、この変更で新しく増えるものか。 */
+type Added = { readonly added: boolean };
 
 /**
  * 変わるものを見せる図。1つの設計に、1つまでである。
  *
  * - `sample`: コマンドの出力などの見本。`lines` は、設計に書いてある行そのままである
  * - `files`: ファイルの増減
- * - `flow`: アプリが動く順番。`trunk` の順に進み、最後の段で `branches` に分かれる
- * - `table`: 場合ごとの違い。`rows` の列の数は、`head` と同じである
- *
- * `added` は、今はなくて、この変更で新しく増えるものか。`omits` は、設計にあるほかの場合を省いているか。
+ * - `flow` と `table`: `overview-figure.ts` の図に、新しく増える印を足したもの
  */
-export type DesignFigure = {
-  readonly title: string;
-  readonly omits: boolean;
-} & (
-  | {
+export type DesignFigure =
+  | (FigureCaption & {
       readonly kind: "sample";
-      readonly lines: readonly {
-        readonly text: string;
-        readonly added: boolean;
-      }[];
-    }
-  | {
+      readonly lines: readonly (Added & { readonly text: string })[];
+    })
+  | (FigureCaption & {
       readonly kind: "files";
       readonly items: readonly {
         readonly path: string;
         readonly change: (typeof FILE_CHANGES)[number];
         readonly note: string;
       }[];
-    }
-  | {
-      readonly kind: "flow";
-      readonly trunk: readonly {
-        readonly text: string;
-        readonly by: (typeof FLOW_ACTORS)[number];
-        readonly added: boolean;
-      }[];
-      readonly branches: readonly {
-        readonly when: string;
-        readonly action: string;
-      }[];
-    }
-  | {
-      readonly kind: "table";
-      readonly head: readonly string[];
-      readonly rows: readonly {
-        readonly cells: readonly string[];
-        readonly added: boolean;
-      }[];
-    }
-);
+    })
+  | FlowFigure<FlowStep & Added>
+  | TableFigure<TableRow & Added>;
 
 /** 問いに答える意味がある場合。`question` の文の問いで、`option` の文の選択肢を選んだときである。 */
 type QuestionCondition = {
@@ -187,21 +171,11 @@ export const DESIGN_OVERVIEW_SIZES = {
   item: 50,
   option: 40,
   optionReason: 60,
-  title: 30,
   lines: 12,
   line: 110,
   files: 8,
   path: 80,
-  trunk: 5,
-  step: 20,
-  branches: 6,
-  when: 24,
-  action: 44,
-  columns: 4,
-  rows: 6,
-  head: 20,
-  /** 表の中と、ファイルの説明。 */
-  cell: 40,
+  ...FIGURE_SIZES,
 } as const;
 
 /**
@@ -256,9 +230,6 @@ function conditionOf(
 }
 
 const filled = (text: string) => text !== "";
-
-const linesOf = (texts: readonly string[]) =>
-  texts.map(plainLineOf).filter(filled);
 
 const optionalOf = (text: string | null) => {
   const line = plainLineOf(text ?? "");
@@ -345,50 +316,11 @@ function figureBody(
         ? { ...figure, items }
         : undefined;
     }
-    case "flow": {
-      const trunk = figure.trunk
-        .map((step) => ({ ...step, text: plainLineOf(step.text) }))
-        .filter(({ text }) => filled(text));
-      const branches = figure.branches
-        .map(({ when, action }) => ({
-          when: plainLineOf(when),
-          action: plainLineOf(action),
-        }))
-        .filter(({ when, action }) => filled(when) && filled(action));
-      const omits =
-        figure.omits ||
-        trunk.length < figure.trunk.length ||
-        branches.length < figure.branches.length;
-      return trunk.length === 0
-        ? undefined
-        : { ...figure, omits, trunk, branches };
-    }
-    case "table": {
-      const head = figure.head.map(plainLineOf);
-      const rows = figure.rows
-        .map((row) => ({ ...row, cells: row.cells.map(plainLineOf) }))
-        .filter(
-          ({ cells }) => cells.length === head.length && cells.every(filled),
-        );
-      return rows.length === 0 || !head.every(filled)
-        ? undefined
-        : {
-            ...figure,
-            omits: figure.omits || rows.length < figure.rows.length,
-            head,
-            rows,
-          };
-    }
+    case "flow":
+      return tidyFlow(figure);
+    case "table":
+      return tidyTable(figure);
   }
-}
-
-function figureOf(
-  figure: DesignFigure | null | undefined,
-  source: DesignSource,
-): DesignFigure | null {
-  const title = plainLineOf(figure?.title ?? "");
-  if (figure == null || title === "") return null;
-  return figureBody({ ...figure, title }, source) ?? null;
 }
 
 // 要点が、設計の挙げた件数より少なければ、設計の項目をそのまま使う。
@@ -431,18 +363,23 @@ export function readOverview(
     headline,
     reason: optionalOf(draft.reason),
     irreversible: orOfDesign(
-      linesOf(draft.irreversible),
-      linesOf(source.decision?.irreversible ?? []),
+      plainLinesOf(draft.irreversible),
+      plainLinesOf(source.decision?.irreversible ?? []),
     ),
-    change: { text: change, figure: figureOf(draft.change.figure, source) },
-    cautions: linesOf(draft.cautions),
+    change: {
+      text: change,
+      figure: readFigure(draft.change.figure, (figure) =>
+        figureBody(figure, source),
+      ),
+    },
+    cautions: plainLinesOf(draft.cautions),
     rollback: optionalOf(draft.rollback),
     questions: questions.filter((question) => question !== undefined),
     yourTurn: orOfDesign(
       stepsOf(draft.yourTurn),
       stepsOf(source.decision?.personSteps ?? []),
     ),
-    notDoing: linesOf(draft.notDoing),
+    notDoing: plainLinesOf(draft.notDoing),
     alternatives: draft.alternatives
       .map(({ option, reason }) => ({
         option: plainLineOf(option),

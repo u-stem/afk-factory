@@ -265,10 +265,16 @@ export function pointsOutside(
   );
 }
 
-/** タスクの説明の図解の、変える前と変えた後の箱の名前。描いた図解は、完了した後も出るので、「今」とは言わない。 */
-export const DESCRIPTION_CHANGE_LABELS = {
+/**
+ * 説明の要点だけが使う言葉。ほかの節の見出しは、設計の要点と同じ言葉を使う(`DESIGN_OVERVIEW_TEXTS`)。
+ *
+ * - `before`、`after`: 箱の名前。まとめた要点は、完了した後も出るので、「今」とは言わない
+ * - `undecided`: 節の見出し。ここでは答えられないので、設計の要点の「あなたが決めること」とは分ける
+ */
+export const ITEM_OVERVIEW_TEXTS = {
   before: "作業の前",
   after: "作業の後",
+  undecided: "まだ決まっていないこと",
 } as const;
 
 /**
@@ -342,7 +348,7 @@ export function decisionSections(
 }
 
 /**
- * 設計の要点か、説明の図解の下に畳む、元の全文の行の文字。
+ * 設計の要点か、説明の要点の下に畳む、元の全文の行の文字。
  *
  * - `design`: 設計だけを確かめるとき
  * - `combined`: 要件と設計を一緒に確かめるとき

@@ -1,14 +1,14 @@
-/** 説明の長いタスクと、その図解の見本。図解には、説明に書いてあることだけを描いてある。 */
+/** 説明の長いタスクと、その要点の見本。要点には、説明に書いてあることだけを書いてある。 */
 
-import type { Overview } from "@/server/domain/overview";
+import type { ItemOverview } from "@/server/domain/item-overview";
 import { createSqliteItemOverviewRepository } from "@/server/infrastructure/db/sqlite-item-overview-repository";
 
 import type { ShowcaseContext } from "./context";
 
-/** 図解のあるタスクの題。 */
+/** 要点のあるタスクの題。 */
 export const DESCRIBED_TITLE = "注文の取り消しを、店の人の承認なしで済ませる";
 
-/** 図解のあるタスクの説明。図解を作る長さ(`ITEM_OVERVIEW_MIN_LENGTH`)を超える。 */
+/** 要点のあるタスクの説明。要点を作る長さ(`ITEM_OVERVIEW_MIN_LENGTH`)を超える。 */
 export const LONG_DESCRIPTION = `## 何をしたいか
 
 - 発送の準備を始める前の注文は、客が自分で取り消せるようにする
@@ -51,6 +51,10 @@ export const LONG_DESCRIPTION = `## 何をしたいか
 - 取り消し済みの注文を開いても、「取り消す」は出ない
 - 朝の知らせに、前の日に取り消された注文の番号と金額が並ぶ
 
+## まだ決めていないこと
+
+- 取り消した注文を、客の履歴に残すか
+
 ## しないこと
 
 - 一部の商品だけの取り消しは、扱わない
@@ -65,63 +69,45 @@ export const LONG_DESCRIPTION = `## 何をしたいか
 - \`docs/orders.md\` の「取り消し」
 `;
 
-/** `LONG_DESCRIPTION` の図解。 */
-export const DESCRIPTION_OVERVIEW: Overview = {
+/** `LONG_DESCRIPTION` の要点。 */
+export const DESCRIPTION_OVERVIEW: ItemOverview = {
   before:
-    "注文を取り消すたびに店の人の承認を待ち、夜の依頼は翌朝まで進まない。",
-  after:
-    "発送の準備を始める前なら、押したその場で取り消せ、承認は準備の後だけになる。",
-  blocks: [
-    {
-      kind: "flow",
-      title: "取り消しの流れ",
-      trunk: [
-        { text: "客が「取り消す」を押す", tone: "plain" },
-        { text: "準備を始めたか見る", tone: "main" },
-      ],
-      branches: [
-        {
-          when: { text: "まだ始めていない", tone: "main" },
-          action: "在庫と代金を戻す",
-          note: "店の人の承認は、待たない",
-          result: { text: "取り消し済み", tone: "good" },
-        },
-        {
-          when: { text: "始めている", tone: "plain" },
-          action: "今と同じく、店の人の承認を待つ",
-          note: null,
-          result: { text: "承認待ち", tone: "person" },
-        },
-        {
-          when: { text: "代金を戻せない", tone: "caution" },
-          action: "店の人に知らせ、注文の画面の先頭に出す",
-          note: "在庫は、戻したままにする",
-          result: { text: "返金の確認が必要", tone: "caution" },
-        },
-      ],
-    },
-    {
-      kind: "numbers",
-      title: "先週の取り消しの依頼",
-      items: [
-        { value: "42件", note: "すべて承認した" },
-        { value: "3件", note: "翌朝まで待つ間に、送料を店が負担した" },
-      ],
-    },
-    {
-      kind: "list",
-      title: "しないこと",
-      items: [
-        "注文の一部の商品だけは、取り消せない",
-        "発送した後の返品は、今と同じ",
-        "取り消しの理由は聞かない",
-      ],
-    },
+    "客が注文を取り消すたびに店の人の承認を待ち、夜の依頼は翌朝まで進まない",
+  after: "発送の準備を始める前の注文なら、客が押したその場で取り消せる",
+  changes: [
+    "店の人には、取り消された注文が、朝に1回まとめて知らされる",
+    "押す前に、取り消すと元に戻せないことが伝わる",
+  ],
+  figure: {
+    kind: "flow",
+    title: "取り消しの流れ",
+    omits: false,
+    trunk: [
+      { text: "客が「取り消す」を押す", by: "app" },
+      { text: "発送の準備を始めたか見る", by: "app" },
+    ],
+    branches: [
+      {
+        when: "まだ始めていない",
+        action: "その場で取り消し、在庫と代金を戻す",
+      },
+      { when: "もう始めている", action: "今と同じく、店の人の承認を待つ" },
+      {
+        when: "代金を戻せない",
+        action: "店の人に知らせ、注文の画面の先頭に出す",
+      },
+    ],
+  },
+  cautions: ["代金を戻せなかった注文は、店の人が返金を確認する必要がある"],
+  undecided: ["取り消した注文を、客の履歴に残すか"],
+  notDoing: [
+    "注文の一部の商品だけの取り消しは、扱わない",
+    "発送した後の返品は、今と変わらない",
   ],
 };
 
 /**
- * 説明の長いタスクと、その図解を足す。
+ * 説明の長いタスクと、その要点を足す。
  *
  * @param context 見本を書く道具。
  */

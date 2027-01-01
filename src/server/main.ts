@@ -1888,7 +1888,7 @@ const briefInputRequests = createBriefInputRequests({
   log: logLine,
   logError: errorLogOf("input_brief").logError,
 });
-// タスクの長い説明の図解を作る。見張り(`watchItemOverviews`)が流す。
+// タスクの長い説明の要点を作る。見張り(`watchItemOverviews`)が流す。
 const drawItemOverviews = createDrawItemOverviews({
   status: factoryStatus,
   runs: runRepository,
@@ -4057,7 +4057,7 @@ const briefInputWatcher = createRequestableWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// タスクの説明の図解の見張り。着手の見張りと同じ間隔で流す。タスクを足す口も説明を直す口も多いので、口ごとには頼まず、間隔で拾う。
+// タスクの説明の要点の見張り。着手の見張りと同じ間隔で流す。タスクを足す口も説明を直す口も多いので、口ごとには頼まず、間隔で拾う。
 // 止める合図は、見張りを止めるときに出す。
 const itemOverviewsAbort = new AbortController();
 const watchItemOverviews = createWatcher(

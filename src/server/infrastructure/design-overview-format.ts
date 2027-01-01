@@ -6,39 +6,34 @@ import { TURN_TIMINGS } from "@/server/domain/design-decision";
 import {
   DESIGN_OVERVIEW_SIZES as SIZES,
   FILE_CHANGES,
-  FLOW_ACTORS,
   OVERVIEW_QUESTIONS_MAX,
   type RecordedOverview,
 } from "@/server/domain/design-overview";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 import { ASKED_QUESTION } from "@/server/infrastructure/asked-question-format";
+import {
+  FIGURE_CAPTION,
+  FLOW_STEP,
+  flowFigure,
+  line,
+  TABLE_ROW,
+  tableFigure,
+} from "@/server/infrastructure/overview-figure-format";
 
-// 頼む長さの1.5倍まで受け取る。文が1つ少し長いだけで、1ページごと失わないようにするためである。
-const line = (asked: number) =>
-  z
-    .string()
-    .min(1)
-    .max(Math.ceil(asked * 1.5));
-
-const drawn = { title: line(SIZES.title), omits: z.boolean() };
+const ADDED = { added: z.boolean() };
 
 const figure = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("sample"),
-    ...drawn,
+    ...FIGURE_CAPTION,
     lines: z
-      .array(
-        z.strictObject({
-          text: z.string().max(SIZES.line),
-          added: z.boolean(),
-        }),
-      )
+      .array(z.strictObject({ text: z.string().max(SIZES.line), ...ADDED }))
       .min(1)
       .max(SIZES.lines),
   }),
   z.strictObject({
     kind: z.literal("files"),
-    ...drawn,
+    ...FIGURE_CAPTION,
     items: z
       .array(
         z.strictObject({
@@ -50,39 +45,8 @@ const figure = z.discriminatedUnion("kind", [
       .min(1)
       .max(SIZES.files),
   }),
-  z.strictObject({
-    kind: z.literal("flow"),
-    ...drawn,
-    trunk: z
-      .array(
-        z.strictObject({
-          text: line(SIZES.step),
-          by: z.enum(FLOW_ACTORS),
-          added: z.boolean(),
-        }),
-      )
-      .min(1)
-      .max(SIZES.trunk),
-    branches: z
-      .array(
-        z.strictObject({ when: line(SIZES.when), action: line(SIZES.action) }),
-      )
-      .max(SIZES.branches),
-  }),
-  z.strictObject({
-    kind: z.literal("table"),
-    ...drawn,
-    head: z.array(line(SIZES.head)).min(2).max(SIZES.columns),
-    rows: z
-      .array(
-        z.strictObject({
-          cells: z.array(line(SIZES.cell)).min(2).max(SIZES.columns),
-          added: z.boolean(),
-        }),
-      )
-      .min(1)
-      .max(SIZES.rows),
-  }),
+  flowFigure(FLOW_STEP.extend(ADDED)),
+  tableFigure(TABLE_ROW.extend(ADDED)),
 ]);
 
 const question = ASKED_QUESTION.extend({

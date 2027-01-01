@@ -962,7 +962,7 @@ export function createSqliteWorkItemRepository(
               dueAtMs: ownsWorkTree(run) ? nowMs : nowMs + 1,
             });
           }
-          // 説明の図解は、タスクを指すので、先に消す。
+          // 説明の要点は、タスクを指すので、先に消す。
           tx.delete(workItemOverviews)
             .where(inArray(workItemOverviews.workItemId, expiredIds))
             .run();

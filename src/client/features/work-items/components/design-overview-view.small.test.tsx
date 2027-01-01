@@ -4,10 +4,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { DesignOverviewContent } from "@/client/features/work-items/components/design-overview-view";
-import type {
-  DesignFigureView,
-  DesignOverviewView,
-} from "@/client/features/work-items/lib/design-overview";
+import type { DesignOverviewView } from "@/client/features/work-items/lib/design-overview";
 import { PLAIN_OVERVIEW } from "@/shared/design-overview.test-support";
 
 type Slots = {
@@ -31,31 +28,6 @@ const html = (changed: Partial<DesignOverviewView>, slots: Slots = {}) =>
   );
 
 const textOf = (markup: string) => markup.replaceAll(/<[^>]*>/g, "");
-
-const figureHtml = (figure: DesignFigureView) =>
-  html({ change: { text: "It changes", figure } });
-
-const FLOW: DesignFigureView = {
-  kind: "flow",
-  title: "After a failure",
-  omits: false,
-  trunk: [
-    { text: "It fails", by: "app", added: false },
-    { text: "It tries again", by: "app", added: true },
-  ],
-  branches: [{ when: "It fails twice", action: "Tell the person" }],
-};
-
-const TABLE: DesignFigureView = {
-  kind: "table",
-  title: "The cases",
-  omits: false,
-  head: ["Case", "Result"],
-  rows: [
-    { cells: ["Empty", "Nothing"], added: false },
-    { cells: ["Full", "Go on"], added: true },
-  ],
-};
 
 describe("DesignOverviewContent", () => {
   test("shows everything in the order in which a person reads to decide", () => {
@@ -95,99 +67,23 @@ describe("DesignOverviewContent", () => {
     );
   });
 
+  test("shows the figure under the words of what changes", () => {
+    const figure = {
+      kind: "flow",
+      title: "After a failure",
+      omits: false,
+      trunk: [{ text: "It fails", by: "app", added: false }],
+      branches: [],
+    } as const;
+
+    expect(
+      textOf(html({ change: { text: "It changes", figure: { ...figure } } })),
+    ).toContain("変わるものIt changesAfter a failureIt fails");
+  });
+
   test("leaves out the headings of what the design does not tell", () => {
     expect(textOf(html({ reason: null }))).toBe(
       "It retries by itself変わるものNow it stops. After this it retries承認した後に、あなたがすること1.PR を確認して、マージする",
-    );
-  });
-});
-
-describe("the figure of what changes", () => {
-  test("marks the new steps of a flow, for readers of the screen as well", () => {
-    expect(textOf(figureHtml(FLOW))).toContain(
-      "After a failureIt fails+追加It tries againIt fails twiceTell the person",
-    );
-  });
-
-  test("marks no step when all of them are new, and says so in the title", () => {
-    const trunk = [{ text: "It tries again", by: "app", added: true }] as const;
-
-    expect(
-      textOf(figureHtml({ ...FLOW, trunk: [...trunk], branches: [] })),
-    ).toContain("After a failure（すべて、新しく入る動きです）It tries again");
-  });
-
-  test("tells which step of a flow the reader takes", () => {
-    const trunk = [
-      { text: "Press the button", by: "you", added: false },
-    ] as const;
-
-    expect(textOf(figureHtml({ ...FLOW, trunk: [...trunk] }))).toContain(
-      "あなたPress the button",
-    );
-  });
-
-  test("marks a new step that the reader takes", () => {
-    const trunk = [
-      { text: "It fails", by: "app", added: false },
-      { text: "Press the button", by: "you", added: true },
-    ] as const;
-
-    expect(textOf(figureHtml({ ...FLOW, trunk: [...trunk] }))).toContain(
-      "It failsあなた+追加Press the button",
-    );
-  });
-
-  test("keeps the text of a sample line whole for screen readers", () => {
-    expect(
-      figureHtml({
-        kind: "sample",
-        title: "What it prints",
-        omits: false,
-        lines: [
-          { text: "件数  2", added: true },
-          { text: "total 5", added: false },
-        ],
-      }),
-    ).toContain('<span class="sr-only select-none">件数  2</span>');
-  });
-
-  test("marks no line of a sample when none of them is new", () => {
-    const lines = [{ text: "total 5", added: false }];
-
-    expect(
-      textOf(figureHtml({ kind: "sample", title: "Now", omits: false, lines })),
-    ).not.toContain("追加");
-  });
-
-  test("tells how each file changes, and that there are more", () => {
-    expect(
-      textOf(
-        figureHtml({
-          kind: "files",
-          title: "The files",
-          omits: true,
-          items: [
-            { path: "LICENSE", change: "added", note: "The terms" },
-            { path: "README.md", change: "changed", note: "A line" },
-            { path: "NOTICE", change: "removed", note: "Not needed" },
-          ],
-        }),
-      ),
-    ).toContain(
-      "The files+ 追加LICENSEThe terms変更README.mdA line削除NOTICENot neededほかに変わるファイルは、下の全文にあります。",
-    );
-  });
-
-  test("marks the new rows of a table, and names the column of a cell on a narrow screen", () => {
-    expect(textOf(figureHtml(TABLE))).toContain(
-      "The casesCaseResultEmptyResultNothing+追加FullResultGo on",
-    );
-  });
-
-  test("tells that a figure holds only the main cases", () => {
-    expect(textOf(figureHtml({ ...TABLE, omits: true }))).toContain(
-      "主な場合だけです。ほかは、下の全文にあります。",
     );
   });
 });
