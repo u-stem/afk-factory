@@ -27,6 +27,7 @@ export const ROOT_FILES: readonly string[] = [
   ".oxlintrc.json",
   ".textlintrc.desumasu.json",
   ".textlintrc.json",
+  "ACCESSIBILITY.md",
   "CLAUDE.md",
   "CONTRIBUTING.md",
   "LICENSE",

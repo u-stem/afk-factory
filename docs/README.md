@@ -19,6 +19,7 @@
   - 利用者が見本で画面を試す手順も、README だけに書く
 - 脆弱性の報告のしかたと、修正するバージョン: [SECURITY.md](../SECURITY.md)
 - Issue と PR の出し方（外から参加する人向け）: [CONTRIBUTING.md](../CONTRIBUTING.md)
+- アクセシビリティで確かめていることといないことと、使いにくいときの知らせ方: [ACCESSIBILITY.md](../ACCESSIBILITY.md)
 - コードを使える条件（ライセンス）: [LICENSE](../LICENSE)
   - 取り込んだコードの著作権表示: [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/) と [docs/reference/](./reference/)
