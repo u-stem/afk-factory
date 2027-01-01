@@ -31,6 +31,7 @@ import {
   forgetClaimCheck,
   saveClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
+import { delegatedChangesConditionsOf } from "@/server/application/run-work-item-conditions";
 import {
   changesBaseOf,
   type ConflictResolutionContext,
@@ -214,18 +215,24 @@ function isFactoryOnlyRequest(request: ChangeRequest): boolean {
 }
 
 // 承認と自動マージを確かめる依頼か。人が確認していない変更を、PR に載せうる実行である。
-// ファクトリーが並べた中身か、MCP の入口からの中身を持ち、人が今頼んだ中身を持たない依頼が当たる。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
-// 落ちた CI の修正だけの依頼も当たる。
-function needsReviewStateCheck(request: ChangeRequest): boolean {
-  if (isAutoCiOnly(request.entries)) return true;
+// MCP の入口からの中身がある依頼は、その一番後ろより後に、人が今頼んだ中身がなければ当たる。人は、自分が足した時点までの中身しか見ていないため。
+// ほかの依頼は、ファクトリーが並べた中身を持ち、人が今頼んだ中身を持たなければ当たる。落ちた CI の修正だけの依頼も当たる。
+function needsReviewStateCheck({ entries }: ChangeRequest): boolean {
+  if (isAutoCiOnly(entries)) return true;
+  const lastDelegated = entries.findLastIndex(({ kind }) =>
+    isDelegatedEntryKind(kind),
+  );
+  if (lastDelegated >= 0) {
+    return !someEntryAnswers("isHumanAsk", entries.slice(lastDelegated + 1));
+  }
   return (
-    someEntryAnswers("needsReviewCheck", request.entries) &&
-    !someEntryAnswers("isHumanAsk", request.entries)
+    someEntryAnswers("needsReviewCheck", entries) &&
+    !someEntryAnswers("isHumanAsk", entries)
   );
 }
 
-// 人が今頼んでいない依頼(`needsReviewStateCheck`)は、PR が承認済みでなく、自動マージもないときだけ、進めてよい。読めない値は、安全とは言えない。
-// 並べた後に、人が承認するか、自動マージを設定すると、「古いレビューを取り消す」がない設定では、ファクトリーやエージェントの変更が人の確認なしで載る。
+// 人が確かめていない中身を持つ依頼(`needsReviewStateCheck`)は、PR が承認済みでなく、自動マージもないときだけ、進めてよい。読めない値は、安全とは言えない。
+// 並べた後に、人が承認するか、自動マージを設定すると、「古いレビューを取り消す」がない設定では、ファクトリーか、MCP で接続したエージェントが依頼した変更が、人の確認なしで載る。
 // 並べるときに確かめた値は古くなるので、始めるときと push の前に、もう一度確かめる。
 function rejectUnsafeReviewState(
   prNumber: number,
@@ -249,10 +256,13 @@ function rejectUnsafeReviewState(
 }
 
 // 承認と自動マージのために断る文で、だれが頼んだ依頼かを言う部分。
-function askerOf(request: ChangeRequest): string {
-  return request.entries.some(({ kind }) => isDelegatedEntryKind(kind))
-    ? "only an agent asked for over MCP"
-    : "it queued by itself";
+function askerOf({ entries }: ChangeRequest): string {
+  if (!entries.some(({ kind }) => isDelegatedEntryKind(kind))) {
+    return "it queued by itself";
+  }
+  return someEntryAnswers("isHumanAsk", entries)
+    ? "an agent added to over MCP"
+    : "only an agent asked for over MCP";
 }
 
 // 承認済みか、自動マージがあるか、どちらかを読めないときの、そのわけ。どれでもなければ空。
@@ -1153,13 +1163,17 @@ function approvedConstraintsOf({
   deps,
   run,
   item,
-}: RunContext): Pick<RevisionMaterial, "constraints" | "inherited"> {
+}: RunContext): Pick<
+  RevisionMaterial,
+  "constraints" | "inherited" | "delegatedChanges"
+> {
   const { constraints, inherited = false } = findApprovedMeasure(
     deps,
     run,
     item.id,
   );
-  return { constraints, inherited };
+  const delegatedChanges = delegatedChangesConditionsOf(deps, run.id);
+  return { constraints, inherited, delegatedChanges };
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。

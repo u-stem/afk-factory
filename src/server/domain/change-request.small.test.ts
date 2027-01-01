@@ -10,6 +10,7 @@ import {
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
+  delegatedMayChangeConditions,
   entryKindsAnswering,
   entryLocation,
   type EntryQuestion,
@@ -759,5 +760,18 @@ describe("isFindingOnly", () => {
 
   test("is false for a request without entries", () => {
     expect(isFindingOnly([])).toBe(false);
+  });
+});
+
+describe("delegatedMayChangeConditions", () => {
+  test.each<[string, ChangeRequestEntryKind[], boolean, boolean]>([
+    ["an agent typed and may approve", ["screen", "delegated"], true, true],
+    ["an agent typed but may not approve", ["delegated"], false, false],
+    ["a person alone typed", ["screen"], true, false],
+    ["an agent only asked to resolve", ["delegated_conflict"], true, false],
+  ])("answers when %s", (_case, kinds, documents, expected) => {
+    const entries = kinds.map((kind) => ({ kind }));
+
+    expect(delegatedMayChangeConditions(entries, documents)).toBe(expected);
   });
 });

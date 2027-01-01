@@ -655,6 +655,7 @@ function* revisions(sample: Sample): Iterable<string> {
         nameUses: nameUsesOf(sample).at(-1) ?? null,
         constraints: [word],
         inherited: true,
+        delegatedChanges: true,
         ciLogs: failedLogsOf(sample),
       },
     );
@@ -1639,6 +1640,8 @@ export const PROMPT_TARGETS = {
             inherited,
           },
           sampleNonce,
+          revision,
+          // 修正の実行だけが、任せたエージェントにも条件を変えさせる。言い方が長いほうを測る。
           revision,
         ),
       ),

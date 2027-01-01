@@ -4286,6 +4286,50 @@ describe("a revision run", () => {
           expect(world.latest()).toMatchObject({ result: "succeeded" });
         });
 
+        test.each([
+          [
+            "after the request of a person",
+            [...REQUEST.entries, ...DELEGATED.entries],
+          ],
+          [
+            "again after a person added to it",
+            [...DELEGATED.entries, ...REQUEST.entries, ...DELEGATED.entries],
+          ],
+        ])(
+          "does not start the agent on an approved pull request when an agent added %s",
+          async (_case, entries) => {
+            const world = setUp({
+              request: { ...DELEGATED, entries },
+              lastPushed: null,
+              prStatus: { ...OPEN, approved: true },
+            });
+
+            await world.start();
+
+            expect([world.latest().failureKind, world.requests]).toEqual([
+              "review_state_unsafe",
+              [],
+            ]);
+          },
+        );
+
+        test("says that an agent added to the request of a person", async () => {
+          const world = setUp({
+            request: {
+              ...DELEGATED,
+              entries: [...REQUEST.entries, ...DELEGATED.entries],
+            },
+            lastPushed: null,
+            prStatus: { ...OPEN, approved: true },
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the factory does not start the fix that an agent added to over MCP, because pull request #7 is approved",
+          );
+        });
+
         test("goes on, approved or not, once a person added to it", async () => {
           const world = setUp({
             request: {
@@ -9601,6 +9645,35 @@ describe("the material that a revision run hands to the agent", () => {
       ),
       world.requests[0]?.prompt.includes(OVERRULED),
     ]).toEqual([true, false]);
+  });
+
+  describe("who may change the conditions", () => {
+    const PERSON = "人の修正依頼が、はっきり変えるよう頼んだ条件のほかは";
+    const EITHER =
+      "人か、利用者が判断を任せたエージェントの修正依頼が、はっきり変えるよう頼んだ条件のほかは";
+    const requestOfKind = (kind: "screen" | "delegated"): ChangeRequest => ({
+      ...REQUEST,
+      entries: REQUEST.entries.map((entry) => ({ ...entry, kind })),
+    });
+
+    test.each<[string, "screen" | "delegated", boolean, string]>([
+      ["a person asked", "screen", true, PERSON],
+      ["an agent asked and it also approves", "delegated", true, EITHER],
+      ["an agent asked but a person approves", "delegated", false, PERSON],
+    ])(
+      "names who may change them when %s",
+      async (_case, kind, mcpDocumentApproval, line) => {
+        const world = setUp({
+          requirements: [APPROVED],
+          request: requestOfKind(kind),
+          settings: { mcpDocumentApproval },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(line);
+      },
+    );
   });
 
   test("has the conditions of the parent for a child of a split item", async () => {

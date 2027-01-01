@@ -49,6 +49,7 @@ const FIELD_LINES = [
  * @param measure 人が承認した要件。分けたサブタスクなら、親の要件の分を含む(`findApprovedMeasure`)。要件のないタスクは、どの欄も空。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param revision 確認待ちの PR を直す実行か。省くと、違う。
+ * @param delegatedChanges 利用者が判断を任せたエージェントの修正依頼でも、条件を変えられるか(`delegatedMayChangeConditions`)。省くと、変えられない。
  * @returns 頼みの前に足す文。
  */
 export function conditionsPrompt(
@@ -56,6 +57,7 @@ export function conditionsPrompt(
   measure: ApprovedMeasure,
   nextNonce: () => string,
   revision = false,
+  delegatedChanges = false,
 ): string {
   // 空の欄は渡さない。
   const parts = requirementsParts(
@@ -88,7 +90,11 @@ export function conditionsPrompt(
       ),
       // 理由: 渡し直すのは最初の条件なので、書かないと、人の修正依頼や、続けるときの補足で変えた動きを、条件を破ったと読んで、元に戻すことがあるため。要件のないタスクの説明にも当てはまる。
       // 消してよい条件: 修正依頼と補足で変わった後の条件を、渡すようになったとき。
-      "- 人の修正依頼か補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。",
+      // 理由: 任せたエージェントは、条件を決める承認もしているので、その修正依頼で変えた条件を戻すと、依頼が効かないため。
+      // 消してよい条件: 要件と設計の承認を、MCP の入口に任せる設定がなくなったとき。
+      delegatedChanges
+        ? "- 人か、利用者が判断を任せたエージェントの修正依頼か、補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。"
+        : "- 人の修正依頼か補足が、はっきり変えるよう頼んだ条件は、そちらに従ってください。",
       ...(revision ? [`- ${KEEP_EARLIER_FIXES}`] : []),
       ...(parts.length === 0 || inherited
         ? []

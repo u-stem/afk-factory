@@ -167,6 +167,25 @@ export function isDelegatedOnly(
 }
 
 /**
+ * 修正の実行で、利用者が判断を任せたエージェントの修正依頼が、承認した守る条件を変えられるかを答える。
+ *
+ * 守る条件は、要件と設計の承認で決まる。その承認を任せているときだけ、任せたエージェントの文(`delegated`)で変えられる。
+ * 衝突の解消の依頼は、決まった文なので、条件を変えない。
+ *
+ * @param entries 依頼の中身。
+ * @param documentApprovalDelegated 要件と設計の承認を、MCP の入口に任せているか。
+ */
+export function delegatedMayChangeConditions(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+  documentApprovalDelegated: boolean,
+): boolean {
+  return (
+    documentApprovalDelegated &&
+    entries.some((entry) => entry.kind === "delegated")
+  );
+}
+
+/**
  * 依頼の中身が、レビューの指摘だけでできているかを答える。
  *
  * 設定の「指摘の自動修正」を切ったときと、ラベルを外したときに、始めない依頼を決める。人が今頼んだ中身(`screen`、`conflict`)や GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。
@@ -256,8 +275,8 @@ export function findingPlacementOf(
  * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidates`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ、`pull-request-waits.ts` の `requestWaitOf`、`finding-fix-progress.ts` の `queuedState` | はい | いいえ | いいえ | いいえ | いいえ | はい |
  * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isFactoryOnlyRequest` | いいえ | いいえ | はい | はい | はい | いいえ |
  * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ | いいえ | はい |
- * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `needsReviewStateCheck`(人が今頼んだ中身を持つ依頼には、承認と自動マージの確かめを掛けない)、`request-conflict-resolution.ts` の並んでいる依頼の確かめ | はい | いいえ | いいえ | いいえ | いいえ | いいえ |
- * | `needsReviewCheck` 人が今頼んだ中身がなければ、承認済みか自動マージのある PR に載せないか | `run-work-item-revise.ts` の `needsReviewStateCheck` | いいえ | いいえ | はい | いいえ(CI の修正だけの依頼は別に見る) | はい | はい |
+ * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `needsReviewStateCheck`(承認と自動マージの確かめを外すかを決める。下の「混ざった依頼の扱い」)、`request-conflict-resolution.ts` の並んでいる依頼の確かめ | はい | いいえ | いいえ | いいえ | いいえ | いいえ |
+ * | `needsReviewCheck` 人が確かめていなければ、承認済みか自動マージのある PR に載せないか | `run-work-item-revise.ts` の `needsReviewStateCheck` | いいえ | いいえ | はい | いいえ(CI の修正だけの依頼は別に見る) | はい | はい |
  * | `resetsAutomatedStreak` GitHub のコメントだけの実行の連なりを切るか | `comment-intake.ts` の `automatedStreak` と `judgeCommentIntake`、`sqlite-change-request-repository.ts` の `hasHumanEntry` | はい | いいえ | いいえ | いいえ | いいえ | いいえ |
  * | `countsTowardAutomatedStreak` その連なりに数えるか | 同上(`countsTowardStreak`) | いいえ(連なりを切る) | はい | はい | はい | いいえ(数えず、切らない) | はい |
  * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ | いいえ(別に数える) | はい |
@@ -269,7 +288,8 @@ export function findingPlacementOf(
  *
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
- * - MCP からの依頼(`delegated`、`delegated_conflict`)は、自動進行によらず始まり、先頭の確かめも掛けない。人が今頼んだ中身がなければ、承認済みか自動マージのある PR には載せない
+ * - MCP からの依頼(`delegated`、`delegated_conflict`)は、自動進行によらず始まり、先頭の確かめも掛けない。承認済みか自動マージのある PR には載せない
+ * - ただし、依頼の一番後ろの MCP からの中身より後に、人が今頼んだ中身があれば、その確かめを外す。人は、自分が足した時点までの中身しか見ていないためである
  * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
  * - 指摘は、並んでいる指摘だけの依頼があれば、その末尾に足す(`ReviewHandoffStore.handOff`)。ファクトリーが並べた衝突の解消か CI の修正だけの依頼があれば、その中身を指摘に差し替える。ほかの依頼があれば、待つ。決める関数は `findingPlacementOf` である
  * - `auto_ci` は、失敗した先頭から PR が動いていれば、ほかの中身と並んでいるときは、それだけを直さずに `decline` にさせる。それだけの依頼なら、実行を始めない
