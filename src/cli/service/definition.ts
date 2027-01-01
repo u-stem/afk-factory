@@ -122,7 +122,7 @@ function locationFlags(flags: InstallFlags): Record<string, string> {
   if (database === undefined || dataDir === undefined) {
     throw usageError(
       "--database と --data-dir は、一緒に指定してください。",
-      "片方だけだと、サーバーは起動しません。どちらも指定しなければ、既定の保存先を使います。",
+      "片方だけだと、サーバーは起動しません。どちらも指定しなければ、初めて入れるときは既定の保存先を、入れ直すときは今の保存先を使います。",
     );
   }
   return {
@@ -296,5 +296,34 @@ export function locationsOf(
     dataDir: dataDir === undefined ? dataHome : resolve(root, dataDir),
     login: join(dataHome, "claude"),
     port: (port === undefined ? undefined : parsePort(port)) ?? DEFAULT_PORT,
+  };
+}
+
+/**
+ * 付けなかった場所とポートのオプションを、入っている定義の値で埋める。
+ *
+ * 付けないまま入れ直すと値が変わるものだけを埋める。黙って別の DB で動き、タスクが消えたように見えるのを防ぐため。
+ * 変わらないものは埋めない。既定のまま入れた定義に、場所を書き足さないため。
+ *
+ * @param flags 付けられたオプション。
+ * @param installed 入っている定義で、サーバーが使う場所。
+ * @param next `flags` のまま入れ直すと、サーバーが使う場所。
+ * @returns 入れ直しに使うオプション。埋めるものがなければ、`flags` と同じ値になる。
+ */
+export function keepPlaces(
+  flags: InstallFlags,
+  installed: Locations,
+  next: Locations,
+): InstallFlags {
+  const placesGiven =
+    flags.database !== undefined || flags.dataDir !== undefined;
+  const placesMove =
+    installed.database !== next.database || installed.dataDir !== next.dataDir;
+  const portMoves = installed.port !== next.port;
+  return {
+    ...(placesGiven || !placesMove
+      ? { database: flags.database, dataDir: flags.dataDir }
+      : { database: installed.database, dataDir: installed.dataDir }),
+    port: flags.port ?? (portMoves ? String(installed.port) : undefined),
   };
 }
