@@ -1,5 +1,9 @@
 import type { Run } from "@/shared/api-types";
-import type { DesignView, RequirementsView } from "@/shared/gate-document-text";
+import {
+  type DesignView,
+  GATE_DOCUMENT_TEXTS,
+  type RequirementsView,
+} from "@/shared/gate-document-text";
 
 /** 要件か設計の門の判断に使う、実行の項目。 */
 export type GateFields = Pick<
@@ -105,4 +109,43 @@ export function unapprovedRequirementsOf(
   return source === undefined || content === null || content.approvedAt !== null
     ? undefined
     : { runId: source.id, content };
+}
+
+/**
+ * 承認を断られ、見せた文書が今と同じままだったときの文。要件と設計の承認と、CI のファイルの変更の push の承認で同じである。
+ *
+ * そのときに断られるのは、作業のフォルダがないときである。再開しても進めないので、中止してやり直すことを伝える。
+ */
+export const APPROVAL_WORKTREE_MISSING_MESSAGE =
+  "作業のフォルダが見つからないため、承認できませんでした。中止してやり直してください。";
+
+/**
+ * 要件か設計の承認を断られた(409)後に、実行を読み直した結果から、エラーのトーストの文を決める。
+ *
+ * 確認を待つ実行でなくなっていれば、ほかの画面か要求が承認して、もう進んでいる(または中止された)。読み直した画面が伝えるので、文を出さない。
+ * 待つ文書の指紋が、見せた指紋と違えば、見せていない文書があるので、もう一度確かめるよう伝える。
+ * 一緒に承認する要件の指紋が、見せた指紋と違うときも、同じである。
+ * 同じままなら、作業のフォルダがないことを伝える。
+ *
+ * @param shownDigest 承認した人が読んだ文書の指紋。
+ * @param reread 読み直した実行。新しい順。タスクがなくなっていれば undefined。
+ * @param shownRequirementsDigest 一緒に読んだ要件の指紋。読んでいなければ省く。
+ * @returns エラーのトーストの文。出さないときは undefined。
+ */
+export function gateConflictMessage(
+  shownDigest: string,
+  reread: readonly (GateFields & RequirementsSourceFields)[] | undefined,
+  shownRequirementsDigest?: string,
+): string | undefined {
+  const runs = reread ?? [];
+  const gate = gateOf(runs);
+  if (gate === undefined) return undefined;
+  if (gate.content.digest !== shownDigest) {
+    return GATE_DOCUMENT_TEXTS[gate.document].staleMessage;
+  }
+  return shownRequirementsDigest !== undefined &&
+    unapprovedRequirementsOf(runs, gate)?.content.digest !==
+      shownRequirementsDigest
+    ? GATE_DOCUMENT_TEXTS.requirements.staleMessage
+    : APPROVAL_WORKTREE_MISSING_MESSAGE;
 }

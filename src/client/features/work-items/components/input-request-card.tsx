@@ -38,10 +38,7 @@ import {
   shownInputRequest,
   withoutDefaults,
 } from "@/client/features/work-items/lib/input-request";
-import {
-  inputAnswersDraftKey,
-  unansweredOf,
-} from "@/client/features/work-items/lib/question-answers";
+import { inputAnswersDraftKey } from "@/client/features/work-items/lib/question-answers";
 import { reopenCutFence } from "@/client/lib/cut-fence";
 import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
 import { cn } from "@/client/lib/utils";
@@ -50,6 +47,7 @@ import {
   type InputFactRow,
   inputFactRows,
 } from "@/shared/input-request-text";
+import { unansweredOf } from "@/shared/question-answers";
 
 /** 詳細の応答の、入力待ちの止まり。 */
 type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;

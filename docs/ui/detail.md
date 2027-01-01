@@ -1618,7 +1618,7 @@
 - 断られたとき（409）は、実行の一覧を読み直してから、画面を読み直す
   - まとめた門の確認では、要件が替わったときも、要件の文を出す
   - 決め方の SSOT は、次にある
-    - `src/client/features/work-items/lib/gate-review.ts` の `gateConflictMessage`
+    - `src/shared/gate-review.ts` の `gateConflictMessage`
   - 実行が文書の確認を待つ一時停止でなくなっていたら、トーストを出さない
     - 読み直した画面が伝えるため
     - ほかの画面で承認して、もう進んでいるときと、ほかの画面で中止したときである

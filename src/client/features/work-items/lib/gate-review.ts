@@ -1,6 +1,4 @@
 import type { Run } from "@/client/features/work-items/api/work-items-api";
-import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
-import type { unansweredOf } from "@/client/features/work-items/lib/question-answers";
 import { leftMustObjections } from "@/shared/design-refutation-text";
 import {
   COMBINED_GATE_TEXTS,
@@ -16,13 +14,11 @@ import {
 import {
   type Gate,
   type GateContent,
-  type GateFields,
-  gateOf,
   requirementsRunOf,
   type RequirementsSourceFields,
   type UnapprovedRequirements,
-  unapprovedRequirementsOf,
 } from "@/shared/gate-review";
+import type { unansweredOf } from "@/shared/question-answers";
 
 /**
  * やり直しを頼む文書。開いたときに画面が見せていた、実行と文書の指紋である。
@@ -210,37 +206,6 @@ export function criteriaOfDesign(
   runId: string,
 ): readonly string[] {
   return requirementsRunOf(runs, runId)?.requirements?.acceptanceCriteria ?? [];
-}
-
-/**
- * 「この要件で進める」「この設計で進める」を断られた(409)後に、実行を読み直した結果から、エラーのトーストの文を決める。
- *
- * 確認を待つ実行でなくなっていれば、ほかの画面か要求が承認して、もう進んでいる(または中止された)。読み直した画面が伝えるので、文を出さない。
- * 待つ文書の指紋が、見せた指紋と違えば、見せていない文書があるので、もう一度確かめるよう伝える。
- * 一緒に承認する要件の指紋が、見せた指紋と違うときも、同じである。
- * 同じままなら、作業のフォルダがないことを伝える。
- *
- * @param shownDigest 画面が見せた文書の指紋。
- * @param reread 読み直した実行。新しい順。タスクがなくなっていれば undefined。
- * @param shownRequirementsDigest 画面が一緒に見せた要件の指紋。見せていなければ省く。
- * @returns エラーのトーストの文。出さないときは undefined。
- */
-export function gateConflictMessage(
-  shownDigest: string,
-  reread: readonly (GateFields & RequirementsSourceFields)[] | undefined,
-  shownRequirementsDigest?: string,
-): string | undefined {
-  const runs = reread ?? [];
-  const gate = gateOf(runs);
-  if (gate === undefined) return undefined;
-  if (gate.content.digest !== shownDigest) {
-    return GATE_DOCUMENT_TEXTS[gate.document].staleMessage;
-  }
-  return shownRequirementsDigest !== undefined &&
-    unapprovedRequirementsOf(runs, gate)?.content.digest !==
-      shownRequirementsDigest
-    ? GATE_DOCUMENT_TEXTS.requirements.staleMessage
-    : CI_FILES_WORKTREE_MISSING_MESSAGE;
 }
 
 // 戻しにくい変更の知らせ。設計の要点があれば、取り返しがつかないことと戻し方は、そこに書いてあるので、書いていないときだけ知らせる。

@@ -7,16 +7,16 @@ import { Phrases } from "@/client/components/phrases";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { Textarea } from "@/client/components/ui/textarea";
 import { OverviewHeading } from "@/client/features/work-items/components/overview-heading";
+import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+import { QUESTION_TEXTS } from "@/shared/gate-document-text";
 import {
   type AnswerChoice,
   answerTextOf,
   type Question,
   questionsInPlay,
   restingQuestions,
-} from "@/client/features/work-items/lib/question-answers";
-import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
-import { cn } from "@/client/lib/utils";
-import { QUESTION_TEXTS } from "@/shared/gate-document-text";
+} from "@/shared/question-answers";
 import { GATE_ANSWER_MAX_LENGTH } from "@/shared/server-limits";
 
 const OWN = "own";

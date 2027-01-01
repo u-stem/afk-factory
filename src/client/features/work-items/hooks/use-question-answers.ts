@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  type AnswerChoice,
   parseAnswersDraft,
-  type Question,
   serializeAnswersDraft,
-  startingChoice,
 } from "@/client/features/work-items/lib/question-answers";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
+import {
+  type AnswerChoice,
+  type Question,
+  startingChoice,
+} from "@/shared/question-answers";
 
 // 選びと、それがどの問いへのものか。
 type Held = {

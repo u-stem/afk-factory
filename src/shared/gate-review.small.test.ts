@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Run } from "@/shared/api-types";
-import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
+import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import {
+  APPROVAL_WORKTREE_MISSING_MESSAGE,
+  gateConflictMessage,
+  gateOf,
+  unapprovedRequirementsOf,
+} from "@/shared/gate-review";
 
 const DESIGN: NonNullable<Run["design"]> = {
   summary: "Add a search box",
@@ -166,5 +172,75 @@ describe("unapprovedRequirementsOf", () => {
 
   test("gives nothing without a gate", () => {
     expect(unapprovedRequirementsOf([waiting()], undefined)).toBeUndefined();
+  });
+});
+
+describe("gateConflictMessage", () => {
+  const shown = DESIGN.digest;
+
+  test("says that the folder is missing when the same document still waits", () => {
+    expect(gateConflictMessage(shown, [waiting()])).toBe(
+      APPROVAL_WORKTREE_MISSING_MESSAGE,
+    );
+  });
+
+  test("tells to check the design again when another design waits now", () => {
+    const next = waiting({ design: { ...DESIGN, digest: "e".repeat(64) } });
+
+    expect(gateConflictMessage(shown, [next])).toBe(
+      GATE_DOCUMENT_TEXTS.design.staleMessage,
+    );
+  });
+
+  test("tells to check the requirements again when other requirements wait now", () => {
+    const next = waitingForRequirements({
+      requirements: { ...REQUIREMENTS, digest: "e".repeat(64) },
+    });
+
+    expect(gateConflictMessage(REQUIREMENTS.digest, [next])).toBe(
+      GATE_DOCUMENT_TEXTS.requirements.staleMessage,
+    );
+  });
+
+  test("says that the folder is missing when the same requirements still wait", () => {
+    expect(
+      gateConflictMessage(REQUIREMENTS.digest, [waitingForRequirements()]),
+    ).toBe(APPROVAL_WORKTREE_MISSING_MESSAGE);
+  });
+
+  test("says nothing when the run already moved on", () => {
+    expect(
+      gateConflictMessage(shown, [waiting({ resumeRequested: true })]),
+    ).toBeUndefined();
+  });
+
+  test("says nothing when the item is gone", () => {
+    expect(gateConflictMessage(shown, undefined)).toBeUndefined();
+  });
+
+  test("says nothing about the requirements that the section did not show", () => {
+    expect(
+      gateConflictMessage(shown, [waiting({ requirements: REQUIREMENTS })]),
+    ).toBe(APPROVAL_WORKTREE_MISSING_MESSAGE);
+  });
+
+  test("tells to check the requirements again when the requirements shown with the design changed", () => {
+    const next = waiting({
+      requirements: { ...REQUIREMENTS, digest: "e".repeat(64) },
+    });
+
+    expect(gateConflictMessage(shown, [next], REQUIREMENTS.digest)).toBe(
+      GATE_DOCUMENT_TEXTS.requirements.staleMessage,
+    );
+  });
+
+  test("says that the folder is missing when both documents shown still wait", () => {
+    expect(
+      gateConflictMessage(
+        shown,
+        [waiting({ requirements: REQUIREMENTS })],
+        REQUIREMENTS.digest,
+      ),
+    ).toBe(APPROVAL_WORKTREE_MISSING_MESSAGE);
   });
 });
