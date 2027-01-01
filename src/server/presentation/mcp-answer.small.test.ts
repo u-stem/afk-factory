@@ -139,6 +139,9 @@ const reply = z.object({
     .optional(),
 });
 
+// 入力の形が違う呼び出しの、失敗の本文。SDK が、ツールを呼ぶ前に断る。
+const INVALID_INPUT = expect.stringContaining("Input validation error");
+
 async function call(
   useCases: McpUseCases,
   name: string,
@@ -466,13 +469,13 @@ describe("confirm_result", () => {
       "with a field that it does not know",
       (digest: string) => ({ runId: RUN_ID, digest, note: "x" }),
     ],
-  ])("refuses a call %s", async (_case, args) => {
+  ])("refuses a call %s as an invalid input", async (_case, args) => {
     const { useCases, calls } = reported("investigation", { report: REPORT });
     const digest = await digestOf(useCases);
 
-    await call(useCases, "confirm_result", args(digest));
+    const result = await call(useCases, "confirm_result", args(digest));
 
-    expect(calls).toEqual([]);
+    expect([result?.content[0]?.text, calls]).toEqual([INVALID_INPUT, []]);
   });
 });
 
@@ -513,20 +516,27 @@ describe.each([
     ]).toEqual([gone, []]);
   });
 
-  test("refuses a call without the digest of the stop", async () => {
+  test("refuses a call without the digest of the stop as an invalid input", async () => {
     const { useCases, calls } = waitingStop();
 
-    await call(useCases, name, { inputRequestId: STOP_ID, ...extra });
+    const result = await call(useCases, name, {
+      inputRequestId: STOP_ID,
+      ...extra,
+    });
 
-    expect(calls).toEqual([]);
+    expect([result?.content[0]?.text, calls]).toEqual([INVALID_INPUT, []]);
   });
 
-  test("refuses a call with a field that it does not know", async () => {
+  test("refuses a call with a field that it does not know as an invalid input", async () => {
     const { useCases, calls, read } = await readStop();
 
-    await call(useCases, name, { ...read, ...extra, comment: "x" });
+    const result = await call(useCases, name, {
+      ...read,
+      ...extra,
+      comment: "x",
+    });
 
-    expect(calls).toEqual([]);
+    expect([result?.content[0]?.text, calls]).toEqual([INVALID_INPUT, []]);
   });
 });
 
