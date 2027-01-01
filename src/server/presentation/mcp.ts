@@ -19,6 +19,7 @@ import {
   type FinishedDesignRefutation,
   objectionCountsOf,
 } from "@/server/domain/design-refutation";
+import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   isInternalErrorKind,
@@ -124,6 +125,7 @@ import {
   finishedWorkItemsQuery,
   moveWorkItemBody,
   startAfterText,
+  updateWorkItemApiBody,
   updateWorkItemBody,
   withStartAfter,
 } from "@/server/presentation/schemas/work-items";
@@ -489,6 +491,15 @@ const RECORDING_TEXT =
   "Whether the user wants a screen recording kept for this item. The factory records only a feature, bug or chore item whose change touches UI code, in a repository whose config has a recording command.";
 const recordingInput = z.boolean();
 
+// パターンの入力。名前と値は API と同じである。作業の依頼を任せる間だけ、追加と変更の入力に足す。
+const patternInput = z
+  .string()
+  .nullable()
+  .optional()
+  .describe(
+    `How the factory works on the item: ${FLOW_PATTERN_NAMES.join(", ")}. An implementation item can choose among implementation (write the code), requirements_first, design_first and requirements_design_first (write and record requirements or a design first, which costs more). null chooses the default of the kind; omit it to let the factory choose.`,
+  );
+
 // 追加の入力。種別は、省くと既定(`feature`)にする。CLI と同じである。
 const addInput = z.object({
   title: titleInput,
@@ -528,6 +539,9 @@ const addInput = z.object({
     ),
 });
 
+// 作業の依頼を任せる間の、追加の入力。
+const delegatedAddInput = addInput.extend({ pattern: patternInput });
+
 // 確かめの入力。追加の入力から、保留の指定を除いたもの。何も足さないので、保留は意味を持たない。
 const checkInput = z.object({
   title: addInput.shape.title,
@@ -537,8 +551,8 @@ const checkInput = z.object({
   repository: addInput.shape.repository,
 });
 
-// 変更の入力。API の変更と同じ定義に、ツールの入力の決まりを重ねる。項目を1つも送らない入力は、その定義が断る。
-const updateInput = updateWorkItemBody.safeExtend({
+// 変更の入力の、API の定義に重ねる、ツールの入力の決まり。
+const updateFields = {
   id: ITEM_REF,
   title: titleInput.optional(),
   kind: kindInput.optional().describe("Kind of the work item."),
@@ -550,7 +564,44 @@ const updateInput = updateWorkItemBody.safeExtend({
   recording: recordingInput
     .optional()
     .describe(`${RECORDING_TEXT} Omit it to keep the current value.`),
+};
+
+// 変更の入力。API の変更と同じ定義に、ツールの入力の決まりを重ねる。項目を1つも送らない入力は、その定義が断る。
+const updateInput = updateWorkItemBody.safeExtend(updateFields);
+
+// 作業の依頼を任せる間の、変更の入力。画面と CLI と同じく、パターンと、ファクトリーに選び直させる欄を持つ。
+const delegatedUpdateInput = updateWorkItemApiBody.safeExtend({
+  ...updateFields,
+  pattern: patternInput,
+  returnPatternToFactory: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Drop the chosen pattern and let the factory choose again, for an item that has not started.",
+    ),
 });
+
+// 作業の依頼を任せるかで変わる、追加と変更と、自動進行を止めるツールの、入力と説明の部分。
+function writeToolWordsOf(requests: boolean) {
+  return requests
+    ? {
+        addInput: delegatedAddInput,
+        updateInput: delegatedUpdateInput,
+        patternJudgement:
+          "pattern chooses that instead, and update_work_item with returnPatternToFactory makes the factory judge again; retry_work_item does not.",
+        patternFields: ", pattern, returnPatternToFactory",
+        turningOn: "start_auto_run turns it on again.",
+      }
+    : {
+        addInput,
+        updateInput,
+        patternJudgement:
+          "this entry cannot choose that, and update_work_item and retry_work_item do not make it judge again.",
+        patternFields: "",
+        turningOn:
+          "There is no tool to turn auto-run on: only the user can do that on the screen.",
+      };
+}
 
 const finishedQuery = finishedWorkItemsQuery.shape;
 
@@ -696,6 +747,7 @@ function registerTools(
   }
 
   const { documents, answers, requests } = delegationOf(useCases);
+  const words = writeToolWordsOf(requests);
 
   server.registerTool(
     "list_work_items",
@@ -885,8 +937,8 @@ function registerTools(
     "add_work_item",
     {
       title: "Add a work item",
-      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and ${answers ? "its result waits to be confirmed: the user does that on the screen, or you do with get_waiting_result and confirm_result when the user asks you to" : "the user reads and confirms its result on the screen; the result text is never returned by any tool"}. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. For a feature, bug or chore item, the factory judges once, from the title and description and before the item starts, whether to write requirements or a design first; this entry cannot choose that, and update_work_item and retry_work_item do not make it judge again. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. To start it only after a given time, pass startAfter: the item stays queued (startBlocker scheduled) until then, and the items behind it can start first. A time in the past or too far ahead fails with invalid_value on startAfter. At most ${useCases.openItemLimit()} unfinished items added through this tool can exist at once; beyond that it fails with reason too_many_open_items. Returns the id, the number and the status of the new item.`,
-      inputSchema: addInput,
+      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and ${answers ? "its result waits to be confirmed: the user does that on the screen, or you do with get_waiting_result and confirm_result when the user asks you to" : "the user reads and confirms its result on the screen; the result text is never returned by any tool"}. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. For a feature, bug or chore item, the factory judges once, from the title and description and before the item starts, whether to write requirements or a design first; ${words.patternJudgement} If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. To start it only after a given time, pass startAfter: the item stays queued (startBlocker scheduled) until then, and the items behind it can start first. A time in the past or too far ahead fails with invalid_value on startAfter. At most ${useCases.openItemLimit()} unfinished items added through this tool can exist at once; beyond that it fails with reason too_many_open_items. Returns the id, the number and the status of the new item.`,
+      inputSchema: words.addInput,
       outputSchema: addedItem,
       annotations: STARTS_WORK_EACH_TIME,
     },
@@ -945,8 +997,8 @@ function registerTools(
     "update_work_item",
     {
       title: "Update a work item",
-      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository, causedBy, startAfter, recording is required. productId null makes the product undecided; repository null clears the choice; causedBy (the work item that caused a bug, full UUID) null removes the link; startAfter (the time before which the item does not start) null removes the wait, and can be changed only while the item is queued or on hold (locked otherwise). recording can also be changed only while the item is queued or on hold (locked otherwise). Only a bug item can have a cause, and the cause must be an undeleted feature, bug or chore item other than itself; changing the kind of a bug away from bug needs causedBy null (error code locked on causedBy), unless the cause was deleted, which is then cleared by the same update. While the item is running, paused, waiting for input or in review, or after it was canceled while running or paused, productId and repository cannot be changed (error code locked). The title and description of a review can never be changed (locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked), and neither can the title and description of an item that waits for input or was canceled while it waited, because the user may be about to continue it (locked). No field of an item that the factory added on hold for a repeated failure or for a new model (source improvement) can be changed from this tool, in any status (locked): what gets approved is the text as the factory wrote it. The same holds for an audit that the factory added to look at a merged pull request (source audit): the request of the audit is fixed text of the factory.`,
-      inputSchema: updateInput,
+      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository, causedBy, startAfter, recording${words.patternFields} is required. productId null makes the product undecided; repository null clears the choice; causedBy (the work item that caused a bug, full UUID) null removes the link; startAfter (the time before which the item does not start) null removes the wait, and can be changed only while the item is queued or on hold (locked otherwise). recording can also be changed only while the item is queued or on hold (locked otherwise). Only a bug item can have a cause, and the cause must be an undeleted feature, bug or chore item other than itself; changing the kind of a bug away from bug needs causedBy null (error code locked on causedBy), unless the cause was deleted, which is then cleared by the same update. While the item is running, paused, waiting for input or in review, or after it was canceled while running or paused, productId and repository cannot be changed (error code locked). The title and description of a review can never be changed (locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked), and neither can the title and description of an item that waits for input or was canceled while it waited, because the user may be about to continue it (locked). No field of an item that the factory added on hold for a repeated failure or for a new model (source improvement) can be changed from this tool, in any status (locked): what gets approved is the text as the factory wrote it. The same holds for an audit that the factory added to look at a merged pull request (source audit): the request of the audit is fixed text of the factory.`,
+      inputSchema: words.updateInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },
@@ -1187,7 +1239,7 @@ function registerTools(
     "stop_auto_run",
     {
       title: "Stop auto-run",
-      description: `Turn auto-run off, so that the factory starts no new work item. Items that are running keep running; pause or cancel them separately. ${requests ? "start_auto_run turns it on again." : "There is no tool to turn auto-run on: only the user can do that on the screen."}`,
+      description: `Turn auto-run off, so that the factory starts no new work item. Items that are running keep running; pause or cancel them separately. ${words.turningOn}`,
       outputSchema: autoRunState,
       annotations: WRITE,
     },

@@ -1029,11 +1029,18 @@ type EditedWorkItem = Pick<
   readonly hasOpenInputRequest?: boolean;
   /** 変更を求めた入口。省くと、画面と CLI の入口と同じ。 */
   readonly entry?: "human" | "mcp";
+  /** MCP の入口にも、パターンを選ばせるか(作業の依頼を任せているか)。省くと、選ばせない。 */
+  readonly patternDelegated?: boolean;
 };
+
+// MCP の入口は、作業の依頼を任せる間だけ、パターンを選べる。パターンを選ぶと、要件と設計の費用と時間がかかるため。
+function keepsPatternFrom(item: EditedWorkItem): boolean {
+  return item.entry === "mcp" && item.patternDelegated !== true;
+}
 
 // 再発防止(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
 // 人が読んで承認する文と、監査の見方を決める文を、呼んだ Claude に書き換えさせないため。
-// `returnPatternToFactory` は、どのタスクでも `returnPatternErrors` が断る。
+// 作業の依頼を任せる間も、パターンの入力を含めて、同じである。
 function mcpFactoryItemRefusals(
   changes: WorkItemChangesInput,
   item: EditedWorkItem,
@@ -1048,6 +1055,7 @@ function mcpFactoryItemRefusals(
     "repository",
     "causedBy",
     "pattern",
+    "returnPatternToFactory",
     "startAfter",
     "recording",
   ] as const;
@@ -1174,15 +1182,15 @@ function placementErrors(
 }
 
 // 送ったパターンを確かめる。
-// MCP の入口は、今と同じ値でも断る。パターンを選ぶと、設計の費用と時間がかかるため(docs/development/entries.md)。
-// 入口の入力にパターンはないが、足されても通さないよう、ここでも断る。
+// 作業の依頼を任せていない MCP の入口は、今と同じ値でも断る。パターンを選ぶと、設計の費用と時間がかかるため(docs/development/entries.md)。
+// その間は入口の入力にパターンはないが、足されても通さないよう、ここでも断る。
 function patternErrors(
   pattern: string | null | undefined,
   nextKind: WorkItemKind | undefined,
   item: EditedWorkItem,
 ): FieldError[] {
   if (pattern === undefined) return [];
-  if (item.entry === "mcp") return locked("pattern");
+  if (keepsPatternFrom(item)) return locked("pattern");
   // 種別が正しくなければ、選べるパターンが決まらないので、既定のパターン(null)を送ったとみなす。
   const choice =
     nextKind === undefined
@@ -1202,7 +1210,7 @@ function returnPatternErrors(
   item: EditedWorkItem,
 ): FieldError[] {
   if (returnPatternToFactory !== true) return [];
-  if (item.entry === "mcp") return locked("returnPatternToFactory");
+  if (keepsPatternFrom(item)) return locked("returnPatternToFactory");
   // ファクトリーに任せる選びと、人が選ぶ選びが、同じ変更で食い違う。
   if (pattern !== undefined) return invalidValue("patternChosenBy");
   if (!routesPattern(item)) return invalidValue("returnPatternToFactory");

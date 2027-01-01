@@ -2252,6 +2252,7 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていないタスクの数に上限を掛ける。画面の入口は、上限を受けない。
 const addWorkItem = createAddWorkItem({
+  workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
   repository,
   products: productRepository,
   clock: systemClock,
@@ -2905,6 +2906,7 @@ const apiUseCases: ApiUseCases = {
   }),
   getWorkItem,
   updateWorkItem: createUpdateWorkItem({
+    workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
     repository,
     products: productRepository,
     pullRequests: pullRequestIntakeStore,

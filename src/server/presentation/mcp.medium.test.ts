@@ -212,6 +212,7 @@ beforeEach(async () => {
   });
   const control = createRunControl();
   const addWorkItem = createAddWorkItem({
+    workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
     repository,
     products: productRepository,
     clock: systemClock,
@@ -429,6 +430,7 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
+      workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
       repository,
       products: productRepository,
       pullRequests: {
@@ -2445,5 +2447,54 @@ describe("the delegated work requests with a real database", () => {
     );
 
     expect(queuedKinds(id)).toBeUndefined();
+  });
+});
+
+describe("the delegated choice of a pattern with a real database", () => {
+  const patternOfItem = (id: string) => {
+    const item = createSqliteWorkItemRepository(db).findById(id);
+    return [item?.pattern, item?.patternChosenBy];
+  };
+
+  test("adds an item with the pattern that was chosen", async () => {
+    const id = await addItem({ kind: "feature", pattern: "design_first" });
+
+    expect(patternOfItem(id)).toEqual(["design_first", "human"]);
+  });
+
+  test("changes the pattern of an item", async () => {
+    const id = await addItem({ kind: "feature" });
+
+    await call("update_work_item", { id, pattern: "requirements_first" });
+
+    expect(patternOfItem(id)).toEqual(["requirements_first", "human"]);
+  });
+
+  test("hands the choice back to the factory", async () => {
+    const id = await addItem({ kind: "feature", pattern: "design_first" });
+
+    await call("update_work_item", { id, returnPatternToFactory: true });
+
+    expect(patternOfItem(id)).toEqual([null, null]);
+  });
+
+  test("ignores the pattern of an added item while requests are kept", async () => {
+    turnRequestsOff();
+
+    const id = await addItem({ kind: "feature", pattern: "design_first" });
+
+    expect(patternOfItem(id)).toEqual([null, null]);
+  });
+
+  test("refuses a change of the pattern alone while requests are kept", async () => {
+    const id = await addItem({ kind: "feature" });
+    turnRequestsOff();
+
+    const result = await call("update_work_item", {
+      id,
+      pattern: "design_first",
+    });
+
+    expect([result.isError, patternOfItem(id)]).toEqual([true, [null, null]]);
   });
 });

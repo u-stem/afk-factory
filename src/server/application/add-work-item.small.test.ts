@@ -54,7 +54,7 @@ const CAUSE: WorkItem = {
 
 // 時刻が固定の Clock と、決まった順に ID を返す IdGenerator で組み立てる。
 // `others` は、ID で引けるタスク。原因のタスクを引くのに使う。
-function setUp(others: readonly WorkItem[] = []) {
+function setUp(others: readonly WorkItem[] = [], delegated = false) {
   const added: NewWorkItem[] = [];
   const attached: (readonly NewWorkItemImage[] | undefined)[] = [];
   const repository: WorkItemRepository = {
@@ -93,6 +93,7 @@ function setUp(others: readonly WorkItem[] = []) {
   let issued = 0;
   const notified: string[] = [];
   const addWorkItem = createAddWorkItem({
+    workRequestsDelegated: () => delegated,
     repository,
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
@@ -403,5 +404,18 @@ describe("createAddWorkItem for the cause of a bug", () => {
     addWorkItem(input({ kind: "bug", causedBy: "item-gone" }), FROM_SCREEN);
 
     expect(issuedCount()).toBe(0);
+  });
+});
+
+describe("createAddWorkItem for MCP while work requests are delegated", () => {
+  test("takes a pattern, and records it as the choice of a person", () => {
+    const { addWorkItem, added } = setUp([], true);
+
+    addWorkItem(input({ pattern: "design_first" }), { source: "mcp" });
+
+    expect(added[0]).toMatchObject({
+      pattern: "design_first",
+      patternChosenBy: "human",
+    });
   });
 });

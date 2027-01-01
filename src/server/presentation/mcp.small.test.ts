@@ -779,8 +779,10 @@ const dialects = z.object({
   ),
 });
 
-async function listTools() {
-  const { useCases } = fakeUseCases();
+// 作業の依頼を任せない間のユースケース。パターンの欄がなく、自動進行を入れられない。
+const keptRequests = () => fakeUseCases({ workRequestsDelegated: () => false });
+
+async function listTools({ useCases } = fakeUseCases()) {
   const response = await rpc(useCases, "tools/list");
   return toolList.parse(await resultOf(response)).tools;
 }
@@ -1406,20 +1408,41 @@ describe("tools/list", () => {
   );
 
   test.each(["add_work_item", "update_work_item", "check_work_item"])(
-    "does not offer the pattern in %s",
+    "does not offer the pattern in %s while work requests are kept",
     async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
+      const tool = (await listTools(keptRequests())).find(
+        (entry) => entry.name === name,
+      );
 
       expect(tool?.inputSchema.properties).not.toHaveProperty("pattern");
     },
   );
 
-  test("does not offer the return of the pattern to the factory in update_work_item", async () => {
-    const tool = (await listTools()).find(
+  test("does not offer the return of the pattern to the factory in update_work_item while work requests are kept", async () => {
+    const tool = (await listTools(keptRequests())).find(
       (entry) => entry.name === "update_work_item",
     );
 
     expect(tool?.inputSchema.properties).not.toHaveProperty(
+      "returnPatternToFactory",
+    );
+  });
+
+  test.each(["add_work_item", "update_work_item"])(
+    "offers the pattern in %s while work requests are delegated",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.inputSchema.properties).toHaveProperty("pattern");
+    },
+  );
+
+  test("offers the return of the pattern in update_work_item while work requests are delegated", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "update_work_item",
+    );
+
+    expect(tool?.inputSchema.properties).toHaveProperty(
       "returnPatternToFactory",
     );
   });
@@ -1491,7 +1514,7 @@ describe("tools/list", () => {
   });
 
   test("lets add_work_item choose the hold, and not the source", async () => {
-    const tool = (await listTools()).find(
+    const tool = (await listTools(keptRequests())).find(
       (entry) => entry.name === "add_work_item",
     );
 
@@ -1928,8 +1951,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["addWorkItem", expect.anything(), "todo"]]);
   });
 
-  test("ignores a pattern sent to add_work_item", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("ignores a pattern sent to add_work_item while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "add_work_item", {
       title: "Add it",
@@ -1952,8 +1975,8 @@ describe("tools/call: the use case behind each tool", () => {
     ]);
   });
 
-  test("does not let update_work_item change the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("does not let update_work_item change the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1964,8 +1987,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
   });
 
-  test("does not let update_work_item return the pattern to the factory", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("does not let update_work_item return the pattern to the factory while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1976,8 +1999,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
   });
 
-  test("refuses an update_work_item that sends only the return of the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("refuses an update_work_item that sends only the return of the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
@@ -1987,8 +2010,8 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([]);
   });
 
-  test("refuses an update_work_item that sends only the pattern", async () => {
-    const { useCases, calls } = fakeUseCases();
+  test("refuses an update_work_item that sends only the pattern while work requests are kept", async () => {
+    const { useCases, calls } = keptRequests();
 
     await callTool(useCases, "update_work_item", {
       id: ID,
