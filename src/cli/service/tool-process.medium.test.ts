@@ -89,7 +89,7 @@ describe("runTool", () => {
 
     const result = await runTool([tool], { env: {}, timeoutMs: 5000 });
 
-    expect(result?.stdout.trim()).not.toBe(process.cwd());
+    expect(result?.stdout.trim()).toBe("/");
   });
 
   test("runs in the folder that it was given", async () => {
