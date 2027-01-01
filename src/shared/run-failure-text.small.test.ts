@@ -142,6 +142,12 @@ describe("failureAdviceOf", () => {
     },
   );
 
+  test("asks to reissue a leaked value before anything else", () => {
+    expect(adviceFor("feature", "ui", "leak_found")).toStartWith(
+      "本物の値なら、すぐに発行し直してください。",
+    );
+  });
+
   test("asks to split other items that reached a limit", () => {
     expect(adviceFor("feature", "ui", "time_exceeded")).toBe(
       "タスクを小さく分けるか、上限を上げてから、やり直してください。",

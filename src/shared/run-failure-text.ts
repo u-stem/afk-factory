@@ -58,7 +58,7 @@ const ADVICE: Readonly<Record<FailureKind, string | undefined>> = {
   budget_exceeded: SPLIT_OR_RAISE_LIMIT,
   extension_mismatch: `下の出力を見て、拡張を直してから、${RETRY}`,
   agent_error: `下の出力と Claude のログインを確認してから、${RETRY}`,
-  leak_found: `下の出力を見て、値を元の場所から消すか、誤検出なら除外してから、${RETRY}本物の値なら、発行し直してください。`,
+  leak_found: `本物の値なら、すぐに発行し直してください。下の出力を見て、値を元の場所から消すか、誤検出なら除外してから、${RETRY}`,
   leak_scan_failed: `下の出力を見て、原因を直してから、${RETRY}`,
   publish_failed: `下の出力と、GitHub のログインと書き込みの権限を確認してから、${RETRY}`,
   worktree_missing: RETRY,
