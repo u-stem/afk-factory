@@ -142,7 +142,7 @@ type PrSegment = Segment & { readonly field: "title" | "body" };
  * 1回の `scanText` は、題と本文を1つか2つのまとまりで走査するので、最長で `timeoutMs` の2倍までかかりうる。
  *
  * @param options `command` は実行する betterleaks のパスか名前。テストは偽物を渡す。
- *   `reposDir` は複製を置くフォルダ。git の portsと同じもの。
+ *   `reposDir` は複製を置くフォルダ。git の ports と同じもの。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `timeoutMs` は、走査を諦めるまでのミリ秒。`checkTimeoutMs` は、起動の確かめを諦めるまでのミリ秒。
  *   `registry` があれば、動いている betterleaks を登録し、`stopAll` で止められるようにする。

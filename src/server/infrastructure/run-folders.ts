@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, renameSync } from "node:fs";
-import { chmod, readdir, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { RunFolders } from "@/server/application/ports/run-folders";
@@ -9,30 +9,12 @@ import {
   workTreePath,
 } from "@/server/application/run-paths";
 import { makeOwnFolder } from "@/server/infrastructure/own-folder";
+import { removeTree } from "@/server/infrastructure/remove-tree";
 import { screenshotsAsidePath } from "@/server/infrastructure/screenshot-files";
 
 // 実行の ID は UUID。ほかの形の値で、実行の場所の外を消さないよう確かめる。
 const RUN_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// フォルダと、その中のフォルダを、中身を消せるようにする。リンクの先には触れない。
-async function openFolders(folder: string): Promise<void> {
-  await chmod(folder, 0o700);
-  for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (entry.isDirectory()) await openFolders(join(folder, entry.name));
-  }
-}
-
-// フォルダを、中身ごと消す。Go は、取り寄せたモジュールのフォルダを書けないようにするので、消せなければ、書けるようにしてからもう1度消す。
-async function removeTree(folder: string): Promise<void> {
-  const options = { recursive: true, force: true };
-  try {
-    await rm(folder, options);
-  } catch {
-    await openFolders(folder);
-    await rm(folder, options);
-  }
-}
 
 // 外したホームの名前の、先頭。消せずに残っても、次のホームを外せるよう、後ろに毎回違う値を付ける。
 const HOME_ASIDE = "home.removing-";
