@@ -4335,3 +4335,64 @@ describe("purging the replies to the reviews", () => {
     ).toEqual([["review-of-alive"]]);
   });
 });
+
+describe("the tasks added with a status change", () => {
+  const FIX: NewWorkItem = {
+    ...newItem("fix"),
+    kind: "bug",
+    source: "audit_defect",
+  };
+
+  function audit() {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({
+      ...newItem("audit"),
+      kind: "investigation",
+      source: "audit",
+      status: "running",
+    });
+    return repository;
+  }
+
+  const change = {
+    at: CHANGED_AT,
+    actor: "factory",
+    runId: null,
+    addedItems: [FIX],
+  } as const;
+
+  test.each(["reported", "done"] as const)(
+    "are stored when the audit becomes %s",
+    (status) => {
+      const repository = audit();
+
+      if (status === "reported") {
+        repository.setStatus("audit", "running", status, {
+          ...change,
+          reason: "reported",
+        });
+      } else {
+        repository.finish("audit", "running", status, {
+          ...change,
+          reason: "audit_recorded",
+        });
+      }
+
+      expect(repository.findById("fix")).toMatchObject({
+        source: "audit_defect",
+        status: "todo",
+      });
+    },
+  );
+
+  test("are not stored when the audit already moved", () => {
+    const repository = audit();
+
+    repository.setStatus("audit", "paused", "running", {
+      ...change,
+      reason: "resume",
+    });
+
+    expect(repository.findById("fix")).toBeUndefined();
+  });
+});

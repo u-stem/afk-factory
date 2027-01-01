@@ -4,7 +4,6 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
-  auditDefects,
   auditProposals,
   auditProposalSightings,
   auditProposalWorkItems,
@@ -82,20 +81,6 @@ describe("schema", () => {
     ).toEqual([
       ["products", undefined],
       ["repositories", undefined],
-    ]);
-  });
-
-  test("stops the delete of an audit or a task that a defect points at", () => {
-    const { foreignKeys } = getTableConfig(auditDefects);
-
-    expect(
-      foreignKeys.map((key) => [
-        getTableName(key.reference().foreignTable),
-        key.onDelete,
-      ]),
-    ).toEqual([
-      ["work_items", undefined],
-      ["work_items", undefined],
     ]);
   });
 

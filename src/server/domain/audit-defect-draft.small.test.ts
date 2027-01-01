@@ -8,16 +8,18 @@ import {
 
 function draft(
   overrides: Partial<Parameters<typeof auditDefectDraft>[0]> = {},
+  pullRequest: string | null = "acme/blog#7",
 ) {
-  return auditDefectDraft({
-    severity: "moderate",
-    title: "Saving twice loses the text",
-    body: "Press save twice.\n\nThe text is gone.",
-    references: ["src/a.ts:3"],
-    audit: { id: "audit-1", number: 41 },
-    pullRequest: "acme/blog#7",
-    ...overrides,
-  });
+  return auditDefectDraft(
+    {
+      severity: "moderate",
+      title: "Saving twice loses the text",
+      body: "Press save twice.\n\nThe text is gone.",
+      references: ["src/a.ts:3"],
+      ...overrides,
+    },
+    { auditNumber: 41, pullRequest },
+  );
 }
 
 describe("auditDefectDraft", () => {
@@ -56,7 +58,7 @@ describe("auditDefectDraft", () => {
   });
 
   test("leaves out the pull request that is gone", () => {
-    expect(draft({ pullRequest: null }).description).toContain(
+    expect(draft({}, null).description).toContain(
       "監査 AFK-41が見つけた不具合です。",
     );
   });

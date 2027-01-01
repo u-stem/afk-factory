@@ -24,11 +24,11 @@ import {
 import {
   isWorkItemKind,
   isWorkItemStatus,
+  type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
-  auditDefects,
   auditProposals,
   runs,
   scheduledCheckResults,
@@ -83,6 +83,9 @@ export function latestAutoRunChangeIdIn(
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限を超えないようにする。
 const ID_CHUNK = 500;
+
+// 監査が見つけた不具合から足したタスクの入口。値は domain が決める(`WORK_ITEM_SOURCES`)。
+const AUDIT_DEFECT: WorkItemSource = "audit_defect";
 
 /**
  * 離席の要約が読む、記録の読み出しを作る。
@@ -252,15 +255,16 @@ export function createSqliteAwayHistory(
         .all().length;
     },
 
-    openDefectCount(since, until) {
+    defectItemCount(since, until) {
       return db
-        .select({ number: auditDefects.number })
-        .from(auditDefects)
+        .select({ id: workItems.id })
+        .from(workItems)
         .where(
           and(
-            eq(auditDefects.treatment, "open"),
-            gte(auditDefects.createdAt, since),
-            lte(auditDefects.createdAt, until),
+            eq(workItems.source, AUDIT_DEFECT),
+            isNull(workItems.deletedAt),
+            gte(workItems.createdAt, since),
+            lte(workItems.createdAt, until),
           ),
         )
         .all().length;

@@ -17,7 +17,6 @@ import {
   auditFindingStageOf,
   type AuditPreventableStage,
   headingInstructions,
-  isAuditDefectSeverity,
   isAuditFixTarget,
   isAuditPreventableStage,
   isAuditSeverity,
@@ -804,17 +803,6 @@ describe("headingInstructions", () => {
     expect(
       headingInstructions().filter((line) => line.startsWith("- `【")),
     ).toHaveLength(AUDIT_SEVERITIES.length);
-  });
-});
-
-describe("isAuditDefectSeverity", () => {
-  test.each([
-    ["critical", true],
-    ["moderate", true],
-    ["minor", false],
-    [undefined, false],
-  ])("answers %s with %s", (value, expected) => {
-    expect(isAuditDefectSeverity(value)).toBe(expected);
   });
 });
 

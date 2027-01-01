@@ -1040,6 +1040,8 @@ function setUp(options: Options = {}) {
       notes.push(message);
     },
     auditProposals: { numbers: () => new Set<number>() },
+    makeDefectItems: () => ({ items: [], left: 0 }),
+    onItemsAdded: () => {},
     readProductStage: async () => ({
       ok: true,
       stage: options.productStage ?? PRODUCT_STAGE,

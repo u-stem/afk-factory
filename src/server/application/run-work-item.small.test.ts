@@ -1242,6 +1242,8 @@ function setUp(options: Options = {}) {
     },
     log: () => {},
     auditProposals: { numbers: () => new Set<number>() },
+    makeDefectItems: () => ({ items: [], left: 0 }),
+    onItemsAdded: () => {},
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);
       if (options.productStageError !== undefined) {

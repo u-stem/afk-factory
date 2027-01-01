@@ -196,20 +196,6 @@ export type AuditProposalTreatment = AuditProposal["treatment"];
 /** 提案を挙げた指摘の重さ。 */
 export type AuditSeverity = AuditProposal["severity"];
 
-type AuditDefectRoutes = Client["api"]["audit-defects"];
-
-/** 監査が見つけた不具合の1件。一覧が返す形で、本文と参照は持たない。 */
-export type AuditDefect = InferResponseType<
-  AuditDefectRoutes["$get"],
-  200
->["defects"][number];
-
-/** 監査が見つけた不具合1件の詳細。本文と参照は、監査のエージェントが書いた文である。 */
-export type AuditDefectDetail = InferResponseType<
-  AuditDefectRoutes[":number"]["$get"],
-  200
->;
-
 /** 設定の履歴。新しい順。`hasMore` は、上限より古い変更が、期間の中に残っているか。 */
 export type SettingChanges = InferResponseType<
   Client["api"]["setting-changes"]["$get"],

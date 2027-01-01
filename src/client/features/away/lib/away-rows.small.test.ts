@@ -267,14 +267,14 @@ describe("awayNoticeOf", () => {
     });
   });
 
-  test("says how many defects the audits found", () => {
+  test("says how many tasks came from the defects that the audits found", () => {
     const notice: AwayNotice = { kind: "defect", count: 2 };
     expect(awayNoticeOf(notice)).toEqual({
       key: "defect",
       kind: "defect",
-      title: "監査が不具合を2件見つけました",
+      title: "監査が見つけた不具合から、タスクを2件追加しました",
       note: undefined,
-      target: "proposals",
+      target: "tasks",
     });
   });
 

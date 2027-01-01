@@ -46,6 +46,7 @@ export const FILTER_SOURCES = [
   "github_issue",
   "github_pull_request",
   "audit",
+  "audit_defect",
   "improvement",
   "scheduled_check",
 ] as const satisfies readonly WorkItemSource[];

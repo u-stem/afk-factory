@@ -329,12 +329,10 @@ function defectDrafts({ word, number }: Sample): readonly string[] {
   ].flatMap((texts) =>
     [null, word].map((pullRequest) =>
       itemText(
-        auditDefectDraft({
-          ...texts,
-          severity: "critical",
-          audit: { id: word, number },
-          pullRequest,
-        }),
+        auditDefectDraft(
+          { ...texts, severity: "critical" },
+          { auditNumber: number, pullRequest },
+        ),
       ),
     ),
   );

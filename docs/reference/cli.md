@@ -2920,5 +2920,6 @@ CLI から足したタスクは、`afktory show` の「追加元」に「CLI」�
 Issue から足したタスクの追加元は、「GitHub の Issue」です。
 `afktory show` は、そのタスクの追加元に、元の Issue の表記（`owner/name#12`）と URL を添えます。
 点検が追加したタスクの追加元は、「点検」です（[scheduled-checks.md](./scheduled-checks.md)）。
+監査が見つけた不具合から追加したタスクの追加元は、「監査が見つけた不具合」です（[audit.md](./audit.md)）。
 Issue が閉じられて、着手する前にファクトリーが中止にしたタスクは、`afktory show` の「状態」の下に、理由を出します。
 文は、「Issue が閉じられたので中止しました。」です（[issues.md](./issues.md) の「Issue が閉じられたとき」）。

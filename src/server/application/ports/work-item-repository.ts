@@ -5,10 +5,7 @@ import type {
   NewRevisionRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import type {
-  AuditDefectFinding,
-  AuditSighting,
-} from "@/server/domain/audit-attribution";
+import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { GivenAnswer } from "@/server/domain/gate-answers";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
@@ -86,9 +83,8 @@ type CleanupChange =
  *   - 記録の時刻は `at` にする
  * - `auditUnreadable`: `auditSightings` と対にして渡す。提案を読めなかった指摘の数を、タスクの監査の行(`audits`)に書き直す
  *   - 渡さなければ、書き直さない
- * - `auditDefects`: 状態と同じトランザクションで、タスク(監査)が見つけた、プロダクトのコードの不具合を書き直す
- *   - 監査の報告が確定するときに渡す。空の並びも渡す
- *   - 人がまだ決めていない前の不具合だけを消してから、渡したものを書く。タスクにしたか見送った不具合は、残す
+ * - `addedItems`: 状態と同じトランザクションで、新しいタスクを足す
+ *   - 監査の報告が確定するときに、見つけた不具合を直すタスクを渡す。報告だけが書けて、不具合がどこにも残らない状態を作らないため
  * - `resetPatternJudgement`: 真なら、状態と同じトランザクションで、ファクトリーがパターンを選び直せるようにする
  *   - 判断の印(`patternJudgedAt`)を null に戻す。ファクトリーが選んだパターンが、既定のパターン(`implementation`)なら、選び手と理由と、戻しにくい変更かの答えも null に戻す
  *   - ファクトリーが選んだ、既定でないパターンは残す。やり直しても、文からの見立ては変わらないため。人が選んだパターンには触れない
@@ -119,7 +115,7 @@ export type StatusChange = {
   readonly withdrawRequests?: boolean;
   readonly auditSightings?: readonly AuditSighting[];
   readonly auditUnreadable?: number;
-  readonly auditDefects?: readonly AuditDefectFinding[];
+  readonly addedItems?: readonly NewWorkItem[];
   readonly inputRequests?: "unanswer" | "close";
   readonly resetPatternJudgement?: boolean;
   readonly closeIssue?: boolean;

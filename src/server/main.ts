@@ -86,10 +86,6 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
-import {
-  createGetAuditDefect,
-  createGetAuditDefects,
-} from "@/server/application/get-audit-defects";
 import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
@@ -131,6 +127,7 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createMakeDefectItems } from "@/server/application/make-defect-items";
 import { createManagePhones } from "@/server/application/manage-phones";
 import { createSavedFilters } from "@/server/application/manage-saved-filters";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -215,7 +212,6 @@ import { createRunScheduledChecks } from "@/server/application/run-scheduled-che
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSaveScheduledCheck } from "@/server/application/save-scheduled-check";
 import { createScreenPresence } from "@/server/application/screen-presence";
-import { createSetAuditDefectTreatment } from "@/server/application/set-audit-defect-treatment";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -343,7 +339,6 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
-import { createSqliteAuditDefectStore } from "@/server/infrastructure/db/sqlite-audit-defect-store";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
@@ -1376,7 +1371,7 @@ function startSoon() {
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
-// Issue か点検からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
+// Issue か、点検か、監査が見つけた不具合からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
 function issueItemsAdded() {
   routePatternsSoon();
   startSoon();
@@ -1741,6 +1736,14 @@ const runWorkItem = createRunWorkItem({
   logError: errorLogOf("run").logError,
   log: logLine,
   auditProposals: auditProposalStore,
+  makeDefectItems: createMakeDefectItems({
+    audits: mergedAuditStore,
+    repository,
+    products: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
+  onItemsAdded: issueItemsAdded,
   readProductStage: (git, fullName, sha) =>
     readProductStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,
@@ -2213,8 +2216,6 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
 });
 // 案から作るタスクの結びの保存先。「タスクにする」の追加と、「対応する」の扱いの変更が、同じものを使う。
 const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
-// 監査が見つけた、プロダクトのコードの不具合。書くのは、監査の報告が確定する状態の変更である。
-const auditDefectStore = createSqliteAuditDefectStore(db);
 // 案から、タスクの下書きを作る。画面の「タスクにする」と、「対応する」で足すタスクが、同じ下書きを使う。
 const getAuditProposalDraft = createGetAuditProposalDraft({
   proposals: auditProposalStore,
@@ -3043,17 +3044,6 @@ const apiUseCases: ApiUseCases = {
     links: auditProposalLinks,
     draft: getAuditProposalDraft,
     settings: settingsRepository,
-    products: productRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-    onJudgementWaiting: routePatternsSoon,
-  }),
-  // 監査が見つけた不具合を読み、扱いを人が選んで変える。MCP の入口には渡さない。
-  getAuditDefects: createGetAuditDefects({ defects: auditDefectStore }),
-  getAuditDefect: createGetAuditDefect({ defects: auditDefectStore }),
-  setAuditDefectTreatment: createSetAuditDefectTreatment({
-    defects: auditDefectStore,
-    repository,
     products: productRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

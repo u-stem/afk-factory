@@ -13,7 +13,6 @@ import { humanTurnOf } from "@/server/domain/human-turn";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
-  auditDefects,
   auditProposals,
   awayPeriods,
   products,
@@ -1062,21 +1061,14 @@ describe("the notice about the update", () => {
 });
 
 describe("the notice about the defects", () => {
-  test("counts the open defects that the audits found during the away", () => {
-    addItem("audit", 1, "running");
+  test("counts the tasks made during the away from the defects that the audits found", () => {
     const away = build();
     const view = away.start();
     setMinutes(30);
-    db.insert(auditDefects)
-      .values({
-        workItemId: "audit",
-        severity: "moderate",
-        treatment: "open",
-        title: "Defect",
-        body: "",
-        referenceLines: "[]",
-        createdAt: now,
-      })
+    addItem("fix", 1, "todo");
+    db.update(workItems)
+      .set({ source: "audit_defect", createdAt: now })
+      .where(eq(workItems.id, "fix"))
       .run();
     setMinutes(60);
 
@@ -1259,7 +1251,7 @@ describe("a read that fails", () => {
         runCosts: boom,
         autoRunOffAt: boom,
         openProposalCount: boom,
-        openDefectCount: boom,
+        defectItemCount: boom,
         scheduledCheckOutcomes: boom,
         liveItems: boom,
       }),
@@ -1312,7 +1304,7 @@ describe("a read that fails", () => {
         statusChanges: boom,
         liveItems: boom,
         openProposalCount: boom,
-        openDefectCount: boom,
+        defectItemCount: boom,
       }),
     });
 

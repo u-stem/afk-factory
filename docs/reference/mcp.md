@@ -856,12 +856,14 @@ MCP の入口から足したタスクは、`afktory show` の「追加元」に�
 - マージされた PR を見直すために、ファクトリーが足す調査のタスクの追加元は、いつも `audit` です（[audit.md](./audit.md)）
   - MCP の入口は、追加元を `audit` にできません
   - 結果の報告は、調査と同じに、MCP の入口に返しません
+- 監査が見つけた不具合から、ファクトリーが追加するタスクの追加元は、いつも `audit_defect` です（[audit.md](./audit.md)）
+  - MCP の入口は、追加元を `audit_defect` にできません
 - 点検が問題を見つけたとき、ファクトリーが追加するタスクの追加元は、いつも `scheduled_check` です（[scheduled-checks.md](./scheduled-checks.md)）
   - MCP の入口は、追加元を `scheduled_check` にできません
 - 一覧のツール（`list_work_items` など）の `source` は、次のどれかです
   - `ui`、`mcp`、`cli`
   - `github_issue`、`github_pull_request`
-  - `improvement`、`audit`、`scheduled_check`
+  - `improvement`、`audit`、`audit_defect`、`scheduled_check`
 
 ## 自動進行が入っているとき
 

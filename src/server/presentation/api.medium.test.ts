@@ -45,10 +45,6 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
-import {
-  createGetAuditDefect,
-  createGetAuditDefects,
-} from "@/server/application/get-audit-defects";
 import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
@@ -125,7 +121,6 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
-import { createSetAuditDefectTreatment } from "@/server/application/set-audit-defect-treatment";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -161,7 +156,6 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { createSqliteAuditDefectStore } from "@/server/infrastructure/db/sqlite-audit-defect-store";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
@@ -850,20 +844,6 @@ beforeEach(() => {
       products: productRepository,
       clock: systemClock,
       idGenerator: uuidV7IdGenerator,
-    }),
-    getAuditDefects: createGetAuditDefects({
-      defects: createSqliteAuditDefectStore(db),
-    }),
-    getAuditDefect: createGetAuditDefect({
-      defects: createSqliteAuditDefectStore(db),
-    }),
-    setAuditDefectTreatment: createSetAuditDefectTreatment({
-      defects: createSqliteAuditDefectStore(db),
-      repository,
-      products: productRepository,
-      clock: systemClock,
-      idGenerator: uuidV7IdGenerator,
-      onJudgementWaiting: () => {},
     }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),

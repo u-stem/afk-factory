@@ -55,6 +55,7 @@ export const ROUTED_SOURCES: readonly WorkItemSource[] = [
   "mcp",
   "cli",
   "github_issue",
+  "audit_defect",
   "scheduled_check",
 ];
 

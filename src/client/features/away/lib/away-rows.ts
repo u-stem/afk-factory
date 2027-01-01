@@ -51,7 +51,8 @@ export type AwayNoticeData = {
   readonly title: string;
   readonly note: string | undefined;
   /** 行を押したときの行き先。 */
-  readonly target: "none" | "settings" | "proposals" | "scheduled-checks";
+  readonly target:
+    "none" | "settings" | "tasks" | "proposals" | "scheduled-checks";
 };
 
 // 状態ごとの、結果を読めないタスクが開くタブ。
@@ -191,9 +192,9 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
       return {
         key: "defect",
         kind: "defect",
-        title: `監査が不具合を${notice.count}件見つけました`,
+        title: `監査が見つけた不具合から、タスクを${notice.count}件追加しました`,
         note: undefined,
-        target: "proposals",
+        target: "tasks",
       };
     case "proposal":
       return {

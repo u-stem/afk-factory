@@ -207,8 +207,8 @@ export function attributionInstructions(): string[] {
     "語は、ここに書いたとおりに、書き換えずに書いてください。複数を選ばないでください。",
     "「問題なし」のときは、指摘がないので、この4行は要りません。",
     "",
-    // 理由: 書かないと、根拠のコードの話から始まり、直すかを決める人が、何に困るのかを読み取れないため。
-    // 消してよい条件: 不具合の画面が、指摘の本文の最初の段落を、先に見せなくなったとき。
+    // 理由: 書かないと、根拠のコードの話から始まり、直すタスクと提案を読む人が、何に困るのかを読み取れないため。
+    // 消してよい条件: 直すタスクの説明と、提案の詳細が、指摘の本文の最初の段落を、先に見せなくなったとき。
     "4行の次の段落には、どんなときに誰が何に困るかを、コードの名前を使わずに、1文か2文で書いてください。",
     "根拠と、直し方は、その後の段落に書いてください。",
   ];
@@ -507,7 +507,7 @@ export function isAuditSeverity(value: string): value is AuditSeverity {
 }
 
 /**
- * 監査が見つけた、プロダクトのコードの不具合。人が、直すかを1件ずつ決める。
+ * 監査が見つけた、プロダクトのコードの不具合。ファクトリーが、直すタスクを足す(`createMakeDefectItems`)。
  *
  * `title` と `body` は、集計のための印を外した文である(`auditFindingProse`)。監査のエージェントが書いた文なので、データとして扱う。
  */
@@ -519,32 +519,20 @@ export type AuditDefectFinding = {
   readonly references: readonly string[];
 };
 
-/** 不具合として残す重さ。軽微なものは、使う人の結果を変えないので、報告にだけ残す。 */
+// タスクにする重さ。軽微なものは、使う人の結果を変えないので、報告にだけ残す。
 const AUDIT_DEFECT_SEVERITIES = [
   "critical",
   "moderate",
 ] as const satisfies readonly AuditSeverity[];
 
-/** 不具合として残す重さ。 */
-export type AuditDefectSeverity = (typeof AUDIT_DEFECT_SEVERITIES)[number];
-
-/**
- * 保存した値が、不具合として残す重さかを答える。読み戻すときの確かめに使う。
- *
- * @param value 確かめる値。
- */
-export function isAuditDefectSeverity(
-  value: string | undefined,
-): value is AuditDefectSeverity {
-  return isOneOf(AUDIT_DEFECT_SEVERITIES, value);
-}
+type AuditDefectSeverity = (typeof AUDIT_DEFECT_SEVERITIES)[number];
 
 /**
  * 監査の報告の指摘から、プロダクトのコードの不具合を読む。
  *
- * 残すのは、「直す所」にプロダクトのコードを含み、重さが中以上の指摘である。
+ * 読むのは、「直す所」にプロダクトのコードを含み、重さが中以上の指摘である。
  * 「提案」の行は読まない。提案を数えられない指摘でも、不具合は消さないため。
- * 重さか「直す所」を読めない指摘は、残さない。`readAuditFindings` が、読めない指摘として数え、人に回す。
+ * 重さか「直す所」を読めない指摘は、除く。`readAuditFindings` が、読めない指摘として数え、人に回す。
  *
  * @param findings 報告の指摘。
  * @returns 不具合。報告の並びのまま。
@@ -560,7 +548,7 @@ export function readAuditDefects(
     const severity = readSeverity(finding.title);
     const target = readHeadLines(finding.body)?.target;
     if (
-      !isAuditDefectSeverity(severity) ||
+      !isOneOf(AUDIT_DEFECT_SEVERITIES, severity) ||
       target === undefined ||
       !isAuditFixTarget(target) ||
       target === AUDIT_FIX_TARGET_FACTORY

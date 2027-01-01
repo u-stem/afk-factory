@@ -1,5 +1,4 @@
 import {
-  BugIcon,
   CircleCheckIcon,
   CircleDotIcon,
   CircleSlashIcon,
@@ -13,7 +12,6 @@ import type { ProposalSectionId } from "@/client/features/proposals/lib/proposal
 
 /** 区切りのアイコン。一覧の見出しと、詳細の、題の上のラベルが使う。 */
 export const SECTION_ICONS = {
-  defects: BugIcon,
   critical: TriangleAlertIcon,
   again: RotateCcwIcon,
   repeated: RepeatIcon,
