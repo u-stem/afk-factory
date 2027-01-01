@@ -5529,6 +5529,120 @@ describe("the tools of the work requests", () => {
     );
   });
 
+  test.each(["request_changes", "resolve_conflict"])(
+    "refuses %s with the limit of fixes without a person",
+    async (name) => {
+      const refusal = () =>
+        ({
+          ok: false,
+          reason: "automated_revision_limit",
+          limit: 3,
+        }) as const;
+      const { useCases } = fakeUseCases({
+        requestChanges: refusal,
+        requestConflictResolution: refusal,
+      });
+      const input =
+        name === "request_changes" ? { id: ID, content: "Fix it" } : { id: ID };
+
+      expect(await failureOf(useCases, name, input)).toEqual({
+        isError: true,
+        body: {
+          error: "Conflict",
+          reason: "automated_revision_limit",
+          limit: 3,
+        },
+      });
+    },
+  );
+
+  test.each(["request_changes", "resolve_conflict"])(
+    "says what to tell the user when %s hits the limit",
+    async (name) => {
+      const { useCases } = fakeUseCases();
+
+      expect(await descriptionOf(useCases, name)).toContain(
+        "do not retry, tell the user",
+      );
+    },
+  );
+
+  test.each(["request_changes", "resolve_conflict"])(
+    "warns that %s can get a whole waiting request refused",
+    async (name) => {
+      const { useCases } = fakeUseCases();
+
+      expect(await descriptionOf(useCases, name)).toContain(
+        "can get the whole request refused",
+      );
+    },
+  );
+
+  test.each([
+    [false, true],
+    [true, false],
+  ])(
+    "says that a request cannot change an approved condition unless approvals are delegated: %p",
+    async (documents, says) => {
+      const { useCases } = fakeUseCases({
+        documentApprovalDelegated: () => documents,
+      });
+      const description = await descriptionOf(useCases, "request_changes");
+
+      expect(description?.includes("cannot change a condition")).toBe(says);
+    },
+  );
+
+  test.each([
+    [false, true],
+    [true, false],
+  ])(
+    "says that an update cannot remove a wait for approval unless approvals are delegated: %p",
+    async (documents, says) => {
+      const { useCases } = fakeUseCases({
+        documentApprovalDelegated: () => documents,
+      });
+      const description = await descriptionOf(useCases, "update_work_item");
+
+      expect(description?.includes("remove a wait for their approval")).toBe(
+        says,
+      );
+    },
+  );
+
+  test("tells what withdrawing a conflict resolution stops", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "withdraw_change_request")).toContain(
+      "until its next push",
+    );
+  });
+
+  const schemaOf = async (name: string) => {
+    const response = await rpc(fakeUseCases().useCases, "tools/list");
+    return JSON.stringify(
+      z
+        .object({
+          tools: z.array(z.object({ name: z.string(), inputSchema: z.json() })),
+        })
+        .parse(await resultOf(response))
+        .tools.find((tool) => tool.name === name)?.inputSchema,
+    );
+  };
+
+  test.each([
+    ["add_work_item", "omit it to let the factory choose"],
+    ["update_work_item", "omit it to keep the current value"],
+  ])("tells what leaving pattern out of %s means", async (name, words) => {
+    expect(await schemaOf(name)).toContain(words);
+  });
+
+  test("tells that only a pattern chosen by hand is handed back", async () => {
+    expect(await schemaOf("update_work_item")).toContain(
+      "does nothing to a pattern that the factory chose",
+    );
+  });
+
   test("tells the caller when to start auto-run", async () => {
     const { useCases } = fakeUseCases();
 

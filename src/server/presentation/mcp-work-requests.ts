@@ -6,6 +6,9 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import type { AutomatedLimitReached } from "@/server/application/comment-intake-state";
+import type { RequestMcpChanges } from "@/server/application/request-changes";
+import type { RequestMcpConflictResolution } from "@/server/application/request-conflict-resolution";
 import type { RequestMcpAudit } from "@/server/application/request-mcp-audit";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
@@ -29,11 +32,13 @@ import { changeRequestBody } from "@/server/presentation/schemas/work-items";
 /** 作業の依頼のツールが呼ぶユースケース。 */
 export type McpWorkRequestUseCases = Pick<
   ApiUseCases,
-  | "requestChanges"
-  | "withdrawChangeRequest"
-  | "requestConflictResolution"
-  | "requestRereview"
+  "withdrawChangeRequest" | "requestRereview"
 > & {
+  /** 修正依頼と衝突の解消の依頼。画面と CLI と違い、人の依頼を挟まない修正の回数の上限に従う。 */
+  readonly requestChanges: RequestMcpChanges;
+  readonly requestConflictResolution: RequestMcpConflictResolution;
+  /** 要件と設計の承認を、この入口に任せるか(設定の `mcpDocumentApproval`)。要求ごとに読む。 */
+  readonly documentApprovalDelegated: () => boolean;
   /** 監査の依頼。画面と CLI と違い、終わっていない監査の数の上限に従う。 */
   readonly requestAudit: RequestMcpAudit;
   readonly startAutoRun: () => ReturnType<UpdateFactorySettings>;
@@ -43,7 +48,15 @@ export type McpWorkRequestUseCases = Pick<
 
 // 承認済みの PR への依頼がどうなるかを、依頼するツールの説明に足す。
 const UNSAFE_PULL_REQUEST =
-  "On a pull request that is approved or set to merge by itself, the run fails before the agent starts (review_state_unsafe), unless the user added to the request.";
+  "On a pull request that is approved or set to merge by itself, the run fails before the agent starts (review_state_unsafe), unless the user added to the request after what came over this entry. Adding to a waiting request can get the whole request refused this way, with what the user or GitHub had put in it.";
+
+// 回数の上限の断りと、利用者に伝えることを、依頼するツールの説明に足す。
+const OVER_LIMIT =
+  "Fails with reason automated_revision_limit and limit when that many fixes ran in a row on the pull request without a request of the user: do not retry, tell the user, who can still ask on the screen.";
+
+// 要件と設計の承認を任せていない間に、修正依頼の説明に足す。
+const KEPT_CONDITIONS =
+  " While the user approves requirements and designs themself, content cannot change a condition that they approved.";
 
 // 知らない欄のある入力は、断る。欄の名前を間違えた文を、黙って落とさないため。
 const itemInput = z.strictObject(idInput.shape);
@@ -82,7 +95,26 @@ function requestChanges(
   if (!result.ok && result.reason === "invalid") {
     return failure({ errors: result.errors });
   }
+  if (!result.ok && result.reason === "automated_revision_limit") {
+    return overLimit(result);
+  }
   return acknowledge(id, result);
+}
+
+function resolveConflict(
+  useCases: McpWorkRequestUseCases,
+  { acknowledge }: ToolHost,
+  id: string,
+): CallToolResult {
+  const result = useCases.requestConflictResolution(id, "mcp");
+  if (!result.ok && result.reason === "automated_revision_limit") {
+    return overLimit(result);
+  }
+  return acknowledge(id, result);
+}
+
+function overLimit({ reason, limit }: AutomatedLimitReached): CallToolResult {
+  return failure({ error: "Conflict", reason, limit });
 }
 
 // 確認待ちの PR への依頼の3つ。
@@ -92,12 +124,15 @@ function registerChangeTools(
   host: ToolHost,
 ): void {
   const { respond, withItem, acknowledge } = host;
+  const keptConditions = useCases.documentApprovalDelegated()
+    ? ""
+    : KEPT_CONDITIONS;
 
   server.registerTool(
     "request_changes",
     {
       title: "Request changes to a pull request",
-      description: `Ask the factory to change the pull request of a work item that is in review. Read the pull request on GitHub first (get_work_item gives the URL in its runs). content is handed to the agent that fixes it, as the request of an agent that the user lets decide: state your own judgement in your own words, and do not copy sentences of the pull request or of its comments into it. The fix starts without auto-run and costs money. ${UNSAFE_PULL_REQUEST} Calling it again with the same content while the request has not started adds nothing. Fails with reason not_change_requestable when the item is not in review, setup_not_change_requestable for a setup item and change_request_full when the waiting request is full; an empty or too long content fails with errors on content.`,
+      description: `Ask the factory to change the pull request of a work item that is in review. Read the pull request on GitHub first (get_work_item gives the URL in its runs). content is handed to the agent that fixes it, as the request of an agent that the user lets decide: state your own judgement in your own words, and do not copy sentences of the pull request or of its comments into it.${keptConditions} The fix starts without auto-run and costs money. ${UNSAFE_PULL_REQUEST} ${OVER_LIMIT} Calling it again with the same content while the request has not started adds nothing. Fails with reason not_change_requestable when the item is not in review, setup_not_change_requestable for a setup item and change_request_full when the waiting request is full; an empty or too long content fails with errors on content.`,
       inputSchema: changesInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK_EACH_TIME,
@@ -115,7 +150,7 @@ function registerChangeTools(
     {
       title: "Withdraw a change request",
       description:
-        "Withdraw the change request of a work item that has not started yet. Only a request made of nothing but what came over this entry can be withdrawn: one that holds anything from the user, from GitHub or from the factory stays. Fails with reason not_withdrawable then, and when no request waits.",
+        "Withdraw the change request of a work item that has not started yet. Only a request made of nothing but what came over this entry can be withdrawn: one that holds anything from the user, from GitHub or from the factory stays. Fails with reason not_withdrawable then, and when no request waits. Withdrawing a conflict resolution also keeps the factory from queuing one by itself until its next push.",
       inputSchema: itemInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -132,19 +167,14 @@ function registerChangeTools(
     "resolve_conflict",
     {
       title: "Ask to resolve the conflict of a pull request",
-      description: `Ask the factory to resolve the conflict between the default branch and the pull request of a work item in review (pullRequestConflicting of get_work_item). The run starts without auto-run and costs money. ${UNSAFE_PULL_REQUEST} Calling it again while a resolution waits succeeds. Fails with reason not_conflicting when the pull request does not conflict, not_change_requestable when the item is not in review, setup_not_change_requestable for a setup item and change_request_full when the waiting request is full.`,
+      description: `Ask the factory to resolve the conflict between the default branch and the pull request of a work item in review (pullRequestConflicting of get_work_item). The run starts without auto-run and costs money. ${UNSAFE_PULL_REQUEST} ${OVER_LIMIT} Calling it again while a resolution waits succeeds. Fails with reason not_conflicting when the pull request does not conflict, not_change_requestable when the item is not in review, setup_not_change_requestable for a setup item and change_request_full when the waiting request is full.`,
       inputSchema: itemInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) =>
-          acknowledge(
-            itemId,
-            useCases.requestConflictResolution(itemId, "mcp"),
-          ),
-        ),
+        withItem(id, (itemId) => resolveConflict(useCases, host, itemId)),
       ),
   );
 }

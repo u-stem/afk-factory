@@ -49,8 +49,11 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
-import { createRequestChanges } from "@/server/application/request-changes";
-import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import {
+  createRequestChanges,
+  createRequestMcpChanges,
+} from "@/server/application/request-changes";
+import { createRequestMcpConflictResolution } from "@/server/application/request-conflict-resolution";
 import { createRequestMcpAudit } from "@/server/application/request-mcp-audit";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -256,20 +259,21 @@ beforeEach(async () => {
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     startAutoRun: () => updateFactorySettings({ autoRun: true }),
     workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
-    requestChanges: createRequestChanges({
+    requestChanges: createRequestMcpChanges({
       workItems: repository,
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       clock: systemClock,
       idGenerator: uuidV7IdGenerator,
       onMayStart: () => {},
+      settings: settingsRepository,
     }),
     withdrawChangeRequest: createWithdrawChangeRequest({
       workItems: repository,
       changeRequests: createSqliteChangeRequestRepository(db),
       clock: systemClock,
     }),
-    requestConflictResolution: createRequestConflictResolution({
+    requestConflictResolution: createRequestMcpConflictResolution({
       workItems: repository,
       runs: runRepository,
       conflicts: pullRequestConflicts,
@@ -277,6 +281,7 @@ beforeEach(async () => {
       clock: systemClock,
       idGenerator: uuidV7IdGenerator,
       onMayStart: () => {},
+      settings: settingsRepository,
     }),
     requestRereview: async () => ({ ok: false, reason: "not_rereviewable" }),
     requestAudit: createRequestMcpAudit({

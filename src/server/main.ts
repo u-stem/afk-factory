@@ -185,8 +185,14 @@ import { createRemoveWorkItemImage } from "@/server/application/remove-work-item
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
-import { createRequestChanges } from "@/server/application/request-changes";
-import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import {
+  createRequestChanges,
+  createRequestMcpChanges,
+} from "@/server/application/request-changes";
+import {
+  createRequestConflictResolution,
+  createRequestMcpConflictResolution,
+} from "@/server/application/request-conflict-resolution";
 import { createRequestMcpAudit } from "@/server/application/request-mcp-audit";
 import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createRequestRereview } from "@/server/application/request-rereview";
@@ -2862,6 +2868,19 @@ const phonePush = createPhonePush({
   watched: () => screenPresence.watched(),
   log: logLine,
 });
+// 修正依頼と衝突の解消の依頼が使うもの。画面と CLI のユースケースと、MCP の入口のユースケースが、同じものを使う。
+const changeRequestDeps = {
+  workItems: repository,
+  runs: runRepository,
+  changeRequests: changeRequestRepository,
+  clock: systemClock,
+  idGenerator: uuidV7IdGenerator,
+  onMayStart: startSoon,
+};
+const conflictResolutionDeps = {
+  ...changeRequestDeps,
+  conflicts: pullRequestConflicts,
+};
 const apiUseCases: ApiUseCases = {
   answerQuestion,
   noteScreenUse: () => screenPresence.used(),
@@ -3424,24 +3443,11 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
   }),
   // 依頼を並べ、着手の確かめを促す。実行は、着手の確かめが始める。
-  requestChanges: createRequestChanges({
-    workItems: repository,
-    runs: runRepository,
-    changeRequests: changeRequestRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-    onMayStart: startSoon,
-  }),
+  requestChanges: createRequestChanges(changeRequestDeps),
   // 衝突の印がある PR にだけ、衝突の解消の依頼を並べる。実行の始め方は修正依頼と同じ。
-  requestConflictResolution: createRequestConflictResolution({
-    workItems: repository,
-    runs: runRepository,
-    conflicts: pullRequestConflicts,
-    changeRequests: changeRequestRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-    onMayStart: startSoon,
-  }),
+  requestConflictResolution: createRequestConflictResolution(
+    conflictResolutionDeps,
+  ),
   withdrawChangeRequest: createWithdrawChangeRequest({
     workItems: repository,
     changeRequests: changeRequestRepository,
@@ -3546,9 +3552,15 @@ const mcp = createMcp(
     stopAutoRun: () => mcpUpdateSettings({ autoRun: false }),
     startAutoRun: () => mcpUpdateSettings({ autoRun: true }),
     workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
-    requestChanges: apiUseCases.requestChanges,
+    requestChanges: createRequestMcpChanges({
+      ...changeRequestDeps,
+      settings: settingsRepository,
+    }),
     withdrawChangeRequest: apiUseCases.withdrawChangeRequest,
-    requestConflictResolution: apiUseCases.requestConflictResolution,
+    requestConflictResolution: createRequestMcpConflictResolution({
+      ...conflictResolutionDeps,
+      settings: settingsRepository,
+    }),
     requestRereview: apiUseCases.requestRereview,
     requestAudit: createRequestMcpAudit({
       request: apiUseCases.requestMergedAudit,
