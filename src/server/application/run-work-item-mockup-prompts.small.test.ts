@@ -90,15 +90,19 @@ describe("mockupRevisionPrompt", () => {
     screen: "A box.",
     file: "/data/mockup.html",
     openPoints: [],
-    notes: ["Move it."],
-    places: [],
+    earlier: [],
+    current: { note: "Move it.", places: [] },
   };
   const inFence = (label: string, prompt: string) =>
     prompt.split(`<${label}-n1>\n`).at(-1)?.split(`\n</${label}-n1>`)[0];
 
   test("keeps the note of the person apart from the words of the mockup", () => {
     const prompt = mockupRevisionPrompt(
-      { ...MATERIAL, openPoints: ["Which?"], places: [PLACE] },
+      {
+        ...MATERIAL,
+        openPoints: ["Which?"],
+        current: { note: "Move it.", places: [PLACE] },
+      },
       nonce,
       undefined,
     );
@@ -119,10 +123,138 @@ describe("mockupRevisionPrompt", () => {
         "mockup-places",
         "mockup-open-points",
         "human-note-earlier",
+        "mockup-places-earlier",
         "見本の書き方は、",
       ].filter((part) => prompt.includes(part)),
     ).toEqual([]);
   });
+
+  // 直しで要素が増減すると番号を振り直すので、同じ番号が、注文ごとに別の要素を指すことがある。
+  test("puts the places of each earlier note right after it, apart from the places of the current one", () => {
+    const second = { ...PLACE, label: "Cancel" };
+    const now = { ...PLACE, label: "Save" };
+    const prompt = mockupRevisionPrompt(
+      {
+        ...MATERIAL,
+        earlier: [
+          { note: "Shorten 4.", places: [PLACE] },
+          // 注文の中に区切りのような行があっても、どの注文の場所かは変わらない。
+          { note: "No place.\n\n---\n\nReally.", places: [] },
+          { note: "Widen 4.", places: [second] },
+        ],
+        current: { note: "Move 4.", places: [now] },
+      },
+      nonce,
+      undefined,
+    );
+    const json = (place: typeof PLACE) => JSON.stringify([place], null, 2);
+
+    expect(prompt).toEndWith(
+      [
+        "人の前の注文(古い順の1件目)",
+        "<human-note-earlier-n1>\nShorten 4.\n</human-note-earlier-n1>",
+        "前の注文(1件目)が指した場所",
+        `<mockup-places-earlier-n1>\n${json(PLACE)}\n</mockup-places-earlier-n1>`,
+        "人の前の注文(古い順の2件目)",
+        "<human-note-earlier-n1>\nNo place.\n\n---\n\nReally.\n</human-note-earlier-n1>",
+        "人の前の注文(古い順の3件目)",
+        "<human-note-earlier-n1>\nWiden 4.\n</human-note-earlier-n1>",
+        "前の注文(3件目)が指した場所",
+        `<mockup-places-earlier-n1>\n${json(second)}\n</mockup-places-earlier-n1>`,
+        "人の今の注文",
+        "<human-note-n1>\nMove 4.\n</human-note-n1>",
+        `<mockup-places-n1>\n${json(now)}\n</mockup-places-n1>`,
+      ].join("\n\n"),
+    );
+  });
+
+  test.each([
+    ["neither note", [], [], false],
+    ["only the earlier note", [PLACE], [], true],
+    [
+      "only the earlier note, as the current one cannot be read back",
+      [PLACE],
+      null,
+      true,
+    ],
+    ["only the current note", [], [PLACE], true],
+    ["both notes", [PLACE], [PLACE], true],
+  ])(
+    "explains the fields of a place once when %s points to one",
+    (_name, before, now, explained) => {
+      const prompt = mockupRevisionPrompt(
+        {
+          ...MATERIAL,
+          earlier: [{ note: "Shorten 4.", places: before }],
+          current: { note: "Move it.", places: now },
+        },
+        nonce,
+        undefined,
+      );
+
+      expect(prompt.split("途中で切れていることがあります。").length - 1).toBe(
+        explained ? 1 : 0,
+      );
+    },
+  );
+
+  test("tells that the place of an earlier note may have changed or gone since", () => {
+    const prompt = mockupRevisionPrompt(
+      { ...MATERIAL, earlier: [{ note: "Remove 4.", places: [PLACE] }] },
+      nonce,
+      undefined,
+    );
+
+    expect([
+      prompt.includes("その注文で直す前の見本の写しなので"),
+      prompt.includes("似た要素に当てはめないでください。"),
+    ]).toEqual([true, true]);
+  });
+
+  test.each([
+    ["has none", []],
+    ["cannot be read back", null],
+  ])(
+    "tells that the numbers of an earlier note are not of the current mockup when its place %s",
+    (_name, places) => {
+      const prompt = mockupRevisionPrompt(
+        { ...MATERIAL, earlier: [{ note: "Shorten 4.", places }] },
+        nonce,
+        undefined,
+      );
+
+      expect([
+        prompt.includes("今の見本の番号ではありません。"),
+        prompt.includes("</mockup-places-earlier-"),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  // 前の注文の場所だけが並ぶと、今の注文の番号を、そこに当てはめることがある。
+  test.each([
+    ["cannot be read back", null, true],
+    ["has none", [], false],
+    ["is there", [PLACE], false],
+  ])(
+    "tells that the place of the current note is unknown only when it cannot be read back: it %s",
+    (_name, places, told) => {
+      const prompt = mockupRevisionPrompt(
+        {
+          ...MATERIAL,
+          earlier: [{ note: "Shorten 4.", places: [PLACE] }],
+          current: { note: "Move 4.", places },
+        },
+        nonce,
+        undefined,
+      );
+
+      expect(
+        prompt.includes(
+          "今の注文の中の番号が指した場所は、読み戻せませんでした。",
+        ),
+      ).toBe(told);
+    },
+  );
 
   test("points to the file that tells how to write a mockup", () => {
     expect(mockupRevisionPrompt(MATERIAL, nonce, "/ext/screen.md")).toContain(

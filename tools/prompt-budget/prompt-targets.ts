@@ -1356,32 +1356,39 @@ export const PROMPT_TARGETS = {
           BOTH.map((revising) => mockupReportPrompt(form, refusal, revising)),
       ),
     ),
-  mockupRevisionPrompt: (sample) =>
-    redoNotesOf(sample).flatMap((notes) =>
-      ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
-        (method) =>
-          mockupRevisionPrompt(
-            {
-              screen: sample.body,
-              file: MOCKUP,
-              openPoints: [sample.body],
-              notes,
-              places: [
-                {
-                  number: 1,
-                  label: sample.body,
-                  heading: null,
-                  tag: "p",
-                  nth: 1,
-                  html: sample.body,
-                },
-              ],
-            },
-            sampleNonce,
-            method,
-          ),
+  mockupRevisionPrompt: (sample) => {
+    const instruction = {
+      note: sample.body,
+      places: [
+        {
+          number: 1,
+          label: sample.body,
+          heading: null,
+          tag: "p",
+          nth: 1,
+          html: sample.body,
+        },
+      ],
+    };
+    return [[], [instruction]].flatMap((earlier) =>
+      [instruction, { ...instruction, places: null }].flatMap((current) =>
+        ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map(
+          (method) =>
+            mockupRevisionPrompt(
+              {
+                screen: sample.body,
+                file: MOCKUP,
+                openPoints: [sample.body],
+                earlier,
+                current,
+              },
+              sampleNonce,
+              method,
+            ),
+        ),
       ),
-    ),
+    );
+  },
   investigationPrompt: (sample) =>
     nameUsesOf(sample).map((uses) =>
       investigationPrompt(itemOf(sample), sampleNonce, uses),
