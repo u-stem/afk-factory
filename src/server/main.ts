@@ -187,6 +187,7 @@ import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestMcpAudit } from "@/server/application/request-mcp-audit";
 import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createRequestRereview } from "@/server/application/request-rereview";
 import { createRequestReviewPost } from "@/server/application/request-review-post";
@@ -2307,8 +2308,8 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
 }
 // 画面と CLI は、同じ API を通る。サーバーからは、見分けられない。
 const updateFactorySettings = updateFactorySettingsFrom("api");
-// MCP の入口の、自動進行を止める操作。
-const stopAutoRun = updateFactorySettingsFrom("mcp");
+// MCP の入口の、自動進行を入れて止める操作。設定の履歴に、入口 `mcp` を残す。
+const mcpUpdateSettings = updateFactorySettingsFrom("mcp");
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
@@ -3538,7 +3539,18 @@ const mcp = createMcp(
       workItems: repository,
     }),
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
-    stopAutoRun: () => stopAutoRun({ autoRun: false }),
+    stopAutoRun: () => mcpUpdateSettings({ autoRun: false }),
+    startAutoRun: () => mcpUpdateSettings({ autoRun: true }),
+    workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
+    requestChanges: apiUseCases.requestChanges,
+    withdrawChangeRequest: apiUseCases.withdrawChangeRequest,
+    requestConflictResolution: apiUseCases.requestConflictResolution,
+    requestRereview: apiUseCases.requestRereview,
+    requestAudit: createRequestMcpAudit({
+      request: apiUseCases.requestMergedAudit,
+      settings: settingsRepository,
+      workItems: repository,
+    }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     documentApprovalDelegated: () =>
       settingsRepository.get().mcpDocumentApproval,

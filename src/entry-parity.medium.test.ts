@@ -51,14 +51,8 @@ const REASONS = {
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
   closes_pull_request:
     "Closing a pull request is an outward action on the GitHub account of the user. An agent must not do it, so only a human can choose it, on the screen or at the terminal.",
-  human_request:
-    "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
   human_review_post:
     "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
-  human_rereview_request:
-    "Asking for the re-review that the factory skipped starts one more run of the agent, which costs the money and the time of the user. The press of the user is the choice to spend it, and an agent that could ask would start reviews that the factory decided to be unnecessary.",
-  human_audit_request:
-    "Asking for an audit of a merged pull request starts one more run of the agent that the user did not otherwise start. The press of the user is the consent for that one run, and an agent that could ask would spend the money and the time of the user on audits that no setting allows, and could pick the pull requests that it wants looked at or not looked at.",
   finished_works:
     "The same finished items as `GET /work-items/done`, with the sub-items folded into their parent for the rows of the history. the CLI and MCP clients read the items one by one, so that each of them can be pointed at.",
   filter_matches:
@@ -241,26 +235,20 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 投稿していないレビューを、人が押して、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/review-post": { cli: true, mcp: "human_review_post" },
 
-  // 細かい指摘だけで省いた再レビューを、人が選んで始める。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/rereview": {
-    cli: true,
-    mcp: "human_rereview_request",
-  },
+  // 細かい指摘だけで省いた再レビューを、人が選んで始める。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
+  "POST /work-items/:id/rereview": both("request_rereview"),
 
-  // マージした PR の監査を、人が押して頼む。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/audit": { cli: true, mcp: "human_audit_request" },
+  // マージした PR の監査を、人が押して頼む。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出し、監査の数の上限に従う。
+  "POST /work-items/:id/audit": both("request_audit"),
 
   // 元の Issue の変更の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出す。
   "POST /work-items/:id/issue-changes/ack": both("confirm_issue_changes"),
 
-  // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
-  "DELETE /work-items/:id/change-request": { cli: true, mcp: "human_request" },
-  // 衝突の解消の依頼は、修正依頼の1つである。エージェントが自分で作業を始められないよう、MCP の入口には出さない。
-  "POST /work-items/:id/conflict-resolution": {
-    cli: true,
-    mcp: "human_request",
-  },
+  // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口は、任せる設定の間だけ出し、依頼の中身を、人の依頼と分けて残す。
+  "POST /work-items/:id/change-request": both("request_changes"),
+  "DELETE /work-items/:id/change-request": both("withdraw_change_request"),
+  // 衝突の解消の依頼は、修正依頼の1つである。分類も同じである。
+  "POST /work-items/:id/conflict-resolution": both("resolve_conflict"),
 
   // ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。読むのは、間隔ごとに読むものと同じで、設定が切れた種類は読まない。
   // ラベルを付けた直後に着手させたい監督のセッションが使うので、CLI と MCP の入口に出す。
@@ -311,8 +299,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
   "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
-  // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
-  "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
+  // 金額と時間の上限などの設定は、画面に残す。MCP の入口は、自動進行を止める操作と、任せる設定の間だけ入れる操作を出す。
+  "PATCH /factory/settings": {
+    cli: true,
+    mcp: tool("stop_auto_run", "start_auto_run"),
+  },
   // 更新の準備のために、新しい作業の開始を、期限つきで止める。使うのは `afktory update` だけで、サービスのポートへ直に呼ぶ(`AfkApi` は通らない)。
   // 進行中の実行は止めない。期限が来れば、自分で解ける。
   "PUT /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
@@ -525,11 +516,14 @@ const MCP_USE_CASES: McpUseCases = {
   openItemLimit: () => 20,
   getRepeatedFailuresByKind: unused,
   stopAutoRun: unused,
+  startAutoRun: unused,
+  requestAudit: unused,
   findWorkItemIdByNumber: unused,
   isAlreadyDone: unused,
   // 任せる設定にして、確認のツールも、一覧に出して確かめる。
   documentApprovalDelegated: () => true,
   resultAnswersDelegated: () => true,
+  workRequestsDelegated: () => true,
   gateRules: SCREEN_GATE_RULES,
 };
 

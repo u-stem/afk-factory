@@ -497,6 +497,31 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
   const calls: Calls = [];
   const useCases: McpUseCases = {
     resultAnswersDelegated: () => true,
+    workRequestsDelegated: () => true,
+    requestChanges: (id, input) => {
+      calls.push(["requestChanges", id, input]);
+      return { ok: true };
+    },
+    withdrawChangeRequest: (id, entry) => {
+      calls.push(["withdrawChangeRequest", id, entry]);
+      return { ok: true };
+    },
+    requestConflictResolution: (id, entry) => {
+      calls.push(["requestConflictResolution", id, entry]);
+      return { ok: true };
+    },
+    requestRereview: async (id) => {
+      calls.push(["requestRereview", id]);
+      return { ok: true };
+    },
+    requestAudit: (id) => {
+      calls.push(["requestAudit", id]);
+      return { ok: true, item: { id: OTHER_ID, number: 13 } };
+    },
+    startAutoRun: () => {
+      calls.push(["startAutoRun"]);
+      return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+    },
     confirmWorkItem: (id, input) => {
       calls.push(["confirmWorkItem", id, input]);
       return { ok: true };
@@ -806,6 +831,16 @@ const WRITE_TOOL_HINTS = {
     idempotent: true,
     openWorld: false,
   },
+  request_changes: { destructive: false, idempotent: false, openWorld: true },
+  withdraw_change_request: {
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+  },
+  resolve_conflict: { destructive: false, idempotent: true, openWorld: true },
+  request_rereview: { destructive: false, idempotent: true, openWorld: true },
+  request_audit: { destructive: false, idempotent: true, openWorld: true },
+  start_auto_run: { destructive: false, idempotent: true, openWorld: true },
 };
 
 describe("the transport", () => {
@@ -1118,6 +1153,12 @@ describe("tools/list", () => {
       "continue_work_item",
       "complete_without_change",
       "confirm_issue_changes",
+      "request_changes",
+      "withdraw_change_request",
+      "resolve_conflict",
+      "request_rereview",
+      "request_audit",
+      "start_auto_run",
     ]);
   });
 
@@ -2392,6 +2433,10 @@ describe("tools/call: results", () => {
         defects: [],
         split: null,
         parentNumber: null,
+        changeRequestQueued: false,
+        pullRequestConflicting: false,
+        rereviewRequestable: false,
+        auditRequestable: false,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -5268,5 +5313,196 @@ describe("the access key of the MCP entry", () => {
 
   test("answers a request with the key", async () => {
     expect((await list({ Authorization: "Bearer right" })).status).toBe(200);
+  });
+});
+
+describe("the tools of the work requests", () => {
+  const descriptionOf = async (useCases: McpUseCases, name: string) => {
+    const response = await rpc(useCases, "tools/list");
+    return toolList
+      .parse(await resultOf(response))
+      .tools.find((tool) => tool.name === name)?.description;
+  };
+  const instructions = async (requests: boolean) => {
+    const { useCases } = fakeUseCases({
+      workRequestsDelegated: () => requests,
+    });
+    const response = await rpc(useCases, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    return z
+      .object({ instructions: z.string() })
+      .parse(await resultOf(response)).instructions;
+  };
+
+  test("calls the use case of the screen with the MCP entry", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "request_changes", {
+      id: ID,
+      content: "Rename it.",
+    });
+
+    expect(calls).toContainEqual([
+      "requestChanges",
+      ID,
+      { content: "Rename it.", entry: "mcp" },
+    ]);
+  });
+
+  test("returns the errors of an invalid content", async () => {
+    const { useCases } = fakeUseCases({
+      requestChanges: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "content", code: "required" }],
+      }),
+    });
+
+    expect(
+      await failureOf(useCases, "request_changes", { id: ID, content: " " }),
+    ).toEqual({
+      isError: true,
+      body: { errors: [{ field: "content", code: "required" }] },
+    });
+  });
+
+  test("refuses an input with an unknown field", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "request_changes", {
+      id: ID,
+      content: "Rename it.",
+      note: "Also this.",
+    });
+
+    expect(calls.map(([name]) => name)).not.toContain("requestChanges");
+  });
+
+  test("says that an unread pull request can be asked about again", async () => {
+    const { useCases } = fakeUseCases({
+      requestRereview: async () => ({ ok: false, reason: "read_failed" }),
+    });
+
+    expect(await failureOf(useCases, "request_rereview", { id: ID })).toEqual({
+      isError: true,
+      body: {
+        error: "Service Unavailable",
+        reason: "read_failed",
+        retryable: true,
+      },
+    });
+  });
+
+  test("refuses a re-review with the reason and the status", async () => {
+    const { useCases } = fakeUseCases({
+      requestRereview: async () => ({ ok: false, reason: "head_moved" }),
+    });
+
+    expect(
+      await failureOf(useCases, "request_rereview", { id: ID }),
+    ).toMatchObject({ body: { reason: "head_moved", status: "todo" } });
+  });
+
+  test("returns the id and the number of the audit it asked for", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "request_audit", { id: ID });
+
+    expect(result.structuredContent).toEqual({ id: OTHER_ID, number: 13 });
+  });
+
+  test.each<[string, ReturnType<McpUseCases["requestAudit"]>, object]>([
+    [
+      "the limit of open audits",
+      { ok: false, reason: "too_many_open_audits", limit: 3 },
+      { error: "Conflict", reason: "too_many_open_audits", limit: 3 },
+    ],
+    [
+      "a missing item",
+      { ok: false, reason: "not_found" },
+      { error: "Not Found" },
+    ],
+    [
+      "an audit that was added already",
+      { ok: false, reason: "already_audited" },
+      { error: "Conflict", reason: "already_audited", status: "todo" },
+    ],
+  ])("refuses an audit for %s", async (_case, answer, body) => {
+    const { useCases } = fakeUseCases({ requestAudit: () => answer });
+
+    expect(await failureOf(useCases, "request_audit", { id: ID })).toEqual({
+      isError: true,
+      body,
+    });
+  });
+
+  test("turns auto-run on", async () => {
+    const { useCases } = fakeUseCases({
+      startAutoRun: () => ({
+        ok: true,
+        value: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
+      }),
+    });
+
+    const result = await callTool(useCases, "start_auto_run");
+
+    expect(result.structuredContent).toEqual({ autoRun: true });
+  });
+
+  test("returns the errors of a setting that cannot be saved", async () => {
+    const { useCases } = fakeUseCases({
+      startAutoRun: () => ({
+        ok: false,
+        errors: [{ field: "autoRun", code: "invalid_value" }],
+      }),
+    });
+
+    expect(await failureOf(useCases, "start_auto_run")).toEqual({
+      isError: true,
+      body: { errors: [{ field: "autoRun", code: "invalid_value" }] },
+    });
+  });
+
+  test("tells that only the user starts auto-run while requests are kept", async () => {
+    expect(await instructions(false)).toContain("only the user can start it");
+  });
+
+  test("tells that auto-run can be started while requests are delegated", async () => {
+    expect(await instructions(true)).toContain(
+      "auto-run can be stopped and started",
+    );
+  });
+
+  test.each([
+    [false, "only the user can do that on the screen"],
+    [true, "start_auto_run turns it on again"],
+  ])(
+    "describes how auto-run comes back when requests are delegated: %p",
+    async (delegated, words) => {
+      const { useCases } = fakeUseCases({
+        workRequestsDelegated: () => delegated,
+      });
+
+      expect(await descriptionOf(useCases, "stop_auto_run")).toContain(words);
+    },
+  );
+
+  test("asks the caller to state its own judgement in the request", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "request_changes")).toContain(
+      "do not copy sentences of the pull request or of its comments into it",
+    );
+  });
+
+  test("tells the caller when to start auto-run", async () => {
+    const { useCases } = fakeUseCases();
+
+    expect(await descriptionOf(useCases, "start_auto_run")).toContain(
+      "The user may have turned it off on purpose",
+    );
   });
 });

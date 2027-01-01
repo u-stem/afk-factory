@@ -288,9 +288,9 @@ const CASES: readonly Case[] = [
     mcp: workItemSummary,
     hidden: {
       changeRequestQueued:
-        "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A hint for the row on the screen; the caller reads changeRequestQueued with get_work_item.",
       pullRequestConflicting:
-        "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+        "A hint for the row on the screen; the caller reads pullRequestConflicting with get_work_item.",
       pullRequestCiFailed:
         "A hint for the row on the screen; the caller reads pull_request_ci_failed in the attention of the factory instead.",
       issueChanged:
@@ -340,14 +340,14 @@ const CASES: readonly Case[] = [
     name: "an item",
     api: toDetailResponse(DETAIL),
     mcp: workItemDetail,
-    derived: { parentNumber: "parent" },
+    derived: { parentNumber: "parent", changeRequestQueued: "changeRequest" },
     hidden: {
       changeRequest:
-        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not return its text, and changeRequestQueued tells whether one waits (docs/development/entries.md).",
       commentIntake:
-        "A hint for the screen about the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A hint for the screen about the receipt of GitHub comments; the MCP entry does not return change requests (docs/development/entries.md).",
       commentIntakeResumesAt:
-        "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not return change requests (docs/development/entries.md).",
       confirmRunId:
         "The run that a person confirms; get_waiting_result returns it as result.runId while answers are delegated (docs/development/entries.md).",
       splitParent:
@@ -362,8 +362,6 @@ const CASES: readonly Case[] = [
         "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
       childrenProgress:
         "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item and the trashed ones in split.trashedChildCount, which also tells why the parent does not complete by itself.",
-      pullRequestConflicting:
-        "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       ciRepairs:
         "A hint for the notice on the screen; the caller reads pull_request_ci_failed in the attention of the factory instead.",
       openPointCount:
@@ -395,7 +393,7 @@ const CASES: readonly Case[] = [
       pullRequestWait:
         "What a pull request in review waits for in its review and its change request, what stops it and who moves it next, for the screen and the CLI; a caller that reads without waiting needs only the count of the pull requests in review and the items (docs/development/entries.md).",
       runningFix:
-        "Whether a review can start after the fix that runs, for the line of afktory show about what happens next; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "Whether a review can start after the fix that runs, for the line of afktory show about what happens next; the MCP entry does not return change requests (docs/development/entries.md).",
       doneReason:
         "Why the item was completed (without a change, or because its pull request ended), for the screen and the CLI; the caller reads the status of the item, and the caller that completed it knows why (docs/development/entries.md).",
       issueClose:
@@ -406,10 +404,6 @@ const CASES: readonly Case[] = [
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and the CLI; the MCP entry returns the result of a review only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
       audit:
         "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and the CLI; the MCP entry returns the result of an audit only while it waits to be confirmed, with get_waiting_result (docs/reference/mcp.md).",
-      auditRequestable:
-        "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and the CLI; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
-      rereviewRequestable:
-        "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and the CLI; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
       finishedAt:
         "When the item was completed or canceled, for the attributes of the screen; the list of the finished items already gives this time to the MCP entry (docs/development/entries.md).",
       originItem:
@@ -466,7 +460,7 @@ const CASES: readonly Case[] = [
       costBreakdown:
         "The cost of each step with the model and the effort that it ran on, for the screen and the CLI; it carries the effort, which this entry does not return, and the caller reads the total in costUsd (docs/reference/mcp.md).",
       changeRequest:
-        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not return change requests (docs/development/entries.md).",
       noCommitEnding:
         "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
       resolvesConflict:
@@ -559,6 +553,7 @@ const CASES: readonly Case[] = [
       keepAwake: SETTING_HIDDEN,
       mcpDocumentApproval: SETTING_HIDDEN,
       mcpResultAnswers: SETTING_HIDDEN,
+      mcpWorkRequests: SETTING_HIDDEN,
       issueIntake:
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       pullRequestReview:

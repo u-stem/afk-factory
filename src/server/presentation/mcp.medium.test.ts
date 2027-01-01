@@ -49,6 +49,9 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
+import { createRequestChanges } from "@/server/application/request-changes";
+import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestMcpAudit } from "@/server/application/request-mcp-audit";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
@@ -59,6 +62,7 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import { isReadableSettingChange } from "@/server/domain/setting-change";
@@ -120,6 +124,12 @@ let turnDelegationOff: () => void;
 // 結果の確認と回答を任せる設定を切る。
 let turnAnswersOff: () => void;
 
+// 作業の依頼を任せる設定を切る。
+let turnRequestsOff: () => void;
+
+// PR を作った実行に、衝突の印を付ける。PR の取り込みが GitHub を読んで付ける印と同じである。
+let conflictOn: (runId: string) => void;
+
 const START_SHA = "a".repeat(40);
 const BRANCH = "feature/afk-1";
 // ツールの入力は UUID だけを受けるので、見本の ID も UUID にする。
@@ -176,6 +186,7 @@ beforeEach(async () => {
   });
   const blocks = createStartBlocks();
   const pullRequestConflicts = createPullRequestConflicts();
+  conflictOn = (runId) => pullRequestConflicts.set(runId, true);
   const pullRequestWaits = createPullRequestWaits({
     ciRepair: () => undefined,
     workItems: repository,
@@ -220,6 +231,7 @@ beforeEach(async () => {
   turnDelegationOff = () =>
     updateFactorySettings({ mcpDocumentApproval: false });
   turnAnswersOff = () => updateFactorySettings({ mcpResultAnswers: false });
+  turnRequestsOff = () => updateFactorySettings({ mcpWorkRequests: false });
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -241,6 +253,36 @@ beforeEach(async () => {
     }),
     openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    startAutoRun: () => updateFactorySettings({ autoRun: true }),
+    workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
+    requestChanges: createRequestChanges({
+      workItems: repository,
+      runs: runRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      clock: systemClock,
+      idGenerator: uuidV7IdGenerator,
+      onMayStart: () => {},
+    }),
+    withdrawChangeRequest: createWithdrawChangeRequest({
+      workItems: repository,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      clock: systemClock,
+    }),
+    requestConflictResolution: createRequestConflictResolution({
+      workItems: repository,
+      runs: runRepository,
+      conflicts: pullRequestConflicts,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      clock: systemClock,
+      idGenerator: uuidV7IdGenerator,
+      onMayStart: () => {},
+    }),
+    requestRereview: async () => ({ ok: false, reason: "not_rereviewable" }),
+    requestAudit: createRequestMcpAudit({
+      request: () => ({ ok: false, reason: "not_auditable" }),
+      settings: settingsRepository,
+      workItems: repository,
+    }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     documentApprovalDelegated: () =>
       settingsRepository.get().mcpDocumentApproval,
@@ -690,7 +732,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(39);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
@@ -2170,5 +2212,238 @@ describe("the delegated answers with a real database", () => {
     await call("confirm_result", { id, ...result }).catch(() => undefined);
 
     expect(statusOf(id)).toBe("reported");
+  });
+});
+
+// PR を作った実行を持つ、確認待ちのタスク。実行が書く移り変わりと同じ値を、保存先に書く。
+function addInReview(): string {
+  const id = uuidV7IdGenerator.generate();
+  const now = new Date();
+  const items = createSqliteWorkItemRepository(db);
+  items.add({
+    id,
+    title: "Add search",
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    source: "ui",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternHardToUndo: null,
+    patternJudgedAt: null,
+    startAfter: null,
+    recording: false,
+    docker: false,
+    textUpdatedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: RUN_RESULT,
+    workItemId: id,
+    attempt: 1,
+    repository: "acme/web",
+    branch: BRANCH,
+    startedAt: now,
+  });
+  runs.update(RUN_RESULT, {
+    result: "succeeded",
+    finishedAt: now,
+    startSha: START_SHA,
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+  });
+  for (const [from, to, reason] of [
+    ["todo", "running", "start"],
+    ["running", "in_review", "pr_created"],
+  ] as const) {
+    items.setStatus(id, from, to, {
+      at: now,
+      actor: "factory",
+      reason,
+      runId: RUN_RESULT,
+    });
+  }
+  return id;
+}
+
+// 終わっていない監査のタスクの値。
+function openAudit() {
+  const now = new Date();
+  return {
+    title: "監査",
+    kind: "investigation",
+    description: "",
+    productId: null,
+    repository: null,
+    source: "audit",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternHardToUndo: null,
+    patternJudgedAt: null,
+    startAfter: null,
+    recording: false,
+    docker: false,
+    textUpdatedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  } as const;
+}
+
+const queuedKinds = (id: string) =>
+  createSqliteChangeRequestRepository(db)
+    .findQueued(id)
+    ?.entries.map((entry) => entry.kind);
+
+// 画面の入口と同じ操作で、人の依頼を並べる。
+function requestAsPerson(id: string): void {
+  createRequestChanges({
+    workItems: createSqliteWorkItemRepository(db),
+    runs: createSqliteRunRepository(db),
+    changeRequests: createSqliteChangeRequestRepository(db),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onMayStart: () => {},
+  })(id, { content: "Keep the name.", entry: "screen" });
+}
+
+describe("the delegated work requests with a real database", () => {
+  test("queues a change request as a delegated entry", async () => {
+    const id = addInReview();
+
+    await call("request_changes", { id, content: "Rename it." });
+
+    expect(queuedKinds(id)).toEqual(["delegated"]);
+  });
+
+  test("adds nothing for the same content a second time", async () => {
+    const id = addInReview();
+    await call("request_changes", { id, content: "Rename it." });
+
+    await call("request_changes", { id, content: " Rename it.\n" });
+
+    expect(queuedKinds(id)).toEqual(["delegated"]);
+  });
+
+  test("tells that a change request waits, without its text", async () => {
+    const id = addInReview();
+    await call("request_changes", { id, content: "Rename it." });
+
+    const result = await call("get_work_item", { id });
+
+    expect([
+      result.structuredContent?.item,
+      JSON.stringify(result.structuredContent).includes("Rename it."),
+    ]).toMatchObject([{ changeRequestQueued: true }, false]);
+  });
+
+  test("withdraws its own request", async () => {
+    const id = addInReview();
+    await call("request_changes", { id, content: "Rename it." });
+
+    await call("withdraw_change_request", { id });
+
+    expect(queuedKinds(id)).toBeUndefined();
+  });
+
+  test("refuses to withdraw the request of a person", async () => {
+    const id = addInReview();
+    requestAsPerson(id);
+
+    expect(await failureOf("withdraw_change_request", { id })).toMatchObject({
+      body: { reason: "not_withdrawable" },
+    });
+  });
+
+  test("keeps the request of a person that it was asked to withdraw", async () => {
+    const id = addInReview();
+    requestAsPerson(id);
+
+    await call("withdraw_change_request", { id });
+
+    expect(queuedKinds(id)).toEqual(["screen"]);
+  });
+
+  test("queues the resolution of a conflict as a delegated one", async () => {
+    const id = addInReview();
+    conflictOn(RUN_RESULT);
+
+    await call("resolve_conflict", { id });
+
+    expect(queuedKinds(id)).toEqual(["delegated_conflict"]);
+  });
+
+  test("refuses the resolution of a pull request that does not conflict", async () => {
+    const id = addInReview();
+
+    expect(await failureOf("resolve_conflict", { id })).toMatchObject({
+      body: { reason: "not_conflicting", status: "in_review" },
+    });
+  });
+
+  test("refuses an audit over the limit of open audits", async () => {
+    const id = addInReview();
+    createSqliteWorkItemRepository(db).add({
+      ...openAudit(),
+      id: uuidV7IdGenerator.generate(),
+    });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { auditOpenItemLimit: 1 },
+      "api",
+    );
+
+    expect(await failureOf("request_audit", { id })).toMatchObject({
+      body: { reason: "too_many_open_audits", limit: 1 },
+    });
+  });
+
+  test("turns auto-run on, and records that it came over MCP", async () => {
+    await call("start_auto_run");
+
+    const [change] = createSqliteSettingChangeRepository(db)
+      .list({ since: null, until: null, limit: 1 })
+      .filter(isReadableSettingChange);
+
+    expect([
+      createSqliteFactorySettingsRepository(db, { clock: systemClock }).get()
+        .autoRun,
+      change?.entry,
+    ]).toEqual([true, "mcp"]);
+  });
+
+  test.each([
+    "request_changes",
+    "withdraw_change_request",
+    "resolve_conflict",
+    "request_rereview",
+    "request_audit",
+    "start_auto_run",
+  ])("does not list %s after the setting is turned off", async (name) => {
+    turnRequestsOff();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).not.toContain(name);
+  });
+
+  test("refuses a call from a client that listed the tools before the setting was turned off", async () => {
+    const id = addInReview();
+    turnRequestsOff();
+
+    await call("request_changes", { id, content: "Rename it." }).catch(
+      () => undefined,
+    );
+
+    expect(queuedKinds(id)).toBeUndefined();
   });
 });
