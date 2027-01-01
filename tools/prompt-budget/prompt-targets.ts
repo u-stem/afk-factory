@@ -106,6 +106,10 @@ import {
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import {
+  lookAtScreensPrompt,
+  unseenScreensPrompt,
+} from "@/server/application/run-work-item-screen-look-prompts";
+import {
   setupPrompt,
   setupPrTextPrompt,
 } from "@/server/application/run-work-item-setup-prompts";
@@ -1541,6 +1545,10 @@ export const PROMPT_TARGETS = {
         findingAnswersPrompt(sample.number, retry, answer, true),
       ),
     ),
+  unseenScreensPrompt: () => ANSWER_FORMS.map(unseenScreensPrompt),
+  lookAtScreensPrompt: (sample) => [
+    lookAtScreensPrompt([sample.word], sampleNonce),
+  ],
   claimJudgePrompt: claimJudgements,
   overviewPrompt: (sample) =>
     designsOf(sample).flatMap((design) =>

@@ -301,6 +301,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { UNSEEN_SCREENS_FORMAT } from "@/server/infrastructure/agent/unseen-screens";
 import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
 import { createApplePushSender } from "@/server/infrastructure/apple-push-sender";
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
@@ -1816,6 +1817,7 @@ const runWorkItem = createRunWorkItem({
   claimJudge: CLAIM_JUDGE_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   findingAnswers: FINDING_ANSWERS_FORMAT,
+  unseenScreens: UNSEEN_SCREENS_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
   requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,

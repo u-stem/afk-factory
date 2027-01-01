@@ -1063,6 +1063,7 @@ export function fakeContext(
         parseResolvedFindings: unused,
       },
       findingAnswers: { jsonSchema: "{}", parse: unused },
+      unseenScreens: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused, parseText: unused },
       requirementsFormat: { jsonSchema: "{}", parse: unused },
       designFormat: { jsonSchema: "{}", parse: unused },

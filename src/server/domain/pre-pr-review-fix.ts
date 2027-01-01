@@ -232,7 +232,7 @@ export type PrePrReviewFix = PrePrReviewFixBase &
         readonly state: "finished";
         /** 指摘ごとの扱い。報告の指摘と同じ並びである。 */
         readonly findings: readonly PrePrFindingDecision[];
-        /** 直しが使った金額(米ドル)。実行の合計の、直す前後の差である。直しを始めなかったときは 0。 */
+        /** 直しが使った金額(米ドル)。実行の合計の、直す前後の差である。画面の確かめの分は含まない。直しを始めなかったときは 0。 */
         readonly costUsd: number;
         /** 直しが使った時間(ミリ秒)。同じく前後の差。 */
         readonly activeMs: number;

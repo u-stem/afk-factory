@@ -39,6 +39,7 @@ const HEAD = "a".repeat(40);
 
 const VERIFIED: Verified = {
   fixCount: 0,
+  checkMs: 0,
   commits: HEAD,
   head: HEAD,
   config: {

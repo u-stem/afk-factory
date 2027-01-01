@@ -616,13 +616,17 @@ export function createAgentSessions(
   const remind = createConditionsReminder(deps, input);
   return {
     session: createAgentSession(deps, { ...input, imagesTold, remind }),
-    // 主のセッションを続けたまま、段だけの上限を重ねる。最後の文は、主のセッションの最後の文として残す。
-    cappedSession: (cap) =>
+    // 主のセッションを続けたまま、段だけの上限を重ねる。直す段の最後の文は、主のセッションの最後の文として残す。
+    cappedSession: (cap, stage) =>
       createAgentSession(deps, {
         ...input,
         imagesTold,
         remind,
-        usage: input.usage.capMain(cap),
+        usage: input.usage.capMain(cap, stage),
+        // 画面の報告で、作業と直しの最後の文を消さない。
+        ...(stage === "look_at_screens" || stage === "look_in_fix"
+          ? { onWorkCompleted: () => {} }
+          : {}),
       }),
     secondarySession: (
       role: SecondarySessionRole,

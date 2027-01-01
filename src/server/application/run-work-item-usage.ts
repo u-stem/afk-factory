@@ -207,7 +207,7 @@ export function createRunUsage(
         },
       };
     },
-    capMain(cap) {
+    capMain(cap, stage = "fix_findings") {
       for (const [name, value] of [
         ["budgetUsd", cap.budgetUsd],
         ["timeMs", cap.timeMs],
@@ -230,7 +230,7 @@ export function createRunUsage(
             cap.budgetUsd - (mainCostUsd + othersCost() - startCostUsd);
           if (capLeft <= 0) {
             throw new SessionCapReached(
-              "fix_findings",
+              stage,
               "budget",
               `${BUDGET_USED_UP_DETAIL_PREFIX}${cap.budgetUsd} for the stage`,
               ownerOf(cap, "budget"),
@@ -244,7 +244,7 @@ export function createRunUsage(
           const capLeft = cap.timeMs - (activeMs - startMs);
           if (capLeft <= 0) {
             throw new SessionCapReached(
-              "fix_findings",
+              stage,
               "time",
               `used up the time limit of ${cap.timeMs} ms for the stage`,
               ownerOf(cap, "time"),
@@ -261,7 +261,7 @@ export function createRunUsage(
         capReached(limit) {
           if (!bound[limit]) return undefined;
           return new SessionCapReached(
-            "fix_findings",
+            stage,
             limit,
             limit === "budget"
               ? `the stage stopped at the budget of $${cap.budgetUsd} it was given`
@@ -277,7 +277,9 @@ export function createRunUsage(
           deps.runs.update(run.id, {
             costUsd: mainCostUsd + othersCost(),
             activeMs,
-            ...addToFix(mainCostUsd - before, outcome.durationMs),
+            ...(stage === "fix_findings"
+              ? addToFix(mainCostUsd - before, outcome.durationMs)
+              : {}),
           });
         },
       };

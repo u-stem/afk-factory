@@ -86,6 +86,7 @@ import type { RunRequirementsRepository } from "@/server/application/ports/run-r
 import type { RunScreenshotsRepository } from "@/server/application/ports/run-screenshots-repository";
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
 import type { ScreenshotFiles } from "@/server/application/ports/screenshot-files";
+import type { UnseenScreensFormat } from "@/server/application/ports/unseen-screens";
 import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
@@ -402,6 +403,8 @@ export type RunWorkItemDeps = {
   readonly entryReplies: EntryRepliesFormat;
   /** PR 前のレビューの指摘ごとの答えを、エージェントに書かせる形。 */
   readonly findingAnswers: FindingAnswersFormat;
+  /** 作業の後に残った、見ていない画面を、エージェントに挙げさせる形。 */
+  readonly unseenScreens: UnseenScreensFormat;
   /** 初期設定のタスクの PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
   /** 要件の段階の要件を、エージェントに書かせる形。 */
@@ -468,9 +471,16 @@ export class RunFailure extends Error {
 }
 
 /**
- * 上限を掛けたセッションの名前。主のセッションのほかに持つセッションの役割と、主のセッションに掛けた、PR 前のレビューの指摘を直す段だけの上限(`fix_findings`)である。
+ * 主のセッションに、上限を掛ける段。
+ *
+ * - `fix_findings`: PR 前のレビューの指摘を直す段
+ * - `look_at_screens`: 作業の後に、見ていない画面を見させる段
+ * - `look_in_fix`: 直す段の中で、見ていない画面を見させる段。使った分は、直す段に数えない
  */
-export type CappedSession = SecondarySessionRole | "fix_findings";
+export type MainStage = "fix_findings" | "look_at_screens" | "look_in_fix";
+
+/** 上限を掛けたセッションの名前。主のセッションのほかに持つセッションの役割と、主のセッションに上限を掛けた段である。 */
+export type CappedSession = SecondarySessionRole | MainStage;
 
 /**
  * 主のセッションのほかに持つセッションが、そのセッションだけの上限(`SessionCap`)を使い切ったことを知らせる例外。
@@ -481,7 +491,7 @@ export type CappedSession = SecondarySessionRole | "fix_findings";
  * 受けなければ、`settle` が、同じ種類の上限の失敗(`budget_exceeded`、`time_exceeded`)にする。
  */
 export class SessionCapReached extends Error {
-  /** 上限を使い切ったセッションの役割。主のセッションに掛けた、直す段だけの上限は、`fix_findings` である。 */
+  /** 上限を使い切ったセッションの役割。主のセッションに掛けた、段だけの上限は、段の名前(`MainStage`)である。 */
   readonly role: CappedSession;
   /** 使い切った上限。金額(`budget`)か、時間(`time`)か。 */
   readonly limit: LimitKind;
@@ -774,19 +784,20 @@ export type RunUsage = SessionUsage & {
     options?: SecondarySessionOptions,
   ): SessionUsage;
   /**
-   * 主のセッションに、直す段だけの上限(`StageCap`)を重ねた、数えるものを返す。
+   * 主のセッションに、段だけの上限(`StageCap`)を重ねた、数えるものを返す。
    *
    * 上限は、開いた時点からの、実行の合計(金額と時間)の増え分に掛ける。主のセッションの起動の金額と時間に、検証のコマンドが使った時間も、数える。
    * 検証のコマンドは、段の上限では止めない。コマンドの制限時間は、実行の残りである。段の上限は、次の起動を渡すときに確かめる。
    * セッションの ID と、費用の置き換えは、主のセッションと同じに扱う。
-   * 実行の上限を先に確かめる(実行の上限の `RunFailure` は、そのまま投げる)。段の上限を使い切ると、`SessionCapReached`(役割は `fix_findings`)を投げる。
-   * 起動が終わるたびに、使った分を、実行の直しの合計(`Run.fixStageSpent`)にも足す。再開した実行が、直しの上限の1回分を新しく使わないためである。
+   * 実行の上限を先に確かめる(実行の上限の `RunFailure` は、そのまま投げる)。段の上限を使い切ると、`SessionCapReached`(役割は段の名前)を投げる。
+   * 直す段(`fix_findings`)では、起動が終わるたびに、使った分を、実行の直しの合計(`Run.fixStageSpent`)にも足す。再開した実行が、直しの上限の1回分を新しく使わないためである。
    *
    * @param cap 上限。値は有限の数であること。
+   * @param stage 上限を掛ける段。省くと、直す段。
    * @returns 上限を重ねた、主のセッションの数えるもの。
    * @throws 上限の値が有限の数でないとき。
    */
-  capMain(cap: StageCap): SessionUsage;
+  capMain(cap: StageCap, stage?: MainStage): SessionUsage;
   /**
    * worktree の中でコマンドを1つ流し、かかった時間を数える。
    *
@@ -996,13 +1007,15 @@ export type RunContext = {
   /**
    * 主のセッションを続けたまま、段だけの上限(`StageCap`)を掛けたセッションを返す。
    *
-   * 呼んだ時点からの増え分に上限を掛ける(`RunUsage.capMain`)。起動の道具、拡張、セッションの ID、最後の文(`onWorkCompleted`)は、主のセッションと同じである。
+   * 呼んだ時点からの増え分に上限を掛ける(`RunUsage.capMain`)。起動の道具、拡張、セッションの ID は、主のセッションと同じである。
+   * 最後の文(`onWorkCompleted`)も、直す段では同じに残す。画面を見る段では残さない。作業の要約や問いを、画面の報告で消さないためである。
    * 実行の上限を使い切ったときは `RunFailure`、段の上限を使い切ったときは `SessionCapReached` を投げる。
    *
    * @param cap 段の上限。
+   * @param stage 上限を掛ける段。省くと、直す段。
    * @returns 主のセッションを続けるもの。
    */
-  cappedSession(cap: StageCap): AgentSession;
+  cappedSession(cap: StageCap, stage?: MainStage): AgentSession;
   readonly stop: RunStop;
   /**
    * 主のセッションの `work` が最後に完了したときの、エージェントの最後の文。
