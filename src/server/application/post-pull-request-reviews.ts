@@ -87,6 +87,12 @@ function previousOf(
       };
 }
 
+// 書いたレビューが、同じ PR の同じ版の、前の成功のステータスを止めるか。
+// 指摘があるか、指摘が平文に混ざったか(形にならなかった)、長さで落ちたかもしれないレビューが、止める。
+function stopsEarlierSuccess(report: PostableReview["report"]): boolean {
+  return report.findings.length > 0 || report.unstructured || report.truncated;
+}
+
 // 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -399,19 +405,23 @@ export function createPostPullRequestReviews(deps: {
           reviewId: found.databaseId,
           nodeId: found.nodeId,
           url: trustedReviewUrl(found.url, review.repository),
+          supersedesStatus: stopsEarlierSuccess(review.report),
         },
         deps.clock.now(),
       );
       deps.log(`Found the review of ${where} that was written: it is posted`);
       if (found.state !== "PENDING")
         deps.cleanReviews.complete(review.workItemId);
-      return readBackComments(
+      const readBack = await readBackComments(
         postId,
         review.repository,
         review.number,
         found.databaseId,
         true,
       );
+      if (readBack === "backoff") return "backoff";
+      // 書けたと分かっていた投稿と同じく、前の成功を、次の回まで残さない。
+      return settleStatuses(round);
     }
     // 読み切れなかったときは、印がないことを、書かれていない証拠にできない。
     if (!answer.value.complete) return "unresolved";
@@ -998,9 +1008,7 @@ export function createPostPullRequestReviews(deps: {
         nodeId: created.nodeId,
         url: trustedReviewUrl(created.url, review.repository),
         statusDue: posted.statusEligible && !draft,
-        // 指摘があるか、指摘が平文に混ざったか(形にならなかった)、長さで落ちたかもしれないレビューは、前の成功を止める。
-        supersedesStatus:
-          report.findings.length > 0 || report.unstructured || report.truncated,
+        supersedesStatus: stopsEarlierSuccess(report),
       },
       posted.at,
     );
