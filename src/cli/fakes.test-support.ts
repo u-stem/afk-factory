@@ -611,6 +611,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       mergedAudit: false,
       mcpDocumentApproval: true,
       mcpResultAnswers: true,
+      mcpWorkRequests: true,
       autoUpdate: false,
       autoUpdateIntervalHours: 3,
       timeLimitMinutes: 60,

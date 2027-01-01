@@ -98,6 +98,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       mergedAudit: settings.mergedAudit,
       mcpDocumentApproval: settings.mcpDocumentApproval,
       mcpResultAnswers: settings.mcpResultAnswers,
+      mcpWorkRequests: settings.mcpWorkRequests,
       autoUpdate: settings.autoUpdate,
       autoUpdateIntervalHours: settings.autoUpdateIntervalHours,
       timeLimitMinutes: settings.timeLimitMinutes,

@@ -52,3 +52,19 @@ test("turning the delegation of answers off by the keyboard saves it", async ({
     .poll(async () => (await savedSettings(factory.url)).mcpResultAnswers)
     .toBe(false);
 });
+
+test("turning the delegation of work requests off by the keyboard saves it", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/mcp`, "設定");
+  const requests = page.getByRole("switch", { name: "作業の依頼" });
+  await expect(requests).toBeChecked();
+
+  await requests.press("Space");
+
+  await expect(requests).not.toBeChecked();
+  await expect
+    .poll(async () => (await savedSettings(factory.url)).mcpWorkRequests)
+    .toBe(false);
+});

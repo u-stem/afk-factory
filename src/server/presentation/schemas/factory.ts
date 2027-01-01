@@ -24,6 +24,7 @@ export const factorySettingsBody = z
     mergedAudit: z.boolean().optional(),
     mcpDocumentApproval: z.boolean().optional(),
     mcpResultAnswers: z.boolean().optional(),
+    mcpWorkRequests: z.boolean().optional(),
     autoUpdate: z.boolean().optional(),
     autoUpdateIntervalHours: z.unknown().optional(),
     timeLimitMinutes: z.unknown().optional(),

@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `mcp_work_requests` integer DEFAULT true NOT NULL;

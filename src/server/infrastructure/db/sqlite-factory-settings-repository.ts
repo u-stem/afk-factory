@@ -38,6 +38,7 @@ const COLUMNS = {
   mergedAudit: factorySettings.mergedAudit,
   mcpDocumentApproval: factorySettings.mcpDocumentApproval,
   mcpResultAnswers: factorySettings.mcpResultAnswers,
+  mcpWorkRequests: factorySettings.mcpWorkRequests,
   autoUpdate: factorySettings.autoUpdate,
   autoUpdateIntervalHours: factorySettings.autoUpdateIntervalHours,
   timeLimitMinutes: factorySettings.timeLimitMinutes,

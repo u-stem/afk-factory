@@ -141,6 +141,11 @@ export type FactorySettings = LimitSettings & {
    */
   readonly mcpResultAnswers: boolean;
   /**
+   * true なら、MCP の入口が、修正依頼、衝突の解消の依頼、再レビュー、監査の依頼と、自動進行を入れるツールを持ち、追加と変更の入力で流れを選べる。切れば、そのツールと欄はない。
+   * エージェントが自分で制限を解けないよう、切り替えられるのは画面だけである。この Mac でシェルを使えるものは、止められない。既定は true。
+   */
+  readonly mcpWorkRequests: boolean;
+  /**
    * true なら、サーバーが、新しいリリースを見つけたとき、動いている作業がない合間に、自分で更新を始める(`update-run.ts`)。
    * 入れると、main に入ったリリースのコードが、人が押さなくても、この Mac で動く。そのため、利用者の側の MCP の入口からは入れられない。
    * 自動進行(`autoRun`)とは別で、自動進行が切れていても働く。既定は false。
@@ -239,6 +244,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   mergedAudit: false,
   mcpDocumentApproval: true,
   mcpResultAnswers: true,
+  mcpWorkRequests: true,
   autoUpdate: false,
   autoUpdateIntervalHours: 3,
   timeLimitMinutes: 60,
@@ -300,6 +306,7 @@ const BOOLEAN_FIELDS = [
   "mergedAudit",
   "mcpDocumentApproval",
   "mcpResultAnswers",
+  "mcpWorkRequests",
   "autoUpdate",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
