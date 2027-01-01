@@ -140,21 +140,29 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
   }
 }
 
+// 入口ごとに、ファクトリーが着手の前にパターンを選ぶか。入口を足したときに、決め忘れると型検査で落ちるように、すべてを並べる。
+const ROUTES_SOURCE = {
+  ui: true,
+  phone: true,
+  mcp: true,
+  cli: true,
+  github_issue: true,
+  github_pull_request: false,
+  improvement: false,
+  audit: false,
+  audit_defect: true,
+  audit_proposal: true,
+  scheduled_check: true,
+} as const satisfies Record<WorkItemSource, boolean>;
+
 /**
  * ファクトリーが、着手の前にパターンを選ぶタスクの入口。
  *
  * タスクの文を外から受け取る入口である。点検のタスクも、頼みはリポジトリの登録から、出力はコマンドから受け取る。監査が見つけた不具合と、監査の提案のタスクは、監査のエージェントの文から作る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
  * レビューのタスク(`github_pull_request`)と、ファクトリーが決まった文で足すタスク(`improvement`、`audit`)は、含まない。
  */
-export const ROUTED_SOURCES = [
-  "ui",
-  "mcp",
-  "cli",
-  "github_issue",
-  "audit_defect",
-  "audit_proposal",
-  "scheduled_check",
-] as const satisfies readonly WorkItemSource[];
+export const ROUTED_SOURCES: readonly WorkItemSource[] =
+  WORK_ITEM_SOURCES.filter((source) => ROUTES_SOURCE[source]);
 
 /**
  * タスクが、ファクトリーにパターンを選ばせられるタスクかを答える。

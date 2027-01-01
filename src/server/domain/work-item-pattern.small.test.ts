@@ -6,12 +6,10 @@ import {
   createWorkItem,
   locksPattern,
   restoreWorkItem,
-  ROUTED_SOURCES,
   routesPattern,
   storedPatternOf,
   validateWorkItemChanges,
   validateWorkItemInput,
-  WORK_ITEM_SOURCES,
   WORK_ITEM_STATUSES,
   type WorkItem,
   type WorkItemKind,
@@ -1161,17 +1159,8 @@ describe("applyWorkItemChanges and returning the pattern to the factory", () => 
   });
 });
 
-describe("ROUTED_SOURCES", () => {
-  test.each([...ROUTED_SOURCES])(
-    "is a source that a work item can have (%s)",
-    (source) => {
-      expect(WORK_ITEM_SOURCES).toContain(source);
-    },
-  );
-});
-
 describe("routesPattern", () => {
-  test.each<WorkItemSource>(["ui", "mcp", "cli", "github_issue"])(
+  test.each<WorkItemSource>(["ui", "phone", "mcp", "cli", "github_issue"])(
     "is true for an implementation item from %s",
     (source) => {
       expect(routesPattern({ source, kind: "bug" })).toBe(true);

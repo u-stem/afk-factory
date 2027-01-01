@@ -52,6 +52,7 @@ export function locksPattern(
  */
 export const ROUTED_SOURCES: readonly WorkItemSource[] = [
   "ui",
+  "phone",
   "mcp",
   "cli",
   "github_issue",
