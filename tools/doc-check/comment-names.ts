@@ -10,8 +10,8 @@ const QUOTED = /`([^`\n]+)`/g;
 // 名前1つ。呼び出しの `()` は付いていてもよい。
 const SINGLE_NAME = /^([A-Za-z_$][\w$]*)(?:\(\))?$/;
 
-// ただの単語と区別できる形。途中に大文字があるか、アンダースコアを持つ。
-const LOOKS_LIKE_A_NAME = /[a-z][A-Z]|^[A-Z][a-z]+[A-Z]|_/;
+// ただの単語と区別できる形。小文字のすぐ後に大文字があるか、アンダースコアを持つ。
+const LOOKS_LIKE_A_NAME = /[a-z][A-Z]|_/;
 
 const WORD = /[A-Za-z_$][\w$]*/g;
 
