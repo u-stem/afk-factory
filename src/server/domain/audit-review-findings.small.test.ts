@@ -209,7 +209,7 @@ describe("excerptReviewFindings", () => {
     ).toContain(`  ${"y".repeat(150)}…`);
   });
 
-  test("shows two of the longest findings in the smallest room", () => {
+  test("shows two of the longest findings in a room of 1800 units", () => {
     const longest = [0, 1, 2].map((index) =>
       finding({
         index,

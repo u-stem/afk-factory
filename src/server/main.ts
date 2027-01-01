@@ -1579,7 +1579,7 @@ const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
-// 監査の指摘が挙げた、提案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
+// 監査の指摘が挙げた、提案の台帳。監査の報告を書かせる頼みと、その報告の読み取りと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
 const mergedAuditStore = createSqliteMergedAuditStore(db);
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。

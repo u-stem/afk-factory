@@ -197,14 +197,6 @@ describe("afktory audits accept, dismiss and reopen", () => {
     expect(result.stdout).toBe("✓ 提案 #3 の扱いを「見送る」にしました。\n");
   });
 
-  test("advises on the standard error that an accepted proposal leads the prompt", async () => {
-    const result = await cli(["audits", "accept", "3"], {
-      [ROUTE]: noContent(),
-    });
-
-    expect(result.stderr).toContain("案の一覧の先頭に載ります");
-  });
-
   test("advises that no work item was made when an accepted proposal got none", async () => {
     const result = await cli(["audits", "accept", "3"], {
       [ROUTE]: noContent(),
@@ -254,12 +246,12 @@ describe("afktory audits accept, dismiss and reopen", () => {
     expect(result.code).toBe(1);
   });
 
-  test("advises that a dismissed proposal is left out and only counted", async () => {
+  test("advises that a dismissed proposal is only counted", async () => {
     const result = await cli(["audits", "dismiss", "3"], {
       [ROUTE]: noContent(),
     });
 
-    expect(result.stderr).toContain("回数だけ増えます");
+    expect(result.stderr).toContain("回数だけが増えます");
   });
 
   test("gives no advice for a proposal that is reopened", async () => {

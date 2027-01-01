@@ -990,6 +990,21 @@ describe("an investigation", () => {
         expect(await promptsOf(AUDIT_ITEM)).toEqual([false, true, false]);
       });
 
+      test("come with the request for the report of an audit that stopped there", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          run: { ...PAUSED_RUN, phase: "reporting" },
+          proposals: [PROPOSAL],
+          outcomes: [completed(CLEAN_ANSWER)],
+        });
+
+        await world.start();
+
+        expect(world.requests.map(({ prompt }) => prompt)).toEqual([
+          expect.stringContaining(LINE),
+        ]);
+      });
+
       test("are left out of an investigation that is no audit", async () => {
         expect(await promptsOf(ITEM)).toEqual([false, false, false]);
       });
