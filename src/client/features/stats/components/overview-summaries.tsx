@@ -1,10 +1,10 @@
-import { Link, type LinkOptions } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import type { LinkOptions } from "@tanstack/react-router";
 
 import {
   BoxedRows,
   BoxedSection,
 } from "@/client/features/stats/components/boxed-section";
+import { SectionLink } from "@/client/features/stats/components/section-link";
 import {
   overviewSummaries,
   type OverviewSummary,
@@ -52,16 +52,11 @@ function SummaryBox({
     <BoxedSection
       title={title}
       action={() => (
-        <Link
-          {...link}
-          aria-label={`${title}を詳しく見る`}
-          // 押せる範囲を、文字の外まで広げる。スマホの指でも押せるようにするため。
-          // 矢印の絵の右の余白だけ右へずらし、箱の右端にそろえる。
-          className="relative -mr-1 inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-2 outline-none after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          詳しく見る
-          <ChevronRightIcon aria-hidden="true" className="size-3.5" />
-        </Link>
+        <SectionLink
+          link={link}
+          text="詳しく見る"
+          name={`${title}を詳しく見る`}
+        />
       )}
     >
       <BoxedRows rows={rows} />

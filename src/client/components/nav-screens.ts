@@ -2,7 +2,6 @@ import {
   BookOpenIcon,
   CalendarClockIcon,
   ChartColumnIcon,
-  LightbulbIcon,
   ListTodoIcon,
   type LucideIcon,
   SlidersHorizontalIcon,
@@ -12,8 +11,7 @@ import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
 
 /** サイドバーに並べる行き先。 */
 export type NavScreen = {
-  readonly to:
-    "/" | "/docs" | "/proposals" | "/scheduled-checks" | "/settings" | "/stats";
+  readonly to: "/" | "/docs" | "/scheduled-checks" | "/settings" | "/stats";
   readonly icon: LucideIcon;
   readonly label: string;
   /** 指すか触れたときに、押すのを待たずに読み始めるか。読むのに時間のかかる画面だけに付ける。 */
@@ -29,7 +27,6 @@ export const NAV_SCREENS = {
     label: "統計",
     readsAhead: true,
   },
-  proposals: { to: "/proposals", icon: LightbulbIcon, label: "提案" },
   scheduledChecks: {
     to: SCHEDULED_CHECKS_PATH,
     icon: CalendarClockIcon,

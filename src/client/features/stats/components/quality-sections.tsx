@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { SegmentedChoice } from "@/client/components/segmented-choice";
 import {
@@ -30,15 +30,18 @@ import type { AuditProposals, Metrics } from "@/shared/api-types";
  * @param props.metrics 枠のルートが読んだ、期間の数字。
  * @param props.audits 期間の監査の数。
  * @param props.auditsEnabled 設定の「マージした PR の監査」が入か。切のときの空の文を決める。
+ * @param props.proposalsLink 「見逃し」の見出しの右に置く、監査が挙げた提案の一覧へのリンク。
  */
 export function QualitySections({
   metrics,
   audits,
   auditsEnabled,
+  proposalsLink,
 }: {
   metrics: Metrics;
   audits: AuditProposals["audits"];
   auditsEnabled: boolean;
+  proposalsLink: ReactNode;
 }) {
   const results = reviewResultsTable(metrics);
   const noAudits = auditsEmptyText({
@@ -57,7 +60,7 @@ export function QualitySections({
         <BoxedSection title="指摘のその後">
           <BoxedRows rows={findingFollowUpRows(metrics.reviews)} />
         </BoxedSection>
-        <BoxedSection title="見逃し">
+        <BoxedSection title="見逃し" action={() => proposalsLink}>
           <BoxedRows rows={missedRows(metrics, audits)} />
           {noAudits !== undefined && <BoxNote text={noAudits} />}
         </BoxedSection>

@@ -48,7 +48,7 @@ import {
 } from "@/client/lib/motion";
 import { drawnLocation } from "@/client/lib/navigation-state";
 import { decideBrandFocus } from "@/client/lib/sidebar-focus";
-import { staysOnStats } from "@/client/lib/stats-path";
+import { belongsToStats, staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
 import { SCHEDULED_CHECKS_PATH } from "@/shared/scheduled-check-path";
@@ -309,10 +309,10 @@ function WorkItemsLink() {
 }
 
 function StatsLink() {
-  // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
-  const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/stats" }, { fuzzy: true }) !== false,
-  );
+  // 統計のどのタブでも、そこから開く提案の一覧と詳細でも、選ばれた状態にする。
+  const isActive = useRouterState({
+    select: (state) => belongsToStats(drawnLocation(state).pathname),
+  });
   // 統計のどのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
   const stayOnStats = useStayOn(staysOnStats);
 
@@ -323,15 +323,6 @@ function StatsLink() {
       onClick={stayOnStats}
     />
   );
-}
-
-function ProposalsLink() {
-  // 提案の詳細でも、選ばれた状態にする。
-  const isActive = useIsOnRoute(
-    (matchRoute) => matchRoute({ to: "/proposals" }, { fuzzy: true }) !== false,
-  );
-
-  return <SidebarNavLink {...NAV_SCREENS.proposals} isActive={isActive} />;
 }
 
 function ScheduledChecksLink() {
@@ -671,16 +662,13 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「タスク」「統計」「提案」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「タスク」「統計」「点検」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />
             </Reveal>
             <Reveal>
               <StatsLink />
-            </Reveal>
-            <Reveal>
-              <ProposalsLink />
             </Reveal>
             <Reveal>
               <ScheduledChecksLink />

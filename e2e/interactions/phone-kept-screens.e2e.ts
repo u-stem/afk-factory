@@ -1,5 +1,5 @@
 /**
- * デバイスで、下の帯の「タスク」と「提案」が、前に読めた内容ですぐ開くことを確かめる。
+ * デバイスで、下の帯の「タスク」と「統計」が、前に読めた内容ですぐ開くことを確かめる。
  *
  * サーバーの答えを止めたまま移るので、答えを待つ作りに戻ると、画面が替わらずに落ちる。
  * 決まりの SSOT は docs/ui/principles.md の「前に読めた内容で開く画面」にある。
@@ -32,32 +32,39 @@ async function holdAnswers(phone: Page): Promise<() => void> {
   return gate.resolve;
 }
 
-// 「提案」を、開く前に読み始めて、案の答えが届くまで待つ。
-// 不具合の答えは、まだ届いていないことがある。そのときも、届いた答えで開く。
-const proposalsRead = (phone: Page) =>
-  phone.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith("/api/audit-proposals"),
+// 「統計」を、開く前に読み始めて、数字の答えが2つとも届くまで待つ。
+const statsRead = (phone: Page) =>
+  Promise.all(
+    ["/api/metrics", "/api/metrics/series"].map((path) =>
+      phone.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith(path),
+      ),
+    ),
   );
 
-test("the two lists open at once on a phone, before the server answers", async ({
+test("the two screens of the bar open at once on a phone, before the server answers", async ({
   factory,
   page,
   browser,
 }) => {
   const { phone, close } = await openRegisteredPhone(factory, page, browser);
   try {
-    // 登録の直後の画面も、「提案」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
+    // 登録の直後の画面も、「統計」を先に読む。その答えの途中で開き直すと、捨てた答えの終わり(`finished`)は、いつまでも来ない。
     // 白紙のページを挟んで、前の画面の要求をなくしてから待つ。
     const url = phone.url();
     await phone.goto("about:blank");
-    const read = proposalsRead(phone);
+    const read = statsRead(phone);
     await phone.goto(url);
-    await (await read).finished();
+    for (const response of await read) await response.finished();
     await expect(titleOf(phone, "タスク")).toBeVisible();
     const release = await holdAnswers(phone);
     try {
-      await tabOf(phone, "提案").click();
-      await expect(titleOf(phone, "提案")).toBeVisible();
+      await tabOf(phone, "統計").click();
+      await expect(titleOf(phone, "統計")).toBeVisible();
+      // 見出しは、数字を待つ間も出る。数字と一緒に出るリンクで、読めていることを確かめる。
+      await expect(
+        phone.getByRole("link", { name: "品質を詳しく見る" }),
+      ).toBeVisible();
       await tabOf(phone, "タスク").click();
       await expect(titleOf(phone, "タスク")).toBeVisible();
       await expect(
@@ -98,8 +105,8 @@ test("what changed meanwhile comes in without lighting up", async ({
         }
       }).observe(document.body, { childList: true, subtree: true });
     });
-    await tabOf(phone, "提案").click();
-    await expect(titleOf(phone, "提案")).toBeVisible();
+    await tabOf(phone, "統計").click();
+    await expect(titleOf(phone, "統計")).toBeVisible();
     const added = await apiOf(factory.url)["work-items"].$post({
       json: {
         title: "デバイスの外で足したタスク",

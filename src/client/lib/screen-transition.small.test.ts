@@ -22,6 +22,11 @@ describe("screenTransition", () => {
       at("/proposals/3", 2),
     ],
     ["a proposal to its task", at("/proposals/3", 1), at("/items/a", 2)],
+    [
+      "the quality to the proposals",
+      at("/stats/quality", 1, "/stats"),
+      at("/proposals", 2),
+    ],
     ["forward in the history", at("/", 0), at("/history", 1)],
     [
       "a product to its settings",
@@ -38,7 +43,7 @@ describe("screenTransition", () => {
     [
       "back to a screen of another item of the bar",
       at("/items/a", 2),
-      at("/proposals", 1),
+      at("/stats/overview", 1),
     ],
     [
       "up to the list from a task opened directly",
@@ -54,6 +59,11 @@ describe("screenTransition", () => {
       "up to the proposals from one opened directly",
       at("/proposals/3", 0),
       at("/proposals", 1),
+    ],
+    [
+      "up to the statistics from the proposals opened directly",
+      at("/proposals", 0),
+      at("/stats/quality", 1),
     ],
     [
       "up to the product from its settings opened directly",
@@ -72,7 +82,11 @@ describe("screenTransition", () => {
       at("/items/a/runs", 2, "a"),
     ],
     ["between the items of the bar", at("/", 0), at("/menu", 1)],
-    ["back between the items of the bar", at("/menu", 1), at("/proposals", 0)],
+    [
+      "back between the items of the bar",
+      at("/menu", 1),
+      at("/stats/overview", 0),
+    ],
     [
       "from a task to another item of the bar",
       at("/items/a", 1),

@@ -24,15 +24,15 @@ test("the bar moves between the screens and marks the shown one", async ({
 }) => {
   await openScreen(page, "/", "タスク");
   const items = bar(page).getByRole("link", { name: "タスク" });
-  const proposals = bar(page).getByRole("link", { name: "提案" });
+  const stats = bar(page).getByRole("link", { name: "統計" });
   await expect(items).toHaveAttribute("aria-current", "page");
 
-  await proposals.click();
+  await stats.click();
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "提案" }),
+    page.getByRole("heading", { level: 1, name: "統計" }),
   ).toBeFocused();
-  await expect(proposals).toHaveAttribute("aria-current", "page");
+  await expect(stats).toHaveAttribute("aria-current", "page");
   await expect(items).not.toHaveAttribute("aria-current");
 });
 
@@ -58,7 +58,7 @@ test("the mark of the shown screen slides inside the bar, also from a scrolled s
       }),
   );
 
-  await bar(page).getByRole("link", { name: "提案" }).click();
+  await bar(page).getByRole("link", { name: "統計" }).click();
 
   const seen = await tops;
   expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(8);
@@ -74,12 +74,52 @@ test("pressing the shown screen goes back to its top", async ({ page }) => {
   await expect.poll(() => scrollTop(page)).toBe(0);
 });
 
+test("pressing the statistics keeps the tab and the period that are open", async ({
+  page,
+}) => {
+  await openScreen(page, "/stats/failures?period=7d", "統計");
+  await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }));
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(200);
+
+  await bar(page).getByRole("link", { name: "統計" }).click();
+
+  await expect.poll(() => scrollTop(page)).toBe(0);
+  await expect(page).toHaveURL(/\/stats\/failures\?period=7d$/);
+});
+
+test("the proposals belong to the statistics, and lead back to where they open", async ({
+  page,
+}) => {
+  await openScreen(page, "/proposals", "提案");
+  await expect(bar(page).getByRole("link", { name: "統計" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  await page.getByRole("link", { name: "統計に戻る" }).click();
+
+  await expect(page).toHaveURL(/\/stats\/quality$/);
+  await expect(
+    page.getByRole("link", { name: "監査の提案を見る" }),
+  ).toBeFocused();
+});
+
+test("pressing the statistics on a proposal climbs to the statistics", async ({
+  page,
+}) => {
+  await openScreen(page, "/proposals/5", /./);
+
+  await bar(page).getByRole("link", { name: "統計" }).click();
+
+  await expect(page).toHaveURL(/\/stats\/overview$/);
+});
+
 test("the bar holds only the ways to other screens", async ({ page }) => {
   await openScreen(page, "/", "タスク");
 
   await expect(bar(page).getByRole("listitem")).toHaveText([
     "タスク",
-    "提案",
+    "統計",
     "メニュー",
   ]);
 });
@@ -117,7 +157,6 @@ test("the menu is a screen that leads to what the bar does not hold", async ({
   await expect(main.locator("li > a, li > button")).toHaveText([
     "離席する",
     "自動進行",
-    "統計",
     "点検",
     /afktory$/,
     /ブログ$/,
@@ -149,7 +188,7 @@ test("a screen behind the menu keeps the menu marked and leads back to it", asyn
 test("pressing the menu on a screen behind it climbs to the menu", async ({
   page,
 }) => {
-  await openScreen(page, "/stats/overview", "統計");
+  await openScreen(page, "/scheduled-checks", "点検");
 
   await bar(page).getByRole("link", { name: "メニュー" }).click();
 
@@ -157,7 +196,6 @@ test("pressing the menu on a screen behind it climbs to the menu", async ({
 });
 
 for (const [path, title, row] of [
-  ["/stats/overview", "統計", "統計"],
   ["/scheduled-checks", "点検", "点検"],
   ["/settings", "設定", "設定"],
   ["/docs", "概要", "ドキュメント"],
