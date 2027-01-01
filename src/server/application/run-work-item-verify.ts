@@ -109,6 +109,8 @@ export type VerifyOptions = {
   readonly introduction?: () => string | Promise<string>;
   /** 直させる直前に、毎回呼ぶ。 */
   readonly beforeFix?: () => void;
+  /** 直しが触れた確認を、直した後にやり直させるか(`fixPrompt`)。省くと、頼まない。 */
+  readonly recheck?: () => boolean;
 };
 
 /**
@@ -185,20 +187,26 @@ export async function verifyWithFixes(
     if (free) formatRounds += 1;
     else fixCount += 1;
     if (writes) deps.runs.update(run.id, { phase: "fixing", fixCount });
-    const fix = fixPrompt(problems.map(toFixProblem), () =>
-      deps.ids.generate(),
+    await session.work(
+      await fixTask(context, options, problems),
+      "build",
+      label,
     );
-    await session.work(await fixTask(context, options, fix), "build", label);
   }
 }
 
 // 直させる前の用意(`VerifyOptions.beforeFix`)をして、直しの文を作る。主のセッションがまだなければ、タスクと依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
 async function fixTask(
   context: RunContext,
-  { introduction, beforeFix }: VerifyOptions,
-  fix: string,
+  { introduction, beforeFix, recheck }: VerifyOptions,
+  problems: readonly Problem[],
 ): Promise<string> {
   beforeFix?.();
+  const fix = fixPrompt(
+    problems.map(toFixProblem),
+    () => context.deps.ids.generate(),
+    recheck?.(),
+  );
   return introduction === undefined || context.usage.sessionId() !== null
     ? fix
     : `${await introduction()}\n\n${fix}`;
