@@ -539,6 +539,22 @@ describe("renderDetail", () => {
       ]).toEqual([false, true]);
     });
 
+    test.each([
+      ["screen", "  1回目 · $0.50 · 12月4日 9:20 に承認"],
+      ["mcp", "  1回目 · $0.50 · 12月4日 9:20 に MCP から承認"],
+    ] as const)(
+      "says when and from where the requirements were approved (%s)",
+      (approvedEntry, head) => {
+        const lines = requirementsOf({
+          ...REQUIREMENTS,
+          approvedAt: "2026-12-04T00:20:00.000Z",
+          approvedEntry,
+        });
+
+        expect(lines[lines.indexOf("要件") + 1]).toBe(head);
+      },
+    );
+
     test("gives no section for runs without requirements", () => {
       expect(requirementsOf(null)).not.toContain("要件");
     });

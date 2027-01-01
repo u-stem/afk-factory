@@ -1,7 +1,6 @@
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import type { unansweredOf } from "@/client/features/work-items/lib/question-answers";
-import { formatDateTime } from "@/shared/date-format";
 import { leftMustObjections } from "@/shared/design-refutation-text";
 import {
   COMBINED_GATE_TEXTS,
@@ -13,7 +12,6 @@ import {
   pointsOutside,
   proposesSplit,
   QUESTION_TEXTS,
-  type RequirementsView,
 } from "@/shared/gate-document-text";
 import {
   type Gate,
@@ -212,22 +210,6 @@ export function criteriaOfDesign(
   runId: string,
 ): readonly string[] {
   return requirementsRunOf(runs, runId)?.requirements?.acceptanceCriteria ?? [];
-}
-
-/**
- * 文書の行に添える、人が承認した事実の文。
- *
- * @param content 実行の要件か設計。
- * @param now 今の時刻(エポックからのミリ秒)。日付を、今日なら省いて書くのに使う。
- * @returns 承認の文(`12月15日 0:20 に承認`)。承認していなければ undefined。
- */
-export function approvedTextOf(
-  content: Pick<RequirementsView | DesignView, "approvedAt">,
-  now: number,
-): string | undefined {
-  return content.approvedAt === null
-    ? undefined
-    : `${formatDateTime(new Date(content.approvedAt), new Date(now))} に承認`;
 }
 
 /**

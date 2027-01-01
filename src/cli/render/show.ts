@@ -55,6 +55,7 @@ import {
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
   approvalHintOf,
+  approvedTextOf,
   byDocument,
   decisionSections,
   DESIGN_SECTION_LABELS,
@@ -1243,7 +1244,14 @@ function gateDocumentLines(
     }
     // 注文の後は、空の行で区切る。注文のない回には、足さない。
     const noteBlock = note.length === 0 ? [] : [...note, ""];
-    const head = `  ${style.dim(`${attemptText(run.attempt)} · ${formatUsd(written.content.costUsd)}`)}`;
+    // 承認した文書には、画面の行と同じく、承認した時刻と、MCP からかを添える。
+    const approved = approvedTextOf(written.content, env.now, env.timeZone);
+    const facts = [
+      attemptText(run.attempt),
+      formatUsd(written.content.costUsd),
+      ...(approved === undefined ? [] : [approved]),
+    ];
+    const head = `  ${style.dim(facts.join(" · "))}`;
     if (!showReview) {
       return [
         [

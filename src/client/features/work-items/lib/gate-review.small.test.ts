@@ -4,7 +4,6 @@ import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import {
   approvalEffectOf,
-  approvedTextOf,
   criteriaOfDesign,
   gateConflictMessage,
   mockupKeyOf,
@@ -149,20 +148,6 @@ describe("recordedDocumentsOf", () => {
     expect(
       recordedDocumentsOf({ id: "run-1", requirements: null, design: null }),
     ).toEqual([]);
-  });
-});
-
-describe("approvedTextOf", () => {
-  const NOW = Date.parse("2026-12-15T03:00:00.000Z");
-
-  test("says when a person approved the document", () => {
-    expect(
-      approvedTextOf({ approvedAt: "2026-12-14T15:20:00.000Z" }, NOW),
-    ).toContain("に承認");
-  });
-
-  test("says nothing for a document that nobody approved", () => {
-    expect(approvedTextOf({ approvedAt: null }, NOW)).toBeUndefined();
   });
 });
 

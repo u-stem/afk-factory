@@ -8,6 +8,7 @@ import { GATE_DOCUMENT_NAMES as SERVER_NAMES } from "@/server/domain/gate-docume
 import { childDescription } from "@/server/domain/work-item-split";
 import {
   approvalHintOf,
+  approvedTextOf,
   approveLabelOf,
   byDocument,
   decisionSections,
@@ -443,5 +444,30 @@ describe("notApplicableSectionsText", () => {
     expect(Object.entries(DESIGN_SECTION_TITLES)).toEqual(
       DESIGN_SECTION_KINDS.map((kind) => [kind, DESIGN_SECTIONS[kind].title]),
     );
+  });
+});
+
+describe("approvedTextOf", () => {
+  const NOW = new Date("2026-12-15T03:00:00.000Z");
+  const AT = "2026-12-14T15:20:00.000Z";
+
+  test.each([
+    ["screen", "12月15日 0:20 に承認"],
+    ["mcp", "12月15日 0:20 に MCP から承認"],
+    ["phone", "12月15日 0:20 に承認"],
+    [null, "12月15日 0:20 に承認"],
+  ] as const)(
+    "says when the document was approved (entry %s)",
+    (approvedEntry, expected) => {
+      expect(
+        approvedTextOf({ approvedAt: AT, approvedEntry }, NOW, "Asia/Tokyo"),
+      ).toBe(expected);
+    },
+  );
+
+  test("says nothing for a document that nobody approved", () => {
+    expect(
+      approvedTextOf({ approvedAt: null, approvedEntry: null }, NOW),
+    ).toBeUndefined();
   });
 });

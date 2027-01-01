@@ -1,6 +1,7 @@
 import type { Run } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
+import { formatDateTime } from "@/shared/date-format";
 import { decidedAnswers } from "@/shared/question-conditions";
 
 /** 実行の要件。API の実行の `requirements` である。 */
@@ -359,6 +360,26 @@ export const FULL_TEXT_LABELS = {
   combined: "要件と設計の全文",
   description: "説明の全文",
 } as const;
+
+/**
+ * 文書に添える、承認した事実の文。MCP からの承認は、そのことも言う。画面の実行の回の行と、`afktory show` の節が、同じ文を使う。
+ *
+ * @param content 実行の要件か設計。
+ * @param now 今の時刻。日付を、今年なら年を省いて書くのに使う。
+ * @param timeZone 時刻を書く時間帯。省くと、動かしている環境の時間帯。
+ * @returns 承認の文(`12月15日 0:20 に承認`、MCP からなら `12月15日 0:20 に MCP から承認`)。承認していなければ undefined。
+ */
+export function approvedTextOf(
+  content: Pick<RequirementsView | DesignView, "approvedAt" | "approvedEntry">,
+  now: Date,
+  timeZone?: string,
+): string | undefined {
+  if (content.approvedAt === null) return undefined;
+  const at = formatDateTime(new Date(content.approvedAt), now, timeZone);
+  return content.approvedEntry === "mcp"
+    ? `${at} に MCP から承認`
+    : `${at} に承認`;
+}
 
 /** 要件の節の見出し。画面の開いた中身と、`afktory show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {

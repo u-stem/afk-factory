@@ -1545,11 +1545,17 @@ export function decideFlags(
   return { flags, summary };
 }
 
-// 記録の、要件と設計の行の文。
+// 記録の、要件と設計の行の文。MCP からの承認は、言い分ける。代わりのエージェントが承認した場合を、マージする人が読めるようにするため。
 const GATE_RECORD_LABELS = {
-  requirements: "要件: 実装の前に人が承認",
-  design: "設計: 実装の前に人が承認",
-} as const satisfies Record<GateDocument, string>;
+  requirements: {
+    person: "要件: 実装の前に人が承認",
+    mcp: "要件: 実装の前に MCP から承認",
+  },
+  design: {
+    person: "設計: 実装の前に人が承認",
+    mcp: "設計: 実装の前に MCP から承認",
+  },
+} as const satisfies Record<GateDocument, { person: string; mcp: string }>;
 
 // 記録の節に書く、PR 前のレビューの指摘の直し。PR を作った実行の、終えた直しの記録と、そのレビューの報告。
 // 新しく PR を作る実行と、前の流れが作った PR を書き換える実行は、自分の実行の記録を読み、検証した先頭が、直した後の先頭か、レビューした先頭のものを選ぶ。
@@ -1856,7 +1862,8 @@ function gateReviewLines(context: RunContext): string[] {
     });
     if (latest === undefined || !documentApproved(latest)) return [];
     const redone = redosOf(deps, document).countInFlow(owner);
-    const label = GATE_RECORD_LABELS[document];
+    const labels = GATE_RECORD_LABELS[document];
+    const label = latest.approvedEntry === "mcp" ? labels.mcp : labels.person;
     return [redone === 0 ? label : `${label}（やり直し${redone}回）`];
   });
 }

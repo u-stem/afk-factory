@@ -7818,6 +7818,24 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test.each([
+      ["MCP", "mcp", "要件: 実装の前に MCP から承認"],
+      ["the screen", "screen", "要件: 実装の前に人が承認"],
+      ["a phone", "phone", "要件: 実装の前に人が承認"],
+    ] as const)(
+      "writes into the record where the approval of the requirements came from (%s)",
+      async (_case, approvedEntry, line) => {
+        const world = setUp({
+          ...AFTER_APPROVAL,
+          requirements: [{ ...APPROVED, approvedEntry }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(`\n\n${line}\n\n`);
+      },
+    );
+
     test("does not put the text of the requirements into the body of the pull request", async () => {
       const world = setUp(AFTER_APPROVAL);
 
@@ -8274,6 +8292,24 @@ describe("createRunWorkItem", () => {
         "\n\n設計: 実装の前に人が承認\n\n",
       );
     });
+
+    test.each([
+      ["MCP", "mcp", "設計: 実装の前に MCP から承認"],
+      ["the screen", "screen", "設計: 実装の前に人が承認"],
+      ["a phone", "phone", "設計: 実装の前に人が承認"],
+    ] as const)(
+      "writes into the record where the approval of the design came from (%s)",
+      async (_case, approvedEntry, line) => {
+        const world = setUp({
+          ...AFTER_APPROVAL,
+          designs: [{ ...APPROVED_DESIGN, approvedEntry }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(`\n\n${line}\n\n`);
+      },
+    );
 
     test("does not put the text of the design into the body of the pull request", async () => {
       const world = setUp(AFTER_APPROVAL);

@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentRow } from "@/client/features/work-items/components/gate-document-view";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
-import { approvedTextOf } from "@/client/features/work-items/lib/gate-review";
+import { approvedTextOf } from "@/shared/gate-document-text";
 import type { GateContent } from "@/shared/gate-review";
 
 /**
@@ -32,7 +32,7 @@ export function RunGateDocument({
   return (
     <GateDocumentRow
       {...document}
-      approvedText={approvedTextOf(document.content, now)}
+      approvedText={approvedTextOf(document.content, new Date(now))}
       bodyId={bodyId}
       open={open}
       onToggle={() => setOpen((current) => !current)}
