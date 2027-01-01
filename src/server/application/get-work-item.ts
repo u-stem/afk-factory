@@ -765,7 +765,7 @@ function inputRequestOf(
   };
 }
 
-// レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
+// レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidates`)。
 function isFindingFixReady(
   request: ChangeRequest,
   { settings, findingHolds }: Pick<Deps, "settings" | "findingHolds">,

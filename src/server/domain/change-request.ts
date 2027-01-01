@@ -232,7 +232,7 @@ export function findingPlacementOf(
  *
  * | 問い | 使う場所 | human | GitHub | factory | ci | finding |
  * | --- | --- | --- | --- | --- | --- | --- |
- * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidate`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ、`pull-request-waits.ts` の `requestWaitOf`、`finding-fix-progress.ts` の `queuedState` | はい | いいえ | いいえ | いいえ | いいえ |
+ * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidates`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ、`pull-request-waits.ts` の `requestWaitOf`、`finding-fix-progress.ts` の `queuedState` | はい | いいえ | いいえ | いいえ | いいえ |
  * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isAutomaticRequest` | いいえ | いいえ | はい | はい | はい |
  * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ | いいえ |
  * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `isAutomaticRequest`(人が今頼んだ中身を持つ依頼には、人の確認を待たない確かめ、承認と自動マージの確かめを掛けない) | はい | いいえ | いいえ | いいえ | いいえ |

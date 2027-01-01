@@ -239,7 +239,7 @@ function StartAfterPanel({ inputs, children }: PanelProps) {
 /**
  * 札を押すと、その隣に開く、欄を選ぶメニューか面。スマホでない幅で使う。
  *
- * 中身は、スマホの面(`ComposerSheet`)と同じものを選ばせる。
+ * 中身は、スマホの面(`ComposerSheets`)と同じものを選ばせる。
  *
  * @param field 選ぶ欄。画像は、面を開かずにファイルを選ぶので、含まない。
  * @param children 引き金にする札。

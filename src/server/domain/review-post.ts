@@ -765,7 +765,7 @@ function foldedChecked(
 /**
  * 本文に書く、行のコメントにしなかった指摘1件。
  *
- * `title` と `body` は、呼ぶ側が `preparePostText` に通したものである。`path` は、この Mac の名前を書き換えたもの(`cleanPostText`)である。
+ * `title` と `body` は、呼ぶ側が `preparePostText` に通したものである。`path` は、この Mac の名前を書き換えたもの(`preparePostPath`)である。
  */
 type TextFinding = {
   readonly label: ReviewFinding["label"];

@@ -845,7 +845,7 @@ export function isDocumentReadPrompt(prompt: string): boolean {
   return DOCUMENT_READ_STARTS.some((start) => prompt.startsWith(start));
 }
 
-// 答えを、`json` の囲み1つの文にする。形は、頼む文(`REPLIES_ANSWER_FORMAT_LINES`)が決めた形である。
+// 答えを、`json` の囲み1つの文にする。形は、頼む文(`repliesAnswerFormatLines` など)が決めた形である。
 function jsonBlock(value: unknown): string {
   return ["```json", JSON.stringify(value), "```"].join("\n");
 }
