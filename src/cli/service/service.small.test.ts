@@ -674,6 +674,112 @@ describe("installService when it is already installed", () => {
   });
 });
 
+describe("installService and the places of the installed definition", () => {
+  const PLACES = {
+    DATABASE_PATH: "/Users/example/t/a.db",
+    AFKTORY_DATA_DIR: "/Users/example/t/d",
+    PORT: "23999",
+  };
+  const KEPT = "指定のない場所とポートは、入っている定義の値のままにします。";
+
+  // 場所とポートを変えて入れたサービスに、もう一度 `install` した後の、定義の環境変数を読む。
+  async function environmentAfter(
+    installed: Readonly<Record<string, string>>,
+    flags: Partial<InstallFlags> = {},
+  ) {
+    const run = install({ texts: { [UNIT]: plist(installed) } }, { flags });
+    await run.result;
+    const text = run.memory.texts.get(UNIT) ?? "";
+    return run.host.backend?.describe(text)?.environment;
+  }
+
+  test("keeps them without flags", async () => {
+    expect(await environmentAfter(PLACES)).toMatchObject(PLACES);
+  });
+
+  test("keeps the places when only the port is given", async () => {
+    expect(await environmentAfter(PLACES, { port: "24000" })).toMatchObject({
+      ...PLACES,
+      PORT: "24000",
+    });
+  });
+
+  test("keeps the port when only the places are given", async () => {
+    const flags = {
+      database: "/Users/example/u/a.db",
+      dataDir: "/Users/example/u/d",
+    };
+
+    expect(await environmentAfter(PLACES, flags)).toMatchObject({
+      DATABASE_PATH: flags.database,
+      AFKTORY_DATA_DIR: flags.dataDir,
+      PORT: PLACES.PORT,
+    });
+  });
+
+  test("keeps the places that came from a variable this shell does not have", async () => {
+    expect(
+      await environmentAfter({ XDG_DATA_HOME: "/Users/example/x" }),
+    ).toMatchObject({
+      DATABASE_PATH: "/Users/example/x/afktory/afktory.db",
+      AFKTORY_DATA_DIR: "/Users/example/x/afktory",
+    });
+  });
+
+  test("writes no place when the installed ones are the usual ones", async () => {
+    expect(await environmentAfter({ LANG: "C" })).toEqual({
+      NODE_ENV: "production",
+      PATH,
+    });
+  });
+
+  test("says that it keeps them", async () => {
+    const run = install({ texts: { [UNIT]: plist(PLACES) } });
+    await run.result;
+
+    expect(run.out).toContain(KEPT);
+  });
+
+  test("does not say so when everything is given", async () => {
+    const run = install(
+      { texts: { [UNIT]: plist(PLACES) } },
+      {
+        flags: {
+          database: "/Users/example/u/a.db",
+          dataDir: "/Users/example/u/d",
+          port: "24000",
+        },
+      },
+    );
+    await run.result;
+
+    expect(run.out).not.toContain(KEPT);
+  });
+
+  test("changes nothing when it is installed again without the flags", async () => {
+    const first = install(
+      {},
+      {
+        flags: {
+          database: PLACES.DATABASE_PATH,
+          dataDir: PLACES.AFKTORY_DATA_DIR,
+          port: PLACES.PORT,
+        },
+      },
+    );
+    await first.result;
+    const second = install({
+      launchd: { loaded: true, running: true },
+      texts: { [UNIT]: first.memory.texts.get(UNIT) ?? "" },
+    });
+    await second.result;
+
+    expect(second.out).toEqual([
+      "変更はありません。サービスは、すでに入っています。",
+    ]);
+  });
+});
+
 describe("uninstallService", () => {
   function uninstall(
     options: Parameters<typeof fakeHost>[0] = {},
@@ -920,6 +1026,15 @@ describe("a plist that cannot be read", () => {
     const error = await failureOf(run(host));
 
     expect(error.message).toContain("インストール済みの定義を読めません");
+  });
+
+  test("says that the places have to be given again", async () => {
+    const { host } = fakeHost({ texts: { [UNIT]: "not a plist" } });
+    const error = await failureOf(startService({ host, say: fakeSay().say }));
+
+    expect(error.hint).toContain(
+      "--database、--data-dir、--port を変えて入れていたら、同じ値を付けてください。",
+    );
   });
 });
 

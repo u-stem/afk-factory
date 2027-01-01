@@ -298,3 +298,31 @@ export function locationsOf(
     port: (port === undefined ? undefined : parsePort(port)) ?? DEFAULT_PORT,
   };
 }
+
+/**
+ * 付けなかった場所とポートのオプションを、入っている定義の値で埋める。
+ *
+ * 付けないまま入れ直すと値が変わるものだけを埋める。黙って別の DB で動き、タスクが消えたように見えるのを防ぐため。
+ * 変わらないものは埋めない。既定のまま入れた定義に、場所を書き足さないため。
+ *
+ * @param flags 付けられたオプション。
+ * @param installed 入っている定義で、サーバーが使う場所。
+ * @param next `flags` のまま入れ直すと、サーバーが使う場所。
+ */
+export function keepPlaces(
+  flags: InstallFlags,
+  installed: Locations,
+  next: Locations,
+): InstallFlags {
+  const placesGiven =
+    flags.database !== undefined || flags.dataDir !== undefined;
+  const placesMove =
+    installed.database !== next.database || installed.dataDir !== next.dataDir;
+  const portMoves = installed.port !== next.port;
+  return {
+    ...(placesGiven || !placesMove
+      ? { database: flags.database, dataDir: flags.dataDir }
+      : { database: installed.database, dataDir: installed.dataDir }),
+    port: flags.port ?? (portMoves ? String(installed.port) : undefined),
+  };
+}

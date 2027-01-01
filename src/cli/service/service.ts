@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_PORT,
   type InstallFlags,
+  keepPlaces,
   type Locations,
   locationsOf,
   planEnvironment,
@@ -146,6 +147,8 @@ export const REINSTALL_NOTE = {
   after: " をもう一度実行してください。",
 } as const;
 
+const UNREADABLE_HINT = `${COMMAND_NAME} service install で、書き直してください。--database、--data-dir、--port を変えて入れていたら、同じ値を付けてください。`;
+
 const NOT_INSTALLED_HINT = `${COMMAND_NAME} service install で入れてください。`;
 
 /**
@@ -247,10 +250,7 @@ export function requireDefinition(
     throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
   }
   if (definition.kind === "unreadable") {
-    throw failure(
-      "インストール済みの定義を読めません。",
-      `${COMMAND_NAME} service install で、書き直してください。`,
-    );
+    throw failure("インストール済みの定義を読めません。", UNREADABLE_HINT);
   }
   return definition;
 }
@@ -948,6 +948,7 @@ export async function prepareInstall(
  * 定義が変わらず、すでに読み込まれていれば、何もしない。
  * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
  * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
+ * 付けなかった場所とポートは、入っている定義の値のままにする。
  *
  * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
  */
@@ -962,19 +963,40 @@ export async function installService(
   );
 }
 
+// 付けなかった場所とポートを、入っている定義の値で埋める。定義がないか、読めなければ、そのまま返す。
+function flagsKeepingPlaces(
+  host: ServiceHost,
+  previous: Definition,
+  flags: InstallFlags,
+): InstallFlags {
+  if (previous.kind !== "ok") return flags;
+  return keepPlaces(
+    flags,
+    locationsOf(
+      previous.installed.environment,
+      previous.installed.workingDirectory,
+      host.home,
+    ),
+    locationsOf(
+      planEnvironment(host.env, flags).environment,
+      host.root,
+      host.home,
+    ),
+  );
+}
+
 // 鍵を持って、入れる。
 async function installLocked(
   deps: ServiceDeps,
   options: InstallOptions,
 ): Promise<InstallResult> {
   const { host, say } = deps;
-  const { backend, plan, bun, text } = await prepareInstall(
-    deps,
-    options.flags,
-  );
-  const locations = locationsOf(plan.environment, host.root, host.home);
+  const backend = backendOf(host);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
+  const flags = flagsKeepingPlaces(host, previous, options.flags);
+  const { plan, bun, text } = await prepareInstall(deps, flags);
+  const locations = locationsOf(plan.environment, host.root, host.home);
   const state = await backend.inspect();
   if (
     options.onlyIfMissing === true &&
@@ -1005,6 +1027,12 @@ async function installLocked(
       say.line(
         `サービスを、別のチェックアウトに移します: ${toOneLine(say.place(previous.installed.workingDirectory))} → ${toOneLine(say.place(host.root))}`,
       );
+    }
+    if (
+      flags.database !== options.flags.database ||
+      flags.port !== options.flags.port
+    ) {
+      say.line("指定のない場所とポートは、入っている定義の値のままにします。");
     }
     if (state.loaded) {
       await stepped(say, "サービスを止めています", "サービスを止めました", () =>
@@ -1392,9 +1420,7 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     state === undefined ? null : state.loaded ? (state.running ?? null) : false;
   const loaded = state === undefined ? null : state.loaded;
   if (definition.kind === "unreadable") {
-    problems.push(
-      `定義のファイルを読めません。${COMMAND_NAME} service install で、書き直してください。`,
-    );
+    problems.push(`定義のファイルを読めません。${UNREADABLE_HINT}`);
   }
   if (definition.kind === "missing" && state?.loaded === true) {
     problems.push(
