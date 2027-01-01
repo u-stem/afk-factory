@@ -6,7 +6,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 表にない状態(done)は、どこへも移れない。例外は、省いた再レビューを人が頼んだときだけである(`REOPENING_REASON`)。
 // 一時停止から一時停止へは、状態を変えずに、履歴の1行と実行の変更だけを書く組である。
 // push の承認と、門の文書の承認と、門のやり直しが書く。
-// 中止から一時停止と失敗と入力待ちへは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
+// 中止から一時停止と失敗と入力待ちとサブタスクの完了待ちへは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
 // 進行中から入力待ちへは、実行が止まって作業のフォルダを残すときに移る。入力待ちから進行中へは、人が補足を渡して、続きの実行を始めるときに移る。
 // 入力待ちから着手待ちへは、人がやり直すときに移る。
 // 入力待ちから完了へは、エージェントが変更は要らないと結論して手つかずで止まったタスクを、人が変更不要で完了にするときだけ移る(`no_change_needed`)。
@@ -70,7 +70,13 @@ const TRANSITIONS: ReadonlyMap<
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
   [
     "canceled",
-    new Set<WorkItemStatus>(["todo", "paused", "failed", "awaiting_input"]),
+    new Set<WorkItemStatus>([
+      "todo",
+      "paused",
+      "failed",
+      "awaiting_input",
+      "awaiting_children",
+    ]),
   ],
 ]);
 

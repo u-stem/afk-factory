@@ -507,7 +507,7 @@ function parentsStillNeeded(tx: Transaction, threshold: Date) {
 // 親がサブタスクの完了待ちで、サブタスクがすべて完了なら、同じトランザクションで親を完了にする。サブタスクでも、分けていないタスクでも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
 // 中止か失敗のサブタスクか、ごみ箱のサブタスクが1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
-// サブタスクが完了へ移るときのほかに、親かサブタスクをごみ箱から戻すときと、サブタスクを完全に消したときにも呼ぶ。
+// サブタスクが完了へ移るときのほかに、親の中止を元に戻すとき、親かサブタスクをごみ箱から戻すとき、サブタスクを完全に消したときにも呼ぶ。
 // どれも、サブタスクはもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
 function finishParentWhenChildrenDone(
   tx: Transaction,
@@ -1301,6 +1301,10 @@ export function createSqliteWorkItemRepository(
               .run();
           }
           recordStatusChange(tx, id, from, to, change);
+          // 中止の間に、サブタスクがすべて完了していることがある。
+          if (to === "awaiting_children") {
+            finishParentWhenChildrenDone(tx, id, change.at);
+          }
           return true;
         },
         { behavior: "immediate" },
