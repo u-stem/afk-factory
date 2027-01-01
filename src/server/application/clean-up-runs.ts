@@ -18,7 +18,7 @@ export type CleanUpRuns = () => Promise<number>;
  * 片付けの予定のうち、時刻の来たものを片付けるユースケースを作る。
  *
  * 実行の worktree と、その作業ごとの複製を消す。完全に消したタスクの実行は、実行のフォルダごと消す。
- * 中止したタスクのものは、中止から設定の日数(`canceledWorkDays`)が過ぎてから片付ける。日数は回ごとに読むので、変えると、前に中止したものにも効く。
+ * 中止したタスクのものは、中止から設定の日数(`canceledWorkDays`)が過ぎてから片付ける。日数は片付けるたびに読むので、変えると、前に中止したものにも、片付けの途中でも効く。
  * 片付ける直前に、予定を取り出す(取り出した予定は消える)。失敗したら予定を戻し、次の回にまた試す。
  * 取り出せなければ、片付けない。読んだ後に、中止を元に戻したかやり直して、予定が消えているため。
  * 取り出した後は、中止を元に戻せない。元に戻す操作も、同じ予定を取り出せたときだけ戻すため。
@@ -57,16 +57,17 @@ export function createCleanUpRuns(deps: {
     // そのため、片付けの間に、枠を使う実行が増えることはない。流れが終わって減る分は、次の回が片付ける。
     const owners = new Set(listOccupiedRuns(deps).map(workTreeOwnerOf));
     const now = deps.clock.now();
-    const canceledBeforeMs = canceledWorkThreshold(
-      now,
-      deps.settings.get().canceledWorkDays,
-    );
-    for (const due of deps.cleanups.listDue(now.getTime(), canceledBeforeMs)) {
+    const canceledBeforeMs = () =>
+      canceledWorkThreshold(now, deps.settings.get().canceledWorkDays);
+    for (const due of deps.cleanups.listDue(
+      now.getTime(),
+      canceledBeforeMs(),
+    )) {
       if (owners.has(due.runId)) continue;
       const cleanup = deps.cleanups.take(due.runId);
       if (cleanup === undefined) continue;
-      // 先のフォルダを消す間に、中止を元に戻して、もう一度中止にしたもの。残す期間が始まったばかりなので、予定を戻す。
-      if (cleanup.afterCancel && cleanup.dueAtMs > canceledBeforeMs) {
+      // 先のフォルダを消す間に、残す日数を延ばしたか、中止を元に戻してもう一度中止にしたもの。まだ残すものなので、予定を戻す。
+      if (cleanup.afterCancel && cleanup.dueAtMs > canceledBeforeMs()) {
         deps.cleanups.schedule(cleanup);
         continue;
       }

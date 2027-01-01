@@ -1262,6 +1262,11 @@ const settingsGeneralRoute = createRoute({
   component: SettingsGeneralRoute,
 });
 
+// 作業のフォルダを残している、中止の時刻を読む。読めなければ null。
+async function readCanceledWorkAt(): Promise<readonly string[] | null> {
+  return (await fetchDataLocation())?.canceledWorkAt ?? null;
+}
+
 function SettingsGeneralRoute() {
   // 機能どうしは import しないので、「データの場所」と、ファクトリーの状態から作る「更新」のまとまりは、app が渡す。読めていないときは、置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
@@ -1289,7 +1294,7 @@ function SettingsGeneralRoute() {
           {factory !== null && (
             <CanceledWorkDaysRow
               current={factory.settings.canceledWorkDays}
-              canceledAt={dataLocation.canceledWorkAt}
+              readCanceledAt={readCanceledWorkAt}
             />
           )}
         </LiveDataLocationGroup>

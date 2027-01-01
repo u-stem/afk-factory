@@ -32,23 +32,21 @@ export function parseCanceledWorkDays(
 }
 
 /**
- * 日数を変えると、新しく消えるようになる作業のフォルダの数を数える。
+ * 日数を短くすると、すぐに消える作業のフォルダの数を数える。
  *
- * 境目は、サーバーの `canceledWorkThreshold` と同じである。ちょうど `to` 日前に中止したものも数える。
- * 今の日数で、もう消えるものは数えない。裏の片付けが終わるまで、一覧に残っているだけのため。
+ * 境目は、サーバーの `canceledWorkThreshold` と同じである。ちょうど `days` 日前に中止したものも数える。
+ * 短くする前の日数を過ぎて、まだ残っているものも数える。次の片付けまでは残り、中止を元に戻せるため。
  *
  * @param canceledAt 作業のフォルダを残している、中止の時刻(ISO 8601)。
- * @param days `from` は今の日数、`to` は選んだ日数。
+ * @param days 選んだ日数。
  * @param nowMs 今の時刻(UTC のミリ秒)。
- * @returns 新しく消えるようになる数。日数を延ばすときは 0。
+ * @returns すぐに消える数。
  */
-export function countNewlyExpiredWork(
+export function countExpiredWork(
   canceledAt: readonly string[],
-  days: { readonly from: number; readonly to: number },
+  days: number,
   nowMs: number,
 ): number {
-  return canceledAt.filter((at) => {
-    const ageMs = nowMs - Date.parse(at);
-    return ageMs >= days.to * DAY_MS && ageMs < days.from * DAY_MS;
-  }).length;
+  return canceledAt.filter((at) => Date.parse(at) <= nowMs - days * DAY_MS)
+    .length;
 }

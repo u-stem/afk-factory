@@ -5,6 +5,7 @@ import {
   ConfirmDialog,
 } from "@/client/components/confirm-dialog";
 import { SettingRow } from "@/client/components/setting-row";
+import { notifyError } from "@/client/components/toaster";
 import {
   Select,
   SelectContent,
@@ -16,11 +17,14 @@ import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-ch
 import {
   CANCELED_WORK_DAYS_OPTIONS,
   type CanceledWorkDaysChoice,
-  countNewlyExpiredWork,
+  countExpiredWork,
   parseCanceledWorkDays,
 } from "@/client/features/factory/lib/canceled-work-days";
 import { useDialogFocusLifecycle } from "@/client/hooks/use-dialog-focus-lifecycle";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+
+const FAILURE_MESSAGE =
+  "中止した作業を残す期間を変えられませんでした。もう一度試してください。";
 
 /** 確認を待っている、選んだ日数と、消える作業のフォルダの数。 */
 type Pending = {
@@ -34,14 +38,14 @@ type Pending = {
  * 短くして、すぐに消える作業のフォルダがあるときだけ、保存の前に確かめる。消すと、元に戻せないため。
  *
  * @param current ルートの loader が読んだ、今の値。
- * @param canceledAt 作業のフォルダを残している、中止の時刻(ISO 8601)。
+ * @param readCanceledAt 作業のフォルダを残している、中止の時刻(ISO 8601)を読む関数。読めなければ null。
  */
 export function CanceledWorkDaysRow({
   current,
-  canceledAt,
+  readCanceledAt,
 }: {
   current: CanceledWorkDaysChoice;
-  canceledAt: readonly string[];
+  readCanceledAt: () => Promise<readonly string[] | null>;
 }) {
   const titleId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -50,11 +54,9 @@ export function CanceledWorkDaysRow({
   const [pending, setPending] = useState<Pending>();
   const { open, setOpen, restoreFocusOr, discardFocusReturn } =
     useScreenDialog();
-  const days = useFactoryChoice(
-    current,
-    "中止した作業を残す期間を変えられませんでした。もう一度試してください。",
-    (next) => ({ canceledWorkDays: next }),
-  );
+  const days = useFactoryChoice(current, FAILURE_MESSAGE, (next) => ({
+    canceledWorkDays: next,
+  }));
   const { markUnmounted, returnFocusAfterClose } = useDialogFocusLifecycle({
     open,
     focusFirst: () => cancelRef.current?.focus(),
@@ -63,18 +65,28 @@ export function CanceledWorkDaysRow({
     discardFocusReturn,
   });
 
-  const choose = (next: CanceledWorkDaysChoice) => {
-    const count = countNewlyExpiredWork(
-      canceledAt,
-      { from: days.value, to: next },
-      Date.now(),
-    );
-    if (count > 0) {
-      setPending({ days: next, count });
-      setOpen(true);
-      return;
+  // 読む間に選び直したら、前に選んだ分は捨てる。
+  const choices = useRef(0);
+  const choose = async (next: CanceledWorkDaysChoice) => {
+    choices.current += 1;
+    const choice = choices.current;
+    if (next < days.value) {
+      // 選んだ時に読む。画面が前に読んだ一覧には、もう片付いた作業が残り、後で中止した作業がないため。
+      const canceledAt = await readCanceledAt();
+      if (choice !== choices.current) return;
+      // 消える数が分からないまま、消さない。
+      if (canceledAt === null) {
+        notifyError(FAILURE_MESSAGE);
+        return;
+      }
+      const count = countExpiredWork(canceledAt, next, Date.now());
+      if (count > 0) {
+        setPending({ days: next, count });
+        setOpen(true);
+        return;
+      }
     }
-    void days.setValue(next);
+    await days.setValue(next);
   };
 
   return (
@@ -87,7 +99,7 @@ export function CanceledWorkDaysRow({
         value={String(days.value)}
         onValueChange={(next) => {
           const choice = parseCanceledWorkDays(next);
-          if (choice !== undefined) choose(choice);
+          if (choice !== undefined) void choose(choice);
         }}
       >
         <SelectTrigger

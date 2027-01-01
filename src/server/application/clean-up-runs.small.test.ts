@@ -20,10 +20,19 @@ function cleanup(runId: string, removeRunFolder = false): RunCleanup {
   };
 }
 
+// 中止のために残している予定。時刻は、中止した時刻である。
+function canceled(runId: string, at: string): RunCleanup {
+  return { ...cleanup(runId), dueAtMs: Date.parse(at), afterCancel: true };
+}
+
 type Options = {
   due?: readonly RunCleanup[];
   /** 片付ける前に、ほかで消された予定。 */
   gone?: readonly string[];
+  /** 中止した作業を残す日数。片付けの確かめのたびに読む。省くと3日。 */
+  days?: () => 1 | 3 | 30;
+  /** worktree を消したときに呼ぶ。 */
+  onRemove?: () => void;
   /** 一覧を読んだ後に、書き直された予定。 */
   replaced?: readonly RunCleanup[];
   failRemoval?: boolean;
@@ -68,6 +77,7 @@ function setUp(options: Options = {}) {
       removeWorktree: async (fullName, path, branch) => {
         if (options.failRemoval === true) throw new Error("locked");
         removed.push(`${fullName} ${path} ${branch ?? "(branch kept)"}`);
+        options.onRemove?.();
       },
     },
     folders: {
@@ -78,7 +88,10 @@ function setUp(options: Options = {}) {
     },
     clock: { now: () => NOW },
     settings: {
-      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, canceledWorkDays: 3 }),
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        canceledWorkDays: options.days?.() ?? 3,
+      }),
     },
     runs: {
       hasOtherOnBranch: (runId) =>
@@ -195,6 +208,34 @@ describe("createCleanUpRuns", () => {
     await cleanUp();
 
     expect(removed).toEqual([]);
+  });
+
+  test("removes the canceled work that is exactly as old as the setting", async () => {
+    const { cleanUp, removed } = setUp({
+      due: [canceled("run-1", "2026-12-01T09:00:00.000Z")],
+    });
+
+    await cleanUp();
+
+    expect(removed).toHaveLength(1);
+  });
+
+  test("keeps the rest when a longer time is chosen during the round", async () => {
+    let days: 1 | 30 = 1;
+    const { cleanUp, rescheduled } = setUp({
+      due: [
+        canceled("run-1", "2026-12-01T09:00:00.000Z"),
+        canceled("run-2", "2026-12-02T09:00:00.000Z"),
+      ],
+      days: () => days,
+      onRemove: () => {
+        days = 30;
+      },
+    });
+
+    await cleanUp();
+
+    expect(rescheduled.map(({ runId }) => runId)).toEqual(["run-2"]);
   });
 
   test("keeps the work restored and canceled again meanwhile", async () => {
