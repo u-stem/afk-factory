@@ -814,12 +814,7 @@ describe("the reads that throw", () => {
       { works: [], hasMore: false },
       { works: [], hasMore: false },
     ],
-    [
-      "fetchOpenMatches",
-      () => fetchOpenMatches([]),
-      { ids: ["a"] },
-      new Set(["a"]),
-    ],
+    ["fetchOpenMatches", () => fetchOpenMatches([]), { ids: ["a"] }, ["a"]],
     ["fetchCiFiles", () => fetchCiFiles(ID, RUN), { files: [] }, { files: [] }],
     [
       "fetchDesignMockup",
