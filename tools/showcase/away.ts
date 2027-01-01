@@ -11,10 +11,10 @@
  * 見本は自動進行が切なので、始めると自動進行が入り、戻ると切に戻る。
  */
 
-import { sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import type { ScheduledCheckCount } from "@/server/domain/scheduled-check-round";
-import { auditProposals, awayPeriods } from "@/server/infrastructure/db/schema";
+import { awayPeriods, workItems } from "@/server/infrastructure/db/schema";
 import { maxStatusChangeIdIn } from "@/server/infrastructure/db/sqlite-away-history";
 
 import { type ShowcaseContext, stableId } from "./context";
@@ -114,7 +114,7 @@ const SCHEDULED_CHECKS = [
 const START_TAG = "v0.21.0";
 const END_TAG = "v0.22.0";
 
-// 離席の間にできた、扱いが決まっていない提案の、できた時刻(今から遡る分)。
+// 離席の間に、監査の提案からタスクを足した時刻(今から遡る分)。
 const PROPOSAL_AGO = 90;
 
 /**
@@ -177,17 +177,17 @@ export function seedAway(context: ShowcaseContext): void {
   }
   const lastChangeId = maxStatusChangeIdIn(db);
 
-  // 離席の間にできた、扱いが決まっていない提案を1つ作る。見本がすでに持つ、未決の案のできた時刻を、離席の間に動かす。
-  const proposal = db
-    .select({ number: auditProposals.number })
-    .from(auditProposals)
-    .where(sql`${auditProposals.treatment} = 'open'`)
+  // 離席の間に、監査の提案から足したタスクを1つ作る。見本がすでに持つタスクの、足した時刻を、離席の間に動かす。
+  const added = db
+    .select({ id: workItems.id })
+    .from(workItems)
+    .where(eq(workItems.source, "audit_proposal"))
     .limit(1)
     .get();
-  if (proposal === undefined) throw new Error("No open audit proposal");
-  db.update(auditProposals)
+  if (added === undefined) throw new Error("No task of an audit proposal");
+  db.update(workItems)
     .set({ createdAt: ago(PROPOSAL_AGO) })
-    .where(sql`${auditProposals.number} = ${proposal.number}`)
+    .where(eq(workItems.id, added.id))
     .run();
 
   db.insert(awayPeriods)

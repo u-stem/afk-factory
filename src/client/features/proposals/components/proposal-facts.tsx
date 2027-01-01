@@ -7,56 +7,56 @@ import {
   PRESSABLE_FACT_CHIP,
 } from "@/client/components/fact-chip";
 import { Property, PropertyList } from "@/client/components/property-list";
-import { SECTION_ICONS } from "@/client/features/proposals/components/section-icons";
+import { STATE_ICONS } from "@/client/features/proposals/components/section-icons";
 import {
   preventedText,
-  PROPOSAL_SECTION_LABELS,
-  type ProposalSectionId,
   severityText,
 } from "@/client/features/proposals/lib/proposal-sections";
 import { cn } from "@/client/lib/utils";
-import type { AuditProposalDetail } from "@/shared/api-types";
+import type {
+  AuditProposalDetail,
+  AuditProposalState,
+} from "@/shared/api-types";
 import {
+  AUDIT_PROPOSAL_STATE_LABELS,
   AUDIT_SEVERITY_LABELS,
   recurrencesText,
 } from "@/shared/audit-proposal-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-// ラベルの強さ。急ぐ案は塗り、決め終えた案は控えめにする。タスクの状態のラベルと同じ3段階である。
+// ラベルの強さ。決め終えた案は控えめにする。タスクの状態のラベルと同じ段階である。
 const TONES = {
-  critical: "border-transparent bg-foreground text-background",
-  again: "border-transparent bg-foreground text-background",
-  repeated: "border-foreground/45 text-foreground",
-  once: "border-foreground/45 text-foreground",
+  candidate: "border-foreground/45 text-foreground",
   linked: "border-transparent bg-muted text-muted-foreground",
+  once: "border-foreground/45 text-foreground",
   dismissed: "border-transparent bg-muted text-muted-foreground",
-} as const satisfies Record<ProposalSectionId, string>;
+} as const satisfies Record<AuditProposalState, string>;
 
 /**
- * 詳細の題の上に添える1行。呼び方と、一覧で置く区切りのラベルを並べる。
+ * 詳細の題の上に添える1行。呼び方と、案の状態のラベルを並べる。
  *
  * 呼び方に「提案」を付けるのは、題が、起きた問題ではなく、直し方であることを伝えるためである。
  */
 export function ProposalTitleNote({
-  name,
-  section,
+  number,
+  state,
 }: {
-  name: string;
-  section: ProposalSectionId;
+  number: number;
+  state: AuditProposalState;
 }) {
-  const Icon = SECTION_ICONS[section];
+  const Icon = STATE_ICONS[state];
   return (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-note">
-      <span className="font-medium tabular-nums">{name}</span>
+      <span className="font-medium tabular-nums">提案 #{number}</span>
       <span
         className={cn(
           "inline-flex h-6 items-center gap-1.25 rounded-full border pr-2.5 pl-2 text-xs font-medium whitespace-nowrap",
-          TONES[section],
+          TONES[state],
         )}
       >
         <Icon aria-hidden="true" className="size-3.25" />
-        {PROPOSAL_SECTION_LABELS[section]}
+        {AUDIT_PROPOSAL_STATE_LABELS[state]}
       </span>
     </div>
   );

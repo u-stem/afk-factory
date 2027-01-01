@@ -99,8 +99,6 @@ function noticeLink(target: AwayNoticeData["target"]) {
   switch (target) {
     case "tasks":
       return linkOptions({ to: "/" });
-    case "proposals":
-      return linkOptions({ to: "/proposals" });
     case "scheduled-checks":
       return linkOptions({ to: SCHEDULED_CHECKS_PATH });
     case "settings":

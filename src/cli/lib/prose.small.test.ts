@@ -382,6 +382,12 @@ describe("flowLines", () => {
     ).toEqual(["- aaaa", "  bbbb", "  cccc"]);
   });
 
+  test("keeps the lines after the first within the width when their mark is wider", () => {
+    expect(
+      flowLines("aaaa bbbb cccc", { first: "", rest: "  ", width: 10 }),
+    ).toEqual(["aaaa", "  bbbb", "  cccc"]);
+  });
+
   test("does not wrap when the width is not given", () => {
     expect(
       flowLines("aaaa bbbb cccc", { first: "  ", width: undefined }),

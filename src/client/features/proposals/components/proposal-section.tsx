@@ -1,30 +1,22 @@
 import { Link } from "@tanstack/react-router";
 import { AnimatePresence, m } from "motion/react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { DisclosureBody } from "@/client/components/disclosure";
 import { LIST_BOX, ListSectionHeading } from "@/client/components/list-section";
 import { Phrases } from "@/client/components/phrases";
-import { SECTION_ICONS } from "@/client/features/proposals/components/section-icons";
-import {
-  PROPOSAL_SECTION_LABELS,
-  type ProposalRowView,
-  type ProposalSectionView,
+import { STATE_ICONS } from "@/client/features/proposals/components/section-icons";
+import type {
+  ProposalRowView,
+  ProposalSectionView,
 } from "@/client/features/proposals/lib/proposal-sections";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 案1つの行。どこを押しても、詳細を開く。
 // 狭い幅では、右に添える文字を、題の下の行へ移す。
-function ProposalRow({
-  row,
-  quiet,
-  arrival,
-}: {
-  row: ProposalRowView;
-  quiet: boolean;
-  arrival: readonly string[];
-}) {
+function ProposalRow({ row }: { row: ProposalRowView }) {
+  const { quiet } = row;
   return (
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
     <m.li
@@ -37,8 +29,7 @@ function ProposalRow({
       <Link
         to="/proposals/$number"
         params={{ number: String(row.number) }}
-        data-proposal-link={row.path}
-        data-arrival-focus={arrival.join(" ")}
+        data-arrival-focus={row.path}
         className={cn(
           "flex flex-wrap items-baseline gap-x-3 px-3.5 py-2.5 text-row outline-none @xl:pr-4 @xl:pl-5",
           "hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent",
@@ -73,56 +64,45 @@ function ProposalRow({
 /**
  * 提案の一覧の区切り1つ。見出しと、案の行からなる。
  *
- * 見出しと箱の形は、タスクの一覧と同じである。畳む区切りは、見出しだけを出し、押すと行を開く。
+ * 見出しと箱の形は、タスクの一覧と同じである。見出しを押すと、行を開閉する。
  * 後から入った行と出ていく行は、高さを動かす。画面を開いたときからある行は動かさない。
  *
  * @param props.open 行が見えているか。
- * @param props.onToggle 畳む区切りの見出しを押したときに呼ぶ。
- * @param props.arrivals 行ごとの、どの詳細から戻ったときに、フォーカスを受けるか。
+ * @param props.onToggle 見出しを押したときに呼ぶ。
+ * @param props.children 見出しと行の間に置く知らせ。
  */
 export function ProposalSection({
   section,
   open,
   onToggle,
-  arrivals,
+  children,
 }: {
   section: ProposalSectionView;
   open: boolean;
   onToggle: () => void;
-  arrivals: ReadonlyMap<string, readonly string[]>;
+  children?: ReactNode;
 }) {
   const headingId = useId();
   const bodyId = useId();
-  const rows = (
-    <ul className={cn(LIST_BOX, "overflow-clip")}>
-      <AnimatePresence initial={false}>
-        {section.rows.map((row) => (
-          <ProposalRow
-            key={row.path}
-            row={row}
-            quiet={section.id === "linked" || section.id === "dismissed"}
-            arrival={arrivals.get(row.path) ?? [row.path]}
-          />
-        ))}
-      </AnimatePresence>
-    </ul>
-  );
   return (
     <section aria-labelledby={headingId} className="pt-7">
       <ListSectionHeading
         id={headingId}
-        icon={SECTION_ICONS[section.id]}
-        label={PROPOSAL_SECTION_LABELS[section.id]}
+        icon={STATE_ICONS[section.id]}
+        label={section.label}
         count={section.rows.length}
-        fold={section.folds ? { open, bodyId, onToggle } : undefined}
+        fold={{ open, bodyId, onToggle }}
       />
-      {section.folds ? (
-        <DisclosureBody bodyId={bodyId} show={open}>
-          {rows}
-        </DisclosureBody>
-      ) : (
-        rows
-      )}
+      {children}
+      <DisclosureBody bodyId={bodyId} show={open}>
+        <ul className={cn(LIST_BOX, "overflow-clip")}>
+          <AnimatePresence initial={false}>
+            {section.rows.map((row) => (
+              <ProposalRow key={row.path} row={row} />
+            ))}
+          </AnimatePresence>
+        </ul>
+      </DisclosureBody>
     </section>
   );
 }

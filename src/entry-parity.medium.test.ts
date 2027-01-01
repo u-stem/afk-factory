@@ -86,12 +86,8 @@ const REASONS = {
     "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
-  human_audit_decision:
-    "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
   proposal_findings:
     "Only the page of one proposal reads it, to show the problems that the audits found. At the terminal, afktory audits <number> lists the audits that raised the proposal, and afktory show prints what each audit found.",
-  proposal_draft:
-    "Only the add dialog reads it, to start from a proposal when a person presses the button of its page. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   update_hold_cli:
@@ -307,16 +303,6 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     cli: "proposal_findings",
     mcp: "audit_proposals",
   },
-  // 案から足すタスクの下書き。画面の「タスクにする」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
-  "GET /audit-proposals/:number/draft": {
-    cli: "proposal_draft",
-    mcp: "audit_proposals",
-  },
-  // 監査の提案の扱いを選ぶ。人の判断なので、CLI は画面と同じ立場で出し、MCP の入口には出さない。
-  "PATCH /audit-proposals/:number": {
-    cli: true,
-    mcp: "human_audit_decision",
-  },
   // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
   "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
@@ -464,8 +450,6 @@ const API_USE_CASES: ApiUseCases = {
   getRepeatedFailures: unused,
   getAuditProposals: unused,
   getAuditProposal: unused,
-  getAuditProposalDraft: unused,
-  setAuditProposalTreatment: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,
   setFactoryHold: unused,
@@ -678,8 +662,6 @@ const CALLS: Readonly<{
     }),
   getAuditProposals: (api) =>
     api.getAuditProposals({ since: undefined, until: undefined }),
-  setAuditProposalTreatment: (api) =>
-    api.setAuditProposalTreatment(PROPOSAL_NUMBER, "accepted"),
   listSettingChanges: (api) =>
     api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),

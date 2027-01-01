@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  choosableKindsAt,
   hasAnyRepository,
   kindAvailability,
   kindChoices,
@@ -304,46 +303,5 @@ describe("hasAnyRepository", () => {
     expect(hasAnyRepository([{ id: "a", name: "A", repositories: [] }])).toBe(
       false,
     );
-  });
-});
-
-describe("choosableKindsAt", () => {
-  const DESTINATION = { productId: "blog", repository: "acme/blog-web" };
-  const PRODUCTS = [
-    { id: "blog", name: "ブログ", repositories: ["acme/blog-web"] },
-  ];
-
-  function setupsWith(config: "missing" | "present") {
-    return [
-      {
-        productId: "blog",
-        repository: "acme/blog-web",
-        config,
-        setupInProgress: false,
-        recording: false,
-      },
-    ];
-  }
-
-  test("lets the chore kind be chosen when the config file is present", () => {
-    expect(
-      choosableKindsAt(DESTINATION, setupsWith("present"), PRODUCTS),
-    ).toEqual(WORK_KINDS);
-  });
-
-  test("allows only setup and investigation when the config file is missing", () => {
-    expect(
-      choosableKindsAt(DESTINATION, setupsWith("missing"), PRODUCTS),
-    ).toEqual(["setup", "investigation"]);
-  });
-
-  test("lets every kind be chosen when the list could not be read", () => {
-    expect(choosableKindsAt(DESTINATION, null, PRODUCTS)).toEqual([
-      "feature",
-      "bug",
-      "chore",
-      "setup",
-      "investigation",
-    ]);
   });
 });

@@ -3,20 +3,23 @@ import { describe, expect, test } from "bun:test";
 import {
   preventedText,
   proposalListModel,
-  type ProposalSectionId,
-  sectionOf,
   severityText,
 } from "@/client/features/proposals/lib/proposal-sections";
 import type { AuditProposal } from "@/shared/api-types";
 
-const ITEM = { id: "item-94", number: 94, status: "todo" } as const;
+const ITEM = {
+  id: "item-94",
+  number: 94,
+  status: "todo",
+  finishedAt: null,
+} as const;
 
 function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
   return {
     number: 3,
     title: "レビューの担当に差分を渡す",
     stage: "レビュー",
-    treatment: "open",
+    state: "candidate",
     count: 2,
     severity: "minor",
     firstAt: "2026-12-01T01:00:00.000Z",
@@ -32,57 +35,20 @@ function sections(...proposals: readonly AuditProposal[]) {
   return proposalListModel({ proposals, enabled: true }).sections;
 }
 
-describe("sectionOf", () => {
-  test.each<[string, Partial<AuditProposal>, ProposalSectionId]>([
-    ["raised twice", {}, "repeated"],
-    ["raised once", { count: 1 }, "once"],
-    [
-      "raised once and critical",
-      { count: 1, severity: "critical" },
-      "critical",
-    ],
-    ["raised again after the fix", { workItem: ITEM, recurrences: 1 }, "again"],
-    [
-      "critical and raised again after the fix",
-      { workItem: ITEM, recurrences: 1, severity: "critical" },
-      "critical",
-    ],
-    ["made into a task", { workItem: ITEM }, "linked"],
-    [
-      "critical and made into a task",
-      { workItem: ITEM, severity: "critical" },
-      "linked",
-    ],
-    ["let go", { treatment: "dismissed" }, "dismissed"],
-    [
-      "let go after it was made into a task",
-      { treatment: "dismissed", workItem: ITEM, recurrences: 2 },
-      "dismissed",
-    ],
-    ["accepted without a task", { treatment: "accepted" }, "repeated"],
-  ])("puts a proposal that was %s in its section", (_case, facts, expected) => {
-    expect(sectionOf(proposal(facts))).toBe(expected);
-  });
-});
-
 describe("proposalListModel", () => {
-  test("lists the sections in the order of what to decide first", () => {
+  test("lists the sections in order, and starts with the first two open", () => {
     expect(
       sections(
-        proposal({ number: 1, treatment: "dismissed" }),
-        proposal({ number: 2, workItem: ITEM }),
-        proposal({ number: 3, count: 1 }),
-        proposal({ number: 4 }),
-        proposal({ number: 5, workItem: ITEM, recurrences: 1 }),
-        proposal({ number: 6, severity: "critical" }),
-      ).map(({ id, folds }) => [id, folds]),
+        proposal({ number: 1, state: "dismissed" }),
+        proposal({ number: 2, state: "once" }),
+        proposal({ number: 3, state: "linked", workItem: ITEM }),
+        proposal({ number: 4, state: "candidate" }),
+      ).map(({ label, startsOpen }) => [label, startsOpen]),
     ).toEqual([
-      ["critical", false],
-      ["again", false],
-      ["repeated", false],
-      ["once", true],
-      ["linked", true],
-      ["dismissed", true],
+      ["タスクの候補", true],
+      ["タスクにした", true],
+      ["1回だけ", false],
+      ["見送った", false],
     ]);
   });
 
@@ -91,18 +57,18 @@ describe("proposalListModel", () => {
   });
 
   test("leaves out the sections without a proposal", () => {
-    expect(sections(proposal()).map(({ id }) => id)).toEqual(["repeated"]);
+    expect(sections(proposal()).map(({ id }) => id)).toEqual(["candidate"]);
   });
 
-  test("counts the audits after the fix, and puts the most of them first", () => {
+  test("puts the proposal with the most audits first", () => {
     expect(
       sections(
-        proposal({ number: 1, count: 10, workItem: ITEM, recurrences: 1 }),
-        proposal({ number: 2, count: 3, workItem: ITEM, recurrences: 2 }),
+        proposal({ number: 1, count: 2 }),
+        proposal({ number: 2, count: 3 }),
       )[0]?.rows.map(({ number, count }) => [number, count]),
     ).toEqual([
-      [2, 2],
-      [1, 1],
+      [2, 3],
+      [1, 2],
     ]);
   });
 
@@ -119,22 +85,30 @@ describe("proposalListModel", () => {
     ["a weight above the usual", { severity: "moderate" }, "重さ 中"],
     [
       "the task of a proposal that became one",
-      { workItem: ITEM },
+      { workItem: ITEM, severity: "moderate" },
       "AFK-94 着手待ち",
     ],
-    ["nothing more for a critical one", { severity: "critical" }, undefined],
     [
-      "the audits after the fix of a critical one",
-      { severity: "critical", workItem: ITEM, recurrences: 2 },
-      "修正後に2回",
-    ],
-    [
-      "the weight of a critical one that was let go",
-      { severity: "critical", treatment: "dismissed" },
-      "重さ 重大",
+      "the audits after the fix before the task",
+      { workItem: { ...ITEM, status: "done" }, recurrences: 2 },
+      "修正後に2回 · AFK-94 完了",
     ],
   ])("notes %s", (_case, facts, expected) => {
     expect(sections(proposal(facts))[0]?.rows[0]?.note).toBe(expected);
+  });
+
+  test.each<[string, Partial<AuditProposal>, boolean]>([
+    ["waits for its task", {}, false],
+    ["has a task in progress", { workItem: ITEM }, false],
+    ["was fixed", { workItem: { ...ITEM, status: "done" } }, true],
+    [
+      "came again after the fix",
+      { workItem: { ...ITEM, status: "done" }, recurrences: 1 },
+      false,
+    ],
+    ["was let go", { state: "dismissed" }, true],
+  ])("draws a proposal that %s with its weight", (_case, facts, quiet) => {
+    expect(sections(proposal(facts))[0]?.rows[0]?.quiet).toBe(quiet);
   });
 
   test.each([

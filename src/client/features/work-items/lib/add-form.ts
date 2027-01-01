@@ -3,7 +3,6 @@ import type { ChoosableKinds } from "@/client/features/work-items/lib/kind-avail
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { patternOfKind } from "@/client/features/work-items/lib/work-item-pattern";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
-import type { Destination } from "@/client/lib/audit-item-destination";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 import {
   descriptionTemplate,
@@ -73,46 +72,6 @@ export function patternToSend(
     : { pattern: patternOfKind(values.kind, values.pattern) };
 }
 
-/** 提案から足すときに、初めに選ぶ種別。ファクトリーを直す仕事は、改善にあたる。 */
-const SEEDED_KIND: WorkItemKind = "chore";
-
-/**
- * 用意した入力(提案の下書き)から、入力を作る。
- *
- * 種別は、選べるなら「改善」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
- * プロダクトとリポジトリは、行き先があればそれを選び、なければ選んでいない状態にする。どちらも人が選び直せる。
- *
- * @param seed 用意した、タイトルと説明。
- * @param choosable いま選べる種別。行き先があるときは、そのリポジトリで選べる種別を渡す。
- * @param destination 使える設定の行き先(`liveDestination`)。なければ undefined。
- * @returns 入力。
- */
-export function createSeededForm(
-  seed: { readonly title: string; readonly description: string },
-  choosable: ChoosableKinds,
-  destination?: Destination,
-): AddFormValues {
-  return {
-    ...createEmptyForm(),
-    title: seed.title,
-    description: seed.description,
-    kind: choosable.includes(SEEDED_KIND) ? SEEDED_KIND : DEFAULT_KIND,
-    productId: destination?.productId,
-    repository: destination?.repository,
-  };
-}
-
-/**
- * 提案から開いたダイアログの、見出しの下の説明。
- *
- * 説明の引用は、監査のエージェントが書いた文である。読んでから足すことを、ここで伝える。
- *
- * @param auditProposal 結ぶ提案の番号。
- */
-export function seededDescription(auditProposal: number): string {
-  return `提案 #${auditProposal} をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
-}
-
 /**
  * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因のタスクは見ない。
  * 見出しを入れただけの説明も、空とみなす(`isBlankDescription`)。
@@ -141,31 +100,6 @@ export function isBlankForm(values: AddFormValues): boolean {
  */
 export function isBlankAdd(values: AddFormValues, imageCount: number): boolean {
   return isBlankForm(values) && imageCount === 0;
-}
-
-/**
- * 用意した入力から開いて、まだ書き足していないかを判定する。閉じると消える書きかけがあるかに使う。
- *
- * 用意した文は、開き直せば作れるので、書いたものとみなさない。種別などの選びも、`isBlankForm` と同じく見ない。
- *
- * @param values 調べる入力。
- * @param seed 用意した、タイトルと説明。
- * @param imageCount 付けている画像の枚数。
- */
-export function isUntouchedSeed(
-  values: AddFormValues,
-  seed: { readonly title: string; readonly description: string },
-  imageCount: number,
-): boolean {
-  return isBlankAdd(
-    {
-      ...values,
-      title: values.title === seed.title ? "" : values.title,
-      description:
-        values.description === seed.description ? "" : values.description,
-    },
-    imageCount,
-  );
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * 提案の一覧と詳細を、開いて読む動きを確かめる。決める操作は、`proposal-decisions.e2e.ts` が確かめる。
+ * 提案の一覧と詳細を、開いて読む動きを確かめる。
  *
  * 何も送らないので、共有のサーバーで流せる。
  * 案の番号と、置く区切りは、見本が決める(`tools/showcase/audit-fixtures.ts`)。
@@ -9,10 +9,8 @@
 import { expect, test } from "@e2e/fixtures";
 import type { Page } from "@playwright/test";
 
-import { chooseFiles, pngFile } from "./image-input";
 import { openScreen } from "./screen";
 
-const REPEATED = "頼まれていない整形を、差分から外させる";
 const ONCE = "レビューの担当に、同じ種類の入力をまとめて試させる";
 const AGAIN = "検証の失敗を、入力待ちの前に直させる";
 
@@ -21,7 +19,7 @@ const section = (page: Page, name: string) =>
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name });
 
-test("the list shows what to decide first, and folds the rest", async ({
+test("the list shows what becomes a task, and folds what waits", async ({
   page,
 }) => {
   await openScreen(page, "/proposals", "提案");
@@ -29,11 +27,9 @@ test("the list shows what to decide first, and folds the rest", async ({
   await expect(
     page.getByRole("main").getByRole("heading", { level: 2 }),
   ).toHaveText([
-    "重大1件",
-    "修正後に繰り返し1件",
-    "繰り返し2件",
+    "タスクの候補3件",
+    "タスクにした2件",
     "1回だけ1件",
-    "タスクにした1件",
     "見送った2件",
   ]);
   await expect(page.getByRole("link", { name: ONCE })).toBeHidden();
@@ -70,7 +66,7 @@ test("the page tells the proposal from the problem, and marks when it was fixed"
   ).toHaveText("検証の失敗を、直さないまま、入力待ちにしている");
   await expect(
     section(page, "同じ提案で防げた、ほかの問題").getByRole("listitem"),
-  ).toHaveText([/^AFK-\d+ で修正/, /^検証の失敗を/]);
+  ).toHaveText([/^検証の失敗を/, /^AFK-\d+ で修正/]);
 });
 
 test("another problem opens with Enter and closes with Space", async ({
@@ -91,71 +87,31 @@ test("another problem opens with Enter and closes with Space", async ({
   await expect(explanation).toBeHidden();
 });
 
-test("the command palette offers the same actions as the page", async ({
-  page,
-}) => {
-  await openScreen(page, "/proposals/2", REPEATED);
-  // テストのブラウザは、Windows の Chrome を名乗る。
-  await page.keyboard.press("Control+k");
-
-  await expect(
-    page.getByRole("group", { name: "この提案" }).getByRole("option"),
-  ).toHaveText(["タスクにする", "見送る"]);
-});
-
-test("a phone shows the facts under the title and the actions within reach", async ({
-  page,
-}) => {
+test("a phone shows the facts under the title", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openScreen(page, "/proposals/5", AGAIN);
 
   await expect(
     page.getByRole("list", { name: "回数、重さ、防げた段など" }),
-  ).toContainText("修正後に1回");
-  const actions = page.getByRole("region", { name: "この提案の操作" });
-  await expect(actions.getByRole("button")).toHaveText([
-    "見送る",
-    "タスクにする",
-  ]);
+  ).toContainText("修正後に");
+});
+
+// 見本には、設定の行き先がない。
+test("the candidates lead to the setting that turns them into tasks", async ({
+  page,
+}) => {
+  await openScreen(page, "/proposals", "提案");
+
+  await page
+    .getByRole("region", { name: /^タスクの候補/ })
+    .getByRole("link", { name: "レビューの設定を開く" })
+    .press("Enter");
+
+  await expect(
+    page.getByRole("combobox", { name: "提案のタスクの行き先" }),
+  ).toBeVisible();
 });
 
 test("a path that names no proposal is not found", async ({ page }) => {
   await openScreen(page, "/proposals/abc", "ページが見つかりません");
-});
-
-// 追加の要求は、サーバーに届けず、テストが答える。サーバーの状態を変えないため。
-test("reopening the dialog while an item with an image is being added closes it once the item is added", async ({
-  page,
-}) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/api\/work-items\/with-images$/, async (route) => {
-    await held;
-    await route.fulfill({ status: 201, json: { id: "added" } });
-  });
-  await openScreen(page, "/proposals/2", REPEATED);
-  const action = page.getByRole("button", { name: "タスクにする" });
-  const dialog = page.getByRole("dialog", { name: "タスクを追加" });
-  const images = dialog.getByRole("img", { name: /^画像\d$/ });
-  await action.press("Enter");
-  await expect(dialog).toBeVisible();
-  await chooseFiles(page, [pngFile("a.png")]);
-  await expect(images).toHaveCount(1);
-  const sent = page.waitForRequest(/\/api\/work-items\/with-images$/);
-  await page.keyboard.press("Control+Enter");
-  await sent;
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await action.press("Enter");
-  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toBeFocused();
-  // 閉じたときに捨てた画像は、戻らない。
-  await expect(images).toHaveCount(0);
-
-  release();
-
-  // 開いたままだと、同じタスクをもう1つ足せてしまう。
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText(/を追加しました/).first()).toBeVisible();
 });

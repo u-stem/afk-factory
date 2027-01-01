@@ -416,7 +416,6 @@ describe("judgeEarlierAdd", () => {
   const NO_IMAGES = {
     currentImages: [],
     submittedImages: [],
-    discardsImages: false,
   };
   const submitted = { ...createEmptyForm(), title: "added" };
   const edited = { ...createEmptyForm(), title: "added and edited" };
@@ -508,7 +507,6 @@ describe("judgeEarlierAdd", () => {
       submitted,
       currentImages: [first, second],
       submittedImages: [first, second],
-      discardsImages: false,
       aliveProductIds: NO_PRODUCTS,
     });
 
@@ -530,33 +528,10 @@ describe("judgeEarlierAdd", () => {
         submitted,
         currentImages,
         submittedImages,
-        discardsImages: false,
         aliveProductIds: NO_PRODUCTS,
       });
 
       expect(outcome).toBe("keep");
-    },
-  );
-
-  test.each([
-    ["adopt", "no image is attached", submitted, []],
-    ["keep", "an image was attached since", submitted, [second]],
-    ["keep", "the text was edited since", edited, []],
-  ] as const)(
-    "answers %s in a dialog that discards images on closing when %s",
-    (expected, _case, current, currentImages) => {
-      const outcome = judgeEarlierAdd({
-        open: true,
-        current,
-        stored: { kind: "none" },
-        submitted,
-        currentImages,
-        submittedImages: [first],
-        discardsImages: true,
-        aliveProductIds: NO_PRODUCTS,
-      });
-
-      expect(outcome).toBe(expected);
     },
   );
 

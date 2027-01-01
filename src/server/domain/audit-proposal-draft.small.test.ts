@@ -25,6 +25,7 @@ function sighting(
     workItemId: "audit-a",
     workItemNumber: 41,
     pullRequest: "acme/web#7",
+    startedAt: new Date("2026-12-02T01:00:00.000Z"),
     findingIndex: 0,
     severity: "moderate",
     at: new Date("2026-12-03T01:00:00.000Z"),
@@ -41,6 +42,7 @@ function source(
     title: "レビューに差分を渡す",
     stage: "レビュー",
     treatment: "open",
+    workItem: null,
     sightings,
     ...overrides,
   };
@@ -63,28 +65,33 @@ function draftOf(
 ) {
   return auditProposalDraft({
     source: source(sightings),
-    findings: selectDraftSightings(sightings).map((found) => ({
+    findings: selectDraftSightings(source(sightings)).map((found) => ({
       sighting: found,
       text: text ?? undefined,
     })),
+    fixes: [],
   });
 }
 
 describe("selectDraftSightings", () => {
   test("lists the newest audit first", () => {
-    const found = selectDraftSightings([
-      sighting({ workItemId: "a", at: new Date("2026-12-01T00:00:00.000Z") }),
-      sighting({ workItemId: "b", at: new Date("2026-12-02T00:00:00.000Z") }),
-    ]);
+    const found = selectDraftSightings(
+      source([
+        sighting({ workItemId: "a", at: new Date("2026-12-01T00:00:00.000Z") }),
+        sighting({ workItemId: "b", at: new Date("2026-12-02T00:00:00.000Z") }),
+      ]),
+    );
 
     expect(found.map((item) => item.workItemId)).toEqual(["b", "a"]);
   });
 
   test("puts the audit with the larger number first when the times are equal", () => {
-    const found = selectDraftSightings([
-      sighting({ workItemId: "a", workItemNumber: 1 }),
-      sighting({ workItemId: "b", workItemNumber: 2 }),
-    ]);
+    const found = selectDraftSightings(
+      source([
+        sighting({ workItemId: "a", workItemNumber: 1 }),
+        sighting({ workItemId: "b", workItemNumber: 2 }),
+      ]),
+    );
 
     expect(found.map((item) => item.workItemId)).toEqual(["b", "a"]);
   });
@@ -94,36 +101,102 @@ describe("selectDraftSightings", () => {
       sighting({ workItemId: `audit-${index}`, workItemNumber: index }),
     );
 
-    expect(selectDraftSightings(sightings)).toHaveLength(
+    expect(selectDraftSightings(source(sightings))).toHaveLength(
       AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX,
     );
   });
 
   test("keeps the heavier finding of an audit", () => {
-    const found = selectDraftSightings([
-      sighting({ findingIndex: 0, severity: "minor" }),
-      sighting({ findingIndex: 1, severity: "critical" }),
-    ]);
+    const found = selectDraftSightings(
+      source([
+        sighting({ findingIndex: 0, severity: "minor" }),
+        sighting({ findingIndex: 1, severity: "critical" }),
+      ]),
+    );
 
     expect(found.map((item) => item.findingIndex)).toEqual([1]);
   });
 
   test("keeps the earlier finding of an audit when the severities are equal", () => {
-    const found = selectDraftSightings([
-      sighting({ findingIndex: 2 }),
-      sighting({ findingIndex: 1 }),
-    ]);
+    const found = selectDraftSightings(
+      source([sighting({ findingIndex: 2 }), sighting({ findingIndex: 1 })]),
+    );
 
     expect(found.map((item) => item.findingIndex)).toEqual([1]);
   });
 
   test("keeps the first finding when a lighter one follows", () => {
-    const found = selectDraftSightings([
-      sighting({ findingIndex: 0, severity: "critical" }),
-      sighting({ findingIndex: 1, severity: "minor" }),
-    ]);
+    const found = selectDraftSightings(
+      source([
+        sighting({ findingIndex: 0, severity: "critical" }),
+        sighting({ findingIndex: 1, severity: "minor" }),
+      ]),
+    );
 
     expect(found.map((item) => item.findingIndex)).toEqual([0]);
+  });
+});
+
+// 前に対応した後に始めた作業でも挙がった案。監査の時刻は、後の作業の監査のほうが古い。
+const RECURRED = source(
+  [
+    sighting({ workItemId: "old-work" }),
+    sighting({
+      workItemId: "new-work",
+      workItemNumber: 52,
+      startedAt: new Date("2026-12-05T01:00:00.000Z"),
+      at: new Date("2026-12-01T01:00:00.000Z"),
+    }),
+  ],
+  {
+    treatment: "accepted",
+    workItem: {
+      id: "fix",
+      number: 90,
+      status: "done",
+      finishedAt: new Date("2026-12-04T01:00:00.000Z"),
+      deleted: false,
+    },
+  },
+);
+
+describe("a proposal that came again after its task was done", () => {
+  const { description } = auditProposalDraft({
+    source: RECURRED,
+    findings: selectDraftSightings(RECURRED).map((found) => ({
+      sighting: found,
+      text: TEXT,
+    })),
+    fixes: [
+      { workItemNumber: 90, pullRequest: "acme/factory#12" },
+      { workItemNumber: 60, pullRequest: null },
+    ],
+  });
+
+  test("shows only the findings of the work that started after it", () => {
+    expect(
+      selectDraftSightings(RECURRED).map(({ workItemId }) => workItemId),
+    ).toEqual(["new-work"]);
+  });
+
+  test("counts the audits after it apart", () => {
+    expect(description).toContain("- 挙げた監査: 2件（前の対応の後は1件）\n");
+  });
+
+  test("names the earlier tasks and their pull requests", () => {
+    expect(description).toContain(
+      "- 前の対応: AFK-90（acme/factory#12）、AFK-60（PR なし）\n",
+    );
+  });
+
+  test("asks to read the earlier change and not to add more instructions", () => {
+    expect(description).toMatch(
+      /はじめに、前の対応で変えたことを読み、[^\n]+\n\n指示の文を増やす直し方は、重ねないでください。/u,
+    );
+  });
+
+  test("does not ask whether the proposal is already done", () => {
+    expect(description).not.toContain("対応済みでないか");
   });
 });
 
@@ -144,6 +217,7 @@ describe("auditProposalDraft", () => {
     const draft = auditProposalDraft({
       source: source([sighting()], { title: "<!-- x -->" }),
       findings: [],
+      fixes: [],
     });
 
     expect(draft.title).toBe("提案 #3");
@@ -381,7 +455,11 @@ describe("auditProposalDraft", () => {
   });
 
   test("writes no findings for a proposal that nothing raised", () => {
-    const draft = auditProposalDraft({ source: source([]), findings: [] });
+    const draft = auditProposalDraft({
+      source: source([]),
+      findings: [],
+      fixes: [],
+    });
 
     expect(draft.description).toContain(
       "案を挙げた指摘の文は、載せていません。",
@@ -389,7 +467,11 @@ describe("auditProposalDraft", () => {
   });
 
   test("leaves out the severity of a proposal that nothing raised", () => {
-    const draft = auditProposalDraft({ source: source([]), findings: [] });
+    const draft = auditProposalDraft({
+      source: source([]),
+      findings: [],
+      fixes: [],
+    });
 
     expect(draft.description).not.toContain("- 重さ:");
   });

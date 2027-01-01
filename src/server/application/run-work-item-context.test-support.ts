@@ -1041,6 +1041,7 @@ export function fakeContext(
       log: unused,
       auditProposals: { known: unused, numbers: unused },
       makeDefectItems: unused,
+      addProposalItems: unused,
       onItemsAdded: unused,
       readProductStage: unused,
       readRepositoryStage: unused,

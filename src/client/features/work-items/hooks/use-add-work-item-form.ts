@@ -15,9 +15,7 @@ import {
   type AddFormValues,
   changeKind,
   createEmptyForm,
-  createSeededForm,
   isBlankAdd,
-  isUntouchedSeed,
   patternToSend,
   reconcileKind,
   settleProductOnOpen,
@@ -41,7 +39,6 @@ import {
   splitImageErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import {
-  choosableKindsAt,
   hasAnyRepository,
   kindAvailability,
   kindChoices,
@@ -68,8 +65,6 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
-import type { AddSeed } from "@/client/hooks/use-seeded-add-dialog";
-import { type Destination } from "@/client/lib/audit-item-destination";
 import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -89,32 +84,7 @@ function writeDraft(values: AddFormValues): boolean {
   return writeStoredDraft(DRAFT_STORAGE_KEY, serializeDraft(values));
 }
 
-// 下書きの置き場。通常のダイアログは localStorage に置く。
-const STORED_DRAFT = { read: readDraft, write: writeDraft };
-
-// 下書きの置き場を持たない。用意した入力から開くダイアログは、入力をメモリにだけ持ち、通常のダイアログの下書きを、読みも、書きも、消しもしない。
-const NO_DRAFT = {
-  read: (): DraftRead<AddFormValues> => ({ kind: "unavailable" }),
-  write: (_values: AddFormValues): boolean => true,
-};
-
-/**
- * 追加のダイアログの、入力の出どころ。
- *
- * - `draft`: 通常のダイアログ。入力は下書きとして localStorage に残り、開くたびに戻る
- * - `seed`: 用意した入力から開くダイアログ。開くたびに `seed` から作り、閉じたら捨てる。`seed` は、開く前は undefined
- *   `destination` は、使える設定の行き先(`liveDestination`)。提案からの入力だけが使う。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
- */
-export type AddOrigin =
-  | { readonly kind: "draft" }
-  | {
-      readonly kind: "seed";
-      readonly seed: AddSeed | undefined;
-      readonly destination: Destination | undefined;
-    };
-
-// 最後に出した、追加を知らせるトースト。通常のダイアログと、用意した入力から開くダイアログは、別のフォームの状態を持つが、トーストは1つの画面を共有する。
-// どちらを開いても、どちらが出したトーストも消えるよう、モジュールで1つだけ持つ。
+// 最後に出した、追加を知らせるトースト。次に開いたときに消す。
 let addedToast: string | number | undefined;
 
 /** 追加に成功したことの知らせ。`id` は追加したタスクの ID で、同じタイトルが続いても別の知らせにする。 */
@@ -140,12 +110,6 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定のタスクの有無と、録画のコマンドの有無。選べる種別を絞ることと、録画の欄を出すかを決めることに使う。
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
- * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。
- *   提案からの入力は、種別を、選べるなら「改善」にする(`createSeededForm`)。
- *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。
- *   保存に成功したら、結ぶ提案の番号(`seed.auditProposal`)を送る。
- *   監査の指摘からの入力は、種別を、選べるなら「不具合」にし、原因のタスクと、監査のタスクのプロダクトとリポジトリを選んで始める(`createDefectForm`)。提案には結ばない。
- *   どちらも、種別が選べるかは、選んで始めるリポジトリで決める。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -163,7 +127,6 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `attached` は、付けている画像と、付ける、外す関数。`blank` は、画像も含めて、まだ何も入れていないか。
- *   `losesInput` は、閉じると消える書きかけがあるか。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -171,15 +134,10 @@ export function useAddWorkItemForm(
   products: readonly ProductOption[],
   pageProductId: string | undefined,
   setups: readonly RepositorySetup[] | null,
-  origin: AddOrigin = { kind: "draft" },
 ) {
   const router = useRouter();
-  const seeded = origin.kind === "seed";
-  const seed = origin.kind === "seed" ? origin.seed : undefined;
-  const destination = origin.kind === "seed" ? origin.destination : undefined;
-  const drafts = seeded ? NO_DRAFT : STORED_DRAFT;
   const [values, setValues] = useState<AddFormValues>(() => {
-    const read = drafts.read();
+    const read = readDraft();
     return read.kind === "draft" ? read.values : createEmptyForm();
   });
   const aliveProductIds = useMemo(
@@ -213,7 +171,7 @@ export function useAddWorkItemForm(
   useLayoutEffect(() => {
     latestValues.current = values;
   });
-  const attached = useAttachedImages(!seeded);
+  const attached = useAttachedImages();
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
   // 「続けて追加」で、入力を空に戻した回数。
@@ -236,7 +194,7 @@ export function useAddWorkItemForm(
   useEffect(() => {
     // 破棄した後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
-    writeFailed.current = !drafts.write(values);
+    writeFailed.current = !writeDraft(values);
   }, [values]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
@@ -260,31 +218,13 @@ export function useAddWorkItemForm(
     if (open && discarding.current) resetInputs();
   }, [open]);
 
-  // 用意した入力から、初めの入力を作る。
-  // 選んで始めるリポジトリがあるときは、種別が選べるかも、そのリポジトリで決める。今の入力のリポジトリでは決めない。
-  const seededValues = (from: AddSeed): AddFormValues =>
-    createSeededForm(
-      from,
-      destination === undefined
-        ? availability.choosable
-        : choosableKindsAt(destination, setups, products),
-      destination,
-    );
-
   // 開いたときに、別のタブでの下書きの変化を取り込み、プロダクトの選択を整える(settleProductOnOpen)。
   // 前の開き方の選択が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
-  // 用意した入力から開くときは、下書きを読まず、入力を用意した入力から作り直す。前の開き方で手を入れた分は、捨てる。
   useLayoutEffect(() => {
     if (!open) return;
-    if (seeded) {
-      attached.clear();
-      // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案や原因のタスクに結ばないタスクを足してしまわないよう、保存も断る(`save`)。
-      if (seed !== undefined) setValues(seededValues(seed));
-      return;
-    }
     const read: DraftRead<AddFormValues> = writeFailed.current
       ? { kind: "unavailable" }
-      : drafts.read();
+      : readDraft();
     setValues((current) =>
       settleProductOnOpen(
         resolveOnOpen(read, current),
@@ -292,9 +232,8 @@ export function useAddWorkItemForm(
         attached.current().length,
       ),
     );
-    // 開閉と、用意した入力が変わったときだけ動かす。
-    // 開いている間に設定の行き先が変わっても、取り込まない(`destination` を依存に入れない)。人が選んでいる最中の選択を、書き戻さないため。
-  }, [open, seed]);
+    // 開閉が変わったときだけ動かす。
+  }, [open]);
 
   // 選んだ種別が選べなくなったとき(リポジトリを替えた、状態が替わった、下書きを戻した)に、選べる種別へ替える。
   // 状態は5秒ごとに読み直されるが、選べる種別が替わらなければ動かさない。入力の途中で、消したタイトルを書き戻さないため。
@@ -322,9 +261,7 @@ export function useAddWorkItemForm(
     }
     setErrors(NO_ERRORS);
     setNotice(undefined);
-    // 用意した入力から開いたときは、画像も、閉じたら捨てる。
-    if (seeded) attached.clear();
-    else attached.dismissMessages();
+    attached.dismissMessages();
   };
 
   // 下書きをすぐ消す。閉じる動きの途中で再読み込みされても、復元されないようにする。
@@ -332,7 +269,7 @@ export function useAddWorkItemForm(
   const markDiscarding = () => {
     discarding.current = true;
     attached.forgetCount();
-    writeFailed.current = !drafts.write(createEmptyForm());
+    writeFailed.current = !writeDraft(createEmptyForm());
   };
 
   // 保存の途中は何もしない。
@@ -349,12 +286,10 @@ export function useAddWorkItemForm(
   // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
   const afterAdded = (title: string, id: string) => {
     const message = addedMessage(title);
-    // 提案の詳細から開いたときは、先に、その画面が一覧へ戻る。
-    const leave = seed?.onAdded;
     return () => {
       // 読み直しに失敗しても、追加はできている。知らせる。
-      void Promise.resolve(leave?.())
-        .then(() => router.invalidate())
+      void router
+        .invalidate()
         .catch(() => undefined)
         .then(() => {
           // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
@@ -418,8 +353,6 @@ export function useAddWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じタスクが二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
-    // 用意した入力から開くダイアログは、入力が届くまで保存しない。案や原因のタスクに結ばないタスクを足してしまうため。
-    if (seeded && seed === undefined) return;
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
@@ -445,8 +378,6 @@ export function useAddWorkItemForm(
         // 欄が隠れていても、入力の値のまま送る。
         recording: submitted.recording,
         docker: submitted.docker,
-        // 提案の詳細から足すときだけ、案に結ぶ。
-        ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
       };
       const result = await (files.length === 0
         ? addWorkItem(body)
@@ -476,30 +407,19 @@ export function useAddWorkItemForm(
           const outcome = judgeEarlierAdd({
             open: saveState.isOpen(),
             current: latestValues.current,
-            stored: writeFailed.current
-              ? { kind: "unavailable" }
-              : drafts.read(),
+            stored: writeFailed.current ? { kind: "unavailable" } : readDraft(),
             submitted,
             currentImages: attached.current(),
             submittedImages,
-            discardsImages: seeded,
             aliveProductIds,
           });
           if (outcome !== "adopt") {
             if (outcome === "clearDraft") {
               // 閉じていれば、下書きのほかに、残っている画像も、次に開くまでに捨てる。
               if (!saveState.isOpen()) markDiscarding();
-              else writeFailed.current = !drafts.write(createEmptyForm());
+              else writeFailed.current = !writeDraft(createEmptyForm());
             }
             closing = saveState.holdIfClosed();
-            return;
-          }
-          // 用意した入力から開くダイアログは、空に戻して開いたままにしない。次の保存が、同じ案や指摘のタスクを、もう1つ足してしまうため。
-          // 追加した入力のまま開き直されているので、追加できたことを知らせて、閉じる。入力は、閉じる動きが終わってから捨てる。
-          if (seeded) {
-            afterClose.current = afterAdded(title, result.id);
-            markDiscarding();
-            close();
             return;
           }
         }
@@ -534,10 +454,6 @@ export function useAddWorkItemForm(
     errors,
     attached,
     blank: isBlankAdd(values, attached.images.length),
-    // 通常のダイアログの入力は下書きに、画像はページのメモリに残る。
-    losesInput:
-      seed !== undefined &&
-      !isUntouchedSeed(values, seed, attached.images.length),
     notice,
     failures: saveState.failures,
     session: saveState.session,

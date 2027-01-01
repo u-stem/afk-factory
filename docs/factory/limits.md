@@ -3424,7 +3424,7 @@ PR の変更が原因の失敗は、修正の依頼（`auto_ci`）を並べて�
   - 値の SSOT は、次の定数である
     - `src/server/domain/audit-proposal.ts` の `AUDIT_PROPOSALS_PROMPT_MAX`
     - `src/server/domain/audit-attribution.ts` の `AUDIT_PROPOSAL_TITLE_MAX`
-- 案から足すタスクの下書きは、指摘3件までにする
+- 案から足すタスクの説明に載せる指摘は、3件までにする
   - 新しい監査から、1つの監査につき1件を載せる
   - 指摘の見出しは、120文字までにする
     - 超えたら、先頭だけを残す

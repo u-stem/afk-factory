@@ -4,30 +4,28 @@
  * 本物の足す回は、終わっていない監査があるうちは、次の監査を足さない。案の回数を変えて見せるため、見本の DB に、監査と、その報告が確定した記録を直に書く。
  * 書き方は、サーバーが書くものと同じである(タスクの保存先を通して、状態を移す)。
  *
- * 足した後の案は、次のとおりである。番号は、足した順で、本物の監査が先に2つ挙げる。
- * 画面の区切りは、重大が #1、修正後に繰り返しが #5、繰り返しが #2 と #3、1回だけが #8、タスクにしたが #7、見送ったが #4 と #6 である。
- * - #1 期待値を変えたテストを…: 4回。本物の監査と3件が挙げる。重さは重大。未決
- * - #2 頼まれていない整形を…: 2回。本物の監査と、ファクトリー側だけの監査が挙げる。未決
- * - #3 PR の本文に…: 3回。1件の監査が2件の指摘で挙げるが、1回と数える。対応する。タスクは足していない
- * - #4 登録の前の確かめで…: 1回。見送る
- * - #5 検証の失敗を…: 2回。対応する。案から足したタスクが、最後に挙がる前に完了している(修正後の回数が出る)
- * - #6 設計の確認で…: 1回。見送る
- * - #7 実装の前に…: 1回。対応する。案から足したタスクが、最後に挙がった後に完了している
- * - #8 レビューの担当に、同じ種類の入力を…: 1回。未決
+ * 足した後の案は、次のとおりである。番号は、足した順で、本物の監査が先に2つ挙げる。見本には設定の行き先がないので、候補は、タスクにならずに残る。
+ * - #1 期待値を変えたテストを…: 4回。本物の監査と3件が挙げる。重さは重大。タスクの候補
+ * - #2 頼まれていない整形を…: 2回。本物の監査と、ファクトリー側だけの監査が挙げる。タスクの候補
+ * - #3 PR の本文に…: 3回。1件の監査が2件の指摘で挙げるが、1回と数える。タスクの候補
+ * - #4 登録の前の確かめで…: 1回。見送った
+ * - #5 検証の失敗を…: 2回。案から足したタスクが完了した後に始めた作業でも、挙がっている(修正後の回数が出る)
+ * - #6 設計の確認で…: 1回。見送った
+ * - #7 実装の前に…: 1回。案から足したタスクが、今、完了している
+ * - #8 レビューの担当に、同じ種類の入力を…: 1回。1回だけ
  * いちばん新しい過去の監査は、プロダクトの不具合も1件見つけている。直すタスクは、完了にして、履歴に並べる。
  * 足した3件の監査は、人が完了にした状態で、履歴に並ぶ。
- * 足した3件の監査は、報告を持つ実行を1つずつ持つ。案の詳細と、案から足すタスクの下書きが、指摘の見出しと本文を、この報告から読む。
+ * 足した3件の監査は、報告を持つ実行を1つずつ持つ。案の詳細が、指摘の見出しと本文を、この報告から読む。
  * 案から足したタスクは、完了にして、履歴に並べる。着手待ちのままにすると、ほかの一覧を変え、見本のファクトリーが始めるため。
  */
 
-import { and, asc, eq, isNotNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 
 import type {
   AuditDefectFinding,
   AuditSighting,
 } from "@/server/domain/audit-attribution";
 import { auditDefectDraft } from "@/server/domain/audit-defect-draft";
-import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -38,7 +36,6 @@ import {
   runs,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
-import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -202,24 +199,17 @@ const AUDITS: readonly SeededAudit[] = [
   },
 ];
 
-// 題で決める、案の扱い。決めないものは、未決のまま残す。
-const TREATMENTS: ReadonlyMap<string, AuditProposalTreatment> = new Map([
-  [PR_BODY, "accepted"],
-  [FAILED_CHECK, "accepted"],
-  [NEARBY_CODE, "accepted"],
-  [READINESS, "dismissed"],
-  [DESIGN_FILES, "dismissed"],
-]);
+// 人が前に見送った案。
+const DISMISSED_TITLES = [READINESS, DESIGN_FILES];
 
-// 案から足したタスク。題で結ぶ案を決め、足した日を、今から遡る日数で持つ。完了にして、足した日に終わらせる。
-// 検証の失敗の案(#5)は、足した日が、最後に挙がった日(2日前)より前なので、完了の後に再発した形になる。
-// 実装の前の案(#7)は、足した日が、最後に挙がった日より後なので、タスクにした形になる。
+// 案から足したタスク。題で結ぶ案を決め、足して完了にした日を、今から遡る日数で持つ。
+// 検証の失敗の案は、完了にした日より後に始めた作業でも挙がるので、直した後にまた挙がった形になる。
 const LINKED_ITEMS: readonly {
   readonly title: string;
   readonly daysAgo: number;
 }[] = [
   { title: FAILED_CHECK, daysAgo: 4 },
-  { title: NEARBY_CODE, daysAgo: 1 },
+  { title: NEARBY_CODE, daysAgo: 0 },
 ];
 
 // 監査の報告。指摘は、報告の並びの位置が、記録(`finding_index`)と同じになるように並べる。
@@ -426,7 +416,6 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
       runId: null,
     });
   });
-  const store = createSqliteAuditProposalStore(db);
   const numbers = new Map(
     db
       .select()
@@ -434,22 +423,20 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
       .all()
       .map((row) => [row.title, row.number]),
   );
-  for (const [title, treatment] of TREATMENTS) {
+  const numberOf = (title: string): number => {
     const number = numbers.get(title);
     if (number === undefined) throw new Error(`No proposal titled ${title}`);
-    store.setTreatment({ number, treatment });
-  }
-  // 対応する案の2つ(#5、#7)から、タスクを足した形にする。足したタスクは、足した日に、完了にする。
+    return number;
+  };
+  db.update(auditProposalsTable)
+    .set({ treatment: "dismissed" })
+    .where(inArray(auditProposalsTable.number, DISMISSED_TITLES.map(numberOf)))
+    .run();
   const linkStore = createSqliteAuditProposalLinkStore(db);
   for (const linked of LINKED_ITEMS) {
-    const proposalNumber = numbers.get(linked.title);
-    if (proposalNumber === undefined) {
-      throw new Error(`No proposal titled ${linked.title}`);
-    }
     const addedAt = new Date(now.getTime() - linked.daysAgo * DAY_MS);
     const linkedId = Bun.randomUUIDv7();
-    const added = linkStore.addLinkedWorkItem({
-      images: [],
+    linkStore.addWorkItem({
       item: {
         id: linkedId,
         title: linked.title,
@@ -457,16 +444,15 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
         description: "",
         productId: null,
         repository: null,
-        source: "ui",
+        source: "audit_proposal",
         status: "todo",
         causedBy: null,
         pattern: null,
         createdAt: addedAt,
         updatedAt: addedAt,
       },
-      proposalNumber,
+      proposalNumber: numberOf(linked.title),
     });
-    if (!added) throw new Error("The linked work item was not added");
     items.finish(linkedId, "todo", "done", {
       at: addedAt,
       actor: "human",

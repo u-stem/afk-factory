@@ -1,20 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
+import { AUDIT_PROPOSAL_STATES } from "@/server/domain/audit-proposal-standing";
 import {
   AUDIT_OFF_TEXT,
+  AUDIT_PROPOSAL_STATE_LABELS,
   AUDIT_SEVERITY_LABELS,
-  AUDIT_TREATMENT_LABELS,
   NO_AUDIT_PROPOSALS_TEXT,
   NO_AUDITS_IN_PERIOD_TEXT,
   noAuditProposalsText,
   recurrencesText,
 } from "@/shared/audit-proposal-text";
 
-describe("AUDIT_TREATMENT_LABELS", () => {
-  test("names every treatment of the server", () => {
-    const named: string[] = Object.keys(AUDIT_TREATMENT_LABELS).sort();
-    expect(named).toEqual([...AUDIT_PROPOSAL_TREATMENTS].sort());
+describe("AUDIT_PROPOSAL_STATE_LABELS", () => {
+  test("names every state of the server", () => {
+    const named: string[] = Object.keys(AUDIT_PROPOSAL_STATE_LABELS).sort();
+    expect(named).toEqual([...AUDIT_PROPOSAL_STATES].sort());
   });
 });
 

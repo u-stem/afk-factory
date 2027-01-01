@@ -1,3 +1,4 @@
+import type { AddProposalItems } from "@/server/application/add-proposal-items";
 import type { AgentGithubScope } from "@/server/application/agent-github-sessions";
 import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
@@ -350,6 +351,8 @@ export type RunWorkItemDeps = {
   readonly auditProposals: Pick<AuditProposalStore, "known" | "numbers">;
   /** 監査が見つけた不具合から、直すタスクを作る。 */
   readonly makeDefectItems: MakeDefectItems;
+  /** 繰り返し挙がった提案から、直すタスクを足す。監査の報告を書き終えるたびに呼ぶ。 */
+  readonly addProposalItems: AddProposalItems;
   /** 監査が見つけた不具合を直すタスクを足したときに呼ぶ。パターンの判断と着手を急がせる。 */
   readonly onItemsAdded: () => void;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */

@@ -19,6 +19,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
  *    - 報告が「問題なし」(`isCleanAudit`)。理由は `audit_clean`
  *    - 報告の指摘が、すべて記録された(`isRecordedAudit`)。理由は `audit_recorded`
  *    追加元が `audit` の報告は、指摘が提案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直し、見つけたコードの不具合(`readAuditDefects`)を直すタスクを足す。確認待ちに回る監査も、完了になる監査も、同じ所を通る
+ *    監査の報告を書き終えたら、繰り返し挙がった提案から、直すタスクを足す(`addProposalItems`)
  * 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
  * 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
  * 2 に入る前に止められた流れは、何も書かずに抜ける。2 の後は、止められない。
@@ -124,6 +125,7 @@ export async function concludeReported(
 }
 
 // 読めなかった指摘と、タスクにしなかった不具合の数を、ログに残す。タスクを足していれば、着手を急がせる。
+// 記録が増えたので、提案から足すタスクがないかも確かめる。報告は書いてあるので、失敗しても、実行は成功のまま残す。次の監査が、もう一度確かめる。
 function noteAuditRecord(
   { deps, run }: RunContext,
   { unreadable, left, items }: AuditReading,
@@ -139,6 +141,14 @@ function noteAuditRecord(
     );
   }
   if (items.length > 0) deps.onItemsAdded();
+  try {
+    deps.addProposalItems();
+  } catch (error) {
+    deps.logError(
+      `Failed to add the work items of the audit proposals after run ${run.id}`,
+      error,
+    );
+  }
 }
 
 // 監査の報告から読んだ、数える指摘と、見つけた不具合を直すタスク。

@@ -1,7 +1,7 @@
 import type { ScreenLink } from "@/client/lib/back-target";
 
 /** 提案の一覧のパス。 */
-export const PROPOSALS_PATH = "/proposals";
+const PROPOSALS_PATH = "/proposals";
 
 /** 提案の一覧の、見出しとパス。詳細の「戻る」が、直前の画面がわからないときに指す。 */
 export const PROPOSALS_SCREEN: ScreenLink = {

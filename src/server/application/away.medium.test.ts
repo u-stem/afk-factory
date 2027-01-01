@@ -13,7 +13,6 @@ import { humanTurnOf } from "@/server/domain/human-turn";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
-  auditProposals,
   awayPeriods,
   products,
   repositories,
@@ -1081,17 +1080,14 @@ describe("the notice about the defects", () => {
 });
 
 describe("the notice about the proposals", () => {
-  test("counts the open proposals made during the away", () => {
+  test("counts the tasks added during the away from the proposals", () => {
     const away = build();
     const view = away.start();
     setMinutes(30);
-    db.insert(auditProposals)
-      .values({
-        title: "Proposal",
-        stage: "design",
-        treatment: "open",
-        createdAt: now,
-      })
+    addItem("fix", 1, "todo");
+    db.update(workItems)
+      .set({ source: "audit_proposal", createdAt: now })
+      .where(eq(workItems.id, "fix"))
       .run();
     setMinutes(60);
 

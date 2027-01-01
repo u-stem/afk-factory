@@ -36,20 +36,36 @@ export type ProblemsView = {
 // 指摘の文を、監査の報告から読めなかったときの、問題の見出し。
 const UNREADABLE_PROBLEM_TEXT = "この問題の文は、読めませんでした";
 
+// 直した印。直した後に始めた作業で、案がまた挙がっていなければ、印を置かない。
+function fixMark(
+  { findings, workItem }: Pick<AuditProposalDetail, "findings" | "workItem">,
+  now: Date,
+  timeZone: string | undefined,
+): FixMark | undefined {
+  if (workItem === null || workItem.finishedAt === null) return undefined;
+  return findings.some(({ afterFix }) => afterFix)
+    ? {
+        itemId: workItem.id,
+        itemText: workItemRef(workItem.number),
+        day: formatDate(new Date(workItem.finishedAt), now, timeZone),
+      }
+    : undefined;
+}
+
 /**
- * 案を挙げた指摘を、起きた問題の並びにする。サーバーが返した、新しい順を保つ。
+ * 案を挙げた指摘を、起きた問題の並びにする。サーバーが返した順を保つ。直した後に始めた作業で起きた問題(`afterFix`)が先である。
  *
  * @param proposal 案の詳細。
  * @param now 今の時刻。年を書くかを決めるのに使う。
  * @param timeZone 日付を書く時間帯(IANA の名前)。省くと、ブラウザの時間帯。
  */
 export function problemsOf(
-  proposal: Pick<AuditProposalDetail, "findings" | "workItem" | "recurrences">,
+  proposal: Pick<AuditProposalDetail, "findings" | "workItem">,
   now: Date,
   timeZone?: string,
 ): ProblemsView {
   const problems = proposal.findings.map((finding, index) => ({
-    at: finding.at,
+    afterFix: finding.afterFix,
     view: {
       key: `${finding.workItemId} ${index}`,
       title: finding.text?.title ?? UNREADABLE_PROBLEM_TEXT,
@@ -66,25 +82,11 @@ export function problemsOf(
     } satisfies ProblemView,
   }));
   const [newest, ...others] = problems;
-  const { workItem, recurrences } = proposal;
-  // 直した後に挙がった案だけが、直した時刻を持つ。
-  const fixedAt = recurrences === 0 ? undefined : workItem?.finishedAt;
-  const fix =
-    workItem === null || fixedAt == null
-      ? undefined
-      : {
-          itemId: workItem.id,
-          itemText: workItemRef(workItem.number),
-          day: formatDate(new Date(fixedAt), now, timeZone),
-        };
-  // どちらも、サーバーが同じ形(UTC の ISO 8601)で返すので、文字のまま比べられる。
-  const isLater = ({ at }: { at: string }) => fixedAt != null && at > fixedAt;
+  const fix = fixMark(proposal, now, timeZone);
   return {
     newest: newest?.view,
-    later: others.filter(isLater).map(({ view }) => view),
+    later: others.filter(({ afterFix }) => afterFix).map(({ view }) => view),
     fix,
-    earlier: others
-      .filter((problem) => !isLater(problem))
-      .map(({ view }) => view),
+    earlier: others.filter(({ afterFix }) => !afterFix).map(({ view }) => view),
   };
 }

@@ -16,19 +16,16 @@ function finding(day: number, overrides: Partial<Finding> = {}): Finding {
     severity: "minor",
     at: `2026-12-${String(day).padStart(2, "0")}T01:00:00.000Z`,
     text: { title: `Problem ${day}`, body: "It broke." },
+    afterFix: false,
     ...overrides,
   };
 }
 
 function view(
   findings: readonly Finding[],
-  facts: Partial<Pick<AuditProposalDetail, "workItem" | "recurrences">> = {},
+  workItem: AuditProposalDetail["workItem"] = null,
 ) {
-  return problemsOf(
-    { findings: [...findings], workItem: null, recurrences: 0, ...facts },
-    NOW,
-    TIME_ZONE,
-  );
+  return problemsOf({ findings: [...findings], workItem }, NOW, TIME_ZONE);
 }
 
 const DONE = {
@@ -85,28 +82,27 @@ describe("problemsOf", () => {
 
   test("puts the mark of the fix between the problems after it and before it", () => {
     const { later, fix, earlier } = view(
-      [finding(15), finding(13), finding(11)],
-      { workItem: DONE, recurrences: 2 },
+      [
+        finding(13, { afterFix: true }),
+        finding(11, { afterFix: true }),
+        finding(15),
+      ],
+      DONE,
     );
 
     expect([later.map(({ title }) => title), fix, earlier.length]).toEqual([
-      ["Problem 13"],
+      ["Problem 11"],
       { itemId: "item-94", itemText: "AFK-94", day: "12月12日" },
       1,
     ]);
   });
 
   test.each([
-    ["no problem came after the fix", { workItem: DONE, recurrences: 0 }],
-    ["there is no task", { workItem: null, recurrences: 1 }],
-    [
-      "the time of the fix is unknown",
-      { workItem: { ...DONE, finishedAt: null }, recurrences: 1 },
-    ],
-  ])("leaves out the mark when %s", (_case, facts) => {
-    const { later, fix, earlier } = view([finding(15), finding(13)], facts);
-
-    expect([later, fix, earlier.length]).toEqual([[], undefined, 1]);
+    ["no problem came after the fix", DONE, false],
+    ["there is no task", null, true],
+    ["the time of the fix is unknown", { ...DONE, finishedAt: null }, true],
+  ])("leaves out the mark when %s", (_case, workItem, afterFix) => {
+    expect(view([finding(13, { afterFix })], workItem).fix).toBeUndefined();
   });
 
   test("shows nothing for a proposal without a problem", () => {

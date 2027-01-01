@@ -12,6 +12,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
   improvement: "再発防止",
   audit: "監査",
   audit_defect: "監査が見つけた不具合",
+  audit_proposal: "監査の提案",
   scheduled_check: "点検",
 };
 

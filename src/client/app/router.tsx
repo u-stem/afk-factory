@@ -1012,12 +1012,19 @@ const proposalsRoute = createRoute({
 });
 
 function ProposalsRoute() {
-  const { factory } = rootRoute.useLoaderData<typeof router>();
+  const { factory, products } = rootRoute.useLoaderData<typeof router>();
   return (
     <ProposalsPage
       {...proposalsRoute.useLoaderData<typeof router>()}
-      // ファクトリーの状態を読めていないときは、切とは言わない。
+      // ファクトリーの状態を読めていないときは、切とも、行き先がないとも言わない。
       enabled={factory?.settings.mergedAudit !== false}
+      hasDestination={
+        factory === null ||
+        liveDestination(
+          factory.settings.auditItemDestination,
+          loadedItems(products),
+        ) !== undefined
+      }
     />
   );
 }
@@ -1037,16 +1044,9 @@ const proposalRoute = createRoute({
 });
 
 function ProposalRoute() {
-  const { factory, products } = rootRoute.useLoaderData<typeof router>();
   return (
     <ProposalPage
       proposal={proposalRoute.useLoaderData<typeof router>().proposal}
-      makesAtOnce={
-        liveDestination(
-          factory?.settings.auditItemDestination ?? null,
-          loadedItems(products),
-        ) !== undefined
-      }
       now={new Date()}
     />
   );

@@ -200,7 +200,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   mergedAuditText: 4_700,
   // 提案を選ばせる文と、全件の一覧の前に書く文。一覧の行は、データなので数えない。
   auditProposalListLines: 400,
-  auditProposalDraft: 400,
+  // 前に対応した案で、前の対応を読ませ、指示の文を足す直し方を重ねさせない文を足したので上げた。書かないと、「その決まりはもう入っている」として、何も変えずに終わることが多い。前に対応した案だけに足す。
+  auditProposalDraft: 600,
   auditDefectDraft: 400,
   childDescription: 100,
   childBackground: 200,

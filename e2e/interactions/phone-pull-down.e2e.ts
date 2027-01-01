@@ -176,25 +176,6 @@ test("a dialog that would lose what was written gives way a little, and stays", 
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("a task made from a proposal stays only once its text is rewritten", async ({
-  page,
-}) => {
-  await openScreen(page, "/proposals/2", /./);
-  const make = page.getByRole("button", { name: "タスクにする" });
-  await make.tap();
-  await expectFilled(page);
-  await drawFinger(page, TOP, BOTTOM);
-  await expect(dialog(page)).toHaveCount(0);
-
-  await make.tap();
-  await expectFilled(page);
-  await title(page).fill("別の題");
-  await drawFinger(page, TOP, BOTTOM);
-
-  await expectFilled(page);
-  await expect(title(page)).toHaveValue("別の題");
-});
-
 test("a dialog that cannot be closed while it saves comes back up", async ({
   page,
 }) => {

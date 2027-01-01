@@ -1,18 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  AUDIT_PROPOSAL_TREATMENTS,
   AUDIT_PROPOSALS_PROMPT_MAX,
   auditProposalDetail,
-  type AuditProposalLink,
   type AuditProposalSource,
   type AuditSightingPlace,
   type AuditSightingRow,
   inReadingOrder,
-  isAuditProposalTreatment,
-  isEntrusted,
   type KnownAuditProposal,
-  recurrencesOf,
   selectProposalsForPrompt,
   summarizeAuditProposals,
 } from "@/server/domain/audit-proposal";
@@ -36,12 +31,51 @@ function known(
   };
 }
 
-function row(overrides: Partial<AuditSightingRow> = {}): AuditSightingRow {
+function source(
+  number: number,
+  overrides: Partial<AuditProposalSource> = {},
+): AuditProposalSource {
   return {
-    proposalNumber: 1,
+    number,
     title: "Show the diff to the review",
     stage: "レビュー",
     treatment: "open",
+    workItem: null,
+    sightings: [],
+    ...overrides,
+  };
+}
+
+const place = (
+  overrides: Partial<AuditSightingPlace> = {},
+): AuditSightingPlace => ({
+  workItemId: "audit-1",
+  workItemNumber: 10,
+  pullRequest: "acme/blog#7",
+  startedAt: T1,
+  findingIndex: 0,
+  severity: "moderate",
+  at: T1,
+  ...overrides,
+});
+
+// 案から足したタスクが完了した後に始めた作業でも、挙がった案。
+const DONE = {
+  id: "w1",
+  number: 90,
+  status: "done",
+  finishedAt: T2,
+  deleted: false,
+} as const;
+const RECURRED: Partial<AuditProposalSource> = {
+  treatment: "accepted",
+  workItem: DONE,
+  sightings: [place(), place({ workItemId: "audit-2", startedAt: T3 })],
+};
+
+function row(overrides: Partial<AuditSightingRow> = {}): AuditSightingRow {
+  return {
+    proposalNumber: 1,
     workItemId: "audit-1",
     workItemNumber: 10,
     pullRequest: "acme/blog#7",
@@ -53,24 +87,6 @@ function row(overrides: Partial<AuditSightingRow> = {}): AuditSightingRow {
 }
 
 const NO_AUDITS = { total: 0, clean: 0, found: 0, unreadable: 0 };
-
-describe("the treatments of a proposal", () => {
-  test("names the treatments", () => {
-    expect(AUDIT_PROPOSAL_TREATMENTS).toEqual([
-      "open",
-      "accepted",
-      "dismissed",
-    ]);
-  });
-
-  test.each(AUDIT_PROPOSAL_TREATMENTS)("accepts %s", (treatment) => {
-    expect(isAuditProposalTreatment(treatment)).toBe(true);
-  });
-
-  test("refuses a word that is not a treatment", () => {
-    expect(isAuditProposalTreatment("done")).toBe(false);
-  });
-});
 
 describe("selectProposalsForPrompt", () => {
   const numbers = (...proposals: readonly KnownAuditProposal[]) =>
@@ -122,21 +138,25 @@ describe("summarizeAuditProposals", () => {
     const audits = { total: 4, clean: 1, found: 2, unreadable: 0 };
 
     expect(
-      summarizeAuditProposals({ links: [], audits, rows: [] }).audits,
+      summarizeAuditProposals({ sources: [source(1)], audits, rows: [] })
+        .audits,
     ).toEqual(audits);
   });
 
   test("lists nothing when no proposal was seen", () => {
     expect(
-      summarizeAuditProposals({ links: [], audits: NO_AUDITS, rows: [] })
-        .proposals,
+      summarizeAuditProposals({
+        sources: [source(1)],
+        audits: NO_AUDITS,
+        rows: [],
+      }).proposals,
     ).toEqual([]);
   });
 
   test("counts the audits that raised a proposal", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1 }),
@@ -149,7 +169,7 @@ describe("summarizeAuditProposals", () => {
   test("counts two findings of one audit as one", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [row({ workItemId: "a" }), row({ workItemId: "a" })],
       }).proposals[0]?.count,
@@ -159,7 +179,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps one line of evidence for an audit", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [row({ workItemId: "a" }), row({ workItemId: "a" })],
       }).proposals[0]?.evidence,
@@ -169,7 +189,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps the heavier finding of an audit as its evidence", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor", fixTarget: "両方" }),
@@ -189,7 +209,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps the first of two findings with the same weight", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor", fixTarget: "両方" }),
@@ -202,7 +222,7 @@ describe("summarizeAuditProposals", () => {
   test("reports the heaviest weight among the audits", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor" }),
@@ -216,7 +236,7 @@ describe("summarizeAuditProposals", () => {
   test("reports the first and the last time", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", at: T2 }),
@@ -230,7 +250,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the evidence from the newest", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1, at: T1 }),
@@ -244,7 +264,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the audit with the larger number first when the times are equal", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1 }),
@@ -257,7 +277,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps a pull request that is unknown as null", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [row({ pullRequest: null })],
       }).proposals[0]?.evidence[0]?.pullRequest,
@@ -267,7 +287,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the proposal with more audits first", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 1, workItemId: "a" }),
@@ -281,7 +301,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the proposal seen last first when the counts are equal", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 1, workItemId: "a", at: T1 }),
@@ -294,7 +314,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the smaller number first when the counts and the times are equal", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1), source(2)],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 2, workItemId: "a" }),
@@ -304,122 +324,31 @@ describe("summarizeAuditProposals", () => {
     ).toEqual([1, 2]);
   });
 
-  test("keeps the title, the stage and the treatment of the proposal", () => {
+  test("keeps the title and the stage of the proposal", () => {
     expect(
       summarizeAuditProposals({
-        links: [],
+        sources: [source(1, { title: "Run the checks", stage: "設計" })],
         audits: NO_AUDITS,
-        rows: [row({ treatment: "accepted", stage: "設計" })],
-      }).proposals.map((proposal) => [
-        proposal.title,
-        proposal.stage,
-        proposal.treatment,
-      ]),
-    ).toEqual([["Show the diff to the review", "設計", "accepted"]]);
+        rows: [row()],
+      }).proposals.map((proposal) => [proposal.title, proposal.stage]),
+    ).toEqual([["Run the checks", "設計"]]);
   });
 
-  test("gives a proposal the work item that was linked to it", () => {
-    const workItem = {
-      id: "w1",
-      number: 90,
-      status: "todo",
-      finishedAt: null,
-    } as const;
-
+  test("tells the state, the task and the audits after it from the facts outside the period too", () => {
     expect(
       summarizeAuditProposals({
-        links: [{ proposalNumber: 1, workItem, seenAt: [T1] }],
+        sources: [source(1, RECURRED)],
         audits: NO_AUDITS,
-        rows: [row({ proposalNumber: 1 })],
-      }).proposals[0]?.workItem,
-    ).toEqual(workItem);
+        rows: [row()],
+      }).proposals[0],
+    ).toEqual(
+      expect.objectContaining({
+        state: "linked",
+        workItem: DONE,
+        recurrences: 1,
+      }),
+    );
   });
-
-  test("gives a proposal no work item when nothing was linked to it", () => {
-    expect(
-      summarizeAuditProposals({
-        links: [
-          {
-            proposalNumber: 2,
-            workItem: {
-              id: "w1",
-              number: 90,
-              status: "todo",
-              finishedAt: null,
-            },
-            seenAt: [T1],
-          },
-        ],
-        audits: NO_AUDITS,
-        rows: [row({ proposalNumber: 1 })],
-      }).proposals[0]?.workItem,
-    ).toBeNull();
-  });
-});
-
-describe("the audits that raised a proposal after its item was done", () => {
-  const linkOf = (
-    workItem: Partial<AuditProposalLink["workItem"]> = {},
-    seenAt: readonly Date[] = [T1, T3],
-  ): AuditProposalLink => ({
-    proposalNumber: 1,
-    workItem: {
-      id: "w1",
-      number: 90,
-      status: "done",
-      finishedAt: T2,
-      ...workItem,
-    },
-    seenAt,
-  });
-  const running = linkOf({ status: "running", finishedAt: null });
-
-  test.each([
-    ["one audit came later", linkOf(), 1],
-    ["two audits came later", linkOf({}, [T3, T3, T1]), 2],
-    ["every audit came earlier", linkOf({}, [T1]), 0],
-    ["an audit came at the moment it was done", linkOf({}, [T2]), 0],
-    ["no audit raised it", linkOf({}, []), 0],
-    ["the item is still in progress", running, 0],
-    ["the item has no finish time", linkOf({ finishedAt: null }), 0],
-    ["no item is linked", undefined, 0],
-  ])("are counted when %s", (_case, link, expected) => {
-    expect(recurrencesOf(link)).toBe(expected);
-  });
-
-  test.each([
-    ["an item in progress", running, true],
-    ["an item that is done", linkOf({}, [T1]), true],
-    ["an item after which it came again", linkOf(), false],
-    ["no item", undefined, false],
-  ])(
-    "decide whether the proposal is entrusted (%s)",
-    (_case, link, expected) => {
-      expect(isEntrusted(link)).toBe(expected);
-    },
-  );
-
-  test("are counted outside the period of the summary too", () => {
-    expect(
-      summarizeAuditProposals({
-        links: [linkOf()],
-        audits: NO_AUDITS,
-        rows: [row({ at: T1 })],
-      }).proposals[0]?.recurrences,
-    ).toBe(1);
-  });
-});
-
-const place = (
-  overrides: Partial<AuditSightingPlace> = {},
-): AuditSightingPlace => ({
-  workItemId: "audit-1",
-  workItemNumber: 10,
-  pullRequest: "acme/blog#7",
-  findingIndex: 0,
-  severity: "moderate",
-  at: T1,
-  ...overrides,
 });
 
 describe("inReadingOrder", () => {
@@ -451,66 +380,57 @@ describe("inReadingOrder", () => {
 });
 
 describe("auditProposalDetail", () => {
-  const source: AuditProposalSource = {
-    number: 3,
-    title: "Show the diff to the review",
-    stage: "レビュー",
-    treatment: "accepted",
-    sightings: [],
-  };
+  const proposal = source(3);
   const text = { title: "The diff is missing", body: "Nobody read it." };
 
   test("answers nothing for a proposal without a finding", () => {
     expect(
-      auditProposalDetail({ source, findings: [], link: undefined }),
+      auditProposalDetail({ source: proposal, findings: [] }),
     ).toBeUndefined();
   });
 
   test("carries the facts of the proposal", () => {
     expect(
       auditProposalDetail({
-        source,
+        source: proposal,
         findings: [{ place: place(), text }],
-        link: undefined,
       }),
     ).toMatchObject({
       number: 3,
       title: "Show the diff to the review",
       stage: "レビュー",
-      treatment: "accepted",
+      state: "once",
       workItem: null,
       recurrences: 0,
     });
   });
 
   test("keeps the order of the findings and marks a text that was not read", () => {
-    const { findingIndex: _index, ...shown } = place();
+    const { findingIndex: _index, startedAt: _startedAt, ...shown } = place();
 
     expect(
       auditProposalDetail({
-        source,
+        source: proposal,
         findings: [
           { place: place(), text },
           { place: place(), text: undefined },
         ],
-        link: undefined,
       })?.findings,
     ).toEqual([
-      { ...shown, text },
-      { ...shown, text: null },
+      { ...shown, text, afterFix: false },
+      { ...shown, text: null, afterFix: false },
     ]);
   });
 
   test("counts two findings of one audit as one", () => {
     expect(
       auditProposalDetail({
-        source,
+        source: proposal,
         findings: [
           { place: place(), text },
           { place: place({ findingIndex: 1 }), text },
           { place: place({ workItemId: "audit-2" }), text },
         ],
-        link: undefined,
       })?.count,
     ).toBe(2);
   });
@@ -521,30 +441,42 @@ describe("auditProposalDetail", () => {
   ] as const)("takes the heaviest weight of %j", (severities, expected) => {
     expect(
       auditProposalDetail({
-        source,
+        source: proposal,
         findings: severities.map((severity) => ({
           place: place({ severity }),
           text,
         })),
-        link: undefined,
       })?.severity,
     ).toBe(expected);
   });
 
   test("carries the linked item and the audits after it", () => {
-    const workItem = {
-      id: "w1",
-      number: 90,
-      status: "done",
-      finishedAt: T2,
-    } as const;
-
     expect(
       auditProposalDetail({
-        source,
+        source: source(3, RECURRED),
         findings: [{ place: place(), text }],
-        link: { proposalNumber: 3, workItem, seenAt: [T1, T3] },
       }),
-    ).toEqual(expect.objectContaining({ workItem, recurrences: 1 }));
+    ).toEqual(
+      expect.objectContaining({
+        state: "linked",
+        workItem: DONE,
+        recurrences: 1,
+      }),
+    );
+  });
+
+  test("puts the findings of the work after the fix first", () => {
+    expect(
+      auditProposalDetail({
+        source: source(3, RECURRED),
+        findings: [
+          { place: place({ workItemId: "late-audit-of-old-work" }), text },
+          { place: place({ workItemId: "new-work", startedAt: T3 }), text },
+        ],
+      })?.findings.map(({ workItemId, afterFix }) => [workItemId, afterFix]),
+    ).toEqual([
+      ["new-work", true],
+      ["late-audit-of-old-work", false],
+    ]);
   });
 });

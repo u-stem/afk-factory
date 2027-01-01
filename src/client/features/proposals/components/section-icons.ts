@@ -4,18 +4,14 @@ import {
   CircleSlashIcon,
   type LucideIcon,
   RepeatIcon,
-  RotateCcwIcon,
-  TriangleAlertIcon,
 } from "lucide-react";
 
-import type { ProposalSectionId } from "@/client/features/proposals/lib/proposal-sections";
+import type { AuditProposalState } from "@/shared/api-types";
 
-/** 区切りのアイコン。一覧の見出しと、詳細の、題の上のラベルが使う。 */
-export const SECTION_ICONS = {
-  critical: TriangleAlertIcon,
-  again: RotateCcwIcon,
-  repeated: RepeatIcon,
-  once: CircleDotIcon,
+/** 案の状態のアイコン。一覧の区切りの見出しと、詳細の、題の上のラベルが使う。 */
+export const STATE_ICONS = {
+  candidate: RepeatIcon,
   linked: CircleCheckIcon,
+  once: CircleDotIcon,
   dismissed: CircleSlashIcon,
-} as const satisfies Record<ProposalSectionId, LucideIcon>;
+} as const satisfies Record<AuditProposalState, LucideIcon>;

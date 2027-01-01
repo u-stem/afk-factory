@@ -21,6 +21,7 @@ import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import { createAddModelReview } from "@/server/application/add-model-review";
 import { createAddProduct } from "@/server/application/add-product";
+import { createAddProposalItems } from "@/server/application/add-proposal-items";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAddWorkItemWithImages } from "@/server/application/add-work-item-with-images";
@@ -87,7 +88,6 @@ import { createFinishClosedPullRequestItems } from "@/server/application/finish-
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetAuditProposal } from "@/server/application/get-audit-proposal";
-import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetDataLocation } from "@/server/application/get-data-location";
 import { createGetDockerOverview } from "@/server/application/get-docker-overview";
@@ -212,7 +212,6 @@ import { createRunScheduledChecks } from "@/server/application/run-scheduled-che
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSaveScheduledCheck } from "@/server/application/save-scheduled-check";
 import { createScreenPresence } from "@/server/application/screen-presence";
-import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
@@ -1371,7 +1370,7 @@ function startSoon() {
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
-// Issue か、点検か、監査が見つけた不具合からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
+// Issue か、点検か、監査が見つけた不具合か、監査の提案からタスクを足したら、パターンの判断を流し、着手も確かめる。判断を待つタスクは、判断が済むまで着手しない。
 function issueItemsAdded() {
   routePatternsSoon();
   startSoon();
@@ -1742,6 +1741,16 @@ const runWorkItem = createRunWorkItem({
     products: productRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+  }),
+  addProposalItems: createAddProposalItems({
+    proposals: auditProposalStore,
+    links: createSqliteAuditProposalLinkStore(db),
+    settings: settingsRepository,
+    products: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onItemsAdded: issueItemsAdded,
+    log: logLine,
   }),
   onItemsAdded: issueItemsAdded,
   readProductStage: (git, fullName, sha) =>
@@ -2214,18 +2223,11 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
     "Error in the pull request re-review:",
   ),
 });
-// 案から作るタスクの結びの保存先。「タスクにする」の追加と、「対応する」の扱いの変更が、同じものを使う。
-const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
-// 案から、タスクの下書きを作る。画面の「タスクにする」と、「対応する」で足すタスクが、同じ下書きを使う。
-const getAuditProposalDraft = createGetAuditProposalDraft({
-  proposals: auditProposalStore,
-});
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていないタスクの数に上限を掛ける。画面の入口は、上限を受けない。
 const addWorkItem = createAddWorkItem({
   repository,
   products: productRepository,
-  links: auditProposalLinks,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   // パターンを選ばずに足したタスクを、次の間隔を待たずに判断する。
@@ -3036,19 +3038,6 @@ const apiUseCases: ApiUseCases = {
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 案1つと、案を挙げた指摘の文を読む。画面の詳細だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposal: createGetAuditProposal({ proposals: auditProposalStore }),
-  // 案から、タスクの下書きを作る。画面の「タスクにする」だけが呼ぶ。MCP の入口には渡さない。
-  getAuditProposalDraft,
-  // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」でタスクも足す。MCP の入口には渡さない。
-  setAuditProposalTreatment: createSetAuditProposalTreatment({
-    proposals: auditProposalStore,
-    links: auditProposalLinks,
-    draft: getAuditProposalDraft,
-    settings: settingsRepository,
-    products: productRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-    onJudgementWaiting: routePatternsSoon,
-  }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({
     repository: createSqliteSettingChangeRepository(db),

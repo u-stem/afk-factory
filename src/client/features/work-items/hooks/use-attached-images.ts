@@ -27,7 +27,6 @@ export type AttachedImages = ReturnType<typeof useAttachedImages>;
  * 枚数だけを、このタブの sessionStorage に置く。読み込み直して画像が消えたら、`lostCount` で伝える。
  * ファイルは、付けた順に1組ずつ読む。続けて付けても、並びと枚数の判定が崩れないようにするため。
  *
- * @param remembers 枚数を sessionStorage に置くか。用意した入力から開くダイアログは、閉じると画像を捨てるので、置かない。
  * @returns `images` は付けている画像。`refusals` は最後に断った画像で、`refusalRound` は断った回数(同じ文でも読み上げ直すための `key`)。
  *   `lostCount` は、読み込み直して消えた枚数で、伝えることがなければ 0。`buttonRef` は、付けるボタンに付ける ref。
  *   `current` は、描画を待たずに、今の画像を返す。
@@ -37,14 +36,14 @@ export type AttachedImages = ReturnType<typeof useAttachedImages>;
  *   `settle` は、読んでいる途中の画像を待ち、付いている画像を返す。待つ間に断った画像があるか、空にされたら undefined。
  *   `refuse` は、サーバーが断った画像を出す。2つ目の引数が真なら、付けるボタンへフォーカスを移す。
  */
-export function useAttachedImages(remembers: boolean) {
+export function useAttachedImages() {
   const [images, setImages] = useState<readonly AttachedImage[]>([]);
   const [refused, setRefused] = useState<{
     readonly round: number;
     readonly items: readonly ImageRefusal[];
   }>({ round: 0, items: [] });
   const [lostCount, setLostCount] = useState(() =>
-    remembers ? readImageCount(tabStorage()) : 0,
+    readImageCount(tabStorage()),
   );
   // 保存とファイルの読み出しは描画をまたぐので、今の画像は ref でも持つ。
   const latest = useRef(images);
@@ -57,9 +56,7 @@ export function useAttachedImages(remembers: boolean) {
   const reading = useRef(Promise.resolve());
   const nextId = useRef(0);
 
-  const remember = (count: number) => {
-    if (remembers) writeImageCount(tabStorage(), count);
-  };
+  const remember = (count: number) => writeImageCount(tabStorage(), count);
 
   const update = (next: readonly AttachedImage[]) => {
     latest.current = next;

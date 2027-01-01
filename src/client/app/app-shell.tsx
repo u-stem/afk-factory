@@ -49,10 +49,7 @@ import { AddProductDialog } from "@/client/features/products/components/add-prod
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
 import { loadedItems } from "@/client/features/products/lib/product-list";
-import {
-  AddWorkItemDialog,
-  SeededAddWorkItemDialog,
-} from "@/client/features/work-items/components/add-work-item-dialog";
+import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { settlesSoon } from "@/client/features/work-items/lib/item-settling";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
@@ -67,10 +64,8 @@ import {
 } from "@/client/hooks/use-outdated-screen";
 import { useScreenActivity } from "@/client/hooks/use-screen-activity";
 import { useScreenPresence } from "@/client/hooks/use-screen-presence";
-import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { useStaleData } from "@/client/hooks/use-stale-data";
 import { isOnScreen } from "@/client/lib/arrival-focus";
-import { liveDestination } from "@/client/lib/audit-item-destination";
 import { awayPresence } from "@/client/lib/away-presence";
 import { isPlainClick } from "@/client/lib/click";
 import { listPath } from "@/client/lib/list-paths";
@@ -140,7 +135,6 @@ export function AppShell() {
   useTrackPreviousScreens();
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
-  const { setOpen: setSeededAddDialogOpen } = useSeededAddDialog();
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   // スマホの幅で、下の帯の隣にあるボタン。アシスタントを閉じたときに、フォーカスを戻す。
@@ -261,11 +255,9 @@ export function AppShell() {
       subscribeNavigationStart(router, (event) => {
         if (!event.pathChanged) return;
         setAddDialogOpen(false);
-        // 用意した入力から開いた追加のダイアログも、同じく閉じる。開いたままだと、別の画面の上に残るため。
-        setSeededAddDialogOpen(false);
         setAddProductOpen(false);
       }),
-    [router, setAddDialogOpen, setSeededAddDialogOpen, setAddProductOpen],
+    [router, setAddDialogOpen, setAddProductOpen],
   );
 
   // 一覧では、そのまま開く。ほかの画面と履歴からは、追加した行が並ぶ一覧へ移ってから開く。閉じた後に、行が入ったことが後ろに見えるため。
@@ -394,17 +386,6 @@ export function AppShell() {
             />
             {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
             <AddWorkItemDialog
-              products={loadedItems(products)}
-              pageProductId={pageProductId}
-              setups={setups}
-            />
-            {/* 提案の詳細の「タスクにする」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
-            {/* 提案からは、設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
-            <SeededAddWorkItemDialog
-              destination={liveDestination(
-                factory?.settings.auditItemDestination ?? null,
-                loadedItems(products),
-              )}
               products={loadedItems(products)}
               pageProductId={pageProductId}
               setups={setups}

@@ -278,14 +278,14 @@ describe("awayNoticeOf", () => {
     });
   });
 
-  test("says how many proposals are new", () => {
+  test("says how many tasks came from the proposals", () => {
     const notice: AwayNotice = { kind: "proposal", count: 3 };
     expect(awayNoticeOf(notice)).toEqual({
       key: "proposal",
       kind: "proposal",
-      title: "新しい提案が3件あります",
+      title: "監査の提案から、タスクを3件追加しました",
       note: undefined,
-      target: "proposals",
+      target: "tasks",
     });
   });
 
