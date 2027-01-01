@@ -414,6 +414,8 @@ Claude に、消す操作として伝わります。
 
 - `restore_work_item` と `stop_auto_run` は、前から成功を返します
 - `move_work_item` と `update_work_item` は、同じ引数なら、呼び直しても何も変わりません
+- `uncancel_work_item` で戻した親が、そのまま完了になったときは、呼び直すと `not_undoable` を返します
+  - サブタスクが、中止の間にすべて完了していたときです
 - `delete_work_item` の呼び直しは、`Not Found` を返します
   - 削除したタスクは、番号でも引けないためです
 - `retry_work_item` の呼び直しは、`not_retryable` を返します
