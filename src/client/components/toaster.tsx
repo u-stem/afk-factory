@@ -6,6 +6,7 @@ import { Phrases } from "@/client/components/phrases";
 import { QuotedText } from "@/client/components/quoted-text";
 import { useTheme } from "@/client/hooks/use-theme";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
+import { errorToastMs } from "@/client/lib/toast-duration";
 import { toasterPlacement, type ToastPlace } from "@/client/lib/toast-place";
 
 // React.CSSProperties は CSS 変数を持たない。
@@ -46,7 +47,7 @@ const UNDO_TOAST_DURATION_MS = 10_000;
  * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
  *
  * 積み重ねは、sonner の既定に従う。位置は、右下のアシスタントのボタンと枠を避ける(`toast-place.ts`)。
- * 出ている時間も既定に従う。ただし、「元に戻す」を持つトーストは長く出す(`notifyUndoable`)。
+ * 出ている時間も既定に従う。ただし、「元に戻す」を持つトーストは長く出し(`notifyUndoable`)、エラーのトーストは、文の長さに合わせる(`errorToastMs`)。
  * 読み上げは、sonner の `aria-live` の領域が受け持つ。
  * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
  */
@@ -78,7 +79,8 @@ export function Toaster({ place }: { place: ToastPlace }) {
   );
 }
 
-// 長い文で、トーストが一覧を広く覆わないよう、2行で切る。全文は読み上げで伝わる。
+// 結果を伝えるだけの文は、トーストが一覧を広く覆わないよう、2行で切る。全文は読み上げで伝わる。
+// エラーの文は切らない(`notifyError`)。後ろに、することを書いているため。
 // 切る指定は、タイトルの欄ではなく文の側に置く。名前を括弧に入れた文(QuotedText)は1行に収めるので、2行で切る箱に入れないため。
 function ClampedText({ text }: { text: string }) {
   return (
@@ -178,7 +180,7 @@ export function notifyDone(message: string | QuotedMessage): void {
  * @param retry 「もう一度試す」で呼ぶ関数。
  */
 export function notifyRetryableError(message: string, retry: () => void): void {
-  toast.error(<ClampedText text={message} />, {
+  toast.error(<Phrases text={message} />, {
     action: {
       label: "もう一度試す",
       onClick: () => {
@@ -193,18 +195,16 @@ export function notifyRetryableError(message: string, retry: () => void): void {
 /**
  * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
  *
- * @param message 知らせる文。文節の切れ目でだけ改行する。
- * @param undo 「元に戻す」で呼ぶ関数。省くと、操作を置かず、既定の時間で消える。
+ * @param message 知らせる文。文節の切れ目でだけ改行し、切らずに最後まで出す。
+ * @param undo 「元に戻す」で呼ぶ関数。省くと、操作を置かず、文を読める時間だけ出す(`errorToastMs`)。
  */
 export function notifyError(message: string, undo?: () => void): void {
-  if (undo === undefined) {
-    toast.error(<ClampedText text={message} />);
-    return;
-  }
-  toast.error(<ClampedText text={message} />, {
-    action: undoAction(undo),
-    duration: UNDO_TOAST_DURATION_MS,
-  });
+  toast.error(
+    <Phrases text={message} />,
+    undo === undefined
+      ? { duration: errorToastMs(message) }
+      : { action: undoAction(undo), duration: UNDO_TOAST_DURATION_MS },
+  );
 }
 
 /**
