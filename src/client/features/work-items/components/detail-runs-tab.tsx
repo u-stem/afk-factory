@@ -41,6 +41,7 @@ import {
 } from "@/client/lib/config-issue-text";
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
 import { ciRepairNotice } from "@/shared/ci-repair-text";
+import { currentRunOf } from "@/shared/current-run";
 import { type Gate, unapprovedRequirementsOf } from "@/shared/gate-review";
 import { mockupRevisionProgressText } from "@/shared/mockup-revision-text";
 import {
@@ -49,6 +50,7 @@ import {
 } from "@/shared/pull-request-conflict-text";
 import { commentIntakeNotice } from "@/shared/request-entry-text";
 import { bandShowsStopReason, continuationHoldOf } from "@/shared/run-labels";
+import { shownStatusOf } from "@/shared/shown-status";
 
 // 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
 function IssueChangeSection({
@@ -199,7 +201,7 @@ export function DetailRunsTab({
     <>
       {/* タスクが進まない理由。説明のタブはタスクの中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
       <StallNotice
-        status={item.status}
+        status={shownStatusOf(item.status, currentRunOf(item.status, runs))}
         text={stallText}
         label={stallLabel}
         items={configIssueItems}

@@ -308,6 +308,18 @@ describe("afktory continue", () => {
     ]);
   });
 
+  test("tells how to start over when the folder of the work is gone", async () => {
+    const result = await cli(["continue", "16"], {
+      ...WAITING,
+      [CONTINUE]: conflict("worktree_missing"),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      "afktory: 作業のフォルダが見つからないため、続けられません。やり直してください。\n  やり直すには: afktory retry 16\n",
+    ]);
+  });
+
   test("tells to read the stop again when it changed", async () => {
     const result = await cli(["continue", "16"], {
       ...WAITING,

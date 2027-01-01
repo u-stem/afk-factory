@@ -21,6 +21,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { REPOSITORY_DENIALS } from "@/server/domain/repository-access";
+import { isDecisionPauseReason } from "@/server/domain/run";
 import { isDockerProblem } from "@/server/domain/start-blocker";
 import {
   cleanUntrustedText,
@@ -30,6 +31,7 @@ import {
   type UntrustedPart,
 } from "@/server/domain/untrusted-text";
 import type { UsageWindow } from "@/server/domain/usage-window";
+import type { WorkItemStatus } from "@/server/domain/work-item";
 import { workItemRef } from "@/server/domain/work-item-ref";
 
 // アシスタントに渡す、今の状況の文を作る。どれも、渡された値だけから決まる。
@@ -74,7 +76,10 @@ export type AssistantListedItem = Pick<
   | "factoryWait"
   | "stopResume"
 > & {
-  readonly run: Pick<Run, "phase" | "pauseReason" | "failureKind"> | null;
+  readonly run: Pick<
+    Run,
+    "phase" | "pauseReason" | "resumeRequestedAt" | "failureKind"
+  > | null;
 };
 
 /** 状況を作るのに読む、タスクの詳細。 */
@@ -105,6 +110,7 @@ export type AssistantRun = Pick<
   | "phase"
   | "result"
   | "pauseReason"
+  | "resumeRequestedAt"
   | "failureKind"
   | "failureDetail"
   | "failedCheck"
@@ -193,9 +199,29 @@ export function factoryStatusPart(
   return { label: "factory-status", text: lines.join("\n") };
 }
 
+// 状態の呼び名。画面と同じく、人の判断を待つ一時停止は、確認待ちと呼ぶ(`src/shared/shown-status.ts` の `shownStatusOf`)。
+function statusWords(
+  status: WorkItemStatus,
+  run: Pick<Run, "pauseReason"> | null | undefined,
+): string {
+  const confirming =
+    status === "paused" && isDecisionPauseReason(run?.pauseReason ?? null);
+  return STATUS_WORDS[confirming ? "in_review" : status];
+}
+
+// 人が確かめ終えて、続きが始まるのを待つだけの一時停止か。理由の文は、確かめるよう言うので、この間は使わない。
+function isConfirmed(
+  run: Pick<Run, "pauseReason" | "resumeRequestedAt">,
+): boolean {
+  return (
+    isDecisionPauseReason(run.pauseReason) && run.resumeRequestedAt !== null
+  );
+}
+
 // 一時停止の理由。ファクトリーが自分で再開するか、しないかが決まっていれば、添える。
 function pauseNotes(item: AssistantListedItem): readonly string[] {
   if (item.status !== "paused" || item.run?.pauseReason == null) return [];
+  if (isConfirmed(item.run)) return [FACTORY_WAITS];
   const reason = PAUSE_WORDS[item.run.pauseReason];
   switch (item.stopResume) {
     case "will_resume":
@@ -260,7 +286,7 @@ function listedLine(item: AssistantListedItem): string {
       : []),
     ...waitNotes(item),
   ];
-  const head = `- ${titleWords(item)} ${KIND_WORDS[item.kind]}、${STATUS_WORDS[item.status]}`;
+  const head = `- ${titleWords(item)} ${KIND_WORDS[item.kind]}、${statusWords(item.status, item.run)}`;
   return notes.length === 0 ? head : `${head}: ${notes.join("。")}`;
 }
 
@@ -317,21 +343,33 @@ export function viewPart(
   return { label: "current-screen", text: `見ている画面: ${screen}${item}` };
 }
 
-const RESULT_WORDS: Readonly<Record<Run["result"], string>> = {
-  running: "進行中",
-  paused: "一時停止",
-  succeeded: "成功",
-  failed: "失敗",
-  canceled: "中止",
-};
+// 一時停止は、理由で呼び名が変わるので、ここに置かない(`statusWords`)。
+const RESULT_WORDS: Readonly<Record<Exclude<Run["result"], "paused">, string>> =
+  {
+    running: "進行中",
+    succeeded: "成功",
+    failed: "失敗",
+    canceled: "中止",
+  };
+
+// 実行が止まっている理由。見出しは、画面の呼び名にする。
+function pauseLines(run: AssistantRun): readonly string[] {
+  if (run.pauseReason === null) return [];
+  if (isConfirmed(run)) return [`- ${FACTORY_WAITS}`];
+  return [
+    `- ${statusWords("paused", run)}の理由: ${PAUSE_WORDS[run.pauseReason]}`,
+  ];
+}
 
 function lastRunLines(run: AssistantRun | undefined): readonly string[] {
   if (run === undefined) return ["- 実行: まだありません"];
+  const result =
+    run.result === "paused"
+      ? statusWords("paused", run)
+      : RESULT_WORDS[run.result];
   return [
-    `- 最後の実行: ${RESULT_WORDS[run.result]}（段階は${PHASE_WORDS[run.phase]}）`,
-    ...(run.pauseReason === null
-      ? []
-      : [`- 一時停止の理由: ${PAUSE_WORDS[run.pauseReason]}`]),
+    `- 最後の実行: ${result}（段階は${PHASE_WORDS[run.phase]}）`,
+    ...pauseLines(run),
     ...(run.failureKind === null
       ? []
       : [`- 失敗の理由: ${FAILURE_WORDS[run.failureKind]}`]),
@@ -401,7 +439,7 @@ export function workItemParts(
   const facts = [
     `- タスク: ${titleWords(item)}`,
     `- 種別: ${KIND_WORDS[item.kind]}`,
-    `- 状態: ${STATUS_WORDS[item.status]}`,
+    `- 状態: ${statusWords(item.status, latest)}`,
     `- リポジトリ: ${toSingleLine(item.effectiveRepository ?? "未定", TEXT_LIMITS.title)}`,
     ...startLines(item),
     ...waitNotes(item).map((note) => `- ${note}`),

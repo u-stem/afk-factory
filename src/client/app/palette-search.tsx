@@ -11,6 +11,7 @@ import {
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { rowTarget } from "@/client/features/work-items/lib/row-target";
 import { createWorkItemSearch } from "@/client/features/work-items/lib/work-item-search";
+import { shownStatusOf } from "@/shared/shown-status";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -29,14 +30,15 @@ const findWorkItems = createWorkItemSearch<WorkItemSummary>({
 });
 
 function toPaletteWorkItem(item: WorkItemSummary) {
+  const status = shownStatusOf(item.status, item.run);
   return {
     id: item.id,
     title: item.title,
     number: workItemRef(item.number),
     icon: (
       <>
-        <StatusIcon status={item.status} className="text-muted-foreground" />
-        <span className="sr-only">{STATUS_LABELS[item.status]}</span>
+        <StatusIcon status={status} className="text-muted-foreground" />
+        <span className="sr-only">{STATUS_LABELS[status]}</span>
       </>
     ),
     target: rowTarget(item),

@@ -33,7 +33,7 @@ describe("statusToneOf", () => {
   ])(
     "calls for the person when the next move is theirs (%s)",
     (_case, given, expected) => {
-      expect(statusToneOf(given)).toBe(expected);
+      expect(statusToneOf(given, undefined)).toBe(expected);
     },
   );
 
@@ -46,7 +46,23 @@ describe("statusToneOf", () => {
       item("reported", { findingFixWait: "fix_running" }),
     ],
   ])("is live while the factory moves next (%s)", (_case, given) => {
-    expect(statusToneOf(given)).toBe("live");
+    expect(statusToneOf(given, undefined)).toBe("live");
+  });
+
+  test("calls for the person while a design waits to be confirmed", () => {
+    expect(
+      statusToneOf(item("paused"), {
+        resumeRequested: false,
+      }),
+    ).toBe("call");
+  });
+
+  test("is live once the person has let a paused run go on", () => {
+    expect(
+      statusToneOf(item("paused"), {
+        resumeRequested: true,
+      }),
+    ).toBe("live");
   });
 
   test.each<[string, SectionItem]>([
@@ -54,6 +70,6 @@ describe("statusToneOf", () => {
     ["canceled", item("canceled")],
     ["on hold", item("on_hold")],
   ])("is quiet when nobody moves next (%s)", (_case, given) => {
-    expect(statusToneOf(given)).toBe("quiet");
+    expect(statusToneOf(given, undefined)).toBe("quiet");
   });
 });

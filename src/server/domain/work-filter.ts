@@ -66,7 +66,12 @@ type Choice<Field extends string, Value> = {
   readonly not?: true | undefined;
 };
 
-/** 値を並べて選ぶ条件。プロダクトの null は、未定(消されたプロダクトを含む)を表す。 */
+/**
+ * 値を並べて選ぶ条件。
+ *
+ * プロダクトの null は、未定(消されたプロダクトを含む)を表す。
+ * 状態は、画面に出す状態で比べる。人の判断を待つ一時停止は、`paused` ではなく、`in_review` に当たる。
+ */
 export type FilterChoice =
   | Choice<"kind", WorkItemKind>
   | Choice<"product", string | null>

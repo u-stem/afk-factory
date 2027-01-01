@@ -381,6 +381,11 @@ describe("continueConflictOf", () => {
       { reason: "not_continuable" },
       "not_continuable",
     ],
+    [
+      "a reason that says the folder of the work is gone",
+      { reason: "worktree_missing" },
+      "worktree_missing",
+    ],
     ["a reason that is unknown", { reason: "new" }, "not_continuable"],
     ["a body without a reason", {}, "not_continuable"],
     ["a body that is null", null, "not_continuable"],
@@ -394,6 +399,8 @@ describe("continueConflictOf", () => {
       not_continuable: "このタスクは、今は続けられません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確認してください。",
+      worktree_missing:
+        "作業のフォルダが見つからないため、続けられません。やり直してください。",
     });
   });
 });

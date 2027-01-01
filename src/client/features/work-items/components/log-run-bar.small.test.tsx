@@ -9,6 +9,7 @@ function runOf(attempt: number) {
     id: `run-${attempt}`,
     attempt,
     result: "succeeded",
+    pauseReason: null,
     inputRequest: null,
     requirementsRedone: false,
     designRedone: false,

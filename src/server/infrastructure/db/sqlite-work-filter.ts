@@ -14,7 +14,7 @@ import {
 
 import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
-import type { RunResult } from "@/server/domain/run";
+import { DECISION_PAUSE_REASONS, type RunResult } from "@/server/domain/run";
 import {
   type FilterCaution,
   type FilterChoice,
@@ -25,7 +25,11 @@ import {
   filterPatterns,
   type WorkFilter,
 } from "@/server/domain/work-filter";
-import type { WorkItemKind, WorkItemSource } from "@/server/domain/work-item";
+import type {
+  WorkItemKind,
+  WorkItemSource,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
 import { searchTermsOf } from "@/server/domain/work-item-search";
 import {
   githubIssues,
@@ -94,11 +98,24 @@ const COST = sql`(
   WHERE ${runs.workItemId} = ${workItems.id}
 )`;
 
+const PAUSED: WorkItemStatus = "paused";
+const IN_REVIEW: WorkItemStatus = "in_review";
+
+// 画面に出す状態。人の判断を待つ一時停止は、確認待ちとして出す(`src/shared/shown-status.ts` の `shownStatusOf`)。
+const SHOWN_STATUS = sql`CASE WHEN ${workItems.status} = ${PAUSED} AND (
+  SELECT ${runs.pauseReason} FROM ${runs}
+  WHERE ${runs.workItemId} = ${workItems.id}
+  ORDER BY ${NEWEST_RUN} LIMIT 1
+) IN (${sql.join(
+  DECISION_PAUSE_REASONS.map((reason) => sql`${reason}`),
+  sql`, `,
+)}) THEN ${IN_REVIEW} ELSE ${workItems.status} END`;
+
 // 値を選ぶ条件が比べるもの。
 const CHOICE_VALUE = {
   kind: workItems.kind,
   product: products.id,
-  status: workItems.status,
+  status: SHOWN_STATUS,
   source: workItems.source,
   caution: CURRENT_CAUTION,
   documents: workItems.pattern,

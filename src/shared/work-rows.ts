@@ -1,5 +1,6 @@
 import type { StartBlocker, WorkItemSummary } from "@/shared/api-types";
 import { type ChildrenProgressField } from "@/shared/children-progress-text";
+import { shownStatusOf } from "@/shared/shown-status";
 import { waitsForStart } from "@/shared/start-after-text";
 import {
   autoRunOffNoteOf,
@@ -132,9 +133,11 @@ const TURN_ORDER: readonly (SectionId | undefined)[] = [
   "awaiting_children",
 ];
 
+// 画面に出す状態で並べる。要件や設計の確認は、ほかの確認待ちと同じ所に並ぶ。
 // 表にないものは、末尾に置く。サブタスクを中止した親が、残りのサブタスクを待っているときである。
 function turnRank({ item }: WorkRow<WorkListItem>): number {
-  const rank = TURN_ORDER.indexOf(sectionOf(item));
+  const status = shownStatusOf(item.status, item.run);
+  const rank = TURN_ORDER.indexOf(sectionOf({ ...item, status }));
   return rank === -1 ? TURN_ORDER.length : rank;
 }
 

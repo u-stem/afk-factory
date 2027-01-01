@@ -51,6 +51,7 @@ function run(
     id,
     attempt,
     result,
+    pauseReason: null,
     inputRequest,
     requirementsRedone: false,
     designRedone: false,

@@ -57,6 +57,15 @@ const CI_REVIEW = {
   title: "ワークフローを直す",
 } as const;
 
+const CUT_OFF = {
+  key: "paused:run-4",
+  kind: "decision_needed",
+  reason: "factory_stopped",
+  workItemId: "w4",
+  workItemNumber: 1,
+  title: "途切れた実行",
+} as const;
+
 describe("renderStatus", () => {
   test("names the factory and its version first", () => {
     expect(render(withAutoRun({})).slice(0, 2)).toEqual([
@@ -608,13 +617,30 @@ describe("renderStatus: counts that the list already says", () => {
     );
   });
 
+  test("keeps the run that was cut off among the pauses, as the list does", () => {
+    const state = withAutoRun({
+      pausedCount: 3,
+      attention: [CUT_OFF, GATE_REVIEW],
+    });
+
+    expect(render(state).at(-1)).toBe("    一時停止  2件");
+  });
+
+  test("leaves out the pauses when each one is listed", () => {
+    const state = withAutoRun({ pausedCount: 1, attention: [CUT_OFF] });
+
+    expect(render(state).at(-1)).toBe(
+      "    ログイン  ログインしています（期限: 12月27日）",
+    );
+  });
+
   test("keeps the pauses that do not wait for a decision", () => {
     const state = withAutoRun({
       pausedCount: 2,
       attention: [CI_REVIEW],
     });
 
-    expect(render(state).at(-1)).toBe("    一時停止  2件");
+    expect(render(state).at(-1)).toBe("    一時停止  1件");
   });
 
   test("keeps the pull requests that wait for a check", () => {

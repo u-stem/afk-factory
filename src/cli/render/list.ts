@@ -24,6 +24,7 @@ import {
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
+import { shownStatusOf } from "@/shared/shown-status";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 import { type SectionFactory, todoNoteOf } from "@/shared/work-item-sections";
@@ -37,23 +38,48 @@ import {
 } from "@/shared/work-rows";
 import { workStateOf } from "@/shared/work-state";
 
+/** `--status` の指定。 */
+export type StatusChoice = {
+  /** 指定に当たる状態。1つ以上。 */
+  readonly statuses: readonly WorkItemStatus[];
+  /** 画面の名前で指定したか。画面に出す状態(`shownStatusOf`)で比べる。API の名前なら、記録の状態で比べる。 */
+  readonly byLabel: boolean;
+  /** 空の文に出す名前。API の名前の指定では、同じ名前のほかの状態が残っていることがあるので、API の名前を添える。 */
+  readonly name: string;
+};
+
+/**
+ * タスクが、`--status` の指定に当たるかを答える。
+ *
+ * @param item 一覧のタスク。
+ * @param choice 指定。
+ */
+export function isChosen(
+  item: Pick<WorkItemSummary, "status" | "run">,
+  { statuses, byLabel }: StatusChoice,
+): boolean {
+  return statuses.includes(
+    byLabel ? shownStatusOf(item.status, item.run) : item.status,
+  );
+}
+
 /**
  * 状態で絞った一覧が空のときの文を決める。
  *
  * 絞っていないときは、画面の空の表示と同じ文である(`shared/empty-text.ts`)。
- * 絞ったときは、タスクがないのではなく、その状態のタスクがないことを伝える。画面の状態の名前で書く。
+ * 絞ったときは、タスクがないのではなく、その状態のタスクがないことを伝える。
  *
- * @param status 絞った状態。絞っていなければ undefined。
+ * @param status 絞った状態の名前。絞っていなければ undefined。
  * @param inProduct プロダクトで絞っているか。
  * @param otherwise 状態で絞っていないときの文。
  */
 function emptyText(
-  status: WorkItemStatus | undefined,
+  status: string | undefined,
   inProduct: boolean,
   otherwise: string,
 ): string {
   if (status === undefined) return otherwise;
-  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}のタスクはありません。`;
+  return `${inProduct ? "このプロダクトの" : ""}${status}のタスクはありません。`;
 }
 
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
@@ -121,7 +147,12 @@ function stateCell(row: ListRow, section: WorkSectionId, env: RenderEnv): Cell {
   if (state !== undefined) {
     return markedCell(env.style, WORK_STATE_MARKS[state.mark], state.label);
   }
-  return { text: section === "turn" ? STATUS_LABELS[item.status] : "" };
+  return {
+    text:
+      section === "turn"
+        ? STATUS_LABELS[shownStatusOf(item.status, item.run)]
+        : "",
+  };
 }
 
 // 行がどのタスクにつながるか。`afktory show` に渡せるよう、番号で言う。
@@ -189,7 +220,7 @@ function toRow(
  * @param list 終わっていないタスクの一覧。絞る前のすべてを渡す。親と元のタスクを引くためである。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
- * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
+ * @param filter 絞った条件(プロダクトと状態の指定。絞っていなければ undefined)と、自動進行の入切。
  *   状態で絞っていれば、仕事にまとめず、どのタスクも1行にする。
  *   入切は、見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
  * @returns 出力する行。
@@ -200,19 +231,18 @@ export function renderUnfinished(
   env: RenderEnv,
   filter: {
     readonly product: Safe<Product> | undefined;
-    readonly statuses: readonly WorkItemStatus[] | undefined;
+    readonly status: StatusChoice | undefined;
     readonly factory: SectionFactory | undefined;
   },
 ): string[] {
   const { items } = list;
-  const { product, statuses, factory } = filter;
-  const sections = sectionsOf(items, env, statuses, product?.id);
+  const { product, status, factory } = filter;
+  const sections = sectionsOf(items, env, status, product?.id);
   if (sections.length === 0) {
     const inProduct = product !== undefined;
     return [
       emptyText(
-        // 当たる状態は、同じ名前を持つので、どれで引いても同じ文になる。
-        statuses?.[0],
+        status?.name,
         inProduct,
         unfinishedEmptyText(inProduct, doneCountOf(list, product)),
       ),
@@ -261,14 +291,14 @@ export function renderUnfinished(
 function sectionsOf(
   items: readonly Safe<WorkItemSummary>[],
   env: RenderEnv,
-  statuses: readonly WorkItemStatus[] | undefined,
+  status: StatusChoice | undefined,
   productId: string | undefined,
 ): readonly {
   readonly id: WorkSectionId;
   readonly rows: readonly ListRow[];
 }[] {
   const { sections, auditing } = workListOf(items, env.now.getTime(), {
-    flat: statuses !== undefined,
+    flat: status !== undefined,
   });
   return WORK_SECTIONS.map((id) => ({
     id,
@@ -278,7 +308,7 @@ function sectionsOf(
     ].filter(
       ({ work, item }) =>
         (productId === undefined || work.productId === productId) &&
-        (statuses === undefined || statuses.includes(item.status)),
+        (status === undefined || isChosen(item, status)),
     ),
   })).filter(({ rows }) => rows.length > 0);
 }
@@ -324,7 +354,7 @@ export function renderFinished(
   if (page.items.length === 0) {
     return [
       emptyText(
-        filter.status,
+        filter.status === undefined ? undefined : STATUS_LABELS[filter.status],
         filter.inProduct,
         doneEmptyText(filter.inProduct),
       ),

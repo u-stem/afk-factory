@@ -120,6 +120,16 @@ describe("workListOf", () => {
     ).toEqual({ live: ["answered", "reviewed", "merged"] });
   });
 
+  test("puts a design to be confirmed among what waits to be confirmed, before the other stops", () => {
+    expect(
+      read([
+        item("cut off", { ...pausedRun("factory_stopped"), turn: "failure" }),
+        item("design", { ...pausedRun("design_review"), turn: "approval" }),
+        item("pull request", { status: "in_review", turn: "pull_request" }),
+      ]),
+    ).toEqual({ turn: ["design", "pull request", "cut off"] });
+  });
+
   test("keeps an item that the person paused with the held ones", () => {
     expect(read([item("paused", pausedRun("user"))])).toEqual({
       held: ["paused"],
@@ -147,7 +157,7 @@ describe("workListOf", () => {
         item("question", { status: "awaiting_input", turn: "question" }),
       ]),
     ).toEqual({
-      turn: ["question", "failed", "second", "result", "approval", "merged"],
+      turn: ["question", "failed", "approval", "second", "result", "merged"],
     });
   });
 

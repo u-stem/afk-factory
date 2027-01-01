@@ -12,9 +12,11 @@ import { usageError } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import {
   finishedNotice,
+  isChosen,
   type MoreFinished,
   renderFinished,
   renderUnfinished,
+  type StatusChoice,
   unfinishedNotice,
 } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
@@ -58,24 +60,28 @@ function isFinishedStatus(status: WorkItemStatus): boolean {
  * 状態の指定を読む。API の名前(`on_hold`)も、画面の名前(`保留`)も受ける。
  *
  * API の名前は、状態を1つに決める。画面の名前は、その名前を持つ状態すべてに当たる。
- * 「確認待ち」は、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)の両方である。
+ * 「確認待ち」は、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)の両方である。要件、設計、ワークフローの変更の確認を待つ一時停止も、画面と同じく当たる(`isChosen`)。
  *
  * @param text `--status` の値。
- * @returns 指定に当たる状態。1つ以上。
+ * @returns 指定に当たる状態と、画面の名前で指定したか。
  * @throws {CliError} 状態にない値(使い方の誤り)。
  */
-export function parseStatuses(text: string): readonly WorkItemStatus[] {
+export function parseStatuses(text: string): StatusChoice {
   const wanted = text.trim();
-  const named = Object.keys(STATUS_LABELS)
+  const apiName = wanted.toLowerCase();
+  if (isStatus(apiName)) {
+    return {
+      statuses: [apiName],
+      byLabel: false,
+      name: `${STATUS_LABELS[apiName]}（${apiName}）`,
+    };
+  }
+  const labeled = Object.keys(STATUS_LABELS)
     .filter(isStatus)
-    .filter((status) => status === wanted.toLowerCase());
-  const found =
-    named.length > 0
-      ? named
-      : Object.keys(STATUS_LABELS)
-          .filter(isStatus)
-          .filter((status) => STATUS_LABELS[status] === wanted);
-  if (found.length > 0) return found;
+    .filter((status) => STATUS_LABELS[status] === wanted);
+  if (labeled.length > 0) {
+    return { statuses: labeled, byLabel: true, name: wanted };
+  }
   const names = Object.entries(STATUS_LABELS)
     .map(([status, label]) => `${status}（${label}）`)
     .join("、");
@@ -101,12 +107,12 @@ async function readSectionFactory(
 // 終わったタスクの数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afktory list --done`)と同じ数え方である。
 function narrowedList(
   list: WorkItemList,
-  statuses: readonly WorkItemStatus[] | undefined,
+  status: StatusChoice | undefined,
   productId: string | undefined,
 ): WorkItemList {
   const items = list.items.filter(
     (item) =>
-      (statuses === undefined || statuses.includes(item.status)) &&
+      (status === undefined || isChosen(item, status)) &&
       (productId === undefined || item.productId === productId),
   );
   if (productId === undefined) return { ...list, items };
@@ -126,11 +132,11 @@ function narrowedList(
 async function printUnfinished(
   context: Context,
   products: Safe<readonly Product[]>,
-  statuses: readonly WorkItemStatus[] | undefined,
+  status: StatusChoice | undefined,
   only: Safe<Product> | undefined,
 ): Promise<void> {
   const list = await context.api.listWorkItems();
-  const narrowed = narrowedList(list, statuses, only?.id);
+  const narrowed = narrowedList(list, status, only?.id);
   if (context.json) return printJson(context, narrowed);
   // 絞る前のタスクを渡す。行を組み立てるとき、親と元のタスクを引くためである。
   const safe = toSafe({ ...narrowed, items: list.items });
@@ -140,7 +146,7 @@ async function printUnfinished(
     : undefined;
   for (const line of renderUnfinished(safe, products, context, {
     product: only,
-    statuses,
+    status,
     factory,
   })) {
     println(context, line);
@@ -151,12 +157,12 @@ async function printUnfinished(
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const statusText = stringOption(args, "status");
-  const statuses =
+  const choice =
     statusText === undefined ? undefined : parseStatuses(statusText);
   // 当たる状態は、同じ名前を持つので、文に出す名前は、どれで引いても同じである。
-  const status = statuses?.[0];
+  const status = choice?.statuses[0];
   // 完了と中止は、終了の一覧にだけ出る。`--status` がそれなら、`--done` を付けなくても、終了の一覧を読む。
-  const finishedStatus = statuses?.some(isFinishedStatus) === true;
+  const finishedStatus = choice?.statuses.some(isFinishedStatus) === true;
   if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
     throw usageError(
       `--done の一覧には完了と中止のタスクだけが表示されます。${STATUS_LABELS[status]}のタスクは --done を付けずに表示できます。`,
@@ -181,13 +187,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     // 状態で絞るときは、読める上限(新しい1000件)まで読んでから絞り、先頭の `limit` 件に切る。
     // 先に件数で切ると、`-L 5` で、絞った後に5件に満たなくなる。
     const page = await context.api.listFinishedWorkItems({
-      limit: statuses === undefined ? limit : LIST_MAX_LIMIT,
+      limit: choice === undefined ? limit : LIST_MAX_LIMIT,
       productId: only?.id,
     });
     const matched =
-      statuses === undefined
+      choice === undefined
         ? page.items
-        : page.items.filter((item) => statuses.includes(item.status));
+        : page.items.filter((item) => isChosen(item, choice));
     const more = moreFinished(page.hasMore, matched.length, limit, status);
     const shown = {
       items: matched.slice(0, limit),
@@ -208,7 +214,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     return;
   }
 
-  await printUnfinished(context, products, statuses, only);
+  await printUnfinished(context, products, choice, only);
 }
 
 export const listCommand: CommandSpec = {

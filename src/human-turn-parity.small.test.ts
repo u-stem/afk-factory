@@ -3,7 +3,10 @@
 // 画面の決め方と、サーバーの決め方を、別々に持つので、ここで突き合わせる。
 import { describe, expect, test } from "bun:test";
 
-import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
+import {
+  type StatusTone,
+  statusToneOf,
+} from "@/client/features/work-items/lib/status-tone";
 import type { Attention } from "@/server/application/attention";
 import { FINDING_FIX_WAITS } from "@/server/domain/finding-fix-status";
 import { humanTurnOf, type HumanTurnSource } from "@/server/domain/human-turn";
@@ -81,6 +84,16 @@ function allSources(): readonly HumanTurnSource[] {
   return sources;
 }
 
+// 詳細の状態のラベルの強さ。
+function toneOf(item: HumanTurnSource): StatusTone {
+  return statusToneOf(
+    { ...item, childrenProgress: null },
+    item.run === null
+      ? undefined
+      : { resumeRequested: item.run.resumeRequestedAt !== null },
+  );
+}
+
 describe("a human turn and the label of the status", () => {
   const turns = allSources().filter((item) => humanTurnOf(item) !== null);
 
@@ -98,9 +111,7 @@ describe("a human turn and the label of the status", () => {
   });
 
   test("never makes a turn of an item whose label does not call the person", () => {
-    const quiet = turns.filter(
-      (item) => statusToneOf({ ...item, childrenProgress: null }) !== "call",
-    );
+    const quiet = turns.filter((item) => toneOf(item) !== "call");
 
     expect(quiet).toEqual([]);
   });
@@ -119,8 +130,7 @@ describe("a human turn and the label of the status", () => {
     const different = allSources().filter(
       (item) =>
         item.status === "in_review" &&
-        (statusToneOf({ ...item, childrenProgress: null }) === "call") !==
-          (humanTurnOf(item) !== null),
+        (toneOf(item) === "call") !== (humanTurnOf(item) !== null),
     );
 
     expect(different).toEqual([]);

@@ -9,9 +9,28 @@ import { advise, type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf } from "@/cli/resolve";
-import { CONTINUE_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import {
+  CONTINUE_CONFLICT_TEXTS,
+  type ContinueConflict,
+} from "@/shared/action-conflict-text";
+import type { WorkItemDetail } from "@/shared/api-types";
 import { COMMAND_NAME } from "@/shared/app-name";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+
+// 断られたときに、理由の下に添える1行。
+function conflictHint(
+  reason: ContinueConflict,
+  { number, status }: Pick<WorkItemDetail, "number" | "status">,
+): string {
+  switch (reason) {
+    case "input_request_changed":
+      return `何も変えていません。${COMMAND_NAME} show ${number} で今の入力待ちの内容を読んでください。`;
+    case "worktree_missing":
+      return `やり直すには: ${COMMAND_NAME} retry ${number}`;
+    case "not_continuable":
+      return `今の状態: ${STATUS_LABELS[status]}`;
+  }
+}
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(continueCommand, args.positionals);
@@ -43,9 +62,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "conflict":
       throw failure(
         CONTINUE_CONFLICT_TEXTS[result.reason],
-        result.reason === "input_request_changed"
-          ? `何も変えていません。${COMMAND_NAME} show ${item.number} で今の入力待ちの内容を読んでください。`
-          : `今の状態: ${STATUS_LABELS[detail.status]}`,
+        conflictHint(result.reason, detail),
       );
     case "ok":
       printSuccess(

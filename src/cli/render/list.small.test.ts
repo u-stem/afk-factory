@@ -12,6 +12,7 @@ import {
   unfinishedNotice,
 } from "@/cli/render/list";
 import type { WorkItemStatus } from "@/shared/api-types";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionFactory } from "@/shared/work-item-sections";
 
 const UPDATE_PENDING =
@@ -42,7 +43,14 @@ function unfinished(
 ) {
   return renderUnfinished(toSafe(list), toSafe(products), env, {
     product: filter.product === undefined ? undefined : toSafe(filter.product),
-    statuses: filter.statuses,
+    status:
+      filter.statuses === undefined
+        ? undefined
+        : {
+            statuses: filter.statuses,
+            byLabel: true,
+            name: filter.statuses.map((one) => STATUS_LABELS[one]).join("、"),
+          },
     factory: filter.factory,
   });
 }
@@ -233,6 +241,22 @@ describe("renderUnfinished", () => {
       "  AFK-1  止めた  一時停止",
       "         検証",
     ]);
+  });
+
+  test("calls a design that waits for the person the same as the screen does", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "設計を見る",
+        status: "paused",
+        turn: "approval",
+        run: run({ pauseReason: "design_review" }),
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)[1]).toBe(
+      "  AFK-1  設計を見る  確認待ち",
+    );
   });
 
   test("keeps the change of the Issue under a running item", () => {

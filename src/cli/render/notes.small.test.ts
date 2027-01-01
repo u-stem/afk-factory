@@ -1,33 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { NOW, summary, TIME_ZONE } from "@/cli/fakes.test-support";
+import { NOW, runSummary, summary, TIME_ZONE } from "@/cli/fakes.test-support";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import type { WorkItemSummary } from "@/shared/api-types";
 
 const ENV = { now: NOW, timeZone: TIME_ZONE };
-
-type RunSummary = NonNullable<WorkItemSummary["run"]>;
-
-function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
-  return {
-    phase: "implementing",
-    fixCount: 0,
-    result: "running",
-    failureKind: null,
-    limitStop: null,
-    startedAt: "2026-12-07T03:00:00.000Z",
-    prNumber: null,
-    prUrl: null,
-    pauseReason: null,
-    resumeRequested: false,
-    activeMs: 8 * 60_000,
-    pausedMs: 0,
-    resumesAt: null,
-    stopResume: "none",
-    originRunId: null,
-    ...overrides,
-  };
-}
 
 describe("rowNote", () => {
   test.each<[string, WorkItemSummary, string | undefined]>([

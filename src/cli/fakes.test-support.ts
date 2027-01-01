@@ -278,6 +278,30 @@ function turnOf(item: Partial<WorkItemSummary>): WorkItemSummary["turn"] {
   return TURN_OF_STATUS[item.status ?? "todo"] ?? null;
 }
 
+/** タスクの一覧の1件が持つ、実行の要約の見本。 */
+export function runSummary(
+  overrides: Partial<NonNullable<WorkItemSummary["run"]>> = {},
+): NonNullable<WorkItemSummary["run"]> {
+  return {
+    phase: "implementing",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    limitStop: null,
+    startedAt: "2026-12-07T03:00:00.000Z",
+    prNumber: null,
+    prUrl: null,
+    pauseReason: null,
+    resumeRequested: false,
+    activeMs: 8 * 60_000,
+    pausedMs: 0,
+    resumesAt: null,
+    stopResume: "none",
+    originRunId: null,
+    ...overrides,
+  };
+}
+
 /** タスクの一覧の1件の見本。人の番かは、渡した値から決める。 */
 export function summary(
   overrides: Partial<WorkItemSummary> = {},

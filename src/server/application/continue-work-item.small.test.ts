@@ -281,7 +281,6 @@ describe("createContinueWorkItem", () => {
     ["there is no open stop", { open: null }],
     ["the person has answered already", { open: { ...OPEN, answeredAt: AT } }],
     ["the run that stopped is gone", { run: null }],
-    ["the worktree is gone", { worktree: false }],
     [
       "the item changed while it checked the worktree",
       {
@@ -298,6 +297,17 @@ describe("createContinueWorkItem", () => {
     });
 
     expect(result).toEqual({ ok: false, reason: "not_continuable" });
+  });
+
+  test("refuses with worktree_missing when the worktree is gone", async () => {
+    const { continueItem } = setUp({ worktree: false });
+
+    const result = await continueItem("item-1", {
+      inputRequestId: "request-1",
+      note: "",
+    });
+
+    expect(result).toEqual({ ok: false, reason: "worktree_missing" });
   });
 
   test("refuses with input_request_changed when the screen showed another stop", async () => {

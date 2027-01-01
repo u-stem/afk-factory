@@ -2750,6 +2750,25 @@ describe("renderDetail", () => {
         ...overrides,
       });
 
+    test("calls the item and the run the same as the screen does", () => {
+      const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
+
+      expect(lines.filter((line) => line.includes("確認待ち"))).toHaveLength(2);
+    });
+
+    test("marks the item as waiting for the person until it is approved", () => {
+      const markOf = (resumeRequested: boolean) =>
+        show(detail({ status: "paused" }), [waiting({ resumeRequested })], [], {
+          ...PLAIN,
+          style: createStyle(false, true),
+        }).find((line) => line.includes("確認待ち"));
+
+      expect([
+        markOf(false)?.includes("!"),
+        markOf(true)?.includes("!"),
+      ]).toEqual([true, false]);
+    });
+
     test("tells that the item waits for the check of the requirements", () => {
       const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
 

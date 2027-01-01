@@ -9,6 +9,7 @@ import { APP_NAME } from "@/shared/app-name";
 import { attentionItem, attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
+import { isDecisionPauseReason } from "@/shared/run-failure-text";
 import { serverVersionText } from "@/shared/version-text";
 import { workItemRef } from "@/shared/work-item-ref";
 import { autoRunOffNoteOf, sectionFactory } from "@/shared/work-item-sections";
@@ -172,10 +173,15 @@ function loginMark(
 // 人の出番の一覧が、すでに1件ずつ書いている件数。件数の行は、一覧と同じことを2度言わないために、これで足りるかを見る。
 function listedCounts(factory: Safe<Factory>) {
   const entries = factory.attention;
+  const stops = entries.filter((entry) => entry.kind === "decision_needed");
+  const confirmations = stops.filter((entry) =>
+    isDecisionPauseReason(entry.reason),
+  );
   return {
     input: entries.filter((entry) => entry.kind === "input_needed").length,
-    decision: entries.filter((entry) => entry.kind === "decision_needed")
-      .length,
+    confirmations: confirmations.length,
+    // ファクトリーが自分では再開しなかった一時停止。
+    cutOff: stops.length - confirmations.length,
     gate: entries.filter(
       (entry) =>
         entry.kind === "decision_needed" &&
@@ -186,6 +192,8 @@ function listedCounts(factory: Safe<Factory>) {
 }
 
 // 件数の行。0件は書かない。人の出番の一覧が全部を書いている件数も書かない。
+// 一時停止は、確認待ちと呼ぶもの(人の判断を待つ一時停止)を除いて数える。人の出番の一覧が、1件ずつ書いている。
+// 承認した後から続きが始まるまでの短い間は、一覧に載らないので、一時停止に数える。
 function countRows(factory: Safe<Factory>): Row[] {
   const listed = listedCounts(factory);
   // 人の確認や入力を待つ件数には、手が要ることを示す印を付ける。一覧の同じ区切りと同じである。一時停止には付けない。
@@ -198,10 +206,15 @@ function countRows(factory: Safe<Factory>): Row[] {
     ["PR の確認待ち", factory.inReviewCount, 0, "attention"],
     ["入力待ち", factory.awaitingInputCount, listed.input, "attention"],
     ["要件と設計の確認待ち", factory.gateReviewCount, listed.gate, "attention"],
-    ["一時停止", factory.pausedCount, listed.decision, undefined],
+    [
+      "一時停止",
+      factory.pausedCount - listed.confirmations,
+      listed.cutOff,
+      undefined,
+    ],
   ];
   return counts.flatMap(([label, count, named, mark]) =>
-    count === 0 || count <= named
+    count <= named
       ? []
       : [
           {

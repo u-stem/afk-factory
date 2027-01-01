@@ -16,6 +16,7 @@ import {
   REVIEW_REPORTED_TEXT,
 } from "@/shared/run-labels";
 import { scheduledCheckCountsText } from "@/shared/scheduled-check-text";
+import { shownStatusOf } from "@/shared/shown-status";
 
 /** タスクの詳細のどのタブを開くか。 */
 export type AwayItemTab = "description" | "runs" | "result";
@@ -23,6 +24,7 @@ export type AwayItemTab = "description" | "runs" | "result";
 /** 画面の行にする、タスク1件。サーバーの行から、画面が使う形に直したもの。 */
 export type AwayRowData = {
   readonly key: string;
+  /** 行の頭に出す状態(`shownStatusOf`)。 */
   readonly status: WorkItemStatus;
   readonly title: string;
   readonly number: number;
@@ -147,7 +149,7 @@ function noteOf(row: AwayItemRow, now: number): string | undefined {
 export function awayRowOf(row: AwayItemRow, now: number): AwayRowData {
   return {
     key: row.workItemId,
-    status: row.status,
+    status: shownStatusOf(row.status, row),
     title: row.title,
     number: row.number,
     product: row.productName,
