@@ -1407,10 +1407,10 @@ const settingsMcpRoute = createRoute({
 function SettingsMcpRoute() {
   return (
     <>
+      <McpSettings />
       <McpDelegationGroup
         factory={rootRoute.useLoaderData<typeof router>().factory}
       />
-      <McpSettings />
     </>
   );
 }

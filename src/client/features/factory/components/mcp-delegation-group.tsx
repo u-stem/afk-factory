@@ -14,7 +14,7 @@ function DocumentApprovalRow({ enabled }: { enabled: boolean }) {
   return (
     <SwitchSettingRow
       title="要件と設計の承認"
-      description="エージェントが要件と設計を読み、承認ややり直しの依頼をできます。"
+      description="エージェントが読んで、承認するか、やり直しを依頼します。再発防止のタスクの承認も含みます。"
       checked={approval.checked}
       onCheckedChange={(next) => void approval.setChecked(next)}
     />
