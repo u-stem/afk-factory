@@ -3086,16 +3086,6 @@ describe("createStartNextWorkItem", () => {
     );
   });
 
-  test("does not mark an item whose repository cannot be synced", async () => {
-    const { startNext, blocks } = setUp({
-      syncs: { "acme/web": { ok: false, detail: "network down" } },
-    });
-
-    await startNext();
-
-    expect(blocks.list()).toEqual([]);
-  });
-
   test("skips an item whose product changed while checking", async () => {
     const { startNext } = setUp({
       candidates: [ITEM_A],
@@ -3508,6 +3498,81 @@ describe("createStartNextWorkItem", () => {
       await startNext();
 
       expect(errors).toHaveLength(2);
+    });
+
+    test("marks the waiting item with the reason", async () => {
+      const { startNext, blocks } = setUp(OFFLINE);
+
+      await startNext();
+
+      expect(blocks.reasonOf("item-a")).toBe("repository_unsynced");
+    });
+
+    test("syncs again at the next round in spite of the mark", async () => {
+      const { startNext, clock, synced } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/web"]);
+    });
+
+    test("keeps the mark while it tries again", async () => {
+      const { startNext, clock, blocks, syncResults } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(TICK_MS);
+      const during: unknown[] = [];
+      Object.defineProperty(syncResults, "acme/web", {
+        get: () => {
+          during.push(blocks.reasonOf("item-a"));
+          return { ok: false, detail: "network down" };
+        },
+      });
+
+      await startNext();
+
+      expect(during).toEqual(["repository_unsynced"]);
+    });
+
+    test("says what is wrong with the config file once the repository is synced", async () => {
+      const { startNext, clock, blocks, syncResults } = setUp({
+        ...OFFLINE,
+        configs: {},
+      });
+      await startNext();
+      clock.now = after(TICK_MS);
+      delete syncResults["acme/web"];
+
+      await startNext();
+
+      expect(blocks.reasonOf("item-a")).toBe("missing_config");
+    });
+
+    test("leaves the reason of the config file that was read before", async () => {
+      const { startNext, blocks } = setUp(OFFLINE);
+      blocks.set("item-a", {
+        reason: "missing_config",
+        repository: "acme/web",
+      });
+
+      await startNext();
+
+      expect(blocks.reasonOf("item-a")).toBe("missing_config");
+    });
+
+    test("does not mark an investigation, which starts without the config file", async () => {
+      const { startNext, blocks } = setUp({
+        ...OFFLINE,
+        candidates: [
+          candidate("item-a", 0, { kind: "investigation" }),
+          candidate("item-i", 1, { kind: "investigation" }),
+        ],
+      });
+
+      await startNext();
+
+      expect(blocks.reasonOf("item-i")).toBeUndefined();
     });
 
     test("does not sync a marked repository that failed to sync within the wait", async () => {
@@ -9592,13 +9657,39 @@ describe("running several runs at once", () => {
       ).toEqual([...ALL]);
     });
 
-    test("do not replace the mark of the full backlog of investigations", async () => {
-      const world = setUp(WAITING);
-      world.blocks.setWait("item-a", "investigation_backlog");
+    describe("of the limit of reported investigations", () => {
+      const INVESTIGATION: Options = {
+        ...FULL,
+        candidates: [
+          candidate("item-a", 0, {
+            kind: "investigation",
+            repository: "acme/web",
+          }),
+        ],
+      };
 
-      await world.startNext();
+      test("stays while the limit is reached", async () => {
+        const world = setUp({
+          ...INVESTIGATION,
+          statusCounts: {
+            reported: DEFAULT_FACTORY_SETTINGS.reportedInvestigationLimit,
+          },
+        });
+        world.blocks.setWait("item-a", "investigation_backlog");
 
-      expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
+        await world.startNext();
+
+        expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
+      });
+
+      test("is taken off once a place is free", async () => {
+        const world = setUp(INVESTIGATION);
+        world.blocks.setWait("item-a", "investigation_backlog");
+
+        await world.startNext();
+
+        expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+      });
     });
 
     test("are added below the item that the round starts, after its run has begun", async () => {

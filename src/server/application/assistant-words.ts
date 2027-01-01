@@ -55,6 +55,7 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
   predecessor_unmerged: "前のサブタスクの PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
+  repository_unsynced: "リポジトリを取り込めません。自動で再試行します",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
   docker_busy: "VM が空くのを待っています",

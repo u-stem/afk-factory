@@ -207,7 +207,7 @@ type StartNextDeps = {
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
   /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
-  readonly configs: Pick<RepositoryConfigs, "beginRound">;
+  readonly configs: Pick<RepositoryConfigs, "beginRound" | "syncFailed">;
   /** 登録した全リポジトリの設定のファイルの確かめ。`configs` と同じ回を渡す。 */
   readonly checkConfigs: CheckRegisteredConfigs;
   /** 拡張リポジトリの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じ拡張リポジトリを1回だけ取り込む。 */
@@ -761,7 +761,7 @@ async function startFromCandidates(
       memory.occupancyMarked.add(candidate.id);
       continue;
     }
-    deps.blocks.clearWait(candidate.id);
+    clearSettledWait(deps.blocks, candidate.id);
     const access = await checkAccess(
       deps,
       memory,
@@ -827,6 +827,14 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
     );
 }
 
+// もう待っていない印を外す。リポジトリを取り込めない印だけは、取り込み直すまで残し、回の終わりに、その結果に揃える(`markUnsynced`)。
+// この後の確かめの間に、一覧の行の理由が、消えたり出たりしないため。
+function clearSettledWait(blocks: StartBlocks, workItemId: string): void {
+  if (blocks.reasonOf(workItemId) !== "repository_unsynced") {
+    blocks.clearWait(workItemId);
+  }
+}
+
 // 着手待ちのタスクが、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
 // 分けたサブタスクは、ブロック元のサブタスクの PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
 // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
@@ -888,9 +896,12 @@ function syncResultWait(
   waitingForCi: ReadonlySet<string>,
 ): boolean {
   const { blocks } = deps;
-  const reason = blocks.reasonOf(candidate.id);
   // 人が結果を確認するまで始まらない調査は、候補を選ぶ段と同じく、上限を理由にしたままにする。
-  if (reason === "investigation_backlog") return true;
+  if (blocks.reasonOf(candidate.id) === "investigation_backlog") {
+    if (investigationBacklogFull(deps, candidate)) return true;
+    blocks.clearWait(candidate.id);
+  }
+  const reason = blocks.reasonOf(candidate.id);
   if (setupInProgress(deps, candidates, candidate)) {
     markSetupInProgress(blocks, candidate);
     return true;
@@ -904,12 +915,31 @@ function syncResultWait(
     return true;
   }
   if (reason === "setup_in_progress") {
-    // 初期設定の待ちは確かめの印、下の2つは待ちの印である。待ちの印を外すときは、間隔を置いた確かめの印を残す。
+    // 初期設定の待ちは確かめの印、下の3つは待ちの印である。待ちの印を外すときは、間隔を置いた確かめの印を残す。
     blocks.delete(candidate.id);
-  } else if (reason === "predecessor_unmerged" || reason === "ci_running") {
+  } else if (
+    reason === "predecessor_unmerged" ||
+    reason === "ci_running" ||
+    reason === "repository_unsynced"
+  ) {
     blocks.clearWait(candidate.id);
   }
-  return false;
+  return markUnsynced(deps, candidate);
+}
+
+// 最後の取り込みに失敗したリポジトリのタスクに、その印を付ける。付けなければ false を返す。
+// 付けないと、取り込めない間ずっと、着手の順を待っているように見えるため。確かめの印と違い、付けても、次の回に待たずに取り込み直す。
+// ほかの理由があるタスクには付けない。調査とレビューは、設定のファイルを読めなくても着手するので、付けない。
+function markUnsynced(deps: StartNextDeps, candidate: ReadyCandidate): boolean {
+  if (
+    leavesResultText(candidate.kind) ||
+    deps.blocks.reasonOf(candidate.id) !== undefined ||
+    !deps.configs.syncFailed(candidate.repository)
+  ) {
+    return false;
+  }
+  deps.blocks.setWait(candidate.id, "repository_unsynced");
+  return true;
 }
 
 // 着手待ちのタスクが VM を使い、準備が足りなければ、その印を付ける。
@@ -1874,15 +1904,9 @@ function deny(
   return { kind: "denied", block };
 }
 
-// リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が、拡張リポジトリの印は、`hasExtension` が受け持つので残す。
+// リポジトリの印を外す。設定のファイルの印は、`hasConfig` が、拡張リポジトリの印は、`hasExtension` が受け持つので残す。
 function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
-  const reason = deps.blocks.get(workItemId)?.reason;
-  if (
-    reason !== "missing_config" &&
-    reason !== "invalid_config" &&
-    reason !== "config_present" &&
-    !hasBlockOf(deps.blocks, workItemId, "extension")
-  ) {
+  if (hasBlockOf(deps.blocks, workItemId, "access")) {
     deps.blocks.delete(workItemId);
   }
 }
@@ -1968,7 +1992,7 @@ async function hasConfig(
     throttle:
       hasBlockOf(deps.blocks, id, "config") && !unthrottled.has(repository),
   });
-  // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
+  // 取り込めないのは、ネットワークなどの一時的な理由が多い。次の回にまた調べる。待つ理由の印は、回の終わりに付ける(`markUnsynced`)。
   if (outcome.kind !== "checked") return false;
   const { read } = outcome;
   // 初期設定のタスクは、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
