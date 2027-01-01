@@ -7,6 +7,7 @@ import type {
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
@@ -132,6 +133,8 @@ function setUp(
   others: readonly WorkItem[] = [],
   /** 作業の依頼を、MCP の入口に任せているか。 */
   delegated = false,
+  /** 要件と設計の承認を、MCP の入口に任せているか。 */
+  documentsDelegated = true,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -173,6 +176,7 @@ function setUp(
   const notified: string[] = [];
   const updateWorkItem = createUpdateWorkItem({
     workRequestsDelegated: () => delegated,
+    documentApprovalDelegated: () => documentsDelegated,
     onJudgementWaiting: () => {
       notified.push("waiting");
     },
@@ -1411,4 +1415,137 @@ describe("createUpdateWorkItem for MCP while work requests are delegated", () =>
       });
     },
   );
+});
+
+describe("createUpdateWorkItem for MCP while the user approves requirements and designs", () => {
+  const chosen = (
+    pattern: FlowPattern,
+    patternChosenBy: "human" | "factory" = "human",
+  ): WorkItem => ({
+    ...ITEM,
+    source: "github_issue",
+    pattern,
+    patternChosenBy,
+  });
+  const keptSetUp = (stored: WorkItem) =>
+    setUp(stored, null, [], false, undefined, PRODUCT, null, [], true, false);
+  const locked = (field: string) =>
+    ({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field, code: "locked" }],
+    }) as const;
+
+  test.each<[FlowPattern, FlowPattern | null]>([
+    ["design_first", "implementation"],
+    ["design_first", null],
+    ["design_first", "requirements_first"],
+    ["requirements_design_first", "design_first"],
+    ["requirements_first", "implementation"],
+  ])("keeps the wait for an approval of %s against %s", (from, to) => {
+    const { updateWorkItem, updates } = keptSetUp(chosen(from));
+
+    expect([updateWorkItem("item-a", { pattern: to }, "mcp"), updates]).toEqual(
+      [locked("pattern"), []],
+    );
+  });
+
+  test.each<[FlowPattern, FlowPattern]>([
+    ["implementation", "design_first"],
+    ["design_first", "requirements_design_first"],
+    ["design_first", "design_first"],
+  ])("takes a change of %s to %s", (from, to) => {
+    const { updateWorkItem } = keptSetUp(chosen(from));
+
+    expect(updateWorkItem("item-a", { pattern: to }, "mcp")).toEqual({
+      ok: true,
+    });
+  });
+
+  test.each(["human", "factory"] as const)(
+    "does not drop a pattern with a wait for an approval chosen by %s",
+    (chooser) => {
+      const { updateWorkItem, updates } = keptSetUp(
+        chosen("design_first", chooser),
+      );
+
+      expect([
+        updateWorkItem("item-a", { returnPatternToFactory: true }, "mcp"),
+        updates,
+      ]).toEqual([locked("returnPatternToFactory"), []]);
+    },
+  );
+
+  test("hands back a pattern that waits for no approval", () => {
+    const { updateWorkItem, updates } = keptSetUp(chosen("implementation"));
+
+    updateWorkItem("item-a", { returnPatternToFactory: true }, "mcp");
+
+    expect(updates[0]?.values).toMatchObject({ patternChosenBy: null });
+  });
+
+  test("leaves the screen free to drop the wait", () => {
+    const { updateWorkItem } = keptSetUp(chosen("design_first"));
+
+    expect(updateWorkItem("item-a", { pattern: "implementation" })).toEqual({
+      ok: true,
+    });
+  });
+});
+
+describe("createUpdateWorkItem for MCP and a pattern that no person chose", () => {
+  const FACTORY_CHOSE: WorkItem = {
+    ...ITEM,
+    source: "github_issue",
+    pattern: "implementation",
+    patternChosenBy: "factory",
+    patternJudgedAt: CREATED_AT,
+  };
+  const delegatedSetUp = (stored: WorkItem) =>
+    setUp(stored, null, [], false, undefined, PRODUCT, null, [], true);
+  const handBack = { returnPatternToFactory: true } as const;
+
+  test.each<[string, WorkItem]>([
+    ["the factory chose it", FACTORY_CHOSE],
+    [
+      "nobody chose one",
+      { ...FACTORY_CHOSE, pattern: null, patternChosenBy: null },
+    ],
+  ])("changes nothing when %s", (_case, stored) => {
+    const { updateWorkItem, updates, notified } = delegatedSetUp(stored);
+
+    expect([
+      updateWorkItem("item-a", handBack, "mcp"),
+      updates,
+      notified,
+    ]).toEqual([{ ok: true }, [], []]);
+  });
+
+  test("changes the title alone when it comes with it", () => {
+    const { updateWorkItem, updates, notified } = delegatedSetUp(FACTORY_CHOSE);
+
+    updateWorkItem("item-a", { ...handBack, title: "Other" }, "mcp");
+
+    expect([updates[0]?.values, notified]).toMatchObject([
+      {
+        title: "Other",
+        pattern: "implementation",
+        patternChosenBy: "factory",
+      },
+      [],
+    ]);
+  });
+
+  test("still refuses an item that has started", () => {
+    const { updateWorkItem } = delegatedSetUp({
+      ...FACTORY_CHOSE,
+      status: "running",
+    });
+
+    expect(updateWorkItem("item-a", handBack, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "returnPatternToFactory", code: "locked" }],
+    });
+  });
 });

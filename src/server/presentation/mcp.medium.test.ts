@@ -431,6 +431,8 @@ beforeEach(async () => {
     }),
     updateWorkItem: createUpdateWorkItem({
       workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
+      documentApprovalDelegated: () =>
+        settingsRepository.get().mcpDocumentApproval,
       repository,
       products: productRepository,
       pullRequests: {
@@ -2476,6 +2478,15 @@ describe("the delegated choice of a pattern with a real database", () => {
     await call("update_work_item", { id, returnPatternToFactory: true });
 
     expect(patternOfItem(id)).toEqual([null, null]);
+  });
+
+  test("keeps the wait for approval while the user approves the documents", async () => {
+    const id = await addItem({ kind: "feature", pattern: "design_first" });
+    turnDelegationOff();
+
+    await call("update_work_item", { id, pattern: "implementation" });
+
+    expect(patternOfItem(id)).toEqual(["design_first", "human"]);
   });
 
   test("ignores the pattern of an added item while requests are kept", async () => {

@@ -2907,6 +2907,8 @@ const apiUseCases: ApiUseCases = {
   getWorkItem,
   updateWorkItem: createUpdateWorkItem({
     workRequestsDelegated: () => settingsRepository.get().mcpWorkRequests,
+    documentApprovalDelegated: () =>
+      settingsRepository.get().mcpDocumentApproval,
     repository,
     products: productRepository,
     pullRequests: pullRequestIntakeStore,

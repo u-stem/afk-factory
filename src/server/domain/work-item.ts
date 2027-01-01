@@ -1,10 +1,13 @@
 import {
   defaultPatternOf,
   type FlowPattern,
+  hasGate,
   isFlowPattern,
   isPatternChooser,
+  losesGate,
   patternChoicesOf,
   type PatternChooser,
+  patternOf,
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { acceptsStartAfter } from "@/server/domain/start-after";
@@ -1031,11 +1034,40 @@ type EditedWorkItem = Pick<
   readonly entry?: "human" | "mcp";
   /** MCP の入口にも、パターンを選ばせるか(作業の依頼を任せているか)。省くと、選ばせない。 */
   readonly patternDelegated?: boolean;
+  /** 要件と設計の承認を、MCP の入口に任せているか。省くと、任せていない。 */
+  readonly documentsDelegated?: boolean;
 };
 
 // MCP の入口は、作業の依頼を任せる間だけ、パターンを選べる。パターンを選ぶと、要件と設計の費用と時間がかかるため。
 function keepsPatternFrom(item: EditedWorkItem): boolean {
   return item.entry === "mcp" && item.patternDelegated !== true;
+}
+
+// MCP の入口は、要件と設計の承認を任せていない間は、人の確認を待つ門を減らせない。
+// 減らせると、利用者が自分で行うと決めた承認が、なくなるため。
+function keepsGates(item: EditedWorkItem): boolean {
+  return item.entry === "mcp" && item.documentsDelegated !== true;
+}
+
+/**
+ * パターンを「ファクトリーに任せる」変更が、効くかを答える。
+ *
+ * MCP の入口からは、手で選んだ流れを戻すときだけ効く。ほかは、何も変えず、判断も起こさない。
+ * 呼び直すたびに、有料の判断が走らないようにするためである。
+ *
+ * @param input 変更。
+ * @param item 変更を求めた入口と、今のパターンを選んだもの。
+ */
+export function returnsPatternToFactory(
+  {
+    returnPatternToFactory,
+  }: Pick<WorkItemChangesInput, "returnPatternToFactory">,
+  item: Pick<EditedWorkItem, "entry" | "patternChosenBy">,
+): boolean {
+  return (
+    returnPatternToFactory === true &&
+    (item.entry !== "mcp" || item.patternChosenBy === "human")
+  );
 }
 
 // 再発防止(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
@@ -1198,9 +1230,23 @@ function patternErrors(
       : patternChoice(nextKind, pattern);
   if (choice.errors.length > 0) return choice.errors;
   // 作業を始めた後も、今と同じ値なら受ける。画面は、今の値を送るため。
-  return choice.value !== (item.pattern ?? null) && locksPattern(item)
-    ? locked("pattern")
-    : [];
+  if (choice.value !== (item.pattern ?? null) && locksPattern(item)) {
+    return locked("pattern");
+  }
+  return dropsGate(choice.value, nextKind, item) ? locked("pattern") : [];
+}
+
+// 門を減らせない入口が、門の減るパターンを選んだか。種別が正しくなければ、種別の誤りで断るので、見ない。
+function dropsGate(
+  pattern: FlowPattern | null,
+  nextKind: WorkItemKind | undefined,
+  item: EditedWorkItem,
+): boolean {
+  return (
+    keepsGates(item) &&
+    nextKind !== undefined &&
+    losesGate(patternOf(item), patternOf({ kind: nextKind, pattern }))
+  );
 }
 
 // パターンをファクトリーに選び直させる変更を確かめる。
@@ -1214,7 +1260,9 @@ function returnPatternErrors(
   // ファクトリーに任せる選びと、人が選ぶ選びが、同じ変更で食い違う。
   if (pattern !== undefined) return invalidValue("patternChosenBy");
   if (!routesPattern(item)) return invalidValue("returnPatternToFactory");
-  return locksPattern(item) ? locked("returnPatternToFactory") : [];
+  // 選び直すと、どのパターンになるか分からないので、今の門があれば、減りうる。
+  const drops = keepsGates(item) && hasGate(patternOf(item));
+  return locksPattern(item) || drops ? locked("returnPatternToFactory") : [];
 }
 
 // パターンと、その選び手と、判断の印に書く値。確かめを通った変更だけを渡す。
@@ -1226,9 +1274,9 @@ function patternValue(
   ValidWorkItemChanges,
   "pattern" | "patternChosenBy" | "patternJudgedAt"
 > {
-  const { title, description, pattern, returnPatternToFactory } = changes;
+  const { title, description, pattern } = changes;
   // 判断の印も消す。残ると、判断を試みたタスクに見えて、選び直さない。
-  if (returnPatternToFactory === true) {
+  if (returnsPatternToFactory(changes, item)) {
     return { pattern: null, patternChosenBy: null, patternJudgedAt: null };
   }
   const started = locksPattern(item);

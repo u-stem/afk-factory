@@ -12,6 +12,7 @@ import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
+  returnsPatternToFactory,
   validateWorkItemChanges,
   type WorkItem,
 } from "@/server/domain/work-item";
@@ -57,7 +58,11 @@ export type UpdateWorkItem = (
 function editedItemOf(
   deps: Pick<
     Parameters<typeof createUpdateWorkItem>[0],
-    "runs" | "inputRequests" | "pullRequests" | "workRequestsDelegated"
+    | "runs"
+    | "inputRequests"
+    | "pullRequests"
+    | "workRequestsDelegated"
+    | "documentApprovalDelegated"
   >,
   current: WorkItem,
   entry: UpdateEntry,
@@ -70,6 +75,7 @@ function editedItemOf(
     ...current,
     entry,
     patternDelegated: deps.workRequestsDelegated?.() === true,
+    documentsDelegated: deps.documentApprovalDelegated?.() === true,
     hasOpenInputRequest,
     canceledMidRun: isCanceledMidRun(
       current.status,
@@ -82,12 +88,17 @@ function editedItemOf(
   };
 }
 
-// ファクトリーに選び直させる変更は、判断を起こすためのものなので、どの入口でも、人の更新として扱う。
+// ファクトリーに選び直させる変更は、判断を起こすためのものなので、効くときは、どの入口でも、人の更新として扱う。
 function markEntryOf(
   input: UpdateWorkItemInput,
   entry: UpdateEntry,
+  current: WorkItem,
 ): UpdateEntry {
-  return input.returnPatternToFactory === true ? "human" : entry;
+  const returns = returnsPatternToFactory(input, {
+    entry,
+    patternChosenBy: current.patternChosenBy ?? null,
+  });
+  return returns ? "human" : entry;
 }
 
 // 更新の後のタスクが、パターンの判断を待つか。
@@ -126,6 +137,8 @@ function awaitsJudgement(
  *
  * レビューのタスクは、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)がパターンを選べるのは、作業の依頼を任せる間だけである(`workRequestsDelegated`)。
+ * 要件と設計の承認を任せていない間(`documentApprovalDelegated`)は、MCP の入口は、人の確認を待つ門を減らせない(`locked`)。
+ * MCP の入口の `returnPatternToFactory` は、手で選んだ流れを戻すときだけ効く(`returnsPatternToFactory`)。
  * MCP の入口(`entry` が `mcp`)は、入力待ちのタスクの、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
  * 進行中、一時停止、入力待ちから中止したタスクかは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
@@ -146,6 +159,8 @@ export function createUpdateWorkItem(deps: {
   readonly clock: Clock;
   /** 作業の依頼を、MCP の入口に任せているか。任せる間だけ、MCP の入口がパターンを選べる。省くと、任せない。 */
   readonly workRequestsDelegated?: () => boolean;
+  /** 要件と設計の承認を、MCP の入口に任せているか。任せない間は、MCP の入口が門を減らせない。省くと、任せない。 */
+  readonly documentApprovalDelegated?: () => boolean;
   /** 画面か CLI の入口の更新で、タスクが判断を待つ状態になったときに呼ぶ。パターンの判断を急がせる。省くと、呼ばない。 */
   readonly onJudgementWaiting?: () => void;
 }): UpdateWorkItem {
@@ -191,7 +206,7 @@ export function createUpdateWorkItem(deps: {
     }
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。
     const updatedAt = deps.clock.now();
-    const markEntry = markEntryOf(input, entry);
+    const markEntry = markEntryOf(input, entry, current);
     // 文を変えない更新は、判断の印を新しい更新日時に移す。MCP の入口の更新は、判断を起こさないよう、印を書く。
     const patternJudgedAt = patternMarkAfterUpdate({
       current,

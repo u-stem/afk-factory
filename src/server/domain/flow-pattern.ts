@@ -338,6 +338,33 @@ export function gateAfter(
 }
 
 /**
+ * パターンが、人の確認を待つ門を持つかを答える。
+ *
+ * @param pattern パターン。
+ */
+export function hasGate(pattern: FlowPattern): boolean {
+  return FLOW_PATTERNS[pattern].gates.length > 0;
+}
+
+/**
+ * パターンを替えると、人の確認を待つ門がなくなるかを答える。門は、確かめる文書で見分ける。
+ *
+ * @param from 今のパターン。
+ * @param to 替えた後のパターン。
+ * @returns `from` の門のどれかが、`to` にないときは true。
+ */
+export function losesGate(from: FlowPattern, to: FlowPattern): boolean {
+  const gates: readonly Gate[] = FLOW_PATTERNS[from].gates;
+  return gates.some(({ document }) => !waitsFor(to, document));
+}
+
+// パターンが、文書の門を持つか。
+function waitsFor(pattern: FlowPattern, document: GateDocument): boolean {
+  const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
+  return gates.some((gate) => gate.document === document);
+}
+
+/**
  * パターンが書く文書のうち、ある文書から後ろを、通る順に答える。その文書を含む。
  *
  * 文書のやり直しは、その文書と、パターンでその後の文書を書き直す。文書の門で止まった実行は、その文書の門と、その後の文書の門のどちらでも、その文書のやり直しを頼まれうる。
