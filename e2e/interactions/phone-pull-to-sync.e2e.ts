@@ -195,6 +195,10 @@ test("with reduced motion, the pull still syncs, without turning the icon", asyn
   await expect(pullArea(page)).toContainText("同期しています");
   await expect(pullArea(page).locator(".animate-spin")).toHaveCount(0);
   factory.finish();
+  // 読み終えたことは、次の読み直しまで画面に届かない。
+  await expect(pullArea(page)).toContainText("最後の同期: たった今", {
+    timeout: 15_000,
+  });
   await expectClosed(page);
 });
 
