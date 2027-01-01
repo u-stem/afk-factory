@@ -12,6 +12,7 @@ import {
   unfinishedNotice,
 } from "@/cli/render/list";
 import type { WorkItemStatus } from "@/shared/api-types";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionFactory } from "@/shared/work-item-sections";
 
 const UPDATE_PENDING =
@@ -45,7 +46,11 @@ function unfinished(
     status:
       filter.statuses === undefined
         ? undefined
-        : { statuses: filter.statuses, byLabel: true },
+        : {
+            statuses: filter.statuses,
+            byLabel: true,
+            name: filter.statuses.map((one) => STATUS_LABELS[one]).join("、"),
+          },
     factory: filter.factory,
   });
 }

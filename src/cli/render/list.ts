@@ -44,6 +44,8 @@ export type StatusChoice = {
   readonly statuses: readonly WorkItemStatus[];
   /** 画面の名前で指定したか。画面に出す状態(`shownStatusOf`)で比べる。API の名前なら、記録の状態で比べる。 */
   readonly byLabel: boolean;
+  /** 空の文に出す名前。API の名前の指定では、同じ名前のほかの状態が残っていることがあるので、API の名前を添える。 */
+  readonly name: string;
 };
 
 /**
@@ -65,19 +67,19 @@ export function isChosen(
  * 状態で絞った一覧が空のときの文を決める。
  *
  * 絞っていないときは、画面の空の表示と同じ文である(`shared/empty-text.ts`)。
- * 絞ったときは、タスクがないのではなく、その状態のタスクがないことを伝える。画面の状態の名前で書く。
+ * 絞ったときは、タスクがないのではなく、その状態のタスクがないことを伝える。
  *
- * @param status 絞った状態。絞っていなければ undefined。
+ * @param status 絞った状態の名前。絞っていなければ undefined。
  * @param inProduct プロダクトで絞っているか。
  * @param otherwise 状態で絞っていないときの文。
  */
 function emptyText(
-  status: WorkItemStatus | undefined,
+  status: string | undefined,
   inProduct: boolean,
   otherwise: string,
 ): string {
   if (status === undefined) return otherwise;
-  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}のタスクはありません。`;
+  return `${inProduct ? "このプロダクトの" : ""}${status}のタスクはありません。`;
 }
 
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
@@ -240,8 +242,7 @@ export function renderUnfinished(
     const inProduct = product !== undefined;
     return [
       emptyText(
-        // 当たる状態は、同じ名前を持つので、どれで引いても同じ文になる。
-        status?.statuses[0],
+        status?.name,
         inProduct,
         unfinishedEmptyText(inProduct, doneCountOf(list, product)),
       ),
@@ -353,7 +354,7 @@ export function renderFinished(
   if (page.items.length === 0) {
     return [
       emptyText(
-        filter.status,
+        filter.status === undefined ? undefined : STATUS_LABELS[filter.status],
         filter.inProduct,
         doneEmptyText(filter.inProduct),
       ),

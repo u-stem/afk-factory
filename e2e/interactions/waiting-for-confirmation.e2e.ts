@@ -32,6 +32,27 @@ test("a task that waits for the design to be confirmed says so", async ({
   ).toBeVisible();
 });
 
+test("the notice and the stage of a design to be confirmed do not say that it is paused", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath(DESIGN_GATE), /./);
+  const main = page.getByRole("main");
+  await expect(main.getByText("ここで確認待ち").first()).toBeAttached();
+
+  await expect(main.locator("svg.lucide-circle-pause")).toHaveCount(0);
+});
+
+test("the search calls a design to be confirmed the same", async ({ page }) => {
+  await openScreen(page, "/", "タスク");
+  await page.keyboard.press("Control+k");
+
+  await page
+    .getByRole("combobox")
+    .fill("注文の件数を、期間ごとに数えて見られるようにする");
+
+  await expect(page.getByRole("option", { name: /確認待ち/ })).toBeVisible();
+});
+
 test("the filter of the tasks to confirm finds the designs", async ({
   page,
 }) => {

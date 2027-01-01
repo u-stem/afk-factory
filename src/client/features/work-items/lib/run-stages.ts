@@ -12,6 +12,7 @@ import {
   type StagePart,
 } from "@/shared/flow-pattern";
 import {
+  isConfirmationWait,
   isRedoWait,
   isStopRun,
   PHASE_LABELS,
@@ -122,6 +123,7 @@ export function runStagesOfRun(
 
 /**
  * 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。
+ * `confirming` は、人の判断を待って一時停止している実行が止まった段階(`isConfirmationWait`)。
  * `stopped` は、入力待ちの止まりで止まった実行が止まった段階(`isStopRun`)。結果の記録は失敗のままだが、失敗の印にはしない。
  * `ended` は、実行が検証で通らずに止まったときの実装の段階。作業は終わったが、受け入れられていない。成功の印にも、失敗の印にもしない。
  */
@@ -130,6 +132,7 @@ export type StageState =
   | "ended"
   | "current"
   | "paused"
+  | "confirming"
   | "failed"
   | "stopped"
   | "canceled"
@@ -152,28 +155,36 @@ export type StageProgress = {
   readonly fixNote: string | undefined;
 };
 
-// 終わっていない実行が今いる段階の状態。結果ごとに、止まった段階の印を変える。
+// 実行が着いた段階の状態。結果ごとに、止まった段階の印を変える。
 const STATE_AT = {
   running: "current",
   paused: "paused",
+  succeeded: "done",
   failed: "failed",
   canceled: "canceled",
-} as const satisfies Record<Exclude<RunResult, "succeeded">, StageState>;
+} as const satisfies Record<RunResult, StageState>;
+
+// 実行が着いた段階の状態。回の見出しの結果(`runResultLabelOf`)と、食い違わないようにする。
+function stateAt(run: Parameters<typeof stageProgress>[0]): StageState {
+  if (isStopRun(run)) return "stopped";
+  return isConfirmationWait(run) ? "confirming" : STATE_AT[run.result];
+}
 
 // 段階の状態を決めるときの、実行の見方。
+// `here` は、着いた段階の状態(`stateAt`)。
 // `redone` は、人が設計のやり直しを頼んで終えた実行で、設計まで終えたものとして、印を付ける(中止の印にしない)。
 // `waiting` は、やり直しで足されたか、モックアップの直しを頼まれて、まだ始まっていない実行で、その段階は、まだの印にする(一時停止の印にしない)。
 // `endedAt` は、検証で通らずに止まった実行の、終わった扱いにする実装の段階の位置。ないときは -1。
 type StageRunView = {
   readonly result: RunResult;
-  readonly stopped: boolean;
+  readonly here: StageState;
   readonly endedAt: number;
   readonly redone: boolean;
   readonly waiting: boolean;
 };
 
 function stateOf(index: number, at: number, run: StageRunView): StageState {
-  const { result, stopped } = run;
+  const { result } = run;
   if (index === run.endedAt) return "ended";
   if (run.redone) return at === -1 || index > at ? "upcoming" : "done";
   if (run.waiting) return at === -1 || index >= at ? "upcoming" : "done";
@@ -182,7 +193,7 @@ function stateOf(index: number, at: number, run: StageRunView): StageState {
     return at === -1 || index <= at ? "done" : "upcoming";
   if (at === -1 || index > at) return "upcoming";
   if (index < at) return "done";
-  return stopped ? "stopped" : STATE_AT[result];
+  return run.here;
 }
 
 /**
@@ -190,6 +201,7 @@ function stateOf(index: number, at: number, run: StageRunView): StageState {
  *
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
+ * 人の判断を待って一時停止している実行(`isConfirmationWait`)が止まった段階は、`confirming` にする。
  * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
  * 人が要件か設計のやり直しを頼んで終えた実行は、その段階までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
  * 要件か設計のやり直しで足され、まだ始まっていない実行(理由 `requirements_redo`、`design_redo`)と、モックアップの直しを頼んで、まだ始まっていない実行(理由 `mockup_redo`)は、その段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
@@ -226,7 +238,7 @@ export function stageProgress(
     REJECTED_KINDS.has(run.failureKind);
   const view: StageRunView = {
     result: run.result,
-    stopped: isStopRun(run),
+    here: stateAt(run),
     endedAt: rejected
       ? stages.findIndex((stage) => stage.id === "implementing")
       : -1,

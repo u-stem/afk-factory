@@ -68,14 +68,20 @@ function isFinishedStatus(status: WorkItemStatus): boolean {
  */
 export function parseStatuses(text: string): StatusChoice {
   const wanted = text.trim();
-  const named = Object.keys(STATUS_LABELS)
-    .filter(isStatus)
-    .filter((status) => status === wanted.toLowerCase());
-  if (named.length > 0) return { statuses: named, byLabel: false };
+  const apiName = wanted.toLowerCase();
+  if (isStatus(apiName)) {
+    return {
+      statuses: [apiName],
+      byLabel: false,
+      name: `${STATUS_LABELS[apiName]}（${apiName}）`,
+    };
+  }
   const labeled = Object.keys(STATUS_LABELS)
     .filter(isStatus)
     .filter((status) => STATUS_LABELS[status] === wanted);
-  if (labeled.length > 0) return { statuses: labeled, byLabel: true };
+  if (labeled.length > 0) {
+    return { statuses: labeled, byLabel: true, name: wanted };
+  }
   const names = Object.entries(STATUS_LABELS)
     .map(([status, label]) => `${status}（${label}）`)
     .join("、");

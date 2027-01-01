@@ -134,6 +134,18 @@ function StageMark({
             <StatusIcon status="paused" className="size-[18px]" />
           </m.span>
         )}
+        {state === "confirming" && (
+          <m.span
+            key="confirming"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            <StatusIcon status="in_review" className="size-[18px]" />
+          </m.span>
+        )}
         {state === "canceled" && (
           <m.span
             key="canceled"
@@ -190,6 +202,7 @@ const STATE_TEXT: Partial<Record<StageState, string>> = {
   failed: "ここで失敗",
   stopped: "ここで中断",
   paused: "ここで一時停止",
+  confirming: "ここで確認待ち",
   canceled: "ここで中止",
 };
 

@@ -226,9 +226,9 @@ describe("stageProgress", () => {
       );
     });
 
-    test("marks a paused run at the gate as paused", () => {
+    test("marks the design that waits to be confirmed as such, not as paused", () => {
       expect(progress("paused", { pauseReason: "design_review" })[1]).toBe(
-        "paused",
+        "confirming",
       );
     });
 

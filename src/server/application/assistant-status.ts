@@ -76,7 +76,10 @@ export type AssistantListedItem = Pick<
   | "factoryWait"
   | "stopResume"
 > & {
-  readonly run: Pick<Run, "phase" | "pauseReason" | "failureKind"> | null;
+  readonly run: Pick<
+    Run,
+    "phase" | "pauseReason" | "resumeRequestedAt" | "failureKind"
+  > | null;
 };
 
 /** 状況を作るのに読む、タスクの詳細。 */
@@ -107,6 +110,7 @@ export type AssistantRun = Pick<
   | "phase"
   | "result"
   | "pauseReason"
+  | "resumeRequestedAt"
   | "failureKind"
   | "failureDetail"
   | "failedCheck"
@@ -205,9 +209,19 @@ function statusWords(
   return STATUS_WORDS[confirming ? "in_review" : status];
 }
 
+// 人が確かめ終えて、続きが始まるのを待つだけの一時停止か。理由の文は、確かめるよう言うので、この間は使わない。
+function isConfirmed(
+  run: Pick<Run, "pauseReason" | "resumeRequestedAt">,
+): boolean {
+  return (
+    isDecisionPauseReason(run.pauseReason) && run.resumeRequestedAt !== null
+  );
+}
+
 // 一時停止の理由。ファクトリーが自分で再開するか、しないかが決まっていれば、添える。
 function pauseNotes(item: AssistantListedItem): readonly string[] {
   if (item.status !== "paused" || item.run?.pauseReason == null) return [];
+  if (isConfirmed(item.run)) return [FACTORY_WAITS];
   const reason = PAUSE_WORDS[item.run.pauseReason];
   switch (item.stopResume) {
     case "will_resume":
@@ -329,21 +343,33 @@ export function viewPart(
   return { label: "current-screen", text: `見ている画面: ${screen}${item}` };
 }
 
-const RESULT_WORDS: Readonly<Record<Run["result"], string>> = {
-  running: "進行中",
-  paused: "一時停止",
-  succeeded: "成功",
-  failed: "失敗",
-  canceled: "中止",
-};
+// 一時停止は、理由で呼び名が変わるので、ここに置かない(`statusWords`)。
+const RESULT_WORDS: Readonly<Record<Exclude<Run["result"], "paused">, string>> =
+  {
+    running: "進行中",
+    succeeded: "成功",
+    failed: "失敗",
+    canceled: "中止",
+  };
+
+// 実行が止まっている理由。見出しは、画面の呼び名にする。
+function pauseLines(run: AssistantRun): readonly string[] {
+  if (run.pauseReason === null) return [];
+  if (isConfirmed(run)) return [`- ${FACTORY_WAITS}`];
+  return [
+    `- ${statusWords("paused", run)}の理由: ${PAUSE_WORDS[run.pauseReason]}`,
+  ];
+}
 
 function lastRunLines(run: AssistantRun | undefined): readonly string[] {
   if (run === undefined) return ["- 実行: まだありません"];
+  const result =
+    run.result === "paused"
+      ? statusWords("paused", run)
+      : RESULT_WORDS[run.result];
   return [
-    `- 最後の実行: ${RESULT_WORDS[run.result]}（段階は${PHASE_WORDS[run.phase]}）`,
-    ...(run.pauseReason === null
-      ? []
-      : [`- 一時停止の理由: ${PAUSE_WORDS[run.pauseReason]}`]),
+    `- 最後の実行: ${result}（段階は${PHASE_WORDS[run.phase]}）`,
+    ...pauseLines(run),
     ...(run.failureKind === null
       ? []
       : [`- 失敗の理由: ${FAILURE_WORDS[run.failureKind]}`]),

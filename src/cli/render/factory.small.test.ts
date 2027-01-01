@@ -614,7 +614,7 @@ describe("renderStatus: counts that the list already says", () => {
       attention: [CI_REVIEW],
     });
 
-    expect(render(state).at(-1)).toBe("    一時停止  2件");
+    expect(render(state).at(-1)).toBe("    一時停止  1件");
   });
 
   test("keeps the pull requests that wait for a check", () => {

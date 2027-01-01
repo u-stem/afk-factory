@@ -186,6 +186,7 @@ function listedCounts(factory: Safe<Factory>) {
 }
 
 // 件数の行。0件は書かない。人の出番の一覧が全部を書いている件数も書かない。
+// 一時停止は、確認待ちと呼ぶもの(人の判断を待つ一時停止)を除いて数える。人の出番の一覧が、1件ずつ書いている。
 function countRows(factory: Safe<Factory>): Row[] {
   const listed = listedCounts(factory);
   // 人の確認や入力を待つ件数には、手が要ることを示す印を付ける。一覧の同じ区切りと同じである。一時停止には付けない。
@@ -198,10 +199,10 @@ function countRows(factory: Safe<Factory>): Row[] {
     ["PR の確認待ち", factory.inReviewCount, 0, "attention"],
     ["入力待ち", factory.awaitingInputCount, listed.input, "attention"],
     ["要件と設計の確認待ち", factory.gateReviewCount, listed.gate, "attention"],
-    ["一時停止", factory.pausedCount, listed.decision, undefined],
+    ["一時停止", factory.pausedCount - listed.decision, 0, undefined],
   ];
   return counts.flatMap(([label, count, named, mark]) =>
-    count === 0 || count <= named
+    count <= named
       ? []
       : [
           {

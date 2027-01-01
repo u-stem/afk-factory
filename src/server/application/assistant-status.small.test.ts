@@ -152,6 +152,7 @@ const LISTED: AssistantListedItem = {
 const LISTED_RUN = {
   phase: "implementing",
   pauseReason: null,
+  resumeRequestedAt: null,
   failureKind: null,
 } as const;
 
@@ -203,6 +204,18 @@ describe("openWorkItemsPart", () => {
         run: { ...LISTED_RUN, pauseReason: "design_review" },
       },
       "確認待ち: 設計の確認を待っています",
+    ],
+    [
+      "that the person has confirmed the design already",
+      {
+        status: "paused",
+        run: {
+          ...LISTED_RUN,
+          pauseReason: "design_review",
+          resumeRequestedAt: NOW,
+        },
+      },
+      "確認待ち: ファクトリーが進めるのを待っています（人の番ではない）",
     ],
     [
       "why it failed",
@@ -295,6 +308,7 @@ const RUN: AssistantRun = {
   phase: "verifying",
   result: "failed",
   pauseReason: null,
+  resumeRequestedAt: null,
   failureKind: "checks_failed",
   failureDetail: "check test failed:\n1 fail",
   failedCheck: "test",
@@ -350,11 +364,45 @@ describe("workItemParts", () => {
       result: "paused",
       failureKind: null,
       failedCheck: null,
-      pauseReason: "design_review",
+      pauseReason: "user",
     } as const;
 
     expect(factsOf({ status: "paused" }, [paused])).toEndWith(
-      "- 最後の実行: 一時停止（段階は検証）\n- 一時停止の理由: 設計の確認を待っています",
+      "- 最後の実行: 一時停止（段階は検証）\n- 一時停止の理由: 利用者が止めました",
+    );
+  });
+
+  test("calls an item that waits to be confirmed the same in every line", () => {
+    const waiting = {
+      ...RUN,
+      result: "paused",
+      failureKind: null,
+      failedCheck: null,
+      pauseReason: "design_review",
+    } as const;
+
+    expect(factsOf({ status: "paused" }, [waiting])).toEndWith(
+      [
+        "- 状態: 確認待ち",
+        "- リポジトリ: 未定",
+        "- 最後の実行: 確認待ち（段階は検証）",
+        "- 確認待ちの理由: 設計の確認を待っています",
+      ].join("\n"),
+    );
+  });
+
+  test("tells that the person has confirmed the design already", () => {
+    const confirmed = {
+      ...RUN,
+      result: "paused",
+      failureKind: null,
+      failedCheck: null,
+      pauseReason: "design_review",
+      resumeRequestedAt: NOW,
+    } as const;
+
+    expect(factsOf({ status: "paused" }, [confirmed])).toEndWith(
+      "- 最後の実行: 確認待ち（段階は検証）\n- ファクトリーが進めるのを待っています（人の番ではない）",
     );
   });
 

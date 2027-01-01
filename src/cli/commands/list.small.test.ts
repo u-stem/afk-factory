@@ -603,6 +603,12 @@ describe("afktory list --status with a design that waits for the person", () => 
     },
   );
 
+  test("says which status is empty when the same name has others", async () => {
+    const { stdout } = await cli(["list", "--status", "in_review"], WAITING);
+
+    expect(stdout).toBe("確認待ち（in_review）のタスクはありません。\n");
+  });
+
   test("gives the same items as json", async () => {
     const { stdout } = await cli(
       ["list", "--status", "確認待ち", "--json"],

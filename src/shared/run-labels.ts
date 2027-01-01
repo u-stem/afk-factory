@@ -250,6 +250,20 @@ export function isStopRun(run: Pick<Run, "result" | "inputRequest">): boolean {
 }
 
 /**
+ * 人の判断を待って、一時停止している実行か。タスクの状態(`shownStatusOf`)と同じく、画面は「確認待ち」と呼ぶ。
+ *
+ * @param run 実行の結果と、一時停止の理由。
+ */
+export function isConfirmationWait(run: {
+  readonly result: RunResult;
+  readonly pauseReason?: string | null | undefined;
+}): boolean {
+  return (
+    run.result === "paused" && isDecisionPauseReason(run.pauseReason ?? null)
+  );
+}
+
+/**
  * 人が要件か設計のやり直しを頼んで終えた実行の、結果の表示名を返す。中止とは呼ばない。
  *
  * 結果の記録は中止のままである。人が、その回の続きを頼まないと決めて、新しい実行が文書を書き直す。
@@ -274,7 +288,7 @@ function redoneLabelOf(
  * 入力待ちで止まった実行(`isStopRun`)は、結果の記録が失敗のままでも「中断」と呼ぶ。
  * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
  * 人が要件か設計のやり直しを頼んで終えた実行は、「要件をやり直し」「設計をやり直し」と呼ぶ。
- * 人の判断を待って一時停止している実行は、タスクの状態(`shownStatusOf`)と同じ「確認待ち」と呼ぶ。
+ * 人の判断を待って一時停止している実行(`isConfirmationWait`)は、「確認待ち」と呼ぶ。
  * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
  *
  * @param run 実行の結果と、一時停止の理由と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`requirementsRedone`、`designRedone`)。
@@ -291,9 +305,7 @@ export function runResultLabelOf(
   >,
 ): string {
   if (isStopRun(run)) return RUN_STOP_LABEL;
-  if (run.result === "paused" && isDecisionPauseReason(run.pauseReason)) {
-    return STATUS_LABELS.in_review;
-  }
+  if (isConfirmationWait(run)) return STATUS_LABELS.in_review;
   return redoneLabelOf(run) ?? RUN_RESULT_LABELS[run.result];
 }
 
